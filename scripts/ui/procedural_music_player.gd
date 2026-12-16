@@ -926,7 +926,7 @@ func stop_feature_music() -> void:
 func update_music_state(music_state: Dictionary) -> void:
 	_last_music_state = music_state.duplicate(true)
 	_set_adaptive_tempo_target(float(music_state.get("heat", music_state.get("suspicion_level", 0.0))))
-	_consume_music_events(_last_music_state, _director_playback_position())
+	_consume_music_events(_last_music_state)
 	var effective_state := _music_state_with_event_envelope_at_beat(_last_music_state, _adaptive_tempo_transport_beats)
 	_music_fx_input_snapshot = _normalize_music_fx_input(effective_state)
 	_music_fx_target = _music_fx_vector_from_input(_music_fx_input_snapshot)
@@ -1041,13 +1041,13 @@ func schedule_music_outcome_event(event_value: Dictionary) -> Dictionary:
 	return schedule.duplicate(true)
 
 
-func _consume_music_events(music_state: Dictionary, playback_position: float) -> void:
+func _consume_music_events(music_state: Dictionary) -> void:
 	var event_token := str(music_state.get("big_win_event_token", music_state.get("win_event_token", ""))).strip_edges()
 	var delta := int(music_state.get("last_bankroll_delta", 0))
 	var is_big_win := bool(music_state.get("big_win", false)) or delta >= int(music_state.get("big_win_threshold", 50))
 	if event_token.is_empty() or event_token == _last_big_win_event_token or not is_big_win:
 		return
-	var transport_beat := maxf(0.0, playback_position) / maxf(0.001, _music_director_bar_seconds() / 4.0)
+	# The envelope is consumed on the continuous transport, even after the WAV loops.
 	schedule_music_outcome_event({
 		"event_token": event_token,
 		"outcome_class": "big_win",
@@ -1055,16 +1055,18 @@ func _consume_music_events(music_state: Dictionary, playback_position: float) ->
 		"tier": "big",
 		"source_game": str(music_state.get("source_game", "")),
 		"result_time": music_state.get("result_time", 0),
-		"transport_beat": transport_beat,
 	})
 
 
 func _music_state_with_event_envelope_at_beat(music_state: Dictionary, transport_beat: float) -> Dictionary:
 	var result := music_state.duplicate(true)
-	result["big_win"] = false
-	result["big_win_bars_remaining"] = 0
 	if _music_event_envelope.is_empty():
 		return result
+	result["big_win"] = false
+	result["big_win_bars_remaining"] = 0
+	# The last settled amount can outlive its event. Don't re-trigger a finished win.
+	if str(result.get("big_win_event_token", result.get("win_event_token", ""))) == _last_big_win_event_token:
+		result["last_bankroll_delta"] = 0
 	var beat := maxf(0.0, transport_beat)
 	var start_beat := float(_music_event_envelope.get("start_beat", float(int(_music_event_envelope.get("start_bar", 0)) * 4)))
 	var end_beat := float(_music_event_envelope.get("end_beat", float(int(_music_event_envelope.get("end_bar", 0)) * 4)))
@@ -2613,7 +2615,10 @@ func _apply_music_send_matrix(matrix: Dictionary, stem_set: Dictionary, players:
 			var player: AudioStreamPlayer = players.get(key, null)
 			if gain <= 0.0001 or stream == null:
 				if player != null:
-					player.volume_db = MUSIC_MIN_VOLUME_DB
+					if role.begins_with("state_"):
+						player.volume_linear = 0.0
+					else:
+						player.volume_db = MUSIC_MIN_VOLUME_DB
 				continue
 			if player == null:
 				player = AudioStreamPlayer.new()
@@ -2622,11 +2627,12 @@ func _apply_music_send_matrix(matrix: Dictionary, stem_set: Dictionary, players:
 				player.volume_db = MUSIC_MIN_VOLUME_DB
 				add_child(player)
 				players[key] = player
-			if player.stream != stream:
+			if player.stream != stream or not player.playing:
 				player.stream = stream
-				_play_audio_player(player, _director_playback_position(), phase_group)
-			elif not player.playing:
-				_play_audio_player(player, _director_playback_position(), phase_group)
+				var offset := _director_playback_position()
+				if role == STATE_SIREN:
+					offset = fposmod(offset, stream.get_length())
+				_play_audio_player(player, offset, phase_group)
 			player.volume_db = _gain_to_db(gain)
 
 
@@ -2798,7 +2804,7 @@ static func _normalize_music_fx_input(music_state: Dictionary) -> Dictionary:
 	var staff_attention := bool(music_state.get("staff_attention_active", false)) or bool(staff.get("active", false))
 	var attention_level := clampf(float(music_state.get("attention_level", staff.get("attention", staff.get("level", 100.0 if watched else 65.0 if staff_attention else 0.0)))), 0.0, 100.0)
 	var showdown_pending := bool(music_state.get("showdown_pending", false)) or bool(objective.get("showdown_pending", false))
-	var showdown_active := bool(music_state.get("showdown_active", false)) or bool(objective.get("showdown_active", false))
+	var showdown_active := bool(music_state.get("showdown_active", false)) or bool(objective.get("showdown_active", false)) or bool(music_state.get("showdown", false))
 	var scene_type := str(visual.get("scene_type", environment.get("kind", ""))).strip_edges().to_lower()
 	var boss_floor := bool(music_state.get("boss_floor", false)) or str(environment.get("kind", "")).strip_edges() == "boss" or scene_type == "boss"
 	var room_scale := clampf(float(music_state.get("room_scale", _room_scale_from_visual_context(visual, environment))), 0.0, 1.0)
@@ -2924,7 +2930,7 @@ static func _normalize_music_mix_input(music_state: Dictionary) -> Dictionary:
 		"bankroll_pressure": bankroll_pressure_amount,
 		"debt_count": maxi(0, active_debt_count),
 		"overdue_debt_count": maxi(0, overdue_count),
-		"overdue_debt": overdue_count > 0,
+		"overdue_debt": overdue_count > 0 or bool(music_state.get("overdue_debt", false)),
 		"economy": economy,
 		"win_streak": win_streak,
 		"big_win": big_win,
@@ -3533,7 +3539,8 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 	var beat := float(song.beat_period)
 	var total_bytes := int(song.frames) * 2 * (MUSIC_STEM_PLAYBACK_ROLES.size() + MUSIC_STATE_LAYER_ROLES.size())
 	# Include the repeating siren, transition fill and the existing short beds.
-	var overhead := int((beat * 9 + INSTANT_BED_SECONDS * MUSIC_STEM_PLAYBACK_ROLES.size()) * SAMPLE_RATE * 2)
+	var short_beds := (INSTANT_BED_SECONDS + float(song.step_period) * PRIMER_STEPS) * MUSIC_STEM_PLAYBACK_ROLES.size()
+	var overhead := int((beat * 5 + 0.6 + short_beds) * SAMPLE_RATE * 2)
 	var rate := 22050 if web or total_bytes + overhead > _pcm_cache_budget_bytes else SAMPLE_RATE
 	var frames := int(float(song.duration) * rate)
 	var noise := PackedFloat32Array()
