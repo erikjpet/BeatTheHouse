@@ -28,6 +28,11 @@ func _initialize() -> void:
 		push_error("Borrowed chips should not increase the Gold recovery stake.")
 		quit(1)
 		return
+	drawdown = {"segment_net": -65, "net_remaining": 80, "hands_remaining": 0, "settled_hands": 16}
+	if BlackjackPolicy._wager_target(5, 40, 150, drawdown, "reserve_recovery") != 15:
+		push_error("A prolonged Gold drawdown should use a bounded share of available cash to recover.")
+		quit(1)
+		return
 	if not _check_gold_switches_at_drawdown():
 		push_error("The default Gold route must keep the reserve policy through a drawdown on every tier.")
 		quit(1)
