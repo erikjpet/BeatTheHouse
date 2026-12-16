@@ -2,6 +2,12 @@ extends "res://tests/ending_solvers/crew_heist_solver/crew_heist_solver.gd"
 
 
 func _boot() -> void:
+	if _decide({"screen": {"screen": "RESULT"}, "clickable": {"buttons": [
+			{"id": "receipt", "text": "Continue to Roadside Bar", "enabled": true, "fully_visible": true},
+	]}}) != "key Enter":
+		push_error("The shared runner must confirm an arrival receipt over the destination room.")
+		quit(1)
+		return
 	stage = Stage.CAMERA_WINDOW
 	var bar := {"id": "bar", "delivery_target": true, "travel_enabled": false,
 		"travel_disabled_reason": "Not on the route list from here right now."}
