@@ -359,6 +359,9 @@ static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictiona
 static func _buttons(host: Variant, view: Dictionary, room: Dictionary) -> Array:
 	var rows := []
 	var screen: Dictionary = view["screen"]
+	var inventory: Variant = host.top_inventory_button
+	if inventory != null and inventory.is_visible_in_tree() and not inventory.disabled:
+		rows.append(_button(str(inventory.get_path()), str(inventory.text)))
 	var hud: Variant = host.structured_hud
 	if hud != null and hud.crystal_ball_chip != null and hud.crystal_ball_chip.is_visible_in_tree():
 		rows.append(_button(str(hud.crystal_ball_chip.get_path()), "Crystal Ball"))

@@ -31,7 +31,13 @@ static func _decide(view: Dictionary) -> Dictionary:
 			pickup = _room(view, "item:xray_glasses", ["Take", "Pick Up"])
 		return Decision.make(pickup, "check_ball", "crystal_ball", {"item": "Crystal Ball"}, "fn.take_ball")
 	if not bool(done.get("tutorial_crystal_ball_intro", false)):
-		var open_ball := Opening.button(view, ["crystal_ball", "Crystal Ball", "Inventory"])
+		var inventory_open := bool(view.get("screen", {}).get("overlay_state", {}).get("run_inventory_visible", false))
+		var labels := ["crystal_ball", "Crystal Ball"]
+		if inventory_open:
+			labels = ["Close", "Done", "Back"]
+		elif id == "tutorial_inventory_xray":
+			labels = ["Inventory"]
+		var open_ball := Opening.button(view, labels)
 		return Decision.make(open_ball, "check_ball", "crystal_ball", {"item": "Crystal Ball"}, "fn.check_ball")
 
 	var environment: Dictionary = view.get("environment", {})
