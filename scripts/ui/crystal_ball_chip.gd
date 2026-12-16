@@ -45,7 +45,8 @@ func _ready() -> void:
 	row.add_child(_icon_rect)
 	_label = FoundationWidgets.label("", VisualStyle.TYPE_BODY)
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label.max_lines_visible = 2
 	_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_label.clip_text = true
 	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
