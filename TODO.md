@@ -2,8 +2,9 @@
 
 ## Now
 
-- [ ] Music states: layers on top of each room's song, parts pulled back and per-state effects, per the c06 plan.
+- [x] Add the c06 music layers, pull-backs, effects and fills to generated room songs on `music-state-layers`.
   - Web uses bed volume and low-pass filtering to approximate the pull-backs. Individual part control needs separate song stems on Web.
+- [ ] Listen to the Gas Station Casino against the c06 prototype and YouTube breakdown. Compare calm with main and check each bar-line change for clicks, balance and phase.
 
 - [x] Stage the main menu in Luke's live Dive Bar. Put the existing destinations on fixtures in the room.
 - [x] Verify the Dive Bar main menu on Windows. Clicked through Run Setup, saved and continued a run, and passed the no-pointer animation check.
