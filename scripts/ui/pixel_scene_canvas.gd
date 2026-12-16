@@ -117,8 +117,6 @@ const BOARD_SIZE := VisualStyleScript.ENVIRONMENT_BOARD_SIZE
 const BarInteriorArt := preload("res://scripts/ui/bar_interior_art.gd")
 const BarPoolView := preload("res://scripts/ui/bar_pool_view.gd")
 const BAR_MAX_VISIBLE_WIDTH_FRACTION := 0.84
-const BAR_EDGE_PAN_ZONE := 0.05
-const BAR_EDGE_PAN_MAX_SPEED := 0.5  # Viewport widths per second.
 const FOCUS_ZOOM := 1.38
 const FOCUS_LERP_SPEED := 9.5
 const ROOM_LERP_SPEED := 7.0
@@ -4120,16 +4118,6 @@ func _bar_pan_offset() -> float:
 	return (0.5 - bar_pan) * _bar_pan_span()
 
 
-static func _bar_edge_pan_speed(screen_fraction: float) -> float:
-	if screen_fraction < 0.0 or screen_fraction > 1.0:
-		return 0.0
-	var edge := minf(screen_fraction, 1.0 - screen_fraction)
-	if edge >= BAR_EDGE_PAN_ZONE:
-		return 0.0
-	var depth := 1.0 - edge / BAR_EDGE_PAN_ZONE
-	return (pow(2.0, 4.0 * depth) - 1.0) / 15.0 * signf(screen_fraction - 0.5)
-
-
 func _advance_bar_edge_pan(delta: float) -> void:
 	if not _bar_panorama_active() or bar_pointer == BarInteriorArt.NO_POINTER or not bar_edge_mouse_active:
 		return
@@ -4142,11 +4130,11 @@ func _advance_bar_edge_pan(delta: float) -> void:
 	if span <= 0.0 or screen_width <= 0.0:
 		return
 	var screen_pointer := get_global_transform_with_canvas() * bar_pointer
-	var speed := _bar_edge_pan_speed(screen_pointer.x / screen_width)
+	var speed := BarInteriorArt.edge_pan_speed(screen_pointer.x / screen_width)
 	if is_zero_approx(speed) or get_viewport().gui_get_hovered_control() != self \
 			or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		return
-	var next_pan := clampf(bar_pan + speed * BAR_EDGE_PAN_MAX_SPEED * size.x / span * minf(delta, CAMERA_MAX_SMOOTH_DELTA), 0.0, 1.0)
+	var next_pan := clampf(bar_pan + speed * BarInteriorArt.EDGE_PAN_MAX_SPEED * size.x / span * minf(delta, CAMERA_MAX_SMOOTH_DELTA), 0.0, 1.0)
 	if next_pan == bar_pan:
 		return
 	_set_bar_pan(next_pan)

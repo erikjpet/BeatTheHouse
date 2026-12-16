@@ -15,6 +15,8 @@ const EDGE_BOX_SIZE := Vector2(172, 57)
 const EDGE_GAP := 8.0
 const ROOM_OFFSET := Vector2(0, 112)
 const REDRAW_INTERVAL := 1.0 / 30.0
+const FIXTURE_FOCUS_ZOOM := 1.38
+const POOL_FOCUS_ZOOM := 1.28
 
 # Match hit targets to fixture silhouettes.
 const DOOR_DRAWING := Rect2(103, 101, 275, 329)
@@ -41,6 +43,7 @@ var logo := TextureRect.new()
 var room := BarArt.new()
 var _furniture := Node2D.new()
 var _menu_fixtures := Node2D.new()
+var _focus_shade := Node2D.new()
 var _actions: Dictionary = {}
 var _edge_actions: Dictionary = {}
 var _left_edges := VBoxContainer.new()
@@ -48,6 +51,11 @@ var _right_edges := VBoxContainer.new()
 var _pool_view: PoolView
 var _pan_tween: Tween
 var _pan := 0.0
+var _overview_scale := 1.0
+var _focused_fixture := ""
+var _mouse_position := BarArt.NO_POINTER
+var _previous_room_pointer := BarArt.NO_POINTER
+var _camera_moved := false
 var _last_focus: Button
 var _start_inscription := "START RUN"
 var _start_hint := "Begin a new run"
@@ -58,7 +66,7 @@ var _redraw_elapsed := 0.0
 
 
 func _ready() -> void:
-	mouse_filter = MOUSE_FILTER_IGNORE
+	mouse_filter = MOUSE_FILTER_PASS
 	stage.mouse_filter = MOUSE_FILTER_IGNORE
 	stage.size = FRAME_SIZE
 	add_child(stage)
@@ -69,6 +77,11 @@ func _ready() -> void:
 	_menu_fixtures.position = ROOM_OFFSET
 	stage.add_child(_menu_fixtures)
 	_menu_fixtures.draw.connect(_draw_menu_fixtures)
+	stage.add_child(_focus_shade)
+	_focus_shade.hide()
+	_focus_shade.draw.connect(func() -> void:
+		_focus_shade.draw_rect(Rect2(Vector2.ZERO, FRAME_SIZE), Color(0.0, 0.0, 0.0, 0.24))
+	)
 	stage.add_child(logo_mount)
 	logo_mount.position = Vector2(36, 5)
 	logo_mount.mouse_filter = MOUSE_FILTER_IGNORE
@@ -94,59 +107,94 @@ func _fit_stage() -> void:
 	var fit := minf(size.x / MENU_FRAMING.x, size.y / MENU_FRAMING.y)
 	if _portrait:
 		fit = maxf(size.x / 1100.0, size.y / (FRAME_SIZE.y + 180.0))
-	stage.scale = Vector2.ONE * maxf(0.01, fit)
+	_overview_scale = maxf(0.01, fit)
 	_pan = clampf(_pan, 0.0, _pan_span())
-	_position_stage()
+	_stop_camera_tween()
+	_apply_stage_frame(_target_stage_frame())
 
 
 func _pan_span() -> float:
-	return maxf(0.0, FRAME_SIZE.x - size.x / stage.scale.x)
+	return maxf(0.0, FRAME_SIZE.x - size.x / _overview_scale)
 
 
-func _position_stage() -> void:
-	var stage_width := FRAME_SIZE.x * stage.scale.x
-	var x := maxf(0.0, (size.x - stage_width) * 0.5) - _pan * stage.scale.x
+func _target_stage_frame() -> Rect2:
+	var fixture: FixtureButton = _actions.get(_focused_fixture)
+	if fixture != null:
+		var zoom := POOL_FOCUS_ZOOM if _focused_fixture == "pool" else FIXTURE_FOCUS_ZOOM
+		var focus_scale := _overview_scale * zoom
+		var extent := FRAME_SIZE * focus_scale
+		var centered := size * 0.5 - (fixture.position + fixture.size * 0.5) * focus_scale
+		var margin := (size - extent) * 0.5
+		return Rect2(centered.clamp((size - extent).min(margin), margin.max(Vector2.ZERO)), extent)
+	var extent := FRAME_SIZE * _overview_scale
+	var x := maxf(0.0, (size.x - extent.x) * 0.5) - _pan * _overview_scale
 	if _portrait:
-		x = (size.x - stage_width) * 0.5
-	stage.position = Vector2(x, (size.y - FRAME_SIZE.y * stage.scale.y) * 0.5).round()
+		x = (size.x - extent.x) * 0.5
+	return Rect2(Vector2(x, (size.y - extent.y) * 0.5), extent)
+
+
+func _apply_stage_frame(frame: Rect2) -> void:
+	var next_position := frame.position.round()
+	var next_scale := frame.size / FRAME_SIZE
+	_camera_moved = _camera_moved or next_position != stage.position or next_scale != stage.scale
+	stage.position = next_position
+	stage.scale = next_scale
 	if logo_mount.get_parent() == stage:
 		logo_mount.position = (Vector2(28, 12) - stage.position) / stage.scale
 		logo_mount.scale = Vector2.ONE * 0.79 / stage.scale.x
 	_refresh_edge_previews()
+	var focused: FixtureButton = _actions.get(_focused_fixture)
+	if focused != null:
+		focused.queue_redraw()
 	queue_redraw()
 
 
-func _move_camera_to(value: float) -> void:
-	_pan = clampf(value, 0.0, _pan_span())
-	_position_stage()
+func _stop_camera_tween() -> void:
+	if _pan_tween != null:
+		_pan_tween.kill()
+		_pan_tween = null
+
+
+func _animate_stage(after := Callable()) -> void:
+	_stop_camera_tween()
+	var start := Rect2(stage.position, FRAME_SIZE * stage.scale)
+	var target := _target_stage_frame()
+	if _reduce_motion or start.is_equal_approx(target):
+		_apply_stage_frame(target)
+		if after.is_valid():
+			after.call()
+		return
+	_pan_tween = create_tween()
+	_pan_tween.tween_method(func(weight: float) -> void:
+		_apply_stage_frame(Rect2(start.position.lerp(target.position, weight), start.size.lerp(target.size, weight)))
+	, 0.0, 1.0, 0.27).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if after.is_valid():
+		_pan_tween.tween_callback(after)
 
 
 func _reveal_fixture(id: String) -> void:
 	var button: FixtureButton = _actions[id]
 	var center := button.position.x + button.size.x * 0.5
-	var target := clampf(center - size.x * 0.5 / stage.scale.x, 0.0, _pan_span())
-	if _pan_tween != null:
-		_pan_tween.kill()
-	if _reduce_motion or is_equal_approx(_pan, target):
-		_move_camera_to(target)
-		button.grab_focus()
-		return
-	_pan_tween = create_tween()
-	_pan_tween.tween_method(_move_camera_to, _pan, target, 0.27).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_pan_tween.tween_callback(func() -> void:
+	_pan = clampf(center - size.x * 0.5 / _overview_scale, 0.0, _pan_span())
+	_focused_fixture = ""
+	_refresh_fixture_guides()
+	_animate_stage(func() -> void:
 		if button.is_visible_in_tree():
 			button.grab_focus()
 	)
 
 
 func return_to_entrance() -> void:
-	if _pan_tween != null:
-		_pan_tween.kill()
-	_move_camera_to(0.0)
+	_stop_camera_tween()
+	_pan = 0.0
+	_focused_fixture = ""
+	_refresh_fixture_guides()
+	_apply_stage_frame(_target_stage_frame())
 
 
 func _refresh_edge_previews() -> void:
-	var show_edges := navigation.visible and not _portrait and not pool_practice_open()
+	_focus_shade.visible = navigation.is_visible_in_tree() and not _focused_fixture.is_empty()
+	var show_edges := navigation.visible and not _portrait and not pool_practice_open() and _focused_fixture.is_empty()
 	_left_edges.visible = show_edges
 	_right_edges.visible = show_edges
 	if _portrait or size.x <= 0:
@@ -160,7 +208,7 @@ func _refresh_edge_previews() -> void:
 		var width := button.size.x * stage.scale.x
 		var covered := maxf(0.0, minf(size.x, left + width) - maxf(0.0, left))
 		var offscreen := covered < width * 0.65
-		button.visible = not offscreen
+		button.visible = not offscreen or id == _focused_fixture
 		if not offscreen:
 			edge.hide()
 			continue
@@ -197,6 +245,41 @@ func _draw_furniture() -> void:
 		room.draw_furniture(_furniture, plane)
 
 
+func _input(event: InputEvent) -> void:
+	if not navigation.is_visible_in_tree():
+		_mouse_position = BarArt.NO_POINTER
+	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		_mouse_position = get_global_transform_with_canvas().affine_inverse() * event.position
+	elif event is InputEventScreenTouch or event is InputEventScreenDrag:
+		_mouse_position = BarArt.NO_POINTER
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and close_room_focus():
+		accept_event()
+
+
+func _room_mouse_position() -> Vector2:
+	if not navigation.is_visible_in_tree() or pool_practice_open() or not Rect2(Vector2.ZERO, size).has_point(_mouse_position):
+		return BarArt.NO_POINTER
+	var hovered := get_viewport().gui_get_hovered_control()
+	if hovered == self or (hovered != null and navigation.is_ancestor_of(hovered)):
+		return _mouse_position
+	return BarArt.NO_POINTER
+
+
+func _advance_edge_pan(delta: float, pointer: Vector2) -> void:
+	if _reduce_motion or pointer == BarArt.NO_POINTER or not _focused_fixture.is_empty() \
+			or (_pan_tween != null and _pan_tween.is_running()) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	var speed := BarArt.edge_pan_speed(pointer.x / size.x)
+	var movement := speed * BarArt.EDGE_PAN_MAX_SPEED * size.x * minf(delta, REDRAW_INTERVAL) / _overview_scale
+	var next_pan := clampf(_pan + movement, 0.0, _pan_span())
+	if not is_equal_approx(_pan, next_pan):
+		_pan = next_pan
+		_apply_stage_frame(_target_stage_frame())
+
+
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
@@ -204,13 +287,22 @@ func _process(delta: float) -> void:
 		_furniture.queue_redraw()
 		if _pool_view != null:
 			_pool_view.refresh()
+	var pointer := _room_mouse_position()
+	_advance_edge_pan(delta, pointer)
+	if pointer != BarArt.NO_POINTER:
+		pointer = (pointer - stage.position) / stage.scale
+		if not _camera_moved and _focused_fixture.is_empty() and _previous_room_pointer != BarArt.NO_POINTER:
+			var origin := ROOM_OFFSET + BarArt.ART_ORIGIN
+			room.brush_pool(_previous_room_pointer - origin, pointer - origin)
+		if _focused_fixture == "pool":
+			var pool_button: FixtureButton = _actions["pool"]
+			pool_button.tooltip_text = room.pool_hint(pointer - ROOM_OFFSET - BarArt.ART_ORIGIN, true) if pool_button.is_hovered() else ""
+	_previous_room_pointer = pointer
+	var camera_moved := _camera_moved
+	_camera_moved = false
 	if _reduce_motion:
 		return
-	var pointer := BarArt.NO_POINTER
-	var exit_button: Button = _actions.get("exit")
-	if not _portrait and exit_button != null and exit_button.is_visible_in_tree() and exit_button.is_hovered():
-		pointer = ROOM_OFFSET + BarArt.ART_ORIGIN + BarArt.exit_door_bounds().get_center()
-	room.advance(delta, pointer, false)
+	room.advance(delta, pointer, camera_moved)
 	_redraw_elapsed += delta
 	if _redraw_elapsed >= REDRAW_INTERVAL:
 		_redraw_elapsed = fmod(_redraw_elapsed, REDRAW_INTERVAL)
@@ -406,12 +498,37 @@ func _on_pool_closed() -> void:
 		button.grab_focus()
 
 
+func close_room_focus() -> bool:
+	if _focused_fixture.is_empty() or not navigation.is_visible_in_tree():
+		return false
+	_focused_fixture = ""
+	_refresh_fixture_guides()
+	_animate_stage()
+	return true
+
+
+func _inspect_action(id: String, callback: Callable) -> void:
+	if _focused_fixture == id:
+		_activate_action(id, callback)
+		return
+	_focused_fixture = id
+	_refresh_fixture_guides()
+	_animate_stage()
+
+
+func _activate_action(id: String, callback: Callable) -> void:
+	if id != "pool":
+		close_room_focus()
+	callback.call()
+
+
 func add_action(id: String, title: String, description: String, callback: Callable) -> Button:
 	var button := FixtureButton.new()
 	button.name = id.to_pascal_case()
 	button.primary = id == "play"
 	button.set_destination(title, description)
-	button.pressed.connect(callback)
+	button.pressed.connect(_activate_action.bind(id, callback))
+	button.inspect_requested.connect(_inspect_action.bind(id, callback))
 	button.focus_entered.connect(func() -> void:
 		_last_focus = button
 		_schedule_fixture_guides()
@@ -459,14 +576,21 @@ func _schedule_fixture_guides() -> void:
 
 
 func _refresh_fixture_guides() -> void:
-	var active := get_viewport().gui_get_focus_owner() as FixtureButton
+	var inspected: FixtureButton = _actions.get(_focused_fixture)
+	var active := inspected
+	if active == null:
+		active = get_viewport().gui_get_focus_owner() as FixtureButton
+		for button: FixtureButton in _actions.values():
+			if button.is_hovered():
+				active = button
+				break
 	for button: FixtureButton in _actions.values():
-		if button.is_hovered():
-			active = button
-			break
-	for button: FixtureButton in _actions.values():
+		button.inspected = button == inspected
 		button.emphasized = button == active
+		if not button.inspected:
+			button.tooltip_text = ""
 		button.queue_redraw()
+	_refresh_edge_previews()
 
 
 func set_primary_destination(title: String, description: String) -> void:
@@ -486,12 +610,13 @@ func set_primary_destination(title: String, description: String) -> void:
 func set_portrait(enabled: bool, portrait_actions: VBoxContainer) -> void:
 	if _portrait == enabled:
 		return
+	_focused_fixture = ""
 	_portrait = enabled
 	if enabled:
 		logo_mount.scale = Vector2.ONE
 	for id: String in _actions:
 		var button: FixtureButton = _actions[id]
-		button.portrait = enabled
+		button.set_portrait(enabled)
 		button.show()
 		button.reparent(portrait_actions if enabled else navigation, false)
 		button.custom_minimum_size.y = 62.0 if enabled else 0.0
@@ -499,6 +624,7 @@ func set_portrait(enabled: bool, portrait_actions: VBoxContainer) -> void:
 		if not enabled:
 			_place_action(id, button)
 	_fit_stage()
+	_refresh_fixture_guides()
 
 
 func restore_focus() -> void:
@@ -512,7 +638,11 @@ func restore_focus() -> void:
 
 
 func set_accessibility(reduce_motion: bool, high_contrast: bool, font_scale: float) -> void:
-	_reduce_motion = reduce_motion
+	if _reduce_motion != reduce_motion:
+		_reduce_motion = reduce_motion
+		if reduce_motion:
+			_stop_camera_tween()
+			_apply_stage_frame(_target_stage_frame())
 	_font_scale = font_scale
 	_menu_fixtures.queue_redraw()
 	for button: FixtureButton in _actions.values():
@@ -522,22 +652,44 @@ func set_accessibility(reduce_motion: bool, high_contrast: bool, font_scale: flo
 
 
 class FixtureButton extends Button:
+	signal inspect_requested
+
 	var primary := false
 	var emphasized := false
+	var inspected := false
 	var portrait := false
 	var high_contrast := false
 	var text_scale := 1.0
 	var _title := ""
 	var _description := ""
 	var _outline := PackedVector2Array()
+	var _inspect_pressed := false
 
 	func _ready() -> void:
 		clip_text = true
+		set_portrait(portrait)
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		for style in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 			add_theme_stylebox_override(style, StyleBoxEmpty.new())
 		for color in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
 			add_theme_color_override(color, Color.TRANSPARENT)
+
+	func set_portrait(enabled: bool) -> void:
+		portrait = enabled
+		_inspect_pressed = false
+		button_mask = MOUSE_BUTTON_MASK_LEFT if portrait or primary else 0
+
+	func _gui_input(event: InputEvent) -> void:
+		if portrait or primary or disabled or not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if event.pressed:
+			_inspect_pressed = true
+			grab_focus()
+		elif _inspect_pressed:
+			_inspect_pressed = false
+			if _has_point(event.position):
+				inspect_requested.emit()
+		accept_event()
 
 	func set_destination(title: String, description: String, inscription := "") -> void:
 		_title = title if inscription.is_empty() else inscription
@@ -581,12 +733,17 @@ class FixtureButton extends Button:
 		if not emphasized:
 			return
 		var width := 274.0
-		var caption := Rect2(-width * 0.5 + size.x * 0.5, -68.0, width, 60.0)
+		var height := 80.0 if inspected else 60.0
+		var caption := Rect2(-width * 0.5 + size.x * 0.5, -height - 8.0, width, height)
 		var viewport_right := (get_viewport_rect().size.x - get_global_position().x) / get_global_transform().get_scale().x
 		var viewport_left := -get_global_position().x / get_global_transform().get_scale().x
 		caption.position.x = clampf(caption.position.x, viewport_left + 8.0, viewport_right - width - 8.0)
 		RoomGuide.draw_plate(self, caption, accent, 0.72)
-		_draw_caption(caption.grow(-9), 22, 18, accent)
+		var text_rect := caption.grow(-9)
+		if inspected:
+			text_rect.size.y -= 20.0
+			_draw_line("Click again or press Enter", caption.grow(-9), caption.end.y - 14.0, 15, Color.WHITE)
+		_draw_caption(text_rect, 22, 18, accent)
 
 	func _draw_caption(rect: Rect2, title_size: int, detail_size: int, accent: Color) -> void:
 		_draw_line(_title, rect, rect.get_center().y - 9.0, title_size, Color.WHITE)
