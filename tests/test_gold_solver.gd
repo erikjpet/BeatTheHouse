@@ -172,25 +172,19 @@ func _check_protected_slot_recovery() -> bool:
 		return false
 	if recovery._play_slot(view, game, {"claim_ready": true}) != "click_action surface_back -1":
 		return false
-	var stalled := PokerRecovery.new()
-	stalled.active_tier = 0
-	stalled.record_gear("lucky_keychain", "")
-	for spin in PokerRecovery.MAX_RECOVERY_SLOT_SPINS:
-		if stalled._play_slot(view, game, {}) != "click_action slot_spin 0":
-			return false
-		stalled.record_input("click_action slot_spin 0", view)
-	view["game"] = {"game_id": "slot"}
-	var back := stalled._play_slot(view, game, {})
-	stalled.record_input(back, view)
-	if back != "click_action surface_back -1" or stalled.unavailable_tier != 0:
-		return false
 	var blocked := PokerRecovery.new()
+	blocked.active_tier = 0
 	blocked.record_gear("lucky_keychain", "")
-	var blocked_view := {"clickable": {"game_surface_actions": [{"action": "surface_back", "index": -1, "enabled": true}]}}
+	var blocked_view := {
+		"game": {"game_id": "slot"},
+		"clickable": {"game_surface_actions": [{"action": "surface_back", "index": -1, "enabled": true}]},
+	}
 	for poll in PokerRecovery.MAX_SLOT_STALLED_POLLS:
 		if blocked._play_slot(blocked_view, game, {}) != "wait 20":
 			return false
-	if blocked._play_slot(blocked_view, game, {}) != "click_action surface_back -1":
+	var back := blocked._play_slot(blocked_view, game, {})
+	blocked.record_input(back, blocked_view)
+	if back != "click_action surface_back -1" or blocked.unavailable_tier != 0:
 		return false
 	var partial := PokerRecovery.new()
 	partial.record_gear("payment_calendar", "")

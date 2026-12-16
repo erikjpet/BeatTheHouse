@@ -7,7 +7,6 @@ const DOUBLE_UP_MAX_DEALER_RANK := 6
 const DOUBLE_UP_MIN_PAYOUT := 3
 const MAX_UNRESOLVED_DEALS := 3
 const MAX_RECOVERY_DRAWS := 16
-const MAX_RECOVERY_SLOT_SPINS := 12
 const MAX_SLOT_STALLED_POLLS := 16
 const MIN_PARTIAL_SLOT_LOSS_LIMIT := 8
 const MAX_PARTIAL_SLOT_LOSS_LIMIT := 24
@@ -33,7 +32,6 @@ var unresolved_deals := 0
 var prefer_slots := false
 var slot_unavailable := false
 var slot_start_cash := -1
-var slot_recovery_spins := 0
 var slot_stalled_polls := 0
 
 
@@ -93,7 +91,6 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 		prefer_slots = false
 		slot_unavailable = false
 		slot_start_cash = -1
-		slot_recovery_spins = 0
 		slot_stalled_polls = 0
 		tried_denominations.clear()
 	if active_tier != route.tier_index:
@@ -149,8 +146,8 @@ func _play_slot(view: Dictionary, game: Dictionary, progress: Dictionary) -> Str
 	if bool(progress.get("claim_ready", false)) or (int(progress.get("net_remaining", 1)) == 0 \
 			and int(progress.get("hands_remaining", 1)) == 0):
 		return Opening.surface_action(view, ["surface_back", "leave_game"])
-	if _slot_recovery_exhausted():
-		# Leave a cabinet that stopped accepting input or used up its recovery spins.
+	if slot_stalled_polls >= MAX_SLOT_STALLED_POLLS:
+		# Leave a cabinet that has stopped accepting recovery input.
 		var back := Opening.surface_action(view, ["surface_back", "leave_game"])
 		return back if not back.is_empty() else "wait 20"
 	var options: Array = game.get("slot_bet_options", [])
@@ -175,10 +172,6 @@ func _play_slot(view: Dictionary, game: Dictionary, progress: Dictionary) -> Str
 		return "wait 20"
 	slot_stalled_polls = 0
 	return action
-
-
-func _slot_recovery_exhausted() -> bool:
-	return slot_recovery_spins >= MAX_RECOVERY_SLOT_SPINS or slot_stalled_polls >= MAX_SLOT_STALLED_POLLS
 
 
 func _play(view: Dictionary, game: Dictionary) -> String:
@@ -235,9 +228,7 @@ func _play(view: Dictionary, game: Dictionary) -> String:
 
 
 func record_input(command: String, view: Dictionary) -> void:
-	if command.begins_with("click_action slot_spin "):
-		slot_recovery_spins += 1
-	elif _slot_recovery_exhausted() and view.get("game", {}).get("game_id") == "slot" \
+	if slot_stalled_polls >= MAX_SLOT_STALLED_POLLS and view.get("game", {}).get("game_id") == "slot" \
 			and command == Opening.surface_action(view, ["surface_back", "leave_game"]):
 		unavailable_tier = active_tier
 	elif command.begins_with("click_action video_poker_deal "):
