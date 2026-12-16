@@ -10,6 +10,9 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	var working := Working.new()
 	Memory.restore(working, memory)
 	var decision := DecisionContext.from_command(view, working._ending_command(view.duplicate(true)))
+	if not Decision.is_housekeeping(decision):
+		var marker := _milestone(working)
+		decision["milestone"] = marker
 	return {"decision": decision, "memory": Memory.capture(working)}
 
 
@@ -20,11 +23,38 @@ static func record_input(view: Dictionary, memory: Dictionary, command: String) 
 	return Memory.capture(working)
 
 
-static func destination(view: Dictionary, memory: Dictionary) -> Dictionary:
+static func choose_destination(view: Dictionary, memory: Dictionary) -> Dictionary:
 	var working := Working.new()
 	Memory.restore(working, memory)
+	working.desired_destination = ""
+	working.desired_marked = false
 	working._ending_command(view.duplicate(true))
-	return {"id": working.desired_destination, "marked": working.desired_marked}
+	var current := str(view.get("environment", {}).get("world_node_id", ""))
+	for node: Dictionary in view.get("travel", {}).get("nodes", []):
+		if node.get("id") == current or bool(node.get("locked", false)):
+			continue
+		if not working.desired_destination.is_empty() and working.desired_destination in [node.get("id"), node.get("archetype_id")]:
+			return node
+		if working.desired_marked and bool(node.get("delivery_target", false)):
+			return node
+	return OpeningPolicy.choose_for_run(view, memory.get("opening", {}))
+
+
+static func _milestone(working: Working) -> String:
+	match working.stage:
+		Working.Stage.AUDIT: return "crew.audit"
+		Working.Stage.ACCESS:
+			if not working.bishop_recruited:
+				return "crew.meet"
+			if working._earned_standing() < Working.ASSOCIATE_STANDING:
+				return "crew.standing"
+			return "crew.access"
+		Working.Stage.CAMERA_WINDOW: return "crew.camera"
+		Working.Stage.PLAN, Working.Stage.SCHEDULE: return "crew.plan"
+		Working.Stage.CART: return "crew.cart"
+		Working.Stage.LIVE: return "crew.live"
+		Working.Stage.GETAWAY: return "crew.getaway"
+	return ""
 
 
 class Working extends RefCounted:
@@ -125,6 +155,7 @@ class Working extends RefCounted:
 	var opening := OpeningPolicy.new()
 	var desired_destination := ""
 	var desired_marked := false
+	var request_room_recovery := false
 
 
 	func _ending_command(view: Dictionary) -> String:
@@ -799,7 +830,9 @@ class Working extends RefCounted:
 		if signature != grand_door_signature:
 			grand_door_signature = signature
 			grand_door_attempts = 0
-		if command.begins_with("click_action room ") and grand_door_attempts >= 6 and _request_room_recovery():
+		if command.begins_with("click_action room ") and grand_door_attempts >= 6 \
+				and bool(view.get("room_recovery_available", false)):
+			request_room_recovery = true
 			return "wait 16"
 		if command.begins_with("click_action room ") and grand_door_attempts in [2, 3, 5]:
 			grand_door_attempts += 1

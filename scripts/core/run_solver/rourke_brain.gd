@@ -13,6 +13,10 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	return {"decision": decision, "memory": Memory.capture(working)}
 
 
+static func choose_destination(view: Dictionary, memory: Dictionary) -> Dictionary:
+	return OpeningPolicy.choose_for_run(view, memory.get("opening", {}))
+
+
 static func record_input(view: Dictionary, memory: Dictionary, command: String) -> Dictionary:
 	var working := Working.new()
 	Memory.restore(working, memory)

@@ -27,11 +27,17 @@ static func from_command(view: Dictionary, command: String) -> Dictionary:
 			target = str(map.get("selected_node_id", ""))
 		return Decision.make(command, "travel_to", target, {"place": labels.get(target, "")})
 	if target == "travel:leave":
-		return Decision.housekeeping(command)
+		return Decision.make(command, "", target)
 	if command.begins_with("click_action room ") and command.get_slice_count(" ") >= 6:
 		target = Marshalls.base64_to_raw(command.get_slice(" ", 3)).get_string_from_utf8()
-		return Decision.make(command, "travel_to" if target.begins_with("travel:") else "go_to", target,
-			{"label": labels.get(target, ""), "place": labels.get(target, "")})
+		var action := Marshalls.base64_to_raw(command.get_slice(" ", 5)).get_string_from_utf8()
+		if action == "event_response:grand_casino_invite:accept_invite":
+			return Decision.make(command, "take_invite", target)
+		if target == "travel:leave":
+			return Decision.make(command, "", target)
+		if target.begins_with("item:"):
+			return Decision.make(command, "buy_item", target, {"item": labels.get(target, "")})
+		return Decision.infer("click_object " + target, labels).merged({"command": command}, true)
 	if target.begins_with("cage_buy_") or target in ["open_chips", "casino_fixture:cage_counter"]:
 		return Decision.make(command, "buy_chips", target)
 	if target.begins_with("cage_cashout"):
@@ -44,10 +50,18 @@ static func from_command(view: Dictionary, command: String) -> Dictionary:
 		return Decision.make(command, "play_game", target, {"game": labels.get(target, "")})
 	match target:
 		"blackjack_peek": return Decision.make(command, "peek", target)
-		"blackjack_count", "blackjack_count_cards": return Decision.make(command, "count_cards", target)
-		"blackjack_lookaway": return Decision.make(command, "lookaway", target)
+		"blackjack_count", "blackjack_count_cards", "blackjack_count_toggle", "blackjack_count_icon": return Decision.make(command, "count_cards", target)
+		"blackjack_lookaway", "blackjack_distraction": return Decision.make(command, "lookaway", target)
 		"surface_back", "leave_game": return Decision.housekeeping(command)
 	if not button_text.is_empty() and str(parts[0]) == "click_button":
+		if button_text in ["Open Map", "Leave: Open Map"]:
+			return Decision.make(command, "", "travel:leave")
+		if button_text.begins_with("Take the invite"):
+			return Decision.make(command, "take_invite", target)
+		if button_text in ["Lock The Count", "Watch the schedule"]:
+			return Decision.make(command, "crew_plan", target, {"label": button_text})
+		if button_text.begins_with("The House Calls:"):
+			return Decision.make(command, "answer_rourke", target)
 		return Decision.housekeeping(command)
 	return Decision.infer(command.trim_suffix(" double"), labels).merged({"command": command}, true)
 

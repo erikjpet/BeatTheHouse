@@ -80,7 +80,7 @@ static func build(host: Variant) -> Dictionary:
 		"selected_focus_zoom_animating": bool(navigation.get("selected_focus_zoom_animating", false)),
 		"navigation": Public._scalars(navigation.get("navigation", {}), ["at_minimum_zoom"]),
 	}
-	view["crew_day"] = "Day %d" % int(hud.get("clock_day", 1))
+	view["crew_day"] = str(hud.get("presentation", {}).get("time_day", "DAY %d" % int(hud.get("clock_day", 1))))
 	view["crew_situation"] = str(room.get("scenario_signage", ""))
 	return view
 
@@ -115,6 +115,11 @@ static func _map(host: Variant) -> Dictionary:
 static func _run(host: Variant) -> Dictionary:
 	var run: Variant = host.run_state
 	var objective: Dictionary = run.demo_objective_status()
+	var crew_contacts := []
+	for member: String in ["bishop", "switch", "mags", "knuckles", "velvet", "lucky"]:
+		var contact: Dictionary = run.crew_recruitment_public_state(member)
+		if contact.get("meeting_state") == "accepted":
+			crew_contacts.append(member)
 	var flags: Dictionary = run.narrative_flags
 	return {
 		"tutorial": run.is_tutorial_run(),
@@ -122,7 +127,12 @@ static func _run(host: Variant) -> Dictionary:
 		"cash": run.bankroll, "grand_casino_chips": run.grand_casino_chips,
 		"heat": run.suspicion_level(), "drunk": run.drunk_level,
 		"cheats_disabled": run.challenge_cheat_actions_disabled(),
-		"cheat_recorded": objective.has("players_card_eligible") and not bool(objective.get("players_card_eligible", true)),
+		"cheat_recorded": bool(flags.get("grand_casino_players_card_ineligible", false)) \
+			or bool(flags.get("grand_casino_cheat_evidence", false)) or bool(flags.get("grand_casino_watched_cheat_evidence", false)),
+		"crew_contacts": crew_contacts,
+		"crew_recruits": crew_contacts.size(),
+		"bishop_met": "bishop" in crew_contacts,
+		"audit_read": bool(run.story_flags.get("crew_heist_count_audit_roster_read", false)),
 		"showdown_pending": bool(objective.get("showdown_pending", false)),
 		"showdown_active": bool(objective.get("showdown_active", false)),
 		"players_card_tier": str(objective.get("players_card_tier", "none")),
@@ -162,9 +172,10 @@ static func _items(host: Variant) -> Array:
 			var scoped: Dictionary = families.get(family, {})
 			cheat_tool = cheat_tool or _has_cheat_effect(scoped)
 			var win := int(effect.get("win_chance", 0)) + int(scoped.get("win_chance", 0))
-			var legal := int(effect.get("legal_win_chance", 0)) + int(scoped.get("legal_win_chance", 0))
-			if win != 0 or legal != 0:
-				game_effects[family] = {"win_chance": win, "legal_win_chance": legal}
+			var legal := int(effect.get("legal_win_chance", 0))
+			var heat := int(effect.get("cheat_suspicion_delta", 0))
+			if win != 0 or legal != 0 or heat != 0:
+				game_effects[family] = {"win_chance": win, "legal_win_chance": legal, "cheat_heat_delta": heat}
 		rows.append({
 			"id": id, "display_name": str(definition.get("display_name", id)),
 			"sale_price": int(definition.get("sale_price", 0)) if bool(definition.get("sellable", false)) else 0,

@@ -7,7 +7,13 @@ const WINNING_REPORTS := CrewBrain.Working.WINNING_REPORTS
 
 
 func _ending_command(view: Dictionary) -> String:
-	var result := Engine.decide_for_goal(view, _brain_memory(), _target_ending())
+	var decision_view := view.duplicate(false)
+	decision_view["room_recovery_available"] = result_recovery in [ResultRecovery.NONE, ResultRecovery.WATCH_RESULT] \
+		and not result_recovery_requested
+	var result := Engine.decide_for_goal(decision_view, _brain_memory(), _target_ending())
+	if bool(result["memory"].get("request_room_recovery", false)):
+		_request_room_recovery()
+		result["memory"].erase("request_room_recovery")
 	_restore_brain(result["memory"])
 	return Decision.command_of(result["decision"])
 

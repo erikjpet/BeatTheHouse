@@ -74,7 +74,7 @@ func _check_first_night(view: Dictionary) -> bool:
 
 func _check_wording() -> bool:
 	if not FileAccess.file_exists("res://data/crystal_ball/tips.json"):
-		return true # The shared wording lands with the Crystal Ball item.
+		return false
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/crystal_ball/tips.json"))
 	var tips: Dictionary = data.get("intents", data.get("tips", data))
 	for intent: String in Decision.INTENTS:

@@ -409,7 +409,7 @@ static func _item(source: Dictionary) -> Dictionary:
 		result["game_effects"] = {}
 		for family: String in ["blackjack", "slots", "wheel", "dice", "video_poker", "pull_tabs", "scratch_tickets"]:
 			if effects.has(family):
-				result["game_effects"][family] = _scalars(effects[family], ["win_chance", "legal_win_chance"])
+				result["game_effects"][family] = _scalars(effects[family], ["win_chance", "legal_win_chance", "cheat_heat_delta"])
 	return result
 
 
@@ -420,6 +420,7 @@ static func _run(source: Dictionary) -> Dictionary:
 		"players_card_tier", "players_card_ready_to_claim", "crew_reputation", "crew_heist_status",
 		"crew_recruits", "bishop_met", "audit_read", "has_instant_coffee", "has_ledger_pencil",
 	])
+	result["crew_contacts"] = _string_array(source.get("crew_contacts", []))
 	var flags := _dict(source.get("flags", {}))
 	var completed := _dict(flags.get("tutorial_lessons_completed", {}))
 	var lessons := {}

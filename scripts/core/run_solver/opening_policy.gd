@@ -2,6 +2,7 @@ extends RefCounted
 
 const DecisionContext := preload("res://scripts/core/run_solver/decision_context.gd")
 
+const PolicyMemory := preload("res://scripts/core/run_solver/policy_memory.gd")
 const RouteProfiles := preload("res://scripts/core/run_solver/route_profiles.gd")
 const CHIP_RESERVE := 50
 const RIVER_QUEEN_LOCK := "The River Queen is out on the river for "
@@ -265,6 +266,19 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 		return travel if not travel.is_empty() else "wait 16"
 	map_rejections[target] = true
 	return "wait 8"
+
+
+static func choose_for_run(view: Dictionary, opening_memory: Dictionary) -> Dictionary:
+	var opening := new()
+	PolicyMemory.restore(opening, opening_memory)
+	var environment: Dictionary = view.get("environment", {})
+	var run: Dictionary = view.get("run", {})
+	var current := str(environment.get("world_node_id", ""))
+	var nodes: Array = view.get("travel", {}).get("nodes", [])
+	var available := nodes.filter(func(node: Dictionary) -> bool:
+		return node.get("id") != current and not bool(node.get("locked", false)))
+	var cash := int(run.get("cash", view.get("status_hud", {}).get("bankroll", 0)))
+	return opening.choose_destination(available, cash)
 
 
 func choose_destination(nodes: Array, cash: int, menu_open: bool = false) -> Dictionary:

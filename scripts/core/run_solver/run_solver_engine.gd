@@ -2,7 +2,6 @@ extends RefCounted
 
 const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const Context := preload("res://scripts/core/run_solver/decision_context.gd")
-const Memory := preload("res://scripts/core/run_solver/policy_memory.gd")
 const Opening := preload("res://scripts/core/run_solver/opening_policy.gd")
 const Picker := preload("res://scripts/core/run_solver/goal_picker.gd")
 const Gold := preload("res://scripts/core/run_solver/gold_brain.gd")
@@ -24,7 +23,7 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	var decision := Decision.make("", "steady")
 	var screen: Dictionary = view.get("screen", {})
 	if screen.get("screen") not in ["START", "VICTORY", "FAILURE"] and not bool(screen.get("run_report_visible", false)):
-		var brain_memory: Dictionary = runs.get(goal, {})
+		var brain_memory: Dictionary = _sync_visible_progress(view, runs.get(goal, {}), goal)
 		var result := decide_for_goal(view, brain_memory, goal)
 		runs[goal] = result["memory"]
 		decision = result["decision"]
@@ -35,34 +34,41 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 
 
 static func decide_for_goal(view: Dictionary, memory: Dictionary, goal: String) -> Dictionary:
+	var public_view := view
+	var restricted := bool(view.get("run", {}).get("cheats_disabled", false))
+	if restricted:
+		public_view = view.duplicate(true)
+		var clickable: Dictionary = public_view.get("clickable", {})
+		var actions: Array = clickable.get("game_surface_actions", [])
+		clickable["game_surface_actions"] = actions.filter(func(action: Dictionary) -> bool:
+			return not _cheat_control(str(action.get("action", ""))))
+	var result: Dictionary
 	match goal:
-		Picker.GOLD: return Gold.advise(view, memory)
-		Picker.ROURKE: return Rourke.advise(view, memory)
-		Picker.CREW: return Crew.advise(view, memory)
-		Picker.FIRST_NIGHT: return FirstNight.advise(view, memory)
-	return {"decision": Decision.make("", "steady"), "memory": memory.duplicate(true)}
+		Picker.GOLD: result = Gold.advise(public_view, memory)
+		Picker.ROURKE: result = Rourke.advise(public_view, memory)
+		Picker.CREW: result = Crew.advise(public_view, memory)
+		Picker.FIRST_NIGHT: result = FirstNight.advise(public_view, memory)
+		_: result = {"decision": Decision.make("", "steady"), "memory": memory.duplicate(true)}
+	var decision: Dictionary = result["decision"]
+	if restricted and (Decision.intent_of(decision) in ["peek", "lookaway", "count_cards"] \
+			or _cheat_control(Decision.command_of(decision).get_slice(" ", 1))):
+		result["decision"] = Decision.make("", "steady")
+	return result
+
+
+static func _cheat_control(action: String) -> bool:
+	return action.begins_with("blackjack_count") or action in [
+		"blackjack_peek", "blackjack_distraction", "blackjack_lookaway", "pull_tab_detector_scan",
+		"coin_pusher_nudge", "surface_cheat",
+	]
 
 
 static func _destination(view: Dictionary, memory: Dictionary, goal: String) -> Dictionary:
-	var nodes: Array = view.get("travel", {}).get("nodes", [])
-	if nodes.is_empty():
-		return {}
-	var opening := Opening.new()
-	Memory.restore(opening, memory.get("opening", {}))
-	var current := str(view.get("environment", {}).get("world_node_id", ""))
-	var run: Dictionary = view.get("run", {})
-	var cash := int(run.get("cash", view.get("status_hud", {}).get("bankroll", 0)))
-	var available := nodes.filter(func(node: Dictionary) -> bool:
-		return node.get("id") != current and not bool(node.get("locked", false)))
-	if goal == Picker.CREW:
-		var requested := Crew.destination(view, memory)
-		var target := str(requested.get("id", ""))
-		for node: Dictionary in available:
-			if not target.is_empty() and target in [node.get("id"), node.get("archetype_id")]:
-				return node
-			if bool(requested.get("marked", false)) and bool(node.get("delivery_target", false)):
-				return node
-	return opening.choose_destination(available, cash)
+	match goal:
+		Picker.GOLD: return Gold.choose_destination(view, memory)
+		Picker.ROURKE: return Rourke.choose_destination(view, memory)
+		Picker.CREW: return Crew.choose_destination(view, memory)
+	return {}
 
 
 static func _objective(view: Dictionary, decision: Dictionary, goal: String, stop: Dictionary, memory: Dictionary) -> Dictionary:
@@ -92,8 +98,10 @@ static func _objective(view: Dictionary, decision: Dictionary, goal: String, sto
 				Decision.make("", "sell_item", str(sell.get("id", "")), {"item": Context.place_name(sell), "place": "Sal's Pawn Shop"}, "survive.broke")
 		if not survival.is_empty():
 			return _remember_objective(memory, survival, goal)
+		if Decision.intent_of(decision) == "play_game" and not str(environment.get("archetype_id", "")).begins_with("grand_casino"):
+			decision = _prefer_equipped_game(view, decision, goal, heat)
 		var travel_intent := Decision.intent_of(decision) == "travel_to"
-		var opens_map := decision.get("target") == "travel:leave" or command.begins_with("click_object travel:leave") \
+		var opens_map: bool = decision.get("target") == "travel:leave" or command.begins_with("click_object travel:leave") \
 			or (command.begins_with("click_button") and Opening.button(view, ["Open Map", "Leave: Open Map"]) == command)
 		if opens_map and not stop.is_empty():
 			decision = Decision.make("", "travel_to", str(stop.get("id", "")), {"place": Context.place_name(stop)})
@@ -103,9 +111,6 @@ static func _objective(view: Dictionary, decision: Dictionary, goal: String, sto
 				if bool(item.get("sweep_sensitive", false)) or bool(item.get("contraband", false)):
 					return _remember_objective(memory, Decision.make("", "stash_item", str(item.get("id", "")),
 						{"item": Context.place_name(item), "place": place}, "survive.heat"), goal)
-		if bool(run.get("cheats_disabled", false)) and (Decision.intent_of(decision) in ["peek", "lookaway", "count_cards"] \
-				or command.contains("blackjack_distraction") or command.contains("pull_tab_detector_scan")):
-			return Decision.make("", "steady")
 	if command.is_empty() and Decision.is_housekeeping(decision):
 		decision = Decision.make("", "steady")
 	return _remember_objective(memory, _annotate(view, decision, goal), goal)
@@ -169,3 +174,61 @@ static func _latch_crew(memory: Dictionary, crew: Dictionary, run: Dictionary) -
 		done["crew_cart"] = true
 	ball["done"] = done
 	memory["crystal_ball"] = ball
+
+
+static func _sync_visible_progress(view: Dictionary, memory: Dictionary, goal: String) -> Dictionary:
+	var result := memory.duplicate(true)
+	var run: Dictionary = view.get("run", {})
+	var opening: Dictionary = result.get("opening", {})
+	if bool(run.get("tutorial_invited", false)):
+		opening["accepted_grand_invitation"] = true
+	result["opening"] = opening
+	if goal != Picker.CREW:
+		return result
+	if bool(run.get("bishop_met", false)):
+		result["bishop_recruited"] = true
+		var contacts: Array = run.get("crew_contacts", []).duplicate()
+		contacts.erase("bishop")
+		result["recruited_members"] = contacts
+	var stage := int(result.get("stage", Crew.Working.Stage.AUDIT))
+	var phase := str(run.get("crew_heist_status", ""))
+	match phase:
+		"getaway": stage = Crew.Working.Stage.GETAWAY
+		"play", "interview": stage = maxi(stage, Crew.Working.Stage.LIVE)
+		"setup", "locked": stage = maxi(stage, Crew.Working.Stage.SCHEDULE)
+	if bool(run.get("audit_read", false)):
+		stage = maxi(stage, Crew.Working.Stage.ACCESS)
+	result["stage"] = stage
+	return result
+
+
+static func _prefer_equipped_game(view: Dictionary, current: Dictionary, goal: String, heat: int) -> Dictionary:
+	var items: Array = view.get("inventory", {}).get("carried", [])
+	if items.is_empty() or goal == Picker.CREW:
+		return current
+	var initial := str(current.get("target", "")).trim_prefix("game:")
+	var best := current
+	var best_score := _gear_score(items, initial, goal, heat)
+	for row: Dictionary in view.get("clickable", {}).get("canvas_objects", []):
+		var id := str(row.get("semantic_id", ""))
+		if not id.begins_with("game:") or not bool(row.get("enabled", false)):
+			continue
+		var score := _gear_score(items, id.trim_prefix("game:"), goal, heat)
+		if score > best_score:
+			best_score = score
+			best = Decision.make("", "play_game", id, {
+				"game": str(row.get("label", "")),
+				"place": Context.place_name(view.get("environment", {})),
+			})
+	return best
+
+
+static func _gear_score(items: Array, game: String, goal: String, heat: int) -> int:
+	var family := str({"slot": "slots", "roulette": "wheel", "bar_dice": "dice"}.get(game, game))
+	var score := 0
+	for item: Dictionary in items:
+		var effect: Dictionary = item.get("game_effects", {}).get(family, {})
+		score += int(effect.get("win_chance", 0)) + int(effect.get("legal_win_chance", 0))
+		if goal == Picker.ROURKE and heat >= 70:
+			score -= int(effect.get("cheat_heat_delta", 0))
+	return score
