@@ -19,7 +19,7 @@ const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/music_outcome
 const MUSIC_BUS := "Music"
 const SFX_BUS := "SFX"
 const AMBIENT_VERSION := 11
-const MUSIC_FX_GRAPH_VERSION := 3
+const MUSIC_FX_GRAPH_VERSION := 4
 const MUSIC_STEM_CONTRACT_VERSION := 2
 const SAMPLE_RATE := 44100
 const EMPTY_NOTE := -999.0
@@ -44,10 +44,13 @@ const MUSIC_MIX_ATTACK_SECONDS := 0.25
 const MUSIC_MIX_RELEASE_SECONDS := 2.0
 const MUSIC_FX_RESOURCE_PREFIX := "BTHMusicFx"
 const MUSIC_STEM_BUS_PREFIX := "MusicStem"
-const MUSIC_FX_EFFECT_ORDER := ["pitch_shift", "low_pass", "chorus", "limiter"]
+const MUSIC_FX_EFFECT_ORDER := ["pitch_shift", "high_pass", "low_pass", "low_shelf", "high_shelf", "chorus", "limiter"]
 const MUSIC_FX_EFFECT_TYPES := {
 	"pitch_shift": "AudioEffectPitchShift",
+	"high_pass": "AudioEffectHighPassFilter",
 	"low_pass": "AudioEffectLowPassFilter",
+	"low_shelf": "AudioEffectLowShelfFilter",
+	"high_shelf": "AudioEffectHighShelfFilter",
 	"chorus": "AudioEffectChorus",
 	"limiter": "AudioEffectLimiter",
 }
@@ -216,6 +219,7 @@ var _layer_state := "calm"
 var _requested_layer_state := "calm"
 var _layer_last_bar := -1
 var _layer_held_bars := 0
+var _lead_delay: AudioEffectDelay
 var _current_stem_set: Dictionary = {}
 var _current_stem_stage: String = ""
 var _music_mix_target: Dictionary = {}
@@ -1910,6 +1914,7 @@ func _advance_music_fx(delta: float) -> void:
 
 
 func _reset_state_layers() -> void:
+	_apply_lead_delay(0.0)
 	for player: AudioStreamPlayer in _state_layer_players.values():
 		player.stop()
 		player.stream = null
@@ -1944,7 +1949,8 @@ func _state_layer_gain(role: String) -> float:
 		if audio_calm:
 			return 0.0
 		role = "state_heatmax"
-	return float(_state_layer_live.get(role, 0.0)) * (0.6 if audio_calm else 1.0)
+	var gain := float(MusicStateLayersScript.load_config().layer_gain)
+	return float(_state_layer_live.get(role, 0.0)) * gain * (0.6 if audio_calm else 1.0)
 
 
 static func _glide_state_gain(current: float, target: float, delta: float) -> float:
@@ -1972,7 +1978,7 @@ func _advance_state_layers(position: float, delta: float) -> void:
 			_layer_held_bars = 0
 			_state_layer_target.clear()
 			if _layer_state != "calm":
-				_state_layer_target["state_" + _layer_state] = float(MusicStateLayersScript.load_config().layer_gain)
+				_state_layer_target["state_" + _layer_state] = 1.0
 		else:
 			_layer_held_bars += 1
 	for role in MUSIC_STATE_LAYER_ROLES:
@@ -2200,6 +2206,86 @@ func _apply_feature_mix_pending_for_position(playback_position: float) -> void:
 	_feature_mix_pending = {}
 
 
+func _state_effects() -> Dictionary:
+	var result := {}
+	var echo_weight := 0.0
+	for role in _state_layer_live:
+		var weight := float(_state_layer_live[role])
+		if weight <= 0.0001:
+			continue
+		var fx := MusicStateLayersScript.fx(str(role).trim_prefix("state_"))
+		for key in fx:
+			var value := float(fx[key])
+			match key:
+				"low_pass_hz":
+					var cutoff := lerpf(18000.0, value, weight)
+					result[key] = minf(float(result.get(key, 18000.0)), cutoff)
+				"high_pass_hz":
+					result[key] = lerpf(20.0, value, weight)
+				"echo_beats":
+					echo_weight += weight
+					result[key] = float(result.get(key, 0.0)) + value * weight
+				_:
+					result[key] = maxf(float(result.get(key, 0.0)), value * weight)
+	if echo_weight > 0:
+		result.echo_beats /= echo_weight
+		result["echo_send"] = minf(1.0, echo_weight)
+	return result
+
+
+func _apply_state_filters(bus_index: int, fx: Dictionary) -> void:
+	for key in ["high_pass", "low_shelf", "high_shelf"]:
+		var index := int(_music_fx_runtime_indices[key])
+		var property := str(key) + ("_hz" if key == "high_pass" else "_db")
+		var enabled := fx.has(property)
+		if enabled:
+			var effect := AudioServer.get_bus_effect(bus_index, index) as AudioEffectFilter
+			if key == "high_pass":
+				effect.cutoff_hz = float(fx[property])
+			else:
+				effect.cutoff_hz = 140.0 if key == "low_shelf" else 2500.0
+				effect.gain = db_to_linear(float(fx[property]))
+		AudioServer.set_bus_effect_enabled(bus_index, index, enabled)
+
+
+func _apply_lead_delay(weight: float) -> void:
+	if _lead_delay == null and weight == 0.0:
+		return
+	var bus := AudioServer.get_bus_index(_music_stem_bus_name("lead"))
+	if bus < 0:
+		return
+	if _lead_delay == null:
+		for i in range(AudioServer.get_bus_effect_count(bus)):
+			var existing := AudioServer.get_bus_effect(bus, i)
+			if existing.resource_name == _music_fx_resource_name("lead_late"):
+				_lead_delay = existing as AudioEffectDelay
+				break
+		if _lead_delay == null:
+			_lead_delay = AudioEffectDelay.new()
+			_lead_delay.resource_name = _music_fx_resource_name("lead_late")
+			_lead_delay.tap2_active = false
+			_lead_delay.feedback_active = false
+			_lead_delay.tap1_pan = 0.0
+			AudioServer.add_bus_effect(bus, _lead_delay)
+	_lead_delay.dry = 1.0 - weight
+	_lead_delay.tap1_active = weight > 0.0
+	_lead_delay.tap1_delay_ms = float(MusicStateLayersScript.fx("drunk").lead_late_beats) * _music_live_bar_seconds() * 250.0
+	_lead_delay.tap1_level_db = _gain_to_db(weight)
+
+
+func _add_state_sends(matrix: Dictionary, fx: Dictionary) -> void:
+	if fx.is_empty():
+		return
+	for role in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]:
+		if fx.has("drive"):
+			matrix.distortion[role] = maxf(float(matrix.distortion.get(role, 0.0)), float(fx.drive))
+		if fx.has("echo_send"):
+			matrix.delay[role] = maxf(float(matrix.delay.get(role, 0.0)), float(fx.echo_send))
+	if fx.has("pump"):
+		for role in ["pad", "bass", "lead", "state_showdown"]:
+			matrix.compressor[role] = maxf(float(matrix.compressor.get(role, 0.0)), float(fx.pump))
+
+
 func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 	var bus_index := _ensure_music_fx_runtime_refs()
 	if bus_index < 0:
@@ -2211,6 +2297,12 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 	var reverb_wet := clampf(float(vector.get("reverb_wet", 0.0)), 0.0, 1.0)
 	var compressor_pump := clampf(float(vector.get("compressor_pump", 0.0)), 0.0, 1.0)
 	var lowpass_cutoff_hz := snappedf(lerpf(18000.0, 4200.0, lowpass_amount), 0.01)
+	var state_fx := _state_effects()
+	distortion_drive = maxf(distortion_drive, float(state_fx.get("drive", 0.0)))
+	chorus_depth = maxf(chorus_depth, float(state_fx.get("chorus", 0.0)))
+	lowpass_cutoff_hz = minf(lowpass_cutoff_hz, float(state_fx.get("low_pass_hz", 18000.0)))
+	_apply_state_filters(bus_index, state_fx)
+	_apply_lead_delay(float(_state_layer_live.get("state_drunk", 0.0)))
 	var lowpass_resonance := 0.18
 	var compressor_threshold_db := snappedf(lerpf(-6.0, -22.0, compressor_pump), 0.001)
 	var compressor_ratio := snappedf(lerpf(2.0, 5.2, compressor_pump), 0.001)
@@ -2220,7 +2312,7 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 		var effect := AudioServer.get_bus_effect(bus_index, low_pass_index)
 		_set_effect_property(effect, "cutoff_hz", lowpass_cutoff_hz)
 		_set_effect_property(effect, "resonance", lowpass_resonance)
-		AudioServer.set_bus_effect_enabled(bus_index, low_pass_index, lowpass_amount > 0.012)
+		AudioServer.set_bus_effect_enabled(bus_index, low_pass_index, lowpass_amount > 0.012 or state_fx.has("low_pass_hz"))
 	var chorus_index := int(_music_fx_runtime_indices.get("chorus", -1))
 	if chorus_index >= 0:
 		var effect := AudioServer.get_bus_effect(bus_index, chorus_index)
@@ -2269,12 +2361,15 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 		_set_effect_property(effect, "soft_clip_db", 1.0)
 		_set_effect_property(effect, "soft_clip_ratio", 8.0)
 		AudioServer.set_bus_effect_enabled(bus_index, limiter_index, true)
-	_configure_music_send_effects(vector)
+	var send_vector := vector.duplicate()
+	send_vector["distortion_drive"] = distortion_drive
+	_configure_music_send_effects(send_vector, state_fx)
 	_music_send_matrix = _music_send_matrix_from_vector(vector)
 	_music_send_matrix = _merge_authored_send_preferences(_music_send_matrix, _current_stem_set)
 	_apply_music_outcome_reverb_to_send_matrix(_music_send_matrix, _adaptive_tempo_transport_beats)
-	_apply_music_send_matrix(_music_send_matrix, _current_stem_set, _music_send_players, false)
 	_apply_music_send_matrix(_scaled_music_send_matrix(_music_send_matrix, 0.72), _current_feature_stem_set, _feature_send_players, true)
+	_add_state_sends(_music_send_matrix, state_fx)
+	_apply_music_send_matrix(_music_send_matrix, _current_stem_set, _music_send_players, false)
 	var wobble_cents := clampf(float(vector.get("pitch_wobble_cents", 0.0)), 0.0, 18.0)
 	_music_fx_pitch_wobble_scale = 1.0
 	if wobble_cents > 0.001:
@@ -2298,7 +2393,7 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 				(player_value as AudioStreamPlayer).pitch_scale = pitch_scale
 
 
-func _configure_music_send_effects(vector: Dictionary) -> void:
+func _configure_music_send_effects(vector: Dictionary, state_fx: Dictionary) -> void:
 	ensure_music_send_bus_graph()
 	var watch_tinge := clampf(float(vector.get("watch_tinge", 0.0)), 0.0, 1.0)
 	var bandpass_q := clampf(float(vector.get("bandpass_q", 0.45)), 0.35, 4.0)
@@ -2308,9 +2403,12 @@ func _configure_music_send_effects(vector: Dictionary) -> void:
 	var quarter_note_ms := (_music_live_bar_seconds() / 4.0) * 1000.0
 	var delay := _music_send_effect("delay")
 	_set_effect_property(delay, "dry", 0.0)
-	_set_effect_property(delay, "tap1_delay_ms", clampf(quarter_note_ms * 0.75, 1.0, 1500.0))
 	_set_effect_property(delay, "tap2_delay_ms", clampf(quarter_note_ms * 1.50, 1.0, 1500.0))
-	_set_effect_property(delay, "feedback_delay_ms", clampf(quarter_note_ms * 1.50, 1.0, 1500.0))
+	var echo_ms := quarter_note_ms * float(state_fx.get("echo_beats", 0.75))
+	_set_effect_property(delay, "tap1_delay_ms", echo_ms)
+	_set_effect_property(delay, "tap2_active", not state_fx.has("echo_beats"))
+	_set_effect_property(delay, "feedback_delay_ms", echo_ms if state_fx.has("echo_beats") else minf(1500.0, quarter_note_ms * 1.50))
+	_set_effect_property(delay, "feedback_level_db", linear_to_db(float(state_fx.echo_feedback)) if state_fx.has("echo_feedback") else -15.0)
 	var distortion_drive := clampf(float(vector.get("distortion_drive", 0.0)), 0.0, 1.0)
 	var distortion := _music_send_effect("distortion")
 	_set_effect_property(distortion, "drive", distortion_drive)
@@ -2329,6 +2427,13 @@ func _configure_music_send_effects(vector: Dictionary) -> void:
 	_set_effect_property(compressor, "attack_us", 8500.0)
 	_set_effect_property(compressor, "release_ms", 220.0)
 	_set_effect_property(compressor, "mix", 1.0)
+	var pumping := state_fx.has("pump")
+	_set_effect_property(compressor, "sidechain", _music_stem_bus_name("drums_low") if pumping else "")
+	if pumping:
+		_set_effect_property(compressor, "threshold", -24.0)
+		_set_effect_property(compressor, "ratio", 6.0)
+		_set_effect_property(compressor, "attack_us", 2000.0)
+		_set_effect_property(compressor, "release_ms", 120.0)
 
 
 func _music_send_effect(effect_key: String) -> AudioEffect:
@@ -2439,11 +2544,17 @@ func _apply_music_send_matrix(matrix: Dictionary, stem_set: Dictionary, players:
 	for effect_value in MUSIC_SEND_EFFECT_ORDER:
 		var effect_key := str(effect_value)
 		var role_sends := JsonCoerceScript._copy_dict(matrix.get(effect_key, {}))
-		for role_value in MUSIC_STEM_PLAYBACK_ROLES:
+		var roles := MUSIC_STEM_PLAYBACK_ROLES if feature else MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]
+		for role_value in roles:
 			var role := str(role_value)
 			var key := "%s:%s" % [effect_key, role]
 			var gain := clampf(float(role_sends.get(role, 0.0)), 0.0, 1.0)
 			var stream: AudioStream = stems.get(role, null)
+			if role.begins_with("state_"):
+				stream = _state_layer_streams.get(role)
+				gain *= _state_layer_gain(role)
+			elif not feature:
+				gain *= float(_music_state_role_live.get(role, 1.0))
 			var player: AudioStreamPlayer = players.get(key, null)
 			if gain <= 0.0001 or stream == null:
 				if player != null:
@@ -3500,7 +3611,7 @@ func _state_layer_context(context: Dictionary) -> Dictionary:
 	for step in range(int(context.total_steps)):
 		var phrase := int(step / phrase_steps)
 		var local_step := step % phrase_steps
-		var bar := int(local_step / STEPS_PER_BAR) % context.chord_roots.size()
+		var bar := int(local_step / STEPS_PER_BAR) % int(context.chord_roots.size())
 		var low := _bass_offset_for_step(context.scale, context.progression_degrees, context.chord_roots,
 				bar, local_step % STEPS_PER_BAR, phrase, context.phrase_count, context.variation_seed)
 		var high := _lead_offset_for_step(context.scale, context.progression_degrees, context.motif,
@@ -6365,6 +6476,12 @@ static func _new_music_fx_effect(key: String) -> AudioEffect:
 	match key:
 		"pitch_shift":
 			return AudioEffectPitchShift.new()
+		"high_pass":
+			return AudioEffectHighPassFilter.new()
+		"low_shelf":
+			return AudioEffectLowShelfFilter.new()
+		"high_shelf":
+			return AudioEffectHighShelfFilter.new()
 		"low_pass":
 			return AudioEffectLowPassFilter.new()
 		"band_pass":
