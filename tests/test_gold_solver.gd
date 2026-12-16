@@ -49,6 +49,10 @@ func _initialize() -> void:
 		push_error("Double Up recovery should protect chips when the revealed dealer card is high.")
 		quit(1)
 		return
+	if not _check_persisted_double_offer():
+		push_error("Gold recovery should switch games if a declined Double Up remains pending after reentry.")
+		quit(1)
+		return
 	if not _check_protected_slot_recovery():
 		push_error("Gold recovery should use a protected slot stake and leave when the card is ready.")
 		quit(1)
@@ -131,6 +135,25 @@ func _check_poker_double_up() -> bool:
 	game["phase"] = "double_result"
 	view["clickable"]["game_surface_actions"] = [{"action": "surface_back", "index": -1, "enabled": true}]
 	return poker._play(view, game) == "click_action surface_back -1"
+
+
+func _check_persisted_double_offer() -> bool:
+	var recovery := PokerRecovery.new()
+	recovery.active_tier = 0
+	recovery.record_gear("lucky_keychain", "")
+	var route := GoldRoute.new()
+	var view := {
+		"environment": {"archetype_id": "grand_casino"},
+		"game": {"game_id": "video_poker", "phase": "double_up", "dealer_rank": 12, "double_at_risk": 4},
+		"gold_progress": {"net_remaining": 10},
+		"status_hud": {"chips": 25},
+		"clickable": {"game_surface_actions": [{"action": "surface_back", "index": -1, "enabled": true}]},
+	}
+	var leave := "click_action surface_back -1"
+	if recovery._decide_command(view, route, "") != leave or recovery.prefer_slots:
+		return false
+	recovery.record_input(leave, view)
+	return recovery._decide_command(view, route, "") == leave and recovery.prefer_slots
 
 
 func _check_protected_slot_recovery() -> bool:

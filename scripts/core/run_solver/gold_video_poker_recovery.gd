@@ -25,6 +25,7 @@ var loss_cushion := 0
 var tried_denominations: Dictionary = {}
 var recovery_draws := 0
 var double_checked_after_draw := -1
+var declined_double_after_draw := -1
 var last_deal_state := ""
 var unresolved_deals := 0
 var prefer_slots := false
@@ -83,6 +84,7 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 		active_tier = route.tier_index
 		recovery_draws = 0
 		double_checked_after_draw = -1
+		declined_double_after_draw = -1
 		unresolved_deals = 0
 		prefer_slots = false
 		slot_unavailable = false
@@ -102,8 +104,10 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 			prefer_slots = true
 			return Opening.surface_action(view, ["surface_back", "leave_game"])
 		var action := _play(view, game)
-		if game.get("phase") != "double_up" and not action.is_empty() \
-				and action == Opening.surface_action(view, ["surface_back", "leave_game"]):
+		var leaving := not action.is_empty() and action == Opening.surface_action(view, ["surface_back", "leave_game"])
+		# Leaving can preserve the pending Double Up. Try the cabinet once more before switching games.
+		var first_double_exit: bool = game.get("phase") == "double_up" and declined_double_after_draw != recovery_draws
+		if leaving and not first_double_exit:
 			if not slot_unavailable and loss_cushion > 0 and int(progress.get("net_remaining", 0)) > 0:
 				prefer_slots = true
 			else:
@@ -223,6 +227,9 @@ func record_input(command: String, view: Dictionary) -> void:
 		unresolved_deals = 0
 	elif command.begins_with("click_action video_poker_double "):
 		double_checked_after_draw = recovery_draws
+	elif view.get("game", {}).get("phase") == "double_up" \
+			and command == Opening.surface_action(view, ["surface_back", "leave_game"]):
+		declined_double_after_draw = recovery_draws
 
 
 static func _deal_state(view: Dictionary, game: Dictionary) -> String:
