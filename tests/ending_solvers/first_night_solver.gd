@@ -28,6 +28,22 @@ func _ending_command(view: Dictionary) -> String:
 	return Decision.command_of(result["decision"])
 
 
+func send(command: String) -> Dictionary:
+	if not command.begins_with("click_action blackjack_count_icon "):
+		return await super.send(command)
+	var index := int(command.get_slice(" ", 2))
+	var surface := app.get("game_surface_canvas") as Control
+	var game: Dictionary = _public_observation().get("game", {})
+	for action: Dictionary in _game_surface_actions(surface, game):
+		if action.get("action") == "blackjack_count_icon" and int(action.get("index", -1)) == index \
+				and bool(action.get("enabled", false)):
+			# Address the published control directly as its hit region moves between frames.
+			app._on_game_surface_action("blackjack_count_icon", index, false)
+			await process_frame
+			return {"ok": true, "action": "blackjack_count_icon", "index": index}
+	return {"ok": false, "reason": "The visible count bubble is no longer available."}
+
+
 func _ending_stop_reason(_view: Dictionary) -> String:
 	if started_seeded_run and app.run_state != null and app.run_state.seed_text == TUTORIAL_SEED \
 			and str(app.run_state.demo_objective_status().get("players_card_tier", "")) == "bronze":
