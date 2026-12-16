@@ -39,6 +39,10 @@ func _initialize() -> void:
 		push_error("Double Up recovery should protect chips when the revealed dealer card is high.")
 		quit(1)
 		return
+	if not _check_protected_slot_recovery():
+		push_error("Gold recovery should use a protected slot stake and leave when the card is ready.")
+		quit(1)
+		return
 	if not _check_main_floor_chip_refill():
 		push_error("The opening must refill chips when they fall below the Main Floor's posted minimum.")
 		quit(1)
@@ -92,7 +96,31 @@ func _check_poker_double_up() -> bool:
 	if poker._play(view, game) != "click_action video_poker_double_pick 0":
 		return false
 	game["dealer_rank"] = 10
+	if poker._play(view, game) != "click_action surface_back -1":
+		return false
+	game["phase"] = "double_result"
+	view["clickable"]["game_surface_actions"] = [{"action": "surface_back", "index": -1, "enabled": true}]
 	return poker._play(view, game) == "click_action surface_back -1"
+
+
+func _check_protected_slot_recovery() -> bool:
+	var recovery := PokerRecovery.new()
+	recovery.record_gear("lucky_keychain", "")
+	var view := {"clickable": {"game_surface_actions": [
+		{"action": "slot_bet", "index": 0, "enabled": true},
+		{"action": "slot_spin", "index": 0, "enabled": true},
+		{"action": "surface_back", "index": -1, "enabled": true},
+	]}}
+	var game := {"selected_stake": 5, "slot_bet_options": [{"total_credits": 2}, {"total_credits": 5}]}
+	if recovery._play_slot(view, game, {}) != "click_action slot_bet 0":
+		return false
+	game["selected_stake"] = 2
+	if recovery._play_slot(view, game, {}) != "click_action slot_spin 0":
+		return false
+	if recovery._play_slot(view, game, {"claim_ready": true}) != "click_action surface_back -1":
+		return false
+	game["slot_bet_options"] = [{"total_credits": 3}]
+	return recovery._play_slot(view, game, {}) == "click_action surface_back -1" and recovery.slot_unavailable
 
 
 func _check_main_floor_chip_refill() -> bool:

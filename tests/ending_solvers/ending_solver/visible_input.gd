@@ -1271,14 +1271,25 @@ func _game_surface_actions(canvas: Control, public_game: Dictionary = {}) -> Arr
 		return []
 	var snapshot: Dictionary = canvas.call("current_view_snapshot")
 	# Wait for hit geometry to catch up with the published surface state.
-	if not bool(snapshot.get("surface_hit_regions_current", false)):
+	var current := bool(snapshot.get("surface_hit_regions_current", false))
+	var slot_state: Dictionary = snapshot.get("state", {})
+	var slot_surface: bool = snapshot.get("game_id") == "slot" and snapshot.get("surface_renderer") == "slot_machine" \
+			and not bool(slot_state.get("slot_bonus_recovery_required", false))
+	var slot_bonus := bool(slot_state.get("slot_active_bonus_active", false))
+	if not current and not slot_surface:
 		return []
+	var stable_slot_actions := ["surface_back", "slot_bonus_launch"] if slot_bonus else [
+		"surface_back", "slot_bet", "slot_spin", "slot_retry_pending", "slot_handpay_acknowledge",
+	]
 	var result: Array = []
 	for value in _array(snapshot.get("surface_hit_actions", [])):
 		var action := value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 		if action.is_empty():
 			continue
 		var action_id := str(action.get("action", ""))
+		# The slot clock advances between draws while the ordinary betting rail stays put.
+		if not current and action_id not in stable_slot_actions:
+			continue
 		# Skip the hidden Deal hit region retained for keyboard and controller focus.
 		if str(public_game.get("game_id", "")) == "blackjack" \
 				and action_id == "blackjack_deal" \
