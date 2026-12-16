@@ -147,6 +147,10 @@ static func _lesson_command(view: Dictionary, id: String) -> String:
 			var hit := Opening.surface_action(view, ["blackjack_hit"])
 			if not hit.is_empty():
 				return hit
+	if id == "tutorial_blackjack_count_finish":
+		var bubble := Opening.surface_action(view, ["blackjack_count_icon"])
+		if not bubble.is_empty():
+			return bubble
 	if id == "tutorial_earn_bronze":
 		return _play_bronze_hand(view)
 	match anchor.get("kind"):
