@@ -32,6 +32,7 @@ func _initialize() -> void:
 		_check_bronze_recovery(view),
 		_check_duel_ante(),
 		_check_duel_final_wager(),
+		_check_duel_visible_card_odds(),
 		_check_duel_floor_payout(),
 		_check_showdown_leverage(),
 		_check_cabinet_confirmation(),
@@ -89,6 +90,14 @@ func _check_duel_final_wager() -> bool:
 		return false
 	game["boss_rourke_stack"] = 160
 	return DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "") == "double"
+
+
+func _check_duel_visible_card_odds() -> bool:
+	var hands := [{"cards": [{"rank": 10}, {"rank": 13}]}]
+	var weights := DuelPolicy._duel_rank_weights(hands, 10, 1)
+	return is_equal_approx(weights[10], 29.0 / 100.0) \
+		and is_equal_approx(weights[1], 7.0 / 100.0) \
+		and is_equal_approx(weights[2], 8.0 / 100.0)
 
 
 func _check_duel_floor_payout() -> bool:
