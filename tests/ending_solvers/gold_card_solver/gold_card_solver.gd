@@ -17,7 +17,6 @@ var stake_before_rail_tap := -1
 var wager_rail_tap_disabled := false
 var opening_gear_attempts: Dictionary = {}
 var opening_gear_bought: Dictionary = {}
-var opening_gear_command := ""
 
 
 func observe() -> Dictionary:
@@ -61,7 +60,6 @@ func _ending_command(view: Dictionary) -> String:
 
 
 func _opening_gear(view: Dictionary) -> String:
-	opening_gear_command = ""
 	var screen: Dictionary = view.get("screen", {})
 	if selected_route != "target_stakes" or opening_gear_bought.size() >= OPENING_GEAR_LIMIT \
 			or screen.get("screen") not in ["ENVIRONMENT", "RESULT"] \
@@ -83,8 +81,6 @@ func _opening_gear(view: Dictionary) -> String:
 		if command.is_empty():
 			continue
 		opening_gear_attempts[item] = int(opening_gear_attempts.get(item, 0)) + 1
-		if command.begins_with("click_action room ") or command.ends_with(" double"):
-			opening_gear_command = item
 		return command
 	return ""
 
@@ -110,9 +106,11 @@ func _maybe_switch_to_reserve(view: Dictionary) -> void:
 
 
 func _record_ending_input(command: String, view: Dictionary) -> void:
-	if not opening_gear_command.is_empty():
-		opening_gear_bought[opening_gear_command] = true
-		opening_gear_command = ""
+	var selected := str(view.get("spatial", {}).get("selected_object_id", ""))
+	var item := selected.trim_prefix("item:")
+	if selected != item and opening_gear_attempts.has(item) \
+			and (command.begins_with("click_action room ") or command == "click_object " + selected + " double"):
+		opening_gear_bought[item] = true
 	if command.begins_with("click_action blackjack_wager_place_gesture "):
 		stake_before_rail_tap = int(view.get("game", {}).get("selected_stake", -1))
 	route.record_input(command, view)
