@@ -7,7 +7,8 @@ All notable public release changes for Beat the House are recorded here.
 - Restore ordinary reel wins on paid Pinball and Buffalo spins. Foil Sleeve and Mags’ Lined Sleeve now improve their reel weights by 6% and 7% of the authored weights, respectively. Free spins keep their own odds.
 - Gain 1 luck when receiving the Wedding Ribbon Favor or Rent-Party Hat Pin. Packed Home collectibles now contribute their rolled luck while carried, including after Continue.
 - Apply the Heat protection on packed Cooler’s Cufflinks when a Blackjack dealer catches a peek. An ordinary pair still breaks first and absorbs all the peek Heat.
-- Reduce pauses between Blackjack actions by copying the room only when a patron has a conversation to offer and reusing that context as the conversation timer counts down.
+- Reduce work during Blackjack Deal and Stand, especially when a patron approaches the table.
+- Keep the Blackjack Ritual display in sync with the available controls as cards and payouts finish, including with reduced motion.
 - Reduce the Web game pack to 146.75 MB using the existing travel-art compression for doorway scenes, distant backdrops and vehicle interiors.
 - Include the Young Serif font notice in Windows and Web downloads and leave the artist provenance files in the project sources.
 - Use the scratch-ticket machine in its casino room. The cabinet holds the queue controls, scratch mat, payout button, ticket tray and delivery display.

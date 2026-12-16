@@ -197,6 +197,8 @@ func sealed_action_authority_contract() -> Dictionary:
 		"prepared_surface_direct_resolve_predicate_method": &"_blackjack_prepared_direct_resolve_allowed",
 		"restore_recovery_session_method": &"_blackjack_restore_recovery_session",
 		"trusted_candidate_structural_replay_match": true,
+		# Ledger staging detaches mutable table data; shoe cards and history are immutable.
+		"trusted_candidate_in_place_shallow_machine_detach": true,
 		# Retain the current and previous response for retries.
 		"active_replay_limit": 2,
 		"in_place_nonrejecting_commit": true,
@@ -464,7 +466,7 @@ func blackjack_ritual_deal_envelope_authorized(envelope: Dictionary, current_pha
 
 
 func _blackjack_ritual_envelope_fingerprint(envelope: Dictionary) -> String:
-	var fingerprint_source := envelope.duplicate(true)
+	var fingerprint_source := envelope.duplicate(false)
 	fingerprint_source.erase("content_fingerprint")
 	return JSON.stringify(fingerprint_source, "", true).sha256_text()
 
@@ -1012,16 +1014,25 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		})
 		spec["ritual_contract"] = BLACKJACK_RITUAL_CONTRACT
 		spec["ritual_id"] = BLACKJACK_RITUAL_ID
+		# Rebuild the projection once when the live controls unlock.
+		var motion := not bool(ui_state.get("reduce_motion", false))
+		spec["surface_refresh_after_animation"] = _ritual_refresh_channel(motion and deal_animation_active, motion and payout_animation_active)
 		spec["ritual_projection"] = _blackjack_ritual_projection(
 			run_state,
 			environment,
 			table,
 			session,
 			spec,
-			deal_animation_active,
-			payout_animation_active
+			motion and deal_animation_active,
+			motion and payout_animation_active
 		)
 	return _rourke_duel_surface_state(spec, run_state, environment, session, table, deal_animation_active, payout_animation_active)
+
+
+func _ritual_refresh_channel(deal_active: bool, payout_active: bool) -> String:
+	if deal_active:
+		return DEAL_ANIMATION_CHANNEL
+	return PAYOUT_ANIMATION_CHANNEL if payout_active else ""
 
 
 func _blackjack_ritual_projection(run_state: RunState, environment: Dictionary, table: Dictionary, session: Dictionary, spec: Dictionary, deal_animation_active: bool, payout_animation_active: bool) -> Dictionary:
@@ -1904,9 +1915,10 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			var dealt_state := next_state.duplicate(true)
 			_start_initial_hand(dealt_state, table, selected_stake, run_state)
 			var projected_cost: int = _wager_cost_from_session(selected_stake, dealt_state, table, run_state)
-			if projected_cost > maxi(0, run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else projected_cost):
+			var wager_capacity := maxi(0, run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else projected_cost)
+			if projected_cost > wager_capacity:
 				return _message_command(next_state, "You do not have enough bankroll for those chips and side bets.")
-			if run_state != null and projected_cost >= maxi(0, run_state.wager_capacity_for_game(get_id(), environment)):
+			if run_state != null and projected_cost >= wager_capacity:
 				return GameModule.surface_command({
 					"handled": true,
 					"ui_state": _compact_session_for_ui(next_state),
@@ -2099,6 +2111,7 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 		"surface_presentation_time_msec": presentation_msec,
 		"surface_ui_protected_regions": _blackjack_ui_protected_regions(challenge),
 		"money_presentation_animation_channel": DEAL_ANIMATION_CHANNEL,
+		"surface_refresh_after_animation": _ritual_refresh_channel(deal_active, payout_active),
 		"surface_animation_channels": [
 			GameModule.surface_animation_channel(DEAL_ANIMATION_CHANNEL, deal_id, deal_duration_msec, deal_started_msec, {
 				"active": deal_active,
@@ -8061,18 +8074,22 @@ func _main_wager_cost(stake: int, session: Dictionary) -> int:
 	if bool(session.get("blackjack_sit_out", false)):
 		return 0
 	var cost := 0
-	var hands: Array = _hand_array(session.get("player_hands", []))
-	if hands.is_empty():
-		return maxi(1, stake)
-	for hand_value in hands:
-		var hand: Dictionary = hand_value
-		cost += maxi(1, stake) * maxi(1, int(hand.get("wager_multiplier", 1)))
-	return cost
+	var hands: Variant = session.get("player_hands", [])
+	var base_stake := maxi(1, stake)
+	var has_hand := false
+	if typeof(hands) == TYPE_ARRAY:
+		for hand_value in hands as Array:
+			if typeof(hand_value) == TYPE_DICTIONARY:
+				has_hand = true
+				cost += base_stake * maxi(1, int((hand_value as Dictionary).get("wager_multiplier", 1)))
+	return cost if has_hand else base_stake
 
 
 func _wager_cost_from_session(stake: int, session: Dictionary, table: Dictionary, run_state: RunState) -> int:
 	var cost: int = _main_wager_cost(stake, session)
 	var active_ids: Array = _string_array(session.get("blackjack_side_bets", []))
+	if active_ids.is_empty():
+		return cost
 	for bet in _available_side_bets_for_session(table, session):
 		var bet_id := str((bet as Dictionary).get("id", ""))
 		if active_ids.has(bet_id):
@@ -8196,6 +8213,8 @@ func _insurance_offer_available(session: Dictionary) -> bool:
 
 
 func _valid_side_bet_ids_for_session(ids: Array, table: Dictionary, session: Dictionary) -> Array:
+	if ids.is_empty():
+		return []
 	var valid := {}
 	for bet in _available_side_bets_for_session(table, session):
 		valid[str((bet as Dictionary).get("id", ""))] = true

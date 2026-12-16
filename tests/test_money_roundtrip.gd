@@ -309,6 +309,17 @@ func _check_blackjack_cached_history() -> void:
 		_fail("blackjack", "the completed hand did not have valid replay history")
 		return
 	var response: Dictionary = ledger["request_cache"][ledger["request_order"].back()]["response"]
+	var content := response.duplicate(false)
+	content.erase("blackjack_host_apply_receipt")
+	content.erase("blackjack_host_content_fingerprint")
+	if BlackjackActionAuthority.result_fingerprint(response) != RITUAL.canonical_json_native_uncached(content).sha256_text():
+		_fail("blackjack", "the cached hand changed its canonical fingerprint")
+	var receipt: Dictionary = response["blackjack_host_apply_receipt"]
+	var cause: String = receipt["cause"]
+	receipt["cause"] = "changed"
+	if not BlackjackActionAuthority.validate_persisted_ledger_cow(ledger, binding).is_empty():
+		_fail("blackjack", "replay accepted a changed receipt")
+	receipt["cause"] = cause
 	var message: String = response["message"]
 	response["message"] = message + " changed"
 	if not BlackjackActionAuthority.validate_persisted_ledger_cow(ledger, binding).is_empty():
@@ -403,8 +414,8 @@ func _check_blackjack_redeal_after_payout() -> void:
 	var room_preparations := app.room_preparation_count
 	app.simulate_table_interrupt = true
 	canvas._activate_surface_at_position(position, false)
-	if app.simulate_table_interrupt or app.room_preparation_count != room_preparations:
-		_fail(GAME, "an interruption on the same Blackjack table replaced its published room")
+	if app.simulate_table_interrupt or app.room_preparation_count != room_preparations or not app.deferred_embedded_refresh_pending:
+		_fail(GAME, "a same-table interruption did not queue the next hand in the existing room")
 		return
 	canvas._activate_surface_at_position(position, false)
 	if app.run_state.grand_casino_chips != chips - wager or not _incomplete():
@@ -507,14 +518,28 @@ func _check_first_gold_blackjack_deal() -> void:
 	if _account() != before or run.story_log.size() != first_event or _incomplete():
 		_fail(GAME, "a rejected Gold Deal changed funds, journal, or hand state")
 		return
-	app.test_time = payout_started + payout_duration + 1
+	app.user_settings.reduce_motion = true
+	app._refresh()
+	if canvas.state.ritual_projection.phase_id != "wagering" or canvas.surface_action_is_blocked(DEAL):
+		_fail(GAME, "reduced motion left the Gold Deal waiting on a skipped payout")
+		return
+	app.user_settings.reduce_motion = false
+	app._refresh()
+	if not canvas.surface_action_is_blocked(DEAL):
+		_fail(GAME, "restoring motion did not restore the active payout")
+		return
+	app.test_time = payout_started + payout_duration
 	canvas.surface_simulation_clock_msec = app.test_time
 	canvas.surface_presentation_clock_msec = app.test_time
-	app._refresh()
+	app.next_game_surface_realtime_refresh_units = 0
+	app._advance_game_surface_realtime_state()
 	await process_frame
 	deal_position = canvas.local_position_for_surface_action(DEAL, 0)
-	if deal_position.x < 0 or canvas.surface_action_is_blocked(DEAL):
-		_fail(GAME, "first Gold Deal did not reopen after Settlement")
+	var projection: Dictionary = canvas.state.ritual_projection
+	if deal_position.x < 0 or canvas.surface_action_is_blocked(DEAL) or projection.phase_id != "wagering" \
+			or not projection.action_states[DEAL].enabled or int(projection.readable_totals.pending_total) != 30 \
+			or canvas.surface_realtime_state_refresh_enabled():
+		_fail(GAME, "first Gold Deal and its staged wager did not leave Settlement together")
 		return
 	if not await _deal_with_gold_autosave_in_flight(canvas, deal_position):
 		return
@@ -564,6 +589,7 @@ func _deal_with_gold_autosave_in_flight(canvas: Control, position: Vector2) -> b
 			break
 		await process_frame
 	if worker_started:
+		canvas._activate_surface_at_position(position, false)
 		canvas._activate_surface_at_position(position, false)
 	var debited_during_save: bool = worker_started and run.grand_casino_chips == before.chips - 30 \
 		and not WorkerThreadPool.is_task_completed(overlap_save.async_task_id)
