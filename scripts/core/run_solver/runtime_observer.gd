@@ -117,8 +117,27 @@ static func _popup_ready(host: Variant, popup: Dictionary) -> bool:
 	var panel_rect := panel.get_global_rect()
 	var scroll_rect := scroll.get_global_rect()
 	var choice_rect := choices.get_global_rect()
-	return choice_rect.has_area() and viewport.grow(0.75).encloses(panel_rect) \
-		and scroll_rect.grow(0.75).encloses(choice_rect)
+	var minimum := choices.get_combined_minimum_size()
+	return choice_rect.size.x + 0.75 >= minimum.x and choice_rect.size.y + 0.75 >= minimum.y \
+		and choice_rect.has_area() and viewport.grow(0.75).encloses(panel_rect) \
+		and scroll_rect.grow(0.75).encloses(choice_rect) \
+		and _label_ready(host.event_choice_popup_title_label, panel_rect) \
+		and _label_ready(host.event_choice_popup_summary_label, panel_rect)
+
+
+static func _label_ready(label: Label, bounds: Rect2) -> bool:
+	if label == null or not label.is_visible_in_tree() or not bounds.grow(0.75).encloses(label.get_global_rect()):
+		return false
+	if label.get_visible_line_count() < label.get_line_count():
+		return false
+	if label.autowrap_mode != TextServer.AUTOWRAP_OFF:
+		return true
+	var font := label.get_theme_font("font")
+	var font_size := label.get_theme_font_size("font_size")
+	if font == null or font_size <= 0:
+		return false
+	var measured := font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size)
+	return measured.x <= label.size.x + 0.75 and measured.y <= label.size.y + 0.75
 
 
 static func _canvas(canvas: Variant) -> Dictionary:
