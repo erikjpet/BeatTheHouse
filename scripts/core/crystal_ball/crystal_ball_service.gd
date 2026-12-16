@@ -87,7 +87,7 @@ func refresh_now() -> Dictionary:
 		return _lines
 	_stamp = stamp
 	_lines["carried"] = _run.carries_item("crystal_ball")
-	if not str(_lines.get("step_hud", "")).is_empty() and bool(surface[1]):
+	if bool(surface[1]):
 		return _lines
 	var started := Time.get_ticks_usec() if OS.is_debug_build() else 0
 	var context: Dictionary = host._coach_context_snapshot(false)
