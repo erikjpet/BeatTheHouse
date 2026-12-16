@@ -1,6 +1,5 @@
 {
   "icon_source": "call_74DnnqcTIhnlR3gbur8A8gi6.png",
-  "portrait_source": "call_OlVJGR3J3Lc50pnVcWXCNrn4.png",
   "control_icon_source": {
     "origin": "Original repository-authored SVG geometry; no font, embedded text or external artwork",
     "directory": "icons/controls",
@@ -32,18 +31,6 @@
       "luck",
       "cheat",
       "danger"
-    ]
-  },
-  "portrait_grid": {
-    "columns": 3,
-    "rows": 2,
-    "exports": [
-      "motel_clerk",
-      "pit_boss",
-      "bartender",
-      "pawn_broker",
-      "riverboat_dealer",
-      "faceless_lender"
     ]
   },
   "title_exports": [
