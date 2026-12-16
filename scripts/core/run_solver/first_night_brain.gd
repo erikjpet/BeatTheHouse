@@ -59,7 +59,7 @@ static func _decide(view: Dictionary) -> Dictionary:
 	if milestone.is_empty():
 		return Decision.make("", "steady")
 
-	var command := _choice(view, milestone)
+	var command := _choice(view, milestone, id)
 	if command.is_empty():
 		command = _lesson_command(view, id)
 	if id.begins_with("tutorial_blackjack_count"):
@@ -176,13 +176,16 @@ static func _continue_lesson_dialogue(view: Dictionary) -> String:
 	return "wait 16"
 
 
-static func _choice(view: Dictionary, milestone: String) -> String:
+static func _choice(view: Dictionary, milestone: String, lesson: String) -> String:
 	var popup: Dictionary = view.get("event_popup", {})
 	var choices: Array = popup.get("choices", []) if bool(popup.get("visible", false)) else view.get("clickable", {}).get("talk_choices", [])
 	var preferred := ["accept_invite", "accept", "borrow", "cage_buy_50", "cage_buy_25", "open_chips", "claim_bronze",
 		"cage_review", "redeem", "take_cash", "play_cool", "walk_now", "continue", "acknowledge", "close"]
-	if milestone == "fn.claim":
-		preferred = ["cage_claim_card", "claim_bronze", "cage_finish_tutorial_card", "thank_linda", "cage_review", "review"] + preferred
+	if lesson in ["tutorial_cage_shop", "tutorial_return_main_floor"]:
+		preferred = ["leave_counter", "back_main", "close"] + preferred
+	elif milestone == "fn.claim":
+		preferred = ["cage_claim_card", "claim_bronze", "cage_finish_tutorial_card", "thank_linda",
+			"cage_review", "open_card", "review", "back_main"] + preferred
 	for id: String in preferred:
 		for choice: Dictionary in choices:
 			if choice.get("id") == id and bool(choice.get("enabled", false)):
