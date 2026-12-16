@@ -35,6 +35,12 @@ func _boot() -> void:
 		push_error("The Crew solver must choose the cooling exit when both travel responses are available.")
 		quit(1)
 		return
+	stage = Stage.LIVE
+	if _modal_command({"event_popup": {"event_id": "lay_low_booth", "visible": true,
+			"choices": [{"id": "sit_out", "enabled": true}, {"id": "keep_moving", "enabled": true}]}}) != "click_choice keep_moving":
+		push_error("The Lay-Low Booth must release the live table without resetting the hand.")
+		quit(1)
+		return
 	stage = Stage.CAMERA_WINDOW
 	camera_target = "delta_queen"
 	if _camera_window({}, "delta_queen") != "wait 24" or stage != Stage.CAMERA_WINDOW:
