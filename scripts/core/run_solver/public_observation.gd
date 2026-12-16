@@ -4,7 +4,10 @@ const SCHEMA := "beat_the_house.agent_public_observation"
 const SCHEMA_VERSION := 1
 
 
-static func stable_slot_actions(snapshot: Dictionary) -> Array:
+static func stable_cabinet_actions(snapshot: Dictionary) -> Array:
+	# Fixed cabinet controls stay in place as reels or coins animate between draws.
+	if snapshot.get("game_id") == "coin_pusher" and snapshot.get("surface_renderer") == "coin_pusher":
+		return ["coin_pusher_nudge", "surface_cheat", "surface_back"]
 	var state := _dict(snapshot.get("state", {}))
 	if snapshot.get("game_id") != "slot" or snapshot.get("surface_renderer") != "slot_machine" \
 			or bool(state.get("slot_bonus_recovery_required", false)):

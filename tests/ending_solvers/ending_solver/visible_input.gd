@@ -1273,8 +1273,8 @@ func _game_surface_actions(canvas: Control, public_game: Dictionary = {}) -> Arr
 	var snapshot: Dictionary = canvas.call("current_view_snapshot")
 	# Wait for hit geometry to catch up with the published surface state.
 	var current := bool(snapshot.get("surface_hit_regions_current", false))
-	var stable_slot_actions := PublicObservation.stable_slot_actions(snapshot) if not current else []
-	if not current and stable_slot_actions.is_empty():
+	var stable_actions := PublicObservation.stable_cabinet_actions(snapshot) if not current else []
+	if not current and stable_actions.is_empty():
 		return []
 	var result: Array = []
 	for value in _array(snapshot.get("surface_hit_actions", [])):
@@ -1283,7 +1283,7 @@ func _game_surface_actions(canvas: Control, public_game: Dictionary = {}) -> Arr
 			continue
 		var action_id := str(action.get("action", ""))
 		# The slot clock advances between draws while the ordinary betting rail stays put.
-		if not current and action_id not in stable_slot_actions:
+		if not current and action_id not in stable_actions:
 			continue
 		# Skip the hidden Deal hit region retained for keyboard and controller focus.
 		if str(public_game.get("game_id", "")) == "blackjack" \

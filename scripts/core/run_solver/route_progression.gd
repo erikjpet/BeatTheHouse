@@ -96,6 +96,10 @@ func _decide_rourke_command(view: Dictionary) -> String:
 		"direct_peek":
 			return _direct_peek(view)
 		"profit_trigger":
+			if pressure_started and (cooling or _house_calls_visible(view)):
+				var cool := _cool_route(view)
+				if not cool.is_empty():
+					return cool
 			return _profit_route(view)
 		"cool_before_duel":
 			return _cool_route(view)
@@ -107,7 +111,7 @@ func record_input(command: String, view: Dictionary) -> void:
 	if route_id == "profit_trigger" and not pressure_started and _is_ordinary_blackjack(game) \
 			and command.begins_with("click_action blackjack_deal"):
 		profit_hands += 1
-	if route_id == "cool_before_duel" and cooling:
+	if cooling:
 		if command in ["click_choice cage_buy_25", "click_choice cage_buy_50", "click_choice cage_cashout_all"]:
 			cooling_exchanges += 1
 		if command == "click_choice decline" and _modal_event(view) == "comped_suite_offer":

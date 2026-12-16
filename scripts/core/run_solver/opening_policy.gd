@@ -10,6 +10,8 @@ const DECK_WALK_COST := 10
 const DECK_WALK_ID := "service:riverboat_deck_walk"
 const CASH_OFFER := "event:back_alley_offer"
 const CASH_BUFFER := 45
+const INVITATION_VENUES := ["delta_queen", "kitty_cat_lounge", "grand_casino"]
+const PARKING_LOT_TIP := "event:parking_lot_tip"
 
 var opening_profile := "standard"
 var visits: Dictionary = {}
@@ -26,6 +28,7 @@ var grand_blackjack_minimum := 5
 var funding_target := 0
 var funding_spins := 0
 var accepted_grand_invitation := false
+var followed_underground_tip := false
 var river_queen_walks_remaining := 0
 var room_scroll_direction := "down"
 var room_scroll_reversed := false
@@ -113,6 +116,10 @@ func _decide_command(view: Dictionary) -> String:
 		invite = button(view, ["High Roller Invitation: Take the invite", "High Roller Invitation: Talk"])
 	if not invite.is_empty():
 		return invite
+	if not accepted_grand_invitation and not followed_underground_tip and int(visits.get(node, 0)) >= 2:
+		var tip := room_object(view, PARKING_LOT_TIP, ["Follow the tip", "Open", "Read", "Inspect"])
+		if not tip.is_empty():
+			return tip
 	var cash_offer := recover_cash(view, maxi(CASH_BUFFER, funding_target))
 	if not cash_offer.is_empty():
 		return cash_offer
@@ -136,7 +143,7 @@ func _modal(view: Dictionary, cash: int) -> String:
 	var finance := funding_choice(view, cash, maxi(CASH_BUFFER, funding_target))
 	if not finance.is_empty():
 		return finance
-	var ids := ["slip_out", "accept_invite", "ignore", "leave_it", "walk_away", "decline", "continue"]
+	var ids := ["slip_out", "accept_invite", "follow_tip", "ignore", "leave_it", "walk_away", "decline", "continue"]
 	if bool(talk.get("visible", false)):
 		if cash < 25 or chips_prepared:
 			ids = ["leave_counter", "back_main"] + ids
@@ -209,11 +216,18 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 	var map: Dictionary = screen.get("world_map", {})
 	var selected := str(map.get("selected_node_id", ""))
 	var menu_open := bool(map.get("destination_menu_visible", false))
-	if accepted_grand_invitation and not menu_open and selected.is_empty():
-		var grand_visible: bool = map.get("nodes", []).any(func(node: Dictionary) -> bool:
-			return node.get("id") == "grand_casino" and not map_rejections.has("grand_casino")
+	if not menu_open and selected.is_empty() and (accepted_grand_invitation or visits.size() >= 3):
+		var route_visible: bool = map.get("nodes", []).any(func(node: Dictionary) -> bool:
+			var destination := str(node.get("archetype_id", ""))
+			return not bool(node.get("current", false)) and not map_rejections.has(str(node.get("id", ""))) \
+					and (destination == "grand_casino" if accepted_grand_invitation else destination in INVITATION_VENUES)
 		)
-		if not grand_visible:
+		if not route_visible:
+			if not accepted_grand_invitation and map_overview_rejections != map_rejections.size():
+				var overview := button(view, ["All stops"])
+				if not overview.is_empty():
+					map_overview_rejections = map_rejections.size()
+					return overview
 			var menu := open_destinations(view)
 			if not menu.is_empty():
 				return menu
@@ -264,7 +278,7 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 					funding_scanned[last_node] = true
 				return funding_close
 			enabled = false
-	if enabled:
+	if enabled and cost < cash:
 		var travel := button(view, ["Travel"])
 		return travel if not travel.is_empty() else "wait 16"
 	map_rejections[target] = true
@@ -306,6 +320,8 @@ func choose_destination(nodes: Array, cash: int, menu_open: bool = false) -> Dic
 			score += RouteProfiles.destination_bonus(opening_profile, node)
 		if destination == "grand_casino":
 			score += 1000
+		if destination == "small_underground_casino" and followed_underground_tip:
+			score += 90
 		if menu_open and cash >= 0 and cash < CASH_BUFFER and str(node.get("listed_label", "")).contains("Walk"):
 			score += 100
 		if score > best_score:
@@ -359,6 +375,11 @@ func record_input(command: String, view: Dictionary) -> void:
 		var response := Marshalls.base64_to_raw(command.get_slice(" ", 5)).get_string_from_utf8()
 		if response == "event_response:grand_casino_invite:accept_invite":
 			accepted_grand_invitation = true
+	if command == "click_choice follow_tip":
+		followed_underground_tip = true
+	elif command.begins_with("click_action room ") and view.get("spatial", {}).get("selected_object_id") == PARKING_LOT_TIP:
+		var response := Marshalls.base64_to_raw(command.get_slice(" ", 5)).get_string_from_utf8()
+		followed_underground_tip = response in ["event_response:parking_lot_tip:follow_tip", "Follow the tip"]
 	if command.begins_with("click_action slot_spin"):
 		funding_spins += 1
 	if river_queen_walks_remaining <= 0:

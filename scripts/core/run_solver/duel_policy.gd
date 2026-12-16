@@ -95,7 +95,7 @@ static func _decide_command(observation: Dictionary, policy: String = "balanced"
 		if bool(game.get("peek_window_open", false)) and not peek.is_empty():
 			return peek
 		var distraction := _action(actions, "blackjack_distraction")
-		if not distraction.is_empty():
+		if not distraction.is_empty() and int(game.get("floor_distractions", 0)) < 2:
 			return distraction
 	var hit := _action(actions, "blackjack_hit") if bool(game.get("can_hit", false)) else ""
 	var stand := _action(actions, "blackjack_stand") if bool(game.get("can_stand", false)) else ""
@@ -261,8 +261,12 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 	var utilities := _transfer_utilities(game, policy, CONSERVATIVE_DETECTION_CHANCE if peeked else 0.0)
 	var scores := _hand_scores(total, soft, distribution, utilities, not double.is_empty())
 	var rounds := int(game.get("boss_hand_limit", 5)) - int(game.get("boss_hand_number", 1))
+	var loss_keeps_survival := margin - 2 * _duel_ante(game) >= VICTORY_MARGIN
+	var weak_dealer := up >= 2 and up <= 6
+	var close_hard_hand := total in [15, 16, 17] and margin >= 0 \
+			or total >= 12 and total <= 17 and weak_dealer and loss_keeps_survival
 	if bool(game.get("boss_duel_active", false)) and policy == "risk_aware" and rounds >= 2 \
-			and margin >= 0 and not soft and total in [15, 16, 17] \
+			and not soft and close_hard_hand \
 			and scores.x >= maxf(scores.y, scores.z) - CLOSE_STAND_SCORE:
 		return stand
 	var push_survives := margin >= VICTORY_MARGIN
@@ -393,12 +397,19 @@ static func _hand_value(total: int, soft: bool, distribution: PackedFloat64Array
 	return result
 
 
+static func _duel_ante(game: Dictionary) -> int:
+	var ante := int(game.get("duel_ante", 0))
+	if ante <= 0:
+		ante = maxi(int(game.get("main_wager_cost", 0)), int(game.get("selected_stake", 0)))
+	return ante if ante > 0 else 20
+
+
 static func _transfer_utilities(game: Dictionary, policy: String, detection_chance: float = 0.0) -> Dictionary:
 	if policy != "risk_aware" or not bool(game.get("boss_duel_active", false)):
 		return {-2: -2.0, -1: -1.0, 0: 0.0, 1: 1.0, 2: 2.0}
 	var player := int(game.get("boss_player_stack", 0))
 	var rourke := int(game.get("boss_rourke_stack", 0))
-	var ante := maxi(1, int(game.get("main_wager_cost", game.get("selected_stake", 20))))
+	var ante := _duel_ante(game)
 	var rounds := clampi(int(game.get("boss_hand_limit", 5)) - int(game.get("boss_hand_number", 1)), 0, 4)
 	var memo := {}
 	var result := {}

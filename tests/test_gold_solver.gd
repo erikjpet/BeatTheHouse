@@ -48,6 +48,14 @@ func _initialize() -> void:
 		push_error("Gold recovery should use a protected slot stake and leave when the card is ready.")
 		quit(1)
 		return
+	if not _check_dealer_settlement_recovery():
+		push_error("Gold should continue from a dealer hand when Settle gets no response.")
+		quit(1)
+		return
+	if not _check_opening_map_search():
+		push_error("Opening scouts should check the full map and destination list when invitation routes are absent.")
+		quit(1)
+		return
 	if not _check_main_floor_chip_refill():
 		push_error("The opening must refill chips when they fall below the Main Floor's posted minimum.")
 		quit(1)
@@ -138,6 +146,47 @@ func _check_protected_slot_recovery() -> bool:
 		return false
 	game["slot_bet_options"] = [{"total_credits": 3}]
 	return recovery._play_slot(view, game, {}) == "click_action surface_back -1" and recovery.slot_unavailable
+
+
+func _check_dealer_settlement_recovery() -> bool:
+	var view := {
+		"environment": {"archetype_id": "grand_casino"},
+		"screen": {"screen": "GAME"},
+		"game": {"game_id": "blackjack", "phase": "decision", "blackjack_presentation": "dealer_procedure",
+			"settle_available": true, "settlement_inputs": 0},
+		"clickable": {"game_surface_actions": [
+			{"action": "blackjack_settle", "index": 0, "enabled": true},
+			{"action": "blackjack_stand", "index": 0, "enabled": true},
+			{"action": "surface_back", "index": -1, "enabled": true},
+		]},
+	}
+	if Decision.command_of(BlackjackPolicy.decide(view, "risk_aware")) != "click_action blackjack_settle 0":
+		return false
+	view["game"]["settlement_wait"] = true
+	if Decision.command_of(BlackjackPolicy.decide(view, "risk_aware")) != "wait 48":
+		return false
+	view["game"]["settlement_wait"] = false
+	view["game"]["settlement_inputs"] = 2
+	if Decision.command_of(BlackjackPolicy.decide(view, "risk_aware")) != "click_action blackjack_stand 0":
+		return false
+	view["game"]["settlement_inputs"] = 4
+	view["game"]["phase"] = "settling"
+	return Decision.command_of(BlackjackPolicy.decide(view, "risk_aware")) == "click_action surface_back -1"
+
+
+func _check_opening_map_search() -> bool:
+	var opening := OpeningPolicy.new()
+	opening.visits = {"back_alley": 1, "motel": 1, "gas_station_casino": 1}
+	var view := {
+		"screen": {"world_map": {"nodes": [{"id": "motel", "archetype_id": "motel"}]}},
+		"clickable": {"buttons": [
+			{"id": "all_stops", "text": "All stops", "enabled": true, "fully_visible": true},
+			{"id": "destinations", "text": "Destinations (2)", "enabled": true, "fully_visible": true},
+		]},
+	}
+	if opening._map_command(view, 70, "gas_station_casino") != "click_button all_stops":
+		return false
+	return opening._map_command(view, 70, "gas_station_casino") == "click_button destinations"
 
 
 func _check_main_floor_chip_refill() -> bool:

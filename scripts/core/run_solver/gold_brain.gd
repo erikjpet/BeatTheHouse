@@ -74,6 +74,8 @@ class Working extends RefCounted:
 	var route_signature: Array[String] = []
 	var opening_gear_attempts: Dictionary = {}
 	var opening_gear_bought: Dictionary = {}
+	var settlement_inputs := 0
+	var next_settlement_frame := 0
 
 
 	func _configure_progression(id: String) -> void:
@@ -83,6 +85,13 @@ class Working extends RefCounted:
 
 
 	func _ending_command(view: Dictionary) -> String:
+		var game: Dictionary = view.get("game", {})
+		if game.get("game_id") == "blackjack" and not bool(game.get("boss_duel_active", false)):
+			if game.get("phase") == "betting":
+				settlement_inputs = 0
+				next_settlement_frame = 0
+			game["settlement_inputs"] = settlement_inputs
+			game["settlement_wait"] = int(game.get("settlement_frame", next_settlement_frame)) < next_settlement_frame
 		var archetype := str(view.get("environment", {}).get("archetype_id", ""))
 		if archetype.begins_with("grand_casino"):
 			var fallback := Decision.command_of(route.decide(view))
@@ -185,6 +194,11 @@ class Working extends RefCounted:
 
 
 	func _record_ending_input(command: String, view: Dictionary) -> void:
+		var game: Dictionary = view.get("game", {})
+		if command.begins_with("click_action blackjack_settle ") or (command.begins_with("click_action blackjack_stand ") \
+				and game.get("blackjack_presentation") == "dealer_procedure"):
+			settlement_inputs += 1
+			next_settlement_frame = int(game.get("settlement_frame", 0)) + 48
 		var selected := str(view.get("spatial", {}).get("selected_object_id", ""))
 		var item := selected.trim_prefix("item:")
 		if (selected != item or item.begins_with("cage_gift_item:")) and opening_gear_attempts.has(item) \

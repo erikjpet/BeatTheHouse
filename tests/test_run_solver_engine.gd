@@ -4,6 +4,7 @@ const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const SolverEngine := preload("res://scripts/core/run_solver/run_solver_engine.gd")
 const Observation := preload("res://scripts/core/run_solver/public_observation.gd")
 const Picker := preload("res://scripts/core/run_solver/goal_picker.gd")
+const DuelPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
 
 
 func _initialize() -> void:
@@ -27,6 +28,7 @@ func _initialize() -> void:
 		_check_first_night(view),
 		_check_live_tutorial_anchor(view),
 		_check_bronze_recovery(view),
+		_check_duel_ante(),
 		_check_wording(),
 	]
 	if false in checks:
@@ -44,6 +46,18 @@ func _view(run: RunState) -> Dictionary:
 			"heat": run.suspicion_level(), "crew_reputation": run.crew_reputation(),
 		},
 	})
+
+
+func _check_duel_ante() -> bool:
+	var game := {
+		"boss_duel_active": true, "boss_player_stack": 99, "boss_rourke_stack": 105,
+		"boss_hand_number": 3, "boss_hand_limit": 5, "main_wager_cost": 0,
+		"duel_ante": 20, "dealer_up_card": {"rank": 3}, "blackjack_total": 12,
+	}
+	var utility := DuelPolicy._transfer_utilities(game, "risk_aware")
+	if float(utility[-1]) >= float(utility[0]) or DuelPolicy._duel_ante(game) != 20:
+		return false
+	return DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "peek") == "stand"
 
 
 func _check_goals(run: RunState) -> bool:

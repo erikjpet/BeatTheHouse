@@ -64,6 +64,18 @@ static func _decide_command(view: Dictionary, policy: String) -> String:
 			return _back(actions)
 		return _wager(game, hud, progress, actions, policy)
 	if bool(game.get("settle_available", false)) or phase == "settling":
+		if bool(game.get("settlement_wait", false)):
+			return "wait 48"
+		if game.get("blackjack_presentation") == "dealer_procedure":
+			var inputs := int(game.get("settlement_inputs", 0))
+			if inputs >= 4:
+				var leave := _back(actions)
+				if not leave.is_empty():
+					return leave
+			if inputs >= 2 and phase == "decision":
+				var stand := _action(actions, "blackjack_stand")
+				if not stand.is_empty():
+					return stand
 		var settle := _action(actions, "blackjack_settle")
 		return settle if not settle.is_empty() else WAIT
 	if phase != "decision":

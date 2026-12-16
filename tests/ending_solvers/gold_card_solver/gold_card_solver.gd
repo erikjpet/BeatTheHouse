@@ -24,6 +24,7 @@ func observe() -> Dictionary:
 	# The ordinary Blackjack HUD displays this phase in its Ritual label.
 	if projection.has("phase_id"):
 		game["blackjack_presentation"] = projection["phase_id"]
+		game["settlement_frame"] = Engine.get_process_frames()
 	if game.get("phase") == "betting" and game.has("selected_stake") and stake_before_rail_tap >= 0:
 		wager_rail_tap_disabled = int(game["selected_stake"]) <= stake_before_rail_tap
 		stake_before_rail_tap = -1

@@ -66,9 +66,11 @@ class Working extends RefCounted:
 	var duel_peeked := 0
 	var duel_edge_answers := 0
 	var duel_reopened_for_hand := 0
+	var duel_exit_waits := 0
 	var ordinary_round_in_progress := false
 	var floor_deal_polls := 0
 	var floor_deal_reseats := 0
+	var floor_distractions := 0
 
 	var opening := OpeningPolicy.new()
 	var active_policy := "balanced"
@@ -82,6 +84,7 @@ class Working extends RefCounted:
 
 	func _ending_command(view: Dictionary) -> String:
 		var game: Dictionary = view.get("game", {})
+		game["floor_distractions"] = floor_distractions
 		var screen: Dictionary = view.get("screen", {})
 		if screen.get("screen") in ["ENVIRONMENT", "RESULT", "TRAVEL"] and game.is_empty():
 			ordinary_round_in_progress = false
@@ -91,6 +94,7 @@ class Working extends RefCounted:
 		view["ordinary_round_in_progress"] = bool(view.get("ordinary_round_in_progress", ordinary_round_in_progress))
 		if bool(game.get("boss_duel_active", false)):
 			played_showdown = true
+			duel_exit_waits = 0
 			game["duel_peeked"] = int(game.get("boss_hand_number", 0)) == duel_peeked
 			game["duel_seen_hands"] = duel_hands_seen.size()
 			game["duel_seen_tells"] = duel_hands_seen.values().count(true)
@@ -105,6 +109,9 @@ class Working extends RefCounted:
 				and not bool(view.get("talk", {}).get("visible", false)):
 			# The cabinet stays visible while the final hand and payout finish.
 			var exit_action := OpeningPolicy.surface_action(view, ["ending.ack", "showdown_exit"])
+			if exit_action.is_empty() and duel_exit_waits % 4 == 3:
+				exit_action = OpeningPolicy.surface_action(view, ["surface_back", "leave_game"])
+			duel_exit_waits += 1
 			return exit_action if not exit_action.is_empty() else "wait 32"
 		elif played_showdown and duel_reopened_for_hand > 0 \
 				and view.get("environment", {}).get("archetype_id") == "grand_casino_back_room" \
@@ -183,6 +190,10 @@ class Working extends RefCounted:
 				duel_hands_seen[hand_key] = true
 			elif game.get("phase") == "decision" and not duel_hands_seen.has(hand_key):
 				duel_hands_seen[hand_key] = not str(game.get("boss_tell", "")).is_empty()
+		elif command.begins_with("click_action blackjack_deal "):
+			floor_distractions = 0
+		elif command.begins_with("click_action blackjack_distraction "):
+			floor_distractions += 1
 		if _at_main_floor_blackjack(view) and view.get("game", {}).get("phase") == "barred" \
 				and command == OpeningPolicy.surface_action(view, ["surface_back", "leave_game"]):
 			barred_table_check = BarredTableCheck.BACK_SENT

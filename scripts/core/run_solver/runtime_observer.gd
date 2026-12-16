@@ -397,12 +397,12 @@ static func _room_actions(room: Dictionary) -> Array:
 static func _surface_actions(canvas: Variant, surface: Dictionary, game: Dictionary) -> Array:
 	var result := []
 	var current := bool(surface.get("surface_hit_regions_current", false))
-	var stable_slot_actions := Public.stable_slot_actions(surface) if not current else []
-	if not current and stable_slot_actions.is_empty():
+	var stable_actions := Public.stable_cabinet_actions(surface) if not current else []
+	if not current and stable_actions.is_empty():
 		return result
 	for row: Dictionary in surface.get("surface_hit_actions", []):
 		var id := str(row.get("action", ""))
-		if not current and id not in stable_slot_actions:
+		if not current and id not in stable_actions:
 			continue
 		if id == "blackjack_deal" and (not bool(game.get("can_deal", false)) or bool(row.get("invisible", false))):
 			continue
@@ -426,6 +426,7 @@ static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictiona
 			result.erase(key)
 	var surface: Dictionary = canvas.realtime_surface_state()
 	if bool(result.get("boss_duel_active", false)):
+		result["duel_ante"] = int(surface.get("selected_stake", 0))
 		result["boss_tell"] = str(game.get("boss_tell", "")).left(42)
 		var callouts: Array = game.get("boss_callouts", [])
 		var visible_callouts := []
@@ -441,6 +442,7 @@ static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictiona
 		var projection: Dictionary = surface.get("ritual_projection", {})
 		if projection.has("phase_id"):
 			result["blackjack_presentation"] = str(projection["phase_id"])
+			result["settlement_frame"] = Engine.get_process_frames()
 		var rail: Array = surface.get("chip_denominations", [])
 		if not rail.is_empty():
 			var visible_rail := []
