@@ -16642,8 +16642,9 @@ func _route_topmost_modal_cancel() -> bool:
 	if settings_overlay != null and settings_overlay.visible:
 		close_settings_menu()
 		return true
-	if current_screen == SCREEN_START and main_menu_background != null and main_menu_background.close_pool_practice():
-		return true
+	if current_screen == SCREEN_START and main_menu_background != null:
+		if main_menu_background.close_pool_practice() or main_menu_background.close_room_focus():
+			return true
 	if _meta_item_interaction_is_visible():
 		close_meta_item_interaction()
 		return true

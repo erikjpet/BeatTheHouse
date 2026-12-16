@@ -1,6 +1,7 @@
 extends SceneTree
 
 const PixelSceneCanvasScript := preload("res://scripts/ui/pixel_scene_canvas.gd")
+const BarArt := preload("res://scripts/ui/bar_interior_art.gd")
 const GameSurfaceCanvasScript := preload("res://scripts/ui/game_surface_canvas.gd")
 const BlackjackGameScript := preload("res://scripts/games/blackjack.gd")
 const RouletteGameScript := preload("res://scripts/games/roulette.gd")
@@ -406,13 +407,13 @@ func _check_bar_door_exit(canvas: Control) -> bool:
 
 
 func _check_bar_edge_pan() -> bool:
-	var inner := PixelSceneCanvasScript._bar_edge_pan_speed(0.04)
-	var middle := PixelSceneCanvasScript._bar_edge_pan_speed(0.02)
-	var outer := PixelSceneCanvasScript._bar_edge_pan_speed(0.0)
-	if not is_zero_approx(PixelSceneCanvasScript._bar_edge_pan_speed(0.051)) \
+	var inner := BarArt.edge_pan_speed(0.04)
+	var middle := BarArt.edge_pan_speed(0.02)
+	var outer := BarArt.edge_pan_speed(0.0)
+	if not is_zero_approx(BarArt.edge_pan_speed(0.051)) \
 			or inner >= 0.0 or middle >= inner or outer >= middle \
 			or absf(outer - middle) <= absf(middle - inner) \
-			or not is_equal_approx(PixelSceneCanvasScript._bar_edge_pan_speed(0.98), -middle):
+			or not is_equal_approx(BarArt.edge_pan_speed(0.98), -middle):
 		push_error("Bar edge panning did not start in the outer 5% or accelerate toward both edges.")
 		return false
 	return true
