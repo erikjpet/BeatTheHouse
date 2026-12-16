@@ -1014,16 +1014,25 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		})
 		spec["ritual_contract"] = BLACKJACK_RITUAL_CONTRACT
 		spec["ritual_id"] = BLACKJACK_RITUAL_ID
+		# Rebuild the projection once when the live controls unlock.
+		var motion := not bool(ui_state.get("reduce_motion", false))
+		spec["surface_refresh_after_animation"] = _ritual_refresh_channel(motion and deal_animation_active, motion and payout_animation_active)
 		spec["ritual_projection"] = _blackjack_ritual_projection(
 			run_state,
 			environment,
 			table,
 			session,
 			spec,
-			deal_animation_active,
-			payout_animation_active
+			motion and deal_animation_active,
+			motion and payout_animation_active
 		)
 	return _rourke_duel_surface_state(spec, run_state, environment, session, table, deal_animation_active, payout_animation_active)
+
+
+func _ritual_refresh_channel(deal_active: bool, payout_active: bool) -> String:
+	if deal_active:
+		return DEAL_ANIMATION_CHANNEL
+	return PAYOUT_ANIMATION_CHANNEL if payout_active else ""
 
 
 func _blackjack_ritual_projection(run_state: RunState, environment: Dictionary, table: Dictionary, session: Dictionary, spec: Dictionary, deal_animation_active: bool, payout_animation_active: bool) -> Dictionary:
@@ -2102,6 +2111,7 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 		"surface_presentation_time_msec": presentation_msec,
 		"surface_ui_protected_regions": _blackjack_ui_protected_regions(challenge),
 		"money_presentation_animation_channel": DEAL_ANIMATION_CHANNEL,
+		"surface_refresh_after_animation": _ritual_refresh_channel(deal_active, payout_active),
 		"surface_animation_channels": [
 			GameModule.surface_animation_channel(DEAL_ANIMATION_CHANNEL, deal_id, deal_duration_msec, deal_started_msec, {
 				"active": deal_active,

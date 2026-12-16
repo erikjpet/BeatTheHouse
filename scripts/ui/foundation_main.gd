@@ -3928,6 +3928,7 @@ func _game_surface_realtime_state_patch(now_msec: int, current_surface_state_ove
 		return {}
 	var realtime_ui_started_usec := Time.get_ticks_usec()
 	var ui_state := _current_game_surface_realtime_ui_state(now_msec)
+	ui_state["reduce_motion"] = _reduce_motion_enabled()
 	if perf_telemetry_overlay != null:
 		perf_telemetry_overlay.record_foundation_subsystem_usec("surface_realtime_ui", Time.get_ticks_usec() - realtime_ui_started_usec)
 	var current_surface_state: Dictionary = current_surface_state_override \
