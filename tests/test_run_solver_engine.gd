@@ -89,7 +89,12 @@ func _check_duel_final_wager() -> bool:
 	if DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "") != "hit":
 		return false
 	game["boss_rourke_stack"] = 160
-	return DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "") == "double"
+	if DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "") != "double":
+		return false
+	game.merge({"boss_player_stack": 71, "boss_rourke_stack": 142, "dealer_up_card": {"rank": 8}, "blackjack_total": 14}, true)
+	DuelPolicy.observe_duel_ante(game, {"selected_stake": 28, "boss_double_stake": 40})
+	return DuelPolicy._duel_ante(game) == 20 \
+		and DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "", "peek") == "hit"
 
 
 func _check_duel_visible_card_odds() -> bool:
@@ -110,11 +115,15 @@ func _check_duel_floor_payout() -> bool:
 	popup["choices"] = choices
 	var brain := RourkeBrain.Working.new()
 	brain._configure_progression("profit_trigger")
-	return brain._ending_command({
+	var view := {
 		"environment": {"archetype_id": "grand_casino"},
 		"status_hud": {"heat_level": 5},
 		"event_popup": popup,
-	}) == "click_choice tail"
+	}
+	if brain._ending_command(view) != "click_choice tail":
+		return false
+	view["environment"]["archetype_id"] = "grand_casino_back_room"
+	return brain._ending_command(view) == "click_choice fade"
 
 
 func _check_showdown_leverage() -> bool:

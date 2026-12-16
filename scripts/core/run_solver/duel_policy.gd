@@ -39,6 +39,12 @@ const LOOKAWAY_INPUT_MARGIN_MSEC := 120
 const FLOOR_PAYOUT_HEAT_LIMIT := 20
 
 
+static func observe_duel_ante(game: Dictionary, surface: Dictionary) -> void:
+	# The double quote comes from the fixed Back Room bet, even when the ordinary stake still shows.
+	var double_quote := int(surface.get("boss_double_stake", 0))
+	game["duel_ante"] = floori(float(double_quote) / 2.0) if double_quote > 0 else int(surface.get("selected_stake", 0))
+
+
 static func observe_floor_peek(game: Dictionary, blackjack: BlackjackGame, canvas: Control) -> void:
 	if blackjack == null or canvas == null or not bool(game.get("peek_available", false)):
 		return
@@ -59,12 +65,13 @@ static func _decide_command(observation: Dictionary, policy: String = "balanced"
 	var game: Dictionary = public.get("game", {})
 	var environment: Dictionary = public.get("environment", {})
 	var duel := bool(game.get("boss_duel_active", false))
-	var grand := str(environment.get("archetype_id", "")).begins_with("grand_casino")
+	var venue := str(environment.get("archetype_id", ""))
+	var grand := venue.begins_with("grand_casino")
 	var blackjack := str(screen.get("screen", "")) == "GAME" and str(game.get("game_id", "")) == "blackjack"
 	var popup: Dictionary = public.get("event_popup", {})
 	var talk: Dictionary = public.get("talk", {})
 	var heat := int(public.get("status_hud", {}).get("heat_level", -1))
-	var can_take_floor_payout := grand and not duel
+	var can_take_floor_payout := grand and not duel and venue != "grand_casino_back_room"
 	if bool(popup.get("visible", false)):
 		var overlay: Dictionary = screen.get("overlay_state", {})
 		if grand and str(overlay.get("event_choice_popup_type", "")) == "wager_confirmation":
@@ -307,10 +314,9 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 			and not soft and total >= 13 and total <= 16 and weak_dealer \
 			and scores.x >= maxf(scores.y, scores.z) - LATE_CLOSE_STAND_SCORE:
 		return stand
-	var push_survives := margin >= VICTORY_MARGIN
-	var caught_push_fails := margin - 2 * DETECTION_PENALTY < VICTORY_MARGIN
+	# On the last hand, preserve a winning regular bet against the Peek penalty.
 	if not peek.is_empty() and not peeked and policy == "risk_aware" and (rounds <= 1 or margin < VICTORY_MARGIN) \
-			and not (rounds == 0 and push_survives and caught_push_fails):
+			and (rounds > 0 or must_double):
 		var exposed := _peek_value(game, total, soft, up, hits_soft_17, can_double, weights)
 		if exposed > maxf(maxf(scores.x, scores.y), scores.z) + 0.05:
 			return peek

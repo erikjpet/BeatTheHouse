@@ -431,7 +431,7 @@ static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictiona
 	if result.get("game_id") == "blackjack":
 		result["settlement_frame"] = Engine.get_process_frames()
 	if bool(result.get("boss_duel_active", false)):
-		result["duel_ante"] = int(surface.get("selected_stake", 0))
+		DuelPolicy.observe_duel_ante(result, surface)
 		result["boss_tell"] = str(game.get("boss_tell", "")).left(42)
 		var callouts: Array = game.get("boss_callouts", [])
 		var visible_callouts := []
