@@ -4,7 +4,6 @@
 
 - [ ] Crystal Ball: shipped run-solver engine, next-step checklist item, fortune teller and fortune cookie.
   - Connect Worker A's runtime observer and engine, remove the stub, and verify First Night through the Gas Station and Web guidance with the shipped engine.
-  - Use a Web-compatible Gold progress parser. The locked Web template omits Godot's regular expression module.
   - Recheck the 2 ms Web advice budget with revision caches and the reveal's readability within phone portrait letterboxing.
 
 - [x] Bring the in-game Bar's mouse interactions, fixture focus, and edge panning to the main menu.

@@ -301,11 +301,11 @@ func _ending_stop_reason(_view: Dictionary) -> String:
 
 
 func _max_actions() -> int:
-	return 500
+	return 650
 
 
 func _max_iterations() -> int:
-	return 1600
+	return 5200
 
 
 func _target_key() -> String:

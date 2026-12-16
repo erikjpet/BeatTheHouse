@@ -2,6 +2,7 @@ extends RefCounted
 
 const Public := preload("res://scripts/core/run_solver/public_observation.gd")
 const Context := preload("res://scripts/core/run_solver/decision_context.gd")
+const PokerRecovery := preload("res://scripts/core/run_solver/gold_video_poker_recovery.gd")
 const GameFields := [
 	"game_id", "display_name", "family", "phase", "message", "selected_stake", "stake_min", "stake_max",
 	"active_hand_index", "has_recent_outcome", "outcome_message", "round_complete", "can_deal", "can_hit", "can_stand", "can_double", "can_split", "can_surrender",
@@ -82,6 +83,8 @@ static func build(host: Variant) -> Dictionary:
 		"room_actions": _room_actions(room),
 		"game_surface_actions": actions,
 	}
+	if view["game"].get("game_id") == "video_poker":
+		PokerRecovery.observe(view, host.game_surface_canvas.realtime_surface_state())
 	var coach: Dictionary = host.current_coach_snapshot()
 	view["crystal_ball_reveal_open"] = host.crystal_ball_reveal != null and bool(host.crystal_ball_reveal.current_snapshot().get("open", false))
 	view["coach"] = Public._scalars(coach, ["visible", "lesson_id", "anchor_id", "dismiss_label", "dismissible"])

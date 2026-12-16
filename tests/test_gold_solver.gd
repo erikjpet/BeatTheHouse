@@ -2,6 +2,7 @@ extends SceneTree
 
 const BlackjackPolicy := preload("res://scripts/core/run_solver/blackjack_policy.gd")
 const GoldRoute := preload("res://scripts/core/run_solver/gold_route_policy.gd")
+const PokerRecovery := preload("res://scripts/core/run_solver/gold_video_poker_recovery.gd")
 const RouteProgression := preload("res://scripts/core/run_solver/route_progression.gd")
 const OpeningPolicy := preload("res://scripts/core/run_solver/opening_policy.gd")
 
@@ -34,6 +35,10 @@ func _initialize() -> void:
 		push_error("Read Linda's visible tier progress and marker without a regular expression.")
 		quit(1)
 		return
+	if not _check_poker_recovery_wager():
+		push_error("Video Poker recovery should size wagers to available chips and carried loss protection.")
+		quit(1)
+		return
 	if not _check_clean_payout():
 		push_error("Take available clean earnings only when the Players Card heat ceiling allows it.")
 		quit(1)
@@ -51,6 +56,23 @@ func _initialize() -> void:
 		quit(1)
 		return
 	quit(0)
+
+
+func _check_poker_recovery_wager() -> bool:
+	var poker := PokerRecovery.new()
+	poker.record_gear("lucky_keychain", "")
+	var view := {
+		"status_hud": {"chips": 2},
+		"clickable": {"game_surface_actions": [
+			{"action": "video_poker_bet_one", "index": 0, "enabled": true},
+			{"action": "video_poker_deal", "index": 0, "enabled": true},
+		]},
+	}
+	var game := {"coin_value": 1, "bet_level": 0, "hand_count": 1}
+	if poker._play(view, game) != "click_action video_poker_bet_one 0":
+		return false
+	view["status_hud"]["chips"] = 1
+	return poker._play(view, game) == "click_action video_poker_deal 0"
 
 
 func _check_gold_switches_at_drawdown() -> bool:

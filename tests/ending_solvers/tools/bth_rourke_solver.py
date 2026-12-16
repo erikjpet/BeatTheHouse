@@ -30,6 +30,8 @@ class SolverTarget:
     ending_target: str
     victory_field: str
     routes: tuple[str, ...]
+    default_run_route: str | None = None
+    default_run_timeout: int = 180
 
 
 ROURKE = SolverTarget(
@@ -40,6 +42,8 @@ ROURKE = SolverTarget(
     ending_target="rourke_duel",
     victory_field="verified_rourke_victory",
     routes=("baseline", "balanced", "risk_aware", "direct_peek", "profit_trigger", "cool_before_duel"),
+    default_run_route="profit_trigger",
+    default_run_timeout=450,
 )
 RESULT_PREFIX = "BTH_SOLVER_RESULT "
 STEP_PREFIX = "BTH_SOLVER_STEP "
@@ -446,7 +450,7 @@ def main(argv=None, *, target=ROURKE):
     parser.add_argument("--fallback-route", choices=target.routes, action="append", default=[],
                         help="For solve, try this route on a fresh profile after the previous attempt stops without victory")
     parser.add_argument("--action-budget", type=int, help="Override the solver's accepted input budget, 1–3000")
-    parser.add_argument("--timeout", type=int, default=180, help="Seconds per trial, maximum 1200")
+    parser.add_argument("--timeout", type=int, help="Seconds per trial, maximum 1200")
     parser.add_argument("--cpu-rate", type=int, default=1200, help="Hundredths of a percent, maximum 1500")
     parser.add_argument("--observer-parity", action="store_true", help="Compare model and rendered decisions during each trial")
     parser.add_argument("--native", action="store_true", help="Run gameplay in the native Godot window")
@@ -456,6 +460,11 @@ def main(argv=None, *, target=ROURKE):
     parser.add_argument("--reserve-gib", type=int, default=20)
     args = parser.parse_args(argv)
     try:
+        if args.action in ("run", "check") and all(
+                option is None for option in (args.route, args.route_model, args.policy, args.policy_from)):
+            args.route = target.default_run_route
+        if args.timeout is None:
+            args.timeout = target.default_run_timeout if args.action in ("run", "check") else 180
         if not 1 <= args.timeout <= 1200 or not 1 <= args.import_timeout <= 1200 or not 1 <= args.cpu_rate <= 1500:
             raise ValueError("Worker timeouts must be 1–1200 seconds and CPU rate must be 1–1500")
         if args.action_budget is not None and not 1 <= args.action_budget <= 3000:

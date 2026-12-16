@@ -2,6 +2,7 @@ extends "res://tests/ending_solvers/ending_solver/player_run_solver.gd"
 
 const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const GoldBrain := preload("res://scripts/core/run_solver/gold_brain.gd")
+const PokerRecovery := preload("res://scripts/core/run_solver/gold_video_poker_recovery.gd")
 const RESERVE_RECOVERY := "reserve_recovery"
 
 var stake_before_rail_tap := -1
@@ -11,6 +12,10 @@ var wager_rail_tap_disabled := false
 func observe() -> Dictionary:
 	var view := super.observe()
 	var game: Dictionary = view.get("game", {})
+	if game.get("game_id") == "video_poker":
+		var poker_canvas := app.get("game_surface_canvas") as Control
+		PokerRecovery.observe(view, poker_canvas.realtime_surface_state())
+		return view
 	if game.get("game_id") != "blackjack" or bool(game.get("boss_duel_active", false)):
 		return view
 	var canvas := app.get("game_surface_canvas") as Control

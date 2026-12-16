@@ -46,6 +46,7 @@ static func play_policy(view: Dictionary, memory: Dictionary) -> String:
 
 class Working extends RefCounted:
 	const RoutePolicy := preload("res://scripts/core/run_solver/gold_route_policy.gd")
+	const PokerRecovery := preload("res://scripts/core/run_solver/gold_video_poker_recovery.gd")
 	const BlackjackPolicy := preload("res://scripts/core/run_solver/blackjack_policy.gd")
 	const RouteProgression := preload("res://scripts/core/run_solver/route_progression.gd")
 	const RESERVE_RECOVERY := "reserve_recovery"
@@ -65,6 +66,7 @@ class Working extends RefCounted:
 	const CAGE_CHIP_RESERVE := 25
 
 	var route := RoutePolicy.new()
+	var poker_recovery := PokerRecovery.new()
 	var progression := RouteProgression.new()
 	var opening := OpeningPolicy.new()
 	var selected_route := ""
@@ -88,6 +90,10 @@ class Working extends RefCounted:
 				var gear := _cage_gear(view)
 				if not gear.is_empty():
 					return gear
+			if selected_route == "target_stakes":
+				var poker := Decision.command_of(poker_recovery.decide(view, route, fallback))
+				if not poker.is_empty():
+					return poker
 			var next := Decision.command_of(progression.decide_gold(view, fallback))
 			if not next.is_empty():
 				return next
@@ -183,9 +189,14 @@ class Working extends RefCounted:
 		var item := selected.trim_prefix("item:")
 		if (selected != item or item.begins_with("cage_gift_item:")) and opening_gear_attempts.has(item) \
 				and (command.begins_with("click_action room ") or command == "click_object " + selected + " double"):
+			if not opening_gear_bought.has(item):
+				var item_label := str(OpeningPolicy._rendered_object(view, selected).get("label", ""))
+				poker_recovery.record_gear(item, item_label)
 			opening_gear_bought[item] = true
 			if item.begins_with("cage_gift_item:"):
 				route.recheck_after_room_recovery()
+		if command.begins_with("click_action video_poker_draw "):
+			route.settled_hands += 1
 		route.record_input(command, view)
 		progression.record_input(command, view)
 
