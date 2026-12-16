@@ -1,6 +1,6 @@
 extends RefCounted
 
-const RouteProfiles := preload("res://tests/ending_solvers/ending_solver/route_profiles.gd")
+const RouteProfiles := preload("res://scripts/core/run_solver/route_profiles.gd")
 const CHIP_RESERVE := 50
 const RIVER_QUEEN_LOCK := "The River Queen is out on the river for "
 const DECK_WALK_COST := 10

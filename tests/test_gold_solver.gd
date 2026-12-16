@@ -1,8 +1,8 @@
 extends SceneTree
 
-const BlackjackPolicy := preload("res://tests/ending_solvers/gold_card_solver/gold_blackjack_policy.gd")
-const RouteProgression := preload("res://tests/ending_solvers/ending_solver/route_progression.gd")
-const OpeningPolicy := preload("res://tests/ending_solvers/rourke_solver/rourke_opening_policy.gd")
+const BlackjackPolicy := preload("res://scripts/core/run_solver/blackjack_policy.gd")
+const RouteProgression := preload("res://scripts/core/run_solver/route_progression.gd")
+const OpeningPolicy := preload("res://scripts/core/run_solver/opening_policy.gd")
 
 
 func _initialize() -> void:
