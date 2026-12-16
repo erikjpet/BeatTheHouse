@@ -200,11 +200,11 @@ func _ending_stop_reason(view: Dictionary) -> String:
 
 
 func _max_actions() -> int:
-	return 900
+	return 1250
 
 
 func _max_iterations() -> int:
-	return 4000
+	return 10000
 
 
 func _target_key() -> String:

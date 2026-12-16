@@ -15,6 +15,8 @@ CREW_HEIST = SolverTarget(
     ending_target="crew_heist",
     victory_field="verified_crew_heist_victory",
     routes=("the_count",),
+    default_run_route="the_count",
+    default_run_timeout=450,
 )
 
 
