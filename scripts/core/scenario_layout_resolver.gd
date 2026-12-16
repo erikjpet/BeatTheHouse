@@ -56,7 +56,7 @@ static func prepare(environment: Dictionary, projection: Dictionary) -> Dictiona
 			var semantic := _dict(family.get(identity_value, {}))
 			if semantic.is_empty() or not bool(semantic.get("present", true)):
 				continue
-			var visual := _prepare_extension_visual(environment, semantic_state, semantic, actor, errors)
+			var visual := _prepare_extension_visual(environment, semantic, actor, errors)
 			if not visual.is_empty():
 				visuals.append(visual)
 	visuals.sort_custom(func(a: Variant, b: Variant) -> bool:
@@ -98,7 +98,7 @@ static func prepare(environment: Dictionary, projection: Dictionary) -> Dictiona
 	return response
 
 
-static func _prepare_extension_visual(environment: Dictionary, semantic_state: Dictionary, semantic: Dictionary, actor: bool, errors: Array) -> Dictionary:
+static func _prepare_extension_visual(environment: Dictionary, semantic: Dictionary, actor: bool, errors: Array) -> Dictionary:
 	var identity := OperationRegistryScript.identity_from(semantic)
 	var label := str(semantic.get("label", "")).strip_edges()
 	if identity == "::" or label.is_empty():
@@ -115,7 +115,7 @@ static func _prepare_extension_visual(environment: Dictionary, semantic_state: D
 		return {}
 	var route_points: Array = []
 	if actor and not str(semantic.get("route_id", "")).strip_edges().is_empty():
-		var route_resolution := _resolve_route_center_result(environment, semantic_state, str(semantic.get("route_id", "")))
+		var route_resolution := _resolve_route_center_result(environment, str(semantic.get("route_id", "")))
 		var route_center: Vector2 = route_resolution.get("center", Vector2(-1.0, -1.0))
 		if bool(route_resolution.get("ok", false)) and _finite_point(route_center) and route_center.x >= 0.0:
 			route_points = [_normalized_point(center), _normalized_point(route_center)]
@@ -201,7 +201,7 @@ static func sealed_renderer_snapshot(layout_result: Dictionary) -> Dictionary:
 	var authority_digest := str(layout_result.get("layout_authority_digest", ""))
 	var layout_audit := _dict(layout_result.get("layout_audit", {}))
 	var sealed_passive := not bool(layout_audit.get("active", true))
-	if not JsonCoerceScript._valid_sha256(authority_digest) or _authority_digest(authority) != authority_digest:
+	if not JsonCoerceScript._valid_sha256(authority_digest) or EnvironmentSlotBinderScript.layout_records_digest(authority) != authority_digest:
 		return {"ok": false, "errors": ["Scenario renderer authority digest is missing or stale."]}
 	if sealed_passive and (not authority.is_empty() or _has_active_presentation(semantic_state)):
 		return {"ok": false, "errors": ["Scenario passive renderer snapshot contains active presentation authority."]}
@@ -329,7 +329,7 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 	}
 	if not _has_active_presentation(semantic_state):
 		var passive_authority: Dictionary = {}
-		var passive_digest := _authority_digest(passive_authority)
+		var passive_digest := EnvironmentSlotBinderScript.layout_records_digest(passive_authority)
 		semantic_state["layout_authority_digest"] = passive_digest
 		resolved_projection["semantic_state"] = semantic_state
 		passive_audit["sealed_passive"] = true
@@ -356,13 +356,10 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 	base_records = _array(guarded_base.get("records", base_records))
 	warnings.append_array(_array(guarded_base.get("warnings", [])))
 	var slot_occupancy := _dict(guarded_base.get("occupied_slots", {}))
-	var occupied := _base_occupied_records(base_records)
-	var context_base_occupied := _context_base_occupied_records(context, base_records, errors)
-	occupied.append_array(context_base_occupied)
+	var context_base_occupied_count := _context_base_occupied_count(context, base_records, errors)
 	var base_by_identity := _base_records_by_identity(base_records)
 	# TalkDock may overlay immutable room geometry.
 	var authority := _base_layout_authority(base_records, errors, environment)
-	var collision_adjustments := 0
 	var visual_count := 0
 	var resolved_scenes: Dictionary = {}
 	var resolved_actors: Dictionary = {}
@@ -418,11 +415,9 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 		var right_area := _semantic_visual_area(_dict(right.get("semantic", {})), bool(right.get("actor", false)))
 		return str(left.get("identity", "")) < str(right.get("identity", "")) if is_equal_approx(left_area, right_area) else left_area > right_area
 	)
-	var placement_result := _resolve_visual_queue(placement_queue, environment, semantic_state, base_by_identity, occupied, interactions, slot_occupancy)
+	var placement_result := _resolve_visual_queue(placement_queue, environment, base_by_identity, slot_occupancy)
 	resolved_scenes = _dict(placement_result.get("scenes", {}))
 	resolved_actors = _dict(placement_result.get("actors", {}))
-	occupied = _array(placement_result.get("occupied", occupied))
-	collision_adjustments = int(placement_result.get("collision_adjustments", 0))
 	visual_count = int(placement_result.get("visual_count", 0))
 	errors.append_array(_array(placement_result.get("errors", [])))
 	warnings.append_array(_array(placement_result.get("warnings", [])))
@@ -432,15 +427,15 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 	_validate_visual_identity_uniqueness(resolved_scenes, resolved_actors, errors)
 	_assign_z_order(resolved_scenes, resolved_actors)
 	var obstacles := _scenario_obstacles(resolved_scenes)
-	_validate_visual_access(resolved_scenes, resolved_actors, obstacles, _dict(semantic_state.get("interactions", {})), base_records, environment, errors)
-	_validate_actor_routes(resolved_actors, obstacles, occupied, environment, errors)
+	_validate_visual_access(resolved_scenes, resolved_actors, obstacles, errors)
+	_validate_actor_routes(resolved_actors, obstacles, errors)
 	_validate_visual_interaction_consistency(_dict(semantic_state.get("interactions", {})), resolved_scenes, resolved_actors, errors)
 	_add_visual_authority(authority, resolved_scenes, "scene_object")
 	_add_visual_authority(authority, resolved_actors, "actor")
 	_seal_projection_coverage(authority, semantic_state, errors)
 	var interaction_audit := _validate_interactions(_dict(semantic_state.get("interactions", {})), authority, obstacles, base_records, environment, errors, warnings)
 	_validate_authority(authority, errors)
-	var authority_digest := _authority_digest(authority)
+	var authority_digest := EnvironmentSlotBinderScript.layout_records_digest(authority)
 	semantic_state["layout_authority_digest"] = authority_digest
 	resolved_projection["semantic_state"] = semantic_state
 	_validate_layout_context(context, errors)
@@ -449,7 +444,7 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 		"valid": true,
 		"gameplay_valid": true,
 		"visual_count": mini(visual_count, MAX_VISUALS),
-		"collision_adjustment_count": collision_adjustments,
+		"collision_adjustment_count": 0,
 		"board_size": _size_snapshot(BOARD_SIZE),
 		"small_screen_target": _size_snapshot(SMALL_SCREEN_TARGET),
 		"walk_lane": _rect_snapshot(WALK_LANE),
@@ -458,14 +453,14 @@ static func resolve(base_records: Array, projection: Dictionary, environment: Di
 		"small_screen_mode": context.get("small_screen_mode", false) if typeof(context.get("small_screen_mode", false)) == TYPE_BOOL else false,
 		"reduce_motion": context.get("reduce_motion", false) if typeof(context.get("reduce_motion", false)) == TYPE_BOOL else false,
 		"authority_count": authority.size(),
-		"context_base_occupied_count": context_base_occupied.size(),
+		"context_base_occupied_count": context_base_occupied_count,
 		"authority_digest": authority_digest,
 		"reachable_interaction_ids": interaction_audit.get("reachable_interaction_ids", []),
 		"safe_exit_ids": interaction_audit.get("safe_exit_ids", []),
 		"alternate_exit_ids": interaction_audit.get("alternate_exit_ids", []),
 		"actor_route_count": _actor_route_count(resolved_actors),
-		"normal_overlap_count": _overlap_count(authority, "normalized_hit_rect", environment),
-		"small_screen_overlap_count": _overlap_count(authority, "small_screen_rect", environment),
+		"normal_overlap_count": _overlap_count(authority, "normalized_hit_rect"),
+		"small_screen_overlap_count": _overlap_count(authority, "small_screen_rect"),
 		"deterministic_z_order": true,
 	}
 	if not errors.is_empty():
@@ -775,9 +770,8 @@ static func _visual_slot_family(semantic: Dictionary, navigation_exit: bool) -> 
 	return explicit if explicit in ["event", "scenario"] else "scenario"
 
 
-static func failure_authority(_base_records: Array = []) -> Dictionary:
-	var authored := Rect2(300.0, 24.0, 300.0, 76.0)
-	var rect := authored
+static func _fallback_authority() -> Dictionary:
+	var rect := Rect2(300.0, 24.0, 300.0, 76.0)
 	return _authority_record(FunctionOptions.ScenarioAuthorityRecordOptions.from({
 		"identity": "system::scenario_presentation_failure",
 		"presentation_object_id": "scenario::presentation_failure",
@@ -791,10 +785,9 @@ static func failure_authority(_base_records: Array = []) -> Dictionary:
 	}))
 
 
-static func _resolve_visual_queue(queue: Array, environment: Dictionary, semantic_state: Dictionary, base_by_identity: Dictionary, initial_occupied: Array, interactions: Dictionary, slot_occupancy: Dictionary) -> Dictionary:
+static func _resolve_visual_queue(queue: Array, environment: Dictionary, base_by_identity: Dictionary, slot_occupancy: Dictionary) -> Dictionary:
 	var queue_errors: Array = []
 	var queue_warnings: Array = []
-	var occupied := initial_occupied.duplicate(true)
 	var scenes: Dictionary = {}
 	var actors: Dictionary = {}
 	var visual_count := 0
@@ -826,10 +819,6 @@ static func _resolve_visual_queue(queue: Array, environment: Dictionary, semanti
 		if visual_count > MAX_VISUALS:
 			queue_errors.append("Scenario presentation exceeds the %d visual-object bound." % MAX_VISUALS)
 			continue
-		var interaction := _dict(interactions.get(identity, {}))
-		var visual_label := str(semantic.get("label", "")).strip_edges()
-		var interaction_label := str(interaction.get("label", "")).strip_edges()
-		var placement_label := interaction_label if interaction_label.length() > visual_label.length() else visual_label
 		var resolved := _resolve_fixed_visual(
 			identity,
 			semantic,
@@ -844,18 +833,9 @@ static func _resolve_visual_queue(queue: Array, environment: Dictionary, semanti
 			continue
 		resolved["layout_valid"] = true
 		destination[identity] = resolved
-		if bool(resolved.get("visible", true)) and str(resolved.get("presentation_mode", "room")) == "room":
-			occupied.append({
-				"identity": identity,
-				"rect": _pixel_rect(_dict(resolved.get("normalized_hit_rect", {}))),
-				"small_rect": _pixel_rect(_dict(resolved.get("small_screen_rect", {}))),
-				"label": placement_label,
-			})
 	return {
 		"scenes": scenes,
 		"actors": actors,
-		"occupied": occupied,
-		"collision_adjustments": 0,
 		"visual_count": visual_count,
 		"warnings": queue_warnings,
 		"errors": queue_errors,
@@ -992,7 +972,7 @@ static func _slot_by_id(environment: Dictionary, slot_id: String) -> Dictionary:
 	return {}
 
 
-static func _validate_visual_access(scenes: Dictionary, actors: Dictionary, obstacles: Array, interactions: Dictionary, base_records: Array, environment: Dictionary, errors: Array) -> void:
+static func _validate_visual_access(scenes: Dictionary, actors: Dictionary, obstacles: Array, errors: Array) -> void:
 	for collection in [scenes, actors]:
 		var identities := (collection as Dictionary).keys()
 		identities.sort()
@@ -1025,7 +1005,7 @@ static func _room_path_reachable(obstacles: Array, rect_key: String = "rect") ->
 	return false
 
 
-static func _validate_actor_routes(actors: Dictionary, obstacles: Array, _occupied: Array, _environment: Dictionary, errors: Array) -> void:
+static func _validate_actor_routes(actors: Dictionary, obstacles: Array, errors: Array) -> void:
 	for identity_value in actors.keys():
 		var identity := str(identity_value)
 		var actor := _dict(actors.get(identity_value, {}))
@@ -1461,7 +1441,7 @@ static func _validate_actor_route_authority(identity: String, authority_record: 
 	expected_stage_keys.sort()
 	var stage_keys := route_stage.keys()
 	stage_keys.sort()
-	if stage_keys != expected_stage_keys or str(route_stage.get("mode", "")) not in ["to_endpoint", "ping_pong"] or not _finite_number(route_stage.get("duration_sec")) or float(route_stage.get("duration_sec", 0.0)) <= 0.0:
+	if stage_keys != expected_stage_keys or str(route_stage.get("mode", "")) not in ["to_endpoint", "ping_pong"] or not JsonCoerceScript.is_finite_number(route_stage.get("duration_sec")) or float(route_stage.get("duration_sec", 0.0)) <= 0.0:
 		errors.append("Actor layout authority %s has an invalid closed route-stage contract." % identity)
 		return
 	for point_value in route_points + [route_stage.get("start", {}), route_stage.get("endpoint", {}), route_stage.get("reduced_motion_endpoint", {}), route_stage.get("small_screen_start", {}), route_stage.get("small_screen_endpoint", {})]:
@@ -1532,15 +1512,6 @@ static func _authority_record(options: FunctionOptions.ScenarioAuthorityRecordOp
 	}
 
 
-static func _authority_digest(authority: Dictionary) -> String:
-	var canonical: Array = []
-	var identities := authority.keys()
-	identities.sort()
-	for identity_value in identities:
-		canonical.append(_dict(authority.get(identity_value, {})))
-	return JSON.stringify(canonical).sha256_text()
-
-
 static func _failed_result(projection: Dictionary, errors: Array, warnings: Array, audit: Dictionary) -> Dictionary:
 	var failed_audit := audit.duplicate(true)
 	failed_audit["active"] = true
@@ -1556,10 +1527,6 @@ static func _failed_result(projection: Dictionary, errors: Array, warnings: Arra
 		"fallback_authority": _fallback_authority(),
 		"layout_audit": failed_audit,
 	}
-
-
-static func _fallback_authority() -> Dictionary:
-	return failure_authority()
 
 
 static func _has_active_presentation(semantic_state: Dictionary) -> bool:
@@ -1670,7 +1637,7 @@ static func _semantic_visual_area(semantic: Dictionary, actor: bool) -> float:
 	return maxf(width, MIN_SCENE_SIZE.x) * maxf(height, MIN_SCENE_SIZE.y)
 
 
-static func _overlap_count(authority: Dictionary, rect_key: String, environment: Dictionary = {}) -> int:
+static func _overlap_count(authority: Dictionary, rect_key: String) -> int:
 	var count := 0
 	var identities := authority.keys()
 	identities.sort()
@@ -1685,10 +1652,7 @@ static func _overlap_count(authority: Dictionary, rect_key: String, environment:
 
 static func _developer_placement_room(environment: Dictionary) -> bool:
 	var placement_map := EnvironmentPlacementScript.surface_map(environment)
-	for field in ["developer_slot_positions"]:
-		if not _dict(placement_map.get(field, {})).is_empty():
-			return true
-	return false
+	return not _dict(placement_map.get("developer_slot_positions", {})).is_empty()
 
 
 static func _actor_route_count(actors: Dictionary) -> int:
@@ -1803,14 +1767,14 @@ static func _validate_layout_context(context: Dictionary, errors: Array) -> void
 			errors.append("Scenario production reserved-overlay geometry must be finite and board-bounded.")
 
 
-static func _context_base_occupied_records(context: Dictionary, base_records: Array, errors: Array = []) -> Array:
+static func _context_base_occupied_count(context: Dictionary, base_records: Array, errors: Array) -> int:
 	var value: Variant = context.get("base_occupied_records", [])
 	if typeof(value) != TYPE_ARRAY:
 		errors.append("Scenario production base occupancy must be an array.")
-		return []
+		return 0
 	if (value as Array).size() > 256:
 		errors.append("Scenario production base occupancy exceeds the 256-record bound.")
-		return []
+		return 0
 	var sealed_presentation_ids: Dictionary = {}
 	for base_value in base_records:
 		var base := _dict(base_value)
@@ -1818,7 +1782,7 @@ static func _context_base_occupied_records(context: Dictionary, base_records: Ar
 		if not presentation_id.is_empty():
 			sealed_presentation_ids[presentation_id] = true
 	var seen: Dictionary = {}
-	var result: Array = []
+	var count := 0
 	for index in range((value as Array).size()):
 		var source := _dict((value as Array)[index])
 		var object_id := str(source.get("object_id", "")).strip_edges()
@@ -1838,13 +1802,8 @@ static func _context_base_occupied_records(context: Dictionary, base_records: Ar
 		if not rect.has_area() or not Rect2(Vector2.ZERO, BOARD_SIZE).encloses(rect):
 			errors.append("Scenario production base occupancy record %s has invalid room geometry." % object_id)
 			continue
-		result.append({
-			"identity": "runtime_base::%s" % object_id,
-			"rect": rect,
-			"small_rect": _expanded_rect(rect, SMALL_SCREEN_TARGET),
-			"label": label,
-		})
-	return result
+		count += 1
+	return count
 
 
 static func _context_overlay_rect(context: Dictionary) -> Rect2:
@@ -1910,7 +1869,7 @@ static func _resolve_center(environment: Dictionary, anchor_id: String, zone_id:
 	return Vector2(-1.0, -1.0)
 
 
-static func _resolve_route_center_result(environment: Dictionary, semantic_state: Dictionary, route_id: String) -> Dictionary:
+static func _resolve_route_center_result(environment: Dictionary, route_id: String) -> Dictionary:
 	var parsed := OperationRegistryScript.parse_owned_identity(route_id)
 	var raw_alias := route_id.strip_edges()
 	var sealed_inventory := _dict(environment.get("scenario_semantic_inventory", {}))
@@ -1930,7 +1889,7 @@ static func _resolve_route_center_result(environment: Dictionary, semantic_state
 	var alias := stable_id.get_slice(":", stable_id.get_slice_count(":") - 1)
 	var route_matches := _inventory_alias_matches(_array(inventory.get("routes", [])), alias)
 	var anchor_matches := _inventory_alias_matches(_array(inventory.get("anchors", [])), alias)
-	if parsed.is_empty() or alias.is_empty() or route_matches.is_empty() or anchor_matches.is_empty():
+	if alias.is_empty() or route_matches.is_empty() or anchor_matches.is_empty():
 		return {"ok": false, "center": Vector2(-1.0, -1.0), "error": "unknown sealed route/anchor alias %s" % alias}
 	if route_matches.size() != 1 or str(route_matches[0]) != route_id or anchor_matches.size() != 1:
 		return {"ok": false, "center": Vector2(-1.0, -1.0), "error": "ambiguous sealed route/anchor alias %s" % alias}
@@ -1965,22 +1924,6 @@ static func _base_records_by_identity(base_records: Array) -> Dictionary:
 		var identity := _record_identity(record)
 		if identity != "::":
 			result[identity] = record
-	return result
-
-
-static func _base_occupied_records(base_records: Array) -> Array:
-	var result: Array = []
-	for value in base_records:
-		var record := _dict(value)
-		var rect := _record_pixel_rect(record)
-		if not rect.has_area():
-			continue
-		result.append({
-			"identity": _record_identity(record),
-			"rect": rect,
-			"small_rect": _expanded_rect(rect, SMALL_SCREEN_TARGET),
-			"label": str(record.get("label", "")),
-		})
 	return result
 
 
@@ -2059,10 +2002,6 @@ static func _rect_snapshot(value: Rect2) -> Dictionary:
 
 static func _finite_point(point: Vector2) -> bool:
 	return is_finite(point.x) and is_finite(point.y)
-
-
-static func _finite_number(value: Variant) -> bool:
-	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value))
 
 
 static func _point(value: Variant) -> Vector2:

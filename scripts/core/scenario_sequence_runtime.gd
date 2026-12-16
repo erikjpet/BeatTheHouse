@@ -2063,7 +2063,7 @@ static func _fingerprint(value: Variant) -> String:
 
 
 static func _fingerprint_uncached(value: Variant) -> String:
-	return JSON.stringify(_canonical_variant(value)).sha256_text()
+	return JSON.stringify(OperationRegistryScript.canonical_variant(value)).sha256_text()
 
 
 static func content_fingerprint(value: Variant) -> String:
@@ -2081,14 +2081,14 @@ static func base_interaction_action_authority_digest(records: Array) -> String:
 			for key in ["id", "cost", "handler", "inputs", "requires_objective_steps", "requires_local", "action_origin_owner_namespace", "action_origin_stable_object_id", "action_origin_receipt_key", "action_origin_boundary_id", "action_origin_fingerprint"]:
 				if source.has(key): action[key] = source.get(key)
 			actions.append(action)
-		actions.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(_canonical_variant(a)) < JSON.stringify(_canonical_variant(b)))
+		actions.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(OperationRegistryScript.canonical_variant(a)) < JSON.stringify(OperationRegistryScript.canonical_variant(b)))
 		authority.append({
 			"owner_namespace": str(record.get("owner_namespace", "")),
 			"stable_object_id": str(record.get("stable_object_id", "")),
 			"enabled": bool(record.get("enabled", false)),
 			"actions": actions,
 		})
-	authority.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(_canonical_variant(a)) < JSON.stringify(_canonical_variant(b)))
+	authority.sort_custom(func(a: Variant, b: Variant) -> bool: return JSON.stringify(OperationRegistryScript.canonical_variant(a)) < JSON.stringify(OperationRegistryScript.canonical_variant(b)))
 	return _fingerprint(authority)
 
 
@@ -2313,10 +2313,6 @@ static func _append_unique(values: Array, value: String) -> void:
 	if not clean.is_empty() and not values.has(clean): values.append(clean)
 
 
-static func _canonical_variant(value: Variant) -> Variant:
-	return _canonical_variant_inner(value, 0, [])
-
-
 # Canonicalize public integers before sealing facts.
 static func _json_projection_variant(value: Variant) -> Variant:
 	return _json_projection_variant_inner(value, 0, [])
@@ -2342,28 +2338,6 @@ static func _json_projection_variant_inner(value: Variant, depth: int, ancestors
 		var result: Array = []
 		for item in value as Array:
 			result.append(_json_projection_variant_inner(item, depth + 1, ancestors))
-		return result
-	return value
-
-
-static func _canonical_variant_inner(value: Variant, depth: int, ancestors: Array) -> Variant:
-	if depth > OperationRegistryScript.MAX_VARIANT_DEPTH:
-		return "<depth-limit>"
-	if typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY]:
-		for ancestor in ancestors:
-			if is_same(ancestor, value):
-				return "<cycle>"
-		ancestors = ancestors.duplicate(false)
-		ancestors.append(value)
-	if typeof(value) == TYPE_DICTIONARY:
-		var result: Dictionary = {}
-		var keys := (value as Dictionary).keys()
-		keys.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
-		for key_value in keys: result[str(key_value)] = _canonical_variant_inner((value as Dictionary).get(key_value), depth + 1, ancestors)
-		return result
-	if typeof(value) == TYPE_ARRAY:
-		var result: Array = []
-		for item in value as Array: result.append(_canonical_variant_inner(item, depth + 1, ancestors))
 		return result
 	return value
 

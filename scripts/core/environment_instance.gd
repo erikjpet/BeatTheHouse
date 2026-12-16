@@ -132,7 +132,8 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 	environment.display_name = _build_name(archetype, rng)
 	environment.art_key = _art_key(archetype)
 	environment.visual_context = _simulation_visual_context(archetype, environment.art_key)
-	environment.layout = _generated_layout_variant(archetype, rng.fork("layout:%s" % environment.id))
+	# The run RNG selects content without permuting its authored slots.
+	environment.layout = JsonCoerceScript._copy_dict(archetype.get("layout", {}))
 	environment.security_profile = JsonCoerceScript._copy_dict(archetype.get("security_profile", {}))
 	environment.music_profile = _generated_music_profile(archetype, environment, rng)
 	environment.economic_profile = JsonCoerceScript._copy_dict(archetype.get("economic_profile", {}))
@@ -956,12 +957,6 @@ static func _simulation_visual_context(archetype: Dictionary, p_art_key: String)
 	return _strip_presentation_paths(JsonCoerceScript._copy_dict(archetype.get("visual_context", {})), p_art_key)
 
 
-# Builds the per-instance room layout variant without randomizing spatial data.
-static func _generated_layout_variant(archetype: Dictionary, _rng: RngStream) -> Dictionary:
-	# Run RNG may select content, but may never permute the slots to which that content binds.
-	return JsonCoerceScript._copy_dict(archetype.get("layout", {}))
-
-
 static func _strip_presentation_paths(visual: Dictionary, p_art_key: String) -> Dictionary:
 	visual.erase("asset_path")
 	visual.erase("scene_asset_path")
@@ -1246,13 +1241,15 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 	_append_string_layout_entries(entries, "service", JsonCoerceScript._copy_array(environment_data.get("service_ids", [])), "service_spots")
 	_append_string_layout_entries(entries, "lender", JsonCoerceScript._copy_array(environment_data.get("lender_hooks", [])), "lender_spots")
 	entries.append_array(_game_hook_layout_entries(environment_data))
-	if _home_tenure_should_exist(environment_data):
+	var active_home := str(environment_data.get("kind", "")) == "home" \
+		and not bool(environment_data.get("meta_session", false)) \
+		and not bool(environment_data.get("home_lost", false))
+	if active_home:
 		entries.append({"object_id": "home_tenure:status", "object_type": "home_tenure", "index": 0, "spot_field": "home_tenure_spots"})
-	if _home_sleep_should_exist(environment_data):
 		entries.append({"object_id": "home_sleep:bed", "object_type": "home_sleep", "index": 0, "spot_field": "home_sleep_spots"})
 	if EnvironmentPlacementScript.HomePracticeConsoleScript.eligible(environment_data):
 		entries.append({"object_id": "home_console:tv", "object_type": "home_console", "index": 0, "spot_field": "home_console_spots", "placement_class": "floor_fixture", "visual_prop": "crt_console"})
-	if _home_storage_should_exist(environment_data):
+	if active_home:
 		entries.append({"object_id": "home_storage:place", "object_type": "home_storage", "index": 0, "spot_field": "home_storage_spots"})
 	_append_string_layout_entries(entries, "home_container", _home_container_ids(environment_data), "home_container_spots")
 	for runtime_value in JsonCoerceScript._copy_array(environment_data.get("runtime_object_manifest_entries", [])):
@@ -1545,24 +1542,6 @@ static func _home_container_ids(environment_data: Dictionary) -> Array:
 		if not container_id.is_empty() and not result.has(container_id):
 			result.append(container_id)
 	return result
-
-
-static func _home_tenure_should_exist(environment_data: Dictionary) -> bool:
-	return str(environment_data.get("kind", "")) == "home" \
-		and not bool(environment_data.get("meta_session", false)) \
-		and not bool(environment_data.get("home_lost", false))
-
-
-static func _home_sleep_should_exist(environment_data: Dictionary) -> bool:
-	return str(environment_data.get("kind", "")) == "home" \
-		and not bool(environment_data.get("meta_session", false)) \
-		and not bool(environment_data.get("home_lost", false))
-
-
-static func _home_storage_should_exist(environment_data: Dictionary) -> bool:
-	return str(environment_data.get("kind", "")) == "home" \
-		and not bool(environment_data.get("meta_session", false)) \
-		and not bool(environment_data.get("home_lost", false))
 
 
 static func _shopkeeper_should_exist(environment_data: Dictionary) -> bool:

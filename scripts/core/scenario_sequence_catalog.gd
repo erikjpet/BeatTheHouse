@@ -142,7 +142,7 @@ static func apply_overlay(definition: Dictionary, catalog: Dictionary = {}) -> D
 	if definition.is_empty():
 		return {}
 	var scenario_id := str(definition.get("id", definition.get("scenario_id", ""))).strip_edges()
-	var overlay := overlay_for(scenario_id, catalog)
+	var overlay := overlay_for_readonly(scenario_id, catalog)
 	if overlay.is_empty():
 		return definition.duplicate(true)
 	var result := definition.duplicate(true)
@@ -151,24 +151,6 @@ static func apply_overlay(definition: Dictionary, catalog: Dictionary = {}) -> D
 	result["sequence_handler_pack"] = str(overlay.get("handler_pack", ""))
 	result["sequence_renderer_id"] = str(overlay.get("renderer_id", ""))
 	result["sequence_authoring"] = _dict(overlay.get("authoring", {}))
-	return result
-
-
-static func apply_overlay_readonly(definition: Dictionary, catalog: Dictionary = {}) -> Dictionary:
-	if definition.is_empty():
-		return {}
-	var result := definition.duplicate(true)
-	var scenario_id := str(definition.get("id", definition.get("scenario_id", ""))).strip_edges()
-	var overlay := overlay_for_readonly(scenario_id, catalog)
-	if overlay.is_empty():
-		return result
-	var sequence_value: Variant = overlay.get("sequence", {})
-	result["sequence"] = (sequence_value as Dictionary).duplicate(true) if typeof(sequence_value) == TYPE_DICTIONARY else {}
-	result["sequence_package_id"] = str(overlay.get("package_id", ""))
-	result["sequence_handler_pack"] = str(overlay.get("handler_pack", ""))
-	result["sequence_renderer_id"] = str(overlay.get("renderer_id", ""))
-	var authoring_value: Variant = overlay.get("authoring", {})
-	result["sequence_authoring"] = (authoring_value as Dictionary).duplicate(true) if typeof(authoring_value) == TYPE_DICTIONARY else {}
 	return result
 
 

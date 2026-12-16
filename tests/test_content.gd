@@ -22,6 +22,7 @@ func _run() -> void:
 	_check_cashless_cage_redemption(library, failures)
 	_check_count_keeps_its_live_table(library, failures)
 	_check_scene_souvenir_luck(library, failures)
+	_check_scenario_dispatch(failures)
 	_check_shelter_signage(library, failures)
 	_check_shelter_window(library, failures)
 	_check_reward_packs_stay_out_of_ordinary_shops(library, failures)
@@ -456,6 +457,26 @@ func _check_scene_souvenir_luck(library: ContentLibrary, failures: Array[String]
 	restored.from_dict(saved)
 	if restored.baseline_luck != initial_luck:
 		failures.append("Loading older souvenir inventory replayed the scene's luck reward.")
+
+
+func _check_scenario_dispatch(failures: Array[String]) -> void:
+	var projection := {"scenario_id": "room", "active_stages": ["arrival"]}
+	for id in ["shops_streets", "roadside_shelter", "bars_road", "punchline_clubs", "queen_public", ""]:
+		var definition := {"sequence_handler_pack": id, "sequence_renderer_id": id}
+		var result := ScenarioExtensionDispatch.prepare_render(definition, {}, projection)
+		if not result.get("ok", false) or result.get("renderer_id") != ("semantic_v1" if id == "" else id) \
+				or not ScenarioExtensionDispatch.command_errors(definition, {"payload": {}}).is_empty():
+			failures.append("Scenario dispatch rejected a registered room family: " + id)
+			continue
+		result.active_stages.clear()
+		if projection.active_stages != ["arrival"]:
+			failures.append("Rendering a room mutated its scenario projection.")
+	var unknown := {"sequence_handler_pack": "unknown", "sequence_renderer_id": "unknown"}
+	if ScenarioExtensionDispatch.command_errors(unknown, {}).is_empty() \
+			or ScenarioExtensionDispatch.command_errors({}, {"payload": []}).is_empty() \
+			or ScenarioExtensionDispatch.prepare_render(unknown, {}, projection).get("ok", false) \
+			or ScenarioExtensionDispatch.validate_package_extensions("env06_7_bars_road", "bars_road", "queen_public").is_empty():
+		failures.append("Scenario dispatch accepted an invalid command, renderer or package pairing.")
 
 
 func _check_shelter_signage(library: ContentLibrary, failures: Array[String]) -> void:
