@@ -3,6 +3,8 @@ extends RefCounted
 const Opening := preload("res://scripts/core/run_solver/opening_policy.gd")
 const GoldRoute := preload("res://scripts/core/run_solver/gold_route_policy.gd")
 const Context := preload("res://scripts/core/run_solver/decision_context.gd")
+const MAX_UNRESOLVED_DEALS := 3
+const MAX_RECOVERY_DRAWS := 16
 const LOSS_CUSHION := {
 	"lucky_keychain": 2,
 	"ledger_pencil": 1,
@@ -17,6 +19,9 @@ var active_tier := -1
 var unavailable_tier := -1
 var loss_cushion := 0
 var tried_denominations: Dictionary = {}
+var recovery_draws := 0
+var last_deal_state := ""
+var unresolved_deals := 0
 
 
 func record_gear(item: String, label: String) -> void:
@@ -52,8 +57,12 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 	var game: Dictionary = view.get("game", {})
 	var progress: Dictionary = view.get("gold_progress", {})
 	var deficit := -10 if loss_cushion > 0 else -20
-	if int(progress.get("settled_hands", 0)) >= 7 and int(progress.get("segment_net", 0)) <= deficit:
+	if active_tier != route.tier_index and int(progress.get("settled_hands", 0)) >= 7 \
+			and int(progress.get("segment_net", 0)) <= deficit:
 		active_tier = route.tier_index
+		recovery_draws = 0
+		unresolved_deals = 0
+		tried_denominations.clear()
 	if active_tier != route.tier_index:
 		return ""
 	if game.get("game_id") == "video_poker":
@@ -101,8 +110,10 @@ func _play(view: Dictionary, game: Dictionary) -> String:
 			tried_denominations[denomination] = true
 			return denom
 	var unit := coin * maxi(1, int(game.get("hand_count", 1)))
-	var wager := mini(loss_cushion, int(view.get("status_hud", {}).get("chips", 0)))
-	if loss_cushion > 0 and wager < unit:
+	var chips := int(view.get("status_hud", {}).get("chips", 0))
+	var wager := mini(loss_cushion, chips)
+	if chips < unit or (loss_cushion > 0 and wager < unit) or recovery_draws >= MAX_RECOVERY_DRAWS \
+			or (last_deal_state == _deal_state(view, game) and unresolved_deals >= MAX_UNRESOLVED_DEALS):
 		return Opening.surface_action(view, ["surface_back", "leave_game"])
 	var protected_level := clampi(floori(float(wager) / float(unit)) - 1, 0, 4)
 	var bet_level := int(game.get("bet_level", 0))
@@ -111,3 +122,18 @@ func _play(view: Dictionary, game: Dictionary) -> String:
 	if bet_level < protected_level:
 		return Opening.surface_action(view, ["video_poker_bet_one"])
 	return Opening.surface_action(view, ["video_poker_retry_pending", "video_poker_deal"])
+
+
+func record_input(command: String, view: Dictionary) -> void:
+	if command.begins_with("click_action video_poker_deal "):
+		var state := _deal_state(view, view.get("game", {}))
+		unresolved_deals = unresolved_deals + 1 if state == last_deal_state else 1
+		last_deal_state = state
+	elif command.begins_with("click_action video_poker_draw "):
+		recovery_draws += 1
+		unresolved_deals = 0
+
+
+static func _deal_state(view: Dictionary, game: Dictionary) -> String:
+	return "%s/%d/%d/%d" % [game.get("phase", ""), int(game.get("coin_value", 1)),
+		int(game.get("bet_level", 0)), int(view.get("status_hud", {}).get("chips", 0))]

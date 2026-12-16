@@ -82,6 +82,13 @@ func _check_poker_recovery_wager() -> bool:
 	view["status_hud"]["chips"] = 10
 	view["clickable"]["game_surface_actions"].append({"action": "surface_back", "index": -1, "enabled": true})
 	game["hand_count"] = 3
+	if poker._play(view, game) != "click_action surface_back -1":
+		return false
+	game["hand_count"] = 1
+	game["bet_level"] = 1
+	view["game"] = game
+	for attempt in PokerRecovery.MAX_UNRESOLVED_DEALS:
+		poker.record_input("click_action video_poker_deal 0", view)
 	return poker._play(view, game) == "click_action surface_back -1"
 
 
