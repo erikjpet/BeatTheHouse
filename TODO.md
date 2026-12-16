@@ -2,6 +2,8 @@
 
 ## Now
 
+- [ ] Rebalance the experimental room music on `music-state-layers` so the band stays clear through state changes. Keep it off main pending listening approval.
+
 - [x] Stage the main menu in Luke's live Dive Bar. Put the existing destinations on fixtures in the room.
 - [x] Verify the Dive Bar main menu on Windows. Clicked through Run Setup, saved and continued a run, and passed the no-pointer animation check.
 - [x] Replace the persistent menu plates with clickable bar fixtures and an illuminated Start Run entrance at left center. Verified clicking the entrance and setup ledger, saved-run continuation, and ambient motion.
@@ -381,7 +383,6 @@ it into Now.
 
 ## Not now
 
-- Keep the experimental room music on `music-state-layers` until the mix has been substantially revised and approved by ear.
 - Android and iOS builds (need signing accounts).
 - Steam inventory, online leaderboards and achievements.
 - Trailer and devlog.
