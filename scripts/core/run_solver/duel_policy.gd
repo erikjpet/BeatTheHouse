@@ -36,6 +36,7 @@ const MAX_FUTURE_TELL_CHANCE := 0.70
 const CLOSE_STAND_SCORE := 0.035
 const LATE_CLOSE_STAND_SCORE := 0.01
 const LOOKAWAY_INPUT_MARGIN_MSEC := 120
+const FLOOR_PAYOUT_HEAT_LIMIT := 20
 
 
 static func observe_floor_peek(game: Dictionary, blackjack: BlackjackGame, canvas: Control) -> void:
@@ -63,13 +64,16 @@ static func _decide_command(observation: Dictionary, policy: String = "balanced"
 	var popup: Dictionary = public.get("event_popup", {})
 	var talk: Dictionary = public.get("talk", {})
 	var heat := int(public.get("status_hud", {}).get("heat_level", -1))
+	var can_take_floor_payout := grand and not duel
 	if bool(popup.get("visible", false)):
 		var overlay: Dictionary = screen.get("overlay_state", {})
 		if grand and str(overlay.get("event_choice_popup_type", "")) == "wager_confirmation":
 			return _confirm_wager(clickable)
-		return _visible_choice(popup, popup.get("choices", []), grand or blackjack, heat, int(public.get("duel_edge_answers", 0)))
+		return _visible_choice(popup, popup.get("choices", []), grand or blackjack, heat,
+			int(public.get("duel_edge_answers", 0)), can_take_floor_payout)
 	if bool(talk.get("visible", false)) and bool(talk.get("expanded", false)):
-		return _visible_choice(talk, clickable.get("talk_choices", []), grand or blackjack, heat, int(public.get("duel_edge_answers", 0)))
+		return _visible_choice(talk, clickable.get("talk_choices", []), grand or blackjack, heat,
+			int(public.get("duel_edge_answers", 0)), can_take_floor_payout)
 	if not blackjack or not (grand or duel):
 		return ""
 	var actions: Array = clickable.get("game_surface_actions", [])
@@ -123,10 +127,15 @@ static func _decide_command(observation: Dictionary, policy: String = "balanced"
 	return _choose_hand(game, policy, hit, stand, double, peek)
 
 
-static func _visible_choice(surface: Dictionary, choices: Array, route_context: bool, heat: int, edge_answers: int) -> String:
+static func _visible_choice(surface: Dictionary, choices: Array, route_context: bool, heat: int, edge_answers: int, can_take_floor_payout: bool = false) -> String:
 	if not bool(surface.get("render_valid", false)):
 		return WAIT if route_context else ""
 	var event_id := str(surface.get("event_id", ""))
+	if can_take_floor_payout and heat >= 0:
+		if event_id == "whale_sighting" and heat + 8 <= FLOOR_PAYOUT_HEAT_LIMIT and _enabled_choice(choices, "tail"):
+			return "click_choice tail"
+		if event_id == "lucky_streak_temptation" and heat + 5 <= FLOOR_PAYOUT_HEAT_LIMIT and _enabled_choice(choices, "press"):
+			return "click_choice press"
 	var incidental := str(INCIDENTAL_CHOICES.get(event_id, ""))
 	if not incidental.is_empty() and _enabled_choice(choices, incidental):
 		return "click_choice " + incidental
@@ -280,7 +289,8 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 	var must_double := rounds == 0 and margin + 2 * ante < VICTORY_MARGIN
 	var favorable_double := (not soft and total >= 9 and total <= 11) \
 			or (soft and total >= 13 and total <= 18 and (up in [5, 6] or (total >= 17 and up in [3, 4])))
-	var can_double := not double.is_empty() and (must_double or favorable_double)
+	# Keep the option to draw again if a regular win can clear the final hand.
+	var can_double := not double.is_empty() and (must_double if rounds == 0 else favorable_double)
 	var peeked := bool(game.get("duel_peeked", false))
 	var utilities := _transfer_utilities(game, policy, CONSERVATIVE_DETECTION_CHANCE if peeked else 0.0)
 	var scores := _hand_scores(total, soft, distribution, utilities, can_double)

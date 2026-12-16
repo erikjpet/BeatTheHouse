@@ -31,6 +31,8 @@ func _initialize() -> void:
 		_check_live_tutorial_anchor(view),
 		_check_bronze_recovery(view),
 		_check_duel_ante(),
+		_check_duel_final_wager(),
+		_check_duel_floor_payout(),
 		_check_showdown_leverage(),
 		_check_cabinet_confirmation(),
 		_check_count_pressure(),
@@ -75,6 +77,35 @@ func _check_duel_ante() -> bool:
 		"blackjack_total": 14, "blackjack_soft": true, "duel_seen_tells": 0, "duel_seen_hands": 2,
 	}, true)
 	return DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "peek") != "double"
+
+
+func _check_duel_final_wager() -> bool:
+	var game := {
+		"boss_duel_active": true, "boss_player_stack": 53, "boss_rourke_stack": 151,
+		"boss_hand_number": 5, "boss_hand_limit": 5, "duel_ante": 20,
+		"dealer_up_card": {"rank": 5}, "blackjack_total": 11,
+	}
+	if DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "") != "hit":
+		return false
+	game["boss_rourke_stack"] = 160
+	return DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "") == "double"
+
+
+func _check_duel_floor_payout() -> bool:
+	var popup := {"render_valid": true, "event_id": "whale_sighting"}
+	var choices := [{"id": "tail", "enabled": true}, {"id": "fade", "enabled": true}]
+	if DuelPolicy._visible_choice(popup, choices, true, 20, 0, true) != "click_choice fade" \
+		or DuelPolicy._visible_choice(popup, choices, true, 5, 0) != "click_choice fade":
+		return false
+	popup["visible"] = true
+	popup["choices"] = choices
+	var brain := RourkeBrain.Working.new()
+	brain._configure_progression("profit_trigger")
+	return brain._ending_command({
+		"environment": {"archetype_id": "grand_casino"},
+		"status_hud": {"heat_level": 5},
+		"event_popup": popup,
+	}) == "click_choice tail"
 
 
 func _check_showdown_leverage() -> bool:

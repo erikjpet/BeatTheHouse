@@ -175,6 +175,8 @@ func _direct_peek(view: Dictionary) -> String:
 
 
 func _profit_route(view: Dictionary) -> String:
+	if _modal_event(view) in ["whale_sighting", "lucky_streak_temptation"]:
+		return ""
 	if pressure_started:
 		return _count_pressure_hand(view) if count_pressure else ""
 	var gross := _liquidity(view)
