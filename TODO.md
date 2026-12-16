@@ -2,10 +2,10 @@
 
 ## Now
 
-- [ ] Crystal Ball: shipped run-solver engine, next-step checklist item, fortune teller and fortune cookie.
-  - Connect Worker A's runtime observer and engine, remove the stub, and verify First Night through the Gas Station and Web guidance with the shipped engine.
-  - Recheck the 2 ms Web advice budget with revision caches and the reveal's readability within phone portrait letterboxing.
-  - Recheck Gold study seed STUDY-E8A5A07C89DA after the slot recovery update. Its follow-up replay reached the guarded timeout.
+- [x] Crystal Ball: shipped run-solver engine, next-step checklist item, fortune teller and fortune cookie. Verified First Night and the desktop and phone Web reveal.
+- [x] Recheck Gold study seed STUDY-E8A5A07C89DA. The forced target_stakes route won in 533 accepted actions after switching to reserve stakes earlier in a drawdown.
+- [x] Reduce Web Crystal Ball advice work on repeated room updates. Reuse the room geometry, read the rendered game state, and build hidden travel data only when the decision needs it.
+- [x] Bring cold and concurrent-QA Web Crystal Ball advice under 2 ms. The release Web export measured 0.8–1.5 ms across fresh ordinary and First Night starts, portrait reveal, and map opening while the headless suite ran. Simulated 2× browser CPU throttling still exceeds 2 ms.
 
 - [x] Fit the whole Dive Bar on the main menu and keep fixture focus in place.
 - [x] Bring the in-game Bar's mouse interactions and fixture focus to the main menu.
@@ -358,7 +358,7 @@ it into Now.
 
 ## Later
 
-- [ ] Crystal Ball as a very rare end-game drop.
+- [x] Crystal Ball as a very rare end-game drop. Linda has a seeded 1-in-1,000 chance to award a replacement with Silver.
 
 - Make the travel and Continue test exit reliably so it can catch save and arrival regressions.
 - Have five first-time players try the House exit, inspect-only object and bag placement with the default room guides.

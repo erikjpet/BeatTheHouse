@@ -958,6 +958,15 @@ static func _bump_revision(map_data: Dictionary) -> Dictionary:
 	return map_data
 
 
+static func runtime_travel_snapshot(map_data: Dictionary) -> Dictionary:
+	# The live run keeps its topology normalized. Advice only consumes revealed stops.
+	var nodes: Array[Dictionary] = []
+	for value: Variant in map_data.get("nodes", []):
+		if value is Dictionary and not str(value.get("id", "")).is_empty() and _node_is_visible(value):
+			nodes.append(_snapshot_node(value))
+	return {"current_node_id": current_node_id(map_data), "nodes": nodes}
+
+
 static func snapshot(map_data: Dictionary, selected_id: String = "") -> Dictionary:
 	var normalized := normalize_topology(map_data)
 	var visible_ids: Array = []

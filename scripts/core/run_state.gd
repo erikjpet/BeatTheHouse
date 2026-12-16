@@ -7330,7 +7330,31 @@ func claim_grand_casino_players_card_tier() -> Dictionary:
 		return {"ok": true, "review_required": true, "tier": next_tier, "message": "Linda is ready to complete the Gold review."}
 	if not _grant_grand_casino_players_card_tier(next_tier, true):
 		return {"ok": false, "message": PlayerTextScript.support_message("The Players Card tier sequence is invalid.")}
-	return {"ok": true, "tier": next_tier, "message": "Linda awards the %s Players Card tier." % next_tier.capitalize(), "status": demo_objective_status()}
+	var message := "Linda awards the %s Players Card tier." % next_tier.capitalize()
+	if next_tier == GRAND_CASINO_PLAYERS_CARD_TIER_SILVER and _award_rare_crystal_ball():
+		message += " She slips you a Crystal Ball."
+	return {"ok": true, "tier": next_tier, "message": message, "status": demo_objective_status()}
+
+
+func _award_rare_crystal_ball() -> bool:
+	if is_tutorial_run() or carries_item("crystal_ball"):
+		return false
+	var config := JsonCoerceScript._copy_dict(JSON.parse_string(FileAccess.get_file_as_string("res://data/crystal_ball/config.json")))
+	var drop: Dictionary = config.get("rare_drop", {})
+	var odds := int(drop.get("one_in", 0))
+	if not bool(drop.get("enabled", false)) or odds < 1:
+		return false
+	# Silver can only be issued once. A separate stream keeps the cabinet RNG unchanged.
+	var rng := RngStream.new()
+	rng.configure(RngStream.derive_seed(rng_seed, 0, "crystal_ball:silver"))
+	if rng.randi_range(1, odds) != 1:
+		return false
+	var home := WorldMap.node_by_id(world_map, str(home_state.get("home_node_id", "")))
+	for container: Dictionary in home.get("environment", {}).get("home_containers", []):
+		if container.get("items", []).has("crystal_ball"):
+			return false
+	add_item("crystal_ball")
+	return true
 
 
 func _apply_grand_casino_players_card_tier_benefits(definition: Dictionary) -> void:

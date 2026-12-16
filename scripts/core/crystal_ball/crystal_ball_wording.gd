@@ -6,6 +6,7 @@ extends RefCounted
 
 const FIELDS := ["hud", "ball", "teller", "cookie"]
 const FALLBACK_INTENT := "steady"
+const TOKENS := {"{place}": "place", "{person}": "person", "{game}": "game", "{item}": "item", "{label}": "label"}
 
 
 static func lines_for(decision: Dictionary, tips: Dictionary) -> Dictionary:
@@ -24,16 +25,20 @@ static func lines_for(decision: Dictionary, tips: Dictionary) -> Dictionary:
 
 
 static func fill(template: String, params: Dictionary) -> String:
+	if not template.contains("{"):
+		return template
 	var text := template
-	for key in ["place", "person", "game", "item", "label"]:
-		text = text.replace("{%s}" % key, str(params.get(key, "")))
+	for token: String in TOKENS:
+		text = text.replace(token, str(params.get(TOKENS[token], "")))
 	return text
 
 
 # A template that needs a name we don't have would read "Travel to ." -> use steady.
 static func _missing_param(entry: Dictionary, params: Dictionary) -> bool:
 	var hud := str(entry.get("hud", ""))
-	for key in ["place", "person", "game", "item", "label"]:
-		if hud.contains("{%s}" % key) and str(params.get(key, "")).strip_edges().is_empty():
+	if not hud.contains("{"):
+		return false
+	for token: String in TOKENS:
+		if hud.contains(token) and str(params.get(TOKENS[token], "")).strip_edges().is_empty():
 			return true
 	return false

@@ -172,6 +172,20 @@ func _check_protected_slot_recovery() -> bool:
 		return false
 	if recovery._play_slot(view, game, {"claim_ready": true}) != "click_action surface_back -1":
 		return false
+	var blocked := PokerRecovery.new()
+	blocked.active_tier = 0
+	blocked.record_gear("lucky_keychain", "")
+	var blocked_view := {
+		"game": {"game_id": "slot"},
+		"clickable": {"game_surface_actions": [{"action": "surface_back", "index": -1, "enabled": true}]},
+	}
+	for poll in PokerRecovery.MAX_SLOT_STALLED_POLLS:
+		if blocked._play_slot(blocked_view, game, {}) != "wait 20":
+			return false
+	var back := blocked._play_slot(blocked_view, game, {})
+	blocked.record_input(back, blocked_view)
+	if back != "click_action surface_back -1" or blocked.unavailable_tier != 0:
+		return false
 	var partial := PokerRecovery.new()
 	partial.record_gear("payment_calendar", "")
 	view["status_hud"] = {"bankroll": 12}
@@ -247,9 +261,13 @@ func _check_gold_switches_at_drawdown() -> bool:
 	for tier in ["bronze", "silver", "gold"]:
 		var progression := RouteProgression.new()
 		progression.configure("gold_card", "target_stakes")
-		var progress := {"tier": tier, "segment_net": -27, "consecutive_losses": 2,
-			"net_remaining": 57, "hands_remaining": 0}
+		var progress := {"tier": tier, "segment_net": -4, "consecutive_losses": 1,
+			"net_remaining": 34, "hands_remaining": 0}
 		var view := {"game": {"game_id": "blackjack", "phase": "betting"}, "gold_progress": progress}
+		progression.decide_gold(view, "")
+		if progression.gold_recovery_active:
+			return false
+		progress["consecutive_losses"] = 2
 		progression.decide_gold(view, "")
 		if not progression.gold_recovery_active:
 			return false

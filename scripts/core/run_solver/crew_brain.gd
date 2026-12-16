@@ -9,7 +9,7 @@ const OpeningPolicy := preload("res://scripts/core/run_solver/opening_policy.gd"
 static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	var working := Working.new()
 	Memory.restore(working, memory)
-	var decision := DecisionContext.from_command(view, working._ending_command(view.duplicate(true)))
+	var decision := DecisionContext.from_command(view, working._ending_command(view))
 	if not Decision.is_housekeeping(decision):
 		var marker := _milestone(working)
 		decision["milestone"] = marker
@@ -28,7 +28,7 @@ static func choose_destination(view: Dictionary, memory: Dictionary) -> Dictiona
 	Memory.restore(working, memory)
 	working.desired_destination = ""
 	working.desired_marked = false
-	working._ending_command(view.duplicate(true))
+	working._ending_command(view)
 	var current := str(view.get("environment", {}).get("world_node_id", ""))
 	for node: Dictionary in view.get("travel", {}).get("nodes", []):
 		if node.get("id") == current or bool(node.get("locked", false)):

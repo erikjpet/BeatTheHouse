@@ -3,9 +3,12 @@ extends SceneTree
 const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const SolverEngine := preload("res://scripts/core/run_solver/run_solver_engine.gd")
 const Observation := preload("res://scripts/core/run_solver/public_observation.gd")
+const RuntimeObserver := preload("res://scripts/core/run_solver/runtime_observer.gd")
+const GameSurface := preload("res://scripts/ui/game_surface_canvas.gd")
 const Picker := preload("res://scripts/core/run_solver/goal_picker.gd")
 const DuelPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
 const RourkeBrain := preload("res://scripts/core/run_solver/rourke_brain.gd")
+const GoldBrain := preload("res://scripts/core/run_solver/gold_brain.gd")
 const RouteProgression := preload("res://scripts/core/run_solver/route_progression.gd")
 
 
@@ -27,6 +30,10 @@ func _initialize() -> void:
 		restored is Dictionary and SolverEngine.advise(view, restored)["decision"] == SolverEngine.advise(view, result["memory"])["decision"],
 		result["memory"]["crystal_ball"]["done"]["crew_audit"],
 		_check_goals(run),
+		_check_policy_inputs(view),
+		_check_gold_opening_preserves_casino_memory(view),
+		_check_advice_travel_is_lazy(view),
+		_check_runtime_slot_actions(),
 		_check_first_night(view),
 		_check_live_tutorial_anchor(view),
 		_check_bronze_recovery(view),
@@ -54,6 +61,60 @@ func _view(run: RunState) -> Dictionary:
 			"heat": run.suspicion_level(), "crew_reputation": run.crew_reputation(),
 		},
 	})
+
+
+func _check_policy_inputs(base: Dictionary) -> bool:
+	var view := base.duplicate(true)
+	view["screen"]["screen"] = "GAME"
+	view["run"]["cheats_disabled"] = true
+	view["game"] = {"game_id": "blackjack", "phase": "betting"}
+	view["clickable"] = {"game_surface_actions": [
+		{"action": "blackjack_deal", "index": 0, "enabled": true},
+		{"action": "blackjack_peek", "index": 0, "enabled": true},
+	]}
+	var expected := view.duplicate(true)
+	for goal in [Picker.GOLD, Picker.ROURKE, Picker.CREW]:
+		SolverEngine.decide_for_goal(view, {}, goal)
+	return view == expected
+
+
+func _check_gold_opening_preserves_casino_memory(view: Dictionary) -> bool:
+	var memory := {"route": {"tier_index": 1, "settled_hands": 5},
+		"poker_recovery": {"active_tier": 1}, "progression": {"route_id": "target_stakes"}}
+	var next: Dictionary = GoldBrain.advise(view, memory).memory
+	if next.route != memory.route or next.poker_recovery != memory.poker_recovery or next.progression != memory.progression:
+		return false
+	next.route.settled_hands = 6
+	return memory.route.settled_hands == 5
+
+
+func _check_advice_travel_is_lazy(base: Dictionary) -> bool:
+	var view := base.duplicate()
+	view.erase("travel")
+	var requests: Array[String] = []
+	var load_piece := func(piece: String) -> Dictionary:
+		requests.append(piece)
+		return {"nodes": [{"id": "grand_casino", "archetype_id": "grand_casino", "label": "Grand Casino"}]}
+	SolverEngine.advise(view, {}, load_piece)
+	if not requests.is_empty():
+		return false
+	var leave := Decision.make("click_object travel:leave", "", "travel:leave")
+	var objective := SolverEngine._objective(view, leave, Picker.GOLD, {}, {}, {}, load_piece)
+	return requests == ["travel"] and objective.get("target") == "grand_casino" and not view.has("travel")
+
+
+func _check_runtime_slot_actions() -> bool:
+	var canvas := GameSurface.new()
+	var surface := {
+		"game_id": "slot", "surface_renderer": "slot_machine", "surface_hit_regions_current": false,
+		"surface_hit_actions": [{"action": "slot_spin"}, {"action": "slot_bonus_launch"}],
+	}
+	canvas.state = {"slot_active_bonus_active": true}
+	var bonus := RuntimeObserver._surface_actions(canvas, surface, {})
+	canvas.state = {"slot_bonus_recovery_required": true}
+	var recovery := RuntimeObserver._surface_actions(canvas, surface, {})
+	canvas.free()
+	return bonus.size() == 1 and bonus[0].action == "slot_bonus_launch" and recovery.is_empty()
 
 
 func _check_duel_ante() -> bool:

@@ -476,6 +476,16 @@ func current_snapshot() -> Dictionary:
 	return snapshot
 
 
+func current_solver_snapshot() -> Dictionary:
+	return {
+		"visible": visible and not active_lesson.is_empty(),
+		"lesson_id": str(prepared_snapshot.get("lesson_id", "")),
+		"anchor_id": str(prepared_snapshot.get("anchor_id", "")),
+		"dismiss_label": str(prepared_snapshot.get("dismiss_label", "")),
+		"dismissible": bool(prepared_snapshot.get("dismissible", false)),
+	}
+
+
 func attention_tween_lifecycle_snapshot() -> Dictionary:
 	_prune_lifecycle_protected_attention_tweens()
 	return {

@@ -11,14 +11,22 @@ const FirstNight := preload("res://scripts/core/run_solver/first_night_brain.gd"
 const SOBER_UP_AT := 33
 
 
-static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
+static func advise(view: Dictionary, memory: Dictionary, load_piece: Callable = Callable()) -> Dictionary:
 	var next := memory.duplicate(true)
 	var runs: Dictionary = next.get("brains", {})
 	next["brains"] = runs
 	var stops := {}
-	if not view.get("travel", {}).get("nodes", []).is_empty():
-		for candidate: String in [Picker.GOLD, Picker.ROURKE, Picker.CREW]:
-			stops[candidate] = _destination(view, runs.get(candidate, {}), candidate)
+	var run: Dictionary = view.get("run", {})
+	var cash := int(run.get("cash", view.get("status_hud", {}).get("bankroll", 0)))
+	var nodes: Array = view.get("travel", {}).get("nodes", [])
+	# Route predictions only affect scores when a visible fare might be unaffordable.
+	if not bool(run.get("tutorial", false)) and nodes.any(func(node: Dictionary) -> bool: return int(node.get("cost", 0)) > cash):
+		var gold_memory: Dictionary = runs.get(Picker.GOLD, {})
+		var rourke_memory: Dictionary = runs.get(Picker.ROURKE, {})
+		stops[Picker.GOLD] = Gold.choose_destination(view, gold_memory)
+		stops[Picker.ROURKE] = stops[Picker.GOLD] if gold_memory.get("opening", {}) == rourke_memory.get("opening", {}) \
+			else Rourke.choose_destination(view, rourke_memory)
+		stops[Picker.CREW] = Crew.choose_destination(view, runs.get(Picker.CREW, {}))
 	var picked := Picker.evaluate(view, next, stops)
 	var goal := str(picked["goal"])
 	next["goal"] = goal
@@ -26,12 +34,13 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	var screen: Dictionary = view.get("screen", {})
 	if screen.get("screen") not in ["START", "VICTORY", "FAILURE"] and not bool(screen.get("run_report_visible", false)) \
 			and not bool(view.get("run", {}).get("terminal", false)):
-		var brain_memory: Dictionary = _sync_visible_progress(view, runs.get(goal, {}), goal)
+		var previous_brain: Dictionary = runs.get(goal, {})
+		var brain_memory: Dictionary = _sync_visible_progress(view, previous_brain, goal)
 		var result := decide_for_goal(view, brain_memory, goal)
 		runs[goal] = result["memory"]
 		decision = result["decision"]
 		if goal != Picker.FIRST_NIGHT:
-			decision = _objective(view, decision, goal, stops.get(goal, {}), next)
+			decision = _objective(view, decision, goal, stops, previous_brain, next, load_piece)
 		_latch_crew(next, runs.get(Picker.CREW, {}), view.get("run", {}))
 	return {"decision": decision, "memory": next, "goal": goal, "scores": picked["scores"]}
 
@@ -43,8 +52,9 @@ static func decide_for_goal(view: Dictionary, memory: Dictionary, goal: String) 
 	var public_view := view
 	var restricted := bool(view.get("run", {}).get("cheats_disabled", false))
 	if restricted:
-		public_view = view.duplicate(true)
-		var clickable: Dictionary = public_view.get("clickable", {})
+		public_view = view.duplicate()
+		var clickable: Dictionary = view.get("clickable", {}).duplicate()
+		public_view["clickable"] = clickable
 		var actions: Array = clickable.get("game_surface_actions", [])
 		clickable["game_surface_actions"] = actions.filter(func(action: Dictionary) -> bool:
 			return not _cheat_control(str(action.get("action", ""))))
@@ -80,15 +90,7 @@ static func _cheat_control(action: String) -> bool:
 	]
 
 
-static func _destination(view: Dictionary, memory: Dictionary, goal: String) -> Dictionary:
-	match goal:
-		Picker.GOLD: return Gold.choose_destination(view, memory)
-		Picker.ROURKE: return Rourke.choose_destination(view, memory)
-		Picker.CREW: return Crew.choose_destination(view, memory)
-	return {}
-
-
-static func _objective(view: Dictionary, decision: Dictionary, goal: String, stop: Dictionary, memory: Dictionary) -> Dictionary:
+static func _objective(view: Dictionary, decision: Dictionary, goal: String, stops: Dictionary, previous_brain: Dictionary, memory: Dictionary, load_piece: Callable) -> Dictionary:
 	var game: Dictionary = view.get("game", {})
 	var modal := bool(view.get("event_popup", {}).get("visible", false)) or bool(view.get("talk", {}).get("visible", false))
 	var command := Decision.command_of(decision)
@@ -116,13 +118,20 @@ static func _objective(view: Dictionary, decision: Dictionary, goal: String, sto
 		if not survival.is_empty():
 			return _remember_objective(memory, survival, goal)
 		if Decision.intent_of(decision) == "play_game" and not str(environment.get("archetype_id", "")).begins_with("grand_casino"):
-			decision = _prefer_equipped_game(view, decision, goal, heat)
+			decision = _prefer_equipped_game(view, decision, goal, heat, load_piece)
 		var travel_intent := Decision.intent_of(decision) == "travel_to"
 		var opens_map: bool = decision.get("target") == "travel:leave" or command.begins_with("click_object travel:leave") \
 			or (command.begins_with("click_button") and Opening.button(view, ["Open Map", "Leave: Open Map"]) == command)
-		if opens_map and not stop.is_empty():
-			decision = Decision.make("", "travel_to", str(stop.get("id", "")), {"place": Context.place_name(stop)})
-			travel_intent = true
+		if opens_map and not view.has("travel") and load_piece.is_valid():
+			view = view.merged({"travel": load_piece.call("travel")})
+		if opens_map and not view.get("travel", {}).get("nodes", []).is_empty():
+			var stop: Dictionary = stops.get(goal, {})
+			if not stops.has(goal):
+				stop = Crew.choose_destination(view, previous_brain) if goal == Picker.CREW \
+					else Opening.choose_for_run(view, previous_brain.get("opening", {}))
+			if not stop.is_empty():
+				decision = Decision.make("", "travel_to", str(stop.get("id", "")), {"place": Context.place_name(stop)})
+				travel_intent = true
 		if travel_intent and heat >= 30 and decision.get("target") in ["grand_casino", "travel:grand_casino"]:
 			for item: Dictionary in view.get("inventory", {}).get("carried", view.get("inventory", {}).get("items", [])):
 				if bool(item.get("sweep_sensitive", false)) or bool(item.get("contraband", false)):
@@ -194,12 +203,12 @@ static func _latch_crew(memory: Dictionary, crew: Dictionary, run: Dictionary) -
 
 
 static func _sync_visible_progress(view: Dictionary, memory: Dictionary, goal: String) -> Dictionary:
-	var result := memory.duplicate(true)
+	var result := memory.duplicate()
 	var run: Dictionary = view.get("run", {})
-	var opening: Dictionary = result.get("opening", {})
 	if bool(run.get("tutorial_invited", false)):
+		var opening: Dictionary = memory.get("opening", {}).duplicate()
 		opening["accepted_grand_invitation"] = true
-	result["opening"] = opening
+		result["opening"] = opening
 	if goal != Picker.CREW:
 		return result
 	if bool(run.get("bishop_met", false)):
@@ -229,10 +238,12 @@ static func _sync_visible_progress(view: Dictionary, memory: Dictionary, goal: S
 	return result
 
 
-static func _prefer_equipped_game(view: Dictionary, current: Dictionary, goal: String, heat: int) -> Dictionary:
+static func _prefer_equipped_game(view: Dictionary, current: Dictionary, goal: String, heat: int, load_piece: Callable) -> Dictionary:
 	var items: Array = view.get("inventory", {}).get("carried", [])
 	if items.is_empty() or goal == Picker.CREW:
 		return current
+	if not view.has("equipment") and load_piece.is_valid():
+		view = view.merged({"equipment": load_piece.call("equipment")})
 	var initial := str(current.get("target", "")).trim_prefix("game:")
 	var best := current
 	var best_score := _gear_score(view, items, initial, goal, heat)

@@ -57,7 +57,8 @@ func _decide_gold_command(view: Dictionary, fallback_command: String) -> String:
 		var net := int(gold.get("segment_net", 0))
 		if net >= 0:
 			gold_recovery_active = false
-		elif net <= -25 and int(gold.get("consecutive_losses", 0)) >= 2:
+		elif int(gold.get("consecutive_losses", 0)) >= 2:
+			# Switch before target stakes compound consecutive losses into an ATM refill.
 			gold_recovery_active = true
 		if gold_recovery_active:
 			return Decision.command_of(GoldBlackjack.decide(view, "reserve_recovery"))

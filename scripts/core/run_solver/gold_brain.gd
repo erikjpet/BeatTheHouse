@@ -7,10 +7,22 @@ const OpeningPolicy := preload("res://scripts/core/run_solver/opening_policy.gd"
 
 
 static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
-	var working := Working.new()
+	var at_grand := str(view.get("environment", {}).get("archetype_id", "")).begins_with("grand_casino")
+	var working := Working.new(at_grand)
 	Memory.restore(working, memory)
-	var decision := DecisionContext.from_command(view, working._ending_command(view.duplicate(true)))
-	return {"decision": decision, "memory": Memory.capture(working)}
+	var input := view
+	var game: Dictionary = view.get("game", {})
+	if game.get("game_id") == "blackjack" and not bool(game.get("boss_duel_active", false)):
+		input = view.duplicate()
+		input["game"] = game.duplicate()
+	var decision := DecisionContext.from_command(view, working._ending_command(input))
+	var next := Memory.capture(working)
+	if not at_grand:
+		# The opening cannot change these policies. Keep saved Grand Casino progress for reentry.
+		for key in ["route", "poker_recovery", "progression"]:
+			if memory.has(key):
+				next[key] = memory[key].duplicate(true)
+	return {"decision": decision, "memory": next}
 
 
 static func choose_destination(view: Dictionary, memory: Dictionary) -> Dictionary:
@@ -65,9 +77,9 @@ class Working extends RefCounted:
 	const BRONZE_LOSS_PROTECTION := ["Lucky Keychain", "Cashout Envelope", "Lucky Bar Napkin", "Payment Calendar"]
 	const CAGE_CHIP_RESERVE := 25
 
-	var route := RoutePolicy.new()
-	var poker_recovery := PokerRecovery.new()
-	var progression := RouteProgression.new()
+	var route: RoutePolicy
+	var poker_recovery: PokerRecovery
+	var progression: RouteProgression
 	var opening := OpeningPolicy.new()
 	var selected_route := ""
 	var active_policy := "balanced"
@@ -76,6 +88,13 @@ class Working extends RefCounted:
 	var opening_gear_bought: Dictionary = {}
 	var settlement_inputs := 0
 	var next_settlement_frame := 0
+
+
+	func _init(include_grand: bool = true) -> void:
+		if include_grand:
+			route = RoutePolicy.new()
+			poker_recovery = PokerRecovery.new()
+			progression = RouteProgression.new()
 
 
 	func _configure_progression(id: String) -> void:
@@ -94,25 +113,25 @@ class Working extends RefCounted:
 			game["settlement_wait"] = int(game.get("settlement_frame", next_settlement_frame)) < next_settlement_frame
 		var archetype := str(view.get("environment", {}).get("archetype_id", ""))
 		if archetype.begins_with("grand_casino"):
-			var fallback := Decision.command_of(route.decide(view))
+			var fallback := route._decide_command(view)
 			if archetype == "grand_casino_cage":
 				var gear := _cage_gear(view)
 				if not gear.is_empty():
 					return gear
 			if selected_route == "target_stakes":
-				var poker := Decision.command_of(poker_recovery.decide(view, route, fallback))
+				var poker := poker_recovery._decide_command(view, route, fallback)
 				if not poker.is_empty():
 					return poker
-			var next := Decision.command_of(progression.decide_gold(view, fallback))
+			var next := progression._decide_gold_command(view, fallback)
 			if not next.is_empty():
 				return next
 			_maybe_switch_to_reserve(view)
-			return Decision.command_of(BlackjackPolicy.decide(view, _play_policy(view)))
-		var interruption := Decision.command_of(BlackjackPolicy.decide(view, active_policy))
+			return BlackjackPolicy._decide_command(view, _play_policy(view))
+		var interruption := BlackjackPolicy._decide_command(view, active_policy)
 		if not interruption.is_empty():
 			return interruption
 		var purchase := _opening_gear(view)
-		return purchase if not purchase.is_empty() else Decision.command_of(opening.decide(view))
+		return purchase if not purchase.is_empty() else opening._decide_command(view)
 
 
 	func _opening_gear(view: Dictionary) -> String:

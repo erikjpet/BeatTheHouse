@@ -36,10 +36,12 @@ func _run() -> void:
 func _ordinary(app) -> void:
 	var run: RunState = app.run_state
 	_check(run.carries_item("crystal_ball"), "Ordinary home start did not grant the ball.")
+	_check_rare_drop()
 	var lines: Dictionary = app.crystal_ball_service.refresh_now()
 	if not _check(not lines.get("step_hud", "").is_empty(), "The service published no step."):
 		return
 	print("Crystal Ball initial compute: ", app.crystal_ball_service.last_compute_usec, " µs")
+	_check(lines.get("scores", {}).size() == 3, "Ordinary advice did not score the three endings.")
 	_check(app._run_status_hud_model().objective_guidance.text == lines.step_hud, "The carried step did not replace objective guidance.")
 	_check_data(app._coach_context_snapshot(false))
 	_check_checklist(app._coach_context_snapshot(false))
@@ -117,6 +119,9 @@ func _first_night(app) -> void:
 		app._on_talk_dock_choice_requested(event_id, "continue")
 		app._open_crystal_ball()
 		_check(bool(run.narrative_flags.tutorial_lessons_completed.get("tutorial_crystal_ball_intro", false)), "Gaze did not complete the introduction.")
+		var advice: Dictionary = app.crystal_ball_service.current()
+		_check(advice.get("goal") == "first_night" and advice.get("milestone") == "fn.corner" \
+			and not str(advice.get("command", "")).is_empty(), "The reveal did not use the engine's Corner Store decision.")
 		if app.crystal_ball_reveal.is_open():
 			app.crystal_ball_reveal.close()
 			await app.crystal_ball_reveal.closed
@@ -130,6 +135,32 @@ func _first_night(app) -> void:
 		var ordinary := RunState.new()
 		ordinary.add_item("crystal_ball")
 		_check(not game._pull_tab_item_surface_state(machine, ordinary).xray_available, "The ordinary ball revealed a pull tab.")
+
+
+func _check_rare_drop() -> void:
+	var run := RunState.new()
+	run.start_new("CRYSTAL-BALL-SILVER")
+	var odds := int(Ball.data("config").rare_drop.one_in)
+	var rng := RngStream.new()
+	var winning_seed := 0
+	for seed_value in range(1, odds * 16):
+		rng.configure(RngStream.derive_seed(seed_value, 0, "crystal_ball:silver"))
+		if rng.randi_range(1, odds) == 1:
+			winning_seed = seed_value
+			break
+	if not _check(winning_seed > 0, "Could not construct a winning drop seed."):
+		return
+	run.rng_seed = winning_seed
+	run.current_environment = {
+		"archetype_id": RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID,
+		"demo_objective": {"id": RunState.GRAND_CASINO_OBJECTIVE_ID},
+	}
+	run.narrative_flags["grand_casino_players_card_awarded_tier"] = RunState.GRAND_CASINO_PLAYERS_CARD_TIER_BRONZE
+	run.narrative_flags["grand_casino_players_card_ready_to_claim"] = true
+	var wager_rng := run.rng_state
+	var claim := run.claim_grand_casino_players_card_tier()
+	_check(claim.get("tier") == RunState.GRAND_CASINO_PLAYERS_CARD_TIER_SILVER and run.carries_item("crystal_ball"), "The winning Silver claim did not grant a carried ball: %s" % claim.get("message", ""))
+	_check(not run.claim_grand_casino_players_card_tier().get("ok", false) and run.rng_state == wager_rng, "Silver could be claimed twice or the drop advanced the wager RNG.")
 
 
 func _check_data(context: Dictionary) -> void:

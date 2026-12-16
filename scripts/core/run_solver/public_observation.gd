@@ -31,11 +31,7 @@ static func sanitize(raw_value: Variant) -> Dictionary:
 		"feedback": _feedback(_dict(raw.get("feedback", {}))),
 		"event_popup": _event_popup(_dict(raw.get("event_popup", {}))),
 		"talk": _talk(_dict(raw.get("talk", {}))),
-		"card_progress": _scalars(_dict(raw.get("card_progress", {})), [
-		"players_card_next_tier", "players_card_next_min_games", "players_card_next_net_winnings",
-		"players_card_next_max_heat", "players_card_segment_games", "players_card_segment_net_winnings",
-		"players_card_segment_max_heat", "players_card_ready_to_claim", "grand_casino_atm_debt",
-		]),
+		"card_progress": _card_progress(_dict(raw.get("card_progress", {}))),
 		"equipment": _equipment(_dict(raw.get("equipment", {}))),
 		"run": _run(_dict(raw.get("run", {}))),
 		"travel": _world_map(_dict(raw.get("travel", {}))),
@@ -50,6 +46,47 @@ static func sanitize(raw_value: Variant) -> Dictionary:
 		},
 	}
 	return result
+
+
+static func sanitize_advice(raw: Dictionary) -> Dictionary:
+	var screen: Dictionary = raw["screen"]
+	var overlay: Dictionary = screen["overlay_state"]
+	var game: Dictionary = raw["game"]
+	var talk: Dictionary = raw["talk"]
+	var popup: Dictionary = raw["event_popup"]
+	var card: Dictionary = raw["card_progress"]
+	var inventory: Dictionary = raw["inventory"]
+	# The runtime observer already constructs this view from typed, public run values.
+	var run: Dictionary = raw["run"]
+	run["flags"] = _tutorial_flags(run.get("flags", {}))
+	return {
+		"screen": {
+			"screen": screen["screen"], "run_report_visible": screen["run_report_visible"],
+			"travel_transition_active": screen["travel_transition_active"],
+			"world_map_overlay_visible": screen["world_map_overlay_visible"],
+			"world_map_detail_popup_visible": screen["world_map_detail_popup_visible"],
+			"world_map_confirm_enabled": screen["world_map_confirm_enabled"],
+			"world_map": screen["world_map"],
+			"overlay_state": _scalars(overlay, ["event_choice_popup_type", "run_inventory_visible"]),
+		},
+		"environment": _environment(raw["environment"]),
+		"spatial": raw["spatial"],
+		"game": _game(game) if not game.is_empty() else {},
+		"status_hud": raw["status_hud"],
+		"event_popup": _event_popup(popup) if popup.get("visible", false) else {},
+		"talk": _talk(talk) if talk.get("visible", false) else {},
+		"card_progress": _card_progress(card) if not card.is_empty() else {},
+		"run": run,
+		"inventory": _inventory(inventory) if overlay["run_inventory_visible"] else {"carried": inventory["carried"]},
+	}
+
+
+static func _card_progress(source: Dictionary) -> Dictionary:
+	return _scalars(source, [
+		"players_card_next_tier", "players_card_next_min_games", "players_card_next_net_winnings",
+		"players_card_next_max_heat", "players_card_segment_games", "players_card_segment_net_winnings",
+		"players_card_segment_max_heat", "players_card_ready_to_claim", "grand_casino_atm_debt",
+	])
 
 
 static func _screen(source: Dictionary) -> Dictionary:
@@ -449,14 +486,17 @@ static func _run(source: Dictionary) -> Dictionary:
 		"crew_schedule_complete", "crew_cart_complete", "has_instant_coffee", "has_ledger_pencil",
 	])
 	result["crew_contacts"] = _string_array(source.get("crew_contacts", []))
-	var flags := _dict(source.get("flags", {}))
+	result["flags"] = _tutorial_flags(_dict(source.get("flags", {})))
+	return result
+
+
+static func _tutorial_flags(flags: Dictionary) -> Dictionary:
 	var completed := _dict(flags.get("tutorial_lessons_completed", {}))
 	var lessons := {}
 	for key: String in completed:
 		if key.begins_with("tutorial_") and _is_true_bool(completed[key]):
 			lessons[key] = true
-	result["flags"] = {"tutorial_lessons_completed": lessons}
-	return result
+	return {"tutorial_lessons_completed": lessons}
 
 
 static func _rect(source: Dictionary) -> Dictionary:
@@ -465,13 +505,19 @@ static func _rect(source: Dictionary) -> Dictionary:
 
 static func _scalars(source: Dictionary, keys: Array) -> Dictionary:
 	var result: Dictionary = {}
+	if source.is_empty():
+		return result
 	for key_value in keys:
 		var key := str(key_value)
-		if not source.has(key):
-			continue
 		var value: Variant = source.get(key)
-		if typeof(value) in [TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING, TYPE_STRING_NAME]:
-			result[key] = str(value) if typeof(value) == TYPE_STRING_NAME else value
+		match typeof(value):
+			TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING:
+				result[key] = value
+			TYPE_STRING_NAME:
+				result[key] = str(value)
+			TYPE_NIL:
+				if source.has(key):
+					result[key] = null
 	return result
 
 

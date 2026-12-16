@@ -2,7 +2,8 @@ extends RefCounted
 
 signal tip_changed(lines: Dictionary)
 
-const EngineScript := preload("res://scripts/core/crystal_ball/crystal_ball_engine_stub.gd")
+const EngineScript := preload("res://scripts/core/run_solver/run_solver_engine.gd")
+const RuntimeObserverScript := preload("res://scripts/core/run_solver/runtime_observer.gd")
 const DecisionScript := preload("res://scripts/core/run_solver/decision.gd")
 const ChecklistScript := preload("res://scripts/core/crystal_ball/crystal_ball_checklist.gd")
 const WordingScript := preload("res://scripts/core/crystal_ball/crystal_ball_wording.gd")
@@ -10,12 +11,14 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const DATA_PATH := "res://data/crystal_ball/"
 
 static var _data: Dictionary = {}
+static var _survival_steps: Dictionary = {}
 
 var _host: WeakRef
 var _run: RunState
 var _lines: Dictionary = {}
 var _queued := false
 var _stamp: Array = []
+var _observer_cache: Dictionary = {}
 var last_compute_usec := 0
 
 
@@ -24,6 +27,9 @@ func _init(host, run: RunState) -> void:
 	_run = run
 	data("tips")
 	data("milestones")
+	if _survival_steps.is_empty():
+		for row in data("milestones").get("survival", []):
+			_survival_steps[row.id] = WordingScript.lines_for(DecisionScript.make("", row.intent), data("tips")).get("hud", "")
 
 
 static func data(file_name: String) -> Dictionary:
@@ -90,29 +96,21 @@ func refresh_now() -> Dictionary:
 	if bool(surface[1]):
 		return _lines
 	var started := Time.get_ticks_usec() if OS.is_debug_build() else 0
-	var context: Dictionary = host._coach_context_snapshot(false)
-	var view := {
-		"run": context.get("run", {}),
-		"screen": context.get("screen", ""),
-		"environment_archetype": context.get("environment_archetype", ""),
-	}
-	var advice := EngineScript.advise(view, _run.crystal_ball_memory)
+	# Read the installed presentation and retain pieces with their own revisions.
+	var view := RuntimeObserverScript.build(host, _observer_cache, true)
+	var load_piece := func(piece: String) -> Dictionary:
+		return RuntimeObserverScript.advice_piece(host, _observer_cache, piece)
+	var advice := EngineScript.advise(view, _run.crystal_ball_memory, load_piece)
 	var decision: Dictionary = advice.get("decision", {})
 	var memory: Dictionary = advice.get("memory", {})
 	_run.crystal_ball_memory = memory
 	if DecisionScript.is_housekeeping(decision) and _lines.has("step_hud"):
 		return _lines
-	var tips := data("tips")
-	var wording := WordingScript.lines_for(decision, tips)
-	var milestones := data("milestones")
-	var survival_steps := {}
-	for row in milestones.get("survival", []):
-		survival_steps[row.id] = WordingScript.lines_for(DecisionScript.make("", row.intent), tips).get("hud", "")
-	var ball_context := checklist_context()
-	context["ball"] = ball_context
+	var context := {"run": view["checklist_run"], "ball": checklist_context()}
+	var wording := WordingScript.lines_for(decision, data("tips"))
 	var goal := str(advice.get("goal", ""))
 	var progress: Dictionary = memory.get("crystal_ball", {})
-	var checklist := ChecklistScript.build(milestones, goal, context, decision, wording.hud, progress.get("done", {}), survival_steps)
+	var checklist := ChecklistScript.build(data("milestones"), goal, context, decision, wording.hud, progress.get("done", {}), _survival_steps)
 	progress["done"] = checklist.latched
 	memory["crystal_ball"] = progress
 	var prior_step := str(_lines.get("step_hud", ""))
