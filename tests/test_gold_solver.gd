@@ -247,9 +247,13 @@ func _check_gold_switches_at_drawdown() -> bool:
 	for tier in ["bronze", "silver", "gold"]:
 		var progression := RouteProgression.new()
 		progression.configure("gold_card", "target_stakes")
-		var progress := {"tier": tier, "segment_net": -27, "consecutive_losses": 2,
-			"net_remaining": 57, "hands_remaining": 0}
+		var progress := {"tier": tier, "segment_net": -4, "consecutive_losses": 1,
+			"net_remaining": 34, "hands_remaining": 0}
 		var view := {"game": {"game_id": "blackjack", "phase": "betting"}, "gold_progress": progress}
+		progression.decide_gold(view, "")
+		if progression.gold_recovery_active:
+			return false
+		progress["consecutive_losses"] = 2
 		progression.decide_gold(view, "")
 		if not progression.gold_recovery_active:
 			return false
