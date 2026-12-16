@@ -52,8 +52,9 @@ static func decide_for_goal(view: Dictionary, memory: Dictionary, goal: String) 
 	var public_view := view
 	var restricted := bool(view.get("run", {}).get("cheats_disabled", false))
 	if restricted:
-		public_view = view.duplicate(true)
-		var clickable: Dictionary = public_view.get("clickable", {})
+		public_view = view.duplicate()
+		var clickable: Dictionary = view.get("clickable", {}).duplicate()
+		public_view["clickable"] = clickable
 		var actions: Array = clickable.get("game_surface_actions", [])
 		clickable["game_surface_actions"] = actions.filter(func(action: Dictionary) -> bool:
 			return not _cheat_control(str(action.get("action", ""))))

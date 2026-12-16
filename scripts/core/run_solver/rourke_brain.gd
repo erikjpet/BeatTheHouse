@@ -9,7 +9,9 @@ const OpeningPolicy := preload("res://scripts/core/run_solver/opening_policy.gd"
 static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	var working := Working.new()
 	Memory.restore(working, memory)
-	var decision := DecisionContext.from_command(view, working._ending_command(view.duplicate(true)))
+	var input := view.duplicate()
+	input["game"] = view.get("game", {}).duplicate()
+	var decision := DecisionContext.from_command(view, working._ending_command(input))
 	return {"decision": decision, "memory": Memory.capture(working)}
 
 

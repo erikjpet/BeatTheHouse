@@ -25,6 +25,7 @@ func _initialize() -> void:
 		restored is Dictionary and SolverEngine.advise(view, restored)["decision"] == SolverEngine.advise(view, result["memory"])["decision"],
 		result["memory"]["crystal_ball"]["done"]["crew_audit"],
 		_check_goals(run),
+		_check_policy_inputs(view),
 		_check_first_night(view),
 		_check_live_tutorial_anchor(view),
 		_check_bronze_recovery(view),
@@ -46,6 +47,21 @@ func _view(run: RunState) -> Dictionary:
 			"heat": run.suspicion_level(), "crew_reputation": run.crew_reputation(),
 		},
 	})
+
+
+func _check_policy_inputs(base: Dictionary) -> bool:
+	var view := base.duplicate(true)
+	view["screen"]["screen"] = "GAME"
+	view["run"]["cheats_disabled"] = true
+	view["game"] = {"game_id": "blackjack", "phase": "betting"}
+	view["clickable"] = {"game_surface_actions": [
+		{"action": "blackjack_deal", "index": 0, "enabled": true},
+		{"action": "blackjack_peek", "index": 0, "enabled": true},
+	]}
+	var expected := view.duplicate(true)
+	for goal in [Picker.GOLD, Picker.ROURKE, Picker.CREW]:
+		SolverEngine.decide_for_goal(view, {}, goal)
+	return view == expected
 
 
 func _check_duel_ante() -> bool:
