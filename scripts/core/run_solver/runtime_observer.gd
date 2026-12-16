@@ -33,7 +33,7 @@ static func build(host: Variant) -> Dictionary:
 	var room := _canvas(host.environment_canvas) if not map_visible else {}
 	var surface := _canvas(host.game_surface_canvas) if screen_id == "GAME" else {}
 	var popup: Dictionary = host.current_event_choice_popup_snapshot() if bool(overlay.get("event_choice_popup_visible", false)) else {}
-	popup["render_valid"] = not popup.get("choices", []).is_empty()
+	popup["render_valid"] = _popup_ready(host, popup)
 	var talk: Dictionary = host.talk_dock.current_snapshot() if host.talk_dock != null else {}
 	talk["render_valid"] = bool(talk.get("expanded", false)) and not talk.get("choice_ids", []).is_empty() \
 		and not bool(talk.get("body_text_clipped", false))
@@ -93,6 +93,22 @@ static func build(host: Variant) -> Dictionary:
 	view["crew_day"] = str(hud.get("presentation", {}).get("time_day", "DAY %d" % int(hud.get("clock_day", 1))))
 	view["crew_situation"] = str(room.get("scenario_signage", ""))
 	return view
+
+
+static func _popup_ready(host: Variant, popup: Dictionary) -> bool:
+	if popup.get("choices", []).is_empty():
+		return false
+	var panel: Control = host.event_choice_popup_panel
+	var scroll: ScrollContainer = host.event_choice_popup_scroll
+	var choices: Control = host.event_choice_popup_choices_list
+	if panel == null or scroll == null or choices == null or not choices.is_visible_in_tree():
+		return false
+	var viewport: Rect2 = host.get_viewport().get_visible_rect()
+	var panel_rect := panel.get_global_rect()
+	var scroll_rect := scroll.get_global_rect()
+	var choice_rect := choices.get_global_rect()
+	return choice_rect.has_area() and viewport.grow(0.75).encloses(panel_rect) \
+		and scroll_rect.grow(0.75).encloses(choice_rect)
 
 
 static func _canvas(canvas: Variant) -> Dictionary:

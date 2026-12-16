@@ -58,9 +58,10 @@ class Working extends RefCounted:
 	const OPENING_CASH_RESERVE := 60
 	const OPENING_GEAR_LIMIT := 2
 	const CAGE_GEAR_PRICE_CEILINGS := {
-		"Lucky Keychain": 13, "Lucky Bar Napkin": 7, "Cashout Envelope": 12,
-		"Instant Coffee": 8, "Payment Calendar": 15, "Roadside Map": 17,
+		"Lucky Keychain": 13, "Cashout Envelope": 12, "Lucky Bar Napkin": 7,
+		"Payment Calendar": 15, "Instant Coffee": 8, "Roadside Map": 17,
 	}
+	const BRONZE_LOSS_PROTECTION := ["Lucky Keychain", "Cashout Envelope", "Lucky Bar Napkin", "Payment Calendar"]
 	const CAGE_CHIP_RESERVE := 25
 
 	var route := RoutePolicy.new()
@@ -129,10 +130,11 @@ class Working extends RefCounted:
 		var screen: Dictionary = view.get("screen", {})
 		var progress: Dictionary = view.get("gold_progress", {})
 		var reached_goal := int(progress.get("net_remaining", 1)) == 0 and int(progress.get("hands_remaining", 1)) == 0
-		# Wait until the current tier is earned so the purchase does not add to its net target.
+		var starting_bronze := route.tier_index == 0 and int(progress.get("settled_hands", -1)) == 0
+		# Buy loss protection at the first buy-in. Revisit the shop between tier milestones.
 		if selected_route != "target_stakes" or opening_gear_bought.size() >= OPENING_GEAR_LIMIT \
 				or route.tier_index >= 2 or int(progress.get("marker_balance", 0)) > 0 \
-				or (not reached_goal and not bool(progress.get("claim_ready", false))) \
+				or (not starting_bronze and not reached_goal and not bool(progress.get("claim_ready", false))) \
 				or screen.get("screen") not in ["ENVIRONMENT", "RESULT"] \
 				or bool(screen.get("world_map_overlay_visible", false)) or bool(screen.get("travel_transition_active", false)) \
 				or bool(view.get("talk", {}).get("visible", false)) or bool(view.get("event_popup", {}).get("visible", false)):
@@ -142,6 +144,8 @@ class Working extends RefCounted:
 			return ""
 		var chips := int(hud.get("chips", 0))
 		for label: String in CAGE_GEAR_PRICE_CEILINGS:
+			if starting_bronze and label not in BRONZE_LOSS_PROTECTION:
+				continue
 			if chips - int(CAGE_GEAR_PRICE_CEILINGS[label]) < CAGE_CHIP_RESERVE:
 				continue
 			for item: Dictionary in view.get("clickable", {}).get("canvas_objects", []):
@@ -180,6 +184,8 @@ class Working extends RefCounted:
 		if (selected != item or item.begins_with("cage_gift_item:")) and opening_gear_attempts.has(item) \
 				and (command.begins_with("click_action room ") or command == "click_object " + selected + " double"):
 			opening_gear_bought[item] = true
+			if item.begins_with("cage_gift_item:"):
+				route.recheck_after_room_recovery()
 		route.record_input(command, view)
 		progression.record_input(command, view)
 

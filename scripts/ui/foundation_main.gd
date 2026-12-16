@@ -3150,6 +3150,7 @@ func _end_rourke_resolution() -> void:
 	_rourke_resolution = {}
 	_rourke_resolution_dispatch_active = false
 	_sync_simulation_pause_owners()
+	_request_crystal_ball_refresh()
 
 
 func _clear_pending_rourke_terminal_surface() -> void:
@@ -11782,7 +11783,9 @@ func _crystal_ball_surface_stamp() -> Array:
 	var phase := str(game_surface_canvas.view_data.get("phase", "")) if current_screen == SCREEN_GAME and is_instance_valid(game_surface_canvas) else ""
 	var talk_id := str(talk_dock.entry.get("event_id", "")) if talk_dock != null and talk_dock.conversation_active else ""
 	var reading := talk_id == PAR_READING_EVENT_ID or str(pending_event_choice_popup_snapshot.get("offer_id", "")) == "par_reading"
-	var hold_advice := reading or (current_screen == SCREEN_GAME and _current_wager_activity_incomplete())
+	# Advice memory is part of the run snapshot used to validate a pending action.
+	var hold_advice := reading or not _rourke_resolution.is_empty() or not _event_response_transaction.is_empty() \
+		or (current_screen == SCREEN_GAME and _current_wager_activity_incomplete())
 	return [current_screen, hold_advice, phase, _world_map_overlay_is_visible(), _run_inventory_popup_is_visible(),
 		str(pending_event_choice_popup_snapshot.get("event_id", pending_event_choice_popup_snapshot.get("offer_id", pending_event_choice_popup_snapshot.get("popup_type", "")))), talk_id, travel_choice_cache_key]
 
@@ -18802,6 +18805,7 @@ func _end_event_response_transaction() -> void:
 	_event_response_dispatch_active = false
 	event_choice_resolution_pending = false
 	_sync_simulation_pause_owners()
+	_request_crystal_ball_refresh()
 
 
 func _drain_event_response_before_exit() -> void:
