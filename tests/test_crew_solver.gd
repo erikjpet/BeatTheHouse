@@ -104,9 +104,13 @@ func _check_camera_reserve() -> String:
 	hud["bankroll"] = 63
 	if _camera_reserve_command(view, "grand_casino_cage") != "click_button borrow":
 		return "One draw still leaves less than the last $76 return fare."
-	hud["bankroll"] = 113
+	for cash in [113, 163]:
+		hud["bankroll"] = cash
+		if _camera_reserve_command(view, "grand_casino_cage") != "click_button borrow":
+			return "The runner should fund the reserve while cash and credit are available."
+	hud["bankroll"] = 213
 	if not _camera_reserve_command(view, "grand_casino_cage").is_empty():
-		return "The reserve may take at most two draws per Camera Window."
+		return "The runner should stop at the funded reserve."
 	return ""
 
 
