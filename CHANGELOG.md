@@ -4,6 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Keep Deal and Stand in sync with the cards and chips at high Drunk levels. A new hand no longer replays the previous payout after a trip to the Cage.
 - Restore ordinary reel wins on paid Pinball and Buffalo spins. Foil Sleeve and Mags’ Lined Sleeve now improve their reel weights by 6% and 7% of the authored weights, respectively. Free spins keep their own odds.
 - Gain 1 luck when receiving the Wedding Ribbon Favor or Rent-Party Hat Pin. Packed Home collectibles now contribute their rolled luck while carried, including after Continue.
 - Apply the Heat protection on packed Cooler’s Cufflinks when a Blackjack dealer catches a peek. An ordinary pair still breaks first and absorbs all the peek Heat.

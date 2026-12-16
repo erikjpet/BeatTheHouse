@@ -4,6 +4,8 @@
 
 - [ ] Crystal Ball: shipped run-solver engine, next-step checklist item, fortune teller and fortune cookie.
   - Connect Worker A's runtime observer and engine, remove the stub, and verify First Night through the Gas Station and Web guidance with the shipped engine.
+  - Use a Web-compatible Gold progress parser. The locked Web template omits Godot's regular expression module.
+  - Recheck the 2 ms Web advice budget with revision caches and the reveal's readability within phone portrait letterboxing.
 
 - [x] Bring the in-game Bar's mouse interactions, fixture focus, and edge panning to the main menu.
 - [x] Stage the main menu in Luke's live Dive Bar. Put the existing destinations on fixtures in the room.
@@ -336,11 +338,11 @@ it into Now.
 
 ## Bugs
 
-- Check remaining Deal and Stand hitches in long Underground Blackjack sessions
-  starting at 100% Drunk. Distinguish slow input processing from the slower card and chip animations.
-- Identify the Windows crash on the first Gold Deal after Linda awards Silver.
-  The Ritual display could still show Settlement after Deal reopened. That mismatch
-  is fixed. The two original crashes have no faulting thread stack.
+- [x] Reduce repeated table copies during Deal and Stand. Keep controls and reveals
+  synchronized at 100% Drunk. All 36 Underground settlements matched after Continue.
+- [x] Protect the first Gold Deal after Linda awards Silver. The previous payout
+  stays in history and the pre-Deal autosave remains intact. Both reported routes
+  completed on Windows. The original faults had no stack to confirm their cause.
 
 ## Decide (Erik)
 

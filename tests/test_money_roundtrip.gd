@@ -223,13 +223,17 @@ func _check_blackjack_cufflinks() -> void:
 		await _tick()
 		await _click("blackjack_deal")
 		var watched_peek_available := false
+		var focus: Dictionary = {}
 		for _step in range(8):
 			await _tick()
 			app._advance_game_surface_automation()
 			var surface: Dictionary = app.game_surface_canvas.state
+			# The dealer's gaze advances between table refreshes.
+			focus = app.current_game.call("_dealer_focus_for_surface_state", app.game_surface_canvas, surface)
 			watched_peek_available = bool(surface.get("can_stand", false)) \
 				and bool(surface.get("peek_available", false)) \
-				and not bool(surface.get("peek_window_open", true)) \
+				and not bool(focus.get("peek_window_open", true)) \
+				and not app.game_surface_canvas.surface_action_is_blocked("blackjack_peek") \
 				and not app._deferred_embedded_refresh_blocks_current_surface_input()
 			if watched_peek_available:
 				break
@@ -237,7 +241,7 @@ func _check_blackjack_cufflinks() -> void:
 			var surface: Dictionary = app.game_surface_canvas.state
 			_fail(GAME, "watched Peek never became actionable (phase=%s stand=%s peek=%s window=%s deferred=%s): %s" % [
 				surface.get("phase", ""), surface.get("can_stand", false), surface.get("peek_available", false),
-				surface.get("peek_window_open", true), app._deferred_embedded_refresh_blocks_current_surface_input(), _message()])
+				focus.get("peek_window_open", true), app._deferred_embedded_refresh_blocks_current_surface_input(), _message()])
 			return
 		var history_start := app.run_state.story_log.size()
 		var blocked_start := app.deferred_embedded_refresh_blocked_surface_input_count
@@ -361,9 +365,7 @@ func _check_blackjack_redeal_after_payout() -> void:
 	app.user_settings.reduce_motion = false
 	canvas.reduce_motion = false
 	var ready_time := start + duration + 1
-	app.test_time = ready_time
-	canvas.surface_simulation_clock_msec = ready_time
-	canvas.surface_presentation_clock_msec = ready_time
+	_set_table_time(ready_time)
 	app._refresh()
 	await process_frame
 	await process_frame
@@ -372,9 +374,7 @@ func _check_blackjack_redeal_after_payout() -> void:
 	if position.x < 0 or position.y < 0 or wager <= 0:
 		_fail(GAME, "the next Deal had no paid control")
 		return
-	app.test_time = start + 1
-	canvas.surface_simulation_clock_msec = app.test_time
-	canvas.surface_presentation_clock_msec = app.test_time
+	_set_table_time(start + 1)
 	app._refresh()
 	await process_frame
 	if not canvas.surface_animation_active(PAYOUT) or canvas.state.get("phase") != "betting":
@@ -387,9 +387,7 @@ func _check_blackjack_redeal_after_payout() -> void:
 	if app.run_state.grand_casino_chips != chips or _incomplete():
 		_fail(GAME, "a click during the payout opened or charged another hand")
 		return
-	app.test_time = ready_time
-	canvas.surface_simulation_clock_msec = ready_time
-	canvas.surface_presentation_clock_msec = ready_time
+	_set_table_time(ready_time)
 	if not app.presented_bankroll_hold_active:
 		_fail(GAME, "settlement did not hold the wallet until the table reveal")
 		return
@@ -397,6 +395,31 @@ func _check_blackjack_redeal_after_payout() -> void:
 	if app.presented_bankroll_hold_active or int(canvas.state.get("bankroll", -1)) != app._presented_game_funds():
 		_fail(GAME, "finishing the table reveal did not update the displayed wallet")
 		return
+	var original_drunk := app.run_state.drunk_level
+	app.run_state.drunk_level = RunState.ALCOHOL_MAX
+	app._refresh()
+	var slow_start := int(canvas.state.get("payout_started_msec", 0))
+	var last_deal_start := int(canvas.state.get("deal_started_msec", 0))
+	if last_deal_start > 0 and last_deal_start < slow_start:
+		_set_table_time(roundi(lerpf(last_deal_start, slow_start, 0.5)))
+		app._refresh()
+		_set_table_time(slow_start + roundi(duration * 0.5))
+		canvas._activate_surface_at_position(position, false)
+		if not canvas.surface_action_is_blocked(DEAL) or app.run_state.grand_casino_chips != chips or _incomplete():
+			_fail(GAME, "Deal opened or charged a hand during the payout handoff")
+			return
+	var slowed_duration := ceili(float(duration) / app.run_state.drunk_time_scale())
+	_set_table_time(slow_start + roundi(lerpf(duration, slowed_duration, 0.5)))
+	app._refresh()
+	if not canvas.surface_action_is_blocked(DEAL) or canvas.state.ritual_projection.phase_id != "settlement":
+		_fail(GAME, "refresh reopened Deal during the slowed payout")
+	_set_table_time(slow_start + slowed_duration + duration)
+	app.next_game_surface_realtime_refresh_units = 0
+	app._advance_game_surface_realtime_state()
+	if canvas.surface_action_is_blocked(DEAL) or canvas.state.ritual_projection.phase_id != "wagering":
+		_fail(GAME, "the slowed payout finished without reopening the table")
+	app.run_state.drunk_level = original_drunk
+	app._refresh()
 	canvas.set_process(true)
 	for _frame in range(12):
 		await process_frame
@@ -505,9 +528,7 @@ func _check_first_gold_blackjack_deal() -> void:
 		_fail(GAME, "the Gold table did not retain the previous hand's payout and Deal target")
 		return
 	# The test clock keeps the payout active while visiting the Cage.
-	app.test_time = payout_started + 1
-	canvas.surface_simulation_clock_msec = app.test_time
-	canvas.surface_presentation_clock_msec = app.test_time
+	_set_table_time(payout_started + 1)
 	app._refresh()
 	await process_frame
 	if canvas.state.get("ritual_projection", {}).get("phase_id", "") != "settlement" \
@@ -528,9 +549,7 @@ func _check_first_gold_blackjack_deal() -> void:
 	if not canvas.surface_action_is_blocked(DEAL):
 		_fail(GAME, "restoring motion did not restore the active payout")
 		return
-	app.test_time = payout_started + payout_duration
-	canvas.surface_simulation_clock_msec = app.test_time
-	canvas.surface_presentation_clock_msec = app.test_time
+	_set_table_time(payout_started + payout_duration)
 	app.next_game_surface_realtime_refresh_units = 0
 	app._advance_game_surface_realtime_state()
 	await process_frame
@@ -546,6 +565,16 @@ func _check_first_gold_blackjack_deal() -> void:
 	await _tick()
 	if run.grand_casino_chips != before.chips - 30 or run.bankroll != before.cash:
 		_fail(GAME, "first Gold-stage Deal did not debit exactly 30 chips: " + _message())
+		return
+	var deal_start := int(canvas.state.get("deal_started_msec", 0))
+	var deal_duration := int(canvas.state.get("deal_animation_duration_msec", 0))
+	if not _incomplete() or deal_start <= 0 or deal_duration <= 0:
+		_fail(GAME, "the first Gold Deal did not start a live hand")
+		return
+	_set_table_time(deal_start + deal_duration + roundi(payout_duration * 0.5))
+	app._refresh()
+	if canvas.surface_animation_active("blackjack_payout") or canvas.state.ritual_projection.phase_id == "settlement":
+		_fail(GAME, "the first Gold hand replayed the pre-Silver payout after its cards landed")
 		return
 	if not await _finish(GAME, {}):
 		return
@@ -1432,11 +1461,15 @@ func _click(action: String, index: int = 0) -> void:
 	await _tick()
 
 
-func _tick() -> void:
-	app.test_time += 2000
+func _set_table_time(now_msec: int) -> void:
+	app.test_time = now_msec
 	var canvas: Control = app.game_surface_canvas
 	canvas.surface_simulation_clock_msec = app.test_time
 	canvas.surface_presentation_clock_msec = app.test_time
+
+
+func _tick() -> void:
+	_set_table_time(app.test_time + 2000)
 	app.next_game_surface_realtime_refresh_units = 0
 	app._advance_game_surface_realtime_state()
 	await process_frame
