@@ -2171,7 +2171,11 @@ func _apply_music_mix_pending_for_position(playback_position: float) -> void:
 	if _music_mix_pending.is_empty():
 		return
 	var target_position := float(_music_mix_pending.get("target_position", 0.0))
-	if playback_position + 0.0001 < target_position:
+	# The source clock wraps before it can report the end of the final bar.
+	# Treat the first bar of the next loop as the same boundary as the layers.
+	var source_bar := int(_music_mix_pending.target_bar) - 1
+	var wrapped := not _state_layer_streams.is_empty() and floori(playback_position / _music_director_bar_seconds()) < source_bar
+	if not wrapped and playback_position + 0.0001 < target_position:
 		return
 	var changes: Dictionary = _music_mix_pending.get("changes", {}) as Dictionary
 	for key_value in changes.keys():

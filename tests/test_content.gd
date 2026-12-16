@@ -28,6 +28,7 @@ func _run() -> void:
 	_check_music_state_priority(failures)
 	_check_music_state_notes(failures)
 	_check_calm_music_mix(failures)
+	_check_music_mix_loop_return(failures)
 	_check_talk_countdown_snapshot(failures)
 	_check_talk_dock_refresh_preserves_owned_content(failures)
 	_check_talk_dock_scenario_clearance(failures)
@@ -257,6 +258,26 @@ func _check_calm_music_mix(failures: Array[String]) -> void:
 		player._music_state_role_live[role] = 1.0
 	if original != player._music_role_volume_db_map(vector) or not MusicStateLayers.pull_back("calm").is_empty():
 		failures.append("Calm music changed the song's role map.")
+	player.free()
+
+
+func _check_music_mix_loop_return(failures: Array[String]) -> void:
+	var player := ProceduralMusicPlayer.new()
+	var song := player._ambient_generation_context({})
+	var last_bar := int(song.bars) - 1
+	player._current_music_context = song
+	player._state_layer_streams = {"state_broke": null}
+	player._layer_last_bar = last_bar
+	player._layer_state = "broke"
+	player._layer_held_bars = 2
+	player._music_mix_target = player._music_mix_vector_from_input({"bankroll_pressure": 1.0})
+	var calm := player._music_mix_vector_from_input({})
+	player._schedule_or_apply_music_mix_target(calm, last_bar * player._music_director_bar_seconds())
+	if player._music_mix_pending.is_empty():
+		failures.append("The return to calm did not queue a song change.")
+	player._advance_music_mix(0.0)
+	if not player._music_mix_pending.is_empty() or player._layer_state != "calm":
+		failures.append("The song and its state layers must both return to calm when the loop wraps.")
 	player.free()
 
 
