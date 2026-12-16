@@ -112,7 +112,7 @@ func _decide_command(view: Dictionary) -> String:
 	}
 	if accepted_gold:
 		return WAIT
-	var funding_floor := 1 if game.get("game_id") == "video_poker" else table_minimum
+	var funding_floor := maxi(1, int(game.get("hand_count", 1))) if game.get("game_id") == "video_poker" else table_minimum
 	var fund := chips >= 0 and (not opening_buy_in or chips < funding_floor)
 	var modal := _modal(view, cash, chips, claim, cool, fund)
 	if not modal.is_empty():

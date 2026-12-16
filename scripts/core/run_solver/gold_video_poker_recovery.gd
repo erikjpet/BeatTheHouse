@@ -3,6 +3,8 @@ extends RefCounted
 const Opening := preload("res://scripts/core/run_solver/opening_policy.gd")
 const GoldRoute := preload("res://scripts/core/run_solver/gold_route_policy.gd")
 const Context := preload("res://scripts/core/run_solver/decision_context.gd")
+const DOUBLE_UP_MAX_DEALER_RANK := 6
+const DOUBLE_UP_MIN_PAYOUT := 3
 const MAX_UNRESOLVED_DEALS := 3
 const MAX_RECOVERY_DRAWS := 16
 const LOSS_CUSHION := {
@@ -20,6 +22,7 @@ var unavailable_tier := -1
 var loss_cushion := 0
 var tried_denominations: Dictionary = {}
 var recovery_draws := 0
+var double_checked_after_draw := -1
 var last_deal_state := ""
 var unresolved_deals := 0
 
@@ -34,6 +37,11 @@ static func observe(view: Dictionary, surface: Dictionary) -> void:
 	for field in ["phase", "variant_id", "paytable_tier_id", "bet_level", "coin_value", "hand_count"]:
 		if surface.has(field):
 			game[field] = surface[field]
+	game["win_credits"] = int(surface.get("win_credits", 0))
+	if game.get("phase") == "double_up" and not Opening.surface_action(view, ["video_poker_double_pick"]).is_empty():
+		var double_view: Dictionary = surface.get("double_up_view", {})
+		game["dealer_rank"] = int(double_view.get("dealer_rank", 0))
+		game["double_at_risk"] = int(double_view.get("at_risk", 0))
 	if game.get("phase") != "hold" or Opening.surface_action(view, ["video_poker_draw"]).is_empty():
 		return
 	var cards: Array = []
@@ -61,6 +69,7 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 			and int(progress.get("segment_net", 0)) <= deficit:
 		active_tier = route.tier_index
 		recovery_draws = 0
+		double_checked_after_draw = -1
 		unresolved_deals = 0
 		tried_denominations.clear()
 	if active_tier != route.tier_index:
@@ -69,7 +78,8 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 		if not fallback.is_empty():
 			return fallback
 		var action := _play(view, game)
-		if action == Opening.surface_action(view, ["surface_back", "leave_game"]) and not action.is_empty():
+		if game.get("phase") != "double_up" and not action.is_empty() \
+				and action == Opening.surface_action(view, ["surface_back", "leave_game"]):
 			unavailable_tier = route.tier_index
 		return action
 	if game.get("game_id") == "blackjack" and game.get("phase") == "betting" and fallback.is_empty() \
@@ -88,7 +98,22 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 
 
 func _play(view: Dictionary, game: Dictionary) -> String:
-	if game.get("phase") == "hold":
+	var phase := str(game.get("phase", ""))
+	var chips := int(view.get("status_hud", {}).get("chips", 0))
+	if phase == "double_up":
+		var rank := int(game.get("dealer_rank", 0))
+		var at_risk := int(game.get("double_at_risk", 0))
+		if rank <= 0 or at_risk <= 0:
+			return "wait 12"
+		if rank <= DOUBLE_UP_MAX_DEALER_RANK and at_risk <= maxi(2, floori(float(chips) / 3.0)) and chips - at_risk >= 2:
+			return Opening.surface_action(view, ["video_poker_double_pick"])
+		return Opening.surface_action(view, ["surface_back", "leave_game"])
+	if phase == "settled" and double_checked_after_draw != recovery_draws \
+			and int(game.get("win_credits", 0)) >= DOUBLE_UP_MIN_PAYOUT:
+		var double_action := Opening.surface_action(view, ["video_poker_double"])
+		if not double_action.is_empty():
+			return double_action
+	if phase == "hold":
 		var cards: Array = game.get("face_up_cards", [])
 		if cards.size() != 5:
 			return "wait 16"
@@ -110,7 +135,6 @@ func _play(view: Dictionary, game: Dictionary) -> String:
 			tried_denominations[denomination] = true
 			return denom
 	var unit := coin * maxi(1, int(game.get("hand_count", 1)))
-	var chips := int(view.get("status_hud", {}).get("chips", 0))
 	var wager := mini(loss_cushion, chips)
 	if chips < unit or (loss_cushion > 0 and wager < unit) or recovery_draws >= MAX_RECOVERY_DRAWS \
 			or (last_deal_state == _deal_state(view, game) and unresolved_deals >= MAX_UNRESOLVED_DEALS):
@@ -132,6 +156,8 @@ func record_input(command: String, view: Dictionary) -> void:
 	elif command.begins_with("click_action video_poker_draw "):
 		recovery_draws += 1
 		unresolved_deals = 0
+	elif command.begins_with("click_action video_poker_double "):
+		double_checked_after_draw = recovery_draws
 
 
 static func _deal_state(view: Dictionary, game: Dictionary) -> String:

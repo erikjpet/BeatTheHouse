@@ -40,6 +40,10 @@ func _initialize() -> void:
 		push_error("Video Poker recovery should size wagers to available chips and carried loss protection.")
 		quit(1)
 		return
+	if not _check_poker_double_up():
+		push_error("Double Up recovery should protect chips when the revealed dealer card is high.")
+		quit(1)
+		return
 	if not _check_main_floor_chip_refill():
 		push_error("The opening must refill chips when they fall below the Main Floor's posted minimum.")
 		quit(1)
@@ -89,6 +93,22 @@ func _check_poker_recovery_wager() -> bool:
 	view["game"] = game
 	for attempt in PokerRecovery.MAX_UNRESOLVED_DEALS:
 		poker.record_input("click_action video_poker_deal 0", view)
+	return poker._play(view, game) == "click_action surface_back -1"
+
+
+func _check_poker_double_up() -> bool:
+	var poker := PokerRecovery.new()
+	var view := {
+		"status_hud": {"chips": 20},
+		"clickable": {"game_surface_actions": [
+			{"action": "video_poker_double_pick", "index": 0, "enabled": true},
+			{"action": "surface_back", "index": -1, "enabled": true},
+		]},
+	}
+	var game := {"phase": "double_up", "dealer_rank": 3, "double_at_risk": 4}
+	if poker._play(view, game) != "click_action video_poker_double_pick 0":
+		return false
+	game["dealer_rank"] = 10
 	return poker._play(view, game) == "click_action surface_back -1"
 
 

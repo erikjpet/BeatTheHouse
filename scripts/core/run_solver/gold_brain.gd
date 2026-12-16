@@ -196,7 +196,7 @@ class Working extends RefCounted:
 			if item.begins_with("cage_gift_item:"):
 				route.recheck_after_room_recovery()
 		poker_recovery.record_input(command, view)
-		if command.begins_with("click_action video_poker_draw "):
+		if command.begins_with("click_action video_poker_draw ") or command.begins_with("click_action video_poker_double_pick "):
 			route.settled_hands += 1
 		route.record_input(command, view)
 		progression.record_input(command, view)

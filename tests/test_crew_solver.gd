@@ -138,6 +138,12 @@ func _check_return_recruitment() -> bool:
 		return false
 	if brain._earn_access(view, "small_underground_casino") == "click_object " + lucky:
 		return false
+	var talk := "click_action room 0 %s label %s" % [Marshalls.utf8_to_base64(lucky), Marshalls.utf8_to_base64("Talk")]
+	for _attempt in range(CrewBrain.Working.MAX_RECRUITMENT_TALKS):
+		brain._record_ending_input(talk, view)
+	if not brain._visible_recruitment(view).is_empty():
+		return false
+	brain.recruitment_talks.erase(lucky)
 	brain.recruited_members.append("lucky")
 	return brain._visible_recruitment(view).is_empty()
 
