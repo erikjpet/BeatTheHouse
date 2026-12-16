@@ -2,7 +2,7 @@
 
 ## Now
 
-- [ ] Rebalance the experimental room music on `music-state-layers` so the band stays clear through state changes. Keep it off main pending listening approval.
+- [ ] Listen to the revised Gas Station Casino mix against main and c06. Keep `music-state-layers` off main until the band stays clear through heat, showdown and win.
 
 - [x] Stage the main menu in Luke's live Dive Bar. Put the existing destinations on fixtures in the room.
 - [x] Verify the Dive Bar main menu on Windows. Clicked through Run Setup, saved and continued a run, and passed the no-pointer animation check.
