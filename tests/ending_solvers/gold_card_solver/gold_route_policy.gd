@@ -108,7 +108,8 @@ func decide(view: Dictionary) -> String:
 	}
 	if accepted_gold:
 		return WAIT
-	var fund := chips >= 0 and (not opening_buy_in or chips < table_minimum)
+	var funding_floor := 1 if game.get("game_id") == "video_poker" else table_minimum
+	var fund := chips >= 0 and (not opening_buy_in or chips < funding_floor)
 	var modal := _modal(view, cash, chips, claim, cool, fund)
 	if not modal.is_empty():
 		return modal
@@ -122,7 +123,8 @@ func decide(view: Dictionary) -> String:
 	if bool(screen.get("travel_transition_active", false)) or bool(view.get("spatial", {}).get("loading", false)):
 		return WAIT
 	if screen_id == "GAME":
-		if not hand_open and (claim or cool or fund) and str(game.get("phase", "")) in ["betting", "barred"]:
+		var safe_to_leave := str(game.get("phase", "")) in ["betting", "barred", "idle", "settled", "double_up"]
+		if not hand_open and (claim or cool or fund) and safe_to_leave:
 			var back := Opening.surface_action(view, ["surface_back", "leave_game"])
 			return back if not back.is_empty() else WAIT
 		return _recover_table(view, game)

@@ -2,6 +2,7 @@ extends "res://tests/ending_solvers/ending_solver/player_run_solver.gd"
 
 const RoutePolicy := preload("res://tests/ending_solvers/gold_card_solver/gold_route_policy.gd")
 const BlackjackPolicy := preload("res://tests/ending_solvers/gold_card_solver/gold_blackjack_policy.gd")
+const PokerRecovery := preload("res://tests/ending_solvers/gold_card_solver/gold_video_poker_recovery.gd")
 const RouteProgression := preload("res://tests/ending_solvers/ending_solver/route_progression.gd")
 const RESERVE_RECOVERY := "reserve_recovery"
 const OPENING_GEAR_PRICE_CEILINGS := {
@@ -19,6 +20,7 @@ const BRONZE_LOSS_PROTECTION := ["Lucky Keychain", "Cashout Envelope", "Lucky Ba
 const CAGE_CHIP_RESERVE := 25
 
 var route := RoutePolicy.new()
+var poker_recovery := PokerRecovery.new()
 var progression := RouteProgression.new()
 var stake_before_rail_tap := -1
 var wager_rail_tap_disabled := false
@@ -29,6 +31,10 @@ var opening_gear_bought: Dictionary = {}
 func observe() -> Dictionary:
 	var view := super.observe()
 	var game: Dictionary = view.get("game", {})
+	if game.get("game_id") == "video_poker":
+		var poker_canvas := app.get("game_surface_canvas") as Control
+		poker_recovery.observe(view, poker_canvas.realtime_surface_state())
+		return view
 	if game.get("game_id") != "blackjack" or bool(game.get("boss_duel_active", false)):
 		return view
 	var canvas := app.get("game_surface_canvas") as Control
@@ -59,6 +65,10 @@ func _ending_command(view: Dictionary) -> String:
 			var gear := _cage_gear(view)
 			if not gear.is_empty():
 				return gear
+		if selected_route == "target_stakes":
+			var poker := poker_recovery.decide(view, route, fallback)
+			if not poker.is_empty():
+				return poker
 		var next := progression.decide_gold(view, fallback)
 		if not next.is_empty():
 			return next
@@ -154,11 +164,16 @@ func _record_ending_input(command: String, view: Dictionary) -> void:
 	var item := selected.trim_prefix("item:")
 	if (selected != item or item.begins_with("cage_gift_item:")) and opening_gear_attempts.has(item) \
 			and (command.begins_with("click_action room ") or command == "click_object " + selected + " double"):
+		if not opening_gear_bought.has(item):
+			var item_label := str(OpeningPolicy._rendered_object(view, selected).get("label", ""))
+			poker_recovery.record_gear(item, item_label)
 		opening_gear_bought[item] = true
 		if item.begins_with("cage_gift_item:"):
 			route.recheck_after_room_recovery()
 	if command.begins_with("click_action blackjack_wager_place_gesture "):
 		stake_before_rail_tap = int(view.get("game", {}).get("selected_stake", -1))
+	if command.begins_with("click_action video_poker_draw "):
+		route.settled_hands += 1
 	route.record_input(command, view)
 	progression.record_input(command, view)
 

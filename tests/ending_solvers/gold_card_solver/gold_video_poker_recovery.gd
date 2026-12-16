@@ -1,0 +1,100 @@
+extends RefCounted
+
+const Opening := preload("res://tests/ending_solvers/rourke_solver/rourke_opening_policy.gd")
+const GoldRoute := preload("res://tests/ending_solvers/gold_card_solver/gold_route_policy.gd")
+const LOSS_CUSHION := {
+	"lucky_keychain": 2,
+	"ledger_pencil": 1,
+	"cashout_envelope": 1,
+	"lucky_bar_napkin": 1,
+	"payment_calendar": 1,
+	"instant_coffee": 1,
+	"pawn_receipt_sleeve": 1,
+}
+
+var game_rules := VideoPokerGame.new()
+var active_tier := -1
+var unavailable_tier := -1
+var loss_cushion := 0
+var tried_denominations: Dictionary = {}
+
+
+func record_gear(item: String, label: String) -> void:
+	var id := label.to_lower().replace(" ", "_") if item.begins_with("cage_gift_item:") else item
+	loss_cushion += int(LOSS_CUSHION.get(id, 0))
+
+
+func observe(view: Dictionary, surface: Dictionary) -> void:
+	var game: Dictionary = view["game"]
+	for field in ["phase", "variant_id", "paytable_tier_id", "bet_level", "coin_value", "hand_count"]:
+		if surface.has(field):
+			game[field] = surface[field]
+	if game.get("phase") != "hold" or Opening.surface_action(view, ["video_poker_draw"]).is_empty():
+		return
+	var cards: Array = []
+	for card: Dictionary in surface.get("hand", []):
+		cards.append({"rank": card["rank"], "suit": card["suit"]})
+	game["face_up_cards"] = cards
+	game["held_indices"] = surface.get("holds", [])
+
+
+func decide(view: Dictionary, route: GoldRoute, fallback: String) -> String:
+	if view.get("environment", {}).get("archetype_id") != "grand_casino" or unavailable_tier == route.tier_index:
+		return ""
+	var screen: Dictionary = view.get("screen", {})
+	if bool(screen.get("travel_transition_active", false)) or bool(screen.get("world_map_overlay_visible", false)) \
+			or bool(view.get("event_popup", {}).get("visible", false)) or bool(view.get("talk", {}).get("visible", false)):
+		return ""
+	var game: Dictionary = view.get("game", {})
+	var progress: Dictionary = view.get("gold_progress", {})
+	var deficit := -10 if loss_cushion > 0 else -20
+	if int(progress.get("settled_hands", 0)) >= 7 and int(progress.get("segment_net", 0)) <= deficit:
+		active_tier = route.tier_index
+	if active_tier != route.tier_index:
+		return ""
+	if game.get("game_id") == "video_poker":
+		return _play(view, game) if fallback.is_empty() else fallback
+	if game.get("game_id") == "blackjack" and game.get("phase") == "betting" and fallback.is_empty() \
+			and not bool(progress.get("awaiting_settlement", false)):
+		return Opening.surface_action(view, ["surface_back", "leave_game"])
+	var hud: Dictionary = view.get("status_hud", {})
+	if screen.get("screen") != "ENVIRONMENT" or not route.ledger_checked \
+			or int(hud.get("chips", 0)) < route.table_minimum or bool(progress.get("claim_ready", false)) \
+			or (int(progress.get("net_remaining", 0)) == 0 and int(progress.get("hands_remaining", 0)) == 0) \
+			or (route.tier_index == 2 and int(hud.get("heat_level", 0)) >= int(progress.get("heat_ceiling", 0)) - 4):
+		return ""
+	var seat := route.room.room_object(view, "game:video_poker", ["Enter", "Play"], ["Video Poker: Enter", "Video Poker: Play"])
+	if seat.is_empty():
+		unavailable_tier = route.tier_index
+	return seat
+
+
+func _play(view: Dictionary, game: Dictionary) -> String:
+	if game.get("phase") == "hold":
+		var cards: Array = game.get("face_up_cards", [])
+		if cards.size() != 5:
+			return "wait 16"
+		var variant := game_rules._variant(game)
+		var desired: Array = game_rules._suggested_holds(cards, variant)
+		var held: Array = game.get("held_indices", [])
+		for action: Dictionary in view.get("clickable", {}).get("game_surface_actions", []):
+			var index := int(action.get("index", -1))
+			if action.get("action") == "video_poker_hold" and bool(action.get("enabled", false)) \
+					and held.has(index) != desired.has(index):
+				return "click_action video_poker_hold %d" % index
+		return Opening.surface_action(view, ["video_poker_draw"])
+	var coin := maxi(1, int(game.get("coin_value", 1)))
+	if coin > 1 and not tried_denominations.has(coin):
+		var denom := Opening.surface_action(view, ["video_poker_denom"])
+		if not denom.is_empty():
+			tried_denominations[coin] = true
+			return denom
+	var unit := coin * maxi(1, int(game.get("hand_count", 1)))
+	var wager := mini(loss_cushion, int(view.get("status_hud", {}).get("chips", 0)))
+	var protected_level := clampi(floori(float(wager) / float(unit)) - 1, 0, 4)
+	var bet_level := int(game.get("bet_level", 0))
+	if bet_level > protected_level:
+		return Opening.surface_action(view, ["video_poker_bet_down"])
+	if bet_level < protected_level:
+		return Opening.surface_action(view, ["video_poker_bet_one"])
+	return Opening.surface_action(view, ["video_poker_retry_pending", "video_poker_deal"])
