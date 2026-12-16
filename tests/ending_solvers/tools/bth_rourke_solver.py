@@ -117,7 +117,7 @@ def _worker_environment(layout):
 
 
 def _plan_worker(layout, engine, *, seed=None, policy=None, native=False, target=ROURKE,
-                 route=None, route_model=None, action_budget=None):
+                 route=None, route_model=None, action_budget=None, observer_parity=False):
     command = [str(engine)]
     if not native or seed is None:
         command.append("--headless")
@@ -134,6 +134,8 @@ def _plan_worker(layout, engine, *, seed=None, policy=None, native=False, target
             command.append(f"--route-model={route_model}")
         if action_budget is not None:
             command.append(f"--action-budget={action_budget}")
+        if observer_parity:
+            command.append("--observer-parity")
     outputs = _worker_paths(layout, command)
     validate_layout(layout, extra_write_paths=outputs)
     return layout, command, outputs
@@ -437,6 +439,7 @@ def main(argv=None, *, target=ROURKE):
     parser.add_argument("--action-budget", type=int, help="Override the solver's accepted input budget, 1–3000")
     parser.add_argument("--timeout", type=int, default=180, help="Seconds per trial, maximum 1200")
     parser.add_argument("--cpu-rate", type=int, default=1200, help="Hundredths of a percent, maximum 1500")
+    parser.add_argument("--observer-parity", action="store_true", help="Compare model and rendered decisions during each trial")
     parser.add_argument("--native", action="store_true", help="Run gameplay in the native Godot window")
     parser.add_argument("--import-assets", action="store_true", help="Refresh Godot imports before the trials")
     parser.add_argument("--import-timeout", type=int, default=1200)
@@ -530,7 +533,7 @@ def main(argv=None, *, target=ROURKE):
             layout = plan(_trial_id(args.run_id, f"-trial-{trial_index}"))
             return _plan_worker(layout, engine, seed=seed, policy=policy, native=args.native, target=target,
                                 route=route, route_model=args.route_model if route == "auto" else None,
-                                action_budget=args.action_budget)
+                                action_budget=args.action_budget, observer_parity=args.observer_parity)
 
         trials = []
         fallback_trials = {}

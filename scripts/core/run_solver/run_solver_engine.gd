@@ -8,6 +8,7 @@ const Gold := preload("res://scripts/core/run_solver/gold_brain.gd")
 const Rourke := preload("res://scripts/core/run_solver/rourke_brain.gd")
 const Crew := preload("res://scripts/core/run_solver/crew_brain.gd")
 const FirstNight := preload("res://scripts/core/run_solver/first_night_brain.gd")
+const SOBER_UP_AT := 33
 
 
 static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
@@ -89,7 +90,7 @@ static func _objective(view: Dictionary, decision: Dictionary, goal: String, sto
 		var cash := int(run.get("cash", -1))
 		var place := Context.place_name(environment)
 		var survival := {}
-		if int(run.get("drunk", 0)) >= 3:
+		if int(run.get("drunk", 0)) >= SOBER_UP_AT:
 			survival = Decision.make("", "sober_up", "", {"place": place}, "survive.drunk")
 		elif heat >= 70 and goal != Picker.ROURKE:
 			survival = Decision.make("", "cool_off", "", {"place": place}, "survive.heat")

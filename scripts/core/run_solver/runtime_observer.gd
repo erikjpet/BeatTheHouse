@@ -223,7 +223,8 @@ static func _items(host: Variant) -> Array:
 
 static func _has_cheat_effect(effect: Dictionary) -> bool:
 	for key: String in effect:
-		if key.contains("peek") or key.contains("count") or key.contains("swap"):
+		var parts := key.split("_", false)
+		if "peek" in parts or "count" in parts or "counting" in parts or "swap" in parts:
 			return true
 	return false
 
