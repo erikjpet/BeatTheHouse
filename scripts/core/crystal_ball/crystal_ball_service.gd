@@ -1,0 +1,129 @@
+extends RefCounted
+
+signal tip_changed(lines: Dictionary)
+
+const EngineScript := preload("res://scripts/core/crystal_ball/crystal_ball_engine_stub.gd")
+const DecisionScript := preload("res://scripts/core/run_solver/decision.gd")
+const ChecklistScript := preload("res://scripts/core/crystal_ball/crystal_ball_checklist.gd")
+const WordingScript := preload("res://scripts/core/crystal_ball/crystal_ball_wording.gd")
+const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
+const DATA_PATH := "res://data/crystal_ball/"
+
+static var _data: Dictionary = {}
+
+var _host: WeakRef
+var _run: RunState
+var _lines: Dictionary = {}
+var _queued := false
+var _stamp: Array = []
+var last_compute_usec := 0
+
+
+func _init(host, run: RunState) -> void:
+	_host = weakref(host)
+	_run = run
+	data("tips")
+	data("milestones")
+
+
+static func data(file_name: String) -> Dictionary:
+	if not _data.has(file_name):
+		_data[file_name] = JsonCoerceScript._copy_dict(JSON.parse_string(
+			FileAccess.get_file_as_string(DATA_PATH + file_name + ".json")
+		))
+	return _data[file_name]
+
+
+static func clock_bucket(minutes: int) -> int:
+	var width := maxi(1, int(data("config").get("service", {}).get("clock_bucket_minutes", 30)))
+	return floori(float(minutes) / width)
+
+
+func owns(run: RunState) -> bool:
+	return run == _run
+
+
+func request_refresh() -> void:
+	if _queued:
+		return
+	_queued = true
+	_refresh_deferred.call_deferred()
+
+
+func current() -> Dictionary:
+	return _lines
+
+
+func checklist_context() -> Dictionary:
+	var memory := _run.crystal_ball_memory
+	var progress: Dictionary = memory.get("crystal_ball", {})
+	var done := {"crew_meet": false, "crew_standing": false, "crew_audit": false, "crew_camera": false, "crew_cart": false}
+	done.merge(progress.get("done", {}), true)
+	return {"goal": str(memory.get("goal", "")), "done": done}
+
+
+func _refresh_deferred() -> void:
+	_queued = false
+	var host = _host.get_ref()
+	if host == null or not host._crystal_ball_session_active(_run):
+		return
+	refresh_now()
+	host._render_crystal_ball_chip()
+
+
+func refresh_now() -> Dictionary:
+	var host = _host.get_ref()
+	if host == null or not host._crystal_ball_session_active(_run):
+		return {}
+	var surface: Array = host._crystal_ball_surface_stamp()
+	var stamp := [
+		_run.bankroll, _run.grand_casino_chips, hash(_run.debt), _run.suspicion_level(),
+		floori(float(_run.drunk_level) / 10.0), _run.inventory_presentation_revision(),
+		str(_run.current_environment.get("id", "")), _run.current_world_node_id(),
+		clock_bucket(_run.game_clock_minutes), surface,
+		hash(_run.narrative_flags.get("tutorial_lessons_completed", {})),
+	]
+	if stamp == _stamp:
+		return _lines
+	_stamp = stamp
+	_lines["carried"] = _run.carries_item("crystal_ball")
+	if not str(_lines.get("step_hud", "")).is_empty() and bool(surface[1]):
+		return _lines
+	var started := Time.get_ticks_usec() if OS.is_debug_build() else 0
+	var context: Dictionary = host._coach_context_snapshot(false)
+	var view := {
+		"run": context.get("run", {}),
+		"screen": context.get("screen", ""),
+		"environment_archetype": context.get("environment_archetype", ""),
+	}
+	var advice := EngineScript.advise(view, _run.crystal_ball_memory)
+	var decision: Dictionary = advice.get("decision", {})
+	var memory: Dictionary = advice.get("memory", {})
+	_run.crystal_ball_memory = memory
+	if DecisionScript.is_housekeeping(decision) and _lines.has("step_hud"):
+		return _lines
+	var tips := data("tips")
+	var wording := WordingScript.lines_for(decision, tips)
+	var milestones := data("milestones")
+	var survival_steps := {}
+	for row in milestones.get("survival", []):
+		survival_steps[row.id] = WordingScript.lines_for(DecisionScript.make("", row.intent), tips).get("hud", "")
+	var ball_context := checklist_context()
+	context["ball"] = ball_context
+	var goal := str(advice.get("goal", ""))
+	var progress: Dictionary = memory.get("crystal_ball", {})
+	var checklist := ChecklistScript.build(milestones, goal, context, decision, wording.hud, progress.get("done", {}), survival_steps)
+	progress["done"] = checklist.latched
+	memory["crystal_ball"] = progress
+	var prior_step := str(_lines.get("step_hud", ""))
+	_lines = {
+		"goal": goal, "intent": wording.intent, "milestone": str(decision.get("milestone", "")),
+		"step_hud": wording.hud, "ball": wording.ball, "teller": wording.teller, "cookie": wording.cookie,
+		"rows": checklist.rows, "carried": _lines.carried,
+		"scores": advice.get("scores", {}), "command": DecisionScript.command_of(decision),
+	}
+	if started > 0:
+		last_compute_usec = Time.get_ticks_usec() - started
+	if _lines.step_hud != prior_step:
+		tip_changed.emit(_lines)
+	return _lines

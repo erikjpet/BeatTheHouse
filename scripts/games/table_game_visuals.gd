@@ -415,7 +415,98 @@ static func card_flip_width_scale(progress: float, flip_start: float = 0.72) -> 
 	return maxf(0.08, absf(cos(local * PI)))
 
 
+const PAR_HOOD_SHADOW := Color("#0b0710")
+const PAR_TRIM := Color("#c9973f")
+
+
+static func _draw_cloaked_character(surface, style: Dictionary, foot: Vector2, scale_value: float, clock: float) -> void:
+	var s := scale_value
+	var skin: Color = style.get("skin", Color("#7a5240")) if typeof(style.get("skin")) == TYPE_COLOR else Color("#7a5240")
+	var cloth: Color = style.get("jacket", Color("#2b1238")) if typeof(style.get("jacket")) == TYPE_COLOR else Color("#2b1238")
+	var motif: Color = style.get("pattern_color", PAR_TRIM) if typeof(style.get("pattern_color")) == TYPE_COLOR else PAR_TRIM
+	var accent := _style_accent(style)
+	var sway := sin(clock * float(style.get("sway_tempo", 1.2)) + float(style.get("idle_phase", 0.0))) * float(style.get("sway_amount", 1.2)) * s
+	var pos := foot + Vector2(sway, 0.0)
+	if bool(style.get("show_shadow", true)):
+		surface.draw_rect(Rect2(pos.x - 28 * s, pos.y - 6 * s, 56 * s, 5 * s), Color(0, 0, 0, 0.34))
+	# Cloak body: hood peak, shoulders, flared hem to the ankles.
+	var outline := PackedVector2Array()
+	for p in [Vector2(0, -86), Vector2(-11, -82), Vector2(-15, -70), Vector2(-24, -58), Vector2(-27, -36), Vector2(-31, -4),
+			Vector2(31, -4), Vector2(27, -36), Vector2(24, -58), Vector2(15, -70), Vector2(11, -82)]:
+		outline.append(pos + p * s)
+	var border := PackedVector2Array()
+	for p in outline:
+		border.append(pos + (p - pos) * 1.06)
+	surface.draw_colored_polygon(border, Color("#05060a"))
+	surface.draw_colored_polygon(outline, cloth)
+	# Face opening: only nose tip, mouth and chin show under the hood's edge.
+	var face := Rect2(pos + Vector2(-8, -72) * s, Vector2(16, 13) * s)
+	surface.draw_rect(face, PAR_HOOD_SHADOW)
+	surface.draw_rect(Rect2(pos + Vector2(-6, -66) * s, Vector2(12, 7) * s), skin)
+	surface.draw_rect(Rect2(pos + Vector2(-1, -67) * s, Vector2(2, 2) * s), skin.lightened(0.12))   # nose tip
+	surface.draw_rect(Rect2(pos + Vector2(-3, -62) * s, Vector2(6, 1) * s), skin.darkened(0.45))    # mouth
+	# Hood edge sits at the bridge of the nose: a trim band across the brow.
+	surface.draw_polyline(PackedVector2Array([pos + Vector2(-10, -69) * s, pos + Vector2(0, -71) * s, pos + Vector2(10, -69) * s]), motif, maxf(1.0, 2.0 * s))
+	# Paisley lattice, clipped to the cloak.
+	if str(style.get("pattern", "paisley")) == "paisley":
+		_draw_paisley_lattice(surface, outline, pos, s, motif, cloth)
+	# Hem and opening trim.
+	surface.draw_line(pos + Vector2(-31, -5) * s, pos + Vector2(31, -5) * s, motif, maxf(1.0, 2.0 * s))
+	surface.draw_line(pos + Vector2(0, -58) * s, pos + Vector2(0, -6) * s, cloth.darkened(0.35), maxf(1.0, 1.0 * s))
+	# Hands cupped at the waist around their own small glass ball, glowing teal.
+	var orb := pos + Vector2(0, -30) * s
+	surface.draw_circle(orb, 9.0 * s, Color(accent, 0.18))
+	surface.draw_circle(orb, 5.0 * s, accent.darkened(0.35))
+	surface.draw_circle(orb + Vector2(-1.5, -1.5) * s, 1.2 * s, Color(1, 1, 1, 0.8))
+	surface.draw_rect(Rect2(orb + Vector2(-9, 2) * s, Vector2(6, 4) * s), skin)
+	surface.draw_rect(Rect2(orb + Vector2(3, 2) * s, Vector2(6, 4) * s), skin)
+	var name := str(style.get("name", ""))
+	if not name.is_empty():
+		surface.surface_label(name.left(10), pos + Vector2(-26, 10) * s, int(10 * s), accent)
+
+
+# Boteh motifs on a fixed lattice: two sizes, curled tails, dot rings.
+# Skip motifs that would be too small to read.
+static func _draw_paisley_lattice(surface, outline: PackedVector2Array, pos: Vector2, s: float, motif: Color, cloth: Color) -> void:
+	var row := 0
+	var y := -80.0
+	while y < -8.0:
+		var x := -28.0 + (5.0 if row % 2 == 1 else 0.0)
+		var col := 0
+		while x < 28.0:
+			var center := pos + Vector2(x, y) * s
+			if Geometry2D.is_point_in_polygon(center, outline) and not (absf(x) < 9.0 and y < -58.0):
+				var big := (row + col) % 3 == 0
+				var motif_size := (4.2 if big else 2.6) * s
+				var angle := 0.55 if (row + col) % 2 == 0 else -0.55
+				if motif_size >= 2.2:
+					_draw_boteh(surface, center, motif_size, angle, motif, cloth, big)
+			x += 10.0
+			col += 1
+		y += 9.0
+		row += 1
+
+
+static func _draw_boteh(surface, center: Vector2, motif_size: float, angle: float, motif: Color, cloth: Color, big: bool) -> void:
+	# Teardrop: round head plus a tail that curls up and to one side.
+	var ink := Color(motif, 0.85)
+	var curl := PackedVector2Array()
+	for point in [Vector2(0.35, 0.10), Vector2(0.55, -0.30), Vector2(0.48, -0.68),
+		Vector2(0.18, -0.87), Vector2(-0.08, -0.77), Vector2(-0.12, -0.59)]:
+		curl.append(center + point.rotated(angle) * motif_size)
+	surface.draw_circle(center, motif_size * 0.5, ink)
+	surface.draw_polyline(curl, ink, maxf(0.8, motif_size * 0.19), true)
+	surface.draw_circle(center, motif_size * 0.29, cloth)
+	if big:
+		for i in 6:
+			var a := TAU * float(i) / 6.0
+			surface.draw_circle(center + Vector2(cos(a), sin(a)) * motif_size * 0.18, maxf(0.6, motif_size * 0.06), Color(motif, 0.9))
+
+
 static func _draw_table_character(surface, style: Dictionary, foot: Vector2, scale_value: float, clock: float) -> void:
+	if str(style.get("silhouette", "")) == "cloak":
+		_draw_cloaked_character(surface, style, foot, scale_value, clock)
+		return
 	var accent := _style_accent(style)
 	var skin: Color = style.get("skin", Color("#c49371")) if typeof(style.get("skin", Color("#c49371"))) == TYPE_COLOR else Color("#c49371")
 	var hair: Color = style.get("hair", Color("#171022")) if typeof(style.get("hair", Color("#171022"))) == TYPE_COLOR else Color("#171022")

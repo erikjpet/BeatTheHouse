@@ -86,6 +86,8 @@ static func draw_avatar(surface, appearance: Dictionary, bounds: Vector2, pose: 
 		"hair": Color(model["hair_color"]), "jacket": jacket,
 		"accent": Color(model["accent_color"]),
 		"silhouette": str(model["silhouette"]), "accessories": kinds,
+		"pattern": str(model.get("pattern", "")),
+		"pattern_color": Color.from_string(str(model.get("pattern_color", "")), Color("#c9973f")),
 		"pose": "walk" if walking else "idle", "walk_stride": arm_stride,
 		"gesture_amount": walk_weight,
 		"facing_away": pose in ["walk_away", "away_idle"],

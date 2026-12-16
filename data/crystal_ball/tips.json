@@ -34,7 +34,7 @@
   "play_game": {
    "hud": "Play {game} here.",
    "ball": "Play {game}.",
-   "teller": "The table hums. Play {game}.",
+   "teller": "The table hums. Play {game} here.",
    "cookie": "Luck sits at {game} tonight."
   },
   "buy_chips": {
@@ -64,7 +64,7 @@
   "earn_tier": {
    "hud": "Win clean for the {label} card.",
    "ball": "Win clean. {label}.",
-   "teller": "Clean hands, bright card. Win clean for {label}.",
+   "teller": "Clean hands, bright card. Win clean for the {label} card.",
    "cookie": "Play clean. The card follows."
   },
   "claim_card": {
@@ -88,7 +88,7 @@
   "cool_off": {
    "hud": "Too hot. Cool off before you play.",
    "ball": "Cool off.",
-   "teller": "Too many eyes. Cool off before you play.",
+   "teller": "Too many eyes. Too hot. Cool off before you play.",
    "cookie": "Lie low a while."
   },
   "sober_up": {
@@ -124,13 +124,13 @@
   "use_item": {
    "hud": "Use the {item} now.",
    "ball": "Use the {item}.",
-   "teller": "Now is its hour. Use the {item}.",
+   "teller": "Now is its hour. Use the {item} now.",
    "cookie": "The {item} wants to be used."
   },
   "buy_item": {
    "hud": "Buy the {item} here.",
    "ball": "Buy the {item}.",
-   "teller": "It was made for you. Buy the {item}.",
+   "teller": "It was made for you. Buy the {item} here.",
    "cookie": "The {item} here is worth it."
   },
   "take_loan": {
@@ -178,13 +178,13 @@
   "recruit": {
    "hud": "Bring {person} into the crew.",
    "ball": "Recruit {person}.",
-   "teller": "One more chair. Bring {person} in.",
+   "teller": "One more chair. Bring {person} into the crew.",
    "cookie": "{person} would join you."
   },
   "crew_audit": {
    "hud": "Read the guard roster at {place}.",
    "ball": "Read the roster.",
-   "teller": "Know their hours. Read the guard roster.",
+   "teller": "Know their hours. Read the guard roster at {place}.",
    "cookie": "Learn who watches when."
   },
   "crew_plan": {
@@ -196,7 +196,7 @@
   "crew_schedule": {
    "hud": "Set the job for the camera window.",
    "ball": "Wait for the window.",
-   "teller": "The cameras blink. Set the job for the window.",
+   "teller": "The cameras blink. Set the job for the camera window.",
    "cookie": "Timing is everything."
   },
   "crew_cart": {
@@ -208,7 +208,7 @@
   "crew_live": {
    "hud": "Play your part at the live table.",
    "ball": "Play your part.",
-   "teller": "The curtain rises. Play your part.",
+   "teller": "The curtain rises. Play your part at the live table.",
    "cookie": "Act natural."
   },
   "crew_getaway": {

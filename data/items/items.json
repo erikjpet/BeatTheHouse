@@ -2046,5 +2046,58 @@
   },
   {
     "id": "crew_package", "display_name": "The Package", "class": "contraband", "domain": "travel", "content_groups": ["crew_gear"], "sellable": false, "sale_price": 0, "price_min": 0, "price_max": 0, "asset_path": "res://assets/art/items/content06/crew_package.svg", "icon_key": "crew_package", "environment_prop": "crate", "surface": "floor", "risk_flags": ["contraband", "sweep_sensitive"], "description": "Crew-sealed contraband for the named contact.", "effect": {}
+  },
+  {
+    "id": "crystal_ball",
+    "display_name": "Crystal Ball",
+    "class": "permanent",
+    "domain": "global",
+    "content_groups": ["universal_passive_items"],
+    "rarity": "legendary",
+    "sellable": false,
+    "sale_price": 0,
+    "price_min": 0,
+    "price_max": 0,
+    "asset_path": "res://assets/art/items/crystal_ball.png",
+    "icon_key": "crystal_ball",
+    "environment_prop": "token",
+    "surface": "counter_case",
+    "description": "It knows the next move. It won't say why.",
+    "effect_description": "Shows your next move in the top bar. Tap it for the list.",
+    "effect_lines": ["Shows your next move while carried."],
+    "use_instructions": "Tap the ball in the top bar, or Gaze from Inventory.",
+    "effect": {
+      "crystal_ball_hud": 1
+    }
+  },
+  {
+    "id": "fortune_cookie",
+    "display_name": "Fortune Cookie",
+    "class": "consumable",
+    "domain": "global",
+    "content_groups": [
+      "universal_active_items"
+    ],
+    "rarity": "common",
+    "sellable": true,
+    "sale_price": 1,
+    "price_min": 2,
+    "price_max": 4,
+    "asset_path": "res://assets/art/items/fortune_cookie.png",
+    "icon_key": "fortune_cookie",
+    "environment_prop": "token",
+    "surface": "counter",
+    "description": "Stale cookie. Fresh advice.",
+    "effect_description": "Crack it for a hint about your next move.",
+    "effect_lines": ["Crack it for advice about your next move."],
+    "effect": {
+      "active_item": true,
+      "active_mode": "consumable",
+      "active_target": "global",
+      "crystal_hint": 1,
+      "inventory_remove": [
+        "fortune_cookie"
+      ]
+    }
   }
 ]

@@ -31,6 +31,7 @@ var drunk_meter: SegmentedMeter
 var drunk_value: Label
 var status_tray: HBoxContainer
 var time_button: Button
+var crystal_ball_chip: Button
 var time_watch: HudTimeWatch
 var time_day_label: Label
 var time_exact_label: Label
@@ -85,6 +86,7 @@ func set_reduce_motion(enabled: bool) -> void:
 	if reduce_motion == enabled:
 		return
 	reduce_motion = enabled
+	crystal_ball_chip.set_reduce_motion(enabled)
 	_update_heat_feedback_presentation()
 
 
@@ -256,6 +258,8 @@ func global_rect_for_element(element_id: String) -> Rect2:
 			control = chips_chip
 		"clock":
 			control = time_button
+		"crystal_ball":
+			return crystal_ball_chip.get_global_rect() if crystal_ball_chip.is_visible_in_tree() else Rect2()
 		"debt":
 			control = status_button
 		_:
@@ -399,6 +403,9 @@ func _build() -> void:
 	time_exact_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	time_copy.add_child(time_exact_label)
 	time_stack.add_child(time_button)
+	crystal_ball_chip = preload("res://scripts/ui/crystal_ball_chip.gd").new()
+	crystal_ball_chip.hide()
+	row.add_child(crystal_ball_chip)
 
 	meta_bar = HBoxContainer.new()
 	landscape_meta_bar = meta_bar as HBoxContainer

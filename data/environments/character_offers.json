@@ -161,5 +161,22 @@
     "requires_no_route_scouting": true,
     "flags_set": {"route_scouting_active": true},
     "effect_summary": "Detailed travel previews for the rest of this run. No additional destinations or access."
+  },
+  {
+    "id": "par_reading",
+    "character_id": "par",
+    "hosts": {
+      "beach": "beach:fortune_teller"
+    },
+    "chance_percent": 100,
+    "cycle_archetype_id": "beach",
+    "label": "Par",
+    "dialogue": "Five. Then the glass speaks.",
+    "accept_label": "Pay $5",
+    "decline_label": "Not tonight",
+    "minutes": 10,
+    "cash_cost": 5,
+    "cash_reward": 0,
+    "crystal_reading": true
   }
 ]

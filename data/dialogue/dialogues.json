@@ -1030,13 +1030,14 @@
     "start": "apartment_intro",
     "nodes": {
       "apartment_intro": {
-        "text": "I'm your pal. Build cash and earn a Players Card. $0 or full Heat ends the run. Watch Heat, Drunk, and time. Take the glasses.",
-        "choices": [{"id": "continue", "label": "Pick them up", "effects": {}, "end": true}]
+        "text": "I'm your pal. Build cash and earn a Players Card. $0 or full Heat ends the run. Watch Heat, Drunk, and time. Take the crystal ball.",
+        "choices": [{"id": "continue", "label": "Pick it up", "effects": {}, "end": true}]
       },
       "inventory_check": {
-        "text": "Open Inventory. Permanent passives work while carried; consumables are spent. Only one active item can be equipped. Confirm the X-ray Glasses and read their effect.",
+        "text": "Open Inventory. Permanent passives work while carried; consumables are spent. Only one active item can be equipped. Confirm the Crystal Ball and read its effect.",
         "choices": [{"id": "continue", "label": "Check inventory", "effects": {}, "end": true}]
       },
+      "crystal_ball_intro": {"text": "That ball reads the night ahead. The top bar shows your next move. Tap it for the list: what's done, what's now, what's next. Lost? Ask the ball.", "choices": [{"id": "continue", "label": "Check the ball", "end": true}]},
       "map_corner": {
         "text": "Travel spends time and may cost cash; open hours matter. Buy gear, gamble, manage Debt, and earn Bronze toward Gold. Open the map; the corner store is your only stop.",
         "choices": [{"id": "continue", "label": "Open the map", "effects": {}, "end": true}]
@@ -1082,7 +1083,7 @@
         "choices": [{"id": "continue", "label": "Choose a route", "effects": {}, "end": true}]
       },
       "gas_machine": {
-        "text": "Open the Pull Tabs machine to buy tickets. Nell cashes in filed winners later. Outcomes are fixed at purchase; peeling only reveals them. Your glasses mark a real winner in the stack.",
+        "text": "Open the Pull Tabs machine to buy tickets. Nell cashes in filed winners later. Outcomes are fixed at purchase; peeling only reveals them. Your crystal ball marks a real winner in the stack.",
         "choices": [{"id": "continue", "label": "Open Pull Tabs", "effects": {}, "end": true}]
       },
       "gas_peek": {

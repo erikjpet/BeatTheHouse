@@ -3,6 +3,7 @@
 ## Now
 
 - [ ] Crystal Ball: shipped run-solver engine, next-step checklist item, fortune teller and fortune cookie.
+  - Connect Worker A's runtime observer and engine, remove the stub, and verify First Night through the Gas Station and Web guidance with the shipped engine.
 
 - [x] Bring the in-game Bar's mouse interactions, fixture focus, and edge panning to the main menu.
 - [x] Stage the main menu in Luke's live Dive Bar. Put the existing destinations on fixtures in the room.
@@ -359,6 +360,8 @@ it into Now.
 - [ ] Playtest [the encounter presentation](docs/design/grand_casino_endgame_design.md#encounter-presentation) with a first-time player on a narrow touch screen and with reduced motion and muted audio.
 
 ## Later
+
+- [ ] Crystal Ball as a very rare end-game drop.
 
 - Make the travel and Continue test exit reliably so it can catch save and arrival regressions.
 - Have five first-time players try the House exit, inspect-only object and bag placement with the default room guides.

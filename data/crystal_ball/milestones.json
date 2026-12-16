@@ -1,0 +1,450 @@
+{
+ "_comment": "Checklist rows per goal. done_when / skip_when / show_when are lessons.json predicates (all must match), evaluated by CoachViewModel over _coach_context_snapshot() plus the ball section (see contract.md). Done rows latch in memory (crystal_ball.done) so they never un-tick; survival rows never latch. Rows marked new_context need the context fields listed in contract.md. Labels max 32 chars, sentence case, no ending names, no numbers.",
+ "first_night": [
+  {
+   "id": "fn.take_ball",
+   "label": "Take the crystal ball",
+   "done_when": [
+    {
+     "path": "run.flags.tutorial_lessons_completed.tutorial_apartment_xray",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "fn.check_ball",
+   "label": "Ask the ball what's next",
+   "done_when": [
+    {
+     "path": "run.flags.tutorial_lessons_completed.tutorial_crystal_ball_intro",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "fn.corner",
+   "label": "Get to the Corner Store",
+   "done_when": [
+    {
+     "path": "run.flags.tutorial_lessons_completed.tutorial_travel_corner",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "fn.stock_up",
+   "label": "Stock up and take the loan",
+   "done_when": [
+    {
+     "path": "run.flags.tutorial_lessons_completed.tutorial_family_debt",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "fn.gas",
+   "label": "Win a gas station pull tab",
+   "done_when": [
+    {
+     "path": "run.flags.tutorial_lessons_completed.tutorial_gas_redeem",
+     "op": "truthy"
+    }
+   ],
+   "skip_when": [
+    {
+     "path": "run.flags.tutorial_lessons_completed.tutorial_underground_table",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "fn.clean_hand",
+   "label": "Play a clean hand underground",
+   "done_when": [
+    {
+     "path": "run.flags.tutorial_lessons_completed.tutorial_blackjack_clean_finish",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "fn.peek",
+   "label": "Learn the lookaway and peek",
+   "done_when": [
+    {
+     "path": "run.flags.tutorial_lessons_completed.tutorial_blackjack_peek_finish",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "fn.invite",
+   "label": "Accept the Grand invitation",
+   "done_when": [
+    {
+     "path": "run.tutorial_invited",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "fn.grand",
+   "label": "Get to the Grand",
+   "done_when": [
+    {
+     "path": "run.flags.tutorial_lessons_completed.tutorial_host_entry",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "fn.chips",
+   "label": "Buy chips from Linda",
+   "done_when": [
+    {
+     "path": "run.flags.tutorial_lessons_completed.tutorial_buy_cage_chips",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "fn.bronze",
+   "label": "Earn the Bronze card",
+   "done_when": [
+    {
+     "path": "run.flags.tutorial_lessons_completed.tutorial_earn_bronze",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "fn.claim",
+   "label": "Claim Bronze with Linda",
+   "done_when": [
+    {
+     "path": "run.flags.tutorial_lessons_completed.tutorial_claim_bronze",
+     "op": "truthy"
+    }
+   ]
+  }
+ ],
+ "gold_card": [
+  {
+   "id": "gold.invite",
+   "label": "Get invited to the Grand",
+   "done_when": [
+    {
+     "path": "run.flags.grand_casino_invite",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "gold.grand",
+   "label": "Get to the Grand",
+   "done_when": [
+    {
+     "path": "run.flags.grand_casino_entry_environment_id",
+     "op": "equals",
+     "value": "grand_casino"
+    }
+   ]
+  },
+  {
+   "id": "gold.chips",
+   "label": "Buy chips at the cage",
+   "done_when": [
+    {
+     "path": "run.grand_casino_chips",
+     "op": "gt",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": "gold.bronze",
+   "label": "Earn the Bronze card",
+   "done_when": [
+    {
+     "path": "run.players_card_tier",
+     "op": "one_of",
+     "value": [
+      "bronze",
+      "silver",
+      "gold"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gold.silver",
+   "label": "Earn the Silver card",
+   "done_when": [
+    {
+     "path": "run.players_card_tier",
+     "op": "one_of",
+     "value": [
+      "silver",
+      "gold"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "gold.gold",
+   "label": "Earn the Gold card",
+   "done_when": [
+    {
+     "path": "run.players_card_tier",
+     "op": "equals",
+     "value": "gold"
+    }
+   ]
+  },
+  {
+   "id": "gold.cash_out",
+   "label": "Cash out a winner",
+   "done_when": [
+    {
+     "path": "run.objective_complete",
+     "op": "truthy"
+    }
+   ],
+   "new_context": true
+  }
+ ],
+ "rourke_duel": [
+  {
+   "id": "rourke.invite",
+   "label": "Get invited to the Grand",
+   "done_when": [
+    {
+     "path": "run.flags.grand_casino_invite",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "rourke.grand",
+   "label": "Get to the Grand",
+   "done_when": [
+    {
+     "path": "run.flags.grand_casino_entry_environment_id",
+     "op": "equals",
+     "value": "grand_casino"
+    }
+   ]
+  },
+  {
+   "id": "rourke.chips",
+   "label": "Buy chips at the cage",
+   "done_when": [
+    {
+     "path": "run.grand_casino_chips",
+     "op": "gt",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": "rourke.attention",
+   "label": "Get Rourke's attention",
+   "done_when": [
+    {
+     "path": "run.showdown_ready",
+     "op": "truthy"
+    }
+   ],
+   "new_context": true
+  },
+  {
+   "id": "rourke.answer",
+   "label": "Answer Rourke",
+   "done_when": [
+    {
+     "path": "run.showdown_active",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "rourke.duel",
+   "label": "Win the duel",
+   "done_when": [
+    {
+     "path": "run.flags.grand_casino_showdown_success",
+     "op": "truthy"
+    }
+   ]
+  }
+ ],
+ "crew_heist": [
+  {
+   "id": "crew.meet",
+   "label": "Meet the crew",
+   "done_when": [
+    {
+     "path": "ball.done.crew_meet",
+     "op": "truthy"
+    }
+   ],
+   "new_context": true
+  },
+  {
+   "id": "crew.standing",
+   "label": "Earn the crew's trust",
+   "done_when": [
+    {
+     "path": "ball.done.crew_standing",
+     "op": "truthy"
+    }
+   ],
+   "new_context": true
+  },
+  {
+   "id": "crew.audit",
+   "label": "Read the guard roster",
+   "done_when": [
+    {
+     "path": "ball.done.crew_audit",
+     "op": "truthy"
+    }
+   ],
+   "new_context": true
+  },
+  {
+   "id": "crew.access",
+   "label": "Get inside the Grand",
+   "done_when": [
+    {
+     "path": "run.flags.grand_casino_invite",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "crew.camera",
+   "label": "Find the camera window",
+   "done_when": [
+    {
+     "path": "ball.done.crew_camera",
+     "op": "truthy"
+    }
+   ],
+   "new_context": true
+  },
+  {
+   "id": "crew.plan",
+   "label": "Plan the job",
+   "done_when": [
+    {
+     "path": "run.crew_heist_status",
+     "op": "one_of",
+     "value": [
+      "setup",
+      "play",
+      "interview",
+      "getaway",
+      "completed"
+     ]
+    }
+   ],
+   "new_context": true
+  },
+  {
+   "id": "crew.cart",
+   "label": "Hand off the package",
+   "done_when": [
+    {
+     "path": "ball.done.crew_cart",
+     "op": "truthy"
+    }
+   ],
+   "new_context": true
+  },
+  {
+   "id": "crew.live",
+   "label": "Play your part",
+   "done_when": [
+    {
+     "path": "run.crew_heist_status",
+     "op": "one_of",
+     "value": [
+      "interview",
+      "getaway",
+      "completed"
+     ]
+    }
+   ],
+   "new_context": true
+  },
+  {
+   "id": "crew.getaway",
+   "label": "Get away clean",
+   "done_when": [
+    {
+     "path": "run.crew_heist_status",
+     "op": "equals",
+     "value": "completed"
+    }
+   ],
+   "new_context": true
+  }
+ ],
+ "survival": [
+  {
+   "id": "survive.heat",
+   "label": "Cool off",
+   "intent": "cool_off",
+   "show_when": [
+    {
+     "path": "run.heat",
+     "op": "gte",
+     "value": 70
+    }
+   ]
+  },
+  {
+   "id": "survive.drunk",
+   "label": "Sober up",
+   "intent": "sober_up",
+   "show_when": [
+    {
+     "path": "run.drunk",
+     "op": "gte",
+     "value": 70
+    }
+   ],
+   "new_context": true
+  },
+  {
+   "id": "survive.broke",
+   "label": "Raise some cash",
+   "intent": "raise_cash",
+   "show_when": [
+    {
+     "path": "run.cash",
+     "op": "lt",
+     "value": 10
+    },
+    {
+     "path": "run.grand_casino_chips",
+     "op": "lte",
+     "value": 0
+    }
+   ],
+   "new_context": true
+  },
+  {
+   "id": "survive.closing",
+   "label": "Leave before closing",
+   "intent": "leave_now",
+   "show_when": [
+    {
+     "path": "run.closing_time_active",
+     "op": "truthy"
+    }
+   ]
+  }
+ ]
+}

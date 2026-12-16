@@ -43,7 +43,7 @@ const AUTHORED_MUSIC_SAMPLE_RATE := 44100
 const AUTHORED_MUSIC_ALLOWED_BITS_PER_SAMPLE := [16, 24]
 const AUTHORED_MUSIC_BEATS_PER_BAR := 4
 const MUSIC_WAV_INFO_CACHE_MAX_ENTRIES := 128
-const TUTORIAL_HUD_ANCHOR_KEYS := ["heat", "debt", "clock", "chips", "objective", "inventory", "map"]
+const TUTORIAL_HUD_ANCHOR_KEYS := ["heat", "debt", "clock", "chips", "objective", "inventory", "map", "crystal_ball"]
 
 static var _music_wav_info_cache: Dictionary = {}
 static var _music_wav_info_cache_order: Array[String] = []
@@ -1893,6 +1893,7 @@ func _validate_challenge_modifiers(challenge_id: String, modifiers: Dictionary, 
 		"tutorial_forced_event_choices": true,
 		"tutorial_event_chain_chances": true,
 		"tutorial_pull_tab_xray_offset": true,
+		"tutorial_pull_tab_reveal_item": true,
 		"tutorial_pull_tab_peek_results": true,
 		"tutorial_initial_map_targets": true,
 		"tutorial_travel_cost_overrides": true,
@@ -1911,6 +1912,10 @@ func _validate_challenge_modifiers(challenge_id: String, modifiers: Dictionary, 
 	for key in ["starting_bankroll", "starting_bankroll_delta", "baseline_luck_delta", "starting_heat", "local_risk_decay_percent_delta", "local_heat_turn_decay_interval_delta", "grand_casino_high_roller_net_delta", "grand_casino_high_roller_max_heat_delta", "tutorial_first_slot_net", "tutorial_pull_tab_xray_offset"]:
 		if modifiers.has(key) and not _variant_is_number(modifiers.get(key, 0)):
 			validation_errors.append("challenges %s modifiers.%s must be numeric." % [challenge_id, key])
+	if modifiers.has("tutorial_pull_tab_reveal_item"):
+		var reveal_item: Variant = modifiers.get("tutorial_pull_tab_reveal_item")
+		if typeof(reveal_item) != TYPE_STRING or str(reveal_item).is_empty() or item(str(reveal_item)).is_empty():
+			validation_errors.append("challenges %s modifiers.tutorial_pull_tab_reveal_item must name an item." % challenge_id)
 	if modifiers.has("tutorial_pull_tab_peek_results"):
 		var peek_results: Variant = modifiers.get("tutorial_pull_tab_peek_results", [])
 		if typeof(peek_results) != TYPE_ARRAY or (peek_results as Array).is_empty():

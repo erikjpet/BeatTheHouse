@@ -10245,6 +10245,8 @@ func _character_actor_style(member: Dictionary, actor: Dictionary, faceless: boo
 		"sway_amount": 0.0,
 		"holding_card": false,
 		"silhouette": str(model.get("silhouette", actor.get("silhouette", "coat"))),
+		"pattern": str(model.get("pattern", "")),
+		"pattern_color": Color.from_string(str(model.get("pattern_color", "")), Color("#c9973f")),
 		"faceless": faceless,
 	}
 

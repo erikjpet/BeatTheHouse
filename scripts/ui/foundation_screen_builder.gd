@@ -367,6 +367,7 @@ static func apply_portrait_run_layout(host: Variant, enabled: bool, canvas_width
 	if host.structured_hud != null:
 		host.structured_hud.set_portrait_layout(enabled, available_width)
 		configure_portrait_hud_button(host.structured_hud.time_button, enabled)
+		configure_portrait_hud_button(host.structured_hud.crystal_ball_chip, enabled)
 		if not enabled:
 			host.structured_hud.time_button.set_meta("bth31_canceled_gesture", false)
 	for button in [host.top_menu_button, host.top_settings_button, host.top_inventory_button, host.active_item_button]:
