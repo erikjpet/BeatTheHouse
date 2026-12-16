@@ -1,5 +1,7 @@
 extends "res://tests/ending_solvers/ending_solver/player_run_solver.gd"
 
+const FloorPolicy := preload("res://tests/ending_solvers/rourke_solver/rourke_duel_policy.gd")
+
 const WINNING_REPORTS := ["heist_clean_sweep", "heist_out_hot", "heist_somebody_got_pinched"]
 const COOLING_RESPONSES := {
 	"eye_in_the_sky": "change_table",
@@ -600,6 +602,8 @@ func _modal_command(view: Dictionary) -> String:
 		preferred = [LIVE_CHOICES[live_round], "dismiss"]
 	elif COOLING_RESPONSES.has(event):
 		preferred.push_front(COOLING_RESPONSES[event])
+	elif FloorPolicy.INCIDENTAL_CHOICES.has(event):
+		preferred.push_front(FloorPolicy.INCIDENTAL_CHOICES[event])
 	elif event.begins_with("recruitment_"):
 		var response := str(RECRUITMENT_RESPONSES.get(event.trim_prefix("recruitment_"), ""))
 		if not response.is_empty():
