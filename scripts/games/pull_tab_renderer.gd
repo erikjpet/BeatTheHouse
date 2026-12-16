@@ -203,7 +203,8 @@ static func _draw_pull_tab_control_panel(surface, rect: Rect2, deals: Array, sur
 		surface.surface_label("THE", rect.position + Vector2(25, 82), 13, C_PINK)
 		surface.surface_label("MASTER", rect.position + Vector2(8, 104), 17, C_PINK)
 	else:
-		surface.surface_label_centered("XRAY TARGET", Rect2(rect.position + Vector2(4, 48), Vector2(rect.size.x - 8, 14)), 7, C_PINK)
+		var marker_label := str(surface_state.get("pull_tab_item_state", {}).get("winner_marker_label", "XRAY TARGET"))
+		surface.surface_label_centered(marker_label, Rect2(rect.position + Vector2(4, 48), Vector2(rect.size.x - 8, 14)), 7, C_PINK)
 		surface.surface_label_centered("%d TICKETS" % int(tutorial_target.get("tickets_until", 0)), Rect2(rect.position + Vector2(4, 68), Vector2(rect.size.x - 8, 16)), 8, C_YELLOW)
 		surface.surface_label_centered("TOTAL $%d" % int(tutorial_target.get("total_cost", 0)), Rect2(rect.position + Vector2(4, 91), Vector2(rect.size.x - 8, 16)), 8, C_YELLOW)
 	var scan_rect := Rect2(rect.position + Vector2(10, 124), Vector2(rect.size.x - 20, 30))
