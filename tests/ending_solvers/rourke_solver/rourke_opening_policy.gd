@@ -81,6 +81,8 @@ func decide(view: Dictionary) -> String:
 				var marker := room_object(view, "casino_fixture:cage_atm", ["Borrow $50"], ["Casino ATM: Borrow $50"])
 				if not marker.is_empty():
 					return marker
+			if view.get("spatial", {}).get("selected_object_id") == "casino_fixture:cage_atm":
+				return "click_blank_room"
 			return room_object(view, "casino_fixture:cage_counter", ["Talk", "Open", "Inspect"], ["Cashout Counter: Inspect"])
 		return room_object(view, "travel:grand_casino", ["Enter Room", "Travel", "Enter"], ["Grand Casino Main Floor: Enter Room", "Main Floor: Enter Room"])
 	if archetype == "grand_casino":
