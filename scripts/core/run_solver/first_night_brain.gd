@@ -56,6 +56,8 @@ static func _decide(view: Dictionary) -> Dictionary:
 	var command := _choice(view, milestone)
 	if command.is_empty():
 		command = _lesson_command(view, id)
+	if id.begins_with("tutorial_blackjack_count"):
+		return Decision.make(command, "count_cards", "blackjack", {"game": "Blackjack"}, "fn.peek")
 	match milestone:
 		"fn.corner":
 			return _travel(view, command, CORNER, "Corner Store", milestone)
@@ -118,7 +120,9 @@ static func _lesson_command(view: Dictionary, id: String) -> String:
 	if completion.get("type") == "explicit_ok":
 		return Opening.button(view, ["Got it"])
 	var anchor: Dictionary = lesson.get("anchor", {})
-	var target := str(anchor.get("id", ""))
+	var target := str(view.get("coach", {}).get("anchor_id", ""))
+	if target.is_empty():
+		target = str(anchor.get("id", ""))
 	if str(completion.get("action_id", "")) == "map":
 		return _room(view, "travel:leave", ["Open Map"])
 	if id == "tutorial_buy_remaining_store_item":
