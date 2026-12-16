@@ -91,6 +91,8 @@ static func _member_snapshot(character: Dictionary) -> Dictionary:
 			"jacket_color": str(model.get("jacket_color", "")).strip_edges(),
 			"accent_color": str(model.get("accent_color", "")).strip_edges(),
 			"silhouette": str(model.get("silhouette", "coat")).strip_edges(),
+			"pattern": str(model.get("pattern", "")),
+			"pattern_color": str(model.get("pattern_color", "")),
 			"scale": clampf(float(model.get("scale", 1.0)), 0.75, 1.25),
 		},
 	}

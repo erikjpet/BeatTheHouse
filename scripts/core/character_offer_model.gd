@@ -331,7 +331,11 @@ static func claim(run_state: RunState, library: ContentLibrary, offer_id: String
 
 static func resolve(run_state: RunState, library: ContentLibrary, offer_id: String, token: Dictionary, accept: bool) -> Dictionary:
 	var current := view(run_state, library, offer_id)
-	if current.is_empty() or token != _dict(current.get("token", {})):
+	var authority_token := token.duplicate()
+	var reading := str(authority_token.get("crystal_reading_text", ""))
+	if bool(current.get("crystal_reading", false)):
+		authority_token.erase("crystal_reading_text")
+	if current.is_empty() or authority_token != _dict(current.get("token", {})):
 		return _error("That offer changed or expired. Review it again.")
 	if not accept:
 		_finish(run_state, current, "declined")
@@ -374,6 +378,8 @@ static func resolve(run_state: RunState, library: ContentLibrary, offer_id: Stri
 	candidate.evaluate_immediate_terminal_state(false)
 	if not run_state.publish_host_action_candidate(candidate):
 		return _error("The completed offer could not be published.")
+	if bool(current.get("crystal_reading", false)) and not reading.is_empty():
+		message = reading
 	return {"ok": true, "type": "character_offer", "offer_id": offer_id, "minutes": minutes, "message": message, "messages": [message], "errors": []}
 
 

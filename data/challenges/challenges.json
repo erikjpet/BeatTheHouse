@@ -136,6 +136,7 @@
         "family_loan": 1.0
       },
       "tutorial_pull_tab_xray_offset": 2,
+      "tutorial_pull_tab_reveal_item": "crystal_ball",
       "tutorial_pull_tab_peek_results": [true, false, true, false],
       "scenario_pins": {
         "corner_store": "corner_store_delivery_day"
@@ -150,7 +151,7 @@
             ],
             "starting_items": 1,
             "starting_item_pool": [
-              "xray_glasses"
+              "crystal_ball"
             ],
             "starting_containers": []
           },

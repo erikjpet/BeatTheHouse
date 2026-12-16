@@ -12,6 +12,7 @@ var scratch_button: Button
 signal close_requested
 signal item_selected(item_id: String, source: String)
 signal set_active_requested(item_id: String)
+signal gaze_requested(item_id: String)
 signal sell_requested(item_id: String)
 signal repair_requested(item_id: String)
 signal pawn_requested(lender_id: String, item_id: String)
@@ -812,6 +813,9 @@ func _render_run_sale_breakdown(item: Dictionary) -> void:
 
 func _render_inventory_actions(item: Dictionary) -> void:
 	_add_section_header("Actions", "What you can do with this inventory item right now.")
+	if str(item.get("id", "")) == "crystal_ball" and str(item.get("storage_source", "carried")) == "carried":
+		FoundationWidgets.add_card_button(_detail_box, "Gaze", func(): gaze_requested.emit("crystal_ball"))
+		return
 	if bool(item.get("active_item", false)):
 		var selected := bool(item.get("active_selected", false))
 		FoundationWidgets.add_card_button(_detail_box, "Currently active" if selected else "Set Active", Callable(self, "_emit_set_active_requested").bind(str(item.get("id", ""))), selected, selected)

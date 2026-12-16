@@ -1657,5 +1657,48 @@
         "dialogue_id": "scratch_ticket_scalper_oblivious"
       }
     ]
+  },
+  {
+    "id": "par",
+    "display_name": "Par",
+    "title": "Fortune Teller",
+    "role": "fortune_teller",
+    "model": {
+      "skin_color": "#7a5240",
+      "hair_color": "#0b0710",
+      "jacket_color": "#2b1238",
+      "accent_color": "#3fd6c6",
+      "pattern": "paisley",
+      "pattern_color": "#c9973f",
+      "silhouette": "cloak",
+      "scale": 0.92
+    },
+    "voice": {
+      "style": "Few words. Low. Speaks only in what the glass shows.",
+      "lines": {
+        "greeting": [
+          "Sit.",
+          "The glass is warm.",
+          "I see you. It sees more."
+        ],
+        "offer": [
+          "Five. Then the glass speaks.",
+          "Coin first. Then the mist."
+        ],
+        "decline": [
+          "The glass waits.",
+          "It will still be true later."
+        ],
+        "reading_empty": [
+          "The glass is still."
+        ]
+      }
+    },
+    "encounters": [
+      {
+        "context": "fortune_reading",
+        "line_key": "offer"
+      }
+    ]
   }
 ]

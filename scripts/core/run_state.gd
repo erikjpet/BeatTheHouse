@@ -421,6 +421,7 @@ var environment_history_archive_count: int = 0
 var travel_journey_receipt: Dictionary = {}
 var unlocked_travel: Array = []
 var narrative_flags: Dictionary = {}
+var crystal_ball_memory: Dictionary = {}
 var ticket_exchange_cache: Dictionary = {}
 var broken_wrapper_seals: Dictionary = {}
 var story_flags: Dictionary = {}
@@ -540,6 +541,7 @@ const TURN_TRANSACTION_SCALAR_FIELDS := [
 	"_owned_item_lookup_cache_valid", "_turn_transaction_test_failure_stage",
 ]
 const TURN_TRANSACTION_COLLECTION_FIELDS := [
+	"crystal_ball_memory",
 	"challenge_config", "inventory", "portable_ticket_piles", "debt",
 	"sals_forfeited_item_ids", "suspicion", "pending_drunk_absorption",
 	"current_environment", "world_map", "scenario_recent_by_archetype", "environment_situation_cycles_by_node",
@@ -642,6 +644,7 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 	unlocked_travel = []
 	ticket_exchange_cache = {}
 	broken_wrapper_seals = {}
+	crystal_ball_memory = {}
 	narrative_flags = {"scratch_market_version": 4, "scratch_premium_market_start": 0, "scratch_appreciation_start": 0, "scratch_slow_market_start": 0, "scratch_intraday_start": 0, "crew_delivery_rules_version": 1, "crew_delivery_obligations": 0, "crew_delivery_post_miss": false, "crew_reputation": 0}
 	story_flags = {}
 	story_log = []
@@ -9198,6 +9201,41 @@ func remove_item(item_id: String) -> void:
 		active_item_id = ""
 
 
+func _migrate_first_night_crystal_ball() -> void:
+	if not is_tutorial_run():
+		return
+	var modifiers: Dictionary = challenge_config.get("modifiers", {})
+	var overrides: Dictionary = modifiers.get("tutorial_environment_overrides", {})
+	var profile: Dictionary = overrides.get("apartment", {}).get("home_profile", {})
+	if profile.get("starting_item_pool", []) != ["xray_glasses"]:
+		return
+	profile["starting_item_pool"] = ["crystal_ball"]
+	modifiers["tutorial_pull_tab_reveal_item"] = "crystal_ball"
+	var completed := JsonCoerceScript._copy_dict(narrative_flags.get("tutorial_lessons_completed", {}))
+	if carries_item("xray_glasses") or bool(completed.get("tutorial_apartment_xray", false)):
+		remove_item("xray_glasses")
+		add_item("crystal_ball")
+	if bool(completed.get("tutorial_open_map_corner", false)):
+		completed["tutorial_crystal_ball_intro"] = true
+		narrative_flags["tutorial_lessons_completed"] = completed
+	if str(current_environment.get("archetype_id", "")) != "apartment":
+		return
+	for offer: Dictionary in current_environment.get("item_offers", []):
+		if str(offer.get("id", "")) == "xray_glasses" and str(offer.get("source", "")) == "home_start":
+			offer["id"] = "crystal_ball"
+			offer["display_name"] = "Crystal Ball"
+			current_environment.erase("object_manifest")
+			current_environment.erase("object_manifest_digest")
+			current_environment.erase("object_manifest_revision")
+			break
+
+
+func tutorial_pull_tab_reveal_item() -> String:
+	if not is_tutorial_run():
+		return ""
+	return str(challenge_modifiers().get("tutorial_pull_tab_reveal_item", ""))
+
+
 func carries_item(item_id: String) -> bool:
 	if item_id.is_empty():
 		return false
@@ -14561,6 +14599,7 @@ func _run_state_schema_values() -> Dictionary:
 		"travel_journey_receipt": TravelJourneyReceiptScript.normalize(travel_journey_receipt),
 		"unlocked_travel": unlocked_travel.duplicate(true),
 		"narrative_flags": narrative_flags.duplicate(true),
+		"crystal_ball_memory": crystal_ball_memory.duplicate(true),
 		"story_flags": story_flags.duplicate(true),
 		"story_log": _normalize_story_log(story_log),
 		"story_log_archive_count": story_log_archive_count,
@@ -14815,6 +14854,7 @@ func _save_snapshot(deep_copy_seeded_scenario_definitions: bool, travel_preview:
 		"travel_journey_receipt": {} if travel_preview else TravelJourneyReceiptScript.normalize(travel_journey_receipt),
 		"unlocked_travel": unlocked_travel.duplicate(false),
 		"narrative_flags": CharacterOfferModelScript.snapshot_flags(narrative_flags),
+		"crystal_ball_memory": {} if travel_preview else crystal_ball_memory.duplicate(true),
 		"story_flags": story_flags.duplicate(false),
 		"story_log": [] if travel_preview else story_log.duplicate(false),
 		"story_log_archive_count": story_log_entry_count() if travel_preview else story_log_archive_count,
@@ -14976,6 +15016,7 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 	_compact_environment_history()
 	unlocked_travel = JsonCoerceScript._copy_array(data.get("unlocked_travel", current_environment.get("travel_hooks", [])))
 	narrative_flags = JsonCoerceScript._copy_dict(data.get("narrative_flags", {}))
+	crystal_ball_memory = JsonCoerceScript._copy_dict(data.get("crystal_ball_memory", {}))
 	story_flags = JsonCoerceScript._copy_dict(data.get("story_flags", {}))
 	_restore_crew_state(saved_crew_state, not data.has("crew_state"))
 	active_delivery_run = DeliveryRunModelScript.bind_legacy_position(
@@ -15073,6 +15114,7 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 	_initialize_grand_casino_living_floor()
 	if not frame_boundary.is_null():
 		await frame_boundary
+	_migrate_first_night_crystal_ball()
 	await _reconcile_current_environment_object_manifest_in_steps(true, frame_boundary)
 	if saved_run_status != RUN_STATUS_ENDED and saved_run_status != RUN_STATUS_FAILED:
 		_evaluate_immediate_terminal_state(pending_paid_game)

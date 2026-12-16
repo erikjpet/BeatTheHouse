@@ -59,6 +59,7 @@ var booster_collection: OptionButton
 var add_booster_box: Button
 var developer_placement_mode: CheckBox
 var developer_slot_placement_mode: CheckBox
+var crystal_ball_debug: CheckBox
 var alternate_item_icons: CheckBox
 var body_scroll: ScrollContainer
 var back_button: Button
@@ -183,6 +184,8 @@ func _build() -> void:
 	developer_slot_placement_mode = _check(box, "Environment slot placement mode")
 	developer_slot_placement_mode.tooltip_text = "Show, filter, and move fixed, event, scenario, and exit slots, including empty slots."
 	developer_slot_placement_mode.toggled.connect(_on_developer_slot_placement_mode)
+	crystal_ball_debug = _check(box, "Crystal Ball debug")
+	crystal_ball_debug.toggled.connect(func(enabled: bool): draft.crystal_ball_debug = enabled)
 	game_library = _button("Game Library (Debug)")
 	game_library.tooltip_text = "Open the internal table-game practice library."
 	game_library.pressed.connect(game_library_requested.emit)
@@ -442,7 +445,8 @@ func _sync() -> void:
 	alternate_item_icons.button_pressed = draft.alternate_item_icons
 	developer_placement_mode.button_pressed = draft.developer_placement_mode
 	developer_slot_placement_mode.button_pressed = draft.developer_slot_placement_mode
-	for check in [vsync, audio_calm, play_on_small_screen, coach_tips, object_labels_and_borders, high_contrast, reduce_motion, alternate_item_icons, developer_placement_mode, developer_slot_placement_mode]:
+	crystal_ball_debug.button_pressed = draft.crystal_ball_debug
+	for check in [vsync, audio_calm, play_on_small_screen, coach_tips, object_labels_and_borders, high_contrast, reduce_motion, alternate_item_icons, developer_placement_mode, developer_slot_placement_mode, crystal_ball_debug]:
 		_update_check_label(check, check.button_pressed)
 	_labels()
 	_apply_accessibility_settings()

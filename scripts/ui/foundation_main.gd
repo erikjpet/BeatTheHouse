@@ -790,6 +790,13 @@ var interactable_object_view_cache_valid := false
 var interactable_object_view_cache_key := ""
 var run_hud_panel: Panel
 var structured_hud
+const CrystalBallServiceScript := preload("res://scripts/core/crystal_ball/crystal_ball_service.gd")
+const CrystalBallRevealScript := preload("res://scripts/ui/crystal_ball_reveal.gd")
+var crystal_ball_service: RefCounted
+var _crystal_ball_presented_tip := false
+const PAR_READING_EVENT_ID := "par_reading:response"
+var _par_reading: Dictionary = {}
+var crystal_ball_reveal: Control
 var heat_gain_feedback_overlay
 var environment_header
 var cheat_dock
@@ -1005,6 +1012,7 @@ func _advance_run_game_clock(delta: float) -> void:
 	var previous_room_revision := run_state.room_presentation_revision()
 	var next_supply_check := int(scratch_machine.get("next_restock_absolute_minute", -1))
 	var watching_from_floor := current_screen == SCREEN_ENVIRONMENT and next_supply_check > run_state.game_clock_minutes
+	var previous_ball_bucket := CrystalBallServiceScript.clock_bucket(run_state.game_clock_minutes)
 	var clock_result := run_state.advance_game_clock_minutes(elapsed_minutes)
 	if not bool(clock_result.get("ok", false)):
 		if room_refresh_needed:
@@ -1014,6 +1022,8 @@ func _advance_run_game_clock(delta: float) -> void:
 	if watching_from_floor and run_state.game_clock_minutes >= next_supply_check:
 		var cabinet := _game_module_for_id("scratch_tickets")
 		_show_message("Ticket machine · " + str(cabinet.call("restock_notice", run_state, run_state.current_environment)))
+	if CrystalBallServiceScript.clock_bucket(run_state.game_clock_minutes) != previous_ball_bucket:
+		_request_crystal_ball_refresh()
 	environment_clock_fractional_minutes -= float(elapsed_minutes)
 	for node: Dictionary in run_state.world_map.get("nodes", []):
 		var stored: Dictionary = node.get("environment", {})
@@ -1115,6 +1125,11 @@ func _advance_environment_turns_checked(amount: int = 1, debug_timing: Dictionar
 
 
 func _input(event: InputEvent) -> void:
+	if crystal_ball_reveal != null and crystal_ball_reveal.is_open():
+		if event.is_action_pressed("ui_cancel"):
+			crystal_ball_reveal.close()
+			get_viewport().set_input_as_handled()
+		return
 	if loss_closeout != null and loss_closeout.is_visible_in_tree():
 		get_viewport().set_input_as_handled()
 		loss_closeout.handle_input(event)
@@ -3854,6 +3869,7 @@ func _advance_alcohol_absorption() -> void:
 
 
 func _refresh_runtime_environment_views() -> void:
+	_request_crystal_ball_refresh()
 	_evaluate_run_terminal_state()
 	_prepare_room_presentation_at_boundary()
 	_refresh_world_header()
@@ -4840,6 +4856,10 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 func _on_talk_dock_choice_requested(event_id: String, choice_id: String) -> void:
 	if run_state == null or talk_dock == null or str(talk_dock.entry.get("event_id", "")) != event_id:
 		return
+	if event_id == PAR_READING_EVENT_ID:
+		_par_reading.clear()
+		_refresh_talk_dock()
+		return
 	if choice_id == TalkDock.NEUTRAL_CLOSE_CHOICE_ID \
 			or event_id == "chain06_cass_first_contact" and choice_id == "keep_counting":
 		_close_talk_without_effect(event_id)
@@ -5611,6 +5631,15 @@ func _refresh_talk_dock() -> void:
 		return
 	if not suppress_completed_tutorial_acknowledgement_clear:
 		_clear_completed_tutorial_action_acknowledgements()
+	if not _par_reading.is_empty():
+		if _par_reading.get("run") == run_state and _par_reading.get("room") == run_state.current_world_node_id():
+			talk_dock.set_entry(
+				{"event_id": PAR_READING_EVENT_ID, "speaker": _par_reading.speaker},
+				{"summary": _par_reading.text, "choices": [{"id": "continue", "label": "Continue", "enabled": true}]},
+				1
+			)
+			return
+		_par_reading.clear()
 	var entry := run_state.next_pending_talk_event()
 	if entry.get("event_id", "") == "vince_swap_offer" and entry.context.get("page", "") == "receipt" \
 			and ticket_desk != null and ticket_desk.purchase_delivered(run_state, entry.context):
@@ -7077,6 +7106,10 @@ func _use_global_active_item(item_id: String, detail: Dictionary) -> bool:
 	if message.is_empty():
 		var messages := JsonCoerceScript._copy_array(result.get("messages", result.get("deltas", {}).get("messages", [])))
 		message = str(messages[0]) if not messages.is_empty() else "%s used." % display_name
+	if bool(item_effect.effect_data().get("crystal_hint", false)):
+		_request_crystal_ball_refresh()
+		if crystal_ball_service != null:
+			message = str(crystal_ball_service.refresh_now().get("cookie", message))
 	_show_message(message)
 	_set_current_screen(SCREEN_RESULT)
 	_advance_alcohol_absorption()
@@ -11647,6 +11680,8 @@ func _build_talk_dock() -> void:
 
 
 func _on_talk_dock_conversation_active_changed(active: bool) -> void:
+	if crystal_ball_reveal != null:
+		_request_crystal_ball_refresh.call_deferred()
 	_sync_simulation_pause_owners()
 	_sync_coach_panel_for_talk_dock()
 
@@ -11722,7 +11757,120 @@ func _build_item_found_popup() -> void:
 	add_child(item_found_popup)
 
 
+func _crystal_ball_session_active(run: RunState) -> bool:
+	return run != null and run == run_state and not run.is_terminal() and not _is_meta_session() and current_screen != SCREEN_START
+
+
+func _request_crystal_ball_refresh() -> void:
+	if crystal_ball_reveal == null:
+		return
+	if not _crystal_ball_session_active(run_state):
+		crystal_ball_service = null
+		_crystal_ball_presented_tip = false
+		_par_reading.clear()
+		_render_crystal_ball_chip()
+		return
+	if crystal_ball_service == null or not crystal_ball_service.owns(run_state):
+		crystal_ball_service = CrystalBallServiceScript.new(self, run_state)
+		crystal_ball_service.tip_changed.connect(_on_crystal_ball_tip_changed)
+		_crystal_ball_presented_tip = false
+	_render_crystal_ball_chip()
+	crystal_ball_service.request_refresh()
+
+
+func _crystal_ball_surface_stamp() -> Array:
+	var phase := str(game_surface_canvas.view_data.get("phase", "")) if current_screen == SCREEN_GAME and is_instance_valid(game_surface_canvas) else ""
+	var mid_game := current_screen == SCREEN_GAME and _current_wager_activity_incomplete()
+	var talk_id := str(talk_dock.entry.get("event_id", "")) if talk_dock != null and talk_dock.conversation_active else ""
+	return [current_screen, mid_game, phase, _world_map_overlay_is_visible(), _run_inventory_popup_is_visible(),
+		str(pending_event_choice_popup_snapshot.get("event_id", pending_event_choice_popup_snapshot.get("offer_id", pending_event_choice_popup_snapshot.get("popup_type", "")))), talk_id, travel_choice_cache_key]
+
+
+func _crystal_ball_step() -> String:
+	if crystal_ball_service == null or not crystal_ball_service.owns(run_state):
+		return ""
+	return str(crystal_ball_service.current().get("step_hud", ""))
+
+
+func _crystal_ball_can_gaze() -> bool:
+	return _crystal_ball_session_active(run_state) and run_state.carries_item("crystal_ball") \
+		and current_screen in [SCREEN_ENVIRONMENT, SCREEN_RESULT, SCREEN_GAME] \
+		and not _modal_contract_blocks_player_input()
+
+
+func _render_crystal_ball_chip() -> void:
+	if structured_hud == null or structured_hud.crystal_ball_chip == null:
+		return
+	var chip = structured_hud.crystal_ball_chip
+	var carried := _crystal_ball_session_active(run_state) and run_state.carries_item("crystal_ball")
+	chip.visible = carried
+	chip.disabled = not carried or not _crystal_ball_can_gaze()
+	chip.set_reduce_motion(_reduce_motion_enabled())
+	var hud_config: Dictionary = CrystalBallServiceScript.data("config").get("hud", {})
+	var visible_width := minf(size.x, get_window().size.x)
+	chip.set_icon_only(visible_width < float(hud_config.get("icon_only_below_width", 520)))
+	if crystal_ball_reveal.is_open() and (not carried or travel_presentation_active or travel_transition_active or _event_choice_popup_is_visible()):
+		crystal_ball_reveal.close()
+
+
+func _on_crystal_ball_tip_changed(lines: Dictionary) -> void:
+	var hud_config: Dictionary = CrystalBallServiceScript.data("config").get("hud", {})
+	var coach_visible: bool = coach_overlay != null and coach_overlay.visible
+	structured_hud.crystal_ball_chip.set_tip(str(lines.step_hud), _crystal_ball_presented_tip and not coach_visible and bool(hud_config.get("pulse_on_change", true)))
+	_crystal_ball_presented_tip = true
+	if objective_label != null and FoundationHudViewModelScript != null:
+		objective_label.text = str(_run_status_hud_model().get("objective_text", ""))
+	if crystal_ball_reveal.is_open():
+		crystal_ball_reveal.update_model(_crystal_ball_reveal_model(lines))
+
+
+func _crystal_ball_reveal_model(lines: Dictionary) -> Dictionary:
+	var model := {"ball_text": lines.get("ball", ""), "rows": lines.get("rows", [])}
+	if user_settings != null and user_settings.crystal_ball_debug:
+		model["debug"] = "Goal: %s %s\nDecision: %s %s\nMemory: %s" % [
+			lines.get("goal", ""), lines.get("scores", {}), lines.get("intent", ""),
+			lines.get("command", ""), run_state.crystal_ball_memory.keys()]
+	return model
+
+
+func _gaze_at_inventory_ball(item_id: String) -> void:
+	if item_id == "crystal_ball":
+		close_run_inventory()
+		_open_crystal_ball()
+
+
+func _open_crystal_ball() -> void:
+	if not _crystal_ball_can_gaze() or _guard_player_input_route(true, "crystal_ball", false):
+		return
+	if coach_overlay != null and coach_overlay.visible and not coach_overlay.active_lesson_id().is_empty() \
+			and coach_overlay.active_lesson_id() != "tutorial_crystal_ball_intro" and run_state.is_tutorial_run():
+		return
+	_request_crystal_ball_refresh()
+	if coach_overlay != null:
+		coach_overlay.notify_action("crystal_ball")
+	var lines: Dictionary = crystal_ball_service.refresh_now()
+	if not lines.is_empty():
+		if coach_overlay != null:
+			coach_overlay.set_presentation_suspended(true)
+		crystal_ball_reveal.open(_crystal_ball_reveal_model(lines), _reduce_motion_enabled())
+
+
+func _on_crystal_ball_closed() -> void:
+	if coach_overlay != null:
+		coach_overlay.set_presentation_suspended(false)
+	if environment_canvas != null and environment_canvas.is_visible_in_tree():
+		environment_canvas.grab_focus()
+	_refresh_coach_at_boundary()
+
+
 func _build_coach_overlay() -> void:
+	crystal_ball_reveal = CrystalBallRevealScript.new()
+	add_child(crystal_ball_reveal)
+	crystal_ball_reveal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	crystal_ball_reveal.configure(CrystalBallServiceScript.data("config").get("reveal", {}))
+	crystal_ball_reveal.closed.connect(_on_crystal_ball_closed)
+	get_window().size_changed.connect(_render_crystal_ball_chip)
+	structured_hud.crystal_ball_chip.pressed.connect(_on_portrait_hud_button_pressed.bind(_open_crystal_ball))
 	coach_overlay = CoachOverlayScript.new()
 	coach_overlay.lesson_seen.connect(Callable(self, "_on_coach_lesson_seen"))
 	coach_overlay.lesson_completed.connect(Callable(self, "_on_coach_lesson_completed"))
@@ -11763,6 +11911,7 @@ func _build_run_inventory_overlay() -> void:
 	run_inventory_screen.scratch_requested.connect(func(merchant: bool):
 		if ticket_desk != null: ticket_desk.open_inventory(merchant))
 	run_inventory_screen.close_requested.connect(Callable(self, "close_run_inventory"))
+	run_inventory_screen.gaze_requested.connect(_gaze_at_inventory_ball)
 	run_inventory_screen.item_selected.connect(Callable(self, "_on_run_inventory_screen_item_selected"))
 	run_inventory_screen.set_active_requested.connect(Callable(self, "select_active_inventory_item"))
 	run_inventory_screen.sell_requested.connect(Callable(self, "sell_inventory_item"))
@@ -13628,6 +13777,7 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 		return
 	if scratch_queue_update.is_empty():
 		_invalidate_run_screen_layout()
+	_request_crystal_ball_refresh()
 	var has_run := run_state != null
 	if not has_run or current_screen == SCREEN_START:
 		_clear_run_guidance_for_start_screen()
@@ -13809,6 +13959,7 @@ func _refresh_after_game_selection() -> void:
 
 
 func _refresh_after_embedded_game_action(embeds_result_feedback: bool = false, action_boundary_preflight_complete: bool = false) -> void:
+	_request_crystal_ball_refresh()
 	if run_state == null or current_screen != SCREEN_GAME or current_game == null:
 		_refresh()
 		return
@@ -14245,6 +14396,7 @@ func _set_current_screen(screen_id: String) -> void:
 			machine["line"] = ""
 	current_screen = screen_id
 	if previous_screen != screen_id:
+		_request_crystal_ball_refresh()
 		_invalidate_run_screen_layout()
 	if screen_id == SCREEN_START and previous_screen != SCREEN_START:
 		_refresh_menu_seed_text()
@@ -16572,6 +16724,7 @@ func _present_event_choice_popup() -> void:
 	event_choice_popup_scroll.follow_focus = showdown
 	event_choice_popup_summary_label.custom_minimum_size.y = 66.0 if showdown else EVENT_CHOICE_SUMMARY_MIN_HEIGHT
 	event_choice_popup_overlay.visible = true
+	_request_crystal_ball_refresh()
 	event_choice_popup_overlay.move_to_front()
 	if summons:
 		_focus_first_event_choice()
@@ -17348,10 +17501,17 @@ func _review_character_offer(offer_id: String) -> bool:
 		_refresh()
 		return false
 	var summary := str(route_preview.get("summary", offer.get("summary", "")))
+	var dialogue := str(offer.get("dialogue", ""))
+	if bool(offer.get("crystal_reading", false)):
+		var speaker := {"character_id": str(offer.get("character_id", ""))}
+		var greeting := str(_resolve_character_speaker(speaker, offer_id + ":greeting", "greeting").get("voice_line", ""))
+		dialogue = str(_resolve_character_speaker(speaker, offer_id, "offer").get("voice_line", dialogue))
+		if not greeting.is_empty():
+			dialogue = "%s %s" % [greeting, dialogue]
 	var token := JsonCoerceScript._copy_dict(offer.get("token", {}))
 	pending_event_choice_popup_snapshot = {
 		"popup_type": "character_offer", "offer_id": offer_id, "token": token,
-		"blocking": true, "dismissible": false, "dialogue": str(offer.get("dialogue", "")),
+		"blocking": true, "dismissible": false, "dialogue": dialogue,
 		"summary": summary, "route_preview": route_preview,
 		"choices": [{"id": "accept", "label": str(offer.get("accept_label", "Accept"))}, {"id": "decline", "label": str(offer.get("decline_label", "No, thanks"))}],
 	}
@@ -17360,7 +17520,7 @@ func _review_character_offer(offer_id: String) -> bool:
 	if event_choice_popup_title_label != null:
 		event_choice_popup_title_label.text = str(offer.get("label", "Offer"))
 	if event_choice_popup_summary_label != null:
-		event_choice_popup_summary_label.text = str(offer.get("dialogue", ""))
+		event_choice_popup_summary_label.text = dialogue
 	_clear_event_choice_popup_choices()
 	_add_wager_confirmation_card(str(offer.get("accept_label", "Accept")), summary, "", Callable(self, "_resolve_character_offer_response").bind(offer_id, token, true), true, [], "", "accept", true)
 	_add_wager_confirmation_card(str(offer.get("decline_label", "No, thanks")), "No cost, time, or penalty.", "", Callable(self, "_resolve_character_offer_response").bind(offer_id, token, false), false)
@@ -17429,11 +17589,29 @@ func _resolve_character_offer_response(offer_id: String, token: Dictionary, acce
 		if not bool(travel.get("ok", false)):
 			return _character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
 		return travel
+	if bool(offer.get("crystal_reading", false)) and accept:
+		_request_crystal_ball_refresh()
+		if crystal_ball_service != null:
+			token = token.duplicate()
+			token["crystal_reading_text"] = str(crystal_ball_service.refresh_now().get("teller", ""))
 	var result := CharacterOfferModelScript.resolve(run_state, library, offer_id, token, accept)
 	_hide_event_choice_popup()
 	var messages := JsonCoerceScript._copy_array(result.get("messages", []))
 	var errors := JsonCoerceScript._copy_array(result.get("errors", []))
-	_show_message(str(result.get("message", " ".join(messages if not messages.is_empty() else errors))))
+	var response := str(result.get("message", " ".join(messages if not messages.is_empty() else errors)))
+	if bool(offer.get("crystal_reading", false)) and bool(result.get("ok", false)):
+		if not accept:
+			var speaker := {"character_id": str(offer.get("character_id", ""))}
+			response = str(_resolve_character_speaker(speaker, offer_id + ":decline", "decline").get("voice_line", response))
+		_par_reading = {
+			"run": run_state, "room": run_state.current_world_node_id(), "text": response,
+			"speaker": _resolve_character_speaker({
+				"character_id": str(offer.get("character_id", "")),
+				"name": "Par", "role": "Fortune Teller", "presentation": "animated_character_model",
+			}, offer_id),
+		}
+		response = "Par: %s" % response
+	_show_message(response)
 	if bool(result.get("ok", false)):
 		last_hook_result = result.duplicate(true)
 		_apply_closing_time_clock_boundary()
@@ -22713,6 +22891,7 @@ func _run_status_hud_model() -> Dictionary:
 		"demo_objective": objective,
 		"pit_boss_watch": _pit_boss_watch_status(),
 		"next_for_state": _next_objective_option_for_state(state, objective),
+		"crystal_ball_step": _crystal_ball_step(),
 		"recent_result": recent_result,
 		"bankroll_delta": _visible_recent_bankroll_delta(int(recent_result.get("bankroll_delta", deltas.get("bankroll_delta", 0)))),
 		"debt_items": _debt_view_list(),
@@ -24405,6 +24584,7 @@ func _hide_event_choice_popup(clear_snapshot: bool = true) -> void:
 	if clear_snapshot:
 		pending_event_choice_popup_snapshot = {}
 	_clear_pending_wager_confirmation()
+	_request_crystal_ball_refresh()
 	call_deferred("_restore_event_choice_popup_focus")
 
 
@@ -25474,6 +25654,8 @@ func _refresh_coach_at_boundary_if_current(expected_generation: int) -> void:
 
 
 func _refresh_coach_at_boundary(surface_transition_wait_satisfied: bool = false) -> void:
+	if crystal_ball_reveal != null and crystal_ball_reveal.is_open():
+		return
 	if _crt_practice_active():
 		if coach_overlay != null:
 			coach_overlay.suspend()
@@ -25843,23 +26025,35 @@ func _game_surface_talk_protected_rects() -> Array:
 	return protected
 
 
-func _coach_context_snapshot() -> Dictionary:
+func _coach_context_snapshot(include_anchors := true) -> Dictionary:
 	var environment := run_state.current_environment if run_state != null else {}
 	var archetype_id := str(environment.get("archetype_id", ""))
 	var archetype := library.environment_archetype(archetype_id) if library != null else {}
 	var objective := run_state.demo_objective_status() if run_state != null else {}
-	var starter_card_count := _starter_card_count()
+	var starter_card_count := _starter_card_count() if include_anchors else 0
 	var result_type := str(last_item_result.get("type", ""))
 	if result_type.is_empty():
 		result_type = str(last_hook_result.get("type", last_game_result.get("type", "")))
 	var last_action_id := str(last_item_result.get("action_id", ""))
 	if last_action_id.is_empty():
 		last_action_id = str(last_hook_result.get("action_id", last_game_result.get("action_id", "")))
-	var tutorial_flags := run_state.narrative_flags if run_state != null else {}
+	var tutorial_flags := run_state.narrative_flags.duplicate(true) if run_state != null else {}
+	var completed := JsonCoerceScript._copy_dict(tutorial_flags.get("tutorial_lessons_completed", {}))
+	for lesson_id in [
+		"tutorial_apartment_xray", "tutorial_crystal_ball_intro", "tutorial_travel_corner",
+		"tutorial_family_debt", "tutorial_gas_redeem", "tutorial_underground_table",
+		"tutorial_blackjack_clean_finish", "tutorial_blackjack_peek_finish", "tutorial_host_entry",
+		"tutorial_buy_cage_chips", "tutorial_earn_bronze", "tutorial_claim_bronze",
+	]:
+		completed.get_or_add(lesson_id, false)
+	tutorial_flags["tutorial_lessons_completed"] = completed
+	tutorial_flags.get_or_add("grand_casino_invite", false)
+	tutorial_flags.get_or_add("grand_casino_entry_environment_id", "")
+	tutorial_flags.get_or_add("grand_casino_showdown_success", false)
 	var game_coach_state: Dictionary = {}
-	if current_game != null and run_state != null:
+	if include_anchors and current_game != null and run_state != null:
 		game_coach_state = current_game.coach_state(run_state, run_state.current_environment, _current_game_surface_ui_state())
-	elif run_state != null and run_state.is_tutorial_run() and _coach_visible_surface_screen() == SCREEN_ENVIRONMENT:
+	elif include_anchors and run_state != null and run_state.is_tutorial_run() and _coach_visible_surface_screen() == SCREEN_ENVIRONMENT:
 		for game_id in environment.get("game_ids", []):
 			var receipt_game := _game_module_for_id(str(game_id))
 			if receipt_game != null:
@@ -25873,6 +26067,11 @@ func _coach_context_snapshot() -> Dictionary:
 			"challenge_id": str(run_state.challenge_config.get("id", "")) if run_state != null else "",
 			"tutorial": run_state.is_tutorial_run() if run_state != null else false,
 			"heat": run_state.suspicion_level() if run_state != null else 0,
+			"cash": run_state.bankroll if run_state != null else 0,
+			"drunk": run_state.drunk_level if run_state != null else 0,
+			"crew_heist_status": str(run_state.crew_heist_state.get("status", "locked")) if run_state != null else "locked",
+			"showdown_ready": bool(objective.get("showdown_ready", false)),
+			"objective_complete": bool(objective.get("complete", false)),
 			"inventory_count": run_state.inventory.size() if run_state != null else 0,
 			"has_instant_coffee": _tutorial_inventory_predicate("has_instant_coffee"),
 			"has_ledger_pencil": _tutorial_inventory_predicate("has_ledger_pencil"),
@@ -25889,10 +26088,11 @@ func _coach_context_snapshot() -> Dictionary:
 			"high_roller_ready": bool(objective.get("high_roller_ready", false)),
 			"showdown_pending": bool(objective.get("showdown_pending", false)),
 			"showdown_active": bool(objective.get("showdown_active", false)),
-			"available_cheat_actions": _coach_available_cheat_action_count(),
-			"flags": tutorial_flags.duplicate(true),
+			"available_cheat_actions": _coach_available_cheat_action_count() if include_anchors else 0,
+			"flags": tutorial_flags,
 		},
 		"game": game_coach_state,
+		"ball": crystal_ball_service.checklist_context() if crystal_ball_service != null and crystal_ball_service.owns(run_state) else {},
 		"ui": {
 			"pawn_counter_open": _run_inventory_popup_is_visible() and run_inventory_popup_mode == "pawn_counter",
 			"world_map_open": _world_map_overlay_is_visible(),
@@ -25904,7 +26104,7 @@ func _coach_context_snapshot() -> Dictionary:
 		},
 		"action": {"last_result_type": result_type, "last_action_id": last_action_id},
 		"viewport_rect": Rect2(Vector2.ZERO, size),
-		"anchor_rects": _coach_anchor_rects(game_coach_state),
+		"anchor_rects": _coach_anchor_rects(game_coach_state) if include_anchors else {},
 		"reduce_motion": _reduce_motion_enabled(),
 		"small_screen": _small_screen_enabled(),
 	}
@@ -25948,6 +26148,7 @@ func _coach_anchor_rects(game_coach_state: Dictionary = {}) -> Dictionary:
 	_coach_store_structured_hud_rect(hud, "heat")
 	_coach_store_structured_hud_rect(hud, "debt")
 	_coach_store_structured_hud_rect(hud, "clock")
+	_coach_store_structured_hud_rect(hud, "crystal_ball")
 	_coach_store_structured_hud_rect(hud, "chips")
 	_coach_store_control_rect(hud, "objective", objective_label)
 	_coach_store_control_rect(hud, "inventory", top_inventory_button)

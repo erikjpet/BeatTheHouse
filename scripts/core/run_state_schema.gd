@@ -52,6 +52,7 @@ const FIELDS := [
 	{"key": "travel_journey_receipt", "transform": "frozen_travel_receipt"},
 	{"key": "unlocked_travel"},
 	{"key": "narrative_flags"},
+	{"key": "crystal_ball_memory"},
 	{"key": "story_flags"},
 	{"key": "story_log"},
 	{"key": "story_log_archive_count", "transform": "exact_integer"},

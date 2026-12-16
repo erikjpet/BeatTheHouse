@@ -358,6 +358,12 @@ static func _attach_character_offers(host: Variant, records: Array) -> Array:
 				or not bool(record.get("visible", true)) \
 				or str(record.get("presentation_mode", "room")) != "room":
 			continue
+		if str(record.get("manifest_presentation_id", "")) == "character:par":
+			record = record.duplicate(false)
+			record["character_actor"] = host._resolve_character_speaker(
+				{"character_id": "par", "presentation": "animated_character_model"}, "beach:fortune_teller", "greeting"
+			)
+			result[index] = record
 		var offer: Dictionary = CharacterOfferModelScript.prepared_view_for_host(host.run_state, host.library, record, offer_eligibility)
 		if offer.is_empty():
 			continue

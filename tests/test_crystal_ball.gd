@@ -1,0 +1,179 @@
+extends SceneTree
+
+const MAIN := preload("res://scenes/main.tscn")
+const Ball := preload("res://scripts/core/crystal_ball/crystal_ball_service.gd")
+const Decision := preload("res://scripts/core/run_solver/decision.gd")
+const Checklist := preload("res://scripts/core/crystal_ball/crystal_ball_checklist.gd")
+const Offer := preload("res://scripts/core/character_offer_model.gd")
+const PullTabs := preload("res://scripts/games/pull_tabs.gd")
+const Reveal := preload("res://scripts/ui/crystal_ball_reveal.gd")
+
+var failures: Array[String] = []
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var app = MAIN.instantiate()
+	root.add_child(app)
+	app.continuous_environment_clock_enabled = false
+	app.user_settings.reduce_motion = true
+	app.user_settings.coach_tips_enabled = false
+	if _check(app.start_foundation_run("CRYSTAL-BALL", {}, false), "Ordinary start failed."):
+		await _ordinary(app)
+	await _first_night(app)
+	await process_frame
+	app.pending_autosave = false
+	app.save_service.wait_for_async_save()
+	app.free()
+	for failure in failures:
+		push_error(failure)
+	quit(0 if failures.is_empty() else 1)
+
+
+func _ordinary(app) -> void:
+	var run: RunState = app.run_state
+	_check(run.carries_item("crystal_ball"), "Ordinary home start did not grant the ball.")
+	var lines: Dictionary = app.crystal_ball_service.refresh_now()
+	if not _check(not lines.get("step_hud", "").is_empty(), "The service published no step."):
+		return
+	print("Crystal Ball initial compute: ", app.crystal_ball_service.last_compute_usec, " µs")
+	_check(app._run_status_hud_model().objective_guidance.text == lines.step_hud, "The carried step did not replace objective guidance.")
+	_check_data(app._coach_context_snapshot(false))
+	_check_checklist(app._coach_context_snapshot(false))
+	_check_reveal_curves(app.crystal_ball_reveal)
+	app._open_crystal_ball()
+	var reveal: Dictionary = app.crystal_ball_reveal.current_snapshot()
+	_check(reveal.open and reveal.phase == "idle" and reveal.rows.size() == lines.rows.size(), "Gaze did not open the reduced-motion checklist.")
+	app.crystal_ball_reveal.close()
+	await app.crystal_ball_reveal.closed
+	_check(not app.crystal_ball_reveal.current_snapshot().open, "Closing left the reveal open.")
+	var restored := RunState.new()
+	var saved := run.to_save_snapshot()
+	restored.from_dict(saved)
+	_check(restored.crystal_ball_memory == run.crystal_ball_memory, "Save/load changed Crystal Ball memory.")
+	app.run_state = restored
+	app._request_crystal_ball_refresh()
+	var loaded: Dictionary = app.crystal_ball_service.refresh_now()
+	_check(loaded.get("rows", []) == lines.rows, "Continue changed the checklist.")
+	app.run_state = run
+	run.remove_item("crystal_ball")
+	app._request_crystal_ball_refresh()
+	_check(app._run_status_hud_model().objective_guidance.text != lines.step_hud, "An uncarried ball still owns HUD guidance.")
+	run.add_item("fortune_cookie")
+	_check(app._use_global_active_item("fortune_cookie", {}) and not run.carries_item("fortune_cookie") and not app.message_label.text.is_empty(), "The cookie did not spend itself and show a fortune.")
+	app.back_to_environment()
+	var trip: Dictionary = app.generator.travel_environment_result(run, "beach", true)
+	if not _check(bool(trip.get("ok", false)), "Could not reach Par's beach room: %s" % str(trip.get("errors", []))):
+		return
+	var offer := Offer.view(run, app.library, "par_reading")
+	if _check(not offer.is_empty() and app._review_character_offer("par_reading"), "Par's reading was unavailable without the ball."):
+		var cash := run.bankroll
+		var minutes := run.game_clock_minutes
+		var expected: Dictionary = app.crystal_ball_service.refresh_now()
+		var response: Dictionary = app._resolve_character_offer_response("par_reading", offer.token, true)
+		_check(bool(response.get("ok", false)) and run.bankroll == cash - 5 and run.game_clock_minutes == minutes + 10, "Par charged the wrong resources.")
+		_check(response.get("message") == expected.get("teller"), "Par did not give the service's reading.")
+		_check(app.talk_dock.entry.get("event_id") == app.PAR_READING_EVENT_ID, "The paid reading did not open the talk dock.")
+		app._on_talk_dock_choice_requested(app.PAR_READING_EVENT_ID, "continue")
+
+
+func _first_night(app) -> void:
+	var config: Dictionary = app.library.challenge_config_for("tutorial_first_card", "CRYSTAL-FIRST-NIGHT")
+	if not _check(app.start_foundation_run("CRYSTAL-FIRST-NIGHT", config, false), "First Night did not start."):
+		return
+	var run: RunState = app.run_state
+	_check(not run.carries_item("crystal_ball") and not app._item_offer("crystal_ball").is_empty() and app._item_offer("xray_glasses").is_empty(), "First Night did not offer the ball in place of the glasses.")
+	var legacy := run.to_save_snapshot()
+	legacy.challenge_config = legacy.challenge_config.duplicate(true)
+	legacy.current_environment = legacy.current_environment.duplicate(true)
+	legacy.challenge_config.modifiers.erase("tutorial_pull_tab_reveal_item")
+	legacy.challenge_config.modifiers.tutorial_environment_overrides.apartment.home_profile.starting_item_pool = ["xray_glasses"]
+	for offer: Dictionary in legacy.current_environment.item_offers:
+		if offer.id == "crystal_ball":
+			offer.id = "xray_glasses"
+	var restored := RunState.new()
+	restored.from_dict(legacy)
+	_check(restored.tutorial_pull_tab_reveal_item() == "crystal_ball" and restored.current_environment.item_offers.any(
+		func(offer: Dictionary) -> bool: return offer.id == "crystal_ball"
+	), "Continue did not convert the legacy apartment pickup.")
+	if not _check(app.apply_item_offer("crystal_ball"), "First Night could not pick up the ball."):
+		return
+	run.narrative_flags["tutorial_lessons_completed"] = {
+		"tutorial_apartment_xray": true, "tutorial_inventory_xray": true,
+	}
+	app.user_settings.coach_tips_enabled = true
+	app._configure_coach_for_run()
+	app._refresh_coach_at_boundary()
+	if _check(app.coach_overlay.active_lesson_id() == "tutorial_crystal_ball_intro", "The Crystal Ball lesson did not follow inventory."):
+		var event_id := "tutorial_guide:tutorial_crystal_ball_intro"
+		app._on_talk_dock_choice_requested(event_id, "continue")
+		app._open_crystal_ball()
+		_check(bool(run.narrative_flags.tutorial_lessons_completed.get("tutorial_crystal_ball_intro", false)), "Gaze did not complete the introduction.")
+		if app.crystal_ball_reveal.is_open():
+			app.crystal_ball_reveal.close()
+			await app.crystal_ball_reveal.closed
+	var arrival: Dictionary = app.generator.travel_environment_result(run, "gas_station_casino", true)
+	if _check(bool(arrival.get("ok", false)), "Could not prepare First Night's Gas Station."):
+		var game = PullTabs.new()
+		game.setup(app.library.game("pull_tabs"), app.library)
+		var machine: Dictionary = game.generate_environment_state(run, run.current_environment, run.create_rng("crystal-pull-tabs"))
+		var marked: Dictionary = game._pull_tab_item_surface_state(machine, run)
+		_check(marked.xray_available and not marked.xray_target.is_empty(), "The carried ball did not mark the scripted pull tab.")
+		var ordinary := RunState.new()
+		ordinary.add_item("crystal_ball")
+		_check(not game._pull_tab_item_surface_state(machine, ordinary).xray_available, "The ordinary ball revealed a pull tab.")
+
+
+func _check_data(context: Dictionary) -> void:
+	for name in ["config", "milestones", "sources", "tips"]:
+		_check(not Ball.data(name).is_empty(), "Missing Crystal Ball data: %s" % name)
+	var tips: Dictionary = Ball.data("tips").intents
+	for intent in Decision.INTENTS:
+		var lines: Dictionary = tips.get(intent, {})
+		for field in ["hud", "ball", "teller", "cookie"]:
+			_check(not str(lines.get(field, "")).is_empty(), "%s lacks %s wording." % [intent, field])
+		_check(str(lines.get("hud", "")).length() <= 44 and str(lines.get("ball", "")).length() <= 30, "%s exceeds its wording caps." % intent)
+	for rows in Ball.data("milestones").values():
+		if not rows is Array:
+			continue
+		for row in rows:
+			for condition in ["done_when", "skip_when", "show_when"]:
+				for predicate in row.get(condition, []):
+					var value: Variant = context
+					for segment in str(predicate.path).split("."):
+						value = value.get(segment) if value is Dictionary else null
+					_check(value != null, "Unresolved milestone path: %s" % predicate.path)
+
+
+func _check_checklist(context: Dictionary) -> void:
+	var milestones := Ball.data("milestones")
+	context.run.grand_casino_chips = 10
+	context.run.heat = 90
+	var first := Checklist.build(milestones, "gold_card", context, Decision.make("", "steady"), "step", {})
+	_check(first.latched.has("gold.chips") and first.rows[0].state == "warn", "Checklist did not record chips or prioritize survival.")
+	context.run.grand_casino_chips = 0
+	var later := Checklist.build(milestones, "gold_card", context, Decision.make("", "steady"), "step", first.latched)
+	_check(later.latched.has("gold.chips"), "Checklist dropped a completed milestone.")
+
+
+func _check_reveal_curves(reveal) -> void:
+	var timeline: Dictionary = reveal.timeline
+	var before: float = timeline.shake_start - 1.0
+	var after: float = timeline.shake_end + 1.0
+	_check(Reveal.shake_at(before, timeline, reveal.shake_tuning).is_zero_approx(), "Shake is active outside its opening boundary.")
+	_check(Reveal.shake_at(after, timeline, reveal.shake_tuning).is_zero_approx(), "Shake is active after settling.")
+	_check(is_zero_approx(Reveal.rise_at(before, timeline)) and is_equal_approx(Reveal.rise_at(timeline.rise_end, timeline), 1.0), "Rise does not reach its endpoints.")
+	var previous := 0.0
+	for sample in range(21):
+		var angle := Reveal.mist_turns_at(timeline.glow_end * sample / 20.0, timeline, reveal.mist_tuning)
+		_check(angle >= previous, "Mist rotation reversed.")
+		previous = angle
+
+
+func _check(condition: bool, failure: String) -> bool:
+	if not condition:
+		failures.append(failure)
+	return condition
