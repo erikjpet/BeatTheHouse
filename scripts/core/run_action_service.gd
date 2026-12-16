@@ -2128,11 +2128,7 @@ func _jazz_service_status(service_id: String, definition: Dictionary, reserved_b
 		status["cost"] = 0
 	var musician_id := _jazz_musician_for_service(service_id)
 	var reward_claimed := bool(run_state.narrative_flags.get(_jazz_local_flag("reward_claimed"), false))
-	if service_id == JAZZ_TIP_JAR_SERVICE_ID and reward_claimed:
-		status["available"] = false
-		status["disabled_reason"] = "The trio has given all it can tonight."
-		status["availability_class"] = RunState.AVAILABILITY_TRANSIENT_BLOCKED
-	elif not musician_id.is_empty() and reward_claimed:
+	if reward_claimed and (service_id == JAZZ_TIP_JAR_SERVICE_ID or not musician_id.is_empty()):
 		status["available"] = false
 		status["disabled_reason"] = "The trio has given all it can tonight."
 		status["availability_class"] = RunState.AVAILABILITY_TRANSIENT_BLOCKED

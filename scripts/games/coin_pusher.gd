@@ -53,10 +53,6 @@ func setup(p_definition: Dictionary, p_library: ContentLibrary = null) -> void:
 	_tell_labels_cache.clear()
 
 
-func gameplay_model() -> String:
-	return GameModule.GAMEPLAY_MODEL_FULL_SIMULATION
-
-
 func defers_embedded_action_presentation_refresh(run_state: RunState, _environment: Dictionary) -> bool:
 	return run_state != null and not run_state.is_tutorial_run()
 
@@ -707,10 +703,10 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		var density := maxi(_cold_density(), int(machine.get("cold_quarters_density_armed", 0))) if bool(machine.get("cold_quarters_armed", false)) else 1
 		machine["cold_quarters_armed"] = false
 		machine["cold_quarters_density_armed"] = 0
-		var provenance := _drop_provenance(machine)
 		var requested_count := maxi(1, _stake / maxi(1, _drop_cost(environment)))
 		var nozzle_id := _selected_nozzle_id(machine, simulation)
-		var queued_count := CoinPusherLiveSessionScript.enqueue_drops(machine, {"nozzle_id": nozzle_id, "density": density, "provenance": provenance, "chain_depth": 0, "bonus_origin": false, "unit_cost": _drop_cost(environment)}, requested_count)
+		# Ridge value is sampled when the physical coin crosses the tray lip.
+		var queued_count := CoinPusherLiveSessionScript.enqueue_drops(machine, {"nozzle_id": nozzle_id, "density": density, "provenance": {}, "chain_depth": 0, "bonus_origin": false, "unit_cost": _drop_cost(environment)}, requested_count)
 		if queued_count > 0:
 			machine["paid_drop_pending"] = true
 			var settlement_session: Dictionary = machine.get("live_session", {}) if typeof(machine.get("live_session", {})) == TYPE_DICTIONARY else {}
@@ -1846,11 +1842,6 @@ func _jammed_holes(machine: Dictionary, simulation: Dictionary) -> Array:
 	return JackpotRidgeScript.jammed_holes(_variation_state(machine), CoinPusherSolverScript.body_views(simulation), _definition_for_machine(machine))
 
 
-func _drop_provenance(machine: Dictionary) -> Dictionary:
-	# Ridge value is sampled only when the physical coin crosses the tray lip.
-	return {}
-
-
 func _variation_motor_rate_fp(machine: Dictionary) -> int:
 	if str(machine.get("variation_id", "quarter_falls")) != "jackpot_ridge":
 		return CoinPusherSolverScript.FP
@@ -2057,7 +2048,7 @@ func _consume_physics_events(run_state: RunState, machine: Dictionary, events: A
 				var award_count := clampi(int(reward.get("count", 0)), 0, maxi(0, int(apparatus.get("chain_coin_cap", 60))))
 				var nozzle_id := str(provenance.get("source_nozzle_id", _selected_nozzle_id(machine, _simulation(machine))))
 				if depth < depth_cap and award_count > 0:
-					CoinPusherLiveSessionScript.enqueue_drops(machine, {"nozzle_id": nozzle_id, "density": 1, "provenance": _drop_provenance(machine), "chain_depth": depth + 1, "parent_body_id": str(event.get("body_id", "")), "bonus_origin": true}, award_count)
+					CoinPusherLiveSessionScript.enqueue_drops(machine, {"nozzle_id": nozzle_id, "density": 1, "provenance": {}, "chain_depth": depth + 1, "parent_body_id": str(event.get("body_id", "")), "bonus_origin": true}, award_count)
 			continue
 		# Count explicit tray and gutter events.
 		if event_kind != "tray" and event_kind != "gutter":

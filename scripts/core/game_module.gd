@@ -10,8 +10,6 @@ const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 const RESULT_CONTINUE := "continue"
 const RESULT_ENDED := "ended"
-const GAMEPLAY_MODEL_GENERIC_ODDS := "generic_odds"
-const GAMEPLAY_MODEL_FULL_SIMULATION := "full_simulation"
 const TABLE_ROUND_START_DELAY_MSEC := 20000
 const TABLE_ROUND_WARNING_MSEC := 5000
 const APPLIED_CURRENCY_SETTLEMENT_SCHEMA := "bth.applied_currency_settlement/v1"
@@ -83,13 +81,6 @@ func set_transient_state_key_context(state_key: String) -> void:
 
 func transient_state_key_context() -> String:
 	return _transient_state_key_context
-
-
-func gameplay_model() -> String:
-	if bool(definition.get("full_simulation", false)):
-		return GAMEPLAY_MODEL_FULL_SIMULATION
-	var model := str(definition.get("gameplay_model", GAMEPLAY_MODEL_GENERIC_ODDS))
-	return GAMEPLAY_MODEL_FULL_SIMULATION if model == GAMEPLAY_MODEL_FULL_SIMULATION else GAMEPLAY_MODEL_GENERIC_ODDS
 
 
 func sealed_action_authority_script() -> Script:

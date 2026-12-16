@@ -1,7 +1,6 @@
 extends Node3D
 
 var bodies := {}
-var walk_head: MeshInstance3D
 var mode := ""
 
 
@@ -23,7 +22,7 @@ func _ready() -> void:
 		body.visible = false
 		if kind == "walk":
 			_box(body,Vector3(0,1.1,0),Vector3(.9,1.5,.7),Color("#4cebe0"))
-			walk_head = _box(body,Vector3(0,2.3,0),Vector3(.66,.68,.62),Color("#ffe0b1"))
+			_box(body,Vector3(0,2.3,0),Vector3(.66,.68,.62),Color("#ffe0b1"))
 		else:
 			var bus: bool = kind == "bus"
 			var length := 8.2 if bus else 4.1
@@ -38,7 +37,7 @@ func _ready() -> void:
 					_box(body,Vector3(side*width*.49,.48,length*axle),Vector3(.23,.68,.7),Color("#24263b"))
 
 
-func _box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color) -> MeshInstance3D:
+func _box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color) -> void:
 	var result := MeshInstance3D.new()
 	var shape := BoxMesh.new()
 	shape.size = dimensions
@@ -48,7 +47,6 @@ func _box(parent: Node3D, at: Vector3, dimensions: Vector3, color: Color) -> Mes
 	result.mesh = shape
 	parent.add_child(result)
 	result.position = at
-	return result
 
 
 func move_to(point: Vector3, ahead: Vector3, kind: String, distance: float) -> void:

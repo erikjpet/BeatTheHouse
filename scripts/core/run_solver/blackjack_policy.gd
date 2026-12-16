@@ -135,6 +135,11 @@ static func _wager_target(minimum: int, maximum: int, liquidity: int, progress: 
 		var needed_per_hand := ceili(float(net_remaining) / float(hands_remaining))
 		var own_funds := liquidity - int(progress.get("marker_balance", 0))
 		var liquidity_cap := maxi(minimum, floori(float(own_funds) / 8.0))
+		if int(progress.get("settled_hands", 0)) >= 12 and segment_net < 0:
+			# A long drawdown can recover in a few wins when the runner still has its own reserve.
+			var recovery_target := mini(int(progress.get("net_remaining", 0)), own_funds)
+			var recovery_stake := mini(ceili(float(recovery_target) / 4.0), floori(float(own_funds) / 10.0))
+			needed_per_hand = maxi(needed_per_hand, 5 * floori(float(recovery_stake) / 5.0))
 		return clampi(needed_per_hand, minimum, mini(maximum, liquidity_cap))
 	if policy == "risk_aware":
 		var hands_remaining := maxi(1, int(progress.get("hands_remaining", 1)))

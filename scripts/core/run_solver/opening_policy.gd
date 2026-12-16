@@ -140,7 +140,7 @@ func _modal(view: Dictionary, cash: int) -> String:
 		choices = view.get("clickable", {}).get("talk_choices", [])
 	else:
 		return ""
-	var finance := funding_choice(view, cash, maxi(CASH_BUFFER, funding_target))
+	var finance := funding_choice(view, cash, maxi(CASH_BUFFER, funding_target), funded_by_lender)
 	if not finance.is_empty():
 		return finance
 	var ids := ["slip_out", "accept_invite", "follow_tip", "ignore", "leave_it", "walk_away", "decline", "continue"]
@@ -163,7 +163,7 @@ func _modal(view: Dictionary, cash: int) -> String:
 	return "wait 16"
 
 
-static func funding_choice(view: Dictionary, cash: int, reserve: int) -> String:
+static func funding_choice(view: Dictionary, cash: int, reserve: int, requested_loans: Dictionary = {}) -> String:
 	if cash < 0:
 		return ""
 	var popup: Dictionary = view.get("event_popup", {})
@@ -176,7 +176,8 @@ static func funding_choice(view: Dictionary, cash: int, reserve: int) -> String:
 		"motel_knock": response = "borrow" if cash < reserve else "refuse"
 		"family_loan": response = "accept" if cash < reserve else "deny"
 		"lender_conversation:borrow:motel_friend", "lender_conversation:borrow:brother_in_law":
-			response = "accept" if cash < reserve else "decline"
+			var lender := "lender:" + event.get_slice(":", 2)
+			response = "accept" if cash < reserve and not requested_loans.has(lender) else "decline"
 	if response.is_empty():
 		return ""
 	var choices: Array = popup.get("choices", []) if in_popup else view.get("clickable", {}).get("talk_choices", [])

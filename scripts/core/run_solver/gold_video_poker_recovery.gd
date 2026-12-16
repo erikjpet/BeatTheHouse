@@ -7,6 +7,8 @@ const DOUBLE_UP_MAX_DEALER_RANK := 6
 const DOUBLE_UP_MIN_PAYOUT := 3
 const MAX_UNRESOLVED_DEALS := 3
 const MAX_RECOVERY_DRAWS := 16
+const MIN_PARTIAL_SLOT_LOSS_LIMIT := 8
+const MAX_PARTIAL_SLOT_LOSS_LIMIT := 24
 const LOSS_CUSHION := {
 	"lucky_keychain": 2,
 	"ledger_pencil": 1,
@@ -23,10 +25,12 @@ var loss_cushion := 0
 var tried_denominations: Dictionary = {}
 var recovery_draws := 0
 var double_checked_after_draw := -1
+var declined_double_after_draw := -1
 var last_deal_state := ""
 var unresolved_deals := 0
 var prefer_slots := false
 var slot_unavailable := false
+var slot_start_cash := -1
 
 
 func record_gear(item: String, label: String) -> void:
@@ -80,9 +84,11 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 		active_tier = route.tier_index
 		recovery_draws = 0
 		double_checked_after_draw = -1
+		declined_double_after_draw = -1
 		unresolved_deals = 0
 		prefer_slots = false
 		slot_unavailable = false
+		slot_start_cash = -1
 		tried_denominations.clear()
 	if active_tier != route.tier_index:
 		return ""
@@ -93,14 +99,16 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 			return fallback
 		var coin := int(game.get("coin_value", 0))
 		var minimum := coin * int(game.get("hand_count", 0))
-		if game.get("phase") in ["idle", "settled", "double_result"] and not slot_unavailable and loss_cushion >= 2 \
+		if game.get("phase") in ["idle", "settled", "double_result"] and not slot_unavailable and loss_cushion > 0 \
 				and minimum > loss_cushion and (coin == 1 or tried_denominations.has(str(coin))):
 			prefer_slots = true
 			return Opening.surface_action(view, ["surface_back", "leave_game"])
 		var action := _play(view, game)
-		if game.get("phase") != "double_up" and not action.is_empty() \
-				and action == Opening.surface_action(view, ["surface_back", "leave_game"]):
-			if not slot_unavailable and loss_cushion >= 2 and int(progress.get("net_remaining", 0)) > 0:
+		var leaving := not action.is_empty() and action == Opening.surface_action(view, ["surface_back", "leave_game"])
+		# Leaving can preserve the pending Double Up. Try the cabinet once more before switching games.
+		var first_double_exit: bool = game.get("phase") == "double_up" and declined_double_after_draw != recovery_draws
+		if leaving and not first_double_exit:
+			if not slot_unavailable and loss_cushion > 0 and int(progress.get("net_remaining", 0)) > 0:
 				prefer_slots = true
 			else:
 				unavailable_tier = route.tier_index
@@ -139,7 +147,14 @@ func _play_slot(view: Dictionary, game: Dictionary, progress: Dictionary) -> Str
 	if options.is_empty():
 		return "wait 20"
 	var minimum := int(options[0].get("total_credits", 0))
-	if minimum <= 0 or minimum > loss_cushion:
+	var cash := int(view.get("status_hud", {}).get("bankroll", 0))
+	if slot_start_cash < 0:
+		slot_start_cash = cash
+	# A two-credit cabinet can still be a lower-risk recovery with one credit of loss protection.
+	var loss_limit := clampi(floori(float(slot_start_cash) / 2.0), MIN_PARTIAL_SLOT_LOSS_LIMIT, MAX_PARTIAL_SLOT_LOSS_LIMIT)
+	var affordable_partial := minimum == 2 and loss_cushion == 1 \
+			and cash >= 2 * minimum and cash > slot_start_cash - loss_limit
+	if minimum <= 0 or (minimum > loss_cushion and not affordable_partial):
 		slot_unavailable = true
 		return Opening.surface_action(view, ["surface_back", "leave_game"])
 	if int(game.get("selected_stake", 0)) != minimum:
@@ -212,6 +227,9 @@ func record_input(command: String, view: Dictionary) -> void:
 		unresolved_deals = 0
 	elif command.begins_with("click_action video_poker_double "):
 		double_checked_after_draw = recovery_draws
+	elif view.get("game", {}).get("phase") == "double_up" \
+			and command == Opening.surface_action(view, ["surface_back", "leave_game"]):
+		declined_double_after_draw = recovery_draws
 
 
 static func _deal_state(view: Dictionary, game: Dictionary) -> String:

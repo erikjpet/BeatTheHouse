@@ -442,14 +442,7 @@ static func _validate_base_layout_authority_uncached(
 			expected_class = str(record_binding.get("placement_class", ""))
 		elif class_override in EnvironmentPlacementScript.CLASSES:
 			expected_class = class_override
-		elif record.has("placement_class"):
-			expected_class = EnvironmentPlacementScript.classify(
-				record,
-				str(record.get("object_type", "")),
-				object_id,
-				str(record.get("visual_prop", record.get("prop", record.get("icon_key", ""))))
-			)
-		elif record.has("object_type"):
+		elif record.has("placement_class") or record.has("object_type"):
 			expected_class = EnvironmentPlacementScript.classify(
 				record,
 				str(record.get("object_type", "")),
@@ -718,10 +711,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			policy_entry["slot_family"] = policy_family
 		var requires_room := base_record_requires_room_slot(current_record) if current_record.has("visual_type") else base_record_requires_room_slot(policy_entry)
 		var existing_mode := str(existing_binding.get("presentation_mode", ""))
-		if not requires_room:
-			bindings.erase(binding_id_value)
-			object_rects.erase(binding_id)
-		elif requires_room and existing_mode == PRESENTATION_OVERFLOW:
+		if not requires_room or existing_mode == PRESENTATION_OVERFLOW:
 			bindings.erase(binding_id_value)
 			object_rects.erase(binding_id)
 	var guarded_existing := guard_unique_slot_bindings(bindings, retained_binding_ids, initial_occupancy, room_slots, "persisted base layout")

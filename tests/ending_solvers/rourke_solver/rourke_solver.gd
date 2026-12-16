@@ -2,6 +2,7 @@ extends "res://tests/ending_solvers/ending_solver/player_run_solver.gd"
 
 const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const RourkeBrain := preload("res://scripts/core/run_solver/rourke_brain.gd")
+const DuelPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
 const PULL_TAB_SCAN := RourkeBrain.Working.PULL_TAB_SCAN
 
 var duel_deal_wait_started := -1
@@ -14,8 +15,9 @@ func observe() -> Dictionary:
 		duel["settlement_frame"] = Engine.get_process_frames()
 	if bool(duel.get("boss_duel_active", false)):
 		var table := app.get("game_surface_canvas") as Control
-		# The duel HUD displays this amount as the fixed bet before each deal.
-		duel["duel_ante"] = int(table.realtime_surface_state().get("selected_stake", 0))
+		DuelPolicy.observe_duel_ante(duel, table.realtime_surface_state())
+	elif duel.get("game_id") == "blackjack":
+		DuelPolicy.observe_floor_peek(duel, app.get("current_game") as BlackjackGame, app.get("game_surface_canvas") as Control)
 	var waiting: bool = bool(duel.get("boss_duel_active", false)) and duel.get("phase") == "betting" \
 		and OpeningPolicy.surface_action(view, ["blackjack_deal", "ending.ack", "showdown_exit"]).is_empty()
 	if waiting:
@@ -64,6 +66,7 @@ func _witness(view: Dictionary) -> Dictionary:
 	var witness := super._witness(view)
 	var game: Dictionary = view.get("game", {})
 	if bool(game.get("boss_duel_active", false)):
+		witness["duel_ante"] = int(game.get("duel_ante", 0))
 		witness["duel_player_stack"] = int(game.get("boss_player_stack", 0))
 		witness["duel_rourke_stack"] = int(game.get("boss_rourke_stack", 0))
 		witness["duel_cards"] = {

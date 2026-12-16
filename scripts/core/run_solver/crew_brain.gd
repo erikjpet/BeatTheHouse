@@ -130,6 +130,7 @@ class Working extends RefCounted:
 	var camera_departure_fare := 0
 	var reserve_checked_window := -1
 	var camera_cage_draws := 0
+	var camera_cage_denied_window := -1
 	var expected_cash_after_draw := -1
 	var last_hold_cash := -1
 	var camera_hold_attempts := 0
@@ -339,6 +340,11 @@ class Working extends RefCounted:
 		var reserve := _camera_reserve_command(view, archetype)
 		if not reserve.is_empty():
 			return reserve
+		if camera_windows > 0 and camera_cage_denied_window == camera_windows:
+			stage = Stage.PLAN
+			recruiting_for_plan = true
+			contacts_at_last_plan = recruited_members.size()
+			return _plan_command(view, archetype)
 		if bishop_refresh_needed and archetype == "grand_casino":
 			return _grand_room(view, "grand_casino_cage", "Grand Casino Cage")
 		bishop_refresh_needed = false
@@ -387,7 +393,7 @@ class Working extends RefCounted:
 		var departure_reserve := camera_departure_fare + return_reserve + CAMERA_TRAVEL_CUSHION if camera_departure_fare > 0 else 0
 		var reserve := maxi(CAMERA_CAGE_RESERVE, maxi(camera_travel_reserve, departure_reserve))
 		var already_checked := reserve_checked_window == camera_windows
-		if cash >= reserve or camera_cage_draws >= CAMERA_CAGE_DRAW_LIMIT:
+		if cash >= reserve or camera_cage_draws >= CAMERA_CAGE_DRAW_LIMIT or camera_cage_denied_window == camera_windows:
 			return ""
 		if already_checked and cash != expected_cash_after_draw:
 			return ""
@@ -398,6 +404,11 @@ class Working extends RefCounted:
 			return "click_object " + atm
 		var draw := _atm_draw(view)
 		if draw.is_empty():
+			for action: Dictionary in view.get("clickable", {}).get("room_actions", []):
+				if action.get("selected_object_id") == atm and action.get("label") == "Borrow $50" \
+						and not bool(action.get("enabled", false)):
+					camera_cage_denied_window = camera_windows
+					break
 			return ""
 		camera_cage_draws += 1
 		reserve_checked_window = camera_windows
@@ -617,7 +628,7 @@ class Working extends RefCounted:
 			if not delivery.is_empty():
 				return delivery
 		var cash := int(hud.get("bankroll", -1)) if bool(hud.get("bankroll_rendered", false)) else -1
-		var finance := OpeningPolicy.funding_choice(view, cash, FIRST_CAMERA_RESERVE)
+		var finance := OpeningPolicy.funding_choice(view, cash, FIRST_CAMERA_RESERVE, opening.funded_by_lender)
 		if not finance.is_empty():
 			return finance
 		if stage == Stage.PLAN and event == "crew_planning_table" and choices.size() == 1 \
@@ -879,6 +890,8 @@ class Working extends RefCounted:
 
 	func _record_ending_input(command: String, view: Dictionary) -> void:
 		var choice := command.trim_prefix("click_choice ") if command.begins_with("click_choice ") else ""
+		if choice == "accept":
+			opening.record_input(command, view)
 		if camera_abandoning and command == OpeningPolicy.button(view, ["Break Hold"]):
 			failed_camera_windows += 1
 			camera_cage_draws = 0

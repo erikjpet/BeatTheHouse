@@ -18,6 +18,10 @@ var rooms := OpeningPolicy.new()
 var profit_entry_liquidity := -1
 var profit_hands := 0
 var pressure_started := false
+var count_pressure := false
+var count_pressure_arm_inputs := 0
+var count_pressure_pulses := 0
+var count_pressure_opened_hand := false
 var cooling := false
 var cooling_done := false
 var cooling_exchanges := 0
@@ -111,6 +115,11 @@ func record_input(command: String, view: Dictionary) -> void:
 	if route_id == "profit_trigger" and not pressure_started and _is_ordinary_blackjack(game) \
 			and command.begins_with("click_action blackjack_deal"):
 		profit_hands += 1
+	if route_id == "profit_trigger" and count_pressure:
+		if command.begins_with("click_action blackjack_count_toggle "):
+			count_pressure_arm_inputs += 1
+		elif command.begins_with("click_action blackjack_count_icon "):
+			count_pressure_pulses += 1
 	if cooling:
 		if command in ["click_choice cage_buy_25", "click_choice cage_buy_50", "click_choice cage_cashout_all"]:
 			cooling_exchanges += 1
@@ -166,8 +175,10 @@ func _direct_peek(view: Dictionary) -> String:
 
 
 func _profit_route(view: Dictionary) -> String:
-	if pressure_started:
+	if _modal_event(view) in ["whale_sighting", "lucky_streak_temptation"]:
 		return ""
+	if pressure_started:
+		return _count_pressure_hand(view) if count_pressure else ""
 	var gross := _liquidity(view)
 	var net := gross - _marker_balance(view)
 	if gross > 0 and profit_entry_liquidity < 0:
@@ -182,11 +193,34 @@ func _profit_route(view: Dictionary) -> String:
 		var earned := net - profit_entry_liquidity
 		if gross >= 0 and (earned >= PROFIT_GOAL or profit_hands >= PROFIT_HAND_LIMIT or gross < 35):
 			pressure_started = true
-			return ""
+			count_pressure = earned >= PROFIT_GOAL
+			return _count_pressure_hand(view) if count_pressure else ""
 		# Reserve enough cash for the pressure route.
 		var desired := maxi(minimum, ceili(float(PROFIT_GOAL - earned) / 2.0))
 		return _stage_wager(view, mini(desired, maxi(minimum, floori(float(gross) / 6.0))))
 	return Decision.command_of(GoldBlackjack.decide(view, "balanced"))
+
+
+func _count_pressure_hand(view: Dictionary) -> String:
+	var game: Dictionary = view.get("game", {})
+	if _blocked_surface(view) or not _is_ordinary_blackjack(game):
+		return ""
+	if game.get("phase") == "betting":
+		var arm := OpeningPolicy.surface_action(view, ["blackjack_count_toggle"])
+		if count_pressure_opened_hand or (not bool(game.get("counting_enabled", false)) \
+				and (arm.is_empty() or count_pressure_arm_inputs >= 2)):
+			count_pressure = false
+			return arm if bool(game.get("counting_enabled", false)) else ""
+		if not bool(game.get("counting_enabled", false)):
+			return arm
+	elif game.get("phase") in ["decision", "settling"]:
+		count_pressure_opened_hand = true
+		var pulse := OpeningPolicy.surface_action(view, ["blackjack_count_icon"])
+		if not pulse.is_empty() and count_pressure_pulses < 12:
+			return pulse
+	var ordinary := view.duplicate()
+	ordinary["gold_progress"] = {"force_minimum": true}
+	return Decision.command_of(GoldBlackjack.decide(ordinary, "balanced"))
 
 
 func _cool_route(view: Dictionary) -> String:

@@ -28,6 +28,11 @@ func _initialize() -> void:
 		push_error("Borrowed chips should not increase the Gold recovery stake.")
 		quit(1)
 		return
+	drawdown = {"segment_net": -65, "net_remaining": 80, "hands_remaining": 0, "settled_hands": 16}
+	if BlackjackPolicy._wager_target(5, 40, 150, drawdown, "reserve_recovery") != 15:
+		push_error("A prolonged Gold drawdown should use a bounded share of available cash to recover.")
+		quit(1)
+		return
 	if not _check_gold_switches_at_drawdown():
 		push_error("The default Gold route must keep the reserve policy through a drawdown on every tier.")
 		quit(1)
@@ -42,6 +47,10 @@ func _initialize() -> void:
 		return
 	if not _check_poker_double_up():
 		push_error("Double Up recovery should protect chips when the revealed dealer card is high.")
+		quit(1)
+		return
+	if not _check_persisted_double_offer():
+		push_error("Gold recovery should switch games if a declined Double Up remains pending after reentry.")
 		quit(1)
 		return
 	if not _check_protected_slot_recovery():
@@ -128,6 +137,25 @@ func _check_poker_double_up() -> bool:
 	return poker._play(view, game) == "click_action surface_back -1"
 
 
+func _check_persisted_double_offer() -> bool:
+	var recovery := PokerRecovery.new()
+	recovery.active_tier = 0
+	recovery.record_gear("lucky_keychain", "")
+	var route := GoldRoute.new()
+	var view := {
+		"environment": {"archetype_id": "grand_casino"},
+		"game": {"game_id": "video_poker", "phase": "double_up", "dealer_rank": 12, "double_at_risk": 4},
+		"gold_progress": {"net_remaining": 10},
+		"status_hud": {"chips": 25},
+		"clickable": {"game_surface_actions": [{"action": "surface_back", "index": -1, "enabled": true}]},
+	}
+	var leave := "click_action surface_back -1"
+	if recovery._decide_command(view, route, "") != leave or recovery.prefer_slots:
+		return false
+	recovery.record_input(leave, view)
+	return recovery._decide_command(view, route, "") == leave and recovery.prefer_slots
+
+
 func _check_protected_slot_recovery() -> bool:
 	var recovery := PokerRecovery.new()
 	recovery.record_gear("lucky_keychain", "")
@@ -143,6 +171,14 @@ func _check_protected_slot_recovery() -> bool:
 	if recovery._play_slot(view, game, {}) != "click_action slot_spin 0":
 		return false
 	if recovery._play_slot(view, game, {"claim_ready": true}) != "click_action surface_back -1":
+		return false
+	var partial := PokerRecovery.new()
+	partial.record_gear("payment_calendar", "")
+	view["status_hud"] = {"bankroll": 12}
+	if partial._play_slot(view, game, {}) != "click_action slot_spin 0":
+		return false
+	view["status_hud"]["bankroll"] = 4
+	if partial._play_slot(view, game, {}) != "click_action surface_back -1":
 		return false
 	game["slot_bet_options"] = [{"total_credits": 3}]
 	return recovery._play_slot(view, game, {}) == "click_action surface_back -1" and recovery.slot_unavailable

@@ -2259,22 +2259,10 @@ func _showdown(state: Dictionary, run_state: RunState) -> Dictionary:
 			var legacy_index := int(legacy_shown.get("i", -1))
 			if legacy_index >= 0 and legacy_index < legacy_patterns.size() and (winners.has(legacy_member) or _seat_active(seats, legacy_member)):
 				run_state.crew_record_pattern(legacy_member, str((legacy_patterns[legacy_index] as Dictionary).get("state_key", "")))
-	var verified_receipts := _string_array(state.get("verified_observation_receipts", []))
 	var queue := _dict_array(state.get("observation_queue", []))
 	var authority_gaps: Array = []
-	for queue_index in range(queue.size()):
-		var shown: Dictionary = queue[queue_index]
-		var shown_member := str(shown.get("m", ""))
-		var shown_patterns := CrewPokerModelScript.patterns(shown_member)
-		var verification_receipt := "tell-verify:%s" % str(shown.get("id", ""))
-		if not bool(state.get("player_folded_hidden", false)) and _observation_provenance_valid(state, seats, shown, shown_patterns, run_state) and not verified_receipts.has(verification_receipt):
-			# Acknowledge the tell receipt without applying it again.
-			verified_receipts.append(verification_receipt)
-			shown["verified"] = true
-			shown["verification_receipt"] = verification_receipt
-		queue[queue_index] = shown
 	state["observation_queue"] = queue
-	state["verified_observation_receipts"] = verified_receipts
+	state["verified_observation_receipts"] = _string_array(state.get("verified_observation_receipts", []))
 	if not queue.is_empty() and not bool(state.get("player_folded_hidden", false)):
 		authority_gaps.append("host_tell_observation_authority_unavailable")
 	var player_cards := _card_array(state.get("player_cards", []))
@@ -2389,44 +2377,6 @@ func _source_action_record(state: Dictionary, member_id: String, action: String,
 		if int(row.get("ordinal", -1)) == ordinal and str(row.get("actor", "")) == member_id and str(row.get("action", "")) == action:
 			return row.duplicate(true)
 	return {}
-
-
-func _observation_provenance_valid(state: Dictionary, seats: Array, observation: Dictionary, authored_patterns: Array, run_state: RunState) -> bool:
-	var allowed := ["id", "m", "i", "source_action", "source_record", "source_host_receipt_id", "start_ordinal", "duration_actions", "channel", "consumed", "verified", "verification_receipt"]
-	for key_value in observation.keys():
-		if not allowed.has(str(key_value)):
-			return false
-	var member_id := str(observation.get("m", ""))
-	var pattern_index := int(observation.get("i", -1))
-	if pattern_index < 0 or pattern_index >= authored_patterns.size() or not _seat_revealed(seats, member_id):
-		return false
-	var action := str(observation.get("source_action", ""))
-	var ordinal := int(observation.get("start_ordinal", -1))
-	var source := _source_action_record(state, member_id, action, ordinal)
-	if source.is_empty() or typeof(observation.get("source_record")) != TYPE_DICTIONARY or (observation.get("source_record") as Dictionary) != source:
-		return false
-	var authored: Dictionary = authored_patterns[pattern_index]
-	if str(observation.get("channel", "")) != str(authored.get("channel", "posture")):
-		return false
-	var seat_index := -1
-	for index in range(seats.size()):
-		if str((seats[index] as Dictionary).get("member_id", "")) == member_id:
-			seat_index = index
-			break
-	if seat_index < 0:
-		return false
-	var seat: Dictionary = seats[seat_index]
-	var evidence_cards := _card_array(seat.get("cards", []))
-	if str(state.get("turn_engine", "legacy_v1")) == ORDERED_ENGINE:
-		evidence_cards.append_array(_card_array(state.get("community_cards", [])))
-	if not CrewPokerModelScript.condition_matches(str(authored.get("condition", "")), evidence_cards, action, int(seat.get("draw_count", -1)), str(source.get("intent", ""))):
-		return false
-	return _host_observation_applied(run_state, state, observation, str(authored.get("state_key", "")))
-
-
-func _host_observation_applied(run_state: RunState, state: Dictionary, observation: Dictionary, state_key: String) -> bool:
-	# Only the host can authorize a tell mutation.
-	return false
 
 
 func _finish_fold(state: Dictionary, run_state: RunState) -> String:
@@ -2702,13 +2652,6 @@ func _seat_active(seats: Array, member_id: String) -> bool:
 	for seat_value in seats:
 		if typeof(seat_value) == TYPE_DICTIONARY and str((seat_value as Dictionary).get("member_id", "")) == member_id:
 			return bool((seat_value as Dictionary).get("active", false))
-	return false
-
-
-func _seat_revealed(seats: Array, member_id: String) -> bool:
-	for seat_value in seats:
-		if typeof(seat_value) == TYPE_DICTIONARY and str((seat_value as Dictionary).get("member_id", "")) == member_id:
-			return bool((seat_value as Dictionary).get("revealed", false))
 	return false
 
 

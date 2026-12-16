@@ -22,7 +22,6 @@ const HeatFeedbackVisualsScript := preload("res://scripts/ui/heat_feedback_visua
 const C_DARK := VisualStyleScript.DARK
 const C_DARK_2 := VisualStyleScript.DARK_2
 const C_PANEL := VisualStyleScript.DARK_3
-const C_PINK := VisualStyleScript.PINK
 const C_PINK_2 := VisualStyleScript.PINK_2
 const C_CYAN := VisualStyleScript.CYAN
 const C_TEAL := VisualStyleScript.TEAL

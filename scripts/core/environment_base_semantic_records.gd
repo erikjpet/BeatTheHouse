@@ -55,9 +55,8 @@ static func authoritative_interactable_records(environment: Dictionary, library:
 			"travel":
 				if source_id == "leave":
 					definition = {"display_name": "Leave"}
-				elif _parent_home_door_authorized(environment, library, source_id, object_id):
-					definition = _dict(library.call("environment_archetype", source_id))
-				elif _casino_room_target_authorized(environment, library, source_id, object_id):
+				elif _parent_home_door_authorized(environment, library, source_id, object_id) \
+						or _casino_room_target_authorized(environment, library, source_id, object_id):
 					definition = _dict(library.call("environment_archetype", source_id))
 				else:
 					definition = _dict(library.call("route", source_id)) if library.has_method("route") else {}

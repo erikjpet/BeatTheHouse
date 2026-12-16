@@ -7,7 +7,8 @@
 - [ ] Finish Gold on STUDY-E8A5A07C89DA with the forced target_stakes route. The replay on the Crystal Ball integration branch exceeded the 1,200-second guard during Grand Casino blackjack.
 - [ ] Bring Web Crystal Ball advice under 2 ms. Revision caching and smaller rendered snapshots reduced repeated work, and software-rendered Web samples still exceeded the budget.
 
-- [x] Bring the in-game Bar's mouse interactions, fixture focus, and edge panning to the main menu.
+- [x] Fit the whole Dive Bar on the main menu and keep fixture focus in place.
+- [x] Bring the in-game Bar's mouse interactions and fixture focus to the main menu.
 - [x] Stage the main menu in Luke's live Dive Bar. Put the existing destinations on fixtures in the room.
 - [x] Verify the Dive Bar main menu on Windows. Clicked through Run Setup, saved and continued a run, and passed the no-pointer animation check.
 - [x] Replace the persistent menu plates with clickable bar fixtures and an illuminated Start Run entrance at left center. Verified clicking the entrance and setup ledger, saved-run continuation, and ambient motion.
@@ -337,12 +338,6 @@ it into Now.
   the artist.
 
 ## Bugs
-
-- [x] Reduce repeated table copies during Deal and Stand. Keep controls and reveals
-  synchronized at 100% Drunk. All 36 Underground settlements matched after Continue.
-- [x] Protect the first Gold Deal after Linda awards Silver. The previous payout
-  stays in history and the pre-Deal autosave remains intact. Both reported routes
-  completed on Windows. The original faults had no stack to confirm their cause.
 
 ## Decide (Erik)
 

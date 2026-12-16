@@ -49,6 +49,8 @@ class Working extends RefCounted:
 	const PULL_TAB_MAX_WAITS := 8
 	const NUDGE_FEEDBACK_POLLS := 3
 	const NUDGE_HEAT_CEILING := 95
+	const NUDGE_MAX_INPUTS := 24
+	const NUDGE_MAX_UNCHANGED := 4
 	const FLOOR_DEAL_WAIT_POLLS := 12
 	const FLOOR_DEAL_RESEATS := 2
 
@@ -65,6 +67,9 @@ class Working extends RefCounted:
 	var pull_tab_recovery_done := false
 	var recovery_nudges := 0
 	var coin_pusher_done := false
+	var nudge_heat_before_input := -1
+	var nudge_waits := 0
+	var nudge_unchanged_inputs := 0
 	var played_showdown := false
 	var duel_hands_seen: Dictionary = {}
 	var duel_double_attempted := 0
@@ -211,7 +216,10 @@ class Working extends RefCounted:
 		pull_tab_waits = 0
 		if _at_recovery_coin_pusher(view) and command == OpeningPolicy.surface_action(view, ["coin_pusher_nudge", "surface_cheat"]):
 			recovery_nudges += 1
-			pull_tab_pending_heat = _visible_heat(view)
+			var heat := _visible_heat(view)
+			nudge_unchanged_inputs = nudge_unchanged_inputs + 1 if heat == nudge_heat_before_input else 0
+			nudge_heat_before_input = heat
+			nudge_waits = 0
 		if not _at_main_floor_pull_tabs(view):
 			return
 		if command == OpeningPolicy.surface_action(view, ["surface_back", "leave_game"]):
@@ -239,7 +247,7 @@ class Working extends RefCounted:
 				pull_tab_back_sent = false
 				pull_tab_pending_heat = -1
 			return ""
-		if (_at_main_floor_pull_tabs(view) or _at_recovery_coin_pusher(view)) and (pull_tab_waits >= PULL_TAB_MAX_WAITS * 2 \
+		if _at_main_floor_pull_tabs(view) and (pull_tab_waits >= PULL_TAB_MAX_WAITS * 2 \
 				or pull_tab_decisions >= PULL_TAB_MAX_DECISIONS + PULL_TAB_MAX_WAITS):
 			return "Grand Casino Blackjack was barred and the cabinet recovery could not return to the floor."
 		if barred_table_check != BarredTableCheck.FLOOR_SEEN or not _at_main_floor_blackjack(view):
@@ -261,15 +269,18 @@ class Working extends RefCounted:
 		var heat := _visible_heat(view)
 		if _at_recovery_coin_pusher(view):
 			var nudge := OpeningPolicy.surface_action(view, ["coin_pusher_nudge", "surface_cheat"])
-			if heat >= NUDGE_HEAT_CEILING or recovery_nudges >= 4 \
-					or (nudge.is_empty() and pull_tab_waits >= NUDGE_FEEDBACK_POLLS):
+			if heat >= NUDGE_HEAT_CEILING or recovery_nudges >= NUDGE_MAX_INPUTS \
+					or (heat == nudge_heat_before_input and nudge_unchanged_inputs >= NUDGE_MAX_UNCHANGED) \
+					or (nudge.is_empty() and nudge_waits >= NUDGE_FEEDBACK_POLLS):
 				coin_pusher_done = true
-				return _pull_tab_step(OpeningPolicy.surface_action(view, ["surface_back", "leave_game"]))
+				var back := OpeningPolicy.surface_action(view, ["surface_back", "leave_game"])
+				return back if not back.is_empty() else "wait 16"
 			# The first tap can select Nudge. Give the cabinet time to publish any
 			# Heat change, then confirm it if the original Heat is still showing.
-			if heat < 0 or (heat == pull_tab_pending_heat and pull_tab_waits < NUDGE_FEEDBACK_POLLS):
-				return _pull_tab_step("")
-			return _pull_tab_step(nudge)
+			if heat < 0 or nudge.is_empty() or (heat == nudge_heat_before_input and nudge_waits < NUDGE_FEEDBACK_POLLS):
+				nudge_waits += 1
+				return "wait 16"
+			return nudge
 		if heat < 0 or heat >= NUDGE_HEAT_CEILING or coin_pusher_done \
 				or view.get("screen", {}).get("screen") not in ["ENVIRONMENT", "RESULT"]:
 			return ""

@@ -35,6 +35,23 @@ const CONSERVATIVE_DETECTION_CHANCE := 0.95
 const MAX_FUTURE_TELL_CHANCE := 0.70
 const CLOSE_STAND_SCORE := 0.035
 const LATE_CLOSE_STAND_SCORE := 0.01
+const LOOKAWAY_INPUT_MARGIN_MSEC := 120
+const FLOOR_PAYOUT_HEAT_LIMIT := 20
+
+
+static func observe_duel_ante(game: Dictionary, surface: Dictionary) -> void:
+	# The double quote comes from the fixed Back Room bet, even when the ordinary stake still shows.
+	var double_quote := int(surface.get("boss_double_stake", 0))
+	game["duel_ante"] = floori(float(double_quote) / 2.0) if double_quote > 0 else int(surface.get("selected_stake", 0))
+
+
+static func observe_floor_peek(game: Dictionary, blackjack: BlackjackGame, canvas: Control) -> void:
+	if blackjack == null or canvas == null or not bool(game.get("peek_available", false)):
+		return
+	var focus := blackjack._dealer_focus_for_surface_state(canvas, canvas.realtime_surface_state())
+	var still_looking_away := not bool(focus.get("lookaway_active", false)) \
+		or int(focus.get("lookaway_remaining_msec", 0)) >= LOOKAWAY_INPUT_MARGIN_MSEC
+	game["peek_window_open"] = bool(focus.get("peek_window_open", false)) and still_looking_away
 
 
 static func decide(observation: Dictionary, policy: String = "balanced") -> Dictionary:
@@ -48,18 +65,22 @@ static func _decide_command(observation: Dictionary, policy: String = "balanced"
 	var game: Dictionary = public.get("game", {})
 	var environment: Dictionary = public.get("environment", {})
 	var duel := bool(game.get("boss_duel_active", false))
-	var grand := str(environment.get("archetype_id", "")).begins_with("grand_casino")
+	var venue := str(environment.get("archetype_id", ""))
+	var grand := venue.begins_with("grand_casino")
 	var blackjack := str(screen.get("screen", "")) == "GAME" and str(game.get("game_id", "")) == "blackjack"
 	var popup: Dictionary = public.get("event_popup", {})
 	var talk: Dictionary = public.get("talk", {})
 	var heat := int(public.get("status_hud", {}).get("heat_level", -1))
+	var can_take_floor_payout := grand and not duel and venue != "grand_casino_back_room"
 	if bool(popup.get("visible", false)):
 		var overlay: Dictionary = screen.get("overlay_state", {})
 		if grand and str(overlay.get("event_choice_popup_type", "")) == "wager_confirmation":
 			return _confirm_wager(clickable)
-		return _visible_choice(popup, popup.get("choices", []), grand or blackjack, heat, int(public.get("duel_edge_answers", 0)))
+		return _visible_choice(popup, popup.get("choices", []), grand or blackjack, heat,
+			int(public.get("duel_edge_answers", 0)), can_take_floor_payout)
 	if bool(talk.get("visible", false)) and bool(talk.get("expanded", false)):
-		return _visible_choice(talk, clickable.get("talk_choices", []), grand or blackjack, heat, int(public.get("duel_edge_answers", 0)))
+		return _visible_choice(talk, clickable.get("talk_choices", []), grand or blackjack, heat,
+			int(public.get("duel_edge_answers", 0)), can_take_floor_payout)
 	if not blackjack or not (grand or duel):
 		return ""
 	var actions: Array = clickable.get("game_surface_actions", [])
@@ -113,10 +134,15 @@ static func _decide_command(observation: Dictionary, policy: String = "balanced"
 	return _choose_hand(game, policy, hit, stand, double, peek)
 
 
-static func _visible_choice(surface: Dictionary, choices: Array, route_context: bool, heat: int, edge_answers: int) -> String:
+static func _visible_choice(surface: Dictionary, choices: Array, route_context: bool, heat: int, edge_answers: int, can_take_floor_payout: bool = false) -> String:
 	if not bool(surface.get("render_valid", false)):
 		return WAIT if route_context else ""
 	var event_id := str(surface.get("event_id", ""))
+	if can_take_floor_payout and heat >= 0:
+		if event_id == "whale_sighting" and heat + 8 <= FLOOR_PAYOUT_HEAT_LIMIT and _enabled_choice(choices, "tail"):
+			return "click_choice tail"
+		if event_id == "lucky_streak_temptation" and heat + 5 <= FLOOR_PAYOUT_HEAT_LIMIT and _enabled_choice(choices, "press"):
+			return "click_choice press"
 	var incidental := str(INCIDENTAL_CHOICES.get(event_id, ""))
 	if not incidental.is_empty() and _enabled_choice(choices, incidental):
 		return "click_choice " + incidental
@@ -168,8 +194,13 @@ static func _interrogation_answer(choices: Array, edge_answers: int, heat: int) 
 	var safer_score := maxi(clean, social)
 	if not scores.has(safer):
 		return "take_the_edge"
+	# One edge answer already unlocks the extra tells. At low Heat, further
+	# edge answers can grow Rourke's stack more than they add in leverage.
+	if heat >= 0 and heat <= 30 and edge_answers > 0 and safer_score >= edge - 15:
+		return safer
 	# A weakened record at high Heat already gives Rourke harsher terms. Stronger leverage also draws more readable tricks.
-	if heat >= 70 and scores.has("hold_steady") and clean < 8 and edge > safer_score:
+	var compromised := scores.has("hold_steady") and (clean < 0 or (heat >= 60 and clean < 8))
+	if compromised and edge > safer_score:
 		return "take_the_edge"
 	# Raise the threshold after a watched answer.
 	if (edge_answers == 0 and safer_score >= edge - 9) \
@@ -259,16 +290,18 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 		return stand
 	var rules := str(game.get("table_rules_text", "")).to_lower()
 	var hits_soft_17 := "hits soft 17" in rules or "h17" in rules
-	var distribution := _dealer_distribution(up, hole, hits_soft_17)
+	var weights := _duel_rank_weights(hands, up, hole) if bool(game.get("boss_duel_active", false)) else _duel_rank_weights([], 0, 0)
+	var distribution := _dealer_distribution(up, hole, hits_soft_17, weights)
 	var rounds := int(game.get("boss_hand_limit", 5)) - int(game.get("boss_hand_number", 1))
 	var ante := _duel_ante(game)
 	var must_double := rounds == 0 and margin + 2 * ante < VICTORY_MARGIN
 	var favorable_double := (not soft and total >= 9 and total <= 11) \
 			or (soft and total >= 13 and total <= 18 and (up in [5, 6] or (total >= 17 and up in [3, 4])))
-	var can_double := not double.is_empty() and (must_double or favorable_double)
+	# Keep the option to draw again if a regular win can clear the final hand.
+	var can_double := not double.is_empty() and (must_double if rounds == 0 else favorable_double)
 	var peeked := bool(game.get("duel_peeked", false))
 	var utilities := _transfer_utilities(game, policy, CONSERVATIVE_DETECTION_CHANCE if peeked else 0.0)
-	var scores := _hand_scores(total, soft, distribution, utilities, can_double)
+	var scores := _hand_scores(total, soft, distribution, utilities, can_double, weights)
 	var loss_keeps_survival := margin - 2 * ante >= VICTORY_MARGIN
 	var weak_dealer := up >= 2 and up <= 6
 	var close_hard_hand := total in [15, 16, 17] and margin >= 0 \
@@ -281,11 +314,10 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 			and not soft and total >= 13 and total <= 16 and weak_dealer \
 			and scores.x >= maxf(scores.y, scores.z) - LATE_CLOSE_STAND_SCORE:
 		return stand
-	var push_survives := margin >= VICTORY_MARGIN
-	var caught_push_fails := margin - 2 * DETECTION_PENALTY < VICTORY_MARGIN
+	# On the last hand, preserve a winning regular bet against the Peek penalty.
 	if not peek.is_empty() and not peeked and policy == "risk_aware" and (rounds <= 1 or margin < VICTORY_MARGIN) \
-			and not (rounds == 0 and push_survives and caught_push_fails):
-		var exposed := _peek_value(game, total, soft, up, hits_soft_17, can_double)
+			and (rounds > 0 or must_double):
+		var exposed := _peek_value(game, total, soft, up, hits_soft_17, can_double, weights)
 		if exposed > maxf(maxf(scores.x, scores.y), scores.z) + 0.05:
 			return peek
 	if scores.z > maxf(scores.y, scores.x) + 0.000001:
@@ -293,29 +325,29 @@ static func _choose_hand(game: Dictionary, policy: String, hit: String, stand: S
 	return hit if scores.y > scores.x + 0.000001 else stand
 
 
-static func _peek_value(game: Dictionary, total: int, soft: bool, up: int, h17: bool, can_double: bool) -> float:
+static func _peek_value(game: Dictionary, total: int, soft: bool, up: int, h17: bool, can_double: bool, weights: PackedFloat64Array) -> float:
 	var utilities := _transfer_utilities(game, "risk_aware", CONSERVATIVE_DETECTION_CHANCE)
 	var value := 0.0
 	var probability := 0.0
 	for hole in range(1, 11):
 		if mini(up, hole) == 1 and up + hole == 11:
 			continue
-		var weight := _card_weight(hole)
-		var scores := _hand_scores(total, soft, _dealer_distribution(up, hole, h17), utilities, can_double)
+		var weight := weights[hole]
+		var scores := _hand_scores(total, soft, _dealer_distribution(up, hole, h17, weights), utilities, can_double, weights)
 		value += weight * maxf(maxf(scores.x, scores.y), scores.z)
 		probability += weight
 	return value / probability
 
 
-static func _hand_scores(total: int, soft: bool, distribution: PackedFloat64Array, utilities: Dictionary, can_double: bool) -> Vector3:
+static func _hand_scores(total: int, soft: bool, distribution: PackedFloat64Array, utilities: Dictionary, can_double: bool, weights: PackedFloat64Array) -> Vector3:
 	var memo := {}
 	var stand_value := _stand_value(total, distribution, utilities, 1)
 	var hit_value := 0.0
 	var double_value := 0.0
 	for value in range(1, 11):
 		var next := _add_card(total, soft, value)
-		var weight := _card_weight(value)
-		hit_value += weight * _hand_value(next.x, next.y == 1, distribution, utilities, memo)
+		var weight := weights[value]
+		hit_value += weight * _hand_value(next.x, next.y == 1, distribution, utilities, weights, memo)
 		if can_double:
 			double_value += weight * _stand_value(next.x, distribution, utilities, 2)
 	return Vector3(stand_value, hit_value, double_value if can_double else -INF)
@@ -326,8 +358,21 @@ static func _card_value(card: Dictionary) -> int:
 	return 1 if rank == 14 else mini(rank, 10)
 
 
-static func _card_weight(value: int) -> float:
-	return (4.0 if value == 10 else 1.0) / 13.0
+static func _duel_rank_weights(hands: Array, up: int, hole: int) -> PackedFloat64Array:
+	# Rourke refreshes two decks each hand. Exclude cards the player has already seen.
+	var counts := PackedFloat64Array([0.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 8.0, 32.0])
+	var visible: Array[int] = [up, hole]
+	for hand: Dictionary in hands:
+		for card: Dictionary in hand.get("cards", []):
+			visible.append(_card_value(card))
+	var remaining := 104.0
+	for rank in visible:
+		if rank >= 1 and rank <= 10 and counts[rank] > 0.0:
+			counts[rank] -= 1.0
+			remaining -= 1.0
+	for rank in range(1, 11):
+		counts[rank] /= remaining
+	return counts
 
 
 static func _add_card(total: int, soft: bool, value: int) -> Vector2i:
@@ -339,23 +384,23 @@ static func _add_card(total: int, soft: bool, value: int) -> Vector2i:
 	return Vector2i(next_total, int(soft))
 
 
-static func _dealer_distribution(up: int, hole: int, hits_soft_17: bool) -> PackedFloat64Array:
+static func _dealer_distribution(up: int, hole: int, hits_soft_17: bool, weights: PackedFloat64Array) -> PackedFloat64Array:
 	# Approximate dealer totals 17 through 21 and bust using rank frequencies.
 	var result := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 	var opening := _add_card(0, false, up)
 	var memo := {}
 	if hole > 0:
 		var start := _add_card(opening.x, opening.y == 1, hole)
-		return _dealer_tail(start.x, start.y == 1, hits_soft_17, memo)
+		return _dealer_tail(start.x, start.y == 1, hits_soft_17, weights, memo)
 	var probability := 0.0
 	for value in range(1, 11):
 		var start := _add_card(opening.x, opening.y == 1, value)
 		# A live decision proves the dealer's automatic blackjack check passed.
 		if start.x == 21:
 			continue
-		var weight := _card_weight(value)
+		var weight := weights[value]
 		probability += weight
-		var tail := _dealer_tail(start.x, start.y == 1, hits_soft_17, memo)
+		var tail := _dealer_tail(start.x, start.y == 1, hits_soft_17, weights, memo)
 		for index in result.size():
 			result[index] += weight * tail[index]
 	for index in result.size():
@@ -363,7 +408,7 @@ static func _dealer_distribution(up: int, hole: int, hits_soft_17: bool) -> Pack
 	return result
 
 
-static func _dealer_tail(total: int, soft: bool, hits_soft_17: bool, memo: Dictionary) -> PackedFloat64Array:
+static func _dealer_tail(total: int, soft: bool, hits_soft_17: bool, weights: PackedFloat64Array, memo: Dictionary) -> PackedFloat64Array:
 	var key := Vector2i(total, int(soft))
 	if memo.has(key):
 		return memo[key]
@@ -375,8 +420,8 @@ static func _dealer_tail(total: int, soft: bool, hits_soft_17: bool, memo: Dicti
 	else:
 		for value in range(1, 11):
 			var next := _add_card(total, soft, value)
-			var tail := _dealer_tail(next.x, next.y == 1, hits_soft_17, memo)
-			var weight := _card_weight(value)
+			var tail := _dealer_tail(next.x, next.y == 1, hits_soft_17, weights, memo)
+			var weight := weights[value]
 			for index in result.size():
 				result[index] += weight * tail[index]
 	memo[key] = result
@@ -394,7 +439,7 @@ static func _stand_value(total: int, distribution: PackedFloat64Array, utilities
 	return value
 
 
-static func _hand_value(total: int, soft: bool, distribution: PackedFloat64Array, utilities: Dictionary, memo: Dictionary) -> float:
+static func _hand_value(total: int, soft: bool, distribution: PackedFloat64Array, utilities: Dictionary, weights: PackedFloat64Array, memo: Dictionary) -> float:
 	var key := Vector2i(total, int(soft))
 	if memo.has(key):
 		return float(memo[key])
@@ -403,7 +448,7 @@ static func _hand_value(total: int, soft: bool, distribution: PackedFloat64Array
 		var hit_value := 0.0
 		for value in range(1, 11):
 			var next := _add_card(total, soft, value)
-			hit_value += _card_weight(value) * _hand_value(next.x, next.y == 1, distribution, utilities, memo)
+			hit_value += weights[value] * _hand_value(next.x, next.y == 1, distribution, utilities, weights, memo)
 		result = maxf(result, hit_value)
 	memo[key] = result
 	return result

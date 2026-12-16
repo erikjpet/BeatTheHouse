@@ -3,7 +3,6 @@ extends RefCounted
 
 const ICON_ROOT := "res://assets/art/ui/icons"
 const TITLE_ROOT := "res://assets/art/ui/environment_titles"
-const PORTRAIT_ROOT := "res://assets/art/ui/portraits"
 
 const CONTROL_ICONS := {
 	"settings": preload("res://assets/art/ui/icons/controls/settings.svg"),
@@ -50,14 +49,6 @@ static func environment_title(archetype_id: String) -> Texture2D:
 		"%s/%s.png" % [TITLE_ROOT, archetype_id],
 		"title:%s" % archetype_id,
 		Vector2i(384, 64)
-	)
-
-
-static func portrait(portrait_id: String) -> Texture2D:
-	return _texture_or_fallback(
-		"%s/%s.png" % [PORTRAIT_ROOT, portrait_id],
-		"portrait:%s" % portrait_id,
-		Vector2i(192, 224)
 	)
 
 
