@@ -202,10 +202,6 @@ class Working extends RefCounted:
 
 	func _choose_heist_command(view: Dictionary) -> String:
 		var screen: Dictionary = view.get("screen", {})
-		if stage == Stage.PLAN and screen.get("screen") == "EVENT":
-			var planning_button := OpeningPolicy.button(view, ["Lock The Count", "Watch the schedule"])
-			if not planning_button.is_empty():
-				return planning_button
 		var modal := _modal_command(view)
 		if not modal.is_empty():
 			return modal
@@ -875,11 +871,6 @@ class Working extends RefCounted:
 
 	func _record_ending_input(command: String, view: Dictionary) -> void:
 		var choice := command.trim_prefix("click_choice ") if command.begins_with("click_choice ") else ""
-		if stage == Stage.PLAN and view.get("screen", {}).get("screen") == "EVENT":
-			if command == OpeningPolicy.button(view, ["Lock The Count"]):
-				choice = "lock_the_count"
-			elif command == OpeningPolicy.button(view, ["Watch the schedule"]):
-				choice = "count_schedule"
 		if camera_abandoning and command == OpeningPolicy.button(view, ["Break Hold"]):
 			failed_camera_windows += 1
 			camera_cage_draws = 0

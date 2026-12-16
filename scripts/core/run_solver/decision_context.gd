@@ -44,6 +44,8 @@ static func from_command(view: Dictionary, command: String) -> Dictionary:
 		return Decision.make(command, "cash_chips", target)
 	if target == "accept_invite" or button_text.ends_with("Take the invite"):
 		return Decision.make(command, "take_invite", target)
+	if command.begins_with("click_choice ") and target in ["lock_the_count", "count_schedule"]:
+		return Decision.make(command, "crew_plan", target, {"label": labels.get(target, "")})
 	if target == "event:the_house_calls":
 		return Decision.make(command, "answer_rourke", target)
 	if target.begins_with("game:"):
