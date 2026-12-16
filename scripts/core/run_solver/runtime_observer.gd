@@ -79,7 +79,7 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 		"status_hud": hud,
 		"inventory": inventory,
 		"equipment": _cached_piece(cache, "equipment", inventory_revision, _equipment.bind(run)),
-		"run": _run(run, objective),
+		"run": _run(host, objective),
 	}
 	if advisory:
 		raw["card_progress"] = objective
@@ -292,7 +292,8 @@ static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary)
 		"destination_menu_visible": menu != null and menu.visible, "nodes": nodes}
 
 
-static func _run(run: RunState, objective: Dictionary) -> Dictionary:
+static func _run(host: Variant, objective: Dictionary) -> Dictionary:
+	var run: RunState = host.run_state
 	var crew_contacts := []
 	var recruitment := Recruitment.normalize_encounter_state(run.crew_recruitment_encounters)
 	var meetings: Dictionary = recruitment.get("meetings", {})
