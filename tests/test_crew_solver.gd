@@ -1,8 +1,5 @@
 extends "res://tests/ending_solvers/crew_heist_solver/crew_heist_solver.gd"
 
-const CrewBrain := preload("res://scripts/core/run_solver/crew_brain.gd")
-const Stage := CrewBrain.Working.Stage
-
 var brain := CrewBrain.Working.new()
 
 
