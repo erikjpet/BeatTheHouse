@@ -335,14 +335,22 @@ static func _talk_choices(dock: Variant, talk: Dictionary) -> Array:
 
 static func _room_objects(room: Dictionary, canvas: Variant) -> Array:
 	var result := []
+	if canvas == null or not canvas.is_visible_in_tree():
+		return result
+	var room_rect: Rect2 = canvas.get_global_rect()
+	var viewport_rect: Rect2 = canvas.get_viewport_rect()
+	if not room_rect.has_area() or not viewport_rect.grow(0.75).encloses(room_rect):
+		return result
 	for row: Dictionary in room.get("objects", []):
 		if not bool(row.get("visible", true)):
 			continue
-		var id := str(row.get("id", row.get("object_id", "")))
-		var room_rect: Rect2 = canvas.get_global_rect()
+		var id := str(row.get("id", row.get("object_id", ""))).strip_edges()
+		if id.is_empty():
+			continue
 		var object_rect: Rect2 = canvas.global_rect_for_object(id)
+		var clipped := object_rect.intersection(room_rect)
 		var caption: Rect2 = canvas.global_rect_for_object_caption(id)
-		if not (object_rect.has_area() and room_rect.grow(0.75).encloses(object_rect)) \
+		if not (clipped.has_area() and clipped.grow(0.75).encloses(object_rect)) \
 				and not caption.intersection(room_rect).has_area():
 			continue
 		result.append({
