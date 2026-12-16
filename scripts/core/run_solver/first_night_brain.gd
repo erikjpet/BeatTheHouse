@@ -11,14 +11,15 @@ static var _lessons: Dictionary = _load_lessons()
 
 
 static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
-	return {"decision": _decide(view), "memory": memory.duplicate(true)}
+	var next := memory.duplicate(true)
+	return {"decision": _decide(view, next), "memory": next}
 
 
 static func has_ball_intro() -> bool:
 	return _lessons.has("tutorial_crystal_ball_intro")
 
 
-static func _decide(view: Dictionary) -> Dictionary:
+static func _decide(view: Dictionary, memory: Dictionary) -> Dictionary:
 	if bool(view.get("crystal_ball_reveal_open", false)):
 		return Decision.housekeeping(Opening.button(view, ["Close"]))
 	var run: Dictionary = view.get("run", {})
@@ -61,7 +62,7 @@ static func _decide(view: Dictionary) -> Dictionary:
 
 	var command := _choice(view, milestone, id)
 	if command.is_empty():
-		command = _lesson_command(view, id)
+		command = _lesson_command(view, id, memory)
 	if id.begins_with("tutorial_blackjack_count"):
 		return Decision.make(command, "count_cards", "blackjack", {"game": "Blackjack"}, "fn.peek")
 	match milestone:
@@ -120,7 +121,7 @@ static func _milestone(done: Dictionary, run: Dictionary, lesson_id: String, loc
 	return "" if bool(done.get("tutorial_claim_bronze", false)) else "fn.claim"
 
 
-static func _lesson_command(view: Dictionary, id: String) -> String:
+static func _lesson_command(view: Dictionary, id: String, memory: Dictionary) -> String:
 	var game: Dictionary = view.get("game", {})
 	if id == "tutorial_blackjack_count_start" and game.get("phase") in ["decision", "settling"] \
 			and bool(game.get("counting_enabled", false)):
@@ -152,7 +153,7 @@ static func _lesson_command(view: Dictionary, id: String) -> String:
 		if not bubble.is_empty():
 			return bubble
 	if id == "tutorial_earn_bronze":
-		return _play_bronze_hand(view)
+		return _play_bronze_hand(view, memory)
 	match anchor.get("kind"):
 		"surface_action":
 			var role := target.get_slice(":", 0)
@@ -196,13 +197,25 @@ static func _choice(view: Dictionary, milestone: String, lesson: String) -> Stri
 	return ""
 
 
-static func _play_bronze_hand(view: Dictionary) -> String:
+static func _play_bronze_hand(view: Dictionary, memory: Dictionary) -> String:
 	var game: Dictionary = view.get("game", {})
+	var screen: Dictionary = view.get("screen", {})
+	if screen.get("screen") in ["ENVIRONMENT", "RESULT"]:
+		memory["bronze_deal_polls"] = 0
+		return _room(view, "game:blackjack", ["Enter", "Play"])
 	if game.get("phase") == "betting":
 		var deal := Opening.surface_action(view, ["blackjack_deal"])
 		if not deal.is_empty():
+			memory["bronze_deal_polls"] = 0
 			return deal
-		return Opening.surface_action(view, ["blackjack_repeat_bet", "blackjack_rebet", "blackjack_wager_place_gesture"])
+		var polls := int(memory.get("bronze_deal_polls", 0))
+		memory["bronze_deal_polls"] = polls + 1
+		if polls >= 10:
+			var back := Opening.surface_action(view, ["surface_back", "leave_game"])
+			if not back.is_empty():
+				return back
+		return "wait 16"
+	memory["bronze_deal_polls"] = 0
 	var clean := view.duplicate(false)
 	var conservative := game.duplicate(false)
 	conservative["can_double"] = false
