@@ -1,7 +1,6 @@
 extends RefCounted
 
 const Profile := preload("res://scripts/ui/scratch_opening_profile.gd")
-const Print := preload("res://scripts/ui/scratch_wrapper_print.gd")
 
 const DEPTH := 0.68
 const RIM := 0.152
@@ -115,9 +114,9 @@ static func _tray(c: CanvasItem, frame: Rect2, item: Dictionary, remaining: int,
 		if i>=4-remaining:
 			var face := pack_footprint(i)
 			_face(c,frame,face,ink,pack,PackedVector2Array([Vector2.RIGHT,Vector2.ONE,Vector2.DOWN,Vector2.ZERO]))
-			var stamp := Print.stamp_corners("pack",printed)
+			var stamp := Profile.STOCK.stamp_corners("pack",printed)
 			for k in 4: stamp[k]=_blend(face,Vector2(stamp[k].y,1.0-stamp[k].x))
-			Print.stamp(c,"pack",printed,frame,ink.a,stamp)
+			Profile.STOCK.stamp(c,"pack",printed,frame,ink.a,stamp)
 	var insert := SHELL.grow(-0.014)
 	var first := _slot(0)
 	var last := _slot(3)
@@ -145,11 +144,11 @@ static func _cover(c: CanvasItem, frame: Rect2, style: Profile, item: Dictionary
 				var area := Rect2(COVER.position+COVER.size*part.position,COVER.size*part.size)
 				var uv := _corners(part)
 				_face(c,frame,_lid(area,PAPER,lift),ink,cover,uv)
-		var stamp := Print.stamp_corners("booster",item)
+		var stamp := Profile.STOCK.stamp_corners("booster",item)
 		for k in 4:
 			var stock := COVER.position+COVER.size*stamp[k]
 			stamp[k]=lid_point(stock.x,stock.y,PAPER,lift)
-		Print.stamp(c,"booster",item,frame,ink.a,stamp)
+		Profile.STOCK.stamp(c,"booster",item,frame,ink.a,stamp)
 	elif facing< -0.0001:
 		_face(c,frame,lip,Color(0.8,0.8,0.8,ink.a),Profile.STOCK.base_wrap,_corners(UNIT))
 		var inner := COVER.grow(-0.014)

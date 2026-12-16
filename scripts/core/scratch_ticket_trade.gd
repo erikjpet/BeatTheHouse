@@ -1,7 +1,6 @@
 extends RefCounted
 
 const Market := preload("res://scripts/core/scratch_ticket_market.gd")
-const Layout := preload("res://scripts/core/scratch_vendor_layout.gd")
 const Terms := preload("res://scripts/core/scratch_vendor_terms.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
 const Wallet := preload("res://scripts/core/scratch_ticket_wallet.gd")
@@ -395,3 +394,29 @@ static func record_sale(run: RunState, ticket: Dictionary, price: int, buyer: St
 	var sales: Dictionary = run.narrative_flags.get("scratch_last_sales", {})
 	sales[ticket.type_id] = {"label": label(ticket), "price": price}
 	run.narrative_flags["scratch_last_sales"] = sales
+
+
+class Layout:
+	const KEY := "scratch_vendor_layout"
+
+	static func on_display(run: RunState, id: String) -> bool:
+		if not run.narrative_flags.has(KEY):
+			return true
+		var layout: Dictionary = run.narrative_flags[KEY]
+		return not layout.placing.has(id) and (layout.glass.has(id) or layout.binder.has(id))
+
+	static func remove_print(run: RunState, id: String) -> void:
+		if not run.narrative_flags.has(KEY):
+			return
+		var layout: Dictionary = run.narrative_flags[KEY]
+		for slots: Array in [layout.glass, layout.binder]:
+			var index := slots.find(id)
+			if index >= 0:
+				slots[index] = ""
+
+	static func place(slots: Array, id: String) -> void:
+		var vacancy := slots.find("")
+		if vacancy >= 0:
+			slots[vacancy] = id
+		else:
+			slots.append(id)

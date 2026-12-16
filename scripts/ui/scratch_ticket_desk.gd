@@ -977,7 +977,7 @@ func _vendor_display(run: RunState) -> void:
 			var ticket: Dictionary=pool[id]
 			var def:=_definition(ticket.type_id)
 			if def.is_empty() or not player_owned and Trade.condition(ticket)!="Untouched":continue
-			var value:=Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,def),Trade.Market.elapsed_minutes(run))
+			var value := Trade.Market.current_print_price(run, ticket, def)
 			var side:="Vince" if player_owned else "Ask"
 			var row:={"id":id,"name":ticket.get("display_name",def.get("display_name","Ticket")),"type_id":ticket.type_id,"label":Trade.label(ticket),"side":side,"price":Trade.offer(run,ticket,def,side),"owned":player_owned,"foil":ticket.get("foil",false),"value":value,"detail":"%s   ·   Current print value $%d" % [ticket.get("collection","Roadside Lottery"),value]}
 			row.merge({"edition":Trade.Edition.of(ticket),"serial":ticket.get("serial",0),

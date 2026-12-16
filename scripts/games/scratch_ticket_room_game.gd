@@ -465,22 +465,14 @@ func _refresh_scalper_for_visit(run_state: RunState, environment: Dictionary, ma
 		return false
 	var scalper_was_present := bool(machine.get("scalper_present", false))
 	var visit_token := _scratch_visit_token(run_state, environment)
-	if _is_practice_environment(environment):
-		var practice_changed := bool(machine.get("scalper_present", false)) or bool(machine.get("scalper_knows_schedule", false))
+	if _is_practice_environment(environment) or run_state.is_tutorial_run():
+		var changed := scalper_was_present or bool(machine.get("scalper_knows_schedule", false))
 		machine["scalper_present"] = false
 		machine["scalper_knows_schedule"] = false
 		machine["scalper_visit_token"] = visit_token
 		if reconcile_membership:
 			_reconcile_persisted_scalper_transition(environment, machine, run_state, scalper_was_present)
-		return practice_changed
-	if run_state.is_tutorial_run():
-		var tutorial_changed := bool(machine.get("scalper_present", false)) or bool(machine.get("scalper_knows_schedule", false))
-		machine["scalper_present"] = false
-		machine["scalper_knows_schedule"] = false
-		machine["scalper_visit_token"] = visit_token
-		if reconcile_membership:
-			_reconcile_persisted_scalper_transition(environment, machine, run_state, scalper_was_present)
-		return tutorial_changed
+		return changed
 	if environment.get("archetype_id") == VendorTerms.GAS:
 		run_state.narrative_flags["vince_gas_phase"] = int(machine.restock_phase_minute)
 		var trip := VendorTerms.trip(run_state)
