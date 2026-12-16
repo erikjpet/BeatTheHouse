@@ -115,6 +115,10 @@ static func _milestone(done: Dictionary, run: Dictionary, lesson_id: String, loc
 
 
 static func _lesson_command(view: Dictionary, id: String) -> String:
+	var game: Dictionary = view.get("game", {})
+	if id == "tutorial_blackjack_count_start" and game.get("phase") in ["decision", "settling"] \
+			and bool(game.get("counting_enabled", false)):
+		return "wait 16"
 	var lesson: Dictionary = _lessons.get(id, {})
 	var completion: Dictionary = lesson.get("completion", {})
 	if completion.get("type") == "explicit_ok":

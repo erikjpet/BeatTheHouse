@@ -4,7 +4,7 @@ const Public := preload("res://scripts/core/run_solver/public_observation.gd")
 const GameFields := [
 	"game_id", "display_name", "family", "phase", "message", "selected_stake", "stake_min", "stake_max",
 	"active_hand_index", "can_deal", "can_hit", "can_stand", "can_double", "can_split", "can_surrender",
-	"settle_available", "peek_available", "peek_window_open", "dealer_hole_visible", "dealer_up_card",
+	"counting_enabled", "settle_available", "peek_available", "peek_window_open", "dealer_hole_visible", "dealer_up_card",
 	"dealer_cards", "player_hands", "blackjack_total", "blackjack_soft", "boss_duel_active",
 	"boss_player_stack", "boss_rourke_stack", "boss_hand_number", "boss_hand_limit", "boss_callout_used",
 	"table_rules_text", "wager_currency", "main_wager_cost", "total_wager_cost",

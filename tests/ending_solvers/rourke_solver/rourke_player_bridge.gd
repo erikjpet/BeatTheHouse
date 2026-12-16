@@ -5,7 +5,7 @@ const GAME_FIELDS := [
 	"game_id", "display_name", "phase", "selected_stake", "stake_min", "stake_max",
 	"has_recent_outcome", "outcome_message", "round_complete", "active_hand_index",
 	"can_deal", "can_hit", "can_stand", "can_double", "can_split", "can_surrender",
-	"settle_available", "peek_available", "peek_window_open", "dealer_hole_visible",
+	"counting_enabled", "settle_available", "peek_available", "peek_window_open", "dealer_hole_visible",
 	"dealer_up_card", "dealer_cards", "player_hands", "blackjack_total", "blackjack_soft",
 	"boss_duel_active", "boss_player_stack", "boss_rourke_stack", "boss_hand_number",
 	"boss_hand_limit", "boss_callout_used", "table_rules_text", "wager_currency",

@@ -15,15 +15,14 @@ func _coach_command(_view: Dictionary) -> String:
 
 
 func _ending_command(view: Dictionary) -> String:
-	var modeled := RuntimeObserver.build(app)
-	var run: Dictionary = modeled.get("run", {})
+	var run := RuntimeObserver._run(app, app.run_state.demo_objective_status())
 	var completed: Dictionary = run.get("flags", {}).get("tutorial_lessons_completed", {})
 	# The handoff can verify post-pickup routing before the new lesson ships.
 	if not FirstNight.has_ball_intro() \
 			and bool(completed.get("tutorial_inventory_xray", false)):
 		completed["tutorial_crystal_ball_intro"] = true
 	view["run"] = run
-	view["crystal_ball_reveal_open"] = bool(modeled.get("crystal_ball_reveal_open", false))
+	view["crystal_ball_reveal_open"] = app.crystal_ball_reveal != null and bool(app.crystal_ball_reveal.current_snapshot().get("open", false))
 	var result := SolverEngine.decide_for_goal(view, solver_memory, "first_night")
 	solver_memory = result["memory"]
 	return Decision.command_of(result["decision"])

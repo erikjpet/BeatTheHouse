@@ -89,7 +89,12 @@ func _check_live_tutorial_anchor(view: Dictionary) -> bool:
 		{"action": "blackjack_deal", "index": 0, "enabled": true},
 	]}
 	var next: Dictionary = SolverEngine.advise(view, {})["decision"]
-	return Decision.command_of(next) == "click_action blackjack_deal 0"
+	if Decision.command_of(next) != "click_action blackjack_deal 0":
+		return false
+	view["game"] = {"phase": "decision", "counting_enabled": true}
+	view["coach"]["anchor_id"] = "blackjack_count_toggle"
+	next = SolverEngine.advise(view, {})["decision"]
+	return not Decision.command_of(next).begins_with("click_action blackjack_count_toggle")
 
 
 func _check_wording() -> bool:
