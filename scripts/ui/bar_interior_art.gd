@@ -11,6 +11,8 @@ const ART_SIZE := Vector2(1935, 720)
 const ART_ORIGIN := Vector2(325, 0)
 const NO_POINTER := Vector2(-1000, -1000)
 const HOVER_OPEN := 12.0 / 90.0
+const EDGE_PAN_ZONE := 0.05
+const EDGE_PAN_MAX_SPEED := 0.5  # Viewport widths per second.
 
 enum FurnitureDepth { BACK, COUNTER, POOL, CARDS }
 const CARD_OFFSET := Vector2(105, 0)
@@ -144,6 +146,16 @@ func fit_room(room_rect: Rect2) -> void:
 	position = room_rect.position
 	size = ART_SIZE
 	scale = room_rect.size / ART_SIZE
+
+
+static func edge_pan_speed(screen_fraction: float) -> float:
+	if screen_fraction < 0.0 or screen_fraction > 1.0:
+		return 0.0
+	var edge := minf(screen_fraction, 1.0 - screen_fraction)
+	if edge >= EDGE_PAN_ZONE:
+		return 0.0
+	var depth := 1.0 - edge / EDGE_PAN_ZONE
+	return (pow(2.0, 4.0 * depth) - 1.0) / 15.0 * signf(screen_fraction - 0.5)
 
 
 func advance(delta: float, local_pointer: Vector2, camera_moving: bool) -> void:
