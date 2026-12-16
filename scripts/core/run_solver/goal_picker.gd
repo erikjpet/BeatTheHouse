@@ -15,11 +15,12 @@ static func pick(view: Dictionary, memory: Dictionary) -> String:
 
 static func evaluate(view: Dictionary, memory: Dictionary, next_stops: Dictionary = {}) -> Dictionary:
 	var run: Dictionary = view.get("run", {})
+	var locked := ""
 	if bool(run.get("showdown_pending", false)) or bool(run.get("showdown_active", false)):
-		return {"goal": ROURKE, "scores": {}}
-	if str(run.get("crew_heist_status", "")) in ["locked", "setup", "play", "interview", "getaway"]:
-		return {"goal": CREW, "scores": {}}
-	if bool(run.get("tutorial", false)):
+		locked = ROURKE
+	elif str(run.get("crew_heist_status", "")) in ["locked", "setup", "play", "interview", "getaway"]:
+		locked = CREW
+	elif bool(run.get("tutorial", false)):
 		return {"goal": FIRST_NIGHT, "scores": {}}
 	var rules: Dictionary = _config["goal_picker"]
 	var hud: Dictionary = view.get("status_hud", {})
@@ -34,23 +35,25 @@ static func evaluate(view: Dictionary, memory: Dictionary, next_stops: Dictionar
 		if bool(item.get("cheat_tool", false)):
 			cheat_tools += 1
 
+	var rourke: Dictionary = rules["rourke"]
+	var cheat_modifier := 0
+	if not bool(run.get("cheats_disabled", false)):
+		cheat_modifier = mini(cheat_tools * int(rourke["cheat_tool_each"]), int(rourke["cheat_tool_cap"]))
 	var gold: Dictionary = rules["gold"]
 	var card_step := maxi(0, ["none", "bronze", "silver", "gold"].find(str(run.get("players_card_tier", "none"))))
 	var gold_score := int(gold["base"]) + int(gold["card_tier_step"]) * card_step
 	if cash + chips >= int(gold["liquid_floor"]):
 		gold_score += int(gold["liquid_bonus"])
 	gold_score -= maxi(0, heat - int(gold["heat_free"])) * int(gold["heat_penalty_per_point"])
+	gold_score -= cheat_modifier
 	if bool(gold["cheat_record_zero"]) and bool(run.get("cheat_recorded", false)):
 		gold_score = 0
 
-	var rourke: Dictionary = rules["rourke"]
-	var rourke_score := int(rourke["base"])
+	var rourke_score := int(rourke["base"]) + cheat_modifier
 	if heat >= int(rourke["heat_band"][0]) and heat <= int(rourke["heat_band"][1]):
 		rourke_score += int(rourke["heat_band_bonus"])
 	if chips >= int(rourke["chips_floor"]):
 		rourke_score += int(rourke["chips_bonus"])
-	if not bool(run.get("cheats_disabled", false)):
-		rourke_score += mini(cheat_tools * int(rourke["cheat_tool_each"]), int(rourke["cheat_tool_cap"]))
 
 	var crew: Dictionary = rules["crew"]
 	var crew_score := int(crew["base"])
@@ -78,4 +81,4 @@ static func evaluate(view: Dictionary, memory: Dictionary, next_stops: Dictionar
 	var previous := str(memory.get("goal", ""))
 	if scores.has(previous) and int(scores[best]) - int(scores[previous]) < int(rules["hysteresis"]):
 		best = previous
-	return {"goal": best, "scores": scores}
+	return {"goal": best if locked.is_empty() else locked, "scores": scores}
