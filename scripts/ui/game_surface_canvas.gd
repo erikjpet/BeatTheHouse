@@ -376,7 +376,12 @@ func surface_realtime_ui_status() -> Dictionary:
 
 
 func surface_realtime_state_refresh_enabled() -> bool:
-	return uses_foundation_snapshot and bool(state.get("surface_realtime_state_refresh", false))
+	if not uses_foundation_snapshot:
+		return false
+	if bool(state.get("surface_realtime_state_refresh", false)):
+		return true
+	var channel := str(state.get("surface_refresh_after_animation", ""))
+	return not channel.is_empty() and not surface_animation_active(channel)
 
 
 func surface_animation_liveness_active() -> bool:

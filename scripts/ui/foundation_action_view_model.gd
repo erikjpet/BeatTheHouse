@@ -307,13 +307,8 @@ static func current_game_surface_ui_state(host: Variant, stake_range: Dictionary
 static func focused_talk_speaker_snapshot(host: Variant) -> Dictionary:
 	if host.run_state == null:
 		return {}
-	var entry = host.run_state.next_pending_talk_event()
-	if entry.is_empty():
-		return {}
-	var speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
-	if str(speaker.get("role", "")) != "patron":
-		return {}
-	return speaker.duplicate(true)
+	var speaker: Dictionary = host.run_state.focused_talk_speaker()
+	return speaker if speaker.get("role") == "patron" else {}
 
 
 static func current_game_result_snapshot(host: Variant, read_only_render_result: bool = false) -> Dictionary:
