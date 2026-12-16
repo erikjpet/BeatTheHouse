@@ -400,6 +400,15 @@ def _run_campaign(args, campaign, report_path, trials, import_worker, policies, 
                     if trial["error"]:
                         break
                 _finish_report(report, policies, won_seeds, target)
+                if getattr(args, "observer_parity", False):
+                    parity = {"checks": 0, "mismatches": 0}
+                    for trial in report["trials"]:
+                        summary = (trial.get("result") or {}).get("observer_parity", {})
+                        for key in parity:
+                            parity[key] += int(summary.get(key, 0))
+                    report["observer_parity"] = parity
+                    if parity["mismatches"] > 0 or parity["checks"] == 0:
+                        report["status"] = "OBSERVER_PARITY_FAILED"
         except (StorageGuardError, OSError, RuntimeError, ValueError) as error:
             report["status"] = "CAMPAIGN_INTERRUPTED"
             report["error"] = error.as_dict() if isinstance(error, StorageGuardError) else str(error)

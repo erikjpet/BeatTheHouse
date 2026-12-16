@@ -443,8 +443,6 @@ func _finish(reason: String, view: Dictionary, exit_code: int = 0) -> void:
 		result["route_signature"] = route_signature
 	if verify_observer:
 		result["observer_parity"] = {"checks": parity_checks, "mismatches": parity_mismatches}
-		if parity_mismatches > 0 or parity_checks == 0:
-			exit_code = 1
 	print("BTH_SOLVER_RESULT " + JSON.stringify(result))
 	if is_instance_valid(app):
 		app.queue_free()
