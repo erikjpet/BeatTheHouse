@@ -7,7 +7,8 @@
   - Recheck the 2 ms Web advice budget with revision caches and the reveal's readability within phone portrait letterboxing.
   - Recheck Gold study seed STUDY-E8A5A07C89DA after the slot recovery update. Its follow-up replay reached the guarded timeout.
 
-- [x] Bring the in-game Bar's mouse interactions, fixture focus, and edge panning to the main menu.
+- [x] Fit the whole Dive Bar on the main menu and keep fixture focus in place.
+- [x] Bring the in-game Bar's mouse interactions and fixture focus to the main menu.
 - [x] Stage the main menu in Luke's live Dive Bar. Put the existing destinations on fixtures in the room.
 - [x] Verify the Dive Bar main menu on Windows. Clicked through Run Setup, saved and continued a run, and passed the no-pointer animation check.
 - [x] Replace the persistent menu plates with clickable bar fixtures and an illuminated Start Run entrance at left center. Verified clicking the entrance and setup ledger, saved-run continuation, and ambient motion.

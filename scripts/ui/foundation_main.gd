@@ -20843,7 +20843,7 @@ func _restore_main_menu_surface_visibility() -> void:
 	if start_menu_controls != null:
 		start_menu_controls.visible = true
 	if main_menu_background != null:
-		main_menu_background.return_to_entrance()
+		main_menu_background.reset_room_focus()
 	_sync_main_menu_actions()
 	for utility_button in [environment_library_button, game_library_button, inventory_button, career_button, settings_button, exit_game_button]:
 		if utility_button is Button and is_instance_valid(utility_button):

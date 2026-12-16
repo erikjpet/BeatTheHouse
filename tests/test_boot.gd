@@ -19,7 +19,7 @@ func _run() -> void:
 	var diagnostics_blocked: bool = app.perf_telemetry_overlay == null
 	var menu_passed := await _check_live_bar_menu(app)
 	if app.main_menu_background != null:
-		app.main_menu_background.return_to_entrance()
+		app.main_menu_background.reset_room_focus()
 	# Disable periodic saves during startup.
 	app.continuous_environment_clock_enabled = false
 	app.profile_inventory.tutorial_completed = true
@@ -81,29 +81,28 @@ func _check_live_bar_menu(app: Node) -> bool:
 		push_error("The menu pointer did not brush the Bar's bottles.")
 		return false
 
-	var right_edge := Vector2(menu_room.size.x - 2.0, menu_room.size.y * 0.9)
-	_move_mouse(right_edge)
-	await process_frame
-	await process_frame
-	if menu_room._pan <= 0.0:
-		push_error("Holding the pointer at the edge did not pan the title room.")
-		return false
-	menu_room.return_to_entrance()
-	var overview_scale: float = menu_room.stage.scale.x
+	for fixture: Button in menu_room.navigation.get_children():
+		_move_mouse(fixture.get_global_transform() * (fixture.size * 0.5))
+		if root.gui_get_hovered_control() != fixture:
+			push_error("The fixture %s was unreachable from the title room." % fixture.name)
+			return false
+	var room_frame: Transform2D = menu_room.stage.get_global_transform()
+	for edge: float in [2.0, menu_room.size.x - 2.0]:
+		_move_mouse(Vector2(edge, menu_room.size.y * 0.9))
+		await process_frame
+		await process_frame
+		if menu_room.stage.get_global_transform() != room_frame:
+			push_error("Holding the pointer at a screen edge moved the title room.")
+			return false
 	_click_fixture(app.run_config_button)
-	await _wait_for_menu_camera(menu_room)
-	if app.run_config_panel.is_visible_in_tree() or menu_room.stage.scale.x <= overview_scale:
-		push_error("The first fixture click should focus the object without opening its destination.")
+	if app.run_config_panel.is_visible_in_tree() or menu_room._focused_fixture != "setup" \
+			or menu_room.stage.get_global_transform() != room_frame:
+		push_error("The first fixture click should focus it in place.")
 		return false
-	_move_mouse(right_edge)
-	await process_frame
-	await process_frame
-	if not is_zero_approx(menu_room._pan) or not app._route_topmost_modal_cancel():
-		push_error("Room focus should hold the camera until the player cancels it.")
+	if not app._route_topmost_modal_cancel() or not menu_room._focused_fixture.is_empty():
+		push_error("Cancel should clear the focused title room fixture.")
 		return false
-	await _wait_for_menu_camera(menu_room)
 	_click_fixture(app.run_config_button)
-	await _wait_for_menu_camera(menu_room)
 	_click_fixture(app.run_config_button)
 	var opening_clock: float = menu_room.room.clock
 	for frame in range(12):
@@ -120,16 +119,8 @@ func _check_live_bar_menu(app: Node) -> bool:
 
 
 func _check_lobby_pool(app: Node, menu_room: Control) -> bool:
-	var pool_edge: Button = menu_room._edge_actions["pool"]
 	var pool_table: Button = menu_room._actions["pool"]
-	if not pool_edge.is_visible_in_tree() or pool_table.is_visible_in_tree():
-		push_error("The off-screen pool table did not have a side preview.")
-		return false
-	_click_fixture(pool_edge)
-	await _wait_for_menu_camera(menu_room)
-	if not pool_table.is_visible_in_tree() or pool_edge.is_visible_in_tree() or app.run_state != null:
-		push_error("The side preview did not reveal the table in the lobby.")
-		return false
+	menu_room.room.pool.rack()
 	var bar_transform: Transform2D = menu_room.room.get_global_transform_with_canvas()
 	var cue_in_room: Vector2 = BarArt.ART_ORIGIN + menu_room.room.pool_to_art(menu_room.room.pool.balls[0])
 	_move_mouse(bar_transform * (cue_in_room - Vector2(15, 0)))
@@ -139,9 +130,8 @@ func _check_lobby_pool(app: Node, menu_room: Control) -> bool:
 		return false
 	menu_room.room.pool.rack()
 	_click_fixture(pool_table)
-	await _wait_for_menu_camera(menu_room)
-	if menu_room.pool_practice_open():
-		push_error("The initial pool table click should focus the felt before opening practice.")
+	if menu_room.pool_practice_open() or menu_room._focused_fixture != "pool":
+		push_error("The initial pool table click should focus the felt in place.")
 		return false
 	_click_fixture(pool_table)
 	await create_timer(0.14).timeout
@@ -169,11 +159,6 @@ func _click_fixture(button: Button) -> void:
 	_move_mouse(point)
 	_push_mouse_button(point, true)
 	_push_mouse_button(point, false)
-
-
-func _wait_for_menu_camera(menu_room: Control) -> void:
-	if menu_room._pan_tween != null and menu_room._pan_tween.is_running():
-		await menu_room._pan_tween.finished
 
 
 func _move_mouse(point: Vector2) -> void:
