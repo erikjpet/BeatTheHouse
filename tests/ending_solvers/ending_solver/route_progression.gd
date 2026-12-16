@@ -163,8 +163,6 @@ func _profit_route(view: Dictionary) -> String:
 	if not _is_ordinary_blackjack(game):
 		return ""
 	if str(game.get("phase", "")) == "betting":
-		if bool(view.get("ordinary_round_in_progress", false)):
-			return ""
 		var minimum := int(game.get("stake_min", 0))
 		var earned := net - profit_entry_liquidity
 		if gross >= 0 and (earned >= PROFIT_GOAL or profit_hands >= PROFIT_HAND_LIMIT or gross < 35):
