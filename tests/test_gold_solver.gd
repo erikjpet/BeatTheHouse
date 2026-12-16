@@ -77,7 +77,12 @@ func _check_poker_recovery_wager() -> bool:
 	if poker._play(view, game) != "click_action video_poker_bet_one 0":
 		return false
 	view["status_hud"]["chips"] = 1
-	return poker._play(view, game) == "click_action video_poker_deal 0"
+	if poker._play(view, game) != "click_action video_poker_deal 0":
+		return false
+	view["status_hud"]["chips"] = 10
+	view["clickable"]["game_surface_actions"].append({"action": "surface_back", "index": -1, "enabled": true})
+	game["hand_count"] = 3
+	return poker._play(view, game) == "click_action surface_back -1"
 
 
 func _check_main_floor_chip_refill() -> bool:

@@ -57,7 +57,12 @@ func _decide_command(view: Dictionary, route: GoldRoute, fallback: String) -> St
 	if active_tier != route.tier_index:
 		return ""
 	if game.get("game_id") == "video_poker":
-		return _play(view, game) if fallback.is_empty() else fallback
+		if not fallback.is_empty():
+			return fallback
+		var action := _play(view, game)
+		if action == Opening.surface_action(view, ["surface_back", "leave_game"]) and not action.is_empty():
+			unavailable_tier = route.tier_index
+		return action
 	if game.get("game_id") == "blackjack" and game.get("phase") == "betting" and fallback.is_empty() \
 			and not bool(progress.get("awaiting_settlement", false)):
 		return Opening.surface_action(view, ["surface_back", "leave_game"])
@@ -97,6 +102,8 @@ func _play(view: Dictionary, game: Dictionary) -> String:
 			return denom
 	var unit := coin * maxi(1, int(game.get("hand_count", 1)))
 	var wager := mini(loss_cushion, int(view.get("status_hud", {}).get("chips", 0)))
+	if loss_cushion > 0 and wager < unit:
+		return Opening.surface_action(view, ["surface_back", "leave_game"])
 	var protected_level := clampi(floori(float(wager) / float(unit)) - 1, 0, 4)
 	var bet_level := int(game.get("bet_level", 0))
 	if bet_level > protected_level:
