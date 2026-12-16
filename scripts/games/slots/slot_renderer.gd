@@ -931,13 +931,9 @@ func _pinball_takeover_active(state: Dictionary) -> bool:
 	return str(active.get("family", state.get("slot_type_id", ""))) == "pinball"
 
 
-func _pinball_takeover_rect() -> Rect2:
-	return Rect2(Vector2.ZERO, DESIGN_SIZE)
-
-
 func _draw_pinball_takeover(surface, state: Dictionary, _skin: Dictionary, accent: Color, light: Color, trim: Color, bucket: int, feature_msec: int) -> void:
 	var active: Dictionary = _read_dict(state.get("slot_active_bonus", {}))
-	var rect := _pinball_takeover_rect()
+	var rect := Rect2(Vector2.ZERO, DESIGN_SIZE)
 	surface.draw_rect(rect, Color("#04080f"))
 	_draw_pinball_playfield(surface, rect, state, active, accent, light, trim, bucket, feature_msec)
 

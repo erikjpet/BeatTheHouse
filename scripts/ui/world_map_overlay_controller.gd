@@ -12,14 +12,12 @@ const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.gd")
-const FoundationWidgetsScript := preload("res://scripts/ui/foundation_widgets.gd")
 
 var overlay: Control
 var holder: Control
 var nodes_layer: Control
 var title_label: Label
 var detail_popup: PanelContainer
-var detail_label: Label
 var badge_slot: VBoxContainer
 var confirm_button: Button
 var close_button: Button
@@ -54,7 +52,7 @@ func clear_selection() -> void:
 	detail_badges_key = "__unset__"
 
 
-func configure_nodes(overlay_node: Control, holder_node: Control, nodes_layer_node: Control, title_node: Label, detail_popup_node: PanelContainer, detail_node: Label, badge_slot_node: VBoxContainer, confirm_node: Button, close_node: Button = null) -> void:
+func configure_nodes(overlay_node: Control, holder_node: Control, nodes_layer_node: Control, title_node: Label, detail_popup_node: PanelContainer, badge_slot_node: VBoxContainer, confirm_node: Button, close_node: Button = null) -> void:
 	_clear_pressed_node()
 	overlay = overlay_node
 	holder = holder_node
@@ -64,7 +62,6 @@ func configure_nodes(overlay_node: Control, holder_node: Control, nodes_layer_no
 	nodes_layer = nodes_layer_node
 	title_label = title_node
 	detail_popup = detail_popup_node
-	detail_label = detail_node
 	badge_slot = badge_slot_node
 	confirm_button = confirm_node
 	close_button = close_node
@@ -88,17 +85,6 @@ func set_small_screen_mode(enabled: bool) -> void:
 	small_screen_mode = enabled
 	_apply_small_screen_button_sizes()
 	reset_button_layout()
-
-
-func is_visible() -> bool:
-	return overlay != null and overlay.visible
-
-
-func show_overlay() -> void:
-	if overlay == null:
-		return
-	overlay.visible = true
-	overlay.move_to_front()
 
 
 func reset_button_layout() -> void:

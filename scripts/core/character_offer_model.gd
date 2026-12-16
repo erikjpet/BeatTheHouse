@@ -12,10 +12,6 @@ static var _definitions: Array = []
 static var _archetypes: Dictionary = {}
 
 
-static func definitions() -> Array:
-	return _definitions_readonly().duplicate(true)
-
-
 # Share the sealed room catalog across offer views.
 static func interaction_cache_stamp(run_state: RunState) -> int:
 	if run_state == null:

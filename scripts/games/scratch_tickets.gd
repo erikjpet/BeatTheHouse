@@ -61,10 +61,6 @@ func uses_room_focus() -> bool:
 	return true
 
 
-func gameplay_model() -> String:
-	return GameModule.GAMEPLAY_MODEL_FULL_SIMULATION
-
-
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, true)
 	machine.erase("restock_started_msec")

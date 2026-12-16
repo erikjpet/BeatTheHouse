@@ -165,10 +165,11 @@ targets. The Web page also exposes the result as `window.BTHCoinPusherParity`.
 | `data/games/games.json` | Twelve production definitions, module paths, catalog actions, game tuning, and machine variations. |
 | `data/games/scratch_tickets.json` | The seven ticket identities, mechanics, weighted prizes, art tuning, and RTP bands. |
 | `data/games/scratch_ticket_regions.json` | Ticket scratch/print region geometry. |
-| `data/games/bar_dice_game_ritual_v1.json` | Bar Dice phase and surface ritual contract. |
-| `data/games/showdown_duel_game_ritual_v1.json` | Rourke duel game ritual. |
-| `data/games/showdown_duel_ritual_v1.json` | Rourke walk, pat-down, interrogation, and duel sequence. |
 | `data/games/scratch_print_catalog.json` | Collectible scratch print definitions and set membership. |
+
+The [Bar Dice](../../scripts/core/bar_dice_ritual_projection.gd) and
+[Rourke duel](../../scripts/core/grand_casino_duel_ritual_projection.gd)
+displays derive their phases from the live game state.
 
 ## Release boundary
 

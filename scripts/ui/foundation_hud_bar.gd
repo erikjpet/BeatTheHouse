@@ -71,7 +71,6 @@ var details_close: Button
 var _details_focus_scope := ModalFocusScopeScript.new()
 var _status_details: Array[Dictionary] = []
 var _clock_explanation := "Open the day/night schedule."
-var _details_opener: Control
 
 
 func _ready() -> void:
@@ -849,7 +848,6 @@ func _build_details_overlay() -> void:
 func _open_details(opener: Control) -> void:
 	if not is_instance_valid(details_overlay):
 		return
-	_details_opener = opener
 	_refresh_details_text()
 	details_overlay.show()
 	details_overlay.move_to_front()
@@ -863,7 +861,6 @@ func close_details() -> void:
 		return
 	details_overlay.hide()
 	_details_focus_scope.pop_scope(details_overlay)
-	_details_opener = null
 
 
 func details_is_visible() -> bool:

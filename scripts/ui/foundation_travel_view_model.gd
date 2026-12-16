@@ -842,30 +842,6 @@ static func _travel_availability(host: Variant, topology_key: String) -> Diction
 	return host._travel_availability_memo
 
 
-static func enabled_world_route_ids(host: Variant, source_id: String) -> Array:
-	var result: Array = []
-	if host.run_state == null or not host.run_state.has_world_map():
-		return result
-	var clean_source_id = source_id.strip_edges()
-	if clean_source_id.is_empty():
-		clean_source_id = host.run_state.current_world_node_id()
-	var path_query := _world_route_path_query(host, clean_source_id)
-	for target_id_value in host.WorldMapScript.visible_node_ids(host.run_state.world_map):
-		var target_id = str(target_id_value)
-		if target_id == clean_source_id or not host.WorldMapScript.prepared_has_path(path_query, target_id):
-			continue
-		var route = host._world_route_for_target(target_id)
-		if route.is_empty():
-			continue
-		var archetype = host._environment_archetype(target_id)
-		if not host.TutorialFlowScript.environment_open_at(host.run_state, archetype, host._arrival_minute_for_route(route, false)):
-			continue
-		var status = host.run_state.travel_route_status(route)
-		if not bool(status.get("hidden", false)) and (bool(status.get("available", true)) or bool(status.get("locked", false))):
-			result.append(target_id)
-	return result
-
-
 static func current_environment_archetype(host: Variant) -> Dictionary:
 	if host.run_state == null:
 		return {}

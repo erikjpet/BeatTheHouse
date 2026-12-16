@@ -132,35 +132,6 @@ static func resolve_lender_favor(run_state: RunState, lender_id: String, resolut
 	return run_state.resolve_lender_favor(lender_id, resolution)
 
 
-static func validation_errors(event_ids: Dictionary = {}) -> Array:
-	var errors: Array = []
-	var seen_chains := {}
-	var seen_beats := {}
-	for chain in chains():
-		var chain_id := str(chain.get("id", "")).strip_edges()
-		var prefix := str(chain.get("flag_prefix", "")).strip_edges()
-		if chain_id.is_empty() or seen_chains.has(chain_id):
-			errors.append("character chain has a missing or duplicate id: %s" % chain_id)
-		seen_chains[chain_id] = true
-		if prefix.is_empty():
-			errors.append("character chain %s is missing flag_prefix." % chain_id)
-		for beat in JsonCoerceScript._dictionary_array(chain.get("beats", [])):
-			var beat_id := str(beat.get("id", "")).strip_edges()
-			var event_id := str(beat.get("event_id", "")).strip_edges()
-			var compound := "%s:%s" % [chain_id, beat_id]
-			if beat_id.is_empty() or seen_beats.has(compound):
-				errors.append("character chain %s has a missing or duplicate beat id: %s" % [chain_id, beat_id])
-			seen_beats[compound] = true
-			if event_id.is_empty() or not event_ids.is_empty() and not bool(event_ids.get(event_id, false)):
-				errors.append("character chain %s beat %s references unknown event: %s" % [chain_id, beat_id, event_id])
-			if _dictionary(beat.get("placement", {})).is_empty():
-				errors.append("character chain %s beat %s needs explicit placement." % [chain_id, beat_id])
-		for ending_flag in JsonCoerceScript._string_array(chain.get("ending_flags", [])):
-			if not ending_flag.begins_with(prefix):
-				errors.append("character chain %s ending flag escapes prefix: %s" % [chain_id, ending_flag])
-	return errors
-
-
 static func _ensure_run_anchors(run_state: RunState) -> void:
 	if bool(run_state.story_flags.get("chain06_world_anchors_seeded", false)):
 		return

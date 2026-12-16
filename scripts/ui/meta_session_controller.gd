@@ -157,14 +157,6 @@ func sal_shelf_rows() -> Array:
 	return rows
 
 
-func next_tier(tier: String) -> String:
-	var order := ["blue", "purple", "pink", "red", "gold"]
-	var index := order.find(tier.strip_edges().to_lower())
-	if index < 0 or index >= order.size() - 1:
-		return ""
-	return str(order[index + 1])
-
-
 func collection_reveal_text(result: Dictionary) -> String:
 	if not bool(result.get("ok", false)):
 		return str(result.get("message", "Bag could not be opened."))

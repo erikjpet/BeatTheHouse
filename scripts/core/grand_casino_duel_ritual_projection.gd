@@ -117,7 +117,6 @@ static func sealed_product_projection(duel_state: Dictionary, blackjack_phase: S
 	if projection.is_empty(): return {}
 	projection["projection_contract"] = PRODUCT_PROJECTION_CONTRACT
 	projection["duel_content_fingerprint"] = expected_duel_fingerprint
-	projection["content_fingerprint"] = ""
 	projection["content_fingerprint"] = _fingerprint(_without_fingerprint(projection))
 	return projection if verify_product_projection(projection, duel_state, blackjack_phase, authority) else {}
 

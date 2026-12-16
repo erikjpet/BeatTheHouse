@@ -1246,7 +1246,6 @@ static func _active_object_layout_entries(environment_data: Dictionary, surface_
 	_append_string_layout_entries(entries, "service", JsonCoerceScript._copy_array(environment_data.get("service_ids", [])), "service_spots")
 	_append_string_layout_entries(entries, "lender", JsonCoerceScript._copy_array(environment_data.get("lender_hooks", [])), "lender_spots")
 	entries.append_array(_game_hook_layout_entries(environment_data))
-	entries.append_array(_numbers_layout_entries(environment_data))
 	if _home_tenure_should_exist(environment_data):
 		entries.append({"object_id": "home_tenure:status", "object_type": "home_tenure", "index": 0, "spot_field": "home_tenure_spots"})
 	if _home_sleep_should_exist(environment_data):
@@ -1308,11 +1307,6 @@ static func _environment_layer_layout_entries(environment_data: Dictionary) -> A
 		entries.append({"object_id": "environment_layer:%s" % target_id, "object_type": "environment_layer", "index": index, "spot_field": "layer_spots"})
 		index += 1
 	return entries
-
-
-static func _numbers_layout_entries(environment_data: Dictionary) -> Array:
-	# RunState owns live Numbers venue projection.
-	return []
 
 
 static func _append_string_layout_entries(entries: Array, object_type: String, ids: Array, spot_field: String) -> void:

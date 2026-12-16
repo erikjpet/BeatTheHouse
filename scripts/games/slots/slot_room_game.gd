@@ -79,10 +79,6 @@ static func _needs_bonus_authority(machine: Dictionary) -> bool:
 	return active is Dictionary and (bool(active.get("active", false)) or bool(active.get("visual_replay", false)))
 
 
-func gameplay_model() -> String:
-	return GameModule.GAMEPLAY_MODEL_FULL_SIMULATION
-
-
 func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 	_ensure_machine_state(run_state, environment, run_state.create_rng("slot_actions") if run_state != null else null)
 	var machine: Dictionary = _read_machine(environment)
