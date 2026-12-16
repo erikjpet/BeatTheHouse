@@ -23,6 +23,11 @@ static func _decide(view: Dictionary) -> Dictionary:
 		return Decision.housekeeping(Opening.button(view, ["Close"]))
 	var run: Dictionary = view.get("run", {})
 	var done: Dictionary = run.get("flags", {}).get("tutorial_lessons_completed", {})
+	var dialogue := _continue_lesson_dialogue(view)
+	if not dialogue.is_empty():
+		if not bool(done.get("tutorial_crystal_ball_intro", false)) and bool(done.get("tutorial_apartment_xray", false)):
+			return Decision.make(dialogue, "check_ball", "crystal_ball", {"item": "Crystal Ball"}, "fn.check_ball")
+		return Decision.housekeeping(dialogue)
 	var coach: Dictionary = view.get("coach", {})
 	var id := str(coach.get("lesson_id", "")) if bool(coach.get("visible", false)) else ""
 	if id == "tutorial_apartment_xray":
@@ -132,6 +137,16 @@ static func _lesson_command(view: Dictionary, id: String) -> String:
 				return "click_object " + target
 			return _room(view, target, ["Buy", "Talk", "Enter Room", "Enter", "Play", "Read", "Open"])
 	return ""
+
+
+static func _continue_lesson_dialogue(view: Dictionary) -> String:
+	var talk: Dictionary = view.get("talk", {})
+	if not bool(talk.get("visible", false)) or not str(talk.get("event_id", "")).begins_with("tutorial_guide:"):
+		return ""
+	for choice: Dictionary in view.get("clickable", {}).get("talk_choices", []):
+		if choice.get("id") == "continue" and bool(choice.get("enabled", false)):
+			return "click_choice continue"
+	return "wait 16"
 
 
 static func _choice(view: Dictionary, milestone: String) -> String:
