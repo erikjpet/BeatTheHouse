@@ -27,6 +27,8 @@ static func _decide(view: Dictionary) -> Dictionary:
 	if not dialogue.is_empty():
 		if not bool(done.get("tutorial_crystal_ball_intro", false)) and bool(done.get("tutorial_apartment_xray", false)):
 			return Decision.make(dialogue, "check_ball", "crystal_ball", {"item": "Crystal Ball"}, "fn.check_ball")
+		if bool(done.get("tutorial_crystal_ball_intro", false)) and not bool(done.get("tutorial_travel_corner", false)):
+			return Decision.make(dialogue, "travel_to", CORNER, {"place": "Corner Store"}, "fn.corner")
 		return Decision.housekeeping(dialogue)
 	var coach: Dictionary = view.get("coach", {})
 	var id := str(coach.get("lesson_id", "")) if bool(coach.get("visible", false)) else ""

@@ -70,7 +70,12 @@ func _check_first_night(view: Dictionary) -> bool:
 		return false
 	view["run"]["flags"]["tutorial_lessons_completed"]["tutorial_crystal_ball_intro"] = true
 	var next: Dictionary = SolverEngine.advise(view, {})["decision"]
-	return Decision.intent_of(next) == "travel_to" and not str(next["params"]["place"]).is_empty()
+	if Decision.intent_of(next) != "travel_to" or str(next["params"]["place"]).is_empty():
+		return false
+	view["talk"] = {"visible": true, "event_id": "tutorial_guide:tutorial_open_map_corner"}
+	view["clickable"] = {"talk_choices": [{"id": "continue", "enabled": true}]}
+	var during_lesson: Dictionary = SolverEngine.advise(view, {})["decision"]
+	return Decision.intent_of(during_lesson) == "travel_to" and Decision.command_of(during_lesson) == "click_choice continue"
 
 
 func _check_wording() -> bool:
