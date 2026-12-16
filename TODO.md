@@ -5,6 +5,7 @@
 - [ ] Crystal Ball: shipped run-solver engine, next-step checklist item, fortune teller and fortune cookie.
   - Connect Worker A's runtime observer and engine, remove the stub, and verify First Night through the Gas Station and Web guidance with the shipped engine.
   - Recheck the 2 ms Web advice budget with revision caches and the reveal's readability within phone portrait letterboxing.
+  - Recheck Gold study seed STUDY-E8A5A07C89DA after the slot recovery update. Its follow-up replay reached the guarded timeout.
 
 - [x] Bring the in-game Bar's mouse interactions, fixture focus, and edge panning to the main menu.
 - [x] Stage the main menu in Luke's live Dive Bar. Put the existing destinations on fixtures in the room.
