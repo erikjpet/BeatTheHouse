@@ -3,9 +3,9 @@
 ## Now
 
 - [x] Crystal Ball: shipped run-solver engine, next-step checklist item, fortune teller and fortune cookie. Verified First Night and the desktop and phone Web reveal.
-- [x] Recheck Gold study seed STUDY-E8A5A07C89DA after the slot recovery update. Default routing won Gold in 198 accepted actions.
-- [ ] Finish Gold on STUDY-E8A5A07C89DA with the forced target_stakes route. The replay on the Crystal Ball integration branch exceeded the 1,200-second guard during Grand Casino blackjack.
-- [ ] Bring Web Crystal Ball advice under 2 ms. Revision caching and smaller rendered snapshots reduced repeated work, and software-rendered Web samples still exceeded the budget.
+- [x] Recheck Gold study seed STUDY-E8A5A07C89DA. The forced target_stakes route won in 533 accepted actions after switching to reserve stakes earlier in a drawdown.
+- [x] Reduce Web Crystal Ball advice work on repeated room updates. Reuse the room geometry, read the rendered game state, and build hidden travel data only when the decision needs it.
+- [ ] Bring cold and CPU-contended Web Crystal Ball advice under 2 ms. Warm desktop and portrait samples reached 1.4–1.9 ms. Cold and concurrent-QA samples still exceeded the budget.
 
 - [x] Fit the whole Dive Bar on the main menu and keep fixture focus in place.
 - [x] Bring the in-game Bar's mouse interactions and fixture focus to the main menu.
