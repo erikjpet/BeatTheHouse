@@ -5,21 +5,13 @@ const FirstNight := preload("res://scripts/core/run_solver/first_night_brain.gd"
 const TUTORIAL_SEED := "FIRST-NIGHT-ACE-17"
 
 
-func _setup_command(view: Dictionary) -> String:
-	var accept := OpeningPolicy.button(view, ["first_lesson_choice:ok"])
-	if not accept.is_empty():
-		return accept
-	return OpeningPolicy.button(view, ["PLAY"])
+func start_game() -> void:
+	await super.start_game()
+	seed_start_requested = app.start_tutorial_run()
 
 
 func _coach_command(_view: Dictionary) -> String:
 	return ""
-
-
-func _record(command: String, view: Dictionary) -> void:
-	if command in [OpeningPolicy.button(view, ["first_lesson_choice:ok"]), OpeningPolicy.button(view, ["PLAY"])]:
-		seed_start_requested = true
-	super._record(command, view)
 
 
 func _ending_command(view: Dictionary) -> String:
@@ -31,6 +23,7 @@ func _ending_command(view: Dictionary) -> String:
 			and bool(completed.get("tutorial_inventory_xray", false)):
 		completed["tutorial_crystal_ball_intro"] = true
 	view["run"] = run
+	view["crystal_ball_reveal_open"] = bool(modeled.get("crystal_ball_reveal_open", false))
 	var result := SolverEngine.decide_for_goal(view, solver_memory, "first_night")
 	solver_memory = result["memory"]
 	return Decision.command_of(result["decision"])

@@ -78,6 +78,7 @@ static func build(host: Variant) -> Dictionary:
 		"game_surface_actions": actions,
 	}
 	var coach: Dictionary = host.current_coach_snapshot()
+	view["crystal_ball_reveal_open"] = host.crystal_ball_reveal != null and bool(host.crystal_ball_reveal.current_snapshot().get("open", false))
 	view["coach"] = Public._scalars(coach, ["visible", "lesson_id", "anchor_id", "dismiss_label", "dismissible"])
 	if bool(visible_map.get("destination_menu_visible", false)):
 		view["screen"]["world_map"]["destination_menu_visible"] = true
@@ -358,6 +359,13 @@ static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictiona
 static func _buttons(host: Variant, view: Dictionary, room: Dictionary) -> Array:
 	var rows := []
 	var screen: Dictionary = view["screen"]
+	var hud: Variant = host.structured_hud
+	if hud != null and hud.crystal_ball_chip != null and hud.crystal_ball_chip.is_visible_in_tree():
+		rows.append(_button(str(hud.crystal_ball_chip.get_path()), "Crystal Ball"))
+	if host.crystal_ball_reveal != null and host.crystal_ball_reveal.visible:
+		var close: Variant = host.crystal_ball_reveal.get("_close_button")
+		if close != null and close.is_visible_in_tree() and not close.disabled:
+			rows.append(_button(str(close.get_path()), str(close.text)))
 	if bool(screen.get("world_map_overlay_visible", false)):
 		for button in [host.world_map_confirm_button, host.city_destinations_menu, host.city_overview_button, host.world_map_close_button]:
 			if button != null and button.visible and not button.disabled:

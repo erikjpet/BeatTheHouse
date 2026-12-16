@@ -469,7 +469,8 @@ static func button(view: Dictionary, labels: Array, contains_text: bool = false)
 				continue
 			var visible_text := str(row.get("text", ""))
 			var id := str(row.get("id", ""))
-			if id == label or visible_text == label or (contains_text and visible_text.contains(label)):
+			if id == label or visible_text == label or row.get("accessibility_name") == label \
+					or (contains_text and visible_text.contains(label)):
 				return "click_button " + id
 	return ""
 

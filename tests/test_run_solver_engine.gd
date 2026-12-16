@@ -21,7 +21,7 @@ func _initialize() -> void:
 		before == JSON.stringify(run.to_save_snapshot()) and rng_before == run.rng_state,
 		view_before == JSON.stringify(view),
 		memory == {"crystal_ball": {"done": {"crew_audit": true}}},
-		restored is Dictionary and SolverEngine.advise(view, restored)["decision"] == result["decision"],
+		restored is Dictionary and SolverEngine.advise(view, restored)["decision"] == SolverEngine.advise(view, result["memory"])["decision"],
 		result["memory"]["crystal_ball"]["done"]["crew_audit"],
 		_check_goals(run),
 		_check_first_night(view),

@@ -985,6 +985,7 @@ func _public_buttons() -> Array:
 		var public_entry := {
 			"id": entry.get("id", ""),
 			"text": entry.get("text", ""),
+			"accessibility_name": str(entry.get("node").accessibility_name) if entry.get("node") is Button else "",
 			"enabled": true,
 			"rect": entry.get("rect", Rect2()),
 			"fully_visible": bool(entry.get("fully_visible", false)),

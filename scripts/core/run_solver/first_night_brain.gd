@@ -19,6 +19,8 @@ static func has_ball_intro() -> bool:
 
 
 static func _decide(view: Dictionary) -> Dictionary:
+	if bool(view.get("crystal_ball_reveal_open", false)):
+		return Decision.housekeeping(Opening.button(view, ["Close"]))
 	var run: Dictionary = view.get("run", {})
 	var done: Dictionary = run.get("flags", {}).get("tutorial_lessons_completed", {})
 	var coach: Dictionary = view.get("coach", {})
