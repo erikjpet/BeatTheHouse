@@ -223,13 +223,17 @@ func _check_blackjack_cufflinks() -> void:
 		await _tick()
 		await _click("blackjack_deal")
 		var watched_peek_available := false
+		var focus: Dictionary = {}
 		for _step in range(8):
 			await _tick()
 			app._advance_game_surface_automation()
 			var surface: Dictionary = app.game_surface_canvas.state
+			# The dealer's gaze advances between table refreshes.
+			focus = app.current_game.call("_dealer_focus_for_surface_state", app.game_surface_canvas, surface)
 			watched_peek_available = bool(surface.get("can_stand", false)) \
 				and bool(surface.get("peek_available", false)) \
-				and not bool(surface.get("peek_window_open", true)) \
+				and not bool(focus.get("peek_window_open", true)) \
+				and not app.game_surface_canvas.surface_action_is_blocked("blackjack_peek") \
 				and not app._deferred_embedded_refresh_blocks_current_surface_input()
 			if watched_peek_available:
 				break
@@ -237,7 +241,7 @@ func _check_blackjack_cufflinks() -> void:
 			var surface: Dictionary = app.game_surface_canvas.state
 			_fail(GAME, "watched Peek never became actionable (phase=%s stand=%s peek=%s window=%s deferred=%s): %s" % [
 				surface.get("phase", ""), surface.get("can_stand", false), surface.get("peek_available", false),
-				surface.get("peek_window_open", true), app._deferred_embedded_refresh_blocks_current_surface_input(), _message()])
+				focus.get("peek_window_open", true), app._deferred_embedded_refresh_blocks_current_surface_input(), _message()])
 			return
 		var history_start := app.run_state.story_log.size()
 		var blocked_start := app.deferred_embedded_refresh_blocked_surface_input_count
