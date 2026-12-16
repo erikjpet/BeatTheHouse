@@ -139,6 +139,7 @@ func _first_night(app) -> void:
 
 func _check_rare_drop() -> void:
 	var run := RunState.new()
+	run.start_new("CRYSTAL-BALL-SILVER")
 	var odds := int(Ball.data("config").rare_drop.one_in)
 	var rng := RngStream.new()
 	var winning_seed := 0
@@ -150,9 +151,16 @@ func _check_rare_drop() -> void:
 	if not _check(winning_seed > 0, "Could not construct a winning drop seed."):
 		return
 	run.rng_seed = winning_seed
+	run.current_environment = {
+		"archetype_id": RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID,
+		"demo_objective": {"id": RunState.GRAND_CASINO_OBJECTIVE_ID},
+	}
+	run.narrative_flags["grand_casino_players_card_awarded_tier"] = RunState.GRAND_CASINO_PLAYERS_CARD_TIER_BRONZE
+	run.narrative_flags["grand_casino_players_card_ready_to_claim"] = true
 	var wager_rng := run.rng_state
-	_check(run._award_rare_crystal_ball() and run.carries_item("crystal_ball"), "The winning Silver drop did not grant a carried ball.")
-	_check(not run._award_rare_crystal_ball() and run.rng_state == wager_rng, "The drop duplicated a carried ball or advanced the wager RNG.")
+	var claim := run.claim_grand_casino_players_card_tier()
+	_check(claim.get("tier") == RunState.GRAND_CASINO_PLAYERS_CARD_TIER_SILVER and run.carries_item("crystal_ball"), "The winning Silver claim did not grant a carried ball: %s" % claim.get("message", ""))
+	_check(not run.claim_grand_casino_players_card_tier().get("ok", false) and run.rng_state == wager_rng, "Silver could be claimed twice or the drop advanced the wager RNG.")
 
 
 func _check_data(context: Dictionary) -> void:
