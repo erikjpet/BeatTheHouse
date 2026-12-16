@@ -18,6 +18,11 @@ static func sanitize(raw_value: Variant) -> Dictionary:
 		"feedback": _feedback(_dict(raw.get("feedback", {}))),
 		"event_popup": _event_popup(_dict(raw.get("event_popup", {}))),
 		"talk": _talk(_dict(raw.get("talk", {}))),
+		"card_progress": _scalars(_dict(raw.get("card_progress", {})), [
+		"players_card_next_tier", "players_card_next_min_games", "players_card_next_net_winnings",
+		"players_card_next_max_heat", "players_card_segment_games", "players_card_segment_net_winnings",
+		"players_card_segment_max_heat", "players_card_ready_to_claim", "grand_casino_atm_debt",
+		]),
 		"run": _run(_dict(raw.get("run", {}))),
 		"travel": _world_map(_dict(raw.get("travel", {}))),
 		"inventory": _inventory(_dict(raw.get("inventory", {}))),
@@ -415,10 +420,11 @@ static func _item(source: Dictionary) -> Dictionary:
 
 static func _run(source: Dictionary) -> Dictionary:
 	var result := _scalars(source, [
-		"tutorial", "tutorial_invited", "cash", "grand_casino_chips", "heat", "drunk",
+		"tutorial", "tutorial_invited", "terminal", "cash", "grand_casino_chips", "heat", "drunk",
 		"cheats_disabled", "cheat_recorded", "showdown_pending", "showdown_active",
 		"players_card_tier", "players_card_ready_to_claim", "crew_reputation", "crew_heist_status",
-		"crew_recruits", "bishop_met", "audit_read", "has_instant_coffee", "has_ledger_pencil",
+		"crew_recruits", "bishop_met", "audit_read", "crew_camera_windows", "crew_camera_active",
+		"crew_schedule_complete", "crew_cart_complete", "has_instant_coffee", "has_ledger_pencil",
 	])
 	result["crew_contacts"] = _string_array(source.get("crew_contacts", []))
 	var flags := _dict(source.get("flags", {}))

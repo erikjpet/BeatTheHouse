@@ -96,6 +96,7 @@ func _decide_command(view: Dictionary) -> String:
 	var talk: Dictionary = view.get("talk", {})
 	if bool(talk.get("render_valid", false)) and bool(talk.get("body_complete", false)):
 		_read_progress(str(talk.get("summary", "")), total)
+	_read_card_progress(view, total)
 	if bool(hud.get("debt_indicator", {}).get("rendered", false)) and not bool(hud.get("debt_indicator", {}).get("present", false)):
 		marker_balance = 0
 	var settled_total := hand_start_total if hand_open and hand_start_total >= 0 else total
@@ -160,6 +161,24 @@ func _decide_command(view: Dictionary) -> String:
 	if claim or cool or fund or not ledger_checked:
 		return room.room_object(view, "travel:grand_casino_cage", ["Enter Room", "Travel", "Enter"], ["Grand Casino Cage: Enter Room", "Cage: Enter Room"])
 	return room.room_object(view, "game:blackjack", ["Enter", "Play"], ["Blackjack: Play", "Blackjack: Enter"])
+
+
+func _read_card_progress(view: Dictionary, total: int) -> void:
+	var card: Dictionary = view.get("card_progress", {})
+	var tier := TIERS.find(str(card.get("players_card_next_tier", "")))
+	if tier < 0:
+		return
+	tier_index = tier
+	required_hands = int(card.get("players_card_next_min_games", STANDARD_HANDS[tier]))
+	required_net = int(card.get("players_card_next_net_winnings", STANDARD_NET[tier]))
+	heat_ceiling = int(card.get("players_card_next_max_heat", heat_ceiling))
+	peak_heat = int(card.get("players_card_segment_max_heat", peak_heat))
+	settled_hands = int(card.get("players_card_segment_games", 0))
+	marker_balance = int(card.get("grand_casino_atm_debt", 0))
+	claim_ready = bool(card.get("players_card_ready_to_claim", false))
+	ledger_checked = true
+	if total >= 0 and not hand_open:
+		segment_baseline = total - int(card.get("players_card_segment_net_winnings", 0))
 
 
 func _recover_table(view: Dictionary, game: Dictionary) -> String:

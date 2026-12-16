@@ -59,7 +59,8 @@ static func build(host: Variant) -> Dictionary:
 		"status_hud": hud,
 		"feedback": host.current_environment_result_feedback_snapshot(),
 		"inventory": inventory,
-		"run": _run(host),
+		"run": _run(host, hud.get("demo_objective", {})),
+		"card_progress": hud.get("demo_objective", {}),
 		"travel": map,
 	})
 	var actions := _surface_actions(host.game_surface_canvas, surface, game) if show_game else []
@@ -146,17 +147,24 @@ static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary)
 		"destination_menu_visible": menu != null and menu.visible, "nodes": nodes}
 
 
-static func _run(host: Variant) -> Dictionary:
+static func _run(host: Variant, objective: Dictionary) -> Dictionary:
 	var run: Variant = host.run_state
-	var objective: Dictionary = run.demo_objective_status()
 	var crew_contacts := []
 	for member: String in ["bishop", "switch", "mags", "knuckles", "velvet", "lucky"]:
 		var contact: Dictionary = run.crew_recruitment_public_state("crew_" + member)
 		if contact.get("meeting_state") == "accepted":
 			crew_contacts.append(member)
+	var camera_windows := 0
+	var camera_active := false
+	for job: Dictionary in run.crew_jobs.values():
+		if job.get("definition_id") == "bishop_camera_window":
+			camera_windows += int(job.get("outcome") == "success")
+			camera_active = camera_active or job.get("status") == "active"
+	var setup: Dictionary = run.crew_heist_state.get("setup", {})
 	var flags: Dictionary = run.narrative_flags
 	return {
 		"tutorial": run.is_tutorial_run(),
+		"terminal": run.is_terminal(),
 		"tutorial_invited": bool(flags.get("grand_casino_invite", false)),
 		"cash": run.bankroll, "grand_casino_chips": run.grand_casino_chips,
 		"heat": run.suspicion_level(), "drunk": run.drunk_level,
@@ -166,6 +174,10 @@ static func _run(host: Variant) -> Dictionary:
 		"crew_contacts": crew_contacts,
 		"crew_recruits": crew_contacts.size(),
 		"bishop_met": "bishop" in crew_contacts,
+		"crew_camera_windows": camera_windows,
+		"crew_camera_active": camera_active,
+		"crew_schedule_complete": bool(setup.get("schedule", false)),
+		"crew_cart_complete": bool(setup.get("swap_cart", false)),
 		"audit_read": bool(run.story_flags.get("crew_heist_count_audit_roster_read", false)),
 		"showdown_pending": bool(objective.get("showdown_pending", false)),
 		"showdown_active": bool(objective.get("showdown_active", false)),

@@ -24,7 +24,8 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	next["goal"] = goal
 	var decision := Decision.make("", "steady")
 	var screen: Dictionary = view.get("screen", {})
-	if screen.get("screen") not in ["START", "VICTORY", "FAILURE"] and not bool(screen.get("run_report_visible", false)):
+	if screen.get("screen") not in ["START", "VICTORY", "FAILURE"] and not bool(screen.get("run_report_visible", false)) \
+			and not bool(view.get("run", {}).get("terminal", false)):
 		var brain_memory: Dictionary = _sync_visible_progress(view, runs.get(goal, {}), goal)
 		var result := decide_for_goal(view, brain_memory, goal)
 		runs[goal] = result["memory"]
@@ -172,7 +173,7 @@ static func _latch_crew(memory: Dictionary, crew: Dictionary, run: Dictionary) -
 		done["crew_audit"] = true
 	if int(crew.get("camera_windows", 0)) > 0:
 		done["crew_camera"] = true
-	if int(crew.get("stage", 0)) >= Crew.Working.Stage.LIVE:
+	if int(crew.get("stage", 0)) >= Crew.Working.Stage.LIVE or bool(run.get("crew_cart_complete", false)):
 		done["crew_cart"] = true
 	ball["done"] = done
 	memory["crystal_ball"] = ball
@@ -193,11 +194,21 @@ static func _sync_visible_progress(view: Dictionary, memory: Dictionary, goal: S
 		contacts.erase("bishop")
 		result["recruited_members"] = contacts
 	var stage := int(result.get("stage", Crew.Working.Stage.AUDIT))
+	result["camera_windows"] = maxi(int(result.get("camera_windows", 0)), int(run.get("crew_camera_windows", 0)))
+	if bool(run.get("crew_camera_active", false)) and stage <= Crew.Working.Stage.CAMERA_WINDOW:
+		stage = Crew.Working.Stage.CAMERA_WINDOW
+	elif run.has("crew_camera_active") and stage == Crew.Working.Stage.CAMERA_WINDOW:
+		stage = Crew.Working.Stage.ACCESS
+	if int(run.get("crew_reputation", 0)) >= Crew.Working.INNER_CIRCLE_STANDING \
+			and stage == Crew.Working.Stage.ACCESS:
+		stage = Crew.Working.Stage.PLAN
 	var phase := str(run.get("crew_heist_status", ""))
 	match phase:
 		"getaway": stage = Crew.Working.Stage.GETAWAY
 		"play", "interview": stage = maxi(stage, Crew.Working.Stage.LIVE)
-		"setup", "locked": stage = maxi(stage, Crew.Working.Stage.SCHEDULE)
+		"setup", "locked":
+			var setup_stage := Crew.Working.Stage.CART if bool(run.get("crew_schedule_complete", false)) else Crew.Working.Stage.SCHEDULE
+			stage = maxi(stage, setup_stage)
 	if bool(run.get("audit_read", false)):
 		stage = maxi(stage, Crew.Working.Stage.ACCESS)
 	result["stage"] = stage
