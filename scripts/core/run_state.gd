@@ -5616,7 +5616,13 @@ func grand_casino_total_money() -> int:
 
 
 func has_liquid_run_funds() -> bool:
-	return bankroll > 0 or (_is_grand_casino_environment(current_environment) and grand_casino_chips > 0)
+	return bankroll > 0 or (_is_grand_casino_environment(current_environment) and grand_casino_chips > 0) \
+		or has_active_back_room_showdown()
+
+
+func has_active_back_room_showdown() -> bool:
+	return current_environment.get("archetype_id") == GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID \
+		and bool(narrative_flags.get("grand_casino_showdown_active", false))
 
 
 func has_working_craps_wagers() -> bool:
@@ -5654,13 +5660,20 @@ func buy_grand_casino_chips(chip_amount: int, cash_rate: int = 1) -> Dictionary:
 	return _grand_casino_run_facade.buy_grand_casino_chips(chip_amount, cash_rate)
 
 
-func cash_out_grand_casino_chips(chip_amount: int = -1, cash_rate: int = 1) -> Dictionary:
+func grand_casino_chip_cashout_block_reason() -> String:
 	if str(current_environment.get("archetype_id", "")) != GRAND_CASINO_CAGE_ARCHETYPE_ID:
-		return {"ok": false, "message": "Chip redemption is available at Linda's Cage counter."}
+		return "Chip redemption is available at Linda's Cage counter."
 	if bool(narrative_flags.get("grand_casino_walked_with_chips", false)):
-		return {"ok": false, "message": "Rourke closed the Cage account after the door found you."}
+		return "Rourke closed the Cage account after the door found you."
 	if bool(narrative_flags.get("grand_casino_showdown_active", false)) and str(narrative_flags.get("grand_casino_duel_outcome", "")) != GrandCasinoDuelModelScript.OUTCOME_WALK_OUT_CLEAN:
-		return {"ok": false, "message": "The Cage goes quiet while Rourke deals."}
+		return "The Cage goes quiet while Rourke deals."
+	return ""
+
+
+func cash_out_grand_casino_chips(chip_amount: int = -1, cash_rate: int = 1) -> Dictionary:
+	var block_reason := grand_casino_chip_cashout_block_reason()
+	if not block_reason.is_empty():
+		return {"ok": false, "message": block_reason}
 	return _settle_grand_casino_chip_cashout(chip_amount, cash_rate)
 
 

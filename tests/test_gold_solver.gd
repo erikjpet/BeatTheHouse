@@ -144,6 +144,14 @@ func _check_protected_slot_recovery() -> bool:
 		return false
 	if recovery._play_slot(view, game, {"claim_ready": true}) != "click_action surface_back -1":
 		return false
+	var partial := PokerRecovery.new()
+	partial.record_gear("payment_calendar", "")
+	view["status_hud"] = {"bankroll": 12}
+	if partial._play_slot(view, game, {}) != "click_action slot_spin 0":
+		return false
+	view["status_hud"]["bankroll"] = 4
+	if partial._play_slot(view, game, {}) != "click_action surface_back -1":
+		return false
 	game["slot_bet_options"] = [{"total_credits": 3}]
 	return recovery._play_slot(view, game, {}) == "click_action surface_back -1" and recovery.slot_unavailable
 

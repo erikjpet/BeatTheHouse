@@ -2,6 +2,7 @@ extends "res://tests/ending_solvers/ending_solver/player_run_solver.gd"
 
 const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const RourkeBrain := preload("res://scripts/core/run_solver/rourke_brain.gd")
+const DuelPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
 const PULL_TAB_SCAN := RourkeBrain.Working.PULL_TAB_SCAN
 
 var duel_deal_wait_started := -1
@@ -16,6 +17,8 @@ func observe() -> Dictionary:
 		var table := app.get("game_surface_canvas") as Control
 		# The duel HUD displays this amount as the fixed bet before each deal.
 		duel["duel_ante"] = int(table.realtime_surface_state().get("selected_stake", 0))
+	elif duel.get("game_id") == "blackjack":
+		DuelPolicy.observe_floor_peek(duel, app.get("current_game") as BlackjackGame, app.get("game_surface_canvas") as Control)
 	var waiting: bool = bool(duel.get("boss_duel_active", false)) and duel.get("phase") == "betting" \
 		and OpeningPolicy.surface_action(view, ["blackjack_deal", "ending.ack", "showdown_exit"]).is_empty()
 	if waiting:

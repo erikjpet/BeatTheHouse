@@ -5,6 +5,8 @@ const SolverEngine := preload("res://scripts/core/run_solver/run_solver_engine.g
 const Observation := preload("res://scripts/core/run_solver/public_observation.gd")
 const Picker := preload("res://scripts/core/run_solver/goal_picker.gd")
 const DuelPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
+const RourkeBrain := preload("res://scripts/core/run_solver/rourke_brain.gd")
+const RouteProgression := preload("res://scripts/core/run_solver/route_progression.gd")
 
 
 func _initialize() -> void:
@@ -29,6 +31,9 @@ func _initialize() -> void:
 		_check_live_tutorial_anchor(view),
 		_check_bronze_recovery(view),
 		_check_duel_ante(),
+		_check_showdown_leverage(),
+		_check_cabinet_confirmation(),
+		_check_count_pressure(),
 		_check_wording(),
 	]
 	if false in checks:
@@ -70,6 +75,59 @@ func _check_duel_ante() -> bool:
 		"blackjack_total": 14, "blackjack_soft": true, "duel_seen_tells": 0, "duel_seen_hands": 2,
 	}, true)
 	return DuelPolicy._choose_hand(game, "risk_aware", "hit", "stand", "double", "peek") != "double"
+
+
+func _check_showdown_leverage() -> bool:
+	var choices := [
+		{"id": "hold_steady", "enabled": true, "text": "Hold steady (-3 leverage)"},
+		{"id": "talk_down", "enabled": true, "text": "Name your people (+8 leverage)"},
+		{"id": "take_the_edge", "enabled": true, "text": "Take the edge (+13 leverage)"},
+	]
+	return DuelPolicy._interrogation_answer(choices, 0, 62) == "take_the_edge" \
+		and DuelPolicy._interrogation_answer(choices, 1, 4) == "talk_down"
+
+
+func _check_cabinet_confirmation() -> bool:
+	var brain := RourkeBrain.Working.new()
+	brain.barred_table_check = RourkeBrain.Working.BarredTableCheck.FLOOR_SEEN
+	var view := {
+		"environment": {"archetype_id": "grand_casino"},
+		"screen": {"screen": "GAME"}, "game": {"game_id": "coin_pusher"},
+		"status_hud": {"heat_rendered": true, "heat_level": 74},
+		"clickable": {"game_surface_actions": [
+			{"action": "coin_pusher_nudge", "index": -1, "enabled": true},
+			{"action": "surface_back", "index": -1, "enabled": true},
+		]},
+	}
+	var nudge := brain._coin_pusher_recovery_command(view)
+	if nudge != "click_action coin_pusher_nudge -1":
+		return false
+	brain._record_ending_input(nudge, view)
+	for _poll in range(brain.NUDGE_FEEDBACK_POLLS):
+		if brain._coin_pusher_recovery_command(view) != "wait 16":
+			return false
+	return brain._coin_pusher_recovery_command(view) == nudge
+
+
+func _check_count_pressure() -> bool:
+	var route := RouteProgression.new()
+	route.configure("rourke_duel", "profit_trigger")
+	route.profit_entry_liquidity = 100
+	var view := {
+		"environment": {"archetype_id": "grand_casino"},
+		"screen": {"screen": "GAME"},
+		"game": {"game_id": "blackjack", "phase": "betting", "stake_min": 5, "stake_max": 80,
+			"selected_stake": 5, "can_deal": true, "counting_enabled": false},
+		"status_hud": {"bankroll_rendered": true, "bankroll": 100, "chips_rendered": true, "chips": 50},
+		"clickable": {"game_surface_actions": [
+			{"action": "blackjack_count_toggle", "index": 0, "enabled": true},
+			{"action": "blackjack_deal", "index": 0, "enabled": true},
+		]},
+	}
+	if Decision.command_of(route.decide_rourke(view)) != "click_action blackjack_count_toggle 0":
+		return false
+	view["game"]["counting_enabled"] = true
+	return Decision.command_of(route.decide_rourke(view)) == "click_action blackjack_deal 0"
 
 
 func _check_goals(run: RunState) -> bool:

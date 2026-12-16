@@ -39,6 +39,11 @@ static func _evaluate(run_state: RunState, library: ContentLibrary, include_reco
 		result["reason"] = RunState.FAILURE_POLICE_CAPTURE
 		result["message"] = RunState.POLICE_CAPTURE_FAILURE_MESSAGE
 		return result
+	# Rourke's interrogation leads directly to a duel with its own starting chips.
+	if run_state.has_active_back_room_showdown():
+		result["event_recovery_available"] = true
+		result["recovery_available"] = true
+		return result
 	if not run_state.has_liquid_run_funds():
 		if run_state.has_pending_paid_game_resolution():
 			result["bankroll_zero_deferred"] = true
@@ -61,25 +66,21 @@ static func _evaluate(run_state: RunState, library: ContentLibrary, include_reco
 	if library == null or run_state.current_environment.is_empty():
 		return result
 
-	# Rourke's interrogation leads directly to a duel with its own starting chips.
-	if run_state.current_environment.get("archetype_id") == RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID \
-			and bool(run_state.narrative_flags.get("grand_casino_showdown_active", false)):
-		result["event_recovery_available"] = true
-		result["recovery_available"] = true
-		return result
-
 	result["wager_available"] = _has_valid_wager(run_state, library)
 	if not include_recovery_diagnostics and bool(result.get("wager_available", false)):
 		return result
 	result["travel_available"] = _has_available_travel(run_state, library)
 	result["local_room_travel_available"] = _has_available_local_room_travel(run_state)
 	result["event_recovery_available"] = _has_event_recovery(run_state, library)
+	result["chip_cashout_available"] = run_state.grand_casino_chips > 0 \
+		and run_state.grand_casino_chip_cashout_block_reason().is_empty()
 	result["lender_available"] = _has_lender_recovery(run_state, library)
 	result["merchant_sale_available"] = _has_merchant_sale_recovery(run_state, library)
 	result["game_hook_recovery_available"] = _has_game_hook_recovery(run_state, library)
 	var recovery_available := bool(result.get("travel_available", false)) \
 		or bool(result.get("local_room_travel_available", false)) \
 		or bool(result.get("event_recovery_available", false)) \
+		or bool(result.get("chip_cashout_available", false)) \
 		or bool(result.get("lender_available", false)) \
 		or bool(result.get("merchant_sale_available", false)) \
 		or bool(result.get("game_hook_recovery_available", false))
@@ -125,6 +126,7 @@ static func _base_result() -> Dictionary:
 		"travel_available": false,
 		"local_room_travel_available": false,
 		"event_recovery_available": false,
+		"chip_cashout_available": false,
 		"lender_available": false,
 		"merchant_sale_available": false,
 		"game_hook_recovery_available": false,
