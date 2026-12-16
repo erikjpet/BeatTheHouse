@@ -207,6 +207,15 @@ var _music_fx_target: Dictionary = {}
 var _music_fx_live: Dictionary = {}
 var _music_fx_input_snapshot: Dictionary = {}
 var _stem_players: Dictionary = {}
+var _state_layer_players: Dictionary = {}
+var _state_layer_streams: Dictionary = {}
+var _state_layer_target: Dictionary = {}
+var _state_layer_live: Dictionary = {}
+var _music_state_role_live: Dictionary = {}
+var _layer_state := "calm"
+var _requested_layer_state := "calm"
+var _layer_last_bar := -1
+var _layer_held_bars := 0
 var _current_stem_set: Dictionary = {}
 var _current_stem_stage: String = ""
 var _music_mix_target: Dictionary = {}
@@ -425,7 +434,7 @@ func clear_run_scoped_caches() -> void:
 	_pending_feature_cache_key = ""
 	for key_value in _all_pcm_cache_keys():
 		var key := str(key_value)
-		if not keep.has(key):
+		if not keep.has(key.trim_suffix(STATE_LAYER_SUFFIX)):
 			_evict_pcm_cache_key(key)
 	_rebuild_pcm_cache_accounting()
 	WebAudioBridgeScript.clear_inactive_pcm()
@@ -787,6 +796,7 @@ func web_audio_user_gesture() -> void:
 
 
 func stop() -> void:
+	_reset_state_layers()
 	if WebAudioBridgeScript.available():
 		WebAudioBridgeScript.stop_music()
 	_current_cache_key = ""
@@ -1810,16 +1820,17 @@ static func music_send_bus_graph_snapshot() -> Dictionary:
 
 func _ensure_stem_players() -> void:
 	_ensure_music_stem_buses()
-	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
+	for role_value in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]:
 		var role := str(role_value)
-		if _stem_players.has(role) and _stem_players[role] is AudioStreamPlayer:
+		var players := _state_layer_players if role.begins_with("state_") else _stem_players
+		if players.has(role) and players[role] is AudioStreamPlayer:
 			continue
 		var player := AudioStreamPlayer.new()
 		player.name = "MusicStem_%s" % role
-		player.bus = _music_stem_bus_name(role)
+		player.bus = _music_stem_bus_name("state_heatmax" if role == STATE_SIREN else role)
 		player.volume_db = MUSIC_MIN_VOLUME_DB
 		add_child(player)
-		_stem_players[role] = player
+		players[role] = player
 	if _ambient_player == null and _stem_players.has("pad"):
 		_ambient_player = _stem_players["pad"] as AudioStreamPlayer
 
@@ -1898,12 +1909,89 @@ func _advance_music_fx(delta: float) -> void:
 	_apply_music_fx_vector(_music_fx_live, false)
 
 
+func _reset_state_layers() -> void:
+	for player: AudioStreamPlayer in _state_layer_players.values():
+		player.stop()
+		player.stream = null
+	_state_layer_streams = {}
+	_state_layer_live.clear()
+	_state_layer_target.clear()
+	_music_state_role_live.clear()
+	_layer_state = "calm"
+	_layer_last_bar = -1
+	_layer_held_bars = 0
+
+
+func _start_state_layers(position: float) -> void:
+	var key := _current_cache_key + STATE_LAYER_SUFFIX
+	_state_layer_streams = _ambient_stream_cache.get(key, {})
+	if _state_layer_streams.is_empty():
+		return
+	_touch_pcm_cache_key(key)
+	_layer_last_bar = floori(position / _music_director_bar_seconds())
+	for role in _state_layer_players:
+		var stream: AudioStreamWAV = _state_layer_streams.get(role)
+		if stream == null:
+			continue
+		var player: AudioStreamPlayer = _state_layer_players[role]
+		player.stream = stream
+		player.volume_linear = 0.0
+		_play_audio_player(player, fposmod(position, stream.get_length()), "venue_stems")
+
+
+func _state_layer_gain(role: String) -> float:
+	if role == STATE_SIREN:
+		if audio_calm:
+			return 0.0
+		role = "state_heatmax"
+	return float(_state_layer_live.get(role, 0.0)) * (0.6 if audio_calm else 1.0)
+
+
+static func _glide_state_gain(current: float, target: float, delta: float) -> float:
+	var seconds := MUSIC_MIX_ATTACK_SECONDS if target > current else MUSIC_MIX_RELEASE_SECONDS
+	var value := lerpf(current, target, clampf(delta / seconds, 0.0, 1.0))
+	return target if absf(value - target) < 0.0001 else value
+
+
+func _can_switch_layer_state() -> bool:
+	return _requested_layer_state != _layer_state and (
+		_layer_state == "calm" or _requested_layer_state in ["showdown", "watched", "win"]
+		or _layer_held_bars + 1 >= int(MusicStateLayersScript.load_config().min_hold_bars)
+	)
+
+
+func _advance_state_layers(position: float, delta: float) -> void:
+	if _state_layer_streams.is_empty():
+		return
+	# Count source bar changes so wraparound and adaptive playback use the song clock.
+	var bar := floori(position / _music_director_bar_seconds())
+	if bar != _layer_last_bar:
+		_layer_last_bar = bar
+		if _can_switch_layer_state():
+			_layer_state = _requested_layer_state
+			_layer_held_bars = 0
+			_state_layer_target.clear()
+			if _layer_state != "calm":
+				_state_layer_target["state_" + _layer_state] = float(MusicStateLayersScript.load_config().layer_gain)
+		else:
+			_layer_held_bars += 1
+	for role in MUSIC_STATE_LAYER_ROLES:
+		var target := float(_state_layer_target.get(role, 0.0))
+		_state_layer_live[role] = _glide_state_gain(float(_state_layer_live.get(role, 0.0)), target, delta)
+	var pull := MusicStateLayersScript.pull_back(_layer_state)
+	for role in MUSIC_STEM_PLAYBACK_ROLES:
+		var current := float(_music_state_role_live.get(role, 1.0))
+		_music_state_role_live[role] = _glide_state_gain(current, float(pull.get(role, 1.0)), delta)
+
+
 func _advance_music_mix(delta: float) -> void:
 	if _music_mix_target.is_empty():
 		_music_mix_target = _neutral_music_mix_vector()
 	if _music_mix_live.is_empty():
 		_music_mix_live = _neutral_music_mix_vector()
-	_apply_music_mix_pending_for_position(_director_playback_position())
+	var position := _director_playback_position()
+	_apply_music_mix_pending_for_position(position)
+	_advance_state_layers(position, delta)
 	var safe_delta := maxf(0.0, delta)
 	for key_value in MUSIC_MIX_LERP_KEYS:
 		var key := str(key_value)
@@ -1923,6 +2011,9 @@ func _apply_music_mix_vector(vector: Dictionary, _force: bool) -> void:
 		if player == null:
 			continue
 		player.volume_db = float(role_volumes.get(role, MUSIC_MIN_VOLUME_DB))
+	for role in _state_layer_players:
+		var layer: AudioStreamPlayer = _state_layer_players[role]
+		layer.volume_linear = _state_layer_gain(role)
 	if WebAudioBridgeScript.available():
 		WebAudioBridgeScript.set_music_mix("music", role_volumes)
 
@@ -1950,6 +2041,7 @@ func _music_role_volume_db_map(vector: Dictionary) -> Dictionary:
 		elif role == "texture":
 			gain *= lerpf(0.34, 0.78, ambience) / lerpf(0.34, 0.78, 0.7)
 		gain *= clampf(float(_music_choreography_role_live.get(role, 1.0)), 0.0, 1.0)
+		gain *= float(_music_state_role_live.get(role, 1.0))
 		if role == "pad":
 			gain *= lerpf(1.0, 0.42, duck)
 		elif role == "lead" or role == "texture":
@@ -1973,6 +2065,7 @@ func _set_live_mix_profile(profile: Dictionary) -> void:
 
 func _update_music_mix_state(music_state: Dictionary) -> void:
 	_music_mix_input_snapshot = _normalize_music_mix_input(music_state)
+	_requested_layer_state = MusicStateLayersScript.select_state(_music_mix_input_snapshot)
 	var next_target := _music_mix_vector_from_input(_music_mix_input_snapshot)
 	if audio_calm:
 		next_target = _calm_music_mix_vector(next_target)
@@ -2188,7 +2281,7 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 		var wobble := sin(TAU * 0.18 * (float(Time.get_ticks_msec()) / 1000.0))
 		_music_fx_pitch_wobble_scale = pow(2.0, (wobble_cents * wobble) / 1200.0)
 	var pitch_scale := _live_playback_pitch_scale()
-	for player_value in _stem_players.values():
+	for player_value in _stem_players.values() + _state_layer_players.values():
 		if player_value is AudioStreamPlayer:
 			(player_value as AudioStreamPlayer).pitch_scale = pitch_scale
 	for player_value in _feature_stem_players.values():
@@ -4806,6 +4899,7 @@ func _stem_set_contract_valid(stem_set: Dictionary) -> bool:
 func _play_stem_set(stem_set: Dictionary, resume_position: float, stage: String) -> void:
 	if _stem_players.is_empty() or not _stem_set_contract_valid(stem_set):
 		return
+	_reset_state_layers()
 	var stems: Dictionary = stem_set.get("stems", {})
 	var safe_position := maxf(0.0, resume_position)
 	var started_frame := Engine.get_process_frames()
@@ -4839,6 +4933,8 @@ func _play_stem_set(stem_set: Dictionary, resume_position: float, stage: String)
 	_current_stem_set["started_ticks_msec"] = started_msec
 	_current_stem_set["started_position"] = safe_position
 	_current_music_context = _context_from_stem_set(stem_set)
+	if stage == AMBIENT_STAGE_FULL and str(stem_set.get("profile", {}).get("authored_track_id", "")).is_empty():
+		_start_state_layers(safe_position)
 	if _web_audio_stem_set_bridge_allowed(stem_set, "music", stage):
 		_play_web_music_stems_if_needed(_current_cache_key, stem_set, role_volumes, safe_position)
 	_apply_music_mix_vector(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector(), true)
@@ -6201,10 +6297,40 @@ static func _set_audio_bus_send_if_changed(bus_index: int, send_bus: String) -> 
 	AudioServer.set_bus_send(bus_index, send_bus)
 
 
+static func music_bus_topology_snapshot() -> Dictionary:
+	var expected_sends := {
+		MUSIC_BUS: "Master",
+		SFX_BUS: "Master",
+	}
+	for effect_value in MUSIC_SEND_EFFECT_ORDER:
+		expected_sends[_music_send_bus_name(str(effect_value))] = MUSIC_BUS
+	for role_value in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES:
+		expected_sends[_music_stem_bus_name(str(role_value))] = MUSIC_BUS
+	var missing: Array = []
+	var misrouted := {}
+	for bus_name_value in expected_sends:
+		var bus_name := str(bus_name_value)
+		var bus_index := AudioServer.get_bus_index(bus_name)
+		if bus_index < 0:
+			missing.append(bus_name)
+			continue
+		var actual_send := str(AudioServer.get_bus_send(bus_index))
+		var expected_send := str(expected_sends.get(bus_name, ""))
+		if actual_send != expected_send:
+			misrouted[bus_name] = {"expected": expected_send, "actual": actual_send}
+	return {
+		"bus_count": AudioServer.get_bus_count(),
+		"expected_bus_count": expected_sends.size() + 1,
+		"missing": missing,
+		"misrouted": misrouted,
+		"preconfigured": missing.is_empty() and misrouted.is_empty(),
+	}
+
+
 static func _ensure_music_stem_buses() -> Dictionary:
 	var music_index := _ensure_audio_bus(MUSIC_BUS)
 	var result := {}
-	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
+	for role_value in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES:
 		var role := str(role_value)
 		var bus_name := _music_stem_bus_name(role)
 		var bus_index := _ensure_audio_bus(bus_name)
