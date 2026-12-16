@@ -25,6 +25,7 @@ func _initialize() -> void:
 		result["memory"]["crystal_ball"]["done"]["crew_audit"],
 		_check_goals(run),
 		_check_first_night(view),
+		_check_live_tutorial_anchor(view),
 		_check_wording(),
 	]
 	if false in checks:
@@ -76,6 +77,19 @@ func _check_first_night(view: Dictionary) -> bool:
 	view["clickable"] = {"talk_choices": [{"id": "continue", "enabled": true}]}
 	var during_lesson: Dictionary = SolverEngine.advise(view, {})["decision"]
 	return Decision.intent_of(during_lesson) == "travel_to" and Decision.command_of(during_lesson) == "click_choice continue"
+
+
+func _check_live_tutorial_anchor(view: Dictionary) -> bool:
+	view["talk"] = {}
+	view["coach"] = {
+		"visible": true, "lesson_id": "tutorial_blackjack_count_start", "anchor_id": "blackjack_deal",
+	}
+	view["clickable"] = {"game_surface_actions": [
+		{"action": "blackjack_count_toggle", "index": 0, "enabled": true},
+		{"action": "blackjack_deal", "index": 0, "enabled": true},
+	]}
+	var next: Dictionary = SolverEngine.advise(view, {})["decision"]
+	return Decision.command_of(next) == "click_action blackjack_deal 0"
 
 
 func _check_wording() -> bool:
