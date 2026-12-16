@@ -1,6 +1,7 @@
 extends SceneTree
 
 const BlackjackPolicy := preload("res://scripts/core/run_solver/blackjack_policy.gd")
+const GoldRoute := preload("res://scripts/core/run_solver/gold_route_policy.gd")
 const RouteProgression := preload("res://scripts/core/run_solver/route_progression.gd")
 const OpeningPolicy := preload("res://scripts/core/run_solver/opening_policy.gd")
 
@@ -27,6 +28,10 @@ func _initialize() -> void:
 		return
 	if not _check_gold_switches_at_drawdown():
 		push_error("The default Gold route must keep the reserve policy through a drawdown on every tier.")
+		quit(1)
+		return
+	if not _check_clean_payout():
+		push_error("Take available clean earnings only when the Players Card heat ceiling allows it.")
 		quit(1)
 		return
 	if not _check_panorama_exit():
@@ -63,6 +68,22 @@ func _check_gold_switches_at_drawdown() -> bool:
 		if progression.gold_recovery_active:
 			return false
 	return true
+
+
+func _check_clean_payout() -> bool:
+	var route := GoldRoute.new()
+	var popup := {"visible": true, "render_valid": true, "event_id": "whale_sighting",
+		"choices": [{"id": "tail", "enabled": true}, {"id": "fade", "enabled": true}]}
+	var hud := {"heat_rendered": true, "heat_level": 16}
+	var view := {"event_popup": popup, "status_hud": hud}
+	if route._modal(view, 100, 25, false, false, false) != "click_choice tail":
+		return false
+	hud["heat_level"] = 17
+	if not route._modal(view, 100, 25, false, false, false).is_empty():
+		return false
+	popup["event_id"] = "counter_payoff"
+	popup["choices"] = [{"id": "take_signal", "enabled": true}]
+	return route._modal(view, 100, 25, false, false, false) == "click_choice take_signal"
 
 
 func _check_panorama_exit() -> bool:

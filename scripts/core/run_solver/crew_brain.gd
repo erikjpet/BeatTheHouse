@@ -58,6 +58,7 @@ static func _milestone(working: Working) -> String:
 
 
 class Working extends RefCounted:
+	const FloorPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
 	const WINNING_REPORTS := ["heist_clean_sweep", "heist_out_hot", "heist_somebody_got_pinched"]
 	const COOLING_RESPONSES := {
 		"eye_in_the_sky": "change_table",
@@ -608,6 +609,8 @@ class Working extends RefCounted:
 			preferred = [LIVE_CHOICES[live_round], "dismiss"]
 		elif COOLING_RESPONSES.has(event):
 			preferred.push_front(COOLING_RESPONSES[event])
+		elif FloorPolicy.INCIDENTAL_CHOICES.has(event):
+			preferred.push_front(FloorPolicy.INCIDENTAL_CHOICES[event])
 		elif event.begins_with("recruitment_"):
 			var response := str(RECRUITMENT_RESPONSES.get(event.trim_prefix("recruitment_"), ""))
 			if not response.is_empty():

@@ -265,6 +265,15 @@ func _modal(view: Dictionary, cash: int, chips: int, claim: bool, cool: bool, fu
 		return WAIT
 	var choices: Array = popup.get("choices", []) if popup_visible else view.get("clickable", {}).get("talk_choices", [])
 	var id := str(surface.get("event_id", ""))
+	if id == "counter_payoff":
+		return _choice(choices, ["take_signal", "wave_off"])
+	var hud: Dictionary = view.get("status_hud", {})
+	if not claim and bool(hud.get("heat_rendered", false)):
+		var heat := int(hud.get("heat_level", 0))
+		if id == "whale_sighting" and heat + 8 <= heat_ceiling - 6:
+			return _choice(choices, ["tail", "fade"])
+		if id == "lucky_streak_temptation" and heat + 5 <= heat_ceiling - 6:
+			return _choice(choices, ["press", "pocket"])
 	var warning := str(WARNING_CHOICES.get(id, ""))
 	if not warning.is_empty():
 		return _choice(choices, [warning])
