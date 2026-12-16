@@ -2064,6 +2064,7 @@
     "surface": "counter_case",
     "description": "It knows the next move. It won't say why.",
     "effect_description": "Shows your next move in the top bar. Tap it for the list.",
+    "effect_lines": ["Shows your next move while carried."],
     "use_instructions": "Tap the ball in the top bar, or Gaze from Inventory.",
     "effect": {
       "crystal_ball_hud": 1
@@ -2088,6 +2089,7 @@
     "surface": "counter",
     "description": "Stale cookie. Fresh advice.",
     "effect_description": "Crack it for a hint about your next move.",
+    "effect_lines": ["Crack it for advice about your next move."],
     "effect": {
       "active_item": true,
       "active_mode": "consumable",
