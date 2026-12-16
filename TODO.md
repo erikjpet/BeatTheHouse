@@ -338,12 +338,6 @@ it into Now.
 
 ## Bugs
 
-- [x] Reduce repeated table copies during Deal and Stand. Keep controls and reveals
-  synchronized at 100% Drunk. All 36 Underground settlements matched after Continue.
-- [x] Protect the first Gold Deal after Linda awards Silver. The previous payout
-  stays in history and the pre-Deal autosave remains intact. Both reported routes
-  completed on Windows. The original faults had no stack to confirm their cause.
-
 ## Decide (Erik)
 
 - Item review: what every item should do, including new effects for Lucky
