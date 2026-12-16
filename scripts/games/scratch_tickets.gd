@@ -781,7 +781,7 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	}
 	_write_machine_state(environment, machine, run_state, false)
 	var message := "%s%s paid for. Let the lift finish, then click the delivery tray." % [str(first_ticket.get("display_name", "A scratch ticket")), " x%d" % quantity if quantity > 1 else ""]
-	message += " %s · market $%d untouched." % [TicketTrade.label(first_ticket), TicketMarket.print_price(run_state, first_ticket, TicketMarket.current_quote(run_state, ticket_type), TicketMarket.elapsed_minutes(run_state))]
+	message += " %s · market $%d untouched." % [TicketTrade.label(first_ticket), TicketMarket.current_print_price(run_state, first_ticket, ticket_type)]
 	if not _dictionary_array(first_ticket.get("xray_peeks", [])).is_empty():
 		message += " X-Ray Glasses ghost %d symbols through the coating." % _dictionary_array(first_ticket.get("xray_peeks", [])).size()
 	if not str(first_ticket.get("fortune_tier", "")).is_empty():

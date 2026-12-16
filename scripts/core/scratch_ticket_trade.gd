@@ -301,7 +301,7 @@ static func listed_price(run: RunState, ticket: Dictionary, definition: Dictiona
 	if definition.is_empty() or condition(ticket) != "Untouched":
 		return 0
 	if buyer=="Ask" and not Layout.on_display(run,copy_key(run,ticket)): return 0
-	var value := Market.print_price(run, ticket, Market.current_quote(run, definition), Market.elapsed_minutes(run))
+	var value := Market.current_print_price(run, ticket, definition)
 	var desk := set_for(run)
 	var used := int(desk.used.get(buyer, 0))
 	match buyer:

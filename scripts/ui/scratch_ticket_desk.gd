@@ -1121,7 +1121,7 @@ func _quote(id: String,side: String,base: bool=false) -> int:
 		var listed := Stock.Cargo.bid(run,box,Collection.Series.catalog(),resolver)
 		return listed if base else Trade.Terms.price(run,id,side,desk.period,listed)
 	if side=="Box":
-		var listed:=Stock.box_price(run,id,Collection.Series.catalog(),resolver)
+		var listed := Stock.box_price(run, id, resolver)
 		return listed if base else Trade.Terms.price(run,id,side,int(Trade.set_for(run).period),listed)
 	var pool: Dictionary=run.narrative_flags.get(Trade.BINDER,{}) if side=="Ask" else Trade.owned(run)
 	var ticket: Dictionary=pool.get(id,{})
@@ -1157,7 +1157,7 @@ func _reference(id: String, side: String, minute: int) -> int:
 		var box: Dictionary = run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(id,{})
 		return 0 if box.is_empty() else Stock.Cargo.bid(run,box,Collection.Series.catalog(),resolver,minute)
 	if side == "Box":
-		return Stock.box_price(run, id, Collection.Series.catalog(), resolver, minute)
+		return Stock.box_price(run, id, resolver, minute)
 	var catalog: Dictionary = run.narrative_flags.get(Trade.Market.PRINTS, {})
 	var ticket: Dictionary = catalog.get(id, {})
 	if ticket.is_empty():
@@ -1446,7 +1446,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		var price := int(choice.get_slice("/",3))
 		var result: String
 		match side:
-			"Box": result = Stock.buy_box(run,c.id,price,period,Collection.Series.catalog(),resolver)
+			"Box": result = Stock.buy_box(run, c.id, price, period, resolver)
 			"Cargo": result = Stock.Cargo.sell(run,c.id,price,period,Collection.Series.catalog(),resolver)
 			_: result = Trade.transact(run,c.id,side,price,period,Collection.Series.catalog())
 		_finish_trade(run,c,result)
@@ -1467,7 +1467,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		if accepting:
 			var message: String
 			match c.side:
-				"Box": message = Stock.buy_box(run,c.id,deal.price,live.period,Collection.Series.catalog(),resolver)
+				"Box": message = Stock.buy_box(run, c.id, deal.price, live.period, resolver)
 				"Cargo": message = Stock.Cargo.sell(run,c.id,deal.price,live.period,Collection.Series.catalog(),resolver)
 				_: message = Trade.transact(run,c.id,c.side,deal.price,live.period,Collection.Series.catalog())
 			_finish_trade(run,c,message)

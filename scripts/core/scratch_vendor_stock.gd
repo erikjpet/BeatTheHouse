@@ -66,7 +66,7 @@ static func arrange_first_display(run: RunState) -> bool:
 		if ticket.has("vendor_trip") or Trade.condition(ticket)!="Untouched": continue
 		var def := Paper.Series.definition(ticket.type_id)
 		if def.is_empty(): continue
-		var value := Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,def),Trade.Market.elapsed_minutes(run))
+		var value := Trade.Market.current_print_price(run, ticket, def)
 		ranked.append({"id":id,"value":value,"sticker":ticket.has("binder_sticker")})
 	ranked.sort_custom(func(a,b): return a.value > b.value if a.value != b.value else a.id < b.id)
 	for row: Dictionary in ranked:
@@ -139,7 +139,7 @@ static func receive_return(run: RunState, animate: bool) -> bool:
 	return true
 
 
-static func box_price(run: RunState, id: String, _definitions: Array, resolver: CollectionItemResolver, minute: int = -1) -> int:
+static func box_price(run: RunState, id: String, resolver: CollectionItemResolver, minute: int = -1) -> int:
 	var box: Dictionary = run.narrative_flags.get(BOXES,{}).get(id,{})
 	if box.is_empty(): return 0
 	return wrapper_ask(run,box,resolver,minute)
@@ -149,12 +149,12 @@ static func wrapper_ask(run: RunState, box: Dictionary, resolver: CollectionItem
 	return Terms.dealer_ask(run, Cargo.market_value(run,box,resolver,minute), minute)
 
 
-static func buy_box(run: RunState,id: String,displayed: int,period: int,definitions: Array,resolver: CollectionItemResolver) -> String:
+static func buy_box(run: RunState, id: String, displayed: int, period: int, resolver: CollectionItemResolver) -> String:
 	if not Terms.at_table(run) or Terms.trip(run)>=0: return "Vince is away."
 	var boxes: Dictionary = run.narrative_flags.get(BOXES,{})
 	if (run.narrative_flags.get(Layout.KEY,{}).get("placing",[]) as Array).has(id): return "Vince is putting that away."
 	if not boxes.has(id) or int(Trade.set_for(run).period)!=period: return "That offer expired."
-	var price := Terms.price(run,id,"Box",period,box_price(run,id,definitions,resolver))
+	var price := Terms.price(run,id,"Box",period,box_price(run, id, resolver))
 	if displayed != price or price<=0 or run.bankroll<price: return "Check the price and your cash."
 	var cargo: Dictionary = run.narrative_flags.get(Cargo.CARGO,{})
 	cargo[id] = boxes[id]
