@@ -94,7 +94,9 @@ static func layer_events(state: String, context: Dictionary, song_bar: int, next
 				pedal -= 12
 			events.append(_note(0, 4, pedal - 12, "drone", 1.0))
 			events.append(_note(0, 4, pedal, "drone", 0.6))
-			var riff := [0, 0, 1, 0, 0, 0, 1, 3]
+			# On the harmonic-minor dominant, the raised leading tone makes this a major third.
+			var third := 3 if context.scale.has(posmod(pedal + 3 - root, 12)) else 4
+			var riff := [0, 0, 1, 0, 0, 0, 1, third]
 			for i in range(8):
 				events.append(_note(i * 0.5, 0.42, pedal - 12 + int(riff[i]), "dark_bass", 0.8))
 			for beat in [0, 1.5, 3]:

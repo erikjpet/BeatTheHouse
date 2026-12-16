@@ -25,6 +25,9 @@ func _run() -> void:
 	_check_reward_packs_stay_out_of_ordinary_shops(library, failures)
 	_check_web_game_script_bundle(library, failures)
 	_check_outcome_stinger_cache(failures)
+	_check_music_state_priority(failures)
+	_check_music_state_notes(failures)
+	_check_calm_music_mix(failures)
 	_check_talk_countdown_snapshot(failures)
 	_check_talk_dock_refresh_preserves_owned_content(failures)
 	_check_talk_dock_scenario_clearance(failures)
@@ -166,6 +169,95 @@ func _check_alternate_item_icons(library: ContentLibrary, failures: Array[String
 			or ItemIconArt.path(jar.asset_path, jar.id) != flask_art:
 		failures.append("Switching icons off must immediately restore the original images.")
 	menu.free()
+
+
+func _check_music_state_priority(failures: Array[String]) -> void:
+	var cases := [
+		[{"showdown": true, "watched": true}, "showdown"],
+		[{"watched": true, "big_win": true}, "watched"],
+		[{"big_win": true, "overdue_debt": true}, "win"],
+		[{"big_win_bars_remaining": 1}, "win"],
+		[{"overdue_debt": true}, "broke"],
+		[{"bankroll_pressure": 0.6, "alcohol_tier": 3}, "broke"],
+		[{"alcohol_tier": 2, "heat": 90}, "drunk"],
+		[{"heat": 50}, "heat"], [{"heat": 90}, "heatmax"],
+		[{"heat": 45}, "heat"], [{"heat": 80}, "heatmax"], [{}, "calm"],
+	]
+	for item in cases:
+		if MusicStateLayers.select_state(item[0]) != item[1]:
+			failures.append("Unexpected music state for %s." % str(item[0]))
+
+
+func _check_music_state_notes(failures: Array[String]) -> void:
+	var player := ProceduralMusicPlayer.new()
+	var rooms: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/environments/archetypes.json"))
+	for room in rooms:
+		room["archetype_id"] = room.id
+		var profile := player._music_profile_from_environment(room, 0)
+		if not str(profile.authored_track_id).is_empty():
+			continue
+		var song := player._state_layer_context(player._ambient_generation_context(profile))
+		for bar in range(int(song.bars)):
+			var problem := _check_layer_bar(song, bar)
+			if not problem.is_empty():
+				failures.append("%s bar %d — %s" % [room.id, bar + 1, problem])
+				break
+	player.free()
+
+
+func _check_layer_bar(song: Dictionary, bar: int) -> String:
+	var root := int(song.root_midi)
+	var chord: Array = song.chord_voicings[bar % song.chord_voicings.size()]
+	var harmony := []
+	for offset in chord:
+		harmony.append(posmod(int(offset), 12))
+	for step in range(8):
+		var bass: Variant = song.bass[bar * 8 + step]
+		if bass != null:
+			harmony.append(posmod(int(bass) - root, 12))
+	for role in ProceduralMusicPlayer.MUSIC_STATE_LAYER_ROLES:
+		var state := str(role).trim_prefix("state_")
+		var events := MusicStateLayers.layer_events(state, song, bar, state)
+		if events.is_empty():
+			return "missing %s events" % state
+		for event in events:
+			if event.midi == 0 or event.voice == "tick":
+				continue
+			var pitch := posmod(int(event.midi) - root, 12)
+			var step := int(float(event.t) * 2) % 8
+			if event.voice == "slide":
+				var source: Variant = song.lead[bar * 8 + posmod(step - 1, 8)]
+				if source == null or int(event.midi) + 1 != int(source):
+					return "slide misses its melody note"
+				continue
+			if state == "showdown" and event.voice == "dark_bass" and step in [2, 6]:
+				if int(event.midi) != int(events[0].midi) + 1:
+					return "showdown neighbour misses its pedal"
+				continue
+			if not song.scale.has(pitch):
+				return "%s has an out-of-key note %s" % [state, event]
+			# As in theory_check.py, chord and bass doublings already belong to the harmony.
+			if event.d < 1.0 or harmony.has(pitch):
+				continue
+			var sounding := harmony.duplicate()
+			var melody: Variant = song.lead[bar * 8 + step]
+			if melody != null:
+				sounding.append(posmod(int(melody) - root, 12))
+			for note in sounding:
+				if posmod(pitch - int(note), 12) in [1, 11]:
+					return "%s holds a half-step clash %s" % [state, event]
+	return ""
+
+
+func _check_calm_music_mix(failures: Array[String]) -> void:
+	var player := ProceduralMusicPlayer.new()
+	var vector := ProceduralMusicPlayer._neutral_music_mix_vector()
+	var original := player._music_role_volume_db_map(vector)
+	for role in ProceduralMusicPlayer.MUSIC_STEM_PLAYBACK_ROLES:
+		player._music_state_role_live[role] = 1.0
+	if original != player._music_role_volume_db_map(vector) or not MusicStateLayers.pull_back("calm").is_empty():
+		failures.append("Calm music changed the song's role map.")
+	player.free()
 
 
 func _check_outcome_stinger_cache(failures: Array[String]) -> void:
