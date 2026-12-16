@@ -1,6 +1,7 @@
 extends "res://tests/ending_solvers/ending_solver/player_run_solver.gd"
 
 const Decision := preload("res://scripts/core/run_solver/decision.gd")
+const Context := preload("res://scripts/core/run_solver/decision_context.gd")
 const CrewBrain := preload("res://scripts/core/run_solver/crew_brain.gd")
 const Stage := CrewBrain.Working.Stage
 const WINNING_REPORTS := CrewBrain.Working.WINNING_REPORTS
@@ -37,6 +38,12 @@ func observe() -> Dictionary:
 
 
 func send(command: String) -> Dictionary:
+	if command.begins_with("click_choice "):
+		var label := str(Context.CREW_PLANNING_LABELS.get(command.trim_prefix("click_choice "), ""))
+		if not label.is_empty():
+			var button := OpeningPolicy.button(observe(), [label])
+			if not button.is_empty():
+				return await super.send(button)
 	if command == "zoom_map_out":
 		var holder := app.get("world_map_holder") as Control
 		if holder == null or not holder.is_visible_in_tree():

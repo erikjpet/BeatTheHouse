@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Public := preload("res://scripts/core/run_solver/public_observation.gd")
+const Context := preload("res://scripts/core/run_solver/decision_context.gd")
 const GameFields := [
 	"game_id", "display_name", "family", "phase", "message", "selected_stake", "stake_min", "stake_max",
 	"active_hand_index", "has_recent_outcome", "outcome_message", "round_complete", "can_deal", "can_hit", "can_stand", "can_double", "can_split", "can_surrender",
@@ -74,7 +75,7 @@ static func build(host: Variant) -> Dictionary:
 	view["clickable"] = {
 		"room_pan": {"value": float(room_canvas.bar_pan)} if not room.is_empty() and room_canvas._bar_panorama_active() \
 			and not bool(popup.get("visible", false)) and not bool(talk.get("visible", false)) else {},
-		"buttons": _buttons(host, view, room),
+		"buttons": _buttons(host, view, room, popup),
 		"scroll_surfaces": [],
 		"talk_choices": options,
 		"canvas_objects": _room_objects(view["room_canvas"], room_canvas),
@@ -398,7 +399,7 @@ static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictiona
 	return result
 
 
-static func _buttons(host: Variant, view: Dictionary, room: Dictionary) -> Array:
+static func _buttons(host: Variant, view: Dictionary, room: Dictionary, popup: Dictionary) -> Array:
 	var rows := []
 	var screen: Dictionary = view["screen"]
 	var inventory: Variant = host.top_inventory_button
@@ -415,8 +416,13 @@ static func _buttons(host: Variant, view: Dictionary, room: Dictionary) -> Array
 		for button in [host.world_map_confirm_button, host.city_destinations_menu, host.city_overview_button, host.world_map_close_button]:
 			if button != null and button.visible and not button.disabled:
 				rows.append(_button(str(button.get_path()), str(button.text)))
-	for choice: Dictionary in view.get("event_popup", {}).get("choices", []):
-		if bool(choice.get("enabled", false)):
+	var choices: Array = view.get("event_popup", {}).get("choices", [])
+	if screen.get("screen") == "EVENT" and popup.get("event_id") == "crew_planning_table":
+		# This planning prompt can show a usable response while other cards scroll.
+		choices = popup.get("choices", []).filter(func(choice: Dictionary) -> bool:
+			return Context.CREW_PLANNING_LABELS.has(choice.get("id")))
+	for choice: Dictionary in choices:
+		if bool(choice.get("enabled", true)):
 			rows.append(_button(str(choice.get("id", "")), str(choice.get("label", ""))))
 	for object: Dictionary in room.get("objects", []):
 		var label := str(object.get("label", ""))

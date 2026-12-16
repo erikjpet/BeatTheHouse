@@ -202,6 +202,10 @@ class Working extends RefCounted:
 
 	func _choose_heist_command(view: Dictionary) -> String:
 		var screen: Dictionary = view.get("screen", {})
+		if stage == Stage.PLAN and screen.get("screen") == "EVENT":
+			for id: String in DecisionContext.CREW_PLANNING_LABELS:
+				if not OpeningPolicy.button(view, [DecisionContext.CREW_PLANNING_LABELS[id]]).is_empty():
+					return "click_choice " + id
 		var modal := _modal_command(view)
 		if not modal.is_empty():
 			return modal

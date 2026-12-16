@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Decision := preload("res://scripts/core/run_solver/decision.gd")
+const CREW_PLANNING_LABELS := {"lock_the_count": "Lock The Count", "count_schedule": "Watch the schedule"}
 
 
 static func from_command(view: Dictionary, command: String) -> Dictionary:
@@ -44,8 +45,8 @@ static func from_command(view: Dictionary, command: String) -> Dictionary:
 		return Decision.make(command, "cash_chips", target)
 	if target == "accept_invite" or button_text.ends_with("Take the invite"):
 		return Decision.make(command, "take_invite", target)
-	if command.begins_with("click_choice ") and target in ["lock_the_count", "count_schedule"]:
-		return Decision.make(command, "crew_plan", target, {"label": labels.get(target, "")})
+	if command.begins_with("click_choice ") and CREW_PLANNING_LABELS.has(target):
+		return Decision.make(command, "crew_plan", target, {"label": labels.get(target, CREW_PLANNING_LABELS[target])})
 	if target == "event:the_house_calls":
 		return Decision.make(command, "answer_rourke", target)
 	if target.begins_with("game:"):
