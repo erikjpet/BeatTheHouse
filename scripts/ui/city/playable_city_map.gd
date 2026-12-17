@@ -159,14 +159,17 @@ var loading := false
 var city_enabled := false
 var city_drag := false
 var orbit_drag := false
+var orbit_start_angles := Vector2.ZERO
 var drag_start := Vector2.ZERO
 var drag_last := Vector2.ZERO
 var dragged := false
+var pending_pan := Vector2.ZERO
 var trip_elapsed := -1.0
 var trip_duration := 0.0
 var trip_mode := ""
 var current_street := ""
 var last_selection := ""
+var last_selected_node_id := ""
 var selection_points := PackedVector3Array()
 var selection_anchor := Vector3.ZERO
 var roof_geometry := {}
@@ -188,9 +191,9 @@ var pan_limit_start := Vector3.ZERO
 var pan_limit_rail: Array[AABB] = []
 var view_key := ""
 var route_options := {}
+var route_legs := {}
 var has_view := false
 var overview_active := true
-var orbiting_overview := false
 var overview_points := PackedVector3Array()
 var overview_height := 0.0
 var goal_center := Vector3.ZERO
@@ -199,7 +202,10 @@ var goal_tilt := DEFAULT_TILT
 var goal_bearing := DEFAULT_BEARING
 var moving_view := false
 var inspecting_venue := false
+var route_return_view := {}
 var callout_height := 180.0
+const ROUTE_CONTEXT_SPAN := 120.0
+const ROUTE_CLICK_RADIUS := 12.0
 const ROOF_PIN_OFFSET := 38.0
 const MASK_MIN_SIZE := Vector2(128, 128)
 const WEB_MASK_RESERVE := Vector2(256, 256)
@@ -312,6 +318,7 @@ func set_map_snapshot(value: Dictionary) -> void:
 		buildings.place(survey)
 		has_view = false
 		view_key = ""
+		route_return_view.clear()
 	_apply_snapshot()
 
 func update_city_selection(value: Dictionary) -> bool:
@@ -345,8 +352,11 @@ func _process(delta: float) -> void:
 	if not _active_city():
 		super(delta)
 	elif is_visible_in_tree() or trip_elapsed >= 0:
-		if trip_elapsed < 0 and not city_drag and (moving_view or tilt != goal_tilt or bearing != goal_bearing):
-			_advance_camera(delta)
+		if trip_elapsed < 0:
+			if city_drag and dragged:
+				_apply_pending_pan()
+			elif moving_view or tilt != goal_tilt or bearing != goal_bearing:
+				_advance_camera(delta)
 		if not bool(snapshot.get("reduce_motion",false)):
 			_move_train(delta)
 		queue_redraw()
@@ -475,7 +485,7 @@ func _render_next_inspection() -> void:
 	var player_snapshot := snapshot
 	snapshot = snapshot.duplicate(false)
 	snapshot["selected_node_id"] = stop
-	_apply_snapshot()
+	_apply_snapshot(true)
 	_update_silhouette_poses(true)
 	silhouette.hide()
 	snapshot = player_snapshot
@@ -577,7 +587,7 @@ func address_for_node(node_id: String) -> String:
 	return str(survey.site(_archetype(node_id)).get("address","")) if city_enabled else ""
 
 
-func _apply_snapshot() -> void:
+func _apply_snapshot(warming := false) -> void:
 	if not _active_city() or trip_elapsed >= 0:
 		return
 	_light_city(snapshot.get("clock_minute_of_day", RunState.GAME_CLOCK_START_MINUTE))
@@ -597,7 +607,12 @@ func _apply_snapshot() -> void:
 	if key == view_key and route_options == available and stops == visible_stops and (has_view or not can_frame):
 		return
 	var stops_changed := stops != visible_stops or not has_view
-	var selection_changed := last_selection != _archetype(selected) or not has_view
+	var selection_changed := last_selected_node_id != selected or not has_view
+	var animate := has_view and is_visible_in_tree() and not warming
+	if not warming:
+		if has_view and last_selected_node_id.is_empty() and not selected.is_empty():
+			route_return_view = {"center": center, "span": camera.size, "overview": overview_active}
+		last_selected_node_id = selected
 	view_key = key
 	route_options = available
 	stops = visible_stops
@@ -617,8 +632,10 @@ func _apply_snapshot() -> void:
 	var legs := []
 	var previews := []
 	var from := _archetype(origin)
+	route_legs.clear()
 	for id: String in available:
 		var trip := survey.route(from,_archetype(id),available[id])
+		route_legs[id] = trip
 		if id == selected:
 			legs = trip
 		else:
@@ -627,18 +644,31 @@ func _apply_snapshot() -> void:
 	street.set_previews(previews,legs)
 	var route_changed := legs != street.current_legs
 	street.set_trip(legs,snapshot.get("reduce_motion",false))
-	if selection_changed:
-		_stop_framing()
 	if (selection_changed or route_changed) and can_frame and not selection_points.is_empty():
-		fit_selection(has_view and is_visible_in_tree())
+		fit_selection(animate)
+	elif can_frame and selection_changed and selected.is_empty() and not route_return_view.is_empty():
+		_restore_browse_view(animate)
 	elif can_frame and (not has_view or (stops_changed and last_selection.is_empty())):
-		show_all_stops(has_view and is_visible_in_tree())
+		show_all_stops(animate)
+	elif can_frame and selection_changed and selected.is_empty():
+		show_all_stops(animate)
 	elif last_selection.is_empty():
 		inspecting_venue = false
 	_refresh_reveal()
 	_sync_silhouette()
 	layout_changed.emit()
 	queue_redraw()
+
+
+func _restore_browse_view(animate: bool) -> void:
+	var previous := route_return_view
+	route_return_view = {}
+	if previous.overview:
+		show_all_stops(animate)
+	else:
+		inspecting_venue = false
+		overview_active = false
+		_frame(previous.center, previous.span, animate)
 
 
 func _stop_points(archetype: String) -> PackedVector3Array:
@@ -738,7 +768,6 @@ func fit_selection(animate := true) -> void:
 		return
 	inspecting_venue = true
 	overview_active = false
-	orbiting_overview = false
 	var points := selection_points.duplicate()
 	points.append(survey.pin(_archetype(str(snapshot.current_node_id))))
 	for i in street.path.point_count:
@@ -746,7 +775,7 @@ func fit_selection(animate := true) -> void:
 	var axes := _view_axes(goal_tilt, goal_bearing)
 	selection_anchor = _roof_anchor(axes)
 	var padding := _rail_end_padding(axes)
-	var pose := RouteFraming.fit(points, selection_anchor, axes, size, minf(span, 120.0), 0.0,
+	var pose := RouteFraming.fit(points, selection_anchor, axes, size, ROUTE_CONTEXT_SPAN, 0.0,
 			ROOF_PIN_OFFSET, rail_ends, padding)
 	if pose.is_empty():
 		pose = _fit_pose(points, axes)
@@ -761,7 +790,6 @@ func fit_selection(animate := true) -> void:
 
 func show_all_stops(animate := true) -> void:
 	inspecting_venue = false
-	orbiting_overview = false
 	overview_active = true
 	if _active_city() and not overview_points.is_empty():
 		_fit_points(overview_points,animate)
@@ -774,9 +802,10 @@ func _fit_points(points: PackedVector3Array, animate: bool) -> void:
 
 
 func _fit_pose(points: PackedVector3Array, axes: Basis) -> Dictionary:
-	var box := AABB(axes.inverse()*points[0],Vector3.ZERO)
+	var to_camera := axes.inverse()
+	var box := AABB(to_camera*points[0],Vector3.ZERO)
 	for i in range(1,points.size()):
-		box = box.expand(axes.inverse()*points[i])
+		box = box.expand(to_camera*points[i])
 	var usable := Vector2(maxf(size.x,1),maxf(size.y,1))
 	var margin := minf(42.0, minf(usable.x,usable.y)*0.15)
 	usable -= Vector2.ONE*margin*2.0
@@ -900,7 +929,6 @@ func _frame(at: Vector3, requested: float, animate := true) -> void:
 
 
 func _settle_camera() -> void:
-	orbiting_overview = false
 	if moving_view:
 		center = goal_center
 		span = goal_span
@@ -911,16 +939,12 @@ func _settle_camera() -> void:
 
 
 func _advance_camera(delta: float) -> void:
-	var weight := 1.0-exp(-8.0*delta)
+	var weight := 1.0-exp(-8.0*minf(delta, 0.05))
 	if moving_view:
 		center = center.lerp(goal_center, weight)
 		span = lerpf(span, goal_span, weight)
 	tilt = lerpf(tilt,goal_tilt,weight)
 	bearing = rad_to_deg(lerp_angle(deg_to_rad(bearing),deg_to_rad(goal_bearing),weight))
-	if orbiting_overview and not overview_points.is_empty():
-		var pose := _fit_pose(overview_points,_view_axes(tilt,bearing))
-		center = pose.center
-		span = pose.span
 	var position_settled := not moving_view or (center.distance_to(goal_center) < .06 and absf(span - goal_span) < .04)
 	var angle_settled := absf(tilt - goal_tilt) < .04 and absf(angle_difference(deg_to_rad(bearing), deg_to_rad(goal_bearing))) < .0007
 	if position_settled and angle_settled:
@@ -930,7 +954,6 @@ func _advance_camera(delta: float) -> void:
 
 
 func _stop_framing() -> void:
-	orbiting_overview = false
 	moving_view = false
 	goal_center = center
 	goal_span = span
@@ -950,37 +973,51 @@ func adjust_view(command: int) -> void:
 		3: _set_view_angles(goal_tilt, goal_bearing + 15.0)
 		4: fit_selection()
 		5: _set_view_angles(DEFAULT_TILT, DEFAULT_BEARING)
+		7: zoom_map(1)
+		8: zoom_map(-1)
 
 
-func _set_view_angles(pitch: float, yaw: float) -> void:
+func _set_view_angles(pitch: float, yaw: float, refit := true) -> void:
 	var adjusted := Vector2(clampf(pitch, MIN_TILT, MAX_TILT), wrapf(yaw, -180.0, 180.0))
 	if adjusted.is_equal_approx(view_angles()):
 		return
 	goal_tilt = adjusted.x
 	goal_bearing = adjusted.y
+	if refit:
+		_finish_orbit()
+	elif bool(snapshot.get("reduce_motion", false)):
+		_settle_camera()
+
+
+func _finish_orbit() -> void:
 	if inspecting_venue and has_venue_callout():
 		fit_selection()
 	elif overview_active and not overview_points.is_empty():
-		orbiting_overview = true
 		_fit_points(overview_points, true)
 	else:
 		if has_venue_callout():
 			selection_anchor = _roof_anchor(_view_axes(goal_tilt, goal_bearing))
-		_frame(center, span)
+		_frame(goal_center if moving_view else center, goal_span if moving_view else span)
 
 
 func handle_orbit_input(event: InputEvent) -> bool:
 	if not _active_city() or trip_elapsed >= 0:
 		return false
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		if orbit_drag and not event.pressed and view_angles() != orbit_start_angles:
+			_finish_orbit()
 		orbit_drag = event.pressed and not city_drag
+		if orbit_drag:
+			orbit_start_angles = view_angles()
 		return not city_drag
 	if event is InputEventMouseMotion and orbit_drag:
 		# A lost release must end rotation.
 		orbit_drag = (event.button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0
 		if orbit_drag:
-			_set_view_angles(goal_tilt + event.relative.y * 0.22, goal_bearing - event.relative.x * 0.24)
+			_set_view_angles(goal_tilt + event.relative.y * 0.22, goal_bearing - event.relative.x * 0.24, false)
 			return true
+		if view_angles() != orbit_start_angles:
+			_finish_orbit()
 	return false
 
 
@@ -994,7 +1031,7 @@ func _update_camera() -> void:
 	var target := ride_camera if trip_elapsed >= 0 else camera
 	var bounds := _render_size()
 	var rendered_span := span
-	if inspecting_venue and trip_elapsed < 0:
+	if (inspecting_venue or moving_view) and trip_elapsed < 0:
 		var rect := _survey_rect(true)
 		var ground := Vector2(center.x, center.z)
 		var room := (ground - rect.position).min(rect.end - ground) / _footprint_per_unit(axes)
@@ -1171,10 +1208,12 @@ func _on_city_resize() -> void:
 		_apply_snapshot()
 		return
 	if viewport_changed and inspecting_venue and has_venue_callout():
-		fit_selection(false)
+		_update_camera()
+		fit_selection(is_visible_in_tree())
 		return
 	if viewport_changed and overview_active:
-		show_all_stops(false)
+		_update_camera()
+		show_all_stops(is_visible_in_tree())
 		return
 	_update_camera()
 	if moving_view:
@@ -1240,20 +1279,40 @@ func _draw() -> void:
 func zoom_map(step: int, local_anchor := Vector2(-1,-1)) -> bool:
 	if not _active_city():
 		return super(step,local_anchor)
+	return zoom_city(pow(NAVIGATION_ZOOM_INCREMENT, step), local_anchor)
+
+
+func zoom_city(scale: float, local_anchor := Vector2(-1, -1)) -> bool:
+	if not _active_city() or trip_elapsed >= 0 or (city_drag and dragged) or orbit_drag or scale <= 0.0:
+		return false
+	var anchor := local_anchor if local_anchor.x >= 0 else screen_middle
+	var current_axes := camera.global_basis
+	var destination_axes := _view_axes(goal_tilt, goal_bearing)
+	var limit := _span_limit(destination_axes)
+	var visible_span := camera.size
+	var base_span := goal_span if moving_view and not (inspecting_venue or overview_active) else visible_span
+	var requested := clampf(base_span * scale, minf(60, limit), limit)
+	if is_equal_approx(requested, base_span):
+		return true
+	var offset := (anchor - screen_middle) / screen_pixels_per_unit
+	var ground_offset := _ground_at(current_axes.x * offset.x - current_axes.y * offset.y, current_axes)
+	var target_offset := _ground_at(destination_axes.x * offset.x - destination_axes.y * offset.y,
+			destination_axes) * (requested / visible_span)
+	# Ease both parts of the camera transform from the pose currently on screen.
+	span = visible_span
 	inspecting_venue = false
-	var anchor := local_anchor if local_anchor.x >= 0 else size*.5
-	var axes := camera.global_basis
-	var limit := _span_limit(axes)
-	var requested := clampf((goal_span if moving_view else span)*pow(NAVIGATION_ZOOM_INCREMENT,step),minf(60,limit),limit)
 	overview_active = false
-	orbiting_overview = false
-	var offset := _on_ground(camera.project_position(anchor,950)-center)
-	_frame(center+offset*(1.0-requested/span),requested)
+	_frame(center + ground_offset - target_offset, requested)
 	return true
 
 
-func _pan(displacement: Vector3) -> void:
-	center += _on_ground(displacement)
+func _apply_pending_pan() -> void:
+	if pending_pan == Vector2.ZERO:
+		return
+	var movement := pending_pan / screen_pixels_per_unit
+	var axes := camera.global_basis
+	center += _on_ground(axes.x * movement.x - axes.y * movement.y)
+	pending_pan = Vector2.ZERO
 	_update_camera()
 
 
@@ -1261,9 +1320,11 @@ func begin_navigation_drag(at: Vector2) -> void:
 	if not _active_city():
 		super(at)
 		return
-	_stop_framing()
+	if city_drag or orbit_drag:
+		return
 	city_drag = true
 	dragged = false
+	pending_pan = Vector2.ZERO
 	drag_start = at
 	drag_last = at
 
@@ -1273,15 +1334,17 @@ func update_navigation_drag(at: Vector2) -> bool:
 		return super(at)
 	if not city_drag:
 		return false
-	dragged = dragged or at.distance_to(drag_start) >= NAVIGATION_DRAG_THRESHOLD
-	if dragged:
+	if not dragged:
+		if at.distance_to(drag_start) < NAVIGATION_DRAG_THRESHOLD:
+			return false
+		dragged = true
+		span = camera.size
+		_stop_framing()
 		inspecting_venue = false
 		overview_active = false
-		var movement := (drag_last - at) / screen_pixels_per_unit
-		var axes := camera.global_basis
-		_pan(axes.x * movement.x - axes.y * movement.y)
-		drag_last = at
-	return dragged
+	pending_pan += drag_last - at
+	drag_last = at
+	return true
 
 
 func preserves_route_on_pan() -> bool:
@@ -1295,8 +1358,39 @@ func navigation_drag_in_progress() -> bool:
 func end_navigation_drag() -> bool:
 	if not _active_city():
 		return super()
+	_apply_pending_pan()
 	city_drag = false
 	return dragged
+
+
+func route_at(at: Vector2) -> String:
+	if not _active_city() or trip_elapsed >= 0 or not Rect2(Vector2.ZERO, size).has_point(at):
+		return ""
+	var closest := ""
+	var best := ROUTE_CLICK_RADIUS * ROUTE_CLICK_RADIUS
+	var closest_door := INF
+	for id: String in route_legs:
+		var legs: Array = route_legs[id]
+		var distance := INF
+		for leg: Array in legs:
+			var previous := Vector2.INF
+			for point: Array in leg[2]:
+				var screen := _screen_position(Vector3(point[0], 0.58, point[1]))
+				if previous.is_finite():
+					var on_route := Geometry2D.get_closest_point_to_segment(at, previous, screen)
+					distance = minf(distance, at.distance_squared_to(on_route))
+				previous = screen
+		if distance > best and not is_equal_approx(distance, best):
+			continue
+		var door := at.distance_squared_to(_screen_position(survey.pin(_archetype(id))))
+		# Shared stretches belong to the selected route first, then to the nearer stop.
+		if is_equal_approx(distance, best) and not closest.is_empty() and id != last_selected_node_id:
+			if closest == last_selected_node_id or door >= closest_door:
+				continue
+		closest = id
+		best = distance
+		closest_door = door
+	return closest
 
 
 func reset_navigation_view() -> void:

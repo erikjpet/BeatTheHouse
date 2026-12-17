@@ -811,6 +811,68 @@ func _door_to_door_distance(legs: Array) -> float:
 	return distance
 
 
+func _tap_map(app, at: Vector2) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = at
+	click.pressed = true
+	app._on_world_map_holder_gui_input(click)
+	click.pressed = false
+	app._on_world_map_holder_gui_input(click)
+
+
+func _check_map_route_gestures(app) -> String:
+	var city = app.world_map_nodes_layer
+	var controller = app.world_map_overlay_controller
+	city.zoom_map(1)
+	city._settle_camera()
+	var browsing_center: Vector3 = city.center
+	var browsing_span: float = city.span
+	var clicked := Vector2.INF
+	var destination := ""
+	for legs: Array in city.route_legs.values():
+		for leg: Array in legs:
+			for p: Array in leg[2]:
+				var at: Vector2 = city._screen_position(Vector3(p[0], 0.58, p[1]))
+				if controller._node_button_contains_holder_position(at):
+					continue
+				destination = city.route_at(at)
+				if not destination.is_empty():
+					clicked = at
+					break
+			if clicked.is_finite():
+				break
+		if clicked.is_finite():
+			break
+	if not clicked.is_finite():
+		return "No reachable route line could be clicked from the browse view."
+	_tap_map(app, clicked)
+	if app.selected_world_map_node_id != destination or not city.inspecting_venue:
+		return "Clicking a route did not inspect its destination."
+	var target_scale: float = city.goal_span
+	city.begin_navigation_drag(clicked)
+	city.update_navigation_drag(clicked + Vector2.ONE)
+	if city.end_navigation_drag() or not is_equal_approx(city.goal_span, target_scale):
+		return "A tap with slight pointer motion interrupted route framing."
+	city._settle_camera()
+	var alternate := "motel" if destination != "motel" else "bar"
+	if not app.select_world_map_node(alternate):
+		return "Could not switch the selected route."
+	city._settle_camera()
+	for fraction in [Vector2(0.06, 0.08), Vector2(0.92, 0.08), Vector2(0.06, 0.92), Vector2(0.92, 0.92)]:
+		var at: Vector2 = city.size * fraction
+		if not city.route_at(at).is_empty() or controller._node_button_contains_holder_position(at) \
+				or controller._detail_popup_contains_local_position(at):
+			continue
+		_tap_map(app, at)
+		city._settle_camera()
+		if not app.selected_world_map_node_id.is_empty() or city.overview_active \
+				or not city.center.is_equal_approx(browsing_center) or not is_equal_approx(city.span, browsing_span):
+			return "Clicking empty city after switching routes did not return to the previous browse view."
+		return ""
+	return "No empty part of the city was available to dismiss the route."
+
+
 func _check_roadside_map_scout(app) -> String:
 	const SCOUT_STOP := "motel"
 	if not app.start_foundation_run("STANDARD-TRAVEL-back_alley-2", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
@@ -938,6 +1000,9 @@ func _check_roadside_map_scout(app) -> String:
 			return "Route previews do not match the available travel choices."
 		if not city.overview_points.has(city.survey.pin(city._archetype(id))):
 			return "The overview omitted a revealed stop: %s." % id
+	var gesture_failure := _check_map_route_gestures(app)
+	if not gesture_failure.is_empty():
+		return gesture_failure
 	var path_query: Dictionary = app.world_route_path_query
 	var route: Dictionary = app._world_route_for_target(SCOUT_STOP)
 	app.run_state.bankroll += 1

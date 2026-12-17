@@ -40,6 +40,9 @@ var node_activation_serial := 0
 var pressed_node_id: String = ""
 var pressed_node_activation_serial := 0
 var confirm_button_press_active := false
+var navigation_touch_index := -1
+var navigation_from_pin := false
+var suppress_pin_click := false
 
 
 func clear_selection() -> void:
@@ -369,54 +372,107 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 		if mouse_event.pressed and [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN].has(mouse_event.button_index):
 			var zoom_step := 1 if mouse_event.button_index == MOUSE_BUTTON_WHEEL_UP else -1
 			if nodes_layer != null and nodes_layer.has_method("zoom_map"):
-				nodes_layer.call("zoom_map", zoom_step, mouse_event.position)
-				return true
+				return bool(nodes_layer.call("zoom_map", zoom_step, mouse_event.position))
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
+			if navigation_touch_index >= 0:
+				return true
 			if mouse_event.pressed:
-				if _detail_popup_contains_local_position(mouse_event.position) or _node_button_contains_holder_position(mouse_event.position):
-					return false
-				if nodes_layer != null and nodes_layer.has_method("begin_navigation_drag"):
-					nodes_layer.call("begin_navigation_drag", mouse_event.position)
-					return true
+				return _begin_map_gesture(mouse_event.position)
 			elif _navigation_drag_in_progress():
-				var dragged := bool(nodes_layer.call("end_navigation_drag"))
-				if not dragged:
-					clear_selection()
-					_reset_to_authored_map_view()
+				_end_map_gesture(mouse_event.position)
 				return true
 			elif not pressed_node_id.is_empty():
 				call_deferred("_finish_pressed_node")
 				return true
 	if event is InputEventMouseMotion and _navigation_drag_in_progress():
-		var moved := bool(nodes_layer.call("update_navigation_drag", (event as InputEventMouseMotion).position))
-		if moved:
-			if not selected_node_id.is_empty() and not (nodes_layer.has_method("preserves_route_on_pan") and nodes_layer.preserves_route_on_pan()):
-				clear_selection()
+		if navigation_touch_index < 0:
+			if (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+				_move_map_gesture(event.position)
+			else:
+				_end_map_gesture(event.position, true)
 		return true
 	if event is InputEventScreenTouch:
-		var touch_event := event as InputEventScreenTouch
-		if touch_event.pressed:
-			if _detail_popup_contains_local_position(touch_event.position) or _node_button_contains_holder_position(touch_event.position):
-				return false
-			if nodes_layer != null and nodes_layer.has_method("begin_navigation_drag"):
-				nodes_layer.call("begin_navigation_drag", touch_event.position)
+		if event.pressed:
+			if navigation_touch_index >= 0 or _navigation_drag_in_progress():
 				return true
-		elif _navigation_drag_in_progress():
-			var touch_dragged := bool(nodes_layer.call("end_navigation_drag"))
-			if not touch_dragged:
-				clear_selection()
-				_reset_to_authored_map_view()
+			if _begin_map_gesture(event.position):
+				navigation_touch_index = event.index
+				return true
+		elif event.index == navigation_touch_index:
+			navigation_touch_index = -1
+			_end_map_gesture(event.position, event.canceled)
 			return true
 		elif not pressed_node_id.is_empty():
 			call_deferred("_finish_pressed_node")
 			return true
 	if event is InputEventScreenDrag and _navigation_drag_in_progress():
-		var touch_moved := bool(nodes_layer.call("update_navigation_drag", (event as InputEventScreenDrag).position))
-		if touch_moved:
-			if not selected_node_id.is_empty() and not (nodes_layer.has_method("preserves_route_on_pan") and nodes_layer.preserves_route_on_pan()):
-				clear_selection()
+		if event.index == navigation_touch_index:
+			_move_map_gesture(event.position)
 		return true
+	if event is InputEventMagnifyGesture and nodes_layer != null and nodes_layer.has_method("zoom_city"):
+		return nodes_layer.zoom_city(1.0 / event.factor, event.position) if event.factor > 0.0 else false
 	return false
+
+
+func _begin_map_gesture(at: Vector2) -> bool:
+	if _detail_popup_contains_local_position(at) or _node_button_contains_holder_position(at):
+		return false
+	if nodes_layer == null or not nodes_layer.has_method("begin_navigation_drag"):
+		return false
+	nodes_layer.begin_navigation_drag(at)
+	return true
+
+
+func _move_map_gesture(to: Vector2) -> void:
+	if not nodes_layer.update_navigation_drag(to):
+		return
+	if navigation_from_pin:
+		# Keep BaseButton's release from activating a pin after a pan.
+		suppress_pin_click = true
+		_clear_pressed_node()
+	if holder != null:
+		holder.mouse_default_cursor_shape = Control.CURSOR_DRAG
+	if not selected_node_id.is_empty() and not _uses_city_navigation():
+		clear_selection()
+
+
+func _end_map_gesture(at: Vector2, canceled := false) -> void:
+	var from_pin := navigation_from_pin
+	navigation_from_pin = false
+	if not canceled:
+		_move_map_gesture(at)
+	var dragged := bool(nodes_layer.end_navigation_drag())
+	if holder != null:
+		holder.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	if from_pin:
+		if dragged or canceled:
+			suppress_pin_click = true
+			_clear_pressed_node()
+			set_deferred("suppress_pin_click", false)
+		return
+	if dragged or canceled:
+		return
+	if _uses_city_navigation():
+		var route: String = nodes_layer.route_at(at)
+		if not route.is_empty():
+			if route != selected_node_id:
+				_emit_node_pressed(route)
+			return
+		if not selected_node_id.is_empty():
+			clear_selection()
+		return
+	clear_selection()
+	_reset_to_authored_map_view()
+
+
+func cancel_navigation_gesture() -> void:
+	if _navigation_drag_in_progress():
+		_end_map_gesture(Vector2.ZERO, true)
+	navigation_touch_index = -1
+
+
+func _uses_city_navigation() -> bool:
+	return nodes_layer != null and nodes_layer.has_method("preserves_route_on_pan") and nodes_layer.preserves_route_on_pan()
 
 
 func _navigation_drag_in_progress() -> bool:
@@ -737,6 +793,7 @@ func _ensure_node_button_pool() -> void:
 		button.set_meta("node_id", "")
 		button.button_down.connect(Callable(self, "_on_pool_button_down").bind(index))
 		button.button_up.connect(Callable(self, "_on_pool_button_up").bind(index))
+		button.gui_input.connect(_handle_pin_pointer.bind(button))
 		nodes_layer.add_child(button)
 		node_button_pool[index] = button
 
@@ -839,6 +896,8 @@ func _pool_button(index: int) -> Button:
 
 
 func _on_pool_button_pressed(index: int) -> void:
+	if suppress_pin_click:
+		return
 	var button := _pool_button(index)
 	if button == null:
 		return
@@ -846,6 +905,27 @@ func _on_pool_button_pressed(index: int) -> void:
 	if node_id.is_empty():
 		return
 	_emit_node_pressed(node_id)
+
+
+func _handle_pin_pointer(event: InputEvent, button: Button) -> void:
+	var left_click := event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
+	if not left_click and not (event is InputEventMouseMotion and navigation_from_pin):
+		return
+	if not _uses_city_navigation():
+		return
+	var at: Vector2 = holder.get_global_transform_with_canvas().affine_inverse() \
+			* (button.get_global_transform_with_canvas() * event.position)
+	if left_click:
+		if event.pressed and not _navigation_drag_in_progress():
+			suppress_pin_click = false
+			nodes_layer.begin_navigation_drag(at)
+			navigation_from_pin = _navigation_drag_in_progress()
+		elif not event.pressed and navigation_from_pin:
+			_end_map_gesture(at)
+	elif (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		_move_map_gesture(at)
+	else:
+		_end_map_gesture(at, true)
 
 
 func _on_pool_button_down(index: int) -> void:
@@ -867,7 +947,8 @@ func _on_pool_button_up(_index: int) -> void:
 func _emit_node_pressed(node_id: String) -> void:
 	node_activation_serial += 1
 	node_pressed.emit(node_id)
-	_reset_to_authored_map_view()
+	if not _uses_city_navigation():
+		_reset_to_authored_map_view()
 
 
 func _capture_pressed_node(node_id: String) -> void:

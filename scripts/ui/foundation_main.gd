@@ -4265,6 +4265,8 @@ func close_world_map() -> void:
 	var reuse_room := not previous_room.is_empty() and previous_room == _read_only_room_stamp(SCREEN_TRAVEL) \
 		and _world_map_overlay_is_visible()
 	_world_map_room_stamp = PackedInt64Array()
+	if world_map_overlay_controller != null:
+		world_map_overlay_controller.cancel_navigation_gesture()
 	_clear_world_map_selection(false)
 	if world_map_overlay != null:
 		if modal_focus_scope != null:
@@ -12161,6 +12163,9 @@ func _build_world_map_overlay() -> void:
 	var commands := ["More street-level  −8°", "More top-down  +8°", "Rotate left  15°", "Rotate right  15°", "Fit route or city", "Reset angle"]
 	for command in commands.size():
 		angle_menu.add_item(commands[command], command)
+	angle_menu.add_separator()
+	angle_menu.add_item("Zoom in", 7)
+	angle_menu.add_item("Zoom out", 8)
 	var show_angles := func():
 		var angles: Vector2 = world_map_nodes_layer.view_angles()
 		angle_menu.set_item_text(0, "%d° tilt   ·   %d° bearing" % [roundi(angles.x), roundi(fposmod(angles.y, 360.0)) % 360])
@@ -25447,12 +25452,15 @@ func _on_world_map_holder_gui_input(event: InputEvent) -> void:
 	_ensure_world_map_overlay_controller()
 	_sync_world_map_overlay_controller_from_host()
 	var previous_selection := selected_world_map_node_id
+	var activation := world_map_overlay_controller.node_activation_serial
 	if world_map_overlay_controller.handle_holder_gui_input(event):
 		_sync_world_map_overlay_controller_to_host()
-		if previous_selection != selected_world_map_node_id:
-			_refresh_world_map_overlay()
-		else:
-			_request_world_map_button_relayout()
+		# A route click already followed the same selection flow as a venue pin.
+		if activation == world_map_overlay_controller.node_activation_serial:
+			if previous_selection != selected_world_map_node_id:
+				_refresh_world_map_overlay()
+			elif not world_map_nodes_layer.preserves_route_on_pan():
+				_request_world_map_button_relayout()
 		accept_event()
 
 
