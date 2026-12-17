@@ -43,6 +43,7 @@ var confirm_button_press_active := false
 var navigation_touch_index := -1
 var navigation_from_pin := false
 var suppress_pin_click := false
+var pin_pointer_press := Vector2.INF
 
 
 func clear_selection(keep_canvas_content := false) -> void:
@@ -367,6 +368,25 @@ func detail_badges() -> Array:
 	return detail_badges_snapshot.duplicate(true)
 
 
+func handle_pin_pointer_input(event: InputEvent) -> bool:
+	# BaseButton can consume its mouse events before emitting gui_input.
+	# Start a pin gesture only when button_down confirms the press.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var at := holder.get_global_transform_with_canvas().affine_inverse() * (event as InputEventMouseButton).position
+		pin_pointer_press = at if event.pressed else Vector2.INF
+		if not event.pressed and navigation_from_pin:
+			_end_map_gesture(at, event.canceled)
+	elif event is InputEventMouseMotion and navigation_from_pin:
+		var motion := event as InputEventMouseMotion
+		var at := holder.get_global_transform_with_canvas().affine_inverse() * motion.position
+		if (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			_move_map_gesture(at)
+		else:
+			_end_map_gesture(at, true)
+		return true
+	return false
+
+
 func handle_holder_gui_input(event: InputEvent) -> bool:
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
@@ -403,7 +423,7 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 			navigation_touch_index = -1
 			_end_map_gesture(event.position, event.canceled)
 			return true
-		elif not pressed_node_id.is_empty():
+		elif not pressed_node_id.is_empty() and not navigation_from_pin:
 			call_deferred("_finish_pressed_node")
 			return true
 	if event is InputEventScreenDrag and _navigation_drag_in_progress():
@@ -469,6 +489,7 @@ func cancel_navigation_gesture() -> void:
 	if _navigation_drag_in_progress():
 		_end_map_gesture(Vector2.ZERO, true)
 	navigation_touch_index = -1
+	pin_pointer_press = Vector2.INF
 
 
 func _uses_city_navigation() -> bool:
@@ -793,7 +814,6 @@ func _ensure_node_button_pool() -> void:
 		button.set_meta("node_id", "")
 		button.button_down.connect(Callable(self, "_on_pool_button_down").bind(index))
 		button.button_up.connect(Callable(self, "_on_pool_button_up").bind(index))
-		button.gui_input.connect(_handle_pin_pointer.bind(button))
 		nodes_layer.add_child(button)
 		node_button_pool[index] = button
 
@@ -907,27 +927,6 @@ func _on_pool_button_pressed(index: int) -> void:
 	_emit_node_pressed(node_id)
 
 
-func _handle_pin_pointer(event: InputEvent, button: Button) -> void:
-	var left_click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
-	if not left_click and not (event is InputEventMouseMotion and navigation_from_pin):
-		return
-	if not _uses_city_navigation():
-		return
-	var at: Vector2 = holder.get_global_transform_with_canvas().affine_inverse() \
-			* (button.get_global_transform_with_canvas() * event.position)
-	if left_click:
-		if event.pressed and not _navigation_drag_in_progress():
-			suppress_pin_click = false
-			nodes_layer.begin_navigation_drag(at)
-			navigation_from_pin = _navigation_drag_in_progress()
-		elif not event.pressed and navigation_from_pin:
-			_end_map_gesture(at)
-	elif (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
-		_move_map_gesture(at)
-	else:
-		_end_map_gesture(at, true)
-
-
 func _on_pool_button_down(index: int) -> void:
 	var button := _pool_button(index)
 	if button == null:
@@ -935,6 +934,11 @@ func _on_pool_button_down(index: int) -> void:
 	var node_id := str(button.get_meta("node_id", "")).strip_edges()
 	if not node_id.is_empty():
 		_capture_pressed_node(node_id)
+	if pin_pointer_press.is_finite() and _uses_city_navigation() and not _navigation_drag_in_progress():
+		suppress_pin_click = false
+		nodes_layer.begin_navigation_drag(pin_pointer_press)
+		navigation_from_pin = _navigation_drag_in_progress()
+		pin_pointer_press = Vector2.INF
 
 
 func _on_pool_button_up(_index: int) -> void:
