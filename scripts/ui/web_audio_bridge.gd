@@ -20,7 +20,7 @@ static var _shared_pcm_owner_bytes := 0
 static var _shared_pcm_budget_bytes := 64 * 1024 * 1024
 static var _bridge_pcm_budget_bytes := 64 * 1024 * 1024
 
-const WEB_AUDIO_VERSION := 12
+const WEB_AUDIO_VERSION := 14
 const WEB_PCM_CACHE_BUDGET_BYTES := 64 * 1024 * 1024
 const WEB_AUDIO_MIN_BUFFER_SAMPLE_RATE := 3000
 const PCM_BASE64_META: StringName = &"_bth_web_pcm_base64"
