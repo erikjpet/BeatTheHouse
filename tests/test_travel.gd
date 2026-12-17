@@ -824,6 +824,9 @@ func _tap_map(app, at: Vector2) -> void:
 func _check_map_route_gestures(app) -> String:
 	var city = app.world_map_nodes_layer
 	var controller = app.world_map_overlay_controller
+	if city.route_options.size() < 2:
+		app.run_state.advance_game_clock_minutes(6 * 60)
+		app._refresh_world_map_overlay()
 	city.zoom_map(1)
 	city._settle_camera()
 	var browsing_center: Vector3 = city.center
@@ -862,9 +865,13 @@ func _check_map_route_gestures(app) -> String:
 	app._on_world_map_holder_gui_input(motion)
 	if not city.end_navigation_drag() or app.selected_world_map_node_id != destination:
 		return "Panning dismissed the selected route."
-	var alternate := "motel" if destination != "motel" else "bar"
-	if not app.select_world_map_node(alternate):
-		return "Could not switch the selected route."
+	var alternate := ""
+	for id: String in city.route_options:
+		if id != destination:
+			alternate = id
+			break
+	if alternate.is_empty() or not app.select_world_map_node(alternate):
+		return "Could not switch to a second reachable route."
 	city._settle_camera()
 	for fraction in [Vector2(0.06, 0.08), Vector2(0.92, 0.08), Vector2(0.06, 0.92), Vector2(0.92, 0.92)]:
 		var at: Vector2 = city.size * fraction
