@@ -25459,7 +25459,8 @@ func _on_world_map_holder_gui_input(event: InputEvent) -> void:
 		if activation == world_map_overlay_controller.node_activation_serial:
 			if previous_selection != selected_world_map_node_id:
 				_refresh_world_map_overlay()
-			elif not world_map_nodes_layer.preserves_route_on_pan():
+			elif not world_map_nodes_layer.has_method("preserves_route_on_pan") \
+					or not world_map_nodes_layer.preserves_route_on_pan():
 				_request_world_map_button_relayout()
 		accept_event()
 

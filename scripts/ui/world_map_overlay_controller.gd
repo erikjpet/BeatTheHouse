@@ -45,15 +45,16 @@ var navigation_from_pin := false
 var suppress_pin_click := false
 
 
-func clear_selection() -> void:
+func clear_selection(keep_canvas_content := false) -> void:
 	_clear_pressed_node()
 	confirm_button_press_active = false
 	selected_node_id = ""
 	selected_travel_target_id = ""
 	selected_travel_label = ""
-	snapshot_cache_key = ""
-	canvas_snapshot_key = ""
-	canvas_content_key = ""
+	if not keep_canvas_content:
+		snapshot_cache_key = ""
+		canvas_snapshot_key = ""
+		canvas_content_key = ""
 	detail_badges_key = "__unset__"
 
 
@@ -455,11 +456,10 @@ func _end_map_gesture(at: Vector2, canceled := false) -> void:
 	if _uses_city_navigation():
 		var route: String = nodes_layer.route_at(at)
 		if not route.is_empty():
-			if route != selected_node_id:
-				_emit_node_pressed(route)
+			_emit_node_pressed(route)
 			return
 		if not selected_node_id.is_empty():
-			clear_selection()
+			clear_selection(true)
 		return
 	clear_selection()
 	_reset_to_authored_map_view()
@@ -945,9 +945,14 @@ func _on_pool_button_up(_index: int) -> void:
 
 
 func _emit_node_pressed(node_id: String) -> void:
+	var city_navigation := _uses_city_navigation()
 	node_activation_serial += 1
+	if city_navigation and node_id == selected_node_id:
+		if nodes_layer.snapshot.get("selected_node_id", "") == node_id:
+			nodes_layer.fit_selection()
+		return
 	node_pressed.emit(node_id)
-	if not _uses_city_navigation():
+	if not city_navigation:
 		_reset_to_authored_map_view()
 
 

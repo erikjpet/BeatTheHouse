@@ -855,6 +855,13 @@ func _check_map_route_gestures(app) -> String:
 	if city.end_navigation_drag() or not is_equal_approx(city.goal_span, target_scale):
 		return "A tap with slight pointer motion interrupted route framing."
 	city._settle_camera()
+	city.begin_navigation_drag(clicked)
+	var motion := InputEventMouseMotion.new()
+	motion.position = clicked + Vector2(26, 8)
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	app._on_world_map_holder_gui_input(motion)
+	if not city.end_navigation_drag() or app.selected_world_map_node_id != destination:
+		return "Panning dismissed the selected route."
 	var alternate := "motel" if destination != "motel" else "bar"
 	if not app.select_world_map_node(alternate):
 		return "Could not switch the selected route."

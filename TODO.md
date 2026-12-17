@@ -19,6 +19,8 @@
 
 - [x] Audit map navigation and reuse destination controls and cutaway render targets during camera motion.
 
+- [ ] Verify the new route clicks and browsing camera return in rendered Windows and Web builds. On a Back Alley run, pan and zoom from the overview, click an amber route, switch destinations, drag from a venue pin, then click empty map to recover the browsing view. Repeat at a narrow viewport. Local QA admission was blocked by the shared storage limit.
+
 - [x] Reduce city rendering and travel preparation work while preserving geometry, lighting, antialiasing, and the map effects.
 
 - [x] Restore sustained city-map pacing under 4× Chromium CPU stress by batching the original geometry, skipping the covered room foreground, reusing venue masks, and preparing travel before playback.
