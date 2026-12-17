@@ -908,7 +908,7 @@ func _on_pool_button_pressed(index: int) -> void:
 
 
 func _handle_pin_pointer(event: InputEvent, button: Button) -> void:
-	var left_click := event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
+	var left_click: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
 	if not left_click and not (event is InputEventMouseMotion and navigation_from_pin):
 		return
 	if not _uses_city_navigation():
