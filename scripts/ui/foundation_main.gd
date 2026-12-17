@@ -25452,7 +25452,7 @@ func _on_world_map_holder_gui_input(event: InputEvent) -> void:
 	_ensure_world_map_overlay_controller()
 	_sync_world_map_overlay_controller_from_host()
 	var previous_selection := selected_world_map_node_id
-	var activation := world_map_overlay_controller.node_activation_serial
+	var activation: int = world_map_overlay_controller.node_activation_serial
 	if world_map_overlay_controller.handle_holder_gui_input(event):
 		_sync_world_map_overlay_controller_to_host()
 		# A route click already followed the same selection flow as a venue pin.
