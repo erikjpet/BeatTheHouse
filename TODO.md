@@ -2,6 +2,8 @@
 
 ## Now
 
+- [ ] Listen to the revised music on Art TEST through calm play, rising heat, showdown and a big win. Keep the mix off main pending listening approval.
+
 - [x] Focus the live Bar pool table, streamline shooting, show opponents and scores, and add negotiated cash games.
 
 - [x] Finish Bar 8-ball against the House and share the live rack and mouse swipes with the room.
