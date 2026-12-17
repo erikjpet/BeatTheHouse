@@ -4,6 +4,7 @@ extends Control
 signal choice_requested(event_id: String, choice_id: String)
 signal occupied_rect_changed(rect: Rect2)
 signal conversation_active_changed(active: bool)
+signal body_reveal_completed
 
 const COLLAPSED_SIZE := Vector2(420, 58)
 const EXPANDED_PANEL_WIDTH := 400.0
@@ -885,11 +886,14 @@ func _begin_body_reveal(text_value: String) -> void:
 
 
 func _complete_body_reveal() -> void:
+	var was_revealing := typewriter_active
 	typewriter_active = false
 	set_process(false)
 	if body_label != null:
 		body_label.visible_characters = -1
 		body_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if was_revealing:
+		body_reveal_completed.emit()
 
 
 func _on_body_gui_input(event: InputEvent) -> void:

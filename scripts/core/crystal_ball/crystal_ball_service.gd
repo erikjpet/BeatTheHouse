@@ -9,6 +9,7 @@ const ChecklistScript := preload("res://scripts/core/crystal_ball/crystal_ball_c
 const WordingScript := preload("res://scripts/core/crystal_ball/crystal_ball_wording.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const DATA_PATH := "res://data/crystal_ball/"
+const SETTLEMENT_RETRY_SECONDS := 0.15
 
 static var _data: Dictionary = {}
 static var _survival_steps: Dictionary = {}
@@ -17,6 +18,7 @@ var _host: WeakRef
 var _run: RunState
 var _lines: Dictionary = {}
 var _queued := false
+var _settlement_retry_queued := false
 var _stamp: Array = []
 var _observer_cache: Dictionary = {}
 var last_compute_usec := 0
@@ -77,11 +79,30 @@ func _refresh_deferred() -> void:
 	host._render_crystal_ball_chip()
 
 
+func _retry_after_settlement(host: Node) -> void:
+	if _settlement_retry_queued or not host.is_inside_tree():
+		return
+	_settlement_retry_queued = true
+	host.get_tree().create_timer(SETTLEMENT_RETRY_SECONDS, false, false, true).timeout.connect(
+		_on_settlement_retry, Object.CONNECT_ONE_SHOT)
+
+
+func _on_settlement_retry() -> void:
+	_settlement_retry_queued = false
+	request_refresh()
+
+
 func refresh_now() -> Dictionary:
 	var host = _host.get_ref()
 	if host == null or not host._crystal_ball_session_active(_run):
 		return {}
 	var surface: Array = host._crystal_ball_surface_stamp()
+	var carried := _run.carries_item("crystal_ball")
+	if bool(surface[1]):
+		_lines["carried"] = carried
+		if carried and surface[0] == "GAME":
+			_retry_after_settlement(host)
+		return _lines
 	var stamp := [
 		_run.bankroll, _run.grand_casino_chips, hash(_run.debt), _run.suspicion_level(),
 		floori(float(_run.drunk_level) / 10.0), _run.inventory_presentation_revision(),
@@ -92,9 +113,7 @@ func refresh_now() -> Dictionary:
 	if stamp == _stamp:
 		return _lines
 	_stamp = stamp
-	_lines["carried"] = _run.carries_item("crystal_ball")
-	if bool(surface[1]):
-		return _lines
+	_lines["carried"] = carried
 	var started := Time.get_ticks_usec() if OS.is_debug_build() else 0
 	# Read the installed presentation and retain pieces with their own revisions.
 	var view := RuntimeObserverScript.build(host, _observer_cache, true)

@@ -11702,6 +11702,7 @@ func _build_talk_dock() -> void:
 	talk_dock.choice_requested.connect(Callable(self, "_on_talk_dock_choice_requested"))
 	talk_dock.occupied_rect_changed.connect(Callable(self, "_on_talk_dock_occupied_rect_changed"))
 	talk_dock.conversation_active_changed.connect(Callable(self, "_on_talk_dock_conversation_active_changed"))
+	talk_dock.body_reveal_completed.connect(_request_crystal_ball_refresh, Object.CONNECT_DEFERRED)
 	add_child(talk_dock)
 	call_deferred("_on_talk_dock_occupied_rect_changed", Rect2())
 
@@ -11812,8 +11813,13 @@ func _crystal_ball_surface_stamp() -> Array:
 	# Advice memory is part of the run snapshot used to validate a pending action.
 	var hold_advice := reading or not _rourke_resolution.is_empty() or not _event_response_transaction.is_empty() \
 		or (current_screen == SCREEN_GAME and _current_wager_activity_incomplete())
+	var talk_state := [] if talk_id.is_empty() else [
+		talk_id, str(talk_dock.entry.get("current_node", "")), talk_dock.visible, talk_dock.expanded, talk_dock.typewriter_active,
+	]
+	var coach_state: Dictionary = coach_overlay.current_solver_snapshot() if coach_overlay != null else {}
 	return [current_screen, hold_advice, phase, _world_map_overlay_is_visible(), _run_inventory_popup_is_visible(),
-		str(pending_event_choice_popup_snapshot.get("event_id", pending_event_choice_popup_snapshot.get("offer_id", pending_event_choice_popup_snapshot.get("popup_type", "")))), talk_id, travel_choice_cache_key]
+		str(pending_event_choice_popup_snapshot.get("event_id", pending_event_choice_popup_snapshot.get("offer_id", pending_event_choice_popup_snapshot.get("popup_type", "")))),
+		talk_state, travel_choice_cache_key, coach_state, selected_world_map_node_id]
 
 
 func _crystal_ball_step() -> String:
@@ -11834,6 +11840,8 @@ func _render_crystal_ball_chip() -> void:
 	var chip = structured_hud.crystal_ball_chip
 	var carried := _crystal_ball_session_active(run_state) and run_state.carries_item("crystal_ball")
 	chip.visible = carried
+	if not carried:
+		_crystal_ball_presented_tip = false
 	chip.disabled = not carried or not _crystal_ball_can_gaze()
 	chip.set_reduce_motion(_reduce_motion_enabled())
 	var hud_config: Dictionary = CrystalBallServiceScript.data("config").get("hud", {})
@@ -11845,9 +11853,12 @@ func _render_crystal_ball_chip() -> void:
 
 func _on_crystal_ball_tip_changed(lines: Dictionary) -> void:
 	var hud_config: Dictionary = CrystalBallServiceScript.data("config").get("hud", {})
-	var coach_visible: bool = coach_overlay != null and coach_overlay.visible
-	structured_hud.crystal_ball_chip.set_tip(str(lines.step_hud), _crystal_ball_presented_tip and not coach_visible and bool(hud_config.get("pulse_on_change", true)))
-	_crystal_ball_presented_tip = true
+	var carried := bool(lines.carried)
+	var cue := carried and _crystal_ball_presented_tip
+	structured_hud.crystal_ball_chip.set_tip(str(lines.step_hud), cue and bool(hud_config.get("pulse_on_change", true)))
+	if cue:
+		_play_environment_audio_cue("coin_pusher_chirp", -20.0)
+	_crystal_ball_presented_tip = carried
 	if objective_label != null and bool(lines.carried) and not str(lines.step_hud).is_empty():
 		# The rest of the objective summary already belongs to this HUD refresh.
 		var next_field := objective_label.text.rfind(" | Next: ")
@@ -25788,6 +25799,8 @@ func _refresh_coach_at_boundary(surface_transition_wait_satisfied: bool = false)
 	_sync_coach_game_surface_anchor_geometry()
 	_sync_coach_focus_visibility()
 	_sync_talk_dock_coach_avoid_rect()
+	if crystal_ball_service != null:
+		crystal_ball_service.request_refresh()
 
 
 func _reconcile_tutorial_guardrail_dialogue() -> void:
