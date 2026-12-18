@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Smooth out Apartment TV and lamp transitions on the web without repainting the whole room.
+
 - [x] Keep Dive Bar bottle spray behind the counter and add distinct shatter and prize collection sounds.
 
 - [x] Smooth the roulette launch, close-up and return to payout while keeping the enlarged wheel and fixed bets.

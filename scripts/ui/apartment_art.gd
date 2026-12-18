@@ -5,6 +5,7 @@ const ROOM_DROP := 30.0
 const pixel_size := 2.0
 
 const Floor = preload("res://scripts/ui/apartment_floor.gd")
+const Lighting = preload("res://scripts/ui/apartment_lighting.gd")
 const Furniture = preload("res://scripts/ui/apartment_furniture.gd")
 const FRIDGE_HIT := Rect2(2060,185,90,245)
 const BIN_HIT := Rect2(1998,425,45,75)
@@ -51,21 +52,32 @@ var previous_hover_cursor := HIDDEN
 var tap_zone := HIDDEN
 var tap_timer := 0.0
 
-var backdrop := SubViewport.new()
-var furniture := Furniture.new()
+var lighting := Lighting.new()
 var tv_beam: ArrayMesh
 var beam_lift := -1.0
 var drawer_zones: Array[Rect2] = []
 
 
+# Bake the floor and furniture once per visit. Light can then change
+# between them without submitting the floor or rebuilding the furniture.
+func _cache_art(layer: Node2D, transparent: bool) -> Texture2D:
+	var target := SubViewport.new()
+	target.size = Vector2i(get_viewport_rect().size)
+	target.disable_3d = true
+	target.gui_disable_input = true
+	target.transparent_bg = transparent
+	target.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(target)
+	target.add_child(layer)
+	return target.get_texture()
+
+
 func _ready() -> void:
-	backdrop.size = Vector2i(get_viewport_rect().size)
-	backdrop.disable_3d = true
-	backdrop.gui_disable_input = true
-	add_child(backdrop)
-	backdrop.add_child(Floor.new())
-	backdrop.add_child(furniture)
-	furniture.set_light(_daylight(), bedroom_light, living_light, tv_glow)
+	lighting.ground = _cache_art(Floor.new(), false)
+	lighting.furnishings = _cache_art(Furniture.new(), true)
+	lighting.show_behind_parent = true
+	add_child(lighting)
+	lighting.set_light(_daylight(), bedroom_light, living_light, tv_glow)
 	drawer_zones.append(Rect2(122,535,285,125))
 	for i in range(4):
 		drawer_zones.append(Rect2(1725+i*81,157,75,95))
@@ -102,7 +114,7 @@ func _process(dt: float) -> void:
 	table_lift = move_toward(table_lift,float(table_hold>0),dt*3.0)
 	sway = lerpf(sway,clampf((cursor.x-1573)/40,-1.0,1.0) if Rect2(1519,342,115,115).has_point(cursor) else 0.0,minf(dt*7,1))
 	_update_furniture(dt)
-	furniture.set_light(_daylight(), bedroom_light, living_light, tv_glow)
+	lighting.set_light(_daylight(), bedroom_light, living_light, tv_glow)
 	queue_redraw()
 
 func tap(at: Vector2) -> void:
@@ -119,7 +131,6 @@ func poly(points: Array,c: String) -> void:
 	draw_colored_polygon(PackedVector2Array(points),Color(c))
 
 func _draw() -> void:
-	draw_texture(backdrop.get_texture(), Vector2.ZERO)
 	# The doors are opaque at rest. Keep the room clock and mechanisms running
 	# throughout the fade, and paint the exposed layers in their original order.
 	if bedroom_reveal > 0.0:
