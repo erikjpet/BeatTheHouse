@@ -13,14 +13,18 @@ static func pick(view: Dictionary, memory: Dictionary) -> String:
 	return str(evaluate(view, memory)["goal"])
 
 
-static func evaluate(view: Dictionary, memory: Dictionary, next_stops: Dictionary = {}) -> Dictionary:
-	var run: Dictionary = view.get("run", {})
-	var locked := ""
+static func locked_goal(run: Dictionary) -> String:
 	if bool(run.get("showdown_pending", false)) or bool(run.get("showdown_active", false)):
-		locked = ROURKE
-	elif str(run.get("crew_heist_status", "")) in ["locked", "setup", "play", "interview", "getaway"]:
-		locked = CREW
-	elif bool(run.get("tutorial", false)):
+		return ROURKE
+	if str(run.get("crew_heist_status", "")) in ["locked", "setup", "play", "interview", "getaway"]:
+		return CREW
+	return FIRST_NIGHT if bool(run.get("tutorial", false)) else ""
+
+
+static func evaluate(view: Dictionary, memory: Dictionary, next_stops: Dictionary = {}, preferred_goal: String = "") -> Dictionary:
+	var run: Dictionary = view.get("run", {})
+	var locked := locked_goal(run)
+	if locked == FIRST_NIGHT:
 		return {"goal": FIRST_NIGHT, "scores": {}}
 	var rules: Dictionary = _config["goal_picker"]
 	var hud: Dictionary = view.get("status_hud", {})
@@ -81,4 +85,6 @@ static func evaluate(view: Dictionary, memory: Dictionary, next_stops: Dictionar
 	var previous := str(memory.get("goal", ""))
 	if scores.has(previous) and int(scores[best]) - int(scores[previous]) < int(rules["hysteresis"]):
 		best = previous
+	if scores.has(preferred_goal):
+		best = preferred_goal
 	return {"goal": best if locked.is_empty() else locked, "scores": scores}

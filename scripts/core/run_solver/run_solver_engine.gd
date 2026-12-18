@@ -11,7 +11,7 @@ const FirstNight := preload("res://scripts/core/run_solver/first_night_brain.gd"
 const SOBER_UP_AT := 33
 
 
-static func advise(view: Dictionary, memory: Dictionary, load_piece: Callable = Callable()) -> Dictionary:
+static func advise(view: Dictionary, memory: Dictionary, load_piece: Callable = Callable(), preferred_goal: String = "") -> Dictionary:
 	var next := memory.duplicate(true)
 	var runs: Dictionary = next.get("brains", {})
 	next["brains"] = runs
@@ -27,7 +27,7 @@ static func advise(view: Dictionary, memory: Dictionary, load_piece: Callable = 
 		stops[Picker.ROURKE] = stops[Picker.GOLD] if gold_memory.get("opening", {}) == rourke_memory.get("opening", {}) \
 			else Rourke.choose_destination(view, rourke_memory)
 		stops[Picker.CREW] = Crew.choose_destination(view, runs.get(Picker.CREW, {}))
-	var picked := Picker.evaluate(view, next, stops)
+	var picked := Picker.evaluate(view, next, stops, preferred_goal)
 	var goal := str(picked["goal"])
 	next["goal"] = goal
 	var decision := Decision.make("", "steady")

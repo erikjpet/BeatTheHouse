@@ -24,10 +24,12 @@ extends Control
 #   "ball_text": "Buy chips.",                        # tips.json "ball" field, filled
 #   "rows": [{"state": "done" | "now" | "next" | "warn", "label": "...", "step": "..."}],
 #   "title": "What the glass shows",                  # optional
+#   "playstyle": "Play clean and protect your bankroll.", # optional
 # }
 
 signal closed
 signal reveal_beat(beat_id: String)
+signal ask_again_requested
 
 const ASK_AGAIN_LABEL := "Ask again"
 const CLOSE_LABEL := "Close"
@@ -75,6 +77,7 @@ var _geometry_radius := -1.0
 
 var _panel: PanelContainer
 var _title_label: Label
+var _playstyle_label: Label
 var _rows_scroll: ScrollContainer
 var _rows_box: VBoxContainer
 var _row_slots: Array = []   # MarginContainer per row, animated in
@@ -130,19 +133,23 @@ func update_model(model: Dictionary) -> void:
 	_model = model.duplicate(true)
 	_rebuild_rows()
 	if _open and not _closing:
+		_layout.call_deferred()
 		replay()
 
 
-# "Ask again": the ball shakes and answers again. Same state, same answer.
 func replay() -> void:
-	if not _open:
+	if not _open or _closing:
 		return
-	_closing = false
 	_t_ms = timeline["reduce_motion_fade"] if _reduce_motion else timeline["shake_start"]
 	_beats_sent.erase("shake")
 	_beats_sent.erase("answer")
 	_beats_sent.erase("list")
 	_apply_frame()
+
+
+func _request_another_answer() -> void:
+	if _open and not _closing:
+		ask_again_requested.emit()
 
 
 func close() -> void:
@@ -167,6 +174,8 @@ func current_snapshot() -> Dictionary:
 		"closing": _closing,
 		"phase": _phase(),
 		"ball_text": str(_model.get("ball_text", "")),
+		"completion_path": str(_model.get("completion_path", "")),
+		"playstyle": str(_model.get("playstyle", "")),
 		"rows": rows,
 		"reduce_motion": _reduce_motion,
 	}
@@ -522,7 +531,12 @@ func _build() -> void:
 	margin.add_child(stack)
 	_title_label = FoundationWidgets.muted_label(DEFAULT_TITLE, VisualStyle.TYPE_CAPTION)
 	_title_label.uppercase = true
+	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(_title_label)
+	_playstyle_label = FoundationWidgets.label("", VisualStyle.TYPE_BODY)
+	_playstyle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stack.add_child(_playstyle_label)
+	_playstyle_label.minimum_size_changed.connect(func(): _layout.call_deferred())
 	_rows_scroll = ScrollContainer.new()
 	_rows_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_rows_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
@@ -535,7 +549,7 @@ func _build() -> void:
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", VisualStyle.spacing(1))
 	stack.add_child(buttons)
-	_ask_button = FoundationWidgets.variant_button(ASK_AGAIN_LABEL, replay)
+	_ask_button = FoundationWidgets.variant_button(ASK_AGAIN_LABEL, _request_another_answer)
 	_close_button = FoundationWidgets.variant_button(CLOSE_LABEL, close, "primary")
 	buttons.add_child(_ask_button)
 	buttons.add_child(_close_button)
@@ -547,6 +561,8 @@ func _rebuild_rows() -> void:
 	FoundationWidgets.clear(_rows_box)
 	_row_slots.clear()
 	_title_label.text = str(_model.get("title", DEFAULT_TITLE))
+	_playstyle_label.text = str(_model.get("playstyle", ""))
+	_playstyle_label.visible = not _playstyle_label.text.is_empty()
 	_rows_scroll.scroll_vertical = 0
 	for row_value in _model.get("rows", []):
 		var row: Dictionary = row_value

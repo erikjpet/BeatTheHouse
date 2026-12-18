@@ -11873,7 +11873,13 @@ func _on_crystal_ball_tip_changed(lines: Dictionary) -> void:
 
 
 func _crystal_ball_reveal_model(lines: Dictionary) -> Dictionary:
-	var model := {"ball_text": lines.get("ball", ""), "rows": lines.get("rows", [])}
+	var model := {
+		"ball_text": lines.get("ball", ""), "rows": lines.get("rows", []),
+		"completion_path": lines.get("completion_path", ""), "playstyle": lines.get("playstyle", ""),
+	}
+	var path_title := str(lines.get("path_title", ""))
+	if not path_title.is_empty():
+		model["title"] = path_title
 	if user_settings != null and user_settings.crystal_ball_debug:
 		model["debug"] = "Goal: %s %s\nDecision: %s %s\nMemory: %s" % [
 			lines.get("goal", ""), lines.get("scores", {}), lines.get("intent", ""),
@@ -11913,12 +11919,18 @@ func _on_crystal_ball_closed() -> void:
 	_refresh_coach_at_boundary()
 
 
+func _on_crystal_ball_ask_again() -> void:
+	if crystal_ball_service == null or not crystal_ball_service.cycle_completion_path():
+		crystal_ball_reveal.replay()
+
+
 func _build_coach_overlay() -> void:
 	crystal_ball_reveal = CrystalBallRevealScript.new()
 	add_child(crystal_ball_reveal)
 	crystal_ball_reveal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	crystal_ball_reveal.configure(CrystalBallServiceScript.data("config").get("reveal", {}))
 	crystal_ball_reveal.closed.connect(_on_crystal_ball_closed)
+	crystal_ball_reveal.ask_again_requested.connect(_on_crystal_ball_ask_again)
 	get_window().size_changed.connect(_render_crystal_ball_chip)
 	structured_hud.crystal_ball_chip.pressed.connect(_on_portrait_hud_button_pressed.bind(_open_crystal_ball))
 	coach_overlay = CoachOverlayScript.new()
