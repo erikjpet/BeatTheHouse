@@ -3,6 +3,7 @@ extends SubViewport
 const WheelShader := preload("res://scripts/games/roulette/wheel.gdshader")
 const Dynamics := preload("res://scripts/games/roulette/wheel_dynamics.gd")
 const RESOLUTION := Vector2i(740, 680)
+const WINDOW := Rect2(0, 0, 454, 430)
 # Visual radii in board units. The physical race and pocket geometry are unchanged.
 const TABLE_RADIUS := 124.0
 const SPIN_RADIUS := 162.0
@@ -19,7 +20,8 @@ var layout_key := ""
 
 
 static func _elevation(zoom: float, progress: float) -> float:
-	var tilt := zoom * (1.0 - smoothstep(0.63, 0.84, progress))
+	# Level out for the drop before beginning the pullback.
+	var tilt := zoom * (1.0 - smoothstep(Dynamics.DROP_FRACTION, 0.79, progress))
 	return lerpf(TABLE_ELEVATION, SPIN_ELEVATION, tilt)
 
 
@@ -105,9 +107,9 @@ func present(surface: CanvasItem, state: Dictionary, motion: Dictionary, center:
 	paint.set_shader_parameter("diamond_phase", float(profile.diamond_phase))
 	paint.set_shader_parameter("mark", float(motion.mark))
 	paint.set_shader_parameter("elevation", _elevation(zoom, float(motion.progress)))
+	# Keep the render target fixed to the felt. Panning a nearest-filtered
+	# texture rectangle used to re-snap the whole bowl as its bounds moved.
+	var radius := lerpf(TABLE_RADIUS, SPIN_RADIUS, zoom)
+	paint.set_shader_parameter("camera", Vector4(WINDOW.size.x, WINDOW.size.y, center.x, center.y) / radius)
 	render_target_update_mode = SubViewport.UPDATE_ONCE
-	var extent := Vector2(2.96, 2.72) * lerpf(TABLE_RADIUS, SPIN_RADIUS, zoom)
-	var dest := Rect2(center - extent * 0.5, extent)
-	var clipped := dest.intersection(Rect2(0, 0, 900, 430))
-	var scale := Vector2(size) / extent
-	surface.draw_texture_rect_region(get_texture(), clipped, Rect2((clipped.position - dest.position) * scale, clipped.size * scale))
+	surface.draw_texture_rect(get_texture(), WINDOW, false)
