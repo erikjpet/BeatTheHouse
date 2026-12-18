@@ -20,6 +20,32 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
+func discard_queued_save() -> void:
+	app.pending_autosave = false
+	app.pending_autosave_status_text = "Autosaved."
+	app.pending_autosave_after_frame = -1
+	_clear_debounce()
+
+
+func _clear_debounce() -> void:
+	app.pending_autosave_not_before_msec = 0
+	app.pending_autosave_first_queued_msec = 0
+
+
+func _complete_write(generation: int) -> void:
+	app.autosave_completed_generation = maxi(app.autosave_completed_generation, generation)
+	app.autosave_inflight_generation = 0
+	app.autosave_loadable_available = true
+	clear_autosave_failure_state()
+
+
+func _refresh_save_status(warning_cleared: bool = false) -> void:
+	if app.save_status_label != null:
+		app.save_status_label.text = app.status_hud.save_status_text()
+	if warning_cleared:
+		_publish_autosave_warning_hud()
+
+
 func save_run(status_text: String = "Autosaved.", force: bool = false) -> bool:
 	var readiness := prepare_run_save_request(status_text, force)
 	if readiness != OK:
@@ -91,23 +117,16 @@ func write_foundation_run_save(status_text: String = "Autosaved.", synchronous: 
 	if error == OK:
 		var warning_cleared := synchronous and autosave_warning_active
 		if synchronous:
-			app.autosave_completed_generation = maxi(app.autosave_completed_generation, requested_generation)
-			app.autosave_inflight_generation = 0
-			app.autosave_loadable_available = true
-			clear_autosave_failure_state()
+			_complete_write(requested_generation)
 		else:
 			app.autosave_inflight_generation = requested_generation
 		app.pending_autosave = app.autosave_dirty_generation > requested_generation
 		app.pending_autosave_status_text = "Autosaved."
 		app.pending_autosave_after_frame = Engine.get_process_frames() + 1 if app.pending_autosave else -1
 		if not app.pending_autosave:
-			app.pending_autosave_not_before_msec = 0
-			app.pending_autosave_first_queued_msec = 0
+			_clear_debounce()
 		app.save_status_message = status_text if synchronous else "Autosave writing."
-		if app.save_status_label != null:
-			app.save_status_label.text = app.status_hud.save_status_text()
-		if warning_cleared:
-			_publish_autosave_warning_hud()
+		_refresh_save_status(warning_cleared)
 		if app.current_screen == FoundationMain.SCREEN_START:
 			app.main_menu.refresh_start_screen()
 		return true
@@ -171,17 +190,13 @@ func poll_async_foundation_save() -> void:
 	var warning_cleared := false
 	if int(result.get("error", FAILED)) == OK:
 		warning_cleared = autosave_warning_active
-		app.autosave_completed_generation = maxi(app.autosave_completed_generation, app.autosave_inflight_generation)
-		app.autosave_inflight_generation = 0
-		app.autosave_loadable_available = true
-		clear_autosave_failure_state()
+		_complete_write(app.autosave_inflight_generation)
 		app.pending_autosave = app.autosave_dirty_generation > app.autosave_completed_generation
 		if app.pending_autosave:
 			app.pending_autosave_after_frame = Engine.get_process_frames() + 1
 		else:
 			app.save_status_message = "Autosaved."
-			app.pending_autosave_not_before_msec = 0
-			app.pending_autosave_first_queued_msec = 0
+			_clear_debounce()
 	else:
 		var failed_generation := app.autosave_inflight_generation
 		var result_error: Error = int(result.get("error", FAILED))
@@ -193,11 +208,7 @@ func poll_async_foundation_save() -> void:
 			str(result.get("error_code", "async_save_failed")),
 			failed_generation
 		)
-	if app.save_status_label != null:
-		app.save_status_label.text = app.status_hud.save_status_text()
-
-	if warning_cleared:
-		_publish_autosave_warning_hud()
+	_refresh_save_status(warning_cleared)
 
 
 func queue_environment_runtime_autosave() -> void:
@@ -224,8 +235,7 @@ func queue_save(status_text: String, defer_frames: int, debounce_override_msec: 
 	var max_deadline_msec := app.pending_autosave_first_queued_msec + max_defer_msec
 	app.pending_autosave_not_before_msec = mini(now_msec + debounce_msec, max_deadline_msec)
 	app.save_status_message = "Autosave pending."
-	if app.save_status_label != null:
-		app.save_status_label.text = app.status_hud.save_status_text()
+	_refresh_save_status()
 
 
 func mark_autosave_dirty() -> void:

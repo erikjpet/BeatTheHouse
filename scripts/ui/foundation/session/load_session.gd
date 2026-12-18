@@ -68,11 +68,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 		return false
 	app.surface_clock.reset_game_surface_runtime_state()
 	app.pending_all_in_result_terminal_check = false
-	app.pending_autosave = false
-	app.pending_autosave_status_text = "Autosaved."
-	app.pending_autosave_after_frame = -1
-	app.pending_autosave_not_before_msec = 0
-	app.pending_autosave_first_queued_msec = 0
+	app.autosaves.discard_queued_save()
 	app.environment_clock_fractional_minutes = 0.0
 	app.run_item_icon_texture_cache.clear()
 	app.environment_runtime_state_key_cache.clear()

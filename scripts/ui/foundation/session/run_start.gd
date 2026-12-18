@@ -113,11 +113,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	app.meta_last_panel_message = ""
 	app.pending_all_in_result_terminal_check = false
 	app.status_hud.sync_presented_bankroll_to_actual()
-	app.pending_autosave = false
-	app.pending_autosave_status_text = "Autosaved."
-	app.pending_autosave_after_frame = -1
-	app.pending_autosave_not_before_msec = 0
-	app.pending_autosave_first_queued_msec = 0
+	app.autosaves.discard_queued_save()
 	app.autosaves.clear_autosave_failure_state()
 	app.environment_clock_fractional_minutes = 0.0
 	app.stored_grand_casino_runtime_last_msec = -100000
