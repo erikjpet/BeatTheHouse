@@ -514,10 +514,7 @@ func open_environment_test_menu() -> void:
 			app.career_stats_screen.visible = false
 		if app.game_test_menu != null:
 			app.game_test_menu.visible = false
-		if app.start_menu_controls != null:
-			app.start_menu_controls.visible = false
-		if app.start_menu_intro != null:
-			app.start_menu_intro.visible = false
+		app.main_menu.set_title_controls_visible(false)
 		app.environment_test_back_button.text = "Back to title"
 	if reopening:
 		_refresh_environment_test_identity_options()
@@ -542,11 +539,7 @@ func close_environment_test_menu() -> void:
 		if resume_run:
 			app._refresh()
 			return
-	if app.start_menu_intro != null:
-		app.start_menu_intro.visible = true
-	if app.start_menu_controls != null:
-		app.start_menu_controls.visible = true
-	app.main_menu.refresh_start_screen()
+	app.main_menu.restore_after_overlay()
 
 
 func _environment_test_condition_overrides(candidate: RunState, generation_key: String) -> Dictionary:

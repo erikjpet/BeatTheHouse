@@ -363,10 +363,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	app.room_interaction.clear_interaction_focus()
 	if app.game_test_menu != null:
 		app.game_test_menu.visible = false
-	if app.start_menu_controls != null:
-		app.start_menu_controls.visible = true
-	if app.start_menu_intro != null:
-		app.start_menu_intro.visible = true
+	app.main_menu.set_title_controls_visible(true)
 	if crt_practice_overlay != null:
 		crt_practice_overlay.visible = false
 	var state_key := str(environment.local_narrative_flags.get("practice_start_fixture", game_id))

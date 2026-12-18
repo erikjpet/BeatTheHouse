@@ -237,10 +237,7 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 	app.close_content_group_config()
 	app.close_challenge_selection()
 	app.settings.close_settings_menu()
-	if app.start_menu_controls != null:
-		app.start_menu_controls.visible = false
-	if app.start_menu_intro != null:
-		app.start_menu_intro.visible = false
+	app.main_menu.set_title_controls_visible(false)
 	if app.game_test_menu != null:
 		app.game_test_menu.visible = false
 	if app.coach_overlay != null:
@@ -276,15 +273,7 @@ func exit_meta_session() -> void:
 	app.meta_session_active = false
 	app.meta_session_location_id = ""
 	app.meta_last_panel_message = ""
-	app._set_current_screen(FoundationMain.SCREEN_START)
-	if app.run_screen != null:
-		app.run_screen.visible = false
-	if app.start_screen != null:
-		app.start_screen.visible = true
-	if app.start_menu_controls != null:
-		app.start_menu_controls.visible = true
-	if app.start_menu_intro != null:
-		app.start_menu_intro.visible = true
+	app.main_menu.show_start_screen()
 	if app.game_test_menu != null:
 		app.game_test_menu.visible = false
 	app.main_menu.restore_main_menu_surface_visibility()
@@ -727,11 +716,7 @@ func open_career_stats_screen() -> void:
 func close_career_stats_screen() -> void:
 	if app.career_stats_screen != null:
 		app.career_stats_screen.visible = false
-	if app.start_menu_intro != null:
-		app.start_menu_intro.visible = true
-	if app.start_menu_controls != null:
-		app.start_menu_controls.visible = true
-	app.main_menu.refresh_start_screen()
+	app.main_menu.restore_after_overlay()
 
 
 func _refresh_career_stats_screen() -> void:

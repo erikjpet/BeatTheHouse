@@ -181,17 +181,12 @@ func close_settings_menu() -> void:
 		app.modal_focus_scope.call("pop_scope", app.settings_overlay)
 	if app.settings_menu != null:
 		app.settings_menu.discard_draft()
-	if app.settings_menu != null:
 		app.settings_menu.visible = false
 	if app.settings_overlay != null:
 		app.settings_overlay.visible = false
 	app.coach_guidance.sync_coach_focus_visibility()
 	if app.current_screen == FoundationMain.SCREEN_START:
-		if app.start_menu_intro != null:
-			app.start_menu_intro.visible = true
-		if app.start_menu_controls != null:
-			app.start_menu_controls.visible = true
-		app.main_menu.refresh_start_screen()
+		app.main_menu.restore_after_overlay()
 	else:
 		app.status_hud.refresh_run_menu()
 	app.talk_queue.refresh_talk_dock()

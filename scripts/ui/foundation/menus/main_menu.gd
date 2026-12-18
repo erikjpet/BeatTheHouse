@@ -438,15 +438,7 @@ func _return_to_main_menu_after_save() -> bool:
 	app._clear_selected_game_action()
 	app._clear_selected_stake()
 	app.room_interaction.clear_interaction_focus()
-	app._set_current_screen(FoundationMain.SCREEN_START)
-	if app.run_screen != null:
-		app.run_screen.visible = false
-	if app.start_screen != null:
-		app.start_screen.visible = true
-	if app.start_menu_controls != null:
-		app.start_menu_controls.visible = true
-	if app.start_menu_intro != null:
-		app.start_menu_intro.visible = true
+	show_start_screen()
 	if app.career_stats_screen != null:
 		app.career_stats_screen.visible = false
 	if app.game_test_menu != null:
@@ -455,6 +447,30 @@ func _return_to_main_menu_after_save() -> bool:
 	restore_main_menu_surface_visibility()
 	refresh_start_screen()
 	return true
+
+
+func show_start_screen() -> void:
+	app._set_current_screen(FoundationMain.SCREEN_START)
+	if app.run_screen != null:
+		app.run_screen.visible = false
+	if app.start_screen != null:
+		app.start_screen.visible = true
+	set_title_controls_visible(true)
+
+
+func set_title_controls_visible(enabled: bool) -> void:
+	if app.start_menu_controls != null:
+		app.start_menu_controls.visible = enabled
+	if app.start_menu_intro != null:
+		app.start_menu_intro.visible = enabled
+
+
+func restore_after_overlay() -> void:
+	if app.start_menu_intro != null:
+		app.start_menu_intro.visible = true
+	if app.start_menu_controls != null:
+		app.start_menu_controls.visible = true
+	refresh_start_screen()
 
 
 func restore_main_menu_surface_visibility() -> void:
