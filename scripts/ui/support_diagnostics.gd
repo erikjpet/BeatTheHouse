@@ -2,6 +2,7 @@ class_name SupportDiagnostics
 extends RefCounted
 
 const BuildIdentityScript := preload("res://scripts/core/build_identity.gd")
+const FONT_LICENSE := "res://assets/fonts/young_serif/OFL.txt"
 
 
 static func snapshot(save_outcome: Dictionary, load_outcome: Dictionary, autosave_code: String) -> Dictionary:
@@ -9,7 +10,7 @@ static func snapshot(save_outcome: Dictionary, load_outcome: Dictionary, autosav
 	return {
 		"schema": "beat_the_house.support_diagnostics/v1",
 		"build": {
-			"version": _token(BuildIdentityScript.display_version(), true),
+			"version": _token(BuildIdentityScript.release_version(), true),
 			"source_commit": _digest(identity.get("source_commit", ""), 40),
 			"source_tree": _digest(identity.get("source_tree", ""), 40),
 			"export_sha256": _digest(identity.get("export_sha256", ""), 64),
@@ -34,6 +35,32 @@ static func snapshot(save_outcome: Dictionary, load_outcome: Dictionary, autosav
 
 static func desktop_platform(platform: String) -> bool:
 	return platform in ["Windows", "macOS", "Linux", "FreeBSD", "NetBSD", "OpenBSD", "BSD"]
+
+
+static func license_notices() -> String:
+	# The native Coin Pusher bindings and the engine share the same MIT terms.
+	var lines := PackedStringArray([
+		"Godot Engine and godot-cpp · MIT License",
+		"godot-cpp · Copyright (c) 2017-present Godot Engine contributors.",
+		Engine.get_license_text(),
+		"Young Serif",
+		FileAccess.get_file_as_string(FONT_LICENSE),
+		"Roadside paper sounds adapted from Casino Audio 1.1 by Kenney Vleugels (Kenney.nl)",
+		"CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/",
+		"\nGodot third-party components",
+	])
+	for component in Engine.get_copyright_info():
+		lines.append("\n" + component.name)
+		for part: Dictionary in component.parts:
+			lines.append(", ".join(part.files))
+			for holder: String in part.copyright:
+				lines.append("© " + holder)
+			lines.append("License · " + part.license)
+	var licenses := Engine.get_license_info()
+	for key: String in licenses:
+		lines.append("\n" + key)
+		lines.append(licenses[key])
+	return "\n".join(lines)
 
 
 static func _load_status(value: Variant) -> String:

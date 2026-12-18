@@ -6923,7 +6923,7 @@ func demo_objective_status(environment: Dictionary = {}) -> Dictionary:
 			complete = false
 	var title := str(objective.get("title", "Beat the house"))
 	var summary := str(objective.get("summary", "Reach the objective."))
-	var victory_message := str(objective.get("victory_message", "Demo Victory: you beat the house for now."))
+	var victory_message := str(objective.get("victory_message", "You beat the house for now."))
 	var finale_event_id := str(objective.get("finale_event_id", "")).strip_edges()
 	var finale_required := not finale_event_id.is_empty()
 	var finale_pending := finale_required and bool(narrative_flags.get("demo_finale_pending", false)) and str(narrative_flags.get("demo_finale_event_id", "")) == finale_event_id
@@ -7992,7 +7992,7 @@ func apply_demo_finale_result(finale_data: Dictionary) -> Dictionary:
 	var event_id := str(finale_data.get("event_id", narrative_flags.get("demo_finale_event_id", ""))).strip_edges()
 	var branch := str(finale_data.get("branch", finale_data.get("outcome", ""))).strip_edges()
 	var status := demo_objective_status()
-	var default_message := str(status.get("victory_message", "Demo Victory: you beat the house for now."))
+	var default_message := str(status.get("victory_message", "You beat the house for now."))
 	var message := str(finale_data.get("message", default_message)).strip_edges()
 	if message.is_empty():
 		message = default_message
@@ -8130,7 +8130,7 @@ func _grand_casino_showdown_prior_boss_modifier() -> int:
 
 
 func _complete_demo_objective(status: Dictionary, override_message: String = "", finale_context: Dictionary = {}) -> void:
-	var message := str(status.get("victory_message", "Demo Victory: you beat the house for now."))
+	var message := str(status.get("victory_message", "You beat the house for now."))
 	if not override_message.strip_edges().is_empty():
 		message = override_message.strip_edges()
 	narrative_flags["demo_victory"] = true
@@ -9021,7 +9021,7 @@ func current_demo_victory_message() -> String:
 	var message := str(narrative_flags.get("demo_victory_message", ""))
 	if not message.strip_edges().is_empty():
 		return message
-	return str(demo_objective_status().get("victory_message", "Demo Victory: you beat the house for now."))
+	return str(demo_objective_status().get("victory_message", "You beat the house for now."))
 
 
 static func portable_ticket_origin_key(environment: Dictionary) -> String:
@@ -12439,7 +12439,7 @@ func recovery_pressure_status(recovery_available: bool = false, bankroll_zero_de
 		if bool(narrative_flags.get("demo_victory", false)):
 			return {
 				"state": "victory",
-				"title": "Demo victory",
+				"title": "Victory",
 				"summary": current_demo_victory_message(),
 				"failed": false,
 				"recovery_available": false,

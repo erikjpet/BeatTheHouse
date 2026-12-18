@@ -215,7 +215,6 @@ const RUN_UI_SCRIPT_PATHS := {
 	"FoundationHudBarScript": "res://scripts/ui/foundation_hud_bar.gd",
 	"HeatGainFeedbackOverlayScript": "res://scripts/ui/heat_gain_feedback_overlay.gd",
 	"EnvironmentHeaderScript": "res://scripts/ui/environment_header.gd",
-	"CheatDockScript": "res://scripts/ui/cheat_dock.gd",
 	"WorldMapOverlayControllerScript": "res://scripts/ui/world_map_overlay_controller.gd",
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
 	"ItemFoundPopupScript": "res://scripts/ui/item_found_popup.gd",
@@ -237,7 +236,7 @@ const RUN_UI_SCRIPT_PATHS := {
 	"FoundationTravelViewModelScript": "res://scripts/ui/foundation_travel_view_model.gd",
 }
 const RUN_UI_STAGE_SCRIPT_FIELDS := {
-	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "CheatDockScript", "RunReportScreenScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
+	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "RunReportScreenScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
 	1: ["TalkDockScript"],
 	4: ["WagerConfirmationControllerScript"],
 	6: ["RunInventoryScreenScript", "RunInventoryViewModelScript"],
@@ -259,7 +258,6 @@ var RunReportScreenScript: Script
 var FoundationHudBarScript: Script
 var HeatGainFeedbackOverlayScript: Script
 var EnvironmentHeaderScript: Script
-var CheatDockScript: Script
 var WorldMapOverlayControllerScript: Script
 var TalkDockScript: Script
 var ItemFoundPopupScript: Script
@@ -411,7 +409,6 @@ var deferred_embedded_refresh_surface_session_generation := 0
 var game_surface_session_generation := 0
 var deferred_embedded_refresh_blocked_surface_input_count := 0
 var suppress_completed_tutorial_acknowledgement_clear := false
-var rendered_cheat_dock_model_key := ""
 var presented_bankroll_hold_active := false
 var presented_bankroll_game_id := ""
 var presented_bankroll_action_id := ""
@@ -496,7 +493,9 @@ const META_STORE_RETRY_SECONDS := 3.0
 var _pending_store_saves: Dictionary = {}
 var _meta_store_retry_scheduled := false
 
-var show_game_library_launcher := true
+var show_game_library_launcher: bool:
+	get:
+		return not PersistencePathsScript.distribution_build()
 var autosave_slot_id := AUTOSAVE_SLOT
 var pending_autosave := false
 var pending_autosave_status_text := "Autosaved."
@@ -564,10 +563,7 @@ var leave_without_saving_confirmation: ConfirmationDialog
 var leave_without_saving_action := ""
 var release_version_label: Label
 var main_menu_background: MainMenuRoomScript
-var inventory_page: VBoxContainer
 var career_stats_screen: CareerStatsScreen
-var inventory_status_label: Label
-var inventory_items_list: VBoxContainer
 var game_test_menu: VBoxContainer
 var crt_music_owner_active := false
 var game_library_button: Button
@@ -593,11 +589,9 @@ var environment_test_happening_mode_option: OptionButton
 var environment_test_happening_checks: Dictionary = {}
 var environment_test_back_button: Button
 var environment_test_next_missing_button: Button
-var acquire_chip_button: Button
 var career_button: Button
 var inventory_button: Button
 var collections_button: Button
-var profile_chip_texture: Texture2D
 var run_item_icon_texture_cache: Dictionary = {}
 var seed_input: LineEdit
 var main_menu_seed_counter: int = 0
@@ -802,7 +796,6 @@ var _par_reading: Dictionary = {}
 var crystal_ball_reveal: Control
 var heat_gain_feedback_overlay
 var environment_header
-var cheat_dock
 var visual_panel_container: PanelContainer
 var title_label: Label
 var summary_label: Label
@@ -892,7 +885,7 @@ func _ready() -> void:
 	})
 	_initialize_perf_telemetry()
 	_install_web_lifecycle_callbacks()
-	if OS.has_feature("web") and JavaScriptBridge.eval("new URLSearchParams(location.search).get('room_trial') === '1'"):
+	if OS.has_feature("web") and show_game_library_launcher and JavaScriptBridge.eval("new URLSearchParams(location.search).get('room_trial') === '1'"):
 		_start_room_reading_trial.call_deferred()
 
 
@@ -8437,7 +8430,7 @@ func _foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
 	fields["interactable_object_view_cache"] = interactable_object_view_cache
 	var visibility: Dictionary = snapshot["visibility"]
 	for control_name in [
-		"run_screen", "start_screen", "start_menu_controls", "start_menu_intro", "inventory_page", "game_test_menu", "environment_test_menu",
+		"run_screen", "start_screen", "start_menu_controls", "start_menu_intro", "game_test_menu", "environment_test_menu",
 		"event_choice_popup_overlay", "run_inventory_overlay", "run_journal_overlay", "run_menu_overlay", "world_map_overlay", "travel_transition_overlay", "travel_cinematic_overlay",
 	]:
 		var control: Variant = get(control_name)
@@ -11632,9 +11625,10 @@ func _build_settings_overlay() -> void:
 	settings_menu.reset_tips_requested.connect(_on_reset_coach_tips_requested)
 	settings_menu.copy_diagnostics_requested.connect(_copy_diagnostics)
 	settings_menu.open_save_folder_requested.connect(_open_save_folder)
-	settings_menu.game_library_requested.connect(_on_settings_game_library_requested)
-	settings_menu.environment_library_requested.connect(_on_settings_environment_library_requested)
-	settings_menu.booster_box_requested.connect(_on_settings_booster_box_requested)
+	if not PersistencePathsScript.distribution_build():
+		settings_menu.game_library_requested.connect(_on_settings_game_library_requested)
+		settings_menu.environment_library_requested.connect(_on_settings_environment_library_requested)
+		settings_menu.booster_box_requested.connect(_on_settings_booster_box_requested)
 	settings_panel.add_child(settings_menu)
 	_layout_settings_overlay()
 
@@ -12410,63 +12404,6 @@ func _sync_world_map_overlay_controller_to_host() -> void:
 	world_map_canvas_snapshot_key = str(state.get("canvas_snapshot_key", world_map_canvas_snapshot_key))
 
 
-func _build_inventory_page(parent: Node) -> void:
-	inventory_page = VBoxContainer.new()
-	inventory_page.visible = false
-	inventory_page.add_theme_constant_override("separation", 10)
-	inventory_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inventory_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(inventory_page)
-
-	var header_row := HBoxContainer.new()
-	header_row.add_theme_constant_override("separation", 10)
-	inventory_page.add_child(header_row)
-	var heading := _label("Profile Inventory", 22)
-	_set_control_font_color(heading, VisualStyle.YELLOW)
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header_row.add_child(heading)
-	var back_button := _button("Back", Callable(self, "close_inventory_page"))
-	back_button.custom_minimum_size = Vector2(110, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	header_row.add_child(back_button)
-
-	var description := _label("Profile progress lives outside a single run. Collection storage is handled through the walkable Home room.", 13)
-	_set_control_font_color(description, VisualStyle.CYAN)
-	description.max_lines_visible = 2
-	inventory_page.add_child(description)
-
-	var chip_panel := _panel_container(VisualStyle.DARK_2, VisualStyle.AMBER)
-	inventory_page.add_child(chip_panel)
-	var chip_row := HBoxContainer.new()
-	chip_row.add_theme_constant_override("separation", 12)
-	chip_panel.add_child(chip_row)
-	var chip_icon := TextureRect.new()
-	chip_icon.texture = _profile_chip_texture()
-	chip_icon.custom_minimum_size = Vector2(68, 68)
-	chip_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	chip_row.add_child(chip_icon)
-	var chip_copy := VBoxContainer.new()
-	chip_copy.add_theme_constant_override("separation", 4)
-	chip_copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	chip_row.add_child(chip_copy)
-	var chip_name := _label("Rain City Poker Chip", 17)
-	_set_control_font_color(chip_name, VisualStyle.AMBER)
-	chip_copy.add_child(chip_name)
-	chip_copy.add_child(_label("Reference profile item for the permanent stash.", 13))
-	acquire_chip_button = _button("Acquire Chip", Callable(self, "acquire_profile_chip"))
-	acquire_chip_button.custom_minimum_size = Vector2(150, 52)
-	chip_row.add_child(acquire_chip_button)
-
-	inventory_status_label = _label("", 13)
-	_set_control_font_color(inventory_status_label, VisualStyle.CYAN)
-	inventory_page.add_child(inventory_status_label)
-	inventory_items_list = VBoxContainer.new()
-	inventory_items_list.add_theme_constant_override("separation", 6)
-	inventory_items_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	inventory_page.add_child(inventory_items_list)
-
-	_refresh_profile_inventory_page()
-
-
 func _build_career_stats_screen(parent: Node) -> void:
 	career_stats_screen = CareerStatsScreenScript.new()
 	career_stats_screen.visible = false
@@ -12959,15 +12896,6 @@ func _on_environment_test_happening_mode_selected(_index: int) -> void:
 			(check_value as CheckBox).disabled = not custom
 
 
-func _ensure_inventory_page_built() -> void:
-	if inventory_page != null:
-		return
-	if start_menu_stack == null:
-		return
-	_build_inventory_page(start_menu_stack)
-	_apply_accessibility_settings()
-
-
 func _ensure_career_stats_screen_built() -> void:
 	if career_stats_screen != null:
 		return
@@ -12978,7 +12906,7 @@ func _ensure_career_stats_screen_built() -> void:
 
 
 func _ensure_game_test_menu_built() -> void:
-	if game_test_menu != null or not show_game_library_launcher:
+	if game_test_menu != null:
 		return
 	if start_menu_stack == null:
 		return
@@ -13022,8 +12950,6 @@ func open_environment_test_menu() -> void:
 	else:
 		if settings_menu != null:
 			settings_menu.visible = false
-		if inventory_page != null:
-			inventory_page.visible = false
 		if career_stats_screen != null:
 			career_stats_screen.visible = false
 		if game_test_menu != null:
@@ -14385,7 +14311,7 @@ func _refresh_world_header(selected_world_object_override: Dictionary = {}) -> v
 	var game_focus_mode := _is_game_focus_mode()
 	if _is_victory_screen():
 		var outcome := _run_report_outcome_snapshot()
-		title_label.text = str(outcome.get("title", "Demo Victory"))
+		title_label.text = str(outcome.get("title", "Victory"))
 		summary_label.text = str(outcome.get("how", "The run is complete."))
 		summary_label.max_lines_visible = 2
 		return
@@ -19396,9 +19322,6 @@ func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}
 						game_snapshot[entry_key] = entry_patch[entry_key]
 					next_game_surface_realtime_refresh_units = entry_msec * GAME_SURFACE_REALTIME_REFRESH_HZ + 1000
 			game_surface_canvas.render_game_snapshot(game_snapshot)
-	if cheat_dock != null:
-		cheat_dock.render(game_snapshot)
-		rendered_cheat_dock_model_key = _cheat_dock_model_key(game_snapshot)
 
 
 func _render_embedded_action_snapshot_patch() -> bool:
@@ -19433,29 +19356,9 @@ func _render_embedded_action_snapshot_patch() -> bool:
 		environment_canvas.room_observer = combined_patch.room_observer
 	if debug_enabled:
 		debug_timing["refresh_snapshot_canvas_apply"] = Time.get_ticks_usec() - debug_stage_started_usec
-		debug_stage_started_usec = Time.get_ticks_usec()
 	if not realtime_patch.is_empty():
 		next_game_surface_realtime_refresh_units = now_msec * GAME_SURFACE_REALTIME_REFRESH_HZ + 1000
-	if cheat_dock != null:
-		var patched_state: Dictionary = game_surface_canvas.realtime_surface_state()
-		var cheat_dock_key := _cheat_dock_model_key(patched_state)
-		if cheat_dock_key != rendered_cheat_dock_model_key:
-			cheat_dock.render(patched_state)
-			rendered_cheat_dock_model_key = cheat_dock_key
-	if debug_enabled:
-		debug_timing["refresh_snapshot_cheat_dock"] = Time.get_ticks_usec() - debug_stage_started_usec
 	return true
-
-
-func _cheat_dock_model_key(game_state: Dictionary) -> String:
-	if game_state.is_empty():
-		return ""
-	return JSON.stringify([
-		str(game_state.get("surface_action_catalog_key", "")),
-		str(game_state.get("selected_action_id", "")),
-		str(game_state.get("selected_action_kind", "")),
-		str(game_state.get("risk_cue", "")),
-	])
 
 
 func _render_environment_canvas_snapshot() -> void:
@@ -20719,7 +20622,7 @@ func _on_run_report_home_requested() -> void:
 		_start_generated_foundation_run_confirmed()
 		return
 	if return_to_main_menu():
-		open_collection_browser()
+		open_meta_home()
 
 
 func _on_run_report_main_menu_requested() -> void:
@@ -20895,8 +20798,6 @@ func _return_to_main_menu_after_save() -> bool:
 		start_menu_controls.visible = true
 	if start_menu_intro != null:
 		start_menu_intro.visible = true
-	if inventory_page != null:
-		inventory_page.visible = false
 	if career_stats_screen != null:
 		career_stats_screen.visible = false
 	if game_test_menu != null:
@@ -21081,8 +20982,6 @@ func open_settings_menu() -> void:
 	close_run_configuration()
 	if start_menu_controls != null:
 		start_menu_controls.visible = false
-	if inventory_page != null:
-		inventory_page.visible = false
 	if career_stats_screen != null:
 		career_stats_screen.visible = false
 	if game_test_menu != null:
@@ -21139,7 +21038,7 @@ func _on_settings_applied() -> void:
 
 
 func _on_developer_slot_placement_shortcut_toggled(enabled: bool) -> void:
-	if user_settings == null:
+	if user_settings == null or PersistencePathsScript.distribution_build():
 		return
 	user_settings.developer_slot_placement_mode = enabled
 	if enabled:
@@ -21151,6 +21050,8 @@ func _on_developer_slot_placement_shortcut_toggled(enabled: bool) -> void:
 
 
 func _on_settings_game_library_requested() -> void:
+	if not show_game_library_launcher:
+		return
 	if settings_menu != null:
 		settings_menu.apply_draft("Settings saved; opening Game Library.")
 	close_settings_menu()
@@ -21158,6 +21059,8 @@ func _on_settings_game_library_requested() -> void:
 
 
 func _on_settings_booster_box_requested(series: String) -> void:
+	if PersistencePathsScript.distribution_build():
+		return
 	if _crt_practice_active():
 		settings_menu.set_support_status("Leave practice to add a box to your home shelf.")
 		return
@@ -21171,6 +21074,8 @@ func _on_settings_booster_box_requested(series: String) -> void:
 
 
 func _on_settings_environment_library_requested() -> void:
+	if not show_game_library_launcher:
+		return
 	if settings_menu != null:
 		settings_menu.apply_draft("Settings saved; opening Environment Library.")
 	close_settings_menu()
@@ -21639,27 +21544,8 @@ func _high_contrast_enabled() -> bool:
 
 
 func open_inventory_page() -> void:
-	_ensure_inventory_page_built()
-	if inventory_page == null:
-		return
-	close_content_group_config()
-	close_challenge_selection()
-	if settings_menu != null:
-		settings_menu.visible = false
-	if career_stats_screen != null:
-		career_stats_screen.visible = false
-	if start_menu_intro != null:
-		start_menu_intro.visible = true
-	if start_menu_controls != null:
-		start_menu_controls.visible = false
-	if game_test_menu != null:
-		game_test_menu.visible = false
-	_refresh_profile_inventory_page()
-	inventory_page.visible = true
-
-
-func open_collection_browser() -> void:
-	open_meta_home()
+	if bool(_enter_meta_location(META_LOCATION_HOME).get("ok", false)):
+		open_meta_container()
 
 
 func open_meta_home() -> void:
@@ -21739,8 +21625,6 @@ func _enter_meta_location(location_id: String, tutorial_handoff: bool = false) -
 		start_menu_controls.visible = false
 	if start_menu_intro != null:
 		start_menu_intro.visible = false
-	if inventory_page != null:
-		inventory_page.visible = false
 	if game_test_menu != null:
 		game_test_menu.visible = false
 	if coach_overlay != null:
@@ -21791,8 +21675,6 @@ func _exit_meta_session() -> void:
 		start_menu_controls.visible = true
 	if start_menu_intro != null:
 		start_menu_intro.visible = true
-	if inventory_page != null:
-		inventory_page.visible = false
 	if game_test_menu != null:
 		game_test_menu.visible = false
 	_restore_main_menu_surface_visibility()
@@ -22274,16 +22156,6 @@ func _add_meta_close_card() -> void:
 	_add_meta_action_card("Back", "Return to the room.", "No change.", Callable(self, "_hide_event_choice_popup"), "Back", false)
 
 
-func close_inventory_page() -> void:
-	if inventory_page != null:
-		inventory_page.visible = false
-	if start_menu_intro != null:
-		start_menu_intro.visible = true
-	if start_menu_controls != null:
-		start_menu_controls.visible = true
-	_refresh_start_screen()
-
-
 func open_career_stats_screen() -> void:
 	_ensure_career_stats_screen_built()
 	if career_stats_screen == null:
@@ -22292,8 +22164,6 @@ func open_career_stats_screen() -> void:
 	close_challenge_selection()
 	if settings_menu != null:
 		settings_menu.visible = false
-	if inventory_page != null:
-		inventory_page.visible = false
 	if career_stats_screen != null:
 		career_stats_screen.visible = false
 	if game_test_menu != null:
@@ -22378,11 +22248,17 @@ func _advance_crt_entry_save() -> void:
 	if procedural_music_player != null and procedural_music_player.crt_practice_theme_preparation_pending():
 		return
 	_finish_crt_entry_wait(true)
-	open_game_test_menu()
+	_open_crt_practice()
 
 
 func open_game_test_menu() -> void:
-	if not show_game_library_launcher or _web_manual_save_pending or _crt_entry_wait_run != null:
+	if show_game_library_launcher:
+		_open_crt_practice()
+
+
+# Both the Home TV and the development launcher can enter or resume practice.
+func _open_crt_practice() -> void:
+	if _web_manual_save_pending or _crt_entry_wait_run != null:
 		return
 	if _crt_practice_active():
 		if current_game != null:
@@ -22550,7 +22426,7 @@ func open_practice_console() -> bool:
 	var object_data := _interactable_object("home_console:tv")
 	if object_data.is_empty() or not bool(object_data.get("enabled", true)):
 		return false
-	open_game_test_menu()
+	_open_crt_practice()
 	return _crt_practice_active() or _crt_entry_wait_run != null
 
 
@@ -22584,8 +22460,6 @@ func start_game_test_session(game_id: String, variant_id: String = "") -> Dictio
 		open_game_test_menu()
 	if not _crt_practice_active():
 		return {"ok": false, "errors": ["The practice console could not be opened."]}
-	if not show_game_library_launcher:
-		return {"ok": false, "errors": ["The game test launcher is disabled."]}
 	if not _ensure_run_ui_built():
 		return {"ok": false, "errors": [RUN_UI_UNAVAILABLE_MESSAGE]}
 	if environment_canvas != null:
@@ -22691,55 +22565,6 @@ func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) 
 		return
 	var member_id := str(members[0])
 	run_state.crew_add_trust(member_id, 999, "practice_table_access")
-
-
-func acquire_profile_chip() -> void:
-	if profile_inventory == null:
-		_initialize_profile_inventory()
-	profile_inventory.add_reference_chip()
-	var error := profile_inventory.save()
-	if inventory_status_label != null:
-		inventory_status_label.text = "Chip stored in profile inventory." if error == OK else "Chip added, but profile save failed."
-	_refresh_profile_inventory_page()
-
-
-func _refresh_profile_inventory_page() -> void:
-	if profile_inventory == null:
-		return
-	if inventory_status_label != null and inventory_status_label.text.is_empty():
-		inventory_status_label.text = "Profile stash ready."
-	if inventory_items_list == null:
-		return
-	_clear(inventory_items_list)
-	var stash_heading := _section("Profile Stash")
-	_set_control_font_color(stash_heading, VisualStyle.YELLOW)
-	inventory_items_list.add_child(stash_heading)
-	if profile_inventory.items.is_empty():
-		var empty := _label("No profile items yet. Acquire the reference chip to test permanent storage.", 13)
-		_set_control_font_color(empty, VisualStyle.CYAN_2)
-		inventory_items_list.add_child(empty)
-		return
-	for item in profile_inventory.items:
-		if typeof(item) != TYPE_DICTIONARY:
-			continue
-		var item_data := item as Dictionary
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		inventory_items_list.add_child(row)
-		var icon := TextureRect.new()
-		icon.texture = _profile_chip_texture()
-		icon.custom_minimum_size = Vector2(42, 42)
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		row.add_child(icon)
-		var text_stack := VBoxContainer.new()
-		text_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(text_stack)
-		var title := _label("%s x%d" % [str(item_data.get("display_name", "Profile Item")), int(item_data.get("quantity", 1))], 14)
-		_set_control_font_color(title, VisualStyle.WHITE)
-		text_stack.add_child(title)
-		var description := _label(str(item_data.get("description", "")), 12)
-		_set_control_font_color(description, VisualStyle.CYAN_2)
-		text_stack.add_child(description)
 
 
 func _collection_reveal_text(result: Dictionary) -> String:
@@ -26709,35 +26534,6 @@ func _apply_confirmation_dialog_text_scale(message: Label, button_row: Control) 
 	for child in button_row.get_children():
 		if child is Button:
 			_apply_accessibility_font(child, font_scale)
-
-
-func _profile_chip_texture() -> Texture2D:
-	if profile_chip_texture != null:
-		return profile_chip_texture
-	var size := 72
-	var image := Image.create(size, size, false, Image.FORMAT_RGBA8)
-	var center := Vector2(float(size - 1) * 0.5, float(size - 1) * 0.5)
-	for y in range(size):
-		for x in range(size):
-			var point := Vector2(float(x), float(y))
-			var distance := point.distance_to(center)
-			var color := Color(0, 0, 0, 0)
-			if distance <= 32.0:
-				var angle := atan2(point.y - center.y, point.x - center.x)
-				var notch := int(floor((angle + PI) / (PI / 4.0))) % 2 == 0
-				if distance > 27.0:
-					color = VisualStyle.CYAN if notch else VisualStyle.PINK
-				elif distance > 21.0:
-					color = Color("#15152d")
-				elif distance > 12.0:
-					color = VisualStyle.AMBER
-				else:
-					color = VisualStyle.YELLOW
-				if distance > 30.0:
-					color = color.darkened(0.18)
-			image.set_pixel(x, y, color)
-	profile_chip_texture = ImageTexture.create_from_image(image)
-	return profile_chip_texture
 
 
 func _run_item_texture_for_asset_path(asset_path: String, item_id: String = "") -> Texture2D:

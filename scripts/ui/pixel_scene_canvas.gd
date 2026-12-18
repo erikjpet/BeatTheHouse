@@ -448,7 +448,7 @@ func _ready() -> void:
 
 
 func set_developer_placement_mode(enabled: bool) -> void:
-	if developer_placement_mode == enabled:
+	if developer_placement_mode == enabled or (enabled and PersistencePathsScript.distribution_build()):
 		return
 	if enabled and developer_slot_placement_mode:
 		_finish_developer_slot_placement_edit()
@@ -474,7 +474,7 @@ func set_developer_placement_mode(enabled: bool) -> void:
 
 
 func set_developer_slot_placement_mode(enabled: bool) -> void:
-	if developer_slot_placement_mode == enabled:
+	if developer_slot_placement_mode == enabled or (enabled and PersistencePathsScript.distribution_build()):
 		return
 	if enabled and developer_placement_mode:
 		clear_developer_placement_preview()
@@ -518,7 +518,7 @@ func set_developer_slot_placement_mode(enabled: bool) -> void:
 
 
 func set_developer_slot_placement_shortcut_enabled(enabled: bool) -> void:
-	developer_slot_placement_shortcut_enabled = enabled
+	developer_slot_placement_shortcut_enabled = enabled and not PersistencePathsScript.distribution_build()
 
 
 func developer_placement_snapshot() -> Dictionary:
@@ -835,7 +835,7 @@ func _invalidate_developer_slot_derived_caches() -> void:
 
 
 func _ensure_developer_placement_panel() -> void:
-	if developer_placement_panel != null:
+	if developer_placement_panel != null or PersistencePathsScript.distribution_build():
 		return
 	developer_placement_panel = PanelContainer.new()
 	developer_placement_panel.name = "DeveloperPlacementPanel"

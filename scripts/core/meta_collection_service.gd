@@ -659,6 +659,8 @@ func buy_ticket_product(product: String, series: String = "roadside") -> String:
 
 
 func grant_developer_booster(series: String) -> Dictionary:
+	if PersistencePathsScript.distribution_build():
+		return {"ok": false, "message": "Developer grants are disabled in this build."}
 	if not TicketCollection.Series.SETS.has(series):
 		return {"ok": false, "message": "Choose a ticket collection."}
 	var before := snapshot()
