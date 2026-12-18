@@ -5,9 +5,11 @@ const ROOM_DROP := 30.0
 const pixel_size := 2.0
 
 const Floor = preload("res://scripts/ui/apartment_floor.gd")
+const Hall = preload("res://scripts/ui/apartment_hall.gd")
 const Lighting = preload("res://scripts/ui/apartment_lighting.gd")
 const Furniture = preload("res://scripts/ui/apartment_furniture.gd")
 const FRIDGE_HIT := Rect2(2060,185,90,245)
+const RENT_HIT := Rect2(1753, 340, 100, 61)
 const BIN_HIT := Rect2(1998,425,45,75)
 const STASH_HIT := Rect2(1205,416,210,140)
 const HIDDEN := Vector2(-1000,-1000)
@@ -27,6 +29,10 @@ var storage_open := false
 var fridge_open := 0.0
 var bin_open := 0.0
 var door := 0.0
+var door_hint := ""
+var door_icons: Array[Texture2D] = []
+var hall: Texture2D
+var letter_lift := 0.0
 var bedroom_reveal := 0.0
 var bath_reveal := 0.0
 var bedroom_door := 0.0
@@ -60,9 +66,9 @@ var drawer_zones: Array[Rect2] = []
 
 # Bake the floor and furniture once per visit. Light can then change
 # between them without submitting the floor or rebuilding the furniture.
-func _cache_art(layer: Node2D, transparent: bool) -> Texture2D:
+func _cache_art(layer: Node2D, transparent: bool, dimensions: Vector2i = Vector2i.ZERO) -> Texture2D:
 	var target := SubViewport.new()
-	target.size = Vector2i(get_viewport_rect().size)
+	target.size = dimensions if dimensions != Vector2i.ZERO else Vector2i(get_viewport_rect().size)
 	target.disable_3d = true
 	target.gui_disable_input = true
 	target.transparent_bg = transparent
@@ -73,6 +79,7 @@ func _cache_art(layer: Node2D, transparent: bool) -> Texture2D:
 
 
 func _ready() -> void:
+	hall = _cache_art(Hall.new(), true, Vector2i(505, 360))
 	lighting.ground = _cache_art(Floor.new(), false)
 	lighting.furnishings = _cache_art(Furniture.new(), true)
 	lighting.show_behind_parent = true
@@ -100,11 +107,13 @@ func _process(dt: float) -> void:
 	var bed := cutaway or active_space == "Bedroom"
 	var bath := cutaway or active_space == "Bathroom"
 	var transition := 1.0 if reduced_motion else dt
-	bedroom_door = move_toward(bedroom_door,1.0 if bed else 0.0,transition*4.5)
-	bath_door = move_toward(bath_door,1.0 if bath else 0.0,transition*4.5)
+	var preview := 0.0 if reduced_motion else 0.32
+	bedroom_door = move_toward(bedroom_door, 1.0 if bed else (preview if door_hint == "Bedroom" else 0.0), transition * 4.5)
+	bath_door = move_toward(bath_door, 1.0 if bath else (preview if door_hint == "Bathroom" else 0.0), transition * 4.5)
 	bedroom_reveal = move_toward(bedroom_reveal,1.0 if bed and bedroom_door>0.38 else 0.0,transition*3.4)
 	bath_reveal = move_toward(bath_reveal,1.0 if bath and bath_door>0.38 else 0.0,transition*3.4)
-	door = move_toward(door,1.0 if exiting else 0.0,dt*3.0)
+	door = move_toward(door, 1.0 if exiting else 0.0, transition * 3.0)
+	letter_lift = move_toward(letter_lift, float(RENT_HIT.has_point(cursor)), transition * 6.0)
 	tv_glow = move_toward(tv_glow,1.0 if tv_on else 0.0,dt*2.5)
 	bedroom_light = move_toward(bedroom_light,float(night_lamp),dt*4)
 	living_light = move_toward(living_light,float(corner_lamp),dt*4)
@@ -244,14 +253,25 @@ func _draw_kitchen_details() -> void:
 	_draw_hinged_leaf(Vector2(1705,190),80.0,70.0,fridge_open,-1.0,1.0,Color("9197a0"),false)
 	_draw_hinged_leaf(Vector2(1705,265),80.0,159.0,fridge_open,-1.0,1.0,Color("858b96"),false)
 	_draw_bin()
-	_draw_hinged_leaf(Vector2(1744,192),115.0,226.0,door,1.0,-1.0,Color("594655"),true)
+	if door > 0.0:
+		draw_rect(Rect2(1743,191,115,227), Color(1.0,0.62,0.31,door*0.67))
+		var beam := PackedVector2Array([Vector2(1745,419),Vector2(1860,419),Vector2(1788,591),Vector2(1570,591)])
+		var amber := Color(1.0,0.58,0.24,0.26*door)
+		var fade := Color(amber,0.0)
+		draw_polygon(beam, PackedColorArray([amber,amber,fade,fade]))
+	_draw_hinged_leaf(Vector2(1744,192),115.0,226.0,door,1.0,-1.0,Color("543746"),true)
 	rect(1735,418,132,5,"9b8073")
-	# Rent envelope on the island.
+	# The folded letter stays on the countertop when the seal lifts.
 	if show_envelope:
-		poly([Vector2(1345,373),Vector2(1380,373),Vector2(1390,382),Vector2(1355,382)],"e9d9b0")
-		draw_line(Vector2(1347,374),Vector2(1368,379),Color("956553"),1.5)
-		draw_line(Vector2(1368,379),Vector2(1380,374),Color("956553"),1.5)
-		rect(1365,377,5,4,"b95654")
+		var lift := smoothstep(0.0, 1.0, letter_lift) * 8.0
+		draw_set_transform(Vector2(1780, ROOM_DROP + 363) / pixel_size, 0, Vector2.ONE / pixel_size)
+		draw_rect(Rect2(0, 15, 65, 9), Color(0.08,0.05,0.1,0.48))
+		rect(0, -3 - lift, 60, 24, "a16d4c")
+		rect(0, -5 - lift, 60, 23, "f4d89f")
+		poly([Vector2(0,-5-lift),Vector2(60,-5-lift),Vector2(30,11-lift)],"c5905d")
+		poly([Vector2(0,-5-lift),Vector2(60,-5-lift),Vector2(30,7-lift)],"fff3c5")
+		rect(25, 3 - lift, 11, 10, "a92f4a")
+		rect(27, 4 - lift, 6, 4, "fd6a63")
 	draw_set_transform(Vector2(0,ROOM_DROP)/pixel_size,0,Vector2.ONE/pixel_size)
 	if coffee_time > 0.0:
 		for i in range(4):
@@ -263,6 +283,11 @@ func _draw_kitchen_details() -> void:
 func _draw_lounge() -> void:
 	draw_set_transform(Vector2(0,ROOM_DROP)/pixel_size,0,Vector2.ONE/pixel_size)
 	_draw_living_drawers()
+	if not reduced_motion:
+		var flash := maxf(0.0, sin(clock * 1.7) * 7.0 - 6.0)
+		if flash > 0.0:
+			draw_rect(Rect2(1595,176,15,2),Color(0.8,1,1,flash))
+			draw_rect(Rect2(1601,170,2,15),Color(0.8,1,1,flash))
 	# Warm lamp and reactive plant.
 	_mood_pool(Vector2(1536,277),Vector2(133,153),Color(1.0,0.62,0.31),0.18*living_light)
 	draw_set_transform(Vector2(776,ROOM_DROP)/pixel_size,0,Vector2.ONE/pixel_size)
@@ -334,25 +359,18 @@ func _draw_room_doors() -> void:
 	var bed_alpha := 1.0-smoothstep(0,1,bedroom_reveal)
 	var bath_alpha := 1.0-smoothstep(0,1,bath_reveal)
 	if bed_alpha > 0:
-		# The dresser and the carpet belong behind the closed bedroom door.
-		draw_rect(Rect2(0,555,596,165),Color(Color("45333a"),bed_alpha))
-		for row in range(3):
-			var y := 555.0+row*54.0
-			draw_rect(Rect2(0,y,596,1),Color(Color("594149"),bed_alpha))
-			for col in range(3):
-				var x := 62.0+col*185+(row%2)*92
-				draw_line(Vector2(x,y),Vector2(x+(x-640)*0.035,y+54),Color(Color("382a32"),bed_alpha))
-		draw_rect(Rect2(0,105,596,450),Color(0.20,0.18,0.24,bed_alpha))
-		draw_rect(Rect2(0,105,596,6),Color(0.38,0.31,0.35,bed_alpha))
-		draw_rect(Rect2(0,535,596,20),Color(0.29,0.23,0.27,bed_alpha))
-		_draw_hall_painting(bed_alpha)
-		_draw_hall_door(420,bedroom_door,bed_alpha)
+		_draw_hall_section(0, 596, bed_alpha)
+		_draw_hall_door(420, bedroom_door, bed_alpha, 0)
 	if bath_alpha > 0:
-		_draw_private_facade(596,1010,bath_reveal)
-		_draw_hall_door(790,bath_door,bath_alpha)
+		_draw_hall_section(596, 1010, bath_alpha)
+		_draw_hall_door(790, bath_door, bath_alpha, 1)
 	for x in [590,998]:
 		rect(x,105,12,450,"62515f")
 		rect(x,105,3,450,"88717a")
+
+func lid_height() -> float:
+	return smoothstep(0.0, 1.0, table_lift) * 38.0
+
 
 func _draw_coffee_table() -> void:
 	draw_set_transform(Vector2(740,ROOM_DROP-24)/pixel_size,0,Vector2.ONE/pixel_size)
@@ -362,7 +380,7 @@ func _draw_coffee_table() -> void:
 	poly([Vector2(480,480),Vector2(660,480),Vector2(670,510),Vector2(470,510)],"362b36")
 	rect(489,487,162,19,"24242e")
 	rect(500,489,44,13,"ad8069"); rect(552,491,27,11,"597d83"); rect(604,487,25,15,"b8a48e")
-	var lift := smoothstep(0.0,1.0,table_lift)*38.0
+	var lift := lid_height()
 	for x in [488,642]:
 		draw_line(Vector2(x,507),Vector2(x+8,480-lift),Color("b0a29a"),4)
 	poly([Vector2(480,475-lift),Vector2(660,475-lift),Vector2(670,510-lift),Vector2(470,510-lift)],"a47b6b")
@@ -391,6 +409,9 @@ func _draw_tv_prop() -> void:
 		draw_colored_polygon(PackedVector2Array([Vector2(915,451),Vector2(922,458),Vector2(922,535),Vector2(915,528)]),Color(tint,tv_glow))
 	for i in range(6): draw_line(Vector2(960,483+i*5),Vector2(1018,483+i*5),Color("171a25"),2)
 	rect(980,537,30,12,"242630")
+	rect(986,541,6,4,"df4555" if not tv_on else "56e4ce")
+	rect(996,541,9,4,"111824")
+	draw_polyline(PackedVector2Array([Vector2(1002,544),Vector2(1002,572),Vector2(1018,579),Vector2(1054,579),Vector2(1062,569)]), Color("181623"), 3)
 	draw_set_transform(Vector2(0,ROOM_DROP)/pixel_size,0,Vector2.ONE/pixel_size)
 
 func _draw_bedroom_lighting() -> void:
@@ -400,53 +421,22 @@ func _draw_bedroom_lighting() -> void:
 	if darkness > 0.001:
 		draw_colored_polygon(PackedVector2Array([Vector2(0,105),Vector2(595,105),Vector2(595,720),Vector2(0,720)]),Color(0.035,0.065,0.15,darkness))
 
-func _draw_private_facade(left: float, right: float, reveal: float) -> void:
-	var opacity := 1.0-smoothstep(0.0,1.0,reveal)
-	if opacity <= 0.001: return
-	# A single opaque base also conceals the floor and all room furnishings.
-	draw_rect(Rect2(left,105,right-left,450),Color(0.20,0.18,0.24,opacity))
-	draw_rect(Rect2(left,105,right-left,6),Color(0.38,0.31,0.35,opacity))
-	draw_rect(Rect2(left,113,right-left,2),Color(0.48,0.39,0.42,opacity))
-	draw_rect(Rect2(left,535,right-left,20),Color(0.29,0.23,0.27,opacity))
-	draw_rect(Rect2(left,535,right-left,3),Color(0.49,0.38,0.40,opacity))
+func _draw_hall_section(left: float, right: float, opacity: float) -> void:
+	var src := Rect2(left / pixel_size, 0, (right - left) / pixel_size, hall.get_height())
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	draw_texture_rect_region(hall, src, src, Color(Color.WHITE, opacity))
+	draw_set_transform(Vector2(0, ROOM_DROP) / pixel_size, 0, Vector2.ONE / pixel_size)
 
 
-func _draw_hall_painting(opacity: float) -> void:
-	# Framed coastal modernist print, attached to the dissolving hallway wall.
-	var origin := Vector2(96,218)
-	var layers := [
-		[Rect2(5,7,244,166),"17151e"],
-		[Rect2(0,0,244,166),"785447"],
-		[Rect2(2,2,240,162),"c29a72"],
-		[Rect2(7,7,230,152),"4e3837"],
-		[Rect2(11,11,222,144),"dfc8a6"],
-		[Rect2(20,20,204,126),"597c99"],
-		[Rect2(20,87,204,59),"477c83"],
-		[Rect2(20,112,204,34),"355c72"],
-		[Rect2(20,73,73,28),"e0bda0"],
-		[Rect2(20,70,80,5),"f1d6b5"],
-		[Rect2(35,80,23,21),"557c83"],
-		[Rect2(63,80,20,21),"456678"],
-		[Rect2(20,101,105,5),"d4a38a"],
-		[Rect2(20,106,110,3),"edc6a3"]
-	]
-	for layer in layers:
-		var r: Rect2 = layer[0]
-		draw_rect(Rect2(origin+r.position,r.size),Color(Color(layer[1]),opacity))
-	draw_circle(origin+Vector2(174,53),17,Color(Color("f1c78f"),opacity))
-	for i in range(7):
-		var x := float(135+i*9)
-		draw_rect(Rect2(origin+Vector2(x,91+i*6),Vector2(25-i*2,2)),Color(Color("a2b7b3"),opacity*0.65))
-	var trunk := origin+Vector2(108,104)
-	var crown := origin+Vector2(114,48)
-	draw_line(trunk,crown,Color(Color("343e46"),opacity),3)
-	for tip in [Vector2(88,43),Vector2(94,32),Vector2(118,30),Vector2(139,39),Vector2(139,57),Vector2(99,62)]:
-		draw_line(crown,origin+tip,Color(Color("344e50"),opacity),4)
-
-
-func _draw_hall_door(x: float, opening: float, alpha: float) -> void:
+func _draw_hall_door(x: float, opening: float, alpha: float, index: int) -> void:
 	var top := 310.0
-	var bottom := 555.0
+	var tint := Color("ffc584") if index == 0 else Color("71e7ee")
+	if index < door_icons.size():
+		draw_texture_rect(door_icons[index], Rect2(x+42,258,36,28), false, Color(tint,alpha))
+	if opening > 0.0:
+		var glow := minf(opening * 3.0, 1.0) * alpha
+		draw_rect(Rect2(x+6,316,108,239), Color(tint,0.64*glow))
+		draw_colored_polygon(PackedVector2Array([Vector2(x+104,555),Vector2(x+119,555),Vector2(x+176,615),Vector2(x+93,615)]),Color(tint,0.13*glow))
 	# Inward leaf is behind the foreground jambs and lintel.
 	_draw_hinged_leaf(Vector2(x+6,top+6),108.0,239.0,opening,1.0,-1.0,Color("594655"),true,alpha)
 	for side in [x-12,x+120]:
@@ -477,8 +467,16 @@ func _draw_hinged_leaf(h: Vector2,w: float,height: float,amount: float,side: flo
 			var top := Vector2(0,13)
 			var bottom := Vector2(0,height-14)
 			draw_colored_polygon(PackedVector2Array([h+inset+top,h+edge-inset+top,h+edge-inset+bottom,h+inset+bottom]),Color(base.lightened(0.10),alpha))
+			for section in [Vector2(22, 104), Vector2(133, height - 24)]:
+				var a := h + axis * 17.0 + Vector2(0,section.x)
+				var b := h + axis * (w-17) + Vector2(0,section.y)
+				var across := axis * (w-34)
+				draw_colored_polygon(PackedVector2Array([a,a+across,b,b-across]), Color(base.darkened(0.18),alpha))
+				draw_line(b-across,b,Color(base.lightened(0.32),alpha),2)
 			var knob := h+axis*(w-15.0)+Vector2(0,height*0.54)
-			draw_circle(knob,3.5,Color(0.89,0.74,0.51,alpha))
+			draw_rect(Rect2(knob-Vector2(5,6),Vector2(10,19)), Color(Color("312533"),alpha))
+			draw_circle(knob,5,Color(Color("bd8158"),alpha))
+			draw_circle(knob-Vector2(1,1),3,Color(Color("ffe0a1"),alpha))
 		else:
 			var handle := h+axis*(w-9.0)
 			draw_line(handle+Vector2(0,15),handle+Vector2(0,height-15),Color(0.83,0.79,0.72,alpha),3.0)
@@ -579,7 +577,7 @@ func _build_tv_beam() -> void:
 	var axis := Vector2(-0.48,-0.88).normalized()
 	var reach := 390.0
 
-	var blockers: Array[Rect2] = [Rect2(1210,451-table_lift*38,200,67+table_lift*38),Rect2(1185,298,310,142)]
+	var blockers: Array[Rect2] = [Rect2(1210,451-lid_height(),200,67+lid_height()),Rect2(1185,298,310,142)]
 	var origins: Array[Vector2] = []
 	var rays: Array[Vector2] = []
 	var lengths: Array[float] = []

@@ -4,7 +4,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2(1020,ROOM_DROP)/pixel_size,0,Vector2.ONE/pixel_size)
 	_draw_connected_bath()
 	draw_set_transform(Vector2(0,ROOM_DROP)/pixel_size,0,Vector2.ONE/pixel_size)
-	rect(1010,105,64,300,"29283c")
+	rect(1010,105,64,300,"1d293e")
 	rect(1010,105,64,5,"494052")
 	rect(1010,112,64,2,"5b4b58")
 	rect(1010,405,64,15,"4a3545")
@@ -56,6 +56,13 @@ func _draw() -> void:
 	rect(1439,324,4,12,"d4bda0")
 	for i in range(8):
 		draw_rect(Rect2(1275,330+i,338,1),Color(1.0,0.76,0.49,0.12*(1.0-float(i)/8.0)))
+	# Pools of light from the fittings under the upper cabinets.
+	for x in [1350, 1532]:
+		for i in range(6):
+			var span := 26.0 + i * 9.0
+			draw_rect(Rect2(x - span, 265 + i * 11, 2 * span, 11), Color(1, 0.65, 0.26, 0.24 - i * 0.036))
+		rect(x - 23, 260, 46, 5, "ffcb7f")
+		rect(x - 19, 261, 38, 2, "fff1bd")
 	# Coffee maker, soap, dish rack and cutting board.
 	rect(1290,300,33,36,"34313b"); rect(1293,303,27,7,"77747a")
 	rect(1297,313,20,18,"1e252d"); rect(1300,319,13,12,"99755e")
@@ -68,11 +75,15 @@ func _draw() -> void:
 	for i in range(3): rect(1574+i*6,306,1,25,"b18160")
 	_draw_fridge()
 	# Entrance is embedded in the rear wall; its sill meets the floor.
-	rect(1718,105,182,315,"393342")
-	rect(1735,182,132,238,"96776f")
+	rect(1718,113,182,307,"252335")
+	rect(1731,178,140,242,"140f1c")
+	rect(1735,182,132,238,"896154")
+	rect(1735,182,132,4,"c18c69")
+	rect(1736,186,3,231,"b47d62")
 	rect(1742,190,118,230,"101b2b")
 	rect(1735,418,132,5,"9b8073")
 	rect(1718,405,17,15,"4a3545"); rect(1867,405,33,15,"4a3545")
+	_exit_sign()
 	# Breakfast island: overhang, solid base, recessed plinth and upholstered stools.
 	draw_rect(Rect2(1318,494,235,13),Color(0.08,0.06,0.10,0.32))
 	poly([Vector2(1310,375),Vector2(1330,401),Vector2(1330,500),Vector2(1310,474)],"503c48")
@@ -254,3 +265,26 @@ func _kitchen_panel(x: float,y: float,w: float,h: float,upper: bool) -> void:
 	rect(x+w-24,hy+2,16,4,"4b3540")
 	rect(x+w-25,hy,16,3,"c4a58a")
 	rect(x+w-24,hy,13,1,"e5c7a0")
+
+
+func _exit_sign() -> void:
+	# Native pixel lettering stays on the frame even with Names turned off.
+	draw_set_transform(Vector2(440,ROOM_DROP)/pixel_size,0,Vector2.ONE/pixel_size)
+	for i in range(6):
+		var inset := float(i * 4)
+		draw_rect(Rect2(1740 + inset, 123 + inset, 122 - 2 * inset, 72 - 2 * inset), Color(1,0.18,0.32,0.045))
+	rect(1757,142,88,39,"151624")
+	rect(1759,141,84,36,"a6425b")
+	rect(1762,144,78,30,"872944")
+	rect(1762,144,78,2,"f16d72")
+	var letters := [
+		"1111.10001.111.11111",
+		"1000.01010..1....1..",
+		"1110..010...1....1..",
+		"1000.01010..1....1..",
+		"1111.10001.111...1.."
+	]
+	for row in range(letters.size()):
+		for col in range(letters[row].length()):
+			if letters[row][col] == "1":
+				rect(1771 + 3 * col, 151 + 3 * row, 3, 3, "fff0cd")
