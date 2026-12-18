@@ -13,6 +13,10 @@ func _initialize() -> void:
 	var trials := 0
 	var redirects := 0
 	var skips := 0
+	var kickouts := 0
+	var rattles := 0
+	var clear := 0
+	var seen := 0
 	for sequence in [Game.AMERICAN_SEQUENCE, Game.EUROPEAN_SEQUENCE]:
 		var table := {"wheel_sequence": sequence, "rules": {"zero_count": sequence.size() - 36}}
 		var first := {}
@@ -48,9 +52,34 @@ func _initialize() -> void:
 				quit(1)
 				return
 			skips += int(spin.physics.pocket_skips)
+			kickouts += int(spin.physics.kickouts)
+			rattles += int(spin.physics.bed_hits > 1)
 			if i % 4 == 0:
-				var age := Dynamics.DROP_MSEC + floori(minf(1.1, float(spin.physics.settle_time) * 0.75) * 1000.0)
-				var tapped := game._apply_nudged_spin(spin, table, age)
+				spin.presentation_patrons = []
+				spin.nudge_until_msec = Dynamics.DROP_MSEC + mini(Dynamics.NUDGE_WINDOW_MSEC, floori((float(spin.physics.settle_time) - Dynamics.STEP) * 1000.0))
+				spin.nudge_plan = Game.Nudge.plan(spin, table, null, {})
+				var age := int(spin.nudge_plan.target)
+				var full := Game.Nudge.sample(spin.nudge_plan, age, Game.Nudge.FULL_CHARGE_MSEC)
+				var light := Game.Nudge.sample(spin.nudge_plan, age, 0)
+				var early := Game.Nudge.sample(spin.nudge_plan, Dynamics.DROP_MSEC, Game.Nudge.FULL_CHARGE_MSEC)
+				var late := Game.Nudge.sample(spin.nudge_plan, spin.nudge_until_msec - 1, Game.Nudge.FULL_CHARGE_MSEC)
+				if full.heat <= light.heat or full.strength <= light.strength or full.strength <= early.strength or full.strength <= late.strength:
+					push_error("Charge or timing did not affect the impact")
+					quit(1)
+					return
+				var distracted: Dictionary = spin.nudge_plan.duplicate(true)
+				distracted.glances[0].blind = true
+				for strike in [early, full, late]:
+					var alone := Game.Nudge.sample(distracted, strike.age, Game.Nudge.FULL_CHARGE_MSEC)
+					if strike.witnesses.is_empty():
+						clear += 1
+					elif strike.heat > alone.heat and strike.strength == alone.strength:
+						seen += 1
+					else:
+						push_error("A witness must add heat without steering the ball")
+						quit(1)
+						return
+				var tapped := game._apply_nudged_spin(spin, table, age, Game.Nudge.FULL_CHARGE_MSEC if i % 8 == 0 else 200)
 				var impulse: Dictionary = tapped.physics.nudge
 				if tapped.spin_id != spin.spin_id or tapped.physics.launch != spin.physics.launch or rng.snapshot() != expected_rng.snapshot() \
 						or impulse.is_empty() or impulse.after_speed <= impulse.before_speed \
@@ -71,10 +100,11 @@ func _initialize() -> void:
 			deflections += int(int(spin.physics.deflector_index) >= 0)
 			fret_hits += int(spin.physics.rail_hits)
 			trials += 1
-	if deflections <= 0 or fret_hits <= 0 or skips <= 0 or redirects <= 0:
+	if deflections <= 0 or fret_hits <= 0 or skips <= 0 or redirects <= 0 or kickouts <= 0 or rattles <= 0 or seen <= 0 or clear <= 0:
 		push_error("Missing physical contacts")
 		quit(1)
 		return
+	print("Kickouts=%d   multiple floor hits=%d   clear=%d   watched=%d" % [kickouts, rattles, clear, seen])
 	print("Roulette dynamics PASS   launches=%d   deflections=%d   divider hits=%d   skips=%d   redirects=%d" % [trials, deflections, fret_hits, skips, redirects])
 	quit(0)
 

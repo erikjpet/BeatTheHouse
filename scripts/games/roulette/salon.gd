@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Nudge := preload("res://scripts/games/roulette/nudge.gd")
 const Dynamics := preload("res://scripts/games/roulette/wheel_dynamics.gd")
 
 const INK := Color("#100f19")
@@ -151,31 +152,86 @@ static func docket(s, rect: Rect2) -> void:
 			s.draw_circle(Vector2(x, rect.position.y + 9 + i * 14), 2.3, Color("#291520"))
 
 
+static func _sight(s, center: Vector2, open: bool, ink: Color) -> void:
+	var left := center - Vector2(8, 0)
+	var right := center + Vector2(8, 0)
+	s.draw_line(left, center + Vector2(0, 4), ink, 1.5)
+	s.draw_line(center + Vector2(0, 4), right, ink, 1.5)
+	if open:
+		s.draw_line(left, center - Vector2(0, 4), ink, 1.5)
+		s.draw_line(center - Vector2(0, 4), right, ink, 1.5)
+		s.draw_circle(center, 2, ink)
+	else:
+		s.draw_line(center + Vector2(0, 4), center + Vector2(0, 7), ink, 1.5)
+
+
+static func _nudge_dial(s, nudge: Dictionary, ticket: Rect2, stamp: String) -> void:
+	var active := bool(nudge.get("available", false))
+	var held := bool(nudge.get("held", false))
+	var age := int(nudge.age)
+	var live := age >= Dynamics.DROP_MSEC
+	var power := float(nudge.power)
+	var witnesses: Array = nudge.witnesses
+	var seen := not witnesses.is_empty()
+	var ink := ROSE if seen else MINT
+	var box := Rect2(434, 352, 200, 62)
+	wash(s, box, Color("#29202a"), INK)
+	rim(s, box, BRASS)
+	_sight(s, box.position + Vector2(19, 13), seen, ink)
+	var eyes := "ALL CLEAR" if active else "UNSEEN"
+	if seen:
+		var who := str(witnesses[0]).to_upper() if witnesses.size() == 1 else "%d WATCHING" % witnesses.size()
+		eyes = (who + " WATCHING" if witnesses.size() == 1 else who) if active else "SEEN BY " + str(witnesses[0]).to_upper()
+	s.surface_label_centered_plain(eyes, Rect2(468, 356, 153, 18), 11, ink)
+
+	var track := Rect2(448, 380, 172, 6)
+	var span := float(int(nudge.close) - Nudge.WINDUP_MSEC)
+	var scale_x := track.size.x / span
+	var center := track.position.x + (int(nudge.target) - Nudge.WINDUP_MSEC) * scale_x
+	var drop_x := track.position.x + (Dynamics.DROP_MSEC - Nudge.WINDUP_MSEC) * scale_x
+	var cursor := track.position.x + clampf((age - Nudge.WINDUP_MSEC) / span, 0.0, 1.0) * track.size.x
+	s.draw_rect(track, Color("#453445"))
+	s.draw_rect(Rect2(drop_x, 380, track.end.x - drop_x, 6), Color("#89534b"))
+	s.draw_line(Vector2(drop_x, 377), Vector2(drop_x, 389), ROSE)
+	for half in [Nudge.GOLD_MSEC, Nudge.PERFECT_MSEC]:
+		var width := float(half) * scale_x
+		s.draw_rect(Rect2(center - width, 379, width * 2, 8), GOLD if half == Nudge.GOLD_MSEC else IVORY)
+	diamond(s, Vector2(cursor, 383), Vector2(6, 9), INK)
+	diamond(s, Vector2(cursor, 383), Vector2(4, 7), MINT)
+	var cue := "RELEASE ON GOLD"
+	if not active:
+		cue = "%s   %d%% POWER" % [str(nudge.grade).to_upper(), roundi(power * 100)]
+	elif live:
+		cue = "EARLY" if nudge.grade == "early" else "LATE" if nudge.grade == "late" else "RELEASE NOW"
+	elif held:
+		cue = "WAIT FOR THE DROP"
+	s.surface_label_centered_plain(cue, Rect2(440, 392, 188, 16), 11, GOLD)
+	var button := Rect2(ticket.position + Vector2(9, 19), Vector2(ticket.size.x - 18, 32))
+	var heat := "+%d HEAT" % int(nudge.heat)
+	s.surface_label_centered_plain(stamp, Rect2(ticket.position + Vector2(6, 3), Vector2(119, 15)), 9, INK)
+	s.surface_label_centered_plain(heat, Rect2(ticket.position + Vector2(126, 3), Vector2(104, 15)), 10, Color("#842034"))
+	var caption := "NUDGED" if not active else "HOLD TO NUDGE" if not held else "POWER  %d%%" % roundi(power * 100)
+	var color := GOLD if held and live else MINT if held else ROSE
+	key(s, button, caption, color, true, held and active, false)
+	for i in range(20):
+		var fill := MINT if i < 9 else GOLD if i < 15 else ROSE
+		s.draw_rect(Rect2(button.position.x + 10 + i * 10, button.end.y - 4, 8, 3), fill if i < power * 20 else Color("#554449"))
+	if active:
+		s.surface_add_hold_hit(ticket, "roulette_nudge", 0)
+
+
 static func spin_rail(s, progress: float, ticket: Rect2, amount: String, count: int, state: Dictionary) -> void:
-	# Keep the ticket on its pins from betting through payout.
 	docket(s, ticket)
-	var label := "NO BETS" if count == 0 else "1 BET" if count == 1 else "%d BETS" % count
-	var result: Dictionary = state.get("last_result", {})
+	var label := "1 BET" if count == 1 else "%d BETS" % count
 	var lock := float(state.get("spin_lock", Dynamics.LOCK_FRACTION))
 	var duration := int(state.get("spin_duration_msec", Dynamics.SPIN_MSEC))
 	var drop := float(Dynamics.DROP_MSEC) / duration
-	var available := bool(state.get("nudge_open", false))
-	var nudged := bool(result.get("nudged", false))
-	if count > 0:
-		s.surface_label_centered_plain("%s   %s" % [label, amount], Rect2(ticket.position + Vector2(8, 5), Vector2(ticket.size.x - 16, 14)), 10, INK)
-		var tap := Rect2(ticket.position + Vector2(10, 22), Vector2(ticket.size.x - 20, 29))
-		var cue := "NUDGED" if nudged else "LOCKED"
-		if available:
-			cue = "NUDGE    +%d HEAT" % int(result.nudge_heat)
-			s.surface_add_exact_hit(tap, "roulette_nudge", 0)
-		elif bool(result.get("landing_pending", false)) and progress < drop:
-			cue = "NUDGE ON DROP    +%d HEAT" % int(result.nudge_heat)
-		key(s, tap, cue, ROSE, available, available, false)
-		if available:
-			var remaining := inverse_lerp(float(result.nudge_until_msec), Dynamics.DROP_MSEC, progress * duration)
-			s.draw_rect(Rect2(tap.position, Vector2(tap.size.x * clampf(remaining, 0.0, 1.0), 3)), MINT)
-	else:
-		s.surface_label_centered_plain("SITTING OUT", ticket, 17, INK)
+	var nudge: Dictionary = state.get("nudge", {})
+	var stamp := "%s   %s" % [label, amount]
+	if count > 0 and nudge.has("target"):
+		_nudge_dial(s, nudge, ticket, stamp)
+		return
+	s.surface_label_centered_plain("SITTING OUT" if count == 0 else stamp, ticket, 15, INK)
 
 	var box := Rect2(434, 352, 200, 62)
 	s.draw_rect(box, INK)

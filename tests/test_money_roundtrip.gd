@@ -1167,20 +1167,29 @@ func _check_interrupted_roulette_confirmation() -> void:
 		_fail("roulette", "recovered table did not reserve the stake for a live launch")
 		return
 	var reserved := _account()
-	app._on_game_surface_action("roulette_nudge", 0)
-	if _account() != reserved:
-		_fail("roulette", "an early tap changed the wager")
+	var pointer := app._on_game_surface_pointer_action
+	pointer.call("roulette_nudge", 0, "begin", Vector2.ZERO)
+	pointer.call("roulette_nudge", 0, "cancel", Vector2.ZERO)
+	pointer.call("roulette_nudge", 0, "end", Vector2.ZERO)
+	if _account() != reserved or app.game_surface_canvas.state.nudge.held:
+		_fail("roulette", "cancelled charge changed the wager or stayed pressed")
 		return
-	_set_table_time(int(flight.resolved_at_msec) + RouletteGame.Dynamics.DROP_MSEC + 300)
+	var target := int(flight.resolved_at_msec) + int(flight.nudge_plan.target)
+	_set_table_time(target - RouletteGame.Nudge.FULL_CHARGE_MSEC)
+	pointer.call("roulette_nudge", 0, "begin", Vector2.ZERO)
+	_set_table_time(target)
 	app.next_game_surface_realtime_refresh_units = 0
 	app._advance_game_surface_realtime_state()
-	app._on_game_surface_action("roulette_nudge", 0)
+	var quote: Dictionary = app.game_surface_canvas.state.nudge
+	pointer.call("roulette_nudge", 0, "end", Vector2.ZERO)
 	var preview: Dictionary = app.game_surface_canvas.state.last_result
-	if not preview.get("nudged", false) or _account() != reserved or not _incomplete():
+	if not preview.get("nudged", false) or _account() != reserved or not _incomplete() \
+			or quote.power != 1.0 or preview.nudge_result.heat != quote.heat or preview.nudge_result.grade != "perfect":
 		_fail("roulette", "tap failed to redirect the live flight before settlement")
 		return
 	_set_table_time(app.test_time + 100)
-	app._on_game_surface_action("roulette_nudge", 0)
+	pointer.call("roulette_nudge", 0, "begin", Vector2.ZERO)
+	pointer.call("roulette_nudge", 0, "end", Vector2.ZERO)
 	app._prepare_foundation_run_save()
 	if not await _restore("roulette", app.run_state.to_dict().duplicate(true), reserved):
 		return
@@ -1192,7 +1201,7 @@ func _check_interrupted_roulette_confirmation() -> void:
 		return
 	var landed: Dictionary = app.run_state.current_environment.game_states.roulette.last_result
 	if _incomplete() or not landed.get("nudged", false) or landed.spin_id != flight.spin_id \
-			or int(_account().chips) != int(before.chips) + int(landed.bankroll_delta) or int(landed.suspicion_delta) <= 0 \
+			or int(_account().chips) != int(before.chips) + int(landed.bankroll_delta) or int(landed.suspicion_delta) != int(quote.heat) or landed.nudge_result != preview.nudge_result \
 			or int(_account().entries) != int(before.entries) + 1 or landed.winning_number != preview.winning_number:
 		_fail("roulette", "the landing did not settle the original wager with heat: " + _message())
 		return
