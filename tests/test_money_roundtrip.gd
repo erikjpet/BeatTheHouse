@@ -1161,9 +1161,29 @@ func _check_interrupted_roulette_confirmation() -> void:
 		_fail("roulette", "Continue left a sealed wager pending")
 		return
 	await _click("roulette_spin")
-	await _finish("roulette", {})
-	if _account()["entries"] <= int(before["entries"]):
-		_fail("roulette", "recovered table could not settle a wager")
+	await _click("roulette_spin")
+	var flight: Dictionary = app.game_surface_canvas.state.last_result
+	if not _incomplete() or not flight.get("landing_pending", false) or int(_account().chips) >= int(before.chips):
+		_fail("roulette", "recovered table did not reserve the stake for a live launch")
+		return
+	var reserved := _account()
+	app._on_game_surface_action("roulette_nudge", 0)
+	if _account() != reserved:
+		_fail("roulette", "an early tap changed the wager")
+		return
+	_set_table_time(int(flight.resolved_at_msec) + RouletteGame.Dynamics.DROP_MSEC + 300)
+	app.next_game_surface_realtime_refresh_units = 0
+	app._advance_game_surface_realtime_state()
+	await _click("roulette_nudge")
+	var landed: Dictionary = app.game_surface_canvas.state.last_result
+	if _incomplete() or not landed.get("nudged", false) or landed.spin_id != flight.spin_id \
+			or int(_account().chips) != int(before.chips) + int(landed.bankroll_delta) or int(landed.suspicion_delta) <= 0:
+		_fail("roulette", "the landing did not settle the original wager with heat: " + _message())
+		return
+	var paid := _account()
+	await _click("roulette_nudge")
+	if paid != _account():
+		_fail("roulette", "a repeated tap settled the layout again")
 
 
 func _restore(game_id: String, snapshot: Dictionary, expected: Dictionary) -> bool:

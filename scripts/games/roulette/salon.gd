@@ -151,22 +151,41 @@ static func docket(s, rect: Rect2) -> void:
 			s.draw_circle(Vector2(x, rect.position.y + 9 + i * 14), 2.3, Color("#291520"))
 
 
-static func spin_rail(s, progress: float, ticket: Rect2, amount: String, count: int) -> void:
+static func spin_rail(s, progress: float, ticket: Rect2, amount: String, count: int, state: Dictionary) -> void:
 	# Keep the ticket on its pins from betting through payout.
 	docket(s, ticket)
 	var label := "NO BETS" if count == 0 else "1 BET" if count == 1 else "%d BETS" % count
-	s.surface_label_centered_plain(label, Rect2(ticket.position + Vector2(8, 6), Vector2(ticket.size.x - 16, 16)), 10, Color("#863547"))
-	s.surface_label_centered_plain("SITTING OUT" if count == 0 else amount, Rect2(ticket.position + Vector2(8, 22), Vector2(ticket.size.x - 16, 30)), 19, INK)
+	var result: Dictionary = state.get("last_result", {})
+	var lock := float(state.get("spin_lock", Dynamics.LOCK_FRACTION))
+	var duration := int(state.get("spin_duration_msec", Dynamics.SPIN_MSEC))
+	var drop := float(Dynamics.DROP_MSEC) / duration
+	var available := bool(state.get("nudge_open", false))
+	var nudged := bool(result.get("nudged", false))
+	if count > 0:
+		s.surface_label_centered_plain("%s   %s" % [label, amount], Rect2(ticket.position + Vector2(8, 5), Vector2(ticket.size.x - 16, 14)), 10, INK)
+		var tap := Rect2(ticket.position + Vector2(10, 22), Vector2(ticket.size.x - 20, 29))
+		var cue := "NUDGED" if nudged else "LOCKED"
+		if available:
+			cue = "NUDGE    +%d HEAT" % int(result.nudge_heat)
+			s.surface_add_exact_hit(tap, "roulette_nudge", 0)
+		elif bool(result.get("landing_pending", false)) and progress < drop:
+			cue = "NUDGE ON DROP"
+		key(s, tap, cue, ROSE, available, available, false)
+		if available:
+			var remaining := inverse_lerp(float(result.nudge_until_msec), Dynamics.DROP_MSEC, progress * duration)
+			s.draw_rect(Rect2(tap.position, Vector2(tap.size.x * clampf(remaining, 0.0, 1.0), 3)), MINT)
+	else:
+		s.surface_label_centered_plain("SITTING OUT", ticket, 17, INK)
 
 	var box := Rect2(434, 352, 200, 62)
 	s.draw_rect(box, INK)
 	rim(s, box, BRASS)
 	var track := Rect2(448, 391, 172, 2)
 	var captions := ["ON THE RIM", "BALL DROPS", "SETTLING"]
-	var stage := 0 if progress < Dynamics.DROP_FRACTION else 1 if progress < Dynamics.LOCK_FRACTION else 2
+	var stage := 0 if progress < drop else 1 if progress < lock else 2
 	s.surface_label_centered(captions[stage], Rect2(438, 359, 192, 22), 14, GOLD)
 	s.draw_rect(track, Color("#654337"))
 	s.draw_rect(Rect2(track.position, Vector2(track.size.x * progress, 2)), MINT)
-	for f in [0.0, Dynamics.DROP_FRACTION, Dynamics.LOCK_FRACTION, 1.0]:
+	for f in [0.0, drop, lock, 1.0]:
 		diamond(s, track.position + Vector2(track.size.x * f, 1), Vector2(3.5, 4), MINT if progress >= f else BRASS)
 	diamond(s, track.position + Vector2(track.size.x * progress, 1), Vector2(5, 6), IVORY)

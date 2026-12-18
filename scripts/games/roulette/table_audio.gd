@@ -3,7 +3,6 @@ extends RefCounted
 const Dynamics := preload("res://scripts/games/roulette/wheel_dynamics.gd")
 const DURATION := Dynamics.SPIN_MSEC * 0.001
 const DROP := DURATION * Dynamics.DROP_FRACTION
-const CAPTURE := DURATION * Dynamics.LOCK_FRACTION
 const LOOP_END := DROP + 0.10
 
 var channel := ""
@@ -23,6 +22,8 @@ func _add(at: float, event: String, db: float, pitch: float) -> void:
 
 func spin(id: String, state: Dictionary) -> void:
 	reset(id)
+	var duration := float(state.get("spin_duration_msec", Dynamics.SPIN_MSEC)) * 0.001
+	var capture := float(state.get("spin_lock", Dynamics.LOCK_FRACTION)) * duration
 	_add(0.0, "roulette_rotor_launch", -3, 1.0)
 	var trajectory: Array = state.get("spin_trajectory", [])
 	# One quiet seam at the near side of the race. A crossing can straddle
@@ -30,16 +31,16 @@ func spin(id: String, state: Dictionary) -> void:
 	for i in range(1, trajectory.size()):
 		var a: Dictionary = trajectory[i - 1]
 		var b: Dictionary = trajectory[i]
-		if float(b.t) > Dynamics.DROP_FRACTION:
+		if float(b.t) * duration > DROP + 0.00001:
 			break
 		var travel := angle_difference(float(a.ball_angle), float(b.ball_angle))
 		var gap := fposmod(PI * 0.5 - float(a.ball_angle), TAU)
 		if travel <= 0.0 or gap >= travel:
 			continue
-		var at := lerpf(float(a.t), float(b.t), gap / travel) * DURATION
+		var at := lerpf(float(a.t), float(b.t), gap / travel) * duration
 		if at < 0.12 or at > DROP - 0.09:
 			continue
-		var speed := clampf(travel / maxf(0.001, float(b.t) - float(a.t)) / (DURATION * 22.0), 0.0, 1.0)
+		var speed := clampf(travel / maxf(0.001, float(b.t) - float(a.t)) / (duration * 22.0), 0.0, 1.0)
 		_add(at, "roulette_ball_rim_tick", -16.0 + 6.0 * speed, 0.8 + 0.38 * speed)
 
 	_add(DROP, "roulette_ball_drop", -5, 1.0)
@@ -48,14 +49,21 @@ func spin(id: String, state: Dictionary) -> void:
 	var sample := 0
 	for contact in state.get("spin_contacts", []):
 		var at := float(contact)
-		while sample < trajectory.size() - 1 and float(trajectory[sample].t) * DURATION < at:
+		while sample < trajectory.size() - 1 and float(trajectory[sample].t) * duration < at:
 			sample += 1
 		# The diamonds are outside the numbered ring, the brass frets inside.
 		var radius := float(trajectory[sample].get("radius_m", 0)) if not trajectory.is_empty() else 0.0
 		var event := "roulette_ball_scatter" if radius > wheel * 0.9 else "roulette_ball_bounce"
-		var fall := clampf((at - DROP) / (CAPTURE - DROP), 0.0, 1.0)
+		var fall := clampf((at - DROP) / (capture - DROP), 0.0, 1.0)
 		_add(at, event, -5.0 - fall * 5.0, 1.1 - 0.21 * fall)
-	_add(CAPTURE, "roulette_ball_pocket", -3, 1.0)
+	_add(capture, "roulette_ball_pocket", -3, 1.0)
+
+
+func redirect(id: String, state: Dictionary, elapsed: float) -> void:
+	# Rebuild only the unheard contacts. The input tap has its own sound.
+	spin(id, state)
+	while cursor < cues.size() and float(cues[cursor].at) <= elapsed:
+		cursor += 1
 
 
 func payout(id: String, result: Dictionary) -> void:
