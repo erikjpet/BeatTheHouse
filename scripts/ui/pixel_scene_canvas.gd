@@ -5,6 +5,7 @@ const VenueScenery := preload("res://scripts/ui/pixel_scene/venue_scenery.gd")
 const RoomActors := preload("res://scripts/ui/pixel_scene/room_actors.gd")
 const GameFixtures := preload("res://scripts/ui/pixel_scene/game_fixtures.gd")
 const TravelAndEventProps := preload("res://scripts/ui/pixel_scene/travel_and_event_props.gd")
+const ObjectInfoCard := preload("res://scripts/ui/pixel_scene/object_info_card.gd")
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
@@ -130,50 +131,6 @@ const OBJECT_LAYOUT_GAP := 8.0
 const OBJECT_LAYOUT_MAX_OVERLAP_AREA := 0.01
 const DEFAULT_OBJECT_VISUAL_MIN_SIZE := Vector2(72.0, 48.0)
 const SAL_SHELF_VISUAL_MIN_SIZE := Vector2(44.0, 44.0)
-const OBJECT_INFO_WIDTH := 326.0
-const OBJECT_INFO_ITEM_WIDTH := 286.0
-const OBJECT_INFO_MIN_WIDTH := 148.0
-const OBJECT_INFO_MIN_HEIGHT := 58.0
-const OBJECT_INFO_LINE_HEIGHT := 12.0
-const OBJECT_INFO_MAX_LINES := 6
-const INFO_TEXT_CACHE_LIMIT := 128
-const INFO_PHRASE_REPLACEMENTS := {
-	"clean-play odds": "clean odds",
-	"better odds": "odds",
-	"risky-play heat": "risky heat",
-	"loss cushion": "loss cut",
-	"win payout": "win pay",
-	"story changes": "story",
-}
-const INFO_TEXT_REPLACEMENTS := {
-	"Buy this item.": "Useful shop item.",
-	"Double-click to sell gear.": "Double-click to sell.",
-	"Double-click this machine to enter.": "Double-click to enter.",
-	"Double-click to review this response.": "Double-click to review.",
-	"Choose where to go next. Double-click to travel.": "Double-click to travel.",
-	"Needs more bankroll before it can be used.": "Needs more bankroll.",
-	"Merchant sales.": "Sell items.",
-}
-const OBJECT_INFO_MAX_CHARS := 52
-const OBJECT_INFO_ITEM_MAX_CHARS := 44
-const OBJECT_INFO_DESCRIPTION_MAX_CHARS := 52
-const OBJECT_INFO_GAP := 8.0
-const OBJECT_INFO_PADDING_X := RoomObjectGuide.INFO_PADDING
-const OBJECT_INFO_BODY_Y := 31.0
-const OBJECT_INFO_BADGE_RAISE := 5.0
-const OBJECT_INFO_ACTION_HEIGHT := 16.0
-const OBJECT_INFO_ACTION_GAP := 5.0
-const OBJECT_INFO_INLINE_ACTION_HEIGHT := 19.0
-const OBJECT_INFO_INLINE_ACTION_DETAIL_HEIGHT := 11.0
-const OBJECT_INFO_INLINE_ACTION_DETAIL_LINE_HEIGHT := 10.0
-const OBJECT_INFO_INLINE_ACTION_DETAIL_MAX_LINES := 4
-const OBJECT_INFO_INLINE_ACTION_GAP := 5.0
-const OBJECT_INFO_INLINE_ACTION_MAX := 8
-const OBJECT_INFO_BOTTOM_PADDING := 8.0
-const OBJECT_INFO_ANIMATION_SPEED := 14.0
-const OBJECT_INFO_REVEAL_SECONDS := 0.18
-const OBJECT_INFO_REVEAL_OFFSET := 4.0
-const OBJECT_INFO_RECT_SNAP_EPSILON := 0.25
 const OBJECT_LABEL_MAX_WIDTH := 126.0
 const OBJECT_LABEL_HEIGHT := 15.0
 const OBJECT_LABEL_TWO_LINE_HEIGHT := 26.0
@@ -264,7 +221,6 @@ var object_label_layout_stats: Dictionary = {}
 var object_labels_and_borders_enabled := true
 var draw_text_width_cache: Dictionary = {}
 var fit_draw_text_cache: Dictionary = {}
-var compact_info_text_cache: Dictionary = {}
 var object_animation_phase_cache: Dictionary = {}
 var actor_route_started_at_cache: Dictionary = {}
 var actor_position_receipt_cache: Dictionary = {}
@@ -278,19 +234,11 @@ var person_transit_manifest_ready := false
 var person_transit_room_key := ""
 var drunk_distortion_overlay: DrunkDistortionOverlay
 var drunk_effect_mode: String = "distortion"
-var _wrapped_info_line_cache: Dictionary = {}
 var last_mouse_press_msec: int = -100000
 var last_mouse_press_position: Vector2 = Vector2(-100000.0, -100000.0)
 var info_card_visual_rect: Rect2 = Rect2()
-var last_drawn_card: Dictionary = {}
-var closing_card: Dictionary = {}
-var closing_card_started := 0.0
 var info_card_visual_object_id: String = ""
 var info_card_animating := false
-var object_info_reveal_elapsed := OBJECT_INFO_REVEAL_SECONDS
-var selected_info_badge_hit_entries: Array = []
-var selected_info_badge_hover_text := ""
-var selected_info_badge_hover_local_position := Vector2.ZERO
 var reduce_motion := false
 var small_screen_mode := false
 var scene_idle_animation_redraw_accumulator := 0.0
@@ -306,7 +254,6 @@ var scenario_presentation: Dictionary = {}
 var scenario_palette_overlay := Color.TRANSPARENT
 var scenario_crowd_count := 0
 var scenario_signage := ""
-var selected_info_action_index := 0
 var developer_placement_mode := false
 var developer_placement_dragging := false
 var developer_drag_redraw_pending := false
@@ -409,6 +356,7 @@ var _scenery: VenueScenery = VenueScenery.new(self)
 var _actors: RoomActors = RoomActors.new(self)
 var _games: GameFixtures = GameFixtures.new(self)
 var _props: TravelAndEventProps = TravelAndEventProps.new(self)
+var _info: ObjectInfoCard = ObjectInfoCard.new(self)
 
 
 func _ready() -> void:
@@ -2122,18 +2070,18 @@ func set_selected_object(object_id: String, snap_to_target: bool = true) -> void
 		_set_hovered_object("")
 	if selected_object_id != object_id:
 		selected_object_id = object_id
-		selected_info_action_index = 0
-		selected_info_badge_hit_entries.clear()
-		selected_info_badge_hover_text = ""
-		object_info_reveal_elapsed = 0.0 if not reduce_motion and not object_id.is_empty() else OBJECT_INFO_REVEAL_SECONDS
-		info_card_animating = object_info_reveal_elapsed < OBJECT_INFO_REVEAL_SECONDS
+		_info.action_index = 0
+		_info.badge_hit_entries.clear()
+		_info.badge_hover_text = ""
+		_info.reveal_elapsed = 0.0 if not reduce_motion and not object_id.is_empty() else ObjectInfoCard.REVEAL_SECONDS
+		info_card_animating = _info.reveal_elapsed < ObjectInfoCard.REVEAL_SECONDS
 		_invalidate_camera_target()
 	_update_object_label_accessibility()
 	_update_camera_target_if_needed()
 	if reduce_motion or (selected_object_id.is_empty() and snap_to_target):
 		camera_zoom = target_camera_zoom
 		camera_offset = target_camera_offset
-		_snap_info_card_to_target()
+		_info.snap_to_target()
 	queue_redraw()
 	if absf(previous_zoom - camera_zoom) > CAMERA_ZOOM_SNAP_EPSILON or previous_offset.distance_squared_to(camera_offset) > CAMERA_OFFSET_SNAP_EPSILON * CAMERA_OFFSET_SNAP_EPSILON:
 		view_geometry_changed.emit()
@@ -2195,7 +2143,7 @@ func _object_ids_at_local_position(local_position: Vector2, interactive_only: bo
 	if room_guides_visible():
 		var hit := _room_caption_at(board_position)
 		if not hit.is_empty():
-			if interactive_only and not _object_info_is_actionable(_scene_object(hit)):
+			if interactive_only and not _info.is_actionable(_scene_object(hit)):
 				return []
 			return [hit]
 	var interactive_ids: Array[String] = []
@@ -2242,7 +2190,7 @@ func current_solver_snapshot() -> Dictionary:
 		"hovered_object_id": hovered_object_id,
 		"selected_object_id": selected_object_id,
 		"objects": _active_scene_objects(),
-		"selected_info": _selected_object_info_snapshot(),
+		"selected_info": _info.snapshot(),
 		"outcome_message": str(foundation_snapshot.get("outcome_message", "")) if uses_foundation_snapshot else "",
 		"outcome_bankroll_delta": int(foundation_snapshot.get("outcome_bankroll_delta", 0)) if uses_foundation_snapshot else 0,
 		"outcome_suspicion_delta": int(foundation_snapshot.get("outcome_suspicion_delta", 0)) if uses_foundation_snapshot else 0,
@@ -2336,7 +2284,7 @@ func current_view_snapshot() -> Dictionary:
 		"scenario_layout_audit": _copy_dictionary(foundation_snapshot.get("scenario_layout_audit", {})) if uses_foundation_snapshot else {},
 		"scenario_layout_authority_digest": str(foundation_snapshot.get("scenario_layout_authority_digest", "")) if uses_foundation_snapshot else "",
 		"scenario_layout_evidence": _scenario_layout_evidence(_active_scene_objects()),
-		"selected_info": _selected_object_info_snapshot(),
+		"selected_info": _info.snapshot(),
 		"drunk_effect_mode": drunk_effect_mode,
 		"drunk_distortion_visible": drunk_distortion_overlay != null and drunk_distortion_overlay.visible,
 		"drunk_distortion_debug": drunk_distortion_overlay.debug_snapshot() if drunk_distortion_overlay != null else {},
@@ -2362,14 +2310,14 @@ func local_position_for_selected_info_action_button(action_index: int = 0) -> Ve
 	var info := _selected_object_info()
 	if info.is_empty():
 		return Vector2(-1.0, -1.0)
-	var entries := _selected_info_action_entries_for_rect(info, _animated_info_card_rect(info))
+	var entries := _info.action_entries_for_rect(info, _info.animated_rect(info))
 	if action_index < 0 or action_index >= entries.size() or typeof(entries[action_index]) != TYPE_DICTIONARY:
 		return Vector2(-1.0, -1.0)
 	var button_rect: Rect2 = (entries[action_index] as Dictionary).get("button_rect", Rect2())
 	if button_rect.size.x <= 0.0 or button_rect.size.y <= 0.0:
 		return Vector2(-1.0, -1.0)
-	var card := _animated_info_card_rect(info)
-	return _board_to_local_position(_object_info_reveal_transform(info, card) * button_rect.get_center())
+	var card := _info.animated_rect(info)
+	return _board_to_local_position(_info.reveal_transform(info, card) * button_rect.get_center())
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -2394,7 +2342,7 @@ func _gui_input(event: InputEvent) -> void:
 	if developer_placement_mode and _handle_developer_placement_input(event):
 		accept_event()
 		return
-	if _activate_selected_info_action_for_authored_input(event):
+	if _info.activate_authored_input(event):
 		accept_event()
 		return
 	if event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right"):
@@ -2403,10 +2351,10 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			return
 	if event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down"):
-		var entries := _selected_info_action_entries_from_info(_selected_object_info())
+		var entries := _info.action_entries_from_info(_selected_object_info())
 		if not entries.is_empty():
 			var direction := -1 if event.is_action_pressed("ui_up") else 1
-			selected_info_action_index = posmod(selected_info_action_index + direction, entries.size())
+			_info.action_index = posmod(_info.action_index + direction, entries.size())
 			accept_event()
 			queue_redraw()
 			return
@@ -2414,24 +2362,24 @@ func _gui_input(event: InputEvent) -> void:
 		_open_bar_pool()
 		accept_event()
 		return
-	if event.is_action_pressed("ui_accept") and _activate_selected_info_action_by_index():
+	if event.is_action_pressed("ui_accept") and _info.activate_by_index():
 		accept_event()
 		return
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
-		var badge_tooltip := _selected_info_badge_tooltip_at_local_position(motion.position)
+		var badge_tooltip := _info.badge_tooltip_at_local_position(motion.position)
 		if not badge_tooltip.is_empty():
 			tooltip_text = ""
-			selected_info_badge_hover_text = badge_tooltip
-			selected_info_badge_hover_local_position = motion.position
+			_info.badge_hover_text = badge_tooltip
+			_info.badge_hover_local_position = motion.position
 			_set_hovered_object(selected_object_id)
 			mouse_default_cursor_shape = Control.CURSOR_ARROW
 			queue_redraw()
 			return
-		if not selected_info_badge_hover_text.is_empty():
-			selected_info_badge_hover_text = ""
+		if not _info.badge_hover_text.is_empty():
+			_info.badge_hover_text = ""
 			queue_redraw()
-		if _selected_info_action_button_at_local_position(motion.position):
+		if _info.action_button_at_local_position(motion.position):
 			_set_hovered_object(selected_object_id)
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			return
@@ -2454,7 +2402,7 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				return
 			_remember_mouse_press(mouse_event.position)
-			if _activate_selected_info_action_at_local_position(mouse_event.position) or _apartment_interaction(mouse_event.position, mouse_event.device == InputEvent.DEVICE_ID_EMULATION):
+			if _info.activate_at_local_position(mouse_event.position) or _apartment_interaction(mouse_event.position, mouse_event.device == InputEvent.DEVICE_ID_EMULATION):
 				accept_event()
 				return
 			if _bar_pool_play_at(mouse_event.position):
@@ -2472,7 +2420,7 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				return
 			_remember_touch_press(touch_event.position)
-			if _activate_selected_info_action_at_local_position(touch_event.position) or _apartment_interaction(touch_event.position, true):
+			if _info.activate_at_local_position(touch_event.position) or _apartment_interaction(touch_event.position, true):
 				accept_event()
 				return
 			if _bar_pool_play_at(touch_event.position):
@@ -3944,7 +3892,7 @@ func _process(delta: float) -> void:
 		_update_camera_target_if_needed()
 		camera_zoom = target_camera_zoom
 		camera_offset = target_camera_offset
-		_snap_info_card_to_target()
+		_info.snap_to_target()
 		var snapped_camera_changed := absf(previous_zoom - camera_zoom) > CAMERA_ZOOM_SNAP_EPSILON or previous_offset.distance_squared_to(camera_offset) > CAMERA_OFFSET_SNAP_EPSILON * CAMERA_OFFSET_SNAP_EPSILON
 		if snapped_camera_changed or was_info_animating or person_transit_changed or pool_changed:
 			queue_redraw()
@@ -4311,7 +4259,7 @@ func _draw_room_margins(room_rect: Rect2) -> void:
 
 
 func _draw() -> void:
-	selected_info_badge_hit_entries = []
+	_info.badge_hit_entries = []
 	if opaque_cover_active or (city_map_backing_only and not _developer_placement_mode_active()):
 		# Reuse static layers while the room clock runs.
 		draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
@@ -4648,7 +4596,7 @@ func _draw_scene_objects() -> void:
 		if environment_id == "punchline_back_room" and ticket_monitors != null:
 			_draw_room_fixture_guide(TicketMarketMonitors.WALL, "Ticket monitors", "Check prices")
 	if focused_game_object.is_empty() and not ticket_table_focused and not developer_placement_mode and not developer_slot_placement_mode:
-		_draw_selected_object_info()
+		_info.draw()
 
 
 func _bar_object_plane(object_data: Dictionary, layer: int) -> BarInteriorArt.FurnitureDepth:
@@ -4973,8 +4921,8 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 	var same_visit := visit == room_guide_visit
 	room_guide_visit = visit
 	if not same_visit:
-		last_drawn_card = {}
-		closing_card = {}
+		_info.last_drawn_card = {}
+		_info.closing_card = {}
 		room_caption_opacity.clear()
 		room_focus_strength.clear()
 		room_unlock_time.clear()
@@ -4996,7 +4944,7 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 			routes.append(id)
 		else:
 			others.append(id)
-		if not _object_info_is_actionable(data):
+		if not _info.is_actionable(data):
 			if type == "travel":
 				continue
 			var rank := 3 if type == "home_storage" else (2 if not str(data.get("disabled_reason", "")).is_empty() else 1)
@@ -5029,7 +4977,7 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		if rank > runner_up or (rank == runner_up and (room_alternative_id.is_empty() or id == previous_alternative)):
 			runner_up = rank
 			room_alternative_id = id
-	if others.has(previous_example) and _object_info_is_actionable(_scene_object(previous_example)):
+	if others.has(previous_example) and _info.is_actionable(_scene_object(previous_example)):
 		room_inspect_id = previous_example
 	if not room_inspect_id.is_empty():
 		others.erase(room_inspect_id)
@@ -5048,7 +4996,7 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 		if title.is_empty():
 			continue
 		var route := routes.has(id)
-		var actionable := _object_info_is_actionable(data)
+		var actionable := _info.is_actionable(data)
 		if same_visit and previous.has(id) and not previous[id].actionable and actionable:
 			room_unlock_time[id] = ROOM_UNLOCK_SECONDS
 		if not actionable:
@@ -5108,7 +5056,7 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 
 
 func _advance_room_guides(delta: float) -> void:
-	var weight := 1.0 if reduce_motion else _camera_lerp_weight(delta, OBJECT_INFO_ANIMATION_SPEED)
+	var weight := 1.0 if reduce_motion else _camera_lerp_weight(delta, ObjectInfoCard.ANIMATION_SPEED)
 	var all_names := showing_room_names()
 	var fixture := Rect2()
 	if ticket_desk_mode == "Ticket Shelf":
@@ -5264,7 +5212,7 @@ func _draw_scene_object_adornments(object_data: Dictionary) -> void:
 	if not mark.has_area():
 		return
 	_scale_canvas()
-	var actionable := _object_info_is_actionable(object_data)
+	var actionable := _info.is_actionable(object_data)
 	var strength := float(room_focus_strength.get(object_id, 0.0))
 	mark = mark.grow(0.35 * sin(flicker * 1.8) + 0.8 * strength)
 	if strength > 0.015:
@@ -5292,179 +5240,12 @@ func _draw_scenario_prop(rect: Rect2, object_data: Dictionary, active: bool) -> 
 		_props.draw_public_prop_state_marker(rect, object_data)
 
 
-func _draw_selected_object_info() -> void:
-	var info := _selected_object_info()
-	if not last_drawn_card.is_empty() and last_drawn_card.info.object_id != info.get("object_id", ""):
-		closing_card = last_drawn_card
-		closing_card_started = flicker
-		last_drawn_card = {}
-	if not closing_card.is_empty():
-		var remaining := 1.0 - smoothstep(0.0, OBJECT_INFO_REVEAL_SECONDS, flicker - closing_card_started)
-		if reduce_motion or remaining <= 0.0:
-			closing_card = {}
-		else:
-			_draw_room_info_card(closing_card.info, closing_card.rect, closing_card.opacity * remaining, closing_card.transform, false)
-	if not info.is_empty():
-		var rect := _animated_info_card_rect(info)
-		var opacity := _object_info_reveal_opacity()
-		var reveal := _object_info_reveal_transform(info, rect)
-		last_drawn_card = {"info": info, "rect": rect, "opacity": opacity, "transform": reveal}
-		_draw_room_info_card(info, rect, opacity, reveal, true)
-
-
-func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal: Transform2D, current: bool) -> void:
-	var object_data: Dictionary = info.get("object", {})
-	var expanded := bool(info.get("expanded", false))
-	var object_type := str(object_data.get("type", "item"))
-	var interaction_type := str(object_data.get("interaction_type", object_type))
-	if reveal != Transform2D.IDENTITY:
-		var base_scale := board_base_axes
-		var scale := base_scale * camera_zoom
-		var board_transform := Transform2D(0.0, scale, 0.0, board_base_offset + camera_offset)
-		draw_set_transform_matrix(board_transform * reveal)
-	var title := str(info.get("title", "")).strip_edges()
-	var lines: Array = info.get("lines", [])
-	var font := get_theme_default_font()
-	var type_text := _player_facing_object_type(interaction_type)
-	var accent := RoomObjectGuide.draw_info_header(self, card, title, type_text,
-		_object_info_type_width(type_text, font), _object_info_is_actionable(object_data), opacity, _fit_draw_text)
-	var y := card.position.y + OBJECT_INFO_BODY_Y
-	if lines.is_empty():
-		lines = [_fallback_object_description(object_data)]
-	var badges := _array_view(object_data.get("attribute_badges", []))
-	if expanded and not badges.is_empty():
-		var badge_entries := _selected_info_badge_entries_for_rect(object_data, card, y)
-		var row_rect := AttributeBadgeRowScript.draw_canvas(self, badges, Vector2(card.position.x + OBJECT_INFO_PADDING_X, y - OBJECT_INFO_BADGE_RAISE), card.size.x - OBJECT_INFO_PADDING_X * 2.0, 16, opacity)
-		for badge: Dictionary in badge_entries:
-			var badge_rect: Rect2 = badge.get("rect", Rect2())
-			badge["rect"] = reveal * badge_rect
-		if current:
-			selected_info_badge_hit_entries = badge_entries
-		y += row_rect.size.y + 4.0
-	var action_area_height := _selected_info_action_area_height(object_data, card.size.x - OBJECT_INFO_PADDING_X * 2.0) if expanded else 0.0
-	var body_bottom := card.end.y - OBJECT_INFO_BOTTOM_PADDING
-	if action_area_height > 0.0:
-		body_bottom -= OBJECT_INFO_ACTION_GAP + action_area_height
-	for line in lines:
-		if y > body_bottom:
-			break
-		draw_string(font, Vector2(card.position.x + OBJECT_INFO_PADDING_X, y), _fit_draw_text(str(line), font, 9, card.size.x - OBJECT_INFO_PADDING_X * 2.0), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - OBJECT_INFO_PADDING_X * 2.0, 9, Color(C_SOFT, C_SOFT.a * opacity))
-		y += OBJECT_INFO_LINE_HEIGHT
-	if _selected_info_has_action_button(object_data):
-		var mouse_board_position := reveal.affine_inverse() * _local_to_board_position(get_local_mouse_position())
-		for entry in _selected_info_action_entries_for_rect(info, card):
-			var button_rect: Rect2 = entry.get("button_rect", Rect2())
-			if button_rect.size.x <= 0.0 or button_rect.size.y <= 0.0:
-				continue
-			var detail_rect: Rect2 = entry.get("detail_rect", Rect2())
-			var hovered := current and button_rect.has_point(mouse_board_position)
-			var selected := bool(entry.get("selected", false))
-			var is_inline := bool(entry.get("inline", false))
-			var label := _fit_draw_text(str(entry.get("label", "")), font, 11 if is_inline else 9, button_rect.size.x - 8.0)
-			RoomObjectGuide.draw_info_action(self, button_rect, label, accent, hovered, selected, is_inline, opacity)
-			var detail := str(entry.get("detail", "")).strip_edges()
-			if not detail.is_empty() and detail_rect.size.x > 0.0 and detail_rect.size.y > 0.0:
-				draw_multiline_string(font, detail_rect.position + Vector2(0.0, 9.0), detail, HORIZONTAL_ALIGNMENT_CENTER, detail_rect.size.x, 8, OBJECT_INFO_INLINE_ACTION_DETAIL_MAX_LINES, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.86 * opacity), TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
-	if reveal != Transform2D.IDENTITY:
-		_scale_canvas()
-	if current:
-		_draw_selected_info_badge_hover_text(font, opacity)
-
-
-func _draw_selected_info_badge_hover_text(font: Font, opacity: float) -> void:
-	var text := selected_info_badge_hover_text.strip_edges()
-	if text.is_empty():
-		return
-	var mouse_board_position := _local_to_board_position(selected_info_badge_hover_local_position)
-	var text_width := minf(176.0, maxf(58.0, _draw_text_width(text, font, 9) + 10.0))
-	var rect := Rect2(mouse_board_position + Vector2(10.0, 10.0), Vector2(text_width, 18.0))
-	if rect.end.x > room_board_size.x - 4.0:
-		rect.position.x = maxf(4.0, room_board_size.x - 4.0 - rect.size.x)
-	if rect.end.y > BOARD_SIZE.y - 4.0:
-		rect.position.y = maxf(4.0, mouse_board_position.y - rect.size.y - 10.0)
-	draw_rect(rect, Color(0.0, 0.0, 0.0, 0.90 * opacity))
-	draw_rect(rect, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.86 * opacity), false, 1.0)
-	draw_string(font, rect.position + Vector2(5.0, 12.5), _fit_draw_text(text, font, 9, rect.size.x - 10.0), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 10.0, 9, Color(C_WHITE, C_WHITE.a * opacity))
-
-
 func _update_info_card_animation(delta: float) -> void:
-	var info := _selected_object_info()
-	if info.is_empty():
-		object_info_reveal_elapsed = OBJECT_INFO_REVEAL_SECONDS
-		info_card_visual_rect = Rect2()
-		info_card_visual_object_id = ""
-		info_card_animating = false
-		return
-	var object_id := str(info.get("object_id", ""))
-	var target_rect: Rect2 = info.get("rect", Rect2())
-	if target_rect.size.x <= 0.0 or target_rect.size.y <= 0.0:
-		return
-	object_info_reveal_elapsed = minf(OBJECT_INFO_REVEAL_SECONDS, object_info_reveal_elapsed + delta)
-	var revealing := object_info_reveal_elapsed < OBJECT_INFO_REVEAL_SECONDS
-	if info_card_visual_object_id != object_id or info_card_visual_rect.size.x <= 0.0 or info_card_visual_rect.size.y <= 0.0:
-		info_card_visual_object_id = object_id
-		info_card_visual_rect = target_rect
-		info_card_animating = revealing
-		return
-	var weight := _camera_lerp_weight(delta, OBJECT_INFO_ANIMATION_SPEED)
-	info_card_visual_rect = _lerp_rect(info_card_visual_rect, target_rect, weight)
-	if _rect_nearly_equal(info_card_visual_rect, target_rect, OBJECT_INFO_RECT_SNAP_EPSILON):
-		info_card_visual_rect = target_rect
-		info_card_animating = revealing
-	else:
-		info_card_animating = true
-
-
-func _snap_info_card_to_target() -> void:
-	object_info_reveal_elapsed = OBJECT_INFO_REVEAL_SECONDS
-	var info := _selected_object_info()
-	if info.is_empty():
-		info_card_visual_rect = Rect2()
-		info_card_visual_object_id = ""
-		info_card_animating = false
-		return
-	info_card_visual_object_id = str(info.get("object_id", ""))
-	var rect_value: Variant = info.get("rect", Rect2())
-	info_card_visual_rect = rect_value if typeof(rect_value) == TYPE_RECT2 else Rect2()
-	info_card_animating = false
-
-
-func _animated_info_card_rect(info: Dictionary) -> Rect2:
-	var target_rect: Rect2 = info.get("rect", Rect2())
-	var object_id := str(info.get("object_id", ""))
-	if object_id.is_empty() or object_id != info_card_visual_object_id:
-		return target_rect
-	if info_card_visual_rect.size.x <= 0.0 or info_card_visual_rect.size.y <= 0.0:
-		return target_rect
-	return info_card_visual_rect
+	_info.advance(delta)
 
 
 func _object_info_reveal_opacity() -> float:
-	if reduce_motion:
-		return 1.0
-	return smoothstep(0.0, 1.0, object_info_reveal_elapsed / OBJECT_INFO_REVEAL_SECONDS)
-
-
-func _object_info_reveal_transform(info: Dictionary, card: Rect2) -> Transform2D:
-	var opacity := _object_info_reveal_opacity()
-	if opacity >= 1.0:
-		return Transform2D.IDENTITY
-	var object_rect: Rect2 = info.get("object_rect", Rect2())
-	var toward_object := (object_rect.get_center() - card.get_center()).limit_length(OBJECT_INFO_REVEAL_OFFSET)
-	return Transform2D(0.0, toward_object * (1.0 - opacity))
-
-
-func _lerp_rect(from_rect: Rect2, to_rect: Rect2, weight: float) -> Rect2:
-	return Rect2(
-		from_rect.position.lerp(to_rect.position, weight),
-		from_rect.size.lerp(to_rect.size, weight)
-	)
-
-
-func _rect_nearly_equal(a: Rect2, b: Rect2, epsilon: float) -> bool:
-	if a.position.distance_squared_to(b.position) > epsilon * epsilon:
-		return false
-	return a.size.distance_squared_to(b.size) <= epsilon * epsilon
+	return _info.reveal_opacity()
 
 
 func _draw_focus_dim_overlay() -> void:
@@ -5476,7 +5257,7 @@ func _draw_focus_dim_overlay() -> void:
 		return
 	var rect := _natural_model_rect_for_object(selected_object)
 	var glow_alpha := float(room_focus_strength.get(selected_object_id, 0.0)) * (0.14 + 0.025 * sin(flicker * 2.0))
-	var glow_color := RoomObjectGuide.tint(_object_info_is_actionable(selected_object), true, VisualStyleScript.high_contrast_enabled)
+	var glow_color := RoomObjectGuide.tint(_info.is_actionable(selected_object), true, VisualStyleScript.high_contrast_enabled)
 	_draw_prop_underlight(rect, glow_color, glow_alpha * 1.6)
 	_draw_prop_glints(rect, glow_color, glow_alpha)
 
@@ -5600,7 +5381,7 @@ func _rebuild_scene_object_cache() -> void:
 				and typeof(route_points_value) == TYPE_ARRAY and (route_points_value as Array).size() >= 2:
 			scene_has_live_actor_routes = true
 		AttributeBadgeRowScript.warm_cache(_array_view(object_data.get("attribute_badges", [])), 14)
-		_warm_object_info_layout_cache(object_data)
+		_info.warm_layout_cache(object_data)
 	_rebuild_room_marker_rects(active_scene_objects_cache)
 	_update_room_pointer_status()
 	_invalidate_developer_slot_derived_caches()
@@ -6342,17 +6123,6 @@ func _scene_object(object_id: String) -> Dictionary:
 	return {}
 
 
-func _warm_object_info_layout_cache(object_data: Dictionary) -> void:
-	var title := str(object_data.get("label", "")).strip_edges()
-	var lines := _object_info_lines(object_data)
-	if title.is_empty() and lines.is_empty():
-		return
-	var object_rect := _natural_model_rect_for_object(object_data)
-	if object_rect.size.x <= 0.0 or object_rect.size.y <= 0.0:
-		return
-	_object_info_rect(object_rect, title, lines, str(object_data.get("type", "item")), object_data)
-
-
 func _pit_boss_watch_snapshot() -> Dictionary:
 	if not uses_foundation_snapshot:
 		return {}
@@ -6376,79 +6146,19 @@ func _grand_casino_staffing_snapshot() -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
 
 
-func _selected_object_info_snapshot() -> Dictionary:
-	var info := _selected_object_info()
-	if info.is_empty():
-		return {"visible": false}
-	var object_data: Dictionary = info.get("object", {})
-	var expanded := bool(info.get("expanded", false))
-	var action_entries := _selected_info_action_entries_from_info(info)
-	var action_button_rect := _selected_info_action_button_rect_from_entries(action_entries)
-	var visual_rect := _animated_info_card_rect(info)
-	return {
-		"visible": true,
-		"object_id": str(info.get("object_id", "")),
-		"title": str(info.get("title", "")),
-		"lines": JsonCoerceScript._copy_array(info.get("lines", [])),
-		"expanded": expanded,
-		"interaction_available": _object_info_is_actionable(object_data),
-		"interaction_status": _object_info_interaction_status(object_data),
-		"interaction_icon": "action" if _object_info_is_actionable(object_data) else "view_only",
-		"rect": _rect_to_snapshot(info.get("rect", Rect2())),
-		"visual_rect": _rect_to_snapshot(_object_info_reveal_transform(info, visual_rect) * visual_rect),
-		"animating": info_card_animating,
-		"object_rect": _rect_to_snapshot(info.get("object_rect", Rect2())),
-		"visible_board_rect": _rect_to_snapshot(_visible_board_rect()),
-		"max_line_chars": maxi(OBJECT_INFO_MAX_CHARS, OBJECT_INFO_DESCRIPTION_MAX_CHARS),
-		"action_available": _selected_info_has_action_button(object_data),
-		"action_label": _selected_info_action_label(object_data),
-		"action_button_rect": _rect_to_snapshot(action_button_rect),
-		"actions": _selected_info_action_snapshot_list(action_entries),
-		"attribute_badges": JsonCoerceScript._copy_array(object_data.get("attribute_badges", [])) if expanded else [],
-		"badge_hit_entries": _selected_info_badge_snapshot_list(_selected_info_badge_entries_for_rect(object_data, visual_rect, visual_rect.position.y + OBJECT_INFO_BODY_Y)) if expanded else [],
-		"body_text_start_y": _selected_info_body_text_start_y(object_data, visual_rect, expanded),
-	}
-
-
 func _selected_object_info() -> Dictionary:
-	var object_id := selected_object_id
-	if object_id.is_empty():
-		return {}
-	var object_data := _scene_object(object_id)
-	if object_data.is_empty() or not _scene_object_cues_visible(object_data):
-		return {}
-	var title := str(object_data.get("label", "")).strip_edges()
-	var expanded := true
-	var lines := _object_info_lines(object_data)
-	if title.is_empty() and lines.is_empty():
-		return {}
-	var object_rect := _natural_model_rect_for_object(object_data)
-	return {
-		"object": object_data,
-		"object_id": object_id,
-		"title": title,
-		"lines": lines,
-		"expanded": expanded,
-		"rect": _object_info_rect(object_rect, title, lines, str(object_data.get("type", "item")), object_data, expanded),
-		"object_rect": object_rect,
-	}
+	return _info.selection()
 
 
 func _room_marker_kind(object_data: Dictionary) -> String:
 	if object_data.is_empty() or not bool(object_data.get("visible", true)) or bool(object_data.get("person_transit_active", false)):
 		return ""
-	if _object_info_is_actionable(object_data):
+	if _info.is_actionable(object_data):
 		return "action"
 	for field in ["description", "short_description", "identity_summary", "status_summary", "disabled_reason", "action_summary"]:
 		if not str(object_data.get(field, "")).strip_edges().is_empty():
 			return "readable"
 	return ""
-
-
-func _object_info_is_actionable(object_data: Dictionary) -> bool:
-	if object_data.has("guide_action"):
-		return not str(object_data.guide_action).is_empty()
-	return not str(_room_guide(object_data).hint).is_empty()
 
 
 func _room_guide(object_data: Dictionary) -> Dictionary:
@@ -6463,7 +6173,7 @@ func _room_guide(object_data: Dictionary) -> Dictionary:
 			if typeof(value) != TYPE_DICTIONARY:
 				continue
 			var action := value as Dictionary
-			if not host_enabled or not _selected_info_action_is_visible(action) or not bool(action.get("enabled", true)) or bool(action.get("disabled", false)):
+			if not host_enabled or not _info.action_is_visible(action) or not bool(action.get("enabled", true)) or bool(action.get("disabled", false)):
 				continue
 			var id := str(action.get("emit_object_id", action.get("id", "")))
 			if not id.is_empty():
@@ -6478,7 +6188,7 @@ func _room_guide(object_data: Dictionary) -> Dictionary:
 		if key.is_empty():
 			continue
 		var id := "room_action:%s:%s" % [str(object_data.get("id", "")).uri_encode(), key.uri_encode()]
-		if bool(descriptor.get("enabled", false)) and _selected_info_action_is_visible(action):
+		if bool(descriptor.get("enabled", false)) and _info.action_is_visible(action):
 			verbs[id] = str(descriptor.get("label", "")).strip_edges()
 			_consider_room_opportunity(guide, descriptor.get("record", {}), action, priorities, verbs[id])
 		else:
@@ -6493,7 +6203,7 @@ func _room_guide(object_data: Dictionary) -> Dictionary:
 			if not labels.has(label):
 				labels.append(label)
 		if labels.is_empty():
-			guide.hint = _selected_info_action_label(object_data)
+			guide.hint = _info.action_label(object_data)
 		elif labels.size() == 1:
 			guide.hint = labels[0]
 		else:
@@ -6501,7 +6211,7 @@ func _room_guide(object_data: Dictionary) -> Dictionary:
 		return guide
 	if host_enabled and _array_view(object_data.get("available_actions", [])).is_empty() and _array_view(object_data.get("inline_actions", [])).is_empty() and _array_view(object_data.get("scenario_sequence_actions", [])).is_empty():
 		if not str(object_data.get("confirm_action_id", "")).is_empty() or not object_data.has("available_actions"):
-			guide.hint = _selected_info_action_label(object_data)
+			guide.hint = _info.action_label(object_data)
 			_consider_room_opportunity(guide, object_data, {"id": object_data.get("confirm_action_id", "")}, priorities, guide.hint)
 	return guide
 
@@ -6518,165 +6228,6 @@ func _consider_room_opportunity(guide: Dictionary, record: Dictionary, action: D
 		guide.opportunity_hint = verb.left(1).to_upper() + verb.substr(1)
 		if id == "travel:leave" and action.get("id") == "open_map" and priorities.has("map_destination"):
 			guide.opportunity_hint = str(priorities.map_destination)
-
-
-func _object_info_interaction_status(object_data: Dictionary) -> String:
-	return "Interactive" if _object_info_is_actionable(object_data) else "View only"
-
-
-func _object_info_lines(object_data: Dictionary) -> Array:
-	var lines: Array = []
-	var object_type := str(object_data.get("type", "info"))
-	var max_chars := _object_info_line_chars(object_type)
-	var reason := str(object_data.get("disabled_reason", "")).strip_edges()
-	if not reason.is_empty() and not _object_info_is_actionable(object_data):
-		_append_wrapped_info_lines(lines, reason, max_chars, 2)
-	var identity := str(object_data.get("identity_summary", "")).strip_edges()
-	if not identity.is_empty():
-		_append_wrapped_info_lines(lines, identity, max_chars, 1)
-	var description := str(object_data.get("description", "")).strip_edges()
-	if description.is_empty():
-		description = _fallback_object_description(object_data)
-	if not description.is_empty():
-		_append_wrapped_info_lines(lines, description, max_chars, 2)
-	var status := str(object_data.get("status_summary", "")).strip_edges()
-	if not status.is_empty():
-		_append_wrapped_info_lines(lines, status, max_chars, 1)
-	var cost := str(object_data.get("cost_summary", "")).strip_edges()
-	if not cost.is_empty():
-		_append_wrapped_info_lines(lines, cost, max_chars, 1)
-	var addition_count := maxi(0, int(object_data.get("addition_count", 0)))
-	if addition_count > 0:
-		_append_wrapped_info_lines(lines, "+%d addition%s" % [addition_count, "" if addition_count == 1 else "s"], max_chars, 1)
-	var classification := str(object_data.get("classification_summary", "")).strip_edges()
-	if not classification.is_empty():
-		_append_wrapped_info_lines(lines, "Discovery: %s" % classification.capitalize(), max_chars, 1)
-	var risk := str(object_data.get("risk_summary", "")).strip_edges()
-	if not risk.is_empty():
-		_append_wrapped_info_lines(lines, "Risk: %s" % risk if not risk.begins_with("Risk:") else risk, max_chars, 3 if object_type == "game" else 1)
-	var action := str(object_data.get("action_summary", "")).strip_edges()
-	if str(object_data.get("interaction_type", object_type)) == "event" and action == description:
-		action = ""
-	if _object_info_is_actionable(object_data) and not action.is_empty():
-		_append_wrapped_info_lines(lines, action, max_chars, 1)
-	var capped: Array = []
-	for index in range(mini(lines.size(), OBJECT_INFO_MAX_LINES)):
-		capped.append(lines[index])
-	return capped
-
-
-func _fallback_object_description(object_data: Dictionary) -> String:
-	match str(object_data.get("type", "info")):
-		"game":
-			return "A playable table or machine."
-		"event":
-			return "Something is happening here."
-		"item":
-			return "Useful gear or a quick edge."
-		"drink":
-			return "A drink service."
-		"travel":
-			return "A route to another place."
-		"service":
-			return "A service counter."
-		"shopkeeper":
-			return "A merchant watching the counter."
-		"lender":
-			return "Fast cash with strings attached."
-		"character":
-			return "Someone waiting to talk."
-		_:
-			return str(object_data.get("action_summary", "")).strip_edges()
-
-
-func _player_facing_object_type(object_type: String) -> String:
-	match object_type:
-		"game":
-			return "Game"
-		"event":
-			return "Event"
-		"item":
-			return "Item"
-		"drink":
-			return "Drink"
-		"travel":
-			return "Travel"
-		"service":
-			return "Service"
-		"shopkeeper":
-			return "Shopkeeper"
-		"lender":
-			return "Lender"
-		"character":
-			return "Character"
-		"home_tenure":
-			return "Home"
-		"home_sleep":
-			return "Rest"
-		"home_console":
-			return "Practice"
-		"home_storage":
-			return "Storage"
-		"home_container":
-			return "Container"
-		"meta_bag":
-			return "Bag"
-		"meta_upgrade":
-			return "Upgrade"
-		"meta_trade_up":
-			return "Trade-Up"
-		"meta_pawn_counter":
-			return "Pawn"
-		_:
-			return "Info"
-
-
-func _fit_info_line(text: String, max_chars: int = OBJECT_INFO_MAX_CHARS) -> String:
-	var one_line := _compact_info_text(text)
-	while one_line.find("  ") != -1:
-		one_line = one_line.replace("  ", " ")
-	if one_line.length() <= max_chars:
-		return one_line
-	return one_line.left(max_chars).strip_edges()
-
-
-func _append_wrapped_info_lines(lines: Array, text: String, max_chars: int, max_lines: int) -> void:
-	var limit := mini(max_lines, OBJECT_INFO_MAX_LINES - lines.size())
-	if limit <= 0:
-		return
-	var key := "%d:%d:%s" % [max_chars, limit, text]
-	if not _wrapped_info_line_cache.has(key):
-		if _wrapped_info_line_cache.size() >= 256:
-			_wrapped_info_line_cache.clear()
-		_wrapped_info_line_cache[key] = _wrap_info_lines(text, max_chars, limit)
-	lines.append_array(_wrapped_info_line_cache[key])
-
-
-func _wrap_info_lines(text: String, max_chars: int, max_lines: int) -> Array[String]:
-	var lines: Array[String] = []
-	var compact := _compact_info_text(text)
-	while compact.find("  ") != -1:
-		compact = compact.replace("  ", " ")
-	var current := ""
-	for word in compact.split(" ", false):
-		var candidate := word if current.is_empty() else "%s %s" % [current, word]
-		if candidate.length() <= max_chars or current.is_empty():
-			current = _fit_info_line(candidate, max_chars)
-			continue
-		lines.append(current)
-		if lines.size() == max_lines:
-			return lines
-		current = _fit_info_line(word, max_chars)
-	if not current.is_empty():
-		lines.append(current)
-	return lines
-
-
-func _object_info_line_chars(object_type: String) -> int:
-	match object_type:
-		"item", "drink":
-			return OBJECT_INFO_ITEM_MAX_CHARS
-	return OBJECT_INFO_MAX_CHARS
 
 
 func _fit_draw_text(text: String, font: Font, font_size: int, max_width: float) -> String:
@@ -6717,434 +6268,6 @@ func _store_fit_draw_text(cache_key: String, value: String) -> void:
 	fit_draw_text_cache[cache_key] = value
 
 
-func _selected_info_has_action_button(object_data: Dictionary) -> bool:
-	if not _selected_info_inline_actions(object_data).is_empty():
-		return true
-	return _selected_info_has_single_action_button(object_data)
-
-
-func _selected_info_has_single_action_button(object_data: Dictionary) -> bool:
-	if selected_object_id.is_empty() or object_data.is_empty():
-		return false
-	if str(object_data.get("id", "")) != selected_object_id:
-		return false
-	var authored_actions := _array_view(object_data.get("available_actions", []))
-	var visible_actions := _selected_info_available_actions(object_data)
-	if not authored_actions.is_empty() and visible_actions.is_empty():
-		return false
-	if not str(object_data.get("confirm_action_id", "")).strip_edges().is_empty():
-		return true
-	return not visible_actions.is_empty()
-
-
-func _selected_info_action_is_visible(action_data: Dictionary) -> bool:
-	return bool(action_data.get("visible", true)) \
-		and bool(action_data.get("presentation_visible", true)) \
-		and not bool(action_data.get("hidden", false)) \
-		and not bool(action_data.get("hidden_only", false))
-
-
-func _selected_info_available_actions(object_data: Dictionary) -> Array:
-	var result: Array = []
-	for action_value in _array_view(object_data.get("available_actions", [])):
-		if typeof(action_value) != TYPE_DICTIONARY:
-			continue
-		var action_data: Dictionary = action_value
-		if _selected_info_action_is_visible(action_data):
-			result.append(action_data)
-	return result
-
-
-func _selected_info_inline_actions(object_data: Dictionary) -> Array:
-	if selected_object_id.is_empty() or object_data.is_empty():
-		return []
-	if str(object_data.get("id", "")) != selected_object_id:
-		return []
-	var actions := _array_view(object_data.get("inline_actions", [])).duplicate()
-	var has_attached_service := false
-	for descriptor_value in _array_view(object_data.get("attached_room_actions", [])):
-		var descriptor := descriptor_value as Dictionary
-		var record: Dictionary = descriptor.get("record", {})
-		var action: Dictionary = descriptor.get("action", {})
-		var is_service := str(record.get("object_type", "")) == "service" and str(action.get("id", "")) == "use_service_hook"
-		var is_redemption := str(action.get("id", "")) in ["redeem_pull_tab_winners", "redeem_scratch_winners"]
-		if not (is_service or is_redemption) or not _selected_info_action_is_visible(action):
-			continue
-		var key := str(descriptor.get("key", ""))
-		if key.is_empty():
-			continue
-		has_attached_service = true
-		var detail := str(record.get("action_summary", ""))
-		if is_service:
-			var service_details: Array[String] = []
-			for field in ["cost_summary", "effect_summary", "status_summary"]:
-				var value := str(record.get(field, "")).strip_edges()
-				if not value.is_empty():
-					service_details.append(value)
-			if not bool(descriptor.get("enabled", false)):
-				var reason := str(descriptor.get("disabled_reason", "")).strip_edges()
-				if not reason.is_empty():
-					service_details.append(reason)
-			detail = "\n".join(service_details)
-		actions.append({
-			"label": str(record.get("label", descriptor.get("label", "Use"))) if is_service else str(descriptor.get("label", "Cash In Tickets")),
-			"enabled": bool(descriptor.get("enabled", false)),
-			"disabled": not bool(descriptor.get("enabled", false)),
-			"host_independent_service": true,
-			"text": detail,
-			"emit_object_id": "room_action:%s:%s" % [str(object_data.get("id", "")).uri_encode(), key.uri_encode()],
-		})
-	if has_attached_service:
-		var own_actions := _selected_info_available_actions(object_data)
-		if not own_actions.is_empty():
-			actions.append({"label": str((own_actions[0] as Dictionary).get("label", "Talk")), "emit_object_id": str(object_data.get("id", "")), "enabled": bool(object_data.get("enabled", true))})
-	var result: Array = []
-	for action in actions:
-		if typeof(action) != TYPE_DICTIONARY:
-			continue
-		var action_data: Dictionary = action
-		if not _selected_info_action_is_visible(action_data):
-			continue
-		var label := str(action_data.get("label", "")).strip_edges()
-		var emit_object_id := str(action_data.get("emit_object_id", action_data.get("id", ""))).strip_edges()
-		if label.is_empty() or emit_object_id.is_empty():
-			continue
-		result.append(action_data)
-		if result.size() >= OBJECT_INFO_INLINE_ACTION_MAX:
-			break
-	return result
-
-
-func _selected_info_action_area_height(object_data: Dictionary, content_width: float = OBJECT_INFO_WIDTH - OBJECT_INFO_PADDING_X * 2.0) -> float:
-	var inline_actions := _selected_info_inline_actions(object_data)
-	if not inline_actions.is_empty():
-		var height := 0.0
-		for action_value in inline_actions:
-			if typeof(action_value) != TYPE_DICTIONARY:
-				continue
-			if height > 0.0:
-				height += OBJECT_INFO_INLINE_ACTION_GAP
-			height += _selected_info_inline_action_height()
-			height += _selected_info_inline_action_detail_height(action_value as Dictionary, content_width)
-		return height
-	if _selected_info_has_single_action_button(object_data):
-		return _selected_info_action_height()
-	return 0.0
-
-
-func _selected_info_inline_action_detail_height(action_data: Dictionary, content_width: float) -> float:
-	var detail := _selected_info_inline_action_detail(action_data)
-	if detail.is_empty() or content_width <= 0.0:
-		return 0.0
-	var font := get_theme_default_font()
-	if font == null:
-		var approximate_chars_per_line := maxi(1, int(floor(content_width / 4.7)))
-		return float(clampi(int(ceil(float(detail.length()) / float(approximate_chars_per_line))), 1, OBJECT_INFO_INLINE_ACTION_DETAIL_MAX_LINES)) * OBJECT_INFO_INLINE_ACTION_DETAIL_LINE_HEIGHT
-	var measured := font.get_multiline_string_size(detail, HORIZONTAL_ALIGNMENT_CENTER, content_width, 8, OBJECT_INFO_INLINE_ACTION_DETAIL_MAX_LINES, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
-	return maxf(OBJECT_INFO_INLINE_ACTION_DETAIL_HEIGHT, ceilf(measured.y))
-
-
-func _selected_info_action_height() -> float:
-	return SmallScreenPolicyScript.ENVIRONMENT_ACTION_HEIGHT if small_screen_mode else OBJECT_INFO_ACTION_HEIGHT
-
-
-func _selected_info_inline_action_height() -> float:
-	return SmallScreenPolicyScript.ENVIRONMENT_INLINE_ACTION_HEIGHT if small_screen_mode else OBJECT_INFO_INLINE_ACTION_HEIGHT
-
-
-func _selected_info_action_label(object_data: Dictionary) -> String:
-	if object_data.is_empty():
-		return ""
-	var inline_actions := _selected_info_inline_actions(object_data)
-	if not inline_actions.is_empty() and typeof(inline_actions[0]) == TYPE_DICTIONARY:
-		return str((inline_actions[0] as Dictionary).get("label", "")).strip_edges().capitalize()
-	var action_id := str(object_data.get("confirm_action_id", "")).strip_edges()
-	var actions := _selected_info_available_actions(object_data)
-	var label := ""
-	if not actions.is_empty() and typeof(actions[0]) == TYPE_DICTIONARY:
-		label = str((actions[0] as Dictionary).get("label", "")).strip_edges()
-		if action_id.is_empty():
-			action_id = str((actions[0] as Dictionary).get("id", "")).strip_edges()
-	if label.begins_with("Double-click to "):
-		label = label.replace("Double-click to ", "")
-	if label == "Double-click this machine to enter":
-		label = "Enter"
-	match action_id:
-		"enter_game":
-			label = "Enter"
-		"buy_item":
-			var action_summary := str(object_data.get("action_summary", "")).strip_edges().to_lower()
-			label = "Pick up" if label.to_lower().contains("pickup") or action_summary.contains("pickup") else "Buy"
-		"talk_shopkeeper":
-			label = "Talk"
-		"confirm_travel", "select_travel":
-			label = "Travel"
-	if label.is_empty():
-		match str(object_data.get("type", "info")):
-			"game":
-				label = "Enter"
-			"event":
-				label = "Respond"
-			"item":
-				label = "Buy"
-			"travel":
-				label = "Travel"
-			"shopkeeper":
-				label = "Talk"
-			"service", "lender", "drink":
-				label = "Use"
-			_:
-				label = "Select"
-	return label.capitalize()
-
-
-func _selected_info_single_action_enabled(object_data: Dictionary) -> bool:
-	if object_data.is_empty() or bool(object_data.get("disabled", false)) or not bool(object_data.get("enabled", true)):
-		return false
-	var actions := _array_view(object_data.get("available_actions", []))
-	if not actions.is_empty() and typeof(actions[0]) == TYPE_DICTIONARY:
-		var action := actions[0] as Dictionary
-		return bool(action.get("enabled", true)) and not bool(action.get("disabled", false))
-	return not str(object_data.get("confirm_action_id", "")).strip_edges().is_empty()
-
-
-func _selected_info_action_button_rect() -> Rect2:
-	var info := _selected_object_info()
-	if info.is_empty():
-		return Rect2()
-	return _selected_info_action_button_rect_from_entries(_selected_info_action_entries_for_rect(info, _animated_info_card_rect(info)))
-
-
-func _selected_info_action_button_rect_from_entries(entries: Array) -> Rect2:
-	if entries.is_empty() or typeof(entries[0]) != TYPE_DICTIONARY:
-		return Rect2()
-	var entry: Dictionary = entries[0]
-	return entry.get("button_rect", Rect2())
-
-
-func _selected_info_action_entries_from_info(info: Dictionary) -> Array:
-	if info.is_empty():
-		return []
-	var rect_value: Variant = info.get("rect", Rect2())
-	var card: Rect2 = rect_value if typeof(rect_value) == TYPE_RECT2 else Rect2()
-	return _selected_info_action_entries_for_rect(info, card)
-
-
-func _selected_info_action_entries_for_rect(info: Dictionary, card: Rect2) -> Array:
-	if info.is_empty():
-		return []
-	var object_data: Dictionary = info.get("object", {})
-	if not _selected_info_has_action_button(object_data):
-		return []
-	if card.size.x <= 0.0 or card.size.y <= 0.0:
-		return []
-	var width := card.size.x - OBJECT_INFO_PADDING_X * 2.0
-	if width <= 0.0:
-		return []
-	var left := card.position.x + OBJECT_INFO_PADDING_X
-	var entries: Array = []
-	var inline_actions := _selected_info_inline_actions(object_data)
-	if not inline_actions.is_empty():
-		var area_height := _selected_info_action_area_height(object_data, width)
-		var y := card.end.y - OBJECT_INFO_BOTTOM_PADDING - area_height
-		for action in inline_actions:
-			if typeof(action) != TYPE_DICTIONARY:
-				continue
-			var action_data: Dictionary = action
-			var button_height := _selected_info_inline_action_height()
-			var button_rect := Rect2(Vector2(left, y), Vector2(width, button_height))
-			var detail := _selected_info_inline_action_detail(action_data)
-			var detail_height := _selected_info_inline_action_detail_height(action_data, width)
-			var detail_rect := Rect2(Vector2(left, button_rect.end.y), Vector2(width, detail_height))
-			entries.append({
-				"inline": true,
-				"label": str(action_data.get("label", "")),
-				"detail": detail,
-				"emit_object_id": str(action_data.get("emit_object_id", action_data.get("id", ""))),
-				"button_rect": button_rect,
-				"detail_rect": detail_rect,
-				"selected": entries.size() == selected_info_action_index,
-				"input_action": str(action_data.get("input_action", "")),
-				"enabled": (bool(action_data.get("host_independent_service", false))
-					or not bool(object_data.get("disabled", false)) and bool(object_data.get("enabled", true)))
-					and not bool(action_data.get("disabled", false))
-					and bool(action_data.get("enabled", true)),
-			})
-			y += button_height + detail_height + OBJECT_INFO_INLINE_ACTION_GAP
-		return entries
-	if _selected_info_has_single_action_button(object_data):
-		var action_height := _selected_info_action_height()
-		var available_actions := _selected_info_available_actions(object_data)
-		var first_action: Dictionary = {}
-		if not available_actions.is_empty() and typeof(available_actions[0]) == TYPE_DICTIONARY:
-			first_action = available_actions[0]
-		var single_enabled := _selected_info_single_action_enabled(object_data) \
-			and not bool(object_data.get("disabled", false)) \
-			and bool(object_data.get("enabled", true)) \
-			and not bool(first_action.get("disabled", false)) \
-			and bool(first_action.get("enabled", true)) \
-			and not str(object_data.get("confirm_action_id", "")).strip_edges().is_empty()
-		entries.append({
-			"inline": false,
-			"label": _selected_info_action_label(object_data),
-			"detail": "",
-			"emit_object_id": "",
-			"button_rect": Rect2(
-				card.position + Vector2(OBJECT_INFO_PADDING_X, card.size.y - OBJECT_INFO_BOTTOM_PADDING - action_height),
-				Vector2(width, action_height)
-			),
-			"detail_rect": Rect2(),
-			"selected": false,
-			"enabled": single_enabled,
-		})
-	return entries
-
-
-func _selected_info_inline_action_detail(action_data: Dictionary) -> String:
-	return str(action_data.get("text", "")).strip_edges()
-
-
-func _selected_info_action_snapshot_list(entries: Array) -> Array:
-	var snapshots: Array = []
-	for entry in entries:
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var action_entry: Dictionary = entry
-		snapshots.append({
-			"label": str(action_entry.get("label", "")),
-			"detail": str(action_entry.get("detail", "")),
-			"emit_object_id": str(action_entry.get("emit_object_id", "")),
-			"button_rect": _rect_to_snapshot(action_entry.get("button_rect", Rect2())),
-			"detail_rect": _rect_to_snapshot(action_entry.get("detail_rect", Rect2())),
-			"inline": bool(action_entry.get("inline", false)),
-			"selected": bool(action_entry.get("selected", false)),
-			"enabled": bool(action_entry.get("enabled", false)),
-		})
-	return snapshots
-
-
-func _selected_info_badge_entries_for_rect(object_data: Dictionary, card: Rect2, y: float) -> Array:
-	var badges := _array_view(object_data.get("attribute_badges", []))
-	if badges.is_empty() or card.size.x <= 0.0:
-		return []
-	return AttributeBadgeRowScript.canvas_hit_entries(
-		badges,
-		Vector2(card.position.x + OBJECT_INFO_PADDING_X, y - OBJECT_INFO_BADGE_RAISE),
-		card.size.x - OBJECT_INFO_PADDING_X * 2.0,
-		16
-	)
-
-
-func _selected_info_badge_snapshot_list(entries: Array) -> Array:
-	var snapshots: Array = []
-	for entry_value in entries:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = entry_value
-		snapshots.append({
-			"rect": _rect_to_snapshot(entry.get("rect", Rect2())),
-			"tooltip": str(entry.get("tooltip", "")),
-		})
-	return snapshots
-
-
-func _selected_info_body_text_start_y(object_data: Dictionary, card: Rect2, include_badges: bool = true) -> float:
-	var y := card.position.y + OBJECT_INFO_BODY_Y
-	if include_badges and not _array_view(object_data.get("attribute_badges", [])).is_empty():
-		var entries := _selected_info_badge_entries_for_rect(object_data, card, y)
-		if not entries.is_empty() and typeof(entries[0]) == TYPE_DICTIONARY:
-			var first_entry: Dictionary = entries[0]
-			var rect: Rect2 = first_entry.get("rect", Rect2())
-			y += rect.size.y + 4.0
-	return y
-
-
-func _selected_info_action_entry_at_local_position(local_position: Vector2) -> Dictionary:
-	var info := _selected_object_info()
-	if info.is_empty():
-		return {}
-	var visual_info := info.duplicate(false)
-	visual_info["rect"] = _animated_info_card_rect(info)
-	var card: Rect2 = visual_info["rect"]
-	var board_position := _object_info_reveal_transform(info, card).affine_inverse() * _local_to_board_position(local_position)
-	for entry in _selected_info_action_entries_from_info(visual_info):
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var action_entry: Dictionary = entry
-		var button_rect: Rect2 = action_entry.get("button_rect", Rect2())
-		if button_rect.has_point(board_position):
-			return action_entry
-	return {}
-
-
-func _selected_info_action_button_at_local_position(local_position: Vector2) -> bool:
-	return not _selected_info_action_entry_at_local_position(local_position).is_empty()
-
-
-func _selected_info_badge_tooltip_at_local_position(local_position: Vector2) -> String:
-	if selected_info_badge_hit_entries.is_empty():
-		return ""
-	var board_position := _local_to_board_position(local_position)
-	for entry_value in selected_info_badge_hit_entries:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = entry_value
-		var rect: Rect2 = entry.get("rect", Rect2())
-		if rect.has_point(board_position):
-			return str(entry.get("tooltip", "")).strip_edges()
-	return ""
-
-
-func _activate_selected_info_action_at_local_position(local_position: Vector2) -> bool:
-	var action_entry := _selected_info_action_entry_at_local_position(local_position)
-	if action_entry.is_empty() or not bool(action_entry.get("enabled", false)):
-		return false
-	var info := _selected_object_info()
-	var object_id := str(info.get("object_id", selected_object_id))
-	if object_id.is_empty():
-		return false
-	set_selected_object(object_id)
-	object_focused.emit(object_id)
-	var emit_object_id := str(action_entry.get("emit_object_id", "")).strip_edges()
-	object_activated.emit(emit_object_id if not emit_object_id.is_empty() else object_id)
-	return true
-
-
-func _activate_selected_info_action_by_index() -> bool:
-	var entries := _selected_info_action_entries_from_info(_selected_object_info())
-	if entries.is_empty():
-		return false
-	selected_info_action_index = clampi(selected_info_action_index, 0, entries.size() - 1)
-	return _activate_selected_info_action_entry(entries[selected_info_action_index])
-
-
-func _activate_selected_info_action_for_authored_input(event: InputEvent) -> bool:
-	var entries := _selected_info_action_entries_from_info(_selected_object_info())
-	for index in range(entries.size()):
-		var entry := _copy_dictionary(entries[index])
-		var input_action := str(entry.get("input_action", "")).strip_edges()
-		if input_action.is_empty() or not InputMap.has_action(input_action):
-			continue
-		if event.is_action_pressed(input_action):
-			selected_info_action_index = index
-			return _activate_selected_info_action_entry(entry)
-	return false
-
-
-func _activate_selected_info_action_entry(action_entry: Dictionary) -> bool:
-	if action_entry.is_empty() or not bool(action_entry.get("enabled", false)):
-		return false
-	var info := _selected_object_info()
-	var object_id := str(info.get("object_id", selected_object_id))
-	if object_id.is_empty():
-		return false
-	set_selected_object(object_id)
-	object_focused.emit(object_id)
-	var emit_object_id := str(action_entry.get("emit_object_id", "")).strip_edges()
-	object_activated.emit(emit_object_id if not emit_object_id.is_empty() else object_id)
-	return true
-
-
 func keyboard_reachable_object_ids() -> Array:
 	var ids: Array = []
 	var candidates: Array = []
@@ -7179,150 +6302,6 @@ func _cycle_interactive_object(direction: int) -> bool:
 	return true
 
 
-func _compact_info_text(text: String) -> String:
-	if compact_info_text_cache.has(text):
-		return compact_info_text_cache[text]
-	var compact := text.replace("\n", " ").replace("\t", " ").strip_edges()
-	for phrase: String in INFO_PHRASE_REPLACEMENTS:
-		compact = compact.replace(phrase, INFO_PHRASE_REPLACEMENTS[phrase])
-	compact = INFO_TEXT_REPLACEMENTS.get(compact, compact)
-	if compact_info_text_cache.size() >= INFO_TEXT_CACHE_LIMIT:
-		compact_info_text_cache.erase(compact_info_text_cache.keys()[0])
-	compact_info_text_cache[text] = compact
-	return compact
-
-
-func _object_info_rect(object_rect: Rect2, title: String, lines: Array, object_type: String, object_data: Dictionary = {}, include_details: bool = true) -> Rect2:
-	var visible_rect := _visible_board_rect().grow(-OBJECT_LAYOUT_MARGIN)
-	if visible_rect.size.x <= 0.0 or visible_rect.size.y <= 0.0:
-		visible_rect = Rect2(Vector2(OBJECT_LAYOUT_MARGIN, OBJECT_LAYOUT_MARGIN), room_board_size - Vector2(OBJECT_LAYOUT_MARGIN * 2.0, OBJECT_LAYOUT_MARGIN * 2.0))
-	var card_size := _object_info_size(title, lines, object_type, visible_rect, object_data, include_details)
-	return _object_info_rect_for_visible(object_rect, card_size, visible_rect)
-
-
-func _object_info_rect_for_visible(object_rect: Rect2, card_size: Vector2, visible_rect: Rect2) -> Rect2:
-	var candidates := _object_info_candidate_rects(object_rect, card_size, visible_rect)
-	var exclusion_rect := object_rect.grow(OBJECT_INFO_GAP)
-	var best_rect := Rect2(visible_rect.position, card_size)
-	var best_score := INF
-	for index in range(candidates.size()):
-		var candidate: Rect2 = candidates[index]
-		var overlap_area := _rect_overlap_area(candidate, exclusion_rect)
-		var center_delta := candidate.get_center().distance_squared_to(object_rect.get_center()) * 0.001
-		var score := overlap_area * 1000000.0 + center_delta + float(index) * 0.01
-		if score < best_score:
-			best_score = score
-			best_rect = candidate
-		if overlap_area <= 0.01:
-			return candidate
-	return best_rect
-
-
-func _object_info_candidate_rects(object_rect: Rect2, card_size: Vector2, visible_rect: Rect2) -> Array:
-	var center_y := object_rect.position.y + object_rect.size.y * 0.5 - card_size.y * 0.5
-	var center_x := object_rect.position.x + object_rect.size.x * 0.5 - card_size.x * 0.5
-	var right_x := object_rect.end.x + OBJECT_INFO_GAP
-	var left_x := object_rect.position.x - OBJECT_INFO_GAP - card_size.x
-	var above_y := object_rect.position.y - OBJECT_INFO_GAP - card_size.y
-	var below_y := object_rect.end.y + OBJECT_INFO_GAP
-	var raw_positions := [
-		Vector2(right_x, center_y),
-		Vector2(left_x, center_y),
-		Vector2(center_x, above_y),
-		Vector2(center_x, below_y),
-		Vector2(right_x, visible_rect.position.y),
-		Vector2(right_x, visible_rect.end.y - card_size.y),
-		Vector2(left_x, visible_rect.position.y),
-		Vector2(left_x, visible_rect.end.y - card_size.y),
-		Vector2(visible_rect.position.x, above_y),
-		Vector2(visible_rect.end.x - card_size.x, above_y),
-		Vector2(visible_rect.position.x, below_y),
-		Vector2(visible_rect.end.x - card_size.x, below_y),
-	]
-	var candidates: Array = []
-	for position in raw_positions:
-		_append_unique_info_rect(candidates, _clamp_rect_to_visible(Rect2(position, card_size), visible_rect))
-	if candidates.is_empty():
-		candidates.append(Rect2(visible_rect.position, card_size))
-	return candidates
-
-
-func _append_unique_info_rect(candidates: Array, rect: Rect2) -> void:
-	for existing in candidates:
-		if typeof(existing) == TYPE_RECT2 and (existing as Rect2).position.distance_squared_to(rect.position) < 0.01:
-			return
-	candidates.append(rect)
-
-
-func _object_info_size(title: String, lines: Array, object_type: String, visible_rect: Rect2, object_data: Dictionary = {}, include_details: bool = true) -> Vector2:
-	var max_width := minf(_object_info_width(object_type), visible_rect.size.x)
-	var min_width := minf(OBJECT_INFO_MIN_WIDTH, max_width)
-	var font := get_theme_default_font()
-	var type_text := _player_facing_object_type(object_type)
-	var title_text := title.strip_edges()
-	if title_text.is_empty():
-		title_text = type_text
-	var content_width := _object_info_header_width(title_text, type_text, font)
-	for line in lines:
-		content_width = maxf(content_width, _draw_text_width(str(line), font, 9) + OBJECT_INFO_PADDING_X * 2.0)
-	if include_details:
-		content_width = maxf(content_width, _object_info_action_content_width(object_data, font))
-	if lines.is_empty():
-		content_width = maxf(content_width, min_width)
-	var badge_height := _object_info_badge_height(object_data) if include_details else 0.0
-	if badge_height > 0.0:
-		content_width = maxf(content_width, _object_info_badge_width(object_data))
-	var width := clampf(ceilf(content_width), min_width, max_width)
-	var line_count := maxi(1, lines.size())
-	var height := maxf(OBJECT_INFO_MIN_HEIGHT, OBJECT_INFO_BODY_Y + badge_height + float(line_count) * OBJECT_INFO_LINE_HEIGHT + OBJECT_INFO_BOTTOM_PADDING)
-	var action_area_height := _selected_info_action_area_height(object_data, width - OBJECT_INFO_PADDING_X * 2.0) if include_details else 0.0
-	if action_area_height > 0.0:
-		height += OBJECT_INFO_ACTION_GAP + action_area_height
-	height = minf(ceilf(height), visible_rect.size.y)
-	return Vector2(width, height)
-
-
-func _object_info_badge_height(object_data: Dictionary) -> float:
-	return 28.0 if not _array_view(object_data.get("attribute_badges", [])).is_empty() else 0.0
-
-
-func _object_info_badge_width(object_data: Dictionary) -> float:
-	var badge_count := _array_view(object_data.get("attribute_badges", [])).size()
-	if badge_count <= 0:
-		return 0.0
-	return float(badge_count) * 30.0 + OBJECT_INFO_PADDING_X * 2.0
-
-
-func _object_info_action_content_width(object_data: Dictionary, font: Font) -> float:
-	var content_width := 0.0
-	var inline_actions := _selected_info_inline_actions(object_data)
-	if not inline_actions.is_empty():
-		for action_value in inline_actions:
-			if typeof(action_value) != TYPE_DICTIONARY:
-				continue
-			var action_data: Dictionary = action_value
-			content_width = maxf(content_width, _draw_text_width(str(action_data.get("label", "")), font, 11) + 20.0)
-			var detail := _selected_info_inline_action_detail(action_data)
-			if not detail.is_empty():
-				content_width = maxf(content_width, _draw_text_width(detail, font, 8) + OBJECT_INFO_PADDING_X * 2.0)
-	elif _selected_info_has_single_action_button(object_data):
-		content_width = _draw_text_width(_selected_info_action_label(object_data), font, 9) + 20.0
-	return content_width
-
-
-func _object_info_header_width(title: String, type_text: String, font: Font) -> float:
-	return _draw_text_width(title, font, 11) \
-		+ _object_info_type_width(type_text, font) \
-		+ OBJECT_INFO_PADDING_X * 2.0 \
-		+ RoomObjectGuide.INFO_TYPE_GAP \
-		+ RoomObjectGuide.INFO_STATUS_SIZE \
-		+ RoomObjectGuide.INFO_STATUS_GAP
-
-
-func _object_info_type_width(type_text: String, font: Font) -> float:
-	return maxf(42.0, _draw_text_width(type_text, font, 8) + 4.0)
-
-
 func _draw_text_width(text: String, font: Font, font_size: int) -> float:
 	if font == null or text.is_empty():
 		return float(text.length()) * float(font_size) * 0.58
@@ -7347,13 +6326,6 @@ func _rect_overlap_area(a: Rect2, b: Rect2) -> float:
 		return 0.0
 	var intersection := a.intersection(b)
 	return maxf(0.0, intersection.size.x) * maxf(0.0, intersection.size.y)
-
-
-func _object_info_width(object_type: String) -> float:
-	match object_type:
-		"item", "drink":
-			return OBJECT_INFO_ITEM_WIDTH
-	return OBJECT_INFO_WIDTH
 
 
 func _visible_board_rect() -> Rect2:
@@ -7541,9 +6513,9 @@ func _focus_composition_local_rect_for_camera(object_data: Dictionary, object_re
 	var usable_rect := _usable_info_visible_rect(visible_rect)
 	var object_type := str(object_data.get("type", "item"))
 	var title := str(object_data.get("label", "")).strip_edges()
-	var lines := _object_info_lines(object_data)
-	var card_size := _object_info_size(title, lines, object_type, usable_rect, object_data)
-	var card_rect := _object_info_rect_for_visible(object_rect, card_size, usable_rect)
+	var lines := _info.body_lines(object_data)
+	var card_size := _info.measure(title, lines, object_type, usable_rect, object_data)
+	var card_rect := _info.rect_for_visible(object_rect, card_size, usable_rect)
 	var card_local_rect := Rect2(base_offset + camera_offset_value + card_rect.position * scale, card_rect.size * scale)
 	return object_local_rect.merge(card_local_rect)
 
@@ -7553,10 +6525,10 @@ func _camera_offset_with_info_clearance(object_data: Dictionary, object_rect: Re
 	var fallback_usable := _usable_info_visible_rect(fallback_visible)
 	var object_type := str(object_data.get("type", "item"))
 	var title := str(object_data.get("label", "")).strip_edges()
-	var lines := _object_info_lines(object_data)
-	var card_size := _object_info_size(title, lines, object_type, fallback_usable, object_data)
-	var fallback_card := _object_info_rect_for_visible(object_rect, card_size, fallback_usable)
-	if _rect_overlap_area(fallback_card, object_rect.grow(OBJECT_INFO_GAP)) <= 0.01:
+	var lines := _info.body_lines(object_data)
+	var card_size := _info.measure(title, lines, object_type, fallback_usable, object_data)
+	var fallback_card := _info.rect_for_visible(object_rect, card_size, fallback_usable)
+	if _rect_overlap_area(fallback_card, object_rect.grow(ObjectInfoCard.GAP)) <= 0.01:
 		return fallback_offset
 	var visible_size := _raw_visible_board_size_for_zoom(zoom)
 	if visible_size.x <= 0.0 or visible_size.y <= 0.0:
@@ -7565,10 +6537,10 @@ func _camera_offset_with_info_clearance(object_data: Dictionary, object_rect: Re
 	var max_visible_x := maxf(0.0, board_size.x - visible_size.x)
 	var max_visible_y := maxf(0.0, board_size.y - visible_size.y)
 	var fallback_position := fallback_visible.position
-	var right_fit_x := object_rect.end.x + OBJECT_INFO_GAP + card_size.x - visible_size.x + OBJECT_LAYOUT_MARGIN
-	var left_fit_x := object_rect.position.x - OBJECT_INFO_GAP - card_size.x - OBJECT_LAYOUT_MARGIN
-	var above_fit_y := object_rect.position.y - OBJECT_INFO_GAP - card_size.y - OBJECT_LAYOUT_MARGIN
-	var below_fit_y := object_rect.end.y + OBJECT_INFO_GAP + card_size.y - visible_size.y + OBJECT_LAYOUT_MARGIN
+	var right_fit_x := object_rect.end.x + ObjectInfoCard.GAP + card_size.x - visible_size.x + OBJECT_LAYOUT_MARGIN
+	var left_fit_x := object_rect.position.x - ObjectInfoCard.GAP - card_size.x - OBJECT_LAYOUT_MARGIN
+	var above_fit_y := object_rect.position.y - ObjectInfoCard.GAP - card_size.y - OBJECT_LAYOUT_MARGIN
+	var below_fit_y := object_rect.end.y + ObjectInfoCard.GAP + card_size.y - visible_size.y + OBJECT_LAYOUT_MARGIN
 	var candidate_positions := [
 		Vector2(right_fit_x, fallback_position.y),
 		Vector2(left_fit_x, fallback_position.y),
@@ -7589,8 +6561,8 @@ func _camera_offset_with_info_clearance(object_data: Dictionary, object_rect: Re
 		)
 		var visible_rect := Rect2(visible_position, visible_size).intersection(Rect2(Vector2.ZERO, board_size))
 		var usable_rect := _usable_info_visible_rect(visible_rect)
-		var candidate_card := _object_info_rect_for_visible(object_rect, card_size, usable_rect)
-		var overlap_area := _rect_overlap_area(candidate_card, object_rect.grow(OBJECT_INFO_GAP))
+		var candidate_card := _info.rect_for_visible(object_rect, card_size, usable_rect)
+		var overlap_area := _rect_overlap_area(candidate_card, object_rect.grow(ObjectInfoCard.GAP))
 		var movement_cost := visible_position.distance_squared_to(fallback_position) * 0.01
 		var score := overlap_area * 1000000.0 + movement_cost
 		if score < best_score:
@@ -7648,7 +6620,7 @@ func _set_hovered_object(object_id: String) -> void:
 
 func _update_room_pointer_status() -> void:
 	var hovered_object := _scene_object(hovered_object_id)
-	var enabled_hover := _object_info_is_actionable(hovered_object)
+	var enabled_hover := _info.is_actionable(hovered_object)
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if enabled_hover else Control.CURSOR_ARROW
 	_update_object_label_accessibility()
 
@@ -7783,7 +6755,7 @@ func global_rect_for_normalized_board_rect(value: Variant) -> Rect2:
 func global_rect_for_selected_object_action(object_id: String) -> Rect2:
 	if selected_object_id != object_id:
 		return Rect2()
-	var action_rect := _selected_info_action_button_rect()
+	var action_rect := _info.primary_action_rect()
 	if not action_rect.has_area():
 		return Rect2()
 	return _local_rect_to_global_rect(_board_rect_to_local_rect(action_rect))
@@ -7814,9 +6786,9 @@ func _update_drunk_distortion_protected_rects() -> void:
 	var protected_rects: Array = []
 	var selected_info := _selected_object_info()
 	if not selected_info.is_empty():
-		var card_rect := _animated_info_card_rect(selected_info)
+		var card_rect := _info.animated_rect(selected_info)
 		if card_rect.size.x > 0.0 and card_rect.size.y > 0.0:
-			var visible_card := _object_info_reveal_transform(selected_info, card_rect) * card_rect
+			var visible_card := _info.reveal_transform(selected_info, card_rect) * card_rect
 			protected_rects.append(_board_rect_to_local_rect(visible_card.grow(4.0)))
 	for object_data in _active_scene_objects():
 		if typeof(object_data) != TYPE_DICTIONARY:
