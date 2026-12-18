@@ -69,8 +69,8 @@ func restore(snapshot: Dictionary) -> void:
 	app.popup_choices.restore_pending(snapshot["popup"])
 	app.wager_gate.pending = snapshot["pending_wager"]
 	_restore_transition(snapshot["transition"])
-	app.surface_refresh.restore_pending(snapshot["refresh"])
 	_restore_clock(snapshot["clock"])
+	app.surface_refresh.restore_pending(snapshot["refresh"])
 	app.autosaves.restore_pending(snapshot["autosave"])
 	app._room_catalog_publication = snapshot["publication"].duplicate(true)
 	app.interactable_object_catalog_cache = snapshot["catalog"].duplicate(true)
