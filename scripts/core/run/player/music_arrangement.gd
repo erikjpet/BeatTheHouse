@@ -3,26 +3,42 @@ extends RefCounted
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
-static func ensure_arrangement_state(run: RunState, track_id: String, recipe_id: String, first_section: String = "A") -> Dictionary:
+static func begin_visit(run: RunState) -> void:
+	run.music_arrangement_state = _initial_state(run._event_cadence_visit_key(run.current_environment))
+	run.music_tempo_state = {}
+	run.music_choreography_state = {}
+
+
+static func _initial_state(visit_id: String, track_id: String = "", recipe_id: String = "", first_section: String = "A") -> Dictionary:
+	var section := first_section.strip_edges().to_upper()
+	return {
+		"visit_id": visit_id,
+		"track_id": track_id,
+		"recipe_id": recipe_id,
+		"cursor": 0,
+		"harmonic_section": section if not section.is_empty() else "A",
+		"last_phrase_event_index": -1,
+		"last_phrase_event_token": "",
+		"phrase_slot": 0,
+		"section_history": [],
+		"selected_variant_ids": {},
+		"role_epochs": {},
+		"selected_role_epochs": {},
+	}
+
+
+static func _current_state(run: RunState, track_id: String, recipe_id: String, first_section: String) -> Dictionary:
 	var visit_id := run._event_cadence_visit_key(run.current_environment)
-	if str(run.music_arrangement_state.get("visit_id", "")) != visit_id \
-		or str(run.music_arrangement_state.get("track_id", "")) != track_id \
-		or str(run.music_arrangement_state.get("recipe_id", "")) != recipe_id:
-		run.music_arrangement_state = {
-			"visit_id": visit_id,
-			"track_id": track_id,
-			"recipe_id": recipe_id,
-			"cursor": 0,
-			"harmonic_section": first_section.strip_edges().to_upper() if not first_section.strip_edges().is_empty() else "A",
-			"last_phrase_event_index": -1,
-			"last_phrase_event_token": "",
-			"phrase_slot": 0,
-			"section_history": [],
-			"selected_variant_ids": {},
-			"role_epochs": {},
-			"selected_role_epochs": {},
-		}
-	return run.music_arrangement_state.duplicate(true)
+	var state := run.music_arrangement_state
+	if str(state.get("visit_id", "")) != visit_id \
+		or str(state.get("track_id", "")) != track_id \
+		or str(state.get("recipe_id", "")) != recipe_id:
+		run.music_arrangement_state = _initial_state(visit_id, track_id, recipe_id, first_section)
+	return run.music_arrangement_state
+
+
+static func ensure_arrangement_state(run: RunState, track_id: String, recipe_id: String, first_section: String = "A") -> Dictionary:
+	return _current_state(run, track_id, recipe_id, first_section).duplicate(true)
 
 
 # Consume each phrase in order.
@@ -34,47 +50,44 @@ static func advance_arrangement_phrase(run: RunState, track_id: String, recipe_i
 			normalized_sections.append(section)
 	if normalized_sections.is_empty():
 		return {"event_accepted": false}
-	ensure_arrangement_state(run, track_id, recipe_id, normalized_sections[0])
+	var state := _current_state(run, track_id, recipe_id, normalized_sections[0])
 	var event_index := int(phrase_event.get("phrase_event_index", phrase_event.get("index", -1)))
 	var event_token := str(phrase_event.get("event_token", phrase_event.get("token", ""))).strip_edges()
-	var last_index := int(run.music_arrangement_state.get("last_phrase_event_index", -1))
-	if event_index < 0 or event_index <= last_index or event_index != last_index + 1:
-		var rejected := run.music_arrangement_state.duplicate(true)
+	var last_index := int(state.get("last_phrase_event_index", -1))
+	if event_index < 0 or event_index != last_index + 1 \
+		or (not event_token.is_empty() and event_token == str(state.get("last_phrase_event_token", ""))):
+		var rejected := state.duplicate(true)
 		rejected["event_accepted"] = false
 		return rejected
-	if not event_token.is_empty() and event_token == str(run.music_arrangement_state.get("last_phrase_event_token", "")):
-		var duplicate := run.music_arrangement_state.duplicate(true)
-		duplicate["event_accepted"] = false
-		return duplicate
-	var cursor := int(run.music_arrangement_state.get("cursor", -1)) + 1
+	var cursor := int(state.get("cursor", -1)) + 1
 	var section := normalized_sections[posmod(cursor, normalized_sections.size())]
-	var history := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(run.music_arrangement_state.get("section_history", [])))
-	history.append(section)
-	while history.size() > 8:
-		history.pop_front()
-	run.music_arrangement_state["cursor"] = cursor
-	run.music_arrangement_state["harmonic_section"] = section
-	run.music_arrangement_state["last_phrase_event_index"] = event_index
-	run.music_arrangement_state["last_phrase_event_token"] = event_token
-	run.music_arrangement_state["phrase_slot"] = maxi(0, int(phrase_event.get("phrase_slot", run.music_arrangement_state.get("phrase_slot", 0))))
-	run.music_arrangement_state["section_history"] = history
-	var role_epochs := JsonCoerceScript._copy_dict(run.music_arrangement_state.get("role_epochs", {}))
+	state["cursor"] = cursor
+	state["harmonic_section"] = section
+	state["last_phrase_event_index"] = event_index
+	state["last_phrase_event_token"] = event_token
+	state["phrase_slot"] = maxi(0, int(phrase_event.get("phrase_slot", state.get("phrase_slot", 0))))
+	state["section_history"] = _section_history(state, section)
+	var role_epochs := JsonCoerceScript._copy_dict(state.get("role_epochs", {}))
 	for role_value in role_policies.keys():
 		var policy := JsonCoerceScript._copy_dict(role_policies.get(role_value, {}))
 		var change_every := maxi(1, int(policy.get("change_every", 1)))
 		role_epochs[str(role_value)] = maxi(0, cursor) / change_every
-	run.music_arrangement_state["role_epochs"] = role_epochs
-	var accepted := run.music_arrangement_state.duplicate(true)
+	state["role_epochs"] = role_epochs
+	var accepted := state.duplicate(true)
 	accepted["event_accepted"] = true
 	return accepted
+
+
+static func _section_history(state: Dictionary, next_section: String = "") -> Array:
+	var history := JsonCoerceScript._string_array(state.get("section_history"))
+	if not next_section.is_empty():
+		history.append(next_section)
+	return history.slice(-8) if history.size() > 8 else history
 
 
 static func normalize_arrangement_state(data: Dictionary) -> Dictionary:
 	if data.is_empty():
 		return {}
-	var history := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(data.get("section_history", [])))
-	while history.size() > 8:
-		history.pop_front()
 	return {
 		"visit_id": str(data.get("visit_id", "")).strip_edges(),
 		"track_id": str(data.get("track_id", "")).strip_edges(),
@@ -84,7 +97,7 @@ static func normalize_arrangement_state(data: Dictionary) -> Dictionary:
 		"last_phrase_event_index": maxi(-1, int(data.get("last_phrase_event_index", -1))),
 		"last_phrase_event_token": str(data.get("last_phrase_event_token", "")).strip_edges(),
 		"phrase_slot": maxi(0, int(data.get("phrase_slot", 0))),
-		"section_history": history,
+		"section_history": _section_history(data),
 		"selected_variant_ids": _normalize_variant_ids(data.get("selected_variant_ids", {})),
 		"role_epochs": _normalize_role_epochs(data.get("role_epochs", {})),
 		"selected_role_epochs": _normalize_role_epochs(data.get("selected_role_epochs", {})),

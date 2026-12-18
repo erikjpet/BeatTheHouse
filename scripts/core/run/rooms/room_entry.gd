@@ -9,6 +9,7 @@ const CrewHeistModelScript := preload("res://scripts/core/crew_heist_model.gd")
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
 const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew_world_sequence_adapter.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
+const MusicArrangement := preload("res://scripts/core/run/player/music_arrangement.gd")
 const SaveNormalization := preload("res://scripts/core/run/persistence/save_normalization.gd")
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
 const ScenarioFinalizer := preload("res://scripts/core/run/rooms/scenario_finalizer.gd")
@@ -166,22 +167,7 @@ static func install_in_steps(run: RunState, environment_data: Dictionary, debug_
 	run.event_cadence_begin_visit(run.current_environment)
 	if destination_is_revisit:
 		run.scenario_reenter_current(run._event_cadence_visit_key(run.current_environment))
-	run.music_arrangement_state = {
-		"visit_id": run._event_cadence_visit_key(run.current_environment),
-		"track_id": "",
-		"recipe_id": "",
-		"cursor": 0,
-		"harmonic_section": "A",
-		"last_phrase_event_index": -1,
-		"last_phrase_event_token": "",
-		"phrase_slot": 0,
-		"section_history": [],
-		"selected_variant_ids": {},
-		"role_epochs": {},
-		"selected_role_epochs": {},
-	}
-	run.music_tempo_state = {}
-	run.music_choreography_state = {}
+	MusicArrangement.begin_visit(run)
 	CasinoRewards.initialize_objective_runtime(run)
 	run._initialize_grand_casino_staffing()
 	CasinoFloor.initialize(run)
