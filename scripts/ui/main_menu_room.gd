@@ -39,6 +39,7 @@ var room := BarArt.new()
 var _furniture := Node2D.new()
 var _menu_fixtures := Node2D.new()
 var _focus_shade := Node2D.new()
+var _object_card := RoomInfoCard.new()
 var _actions: Dictionary = {}
 var _pool_view: PoolView
 var _focused_fixture := ""
@@ -83,7 +84,10 @@ func _ready() -> void:
 	navigation.mouse_filter = MOUSE_FILTER_IGNORE
 	navigation.size = FRAME_SIZE
 	stage.add_child(navigation)
-	navigation.visibility_changed.connect(_refresh_focus_shade)
+	_object_card.hide()
+	add_child(_object_card)
+	_object_card.action_button.pressed.connect(_activate_focused_fixture)
+	navigation.visibility_changed.connect(_refresh_object_card)
 	resized.connect(_fit_stage)
 	_fit_stage()
 
@@ -101,11 +105,36 @@ func _fit_stage() -> void:
 		logo_mount.scale = Vector2.ONE * 0.79 / stage.scale.x
 	for button: FixtureButton in _actions.values():
 		button.queue_redraw()
+	_position_object_card()
 	queue_redraw()
 
 
-func _refresh_focus_shade() -> void:
-	_focus_shade.visible = navigation.is_visible_in_tree() and not _focused_fixture.is_empty()
+func _refresh_object_card() -> void:
+	var fixture: FixtureButton = _actions.get(_focused_fixture)
+	var show_card := fixture != null and navigation.is_visible_in_tree()
+	_focus_shade.visible = show_card
+	_object_card.visible = show_card
+	if show_card:
+		_object_card.show_fixture(fixture, "Game" if _focused_fixture == "pool" else "Menu")
+		_position_object_card()
+
+
+func _position_object_card() -> void:
+	var fixture: FixtureButton = _actions.get(_focused_fixture)
+	if fixture == null or not _object_card.visible:
+		return
+	const MARGIN := Vector2(8.0, 8.0)
+	var available := (size - MARGIN * 2.0).max(Vector2.ONE)
+	var fit := minf(1.25 * _font_scale, minf(available.x / _object_card.size.x, available.y / _object_card.size.y))
+	_object_card.scale = Vector2.ONE * fit
+	var extent := _object_card.size * fit
+	var bounds := Rect2(stage.position + fixture.position * stage.scale, fixture.size * stage.scale)
+	var at := Vector2(bounds.get_center().x - extent.x * 0.5, bounds.position.y - extent.y - MARGIN.y)
+	if fixture.primary:
+		at = Vector2(bounds.end.x + MARGIN.x, bounds.get_center().y - extent.y * 0.5)
+	elif at.y < MARGIN.y or Rect2(get_global_position() + at, extent).intersects(logo_mount.get_global_rect()):
+		at.y = bounds.end.y + MARGIN.y
+	_object_card.position = at.clamp(MARGIN, (size - extent - MARGIN).max(MARGIN)).round()
 
 
 func _draw() -> void:
@@ -328,14 +357,19 @@ func close_pool_practice() -> bool:
 func _on_pool_closed() -> void:
 	pool_practice_visibility_changed.emit()
 	var button: FixtureButton = _actions["pool"]
-	if button.is_visible_in_tree():
+	if _object_card.is_visible_in_tree():
+		_object_card.action_button.grab_focus()
+	elif button.is_visible_in_tree():
 		button.grab_focus()
 
 
 func close_room_focus() -> bool:
 	if _focused_fixture.is_empty() or not navigation.is_visible_in_tree():
 		return false
+	var fixture: FixtureButton = _actions[_focused_fixture]
 	reset_room_focus()
+	if not fixture.disabled:
+		fixture.grab_focus()
 	return true
 
 
@@ -344,27 +378,35 @@ func reset_room_focus() -> void:
 	_refresh_fixture_guides()
 
 
-func _inspect_action(id: String, callback: Callable) -> void:
-	if _focused_fixture == id:
-		_activate_action(id, callback)
+func _inspect_action(id: String) -> void:
+	var fixture: FixtureButton = _actions[id]
+	if not fixture.is_visible_in_tree() or fixture.disabled:
+		return
+	if _portrait:
+		fixture.activate.call()
 		return
 	_focused_fixture = id
 	_refresh_fixture_guides()
+	_object_card.action_button.grab_focus()
 
 
-func _activate_action(id: String, callback: Callable) -> void:
-	if id != "pool":
-		close_room_focus()
-	callback.call()
+func _activate_focused_fixture() -> void:
+	var fixture: FixtureButton = _actions.get(_focused_fixture)
+	if fixture == null or fixture.disabled or not _object_card.is_visible_in_tree():
+		return
+	if _focused_fixture != "pool":
+		reset_room_focus()
+	fixture.activate.call()
 
 
-func add_action(id: String, title: String, description: String, callback: Callable) -> Button:
+func add_action(id: String, title: String, description: String, action_label: String, callback: Callable) -> Button:
 	var button := FixtureButton.new()
 	button.name = id.to_pascal_case()
 	button.primary = id == "play"
+	button.action_label = action_label
+	button.activate = callback
 	button.set_destination(title, description)
-	button.pressed.connect(_activate_action.bind(id, callback))
-	button.inspect_requested.connect(_inspect_action.bind(id, callback))
+	button.pressed.connect(_inspect_action.bind(id))
 	button.gui_input.connect(_brush_pool_on_mouse_motion)
 	button.focus_entered.connect(func() -> void:
 		_last_focus = button
@@ -418,7 +460,7 @@ func _refresh_fixture_guides() -> void:
 		if not button.inspected:
 			button.tooltip_text = ""
 		button.queue_redraw()
-	_refresh_focus_shade()
+	_refresh_object_card()
 
 
 func set_primary_destination(title: String, description: String) -> void:
@@ -427,8 +469,11 @@ func set_primary_destination(title: String, description: String) -> void:
 		_start_inscription = "CONTINUE RUN" if title == "Continue" else "START RUN"
 		_start_hint = description
 		var display_name := "Continue Run" if title == "Continue" else "Start Run"
+		button.action_label = display_name
 		button.set_destination(title, description, display_name)
 		_menu_fixtures.queue_redraw()
+		if _focused_fixture == "play":
+			_refresh_object_card()
 
 
 func set_portrait(enabled: bool, portrait_actions: VBoxContainer) -> void:
@@ -440,7 +485,7 @@ func set_portrait(enabled: bool, portrait_actions: VBoxContainer) -> void:
 		logo_mount.scale = Vector2.ONE
 	for id: String in _actions:
 		var button: FixtureButton = _actions[id]
-		button.set_portrait(enabled)
+		button.portrait = enabled
 		button.show()
 		button.reparent(portrait_actions if enabled else navigation, false)
 		button.custom_minimum_size.y = 62.0 if enabled else 0.0
@@ -469,54 +514,39 @@ func set_accessibility(reduce_motion: bool, high_contrast: bool, font_scale: flo
 		button.high_contrast = high_contrast
 		button.text_scale = font_scale
 		button.queue_redraw()
+	_refresh_object_card()
 
 
 class FixtureButton extends Button:
-	signal inspect_requested
-
 	var primary := false
 	var emphasized := false
 	var inspected := false
 	var portrait := false
 	var high_contrast := false
 	var text_scale := 1.0
-	var _title := ""
-	var _description := ""
+	var title := ""
+	var description := ""
+	var action_label := ""
+	var activate: Callable
 	var _outline := PackedVector2Array()
-	var _inspect_pressed := false
 
 	func _ready() -> void:
 		clip_text = true
-		set_portrait(portrait)
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		use_drawn_style(self)
+
+	static func use_drawn_style(button: Button) -> void:
 		for style in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
-			add_theme_stylebox_override(style, StyleBoxEmpty.new())
+			button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
 		for color in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
-			add_theme_color_override(color, Color.TRANSPARENT)
+			button.add_theme_color_override(color, Color.TRANSPARENT)
 
-	func set_portrait(enabled: bool) -> void:
-		portrait = enabled
-		_inspect_pressed = false
-		button_mask = MOUSE_BUTTON_MASK_LEFT if portrait or primary else 0
-
-	func _gui_input(event: InputEvent) -> void:
-		if portrait or primary or disabled or not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
-			return
-		if event.pressed:
-			_inspect_pressed = true
-			grab_focus()
-		elif _inspect_pressed:
-			_inspect_pressed = false
-			if _has_point(event.position):
-				inspect_requested.emit()
-		accept_event()
-
-	func set_destination(title: String, description: String, inscription := "") -> void:
-		_title = title if inscription.is_empty() else inscription
-		_description = description
-		text = title.to_upper()
-		accessibility_name = _title
-		accessibility_description = description
+	func set_destination(label: String, hint: String, inscription := "") -> void:
+		title = label if inscription.is_empty() else inscription
+		description = hint
+		text = label.to_upper()
+		accessibility_name = title
+		accessibility_description = hint
 		queue_redraw()
 
 	func place(bounds: Rect2, outline: PackedVector2Array) -> void:
@@ -557,24 +587,19 @@ class FixtureButton extends Button:
 		if not _outline.is_empty():
 			marker = Rect2(size * 0.5 - Vector2(14, 14), Vector2(28, 28))
 		RoomGuide.draw(self, marker, not disabled, emphasized, high_contrast)
-		if not emphasized:
+		if not emphasized or inspected:
 			return
-		var width := 274.0
-		var height := 80.0 if inspected else 60.0
-		var caption := Rect2(-width * 0.5 + size.x * 0.5, -height - 8.0, width, height)
+		var width := 218.0
+		var caption := Rect2(-width * 0.5 + size.x * 0.5, -38.0, width, 30.0)
 		var viewport_right := (get_viewport_rect().size.x - get_global_position().x) / get_global_transform().get_scale().x
 		var viewport_left := -get_global_position().x / get_global_transform().get_scale().x
 		caption.position.x = clampf(caption.position.x, viewport_left + 8.0, viewport_right - width - 8.0)
 		RoomGuide.draw_plate(self, caption, accent, 0.72)
-		var text_rect := caption.grow(-9)
-		if inspected:
-			text_rect.size.y -= 20.0
-			_draw_line("Click again or press Enter", caption.grow(-9), caption.end.y - 14.0, 15, Color.WHITE)
-		_draw_caption(text_rect, 22, 18, accent)
+		_draw_line(title, caption.grow(-5), caption.get_center().y, 18, Color.WHITE)
 
 	func _draw_caption(rect: Rect2, title_size: int, detail_size: int, accent: Color) -> void:
-		_draw_line(_title, rect, rect.get_center().y - 9.0, title_size, Color.WHITE)
-		_draw_line(_description, rect, rect.get_center().y + 12.0, detail_size, accent)
+		_draw_line(title, rect, rect.get_center().y - 9.0, title_size, Color.WHITE)
+		_draw_line(description, rect, rect.get_center().y + 12.0, detail_size, accent)
 
 	func _draw_line(value: String, rect: Rect2, middle: float, base_size: int, color: Color) -> void:
 		var font := get_theme_font("font")
@@ -585,3 +610,44 @@ class FixtureButton extends Button:
 		var baseline := middle + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5
 		draw_string(font, Vector2(rect.position.x, roundf(baseline)), value,
 			HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)
+
+
+class RoomInfoCard extends Control:
+	var action_button := Button.new()
+	var _title := ""
+	var _description := ""
+	var _type_name := ""
+
+	func _ready() -> void:
+		name = "FixtureInfo"
+		mouse_filter = MOUSE_FILTER_STOP
+		size = Vector2(218.0, 74.0)
+		FixtureButton.use_drawn_style(action_button)
+		action_button.name = "Activate"
+		action_button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		add_child(action_button)
+		action_button.position = Vector2(RoomGuide.INFO_PADDING, 47.0)
+		action_button.size = Vector2(size.x - RoomGuide.INFO_PADDING * 2.0, 19.0)
+		action_button.draw.connect(_draw_action)
+
+	func show_fixture(fixture: FixtureButton, type_name: String) -> void:
+		_title = fixture.title
+		_description = fixture.description
+		_type_name = type_name
+		accessibility_name = _title
+		accessibility_description = _description
+		action_button.text = fixture.action_label
+		action_button.disabled = fixture.disabled
+		queue_redraw()
+		action_button.queue_redraw()
+
+	func _draw() -> void:
+		RoomGuide.draw_info_header(self, Rect2(Vector2.ZERO, size), _title, _type_name, 42.0, not action_button.disabled)
+		draw_multiline_string(get_theme_default_font(), Vector2(RoomGuide.INFO_PADDING, 31.0), _description,
+			HORIZONTAL_ALIGNMENT_LEFT, size.x - RoomGuide.INFO_PADDING * 2.0, 9, 2, VisualStyle.SOFT,
+			TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+
+	func _draw_action() -> void:
+		var accent := RoomGuide.tint(not action_button.disabled, true, VisualStyle.high_contrast_enabled)
+		RoomGuide.draw_info_action(action_button, Rect2(Vector2.ZERO, action_button.size), action_button.text,
+			accent, action_button.is_hovered(), action_button.has_focus(), true)

@@ -332,6 +332,7 @@ func _continue(app, expected: String) -> String:
 	if not app.start_or_continue_primary(true) or not app._player_continue_staged:
 		return "Cold Continue did not start staged restoration."
 	app.new_run_button.pressed.emit()
+	app.main_menu_background._object_card.action_button.pressed.emit()
 	if app._pending_player_start.is_valid():
 		return "Continue accepted another title request during restoration."
 	for frame in range(240):
