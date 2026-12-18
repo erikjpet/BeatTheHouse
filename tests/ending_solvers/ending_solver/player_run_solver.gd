@@ -92,6 +92,9 @@ func _boot() -> void:
 	for _iteration in range(decision_limit):
 		var view := observe()
 		var screen: Dictionary = view.get("screen", {})
+		if not bool(screen.get("overlay_state", {}).get("contract_valid", true)):
+			var violations: Array = app.current_overlay_state_snapshot(true).get("violations", [])
+			print("BTH_SOLVER_OVERLAY " + JSON.stringify({"seed": requested_seed, "step": _iteration, "violations": violations}))
 		var screen_name := str(screen.get("screen", ""))
 		var report: Dictionary = screen.get("run_report", {})
 		if not started_seeded_run and seed_start_requested and screen_name != "START" and bool(screen.get("has_run", false)):
