@@ -337,6 +337,11 @@ func _setup_command(view: Dictionary) -> String:
 	if not accept_lesson.is_empty():
 		return accept_lesson
 	if str(screen.get("screen", "")) == "START":
+		# Desktop fixtures open a card. PLAY also exposes "Start Run" as its accessibility name.
+		var card_label := "Start Run" if needs_first_night else "Open Setup"
+		for button in view.get("clickable", {}).get("buttons", []):
+			if button.get("text") == card_label and button.get("enabled", false) and button.get("fully_visible", false):
+				return "click_button " + str(button["id"])
 		if startup_grace_frames > 0:
 			startup_grace_frames -= STARTUP_POLL_FRAMES
 			return "wait %d" % STARTUP_POLL_FRAMES
