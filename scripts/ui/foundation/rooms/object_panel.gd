@@ -206,7 +206,7 @@ func _add_context_attached_room_actions(card: VBoxContainer, object_data: Dictio
 			var reason := str(descriptor.get("disabled_reason", "Unavailable.")).strip_edges()
 			if not reason.is_empty():
 				label = "%s - %s" % [label, reason]
-		var button := app._add_card_button(card, label, Callable(app, "_activate_attached_room_action").bind(object_id, key), disabled, false)
+		var button := app._add_card_button(card, label, app.room_interaction.activate_attached_room_action.bind(object_id, key), disabled, false)
 		button.custom_minimum_size = Vector2(0, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 
 

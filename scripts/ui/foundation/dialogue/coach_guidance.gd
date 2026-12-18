@@ -183,14 +183,14 @@ func _reconcile_focus_after_dependent_tutorial_target(selected_before_boundary: 
 		return
 	if target_object_id != selected_before_boundary:
 		if not selected_before_boundary.is_empty() and app.selected_object_id == selected_before_boundary:
-			app.room_interaction.clear_interaction_focus(false)
+			app.room_catalog.clear_interaction_focus(false)
 		return
 	var gating: Dictionary = lesson.get("gating", {}) if typeof(lesson.get("gating", {})) == TYPE_DICTIONARY else {}
 	var allowed_actions := FoundationMain.JsonCoerceScript._raw_string_array(gating.get("allowed_action_ids", []))
 	if app.selected_object_id != target_object_id \
 			and allowed_actions.has(target_object_id) \
 			and not app._interactable_object(target_object_id).is_empty():
-		app.room_interaction.focus_interactable_object(target_object_id)
+		app.room_catalog.focus_interactable_object(target_object_id)
 
 
 func advance_completed_tutorial_action_dialogue(lesson_id: String) -> void:
@@ -229,7 +229,7 @@ func on_coach_dialogue_requested(lesson_id: String, dialogue_id: String, dialogu
 	var anchor: Dictionary = app.CoachViewModelScript.resolved_anchor(lesson, context_snapshot())
 	var target_object_id := str(anchor.get("id", "")).strip_edges()
 	if str(anchor.get("kind", "")) == "interactable_object" and not app.selected_object_id.is_empty() and app.selected_object_id != target_object_id:
-		app.room_interaction.clear_interaction_focus(false)
+		app.room_catalog.clear_interaction_focus(false)
 	var event_id := "tutorial_guide:%s" % lesson_id
 	if not app.run_state.pending_talk_event(event_id).is_empty():
 		app.talk_queue.refresh_talk_dock()
@@ -344,7 +344,7 @@ func _focus_grand_casino_tutorial_table_lesson() -> void:
 			or _coach_visible_surface_screen() != FoundationMain.SCREEN_ENVIRONMENT \
 			or app.selected_object_id == TUTORIAL_GRAND_TABLE_OBJECT_ID:
 		return
-	app.room_interaction.focus_interactable_object(TUTORIAL_GRAND_TABLE_OBJECT_ID)
+	app.room_catalog.focus_interactable_object(TUTORIAL_GRAND_TABLE_OBJECT_ID)
 
 
 func _focus_tutorial_meta_home_card_lesson() -> void:
@@ -358,7 +358,7 @@ func _focus_tutorial_meta_home_card_lesson() -> void:
 			continue
 		var object_id := str((object_value as Dictionary).get("object_id", ""))
 		if object_id.begins_with("meta_container:"):
-			app.room_interaction.focus_interactable_object(object_id)
+			app.room_catalog.focus_interactable_object(object_id)
 			return
 
 
@@ -375,7 +375,7 @@ func _focus_tutorial_corner_store_purchase_lesson() -> void:
 	var target_object_id := str(anchor.get("id", "")).strip_edges()
 	if target_object_id.is_empty() or target_object_id == app.selected_object_id or app._interactable_object(target_object_id).is_empty():
 		return
-	app.room_interaction.focus_interactable_object(target_object_id)
+	app.room_catalog.focus_interactable_object(target_object_id)
 
 
 func _item_purchase_result_owns_room_focus() -> bool:

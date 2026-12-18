@@ -47,9 +47,9 @@ func select_event_choice(event_id: String, choice_id: String, refresh_presentati
 			and not str(app.run_state.current_environment.get("id", "")).is_empty() \
 			and str(app.environment_canvas.foundation_snapshot.get("id", "")) == str(app.run_state.current_environment.get("id", "")) \
 			and str(app.environment_canvas.foundation_snapshot.get("current_layer_id", "")) == str(app.run_state.current_environment.get("current_layer_id", "")):
-		app.room_interaction.acknowledge_interactable_object_focus(event_object_id)
+		app.room_catalog.acknowledge_interactable_object_focus(event_object_id)
 	else:
-		app.room_interaction.focus_interactable_object(event_object_id)
+		app.room_catalog.focus_interactable_object(event_object_id)
 	app._show_message("Selected event choice: %s." % app.selected_event_choice_label)
 	if refresh_presentation:
 		app._refresh_after_environment_selection()
@@ -827,6 +827,6 @@ func dismiss_interactable_event_popup() -> void:
 func _dismiss_interactable_event_selection() -> void:
 	app._clear_selected_event_choice()
 	app._set_current_screen(FoundationMain.SCREEN_GAME if app.current_game != null else FoundationMain.SCREEN_ENVIRONMENT)
-	app.room_interaction.clear_interaction_focus(false, false)
+	app.room_catalog.clear_interaction_focus(false, false)
 	app._show_message("You leave it alone.")
 	app._refresh()
