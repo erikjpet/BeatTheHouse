@@ -207,6 +207,14 @@ func prepare_foundation_run_save() -> void:
 		app.run_state.remember_music_choreography_state(app.procedural_music_player.music_choreography_save_state())
 
 
+func _room_save_blocked(report: bool) -> bool:
+	if not app.room_catalog.room_publication_save_blocked():
+		return false
+	if report:
+		app.save_status_message = FoundationMain.PlayerTextScript.support_message("Room check pending; existing save retained.")
+	return true
+
+
 func write_foundation_run_save(status_text: String = "Autosaved.", synchronous: bool = false) -> bool:
 	if app._crt_practice_active():
 		return false
@@ -215,9 +223,7 @@ func write_foundation_run_save(status_text: String = "Autosaved.", synchronous: 
 	if app.save_service == null:
 		app.save_status_message = "Autosave unavailable."
 		return false
-	if app.room_catalog.room_publication_save_blocked():
-		if synchronous:
-			app.save_status_message = FoundationMain.PlayerTextScript.support_message("Room check pending; existing save retained.")
+	if _room_save_blocked(synchronous):
 		return false
 	if synchronous and app.save_service.async_save_in_flight():
 		var pending_error := app.save_service.wait_for_async_save()
@@ -264,7 +270,7 @@ func flush_if_ready() -> void:
 	poll_async_foundation_save()
 	if not app.pending_autosave:
 		return
-	if app.room_catalog.room_publication_save_blocked():
+	if _room_save_blocked(false):
 		return
 	if app.autosave_retry_blocked:
 		return
@@ -382,7 +388,9 @@ func queue_save(status_text: String, defer_frames: int, debounce_override_msec: 
 	app.pending_autosave = true
 	_status_text = status_text
 	_after_frame = maxi(_after_frame, Engine.get_process_frames() + maxi(0, defer_frames))
-	var debounce_msec := debounce_override_msec if debounce_override_msec >= 0 else AUTOSAVE_GAME_INTERACTION_DEBOUNCE_MSEC if app.current_screen == FoundationMain.SCREEN_GAME else AUTOSAVE_INTERACTION_DEBOUNCE_MSEC
+	var debounce_msec := debounce_override_msec
+	if debounce_msec < 0:
+		debounce_msec = AUTOSAVE_GAME_INTERACTION_DEBOUNCE_MSEC if app.current_screen == FoundationMain.SCREEN_GAME else AUTOSAVE_INTERACTION_DEBOUNCE_MSEC
 	var max_defer_msec := max_defer_override_msec if max_defer_override_msec >= 0 else AUTOSAVE_MAX_DEFER_MSEC
 	var max_deadline_msec := _first_queued_msec + max_defer_msec
 	_not_before_msec = mini(now_msec + debounce_msec, max_deadline_msec)
@@ -472,16 +480,10 @@ func clear_autosave_failure_state(clear_warning: bool = true) -> void:
 	app.autosave_retry_blocked = false
 
 
-func _should_defer_autosave_for_game_surface() -> bool:
-	return app.current_screen == FoundationMain.SCREEN_GAME and app.current_game != null and not app._run_menu_is_visible()
-
-
 func _game_surface_autosave_blocked() -> bool:
-	if not _should_defer_autosave_for_game_surface():
-		return false
-	if app.game_surface_canvas == null:
-		return false
-	return app.game_surface_canvas.surface_transition_animation_active()
+	return app.current_screen == FoundationMain.SCREEN_GAME and app.current_game != null \
+		and not app._run_menu_is_visible() and app.game_surface_canvas != null \
+		and app.game_surface_canvas.surface_transition_animation_active()
 
 
 func _advance_desktop_manual_save() -> void:
@@ -500,8 +502,7 @@ func advance_explicit_save_write(generation: int) -> Error:
 		return FAILED
 	if app.save_service != null and app.save_service.async_save_in_flight():
 		return ERR_BUSY
-	if app.room_catalog.room_publication_save_blocked():
-		app.save_status_message = FoundationMain.PlayerTextScript.support_message("Room check pending; existing save retained.")
+	if _room_save_blocked(true):
 		return ERR_UNAVAILABLE
 	return ERR_BUSY if write_foundation_run_save() else FAILED
 
