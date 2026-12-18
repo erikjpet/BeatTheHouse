@@ -3,8 +3,21 @@ extends Control
 
 const CoachGuidance := preload("res://scripts/ui/foundation/coach_guidance.gd")
 const GameAudio := preload("res://scripts/ui/foundation/game_audio.gd")
+const InputPolicy := preload("res://scripts/ui/foundation/input_policy.gd")
+const MainMenu := preload("res://scripts/ui/foundation/main_menu.gd")
 const NumbersDesk := preload("res://scripts/ui/foundation/numbers_desk.gd")
+const ObjectPanel := preload("res://scripts/ui/foundation/object_panel.gd")
+const PopupChoices := preload("res://scripts/ui/foundation/popup_choices.gd")
+const Practice := preload("res://scripts/ui/foundation/practice.gd")
+const RoomWorkshop := preload("res://scripts/ui/foundation/room_workshop.gd")
+const RunConfiguration := preload("res://scripts/ui/foundation/run_configuration.gd")
+const SceneOverlays := preload("res://scripts/ui/foundation/scene_overlays.gd")
+const ScriptLoader := preload("res://scripts/ui/foundation/script_loader.gd")
+const Settings := preload("res://scripts/ui/foundation/settings.gd")
+const StatusHud := preload("res://scripts/ui/foundation/status_hud.gd")
 const UiRecovery := preload("res://scripts/ui/foundation/ui_recovery.gd")
+const UiStyle := preload("res://scripts/ui/foundation/ui_style.gd")
+const ViewSnapshots := preload("res://scripts/ui/foundation/view_snapshots.gd")
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
@@ -16,7 +29,6 @@ const GameRitualRuntimeScript := preload("res://scripts/core/game_ritual_runtime
 const MoneyFeedbackViewModelScript := preload("res://scripts/ui/money_feedback_view_model.gd")
 const WebSaveDurabilityBridgeScript := preload("res://scripts/ui/web_save_durability_bridge.gd")
 const NightBusSelector := preload("res://scripts/ui/night_bus_selector.gd")
-const CrtPracticeMenuScript := preload("res://scripts/ui/crt_practice_menu.gd")
 const TravelJourneyReceiptScript := preload("res://scripts/core/travel_journey_receipt.gd")
 const TravelCinematicOverlayScript := preload("res://scripts/ui/travel_cinematic_overlay.gd")
 const CharacterAppearanceSnapshotScript := preload("res://scripts/ui/character_appearance_snapshot.gd")
@@ -27,9 +39,7 @@ const SupportDiagnosticsScript := preload("res://scripts/ui/support_diagnostics.
 const BuildIdentityScript := preload("res://scripts/core/build_identity.gd")
 const CharacterOfferModelScript := preload("res://scripts/core/character_offer_model.gd")
 
-
 const DEFAULT_SEED := "FOUNDATION-UI-SEED"
-const GENERATED_RUN_START_ATTEMPTS := 8
 const AUTOSAVE_SLOT := "foundation_ui_autosave"
 const TERMINAL_RESUME_CHECKPOINT_FLAG := "terminal_resume_checkpoint_saved"
 const TERMINAL_PERSISTENCE_RECEIPT_FLAG := "_terminal_persistence_receipt"
@@ -107,7 +117,6 @@ const CONTEXT_MODE_SCENARIO_SEQUENCE := "scenario_sequence"
 const META_LOCATION_HOME := "home"
 const META_LOCATION_START_RUN := "start_run"
 const RUN_INFO_MIN_HEIGHT := 72.0
-const RUN_HUD_COMPACT_MAX_WIDTH := 1280.0
 const ENVIRONMENT_CANVAS_MIN_SIZE := Vector2.ZERO
 const GAME_SURFACE_FOCUSED_MIN_SIZE := Vector2.ZERO
 const GAME_SURFACE_PREVIEW_MIN_SIZE := Vector2.ZERO
@@ -143,27 +152,17 @@ const NORMAL_GRAND_HOST_SOURCE_OBJECT_ID := "casino_fixture:host_desk"
 const TUTORIAL_LINDA_BUY_CHIPS_REMINDER_NODE := "buy_chips_reminder"
 const TUTORIAL_LINDA_CLAIM_CARD_REMINDER_NODE := "claim_card_reminder"
 const TUTORIAL_LINDA_COLLECT_CARD_REMINDER_NODE := "collect_card_reminder"
-const TUTORIAL_GRAND_TABLE_LESSON_ID := "tutorial_enter_grand_table"
-const TUTORIAL_GRAND_TABLE_OBJECT_ID := "game:blackjack"
-const TUTORIAL_CORNER_STORE_PURCHASE_LESSON_IDS := ["tutorial_buy_store_item", "tutorial_buy_remaining_store_item"]
 const TUTORIAL_META_HOME_CHALLENGE_ID := "tutorial_meta_home_handoff"
 const TUTORIAL_META_HOME_CARD_LESSON_ID := "tutorial_meta_home_card"
-const TUTORIAL_META_HOME_CONTAINER_ANCHOR_ID := "tutorial:meta_home_card_container"
 const ENVIRONMENT_RUNTIME_STATE_KEY_CACHE_LIMIT := 64
-const RUN_ITEM_ICON_TEXTURE_CACHE_LIMIT := 64
 const RESULT_FEEDBACK_WIDTH := 340.0
 const RESULT_FEEDBACK_HEIGHT := 72.0
 const ACCESSIBILITY_BASE_FONT_META := "accessibility_base_font_size"
 const ACCESSIBILITY_BASE_MIN_SIZE_META := "accessibility_base_min_size"
-const ACCESSIBILITY_BASE_COLOR_META := "accessibility_base_font_color"
-const ACCESSIBILITY_STYLEBOX_META_PREFIX := "accessibility_base_stylebox_"
 const DEFAULT_CONTROL_FONT_SIZE := 13
 const MIN_NATIVE_TOUCH_TARGET_HEIGHT := 40.0
 const EVENT_CHOICE_POPUP_BASE_SIZE := Vector2(460, 320)
-const ROURKE_CALL_POPUP_WIDTH := 620.0
 const CONFIRMATION_DIALOG_SIZE := Vector2i(704, 176)
-const CONFIRMATION_FRAME_HEADER := 82.0
-const CONFIRMATION_FRAME_FOOTER := 40.0
 const EVENT_CHOICE_TEXT_MAX_LINES := 2
 const EVENT_CHOICE_SUMMARY_MAX_LINES := 3
 const EVENT_CHOICE_TEXT_MIN_HEIGHT := 34.0
@@ -185,7 +184,6 @@ const TutorialFlowScript := preload("res://scripts/core/tutorial_flow.gd")
 const MetaCollectionServiceScript := preload("res://scripts/core/meta_collection_service.gd")
 const CollectionDropServiceScript := preload("res://scripts/core/collection_drop_service.gd")
 const CollectionItemResolverScript := preload("res://scripts/core/collection_item_resolver.gd")
-const SettingsMenuScript := preload("res://scripts/ui/settings_menu.gd")
 const ModalFocusScopeScript := preload("res://scripts/ui/modal_focus_scope.gd")
 const PixelSceneCanvasScript := preload("res://scripts/ui/pixel_scene_canvas.gd")
 const FoundationWidgetsScript := preload("res://scripts/ui/foundation_widgets.gd")
@@ -193,11 +191,9 @@ const UIArtScript := preload("res://scripts/ui/ui_art.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
 const MobileViewportPolicyScript := preload("res://scripts/ui/mobile_viewport_policy.gd")
 const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.gd")
-const CareerStatsScreenScript := preload("res://scripts/ui/career_stats_screen.gd")
 const MainMenuRoomScript := preload("res://scripts/ui/main_menu_room.gd")
 const FoundationScreenBuilderScript := preload("res://scripts/ui/foundation_screen_builder.gd")
 const MetaSessionControllerScript := preload("res://scripts/ui/meta_session_controller.gd")
-const ProceduralMusicPlayerScript := preload("res://scripts/ui/procedural_music_player.gd")
 const PERF_TELEMETRY_OVERLAY_PATH := "res://scripts/ui/perf_telemetry_overlay.gd"
 const NullPerfSinkScript := preload("res://scripts/ui/null_perf_sink.gd")
 const SealedActionHostScript := preload("res://scripts/ui/sealed_action_host.gd")
@@ -239,17 +235,6 @@ const RUN_UI_SCRIPT_PATHS := {
 	"BagOpenReelViewModelScript": "res://scripts/ui/bag_open_reel_view_model.gd",
 	"RunJournalViewModelScript": "res://scripts/ui/run_journal_view_model.gd",
 	"FoundationTravelViewModelScript": "res://scripts/ui/foundation_travel_view_model.gd",
-}
-const RUN_UI_STAGE_SCRIPT_FIELDS := {
-	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "RunReportScreenScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
-	1: ["TalkDockScript"],
-	4: ["WagerConfirmationControllerScript"],
-	6: ["RunInventoryScreenScript", "RunInventoryViewModelScript"],
-	7: ["MetaItemInteractionScreenScript", "BagOpenReelScript", "MetaItemInteractionViewModelScript", "BagOpenReelViewModelScript"],
-	8: ["RunJournalViewModelScript"],
-	10: ["WorldMapCanvasScript", "WorldMapOverlayControllerScript", "FoundationTravelViewModelScript"],
-	11: ["ItemFoundPopupScript"],
-	12: ["CoachOverlayScript", "CoachViewModelScript"],
 }
 const RUN_UI_UNAVAILABLE_MESSAGE := "The run interface is unavailable. Restart the game and try again."
 
@@ -296,7 +281,6 @@ var action_authority_contract: Dictionary:
 		return current_game.sealed_action_authority_contract()
 
 var user_settings: UserSettings
-var user_settings_load_outcome: Dictionary = {}
 var profile_inventory: ProfileInventory
 var meta_collection_service: MetaCollectionService
 var meta_session_controller: MetaSessionController
@@ -313,8 +297,6 @@ var last_game_result: Dictionary = {}
 var money_feedback_pending: Dictionary = {}
 var money_feedback_push_currency := ""
 var money_feedback_run_id := 0
-const QUEUE_HEAT_PULSE_STEP := 5
-var queue_heat_remainder := 0
 var last_music_outcome_schedule: Dictionary = {}
 var last_environment_runtime_result: Dictionary = {}
 var immediate_environment_acknowledgement := ""
@@ -365,7 +347,6 @@ var game_module_script_prewarm_requests: Dictionary = {}
 var run_ui_script_prewarm_results: Dictionary = {}
 var script_prewarm_terminal_results: Dictionary = {}
 var script_prewarm_thread: Thread
-var script_prewarm_active_path := ""
 var script_prewarm_stopping := false
 var _pending_cabinet_open: Dictionary = {}
 var _blackjack_surface_opened := false
@@ -374,7 +355,6 @@ var _scratch_cabinet_entry_art: Array = []
 var _presentation_reading := false
 var _presentation_reads := {}
 var _game_prewarm_context_ids: Array = []
-var _web_script_prewarm_frame := -1
 var _cabinet_loading_overlay: CenterContainer
 var _cabinet_loading_label: Label
 var triggered_event_module_cache: Dictionary = {}
@@ -397,9 +377,7 @@ var pending_all_in_result_terminal_check := false
 const TERMINAL_GAME_RESULT_READ_MSEC := 1200
 var terminal_game_result_presentation: Dictionary = {}
 var terminal_game_result_ready_msec := -1
-var deferred_coach_refresh_generation_counter := 0
 var deferred_coach_refresh_active_generation := 0
-var tutorial_action_resume_generation_counter := 0
 var tutorial_action_resume_active_generation := 0
 var embedded_full_snapshot_fallback_count := 0
 var deferred_embedded_refresh_generation := 0
@@ -478,18 +456,13 @@ var continuous_environment_clock_enabled := true
 var environment_pause_started_msec := 0
 var environment_paused_total_msec := 0
 var environment_clock_epoch_offset_msec := 0
-var application_pause_owners: Dictionary = {}
 var environment_clock_fractional_minutes := 0.0
 var stored_grand_casino_runtime_last_msec := -100000
 var dev_game_test_mode := false
 var crt_practice_origin: Dictionary = {}
 var _crt_launch_waiting_for_prewarm := false
-var crt_practice_overlay: MarginContainer
 var _crt_entry_wait_run: RunState
-var _crt_entry_wait_simulation_msec := 0
-var _crt_entry_wait_overlay: CenterContainer
 var dev_environment_test_mode := false
-var environment_test_refresh_counter := 0
 var meta_session_active := false
 var meta_session_location_id: String = ""
 var meta_last_panel_message: String = ""
@@ -531,7 +504,6 @@ var run_ui_built := false
 var run_ui_build_stage := 0
 var run_ui_build_in_progress := false
 var run_ui_build_failure_reason := ""
-var run_ui_script_prewarm_requests: Dictionary = {}
 var main_menu_panel: PanelContainer
 var main_menu_logo: TextureRect
 var start_menu_controls: VBoxContainer
@@ -540,7 +512,6 @@ var start_menu_stack: VBoxContainer
 var portrait_start_actions: VBoxContainer
 var portrait_start_layout: Dictionary = {}
 var portrait_run_layout: Dictionary = {}
-var mobile_viewport_policy_applying := false
 var run_hud_layout_settle_queued := false
 var portrait_menu_pointer_cancelled := false
 var portrait_hud_pointer_cancelled := false
@@ -552,7 +523,6 @@ var delete_saved_run_button: Button
 var new_run_confirmation: ConfirmationDialog
 var first_lesson_choice: ConfirmationDialog
 var first_lesson_skip_button: Button
-var _confirmation_backdrop: ColorRect
 var _pending_new_run_start := Callable()
 var _pending_player_start := Callable()
 var _player_start_content_thread: Thread
@@ -570,7 +540,6 @@ var release_version_label: Label
 var main_menu_background: MainMenuRoomScript
 var career_stats_screen: CareerStatsScreen
 var game_test_menu: VBoxContainer
-var crt_music_owner_active := false
 var game_library_button: Button
 var game_test_status_label: Label
 var game_test_seed_input: LineEdit
@@ -579,41 +548,25 @@ var game_test_stake_floor_input: SpinBox
 var game_test_stake_ceiling_input: SpinBox
 var game_test_security_option: OptionButton
 var game_test_generation_overrides_text: TextEdit
-var environment_test_scenarios_by_venue: Dictionary = {}
-var environment_test_scenarios_by_id: Dictionary = {}
 var environment_test_menu: NightBusSelector
 var environment_library_button: Button
-var environment_test_status_label: Label
 var environment_test_seed_input: LineEdit
 var environment_test_archetype_option: OptionButton
 var environment_test_scenario_option: OptionButton
 var environment_test_layer_option: OptionButton
-var environment_test_weather_option: OptionButton
-var environment_test_day_option: OptionButton
-var environment_test_happening_mode_option: OptionButton
-var environment_test_happening_checks: Dictionary = {}
 var environment_test_back_button: Button
-var environment_test_next_missing_button: Button
 var career_button: Button
 var inventory_button: Button
 var collections_button: Button
 var run_item_icon_texture_cache: Dictionary = {}
 var seed_input: LineEdit
-var main_menu_seed_counter: int = 0
-var generated_menu_seed_text := ""
 var content_group_config_button: Button
 var content_group_panel: PanelContainer
 var content_group_status_label: Label
-var home_type_option: OptionButton
 var selected_home_type_id: String = RunState.HOME_SELECTION_RANDOM
-var content_group_list: GridContainer
-var content_group_toggles: Dictionary = {}
-var selected_content_group_ids: Array = []
 var challenge_select_button: Button
 var challenge_panel: PanelContainer
 var challenge_status_label: Label
-var challenge_list: VBoxContainer
-var challenge_buttons: Dictionary = {}
 var selected_challenge_id: String = ""
 var start_status_label: Label
 var seed_status_label: Label
@@ -634,8 +587,6 @@ var crew_delivery_event_modules: Dictionary = {}
 var crew_delivery_event_run_ref: WeakRef
 var crew_delivery_event_context: String = ""
 var run_menu_overlay: Control
-var run_menu_panel: PanelContainer
-var run_menu_header: Control
 var run_menu_scroll: ScrollContainer
 var run_menu_action_controls: Array[Control] = []
 var run_menu_status_label: Label
@@ -664,7 +615,6 @@ var _lifecycle_save_flush_active := false
 var tutorial_skip_dialog: ConfirmationDialog
 var settings_overlay: Control
 var settings_margin: MarginContainer
-var settings_panel: PanelContainer
 var settings_menu: SettingsMenu
 var procedural_music_player: ProceduralMusicPlayer
 var environment_sfx_player: Node
@@ -678,16 +628,11 @@ var boot_start_msec := 0
 var event_choice_popup_overlay: Control
 var rourke_call_scrim: ColorRect
 var event_choice_popup_panel: PanelContainer
-var event_choice_popup_icon: TextureRect
 var event_choice_popup_title_label: Label
 var event_choice_popup_summary_label: Label
 var event_choice_popup_scroll: ScrollContainer
 var event_choice_popup_content_stack: VBoxContainer
 var event_choice_popup_choices_list: VBoxContainer
-var event_choice_popup_pressed_button: Button
-var event_choice_popup_pressed_callback := Callable()
-var event_choice_popup_press_position := Vector2.ZERO
-var event_choice_popup_press_activation_serial := 0
 var event_choice_popup_activation_serial := 0
 var event_choice_popup_previous_focus_owner: Control
 var numbers_surface_source_id: String = ""
@@ -726,7 +671,6 @@ var travel_transition_panel: PanelContainer
 var travel_transition_title_label: Label
 var travel_transition_body_label: Label
 var world_map_overlay: Control
-var world_map_panel: PanelContainer
 var world_map_holder: Control
 var world_map_nodes_layer: Control
 const MapVenueCard := preload("res://scripts/ui/city/map_venue_card.gd")
@@ -748,7 +692,6 @@ var wager_confirmation_controller
 var selected_world_map_node_id: String = ""
 var crew_room_recovery_button: Button
 var room_recovery_map_button: Button
-var world_map_button_ids: Array = []
 var world_map_button_relayout_deferred := false
 var travel_target_ids_cache_key: String = ""
 var travel_target_ids_cache: Array = []
@@ -780,7 +723,6 @@ var game_coach_refresh_scheduled := false
 var game_coach_refresh_delay_frames := 0
 var game_coach_transition_wait_frames := 0
 var game_coach_refresh_phase := 0
-var tutorial_guardrail_dialogue_reconcile_active := false
 var pending_action_panel_object: Dictionary = {}
 var _room_catalog_publication: Array = []
 var _room_catalog_owner := ""
@@ -793,7 +735,6 @@ var interactable_object_view_cache_key := ""
 var run_hud_panel: Panel
 var structured_hud
 const CrystalBallServiceScript := preload("res://scripts/core/crystal_ball/crystal_ball_service.gd")
-const CrystalBallRevealScript := preload("res://scripts/ui/crystal_ball_reveal.gd")
 var crystal_ball_service: RefCounted
 var _crystal_ball_presented_tip := false
 const PAR_READING_EVENT_ID := "par_reading:response"
@@ -837,16 +778,24 @@ var game_surface_canvas
 var run_layout_dirty := true
 var run_layout_last_screen_size := Vector2(-1.0, -1.0)
 var accessibility_tree_transform_active := false
-var web_audio_unlock_refresh_scheduled := false
-var web_audio_unlock_refresh_count := 0
-
-const WEB_AUDIO_UNLOCK_REFRESH_ATTEMPTS := 4
-const WEB_AUDIO_UNLOCK_REFRESH_DELAY_SECONDS := 0.20
 
 var coach_guidance: CoachGuidance = CoachGuidance.new(self)
 var game_audio: GameAudio = GameAudio.new(self)
+var input_policy: InputPolicy = InputPolicy.new(self)
+var main_menu: MainMenu = MainMenu.new(self)
 var numbers_desk: NumbersDesk = NumbersDesk.new(self)
+var object_panel: ObjectPanel = ObjectPanel.new(self)
+var popup_choices: PopupChoices = PopupChoices.new(self)
+var practice: Practice = Practice.new(self)
+var room_workshop: RoomWorkshop = RoomWorkshop.new(self)
+var run_configuration: RunConfiguration = RunConfiguration.new(self)
+var scene_overlays: SceneOverlays = SceneOverlays.new(self)
+var script_loader: ScriptLoader = ScriptLoader.new(self)
+var settings: Settings = Settings.new(self)
+var status_hud: StatusHud = StatusHud.new(self)
 var ui_recovery: UiRecovery = UiRecovery.new(self)
+var ui_style: UiStyle = UiStyle.new(self)
+var view_snapshots: ViewSnapshots = ViewSnapshots.new(self)
 
 
 func _init() -> void:
@@ -870,8 +819,8 @@ func _ready() -> void:
 	boot_start_msec = Time.get_ticks_msec()
 	boot_telemetry_events = []
 	_mark_boot_event("engine_ready_start", {"autoload_count": _project_autoload_count()})
-	_initialize_user_settings()
-	_initialize_mobile_viewport_policy()
+	settings.initialize_user_settings()
+	settings.initialize_mobile_viewport_policy()
 	_mark_boot_event("user_settings_ready")
 	_mark_boot_event("music_deferred")
 	_initialize_profile_inventory()
@@ -885,8 +834,8 @@ func _ready() -> void:
 		_mark_boot_event("web_game_scripts_ready")
 	_build_ui()
 	_mark_boot_event("ui_built")
-	_surface_user_settings_load_outcome()
-	_surface_durable_load_outcome("Profile progress", profile_inventory.last_load_result())
+	settings.surface_user_settings_load_outcome()
+	settings.surface_durable_load_outcome("Profile progress", profile_inventory.last_load_result())
 	_refresh()
 	_mark_boot_event("main_menu_interactive", {
 		"screen": current_screen,
@@ -896,7 +845,7 @@ func _ready() -> void:
 	_initialize_perf_telemetry()
 	_install_web_lifecycle_callbacks()
 	if OS.has_feature("web") and show_game_library_launcher and JavaScriptBridge.eval("new URLSearchParams(location.search).get('room_trial') === '1'"):
-		_start_room_reading_trial.call_deferred()
+		room_workshop.start_room_reading_trial.call_deferred()
 
 
 func _process(delta: float) -> void:
@@ -917,7 +866,7 @@ func _process(delta: float) -> void:
 	if not _pending_cabinet_open.is_empty():
 		_advance_cabinet_open()
 		return
-	_poll_script_prewarm_worker()
+	script_loader.poll_script_prewarm_worker()
 	if _pending_player_start.is_valid():
 		_advance_player_start()
 		return
@@ -925,9 +874,9 @@ func _process(delta: float) -> void:
 		_advance_player_map_travel()
 		return
 	_advance_game_coach_refresh_after_draw()
-	_sync_simulation_pause_owners()
+	input_policy.sync_simulation_pause_owners()
 	if _crt_entry_wait_run != null:
-		_advance_crt_entry_save()
+		practice.advance_crt_entry_save()
 		return
 	# Canvases schedule their own idle redraws.
 	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
@@ -950,9 +899,9 @@ func _process(delta: float) -> void:
 		_timed("environment_runtime", _advance_environment_game_runtime_callable)
 	if _desktop_manual_save_generation > 0 or pending_autosave or (save_service != null and save_service.async_save_in_flight()):
 		_timed("autosave_flush", _flush_pending_autosave_callable)
-	_flush_money_feedback()
+	status_hud.flush_money_feedback()
 	_advance_terminal_game_result_presentation()
-	_maybe_present_rourke_call()
+	input_policy.maybe_present_rourke_call()
 
 
 func _advance_game_surface_frame() -> void:
@@ -983,7 +932,7 @@ func _advance_run_game_clock(delta: float) -> void:
 	if current_screen == SCREEN_START:
 		return
 	var tree_paused := is_inside_tree() and get_tree().paused
-	if _simulation_progression_paused() or tree_paused:
+	if input_policy.simulation_progression_paused() or tree_paused:
 		return
 	var scratch_env := run_state.current_environment
 	var scratch_machine: Dictionary = scratch_env.get("game_states", {}).get("scratch_tickets", {})
@@ -1103,7 +1052,7 @@ func _advance_run_game_clock(delta: float) -> void:
 func _crew_hourly_room_boundary_ready() -> bool:
 	return library != null and current_screen == SCREEN_ENVIRONMENT \
 		and _event_response_transaction.is_empty() and _rourke_resolution.is_empty() \
-		and _blocking_modal_message().is_empty() \
+		and input_policy.blocking_modal_message().is_empty() \
 		and (talk_dock == null or not talk_dock.conversation_active)
 
 
@@ -1163,7 +1112,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _crt_entry_wait_run != null:
 		if event.is_action_pressed("ui_cancel"):
-			_finish_crt_entry_wait()
+			practice.finish_crt_entry_wait()
 		get_viewport().set_input_as_handled()
 		return
 	if _desktop_manual_save_generation > 0:
@@ -1187,10 +1136,10 @@ func _input(event: InputEvent) -> void:
 				return
 		get_viewport().set_input_as_handled()
 		return
-	if _hud_details_is_visible():
+	if input_policy.hud_details_is_visible():
 		return
-	_cancel_portrait_start_pointer(event)
-	_cancel_portrait_hud_pointer(event)
+	settings.cancel_portrait_start_pointer(event)
+	settings.cancel_portrait_hud_pointer(event)
 	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		get_viewport().set_input_as_handled()
 		return
@@ -1201,7 +1150,7 @@ func _input(event: InputEvent) -> void:
 	if _crt_practice_active() and current_screen == SCREEN_CRT:
 		if event.is_action_pressed("ui_cancel"):
 			if game_test_menu == null or not game_test_menu.has_method("consume_back") or not bool(game_test_menu.call("consume_back")):
-				close_game_test_menu()
+				practice.close_game_test_menu()
 			get_viewport().set_input_as_handled()
 		return
 	if environment_test_menu != null and environment_test_menu.visible:
@@ -1210,71 +1159,71 @@ func _input(event: InputEvent) -> void:
 			return
 		if event.is_action_pressed("ui_cancel"):
 			if not environment_test_menu.leave_fixture():
-				close_environment_test_menu()
+				room_workshop.close_environment_test_menu()
 			get_viewport().set_input_as_handled()
 		elif not (environment_test_seed_input.has_focus() and event is InputEventKey and event.keycode in [KEY_LEFT, KEY_RIGHT]) and modal_focus_scope != null:
 			if modal_focus_scope.call("handle_input", event):
 				get_viewport().set_input_as_handled()
 		return
-	if event.is_pressed() and _maybe_present_rourke_call():
+	if event.is_pressed() and input_policy.maybe_present_rourke_call():
 		get_viewport().set_input_as_handled()
 		return
-	if _handle_environment_test_random_scenario_hotkey(event):
+	if room_workshop.handle_environment_test_random_scenario_hotkey(event):
 		get_viewport().set_input_as_handled()
 		return
-	if _handle_environment_test_refresh_hotkey(event):
+	if room_workshop.handle_environment_test_refresh_hotkey(event):
 		get_viewport().set_input_as_handled()
 		return
 	if modal_focus_scope != null and bool(modal_focus_scope.call("handle_input", event)):
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("ui_cancel") and _route_topmost_modal_cancel():
+	if event.is_action_pressed("ui_cancel") and popup_choices.route_topmost_modal_cancel():
 		get_viewport().set_input_as_handled()
 		return
-	if _event_choice_popup_is_visible() and _trap_event_choice_popup_focus(event):
+	if _event_choice_popup_is_visible() and popup_choices.trap_event_choice_popup_focus(event):
 		get_viewport().set_input_as_handled()
 		return
-	if current_screen == SCREEN_GAME and current_game != null and current_game.has_method("cabinet_key") and event is InputEventKey and not _simulation_progression_paused():
+	if current_screen == SCREEN_GAME and current_game != null and current_game.has_method("cabinet_key") and event is InputEventKey and not input_policy.simulation_progression_paused():
 		var key_action: Array = current_game.call("cabinet_key", event, run_state.current_environment, game_surface_canvas)
 		if not key_action.is_empty():
 			get_viewport().set_input_as_handled()
 			if key_action[0] != "focus": _on_game_surface_action(key_action[0], key_action[1])
 			return
-	if talk_dock != null and not _talk_dock_input_is_blocked() and talk_dock.handle_hotkey(event):
+	if talk_dock != null and not input_policy.talk_dock_input_is_blocked() and talk_dock.handle_hotkey(event):
 		get_viewport().set_input_as_handled()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
-		_drain_script_prewarm_requests_for_shutdown()
+		script_loader.drain_script_prewarm_requests_for_shutdown()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-		set_application_pause_owner("focus_out", true)
+		input_policy.set_application_pause_owner("focus_out", true)
 		_flush_pending_autosave_for_lifecycle()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
-		set_application_pause_owner("focus_out", false)
+		input_policy.set_application_pause_owner("focus_out", false)
 	elif what == NOTIFICATION_APPLICATION_PAUSED:
-		set_application_pause_owner("application_paused", true)
+		input_policy.set_application_pause_owner("application_paused", true)
 		_flush_pending_autosave_for_lifecycle()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
-		set_application_pause_owner("application_paused", false)
+		input_policy.set_application_pause_owner("application_paused", false)
 	elif what == NOTIFICATION_RESIZED:
 		if DisplayServer.get_name() != "headless":
-			set_application_pause_owner("window_minimized", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MINIMIZED)
+			input_policy.set_application_pause_owner("window_minimized", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MINIMIZED)
 		_invalidate_run_screen_layout()
 		_apply_mobile_start_layout()
 		_apply_run_screen_layout()
-		_layout_world_map_panel()
-		_layout_run_menu_panel()
-		_layout_run_journal_panel()
-		_layout_settings_overlay()
+		scene_overlays.layout_world_map_panel()
+		scene_overlays.layout_run_menu_panel()
+		scene_overlays.layout_run_journal_panel()
+		scene_overlays.layout_settings_overlay()
 		if _event_choice_popup_is_visible():
 			call_deferred("_position_event_choice_popup")
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if leave_without_saving_confirmation != null and leave_without_saving_confirmation.visible:
 			leave_without_saving_action = "exit"
-			confirm_leave_without_saving()
+			main_menu.confirm_leave_without_saving()
 		else:
-			exit_game()
+			main_menu.exit_game()
 
 
 func _flush_pending_autosave_for_lifecycle() -> bool:
@@ -1333,201 +1282,16 @@ func _exit_tree() -> void:
 	_cancel_travel_presentation()
 	if modal_focus_scope != null and modal_focus_scope.has_method("clear"):
 		modal_focus_scope.call("clear")
-	_drain_script_prewarm_requests_for_shutdown()
+	script_loader.drain_script_prewarm_requests_for_shutdown()
 	if save_service != null and save_service.async_save_in_flight():
 		var save_error := save_service.wait_for_async_save()
 		if save_error != OK:
 			push_error("Pending run save failed during scene exit: %s" % error_string(save_error))
 
 
-func _drain_script_prewarm_requests_for_shutdown() -> void:
-	# Join active workers before teardown.
-	script_prewarm_stopping = true
-	_pending_player_start = Callable()
-	_player_continue_staged = false
-	_exit_after_staged_continue = false
-	_discard_player_start_room()
-	_player_start_presentation_stage = -1
-	_player_start_finished = Callable()
-	_pending_player_map_travel.clear()
-	_player_map_travel_staged = false
-	_exit_after_staged_map_travel = false
-	if _player_map_travel_thread != null:
-		_player_map_travel_thread.wait_to_finish()
-		_player_map_travel_thread = null
-	_player_map_travel_completion = Callable()
-	if _player_start_content_thread != null:
-		_player_start_content_thread.wait_to_finish()
-		_player_start_content_thread = null
-	if script_prewarm_thread != null:
-		if script_prewarm_thread.is_started():
-			script_prewarm_thread.wait_to_finish()
-		script_prewarm_thread = null
-	script_prewarm_active_path = ""
-	run_ui_script_prewarm_requests.clear()
-	game_module_script_prewarm_requests.clear()
-	run_ui_script_prewarm_results.clear()
-	script_prewarm_terminal_results.clear()
-
-
-func _queue_script_prewarm_request(requests: Dictionary, script_path: String) -> void:
-	if script_prewarm_stopping or script_path.is_empty() or script_prewarm_terminal_results.has(script_path):
-		return
-	requests[script_path] = true
-
-
-func _next_script_prewarm_path() -> String:
-	if not run_ui_script_prewarm_requests.is_empty():
-		return str(run_ui_script_prewarm_requests.keys()[0])
-	if not game_module_script_prewarm_requests.is_empty():
-		return str(game_module_script_prewarm_requests.keys()[0])
-	return ""
-
-
-func _start_next_script_prewarm_worker() -> void:
-	if script_prewarm_stopping or _crt_launch_waiting_for_prewarm or script_prewarm_thread != null:
-		return
-	var script_path := _next_script_prewarm_path()
-	if script_path.is_empty():
-		return
-	script_prewarm_active_path = script_path
-	script_prewarm_thread = Thread.new()
-	var start_error := script_prewarm_thread.start(
-		Callable(self, "_load_script_prewarm_path_on_worker").bind(script_path),
-		Thread.PRIORITY_LOW
-	)
-	if start_error == OK:
-		return
-	script_prewarm_thread = null
-	script_prewarm_active_path = ""
-	_load_and_publish_script_prewarm_path(script_path)
-
-
 func _load_script_prewarm_path_on_worker(script_path: String) -> Variant:
 	# Workers receive paths only.
 	return ResourceLoader.load(script_path)
-
-
-func _poll_script_prewarm_worker() -> void:
-	if script_prewarm_stopping:
-		return
-	if OS.has_feature("web") and OS.has_feature("nothreads"):
-		var frame := Engine.get_process_frames()
-		if _web_script_prewarm_frame == frame:
-			return
-		var path := _next_script_prewarm_path()
-		if not path.is_empty():
-			_web_script_prewarm_frame = frame
-			_load_and_publish_script_prewarm_path(path)
-		return
-	if script_prewarm_thread == null:
-		_start_next_script_prewarm_worker()
-		return
-	if script_prewarm_thread.is_alive():
-		return
-	_join_active_script_prewarm_worker()
-	_start_next_script_prewarm_worker()
-
-
-func _join_active_script_prewarm_worker() -> void:
-	if script_prewarm_thread == null:
-		return
-	var script_path := script_prewarm_active_path
-	var loaded_resource: Variant = null
-	if script_prewarm_thread.is_started():
-		loaded_resource = script_prewarm_thread.wait_to_finish()
-	script_prewarm_thread = null
-	script_prewarm_active_path = ""
-	_publish_script_prewarm_result(script_path, loaded_resource)
-
-
-func _publish_script_prewarm_result(script_path: String, loaded_resource: Variant) -> void:
-	var publish_run_ui := run_ui_script_prewarm_requests.has(script_path)
-	var publish_game_module := game_module_script_prewarm_requests.has(script_path)
-	var loaded_script := loaded_resource as Script
-	script_prewarm_terminal_results[script_path] = loaded_script
-	run_ui_script_prewarm_requests.erase(script_path)
-	game_module_script_prewarm_requests.erase(script_path)
-	if publish_run_ui:
-		run_ui_script_prewarm_results[script_path] = loaded_script
-	if publish_game_module and loaded_script != null:
-		_cache_game_module_script(script_path, loaded_script)
-
-
-func _load_and_publish_script_prewarm_path(
-	script_path: String,
-	require_run_ui_result: bool = false,
-	require_game_module_result: bool = false
-) -> Script:
-	var publish_run_ui := require_run_ui_result or run_ui_script_prewarm_requests.has(script_path)
-	var publish_game_module := require_game_module_result or game_module_script_prewarm_requests.has(script_path)
-	# Join the worker before synchronous loading.
-	if script_prewarm_thread != null:
-		_join_active_script_prewarm_worker()
-	var loaded_script: Script = run_ui_script_prewarm_results.get(script_path) as Script
-	if loaded_script == null:
-		loaded_script = game_module_script_cache.get(script_path) as Script
-	if loaded_script == null:
-		loaded_script = script_prewarm_terminal_results.get(script_path) as Script
-	if loaded_script == null:
-		loaded_script = _installed_run_ui_script_for_path(script_path)
-	if loaded_script == null and script_prewarm_terminal_results.has(script_path):
-		run_ui_script_prewarm_requests.erase(script_path)
-		game_module_script_prewarm_requests.erase(script_path)
-		return null
-	if loaded_script == null:
-		loaded_script = ResourceLoader.load(script_path) as Script
-	script_prewarm_terminal_results[script_path] = loaded_script
-	run_ui_script_prewarm_requests.erase(script_path)
-	game_module_script_prewarm_requests.erase(script_path)
-	if publish_run_ui:
-		run_ui_script_prewarm_results[script_path] = loaded_script
-	if publish_game_module and loaded_script != null:
-		_cache_game_module_script(script_path, loaded_script)
-	return loaded_script
-
-
-func _run_ui_script_path(field_name: String) -> String:
-	if field_name == "WorldMapCanvasScript" and not ClassDB.class_exists(&"Camera3D"):
-		return "res://scripts/ui/world_map_canvas.gd"
-	return str(RUN_UI_SCRIPT_PATHS.get(field_name, ""))
-
-
-func _installed_run_ui_script_for_path(script_path: String) -> Script:
-	for field_name_value in RUN_UI_SCRIPT_PATHS.keys():
-		var field_name := str(field_name_value)
-		if _run_ui_script_path(field_name) != script_path:
-			continue
-		var installed_script := get(field_name) as Script
-		if installed_script != null:
-			return installed_script
-	return null
-
-
-func _settle_script_prewarm_before_runtime() -> void:
-	if script_prewarm_thread != null:
-		_join_active_script_prewarm_worker()
-	game_module_script_prewarm_requests.clear()
-
-
-func _publish_cached_game_module_scripts_to_generator(target: RunGenerator = null) -> void:
-	if target == null:
-		target = generator
-	if target == null:
-		return
-	for module_path_value in game_module_script_cache.keys():
-		var module_path := str(module_path_value)
-		var module_script := game_module_script_cache.get(module_path) as Script
-		if not module_path.is_empty() and module_script != null:
-			target.cache_game_module_script(module_path, module_script)
-
-
-func _consume_run_ui_script_prewarm_result(script_path: String) -> Variant:
-	if not run_ui_script_prewarm_results.has(script_path):
-		_load_and_publish_script_prewarm_path(script_path, true)
-	var loaded_resource: Variant = run_ui_script_prewarm_results.get(script_path)
-	run_ui_script_prewarm_results.erase(script_path)
-	return loaded_resource
 
 
 func _initialize_perf_telemetry() -> void:
@@ -1554,16 +1318,16 @@ func start_foundation_run(seed_text: String = DEFAULT_SEED, challenge_config: Di
 
 
 func _begin_foundation_run(seed_text: String, challenge_config: Dictionary, include_meta_home_modifiers: bool, player_request: bool, finished: Callable = Callable(), real_run_preset: String = "") -> bool:
-	if _player_start_room_thread != null or _player_start_presentation_stage >= 0 or not _ensure_run_ui_built() or not _settle_terminal_meta_before_replacement(true):
+	if _player_start_room_thread != null or _player_start_presentation_stage >= 0 or not script_loader.ensure_run_ui_built() or not _settle_terminal_meta_before_replacement(true):
 		return false
 	if library == null:
 		_initialize_foundation()
 	_ensure_full_content_library_loaded()
-	_settle_script_prewarm_before_runtime()
+	script_loader.settle_script_prewarm_before_runtime()
 	var resolved_seed := seed_text.strip_edges()
 	if resolved_seed.is_empty():
 		resolved_seed = DEFAULT_SEED
-	var resolved_challenge_config := _challenge_with_meta_home_for_run(resolved_seed, challenge_config) if include_meta_home_modifiers else RunState.normalize_challenge(resolved_seed, challenge_config)
+	var resolved_challenge_config := main_menu.challenge_with_meta_home_for_run(resolved_seed, challenge_config) if include_meta_home_modifiers else RunState.normalize_challenge(resolved_seed, challenge_config)
 	var starting_run := RunState.new()
 	starting_run.start_new(resolved_seed, resolved_challenge_config)
 	starting_run.narrative_flags["scratch_run_token"] = Crypto.new().generate_random_bytes(16).hex_encode()
@@ -1571,10 +1335,10 @@ func _begin_foundation_run(seed_text: String, challenge_config: Dictionary, incl
 		starting_run.narrative_flags["scratch_ticket_types_discovered"] = profile_inventory.scratch_ticket_types_discovered.duplicate()
 	MetaCollectionService.TicketCollection.Trade.choose_favorite(starting_run, starting_run.narrative_flags.get("scratch_ticket_types_discovered", []), library.scratch_ticket_types)
 	if real_run_preset.is_empty():
-		_apply_meta_collection_loadout_to_run(starting_run)
+		main_menu.apply_meta_collection_loadout_to_run(starting_run)
 	starting_run.begin_act(1)
 	var starting_generator := RunGenerator.new(library)
-	_publish_cached_game_module_scripts_to_generator(starting_generator)
+	script_loader.publish_cached_game_module_scripts_to_generator(starting_generator)
 	var generate := starting_generator.next_environment.bind(starting_run)
 	if not real_run_preset.is_empty():
 		generate = starting_generator.prepare_environment_real_run.bind(starting_run, real_run_preset)
@@ -1620,7 +1384,7 @@ func _accept_generated_foundation_run(result: Variant, starting_run: RunState, s
 			return false
 	var accepted := _accept_foundation_run_start(starting_run, starting_generator, staged, finished, include_meta_home_modifiers)
 	if not real_run_preset.is_empty() and staged and accepted:
-		_close_environment_selector_for_real_run()
+		room_workshop.close_environment_selector_for_real_run()
 	return accepted
 
 
@@ -1633,7 +1397,7 @@ func _accept_foundation_run_start(starting_run: RunState, starting_generator: Ru
 		return true
 	if staged and start_status_label != null:
 		start_status_label.text = ""
-		_refresh_start_screen()
+		main_menu.refresh_start_screen()
 	return bool(finished.call(accepted)) if finished.is_valid() else accepted
 
 
@@ -1646,7 +1410,7 @@ func _discard_player_start_room() -> void:
 
 
 func _finish_foundation_run_start(starting_run: RunState, starting_generator: RunGenerator, staged: bool, include_meta_home_modifiers: bool) -> bool:
-	if not _settle_replaced_ticket_loans(run_state):
+	if not main_menu.settle_replaced_ticket_loans(run_state):
 		return false
 	game_audio.clear_run_audio_caches()
 	_finish_conclusion_animation()
@@ -1656,7 +1420,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	meta_session_location_id = ""
 	meta_last_panel_message = ""
 	pending_all_in_result_terminal_check = false
-	_sync_presented_bankroll_to_actual()
+	status_hud.sync_presented_bankroll_to_actual()
 	pending_autosave = false
 	pending_autosave_status_text = "Autosaved."
 	pending_autosave_after_frame = -1
@@ -1678,15 +1442,15 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	run_item_icon_texture_cache.clear()
 	close_content_group_config()
 	close_challenge_selection()
-	_clear_input_guard_modal_state()
+	input_policy.clear_input_guard_modal_state()
 	_reset_game_surface_runtime_state()
 	environment_clock_epoch_offset_msec = 0
 	run_state = starting_run
 	generator = starting_generator
 	_manual_save_error = ""
-	_bind_run_state_presentation_signals()
+	status_hud.bind_run_state_presentation_signals()
 	coach_guidance.configure_coach_for_run()
-	_sync_presented_bankroll_to_actual()
+	status_hud.sync_presented_bankroll_to_actual()
 	dev_game_test_mode = false
 	dev_environment_test_mode = false
 	if not _environment_is_playable(run_state) and not _recover_unplayable_environment():
@@ -1694,7 +1458,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 		run_state = null
 		_set_current_screen(SCREEN_START)
 		_show_message("Could not create a playable first room for seed %s. Choose another seed and try again." % failed_seed)
-		_refresh_start_screen()
+		main_menu.refresh_start_screen()
 		return false
 	_refresh_run_action_service()
 	current_game = null
@@ -1706,7 +1470,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	selected_action_category = ACTION_CATEGORY_GAMES
 	_queue_room_publication_check()
 	_set_current_screen(SCREEN_ENVIRONMENT)
-	_clear_input_guard_modal_state()
+	input_policy.clear_input_guard_modal_state()
 	if talk_dock != null:
 		talk_dock.clear_entry()
 	if item_found_popup != null:
@@ -1744,7 +1508,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	else:
 		_refresh()
 		_prewarm_world_map_overlay_for_run()
-		_queue_current_room_game_scripts()
+		script_loader.queue_current_room_game_scripts()
 	return true
 
 
@@ -1775,8 +1539,8 @@ func _advance_player_start_presentation(wait_for_city_shaders: bool = true) -> v
 			_prepare_room_presentation_at_boundary()
 		2:
 			if money_feedback_run_id != run_state.get_instance_id():
-				_bind_run_state_presentation_signals()
-				_sync_presented_bankroll_to_actual()
+				status_hud.bind_run_state_presentation_signals()
+				status_hud.sync_presented_bankroll_to_actual()
 			_render_prepared_environment_header(false)
 			_render_prepared_environment_details()
 		3:
@@ -1799,7 +1563,7 @@ func _advance_player_start_presentation(wait_for_city_shaders: bool = true) -> v
 			_player_start_finished = Callable()
 			if finished.is_valid():
 				finished.call(true)
-			_queue_current_room_game_scripts()
+			script_loader.queue_current_room_game_scripts()
 
 
 func _finish_player_room_catalog(finalized: Dictionary, restored_run: RunState) -> void:
@@ -1808,7 +1572,7 @@ func _finish_player_room_catalog(finalized: Dictionary, restored_run: RunState) 
 
 
 func start_daily_challenge_run(player_request: bool = false) -> bool:
-	return _request_new_run_start(_start_daily_challenge_run_confirmed.bind(player_request))
+	return main_menu.request_new_run_start(_start_daily_challenge_run_confirmed.bind(player_request))
 
 
 func _start_daily_challenge_run_confirmed(player_request: bool = false) -> bool:
@@ -1864,7 +1628,7 @@ func enter_game(game_id: String, state_key: String = "", from_room_input: bool =
 	if clean_state_key.is_empty():
 		clean_state_key = clean_game_id
 	var object_id := "game:%s" % clean_state_key
-	if _guard_player_input_route(false, object_id):
+	if input_policy.guard_player_input_route(false, object_id):
 		return false
 	return _enter_game_after_input_guard(clean_game_id, clean_state_key, object_id, from_room_input)
 
@@ -1912,14 +1676,14 @@ func _enter_game_after_input_guard(clean_game_id: String, clean_state_key: Strin
 		if not bool(entry_recovery.get("ok", false)):
 			push_error("Blackjack could not restore its prior table state on entry: %s" % str(entry_recovery.get("diagnostic_detail", entry_recovery.get("error_code", "unknown"))))
 	_invalidate_environment_runtime_schedule(run_state.current_environment)
-	_sync_presented_bankroll_to_actual()
+	status_hud.sync_presented_bankroll_to_actual()
 	selected_action_category = ACTION_CATEGORY_GAMES
 	_set_current_screen(SCREEN_GAME)
 	focus_interactable_object(object_id, false)
 	_clear_selected_game_action()
 	var result := current_game.enter(run_state, run_state.current_environment)
 	last_game_result = result.duplicate(true)
-	_queue_settled_push_feedback(result)
+	status_hud.queue_settled_push_feedback(result)
 	_reset_selected_stake()
 	_store_current_game_surface_ui_state(current_game.restored_surface_ui_state(run_state, run_state.current_environment))
 	var restored_surface_wager := current_game.restored_surface_stake(game_surface_ui_state)
@@ -1995,12 +1759,12 @@ func _advance_cabinet_open() -> void:
 		if script_prewarm_thread != null:
 			if script_prewarm_thread.is_alive():
 				return
-			_join_active_script_prewarm_worker()
+			script_loader.join_active_script_prewarm_worker()
 		if not ResourceLoader.has_cached(module_path) and not script_prewarm_terminal_results.has(module_path):
 			var pending_requests := game_module_script_prewarm_requests
 			pending_requests.erase(module_path)
 			game_module_script_prewarm_requests = {module_path: true}
-			_start_next_script_prewarm_worker()
+			script_loader.start_next_script_prewarm_worker()
 			game_module_script_prewarm_requests.merge(pending_requests)
 			return
 		step = load_paths.size() - 1
@@ -2008,7 +1772,7 @@ func _advance_cabinet_open() -> void:
 		var path: String = load_paths[step]
 		var already_loaded := ResourceLoader.has_cached(path)
 		var module_step := step == load_paths.size() - 1
-		if _load_and_publish_script_prewarm_path(path, false, module_step) == null:
+		if script_loader.load_and_publish_script_prewarm_path(path, false, module_step) == null:
 			_clear_cabinet_open()
 			_show_message("This game is not ready here.")
 			return
@@ -2027,7 +1791,7 @@ func _advance_cabinet_open() -> void:
 		opening["prepared_room_revision"] = run_state.room_presentation_revision()
 		return
 	_clear_cabinet_open()
-	if not _room_action_authority_available() or _guard_player_input_route(false, object_id, false):
+	if not _room_action_authority_available() or input_policy.guard_player_input_route(false, object_id, false):
 		return
 	if _cabinet_is_available(game_id, object_id):
 		_scratch_cabinet_entry_art = opening.get("art_resources", [])
@@ -2183,18 +1947,18 @@ func _set_active_game_binding(game_id: String = "") -> void:
 func _enter_grand_casino_duel_surface() -> bool:
 	if run_state == null or not run_state.grand_casino_duel_active(run_state.current_environment):
 		return false
-	var rollback := ui_recovery.foundation_lifecycle_snapshot()
+	var rollback := ui_recovery.capture()
 	if str(run_state.current_environment.get("archetype_id", "")) != RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID:
 		var room_result := generator.enter_grand_casino_room_result(run_state, RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID)
 		if not bool(room_result.get("ok", false)):
-			ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
+			ui_recovery.restore(rollback)
 			var room_errors := JsonCoerceScript._copy_array(room_result.get("errors", []))
 			_show_message(str(room_errors[0]) if not room_errors.is_empty() else "The back room could not be entered safely.")
 			_refresh()
 			return false
 	var prepared_surface := _prepare_grand_casino_duel_surface()
 	if prepared_surface.is_empty():
-		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
+		ui_recovery.restore(rollback)
 		return false
 	_enter_prepared_grand_casino_duel_surface(prepared_surface)
 	return true
@@ -2222,14 +1986,14 @@ func _enter_prepared_grand_casino_duel_surface(prepared_surface: Dictionary) -> 
 	current_game = game_module
 	current_game_state_key = duel_game_id
 	current_game.set_transient_state_key_context(duel_game_id)
-	_sync_presented_bankroll_to_actual()
+	status_hud.sync_presented_bankroll_to_actual()
 	selected_action_category = ACTION_CATEGORY_GAMES
 	_set_current_screen(SCREEN_GAME)
 	focus_interactable_object("game:%s" % duel_game_id)
 	_clear_selected_game_action()
 	var result := current_game.enter(run_state, run_state.current_environment)
 	last_game_result = result.duplicate(true)
-	_queue_settled_push_feedback(result)
+	status_hud.queue_settled_push_feedback(result)
 	var duel := run_state.grand_casino_duel_status()
 	selected_stake = maxi(1, int(duel.get("ante", 20)))
 	_show_message(str(result.get("message", "Rourke cuts the cards.")))
@@ -2251,7 +2015,7 @@ func back_to_environment() -> void:
 		_show_message("Rourke keeps the Back Room door shut until the duel ends.")
 		_refresh()
 		return
-	if _guard_blocking_decision_or_transition():
+	if input_policy.guard_blocking_decision_or_transition():
 		return
 	if game_exit_settle_active:
 		return
@@ -2312,9 +2076,9 @@ func _complete_back_to_environment() -> void:
 		if not machine.get("tray_stack",[]).is_empty(): machine["deliver_to_wallet"] = true
 	var glide_back := current_game != null and current_game.uses_room_focus()
 	if _crt_practice_active():
-		_return_to_crt_selector()
+		practice.return_to_crt_selector()
 		return
-	_sync_presented_bankroll_to_actual()
+	status_hud.sync_presented_bankroll_to_actual()
 	_reset_game_surface_runtime_state()
 	_set_active_game_binding()
 	current_game = null
@@ -2322,7 +2086,7 @@ func _complete_back_to_environment() -> void:
 	_clear_recent_result_feedback()
 	_queue_room_publication_check()
 	_set_current_screen(SCREEN_ENVIRONMENT)
-	_clear_input_guard_modal_state()
+	input_policy.clear_input_guard_modal_state()
 	_clear_selected_game_action()
 	_clear_selected_stake()
 	clear_interaction_focus(glide_back, false)
@@ -2430,7 +2194,7 @@ func _room_recovery_map_has_route() -> bool:
 func _present_room_recovery(expected_generation: int) -> void:
 	if expected_generation != room_recovery_generation or not _room_recovery_active_for_current_room():
 		return
-	if not _blocking_modal_message().is_empty():
+	if not input_policy.blocking_modal_message().is_empty():
 		return
 	if _room_recovery_map_has_route() and open_world_map(true, true):
 		_show_message("This room could not be displayed. Your saved run was kept; choose a safe destination on the map.")
@@ -2443,7 +2207,7 @@ func _return_to_preserved_save_menu(message: String) -> void:
 	pending_autosave_after_frame = -1
 	pending_autosave_not_before_msec = 0
 	pending_autosave_first_queued_msec = 0
-	_clear_input_guard_modal_state()
+	input_policy.clear_input_guard_modal_state()
 	run_state = null
 	_set_current_screen(SCREEN_START)
 	_refresh()
@@ -2453,7 +2217,7 @@ func _return_to_preserved_save_menu(message: String) -> void:
 func _refresh_room_recovery_map_control() -> void:
 	var needed := _room_recovery_active_for_current_room() \
 		and current_screen in [SCREEN_ENVIRONMENT, SCREEN_RESULT] \
-		and not _world_map_overlay_is_visible()
+		and not input_policy.world_map_overlay_is_visible()
 	if not needed:
 		if is_instance_valid(room_recovery_map_button):
 			room_recovery_map_button.hide()
@@ -2474,7 +2238,7 @@ func _open_room_recovery_map() -> bool:
 	if not _room_recovery_active_for_current_room():
 		return false
 	_present_room_recovery(room_recovery_generation)
-	return _world_map_overlay_is_visible()
+	return input_policy.world_map_overlay_is_visible()
 
 
 func _recover_unplayable_environment() -> bool:
@@ -2487,14 +2251,14 @@ func _recover_unplayable_environment() -> bool:
 	var failed_target_id := str(failure.get("target_id", "")).strip_edges()
 	if run_state.current_environment.is_empty() and not failed_scenario_id.is_empty() and not failed_target_id.is_empty() and _suppress_failed_standard_scenario(failure):
 		generator = RunGenerator.new(library)
-		_publish_cached_game_module_scripts_to_generator()
+		script_loader.publish_cached_game_module_scripts_to_generator()
 		generator.next_environment(run_state)
 		if _environment_is_playable(run_state):
 			return true
 	if not run_state.has_world_map():
 		return false
 	generator = RunGenerator.new(library)
-	_publish_cached_game_module_scripts_to_generator()
+	script_loader.publish_cached_game_module_scripts_to_generator()
 	var target_node_id := run_state.current_world_node_id()
 	generator.next_environment(run_state, target_node_id, true)
 	return _environment_is_playable(run_state)
@@ -2535,7 +2299,7 @@ func select_game_action(action_id: String, action_kind: String, input_route_guar
 	if _deferred_embedded_refresh_blocks_current_surface_input():
 		deferred_embedded_refresh_blocked_surface_input_count += 1
 		return
-	if not input_route_guarded and _guard_player_input_route(false, "game_action:%s" % action_id):
+	if not input_route_guarded and input_policy.guard_player_input_route(false, "game_action:%s" % action_id):
 		return
 	var action := _available_game_action(action_id, action_kind)
 	if action.is_empty():
@@ -2552,7 +2316,7 @@ func select_game_action(action_id: String, action_kind: String, input_route_guar
 
 func _on_game_surface_action(action: String, index: int, confirm_requested: bool = false) -> void:
 	if current_game != null and current_game.get_id()=="scratch_tickets" and action in ["open_inventory_scratch","scratch_wait"]:
-		if _guard_blocking_decision_or_transition(): return
+		if input_policy.guard_blocking_decision_or_transition(): return
 		if action=="open_inventory_scratch": ticket_desk.open_inventory(false)
 		else: back_to_environment()
 		return
@@ -2570,7 +2334,7 @@ func _on_game_surface_action(action: String, index: int, confirm_requested: bool
 			var action_id := "cash_cabinet_winners" if game_id == "scratch_tickets" else str(cashier.action_id)
 			use_game_environment_hook(game_id, cashier.hook_id, action_id, true)
 		return
-	if _guard_player_input_route(false, action):
+	if input_policy.guard_player_input_route(false, action):
 		return
 	if action == "surface_back":
 		back_to_environment()
@@ -2650,7 +2414,7 @@ func _on_game_surface_pointer_action(action: String, index: int, phase: String, 
 	if _deferred_embedded_refresh_blocks_current_surface_input():
 		deferred_embedded_refresh_blocked_surface_input_count += 1
 		return
-	if current_game == null or _guard_player_input_route(false, action, notify_coach):
+	if current_game == null or input_policy.guard_player_input_route(false, action, notify_coach):
 		return
 	var lightweight_state := current_game.surface_pointer_uses_lightweight_ui_state(action)
 	var ui_state := game_surface_ui_state.duplicate(false) if lightweight_state else _current_game_surface_ui_state()
@@ -2986,7 +2750,7 @@ func _apply_game_surface_command(command: Dictionary, index: int = -1, confirm_r
 	if _deferred_embedded_refresh_blocks_current_surface_input():
 		deferred_embedded_refresh_blocked_surface_input_count += 1
 		return true
-	if not game_surface_auto_resolving and not input_route_guarded and _guard_player_input_route(false, "ui:any", notify_coach):
+	if not game_surface_auto_resolving and not input_route_guarded and input_policy.guard_player_input_route(false, "ui:any", notify_coach):
 		return true
 	if not _rourke_resolution_dispatch_active and _rourke_resolution_uses_frames(command):
 		_begin_rourke_resolution(command, index, confirm_requested, notify_coach)
@@ -3056,7 +2820,7 @@ func _apply_game_surface_command(command: Dictionary, index: int = -1, confirm_r
 	if typeof(surface_patch_value) == TYPE_DICTIONARY and not (surface_patch_value as Dictionary).is_empty() and game_surface_canvas != null:
 		game_surface_canvas.apply_surface_state_patch(surface_patch_value as Dictionary)
 		if run_state != null and run_state.is_tutorial_run():
-			coach_guidance.defer_coach_boundary_refresh()
+			coach_guidance.defer_boundary_refresh()
 		return true
 	if environment_changed:
 		_autosave_foundation_run("Autosaved.")
@@ -3151,7 +2915,7 @@ func _end_rourke_resolution() -> void:
 	_clear_pending_rourke_terminal_surface()
 	_rourke_resolution = {}
 	_rourke_resolution_dispatch_active = false
-	_sync_simulation_pause_owners()
+	input_policy.sync_simulation_pause_owners()
 	_request_crystal_ball_refresh()
 
 
@@ -3281,7 +3045,7 @@ func _advance_game_surface_automation() -> void:
 		return
 	if game_surface_auto_resolving or run_state == null or current_game == null:
 		return
-	if _simulation_progression_paused():
+	if input_policy.simulation_progression_paused():
 		return
 	if _current_game_uses_action_authority():
 		var surface_time_msec := _environment_simulation_time_msec()
@@ -3319,7 +3083,7 @@ func _apply_game_surface_automation_command(command: Dictionary, ui_state: Dicti
 func _advance_game_surface_realtime_state() -> void:
 	if game_surface_auto_resolving or run_state == null or current_game == null or game_surface_canvas == null:
 		return
-	if _simulation_progression_paused():
+	if input_policy.simulation_progression_paused():
 		return
 	if current_screen != SCREEN_GAME or not game_surface_canvas.visible or not game_surface_canvas.is_visible_in_tree():
 		return
@@ -3346,42 +3110,7 @@ func _advance_game_surface_realtime_state() -> void:
 
 
 func _advance_presented_bankroll() -> void:
-	if not presented_bankroll_hold_active:
-		return
-	if run_state == null:
-		_clear_presented_bankroll_hold()
-		return
-	if current_screen != SCREEN_GAME or current_game == null or current_game.get_id() != presented_bankroll_game_id:
-		_sync_presented_bankroll_to_actual()
-		_refresh_runtime_environment_views()
-		return
-	if not _game_surface_presentation_active():
-		var deferred_coin_pusher_hud_owns_release := deferred_embedded_refresh_pending \
-			and current_game == deferred_embedded_refresh_game \
-			and current_game.surface_realtime_patch_preserves_host_state() \
-			and run_state == deferred_embedded_refresh_run_state \
-			and is_same(run_state.current_environment, deferred_embedded_refresh_environment)
-		_sync_presented_bankroll_to_actual()
-		if deferred_coin_pusher_hud_owns_release:
-			return
-		if _can_reuse_blackjack_room_presentation():
-			_refresh_financial_hud_if_dirty()
-			return
-		_refresh_runtime_environment_views()
-
-
-func _can_reuse_blackjack_room_presentation() -> bool:
-	return (
-		current_screen == SCREEN_GAME
-		and current_game != null
-		and current_game.get_id() == "blackjack"
-		and run_state != null
-		and not run_state.is_terminal()
-		and not run_state.is_tutorial_run()
-		and not _all_in_result_terminal_check_is_pending()
-		and not run_state.scenario_sequence_present()
-		and not _room_presentation_requires_scenario_finalization()
-	)
+	status_hud.advance_presented_bankroll()
 
 
 func _presented_bankroll() -> int:
@@ -3406,61 +3135,6 @@ func _visible_recent_bankroll_delta(bankroll_delta: int) -> int:
 	return 0 if presented_bankroll_hold_active else bankroll_delta
 
 
-func _begin_presented_bankroll_hold(result: Dictionary, _before_bankroll: int, wager_cost: int) -> void:
-	if not bool(result.get("hold_money_for_presentation", false)) and not presented_bankroll_hold_active:
-		return
-	var starting := not presented_bankroll_hold_active
-	var deltas: Dictionary = result.get("deltas", {})
-	var currency := GameModule.presentation_currency_for_game(run_state, current_game.get_id(), run_state.current_environment)
-	for unit in ["cash", "chips"]:
-		var delta := int(deltas.get("chips_delta" if unit == "chips" else "bankroll_delta", 0))
-		MoneyFeedbackViewModelScript.add_delta(money_feedback_pending, unit, -delta)
-		MoneyFeedbackViewModelScript.add_delta(presented_money_feedback, unit, delta)
-		var returned := delta + (wager_cost if starting and unit == currency else 0)
-		presented_money_withheld[unit] = int(presented_money_withheld.get(unit, 0)) + returned
-	presented_bankroll_hold_active = true
-	presented_bankroll_game_id = current_game.get_id()
-	presented_bankroll_action_id = str(result.get("action_id", ""))
-	financial_hud_dirty = true
-
-
-func _sync_presented_bankroll_to_actual() -> void:
-	var reveal_outcome := presented_bankroll_hold_active
-	var reveal_surface_audio := reveal_outcome and current_screen == SCREEN_GAME and current_game != null and current_game.get_id() == presented_bankroll_game_id and bool(last_game_result.get("hold_surface_audio_for_presentation", false))
-	for unit in presented_money_feedback:
-		MoneyFeedbackViewModelScript.add_delta(money_feedback_pending, str(unit), int(presented_money_feedback[unit]))
-	if not presented_money_push_currency.is_empty():
-		money_feedback_push_currency = presented_money_push_currency
-	_clear_presented_bankroll_hold()
-	financial_hud_dirty = true
-	if reveal_surface_audio:
-		game_audio.play_result_surface_audio_cue(last_game_result)
-	if reveal_outcome and current_game != null:
-		var schedule := game_audio.schedule_game_result_music_outcome(last_game_result, str(last_game_result.get("action_id", "")))
-		if not schedule.is_empty():
-			last_game_result["music_outcome_schedule"] = schedule
-
-
-func _clear_presented_bankroll_hold() -> void:
-	presented_bankroll_hold_active = false
-	presented_money_withheld = {}
-	presented_money_feedback = {}
-	presented_money_push_currency = ""
-	presented_bankroll_game_id = ""
-	presented_bankroll_action_id = ""
-
-
-func _game_surface_presentation_active() -> bool:
-	if game_surface_canvas == null:
-		return false
-	if presented_bankroll_hold_active:
-		var channel := str(game_surface_canvas.state.get("money_presentation_animation_channel", ""))
-		if not channel.is_empty():
-			return game_surface_canvas.surface_animation_active(channel)
-		return bool(game_surface_canvas.state.get("money_presentation_pending", false))
-	return game_surface_canvas.surface_bankroll_presentation_active()
-
-
 func _advance_environment_game_runtime() -> void:
 	if foreground_game_action_runtime_quiet_pending:
 		foreground_game_action_runtime_quiet_pending = false
@@ -3474,11 +3148,11 @@ func _advance_environment_game_runtime() -> void:
 		return
 	if _foreground_game_blocks_environment_runtime():
 		return
-	if _simulation_progression_paused():
+	if input_policy.simulation_progression_paused():
 		return
 	var now_msec := _environment_simulation_time_msec()
 	var scanned := _advance_environment_game_runtime_for_environment(run_state.current_environment, now_msec)
-	if run_state.is_terminal() or _simulation_progression_paused():
+	if run_state.is_terminal() or input_policy.simulation_progression_paused():
 		return
 	if not scanned:
 		scanned = _advance_grand_casino_stored_main_floor_slot_runtime(now_msec)
@@ -3548,7 +3222,7 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 		return true
 	var audio_cue := str(command.get("audio_cue", ""))
 	if not audio_cue.is_empty():
-		game_audio.play_environment_audio_cue(audio_cue, float(command.get("audio_cue_volume_db", -1.0)))
+		game_audio.play_environment_cue(audio_cue, float(command.get("audio_cue_volume_db", -1.0)))
 	var result: Dictionary = command.get("result", {})
 	if not result.is_empty():
 		if bool(result.get("ok", false)):
@@ -3574,7 +3248,7 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 		last_environment_runtime_result = receipt
 		if current_game == null:
 			last_game_result = receipt.duplicate(true)
-			_queue_settled_push_feedback(receipt)
+			status_hud.queue_settled_push_feedback(receipt)
 			last_item_result = {}
 			last_hook_result = {}
 			_show_message(str(result.get("message", "")))
@@ -3856,7 +3530,7 @@ func _restore_environment_active_game_state_keys(environment_data: Dictionary, a
 func _foreground_game_blocks_environment_runtime() -> bool:
 	if current_game == null:
 		return false
-	if current_game.foreground_blocks_environment_runtime_during_surface_presentation() and _game_surface_presentation_active():
+	if current_game.foreground_blocks_environment_runtime_during_surface_presentation() and status_hud.game_surface_presentation_active():
 		return true
 	return current_game.foreground_blocks_environment_runtime(run_state, run_state.current_environment, game_surface_ui_state)
 
@@ -3877,11 +3551,11 @@ func _refresh_runtime_environment_views() -> void:
 	_prepare_room_presentation_at_boundary()
 	_refresh_world_header()
 	if status_label != null:
-		status_label.text = _hud_status_text()
+		status_label.text = status_hud.hud_status_text()
 	if objective_label != null:
-		objective_label.text = _objective_hud_text()
+		objective_label.text = status_hud.objective_hud_text()
 	if save_status_label != null:
-		save_status_label.text = _save_status_text()
+		save_status_label.text = status_hud.save_status_text()
 	_style_hud_for_recent_consequence()
 	_refresh_environment_result_feedback()
 	_render_run_report()
@@ -4006,7 +3680,7 @@ func _augment_game_surface_realtime_patch(patch: Dictionary, ui_state: Dictionar
 	patch["drunk_world_speed_percent"] = int(ui_state.get("drunk_world_speed_percent", 100))
 	patch["pending_drunk_absorption"] = run_state.pending_drunk_absorption_amount()
 	patch["drunk_distortion_suppression_turns"] = run_state.drunk_distortion_suppression_turns
-	patch["drunk_effect_mode"] = _drunk_effect_mode()
+	patch["drunk_effect_mode"] = settings.drunk_effect_mode()
 	patch["reduce_motion"] = _reduce_motion_enabled()
 	patch["selected_action_id"] = selected_action_id
 	patch["selected_action_kind"] = selected_action_kind
@@ -4023,7 +3697,7 @@ func _reset_game_surface_runtime_state(checkpoint_source: bool = true, preserve_
 	terminal_game_result_presentation = {}
 	terminal_game_result_ready_msec = -1
 	if not pending_slot_auto_wager_context.is_empty():
-		_hide_event_choice_popup()
+		popup_choices.hide_event_choice_popup()
 	game_surface_session_generation += 1
 	_invalidate_deferred_embedded_action_refresh()
 	if checkpoint_source:
@@ -4096,13 +3770,13 @@ func resolve_selected_game_action() -> void:
 	if selected_action_id.is_empty():
 		_show_message("Select a game action first.")
 		return
-	if _guard_player_input_route(false, "game_action:%s" % selected_action_id):
+	if input_policy.guard_player_input_route(false, "game_action:%s" % selected_action_id):
 		return
 	_resolve_game_action(selected_action_id, false, false, false, {}, true)
 
 
 func set_selected_stake(stake: int, input_route_guarded: bool = false) -> bool:
-	if not input_route_guarded and _guard_player_input_route():
+	if not input_route_guarded and input_policy.guard_player_input_route():
 		return false
 	var range := _stake_range()
 	if not bool(range.get("has_valid", false)):
@@ -4119,7 +3793,7 @@ func set_selected_stake(stake: int, input_route_guarded: bool = false) -> bool:
 
 
 func select_travel_option(target_id: String) -> bool:
-	if _guard_player_input_route():
+	if input_policy.guard_player_input_route():
 		return false
 	var choice := _travel_choice(target_id)
 	if choice.is_empty():
@@ -4144,11 +3818,11 @@ func select_travel_option(target_id: String) -> bool:
 
 
 func confirm_selected_travel(require_immediate_result: bool = false, prepared_lifecycle_rollback: Dictionary = {}) -> bool:
-	var caller_rollback := prepared_lifecycle_rollback if not prepared_lifecycle_rollback.is_empty() else ui_recovery.foundation_lifecycle_snapshot()
-	ui_recovery.protect_foundation_coach_attention(caller_rollback)
+	var caller_rollback := prepared_lifecycle_rollback if not prepared_lifecycle_rollback.is_empty() else ui_recovery.capture()
+	ui_recovery.protect_coach_attention(caller_rollback)
 	var result := _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result, caller_rollback)
 	if not bool(result.get("preparing", false)):
-		ui_recovery.commit_foundation_coach_attention(caller_rollback)
+		ui_recovery.commit_coach_attention(caller_rollback)
 	return bool(result.get("ok", false))
 
 
@@ -4157,7 +3831,7 @@ func _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result: 
 		return {"ok": false}
 	if run_state == null:
 		return {"ok": false}
-	if _guard_player_input_route(_closing_time_blocks_environment_actions()):
+	if input_policy.guard_player_input_route(_closing_time_blocks_environment_actions()):
 		return {"ok": false}
 	if selected_travel_target_id.is_empty():
 		_show_message("Select a travel destination first.")
@@ -4183,7 +3857,7 @@ func _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result: 
 
 
 func wait_out_police_sweep() -> bool:
-	if run_state == null or _guard_player_input_route(false, "sweep_wait"):
+	if run_state == null or input_policy.guard_player_input_route(false, "sweep_wait"):
 		return false
 	var result := run_state.perform_sweep_wait_action()
 	_show_message(str(result.get("message", "There is no sweep to wait out.")))
@@ -4202,12 +3876,12 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 	if run_state == null:
 		return false
 	if _is_environment_test_session():
-		open_environment_test_menu()
+		room_workshop.open_environment_test_menu()
 		return true
 	if emergency_room_recovery:
-		if not _room_recovery_active_for_current_room() or not _blocking_modal_message().is_empty():
+		if not _room_recovery_active_for_current_room() or not input_policy.blocking_modal_message().is_empty():
 			return false
-	elif _guard_player_input_route(force_closing_allowed, "map"):
+	elif input_policy.guard_player_input_route(force_closing_allowed, "map"):
 		return false
 	var previous_room := _read_only_room_stamp(current_screen)
 	world_map_previous_focus_owner = get_viewport().gui_get_focus_owner() if modal_focus_scope == null else null
@@ -4220,7 +3894,7 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 	if world_map_overlay != null:
 		world_map_overlay.visible = true
 		world_map_overlay.move_to_front()
-	_layout_world_map_panel()
+	scene_overlays.layout_world_map_panel()
 	coach_guidance.sync_coach_focus_visibility()
 	_request_world_map_button_relayout()
 	if previous_room.is_empty():
@@ -4262,7 +3936,7 @@ func _prewarm_world_map_overlay_for_run() -> void:
 func close_world_map() -> void:
 	var previous_room := _world_map_room_stamp
 	var reuse_room := not previous_room.is_empty() and previous_room == _read_only_room_stamp(SCREEN_TRAVEL) \
-		and _world_map_overlay_is_visible()
+		and input_policy.world_map_overlay_is_visible()
 	_world_map_room_stamp = PackedInt64Array()
 	if world_map_overlay_controller != null:
 		world_map_overlay_controller.cancel_navigation_gesture()
@@ -4288,9 +3962,9 @@ func close_world_map() -> void:
 
 
 func _focus_world_map_entry() -> void:
-	if not _world_map_overlay_is_visible():
+	if not input_policy.world_map_overlay_is_visible():
 		return
-	_ensure_world_map_overlay_controller()
+	scene_overlays.ensure_world_map_overlay_controller()
 	world_map_overlay_controller.focus_first_available(world_map_close_button)
 	_refresh_world_map_focus_scope()
 
@@ -4342,20 +4016,20 @@ func _hide_world_map_overlay() -> void:
 
 
 func _clear_world_map_selection(refresh_overlay: bool = true) -> void:
-	_ensure_world_map_overlay_controller()
+	scene_overlays.ensure_world_map_overlay_controller()
 	world_map_overlay_controller.clear_selection()
-	_sync_world_map_overlay_controller_to_host()
+	scene_overlays.sync_world_map_overlay_controller_to_host()
 	if refresh_overlay:
 		_refresh_world_map_overlay()
 
 
 func select_world_map_node(node_id: String) -> bool:
-	if _guard_blocking_decision_or_transition():
+	if input_policy.guard_blocking_decision_or_transition():
 		return false
 	var clean_id := node_id.strip_edges()
 	if clean_id.is_empty():
 		return false
-	_sync_world_map_overlay_controller_from_host()
+	scene_overlays.sync_world_map_overlay_controller_from_host()
 	if _is_meta_session():
 		return _select_meta_world_map_node(clean_id)
 	if run_state != null and run_state.has_world_map() and not WorldMapScript.is_node_visible(run_state.world_map, clean_id):
@@ -4368,12 +4042,12 @@ func select_world_map_node(node_id: String) -> bool:
 	if not choice.is_empty() and not visible_node_ids.has(clean_id):
 		visible_node_ids.append(clean_id)
 	var result: Dictionary = world_map_overlay_controller.select_run_node(clean_id, current_node_id, visible_node_ids, choice)
-	_sync_world_map_overlay_controller_to_host()
+	scene_overlays.sync_world_map_overlay_controller_to_host()
 	var message := str(result.get("message", ""))
 	if not message.is_empty():
 		_show_message(message)
 	if bool(result.get("refresh", false)):
-		if OS.has_feature("web") and _world_map_overlay_is_visible() and world_map_layout_snapshot.has("city_seed"):
+		if OS.has_feature("web") and input_policy.world_map_overlay_is_visible() and world_map_layout_snapshot.has("city_seed"):
 			_present_web_city_selection(choice)
 		else:
 			_refresh_world_map_overlay(choice)
@@ -4386,7 +4060,7 @@ func select_world_map_node(node_id: String) -> bool:
 
 
 func _queue_player_map_travel() -> void:
-	if not _pending_player_map_travel.is_empty() or _guard_blocking_decision_or_transition():
+	if not _pending_player_map_travel.is_empty() or input_policy.guard_blocking_decision_or_transition():
 		return
 	var choice := _travel_choice(selected_world_map_node_id)
 	if _is_meta_session() or not bool(choice.get("enabled", false)):
@@ -4480,40 +4154,40 @@ func confirm_world_map_travel() -> Dictionary:
 
 
 func _confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
-	var caller_rollback := ui_recovery.foundation_lifecycle_snapshot()
-	if _guard_blocking_decision_or_transition():
+	var caller_rollback := ui_recovery.capture()
+	if input_policy.guard_blocking_decision_or_transition():
 		return {"ok": false, "errors": ["Travel is currently blocked."]}
-	_sync_world_map_overlay_controller_from_host()
+	scene_overlays.sync_world_map_overlay_controller_from_host()
 	var confirmed_target_id := selected_world_map_node_id
 	if confirmed_target_id.is_empty() and not selected_travel_target_id.is_empty():
 		confirmed_target_id = selected_travel_target_id
 	if confirmed_target_id.is_empty():
 		_show_message("Select a map stop first.")
-		ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+		ui_recovery.restore(caller_rollback)
 		return {"ok": false, "errors": ["Select a map stop first."]}
 	if _is_meta_session():
 		var meta_result := _confirm_meta_world_map_travel()
 		if not bool(meta_result.get("ok", false)):
-			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore(caller_rollback)
 		return meta_result
 	var coach_travel_action := "travel:%s" % confirmed_target_id
 	var choice := _travel_choice(confirmed_target_id)
 	var result: Dictionary = world_map_overlay_controller.confirm_run_selection(choice)
-	_sync_world_map_overlay_controller_to_host()
+	scene_overlays.sync_world_map_overlay_controller_to_host()
 	if str(result.get("action", "")) != "travel":
 		var message := str(result.get("message", ""))
 		if not message.is_empty():
 			_show_message(message)
 		if bool(result.get("refresh", false)):
 			_refresh_world_map_overlay()
-		ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+		ui_recovery.restore(caller_rollback)
 		return {"ok": false, "errors": [message if not message.is_empty() else "Map travel is not available."]}
 	if world_map_overlay != null:
 		if modal_focus_scope != null:
 			modal_focus_scope.call("pop_scope", world_map_overlay)
 		world_map_overlay.visible = false
 	coach_guidance.sync_coach_focus_visibility()
-	ui_recovery.protect_foundation_coach_attention(caller_rollback)
+	ui_recovery.protect_coach_attention(caller_rollback)
 	if coach_overlay != null:
 		var completed_lesson_id: String = coach_overlay.active_lesson_id()
 		if coach_overlay.notify_action(coach_travel_action) and not completed_lesson_id.is_empty():
@@ -4529,18 +4203,18 @@ func _confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 
 func _settle_world_map_travel_confirmation(travel_result: Dictionary, caller_rollback: Dictionary) -> void:
 	if bool(travel_result.get("ok", false)):
-		ui_recovery.commit_foundation_coach_attention(caller_rollback)
+		ui_recovery.commit_coach_attention(caller_rollback)
 	else:
 		var travel_errors := JsonCoerceScript._copy_array(travel_result.get("errors", []))
 		var rejection := str(travel_errors[0]) if not travel_errors.is_empty() else "The trip could not be completed safely."
 		_show_environment_action_acknowledgement(rejection)
-		ui_recovery.refresh_after_foundation_lifecycle_rollback(caller_rollback)
+		ui_recovery.refresh_after_rollback(caller_rollback)
 
 
 func _select_meta_world_map_node(node_id: String) -> bool:
 	var choice := _meta_travel_choice(node_id)
 	var result: Dictionary = world_map_overlay_controller.select_meta_node(node_id, meta_session_location_id, _meta_map_node_ids(), choice)
-	_sync_world_map_overlay_controller_to_host()
+	scene_overlays.sync_world_map_overlay_controller_to_host()
 	var message := str(result.get("message", ""))
 	if not message.is_empty():
 		_show_message(message)
@@ -4550,17 +4224,17 @@ func _select_meta_world_map_node(node_id: String) -> bool:
 
 
 func _confirm_meta_world_map_travel() -> Dictionary:
-	var caller_rollback := ui_recovery.foundation_lifecycle_snapshot()
+	var caller_rollback := ui_recovery.capture()
 	var choice := _meta_travel_choice(selected_world_map_node_id)
 	var result: Dictionary = world_map_overlay_controller.confirm_meta_selection(meta_session_location_id, choice)
-	_sync_world_map_overlay_controller_to_host()
+	scene_overlays.sync_world_map_overlay_controller_to_host()
 	if str(result.get("action", "")) != "meta_travel":
 		var message := str(result.get("message", ""))
 		if not message.is_empty():
 			_show_message(message)
 		if bool(result.get("refresh", false)):
 			_refresh_world_map_overlay()
-		ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+		ui_recovery.restore(caller_rollback)
 		return {"ok": false, "errors": [message if not message.is_empty() else "Meta travel is not available."]}
 	if world_map_overlay != null:
 		if modal_focus_scope != null:
@@ -4572,13 +4246,13 @@ func _confirm_meta_world_map_travel() -> Dictionary:
 		return {"ok": true, "errors": []}
 	var meta_result := _enter_meta_location(target_id)
 	if not bool(meta_result.get("ok", false)):
-		ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+		ui_recovery.restore(caller_rollback)
 	return meta_result
 
 
 func select_event_choice(event_id: String, choice_id: String, refresh_presentation: bool = true) -> bool:
-	var visible_popup_choice := _event_choice_popup_is_visible() and _event_choice_popup_allows_event_resolution(event_id)
-	if not visible_popup_choice and _guard_player_input_route():
+	var visible_popup_choice := _event_choice_popup_is_visible() and input_policy.event_choice_popup_allows_event_resolution(event_id)
+	if not visible_popup_choice and input_policy.guard_player_input_route():
 		return false
 	var event_option := _eligible_event_option(event_id)
 	if event_option.is_empty():
@@ -4628,8 +4302,8 @@ func activate_event_choice_action(event_id: String, choice_id: String) -> bool:
 
 
 func _begin_event_choice_action(event_id: String, choice_id: String, lifecycle_rollback: Dictionary = {}) -> Dictionary:
-	var caller_rollback := lifecycle_rollback if not lifecycle_rollback.is_empty() and lifecycle_rollback.get("run_state_ref") == run_state else ui_recovery.foundation_lifecycle_snapshot()
-	ui_recovery.protect_foundation_coach_attention(caller_rollback)
+	var caller_rollback := lifecycle_rollback if not lifecycle_rollback.is_empty() and lifecycle_rollback.get("run_state_ref") == run_state else ui_recovery.capture()
+	ui_recovery.protect_coach_attention(caller_rollback)
 	coach_guidance.record_tutorial_action_if_authored("event:%s" % event_id)
 	if coach_overlay != null:
 		var completed_lesson_id: String = coach_overlay.active_lesson_id()
@@ -4637,18 +4311,18 @@ func _begin_event_choice_action(event_id: String, choice_id: String, lifecycle_r
 			coach_guidance.consume_recorded_tutorial_action("event:%s" % event_id)
 			coach_guidance.advance_completed_tutorial_action_dialogue(completed_lesson_id)
 	if not select_event_choice(event_id, choice_id, false):
-		ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+		ui_recovery.restore(caller_rollback)
 		return {}
 	return caller_rollback
 
 
 func _finish_event_choice_action(caller_rollback: Dictionary, event_result: Dictionary) -> bool:
 	if not bool(event_result.get("ok", false)):
-		ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+		ui_recovery.restore(caller_rollback)
 		_present_event_resolution_failure(event_result)
-		ui_recovery.refresh_after_foundation_lifecycle_rollback(caller_rollback)
+		ui_recovery.refresh_after_rollback(caller_rollback)
 		return false
-	ui_recovery.commit_foundation_coach_attention(caller_rollback)
+	ui_recovery.commit_coach_attention(caller_rollback)
 	return true
 
 
@@ -4690,18 +4364,18 @@ func _crew_delivery_event_module(event_definition: Dictionary) -> EventModule:
 func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifecycle_rollback: Dictionary) -> Dictionary:
 	if travel_transition_active or travel_presentation_active:
 		_show_message("Travel is already in progress.")
-		_refresh_modal_contract_owner()
+		input_policy.refresh_modal_contract_owner()
 		return {"terminal_result": {"ok": false, "errors": ["Travel is already in progress."]}}
-	if _event_choice_popup_is_visible() and not _event_choice_popup_allows_event_resolution(event_id):
+	if _event_choice_popup_is_visible() and not input_policy.event_choice_popup_allows_event_resolution(event_id):
 		_show_message("Finish the current prompt first.")
-		_refresh_modal_contract_owner()
+		input_policy.refresh_modal_contract_owner()
 		return {"terminal_result": {"ok": false, "errors": ["Finish the current prompt first."]}}
 	var talk_entry := _pending_talk_event_entry(event_id)
 	if not _event_choice_popup_is_visible() and not talk_entry.is_empty() and not str(talk_entry.get("dialogue_id", "")).strip_edges().is_empty():
 		_resolve_dialogue_choice(talk_entry, choice_id)
 		return {"terminal_result": {"ok": true, "delegated": true, "errors": []}}
 	var resolving_talk := not _event_choice_popup_is_visible() and not talk_entry.is_empty()
-	if not _event_choice_popup_is_visible() and not resolving_talk and _guard_player_input_route():
+	if not _event_choice_popup_is_visible() and not resolving_talk and input_policy.guard_player_input_route():
 		return {"terminal_result": {"ok": false, "errors": ["Player input is currently blocked."]}}
 	var tutorial_forced_choice := _tutorial_forced_event_choice(event_id)
 	if not tutorial_forced_choice.is_empty() and tutorial_forced_choice != choice_id:
@@ -4729,7 +4403,7 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 	var return_to_game_after_event := current_game != null
 	var inventory_before := _run_inventory_id_set()
 	var caller_owns_event_rollback := not lifecycle_rollback.is_empty()
-	var event_rollback := lifecycle_rollback if caller_owns_event_rollback else ui_recovery.foundation_lifecycle_snapshot()
+	var event_rollback := lifecycle_rollback if caller_owns_event_rollback else ui_recovery.capture()
 	return {
 		"event_id": event_id, "choice_id": choice_id, "module": event_module,
 		"environment": event_environment, "context": event_context,
@@ -4756,9 +4430,9 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 	var event_rollback: Dictionary = prepared["rollback"]
 	if not bool(result.get("ok", false)):
 		if not caller_owns_event_rollback:
-			ui_recovery.restore_foundation_lifecycle_snapshot(event_rollback)
+			ui_recovery.restore(event_rollback)
 			_present_event_resolution_failure(result)
-			ui_recovery.refresh_after_foundation_lifecycle_rollback(event_rollback)
+			ui_recovery.refresh_after_rollback(event_rollback)
 		return result
 	var result_deltas: Dictionary = result.get("deltas", {}) if typeof(result.get("deltas", {})) == TYPE_DICTIONARY else {}
 	var layer_discovery: Dictionary = result_deltas.get("environment_layer_discovery", {}) if typeof(result_deltas.get("environment_layer_discovery", {})) == TYPE_DICTIONARY else {}
@@ -4769,7 +4443,7 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		var layer_entry := generator.enter_environment_layer(run_state, discovered_layer_id, false)
 		if not bool(layer_entry.get("ok", false)):
 			if not caller_owns_event_rollback:
-				ui_recovery.restore_foundation_lifecycle_snapshot(event_rollback)
+				ui_recovery.restore(event_rollback)
 				_show_message(str(layer_entry.get("message", "The event could not enter its destination room safely.")))
 				_refresh()
 			return {"ok": false, "errors": [str(layer_entry.get("message", "The event could not enter its destination room safely."))]}
@@ -4783,7 +4457,7 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 			var room_errors := JsonCoerceScript._copy_array(room_result.get("errors", []))
 			var room_error := str(room_errors[0]) if not room_errors.is_empty() else "The back room could not be entered safely."
 			if not caller_owns_event_rollback:
-				ui_recovery.restore_foundation_lifecycle_snapshot(event_rollback)
+				ui_recovery.restore(event_rollback)
 				_show_message(room_error)
 				_refresh()
 			return {"ok": false, "errors": [room_error]}
@@ -4792,9 +4466,9 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		if prepared_duel_surface.is_empty():
 			var surface_failure := {"ok": false, "errors": ["Rourke's Back Room table could not open."]}
 			if not caller_owns_event_rollback:
-				ui_recovery.restore_foundation_lifecycle_snapshot(event_rollback)
+				ui_recovery.restore(event_rollback)
 				_present_event_resolution_failure(surface_failure)
-				ui_recovery.refresh_after_foundation_lifecycle_rollback(event_rollback)
+				ui_recovery.refresh_after_rollback(event_rollback)
 			return surface_failure
 	if bool(result.get("ok", false)):
 		if event_id != "eye_in_the_sky" or not return_to_game_after_event:
@@ -4825,7 +4499,7 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		run_state.narrative_flags["tutorial_family_loan_dialogue_resolved"] = true
 	if had_event_popup and run_state != null:
 		run_state.event_cadence_note_modal_closed()
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	_clear_selected_event_choice()
 	_show_message(_result_presentation_message(result))
 	_advance_alcohol_absorption()
@@ -4979,7 +4653,7 @@ func _apply_closing_time_action_boundary(_source: String) -> bool:
 		return false
 	var current_archetype := _current_environment_archetype()
 	var open_status := _environment_open_status(current_archetype)
-	var closing_matches_current := _closing_time_state_matches_current_environment()
+	var closing_matches_current := input_policy.closing_time_state_matches_current_environment()
 	if bool(open_status.get("open", true)):
 		if closing_matches_current:
 			run_state.clear_closing_time_state()
@@ -5002,7 +4676,7 @@ func _apply_closing_time_action_boundary(_source: String) -> bool:
 		return true
 	if run_state.closing_time_active() and closing_matches_current:
 		var spent := run_state.spend_closing_time_grace_action()
-		_show_message(str(spent.get("message", _closing_time_disabled_reason())))
+		_show_message(str(spent.get("message", input_policy.closing_time_disabled_reason())))
 		if run_state.closing_time_forced_travel_required():
 			_ensure_closing_time_departure_talk()
 			return true
@@ -5027,7 +4701,7 @@ func _apply_closing_time_clock_boundary() -> bool:
 	if dev_game_test_mode and CrapsGame.is_table_practice(run_state.current_environment):
 		return false
 	var open_status := _environment_open_status(_current_environment_archetype())
-	var closing_matches_current := _closing_time_state_matches_current_environment()
+	var closing_matches_current := input_policy.closing_time_state_matches_current_environment()
 	if bool(open_status.get("open", true)):
 		if closing_matches_current:
 			run_state.clear_closing_time_state()
@@ -5113,7 +4787,7 @@ func _acknowledge_closing_time_talk(choice_id: String) -> void:
 			return
 	run_state.complete_talk_event_resolution(CLOSING_TIME_TALK_EVENT_ID)
 	_refresh_talk_dock()
-	_show_message(_closing_time_disabled_reason())
+	_show_message(input_policy.closing_time_disabled_reason())
 	_autosave_foundation_run("Autosaved.")
 	call_deferred("open_world_map", true)
 
@@ -5159,7 +4833,7 @@ func _apply_forced_environment_travel(_source: String) -> Dictionary:
 	var closing_actions := int(run_state.narrative_flags.get("health_inspector_closing_actions", 0))
 	if closing_actions <= 0:
 		return {"ok": true, "applied": false, "errors": []}
-	var rollback := ui_recovery.foundation_lifecycle_snapshot()
+	var rollback := ui_recovery.capture()
 	closing_actions -= 1
 	run_state.narrative_flags["health_inspector_closing_actions"] = closing_actions
 	if closing_actions > 0:
@@ -5609,7 +5283,7 @@ func _show_triggered_event_popup(entry: Dictionary) -> bool:
 		event_choice_popup_title_label.text = str(event_option.get("display_name", event_id))
 	if event_choice_popup_summary_label != null:
 		event_choice_popup_summary_label.text = str(event_option.get("summary", "Something interrupts the room."))
-	_clear_event_choice_popup_choices()
+	popup_choices.clear_event_choice_popup_choices()
 	for choice_value in JsonCoerceScript._copy_array(event_option.get("choices", [])):
 		if typeof(choice_value) != TYPE_DICTIONARY:
 			continue
@@ -5624,7 +5298,7 @@ func _show_triggered_event_popup(entry: Dictionary) -> bool:
 			event_id,
 			str(choice.get("id", ""))
 		)
-	_present_event_choice_popup()
+	popup_choices.present_event_choice_popup()
 	return true
 
 
@@ -5638,7 +5312,7 @@ func _refresh_talk_dock() -> void:
 		talk_dock.clear_entry()
 		item_found_talk_dock_suspended = false
 		return
-	if travel_presentation_active or _blocking_decision_popup_is_visible() or _tutorial_talk_suspended_by_modal():
+	if travel_presentation_active or input_policy.blocking_decision_popup_is_visible() or _tutorial_talk_suspended_by_modal():
 		talk_dock.visible = false
 		return
 	if not suppress_completed_tutorial_acknowledgement_clear:
@@ -5723,12 +5397,12 @@ func _refresh_talk_dock() -> void:
 		option["choices"]=cass_choices
 	talk_dock.set_entry(entry, option, run_state.pending_talk_event_count())
 	talk_dock_avoid_sync_active = false
-	_sync_coach_panel_for_talk_dock()
+	coach_guidance.sync_coach_panel_for_talk_dock()
 	coach_guidance.sync_talk_dock_coach_avoid_rect()
 	if item_found_popup != null and item_found_popup.is_open():
 		item_found_talk_dock_suspended = true
 		talk_dock.visible = false
-	elif _world_map_overlay_is_visible():
+	elif input_policy.world_map_overlay_is_visible():
 		talk_dock.move_to_front()
 
 
@@ -6253,7 +5927,7 @@ func _dialogue_choice_effects(choice: Dictionary) -> Dictionary:
 func _resolve_dialogue_choice(entry: Dictionary, choice_id: String) -> void:
 	if travel_transition_active or travel_presentation_active:
 		_show_message("Travel is already in progress.")
-		_refresh_modal_contract_owner()
+		input_policy.refresh_modal_contract_owner()
 		return
 	if str(entry.get("dialogue_id", "")) == "linda_cage_services" and choice_id.begins_with("cage_"):
 		_resolve_linda_cage_service_choice(entry, choice_id)
@@ -6454,7 +6128,7 @@ func _sal_starter_offer_is_pending() -> bool:
 func _resume_sal_starter_offer(manual_room_request: bool = false) -> bool:
 	if not _sal_starter_offer_is_pending():
 		return false
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	return start_dialogue("sal_starter_offer", {
 		"event_id": "dialogue:sal_starter_offer",
 		"source": "sal_resale_tutorial",
@@ -6732,7 +6406,7 @@ func _pending_event_trigger_context(event_id: String) -> Dictionary:
 
 
 func select_item_offer(item_id: String) -> bool:
-	if _guard_player_input_route():
+	if input_policy.guard_player_input_route():
 		return false
 	return _select_item_offer_after_input_guard(item_id)
 
@@ -6763,7 +6437,7 @@ func confirm_selected_item_offer() -> bool:
 func apply_item_offer(item_id: String) -> bool:
 	if not _room_action_authority_available():
 		return false
-	if _guard_player_input_route(false, "item:%s" % item_id):
+	if input_policy.guard_player_input_route(false, "item:%s" % item_id):
 		return false
 	return _apply_item_offer_after_input_guard(item_id)
 
@@ -6816,7 +6490,7 @@ func _focus_post_purchase_affinity(result: Dictionary) -> void:
 
 
 func confirm_home_tenure_action() -> bool:
-	if _guard_player_input_route():
+	if input_policy.guard_player_input_route():
 		return false
 	if run_state == null:
 		_show_message("No active home.")
@@ -6839,7 +6513,7 @@ func confirm_home_tenure_action() -> bool:
 
 
 func confirm_home_sleep_action() -> bool:
-	if _guard_player_input_route():
+	if input_policy.guard_player_input_route():
 		return false
 	if run_state == null:
 		_show_message("No active home.")
@@ -6869,7 +6543,7 @@ func _show_place_container_popup() -> bool:
 		_show_message("Carry a container before placing home storage.")
 		_refresh()
 		return false
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	_hide_run_journal_popup()
 	_open_run_inventory_popup("place_container")
 	return true
@@ -6896,7 +6570,7 @@ func _show_home_container_popup(container_id: String) -> bool:
 		_show_message("Container is no longer available.")
 		_refresh()
 		return false
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	_hide_run_journal_popup()
 	_open_run_inventory_popup("home_container", container_id)
 	return true
@@ -6936,7 +6610,7 @@ func open_run_inventory() -> void:
 	if run_state == null:
 		_show_message("No active run to inspect.")
 		return
-	if _guard_player_input_route(false, "inventory"):
+	if input_policy.guard_player_input_route(false, "inventory"):
 		return
 	_reset_game_surface_runtime_state()
 	_hide_run_journal_popup()
@@ -6981,11 +6655,11 @@ func open_run_journal() -> void:
 	if run_state == null:
 		_show_message("No active run to review.")
 		return
-	if _guard_blocking_decision_or_transition():
+	if input_policy.guard_blocking_decision_or_transition():
 		return
-	if _world_map_overlay_is_visible() or _run_inventory_popup_is_visible():
-		_show_message(_blocking_modal_message())
-		_refresh_modal_contract_owner()
+	if input_policy.world_map_overlay_is_visible() or _run_inventory_popup_is_visible():
+		_show_message(input_policy.blocking_modal_message())
+		input_policy.refresh_modal_contract_owner()
 		return
 	_hide_run_inventory_popup()
 	_open_run_journal_popup()
@@ -7001,7 +6675,7 @@ func use_active_item_slot() -> bool:
 	if run_state == null:
 		_show_message("No active run.")
 		return false
-	if _guard_player_input_route():
+	if input_policy.guard_player_input_route():
 		return false
 	_refresh_run_action_service()
 	var item := run_action_service.active_item_detail()
@@ -7030,17 +6704,17 @@ func select_active_inventory_item(item_id: String) -> bool:
 
 func confirm_pending_active_item_use() -> void:
 	if pending_active_item_id.is_empty():
-		_hide_event_choice_popup()
+		popup_choices.hide_event_choice_popup()
 		return
 	var item_id := pending_active_item_id
 	pending_active_item_id = ""
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	_use_active_item(item_id)
 
 
 func cancel_pending_active_item_use() -> void:
 	pending_active_item_id = ""
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	_show_message("Active item canceled.")
 	_refresh()
 
@@ -7173,11 +6847,11 @@ func _show_active_item_confirmation_popup(item: Dictionary) -> void:
 		event_choice_popup_title_label.text = "Use %s" % display_name
 	if event_choice_popup_summary_label != null:
 		event_choice_popup_summary_label.text = summary
-	_clear_event_choice_popup_choices()
+	popup_choices.clear_event_choice_popup_choices()
 	var impact := "Toggles this item." if mode == "toggle" else "Consumes this item." if mode == "consumable" else "Uses this item."
 	_add_wager_confirmation_card("Use Item", "Activate %s now." % display_name, impact, Callable(self, "confirm_pending_active_item_use"), true)
 	_add_wager_confirmation_card("Cancel", "Keep the item ready.", "No change.", Callable(self, "cancel_pending_active_item_use"), false)
-	_present_event_choice_popup()
+	popup_choices.present_event_choice_popup()
 
 
 func talk_to_shopkeeper() -> bool:
@@ -7236,7 +6910,7 @@ func _present_merchant_item_result(result: Dictionary) -> bool:
 
 
 func select_service_hook(service_id: String) -> bool:
-	if _guard_player_input_route():
+	if input_policy.guard_player_input_route():
 		return false
 	if service_hook_resolution_locked:
 		return false
@@ -7264,7 +6938,7 @@ func confirm_selected_service_hook() -> bool:
 func use_service_hook(service_id: String) -> bool:
 	if not _room_action_authority_available():
 		return false
-	if _guard_player_input_route():
+	if input_policy.guard_player_input_route():
 		return false
 	if service_hook_resolution_locked:
 		return false
@@ -7311,7 +6985,7 @@ func _clear_service_hook_resolution_lock() -> void:
 
 
 func select_lender_hook(lender_id: String) -> bool:
-	if _guard_player_input_route():
+	if input_policy.guard_player_input_route():
 		return false
 	var option := _lender_hook(lender_id)
 	if option.is_empty():
@@ -7343,7 +7017,7 @@ func confirm_selected_lender_hook() -> bool:
 
 
 func use_lender_hook(lender_id: String) -> bool:
-	if _guard_player_input_route():
+	if input_policy.guard_player_input_route():
 		return false
 	return _use_lender_hook_after_input_guard(lender_id)
 
@@ -7399,7 +7073,7 @@ func _use_lender_hook_after_input_guard(lender_id: String, completed_talk_event_
 func repay_lender_debt(lender_id: String) -> bool:
 	if run_state == null:
 		return false
-	if _guard_player_input_route():
+	if input_policy.guard_player_input_route():
 		return false
 	var status := run_state.lender_repayment_status(lender_id)
 	if not bool(status.get("available", false)):
@@ -7436,7 +7110,7 @@ func _execute_lender_repayment(lender_id: String) -> bool:
 func open_pawn_counter(lender_id: String = "") -> bool:
 	if run_state == null:
 		return false
-	if _guard_player_input_route(false, "lender:%s" % lender_id):
+	if input_policy.guard_player_input_route(false, "lender:%s" % lender_id):
 		return false
 	return _open_pawn_counter_after_input_guard(lender_id)
 
@@ -7465,7 +7139,7 @@ func _pawn_counter_pawn_item(lender_id: String, item_id: String) -> void:
 		_open_pawn_counter_after_input_guard(lender_id)
 		return
 	var result: Dictionary = resolved.get("result", {}) if typeof(resolved.get("result", {})) == TYPE_DICTIONARY else {}
-	_sync_presented_bankroll_to_actual()
+	status_hud.sync_presented_bankroll_to_actual()
 	last_hook_result = result.duplicate(true)
 	_start_conclusion_animation(result, _conclusion_animation_source_rect("lender:%s" % lender_id))
 	_show_message(str(result.get("message", "Pawn ticket opened.")))
@@ -7487,7 +7161,7 @@ func _pawn_counter_redeem_ticket(lender_id: String, debt_id: String) -> void:
 		_show_message(str(result.get("message", "Could not redeem that ticket.")))
 		_open_pawn_counter_after_input_guard(lender_id)
 		return
-	_sync_presented_bankroll_to_actual()
+	status_hud.sync_presented_bankroll_to_actual()
 	_show_message(str(result.get("message", "Ticket redeemed.")))
 	_autosave_foundation_run("Autosaved.")
 	_open_pawn_counter_after_input_guard(lender_id)
@@ -7498,7 +7172,7 @@ func use_game_environment_hook(game_id: String, hook_id: String, action_id: Stri
 		return false
 	var recovery_game := _game_module_for_id(game_id)
 	var ticket_redemption := recovery_game != null and recovery_game.environment_hook_is_recovery(hook_id, action_id)
-	if _guard_player_input_route(ticket_redemption, "game_hook:%s:%s" % [game_id, hook_id]):
+	if input_policy.guard_player_input_route(ticket_redemption, "game_hook:%s:%s" % [game_id, hook_id]):
 		return false
 	var game := _game_module_for_id(game_id)
 	if game == null:
@@ -7661,11 +7335,11 @@ func _write_foundation_run_save(status_text: String = "Autosaved.", synchronous:
 			pending_autosave_first_queued_msec = 0
 		save_status_message = status_text if synchronous else "Autosave writing."
 		if save_status_label != null:
-			save_status_label.text = _save_status_text()
+			save_status_label.text = status_hud.save_status_text()
 		if warning_cleared:
 			_publish_autosave_warning_hud()
 		if current_screen == SCREEN_START:
-			_refresh_start_screen()
+			main_menu.refresh_start_screen()
 		return true
 	if error == ERR_BUSY:
 		_record_autosave_failure(error, "save_service_busy", requested_generation)
@@ -7750,7 +7424,7 @@ func _poll_async_foundation_save() -> void:
 			failed_generation
 		)
 	if save_status_label != null:
-		save_status_label.text = _save_status_text()
+		save_status_label.text = status_hud.save_status_text()
 
 	if warning_cleared:
 		_publish_autosave_warning_hud()
@@ -7781,7 +7455,7 @@ func _queue_pending_autosave(status_text: String, defer_frames: int, debounce_ov
 	pending_autosave_not_before_msec = mini(now_msec + debounce_msec, max_deadline_msec)
 	save_status_message = "Autosave pending."
 	if save_status_label != null:
-		save_status_label.text = _save_status_text()
+		save_status_label.text = status_hud.save_status_text()
 
 
 func _mark_autosave_dirty() -> void:
@@ -7839,7 +7513,7 @@ func _publish_autosave_warning_hud() -> void:
 	if structured_hud == null or run_state == null:
 		return
 	structured_hud.render_save_status(
-		FoundationHudViewModelScript.save_status_icon(_autosave_save_failed(), _save_status_text()),
+		FoundationHudViewModelScript.save_status_icon(_autosave_save_failed(), status_hud.save_status_text()),
 		_autosave_save_failed()
 	)
 
@@ -7890,15 +7564,15 @@ func _load_foundation_run_from_slot(return_to_start_on_missing: bool, player_req
 	if run_state != null and run_state.is_terminal() and not _settle_terminal_meta_outcome(run_state):
 		_show_message(save_status_message)
 		return false
-	if not _ensure_run_ui_built():
+	if not script_loader.ensure_run_ui_built():
 		return false
 	if save_service == null:
 		save_status_message = "Save service unavailable."
 		_show_message("Save service unavailable.")
-		_refresh_run_menu()
+		status_hud.refresh_run_menu()
 		return false
 	_ensure_full_content_library_loaded()
-	_settle_script_prewarm_before_runtime()
+	script_loader.settle_script_prewarm_before_runtime()
 	if player_request and current_screen == SCREEN_START and _should_stage_player_continue():
 		_stage_player_continue(return_to_start_on_missing)
 		return true
@@ -7987,11 +7661,11 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 		_show_message("Saved run is corrupt and no backup could be loaded." if found_corrupt_save else "No saved run found.")
 		if return_to_start_on_missing:
 			_set_current_screen(SCREEN_START)
-			_refresh_start_screen()
+			main_menu.refresh_start_screen()
 			if run_state != null:
 				_refresh()
 		else:
-			_refresh_run_menu()
+			status_hud.refresh_run_menu()
 		return false
 	_reset_game_surface_runtime_state()
 	pending_all_in_result_terminal_check = false
@@ -8032,9 +7706,9 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 	else:
 		_set_active_game_binding()
 	if not staged or loaded_terminal or broken_environment_requires_map:
-		_bind_run_state_presentation_signals()
+		status_hud.bind_run_state_presentation_signals()
 	coach_guidance.configure_coach_for_run()
-	_sync_presented_bankroll_to_actual()
+	status_hud.sync_presented_bankroll_to_actual()
 	dev_game_test_mode = false
 	dev_environment_test_mode = false
 	_refresh_run_action_service()
@@ -8052,7 +7726,7 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 	pending_post_purchase_affinity_result = {}
 	if item_found_popup != null:
 		item_found_popup.clear_all()
-	_clear_input_guard_modal_state()
+	input_policy.clear_input_guard_modal_state()
 	_clear_room_selections()
 	clear_interaction_focus(false, not staged)
 	var loaded_from_backup := str(load_result.get("outcome", "")) == SaveService.LOAD_OUTCOME_BACKUP
@@ -8105,14 +7779,14 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 		_player_start_presentation_stage = 0
 		return true
 	if staged:
-		_bind_run_state_presentation_signals()
+		status_hud.bind_run_state_presentation_signals()
 	_refresh()
 	return _complete_loaded_foundation_presentation(true, saved_line)
 
 
 func _complete_loaded_foundation_presentation(_accepted: bool, saved_line: String = "") -> bool:
 	_restore_loaded_surface_clock_epoch()
-	_queue_current_room_game_scripts()
+	script_loader.queue_current_room_game_scripts()
 	var machine: Dictionary = run_state.current_environment.get("game_states", {}).get("scratch_tickets", {})
 	if saved_line in ["front", "behind", "checkout"] and not machine.is_empty() and current_screen == SCREEN_ENVIRONMENT:
 		machine["line"] = saved_line
@@ -8137,17 +7811,17 @@ func open_run_menu() -> void:
 	if game_exit_settle_active:
 		_show_message("Leaving...")
 		return
-	if _guard_blocking_decision_or_transition():
+	if input_policy.guard_blocking_decision_or_transition():
 		return
-	if _world_map_overlay_is_visible() or _run_inventory_popup_is_visible() or _run_journal_popup_is_visible():
-		_show_message(_blocking_modal_message())
-		_refresh_modal_contract_owner()
+	if input_policy.world_map_overlay_is_visible() or _run_inventory_popup_is_visible() or _run_journal_popup_is_visible():
+		_show_message(input_policy.blocking_modal_message())
+		input_policy.refresh_modal_contract_owner()
 		return
 	game_audio.stop_surface_feature_music()
-	_refresh_run_menu()
+	status_hud.refresh_run_menu()
 	run_menu_overlay.visible = true
 	run_menu_overlay.move_to_front()
-	_layout_run_menu_panel()
+	scene_overlays.layout_run_menu_panel()
 	call_deferred("_settle_run_menu_panel_layout")
 	if modal_focus_scope != null:
 		modal_focus_scope.call("push_scope", run_menu_overlay, run_menu_resume_button)
@@ -8158,7 +7832,7 @@ func open_run_menu() -> void:
 func close_run_menu() -> void:
 	if _desktop_manual_save_generation > 0 or _web_manual_save_pending:
 		return
-	_hide_run_menu()
+	status_hud.hide_run_menu()
 	coach_guidance.sync_coach_focus_visibility()
 	_refresh()
 
@@ -8178,7 +7852,7 @@ func repay_family_loan_from_menu() -> void:
 		return
 	var status := _family_loan_menu_repayment_status()
 	if not bool(status.get("available", false)) or not bool(status.get("enabled", false)):
-		_refresh_run_menu()
+		status_hud.refresh_run_menu()
 		return
 	close_run_menu()
 	repay_lender_debt("brother_in_law")
@@ -8193,14 +7867,14 @@ func save_run_from_menu() -> void:
 	if _web_manual_save_reconciling:
 		_manual_save_error = "Previous Save is not confirmed. Wait for storage to settle before retrying."
 		save_status_message = _manual_save_error
-		_refresh_run_menu()
+		status_hud.refresh_run_menu()
 		return
 	_manual_save_error = ""
 	if run_state == null:
 		save_status_message = "No active run to save."
 		_manual_save_error = "Not saved. " + save_status_message
 		_show_message("No active run to save.")
-		_refresh_run_menu()
+		status_hud.refresh_run_menu()
 		return
 	var web_save := is_inside_tree() and OS.has_feature("web")
 	if is_inside_tree():
@@ -8211,7 +7885,7 @@ func save_run_from_menu() -> void:
 		if not web_save:
 			_desktop_manual_save_generation = autosave_dirty_generation
 			_desktop_manual_save_after_frame = Engine.get_process_frames() + 1
-			_refresh_run_menu()
+			status_hud.refresh_run_menu()
 			return
 	elif not _autosave_foundation_run("Saved to Resume Slot.", true):
 		_show_manual_save_failure()
@@ -8223,7 +7897,7 @@ func save_run_from_menu() -> void:
 		_web_manual_save_pending = true
 		_web_manual_save_writing = true
 		_web_manual_save_slow = false
-		_refresh_run_menu()
+		status_hud.refresh_run_menu()
 		var write_result := await _await_web_manual_save_write(saved_run, saved_slot, saved_dirty_generation)
 		_web_manual_save_writing = false
 		if write_result != OK:
@@ -8238,12 +7912,12 @@ func save_run_from_menu() -> void:
 			_web_manual_save_pending = false
 			_manual_save_error = "Could not confirm this save. Keep this tab open and choose Save to retry."
 			save_status_message = _manual_save_error
-			_refresh_run_menu()
+			status_hud.refresh_run_menu()
 			_show_message(save_status_message)
 			return
 		var saved_generation := "%s:%s:%s:%s" % [saved_slot, str(saved_run.get_instance_id()),
 			str(saved_dirty_generation), saved_digest]
-		_refresh_run_menu()
+		status_hud.refresh_run_menu()
 		if _web_save_durability_bridge == null:
 			_web_save_durability_bridge = WebSaveDurabilityBridgeScript.new()
 		var result: Dictionary = _web_save_durability_bridge.begin(saved_generation)
@@ -8261,11 +7935,11 @@ func save_run_from_menu() -> void:
 				_web_manual_save_reconciling = true
 				_manual_save_error = "Save not confirmed. Storage is still finishing; retry when it settles."
 				save_status_message = _manual_save_error
-				_refresh_run_menu()
+				status_hud.refresh_run_menu()
 			if bool(result.get("pending", false)) and bool(result.get("slow", false)) \
 					and not _web_manual_save_slow and not _web_manual_save_reconciling:
 				_web_manual_save_slow = true
-				_refresh_run_menu()
+				status_hud.refresh_run_menu()
 		var fenced_bytes_unchanged := save_service.web_manual_durability_fence_matches(saved_slot, saved_digest)
 		save_service.end_web_manual_durability_fence()
 		_web_manual_save_pending = false
@@ -8274,7 +7948,7 @@ func save_run_from_menu() -> void:
 		if bool(result.get("cancelled", false)):
 			_manual_save_error = "Save not confirmed. Storage settled; choose Save to retry."
 			save_status_message = _manual_save_error
-			_refresh_run_menu()
+			status_hud.refresh_run_menu()
 			return
 		if run_state != saved_run or autosave_slot_id != saved_slot \
 				or autosave_dirty_generation != saved_dirty_generation \
@@ -8282,17 +7956,17 @@ func save_run_from_menu() -> void:
 					and (str(result.get("generation", "")) != saved_generation or not fenced_bytes_unchanged)):
 			_manual_save_error = "Save was interrupted. Choose Save to retry."
 			save_status_message = _manual_save_error
-			_refresh_run_menu()
+			status_hud.refresh_run_menu()
 			return
 		if not bool(result.get("ok", false)):
 			_manual_save_error = "Could not finish saving. Keep this tab open and choose Save to retry."
 			save_status_message = _manual_save_error
-			_refresh_run_menu()
+			status_hud.refresh_run_menu()
 			_show_message(save_status_message)
 			_refresh()
 			return
 		save_status_message = "Saved to Resume Slot."
-	_clear_input_guard_modal_state()
+	input_policy.clear_input_guard_modal_state()
 	_refresh()
 
 
@@ -8335,7 +8009,7 @@ func _finish_desktop_manual_save(saved: bool) -> void:
 	_desktop_manual_save_after_frame = 0
 	if saved:
 		save_status_message = "Saved to Resume Slot."
-		_clear_input_guard_modal_state()
+		input_policy.clear_input_guard_modal_state()
 		_refresh()
 	else:
 		_show_manual_save_failure()
@@ -8368,10 +8042,10 @@ func abandon_run_from_menu() -> void:
 		return
 	if run_state == null:
 		_show_message("No active run to abandon.")
-		_refresh_run_menu()
+		status_hud.refresh_run_menu()
 		return
 	if run_state.run_status != RunState.RUN_STATUS_ACTIVE:
-		_hide_run_menu()
+		status_hud.hide_run_menu()
 		_refresh()
 		return
 	run_state.log_story({
@@ -8381,7 +8055,7 @@ func abandon_run_from_menu() -> void:
 	})
 	run_state.fail_run(RunState.FAILURE_ABANDONED, RunState.ABANDONED_FAILURE_MESSAGE)
 	save_status_message = "Run abandoned."
-	_hide_run_menu()
+	status_hud.hide_run_menu()
 	_route_failed_run_if_needed({"message": RunState.ABANDONED_FAILURE_MESSAGE})
 	_refresh()
 
@@ -8392,7 +8066,7 @@ func _travel_to_with_lifecycle_snapshot(target_id: String, target_label: String,
 	var result := _travel_to(target_id, target_label, choice_data, require_immediate_result, prepare_for_player)
 	prepared_travel_lifecycle_rollback = previous_rollback
 	if not bool(result.get("ok", false)):
-		ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+		ui_recovery.restore(lifecycle_rollback)
 		_cancel_quoted_map_departure()
 	return result
 
@@ -8404,17 +8078,17 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	if travel_transition_active or travel_presentation_active:
 		if present_failure:
 			_show_message("Travel is already in progress.")
-			_refresh_modal_contract_owner()
+			input_policy.refresh_modal_contract_owner()
 		return {"ok": false, "errors": ["Travel is already in progress."]}
-	_settle_script_prewarm_before_runtime()
+	script_loader.settle_script_prewarm_before_runtime()
 	var perf_corner_store_timing: bool = perf_telemetry_overlay != null \
 		and perf_telemetry_overlay.travel_stage_timing_enabled(target_id)
 	var perf_corner_store_total_started_usec := Time.get_ticks_usec() if perf_corner_store_timing else 0
 	var perf_corner_store_stage_started_usec := perf_corner_store_total_started_usec
 	var perf_corner_store_stages := {}
 	var caller_owns_lifecycle_rollback := not prepared_travel_lifecycle_rollback.is_empty()
-	var lifecycle_rollback := prepared_travel_lifecycle_rollback if caller_owns_lifecycle_rollback else ui_recovery.foundation_lifecycle_snapshot()
-	ui_recovery.protect_foundation_coach_attention(lifecycle_rollback)
+	var lifecycle_rollback := prepared_travel_lifecycle_rollback if caller_owns_lifecycle_rollback else ui_recovery.capture()
+	ui_recovery.protect_coach_attention(lifecycle_rollback)
 	_clear_recent_result_feedback()
 	if perf_corner_store_timing:
 		perf_corner_store_stages["lifecycle_snapshot_ms"] = float(Time.get_ticks_usec() - perf_corner_store_stage_started_usec) / 1000.0
@@ -8430,33 +8104,33 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	if not bool(choice_data.get("enabled", true)):
 		var disabled_reason := str(choice_data.get("disabled_reason", "Route closed. Check hours or pick another stop."))
 		if not caller_owns_lifecycle_rollback:
-			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore(lifecycle_rollback)
 		if present_failure:
 			_show_message(disabled_reason)
-			ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			ui_recovery.refresh_after_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [disabled_reason]}
 	if _is_meta_session():
 		var meta_target_id := target_id.strip_edges()
 		if meta_target_id == META_LOCATION_START_RUN:
 			start_meta_quick_run()
-			ui_recovery.commit_foundation_coach_attention(lifecycle_rollback)
+			ui_recovery.commit_coach_attention(lifecycle_rollback)
 			return {"ok": true, "errors": []}
 		var meta_result := _enter_meta_location(meta_target_id)
 		if not bool(meta_result.get("ok", false)):
 			if not caller_owns_lifecycle_rollback:
-				ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+				ui_recovery.restore(lifecycle_rollback)
 			return meta_result
-		ui_recovery.commit_foundation_coach_attention(lifecycle_rollback)
+		ui_recovery.commit_coach_attention(lifecycle_rollback)
 		return meta_result
 	var local_casino_room_move := bool(choice_data.get("local_casino_room", false))
 	var raw_presentation_method := str(route.get("travel_method", route.get("method", ""))).strip_edges().to_lower()
 	route["presentation_world_travel"] = not local_casino_room_move and not bool(choice_data.get("local_door", false)) and raw_presentation_method not in ["door", "inside", "begin"]
 	if local_casino_room_move and (not run_state.is_grand_casino_environment() or _environment_archetype(target_id).is_empty()):
 		if not caller_owns_lifecycle_rollback:
-			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore(lifecycle_rollback)
 		if present_failure:
 			_show_message("That interior casino door is not available.")
-			ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			ui_recovery.refresh_after_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": ["That interior casino door is not available."]}
 	var departure_source_id := str(run_state.current_environment.get("archetype_id", "")).strip_edges() if local_casino_room_move else run_state.current_world_node_id()
 	var departure_kind := "grand_room" if local_casino_room_move else "world"
@@ -8465,10 +8139,10 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		var departure_errors := JsonCoerceScript._copy_array(departure_preflight.get("errors", []))
 		var departure_error := str(departure_errors[0]) if not departure_errors.is_empty() else "Travel could not begin safely."
 		if not caller_owns_lifecycle_rollback:
-			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore(lifecycle_rollback)
 		if present_failure:
 			_show_message(departure_error)
-			ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			ui_recovery.refresh_after_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [departure_error]}
 	var expected_offer_target_id := str(choice_data.get("expected_offer_target_node_id", "")).strip_edges()
 	var offer_route_fare := maxi(0, int(choice_data.get("offer_route_fare", 0)))
@@ -8476,9 +8150,9 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		var offer_route_status := _character_offer_destination_route_status(run_state, route, target_id, offer_route_fare)
 		if expected_offer_target_id != target_id or not bool(offer_route_status.get("available", false)):
 			if not caller_owns_lifecycle_rollback:
-				ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+				ui_recovery.restore(lifecycle_rollback)
 			return {"ok": false, "errors": ["The offered ride route is no longer available."]}
-	_clear_input_guard_modal_state(prepare_for_player)
+	input_policy.clear_input_guard_modal_state(prepare_for_player)
 	_checkpoint_current_game_surface_ui_state()
 	var previous_environment := RunState.environment_context_snapshot(run_state.current_environment)
 	ignored_talk_entries = _talk_entries_abandoned_on_travel(_pending_talk_entries(), target_id)
@@ -8529,16 +8203,16 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	var clock_result := {} if defer_midnight_clock else travel_run.advance_game_clock_minutes(travel_minutes)
 	if not defer_midnight_clock and not bool(clock_result.get("ok", false)):
 		if not caller_owns_lifecycle_rollback:
-			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore(lifecycle_rollback)
 		var clock_errors := JsonCoerceScript._copy_array(clock_result.get("errors", []))
 		var clock_error := str(clock_errors[0]) if not clock_errors.is_empty() else "Travel time could not advance safely."
 		if present_failure:
 			_show_message(clock_error)
-			ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			ui_recovery.refresh_after_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [clock_error]}
 	if not expected_home_node_id.is_empty() and not _character_offer_home_matches(travel_run, expected_home_node_id):
 		if not caller_owns_lifecycle_rollback:
-			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore(lifecycle_rollback)
 		return {"ok": false, "errors": ["Home access will not last through arrival."]}
 	if not expected_offer_target_id.is_empty():
 		var offer_arrival_status := _character_offer_destination_route_status(travel_run, route, target_id, offer_route_fare)
@@ -8547,7 +8221,7 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		if offer_destination.is_empty() or not bool(offer_arrival_status.get("available", false)) \
 				or not TutorialFlowScript.environment_open_at(travel_run, offer_destination, travel_run.game_minute_of_day()):
 			if not caller_owns_lifecycle_rollback:
-				ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+				ui_recovery.restore(lifecycle_rollback)
 			return {"ok": false, "errors": ["The offered destination will not be available on arrival."]}
 	if not defer_midnight_clock:
 		route["arrived_game_clock_minutes"] = maxi(departed_game_clock_minutes, travel_run.game_clock_minutes)
@@ -8580,7 +8254,7 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 				local_casino_room_move, offered_ride, route, staged_clock_minutes)
 			return {"ok": true, "preparing": true}
 		var trip_generator := RunGenerator.new(library)
-		_publish_cached_game_module_scripts_to_generator(trip_generator)
+		script_loader.publish_cached_game_module_scripts_to_generator(trip_generator)
 		var prepare := _prepare_native_travel_with_modules.bind(trip_generator, travel_run, target_id,
 			local_casino_room_move, route, staged_clock_minutes)
 		_player_map_travel_thread = Thread.new()
@@ -8594,10 +8268,10 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		var clock_failure: Dictionary = _prepare_detached_travel_clock.call(travel_run, route, staged_clock_minutes)
 		if not clock_failure.is_empty():
 			if not caller_owns_lifecycle_rollback:
-				ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+				ui_recovery.restore(lifecycle_rollback)
 			if present_failure:
 				_show_message(str(clock_failure["errors"][0]))
-				ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+				ui_recovery.refresh_after_rollback(lifecycle_rollback)
 			return clock_failure
 		var fallback := trip_generator.enter_grand_casino_room_result_with_caller_rollback(travel_run, target_id) \
 			if local_casino_room_move else trip_generator.travel_environment_result_with_caller_rollback(travel_run, target_id, true)
@@ -8696,7 +8370,7 @@ func _prewarm_travel_modules_in_steps(environment: Dictionary, frame_boundary: S
 				await frame_boundary
 			if not is_inside_tree() or not _player_map_travel_staged:
 				return
-			_load_and_publish_script_prewarm_path(path, false, path == module_path)
+			script_loader.load_and_publish_script_prewarm_path(path, false, path == module_path)
 
 
 func _finish_player_map_travel(wait: bool = false) -> void:
@@ -8729,11 +8403,11 @@ func _complete_player_map_travel(install_result: Dictionary, source_run: RunStat
 	if bool(install_result.get("ok", false)):
 		var scripts: Dictionary = install_result.get("prewarmed_game_scripts", {})
 		for path: String in scripts:
-			_cache_game_module_script(path, scripts[path])
+			script_loader.cache_game_module_script(path, scripts[path])
 		run_state.publish_world_travel_candidate(candidate)
 	var result: Dictionary = install_result if bool(install_result.get("clock_failed", false)) else finish.call(install_result)
 	if not bool(result.get("ok", false)):
-		ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+		ui_recovery.restore(lifecycle_rollback)
 		_cancel_quoted_map_departure()
 		if offered_ride:
 			_character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
@@ -8753,12 +8427,12 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	if local_casino_room_move:
 		if not bool(install_result.get("ok", false)):
 			if not caller_owns_lifecycle_rollback:
-				ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+				ui_recovery.restore(lifecycle_rollback)
 			var room_errors := JsonCoerceScript._copy_array(install_result.get("errors", []))
 			var room_error := str(room_errors[0]) if not room_errors.is_empty() else "The interior casino room could not be prepared."
 			if present_failure:
 				_show_message(room_error)
-				ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+				ui_recovery.refresh_after_rollback(lifecycle_rollback)
 			return {"ok": false, "errors": [room_error]}
 		if bool(choice_data.get("high_limit_buy_in", false)):
 			run_state.narrative_flags["grand_casino_high_limit_access"] = true
@@ -8769,12 +8443,12 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 			if not retry_result.is_empty():
 				return retry_result
 			if not caller_owns_lifecycle_rollback:
-				ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+				ui_recovery.restore(lifecycle_rollback)
 			var install_errors := JsonCoerceScript._copy_array(install_result.get("errors", []))
 			var install_error := str(install_errors[0]) if not install_errors.is_empty() else "Travel destination could not be installed."
 			if present_failure:
 				_show_message(install_error)
-				ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+				ui_recovery.refresh_after_rollback(lifecycle_rollback)
 			return {"ok": false, "errors": [install_error]}
 	var destination_finalization := {"ok": true, "inactive": true, "errors": []}
 	if not bool(install_result.get("scenario_finalized", false)):
@@ -8784,12 +8458,12 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 		)
 	if not bool(destination_finalization.get("ok", false)):
 		if not caller_owns_lifecycle_rollback:
-			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore(lifecycle_rollback)
 		var finalization_errors := JsonCoerceScript._copy_array(destination_finalization.get("errors", []))
 		var finalization_error := str(finalization_errors[0]) if not finalization_errors.is_empty() else "The arrived room could not be finalized safely."
 		if present_failure:
 			_show_message(finalization_error)
-			ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			ui_recovery.refresh_after_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [finalization_error]}
 	if perf_corner_store_timing:
 		perf_corner_store_stages["destination_generation_install_ms"] = float(Time.get_ticks_usec() - perf_corner_store_stage_started_usec) / 1000.0
@@ -8797,23 +8471,23 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	var delivery_arrival := run_state.delivery_resolve_travel_arrival(route, route_risk) if run_state.delivery_has_active_run() else {}
 	if not delivery_arrival.is_empty() and not bool(delivery_arrival.get("ok", false)):
 		if not caller_owns_lifecycle_rollback:
-			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore(lifecycle_rollback)
 		var delivery_errors := JsonCoerceScript._copy_array(delivery_arrival.get("errors", []))
 		var delivery_error := str(delivery_errors[0]) if not delivery_errors.is_empty() else str(delivery_arrival.get("message", "Delivery arrival could not be resolved safely."))
 		if present_failure:
 			_show_message(delivery_error)
-			ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			ui_recovery.refresh_after_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [delivery_error]}
 	if not expected_home_node_id.is_empty() and (not _character_offer_home_matches(run_state, expected_home_node_id) \
 			or run_state.current_world_node_id() != expected_home_node_id or not run_state.is_current_home_environment()):
 		if not caller_owns_lifecycle_rollback:
-			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore(lifecycle_rollback)
 		return {"ok": false, "errors": ["The active home could not be installed safely."]}
 	if not expected_offer_target_id.is_empty() and run_state.current_world_node_id() != expected_offer_target_id:
 		if not caller_owns_lifecycle_rollback:
-			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore(lifecycle_rollback)
 		return {"ok": false, "errors": ["The offered destination could not be installed safely."]}
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	_hide_run_inventory_popup()
 	_hide_run_journal_popup()
 	if coach_overlay != null:
@@ -8831,7 +8505,7 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	if _should_use_atomic_web_travel_transition():
 		call_deferred("_update_procedural_music")
 	else:
-		game_audio.update_procedural_music()
+		game_audio.update_music()
 	current_game = null
 	last_game_result = {}
 	last_item_result = {}
@@ -8883,12 +8557,12 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 			or not _character_offer_home_matches(run_state, expected_home_node_id) \
 			or run_state.current_world_node_id() != expected_home_node_id or not run_state.is_current_home_environment()):
 		if not caller_owns_lifecycle_rollback:
-			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore(lifecycle_rollback)
 		return {"ok": false, "errors": ["The home arrival consequences could not settle safely."]}
 	if not expected_offer_target_id.is_empty() and (not bool(applied_travel_result.get("ok", false)) \
 			or run_state.current_world_node_id() != expected_offer_target_id):
 		if not caller_owns_lifecycle_rollback:
-			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore(lifecycle_rollback)
 		return {"ok": false, "errors": ["The offered arrival consequences could not settle safely."]}
 	run_state.travel_journey_receipt = TravelJourneyReceiptScript.build(run_state, previous_environment, run_state.current_environment, target_id, route, departure_route_status, route_risk, travel_result) if bool(applied_travel_result.get("ok", false)) else {}
 	if perf_corner_store_timing:
@@ -8948,7 +8622,7 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 			"stages": perf_corner_store_stages,
 			"total_ms": float(Time.get_ticks_usec() - perf_corner_store_total_started_usec) / 1000.0,
 		})
-	ui_recovery.commit_foundation_coach_attention(lifecycle_rollback)
+	ui_recovery.commit_coach_attention(lifecycle_rollback)
 	return {"ok": true, "errors": [], "travel_result": travel_result.duplicate(true)}
 
 
@@ -8963,11 +8637,11 @@ func _retry_travel_without_invalid_scenario(target_id: String, target_label: Str
 	var failure: Dictionary = generator.environment_install_failure_snapshot()
 	if str(failure.get("target_id", "")).strip_edges() != target_id or str(failure.get("scenario_id", "")).strip_edges().is_empty():
 		return {}
-	ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+	ui_recovery.restore(lifecycle_rollback)
 	if not _suppress_failed_standard_scenario(failure, target_id):
 		return {}
 	generator = RunGenerator.new(library)
-	_publish_cached_game_module_scripts_to_generator()
+	script_loader.publish_cached_game_module_scripts_to_generator()
 	var retry_choice := choice_data.duplicate(true)
 	retry_choice["scenario_install_retry"] = true
 	return _travel_to(target_id, target_label, retry_choice, require_immediate_result)
@@ -9225,7 +8899,7 @@ func _sync_travel_run_screen_cover() -> void:
 func _sync_room_paint_cover() -> void:
 	if not is_instance_valid(environment_canvas):
 		return
-	var city_map_open := _world_map_overlay_is_visible() and run_state != null and run_state.has_world_map()
+	var city_map_open := input_policy.world_map_overlay_is_visible() and run_state != null and run_state.has_world_map()
 	environment_canvas.set_room_paint_cover(_travel_run_screen_covered, city_map_open)
 
 
@@ -9258,7 +8932,7 @@ func _begin_travel_presentation(receipt: Dictionary, receipt_only: bool = false)
 	if receipt_only or not matches_arrival or not travel_cinematic_overlay.confirm_departure(presentation_receipt):
 		var player_appearance := CharacterAppearanceSnapshotScript.from_run(run_state, library)
 		travel_cinematic_overlay.present(presentation_receipt, reduced, contrast, text_scale, receipt_only or not matches_arrival, player_appearance)
-	_sync_simulation_pause_owners()
+	input_policy.sync_simulation_pause_owners()
 	return true
 
 
@@ -9279,7 +8953,7 @@ func _on_travel_presentation_completed(journey_id: String) -> void:
 	travel_presentation_journey_id = ""
 	if coach_overlay != null:
 		coach_overlay.set_presentation_suspended(false)
-	_sync_simulation_pause_owners()
+	input_policy.sync_simulation_pause_owners()
 	_check_published_room_once()
 	if not _show_next_pending_triggered_event():
 		_refresh_talk_dock()
@@ -9305,7 +8979,7 @@ func _cancel_travel_presentation() -> void:
 	if is_instance_valid(coach_overlay):
 		coach_overlay.set_presentation_suspended(false)
 	if is_inside_tree():
-		_sync_simulation_pause_owners()
+		input_policy.sync_simulation_pause_owners()
 
 
 func _refresh_after_atomic_travel(expected_run: RunState, journey_id: String, presentation_was_active: bool, expected_environment: Dictionary) -> void:
@@ -9373,7 +9047,7 @@ func _advance_travel_destination_preparation(drain: bool = false) -> void:
 	match stage:
 		0:
 			label = "room_authority"
-			if not _ensure_run_ui_built():
+			if not script_loader.ensure_run_ui_built():
 				return
 			travel_destination_preparation["catalog_sources_ready"] = _prepare_room_presentation_sources()
 			travel_destination_preparation["game_source_index"] = 0
@@ -9501,7 +9175,7 @@ func _preload_arrival_room_texture() -> bool:
 func _prepare_destination_web_audio() -> void:
 	if not OS.has_feature("web"):
 		return
-	game_audio.ensure_procedural_music_initialized()
+	game_audio.ensure_music()
 	game_audio.ensure_run_music_arrangement_state()
 	procedural_music_player.prepare_travel_music_bed(run_state.current_environment, run_state.suspicion_level(), game_audio.music_fx_state_snapshot())
 	game_audio.ensure_environment_sfx_player()
@@ -9532,7 +9206,7 @@ func _initialize_foundation() -> void:
 	game_module_cache.clear()
 	room_game_source_cache.clear()
 	generator = RunGenerator.new(library)
-	_publish_cached_game_module_scripts_to_generator()
+	script_loader.publish_cached_game_module_scripts_to_generator()
 	_request_game_module_script_prewarm()
 	save_service = SaveService.new()
 	autosave_loadable_available = save_service.has_run(autosave_slot_id)
@@ -9562,7 +9236,7 @@ func _ensure_full_content_library_loaded() -> void:
 	game_module_cache.clear()
 	room_game_source_cache.clear()
 	generator = RunGenerator.new(library)
-	_publish_cached_game_module_scripts_to_generator()
+	script_loader.publish_cached_game_module_scripts_to_generator()
 	_request_game_module_script_prewarm()
 	_refresh_run_action_service()
 
@@ -9591,7 +9265,7 @@ func _load_player_start_content() -> ContentLibrary:
 func _advance_player_start() -> void:
 	if not run_ui_build_failure_reason.is_empty():
 		_pending_player_start = Callable()
-		_present_run_ui_unavailable()
+		script_loader.present_run_ui_unavailable()
 		return
 	if not run_ui_built or Engine.get_process_frames() < _player_start_request_frame + 2 \
 			or (_player_start_content_thread != null and _player_start_content_thread.is_alive()) \
@@ -9668,51 +9342,8 @@ func _refresh_run_action_service() -> void:
 	run_action_service.setup(library, run_state)
 
 
-func _initialize_user_settings() -> void:
-	user_settings = UserSettingsScript.new()
-	user_settings_load_outcome = user_settings.load()
-	selected_home_type_id = user_settings.selected_home_type_id
-	VisualStyle.set_high_contrast_enabled(user_settings.high_contrast)
-	user_settings.apply()
-
-
-func _mobile_viewport_platform_supported() -> bool:
-	return OS.has_feature("web") or OS.has_feature("android") or OS.has_feature("ios")
-
-
-func _initialize_mobile_viewport_policy() -> void:
-	var window := get_window()
-	if window == null:
-		return
-	var callback := Callable(self, "_apply_mobile_viewport_policy")
-	if not window.size_changed.is_connected(callback):
-		window.size_changed.connect(callback, CONNECT_DEFERRED)
-	_apply_mobile_viewport_policy()
-
-
 func _apply_mobile_viewport_policy() -> void:
-	if mobile_viewport_policy_applying or not is_inside_tree():
-		return
-	var window := get_window()
-	if window == null or window.size.x <= 0 or window.size.y <= 0:
-		return
-	var authored := Vector2i(
-		int(ProjectSettings.get_setting("display/window/size/viewport_width", 1280)),
-		int(ProjectSettings.get_setting("display/window/size/viewport_height", 720))
-	)
-	var target: Vector2i = MobileViewportPolicyScript.target_size(window.size, _mobile_viewport_platform_supported(), authored)
-	if is_instance_valid(crystal_ball_reveal) and crystal_ball_reveal.is_open():
-		var pixels := MobileViewportPolicyScript.presentation_size(window, Vector2(authored))
-		if MobileViewportPolicyScript.portrait_layout(pixels):
-			target = Vector2i(480, roundi(480.0 * pixels.y / pixels.x))
-	if window.content_scale_size == target:
-		return
-	mobile_viewport_policy_applying = true
-	window.content_scale_size = target
-	mobile_viewport_policy_applying = false
-	_apply_mobile_start_layout()
-	_invalidate_run_screen_layout()
-	_apply_run_screen_layout()
+	settings.apply_mobile_viewport_policy()
 
 
 func _apply_mobile_start_layout() -> void:
@@ -9722,41 +9353,18 @@ func _apply_mobile_start_layout() -> void:
 	FoundationScreenBuilderScript.apply_portrait_start_layout(self, MobileViewportPolicyScript.portrait_layout(canvas_size), canvas_size.x)
 
 
-func _cancel_portrait_start_pointer(event: InputEvent) -> void:
-	if not _portrait_start_pointer_guard_active():
-		return
-	var pointer_press := (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed) or (event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (event as InputEventMouseButton).pressed)
-	if pointer_press or ((event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed()):
-		portrait_menu_pointer_cancelled = false
-	var canceled_touch := event is InputEventScreenTouch and (event as InputEventScreenTouch).canceled
-	var canceled_mouse := event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (event as InputEventMouseButton).canceled
-	if canceled_touch or canceled_mouse:
-		portrait_menu_pointer_cancelled = true
-
-
-func _portrait_start_pointer_guard_active() -> bool:
-	if current_screen != SCREEN_START or start_screen == null or not start_screen.is_visible_in_tree():
-		return false
-	return not (settings_overlay != null and settings_overlay.visible)
-
-
 func _portrait_menu_callback(callback: Callable) -> Callable:
 	return Callable(self, "_on_portrait_menu_button_pressed").bind(callback)
 
 
 func _on_portrait_menu_button_pressed(callback: Callable) -> void:
-	if portrait_menu_pointer_cancelled and _portrait_start_pointer_guard_active():
+	if portrait_menu_pointer_cancelled and settings.portrait_start_pointer_guard_active():
 		return
 	callback.call()
 
 
 func _on_run_hud_content_minimum_changed() -> void:
-	if not is_inside_tree():
-		return
-	_invalidate_run_screen_layout()
-	if not run_hud_layout_settle_queued:
-		run_hud_layout_settle_queued = true
-		call_deferred("_settle_run_hud_layout")
+	settings.on_run_hud_content_minimum_changed()
 
 
 func _settle_run_hud_layout() -> void:
@@ -9765,45 +9373,10 @@ func _settle_run_hud_layout() -> void:
 	_apply_run_screen_layout()
 
 
-func _portrait_hud_pointer_guard_active() -> bool:
-	return current_screen != SCREEN_START and run_hud_panel != null and run_hud_panel.is_visible_in_tree()
-
-
-func _cancel_portrait_hud_pointer(event: InputEvent) -> void:
-	if not _portrait_hud_pointer_guard_active():
-		return
-	var fresh_press := (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed) or (event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (event as InputEventMouseButton).pressed)
-	if fresh_press or ((event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed()):
-		portrait_hud_pointer_cancelled = false
-	var canceled_touch := event is InputEventScreenTouch and (event as InputEventScreenTouch).canceled
-	var canceled_mouse := event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (event as InputEventMouseButton).canceled
-	if canceled_touch or canceled_mouse:
-		portrait_hud_pointer_cancelled = true
-	if structured_hud != null and structured_hud.time_button != null:
-		structured_hud.time_button.set_meta("bth31_canceled_gesture", portrait_hud_pointer_cancelled)
-
-
 func _on_portrait_hud_button_pressed(callback: Callable) -> void:
-	if portrait_hud_pointer_cancelled and _portrait_hud_pointer_guard_active():
+	if portrait_hud_pointer_cancelled and settings.portrait_hud_pointer_guard_active():
 		return
 	callback.call()
-
-
-func _surface_user_settings_load_outcome() -> void:
-	if settings_menu != null and settings_menu.has_method("set_recovery_banner"):
-		settings_menu.call("set_recovery_banner", user_settings_load_outcome)
-	var code := str(user_settings_load_outcome.get("code", ""))
-	if code == "recovered_defaults":
-		_show_message("Settings could not be read. Safe defaults were restored and the original file was preserved.")
-	elif code == "io_error":
-		_show_message("Settings could not be read. Safe defaults are active; check file access before saving.")
-	elif code == "loaded_backup":
-		_show_message("Settings were recovered from the last good backup.")
-
-
-func _surface_durable_load_outcome(store_label: String, outcome: Dictionary) -> void:
-	if str(outcome.get("outcome", "")) == "loaded-backup":
-		_show_message("%s was recovered from the last good backup." % store_label)
 
 
 func _initialize_profile_inventory() -> void:
@@ -9937,8 +9510,8 @@ func _record_scratch_ticket_discovery(type_id: String) -> Dictionary:
 func _initialize_meta_collection() -> void:
 	meta_collection_service = MetaCollectionServiceScript.new()
 	meta_collection_service.load()
-	meta_collection_service.gold_delta_applied.connect(_on_meta_gold_delta_applied)
-	_surface_durable_load_outcome("Collection progress", meta_collection_service.last_load_result())
+	meta_collection_service.gold_delta_applied.connect(status_hud.on_meta_gold_delta_applied)
+	settings.surface_durable_load_outcome("Collection progress", meta_collection_service.last_load_result())
 	meta_session_controller = MetaSessionControllerScript.new()
 	meta_session_controller.configure(library, meta_collection_service)
 	collection_drop_service = CollectionDropServiceScript.new()
@@ -9971,27 +9544,12 @@ func _build_ui() -> void:
 	start_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	screen_stack_root.add_child(start_screen)
-	_build_start_screen()
+	main_menu.build_start_screen()
 
 	if not OS.has_feature("web"):
-		_request_run_ui_script_prewarm()
+		script_loader.request_run_ui_script_prewarm()
 	call_deferred("_prewarm_run_ui_after_web_start")
-	_apply_accessibility_settings()
-
-
-func _ensure_run_ui_built() -> bool:
-	if run_ui_built:
-		return true
-	if not run_ui_build_failure_reason.is_empty():
-		_present_run_ui_unavailable()
-		return false
-	if screen_stack_root == null:
-		_fail_run_ui_build("screen_stack_root", "the run interface root")
-		return false
-	while not run_ui_built:
-		if not _build_next_run_ui_stage():
-			return false
-	return true
+	ui_style.apply_accessibility()
 
 
 func _prewarm_run_ui_after_web_start() -> void:
@@ -10000,40 +9558,17 @@ func _prewarm_run_ui_after_web_start() -> void:
 	run_ui_build_in_progress = true
 	await get_tree().process_frame
 	while not run_ui_built:
-		if not _run_ui_stage_scripts_ready(run_ui_build_stage):
+		if not script_loader.run_ui_stage_scripts_ready(run_ui_build_stage):
 			await get_tree().process_frame
 			continue
-		if not _build_next_run_ui_stage():
+		if not script_loader.build_next_run_ui_stage():
 			return
-		if not run_ui_built and _run_ui_stage_scripts_ready(run_ui_build_stage):
-			if not _build_next_run_ui_stage():
+		if not run_ui_built and script_loader.run_ui_stage_scripts_ready(run_ui_build_stage):
+			if not script_loader.build_next_run_ui_stage():
 				return
 		if not run_ui_built:
 			await get_tree().process_frame
 	run_ui_build_in_progress = false
-
-
-func _request_run_ui_script_prewarm() -> void:
-	if OS.has_feature("web"):
-		return
-	var ordered_fields: Array = []
-	for stage_index in range(15):
-		for field_name_value in RUN_UI_STAGE_SCRIPT_FIELDS.get(stage_index, []):
-			if not ordered_fields.has(field_name_value):
-				ordered_fields.append(field_name_value)
-	for field_name_value in RUN_UI_SCRIPT_PATHS.keys():
-		if not ordered_fields.has(field_name_value):
-			ordered_fields.append(field_name_value)
-	for field_name_value in ordered_fields:
-		var field_name := str(field_name_value)
-		var script_path := _run_ui_script_path(field_name)
-		if script_path.is_empty() \
-				or get(field_name) is Script \
-				or run_ui_script_prewarm_results.has(script_path) \
-				or script_prewarm_terminal_results.has(script_path) \
-				or run_ui_script_prewarm_requests.has(script_path):
-			continue
-		_queue_script_prewarm_request(run_ui_script_prewarm_requests, script_path)
 
 
 func _request_game_module_script_prewarm() -> void:
@@ -10055,9 +9590,9 @@ func _request_game_module_script_prewarm() -> void:
 		if resolved_ui_script == null:
 			resolved_ui_script = run_ui_script_prewarm_results.get(module_path) as Script
 		if resolved_ui_script == null:
-			resolved_ui_script = _installed_run_ui_script_for_path(module_path)
+			resolved_ui_script = script_loader.installed_run_ui_script_for_path(module_path)
 		if resolved_ui_script != null:
-			_cache_game_module_script(module_path, resolved_ui_script)
+			script_loader.cache_game_module_script(module_path, resolved_ui_script)
 			continue
 		if script_prewarm_terminal_results.has(module_path):
 			continue
@@ -10067,145 +9602,12 @@ func _request_game_module_script_prewarm() -> void:
 			var order: Array = WEB_CABINET_LOAD_ORDER.get(str(definition_value.get("id", "")), [])
 			for path: String in order:
 				if path != module_path and not ResourceLoader.has_cached(path):
-					_queue_script_prewarm_request(game_module_script_prewarm_requests, path)
-		_queue_script_prewarm_request(game_module_script_prewarm_requests, module_path)
-
-
-func _queue_current_room_game_scripts() -> void:
-	if run_state == null:
-		return
-	_game_prewarm_context_ids = JsonCoerceScript._raw_string_array(run_state.current_environment.get("game_ids", []))
-	_game_prewarm_context_ids.append("scratch_tickets")
-	_request_game_module_script_prewarm()
-	_game_prewarm_context_ids = []
-
-
-func _cache_game_module_script(module_path: String, module_script: Script) -> void:
-	game_module_script_cache[module_path] = module_script
-	if generator != null:
-		generator.cache_game_module_script(module_path, module_script)
-
-
-func _run_ui_stage_scripts_ready(stage_index: int) -> bool:
-	_poll_script_prewarm_worker()
-	var stage_fields: Array = RUN_UI_STAGE_SCRIPT_FIELDS.get(stage_index, [])
-	for field_name_value in stage_fields:
-		var field_name := str(field_name_value)
-		if get(field_name) is Script:
-			continue
-		var script_path := _run_ui_script_path(field_name)
-		if not run_ui_script_prewarm_requests.has(script_path):
-			continue
-		if not run_ui_script_prewarm_results.has(script_path):
-			return false
-	return true
-
-
-func _ensure_run_ui_stage_scripts(stage_index: int) -> bool:
-	var stage_fields: Array = RUN_UI_STAGE_SCRIPT_FIELDS.get(stage_index, [])
-	if stage_fields.is_empty():
-		return true
-	var staged_scripts: Dictionary = {}
-	for field_name_value in stage_fields:
-		var field_name := str(field_name_value)
-		if get(field_name) is Script:
-			continue
-		var script_path := _run_ui_script_path(field_name)
-		if script_path.is_empty():
-			_fail_run_ui_build(field_name, "an unregistered script path")
-			return false
-		var loaded_script: Variant = _consume_run_ui_script_prewarm_result(script_path)
-		if not (loaded_script is Script):
-			_fail_run_ui_build(field_name, script_path)
-			return false
-		staged_scripts[field_name] = loaded_script
-	for field_name_value in staged_scripts.keys():
-		set(str(field_name_value), staged_scripts.get(field_name_value))
-	return true
-
-
-func _fail_run_ui_build(field_name: String, script_path: String) -> void:
-	if run_ui_build_failure_reason.is_empty():
-		run_ui_build_failure_reason = "Could not load %s from %s." % [field_name, script_path]
-		push_error("Run UI build stopped: %s" % run_ui_build_failure_reason)
-	run_ui_build_in_progress = false
-	_present_run_ui_unavailable()
-
-
-func _present_run_ui_unavailable() -> void:
-	if start_status_label != null:
-		start_status_label.text = RUN_UI_UNAVAILABLE_MESSAGE
-	for button in [new_run_button, continue_button, daily_run_button, replay_tutorial_button, run_config_start_button]:
-		if button is Button:
-			button.disabled = true
-			button.tooltip_text = RUN_UI_UNAVAILABLE_MESSAGE
-
-
-func _build_next_run_ui_stage() -> bool:
-	if not run_ui_build_failure_reason.is_empty():
-		_present_run_ui_unavailable()
-		return false
-	if not _ensure_run_ui_stage_scripts(run_ui_build_stage):
-		return false
-	match run_ui_build_stage:
-		0:
-			run_screen = Control.new()
-			run_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
-			run_screen.clip_contents = true
-			run_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			run_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			run_screen.visible = false
-			screen_stack_root.add_child(run_screen)
-			_build_run_screen()
-		1:
-			_build_talk_dock()
-		2:
-			_build_run_menu_overlay()
-		3:
-			_build_settings_overlay()
-		4:
-			_build_event_choice_popup_overlay()
-		5:
-			_build_conclusion_animation_overlay()
-		6:
-			_build_run_inventory_overlay()
-		7:
-			_build_meta_item_interaction_overlay()
-		8:
-			_build_run_journal_overlay()
-		9:
-			_build_travel_transition_overlay()
-		10:
-			_build_world_map_overlay()
-		11:
-			_build_item_found_popup()
-		12:
-			_build_coach_overlay()
-		_:
-			run_ui_built = true
-			run_ui_build_in_progress = false
-			_apply_accessibility_settings()
-			return true
-	run_ui_build_stage += 1
-	return true
-
-
-func _build_start_screen() -> void:
-	FoundationScreenBuilderScript.build_start_screen(self)
+					script_loader.queue_script_prewarm_request(game_module_script_prewarm_requests, path)
+		script_loader.queue_script_prewarm_request(game_module_script_prewarm_requests, module_path)
 
 
 func _ensure_main_menu_background_built() -> void:
-	if main_menu_background != null or start_screen == null:
-		return
-	main_menu_background = MainMenuRoomScript.new()
-	main_menu_background.name = "MainMenuRoom"
-	main_menu_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	start_screen.add_child(main_menu_background)
-	start_screen.move_child(main_menu_background, 0)
-	main_menu_background.pool_practice_visibility_changed.connect(_sync_main_menu_actions)
-	start_menu_intro = main_menu_background.logo_mount
-	main_menu_logo = main_menu_background.logo
-	_prepare_main_menu_bottle_game.call_deferred()
+	main_menu.ensure_main_menu_background_built()
 
 
 func _prepare_main_menu_bottle_game() -> void:
@@ -10216,152 +9618,15 @@ func _prepare_main_menu_bottle_game() -> void:
 
 
 func _sync_main_menu_actions() -> void:
-	if main_menu_background == null or run_config_panel == null:
-		return
-	var in_lobby := start_menu_controls.is_visible_in_tree() and not run_config_panel.visible and not main_menu_background.pool_practice_open()
-	var portrait := bool(portrait_start_layout.get("active", false))
-	main_menu_background.navigation.visible = in_lobby and not portrait
-	portrait_start_actions.visible = in_lobby and portrait
-	if in_lobby:
-		main_menu_background.restore_focus.call_deferred()
-
-
-func _ensure_start_menu_config_panels_built() -> void:
-	if run_config_content_stack == null:
-		return
-	if content_group_panel == null:
-		_build_content_group_controls(run_config_content_stack)
-	if challenge_panel == null:
-		_build_challenge_controls(run_config_content_stack)
-	_apply_accessibility_settings()
-
-
-func _run_config_stack(parent: VBoxContainer, panel: PanelContainer, title: String, status: Label, on_done: Callable) -> VBoxContainer:
-	panel.visible = false
-	panel.custom_minimum_size = Vector2(0, 230)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	parent.add_child(panel)
-	var panel_margin := MarginContainer.new()
-	panel_margin.add_theme_constant_override("margin_left", 12)
-	panel_margin.add_theme_constant_override("margin_top", 10)
-	panel_margin.add_theme_constant_override("margin_right", 12)
-	panel_margin.add_theme_constant_override("margin_bottom", 10)
-	panel_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(panel_margin)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 8)
-	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel_margin.add_child(stack)
-	var heading_row := HBoxContainer.new()
-	heading_row.add_theme_constant_override("separation", 8)
-	heading_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading_row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	heading_row.custom_minimum_size = Vector2(0, 34)
-	stack.add_child(heading_row)
-	var heading := _label(title, 14)
-	heading.custom_minimum_size = Vector2(132, 28)
-	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
-	heading.clip_text = true
-	_set_control_font_color(heading, VisualStyle.YELLOW)
-	heading_row.add_child(heading)
-	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	status.clip_text = true
-	_set_control_font_color(status, VisualStyle.CYAN_2)
-	heading_row.add_child(status)
-	var done_button := _button("Done", on_done)
-	done_button.custom_minimum_size = Vector2(88, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	done_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	done_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_set_control_font_size(done_button, 12)
-	heading_row.add_child(done_button)
-	return stack
-
-
-func _run_config_scroll(stack: VBoxContainer) -> ScrollContainer:
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 164)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	stack.add_child(scroll)
-	return scroll
-
-
-func _build_content_group_controls(parent: VBoxContainer) -> void:
-	_ensure_menu_content_groups_initialized()
-	content_group_panel = _panel_container(Color("#070916", 0.92), VisualStyle.CYAN_2)
-	content_group_status_label = _label("", 11)
-	content_group_status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	var stack := _run_config_stack(parent, content_group_panel, "Run Content", content_group_status_label, close_content_group_config)
-	var home_row := HBoxContainer.new()
-	home_row.add_theme_constant_override("separation", 8)
-	home_row.custom_minimum_size = Vector2(0, 34)
-	home_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.add_child(home_row)
-	var home_label := _label("Home", 12)
-	home_label.custom_minimum_size = Vector2(92, 30)
-	_set_control_font_color(home_label, VisualStyle.YELLOW)
-	home_row.add_child(home_label)
-	home_type_option = OptionButton.new()
-	home_type_option.custom_minimum_size = Vector2(0, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	home_type_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_set_control_font_color(home_type_option, VisualStyle.WHITE)
-	_set_control_font_size(home_type_option, 12)
-	home_type_option.item_selected.connect(_on_home_type_selected)
-	home_row.add_child(home_type_option)
-	var scroll := _run_config_scroll(stack)
-	content_group_list = GridContainer.new()
-	content_group_list.columns = 3
-	content_group_list.add_theme_constant_override("h_separation", 10)
-	content_group_list.add_theme_constant_override("v_separation", 6)
-	content_group_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(content_group_list)
-	_rebuild_content_group_toggles()
-	_refresh_content_group_controls()
-
-
-func _build_challenge_controls(parent: VBoxContainer) -> void:
-	challenge_panel = _panel_container(Color("#070916", 0.92), VisualStyle.PINK_2)
-	challenge_status_label = _label("", 11)
-	var stack := _run_config_stack(parent, challenge_panel, "Challenges", challenge_status_label, close_challenge_selection)
-	var scroll := _run_config_scroll(stack)
-	challenge_list = VBoxContainer.new()
-	challenge_list.add_theme_constant_override("separation", 6)
-	challenge_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(challenge_list)
-	_rebuild_challenge_options()
-	_refresh_challenge_controls()
+	main_menu.sync_main_menu_actions()
 
 
 func toggle_content_group_config() -> void:
-	_ensure_start_menu_config_panels_built()
-	if content_group_panel == null:
-		return
-	if content_group_panel.visible:
-		close_content_group_config()
-	else:
-		open_content_group_config()
+	run_configuration.toggle_content_group_config()
 
 
 func open_content_group_config() -> void:
-	_ensure_start_menu_config_panels_built()
-	if content_group_panel == null:
-		return
-	if challenge_panel != null:
-		challenge_panel.visible = false
-	if career_stats_screen != null:
-		career_stats_screen.visible = false
-	_ensure_menu_content_groups_initialized()
-	_refresh_content_group_controls()
-	open_run_configuration()
-	_set_run_config_base_controls_visible(false)
-	content_group_panel.visible = true
+	run_configuration.open_content_group_config()
 
 
 func close_content_group_config() -> void:
@@ -10369,32 +9634,15 @@ func close_content_group_config() -> void:
 		content_group_panel.visible = false
 	if challenge_panel != null and challenge_panel.visible:
 		return
-	_set_run_config_base_controls_visible(true)
+	run_configuration.set_run_config_base_controls_visible(true)
 
 
 func toggle_challenge_selection() -> void:
-	_ensure_start_menu_config_panels_built()
-	if challenge_panel == null or not _challenge_pack_loaded():
-		return
-	if challenge_panel.visible:
-		close_challenge_selection()
-	else:
-		open_challenge_selection()
+	run_configuration.toggle_challenge_selection()
 
 
 func open_challenge_selection() -> void:
-	_ensure_start_menu_config_panels_built()
-	if challenge_panel == null or not _challenge_pack_loaded():
-		return
-	if content_group_panel != null:
-		content_group_panel.visible = false
-	if career_stats_screen != null:
-		career_stats_screen.visible = false
-	_rebuild_challenge_options()
-	_refresh_challenge_controls()
-	open_run_configuration()
-	_set_run_config_base_controls_visible(false)
-	challenge_panel.visible = true
+	run_configuration.open_challenge_selection()
 
 
 func close_challenge_selection() -> void:
@@ -10402,500 +9650,41 @@ func close_challenge_selection() -> void:
 		challenge_panel.visible = false
 	if content_group_panel != null and content_group_panel.visible:
 		return
-	_set_run_config_base_controls_visible(true)
+	run_configuration.set_run_config_base_controls_visible(true)
 
 
 func toggle_run_configuration() -> void:
 	if run_config_panel != null and run_config_panel.visible:
-		close_run_configuration()
+		run_configuration.close_run_configuration()
 	else:
-		open_run_configuration()
+		run_configuration.open_run_configuration()
 
 
 func open_run_configuration() -> void:
-	_ensure_start_menu_config_panels_built()
-	if run_config_panel == null:
-		return
-	if start_menu_intro != null:
-		start_menu_intro.visible = false
-	run_config_panel.visible = true
-	_set_run_config_base_controls_visible(true)
-	if seed_input.editable:
-		seed_input.grab_focus()
-	else:
-		content_group_config_button.grab_focus()
+	run_configuration.open_run_configuration()
 
 
 func close_run_configuration() -> void:
-	if content_group_panel != null:
-		content_group_panel.visible = false
-	if challenge_panel != null:
-		challenge_panel.visible = false
-	if run_config_panel != null:
-		run_config_panel.visible = false
-	if start_menu_intro != null:
-		start_menu_intro.visible = true
-
-
-func _set_run_config_base_controls_visible(is_visible: bool) -> void:
-	if run_config_content_stack == null:
-		return
-	for child in run_config_content_stack.get_children():
-		if child == content_group_panel or child == challenge_panel:
-			continue
-		child.visible = is_visible
-
-
-func _rebuild_content_group_toggles() -> void:
-	if content_group_list == null:
-		return
-	for child in content_group_list.get_children():
-		child.queue_free()
-	content_group_toggles = {}
-	if library == null:
-		return
-	var options := library.content_group_options(selected_content_group_ids)
-	content_group_list.columns = clampi(ceili(float(options.size()) / 5.0), 2, 4)
-	for option_value in options:
-		if typeof(option_value) != TYPE_DICTIONARY:
-			continue
-		var option: Dictionary = option_value
-		var group_id := str(option.get("id", ""))
-		if group_id.is_empty():
-			continue
-		var check := CheckBox.new()
-		var label := str(option.get("display_name", group_id.capitalize()))
-		check.set_meta("content_group_label", label)
-		check.tooltip_text = str(option.get("description", ""))
-		check.button_pressed = bool(option.get("selected", false))
-		check.text = "%s %s" % ["[X]" if check.button_pressed else "[ ]", label]
-		check.custom_minimum_size = Vector2(0, 30)
-		check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_set_control_font_color(check, VisualStyle.WHITE)
-		_set_control_font_size(check, 11)
-		check.toggled.connect(Callable(self, "_on_content_group_toggled").bind(group_id))
-		content_group_list.add_child(check)
-		content_group_toggles[group_id] = check
-
-
-func _ensure_menu_content_groups_initialized() -> void:
-	if library == null:
-		return
-	if selected_content_group_ids.is_empty():
-		selected_content_group_ids = library.default_content_group_ids()
+	run_configuration.close_run_configuration()
 
 
 func _on_content_group_toggled(pressed: bool, group_id: String) -> void:
-	if library == null or group_id.is_empty():
-		return
-	var selected := _selected_content_group_set()
-	if pressed:
-		selected[group_id] = true
-	else:
-		selected.erase(group_id)
-	selected_content_group_ids = library.normalize_content_group_ids(selected.keys())
-	_refresh_content_group_controls()
-
-
-func _refresh_content_group_controls() -> void:
-	if library == null:
-		return
-	selected_content_group_ids = library.normalize_content_group_ids(selected_content_group_ids)
-	selected_home_type_id = _normalize_home_type_id(selected_home_type_id)
-	_refresh_home_type_controls()
-	var selected := _selected_content_group_set()
-	for group_id in content_group_toggles.keys():
-		var check := content_group_toggles[group_id] as CheckBox
-		if check == null:
-			continue
-		var should_press := bool(selected.get(str(group_id), false))
-		if check.button_pressed != should_press:
-			check.set_pressed_no_signal(should_press)
-		var label := str(check.get_meta("content_group_label", str(group_id).capitalize()))
-		check.text = "%s %s" % ["[X]" if should_press else "[ ]", label]
-	if content_group_status_label != null:
-		var selected_count := selected_content_group_ids.size()
-		var total_count := library.content_groups.size()
-		content_group_status_label.text = "%d of %d groups enabled" % [selected_count, total_count]
-
-
-func _refresh_home_type_controls() -> void:
-	if home_type_option == null:
-		return
-	home_type_option.clear()
-	var options := _home_type_options()
-	var selected_index := 0
-	for index in range(options.size()):
-		var option: Dictionary = options[index]
-		var option_id := str(option.get("id", RunState.HOME_SELECTION_RANDOM))
-		home_type_option.add_item(str(option.get("label", option_id.capitalize())))
-		home_type_option.set_item_metadata(index, option_id)
-		if option_id == selected_home_type_id:
-			selected_index = index
-	home_type_option.select(selected_index)
-	home_type_option.tooltip_text = "Choose the home this run starts in."
-
-
-func _home_type_options() -> Array:
-	var options: Array = [{"id": RunState.HOME_SELECTION_RANDOM, "label": "Random"}]
-	if library == null:
-		return options
-	for archetype_value in library.environment_archetypes:
-		if typeof(archetype_value) != TYPE_DICTIONARY:
-			continue
-		var archetype: Dictionary = archetype_value
-		if str(archetype.get("kind", "")) != "home":
-			continue
-		var home_id := str(archetype.get("id", "")).strip_edges()
-		if home_id.is_empty():
-			continue
-		options.append({
-			"id": home_id,
-			"label": _home_type_label(archetype),
-		})
-	return options
-
-
-func _home_type_label(archetype: Dictionary) -> String:
-	var display_name := str(archetype.get("display_name", "")).strip_edges()
-	if not display_name.is_empty():
-		return display_name
-	var nouns := JsonCoerceScript._raw_string_array(archetype.get("name_nouns", []))
-	if not nouns.is_empty():
-		return str(nouns[0])
-	return str(archetype.get("id", "Home")).replace("_", " ").capitalize()
-
-
-func _normalize_home_type_id(home_id: String) -> String:
-	var clean_id := home_id.strip_edges()
-	if clean_id.is_empty():
-		return RunState.HOME_SELECTION_RANDOM
-	if clean_id == RunState.HOME_SELECTION_RANDOM:
-		return clean_id
-	if library == null:
-		return clean_id
-	for option in _home_type_options():
-		if typeof(option) == TYPE_DICTIONARY and str((option as Dictionary).get("id", "")) == clean_id:
-			return clean_id
-	return RunState.HOME_SELECTION_RANDOM
-
-
-func _on_home_type_selected(index: int) -> void:
-	if home_type_option == null:
-		return
-	var selected_id := RunState.HOME_SELECTION_RANDOM
-	var metadata: Variant = home_type_option.get_item_metadata(index)
-	if metadata != null:
-		selected_id = str(metadata)
-	selected_home_type_id = _normalize_home_type_id(selected_id)
-	if user_settings != null:
-		user_settings.selected_home_type_id = selected_home_type_id
-		_persist_or_warn(user_settings, "Home selection")
-	_refresh_home_type_controls()
-
-
-func _challenge_pack_loaded() -> bool:
-	return library != null and not library.challenges.is_empty()
-
-
-func _rebuild_challenge_options() -> void:
-	if challenge_list == null:
-		return
-	for child in challenge_list.get_children():
-		child.queue_free()
-	challenge_buttons = {}
-	if not _challenge_pack_loaded():
-		return
-	var standard_button := _challenge_option_button("Standard Run", "Use the seed and run content settings.", "")
-	challenge_list.add_child(standard_button)
-	challenge_buttons[""] = standard_button
-	for option_value in library.challenge_options(selected_challenge_id):
-		if typeof(option_value) != TYPE_DICTIONARY:
-			continue
-		var option: Dictionary = option_value
-		var challenge_id := str(option.get("id", "")).strip_edges()
-		if challenge_id.is_empty():
-			continue
-		var title := str(option.get("title", challenge_id.capitalize()))
-		var description := str(option.get("description", ""))
-		var completion_flag := str(option.get("completion_flag", ""))
-		var completed := profile_inventory != null and profile_inventory.has_challenge_completion(completion_flag)
-		var button_title := "%s (Complete)" % title if completed else title
-		var button := _challenge_option_button(button_title, description, challenge_id)
-		challenge_list.add_child(button)
-		challenge_buttons[challenge_id] = button
-	_refresh_challenge_controls()
-
-
-func _challenge_option_button(title: String, description: String, challenge_id: String) -> Button:
-	var button := _button(title, Callable(self, "_on_challenge_selected").bind(challenge_id))
-	button.tooltip_text = description
-	button.custom_minimum_size = Vector2(0, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_set_control_font_size(button, 12)
-	return button
+	run_configuration.on_content_group_toggled(pressed, group_id)
 
 
 func _on_challenge_selected(challenge_id: String) -> void:
 	selected_challenge_id = challenge_id.strip_edges()
 	if not selected_challenge_id.is_empty() and library.challenge(selected_challenge_id).is_empty():
 		selected_challenge_id = ""
-	_refresh_challenge_controls()
+	run_configuration.refresh_challenge_controls()
 	close_challenge_selection()
-
-
-func _refresh_challenge_controls() -> void:
-	var has_challenges := _challenge_pack_loaded()
-	if challenge_select_button != null:
-		challenge_select_button.visible = has_challenges
-		challenge_select_button.disabled = not has_challenges
-	if not has_challenges:
-		selected_challenge_id = ""
-		if challenge_panel != null:
-			challenge_panel.visible = false
-		if challenge_status_label != null:
-			challenge_status_label.text = ""
-		return
-	if not selected_challenge_id.is_empty() and library.challenge(selected_challenge_id).is_empty():
-		selected_challenge_id = ""
-	for challenge_id in challenge_buttons.keys():
-		var button := challenge_buttons[challenge_id] as Button
-		if button == null:
-			continue
-		if str(challenge_id) == selected_challenge_id:
-			_style_selected_button(button)
-		else:
-			button.add_theme_stylebox_override("normal", VisualStyle.pixel_box(VisualStyle.DARK_2, VisualStyle.CYAN_2, 1))
-			button.add_theme_stylebox_override("hover", VisualStyle.pixel_box(VisualStyle.DARK_3, VisualStyle.CYAN, 1))
-			button.add_theme_stylebox_override("pressed", VisualStyle.pixel_box(VisualStyle.BLUE, VisualStyle.YELLOW, 1))
-	if challenge_status_label != null:
-		challenge_status_label.text = _selected_challenge_status_text()
-	if challenge_select_button != null:
-		challenge_select_button.text = "Challenges" if selected_challenge_id.is_empty() else "Challenge: %s" % str(library.challenge(selected_challenge_id).get("title", selected_challenge_id))
-		challenge_select_button.tooltip_text = _selected_challenge_status_text()
-
-
-func _selected_challenge_status_text() -> String:
-	if not _challenge_pack_loaded():
-		return ""
-	if selected_challenge_id.is_empty():
-		return "%d challenges loaded; standard run selected" % library.challenges.size()
-	var challenge_def := library.challenge(selected_challenge_id)
-	var title := str(challenge_def.get("title", selected_challenge_id.capitalize()))
-	var completion_flag := str(challenge_def.get("completion_flag", ""))
-	var completed := profile_inventory != null and profile_inventory.has_challenge_completion(completion_flag)
-	var suffix := "complete" if completed else "not complete"
-	return "%s selected; %s" % [title, suffix]
-
-
-func _selected_content_group_set() -> Dictionary:
-	var result: Dictionary = {}
-	for group_id in _selected_content_groups_for_new_run():
-		result[str(group_id)] = true
-	return result
-
-
-func _selected_content_groups_for_new_run() -> Array:
-	if library == null:
-		return []
-	return library.normalize_content_group_ids(selected_content_group_ids)
-
-
-func _content_group_option_snapshot() -> Array:
-	if library == null:
-		return []
-	return library.content_group_options(_selected_content_groups_for_new_run())
-
-
-func _challenge_option_snapshot() -> Array:
-	if not _challenge_pack_loaded():
-		return []
-	return library.challenge_options(selected_challenge_id)
-
-
-func _content_group_challenge_for_seed(seed_text: String) -> Dictionary:
-	if library == null:
-		return RunState.standard_challenge(seed_text)
-	var selected := _selected_content_groups_for_new_run()
-	var defaults := library.default_content_group_ids()
-	if JSON.stringify(selected) == JSON.stringify(defaults):
-		return RunState.standard_challenge(seed_text)
-	return RunState.custom_challenge("content_groups", seed_text, {"content_groups": selected})
-
-
-func _new_run_challenge_for_seed(seed_text: String) -> Dictionary:
-	_ensure_full_content_library_loaded()
-	_ensure_menu_content_groups_initialized()
-	var config: Dictionary
-	if _challenge_pack_loaded() and not selected_challenge_id.is_empty():
-		config = library.challenge_config_for(selected_challenge_id, seed_text)
-	else:
-		config = _content_group_challenge_for_seed(seed_text)
-	return _challenge_with_home_selection(seed_text, config)
-
-
-func _challenge_with_home_selection(seed_text: String, config: Dictionary) -> Dictionary:
-	var normalized := RunState.normalize_challenge(seed_text, config)
-	var modifiers := JsonCoerceScript._copy_dict(normalized.get("modifiers", {}))
-	var home_id := _normalize_home_type_id(selected_home_type_id)
-	if home_id == RunState.HOME_SELECTION_RANDOM:
-		modifiers.erase("home_archetype_id")
-	else:
-		modifiers["home_archetype_id"] = home_id
-	normalized["modifiers"] = modifiers
-	return normalized
-
-
-func _build_settings_overlay() -> void:
-	settings_overlay = PanelContainer.new()
-	settings_overlay.visible = false
-	settings_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	settings_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	settings_overlay.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color("#03030a", 0.92), VisualStyle.CYAN, 1))
-	add_child(settings_overlay)
-
-	settings_margin = MarginContainer.new()
-	settings_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	settings_margin.add_theme_constant_override("margin_left", 220)
-	settings_margin.add_theme_constant_override("margin_right", 220)
-	settings_margin.add_theme_constant_override("margin_top", 48)
-	settings_margin.add_theme_constant_override("margin_bottom", 48)
-	settings_overlay.add_child(settings_margin)
-
-	settings_panel = _panel_container(Color("#080817", 0.98), VisualStyle.PINK)
-	settings_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	settings_margin.add_child(settings_panel)
-
-	settings_menu = SettingsMenuScript.new()
-	settings_menu.visible = false
-	settings_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	settings_menu.setup(user_settings)
-	settings_menu.cancel_requested.connect(close_settings_menu)
-	settings_menu.settings_applied.connect(_on_settings_applied)
-	settings_menu.reset_tips_requested.connect(coach_guidance.on_reset_coach_tips_requested)
-	settings_menu.copy_diagnostics_requested.connect(_copy_diagnostics)
-	settings_menu.open_save_folder_requested.connect(_open_save_folder)
-	if not PersistencePathsScript.distribution_build():
-		settings_menu.game_library_requested.connect(_on_settings_game_library_requested)
-		settings_menu.environment_library_requested.connect(_on_settings_environment_library_requested)
-		settings_menu.booster_box_requested.connect(_on_settings_booster_box_requested)
-	settings_panel.add_child(settings_menu)
-	_layout_settings_overlay()
-
-
-func _build_event_choice_popup_overlay() -> void:
-	event_choice_popup_overlay = Control.new()
-	event_choice_popup_overlay.visible = false
-	event_choice_popup_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	event_choice_popup_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	event_choice_popup_overlay.gui_input.connect(Callable(self, "_on_event_choice_popup_overlay_gui_input"))
-	add_child(event_choice_popup_overlay)
-
-	rourke_call_scrim = ColorRect.new()
-	rourke_call_scrim.color = Color("#050511", 0.78)
-	rourke_call_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rourke_call_scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	event_choice_popup_overlay.add_child(rourke_call_scrim)
-
-	event_choice_popup_panel = _panel_container(Color("#080817", 0.98), VisualStyle.AMBER)
-	event_choice_popup_panel.custom_minimum_size = Vector2(EVENT_CHOICE_POPUP_BASE_SIZE.x, VisualStyle.FLEXIBLE_SIZE)
-	event_choice_popup_panel.clip_contents = true
-	event_choice_popup_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	event_choice_popup_overlay.add_child(event_choice_popup_panel)
-
-	event_choice_popup_scroll = ScrollContainer.new()
-	event_choice_popup_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	event_choice_popup_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	event_choice_popup_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	event_choice_popup_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	event_choice_popup_panel.add_child(event_choice_popup_scroll)
-
-	event_choice_popup_content_stack = VBoxContainer.new()
-	event_choice_popup_content_stack.add_theme_constant_override("separation", 7)
-	event_choice_popup_content_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	event_choice_popup_content_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	event_choice_popup_scroll.add_child(event_choice_popup_content_stack)
-
-	var title_zone := HBoxContainer.new()
-	title_zone.add_theme_constant_override("separation", VisualStyle.SPACE_3)
-	title_zone.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	event_choice_popup_content_stack.add_child(title_zone)
-	event_choice_popup_icon = TextureRect.new()
-	event_choice_popup_icon.texture = UIArtScript.icon("alert")
-	event_choice_popup_icon.custom_minimum_size = VisualStyle.ICON_MEDIUM
-	event_choice_popup_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	event_choice_popup_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	title_zone.add_child(event_choice_popup_icon)
-	event_choice_popup_title_label = _label("Offer", VisualStyle.TYPE_HEADING)
-	_set_control_font_color(event_choice_popup_title_label, VisualStyle.YELLOW)
-	event_choice_popup_title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	event_choice_popup_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	event_choice_popup_title_label.max_lines_visible = 1
-	event_choice_popup_title_label.clip_text = true
-	event_choice_popup_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_zone.add_child(event_choice_popup_title_label)
-
-	event_choice_popup_summary_label = _label("", 12)
-	_set_control_font_color(event_choice_popup_summary_label, VisualStyle.CYAN)
-	event_choice_popup_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	event_choice_popup_summary_label.max_lines_visible = EVENT_CHOICE_SUMMARY_MAX_LINES
-	event_choice_popup_summary_label.clip_text = true
-	event_choice_popup_summary_label.custom_minimum_size.y = EVENT_CHOICE_SUMMARY_MIN_HEIGHT
-	event_choice_popup_content_stack.add_child(event_choice_popup_summary_label)
-
-	var separator := HSeparator.new()
-	event_choice_popup_content_stack.add_child(separator)
-
-	event_choice_popup_choices_list = VBoxContainer.new()
-	event_choice_popup_choices_list.add_theme_constant_override("separation", 8)
-	event_choice_popup_choices_list.custom_minimum_size.x = EVENT_CHOICE_POPUP_BASE_SIZE.x - float(VisualStyle.SPACE_6 * 2)
-	event_choice_popup_choices_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	event_choice_popup_content_stack.add_child(event_choice_popup_choices_list)
-
-
-func _build_talk_dock() -> void:
-	talk_dock = TalkDockScript.new()
-	talk_dock.choice_requested.connect(Callable(self, "_on_talk_dock_choice_requested"))
-	talk_dock.occupied_rect_changed.connect(Callable(self, "_on_talk_dock_occupied_rect_changed"))
-	talk_dock.conversation_active_changed.connect(Callable(self, "_on_talk_dock_conversation_active_changed"))
-	talk_dock.body_reveal_completed.connect(_request_crystal_ball_refresh, Object.CONNECT_DEFERRED)
-	add_child(talk_dock)
-	call_deferred("_on_talk_dock_occupied_rect_changed", Rect2())
 
 
 func _on_talk_dock_conversation_active_changed(active: bool) -> void:
 	if crystal_ball_reveal != null:
 		_request_crystal_ball_refresh.call_deferred()
-	_sync_simulation_pause_owners()
-	_sync_coach_panel_for_talk_dock()
-
-
-func _sync_coach_panel_for_talk_dock() -> void:
-	if coach_overlay == null:
-		return
-	var natural_conversation_active: bool = talk_dock != null \
-		and talk_dock.conversation_active \
-		and not _talk_entry_is_pal_tutorial_dialogue(talk_dock.entry)
-	coach_overlay.set_panel_suppressed(natural_conversation_active \
-		or _tutorial_talk_suspended_by_modal() \
-		or _run_journal_popup_is_visible() \
-		or _blocking_decision_popup_is_visible())
-	if talk_dock != null and talk_dock.visible and talk_dock.conversation_active \
-			and _talk_entry_is_pal_tutorial_dialogue(talk_dock.entry) \
-			and not _tutorial_talk_suspended_by_modal() \
-			and not _run_journal_popup_is_visible() \
-			and not _blocking_decision_popup_is_visible():
-		talk_dock.move_to_front()
-
-
-func _talk_entry_is_pal_tutorial_dialogue(entry: Dictionary) -> bool:
-	if str(entry.get("dialogue_id", "")).strip_edges() == "tutorial_pal_guidance":
-		return true
-	var speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
-	return str(speaker.get("character_id", "")).strip_edges() == "pal_tutorial_guide"
+	input_policy.sync_simulation_pause_owners()
+	coach_guidance.sync_coach_panel_for_talk_dock()
 
 
 func _environment_simulation_time_msec() -> int:
@@ -10914,34 +9703,7 @@ func _restore_loaded_surface_clock_epoch() -> void:
 func _on_talk_dock_occupied_rect_changed(_rect: Rect2) -> void:
 	if talk_dock_avoid_sync_active:
 		return
-	_apply_talk_dock_environment_reserve()
-
-
-func _apply_talk_dock_environment_reserve() -> void:
-	var reserved_rect := _current_talk_dock_environment_reserved_rect()
-	if environment_canvas != null:
-		if environment_canvas.set_reserved_overlay_rect(reserved_rect):
-			interactable_object_catalog_cache_valid = false
-			interactable_object_view_cache_valid = false
-	if world_map_overlay_controller != null:
-		if _world_map_overlay_is_visible():
-			_position_world_map_detail_popup(_world_map_snapshot())
-			coach_guidance.sync_coach_world_map_anchor_geometry(false)
-
-
-func _current_talk_dock_environment_reserved_rect() -> Rect2:
-	if talk_dock == null or environment_canvas == null or not environment_canvas.visible:
-		return Rect2()
-	if not talk_dock.visible:
-		return Rect2()
-	return talk_dock.environment_reserved_global_rect()
-
-
-func _build_item_found_popup() -> void:
-	item_found_popup = ItemFoundPopupScript.new()
-	item_found_popup.display_started.connect(Callable(self, "_on_item_found_display_started"))
-	item_found_popup.display_finished.connect(Callable(self, "_on_item_found_display_finished"))
-	add_child(item_found_popup)
+	coach_guidance.apply_talk_dock_environment_reserve()
 
 
 func _crystal_ball_session_active(run: RunState) -> bool:
@@ -10976,7 +9738,7 @@ func _crystal_ball_surface_stamp() -> Array:
 		talk_id, str(talk_dock.entry.get("current_node", "")), talk_dock.visible, talk_dock.expanded, talk_dock.typewriter_active,
 	]
 	var coach_state: Dictionary = coach_overlay.current_solver_snapshot() if coach_overlay != null else {}
-	return [current_screen, hold_advice, phase, _world_map_overlay_is_visible(), _run_inventory_popup_is_visible(),
+	return [current_screen, hold_advice, phase, input_policy.world_map_overlay_is_visible(), _run_inventory_popup_is_visible(),
 		str(pending_event_choice_popup_snapshot.get("event_id", pending_event_choice_popup_snapshot.get("offer_id", pending_event_choice_popup_snapshot.get("popup_type", "")))),
 		talk_state, travel_choice_cache_key, coach_state, selected_world_map_node_id]
 
@@ -10990,7 +9752,7 @@ func _crystal_ball_step() -> String:
 func _crystal_ball_can_gaze() -> bool:
 	return _crystal_ball_session_active(run_state) and run_state.carries_item("crystal_ball") \
 		and current_screen in [SCREEN_ENVIRONMENT, SCREEN_RESULT, SCREEN_GAME] \
-		and not _modal_contract_blocks_player_input()
+		and not input_policy.modal_contract_blocks_player_input()
 
 
 func _render_crystal_ball_chip() -> void:
@@ -11017,7 +9779,7 @@ func _on_crystal_ball_tip_changed(lines: Dictionary) -> void:
 		and structured_hud.crystal_ball_chip.current_snapshot().get("tip", "") != lines.step_hud
 	structured_hud.crystal_ball_chip.set_tip(str(lines.step_hud), cue and bool(hud_config.get("pulse_on_change", true)))
 	if cue:
-		game_audio.play_environment_audio_cue("coin_pusher_chirp", -20.0)
+		game_audio.play_environment_cue("coin_pusher_chirp", -20.0)
 	_crystal_ball_presented_tip = carried
 	if objective_label != null and bool(lines.carried) and not str(lines.step_hud).is_empty():
 		# The rest of the objective summary already belongs to this HUD refresh.
@@ -11052,7 +9814,7 @@ func _gaze_at_inventory_ball(item_id: String) -> void:
 
 
 func _open_crystal_ball() -> void:
-	if not _crystal_ball_can_gaze() or _guard_player_input_route(true, "crystal_ball", false):
+	if not _crystal_ball_can_gaze() or input_policy.guard_player_input_route(true, "crystal_ball", false):
 		return
 	if coach_overlay != null and coach_overlay.visible and not coach_overlay.active_lesson_id().is_empty() \
 			and coach_overlay.active_lesson_id() != "tutorial_crystal_ball_intro" and run_state.is_tutorial_run():
@@ -11065,41 +9827,21 @@ func _open_crystal_ball() -> void:
 		if coach_overlay != null:
 			coach_overlay.set_presentation_suspended(true)
 		crystal_ball_reveal.open(_crystal_ball_reveal_model(lines), _reduce_motion_enabled())
-		_apply_mobile_viewport_policy()
+		settings.apply_mobile_viewport_policy()
 
 
 func _on_crystal_ball_closed() -> void:
-	_apply_mobile_viewport_policy()
+	settings.apply_mobile_viewport_policy()
 	if coach_overlay != null:
 		coach_overlay.set_presentation_suspended(false)
 	if environment_canvas != null and environment_canvas.is_visible_in_tree():
 		environment_canvas.grab_focus()
-	coach_guidance.refresh_coach_at_boundary()
+	coach_guidance.refresh_at_boundary()
 
 
 func _on_crystal_ball_ask_again() -> void:
 	if crystal_ball_service == null or not crystal_ball_service.cycle_completion_path():
 		crystal_ball_reveal.replay()
-
-
-func _build_coach_overlay() -> void:
-	crystal_ball_reveal = CrystalBallRevealScript.new()
-	add_child(crystal_ball_reveal)
-	crystal_ball_reveal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	crystal_ball_reveal.configure(CrystalBallServiceScript.data("config").get("reveal", {}))
-	crystal_ball_reveal.closed.connect(_on_crystal_ball_closed)
-	crystal_ball_reveal.ask_again_requested.connect(_on_crystal_ball_ask_again)
-	get_window().size_changed.connect(_render_crystal_ball_chip)
-	structured_hud.crystal_ball_chip.pressed.connect(_on_portrait_hud_button_pressed.bind(_open_crystal_ball))
-	coach_overlay = CoachOverlayScript.new()
-	coach_overlay.lesson_seen.connect(Callable(self, "_on_coach_lesson_seen"))
-	coach_overlay.lesson_completed.connect(Callable(self, "_on_coach_lesson_completed"))
-	coach_overlay.dialogue_requested.connect(Callable(self, "_on_coach_dialogue_requested"))
-	add_child(coach_overlay)
-	coach_overlay.set_tutorial_input_owner(talk_dock)
-	coach_overlay.set_lessons(library.tutorial_lessons if library != null else [])
-	coach_overlay.restore_seen(profile_inventory.tips_seen if profile_inventory != null else {})
-	coach_overlay.set_tips_enabled(user_settings == null or user_settings.coach_tips_enabled)
 
 
 func _on_item_found_display_started(_item_id: String) -> void:
@@ -11115,14 +9857,6 @@ func _on_item_found_display_finished() -> void:
 		return
 	item_found_talk_dock_suspended = false
 	_refresh_talk_dock()
-
-
-func _build_conclusion_animation_overlay() -> void:
-	conclusion_animation_overlay = Control.new()
-	conclusion_animation_overlay.visible = false
-	conclusion_animation_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	conclusion_animation_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(conclusion_animation_overlay)
 
 
 func _build_run_inventory_overlay() -> void:
@@ -11267,198 +10001,10 @@ func _build_travel_transition_overlay() -> void:
 	stack.add_child(pulse)
 
 
-func _build_world_map_overlay() -> void:
-	_ensure_world_map_overlay_controller()
-	world_map_overlay = Control.new()
-	world_map_overlay.name = "WorldMapOverlay"
-	world_map_overlay.visible = false
-	world_map_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	world_map_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	world_map_overlay.visibility_changed.connect(_sync_room_paint_cover)
-	add_child(world_map_overlay)
-
-	var dim := ColorRect.new()
-	dim.color = Color(0.0, 0.0, 0.0, 0.58)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	world_map_overlay.add_child(dim)
-
-	world_map_panel = PanelContainer.new()
-	world_map_panel.add_theme_stylebox_override("panel", MapVenueCard.surface(MapVenueCard.INK, MapVenueCard.EDGE, 8, 8, 8))
-	world_map_panel.custom_minimum_size = Vector2.ZERO
-	world_map_panel.anchor_left = 0.5
-	world_map_panel.anchor_top = 0.5
-	world_map_panel.anchor_right = 0.5
-	world_map_panel.anchor_bottom = 0.5
-	world_map_panel.offset_left = -430
-	world_map_panel.offset_top = -270
-	world_map_panel.offset_right = 430
-	world_map_panel.offset_bottom = 270
-	world_map_overlay.add_child(world_map_panel)
-
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 10)
-	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	world_map_panel.add_child(root)
-
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 10)
-	root.add_child(header)
-
-	var map_name := _label("City map", 22)
-	map_name.autowrap_mode = TextServer.AUTOWRAP_OFF
-	map_name.add_theme_font_override("font", MapVenueCard.DISPLAY)
-	_set_control_font_color(map_name, MapVenueCard.PAPER)
-	header.add_child(map_name)
-	world_map_title_label = _label("", 13)
-	world_map_title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	world_map_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	world_map_title_label.max_lines_visible = 1
-	world_map_title_label.clip_text = true
-	world_map_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_set_control_font_color(world_map_title_label, MapVenueCard.MUTED)
-	header.add_child(world_map_title_label)
-	city_destinations_menu = MenuButton.new()
-	city_destinations_menu.flat = false
-	city_destinations_menu.focus_mode = Control.FOCUS_ALL
-	city_destinations_menu.add_theme_color_override("font_color", Color("#ffcf81"))
-	city_destinations_menu.tooltip_text = "Select a reachable stop to preview its route"
-	header.add_child(city_destinations_menu)
-	city_destinations_menu.get_popup().index_pressed.connect(func(index: int):
-		select_world_map_node(str(city_destinations_menu.get_popup().get_item_metadata(index))))
-	city_overview_button = _button("All stops", func():
-		_clear_world_map_selection()
-		world_map_nodes_layer.show_all_stops())
-	city_overview_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	header.add_child(city_overview_button)
-	city_view_menu = MenuButton.new()
-	city_view_menu.text = "View angle  ▾"
-	city_view_menu.tooltip_text = "Adjust tilt or bearing. Right-drag the map to orbit."
-	city_view_menu.focus_mode = Control.FOCUS_ALL
-	header.add_child(city_view_menu)
-	var angle_menu := city_view_menu.get_popup()
-	angle_menu.hide_on_item_selection = false
-	angle_menu.add_item("Current angle", 6)
-	angle_menu.set_item_disabled(0, true)
-	angle_menu.add_separator()
-	var commands := ["More street-level  −8°", "More top-down  +8°", "Rotate left  15°", "Rotate right  15°", "Fit route or city", "Reset angle"]
-	for command in commands.size():
-		angle_menu.add_item(commands[command], command)
-	angle_menu.add_separator()
-	angle_menu.add_item("Zoom in", 7)
-	angle_menu.add_item("Zoom out", 8)
-	var show_angles := func():
-		var angles: Vector2 = world_map_nodes_layer.view_angles()
-		angle_menu.set_item_text(0, "%d° tilt   ·   %d° bearing" % [roundi(angles.x), roundi(fposmod(angles.y, 360.0)) % 360])
-	angle_menu.about_to_popup.connect(show_angles)
-	angle_menu.id_pressed.connect(func(command: int):
-		world_map_nodes_layer.adjust_view(command)
-		show_angles.call()
-		if command == 4:
-			angle_menu.hide())
-
-
-	world_map_close_button = _button("Close", Callable(self, "close_world_map"))
-	world_map_close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	world_map_close_button.text = "×  Close"
-	world_map_close_button.custom_minimum_size = Vector2(76, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	header.add_child(world_map_close_button)
-	for control: Button in [city_destinations_menu, city_overview_button, city_view_menu, world_map_close_button]:
-		MapVenueCard.style_button(control)
-
-	var body := VBoxContainer.new()
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(body)
-
-	world_map_holder = Control.new()
-	world_map_holder.name = "WorldMapHolder"
-	world_map_holder.custom_minimum_size = Vector2.ZERO
-	world_map_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	world_map_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	world_map_holder.clip_contents = true
-	world_map_holder.mouse_filter = Control.MOUSE_FILTER_STOP
-	world_map_holder.gui_input.connect(_on_world_map_holder_gui_input)
-	body.add_child(world_map_holder)
-
-	world_map_nodes_layer = WorldMapCanvasScript.new()
-	world_map_nodes_layer.custom_minimum_size = Vector2.ZERO
-	world_map_nodes_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	world_map_nodes_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if world_map_nodes_layer.has_signal("layout_changed"):
-		world_map_nodes_layer.connect("layout_changed", Callable(self, "_on_world_map_canvas_layout_changed"))
-	world_map_holder.add_child(world_map_nodes_layer)
-
-	world_map_detail_popup = MapVenueCard.new()
-	world_map_detail_popup.name = "WorldMapDetailPopup"
-	world_map_detail_popup.custom_minimum_size = Vector2(340, 0)
-	world_map_detail_popup.size = Vector2(340, 0)
-	world_map_detail_popup.mouse_filter = Control.MOUSE_FILTER_STOP
-	world_map_detail_popup.visible = false
-	world_map_holder.add_child(world_map_detail_popup)
-
-	world_map_badge_slot = world_map_detail_popup.badges
-	world_map_detail_label = world_map_detail_popup.details
-	world_map_confirm_button = _button("Travel", Callable(self, "_queue_player_map_travel"))
-	world_map_confirm_button.custom_minimum_size = Vector2(84, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	world_map_confirm_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	MapVenueCard.style_button(world_map_confirm_button, true)
-	world_map_detail_popup.footer.add_child(world_map_confirm_button)
-	world_map_detail_popup.minimum_size_changed.connect(_on_world_map_canvas_layout_changed)
-	world_map_detail_label.minimum_size_changed.connect(_on_world_map_canvas_layout_changed)
-	world_map_overlay_controller.configure_nodes(world_map_overlay, world_map_holder, world_map_nodes_layer, world_map_title_label, world_map_detail_popup, world_map_badge_slot, world_map_confirm_button, world_map_close_button)
-	_layout_world_map_panel()
-
-
-func _ensure_world_map_overlay_controller() -> void:
-	if world_map_overlay_controller == null:
-		world_map_overlay_controller = WorldMapOverlayControllerScript.new()
-		world_map_overlay_controller.node_pressed.connect(Callable(self, "select_world_map_node"))
-	world_map_overlay_controller.set_small_screen_mode(_small_screen_enabled())
-
-
-func _modal_viewport_size(override_size: Vector2 = Vector2.ZERO) -> Vector2:
-	if override_size.x > 0.0 and override_size.y > 0.0:
-		return override_size
-	if world_map_overlay != null and world_map_overlay.size.x > 0.0 and world_map_overlay.size.y > 0.0:
-		return world_map_overlay.size
-	return get_viewport_rect().size
-
-
-func _bounded_centered_modal_rect(viewport_size: Vector2, maximum_size: Vector2, margin: Vector2) -> Rect2:
-	var available := Vector2(maxf(1.0, viewport_size.x - margin.x * 2.0), maxf(1.0, viewport_size.y - margin.y * 2.0))
-	var modal_size := Vector2(minf(maximum_size.x, available.x), minf(maximum_size.y, available.y))
-	return Rect2((viewport_size - modal_size) * 0.5, modal_size)
-
-
-func _world_map_panel_rect_for_viewport(viewport_size: Vector2) -> Rect2:
-	var compact := _small_screen_enabled() or viewport_size.x < 960.0 or viewport_size.y < 540.0
-	var margin := Vector2(12.0, 12.0) if compact else Vector2(24.0, 24.0)
-	var preferred := Vector2(860,540) if _is_meta_session() else Vector2(1220,690)
-	return _bounded_centered_modal_rect(viewport_size, preferred, margin)
-
-
-func _run_menu_panel_rect_for_viewport(viewport_size: Vector2) -> Rect2:
-	return _bounded_centered_modal_rect(viewport_size, Vector2(540.0, 430.0), Vector2(12.0, 12.0))
-
-
-func _run_journal_panel_rect_for_viewport(viewport_size: Vector2) -> Rect2:
-	return _bounded_centered_modal_rect(viewport_size, Vector2(720.0, 560.0), Vector2(12.0, 12.0))
-
-
-func _layout_run_menu_panel() -> void:
-	if run_menu_panel == null:
-		return
-	var viewport_size := run_menu_overlay.size if run_menu_overlay != null and run_menu_overlay.size.x > 0.0 and run_menu_overlay.size.y > 0.0 else _modal_viewport_size()
-	var rect := _run_menu_panel_rect_for_viewport(viewport_size)
-	run_menu_panel.position = rect.position
-	run_menu_panel.size = rect.size
-
-
 func _settle_run_menu_panel_layout() -> void:
 	await get_tree().process_frame
 	if run_menu_overlay != null and run_menu_overlay.visible:
-		_layout_run_menu_panel()
+		scene_overlays.layout_run_menu_panel()
 
 
 func _on_run_menu_action_focus_entered(action: Control) -> void:
@@ -11470,243 +10016,9 @@ func _on_run_menu_action_focus_entered(action: Control) -> void:
 
 func _settle_run_menu_action_visibility(action: Control) -> void:
 	await get_tree().process_frame
-	_clamp_run_menu_action_visibility(action)
+	scene_overlays.clamp_run_menu_action_visibility(action)
 	await get_tree().process_frame
-	_clamp_run_menu_action_visibility(action)
-
-
-func _clamp_run_menu_action_visibility(action: Control) -> void:
-	if run_menu_scroll == null or action == null or not is_instance_valid(action) or not run_menu_scroll.is_ancestor_of(action):
-		return
-	var viewport_rect := run_menu_scroll.get_global_rect()
-	var action_rect := action.get_global_rect()
-	var correction := 0.0
-	if action_rect.position.y < viewport_rect.position.y:
-		correction = action_rect.position.y - viewport_rect.position.y
-	elif action_rect.end.y > viewport_rect.end.y:
-		correction = action_rect.end.y - viewport_rect.end.y
-	if not is_zero_approx(correction):
-		run_menu_scroll.scroll_vertical += int(round(correction))
-
-
-func _layout_run_journal_panel() -> void:
-	if run_journal_panel == null:
-		return
-	var viewport_size := run_journal_overlay.size if run_journal_overlay != null and run_journal_overlay.size.x > 0.0 and run_journal_overlay.size.y > 0.0 else _modal_viewport_size()
-	var rect := _run_journal_panel_rect_for_viewport(viewport_size)
-	run_journal_panel.position = rect.position
-	run_journal_panel.size = rect.size
-
-
-func _settings_panel_rect_for_viewport(viewport_size: Vector2) -> Rect2:
-	var compact := _small_screen_enabled() or viewport_size.x < 960.0 or viewport_size.y < 540.0
-	var horizontal_margin := 72.0 if compact else minf(220.0, maxf(24.0, (viewport_size.x - 480.0) * 0.5))
-	if MobileViewportPolicyScript.portrait_layout(viewport_size):
-		horizontal_margin = 12.0
-	var vertical_margin := 12.0 if compact else 48.0
-	return Rect2(Vector2(horizontal_margin, vertical_margin), Vector2(maxf(1.0, viewport_size.x - horizontal_margin * 2.0), maxf(1.0, viewport_size.y - vertical_margin * 2.0)))
-
-
-func _layout_world_map_panel() -> void:
-	if world_map_panel == null:
-		return
-	var viewport_size := _modal_viewport_size()
-	var rect := _world_map_panel_rect_for_viewport(viewport_size)
-	world_map_panel.custom_minimum_size = Vector2.ZERO
-	world_map_panel.anchor_left = 0.5
-	world_map_panel.anchor_top = 0.5
-	world_map_panel.anchor_right = 0.5
-	world_map_panel.anchor_bottom = 0.5
-	world_map_panel.offset_left = -rect.size.x * 0.5
-	world_map_panel.offset_top = -rect.size.y * 0.5
-	world_map_panel.offset_right = rect.size.x * 0.5
-	world_map_panel.offset_bottom = rect.size.y * 0.5
-	if world_map_holder != null:
-		world_map_holder.custom_minimum_size = Vector2.ZERO
-	if world_map_nodes_layer != null:
-		world_map_nodes_layer.custom_minimum_size = Vector2.ZERO
-	if world_map_overlay_controller != null:
-		world_map_overlay_controller.reset_button_layout()
-
-
-func _layout_settings_overlay() -> void:
-	if settings_margin == null:
-		return
-	var viewport_size := _modal_viewport_size()
-	var rect := _settings_panel_rect_for_viewport(viewport_size)
-	if settings_menu != null:
-		settings_menu.apply_viewport_layout(viewport_size)
-	settings_margin.add_theme_constant_override("margin_left", int(round(rect.position.x)))
-	settings_margin.add_theme_constant_override("margin_right", int(round(viewport_size.x - rect.end.x)))
-	settings_margin.add_theme_constant_override("margin_top", int(round(rect.position.y)))
-	settings_margin.add_theme_constant_override("margin_bottom", int(round(viewport_size.y - rect.end.y)))
-
-
-func _sync_world_map_overlay_controller_from_host() -> void:
-	_ensure_world_map_overlay_controller()
-	world_map_overlay_controller.sync_from_host(selected_world_map_node_id, selected_travel_target_id, selected_travel_label, world_map_snapshot_cache_key, world_map_canvas_snapshot_key)
-
-
-func _sync_world_map_overlay_controller_to_host() -> void:
-	if world_map_overlay_controller == null:
-		return
-	var state: Dictionary = world_map_overlay_controller.export_state()
-	selected_world_map_node_id = str(state.get("selected_node_id", ""))
-	selected_travel_target_id = str(state.get("selected_travel_target_id", ""))
-	selected_travel_label = str(state.get("selected_travel_label", ""))
-	world_map_snapshot_cache_key = str(state.get("snapshot_cache_key", world_map_snapshot_cache_key))
-	world_map_canvas_snapshot_key = str(state.get("canvas_snapshot_key", world_map_canvas_snapshot_key))
-
-
-func _build_career_stats_screen(parent: Node) -> void:
-	career_stats_screen = CareerStatsScreenScript.new()
-	career_stats_screen.visible = false
-	career_stats_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	career_stats_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	career_stats_screen.close_requested.connect(close_career_stats_screen)
-	parent.add_child(career_stats_screen)
-
-
-func _build_game_test_menu(_parent: Node) -> void:
-	crt_practice_overlay = MarginContainer.new()
-	crt_practice_overlay.name = "PracticeConsoleScreen"
-	crt_practice_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	crt_practice_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	for side in ["left", "right", "top", "bottom"]:
-		crt_practice_overlay.add_theme_constant_override("margin_%s" % side, 16)
-	crt_practice_overlay.visible = false
-	add_child(crt_practice_overlay)
-	var console_menu := CrtPracticeMenuScript.new()
-	console_menu.configure(self)
-	console_menu.user_selection_changed.connect(game_audio.on_crt_user_selection_changed)
-	console_menu.launch_accepted.connect(game_audio.on_crt_launch_accepted)
-	game_test_menu = console_menu
-	game_test_menu.visible = false
-	crt_practice_overlay.add_child(game_test_menu)
-
-
-func _build_environment_test_menu() -> void:
-	environment_test_scenarios_by_venue = library.environment_test_scenario_catalog()
-	for pool in environment_test_scenarios_by_venue.values():
-		if pool is Array:
-			for entry in pool:
-				if entry is Dictionary:
-					environment_test_scenarios_by_id[str(entry.get("id", ""))] = entry
-	environment_test_menu = preload("res://scenes/night_bus_station.tscn").instantiate() as NightBusSelector
-	environment_test_menu.hide()
-	add_child(environment_test_menu)
-	environment_test_menu.terminal_cue.connect(game_audio.play_environment_audio_cue)
-	environment_test_menu.boarding_requested.connect(_board_environment_test_bus)
-	environment_test_menu.real_run_requested.connect(_request_environment_real_run)
-	environment_test_back_button = environment_test_menu.exit_sign
-	environment_test_back_button.pressed.connect(close_environment_test_menu)
-	environment_test_seed_input = environment_test_menu.seed
-	environment_test_archetype_option = _environment_test_model()
-	environment_test_layer_option = _environment_test_model()
-	environment_test_scenario_option = _environment_test_model()
-	environment_test_menu.stop_selected.connect(func(index: int) -> void:
-		environment_test_archetype_option.select(index)
-		_on_environment_test_archetype_selected(index)
-	)
-	environment_test_archetype_option.item_selected.connect(environment_test_menu.choose_stop)
-	environment_test_scenario_option.item_selected.connect(_on_environment_test_scenario_selected)
-	environment_test_layer_option.item_selected.connect(_on_environment_test_layer_selected)
-	environment_test_weather_option = _environment_test_model()
-	_environment_test_add_option(environment_test_weather_option, "Default", "default")
-	_environment_test_add_option(environment_test_weather_option, "Random", "random")
-	for id in TownState.WEATHER_IDS:
-		_environment_test_add_option(environment_test_weather_option, str(id).capitalize(), id)
-	environment_test_day_option = _environment_test_model()
-	_environment_test_add_option(environment_test_day_option, "Default", "default")
-	_environment_test_add_option(environment_test_day_option, "Random", "random")
-	for id in TownState.DAY_TYPE_IDS:
-		_environment_test_add_option(environment_test_day_option, str(id).capitalize(), id)
-	environment_test_happening_mode_option = _environment_test_model()
-	for mode in ["default", "random", "none", "custom"]:
-		_environment_test_add_option(environment_test_happening_mode_option, "Choose events" if mode == "custom" else str(mode).capitalize(), mode)
-	environment_test_happening_mode_option.item_selected.connect(_on_environment_test_happening_mode_selected)
-	for id in TownState.HAPPENING_IDS:
-		var check := CheckBox.new()
-		check.text = str(id).capitalize()
-		check.disabled = true
-		check.set_meta("environment_test_happening_id", id)
-		check.add_theme_font_size_override("font_size", 14)
-		_set_control_font_color(check, NightBusSelector.PRINT)
-		environment_test_menu.event_checks.add_child(check)
-		environment_test_happening_checks[id] = check
-	environment_test_menu.mount_wheel(environment_test_menu.desk, 36, "Starting area", environment_test_layer_option)
-	environment_test_menu.mount_wheel(environment_test_menu.logbook, 78, "Weather forecast", environment_test_weather_option)
-	environment_test_menu.mount_wheel(environment_test_menu.logbook, 78, "Day of the week", environment_test_day_option)
-	environment_test_menu.mount_wheel(environment_test_menu.logbook, 71, "Town events", environment_test_happening_mode_option)
-	environment_test_next_missing_button = environment_test_menu.placement_button
-	environment_test_next_missing_button.pressed.connect(_load_next_missing_environment_layout)
-	environment_test_status_label = environment_test_menu.placement_status
-	_populate_environment_test_archetypes()
-
-
-func _request_environment_real_run(preset: String) -> bool:
-	if environment_test_menu == null or not environment_test_menu.visible or environment_test_menu.departing:
-		return false
-	if preset not in [RunGenerator.REAL_RUN_ROURKE, RunGenerator.REAL_RUN_GOLD]:
-		return false
-	return _request_new_run_start(_start_environment_real_run_confirmed.bind(preset), true)
-
-
-func _start_environment_real_run_confirmed(preset: String) -> bool:
-	if environment_test_menu == null or not environment_test_menu.visible:
-		return false
-	var seed := environment_test_seed_input.text.strip_edges()
-	if seed.is_empty():
-		seed = environment_test_seed_input.placeholder_text
-	environment_test_menu.set_real_run_status("Preparing your run…", true)
-	var accepted := _begin_foundation_run(seed, {}, false, true, _complete_environment_real_run.bind(preset), preset)
-	if not accepted and environment_test_menu.rourke_real_run_button.disabled:
-		environment_test_menu.set_real_run_status("Could not start a new run.")
-	return accepted
-
-
-func _close_environment_selector_for_real_run() -> void:
-	if environment_test_menu.visible:
-		environment_test_menu.hide()
-		if modal_focus_scope != null:
-			modal_focus_scope.call("pop_scope", environment_test_menu)
-	environment_test_menu.set_real_run_status()
-
-
-func _complete_environment_real_run(accepted: bool, preset: String) -> bool:
-	if not accepted:
-		environment_test_menu.set_real_run_status("Could not start a new run.")
-		return false
-	_close_environment_selector_for_real_run()
-	if run_screen != null:
-		run_screen.show()
-	if preset == RunGenerator.REAL_RUN_ROURKE:
-		return _enter_grand_casino_duel_surface()
-	_show_message("Linda is ready for your Gold Players Card review. Visit the Cashout Counter.")
-	focus_interactable_object("casino_fixture:cage_counter")
-	_refresh()
-	return true
-
-
-func _board_environment_test_bus() -> void:
-	var result := start_environment_test_session()
-	if not result.get("ok", false):
-		environment_test_menu.reset_bus()
-		environment_test_menu.inspect_ticket_window()
-		environment_test_status_label.text = "\n".join(PackedStringArray(result.get("errors", ["Could not board the bus."])))
-		environment_test_status_label.show()
-
-
-func _environment_test_model() -> OptionButton:
-	var option := OptionButton.new()
-	environment_test_menu.models.add_child(option)
-	return option
-
-
-func _environment_test_add_option(option: OptionButton, label_text: String, id: String) -> void:
-	var index := option.item_count
-	option.add_item(label_text)
-	option.set_item_metadata(index, id)
+	scene_overlays.clamp_run_menu_action_visibility(action)
 
 
 func _environment_test_selected_id(option: OptionButton, fallback: String = "") -> String:
@@ -11716,338 +10028,11 @@ func _environment_test_selected_id(option: OptionButton, fallback: String = "") 
 
 
 func _environment_test_select_id(option: OptionButton, wanted_id: String) -> bool:
-	if option == null:
-		return false
-	var clean_id := wanted_id.strip_edges()
-	for index in range(option.item_count):
-		if str(option.get_item_metadata(index)).strip_edges() == clean_id:
-			option.select(index)
-			return true
-	return false
-
-
-func _environment_test_placement_pass_active() -> bool:
-	return user_settings != null and bool(user_settings.developer_slot_placement_mode)
-
-
-func _populate_environment_test_archetypes() -> void:
-	if environment_test_archetype_option == null or library == null:
-		return
-	environment_test_archetype_option.clear()
-	for definition_value in library.environment_archetypes:
-		if typeof(definition_value) != TYPE_DICTIONARY:
-			continue
-		var definition: Dictionary = definition_value
-		var archetype_id := str(definition.get("id", "")).strip_edges()
-		if archetype_id.is_empty():
-			continue
-		var display_name := str(definition.get("display_name", "")).strip_edges()
-		if display_name.is_empty():
-			display_name = archetype_id.replace("_", " ").capitalize()
-		_environment_test_add_option(environment_test_archetype_option, display_name, archetype_id)
-	environment_test_menu.fill_route(environment_test_archetype_option)
-	if environment_test_archetype_option.item_count > 0:
-		environment_test_archetype_option.select(0)
-		_refresh_environment_test_identity_options()
-
-
-func _on_environment_test_archetype_selected(_index: int) -> void:
-	_refresh_environment_test_identity_options()
-
-
-func _on_environment_test_scenario_selected(_index: int) -> void:
-	_sync_environment_test_layer_to_scenario()
-
-
-func _on_environment_test_layer_selected(_index: int) -> void:
-	var scenario_id := _environment_test_selected_id(environment_test_scenario_option)
-	if scenario_id not in ["__default", "__none"] and str(environment_test_scenarios_by_id.get(scenario_id, {}).get("layer_id", "")) != _environment_test_selected_id(environment_test_layer_option):
-		_environment_test_select_id(environment_test_scenario_option, "__default")
-	_refresh_environment_test_completion_presentation()
-
-
-func _refresh_environment_test_identity_options() -> void:
-	if library == null or environment_test_scenario_option == null or environment_test_layer_option == null:
-		return
-	var previous_scenario_id := _environment_test_selected_id(environment_test_scenario_option)
-	var previous_layer_id := _environment_test_selected_id(environment_test_layer_option)
-	var archetype_id := _environment_test_selected_id(environment_test_archetype_option)
-	var placement_pass := _environment_test_placement_pass_active()
-	environment_test_scenario_option.clear()
-	if not placement_pass:
-		_environment_test_add_option(environment_test_scenario_option, "Usual room scenario", "__default")
-	_environment_test_add_option(environment_test_scenario_option, "Base / No Scenario", "__none")
-	for scenario_value in environment_test_scenarios_by_venue.get(archetype_id, []):
-		if typeof(scenario_value) != TYPE_DICTIONARY:
-			continue
-		var scenario: Dictionary = scenario_value
-		var scenario_id := str(scenario.get("id", "")).strip_edges()
-		if scenario_id.is_empty():
-			continue
-		var scenario_name := str(scenario.get("display_name", scenario.get("name", ""))).strip_edges()
-		if scenario_name.is_empty():
-			scenario_name = scenario_id.replace("_", " ").capitalize()
-		_environment_test_add_option(environment_test_scenario_option, scenario_name, scenario_id)
-	environment_test_layer_option.clear()
-	var archetype := library.environment_archetype(archetype_id)
-	var layers := JsonCoerceScript._copy_dict(archetype.get("layers", {}))
-	if layers.is_empty() or not placement_pass:
-		var entrance_label := "Main room" if placement_pass else "Usual entrance"
-		_environment_test_add_option(environment_test_layer_option, entrance_label, "")
-	var ordered_layer_ids: Array = []
-	ordered_layer_ids.assign(layers.keys())
-	for layer_id_value in ordered_layer_ids:
-		var layer_id := str(layer_id_value)
-		var layer := JsonCoerceScript._copy_dict(layers.get(layer_id_value, {}))
-		var layer_name := str(layer.get("layer_display_name", layer_id.replace("_", " ").capitalize()))
-		_environment_test_add_option(environment_test_layer_option, layer_name, layer_id)
-	var fallback_scenario_id := "__none" if placement_pass else "__default"
-	if not _environment_test_select_id(environment_test_scenario_option, previous_scenario_id):
-		_environment_test_select_id(environment_test_scenario_option, fallback_scenario_id)
-	if not _environment_test_select_id(environment_test_layer_option, previous_layer_id):
-		var default_layer_id := str(archetype.get("default_layer_id", "")).strip_edges()
-		if default_layer_id.is_empty() or not _environment_test_select_id(environment_test_layer_option, default_layer_id):
-			environment_test_layer_option.select(0)
-	_sync_environment_test_layer_to_scenario()
-
-
-func _sync_environment_test_layer_to_scenario() -> void:
-	if library == null or environment_test_scenario_option == null or environment_test_layer_option == null:
-		return
-	var scenario_id := _environment_test_selected_id(
-		environment_test_scenario_option,
-		"__none" if _environment_test_placement_pass_active() else "__default"
-	)
-	var exact_scenario := scenario_id not in ["__default", "__none"]
-	if exact_scenario:
-		_environment_test_select_id(environment_test_layer_option, str(environment_test_scenarios_by_id.get(scenario_id, {}).get("layer_id", "")))
-	var archetype_id := _environment_test_selected_id(environment_test_archetype_option)
-	var layers := JsonCoerceScript._copy_dict(library.environment_archetype(archetype_id).get("layers", {}))
-	environment_test_layer_option.disabled = layers.is_empty() or (exact_scenario and _environment_test_placement_pass_active())
-	environment_test_layer_option.tooltip_text = "Exact scenarios always open in their authored area." if exact_scenario else "Choose the starting area for this base room."
-	_refresh_environment_test_completion_presentation()
-
-
-func _environment_test_layout_environment(
-	archetype_id: String,
-	layer_id: String,
-	scenario_id: String
-) -> Dictionary:
-	var environment: Dictionary = {"archetype_id": archetype_id.strip_edges()}
-	var clean_layer_id := layer_id.strip_edges()
-	if not clean_layer_id.is_empty():
-		environment["current_layer_id"] = clean_layer_id
-	var clean_scenario_id := scenario_id.strip_edges()
-	if clean_scenario_id not in ["", "__default", "__none", DeveloperPlacementStoreScript.BASE_LAYOUT_ID]:
-		environment["scenario_id"] = clean_scenario_id
-		environment["scenario_state"] = {
-			"id": clean_scenario_id,
-			"layer_id": clean_layer_id,
-		}
-	return environment
-
-
-func _environment_test_current_layout_environment() -> Dictionary:
-	var archetype_id := _environment_test_selected_id(environment_test_archetype_option)
-	var scenario_id := _environment_test_selected_id(
-		environment_test_scenario_option,
-		"__none" if _environment_test_placement_pass_active() else "__default"
-	)
-	var layer_id := _environment_test_selected_id(environment_test_layer_option)
-	if scenario_id not in ["__default", "__none"]:
-		layer_id = str(environment_test_scenarios_by_id.get(scenario_id, {}).get("layer_id", layer_id)).strip_edges()
-	return _environment_test_layout_environment(archetype_id, layer_id, scenario_id)
-
-
-func _environment_test_status_prefix(saved: bool) -> String:
-	return "SAVED · " if saved else "TODO · "
-
-
-func _environment_test_scenario_name(scenario_id: String) -> String:
-	var scenario: Dictionary = environment_test_scenarios_by_id.get(scenario_id, {})
-	var scenario_name := str(scenario.get("display_name", scenario.get("name", ""))).strip_edges()
-	return scenario_name if not scenario_name.is_empty() else scenario_id.replace("_", " ").capitalize()
-
-
-func _environment_test_layer_name(archetype_id: String, layer_id: String) -> String:
-	if layer_id.strip_edges().is_empty():
-		return "Main room"
-	var layers := JsonCoerceScript._copy_dict(library.environment_archetype(archetype_id).get("layers", {}))
-	var layer := JsonCoerceScript._copy_dict(layers.get(layer_id, {}))
-	return str(layer.get("layer_display_name", layer_id.replace("_", " ").capitalize()))
-
-
-func _environment_test_friendly_layout_name(layout_id: String) -> String:
-	var separator := layout_id.find("::")
-	if separator < 0:
-		return layout_id
-	var map_id := layout_id.left(separator)
-	var scenario_id := layout_id.substr(separator + 2)
-	var archetype_id := map_id
-	var layer_id := ""
-	var layer_separator := map_id.find(":")
-	if layer_separator >= 0:
-		archetype_id = map_id.left(layer_separator)
-		layer_id = map_id.substr(layer_separator + 1)
-	var archetype := library.environment_archetype(archetype_id)
-	var environment_name := str(archetype.get("display_name", "")).strip_edges()
-	if environment_name.is_empty():
-		environment_name = archetype_id.replace("_", " ").capitalize()
-	if not layer_id.is_empty():
-		environment_name += " - %s" % _environment_test_layer_name(archetype_id, layer_id)
-	var context_name := "Base / No Scenario" if scenario_id == DeveloperPlacementStoreScript.BASE_LAYOUT_ID else _environment_test_scenario_name(scenario_id)
-	return "%s / %s" % [environment_name, context_name]
-
-
-func _environment_test_next_missing_layout_id(coverage: Dictionary = {}) -> String:
-	var snapshot := coverage if not coverage.is_empty() else DeveloperPlacementStoreScript.coverage_snapshot()
-	var next_missing := str(snapshot.get("next_missing_layout_id", "")).strip_edges()
-	if not next_missing.is_empty():
-		return next_missing
-	var missing := JsonCoerceScript._copy_array(snapshot.get("missing_layout_ids", []))
-	return str(missing[0]).strip_edges() if not missing.is_empty() else ""
-
-
-func _refresh_environment_test_completion_presentation() -> void:
-	if library == null or environment_test_scenario_option == null or environment_test_layer_option == null:
-		return
-	var placement_pass := _environment_test_placement_pass_active()
-	if environment_test_next_missing_button != null:
-		environment_test_next_missing_button.visible = placement_pass
-	environment_test_status_label.visible = placement_pass
-	if not placement_pass:
-		if environment_test_status_label != null:
-			var selected_scenario_id := _environment_test_selected_id(environment_test_scenario_option, "__default")
-			if selected_scenario_id not in ["__default", "__none"]:
-				var authored_layer_id := str(environment_test_scenarios_by_id.get(selected_scenario_id, {}).get("layer_id", "")).strip_edges()
-				var area_label := "main room" if authored_layer_id.is_empty() else _environment_test_layer_name(
-					_environment_test_selected_id(environment_test_archetype_option), authored_layer_id
-				)
-				environment_test_status_label.text = "Scenario opens in %s." % area_label
-			elif not JsonCoerceScript._copy_dict(library.environment_archetype(
-				_environment_test_selected_id(environment_test_archetype_option)
-			).get("layers", {})).is_empty():
-				environment_test_status_label.text = "Base / normal selection: choose any starting area."
-			else:
-				environment_test_status_label.text = "%d scenario choice(s) available." % environment_test_scenario_option.item_count
-		_refresh_environment_test_board()
-		return
-
-	var archetype_id := _environment_test_selected_id(environment_test_archetype_option)
-	var selected_layer_id := _environment_test_selected_id(environment_test_layer_option)
-	for index in range(environment_test_scenario_option.item_count):
-		var scenario_id := str(environment_test_scenario_option.get_item_metadata(index)).strip_edges()
-		if scenario_id == "__none":
-			var base_environment := _environment_test_layout_environment(archetype_id, selected_layer_id, scenario_id)
-			environment_test_scenario_option.set_item_text(
-				index,
-				"%sBase / No Scenario" % _environment_test_status_prefix(
-					DeveloperPlacementStoreScript.layout_saved(base_environment)
-				)
-			)
-		elif scenario_id != "__default":
-			var scenario_layer_id := str(environment_test_scenarios_by_id.get(scenario_id, {}).get("layer_id", "")).strip_edges()
-			var scenario_environment := _environment_test_layout_environment(
-				archetype_id, scenario_layer_id, scenario_id
-			)
-			environment_test_scenario_option.set_item_text(
-				index,
-				"%s%s" % [
-					_environment_test_status_prefix(DeveloperPlacementStoreScript.layout_saved(scenario_environment)),
-					_environment_test_scenario_name(scenario_id),
-				]
-			)
-	for index in range(environment_test_layer_option.item_count):
-		var layer_id := str(environment_test_layer_option.get_item_metadata(index)).strip_edges()
-		var layer_environment := _environment_test_layout_environment(archetype_id, layer_id, "__none")
-		environment_test_layer_option.set_item_text(
-			index,
-			"%s%s" % [
-				_environment_test_status_prefix(DeveloperPlacementStoreScript.layout_saved(layer_environment)),
-				_environment_test_layer_name(archetype_id, layer_id),
-			]
-		)
-
-	var coverage := DeveloperPlacementStoreScript.coverage_snapshot()
-	var next_missing := _environment_test_next_missing_layout_id(coverage)
-	if environment_test_next_missing_button != null:
-		environment_test_next_missing_button.disabled = next_missing.is_empty()
-		environment_test_next_missing_button.text = "All Layouts Saved" if next_missing.is_empty() else "Load Next Missing"
-		environment_test_next_missing_button.tooltip_text = (
-			"Every authored placement layout is saved."
-			if next_missing.is_empty()
-			else "Select and spawn %s." % _environment_test_friendly_layout_name(next_missing)
-		)
-	if environment_test_status_label != null:
-		var current_environment := _environment_test_current_layout_environment()
-		var current_layout_id := DeveloperPlacementStoreScript.layout_id(current_environment)
-		var current_state := "SAVED" if DeveloperPlacementStoreScript.layout_saved(current_environment) else "TODO"
-		var next_label := "complete" if next_missing.is_empty() else _environment_test_friendly_layout_name(next_missing)
-		environment_test_status_label.text = "Placement pass: %d/%d saved. Current: %s · %s. Next: %s." % [
-			int(coverage.get("saved_layout_count", 0)),
-			int(coverage.get("expected_layout_count", 0)),
-			current_state,
-			_environment_test_friendly_layout_name(current_layout_id),
-			next_label,
-		]
-	_refresh_environment_test_board()
-
-
-func _refresh_environment_test_board() -> void:
-	var id := _environment_test_selected_id(environment_test_archetype_option)
-	var venue := library.environment_archetype(id)
-	var floor_id := _environment_test_selected_id(environment_test_layer_option)
-	if floor_id.is_empty():
-		floor_id = str(venue.get("default_layer_id", ""))
-	var floor_data: Dictionary = venue.get("layers", {}).get(floor_id, {})
-	var room_key := str(floor_data.get("art_key", venue.get("art_key", id)))
-	environment_test_menu.show_stop(environment_test_archetype_option, environment_test_scenario_option,
-		room_key, _environment_test_layer_name(id, floor_id))
+	return room_workshop.environment_test_select_id(option, wanted_id)
 
 
 func _select_environment_test_layout(layout_id: String) -> bool:
-	var separator := layout_id.find("::")
-	if separator < 0:
-		return false
-	var map_id := layout_id.left(separator)
-	var scenario_id := layout_id.substr(separator + 2)
-	var archetype_id := map_id
-	var layer_id := ""
-	var layer_separator := map_id.find(":")
-	if layer_separator >= 0:
-		archetype_id = map_id.left(layer_separator)
-		layer_id = map_id.substr(layer_separator + 1)
-	if not _environment_test_select_id(environment_test_archetype_option, archetype_id):
-		return false
-	_refresh_environment_test_identity_options()
-	var selector_scenario_id := "__none" if scenario_id == DeveloperPlacementStoreScript.BASE_LAYOUT_ID else scenario_id
-	if not _environment_test_select_id(environment_test_scenario_option, selector_scenario_id):
-		return false
-	if selector_scenario_id == "__none" and not _environment_test_select_id(environment_test_layer_option, layer_id):
-		return false
-	_sync_environment_test_layer_to_scenario()
-	return DeveloperPlacementStoreScript.layout_id(_environment_test_current_layout_environment()) == layout_id
-
-
-func _load_next_missing_environment_layout() -> Dictionary:
-	var coverage := DeveloperPlacementStoreScript.coverage_snapshot()
-	var next_missing := _environment_test_next_missing_layout_id(coverage)
-	if next_missing.is_empty():
-		_refresh_environment_test_completion_presentation()
-		return {"ok": false, "errors": ["Every environment layout is already saved."]}
-	if not _select_environment_test_layout(next_missing):
-		var error := "The next missing placement layout could not be selected: %s." % next_missing
-		if environment_test_status_label != null:
-			environment_test_status_label.text = error
-		return {"ok": false, "errors": [error]}
-	return start_environment_test_session()
-
-
-func _on_environment_test_happening_mode_selected(_index: int) -> void:
-	var custom := _environment_test_selected_id(environment_test_happening_mode_option) == "custom"
-	for check_value in environment_test_happening_checks.values():
-		if check_value is CheckBox:
-			(check_value as CheckBox).disabled = not custom
+	return room_workshop.select_environment_test_layout(layout_id)
 
 
 func _ensure_career_stats_screen_built() -> void:
@@ -12055,394 +10040,24 @@ func _ensure_career_stats_screen_built() -> void:
 		return
 	if start_menu_stack == null:
 		return
-	_build_career_stats_screen(start_menu_stack)
-	_apply_accessibility_settings()
-
-
-func _ensure_game_test_menu_built() -> void:
-	if game_test_menu != null:
-		return
-	if start_menu_stack == null:
-		return
-	_ensure_full_content_library_loaded()
-	_build_game_test_menu(start_menu_stack)
-	_apply_accessibility_settings()
-
-
-func _ensure_environment_test_menu_built() -> void:
-	if environment_test_menu != null or not show_game_library_launcher:
-		return
-	if start_menu_stack == null:
-		return
-	_build_environment_test_menu()
-	if accessibility_tree_transform_active:
-		_apply_accessibility_to_node(environment_test_menu, _accessibility_font_scale(), _accessibility_control_scale())
+	scene_overlays.build_career_stats_screen(start_menu_stack)
+	ui_style.apply_accessibility()
 
 
 func open_environment_test_menu() -> void:
-	if _crt_practice_active():
-		return
-	if not show_game_library_launcher:
-		return
-	var reopening := environment_test_menu != null
-	_ensure_environment_test_menu_built()
-	if environment_test_menu == null:
-		return
-	var menu_seed := seed_input.text.strip_edges() if seed_input != null else ""
-	environment_test_seed_input.placeholder_text = menu_seed if not menu_seed.is_empty() else _generate_menu_seed_text()
-	close_content_group_config()
-	close_challenge_selection()
-	var in_run := current_screen != SCREEN_START and run_state != null
-	environment_test_menu.visible = true
-	environment_test_menu.move_to_front()
-	if start_screen != null:
-		start_screen.hide()
-	if run_screen != null:
-		run_screen.hide()
-	if in_run:
-		environment_test_back_button.text = "Resume room"
-	else:
-		if settings_menu != null:
-			settings_menu.visible = false
-		if career_stats_screen != null:
-			career_stats_screen.visible = false
-		if game_test_menu != null:
-			game_test_menu.visible = false
-		if start_menu_controls != null:
-			start_menu_controls.visible = false
-		if start_menu_intro != null:
-			start_menu_intro.visible = false
-		environment_test_back_button.text = "Back to title"
-	if reopening:
-		_refresh_environment_test_identity_options()
-	environment_test_menu.reduced_motion = _reduce_motion_enabled()
-	var initial := environment_test_menu.initial_focus()
-	if modal_focus_scope != null:
-		modal_focus_scope.call("push_scope", environment_test_menu, initial, environment_library_button)
-	else:
-		initial.grab_focus()
+	room_workshop.open_environment_test_menu()
 
 
 func close_environment_test_menu() -> void:
-	if environment_test_menu != null and environment_test_menu.visible:
-		environment_test_menu.visible = false
-		var resume_run := current_screen != SCREEN_START and run_state != null
-		if resume_run and run_screen != null:
-			run_screen.show()
-		elif start_screen != null:
-			start_screen.show()
-		if modal_focus_scope != null:
-			modal_focus_scope.call("pop_scope", environment_test_menu)
-		if resume_run:
-			_refresh()
-			return
-	if start_menu_intro != null:
-		start_menu_intro.visible = true
-	if start_menu_controls != null:
-		start_menu_controls.visible = true
-	_refresh_start_screen()
-
-
-func _environment_test_condition_overrides(candidate: RunState, generation_key: String) -> Dictionary:
-	var result: Dictionary = {}
-	var rng := candidate.create_rng("environment_practice_conditions:%s" % generation_key)
-	var weather_mode := _environment_test_selected_id(environment_test_weather_option, "default")
-	if weather_mode == "random":
-		result["weather"] = str(rng.pick(TownState.WEATHER_IDS, "clear"))
-	elif weather_mode != "default":
-		result["weather"] = weather_mode
-	var day_mode := _environment_test_selected_id(environment_test_day_option, "default")
-	if day_mode == "random":
-		result["day_type"] = str(rng.pick(TownState.DAY_TYPE_IDS, "midweek"))
-	elif day_mode != "default":
-		result["day_type"] = day_mode
-	var happening_mode := _environment_test_selected_id(environment_test_happening_mode_option, "default")
-	if happening_mode == "random":
-		result["happenings"] = rng.pick_many(TownState.HAPPENING_IDS, rng.randi_range(0, mini(2, TownState.HAPPENING_IDS.size())))
-	elif happening_mode == "none":
-		result["happenings"] = []
-	elif happening_mode == "custom":
-		var selected_happenings: Array = []
-		for happening_id in TownState.HAPPENING_IDS:
-			var check: CheckBox = environment_test_happening_checks.get(happening_id, null)
-			if check != null and check.button_pressed:
-				selected_happenings.append(happening_id)
-		result["happenings"] = selected_happenings
-	return result
-
-
-func _handle_environment_test_refresh_hotkey(event: InputEvent) -> bool:
-	if not _environment_test_hotkey_pressed(event, KEY_F5):
-		return false
-	if not _can_refresh_environment_test_session():
-		return false
-	var result := _refresh_environment_test_session_with_random_seed()
-	if not bool(result.get("ok", false)):
-		var errors := JsonCoerceScript._copy_array(result.get("errors", []))
-		_show_message(str(errors[0]) if not errors.is_empty() else "The environment could not be refreshed.")
-	return true
-
-
-func _handle_environment_test_random_scenario_hotkey(event: InputEvent) -> bool:
-	if not _environment_test_hotkey_pressed(event, KEY_F9):
-		return false
-	if not _can_load_random_environment_test_scenario():
-		return false
-	var result := _load_random_environment_test_scenario()
-	if not bool(result.get("ok", false)):
-		var errors := JsonCoerceScript._copy_array(result.get("errors", []))
-		_show_message(str(errors[0]) if not errors.is_empty() else "A random placement room could not be loaded.")
-	return true
-
-
-func _environment_test_hotkey_pressed(event: InputEvent, expected_keycode: Key) -> bool:
-	var key_event := event as InputEventKey
-	return key_event != null \
-		and key_event.pressed \
-		and not key_event.echo \
-		and (key_event.keycode == expected_keycode or key_event.physical_keycode == expected_keycode)
-
-
-func _can_refresh_environment_test_session() -> bool:
-	return _is_environment_test_session() \
-		and not travel_presentation_active \
-		and current_screen != SCREEN_START \
-		and run_state != null \
-		and not run_state.current_environment.is_empty() \
-		and (environment_test_menu == null or not environment_test_menu.visible)
-
-
-func _can_load_random_environment_test_scenario() -> bool:
-	return _can_refresh_environment_test_session()
-
-
-func _load_random_environment_test_scenario() -> Dictionary:
-	if not _can_load_random_environment_test_scenario():
-		return {"ok": false, "errors": ["F9 random loading is available only inside an Environment Library room."]}
-	_ensure_full_content_library_loaded()
-	var current_archetype_id := str(run_state.current_environment.get("archetype_id", "")).strip_edges()
-	var candidates: Array[Dictionary] = []
-	for definition_value in library.environment_archetypes:
-		if typeof(definition_value) != TYPE_DICTIONARY:
-			continue
-		var archetype_id := str((definition_value as Dictionary).get("id", "")).strip_edges()
-		if archetype_id.is_empty():
-			continue
-		var scenario_ids: Array[String] = []
-		for scenario_value in library.scenarios_for_archetype(archetype_id):
-			if typeof(scenario_value) != TYPE_DICTIONARY:
-				continue
-			var scenario_id := str((scenario_value as Dictionary).get("id", "")).strip_edges()
-			if not scenario_id.is_empty():
-				scenario_ids.append(scenario_id)
-		if not scenario_ids.is_empty():
-			candidates.append({"archetype_id": archetype_id, "scenario_ids": scenario_ids})
-	if candidates.is_empty():
-		return {"ok": false, "errors": ["No environment has an authored scenario available."]}
-	var different_environment_candidates: Array[Dictionary] = []
-	for candidate in candidates:
-		if str(candidate.get("archetype_id", "")) != current_archetype_id:
-			different_environment_candidates.append(candidate)
-	if not different_environment_candidates.is_empty():
-		candidates = different_environment_candidates
-	environment_test_refresh_counter += 1
-	var random_stamp := "%d-%d-%d" % [
-		int(Time.get_unix_time_from_system() * 1000.0),
-		Time.get_ticks_usec(),
-		environment_test_refresh_counter,
-	]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = random_stamp.hash()
-	var selection := candidates[rng.randi_range(0, candidates.size() - 1)]
-	var selected_archetype_id := str(selection.get("archetype_id", ""))
-	var compatible_scenario_ids := JsonCoerceScript._copy_array(selection.get("scenario_ids", []))
-	var selected_scenario_id := str(compatible_scenario_ids[rng.randi_range(0, compatible_scenario_ids.size() - 1)])
-	if not _environment_test_select_id(environment_test_archetype_option, selected_archetype_id):
-		return {"ok": false, "errors": ["The random environment could not be selected."]}
-	_refresh_environment_test_identity_options()
-	if not _environment_test_select_id(environment_test_scenario_option, selected_scenario_id):
-		return {"ok": false, "errors": ["The random scenario could not be selected for its environment."]}
-	_sync_environment_test_layer_to_scenario()
-	if environment_test_seed_input != null:
-		environment_test_seed_input.text = "ENVIRONMENT-F9-%s" % random_stamp
-	var result := start_environment_test_session()
-	if bool(result.get("ok", false)):
-		_show_message("Random placement room: %s / %s. Press F9 for another." % [
-			str(run_state.current_environment.get("display_name", selected_archetype_id.replace("_", " ").capitalize())),
-			_environment_test_scenario_name(selected_scenario_id),
-		])
-	return result
-
-
-func _refresh_environment_test_session_with_random_seed() -> Dictionary:
-	if not _can_refresh_environment_test_session():
-		return {"ok": false, "errors": ["F5 refresh is available only inside an Environment Library room."]}
-	environment_test_refresh_counter += 1
-	var refresh_seed := "ENVIRONMENT-F5-%d-%d-%d" % [
-		int(Time.get_unix_time_from_system() * 1000.0),
-		Time.get_ticks_usec(),
-		environment_test_refresh_counter,
-	]
-	var previous_seed := environment_test_seed_input.text if environment_test_seed_input != null else ""
-	if environment_test_seed_input != null:
-		environment_test_seed_input.text = refresh_seed
-	var result := start_environment_test_session()
-	if bool(result.get("ok", false)):
-		_show_message("Environment refreshed with a new random seed. Press F5 to reroll again.")
-	elif environment_test_seed_input != null:
-		environment_test_seed_input.text = previous_seed
-	return result
-
-
-func _start_room_reading_trial() -> void:
-	_ensure_environment_test_menu_built()
-	if not _environment_test_select_id(environment_test_archetype_option, "house"):
-		return
-	_refresh_environment_test_identity_options()
-	_environment_test_select_id(environment_test_scenario_option, "__none")
-	_environment_test_select_id(environment_test_layer_option, "")
-	environment_test_seed_input.text = "ROOM-READING"
-	start_environment_test_session(true)
+	room_workshop.close_environment_test_menu()
 
 
 func start_environment_test_session(room_reading_trial: bool = false) -> Dictionary:
-	if _crt_practice_active():
-		return {"ok": false, "errors": ["Exit the practice console before opening Environment Library."]}
-	if not show_game_library_launcher:
-		return {"ok": false, "errors": ["The environment test launcher is disabled."]}
-	if not _ensure_run_ui_built():
-		return {"ok": false, "errors": [RUN_UI_UNAVAILABLE_MESSAGE]}
-	_ensure_full_content_library_loaded()
-	_settle_script_prewarm_before_runtime()
-	var archetype_id := _environment_test_selected_id(environment_test_archetype_option)
-	if archetype_id.is_empty():
-		return {"ok": false, "errors": ["Choose an environment first."]}
-	var visible_seed := environment_test_seed_input.text.strip_edges() if environment_test_seed_input != null else ""
-	if visible_seed.is_empty():
-		visible_seed = environment_test_seed_input.placeholder_text if environment_test_seed_input != null else ""
-	if visible_seed.is_empty():
-		visible_seed = _generate_menu_seed_text()
-	var scenario_id := _environment_test_selected_id(
-		environment_test_scenario_option,
-		"__none" if _environment_test_placement_pass_active() else "__default"
-	)
-	var layer_id := _environment_test_selected_id(environment_test_layer_option)
-	var generation_key := "%s|%s|%s|%s|%s|%s" % [
-		visible_seed, archetype_id, scenario_id, layer_id,
-		_environment_test_selected_id(environment_test_weather_option, "default"),
-		"%s:%s" % [_environment_test_selected_id(environment_test_day_option, "default"), _environment_test_selected_id(environment_test_happening_mode_option, "default")],
-	]
-	var carried_player_state := run_state.environment_test_player_state() if _is_environment_test_session() and run_state != null else {}
-	var candidate := RunState.new()
-	var domain_seed := "ENVIRONMENT-PRACTICE-v1:%s" % visible_seed
-	var modifiers := {"environment_practice": true}
-	if room_reading_trial:
-		modifiers["tutorial_environment_overrides"] = {"house": {"home_profile": {
-			"starting_items": 1, "starting_item_pool": ["bag"], "starting_containers": [],
-		}}}
-	if scenario_id not in ["__default", "__none"]:
-		modifiers["scenario_pins"] = {archetype_id: scenario_id}
-	candidate.start_new(domain_seed, RunState.custom_challenge("environment_practice", domain_seed, modifiers))
-	candidate.bankroll = 100000
-	if not carried_player_state.is_empty():
-		candidate.restore_environment_test_player_state(carried_player_state)
-	var condition_overrides := _environment_test_condition_overrides(candidate, generation_key)
-	var request := {
-		"archetype_id": archetype_id,
-		"scenario_id": scenario_id,
-		"layer_id": layer_id,
-		"condition_overrides": condition_overrides,
-		"generation_key": generation_key,
-		"depth": 0,
-	}
-	var rollback := ui_recovery.foundation_lifecycle_snapshot()
-	ui_recovery.protect_foundation_coach_attention(rollback)
-	var candidate_generator := RunGenerator.new(library)
-	for module_path_value in game_module_script_cache.keys():
-		var module_script: Variant = game_module_script_cache.get(module_path_value)
-		if module_script is Script:
-			candidate_generator.cache_game_module_script(str(module_path_value), module_script as Script)
-	var result := candidate_generator.environment_test_result(candidate, request)
-	if not bool(result.get("ok", false)):
-		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
-		var errors := JsonCoerceScript._copy_array(result.get("errors", []))
-		var message := str(errors[0]) if not errors.is_empty() else "The environment could not be generated."
-		if environment_test_status_label != null:
-			environment_test_status_label.text = message
-		return {"ok": false, "errors": [message]}
-	run_state = candidate
-	generator = candidate_generator
-	dev_game_test_mode = true
-	dev_environment_test_mode = true
-	_bind_run_state_presentation_signals()
-	_reset_game_surface_runtime_state()
-	_set_active_game_binding()
-	current_game = null
-	last_game_result = {}
-	last_environment_runtime_result = {}
-	last_item_result = {}
-	last_hook_result = {}
-	immediate_environment_acknowledgement = ""
-	selected_action_category = ACTION_CATEGORY_GAMES
-	_hide_event_choice_popup()
-	_hide_run_inventory_popup()
-	_hide_run_journal_popup()
-	_hide_run_menu()
-	_hide_travel_transition()
-	_cancel_travel_presentation()
-	_clear_room_selections()
-	clear_interaction_focus()
-	if environment_test_menu != null:
-		environment_test_menu.visible = false
-		if modal_focus_scope != null:
-			modal_focus_scope.call("pop_scope", environment_test_menu)
-	_set_current_screen(SCREEN_ENVIRONMENT)
-	if start_screen != null:
-		start_screen.visible = false
-	if run_screen != null:
-		run_screen.visible = true
-	ui_recovery.commit_foundation_coach_attention(rollback)
-	_refresh()
-	var warnings := JsonCoerceScript._copy_array(result.get("warnings", []))
-	var practice_message := "Environment practice: %s" % str(run_state.current_environment.get("display_name", archetype_id.replace("_", " ").capitalize()))
-	if not warnings.is_empty():
-		practice_message += " - loaded for repair with placement warning: %s" % str(warnings[0])
-	_show_message(practice_message)
-	return {"ok": true, "errors": [], "warnings": warnings, "environment": run_state.current_environment.duplicate(true)}
+	return room_workshop.start_environment_test_session(room_reading_trial)
 
 
 func _game_test_spin_group(label_text: String, target_id: String) -> VBoxContainer:
-	var group := VBoxContainer.new()
-	group.add_theme_constant_override("separation", 2)
-	group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var label := _label(label_text, 10)
-	_set_control_font_color(label, VisualStyle.CYAN_2)
-	group.add_child(label)
-	var spin := SpinBox.new()
-	spin.custom_minimum_size = Vector2(0, 26)
-	spin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spin.rounded = true
-	match target_id:
-		"_game_test_bankroll":
-			spin.min_value = 1
-			spin.max_value = 999999
-			spin.step = 1
-			spin.value = 100000
-			game_test_bankroll_input = spin
-		"_game_test_stake_floor":
-			spin.min_value = 0
-			spin.max_value = 10000
-			spin.step = 1
-			spin.value = 1
-			game_test_stake_floor_input = spin
-		"_game_test_stake_ceiling":
-			spin.min_value = 1
-			spin.max_value = 100000
-			spin.step = 1
-			spin.value = 200
-			game_test_stake_ceiling_input = spin
-	group.add_child(spin)
-	return group
+	return practice.game_test_spin_group(label_text, target_id)
 
 
 func _build_run_screen() -> void:
@@ -12455,57 +10070,11 @@ func _build_run_screen() -> void:
 
 
 func _bind_run_state_presentation_signals() -> void:
-	if run_state == null:
-		return
-	if money_feedback_run_id != run_state.get_instance_id():
-		_clear_presented_bankroll_hold()
-		money_feedback_run_id = run_state.get_instance_id()
-		money_feedback_pending = {}
-		money_feedback_push_currency = ""
-		if structured_hud != null:
-			structured_hud.reset_wallet_delta()
-	queue_heat_remainder = 0
-	for cue in run_state.suspicion.get("cues", []):
-		if cue is Dictionary and cue.get("id") == "scratch_wait":
-			queue_heat_remainder += maxi(0, int(cue.get("amount", 0)))
-	queue_heat_remainder %= QUEUE_HEAT_PULSE_STEP
-	var delta_callback := Callable(self, "_on_run_money_delta_applied").bind(money_feedback_run_id)
-	if not run_state.money_delta_applied.is_connected(delta_callback):
-		run_state.money_delta_applied.connect(delta_callback)
-	var heat_callback := Callable(self, "_on_run_state_heat_changed")
-	if not run_state.heat_changed.is_connected(heat_callback):
-		run_state.heat_changed.connect(heat_callback)
-	var money_callback := Callable(self, "_on_run_state_money_changed")
-	if not run_state.money_changed.is_connected(money_callback):
-		run_state.money_changed.connect(money_callback)
-	financial_hud_dirty = true
-	if heat_gain_feedback_overlay != null:
-		heat_gain_feedback_overlay.cancel()
-	if structured_hud != null:
-		structured_hud.cancel_heat_feedback()
+	status_hud.bind_run_state_presentation_signals()
 
 
 func _on_run_state_heat_changed(applied_amount: int, _level: int, cue_id: String, _context: Dictionary) -> void:
-	financial_hud_dirty = true
-	if applied_amount <= 0 or current_screen == SCREEN_START or meta_session_active:
-		return
-	var from_queue := cue_id == "scratch_wait"
-	var feedback_amount := applied_amount
-	if from_queue:
-		var accumulated := queue_heat_remainder + applied_amount
-		queue_heat_remainder = accumulated % QUEUE_HEAT_PULSE_STEP
-		feedback_amount = accumulated - queue_heat_remainder
-		if feedback_amount == 0:
-			return
-		if current_screen == SCREEN_GAME and current_game != null and current_game.get_id() == "scratch_tickets":
-			current_game.call("present_queue_heat_pulse")
-	elif heat_gain_feedback_overlay != null:
-		heat_gain_feedback_overlay.trigger(applied_amount)
-	if structured_hud != null:
-		structured_hud.present_heat_gain(feedback_amount, from_queue)
-	game_audio.ensure_environment_sfx_player()
-	if environment_sfx_player != null and environment_sfx_player.has_method("play_heat_gain"):
-		environment_sfx_player.call("play_heat_gain", 1 if from_queue else applied_amount)
+	status_hud.on_run_state_heat_changed(applied_amount, _level, cue_id, _context)
 
 
 func _on_run_state_money_changed(_revision: int) -> void:
@@ -12518,262 +10087,12 @@ func _on_run_money_delta_applied(currency: String, amount: int, source_id: int) 
 	MoneyFeedbackViewModelScript.add_delta(money_feedback_pending, currency, amount)
 
 
-func _on_meta_gold_delta_applied(amount: int) -> void:
-	if current_screen != SCREEN_START:
-		MoneyFeedbackViewModelScript.add_delta(money_feedback_pending, "gold", amount)
-
-
-func _queue_settled_push_feedback(result: Dictionary) -> void:
-	var currency := MoneyFeedbackViewModelScript.explicit_push_currency(result)
-	if presented_bankroll_hold_active:
-		presented_money_push_currency = currency
-		return
-	if not currency.is_empty():
-		money_feedback_push_currency = currency
-
-
-func _flush_money_feedback() -> void:
-	if money_feedback_pending.is_empty() and money_feedback_push_currency.is_empty():
-		return
-	var rate := run_state.grand_casino_chip_exchange_rate() if run_state != null else 1
-	var entries := MoneyFeedbackViewModelScript.build(money_feedback_pending, money_feedback_push_currency, rate)
-	money_feedback_pending = {}
-	money_feedback_push_currency = ""
-	if current_screen == SCREEN_START or structured_hud == null or entries.is_empty():
-		return
-	structured_hud.present_money_feedback(entries)
-	var audio_sign := 0
-	for entry_value in entries:
-		var entry: Dictionary = entry_value
-		var next_sign := signi(int(entry.get("delta", 0)))
-		if audio_sign != 0 and next_sign != 0 and next_sign != audio_sign:
-			return  # Keep cash and chip cues separate.
-		if next_sign != 0:
-			audio_sign = next_sign
-	if audio_sign != 0:
-		game_audio.ensure_environment_sfx_player()
-		environment_sfx_player.call("play_money_feedback", audio_sign)
-
-
 func _refresh_financial_hud_if_dirty() -> void:
-	financial_hud_dirty = false
-	if run_state == null or current_screen == SCREEN_START or meta_session_active:
-		return
-	var hud_model := _run_status_hud_model()
-	if status_label != null:
-		var next_status_text := str(hud_model.get("status_text", ""))
-		if status_label.text != next_status_text:
-			status_label.text = next_status_text
-	if structured_hud != null:
-		structured_hud.render(hud_model)
-	if current_screen == SCREEN_GAME and game_surface_canvas != null and current_game != null:
-		game_surface_canvas.apply_surface_state_patch({
-			"bankroll": _presented_game_funds(),
-			"money_revision": run_state.money_revision(),
-		})
-
-
-func _build_run_menu_overlay() -> void:
-	run_menu_overlay = Control.new()
-	run_menu_overlay.visible = false
-	run_menu_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	run_menu_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(run_menu_overlay)
-
-	var shade := Panel.new()
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	shade.mouse_filter = Control.MOUSE_FILTER_STOP
-	shade.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color("#03030a", 0.84), VisualStyle.CYAN_2, 1))
-	run_menu_overlay.add_child(shade)
-
-	run_menu_panel = _panel_container(Color("#080817", 0.98), VisualStyle.CYAN)
-	run_menu_panel.custom_minimum_size = Vector2.ZERO
-	run_menu_panel.clip_contents = true
-	run_menu_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	run_menu_overlay.add_child(run_menu_panel)
-
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_right", 18)
-	margin.add_theme_constant_override("margin_top", 16)
-	margin.add_theme_constant_override("margin_bottom", 16)
-	run_menu_panel.add_child(margin)
-
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 10)
-	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_child(stack)
-
-	run_menu_header = VBoxContainer.new()
-	run_menu_header.add_theme_constant_override("separation", 6)
-	run_menu_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.add_child(run_menu_header)
-
-	var title := _label("Run Menu", 24)
-	_set_control_font_color(title, VisualStyle.YELLOW)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	run_menu_header.add_child(title)
-
-	run_menu_status_label = _label("", 13)
-	_set_control_font_color(run_menu_status_label, VisualStyle.CYAN_2)
-	run_menu_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	run_menu_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	run_menu_status_label.custom_minimum_size = Vector2(0, 50)
-	run_menu_header.add_child(run_menu_status_label)
-
-	run_menu_scroll = ScrollContainer.new()
-	run_menu_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	run_menu_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	run_menu_scroll.follow_focus = true
-	run_menu_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	run_menu_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	stack.add_child(run_menu_scroll)
-
-	var scroll_stack := VBoxContainer.new()
-	scroll_stack.add_theme_constant_override("separation", 10)
-	scroll_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	run_menu_scroll.add_child(scroll_stack)
-
-	var slot_note := _label("Resume Slot: one local save. Save overwrites it; Load replaces this run from it.", 12)
-	_set_control_font_color(slot_note, VisualStyle.SOFT)
-	slot_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	slot_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-
-	var button_grid := GridContainer.new()
-	button_grid.columns = 2
-	button_grid.add_theme_constant_override("h_separation", 10)
-	button_grid.add_theme_constant_override("v_separation", 10)
-	button_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll_stack.add_child(button_grid)
-
-	run_menu_resume_button = _button("Resume", Callable(self, "close_run_menu"))
-	run_menu_resume_button.custom_minimum_size = Vector2(0, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(run_menu_resume_button)
-	run_menu_save_button = _button("Save", Callable(self, "save_run_from_menu"))
-	run_menu_save_button.custom_minimum_size = Vector2(0, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(run_menu_save_button)
-	run_menu_load_button = _button("Load", Callable(self, "load_run_from_menu"))
-	run_menu_load_button.custom_minimum_size = Vector2(0, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(run_menu_load_button)
-	run_menu_journal_button = _button("Journal", Callable(self, "open_run_journal"))
-	run_menu_journal_button.custom_minimum_size = Vector2(0, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(run_menu_journal_button)
-	run_menu_settings_button = _button("Settings", Callable(self, "open_settings_menu"))
-	run_menu_settings_button.custom_minimum_size = Vector2(0, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(run_menu_settings_button)
-	run_menu_abandon_button = _button("Abandon Run", Callable(self, "abandon_run_from_menu"))
-	run_menu_abandon_button.custom_minimum_size = Vector2(0, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(run_menu_abandon_button)
-	run_menu_main_menu_button = _button("Main Menu", Callable(self, "return_to_main_menu"))
-	run_menu_main_menu_button.custom_minimum_size = Vector2(0, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(run_menu_main_menu_button)
-	run_menu_skip_tutorial_button = _button("Skip Lessons", Callable(self, "request_skip_tutorial"))
-	run_menu_skip_tutorial_button.custom_minimum_size = Vector2(0, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(run_menu_skip_tutorial_button)
-	run_menu_family_repay_button = _button("Repay Family Loan", Callable(self, "repay_family_loan_from_menu"))
-	run_menu_family_repay_button.custom_minimum_size = Vector2(0, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(run_menu_family_repay_button)
-	run_menu_action_controls = [
-		run_menu_resume_button,
-		run_menu_save_button,
-		run_menu_load_button,
-		run_menu_journal_button,
-		run_menu_settings_button,
-		run_menu_abandon_button,
-		run_menu_main_menu_button,
-		run_menu_skip_tutorial_button,
-		run_menu_family_repay_button,
-	]
-	for action_control in run_menu_action_controls:
-		if action_control != null:
-			action_control.focus_entered.connect(Callable(self, "_on_run_menu_action_focus_entered").bind(action_control))
-	scroll_stack.add_child(slot_note)
-	scroll_stack.add_child(_attribute_glyph_legend_panel())
-
-	tutorial_skip_dialog = ConfirmationDialog.new()
-	tutorial_skip_dialog.title = "Skip the lessons?"
-	tutorial_skip_dialog.dialog_text = "End this guided run? You can replay Lessons from the main menu."
-	tutorial_skip_dialog.ok_button_text = "Skip Lessons"
-	tutorial_skip_dialog.cancel_button_text = "Continue Lesson"
-	tutorial_skip_dialog.confirmed.connect(_confirm_skip_tutorial)
-	_style_confirmation_dialog(tutorial_skip_dialog)
-	add_child(tutorial_skip_dialog)
-	_layout_run_menu_panel()
-
-
-func _attribute_glyph_legend_panel() -> Control:
-	var panel := _panel_container(VisualStyle.DARK_2, VisualStyle.CYAN_2)
-	panel.custom_minimum_size = Vector2(0, 72)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 6)
-	margin.add_theme_constant_override("margin_right", 6)
-	margin.add_theme_constant_override("margin_top", 4)
-	margin.add_theme_constant_override("margin_bottom", 4)
-	panel.add_child(margin)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 3)
-	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	margin.add_child(stack)
-	var title := _label("Glyph Legend", 11)
-	_set_control_font_color(title, VisualStyle.CYAN)
-	stack.add_child(title)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 36)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.add_child(scroll)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	scroll.add_child(row)
-	for entry_value in AttributeBadgesScript.legend_entries():
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = entry_value
-		var cell := HBoxContainer.new()
-		cell.add_theme_constant_override("separation", 3)
-		cell.tooltip_text = str(entry.get("description", entry.get("label", "")))
-		var badge: Dictionary = entry.get("badge", {}) if typeof(entry.get("badge", {})) == TYPE_DICTIONARY else {}
-		AttributeBadgeRowScript.warm_cache([badge], 16)
-		cell.add_child(AttributeBadgeRowScript.control_row([badge], 16))
-		row.add_child(cell)
-	return panel
+	status_hud.refresh_financial_hud_if_dirty()
 
 
 func _build_run_report_screen(parent: BoxContainer) -> void:
-	run_report_screen = RunReportScreenScript.new()
-	run_report_screen.visible = false
-	run_report_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	run_report_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	run_report_screen.new_run_requested.connect(_on_run_report_new_run_requested)
-	run_report_screen.home_requested.connect(_on_run_report_home_requested)
-	run_report_screen.main_menu_requested.connect(_on_run_report_main_menu_requested)
-	run_report_screen.copy_seed_requested.connect(_on_run_report_copy_seed_requested)
-	run_report_screen.bag_claim_requested.connect(claim_victory_collection_bag)
-	run_report_screen.take_home_item_claim_requested.connect(claim_victory_container_item)
-	parent.add_child(run_report_screen)
-	loss_closeout = LossCloseoutScript.new()
-	run_screen.add_child(loss_closeout)
-	loss_closeout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	loss_closeout.reveal_report.connect(func():
-		if _is_failure_screen() and loss_closeout.run_id == run_state.get_instance_id():
-			run_report_model_key = ""
-			_render_run_report()
-			run_report_screen.new_run_button.grab_focus())
-	victory_checkout = VictoryCheckoutScript.new()
-	victory_checkout.hide()
-	victory_checkout.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(victory_checkout)
-	victory_checkout.claim_requested.connect(_checkout_victory_keepsake)
-	victory_checkout.retry_requested.connect(_retry_victory_checkout)
-	victory_checkout.payout_sound.connect(game_audio.play_environment_audio_cue)
-	victory_checkout.report_requested.connect(func():
-		victory_prize_intro_run_id = 0
-		victory_checkout.reset()
-		run_report_model_key = ""
-		_render_run_report())
+	scene_overlays.build_run_report_screen(parent)
 
 
 func _current_room_catalog_owner() -> String:
@@ -12930,7 +10249,7 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 	var has_run := run_state != null
 	if not has_run or current_screen == SCREEN_START:
 		coach_guidance.clear_run_guidance_for_start_screen()
-		_hide_run_menu()
+		status_hud.hide_run_menu()
 		_set_current_screen(SCREEN_START)
 		if not _event_response_transaction.is_empty() and int(_event_response_transaction.get("step", -1)) == 3:
 			_event_response_transaction["refresh_requested"] = true
@@ -12946,9 +10265,9 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 		if room_unchanged and run_state.room_presentation_revision() == room_revision and _apply_scratch_queue_update(scratch_queue_update):
 			return
 		_invalidate_run_screen_layout()
-	if refresh_blackjack_table_only and room_unchanged and _can_reuse_blackjack_room_presentation():
+	if refresh_blackjack_table_only and room_unchanged and status_hud.can_reuse_blackjack_room_presentation():
 		# A patron can approach during Deal or Stand. Keep the prompt immediate.
-		if not game_surface_auto_resolving and not _blocking_decision_popup_is_visible() \
+		if not game_surface_auto_resolving and not input_policy.blocking_decision_popup_is_visible() \
 				and not run_state.closing_time_active() and not travel_presentation_active \
 				and current_game.defers_embedded_action_presentation_refresh(run_state, run_state.current_environment):
 			_schedule_deferred_embedded_action_refresh(true)
@@ -12982,7 +10301,7 @@ func _apply_scratch_queue_update(patch: Dictionary) -> bool:
 	game_surface_canvas.apply_surface_state_patch(patch)
 	if environment_canvas != null:
 		environment_canvas.suspicion_level = heat
-	game_audio.update_procedural_music()
+	game_audio.update_music()
 	return true
 
 
@@ -13014,11 +10333,11 @@ func _finish_foundation_refresh(room_prepared: bool = false) -> void:
 	if travel_destination_reuse_on_refresh and _travel_destination_preparation_matches_room() \
 			and bool(travel_destination_preparation.get("ready", false)) \
 			and travel_destination_preparation.get("signature", PackedByteArray()) == _environment_snapshot_signature():
-		_refresh_financial_hud_if_dirty()
+		status_hud.refresh_financial_hud_if_dirty()
 		_refresh_talk_dock()
 		_refresh_room_recovery_map_control()
 		_refresh_crew_room_recovery_control()
-		coach_guidance.refresh_coach_at_boundary()
+		coach_guidance.refresh_at_boundary()
 		return
 	if run_state == null or current_screen == SCREEN_START:
 		_render_start_screen()
@@ -13038,8 +10357,8 @@ func _finish_run_refresh_controls() -> void:
 	_refresh_room_recovery_map_control()
 	_refresh_crew_room_recovery_control()
 	if _run_menu_is_visible():
-		_refresh_run_menu()
-	coach_guidance.refresh_coach_at_boundary()
+		status_hud.refresh_run_menu()
+	coach_guidance.refresh_at_boundary()
 	if current_screen == SCREEN_GAME and current_game != null:
 		_schedule_game_coach_refresh_after_draw()
 
@@ -13073,7 +10392,7 @@ func _refresh_crew_room_recovery_control() -> void:
 
 
 func _recover_crew_room_exit() -> bool:
-	if generator == null or not _crew_room_needs_recovery(_interactable_object_view_list()) or _guard_player_input_route(true, "travel"):
+	if generator == null or not _crew_room_needs_recovery(_interactable_object_view_list()) or input_policy.guard_player_input_route(true, "travel"):
 		return false
 	var result := generator.recover_punchline_back_room_exit(run_state)
 	_show_message(str(result.get("message", "The room could not be recovered; your run was kept intact.")))
@@ -13089,9 +10408,9 @@ func _refresh_after_environment_selection() -> void:
 	if run_state == null or current_screen == SCREEN_START or current_game != null:
 		_refresh()
 		return
-	_apply_hud_mode_visibility()
+	status_hud.apply_hud_mode_visibility()
 	if run_state.is_tutorial_run():
-		coach_guidance.defer_coach_boundary_refresh()
+		coach_guidance.defer_boundary_refresh()
 
 
 func _refresh_after_game_selection() -> void:
@@ -13100,7 +10419,7 @@ func _refresh_after_game_selection() -> void:
 		return
 	_invalidate_run_screen_layout()
 	_refresh_world_header()
-	_apply_hud_mode_visibility()
+	status_hud.apply_hud_mode_visibility()
 	_render_foundation_snapshots()
 	_schedule_action_panel_refresh()
 	_refresh_talk_dock()
@@ -13153,7 +10472,7 @@ func _refresh_after_embedded_game_action(embeds_result_feedback: bool = false, a
 		debug_stage_started_usec = Time.get_ticks_usec()
 	if action_boundary_preflight_complete:
 		if status_label != null:
-			status_label.text = _hud_status_text()
+			status_label.text = status_hud.hud_status_text()
 		_schedule_deferred_embedded_secondary_refresh()
 	else:
 		_refresh_embedded_action_talk_music_coach(false)
@@ -13162,7 +10481,7 @@ func _refresh_after_embedded_game_action(embeds_result_feedback: bool = false, a
 
 
 func _refresh_embedded_action_hud() -> void:
-	var hud_model := _run_status_hud_model()
+	var hud_model := status_hud.run_status_hud_model()
 	_render_embedded_action_hud_model(hud_model)
 	_refresh_active_item_slot()
 
@@ -13178,14 +10497,14 @@ func _render_embedded_action_hud_model(hud_model: Dictionary) -> void:
 			objective_label.text = next_objective_text
 	if structured_hud != null:
 		structured_hud.set_reduce_motion(_reduce_motion_enabled())
-		structured_hud.set_compact_mode(_compact_run_hud_enabled())
+		structured_hud.set_compact_mode(ui_style.compact_run_hud_enabled())
 		structured_hud.render(hud_model)
 	_style_hud_for_recent_consequence()
 	if save_status_label != null:
 		var next_save_text := str(hud_model.get("save_text", ""))
 		if save_status_label.text != next_save_text:
 			save_status_label.text = next_save_text
-	_apply_hud_mode_visibility()
+	status_hud.apply_hud_mode_visibility()
 
 
 func _refresh_embedded_action_talk_music_coach(suppress_acknowledgement_clear: bool) -> void:
@@ -13194,7 +10513,7 @@ func _refresh_embedded_action_talk_music_coach(suppress_acknowledgement_clear: b
 		suppress_completed_tutorial_acknowledgement_clear = true
 	_refresh_talk_dock()
 	suppress_completed_tutorial_acknowledgement_clear = previous_acknowledgement_suppression
-	game_audio.update_procedural_music()
+	game_audio.update_music()
 	_schedule_game_coach_refresh_after_draw()
 
 
@@ -13218,7 +10537,7 @@ func _refresh_deferred_embedded_hud_after_frame(generation: int, expected_run: R
 	if not _deferred_embedded_secondary_identity_is_current(generation, expected_run, expected_game, expected_environment, expected_result, expected_canvas, expected_session_generation):
 		return
 	var started_usec := Time.get_ticks_usec()
-	var hud_model := _run_status_hud_model()
+	var hud_model := status_hud.run_status_hud_model()
 	var debug_timing: Dictionary = last_game_result.get("coin_pusher_debug_host_timing_usec", {}) if typeof(last_game_result.get("coin_pusher_debug_host_timing_usec", {})) == TYPE_DICTIONARY else {}
 	if not debug_timing.is_empty():
 		debug_timing["refresh_deferred_hud_model"] = Time.get_ticks_usec() - started_usec
@@ -13262,7 +10581,7 @@ func _apply_deferred_embedded_structured_hud_after_frame(generation: int, expect
 	var started_usec := Time.get_ticks_usec()
 	if structured_hud != null:
 		structured_hud.set_reduce_motion(_reduce_motion_enabled())
-		structured_hud.set_compact_mode(_compact_run_hud_enabled())
+		structured_hud.set_compact_mode(ui_style.compact_run_hud_enabled())
 		structured_hud.render_bankroll(int(hud_model.get("bankroll", 0)))
 	var debug_timing: Dictionary = last_game_result.get("coin_pusher_debug_host_timing_usec", {}) if typeof(last_game_result.get("coin_pusher_debug_host_timing_usec", {})) == TYPE_DICTIONARY else {}
 	if not debug_timing.is_empty():
@@ -13293,7 +10612,7 @@ func _finish_deferred_embedded_hud_after_frame(generation: int, expected_run: Ru
 		var next_save_text := str(hud_model.get("save_text", ""))
 		if save_status_label.text != next_save_text:
 			save_status_label.text = next_save_text
-	_apply_hud_mode_visibility()
+	status_hud.apply_hud_mode_visibility()
 	var debug_timing: Dictionary = last_game_result.get("coin_pusher_debug_host_timing_usec", {}) if typeof(last_game_result.get("coin_pusher_debug_host_timing_usec", {})) == TYPE_DICTIONARY else {}
 	if not debug_timing.is_empty():
 		debug_timing["refresh_deferred_hud_finish"] = Time.get_ticks_usec() - started_usec
@@ -13351,7 +10670,7 @@ func _advance_game_coach_refresh_after_draw() -> void:
 	if game_coach_refresh_phase == 0:
 		var transition_active: bool = game_surface_canvas != null and game_surface_canvas.surface_transition_animation_active()
 		if not transition_active:
-			coach_guidance.refresh_coach_at_boundary()
+			coach_guidance.refresh_at_boundary()
 			_refresh_talk_dock()
 		else:
 			game_coach_refresh_phase = 1
@@ -13368,7 +10687,7 @@ func _advance_game_coach_refresh_after_draw() -> void:
 	_reset_game_coach_refresh_after_draw()
 	if current_screen != SCREEN_GAME or current_game == null:
 		return
-	coach_guidance.refresh_coach_at_boundary(true)
+	coach_guidance.refresh_at_boundary(true)
 	_refresh_talk_dock()
 
 
@@ -13385,11 +10704,11 @@ func _render_start_screen() -> void:
 		start_screen.visible = true
 	if run_screen != null:
 		run_screen.visible = false
-	_refresh_start_screen()
+	main_menu.refresh_start_screen()
 
 
 func _render_environment_screen() -> void:
-	if not _ensure_run_ui_built():
+	if not script_loader.ensure_run_ui_built():
 		return
 	_prepare_room_presentation_at_boundary()
 	_render_prepared_environment_screen()
@@ -13416,13 +10735,13 @@ func _render_prepared_environment_header(show_run: bool = true) -> void:
 		action_heading_label.text = "Game surface" if game_focus_mode else "Room objects"
 	if action_hint_label != null:
 		action_hint_label.text = "Use the visible surface controls. Click the selected action again to resolve." if game_focus_mode else "Click room objects to inspect. Double-click glowing objects to act."
-	var hud_model := _run_status_hud_model()
+	var hud_model := status_hud.run_status_hud_model()
 	status_label.text = str(hud_model.get("status_text", ""))
 	if objective_label != null:
 		objective_label.text = str(hud_model.get("objective_text", ""))
 	if structured_hud != null:
 		structured_hud.set_reduce_motion(_reduce_motion_enabled())
-		structured_hud.set_compact_mode(_compact_run_hud_enabled())
+		structured_hud.set_compact_mode(ui_style.compact_run_hud_enabled())
 		structured_hud.render(hud_model)
 	if environment_header != null:
 		var scenario_presentation := ScenarioEngine.active_presentation(run_state.current_environment)
@@ -13434,7 +10753,7 @@ func _render_prepared_environment_header(show_run: bool = true) -> void:
 	_style_hud_for_recent_consequence()
 	if save_status_label != null:
 		save_status_label.text = str(hud_model.get("save_text", ""))
-	_apply_hud_mode_visibility()
+	status_hud.apply_hud_mode_visibility()
 	_refresh_active_item_slot()
 	_apply_focus_layout()
 
@@ -13449,7 +10768,7 @@ func _render_prepared_environment_overlays() -> void:
 	_refresh_talk_dock()
 	_schedule_action_panel_refresh()
 	_refresh_world_map_overlay()
-	game_audio.update_procedural_music()
+	game_audio.update_music()
 
 
 func _refresh_world_header(selected_world_object_override: Dictionary = {}) -> void:
@@ -13488,7 +10807,7 @@ func _refresh_world_header(selected_world_object_override: Dictionary = {}) -> v
 
 
 func _render_action_panel(focused_object_override: Dictionary = {}) -> void:
-	_rebuild_actions(focused_object_override)
+	object_panel.rebuild_actions(focused_object_override)
 
 
 func _schedule_action_panel_refresh(focused_object_override: Dictionary = {}) -> void:
@@ -13548,12 +10867,12 @@ func _set_current_screen(screen_id: String) -> void:
 		_request_crystal_ball_refresh()
 		_invalidate_run_screen_layout()
 	if screen_id == SCREEN_START and previous_screen != SCREEN_START:
-		_refresh_menu_seed_text()
+		main_menu.refresh_menu_seed_text()
 		game_audio.play_main_menu_music()
 
 
 func _update_procedural_music() -> void:
-	game_audio.update_procedural_music()
+	game_audio.update_music()
 
 
 func _run_web_audio_unlock_refresh() -> void:
@@ -13706,7 +11025,7 @@ func _render_run_report() -> void:
 			_reduce_motion_enabled(), not collection_drop_service.terminal_special_outcome_pending(run_state), prize_only)
 		return
 	run_report_screen.set_reduce_motion(_reduce_motion_enabled())
-	run_report_screen.set_small_screen_mode(_small_screen_enabled())
+	run_report_screen.set_small_screen_mode(ui_style.is_small_screen())
 	run_report_screen.set_report(run_report_model)
 
 
@@ -13761,549 +11080,8 @@ func _checkout_victory_keepsake(kind: String, id: String) -> void:
 	run_report_model_key = ""
 
 
-func _rebuild_actions(focused_object_override: Dictionary = {}) -> void:
-	_clear(actions_list)
-	_render_focused_context_panel(focused_object_override)
-
-
-func _render_focused_context_panel(focused_object_override: Dictionary = {}) -> void:
-	var object_data := focused_object_override
-	if object_data.is_empty() or str(object_data.get("object_id", "")) != selected_object_id:
-		object_data = _interactable_object(selected_object_id)
-	if current_game != null and (object_data.is_empty() or str(object_data.get("object_type", "")) == CONTEXT_MODE_GAME):
-		return
-	if object_data.is_empty():
-		_render_empty_context_panel()
-		return
-	_render_selected_object_context(object_data)
-
-
-func _render_empty_context_panel() -> void:
-	var card := _begin_action_card("Look around", VisualStyle.CYAN_2)
-	card.add_child(_label("Click something to inspect. Double-click to act.", 14))
-	card.add_child(_muted_label("Bright props can act. Dim or locked props explain what is missing.", 12))
-	var objects := _interactable_object_view_list()
-	if objects.is_empty():
-		card.add_child(_muted_label("This room is quiet for now. Open travel, check the clock, or return home.", 12))
-		return
-	card.add_child(_label("Visible things nearby", 13))
-	var shown := 0
-	for object_data in objects:
-		if typeof(object_data) != TYPE_DICTIONARY:
-			continue
-		var data: Dictionary = object_data
-		var label := str(data.get("label", "Something"))
-		var object_id := str(data.get("object_id", ""))
-		if object_id.is_empty():
-			continue
-		if shown >= 5:
-			break
-		var button := _button(label, Callable(self, "focus_interactable_object_from_view").bind(data.duplicate(true)))
-		var enabled := bool(data.get("enabled", true))
-		if not enabled:
-			button.text = "%s - locked" % label
-			button.modulate = Color(1.0, 0.80, 0.55, 0.86)
-		card.add_child(button)
-		if not enabled:
-			var disabled_reason := str(data.get("disabled_reason", "Not available right now."))
-			if not disabled_reason.strip_edges().is_empty():
-				var reason_label := _muted_label(disabled_reason, 11)
-				reason_label.max_lines_visible = 1
-				card.add_child(reason_label)
-		shown += 1
-
-
-func _render_selected_object_context(object_data: Dictionary) -> void:
-	var object_type := str(object_data.get("object_type", "info"))
-	var title := str(object_data.get("label", "Something here"))
-	var enabled := bool(object_data.get("enabled", true))
-	var character_actor: Dictionary = object_data.get("character_actor", {}) if typeof(object_data.get("character_actor", {})) == TYPE_DICTIONARY else {}
-	var is_character := not character_actor.is_empty()
-	var card := _begin_action_card(title, _context_border_color(object_type, enabled))
-	_add_detail_row(card, "Type", "Character" if is_character else _context_type_label(object_type))
-	var description := str(object_data.get("short_description", ""))
-	if not description.is_empty():
-		_add_detail_row(card, "Description" if is_character else "Does", description)
-	_add_attribute_badge_row(card, object_data.get("attribute_badges", []), 16)
-	var cost := str(object_data.get("cost_summary", ""))
-	if not cost.is_empty() and object_type != CONTEXT_MODE_TRAVEL:
-		_add_detail_row(card, "Cost", cost.replace("Cost:", "").strip_edges())
-	var risk := str(object_data.get("risk_summary", ""))
-	if not risk.is_empty() and object_type != CONTEXT_MODE_TRAVEL:
-		_add_detail_row(card, "Risk", risk)
-	if object_type == CONTEXT_MODE_TRAVEL:
-		for preview_line in JsonCoerceScript._copy_array(object_data.get("preview_lines", [])).slice(0, 4):
-			var preview_text := str(preview_line).strip_edges()
-			if not preview_text.is_empty():
-				_add_detail_row(card, "Route", preview_text, true)
-		var unlock_lines := JsonCoerceScript._copy_array(object_data.get("unlock_conditions", []))
-		if not unlock_lines.is_empty():
-			_add_detail_row(card, "Unlock", "; ".join(unlock_lines.slice(0, 2)), true)
-	var status := str(object_data.get("status_summary", ""))
-	if not status.is_empty():
-		_add_detail_row(card, "Bio" if is_character else "Status", status, true)
-	if object_type == CONTEXT_MODE_GAME:
-		_add_game_object_context_details(card, str(object_data.get("source_id", "")))
-	var action_summary := str(object_data.get("action_summary", ""))
-	var disabled_reason := str(object_data.get("disabled_reason", "Not available right now.")) if not enabled else ""
-	if not enabled and action_summary == disabled_reason:
-		action_summary = ""
-	if not action_summary.is_empty():
-		_add_detail_row(card, "Action", action_summary, not enabled)
-	if not enabled:
-		if disabled_reason.strip_edges().is_empty():
-			disabled_reason = "Not available right now."
-		_add_detail_row(card, "Locked", disabled_reason, true)
-	_add_context_object_actions(card, object_data)
-	_add_card_button(card, "Back to room", Callable(self, "clear_interaction_focus"))
-
-
-func _add_attribute_badge_row(parent: BoxContainer, badges_value: Variant, glyph_size: int = 16) -> void:
-	var badges := JsonCoerceScript._copy_array(badges_value)
-	if badges.is_empty():
-		return
-	var safe_glyph_size := clampi(glyph_size, 12, 18)
-	AttributeBadgeRowScript.warm_cache(badges, safe_glyph_size)
-	var row := AttributeBadgeRowScript.control_row(badges, safe_glyph_size)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(row)
-
-
-func _add_context_object_actions(card: VBoxContainer, object_data: Dictionary) -> void:
-	_add_context_attached_room_actions(card, object_data)
-	if not bool(object_data.get("enabled", true)):
-		return
-	var object_type := str(object_data.get("object_type", "info"))
-	var source_id := str(object_data.get("source_id", ""))
-	match object_type:
-		CONTEXT_MODE_GAME:
-			card.add_child(_muted_label("Double-click the machine to enter.", 13))
-		CONTEXT_MODE_EVENT:
-			if not _add_context_event_inline_actions(card, source_id, object_data.get("inline_actions", [])):
-				_add_context_event_actions(card, source_id)
-		CONTEXT_MODE_ITEM:
-			_add_context_item_actions(card, source_id)
-		CONTEXT_MODE_SHOPKEEPER:
-			_add_context_shopkeeper_actions(card)
-		CONTEXT_MODE_GAME_HOOK:
-			_add_context_game_hook_actions(card, object_data)
-		CONTEXT_MODE_DIALOGUE:
-			_add_card_button(card, "Talk", Callable(self, "start_dialogue").bind(source_id, object_data, true), false, true)
-		CONTEXT_MODE_CASINO_FIXTURE:
-			_add_card_button(card, "Inspect", Callable(self, "_inspect_casino_fixture").bind(object_data), false, true)
-		CONTEXT_MODE_NUMBERS:
-			_add_card_button(card, "Talk Business" if source_id == "silas" else "Work the Desk" if source_id == "desk" else "Open Book", Callable(self, "_open_numbers_surface").bind(source_id), false, true)
-		CONTEXT_MODE_DELIVERY:
-			var delivery_actions := JsonCoerceScript._copy_array(object_data.get("delivery_actions", []))
-			if delivery_actions.is_empty():
-				_add_card_button(card, "Retrieve The Package" if source_id == "retrieve" else "Take The Package", Callable(self, "_activate_delivery_physical_action").bind(source_id), false, true)
-			else:
-				for delivery_action_value in delivery_actions:
-					var delivery_action := JsonCoerceScript._copy_dict(delivery_action_value)
-					var delivery_verb := str(delivery_action.get("verb", "")).strip_edges()
-					if delivery_verb.is_empty():
-						continue
-					_add_card_button(card, str(delivery_action.get("label", delivery_verb.replace("_", " ").capitalize())), Callable(self, "_activate_delivery_physical_action").bind(delivery_verb), false, true)
-		CONTEXT_MODE_HOME_TENURE:
-			_add_card_button(card, str(object_data.get("label", "Pay")), Callable(self, "confirm_home_tenure_action"), false, true)
-		CONTEXT_MODE_HOME_CONSOLE:
-			_add_card_button(card, "Play Games", Callable(self, "open_practice_console"), false, true)
-		CONTEXT_MODE_HOME_SLEEP:
-			_add_card_button(card, "Sleep", Callable(self, "confirm_home_sleep_action"), false, true)
-		CONTEXT_MODE_HOME_STORAGE:
-			_add_card_button(card, "Place container", Callable(self, "_show_place_container_popup"), false, true)
-		CONTEXT_MODE_HOME_CONTAINER:
-			if _is_meta_session():
-				_add_card_button(card, "Open contents", Callable(self, "open_meta_container").bind(source_id), false, true)
-			else:
-				_add_card_button(card, "Open storage", Callable(self, "activate_interactable_object").bind(str(object_data.get("object_id", ""))), false, true)
-		CONTEXT_MODE_ENVIRONMENT_LAYER:
-			_add_card_button(card, "Enter Room", Callable(self, "_enter_environment_layer").bind(source_id), false, true)
-		CONTEXT_MODE_META_BAG:
-			_add_card_button(card, "Open bag", Callable(self, "open_meta_bag").bind(int(source_id)), false, true)
-		CONTEXT_MODE_META_UPGRADE:
-			_add_card_button(card, "Buy upgrade", Callable(self, "buy_meta_home_upgrade"), false, true)
-		CONTEXT_MODE_META_TRADE_UP:
-			_add_card_button(card, "Review trades", Callable(self, "open_meta_trade_up"), false, true)
-		CONTEXT_MODE_META_PAWN_COUNTER:
-			_add_card_button(card, "Sell", Callable(self, "open_meta_sell_counter"), false, true)
-		"sal_trade_table", "sal_ticket_machine":
-			_add_card_button(card, "Browse", ticket_desk.open_sal_shop.bind(source_id), false, true)
-		CONTEXT_MODE_META_SAL_SHELF:
-			_add_card_button(card, "Inspect", Callable(self, "open_meta_sal_shelf").bind(int(source_id)), false, true)
-		CONTEXT_MODE_META_SAL_TALK:
-			_add_card_button(card, "Talk", Callable(self, "_talk_to_sal"), false, true)
-			_add_card_button(card, "Sell", Callable(self, "open_meta_sell_counter"), false, true)
-		CONTEXT_MODE_TRAVEL:
-			_add_context_travel_actions(card, source_id)
-		CONTEXT_MODE_SERVICE:
-			_add_context_service_actions(card, source_id)
-		CONTEXT_MODE_LENDER:
-			_add_context_lender_actions(card, source_id)
-		CONTEXT_MODE_SCENARIO:
-			_add_context_scenario_actions(card, object_data)
-		CONTEXT_MODE_SCENARIO_SEQUENCE:
-			_add_context_scenario_sequence_actions(card, object_data)
-		"scenario_scene_object", "scenario_actor", "character":
-			if JsonCoerceScript._copy_array(object_data.get("scenario_sequence_actions", [])).is_empty():
-				card.add_child(_muted_label("Read-only room detail", 13))
-			else:
-				_add_context_scenario_sequence_actions(card, object_data)
-	if object_type not in [CONTEXT_MODE_SCENARIO_SEQUENCE, "scenario_scene_object", "scenario_actor", "character"] \
-			and not JsonCoerceScript._copy_array(object_data.get("scenario_sequence_actions", [])).is_empty():
-		_add_context_scenario_sequence_actions(card, object_data)
-	if bool(object_data.get("delivery_handoff_direct", false)):
-		_add_card_button(card, "Hand Over The Package", Callable(self, "_complete_delivery_handoff").bind(str(object_data.get("delivery_handoff_node_id", ""))), false, true)
-	if not JsonCoerceScript._copy_array(object_data.get("scenario_augmented_inline_actions", [])).is_empty():
-		_add_context_scenario_actions(card, {"inline_actions": object_data.get("scenario_augmented_inline_actions", [])})
-
-
-func _add_context_attached_room_actions(card: VBoxContainer, object_data: Dictionary) -> void:
-	var object_id := str(object_data.get("object_id", ""))
-	for value in JsonCoerceScript._copy_array(object_data.get("attached_room_actions", [])):
-		var descriptor := JsonCoerceScript._copy_dict(value)
-		var key := str(descriptor.get("key", "")).strip_edges()
-		if key.is_empty():
-			continue
-		var label := str(descriptor.get("label", "Room action")).strip_edges()
-		var disabled := not bool(descriptor.get("enabled", false))
-		if disabled:
-			var reason := str(descriptor.get("disabled_reason", "Unavailable.")).strip_edges()
-			if not reason.is_empty():
-				label = "%s - %s" % [label, reason]
-		var button := _add_card_button(card, label, Callable(self, "_activate_attached_room_action").bind(object_id, key), disabled, false)
-		button.custom_minimum_size = Vector2(0, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-
-
-func _add_context_scenario_actions(card: VBoxContainer, object_data: Dictionary) -> void:
-	for action_value in JsonCoerceScript._copy_array(object_data.get("inline_actions", [])):
-		var action := JsonCoerceScript._copy_dict(action_value)
-		if action.is_empty():
-			continue
-		var command_id := str(action.get("scenario_command_id", action.get("id", ""))).strip_edges()
-		if command_id.is_empty():
-			continue
-		var label := str(action.get("label", command_id.replace("_", " ").capitalize()))
-		var cost := maxi(0, int(action.get("cost", 0)))
-		if cost > 0:
-			label = "%s ($%d)" % [label, cost]
-		var button := _add_card_button(card, label, Callable(self, "_activate_scenario_action").bind(
-			str(action.get("scenario_owner_namespace", object_data.get("scenario_owner_namespace", "scenario"))),
-			str(action.get("scenario_stable_object_id", object_data.get("scenario_stable_object_id", ""))),
-			command_id,
-			str(action.get("scenario_idempotency_key", "")),
-			str(action.get("action_origin_owner_namespace", "")),
-			str(action.get("action_origin_stable_object_id", "")),
-			str(action.get("action_origin_receipt_key", "")),
-			str(action.get("action_origin_boundary_id", "")),
-			str(action.get("action_origin_fingerprint", ""))
-		), not bool(action.get("enabled", true)), true)
-		button.custom_minimum_size = Vector2(0, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-
-
-func _add_context_scenario_sequence_actions(card: VBoxContainer, object_data: Dictionary) -> void:
-	for action_value in JsonCoerceScript._copy_array(object_data.get("scenario_sequence_actions", [])):
-		if typeof(action_value) != TYPE_DICTIONARY: continue
-		var action := action_value as Dictionary
-		var action_id := str(action.get("id", ""))
-		if action_id.is_empty(): continue
-		_add_card_button(card, str(action.get("label", action_id.replace("_", " ").capitalize())), Callable(self, "_activate_scenario_sequence_action").bind(object_data, action), false, action_id == str(object_data.get("confirm_action_id", "")))
-
-
-func _add_game_object_context_details(card: VBoxContainer, game_id: String) -> void:
-	var preview := _game_entry_preview(game_id)
-	if preview.is_empty() or not bool(preview.get("ok", false)):
-		card.add_child(_muted_label("This game is not ready to play here.", 13))
-		return
-	if bool(preview.get("has_valid_stake", false)):
-		card.add_child(_label("Stake: %d-%d" % [int(preview.get("stake_min", 1)), int(preview.get("stake_max", 1))], 13))
-	else:
-		card.add_child(_muted_label("No valid stake is available right now.", 13))
-	card.add_child(_label("Legal plays: %d" % int(preview.get("legal_count", 0)), 13))
-	card.add_child(_label("Risky plays: %d" % int(preview.get("cheat_count", 0)), 13))
-	var risk_cue := str(preview.get("risk_cue", ""))
-	if not risk_cue.is_empty():
-		card.add_child(_label(risk_cue, 13))
-
-
-func _add_context_event_actions(card: VBoxContainer, event_id: String) -> void:
-	var event_option := _eligible_event_option(event_id)
-	if event_option.is_empty():
-		card.add_child(_muted_label("Nothing is happening here right now.", 13))
-		return
-	var event_definition := library.event(event_id) if library != null else {}
-	if _event_is_person_conversation(event_id):
-		_add_card_button(card, "Talk", Callable(self, "_start_person_event_conversation").bind(event_id), false, true)
-		return
-	if not str(event_definition.get("dialogue_id", "")).strip_edges().is_empty():
-		_add_card_button(card, "Talk", Callable(self, "_start_event_dialogue").bind(event_id), false, true)
-		return
-	if _event_uses_canonical_popup_choice_surface(event_id):
-		_add_card_button(card, "Open Responses", Callable(self, "_activate_event_object").bind(event_id), false, true)
-		return
-	for choice in event_option.get("choices", []):
-		if typeof(choice) != TYPE_DICTIONARY:
-			continue
-		var choice_data: Dictionary = choice
-		var choice_id := str(choice_data.get("id", ""))
-		if choice_id.is_empty():
-			continue
-		_add_event_choice_action_option(card, event_id, choice_data)
-
-
-func _add_context_event_inline_actions(card: VBoxContainer, event_id: String, inline_actions_value: Variant) -> bool:
-	if typeof(inline_actions_value) != TYPE_ARRAY:
-		return false
-	var inline_actions := inline_actions_value as Array
-	var rendered := false
-	for action_value in inline_actions:
-		if typeof(action_value) != TYPE_DICTIONARY:
-			continue
-		var action_data: Dictionary = action_value
-		var emit_id := str(action_data.get("emit_object_id", action_data.get("id", ""))).strip_edges()
-		var separator := emit_id.rfind(":")
-		var choice_id := emit_id.substr(separator + 1) if separator > 0 and separator < emit_id.length() - 1 else ""
-		if choice_id.is_empty():
-			continue
-		var label := str(action_data.get("label", choice_id))
-		var selected := bool(action_data.get("selected", false))
-		var button := _add_card_button(card, label, Callable(self, "_activate_event_response_action").bind(emit_id), false, selected)
-		button.custom_minimum_size = Vector2(0, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-		_set_control_font_size(button, 16)
-		var detail := str(action_data.get("text", "")).strip_edges()
-		if not detail.is_empty():
-			var detail_label := _muted_label(detail, 11)
-			_set_control_font_color(detail_label, VisualStyle.SOFT)
-			detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			detail_label.max_lines_visible = EVENT_CHOICE_TEXT_MAX_LINES
-			detail_label.clip_text = true
-			card.add_child(detail_label)
-		_add_attribute_badge_row(card, action_data.get("attribute_badges", []), 16)
-		rendered = true
-	return rendered
-
-
-func _add_event_choice_action_option(stack: VBoxContainer, event_id: String, choice_data: Dictionary) -> void:
-	var choice_id := str(choice_data.get("id", ""))
-	if choice_id.is_empty():
-		return
-	var selected := event_id == selected_event_id and choice_id == selected_event_choice_id
-	var label := str(choice_data.get("label", choice_id))
-	var button := _add_card_button(stack, label, Callable(self, "activate_event_choice_action").bind(event_id, choice_id), false, selected)
-	button.custom_minimum_size = Vector2(0, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	_set_control_font_size(button, 16)
-	var detail := _event_choice_action_detail(choice_data)
-	if not detail.is_empty():
-		var detail_label := _muted_label(detail, 11)
-		_set_control_font_color(detail_label, VisualStyle.SOFT)
-		detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		detail_label.max_lines_visible = EVENT_CHOICE_TEXT_MAX_LINES
-		detail_label.clip_text = true
-		stack.add_child(detail_label)
-	_add_attribute_badge_row(stack, choice_data.get("attribute_badges", []), 16)
-
-
-func _event_choice_action_detail(choice_data: Dictionary) -> String:
-	var choice_text := str(choice_data.get("text", "")).strip_edges()
-	return choice_text if not choice_text.is_empty() else "Resolve this response."
-
-
 func _event_inline_response_actions(event_id: String, choices: Array) -> Array:
-	if _event_is_person_conversation(event_id):
-		return []
-	if _event_uses_canonical_popup_choice_surface(event_id):
-		return []
-	var actions: Array = []
-	for choice in choices:
-		if typeof(choice) != TYPE_DICTIONARY:
-			continue
-		var choice_data: Dictionary = choice
-		var choice_id := str(choice_data.get("id", "")).strip_edges()
-		if choice_id.is_empty():
-			continue
-		var label := str(choice_data.get("label", choice_id)).strip_edges()
-		if label.is_empty():
-			label = choice_id
-		var impact := str(choice_data.get("impact_summary", choice_data.get("consequence_summary", ""))).strip_edges()
-		var emit_object_id := "event_response:%s:%s" % [event_id, choice_id]
-		actions.append({
-			"id": emit_object_id,
-			"emit_object_id": emit_object_id,
-			"label": label,
-			"text": _event_choice_action_detail(choice_data),
-			"impact_summary": impact,
-			"attribute_badges": JsonCoerceScript._copy_array(choice_data.get("attribute_badges", [])),
-			"selected": event_id == selected_event_id and choice_id == selected_event_choice_id,
-		})
-	return actions
-
-
-func _add_context_item_actions(card: VBoxContainer, item_id: String) -> void:
-	var offer := _item_offer(item_id)
-	if offer.is_empty():
-		card.add_child(_muted_label("That offer is no longer available.", 13))
-		return
-	var action_label := str(offer.get("action_label", "Buy"))
-	if selected_item_offer_id == item_id:
-		_add_card_button(card, action_label, Callable(self, "confirm_selected_item_offer"), false, true)
-	else:
-		_add_card_button(card, "Select item", Callable(self, "select_item_offer").bind(item_id))
-
-
-func _add_context_shopkeeper_actions(card: VBoxContainer) -> void:
-	card.add_child(_label(_shop_description(), 13))
-	_add_card_button(card, "Sell items", Callable(self, "open_shopkeeper_sale_page"), false, true)
-
-
-func _add_context_game_hook_actions(card: VBoxContainer, object_data: Dictionary) -> void:
-	var game_id := str(object_data.get("parent_id", ""))
-	var hook_id := str(object_data.get("source_id", ""))
-	var action_id := str(object_data.get("confirm_action_id", ""))
-	var label := "Use"
-	var actions := JsonCoerceScript._copy_array(object_data.get("available_actions", []))
-	var rendered := false
-	for action_value in actions:
-		if typeof(action_value) != TYPE_DICTIONARY:
-			continue
-		var action_data: Dictionary = action_value
-		var action_label := str(action_data.get("label", label))
-		var action_game_id := str(action_data.get("parent_id", game_id))
-		var action_hook_id := str(action_data.get("source_id", action_data.get("hook_id", hook_id)))
-		var action_action_id := str(action_data.get("id", action_id))
-		if action_game_id.is_empty() or action_hook_id.is_empty() or action_action_id.is_empty():
-			continue
-		_add_card_button(card, action_label, Callable(self, "use_game_environment_hook").bind(action_game_id, action_hook_id, action_action_id), false, action_action_id == action_id and action_game_id == game_id and action_hook_id == hook_id)
-		rendered = true
-	if rendered:
-		return
-	if not actions.is_empty() and typeof(actions[0]) == TYPE_DICTIONARY:
-		label = str((actions[0] as Dictionary).get("label", label))
-		if action_id.is_empty():
-			action_id = str((actions[0] as Dictionary).get("id", ""))
-	_add_card_button(card, label, Callable(self, "use_game_environment_hook").bind(game_id, hook_id, action_id), false, true)
-
-
-func _add_context_travel_actions(card: VBoxContainer, target_id: String) -> void:
-	if target_id == "leave":
-		var sweep_wait := run_state.sweep_wait_action_status() if run_state != null else {}
-		if bool(sweep_wait.get("visible", false)):
-			var wait_remaining := int(sweep_wait.get("remaining_actions", 0))
-			card.add_child(_muted_label("Cruisers hold the block for %d more action%s." % [wait_remaining, "" if wait_remaining == 1 else "s"], 13))
-			_add_card_button(card, str(sweep_wait.get("label", "Wait out the sweep")), Callable(self, "wait_out_police_sweep"), false, true)
-		var choices := _travel_choice_view_list()
-		for choice_value in choices.slice(0, 4):
-			if typeof(choice_value) != TYPE_DICTIONARY:
-				continue
-			var choice: Dictionary = choice_value
-			var line := str(choice.get("label", choice.get("id", "Route")))
-			if not bool(choice.get("enabled", true)):
-				line += " (locked)"
-			card.add_child(_muted_label(line, 12))
-			_add_attribute_badge_row(card, choice.get("attribute_badges", []), 16)
-		if not selected_travel_target_id.is_empty():
-			_add_card_button(card, "Travel to %s" % selected_travel_label, Callable(self, "confirm_selected_travel"), false, true)
-			_add_card_button(card, "Open Map", Callable(self, "open_world_map"))
-			return
-		var direct_room_exit := _local_parent_home_door_travel_choice(_parent_home_parent_target_id())
-		if not direct_room_exit.is_empty():
-			for preview_line in JsonCoerceScript._copy_array(direct_room_exit.get("preview_lines", [])):
-				var preview_text := str(preview_line).strip_edges()
-				if not preview_text.is_empty():
-					card.add_child(_muted_label(preview_text, 12))
-			_add_attribute_badge_row(card, direct_room_exit.get("attribute_badges", []), 16)
-			if not bool(direct_room_exit.get("enabled", true)):
-				card.add_child(_muted_label(str(direct_room_exit.get("disabled_reason", "That door is not available right now.")), 13))
-				return
-			_add_card_button(card, "Enter Lobby", Callable(self, "_travel_to").bind(str(direct_room_exit.get("id", "")), str(direct_room_exit.get("label", "Lobby")), direct_room_exit), false, true)
-			return
-		_add_card_button(card, "Open Map", Callable(self, "open_world_map"), selected_travel_target_id.is_empty(), selected_travel_target_id.is_empty())
-		return
-	var local_door_choice := _local_parent_home_door_travel_choice(target_id)
-	if not local_door_choice.is_empty():
-		for preview_line in JsonCoerceScript._copy_array(local_door_choice.get("preview_lines", [])):
-			var preview_text := str(preview_line).strip_edges()
-			if not preview_text.is_empty():
-				card.add_child(_muted_label(preview_text, 12))
-		_add_attribute_badge_row(card, local_door_choice.get("attribute_badges", []), 16)
-		if not bool(local_door_choice.get("enabled", true)):
-			card.add_child(_muted_label(str(local_door_choice.get("disabled_reason", "That door is not available right now.")), 13))
-			return
-		_add_card_button(card, "Enter Room", Callable(self, "_travel_to").bind(str(local_door_choice.get("id", "")), str(local_door_choice.get("label", "Room")), local_door_choice), false, true)
-		return
-	var choice := _travel_choice(target_id)
-	if choice.is_empty():
-		card.add_child(_muted_label("That route is no longer available.", 13))
-		return
-	for preview_line in JsonCoerceScript._copy_array(choice.get("preview_lines", [])).slice(0, 4):
-		var preview_text := str(preview_line).strip_edges()
-		if not preview_text.is_empty():
-			card.add_child(_muted_label(preview_text, 12))
-	_add_attribute_badge_row(card, choice.get("attribute_badges", []), 16)
-	var unlock_lines := JsonCoerceScript._copy_array(choice.get("unlock_conditions", []))
-	if not unlock_lines.is_empty():
-		card.add_child(_muted_label("Unlock: %s" % "; ".join(unlock_lines.slice(0, 2)), 12))
-	if not bool(choice.get("enabled", true)):
-		card.add_child(_muted_label(str(choice.get("disabled_reason", "Route closed. Check hours or pick another stop.")), 13))
-		return
-	if selected_travel_target_id == target_id:
-		_add_card_button(card, "Travel to %s" % selected_travel_label, Callable(self, "confirm_selected_travel"), false, true)
-	else:
-		_add_card_button(card, "Choose route", Callable(self, "select_travel_option").bind(target_id))
-
-
-func _add_context_service_actions(card: VBoxContainer, service_id: String) -> void:
-	var option := _service_hook(service_id)
-	if option.is_empty() or not bool(option.get("mutation_supported", false)):
-		card.add_child(_muted_label(str(option.get("status", "Not usable yet.")), 13))
-		return
-	if not bool(option.get("enabled", true)):
-		card.add_child(_muted_label(str(option.get("disabled_reason", "Service cannot be used right now.")), 13))
-		return
-	if selected_service_hook_id == service_id:
-		_add_card_button(card, "Use %s" % selected_service_hook_label, Callable(self, "confirm_selected_service_hook"), false, true)
-	else:
-		_add_card_button(card, "Select service", Callable(self, "select_service_hook").bind(service_id))
-
-
-func _add_context_lender_actions(card: VBoxContainer, lender_id: String) -> void:
-	var option := _lender_hook(lender_id)
-	if option.is_empty() or not bool(option.get("mutation_supported", false)):
-		card.add_child(_muted_label(str(option.get("status", "Not usable yet.")), 13))
-		return
-	if _lender_is_pawn_counter(lender_id):
-		var quotes := run_action_service.pawn_quote_options(lender_id)
-		var tickets := run_state.pawn_tickets_for_lender(lender_id) if run_state != null else []
-		if quotes.is_empty() and tickets.is_empty():
-			card.add_child(_muted_label(str(option.get("disabled_reason", "Sal needs a sellable item as collateral.")), 13))
-		else:
-			card.add_child(_muted_label("%d item%s to pawn, %d ticket%s open." % [quotes.size(), "" if quotes.size() == 1 else "s", tickets.size(), "" if tickets.size() == 1 else "s"], 13))
-		_add_card_button(card, "Talk to Sal", Callable(self, "_start_lender_conversation").bind(lender_id, "pawn", true), false, true)
-		return
-	if not bool(option.get("enabled", true)):
-		if run_state != null:
-			var repayment := run_state.lender_repayment_status(lender_id)
-			if bool(repayment.get("available", false)):
-				card.add_child(_muted_label(str(option.get("disabled_reason", "Lender cannot be used right now.")), 13))
-				var payoff := maxi(0, int(repayment.get("payoff_amount", 0)))
-				var disabled := not bool(repayment.get("enabled", false))
-				_add_card_button(card, "Pay $%d" % payoff, Callable(self, "repay_lender_debt").bind(lender_id), disabled, not disabled)
-				if disabled:
-					card.add_child(_muted_label(str(repayment.get("disabled_reason", "Not enough bankroll to repay this loan.")), 13))
-				return
-		card.add_child(_muted_label(str(option.get("disabled_reason", "Lender cannot be used right now.")), 13))
-		return
-	if selected_lender_hook_id == lender_id:
-		_add_card_button(card, "Use %s" % selected_lender_hook_label, Callable(self, "confirm_selected_lender_hook"), false, true)
-	else:
-		_add_card_button(card, "Select lender", Callable(self, "select_lender_hook").bind(lender_id))
-
-
-func _context_border_color(object_type: String, enabled: bool) -> Color:
-	return EnvironmentInteractionViewModelScript.context_border_color(object_type, enabled)
-
-
-func _context_type_label(object_type: String) -> String:
-	return EnvironmentInteractionViewModelScript.context_type_label(object_type)
+	return object_panel.event_inline_response_actions(event_id, choices)
 
 
 func _resolve_game_action(action_id: String, skip_stake_validation: bool = false, preserve_surface_ui_state: bool = false, wager_confirmed: bool = false, resolved_surface_ui_state: Dictionary = {}, input_route_guarded: bool = false, stake_override: int = 0, authority_delivery: Dictionary = {}, authority_prepared: Dictionary = {}) -> void:
@@ -14314,7 +11092,7 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 	if _deferred_embedded_refresh_blocks_current_surface_input():
 		deferred_embedded_refresh_blocked_surface_input_count += 1
 		return
-	if not wager_confirmed and not input_route_guarded and _guard_player_input_route():
+	if not wager_confirmed and not input_route_guarded and input_policy.guard_player_input_route():
 		return
 	if current_action_uses_authority and not authority_delivery.is_empty():
 		if str(authority_delivery.get("action_id", "")) != action_id:
@@ -14497,9 +11275,9 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 		_enqueue_craps_table_talk(craps_table_talk_request)
 	var embeds_result_feedback := _current_game_embeds_result_feedback()
 	if bool(result.get("ok", false)) and embeds_result_feedback:
-		_begin_presented_bankroll_hold(result, bankroll_before_result, wager_cost)
+		status_hud.begin_presented_bankroll_hold(result, bankroll_before_result, wager_cost)
 	last_game_result = FoundationActionViewModelScript.stored_game_result_snapshot(result)
-	_queue_settled_push_feedback(result)
+	status_hud.queue_settled_push_feedback(result)
 	if bool(result.get("ok", false)):
 		var outcome_schedule := game_audio.schedule_game_result_music_outcome(result, action_id)
 		if not outcome_schedule.is_empty():
@@ -14572,12 +11350,12 @@ func _handle_game_action_interruption() -> bool:
 	if not _apply_post_action_environment_interrupt("game_action"):
 		return false
 	if current_screen != SCREEN_GAME:
-		_sync_presented_bankroll_to_actual()
+		status_hud.sync_presented_bankroll_to_actual()
 	if run_state == interrupted_run \
 			and is_same(run_state.current_environment, interrupted_room) \
 			and str(interrupted_room.get("object_manifest_digest", "")) == room_manifest \
 			and game_surface_session_generation == interrupted_session \
-			and _can_reuse_blackjack_room_presentation():
+			and status_hud.can_reuse_blackjack_room_presentation():
 		_refresh_foundation(0, true)
 	else:
 		_refresh()
@@ -14670,11 +11448,11 @@ func _result_consumed_alcohol(result: Dictionary) -> bool:
 
 func confirm_pending_wager_action() -> void:
 	if pending_wager_confirm_action_id.is_empty():
-		_hide_event_choice_popup()
+		popup_choices.hide_event_choice_popup()
 		return
 	var slot_auto_confirmation := not pending_slot_auto_wager_context.is_empty()
 	if slot_auto_confirmation and not _pending_slot_auto_wager_is_current():
-		_hide_event_choice_popup()
+		popup_choices.hide_event_choice_popup()
 		_show_message("The bet or bankroll changed. Choose your bet again.")
 		_refresh()
 		return
@@ -14685,7 +11463,7 @@ func confirm_pending_wager_action() -> void:
 	var source_game_id := pending_wager_confirm_source_game_id
 	var source_game_state_key := pending_wager_confirm_source_game_state_key
 	_clear_pending_wager_confirmation()
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	var source_is_foreground := false
 	if not source_game_id.is_empty() and current_game != null and source_game_id == current_game.get_id():
 		var foreground_state_key := current_game_state_key.strip_edges()
@@ -14714,7 +11492,7 @@ func cancel_pending_wager_confirmation() -> void:
 	if not sealed_cancel_command.is_empty() and not bool(sealed_cancel_command.get("handled", false)):
 		_show_message(str(sealed_cancel_command.get("message", "The pending wager could not be canceled safely.")))
 		return
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	if bool(sealed_cancel_command.get("handled", false)):
 		_apply_game_surface_command(sealed_cancel_command, -1, false, false, true)
 	else:
@@ -14814,11 +11592,11 @@ func _resolve_environment_runtime_wager_action(game_id: String, action_id: Strin
 	last_environment_runtime_result = result.duplicate(true)
 	if current_game == null:
 		last_game_result = result.duplicate(true)
-		_queue_settled_push_feedback(result)
+		status_hud.queue_settled_push_feedback(result)
 	pending_all_in_result_terminal_check = confirmed_all_in_wager and bool(result.get("ok", false)) and run_state != null and not run_state.has_liquid_run_funds() and not bool(result.get("won", false))
 	var runtime_state := game.environment_runtime_state(run_state, run_state.current_environment)
 	if bool(runtime_state.get("slot_pending_feature", false)):
-		game_audio.play_environment_audio_cue(game_audio.slot_runtime_feature_audio_cue(runtime_state), float(runtime_state.get("slot_feature_audio_volume_db", -1.0)))
+		game_audio.play_environment_cue(game_audio.slot_runtime_feature_audio_cue(runtime_state), float(runtime_state.get("slot_feature_audio_volume_db", -1.0)))
 		_show_message("%s feature is ready. Open the machine to play it." % game.get_display_name())
 	else:
 		_show_message(str(result.get("message", "")))
@@ -14833,341 +11611,26 @@ func _resolve_environment_runtime_wager_action(game_id: String, action_id: Strin
 	_refresh_runtime_environment_views()
 
 
-func _blocking_decision_popup_is_visible() -> bool:
-	if not _event_choice_popup_is_visible():
-		return false
-	return bool(pending_event_choice_popup_snapshot.get("blocking", true))
-
-
-func _modal_contract_blocks_player_input(answered_event_id := "") -> bool:
-	var talking: bool = talk_dock != null and talk_dock.conversation_active
-	if talking and not answered_event_id.is_empty() and talk_dock.entry.get("event_id") == answered_event_id:
-		talking = false
-	return _hud_details_is_visible() or travel_transition_active or travel_presentation_active or talking or _event_choice_popup_is_visible() or _meta_item_interaction_is_visible() or _run_inventory_popup_is_visible() or _run_journal_popup_is_visible() or _world_map_overlay_is_visible() or _run_menu_is_visible()
-
-
-func _hud_details_is_visible() -> bool:
-	return structured_hud != null and structured_hud.details_is_visible()
-
-
-func _simulation_progression_paused() -> bool:
-	return not _rourke_resolution.is_empty() or _simulation_paused_outside_rourke_resolution()
-
-
-func _simulation_paused_outside_rourke_resolution() -> bool:
-	if not _event_response_transaction.is_empty():
-		return true
-	# Only Pal pauses the tutorial simulation.
-	return not application_pause_owners.is_empty() \
-		or (environment_test_menu != null and environment_test_menu.visible) \
-		or travel_transition_active \
-		or travel_presentation_active \
-		or _pal_tutorial_time_freeze_active() \
-		or _event_choice_popup_is_visible() \
-		or _meta_item_interaction_is_visible() \
-		or _run_inventory_popup_is_visible() \
-		or _run_journal_popup_is_visible() \
-		or _world_map_overlay_is_visible() \
-		or _run_menu_is_visible()
-
-
 func set_application_pause_owner(owner: String, paused: bool) -> void:
-	var clean_owner := owner.strip_edges()
-	if clean_owner.is_empty():
-		return
-	var was_paused := not application_pause_owners.is_empty()
-	if paused:
-		application_pause_owners[clean_owner] = true
-	else:
-		application_pause_owners.erase(clean_owner)
-	var is_paused := not application_pause_owners.is_empty()
-	if game_surface_canvas != null and game_surface_canvas.has_method("handle_application_lifecycle") and was_paused != is_paused:
-		game_surface_canvas.call("handle_application_lifecycle", not is_paused)
-	_sync_simulation_pause_owners()
-
-
-func _sync_simulation_pause_owners() -> void:
-	var should_pause := _simulation_progression_paused()
-	var live_presentation := (_pal_tutorial_time_freeze_active() and application_pause_owners.is_empty()) \
-		or (not _rourke_resolution.is_empty() and not _simulation_paused_outside_rourke_resolution())
-	var pause_timed_feedback := should_pause and not live_presentation
-	var now_msec := Time.get_ticks_msec()
-	if should_pause and environment_pause_started_msec <= 0:
-		environment_pause_started_msec = now_msec
-		if current_game != null and run_state != null and game_surface_canvas != null and current_game.has_method("release_cabinet_controls"):
-			var released: Dictionary = current_game.call("release_cabinet_controls", run_state.current_environment, _environment_simulation_time_msec())
-			game_surface_canvas.apply_surface_state_patch(released)
-	elif not should_pause and environment_pause_started_msec > 0:
-		environment_paused_total_msec += maxi(0, now_msec - environment_pause_started_msec)
-		environment_pause_started_msec = 0
-	if environment_canvas != null:
-		environment_canvas.set_environment_activity_paused(should_pause)
-	if game_surface_canvas != null:
-		game_surface_canvas.set_environment_activity_paused(should_pause, pause_timed_feedback)
+	input_policy.set_application_pause_owner(owner, paused)
 
 
 func application_lifecycle_snapshot() -> Dictionary:
-	return {
-		"pause_owners": application_pause_owners.keys(),
-		"application_paused": not application_pause_owners.is_empty(),
-		"simulation_paused": _simulation_progression_paused(),
-		"environment_canvas_paused": bool(environment_canvas.get("environment_activity_paused")) if environment_canvas != null else true,
-		"game_canvas_paused": bool(game_surface_canvas.get("environment_activity_paused")) if game_surface_canvas != null else true,
-		"game_timed_feedback_paused": bool(game_surface_canvas.get("timed_feedback_paused")) if game_surface_canvas != null else true,
-	}
-
-
-func _pal_tutorial_time_freeze_active() -> bool:
-	if run_state == null or not run_state.is_tutorial_run() or talk_dock == null:
-		return false
-	return talk_dock.conversation_active and _talk_entry_is_pal_tutorial_dialogue(talk_dock.entry)
-
-
-func _talk_dock_input_is_blocked() -> bool:
-	return _hud_details_is_visible() or travel_transition_active or travel_presentation_active or _event_choice_popup_is_visible() or _meta_item_interaction_is_visible() or _run_inventory_popup_is_visible() or _run_journal_popup_is_visible() or _run_menu_is_visible()
-
-
-func _clear_input_guard_modal_state(keep_quoted_departure: bool = false) -> void:
-	if structured_hud != null:
-		structured_hud.close_details()
-	_hide_event_choice_popup()
-	_hide_run_menu()
-	_hide_world_map_overlay()
-	close_meta_item_interaction()
-	_hide_run_inventory_popup()
-	_hide_run_journal_popup()
-	_hide_travel_transition()
-	if not keep_quoted_departure or not is_instance_valid(travel_cinematic_overlay) or not travel_cinematic_overlay.departure_pending():
-		_cancel_travel_presentation()
-
-
-func _blocking_modal_message() -> String:
-	if _hud_details_is_visible():
-		return "Close run details before doing anything else."
-	if travel_transition_active or travel_presentation_active:
-		return "Travel is already in progress."
-	if _event_choice_popup_is_visible():
-		return "Choose a response before doing anything else."
-	if _world_map_overlay_is_visible():
-		return "Close the map before doing anything else."
-	if _meta_item_interaction_is_visible():
-		return "Close the item view before doing anything else."
-	if _run_inventory_popup_is_visible():
-		return "Close inventory before doing anything else."
-	if _run_journal_popup_is_visible():
-		return "Close the journal before doing anything else."
-	if _run_menu_is_visible():
-		return "Close the menu before doing anything else."
-	return ""
-
-
-func _rourke_call_pending() -> bool:
-	return run_state != null and bool(run_state.narrative_flags.get("the_house_calls_pending", false)) \
-		and not bool(run_state.narrative_flags.get("grand_casino_showdown_active", false))
-
-
-func _rourke_call_notice_visible() -> bool:
-	return bool(pending_event_choice_popup_snapshot.get("rourke_call", false)) and _event_choice_popup_is_visible()
-
-
-func _maybe_present_rourke_call() -> bool:
-	if not _rourke_call_pending() or run_state.is_terminal() or not run_state.is_grand_casino_environment():
-		return false
-	if current_screen != SCREEN_ENVIRONMENT and current_screen != SCREEN_GAME and current_screen != SCREEN_RESULT:
-		return false
-	if _modal_contract_blocks_player_input() or _simulation_progression_paused() \
-			or (settings_overlay != null and settings_overlay.visible) \
-			or _player_continue_staged or _player_map_travel_staged or _player_map_travel_thread != null \
-			or not _pending_player_map_travel.is_empty() or not _pending_cabinet_open.is_empty() \
-			or event_choice_resolution_pending or game_exit_settle_active or presented_bankroll_hold_active \
-			or not terminal_game_result_presentation.is_empty() or _current_wager_activity_incomplete():
-		return false
-	var event_id := RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
-	if event_choice_popup_overlay == null or _eligible_event_option(event_id).is_empty():
-		return false
-	return _activate_event_object(event_id)
-
-
-func _rourke_call_captures_room_input() -> bool:
-	if _rourke_call_notice_visible():
-		_focus_first_event_choice()
-		return true
-	return _maybe_present_rourke_call()
-
-
-func _guard_player_input_route(force_closing_allowed: bool = false, coach_action_id: String = "ui:any", notify_coach: bool = true) -> bool:
-	if not _pending_cabinet_open.is_empty() or not terminal_game_result_presentation.is_empty():
-		return true
-	if not _rourke_resolution.is_empty() and not _rourke_resolution_dispatch_active:
-		return true
-	if not _event_response_transaction.is_empty() and not _event_response_dispatch_active:
-		return true
-	if _rourke_call_captures_room_input():
-		return true
-	var admission: Array = _with_presentation_reads(func() -> Array:
-		var message := _blocking_modal_message()
-		return [message, message.is_empty() and not force_closing_allowed and _closing_time_blocks_environment_actions()]
-	)
-	var message: String = admission[0]
-	if message.is_empty():
-		if bool(admission[1]):
-			if not _ensure_closing_time_departure_talk(true):
-				_show_message(_closing_time_disabled_reason())
-			return true
-		if notify_coach:
-			coach_guidance.record_tutorial_action_if_authored(coach_action_id)
-			if coach_overlay != null:
-				if coach_overlay.notify_action(coach_action_id):
-					coach_guidance.consume_recorded_tutorial_action(coach_action_id)
-		return false
-	_show_message(message)
-	_refresh_modal_contract_owner()
-	return true
-
-
-func _guard_blocking_decision_or_transition() -> bool:
-	if _rourke_call_captures_room_input():
-		return true
-	if travel_transition_active or travel_presentation_active:
-		_show_message("Travel is already in progress.")
-		_refresh_modal_contract_owner()
-		return true
-	if _event_choice_popup_is_visible():
-		_show_message("Choose a response before doing anything else.")
-		_refresh_modal_contract_owner()
-		return true
-	return false
+	return input_policy.application_lifecycle_snapshot()
 
 
 func _closing_time_blocks_environment_actions() -> bool:
 	if run_state == null or not run_state.closing_time_forced_travel_required():
 		return false
-	return _closing_time_state_matches_current_environment() and not _current_wager_activity_incomplete()
-
-
-func _closing_time_state_matches_current_environment() -> bool:
-	if run_state == null or run_state.current_environment.is_empty():
-		return false
-	var state := run_state.closing_time_status()
-	if state.is_empty():
-		return false
-	var state_environment_id := str(state.get("environment_id", "")).strip_edges()
-	var state_world_node_id := str(state.get("world_node_id", "")).strip_edges()
-	var environment_id := str(run_state.current_environment.get("id", "")).strip_edges()
-	var world_node_id := str(run_state.current_environment.get("world_node_id", run_state.current_environment.get("archetype_id", ""))).strip_edges()
-	return (not state_environment_id.is_empty() and state_environment_id == environment_id) or (not state_world_node_id.is_empty() and state_world_node_id == world_node_id)
+	return input_policy.closing_time_state_matches_current_environment() and not _current_wager_activity_incomplete()
 
 
 func _closing_time_disabled_reason() -> String:
-	if run_state == null:
-		return "This venue is closed. Open the map."
-	var state := run_state.closing_time_status()
-	var message := str(state.get("message", "")).strip_edges()
-	if message.is_empty():
-		message = "%s is closed. Open the map." % str(run_state.current_environment.get("display_name", "This venue"))
-	return message
-
-
-func _refresh_modal_contract_owner() -> void:
-	if run_state != null and current_screen != SCREEN_START:
-		_refresh_world_header()
-		_render_foundation_snapshots()
-	if _world_map_overlay_is_visible():
-		_refresh_world_map_overlay()
-	if _run_inventory_popup_is_visible():
-		_render_run_inventory_popup_contents()
-	if _meta_item_interaction_is_visible():
-		_refresh_meta_item_interaction()
-	if _run_journal_popup_is_visible():
-		_render_run_journal_contents()
-	if _run_menu_is_visible():
-		_refresh_run_menu()
-
-
-func _event_choice_popup_allows_event_resolution(event_id: String) -> bool:
-	if not _event_choice_popup_is_visible():
-		return true
-	var popup_type := str(pending_event_choice_popup_snapshot.get("popup_type", ""))
-	if not ["triggered_event", "unavoidable_event", "interactable_event"].has(popup_type):
-		return false
-	var popup_event_id := str(pending_event_choice_popup_snapshot.get("event_id", ""))
-	return popup_event_id.is_empty() or popup_event_id == event_id
-
-
-func _world_map_overlay_is_visible() -> bool:
-	return world_map_overlay != null and world_map_overlay.visible
+	return input_policy.closing_time_disabled_reason()
 
 
 func current_overlay_state_snapshot(include_diagnostics: bool = true) -> Dictionary:
-	var snapshot := {
-		"screen": current_screen,
-		"event_choice_popup_visible": _event_choice_popup_is_visible(),
-		"event_choice_popup_type": str(pending_event_choice_popup_snapshot.get("popup_type", "")),
-		"talk_dock_visible": talk_dock != null and talk_dock.visible,
-		"world_map_visible": _world_map_overlay_is_visible(),
-		"run_inventory_visible": _run_inventory_popup_is_visible(),
-		"run_inventory_mode": run_inventory_popup_mode,
-		"run_journal_visible": _run_journal_popup_is_visible(),
-		"run_menu_visible": _run_menu_is_visible(),
-		"settings_visible": settings_overlay != null and settings_overlay.visible,
-		"travel_transition_active": travel_transition_active,
-		"travel_presentation_active": travel_presentation_active,
-		"travel_transition_target_id": travel_transition_target_id,
-	}
-	if not include_diagnostics:
-		return snapshot
-	snapshot["event_choice_popup_blocking"] = _blocking_decision_popup_is_visible()
-	snapshot["meta_item_interaction_visible"] = _meta_item_interaction_is_visible()
-	var violations := _overlay_state_contract_violations(snapshot)
-	snapshot["violations"] = violations
-	snapshot["contract_valid"] = violations.is_empty()
-	return snapshot
-
-
-func _overlay_state_contract_violations(snapshot: Dictionary = {}) -> Array:
-	if snapshot.is_empty():
-		snapshot = {
-			"screen": current_screen,
-			"event_choice_popup_visible": _event_choice_popup_is_visible(),
-			"event_choice_popup_type": str(pending_event_choice_popup_snapshot.get("popup_type", "")),
-			"talk_dock_visible": talk_dock != null and talk_dock.visible,
-			"world_map_visible": _world_map_overlay_is_visible(),
-			"run_inventory_visible": _run_inventory_popup_is_visible(),
-			"run_journal_visible": _run_journal_popup_is_visible(),
-			"run_menu_visible": _run_menu_is_visible(),
-			"settings_visible": settings_overlay != null and settings_overlay.visible,
-			"travel_transition_active": travel_transition_active,
-			"travel_presentation_active": travel_presentation_active,
-		}
-	var violations: Array = []
-	var event_visible := bool(snapshot.get("event_choice_popup_visible", false))
-	var world_map_visible := bool(snapshot.get("world_map_visible", false))
-	var inventory_visible := bool(snapshot.get("run_inventory_visible", false))
-	var journal_visible := bool(snapshot.get("run_journal_visible", false))
-	var settings_visible := bool(snapshot.get("settings_visible", false))
-	var run_menu_visible := bool(snapshot.get("run_menu_visible", false))
-	var travel_visible := bool(snapshot.get("travel_transition_active", false)) or bool(snapshot.get("travel_presentation_active", false))
-	if travel_visible:
-		for label in ["event_choice_popup_visible", "world_map_visible", "run_inventory_visible", "run_journal_visible", "run_menu_visible", "settings_visible"]:
-			if bool(snapshot.get(label, false)):
-				violations.append("travel_transition overlaps %s" % label)
-	if event_visible:
-		for label in ["talk_dock_visible", "world_map_visible", "run_inventory_visible", "run_journal_visible", "run_menu_visible", "settings_visible"]:
-			if bool(snapshot.get(label, false)):
-				violations.append("decision_popup overlaps %s" % label)
-	if world_map_visible:
-		for label in ["run_inventory_visible", "run_journal_visible", "run_menu_visible", "settings_visible"]:
-			if bool(snapshot.get(label, false)):
-				violations.append("world_map overlaps %s" % label)
-	if inventory_visible and journal_visible:
-		violations.append("inventory overlaps journal")
-	if inventory_visible and settings_visible:
-		violations.append("inventory overlaps settings")
-	if journal_visible and settings_visible:
-		violations.append("journal overlaps settings")
-	if settings_visible and not run_menu_visible and current_screen != SCREEN_START:
-		violations.append("in-run settings opened without run menu")
-	return violations
+	return input_policy.current_overlay_state_snapshot(include_diagnostics)
 
 
 func _pause_repeating_surface_action_for_wager_confirmation() -> void:
@@ -15192,7 +11655,7 @@ func _wager_confirmation_action_label(action_id: String, source_game_id: String 
 
 
 func _play_environment_audio_cue(cue_id: String, volume_db: float = -1.0, profile_id: String = "crew_world", authority: Dictionary = {}) -> void:
-	game_audio.play_environment_audio_cue(cue_id, volume_db, profile_id, authority)
+	game_audio.play_environment_cue(cue_id, volume_db, profile_id, authority)
 
 
 func _on_game_surface_music_cue(cue_id: String, context: Dictionary) -> void:
@@ -15231,14 +11694,14 @@ func _show_wager_confirmation_popup(action_id: String, stake: int, wager_cost: i
 		event_choice_popup_title_label.text = str(view.get("title", "All-in wager"))
 	if event_choice_popup_summary_label != null:
 		event_choice_popup_summary_label.text = str(view.get("summary", ""))
-	_clear_event_choice_popup_choices()
+	popup_choices.clear_event_choice_popup_choices()
 	for card_value in JsonCoerceScript._copy_array(view.get("cards", [])):
 		if typeof(card_value) != TYPE_DICTIONARY:
 			continue
 		var card: Dictionary = card_value
 		var callback := Callable(self, "confirm_pending_wager_action") if str(card.get("action", "")) == "confirm" else Callable(self, "cancel_pending_wager_confirmation")
 		_add_wager_confirmation_card(str(card.get("label", "")), str(card.get("text", "")), str(card.get("impact", "")), callback, bool(card.get("primary", false)))
-	_present_event_choice_popup()
+	popup_choices.present_event_choice_popup()
 
 
 func _add_wager_confirmation_card(label: String, text: String, _impact: String, callback: Callable, primary: bool, badges_value: Variant = [], rendered_event_id: String = "", rendered_choice_id: String = "", full_text: bool = false) -> void:
@@ -15270,7 +11733,7 @@ func _add_wager_confirmation_card(label: String, text: String, _impact: String, 
 	body.clip_text = not (full_text and rendered_event_id in ["crew_planning_table", RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID])
 	body.custom_minimum_size.y = EVENT_CHOICE_TEXT_MIN_HEIGHT
 	stack.add_child(body)
-	_add_attribute_badge_row(stack, badges_value, 16)
+	object_panel.add_attribute_badge_row(stack, badges_value, 16)
 	var button := _button(label, Callable(self, "_activate_event_choice_popup_callback").bind(callback))
 	if not rendered_event_id.is_empty() and not rendered_choice_id.is_empty():
 		button.set_meta("event_id", rendered_event_id)
@@ -15283,7 +11746,7 @@ func _add_wager_confirmation_card(label: String, text: String, _impact: String, 
 	if primary:
 		_style_selected_button(button)
 	stack.add_child(button)
-	_apply_accessibility_to_node(card, _accessibility_font_scale(), _accessibility_control_scale())
+	ui_style.apply_accessibility_to_node(card, ui_style.accessibility_font_scale(), ui_style.accessibility_control_scale())
 	if _event_choice_popup_is_visible():
 		call_deferred("_position_event_choice_popup")
 		call_deferred("_focus_first_event_choice")
@@ -15291,198 +11754,37 @@ func _add_wager_confirmation_card(label: String, text: String, _impact: String, 
 
 func _activate_event_choice_popup_callback(callback: Callable) -> void:
 	event_choice_popup_activation_serial += 1
-	_clear_event_choice_popup_button_press()
+	popup_choices.clear_event_choice_popup_button_press()
 	if callback.is_valid():
 		callback.call()
 
 
 func _capture_event_choice_popup_button_press(button: Button, callback: Callable) -> void:
-	if button == null or button.disabled or not callback.is_valid():
-		return
-	event_choice_popup_pressed_button = button
-	event_choice_popup_pressed_callback = callback
-	event_choice_popup_press_position = get_viewport().get_mouse_position() if get_viewport() != null else Vector2.ZERO
-	event_choice_popup_press_activation_serial = event_choice_popup_activation_serial
+	popup_choices.capture_event_choice_popup_button_press(button, callback)
 
 
 func _defer_event_choice_popup_button_press_recovery() -> void:
 	call_deferred("_finish_event_choice_popup_button_press")
 
 
-func _present_event_choice_popup() -> void:
-	if structured_hud != null:
-		structured_hud.close_details()
-	if event_choice_popup_overlay == null:
-		return
-	if not event_choice_popup_overlay.visible:
-		var popup_viewport := get_viewport()
-		event_choice_popup_previous_focus_owner = popup_viewport.gui_get_focus_owner() if popup_viewport != null else null
-	var summons := bool(pending_event_choice_popup_snapshot.get("rourke_call", false))
-	var showdown := str(pending_event_choice_popup_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
-	rourke_call_scrim.visible = summons
-	_set_control_font_size(event_choice_popup_title_label, 26 if showdown else VisualStyle.TYPE_HEADING)
-	_set_control_font_size(event_choice_popup_summary_label, 16 if showdown else 12)
-	event_choice_popup_summary_label.max_lines_visible = -1 if showdown else EVENT_CHOICE_SUMMARY_MAX_LINES
-	event_choice_popup_summary_label.clip_text = not showdown
-	event_choice_popup_scroll.follow_focus = showdown
-	event_choice_popup_summary_label.custom_minimum_size.y = 66.0 if showdown else EVENT_CHOICE_SUMMARY_MIN_HEIGHT
-	event_choice_popup_overlay.visible = true
-	_request_crystal_ball_refresh()
-	event_choice_popup_overlay.move_to_front()
-	if summons:
-		_focus_first_event_choice()
-	coach_guidance.sync_coach_focus_visibility()
-	_position_event_choice_popup()
-	call_deferred("_position_event_choice_popup")
-	call_deferred("_focus_first_event_choice")
-
-
 func _event_choice_focus_controls() -> Array[Control]:
-	var controls: Array[Control] = []
-	if event_choice_popup_choices_list == null:
-		return controls
-	for node in event_choice_popup_choices_list.find_children("*", "Control", true, false):
-		var control := node as Control
-		if control == null or not control.is_visible_in_tree() or control.focus_mode == Control.FOCUS_NONE:
-			continue
-		if control is BaseButton and (control as BaseButton).disabled:
-			continue
-		controls.append(control)
-	return controls
+	return popup_choices.event_choice_focus_controls()
 
 
 func _focus_first_event_choice() -> void:
-	if not _event_choice_popup_is_visible():
-		return
-	var controls := _event_choice_focus_controls()
-	if controls.is_empty():
-		return
-	var preferred: Control = null
-	for control in controls:
-		if str(control.get_meta("choice_id", "")) == pending_event_choice_popup_focus_choice_id:
-			preferred = control
-			break
-	(preferred if preferred != null else controls[0]).grab_focus()
-
-
-func _trap_event_choice_popup_focus(event: InputEvent) -> bool:
-	var forward := event.is_action_pressed("ui_focus_next")
-	var backward := event.is_action_pressed("ui_focus_prev")
-	if str(pending_event_choice_popup_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID:
-		forward = forward or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down")
-		backward = backward or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up")
-	if not forward and not backward:
-		return false
-	var controls := _event_choice_focus_controls()
-	if controls.is_empty():
-		return true
-	var current := get_viewport().gui_get_focus_owner()
-	var index := controls.find(current)
-	var direction := -1 if backward else 1
-	controls[posmod(index + direction, controls.size())].grab_focus()
-	return true
+	popup_choices.focus_first_event_choice()
 
 
 func _route_topmost_modal_cancel() -> bool:
-	if _crt_practice_active() and current_screen == SCREEN_CRT:
-		close_game_test_menu()
-		return true
-	if _web_manual_save_pending:
-		return true
-	if _hud_details_is_visible():
-		structured_hud.close_details()
-		return true
-	if _event_choice_popup_is_visible():
-		if _rourke_call_notice_visible():
-			_focus_first_event_choice()
-			return true
-		if bool(pending_event_choice_popup_snapshot.get("dismissible", false)):
-			if str(pending_event_choice_popup_snapshot.get("popup_type", "")) == "interactable_event":
-				_dismiss_interactable_event_popup()
-			else:
-				_hide_event_choice_popup()
-		return true
-	if settings_overlay != null and settings_overlay.visible:
-		close_settings_menu()
-		return true
-	if current_screen == SCREEN_START and main_menu_background != null:
-		if main_menu_background.close_pool_practice() or main_menu_background.close_room_focus():
-			return true
-	if _meta_item_interaction_is_visible():
-		close_meta_item_interaction()
-		return true
-	if _run_inventory_popup_is_visible():
-		close_run_inventory()
-		return true
-	if _run_journal_popup_is_visible():
-		close_run_journal()
-		return true
-	if _world_map_overlay_is_visible():
-		close_world_map()
-		return true
-	if _run_menu_is_visible():
-		close_run_menu()
-		return true
-	if environment_canvas != null and environment_canvas.close_bar_pool():
-		return true
-	if ticket_desk != null and ticket_desk.sal_machine != null and ticket_desk.sal_machine.visible:
-		ticket_desk.sal_machine.close_counter()
-		return true
-	if run_state != null and ticket_desk != null and ticket_desk.table_open():
-		var offer := run_state.pending_talk_event("vince_swap_offer")
-		if offer.is_empty(): ticket_desk.step_back()
-		elif talk_dock.visible and talk_dock.option.get("id","")=="vince_swap_offer": ticket_desk.resolve_haggle(offer,"leave")
-		else: return false
-		return true
-	if current_screen == SCREEN_START and run_config_panel != null and run_config_panel.is_visible_in_tree():
-		if content_group_panel != null and content_group_panel.visible:
-			close_content_group_config()
-			content_group_config_button.grab_focus()
-		elif challenge_panel != null and challenge_panel.visible:
-			close_challenge_selection()
-			challenge_select_button.grab_focus()
-		else:
-			close_run_configuration()
-		return true
-	return false
+	return popup_choices.route_topmost_modal_cancel()
 
 
 func _on_event_choice_popup_overlay_gui_input(event: InputEvent) -> void:
-	if _rourke_call_notice_visible() and event.is_pressed():
-		_focus_first_event_choice()
-	if event is InputEventMouseButton:
-		var mouse_event := event as InputEventMouseButton
-		if mouse_event.button_index == MOUSE_BUTTON_LEFT and not mouse_event.pressed:
-			_defer_event_choice_popup_button_press_recovery()
-	elif event is InputEventScreenTouch and not (event as InputEventScreenTouch).pressed:
-		_defer_event_choice_popup_button_press_recovery()
+	popup_choices.on_event_choice_popup_overlay_gui_input(event)
 
 
 func _finish_event_choice_popup_button_press() -> bool:
-	if event_choice_popup_pressed_button == null or not event_choice_popup_pressed_callback.is_valid():
-		return false
-	var button := event_choice_popup_pressed_button
-	var callback := event_choice_popup_pressed_callback
-	var press_position := event_choice_popup_press_position
-	var activation_serial := event_choice_popup_press_activation_serial
-	_clear_event_choice_popup_button_press()
-	if event_choice_popup_activation_serial != activation_serial:
-		return false
-	if not _event_choice_popup_is_visible() or not is_instance_valid(button) or button.disabled or not button.is_visible_in_tree():
-		return false
-	var release_position := get_viewport().get_mouse_position() if get_viewport() != null else press_position
-	if press_position.distance_to(release_position) > 10.0:
-		return false
-	event_choice_popup_activation_serial += 1
-	callback.call()
-	return true
-
-
-func _clear_event_choice_popup_button_press() -> void:
-	event_choice_popup_pressed_button = null
-	event_choice_popup_pressed_callback = Callable()
-	event_choice_popup_press_position = Vector2.ZERO
-	event_choice_popup_press_activation_serial = event_choice_popup_activation_serial
+	return popup_choices.finish_event_choice_popup_button_press()
 
 
 func _clear_pending_wager_confirmation() -> void:
@@ -15493,67 +11795,7 @@ func _clear_pending_wager_confirmation() -> void:
 
 
 func debug_soak_snapshot() -> Dictionary:
-	var environment_debug: Dictionary = {}
-	if environment_canvas != null and environment_canvas.has_method("debug_soak_snapshot"):
-		environment_debug = environment_canvas.call("debug_soak_snapshot") as Dictionary
-	var game_surface_debug: Dictionary = {}
-	if game_surface_canvas != null and game_surface_canvas.has_method("debug_soak_snapshot"):
-		game_surface_debug = game_surface_canvas.call("debug_soak_snapshot") as Dictionary
-	var music_debug: Dictionary = {}
-	if procedural_music_player != null and procedural_music_player.has_method("debug_soak_snapshot"):
-		music_debug = procedural_music_player.call("debug_soak_snapshot") as Dictionary
-	var sfx_debug: Dictionary = {}
-	if environment_sfx_player != null and environment_sfx_player.has_method("debug_soak_snapshot"):
-		sfx_debug = environment_sfx_player.call("debug_soak_snapshot") as Dictionary
-	var library_debug: Dictionary = {}
-	if library != null and library.has_method("debug_soak_snapshot"):
-		library_debug = library.call("debug_soak_snapshot") as Dictionary
-	return {
-		"screen": current_screen,
-		"game_module_cache_size": game_module_cache.size(),
-		"run_item_icon_texture_cache_size": run_item_icon_texture_cache.size(),
-		"travel_target_ids_cache_size": travel_target_ids_cache.size(),
-		"travel_choice_cache_size": travel_choice_cache.size(),
-		"world_route_cache_size": world_route_cache.size(),
-		"world_map_snapshot_cache_size": world_map_snapshot_cache.size(),
-		"world_map_button_count": world_map_button_ids.size(),
-		"world_map_badge_slot_child_count": world_map_badge_slot.get_child_count() if world_map_badge_slot != null else 0,
-		"world_map_badge_slot_visible": world_map_badge_slot.visible if world_map_badge_slot != null else false,
-		"world_map_detail_badges_key": world_map_detail_badges_key,
-		"event_choice_popup_child_count": event_choice_popup_choices_list.get_child_count() if event_choice_popup_choices_list != null else 0,
-		"conclusion_animation_child_count": conclusion_animation_overlay.get_child_count() if conclusion_animation_overlay != null else 0,
-		"conclusion_animation_tween_count": conclusion_animation_tweens.size(),
-		"inventory_child_count": run_inventory_screen.rendered_item_child_count() if run_inventory_screen != null else 0,
-		"journal_child_count": run_journal_list.get_child_count() if run_journal_list != null else 0,
-		"environment_canvas": environment_debug,
-		"game_surface_canvas": game_surface_debug,
-		"procedural_music": music_debug,
-		"environment_sfx": sfx_debug,
-		"content_library": library_debug,
-		"signal_connection_counts": {
-			"foundation_main": _debug_signal_connection_count(self),
-			"environment_canvas": _debug_signal_connection_count(environment_canvas),
-			"game_surface_canvas": _debug_signal_connection_count(game_surface_canvas),
-			"procedural_music_player": _debug_signal_connection_count(procedural_music_player),
-			"environment_sfx_player": _debug_signal_connection_count(environment_sfx_player),
-			"world_map_nodes_layer": _debug_signal_connection_count(world_map_nodes_layer),
-		},
-	}
-
-
-func _debug_signal_connection_count(object: Object) -> int:
-	if object == null:
-		return 0
-	var total := 0
-	for signal_value in object.get_signal_list():
-		if typeof(signal_value) != TYPE_DICTIONARY:
-			continue
-		var signal_data: Dictionary = signal_value
-		var signal_name := StringName(str(signal_data.get("name", "")))
-		if String(signal_name).is_empty():
-			continue
-		total += object.get_signal_connection_list(signal_name).size()
-	return total
+	return view_snapshots.debug_soak_snapshot()
 
 
 func current_environment_view_snapshot() -> Dictionary:
@@ -15582,43 +11824,7 @@ func current_run_report_snapshot() -> Dictionary:
 
 
 func current_screen_snapshot() -> Dictionary:
-	var map_detail_badges: Array = world_map_overlay_controller.detail_badges() if world_map_overlay_controller != null else []
-	var environment: Dictionary = run_state.current_environment if run_state != null else {}
-	return {
-		"screen": current_screen,
-		"selected_category": selected_action_category,
-		"has_run": run_state != null,
-		"start_menu": current_start_menu_snapshot(),
-		"has_game": current_game != null,
-		"run_menu_visible": _run_menu_is_visible(),
-		"run_menu": current_run_menu_snapshot(),
-		"run_journal_visible": _run_journal_popup_is_visible(),
-		"talk_dock": current_talk_dock_snapshot(),
-		"item_found_popup": current_item_found_popup_snapshot(),
-		"coach": current_coach_snapshot(),
-		"overlay_state": current_overlay_state_snapshot(),
-		"run_report": current_run_report_snapshot() if run_state != null and run_state.is_terminal() else {},
-		"travel_transition_active": travel_transition_active,
-		"travel_presentation_active": travel_presentation_active,
-		"travel_transition_target_id": travel_transition_target_id,
-		"travel_transition_target_label": travel_transition_target_label,
-		"travel_presentation": current_travel_presentation_snapshot(),
-		"world_map_overlay_visible": world_map_overlay != null and world_map_overlay.visible,
-		"world_map_title_text": world_map_title_label.text if world_map_title_label != null else "",
-		"selected_world_map_node_id": selected_world_map_node_id,
-		"world_map_detail_text": world_map_detail_popup.summary_text() if world_map_detail_popup != null else "",
-		"world_map_detail_popup_visible": world_map_detail_popup != null and world_map_detail_popup.visible,
-		"world_map_detail_popup_rect": _rect_to_dict(world_map_detail_popup.get_global_rect()) if world_map_detail_popup != null and world_map_detail_popup.visible else {},
-		"world_map_holder_rect": _rect_to_dict(world_map_holder.get_global_rect()) if world_map_holder != null else {},
-		"world_map_detail_badge_count": map_detail_badges.size() if world_map_badge_slot != null and world_map_badge_slot.visible else 0,
-		"world_map_detail_badges": map_detail_badges,
-		"world_map_confirm_enabled": world_map_confirm_button != null and not world_map_confirm_button.disabled,
-		"world_map": _world_map_snapshot() if run_state != null else {},
-		"conclusion_animation": current_conclusion_animation_snapshot(),
-		"accessibility": current_accessibility_snapshot(),
-		"scenario_layout_audit": JsonCoerceScript._copy_dict(environment.get("scenario_layout_audit", {})),
-		"scenario_layout_authority_digest": str(environment.get("scenario_layout_authority_digest", "")),
-	}
+	return view_snapshots.current_screen_snapshot()
 
 
 func current_coach_snapshot() -> Dictionary:
@@ -15626,114 +11832,23 @@ func current_coach_snapshot() -> Dictionary:
 
 
 func current_start_menu_snapshot() -> Dictionary:
-	var snapshot := {
-		"seed_text": seed_input.text if seed_input != null else "",
-		"content_groups": _content_group_option_snapshot(),
-		"selected_content_groups": _selected_content_groups_for_new_run(),
-		"content_group_status": content_group_status_label.text if content_group_status_label != null else "",
-		"home_types": _home_type_options(),
-		"selected_home_type_id": _normalize_home_type_id(selected_home_type_id),
-		"content_group_config_visible": content_group_panel.visible if content_group_panel != null else false,
-		"challenges": _challenge_option_snapshot(),
-		"selected_challenge_id": selected_challenge_id,
-		"challenge_status": challenge_status_label.text if challenge_status_label != null else "",
-		"challenge_config_visible": challenge_panel.visible if challenge_panel != null else false,
-		"run_config_visible": run_config_panel.visible if run_config_panel != null else false,
-		"background_environment_id": MainMenuRoomScript.ENVIRONMENT_ID if main_menu_background != null else "",
-		"primary_action_text": new_run_button.text if new_run_button != null else "",
-		"logo_loaded": main_menu_logo != null and main_menu_logo.texture != null,
-		"release_version_text": release_version_label.text if release_version_label != null else "",
-		"career_stats": career_stats_screen.current_snapshot() if career_stats_screen != null else {"visible": false},
-		"menu_panel_size": main_menu_panel.size if main_menu_panel != null else Vector2.ZERO,
-	}
-	if main_menu_panel != null:
-		snapshot["menu_panel_rect"] = _rect_to_dict(main_menu_panel.get_global_rect())
-	if start_menu_stack != null and start_menu_stack.visible:
-		snapshot["start_menu_stack_rect"] = _rect_to_dict(start_menu_stack.get_global_rect())
-	if start_menu_intro != null and start_menu_intro.visible:
-		snapshot["start_menu_intro_rect"] = _rect_to_dict(start_menu_intro.get_global_rect())
-	if start_menu_controls != null and start_menu_controls.visible:
-		snapshot["start_menu_controls_rect"] = _rect_to_dict(start_menu_controls.get_global_rect())
-	return snapshot
+	return view_snapshots.current_start_menu_snapshot()
 
 
 func current_accessibility_snapshot() -> Dictionary:
-	if user_settings == null:
-		return {
-			"high_contrast": false,
-			"reduce_motion": false,
-			"audio_calm": false,
-			"visual_style": VisualStyle.accessibility_snapshot(),
-			"haptics_supported": false,
-			"haptics_cut_reason": UserSettingsScript.HAPTICS_CUT_REASON,
-		}
-	var settings_snapshot := user_settings.accessibility_snapshot()
-	settings_snapshot["small_screen"] = SmallScreenPolicyScript.snapshot(_small_screen_enabled())
-	settings_snapshot["effective_font_scale"] = _accessibility_font_scale()
-	settings_snapshot["control_scale"] = _accessibility_control_scale()
-	settings_snapshot["showdown_motion_enabled"] = not user_settings.reduce_motion
-	settings_snapshot["terminal_motion_enabled"] = not user_settings.reduce_motion
-	settings_snapshot["visual_style"] = VisualStyle.accessibility_snapshot()
-	if settings_menu != null:
-		settings_snapshot["settings_menu"] = settings_menu.current_settings_snapshot()
-	return settings_snapshot
+	return view_snapshots.current_accessibility_snapshot()
 
 
 func current_event_choice_popup_snapshot() -> Dictionary:
-	var snapshot := pending_event_choice_popup_snapshot.duplicate(true)
-	snapshot["visible"] = _event_choice_popup_is_visible()
-	var choice_ids: Array = []
-	for choice_value in JsonCoerceScript._copy_array(snapshot.get("choices", [])):
-		if typeof(choice_value) != TYPE_DICTIONARY:
-			continue
-		var choice_id := str((choice_value as Dictionary).get("id", "")).strip_edges()
-		if not choice_id.is_empty():
-			choice_ids.append(choice_id)
-	snapshot["choice_ids"] = choice_ids
-	if not snapshot.has("blocking"):
-		snapshot["blocking"] = _event_choice_popup_is_visible()
-	if _event_choice_popup_is_visible():
-		_position_event_choice_popup()
-		snapshot["anchor"] = "screen_center"
-		snapshot["interaction_kind"] = str(snapshot.get("interaction_kind", "blocking_decision"))
-		snapshot["dismissible"] = bool(snapshot.get("dismissible", false))
-		if event_choice_popup_panel != null:
-			snapshot["popup_rect"] = _rect_to_dict(event_choice_popup_panel.get_global_rect())
-		if event_choice_popup_overlay != null:
-			snapshot["screen_rect"] = _rect_to_dict(event_choice_popup_overlay.get_global_rect())
-		if environment_canvas != null:
-			snapshot["environment_rect"] = _rect_to_dict(environment_canvas.get_global_rect())
-	return snapshot
+	return view_snapshots.current_event_choice_popup_snapshot()
 
 
 func current_talk_dock_snapshot() -> Dictionary:
-	if talk_dock == null:
-		return {"visible": false}
-	_refresh_talk_dock()
-	var snapshot: Dictionary = talk_dock.current_snapshot()
-	if snapshot.has("panel_rect") and typeof(snapshot.get("panel_rect")) == TYPE_RECT2:
-		snapshot["panel_rect"] = _rect_to_dict(snapshot.get("panel_rect"))
-	if snapshot.has("portrait_rect") and typeof(snapshot.get("portrait_rect")) == TYPE_RECT2:
-		snapshot["portrait_rect"] = _rect_to_dict(snapshot.get("portrait_rect"))
-	if snapshot.has("screen_rect") and typeof(snapshot.get("screen_rect")) == TYPE_RECT2:
-		snapshot["screen_rect"] = _rect_to_dict(snapshot.get("screen_rect"))
-	if environment_canvas != null:
-		snapshot["environment_rect"] = _rect_to_dict(environment_canvas.get_global_rect())
-	if game_surface_canvas != null:
-		snapshot["game_surface_rect"] = _rect_to_dict(game_surface_canvas.get_global_rect())
-	return snapshot
+	return view_snapshots.current_talk_dock_snapshot()
 
 
 func current_item_found_popup_snapshot() -> Dictionary:
-	if item_found_popup == null:
-		return {"visible": false}
-	var snapshot: Dictionary = item_found_popup.current_snapshot()
-	snapshot["replaces_talk_portrait"] = item_found_talk_dock_suspended
-	if snapshot.has("panel_rect") and typeof(snapshot.get("panel_rect")) == TYPE_RECT2:
-		snapshot["panel_rect"] = _rect_to_dict(snapshot.get("panel_rect"))
-	if snapshot.has("screen_rect") and typeof(snapshot.get("screen_rect")) == TYPE_RECT2:
-		snapshot["screen_rect"] = _rect_to_dict(snapshot.get("screen_rect"))
-	return snapshot
+	return view_snapshots.current_item_found_popup_snapshot()
 
 
 func current_conclusion_animation_snapshot() -> Dictionary:
@@ -15745,114 +11860,23 @@ func current_conclusion_animation_snapshot() -> Dictionary:
 
 
 func current_environment_result_feedback_snapshot() -> Dictionary:
-	_refresh_environment_result_feedback()
-	var snapshot := _environment_result_feedback_view()
-	if environment_result_panel != null:
-		snapshot["visible"] = environment_result_panel.visible
-		if environment_result_panel.visible:
-			snapshot["popup_rect"] = _rect_to_dict(environment_result_panel.get_global_rect())
-	if visual_panel_container != null:
-		snapshot["panel_rect"] = _rect_to_dict(visual_panel_container.get_global_rect())
-	var surface_rect := _active_play_surface_global_rect()
-	if surface_rect.size != Vector2.ZERO:
-		snapshot["surface_rect"] = _rect_to_dict(surface_rect)
-		snapshot["environment_rect"] = _rect_to_dict(surface_rect)
-	return snapshot
+	return view_snapshots.current_environment_result_feedback_snapshot()
 
 
 func current_run_inventory_snapshot() -> Dictionary:
-	if RunInventoryViewModelScript == null:
-		return {
-			"available": false,
-			"loading": run_ui_build_failure_reason.is_empty(),
-			"visible": false,
-			"mode": run_inventory_popup_mode,
-			"items": [],
-			"grid": true,
-			"selected_item_id": selected_run_inventory_item_id,
-			"selected_item_source": selected_run_inventory_item_source,
-			"selected_item": {},
-			"container_id": run_inventory_context_container_id,
-			"containers": [],
-			"selected_key": "",
-			"active_container_key": "",
-			"merchant_available": false,
-			"shop_description": "",
-		}
-	var popup_model := _run_inventory_popup_model(run_inventory_popup_mode, run_inventory_context_container_id)
-	var popup_items: Array = popup_model.get("items", []) if typeof(popup_model.get("items", [])) == TYPE_ARRAY else []
-	var selected_item := _selected_inventory_popup_item(popup_items)
-	var snapshot := {
-		"available": true,
-		"loading": false,
-		"visible": _run_inventory_popup_is_visible(),
-		"mode": run_inventory_popup_mode,
-		"items": popup_items,
-		"grid": true,
-		"selected_item_id": selected_run_inventory_item_id,
-		"selected_item_source": selected_run_inventory_item_source,
-		"selected_item": selected_item,
-		"container_id": run_inventory_context_container_id,
-		"containers": JsonCoerceScript._copy_array(popup_model.get("containers", [])),
-		"selected_key": str(popup_model.get("selected_key", "")),
-		"active_container_key": str(popup_model.get("active_container_key", "")),
-		"merchant_available": _shopkeeper_available() if run_state != null else false,
-		"shop_description": _shop_description() if run_state != null else "",
-	}
-	if _run_inventory_popup_is_visible():
-		_position_run_inventory_popup()
-		snapshot["anchor"] = "screen_center"
-		snapshot["interaction_kind"] = _run_inventory_interaction_kind(run_inventory_popup_mode)
-		if run_inventory_screen != null:
-			var layout_rects: Dictionary = run_inventory_screen.layout_rects()
-			snapshot["spatial"] = JsonCoerceScript._copy_dict(layout_rects.get("spatial", {}))
-			snapshot["popup_rect"] = _rect_to_dict(_rect_from_dict(layout_rects.get("popup_rect", Rect2())))
-			snapshot["grid_rect"] = _rect_to_dict(_rect_from_dict(layout_rects.get("grid_rect", Rect2())))
-			snapshot["detail_rect"] = _rect_to_dict(_rect_from_dict(layout_rects.get("detail_rect", Rect2())))
-			snapshot["screen_rect"] = _rect_to_dict(_rect_from_dict(layout_rects.get("screen_rect", Rect2())))
-		if environment_canvas != null:
-			snapshot["environment_rect"] = _rect_to_dict(environment_canvas.get_global_rect())
-	return snapshot
+	return view_snapshots.current_run_inventory_snapshot()
 
 
 func current_run_status_hud_snapshot() -> Dictionary:
 	if run_state == null:
 		return {}
-	var snapshot := _run_status_hud_model()
+	var snapshot := status_hud.run_status_hud_model()
 	snapshot["presentation"] = structured_hud.current_snapshot() if structured_hud != null else {}
 	return snapshot
 
 
 func current_spatial_interaction_snapshot(include_objects: bool = true) -> Dictionary:
-	if EnvironmentInteractionViewModelScript == null or EnvironmentInteractionControllerScript == null:
-		return {
-			"available": false,
-			"loading": run_ui_build_failure_reason.is_empty(),
-			"hover_target_id": hover_target_id,
-			"focus_target_id": focus_target_id,
-			"selected_object_id": selected_object_id,
-			"camera_focus_rect": _builtin_rect_to_dict(camera_focus_rect),
-			"camera_focus_point": {"x": camera_focus_point.x, "y": camera_focus_point.y},
-			"current_context_mode": current_context_mode,
-			"selected_stake": selected_stake,
-			"selected_action_id": selected_action_id,
-			"objects": [],
-			"grand_casino_staffing": {},
-		}
-	return {
-		"available": true,
-		"loading": false,
-		"hover_target_id": hover_target_id,
-		"focus_target_id": focus_target_id,
-		"selected_object_id": selected_object_id,
-		"camera_focus_rect": _rect_to_dict(camera_focus_rect),
-		"camera_focus_point": _vector2_to_dict(camera_focus_point),
-		"current_context_mode": current_context_mode,
-		"selected_stake": _current_selected_stake() if run_state != null else selected_stake,
-		"selected_action_id": selected_action_id,
-		"objects": _interactable_object_view_list() if include_objects else [],
-		"grand_casino_staffing": run_state.grand_casino_staffing_snapshot(run_state.current_environment) if include_objects and run_state != null else {},
-	}
+	return view_snapshots.current_spatial_interaction_snapshot(include_objects)
 
 
 func current_solver_selection() -> Dictionary:
@@ -15897,7 +11921,7 @@ func focus_interactable_object_from_view(object_data: Dictionary) -> bool:
 func _focus_interactable_object_with_data(object_id: String, object_data: Dictionary, refresh_stale_canvas: bool = true) -> bool:
 	if object_data.is_empty() or str(object_data.get("object_id", "")) != object_id:
 		return false
-	if _rourke_call_captures_room_input():
+	if input_policy.rourke_call_captures_room_input():
 		return false
 	selected_object_id = object_id
 	focus_target_id = object_id
@@ -15922,7 +11946,7 @@ func _acknowledge_interactable_object_focus(object_id: String) -> void:
 	if coach_overlay != null and coach_overlay.notify_action(coach_action_id):
 		coach_guidance.consume_recorded_tutorial_action(coach_action_id)
 	if coach_overlay != null and run_state != null and not run_state.is_tutorial_run():
-		coach_guidance.defer_coach_boundary_refresh()
+		coach_guidance.defer_boundary_refresh()
 	coach_guidance.sync_talk_dock_coach_avoid_rect()
 
 
@@ -15932,11 +11956,11 @@ func activate_interactable_object(object_id: String, from_room_input: bool = fal
 	if object_id.begins_with("event_response:"):
 		return _activate_event_response_action(object_id)
 	var presentation_only := object_id.begins_with("event:") or (from_room_input and object_id.begins_with("game:"))
-	var caller_rollback := ui_recovery.foundation_coach_attention_boundary_snapshot() if presentation_only else ui_recovery.foundation_lifecycle_snapshot()
-	ui_recovery.protect_foundation_coach_attention(caller_rollback)
+	var caller_rollback := ui_recovery.coach_boundary_snapshot() if presentation_only else ui_recovery.capture()
+	ui_recovery.protect_coach_attention(caller_rollback)
 	var action_ok := _activate_interactable_object_with_lifecycle_snapshot(object_id, caller_rollback, from_room_input)
 	if not action_ok or (_player_map_travel_thread == null and not _player_map_travel_staged):
-		ui_recovery.commit_foundation_coach_attention(caller_rollback)
+		ui_recovery.commit_coach_attention(caller_rollback)
 	return action_ok
 
 
@@ -16099,7 +12123,7 @@ func _character_offer_route_preview(offer: Dictionary) -> Dictionary:
 
 
 func _review_character_offer(offer_id: String) -> bool:
-	if run_state == null or _guard_player_input_route(false, "character_offer:%s" % offer_id):
+	if run_state == null or input_policy.guard_player_input_route(false, "character_offer:%s" % offer_id):
 		return false
 	var offer := CharacterOfferModelScript.view(run_state, library, offer_id)
 	if offer.is_empty():
@@ -16135,16 +12159,16 @@ func _review_character_offer(offer_id: String) -> bool:
 		event_choice_popup_title_label.text = str(offer.get("label", "Offer"))
 	if event_choice_popup_summary_label != null:
 		event_choice_popup_summary_label.text = dialogue
-	_clear_event_choice_popup_choices()
+	popup_choices.clear_event_choice_popup_choices()
 	_add_wager_confirmation_card(str(offer.get("accept_label", "Accept")), summary, "", Callable(self, "_resolve_character_offer_response").bind(offer_id, token, true), true, [], "", "accept", true)
 	_add_wager_confirmation_card(str(offer.get("decline_label", "No, thanks")), "No cost, time, or penalty.", "", Callable(self, "_resolve_character_offer_response").bind(offer_id, token, false), false)
-	_present_event_choice_popup()
+	popup_choices.present_event_choice_popup()
 	_autosave_foundation_run("Offer saved.")
 	return true
 
 
 func _character_offer_response_error(message: String) -> Dictionary:
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	_show_message(message)
 	_refresh()
 	return {"ok": false, "errors": [message], "messages": [message]}
@@ -16169,7 +12193,7 @@ func _resolve_character_offer_response(offer_id: String, token: Dictionary, acce
 			var displayed_preview := JsonCoerceScript._copy_dict(pending_event_choice_popup_snapshot.get("route_preview", {}))
 			if displayed_preview != preview:
 				return _character_offer_response_error("The ride details have changed. Review the current offer before choosing.")
-		var rollback := ui_recovery.foundation_lifecycle_snapshot()
+		var rollback := ui_recovery.capture()
 		var claimed := CharacterOfferModelScript.claim(run_state, library, offer_id, token)
 		if not bool(claimed.get("ok", false)):
 			return _character_offer_response_error("That offer is no longer available.")
@@ -16188,7 +12212,7 @@ func _resolve_character_offer_response(offer_id: String, token: Dictionary, acce
 				or (home_ride and not _character_offer_home_matches(run_state, destination_id)) \
 				or not bool(route_status.get("available", false)) or bool(route_status.get("hidden", false)) \
 				or _travel_clock_minutes_for_route(route) != int(preview.get("travel_minutes", 0)):
-			ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
+			ui_recovery.restore(rollback)
 			return _character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
 		var choice := {
 			"id": destination_id, "label": destination_name, "route": route,
@@ -16209,7 +12233,7 @@ func _resolve_character_offer_response(offer_id: String, token: Dictionary, acce
 			token = token.duplicate()
 			token["crystal_reading_text"] = str(crystal_ball_service.refresh_now().get("teller", ""))
 	var result := CharacterOfferModelScript.resolve(run_state, library, offer_id, token, accept)
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	var messages := JsonCoerceScript._copy_array(result.get("messages", []))
 	var errors := JsonCoerceScript._copy_array(result.get("errors", []))
 	var response := str(result.get("message", " ".join(messages if not messages.is_empty() else errors)))
@@ -16276,7 +12300,7 @@ func _activate_attached_room_action(target_object_id: String, action_key: String
 			return _review_character_offer(source_id)
 		CONTEXT_MODE_DIALOGUE:
 			var dialogue_action_id := str(record.get("object_id", "dialogue:%s" % source_id)).strip_edges()
-			if _guard_player_input_route(false, dialogue_action_id):
+			if input_policy.guard_player_input_route(false, dialogue_action_id):
 				return false
 			return start_dialogue(source_id, record, true)
 		CONTEXT_MODE_GAME:
@@ -16327,16 +12351,16 @@ func _attached_pawn_lender_id(object_data: Dictionary) -> String:
 
 func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, caller_rollback: Dictionary, from_room_input: bool = false) -> bool:
 	var visible_event_response := object_id.begins_with("event_response:") and _event_choice_popup_is_visible()
-	if not visible_event_response and _guard_player_input_route(false, object_id):
+	if not visible_event_response and input_policy.guard_player_input_route(false, object_id):
 		return false
 	if object_id == "travel:leave" and _is_environment_test_session():
 		focus_interactable_object(object_id)
-		open_environment_test_menu()
+		room_workshop.open_environment_test_menu()
 		return true
 	if _is_meta_session():
 		var meta_action_ok := _activate_meta_interactable_object(object_id)
 		if not meta_action_ok and object_id == "travel:leave":
-			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore(caller_rollback)
 		return meta_action_ok
 	if object_id.begins_with("scenario_action:"):
 		return _activate_scenario_action_token(object_id)
@@ -16346,7 +12370,7 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 			if not bool(direct_room_exit.get("enabled", true)):
 				_show_message(str(direct_room_exit.get("disabled_reason", "That door is not available right now.")))
 				_refresh()
-				ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+				ui_recovery.restore(caller_rollback)
 				return false
 			focus_interactable_object(object_id)
 			var direct_exit_result := _travel_to_with_lifecycle_snapshot(str(direct_room_exit.get("id", "")), str(direct_room_exit.get("label", "Lobby")), direct_room_exit, true, caller_rollback)
@@ -16359,25 +12383,25 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 				current_context_mode = CONTEXT_MODE_TRAVEL
 				var map_opened := open_world_map()
 				if not map_opened:
-					ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+					ui_recovery.restore(caller_rollback)
 				return map_opened
-			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore(caller_rollback)
 			return false
 		if not bool(leave_object.get("enabled", true)):
 			var leave_disabled_reason := str(leave_object.get("disabled_reason", "Not available right now."))
 			_show_message(leave_disabled_reason)
 			_refresh()
-			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore(caller_rollback)
 			return false
 		focus_interactable_object(object_id)
 		var map_opened := open_world_map()
 		if not map_opened:
-			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore(caller_rollback)
 		return map_opened
 	if object_id.begins_with("event_response:"):
 		var event_action_ok := _activate_event_response_action(object_id, caller_rollback)
 		if not event_action_ok:
-			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore(caller_rollback)
 		return event_action_ok
 	if object_id.begins_with("cage_atm_action:"):
 		return _activate_cage_atm_action(object_id)
@@ -16431,10 +12455,10 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 		CONTEXT_MODE_CASINO_FIXTURE:
 			var fixture_ok := _inspect_casino_fixture(object_data)
 			if not fixture_ok and str(object_data.get("source_id", "")).strip_edges() == "cage":
-				ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+				ui_recovery.restore(caller_rollback)
 			return fixture_ok
 		CONTEXT_MODE_NUMBERS:
-			return numbers_desk.open_numbers_surface(source_id)
+			return _open_numbers_surface(source_id)
 		CONTEXT_MODE_DELIVERY:
 			if str(object_data.get("confirm_action_id", "")) == "delivery_physical_action":
 				return _activate_delivery_physical_action(source_id)
@@ -16458,7 +12482,7 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 					if not bool(direct_room_exit.get("enabled", true)):
 						_show_message(str(direct_room_exit.get("disabled_reason", "That door is not available right now.")))
 						_refresh()
-						ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+						ui_recovery.restore(caller_rollback)
 						return false
 					var direct_exit_result := _travel_to_with_lifecycle_snapshot(
 						str(direct_room_exit.get("id", "")), str(direct_room_exit.get("label", "Lobby")),
@@ -16466,11 +12490,11 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 					return bool(direct_exit_result.get("ok", false))
 				var map_opened := open_world_map()
 				if not map_opened:
-					ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+					ui_recovery.restore(caller_rollback)
 				return map_opened
 			if select_travel_option(source_id):
 				return confirm_selected_travel(not from_room_input, caller_rollback)
-			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore(caller_rollback)
 			return false
 		CONTEXT_MODE_SERVICE:
 			if select_service_hook(source_id):
@@ -16569,7 +12593,7 @@ func _activate_scenario_action(owner_namespace: String, stable_object_id: String
 func _activate_scenario_sequence_action(object_data: Dictionary, action: Dictionary) -> bool:
 	if run_state == null:
 		return false
-	if _guard_player_input_route():
+	if input_policy.guard_player_input_route():
 		return false
 	if scenario_sequence_action_pending:
 		return false
@@ -16815,7 +12839,7 @@ func _consume_scenario_transitions() -> String:
 			if str(transition.get("op", "")) == "music":
 				game_audio.on_game_surface_music_cue(cue_id, {"source": "scenario", "transition": transition})
 			else:
-				game_audio.play_environment_audio_cue(cue_id, -1.0, "scenario_transition", transition)
+				game_audio.play_environment_cue(cue_id, -1.0, "scenario_transition", transition)
 		var message := str(transition.get("message", "")).strip_edges()
 		if not message.is_empty() and not messages.has(message):
 			messages.append(message)
@@ -16919,7 +12943,7 @@ func _enter_environment_layer(layer_id: String) -> bool:
 func _inspect_casino_fixture(object_data: Dictionary) -> bool:
 	var fixture_id := str(object_data.get("source_id", "")).strip_edges()
 	if fixture_id == "cage":
-		var caller_rollback := ui_recovery.foundation_lifecycle_snapshot()
+		var caller_rollback := ui_recovery.capture()
 		if run_state != null and str(run_state.current_environment.get("archetype_id", "")) == RunState.GRAND_CASINO_ARCHETYPE_ID:
 			var cage_choice := _travel_choice(RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)
 			if not cage_choice.is_empty() and select_travel_option(RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID):
@@ -16932,7 +12956,7 @@ func _inspect_casino_fixture(object_data: Dictionary) -> bool:
 				)
 				var travel_ok := bool(cage_travel.get("ok", false))
 				return travel_ok
-			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore(caller_rollback)
 		return _start_linda_cage_services(object_data)
 	if fixture_id == "cage_counter":
 		return _start_linda_cage_services(object_data)
@@ -17296,7 +13320,7 @@ func _activate_event_response_action(action_object_id: String, lifecycle_rollbac
 	var live_choice := _event_choice(event_option, choice_id)
 	if bool(live_choice.get("dismissal", false)):
 		if _event_choice_popup_is_visible():
-			if not _event_choice_popup_allows_event_resolution(event_id) \
+			if not input_policy.event_choice_popup_allows_event_resolution(event_id) \
 					or str(pending_event_choice_popup_snapshot.get("popup_type", "")) != "interactable_event":
 				return false
 			_dismiss_interactable_event_popup()
@@ -17333,7 +13357,7 @@ func _can_stage_room_event_response(event_id: String) -> bool:
 		return false
 	if _event_choice_popup_is_visible():
 		return current_screen in [SCREEN_ENVIRONMENT, SCREEN_EVENT, SCREEN_RESULT] \
-			and _event_choice_popup_allows_event_resolution(event_id) \
+			and input_policy.event_choice_popup_allows_event_resolution(event_id) \
 			and str(pending_event_choice_popup_snapshot.get("popup_type", "")) == "interactable_event"
 	return current_screen in [SCREEN_ENVIRONMENT, SCREEN_RESULT] \
 		and current_context_mode == CONTEXT_MODE_EVENT \
@@ -17411,7 +13435,7 @@ func _end_event_response_transaction() -> void:
 	_event_response_transaction = {}
 	_event_response_dispatch_active = false
 	event_choice_resolution_pending = false
-	_sync_simulation_pause_owners()
+	input_policy.sync_simulation_pause_owners()
 	_request_crystal_ball_refresh()
 
 
@@ -17516,7 +13540,7 @@ func _show_interactable_event_popup(event_id: String, confirm_walk_choice: Strin
 	pending_event_choice_popup_event_id = event_id
 	pending_event_choice_popup_focus_choice_id = ""
 	var rourke_event := event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
-	var summons := rourke_event and _rourke_call_pending()
+	var summons := rourke_event and input_policy.rourke_call_pending()
 	var phase := str(run_state.narrative_flags.get("grand_casino_showdown_step", "")) if rourke_event else ""
 	var title := str(event_option.get("display_name", event_id))
 	var phase_titles := {
@@ -17550,7 +13574,7 @@ func _show_interactable_event_popup(event_id: String, confirm_walk_choice: Strin
 		event_choice_popup_title_label.text = title
 	if event_choice_popup_summary_label != null:
 		event_choice_popup_summary_label.text = summary
-	_clear_event_choice_popup_choices()
+	popup_choices.clear_event_choice_popup_choices()
 	var has_explicit_dismissal := false
 	for choice_value in choices:
 		if typeof(choice_value) != TYPE_DICTIONARY:
@@ -17572,7 +13596,7 @@ func _show_interactable_event_popup(event_id: String, confirm_walk_choice: Strin
 			continue
 		_add_wager_confirmation_card(
 			str(choice.get("label", choice.get("id", ""))),
-			_event_choice_action_detail(choice) if event_id == "crew_planning_table" else str(choice.get("text", "")),
+			object_panel.event_choice_action_detail(choice) if event_id == "crew_planning_table" else str(choice.get("text", "")),
 			str(choice.get("consequence_summary", "")),
 			choice_callback,
 			confirming_walk or phase == RunState.GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN,
@@ -17600,17 +13624,17 @@ func _show_interactable_event_popup(event_id: String, confirm_walk_choice: Strin
 			event_id,
 			"dismiss"
 		)
-	_present_event_choice_popup()
+	popup_choices.present_event_choice_popup()
 	return true
 
 
 func _dismiss_interactable_event_popup() -> void:
-	if _rourke_call_notice_visible():
-		_focus_first_event_choice()
+	if input_policy.rourke_call_notice_visible():
+		popup_choices.focus_first_event_choice()
 		return
 	if str(pending_event_choice_popup_snapshot.get("popup_type", "")) != "interactable_event":
 		return
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	_dismiss_interactable_event_selection()
 
 
@@ -17731,7 +13755,7 @@ func _on_environment_object_hovered(object_id: String) -> void:
 
 
 func _on_environment_object_focused(object_id: String) -> void:
-	if _rourke_call_captures_room_input():
+	if input_policy.rourke_call_captures_room_input():
 		return
 	if not pending_post_purchase_affinity_result.is_empty():
 		pending_post_purchase_affinity_result = {}
@@ -17747,7 +13771,7 @@ func _on_environment_object_focused(object_id: String) -> void:
 
 
 func _activate_tutorial_map_object(object_id: String, lesson_id: String) -> void:
-	if run_state == null or not run_state.is_tutorial_run() or _world_map_overlay_is_visible():
+	if run_state == null or not run_state.is_tutorial_run() or input_policy.world_map_overlay_is_visible():
 		return
 	if coach_overlay == null or coach_overlay.active_lesson_id() != lesson_id or coach_overlay.active_anchor_id() != object_id:
 		return
@@ -17755,7 +13779,7 @@ func _activate_tutorial_map_object(object_id: String, lesson_id: String) -> void
 
 
 func _on_environment_object_activated(object_id: String) -> void:
-	if _rourke_call_captures_room_input():
+	if input_policy.rourke_call_captures_room_input():
 		return
 	if object_id.begins_with("room_action:"):
 		var parts := object_id.split(":")
@@ -17782,7 +13806,7 @@ func _invite_to_pool_night(key: String) -> void:
 
 func _on_bar_pool_round_requested(key: String, phase: String) -> void:
 	var invite_id := BarPoolNight.invite_event_id(key) if phase == "open" else ""
-	if current_screen != SCREEN_ENVIRONMENT or _modal_contract_blocks_player_input(invite_id):
+	if current_screen != SCREEN_ENVIRONMENT or input_policy.modal_contract_blocks_player_input(invite_id):
 		return
 	if BarPoolNight.enter_round(run_state, key, phase):
 		if not invite_id.is_empty() and run_state.dismiss_talk_event_without_effect(invite_id):
@@ -17793,7 +13817,7 @@ func _on_bar_pool_round_requested(key: String, phase: String) -> void:
 
 
 func _on_bar_pool_bid_requested(key: String, action: String, quote: int) -> void:
-	if current_screen != SCREEN_ENVIRONMENT or _modal_contract_blocks_player_input():
+	if current_screen != SCREEN_ENVIRONMENT or input_policy.modal_contract_blocks_player_input():
 		return
 	if BarPoolNight.Wager.negotiate(run_state, key, action, quote):
 		environment_canvas.set_pool_night(BarPoolNight.table_view(run_state))
@@ -17821,7 +13845,7 @@ func _on_bar_pool_match_boundary(key: String, phase: String) -> void:
 func _on_bar_bottles_dropped(count: int) -> void:
 	if run_state == null or _is_meta_session() or run_state.is_terminal():
 		return
-	if run_state.current_environment.get("archetype_id") != "bar" or _modal_contract_blocks_player_input():
+	if run_state.current_environment.get("archetype_id") != "bar" or input_policy.modal_contract_blocks_player_input():
 		return
 	if run_state.record_bar_bottle_drops(count) <= 0:
 		return
@@ -17915,7 +13939,7 @@ func _render_environment_canvas_snapshot() -> void:
 func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
 	if environment_canvas == null:
 		return
-	environment_canvas.set_reserved_overlay_rect(_current_talk_dock_environment_reserved_rect())
+	environment_canvas.set_reserved_overlay_rect(coach_guidance.current_talk_dock_environment_reserved_rect())
 	environment_canvas.render_owned_environment_snapshot(snapshot)
 	var bracket: Dictionary = snapshot.get("pool_night", {})
 	if bracket.get("phase") == "open" and not bracket.get("invited", false):
@@ -17948,10 +13972,10 @@ func _environment_view_snapshot() -> Dictionary:
 	var world_map_visible := world_map_overlay != null and world_map_overlay.visible
 	var snapshot: Dictionary = EnvironmentInteractionViewModelScript.environment_snapshot(run_state, {
 		"recent_result": recent_result,
-		"drunk_effect_mode": _drunk_effect_mode(),
+		"drunk_effect_mode": settings.drunk_effect_mode(),
 		"reduce_motion": _reduce_motion_enabled(),
 		"high_contrast": _high_contrast_enabled(),
-		"accessibility": current_accessibility_snapshot(),
+		"accessibility": view_snapshots.current_accessibility_snapshot(),
 		"travel_choices": _travel_choice_view_list(),
 		"selected_travel_target_id": selected_travel_target_id,
 		"selected_travel_label": selected_travel_label,
@@ -18248,7 +14272,7 @@ func _presentation_value(key: String, read: Callable) -> Variant:
 
 func _current_game_surface_ui_state() -> Dictionary:
 	if FoundationActionViewModelScript == null:
-		FoundationActionViewModelScript = _consume_run_ui_script_prewarm_result(
+		FoundationActionViewModelScript = script_loader.consume_run_ui_script_prewarm_result(
 			str(RUN_UI_SCRIPT_PATHS.get("FoundationActionViewModelScript", ""))
 		) as Script
 	if FoundationActionViewModelScript == null:
@@ -18346,7 +14370,7 @@ func _consequence_view_snapshot() -> Dictionary:
 		"travel_choices": _travel_choice_view_list(),
 		"pressure": _run_pressure_view(),
 		"presented_bankroll": _presented_bankroll(),
-		"economy": _economy_cue_text(),
+		"economy": status_hud.economy_cue_text(),
 		"current_game_active": current_game != null,
 		"item_labeler": Callable(self, "_item_id_list_label"),
 		"travel_labeler": Callable(self, "_travel_id_list_label"),
@@ -18852,144 +14876,44 @@ func _style_hud_for_recent_consequence() -> void:
 
 
 func _on_start_pressed(player_request: bool = false) -> bool:
-	if not _ensure_run_ui_built():
-		return false
-	var seed_text := seed_input.text.strip_edges()
-	if selected_challenge_id.is_empty() and _fresh_profile_needs_tutorial():
-		return _request_new_run_start(Callable(self, "_open_first_lesson_choice"))
-	if seed_text.is_empty() or seed_text == generated_menu_seed_text:
-		return start_generated_foundation_run(player_request)
-	var config := _new_run_challenge_for_seed(seed_text)
-	return _request_new_run_start(_begin_foundation_run.bind(seed_text, config, true, player_request))
+	return main_menu.on_start_pressed(player_request)
 
 
 func _open_first_lesson_choice() -> bool:
-	if first_lesson_choice == null:
-		return false
-	if first_lesson_choice.visible:
-		return true
-	var dialog := first_lesson_choice
-	dialog.popup_centered(CONFIRMATION_DIALOG_SIZE)
-	var controls: Array = [dialog.get_cancel_button(), dialog.get_ok_button(), first_lesson_skip_button]
-	if modal_focus_scope != null:
-		modal_focus_scope.call("push_scope", dialog.get_cancel_button().get_parent(), dialog.get_cancel_button(), null, controls)
-	dialog.get_cancel_button().grab_focus()
-	return true
+	return main_menu.open_first_lesson_choice()
 
 
 func _on_first_lesson_choice_input(event: InputEvent) -> void:
-	if first_lesson_choice == null or not first_lesson_choice.visible:
-		return
-	if event is InputEventKey and (event as InputEventKey).keycode == KEY_TAB:
-		return
-	if modal_focus_scope != null and bool(modal_focus_scope.call("handle_input", event)):
-		first_lesson_choice.set_input_as_handled()
-	elif event.is_action_pressed("ui_cancel"):
-		first_lesson_choice.set_input_as_handled()
-		_cancel_first_lesson_choice()
-	elif event.is_action_pressed("ui_accept"):
-		first_lesson_choice.set_input_as_handled()
-		if first_lesson_choice.get_ok_button().has_focus():
-			_confirm_first_lesson_start()
-		elif first_lesson_skip_button != null and first_lesson_skip_button.has_focus():
-			_confirm_first_lesson_skip()
-		else:
-			_cancel_first_lesson_choice()
-
-
-func _close_first_lesson_choice() -> void:
-	if first_lesson_choice == null or not first_lesson_choice.visible:
-		return
-	if modal_focus_scope != null:
-		modal_focus_scope.call("pop_scope", first_lesson_choice.get_cancel_button().get_parent())
-		var previous_root: Control = modal_focus_scope.call("active_root")
-		if previous_root != null:
-			modal_focus_scope.call("push_scope", previous_root)
-	first_lesson_choice.hide()
+	main_menu.on_first_lesson_choice_input(event)
 
 
 func _cancel_first_lesson_choice() -> void:
-	_close_first_lesson_choice()
+	main_menu.close_first_lesson_choice()
 
 
 func _confirm_first_lesson_start() -> void:
 	if first_lesson_choice == null or not first_lesson_choice.visible:
 		return
-	_close_first_lesson_choice()
-	start_tutorial_run(true)
+	main_menu.close_first_lesson_choice()
+	main_menu.start_tutorial_run(true)
 
 
 func _on_first_lesson_custom_action(action: StringName) -> void:
 	if action == &"skip_tutorial":
-		_confirm_first_lesson_skip()
-
-
-func _confirm_first_lesson_skip() -> void:
-	if first_lesson_choice == null or not first_lesson_choice.visible:
-		return
-	_close_first_lesson_choice()
-	if not _complete_tutorial_profile("Could not save the tutorial choice."):
-		return
-	_start_generated_foundation_run_confirmed(true)
-
-
-func _request_new_run_start(action: Callable, replace_live_run: bool = false) -> bool:
-	if _crt_practice_active():
-		return false
-	var live_run := replace_live_run and current_screen != SCREEN_START and run_state != null \
-		and not run_state.is_terminal() and not dev_game_test_mode and not meta_session_active
-	if not live_run and not _has_foundation_save():
-		return bool(action.call())
-	if new_run_confirmation == null:
-		return false
-	if new_run_confirmation.visible:
-		return true
-	_pending_new_run_start = action
-	var dialog := new_run_confirmation
-	dialog.popup_centered(CONFIRMATION_DIALOG_SIZE)
-	var controls: Array = [dialog.get_cancel_button(), dialog.get_ok_button()]
-	if modal_focus_scope != null:
-		modal_focus_scope.call("push_scope", dialog.get_cancel_button().get_parent(), dialog.get_cancel_button(), null, controls)
-	dialog.get_cancel_button().grab_focus()
-	return true
+		main_menu.confirm_first_lesson_skip()
 
 
 func _on_new_run_confirmation_input(event: InputEvent) -> void:
-	if new_run_confirmation == null or not new_run_confirmation.visible:
-		return
-	if event is InputEventKey and (event as InputEventKey).keycode == KEY_TAB:
-		return
-	if modal_focus_scope != null and bool(modal_focus_scope.call("handle_input", event)):
-		new_run_confirmation.set_input_as_handled()
-	elif event.is_action_pressed("ui_cancel"):
-		new_run_confirmation.set_input_as_handled()
-		_cancel_new_run_start()
-	elif event.is_action_pressed("ui_accept"):
-		new_run_confirmation.set_input_as_handled()
-		if new_run_confirmation.get_ok_button().has_focus():
-			_confirm_new_run_start()
-		else:
-			_cancel_new_run_start()
-
-
-func _close_new_run_confirmation() -> void:
-	if new_run_confirmation != null:
-		if modal_focus_scope != null:
-			modal_focus_scope.call("pop_scope", new_run_confirmation.get_cancel_button().get_parent())
-			var previous_root: Control = modal_focus_scope.call("active_root")
-			if previous_root != null:
-				modal_focus_scope.call("push_scope", previous_root)
-		new_run_confirmation.hide()
-	_pending_new_run_start = Callable()
+	main_menu.on_new_run_confirmation_input(event)
 
 
 func _cancel_new_run_start() -> void:
-	_close_new_run_confirmation()
+	main_menu.close_new_run_confirmation()
 
 
 func _confirm_new_run_start() -> void:
 	var action := _pending_new_run_start
-	_close_new_run_confirmation()
+	main_menu.close_new_run_confirmation()
 	if action.is_valid():
 		action.call()
 
@@ -18999,85 +14923,23 @@ func start_or_continue_primary(player_request: bool = false) -> bool:
 		return _load_foundation_run_from_slot(true, true)
 	if _has_foundation_save():
 		return _load_foundation_run_from_slot(true, player_request)
-	return _on_start_pressed(player_request)
+	return main_menu.on_start_pressed(player_request)
 
 
 func request_delete_saved_run() -> void:
-	if save_service == null:
-		return
-	var slot_status := save_service.slot_status(autosave_slot_id)
-	if not bool(slot_status.get("primary_exists", false)) and not bool(slot_status.get("backup_exists", false)):
-		_show_message("There is no saved run to delete.")
-		return
-	if save_delete_confirmation != null:
-		save_delete_confirmation.popup_centered(CONFIRMATION_DIALOG_SIZE)
-
-
-func _settle_replaced_ticket_loans(previous: RunState) -> bool:
-	if meta_collection_service == null or save_service == null:
-		return true
-	var shelf: Dictionary = meta_collection_service.ticket_shelf()
-	if shelf.leases.is_empty() and shelf.container_leases.is_empty():
-		return true
-	if previous == null or not (shelf.leases.values() + shelf.container_leases.values()).has(previous.narrative_flags.get("scratch_run_token", "")):
-		previous = save_service.load_run(autosave_slot_id)
-	if previous == null:
-		return true
-	var cargo_changed := MetaCollectionService.ContainerCarry.settle(meta_collection_service, previous)
-	if not MetaCollectionService.TicketCollection.settle(shelf, previous) and not cargo_changed:
-		return true
-	if meta_collection_service.save() == OK:
-		return true
-	meta_collection_service.load()
-	_show_message("Could not return the packed tickets. The saved run is still available.")
-	return false
+	main_menu.request_delete_saved_run()
 
 
 func confirm_delete_saved_run() -> void:
-	if save_service == null or not _settle_replaced_ticket_loans(run_state):
-		return
-	if not _settle_terminal_meta_before_replacement():
-		return
-	var error := save_service.clear_run(autosave_slot_id)
-	if error != OK:
-		_show_message("Could not delete the saved run.")
-		return
-	autosave_loadable_available = false
-	pending_autosave = false
-	save_status_message = "Saved run deleted."
-	_refresh_start_screen()
-	_show_message("Saved run deleted.")
+	main_menu.confirm_delete_saved_run()
 
 
 func request_tutorial_replay(player_request: bool = false) -> bool:
-	return _request_new_run_start(start_tutorial_run.bind(player_request))
+	return main_menu.request_new_run_start(start_tutorial_run.bind(player_request))
 
 
 func start_tutorial_run(player_request: bool = false) -> bool:
-	if not _ensure_run_ui_built():
-		return false
-	_ensure_full_content_library_loaded()
-	var config := TutorialFlowScript.challenge_config(library)
-	if config.is_empty():
-		_show_message("The First Night lesson is unavailable.")
-		return false
-	selected_challenge_id = ""
-	return _begin_foundation_run(str(config.get("seed_text", "FIRST-NIGHT-ACE-17")), config, false, player_request, _complete_started_tutorial)
-
-
-func _complete_started_tutorial(accepted: bool) -> bool:
-	if not accepted:
-		return false
-	_complete_tutorial_profile()
-	return true
-
-
-func _fresh_profile_needs_tutorial() -> bool:
-	if profile_inventory == null:
-		_initialize_profile_inventory()
-	if meta_collection_service == null:
-		_initialize_meta_collection()
-	return TutorialFlowScript.should_auto_start(profile_inventory, meta_collection_service.snapshot())
+	return main_menu.start_tutorial_run(player_request)
 
 
 func request_skip_tutorial() -> void:
@@ -19088,169 +14950,20 @@ func request_skip_tutorial() -> void:
 	tutorial_skip_dialog.popup_centered(CONFIRMATION_DIALOG_SIZE)
 
 
-func _confirm_skip_tutorial() -> void:
-	if _web_manual_save_pending:
-		return
-	if run_state == null or not run_state.is_tutorial_run():
-		return
-	if not _settle_terminal_meta_before_replacement():
-		return
-	if not _complete_tutorial_profile():
-		return
-	if not _clear_tutorial_resume_slot():
-		return
-	if coach_overlay != null:
-		coach_overlay.suspend()
-	run_state = null
-	return_to_main_menu()
-
-
 func start_generated_foundation_run(player_request: bool = false) -> bool:
-	return _request_new_run_start(_start_generated_foundation_run_confirmed.bind(player_request))
-
-
-func _start_generated_foundation_run_confirmed(player_request: bool = false, attempt: int = 0) -> bool:
-	if attempt >= GENERATED_RUN_START_ATTEMPTS or not _ensure_run_ui_built():
-		return false
-	var seed_text := _generate_menu_seed_text()
-	generated_menu_seed_text = seed_text
-	if seed_input != null:
-		seed_input.text = seed_text
-	return _begin_foundation_run(seed_text, _new_run_challenge_for_seed(seed_text), true, player_request, _complete_generated_run_start.bind(player_request, attempt))
-
-
-func _complete_generated_run_start(accepted: bool, player_request: bool, attempt: int) -> bool:
-	return accepted or _start_generated_foundation_run_confirmed(player_request, attempt + 1)
+	return main_menu.request_new_run_start(main_menu.start_generated_foundation_run_confirmed.bind(player_request))
 
 
 func start_meta_quick_run() -> bool:
-	return _request_new_run_start(Callable(self, "_start_meta_quick_run_confirmed"))
+	return main_menu.request_new_run_start(Callable(self, "_start_meta_quick_run_confirmed"))
 
 
 func _start_meta_quick_run_confirmed() -> bool:
-	if not _ensure_run_ui_built():
-		return false
-	for _attempt in range(GENERATED_RUN_START_ATTEMPTS):
-		var seed_text := _generate_menu_seed_text()
-		generated_menu_seed_text = seed_text
-		if seed_input != null:
-			seed_input.text = seed_text
-		if start_foundation_run(seed_text):
-			return true
-	return false
-
-
-func _on_run_report_new_run_requested() -> void:
-	if _crt_practice_active():
-		_return_to_crt_selector()
-		return
-	if _terminal_reward_selection_pending():
-		_show_message("Choose one keepsake to bring home.")
-		return
-	if not _save_foundation_run_before_leaving("Completed run saved."):
-		return
-	if run_state != null and run_state.is_tutorial_run() and run_state.run_status == RunState.RUN_STATUS_FAILED:
-		start_tutorial_run()
-		return
-	_start_generated_foundation_run_confirmed()
-
-
-func _on_run_report_home_requested() -> void:
-	if _crt_practice_active():
-		_return_to_crt_selector()
-		return
-	if _terminal_reward_selection_pending():
-		_show_message("Choose one keepsake to bring home.")
-		return
-	if run_state != null and run_state.is_tutorial_run() and run_state.run_status == RunState.RUN_STATUS_FAILED:
-		if not _save_foundation_run_before_leaving("Lesson completion saved."):
-			return
-		_start_generated_foundation_run_confirmed()
-		return
-	if return_to_main_menu():
-		open_meta_home()
-
-
-func _on_run_report_main_menu_requested() -> void:
-	if _terminal_reward_selection_pending():
-		_show_message("Choose one keepsake to bring home.")
-		return
-	return_to_main_menu()
-
-
-func _complete_tutorial_profile(error_message: String = "Could not save lesson completion.") -> bool:
-	if _crt_practice_active():
-		return true
-	if profile_inventory == null:
-		_initialize_profile_inventory()
-	if profile_inventory.tutorial_completed:
-		return true
-	profile_inventory.tutorial_completed = true
-	var error := profile_inventory.save()
-	if error == OK:
-		return true
-	profile_inventory.tutorial_completed = false
-	_show_message(error_message)
-	return false
-
-
-func _clear_tutorial_resume_slot() -> bool:
-	if _crt_practice_active():
-		return true
-	if save_service == null:
-		return true
-	var clear_error := save_service.clear_run(autosave_slot_id)
-	if clear_error != OK:
-		_show_message("Could not clear the tutorial Resume Slot.")
-		return false
-	autosave_loadable_available = false
-	pending_autosave = false
-	return true
-
-
-func _on_run_report_copy_seed_requested(seed: String) -> void:
-	if seed.strip_edges().is_empty() or seed == "Hidden daily challenge":
-		_show_message("This run's seed is hidden.")
-		return
-	DisplayServer.clipboard_set(seed)
-	_show_message("Seed copied.")
-
-
-func _challenge_with_meta_home_for_run(seed_text: String, config: Dictionary) -> Dictionary:
-	var normalized := RunState.normalize_challenge(seed_text, config)
-	var mode := str(normalized.get("mode", "standard")).strip_edges().to_lower()
-	if mode != "standard" or not str(normalized.get("completion_flag", "")).strip_edges().is_empty():
-		return normalized
-	if meta_collection_service == null:
-		_initialize_meta_collection()
-	var modifiers := JsonCoerceScript._copy_dict(normalized.get("modifiers", {}))
-	var meta_modifiers: Dictionary = meta_collection_service.normal_run_start_modifiers()
-	for key in meta_modifiers.keys():
-		if str(key) == "home_archetype_id" and not str(modifiers.get("home_archetype_id", "")).strip_edges().is_empty():
-			continue
-		modifiers[str(key)] = meta_modifiers[key]
-	normalized["modifiers"] = modifiers
-	return normalized
+	return main_menu.start_meta_quick_run_confirmed()
 
 
 func _apply_meta_collection_loadout_to_run(target: RunState) -> void:
-	if not target.meta_collection_enabled_for_run():
-		return
-	var modifiers := target.challenge_modifiers()
-	for item_value in JsonCoerceScript._copy_array(modifiers.get("meta_collection_loadout", [])):
-		if typeof(item_value) != TYPE_DICTIONARY:
-			continue
-		var item: Dictionary = item_value
-		var item_id := str(item.get("id", "")).strip_edges()
-		if item_id.is_empty():
-			continue
-		if item.get("meta_collection", {}).get("item_class") == CollectionItemResolver.ITEM_CLASS_KEEPSAKE:
-			if item_id == "creased_luck_card" and not target.carries_item(item_id):
-				target.change_baseline_luck(int(item.get("effect", {}).get("baseline_luck_delta", 0)))
-			target.add_item(item_id)
-		elif not target.inventory.has(item):
-			target.inventory.append(item.duplicate(true))
-	target.invalidate_inventory_effect_cache()
+	main_menu.apply_meta_collection_loadout_to_run(target)
 
 
 func _save_foundation_run_before_leaving(status_text: String) -> bool:
@@ -19267,7 +14980,7 @@ func _save_foundation_run_before_leaving(status_text: String) -> bool:
 		pending_autosave_after_frame = -1
 		return true
 	if run_state.is_tutorial_run() and run_state.is_terminal():
-		return _complete_tutorial_profile() and _clear_tutorial_resume_slot()
+		return main_menu.complete_tutorial_profile() and main_menu.clear_tutorial_resume_slot()
 	_invalidate_deferred_embedded_action_refresh()
 	var settling_game := current_game
 	var was_settling := game_exit_settle_active
@@ -19285,196 +14998,23 @@ func _save_foundation_run_before_leaving(status_text: String) -> bool:
 
 
 func return_to_main_menu() -> bool:
-	if _desktop_manual_save_generation > 0 or _player_map_travel_staged:
-		return false
-	if _crt_practice_active():
-		if current_screen == SCREEN_CRT:
-			close_game_test_menu()
-		elif current_game != null and not run_state.is_terminal():
-			back_to_environment()
-		else:
-			_return_to_crt_selector()
-		return true
-	if _web_manual_save_pending:
-		return false
-	_clear_cabinet_open()
-	if _is_meta_session():
-		_exit_meta_session()
-		return true
-	if _all_in_result_terminal_check_is_pending():
-		_evaluate_run_terminal_state(true)
-	if not _save_foundation_run_before_leaving("Autosaved before main menu."):
-		_show_leave_without_saving_confirmation("main_menu")
-		return false
-	return _return_to_main_menu_after_save()
-
-
-func _return_to_main_menu_after_save() -> bool:
-	_close_leave_without_saving_confirmation()
-	game_audio.clear_run_audio_caches()
-	pending_all_in_result_terminal_check = false
-	_finish_conclusion_animation()
-	_reset_game_surface_runtime_state()
-	_set_active_game_binding()
-	current_game = null
-	game_surface_ui_state = {}
-	last_environment_runtime_result = {}
-	run_item_icon_texture_cache.clear()
-	run_state = null
-	coach_guidance.clear_run_guidance_for_start_screen()
-	meta_session_active = false
-	meta_session_location_id = ""
-	meta_last_panel_message = ""
-	dev_game_test_mode = false
-	dev_environment_test_mode = false
-	_refresh_run_action_service()
-	close_run_configuration()
-	_clear_input_guard_modal_state()
-	if item_found_popup != null:
-		item_found_popup.clear_all()
-	_clear_selected_game_action()
-	_clear_selected_stake()
-	clear_interaction_focus()
-	_set_current_screen(SCREEN_START)
-	if run_screen != null:
-		run_screen.visible = false
-	if start_screen != null:
-		start_screen.visible = true
-	if start_menu_controls != null:
-		start_menu_controls.visible = true
-	if start_menu_intro != null:
-		start_menu_intro.visible = true
-	if career_stats_screen != null:
-		career_stats_screen.visible = false
-	if game_test_menu != null:
-		game_test_menu.visible = false
-	close_settings_menu()
-	_restore_main_menu_surface_visibility()
-	_refresh_start_screen()
-	return true
-
-
-func _restore_main_menu_surface_visibility() -> void:
-	if start_screen != null:
-		start_screen.visible = true
-	if main_menu_panel != null:
-		main_menu_panel.visible = true
-	if start_menu_stack != null:
-		start_menu_stack.visible = true
-	if start_menu_intro != null:
-		start_menu_intro.visible = true
-	if start_menu_controls != null:
-		start_menu_controls.visible = true
-	if main_menu_background != null:
-		main_menu_background.reset_room_focus()
-	_sync_main_menu_actions()
-	for utility_button in [environment_library_button, game_library_button, inventory_button, career_button, settings_button, exit_game_button]:
-		if utility_button is Button and is_instance_valid(utility_button):
-			utility_button.visible = true
-			utility_button.disabled = false
+	return main_menu.return_to_main_menu()
 
 
 func exit_game() -> void:
-	if _desktop_manual_save_generation > 0:
-		_exit_after_desktop_manual_save = true
-		return
-	if _player_map_travel_staged:
-		_exit_after_staged_map_travel = true
-		return
-	if _player_continue_staged:
-		_exit_after_staged_continue = true
-		return
-	_clear_cabinet_open()
-	if _crt_entry_wait_run != null:
-		_finish_crt_entry_wait()
-	while _player_start_presentation_stage >= 0:
-		if _player_start_room_thread == null:
-			_advance_player_start_presentation(false)
-			if _player_continue_staged:
-				_exit_after_staged_continue = true
-				return
-		else:
-			_advance_player_start_room(true)
-	_discard_player_start_room()
-	if _crt_practice_active():
-		_return_to_crt_selector()
-		close_game_test_menu()
-	if _web_manual_save_pending:
-		return
-	_drain_event_response_before_exit()
-	if not _save_foundation_run_before_leaving("Autosaved before exit."):
-		_show_leave_without_saving_confirmation("exit")
-		return
-	_exit_game_after_save()
-
-
-func _exit_game_after_save() -> void:
-	_close_leave_without_saving_confirmation()
-	_drain_script_prewarm_requests_for_shutdown()
-	if save_service != null and save_service.async_save_in_flight():
-		var save_error := save_service.wait_for_async_save()
-		if save_error != OK:
-			push_error("Pending run save failed during scene exit: %s" % error_string(save_error))
-	_reset_game_surface_runtime_state()
-	_set_active_game_binding()
-	get_tree().quit()
-
-
-func _show_leave_without_saving_confirmation(action: String) -> void:
-	if leave_without_saving_confirmation == null:
-		return
-	leave_without_saving_action = action
-	var dialog := leave_without_saving_confirmation
-	dialog.title = "Quit without saving?" if action == "exit" else "Leave without saving?"
-	dialog.ok_button_text = "Quit without saving" if action == "exit" else "Leave without saving"
-	dialog.dialog_text = "Progress since your last successful save will be lost."
-	if save_service != null:
-		var status := save_service.slot_status(autosave_slot_id)
-		var path := save_service.run_save_path(autosave_slot_id) if bool(status.get("primary_loadable", false)) else save_service.backup_save_path(autosave_slot_id) if bool(status.get("backup_loadable", false)) else ""
-		var saved_at := FileAccess.get_modified_time(path) if not path.is_empty() else 0
-		if saved_at > 0:
-			dialog.dialog_text += "\nLast successful save: %s UTC." % Time.get_datetime_string_from_unix_time(saved_at).replace("T", " ")
-	dialog.popup_centered(CONFIRMATION_DIALOG_SIZE)
-	var controls: Array = [dialog.get_cancel_button(), dialog.get_ok_button()]
-	if modal_focus_scope != null:
-		modal_focus_scope.call("push_scope", dialog.get_cancel_button().get_parent(), dialog.get_cancel_button(), null, controls)
-	dialog.get_cancel_button().grab_focus()
+	main_menu.exit_game()
 
 
 func _on_leave_without_saving_input(event: InputEvent) -> void:
-	if leave_without_saving_confirmation == null or not leave_without_saving_confirmation.visible:
-		return
-	if modal_focus_scope != null and bool(modal_focus_scope.call("handle_input", event)):
-		leave_without_saving_confirmation.set_input_as_handled()
-	elif event.is_action_pressed("ui_cancel"):
-		leave_without_saving_confirmation.set_input_as_handled()
-		cancel_leave_without_saving()
-
-
-func _close_leave_without_saving_confirmation() -> void:
-	if leave_without_saving_confirmation != null:
-		if modal_focus_scope != null:
-			modal_focus_scope.call("pop_scope", leave_without_saving_confirmation.get_cancel_button().get_parent())
-			var previous_root: Control = modal_focus_scope.call("active_root")
-			if previous_root != null:
-				modal_focus_scope.call("push_scope", previous_root)
-		leave_without_saving_confirmation.hide()
-	leave_without_saving_action = ""
+	main_menu.on_leave_without_saving_input(event)
 
 
 func cancel_leave_without_saving() -> void:
-	_close_leave_without_saving_confirmation()
+	main_menu.close_leave_without_saving_confirmation()
 
 
 func confirm_leave_without_saving() -> void:
-	var action := leave_without_saving_action
-	_close_leave_without_saving_confirmation()
-	if action == "exit":
-		_exit_game_after_save()
-	elif action == "main_menu":
-		if save_service != null and save_service.async_save_in_flight():
-			save_service.wait_for_async_save()
-		_return_to_main_menu_after_save()
+	main_menu.confirm_leave_without_saving()
 
 
 func support_diagnostics_text() -> String:
@@ -19483,144 +15023,20 @@ func support_diagnostics_text() -> String:
 	return JSON.stringify(SupportDiagnosticsScript.snapshot(saved, loaded, autosave_last_error_code), "  ")
 
 
-func _copy_diagnostics() -> void:
-	_write_support_clipboard(support_diagnostics_text())
-	if settings_menu != null:
-		settings_menu.set_support_status("Diagnostics copied.")
-
-
-func _write_support_clipboard(text: String) -> void:
-	DisplayServer.clipboard_set(text)
-
-
-func _open_save_folder() -> void:
-	if not SupportDiagnosticsScript.desktop_platform(OS.get_name()) or save_service == null:
-		return
-	var path := ProjectSettings.globalize_path(save_service.save_dir())
-	if not DirAccess.dir_exists_absolute(path):
-		if settings_menu != null:
-			settings_menu.set_support_status("No save folder yet. Start a run and save first.")
-		return
-	var error := _open_support_folder(path)
-	if settings_menu != null:
-		settings_menu.set_support_status("Save folder opened." if error == OK else "Could not open the save folder. Try again.")
-
-
-func _open_support_folder(path: String) -> Error:
-	return OS.shell_open(path)
-
-
 func open_settings_menu() -> void:
-	if _web_manual_save_pending:
-		return
-	if settings_menu == null or settings_overlay == null:
-		if not _ensure_run_ui_built():
-			return
-	if settings_menu == null or settings_overlay == null:
-		return
-	if _event_choice_popup_is_visible():
-		return
-	close_run_configuration()
-	if start_menu_controls != null:
-		start_menu_controls.visible = false
-	if career_stats_screen != null:
-		career_stats_screen.visible = false
-	if game_test_menu != null:
-		game_test_menu.visible = false
-	if start_menu_intro != null:
-		start_menu_intro.visible = true
-	settings_overlay.visible = true
-	settings_overlay.move_to_front()
-	_layout_settings_overlay()
-	coach_guidance.sync_coach_focus_visibility()
-	if modal_focus_scope != null:
-		modal_focus_scope.call("push_scope", settings_overlay)
-	settings_menu.open()
-	if modal_focus_scope != null:
-		modal_focus_scope.call("refresh_scope", settings_overlay, get_viewport().gui_get_focus_owner())
-	_refresh_talk_dock()
+	settings.open_settings_menu()
 
 
 func close_settings_menu() -> void:
-	if settings_overlay != null and settings_overlay.visible and modal_focus_scope != null:
-		modal_focus_scope.call("pop_scope", settings_overlay)
-	if settings_menu != null:
-		settings_menu.discard_draft()
-	if settings_menu != null:
-		settings_menu.visible = false
-	if settings_overlay != null:
-		settings_overlay.visible = false
-	coach_guidance.sync_coach_focus_visibility()
-	if current_screen == SCREEN_START:
-		if start_menu_intro != null:
-			start_menu_intro.visible = true
-		if start_menu_controls != null:
-			start_menu_controls.visible = true
-		_refresh_start_screen()
-	else:
-		_refresh_run_menu()
-	_refresh_talk_dock()
-
-
-func _on_settings_applied() -> void:
-	_apply_mobile_viewport_policy()
-	_apply_accessibility_settings()
-	if coach_overlay != null and user_settings != null:
-		coach_overlay.set_tips_enabled(user_settings.coach_tips_enabled)
-	if procedural_music_player != null and user_settings != null:
-		procedural_music_player.audio_calm = bool(user_settings.audio_calm)
-		game_audio.update_procedural_music()
-	if run_state != null:
-		_render_foundation_snapshots()
-		_refresh_world_header()
-		_refresh_active_item_slot()
-		if _run_inventory_popup_is_visible():
-			_render_run_inventory_popup_contents()
+	settings.close_settings_menu()
 
 
 func _on_developer_slot_placement_shortcut_toggled(enabled: bool) -> void:
-	if user_settings == null or PersistencePathsScript.distribution_build():
-		return
-	user_settings.developer_slot_placement_mode = enabled
-	if enabled:
-		user_settings.developer_placement_mode = false
-	if settings_menu != null:
-		settings_menu.sync_developer_slot_placement_mode(enabled)
-	if user_settings.save() != OK:
-		_show_message("Slot placement mode changed, but Settings could not be saved.")
-
-
-func _on_settings_game_library_requested() -> void:
-	if not show_game_library_launcher:
-		return
-	if settings_menu != null:
-		settings_menu.apply_draft("Settings saved; opening Game Library.")
-	close_settings_menu()
-	open_game_test_menu()
+	settings.on_developer_slot_placement_shortcut_toggled(enabled)
 
 
 func _on_settings_booster_box_requested(series: String) -> void:
-	if PersistencePathsScript.distribution_build():
-		return
-	if _crt_practice_active():
-		settings_menu.set_support_status("Leave practice to add a box to your home shelf.")
-		return
-	if meta_collection_service == null:
-		_initialize_meta_collection()
-	var result := meta_collection_service.grant_developer_booster(series)
-	settings_menu.set_support_status(str(result.message))
-	if result.ok and _is_meta_session():
-		_render_foundation_snapshots()
-		_refresh_meta_item_interaction()
-
-
-func _on_settings_environment_library_requested() -> void:
-	if not show_game_library_launcher:
-		return
-	if settings_menu != null:
-		settings_menu.apply_draft("Settings saved; opening Environment Library.")
-	close_settings_menu()
-	open_environment_test_menu()
+	settings.on_settings_booster_box_requested(series)
 
 
 func _is_environment_test_session() -> bool:
@@ -19628,313 +15044,41 @@ func _is_environment_test_session() -> bool:
 
 
 func _on_developer_placement_lock_requested(request: Dictionary) -> void:
-	request["_placement_lock_handled"] = true
-	request["_placement_lock_persisted"] = false
-	var environment := JsonCoerceScript._copy_dict(request.get("environment", {}))
-	var undo_record := _developer_placement_undo_record(
-		environment,
-		"Move %s" % str(request.get("slot_id", "placement"))
-	)
-	var result := DeveloperPlacementStoreScript.save_position(
-		environment,
-		str(request.get("field", "slot_positions")),
-		str(request.get("slot_id", "")),
-		request.get("position", Vector2.ZERO)
-	)
-	if not bool(result.get("ok", false)):
-		_show_message(str(result.get("error", "Could not lock that placement.")))
-		_render_foundation_snapshots()
-		return
-	request["_placement_lock_persisted"] = true
-	if not undo_record.is_empty():
-		request["_placement_undo_record"] = undo_record
-	if bool(request.get("defer_refresh", false)):
-		return
-	var refresh_result := _refresh_developer_authored_environment()
-	if not bool(refresh_result.get("ok", false)):
-		_show_message(str(refresh_result.get("error", "The placement was saved, but this room could not refresh it yet.")))
-		return
-	_show_message("Placement locked for %s in %s." % [str(request.get("slot_id", "object")), DeveloperPlacementStoreScript.room_key(environment)])
+	room_workshop.on_developer_placement_lock_requested(request)
 
 
 func _on_developer_placement_reset_requested(request: Dictionary) -> void:
-	request["_placement_reset_handled"] = true
-	request["_placement_reset_persisted"] = false
-	var environment := JsonCoerceScript._copy_dict(request.get("environment", {}))
-	var undo_record := _developer_placement_undo_record(
-		environment,
-		"Reset %s" % str(request.get("slot_id", "placement"))
-	)
-	var result := DeveloperPlacementStoreScript.clear_position(
-		environment,
-		str(request.get("field", "slot_positions")),
-		str(request.get("slot_id", ""))
-	)
-	if not bool(result.get("ok", false)):
-		_show_message(str(result.get("error", "Could not reset that placement.")))
-		return
-	request["_placement_reset_persisted"] = true
-	if not undo_record.is_empty():
-		request["_placement_undo_record"] = undo_record
-	var refresh_result := _refresh_developer_authored_environment()
-	if not bool(refresh_result.get("ok", false)):
-		_show_message(str(refresh_result.get("error", "The placement reset was saved, but this room could not refresh it yet.")))
-		return
-	_show_message("Placement reset to authored data.")
+	room_workshop.on_developer_placement_reset_requested(request)
 
 
 func _on_developer_slot_layer_requested(request: Dictionary) -> void:
-	request["_slot_layer_handled"] = true
-	request["_slot_layer_persisted"] = false
-	var environment := JsonCoerceScript._copy_dict(request.get("environment", {}))
-	var undo_record := _developer_placement_undo_record(
-		environment,
-		"Change %s layer" % str(request.get("slot_id", "placement"))
-	)
-	var result := DeveloperPlacementStoreScript.save_slot_layer(
-		environment,
-		str(request.get("slot_id", "")),
-		int(request.get("layer", 0))
-	)
-	if not bool(result.get("ok", false)):
-		_show_message(str(result.get("error", "Could not save that slot layer.")))
-		return
-	request["_slot_layer_persisted"] = true
-	if not undo_record.is_empty():
-		request["_placement_undo_record"] = undo_record
-	var refresh_result := _refresh_developer_authored_environment()
-	if not bool(refresh_result.get("ok", false)):
-		_show_message(str(refresh_result.get("error", "The slot layer was saved, but this room could not refresh it yet.")))
-		return
-	var layer_name := "Behind" if int(request.get("layer", 0)) < 0 else "Front" if int(request.get("layer", 0)) > 0 else "Standard"
-	_show_message("%s now uses the %s draw layer." % [str(request.get("slot_id", "Slot")), layer_name])
+	room_workshop.on_developer_slot_layer_requested(request)
 
 
 func _on_developer_slot_scale_requested(request: Dictionary) -> void:
-	request["_slot_scale_handled"] = true
-	request["_slot_scale_persisted"] = false
-	var environment := JsonCoerceScript._copy_dict(request.get("environment", {}))
-	var undo_record := _developer_placement_undo_record(
-		environment,
-		"Resize %s" % str(request.get("slot_id", "placement"))
-	)
-	var result := DeveloperPlacementStoreScript.save_slot_scale(
-		environment,
-		str(request.get("slot_id", "")),
-		float(request.get("scale", 1.0))
-	)
-	if not bool(result.get("ok", false)):
-		_show_message(str(result.get("error", "Could not save that object size.")))
-		return
-	request["_slot_scale_persisted"] = true
-	if not undo_record.is_empty():
-		request["_placement_undo_record"] = undo_record
-	var refresh_result := _refresh_developer_authored_environment()
-	if not bool(refresh_result.get("ok", false)):
-		_show_message(str(refresh_result.get("error", "The object size was saved, but this room could not refresh it yet.")))
-		return
-	_show_message("%s object size is now %d%%." % [str(request.get("slot_id", "Slot")), int(round(float(request.get("scale", 1.0)) * 100.0))])
-
-
-func _developer_placement_undo_record(environment: Dictionary, label: String) -> Dictionary:
-	var state := DeveloperPlacementStoreScript.capture_user_room_state(environment)
-	if state.is_empty():
-		return {}
-	return {
-		"label": label,
-		"state": state,
-	}
+	room_workshop.on_developer_slot_scale_requested(request)
 
 
 func _on_developer_placement_undo_requested(request: Dictionary) -> void:
-	request["_placement_undo_handled"] = true
-	request["_placement_undo_persisted"] = false
-	var record := JsonCoerceScript._copy_dict(request.get("undo_record", {}))
-	var state := JsonCoerceScript._copy_dict(record.get("state", {}))
-	var result := DeveloperPlacementStoreScript.restore_user_room_state(state)
-	if not bool(result.get("ok", false)):
-		_show_message(str(result.get("error", "Could not undo that placement change.")))
-		return
-	request["_placement_undo_persisted"] = true
-	var refresh_result := _refresh_developer_authored_environment()
-	if not bool(refresh_result.get("ok", false)):
-		_show_message(str(refresh_result.get("error", "The change was undone, but this room could not refresh it yet.")))
-		return
-	_show_message("Undid: %s." % str(record.get("label", "placement change")))
+	room_workshop.on_developer_placement_undo_requested(request)
 
 
 func _on_developer_placement_promote_requested() -> void:
-	var result := DeveloperPlacementStoreScript.promote_user_overrides()
-	if not bool(result.get("ok", false)):
-		var promote_error := str(result.get("error", "Could not save placements to the project."))
-		var recovery_refresh := _refresh_developer_authored_environment()
-		if not bool(recovery_refresh.get("ok", false)):
-			promote_error = "%s %s" % [promote_error, str(recovery_refresh.get("error", "The room could not refresh the retained placement."))]
-		_show_message(promote_error)
-		return
-	var refresh_result := _refresh_developer_authored_environment()
-	if not bool(refresh_result.get("ok", false)):
-		_show_message(str(refresh_result.get("error", "The placements were saved, but this room could not refresh them yet.")))
-		return
-	var message := "Locked placements saved to %s." % str(result.get("path", "project data"))
-	var warning := str(result.get("warning", "")).strip_edges()
-	if not warning.is_empty():
-		message += " %s" % warning
-	_show_message(message)
+	room_workshop.on_developer_placement_promote_requested()
 
 
 func _on_developer_placement_refresh_requested() -> void:
-	var refresh_result := _refresh_developer_authored_environment()
+	var refresh_result := room_workshop.refresh_developer_authored_environment()
 	if not bool(refresh_result.get("ok", false)):
 		_show_message(str(refresh_result.get("error", "Saved placements could not refresh in this room yet.")))
 
 
 func _on_developer_layout_save_requested(request: Dictionary) -> void:
-	request["_developer_layout_save_handled"] = true
-	request["_developer_layout_save_persisted"] = false
-	var environment := JsonCoerceScript._copy_dict(request.get("environment", {}))
-	var undo_record := _developer_placement_undo_record(
-		environment,
-		"Save %s" % DeveloperPlacementStoreScript.layout_id(environment)
-	)
-	var positions := JsonCoerceScript._copy_dict(request.get("full_positions", {}))
-	var result := DeveloperPlacementStoreScript.save_layout(
-		environment,
-		positions,
-		str(request.get("field", "slot_positions"))
-	)
-	if not bool(result.get("ok", false)):
-		_show_message(str(result.get("error", "Could not save the current environment layout.")))
-		return
-	request["_developer_layout_save_persisted"] = true
-	if not undo_record.is_empty():
-		request["_placement_undo_record"] = undo_record
-	var coverage := DeveloperPlacementStoreScript.coverage_snapshot()
-	var missing_value: Variant = coverage.get("missing_layout_ids", [])
-	var missing_count := (missing_value as Array).size() if typeof(missing_value) == TYPE_ARRAY else 0
-	var message := "Saved %s (%d slots). Coverage: %d/%d layouts saved; %d missing." % [
-		str(result.get("layout_id", "current layout")),
-		int(result.get("slot_count", positions.size())),
-		int(coverage.get("saved_layout_count", 0)),
-		int(coverage.get("expected_layout_count", 0)),
-		missing_count,
-	]
-	if bool(coverage.get("complete", false)):
-		message += " All environment layouts are complete; export the placement report when ready."
-	var ignored_value: Variant = result.get("ignored_slot_ids", [])
-	if typeof(ignored_value) == TYPE_ARRAY and not (ignored_value as Array).is_empty():
-		message += " %d unsupported slot IDs were ignored." % (ignored_value as Array).size()
-	var refresh_result := {"ok": true}
-	var load_next_missing := bool(request.get("load_next_missing", false))
-	if load_next_missing and not bool(coverage.get("complete", false)):
-		if not _is_environment_test_session():
-			refresh_result = _refresh_developer_authored_environment()
-			message += " Save & Load Next is only available in an Environment Library practice session."
-		else:
-			var next_layout_id := str(coverage.get("next_missing_layout_id", "")).strip_edges()
-			var next_result := _load_next_missing_environment_layout()
-			if bool(next_result.get("ok", false)):
-				message += " Loaded next missing layout: %s." % next_layout_id
-			else:
-				refresh_result = _refresh_developer_authored_environment()
-				var next_errors := JsonCoerceScript._copy_array(next_result.get("errors", []))
-				message += " Warning: %s" % (str(next_errors[0]) if not next_errors.is_empty() else "The next missing layout could not be loaded.")
-	else:
-		refresh_result = _refresh_developer_authored_environment()
-	if not bool(refresh_result.get("ok", false)):
-		message += " Warning: %s" % str(refresh_result.get("error", "The layout was saved, but this room could not refresh it yet."))
-	_show_message(message)
+	room_workshop.on_developer_layout_save_requested(request)
 
 
 func _on_developer_placement_export_requested(pending_request: Dictionary) -> void:
-	var refresh_warning := ""
-	if not pending_request.is_empty():
-		var environment := JsonCoerceScript._copy_dict(pending_request.get("environment", {}))
-		var undo_record := _developer_placement_undo_record(
-			environment,
-			"Move %s" % str(pending_request.get("slot_id", "placement"))
-		)
-		var save_result := DeveloperPlacementStoreScript.save_position(
-			environment,
-			str(pending_request.get("field", "slot_positions")),
-			str(pending_request.get("slot_id", "")),
-			pending_request.get("position", Vector2.ZERO)
-		)
-		if not bool(save_result.get("ok", false)):
-			_show_message(str(save_result.get("error", "Could not lock the pending placement, so no report was exported.")))
-			_render_foundation_snapshots()
-			return
-		if not undo_record.is_empty():
-			pending_request["_placement_undo_record"] = undo_record
-		var refresh_result := _refresh_developer_authored_environment()
-		if not bool(refresh_result.get("ok", false)):
-			refresh_warning = str(refresh_result.get("error", "The placement was saved, but this room could not refresh it yet."))
-		elif environment_canvas != null:
-			if str(pending_request.get("object_id", "")).strip_edges().is_empty():
-				environment_canvas.call("_apply_authoring_slot_positions_to_scene_objects")
-			else:
-				environment_canvas.call("_apply_saved_developer_placement", pending_request)
-	var result := DeveloperPlacementStoreScript.export_user_overrides()
-	if not bool(result.get("ok", false)):
-		_show_message(str(result.get("error", "Could not export the placement report.")))
-		return
-	var absolute_path := str(result.get("absolute_path", result.get("path", ""))).strip_edges()
-	if not absolute_path.is_empty():
-		DisplayServer.clipboard_set(absolute_path)
-		OS.shell_show_in_file_manager(absolute_path, true)
-	var coverage_value: Variant = result.get("coverage", {})
-	var coverage: Dictionary = coverage_value if typeof(coverage_value) == TYPE_DICTIONARY else {}
-	var missing_value: Variant = coverage.get("missing_layout_ids", [])
-	var missing_count := (missing_value as Array).size() if typeof(missing_value) == TYPE_ARRAY else int(result.get("missing_layout_count", 0))
-	var message := "Exported %d slot positions across %d rooms. Coverage: %d/%d layouts saved; %d missing. The report path is copied: %s" % [
-		int(result.get("slot_count", 0)),
-		int(result.get("room_count", 0)),
-		int(coverage.get("saved_layout_count", result.get("saved_layout_count", 0))),
-		int(coverage.get("expected_layout_count", result.get("expected_layout_count", 0))),
-		missing_count,
-		absolute_path,
-	]
-	if bool(coverage.get("complete", result.get("complete", false))):
-		message += " All environment layouts are complete."
-	var warnings: Array[String] = []
-	if not refresh_warning.is_empty():
-		warnings.append(refresh_warning)
-	var export_warning := str(result.get("warning", "")).strip_edges()
-	if not export_warning.is_empty():
-		warnings.append(export_warning)
-	if not warnings.is_empty():
-		message += " Warning: %s" % " ".join(warnings)
-	_show_message(message)
-
-
-func _refresh_developer_authored_environment() -> Dictionary:
-	interactable_object_catalog_cache_valid = false
-	interactable_object_catalog_cache_key = ""
-	interactable_object_view_cache_valid = false
-	interactable_object_view_cache_key = ""
-	if run_state == null or run_state.current_environment.is_empty():
-		_render_foundation_snapshots()
-		if environment_canvas != null:
-			environment_canvas.acknowledge_developer_placement_authority_refresh()
-		return {"ok": true}
-	var layout := JsonCoerceScript._copy_dict(run_state.current_environment.get("layout", {}))
-	layout.erase("generated_object_rect_version")
-	layout.erase("grounding_signature")
-	run_state.current_environment["layout"] = layout
-	run_state.current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(run_state.current_environment, library)
-	if run_state.scenario_sequence_present():
-		var finalized := run_state.scenario_finalize_installed_environment(
-			library,
-			JsonCoerceScript._copy_dict(run_state.current_environment.get("scenario_layout_context", {}))
-		)
-		if not bool(finalized.get("ok", false)):
-			var errors := JsonCoerceScript._copy_array(finalized.get("errors", []))
-			_render_foundation_snapshots()
-			return {"ok": false, "error": str(errors[0]) if not errors.is_empty() else "The room placement could not be finalized."}
-	_render_foundation_snapshots()
-	if environment_canvas != null:
-		environment_canvas.acknowledge_developer_placement_authority_refresh()
-	return {"ok": true}
+	room_workshop.on_developer_placement_export_requested(pending_request)
 
 
 func _on_coach_lesson_seen(lesson_id: String) -> void:
@@ -19954,13 +15098,7 @@ func _on_coach_dialogue_requested(lesson_id: String, dialogue_id: String, dialog
 
 
 func _drunk_effect_mode() -> String:
-	if run_state != null and run_state.drunk_distortion_suppressed():
-		return "classic"
-	if user_settings == null:
-		return "distortion"
-	if user_settings.reduce_motion:
-		return "classic"
-	return str(user_settings.drunk_effect_mode)
+	return settings.drunk_effect_mode()
 
 
 func _reduce_motion_enabled() -> bool:
@@ -19981,7 +15119,7 @@ func open_meta_home() -> void:
 
 
 func _enter_meta_location(location_id: String, tutorial_handoff: bool = false) -> Dictionary:
-	if not _ensure_run_ui_built():
+	if not script_loader.ensure_run_ui_built():
 		return {"ok": false, "errors": [RUN_UI_UNAVAILABLE_MESSAGE]}
 	if not _settle_terminal_meta_before_replacement():
 		return {"ok": false, "errors": [save_status_message]}
@@ -19999,7 +15137,7 @@ func _enter_meta_location(location_id: String, tutorial_handoff: bool = false) -
 		_ensure_full_content_library_loaded()
 	if meta_collection_service == null:
 		_initialize_meta_collection()
-	var rollback := ui_recovery.foundation_lifecycle_snapshot()
+	var rollback := ui_recovery.capture()
 	if run_state == null or not _is_meta_session():
 		run_state = RunState.new()
 		var meta_challenge := {
@@ -20029,9 +15167,9 @@ func _enter_meta_location(location_id: String, tutorial_handoff: bool = false) -
 	run_state.run_status = RunState.RUN_STATUS_ACTIVE
 	var applied := _apply_meta_environment(clean_location)
 	if not bool(applied.get("ok", false)):
-		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
+		ui_recovery.restore(rollback)
 		return applied
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	_hide_run_inventory_popup()
 	_hide_run_journal_popup()
 	_hide_world_map_overlay()
@@ -20048,7 +15186,7 @@ func _enter_meta_location(location_id: String, tutorial_handoff: bool = false) -
 	_set_current_screen(SCREEN_ENVIRONMENT)
 	close_content_group_config()
 	close_challenge_selection()
-	close_settings_menu()
+	settings.close_settings_menu()
 	if start_menu_controls != null:
 		start_menu_controls.visible = false
 	if start_menu_intro != null:
@@ -20063,16 +15201,16 @@ func _enter_meta_location(location_id: String, tutorial_handoff: bool = false) -
 	_show_message("Home is ready." if clean_location == META_LOCATION_HOME else "Sal's Pawn Shop is open.")
 	_refresh()
 	if tutorial_handoff:
-		coach_guidance.defer_coach_boundary_refresh()
+		coach_guidance.defer_boundary_refresh()
 	if clean_location == pawn_location and _sal_starter_offer_is_pending():
 		_resume_sal_starter_offer()
 	return applied
 
 
 func _exit_meta_session() -> void:
-	_hide_run_menu()
-	_hide_event_choice_popup()
-	close_run_configuration()
+	status_hud.hide_run_menu()
+	popup_choices.hide_event_choice_popup()
+	run_configuration.close_run_configuration()
 	close_meta_item_interaction()
 	_hide_run_inventory_popup()
 	_hide_run_journal_popup()
@@ -20099,9 +15237,9 @@ func _exit_meta_session() -> void:
 		start_menu_intro.visible = true
 	if game_test_menu != null:
 		game_test_menu.visible = false
-	_restore_main_menu_surface_visibility()
+	main_menu.restore_main_menu_surface_visibility()
 	game_audio.stop_procedural_music()
-	_refresh_start_screen()
+	main_menu.refresh_start_screen()
 
 
 func _is_meta_session() -> bool:
@@ -20116,17 +15254,17 @@ func _meta_pawn_location_id() -> String:
 func _apply_meta_environment(location_id: String) -> Dictionary:
 	if run_state == null:
 		return {"ok": false, "errors": ["That location requires an active session."]}
-	var rollback := ui_recovery.foundation_lifecycle_snapshot()
+	var rollback := ui_recovery.capture()
 	var built := _meta_environment_result(location_id)
 	var environment: Dictionary = (built.get("environment", {}) as Dictionary).duplicate(true) if typeof(built.get("environment", {})) == TYPE_DICTIONARY else {}
 	if environment.is_empty():
-		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
+		ui_recovery.restore(rollback)
 		var build_error := "That location could not be prepared safely."
 		_show_message(build_error)
 		return {"ok": false, "errors": [build_error]}
 	var installed := ui_recovery.install_lifecycle_environment(environment)
 	if not bool(installed.get("ok", false)):
-		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
+		ui_recovery.restore(rollback)
 		var install_errors := JsonCoerceScript._copy_array(installed.get("errors", []))
 		var install_error := str(install_errors[0]) if not install_errors.is_empty() else "That location could not be entered safely."
 		_show_message(install_error)
@@ -20281,7 +15419,7 @@ func _confirm_meta_sal_purchase(token: String) -> void:
 		_refresh()
 		return
 	meta_last_panel_message = str(result.get("message", "Purchase complete."))
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	var purchased_item := JsonCoerceScript._copy_dict(result.get("item", {}))
 	selected_meta_item_key = "meta:item:%d" % int(purchased_item.get("instance_id", 0))
 	_open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_CONTAINER, selected_meta_item_key)
@@ -20317,7 +15455,7 @@ func _toggle_meta_item_pack(instance_id: int, should_pack: bool) -> void:
 func _open_meta_item_interaction(mode: String, focus_key: String = "", container_id: String = "") -> void:
 	if meta_item_interaction_screen == null or meta_collection_service == null:
 		return
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	close_meta_item_interaction()
 	_hide_run_inventory_popup()
 	_hide_run_journal_popup()
@@ -20497,7 +15635,7 @@ func _confirm_meta_trade_up(token: String) -> void:
 	selected_meta_item_key = "meta:item:%d" % int(granted.get("instance_id", 0))
 	meta_trade_selected_instance_ids.clear()
 	meta_last_panel_message = str(result.get("message", "Trade-up complete."))
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	_open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_TRADE, selected_meta_item_key)
 	_show_message(meta_last_panel_message)
 	_refresh()
@@ -20534,7 +15672,7 @@ func _confirm_meta_sale(token: String) -> void:
 		return
 	meta_last_panel_message = str(result.get("message", "Sale complete."))
 	_refresh()
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	_refresh_meta_item_interaction()
 	_start_sal_routine_dialogue("sale")
 
@@ -20557,8 +15695,8 @@ func _show_meta_popup(title: String, summary: String, popup_type: String) -> voi
 		event_choice_popup_title_label.text = title
 	if event_choice_popup_summary_label != null:
 		event_choice_popup_summary_label.text = summary
-	_clear_event_choice_popup_choices()
-	_present_event_choice_popup()
+	popup_choices.clear_event_choice_popup_choices()
+	popup_choices.present_event_choice_popup()
 
 
 func _add_meta_action_card(title: String, text: String, impact: String, callback: Callable, button_text: String, primary: bool) -> void:
@@ -20605,7 +15743,7 @@ func close_career_stats_screen() -> void:
 		start_menu_intro.visible = true
 	if start_menu_controls != null:
 		start_menu_controls.visible = true
-	_refresh_start_screen()
+	main_menu.refresh_start_screen()
 
 
 func _refresh_career_stats_screen() -> void:
@@ -20613,7 +15751,7 @@ func _refresh_career_stats_screen() -> void:
 		return
 	if profile_inventory == null:
 		_initialize_profile_inventory()
-	career_stats_screen.set_small_screen_mode(_small_screen_enabled())
+	career_stats_screen.set_small_screen_mode(ui_style.is_small_screen())
 	career_stats_screen.set_reduce_motion(_reduce_motion_enabled())
 	career_stats_screen.set_profile(profile_inventory)
 
@@ -20622,241 +15760,29 @@ func _crt_practice_active() -> bool:
 	return not crt_practice_origin.is_empty()
 
 
-func _begin_crt_entry_wait() -> void:
-	_crt_entry_wait_run = run_state
-	_crt_entry_wait_simulation_msec = _environment_simulation_time_msec()
-	if game_test_menu == null and procedural_music_player != null:
-		procedural_music_player.prepare_crt_practice_theme()
-	if _crt_entry_wait_overlay == null:
-		_crt_entry_wait_overlay = CenterContainer.new()
-		_crt_entry_wait_overlay.name = "PracticeSaveWait"
-		_crt_entry_wait_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-		_crt_entry_wait_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var panel := _panel_container(VisualStyle.DARK_2, VisualStyle.CYAN)
-		panel.add_child(_label("Saving your run…", VisualStyle.TYPE_BODY_LARGE))
-		_crt_entry_wait_overlay.add_child(panel)
-		add_child(_crt_entry_wait_overlay)
-	_crt_entry_wait_overlay.show()
-	_crt_entry_wait_overlay.move_to_front()
-
-
-func _finish_crt_entry_wait(opening: bool = false) -> void:
-	if _crt_entry_wait_run == run_state:
-		environment_clock_epoch_offset_msec += _crt_entry_wait_simulation_msec - _environment_simulation_time_msec()
-	_crt_entry_wait_run = null
-	_crt_entry_wait_overlay.hide()
-	if not opening and procedural_music_player != null:
-		procedural_music_player.cancel_crt_practice_theme_preparation()
-
-
-func _advance_crt_entry_save() -> void:
-	if _crt_entry_wait_run != run_state or current_game != null or current_screen not in [SCREEN_ENVIRONMENT, SCREEN_RESULT]:
-		_finish_crt_entry_wait()
-		return
-	var saving_generation := autosave_inflight_generation
-	_poll_async_foundation_save()
-	if save_service != null and save_service.async_save_in_flight():
-		_ensure_game_test_menu_built()
-		return
-	if saving_generation == autosave_dirty_generation and saving_generation > autosave_completed_generation:
-		_finish_crt_entry_wait()
-		_show_message("Finish saving your run before opening the console.")
-		return
-	if pending_autosave:
-		if not _write_foundation_run_save(pending_autosave_status_text) or not save_service.async_save_in_flight():
-			_finish_crt_entry_wait()
-			_show_message("Finish saving your run before opening the console.")
-		return
-	if procedural_music_player != null and procedural_music_player.crt_practice_theme_preparation_pending():
-		return
-	_finish_crt_entry_wait(true)
-	_open_crt_practice()
-
-
 func open_game_test_menu() -> void:
 	if show_game_library_launcher:
-		_open_crt_practice()
+		practice.open_crt_practice()
 
 
 # Both the Home TV and the development launcher can enter or resume practice.
 
 
-func _open_crt_practice() -> void:
-	if _web_manual_save_pending or _crt_entry_wait_run != null:
-		return
-	if _crt_practice_active():
-		if current_game != null:
-			back_to_environment()
-		else:
-			_return_to_crt_selector()
-		return
-	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty() or travel_presentation_active:
-		return
-	var ordinary_origin: bool = run_state != null and not _is_meta_session() and not dev_game_test_mode
-	var ordinary_save_waiting: bool = pending_autosave or (save_service != null and save_service.async_save_in_flight())
-	var park_run_state := ordinary_origin and current_game == null and not travel_transition_active \
-		and current_screen in [SCREEN_ENVIRONMENT, SCREEN_RESULT]
-	if park_run_state and ordinary_save_waiting and not OS.has_feature("web"):
-		_begin_crt_entry_wait()
-		return
-	_ensure_game_test_menu_built()
-	if game_test_menu == null:
-		return
-	_poll_async_foundation_save()
-	if save_service != null and save_service.async_save_in_flight():
-		var saving_generation := autosave_inflight_generation
-		var save_error := save_service.wait_for_async_save()
-		if save_service.async_save_in_flight():
-			_show_message("The run is still saving. Open the console when it finishes.")
-			return
-		autosave_inflight_generation = 0
-		if save_error == OK:
-			autosave_completed_generation = maxi(autosave_completed_generation, saving_generation)
-			autosave_loadable_available = true
-			_clear_autosave_failure_state()
-			pending_autosave = autosave_dirty_generation > autosave_completed_generation
-		else:
-			_record_autosave_failure(save_error, "console_entry_save_failed", saving_generation)
-	if ordinary_origin and pending_autosave:
-		if not _write_foundation_run_save(pending_autosave_status_text, true):
-			_show_message("Finish saving your run before opening the console.")
-			return
-	if ordinary_origin and ordinary_save_waiting and OS.has_feature("web"):
-		if _web_save_durability_bridge == null:
-			_web_save_durability_bridge = WebSaveDurabilityBridgeScript.new()
-		if not _web_save_durability_bridge.request_lifecycle_sync():
-			_record_autosave_failure(ERR_UNAVAILABLE, "console_entry_browser_sync_failed", autosave_dirty_generation)
-			_show_message("Finish saving your run before opening the console.")
-			return
-	var origin_lifecycle := ui_recovery.foundation_lifecycle_snapshot(park_run_state)
-	ui_recovery.protect_foundation_coach_attention(origin_lifecycle)
-	var origin_attention: Dictionary = JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(origin_lifecycle.get("coach", {})).get("attention", {}))
-	var retained_tween: Variant = origin_attention.get("tween")
-	var resume_attention: bool = retained_tween is Tween and retained_tween.is_valid() and retained_tween.is_running()
-	if resume_attention:
-		retained_tween.pause()
-	crt_practice_origin = {
-		"lifecycle": origin_lifecycle,
-		"room_revision": run_state.room_presentation_revision() if park_run_state else 0,
-		"music": game_audio.crt_origin_music_state(),
-		"attention_tween": retained_tween,
-		"resume_attention": resume_attention,
-		"environment_key_input": environment_canvas.is_processing_unhandled_key_input() if environment_canvas != null else true,
-		"generator": generator,
-		"runtime_scheduler": environment_runtime_scheduler,
-		"simulation_msec": _environment_simulation_time_msec(),
-		"clock_fraction": environment_clock_fractional_minutes,
-		"focus": get_viewport().gui_get_focus_owner() if is_inside_tree() else null,
-	}
-	environment_runtime_scheduler = EnvironmentRuntimeSchedulerScript.new()
-	if environment_canvas != null:
-		environment_canvas.set_process_unhandled_key_input(false)
-	close_content_group_config()
-	close_challenge_selection()
-	if settings_menu != null:
-		settings_menu.visible = false
-	if settings_overlay != null:
-		settings_overlay.visible = false
-	if park_run_state:
-		run_state = null
-	_return_to_crt_selector()
-
-
-func _return_to_crt_selector() -> void:
-	if not _crt_practice_active():
-		return
-	_reset_game_surface_runtime_state()
-	if run_ui_built:
-		_clear_input_guard_modal_state()
-	_set_active_game_binding()
-	current_game = null
-	run_state = null
-	meta_session_active = false
-	meta_session_location_id = ""
-	dev_game_test_mode = true
-	dev_environment_test_mode = false
-	pending_autosave = false
-	pending_autosave_after_frame = -1
-	terminal_game_result_presentation = {}
-	_refresh_run_action_service()
-	_set_current_screen(SCREEN_CRT)
-	if start_screen != null:
-		start_screen.visible = false
-	if run_screen != null:
-		run_screen.visible = false
-	if coach_overlay != null:
-		coach_overlay.suspend()
-	if talk_dock != null:
-		talk_dock.visible = false
-	crt_practice_overlay.visible = true
-	crt_practice_overlay.move_to_front()
-	game_test_menu.visible = true
-	game_test_menu.call("focus_selected_game")
-	game_audio.play_crt_menu_music()
-	if game_test_status_label != null:
-		game_test_status_label.text = "%d games · Practice only · Leave returns here" % _implemented_game_ids().size()
-
-
 func close_game_test_menu() -> void:
-	if _crt_entry_wait_run != null:
-		_finish_crt_entry_wait()
-		return
-	if not _crt_practice_active():
-		if game_test_menu != null:
-			game_test_menu.visible = false
-		return
-	if current_game != null:
-		back_to_environment()
-		return
-	var origin := crt_practice_origin
-	game_audio.release_crt_menu_music()
-	_reset_game_surface_runtime_state()
-	if run_ui_built:
-		_clear_input_guard_modal_state()
-	crt_practice_overlay.visible = false
-	game_test_menu.visible = false
-	crt_practice_origin = {}
-	generator = origin.get("generator") as RunGenerator
-	environment_runtime_scheduler = origin.get("runtime_scheduler")
-	ui_recovery.restore_foundation_lifecycle_snapshot(origin.get("lifecycle", {}))
-	game_audio.restore_crt_origin_music_state(JsonCoerceScript._copy_dict(origin.get("music", {})))
-	environment_clock_fractional_minutes = float(origin.get("clock_fraction", 0.0))
-	# Preserve parked room deadlines.
-	environment_clock_epoch_offset_msec += int(origin.get("simulation_msec", 0)) - _environment_simulation_time_msec()
-	_invalidate_environment_runtime_schedule()
-	_refresh_run_action_service()
-	_bind_run_state_presentation_signals()
-	if environment_canvas != null:
-		environment_canvas.set_process_unhandled_key_input(bool(origin.get("environment_key_input", true)))
-	var restored_coach := {"coach": ui_recovery.coach_lifecycle_snapshot()}
-	ui_recovery.protect_foundation_coach_attention(restored_coach)
-	var parked_room_revision := int(origin.get("room_revision", 0))
-	if parked_room_revision != 0:
-		_refresh_foundation(parked_room_revision)
-	else:
-		_refresh()
-	ui_recovery.restore_coach_lifecycle_snapshot(JsonCoerceScript._copy_dict(restored_coach.get("coach", {})))
-	var retained_tween: Variant = origin.get("attention_tween")
-	if bool(origin.get("resume_attention", false)) and retained_tween is Tween and retained_tween.is_valid():
-		retained_tween.play()
-	var old_focus: Variant = origin.get("focus")
-	if old_focus is Control and is_instance_valid(old_focus) and old_focus.is_visible_in_tree():
-		old_focus.grab_focus()
-	if _meta_store_save_pending():
-		_schedule_meta_store_retry()
+	practice.close_game_test_menu()
 
 
 func open_practice_console() -> bool:
 	var object_data := _interactable_object("home_console:tv")
 	if object_data.is_empty() or not bool(object_data.get("enabled", true)):
 		return false
-	_open_crt_practice()
+	practice.open_crt_practice()
 	return _crt_practice_active() or _crt_entry_wait_run != null
 
 
 func game_test_variants(game_id: String) -> Dictionary:
 	_ensure_full_content_library_loaded()
-	_settle_script_prewarm_before_runtime()
+	script_loader.settle_script_prewarm_before_runtime()
 	var source := _room_game_source_for_id(game_id)
 	return source.practice_variants() if source != null else {}
 
@@ -20880,91 +15806,7 @@ func await_crt_game_launch() -> bool:
 
 
 func start_game_test_session(game_id: String, variant_id: String = "") -> Dictionary:
-	if not _crt_practice_active():
-		open_game_test_menu()
-	if not _crt_practice_active():
-		return {"ok": false, "errors": ["The practice console could not be opened."]}
-	if not _ensure_run_ui_built():
-		return {"ok": false, "errors": [RUN_UI_UNAVAILABLE_MESSAGE]}
-	if environment_canvas != null:
-		environment_canvas.set_process_unhandled_key_input(false)
-	if library == null:
-		_initialize_foundation()
-	_ensure_full_content_library_loaded()
-	_settle_script_prewarm_before_runtime()
-	var game := _game_module_for_id(game_id)
-	if game == null:
-		if game_test_status_label != null:
-			game_test_status_label.text = "Could not load %s." % game_id
-		return {"ok": false, "errors": ["Could not load %s." % game_id]}
-	if not variant_id.is_empty() and not game.practice_variants().has(variant_id):
-		return {"ok":false, "errors":["Unknown practice variant for %s." % game_id]}
-	var rollback := ui_recovery.foundation_lifecycle_snapshot()
-	ui_recovery.protect_foundation_coach_attention(rollback)
-	var result := _start_game_test_session_with_lifecycle_snapshot(game_id, game, rollback, variant_id)
-	ui_recovery.commit_foundation_coach_attention(rollback)
-	return result
-
-
-func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: GameModule, rollback: Dictionary, variant_id: String) -> Dictionary:
-	game_audio.release_crt_menu_music()
-	run_state = RunState.new()
-	run_state.start_new(_game_test_seed(game_id))
-	run_state.challenge_config["exclude_profile_stats"] = true
-	meta_session_active = false
-	meta_session_location_id = ""
-	dev_environment_test_mode = false
-	pending_autosave = false
-	pending_autosave_after_frame = -1
-	run_state.bankroll = _game_test_bankroll()
-	if structured_hud != null:
-		structured_hud.reset_wallet_delta()
-	dev_game_test_mode = true
-	var environment := _game_test_environment(game_id, game, variant_id)
-	environment_runtime_scheduler.clear()
-	_prepare_game_test_prerequisites(game_id, environment)
-	var installed := ui_recovery.install_lifecycle_environment(environment)
-	if not bool(installed.get("ok", false)):
-		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
-		var install_errors := JsonCoerceScript._copy_array(installed.get("errors", []))
-		var install_error := str(install_errors[0]) if not install_errors.is_empty() else "Could not enter the test room."
-		_return_to_crt_selector()
-		if game_test_status_label != null: game_test_status_label.text = install_error
-		return {"ok": false, "errors": [install_error]}
-	_bind_run_state_presentation_signals()
-	_hide_travel_transition()
-	_cancel_travel_presentation()
-	_reset_game_surface_runtime_state()
-	_set_active_game_binding()
-	_refresh_run_action_service()
-	current_game = null
-	last_game_result = {}
-	last_environment_runtime_result = {}
-	last_item_result = {}
-	last_hook_result = {}
-	selected_action_category = ACTION_CATEGORY_GAMES
-	_hide_event_choice_popup()
-	_hide_run_inventory_popup()
-	_hide_run_journal_popup()
-	_hide_travel_transition()
-	_cancel_travel_presentation()
-	_clear_room_selections()
-	clear_interaction_focus()
-	if game_test_menu != null:
-		game_test_menu.visible = false
-	if start_menu_controls != null:
-		start_menu_controls.visible = true
-	if start_menu_intro != null:
-		start_menu_intro.visible = true
-	if crt_practice_overlay != null:
-		crt_practice_overlay.visible = false
-	var state_key := str(environment.local_narrative_flags.get("practice_start_fixture", game_id))
-	if environment.game_states.has(variant_id): state_key = variant_id
-	if not enter_game(game_id, state_key):
-		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
-		_return_to_crt_selector()
-		return {"ok": false, "errors": ["Could not enter the test game."]}
-	return {"ok": true, "errors": [], "environment": run_state.current_environment.duplicate(true)}
+	return practice.start_game_test_session(game_id, variant_id)
 
 
 func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) -> void:
@@ -20990,70 +15832,12 @@ func _collection_reveal_text(result: Dictionary) -> String:
 	return meta_session_controller.collection_reveal_text(result)
 
 
-func _refresh_start_screen() -> void:
-	if release_version_label != null:
-		release_version_label.text = _release_version_text()
-	var has_save := _has_foundation_save()
-	var save_slot_status := save_service.slot_status(autosave_slot_id) if save_service != null else {}
-	if start_status_label != null:
-		if not content_validation_status_message.is_empty():
-			start_status_label.text = content_validation_status_message
-		elif not run_ui_build_failure_reason.is_empty():
-			start_status_label.text = RUN_UI_UNAVAILABLE_MESSAGE
-		elif has_save:
-			if bool(save_slot_status.get("primary_corrupt", false)) and bool(save_slot_status.get("backup_loadable", false)):
-				start_status_label.text = "Backup save available. Continue will recover the last good run."
-			else:
-				start_status_label.text = "Saved run ready"
-		elif bool(save_slot_status.get("primary_corrupt", false)) or bool(save_slot_status.get("backup_corrupt", false)):
-			start_status_label.text = "Saved run is corrupt and no backup can be loaded."
-		elif start_status_label.text.begins_with("Saved run") or start_status_label.text.begins_with("Backup save"):
-			start_status_label.text = ""
-	if new_run_button != null:
-		new_run_button.disabled = false
-	if delete_saved_run_button != null:
-		delete_saved_run_button.disabled = not bool(save_slot_status.get("primary_exists", false)) and not bool(save_slot_status.get("backup_exists", false))
-	var tutorial_seed_locked := _mandatory_tutorial_seed_locked()
-	if main_menu_background != null:
-		var destination := "Resume your saved run" if has_save else ("Choose lesson or new run" if tutorial_seed_locked else "Begin a new run")
-		main_menu_background.set_primary_destination("Continue" if has_save else "Play", destination)
-	if seed_input != null:
-		seed_input.editable = not tutorial_seed_locked
-		seed_input.tooltip_text = "Start Lesson uses a fixed teaching seed; Skip Tutorial starts an ordinary generated run." if tutorial_seed_locked else "Set a deterministic seed for the next new run."
-	if seed_status_label != null:
-		seed_status_label.visible = tutorial_seed_locked
-		seed_status_label.text = "Start Lesson uses a fixed seed. Skip Tutorial starts an ordinary run." if tutorial_seed_locked else ""
-	if tutorial_seed_locked and start_status_label != null and not has_save \
-			and content_validation_status_message.is_empty() and run_ui_build_failure_reason.is_empty():
-		start_status_label.text = "Choose Start Lesson or Skip Tutorial for your first run."
-	_refresh_content_group_controls()
-	_refresh_challenge_controls()
-	if not run_ui_build_failure_reason.is_empty():
-		_present_run_ui_unavailable()
-
-
-func _mandatory_tutorial_seed_locked() -> bool:
-	return selected_challenge_id.is_empty() and _fresh_profile_needs_tutorial()
-
-
 func _release_version_text() -> String:
 	return "Version %s" % BuildIdentityScript.display_version()
 
 
 func _generate_menu_seed_text() -> String:
-	main_menu_seed_counter = posmod(main_menu_seed_counter + 1, 1000000)
-	var now: Dictionary = Time.get_datetime_dict_from_system()
-	var year := int(now.get("year", 0))
-	var month := maxi(1, int(now.get("month", 1)))
-	var day := maxi(1, int(now.get("day", 1)))
-	var tick_fragment := posmod(Time.get_ticks_usec(), 1000000)
-	return "RUN-%04d%02d%02d-%06d-%03d" % [year, month, day, tick_fragment, main_menu_seed_counter]
-
-
-func _refresh_menu_seed_text() -> void:
-	if seed_input != null:
-		generated_menu_seed_text = _generate_menu_seed_text()
-		seed_input.text = generated_menu_seed_text
+	return main_menu.generate_menu_seed_text()
 
 
 func _has_foundation_save() -> bool:
@@ -21064,90 +15848,8 @@ func _run_menu_is_visible() -> bool:
 	return run_menu_overlay != null and run_menu_overlay.visible
 
 
-func _hide_run_menu() -> void:
-	if _desktop_manual_save_generation > 0 or _web_manual_save_pending:
-		return
-	if run_menu_overlay != null:
-		if run_menu_overlay.visible and modal_focus_scope != null:
-			modal_focus_scope.call("pop_scope", run_menu_overlay)
-		run_menu_overlay.visible = false
-	coach_guidance.sync_coach_focus_visibility()
-
-
 func _refresh_run_menu() -> void:
-	if run_menu_overlay == null:
-		return
-	if _desktop_manual_save_generation > 0 or _web_manual_save_pending:
-		for action_control in run_menu_action_controls:
-			if action_control is BaseButton:
-				(action_control as BaseButton).disabled = true
-		if _desktop_manual_save_generation > 0 or _web_manual_save_writing:
-			if run_menu_status_label != null:
-				run_menu_status_label.text = "Saving to Resume Slot..."
-			return
-		if run_menu_status_label != null:
-			run_menu_status_label.text = "Save not confirmed yet. Still waiting for browser storage." if _web_manual_save_slow else "Saving to Resume Slot... Keep this tab open."
-		if run_menu_save_button != null:
-			run_menu_save_button.text = "Cancel Waiting"
-			run_menu_save_button.tooltip_text = "Stop waiting without claiming this Save finished. You can retry afterward."
-			run_menu_save_button.disabled = false
-			run_menu_save_button.grab_focus()
-		return
-	var has_save := _has_foundation_save()
-	var meta_context := _is_meta_session()
-	var can_save := run_state != null and not dev_game_test_mode and not meta_context
-	var can_abandon := run_state != null and run_state.run_status == RunState.RUN_STATUS_ACTIVE and not meta_context and not _crt_practice_active()
-	if run_menu_status_label != null:
-		var venue := "No active venue"
-		var status := "No active run"
-		if run_state != null:
-			venue = str(run_state.current_environment.get("display_name", "Current venue"))
-			status = "Seed %s | %s | Bankroll %d | Heat %d" % [
-				run_state.player_facing_seed_text(),
-				venue,
-				_presented_bankroll(),
-				run_state.suspicion_level(),
-			]
-		var save_note := "Resume Slot ready." if has_save else "Resume Slot empty."
-		if meta_context:
-			var location_label := "Home" if meta_session_location_id == META_LOCATION_HOME else "Town"
-			var resume_note := "Your run's Resume Slot is unchanged." if has_save else "No run in the Resume Slot."
-			run_menu_status_label.text = "%s | %s\nProgress here saves automatically. %s" % [location_label, venue, resume_note]
-		else:
-			run_menu_status_label.text = "%s\n%s Save overwrites this slot; Load replaces this run." % [status, save_note]
-		if not _manual_save_error.is_empty():
-			run_menu_status_label.text += "\n" + _manual_save_error
-	if run_menu_resume_button != null:
-		run_menu_resume_button.disabled = false
-	if run_menu_save_button != null:
-		run_menu_save_button.text = "Save"
-		run_menu_save_button.disabled = not can_save or _web_manual_save_reconciling
-		run_menu_save_button.tooltip_text = "Wait for the earlier Save to settle before retrying." if _web_manual_save_reconciling else ("Progress here saves automatically." if meta_context else ("Overwrite the Resume Slot with this run." if can_save else "No active savable run."))
-	if run_menu_load_button != null:
-		run_menu_load_button.disabled = not has_save or _crt_practice_active()
-		run_menu_load_button.tooltip_text = "Load the Resume Slot and replace this run." if has_save else "No saved run in the Resume Slot."
-	if run_menu_journal_button != null:
-		run_menu_journal_button.disabled = run_state == null
-		run_menu_journal_button.tooltip_text = "Review the saved story beats for this run." if run_state != null else "No active run."
-	if run_menu_settings_button != null:
-		run_menu_settings_button.disabled = false
-	if run_menu_abandon_button != null:
-		run_menu_abandon_button.disabled = not can_abandon
-		run_menu_abandon_button.tooltip_text = "Home and town visits are separate from your saved run." if meta_context else ("End this run immediately." if can_abandon else "This run is already over.")
-	if run_menu_main_menu_button != null:
-		run_menu_main_menu_button.text = "Games" if _crt_practice_active() else "Main Menu"
-		run_menu_main_menu_button.disabled = false
-	if run_menu_skip_tutorial_button != null:
-		run_menu_skip_tutorial_button.visible = run_state != null and run_state.is_tutorial_run()
-		run_menu_skip_tutorial_button.disabled = not run_menu_skip_tutorial_button.visible
-	if run_menu_family_repay_button != null:
-		var repayment := _family_loan_menu_repayment_status()
-		run_menu_family_repay_button.visible = bool(repayment.get("available", false))
-		run_menu_family_repay_button.disabled = not bool(repayment.get("enabled", false))
-		run_menu_family_repay_button.text = "Repay Family Loan ($%d)" % int(repayment.get("payoff_amount", 0))
-		run_menu_family_repay_button.tooltip_text = str(repayment.get("disabled_reason", ""))
-	if modal_focus_scope != null and run_menu_overlay != null and run_menu_overlay.visible:
-		modal_focus_scope.call("refresh_scope", run_menu_overlay, run_menu_resume_button)
+	status_hud.refresh_run_menu()
 
 
 func _configure_coach_for_run() -> void:
@@ -21155,321 +15857,26 @@ func _configure_coach_for_run() -> void:
 
 
 func current_run_menu_snapshot() -> Dictionary:
-	_refresh_run_menu()
-	return {
-		"visible": _run_menu_is_visible(),
-		"screen": current_screen,
-		"slot_id": autosave_slot_id,
-		"has_save": _has_foundation_save(),
-		"status_text": run_menu_status_label.text if run_menu_status_label != null else "",
-		"resume_disabled": run_menu_resume_button.disabled if run_menu_resume_button != null else true,
-		"save_disabled": run_menu_save_button.disabled if run_menu_save_button != null else true,
-		"load_disabled": run_menu_load_button.disabled if run_menu_load_button != null else true,
-		"journal_disabled": run_menu_journal_button.disabled if run_menu_journal_button != null else true,
-		"settings_disabled": run_menu_settings_button.disabled if run_menu_settings_button != null else true,
-		"abandon_disabled": run_menu_abandon_button.disabled if run_menu_abandon_button != null else true,
-		"main_menu_disabled": run_menu_main_menu_button.disabled if run_menu_main_menu_button != null else true,
-	}
-
-
-func _save_status_text() -> String:
-	if _is_meta_session():
-		return ""
-	if run_state != null:
-		return FoundationHudViewModelScript.hud_save_text(
-			autosave_loadable_available,
-			save_status_message,
-			Callable(self, "_player_facing_text"),
-			_autosave_save_failed()
-		)
-	return "Saved run available" if _has_foundation_save() else "No saved run"
-
-
-func _hud_status_text() -> String:
-	return str(_run_status_hud_model().get("status_text", ""))
-
-
-func _objective_hud_text() -> String:
-	if run_state == null:
-		return ""
-	return str(_run_status_hud_model().get("objective_text", ""))
+	return status_hud.current_run_menu_snapshot()
 
 
 func _run_status_hud_model() -> Dictionary:
-	if _is_meta_session():
-		return _meta_status_hud_model()
-	if run_state == null:
-		return {}
-	if FoundationHudViewModelScript == null:
-		FoundationHudViewModelScript = _consume_run_ui_script_prewarm_result(
-			str(RUN_UI_SCRIPT_PATHS.get("FoundationHudViewModelScript", ""))
-		) as Script
-	if FoundationHudViewModelScript == null:
-		return {}
-	var pressure := _run_pressure_view()
-	var objective := _demo_objective_status()
-	var recent_result := {} if presented_bankroll_hold_active else _recent_result_readonly()
-	var deltas: Dictionary = recent_result.get("deltas", {})
-	var state: String = FoundationHudViewModelScript.objective_presentation_state(pressure, objective)
-	return FoundationHudViewModelScript.run_status_model(run_state, {
-		"pressure": pressure,
-		"demo_objective": objective,
-		"pit_boss_watch": _pit_boss_watch_status(),
-		"next_for_state": _next_objective_option_for_state(state, objective),
-		"crystal_ball_step": _crystal_ball_step(),
-		"recent_result": recent_result,
-		"bankroll_delta": _visible_recent_bankroll_delta(int(recent_result.get("bankroll_delta", deltas.get("bankroll_delta", 0)))),
-		"debt_items": _debt_view_list(),
-		"inventory_items": _inventory_view_list(),
-		"presented_bankroll": _presented_bankroll(),
-		"presented_chips": _presented_chips(),
-		# Publish saves after the worker installs them.
-		"has_save": autosave_loadable_available,
-		"save_status_message": save_status_message,
-		"save_failed": _autosave_save_failed(),
-		"economy_text": _economy_cue_text(),
-		"next_objective": _next_objective_option(pressure, objective),
-		"label_from_id": Callable(self, "_label_from_id"),
-		"player_facing_text": Callable(self, "_player_facing_text"),
-	})
-
-
-func _meta_status_hud_model() -> Dictionary:
-	var home := _meta_home_summary_view()
-	home["location_id"] = meta_session_location_id
-	if run_state != null:
-		home["location_display_name"] = str(run_state.current_environment.get("display_name", "Home"))
-	if meta_session_location_id == META_LOCATION_HOME:
-		home["location_display_name"] = "Home"
-	return FoundationHudViewModelScript.meta_status_model(home)
+	return status_hud.run_status_hud_model()
 
 
 func _apply_hud_mode_visibility() -> void:
-	var meta_mode := _is_meta_session()
-	if top_inventory_button != null:
-		top_inventory_button.visible = not meta_mode
-	if active_item_button != null:
-		active_item_button.visible = not meta_mode
-	_refresh_delivery_action_button()
-
-
-func _refresh_delivery_action_button() -> void:
-	if delivery_action_button == null:
-		return
-	var model := _delivery_action_model()
-	var actions: Array = model.get("actions", [])
-	var timing_text := str(model.get("timing_text", ""))
-	delivery_action_button.visible = not actions.is_empty() or not timing_text.is_empty()
-	delivery_action_button.tooltip_text = "Package: %s\nOpen delivery timing and street actions." % timing_text
-	if _event_choice_popup_is_visible() and str(pending_event_choice_popup_snapshot.get("popup_type", "")) == "delivery_actions":
-		if not delivery_action_button.visible:
-			_hide_event_choice_popup()
-		elif str(delivery_action_button.get_meta("action_signature", "")) != JSON.stringify(model):
-			_show_delivery_actions_popup()
-	delivery_action_button.set_meta("action_signature", JSON.stringify(model))
-
-
-func _delivery_action_model() -> Dictionary:
-	var actions: Array = []
-	if run_state != null and not _is_meta_session() and current_screen in [SCREEN_ENVIRONMENT, SCREEN_RESULT] and current_game == null \
-			and run_state.has_method("delivery_top_actions"):
-		actions = JsonCoerceScript._copy_array(run_state.delivery_top_actions())
-	var timing_text := ""
-	if run_state != null and current_screen in [SCREEN_ENVIRONMENT, SCREEN_RESULT] and current_game == null:
-		timing_text = run_state.delivery_timing_text() if run_state.delivery_has_active_run() else str(run_state.active_delivery_run.get("receipt", {}).get("failure_message", ""))
-		var owed := run_state.crew_delivery_obligation_count()
-		if owed > 0: timing_text = "%d Crew deliveries owed%s" % [owed, " | " + timing_text if not timing_text.is_empty() else ". Requests only where the Crew is present."]
-	return {"actions": actions, "timing_text": timing_text}
+	status_hud.apply_hud_mode_visibility()
 
 
 func _show_delivery_actions_popup() -> void:
-	if event_choice_popup_overlay == null or event_choice_popup_choices_list == null:
-		return
-	var model := _delivery_action_model()
-	var actions: Array = model.get("actions", [])
-	var timing_text := str(model.get("timing_text", ""))
-	if actions.is_empty() and timing_text.is_empty():
-		return
-	_show_meta_popup("Package", "Delivery timing and street actions.", "delivery_actions")
-	event_choice_popup_scroll.follow_focus = true
-	var heading := _label(timing_text, 13)
-	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	event_choice_popup_choices_list.add_child(heading)
-	for action_value in actions:
-		var action := JsonCoerceScript._copy_dict(action_value)
-		var verb := str(action.get("id", ""))
-		if verb.is_empty():
-			continue
-		_add_wager_confirmation_card(str(action.get("label", verb.replace("_", " ").capitalize())), str(action.get("message", "Act on the current delivery.")), "", Callable(self, "_activate_delivery_popup_action").bind(verb), false, [], "", "", true)
-	_add_meta_close_card()
-	for node in event_choice_popup_choices_list.find_children("*", "Control", true, false):
-		if node is BaseButton or node is PanelContainer:
-			(node as Control).mouse_filter = Control.MOUSE_FILTER_PASS
-	_apply_accessibility_to_node(heading, _accessibility_font_scale(), _accessibility_control_scale())
-	call_deferred("_position_event_choice_popup")
+	status_hud.show_delivery_actions_popup()
 
 
 func _activate_delivery_popup_action(verb: String) -> void:
-	if portrait_hud_pointer_cancelled and _portrait_hud_pointer_guard_active():
+	if portrait_hud_pointer_cancelled and settings.portrait_hud_pointer_guard_active():
 		return
-	_hide_event_choice_popup()
+	popup_choices.hide_event_choice_popup()
 	_activate_delivery_physical_action(verb)
-
-
-func _objective_presentation_state(pressure: Dictionary, demo_objective: Dictionary) -> String:
-	return FoundationHudViewModelScript.objective_presentation_state(pressure, demo_objective)
-
-
-func _demo_objective_status() -> Dictionary:
-	if run_state == null:
-		return {}
-	return run_state.demo_objective_status()
-
-
-func _pit_boss_watch_status() -> Dictionary:
-	if run_state == null:
-		return {}
-	return run_state.pit_boss_watch_status(run_state.current_environment)
-
-
-func _active_demo_objective_needs_play(objective: Dictionary = {}) -> bool:
-	if objective.is_empty():
-		objective = _demo_objective_status()
-	return bool(objective.get("active", false)) and not bool(objective.get("complete", false))
-
-
-func _next_objective_option(prebuilt_pressure: Dictionary = {}, prebuilt_demo_objective: Dictionary = {}) -> Dictionary:
-	if run_state == null:
-		return {}
-	var pressure := prebuilt_pressure if not prebuilt_pressure.is_empty() else _run_pressure_view()
-	var pressure_state := str(pressure.get("state", ""))
-	if pressure_state == "victory":
-		return _objective_for_object("menu", "main_menu", "return to the menu or start fresh", true)
-	if pressure_state == "failed":
-		return _objective_for_object("menu", "main_menu", "return to the menu to continue or start over", true)
-
-	var demo_objective := prebuilt_demo_objective if not prebuilt_demo_objective.is_empty() else _demo_objective_status()
-	var objective_state := _objective_presentation_state(pressure, demo_objective)
-	var state_objective := _next_objective_option_for_state(objective_state, demo_objective)
-	if not state_objective.is_empty():
-		return state_objective
-	if current_game != null:
-		if _active_demo_objective_needs_play(demo_objective):
-			return {
-				"hint": "choose stake and press for the objective",
-				"object_type": "game_surface",
-				"object_id": "",
-				"enabled": true,
-			}
-		return {
-			"hint": "choose stake and click a game-surface action",
-			"object_type": "game_surface",
-			"object_id": "",
-			"enabled": true,
-		}
-	if _active_demo_objective_needs_play(demo_objective) and _has_enabled_game_object():
-		return _objective_for_object(CONTEXT_MODE_GAME, "", "play for the boss-floor target", true)
-
-	var event_option := _first_event_option()
-	if not event_option.is_empty():
-		return _objective_for_object(CONTEXT_MODE_EVENT, "event:%s" % str(event_option.get("id", "")), "answer the local event", true)
-
-	var item_offer := _first_enabled_item_offer()
-	if not item_offer.is_empty():
-		return _objective_for_object(CONTEXT_MODE_ITEM, "item:%s" % str(item_offer.get("id", "")), "inspect useful gear", true)
-
-	var service_option := _first_enabled_hook_option(_service_hook_view_list())
-	if not service_option.is_empty():
-		return _objective_for_object(CONTEXT_MODE_SERVICE, "service:%s" % str(service_option.get("id", "")), "use a local service", true)
-
-	var lender_option := _first_enabled_hook_option(_lender_hook_view_list())
-	if not lender_option.is_empty():
-		return _objective_for_object(CONTEXT_MODE_LENDER, "lender:%s" % str(lender_option.get("id", "")), "consider lender help", true)
-
-	var travel_choice := _first_enabled_travel_choice()
-	if not travel_choice.is_empty():
-		return _objective_for_object(CONTEXT_MODE_TRAVEL, "travel:%s" % str(travel_choice.get("id", "")), "choose where to go next", true)
-
-	if _has_enabled_game_object():
-		return _objective_for_object(CONTEXT_MODE_GAME, "", "play a visible game", true)
-
-	var locked_travel := _first_disabled_travel_choice()
-	if not locked_travel.is_empty():
-		var locked_reason := str(locked_travel.get("disabled_reason", "routes are locked for now"))
-		return _objective_for_object(CONTEXT_MODE_TRAVEL, "travel:%s" % str(locked_travel.get("id", "")), locked_reason, false)
-
-	return _objective_for_object("menu", "main_menu", "return to the menu or inspect the room", true)
-
-
-func _next_objective_option_for_state(state: String, demo_objective: Dictionary) -> Dictionary:
-	if run_state != null and bool(demo_objective.get("players_card_ready_to_claim", false)):
-		if str(run_state.current_environment.get("archetype_id", "")) == RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID:
-			return _objective_for_object(CONTEXT_MODE_CASINO_FIXTURE, "casino_fixture:cage_counter", "settle any marker and claim the next tier from Linda", true)
-		return _objective_for_object(CONTEXT_MODE_TRAVEL, "travel:grand_casino_cage", "enter the Cage to settle or claim the next tier", true)
-	return FoundationHudViewModelScript.next_objective_option_for_state(state, demo_objective, Callable(self, "_player_facing_text"))
-
-
-func _objective_for_object(object_type: String, object_id: String, hint: String, enabled: bool) -> Dictionary:
-	return FoundationHudViewModelScript.objective_for_object(object_type, object_id, hint, enabled, Callable(self, "_player_facing_text"))
-
-
-func _first_enabled_travel_choice() -> Dictionary:
-	for choice in _travel_choice_view_list():
-		if typeof(choice) == TYPE_DICTIONARY and bool((choice as Dictionary).get("enabled", true)):
-			return (choice as Dictionary).duplicate(true)
-	return {}
-
-
-func _first_disabled_travel_choice() -> Dictionary:
-	for choice in _travel_choice_view_list():
-		if typeof(choice) == TYPE_DICTIONARY and not bool((choice as Dictionary).get("enabled", true)):
-			return (choice as Dictionary).duplicate(true)
-	return {}
-
-
-func _first_event_option() -> Dictionary:
-	for option in _eligible_event_option_view_list():
-		if typeof(option) == TYPE_DICTIONARY:
-			return (option as Dictionary).duplicate(true)
-	return {}
-
-
-func _first_enabled_item_offer() -> Dictionary:
-	for offer in _item_offer_view_list():
-		if typeof(offer) == TYPE_DICTIONARY and bool((offer as Dictionary).get("affordable", true)):
-			return (offer as Dictionary).duplicate(true)
-	return {}
-
-
-func _first_enabled_hook_option(options: Array) -> Dictionary:
-	for option in options:
-		if typeof(option) == TYPE_DICTIONARY and bool((option as Dictionary).get("enabled", false)):
-			return (option as Dictionary).duplicate(true)
-	return {}
-
-
-func _has_enabled_game_object() -> bool:
-	for game_id in JsonCoerceScript._raw_string_array(run_state.current_environment.get("game_ids", [])):
-		if not library.game(game_id).is_empty():
-			return true
-	return false
-
-
-func _economy_cue_text() -> String:
-	if presented_bankroll_hold_active:
-		return "Stake on table"
-	match run_state.economy():
-		"insolvent":
-			return "Broke: get help fast"
-		"distressed":
-			return "Cash distressed: all-ins are dangerous"
-		"volatile":
-			return "Cash volatile: confirm all-ins"
-		"growing":
-			return "Bankroll growing: room to press"
-		_:
-			return "Cash stable: normal stakes"
 
 
 func _run_pressure_view() -> Dictionary:
@@ -21659,7 +16066,7 @@ func _clear_terminal_interaction_state() -> void:
 	_set_active_game_binding()
 	current_game = null
 	game_surface_ui_state = {}
-	_clear_input_guard_modal_state()
+	input_policy.clear_input_guard_modal_state()
 	_clear_room_selections()
 	hover_target_id = ""
 	focus_target_id = ""
@@ -21682,10 +16089,10 @@ func _route_ended_run_if_needed(terminal_result: Dictionary = {}, restoring := f
 		victory_prize_intro_run_id = run_state.get_instance_id()
 	var tutorial_exit := run_state.is_tutorial_run()
 	var meta_outcome_saved := _process_terminal_meta_bag_drops()
-	var tutorial_exit_saved := not tutorial_exit or (meta_outcome_saved and _complete_tutorial_profile())
+	var tutorial_exit_saved := not tutorial_exit or (meta_outcome_saved and main_menu.complete_tutorial_profile())
 	_record_profile_run_result_once(terminal_result)
 	if tutorial_exit and tutorial_exit_saved:
-		tutorial_exit_saved = _clear_tutorial_resume_slot()
+		tutorial_exit_saved = main_menu.clear_tutorial_resume_slot()
 	_clear_terminal_interaction_state()
 	_set_current_screen(SCREEN_VICTORY)
 	_record_challenge_completion_if_needed()
@@ -21714,7 +16121,7 @@ func _tutorial_bronze_home_handoff_ready() -> bool:
 		and str(run_state.narrative_flags.get("demo_victory_route", "")) == "tutorial_bronze_card" \
 		and profile_inventory != null \
 		and profile_inventory.tutorial_completed \
-		and coach_guidance.starter_card_count() > 0
+		and coach_guidance.count_starter_cards() > 0
 
 
 func _enter_tutorial_meta_home_handoff() -> void:
@@ -21744,10 +16151,10 @@ func _route_failed_run_if_needed(terminal_result: Dictionary = {}, restoring := 
 			loss_closeout.arm(run_state.get_instance_id())
 	var tutorial_exit := run_state.is_tutorial_run()
 	var meta_outcome_saved := _process_terminal_meta_bag_drops()
-	var tutorial_exit_saved := not tutorial_exit or (meta_outcome_saved and _complete_tutorial_profile())
+	var tutorial_exit_saved := not tutorial_exit or (meta_outcome_saved and main_menu.complete_tutorial_profile())
 	_record_profile_run_result_once(terminal_result)
 	if tutorial_exit and tutorial_exit_saved:
-		tutorial_exit_saved = _clear_tutorial_resume_slot()
+		tutorial_exit_saved = main_menu.clear_tutorial_resume_slot()
 	_clear_terminal_interaction_state()
 	_set_current_screen(SCREEN_FAILURE)
 	var terminal_checkpoint_saved := _save_terminal_resume_checkpoint()
@@ -22279,7 +16686,7 @@ func _create_game_module(definition: Dictionary) -> GameModule:
 	var module_path := str(definition.get("module_path", ""))
 	if module_path.is_empty() or module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
 		return null
-	var module_script := _load_and_publish_script_prewarm_path(module_path, false, true)
+	var module_script := script_loader.load_and_publish_script_prewarm_path(module_path, false, true)
 	if module_script == null:
 		return null
 	var module_instance: Variant = module_script.new()
@@ -22342,63 +16749,19 @@ func _game_test_stake_ceiling() -> int:
 
 
 func _game_test_security_strictness() -> String:
-	if game_test_security_option == null:
-		return "boss"
-	var selected := game_test_security_option.selected
-	if selected < 0:
-		return "boss"
-	return str(game_test_security_option.get_item_metadata(selected))
+	return practice.game_test_security_strictness()
 
 
 func _game_test_generation_overrides() -> Dictionary:
-	if game_test_generation_overrides_text == null:
-		return {}
-	var text := game_test_generation_overrides_text.text.strip_edges()
-	if text.is_empty() or text == "{}":
-		return {}
-	var json := JSON.new()
-	var error := json.parse(text)
-	if error != OK:
-		if game_test_status_label != null:
-			game_test_status_label.text = "Generation override JSON is invalid."
-		return {}
-	var data: Variant = json.data
-	if typeof(data) != TYPE_DICTIONARY:
-		if game_test_status_label != null:
-			game_test_status_label.text = "Generation override must be a JSON object."
-		return {}
-	return (data as Dictionary).duplicate(true)
+	return practice.game_test_generation_overrides()
 
 
 func _deep_merge_dict(target: Dictionary, overrides: Dictionary) -> void:
-	for key in overrides.keys():
-		var override_value: Variant = overrides.get(key)
-		if target.has(key) and typeof(target.get(key)) == TYPE_DICTIONARY and typeof(override_value) == TYPE_DICTIONARY:
-			var nested: Dictionary = target.get(key)
-			_deep_merge_dict(nested, override_value)
-			target[key] = nested
-		else:
-			target[key] = override_value
+	practice.deep_merge_dict(target, overrides)
 
 
 func _implemented_game_ids() -> Array:
-	var result: Array = []
-	if library == null:
-		return result
-	for game_value in library.games:
-		if typeof(game_value) != TYPE_DICTIONARY:
-			continue
-		var definition: Dictionary = game_value
-		var game_id := str(definition.get("id", ""))
-		var module_path := str(definition.get("module_path", ""))
-		if game_id.is_empty() or module_path.is_empty():
-			continue
-		if module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
-			continue
-		if not ResourceLoader.exists(module_path):
-			continue
-		result.append(game_id)
-	return result
+	return practice.implemented_game_ids()
 
 
 func _game_test_environment(game_id: String, game: GameModule, variant_id: String = "") -> Dictionary:
@@ -22476,7 +16839,7 @@ func _selected_stake_for_range(range: Dictionary) -> int:
 
 
 func _stake_range(action_view: Dictionary = {}) -> Dictionary:
-	if FoundationActionViewModelScript == null and not _ensure_run_ui_stage_scripts(0):
+	if FoundationActionViewModelScript == null and not script_loader.ensure_run_ui_stage_scripts(0):
 		return {"min": 0, "max": 0, "default": 0, "has_valid": false}
 	if action_view.is_empty():
 		return _presentation_value("stake_range", FoundationActionViewModelScript.stake_range.bind(self))
@@ -22484,7 +16847,7 @@ func _stake_range(action_view: Dictionary = {}) -> Dictionary:
 
 
 func _stake_range_from_action_view(action_view: Dictionary = {}) -> Dictionary:
-	if FoundationActionViewModelScript == null and not _ensure_run_ui_stage_scripts(0):
+	if FoundationActionViewModelScript == null and not script_loader.ensure_run_ui_stage_scripts(0):
 		return {"min": 0, "max": 0, "default": 0, "has_valid": false}
 	return FoundationActionViewModelScript.stake_range_from_action_view(self, action_view)
 
@@ -22555,48 +16918,15 @@ func _tutorial_forced_event_choice(event_id: String) -> String:
 
 
 func _position_event_choice_popup() -> void:
-	if event_choice_popup_overlay == null or event_choice_popup_panel == null or event_choice_popup_scroll == null or event_choice_popup_content_stack == null:
-		return
-	var overlay_rect := event_choice_popup_overlay.get_global_rect()
-	if overlay_rect.size.x <= 0.0 or overlay_rect.size.y <= 0.0:
-		return
-	var margin := float(VisualStyle.SPACE_5)
-	var available_width := maxf(1.0, overlay_rect.size.x - margin * 2.0)
-	var available_height := maxf(1.0, overlay_rect.size.y - margin * 2.0)
-	var showdown := str(pending_event_choice_popup_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
-	var preferred_width := minf(ROURKE_CALL_POPUP_WIDTH if showdown else EVENT_CHOICE_POPUP_BASE_SIZE.x, available_width)
-	event_choice_popup_panel.custom_minimum_size = Vector2(preferred_width, VisualStyle.FLEXIBLE_SIZE)
-	if event_choice_popup_choices_list != null:
-		event_choice_popup_choices_list.custom_minimum_size.x = maxf(
-			VisualStyle.FLEXIBLE_SIZE,
-			preferred_width - float(VisualStyle.SPACE_6 * 2)
-		)
-
-	var popup_content_minimum_height := event_choice_popup_content_stack.get_combined_minimum_size().y
-	event_choice_popup_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	event_choice_popup_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	event_choice_popup_scroll.custom_minimum_size = Vector2(VisualStyle.FLEXIBLE_SIZE, popup_content_minimum_height)
-	var expanded_content_minimum := event_choice_popup_panel.get_combined_minimum_size()
-	var scroll_required := expanded_content_minimum.y > available_height
-	var popup_height := expanded_content_minimum.y
-	if scroll_required:
-		event_choice_popup_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		event_choice_popup_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		event_choice_popup_scroll.custom_minimum_size = Vector2.ZERO
-		popup_height = available_height
-	var popup_size := Vector2(preferred_width, minf(popup_height, available_height))
-	var global_position := Vector2(
-		overlay_rect.position.x + (overlay_rect.size.x - popup_size.x) * 0.5,
-		overlay_rect.position.y + (overlay_rect.size.y - popup_size.y) * 0.5
-	)
-	global_position.x = clampf(global_position.x, overlay_rect.position.x + margin, overlay_rect.position.x + overlay_rect.size.x - popup_size.x - margin)
-	global_position.y = clampf(global_position.y, overlay_rect.position.y + margin, overlay_rect.position.y + overlay_rect.size.y - popup_size.y - margin)
-	event_choice_popup_panel.position = global_position - overlay_rect.position
-	event_choice_popup_panel.size = popup_size
+	popup_choices.position_event_choice_popup()
 
 
 func _open_numbers_surface(source_id: String) -> bool:
-	return numbers_desk.open_numbers_surface(source_id)
+	if run_state == null or event_choice_popup_overlay == null or event_choice_popup_choices_list == null:
+		return false
+	numbers_surface_source_id = source_id
+	numbers_desk.render_numbers_surface()
+	return true
 
 
 func _confirm_numbers_slip() -> void:
@@ -22620,46 +16950,13 @@ func _submit_numbers_allocation() -> void:
 
 
 func _hide_event_choice_popup(clear_snapshot: bool = true) -> void:
-	if event_choice_popup_overlay != null:
-		event_choice_popup_overlay.visible = false
-	coach_guidance.sync_coach_focus_visibility()
-	_clear_event_choice_popup_choices()
-	if event_choice_popup_panel != null:
-		event_choice_popup_panel.position = Vector2.ZERO
-		event_choice_popup_panel.size = event_choice_popup_panel.custom_minimum_size
-	pending_event_choice_popup_event_id = ""
-	pending_event_choice_popup_focus_choice_id = ""
-	pending_active_item_id = ""
-	numbers_surface_source_id = ""
-	numbers_digit_options = []
-	numbers_surface_allocation_inputs = {}
-	numbers_stake_input = null
-	numbers_play_type_option = null
-	numbers_slip_submit_button = null
-	numbers_runner_button = null
-	numbers_fix_button = null
-	numbers_allocation_submit_button = null
-	if clear_snapshot:
-		pending_event_choice_popup_snapshot = {}
-	_clear_pending_wager_confirmation()
-	_request_crystal_ball_refresh()
-	call_deferred("_restore_event_choice_popup_focus")
+	popup_choices.hide_event_choice_popup(clear_snapshot)
 
 
 func _restore_event_choice_popup_focus() -> void:
 	if is_instance_valid(event_choice_popup_previous_focus_owner) and event_choice_popup_previous_focus_owner.is_visible_in_tree():
 		event_choice_popup_previous_focus_owner.grab_focus()
 	event_choice_popup_previous_focus_owner = null
-
-
-func _clear_event_choice_popup_choices() -> void:
-	_clear_event_choice_popup_button_press()
-	if event_choice_popup_choices_list != null:
-		for child in event_choice_popup_choices_list.get_children():
-			event_choice_popup_choices_list.remove_child(child)
-			child.queue_free()
-	if event_choice_popup_scroll != null:
-		event_choice_popup_scroll.scroll_vertical = 0
 
 
 func _event_choice_popup_is_visible() -> bool:
@@ -22869,7 +17166,7 @@ func _reset_run_journal_scroll_position() -> void:
 func _position_run_journal_popup() -> void:
 	if run_journal_overlay == null or run_journal_panel == null:
 		return
-	_layout_run_journal_panel()
+	scene_overlays.layout_run_journal_panel()
 
 
 func _hide_run_journal_popup() -> void:
@@ -22883,7 +17180,7 @@ func _hide_run_journal_popup() -> void:
 	if run_journal_scroll != null:
 		run_journal_scroll.scroll_vertical = 0
 	if run_journal_panel != null:
-		_layout_run_journal_panel()
+		scene_overlays.layout_run_journal_panel()
 
 
 func _run_journal_popup_is_visible() -> bool:
@@ -23189,7 +17486,7 @@ func _present_web_city_selection(quoted_choice: Dictionary) -> void:
 	# same thread. Publish them over consecutive draws during the focus tween.
 	await RenderingServer.frame_post_draw
 	await get_tree().process_frame
-	if revision != _world_map_selection_revision or not _world_map_overlay_is_visible():
+	if revision != _world_map_selection_revision or not input_policy.world_map_overlay_is_visible():
 		return
 	_refresh_world_map_detail(quoted_choice)
 	var popup_size: Vector2 = world_map_detail_popup.fit_to_map(world_map_holder.size)
@@ -23197,12 +17494,12 @@ func _present_web_city_selection(quoted_choice: Dictionary) -> void:
 	var snapshot := _world_map_snapshot()
 	await RenderingServer.frame_post_draw
 	await get_tree().process_frame
-	if revision != _world_map_selection_revision or not _world_map_overlay_is_visible():
+	if revision != _world_map_selection_revision or not input_policy.world_map_overlay_is_visible():
 		return
 	_refresh_world_map_overlay(quoted_choice, snapshot)
 	await RenderingServer.frame_post_draw
 	await get_tree().process_frame
-	if revision != _world_map_selection_revision or not _world_map_overlay_is_visible():
+	if revision != _world_map_selection_revision or not input_policy.world_map_overlay_is_visible():
 		return
 	_world_map_detail_pending = false
 	_position_world_map_detail_popup(world_map_layout_snapshot)
@@ -23215,7 +17512,7 @@ func _refresh_world_map_overlay(quoted_choice: Dictionary = {}, prepared_snapsho
 		_world_map_detail_pending = false
 	if world_map_overlay == null or not world_map_overlay.visible:
 		return
-	_ensure_world_map_overlay_controller()
+	scene_overlays.ensure_world_map_overlay_controller()
 	var snapshot := prepared_snapshot if staged else _world_map_snapshot()
 	if run_state != null and run_state.has_world_map() and not selected_world_map_node_id.is_empty() and not _world_map_node_ids(snapshot).has(selected_world_map_node_id):
 		selected_world_map_node_id = ""
@@ -23230,7 +17527,7 @@ func _refresh_world_map_overlay(quoted_choice: Dictionary = {}, prepared_snapsho
 	city_view_menu.visible = snapshot.has("city_seed") and world_map_nodes_layer.has_method("adjust_view")
 	city_overview_button.visible = city_view_menu.visible
 	world_map_overlay_controller.sync_canvas_snapshot(snapshot, world_map_snapshot_cache_key)
-	_sync_world_map_overlay_controller_to_host()
+	scene_overlays.sync_world_map_overlay_controller_to_host()
 	world_map_overlay_controller.sync_node_buttons(snapshot)
 	var current_label := str(run_state.current_environment.get("display_name", "Current room")) if run_state != null else "Current room"
 	world_map_overlay_controller.apply_title(_world_map_title_text(current_label))
@@ -23246,7 +17543,7 @@ func _on_world_map_canvas_layout_changed() -> void:
 
 
 func _request_world_map_button_relayout() -> void:
-	_ensure_world_map_overlay_controller()
+	scene_overlays.ensure_world_map_overlay_controller()
 	if world_map_button_relayout_deferred:
 		return
 	world_map_button_relayout_deferred = true
@@ -23257,7 +17554,7 @@ func _refresh_world_map_overlay_after_layout() -> void:
 	world_map_button_relayout_deferred = false
 	if world_map_overlay == null or not world_map_overlay.visible:
 		return
-	_ensure_world_map_overlay_controller()
+	scene_overlays.ensure_world_map_overlay_controller()
 	# Camera motion changes positions, while the normal overlay refresh owns the
 	# destination list, route quotes and room-dependent details.
 	var focus_changed: bool = world_map_overlay_controller.sync_node_buttons(world_map_layout_snapshot, true)
@@ -23269,7 +17566,7 @@ func _refresh_world_map_overlay_after_layout() -> void:
 
 
 func _world_map_node_ids(snapshot: Dictionary) -> Array:
-	_ensure_world_map_overlay_controller()
+	scene_overlays.ensure_world_map_overlay_controller()
 	return world_map_overlay_controller.node_ids(snapshot)
 
 
@@ -23289,7 +17586,7 @@ func _world_map_title_text(current_label: String) -> String:
 func _position_world_map_detail_popup(snapshot: Dictionary, refresh_focus := true) -> void:
 	if _world_map_detail_pending:
 		return
-	_ensure_world_map_overlay_controller()
+	scene_overlays.ensure_world_map_overlay_controller()
 	var reserved_rect := Rect2()
 	if talk_dock != null and talk_dock.visible:
 		reserved_rect = talk_dock.environment_reserved_global_rect()
@@ -23384,12 +17681,12 @@ func _refresh_world_map_detail(quoted_choice: Dictionary = {}) -> void:
 
 
 func _set_world_map_detail_badges(badges_value: Variant) -> void:
-	_ensure_world_map_overlay_controller()
+	scene_overlays.ensure_world_map_overlay_controller()
 	world_map_overlay_controller.set_detail_badges(badges_value)
 
 
 func _world_map_detail_badge_prewarm_sample() -> Array:
-	_ensure_world_map_overlay_controller()
+	scene_overlays.ensure_world_map_overlay_controller()
 	return world_map_overlay_controller.detail_badge_prewarm_sample()
 
 
@@ -23397,12 +17694,12 @@ func _on_world_map_holder_gui_input(event: InputEvent) -> void:
 	if world_map_nodes_layer.has_method("handle_orbit_input") and world_map_nodes_layer.handle_orbit_input(event):
 		accept_event()
 		return
-	_ensure_world_map_overlay_controller()
-	_sync_world_map_overlay_controller_from_host()
+	scene_overlays.ensure_world_map_overlay_controller()
+	scene_overlays.sync_world_map_overlay_controller_from_host()
 	var previous_selection := selected_world_map_node_id
 	var activation: int = world_map_overlay_controller.node_activation_serial
 	if world_map_overlay_controller.handle_holder_gui_input(event):
-		_sync_world_map_overlay_controller_to_host()
+		scene_overlays.sync_world_map_overlay_controller_to_host()
 		# A route click already followed the same selection flow as a venue pin.
 		if activation == world_map_overlay_controller.node_activation_serial:
 			if previous_selection != selected_world_map_node_id:
@@ -23650,16 +17947,12 @@ func _add_detail_row(stack: VBoxContainer, label_text: String, value_text: Strin
 
 func _add_card_button(stack: VBoxContainer, text: String, callback: Callable, disabled: bool = false, primary: bool = false) -> Button:
 	var button := FoundationWidgetsScript.add_card_button(stack, text, callback, disabled, primary)
-	_apply_accessibility_to_node(button, _accessibility_font_scale(), _accessibility_control_scale())
+	ui_style.apply_accessibility_to_node(button, ui_style.accessibility_font_scale(), ui_style.accessibility_control_scale())
 	return button
 
 
-func _accessible_font_size(base_size: int) -> int:
-	return maxi(8, int(round(float(base_size) * _accessibility_font_scale())))
-
-
 func _set_control_font_size(control: Control, base_size: int) -> void:
-	FoundationWidgetsScript.set_control_font_size(control, _accessible_font_size(base_size))
+	FoundationWidgetsScript.set_control_font_size(control, ui_style.accessible_font_size(base_size))
 	control.set_meta(ACCESSIBILITY_BASE_FONT_META, base_size)
 
 
@@ -23667,198 +17960,26 @@ func _set_control_font_color(control: Control, color: Color) -> void:
 	FoundationWidgetsScript.set_control_font_color(control, color)
 
 
-func _accessibility_font_scale() -> float:
-	if user_settings == null:
-		return 1.0
-	var scale := clampf(user_settings.text_scale() * user_settings.ui_scale, 0.86, 1.35)
-	if user_settings.play_on_small_screen:
-		scale = minf(1.5, scale * SmallScreenPolicyScript.FONT_SCALE)
-	return scale
-
-
 func _accessibility_control_scale() -> float:
-	if user_settings == null:
-		return 1.0
-	var scale := clampf(user_settings.ui_scale, 0.90, 1.18)
-	if user_settings.play_on_small_screen:
-		scale = maxf(scale, SmallScreenPolicyScript.CONTROL_SCALE)
-	return scale
-
-
-func _small_screen_enabled() -> bool:
-	return user_settings != null and user_settings.play_on_small_screen
-
-
-func _compact_run_hud_enabled() -> bool:
-	if _small_screen_enabled():
-		return true
-	var width := run_screen.size.x if run_screen != null else 0.0
-	if width <= 0.0 and is_inside_tree():
-		width = get_viewport_rect().size.x
-	return width > 0.0 and width <= RUN_HUD_COMPACT_MAX_WIDTH
+	return ui_style.accessibility_control_scale()
 
 
 func _refresh_coach_at_boundary_if_current(expected_generation: int) -> void:
-	coach_guidance.refresh_coach_at_boundary_if_current(expected_generation)
+	if expected_generation != deferred_coach_refresh_active_generation:
+		return
+	coach_guidance.refresh_at_boundary()
 
 
 func _refresh_coach_at_boundary(surface_transition_wait_satisfied: bool = false) -> void:
-	coach_guidance.refresh_coach_at_boundary(surface_transition_wait_satisfied)
+	coach_guidance.refresh_at_boundary(surface_transition_wait_satisfied)
 
 
 func _coach_context_snapshot(include_anchors := true) -> Dictionary:
-	return coach_guidance.coach_context_snapshot(include_anchors)
-
-
-func _apply_accessibility_settings() -> void:
-	if user_settings != null:
-		VisualStyle.set_high_contrast_enabled(user_settings.high_contrast)
-	var small_screen_enabled := _small_screen_enabled()
-	var font_scale := _accessibility_font_scale()
-	var control_scale := _accessibility_control_scale()
-	if settings_margin != null:
-		var side_margin := SmallScreenPolicyScript.SETTINGS_SIDE_MARGIN if small_screen_enabled else 220
-		settings_margin.add_theme_constant_override("margin_left", side_margin)
-		settings_margin.add_theme_constant_override("margin_right", side_margin)
-	if talk_dock != null:
-		talk_dock.set_reduce_motion(bool(user_settings.reduce_motion) if user_settings != null else false)
-		talk_dock.set_small_screen_mode(small_screen_enabled)
-	if coach_overlay != null:
-		coach_overlay.set_reduce_motion(bool(user_settings.reduce_motion) if user_settings != null else false)
-		coach_overlay.set_small_screen_mode(small_screen_enabled)
-	if heat_gain_feedback_overlay != null:
-		heat_gain_feedback_overlay.set_reduce_motion(bool(user_settings.reduce_motion) if user_settings != null else false)
-	if environment_canvas != null:
-		environment_canvas.set_small_screen_mode(small_screen_enabled)
-		environment_canvas.set_object_labels_and_borders_enabled(bool(user_settings.object_labels_and_borders_enabled) if user_settings != null else true)
-		environment_canvas.set_developer_placement_mode(bool(user_settings.developer_placement_mode) if user_settings != null else false)
-		environment_canvas.set_developer_slot_placement_mode(bool(user_settings.developer_slot_placement_mode) if user_settings != null else false)
-	if main_menu_background != null:
-		main_menu_background.set_accessibility(_reduce_motion_enabled(), user_settings != null and user_settings.high_contrast, font_scale)
-	if game_surface_canvas != null:
-		game_surface_canvas.set_small_screen_mode(small_screen_enabled)
-	if run_inventory_screen != null:
-		run_inventory_screen.set_reduced_motion(bool(user_settings.reduce_motion) if user_settings != null else false)
-		run_inventory_screen.set_small_screen_mode(small_screen_enabled)
-	if meta_item_interaction_screen != null:
-		meta_item_interaction_screen.set_reduced_motion(bool(user_settings.reduce_motion) if user_settings != null else false)
-		meta_item_interaction_screen.set_small_screen_mode(small_screen_enabled)
-	if bag_open_reel != null:
-		bag_open_reel.set_reduced_motion(bool(user_settings.reduce_motion) if user_settings != null else false)
-		bag_open_reel.set_small_screen_mode(small_screen_enabled)
-	if run_report_screen != null:
-		run_report_screen.set_reduce_motion(bool(user_settings.reduce_motion) if user_settings != null else false)
-		run_report_screen.set_small_screen_mode(small_screen_enabled)
-	if career_stats_screen != null:
-		career_stats_screen.set_reduce_motion(bool(user_settings.reduce_motion) if user_settings != null else false)
-		career_stats_screen.set_small_screen_mode(small_screen_enabled)
-	if WorldMapOverlayControllerScript != null:
-		_ensure_world_map_overlay_controller()
-		if world_map_overlay_controller != null:
-			world_map_overlay_controller.set_small_screen_mode(small_screen_enabled)
-	var transform_active := (user_settings != null and user_settings.high_contrast) \
-			or not is_equal_approx(font_scale, 1.0) \
-			or not is_equal_approx(control_scale, 1.0)
-	if transform_active or accessibility_tree_transform_active:
-		_apply_accessibility_to_node(self, font_scale, control_scale)
-	accessibility_tree_transform_active = transform_active
-	_apply_mobile_start_layout()
-	_layout_settings_overlay()
-	_layout_world_map_panel()
-	_layout_run_menu_panel()
-	_layout_run_journal_panel()
-	_invalidate_run_screen_layout()
-
-
-func _apply_accessibility_to_node(node: Node, font_scale: float, control_scale: float) -> void:
-	var control := node as Control
-	if control != null:
-		_apply_accessibility_font(control, font_scale)
-		_apply_accessibility_minimum_size(control, control_scale)
-		_apply_accessibility_color(control)
-		_apply_accessibility_styleboxes(control)
-	for child in node.get_children():
-		_apply_accessibility_to_node(child, font_scale, control_scale)
-
-
-func _apply_accessibility_font(control: Control, font_scale: float) -> void:
-	if not _control_uses_text(control):
-		return
-	if not control.has_meta(ACCESSIBILITY_BASE_FONT_META):
-		var base_size := DEFAULT_CONTROL_FONT_SIZE
-		if control.has_theme_font_size_override("font_size"):
-			base_size = control.get_theme_font_size("font_size")
-		control.set_meta(ACCESSIBILITY_BASE_FONT_META, base_size)
-	var stored: Variant = control.get_meta(ACCESSIBILITY_BASE_FONT_META)
-	var base_font_size := DEFAULT_CONTROL_FONT_SIZE
-	if typeof(stored) == TYPE_INT or typeof(stored) == TYPE_FLOAT:
-		base_font_size = int(stored)
-	control.add_theme_font_size_override("font_size", maxi(8, int(round(float(base_font_size) * font_scale))))
+	return coach_guidance.context_snapshot(include_anchors)
 
 
 func _apply_accessibility_minimum_size(control: Control, control_scale: float) -> void:
-	if not _control_uses_text(control) and not (control is HSlider):
-		return
-	if not control.has_meta(ACCESSIBILITY_BASE_MIN_SIZE_META):
-		control.set_meta(ACCESSIBILITY_BASE_MIN_SIZE_META, control.custom_minimum_size)
-	var stored: Variant = control.get_meta(ACCESSIBILITY_BASE_MIN_SIZE_META)
-	if typeof(stored) != TYPE_VECTOR2:
-		return
-	var base_size: Vector2 = stored
-	var next_size := Vector2(base_size.x, base_size.y * control_scale)
-	if _small_screen_enabled() and (control is BaseButton or control is LineEdit or control is SpinBox or control is HSlider):
-		next_size.y = maxf(next_size.y, SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	control.custom_minimum_size = next_size
-
-
-func _apply_accessibility_color(control: Control) -> void:
-	if not _control_uses_text(control):
-		return
-	if not control.has_meta(ACCESSIBILITY_BASE_COLOR_META):
-		var base_color := VisualStyle.SOFT
-		if control.has_theme_color_override("font_color"):
-			base_color = control.get_theme_color("font_color")
-		elif control is Button or control is LineEdit or control is OptionButton or control is CheckBox:
-			base_color = VisualStyle.WHITE
-		control.set_meta(ACCESSIBILITY_BASE_COLOR_META, base_color)
-	var stored: Variant = control.get_meta(ACCESSIBILITY_BASE_COLOR_META)
-	var color := VisualStyle.SOFT
-	if typeof(stored) == TYPE_COLOR:
-		color = stored
-	control.add_theme_color_override("font_color", VisualStyle.accessible_color(color))
-
-
-func _apply_accessibility_styleboxes(control: Control) -> void:
-	for style_name in ["panel", "normal", "hover", "pressed", "disabled", "focus", "read_only"]:
-		var key := "%s%s" % [ACCESSIBILITY_STYLEBOX_META_PREFIX, style_name]
-		if not control.has_theme_stylebox_override(style_name):
-			continue
-		if not control.has_meta(key):
-			var style_box := control.get_theme_stylebox(style_name)
-			var flat_style := style_box as StyleBoxFlat
-			if flat_style == null:
-				continue
-			control.set_meta(key, flat_style.duplicate(true))
-		var stored: Variant = control.get_meta(key)
-		var base_style := stored as StyleBoxFlat
-		if base_style == null:
-			continue
-		var next_style := base_style.duplicate(true) as StyleBoxFlat
-		next_style.bg_color = VisualStyle.accessible_color(base_style.bg_color)
-		next_style.border_color = VisualStyle.accessible_color(base_style.border_color)
-		control.add_theme_stylebox_override(style_name, next_style)
-
-
-func _control_uses_text(control: Control) -> bool:
-	return (
-		control is Label
-		or control is Button
-		or control is LineEdit
-		or control is OptionButton
-		or control is CheckBox
-		or control is SpinBox
-		or control is TextEdit
-	)
+	ui_style.apply_accessibility_minimum_size(control, control_scale)
 
 
 func _label(text: String, size: int) -> Label:
@@ -23881,7 +18002,7 @@ func _section(text: String) -> Label:
 
 func _button(text: String, callback: Callable) -> Button:
 	var button_node := FoundationWidgetsScript.button(text, callback)
-	button_node.custom_minimum_size.y = SmallScreenPolicyScript.control_height(button_node.custom_minimum_size.y, _small_screen_enabled())
+	button_node.custom_minimum_size.y = SmallScreenPolicyScript.control_height(button_node.custom_minimum_size.y, ui_style.is_small_screen())
 	_set_control_font_size(button_node, DEFAULT_CONTROL_FONT_SIZE)
 	return button_node
 
@@ -23892,165 +18013,20 @@ func _hud_nav_button(text: String, callback: Callable) -> Button:
 	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_set_control_font_size(button, 12)
 	button.tooltip_text = "Open the run menu." if text == "Menu" else "Open settings."
-	FoundationScreenBuilderScript.configure_portrait_hud_button(button, _portrait_hud_pointer_guard_active())
+	FoundationScreenBuilderScript.configure_portrait_hud_button(button, settings.portrait_hud_pointer_guard_active())
 	return button
 
 
 func _style_confirmation_dialog(dialog: ConfirmationDialog, destructive: bool = false) -> void:
-	const TITLE_HEIGHT := 56
-	var dialog_theme := Theme.new()
-	var frame := StyleBoxTexture.new()
-	frame.texture = load("res://assets/art/ui/confirmation_frame.png") as Texture2D
-	dialog_theme.set_stylebox("embedded_border", "Window", frame)
-	dialog_theme.set_stylebox("embedded_unfocused_border", "Window", frame)
-	dialog_theme.set_color("title_color", "Window", Color("#fff0d5"))
-	dialog_theme.set_font_size("title_font_size", "Window", VisualStyle.TYPE_TITLE)
-	dialog_theme.set_constant("title_height", "Window", TITLE_HEIGHT)
-	var close_icon := UIArtScript.control_icon("close")
-	dialog_theme.set_icon("close", "Window", close_icon)
-	dialog_theme.set_icon("close_pressed", "Window", close_icon)
-	dialog_theme.set_constant("close_h_offset", "Window", close_icon.get_width() + 66)
-	dialog_theme.set_constant("close_v_offset", "Window", (TITLE_HEIGHT + close_icon.get_height()) >> 1)
-
-	var panel := StyleBoxEmpty.new()
-	panel.content_margin_left = 64
-	panel.content_margin_right = 64
-	panel.content_margin_bottom = VisualStyle.SPACE_8
-	dialog_theme.set_stylebox("panel", "AcceptDialog", panel)
-	dialog_theme.set_constant("buttons_min_width", "AcceptDialog", 126)
-	dialog_theme.set_constant("buttons_min_height", "AcceptDialog", 50)
-	dialog.theme = dialog_theme
-	dialog.transparent = true
-	dialog.transparent_bg = true
-	dialog.dialog_autowrap = true
-
-	var message := dialog.get_label()
-	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_set_control_font_size(message, VisualStyle.TYPE_HEADING)
-	_set_control_font_color(message, VisualStyle.SOFT)
-	var button_row := dialog.get_ok_button().get_parent() as Control
-	for child in button_row.get_children():
-		var button := child as Button
-		if button == null:
-			continue
-		_style_confirmation_button(button, button == dialog.get_ok_button(), destructive)
-	dialog.about_to_popup.connect(_apply_confirmation_dialog_text_scale.bind(message, button_row))
-	dialog.size_changed.connect(_fit_confirmation_frame.bind(dialog, frame))
-	_fit_confirmation_frame(dialog, frame)
-	dialog.visibility_changed.connect(_refresh_confirmation_backdrop)
-	if _confirmation_backdrop == null:
-		_confirmation_backdrop = ColorRect.new()
-		_confirmation_backdrop.color = Color("#080411", 0.73)
-		_confirmation_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_confirmation_backdrop.z_index = 128
-		_confirmation_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-		_confirmation_backdrop.hide()
-		add_child(_confirmation_backdrop)
-
-
-func _fit_confirmation_frame(dialog: ConfirmationDialog, frame: StyleBoxTexture) -> void:
-	var aspect := frame.texture.get_size().aspect()
-	var contents := Vector2(dialog.size)
-	var minimum_frame_height := contents.y + CONFIRMATION_FRAME_HEADER + CONFIRMATION_FRAME_FOOTER
-	var frame_width := maxf(contents.x, minimum_frame_height * aspect)
-	var side_extension := (frame_width - contents.x) / 2.0
-	var vertical_extension := (frame_width / aspect - minimum_frame_height) / 2.0
-	frame.expand_margin_left = side_extension
-	frame.expand_margin_right = side_extension
-	frame.expand_margin_top = CONFIRMATION_FRAME_HEADER + vertical_extension
-	frame.expand_margin_bottom = CONFIRMATION_FRAME_FOOTER + vertical_extension
-
-
-func _refresh_confirmation_backdrop() -> void:
-	if not is_instance_valid(_confirmation_backdrop):
-		return
-	for dialog in [new_run_confirmation, first_lesson_choice, save_delete_confirmation, leave_without_saving_confirmation, tutorial_skip_dialog]:
-		if is_instance_valid(dialog) and dialog.visible:
-			_confirmation_backdrop.show()
-			return
-	_confirmation_backdrop.hide()
-
-
-func _style_confirmation_button(button: Button, primary: bool, destructive: bool) -> void:
-	var fill := Color("#2b2036")
-	var edge := Color("#665174")
-	var ink := Color("#fff0d5")
-	if primary:
-		fill = Color("#f3ba6c")
-		edge = Color("#ae6949")
-		ink = Color("#24122a")
-		if destructive:
-			fill = Color("#a03759")
-			edge = Color("#dd7991")
-			ink = Color("#fff0d5")
-	_set_control_font_size(button, VisualStyle.TYPE_SUBHEAD)
-	_set_control_font_color(button, ink)
-	for state in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(state, ink)
-	button.add_theme_stylebox_override("normal", _confirmation_button_plate(fill, edge))
-	button.add_theme_stylebox_override("hover", _confirmation_button_plate(fill.lightened(0.13), edge.lightened(0.10)))
-	button.add_theme_stylebox_override("pressed", _confirmation_button_plate(fill.darkened(0.12), edge))
-	var focus := _confirmation_button_plate(Color.TRANSPARENT, Color("#ffe9a8"))
-	focus.set_border_width_all(2)
-	focus.set_expand_margin_all(3)
-	focus.draw_center = false
-	focus.shadow_size = 0
-	button.add_theme_stylebox_override("focus", focus)
-
-
-func _confirmation_button_plate(fill: Color, edge: Color) -> StyleBoxFlat:
-	var style := VisualStyle.pixel_box(fill, edge)
-	style.set_corner_radius_all(7)
-	style.corner_detail = 1
-	style.border_width_bottom = 4
-	style.content_margin_left = VisualStyle.SPACE_6
-	style.content_margin_right = VisualStyle.SPACE_6
-	style.shadow_color = Color("#06040a", 0.8)
-	style.shadow_size = 2
-	style.shadow_offset = Vector2(0, 3)
-	return style
-
-
-func _apply_confirmation_dialog_text_scale(message: Label, button_row: Control) -> void:
-	var font_scale := _accessibility_font_scale()
-	_apply_accessibility_font(message, font_scale)
-	for child in button_row.get_children():
-		if child is Button:
-			_apply_accessibility_font(child, font_scale)
+	ui_style.style_confirmation_dialog(dialog, destructive)
 
 
 func _run_item_texture_for_asset_path(asset_path: String, item_id: String = "") -> Texture2D:
-	return _texture_for_image_asset_path(ItemIconArt.path(asset_path, item_id))
+	return ui_style.texture_for_image_asset_path(ItemIconArt.path(asset_path, item_id))
 
 
 func _texture_for_image_asset_path(asset_path: String) -> Texture2D:
-	var path := asset_path.strip_edges()
-	if path.is_empty():
-		return null
-	if run_item_icon_texture_cache.has(path):
-		return run_item_icon_texture_cache[path] as Texture2D
-	if not ResourceLoader.exists(path):
-		return _load_uncached_run_item_texture(path)
-	var texture := ResourceLoader.load(path, "Texture2D", ResourceLoader.CACHE_MODE_REUSE) as Texture2D
-	_remember_run_item_texture(path, texture)
-	return texture
-
-
-func _load_uncached_run_item_texture(path: String) -> Texture2D:
-	var image := Image.new()
-	if image.load(path) != OK:
-		_remember_run_item_texture(path, null)
-		return null
-	var image_texture := ImageTexture.create_from_image(image)
-	_remember_run_item_texture(path, image_texture)
-	return image_texture
-
-
-func _remember_run_item_texture(path: String, texture: Texture2D) -> void:
-	if run_item_icon_texture_cache.size() >= RUN_ITEM_ICON_TEXTURE_CACHE_LIMIT and not run_item_icon_texture_cache.has(path):
-		run_item_icon_texture_cache.clear()
-	run_item_icon_texture_cache[path] = texture
+	return ui_style.texture_for_image_asset_path(asset_path)
 
 
 func _style_selected_button(button: Button) -> void:

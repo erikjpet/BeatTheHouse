@@ -1,10 +1,63 @@
 extends RefCounted
 
+const TUTORIAL_GRAND_TABLE_LESSON_ID := "tutorial_enter_grand_table"
+const TUTORIAL_GRAND_TABLE_OBJECT_ID := "game:blackjack"
+const TUTORIAL_CORNER_STORE_PURCHASE_LESSON_IDS := ["tutorial_buy_store_item", "tutorial_buy_remaining_store_item"]
+const TUTORIAL_META_HOME_CONTAINER_ANCHOR_ID := "tutorial:meta_home_card_container"
+
 var app: FoundationMain
+var deferred_coach_refresh_generation_counter := 0
+var tutorial_action_resume_generation_counter := 0
+var tutorial_guardrail_dialogue_reconcile_active := false
 
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
+
+
+func sync_coach_panel_for_talk_dock() -> void:
+	if app.coach_overlay == null:
+		return
+	var natural_conversation_active: bool = app.talk_dock != null \
+		and app.talk_dock.conversation_active \
+		and not talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry)
+	app.coach_overlay.set_panel_suppressed(natural_conversation_active \
+		or app._tutorial_talk_suspended_by_modal() \
+		or app._run_journal_popup_is_visible() \
+		or app.input_policy.blocking_decision_popup_is_visible())
+	if app.talk_dock != null and app.talk_dock.visible and app.talk_dock.conversation_active \
+			and talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry) \
+			and not app._tutorial_talk_suspended_by_modal() \
+			and not app._run_journal_popup_is_visible() \
+			and not app.input_policy.blocking_decision_popup_is_visible():
+		app.talk_dock.move_to_front()
+
+
+func talk_entry_is_pal_tutorial_dialogue(entry: Dictionary) -> bool:
+	if str(entry.get("dialogue_id", "")).strip_edges() == "tutorial_pal_guidance":
+		return true
+	var speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
+	return str(speaker.get("character_id", "")).strip_edges() == "pal_tutorial_guide"
+
+
+func apply_talk_dock_environment_reserve() -> void:
+	var reserved_rect := current_talk_dock_environment_reserved_rect()
+	if app.environment_canvas != null:
+		if app.environment_canvas.set_reserved_overlay_rect(reserved_rect):
+			app.interactable_object_catalog_cache_valid = false
+			app.interactable_object_view_cache_valid = false
+	if app.world_map_overlay_controller != null:
+		if app.input_policy.world_map_overlay_is_visible():
+			app._position_world_map_detail_popup(app._world_map_snapshot())
+			sync_coach_world_map_anchor_geometry(false)
+
+
+func current_talk_dock_environment_reserved_rect() -> Rect2:
+	if app.talk_dock == null or app.environment_canvas == null or not app.environment_canvas.visible:
+		return Rect2()
+	if not app.talk_dock.visible:
+		return Rect2()
+	return app.talk_dock.environment_reserved_global_rect()
 
 
 func sync_coach_game_surface_anchor_geometry() -> void:
@@ -95,8 +148,8 @@ func on_coach_lesson_completed(lesson_id: String) -> void:
 			var action_id := str(action_id_value)
 			if action_id.begins_with("item:"):
 				consume_recorded_tutorial_action(action_id)
-	app.tutorial_action_resume_generation_counter += 1
-	app.tutorial_action_resume_active_generation = app.tutorial_action_resume_generation_counter
+	tutorial_action_resume_generation_counter += 1
+	app.tutorial_action_resume_active_generation = tutorial_action_resume_generation_counter
 	app.call_deferred("_resume_after_completed_tutorial_action", lesson_id, app.tutorial_action_resume_active_generation)
 
 
@@ -108,7 +161,7 @@ func resume_after_completed_tutorial_action(lesson_id: String, expected_generati
 	if lesson_id == FoundationMain.TUTORIAL_META_HOME_CARD_LESSON_ID and app._is_meta_session():
 		app.run_state.narrative_flags["tutorial_meta_home_handoff_completed"] = true
 		app.run_state.challenge_config["tutorial"] = false
-	refresh_coach_at_boundary()
+	refresh_at_boundary()
 	if expected_generation != app.tutorial_action_resume_active_generation:
 		return
 	_reconcile_focus_after_dependent_tutorial_target(selected_before_boundary)
@@ -122,7 +175,7 @@ func _reconcile_focus_after_dependent_tutorial_target(selected_before_boundary: 
 	if active_lesson_id.is_empty():
 		return
 	var lesson := app.library.tutorial_lesson(active_lesson_id)
-	var anchor: Dictionary = app.CoachViewModelScript.resolved_anchor(lesson, coach_context_snapshot())
+	var anchor: Dictionary = app.CoachViewModelScript.resolved_anchor(lesson, context_snapshot())
 	if str(anchor.get("kind", "")) != "interactable_object":
 		return
 	var target_object_id := str(anchor.get("id", "")).strip_edges()
@@ -173,7 +226,7 @@ func on_coach_dialogue_requested(lesson_id: String, dialogue_id: String, dialogu
 	if app.run_state == null or not app.run_state.is_tutorial_run() or dialogue_id.is_empty():
 		return
 	var lesson := app.library.tutorial_lesson(lesson_id) if app.library != null else {}
-	var anchor: Dictionary = app.CoachViewModelScript.resolved_anchor(lesson, coach_context_snapshot())
+	var anchor: Dictionary = app.CoachViewModelScript.resolved_anchor(lesson, context_snapshot())
 	var target_object_id := str(anchor.get("id", "")).strip_edges()
 	if str(anchor.get("kind", "")) == "interactable_object" and not app.selected_object_id.is_empty() and app.selected_object_id != target_object_id:
 		app.clear_interaction_focus(false)
@@ -202,7 +255,7 @@ func configure_coach_for_run() -> void:
 
 
 func sync_coach_world_map_anchor_geometry(sync_talk_dock: bool = true) -> void:
-	if app.coach_overlay == null or app.world_map_overlay_controller == null or not app._world_map_overlay_is_visible():
+	if app.coach_overlay == null or app.world_map_overlay_controller == null or not app.input_policy.world_map_overlay_is_visible():
 		return
 	if app.coach_overlay.active_anchor_kind() != "hud_element":
 		return
@@ -222,19 +275,13 @@ func sync_coach_world_map_anchor_geometry(sync_talk_dock: bool = true) -> void:
 		sync_talk_dock_coach_avoid_rect()
 
 
-func defer_coach_boundary_refresh() -> void:
-	app.deferred_coach_refresh_generation_counter += 1
-	app.deferred_coach_refresh_active_generation = app.deferred_coach_refresh_generation_counter
+func defer_boundary_refresh() -> void:
+	deferred_coach_refresh_generation_counter += 1
+	app.deferred_coach_refresh_active_generation = deferred_coach_refresh_generation_counter
 	app.call_deferred("_refresh_coach_at_boundary_if_current", app.deferred_coach_refresh_active_generation)
 
 
-func refresh_coach_at_boundary_if_current(expected_generation: int) -> void:
-	if expected_generation != app.deferred_coach_refresh_active_generation:
-		return
-	refresh_coach_at_boundary()
-
-
-func refresh_coach_at_boundary(surface_transition_wait_satisfied: bool = false) -> void:
+func refresh_at_boundary(surface_transition_wait_satisfied: bool = false) -> void:
 	if app.crystal_ball_reveal != null and app.crystal_ball_reveal.is_open():
 		return
 	if app._crt_practice_active():
@@ -259,7 +306,7 @@ func refresh_coach_at_boundary(surface_transition_wait_satisfied: bool = false) 
 			and app.game_surface_canvas.surface_transition_animation_active():
 		app._schedule_game_coach_refresh_after_draw()
 		return
-	app.coach_overlay.evaluate_at_boundary(coach_context_snapshot())
+	app.coach_overlay.evaluate_at_boundary(context_snapshot())
 	_reconcile_tutorial_guardrail_dialogue()
 	_focus_grand_casino_tutorial_table_lesson()
 	_focus_tutorial_meta_home_card_lesson()
@@ -274,7 +321,7 @@ func refresh_coach_at_boundary(surface_transition_wait_satisfied: bool = false) 
 
 
 func _reconcile_tutorial_guardrail_dialogue() -> void:
-	if app.tutorial_guardrail_dialogue_reconcile_active \
+	if tutorial_guardrail_dialogue_reconcile_active \
 			or app.coach_overlay == null \
 			or app.run_state == null \
 			or not app.run_state.is_tutorial_run():
@@ -284,20 +331,20 @@ func _reconcile_tutorial_guardrail_dialogue() -> void:
 		return
 	var event_id := "tutorial_guide:%s" % lesson_id
 	var pending := not app.run_state.pending_talk_event(event_id).is_empty()
-	app.tutorial_guardrail_dialogue_reconcile_active = true
+	tutorial_guardrail_dialogue_reconcile_active = true
 	var requested: bool = app.coach_overlay.reconcile_active_dialogue(pending)
-	app.tutorial_guardrail_dialogue_reconcile_active = false
+	tutorial_guardrail_dialogue_reconcile_active = false
 	if requested:
 		app._refresh_talk_dock()
 
 
 func _focus_grand_casino_tutorial_table_lesson() -> void:
 	if app.coach_overlay == null \
-			or app.coach_overlay.active_lesson_id() != FoundationMain.TUTORIAL_GRAND_TABLE_LESSON_ID \
+			or app.coach_overlay.active_lesson_id() != TUTORIAL_GRAND_TABLE_LESSON_ID \
 			or _coach_visible_surface_screen() != FoundationMain.SCREEN_ENVIRONMENT \
-			or app.selected_object_id == FoundationMain.TUTORIAL_GRAND_TABLE_OBJECT_ID:
+			or app.selected_object_id == TUTORIAL_GRAND_TABLE_OBJECT_ID:
 		return
-	app.focus_interactable_object(FoundationMain.TUTORIAL_GRAND_TABLE_OBJECT_ID)
+	app.focus_interactable_object(TUTORIAL_GRAND_TABLE_OBJECT_ID)
 
 
 func _focus_tutorial_meta_home_card_lesson() -> void:
@@ -317,12 +364,12 @@ func _focus_tutorial_meta_home_card_lesson() -> void:
 
 func _focus_tutorial_corner_store_purchase_lesson() -> void:
 	if app.coach_overlay == null \
-			or not FoundationMain.TUTORIAL_CORNER_STORE_PURCHASE_LESSON_IDS.has(app.coach_overlay.active_lesson_id()) \
+			or not TUTORIAL_CORNER_STORE_PURCHASE_LESSON_IDS.has(app.coach_overlay.active_lesson_id()) \
 			or _coach_visible_surface_screen() != FoundationMain.SCREEN_ENVIRONMENT \
 			or _item_purchase_result_owns_room_focus():
 		return
 	var lesson := app.library.tutorial_lesson(app.coach_overlay.active_lesson_id()) if app.library != null else {}
-	var anchor: Dictionary = app.CoachViewModelScript.resolved_anchor(lesson, coach_context_snapshot())
+	var anchor: Dictionary = app.CoachViewModelScript.resolved_anchor(lesson, context_snapshot())
 	if str(anchor.get("kind", "")) != "interactable_object":
 		return
 	var target_object_id := str(anchor.get("id", "")).strip_edges()
@@ -430,7 +477,7 @@ func _complete_preperformed_tutorial_actions() -> void:
 		if matched_action.is_empty() or not app.coach_overlay.notify_action(matched_action):
 			return
 		consume_recorded_tutorial_action(matched_action)
-		app.coach_overlay.evaluate_at_boundary(coach_context_snapshot())
+		app.coach_overlay.evaluate_at_boundary(context_snapshot())
 
 
 func _recorded_tutorial_action_matches_lesson(action_id: String, lesson: Dictionary, contexts: Dictionary) -> bool:
@@ -452,12 +499,12 @@ func sync_coach_focus_visibility() -> void:
 	var enabled := true
 	if app.travel_presentation_active or app._run_menu_is_visible() or (app.settings_overlay != null and app.settings_overlay.visible) or app._run_inventory_popup_is_visible() or app._run_journal_popup_is_visible() or app._event_choice_popup_is_visible():
 		enabled = false
-	elif app._world_map_overlay_is_visible():
+	elif app.input_policy.world_map_overlay_is_visible():
 		var anchor_kind: String = app.coach_overlay.active_anchor_kind()
 		var anchor_id: String = app.coach_overlay.active_anchor_id()
 		enabled = anchor_kind == "hud_element" and (anchor_id == "map" or anchor_id.begins_with("travel:"))
 	app.coach_overlay.set_focus_visual_enabled(enabled)
-	app._sync_coach_panel_for_talk_dock()
+	sync_coach_panel_for_talk_dock()
 
 
 func clear_run_guidance_for_start_screen() -> void:
@@ -475,7 +522,7 @@ func sync_talk_dock_coach_avoid_rect() -> void:
 	if app.talk_dock == null or app.talk_dock_avoid_sync_active:
 		return
 	if not app.talk_dock.visible:
-		app._apply_talk_dock_environment_reserve()
+		apply_talk_dock_environment_reserve()
 		return
 	var anchor_rect := Rect2()
 	var focus_x_hint := -1.0
@@ -534,7 +581,7 @@ func sync_talk_dock_coach_avoid_rect() -> void:
 		anchor_rect = app.game_surface_canvas.call("global_rect_for_design_rect", craps_seat_rects[craps_seat_index])
 		focus_x_hint = anchor_rect.get_center().x
 		focus_boundary_id = "craps_seat:%d" % craps_seat_index
-	if app._world_map_overlay_is_visible() and app.world_map_overlay_controller != null:
+	if app.input_policy.world_map_overlay_is_visible() and app.world_map_overlay_controller != null:
 		var map_focus_id := app.selected_world_map_node_id.strip_edges()
 		if map_focus_id.is_empty():
 			var map_snapshot := app._world_map_snapshot()
@@ -566,7 +613,7 @@ func sync_talk_dock_coach_avoid_rect() -> void:
 	app.talk_dock_avoid_sync_active = true
 	app.talk_dock.set_avoid_global_rect(anchor_rect, boundary_key, focus_x_hint, protected_rects)
 	app.talk_dock_avoid_sync_active = false
-	app._apply_talk_dock_environment_reserve()
+	apply_talk_dock_environment_reserve()
 
 
 func _scenario_talk_dock_protected_rects() -> Array:
@@ -608,12 +655,12 @@ func _game_surface_talk_protected_rects() -> Array:
 	return protected
 
 
-func coach_context_snapshot(include_anchors := true) -> Dictionary:
+func context_snapshot(include_anchors := true) -> Dictionary:
 	var environment := app.run_state.current_environment if app.run_state != null else {}
 	var archetype_id := str(environment.get("archetype_id", ""))
 	var archetype := app.library.environment_archetype(archetype_id) if app.library != null else {}
 	var objective := app.run_state.demo_objective_status() if app.run_state != null else {}
-	var starter_card_count := starter_card_count() if include_anchors else 0
+	var starter_card_count := count_starter_cards() if include_anchors else 0
 	var result_type := str(app.last_item_result.get("type", ""))
 	if result_type.is_empty():
 		result_type = str(app.last_hook_result.get("type", app.last_game_result.get("type", "")))
@@ -678,7 +725,7 @@ func coach_context_snapshot(include_anchors := true) -> Dictionary:
 		"ball": app.crystal_ball_service.checklist_context() if app.crystal_ball_service != null and app.crystal_ball_service.owns(app.run_state) else {},
 		"ui": {
 			"pawn_counter_open": app._run_inventory_popup_is_visible() and app.run_inventory_popup_mode == "pawn_counter",
-			"world_map_open": app._world_map_overlay_is_visible(),
+			"world_map_open": app.input_policy.world_map_overlay_is_visible(),
 			"cage_counter_talking": not app.run_state.pending_talk_event("dialogue:linda_cage_services").is_empty() if app.run_state != null else false,
 		},
 		"meta": {
@@ -689,7 +736,7 @@ func coach_context_snapshot(include_anchors := true) -> Dictionary:
 		"viewport_rect": Rect2(Vector2.ZERO, app.size),
 		"anchor_rects": _coach_anchor_rects(game_coach_state) if include_anchors else {},
 		"reduce_motion": app._reduce_motion_enabled(),
-		"small_screen": app._small_screen_enabled(),
+		"small_screen": app.ui_style.is_small_screen(),
 	}
 
 
@@ -714,7 +761,7 @@ func _coach_available_cheat_action_count() -> int:
 	return app._game_action_view_list("cheat").size()
 
 
-func starter_card_count() -> int:
+func count_starter_cards() -> int:
 	if app.meta_collection_service == null:
 		return 0
 	var count := 0
@@ -735,8 +782,8 @@ func _coach_anchor_rects(game_coach_state: Dictionary = {}) -> Dictionary:
 	_coach_store_structured_hud_rect(hud, "chips")
 	_coach_store_control_rect(hud, "objective", app.objective_label)
 	_coach_store_control_rect(hud, "inventory", app.top_inventory_button)
-	_coach_store_control_rect(hud, "map", app.world_map_title_label if app._world_map_overlay_is_visible() else app.title_label)
-	if app._world_map_overlay_is_visible() and app.world_map_overlay_controller != null:
+	_coach_store_control_rect(hud, "map", app.world_map_title_label if app.input_policy.world_map_overlay_is_visible() else app.title_label)
+	if app.input_policy.world_map_overlay_is_visible() and app.world_map_overlay_controller != null:
 		for node_id_value in app.world_map_overlay_controller.button_ids:
 			var node_id := str(node_id_value).strip_edges()
 			var node_rect: Rect2 = app.world_map_overlay_controller.global_rect_for_node(node_id)
@@ -776,7 +823,7 @@ func _coach_anchor_rects(game_coach_state: Dictionary = {}) -> Dictionary:
 			if tutorial_meta_container_rect == Rect2() and object_id.begins_with("meta_container:"):
 				tutorial_meta_container_rect = rendered_rect
 		if tutorial_meta_container_rect.has_area():
-			objects[FoundationMain.TUTORIAL_META_HOME_CONTAINER_ANCHOR_ID] = tutorial_meta_container_rect
+			objects[TUTORIAL_META_HOME_CONTAINER_ANCHOR_ID] = tutorial_meta_container_rect
 	var surface_actions: Dictionary = {}
 	if app.game_surface_canvas != null:
 		for region_value in app.game_surface_canvas.hit_regions:

@@ -7,7 +7,7 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
+func capture(park_run_state: bool = false) -> Dictionary:
 	var snapshot := {
 		"run_state_ref": app.run_state,
 		"run_state_storage": {} if park_run_state or app.run_state == null else app.run_state.capture_runtime_rollback(),
@@ -78,7 +78,7 @@ func foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
 	return snapshot
 
 
-func restore_foundation_lifecycle_snapshot(snapshot: Dictionary) -> void:
+func restore(snapshot: Dictionary) -> void:
 	var restored_run: Variant = snapshot.get("run_state_ref", null)
 	app.run_state = restored_run as RunState if restored_run is RunState else null
 	if app.run_state != null and not bool(snapshot.get("run_state_parked", false)):
@@ -246,7 +246,7 @@ func restore_coach_lifecycle_snapshot(snapshot: Dictionary) -> void:
 	app.coach_overlay.restore_attention_tween_lifecycle_snapshot(FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("attention", {})))
 
 
-func protect_foundation_coach_attention(snapshot: Dictionary) -> void:
+func protect_coach_attention(snapshot: Dictionary) -> void:
 	var coach_snapshot := FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("coach", {}))
 	var restored_coach: Variant = coach_snapshot.get("ref", null)
 	if restored_coach is Control and app.coach_overlay == restored_coach:
@@ -258,7 +258,7 @@ func protect_foundation_coach_attention(snapshot: Dictionary) -> void:
 		snapshot["_coach_attention_rolled_back"] = false
 
 
-func foundation_coach_attention_boundary_snapshot() -> Dictionary:
+func coach_boundary_snapshot() -> Dictionary:
 	if app.coach_overlay == null:
 		return {}
 	return {
@@ -269,7 +269,7 @@ func foundation_coach_attention_boundary_snapshot() -> Dictionary:
 	}
 
 
-func commit_foundation_coach_attention(snapshot: Dictionary) -> void:
+func commit_coach_attention(snapshot: Dictionary) -> void:
 	if bool(snapshot.get("_coach_attention_rolled_back", false)):
 		return
 	var coach_snapshot := FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("coach", {}))
@@ -278,8 +278,8 @@ func commit_foundation_coach_attention(snapshot: Dictionary) -> void:
 		app.coach_overlay.commit_attention_tween_lifecycle_snapshot(FoundationMain.JsonCoerceScript._copy_dict(coach_snapshot.get("attention", {})))
 
 
-func refresh_after_foundation_lifecycle_rollback(snapshot: Dictionary) -> void:
-	protect_foundation_coach_attention(snapshot)
+func refresh_after_rollback(snapshot: Dictionary) -> void:
+	protect_coach_attention(snapshot)
 	app._refresh()
 	restore_coach_lifecycle_snapshot(FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("coach", {})))
 	snapshot["_coach_attention_rolled_back"] = true

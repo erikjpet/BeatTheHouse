@@ -1,6 +1,13 @@
 extends RefCounted
 
+const ProceduralMusicPlayerScript := preload("res://scripts/ui/procedural_music_player.gd")
+const WEB_AUDIO_UNLOCK_REFRESH_ATTEMPTS := 4
+const WEB_AUDIO_UNLOCK_REFRESH_DELAY_SECONDS := 0.20
+
 var app: FoundationMain
+var crt_music_owner_active := false
+var web_audio_unlock_refresh_scheduled := false
+var web_audio_unlock_refresh_count := 0
 
 
 func _init(scene: FoundationMain) -> void:
@@ -10,7 +17,7 @@ func _init(scene: FoundationMain) -> void:
 func _initialize_procedural_music() -> void:
 	if app.procedural_music_player != null:
 		return
-	app.procedural_music_player = FoundationMain.ProceduralMusicPlayerScript.new()
+	app.procedural_music_player = ProceduralMusicPlayerScript.new()
 	app.procedural_music_player.audio_calm = app.user_settings != null and bool(app.user_settings.audio_calm)
 	app.procedural_music_player.authored_phrase_event.connect(_on_authored_music_phrase_event)
 	app.procedural_music_player.authored_arrangement_selected.connect(_on_authored_music_arrangement_selected)
@@ -18,13 +25,13 @@ func _initialize_procedural_music() -> void:
 	app.add_child(app.procedural_music_player)
 
 
-func ensure_procedural_music_initialized() -> void:
+func ensure_music() -> void:
 	if app.procedural_music_player != null:
 		return
 	_initialize_procedural_music()
 
 
-func update_procedural_music() -> void:
+func update_music() -> void:
 	if _crt_menu_audio_active():
 		play_crt_menu_music()
 		return
@@ -36,7 +43,7 @@ func update_procedural_music() -> void:
 		if app.procedural_music_player != null:
 			app.procedural_music_player.stop()
 		return
-	ensure_procedural_music_initialized()
+	ensure_music()
 	ensure_run_music_arrangement_state()
 	app.procedural_music_player.play_for_environment_state(app.run_state.current_environment, app.run_state.suspicion_level(), music_fx_state_snapshot())
 
@@ -46,7 +53,7 @@ func play_main_menu_music() -> void:
 		play_crt_menu_music()
 		return
 	release_crt_menu_music()
-	ensure_procedural_music_initialized()
+	ensure_music()
 	if app.procedural_music_player != null:
 		app.procedural_music_player.play_main_menu_theme()
 
@@ -56,19 +63,19 @@ func _crt_menu_audio_active() -> bool:
 
 
 func play_crt_menu_music() -> void:
-	ensure_procedural_music_initialized()
+	ensure_music()
 	if app.procedural_music_player == null:
 		return
-	if not app.crt_music_owner_active:
+	if not crt_music_owner_active:
 		app.procedural_music_player.stop()
-		app.crt_music_owner_active = true
+		crt_music_owner_active = true
 	app.procedural_music_player.play_crt_practice_theme()
 
 
 func release_crt_menu_music() -> void:
-	if not app.crt_music_owner_active:
+	if not crt_music_owner_active:
 		return
-	app.crt_music_owner_active = false
+	crt_music_owner_active = false
 	if app.procedural_music_player != null:
 		app.procedural_music_player.stop()
 
@@ -92,13 +99,13 @@ func restore_crt_origin_music_state(state: Dictionary) -> void:
 
 
 func on_crt_user_selection_changed(game_id: String) -> void:
-	if _crt_menu_audio_active() and app._implemented_game_ids().has(game_id):
-		play_environment_audio_cue("crt_move", -1.0, "crt_practice_console")
+	if _crt_menu_audio_active() and app.practice.implemented_game_ids().has(game_id):
+		play_environment_cue("crt_move", -1.0, "crt_practice_console")
 
 
 func on_crt_launch_accepted(game_id: String) -> void:
 	if app._crt_practice_active() and app.dev_game_test_mode and app.current_game != null and app.current_game.get_id() == game_id:
-		play_environment_audio_cue("crt_select", -1.0, "crt_practice_console")
+		play_environment_cue("crt_select", -1.0, "crt_practice_console")
 
 
 func is_web_audio_unlock_gesture(event: InputEvent) -> bool:
@@ -117,16 +124,16 @@ func is_web_audio_unlock_gesture(event: InputEvent) -> bool:
 
 
 func schedule_web_audio_unlock_refresh() -> void:
-	if app.web_audio_unlock_refresh_scheduled:
+	if web_audio_unlock_refresh_scheduled:
 		return
-	app.web_audio_unlock_refresh_scheduled = true
-	app.web_audio_unlock_refresh_count = 0
+	web_audio_unlock_refresh_scheduled = true
+	web_audio_unlock_refresh_count = 0
 	app.call_deferred("_run_web_audio_unlock_refresh")
 
 
 func run_web_audio_unlock_refresh() -> void:
 	if not OS.has_feature("web"):
-		app.web_audio_unlock_refresh_scheduled = false
+		web_audio_unlock_refresh_scheduled = false
 		return
 	if app.procedural_music_player != null and _crt_menu_audio_active():
 		play_crt_menu_music()
@@ -135,15 +142,15 @@ func run_web_audio_unlock_refresh() -> void:
 		app.procedural_music_player.refresh_after_web_audio_unlock(app.procedural_music_player.main_menu_theme_environment(), 0, {})
 	elif app.procedural_music_player != null and app.run_state != null:
 		app.procedural_music_player.refresh_after_web_audio_unlock(app.run_state.current_environment, app.run_state.suspicion_level(), music_fx_state_snapshot())
-	app.web_audio_unlock_refresh_count += 1
-	if app.web_audio_unlock_refresh_count >= FoundationMain.WEB_AUDIO_UNLOCK_REFRESH_ATTEMPTS:
-		app.web_audio_unlock_refresh_scheduled = false
+	web_audio_unlock_refresh_count += 1
+	if web_audio_unlock_refresh_count >= WEB_AUDIO_UNLOCK_REFRESH_ATTEMPTS:
+		web_audio_unlock_refresh_scheduled = false
 		return
 	var tree := app.get_tree()
 	if tree == null:
-		app.web_audio_unlock_refresh_scheduled = false
+		web_audio_unlock_refresh_scheduled = false
 		return
-	var timer := tree.create_timer(FoundationMain.WEB_AUDIO_UNLOCK_REFRESH_DELAY_SECONDS)
+	var timer := tree.create_timer(WEB_AUDIO_UNLOCK_REFRESH_DELAY_SECONDS)
 	timer.timeout.connect(Callable(app, "_run_web_audio_unlock_refresh"), CONNECT_ONE_SHOT)
 
 
@@ -233,7 +240,7 @@ func _on_authored_music_phrase_event(event: Dictionary) -> void:
 		phrase_event["event_token"] = "%s:%s" % [str(app.run_state.music_arrangement_state.get("visit_id", "")), str(event.get("event_token", ""))]
 		var state := app.run_state.advance_music_arrangement_phrase(track_id, recipe_id, FoundationMain.JsonCoerceScript._copy_array(recipe.get("sections", [])), phrase_event, FoundationMain.JsonCoerceScript._copy_dict(recipe.get("role_policies", {})))
 		if bool(state.get("event_accepted", false)):
-			update_procedural_music()
+			update_music()
 		return
 
 
@@ -469,7 +476,7 @@ func _set_surface_feature_music_state(active: bool, ducking: bool) -> void:
 		app.procedural_music_player.stop_feature_music()
 		_schedule_surface_music_event("feature_end", "feature_end", {"marker": "feature_end"})
 	if was_ducking and not ducking:
-		update_procedural_music()
+		update_music()
 
 
 func stop_surface_feature_music() -> void:
@@ -482,7 +489,7 @@ func stop_surface_feature_music() -> void:
 		if was_active:
 			_schedule_surface_music_event("feature_end", "feature_end", {"marker": "feature_stop"})
 	if was_ducking:
-		update_procedural_music()
+		update_music()
 
 
 func play_result_surface_audio_cue(result: Dictionary) -> void:
@@ -519,10 +526,10 @@ func play_result_environment_audio_cue(result: Dictionary) -> void:
 	var cue_id := str(result.get("audio_cue", "")).strip_edges()
 	if cue_id.is_empty():
 		return
-	play_environment_audio_cue(cue_id, float(result.get("audio_cue_volume_db", -1.0)))
+	play_environment_cue(cue_id, float(result.get("audio_cue_volume_db", -1.0)))
 
 
-func play_environment_audio_cue(cue_id: String, volume_db: float = -1.0, profile_id: String = "crew_world", authority: Dictionary = {}) -> void:
+func play_environment_cue(cue_id: String, volume_db: float = -1.0, profile_id: String = "crew_world", authority: Dictionary = {}) -> void:
 	var normalized_cue := cue_id.strip_edges()
 	if normalized_cue.is_empty():
 		return
@@ -549,7 +556,7 @@ func ensure_environment_sfx_player() -> void:
 	if app.environment_sfx_player != null:
 		return
 	if app.SfxPlayerScript == null:
-		app.SfxPlayerScript = app._consume_run_ui_script_prewarm_result(str(FoundationMain.RUN_UI_SCRIPT_PATHS["SfxPlayerScript"])) as Script
+		app.SfxPlayerScript = app.script_loader.consume_run_ui_script_prewarm_result(str(FoundationMain.RUN_UI_SCRIPT_PATHS["SfxPlayerScript"])) as Script
 	if app.SfxPlayerScript == null:
 		return
 	app.environment_sfx_player = app.SfxPlayerScript.new()

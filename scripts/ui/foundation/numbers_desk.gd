@@ -7,15 +7,7 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func open_numbers_surface(source_id: String) -> bool:
-	if app.run_state == null or app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
-		return false
-	app.numbers_surface_source_id = source_id
-	_render_numbers_surface()
-	return true
-
-
-func _render_numbers_surface(result_message: String = "") -> void:
+func render_numbers_surface(result_message: String = "") -> void:
 	if app.run_state == null or app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
 		return
 	var source_id := app.numbers_surface_source_id
@@ -57,7 +49,7 @@ func _render_numbers_surface(result_message: String = "") -> void:
 			app.event_choice_popup_summary_label.text = "The handle you carried here is %s. This window is still open." % str(status.get("published_number", "")) if bool(venue.get("open", false)) else "The handle you carried here is %s. This window is closed." % str(status.get("published_number", ""))
 		else:
 			app.event_choice_popup_summary_label.text = "Today's window is open." if bool(venue.get("open", false)) else "Today's window is closed."
-	app._clear_event_choice_popup_choices()
+	app.popup_choices.clear_event_choice_popup_choices()
 	app.numbers_digit_options = []
 	app.numbers_surface_allocation_inputs = {}
 	app.numbers_stake_input = null
@@ -74,7 +66,7 @@ func _render_numbers_surface(result_message: String = "") -> void:
 		if source_id == "desk":
 			_build_numbers_desk_controls(desk)
 	app._add_card_button(app.event_choice_popup_choices_list, "Back", Callable(app, "_hide_event_choice_popup"))
-	app._present_event_choice_popup()
+	app.popup_choices.present_event_choice_popup()
 
 
 func _build_numbers_slip_history() -> void:
@@ -226,7 +218,7 @@ func confirm_numbers_slip() -> void:
 	if bool(result.get("ok", false)):
 		app._autosave_foundation_run("Numbers slip saved.")
 		app._refresh_world_header()
-	_render_numbers_surface(str(result.get("message", "The clerk returns the pencil.")))
+	render_numbers_surface(str(result.get("message", "The clerk returns the pencil.")))
 
 
 func buy_numbers_silas_tip(today_number: bool) -> void:
@@ -240,7 +232,7 @@ func buy_numbers_silas_tip(today_number: bool) -> void:
 	var message := str(result.get("message", "Silas folds the paper away."))
 	if bool(result.get("ok", false)) and today_number and not str(result.get("number", "")).is_empty():
 		message = "%s Today's handle: %s." % [message, str(result.get("number", ""))]
-	_render_numbers_surface(message)
+	render_numbers_surface(message)
 
 
 func publish_numbers_result(result: Dictionary, action_id: String, source_id: String) -> void:
@@ -265,9 +257,9 @@ func start_numbers_collection() -> void:
 		return
 	var result := app.run_state.numbers_begin_collection_route()
 	if not bool(result.get("ok", false)):
-		_render_numbers_surface(str(result.get("message", "Lucky keeps the bag.")))
+		render_numbers_surface(str(result.get("message", "Lucky keeps the bag.")))
 		return
-	app._hide_event_choice_popup()
+	app.popup_choices.hide_event_choice_popup()
 	app._autosave_foundation_run("Numbers route saved.")
 	app._show_message("Lucky hands over a sealed collection bag.")
 	app._refresh()
@@ -278,9 +270,9 @@ func start_numbers_fix() -> void:
 		return
 	var result := app.run_state.numbers_begin_fix_bribe()
 	if not bool(result.get("ok", false)):
-		_render_numbers_surface(str(result.get("message", "Lucky leaves the envelope facedown.")))
+		render_numbers_surface(str(result.get("message", "Lucky leaves the envelope facedown.")))
 		return
-	app._hide_event_choice_popup()
+	app.popup_choices.hide_event_choice_popup()
 	app._autosave_foundation_run("Fix package saved.")
 	app._show_message("The bribe package is live. Finish the streets run, then return to this desk.")
 	app._refresh()
@@ -299,4 +291,4 @@ func submit_numbers_allocation() -> void:
 	if bool(result.get("ok", false)):
 		app._autosave_foundation_run("Numbers allocation saved.")
 		app._refresh_world_header()
-	_render_numbers_surface(str(result.get("message", "The crew paper is placed." if bool(result.get("ok", false)) else "The desk rejects that spread.")))
+	render_numbers_surface(str(result.get("message", "The crew paper is placed." if bool(result.get("ok", false)) else "The desk rejects that spread.")))
