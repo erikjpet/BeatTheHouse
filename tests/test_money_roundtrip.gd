@@ -90,6 +90,8 @@ func _run() -> void:
 			await _check_bar_prizes()
 		elif game_id == "baccarat":
 			await _check_baccarat_all_in_confirmation()
+		elif game_id == "crew_draw_poker":
+			_check_holdem_all_in_continue()
 		elif game_id == "blackjack":
 			await _check_eye_in_the_sky()
 			await _check_blackjack_redeal_after_payout()
@@ -142,6 +144,41 @@ func _check_cage_chip_purchase() -> void:
 	if not bool(accepted.get("ok", false)) or run.bankroll != starting_cash - 10 \
 			or run.grand_casino_chips != 5 or changes != [["cash", -10], ["chips", 5]]:
 		_fail("cage", "accepted chip purchase did not publish one cash debit before one chip credit")
+
+
+func _check_holdem_all_in_continue() -> void:
+	const GAME := "crew_draw_poker"
+	var run := RunState.new()
+	run.start_new("HOLD-EM-LAST-CASH")
+	var rng := run.create_rng()
+	var venue := app.library.environment_archetype("small_underground_casino")
+	var room := EnvironmentInstance.from_archetype_layer(venue, "back_room", 1, rng, app.library)
+	if not run.set_environment(room.to_dict()).get("ok", false):
+		_fail(GAME, "could not enter the Back Room")
+		return
+	var game := CrewDrawPokerGame.new()
+	game.setup(app.library.game(GAME), app.library)
+	var table := game.generate_environment_state(run, run.current_environment, rng)
+	# Both blinds are opponents. The player acts first.
+	table.button_index = table.members.size() - 2
+	run.current_environment.game_states[GAME] = table
+	run.crew_add_trust(table.members[0], 999, "table_access")
+	run.bankroll = 6
+	for action in ["deal", "all_in"]:
+		var result := game.resolve(action, 6, run, run.current_environment, rng)
+		result["defer_bankroll_zero_failure"] = action == "all_in"
+		if not GameModule.apply_result(run, result, rng).get("ok", false):
+			_fail(GAME, "could not commit " + action)
+			return
+	if run.has_liquid_run_funds() or run.is_terminal() or not game.wager_activity_incomplete(run, run.current_environment):
+		_fail(GAME, "expected a live pot with the last cash committed")
+		return
+	var pot := int(run.current_environment.game_states[GAME].pot)
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict())
+	if restored.is_terminal() or restored.bankroll != 0 or restored.current_environment.game_states[GAME].pot != pot \
+			or not game.resolve("observe", 0, restored, restored.current_environment, restored.create_rng()).get("ok", false):
+		_fail(GAME, "Continue forfeited the live all-in pot before the next opponent acted")
 
 
 func _play(game_id: String, reload: bool) -> Dictionary:
