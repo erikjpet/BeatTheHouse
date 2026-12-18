@@ -418,9 +418,7 @@ func complete_back_to_environment() -> void:
 		app.practice.return_to_crt_selector()
 		return
 	app.status_hud.sync_presented_bankroll_to_actual()
-	app.surface_clock.reset_game_surface_runtime_state()
-	app.surface_clock.clear_active_game_binding()
-	app.current_game = null
+	app.surface_clock.release_game_surface()
 	app.room_runtime.invalidate_schedule(app.run_state.current_environment if app.run_state != null else {})
 	app._clear_recent_result_feedback()
 	app.room_catalog.queue_room_publication_check()

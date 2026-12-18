@@ -138,6 +138,12 @@ func clear_active_game_binding() -> void:
 		app.run_state.current_environment.erase("active_game_id")
 
 
+func release_game_surface(preserve_terminal_surface: bool = false) -> void:
+	reset_game_surface_runtime_state(true, preserve_terminal_surface)
+	clear_active_game_binding()
+	app.current_game = null
+
+
 func clear_pending_rourke_terminal_surface() -> void:
 	if not bool(app._rourke_resolution.get("terminal_surface_cleanup_pending", false)):
 		return
