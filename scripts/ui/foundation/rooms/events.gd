@@ -345,7 +345,7 @@ func apply_closing_time_action_boundary(_source: String) -> bool:
 		return false
 	if app.dev_game_test_mode and CrapsGame.is_table_practice(app.run_state.current_environment):
 		return false
-	var current_archetype := app.city_travel.current_environment_archetype()
+	var current_archetype: Dictionary = app.FoundationTravelViewModelScript.current_environment_archetype(app)
 	var open_status := app._environment_open_status(current_archetype)
 	var closing_matches_current := app.input_policy.closing_time_state_matches_current_environment()
 	if bool(open_status.get("open", true)):
@@ -363,7 +363,7 @@ func apply_closing_time_action_boundary(_source: String) -> bool:
 				"message": str(deferred.get("message", "The venue is closing.")),
 			})
 			app._show_message("Closing time. Finish the wager already in progress.")
-		app.city_travel.invalidate_travel_view_cache()
+		app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 		return false
 	if app.run_state.closing_time_forced_travel_required() and closing_matches_current:
 		app.talk_queue.ensure_closing_time_departure_talk()
@@ -374,7 +374,7 @@ func apply_closing_time_action_boundary(_source: String) -> bool:
 		if app.run_state.closing_time_forced_travel_required():
 			app.talk_queue.ensure_closing_time_departure_talk()
 			return true
-		app.city_travel.invalidate_travel_view_cache()
+		app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 		return false
 	var started := app.run_state.begin_closing_time(app.run_state.current_environment, app.run_state.game_minute_of_day())
 	app.run_state.log_story({
@@ -385,7 +385,7 @@ func apply_closing_time_action_boundary(_source: String) -> bool:
 		"message": str(started.get("message", "The venue is closing.")),
 	})
 	app._show_message(str(started.get("message", "The venue is closing.")))
-	app.city_travel.invalidate_travel_view_cache()
+	app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 	return false
 
 
@@ -394,12 +394,12 @@ func apply_closing_time_clock_boundary() -> bool:
 		return false
 	if app.dev_game_test_mode and CrapsGame.is_table_practice(app.run_state.current_environment):
 		return false
-	var open_status := app._environment_open_status(app.city_travel.current_environment_archetype())
+	var open_status := app._environment_open_status(app.FoundationTravelViewModelScript.current_environment_archetype(app))
 	var closing_matches_current := app.input_policy.closing_time_state_matches_current_environment()
 	if bool(open_status.get("open", true)):
 		if closing_matches_current:
 			app.run_state.clear_closing_time_state()
-			app.city_travel.invalidate_travel_view_cache()
+			app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 			app.autosaves.save_run("Reopening time autosaved.")
 			return true
 		return false
@@ -417,7 +417,7 @@ func apply_closing_time_clock_boundary() -> bool:
 		app._show_message("Closing time. Finish the wager already in progress.")
 	else:
 		app._show_message(str(started.get("message", "The venue is closing.")))
-	app.city_travel.invalidate_travel_view_cache()
+	app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 	app.autosaves.save_run("Closing time autosaved.")
 	return true
 

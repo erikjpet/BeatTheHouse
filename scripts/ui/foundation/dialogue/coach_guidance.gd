@@ -48,7 +48,7 @@ func apply_talk_dock_environment_reserve() -> void:
 			app.interactable_object_view_cache_valid = false
 	if app.world_map_overlay_controller != null:
 		if app.input_policy.world_map_overlay_is_visible():
-			app.city_travel.position_world_map_detail_popup(app.city_travel.world_map_snapshot())
+			app.city_travel.position_world_map_detail_popup(app.FoundationTravelViewModelScript.world_map_snapshot(app))
 			sync_coach_world_map_anchor_geometry(false)
 
 
@@ -553,7 +553,7 @@ func sync_coach_focus_visibility() -> void:
 
 func clear_run_guidance_for_start_screen() -> void:
 	if not app.world_route_cache_map.is_empty():
-		app.city_travel.invalidate_travel_view_cache()
+		app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 	if app.coach_overlay != null:
 		app.coach_overlay.suspend()
 	if app.talk_dock != null:
@@ -628,7 +628,7 @@ func sync_talk_dock_coach_avoid_rect() -> void:
 	if app.input_policy.world_map_overlay_is_visible() and app.world_map_overlay_controller != null:
 		var map_focus_id := app.selected_world_map_node_id.strip_edges()
 		if map_focus_id.is_empty():
-			var map_snapshot := app.city_travel.world_map_snapshot()
+			var map_snapshot: Dictionary = app.FoundationTravelViewModelScript.world_map_snapshot(app)
 			var enabled_ids: Array = map_snapshot.get("travel_enabled_node_ids", []) if typeof(map_snapshot.get("travel_enabled_node_ids", [])) == TYPE_ARRAY else []
 			for node_value in map_snapshot.get("nodes", []):
 				if typeof(node_value) != TYPE_DICTIONARY:

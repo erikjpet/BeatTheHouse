@@ -2258,12 +2258,6 @@ func _ensure_full_content_library_loaded() -> void:
 	run_start.ensure_full_content_library_loaded()
 
 
-func _load_player_start_content() -> ContentLibrary:
-	var prepared := ContentLibrary.new()
-	prepared.load(false)
-	return prepared
-
-
 func boot_telemetry_snapshot() -> Dictionary:
 	return {
 		"start_msec": boot_start_msec,
@@ -2668,7 +2662,7 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 		if not game_surface_auto_resolving and not input_policy.blocking_decision_popup_is_visible() \
 				and not run_state.closing_time_active() and not travel_presentation_active \
 				and current_game.defers_embedded_action_presentation_refresh(run_state, run_state.current_environment):
-			surface_refresh.schedule_deferred_embedded_action_refresh(true)
+			surface_refresh.schedule_deferred_embedded_action_refresh()
 		else:
 			surface_refresh.refresh_after_embedded_game_action(true)
 		_finish_run_refresh_controls()
@@ -3666,7 +3660,7 @@ func close_settings_menu() -> void:
 
 
 func _on_settings_booster_box_requested(series: String) -> void:
-	settings.on_settings_booster_box_requested(series)
+	meta_items.on_settings_booster_box_requested(series)
 
 
 func _is_environment_test_session() -> bool:
@@ -4310,7 +4304,7 @@ func _present_web_city_selection(quoted_choice: Dictionary) -> void:
 	city_travel.refresh_world_map_detail(quoted_choice)
 	var popup_size: Vector2 = world_map_detail_popup.fit_to_map(world_map_holder.size)
 	world_map_nodes_layer.set_callout_height(popup_size.y, false)
-	var snapshot := city_travel.world_map_snapshot()
+	var snapshot: Dictionary = FoundationTravelViewModelScript.world_map_snapshot(self)
 	await RenderingServer.frame_post_draw
 	await get_tree().process_frame
 	if revision != _world_map_selection_revision or not input_policy.world_map_overlay_is_visible():

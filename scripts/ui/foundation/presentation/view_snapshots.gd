@@ -94,7 +94,7 @@ func current_screen_snapshot() -> Dictionary:
 		"world_map_detail_badge_count": map_detail_badges.size() if app.world_map_badge_slot != null and app.world_map_badge_slot.visible else 0,
 		"world_map_detail_badges": map_detail_badges,
 		"world_map_confirm_enabled": app.world_map_confirm_button != null and not app.world_map_confirm_button.disabled,
-		"world_map": app.city_travel.world_map_snapshot() if app.run_state != null else {},
+		"world_map": app.FoundationTravelViewModelScript.world_map_snapshot(app) if app.run_state != null else {},
 		"conclusion_animation": app.current_conclusion_animation_snapshot(),
 		"accessibility": app.ui_style.current_accessibility_snapshot(),
 		"scenario_layout_audit": FoundationMain.JsonCoerceScript._copy_dict(environment.get("scenario_layout_audit", {})),
