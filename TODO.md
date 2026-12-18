@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Keep Dive Bar bottle spray behind the counter and add distinct shatter and prize collection sounds.
+
 - [x] Make Dive Bar menu bottles break behind the counter, with visible glass, liquid and reward reveals at its base.
 
 - [x] Keep roulette bets, hit areas and patron chips fixed through the spin. Enlarge the wheel and seat patrons along the far rail.

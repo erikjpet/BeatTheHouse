@@ -21,6 +21,13 @@ const CARD_OFFSET := Vector2(105, 0)
 const COUNTER_BACK_EDGE := 356.0
 const COUNTER_BASE := 501.0
 const COUNTER_FRONT := [Vector2(67, COUNTER_BACK_EDGE), Vector2(824, COUNTER_BACK_EDGE), Vector2(845,385), Vector2(845,401), Vector2(835,401), Vector2(835, COUNTER_BASE), Vector2(58, COUNTER_BASE), Vector2(58,401), Vector2(48,401), Vector2(48,385)]
+const GLASS := [Color("#a7d9c1"), Color("#f1c88a"), Color("#c4e2e6")]
+const LIQUID := [Color("#dca660"), Color("#c47b59"), Color("#d5b58a")]
+const LIQUID_ARCS := [Vector2(-43, 39), Vector2(-29, 63), Vector2(-9, 50), Vector2(13, 59),
+	Vector2(27, 46), Vector2(46, 39)]
+const SHARD_ARCS := [Vector2(-54, 35), Vector2(-36, 52), Vector2(-16, 67), Vector2(4, 47),
+	Vector2(22, 66), Vector2(41, 54), Vector2(57, 38)]
+const COUNTER_SPLASH_TIME := 0.56
 const POOL_FRONT := [Vector2(955,368), Vector2(1275,368), Vector2(1290,446), Vector2(1290,475), Vector2(940,475), Vector2(940,446)]
 const CARD_FRONT := [Vector2(950,508), Vector2(1180,508), Vector2(1210,535), Vector2(1210,566), Vector2(1188,584), Vector2(942,584), Vector2(920,566), Vector2(920,535)]
 
@@ -77,6 +84,7 @@ var bottle_label_count := -1
 var bottle_labels: Array[int] = []
 var bottle_spawn_age: Array[float] = []
 var _numbered_falls: Node2D
+var _counter_splashes: Array[Dictionary] = []
 var tap_angles: Array[float] = [0.0, 0.0, 0.0]
 var tap_speeds: Array[float] = [0.0, 0.0, 0.0]
 var drawer_open: float = 0.0
@@ -128,6 +136,7 @@ func reset_visit() -> void:
 	bottle_labels.fill(bottle_label_count)
 	bottle_spawn_age.resize(26)
 	bottle_spawn_age.fill(1.0)
+	_counter_splashes.clear()
 	previous_mouse = NO_POINTER
 	stool_mouse = NO_POINTER
 	mouse = NO_POINTER
@@ -304,6 +313,41 @@ func _draw_numbered_falls() -> void:
 	paint_transform = Transform2D.IDENTITY
 	art_offset = ART_ORIGIN
 	_draw_falling_bottles()
+	_art_transform(art_offset)
+	for splash in _counter_splashes:
+		_draw_counter_splash(splash.point, splash.age, splash.palette)
+
+
+func _draw_counter_splash(origin: Vector2, age: float, palette: int) -> void:
+	var motion := lerpf(0.60, 1.0, motion_strength)
+	var liquid: Color = LIQUID[palette]
+	var glass: Color = GLASS[palette]
+	for i in range(LIQUID_ARCS.size()):
+		var t := age / (0.28 + (i % 3) * 0.048)
+		if t >= 1.0:
+			continue
+		var jet: Vector2 = LIQUID_ARCS[i]
+		var lift := 4.0 * t * (1.0 - t) * jet.y * motion
+		var tip := origin + Vector2(jet.x * t * motion, 22.0 - lift)
+		var tail := Vector2(-jet.x * 0.09, lerpf(10.0, -7.0, t)) * motion
+		var alpha := 1.0 - smoothstep(0.56, 1.0, t)
+		paint.draw_line(tip + tail, tip, Color(liquid, alpha), 3.0 * motion, true)
+		paint.draw_circle(tip, 2.2 * motion, Color(liquid.lightened(0.38), alpha), true, -1.0, true)
+	for i in range(SHARD_ARCS.size()):
+		var t := age / (0.37 + (i % 3) * 0.075)
+		if t >= 1.0:
+			continue
+		var arc: Vector2 = SHARD_ARCS[i]
+		var lift := 4.0 * t * (1.0 - t) * arc.y * motion
+		var tip := origin + Vector2(arc.x * t * motion, 26.0 - lift)
+		var angle := float(i) * 1.3 + t * (3.2 if i % 2 == 0 else -3.2)
+		var extent := motion * (0.93 + float(i % 3) * 0.19)
+		var a := tip + Vector2(-3.2, 2.0).rotated(angle) * extent
+		var b := tip + Vector2(5.4, -2.7).rotated(angle) * extent
+		var c := tip + Vector2(1.0, 4.2).rotated(angle) * extent
+		var alpha := 1.0 - smoothstep(0.62, 1.0, t)
+		paint.draw_colored_polygon(PackedVector2Array([a, b, c]), Color(glass.darkened(0.15), alpha))
+		paint.draw_line(a, b, Color(glass.lightened(0.52), alpha), maxf(1.0, extent), true)
 
 
 func _draw_falling_bottles() -> void:
@@ -625,6 +669,10 @@ func tap_numbered_bottle(pointer: Vector2) -> bool:
 
 
 func update_bottles(delta: float) -> void:
+	for i in range(_counter_splashes.size() - 1, -1, -1):
+		_counter_splashes[i].age += delta
+		if _counter_splashes[i].age >= COUNTER_SPLASH_TIME:
+			_counter_splashes.remove_at(i)
 	if not mouse_ready:
 		previous_mouse = mouse
 		mouse_ready = true
@@ -650,8 +698,10 @@ func update_bottles(delta: float) -> void:
 				bottle_angles[i] = lerpf(bottle_angles[i],signf(bottle_speeds[i])*PI*0.5,1.0-exp(-9.0*delta))
 				if bottle_label_count >= 0 and previous_fall < t_hit:
 					var skid := clampf(bottle_angles[i] * minf(t_hit, 0.6) * 22.0, -24.0, 24.0)
-					var spill := Vector2(bottle_center(i).x + skid, COUNTER_BASE + 3.0)
-					numbered_bottle_landed.emit(i, ART_ORIGIN + spill)
+					var lip := Vector2(clampf(bottle_center(i).x + skid, 114.0, 764.0), COUNTER_BACK_EDGE)
+					if _numbered_falls != null:
+						_counter_splashes.append({"point": lip, "age": 0.0, "palette": i % GLASS.size()})
+					numbered_bottle_landed.emit(i, ART_ORIGIN + lip)
 			if bottle_fall[i] > 2.2+float(i%4)*0.23:
 				bottle_fall[i] = -1.0
 				bottle_drop[i] = 0.0

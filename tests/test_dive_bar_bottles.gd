@@ -26,8 +26,10 @@ func _run() -> void:
 		room.bottle_label_count = saved.count
 	)
 	var tapped := room.tap_numbered_bottle(room.bottle_center(1))
+	var showed_shatter := false
 	for step in range(240):
 		room.update_bottles(1.0 / 60.0)
+		showed_shatter = showed_shatter or not room._counter_splashes.is_empty()
 	var result := meta.record_dive_bar_bottles(149)
 	var after := meta.snapshot()
 	var reloaded := Meta.new()
@@ -51,6 +53,7 @@ func _run() -> void:
 			valid = valid and _has_instance(after.unopened_bags, reward.instance_id)
 			products[reward.product] = true
 	valid = valid and tapped and landed == [1] and room.bottle_labels[1] == first + 1
+	valid = valid and showed_shatter and room._counter_splashes.is_empty()
 	valid = valid and result.ok and result.count == first + 150 and kinds.size() == 3 and products.size() == 3
 	# The initial click was saved separately and can earn the first gold.
 	var gold_delta := int(after.gold_balance) - int(before.gold_balance)
