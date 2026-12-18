@@ -508,13 +508,7 @@ func open_environment_test_menu() -> void:
 	if in_run:
 		app.environment_test_back_button.text = "Resume room"
 	else:
-		if app.settings_menu != null:
-			app.settings_menu.visible = false
-		if app.career_stats_screen != null:
-			app.career_stats_screen.visible = false
-		if app.game_test_menu != null:
-			app.game_test_menu.visible = false
-		app.main_menu.set_title_controls_visible(false)
+		app.main_menu.hide_title_for_overlay()
 		app.environment_test_back_button.text = "Back to title"
 	if reopening:
 		_refresh_environment_test_identity_options()

@@ -417,6 +417,13 @@ func show_start_screen() -> void:
 	set_title_controls_visible(true)
 
 
+func hide_title_for_overlay() -> void:
+	for panel in [app.settings_menu, app.career_stats_screen, app.game_test_menu]:
+		if panel != null:
+			panel.visible = false
+	set_title_controls_visible(false)
+
+
 func set_title_controls_visible(enabled: bool) -> void:
 	if app.start_menu_controls != null:
 		app.start_menu_controls.visible = enabled
