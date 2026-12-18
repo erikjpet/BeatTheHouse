@@ -108,6 +108,10 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 	var view := Public.sanitize_advice(raw) if advisory else Public.sanitize(raw)
 	if advisory:
 		var flags := run.narrative_flags
+		if view["run"].get("crew_heist_status") in ["setup", "play"]:
+			view["crew_prompt"] = run.crew_heist_prompt()
+		if bool(objective.get("players_card_ready_to_claim", false)):
+			view["cage_claim_choice"] = _cage_claim_choice(host.talk_dock, talk)
 		view["checklist_run"] = view["run"].merged({
 			"flags": {
 				"tutorial_lessons_completed": view["run"]["flags"]["tutorial_lessons_completed"],
@@ -117,7 +121,8 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 			},
 			"closing_time_active": run.closing_time_active(),
 			"objective_complete": bool(objective.get("complete", false)),
-			"showdown_ready": bool(objective.get("showdown_ready", false)),
+			"showdown_ready": bool(objective.get("showdown_ready", false)) \
+				or bool(objective.get("showdown_pending", false)) or bool(objective.get("showdown_active", false)),
 		}, true)
 	if not advisory and not map.is_empty():
 		view["travel"] = _cached_piece(cache, "public_map", map_revision, Public._world_map.bind(map))
@@ -419,6 +424,7 @@ static func _run(host: Variant, objective: Dictionary) -> Dictionary:
 		"audit_read": bool(run.story_flags.get("crew_heist_count_audit_roster_read", false)),
 		"showdown_pending": bool(objective.get("showdown_pending", false)),
 		"showdown_active": bool(objective.get("showdown_active", false)),
+		"showdown_step": str(flags.get("grand_casino_showdown_step", "")),
 		"players_card_tier": str(objective.get("players_card_tier", "none")),
 		"players_card_ready_to_claim": bool(objective.get("players_card_ready_to_claim", false)),
 		"crew_reputation": run.crew_reputation(),
@@ -490,6 +496,20 @@ static func _has_cheat_effect(effect: Dictionary) -> bool:
 		if "peek" in parts or "count" in parts or "counting" in parts or "swap" in parts:
 			return true
 	return false
+
+
+static func _cage_claim_choice(dock: Variant, talk: Dictionary) -> Dictionary:
+	# These menu actions are public as soon as Linda opens their dialogue node.
+	# The rendered-button check used by runners can still be waiting on layout.
+	if dock == null or not bool(talk.get("visible", false)) or talk.get("event_id") not in [
+		"dialogue:linda_cage_services", "dialogue:linda_gold_review",
+	]:
+		return {}
+	for choice: Dictionary in dock._choices():
+		var id := str(choice.get("id", ""))
+		if id in ["open_card", "cage_claim_card", "accept_gold_card"] and bool(choice.get("enabled", true)):
+			return {"id": id, "label": str(dock._choice_display_label(choice))}
+	return {}
 
 
 static func _talk_choices(dock: Variant, talk: Dictionary) -> Array:
