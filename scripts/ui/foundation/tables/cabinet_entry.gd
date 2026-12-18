@@ -404,8 +404,8 @@ func back_to_environment() -> void:
 	if not app.terminal_game_result_presentation.is_empty():
 		return
 	app.table_commands.drain_rourke_resolution()
-	if not app.pending_slot_auto_wager_context.is_empty():
-		app.wager_gate.cancel_pending_wager_confirmation()
+	if app.wager_gate.has_pending_autoplay():
+		app.table_commands.cancel_pending_wager_confirmation()
 	if app.run_ending.resolve_pending_all_in_terminal_result():
 		return
 	if app.run_state != null and app.current_game != null and app.run_state.grand_casino_duel_active(app.run_state.current_environment):

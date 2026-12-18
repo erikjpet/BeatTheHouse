@@ -135,7 +135,7 @@ func checkpoint_current_game_surface_ui_state() -> void:
 func reset_game_surface_runtime_state(checkpoint_source: bool = true, preserve_terminal_surface: bool = false) -> void:
 	app.terminal_game_result_presentation = {}
 	app.terminal_game_result_ready_msec = -1
-	if not app.pending_slot_auto_wager_context.is_empty():
+	if app.wager_gate.has_pending_autoplay():
 		app.popup_choices.hide_event_choice_popup()
 	app.game_surface_session_generation += 1
 	app.surface_refresh.invalidate_deferred_embedded_action_refresh()

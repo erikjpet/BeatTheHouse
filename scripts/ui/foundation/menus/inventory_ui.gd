@@ -1,5 +1,6 @@
 extends RefCounted
 
+const CrystalBallRevealScript := preload("res://scripts/ui/crystal_ball_reveal.gd")
 const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
 
 var app: FoundationMain
@@ -12,6 +13,17 @@ var _crystal_ball_presented_tip := false
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
+
+
+func build_crystal_ball_reveal() -> void:
+	app.crystal_ball_reveal = CrystalBallRevealScript.new()
+	app.add_child(app.crystal_ball_reveal)
+	app.crystal_ball_reveal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	app.crystal_ball_reveal.configure(FoundationMain.CrystalBallServiceScript.data("config").get("reveal", {}))
+	app.crystal_ball_reveal.closed.connect(on_crystal_ball_closed)
+	app.crystal_ball_reveal.ask_again_requested.connect(on_crystal_ball_ask_again)
+	app.get_window().size_changed.connect(app._render_crystal_ball_chip)
+	app.structured_hud.crystal_ball_chip.pressed.connect(app._on_portrait_hud_button_pressed.bind(app._open_crystal_ball))
 
 
 func select_item_offer_after_input_guard(item_id: String) -> bool:
@@ -399,7 +411,7 @@ func _show_active_item_confirmation_popup(item: Dictionary) -> void:
 		return
 	var item_id := str(item.get("id", ""))
 	app.pending_active_item_id = item_id
-	app.pending_wager_confirm_action_id = ""
+	app.wager_gate.clear_pending_wager_confirmation()
 	var display_name := str(item.get("display_name", item_id))
 	var target := str(item.get("active_target", ""))
 	var description := str(item.get("description", ""))

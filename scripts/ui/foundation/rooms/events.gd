@@ -14,6 +14,13 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
+func _result_presentation_message(result: Dictionary) -> String:
+	var post_message := str(result.get("post_resolution_message", "")).strip_edges()
+	if not post_message.is_empty():
+		return post_message
+	return str(result.get("message", ""))
+
+
 func select_event_choice(event_id: String, choice_id: String, refresh_presentation: bool = true) -> bool:
 	var visible_popup_choice := app._event_choice_popup_is_visible() and app.input_policy.event_choice_popup_allows_event_resolution(event_id)
 	if not visible_popup_choice and app.input_policy.guard_player_input_route():
@@ -258,7 +265,7 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		app.run_state.event_cadence_note_modal_closed()
 	app.popup_choices.hide_event_choice_popup()
 	app._clear_selected_event_choice()
-	app._show_message(app.table_commands.result_presentation_message(result))
+	app._show_message(_result_presentation_message(result))
 	app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")
 	app.talk_queue.refresh_talk_dock()

@@ -273,9 +273,6 @@ var current_game: GameModule
 var game_exit_settle_active := false
 var last_game_exit_final_projection_rendered := false
 var last_game_result: Dictionary = {}
-var money_feedback_pending: Dictionary = {}
-var money_feedback_push_currency := ""
-var money_feedback_run_id := 0
 var last_music_outcome_schedule: Dictionary = {}
 var last_environment_runtime_result: Dictionary = {}
 var immediate_environment_acknowledgement := ""
@@ -333,37 +330,23 @@ var _game_prewarm_context_ids: Array = []
 var current_game_state_key: String = ""
 var pending_event_choice_popup_focus_choice_id: String = ""
 var pending_event_choice_popup_snapshot: Dictionary = {}
-var pending_wager_confirm_action_id: String = ""
-var pending_wager_confirm_skip_stake_validation := false
-var pending_wager_confirm_preserve_surface_ui_state := false
-var pending_wager_confirm_stake: int = 0
-var pending_wager_confirm_source_game_id: String = ""
-var pending_wager_confirm_source_game_state_key: String = ""
-var pending_slot_auto_wager_context: Dictionary = {}
+var pending_wager_confirm_action_id: String:
+	get:
+		return wager_gate.pending.action_id if wager_gate.pending != null else ""
 var terminal_game_result_presentation: Dictionary = {}
 var terminal_game_result_ready_msec := -1
 var deferred_coach_refresh_active_generation := 0
 var tutorial_action_resume_active_generation := 0
 var embedded_full_snapshot_fallback_count := 0
-var deferred_embedded_refresh_generation := 0
-var deferred_embedded_refresh_pending := false
-var deferred_embedded_refresh_run_state: RunState
-var deferred_embedded_refresh_game: GameModule
-var deferred_embedded_refresh_environment: Dictionary = {}
-var deferred_embedded_refresh_result: Dictionary = {}
-var deferred_embedded_refresh_canvas: Control
-var deferred_embedded_refresh_game_state_key := ""
-var deferred_embedded_refresh_surface_session_generation := 0
+var deferred_embedded_refresh_pending: bool:
+	get:
+		return surface_refresh.has_pending()
 var game_surface_session_generation := 0
 var deferred_embedded_refresh_blocked_surface_input_count := 0
 var suppress_completed_tutorial_acknowledgement_clear := false
-var presented_bankroll_hold_active := false
-var presented_bankroll_game_id := ""
-var presented_bankroll_action_id := ""
-var presented_money_withheld: Dictionary = {}
-var presented_money_feedback: Dictionary = {}
-var presented_money_push_currency := ""
-var financial_hud_dirty := false
+var presented_bankroll_hold_active: bool:
+	get:
+		return status_hud.hold_active
 var financial_hud_refresh_callable: Callable
 var _process_frame_delta := 0.0
 var _apply_run_screen_layout_callable: Callable
@@ -814,7 +797,7 @@ func _process(delta: float) -> void:
 		_timed("snapshot_builds", _advance_game_surface_frame_callable)
 		if not _rourke_resolution.is_empty():
 			return
-	if financial_hud_dirty:
+	if status_hud.financial_hud_dirty:
 		_timed("snapshot_builds", financial_hud_refresh_callable)
 	if presented_bankroll_hold_active:
 		_timed("snapshot_builds", _advance_presented_bankroll_callable)
@@ -1440,9 +1423,7 @@ func _advance_rourke_resolution(schedule_next: bool = true, generation: int = -1
 
 
 func _deferred_embedded_refresh_blocks_current_surface_input() -> bool:
-	return deferred_embedded_refresh_pending \
-			and current_game != null \
-			and current_game == deferred_embedded_refresh_game
+	return surface_refresh.blocks_current_surface_input()
 
 
 func _advance_game_surface_automation() -> void:
@@ -1515,19 +1496,19 @@ func _advance_game_surface_realtime_state() -> void:
 
 
 func _advance_presented_bankroll() -> void:
-	status_hud.advance_presented_bankroll()
+	surface_refresh.advance_presented_bankroll()
 
 
 func _presented_bankroll() -> int:
 	if run_state == null:
 		return 0
-	return run_state.bankroll - int(presented_money_withheld.get("cash", 0)) if presented_bankroll_hold_active else run_state.bankroll
+	return run_state.bankroll - status_hud.withheld("cash") if presented_bankroll_hold_active else run_state.bankroll
 
 
 func _presented_chips() -> int:
 	if run_state == null:
 		return 0
-	return run_state.grand_casino_chips - int(presented_money_withheld.get("chips", 0)) if presented_bankroll_hold_active else run_state.grand_casino_chips
+	return run_state.grand_casino_chips - status_hud.withheld("chips") if presented_bankroll_hold_active else run_state.grand_casino_chips
 
 
 func _presented_game_funds() -> int:
@@ -2701,20 +2682,6 @@ func _bind_run_state_presentation_signals() -> void:
 	status_hud.bind_run_state_presentation_signals()
 
 
-func _on_run_state_heat_changed(applied_amount: int, _level: int, cue_id: String, _context: Dictionary) -> void:
-	status_hud.on_run_state_heat_changed(applied_amount, _level, cue_id, _context)
-
-
-func _on_run_state_money_changed(_revision: int) -> void:
-	financial_hud_dirty = true
-
-
-func _on_run_money_delta_applied(currency: String, amount: int, source_id: int) -> void:
-	if run_state == null or source_id != run_state.get_instance_id() or current_screen == SCREEN_START or meta_session_active:
-		return
-	MoneyFeedbackViewModelScript.add_delta(money_feedback_pending, currency, amount)
-
-
 func _build_run_report_screen(parent: BoxContainer) -> void:
 	scene_overlays.build_run_report_screen(parent)
 
@@ -3195,11 +3162,11 @@ func _refresh_after_embedded_autoplay_action(embeds_result_feedback: bool = fals
 func _refresh_after_deferred_embedded_action_frame(generation: int, embeds_result_feedback: bool) -> void:
 	var tree := get_tree()
 	if tree == null:
-		if generation == deferred_embedded_refresh_generation:
+		if generation == surface_refresh.generation:
 			surface_refresh.clear_deferred_embedded_action_refresh()
 		return
 	await _await_deferred_embedded_quiet_frame()
-	if generation != deferred_embedded_refresh_generation or not deferred_embedded_refresh_pending:
+	if generation != surface_refresh.generation or not deferred_embedded_refresh_pending:
 		return
 	if not surface_refresh.deferred_embedded_action_refresh_identity_is_current():
 		surface_refresh.clear_deferred_embedded_action_refresh()
@@ -3213,11 +3180,11 @@ func _refresh_after_deferred_embedded_action_frame(generation: int, embeds_resul
 
 
 func confirm_pending_wager_action() -> void:
-	wager_gate.confirm_pending_wager_action()
+	table_commands.confirm_pending_wager_action()
 
 
 func cancel_pending_wager_confirmation() -> void:
-	wager_gate.cancel_pending_wager_confirmation()
+	table_commands.cancel_pending_wager_confirmation()
 
 
 func set_application_pause_owner(owner: String, paused: bool) -> void:
