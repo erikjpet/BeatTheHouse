@@ -24,7 +24,7 @@ const WEB_MUSIC_STEM_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", 
 
 const WEB_AUDIO_SCRIPT := """
 (function () {
-	var BRIDGE_VERSION = 14;
+	var BRIDGE_VERSION = 15;
 	var PCM_BUDGET_BYTES = 67108864;
 	if (window.BTHWebAudio && window.BTHWebAudio.version === BRIDGE_VERSION) {
 		return true;
@@ -70,6 +70,45 @@ const WEB_AUDIO_SCRIPT := """
 			bytes[index] = binary.charCodeAt(index) & 255;
 		}
 		return bytes;
+	}
+	function bufferPower(buffer) {
+		var samples = buffer.getChannelData(0), sum = 0, count = 0;
+		for (var i = 0; i < samples.length; i += 97) {
+			sum += samples[i] * samples[i];
+			count++;
+		}
+		return sum / Math.max(1, count);
+	}
+	// Keep inactive layers compressed. Cue the incoming one silently at
+	// the song's phase so decoding doesn't have to happen on the downbeat.
+	function cueLayer(bridge, group, role, needed) {
+		var src = group.sources[role], ctx = bridge.ctx;
+		if (!!src === needed) return;
+		if (!needed) {
+			delete group.sources[role];
+			src.stop(ctx.currentTime + 0.15);
+			return;
+		}
+		var key = group.layerKeys[role], info = bridge.pcmMeta[key];
+		var buffer = decodeBthImaAdpcm({packed: bridge.pcmBuffers[key]}, ctx);
+		var byteCount = buffer.length * 4;
+		info.bytes += byteCount;
+		bridge.evictPcm([]);
+		src = ctx.createBufferSource();
+		src.buffer = buffer;
+		src.loop = true;
+		// Roundoff in the one-bar siren must never accumulate beat drift.
+		var repeats = role === "state_siren" ? group.bars : 1;
+		var speed = buffer.duration * repeats / group.duration;
+		src.playbackRate.value = speed;
+		src.connect(group.layers[role]);
+		src.onended = function () {
+			info.bytes -= byteCount;
+			src.disconnect();
+		};
+		var start = ctx.currentTime + 0.012;
+		src.start(start, (group.position + start - group.startedAt) * speed % buffer.duration);
+		group.sources[role] = src;
 	}
 	function parsePayload(payload, fallback) {
 		if (typeof payload === "string") {
@@ -119,7 +158,7 @@ const WEB_AUDIO_SCRIPT := """
 		return buffer;
 	}
 	function decodeBthImaAdpcm(payload, ctx) {
-		var bytes = base64ToBytes(payload.data);
+		var bytes = payload.packed || base64ToBytes(payload.data);
 		if (bytes.length < 19 || bytes[0] !== 66 || bytes[1] !== 84 || bytes[2] !== 72 || bytes[3] !== 65 || bytes[4] !== 1) {
 			throw new Error("Invalid BTH IMA ADPCM stream");
 		}
@@ -354,19 +393,14 @@ const WEB_AUDIO_SCRIPT := """
 				return false;
 			}
 			try {
-				this.pcmBuffers[key] = payload.codec === "bth_ima_adpcm4" ? decodeBthImaAdpcm(payload, this.ctx) : decodePcm16(payload, this.ctx);
-				this.pcmSerial += 1;
-				var decoded = this.pcmBuffers[key];
-				// Tile the one-bar siren to the bed boundary, including a partial final bar.
-				if (payload.bed_frames > decoded.length) {
-					var tiled = this.ctx.createBuffer(1, payload.bed_frames, decoded.sampleRate);
-					var data = decoded.getChannelData(0);
-					for (var i = 0; i < tiled.length; i += data.length) {
-						tiled.copyToChannel(data.subarray(0, tiled.length - i), 0, i);
-					}
-					decoded = this.pcmBuffers[key] = tiled;
-				}
-				this.pcmMeta[key] = { bytes: decoded.length * decoded.numberOfChannels * 4, lastUsed: this.pcmSerial };
+				var packed = payload.state_layer ? base64ToBytes(payload.data) : null;
+				var decoded = payload.codec === "bth_ima_adpcm4" ? decodeBthImaAdpcm(packed ? {packed: packed} : payload, this.ctx) : decodePcm16(payload, this.ctx);
+				this.pcmBuffers[key] = packed || decoded;
+				this.pcmMeta[key] = {
+					bytes: packed ? packed.length : decoded.length * decoded.numberOfChannels * 4,
+					lastUsed: ++this.pcmSerial,
+					power: packed ? bufferPower(decoded) : undefined
+				};
 				var pending = Array.isArray(protectedKeys) ? protectedKeys.slice() : [];
 				pending.push(key);
 				this.evictPcm(pending);
@@ -515,8 +549,10 @@ const WEB_AUDIO_SCRIPT := """
 				keys: []
 			};
 			group.layers = {};
+			group.layerKeys = {};
+			group.bars = Number(payload.bars || 1);
 			group.power = {};
-			var hasLayers = stems.some(function (stem) { return stem && stem.bed_frames; });
+			var hasLayers = stems.some(function (stem) { return stem && stem.state_layer; });
 			if (hasLayers) {
 				// Keep a clean bypass. Reconnecting a live source can click at both edges.
 				group.input = ctx.createGain();
@@ -549,36 +585,27 @@ const WEB_AUDIO_SCRIPT := """
 					group.keys.push(stem.key);
 					continue;
 				}
-				var source = ctx.createBufferSource();
 				var gain = ctx.createGain();
-				source.buffer = buffer;
-				source.loop = true;
-				source.loopStart = 0;
-				source.loopEnd = stem.bed_frames ? stem.bed_frames / buffer.sampleRate : buffer.duration;
-				source.playbackRate.value = 1.0;
-				source.connect(gain);
-				if (stem.bed_frames) {
+				gain.connect(group.input || this.musicBus);
+				if (stem.state_layer) {
+					group.layerKeys[role] = stem.key;
 					group.layers[role] = gain;
 					gain.gain.value = 0;
 				} else {
+					var source = ctx.createBufferSource();
+					source.buffer = buffer;
+					source.loop = true;
+					source.loopEnd = buffer.duration;
+					source.connect(gain);
 					group.duration = buffer.duration;
 					gain.gain.value = clamp(dbToGain(stem.volume_db), 0, 1.25);
+					group.sources[role] = source;
 				}
-				gain.connect(group.input || this.musicBus);
 				if (hasLayers) {
 					var meta = this.pcmMeta[stem.key];
-					if (meta.power === undefined) {
-						var samples = buffer.getChannelData(0);
-						var sum = 0, count = 0;
-						for (var i = 0; i < samples.length; i += 97) {
-							sum += samples[i] * samples[i];
-							count++;
-						}
-						meta.power = sum / Math.max(1, count);
-					}
+					if (meta.power === undefined) meta.power = bufferPower(buffer);
 					group.power[role] = meta.power;
 				}
-				group.sources[role] = source;
 				group.gains[role] = gain;
 				group.keys.push(String(stem.key || ""));
 			}
@@ -635,6 +662,7 @@ const WEB_AUDIO_SCRIPT := """
 			for (var layer in group.layers) {
 				var db = Number((payload.layer_db || {})[layer]);
 				var level = Number.isFinite(db) && db > -80 ? dbToGain(db) : 0;
+				cueLayer(this, group, layer, level > 0 || layer === payload.pending || (layer === "state_siren" && payload.pending === "state_heatmax"));
 				group.layers[layer].gain.setTargetAtTime(level, now, 0.025);
 			}
 			if (group.filter) {
@@ -833,13 +861,14 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 			continue
 		payload["role"] = role
 		if layers.has(role) and role != "fill":
-			payload["bed_frames"] = int(stem_set.loop_frames)
+			payload["state_layer"] = true
 		stem_payloads.append(payload)
 	if stem_payloads.is_empty():
 		return false
 	var payload := {
 		"group_id": safe_group_id,
 		"stem_set_key": safe_stem_key,
+		"bars": int(stem_set.get("bars", 1)),
 		"position": maxf(0.0, resume_position),
 		"stems": stem_payloads,
 	}
@@ -850,6 +879,10 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 	for stem_payload_value in stem_payloads:
 		if typeof(stem_payload_value) == TYPE_DICTIONARY:
 			_mark_pcm_registered(stem_payload_value as Dictionary)
+	if not layers.is_empty():
+		for part in stems.values() + layers.values():
+			if part is AudioStreamWAV and part.has_meta(PCM_BASE64_META):
+				part.remove_meta(PCM_BASE64_META)
 	_last_music_payload_key = payload_identity
 	_active_music_groups[safe_group_id] = true
 	_last_music_mix_keys.erase(safe_group_id)
@@ -873,7 +906,7 @@ static func music_position() -> float:
 	return float(_bridge_interface.musicPosition()) if _bridge_ready() else -1.0
 
 
-static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db: Dictionary = {}, bed_cutoff: float = 20000.0) -> void:
+static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db: Dictionary = {}, bed_cutoff: float = 20000.0, pending: String = "") -> void:
 	if not available():
 		return
 	if not _bridge_ready():
@@ -886,7 +919,7 @@ static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db
 	for role_value in WEB_MUSIC_STEM_ROLES:
 		var role := str(role_value)
 		volumes_db[role] = snappedf(float(role_volume_db.get(role, -80.0)), 0.01)
-	var payload_key := JSON.stringify([volumes_db, layer_db, bed_cutoff])
+	var payload_key := JSON.stringify([volumes_db, layer_db, bed_cutoff, pending])
 	if str(_last_music_mix_keys.get(safe_group_id, "")) == payload_key:
 		return
 	var now_msec := Time.get_ticks_msec()
@@ -900,6 +933,7 @@ static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db
 		"volumes_db": volumes_db,
 		"layer_db": layer_db,
 		"bed_cutoff": bed_cutoff,
+		"pending": pending,
 	}
 	var payload_json := JSON.stringify(payload)
 	_record_bridge_call("set_music_mix", payload_json.length())

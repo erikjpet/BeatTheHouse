@@ -2023,8 +2023,7 @@ func _poll_layer_fill(beat: float) -> void:
 			return
 
 
-# Use the same source cursor for cues and layers. The primer, tempo changes
-# and Web's partial final bar can all put a wall-clock beat ahead of the song.
+# Keep cues, fills and layers on the song cursor across loops and tempo changes.
 func _sync_state_transport(position: float) -> void:
 	var source := position / _music_director_bar_seconds()
 	var bar := floori(source)
@@ -2140,7 +2139,7 @@ func _apply_web_state_mix(volumes: Dictionary, vector: Dictionary) -> void:
 		if role != "fill":
 			layer_db[role] = _gain_to_db(_state_layer_gain(role))
 	var cutoff := minf(float(_state_effects().get("low_pass_hz", 20000.0)), lerpf(2200.0, 20000.0, ratio))
-	WebAudioBridgeScript.set_music_mix("music", volumes, layer_db, cutoff)
+	WebAudioBridgeScript.set_music_mix("music", volumes, layer_db, cutoff, "state_" + _requested_layer_state)
 
 
 func _music_role_volume_db_map(vector: Dictionary) -> Dictionary:
@@ -4174,7 +4173,7 @@ func _request_web_music_bed_generation(profile: Dictionary, cache_key: String) -
 func _start_web_music_bed_generation(profile: Dictionary, cache_key: String, token: int) -> void:
 	if token != _current_generation_token() or cache_key != _pending_cache_key or _web_music_bed_cache.has(cache_key):
 		return
-	if OS.has_feature("web") and not OS.has_feature("threads"):
+	if OS.has_feature("web") and (not OS.has_feature("threads") or str(profile.get("authored_track_id", "")).is_empty()):
 		var frame_boundary := get_tree().process_frame
 		var authored_source := await _authored_web_mixdown_source_from_profile(profile, frame_boundary, token)
 		if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
@@ -4228,28 +4227,24 @@ func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
 	var archetype_id := str(profile.get("archetype_id", "")).strip_edges()
 	if archetype_id.is_empty() or archetype_id != archetype_id.validate_filename():
 		return {}
-	var path := "%s/%s.bthadpcm.gz" % [MUSIC_PROCEDURAL_WEB_ROOT, archetype_id]
-	var stream: AudioStreamWAV = _load_web_adpcm_stream(path, 0, true) as AudioStreamWAV
-	if stream == null or stream.loop_end <= 0:
-		return {}
 	var context := _ambient_generation_context(profile)
-	var frames := int(stream.loop_end)
-	var step_period := float(context.get("step_period", 0.36))
-	var seconds := float(frames) / float(maxi(1, stream.mix_rate))
-	var bars := maxi(1, int(ceil(seconds / maxf(step_period * float(STEPS_PER_BAR), 0.001))))
-	var contract := _stem_set_contract(
-		"web_prebuilt",
-		{"pad": stream},
-		float(context.get("bpm", profile.get("bpm", 82.0))),
-		bars,
-		frames,
-		str(profile.get("palette_id", "")),
-		{},
-		AMBIENT_STAGE_PRIMER
-	)
-	contract["step_period"] = step_period
+	var rate := int(SAMPLE_RATE / AMBIENT_RENDER_STRIDE_FRAMES)
+	var frames := int(context.frames / AMBIENT_RENDER_STRIDE_FRAMES)
+	var stems := {}
+	for role in MUSIC_STEM_PLAYBACK_ROLES:
+		var path := "%s/%s.part_%s.bthadpcm.gz" % [MUSIC_PROCEDURAL_WEB_ROOT, archetype_id, role]
+		var stream := _load_web_adpcm_stream(path, frames, true) as AudioStreamWAV
+		if stream == null or stream.mix_rate != rate:
+			push_warning("Missing or incompatible Web music part: " + path)
+			return {}
+		stems[role] = stream
+	var bars := int(context.bars)
+	var contract := _stem_set_contract("web_prebuilt", stems, context.bpm, bars, frames,
+			str(profile.get("palette_id", "")), {}, AMBIENT_STAGE_FULL)
+	# Divide the actual loop into bars so discarding a fractional sample never adds a bar.
+	contract["step_period"] = float(frames) / (rate * bars * STEPS_PER_BAR)
 	contract["profile"] = profile.duplicate(true)
-	contract["sample_rate"] = stream.mix_rate
+	contract["sample_rate"] = rate
 	contract["track_id"] = "web_prebuilt_%s_%s" % [archetype_id, str(profile.get("palette_id", ""))]
 	contract["state_layers"] = _prebuilt_state_layers(profile)
 	contract["web_bridge_bed"] = true
@@ -5313,6 +5308,8 @@ func _play_stem_set(stem_set: Dictionary, resume_position: float, stage: String)
 	if _web_audio_stem_set_bridge_allowed(stem_set, "music", stage):
 		_play_web_music_stems_if_needed(_current_cache_key, stem_set, role_volumes, safe_position)
 		if not _state_layer_streams.is_empty():
+			_recalculate_pcm_cache_key_bytes(_current_cache_key)
+			_enforce_pcm_cache_budget()
 			var power := WebAudioBridgeScript.music_source_power()
 			if power.has("pad"):
 				var calm_pad := float(_neutral_music_mix_vector().pad)

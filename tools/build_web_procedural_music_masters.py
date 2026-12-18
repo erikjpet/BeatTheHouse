@@ -16,6 +16,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--layers-only", action="store_true", help="Encode state layers and preserve the existing room beds.")
+    parser.add_argument("--parts-only", action="store_true", help="Encode full-phrase instrument parts only.")
     args = parser.parse_args()
     root = args.root.resolve()
     sys.path.insert(0, str(root / "tools"))
@@ -26,16 +27,17 @@ def main() -> int:
     if not source_root.is_dir():
         raise FileNotFoundError(f"missing rendered PCM directory: {source_root}")
     converted = []
-    pattern = "*.state_*.wav" if args.layers_only else "*.wav"
+    pattern = "*.state_*.wav" if args.layers_only else ("*.part_*.wav" if args.parts_only else "*.*_*.wav")
     for source in sorted(source_root.glob(pattern)):
         with wave.open(str(source), "rb") as reader:
             channels = reader.getnchannels()
             sample_width = reader.getsampwidth()
             sample_rate = reader.getframerate()
             frames = reader.getnframes()
-            if channels != 1 or sample_width != 2 or sample_rate != TARGET_RATE:
+            expected_rate = 11025 if ".part_" in source.name else TARGET_RATE
+            if channels != 1 or sample_width != 2 or sample_rate != expected_rate:
                 raise ValueError(
-                    f"{source}: expected mono 16-bit {TARGET_RATE} Hz, found "
+                    f"{source}: expected mono 16-bit {expected_rate} Hz, found "
                     f"{channels}ch/{sample_width * 8}-bit/{sample_rate} Hz"
                 )
             samples = _decode_pcm(reader.readframes(frames), sample_width, channels)
