@@ -6,7 +6,7 @@ const SLOT_ID := "fixed.home_console"
 const PROFILE := "home_practice_console_v1"
 const ROOM_RECTS := {
 	"motel_room": Rect2(88, 224, 148, 64),
-	"apartment": Rect2(88, 360, 148, 56),
+	"apartment": Rect2(535, 276, 142, 116),
 	"house": Rect2(76, 234, 144, 56),
 }
 

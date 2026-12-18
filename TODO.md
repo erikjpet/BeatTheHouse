@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Bring Luke's Apartment into the playable home. Keep current home actions and enter rooms without an avatar.
+
 - [x] Polish Dive Bar menu focus and fixture labels, and add persistent numbered bottles with collectible, gold and sealed scratch rewards for Home.
 - [x] Keep roulette bets and patron tells visible through the wheel close-up and give each spin its own physical sound cues.
 - [x] Dress characters throughout the game in simple, layered outfits grounded in their roles and identities.
@@ -9,7 +11,6 @@
 - [x] Rebuild roulette with a 3D wheel, simulated ball and divider contacts, a new betting table and spin close-up. Preserve the 60/40 wheel bias, green magnet and cheats.
 
 - [x] Update the Crystal Ball hint in the same room and cue the player when it changes.
-- [ ] Bring Luke's Apartment into the playable home. Keep current home actions and enter rooms without an avatar.
 - [x] Cycle Crystal Ball completion paths with Ask Again and show a recommended playstyle for each path.
 - [x] Crystal Ball: shipped run-solver engine, next-step checklist item, fortune teller and fortune cookie. Verified First Night and the desktop and phone Web reveal.
 - [x] Recheck Gold study seed STUDY-E8A5A07C89DA. The forced target_stakes route won in 533 accepted actions after switching to reserve stakes earlier in a drawdown.

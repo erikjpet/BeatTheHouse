@@ -430,6 +430,10 @@ func room_object(view: Dictionary, id: String, labels: Array, overflow_labels: A
 	if not _rendered_object(view, id).is_empty():
 		var selected := str(view.get("spatial", {}).get("selected_object_id", ""))
 		return "click_object " + id + (" double" if selected == id and matching.is_empty() else "")
+	if id == "home_sleep:bed":
+		var bedroom := button(view, ["Bedroom"])
+		if not bedroom.is_empty():
+			return bedroom
 	if id == "travel:leave":
 		var room_pan: Dictionary = view.get("clickable", {}).get("room_pan", {})
 		if room_pan.has("value"):

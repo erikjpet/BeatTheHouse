@@ -4241,21 +4241,33 @@ func _apartment_bed_hidden(id: String) -> bool:
 
 
 func _apartment_interaction(position_in_canvas: Vector2) -> bool:
-	if apartment == null or _developer_placement_mode_active() or not object_id_at_local_position(position_in_canvas).is_empty():
+	if apartment == null or _developer_placement_mode_active() or ticket_table_focused or not focused_game_object.is_empty() \
+			or not object_id_at_local_position(position_in_canvas).is_empty():
 		return false
 	var point := _local_to_board_position(position_in_canvas)
 	return apartment.interact(ApartmentInterior.art_point(point, room_board_size))
 
 
-func _draw_apartment_doors() -> void:
+func _draw_apartment_guides() -> void:
 	for room: String in ApartmentInterior.DOORS:
-		if apartment.art.active_space == room:
-			continue
-		var door := ApartmentInterior.board_rect(ApartmentInterior.DOORS[room], room_board_size)
-		var hot: bool = ApartmentInterior.DOORS[room].has_point(apartment.art.cursor)
-		var plaque := Rect2(door.get_center().x - 37, door.position.y + 6, 74, 20)
-		RoomObjectGuide.draw_plate(self, plaque, RoomObjectGuide.tint(true, true, VisualStyleScript.high_contrast_enabled), 1.0 if hot else 0.6, 1.0)
-		draw_string(get_theme_default_font(), plaque.position + Vector2(0, 14), room, HORIZONTAL_ALIGNMENT_CENTER, plaque.size.x, 12, Color.WHITE)
+		if apartment.art.active_space != room:
+			_draw_apartment_sign(room, ApartmentInterior.DOORS[room])
+	if apartment.art.active_space == "Bathroom":
+		for fixture: String in ApartmentInterior.BATH:
+			var area: Rect2 = ApartmentInterior.BATH[fixture]
+			if showing_room_names() or area.has_point(apartment.art.cursor):
+				_draw_apartment_sign(fixture, area)
+
+
+func _draw_apartment_sign(label: String, area: Rect2) -> void:
+	var owner := ApartmentInterior.board_rect(area, room_board_size)
+	var hot := area.has_point(apartment.art.cursor)
+	var width := _draw_text_width(label, get_theme_default_font(), 12) + 14
+	var plaque := Rect2(owner.get_center().x - width * 0.5, owner.position.y + 6, width, 20)
+	if not _visible_board_rect().encloses(plaque):
+		return
+	RoomObjectGuide.draw_plate(self, plaque, RoomObjectGuide.tint(true, true, VisualStyleScript.high_contrast_enabled), 1.0 if hot else 0.6, 1.0)
+	draw_string(get_theme_default_font(), plaque.position + Vector2(0, 14), label, HORIZONTAL_ALIGNMENT_CENTER, width, 12, Color.WHITE)
 
 
 func _panorama_active() -> bool:
@@ -4394,7 +4406,7 @@ func _draw() -> void:
 	if apartment == null:
 		_draw_scene_life()
 	elif room_guides_visible():
-		_draw_apartment_doors()
+		_draw_apartment_guides()
 	_draw_focus_dim_overlay()
 	_draw_scene_objects()
 	_draw_room_observer()
@@ -6265,8 +6277,14 @@ func _room_caption_visible(id: String, caption: Dictionary, all_names: bool) -> 
 		return false
 	if all_names or caption.route or id == hovered_object_id or room_unlock_time.has(id):
 		return true
-	if apartment != null and not caption.actionable:
-		return false
+	if apartment != null:
+		# Keep the local action legible without carrying the sofa's pickup hints into other rooms.
+		match apartment.art.active_space:
+			"Bedroom": return selected_object_id.is_empty() and id == ApartmentInterior.BED
+			"Kitchen": return selected_object_id.is_empty() and id == "home_tenure:status"
+			"Bathroom": return false
+		if not caption.actionable:
+			return false
 	return selected_object_id.is_empty() and (id == room_landmark_id or id == room_alternative_id or id == room_inspect_id)
 
 
@@ -6325,6 +6343,8 @@ func _room_readiness(id: String, actionable: bool) -> float:
 
 
 func _draw_room_caption(id: String) -> void:
+	if _apartment_bed_hidden(id):
+		return
 	var caption: Dictionary = room_captions[id]
 	var opacity := float(_room_caption_rect(id).has_area()) if reduce_motion else float(room_caption_opacity[id])
 	if opacity <= 0.015:

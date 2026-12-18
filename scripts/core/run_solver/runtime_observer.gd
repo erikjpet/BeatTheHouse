@@ -135,7 +135,7 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 		else:
 			room_objects = _room_objects(view["room_canvas"], room_canvas)
 	view["clickable"] = {
-		"room_pan": {"value": float(room_canvas.bar_pan)} if not room.is_empty() and room_canvas._bar_panorama_active() \
+		"room_pan": {"value": float(room_canvas.bar_pan)} if not room.is_empty() and room_canvas._panorama_active() \
 			and not bool(popup.get("visible", false)) and not bool(talk.get("visible", false)) else {},
 		"buttons": _buttons(host, view, room, popup),
 		"scroll_surfaces": [],
@@ -623,6 +623,10 @@ static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictiona
 static func _buttons(host: Variant, view: Dictionary, room: Dictionary, popup: Dictionary) -> Array:
 	var rows := []
 	var screen: Dictionary = view["screen"]
+	if not room.is_empty() and host.environment_canvas.apartment != null:
+		var bedroom: Button = host.environment_canvas.apartment.tabs["Bedroom"]
+		if bedroom.is_visible_in_tree():
+			rows.append(_button(str(bedroom.get_path()), bedroom.accessibility_name))
 	var inventory: Variant = host.top_inventory_button
 	if inventory != null and inventory.is_visible_in_tree() and not inventory.disabled:
 		rows.append(_button(str(inventory.get_path()), str(inventory.text)))
