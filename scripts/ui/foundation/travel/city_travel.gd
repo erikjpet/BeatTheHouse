@@ -257,7 +257,9 @@ func queue_player_map_travel() -> void:
 	var departure := _map_departure_quote(app.selected_world_map_node_id, choice)
 	app._pending_player_map_travel = {"run": app.run_state, "target_id": app.selected_world_map_node_id,
 		"frame": Engine.get_process_frames(), "departure": departure}
-	if OS.has_feature("web"):
+	if not departure.is_empty():
+		app.travel_transition.build_travel_cinematic_overlay()
+		app.travel_cinematic_overlay.city_map = app.world_map_nodes_layer
 		app.travel_transition.queue_departure_art(departure)
 	if not app.travel_transition.should_use_atomic_web_travel_transition():
 		app.game_module_script_prewarm_requests.clear()
@@ -266,18 +268,23 @@ func queue_player_map_travel() -> void:
 
 
 func advance_player_map_travel() -> void:
-	if is_instance_valid(app.world_map_nodes_layer) and bool(app.world_map_nodes_layer.get("loading")):
-		return
-	var frames_waited := Engine.get_process_frames() - int(app._pending_player_map_travel["frame"])
-	if frames_waited < 2:
+	var frame := Engine.get_process_frames()
+	if frame < int(app._pending_player_map_travel["frame"]) + 2:
 		return
 	if not bool(app._pending_player_map_travel.get("departure_started", false)):
 		var departure: Dictionary = app._pending_player_map_travel["departure"]
-		if not app.travel_transition.departure_art_ready(departure):
-			return
+		if not departure.is_empty() and is_instance_valid(app.travel_cinematic_overlay):
+			var city_departure: bool = app.travel_cinematic_overlay.can_present_city_ride(departure)
+			if not city_departure and not app.travel_transition.departure_art_ready(departure):
+				return
+			if app._pending_player_map_travel["run"] == app.run_state:
+				app.travel_transition.begin_quoted_map_departure(departure)
+				if city_departure and app.travel_cinematic_overlay.departure_pending():
+					# Let the first street frame draw before preparing the destination.
+					app._pending_player_map_travel["prepare_after_frame"] = frame + 2
 		app._pending_player_map_travel["departure_started"] = true
-		if app._pending_player_map_travel["run"] == app.run_state:
-			app.travel_transition.begin_quoted_map_departure(departure)
+		return
+	if frame < int(app._pending_player_map_travel.get("prepare_after_frame", 0)):
 		return
 	if app.script_prewarm_thread != null or not app.game_module_script_prewarm_requests.is_empty():
 		return

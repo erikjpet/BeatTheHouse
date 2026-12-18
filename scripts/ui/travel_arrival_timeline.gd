@@ -15,6 +15,9 @@ const WALK_CADENCE_SCALE := 1.10
 const WALK_BLEND_IN_SECONDS := 0.18
 const WALK_BLEND_OUT_SECONDS := 0.20
 const WALK_TRANSIT_SECONDS := 3.30
+const CITY_WALK_HANDOFF_SECONDS := WALK_TRANSIT_SECONDS - 0.85
+const DOOR_APPROACH_SCALE := 0.84
+const DOOR_INSIDE_SCALE := 0.76
 const BAR_DOOR_UV := Vector2(0.758, 0.765)
 const PLAYER_START_UV := Vector2(0.6508, 0.90)
 const PLAYER_CURB_UV := Vector2(0.67, 0.95)
@@ -57,12 +60,20 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 	var departing := departure_time * departure_time
 	var dropoff := _smooth(_range(t, DROPOFF_SECONDS, DOOR_CLOSE_SECONDS))
 	var curb: Vector2 = geometry["player_curb_uv"]
+	if on_foot:
+		curb = _profile_vector2(profile, "player_curb_uv", Vector2(destination.x - 0.12, 0.94))
 	var walk_start := WALK_TRANSIT_SECONDS if on_foot else BUS_DEPARTURE_SECONDS + sqrt(clampf((curb.x + 0.02 - stop_left) / departure_distance, 0.0, 1.0)) * (WALK_SECONDS - BUS_DEPARTURE_SECONDS)
 	var walking := _range(t, walk_start, DOOR_REACH_SECONDS)
+	var approach_path := _sample_approach(curb, destination, walking, profile)
 	var entering := _smooth(_range(t, ENTER_SECONDS, ENTRY_INSIDE_SECONDS)) if has_door else _smooth(_range(t, DOOR_REACH_SECONDS, DESTINATION_CLOSE_SECONDS))
 	var camera_end := clampf(_profile_number(profile, "camera_end_uv", CAMERA_END_UV), 0.001, 0.25)
 	var camera_approach := minf(0.07, camera_end * 0.32)
 	var camera := camera_approach * approach + (camera_end - camera_approach) * t / DURATION_SECONDS
+	if on_foot:
+		camera = camera_end * _smooth(_range(t, 0.0, DOOR_REACH_SECONDS))
+	elif t >= walk_start:
+		var curb_camera := lerpf(camera_approach, camera_end, walk_start / DURATION_SECONDS)
+		camera = lerpf(curb_camera, camera_end, _smooth(walking))
 	var vehicle_distance := (stop_left - start_left) * approach + departure_distance * departing
 	var vehicle_speed := 0.0
 	var suspension_envelope := 0.0
@@ -78,10 +89,8 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 	var player_start: Vector2 = geometry["player_start_uv"]
 	var player := player_start.lerp(curb, dropoff)
 	if on_foot:
-		curb = _profile_vector2(profile, "player_curb_uv", Vector2(destination.x - 0.12, 0.94))
 		player = Vector2(WALK_START_UV.x, curb.y).lerp(curb, _range(t, 0.0, walk_start))
-		player.y = curb.y
-	if t >= walk_start: player = _approach_position(curb, destination, walking, profile)
+	if t >= walk_start: player = approach_path.position
 	if (has_door and t >= ENTER_SECONDS) or (not has_door and t >= DOOR_REACH_SECONDS): player = destination.lerp(inside, entering)
 	var transit_clock := minf(t, walk_start) if on_foot else clampf(t - DROPOFF_SECONDS, 0.0, DOOR_CLOSE_SECONDS - DROPOFF_SECONDS)
 	var approach_clock := clampf(t - walk_start, 0.0, DOOR_REACH_SECONDS - walk_start)
@@ -97,12 +106,13 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 	if has_door:
 		walk_weight = maxf(walk_weight, _walk_envelope(t, ENTER_SECONDS, ENTRY_INSIDE_SECONDS))
 	var player_moving := (on_foot and t < walk_start) or (not on_foot and t >= DROPOFF_SECONDS and t < DOOR_CLOSE_SECONDS) or (t >= walk_start and t < DOOR_REACH_SECONDS) or (has_door and t >= ENTER_SECONDS and t < ENTRY_INSIDE_SECONDS) or (not has_door and t >= DOOR_REACH_SECONDS and t < DESTINATION_CLOSE_SECONDS)
-	var facing_away := false
+	var look_direction := Vector2.ZERO
 	if t >= walk_start:
-		var direction := _approach_direction(curb, destination, walking, profile)
-		if (has_door and t >= ENTER_SECONDS) or (not has_door and t >= DOOR_REACH_SECONDS):
-			direction = inside - destination
-		facing_away = direction.y < -0.001
+		look_direction = approach_path.direction if t < DOOR_REACH_SECONDS else inside - destination
+	elif on_foot:
+		look_direction.x = curb.x - WALK_START_UV.x
+	var facing_away := look_direction.y < -maxf(0.001, absf(look_direction.x) * 0.5)
+	var side_facing := look_direction.x / maxf(0.001, absf(look_direction.x) + 2.0 * absf(look_direction.y))
 	var beat := "walk" if on_foot else "approach"
 	if t >= DESTINATION_CLOSE_SECONDS: beat = "arrival"
 	elif has_door and t >= ENTRY_INSIDE_SECONDS: beat = "close_door"
@@ -126,7 +136,7 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 	var vehicle_door := _smooth(_range(t, BUS_STOP_SECONDS, DROPOFF_SECONDS)) * (1.0 - _smooth(_range(t, DOOR_CLOSE_SECONDS, BUS_DEPARTURE_SECONDS)))
 	var destination_door := _smooth(_range(t, DOOR_REACH_SECONDS, ENTER_SECONDS)) * (1.0 - _smooth(_range(t, ENTRY_INSIDE_SECONDS, DESTINATION_CLOSE_SECONDS))) if has_door else 0.0
 	var first_length := Vector2(WALK_START_UV.x, curb.y).distance_to(curb) if on_foot else player_start.distance_to(curb)
-	var middle_length := _approach_length(curb, destination, profile)
+	var middle_length: float = approach_path.length
 	var last_length := destination.distance_to(inside)
 	var transport_length := 0.0 if on_foot else stop_left - start_left
 	var total_length := maxf(transport_length + first_length + middle_length + last_length, 0.000001)
@@ -134,18 +144,16 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 	var travelled := transport_length * approach + first_length * first_progress + middle_length * walking + last_length * entering
 	var progress := clampf(travelled / total_length, 0.0, 1.0)
 	if has_door: progress = progress * 0.98 + 0.02 * _smooth(_range(t, ENTRY_INSIDE_SECONDS, DESTINATION_CLOSE_SECONDS))
-	var entry_scale := 1.0
-	if not has_door:
-		var end_scale := clampf(_profile_number(profile, "walkaway_end_scale", 0.58, true), 0.05, 1.0)
-		var start_scale := 1.0
-		if bool(profile.get("walkaway_scale_during_approach", false)):
-			start_scale = clampf(_profile_number(profile, "walkaway_start_scale", 1.0, true), end_scale, 1.0)
-			var depth_progress := walking
-			if curb.y > destination.y + 0.000001:
-				depth_progress = clampf((curb.y - _approach_position(curb, destination, walking, profile).y) / (curb.y - destination.y), 0.0, 1.0)
-			entry_scale = lerpf(1.0, start_scale, depth_progress)
-		if t >= DOOR_REACH_SECONDS:
-			entry_scale = lerpf(start_scale, end_scale, entering)
+	var end_scale := DOOR_INSIDE_SCALE if has_door else clampf(_profile_number(profile, "walkaway_end_scale", 0.58, true), 0.05, 1.0)
+	var threshold_scale := DOOR_APPROACH_SCALE if has_door else maxf(0.88, end_scale)
+	if bool(profile.get("walkaway_scale_during_approach", false)):
+		threshold_scale = clampf(_profile_number(profile, "walkaway_start_scale", threshold_scale, true), end_scale, 1.0)
+	var depth_progress := walking
+	if curb.y > destination.y + 0.000001:
+		depth_progress = clampf((curb.y - float(approach_path.position.y)) / (curb.y - destination.y), 0.0, 1.0)
+	var entry_scale := lerpf(1.0, threshold_scale, _smooth(depth_progress))
+	if t >= DOOR_REACH_SECONDS:
+		entry_scale = lerpf(threshold_scale, end_scale, entering)
 	var state := {
 		"mode": resolved_mode, "beat": beat, "phase": phase, "seconds": t,
 		"camera_x_uv": camera, "background_camera_x_uv": camera * BACKGROUND_CAMERA_RATE,
@@ -164,6 +172,7 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 		"entrance_kind": entrance_kind, "destination_door_open": destination_door,
 		"arrival_progress": progress, "player_approach_start_seconds": walk_start,
 		"entry_progress": entering, "player_facing_away": facing_away, "player_in_entrance": has_door and t >= ENTER_SECONDS,
+		"player_side_facing": side_facing,
 		"player_visible": (on_foot or t >= DROPOFF_SECONDS) and (not has_door or t < DESTINATION_CLOSE_SECONDS),
 		"player_position_uv": player, "player_curb_uv": curb,
 		# Hide the actor only after the door closes.
@@ -186,28 +195,24 @@ static func _walk_envelope(seconds: float, start: float, stop: float) -> float:
 	return _smooth(_range(seconds, start, start + WALK_BLEND_IN_SECONDS)) * (1.0 - _smooth(_range(seconds, stop, settle_end)))
 
 
-static func _approach_length(start: Vector2, destination: Vector2, profile: Dictionary) -> float:
-	var waypoint := _profile_vector2(profile, "approach_waypoint_uv", destination)
-	return start.distance_to(waypoint) + waypoint.distance_to(destination)
-
-
-static func _approach_position(start: Vector2, destination: Vector2, progress: float, profile: Dictionary) -> Vector2:
-	var waypoint := _profile_vector2(profile, "approach_waypoint_uv", destination)
+static func _sample_approach(start: Vector2, destination: Vector2, progress: float, profile: Dictionary) -> Dictionary:
+	# Start along the curb and round the turn toward the doorway. Authored
+	# waypoints still guide the player around venue-specific obstacles.
+	var corner := Vector2(destination.x, start.y)
+	var waypoint := _profile_vector2(profile, "approach_waypoint_uv", corner)
 	var first := start.distance_to(waypoint)
 	var second := waypoint.distance_to(destination)
-	var distance := (first + second) * progress
+	var length := first + second
+	if not profile.has("approach_waypoint_uv"):
+		var from_curb := start.lerp(waypoint, progress)
+		var toward_door := waypoint.lerp(destination, progress)
+		return {"position": from_curb.lerp(toward_door, progress), "direction": toward_door - from_curb,
+			"length": (length + start.distance_to(destination)) * 0.5}
+	var distance := length * progress
 	if distance < first and first > 0.000001:
-		return start.lerp(waypoint, distance / first)
-	return waypoint.lerp(destination, clampf((distance - first) / maxf(second, 0.000001), 0.0, 1.0))
-
-
-static func _approach_direction(start: Vector2, destination: Vector2, progress: float, profile: Dictionary) -> Vector2:
-	var waypoint := _profile_vector2(profile, "approach_waypoint_uv", destination)
-	var first := start.distance_to(waypoint)
-	var second := waypoint.distance_to(destination)
-	if first > 0.000001 and progress * (first + second) < first:
-		return waypoint - start
-	return destination - waypoint if second > 0.000001 else waypoint - start
+		return {"position": start.lerp(waypoint, distance / first), "direction": waypoint - start, "length": length}
+	return {"position": waypoint.lerp(destination, clampf((distance - first) / maxf(second, 0.000001), 0.0, 1.0)),
+		"direction": destination - waypoint if second > 0.000001 else waypoint - start, "length": length}
 
 
 static func _vehicle_geometry(mode: String, profile: Dictionary) -> Dictionary:

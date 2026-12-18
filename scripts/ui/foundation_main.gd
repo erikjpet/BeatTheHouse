@@ -779,6 +779,11 @@ func _process(delta: float) -> void:
 	if not _pending_cabinet_open.is_empty():
 		cabinet_entry.advance_cabinet_open()
 		return
+	if not _pending_player_map_travel.is_empty() and travel_transition.should_use_atomic_web_travel_transition() \
+			and is_instance_valid(travel_cinematic_overlay) and travel_cinematic_overlay.street_ride_in_motion():
+		# The 2D arrival can cover room setup. Keep Web's single thread
+		# available for rendering the moving street shot.
+		return
 	script_loader.poll_script_prewarm_worker()
 	if _pending_player_start.is_valid():
 		run_start.advance_player_start()
