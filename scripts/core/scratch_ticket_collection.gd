@@ -40,6 +40,7 @@ static func normalized(value: Variant) -> Dictionary:
 			shelf[key] = []
 	if not shelf.get("sal") is Dictionary:
 		shelf.sal = {}
+	shelf["chase_print"] = chase_print(shelf.get("chase_print", {}))
 	if not shelf.get("series_stock", false):
 		for series: String in Series.SETS:
 			for product: String in PRODUCTS:
@@ -198,6 +199,19 @@ static func page_key(series: String, edition: String, foil: bool) -> String:
 
 static func slot_key(title: String, edition: String, foil: bool) -> String:
 	return Trade.variant_key({"type_id": title, "edition": edition, "foil": foil})
+
+
+static func chase_print(value: Variant) -> Dictionary:
+	if not value is Dictionary:
+		return {}
+	var series := str(value.get("series", ""))
+	var title := str(value.get("type_id", ""))
+	var edition := Edition.canonical(str(value.get("edition", "")))
+	if not Series.SETS.has(series) or title not in Series.titles(series) or edition not in Edition.CURRENT + [Edition.ORIGINAL]:
+		return {}
+	var foil := bool(value.get("foil", false))
+	return {"series": series, "type_id": title, "edition": edition, "foil": foil,
+		"slot": slot_key(title, edition, foil)}
 
 
 static func wrapper_key(bag: Dictionary) -> String:

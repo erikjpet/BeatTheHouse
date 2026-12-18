@@ -236,6 +236,8 @@ func _ordinary(app) -> void:
 		if path == "collector":
 			_check_collector_handoff(app, run)
 	_check(playstyles.size() == 4 and not playstyles.has(""), "The paths did not have distinct recommended playstyles.")
+	_check_chaser(app, run)
+	lines = app.crystal_ball_service.current()
 	app.crystal_ball_reveal.close()
 	await app.crystal_ball_reveal.closed
 	_check(not app.crystal_ball_reveal.current_snapshot().open, "Closing left the reveal open.")
@@ -297,6 +299,50 @@ func _check_collector_handoff(app, run: RunState) -> void:
 		"Breaking the seal did not restart the collectible search.")
 	cargo.erase(bag.vendor_key)
 	run.narrative_flags.erase("grand_casino_players_card_ineligible")
+
+
+func _check_chaser(app, run: RunState) -> void:
+	var profile: MetaCollectionService = app.meta_collection_service
+	var service = app.crystal_ball_service
+	var pack := Cargo.Paper.stock_wrapper("pack", "chaser-test-pack", "Alternate", "neon", "Vince")
+	var prints := Cargo.Paper.mint_pack(pack)
+	var target: Dictionary = prints[0]
+	var slot := Cargo.Paper.slot_key(target.type_id, target.edition, target.foil)
+	_check(not profile.ticket_shelf().discoveries.has(slot), "The Chaser test must start with an undiscovered print.")
+	if not _check(profile.toggle_chase_print("neon", target.type_id, target.edition, target.foil), "Could not mark an undiscovered binder print."):
+		return
+	var loaded_profile := MetaCollectionService.new()
+	loaded_profile.load()
+	_check(loaded_profile.chase_print().get("slot") == slot, "The chase print did not survive a profile reload.")
+	for path in ["crew_heist", "collector", "chaser"]:
+		app.crystal_ball_reveal._ask_button.pressed.emit()
+		_check(service.current().get("completion_path") == path, "The marked print did not enable the Chaser in Ask Again.")
+	var cargo: Dictionary = run.narrative_flags.get(Cargo.CARGO, {})
+	run.narrative_flags[Cargo.CARGO] = cargo
+	var wrong_pack := Cargo.Paper.stock_wrapper("pack", "chaser-wrong-pack", "Normal", "neon", "Vince")
+	cargo[wrong_pack.vendor_key] = wrong_pack
+	_check(service.refresh_now().get("intent") != "chase_open_pack", "The Chaser recommended opening the wrong edition.")
+	var cash := run.bankroll
+	run.bankroll = 10
+	_check(service.refresh_now().get("objective_paused"), "The Chaser kept shopping with only the cash reserve left.")
+	run.bankroll = cash
+	cargo[pack.vendor_key] = pack
+	var wrong_finish := target.merged({"copy_id": "chaser-wrong-finish", "foil": not target.foil}, true)
+	Cargo.Trade.pocket(run, wrong_finish)
+	var advice: Dictionary = service.refresh_now()
+	_check(advice.get("intent") == "chase_open_pack" and not advice.get("objective_complete"),
+		"The Chaser accepted the wrong finish or missed the matching pack.")
+	var opened := Cargo.open_product(profile, run, pack.vendor_key, CollectionItemResolver.new())
+	advice = service.refresh_now()
+	_check(opened.get("ok") and advice.get("objective_complete") and advice.get("goal") == "gold_card",
+		"The Chaser did not switch to extraction after opening the exact print.")
+	for ticket: Dictionary in opened.get("tickets", []):
+		Cargo.Trade.take(run, ticket.copy_id)
+	Cargo.Trade.take(run, wrong_finish.copy_id)
+	cargo.erase(wrong_pack.vendor_key)
+	_check(profile.toggle_chase_print("neon", target.type_id, target.edition, target.foil), "Could not clear the chase print.")
+	_check(service.refresh_now().get("completion_path") != "chaser", "The Chaser remained active after clearing its target.")
+	service.refresh_now("rourke_duel")
 
 
 func _check_advice_retry_in_same_room(app, run: RunState) -> void:

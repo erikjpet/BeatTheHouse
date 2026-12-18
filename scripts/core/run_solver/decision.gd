@@ -26,6 +26,7 @@ const INTENTS := [
 	"collect_check_machine", "collect_buy", "collect_trade", "collect_fund", "collect_visit_vince",
 	"collect_wait_machine", "collect_wait_vince", "collect_restock", "collect_find_tip", "collect_leave_machine",
 	"collect_rotate",
+	"chase_open_pack", "chase_open_box", "chase_legacy",
 ]
 const PARAM_KEYS := ["place", "person", "game", "item", "label"]
 

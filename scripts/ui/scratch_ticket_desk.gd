@@ -1037,7 +1037,7 @@ func _vendor_display(run: RunState) -> void:
 		if updated.is_empty() or updated.side != inspection.item.side: step_back()
 		else: inspection.update_item(updated,away)
 	_sync_price_screen()
-	if host.crystal_ball_service != null and host.crystal_ball_service.current().get("objective") == "sealed_scratch":
+	if host.crystal_ball_service != null and host.crystal_ball_service.current().get("objective") in ["sealed_scratch", "scratch_chase"]:
 		host._request_crystal_ball_refresh()
 
 

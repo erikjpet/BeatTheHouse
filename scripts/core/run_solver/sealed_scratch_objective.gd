@@ -11,7 +11,19 @@ static func qualifies(item: Dictionary) -> bool:
 	return _sealed_lot(item) and Edition.of(item) == Edition.FIRST
 
 
-static func seek(view: Dictionary, market: Dictionary, memory: Dictionary, rules: Dictionary, load_piece: Callable) -> Dictionary:
+static func seek(view: Dictionary, market: Dictionary, memory: Dictionary, rules: Dictionary, load_piece: Callable,
+		match_offer: Callable = Callable(), rotate_offer: Callable = Callable(), milestone: String = MILESTONE) -> Dictionary:
+	if not match_offer.is_valid():
+		match_offer = qualifies
+	if not rotate_offer.is_valid():
+		rotate_offer = _sealed_lot
+	var step := _market_step(view, market, memory, rules, load_piece, match_offer, rotate_offer)
+	step["milestone"] = milestone
+	return step
+
+
+static func _market_step(view: Dictionary, market: Dictionary, memory: Dictionary, rules: Dictionary, load_piece: Callable,
+		match_offer: Callable, rotate_offer: Callable) -> Dictionary:
 	var now := int(market.get("minute", 0))
 	var checked_at := int(memory.get("gas_checked_at", -1))
 	var gas_recent := checked_at >= 0 and now - checked_at < int(rules.get("recheck_minutes", 180))
@@ -23,7 +35,7 @@ static func seek(view: Dictionary, market: Dictionary, memory: Dictionary, rules
 		if bool(market.get("cabinet_busy", false)):
 			return _step("collect_wait_machine")
 		memory["gas_checked_at"] = now
-		var bundle := _best_offer(market.get("offers", []), spending_cash, qualifies)
+		var bundle := _best_offer(market.get("offers", []), spending_cash, match_offer)
 		if not bundle.is_empty():
 			return _step("collect_buy", str(bundle["id"]), {"item": bundle["label"]})
 		return _travel(view, VINCE, spending_cash, load_piece)
@@ -31,17 +43,17 @@ static func seek(view: Dictionary, market: Dictionary, memory: Dictionary, rules
 		if bool(market.get("vince_away", false)):
 			return _step("collect_wait_vince") if gas_recent else _travel(view, GAS, spending_cash, load_piece)
 		var offers: Array = market.get("offers", [])
-		var wrapper := _best_offer(offers, spending_cash, qualifies)
+		var wrapper := _best_offer(offers, spending_cash, match_offer)
 		if not wrapper.is_empty():
 			return _step("collect_buy", str(wrapper["id"]), {"item": wrapper["label"]})
-		if offers.any(qualifies):
+		if offers.any(match_offer):
 			return _step("collect_trade") if bool(market.get("can_trade", false)) else _step("collect_fund")
 		if not gas_recent:
 			return _travel(view, GAS, spending_cash, load_piece)
 		if bool(market.get("can_trade_spare_wrapper", false)):
 			return _step("collect_trade")
 		if bool(market.get("vince_lots_full", false)):
-			var swap := _best_offer(offers, spending_cash, _sealed_lot)
+			var swap := _best_offer(offers, spending_cash, rotate_offer)
 			if not swap.is_empty():
 				return _step("collect_rotate", str(swap["id"]), {"item": swap["label"]})
 			return _step("collect_trade") if bool(market.get("can_trade", false)) else _step("collect_fund")

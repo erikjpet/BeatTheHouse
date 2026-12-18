@@ -7,7 +7,8 @@
   {"goal": "gold_card", "title": "Gold Card Ending", "playstyle": "Play clean, protect your bankroll, and build up your player's card."},
   {"goal": "rourke_duel", "title": "Rourke Duel", "playstyle": "Play aggressively, build your chip stack, and draw Rourke's attention."},
   {"goal": "crew_heist", "title": "Crew Heist", "playstyle": "Build crew standing, recruit allies, and prepare the job before taking risks."},
-  {"id": "collector", "objective": "sealed_scratch", "requires_collection": true, "goal": "gold_card", "fallback_goal": "rourke_duel", "cash_reserve": 10, "recheck_minutes": 180, "title": "Collector Run", "playstyle": "Check the vending machine and Vince’s swap table for a First Edition bundle or booster box. Keep it sealed.", "finish_playstyle": "Keep it sealed and win the {ending} to bring it home."}
+  {"id": "collector", "objective": "sealed_scratch", "requires_collection": true, "goal": "gold_card", "fallback_goal": "rourke_duel", "cash_reserve": 10, "recheck_minutes": 180, "title": "Collector Run", "playstyle": "Check the vending machine and Vince’s swap table for a First Edition bundle or booster box. Keep it sealed.", "finish_playstyle": "Keep it sealed and win the {ending} to bring it home."},
+  {"id": "chaser", "objective": "scratch_chase", "requires_collection": true, "requires_chase_print": true, "goal": "gold_card", "fallback_goal": "rourke_duel", "cash_reserve": 10, "recheck_minutes": 180, "title": "The Chaser", "playstyle": "Chasing {target}. Open matching products on the scratch mat and save cash for the run.", "finish_playstyle": "You found {target}. Win the {ending} and take the copy home from the run report.", "pause_playstyle": "Pause the hunt for {target} while the run is at risk. Follow the {ending}."}
  ],
  "hud": {"max_chars": 44, "icon_only_below_width": 520, "pulse_on_change": true},
  "reveal": {

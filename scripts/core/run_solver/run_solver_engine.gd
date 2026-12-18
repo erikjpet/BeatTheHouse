@@ -9,39 +9,51 @@ const Rourke := preload("res://scripts/core/run_solver/rourke_brain.gd")
 const Crew := preload("res://scripts/core/run_solver/crew_brain.gd")
 const FirstNight := preload("res://scripts/core/run_solver/first_night_brain.gd")
 const SealedScratch := preload("res://scripts/core/run_solver/sealed_scratch_objective.gd")
+const ScratchChase := preload("res://scripts/core/run_solver/scratch_chase_objective.gd")
 const SOBER_UP_AT := 33
 
 
 static func advise_path(view: Dictionary, memory: Dictionary, path: Dictionary, load_piece: Callable = Callable()) -> Dictionary:
 	var goal := str(path.get("goal", ""))
-	if path.get("objective") != "sealed_scratch":
+	var objective := str(path.get("objective", ""))
+	if objective not in ["sealed_scratch", "scratch_chase"]:
 		return advise(view, memory, load_piece, goal)
+	var chasing := objective == "scratch_chase"
 	var run: Dictionary = view.get("run", {})
 	var locked := Picker.locked_goal(run)
-	var market: Dictionary = view.get("sealed_scratch", {})
+	var market: Dictionary = view.get(objective, {})
 	var held: Array = market.get("held", [])
-	var acquired := held.any(SealedScratch.qualifies)
+	var acquired := bool(market.get("owned_target", false)) if chasing else held.any(SealedScratch.qualifies)
+	if chasing and market.get("target", {}).is_empty():
+		return advise(view, memory, load_piece, goal)
 	if bool(run.get("cheat_recorded", false)):
 		goal = str(path.get("fallback_goal", goal))
 	if not locked.is_empty() and (not acquired or locked not in [goal, path.get("fallback_goal")]):
 		return advise(view, memory, load_piece)
 	var result := advise(view, memory, load_piece, goal)
-	result["objective"] = "sealed_scratch"
+	result["objective"] = objective
 	result["objective_complete"] = acquired
+	var endangered := bool(market.get("closing", false)) or int(run.get("heat", 0)) >= 85 \
+		or int(run.get("cash", 0)) <= int(path.get("cash_reserve", 10))
+	var paused := chasing and not acquired and endangered
+	result["objective_paused"] = paused
 	if bool(run.get("terminal", false)):
 		return result
 	if acquired:
-		if bool(market.get("cabinet_visible", false)) and locked.is_empty():
+		if not chasing and bool(market.get("cabinet_visible", false)) and locked.is_empty():
 			result["decision"] = Decision.make("", "collect_leave_machine", "", {}, "collector.extract")
-	else:
-		var prior: Dictionary = memory.get("sealed_scratch", {}).duplicate()
+	elif not paused:
+		var prior: Dictionary = memory.get(objective, {}).duplicate()
+		if chasing and prior.get("target") != market.target["slot"]:
+			prior = {"target": market.target["slot"]}
 		var decision: Dictionary = result["decision"]
 		var immediate := str(decision.get("milestone", "")).begins_with("survive.") \
 			or bool(view.get("event_popup", {}).get("visible", false)) \
 			or (bool(view.get("talk", {}).get("visible", false)) and goal == Picker.ROURKE)
 		if not immediate:
-			result["decision"] = SealedScratch.seek(view, market, prior, path, load_piece)
-		result["memory"]["sealed_scratch"] = prior
+			result["decision"] = ScratchChase.seek(view, market, prior, path, load_piece) if chasing \
+				else SealedScratch.seek(view, market, prior, path, load_piece)
+		result["memory"][objective] = prior
 	return result
 
 

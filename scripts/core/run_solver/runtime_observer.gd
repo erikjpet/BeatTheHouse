@@ -180,17 +180,29 @@ static func advice_piece(host: Variant, cache: Dictionary, piece: String) -> Dic
 	return _cached_piece(cache, "advice_stops", revision, _advice_stops.bind(host, revision[1]))
 
 
-static func observe_path_objective(host: Variant, objective: String) -> Dictionary:
-	return _sealed_scratch_market(host) if objective == "sealed_scratch" else {}
+static func observe_path_objective(host: Variant, objective: String, chase: Dictionary = {}) -> Dictionary:
+	if objective == "sealed_scratch":
+		return _sealed_scratch_market(host)
+	if objective == "scratch_chase" and not chase.is_empty():
+		var run: RunState = host.run_state
+		var market := _sealed_scratch_market(host, true)
+		var copies: Array = SealedCargo.Trade.owned(run).values()
+		market["owned_target"] = copies.any(func(copy: Dictionary) -> bool:
+			return copy.get("type_id") == chase.get("type_id") and SealedCargo.Trade.variant_key(copy) == chase["slot"])
+		market["closing"] = run.closing_time_forced_travel_required()
+		market["target"] = chase
+		return market
+	return {}
 
 
-static func _sealed_scratch_market(host: Variant) -> Dictionary:
+static func _sealed_scratch_market(host: Variant, include_home_loadout := false) -> Dictionary:
 	var run: RunState = host.run_state
 	var cargo: Dictionary = run.narrative_flags.get(SealedCargo.CARGO, {})
 	var held := []
-	for item: Dictionary in cargo.values():
-		if not str(item.get("vendor_key", "")).is_empty():
-			held.append(_sealed_offer(item, "", 0, SealedCargo.seal_broken(run, item)))
+	for id: String in cargo:
+		var item: Dictionary = cargo[id]
+		if include_home_loadout or not str(item.get("vendor_key", "")).is_empty():
+			held.append(_sealed_offer(item, id, 0, SealedCargo.seal_broken(run, item)))
 	var desk: Variant = host.ticket_desk
 	var at_vince: bool = VendorTerms.at_table(run) and desk != null and desk.displayed_run == run
 	var offers := []
@@ -233,7 +245,8 @@ static func _sealed_offer(item: Dictionary, id: String, price: int, broken: bool
 	var format := "box" if product == "booster" else product
 	var edition := ScratchEdition.of(item)
 	var label_edition := "First Ed." if edition == ScratchEdition.FIRST else edition
-	return {"id": id, "product": product, "edition": str(item.get("edition", "")),
+	return {"id": id, "product": product, "edition": edition,
+		"series": str(item.get("series", "")), "guaranteed_foil": bool(item.get("guaranteed_foil", false)),
 		"seal_broken": broken, "price": price, "label": "%s %s %s" % [label_edition, series, format]}
 
 

@@ -4,6 +4,10 @@
   {"id": "collector.acquire", "label": "Find a First Edition sealed lot"},
   {"id": "collector.extract", "label": "Bring it home unopened"}
  ],
+ "scratch_chase": [
+  {"id": "chaser.find", "label": "Find the chosen print"},
+  {"id": "chaser.extract", "label": "Take the print home"}
+ ],
  "first_night": [
   {
    "id": "fn.take_ball",

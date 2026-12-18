@@ -319,6 +319,23 @@ func ticket_shelf() -> Dictionary:
 	return _store.ticket_shelf
 
 
+func chase_print() -> Dictionary:
+	return ticket_shelf().get("chase_print", {}).duplicate()
+
+
+func toggle_chase_print(series: String, title: String, edition: String, foil: bool) -> bool:
+	var target := TicketCollection.chase_print({"series": series, "type_id": title, "edition": edition, "foil": foil})
+	if target.is_empty():
+		return false
+	var shelf := ticket_shelf()
+	var previous := chase_print()
+	shelf["chase_print"] = {} if previous.get("slot") == target["slot"] else target
+	if save() == OK:
+		return true
+	ticket_shelf()["chase_print"] = previous
+	return false
+
+
 func note_print_seen(ticket: Dictionary) -> void:
 	var key := TicketCollection.Trade.variant_key(ticket)
 	if ticket_shelf().discoveries.has(key): return
