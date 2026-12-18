@@ -18,8 +18,19 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
+func _rourke_owns_surface() -> bool:
+	return not app._rourke_resolution.is_empty() and int(app._rourke_resolution.get("step", -1)) <= 6
+
+
+func _defer_rourke_profile_result(result: Dictionary) -> bool:
+	if not app._rourke_resolution_dispatch_active or int(app._rourke_resolution.get("step", -1)) != 5:
+		return false
+	app._rourke_resolution["terminal_profile_result"] = result.duplicate(true)
+	return true
+
+
 func render_run_report() -> void:
-	if not app._rourke_resolution.is_empty() and int(app._rourke_resolution.get("step", -1)) <= 6 and app.run_state != null and app.run_state.is_terminal():
+	if _rourke_owns_surface() and app.run_state != null and app.run_state.is_terminal():
 		app._rourke_resolution["terminal_presentation_pending"] = true
 		return
 	if app.run_report_screen == null:
@@ -178,8 +189,7 @@ func _defer_terminal_game_result_presentation(result: Dictionary) -> bool:
 	if app.terminal_game_result_presentation.is_empty():
 		app.terminal_game_result_presentation = {"result": result.duplicate(true)}
 		app.terminal_game_result_ready_msec = -1
-		if app._rourke_resolution_dispatch_active and int(app._rourke_resolution.get("step", -1)) == 5:
-			app._rourke_resolution["terminal_profile_result"] = result.duplicate(true)
+		_defer_rourke_profile_result(result)
 		app.room_catalog.render_foundation_snapshots()
 	return true
 
@@ -315,10 +325,7 @@ func _clear_terminal_interaction_state() -> void:
 	if app.talk_dock != null:
 		app.talk_dock.clear_entry()
 	app.item_found_talk_dock_suspended = false
-	var preserve_surface := not app._rourke_resolution.is_empty() and int(app._rourke_resolution.get("step", -1)) <= 6
-	app.surface_clock.reset_game_surface_runtime_state(true, preserve_surface)
-	app.surface_clock.clear_active_game_binding()
-	app.current_game = null
+	app.surface_clock.release_game_surface(_rourke_owns_surface())
 	app.game_surface_ui_state = {}
 	app.input_policy.clear_input_guard_modal_state()
 	app._clear_room_selections()
@@ -433,7 +440,7 @@ func _terminal_message(terminal_result: Dictionary, screen: String) -> String:
 
 
 func present_terminal_run_screen() -> void:
-	if not app._rourke_resolution.is_empty() and int(app._rourke_resolution.get("step", -1)) <= 6 and app.run_state != null and app.run_state.is_terminal():
+	if _rourke_owns_surface() and app.run_state != null and app.run_state.is_terminal():
 		app._rourke_resolution["terminal_presentation_pending"] = true
 		return
 	if app.run_state == null or not app.run_state.is_terminal():
@@ -681,8 +688,7 @@ func victory_keepsake_unclaimed(target: RunState) -> bool:
 func record_profile_run_result_once(terminal_result: Dictionary = {}) -> void:
 	if app._crt_practice_active():
 		return
-	if app._rourke_resolution_dispatch_active and int(app._rourke_resolution.get("step", -1)) == 5:
-		app._rourke_resolution["terminal_profile_result"] = terminal_result.duplicate(true)
+	if _defer_rourke_profile_result(terminal_result):
 		return
 	if app.run_state == null or not app.run_state.is_terminal():
 		return
