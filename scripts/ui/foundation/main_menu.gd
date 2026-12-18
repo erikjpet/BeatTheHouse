@@ -49,7 +49,7 @@ func on_start_pressed(player_request: bool = false) -> bool:
 	if seed_text.is_empty() or seed_text == generated_menu_seed_text:
 		return app.start_generated_foundation_run(player_request)
 	var config := app.run_configuration.new_run_challenge_for_seed(seed_text)
-	return request_new_run_start(app._begin_foundation_run.bind(seed_text, config, true, player_request))
+	return request_new_run_start(app.run_start.begin_foundation_run.bind(seed_text, config, true, player_request))
 
 
 func open_first_lesson_choice() -> bool:
@@ -190,7 +190,7 @@ func settle_replaced_ticket_loans(previous: RunState) -> bool:
 func confirm_delete_saved_run() -> void:
 	if app.save_service == null or not settle_replaced_ticket_loans(app.run_state):
 		return
-	if not app._settle_terminal_meta_before_replacement():
+	if not app.run_ending.settle_terminal_meta_before_replacement():
 		return
 	var error := app.save_service.clear_run(app.autosave_slot_id)
 	if error != OK:
@@ -206,13 +206,13 @@ func confirm_delete_saved_run() -> void:
 func start_tutorial_run(player_request: bool = false) -> bool:
 	if not app.script_loader.ensure_run_ui_built():
 		return false
-	app._ensure_full_content_library_loaded()
+	app.run_start.ensure_full_content_library_loaded()
 	var config := FoundationMain.TutorialFlowScript.challenge_config(app.library)
 	if config.is_empty():
 		app._show_message("The First Night lesson is unavailable.")
 		return false
 	app.selected_challenge_id = ""
-	return app._begin_foundation_run(str(config.get("seed_text", "FIRST-NIGHT-ACE-17")), config, false, player_request, _complete_started_tutorial)
+	return app.run_start.begin_foundation_run(str(config.get("seed_text", "FIRST-NIGHT-ACE-17")), config, false, player_request, _complete_started_tutorial)
 
 
 func _complete_started_tutorial(accepted: bool) -> bool:
@@ -224,9 +224,9 @@ func _complete_started_tutorial(accepted: bool) -> bool:
 
 func _fresh_profile_needs_tutorial() -> bool:
 	if app.profile_inventory == null:
-		app._initialize_profile_inventory()
+		app.meta_items.initialize_profile_inventory()
 	if app.meta_collection_service == null:
-		app._initialize_meta_collection()
+		app.meta_items.initialize_meta_collection()
 	return FoundationMain.TutorialFlowScript.should_auto_start(app.profile_inventory, app.meta_collection_service.snapshot())
 
 
@@ -235,7 +235,7 @@ func confirm_skip_tutorial() -> void:
 		return
 	if app.run_state == null or not app.run_state.is_tutorial_run():
 		return
-	if not app._settle_terminal_meta_before_replacement():
+	if not app.run_ending.settle_terminal_meta_before_replacement():
 		return
 	if not complete_tutorial_profile():
 		return
@@ -254,7 +254,7 @@ func start_generated_foundation_run_confirmed(player_request: bool = false, atte
 	generated_menu_seed_text = seed_text
 	if app.seed_input != null:
 		app.seed_input.text = seed_text
-	return app._begin_foundation_run(seed_text, app.run_configuration.new_run_challenge_for_seed(seed_text), true, player_request, _complete_generated_run_start.bind(player_request, attempt))
+	return app.run_start.begin_foundation_run(seed_text, app.run_configuration.new_run_challenge_for_seed(seed_text), true, player_request, _complete_generated_run_start.bind(player_request, attempt))
 
 
 func _complete_generated_run_start(accepted: bool, player_request: bool, attempt: int) -> bool:
@@ -281,7 +281,7 @@ func on_run_report_new_run_requested() -> void:
 	if app._terminal_reward_selection_pending():
 		app._show_message("Choose one keepsake to bring home.")
 		return
-	if not app._save_foundation_run_before_leaving("Completed run saved."):
+	if not app.autosaves.save_foundation_run_before_leaving("Completed run saved."):
 		return
 	if app.run_state != null and app.run_state.is_tutorial_run() and app.run_state.run_status == RunState.RUN_STATUS_FAILED:
 		start_tutorial_run()
@@ -297,7 +297,7 @@ func on_run_report_home_requested() -> void:
 		app._show_message("Choose one keepsake to bring home.")
 		return
 	if app.run_state != null and app.run_state.is_tutorial_run() and app.run_state.run_status == RunState.RUN_STATUS_FAILED:
-		if not app._save_foundation_run_before_leaving("Lesson completion saved."):
+		if not app.autosaves.save_foundation_run_before_leaving("Lesson completion saved."):
 			return
 		start_generated_foundation_run_confirmed()
 		return
@@ -316,7 +316,7 @@ func complete_tutorial_profile(error_message: String = "Could not save lesson co
 	if app._crt_practice_active():
 		return true
 	if app.profile_inventory == null:
-		app._initialize_profile_inventory()
+		app.meta_items.initialize_profile_inventory()
 	if app.profile_inventory.tutorial_completed:
 		return true
 	app.profile_inventory.tutorial_completed = true
@@ -356,7 +356,7 @@ func challenge_with_meta_home_for_run(seed_text: String, config: Dictionary) -> 
 	if mode != "standard" or not str(normalized.get("completion_flag", "")).strip_edges().is_empty():
 		return normalized
 	if app.meta_collection_service == null:
-		app._initialize_meta_collection()
+		app.meta_items.initialize_meta_collection()
 	var modifiers := FoundationMain.JsonCoerceScript._copy_dict(normalized.get("modifiers", {}))
 	var meta_modifiers: Dictionary = app.meta_collection_service.normal_run_start_modifiers()
 	for key in meta_modifiers.keys():
@@ -402,11 +402,11 @@ func return_to_main_menu() -> bool:
 		return false
 	app._clear_cabinet_open()
 	if app._is_meta_session():
-		app._exit_meta_session()
+		app.meta_items.exit_meta_session()
 		return true
-	if app._all_in_result_terminal_check_is_pending():
-		app._evaluate_run_terminal_state(true)
-	if not app._save_foundation_run_before_leaving("Autosaved before main menu."):
+	if app.run_ending.all_in_result_terminal_check_is_pending():
+		app.run_ending.evaluate_run_terminal_state(true)
+	if not app.autosaves.save_foundation_run_before_leaving("Autosaved before main menu."):
 		_show_leave_without_saving_confirmation("main_menu")
 		return false
 	return _return_to_main_menu_after_save()
@@ -416,7 +416,7 @@ func _return_to_main_menu_after_save() -> bool:
 	close_leave_without_saving_confirmation()
 	app.game_audio.clear_run_audio_caches()
 	app.pending_all_in_result_terminal_check = false
-	app._finish_conclusion_animation()
+	app.report_view.finish_conclusion_animation()
 	app._reset_game_surface_runtime_state()
 	app._set_active_game_binding()
 	app.current_game = null
@@ -492,20 +492,20 @@ func exit_game() -> void:
 		app.practice.finish_crt_entry_wait()
 	while app._player_start_presentation_stage >= 0:
 		if app._player_start_room_thread == null:
-			app._advance_player_start_presentation(false)
+			app.run_start.advance_player_start_presentation(false)
 			if app._player_continue_staged:
 				app._exit_after_staged_continue = true
 				return
 		else:
-			app._advance_player_start_room(true)
-	app._discard_player_start_room()
+			app.run_start.advance_player_start_room(true)
+	app.run_start.discard_player_start_room()
 	if app._crt_practice_active():
 		app.practice.return_to_crt_selector()
 		app.practice.close_game_test_menu()
 	if app._web_manual_save_pending:
 		return
 	app._drain_event_response_before_exit()
-	if not app._save_foundation_run_before_leaving("Autosaved before exit."):
+	if not app.autosaves.save_foundation_run_before_leaving("Autosaved before exit."):
 		_show_leave_without_saving_confirmation("exit")
 		return
 	_exit_game_after_save()

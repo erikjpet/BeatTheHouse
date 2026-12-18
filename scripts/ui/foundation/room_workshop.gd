@@ -90,7 +90,7 @@ func _start_environment_real_run_confirmed(preset: String) -> bool:
 	if seed.is_empty():
 		seed = app.environment_test_seed_input.placeholder_text
 	app.environment_test_menu.set_real_run_status("Preparing your run…", true)
-	var accepted := app._begin_foundation_run(seed, {}, false, true, _complete_environment_real_run.bind(preset), preset)
+	var accepted := app.run_start.begin_foundation_run(seed, {}, false, true, _complete_environment_real_run.bind(preset), preset)
 	if not accepted and app.environment_test_menu.rourke_real_run_button.disabled:
 		app.environment_test_menu.set_real_run_status("Could not start a new run.")
 	return accepted
@@ -625,7 +625,7 @@ func _can_load_random_environment_test_scenario() -> bool:
 func _load_random_environment_test_scenario() -> Dictionary:
 	if not _can_load_random_environment_test_scenario():
 		return {"ok": false, "errors": ["F9 random loading is available only inside an Environment Library room."]}
-	app._ensure_full_content_library_loaded()
+	app.run_start.ensure_full_content_library_loaded()
 	var current_archetype_id := str(app.run_state.current_environment.get("archetype_id", "")).strip_edges()
 	var candidates: Array[Dictionary] = []
 	for definition_value in app.library.environment_archetypes:
@@ -718,7 +718,7 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 		return {"ok": false, "errors": ["The environment test launcher is disabled."]}
 	if not app.script_loader.ensure_run_ui_built():
 		return {"ok": false, "errors": [FoundationMain.RUN_UI_UNAVAILABLE_MESSAGE]}
-	app._ensure_full_content_library_loaded()
+	app.run_start.ensure_full_content_library_loaded()
 	app.script_loader.settle_script_prewarm_before_runtime()
 	var archetype_id := app._environment_test_selected_id(app.environment_test_archetype_option)
 	if archetype_id.is_empty():
@@ -791,11 +791,11 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 	app.immediate_environment_acknowledgement = ""
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_GAMES
 	app.popup_choices.hide_event_choice_popup()
-	app._hide_run_inventory_popup()
-	app._hide_run_journal_popup()
+	app.inventory_ui.hide_run_inventory_popup()
+	app.inventory_ui.hide_run_journal_popup()
 	app.status_hud.hide_run_menu()
 	app._hide_travel_transition()
-	app._cancel_travel_presentation()
+	app.travel_transition.cancel_travel_presentation()
 	app._clear_room_selections()
 	app.clear_interaction_focus()
 	if app.environment_test_menu != null:

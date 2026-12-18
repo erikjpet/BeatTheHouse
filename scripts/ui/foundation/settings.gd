@@ -208,9 +208,9 @@ func on_settings_applied() -> void:
 	if app.run_state != null:
 		app._render_foundation_snapshots()
 		app._refresh_world_header()
-		app._refresh_active_item_slot()
+		app.inventory_ui.refresh_active_item_slot()
 		if app._run_inventory_popup_is_visible():
-			app._render_run_inventory_popup_contents()
+			app.inventory_ui.render_run_inventory_popup_contents()
 
 
 func on_developer_slot_placement_shortcut_toggled(enabled: bool) -> void:
@@ -241,12 +241,12 @@ func on_settings_booster_box_requested(series: String) -> void:
 		app.settings_menu.set_support_status("Leave practice to add a box to your home shelf.")
 		return
 	if app.meta_collection_service == null:
-		app._initialize_meta_collection()
+		app.meta_items.initialize_meta_collection()
 	var result := app.meta_collection_service.grant_developer_booster(series)
 	app.settings_menu.set_support_status(str(result.message))
 	if result.ok and app._is_meta_session():
 		app._render_foundation_snapshots()
-		app._refresh_meta_item_interaction()
+		app.meta_items.refresh_meta_item_interaction()
 
 
 func drunk_effect_mode() -> String:

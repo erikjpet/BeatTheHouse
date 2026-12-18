@@ -147,8 +147,8 @@ func build_coach_overlay() -> void:
 	app.add_child(app.crystal_ball_reveal)
 	app.crystal_ball_reveal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	app.crystal_ball_reveal.configure(FoundationMain.CrystalBallServiceScript.data("config").get("reveal", {}))
-	app.crystal_ball_reveal.closed.connect(app._on_crystal_ball_closed)
-	app.crystal_ball_reveal.ask_again_requested.connect(app._on_crystal_ball_ask_again)
+	app.crystal_ball_reveal.closed.connect(app.inventory_ui.on_crystal_ball_closed)
+	app.crystal_ball_reveal.ask_again_requested.connect(app.inventory_ui.on_crystal_ball_ask_again)
 	app.get_window().size_changed.connect(app._render_crystal_ball_chip)
 	app.structured_hud.crystal_ball_chip.pressed.connect(app._on_portrait_hud_button_pressed.bind(app._open_crystal_ball))
 	app.coach_overlay = app.CoachOverlayScript.new()
@@ -177,7 +177,7 @@ func build_world_map_overlay() -> void:
 	app.world_map_overlay.visible = false
 	app.world_map_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	app.world_map_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	app.world_map_overlay.visibility_changed.connect(app._sync_room_paint_cover)
+	app.world_map_overlay.visibility_changed.connect(app.travel_transition.sync_room_paint_cover)
 	app.add_child(app.world_map_overlay)
 
 	var dim := ColorRect.new()
@@ -228,7 +228,7 @@ func build_world_map_overlay() -> void:
 	app.city_destinations_menu.tooltip_text = "Select a reachable stop to preview its route"
 	header.add_child(app.city_destinations_menu)
 	app.city_destinations_menu.get_popup().index_pressed.connect(func(index: int):
-		app.select_world_map_node(str(app.city_destinations_menu.get_popup().get_item_metadata(index))))
+		app.city_travel.select_world_map_node(str(app.city_destinations_menu.get_popup().get_item_metadata(index))))
 	app.city_overview_button = app._button("All stops", func():
 		app._clear_world_map_selection()
 		app.world_map_nodes_layer.show_all_stops())
@@ -637,17 +637,17 @@ func build_run_report_screen(parent: BoxContainer) -> void:
 	app.loss_closeout.reveal_report.connect(func():
 		if app._is_failure_screen() and app.loss_closeout.run_id == app.run_state.get_instance_id():
 			app.run_report_model_key = ""
-			app._render_run_report()
+			app.run_ending.render_run_report()
 			app.run_report_screen.new_run_button.grab_focus())
 	app.victory_checkout = FoundationMain.VictoryCheckoutScript.new()
 	app.victory_checkout.hide()
 	app.victory_checkout.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	parent.add_child(app.victory_checkout)
-	app.victory_checkout.claim_requested.connect(app._checkout_victory_keepsake)
-	app.victory_checkout.retry_requested.connect(app._retry_victory_checkout)
+	app.victory_checkout.claim_requested.connect(app.run_ending.checkout_victory_keepsake)
+	app.victory_checkout.retry_requested.connect(app.run_ending.retry_victory_checkout)
 	app.victory_checkout.payout_sound.connect(app._play_environment_audio_cue)
 	app.victory_checkout.report_requested.connect(func():
 		app.victory_prize_intro_run_id = 0
 		app.victory_checkout.reset()
 		app.run_report_model_key = ""
-		app._render_run_report())
+		app.run_ending.render_run_report())

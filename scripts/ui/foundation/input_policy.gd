@@ -18,7 +18,7 @@ func modal_contract_blocks_player_input(answered_event_id := "") -> bool:
 	var talking: bool = app.talk_dock != null and app.talk_dock.conversation_active
 	if talking and not answered_event_id.is_empty() and app.talk_dock.entry.get("event_id") == answered_event_id:
 		talking = false
-	return hud_details_is_visible() or app.travel_transition_active or app.travel_presentation_active or talking or app._event_choice_popup_is_visible() or app._meta_item_interaction_is_visible() or app._run_inventory_popup_is_visible() or app._run_journal_popup_is_visible() or world_map_overlay_is_visible() or app._run_menu_is_visible()
+	return hud_details_is_visible() or app.travel_transition_active or app.travel_presentation_active or talking or app._event_choice_popup_is_visible() or app.meta_items.meta_item_interaction_is_visible() or app._run_inventory_popup_is_visible() or app.inventory_ui.run_journal_popup_is_visible() or world_map_overlay_is_visible() or app._run_menu_is_visible()
 
 
 func hud_details_is_visible() -> bool:
@@ -39,9 +39,9 @@ func _simulation_paused_outside_rourke_resolution() -> bool:
 		or app.travel_presentation_active \
 		or _pal_tutorial_time_freeze_active() \
 		or app._event_choice_popup_is_visible() \
-		or app._meta_item_interaction_is_visible() \
+		or app.meta_items.meta_item_interaction_is_visible() \
 		or app._run_inventory_popup_is_visible() \
-		or app._run_journal_popup_is_visible() \
+		or app.inventory_ui.run_journal_popup_is_visible() \
 		or world_map_overlay_is_visible() \
 		or app._run_menu_is_visible()
 
@@ -99,7 +99,7 @@ func _pal_tutorial_time_freeze_active() -> bool:
 
 
 func talk_dock_input_is_blocked() -> bool:
-	return hud_details_is_visible() or app.travel_transition_active or app.travel_presentation_active or app._event_choice_popup_is_visible() or app._meta_item_interaction_is_visible() or app._run_inventory_popup_is_visible() or app._run_journal_popup_is_visible() or app._run_menu_is_visible()
+	return hud_details_is_visible() or app.travel_transition_active or app.travel_presentation_active or app._event_choice_popup_is_visible() or app.meta_items.meta_item_interaction_is_visible() or app._run_inventory_popup_is_visible() or app.inventory_ui.run_journal_popup_is_visible() or app._run_menu_is_visible()
 
 
 func clear_input_guard_modal_state(keep_quoted_departure: bool = false) -> void:
@@ -107,13 +107,13 @@ func clear_input_guard_modal_state(keep_quoted_departure: bool = false) -> void:
 		app.structured_hud.close_details()
 	app.popup_choices.hide_event_choice_popup()
 	app.status_hud.hide_run_menu()
-	app._hide_world_map_overlay()
-	app.close_meta_item_interaction()
-	app._hide_run_inventory_popup()
-	app._hide_run_journal_popup()
+	app.city_travel.hide_world_map_overlay()
+	app.meta_items.close_meta_item_interaction()
+	app.inventory_ui.hide_run_inventory_popup()
+	app.inventory_ui.hide_run_journal_popup()
 	app._hide_travel_transition()
 	if not keep_quoted_departure or not is_instance_valid(app.travel_cinematic_overlay) or not app.travel_cinematic_overlay.departure_pending():
-		app._cancel_travel_presentation()
+		app.travel_transition.cancel_travel_presentation()
 
 
 func blocking_modal_message() -> String:
@@ -125,11 +125,11 @@ func blocking_modal_message() -> String:
 		return "Choose a response before doing anything else."
 	if world_map_overlay_is_visible():
 		return "Close the map before doing anything else."
-	if app._meta_item_interaction_is_visible():
+	if app.meta_items.meta_item_interaction_is_visible():
 		return "Close the item view before doing anything else."
 	if app._run_inventory_popup_is_visible():
 		return "Close inventory before doing anything else."
-	if app._run_journal_popup_is_visible():
+	if app.inventory_ui.run_journal_popup_is_visible():
 		return "Close the journal before doing anything else."
 	if app._run_menu_is_visible():
 		return "Close the menu before doing anything else."
@@ -242,13 +242,13 @@ func refresh_modal_contract_owner() -> void:
 		app._refresh_world_header()
 		app._render_foundation_snapshots()
 	if world_map_overlay_is_visible():
-		app._refresh_world_map_overlay()
+		app.city_travel.refresh_world_map_overlay()
 	if app._run_inventory_popup_is_visible():
-		app._render_run_inventory_popup_contents()
-	if app._meta_item_interaction_is_visible():
-		app._refresh_meta_item_interaction()
-	if app._run_journal_popup_is_visible():
-		app._render_run_journal_contents()
+		app.inventory_ui.render_run_inventory_popup_contents()
+	if app.meta_items.meta_item_interaction_is_visible():
+		app.meta_items.refresh_meta_item_interaction()
+	if app.inventory_ui.run_journal_popup_is_visible():
+		app.inventory_ui.render_run_journal_contents()
 	if app._run_menu_is_visible():
 		app.status_hud.refresh_run_menu()
 
@@ -276,7 +276,7 @@ func current_overlay_state_snapshot(include_diagnostics: bool = true) -> Diction
 		"world_map_visible": world_map_overlay_is_visible(),
 		"run_inventory_visible": app._run_inventory_popup_is_visible(),
 		"run_inventory_mode": app.run_inventory_popup_mode,
-		"run_journal_visible": app._run_journal_popup_is_visible(),
+		"run_journal_visible": app.inventory_ui.run_journal_popup_is_visible(),
 		"run_menu_visible": app._run_menu_is_visible(),
 		"settings_visible": app.settings_overlay != null and app.settings_overlay.visible,
 		"travel_transition_active": app.travel_transition_active,
@@ -286,7 +286,7 @@ func current_overlay_state_snapshot(include_diagnostics: bool = true) -> Diction
 	if not include_diagnostics:
 		return snapshot
 	snapshot["event_choice_popup_blocking"] = blocking_decision_popup_is_visible()
-	snapshot["meta_item_interaction_visible"] = app._meta_item_interaction_is_visible()
+	snapshot["meta_item_interaction_visible"] = app.meta_items.meta_item_interaction_is_visible()
 	var violations := _overlay_state_contract_violations(snapshot)
 	snapshot["violations"] = violations
 	snapshot["contract_valid"] = violations.is_empty()
@@ -302,7 +302,7 @@ func _overlay_state_contract_violations(snapshot: Dictionary = {}) -> Array:
 			"talk_dock_visible": app.talk_dock != null and app.talk_dock.visible,
 			"world_map_visible": world_map_overlay_is_visible(),
 			"run_inventory_visible": app._run_inventory_popup_is_visible(),
-			"run_journal_visible": app._run_journal_popup_is_visible(),
+			"run_journal_visible": app.inventory_ui.run_journal_popup_is_visible(),
 			"run_menu_visible": app._run_menu_is_visible(),
 			"settings_visible": app.settings_overlay != null and app.settings_overlay.visible,
 			"travel_transition_active": app.travel_transition_active,

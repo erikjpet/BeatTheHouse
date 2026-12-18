@@ -35,7 +35,7 @@ func _ensure_game_test_menu_built() -> void:
 		return
 	if app.start_menu_stack == null:
 		return
-	app._ensure_full_content_library_loaded()
+	app.run_start.ensure_full_content_library_loaded()
 	_build_game_test_menu(app.start_menu_stack)
 	app.ui_style.apply_accessibility()
 
@@ -106,7 +106,7 @@ func advance_crt_entry_save() -> void:
 		finish_crt_entry_wait()
 		return
 	var saving_generation := app.autosave_inflight_generation
-	app._poll_async_foundation_save()
+	app.autosaves.poll_async_foundation_save()
 	if app.save_service != null and app.save_service.async_save_in_flight():
 		_ensure_game_test_menu_built()
 		return
@@ -115,7 +115,7 @@ func advance_crt_entry_save() -> void:
 		app._show_message("Finish saving your run before opening the console.")
 		return
 	if app.pending_autosave:
-		if not app._write_foundation_run_save(app.pending_autosave_status_text) or not app.save_service.async_save_in_flight():
+		if not app.autosaves.write_foundation_run_save(app.pending_autosave_status_text) or not app.save_service.async_save_in_flight():
 			finish_crt_entry_wait()
 			app._show_message("Finish saving your run before opening the console.")
 		return
@@ -146,7 +146,7 @@ func open_crt_practice() -> void:
 	_ensure_game_test_menu_built()
 	if app.game_test_menu == null:
 		return
-	app._poll_async_foundation_save()
+	app.autosaves.poll_async_foundation_save()
 	if app.save_service != null and app.save_service.async_save_in_flight():
 		var saving_generation := app.autosave_inflight_generation
 		var save_error := app.save_service.wait_for_async_save()
@@ -157,19 +157,19 @@ func open_crt_practice() -> void:
 		if save_error == OK:
 			app.autosave_completed_generation = maxi(app.autosave_completed_generation, saving_generation)
 			app.autosave_loadable_available = true
-			app._clear_autosave_failure_state()
+			app.autosaves.clear_autosave_failure_state()
 			app.pending_autosave = app.autosave_dirty_generation > app.autosave_completed_generation
 		else:
-			app._record_autosave_failure(save_error, "console_entry_save_failed", saving_generation)
+			app.autosaves.record_autosave_failure(save_error, "console_entry_save_failed", saving_generation)
 	if ordinary_origin and app.pending_autosave:
-		if not app._write_foundation_run_save(app.pending_autosave_status_text, true):
+		if not app.autosaves.write_foundation_run_save(app.pending_autosave_status_text, true):
 			app._show_message("Finish saving your run before opening the console.")
 			return
 	if ordinary_origin and ordinary_save_waiting and OS.has_feature("web"):
 		if app._web_save_durability_bridge == null:
 			app._web_save_durability_bridge = FoundationMain.WebSaveDurabilityBridgeScript.new()
 		if not app._web_save_durability_bridge.request_lifecycle_sync():
-			app._record_autosave_failure(ERR_UNAVAILABLE, "console_entry_browser_sync_failed", app.autosave_dirty_generation)
+			app.autosaves.record_autosave_failure(ERR_UNAVAILABLE, "console_entry_browser_sync_failed", app.autosave_dirty_generation)
 			app._show_message("Finish saving your run before opening the console.")
 			return
 	var origin_lifecycle := app.ui_recovery.capture(park_run_state)
@@ -286,8 +286,8 @@ func close_game_test_menu() -> void:
 	var old_focus: Variant = origin.get("focus")
 	if old_focus is Control and is_instance_valid(old_focus) and old_focus.is_visible_in_tree():
 		old_focus.grab_focus()
-	if app._meta_store_save_pending():
-		app._schedule_meta_store_retry()
+	if app.meta_items.meta_store_save_pending():
+		app.meta_items.schedule_meta_store_retry()
 
 
 func start_game_test_session(game_id: String, variant_id: String = "") -> Dictionary:
@@ -300,8 +300,8 @@ func start_game_test_session(game_id: String, variant_id: String = "") -> Dictio
 	if app.environment_canvas != null:
 		app.environment_canvas.set_process_unhandled_key_input(false)
 	if app.library == null:
-		app._initialize_foundation()
-	app._ensure_full_content_library_loaded()
+		app.run_start.initialize_foundation()
+	app.run_start.ensure_full_content_library_loaded()
 	app.script_loader.settle_script_prewarm_before_runtime()
 	var game := app._game_module_for_id(game_id)
 	if game == null:
@@ -344,7 +344,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 		return {"ok": false, "errors": [install_error]}
 	app.status_hud.bind_run_state_presentation_signals()
 	app._hide_travel_transition()
-	app._cancel_travel_presentation()
+	app.travel_transition.cancel_travel_presentation()
 	app._reset_game_surface_runtime_state()
 	app._set_active_game_binding()
 	app._refresh_run_action_service()
@@ -355,10 +355,10 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	app.last_hook_result = {}
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_GAMES
 	app.popup_choices.hide_event_choice_popup()
-	app._hide_run_inventory_popup()
-	app._hide_run_journal_popup()
+	app.inventory_ui.hide_run_inventory_popup()
+	app.inventory_ui.hide_run_journal_popup()
 	app._hide_travel_transition()
-	app._cancel_travel_presentation()
+	app.travel_transition.cancel_travel_presentation()
 	app._clear_room_selections()
 	app.clear_interaction_focus()
 	if app.game_test_menu != null:

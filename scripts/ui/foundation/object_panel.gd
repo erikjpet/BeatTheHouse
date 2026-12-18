@@ -476,7 +476,7 @@ func _add_context_travel_actions(card: VBoxContainer, target_id: String) -> void
 			return
 		app._add_card_button(card, "Enter Room", Callable(app, "_travel_to").bind(str(local_door_choice.get("id", "")), str(local_door_choice.get("label", "Room")), local_door_choice), false, true)
 		return
-	var choice := app._travel_choice(target_id)
+	var choice := app.city_travel.route_choice(target_id)
 	if choice.is_empty():
 		card.add_child(app._muted_label("That route is no longer available.", 13))
 		return

@@ -43,7 +43,7 @@ func can_reuse_blackjack_room_presentation() -> bool:
 		and app.run_state != null
 		and not app.run_state.is_terminal()
 		and not app.run_state.is_tutorial_run()
-		and not app._all_in_result_terminal_check_is_pending()
+		and not app.run_ending.all_in_result_terminal_check_is_pending()
 		and not app.run_state.scenario_sequence_present()
 		and not app._room_presentation_requires_scenario_finalization()
 	)
@@ -325,7 +325,7 @@ func save_status_text() -> String:
 			app.autosave_loadable_available,
 			app.save_status_message,
 			Callable(app, "_player_facing_text"),
-			app._autosave_save_failed()
+			app.autosaves.autosave_save_failed()
 		)
 	return "Saved run available" if app._has_foundation_save() else "No saved run"
 
@@ -353,7 +353,7 @@ func run_status_hud_model() -> Dictionary:
 		return {}
 	var pressure := app._run_pressure_view()
 	var objective := _demo_objective_status()
-	var recent_result := {} if app.presented_bankroll_hold_active else app._recent_result_readonly()
+	var recent_result := {} if app.presented_bankroll_hold_active else app.report_view.recent_result_readonly()
 	var deltas: Dictionary = recent_result.get("deltas", {})
 	var state: String = app.FoundationHudViewModelScript.objective_presentation_state(pressure, objective)
 	return app.FoundationHudViewModelScript.run_status_model(app.run_state, {
@@ -361,17 +361,17 @@ func run_status_hud_model() -> Dictionary:
 		"demo_objective": objective,
 		"pit_boss_watch": _pit_boss_watch_status(),
 		"next_for_state": _next_objective_option_for_state(state, objective),
-		"crystal_ball_step": app._crystal_ball_step(),
+		"crystal_ball_step": app.inventory_ui.crystal_ball_step(),
 		"recent_result": recent_result,
 		"bankroll_delta": app._visible_recent_bankroll_delta(int(recent_result.get("bankroll_delta", deltas.get("bankroll_delta", 0)))),
-		"debt_items": app._debt_view_list(),
-		"inventory_items": app._inventory_view_list(),
+		"debt_items": app.report_view.debt_view_list(),
+		"inventory_items": app.report_view.inventory_view_list(),
 		"presented_bankroll": app._presented_bankroll(),
 		"presented_chips": app._presented_chips(),
 		# Publish saves after the worker installs them.
 		"has_save": app.autosave_loadable_available,
 		"save_status_message": app.save_status_message,
-		"save_failed": app._autosave_save_failed(),
+		"save_failed": app.autosaves.autosave_save_failed(),
 		"economy_text": economy_cue_text(),
 		"next_objective": _next_objective_option(pressure, objective),
 		"label_from_id": Callable(app, "_label_from_id"),
@@ -380,7 +380,7 @@ func run_status_hud_model() -> Dictionary:
 
 
 func _meta_status_hud_model() -> Dictionary:
-	var home := app._meta_home_summary_view()
+	var home := app.meta_items.meta_home_summary_view()
 	home["location_id"] = app.meta_session_location_id
 	if app.run_state != null:
 		home["location_display_name"] = str(app.run_state.current_environment.get("display_name", "Home"))
@@ -435,7 +435,7 @@ func show_delivery_actions_popup() -> void:
 	var timing_text := str(model.get("timing_text", ""))
 	if actions.is_empty() and timing_text.is_empty():
 		return
-	app._show_meta_popup("Package", "Delivery timing and street actions.", "delivery_actions")
+	app.meta_items.show_meta_popup("Package", "Delivery timing and street actions.", "delivery_actions")
 	app.event_choice_popup_scroll.follow_focus = true
 	var heading := app._label(timing_text, 13)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -447,7 +447,7 @@ func show_delivery_actions_popup() -> void:
 		if verb.is_empty():
 			continue
 		app._add_wager_confirmation_card(str(action.get("label", verb.replace("_", " ").capitalize())), str(action.get("message", "Act on the current delivery.")), "", Callable(app, "_activate_delivery_popup_action").bind(verb), false, [], "", "", true)
-	app._add_meta_close_card()
+	app.meta_items.add_meta_close_card()
 	for node in app.event_choice_popup_choices_list.find_children("*", "Control", true, false):
 		if node is BaseButton or node is PanelContainer:
 			(node as Control).mouse_filter = Control.MOUSE_FILTER_PASS

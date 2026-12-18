@@ -28,7 +28,7 @@ func drain_script_prewarm_requests_for_shutdown() -> void:
 	app._pending_player_start = Callable()
 	app._player_continue_staged = false
 	app._exit_after_staged_continue = false
-	app._discard_player_start_room()
+	app.run_start.discard_player_start_room()
 	app._player_start_presentation_stage = -1
 	app._player_start_finished = Callable()
 	app._pending_player_map_travel.clear()
@@ -342,13 +342,13 @@ func build_next_run_ui_stage() -> bool:
 		5:
 			app.scene_overlays.build_conclusion_animation_overlay()
 		6:
-			app._build_run_inventory_overlay()
+			app.inventory_ui.build_run_inventory_overlay()
 		7:
-			app._build_meta_item_interaction_overlay()
+			app.meta_items.build_meta_item_interaction_overlay()
 		8:
-			app._build_run_journal_overlay()
+			app.inventory_ui.build_run_journal_overlay()
 		9:
-			app._build_travel_transition_overlay()
+			app.travel_transition.build_travel_transition_overlay()
 		10:
 			app.scene_overlays.build_world_map_overlay()
 		11:

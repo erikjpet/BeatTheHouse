@@ -40,7 +40,7 @@ func present_event_choice_popup() -> void:
 	app.event_choice_popup_scroll.follow_focus = showdown
 	app.event_choice_popup_summary_label.custom_minimum_size.y = 66.0 if showdown else FoundationMain.EVENT_CHOICE_SUMMARY_MIN_HEIGHT
 	app.event_choice_popup_overlay.visible = true
-	app._request_crystal_ball_refresh()
+	app.inventory_ui.request_crystal_ball_refresh()
 	app.event_choice_popup_overlay.move_to_front()
 	if summons:
 		focus_first_event_choice()
@@ -121,17 +121,17 @@ func route_topmost_modal_cancel() -> bool:
 	if app.current_screen == FoundationMain.SCREEN_START and app.main_menu_background != null:
 		if app.main_menu_background.close_pool_practice() or app.main_menu_background.close_room_focus():
 			return true
-	if app._meta_item_interaction_is_visible():
-		app.close_meta_item_interaction()
+	if app.meta_items.meta_item_interaction_is_visible():
+		app.meta_items.close_meta_item_interaction()
 		return true
 	if app._run_inventory_popup_is_visible():
-		app.close_run_inventory()
+		app.inventory_ui.close_run_inventory()
 		return true
-	if app._run_journal_popup_is_visible():
+	if app.inventory_ui.run_journal_popup_is_visible():
 		app.close_run_journal()
 		return true
 	if app.input_policy.world_map_overlay_is_visible():
-		app.close_world_map()
+		app.city_travel.close_world_map()
 		return true
 	if app._run_menu_is_visible():
 		app.close_run_menu()
@@ -262,7 +262,7 @@ func hide_event_choice_popup(clear_snapshot: bool = true) -> void:
 	if clear_snapshot:
 		app.pending_event_choice_popup_snapshot = {}
 	app._clear_pending_wager_confirmation()
-	app._request_crystal_ball_refresh()
+	app.inventory_ui.request_crystal_ball_refresh()
 	app.call_deferred("_restore_event_choice_popup_focus")
 
 

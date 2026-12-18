@@ -216,7 +216,7 @@ func confirm_numbers_slip() -> void:
 	var result := app.run_state.numbers_buy_slip(digits, int(app.numbers_stake_input.value), play_type)
 	publish_numbers_result(result, "buy_slip", "numbers_book")
 	if bool(result.get("ok", false)):
-		app._autosave_foundation_run("Numbers slip saved.")
+		app.autosaves.save_run("Numbers slip saved.")
 		app._refresh_world_header()
 	render_numbers_surface(str(result.get("message", "The clerk returns the pencil.")))
 
@@ -227,7 +227,7 @@ func buy_numbers_silas_tip(today_number: bool) -> void:
 	var result := app.run_state.numbers_buy_silas_tip(today_number)
 	publish_numbers_result(result, "buy_today_handle" if today_number else "buy_route_tip", "silas")
 	if bool(result.get("ok", false)):
-		app._autosave_foundation_run("Silas exchange saved.")
+		app.autosaves.save_run("Silas exchange saved.")
 		app._refresh_world_header()
 	var message := str(result.get("message", "Silas folds the paper away."))
 	if bool(result.get("ok", false)) and today_number and not str(result.get("number", "")).is_empty():
@@ -248,7 +248,7 @@ func publish_numbers_result(result: Dictionary, action_id: String, source_id: St
 	app.last_item_result = {}
 	app.last_hook_result = canonical
 	app._show_message(str(canonical.get("message", "The Numbers exchange is recorded.")))
-	app._refresh_environment_result_feedback()
+	app.report_view.refresh_environment_result_feedback()
 	app._refresh_embedded_action_hud()
 
 
@@ -260,7 +260,7 @@ func start_numbers_collection() -> void:
 		render_numbers_surface(str(result.get("message", "Lucky keeps the bag.")))
 		return
 	app.popup_choices.hide_event_choice_popup()
-	app._autosave_foundation_run("Numbers route saved.")
+	app.autosaves.save_run("Numbers route saved.")
 	app._show_message("Lucky hands over a sealed collection bag.")
 	app._refresh()
 
@@ -273,7 +273,7 @@ func start_numbers_fix() -> void:
 		render_numbers_surface(str(result.get("message", "Lucky leaves the envelope facedown.")))
 		return
 	app.popup_choices.hide_event_choice_popup()
-	app._autosave_foundation_run("Fix package saved.")
+	app.autosaves.save_run("Fix package saved.")
 	app._show_message("The bribe package is live. Finish the streets run, then return to this desk.")
 	app._refresh()
 
@@ -289,6 +289,6 @@ func submit_numbers_allocation() -> void:
 			allocations[venue_id] = int((input as SpinBox).value)
 	var result := app.run_state.numbers_fix_allocate(allocations)
 	if bool(result.get("ok", false)):
-		app._autosave_foundation_run("Numbers allocation saved.")
+		app.autosaves.save_run("Numbers allocation saved.")
 		app._refresh_world_header()
 	render_numbers_surface(str(result.get("message", "The crew paper is placed." if bool(result.get("ok", false)) else "The desk rejects that spread.")))

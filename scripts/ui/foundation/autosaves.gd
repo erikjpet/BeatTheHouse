@@ -1,0 +1,402 @@
+extends RefCounted
+
+const AUTOSAVE_INTERACTION_DEBOUNCE_MSEC := 250
+const AUTOSAVE_GAME_INTERACTION_DEBOUNCE_MSEC := 400
+const AUTOSAVE_MAX_DEFER_MSEC := 1500
+const WEB_BLACKJACK_AUTOSAVE_PRESENTATION_WAIT_FRAMES := 2
+const ENVIRONMENT_RUNTIME_AUTOSAVE_DEBOUNCE_MSEC := 4000
+const ENVIRONMENT_RUNTIME_AUTOSAVE_MAX_DEFER_MSEC := 6000
+const AUTOSAVE_RETRY_BASE_MSEC := 1000
+const AUTOSAVE_RETRY_MAX_MSEC := 30000
+const AUTOSAVE_TRANSIENT_RETRY_LIMIT := 5
+
+var app: FoundationMain
+var _web_blackjack_autosave_waited_frames := 0
+var autosave_warning_active := false
+var autosave_blocked_notice_shown := false
+
+
+func _init(scene: FoundationMain) -> void:
+	app = scene
+
+
+func save_run(status_text: String = "Autosaved.", force: bool = false) -> bool:
+	var readiness := prepare_run_save_request(status_text, force)
+	if readiness != OK:
+		return readiness == ERR_BUSY and not force
+	if not force:
+		queue_save(status_text, 1)
+		return true
+	mark_autosave_dirty()
+	return write_foundation_run_save(status_text, true)
+
+
+func prepare_run_save_request(status_text: String, force: bool) -> Error:
+	if app._crt_practice_active():
+		return ERR_UNAVAILABLE
+	if app.run_state == null:
+		return ERR_UNAVAILABLE
+	if app.run_state.is_terminal() and not app.run_ending.settle_terminal_meta_outcome(app.run_state):
+		return ERR_UNAVAILABLE
+	if app._is_meta_session():
+		return ERR_UNAVAILABLE
+	if app.dev_game_test_mode:
+		app.save_status_message = "Practice sessions are not autosaved."
+		return ERR_UNAVAILABLE
+	if app.current_game != null and not app.current_game.foundation_save_ready(app.run_state, app.run_state.current_environment):
+		mark_autosave_dirty()
+		app.save_status_message = FoundationMain.PlayerTextScript.support_message("Save waits for the live machine to settle.") if force else status_text
+		return ERR_BUSY
+	prepare_foundation_run_save()
+	if app.run_state.is_terminal() and not app.run_ending.settle_terminal_meta_outcome(app.run_state):
+		return ERR_UNAVAILABLE
+	return OK
+
+
+func prepare_foundation_run_save() -> void:
+	if app.current_game != null and app.run_state != null and not app.run_state.current_environment.is_empty():
+		var checkpoint_ui_state: Dictionary = {}
+		if app.current_game.checkpoint_surface_ui_state_for_save_requires_ui_state():
+			checkpoint_ui_state = app._current_game_surface_ui_state()
+		app.current_game.checkpoint_surface_ui_state_for_save(checkpoint_ui_state, app.run_state, app.run_state.current_environment)
+	if app.run_state != null:
+		app.run_state.surface_clock_checkpoint_msec = maxi(app.run_state.surface_clock_checkpoint_msec, app._current_game_surface_input_time_msec())
+	app.run_ending.evaluate_run_terminal_state()
+	if app.procedural_music_player != null:
+		app.run_state.remember_music_tempo_state(app.procedural_music_player.adaptive_tempo_save_state())
+		app.run_state.remember_music_choreography_state(app.procedural_music_player.music_choreography_save_state())
+
+
+func write_foundation_run_save(status_text: String = "Autosaved.", synchronous: bool = false) -> bool:
+	if app._crt_practice_active():
+		return false
+	if app.run_state == null:
+		return false
+	if app.save_service == null:
+		app.save_status_message = "Autosave unavailable."
+		return false
+	if app._room_publication_save_blocked():
+		if synchronous:
+			app.save_status_message = FoundationMain.PlayerTextScript.support_message("Room check pending; existing save retained.")
+		return false
+	if synchronous and app.save_service.async_save_in_flight():
+		var pending_error := app.save_service.wait_for_async_save()
+		if pending_error != OK:
+			app.save_service.last_async_failure_outcome = app.save_service.last_save_outcome.duplicate(true)
+			app.save_service.last_async_failure_outcome["drained_for"] = "foundation_explicit_save"
+			record_autosave_failure(pending_error, "async_wait_failed", app.autosave_inflight_generation)
+			app.autosave_inflight_generation = 0
+	var requested_generation := app.autosave_dirty_generation
+	var error := app.save_service.save_run(app.run_state, app.autosave_slot_id) if synchronous else app.save_service.begin_save_run(app.run_state, app.autosave_slot_id)
+	if error == OK:
+		var warning_cleared := synchronous and autosave_warning_active
+		if synchronous:
+			app.autosave_completed_generation = maxi(app.autosave_completed_generation, requested_generation)
+			app.autosave_inflight_generation = 0
+			app.autosave_loadable_available = true
+			clear_autosave_failure_state()
+		else:
+			app.autosave_inflight_generation = requested_generation
+		app.pending_autosave = app.autosave_dirty_generation > requested_generation
+		app.pending_autosave_status_text = "Autosaved."
+		app.pending_autosave_after_frame = Engine.get_process_frames() + 1 if app.pending_autosave else -1
+		if not app.pending_autosave:
+			app.pending_autosave_not_before_msec = 0
+			app.pending_autosave_first_queued_msec = 0
+		app.save_status_message = status_text if synchronous else "Autosave writing."
+		if app.save_status_label != null:
+			app.save_status_label.text = app.status_hud.save_status_text()
+		if warning_cleared:
+			_publish_autosave_warning_hud()
+		if app.current_screen == FoundationMain.SCREEN_START:
+			app.main_menu.refresh_start_screen()
+		return true
+	if error == ERR_BUSY:
+		record_autosave_failure(error, "save_service_busy", requested_generation)
+		return not synchronous
+	record_autosave_failure(error, "save_start_failed", requested_generation)
+	return false
+
+
+func flush_if_ready() -> void:
+	if app._crt_practice_active():
+		return
+	if app._desktop_manual_save_generation > 0:
+		_advance_desktop_manual_save()
+		return
+	if app._web_manual_save_pending or app._web_manual_save_reconciling:
+		return
+	if defer_web_blackjack_autosave_for_presentation(Engine.get_process_frames()):
+		return
+	poll_async_foundation_save()
+	if not app.pending_autosave:
+		return
+	if app._room_publication_save_blocked():
+		return
+	if app.autosave_retry_blocked:
+		return
+	if app.pending_autosave_after_frame >= 0 and Engine.get_process_frames() < app.pending_autosave_after_frame:
+		return
+	if _game_surface_autosave_blocked():
+		return
+	if app.pending_autosave_not_before_msec > 0 and Time.get_ticks_msec() < app.pending_autosave_not_before_msec:
+		return
+	write_foundation_run_save(app.pending_autosave_status_text)
+
+
+func note_web_blackjack_presentation_work() -> void:
+	if OS.has_feature("web") and OS.has_feature("nothreads") \
+			and app.current_screen == FoundationMain.SCREEN_GAME and app.current_game != null and app.current_game.get_id() == "blackjack":
+		app._web_blackjack_presentation_work_frame = Engine.get_process_frames()
+
+
+func defer_web_blackjack_autosave_for_presentation(frame: int) -> bool:
+	if app._web_blackjack_presentation_work_frame < 0 \
+			or frame > app._web_blackjack_presentation_work_frame + 1 \
+			or _web_blackjack_autosave_waited_frames >= WEB_BLACKJACK_AUTOSAVE_PRESENTATION_WAIT_FRAMES:
+		_web_blackjack_autosave_waited_frames = 0
+		return false
+	_web_blackjack_autosave_waited_frames += 1
+	return true
+
+
+func poll_async_foundation_save() -> void:
+	if app._crt_practice_active():
+		return
+	if app.save_service == null or not app.save_service.async_save_in_flight():
+		return
+	var result := app.save_service.poll_async_save()
+	if not bool(result.get("completed", false)):
+		return
+	var warning_cleared := false
+	if int(result.get("error", FAILED)) == OK:
+		warning_cleared = autosave_warning_active
+		app.autosave_completed_generation = maxi(app.autosave_completed_generation, app.autosave_inflight_generation)
+		app.autosave_inflight_generation = 0
+		app.autosave_loadable_available = true
+		clear_autosave_failure_state()
+		app.pending_autosave = app.autosave_dirty_generation > app.autosave_completed_generation
+		if app.pending_autosave:
+			app.pending_autosave_after_frame = Engine.get_process_frames() + 1
+		else:
+			app.save_status_message = "Autosaved."
+			app.pending_autosave_not_before_msec = 0
+			app.pending_autosave_first_queued_msec = 0
+	else:
+		var failed_generation := app.autosave_inflight_generation
+		var result_error: Error = int(result.get("error", FAILED))
+		app.autosave_inflight_generation = 0
+		if failed_generation == app.autosave_dirty_generation and app.run_ending.terminal_checkpoint_uses_web_phases():
+			app.run_state.narrative_flags.erase(FoundationMain.TERMINAL_RESUME_CHECKPOINT_FLAG)
+		record_autosave_failure(
+			result_error,
+			str(result.get("error_code", "async_save_failed")),
+			failed_generation
+		)
+	if app.save_status_label != null:
+		app.save_status_label.text = app.status_hud.save_status_text()
+
+	if warning_cleared:
+		_publish_autosave_warning_hud()
+
+
+func queue_environment_runtime_autosave() -> void:
+	queue_save(
+		"Autosaved.",
+		1,
+		ENVIRONMENT_RUNTIME_AUTOSAVE_DEBOUNCE_MSEC,
+		ENVIRONMENT_RUNTIME_AUTOSAVE_MAX_DEFER_MSEC
+	)
+
+
+func queue_save(status_text: String, defer_frames: int, debounce_override_msec: int = -1, max_defer_override_msec: int = -1) -> void:
+	if app._crt_practice_active():
+		return
+	var now_msec := Time.get_ticks_msec()
+	if not app.pending_autosave or app.pending_autosave_first_queued_msec <= 0:
+		app.pending_autosave_first_queued_msec = now_msec
+	mark_autosave_dirty()
+	app.pending_autosave = true
+	app.pending_autosave_status_text = status_text
+	app.pending_autosave_after_frame = maxi(app.pending_autosave_after_frame, Engine.get_process_frames() + maxi(0, defer_frames))
+	var debounce_msec := debounce_override_msec if debounce_override_msec >= 0 else AUTOSAVE_GAME_INTERACTION_DEBOUNCE_MSEC if app.current_screen == FoundationMain.SCREEN_GAME else AUTOSAVE_INTERACTION_DEBOUNCE_MSEC
+	var max_defer_msec := max_defer_override_msec if max_defer_override_msec >= 0 else AUTOSAVE_MAX_DEFER_MSEC
+	var max_deadline_msec := app.pending_autosave_first_queued_msec + max_defer_msec
+	app.pending_autosave_not_before_msec = mini(now_msec + debounce_msec, max_deadline_msec)
+	app.save_status_message = "Autosave pending."
+	if app.save_status_label != null:
+		app.save_status_label.text = app.status_hud.save_status_text()
+
+
+func mark_autosave_dirty() -> void:
+	app.autosave_dirty_generation += 1
+	if app.autosave_dirty_generation > app.autosave_failure_generation:
+		clear_autosave_failure_state(false)
+
+
+func record_autosave_failure(error: Error, error_code: String, failed_generation: int) -> void:
+	var warning_was_active := autosave_warning_active
+	autosave_warning_active = true
+	var generation := maxi(0, failed_generation)
+	if generation <= 0:
+		generation = app.autosave_dirty_generation
+	if generation != app.autosave_failure_generation:
+		app.autosave_failure_count = 0
+	app.autosave_failure_generation = generation
+	app.autosave_failure_count += 1
+	app.autosave_last_error = error
+	app.autosave_last_error_code = error_code
+	app.pending_autosave = true
+	var transient := _autosave_error_is_transient(error)
+	var newer_dirty_generation := app.autosave_dirty_generation > generation
+	if transient and app.autosave_failure_count <= AUTOSAVE_TRANSIENT_RETRY_LIMIT:
+		var delay_msec := _autosave_retry_delay_msec(app.autosave_failure_count)
+		app.autosave_retry_blocked = false
+		app.pending_autosave_after_frame = Engine.get_process_frames() + 1
+		app.pending_autosave_not_before_msec = Time.get_ticks_msec() + delay_msec
+		app.save_status_message = "Autosave retry scheduled in %.1f seconds." % (float(delay_msec) / 1000.0)
+	elif newer_dirty_generation:
+		app.autosave_retry_blocked = false
+		app.pending_autosave_after_frame = Engine.get_process_frames() + 1
+		app.save_status_message = "Earlier autosave failed. Newer changes remain queued."
+	else:
+		app.autosave_retry_blocked = true
+		app.pending_autosave_after_frame = -1
+		app.pending_autosave_not_before_msec = 0
+		app.save_status_message = "Autosave failed. Retry from Run Menu or after another action."
+
+	if app.autosave_retry_blocked and not autosave_blocked_notice_shown:
+		autosave_blocked_notice_shown = true
+		var notice_text := "Not saving - open Run Menu to retry."
+		app._show_message(notice_text)
+		if app.structured_hud != null:
+			app.structured_hud.show_save_warning_notice(notice_text)
+	if not warning_was_active:
+		_publish_autosave_warning_hud()
+
+
+func autosave_save_failed() -> bool:
+	return autosave_warning_active or app.autosave_retry_blocked or app.autosave_last_error != OK
+
+
+func _publish_autosave_warning_hud() -> void:
+	if app.structured_hud == null or app.run_state == null:
+		return
+	app.structured_hud.render_save_status(
+		app.FoundationHudViewModelScript.save_status_icon(autosave_save_failed(), app.status_hud.save_status_text()),
+		autosave_save_failed()
+	)
+
+
+func _autosave_error_is_transient(error: Error) -> bool:
+	return error == ERR_BUSY or error == ERR_TIMEOUT
+
+
+func _autosave_retry_delay_msec(failure_count: int) -> int:
+	var exponent := mini(maxi(0, failure_count - 1), 20)
+	return mini(AUTOSAVE_RETRY_BASE_MSEC * (1 << exponent), AUTOSAVE_RETRY_MAX_MSEC)
+
+
+func clear_autosave_failure_state(clear_warning: bool = true) -> void:
+	if clear_warning:
+		autosave_warning_active = false
+		autosave_blocked_notice_shown = false
+		if app.structured_hud != null:
+			app.structured_hud.hide_save_warning_notice()
+	app.autosave_failure_generation = 0
+	app.autosave_failure_count = 0
+	app.autosave_last_error = OK
+	app.autosave_last_error_code = ""
+	app.autosave_retry_blocked = false
+
+
+func _should_defer_autosave_for_game_surface() -> bool:
+	return app.current_screen == FoundationMain.SCREEN_GAME and app.current_game != null and not app._run_menu_is_visible()
+
+
+func _game_surface_autosave_blocked() -> bool:
+	if not _should_defer_autosave_for_game_surface():
+		return false
+	if app.game_surface_canvas == null:
+		return false
+	return app.game_surface_canvas.surface_transition_animation_active()
+
+
+func _advance_desktop_manual_save() -> void:
+	if Engine.get_process_frames() < app._desktop_manual_save_after_frame:
+		return
+	var error := advance_explicit_save_write(app._desktop_manual_save_generation)
+	if error != ERR_BUSY:
+		_finish_desktop_manual_save(error == OK)
+
+
+func advance_explicit_save_write(generation: int) -> Error:
+	poll_async_foundation_save()
+	if app.autosave_completed_generation >= generation:
+		return OK
+	if app.autosave_failure_generation >= generation:
+		return FAILED
+	if app.save_service != null and app.save_service.async_save_in_flight():
+		return ERR_BUSY
+	if app._room_publication_save_blocked():
+		app.save_status_message = FoundationMain.PlayerTextScript.support_message("Room check pending; existing save retained.")
+		return ERR_UNAVAILABLE
+	return ERR_BUSY if write_foundation_run_save() else FAILED
+
+
+func _finish_desktop_manual_save(saved: bool) -> void:
+	app._desktop_manual_save_generation = 0
+	app._desktop_manual_save_after_frame = 0
+	if saved:
+		app.save_status_message = "Saved to Resume Slot."
+		app.input_policy.clear_input_guard_modal_state()
+		app._refresh()
+	else:
+		show_manual_save_failure()
+	if app._exit_after_desktop_manual_save:
+		app._exit_after_desktop_manual_save = false
+		app.exit_game.call_deferred()
+
+
+func show_manual_save_failure() -> void:
+	app._manual_save_error = "Not saved. " + app.save_status_message
+	if app.current_game != null and not app.current_game.foundation_save_ready(app.run_state, app.run_state.current_environment):
+		app._manual_save_error = "Not saved. Resume, then Leave the machine and save from the floor."
+	app._show_message(app.save_status_message)
+	app._refresh()
+
+
+func cancel_web_manual_save_wait() -> void:
+	if app._web_manual_save_pending and not app._web_manual_save_writing and app._web_save_durability_bridge != null:
+		app._web_save_durability_bridge.cancel()
+
+
+func save_foundation_run_before_leaving(status_text: String) -> bool:
+	if app._player_map_travel_staged:
+		return false
+	app.travel_arrival.finish_player_map_travel(true)
+	app._drain_rourke_resolution()
+	if not app.run_ending.settle_terminal_meta_before_replacement():
+		return false
+	if app.run_state == null or app._is_meta_session() or app.dev_game_test_mode:
+		return true
+	if app._room_recovery_active_for_current_room():
+		app.pending_autosave = false
+		app.pending_autosave_after_frame = -1
+		return true
+	if app.run_state.is_tutorial_run() and app.run_state.is_terminal():
+		return app.main_menu.complete_tutorial_profile() and app.main_menu.clear_tutorial_resume_slot()
+	app._invalidate_deferred_embedded_action_refresh()
+	var settling_game := app.current_game
+	var was_settling := app.game_exit_settle_active
+	app._set_game_exit_settle_active(false)
+	app._checkpoint_current_game_surface_ui_state()
+	if app.current_game != null and not app.current_game.foundation_save_ready(app.run_state, app.run_state.current_environment):
+		app.current_game.checkpoint_surface_ui_state({}, app.run_state, app.run_state.current_environment)
+	if was_settling and settling_game != null:
+		settling_game.cancel_chunked_exit_settle()
+	if save_run(status_text, true):
+		return true
+	app._show_message("Could not save the run. Your run is still open; choose Save to retry.")
+	app._refresh()
+	return false

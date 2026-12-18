@@ -354,7 +354,7 @@ func _on_home_type_selected(index: int) -> void:
 	app.selected_home_type_id = normalize_home_type_id(selected_id)
 	if app.user_settings != null:
 		app.user_settings.selected_home_type_id = app.selected_home_type_id
-		app._persist_or_warn(app.user_settings, "Home selection")
+		app.meta_items.persist_or_warn(app.user_settings, "Home selection")
 	_refresh_home_type_controls()
 
 
@@ -481,7 +481,7 @@ func _content_group_challenge_for_seed(seed_text: String) -> Dictionary:
 
 
 func new_run_challenge_for_seed(seed_text: String) -> Dictionary:
-	app._ensure_full_content_library_loaded()
+	app.run_start.ensure_full_content_library_loaded()
 	_ensure_menu_content_groups_initialized()
 	var config: Dictionary
 	if _challenge_pack_loaded() and not app.selected_challenge_id.is_empty():

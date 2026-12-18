@@ -83,7 +83,7 @@ func current_screen_snapshot() -> Dictionary:
 		"has_game": app.current_game != null,
 		"run_menu_visible": app._run_menu_is_visible(),
 		"run_menu": app.status_hud.current_run_menu_snapshot(),
-		"run_journal_visible": app._run_journal_popup_is_visible(),
+		"run_journal_visible": app.inventory_ui.run_journal_popup_is_visible(),
 		"talk_dock": current_talk_dock_snapshot(),
 		"item_found_popup": current_item_found_popup_snapshot(),
 		"coach": app.current_coach_snapshot(),
@@ -104,7 +104,7 @@ func current_screen_snapshot() -> Dictionary:
 		"world_map_detail_badge_count": map_detail_badges.size() if app.world_map_badge_slot != null and app.world_map_badge_slot.visible else 0,
 		"world_map_detail_badges": map_detail_badges,
 		"world_map_confirm_enabled": app.world_map_confirm_button != null and not app.world_map_confirm_button.disabled,
-		"world_map": app._world_map_snapshot() if app.run_state != null else {},
+		"world_map": app.city_travel.world_map_snapshot() if app.run_state != null else {},
 		"conclusion_animation": app.current_conclusion_animation_snapshot(),
 		"accessibility": current_accessibility_snapshot(),
 		"scenario_layout_audit": FoundationMain.JsonCoerceScript._copy_dict(environment.get("scenario_layout_audit", {})),
@@ -224,8 +224,8 @@ func current_item_found_popup_snapshot() -> Dictionary:
 
 
 func current_environment_result_feedback_snapshot() -> Dictionary:
-	app._refresh_environment_result_feedback()
-	var snapshot := app._environment_result_feedback_view()
+	app.report_view.refresh_environment_result_feedback()
+	var snapshot := app.report_view.environment_result_feedback_view()
 	if app.environment_result_panel != null:
 		snapshot["visible"] = app.environment_result_panel.visible
 		if app.environment_result_panel.visible:
@@ -258,9 +258,9 @@ func current_run_inventory_snapshot() -> Dictionary:
 			"merchant_available": false,
 			"shop_description": "",
 		}
-	var popup_model := app._run_inventory_popup_model(app.run_inventory_popup_mode, app.run_inventory_context_container_id)
+	var popup_model := app.inventory_ui.run_inventory_popup_model(app.run_inventory_popup_mode, app.run_inventory_context_container_id)
 	var popup_items: Array = popup_model.get("items", []) if typeof(popup_model.get("items", [])) == TYPE_ARRAY else []
-	var selected_item := app._selected_inventory_popup_item(popup_items)
+	var selected_item := app.inventory_ui.selected_inventory_popup_item(popup_items)
 	var snapshot := {
 		"available": true,
 		"loading": false,
@@ -279,9 +279,9 @@ func current_run_inventory_snapshot() -> Dictionary:
 		"shop_description": app._shop_description() if app.run_state != null else "",
 	}
 	if app._run_inventory_popup_is_visible():
-		app._position_run_inventory_popup()
+		app.inventory_ui.position_run_inventory_popup()
 		snapshot["anchor"] = "screen_center"
-		snapshot["interaction_kind"] = app._run_inventory_interaction_kind(app.run_inventory_popup_mode)
+		snapshot["interaction_kind"] = app.inventory_ui.run_inventory_interaction_kind(app.run_inventory_popup_mode)
 		if app.run_inventory_screen != null:
 			var layout_rects: Dictionary = app.run_inventory_screen.layout_rects()
 			snapshot["spatial"] = FoundationMain.JsonCoerceScript._copy_dict(layout_rects.get("spatial", {}))

@@ -23,12 +23,12 @@ func sync_coach_panel_for_talk_dock() -> void:
 		and not talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry)
 	app.coach_overlay.set_panel_suppressed(natural_conversation_active \
 		or app._tutorial_talk_suspended_by_modal() \
-		or app._run_journal_popup_is_visible() \
+		or app.inventory_ui.run_journal_popup_is_visible() \
 		or app.input_policy.blocking_decision_popup_is_visible())
 	if app.talk_dock != null and app.talk_dock.visible and app.talk_dock.conversation_active \
 			and talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry) \
 			and not app._tutorial_talk_suspended_by_modal() \
-			and not app._run_journal_popup_is_visible() \
+			and not app.inventory_ui.run_journal_popup_is_visible() \
 			and not app.input_policy.blocking_decision_popup_is_visible():
 		app.talk_dock.move_to_front()
 
@@ -48,7 +48,7 @@ func apply_talk_dock_environment_reserve() -> void:
 			app.interactable_object_view_cache_valid = false
 	if app.world_map_overlay_controller != null:
 		if app.input_policy.world_map_overlay_is_visible():
-			app._position_world_map_detail_popup(app._world_map_snapshot())
+			app.city_travel.position_world_map_detail_popup(app.city_travel.world_map_snapshot())
 			sync_coach_world_map_anchor_geometry(false)
 
 
@@ -120,7 +120,7 @@ func on_reset_coach_tips_requested() -> void:
 	if app.profile_inventory == null:
 		return
 	app.profile_inventory.reset_tips()
-	app._persist_or_warn(app.profile_inventory, "Coach tips")
+	app.meta_items.persist_or_warn(app.profile_inventory, "Coach tips")
 	if app.coach_overlay != null:
 		app.coach_overlay.reset_seen()
 
@@ -132,7 +132,7 @@ func on_coach_lesson_seen(lesson_id: String) -> void:
 		return
 	if app.profile_inventory == null or not app.profile_inventory.mark_tip_seen(lesson_id):
 		return
-	app._persist_or_warn(app.profile_inventory, "Coach progress")
+	app.meta_items.persist_or_warn(app.profile_inventory, "Coach progress")
 
 
 func on_coach_lesson_completed(lesson_id: String) -> void:
@@ -497,7 +497,7 @@ func sync_coach_focus_visibility() -> void:
 	if app.coach_overlay == null:
 		return
 	var enabled := true
-	if app.travel_presentation_active or app._run_menu_is_visible() or (app.settings_overlay != null and app.settings_overlay.visible) or app._run_inventory_popup_is_visible() or app._run_journal_popup_is_visible() or app._event_choice_popup_is_visible():
+	if app.travel_presentation_active or app._run_menu_is_visible() or (app.settings_overlay != null and app.settings_overlay.visible) or app._run_inventory_popup_is_visible() or app.inventory_ui.run_journal_popup_is_visible() or app._event_choice_popup_is_visible():
 		enabled = false
 	elif app.input_policy.world_map_overlay_is_visible():
 		var anchor_kind: String = app.coach_overlay.active_anchor_kind()
@@ -509,7 +509,7 @@ func sync_coach_focus_visibility() -> void:
 
 func clear_run_guidance_for_start_screen() -> void:
 	if not app.world_route_cache_map.is_empty():
-		app._invalidate_travel_view_cache()
+		app.city_travel.invalidate_travel_view_cache()
 	if app.coach_overlay != null:
 		app.coach_overlay.suspend()
 	if app.talk_dock != null:
@@ -584,7 +584,7 @@ func sync_talk_dock_coach_avoid_rect() -> void:
 	if app.input_policy.world_map_overlay_is_visible() and app.world_map_overlay_controller != null:
 		var map_focus_id := app.selected_world_map_node_id.strip_edges()
 		if map_focus_id.is_empty():
-			var map_snapshot := app._world_map_snapshot()
+			var map_snapshot := app.city_travel.world_map_snapshot()
 			var enabled_ids: Array = map_snapshot.get("travel_enabled_node_ids", []) if typeof(map_snapshot.get("travel_enabled_node_ids", [])) == TYPE_ARRAY else []
 			for node_value in map_snapshot.get("nodes", []):
 				if typeof(node_value) != TYPE_DICTIONARY:
