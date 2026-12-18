@@ -4,9 +4,7 @@
 
 - [ ] Keep roulette at a steady pace, add varied pocket skips and let the player nudge the ball once during landing.
 
-- [x] Smooth out Apartment TV and lamp transitions on the web without repainting the whole room.
-
-- [x] Keep Dive Bar bottle spray behind the counter and add distinct shatter and prize collection sounds.
+- [x] Draw Dive Bar bottle spray in front of the lower bottle shelf and behind the main counter. Add distinct shatter and prize collection sounds.
 
 - [x] Smooth the roulette launch, close-up and return to payout while keeping the enlarged wheel and fixed bets.
 
@@ -386,6 +384,9 @@ it into Now.
 - [ ] Playtest [the encounter presentation](docs/design/grand_casino_endgame_design.md#encounter-presentation) with a first-time player on a narrow touch screen and with reduced motion and muted audio.
 
 ## Later
+
+- Shorten the pause after Skip Tutorial while a new Apartment run loads on the web.
+- Clear the browser console error when the Crystal Ball changes its tip and plays the chirp.
 
 - [x] Crystal Ball as a very rare end-game drop. Linda has a seeded 1-in-1,000 chance to award a replacement with Silver.
 
