@@ -143,7 +143,7 @@
       "event_classes": {
         "roulette_chip_select": "roulette_chip_select", "roulette_chip_place": "roulette_chip_place",
         "roulette_chip_lift": "roulette_chip_lift", "roulette_chip_stack": "roulette_chip_stack",
-        "roulette_chip_sweep": "roulette_felt_sweep", "roulette_spin": "roulette_dolly_tap",
+        "roulette_chip_sweep": "roulette_chip_sweep", "roulette_spin": "roulette_dolly_tap",
         "roulette_read_wheel": "roulette_ball_rim_tick", "wheel": "roulette_ball_loop", "ball": "roulette_ball_roll",
         "dolly": "roulette_dolly_tap", "clear": "roulette_felt_sweep", "payout": "roulette_payout",
         "launch": "roulette_rotor_launch", "drop": "roulette_ball_drop", "diamond": "roulette_ball_scatter",

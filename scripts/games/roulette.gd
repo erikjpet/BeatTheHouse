@@ -442,7 +442,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			"action_cues": {
 				"roulette_chip": "roulette_chip_select",
 				"roulette_patron_focus": "roulette_chip_select",
-				"roulette_clear": "roulette_chip_sweep",
+				"roulette_clear": "clear",
 				"roulette_remove": "roulette_chip_lift",
 				"roulette_undo": "roulette_chip_lift",
 				"roulette_rebet": "roulette_chip_stack",
