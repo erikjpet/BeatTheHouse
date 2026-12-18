@@ -394,6 +394,74 @@ static func configure_portrait_hud_button(button: BaseButton, enabled: bool) -> 
 	button.mouse_filter = Control.MOUSE_FILTER_PASS if enabled else int(button.get_meta("bth31_hud_mouse_filter"))
 
 
+static func ensure_run_ui_built(host: Variant) -> bool:
+	if not host.run_ui_built and host.screen_stack_root == null:
+		host.script_loader.record_build_failure("screen_stack_root", "the run interface root")
+		present_run_ui_unavailable(host)
+		return false
+	while not host.run_ui_built:
+		if not build_next_run_ui_stage(host):
+			return false
+	return true
+
+
+static func present_run_ui_unavailable(host: Variant) -> void:
+	if host.start_status_label != null:
+		host.start_status_label.text = host.RUN_UI_UNAVAILABLE_MESSAGE
+	for button in [host.new_run_button, host.continue_button, host.daily_run_button, host.replay_tutorial_button, host.run_config_start_button]:
+		if button is Button:
+			button.disabled = true
+			button.tooltip_text = host.RUN_UI_UNAVAILABLE_MESSAGE
+
+
+static func build_next_run_ui_stage(host: Variant) -> bool:
+	if not host.run_ui_build_failure_reason.is_empty() or not host.script_loader.ensure_run_ui_stage_scripts(host.run_ui_build_stage):
+		present_run_ui_unavailable(host)
+		return false
+	match host.run_ui_build_stage:
+		0:
+			host.run_screen = Control.new()
+			host.run_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+			host.run_screen.clip_contents = true
+			host.run_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			host.run_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			host.run_screen.visible = false
+			host.screen_stack_root.add_child(host.run_screen)
+			build_run_screen(host)
+		1:
+			host.scene_overlays.build_talk_dock()
+		2:
+			host.scene_overlays.build_run_menu_overlay()
+		3:
+			host.settings.build_settings_overlay(host.room_workshop.on_settings_environment_library_requested, host._on_settings_booster_box_requested)
+		4:
+			host.scene_overlays.build_event_choice_popup_overlay()
+		5:
+			host.scene_overlays.build_conclusion_animation_overlay()
+		6:
+			host.inventory_ui.build_run_inventory_overlay()
+		7:
+			host.meta_items.build_meta_item_interaction_overlay()
+		8:
+			host.inventory_ui.build_run_journal_overlay()
+		9:
+			host.travel_transition.build_travel_transition_overlay()
+		10:
+			host.scene_overlays.build_world_map_overlay()
+		11:
+			host.scene_overlays.build_item_found_popup()
+		12:
+			host.inventory_ui.build_crystal_ball_reveal()
+			host.scene_overlays.build_coach_overlay()
+		_:
+			host.run_ui_built = true
+			host.run_ui_build_in_progress = false
+			host.scene_overlays.apply_accessibility()
+			return true
+	host.run_ui_build_stage += 1
+	return true
+
+
 static func build_run_screen(host: Variant) -> void:
 	host.run_hud_panel = host._panel(VisualStyle.DARK_2, VisualStyle.CYAN_2)
 	host.run_hud_panel.clip_contents = true
@@ -654,3 +722,9 @@ static func build_run_screen(host: Variant) -> void:
 	host.consequence_cards_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.consequence_cards_scroll.add_child(host.consequence_cards_list)
 	host._apply_run_screen_layout()
+
+	host.heat_gain_feedback_overlay = host.HeatGainFeedbackOverlayScript.new()
+	host.heat_gain_feedback_overlay.name = "HeatGainFeedbackOverlay"
+	host.heat_gain_feedback_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.heat_gain_feedback_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	host.run_screen.add_child(host.heat_gain_feedback_overlay)

@@ -13,7 +13,7 @@ func _init(scene: FoundationMain) -> void:
 
 
 func begin_foundation_run(seed_text: String, challenge_config: Dictionary, include_meta_home_modifiers: bool, player_request: bool, finished: Callable = Callable(), real_run_preset: String = "") -> bool:
-	if app._player_start_room_thread != null or app._player_start_presentation_stage >= 0 or not app.script_loader.ensure_run_ui_built() or not app.run_ending.settle_terminal_meta_before_replacement(true):
+	if app._player_start_room_thread != null or app._player_start_presentation_stage >= 0 or not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app) or not app.run_ending.settle_terminal_meta_before_replacement(true):
 		return false
 	if app.library == null:
 		initialize_foundation()
@@ -459,7 +459,7 @@ func queue_player_start(action: Callable) -> void:
 func advance_player_start() -> void:
 	if not app.run_ui_build_failure_reason.is_empty():
 		app._pending_player_start = Callable()
-		app.script_loader.present_run_ui_unavailable()
+		FoundationMain.FoundationScreenBuilderScript.present_run_ui_unavailable(app)
 		return
 	if not app.run_ui_built or Engine.get_process_frames() < _player_start_request_frame + 2 \
 			or (_player_start_content_thread != null and _player_start_content_thread.is_alive()) \

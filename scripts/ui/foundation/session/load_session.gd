@@ -17,7 +17,7 @@ func load_foundation_run_from_slot(return_to_start_on_missing: bool, player_requ
 	if app.run_state != null and app.run_state.is_terminal() and not app.run_ending.settle_terminal_meta_outcome(app.run_state):
 		app._show_message(app.save_status_message)
 		return false
-	if not app.script_loader.ensure_run_ui_built():
+	if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
 		return false
 	if app.save_service == null:
 		app.save_status_message = "Save service unavailable."

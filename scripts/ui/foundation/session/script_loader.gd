@@ -180,21 +180,6 @@ func consume_run_ui_script_prewarm_result(script_path: String) -> Variant:
 	return loaded_resource
 
 
-func ensure_run_ui_built() -> bool:
-	if app.run_ui_built:
-		return true
-	if not app.run_ui_build_failure_reason.is_empty():
-		present_run_ui_unavailable()
-		return false
-	if app.screen_stack_root == null:
-		_fail_run_ui_build("screen_stack_root", "the run interface root")
-		return false
-	while not app.run_ui_built:
-		if not build_next_run_ui_stage():
-			return false
-	return true
-
-
 func request_run_ui_script_prewarm() -> void:
 	if OS.has_feature("web"):
 		return
@@ -259,11 +244,11 @@ func ensure_run_ui_stage_scripts(stage_index: int) -> bool:
 			continue
 		var script_path := _run_ui_script_path(field_name)
 		if script_path.is_empty():
-			_fail_run_ui_build(field_name, "an unregistered script path")
+			record_build_failure(field_name, "an unregistered script path")
 			return false
 		var loaded_script: Variant = consume_run_ui_script_prewarm_result(script_path)
 		if not (loaded_script is Script):
-			_fail_run_ui_build(field_name, script_path)
+			record_build_failure(field_name, script_path)
 			return false
 		staged_scripts[field_name] = loaded_script
 	for field_name_value in staged_scripts.keys():
@@ -271,68 +256,8 @@ func ensure_run_ui_stage_scripts(stage_index: int) -> bool:
 	return true
 
 
-func _fail_run_ui_build(field_name: String, script_path: String) -> void:
+func record_build_failure(field_name: String, script_path: String) -> void:
 	if app.run_ui_build_failure_reason.is_empty():
 		app.run_ui_build_failure_reason = "Could not load %s from %s." % [field_name, script_path]
 		push_error("Run UI build stopped: %s" % app.run_ui_build_failure_reason)
 	app.run_ui_build_in_progress = false
-	present_run_ui_unavailable()
-
-
-func present_run_ui_unavailable() -> void:
-	if app.start_status_label != null:
-		app.start_status_label.text = FoundationMain.RUN_UI_UNAVAILABLE_MESSAGE
-	for button in [app.new_run_button, app.continue_button, app.daily_run_button, app.replay_tutorial_button, app.run_config_start_button]:
-		if button is Button:
-			button.disabled = true
-			button.tooltip_text = FoundationMain.RUN_UI_UNAVAILABLE_MESSAGE
-
-
-func build_next_run_ui_stage() -> bool:
-	if not app.run_ui_build_failure_reason.is_empty():
-		present_run_ui_unavailable()
-		return false
-	if not ensure_run_ui_stage_scripts(app.run_ui_build_stage):
-		return false
-	match app.run_ui_build_stage:
-		0:
-			app.run_screen = Control.new()
-			app.run_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
-			app.run_screen.clip_contents = true
-			app.run_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			app.run_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			app.run_screen.visible = false
-			app.screen_stack_root.add_child(app.run_screen)
-			app._build_run_screen()
-		1:
-			app.scene_overlays.build_talk_dock()
-		2:
-			app.scene_overlays.build_run_menu_overlay()
-		3:
-			app.settings.build_settings_overlay()
-		4:
-			app.scene_overlays.build_event_choice_popup_overlay()
-		5:
-			app.scene_overlays.build_conclusion_animation_overlay()
-		6:
-			app.inventory_ui.build_run_inventory_overlay()
-		7:
-			app.meta_items.build_meta_item_interaction_overlay()
-		8:
-			app.inventory_ui.build_run_journal_overlay()
-		9:
-			app.travel_transition.build_travel_transition_overlay()
-		10:
-			app.scene_overlays.build_world_map_overlay()
-		11:
-			app.scene_overlays.build_item_found_popup()
-		12:
-			app.inventory_ui.build_crystal_ball_reveal()
-			app.scene_overlays.build_coach_overlay()
-		_:
-			app.run_ui_built = true
-			app.run_ui_build_in_progress = false
-			app.scene_overlays.apply_accessibility()
-			return true
-	app.run_ui_build_stage += 1
-	return true
