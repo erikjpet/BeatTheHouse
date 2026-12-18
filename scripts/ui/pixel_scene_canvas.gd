@@ -422,8 +422,7 @@ func set_developer_slot_family_visible(family: String, visible: bool) -> void:
 func set_developer_slot_show_empty_capacity(visible: bool) -> void:
 	_slot_model.slot_show_empty_capacity = visible
 	_slot_model.invalidate_derived_caches()
-	if _panel.slot_show_empty_button != null:
-		_panel.slot_show_empty_button.set_pressed_no_signal(visible)
+	_panel.sync_slot_filters()
 	_placement.prune_hidden_slot_selection()
 	_panel.refresh()
 	queue_redraw()
@@ -432,8 +431,7 @@ func set_developer_slot_show_empty_capacity(visible: bool) -> void:
 func set_developer_slot_show_runtime_reserves(visible: bool) -> void:
 	_slot_model.slot_show_runtime_reserves = visible
 	_slot_model.invalidate_derived_caches()
-	if _panel.slot_show_reserves_button != null:
-		_panel.slot_show_reserves_button.set_pressed_no_signal(visible)
+	_panel.sync_slot_filters()
 	_placement.prune_hidden_slot_selection()
 	_panel.refresh()
 	queue_redraw()
@@ -449,20 +447,13 @@ func set_developer_slot_edit_shared_in_scenario(enabled: bool) -> void:
 		_placement.finish_slot_placement_edit()
 	_slot_model.slot_edit_shared_in_scenario = enabled
 	_slot_model.invalidate_derived_caches()
-	if _panel.slot_edit_shared_button != null:
-		_panel.slot_edit_shared_button.set_pressed_no_signal(enabled)
+	_panel.sync_slot_filters()
 	_panel.refresh()
 	queue_redraw()
 
 
 func clear_developer_placement_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
-	_placement.placement_dragging = false
-	_placement.drag_redraw_pending = false
-	_placement.placement_original_rect = Rect2()
-	_placement.placement_pending_rect = Rect2()
-	_placement.placement_valid = false
-	_placement.placement_surface_id = ""
-	_placement.placement_overlap_ids.clear()
+	_placement.clear_preview()
 	if refresh_panel:
 		_panel.refresh()
 	if redraw:
@@ -470,14 +461,7 @@ func clear_developer_placement_preview(refresh_panel: bool = true, redraw: bool 
 
 
 func clear_developer_slot_placement_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
-	_placement.slot_dragging = false
-	_placement.drag_redraw_pending = false
-	_placement.slot_drag_offset = Vector2.ZERO
-	_placement.slot_original_rect = Rect2()
-	_slot_model.slot_pending_rect = Rect2()
-	_placement.slot_pending_position = Vector2.ZERO
-	_placement.slot_valid = false
-	_placement.slot_overlap_ids.clear()
+	_placement.clear_slot_preview()
 	if refresh_panel:
 		_panel.refresh()
 	if redraw:
@@ -757,9 +741,9 @@ func debug_soak_snapshot() -> Dictionary:
 		"draw_text_width_cache_size": draw_text_width_cache.size(),
 		"fit_draw_text_cache_size": fit_draw_text_cache.size(),
 		"object_animation_phase_cache_size": object_animation_phase_cache.size(),
-		"character_idle_profile_cache_size": _actors.character_idle_profile_cache.size(),
-		"slot_prop_static_layer_cache_size": _games.slot_prop_static_layer_cache.size(),
-		"slot_prop_preview_layer_cache_size": _games.slot_prop_preview_layer_cache.size(),
+		"character_idle_profile_cache_size": _actors.profile_count(),
+		"slot_prop_static_layer_cache_size": _games.static_layer_count(),
+		"slot_prop_preview_layer_cache_size": _games.preview_layer_count(),
 		"slot_prop_preview_layer_rebuild_count": _games.slot_prop_preview_layer_rebuild_count,
 		"actor_route_started_at_cache_size": actor_route_started_at_cache.size(),
 		"actor_route_time": actor_route_time,
@@ -768,7 +752,7 @@ func debug_soak_snapshot() -> Dictionary:
 		"scene_object_cache_rebuild_count": scene_object_cache_rebuild_count,
 		"developer_slot_cache_rebuild_count": _slot_model.slot_cache_rebuild_count,
 		"developer_placement_panel_update_count": _panel.panel_update_count,
-		"developer_slot_overlay_cache_rebuild_count": _placement.slot_overlay_cache_rebuild_count,
+		"developer_slot_overlay_cache_rebuild_count": _slot_model.slot_overlay_cache_rebuild_count,
 		"developer_slot_overlap_audit_count": _slot_model.slot_overlap_audit_count,
 		"object_label_layout_rebuild_count": object_label_layout_rebuild_count,
 		"environment_snapshot_render_generation": environment_snapshot_render_generation,
@@ -786,7 +770,7 @@ func reset_performance_counters() -> void:
 	scene_object_cache_rebuild_count = 0
 	_slot_model.slot_cache_rebuild_count = 0
 	_panel.panel_update_count = 0
-	_placement.slot_overlay_cache_rebuild_count = 0
+	_slot_model.slot_overlay_cache_rebuild_count = 0
 	_slot_model.slot_overlap_audit_count = 0
 	object_label_layout_rebuild_count = 0
 	_games.slot_prop_preview_layer_rebuild_count = 0
@@ -831,11 +815,7 @@ func set_selected_object(object_id: String, snap_to_target: bool = true) -> void
 		_set_hovered_object("")
 	if selected_object_id != object_id:
 		selected_object_id = object_id
-		_info.action_index = 0
-		_info.badge_hit_entries.clear()
-		_info.badge_hover_text = ""
-		_info.reveal_elapsed = 0.0 if not reduce_motion and not object_id.is_empty() else ObjectInfoCard.REVEAL_SECONDS
-		info_card_animating = _info.reveal_elapsed < ObjectInfoCard.REVEAL_SECONDS
+		_info.selection_changed()
 		_invalidate_camera_target()
 	_update_object_label_accessibility()
 	_update_camera_target_if_needed()
@@ -1112,10 +1092,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			return
 	if event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down"):
-		var entries := _info.action_entries_from_info(_selected_object_info())
-		if not entries.is_empty():
-			var direction := -1 if event.is_action_pressed("ui_up") else 1
-			_info.action_index = posmod(_info.action_index + direction, entries.size())
+		if _info.cycle_action(-1 if event.is_action_pressed("ui_up") else 1):
 			accept_event()
 			queue_redraw()
 			return
@@ -1128,18 +1105,11 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
-		var badge_tooltip := _info.badge_tooltip_at_local_position(motion.position)
-		if not badge_tooltip.is_empty():
-			tooltip_text = ""
-			_info.badge_hover_text = badge_tooltip
-			_info.badge_hover_local_position = motion.position
+		if _info.hover_badge(motion.position):
 			_set_hovered_object(selected_object_id)
 			mouse_default_cursor_shape = Control.CURSOR_ARROW
 			queue_redraw()
 			return
-		if not _info.badge_hover_text.is_empty():
-			_info.badge_hover_text = ""
-			queue_redraw()
 		if _info.action_button_at_local_position(motion.position):
 			_set_hovered_object(selected_object_id)
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -1663,7 +1633,7 @@ func _draw_room_margins(room_rect: Rect2) -> void:
 
 
 func _draw() -> void:
-	_info.badge_hit_entries = []
+	_info.begin_frame()
 	if opaque_cover_active or (city_map_backing_only and not _developer_placement_mode_active()):
 		# Reuse static layers while the room clock runs.
 		draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
@@ -2198,8 +2168,7 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 	var same_visit := visit == room_guide_visit
 	room_guide_visit = visit
 	if not same_visit:
-		_info.last_drawn_card = {}
-		_info.closing_card = {}
+		_info.clear_draw_history()
 		room_caption_opacity.clear()
 		room_focus_strength.clear()
 		room_unlock_time.clear()
@@ -2618,16 +2587,7 @@ func _rebuild_scene_object_cache() -> void:
 	_rebuild_object_label_rect_cache(active_scene_objects_cache)
 	scene_objects_by_id_cache = {}
 	scene_has_live_actor_routes = false
-	_slot_model.slot_occupants_by_id_cache = {}
-	_slot_model.required_slot_ids_cache = {}
-	for row_value in _slot_model.manifest_rows():
-		if typeof(row_value) != TYPE_DICTIONARY:
-			continue
-		var row := row_value as Dictionary
-		var required_slot_id := str(row.get("exact_slot_id", "")).strip_edges()
-		if not required_slot_id.is_empty() and bool(row.get("active", true)) \
-				and bool(row.get("physical", true)) and bool(row.get("required", false)):
-			_slot_model.required_slot_ids_cache[required_slot_id] = true
+	_slot_model.begin_occupancy()
 	for object_value in active_scene_objects_cache:
 		if typeof(object_value) != TYPE_DICTIONARY:
 			continue
@@ -2644,14 +2604,7 @@ func _rebuild_scene_object_cache() -> void:
 			object_data["opportunity_key"] = guide.key
 			object_data["opportunity_hint"] = guide.opportunity_hint
 			scene_objects_by_id_cache[object_id] = object_data
-		var slot_id := str(object_data.get("slot_id", "")).strip_edges()
-		if not slot_id.is_empty():
-			var occupants_value: Variant = _slot_model.slot_occupants_by_id_cache.get(slot_id, [])
-			var occupants: Array = occupants_value as Array if typeof(occupants_value) == TYPE_ARRAY else []
-			occupants.append(object_data)
-			_slot_model.slot_occupants_by_id_cache[slot_id] = occupants
-			if bool(object_data.get("manifest_required", false)):
-				_slot_model.required_slot_ids_cache[slot_id] = true
+		_slot_model.record_occupant(object_data)
 		var route_stage_value: Variant = object_data.get("actor_route_stage", {})
 		var route_points_value: Variant = object_data.get("actor_route_points", [])
 		if typeof(route_stage_value) == TYPE_DICTIONARY and not (route_stage_value as Dictionary).is_empty() \

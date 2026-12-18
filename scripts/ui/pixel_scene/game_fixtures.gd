@@ -11,13 +11,21 @@ const SLOT_PROP_STATIC_LAYER_CACHE_LIMIT := 64
 const SLOT_PROP_PREVIEW_LAYER_CACHE_LIMIT := 64
 
 var canvas: PixelSceneCanvas
-var slot_prop_static_layer_cache: Dictionary = {}
-var slot_prop_preview_layer_cache: Dictionary = {}
+var _slot_prop_static_layer_cache: Dictionary = {}
+var _slot_prop_preview_layer_cache: Dictionary = {}
 var slot_prop_preview_layer_rebuild_count := 0
 
 
 func _init(target: PixelSceneCanvas) -> void:
 	canvas = target
+
+
+func preview_layer_count() -> int:
+	return _slot_prop_preview_layer_cache.size()
+
+
+func static_layer_count() -> int:
+	return _slot_prop_static_layer_cache.size()
 
 
 func draw(rect: Rect2, object_data: Dictionary, selected: bool) -> void:
@@ -248,7 +256,7 @@ func slot_frame_rect(rect: Rect2) -> Rect2:
 func slot_static_layer(rect: Rect2, object_data: Dictionary, fallback_accent: Color) -> Dictionary:
 	var object_id := str(object_data.get("id", object_data.get("label", "generated_machine")))
 	var visual := slot_visual_state(object_data)
-	var cached_value: Variant = slot_prop_static_layer_cache.get(object_id, {})
+	var cached_value: Variant = _slot_prop_static_layer_cache.get(object_id, {})
 	if typeof(cached_value) == TYPE_DICTIONARY:
 		var retained := cached_value as Dictionary
 		if is_same(retained.get("visual_ref", {}), visual) \
@@ -309,16 +317,16 @@ func slot_static_layer(rect: Rect2, object_data: Dictionary, fallback_accent: Co
 		"feature_strip": feature_strip,
 		"light_count": maxi(3, int(safe.size.x / 16.0)),
 	}
-	if slot_prop_static_layer_cache.size() >= SLOT_PROP_STATIC_LAYER_CACHE_LIMIT and not slot_prop_static_layer_cache.has(object_id):
-		slot_prop_static_layer_cache.erase(slot_prop_static_layer_cache.keys()[0])
-	slot_prop_static_layer_cache[object_id] = layer
+	if _slot_prop_static_layer_cache.size() >= SLOT_PROP_STATIC_LAYER_CACHE_LIMIT and not _slot_prop_static_layer_cache.has(object_id):
+		_slot_prop_static_layer_cache.erase(_slot_prop_static_layer_cache.keys()[0])
+	_slot_prop_static_layer_cache[object_id] = layer
 	return layer
 
 
 func _slot_prop_preview_layer(object_data: Dictionary) -> Dictionary:
 	var object_id := str(object_data.get("id", object_data.get("label", "generated_machine")))
 	var preview := _slot_prop_preview_state(object_data)
-	var cached_value: Variant = slot_prop_preview_layer_cache.get(object_id, {})
+	var cached_value: Variant = _slot_prop_preview_layer_cache.get(object_id, {})
 	if typeof(cached_value) == TYPE_DICTIONARY:
 		var cached := cached_value as Dictionary
 		if is_same(cached.get("preview_ref", {}), preview):
@@ -347,9 +355,9 @@ func _slot_prop_preview_layer(object_data: Dictionary) -> Dictionary:
 		"phase": str(preview.get("phase", "idle")),
 		"active": bool(preview.get("active", false)),
 	}
-	if slot_prop_preview_layer_cache.size() >= SLOT_PROP_PREVIEW_LAYER_CACHE_LIMIT and not slot_prop_preview_layer_cache.has(object_id):
-		slot_prop_preview_layer_cache.erase(slot_prop_preview_layer_cache.keys()[0])
-	slot_prop_preview_layer_cache[object_id] = layer
+	if _slot_prop_preview_layer_cache.size() >= SLOT_PROP_PREVIEW_LAYER_CACHE_LIMIT and not _slot_prop_preview_layer_cache.has(object_id):
+		_slot_prop_preview_layer_cache.erase(_slot_prop_preview_layer_cache.keys()[0])
+	_slot_prop_preview_layer_cache[object_id] = layer
 	slot_prop_preview_layer_rebuild_count += 1
 	return layer
 

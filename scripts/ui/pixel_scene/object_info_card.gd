@@ -52,39 +52,56 @@ const REVEAL_OFFSET := 4.0
 const RECT_SNAP_EPSILON := 0.25
 
 var canvas: PixelSceneCanvas
-var compact_info_text_cache: Dictionary = {}
+var _compact_info_text_cache: Dictionary = {}
 var _wrapped_info_line_cache: Dictionary = {}
-var last_drawn_card: Dictionary = {}
-var closing_card: Dictionary = {}
-var closing_card_started := 0.0
-var reveal_elapsed := REVEAL_SECONDS
-var badge_hit_entries: Array = []
-var badge_hover_text := ""
-var badge_hover_local_position := Vector2.ZERO
-var action_index := 0
+var _last_drawn_card: Dictionary = {}
+var _closing_card: Dictionary = {}
+var _closing_card_started := 0.0
+var _reveal_elapsed := REVEAL_SECONDS
+var _badge_hit_entries: Array = []
+var _badge_hover_text := ""
+var _badge_hover_local_position := Vector2.ZERO
+var _action_index := 0
 
 
 func _init(target: PixelSceneCanvas) -> void:
 	canvas = target
 
 
+func selection_changed() -> void:
+	_action_index = 0
+	_badge_hit_entries.clear()
+	_badge_hover_text = ""
+	_reveal_elapsed = 0.0 if not canvas.reduce_motion and not canvas.selected_object_id.is_empty() else REVEAL_SECONDS
+	canvas.info_card_animating = _reveal_elapsed < REVEAL_SECONDS
+
+
+func clear_draw_history() -> void:
+	_last_drawn_card = {}
+	_closing_card = {}
+
+
+func begin_frame() -> void:
+	_badge_hit_entries = []
+
+
 func draw() -> void:
 	var info := selection()
-	if not last_drawn_card.is_empty() and last_drawn_card.info.object_id != info.get("object_id", ""):
-		closing_card = last_drawn_card
-		closing_card_started = canvas.flicker
-		last_drawn_card = {}
-	if not closing_card.is_empty():
-		var remaining := 1.0 - smoothstep(0.0, REVEAL_SECONDS, canvas.flicker - closing_card_started)
+	if not _last_drawn_card.is_empty() and _last_drawn_card.info.object_id != info.get("object_id", ""):
+		_closing_card = _last_drawn_card
+		_closing_card_started = canvas.flicker
+		_last_drawn_card = {}
+	if not _closing_card.is_empty():
+		var remaining := 1.0 - smoothstep(0.0, REVEAL_SECONDS, canvas.flicker - _closing_card_started)
 		if canvas.reduce_motion or remaining <= 0.0:
-			closing_card = {}
+			_closing_card = {}
 		else:
-			_draw_room_info_card(closing_card.info, closing_card.rect, closing_card.opacity * remaining, closing_card.transform, false)
+			_draw_room_info_card(_closing_card.info, _closing_card.rect, _closing_card.opacity * remaining, _closing_card.transform, false)
 	if not info.is_empty():
 		var rect := animated_rect(info)
 		var opacity := reveal_opacity()
 		var reveal := reveal_transform(info, rect)
-		last_drawn_card = {"info": info, "rect": rect, "opacity": opacity, "transform": reveal}
+		_last_drawn_card = {"info": info, "rect": rect, "opacity": opacity, "transform": reveal}
 		_draw_room_info_card(info, rect, opacity, reveal, true)
 
 
@@ -115,7 +132,7 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 			var badge_rect: Rect2 = badge.get("rect", Rect2())
 			badge["rect"] = reveal * badge_rect
 		if current:
-			badge_hit_entries = badge_entries
+			_badge_hit_entries = badge_entries
 		y += row_rect.size.y + 4.0
 	var action_area_height := _selected_info_action_area_height(object_data, card.size.x - PADDING_X * 2.0) if expanded else 0.0
 	var body_bottom := card.end.y - BOTTOM_PADDING
@@ -148,10 +165,10 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 
 
 func _draw_selected_info_badge_hover_text(font: Font, opacity: float) -> void:
-	var text := badge_hover_text.strip_edges()
+	var text := _badge_hover_text.strip_edges()
 	if text.is_empty():
 		return
-	var mouse_board_position := canvas._local_to_board_position(badge_hover_local_position)
+	var mouse_board_position := canvas._local_to_board_position(_badge_hover_local_position)
 	var text_width := minf(176.0, maxf(58.0, canvas._draw_text_width(text, font, 9) + 10.0))
 	var rect := Rect2(mouse_board_position + Vector2(10.0, 10.0), Vector2(text_width, 18.0))
 	if rect.end.x > canvas.room_board_size.x - 4.0:
@@ -166,7 +183,7 @@ func _draw_selected_info_badge_hover_text(font: Font, opacity: float) -> void:
 func advance(delta: float) -> void:
 	var info := selection()
 	if info.is_empty():
-		reveal_elapsed = REVEAL_SECONDS
+		_reveal_elapsed = REVEAL_SECONDS
 		canvas.info_card_visual_rect = Rect2()
 		canvas.info_card_visual_object_id = ""
 		canvas.info_card_animating = false
@@ -175,8 +192,8 @@ func advance(delta: float) -> void:
 	var target_rect: Rect2 = info.get("rect", Rect2())
 	if target_rect.size.x <= 0.0 or target_rect.size.y <= 0.0:
 		return
-	reveal_elapsed = minf(REVEAL_SECONDS, reveal_elapsed + delta)
-	var revealing := reveal_elapsed < REVEAL_SECONDS
+	_reveal_elapsed = minf(REVEAL_SECONDS, _reveal_elapsed + delta)
+	var revealing := _reveal_elapsed < REVEAL_SECONDS
 	if canvas.info_card_visual_object_id != object_id or canvas.info_card_visual_rect.size.x <= 0.0 or canvas.info_card_visual_rect.size.y <= 0.0:
 		canvas.info_card_visual_object_id = object_id
 		canvas.info_card_visual_rect = target_rect
@@ -192,7 +209,7 @@ func advance(delta: float) -> void:
 
 
 func snap_to_target() -> void:
-	reveal_elapsed = REVEAL_SECONDS
+	_reveal_elapsed = REVEAL_SECONDS
 	var info := selection()
 	if info.is_empty():
 		canvas.info_card_visual_rect = Rect2()
@@ -218,7 +235,7 @@ func animated_rect(info: Dictionary) -> Rect2:
 func reveal_opacity() -> float:
 	if canvas.reduce_motion:
 		return 1.0
-	return smoothstep(0.0, 1.0, reveal_elapsed / REVEAL_SECONDS)
+	return smoothstep(0.0, 1.0, _reveal_elapsed / REVEAL_SECONDS)
 
 
 func reveal_transform(info: Dictionary, card: Rect2) -> Transform2D:
@@ -260,7 +277,7 @@ func snapshot() -> Dictionary:
 		return {"visible": false}
 	var object_data: Dictionary = info.get("object", {})
 	var expanded := bool(info.get("expanded", false))
-	var action_entries := action_entries_from_info(info)
+	var action_entries := _action_entries_from_info(info)
 	var action_button_rect := _selected_info_action_button_rect_from_entries(action_entries)
 	var visual_rect := animated_rect(info)
 	return {
@@ -682,7 +699,7 @@ func _selected_info_action_button_rect_from_entries(entries: Array) -> Rect2:
 	return entry.get("button_rect", Rect2())
 
 
-func action_entries_from_info(info: Dictionary) -> Array:
+func _action_entries_from_info(info: Dictionary) -> Array:
 	if info.is_empty():
 		return []
 	var rect_value: Variant = info.get("rect", Rect2())
@@ -723,7 +740,7 @@ func action_entries_for_rect(info: Dictionary, card: Rect2) -> Array:
 				"emit_object_id": str(action_data.get("emit_object_id", action_data.get("id", ""))),
 				"button_rect": button_rect,
 				"detail_rect": detail_rect,
-				"selected": entries.size() == action_index,
+				"selected": entries.size() == _action_index,
 				"input_action": str(action_data.get("input_action", "")),
 				"enabled": (bool(action_data.get("host_independent_service", false))
 					or not bool(object_data.get("disabled", false)) and bool(object_data.get("enabled", true)))
@@ -827,7 +844,7 @@ func _selected_info_action_entry_at_local_position(local_position: Vector2) -> D
 	visual_info["rect"] = animated_rect(info)
 	var card: Rect2 = visual_info["rect"]
 	var board_position := reveal_transform(info, card).affine_inverse() * canvas._local_to_board_position(local_position)
-	for entry in action_entries_from_info(visual_info):
+	for entry in _action_entries_from_info(visual_info):
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var action_entry: Dictionary = entry
@@ -841,11 +858,11 @@ func action_button_at_local_position(local_position: Vector2) -> bool:
 	return not _selected_info_action_entry_at_local_position(local_position).is_empty()
 
 
-func badge_tooltip_at_local_position(local_position: Vector2) -> String:
-	if badge_hit_entries.is_empty():
+func _badge_tooltip_at_local_position(local_position: Vector2) -> String:
+	if _badge_hit_entries.is_empty():
 		return ""
 	var board_position := canvas._local_to_board_position(local_position)
-	for entry_value in badge_hit_entries:
+	for entry_value in _badge_hit_entries:
 		if typeof(entry_value) != TYPE_DICTIONARY:
 			continue
 		var entry: Dictionary = entry_value
@@ -853,6 +870,19 @@ func badge_tooltip_at_local_position(local_position: Vector2) -> String:
 		if rect.has_point(board_position):
 			return str(entry.get("tooltip", "")).strip_edges()
 	return ""
+
+
+func hover_badge(local_position: Vector2) -> bool:
+	var tooltip := _badge_tooltip_at_local_position(local_position)
+	if not tooltip.is_empty():
+		canvas.tooltip_text = ""
+		_badge_hover_text = tooltip
+		_badge_hover_local_position = local_position
+		return true
+	if not _badge_hover_text.is_empty():
+		_badge_hover_text = ""
+		canvas.queue_redraw()
+	return false
 
 
 func activate_at_local_position(local_position: Vector2) -> bool:
@@ -871,22 +901,30 @@ func activate_at_local_position(local_position: Vector2) -> bool:
 
 
 func activate_by_index() -> bool:
-	var entries := action_entries_from_info(selection())
+	var entries := _action_entries_from_info(selection())
 	if entries.is_empty():
 		return false
-	action_index = clampi(action_index, 0, entries.size() - 1)
-	return _activate_selected_info_action_entry(entries[action_index])
+	_action_index = clampi(_action_index, 0, entries.size() - 1)
+	return _activate_selected_info_action_entry(entries[_action_index])
+
+
+func cycle_action(direction: int) -> bool:
+	var entries := _action_entries_from_info(selection())
+	if entries.is_empty():
+		return false
+	_action_index = posmod(_action_index + direction, entries.size())
+	return true
 
 
 func activate_authored_input(event: InputEvent) -> bool:
-	var entries := action_entries_from_info(selection())
+	var entries := _action_entries_from_info(selection())
 	for index in range(entries.size()):
 		var entry := JsonCoerceScript._copy_dict(entries[index])
 		var input_action := str(entry.get("input_action", "")).strip_edges()
 		if input_action.is_empty() or not InputMap.has_action(input_action):
 			continue
 		if event.is_action_pressed(input_action):
-			action_index = index
+			_action_index = index
 			return _activate_selected_info_action_entry(entry)
 	return false
 
@@ -906,15 +944,15 @@ func _activate_selected_info_action_entry(action_entry: Dictionary) -> bool:
 
 
 func _compact_info_text(text: String) -> String:
-	if compact_info_text_cache.has(text):
-		return compact_info_text_cache[text]
+	if _compact_info_text_cache.has(text):
+		return _compact_info_text_cache[text]
 	var compact := text.replace("\n", " ").replace("\t", " ").strip_edges()
 	for phrase: String in INFO_PHRASE_REPLACEMENTS:
 		compact = compact.replace(phrase, INFO_PHRASE_REPLACEMENTS[phrase])
 	compact = INFO_TEXT_REPLACEMENTS.get(compact, compact)
-	if compact_info_text_cache.size() >= INFO_TEXT_CACHE_LIMIT:
-		compact_info_text_cache.erase(compact_info_text_cache.keys()[0])
-	compact_info_text_cache[text] = compact
+	if _compact_info_text_cache.size() >= INFO_TEXT_CACHE_LIMIT:
+		_compact_info_text_cache.erase(_compact_info_text_cache.keys()[0])
+	_compact_info_text_cache[text] = compact
 	return compact
 
 

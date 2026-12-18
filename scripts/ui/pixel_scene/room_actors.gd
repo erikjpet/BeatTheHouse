@@ -9,21 +9,25 @@ const CHARACTER_IDLE_GESTURE_SEGMENT_COUNT := 12
 const CHARACTER_IDLE_BLINK_SEGMENT_COUNT := 10
 
 var canvas: PixelSceneCanvas
-var character_idle_profile_cache: Dictionary = {}
+var _character_idle_profile_cache: Dictionary = {}
 
 
 func _init(target: PixelSceneCanvas) -> void:
 	canvas = target
 
 
+func profile_count() -> int:
+	return _character_idle_profile_cache.size()
+
+
 func prune_idle_profiles(active_keys: Dictionary) -> void:
-	for profile_key_value in character_idle_profile_cache.keys():
+	for profile_key_value in _character_idle_profile_cache.keys():
 		var profile_key := str(profile_key_value)
 		if not profile_key.begins_with("object:"):
 			continue
 		var object_key := profile_key.trim_prefix("object:").get_slice("/", 0)
 		if not bool(active_keys.get(object_key, false)):
-			character_idle_profile_cache.erase(profile_key_value)
+			_character_idle_profile_cache.erase(profile_key_value)
 
 
 func draw_jazz_player(foot: Vector2, scale_value: float, instrument: String) -> void:
@@ -422,8 +426,8 @@ func _character_idle_profile(identity: String, role: String, authored: Dictionar
 	if normalized_identity.is_empty():
 		normalized_identity = "anonymous"
 	var cache_key := "%s|%s" % [normalized_identity, role.to_lower()]
-	if character_idle_profile_cache.has(cache_key):
-		return character_idle_profile_cache.get(cache_key, {})
+	if _character_idle_profile_cache.has(cache_key):
+		return _character_idle_profile_cache.get(cache_key, {})
 	var hash_a := _stable_character_animation_hash(cache_key, 11)
 	var hash_b := _stable_character_animation_hash(cache_key, 29)
 	var hash_c := _stable_character_animation_hash(cache_key, 47)
@@ -469,9 +473,9 @@ func _character_idle_profile(identity: String, role: String, authored: Dictionar
 		"blink_offset": float(hash_c % 300) / 100.0,
 		"double_blink": hash_a % 6 == 0,
 	}
-	if character_idle_profile_cache.size() >= CHARACTER_IDLE_PROFILE_CACHE_LIMIT:
-		character_idle_profile_cache.clear()
-	character_idle_profile_cache[cache_key] = profile
+	if _character_idle_profile_cache.size() >= CHARACTER_IDLE_PROFILE_CACHE_LIMIT:
+		_character_idle_profile_cache.clear()
+	_character_idle_profile_cache[cache_key] = profile
 	return profile
 
 

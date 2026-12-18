@@ -9,34 +9,54 @@ const DRAG_REDRAW_INTERVAL_MSEC := 33
 var canvas: PixelSceneCanvas
 var slot_model: PlacementSlots
 var placement_dragging := false
-var drag_redraw_pending := false
-var drag_last_redraw_msec := -100000
-var placement_drag_offset := Vector2.ZERO
-var placement_original_rect := Rect2()
+var _drag_redraw_pending := false
+var _drag_last_redraw_msec := -100000
+var _placement_drag_offset := Vector2.ZERO
+var _placement_original_rect := Rect2()
 var placement_pending_rect := Rect2()
 var placement_valid := false
 var placement_surface_id := ""
 var placement_overlap_ids: Array[String] = []
 var slot_dragging := false
-var slot_drag_offset := Vector2.ZERO
-var slot_original_rect := Rect2()
+var _slot_drag_offset := Vector2.ZERO
+var _slot_original_rect := Rect2()
 var slot_pending_position := Vector2.ZERO
 var slot_valid := false
 var slot_overlap_ids: Array[String] = []
-var slot_scene_object_baseline: Array = []
-var slot_scene_object_baseline_valid := false
-var slot_context_change_locking := false
-var slot_review_context_key := ""
+var _slot_scene_object_baseline: Array = []
+var _slot_scene_object_baseline_valid := false
+var _slot_context_change_locking := false
+var _slot_review_context_key := ""
 var slot_reviewed_families: Dictionary = {}
-var placement_undo_context_key := ""
-var placement_undo_stack: Array[Dictionary] = []
-var slot_overlay_cache_rebuild_count := 0
+var _placement_undo_context_key := ""
+var _placement_undo_stack: Array[Dictionary] = []
 var placement_authority_dirty := false
 
 
 func _init(target: PixelSceneCanvas, slot_model_ref: PlacementSlots) -> void:
 	canvas = target
 	slot_model = slot_model_ref
+
+
+func clear_slot_preview() -> void:
+	slot_dragging = false
+	_drag_redraw_pending = false
+	_slot_drag_offset = Vector2.ZERO
+	_slot_original_rect = Rect2()
+	slot_model.slot_pending_rect = Rect2()
+	slot_pending_position = Vector2.ZERO
+	slot_valid = false
+	slot_overlap_ids.clear()
+
+
+func clear_preview() -> void:
+	placement_dragging = false
+	_drag_redraw_pending = false
+	_placement_original_rect = Rect2()
+	placement_pending_rect = Rect2()
+	placement_valid = false
+	placement_surface_id = ""
+	placement_overlap_ids.clear()
 
 
 func configure_slot_context(reset_family: bool) -> void:
@@ -60,7 +80,7 @@ func configure_slot_context(reset_family: bool) -> void:
 	canvas._panel.sync_family_buttons()
 	slot_model.slot_selected_id = ""
 	slot_model.slot_hovered_id = ""
-	slot_review_context_key = slot_snapshot_context_key(canvas.foundation_snapshot)
+	_slot_review_context_key = slot_snapshot_context_key(canvas.foundation_snapshot)
 	slot_reviewed_families.clear()
 	slot_reviewed_families[preferred_family] = true
 	slot_model.invalidate_derived_caches()
@@ -68,9 +88,9 @@ func configure_slot_context(reset_family: bool) -> void:
 
 func ensure_slot_review_context() -> void:
 	var context_key := slot_snapshot_context_key(canvas.foundation_snapshot)
-	if context_key == slot_review_context_key:
+	if context_key == _slot_review_context_key:
 		return
-	slot_review_context_key = context_key
+	_slot_review_context_key = context_key
 	slot_reviewed_families.clear()
 
 
@@ -332,7 +352,7 @@ func placement_request() -> Dictionary:
 	var slot_position := object_rect.position
 	var slot := slot_model.by_id(str(identity.get("slot_id", "")))
 	if not slot.is_empty():
-		var source_rect := placement_original_rect if placement_original_rect.has_area() else slot_model.rect_for_slot(slot)
+		var source_rect := _placement_original_rect if _placement_original_rect.has_area() else slot_model.rect_for_slot(slot)
 		slot_position += slot_model.slot_position(slot) - source_rect.position
 	return {
 		"environment": {
@@ -357,15 +377,15 @@ func placement_request() -> Dictionary:
 
 func preserve_slot_edit_before_context_change(next_snapshot: Dictionary) -> void:
 	if not canvas.developer_slot_placement_mode or not slot_model.slot_pending_rect.has_area() \
-			or slot_context_change_locking:
+			or _slot_context_change_locking:
 		return
 	var current_context := slot_snapshot_context_key(canvas.foundation_snapshot)
 	var next_context := slot_snapshot_context_key(next_snapshot)
 	if current_context.is_empty() or current_context == next_context:
 		return
-	slot_context_change_locking = true
+	_slot_context_change_locking = true
 	finish_slot_placement_edit()
-	slot_context_change_locking = false
+	_slot_context_change_locking = false
 
 
 func slot_snapshot_context_key(snapshot: Dictionary) -> String:
@@ -379,14 +399,14 @@ func slot_snapshot_context_key(snapshot: Dictionary) -> String:
 
 
 func clear_placement_undo_history(context_key: String = "") -> void:
-	placement_undo_stack.clear()
-	placement_undo_context_key = context_key
+	_placement_undo_stack.clear()
+	_placement_undo_context_key = context_key
 
 
 func placement_undo_count() -> int:
 	var context_key := slot_snapshot_context_key(canvas.foundation_snapshot)
-	return placement_undo_stack.size() \
-		if context_key == placement_undo_context_key else 0
+	return _placement_undo_stack.size() \
+		if context_key == _placement_undo_context_key else 0
 
 
 func _record_placement_undo(request: Dictionary) -> void:
@@ -400,13 +420,13 @@ func _record_placement_undo(request: Dictionary) -> void:
 	if context_key.is_empty() \
 			or context_key != slot_snapshot_context_key(canvas.foundation_snapshot):
 		return
-	if placement_undo_context_key != context_key:
+	if _placement_undo_context_key != context_key:
 		clear_placement_undo_history(context_key)
 	var record := (record_value as Dictionary).duplicate(true)
 	record["context_key"] = context_key
-	while placement_undo_stack.size() >= PLACEMENT_UNDO_LIMIT:
-		placement_undo_stack.pop_front()
-	placement_undo_stack.append(record)
+	while _placement_undo_stack.size() >= PLACEMENT_UNDO_LIMIT:
+		_placement_undo_stack.pop_front()
+	_placement_undo_stack.append(record)
 
 
 func placement_undo_shortcut_pressed(event: InputEvent) -> bool:
@@ -421,25 +441,25 @@ func placement_undo_shortcut_pressed(event: InputEvent) -> bool:
 
 func undo_placement_change() -> void:
 	if canvas.developer_slot_placement_mode and slot_model.slot_pending_rect.has_area():
-		var slot_preview_changed := not slot_original_rect.has_area() \
-				or not slot_model.slot_pending_rect.position.is_equal_approx(slot_original_rect.position)
+		var slot_preview_changed := not _slot_original_rect.has_area() \
+				or not slot_model.slot_pending_rect.position.is_equal_approx(_slot_original_rect.position)
 		canvas.clear_developer_slot_placement_preview()
 		if slot_preview_changed:
 			return
 	if canvas.developer_placement_mode and placement_pending_rect.has_area():
-		var object_preview_changed := not placement_original_rect.has_area() \
-				or not placement_pending_rect.position.is_equal_approx(placement_original_rect.position) \
-				or not placement_pending_rect.size.is_equal_approx(placement_original_rect.size)
+		var object_preview_changed := not _placement_original_rect.has_area() \
+				or not placement_pending_rect.position.is_equal_approx(_placement_original_rect.position) \
+				or not placement_pending_rect.size.is_equal_approx(_placement_original_rect.size)
 		canvas.clear_developer_placement_preview()
 		if object_preview_changed:
 			return
 	var context_key := slot_snapshot_context_key(canvas.foundation_snapshot)
-	if placement_undo_context_key != context_key:
+	if _placement_undo_context_key != context_key:
 		clear_placement_undo_history(context_key)
-	if placement_undo_stack.is_empty():
+	if _placement_undo_stack.is_empty():
 		canvas._panel.refresh()
 		return
-	var record: Dictionary = placement_undo_stack.back().duplicate(true)
+	var record: Dictionary = _placement_undo_stack.back().duplicate(true)
 	var request := {
 		"undo_record": record,
 		"_placement_undo_handled": false,
@@ -450,7 +470,7 @@ func undo_placement_change() -> void:
 	if not bool(request.get("_placement_undo_handled", false)) \
 			or not bool(request.get("_placement_undo_persisted", false)):
 		return
-	placement_undo_stack.pop_back()
+	_placement_undo_stack.pop_back()
 	if canvas.environment_snapshot_render_generation == render_generation:
 		placement_authority_dirty = true
 		slot_model.invalidate_geometry()
@@ -516,7 +536,7 @@ func handle_placement_input(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		if placement_dragging:
-			_update_placement_preview(canvas._local_to_placement_position(motion.position) - placement_drag_offset)
+			_update_placement_preview(canvas._local_to_placement_position(motion.position) - _placement_drag_offset)
 		else:
 			canvas._set_hovered_object(_object_id_at_local_position(motion.position))
 		return true
@@ -541,7 +561,7 @@ func handle_placement_input(event: InputEvent) -> bool:
 	if event is InputEventScreenDrag:
 		if placement_dragging:
 			var drag := event as InputEventScreenDrag
-			_update_placement_preview(canvas._local_to_placement_position(drag.position) - placement_drag_offset)
+			_update_placement_preview(canvas._local_to_placement_position(drag.position) - _placement_drag_offset)
 		return true
 	if event.is_action_pressed("ui_cancel"):
 		_cancel_placement_preview()
@@ -563,8 +583,8 @@ func handle_placement_input(event: InputEvent) -> bool:
 			nudge *= 10.0
 		var object_data := canvas._scene_object(canvas.selected_object_id)
 		if not object_data.is_empty():
-			if not placement_original_rect.has_area():
-				placement_original_rect = _edit_rect_for_object(object_data)
+			if not _placement_original_rect.has_area():
+				_placement_original_rect = _edit_rect_for_object(object_data)
 			var current_rect := placement_pending_rect if placement_pending_rect.has_area() else _edit_rect_for_object(object_data)
 			_update_placement_preview(current_rect.position + nudge)
 		return true
@@ -597,10 +617,10 @@ func _begin_placement_drag(local_position: Vector2) -> void:
 	if object_data.is_empty():
 		return
 	var rect := placement_pending_rect if placement_pending_rect.has_area() else _edit_rect_for_object(object_data)
-	if not placement_original_rect.has_area():
-		placement_original_rect = rect
+	if not _placement_original_rect.has_area():
+		_placement_original_rect = rect
 	placement_pending_rect = rect
-	placement_drag_offset = canvas._local_to_placement_position(local_position) - rect.position
+	_placement_drag_offset = canvas._local_to_placement_position(local_position) - rect.position
 	placement_dragging = true
 	_validate_placement_preview()
 
@@ -683,9 +703,9 @@ func finish_placement_edit() -> void:
 	if not placement_pending_rect.has_area():
 		canvas._panel.refresh()
 		return
-	var changed := not placement_original_rect.has_area() \
-			or not placement_pending_rect.position.is_equal_approx(placement_original_rect.position) \
-			or not placement_pending_rect.size.is_equal_approx(placement_original_rect.size)
+	var changed := not _placement_original_rect.has_area() \
+			or not placement_pending_rect.position.is_equal_approx(_placement_original_rect.position) \
+			or not placement_pending_rect.size.is_equal_approx(_placement_original_rect.size)
 	if changed and placement_valid:
 		_lock_placement()
 		return
@@ -794,7 +814,7 @@ func handle_slot_placement_input(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion:
 		var motion := event as InputEventMouseMotion
 		if slot_dragging:
-			_update_slot_placement_preview(canvas._local_to_placement_position(motion.position) - slot_drag_offset)
+			_update_slot_placement_preview(canvas._local_to_placement_position(motion.position) - _slot_drag_offset)
 		else:
 			var hovered_slot_id := slot_model.slot_id_at_local_position(motion.position)
 			if hovered_slot_id != slot_model.slot_hovered_id:
@@ -837,7 +857,7 @@ func handle_slot_placement_input(event: InputEvent) -> bool:
 	if event is InputEventScreenDrag:
 		if slot_dragging:
 			var drag := event as InputEventScreenDrag
-			_update_slot_placement_preview(canvas._local_to_placement_position(drag.position) - slot_drag_offset)
+			_update_slot_placement_preview(canvas._local_to_placement_position(drag.position) - _slot_drag_offset)
 		return true
 	if event.is_action_pressed("ui_cancel"):
 		_cancel_slot_placement_preview()
@@ -859,9 +879,9 @@ func handle_slot_placement_input(event: InputEvent) -> bool:
 			nudge *= 10.0
 		var slot := slot_model.by_id(slot_model.slot_selected_id)
 		if not slot.is_empty() and slot_model.slot_is_editable(slot):
-			if not slot_original_rect.has_area():
-				slot_original_rect = slot_model.rect_for_slot(slot)
-			var current_rect := slot_model.slot_pending_rect if slot_model.slot_pending_rect.has_area() else slot_original_rect
+			if not _slot_original_rect.has_area():
+				_slot_original_rect = slot_model.rect_for_slot(slot)
+			var current_rect := slot_model.slot_pending_rect if slot_model.slot_pending_rect.has_area() else _slot_original_rect
 			_update_slot_placement_preview(current_rect.position + nudge)
 		return true
 	return false
@@ -890,10 +910,10 @@ func _begin_slot_placement_drag(local_position: Vector2) -> void:
 		canvas._panel.refresh()
 		canvas.queue_redraw()
 		return
-	slot_original_rect = slot_model.rect_for_slot(slot)
-	slot_model.slot_pending_rect = slot_original_rect
+	_slot_original_rect = slot_model.rect_for_slot(slot)
+	slot_model.slot_pending_rect = _slot_original_rect
 	slot_pending_position = slot_model.slot_position(slot)
-	slot_drag_offset = canvas._local_to_placement_position(local_position) - slot_original_rect.position
+	_slot_drag_offset = canvas._local_to_placement_position(local_position) - _slot_original_rect.position
 	slot_dragging = true
 	_validate_slot_placement_preview()
 	canvas.queue_redraw()
@@ -903,9 +923,9 @@ func _update_slot_placement_preview(top_left: Vector2) -> void:
 	var slot := slot_model.by_id(slot_model.slot_selected_id)
 	if slot.is_empty() or not slot_model.slot_is_editable(slot):
 		return
-	if not slot_original_rect.has_area():
-		slot_original_rect = slot_model.rect_for_slot(slot)
-	var size_value := slot_original_rect.size
+	if not _slot_original_rect.has_area():
+		_slot_original_rect = slot_model.rect_for_slot(slot)
+	var size_value := _slot_original_rect.size
 	var bounded := Vector2(
 		clampf(top_left.x, 0.0, maxf(0.0, VisualStyle.ENVIRONMENT_BOARD_SIZE.x - size_value.x)),
 		clampf(top_left.y, 0.0, maxf(0.0, VisualStyle.ENVIRONMENT_BOARD_SIZE.y - size_value.y))
@@ -914,24 +934,24 @@ func _update_slot_placement_preview(top_left: Vector2) -> void:
 	if slot_model.slot_pending_rect.has_area() and slot_model.slot_pending_rect.is_equal_approx(next_rect):
 		return
 	slot_model.slot_pending_rect = next_rect
-	slot_pending_position = slot_model.slot_position(slot) + bounded - slot_original_rect.position
+	slot_pending_position = slot_model.slot_position(slot) + bounded - _slot_original_rect.position
 	_validate_slot_placement_preview(not slot_dragging)
 	_queue_drag_redraw()
 
 
 func _queue_drag_redraw() -> void:
-	drag_redraw_pending = true
+	_drag_redraw_pending = true
 	flush_drag_redraw()
 
 
 func flush_drag_redraw() -> void:
-	if not drag_redraw_pending:
+	if not _drag_redraw_pending:
 		return
 	var now_msec := Time.get_ticks_msec()
-	if now_msec - drag_last_redraw_msec < DRAG_REDRAW_INTERVAL_MSEC:
+	if now_msec - _drag_last_redraw_msec < DRAG_REDRAW_INTERVAL_MSEC:
 		return
-	drag_redraw_pending = false
-	drag_last_redraw_msec = now_msec
+	_drag_redraw_pending = false
+	_drag_last_redraw_msec = now_msec
 	canvas.queue_redraw()
 
 
@@ -993,7 +1013,7 @@ func finish_slot_placement_edit() -> void:
 	if not slot_model.slot_pending_rect.has_area():
 		canvas._panel.refresh()
 		return
-	var changed := not slot_model.slot_pending_rect.position.is_equal_approx(slot_original_rect.position)
+	var changed := not slot_model.slot_pending_rect.position.is_equal_approx(_slot_original_rect.position)
 	if changed and slot_valid:
 		_lock_slot_placement()
 		return
@@ -1063,24 +1083,24 @@ func _reset_slot_placement() -> void:
 
 
 func capture_slot_scene_object_baseline() -> void:
-	slot_scene_object_baseline = []
+	_slot_scene_object_baseline = []
 	for object_value in canvas.foundation_scene_objects:
-		slot_scene_object_baseline.append(
+		_slot_scene_object_baseline.append(
 			(object_value as Dictionary).duplicate(false) if typeof(object_value) == TYPE_DICTIONARY else object_value
 		)
-	slot_scene_object_baseline_valid = true
+	_slot_scene_object_baseline_valid = true
 
 
 func restore_slot_scene_objects() -> void:
-	if not slot_scene_object_baseline_valid:
+	if not _slot_scene_object_baseline_valid:
 		return
 	canvas.foundation_scene_objects = []
-	for object_value in slot_scene_object_baseline:
+	for object_value in _slot_scene_object_baseline:
 		canvas.foundation_scene_objects.append(
 			(object_value as Dictionary).duplicate(false) if typeof(object_value) == TYPE_DICTIONARY else object_value
 		)
-	slot_scene_object_baseline.clear()
-	slot_scene_object_baseline_valid = false
+	_slot_scene_object_baseline.clear()
+	_slot_scene_object_baseline_valid = false
 	canvas._rebuild_scene_object_cache()
 	canvas._invalidate_camera_target()
 	canvas._update_camera_target_if_needed()
@@ -1096,9 +1116,10 @@ func apply_slot_positions(refresh_caches: bool = true) -> bool:
 			continue
 		var current := canvas.foundation_scene_objects[index] as Dictionary
 		var slot_id := str(current.get("slot_id", ""))
-		if not slot_model.slots_by_id_cache.has(slot_id):
+		var slot := slot_model.cached_slot(slot_id)
+		if slot.is_empty():
 			continue
-		var rect := slot_model.rect_for_slot(slot_model.slots_by_id_cache.get(slot_id, {}) as Dictionary)
+		var rect := slot_model.rect_for_slot(slot)
 		var target_position := rect.get_center() / Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE)
 		var current_position_value: Variant = current.get("position", Vector2.ZERO)
 		var current_position: Vector2 = current_position_value if typeof(current_position_value) == TYPE_VECTOR2 else Vector2.ZERO
@@ -1139,7 +1160,7 @@ func draw_slot_overlay() -> void:
 	if not canvas.developer_slot_placement_mode:
 		return
 	var font := ThemeDB.fallback_font
-	for row_value in _slot_overlay_rows():
+	for row_value in slot_model.overlay_rows():
 		var row := row_value as Dictionary
 		var slot := row.get("slot", {}) as Dictionary
 		var slot_id := str(slot.get("id", ""))
@@ -1199,28 +1220,6 @@ func draw_slot_overlay() -> void:
 				line_font_size,
 				line_color
 			)
-
-
-func _slot_overlay_rows() -> Array:
-	if slot_model.slot_overlay_cache_valid:
-		return slot_model.slot_overlay_rows_cache
-	slot_overlay_cache_rebuild_count += 1
-	var comparison_slots := slot_model.list_slots(true)
-	var rows: Array = []
-	for slot_value in slot_model.list_slots():
-		var slot := slot_value as Dictionary
-		var slot_id := str(slot.get("id", ""))
-		var slot_state := slot_model.slot_state(slot, comparison_slots)
-		rows.append({
-			"slot": slot,
-			"editable": slot_model.slot_is_editable(slot),
-			"occupied": not slot_model.slot_occupant_records(slot_id).is_empty(),
-			"has_warnings": not (slot_state.get("warnings", []) as Array).is_empty(),
-			"primary_label": slot_model.slot_primary_label(slot),
-		})
-	slot_model.slot_overlay_rows_cache = rows
-	slot_model.slot_overlay_cache_valid = true
-	return slot_model.slot_overlay_rows_cache
 
 
 func _wrap_slot_label(text: String, font: Font, font_size: int, max_width: float) -> Array[String]:

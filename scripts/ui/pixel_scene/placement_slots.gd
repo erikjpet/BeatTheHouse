@@ -14,25 +14,26 @@ const SLOT_OBJECT_SCALE_STEP := 0.1
 const ROUTE_COLLISION_EDGE_TOLERANCE := 1.01
 
 var canvas: PixelSceneCanvas
-var placement_surface_map_cache: Dictionary = {}
-var placement_surface_map_cache_valid := false
+var _placement_surface_map_cache: Dictionary = {}
+var _placement_surface_map_cache_valid := false
 var slot_selected_id := ""
 var slot_pending_rect := Rect2()
-var slots_cache: Array = []
-var available_slots_cache: Array = []
-var visible_slots_cache: Array = []
-var slots_by_id_cache: Dictionary = {}
-var slot_rects_by_id_cache: Dictionary = {}
-var slot_positions_by_id_cache: Dictionary = {}
-var slots_cache_valid := false
-var available_slots_cache_valid := false
-var visible_slots_cache_valid := false
-var slot_occupants_by_id_cache: Dictionary = {}
-var required_slot_ids_cache: Dictionary = {}
-var slot_overlay_rows_cache: Array = []
-var slot_overlay_cache_valid := false
-var slot_overlap_summary_cache: Dictionary = {}
-var slot_overlap_summary_cache_valid := false
+var _slots_cache: Array = []
+var _available_slots_cache: Array = []
+var _visible_slots_cache: Array = []
+var _slots_by_id_cache: Dictionary = {}
+var _slot_rects_by_id_cache: Dictionary = {}
+var _slot_positions_by_id_cache: Dictionary = {}
+var _slots_cache_valid := false
+var _available_slots_cache_valid := false
+var _visible_slots_cache_valid := false
+var _slot_occupants_by_id_cache: Dictionary = {}
+var _required_slot_ids_cache: Dictionary = {}
+var _slot_overlay_rows_cache: Array = []
+var _slot_overlay_cache_valid := false
+var slot_overlay_cache_rebuild_count := 0
+var _slot_overlap_summary_cache: Dictionary = {}
+var _slot_overlap_summary_cache_valid := false
 var slot_show_empty_capacity := true
 var slot_show_runtime_reserves := true
 var slot_edit_shared_in_scenario := false
@@ -50,6 +51,52 @@ var slot_family_filters := {
 
 func _init(target: PixelSceneCanvas) -> void:
 	canvas = target
+
+
+func begin_occupancy() -> void:
+	_slot_occupants_by_id_cache = {}
+	_required_slot_ids_cache = {}
+	for row_value in _manifest_rows():
+		if typeof(row_value) != TYPE_DICTIONARY:
+			continue
+		var row := row_value as Dictionary
+		var required_slot_id := str(row.get("exact_slot_id", "")).strip_edges()
+		if not required_slot_id.is_empty() and bool(row.get("active", true)) \
+				and bool(row.get("physical", true)) and bool(row.get("required", false)):
+			_required_slot_ids_cache[required_slot_id] = true
+
+
+func record_occupant(object_data: Dictionary) -> void:
+	var slot_id := str(object_data.get("slot_id", "")).strip_edges()
+	if not slot_id.is_empty():
+		var occupants_value: Variant = _slot_occupants_by_id_cache.get(slot_id, [])
+		var occupants: Array = occupants_value as Array if typeof(occupants_value) == TYPE_ARRAY else []
+		occupants.append(object_data)
+		_slot_occupants_by_id_cache[slot_id] = occupants
+		if bool(object_data.get("manifest_required", false)):
+			_required_slot_ids_cache[slot_id] = true
+
+
+func overlay_rows() -> Array:
+	if _slot_overlay_cache_valid:
+		return _slot_overlay_rows_cache
+	slot_overlay_cache_rebuild_count += 1
+	var comparison_slots := list_slots(true)
+	var rows: Array = []
+	for slot_value in list_slots():
+		var slot := slot_value as Dictionary
+		var slot_id := str(slot.get("id", ""))
+		var slot_state := slot_state(slot, comparison_slots)
+		rows.append({
+			"slot": slot,
+			"editable": slot_is_editable(slot),
+			"occupied": not _slot_occupant_records(slot_id).is_empty(),
+			"has_warnings": not (slot_state.get("warnings", []) as Array).is_empty(),
+			"primary_label": slot_primary_label(slot),
+		})
+	_slot_overlay_rows_cache = rows
+	_slot_overlay_cache_valid = true
+	return _slot_overlay_rows_cache
 
 
 func slot_has_active_scenario() -> bool:
@@ -76,29 +123,29 @@ func slot_is_editable(slot: Dictionary) -> bool:
 
 func invalidate_geometry() -> void:
 	# Replace shared cached maps instead of mutating them.
-	placement_surface_map_cache = {}
-	placement_surface_map_cache_valid = false
+	_placement_surface_map_cache = {}
+	_placement_surface_map_cache_valid = false
 	canvas.room_surface_slots_by_id_cache.clear()
 	canvas.room_surface_counters_by_id_cache.clear()
 	canvas.room_foreground_counters_cache = []
 	canvas.room_surface_draw_cache_valid = false
-	slots_cache = []
-	slots_by_id_cache.clear()
-	slot_rects_by_id_cache.clear()
-	slot_positions_by_id_cache.clear()
-	slots_cache_valid = false
+	_slots_cache = []
+	_slots_by_id_cache.clear()
+	_slot_rects_by_id_cache.clear()
+	_slot_positions_by_id_cache.clear()
+	_slots_cache_valid = false
 	invalidate_derived_caches()
 
 
 func invalidate_derived_caches() -> void:
-	available_slots_cache = []
-	available_slots_cache_valid = false
-	visible_slots_cache = []
-	visible_slots_cache_valid = false
-	slot_overlay_rows_cache = []
-	slot_overlay_cache_valid = false
-	slot_overlap_summary_cache.clear()
-	slot_overlap_summary_cache_valid = false
+	_available_slots_cache = []
+	_available_slots_cache_valid = false
+	_visible_slots_cache = []
+	_visible_slots_cache_valid = false
+	_slot_overlay_rows_cache = []
+	_slot_overlay_cache_valid = false
+	_slot_overlap_summary_cache.clear()
+	_slot_overlap_summary_cache_valid = false
 
 
 func slot_draw_layer(slot: Dictionary) -> int:
@@ -119,10 +166,10 @@ func slot_object_scale(slot: Dictionary) -> float:
 
 
 func placement_surface_map() -> Dictionary:
-	if not placement_surface_map_cache_valid:
-		placement_surface_map_cache = EnvironmentPlacementScript.surface_map(slot_environment())
-		placement_surface_map_cache_valid = true
-	return placement_surface_map_cache
+	if not _placement_surface_map_cache_valid:
+		_placement_surface_map_cache = EnvironmentPlacementScript.surface_map(slot_environment())
+		_placement_surface_map_cache_valid = true
+	return _placement_surface_map_cache
 
 
 func slot_environment() -> Dictionary:
@@ -141,39 +188,39 @@ func list_slots(include_hidden: bool = false) -> Array:
 	var available_slots := _available_slots()
 	if include_hidden:
 		return available_slots
-	if visible_slots_cache_valid:
-		return visible_slots_cache
+	if _visible_slots_cache_valid:
+		return _visible_slots_cache
 	var slots: Array = []
 	for slot_value in available_slots:
 		var slot := slot_value as Dictionary
 		if slot_visible_in_preview(slot):
 			slots.append(slot)
-	visible_slots_cache = slots
-	visible_slots_cache_valid = true
-	return visible_slots_cache
+	_visible_slots_cache = slots
+	_visible_slots_cache_valid = true
+	return _visible_slots_cache
 
 
 func _available_slots() -> Array:
 	ensure_slot_cache()
-	if available_slots_cache_valid:
-		return available_slots_cache
+	if _available_slots_cache_valid:
+		return _available_slots_cache
 	var slots: Array = []
-	for slot_value in slots_cache:
+	for slot_value in _slots_cache:
 		var slot := slot_value as Dictionary
 		if slot_family_available(slot_family(slot)):
 			slots.append(slot)
-	available_slots_cache = slots
-	available_slots_cache_valid = true
-	return available_slots_cache
+	_available_slots_cache = slots
+	_available_slots_cache_valid = true
+	return _available_slots_cache
 
 
 func authored_slots() -> Array:
 	ensure_slot_cache()
-	return slots_cache
+	return _slots_cache
 
 
 func ensure_slot_cache() -> void:
-	if slots_cache_valid:
+	if _slots_cache_valid:
 		return
 	slot_cache_rebuild_count += 1
 	var surface_map := placement_surface_map()
@@ -205,11 +252,11 @@ func ensure_slot_cache() -> void:
 		var right_kind := str(right.get("kind", ""))
 		return str(left.get("id", "")) < str(right.get("id", "")) if left_kind == right_kind else left_kind < right_kind
 	)
-	slots_cache = slots
-	slots_by_id_cache = slots_by_id
-	slot_rects_by_id_cache = slot_rects_by_id
-	slot_positions_by_id_cache = slot_positions_by_id
-	slots_cache_valid = true
+	_slots_cache = slots
+	_slots_by_id_cache = slots_by_id
+	_slot_rects_by_id_cache = slot_rects_by_id
+	_slot_positions_by_id_cache = slot_positions_by_id
+	_slots_cache_valid = true
 
 
 func slot_active_family() -> String:
@@ -229,7 +276,7 @@ func slot_visible_in_preview(slot: Dictionary) -> bool:
 
 
 func slot_visible_by_detail(slot: Dictionary) -> bool:
-	if not slot_occupant_records(str(slot.get("id", ""))).is_empty():
+	if not _slot_occupant_records(str(slot.get("id", ""))).is_empty():
 		return true
 	if _slot_is_required(slot):
 		return true
@@ -261,8 +308,8 @@ func _slot_is_required(slot: Dictionary) -> bool:
 		return true
 	var slot_id := str(slot.get("id", "")).strip_edges()
 	if canvas.scene_object_cache_valid:
-		return required_slot_ids_cache.has(slot_id)
-	for row_value in manifest_rows():
+		return _required_slot_ids_cache.has(slot_id)
+	for row_value in _manifest_rows():
 		if typeof(row_value) != TYPE_DICTIONARY:
 			continue
 		var row := row_value as Dictionary
@@ -270,7 +317,7 @@ func _slot_is_required(slot: Dictionary) -> bool:
 				and bool(row.get("required", false)) \
 				and str(row.get("exact_slot_id", "")).strip_edges() == slot_id:
 			return true
-	for occupant_value in slot_occupant_records(slot_id):
+	for occupant_value in _slot_occupant_records(slot_id):
 		if typeof(occupant_value) == TYPE_DICTIONARY \
 				and bool((occupant_value as Dictionary).get("manifest_required", false)):
 			return true
@@ -331,13 +378,17 @@ func by_id(slot_id: String) -> Dictionary:
 	if clean_id.is_empty() or (canvas.foundation_snapshot.is_empty() and canvas.environment_id.is_empty()):
 		return {}
 	ensure_slot_cache()
-	var slot_value: Variant = slots_by_id_cache.get(clean_id, {})
+	return cached_slot(clean_id)
+
+
+func cached_slot(slot_id: String) -> Dictionary:
+	var slot_value: Variant = _slots_by_id_cache.get(slot_id, {})
 	return slot_value as Dictionary if typeof(slot_value) == TYPE_DICTIONARY else {}
 
 
 func rect_for_slot(slot: Dictionary) -> Rect2:
 	var slot_id := str(slot.get("id", "")).strip_edges()
-	var cached_value: Variant = slot_rects_by_id_cache.get(slot_id)
+	var cached_value: Variant = _slot_rects_by_id_cache.get(slot_id)
 	if typeof(cached_value) == TYPE_RECT2:
 		return cached_value
 	var values := RoomObjects.array_view(slot.get("hit_rect", []))
@@ -351,7 +402,7 @@ func slot_visual_rect(slot: Dictionary, base_rect: Rect2 = Rect2()) -> Rect2:
 	var authored_rect := rect_for_slot(slot)
 	var rect := base_rect if base_rect.has_area() else authored_rect
 	var scale := slot_object_scale(slot)
-	for occupant in slot_occupant_records(str(slot.get("id", ""))):
+	for occupant in _slot_occupant_records(str(slot.get("id", ""))):
 		if typeof(occupant) != TYPE_DICTIONARY:
 			continue
 		var model := canvas._slot_machine_world_visual_rect(occupant, rect, scale)
@@ -365,7 +416,7 @@ func slot_visual_rect(slot: Dictionary, base_rect: Rect2 = Rect2()) -> Rect2:
 
 func slot_position(slot: Dictionary) -> Vector2:
 	var slot_id := str(slot.get("id", "")).strip_edges()
-	var cached_value: Variant = slot_positions_by_id_cache.get(slot_id)
+	var cached_value: Variant = _slot_positions_by_id_cache.get(slot_id)
 	if typeof(cached_value) == TYPE_VECTOR2:
 		return cached_value
 	var values := RoomObjects.array_view(slot.get("pos", []))
@@ -376,7 +427,7 @@ func slot_position(slot: Dictionary) -> Vector2:
 
 func slot_occupants(slot_id: String) -> Array[String]:
 	var occupants: Array[String] = []
-	for object_data in slot_occupant_records(slot_id):
+	for object_data in _slot_occupant_records(slot_id):
 		var label := str(object_data.get("label", "")).strip_edges()
 		if label.is_empty():
 			label = _friendly_identifier(str(object_data.get("id", "object")).get_slice(":", 1))
@@ -388,9 +439,9 @@ func slot_occupants(slot_id: String) -> Array[String]:
 	return occupants
 
 
-func slot_occupant_records(slot_id: String) -> Array:
+func _slot_occupant_records(slot_id: String) -> Array:
 	if canvas.scene_object_cache_valid:
-		var cached_value: Variant = slot_occupants_by_id_cache.get(slot_id, [])
+		var cached_value: Variant = _slot_occupants_by_id_cache.get(slot_id, [])
 		return cached_value as Array if typeof(cached_value) == TYPE_ARRAY else []
 	var occupants: Array = []
 	for object_value in canvas.foundation_scene_objects:
@@ -405,7 +456,7 @@ func slot_occupant_records(slot_id: String) -> Array:
 func slot_contains_object(slot_id: String, object_id: String) -> bool:
 	if slot_id.is_empty() or object_id.is_empty():
 		return false
-	for object_value in slot_occupant_records(slot_id):
+	for object_value in _slot_occupant_records(slot_id):
 		if typeof(object_value) == TYPE_DICTIONARY \
 				and str((object_value as Dictionary).get("id", "")) == object_id:
 			return true
@@ -617,7 +668,7 @@ func slot_family_color(family: String) -> Color:
 	return VisualStyle.SOFT
 
 
-func manifest_rows() -> Array:
+func _manifest_rows() -> Array:
 	var manifest_value: Variant = canvas.foundation_snapshot.get("object_manifest", {})
 	if typeof(manifest_value) != TYPE_DICTIONARY:
 		return []
@@ -630,7 +681,7 @@ func slot_state(slot: Dictionary, comparison_slots: Array = []) -> Dictionary:
 	var placement_class := str(slot.get("footprint_class", "")).strip_edges()
 	var support_id := str(slot.get("support_id", "")).strip_edges()
 	var required := _slot_is_required(slot)
-	var occupants := slot_occupant_records(slot_id)
+	var occupants := _slot_occupant_records(slot_id)
 	var warnings: Array[String] = []
 	if str(slot.get("kind", family)).strip_edges().to_lower() != family:
 		warnings.append("kind/prefix mismatch")
@@ -678,7 +729,7 @@ func slot_state(slot: Dictionary, comparison_slots: Array = []) -> Dictionary:
 
 func slot_is_context_active(slot: Dictionary) -> bool:
 	var slot_id := str(slot.get("id", "")).strip_edges()
-	return _slot_is_required(slot) or not slot_occupant_records(slot_id).is_empty()
+	return _slot_is_required(slot) or not _slot_occupant_records(slot_id).is_empty()
 
 
 func _slot_overlap_candidates(selected_slot_id: String = "") -> Array:
@@ -692,8 +743,8 @@ func _slot_overlap_candidates(selected_slot_id: String = "") -> Array:
 
 
 func slot_overlap_summary() -> Dictionary:
-	if slot_overlap_summary_cache_valid:
-		return slot_overlap_summary_cache
+	if _slot_overlap_summary_cache_valid:
+		return _slot_overlap_summary_cache
 	slot_overlap_audit_count += 1
 	var slots := list_slots(true)
 	var active_pairs: Array[String] = []
@@ -712,14 +763,14 @@ func slot_overlap_summary() -> Dictionary:
 				active_pairs.append(pair_label)
 			else:
 				alternative_pairs.append(pair_label)
-	slot_overlap_summary_cache = {
+	_slot_overlap_summary_cache = {
 		"active_count": active_pairs.size(),
 		"active_pairs": active_pairs,
 		"alternative_count": alternative_pairs.size(),
 		"alternative_pairs": alternative_pairs,
 	}
-	slot_overlap_summary_cache_valid = true
-	return slot_overlap_summary_cache
+	_slot_overlap_summary_cache_valid = true
+	return _slot_overlap_summary_cache
 
 
 func slot_label_ids() -> Array[String]:
