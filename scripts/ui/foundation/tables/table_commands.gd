@@ -2,7 +2,7 @@ extends RefCounted
 
 const TICKET_CASHIERS := {
 	"pull_tabs": {"hook_id": "ticket_redeemer", "action_id": "redeem_pull_tab_winners"},
-	"scratch_tickets": {"hook_id": "scratch_ticket_clerk", "action_id": "redeem_scratch_winners"},
+	"scratch_tickets": {"hook_id": "scratch_ticket_clerk", "action_id": "cash_cabinet_winners"},
 }
 
 # A wager owns its rollback until the turn commits. Sealed games own theirs.
@@ -93,7 +93,8 @@ func select_game_action(action_id: String, action_kind: String, input_route_guar
 	app.selected_action_kind = action_kind
 	app.selected_action_label = app._action_label(action)
 	app._set_current_screen(FoundationMain.SCREEN_GAME)
-	app._show_message("Selected %s action: %s." % [_action_kind_label(action_kind), app.selected_action_label])
+	var kind_label: String = app.FoundationActionViewModelScript.action_kind_label(app, action_kind)
+	app._show_message("Selected %s action: %s." % [kind_label, app.selected_action_label])
 	if refresh_presentation:
 		app._refresh_after_game_selection()
 
@@ -117,46 +118,38 @@ func on_game_surface_action(action: String, index: int, confirm_requested: bool 
 		var game_id := app.current_game.get_id()
 		if app.current_screen == FoundationMain.SCREEN_GAME and TICKET_CASHIERS.has(game_id):
 			var cashier: Dictionary = TICKET_CASHIERS[game_id]
-			var action_id := "cash_cabinet_winners" if game_id == "scratch_tickets" else str(cashier.action_id)
-			app.transactions.use_game_environment_hook(game_id, cashier.hook_id, action_id, true)
+			app.transactions.use_game_environment_hook(game_id, cashier.hook_id, cashier.action_id, true)
 		return
 	if app.scene_overlays.guard_player_input_route(false, action):
 		return
 	if action == "surface_back":
 		back_to_environment()
 		return
-	if _surface_action_uses_game_binding(action):
+	var stake_action := action in ["surface_stake_down", "surface_stake_up", "surface_stake_max"]
+	var table_action := action in ["surface_legal", "surface_cheat"]
+	if stake_action or table_action:
 		var bound_action := _current_game_bound_surface_action(action, index)
-		if str(bound_action.get("action", action)) != action or int(bound_action.get("index", index)) != index:
-			if handle_module_surface_action(str(bound_action.get("action", action)), int(bound_action.get("index", index)), confirm_requested, true):
+		if bound_action.action != action or bound_action.index != index:
+			if handle_module_surface_action(bound_action.action, bound_action.index, confirm_requested, true):
 				return
-	match action:
-		"surface_stake_down":
-			_adjust_surface_stake(-1, true)
-			return
-		"surface_stake_up":
-			_adjust_surface_stake(1, true)
-			return
-		"surface_stake_max":
-			_set_surface_stake_to_bound("max", true)
-			return
+	if stake_action:
+		var limits := app._stake_range()
+		var stake := int(limits.get("max", limits.get("default", 1)))
+		if action != "surface_stake_max":
+			stake = app._selected_stake_for_range(limits) + (1 if action == "surface_stake_up" else -1)
+		_set_stake_in_range(stake, limits)
+		app._refresh()
+		return
 	if handle_module_surface_action(action, index, confirm_requested, true):
 		return
-	match action:
-		"surface_legal":
-			if _select_or_resolve_surface_game_action("legal", index, confirm_requested, true):
-				return
-		"surface_cheat":
-			if _select_or_resolve_surface_game_action("cheat", index, confirm_requested, true):
-				return
+	if table_action:
+		var kind := "legal" if action == "surface_legal" else "cheat"
+		if _select_or_resolve_surface_game_action(kind, index, confirm_requested):
+			return
 	if app.game_surface_canvas != null:
 		app.game_surface_canvas.set_selected_index(index)
 	app._show_message("That part of the game is only visual right now.")
 	app._refresh()
-
-
-func _surface_action_uses_game_binding(action: String) -> bool:
-	return action in ["surface_legal", "surface_cheat", "surface_stake_down", "surface_stake_up", "surface_stake_max"]
 
 
 func _current_game_bound_surface_action(action: String, index: int) -> Dictionary:
@@ -272,9 +265,7 @@ func apply_surface_command(command: Dictionary, index: int = -1, confirm_request
 		return true
 	var preference_patch_value: Variant = command.get("surface_ui_preference_patch", {})
 	if command.has("surface_ui_preference_patch") and typeof(preference_patch_value) == TYPE_DICTIONARY:
-		var merged_preferences := app.game_surface_ui_state.duplicate(false)
-		for preference_key in (preference_patch_value as Dictionary).keys():
-			merged_preferences[preference_key] = (preference_patch_value as Dictionary)[preference_key]
+		var merged_preferences := app.game_surface_ui_state.merged(preference_patch_value as Dictionary, true)
 		app._store_current_game_surface_ui_state(merged_preferences, false)
 	elif command.has("ui_state") and typeof(command.get("ui_state")) == TYPE_DICTIONARY:
 		var command_ui_state: Dictionary = command.get("ui_state", {})
@@ -300,12 +291,10 @@ func apply_surface_command(command: Dictionary, index: int = -1, confirm_request
 	var resolved_surface_ui_state := _surface_command_resolution_ui_state(command)
 	var authority_delivery: Dictionary = (command.get("_sealed_action_host_delivery", {}) as Dictionary).duplicate(true)
 	var authority_prepared: Dictionary = (command.get("_sealed_action_host_prepared", {}) as Dictionary).duplicate(false) if typeof(command.get("_sealed_action_host_prepared", {})) == TYPE_DICTIONARY else {}
-	if direct_resolve and not action_id.is_empty():
-		resolve_game_action(action_id, skip_stake_validation, bool(command.get("preserve_surface_ui_state", false)), false, resolved_surface_ui_state, true, direct_stake_override, authority_delivery, authority_prepared)
-		return true
-	if not action_id.is_empty() and not action_kind.is_empty():
+	var resolves_now := direct_resolve and not action_id.is_empty()
+	if not direct_resolve and not action_id.is_empty() and not action_kind.is_empty():
 		var already_selected := app.selected_action_id == action_id and app.selected_action_kind == action_kind
-		var resolves_now := bool(command.get("resolve", false)) or confirm_requested or already_selected
+		resolves_now = bool(command.get("resolve", false)) or confirm_requested or already_selected
 		if not already_selected:
 			var selection_patch: Variant = command.get("surface_state_patch", {})
 			var has_selection_patch := typeof(selection_patch) == TYPE_DICTIONARY and not (selection_patch as Dictionary).is_empty()
@@ -313,11 +302,12 @@ func apply_surface_command(command: Dictionary, index: int = -1, confirm_request
 				and action_id != "deal_baccarat" and not authority_prepared.is_empty() and not authority_delivery.is_empty() \
 				and app.run_state != null and not app.run_state.is_tutorial_run()
 			select_game_action(action_id, action_kind, true, not has_selection_patch and not prepared_settlement)
-		if resolves_now:
-			resolve_game_action(action_id, skip_stake_validation, bool(command.get("preserve_surface_ui_state", false)), false, resolved_surface_ui_state, true, 0, authority_delivery, authority_prepared)
-			return true
-	elif command.has("message"):
+	elif not resolves_now and command.has("message"):
 		app._show_message(str(command.get("message", "")))
+	if resolves_now:
+		resolve_game_action(action_id, skip_stake_validation, bool(command.get("preserve_surface_ui_state", false)),
+			false, resolved_surface_ui_state, true, direct_stake_override, authority_delivery, authority_prepared)
+		return true
 	var surface_patch_value: Variant = command.get("surface_state_patch", {})
 	if typeof(surface_patch_value) == TYPE_DICTIONARY and not (surface_patch_value as Dictionary).is_empty() and app.game_surface_canvas != null:
 		app.game_surface_canvas.apply_surface_state_patch(surface_patch_value as Dictionary)
@@ -457,18 +447,12 @@ func _surface_command_resolution_ui_state(command: Dictionary) -> Dictionary:
 		return resolved_state
 	if resolved_state.is_empty():
 		return command_state
-	var merged_state := resolved_state.duplicate(false)
-	for key in command_state:
-		merged_state[key] = command_state[key]
-	return merged_state
+	return resolved_state.merged(command_state, true)
 
 
-func _select_or_resolve_surface_game_action(action_kind: String, index: int, confirm_requested: bool, input_route_guarded: bool = false) -> bool:
+func _select_or_resolve_surface_game_action(action_kind: String, index: int, confirm_requested: bool) -> bool:
 	var actions := app._game_action_view_list(action_kind)
-	if index < 0 or index >= actions.size():
-		app._show_message("That table spot is only scenery. Pick a lit action.")
-		return false
-	var action: Dictionary = actions[index]
+	var action: Dictionary = actions[index] if index >= 0 and index < actions.size() else {}
 	var action_id := str(action.get("id", ""))
 	if action_id.is_empty():
 		app._show_message("That table spot is only scenery. Pick a lit action.")
@@ -476,32 +460,11 @@ func _select_or_resolve_surface_game_action(action_kind: String, index: int, con
 	if app.game_surface_canvas != null:
 		app.game_surface_canvas.set_selected_index(index)
 	var already_selected := app.selected_action_id == action_id and app.selected_action_kind == action_kind
+	if not already_selected:
+		select_game_action(action_id, action_kind, true, not confirm_requested)
 	if already_selected or confirm_requested:
-		if not already_selected:
-			select_game_action(action_id, action_kind, input_route_guarded, false)
-		resolve_game_action(action_id, false, false, false, {}, input_route_guarded)
-		return true
-	select_game_action(action_id, action_kind, input_route_guarded)
+		resolve_game_action(action_id, false, false, false, {}, true)
 	return true
-
-
-func _adjust_surface_stake(delta: int, input_route_guarded: bool = false) -> bool:
-	var current_stake := app._current_selected_stake()
-	var changed := set_selected_stake(current_stake + delta, input_route_guarded)
-	app._refresh()
-	return changed
-
-
-func _set_surface_stake_to_bound(bound_name: String, input_route_guarded: bool = false) -> bool:
-	var range := app._stake_range()
-	if not bool(range.get("has_valid", false)):
-		app._show_message("No valid stake is available.")
-		app._refresh()
-		return false
-	var stake := int(range.get(bound_name, range.get("default", 1)))
-	var changed := set_selected_stake(stake, input_route_guarded)
-	app._refresh()
-	return changed
 
 
 func _request_slot_auto_confirmation(command: Dictionary, environment_changed: bool) -> void:
@@ -511,16 +474,9 @@ func _request_slot_auto_confirmation(command: Dictionary, environment_changed: b
 	if environment_changed:
 		app.autosaves.save_run("Autosaved.")
 	app._refresh()
-	if not app.wager_gate.wager_needs_final_bankroll_confirmation(app.current_game, action_id, stake, cost):
-		return
-	var wager := FoundationMain.WagerGate.PendingWager.new(action_id, stake, cost)
-	wager.autoplay = {
-		"run": app.run_state, "game": app.current_game,
-		"environment_id": str(app.run_state.current_environment.get("id", "")),
-		"state_key": app.current_game_state_key, "session": app.game_surface_session_generation,
-		"bankroll": app.run_state.bankroll,
-	}
-	app.popup_choices.confirm_wager(wager)
+	var wager := app.wager_gate.autoplay_confirmation(action_id, stake, cost)
+	if wager != null:
+		app.popup_choices.confirm_wager(wager)
 
 
 func back_to_environment() -> void:
@@ -593,12 +549,15 @@ func resolve_selected_game_action() -> void:
 func set_selected_stake(stake: int, input_route_guarded: bool = false) -> bool:
 	if not input_route_guarded and app.scene_overlays.guard_player_input_route():
 		return false
-	var range := app._stake_range()
-	if not bool(range.get("has_valid", false)):
+	return _set_stake_in_range(stake, app._stake_range())
+
+
+func _set_stake_in_range(stake: int, limits: Dictionary) -> bool:
+	if not bool(limits.get("has_valid", false)):
 		app._show_message("No valid stake is available.")
 		return false
-	var min_stake := int(range.get("min", 1))
-	var max_stake := int(range.get("max", min_stake))
+	var min_stake := int(limits.get("min", 1))
+	var max_stake := int(limits.get("max", min_stake))
 	if stake < min_stake or stake > max_stake:
 		app._show_message("Stake must be between %d and %d." % [min_stake, max_stake])
 		return false
@@ -654,7 +613,7 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 				str(settlement.result.get(authority.HOST_REQUEST_KEY, "")))
 
 	var result := settlement.result
-	preserve_surface_ui_state = _stage_result(result, settlement.all_in, preserve_surface_ui_state)
+	preserve_surface_ui_state = _stage_result(result, preserve_surface_ui_state)
 	stage = _record_stage(timing, "host_result_preapply", stage)
 	if not _commit(settlement, false, timing):
 		app.room_runtime.refresh_runtime_environment_views()
@@ -717,13 +676,11 @@ func _recover_rejected_delivery(result: Dictionary) -> void:
 		result["preserve_surface_ui_state"] = true
 
 
-func _stage_result(result: Dictionary, all_in: bool, preserve_ui: bool) -> bool:
+func _stage_result(result: Dictionary, preserve_ui: bool) -> bool:
 	if bool(result.get("ok", false)):
 		app.foreground_game_action_runtime_quiet_pending = true
 		app.autosaves.note_web_blackjack_presentation_work()
 		app.meta_items.apply_scratch_discoveries(result)
-	if all_in:
-		result["defer_bankroll_zero_failure"] = true
 	if result.get("ui_state") is Dictionary:
 		app._store_current_game_surface_ui_state(result["ui_state"])
 		return bool(result.get("preserve_surface_ui_state", true))
@@ -732,6 +689,8 @@ func _stage_result(result: Dictionary, all_in: bool, preserve_ui: bool) -> bool:
 
 func _commit(settlement: Settlement, background: bool, timing: Dictionary = {}) -> bool:
 	var result := settlement.result
+	if settlement.all_in:
+		result["defer_bankroll_zero_failure"] = true
 	var authority := settlement.authority
 	var accepted := bool(result.get("ok", false))
 	if accepted and (authority == null or not bool(result.get(authority.HOST_COMMITTED_KEY, false))):
@@ -773,8 +732,6 @@ func _resolve_environment_runtime_wager_action(game_id: String, action_id: Strin
 	settlement.begin(app.wager_gate.wager_needs_final_bankroll_confirmation(game, action_id, 0, wager_cost))
 	settlement.resolve_local(action_id, 0, {})
 	var result := settlement.result
-	if settlement.all_in:
-		result["defer_bankroll_zero_failure"] = true
 	if not _commit(settlement, true):
 		game.set_transient_state_key_context(previous_state_key_context)
 		app.room_runtime.refresh_runtime_environment_views()
@@ -808,7 +765,3 @@ func _handle_game_action_interruption() -> bool:
 	else:
 		app._refresh()
 	return true
-
-
-func _action_kind_label(action_kind: String) -> String:
-	return app.FoundationActionViewModelScript.action_kind_label(app, action_kind)

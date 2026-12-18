@@ -48,16 +48,27 @@ func has_pending_autoplay() -> bool:
 	return pending != null and not pending.autoplay.is_empty()
 
 
+func _autoplay_context() -> Dictionary:
+	return {
+		"run": app.run_state, "game": app.current_game,
+		"environment_id": str(app.run_state.current_environment.get("id", "")),
+		"state_key": app.current_game_state_key, "session": app.game_surface_session_generation,
+		"bankroll": app.run_state.bankroll,
+	}
+
+
+func autoplay_confirmation(action_id: String, stake: int, cost: int) -> PendingWager:
+	if not wager_needs_final_bankroll_confirmation(app.current_game, action_id, stake, cost):
+		return null
+	var wager := PendingWager.new(action_id, stake, cost)
+	wager.autoplay = _autoplay_context()
+	return wager
+
+
 func pending_wager_is_current() -> bool:
 	if not has_pending_autoplay():
 		return true
-	var context := pending.autoplay
-	if app.run_state == null or app.current_game == null or context.get("run") != app.run_state or context.get("game") != app.current_game:
-		return false
-	return str(context.get("environment_id", "")) == str(app.run_state.current_environment.get("id", "")) \
-		and str(context.get("state_key", "")) == app.current_game_state_key \
-		and int(context.get("session", -1)) == app.game_surface_session_generation \
-		and int(context.get("bankroll", -1)) == app.run_state.bankroll \
+	return app.run_state != null and app.current_game != null and pending.autoplay == _autoplay_context() \
 		and pending.cost == wager_cost_for_action(pending.action_id, pending.stake)
 
 
