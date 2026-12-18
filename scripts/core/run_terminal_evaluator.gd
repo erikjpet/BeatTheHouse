@@ -86,6 +86,9 @@ static func _evaluate(run_state: RunState, library: ContentLibrary, include_reco
 		or bool(result.get("game_hook_recovery_available", false))
 	result["recovery_available"] = recovery_available
 	if not bool(result.get("wager_available", false)) and not recovery_available:
+		if run_state.has_pending_paid_game_resolution():
+			result["recovery_available"] = true
+			return result
 		result["failed"] = true
 		result["terminal"] = true
 		result["reason"] = RunState.FAILURE_STRANDED

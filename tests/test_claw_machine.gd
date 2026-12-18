@@ -104,6 +104,16 @@ func _check_room_game_pools(library: ContentLibrary) -> void:
 				room = EnvironmentInstance.from_archetype(archetype, 0, rng, library, challenge)
 				var scout := EnvironmentInstance.travel_preview_from_archetype(archetype, 2, rng.fork("another route"), library, challenge)
 				check(scout.game_ids == room.game_ids, "Scouting and another arrival route agree for " + venue)
+			if venue == "beach" and room.game_ids.has("claw_machine"):
+				var run := RunState.new()
+				run.start_new(seed_text)
+				run.set_environment(room.to_dict())
+				run.bankroll = 6
+				var game := GameModuleRegistry.create_module(library.game("claw_machine"), library)
+				game.enter(run, run.current_environment)
+				_apply(game, run, run.current_environment, rng, "claw_play", {"surface_time_msec": 1100})
+				check(run.bankroll == 1 and not RunTerminalEvaluator.evaluate_terminal(run, library).terminal,
+					"The paid Beach drop remains playable below the cheapest fare")
 			var cabinets := room.game_ids.duplicate()
 			for required: String in venues[venue]:
 				check(cabinets.has(required), "%s keeps %s" % [venue, required])
@@ -404,6 +414,7 @@ func _play(app, run: RunState) -> void:
 	game.surface_action_command("claw_cancel",-1,false,ui,run,env)
 	check(run.suspicion_level()==38 and int(clerk.alert_plays)==0,"Looking at the relay or canceling is free")
 	game.surface_action_command("claw_hold",-1,false,ui,run,env)
+	_check_last_cash_relay(game, run)
 	var projected := int(game.surface_state(run,env,{"surface_time_msec":app._environment_simulation_time_msec()}).risk)
 	app._on_game_surface_action("claw_confirm",-1)
 	check(int(clerk.alert_plays)==2 and run.suspicion_level()==projected and m.phase=="carry","Confirmed relay charges the actual venue Heat once")
@@ -447,6 +458,39 @@ func _play(app, run: RunState) -> void:
 	check(int(game.surface_state(restored,re,ui).risk)==100,"Risk preview warns of police capture")
 	_apply(game,restored,re,rng,"claw_hold",ui)
 	check(restored.is_terminal() and restored.suspicion_level()==100 and not restored.inventory.has(threatened_prize),"Repeated witnessed cheat ends the run before delivery")
+
+
+func _check_last_cash_relay(game: GameModule, source: RunState) -> void:
+	var run := RunState.new()
+	run.from_dict(source.to_dict())
+	var env := run.current_environment
+	env.local_narrative_flags.erase("practice_session")
+	env.local_narrative_flags.erase("environment_test_session")
+	var m: Dictionary = env.game_states.claw_machine
+	var prize: String = Prizes.entry(m.stock[m.held].item).id
+	var stock: int = m.stock.size()
+	# The $5 play left $1. Security takes it without making an arrest.
+	run.bankroll = 1
+	run.add_suspicion("cashier_attention", 12, "behavior", true)
+	var rng := run.create_rng()
+	var relay := game.resolve_with_context("claw_hold", 5, run, env, rng, {"surface_time_msec": int(m.due) - 1})
+	var applied := GameModule.apply_result(run, relay, rng)
+	check(applied.get("ok", false) and not run.is_terminal() and run.bankroll == 0 and m.phase == "carry"
+		and run.suspicion_level() >= 65 and run.suspicion_level() < 100, "A shakedown must not forfeit a paid Claw delivery")
+	if run.is_terminal():
+		return
+	var restored := RunState.new()
+	restored.from_dict(run.to_dict())
+	env = restored.current_environment
+	m = env.game_states.claw_machine
+	check(not RunTerminalEvaluator.evaluate_terminal(restored, game.library).terminal and restored.bankroll == 0
+		and m.phase == "carry" and m.held >= 0 and Prizes.entry(m.stock[m.held].item).id == prize
+		and not restored.inventory.has(prize), "Continue keeps the unpaid prize in the claw")
+	_settle(game, restored, env, restored.create_rng())
+	var replay := game.resolve_with_context("claw_settle", 5, restored, env, restored.create_rng())
+	check(m.phase == "idle" and m.held == -1 and m.stock.size() == stock - 1 and restored.inventory.count(prize) == 1
+		and not replay.get("ok", false) and restored.run_failure_reason == RunState.FAILURE_BANKROLL_ZERO,
+		"Claw delivers once before the empty wallet ends the run")
 
 
 func _check_stock(game, run: RunState) -> void:
