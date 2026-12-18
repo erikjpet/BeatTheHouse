@@ -81,8 +81,8 @@ func _run() -> void:
 		push_error("Map arrival failed: %s" % run.travel_journey_receipt)
 		quit(1)
 		return
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
+	print("Vendor reached the Punchline")
 	var floor_view = app.environment_canvas
 	var stage = app.room_focus_stage
 	var fixture = app.ticket_desk.table_view
@@ -103,12 +103,14 @@ func _run() -> void:
 	await settle(stage)
 	check(desk.table_view == fixture and stage.object_id == stage.TABLE and stage.soft_focus.visible and floor_view.visible and not desk.visible, "Table focus did not keep the live club beneath the blur")
 	check(floor_view.camera_zoom > floor_view.FOCUS_ZOOM and fixture.get_rect().is_equal_approx(floor_view._board_rect_to_local_rect(floor_view._ticket_furniture_rect())), "Table left its world-space footprint during inspection")
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
+	if fixture.hits.is_empty():
+		check(false, "Vince's table did not build its input regions after opening")
+		quit(1)
+		return
 	click_prop(desk.table_view,"page","1")
 	check(desk.page==1,"Binder corner did not turn the page")
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	var sleeve: Dictionary = fixture.sleeves[fixture.BINDER_CAPACITY]
 	var inspect = desk.inspection
 	var sleeve_point: Vector2 = fixture.global_item_rect(sleeve.id).get_center()
@@ -121,8 +123,7 @@ func _run() -> void:
 	check(not is_instance_valid(desk.discovery_layer) and desk.discovery_queue.is_empty(), "Inspecting Vince’s stock announced an unpurchased ticket")
 	check(inspect.price.text.contains("$%d" % desk._quote(sleeve.id,"Ask")) and inspect.attributes.text.contains("#%03d" % sleeve.serial), "Binder price or serial was missing")
 	if inspect.lift and inspect.lift.is_running(): await inspect.lift.finished
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	await table_gesture(inspect.get_global_transform()*inspect.highlighted.get_center(),false)
 	check(not inspect.visible and desk.table_open(),"Clicking the lifted ticket did not put it back")
 	if inspect.visible: quit(1); return
@@ -130,7 +131,7 @@ func _run() -> void:
 	check(inspect.visible and inspect.item.id==sleeve.id,"A single touch failed to lift exactly one binder ticket")
 	if not inspect.visible: quit(1); return
 	if inspect.lift and inspect.lift.is_running(): await inspect.lift.finished
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	var margin: Vector2 = inspect.get_global_transform()*(inspect.highlighted.position-Vector2(8,8))
 	await table_gesture(margin,true)
 	check(desk.page == 1 and desk.table_open() and not inspect.visible,"Tapping beside a print did not return to its binder page")
@@ -142,8 +143,7 @@ func _run() -> void:
 	table_key(KEY_ENTER)
 	check(inspect.visible and inspect.item.id!=sleeve.id,"Directional browsing could not select the neighboring item")
 	table_key(KEY_ESCAPE)
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	click_prop(desk.table_view,"page","-1")
 	check(run.narrative_flags[Trade.BINDER].size()==instance_count,"Paging changed the vendor stock")
 	await capture("vendor")
@@ -155,8 +155,7 @@ func _run() -> void:
 	if inspect.lift and inspect.lift.is_running(): await inspect.lift.finished
 	await capture("vendor-inspect")
 	click_fixture(inspect.talk)
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	check(app.talk_dock.visible and app.talk_dock.option.choices.any(func(r):return str(r.id).begins_with("trade/Ask/")), "Selecting a print did not offer its price in dialogue")
 	var dock: Control = app.talk_dock
 	var response_focus := root.gui_get_focus_owner()
@@ -169,8 +168,7 @@ func _run() -> void:
 	if dock.occupied_global_rect().has_point(outside): outside = dock.get_global_rect().end-Vector2(5,5)
 	await table_gesture(outside,true)
 	check(run.pending_talk_event("vince_swap_offer").is_empty() and run.bankroll==before and desk.table_open(),"Pressing outside an offer must leave the table open without trading")
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	click_fixture_at(fixture.global_item_rect(id).get_center())
 	click_fixture(inspect.talk)
 	await process_frame
@@ -209,11 +207,9 @@ func _run() -> void:
 	check(Trade.owned(run).has(id) and run.bankroll==before-revised_price and run.pending_talk_event("vince_swap_offer").is_empty(),"Revised purchase did not settle exactly once and end the conversation")
 	check(Trade.owned(run)[id].get("purchase_cash",-1)==revised_price, "Resale used the old sticker instead of the price paid")
 	check(not app.talk_dock.visible and desk.table_open() and not inspect.visible and fixture.has_focus(),"Purchase failed to return control to the table")
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	click_prop(desk.table_view,"wallet","")
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	click_prop(desk.table_view,"select",id)
 	check(inspect.visible and inspect.price.text.contains("Vendor bid"),"Wallet selection missed the sale price")
 	click_fixture(inspect.talk)
@@ -237,8 +233,7 @@ func _run() -> void:
 	check(not Trade.owned(run).has(id),"Negotiated player sale failed")
 	app._on_talk_dock_choice_requested("vince_swap_offer","leave")
 	desk.open()
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	var wrappers_on_view: Array = fixture.glass.filter(func(row):return row.get("box",false))
 	check(wrappers_on_view.size()==9 and wrappers_on_view.all(func(row):return fixture.global_item_rect(row.id).has_area()),"Expected every sealed item to be selectable under one lid")
 	var box: String=run.narrative_flags[Stock.BOXES].keys()[0]
@@ -300,6 +295,7 @@ func _run() -> void:
 	desk.close_table()
 	app.open_run_inventory()
 	app.run_inventory_screen.scratch_requested.emit(false)
+	print("Vendor reached the scratch mat")
 	var mat=desk.mat
 	check(mat.visible and mat.browsing_hand and mat.hand.items.size()==mat.ids.size()+mat.wrappers.size(),"Scratch mat did not open the entire hand")
 	await process_frame
@@ -393,11 +389,10 @@ func _run() -> void:
 		check(packs.size()==4 and loot.size()==1 and not cargo.has(booster_id),"Booster opening lost its packs or collection item")
 		check(mat.opening_scroll.visible and mat.opening.product=="booster" and mat.opening.rewards.size()==5,"Booster did not lay out four packs and its collectible")
 		if not mat.opening.complete:
-			await process_frame
-			await RenderingServer.frame_post_draw
-			while mat.opening.current<0 or (mat.opening.current==0 and mat.opening.phase<0.50): await process_frame
-			await capture("booster-opening",mat)
-			if not mat.opening.complete: await mat.opening.opened
+			await _ui_frame()
+			if not await _wait_for_opening(mat, "booster"):
+				quit(1)
+				return
 		await capture("booster-contents",mat)
 		var item_tile = mat.opening.rewards.back()
 		var pull_count: int = cargo.size()
@@ -530,8 +525,7 @@ func _run() -> void:
 					if mat.opening.current<0: await mat.opening.beat_changed
 				check(mat.opening.current==0 and not mat.opening.complete,"The opened pack did not lead into its first actual pull")
 				check(is_instance_valid(desk.discovery_layer) == (first_variant == last_variant), "The first pull announced the wrong print")
-				await process_frame
-				await RenderingServer.frame_post_draw
+				await _ui_frame()
 				var held_index: int = mat.opening.current
 				var hold := InputEventMouseButton.new()
 				hold.position = mat.opening.get_global_transform()*(mat.opening.size*0.5)
@@ -544,8 +538,7 @@ func _run() -> void:
 				hold.canceled = true
 				mat.push_input(hold,true)
 				check(mat.opening.current==held_index and mat.opening.motion.is_running(),"Canceling a hold skipped the pull")
-				await process_frame
-				await RenderingServer.frame_post_draw
+				await _ui_frame()
 				var pulled := str(mat.opening.rewards[0].print_data.key)
 				check(mat.opening.current == 0 and mat.scratch_pull.visible, "The first pull must offer scratching before the next reveal.")
 				await capture("pack-opening",mat)
@@ -569,15 +562,13 @@ func _run() -> void:
 			var brush_id := str(minted[0].copy_id)
 			mat._select(mat.ids.find(brush_id))
 			var copy: Dictionary = mat.mat.game_states.scratch_tickets.active_ticket
-			await process_frame
-			await RenderingServer.frame_post_draw
+			await _ui_frame()
 			var paper: Rect2 = module.call("_ticket_scratch_rect",copy)
 			var outside_paper: Vector2 = mat.surface.get_global_transform()*mat.surface._board_to_screen(paper.position-Vector2(12,12))
 			click_fixture_at(outside_paper,mat)
 			check(mat.browsing_hand and mat.ids.has(brush_id),"Felt press lost the ticket or failed to return to the hand")
 			mat._select(mat.ids.find(brush_id))
-			await process_frame
-			await RenderingServer.frame_post_draw
+			await _ui_frame()
 			# Release the pointer after the final stroke auto-files the ticket.
 			var y := paper.position.y+2.0
 			while y<paper.end.y and not mat.browsing_hand and not mat.filing:
@@ -692,8 +683,7 @@ func _run() -> void:
 	check(resumed.narrative_flags[Stock.Layout.KEY]==restock and not Stock.receive_return(resumed,true),"Continue duplicated a delivery or forgot its placement progress")
 	fixture.reduced_motion = false
 	fixture._process(0.4)
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	await capture("vince-restocking")
 	for i in arrival_count: fixture._process(fixture.PLACE_SECONDS)
 	check(restock.placing.is_empty() and Stock.Layout.on_display(run,return_id) and not Stock.receive_return(run,true),"Vince failed to finish one placement per delivered item")
@@ -725,6 +715,7 @@ func _run() -> void:
 	check(kept.size()==3 and kept_loot.size()==1,"Victory did not preserve the remaining sealed packs and collection item exactly once")
 	var wrappers: Array=app.meta_collection_service.unopened_bags().filter(func(b):return b.get("vendor_key","")==box)
 	check(wrappers.size()==1 and app.meta_collection_service.collectible_inventory().assets.any(func(r):return r.asset_id==asset_key),"Wrapper identity changed on extraction")
+	print("Vendor returned home")
 	app.open_meta_home()
 	var shelf: Dictionary=app.meta_collection_service.ticket_shelf()
 	var specimen: Dictionary=sealed.duplicate(true)
@@ -764,11 +755,9 @@ func _run() -> void:
 			if mat.seal.sleeve_snap and mat.seal.sleeve_snap.is_running(): await create_timer(0.25).timeout
 			check(mat.visible and mat.opening.product=="bundle" and mat.opening.rewards.size()==3,"Bag Shelf opening omitted its two packs or collectible")
 			if not mat.opening.complete:
-				while mat.opening.current<0 or (mat.opening.current==0 and mat.opening.phase<0.50): await process_frame
-				await capture("bundle-opening",mat)
-				var opening_deadline := Time.get_ticks_msec() + 15000
-				while not mat.opening.complete and Time.get_ticks_msec() < opening_deadline: await process_frame
-				check(mat.opening.complete, "The bundle collectible did not reveal automatically")
+				if not await _wait_for_opening(mat, "bundle"):
+					quit(1)
+					return
 			await capture("bundle-contents",mat)
 			mat.show_hand.pressed.emit()
 			var children: Array = app.meta_collection_service.collectible_inventory().assets.filter(func(r): return r.parent_asset_id==asset_key)
@@ -847,8 +836,7 @@ func test_other_pile(mat,module,run: RunState,definition: Dictionary,want_winner
 	var grid := Vector2i(active.scratch.mask_columns,active.scratch.mask_rows)
 	for stroke in 160:
 		if mat.filing or mat.browsing_hand: break
-		await process_frame
-		if DisplayServer.get_name()!="headless": await RenderingServer.frame_post_draw
+		await _ui_frame()
 		active = mat.mat.game_states.scratch_tickets.active_ticket
 		var cell: int = active.latex_mask.find(255)
 		if cell<0: cell = active.latex_mask.find_custom(func(foil): return foil>0)
@@ -1074,8 +1062,7 @@ func test_trade_pile(app, original: RunState, box: String) -> void:
 	click_prop(display,"wallet","")
 	await capture("wallet-offers")
 	for id: String in [ticket.id,box]:
-		await process_frame
-		await RenderingServer.frame_post_draw
+		await _ui_frame()
 		var row: Dictionary = display.wallet.filter(func(item): return item.id == id).front()
 		var offer := str(desk._sale_choice(id,row.side).get("id",""))
 		check(row.price > 0 and int(offer.get_slice("/",3)) == row.price, "Wallet bid disagreed with Vince’s sale offer")
@@ -1084,8 +1071,7 @@ func test_trade_pile(app, original: RunState, box: String) -> void:
 		check(not desk.inspection.visible and desk.wallet_open and run.bankroll == balance and desk.Pile.selection(run).has(id),
 			"The wallet shortcut must stage the item without inspecting or selling it")
 	check(display.pile.size()==2 and display.wallet.is_empty(),"Staged wallet items did not move to the pile")
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	var shown := int(display.pile_offer)
 	click_prop(display,"offer_pile","")
 	var choices: Array = app.talk_dock.option.get("choices",[])
@@ -1110,24 +1096,19 @@ func test_trade_pile(app, original: RunState, box: String) -> void:
 	app._refresh_talk_dock()
 	check(fallen < raised and dock.sell_quote_delta == fallen - raised and dock.full_body_text == original_body and not dock.typewriter_active, "A falling bid must keep its last dollar change across unchanged refreshes")
 	app._on_talk_dock_choice_requested("vince_swap_offer","review_pile")
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	click_prop(display,"select",box)
 	click_fixture(desk.inspection.pile_button)
 	check(display.pile.size()==1 and run.narrative_flags[Stock.Cargo.CARGO].has(box),"Returning one item changed ownership")
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	click_prop(display,"wallet","")
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	click_prop(display,"add_to_pile",box)
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	await capture("trade-pile")
 	table_key(KEY_ESCAPE)
 	check(desk.table_open() and not desk.wallet_open and display.pile.size()==2,"Escape from the wallet lost the pile or left the table")
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	click_prop(display,"talk","")
 	app._on_talk_dock_choice_requested("vince_swap_offer","price_pile")
 	table_key(KEY_ESCAPE)
@@ -1156,20 +1137,39 @@ func test_trade_pile(app, original: RunState, box: String) -> void:
 	desk.open_table()
 
 
+func _wait_for_opening(mat, product: String) -> bool:
+	var deadline := Time.get_ticks_msec() + 15000
+	var captured := false
+	while not mat.opening.complete and Time.get_ticks_msec() < deadline:
+		if not captured and (mat.opening.current > 0 or (mat.opening.current == 0 and mat.opening.phase >= 0.5)):
+			await capture(product + "-opening", mat)
+			captured = true
+		await process_frame
+	check(mat.opening.complete, "The %s collectible did not reveal automatically" % product)
+	return mat.opening.complete
+
+
+func _ui_frame() -> void:
+	await process_frame
+	if DisplayServer.get_name() == "headless":
+		# The dummy renderer never signals frame_post_draw. Let queued layout and hit regions settle.
+		await process_frame
+	else:
+		await RenderingServer.frame_post_draw
+
+
 func settle(stage) -> void:
 	if stage.motion != null and stage.motion.is_running(): await stage.motion.finished
 	for i in 220:
 		if stage.room.camera_zoom == stage.room.target_camera_zoom and stage.room.camera_offset == stage.room.target_camera_offset: break
 		await process_frame
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 
 
 func capture(stem: String, viewport: Viewport = null) -> void:
 	var dir:=OS.get_environment("BTH_QA_EVIDENCE_DIR")
 	if dir.is_empty() or DisplayServer.get_name()=="headless":return
-	await process_frame
-	await RenderingServer.frame_post_draw
+	await _ui_frame()
 	var img: Image = (viewport if viewport else root).get_texture().get_image()
 	if img!=null: img.save_png(dir.path_join(stem+".png"))
 

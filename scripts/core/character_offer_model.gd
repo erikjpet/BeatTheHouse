@@ -74,6 +74,35 @@ static func visible_cache_stamp(run_state: RunState, library: ContentLibrary, of
 	return hash(visible) if has_host else 0
 
 
+static func ride_home_matches(state: RunState, home_node_id: String) -> bool:
+	if state == null or home_node_id.is_empty() or not state.home_is_active() or not state.has_world_map():
+		return false
+	if str(state.home_state.get("home_node_id", "")).strip_edges() != home_node_id:
+		return false
+	var home_node := WorldMap.node_metadata_by_id(state.world_map, home_node_id)
+	return not home_node.is_empty() and not bool(home_node.get("home_lost", false))
+
+
+static func ride_route(route: Dictionary, fare: int = 0) -> Dictionary:
+	var result := route.duplicate(true)
+	result["cost"] = fare
+	result["base_cost"] = fare
+	return result
+
+
+static func ride_route_status(state: RunState, route: Dictionary, target_id: String, fare: int) -> Dictionary:
+	if state == null or route.is_empty():
+		return {"available": false}
+	var status := state.travel_route_status(ride_route(route))
+	status["cost"] = maxi(0, fare)
+	if state.is_terminal() or not state.has_world_map() or target_id == state.current_world_node_id() \
+			or not WorldMap.is_node_visible(state.world_map, target_id) \
+			or str(route.get("target_node_id", route.get("destination_archetype", ""))) != target_id \
+			or bool(status.get("hidden", false)) or bool(status.get("locked", false)) or state.bankroll < fare:
+		status["available"] = false
+	return status
+
+
 static func _definitions_readonly() -> Array:
 	if _definitions.is_empty():
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))

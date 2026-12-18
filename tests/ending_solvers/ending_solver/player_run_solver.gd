@@ -129,10 +129,13 @@ func _boot() -> void:
 			identical_decisions += 1
 		var waiting_for_travel := command.begins_with("wait ") and (screen_name == "TRAVEL" \
 			or bool(screen.get("travel_transition_active", false)) or bool(view.get("spatial", {}).get("loading", false)))
-		var waiting_for_duel := command.begins_with("wait ") and bool(game.get("boss_duel_active", false)) \
-			and str(game.get("phase", "")) in ["betting", "settling"]
+		# The dealer and count bubbles use elapsed time even during a fixed-FPS replay.
+		var phase := str(game.get("phase", ""))
+		var waiting_for_table: bool = command.begins_with("wait ") and str(game.get("game_id", "")) == "blackjack" \
+			and (phase == "settling" or (phase == "betting" and bool(game.get("boss_duel_active", false))))
 		var presentation_stalled := Time.get_ticks_msec() - previous_decision_started >= PRESENTATION_STALL_MSEC
-		if identical_decisions >= MAX_IDENTICAL_DECISIONS and (not (waiting_for_travel or waiting_for_duel) or presentation_stalled):
+		if identical_decisions >= MAX_IDENTICAL_DECISIONS and (not (waiting_for_travel or waiting_for_table) or presentation_stalled):
+			print("Stalled command: ", command, " elapsed_ms=", Time.get_ticks_msec() - previous_decision_started)
 			await _finish("no visible progress", view)
 			return
 		var input := await send(command)
@@ -337,6 +340,11 @@ func _setup_command(view: Dictionary) -> String:
 	if not accept_lesson.is_empty():
 		return accept_lesson
 	if str(screen.get("screen", "")) == "START":
+		# Desktop fixtures open a card. PLAY also exposes "Start Run" as its accessibility name.
+		var card_label := "Start Run" if needs_first_night else "Open Setup"
+		for button in view.get("clickable", {}).get("buttons", []):
+			if button.get("text") == card_label and button.get("enabled", false) and button.get("fully_visible", false):
+				return "click_button " + str(button["id"])
 		if startup_grace_frames > 0:
 			startup_grace_frames -= STARTUP_POLL_FRAMES
 			return "wait %d" % STARTUP_POLL_FRAMES

@@ -142,7 +142,7 @@ static func world_map_snapshot(host: Variant) -> Dictionary:
 			host._world_map_topology_key = topology_key
 		var snapshot: Dictionary = host._world_map_topology_snapshot.duplicate(false)
 		snapshot["selected_node_id"] = ""
-		enriched = host._enriched_world_map_snapshot(snapshot)
+		enriched = enriched_world_map_snapshot(host, snapshot)
 		host.world_map_snapshot_cache_key = cache_key
 		host.world_map_snapshot_cache = enriched.duplicate(true)
 	var selected := str(host.selected_world_map_node_id).strip_edges()
@@ -161,7 +161,7 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 	enriched["city_seed"] = host.run_state.seed_value
 	var current_id = host.run_state.current_world_node_id()
 	var target_ids = host._travel_target_ids()
-	var closing_walk_target_id = host._closing_time_walk_fallback_target_id()
+	var closing_walk_target_id = closing_time_walk_fallback_target_id(host)
 	var travel_enabled_ids: Array = []
 	var travel_disabled_ids: Array = []
 	var travel_paths: Array = []
@@ -201,7 +201,7 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 		var route_locked = bool(status.get("locked", false))
 		var closing_walk_choice: Dictionary = {}
 		if is_target and not is_current and not route_hidden and not route_locked and node_id == closing_walk_target_id:
-			var choice: Dictionary = host._travel_choice(node_id, target_ids)
+			var choice: Dictionary = travel_choice(host, node_id, target_ids)
 			if bool(choice.get("force_walk_fallback", false)):
 				closing_walk_choice = choice
 				route = JsonCoerceScript._copy_dict(choice.get("route", {}))
@@ -218,14 +218,14 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 				enabled = bool(closing_walk_choice.get("enabled", false))
 			else:
 				var node_archetype = host._environment_archetype(node_id)
-				var arrival_minute = host._arrival_minute_for_route(route, false)
+				var arrival_minute = arrival_minute_for_route(host, route, false)
 				var open_status = host._environment_open_status_at(node_archetype, arrival_minute)
 				open_status_text = host.TutorialFlowScript.environment_status_text(host.run_state, node_archetype, arrival_minute)
 				open_now = bool(open_status.get("open", true))
 				closing_soon = bool(open_status.get("closing_soon", false))
 				if not open_now and not bool(status.get("venue_hours_override", false)):
 					enabled = false
-		if not host._world_map_node_should_render(node, is_current, visible_travel_target and not route_locked) and node_id != sweep_marker_node_id and not courier_targets_by_id.has(node_id):
+		if not world_map_node_should_render(host, node, is_current, visible_travel_target and not route_locked) and node_id != sweep_marker_node_id and not courier_targets_by_id.has(node_id):
 			continue
 		node["current"] = is_current
 		if courier_targets_by_id.has(node_id):
@@ -256,7 +256,7 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 				visible_node_ids.append(node_id)
 				continue
 			var route_choice: Dictionary = closing_walk_choice if not closing_walk_choice.is_empty() else {"route": route, "distance": str(status.get("distance", route.get("distance", "near")))}
-			node["city_method"] = host._world_map_travel_method_kind(route_choice)
+			node["city_method"] = choice_method_kind(route_choice)
 			node["travel_method"] = host.WorldMapScript.travel_method_label(node["city_method"])
 			node["distance"] = str(status.get("distance", route.get("distance", "")))
 			node["distance_blocks"] = int(route.get("distance_blocks", 0))
@@ -410,7 +410,7 @@ static func travel_choice_view_list(host: Variant) -> Array:
 	var ids = host._travel_target_ids()
 	var choices: Array = []
 	for target_id in ids:
-		var choice = host._travel_choice(target_id, ids)
+		var choice = travel_choice(host, target_id, ids)
 		if choice.is_empty():
 			continue
 		choice["selected"] = target_id == host.selected_travel_target_id
@@ -439,7 +439,38 @@ static func _refresh_travel_choice_countdowns(host: Variant) -> void:
 	host._travel_choice_projection_clock = host.run_state.game_clock_minutes
 
 
+static func choice_method_kind(choice: Dictionary) -> String:
+	if bool(choice.get("force_walk_fallback", false)):
+		return WorldMap.TRAVEL_METHOD_WALK
+	var authored_kind: Variant = choice.get("travel_method_kind")
+	if typeof(authored_kind) == TYPE_STRING and not (authored_kind as String).is_empty():
+		return authored_kind as String
+	var route_value: Variant = choice.get("route")
+	var route: Dictionary = route_value if typeof(route_value) == TYPE_DICTIONARY else {}
+	if not route.is_empty():
+		return WorldMap.travel_method_kind(route, str(choice.get("distance", route.get("distance", "near"))))
+	return WorldMap.travel_method_kind(choice, str(choice.get("distance", "near")))
+
+
 static func travel_choice(host: Variant, target_id: String, known_target_ids: Array = []) -> Dictionary:
+	var choice: Dictionary = _build_travel_choice(host, target_id, known_target_ids)
+	if choice.is_empty():
+		return choice
+	var method_kind := choice_method_kind(choice)
+	var route_value: Variant = choice.get("route")
+	var route: Dictionary = route_value if typeof(route_value) == TYPE_DICTIONARY else {}
+	var method_label := WorldMap.travel_method_label(method_kind)
+	route["travel_method_kind"] = method_kind
+	route["travel_method"] = method_label
+	if str(route.get("method", "")).strip_edges().is_empty() or bool(choice.get("force_walk_fallback", false)):
+		route["method"] = method_label
+	choice["route"] = route
+	choice["travel_method_kind"] = method_kind
+	choice["travel_method"] = method_label
+	return choice
+
+
+static func _build_travel_choice(host: Variant, target_id: String, known_target_ids: Array) -> Dictionary:
 	if host._is_meta_session():
 		return host._meta_travel_choice(target_id)
 	var target_ids = known_target_ids if not known_target_ids.is_empty() else host._travel_target_ids()
@@ -450,7 +481,7 @@ static func travel_choice(host: Variant, target_id: String, known_target_ids: Ar
 		return local_door_choice
 	var route = host._world_route_for_target(target_id)
 	var archetype = host._environment_archetype(target_id)
-	var forced_walk_target = host._closing_time_walk_fallback_target_id() if host._closing_time_blocks_environment_actions() else ""
+	var forced_walk_target = closing_time_walk_fallback_target_id(host) if host._closing_time_blocks_environment_actions() else ""
 	var forced_walk = not forced_walk_target.is_empty() and forced_walk_target == target_id
 	if forced_walk:
 		route = route.duplicate(true)
@@ -487,7 +518,7 @@ static func travel_choice(host: Variant, target_id: String, known_target_ids: Ar
 	if route.has("condition_text"):
 		choice["condition_text"] = str(route.get("condition_text", ""))
 	var status = host.run_state.travel_route_status(route)
-	var arrival_minute = host._arrival_minute_for_route(route, forced_walk)
+	var arrival_minute = arrival_minute_for_route(host, route, forced_walk)
 	var open_status = host._environment_open_status_at(archetype, arrival_minute)
 	choice["open_status"] = open_status.duplicate(true)
 	choice["open_status_text"] = host.TutorialFlowScript.environment_status_text(host.run_state, archetype, arrival_minute)
@@ -637,7 +668,7 @@ static func travel_target_ids(host: Variant) -> Array:
 			result.append(local_target_id)
 	result = host.TutorialFlowScript.travel_target_ids(host.run_state, result)
 	result = _retain_delivery_next_hops(host, result, total_target_limit)
-	var closing_walk_target_id = host._closing_time_walk_fallback_target_id()
+	var closing_walk_target_id = closing_time_walk_fallback_target_id(host)
 	if not closing_walk_target_id.is_empty() and not result.has(closing_walk_target_id):
 		result.append(closing_walk_target_id)
 	result = _remove_hidden_world_targets(host, result)
@@ -828,7 +859,7 @@ static func _travel_availability(host: Variant, topology_key: String) -> Diction
 			continue
 		var status := run.travel_route_status(route)
 		var archetype: Dictionary = host._environment_archetype(id)
-		var hours: Dictionary = host._environment_open_status_at(archetype, host._arrival_minute_for_route(route, false))
+		var hours: Dictionary = host._environment_open_status_at(archetype, arrival_minute_for_route(host, route, false))
 		rows[id] = [status, hours.get("open", true), hours.get("closing_soon", false), EnvironmentHours.operating_cycle_id(archetype, run.game_clock_minutes)]
 		if bool(status.get("hidden", false)):
 			continue
@@ -898,7 +929,7 @@ static func travel_full_preview_enabled_for(host: Variant, target_id: String) ->
 	if host.run_state == null or not host.run_state.has_world_map():
 		return false
 	var node: Dictionary = host.WorldMapScript.node_metadata_by_id(host.run_state.world_map, target_id)
-	var scouting_available: bool = bool(host._travel_full_preview_enabled()) or bool(node.get("scouted", false))
+	var scouting_available: bool = bool(travel_full_preview_enabled(host)) or bool(node.get("scouted", false))
 	if not scouting_available:
 		return false
 	if str(node.get("state", host.WorldMapScript.STATE_HIDDEN)) == host.WorldMapScript.STATE_VISITED:

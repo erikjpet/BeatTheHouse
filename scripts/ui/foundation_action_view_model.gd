@@ -35,7 +35,7 @@ static func _add_action_outcome(view: Dictionary, host: Variant, result: Diction
 	view["drunk_world_speed_percent"] = drunk_world_speed_percent
 	view["pending_drunk_absorption"] = host.run_state.pending_drunk_absorption_amount()
 	view["drunk_distortion_suppression_turns"] = host.run_state.drunk_distortion_suppression_turns
-	view["drunk_effect_mode"] = host._drunk_effect_mode()
+	view["drunk_effect_mode"] = host.ui_style.drunk_effect_mode()
 	view["reduce_motion"] = host._reduce_motion_enabled()
 	view["high_contrast"] = host._high_contrast_enabled()
 	view["accessibility"] = accessibility
@@ -67,7 +67,7 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 		display_name = host.current_game.get_display_name()
 		game_id = host.current_game.get_id()
 		family = host.current_game.get_family()
-		surface_renderer = host._surface_renderer_for_game_definition(host.current_game.definition)
+		surface_renderer = surface_renderer_for_game_definition(host, host.current_game.definition)
 		surface_life = host._surface_life_for_renderer(surface_renderer)
 		surface_cast = host._surface_cast_for_renderer(surface_renderer)
 		if game_id in ["craps", "blackjack"]:
@@ -79,7 +79,7 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 			module_surface_state = {}
 		elif game_id != "slot" and game_id != "coin_pusher":
 			module_surface_state = module_surface_state.duplicate(true)
-		host._sync_surface_feature_music_state(module_surface_state)
+		host.game_audio.sync_surface_feature_music_state(module_surface_state)
 		if module_surface_state.has("surface_renderer"):
 			surface_renderer = str(module_surface_state.get("surface_renderer", surface_renderer))
 			surface_life = host._surface_life_for_renderer(surface_renderer)
@@ -88,7 +88,7 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 			surface_life = str(module_surface_state.get("surface_life", surface_life))
 		if module_surface_state.has("surface_cast"):
 			surface_cast = str(module_surface_state.get("surface_cast", surface_cast))
-	var result = host._current_game_result_snapshot(read_only_render_result)
+	var result = current_game_result_snapshot(host, read_only_render_result)
 	if host.current_game == null and not result.is_empty():
 		display_name = str(result.get("display_name", "Saved game summary"))
 		game_id = str(result.get("game_id", ""))
@@ -113,7 +113,7 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 	}
 	_add_action_choices(snapshot, host, legal_actions, cheat_actions, stake_range, snapshot_selected_stake)
 	snapshot["selected_action_summary"] = selected_action_summary(host, shared_stake_range) if not host.selected_action_id.is_empty() else ""
-	snapshot["risk_cue"] = host._cheat_action_risk_cue(cheat_actions) if host.current_game != null else ""
+	snapshot["risk_cue"] = cheat_action_risk_cue(host, cheat_actions) if host.current_game != null else ""
 	snapshot["surface_renderer"] = surface_renderer
 	snapshot["surface_life"] = surface_life
 	snapshot["surface_cast"] = surface_cast
@@ -211,8 +211,8 @@ static func embedded_action_view_patch(host: Variant, current_state: Dictionary)
 		debug_stage_started_usec = Time.get_ticks_usec()
 	var patch := {}
 	_add_action_choices(patch, host, legal_actions, cheat_actions, stake_range, snapshot_selected_stake)
-	patch["selected_action_summary"] = host._selected_action_summary() if not host.selected_action_id.is_empty() else ""
-	patch["risk_cue"] = str(current_state.get("risk_cue", "")) if catalog_reusable else host._cheat_action_risk_cue(cheat_actions)
+	patch["selected_action_summary"] = selected_action_summary(host) if not host.selected_action_id.is_empty() else ""
+	patch["risk_cue"] = str(current_state.get("risk_cue", "")) if catalog_reusable else cheat_action_risk_cue(host, cheat_actions)
 	patch["has_recent_outcome"] = true
 	_add_action_outcome(patch, host, result, deltas, result_message, result_bankroll_delta, accessibility)
 	patch["summary_source"] = str(result.get("summary_source", "active_game"))
@@ -392,7 +392,7 @@ static func game_test_environment(host: Variant, game_id: String, game: GameModu
 		visual_context = {"art_key": str(archetype.get("id", "test_lab"))}
 	var archetype_id = str(archetype.get("id", "test_lab"))
 	var security_profile = JsonCoerceScript._copy_dict(archetype.get("security_profile", {}))
-	security_profile["strictness"] = host._game_test_security_strictness()
+	security_profile["strictness"] = host.practice.game_test_security_strictness()
 	var economic_profile = JsonCoerceScript._copy_dict(archetype.get("economic_profile", {}))
 	economic_profile["stake_floor"] = host._game_test_stake_floor()
 	economic_profile["stake_ceiling"] = host._game_test_stake_ceiling()
@@ -426,10 +426,10 @@ static func game_test_environment(host: Variant, game_id: String, game: GameModu
 		"turns": 0,
 		"resolved_event_ids": [],
 	}
-	var overrides = host._game_test_generation_overrides()
+	var overrides = host.practice.game_test_generation_overrides()
 	var environment_overrides = JsonCoerceScript._copy_dict(overrides.get("environment", {}))
 	if not environment_overrides.is_empty():
-		host._deep_merge_dict(environment, environment_overrides)
+		host.practice.deep_merge_dict(environment, environment_overrides)
 	if game_id == "craps" and variant_id.is_empty():
 		environment.local_narrative_flags.craps_table_practice = true
 	if game_id == "slot":
@@ -444,7 +444,7 @@ static func game_test_environment(host: Variant, game_id: String, game: GameModu
 		]
 		environment["layout"] = slot_layout
 	elif not variant_id.is_empty():
-		host._deep_merge_dict(environment, {"scenario_game_modifiers": {game_id: {"variation_id": variant_id}}})
+		host.practice.deep_merge_dict(environment, {"scenario_game_modifiers": {game_id: {"variation_id": variant_id}}})
 	var rng = host.run_state.create_rng("game_test_environment:%s" % game_id) if host.run_state != null else RngStream.new()
 	if rng.seed_value == 0:
 		rng.configure(1)
@@ -454,7 +454,7 @@ static func game_test_environment(host: Variant, game_id: String, game: GameModu
 		if state_overrides.is_empty() and not overrides.has("environment"):
 			state_overrides = overrides
 		if not state_overrides.is_empty():
-			host._deep_merge_dict(generated, state_overrides)
+			host.practice.deep_merge_dict(generated, state_overrides)
 		if game_id == "scratch_tickets":
 			_set_scratch_ticket_practice_stock(generated)
 		var states: Dictionary = environment.get("game_states", {})
@@ -520,7 +520,7 @@ static func game_entry_preview(host: Variant, game_id: String) -> Dictionary:
 		"has_valid_stake": bool(range.get("has_valid", false)),
 		"legal_count": legal_actions.size(),
 		"cheat_count": cheat_actions.size(),
-		"risk_cue": host._cheat_action_risk_cue(cheat_actions),
+		"risk_cue": cheat_action_risk_cue(host, cheat_actions),
 	}
 
 
@@ -558,7 +558,7 @@ static func selected_action_summary(host: Variant, stake_range: Dictionary = {})
 		return "No action selected."
 	var kind = "risky" if host.selected_action_kind == "cheat" else "legal"
 	var action = host._available_game_action(host.selected_action_id, host.selected_action_kind)
-	var detail = host._game_action_choice_summary(action, host.selected_action_kind)
+	var detail = game_action_choice_summary(host, action, host.selected_action_kind)
 	if detail.is_empty():
 		detail = "Click the highlighted surface action again to resolve."
 	else:
@@ -636,7 +636,7 @@ static func _game_action_view_list_from_source(host: Variant, source: Variant, a
 			"id": action_id,
 			"kind": action_kind,
 			"label": host._action_label(action_data),
-			"summary": host._game_action_choice_summary(action_data, action_kind),
+			"summary": game_action_choice_summary(host, action_data, action_kind),
 			"win_chance": int(action_data.get("win_chance", 0)),
 			"payout_mult": int(action_data.get("payout_mult", 0)),
 			"suspicion_delta": int(action_data.get("suspicion_delta", 0)),
@@ -685,7 +685,7 @@ static func game_action_choice_summary(host: Variant, action: Dictionary, action
 		parts.append("Pay %dx" % payout_mult)
 	var suspicion_delta = int(action.get("suspicion_delta", 0))
 	if suspicion_delta != 0:
-		parts.append("Heat %s" % host._signed_int_text(suspicion_delta))
+		parts.append("Heat %s" % signed_int_text(host, suspicion_delta))
 	elif action_kind == "cheat":
 		parts.append("Heat risk")
 	return " / ".join(parts)
@@ -717,7 +717,7 @@ static func eligible_event_option_with_context(host: Variant, event_id: String, 
 	var event_definition = host.library.event(event_id)
 	if event_definition.is_empty():
 		return {}
-	var event_module: EventModule = host._crew_delivery_event_module(event_definition)
+	var event_module: EventModule = host.talk_queue.crew_delivery_event_module(event_definition)
 	var event_environment = environment_override if not environment_override.is_empty() else host.run_state.current_environment
 	if not event_module.can_trigger(host.run_state, event_environment, context):
 		return {}
@@ -776,7 +776,7 @@ static func eligible_event_option_with_context(host: Variant, event_id: String, 
 	var speaker: Dictionary = event_definition.get("speaker", {}) if typeof(event_definition.get("speaker", {})) == TYPE_DICTIONARY else {}
 	if presentation == "talk" and not speaker.is_empty():
 		speaker = host._resolve_character_speaker(
-			host._normalized_talk_speaker(speaker),
+			host.talk_queue.normalized_talk_speaker(speaker),
 			event_id,
 			str(speaker.get("voice_line_key", ""))
 		)
@@ -829,10 +829,10 @@ static func event_choice_consequence_summary(host: Variant, choice_data: Diction
 	var parts: Array = []
 	var bankroll_delta = int(consequences.get("bankroll_delta", 0))
 	if bankroll_delta != 0:
-		parts.append("Bankroll %s" % host._signed_int_text(bankroll_delta))
+		parts.append("Bankroll %s" % signed_int_text(host, bankroll_delta))
 	var suspicion_delta = int(consequences.get("suspicion_delta", 0))
 	if suspicion_delta != 0:
-		parts.append("Heat %s" % host._signed_int_text(suspicion_delta))
+		parts.append("Heat %s" % signed_int_text(host, suspicion_delta))
 	if consequences.has("debt") or not JsonCoerceScript._copy_array(consequences.get("debt_changes", [])).is_empty():
 		parts.append("Debt changes")
 	var flags_value: Variant = consequences.get("flags", consequences.get("flags_set", {}))

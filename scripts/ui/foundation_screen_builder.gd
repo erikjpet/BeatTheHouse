@@ -5,7 +5,7 @@ const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd
 
 
 static func build_start_screen(host: Variant) -> void:
-	host._ensure_main_menu_background_built()
+	host.main_menu.ensure_main_menu_background_built()
 	_build_room_actions(host)
 
 	var menu_panel := PanelContainer.new()
@@ -84,7 +84,7 @@ static func build_start_screen(host: Variant) -> void:
 	seed_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	seed_row.add_child(seed_label)
 	host.seed_input = LineEdit.new()
-	host.seed_input.text = host._generate_menu_seed_text()
+	host.seed_input.text = host.main_menu.generate_menu_seed_text()
 	host.seed_input.placeholder_text = "Enter run seed"
 	host.seed_input.tooltip_text = "Set a deterministic seed for the next new run."
 	host.seed_input.custom_minimum_size = Vector2(0, 44)
@@ -113,7 +113,7 @@ static func build_start_screen(host: Variant) -> void:
 	host.delete_saved_run_button.tooltip_text = "Permanently remove the current resume slot"
 	host.delete_saved_run_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	config_actions.add_child(host.delete_saved_run_button)
-	host.run_config_start_button = host._button("START NEW RUN", host._portrait_menu_callback(Callable(host, "_queue_player_start").bind(Callable(host, "_on_start_pressed").bind(true))))
+	host.run_config_start_button = host._button("START NEW RUN", host._portrait_menu_callback(host.run_start.queue_player_start.bind(Callable(host, "_on_start_pressed").bind(true))))
 	host.run_config_start_button.tooltip_text = "Start a new run with this seed, content, and challenge configuration"
 	host.run_config_start_button.custom_minimum_size = Vector2(0, 48)
 	host.run_config_start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -145,10 +145,10 @@ static func build_start_screen(host: Variant) -> void:
 	host.new_run_confirmation.dialog_text = "Your current saved run will be replaced."
 	host.new_run_confirmation.ok_button_text = "Start new run"
 	host.new_run_confirmation.cancel_button_text = "Keep saved run"
-	host.new_run_confirmation.confirmed.connect(host._confirm_new_run_start)
-	host.new_run_confirmation.canceled.connect(host._cancel_new_run_start)
-	host.new_run_confirmation.window_input.connect(host._on_new_run_confirmation_input)
-	host._style_confirmation_dialog(host.new_run_confirmation)
+	host.new_run_confirmation.confirmed.connect(host.main_menu.confirm_new_run_start)
+	host.new_run_confirmation.canceled.connect(host.main_menu.close_new_run_confirmation)
+	host.new_run_confirmation.window_input.connect(host.main_menu.on_start_confirmation_input.bind(host.new_run_confirmation))
+	host.ui_style.style_confirmation_dialog(host.new_run_confirmation)
 	host.add_child(host.new_run_confirmation)
 
 	host.first_lesson_choice = ConfirmationDialog.new()
@@ -158,11 +158,11 @@ static func build_start_screen(host: Variant) -> void:
 	host.first_lesson_choice.cancel_button_text = "Back"
 	host.first_lesson_choice.dialog_hide_on_ok = false
 	host.first_lesson_skip_button = host.first_lesson_choice.add_button("Skip Tutorial", true, "skip_tutorial")
-	host.first_lesson_choice.confirmed.connect(host._confirm_first_lesson_start)
-	host.first_lesson_choice.canceled.connect(host._cancel_first_lesson_choice)
-	host.first_lesson_choice.custom_action.connect(host._on_first_lesson_custom_action)
-	host.first_lesson_choice.window_input.connect(host._on_first_lesson_choice_input)
-	host._style_confirmation_dialog(host.first_lesson_choice)
+	host.first_lesson_choice.confirmed.connect(host.main_menu.confirm_first_lesson_start)
+	host.first_lesson_choice.canceled.connect(host.main_menu.close_first_lesson_choice)
+	host.first_lesson_choice.custom_action.connect(host.main_menu.on_first_lesson_custom_action)
+	host.first_lesson_choice.window_input.connect(host.main_menu.on_start_confirmation_input.bind(host.first_lesson_choice))
+	host.ui_style.style_confirmation_dialog(host.first_lesson_choice)
 	host.add_child(host.first_lesson_choice)
 
 	host.save_delete_confirmation = ConfirmationDialog.new()
@@ -170,15 +170,15 @@ static func build_start_screen(host: Variant) -> void:
 	host.save_delete_confirmation.dialog_text = "This permanently deletes your current saved run."
 	host.save_delete_confirmation.ok_button_text = "Delete Run"
 	host.save_delete_confirmation.confirmed.connect(host.confirm_delete_saved_run)
-	host._style_confirmation_dialog(host.save_delete_confirmation, true)
+	host.ui_style.style_confirmation_dialog(host.save_delete_confirmation, true)
 	host.add_child(host.save_delete_confirmation)
 
 	host.leave_without_saving_confirmation = ConfirmationDialog.new()
 	host.leave_without_saving_confirmation.cancel_button_text = "Keep playing"
 	host.leave_without_saving_confirmation.confirmed.connect(host.confirm_leave_without_saving)
 	host.leave_without_saving_confirmation.canceled.connect(host.cancel_leave_without_saving)
-	host.leave_without_saving_confirmation.window_input.connect(host._on_leave_without_saving_input)
-	host._style_confirmation_dialog(host.leave_without_saving_confirmation)
+	host.leave_without_saving_confirmation.window_input.connect(host.main_menu.on_leave_without_saving_input)
+	host.ui_style.style_confirmation_dialog(host.leave_without_saving_confirmation)
 	host.add_child(host.leave_without_saving_confirmation)
 
 	var portrait_scroll := ScrollContainer.new()
@@ -200,6 +200,7 @@ static func build_start_screen(host: Variant) -> void:
 		"config": host.run_config_panel, "gesture_buttons": gesture_buttons,
 		"rows": [_mobile_row_pair(config_header), _mobile_row_pair(config_actions)],
 	}
+	host.run_configuration.panels_built.connect(host.scene_overlays.apply_accessibility)
 	host._apply_mobile_start_layout()
 	host._sync_main_menu_actions()
 
@@ -207,14 +208,14 @@ static func build_start_screen(host: Variant) -> void:
 static func _build_room_actions(host: Variant) -> void:
 	var room = host.main_menu_background
 	host.new_run_button = room.add_action("play", "Play", "Begin a new run", "Start Run",
-		host._portrait_menu_callback(Callable(host, "_queue_player_start").bind(Callable(host, "start_or_continue_primary").bind(true))))
+		host._portrait_menu_callback(host.run_start.queue_player_start.bind(Callable(host, "start_or_continue_primary").bind(true))))
 	host.continue_button = host.new_run_button
 	host.daily_run_button = room.add_action("daily", "Daily Challenge", "Today's hidden-seed run", "Start Challenge",
-		host._portrait_menu_callback(Callable(host, "_queue_player_start").bind(Callable(host, "start_daily_challenge_run").bind(true))))
+		host._portrait_menu_callback(host.run_start.queue_player_start.bind(Callable(host, "start_daily_challenge_run").bind(true))))
 	host.run_config_button = room.add_action("setup", "Run Setup", "Choose the seed, rules and content.", "Open Setup",
 		host._portrait_menu_callback(Callable(host, "toggle_run_configuration")))
 	host.replay_tutorial_button = room.add_action("lessons", "Replay Lessons", "Revisit First Night", "Replay Lessons",
-		host._portrait_menu_callback(Callable(host, "_queue_player_start").bind(Callable(host, "request_tutorial_replay").bind(true))))
+		host._portrait_menu_callback(host.run_start.queue_player_start.bind(Callable(host, "request_tutorial_replay").bind(true))))
 	room.add_action("pool", "Pool Table", "Shoot a solo practice rack.", "Play Pool",
 		host._portrait_menu_callback(Callable(room, "open_pool_practice")))
 	host.collections_button = room.add_action("home", "Travel Home", "Visit your home", "Travel Home",
@@ -331,7 +332,7 @@ static func apply_portrait_start_layout(host: Variant, enabled: bool, canvas_wid
 		var button := value as BaseButton
 		if button == null:
 			continue
-		host._apply_accessibility_minimum_size(button, host._accessibility_control_scale())
+		host._apply_accessibility_minimum_size(button, host.ui_style.accessibility_control_scale())
 		if enabled:
 			var height: float = ceilf(button.custom_minimum_size.y)
 			if not is_equal_approx(button.custom_minimum_size.y, height):
@@ -394,6 +395,78 @@ static func configure_portrait_hud_button(button: BaseButton, enabled: bool) -> 
 	button.mouse_filter = Control.MOUSE_FILTER_PASS if enabled else int(button.get_meta("bth31_hud_mouse_filter"))
 
 
+static func ensure_run_ui_built(host: Variant) -> bool:
+	if not host.run_ui_built and host.screen_stack_root == null:
+		host.script_loader.record_build_failure("screen_stack_root", "the run interface root")
+		present_run_ui_unavailable(host)
+		return false
+	while not host.run_ui_built:
+		if not build_next_run_ui_stage(host):
+			return false
+	return true
+
+
+static func present_run_ui_unavailable(host: Variant) -> void:
+	if host.start_status_label != null:
+		host.start_status_label.text = host.RUN_UI_UNAVAILABLE_MESSAGE
+	for button in [host.new_run_button, host.continue_button, host.daily_run_button, host.replay_tutorial_button, host.run_config_start_button]:
+		if button is Button:
+			button.disabled = true
+			button.tooltip_text = host.RUN_UI_UNAVAILABLE_MESSAGE
+
+
+static func build_next_run_ui_stage(host: Variant) -> bool:
+	if not host.run_ui_build_failure_reason.is_empty() or not host.script_loader.ensure_run_ui_stage_scripts(host.run_ui_build_stage):
+		present_run_ui_unavailable(host)
+		return false
+	match host.run_ui_build_stage:
+		0:
+			host.run_screen = Control.new()
+			host.run_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+			host.run_screen.clip_contents = true
+			host.run_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			host.run_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			host.run_screen.visible = false
+			host.screen_stack_root.add_child(host.run_screen)
+			build_run_screen(host)
+		1:
+			host.scene_overlays.build_talk_dock()
+		2:
+			host.scene_overlays.build_run_menu_overlay(host.main_menu.confirm_skip_tutorial)
+		3:
+			host.settings.build_settings_overlay(
+				host.room_workshop.on_settings_environment_library_requested,
+				host._on_settings_booster_box_requested
+			)
+		4:
+			host.scene_overlays.build_event_choice_popup_overlay()
+		5:
+			host.scene_overlays.build_conclusion_animation_overlay()
+		6:
+			host.inventory_ui.build_run_inventory_overlay()
+		7:
+			host.meta_items.build_meta_item_interaction_overlay()
+		8:
+			host.inventory_ui.build_run_journal_overlay()
+		9:
+			host.travel_transition.build_travel_transition_overlay()
+		10:
+			host.scene_overlays.build_world_map_overlay()
+		11:
+			host.scene_overlays.build_item_found_popup()
+		12:
+			host.inventory_ui.build_crystal_ball_reveal()
+			host.crystal_ball_reveal.visibility_changed.connect(host.settings.apply_mobile_viewport_policy)
+			host.scene_overlays.build_coach_overlay()
+		_:
+			host.run_ui_built = true
+			host.run_ui_build_in_progress = false
+			host.scene_overlays.apply_accessibility()
+			return true
+	host.run_ui_build_stage += 1
+	return true
+
+
 static func build_run_screen(host: Variant) -> void:
 	host.run_hud_panel = host._panel(VisualStyle.DARK_2, VisualStyle.CYAN_2)
 	host.run_hud_panel.clip_contents = true
@@ -407,7 +480,7 @@ static func build_run_screen(host: Variant) -> void:
 	hud_margin.add_theme_constant_override("margin_top", VisualStyle.SPACE_1)
 	hud_margin.add_theme_constant_override("margin_bottom", VisualStyle.SPACE_1)
 	host.run_hud_panel.add_child(hud_margin)
-	hud_margin.minimum_size_changed.connect(host._on_run_hud_content_minimum_changed)
+	hud_margin.minimum_size_changed.connect(host.settings.on_run_hud_content_minimum_changed)
 	var portrait_hud_scroll := ScrollContainer.new()
 	portrait_hud_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	portrait_hud_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -461,7 +534,7 @@ static func build_run_screen(host: Variant) -> void:
 	host.save_status_label.clip_text = true
 	host.save_status_label.custom_minimum_size = Vector2(VisualStyle.ENVIRONMENT_TITLE_COMPACT_SIZE.x, VisualStyle.FLEXIBLE_SIZE)
 	hud_row.add_child(host.save_status_label)
-	host.delivery_action_button = host._hud_nav_button("Package", Callable(host, "_show_delivery_actions_popup"))
+	host.delivery_action_button = host._hud_nav_button("Package", host.status_hud.show_delivery_actions_popup)
 	host.delivery_action_button.custom_minimum_size.x = 84
 	host.delivery_action_button.visible = false
 	hud_row.add_child(host.delivery_action_button)
@@ -534,7 +607,7 @@ static func build_run_screen(host: Variant) -> void:
 		"active": false, "scroll": portrait_hud_scroll, "hud_margin": hud_margin,
 		"margin_h_flags": hud_margin.size_flags_horizontal, "margin_v_flags": hud_margin.size_flags_vertical}
 	visual_stack.add_child(host.summary_label)
-	host._build_run_report_screen(visual_stack)
+	_build_run_report_screen(host, visual_stack)
 	host.environment_canvas = PixelSceneCanvasScript.new()
 	host.environment_canvas.clip_contents = true
 	host.environment_canvas.custom_minimum_size = host.ENVIRONMENT_CANVAS_MIN_SIZE
@@ -542,24 +615,24 @@ static func build_run_screen(host: Variant) -> void:
 	host.environment_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	host.environment_canvas.object_hovered.connect(host._on_environment_object_hovered)
 	host.environment_canvas.object_focused.connect(host._on_environment_object_focused)
-	host.environment_canvas.object_activated.connect(host._on_environment_object_activated)
-	host.environment_canvas.bar_bottles_dropped.connect(host._on_bar_bottles_dropped)
-	host.environment_canvas.bar_pool_round_requested.connect(host._on_bar_pool_round_requested)
-	host.environment_canvas.bar_pool_bid_requested.connect(host._on_bar_pool_bid_requested)
-	host.environment_canvas.bar_pool_match_boundary.connect(host._on_bar_pool_match_boundary)
-	host.environment_canvas.view_geometry_changed.connect(host._on_environment_view_geometry_changed)
+	host.environment_canvas.object_activated.connect(host.room_interaction.on_environment_object_activated)
+	host.environment_canvas.bar_bottles_dropped.connect(host.room_interaction.on_bar_bottles_dropped)
+	host.environment_canvas.bar_pool_round_requested.connect(host.room_interaction.on_bar_pool_round_requested)
+	host.environment_canvas.bar_pool_bid_requested.connect(host.room_interaction.on_bar_pool_bid_requested)
+	host.environment_canvas.bar_pool_match_boundary.connect(host.room_interaction.on_bar_pool_match_boundary)
+	host.environment_canvas.view_geometry_changed.connect(host.coach_guidance.sync_coach_environment_anchor_geometry)
 	if not PersistencePathsScript.distribution_build():
 		host.environment_canvas.set_developer_slot_placement_shortcut_enabled(true)
-		host.environment_canvas.developer_placement_lock_requested.connect(host._on_developer_placement_lock_requested)
-		host.environment_canvas.developer_placement_reset_requested.connect(host._on_developer_placement_reset_requested)
-		host.environment_canvas.developer_placement_promote_requested.connect(host._on_developer_placement_promote_requested)
+		host.environment_canvas.developer_placement_lock_requested.connect(host.room_workshop.on_developer_placement_lock_requested)
+		host.environment_canvas.developer_placement_reset_requested.connect(host.room_workshop.on_developer_placement_reset_requested)
+		host.environment_canvas.developer_placement_promote_requested.connect(host.room_workshop.on_developer_placement_promote_requested)
 		host.environment_canvas.developer_placement_refresh_requested.connect(host._on_developer_placement_refresh_requested)
-		host.environment_canvas.developer_placement_export_requested.connect(host._on_developer_placement_export_requested)
-		host.environment_canvas.developer_layout_save_requested.connect(host._on_developer_layout_save_requested)
-		host.environment_canvas.developer_slot_layer_requested.connect(host._on_developer_slot_layer_requested)
-		host.environment_canvas.developer_slot_scale_requested.connect(host._on_developer_slot_scale_requested)
-		host.environment_canvas.developer_placement_undo_requested.connect(host._on_developer_placement_undo_requested)
-		host.environment_canvas.developer_slot_placement_shortcut_toggled.connect(host._on_developer_slot_placement_shortcut_toggled)
+		host.environment_canvas.developer_placement_export_requested.connect(host.room_workshop.on_developer_placement_export_requested)
+		host.environment_canvas.developer_layout_save_requested.connect(host.room_workshop.on_developer_layout_save_requested)
+		host.environment_canvas.developer_slot_layer_requested.connect(host.room_workshop.on_developer_slot_layer_requested)
+		host.environment_canvas.developer_slot_scale_requested.connect(host.room_workshop.on_developer_slot_scale_requested)
+		host.environment_canvas.developer_placement_undo_requested.connect(host.room_workshop.on_developer_placement_undo_requested)
+		host.environment_canvas.developer_slot_placement_shortcut_toggled.connect(host.settings.on_developer_slot_placement_shortcut_toggled)
 	host.room_focus_stage = host.RoomFocusStage.new()
 	host.room_focus_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	visual_stack.add_child(host.room_focus_stage)
@@ -576,10 +649,10 @@ static func build_run_screen(host: Variant) -> void:
 	host.game_surface_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	host.game_surface_canvas.surface_action.connect(host._on_game_surface_action)
 	host.game_surface_canvas.surface_action_blocked.connect(host._on_game_surface_action_blocked)
-	host.game_surface_canvas.surface_pointer_action.connect(host._on_game_surface_pointer_action)
-	host.game_surface_canvas.surface_music_cue.connect(host._on_game_surface_music_cue)
+	host.game_surface_canvas.surface_pointer_action.connect(host.table_commands.on_game_surface_pointer_action)
+	host.game_surface_canvas.surface_music_cue.connect(host.game_audio.on_game_surface_music_cue)
 	host.game_surface_canvas.audio_status_changed.connect(host._on_surface_audio_status_changed)
-	host.game_surface_canvas.view_geometry_changed.connect(host._on_game_surface_view_geometry_changed)
+	host.game_surface_canvas.view_geometry_changed.connect(host.coach_guidance.sync_coach_game_surface_anchor_geometry)
 	host.room_focus_stage.install(host.environment_canvas, host.game_surface_canvas)
 	host.environment_canvas.observer_clock = host._environment_simulation_time_msec
 	host.game_surface_canvas.observer_clock = host._environment_simulation_time_msec
@@ -654,3 +727,43 @@ static func build_run_screen(host: Variant) -> void:
 	host.consequence_cards_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	host.consequence_cards_scroll.add_child(host.consequence_cards_list)
 	host._apply_run_screen_layout()
+
+	host.heat_gain_feedback_overlay = host.HeatGainFeedbackOverlayScript.new()
+	host.heat_gain_feedback_overlay.name = "HeatGainFeedbackOverlay"
+	host.heat_gain_feedback_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.heat_gain_feedback_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	host.run_screen.add_child(host.heat_gain_feedback_overlay)
+
+
+static func _build_run_report_screen(host: Variant, parent: BoxContainer) -> void:
+	host.run_report_screen = host.RunReportScreenScript.new()
+	host.run_report_screen.visible = false
+	host.run_report_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.run_report_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	host.run_report_screen.new_run_requested.connect(host.main_menu.on_run_report_new_run_requested)
+	host.run_report_screen.home_requested.connect(host.main_menu.on_run_report_home_requested)
+	host.run_report_screen.main_menu_requested.connect(host.main_menu.on_run_report_main_menu_requested)
+	host.run_report_screen.copy_seed_requested.connect(host.main_menu.on_run_report_copy_seed_requested)
+	host.run_report_screen.bag_claim_requested.connect(host.claim_victory_collection_bag)
+	host.run_report_screen.take_home_item_claim_requested.connect(host.claim_victory_container_item)
+	parent.add_child(host.run_report_screen)
+	host.loss_closeout = host.LossCloseoutScript.new()
+	host.run_screen.add_child(host.loss_closeout)
+	host.loss_closeout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	host.loss_closeout.reveal_report.connect(func():
+		if host._is_failure_screen() and host.loss_closeout.run_id == host.run_state.get_instance_id():
+			host.run_report_model_key = ""
+			host.run_ending.render_run_report()
+			host.run_report_screen.new_run_button.grab_focus())
+	host.victory_checkout = host.VictoryCheckoutScript.new()
+	host.victory_checkout.hide()
+	host.victory_checkout.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(host.victory_checkout)
+	host.victory_checkout.claim_requested.connect(host.run_ending.checkout_victory_keepsake)
+	host.victory_checkout.retry_requested.connect(host.run_ending.retry_victory_checkout)
+	host.victory_checkout.payout_sound.connect(host._play_environment_audio_cue)
+	host.victory_checkout.report_requested.connect(func():
+		host.victory_prize_intro_run_id = 0
+		host.victory_checkout.reset()
+		host.run_report_model_key = ""
+		host.run_ending.render_run_report())

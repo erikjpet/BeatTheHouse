@@ -59,6 +59,12 @@ func _run() -> void:
 		quit(1)
 		return
 
+	environment_canvas.set_developer_slot_family_visible("all", true)
+	var review: Dictionary = environment_canvas.developer_slot_placement_snapshot()
+	if review.get("active_family") != "all" or not review.get("review_ready", false):
+		push_error("Selecting all slot families left a required family unreviewed.")
+		quit(1)
+		return
 	environment_canvas.set_developer_slot_placement_mode(false)
 	if not _check_bar_door_exit(environment_canvas) or not _check_bar_edge_pan() \
 			or not _check_bar_bottle_heat(environment_canvas) or not _check_bar_pool_visit(environment_canvas):

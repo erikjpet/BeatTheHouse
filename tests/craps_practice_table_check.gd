@@ -78,12 +78,13 @@ func _run() -> void:
 	solo.from_dict(app.run_state.to_dict())
 	_expect(int(solo.current_environment.game_states.craps.practice_patron_count) == 0, "A save preserves the solo table")
 	await _snapshot("solo-table.png")
-	await _drag("craps_chip", chip, "craps_bet", pass_line)
+	await _drag("craps_practice_chip", chip, "craps_bet", pass_line)
 	_expect(int(_state().craps_pending_bets.get("pass_line", 0)) == 5, "Dropping a selected physical chip places exactly one draft wager")
 	_expect(Guide.pass_line(_state(), 0).tag == "COME-OUT ROLL", "The draft explains the come-out rules at the moment they apply")
 	await _snapshot("craps-tabletop.png")
 	await _drag("craps_practice_toss", -1, "craps_practice_toss", -1, Vector2(20, -56))
-	await _settled()
+	if not await _settled():
+		return
 	_expect(_state().point == 4 and int(_state().working_bets.pass_line)==5, "The default practice roll preserves the funded Pass Line")
 	_expect(_funds(app.run_state) == opening_funds - 5, "First throw debits the staked chips once")
 	_expect(Guide.pass_line(_state(), 4).title == "Roll 4 before 7" and Guide.result(_state()).call == "4 sets the point",
@@ -104,7 +105,8 @@ func _run() -> void:
 	_expect(bool(_state().craps_table_practice.receipt_open) and bool(_state().craps_practice_auto_enabled), "Reviewing a receipt leaves auto throw on")
 	await _click("craps_practice_receipt")
 	await _snapshot("auto-throw-on.png")
-	await _settled()
+	if not await _settled():
+		return
 	_expect(_rolls()==2 and int(_state().working_bets.pass_line)==5, "Auto throw starts with the live wager and zero new stake")
 	var checkpoint := app.run_state.to_dict()
 	var loaded := RunState.new()
@@ -112,16 +114,14 @@ func _run() -> void:
 	var working: Dictionary = loaded.current_environment.game_states.craps.working_bets
 	_expect(working.pass_line==5 and int(loaded.current_environment.game_states.craps.roll_count)==2,
 		"Saved run state retains the point and the original wager")
-	for i in 280:
-		if _rolls() >= 3:
-			break
-		await process_frame
+	await _wait_for_roll(3)
 	var interrupted := RunState.new()
 	interrupted.from_dict(app.run_state.to_dict())
 	_expect(_funds(interrupted) == opening_funds + 5 and int(interrupted.current_environment.game_states.craps.roll_count) == 3,
 		"Serializing while the payout is still presenting preserves the credited result exactly once")
-	await _settled()
-	await create_timer(0.55).timeout
+	if not await _settled():
+		return
+	await _wait_past_auto_gap()
 	state = _state()
 	_expect(_rolls()==3 and not bool(state.craps_practice_auto_enabled) and int(state.working_bets.pass_line)==0 and int(state.last_payout)==10 and int(state.last_returned_stake)==5 and _funds(app.run_state) == opening_funds + 5,
 		"Released auto throw advances and switches itself off when the payout credits 10 chips once")
@@ -153,7 +153,8 @@ func _run() -> void:
 	await _snapshot("switch-window.png")
 	var before := _rolls()
 	await _click("craps_practice_switch_dice")
-	await _settled()
+	if not await _settled():
+		return
 	_expect(_rolls()==before+1 and str(_state().last_result.get("skill_outcome"))=="applied",
 		"A clear switch resolves through the existing cheat handler")
 	_expect(app.run_state.inventory.has("false_bottom_cup"), "A clean switch leaves the cup in the practice kit")
@@ -166,7 +167,8 @@ func _run() -> void:
 	var current := _rolls()
 	var heat := app.run_state.suspicion_level()
 	await _click("craps_practice_commit")
-	await _settled()
+	if not await _settled():
+		return
 	_expect(_rolls()==current+1 and str(_state().last_result.get("skill_outcome"))=="caught", "Watched switch resolves as caught")
 	_expect(not app.run_state.inventory.has("false_bottom_cup") and app.run_state.suspicion_level()>heat,
 		"Caught switch removes the cup and adds Heat once")
@@ -179,8 +181,9 @@ func _run() -> void:
 	await _click("craps_practice_auto_throw")
 	_expect(_state().phase == "rolling" and bool(_state().craps_practice_auto_enabled), "Auto throw exposes the stop toggle while the dice move")
 	await _click("craps_practice_auto_throw")
-	await _settled()
-	await create_timer(0.55).timeout
+	if not await _settled():
+		return
+	await _wait_past_auto_gap()
 	_expect(_rolls() == 1 and not bool(_state().craps_practice_auto_enabled) and int(_state().working_bets.pass_line) == 5,
 		"Stopping mid-roll settles the current throw and keeps the live wager without another roll")
 	app.start_game_test_session("craps")
@@ -191,15 +194,19 @@ func _run() -> void:
 	_expect(next_shooter.id != "player", "Passing the dice makes a seated patron the shooter")
 	await _click("craps_practice_auto_throw")
 	if not reduce:
-		for frame in 45:
+		var deadline := Time.get_ticks_msec() + Motion.DURATION_MSEC
+		while Time.get_ticks_msec() < deadline:
 			var progress: float = canvas.surface_animation_progress("craps_roll")
-			if progress > 0.06 and progress < 0.32:
+			if progress >= 0.32:
+				break
+			if progress > 0.06:
 				await _snapshot("patron-throw.png")
 				break
 			await process_frame
-	await _settled()
+	if not await _settled():
+		return
 	var npc_roll: Dictionary = _state().last_roll
-	await create_timer(0.55).timeout
+	await _wait_past_auto_gap()
 	_expect(_rolls() == before_npc + 1 and npc_roll.get("shooter", {}).get("id") == next_shooter.id and not bool(_state().craps_practice_auto_enabled),
 		"An unfunded patron throw settles once, then auto throw switches off")
 	app.start_game_test_session("craps")
@@ -212,8 +219,9 @@ func _run() -> void:
 	await _click("craps_bet", field)
 	await _click("craps_bet", any_seven)
 	await _click("craps_practice_auto_throw")
-	await _settled()
-	await create_timer(0.55).timeout
+	if not await _settled():
+		return
+	await _wait_past_auto_gap()
 	_expect(_rolls() == 1 and bool(_state().craps_payout_open) and bool(_state().craps_practice_auto_enabled),
 		"Auto throw waits at the payout even when a second wager stays live")
 	var mixed := Guide.result(_state())
@@ -222,10 +230,7 @@ func _run() -> void:
 	_expect(mixed.rows[0].reason == "4 is one of the Field numbers.", "The popup identifies why the Field bet won")
 	await _snapshot("payout-popup.png")
 	await _close_payout()
-	for frame in 55:
-		if _rolls() >= 2:
-			break
-		await process_frame
+	await _wait_for_roll(2)
 	_expect(_rolls() == 2, "Continue resumes the live automatic hand")
 	await _click("craps_practice_auto_throw")
 	await _snapshot("roll-result.png")
@@ -306,14 +311,38 @@ func _rolls() -> int:
 	return int(app.run_state.current_environment.game_states.craps.roll_count)
 
 
-func _settled() -> void:
-	await _frames(12)
-	for i in 190:
-		if _state().phase != "rolling":
-			await _frames(4)
-			return
+func _settled() -> bool:
+	var roll: Dictionary = app.run_state.current_environment.game_states.craps.last_roll
+	var animation_id := str(roll.get("animation_id", ""))
+	var release_at := int(roll.get("resolved_at_msec", 0)) + Motion.DURATION_MSEC
+	var deadline := Time.get_ticks_msec() + Motion.DURATION_MSEC + 1000
+	while Time.get_ticks_msec() < deadline:
+		var state := _state()
+		if not animation_id.is_empty() and state.last_roll.get("animation_id") == animation_id and state.phase == "betting":
+			_expect(int(state.surface_time_msec) >= release_at and not state.interaction_locked,
+				"The table returns to betting only when the throw has finished")
+			await process_frame
+			return true
 		await process_frame
-	_fail("The dice presentation did not release the table.")
+	_fail("Roll %d did not release the table (phase %s, game clock %d, release %d)." % [
+		_rolls(), _state().phase, app._environment_simulation_time_msec(), release_at])
+	quit(1)
+	return false
+
+
+func _wait_for_roll(number: int) -> void:
+	var deadline := Time.get_ticks_msec() + CrapsGame.AUTO_THROW_GAP_MSEC + 1000
+	while _rolls() < number and Time.get_ticks_msec() < deadline:
+		await process_frame
+
+
+func _wait_past_auto_gap() -> void:
+	# The table uses simulation milliseconds, independent of headless frame rate.
+	var until := app._environment_simulation_time_msec() + maxi(550, CrapsGame.AUTO_THROW_GAP_MSEC + 1)
+	var deadline := Time.get_ticks_msec() + 2000
+	while app._environment_simulation_time_msec() < until and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_expect(app._environment_simulation_time_msec() >= until, "The table clock advanced past the next automatic throw")
 
 
 func _frames(count: int) -> void:
