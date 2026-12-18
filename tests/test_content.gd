@@ -26,6 +26,7 @@ func _run() -> void:
 	_check_music_arrangement_handoff(failures)
 	_check_music_send_routing(failures)
 	_check_music_mix_loop_return(failures)
+	_check_web_music_arrangement(library, failures)
 	_check_spent_music_win(failures)
 	if count == 0 or library.games.is_empty() or not library.validation_complete:
 		failures.append("The authored data catalog did not load.")
@@ -152,6 +153,20 @@ func _check_music_send_routing(failures: Array[String]) -> void:
 				failures.append("A silent part returned through the %s send." % effect)
 	if not matrix.distortion.has("state_heatmax") or not matrix.distortion.has("pad"):
 		failures.append("Active parts lost their state effect routing.")
+	player.free()
+
+
+func _check_web_music_arrangement(library: ContentLibrary, failures: Array[String]) -> void:
+	var player := ProceduralMusicPlayer.new()
+	var room: Dictionary = library.environment_archetype("gas_station_casino").duplicate(true)
+	room.archetype_id = room.id
+	var profile := player._music_profile_from_environment(room, 0)
+	var context := player._ambient_generation_context(profile)
+	var song := player._prebuilt_web_procedural_stem_set(profile)
+	if song.is_empty() or song.bars != context.bars or not song.stems.has_all(player.MUSIC_STEM_PLAYBACK_ROLES):
+		failures.append("Web music must contain the full arrangement and every instrument.")
+	elif not song.state_layers.has_all(player.MUSIC_STATE_LAYER_ROLES + [player.STATE_SIREN, "fill"]):
+		failures.append("Web music is missing a state or transition part.")
 	player.free()
 
 

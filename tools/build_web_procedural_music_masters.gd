@@ -62,10 +62,24 @@ func _render_room(player: ProceduralMusicPlayer, source: Dictionary, layers_only
 			return []
 		return rendered
 	if not layers_only:
-		var bed := player._web_music_bed_stem_set(profile, player.WEB_AUDIO_MUSIC_BED_SECONDS, "web_prebuilt", token)
-		var stream: AudioStreamWAV = bed.get("stems", {}).get("pad")
-		if not _save_stream(stream, output_base, id, "pad", rendered):
-			return []
+		# The desktop generator repeats each sample across one render stride.
+		# Store each distinct sample once and keep the complete arrangement.
+		var parts := player._ambient_stem_pcm_data(context, token)
+		var stride := ProceduralMusicPlayerScript.AMBIENT_RENDER_STRIDE_FRAMES
+		var rate := int(ProceduralMusicPlayerScript.SAMPLE_RATE / stride)
+		var frames := int(context.frames / stride)
+		for role in player.MUSIC_STEM_PLAYBACK_ROLES:
+			var source_pcm: PackedByteArray = parts[role]
+			var packed := PackedByteArray()
+			packed.resize(frames * 2)
+			for i in range(frames):
+				packed.encode_s16(i * 2, source_pcm.decode_s16(i * stride * 2))
+			var stream := player._ambient_stream_from_data_with_rate(packed, frames, rate)
+			if not _save_stream(stream, "%s.part_%s" % [output_base, role], id, role, rendered):
+				return []
+		if OS.get_cmdline_user_args().has("--parts-only"):
+			print("Rendered ", id)
+			return rendered
 	var layers := player._state_layer_pcm_data(context, token, true)
 	if not _save_stream(layers.get("fill"), output_base + ".state_fill", id, "fill", rendered):
 		return []
