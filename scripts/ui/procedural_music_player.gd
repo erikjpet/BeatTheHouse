@@ -2345,9 +2345,11 @@ func _apply_state_filters(bus_index: int, fx: Dictionary) -> void:
 			var effect := AudioServer.get_bus_effect(bus_index, index) as AudioEffectFilter
 			if key == "high_pass":
 				effect.cutoff_hz = float(fx[property])
+				effect.resonance = sqrt(0.5)
 			else:
 				effect.cutoff_hz = 140.0 if key == "low_shelf" else 2500.0
-				effect.gain = db_to_linear(float(fx[property]))
+				# One Godot shelf stage has a passband gain of gain squared.
+				effect.gain = db_to_linear(0.5 * float(fx[property]))
 		AudioServer.set_bus_effect_enabled(bus_index, index, enabled)
 
 
@@ -2439,7 +2441,8 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 	trim.volume_db = trim_db
 	AudioServer.set_bus_effect_enabled(bus_index, trim_index, not is_zero_approx(trim_db))
 	_apply_lead_delay(float(_state_layer_live.get("state_drunk", 0.0)))
-	var lowpass_resonance := 0.18
+	# Match the two-pole Butterworth filters used by c06.
+	var lowpass_resonance := lerpf(0.18, sqrt(0.5), _state_weight) if state_fx.has("low_pass_hz") else 0.18
 	var compressor_threshold_db := snappedf(lerpf(-6.0, -22.0, compressor_pump), 0.001)
 	var compressor_ratio := snappedf(lerpf(2.0, 5.2, compressor_pump), 0.001)
 	var compressor_gain_db := snappedf(lerpf(0.0, 2.2, compressor_pump), 0.001)
@@ -2452,15 +2455,18 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 	var chorus_index := int(_music_fx_runtime_indices.get("chorus", -1))
 	if chorus_index >= 0:
 		var effect := AudioServer.get_bus_effect(bus_index, chorus_index)
-		_set_effect_property(effect, "dry", 1.0)
-		_set_effect_property(effect, "wet", clampf(chorus_depth * 0.34, 0.0, 0.34))
+		var wash := float(state_fx.get("chorus", 0.0))
+		_set_effect_property(effect, "dry", 1.0 - 0.3 * wash)
+		_set_effect_property(effect, "wet", lerpf(chorus_depth * 0.34, 0.5, wash))
 		_set_effect_property(effect, "voice_count", 2)
-		_set_effect_property(effect, "voice/1/rate_hz", 0.18)
-		_set_effect_property(effect, "voice/1/depth_ms", 2.0 + chorus_depth * 12.0)
-		_set_effect_property(effect, "voice/1/level_db", -18.0 + chorus_depth * 8.0)
+		_set_effect_property(effect, "voice/1/delay_ms", lerpf(15.0, 10.0, wash))
+		_set_effect_property(effect, "voice/1/pan", lerpf(-0.5, 0.0, wash))
+		_set_effect_property(effect, "voice/1/rate_hz", lerpf(0.18, 0.6, wash))
+		_set_effect_property(effect, "voice/1/depth_ms", lerpf(2.0 + chorus_depth * 12.0, 4.0, wash))
+		_set_effect_property(effect, "voice/1/level_db", lerpf(-18.0 + chorus_depth * 8.0, 0.0, wash))
 		_set_effect_property(effect, "voice/2/rate_hz", 0.11)
 		_set_effect_property(effect, "voice/2/depth_ms", 1.0 + chorus_depth * 7.0)
-		_set_effect_property(effect, "voice/2/level_db", -22.0 + chorus_depth * 7.0)
+		_set_effect_property(effect, "voice/2/level_db", lerpf(-22.0 + chorus_depth * 7.0, -60.0, wash))
 		AudioServer.set_bus_effect_enabled(bus_index, chorus_index, chorus_depth > 0.012)
 	var distortion_index := int(_music_fx_runtime_indices.get("distortion", -1))
 	if distortion_index >= 0:
