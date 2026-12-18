@@ -31,13 +31,17 @@ static func rim(s, box: Rect2, color: Color) -> void:
 			diamond(s, Vector2(x, y), Vector2(2.5, 2.5), color)
 
 
+static func patron_foot(index: int) -> Vector2:
+	return Vector2(622 + 108 * clampi(index, 0, 2), 100)
+
+
 static func room(s, state: Dictionary, clock: float) -> void:
 	wash(s, Rect2(0, 0, 900, 430), Color("#371827"), Color("#090a19"))
 	# Fluted walnut, two warm sconces and a quilted banquette behind the dealer.
-	for x in range(0, 790, 12):
+	for x in range(0, 576, 12):
 		s.draw_rect(Rect2(x, 41, 5, 106), Color("#241622"))
 		s.draw_rect(Rect2(x, 41, 1, 102), Color("#4a2530"))
-	for x in [293, 738]:
+	for x in [37, 362]:
 		var power := 0.095 + 0.008 * cos(clock * 2.0 + x)
 		for i in range(4):
 			s.draw_circle(Vector2(x, 78), 26 - i * 5, Color(1.0, 0.54, 0.1, power))
@@ -45,19 +49,20 @@ static func room(s, state: Dictionary, clock: float) -> void:
 		diamond(s, Vector2(x, 78), Vector2(9, 23), GOLD)
 		diamond(s, Vector2(x, 78), Vector2(5, 17), IVORY)
 		s.draw_rect(Rect2(x - 9, 77, 18, 2), BRASS)
+	# Keep every seat and its chip stack above the playing field.
 	for j in range(3):
-		var y := 62 + j * 97
-		wash(s, Rect2(785, y - 18, 115, 92), Color("#652b3f"), Color("#2e1625"))
+		var x := patron_foot(j).x - 49
+		wash(s, Rect2(x, 42, 108, 83), Color("#652b3f"), Color("#2e1625"))
 		for k in range(6):
-			s.draw_line(Vector2(785 + k * 17, y - 15), Vector2(803 + k * 17, y + 70), Color("#472033"), 2)
+			s.draw_line(Vector2(x + k * 17, 44), Vector2(x + 20 + k * 17, 123), Color("#472033"), 2)
 		if j >= state.get("patrons", []).size():
-			diamond(s, Vector2(842, y + 26), Vector2(23, 32), Color("#281724"))
-			diamond(s, Vector2(842, y + 26), Vector2(19, 28), Color("#77404a"))
-			diamond(s, Vector2(842, y + 26), Vector2(17, 26), Color("#341c29"))
-			diamond(s, Vector2(842, y + 26), Vector2(4, 7), BRASS)
-		s.draw_rect(Rect2(785, y + 70, 115, 4), INK)
-	s.draw_rect(Rect2(780, 40, 5, 304), BRASS)
-	s.draw_rect(Rect2(781, 40, 1, 304), GOLD)
+			var center := Vector2(x + 54, 83)
+			diamond(s, center, Vector2(23, 32), Color("#281724"))
+			diamond(s, center, Vector2(19, 28), Color("#77404a"))
+			diamond(s, center, Vector2(17, 26), Color("#341c29"))
+			diamond(s, center, Vector2(4, 7), BRASS)
+		s.draw_rect(Rect2(x, 42, 3, 83), BRASS)
+		s.draw_rect(Rect2(x + 1, 42, 1, 83), GOLD)
 	# The fascia leaves the host's Leave control and the history strip clear.
 	wash(s, Rect2(0, 0, 900, 41), Color("#211c2a"), Color("#0b0d17"))
 	s.draw_rect(Rect2(0, 39, 900, 2), BRASS)
@@ -69,21 +74,26 @@ static func room(s, state: Dictionary, clock: float) -> void:
 
 
 static func table(s) -> void:
-	# Recessed race well, padded oxblood rail, woven emerald field.
-	s.draw_polygon([Vector2(0, 67), Vector2(212, 67), Vector2(350, 125), Vector2(780, 125),
-		Vector2(780, 348), Vector2(0, 348)], [Color("#240e1d")])
-	s.draw_polygon([Vector2(0, 71), Vector2(210, 71), Vector2(348, 130), Vector2(780, 130),
-		Vector2(780, 344), Vector2(0, 344)], [Color("#7d3942")])
-	s.draw_polygon([Vector2(0, 83), Vector2(208, 83), Vector2(343, 141), Vector2(780, 141),
-		Vector2(780, 344), Vector2(0, 344)], [FELT])
-	wash(s, Rect2(0, 143, 780, 201), FELT, Color("#07352f"))
-	s.draw_line(Vector2(208, 82), Vector2(343, 140), GOLD, 1)
-	s.draw_rect(Rect2(343, 139, 437, 2), GOLD)
-	s.draw_rect(Rect2(343, 141, 437, 2), Color("#072924"))
-	for i in range(15):
-		s.draw_rect(Rect2(355 + 29 * i, 133, 13, 1), BRASS)
-	for y in range(150, 340, 5):
-		s.draw_line(Vector2(0, y), Vector2(777, y), Color(0.87, 1, 0.76, 0.021), 1)
+	# The brass lip runs across the full width behind the fixed layout.
+	s.draw_polygon([Vector2(0, 67), Vector2(240, 67), Vector2(388, 121), Vector2(900, 121),
+		Vector2(900, 344), Vector2(0, 344)], [Color("#240e1d")])
+	s.draw_polygon([Vector2(0, 71), Vector2(238, 71), Vector2(386, 124), Vector2(900, 124),
+		Vector2(900, 344), Vector2(0, 344)], [Color("#7d3942")])
+	s.draw_polygon([Vector2(0, 83), Vector2(236, 83), Vector2(380, 149), Vector2(900, 149),
+		Vector2(900, 344), Vector2(0, 344)], [FELT])
+	wash(s, Rect2(0, 150, 900, 190), FELT, Color("#07352f"))
+	s.draw_line(Vector2(236, 82), Vector2(380, 149), GOLD, 1)
+	s.draw_rect(Rect2(380, 149, 520, 1), GOLD)
+	s.draw_rect(Rect2(386, 124, 514, 1), BRASS)
+	for y in range(153, 340, 5):
+		s.draw_line(Vector2(0, y), Vector2(900, y), Color(0.87, 1, 0.76, 0.021), 1)
+	# Inlay between the wheel and zero. The close-up passes over it.
+	for y in [166, 295]:
+		s.draw_rect(Rect2(402, y, 1, 27), BRASS)
+	diamond(s, Vector2(402, 244), Vector2(13, 40), Color("#07352f"))
+	diamond(s, Vector2(402, 244), Vector2(10, 34), BRASS)
+	diamond(s, Vector2(402, 244), Vector2(9, 30), FELT)
+	diamond(s, Vector2(402, 244), Vector2(4, 10), GOLD)
 	wash(s, Rect2(0, 340, 900, 90), Color("#47212b"), Color("#170f1a"))
 	for y in [340, 343, 426]:
 		s.draw_rect(Rect2(0, y, 900, 1), GOLD if y == 340 else BRASS)
@@ -135,13 +145,6 @@ static func docket(s, rect: Rect2) -> void:
 	for i in range(4):
 		for x in [rect.position.x, rect.end.x]:
 			s.draw_circle(Vector2(x, rect.position.y + 9 + i * 14), 2.3, Color("#291520"))
-
-
-# Reframe around the fixed right rail. Move the felt and every stake together,
-# keeping chip faces round and the numbers at their native type size.
-static func felt_transform(zoom: float) -> Transform2D:
-	var squeeze := 0.245 * zoom
-	return Transform2D(Vector2(1.0 - squeeze, 0), Vector2.DOWN, Vector2(777 * squeeze, 0))
 
 
 static func spin_rail(s, progress: float, amount: String, count: int) -> void:
