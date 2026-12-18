@@ -1,5 +1,7 @@
 extends RefCounted
 
+const SettingsMenuScript := preload("res://scripts/ui/settings_menu.gd")
+
 var app: FoundationMain
 var user_settings_load_outcome: Dictionary = {}
 var mobile_viewport_policy_applying := false
@@ -145,6 +147,45 @@ func _open_support_folder(path: String) -> Error:
 	return OS.shell_open(path)
 
 
+func build_settings_overlay() -> void:
+	app.settings_overlay = PanelContainer.new()
+	app.settings_overlay.visible = false
+	app.settings_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	app.settings_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	app.settings_overlay.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color("#03030a", 0.92), VisualStyle.CYAN, 1))
+	app.add_child(app.settings_overlay)
+
+	app.settings_margin = MarginContainer.new()
+	app.settings_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	app.settings_margin.add_theme_constant_override("margin_left", 220)
+	app.settings_margin.add_theme_constant_override("margin_right", 220)
+	app.settings_margin.add_theme_constant_override("margin_top", 48)
+	app.settings_margin.add_theme_constant_override("margin_bottom", 48)
+	app.settings_overlay.add_child(app.settings_margin)
+
+	var settings_panel := app._panel_container(Color("#080817", 0.98), VisualStyle.PINK)
+	settings_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	app.settings_margin.add_child(settings_panel)
+
+	app.settings_menu = SettingsMenuScript.new()
+	app.settings_menu.visible = false
+	app.settings_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	app.settings_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	app.settings_menu.setup(app.user_settings)
+	app.settings_menu.cancel_requested.connect(app.close_settings_menu)
+	app.settings_menu.settings_applied.connect(on_settings_applied)
+	app.settings_menu.reset_tips_requested.connect(app.coach_guidance.on_reset_coach_tips_requested)
+	app.settings_menu.copy_diagnostics_requested.connect(copy_diagnostics)
+	app.settings_menu.open_save_folder_requested.connect(open_save_folder)
+	if not FoundationMain.PersistencePathsScript.distribution_build():
+		app.settings_menu.game_library_requested.connect(on_settings_game_library_requested)
+		app.settings_menu.environment_library_requested.connect(app.room_workshop.on_settings_environment_library_requested)
+		app.settings_menu.booster_box_requested.connect(app._on_settings_booster_box_requested)
+	settings_panel.add_child(app.settings_menu)
+	app.scene_overlays.layout_settings_overlay()
+
+
 func open_settings_menu() -> void:
 	if app._web_manual_save_pending:
 		return
@@ -194,7 +235,7 @@ func close_settings_menu() -> void:
 
 func on_settings_applied() -> void:
 	apply_mobile_viewport_policy()
-	app.ui_style.apply_accessibility()
+	app.scene_overlays.apply_accessibility()
 	if app.coach_overlay != null and app.user_settings != null:
 		app.coach_overlay.set_tips_enabled(app.user_settings.coach_tips_enabled)
 	if app.procedural_music_player != null and app.user_settings != null:
@@ -242,13 +283,3 @@ func on_settings_booster_box_requested(series: String) -> void:
 	if result.ok and app._is_meta_session():
 		app.room_catalog.render_foundation_snapshots()
 		app.meta_items.refresh_meta_item_interaction()
-
-
-func drunk_effect_mode() -> String:
-	if app.run_state != null and app.run_state.drunk_distortion_suppressed():
-		return "classic"
-	if app.user_settings == null:
-		return "distortion"
-	if app.user_settings.reduce_motion:
-		return "classic"
-	return str(app.user_settings.drunk_effect_mode)

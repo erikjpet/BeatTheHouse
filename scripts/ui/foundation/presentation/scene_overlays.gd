@@ -1,58 +1,14 @@
 extends RefCounted
 
-const SettingsMenuScript := preload("res://scripts/ui/settings_menu.gd")
 const CareerStatsScreenScript := preload("res://scripts/ui/career_stats_screen.gd")
-const CrystalBallRevealScript := preload("res://scripts/ui/crystal_ball_reveal.gd")
 
 var app: FoundationMain
 var run_menu_panel: PanelContainer
-var run_menu_header: Control
-var settings_panel: PanelContainer
-var event_choice_popup_icon: TextureRect
 var world_map_panel: PanelContainer
 
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
-
-
-func build_settings_overlay() -> void:
-	app.settings_overlay = PanelContainer.new()
-	app.settings_overlay.visible = false
-	app.settings_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	app.settings_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	app.settings_overlay.add_theme_stylebox_override("panel", VisualStyle.pixel_box(Color("#03030a", 0.92), VisualStyle.CYAN, 1))
-	app.add_child(app.settings_overlay)
-
-	app.settings_margin = MarginContainer.new()
-	app.settings_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	app.settings_margin.add_theme_constant_override("margin_left", 220)
-	app.settings_margin.add_theme_constant_override("margin_right", 220)
-	app.settings_margin.add_theme_constant_override("margin_top", 48)
-	app.settings_margin.add_theme_constant_override("margin_bottom", 48)
-	app.settings_overlay.add_child(app.settings_margin)
-
-	settings_panel = app._panel_container(Color("#080817", 0.98), VisualStyle.PINK)
-	settings_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	settings_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	app.settings_margin.add_child(settings_panel)
-
-	app.settings_menu = SettingsMenuScript.new()
-	app.settings_menu.visible = false
-	app.settings_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	app.settings_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	app.settings_menu.setup(app.user_settings)
-	app.settings_menu.cancel_requested.connect(app.close_settings_menu)
-	app.settings_menu.settings_applied.connect(app.settings.on_settings_applied)
-	app.settings_menu.reset_tips_requested.connect(app.coach_guidance.on_reset_coach_tips_requested)
-	app.settings_menu.copy_diagnostics_requested.connect(app.settings.copy_diagnostics)
-	app.settings_menu.open_save_folder_requested.connect(app.settings.open_save_folder)
-	if not FoundationMain.PersistencePathsScript.distribution_build():
-		app.settings_menu.game_library_requested.connect(app.settings.on_settings_game_library_requested)
-		app.settings_menu.environment_library_requested.connect(app.room_workshop.on_settings_environment_library_requested)
-		app.settings_menu.booster_box_requested.connect(app._on_settings_booster_box_requested)
-	settings_panel.add_child(app.settings_menu)
-	layout_settings_overlay()
 
 
 func build_event_choice_popup_overlay() -> void:
@@ -92,7 +48,7 @@ func build_event_choice_popup_overlay() -> void:
 	title_zone.add_theme_constant_override("separation", VisualStyle.SPACE_3)
 	title_zone.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	app.event_choice_popup_content_stack.add_child(title_zone)
-	event_choice_popup_icon = TextureRect.new()
+	var event_choice_popup_icon := TextureRect.new()
 	event_choice_popup_icon.texture = FoundationMain.UIArtScript.icon("alert")
 	event_choice_popup_icon.custom_minimum_size = VisualStyle.ICON_MEDIUM
 	event_choice_popup_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -143,14 +99,6 @@ func build_item_found_popup() -> void:
 
 
 func build_coach_overlay() -> void:
-	app.crystal_ball_reveal = CrystalBallRevealScript.new()
-	app.add_child(app.crystal_ball_reveal)
-	app.crystal_ball_reveal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	app.crystal_ball_reveal.configure(FoundationMain.CrystalBallServiceScript.data("config").get("reveal", {}))
-	app.crystal_ball_reveal.closed.connect(app.inventory_ui.on_crystal_ball_closed)
-	app.crystal_ball_reveal.ask_again_requested.connect(app.inventory_ui.on_crystal_ball_ask_again)
-	app.get_window().size_changed.connect(app._render_crystal_ball_chip)
-	app.structured_hud.crystal_ball_chip.pressed.connect(app._on_portrait_hud_button_pressed.bind(app._open_crystal_ball))
 	app.coach_overlay = app.CoachOverlayScript.new()
 	app.coach_overlay.lesson_seen.connect(app.coach_guidance.on_coach_lesson_seen)
 	app.coach_overlay.lesson_completed.connect(app.coach_guidance.on_coach_lesson_completed)
@@ -320,6 +268,57 @@ func ensure_world_map_overlay_controller() -> void:
 	app.world_map_overlay_controller.set_small_screen_mode(app.ui_style.is_small_screen())
 
 
+func apply_accessibility() -> void:
+	var small_screen_enabled := app.ui_style.is_small_screen()
+	var reduce_motion := app._reduce_motion_enabled()
+	var high_contrast := app._high_contrast_enabled()
+	if app.user_settings != null:
+		VisualStyle.set_high_contrast_enabled(high_contrast)
+	var font_scale := app.ui_style.accessibility_font_scale()
+	var control_scale := app.ui_style.accessibility_control_scale()
+	if app.settings_margin != null:
+		var side_margin := FoundationMain.SmallScreenPolicyScript.SETTINGS_SIDE_MARGIN if small_screen_enabled else 220
+		app.settings_margin.add_theme_constant_override("margin_left", side_margin)
+		app.settings_margin.add_theme_constant_override("margin_right", side_margin)
+	for view in [app.talk_dock, app.coach_overlay]:
+		if view != null:
+			view.set_reduce_motion(reduce_motion)
+			view.set_small_screen_mode(small_screen_enabled)
+	if app.heat_gain_feedback_overlay != null:
+		app.heat_gain_feedback_overlay.set_reduce_motion(reduce_motion)
+	if app.environment_canvas != null:
+		app.environment_canvas.set_small_screen_mode(small_screen_enabled)
+		app.environment_canvas.set_object_labels_and_borders_enabled(bool(app.user_settings.object_labels_and_borders_enabled) if app.user_settings != null else true)
+		app.environment_canvas.set_developer_placement_mode(bool(app.user_settings.developer_placement_mode) if app.user_settings != null else false)
+		app.environment_canvas.set_developer_slot_placement_mode(bool(app.user_settings.developer_slot_placement_mode) if app.user_settings != null else false)
+	if app.main_menu_background != null:
+		app.main_menu_background.set_accessibility(reduce_motion, high_contrast, font_scale)
+	if app.game_surface_canvas != null:
+		app.game_surface_canvas.set_small_screen_mode(small_screen_enabled)
+	for view in [app.run_inventory_screen, app.meta_item_interaction_screen, app.bag_open_reel]:
+		if view != null:
+			view.set_reduced_motion(reduce_motion)
+			view.set_small_screen_mode(small_screen_enabled)
+	for view in [app.run_report_screen, app.career_stats_screen]:
+		if view != null:
+			view.set_reduce_motion(reduce_motion)
+			view.set_small_screen_mode(small_screen_enabled)
+	if app.WorldMapOverlayControllerScript != null:
+		ensure_world_map_overlay_controller()
+	var transform_active := high_contrast \
+			or not is_equal_approx(font_scale, 1.0) \
+			or not is_equal_approx(control_scale, 1.0)
+	if transform_active or app.accessibility_tree_transform_active:
+		app.ui_style.apply_accessibility_to_node(app, font_scale, control_scale)
+	app.accessibility_tree_transform_active = transform_active
+	app._apply_mobile_start_layout()
+	layout_settings_overlay()
+	layout_world_map_panel()
+	layout_run_menu_panel()
+	layout_run_journal_panel()
+	app._invalidate_run_screen_layout()
+
+
 func _modal_viewport_size(override_size: Vector2 = Vector2.ZERO) -> Vector2:
 	if override_size.x > 0.0 and override_size.y > 0.0:
 		return override_size
@@ -482,7 +481,7 @@ func build_run_menu_overlay() -> void:
 	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_child(stack)
 
-	run_menu_header = VBoxContainer.new()
+	var run_menu_header := VBoxContainer.new()
 	run_menu_header.add_theme_constant_override("separation", 6)
 	run_menu_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stack.add_child(run_menu_header)

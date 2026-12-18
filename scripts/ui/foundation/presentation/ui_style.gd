@@ -41,6 +41,16 @@ func is_small_screen() -> bool:
 	return app.user_settings != null and app.user_settings.play_on_small_screen
 
 
+func drunk_effect_mode() -> String:
+	if app.run_state != null and app.run_state.drunk_distortion_suppressed():
+		return "classic"
+	if app.user_settings == null:
+		return "distortion"
+	if app.user_settings.reduce_motion:
+		return "classic"
+	return str(app.user_settings.drunk_effect_mode)
+
+
 func current_accessibility_snapshot() -> Dictionary:
 	if app.user_settings == null:
 		return {
@@ -70,68 +80,6 @@ func compact_run_hud_enabled() -> bool:
 	if width <= 0.0 and app.is_inside_tree():
 		width = app.get_viewport_rect().size.x
 	return width > 0.0 and width <= RUN_HUD_COMPACT_MAX_WIDTH
-
-
-func apply_accessibility() -> void:
-	var small_screen_enabled := is_small_screen()
-	var reduce_motion := app._reduce_motion_enabled()
-	var high_contrast := app._high_contrast_enabled()
-	if app.user_settings != null:
-		VisualStyle.set_high_contrast_enabled(high_contrast)
-	var font_scale := accessibility_font_scale()
-	var control_scale := accessibility_control_scale()
-	if app.settings_margin != null:
-		var side_margin := FoundationMain.SmallScreenPolicyScript.SETTINGS_SIDE_MARGIN if small_screen_enabled else 220
-		app.settings_margin.add_theme_constant_override("margin_left", side_margin)
-		app.settings_margin.add_theme_constant_override("margin_right", side_margin)
-	if app.talk_dock != null:
-		app.talk_dock.set_reduce_motion(reduce_motion)
-		app.talk_dock.set_small_screen_mode(small_screen_enabled)
-	if app.coach_overlay != null:
-		app.coach_overlay.set_reduce_motion(reduce_motion)
-		app.coach_overlay.set_small_screen_mode(small_screen_enabled)
-	if app.heat_gain_feedback_overlay != null:
-		app.heat_gain_feedback_overlay.set_reduce_motion(reduce_motion)
-	if app.environment_canvas != null:
-		app.environment_canvas.set_small_screen_mode(small_screen_enabled)
-		app.environment_canvas.set_object_labels_and_borders_enabled(bool(app.user_settings.object_labels_and_borders_enabled) if app.user_settings != null else true)
-		app.environment_canvas.set_developer_placement_mode(bool(app.user_settings.developer_placement_mode) if app.user_settings != null else false)
-		app.environment_canvas.set_developer_slot_placement_mode(bool(app.user_settings.developer_slot_placement_mode) if app.user_settings != null else false)
-	if app.main_menu_background != null:
-		app.main_menu_background.set_accessibility(reduce_motion, high_contrast, font_scale)
-	if app.game_surface_canvas != null:
-		app.game_surface_canvas.set_small_screen_mode(small_screen_enabled)
-	if app.run_inventory_screen != null:
-		app.run_inventory_screen.set_reduced_motion(reduce_motion)
-		app.run_inventory_screen.set_small_screen_mode(small_screen_enabled)
-	if app.meta_item_interaction_screen != null:
-		app.meta_item_interaction_screen.set_reduced_motion(reduce_motion)
-		app.meta_item_interaction_screen.set_small_screen_mode(small_screen_enabled)
-	if app.bag_open_reel != null:
-		app.bag_open_reel.set_reduced_motion(reduce_motion)
-		app.bag_open_reel.set_small_screen_mode(small_screen_enabled)
-	if app.run_report_screen != null:
-		app.run_report_screen.set_reduce_motion(reduce_motion)
-		app.run_report_screen.set_small_screen_mode(small_screen_enabled)
-	if app.career_stats_screen != null:
-		app.career_stats_screen.set_reduce_motion(reduce_motion)
-		app.career_stats_screen.set_small_screen_mode(small_screen_enabled)
-	if app.WorldMapOverlayControllerScript != null:
-		app.scene_overlays.ensure_world_map_overlay_controller()
-		if app.world_map_overlay_controller != null:
-			app.world_map_overlay_controller.set_small_screen_mode(small_screen_enabled)
-	var transform_active := high_contrast \
-			or not is_equal_approx(font_scale, 1.0) \
-			or not is_equal_approx(control_scale, 1.0)
-	if transform_active or app.accessibility_tree_transform_active:
-		apply_accessibility_to_node(app, font_scale, control_scale)
-	app.accessibility_tree_transform_active = transform_active
-	app._apply_mobile_start_layout()
-	app.scene_overlays.layout_settings_overlay()
-	app.scene_overlays.layout_world_map_panel()
-	app.scene_overlays.layout_run_menu_panel()
-	app.scene_overlays.layout_run_journal_panel()
-	app._invalidate_run_screen_layout()
 
 
 func apply_accessibility_to_node(node: Node, font_scale: float, control_scale: float) -> void:
