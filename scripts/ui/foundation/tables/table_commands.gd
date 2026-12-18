@@ -711,27 +711,7 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 	if action_id == "claw_forfeit" and result.get("ok", false) and not app.run_state.is_terminal():
 		app.cabinet_entry.complete_back_to_environment()
 		return
-	if embeds_result_feedback and app.current_screen == FoundationMain.SCREEN_GAME and app.current_game != null:
-		if app.game_surface_auto_resolving:
-			app.call_deferred("_refresh_after_embedded_autoplay_action", true)
-		elif app.current_game.defers_embedded_action_presentation_refresh(app.run_state, app.run_state.current_environment):
-			var preflight_run_state := app.run_state
-			var preflight_game := app.current_game
-			var preflight_environment := app.run_state.current_environment
-			var preflight_session_generation := app.game_surface_session_generation
-			app.run_ending.evaluate_run_terminal_state()
-			app.talk_queue.clear_completed_tutorial_action_acknowledgements()
-			if app.run_state != preflight_run_state or app.current_game != preflight_game \
-					or app.current_screen != FoundationMain.SCREEN_GAME \
-					or not is_same(app.run_state.current_environment, preflight_environment) \
-					or app.game_surface_session_generation != preflight_session_generation:
-				app._refresh()
-			else:
-				app.surface_refresh.schedule_deferred_embedded_action_refresh(true)
-		else:
-			app.surface_refresh.refresh_after_embedded_game_action(true)
-	else:
-		app._refresh()
+	app.surface_refresh.refresh_after_result(embeds_result_feedback)
 	if debug_coin_pusher_host:
 		debug_host_timing["host_embedded_refresh"] = Time.get_ticks_usec() - debug_host_stage_started_usec
 		debug_host_timing["host_total"] = Time.get_ticks_usec() - debug_host_started_usec

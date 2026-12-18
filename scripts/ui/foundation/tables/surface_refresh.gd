@@ -7,8 +7,52 @@ var game_coach_transition_wait_frames := 0
 var game_coach_refresh_phase := 0
 
 
+# A newer action can invalidate the HUD between any two quiet frames.
+class HudRefresh:
+	enum Stage { MODEL, STATUS, OBJECTIVE, BANKROLL, STRUCTURED, FINISH, TALK }
+
+	var generation: int
+	var run: RunState
+	var game: GameModule
+	var environment: Dictionary
+	var result: Dictionary
+	var canvas: Control
+	var session: int
+	var model: Dictionary
+	var stage: int = Stage.MODEL
+
+	func _init(scene: FoundationMain) -> void:
+		generation = scene.deferred_embedded_refresh_generation
+		run = scene.run_state
+		game = scene.current_game
+		environment = run.current_environment
+		result = scene.last_game_result
+		canvas = scene.game_surface_canvas
+		session = scene.game_surface_session_generation
+
+
 func _init(scene: FoundationMain) -> void:
 	app = scene
+
+
+func refresh_after_result(embedded: bool) -> void:
+	if not embedded or app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null:
+		app._refresh()
+	elif app.game_surface_auto_resolving:
+		app.call_deferred("_refresh_after_embedded_autoplay_action", true)
+	elif app.current_game.defers_embedded_action_presentation_refresh(app.run_state, app.run_state.current_environment):
+		var run := app.run_state
+		var game := app.current_game
+		var environment := run.current_environment
+		var session := app.game_surface_session_generation
+		app.run_ending.evaluate_run_terminal_state()
+		app.talk_queue.clear_completed_tutorial_action_acknowledgements()
+		if _same_table(run, game, environment, session):
+			schedule_deferred_embedded_action_refresh(true)
+		else:
+			app._refresh()
+	else:
+		refresh_after_embedded_game_action(true)
 
 
 func refresh_after_embedded_game_action(embeds_result_feedback: bool = false, action_boundary_preflight_complete: bool = false) -> void:
@@ -58,7 +102,7 @@ func refresh_after_embedded_game_action(embeds_result_feedback: bool = false, ac
 	if action_boundary_preflight_complete:
 		if app.status_label != null:
 			app.status_label.text = app.status_hud.hud_status_text()
-		_schedule_deferred_embedded_secondary_refresh()
+		app._refresh_deferred_embedded_hud_after_frame.call_deferred(HudRefresh.new(app))
 	else:
 		refresh_embedded_action_talk_music_coach(false)
 	if debug_enabled:
@@ -71,24 +115,31 @@ func refresh_embedded_action_hud() -> void:
 	app.inventory_ui.refresh_active_item_slot()
 
 
-func _render_embedded_action_hud_model(hud_model: Dictionary) -> void:
-	if app.status_label != null:
-		var next_status_text := str(hud_model.get("status_text", ""))
-		if app.status_label.text != next_status_text:
-			app.status_label.text = next_status_text
-	if app.objective_label != null:
-		var next_objective_text := str(hud_model.get("objective_text", ""))
-		if app.objective_label.text != next_objective_text:
-			app.objective_label.text = next_objective_text
+func _render_embedded_action_hud_model(model: Dictionary) -> void:
+	_update_label(app.status_label, model, "status_text")
+	_update_label(app.objective_label, model, "objective_text")
 	if app.structured_hud != null:
-		app.structured_hud.set_reduce_motion(app._reduce_motion_enabled())
-		app.structured_hud.set_compact_mode(app.ui_style.compact_run_hud_enabled())
-		app.structured_hud.render(hud_model)
+		_configure_structured_hud()
+		app.structured_hud.render(model)
+	_finish_hud(model)
+
+
+func _update_label(label: Label, model: Dictionary, key: String) -> void:
+	if label == null:
+		return
+	var text := str(model.get(key, ""))
+	if label.text != text:
+		label.text = text
+
+
+func _configure_structured_hud() -> void:
+	app.structured_hud.set_reduce_motion(app._reduce_motion_enabled())
+	app.structured_hud.set_compact_mode(app.ui_style.compact_run_hud_enabled())
+
+
+func _finish_hud(model: Dictionary) -> void:
 	app._style_hud_for_recent_consequence()
-	if app.save_status_label != null:
-		var next_save_text := str(hud_model.get("save_text", ""))
-		if app.save_status_label.text != next_save_text:
-			app.save_status_label.text = next_save_text
+	_update_label(app.save_status_label, model, "save_text")
 	app.status_hud.apply_hud_mode_visibility()
 
 
@@ -102,20 +153,53 @@ func refresh_embedded_action_talk_music_coach(suppress_acknowledgement_clear: bo
 	schedule_game_coach_refresh_after_draw()
 
 
-func _schedule_deferred_embedded_secondary_refresh() -> void:
-	var generation := app.deferred_embedded_refresh_generation
-	app.call_deferred("_refresh_deferred_embedded_hud_after_frame", generation, app.run_state, app.current_game, app.run_state.current_environment, app.last_game_result, app.game_surface_canvas, app.game_surface_session_generation)
-
-
-func deferred_embedded_secondary_identity_is_current(generation: int, expected_run: RunState, expected_game: GameModule, expected_environment: Dictionary, expected_result: Dictionary, expected_canvas: Control, expected_session_generation: int) -> bool:
-	return generation == app.deferred_embedded_refresh_generation \
-		and app.run_state == expected_run \
-		and app.current_game == expected_game \
+func _same_table(run: RunState, game: GameModule, environment: Dictionary, session: int) -> bool:
+	return app.run_state == run and app.current_game == game \
 		and app.current_screen == FoundationMain.SCREEN_GAME \
-		and is_same(app.run_state.current_environment, expected_environment) \
-		and is_same(app.last_game_result, expected_result) \
-		and app.game_surface_canvas == expected_canvas \
-		and app.game_surface_session_generation == expected_session_generation
+		and is_same(app.run_state.current_environment, environment) \
+		and app.game_surface_session_generation == session
+
+
+func apply_hud_stage(refresh: HudRefresh) -> void:
+	if refresh.generation != app.deferred_embedded_refresh_generation \
+			or not _same_table(refresh.run, refresh.game, refresh.environment, refresh.session) \
+			or not is_same(app.last_game_result, refresh.result) or app.game_surface_canvas != refresh.canvas:
+		return
+	var started_usec := Time.get_ticks_usec()
+	var timing_key: String
+	match refresh.stage:
+		HudRefresh.Stage.MODEL:
+			refresh.model = app.status_hud.run_status_hud_model()
+			timing_key = "refresh_deferred_hud_model"
+		HudRefresh.Stage.STATUS:
+			_update_label(app.status_label, refresh.model, "status_text")
+			timing_key = "refresh_deferred_hud_status"
+		HudRefresh.Stage.OBJECTIVE:
+			_update_label(app.objective_label, refresh.model, "objective_text")
+			timing_key = "refresh_deferred_hud_objective"
+		HudRefresh.Stage.BANKROLL:
+			if app.structured_hud != null:
+				_configure_structured_hud()
+				app.structured_hud.render_bankroll(int(refresh.model.get("bankroll", 0)))
+			timing_key = "refresh_deferred_hud_bankroll"
+		HudRefresh.Stage.STRUCTURED:
+			if app.structured_hud != null:
+				app.structured_hud.render(refresh.model)
+			timing_key = "refresh_deferred_hud_structured_rest"
+		HudRefresh.Stage.FINISH:
+			_finish_hud(refresh.model)
+			timing_key = "refresh_deferred_hud_finish"
+		HudRefresh.Stage.TALK:
+			refresh_embedded_action_talk_music_coach(true)
+			timing_key = "refresh_deferred_talk_music_coach"
+		_:
+			return
+	var timing: Variant = app.last_game_result.get("coin_pusher_debug_host_timing_usec")
+	if typeof(timing) == TYPE_DICTIONARY and not timing.is_empty():
+		timing[timing_key] = Time.get_ticks_usec() - started_usec
+	if refresh.stage < HudRefresh.Stage.TALK:
+		refresh.stage += 1
+		app._refresh_deferred_embedded_hud_after_frame.call_deferred(refresh)
 
 
 func _embedded_world_header_context_key() -> String:
@@ -190,16 +274,12 @@ func schedule_deferred_embedded_action_refresh(embeds_result_feedback: bool) -> 
 
 
 func deferred_embedded_action_refresh_identity_is_current() -> bool:
-	return app.run_state != null \
-			and app.run_state == app.deferred_embedded_refresh_run_state \
-			and app.current_game != null \
-			and app.current_game == app.deferred_embedded_refresh_game \
-			and app.current_screen == FoundationMain.SCREEN_GAME \
-			and is_same(app.run_state.current_environment, app.deferred_embedded_refresh_environment) \
-			and is_same(app.last_game_result, app.deferred_embedded_refresh_result) \
-			and app.game_surface_canvas == app.deferred_embedded_refresh_canvas \
-			and app.current_game_state_key == app.deferred_embedded_refresh_game_state_key \
-			and app.game_surface_session_generation == app.deferred_embedded_refresh_surface_session_generation
+	return app.run_state != null and app.current_game != null \
+		and _same_table(app.deferred_embedded_refresh_run_state, app.deferred_embedded_refresh_game, \
+			app.deferred_embedded_refresh_environment, app.deferred_embedded_refresh_surface_session_generation) \
+		and is_same(app.last_game_result, app.deferred_embedded_refresh_result) \
+		and app.game_surface_canvas == app.deferred_embedded_refresh_canvas \
+		and app.current_game_state_key == app.deferred_embedded_refresh_game_state_key
 
 
 func clear_deferred_embedded_action_refresh() -> void:
