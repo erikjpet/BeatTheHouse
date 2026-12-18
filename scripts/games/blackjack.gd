@@ -2532,23 +2532,10 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 	var dealer_cards: Array = _dealer_final_cards(session, table)
 	var patron_hands: Array = _hand_array(session.get("patron_hands", []))
 	var hands: Array = _hand_array(session.get("player_hands", []))
-	var hand_results: Array = []
-	var main_delta := 0
-	for hand_value in hands:
-		var hand: Dictionary = hand_value
-		var settled: Dictionary = _settle_hand(hand, dealer_cards, maxi(1, table_stake))
-		if sit_out:
-			settled["bankroll_delta"] = 0
-			settled["wager"] = 0
-			settled["sat_out"] = true
-		hand_results.append(settled)
-		main_delta += int(settled.get("bankroll_delta", 0))
-
+	var hand_results := _settle_player_hands(hands, dealer_cards, table_stake, sit_out)
+	var main_delta := _net_result(hand_results)
 	var side_results: Array = [] if sit_out else _settle_side_bets(session, table, dealer_cards, table_stake, run_state)
-	var side_delta := 0
-	for side_result_value in side_results:
-		if typeof(side_result_value) == TYPE_DICTIONARY:
-			side_delta += int((side_result_value as Dictionary).get("bankroll_delta", 0))
+	var side_delta := _net_result(side_results)
 
 	if not bool(session.get("count_answered", false)) and not _copy_dict(session.get("count_challenge", {})).is_empty():
 		_sync_count_challenge_icons(session, run_state, result_msec)
@@ -2644,31 +2631,16 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 		"pit_boss_heat_bonus": int(cheat.get("pit_boss_heat_bonus", 0)),
 		"security_message": security_message,
 	}
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = bankroll_delta
-	deltas["suspicion_delta"] = suspicion_delta
-	if cufflinks_broke:
-		deltas["inventory_remove"] = [COOLERS_CUFFLINKS_ITEM_ID]
-		deltas["inventory_add"] = [BROKEN_CUFFLINKS_ITEM_ID]
-	deltas["story_log"] = [story_entry]
-	deltas["messages"] = [message]
-	deltas["ended"] = bool(security_pressure.get("ended", false))
-	var result := GameModule.build_action_result({
-		"ok": true,
-		"type": "game_action",
-		"source_id": get_id(),
-		"game_id": get_id(),
+	var result := _table_action_result(environment, story_entry, {
 		"action_id": action_id,
 		"action_kind": result_action_kind,
 		"stake": table_stake,
 		"bankroll_delta": bankroll_delta,
 		"suspicion_delta": suspicion_delta,
-		"deltas": deltas,
 		"won": round_net_delta > 0,
-		"environment_id": environment.get("id", ""),
-		"environment_archetype_id": environment.get("archetype_id", ""),
 		"message": message,
-	})
+		"ended": bool(security_pressure.get("ended", false)),
+	}, cufflinks_broke)
 	result["hold_money_for_presentation"] = true
 	result["blackjack_player_hands"] = hands
 	result["blackjack_dealer"] = dealer_cards
@@ -2712,12 +2684,8 @@ func _resolve_rourke_duel_hand(action_id: String, run_state: RunState, environme
 	var duel := run_state.grand_casino_duel_status()
 	var terms := run_state.grand_casino_duel_terms()
 	var ante := maxi(1, int(duel.get("ante", 20)))
-	var hand_results: Array = []
-	var transfer := 0
-	for hand_value in hands:
-		var settled := _settle_hand(hand_value as Dictionary, dealer_cards, ante)
-		hand_results.append(settled)
-		transfer += int(settled.get("bankroll_delta", 0))
+	var hand_results := _settle_player_hands(hands, dealer_cards, ante)
+	var transfer := _net_result(hand_results)
 	if not bool(session.get("count_answered", false)) and not _copy_dict(session.get("count_challenge", {})).is_empty():
 		var action_msec := run_state.grand_casino_duel_action_time_msec()
 		_sync_count_challenge_icons(session, run_state, action_msec)
@@ -2871,11 +2839,27 @@ func _resolve_place_bet(stake: int, run_state: RunState, environment: Dictionary
 	return _place_bet_result(run_state, environment, rng, session, -debit, message, incremental)
 
 
-func _place_bet_result(run_state: RunState, environment: Dictionary, rng: RngStream, session: Dictionary, bankroll_delta: int, message: String, incremental: bool = false) -> Dictionary:
+# Cash actions share one set of deltas. Rourke settles against duel stacks separately.
+func _table_action_result(environment: Dictionary, story_entry: Dictionary, action: Dictionary, cufflinks_broke: bool = false) -> Dictionary:
 	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = bankroll_delta
-	deltas["messages"] = [message]
-	deltas["story_log"] = [{
+	deltas["bankroll_delta"] = action.bankroll_delta
+	deltas["suspicion_delta"] = int(action.get("suspicion_delta", 0))
+	deltas["messages"] = [action.message]
+	deltas["story_log"] = [story_entry]
+	deltas["ended"] = bool(action.get("ended", false))
+	if cufflinks_broke:
+		deltas["inventory_remove"] = [COOLERS_CUFFLINKS_ITEM_ID]
+		deltas["inventory_add"] = [BROKEN_CUFFLINKS_ITEM_ID]
+	action["source_id"] = get_id()
+	action["game_id"] = get_id()
+	action["environment_id"] = environment.get("id", "")
+	action["environment_archetype_id"] = environment.get("archetype_id", "")
+	action["deltas"] = deltas
+	return GameModule.build_action_result(action)
+
+
+func _place_bet_result(run_state: RunState, environment: Dictionary, rng: RngStream, session: Dictionary, bankroll_delta: int, message: String, incremental: bool = false) -> Dictionary:
+	var story_entry := {
 		"type": "game_action",
 		"game_id": get_id(),
 		"action_id": "blackjack_place_bet",
@@ -2887,20 +2871,12 @@ func _place_bet_result(run_state: RunState, environment: Dictionary, rng: RngStr
 		"currency_delta": bankroll_delta,
 		"environment_id": environment.get("id", ""),
 		"environment_archetype_id": environment.get("archetype_id", ""),
-	}]
-	var result := GameModule.build_action_result({
-		"ok": true,
-		"type": "game_action",
-		"source_id": get_id(),
-		"game_id": get_id(),
+	}
+	var result := _table_action_result(environment, story_entry, {
 		"action_id": "blackjack_place_bet",
 		"action_kind": "legal",
 		"stake": int(session.get("locked_stake", session.get("selected_stake", 0))),
 		"bankroll_delta": bankroll_delta,
-		"deltas": deltas,
-		"won": false,
-		"environment_id": environment.get("id", ""),
-		"environment_archetype_id": environment.get("archetype_id", ""),
 		"message": message,
 	})
 	result["blackjack_incremental_hand_wager"] = incremental
@@ -3006,14 +2982,7 @@ func _resolve_cheat_only(action_id: String, run_state: RunState, environment: Di
 		message = "%s Your packed Cooler's Cufflinks absorb some of the peek Heat." % message
 	if not security_message.is_empty():
 		message = "%s %s" % [message, security_message]
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = bankroll_delta
-	deltas["suspicion_delta"] = suspicion_delta
-	if cufflinks_broke:
-		deltas["inventory_remove"] = [COOLERS_CUFFLINKS_ITEM_ID]
-		deltas["inventory_add"] = [BROKEN_CUFFLINKS_ITEM_ID]
-	deltas["messages"] = [message]
-	deltas["story_log"] = [{
+	var story_entry := {
 		"type": "game_action",
 		"game_id": get_id(),
 		"action_id": action_id,
@@ -3030,33 +2999,23 @@ func _resolve_cheat_only(action_id: String, run_state: RunState, environment: Di
 		"pit_boss_heat_bonus": pit_boss_heat_bonus,
 		"coolers_cufflinks_broke": cufflinks_broke,
 		"security_message": security_message,
-	}]
-	deltas["ended"] = bool(security_pressure.get("ended", false))
-	var result := GameModule.build_action_result({
-		"ok": true,
-		"type": "game_action",
-		"source_id": get_id(),
-		"game_id": get_id(),
+	}
+	var result := _table_action_result(environment, story_entry, {
 		"action_id": action_id,
 		"action_kind": "cheat",
 		"stake": 0,
 		"bankroll_delta": bankroll_delta,
 		"suspicion_delta": suspicion_delta,
-		"deltas": deltas,
-		"won": false,
-		"environment_id": environment.get("id", ""),
-		"environment_archetype_id": environment.get("archetype_id", ""),
 		"message": message,
 		"pit_boss_watched": pit_boss_watched,
 		"pit_boss_heat_bonus": pit_boss_heat_bonus,
 		"base_suspicion_delta": raw_suspicion_delta,
-	})
+		"ended": bool(security_pressure.get("ended", false)),
+	}, cufflinks_broke)
 	if action_id == "count_cards":
 		result["blackjack_count_answered"] = bool(session.get("count_answered", false))
 		result["blackjack_count_delta"] = int(session.get("count_delta", 0))
-		result["preserve_surface_ui_state"] = true
-		result["blackjack_surface_ui_state"] = session.duplicate(true)
-	elif action_id == "peek_hole_card":
+	if action_id in ["count_cards", "peek_hole_card"]:
 		result["preserve_surface_ui_state"] = true
 		result["blackjack_surface_ui_state"] = session.duplicate(true)
 	result["blackjack_pit_boss_watched"] = pit_boss_watched
@@ -3148,33 +3107,17 @@ func _resolve_watched_peek_confrontation(table: Dictionary, session: Dictionary,
 		"environment_id": environment.get("id", ""),
 		"environment_archetype_id": environment.get("archetype_id", ""),
 	}
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = -confiscated_bet
-	deltas["suspicion_delta"] = heat_delta
-	if cufflinks_broke:
-		deltas["inventory_remove"] = [COOLERS_CUFFLINKS_ITEM_ID]
-		deltas["inventory_add"] = [BROKEN_CUFFLINKS_ITEM_ID]
-	deltas["story_log"] = [story_entry]
-	deltas["messages"] = [message]
-	var result := GameModule.build_action_result({
-		"ok": true,
-		"type": "game_action",
-		"source_id": get_id(),
-		"game_id": get_id(),
+	var result := _table_action_result(environment, story_entry, {
 		"action_id": "peek_hole_card",
 		"action_kind": "cheat",
 		"stake": table_stake,
 		"bankroll_delta": -confiscated_bet,
 		"suspicion_delta": heat_delta,
-		"deltas": deltas,
-		"won": false,
-		"environment_id": environment.get("id", ""),
-		"environment_archetype_id": environment.get("archetype_id", ""),
 		"message": message,
 		"pit_boss_watched": pit_boss_watched,
 		"pit_boss_heat_bonus": pit_boss_heat_bonus,
 		"base_suspicion_delta": heat_delta,
-	})
+	}, cufflinks_broke)
 	result["blackjack_table_barred"] = not tutorial_practice_protected
 	result["blackjack_tutorial_peek_reprieve"] = tutorial_practice_protected
 	result["blackjack_dealer_name"] = dealer_name
@@ -5889,13 +5832,32 @@ func _blackjack_natural_profit(wager: int) -> int:
 	return maxi(1, int(floor(float(wager) * 1.5)))
 
 
-func _settle_hand(hand: Dictionary, dealer_cards: Array, base_stake: int) -> Dictionary:
+func _settle_player_hands(hands: Array, dealer_cards: Array, stake: int, sit_out: bool = false) -> Array:
+	var results: Array = []
+	var dealer_total := _hand_total(dealer_cards)
+	var dealer_blackjack := _dealer_has_blackjack(dealer_cards)
+	for hand: Dictionary in hands:
+		var settled := _settle_hand(hand, dealer_total, dealer_blackjack, stake)
+		if sit_out:
+			settled["bankroll_delta"] = 0
+			settled["wager"] = 0
+			settled["sat_out"] = true
+		results.append(settled)
+	return results
+
+
+func _net_result(results: Array) -> int:
+	var delta := 0
+	for result: Dictionary in results:
+		delta += int(result.get("bankroll_delta", 0))
+	return delta
+
+
+func _settle_hand(hand: Dictionary, dealer_total: int, dealer_blackjack: bool, base_stake: int) -> Dictionary:
 	var cards: Array = _card_array(hand.get("cards", []))
 	var wager: int = maxi(1, base_stake) * maxi(1, int(hand.get("wager_multiplier", 1)))
 	var player_total: int = _hand_total(cards)
-	var dealer_total: int = _hand_total(dealer_cards)
 	var player_blackjack: bool = _is_natural_blackjack(hand)
-	var dealer_blackjack: bool = _dealer_has_blackjack(dealer_cards)
 	var dealer_bust: bool = dealer_total > 21
 	var outcome := "push"
 	var delta := 0
