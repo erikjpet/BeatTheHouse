@@ -17,7 +17,6 @@ const PAPER := Color("#f6edcc")
 
 var focus_scope: RefCounted
 var completion_ready: Callable
-var street_playback_ready: Callable
 var active := false
 var phase := "idle"
 var elapsed := 0.0
@@ -55,6 +54,7 @@ var _summary_scroll: ScrollContainer
 var _skip: Button
 var _continue: Button
 var _stage := Rect2()
+var _ride_stage := Rect2()
 var _static := false
 var _auto_complete := false
 var _high_contrast := false
@@ -62,6 +62,8 @@ var _departure_pending := false
 var city_map: Control
 var _city_picture := TextureRect.new()
 var _city_ride_start_frame := -1
+var _city_ride_finished := false
+var _arrival_art_loaded := false
 var _journey_detail_text := ""
 var _displayed_city_street := ""
 var _city_street_details_shown := false
@@ -171,6 +173,11 @@ func present_departure(quote: Dictionary, high_contrast: bool, text_scale: float
 	return true
 
 
+func can_present_city_ride(quote: Dictionary) -> bool:
+	return is_instance_valid(city_map) and city_map.has_method("can_start_ride") \
+		and not bool(quote.get("route_risk", {}).get("triggered", false)) and city_map.can_start_ride(quote)
+
+
 func queue_departure_art(quote: Dictionary, staged: bool = false) -> void:
 	var profile := CatalogScript.profile(quote)
 	var vehicle: Dictionary = profile.get("vehicle", {})
@@ -256,24 +263,12 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 	_static = reduced_motion or receipt_only or not bool(_scene["supported"])
 	_auto_complete = receipt.has("base_minutes") and not reduced_motion and not receipt_only \
 		and bool(_receipt.get("arrival_context_current", true))
-	_street = _load_art(str(_scene["street_path"]))
-	_backdrop = _load_art(str(_scene["background_path"]))
-	_doorway = _load_art(str(_scene.get("doorway_path", "")))
-	var vehicle_contract: Dictionary = _scene["vehicle"]
-	_vehicle = _load_art(str(vehicle_contract.get("texture", ""))) if not vehicle_contract.is_empty() else null
-	_vehicle_interior = _load_art(str(vehicle_contract.get("interior_texture", ""))) if _mode != "walk" else null
-	if _vehicle_interior != null:
-		var interior_reference: Array = vehicle_contract.get("interior_reference_size", [])
-		if interior_reference.size() != 2 or Vector2(float(interior_reference[0]), float(interior_reference[1])) != Vector2(_vehicle_interior.get_width(), _vehicle_interior.get_height()):
-			_vehicle_interior = null
-	_prepare_sprite_geometry()
 	_avatar_view.set_appearance(appearance_snapshot)
-	_vehicle_view.configure(_vehicle, _vehicle_source, _vehicle_door_uv, _vehicle_wheels, vehicle_contract.get("door_animation", {}), _vehicle_interior)
-	_entrance_back.configure(_street, _scene.get("exterior", {}), false, _doorway)
-	_entrance_front.configure(_street, _scene.get("exterior", {}), true, _doorway)
-	_static = _static or not _has_scene_art()
-	_main_scene_atlas.atlas = _street
-	_main_scene_view.texture = _main_scene_atlas if _street != null else null
+	if not _static and can_present_city_ride(receipt):
+		queue_departure_art(receipt)
+		_city_ride_start_frame = Engine.get_process_frames() + 1
+	else:
+		_configure_arrival_art()
 	_title.text = str(_scene["title"])
 	_set_journey_details(receipt)
 	if not receipt.has("base_minutes"):
@@ -298,11 +293,6 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 	_skip.visible = true
 	visible = true
 	move_to_front()
-	if not _static and is_instance_valid(city_map) and city_map.has_method("can_start_ride") \
-			and not bool(receipt.get("route_risk", {}).get("triggered", false)) and city_map.can_start_ride(receipt):
-		_city_ride_start_frame = Engine.get_process_frames() + 1
-		if OS.has_feature("web") and _departure_pending:
-			_details.text = _journey_detail_text + "  ·  Preparing trip…"
 	_layout()
 
 	if _static:
@@ -325,11 +315,7 @@ func confirm_departure(receipt: Dictionary) -> bool:
 		return false
 	_receipt = receipt.duplicate(true)
 	_departure_pending = false
-	if OS.has_feature("web") and _city_ride_start_frame >= 0:
-		_city_ride_start_frame = Engine.get_process_frames() + 1
 	_set_journey_details(receipt)
-	if OS.has_feature("web") and _city_ride_start_frame >= 0:
-		_details.text = _journey_detail_text + "  ·  Preparing trip…"
 	_summary.text = str(receipt.get("receipt_text", "Journey complete."))
 	if _departure_skip_requested:
 		skip_to_receipt()
@@ -338,6 +324,27 @@ func confirm_departure(receipt: Dictionary) -> bool:
 
 func departure_pending() -> bool:
 	return _departure_pending
+
+
+func _configure_arrival_art() -> void:
+	_street = _load_art(str(_scene["street_path"]))
+	_backdrop = _load_art(str(_scene["background_path"]))
+	_doorway = _load_art(str(_scene.get("doorway_path", "")))
+	var vehicle_contract: Dictionary = _scene["vehicle"]
+	_vehicle = _load_art(str(vehicle_contract.get("texture", ""))) if not vehicle_contract.is_empty() else null
+	_vehicle_interior = _load_art(str(vehicle_contract.get("interior_texture", ""))) if _mode != "walk" else null
+	if _vehicle_interior != null:
+		var interior_reference: Array = vehicle_contract.get("interior_reference_size", [])
+		if interior_reference.size() != 2 or Vector2(float(interior_reference[0]), float(interior_reference[1])) != Vector2(_vehicle_interior.get_width(), _vehicle_interior.get_height()):
+			_vehicle_interior = null
+	_prepare_sprite_geometry()
+	_vehicle_view.configure(_vehicle, _vehicle_source, _vehicle_door_uv, _vehicle_wheels, vehicle_contract.get("door_animation", {}), _vehicle_interior)
+	_entrance_back.configure(_street, _scene.get("exterior", {}), false, _doorway)
+	_entrance_front.configure(_street, _scene.get("exterior", {}), true, _doorway)
+	_static = _static or not _has_scene_art()
+	_main_scene_atlas.atlas = _street
+	_main_scene_view.texture = _main_scene_atlas if _street != null else null
+	_arrival_art_loaded = true
 
 
 func _load_art(path: String) -> Texture2D:
@@ -391,26 +398,19 @@ func _process(delta: float) -> void:
 
 
 func advance_presentation(delta: float) -> void:
-	if not active or phase == "receipt":
+	if not active or phase == "receipt" or _departure_skip_requested:
 		return
 	if _city_ride_start_frame >= 0:
-		if OS.has_feature("web") and (_departure_pending \
-				or (completion_ready.is_valid() and not bool(completion_ready.call())) \
-				or (street_playback_ready.is_valid() and not bool(street_playback_ready.call()))):
-			# Leave one clean draw after the last preparation slice. Starting
-			# as that slice publishes still puts its cost on the first ride frame.
-			_city_ride_start_frame = Engine.get_process_frames() + 2
-			return
 		if Engine.get_process_frames() < _city_ride_start_frame:
 			return
 		_city_ride_start_frame = -1
 		if is_instance_valid(city_map):
-			_city_picture.texture = city_map.start_ride(_receipt, _stage.size)
+			_city_picture.texture = city_map.start_ride(_receipt, _ride_stage.size)
 			if _city_picture.texture != null:
 				_city_picture.show()
 				phase = "street_travel"
 				return
-	if _city_picture.visible:
+	if _city_picture.visible and not _city_ride_finished:
 		if city_map.advance_ride(delta):
 			var street: String = city_map.current_street
 			if not _city_street_details_shown or _displayed_city_street != street:
@@ -418,6 +418,15 @@ func advance_presentation(delta: float) -> void:
 				_displayed_city_street = street
 				_details.text = "%s  ·  %s" % [_journey_detail_text, street]
 			return
+		_city_ride_finished = true
+	if not _arrival_art_loaded:
+		if not poll_departure_art():
+			return
+		_configure_arrival_art()
+		if _static:
+			skip_to_receipt()
+			return
+	if _city_picture.visible:
 		_end_street_travel()
 		elapsed = ArrivalTimelineScript.WALK_TRANSIT_SECONDS if _mode == "walk" else ArrivalTimelineScript.BUS_STOP_SECONDS
 		_details.text = _journey_detail_text
@@ -456,6 +465,7 @@ func _contract_rect(value: Variant, scale_value: Vector2) -> Rect2:
 
 func _end_street_travel() -> void:
 	_city_ride_start_frame = -1
+	_city_ride_finished = false
 	var was_traveling := _city_picture.visible
 	_city_picture.hide()
 	if was_traveling and is_instance_valid(city_map):
@@ -522,6 +532,7 @@ func cancel() -> void:
 	_sampled_elapsed = -1.0
 	_departure_pending = false
 	_departure_skip_requested = false
+	_arrival_art_loaded = false
 	_room_acknowledgement_waiting = false
 	if _skip != null:
 		_skip.text = "Skip scene"
@@ -598,13 +609,15 @@ func _layout() -> void:
 	var sx := size.x / 1280.0
 	var sy := size.y / 720.0
 	_stage = Rect2(64 * sx, 116 * sy, 1152 * sx, 500 * sy)
-	_city_picture.position = _stage.position
-	_city_picture.size = _stage.size
+	# The street shot spans the screen without increasing the ride viewport's pixel budget.
+	_ride_stage = Rect2(0, 135 * sy, size.x, 450 * sy)
+	_city_picture.position = _ride_stage.position
+	_city_picture.size = _ride_stage.size
 	if is_instance_valid(city_map):
 		if _city_picture.visible:
-			city_map.resize_ride(_stage.size)
+			city_map.resize_ride(_ride_stage.size)
 		elif _city_ride_start_frame >= 0:
-			city_map.prepare_ride_view(_stage.size)
+			city_map.prepare_ride_view(_ride_stage.size)
 	_title.position = Vector2(64 * sx, 26 * sy)
 	_title.size = Vector2(890 * sx, 50 * sy)
 	_details.position = Vector2(64 * sx, 76 * sy)
@@ -623,10 +636,10 @@ func _layout() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK if _high_contrast else INK)
-	if _stage.size.x <= 0:
+	if _stage.size.x <= 0 or not _arrival_art_loaded or _city_picture.visible:
 		return
 	var choreography := _choreography()
-	if _backdrop != null and _city_ride_start_frame < 0 and not _city_picture.visible:
+	if _backdrop != null:
 		_draw_environment_layer(_backdrop, choreography)
 	else:
 		draw_rect(_stage, Color("#18212d"))
@@ -662,7 +675,7 @@ func _world_point(uv: Vector2, choreography: Dictionary) -> Vector2:
 func _update_scene_views() -> void:
 	if _vehicle_view == null or _stage.size.x <= 0 or _stage.size.y <= 0:
 		return
-	if _city_ride_start_frame >= 0 or _city_picture.visible:
+	if not _arrival_art_loaded or _city_picture.visible:
 		for view in [_main_scene_view, _vehicle_view, _entrance_back, _entrance_front, _avatar_clip, _stage_tint]:
 			view.hide()
 		return

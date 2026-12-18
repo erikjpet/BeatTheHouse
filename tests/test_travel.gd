@@ -1238,6 +1238,8 @@ func _travel(app) -> String:
 	var destination_pin: Vector3 = city.survey.pin(DESTINATION)
 	if city.street.path.get_point_position(0).distance_to(origin_pin)>4 or city.street.path.get_point_position(city.street.path.point_count-1).distance_to(destination_pin)>4:
 		return "The route does not meet the entrance of each seeded tenant."
+	await process_frame
+	await process_frame
 	# Keep the queued write pending until the simulated lifecycle flush.
 	app._queue_pending_autosave("Autosaved.", 0, 60000, 60000)
 	var room_modulate: Color = app.run_screen.modulate
@@ -1248,9 +1250,12 @@ func _travel(app) -> String:
 	var deadline := Time.get_ticks_msec() + 20000
 	var skipped_departure := false
 	var staged_departure := false
+	var played_before_preparation := false
 	var covered_room_animation_time := -1.0
 	while not app._pending_player_map_travel.is_empty() and Time.get_ticks_msec() < deadline:
 		await process_frame
+		if city.trip_elapsed >= 0 and not app._player_map_travel_staged:
+			played_before_preparation = true
 		if app._player_map_travel_staged:
 			if not staged_departure:
 				var completed_generation: int = app.autosave_completed_generation
@@ -1278,6 +1283,8 @@ func _travel(app) -> String:
 			if not app.travel_cinematic_overlay.departure_pending() or app.travel_cinematic_overlay.phase == "receipt":
 				return "Skipping a pending departure displayed a receipt before settlement."
 			skipped_departure = true
+	if not played_before_preparation:
+		return "The city ride did not begin before destination preparation."
 	if not staged_departure:
 		return "The browser route did not prepare the destination across frames."
 	if not skipped_departure:

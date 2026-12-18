@@ -4396,8 +4396,9 @@ func _queue_player_map_travel() -> void:
 	var departure := _map_departure_quote(selected_world_map_node_id, choice)
 	_pending_player_map_travel = {"run": run_state, "target_id": selected_world_map_node_id,
 		"frame": Engine.get_process_frames(), "departure": departure}
-	if OS.has_feature("web") and not departure.is_empty():
+	if not departure.is_empty():
 		_build_travel_cinematic_overlay()
+		travel_cinematic_overlay.city_map = world_map_nodes_layer
 		travel_cinematic_overlay.queue_departure_art(departure)
 	if not _should_use_atomic_web_travel_transition():
 		game_module_script_prewarm_requests.clear()
@@ -4406,19 +4407,23 @@ func _queue_player_map_travel() -> void:
 
 
 func _advance_player_map_travel() -> void:
-	if is_instance_valid(world_map_nodes_layer) and bool(world_map_nodes_layer.get("loading")):
-		return
-	var frames_waited := Engine.get_process_frames() - int(_pending_player_map_travel["frame"])
-	if frames_waited < 2:
+	var frame := Engine.get_process_frames()
+	if frame < int(_pending_player_map_travel["frame"]) + 2:
 		return
 	if not bool(_pending_player_map_travel.get("departure_started", false)):
 		var departure: Dictionary = _pending_player_map_travel["departure"]
-		if not departure.is_empty() and is_instance_valid(travel_cinematic_overlay) \
-				and not travel_cinematic_overlay.poll_departure_art():
-			return
+		if not departure.is_empty() and is_instance_valid(travel_cinematic_overlay):
+			var city_departure: bool = travel_cinematic_overlay.can_present_city_ride(departure)
+			if not city_departure and not travel_cinematic_overlay.poll_departure_art():
+				return
+			if _pending_player_map_travel["run"] == run_state:
+				_begin_quoted_map_departure(departure)
+				if city_departure and travel_cinematic_overlay.departure_pending():
+					# Let the first street frame draw before preparing the destination.
+					_pending_player_map_travel["prepare_after_frame"] = frame + 2
 		_pending_player_map_travel["departure_started"] = true
-		if _pending_player_map_travel["run"] == run_state:
-			_begin_quoted_map_departure(departure)
+		return
+	if frame < int(_pending_player_map_travel.get("prepare_after_frame", 0)):
 		return
 	if script_prewarm_thread != null or not game_module_script_prewarm_requests.is_empty():
 		return
@@ -9984,21 +9989,9 @@ func _build_travel_cinematic_overlay() -> void:
 	travel_cinematic_overlay.name = "TravelCinematic"
 	travel_cinematic_overlay.focus_scope = modal_focus_scope
 	travel_cinematic_overlay.completion_ready = _travel_destination_preparation_ready_for_acknowledgement
-	travel_cinematic_overlay.street_playback_ready = _web_street_playback_ready
 	add_child(travel_cinematic_overlay)
 	travel_cinematic_overlay.visibility_changed.connect(_sync_travel_run_screen_cover)
 	travel_cinematic_overlay.completed.connect(_on_travel_presentation_completed)
-
-
-func _web_street_playback_ready() -> bool:
-	if not OS.has_feature("nothreads") or save_service == null:
-		return true
-	# The accepted trip owns an autosave. The Web worker stages its projection,
-	# validation and install on this same thread, so finish that work before
-	# playing the ride. Receipt acknowledgement and save recovery stay independent.
-	if save_service.async_save_in_flight():
-		return false
-	return not pending_autosave or autosave_retry_blocked or _room_publication_save_blocked()
 
 
 func _sync_travel_run_screen_cover() -> void:
