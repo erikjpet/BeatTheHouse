@@ -8,6 +8,7 @@
   <a href="https://github.com/erikjpet/BeatTheHouse/releases/latest"><strong>Download the game</strong></a> ·
   <a href="branding/content-packages/c00-trailer/preview/m/trailer.mp4">Development trailer (1:09, MP4)</a> ·
   <a href="#project-direction">Project direction</a> ·
+  <a href="docs/architecture.md">Architecture</a> ·
   <a href="#run-from-source">Run from source</a>
 </p>
 
@@ -61,6 +62,12 @@ the right amount of gold and that continuing an older run can’t pay you again.
 asks musicians for separate instrument tracks that loop together every eight
 or sixteen bars. As Heat rises, the [music player](scripts/ui/procedural_music_player.gd)
 can add distortion to more instruments without interrupting the beat.
+
+## Inside the code
+
+[Follow a wager from click to saved balance](docs/architecture.md) or jump
+directly to the [scene controllers](scripts/ui/foundation/),
+[run rules](scripts/core/run/) and [room rendering](scripts/ui/pixel_scene/).
 
 ## Run from source
 
