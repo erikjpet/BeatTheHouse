@@ -14,6 +14,8 @@ const LOGO_SIZE := Vector2(454, 138)
 const ROOM_OFFSET := Vector2(0, 112)
 const REDRAW_INTERVAL := 1.0 / 60.0
 const BOTTLE_SWIPE_SLOP := 6.0
+const BOTTLE_SAVE_QUIET_MS := 115
+const BOTTLE_SAVE_LIMIT_MS := 1200
 const PORTRAIT_SHELF_BOUNDS := Rect2(ROOM_OFFSET + BarArt.ART_ORIGIN + Vector2(65, 96), Vector2(765, 322))
 
 # Match hit targets to fixture silhouettes.
@@ -81,6 +83,10 @@ var _camera_subject := FRAME_SIZE * 0.5
 var _label_rects: Dictionary = {}
 var _collection: MetaCollectionService
 var _falling_rewards: Dictionary = {}
+var _pending_bottle_drops: Array[int] = []
+var _pending_bottle_landings: Dictionary[int, Vector2] = {}
+var _bottle_batch_started_ms := 0
+var _last_bottle_drop_ms := 0
 var _bottle_touch := -1
 var _bottle_touch_start := Vector2.ZERO
 var _bottle_touch_previous := Vector2.ZERO
@@ -88,6 +94,7 @@ var _bottle_touch_swiping := false
 
 
 func configure_bottle_game(collection: MetaCollectionService) -> void:
+	_save_bottle_batch()
 	_collection = collection
 	room.bottle_label_count = collection.dive_bar_bottles_dropped() if collection != null else 0
 	room.register_change_cents = collection.dive_bar_change_cents() if collection != null else 0
@@ -137,10 +144,25 @@ func _ready() -> void:
 	add_child(_object_card)
 	_object_card.action_button.pressed.connect(_activate_focused_fixture)
 	navigation.visibility_changed.connect(_refresh_object_card)
-	get_window().focus_exited.connect(func() -> void: _bottle_touch = -1)
+	get_window().focus_exited.connect(_finish_bottle_batch)
+	visibility_changed.connect(_on_menu_visibility_changed)
 	add_action("shelf", "Bottle Shelf", "Swipe or tap bottles for change and prizes. 100¢ earns 1 Gold.", "Back to Shelf", Callable())
 	resized.connect(_fit_stage)
 	_fit_stage()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_finish_bottle_batch()
+
+
+func _exit_tree() -> void:
+	_save_bottle_batch(false)
+
+
+func _on_menu_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		_finish_bottle_batch()
 
 
 func _fit_stage() -> void:
@@ -446,26 +468,64 @@ func _process(delta: float) -> void:
 		_redraw_elapsed = fmod(_redraw_elapsed, REDRAW_INTERVAL)
 		room.redraw_menu_art()
 		_furniture.queue_redraw()
+	_save_bottle_batch_when_due()
 
 
 func _on_bottles_dropped(indices: Array[int]) -> void:
 	if _collection == null:
 		room.bottle_label_count += indices.size()
 		return
+	_last_bottle_drop_ms = Time.get_ticks_msec()
+	if _pending_bottle_drops.is_empty():
+		_bottle_batch_started_ms = _last_bottle_drop_ms
+	_pending_bottle_drops.append_array(indices)
+
+
+func _save_bottle_batch_when_due() -> void:
+	if _pending_bottle_drops.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	var quiet := _bottle_touch < 0 and now - _last_bottle_drop_ms >= BOTTLE_SAVE_QUIET_MS
+	if quiet or now - _bottle_batch_started_ms >= BOTTLE_SAVE_LIMIT_MS:
+		_save_bottle_batch()
+
+
+func _finish_bottle_batch() -> void:
+	_bottle_touch = -1
+	_save_bottle_batch()
+
+
+func _save_bottle_batch(present_rewards := true) -> void:
+	if _pending_bottle_drops.is_empty():
+		return
+	var indices := _pending_bottle_drops
+	var landings := _pending_bottle_landings
+	_pending_bottle_drops = []
+	_pending_bottle_landings = {}
 	var result := _collection.record_dive_bar_bottles(indices.size())
 	if not result.ok:
-		_bottle_rewards.notify_save_failure()
+		if present_rewards:
+			_bottle_rewards.notify_save_failure()
+		return
+	if not present_rewards:
 		return
 	room.bottle_label_count = result.count
 	for reward: Dictionary in result.rewards:
-		_falling_rewards[indices[int(reward.drop_offset)]] = reward
+		var index := indices[int(reward.drop_offset)]
+		if landings.has(index):
+			reward["point"] = landings[index]
+		else:
+			_falling_rewards[index] = reward
 		_bottle_rewards.queue_reward(reward)
 
 
 func _on_bottle_landed(index: int, point: Vector2, fall_energy: float) -> void:
+	var landing := ROOM_OFFSET + point
 	var reward: Dictionary = _falling_rewards.get(index, {})
 	_falling_rewards.erase(index)
-	_bottle_rewards.shatter(ROOM_OFFSET + point, index, fall_energy, reward)
+	if index in _pending_bottle_drops:
+		_pending_bottle_landings[index] = landing
+	_bottle_rewards.shatter(landing, index, fall_energy, reward)
 
 
 func _home_reward_position() -> Vector2:
