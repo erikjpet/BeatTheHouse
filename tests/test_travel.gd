@@ -249,6 +249,21 @@ func _play_and_save(app) -> String:
 	var before := SLOT_STATE.read_machine(run.current_environment, machine_key)
 	var cash_before := run.bankroll
 	app._on_game_surface_action("slot_bet", 0, false)
+	app._on_game_surface_action("slot_auto_toggle", 0, false)
+	var automatic := SLOT_STATE.read_machine(run.current_environment, machine_key)
+	var due := int(automatic.get("slot_autoplay_next_msec", 0))
+	run.bankroll = int(SLOT_STATE.BET_OPTIONS[0]["total_credits"])
+	var command: Dictionary = app.current_game.surface_auto_action_command(
+		{"surface_time_msec": due}, run, run.current_environment)
+	app.table_commands.apply_surface_command(command)
+	if app.pending_wager_confirm_action_id != "spin":
+		return "Autoplay did not ask before risking the last cash."
+	run.bankroll = cash_before
+	app.confirm_pending_wager_action()
+	var declined := SLOT_STATE.read_machine(run.current_environment, machine_key)
+	if not app.pending_wager_confirm_action_id.is_empty() or run.bankroll != cash_before \
+			or int(declined.get("spin_count", 0)) != int(before.get("spin_count", 0)):
+		return "A stale autoplay quote spent money or started a spin."
 	app._on_game_surface_action("slot_spin", 0, false)
 	if not app.pending_wager_confirm_action_id.is_empty():
 		app.confirm_pending_wager_action()
