@@ -105,19 +105,15 @@ func advance_crt_entry_save() -> void:
 	if app._crt_entry_wait_run != app.run_state or app.current_game != null or app.current_screen not in [FoundationMain.SCREEN_ENVIRONMENT, FoundationMain.SCREEN_RESULT]:
 		finish_crt_entry_wait()
 		return
-	var saving_generation := app.autosave_inflight_generation
-	app.autosaves.poll_async_foundation_save()
-	if app.save_service != null and app.save_service.async_save_in_flight():
+	var status := app.autosaves.advance_practice_save()
+	if status == ERR_BUSY:
 		_ensure_game_test_menu_built()
 		return
-	if saving_generation == app.autosave_dirty_generation and saving_generation > app.autosave_completed_generation:
+	if status != OK:
 		finish_crt_entry_wait()
 		app._show_message("Finish saving your run before opening the console.")
 		return
-	if app.pending_autosave:
-		if not app.autosaves.write_foundation_run_save(app.pending_autosave_status_text) or not app.save_service.async_save_in_flight():
-			finish_crt_entry_wait()
-			app._show_message("Finish saving your run before opening the console.")
+	if app.save_service != null and app.save_service.async_save_in_flight():
 		return
 	if app.procedural_music_player != null and app.procedural_music_player.crt_practice_theme_preparation_pending():
 		return
@@ -146,32 +142,10 @@ func open_crt_practice() -> void:
 	_ensure_game_test_menu_built()
 	if app.game_test_menu == null:
 		return
-	app.autosaves.poll_async_foundation_save()
-	if app.save_service != null and app.save_service.async_save_in_flight():
-		var saving_generation := app.autosave_inflight_generation
-		var save_error := app.save_service.wait_for_async_save()
-		if app.save_service.async_save_in_flight():
-			app._show_message("The run is still saving. Open the console when it finishes.")
-			return
-		app.autosave_inflight_generation = 0
-		if save_error == OK:
-			app.autosave_completed_generation = maxi(app.autosave_completed_generation, saving_generation)
-			app.autosave_loadable_available = true
-			app.autosaves.clear_autosave_failure_state()
-			app.pending_autosave = app.autosave_dirty_generation > app.autosave_completed_generation
-		else:
-			app.autosaves.record_autosave_failure(save_error, "console_entry_save_failed", saving_generation)
-	if ordinary_origin and app.pending_autosave:
-		if not app.autosaves.write_foundation_run_save(app.pending_autosave_status_text, true):
-			app._show_message("Finish saving your run before opening the console.")
-			return
-	if ordinary_origin and ordinary_save_waiting and OS.has_feature("web"):
-		if app._web_save_durability_bridge == null:
-			app._web_save_durability_bridge = FoundationMain.WebSaveDurabilityBridgeScript.new()
-		if not app._web_save_durability_bridge.request_lifecycle_sync():
-			app.autosaves.record_autosave_failure(ERR_UNAVAILABLE, "console_entry_browser_sync_failed", app.autosave_dirty_generation)
-			app._show_message("Finish saving your run before opening the console.")
-			return
+	var save_status := app.autosaves.finish_save_before_practice(ordinary_origin, ordinary_save_waiting)
+	if save_status != OK:
+		app._show_message("The run is still saving. Open the console when it finishes." if save_status == ERR_BUSY else "Finish saving your run before opening the console.")
+		return
 	var origin_lifecycle := app.ui_recovery.capture(park_run_state)
 	app.ui_recovery.protect_coach_attention(origin_lifecycle)
 	var origin_attention: Dictionary = FoundationMain.JsonCoerceScript._copy_dict(FoundationMain.JsonCoerceScript._copy_dict(origin_lifecycle.get("coach", {})).get("attention", {}))
@@ -219,8 +193,7 @@ func return_to_crt_selector() -> void:
 	app.meta_session_location_id = ""
 	app.dev_game_test_mode = true
 	app.dev_environment_test_mode = false
-	app.pending_autosave = false
-	app.pending_autosave_after_frame = -1
+	app.autosaves.pause_queued_save()
 	app.terminal_game_result_presentation = {}
 	app._refresh_run_action_service()
 	app._set_current_screen(FoundationMain.SCREEN_CRT)
@@ -325,8 +298,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	app.meta_session_active = false
 	app.meta_session_location_id = ""
 	app.dev_environment_test_mode = false
-	app.pending_autosave = false
-	app.pending_autosave_after_frame = -1
+	app.autosaves.pause_queued_save()
 	app.run_state.bankroll = app._game_test_bankroll()
 	if app.structured_hud != null:
 		app.structured_hud.reset_wallet_delta()

@@ -11,6 +11,14 @@ const AUTOSAVE_RETRY_MAX_MSEC := 30000
 const AUTOSAVE_TRANSIENT_RETRY_LIMIT := 5
 
 var app: FoundationMain
+var _status_text := "Autosaved."
+var _after_frame := -1
+var _not_before_msec := 0
+var _first_queued_msec := 0
+var _inflight_generation := 0
+var _failure_generation := 0
+var _failure_count := 0
+var _last_error: Error = OK
 var _web_blackjack_autosave_waited_frames := 0
 var autosave_warning_active := false
 var autosave_blocked_notice_shown := false
@@ -20,21 +28,66 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func discard_queued_save() -> void:
+func capture_pending() -> Dictionary:
+	return {
+		"queued": app.pending_autosave,
+		"status": _status_text,
+		"after_frame": _after_frame,
+		"not_before": _not_before_msec,
+		"first_queued": _first_queued_msec,
+		"dirty": app.autosave_dirty_generation,
+		"inflight": _inflight_generation,
+		"completed": app.autosave_completed_generation,
+		"message": app.save_status_message,
+		"manual_error": app._manual_save_error,
+		"failed": _failure_generation,
+		"failure_count": _failure_count,
+		"last_error": _last_error,
+		"error_code": app.autosave_last_error_code,
+		"blocked": app.autosave_retry_blocked,
+	}
+
+
+func restore_pending(state: Dictionary) -> void:
+	if state.is_empty():
+		return
+	app.pending_autosave = state.queued
+	_status_text = state.status
+	_after_frame = state.after_frame
+	_not_before_msec = state.not_before
+	_first_queued_msec = state.first_queued
+	app.autosave_dirty_generation = state.dirty
+	_inflight_generation = state.inflight
+	app.autosave_completed_generation = state.completed
+	app.save_status_message = state.message
+	app._manual_save_error = state.manual_error
+	_failure_generation = state.failed
+	_failure_count = state.failure_count
+	_last_error = state.last_error
+	app.autosave_last_error_code = state.error_code
+	app.autosave_retry_blocked = state.blocked
+
+
+func pause_queued_save() -> void:
 	app.pending_autosave = false
-	app.pending_autosave_status_text = "Autosaved."
-	app.pending_autosave_after_frame = -1
+	_after_frame = -1
+
+
+func discard_queued_save(reset_status: bool = true) -> void:
+	pause_queued_save()
+	if reset_status:
+		_status_text = "Autosaved."
 	_clear_debounce()
 
 
 func _clear_debounce() -> void:
-	app.pending_autosave_not_before_msec = 0
-	app.pending_autosave_first_queued_msec = 0
+	_not_before_msec = 0
+	_first_queued_msec = 0
 
 
 func _complete_write(generation: int) -> void:
 	app.autosave_completed_generation = maxi(app.autosave_completed_generation, generation)
-	app.autosave_inflight_generation = 0
+	_inflight_generation = 0
 	app.autosave_loadable_available = true
 	clear_autosave_failure_state()
 
@@ -110,8 +163,8 @@ func write_foundation_run_save(status_text: String = "Autosaved.", synchronous: 
 		if pending_error != OK:
 			app.save_service.last_async_failure_outcome = app.save_service.last_save_outcome.duplicate(true)
 			app.save_service.last_async_failure_outcome["drained_for"] = "foundation_explicit_save"
-			record_autosave_failure(pending_error, "async_wait_failed", app.autosave_inflight_generation)
-			app.autosave_inflight_generation = 0
+			record_autosave_failure(pending_error, "async_wait_failed", _inflight_generation)
+			_inflight_generation = 0
 	var requested_generation := app.autosave_dirty_generation
 	var error := app.save_service.save_run(app.run_state, app.autosave_slot_id) if synchronous else app.save_service.begin_save_run(app.run_state, app.autosave_slot_id)
 	if error == OK:
@@ -119,10 +172,10 @@ func write_foundation_run_save(status_text: String = "Autosaved.", synchronous: 
 		if synchronous:
 			_complete_write(requested_generation)
 		else:
-			app.autosave_inflight_generation = requested_generation
+			_inflight_generation = requested_generation
 		app.pending_autosave = app.autosave_dirty_generation > requested_generation
-		app.pending_autosave_status_text = "Autosaved."
-		app.pending_autosave_after_frame = Engine.get_process_frames() + 1 if app.pending_autosave else -1
+		_status_text = "Autosaved."
+		_after_frame = Engine.get_process_frames() + 1 if app.pending_autosave else -1
 		if not app.pending_autosave:
 			_clear_debounce()
 		app.save_status_message = status_text if synchronous else "Autosave writing."
@@ -154,13 +207,13 @@ func flush_if_ready() -> void:
 		return
 	if app.autosave_retry_blocked:
 		return
-	if app.pending_autosave_after_frame >= 0 and Engine.get_process_frames() < app.pending_autosave_after_frame:
+	if _after_frame >= 0 and Engine.get_process_frames() < _after_frame:
 		return
 	if _game_surface_autosave_blocked():
 		return
-	if app.pending_autosave_not_before_msec > 0 and Time.get_ticks_msec() < app.pending_autosave_not_before_msec:
+	if _not_before_msec > 0 and Time.get_ticks_msec() < _not_before_msec:
 		return
-	write_foundation_run_save(app.pending_autosave_status_text)
+	write_foundation_run_save(_status_text)
 
 
 func note_web_blackjack_presentation_work() -> void:
@@ -190,17 +243,17 @@ func poll_async_foundation_save() -> void:
 	var warning_cleared := false
 	if int(result.get("error", FAILED)) == OK:
 		warning_cleared = autosave_warning_active
-		_complete_write(app.autosave_inflight_generation)
+		_complete_write(_inflight_generation)
 		app.pending_autosave = app.autosave_dirty_generation > app.autosave_completed_generation
 		if app.pending_autosave:
-			app.pending_autosave_after_frame = Engine.get_process_frames() + 1
+			_after_frame = Engine.get_process_frames() + 1
 		else:
 			app.save_status_message = "Autosaved."
 			_clear_debounce()
 	else:
-		var failed_generation := app.autosave_inflight_generation
+		var failed_generation := _inflight_generation
 		var result_error: Error = int(result.get("error", FAILED))
-		app.autosave_inflight_generation = 0
+		_inflight_generation = 0
 		if failed_generation == app.autosave_dirty_generation and app.run_ending.terminal_checkpoint_uses_web_phases():
 			app.run_state.narrative_flags.erase(FoundationMain.TERMINAL_RESUME_CHECKPOINT_FLAG)
 		record_autosave_failure(
@@ -209,6 +262,44 @@ func poll_async_foundation_save() -> void:
 			failed_generation
 		)
 	_refresh_save_status(warning_cleared)
+
+
+func advance_practice_save() -> Error:
+	var generation := _inflight_generation
+	poll_async_foundation_save()
+	if app.save_service != null and app.save_service.async_save_in_flight():
+		return ERR_BUSY
+	if generation == app.autosave_dirty_generation and generation > app.autosave_completed_generation:
+		return FAILED
+	if app.pending_autosave and (not write_foundation_run_save(_status_text) or not app.save_service.async_save_in_flight()):
+		return FAILED
+	return OK
+
+
+func finish_save_before_practice(ordinary_run: bool, save_waiting: bool) -> Error:
+	poll_async_foundation_save()
+	if app.save_service != null and app.save_service.async_save_in_flight():
+		var generation := _inflight_generation
+		var error := app.save_service.wait_for_async_save()
+		if app.save_service.async_save_in_flight():
+			return ERR_BUSY
+		if error == OK:
+			_complete_write(generation)
+			app.pending_autosave = app.autosave_dirty_generation > app.autosave_completed_generation
+		else:
+			_inflight_generation = 0
+			record_autosave_failure(error, "console_entry_save_failed", generation)
+	if not ordinary_run:
+		return OK
+	if app.pending_autosave and not write_foundation_run_save(_status_text, true):
+		return FAILED
+	if save_waiting and OS.has_feature("web"):
+		if app._web_save_durability_bridge == null:
+			app._web_save_durability_bridge = FoundationMain.WebSaveDurabilityBridgeScript.new()
+		if not app._web_save_durability_bridge.request_lifecycle_sync():
+			record_autosave_failure(ERR_UNAVAILABLE, "console_entry_browser_sync_failed", app.autosave_dirty_generation)
+			return FAILED
+	return OK
 
 
 func queue_environment_runtime_autosave() -> void:
@@ -224,23 +315,23 @@ func queue_save(status_text: String, defer_frames: int, debounce_override_msec: 
 	if app._crt_practice_active():
 		return
 	var now_msec := Time.get_ticks_msec()
-	if not app.pending_autosave or app.pending_autosave_first_queued_msec <= 0:
-		app.pending_autosave_first_queued_msec = now_msec
+	if not app.pending_autosave or _first_queued_msec <= 0:
+		_first_queued_msec = now_msec
 	mark_autosave_dirty()
 	app.pending_autosave = true
-	app.pending_autosave_status_text = status_text
-	app.pending_autosave_after_frame = maxi(app.pending_autosave_after_frame, Engine.get_process_frames() + maxi(0, defer_frames))
+	_status_text = status_text
+	_after_frame = maxi(_after_frame, Engine.get_process_frames() + maxi(0, defer_frames))
 	var debounce_msec := debounce_override_msec if debounce_override_msec >= 0 else AUTOSAVE_GAME_INTERACTION_DEBOUNCE_MSEC if app.current_screen == FoundationMain.SCREEN_GAME else AUTOSAVE_INTERACTION_DEBOUNCE_MSEC
 	var max_defer_msec := max_defer_override_msec if max_defer_override_msec >= 0 else AUTOSAVE_MAX_DEFER_MSEC
-	var max_deadline_msec := app.pending_autosave_first_queued_msec + max_defer_msec
-	app.pending_autosave_not_before_msec = mini(now_msec + debounce_msec, max_deadline_msec)
+	var max_deadline_msec := _first_queued_msec + max_defer_msec
+	_not_before_msec = mini(now_msec + debounce_msec, max_deadline_msec)
 	app.save_status_message = "Autosave pending."
 	_refresh_save_status()
 
 
 func mark_autosave_dirty() -> void:
 	app.autosave_dirty_generation += 1
-	if app.autosave_dirty_generation > app.autosave_failure_generation:
+	if app.autosave_dirty_generation > _failure_generation:
 		clear_autosave_failure_state(false)
 
 
@@ -250,29 +341,29 @@ func record_autosave_failure(error: Error, error_code: String, failed_generation
 	var generation := maxi(0, failed_generation)
 	if generation <= 0:
 		generation = app.autosave_dirty_generation
-	if generation != app.autosave_failure_generation:
-		app.autosave_failure_count = 0
-	app.autosave_failure_generation = generation
-	app.autosave_failure_count += 1
-	app.autosave_last_error = error
+	if generation != _failure_generation:
+		_failure_count = 0
+	_failure_generation = generation
+	_failure_count += 1
+	_last_error = error
 	app.autosave_last_error_code = error_code
 	app.pending_autosave = true
 	var transient := _autosave_error_is_transient(error)
 	var newer_dirty_generation := app.autosave_dirty_generation > generation
-	if transient and app.autosave_failure_count <= AUTOSAVE_TRANSIENT_RETRY_LIMIT:
-		var delay_msec := _autosave_retry_delay_msec(app.autosave_failure_count)
+	if transient and _failure_count <= AUTOSAVE_TRANSIENT_RETRY_LIMIT:
+		var delay_msec := _autosave_retry_delay_msec(_failure_count)
 		app.autosave_retry_blocked = false
-		app.pending_autosave_after_frame = Engine.get_process_frames() + 1
-		app.pending_autosave_not_before_msec = Time.get_ticks_msec() + delay_msec
+		_after_frame = Engine.get_process_frames() + 1
+		_not_before_msec = Time.get_ticks_msec() + delay_msec
 		app.save_status_message = "Autosave retry scheduled in %.1f seconds." % (float(delay_msec) / 1000.0)
 	elif newer_dirty_generation:
 		app.autosave_retry_blocked = false
-		app.pending_autosave_after_frame = Engine.get_process_frames() + 1
+		_after_frame = Engine.get_process_frames() + 1
 		app.save_status_message = "Earlier autosave failed. Newer changes remain queued."
 	else:
 		app.autosave_retry_blocked = true
-		app.pending_autosave_after_frame = -1
-		app.pending_autosave_not_before_msec = 0
+		_after_frame = -1
+		_not_before_msec = 0
 		app.save_status_message = "Autosave failed. Retry from Run Menu or after another action."
 
 	if app.autosave_retry_blocked and not autosave_blocked_notice_shown:
@@ -286,7 +377,7 @@ func record_autosave_failure(error: Error, error_code: String, failed_generation
 
 
 func autosave_save_failed() -> bool:
-	return autosave_warning_active or app.autosave_retry_blocked or app.autosave_last_error != OK
+	return autosave_warning_active or app.autosave_retry_blocked or _last_error != OK
 
 
 func _publish_autosave_warning_hud() -> void:
@@ -313,9 +404,9 @@ func clear_autosave_failure_state(clear_warning: bool = true) -> void:
 		autosave_blocked_notice_shown = false
 		if app.structured_hud != null:
 			app.structured_hud.hide_save_warning_notice()
-	app.autosave_failure_generation = 0
-	app.autosave_failure_count = 0
-	app.autosave_last_error = OK
+	_failure_generation = 0
+	_failure_count = 0
+	_last_error = OK
 	app.autosave_last_error_code = ""
 	app.autosave_retry_blocked = false
 
@@ -344,7 +435,7 @@ func advance_explicit_save_write(generation: int) -> Error:
 	poll_async_foundation_save()
 	if app.autosave_completed_generation >= generation:
 		return OK
-	if app.autosave_failure_generation >= generation:
+	if _failure_generation >= generation:
 		return FAILED
 	if app.save_service != null and app.save_service.async_save_in_flight():
 		return ERR_BUSY
@@ -379,34 +470,3 @@ func show_manual_save_failure() -> void:
 func cancel_web_manual_save_wait() -> void:
 	if app._web_manual_save_pending and not app._web_manual_save_writing and app._web_save_durability_bridge != null:
 		app._web_save_durability_bridge.cancel()
-
-
-func save_foundation_run_before_leaving(status_text: String) -> bool:
-	if app._player_map_travel_staged:
-		return false
-	app.travel_arrival.finish_player_map_travel(true)
-	app.table_commands.drain_rourke_resolution()
-	if not app.run_ending.settle_terminal_meta_before_replacement():
-		return false
-	if app.run_state == null or app._is_meta_session() or app.dev_game_test_mode:
-		return true
-	if app.room_catalog.room_recovery_active_for_current_room():
-		app.pending_autosave = false
-		app.pending_autosave_after_frame = -1
-		return true
-	if app.run_state.is_tutorial_run() and app.run_state.is_terminal():
-		return app.main_menu.complete_tutorial_profile() and app.main_menu.clear_tutorial_resume_slot()
-	app.surface_refresh.invalidate_deferred_embedded_action_refresh()
-	var settling_game := app.current_game
-	var was_settling := app.game_exit_settle_active
-	app.cabinet_entry.set_game_exit_settle_active(false)
-	app.surface_clock.checkpoint_current_game_surface_ui_state()
-	if app.current_game != null and not app.current_game.foundation_save_ready(app.run_state, app.run_state.current_environment):
-		app.current_game.checkpoint_surface_ui_state({}, app.run_state, app.run_state.current_environment)
-	if was_settling and settling_game != null:
-		settling_game.cancel_chunked_exit_settle()
-	if save_run(status_text, true):
-		return true
-	app._show_message("Could not save the run. Your run is still open; choose Save to retry.")
-	app._refresh()
-	return false

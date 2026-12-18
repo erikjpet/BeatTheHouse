@@ -281,7 +281,7 @@ func on_run_report_new_run_requested() -> void:
 	if app._terminal_reward_selection_pending():
 		app._show_message("Choose one keepsake to bring home.")
 		return
-	if not app.autosaves.save_foundation_run_before_leaving("Completed run saved."):
+	if not _save_before_leaving("Completed run saved."):
 		return
 	if app.run_state != null and app.run_state.is_tutorial_run() and app.run_state.run_status == RunState.RUN_STATUS_FAILED:
 		start_tutorial_run()
@@ -297,7 +297,7 @@ func on_run_report_home_requested() -> void:
 		app._show_message("Choose one keepsake to bring home.")
 		return
 	if app.run_state != null and app.run_state.is_tutorial_run() and app.run_state.run_status == RunState.RUN_STATUS_FAILED:
-		if not app.autosaves.save_foundation_run_before_leaving("Lesson completion saved."):
+		if not _save_before_leaving("Lesson completion saved."):
 			return
 		start_generated_foundation_run_confirmed()
 		return
@@ -387,6 +387,36 @@ func apply_meta_collection_loadout_to_run(target: RunState) -> void:
 	target.invalidate_inventory_effect_cache()
 
 
+func _save_before_leaving(status_text: String) -> bool:
+	if app._player_map_travel_staged:
+		return false
+	app.travel_arrival.finish_player_map_travel(true)
+	app.table_commands.drain_rourke_resolution()
+	if not app.run_ending.settle_terminal_meta_before_replacement():
+		return false
+	if app.run_state == null or app._is_meta_session() or app.dev_game_test_mode:
+		return true
+	if app.room_catalog.room_recovery_active_for_current_room():
+		app.autosaves.pause_queued_save()
+		return true
+	if app.run_state.is_tutorial_run() and app.run_state.is_terminal():
+		return complete_tutorial_profile() and clear_tutorial_resume_slot()
+	app.surface_refresh.invalidate_deferred_embedded_action_refresh()
+	var settling_game := app.current_game
+	var was_settling := app.game_exit_settle_active
+	app.cabinet_entry.set_game_exit_settle_active(false)
+	app.surface_clock.checkpoint_current_game_surface_ui_state()
+	if app.current_game != null and not app.current_game.foundation_save_ready(app.run_state, app.run_state.current_environment):
+		app.current_game.checkpoint_surface_ui_state({}, app.run_state, app.run_state.current_environment)
+	if was_settling and settling_game != null:
+		settling_game.cancel_chunked_exit_settle()
+	if app.autosaves.save_run(status_text, true):
+		return true
+	app._show_message("Could not save the run. Your run is still open; choose Save to retry.")
+	app._refresh()
+	return false
+
+
 func return_to_main_menu() -> bool:
 	if app._desktop_manual_save_generation > 0 or app._player_map_travel_staged:
 		return false
@@ -406,7 +436,7 @@ func return_to_main_menu() -> bool:
 		return true
 	if app.run_ending.all_in_result_terminal_check_is_pending():
 		app.run_ending.evaluate_run_terminal_state(true)
-	if not app.autosaves.save_foundation_run_before_leaving("Autosaved before main menu."):
+	if not _save_before_leaving("Autosaved before main menu."):
 		_show_leave_without_saving_confirmation("main_menu")
 		return false
 	return _return_to_main_menu_after_save()
@@ -521,7 +551,7 @@ func exit_game() -> void:
 	if app._web_manual_save_pending:
 		return
 	app.events.drain_event_response_before_exit()
-	if not app.autosaves.save_foundation_run_before_leaving("Autosaved before exit."):
+	if not _save_before_leaving("Autosaved before exit."):
 		_show_leave_without_saving_confirmation("exit")
 		return
 	_exit_game_after_save()
