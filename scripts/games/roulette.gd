@@ -965,35 +965,27 @@ func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: R
 	# simulations and sit-outs still complete in one operation.
 	if not sit_out and bool(session.get("roulette_live", false)):
 		return _lock_flight(table, spin, bets, session, run_state, environment, result_msec)
-	return _settle_spin(action_id, run_state, environment, rng, session, table, spin, bets, result_msec, false)
+	return _settle_spin(action_id, run_state, environment, rng, session, table, spin, bets, result_msec)
 
 
 func _lock_flight(table: Dictionary, spin: Dictionary, bets: Array, session: Dictionary, run_state: RunState, environment: Dictionary, now: int) -> Dictionary:
-	var cost := _total_wager(bets)
+	# The host has validated and funded the wager. Keep it on the felt
+	# until capture so profile stats, heat and payouts see one net result.
 	var last := spin.duplicate(false)
 	last["landing_pending"] = true
 	last["duration_msec"] = spin.physics.duration_msec
 	last["resolved_at_msec"] = now
 	last["nudge_until_msec"] = Dynamics.DROP_MSEC + mini(Dynamics.NUDGE_WINDOW_MSEC, floori((float(spin.physics.settle_time) - Dynamics.STEP) * 1000.0))
-	last["nudge_heat"] = _nudge_wheel_heat(table, run_state, environment)
+	last["nudge_heat"] = run_state.alcohol_adjusted_suspicion_delta(_nudge_wheel_heat(table, run_state, environment))
 	last["bets"] = bets
-	last["bankroll_delta"] = -cost
 	last["presentation_patrons"] = _dictionary_array(table.get("patrons", []))
 	table["last_result"] = last
 	GameModule.reset_table_round_timer(table)
 	_update_environment_table(environment, table)
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = -cost
-	deltas["story_log"] = [{
-		"type": "game_action", "game_id": get_id(), "action_id": "spin_roulette", "action_kind": "legal",
-		"stake": cost, "total_wager": cost, "bankroll_delta": -cost, "currency_delta": -cost,
-		"currency": GameModule.presentation_currency_for_game(run_state, get_id(), environment),
-		"environment_id": environment.get("id", ""), "spin_id": spin.spin_id,
-	}]
 	var result := GameModule.build_action_result({
 		"ok": true, "type": "game_action", "game_id": get_id(), "source_id": get_id(),
-		"action_id": "spin_roulette", "action_kind": "legal", "stake": cost,
-		"bankroll_delta": -cost, "deltas": deltas, "won": false,
+		"action_id": "spin_roulette", "action_kind": "legal", "stake": 0,
+		"bankroll_delta": 0, "deltas": GameModule.empty_result_deltas(), "won": false,
 		"environment_id": environment.get("id", ""), "environment_archetype_id": environment.get("archetype_id", ""),
 		"message": "No more bets. The ball is away.",
 	})
@@ -1001,6 +993,7 @@ func _lock_flight(table: Dictionary, spin: Dictionary, bets: Array, session: Dic
 	result["roulette_spin_id"] = spin.spin_id
 	result["table_game_proposal_requires_apply"] = true
 	result["hold_money_for_presentation"] = true
+	result["continues_paid_attempt"] = true
 	result["defer_bankroll_zero_failure"] = true
 	return result
 
@@ -1018,10 +1011,10 @@ func _finish_flight(action_id: String, run_state: RunState, environment: Diction
 		spin = _apply_nudged_spin(last, table, now - int(last.resolved_at_msec))
 		if spin.physics.nudge.is_empty() or not bool(spin.physics.capture.seated):
 			return _empty_result(action_id, 0, environment, "The tap missed the ball.")
-	return _settle_spin(action_id, run_state, environment, rng, session, table, spin, last.bets, mini(now, int(last.resolved_at_msec)), true)
+	return _settle_spin(action_id, run_state, environment, rng, session, table, spin, last.bets, mini(now, int(last.resolved_at_msec)))
 
 
-func _settle_spin(action_id: String, run_state: RunState, environment: Dictionary, rng: RngStream, session: Dictionary, table: Dictionary, spin: Dictionary, bets: Array, result_msec: int, prepaid: bool) -> Dictionary:
+func _settle_spin(action_id: String, run_state: RunState, environment: Dictionary, rng: RngStream, session: Dictionary, table: Dictionary, spin: Dictionary, bets: Array, result_msec: int) -> Dictionary:
 	var sit_out := bets.is_empty()
 	var used_nudge := action_id == NUDGE_ACTION
 	var watched := used_nudge and bool(_roulette_table_watch_status(table, run_state, environment).watched)
@@ -1063,20 +1056,17 @@ func _settle_spin(action_id: String, run_state: RunState, environment: Dictionar
 	table["last_result"] = stored_last_result
 	_apply_patron_rapport_after_roulette(table, session, bets, winning_number)
 	_update_environment_table(environment, table)
-	# The table and win/loss use the net. A prepaid layout only credits
-	# returns here, including the original stake of each winning chip.
-	var transfer := bankroll_delta + (_total_wager(bets) if prepaid else 0)
 	var story_entry := {
-		"spin_id": spin.spin_id, "round_net": bankroll_delta,
+		"spin_id": spin.spin_id,
 		"type": "game_action",
 		"game_id": get_id(),
 		"action_id": action_id,
 		"action_kind": result_action_kind,
-		"stake": 0 if prepaid else _total_wager(bets),
+		"stake": _total_wager(bets),
 		"total_wager": _total_wager(bets),
-		"bankroll_delta": transfer,
+		"bankroll_delta": bankroll_delta,
 		"currency": GameModule.presentation_currency_for_game(run_state, get_id(), environment),
-		"currency_delta": transfer,
+		"currency_delta": bankroll_delta,
 		"suspicion_delta": suspicion_delta,
 		"cheated": used_cheat,
 		"sat_out": sit_out,
@@ -1094,7 +1084,7 @@ func _settle_spin(action_id: String, run_state: RunState, environment: Dictionar
 		"security_message": security_message,
 	}
 	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = transfer
+	deltas["bankroll_delta"] = bankroll_delta
 	deltas["suspicion_delta"] = suspicion_delta
 	deltas["story_log"] = [story_entry]
 	deltas["messages"] = [message]
@@ -1106,8 +1096,8 @@ func _settle_spin(action_id: String, run_state: RunState, environment: Dictionar
 		"game_id": get_id(),
 		"action_id": action_id,
 		"action_kind": result_action_kind,
-		"stake": 0 if prepaid else _total_wager(bets),
-		"bankroll_delta": transfer,
+		"stake": _total_wager(bets),
+		"bankroll_delta": bankroll_delta,
 		"suspicion_delta": suspicion_delta,
 		"deltas": deltas,
 		"won": bankroll_delta > 0,

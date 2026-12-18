@@ -169,7 +169,7 @@ static func spin_rail(s, progress: float, ticket: Rect2, amount: String, count: 
 			cue = "NUDGE    +%d HEAT" % int(result.nudge_heat)
 			s.surface_add_exact_hit(tap, "roulette_nudge", 0)
 		elif bool(result.get("landing_pending", false)) and progress < drop:
-			cue = "NUDGE ON DROP"
+			cue = "NUDGE ON DROP    +%d HEAT" % int(result.nudge_heat)
 		key(s, tap, cue, ROSE, available, available, false)
 		if available:
 			var remaining := inverse_lerp(float(result.nudge_until_msec), Dynamics.DROP_MSEC, progress * duration)

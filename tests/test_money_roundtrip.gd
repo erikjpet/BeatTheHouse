@@ -1163,7 +1163,7 @@ func _check_interrupted_roulette_confirmation() -> void:
 	await _click("roulette_spin")
 	await _click("roulette_spin")
 	var flight: Dictionary = app.game_surface_canvas.state.last_result
-	if not _incomplete() or not flight.get("landing_pending", false) or int(_account().chips) >= int(before.chips):
+	if not _incomplete() or not flight.get("landing_pending", false) or _account() != before or flight.bets.is_empty():
 		_fail("roulette", "recovered table did not reserve the stake for a live launch")
 		return
 	var reserved := _account()
@@ -1177,7 +1177,8 @@ func _check_interrupted_roulette_confirmation() -> void:
 	await _click("roulette_nudge")
 	var landed: Dictionary = app.game_surface_canvas.state.last_result
 	if _incomplete() or not landed.get("nudged", false) or landed.spin_id != flight.spin_id \
-			or int(_account().chips) != int(before.chips) + int(landed.bankroll_delta) or int(landed.suspicion_delta) <= 0:
+			or int(_account().chips) != int(before.chips) + int(landed.bankroll_delta) or int(landed.suspicion_delta) <= 0 \
+			or int(_account().entries) != int(before.entries) + 1:
 		_fail("roulette", "the landing did not settle the original wager with heat: " + _message())
 		return
 	var paid := _account()
@@ -1236,6 +1237,8 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 			return {}
 		if game_id == "roulette":
 			await _click("roulette_spin")
+			await _click("roulette_spin")
+			return {"spin_id": app.game_surface_canvas.state.last_result.get("spin_id", "")}
 		return {"paid_on_finish": true}
 	if game_id == "bar_dice":
 		for action in ["bar_dice_stake", "bar_dice_roll", "bar_dice_ack_cover", "bar_dice_shake",
@@ -1303,7 +1306,7 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 	return {}
 
 
-func _finish(game_id: String, _boundary: Dictionary) -> bool:
+func _finish(game_id: String, boundary: Dictionary) -> bool:
 	match game_id:
 		"claw_machine":
 			await _click("claw_drop")
@@ -1320,7 +1323,10 @@ func _finish(game_id: String, _boundary: Dictionary) -> bool:
 		"baccarat":
 			await _click("baccarat_deal")
 		"roulette":
-			await _click("roulette_spin")
+			if not _incomplete() or app.game_surface_canvas.state.last_result.get("spin_id", "") != boundary.spin_id:
+				_fail(game_id, "the pending launch did not survive the checkpoint")
+				return false
+			# Let the locked layout settle on its own with no tap.
 		"bar_dice":
 			await _click("bar_dice_reveal")
 			await _click("bar_dice_ack_call")
