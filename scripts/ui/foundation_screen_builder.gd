@@ -434,7 +434,10 @@ static func build_next_run_ui_stage(host: Variant) -> bool:
 		2:
 			host.scene_overlays.build_run_menu_overlay()
 		3:
-			host.settings.build_settings_overlay(host.room_workshop.on_settings_environment_library_requested)
+			host.settings.build_settings_overlay(
+				host.room_workshop.on_settings_environment_library_requested,
+				host._on_settings_booster_box_requested
+			)
 		4:
 			host.scene_overlays.build_event_choice_popup_overlay()
 		5:
@@ -453,6 +456,7 @@ static func build_next_run_ui_stage(host: Variant) -> bool:
 			host.scene_overlays.build_item_found_popup()
 		12:
 			host.inventory_ui.build_crystal_ball_reveal()
+			host.crystal_ball_reveal.visibility_changed.connect(host.settings.apply_mobile_viewport_policy)
 			host.scene_overlays.build_coach_overlay()
 		_:
 			host.run_ui_built = true
