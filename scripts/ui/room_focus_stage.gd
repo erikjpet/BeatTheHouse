@@ -12,6 +12,7 @@ var sal_machine: GameSurfaceCanvas
 var surface: GameSurfaceCanvas
 var last_pose := ""
 var soft_focus := ColorRect.new()
+var blur_strength := 1.0
 var _distortion_capture := Node2D.new()
 var _focused_distortion := DrunkDistortionOverlay.new()
 var _compositing_distortion := false
@@ -81,6 +82,9 @@ func _redraw_table() -> void:
 
 func focus(id: String, reduced_motion: bool, tabletop: bool = false) -> void:
 	if id == object_id and tabletop == (not room.table_focus_object.is_empty()): return
+	# Retain the seated blur strength for the glide back into the room.
+	if not id.is_empty():
+		blur_strength = 0.48 if tabletop else 1.0
 	room.table_focus_object = id if tabletop else ""
 	table_back.reset()
 	object_id = id
@@ -154,7 +158,7 @@ func _outside_cabinet_input(event: InputEvent) -> void:
 func _set_progress(value: float) -> void:
 	progress = value
 	soft_focus.visible = value > 0.01 and room.visible
-	soft_focus.material.set_shader_parameter("strength", value * (0.48 if not room.table_focus_object.is_empty() else 1.0))
+	soft_focus.material.set_shader_parameter("strength", value * blur_strength)
 	if not object_id.is_empty(): surface.modulate.a = smoothstep(0.0, 0.72, value)
 	else: surface.modulate.a = 1.0
 	queue_sort()

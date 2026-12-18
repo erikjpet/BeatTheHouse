@@ -1485,11 +1485,12 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 	if surface.surface_animation_active(DEAL_ANIMATION_CHANNEL):
 		_prepare_draw_deal_events_cache(surface_state)
 	surface.surface_begin_design_space(surface.surface_board_size())
+	var focus := _dealer_focus_for_surface_state(surface, surface_state)
 	if bool(surface_state.get("boss_duel_active", false)):
 		_draw_blackjack_room(surface, surface_state)
 		_draw_showdown_duel_room_staging(surface, surface_state)
 		_draw_blackjack_table(surface, surface_state)
-		_draw_dealer_station(surface, surface_state)
+		_draw_dealer_station(surface, surface_state, focus)
 		_draw_player_station(surface, surface_state)
 		_draw_blackjack_table_notice(surface, surface_state)
 		_draw_blackjack_round_timer(surface, surface_state)
@@ -1502,9 +1503,9 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 		Salon.room(surface, TableVisualsScript._surface_clock(surface))
 		_draw_blackjack_ritual_layer(surface, surface_state)
 		_draw_table_patrons(surface, surface_state)
-		_draw_dealer_station(surface, surface_state)
+		_draw_dealer_station(surface, surface_state, focus)
 		_draw_salon_hands(surface, surface_state)
-		_draw_salon_header(surface, surface_state)
+		_draw_salon_header(surface, surface_state, focus)
 		_draw_blackjack_table_notice(surface, surface_state)
 		_draw_chip_rack(surface, surface_state)
 		_draw_side_bet_felt(surface, surface_state)
@@ -3349,8 +3350,7 @@ func _draw_blackjack_table(surface, surface_state: Dictionary) -> void:
 	surface.surface_label_centered("NO MID-HAND MERCY", Rect2(356, 196, 190, 14), 9, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.42))
 
 
-func _draw_dealer_station(surface, surface_state: Dictionary) -> void:
-	var focus: Dictionary = _dealer_focus_for_surface_state(surface, surface_state)
+func _draw_dealer_station(surface, surface_state: Dictionary, focus: Dictionary) -> void:
 	var profile: Dictionary = surface_state.get("dealer_profile", {}) if typeof(surface_state.get("dealer_profile", {})) == TYPE_DICTIONARY else {}
 	var looking_away := bool(focus.get("lookaway_active", false))
 	var peek_window := bool(focus.get("peek_window_open", looking_away))
@@ -3369,8 +3369,10 @@ func _draw_dealer_station(surface, surface_state: Dictionary) -> void:
 	draw_dealer_character_style["jacket"] = Color("#1b2230")
 	draw_dealer_character_style["accent"] = attention_color
 	draw_dealer_character_style["role"] = "dealer"
-	var dealer_pose := "lookaway" if peek_window and eye_offset < 0.0 else "watching"
-	if _blackjack_between_hand_cast_active(surface_state) and not peek_window:
+	# Only the duel uses the fixed lookaway pose. At an ordinary table
+	# the shoulders, head and pupils track the turn continuously.
+	var dealer_pose := "lookaway" if boss and peek_window else "watching"
+	if _blackjack_between_hand_cast_active(surface_state) and (not boss or not peek_window):
 		var dealer_motion := _blackjack_between_hand_character_motion(idle, float(int(profile.get("blink_offset", 0))) / 3700.0)
 		dealer_pose = ["counter_tap", "card_check", "wrist_check"][int(dealer_motion.get("gesture_index", 0))]
 		draw_dealer_character_style["body_bob"] = float(dealer_motion.get("body_bob", 0.0))
@@ -3386,8 +3388,9 @@ func _draw_dealer_station(surface, surface_state: Dictionary) -> void:
 	if not boss:
 		draw_dealer_character_style["formal"] = true
 		draw_dealer_character_style["head_x"] = float(draw_dealer_character_style.get("head_x", 0.0)) + eye_offset
-		draw_dealer_character_style["accent"] = Salon.MINT if peek_window else Salon.GOLD
-		TableVisualsScript._draw_table_character(surface, draw_dealer_character_style, Vector2(450, 120), 1.06, idle)
+		draw_dealer_character_style["sway_amount"] = 0.8
+		draw_dealer_character_style["accent"] = Salon.GOLD.lerp(Salon.MINT, smoothstep(0.95, 1.65, absf(eye_offset)))
+		TableVisualsScript._draw_table_character(surface, draw_dealer_character_style, Vector2(450 + eye_offset, 120), 1.06, idle)
 		Salon.spotlight(surface, focus)
 		Salon.tray(surface)
 		Salon.shoe(surface, surface_state, surface_state.get("can_deal", false) and not surface.surface_action_is_blocked("blackjack_deal"))
@@ -4318,7 +4321,7 @@ func _draw_seat_marker(surface, pos: Vector2, label: String, active: bool) -> vo
 	surface.surface_label_centered(label, Rect2(pos + Vector2(-11, -25), Vector2(30, 12)), 8, color)
 
 
-func _draw_salon_header(s, state: Dictionary) -> void:
+func _draw_salon_header(s, state: Dictionary, focus: Dictionary) -> void:
 	var dealing := bool(s.surface_animation_active(DEAL_ANIMATION_CHANNEL))
 	var reveal := _settlement_reveal_waiting(s, state)
 	var currency := _blackjack_surface_currency(state)
@@ -4353,7 +4356,7 @@ func _draw_salon_header(s, state: Dictionary) -> void:
 	else:
 		s.surface_label(_blackjack_shoe_status_text(state).to_upper(), Vector2(636, 26), 12, Salon.IVORY)
 		s.surface_label("HEAT  %d" % heat, Vector2(636, 44), 10, Salon.ROSE if heat > 40 else Salon.GOLD)
-		var snitch := int(state.get("snitch_pressure", 0))
+		var snitch := int(focus.get("snitch_pressure", state.get("snitch_pressure", 0)))
 		s.surface_label("SNITCH RISK  %d" % snitch, Vector2(740, 44), 10, Salon.ROSE if snitch > 0 else Salon.MINT)
 	var advice: Dictionary = state.get("basic_strategy_advice", {})
 	var event := _ambient_table_event_for_surface(s, state)
@@ -8394,6 +8397,7 @@ func _sample_dealer_focus(profile: Dictionary, session: Dictionary, now: int, ba
 		"gaze_phase": gaze_phase,
 		"body_language": body_language,
 		"spotlight": beam,
+		"snitch_pressure": snitch_risk,
 		"read_window": peek_window_open,
 		"watching_player": watching_player,
 		"peek_window_open": peek_window_open,
