@@ -192,21 +192,14 @@ func review_character_offer(offer_id: String) -> bool:
 		if not greeting.is_empty():
 			dialogue = "%s %s" % [greeting, dialogue]
 	var token := FoundationMain.JsonCoerceScript._copy_dict(offer.get("token", {}))
-	app.pending_event_choice_popup_snapshot = {
+	app.popup_choices.begin(str(offer.get("label", "Offer")), dialogue, {
 		"popup_type": "character_offer", "offer_id": offer_id, "token": token,
 		"blocking": true, "dismissible": false, "dialogue": dialogue,
 		"summary": summary, "route_preview": route_preview,
 		"choices": [{"id": "accept", "label": str(offer.get("accept_label", "Accept"))}, {"id": "decline", "label": str(offer.get("decline_label", "No, thanks"))}],
-	}
-	app.pending_event_choice_popup_event_id = ""
-	app.pending_event_choice_popup_focus_choice_id = ""
-	if app.event_choice_popup_title_label != null:
-		app.event_choice_popup_title_label.text = str(offer.get("label", "Offer"))
-	if app.event_choice_popup_summary_label != null:
-		app.event_choice_popup_summary_label.text = dialogue
-	app.popup_choices.clear_event_choice_popup_choices()
-	app.wager_gate.add_wager_confirmation_card(str(offer.get("accept_label", "Accept")), summary, "", Callable(app, "_resolve_character_offer_response").bind(offer_id, token, true), true, [], "", "accept", true)
-	app.wager_gate.add_wager_confirmation_card(str(offer.get("decline_label", "No, thanks")), "No cost, time, or penalty.", "", Callable(app, "_resolve_character_offer_response").bind(offer_id, token, false), false)
+	})
+	app.popup_choices.add_card(str(offer.get("accept_label", "Accept")), summary, Callable(app, "_resolve_character_offer_response").bind(offer_id, token, true), true, [], "", "accept", true)
+	app.popup_choices.add_card(str(offer.get("decline_label", "No, thanks")), "No cost, time, or penalty.", Callable(app, "_resolve_character_offer_response").bind(offer_id, token, false), false)
 	app.popup_choices.present_event_choice_popup()
 	app.autosaves.save_run("Offer saved.")
 	return true

@@ -446,7 +446,7 @@ func show_delivery_actions_popup() -> void:
 		var verb := str(action.get("id", ""))
 		if verb.is_empty():
 			continue
-		app.wager_gate.add_wager_confirmation_card(str(action.get("label", verb.replace("_", " ").capitalize())), str(action.get("message", "Act on the current delivery.")), "", Callable(app, "_activate_delivery_popup_action").bind(verb), false, [], "", "", true)
+		app.popup_choices.add_card(str(action.get("label", verb.replace("_", " ").capitalize())), str(action.get("message", "Act on the current delivery.")), Callable(app, "_activate_delivery_popup_action").bind(verb), false, [], "", "", true)
 	app.meta_items.add_meta_close_card()
 	for node in app.event_choice_popup_choices_list.find_children("*", "Control", true, false):
 		if node is BaseButton or node is PanelContainer:

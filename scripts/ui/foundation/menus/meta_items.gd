@@ -397,7 +397,6 @@ func open_meta_sal_shelf(slot_index: int) -> void:
 	_add_meta_action_card(
 		"Buy exact item",
 		"Transfer instance %d with all four displayed values unchanged." % int(item.get("instance_id", 0)),
-		"Costs %d gold." % int(row.get("asking_price", 0)),
 		Callable(app, "_show_meta_sal_purchase_confirm").bind(slot_index),
 		"Buy",
 		true
@@ -416,7 +415,7 @@ func show_meta_sal_purchase_confirm(slot_index: int) -> void:
 		"Buy %s for %d gold? The exact saved instance moves to your collection." % [str(quote.get("display_name", "collection item")), int(quote.get("asking_price", 0))],
 		"meta_sal_shelf"
 	)
-	_add_meta_action_card("Confirm Purchase", "The listing leaves Sal's shelf.", "Permanent", Callable(app, "_confirm_meta_sal_purchase").bind(str(quote.get("token", ""))), "Confirm", true)
+	_add_meta_action_card("Confirm Purchase", "The listing leaves Sal's shelf.", Callable(app, "_confirm_meta_sal_purchase").bind(str(quote.get("token", ""))), "Confirm", true)
 	add_meta_close_card()
 
 
@@ -613,7 +612,7 @@ func _arm_meta_trade_up(instance_ids: Array) -> void:
 		add_meta_close_card()
 		return
 	show_meta_popup("Confirm Trade-Up", str(result.get("message", "Confirm trade-up.")), "meta_trade_up")
-	_add_meta_action_card("Confirm", "This consumes the five listed items.", "Permanent", Callable(app, "_confirm_meta_trade_up").bind(str(result.get("token", ""))), "Confirm", true)
+	_add_meta_action_card("Confirm", "This consumes the five listed items.", Callable(app, "_confirm_meta_trade_up").bind(str(result.get("token", ""))), "Confirm", true)
 	add_meta_close_card()
 
 
@@ -652,7 +651,7 @@ func _show_meta_sale_confirm(kind: String, instance_id: int) -> void:
 		return
 	var label := str(quote.get("display_name", "Item"))
 	show_meta_popup("Confirm Sale", "Sell %s for %d gold?" % [label, int(quote.get("price", 0))], "meta_pawn_counter")
-	_add_meta_action_card("Confirm Sale", "The sold item leaves your collection.", "Permanent", Callable(app, "_confirm_meta_sale").bind(str(quote.get("token", ""))), "Confirm", true)
+	_add_meta_action_card("Confirm Sale", "The sold item leaves your collection.", Callable(app, "_confirm_meta_sale").bind(str(quote.get("token", ""))), "Confirm", true)
 	add_meta_close_card()
 
 
@@ -683,9 +682,7 @@ func confirm_meta_sale(token: String) -> void:
 func show_meta_popup(title: String, summary: String, popup_type: String) -> void:
 	if app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
 		return
-	app.pending_event_choice_popup_event_id = ""
-	app.pending_event_choice_popup_focus_choice_id = ""
-	app.pending_event_choice_popup_snapshot = {
+	app.popup_choices.begin(title, summary, {
 		"visible": true,
 		"blocking": false,
 		"popup_type": popup_type,
@@ -693,30 +690,18 @@ func show_meta_popup(title: String, summary: String, popup_type: String) -> void
 		"dismissible": true,
 		"summary": summary,
 		"choices": [],
-	}
-	if app.event_choice_popup_title_label != null:
-		app.event_choice_popup_title_label.text = title
-	if app.event_choice_popup_summary_label != null:
-		app.event_choice_popup_summary_label.text = summary
-	app.popup_choices.clear_event_choice_popup_choices()
+	})
 	app.popup_choices.present_event_choice_popup()
 
 
-func _add_meta_action_card(title: String, text: String, impact: String, callback: Callable, button_text: String, primary: bool) -> void:
-	app.wager_gate.add_wager_confirmation_card(title, text, impact, callback, primary)
-	if app.event_choice_popup_choices_list == null or app.event_choice_popup_choices_list.get_child_count() <= 0:
-		return
-	var card := app.event_choice_popup_choices_list.get_child(app.event_choice_popup_choices_list.get_child_count() - 1)
-	var stack := card.get_child(0) as VBoxContainer if card.get_child_count() > 0 else null
-	if stack == null or stack.get_child_count() <= 0:
-		return
-	var button := stack.get_child(stack.get_child_count() - 1) as Button
+func _add_meta_action_card(title: String, text: String, callback: Callable, button_text: String, primary: bool) -> void:
+	var button := app.popup_choices.add_card(title, text, callback, primary)
 	if button != null:
 		button.text = button_text
 
 
 func add_meta_close_card() -> void:
-	_add_meta_action_card("Back", "Return to the room.", "No change.", Callable(app, "_hide_event_choice_popup"), "Back", false)
+	_add_meta_action_card("Back", "Return to the room.", Callable(app, "_hide_event_choice_popup"), "Back", false)
 
 
 func open_career_stats_screen() -> void:

@@ -401,15 +401,12 @@ func _show_active_item_confirmation_popup(item: Dictionary) -> void:
 	app.pending_active_item_id = item_id
 	app.pending_wager_confirm_action_id = ""
 	var display_name := str(item.get("display_name", item_id))
-	var mode := str(item.get("active_mode", ""))
 	var target := str(item.get("active_target", ""))
 	var description := str(item.get("description", ""))
 	var summary := description
 	if not target.is_empty():
 		summary = "%s Target: %s." % [summary, target.replace("_", " ").capitalize()] if not summary.is_empty() else "Target: %s." % target.replace("_", " ").capitalize()
-	app.pending_event_choice_popup_event_id = ""
-	app.pending_event_choice_popup_focus_choice_id = ""
-	app.pending_event_choice_popup_snapshot = {
+	app.popup_choices.begin("Use %s" % display_name, summary, {
 		"visible": true,
 		"blocking": true,
 		"popup_type": "active_item_confirmation",
@@ -418,15 +415,9 @@ func _show_active_item_confirmation_popup(item: Dictionary) -> void:
 		"item_id": item_id,
 		"item_label": display_name,
 		"summary": summary,
-	}
-	if app.event_choice_popup_title_label != null:
-		app.event_choice_popup_title_label.text = "Use %s" % display_name
-	if app.event_choice_popup_summary_label != null:
-		app.event_choice_popup_summary_label.text = summary
-	app.popup_choices.clear_event_choice_popup_choices()
-	var impact := "Toggles this item." if mode == "toggle" else "Consumes this item." if mode == "consumable" else "Uses this item."
-	app.wager_gate.add_wager_confirmation_card("Use Item", "Activate %s now." % display_name, impact, Callable(app, "confirm_pending_active_item_use"), true)
-	app.wager_gate.add_wager_confirmation_card("Cancel", "Keep the item ready.", "No change.", Callable(app, "cancel_pending_active_item_use"), false)
+	})
+	app.popup_choices.add_card("Use Item", "Activate %s now." % display_name, Callable(app, "confirm_pending_active_item_use"), true)
+	app.popup_choices.add_card("Cancel", "Keep the item ready.", Callable(app, "cancel_pending_active_item_use"), false)
 	app.popup_choices.present_event_choice_popup()
 
 

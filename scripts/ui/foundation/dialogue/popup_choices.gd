@@ -1,8 +1,10 @@
 extends RefCounted
 
+const EVENT_CHOICE_TEXT_MIN_HEIGHT := 34.0
 const ROURKE_CALL_POPUP_WIDTH := 620.0
 
 var app: FoundationMain
+var _activation_serial := 0
 var event_choice_popup_pressed_button: Button
 var event_choice_popup_pressed_callback := Callable()
 var event_choice_popup_press_position := Vector2.ZERO
@@ -13,13 +15,88 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
+func begin(title: String, summary: String, snapshot: Dictionary, focus_choice_id: String = "") -> void:
+	app.pending_event_choice_popup_focus_choice_id = focus_choice_id
+	app.pending_event_choice_popup_snapshot = snapshot
+	if app.event_choice_popup_title_label != null:
+		app.event_choice_popup_title_label.text = title
+	if app.event_choice_popup_summary_label != null:
+		app.event_choice_popup_summary_label.text = summary
+	clear_event_choice_popup_choices()
+
+
+func choice_button(label: String, callback: Callable, event_id: String, choice_id: String) -> Button:
+	var button := app._button(label, _activate_choice.bind(callback))
+	if not event_id.is_empty() and not choice_id.is_empty():
+		button.set_meta("event_id", event_id)
+		button.set_meta("choice_id", choice_id)
+	button.button_down.connect(capture_event_choice_popup_button_press.bind(button, callback))
+	button.button_up.connect(_defer_press_recovery)
+	return button
+
+
+func _activate_choice(callback: Callable) -> void:
+	_activation_serial += 1
+	clear_event_choice_popup_button_press()
+	if callback.is_valid():
+		callback.call()
+
+
+func _defer_press_recovery() -> void:
+	finish_event_choice_popup_button_press.call_deferred()
+
+
+func add_card(label: String, text: String, callback: Callable, primary: bool, badges_value: Variant = [], rendered_event_id: String = "", rendered_choice_id: String = "", full_text: bool = false) -> Button:
+	if app.event_choice_popup_choices_list == null:
+		return null
+	var border := VisualStyle.YELLOW if primary else VisualStyle.CYAN_2
+	var card := app._panel_container(VisualStyle.DARK_2, border)
+	if not rendered_event_id.is_empty() and not rendered_choice_id.is_empty():
+		card.set_meta("event_id", rendered_event_id)
+		card.set_meta("choice_id", rendered_choice_id)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	app.event_choice_popup_choices_list.add_child(card)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 5)
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_child(stack)
+	var heading := app._label(label, 16)
+	app._set_control_font_color(heading, border)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
+	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	heading.max_lines_visible = 1
+	heading.clip_text = true
+	stack.add_child(heading)
+	var body := app._label(text, 13)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.max_lines_visible = -1 if full_text else FoundationMain.EVENT_CHOICE_TEXT_MAX_LINES
+	body.clip_text = not (full_text and rendered_event_id in ["crew_planning_table", RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID])
+	body.custom_minimum_size.y = EVENT_CHOICE_TEXT_MIN_HEIGHT
+	stack.add_child(body)
+	app.object_panel.add_attribute_badge_row(stack, badges_value, 16)
+	var button := choice_button(label, callback, rendered_event_id, rendered_choice_id)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	button.clip_text = true
+	if primary:
+		app._style_selected_button(button)
+	stack.add_child(button)
+	app.ui_style.apply_accessibility_to_node(card, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+	if app._event_choice_popup_is_visible():
+		app.call_deferred("_position_event_choice_popup")
+		app.call_deferred("_focus_first_event_choice")
+	return button
+
+
 func capture_event_choice_popup_button_press(button: Button, callback: Callable) -> void:
 	if button == null or button.disabled or not callback.is_valid():
 		return
 	event_choice_popup_pressed_button = button
 	event_choice_popup_pressed_callback = callback
 	event_choice_popup_press_position = app.get_viewport().get_mouse_position() if app.get_viewport() != null else Vector2.ZERO
-	event_choice_popup_press_activation_serial = app.event_choice_popup_activation_serial
+	event_choice_popup_press_activation_serial = _activation_serial
 
 
 func present_event_choice_popup() -> void:
@@ -166,12 +243,14 @@ func on_event_choice_popup_overlay_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT and not mouse_event.pressed:
-			app._defer_event_choice_popup_button_press_recovery()
+			_defer_press_recovery()
 	elif event is InputEventScreenTouch and not (event as InputEventScreenTouch).pressed:
-		app._defer_event_choice_popup_button_press_recovery()
+		_defer_press_recovery()
 
 
 func finish_event_choice_popup_button_press() -> bool:
+	if not is_instance_valid(app):
+		return false
 	if event_choice_popup_pressed_button == null or not event_choice_popup_pressed_callback.is_valid():
 		return false
 	var button := event_choice_popup_pressed_button
@@ -179,14 +258,14 @@ func finish_event_choice_popup_button_press() -> bool:
 	var press_position := event_choice_popup_press_position
 	var activation_serial := event_choice_popup_press_activation_serial
 	clear_event_choice_popup_button_press()
-	if app.event_choice_popup_activation_serial != activation_serial:
+	if _activation_serial != activation_serial:
 		return false
 	if not app._event_choice_popup_is_visible() or not is_instance_valid(button) or button.disabled or not button.is_visible_in_tree():
 		return false
 	var release_position := app.get_viewport().get_mouse_position() if app.get_viewport() != null else press_position
 	if press_position.distance_to(release_position) > 10.0:
 		return false
-	app.event_choice_popup_activation_serial += 1
+	_activation_serial += 1
 	callback.call()
 	return true
 
@@ -195,7 +274,7 @@ func clear_event_choice_popup_button_press() -> void:
 	event_choice_popup_pressed_button = null
 	event_choice_popup_pressed_callback = Callable()
 	event_choice_popup_press_position = Vector2.ZERO
-	event_choice_popup_press_activation_serial = app.event_choice_popup_activation_serial
+	event_choice_popup_press_activation_serial = _activation_serial
 
 
 func position_event_choice_popup() -> void:
@@ -247,7 +326,6 @@ func hide_event_choice_popup(clear_snapshot: bool = true) -> void:
 	if app.event_choice_popup_panel != null:
 		app.event_choice_popup_panel.position = Vector2.ZERO
 		app.event_choice_popup_panel.size = app.event_choice_popup_panel.custom_minimum_size
-	app.pending_event_choice_popup_event_id = ""
 	app.pending_event_choice_popup_focus_choice_id = ""
 	app.pending_active_item_id = ""
 	app.numbers_surface_source_id = ""

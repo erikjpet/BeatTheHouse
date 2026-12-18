@@ -7,6 +7,21 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
+func _book_summary(message: String, source_id: String, venue: Dictionary, number: String) -> String:
+	if not message.strip_edges().is_empty():
+		return message
+	if source_id == "silas":
+		return "Silas keeps the exchange short and the paper out of sight."
+	if source_id == "desk":
+		return "Write a slip, take Lucky's route, or prepare crew paper."
+	var is_open := bool(venue.get("open", false))
+	if number.is_empty():
+		return "Today's window is open." if is_open else "Today's window is closed."
+	if bool(venue.get("post_source", false)):
+		return "The posted board reads %s." % number
+	return "The handle you carried here is %s. This window is still open." % number if is_open else "The handle you carried here is %s. This window is closed." % number
+
+
 func render_numbers_surface(result_message: String = "") -> void:
 	if app.run_state == null or app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
 		return
@@ -20,9 +35,9 @@ func render_numbers_surface(result_message: String = "") -> void:
 		if typeof(venue_value) == TYPE_DICTIONARY and str((venue_value as Dictionary).get("id", "")) == venue_id:
 			venue = (venue_value as Dictionary).duplicate(true)
 			break
-	app.pending_event_choice_popup_event_id = ""
-	app.pending_event_choice_popup_focus_choice_id = ""
-	app.pending_event_choice_popup_snapshot = {
+	var title := "Silas Crow" if source_id == "silas" else "The Numbers Desk" if source_id == "desk" else "%s Numbers Book" % str(venue.get("label", "Local"))
+	var summary := _book_summary(result_message, source_id, venue, str(status.get("published_number", "")))
+	app.popup_choices.begin(title, summary, {
 		"visible": true,
 		"popup_type": "numbers_surface",
 		"blocking": true,
@@ -33,23 +48,7 @@ func render_numbers_surface(result_message: String = "") -> void:
 		"desk": desk.duplicate(true),
 		"silas": silas.duplicate(true),
 		"reduce_motion": app.user_settings != null and app.user_settings.reduce_motion,
-	}
-	if app.event_choice_popup_title_label != null:
-		app.event_choice_popup_title_label.text = "Silas Crow" if source_id == "silas" else "The Numbers Desk" if source_id == "desk" else "%s Numbers Book" % str(venue.get("label", "Local"))
-	if app.event_choice_popup_summary_label != null:
-		if not result_message.strip_edges().is_empty():
-			app.event_choice_popup_summary_label.text = result_message
-		elif source_id == "silas":
-			app.event_choice_popup_summary_label.text = "Silas keeps the exchange short and the paper out of sight."
-		elif source_id == "desk":
-			app.event_choice_popup_summary_label.text = "Write a slip, take Lucky's route, or prepare crew paper."
-		elif bool(venue.get("post_source", false)) and not str(status.get("published_number", "")).is_empty():
-			app.event_choice_popup_summary_label.text = "The posted board reads %s." % str(status.get("published_number", ""))
-		elif not str(status.get("published_number", "")).is_empty():
-			app.event_choice_popup_summary_label.text = "The handle you carried here is %s. This window is still open." % str(status.get("published_number", "")) if bool(venue.get("open", false)) else "The handle you carried here is %s. This window is closed." % str(status.get("published_number", ""))
-		else:
-			app.event_choice_popup_summary_label.text = "Today's window is open." if bool(venue.get("open", false)) else "Today's window is closed."
-	app.popup_choices.clear_event_choice_popup_choices()
+	})
 	app.numbers_digit_options = []
 	app.numbers_surface_allocation_inputs = {}
 	app.numbers_stake_input = null

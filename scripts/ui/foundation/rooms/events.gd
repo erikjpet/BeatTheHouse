@@ -733,8 +733,6 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 	var event_option := app._eligible_event_option(event_id)
 	if event_option.is_empty() or app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
 		return false
-	app.pending_event_choice_popup_event_id = event_id
-	app.pending_event_choice_popup_focus_choice_id = ""
 	var rourke_event := event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
 	var summons := rourke_event and app.input_policy.rourke_call_pending()
 	var phase := str(app.run_state.narrative_flags.get("grand_casino_showdown_step", "")) if rourke_event else ""
@@ -753,8 +751,7 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 	if confirming_walk:
 		title = "Confirm handoff" if str(walk_choice.get("showdown_method", "")) == "crew" else "Confirm discard"
 		summary = "You can move one item. Rourke searches you after this choice."
-		app.pending_event_choice_popup_focus_choice_id = confirm_walk_choice
-	app.pending_event_choice_popup_snapshot = {
+	app.popup_choices.begin(title, summary, {
 		"visible": true,
 		"blocking": rourke_event,
 		"popup_type": "interactable_event",
@@ -765,12 +762,7 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 		"trigger_context": {},
 		"summary": summary,
 		"choices": choices,
-	}
-	if app.event_choice_popup_title_label != null:
-		app.event_choice_popup_title_label.text = title
-	if app.event_choice_popup_summary_label != null:
-		app.event_choice_popup_summary_label.text = summary
-	app.popup_choices.clear_event_choice_popup_choices()
+	}, confirm_walk_choice if confirming_walk else "")
 	var has_explicit_dismissal := false
 	for choice_value in choices:
 		if typeof(choice_value) != TYPE_DICTIONARY:
@@ -781,19 +773,14 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 		if phase == RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK and not confirming_walk and str(choice.get("showdown_method", "")) in ["crew", "trash"]:
 			choice_callback = Callable(app, "_show_interactable_event_popup").bind(event_id, str(choice.get("id", "")))
 		if summons:
-			var button := app._button(str(choice.get("label", "")), Callable(app, "_activate_event_choice_popup_callback").bind(choice_callback))
+			var button := app.popup_choices.choice_button(str(choice.get("label", "")), choice_callback, event_id, str(choice.get("id", "")))
 			button.custom_minimum_size.y = maxf(56.0, button.custom_minimum_size.y)
 			app._set_control_font_size(button, 18)
-			button.set_meta("event_id", event_id)
-			button.set_meta("choice_id", str(choice.get("id", "")))
-			button.button_down.connect(Callable(app, "_capture_event_choice_popup_button_press").bind(button, choice_callback))
-			button.button_up.connect(Callable(app, "_defer_event_choice_popup_button_press_recovery"))
 			app.event_choice_popup_choices_list.add_child(button)
 			continue
-		app.wager_gate.add_wager_confirmation_card(
+		var choice_button := app.popup_choices.add_card(
 			str(choice.get("label", choice.get("id", ""))),
 			app.object_panel.event_choice_action_detail(choice) if event_id == "crew_planning_table" else str(choice.get("text", "")),
-			str(choice.get("consequence_summary", "")),
 			choice_callback,
 			confirming_walk or phase == RunState.GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN,
 			[],
@@ -801,19 +788,15 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 			str(choice.get("id", "")),
 			event_id == "crew_planning_table" or rourke_event
 		)
-		if event_id == "crew_planning_table":
-			var choice_card := app.event_choice_popup_choices_list.get_child(app.event_choice_popup_choices_list.get_child_count() - 1)
-			for button in choice_card.find_children("*", "Button", true, false):
-				if button is Button and button.has_meta("choice_id"):
-					button.disabled = bool(choice.get("disabled", false)) or not bool(choice.get("enabled", true))
+		if event_id == "crew_planning_table" and choice_button != null and choice_button.has_meta("choice_id"):
+			choice_button.disabled = bool(choice.get("disabled", false)) or not bool(choice.get("enabled", true))
 	if confirming_walk:
-		app.wager_gate.add_wager_confirmation_card("Choose another item", "Return to your inventory choices.", "",
+		app.popup_choices.add_card("Choose another item", "Return to your inventory choices.",
 			Callable(app, "_show_interactable_event_popup").bind(event_id), false, [], event_id, "change_walk_choice", true)
 	if not has_explicit_dismissal and not rourke_event:
-		app.wager_gate.add_wager_confirmation_card(
+		app.popup_choices.add_card(
 			"Leave It",
 			"Walk away without changing the run.",
-			"No consequence.",
 			Callable(app, "_dismiss_interactable_event_popup"),
 			false,
 			[],

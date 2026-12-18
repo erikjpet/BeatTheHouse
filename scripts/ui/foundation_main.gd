@@ -332,7 +332,6 @@ var _presentation_reading := false
 var _presentation_reads := {}
 var _game_prewarm_context_ids: Array = []
 var current_game_state_key: String = ""
-var pending_event_choice_popup_event_id: String = ""
 var pending_event_choice_popup_focus_choice_id: String = ""
 var pending_event_choice_popup_snapshot: Dictionary = {}
 var pending_wager_confirm_action_id: String = ""
@@ -576,7 +575,6 @@ var event_choice_popup_summary_label: Label
 var event_choice_popup_scroll: ScrollContainer
 var event_choice_popup_content_stack: VBoxContainer
 var event_choice_popup_choices_list: VBoxContainer
-var event_choice_popup_activation_serial := 0
 var event_choice_popup_previous_focus_owner: Control
 var numbers_surface_source_id: String = ""
 var numbers_digit_options: Array = []
@@ -3433,21 +3431,6 @@ func _on_game_surface_music_cue(cue_id: String, context: Dictionary) -> void:
 	game_audio.on_game_surface_music_cue(cue_id, context)
 
 
-func _activate_event_choice_popup_callback(callback: Callable) -> void:
-	event_choice_popup_activation_serial += 1
-	popup_choices.clear_event_choice_popup_button_press()
-	if callback.is_valid():
-		callback.call()
-
-
-func _capture_event_choice_popup_button_press(button: Button, callback: Callable) -> void:
-	popup_choices.capture_event_choice_popup_button_press(button, callback)
-
-
-func _defer_event_choice_popup_button_press_recovery() -> void:
-	call_deferred("_finish_event_choice_popup_button_press")
-
-
 func _event_choice_focus_controls() -> Array[Control]:
 	return popup_choices.event_choice_focus_controls()
 
@@ -3462,10 +3445,6 @@ func _route_topmost_modal_cancel() -> bool:
 
 func _on_event_choice_popup_overlay_gui_input(event: InputEvent) -> void:
 	popup_choices.on_event_choice_popup_overlay_gui_input(event)
-
-
-func _finish_event_choice_popup_button_press() -> bool:
-	return popup_choices.finish_event_choice_popup_button_press()
 
 
 func debug_soak_snapshot() -> Dictionary:

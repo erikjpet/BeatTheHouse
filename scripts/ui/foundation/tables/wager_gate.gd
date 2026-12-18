@@ -1,6 +1,5 @@
 extends RefCounted
 
-const EVENT_CHOICE_TEXT_MIN_HEIGHT := 34.0
 
 var app: FoundationMain
 
@@ -229,9 +228,7 @@ func show_wager_confirmation_popup(action_id: String, stake: int, wager_cost: in
 		{"id": "confirm", "label": "Confirm Bet", "text": "Resolve %s at stake %d." % [action_label, stake], "consequence_summary": "Loss can end the run."},
 		{"id": "cancel", "label": "Change Stake", "text": "Return to the game surface.", "consequence_summary": "No wager placed."},
 	]
-	app.pending_event_choice_popup_event_id = ""
-	app.pending_event_choice_popup_focus_choice_id = ""
-	app.pending_event_choice_popup_snapshot = {
+	app.popup_choices.begin("All-in wager", summary, {
 		"visible": true,
 		"blocking": true,
 		"popup_type": "wager_confirmation",
@@ -243,65 +240,12 @@ func show_wager_confirmation_popup(action_id: String, stake: int, wager_cost: in
 		"stake": stake,
 		"wager_cost": wager_cost,
 		"choices": choices,
-	}
-	if app.event_choice_popup_title_label != null:
-		app.event_choice_popup_title_label.text = "All-in wager"
-	if app.event_choice_popup_summary_label != null:
-		app.event_choice_popup_summary_label.text = summary
-	app.popup_choices.clear_event_choice_popup_choices()
+	})
 	for choice: Dictionary in choices:
 		var primary: bool = choice["id"] == "confirm"
 		var callback := Callable(app, "confirm_pending_wager_action") if primary else Callable(app, "cancel_pending_wager_confirmation")
-		add_wager_confirmation_card(choice["label"], choice["text"], choice["consequence_summary"], callback, primary)
+		app.popup_choices.add_card(choice["label"], choice["text"], callback, primary)
 	app.popup_choices.present_event_choice_popup()
-
-
-func add_wager_confirmation_card(label: String, text: String, _impact: String, callback: Callable, primary: bool, badges_value: Variant = [], rendered_event_id: String = "", rendered_choice_id: String = "", full_text: bool = false) -> void:
-	if app.event_choice_popup_choices_list == null:
-		return
-	var border := VisualStyle.YELLOW if primary else VisualStyle.CYAN_2
-	var card := app._panel_container(VisualStyle.DARK_2, border)
-	if not rendered_event_id.is_empty() and not rendered_choice_id.is_empty():
-		card.set_meta("event_id", rendered_event_id)
-		card.set_meta("choice_id", rendered_choice_id)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	app.event_choice_popup_choices_list.add_child(card)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 5)
-	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_child(stack)
-	var heading := app._label(label, 16)
-	app._set_control_font_color(heading, border)
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
-	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	heading.max_lines_visible = 1
-	heading.clip_text = true
-	stack.add_child(heading)
-	var body := app._label(text, 13)
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.max_lines_visible = -1 if full_text else FoundationMain.EVENT_CHOICE_TEXT_MAX_LINES
-	body.clip_text = not (full_text and rendered_event_id in ["crew_planning_table", RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID])
-	body.custom_minimum_size.y = EVENT_CHOICE_TEXT_MIN_HEIGHT
-	stack.add_child(body)
-	app.object_panel.add_attribute_badge_row(stack, badges_value, 16)
-	var button := app._button(label, Callable(app, "_activate_event_choice_popup_callback").bind(callback))
-	if not rendered_event_id.is_empty() and not rendered_choice_id.is_empty():
-		button.set_meta("event_id", rendered_event_id)
-		button.set_meta("choice_id", rendered_choice_id)
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	button.clip_text = true
-	button.button_down.connect(Callable(app, "_capture_event_choice_popup_button_press").bind(button, callback))
-	button.button_up.connect(Callable(app, "_defer_event_choice_popup_button_press_recovery"))
-	if primary:
-		app._style_selected_button(button)
-	stack.add_child(button)
-	app.ui_style.apply_accessibility_to_node(card, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
-	if app._event_choice_popup_is_visible():
-		app.call_deferred("_position_event_choice_popup")
-		app.call_deferred("_focus_first_event_choice")
 
 
 func clear_pending_wager_confirmation() -> void:

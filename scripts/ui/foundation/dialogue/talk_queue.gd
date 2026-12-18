@@ -457,9 +457,10 @@ func _show_triggered_event_popup(entry: Dictionary) -> bool:
 	if event_option.is_empty():
 		app.run_state.complete_triggered_event_resolution(event_id)
 		return false
-	app.pending_event_choice_popup_event_id = event_id
-	app.pending_event_choice_popup_focus_choice_id = ""
-	app.pending_event_choice_popup_snapshot = {
+	var choices := FoundationMain.JsonCoerceScript._copy_array(event_option.get("choices", []))
+	var title := str(event_option.get("display_name", event_id))
+	var summary := str(event_option.get("summary", "Something interrupts the room."))
+	app.popup_choices.begin(title, summary, {
 		"visible": true,
 		"blocking": true,
 		"popup_type": "triggered_event",
@@ -468,21 +469,15 @@ func _show_triggered_event_popup(entry: Dictionary) -> bool:
 		"event_id": event_id,
 		"trigger_context": context,
 		"summary": str(event_option.get("summary", "")),
-		"choices": FoundationMain.JsonCoerceScript._copy_array(event_option.get("choices", [])),
-	}
-	if app.event_choice_popup_title_label != null:
-		app.event_choice_popup_title_label.text = str(event_option.get("display_name", event_id))
-	if app.event_choice_popup_summary_label != null:
-		app.event_choice_popup_summary_label.text = str(event_option.get("summary", "Something interrupts the room."))
-	app.popup_choices.clear_event_choice_popup_choices()
-	for choice_value in FoundationMain.JsonCoerceScript._copy_array(event_option.get("choices", [])):
+		"choices": choices,
+	})
+	for choice_value in choices:
 		if typeof(choice_value) != TYPE_DICTIONARY:
 			continue
 		var choice: Dictionary = choice_value
-		app.wager_gate.add_wager_confirmation_card(
+		app.popup_choices.add_card(
 			str(choice.get("label", choice.get("id", ""))),
 			str(choice.get("text", "")),
-			str(choice.get("consequence_summary", "")),
 			Callable(app, "resolve_event_choice").bind(event_id, str(choice.get("id", ""))),
 			false,
 			choice.get("attribute_badges", []),
