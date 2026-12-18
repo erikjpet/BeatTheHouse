@@ -3,6 +3,8 @@ extends SceneTree
 const Meta := preload("res://scripts/core/meta_collection_service.gd")
 const Durable := preload("res://scripts/core/durable_store.gd")
 const BarArt := preload("res://scripts/ui/bar_interior_art.gd")
+const Menu := preload("res://scripts/ui/main_menu_room.gd")
+const Splash := preload("res://scripts/ui/dive_bar_bottle_splash.gd")
 const Rng := preload("res://scripts/core/rng_stream.gd")
 
 
@@ -11,6 +13,8 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var input_ok: bool = await _check_touch_input()
+	var splashes_ok := _check_splash_variation()
 	var meta := Meta.new()
 	meta.load()
 	meta.ticket_shelf().profile_namespace = "a811a75e729ee3d360098c83ebd0571d"
@@ -51,7 +55,7 @@ func _run() -> void:
 	var kinds := {}
 	var products := {}
 	var offsets := {}
-	var valid := true
+	var valid := input_ok and splashes_ok
 	var change := int(before.dive_bar_change_cents)
 	var expected_gold := 0
 	var denominations := {}
@@ -104,6 +108,98 @@ func _run() -> void:
 			landed, result.count, kinds, products, payouts, change, not failure.ok,
 		])
 	quit(0 if valid else 1)
+
+
+func _check_touch_input() -> bool:
+	var menu := Menu.new()
+	menu.size = Vector2(1280, 720)
+	root.add_child(menu)
+	menu.configure_bottle_game(null)
+	await process_frame
+	var room := menu.room
+	var transform := room.get_global_transform_with_canvas()
+	var start: Vector2 = transform * (BarArt.ART_ORIGIN + Vector2(78, 262))
+	var finish: Vector2 = transform * (BarArt.ART_ORIGIN + Vector2(755, 260))
+	var tap: Vector2 = transform * (BarArt.ART_ORIGIN + room.bottle_center(4))
+	_push_touch(4, tap, true)
+	_push_touch(4, tap, false)
+	_push_touch(6, start, true)
+	_push_touch(6, finish, false, true)
+	for i in range(35):
+		room.update_bottles(1.0 / 60.0)
+	var valid := room.bottle_label_count == 1
+	_push_touch(7, start, true)
+	var other_finger := InputEventScreenDrag.new()
+	other_finger.index = 8
+	other_finger.position = finish
+	root.push_input(other_finger, true)
+	for i in range(20):
+		room.update_bottles(1.0 / 60.0)
+	valid = valid and room.bottle_label_count == 1
+	for i in range(1, 51):
+		var event := InputEventScreenDrag.new()
+		event.index = 7
+		event.position = start.lerp(finish, i / 50.0)
+		root.push_input(event, true)
+		room.update_bottles(1.0 / 60.0)
+	_push_touch(7, finish, false)
+	for i in range(35):
+		room.update_bottles(1.0 / 60.0)
+	valid = valid and room.bottle_label_count == 14
+	if not valid:
+		push_error("Dive Bar touch tap, cancel, finger isolation or slow swipe failed with %d drops." % room.bottle_label_count)
+	var portrait_actions := VBoxContainer.new()
+	portrait_actions.size = Vector2(400, 450)
+	root.add_child(portrait_actions)
+	menu.set_portrait(true, portrait_actions)
+	menu.navigation.hide()
+	room.bottle_label_count = 0
+	room.reset_visit()
+	await process_frame
+	await process_frame
+	transform = room.get_global_transform_with_canvas()
+	start = transform * (BarArt.ART_ORIGIN + Vector2(78, 160))
+	finish = transform * (BarArt.ART_ORIGIN + Vector2(755, 159))
+	_push_touch(9, start, true)
+	_push_touch(9, finish, false)
+	for i in range(35):
+		room.update_bottles(1.0 / 60.0)
+	if room.bottle_label_count != 13:
+		push_error("Dive Bar portrait swipe dropped %d of 13 bottles." % room.bottle_label_count)
+		valid = false
+	menu.set_portrait(false, portrait_actions)
+	menu.free()
+	portrait_actions.free()
+	return valid
+
+
+func _push_touch(index: int, point: Vector2, pressed: bool, canceled := false) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = point
+	event.pressed = pressed
+	event.canceled = canceled
+	root.push_input(event, true)
+
+
+func _check_splash_variation() -> bool:
+	var families := {}
+	var silhouettes := {}
+	var valid := true
+	for drop in range(50):
+		var swipe_seed := (drop + 1) * 96601 + (drop % 26) * 1319 + 8009 * 26
+		var splash := Splash.new(Vector2(300, 356), 2, 1.0, 0.0, swipe_seed, Vector2(82, 809))
+		families[splash.family] = true
+		var paths: Array = []
+		for piece in splash._pieces:
+			paths.append([piece.shape, piece.travel, piece.starts, piece.size])
+		var silhouette := str(paths)
+		valid = valid and paths.size() <= Splash.MAX_PIECES and not silhouettes.has(silhouette)
+		silhouettes[silhouette] = true
+	valid = valid and families.size() == Splash.RECIPES.size()
+	if not valid:
+		push_error("Dive Bar bursts reused paths, missed a silhouette or exceeded the particle budget.")
+	return valid
 
 
 func _next_change_distance(meta: MetaCollectionService) -> int:

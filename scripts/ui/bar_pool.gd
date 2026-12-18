@@ -354,6 +354,21 @@ func _resolve_collision(left: int, right: int) -> void:
 		side_spin[right] += 2.5 * grip
 
 
+func can_reposition_cue() -> bool:
+	return not match_state.enabled and can_shoot()
+
+
+func can_reposition_cue_at(point: Vector2) -> bool:
+	return can_reposition_cue() and _spot_clear(point, 0)
+
+
+func reposition_cue(point: Vector2) -> bool:
+	if not can_reposition_cue_at(point):
+		return false
+	_place_ball(0, point)
+	return true
+
+
 func can_place_cue(point: Vector2) -> bool:
 	return match_state.ball_in_hand and not moving and _sink_count == 0 and _spot_clear(point, 0)
 

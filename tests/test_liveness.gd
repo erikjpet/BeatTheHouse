@@ -686,8 +686,9 @@ func _check_shot_controls(canvas: Control) -> bool:
 		if contact.ball != 1 or not contact.normal.is_equal_approx(Vector2.RIGHT):
 			push_error("The break guide did not identify the apex ball and its outgoing direction.")
 			return false
-		_pool_pointer(view, "press", cue, touch)
-		_pool_pointer(view, "release", cue - Vector2(0.5, 0), touch)
+		var short_draw := view.Art.project(pool.balls[0]) - view._cue_direction() * 24.0
+		_pool_pointer(view, "press", short_draw, touch)
+		_pool_pointer(view, "release", short_draw - Vector2(0.5, 0), touch)
 		if pool.shots != 1 or pool.velocities[0].x <= 0.0:
 			push_error("A short unlocked draw was discarded.")
 			return false
