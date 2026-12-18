@@ -6,6 +6,10 @@ const TUTORIAL_CORNER_STORE_PURCHASE_LESSON_IDS := ["tutorial_buy_store_item", "
 const TUTORIAL_META_HOME_CONTAINER_ANCHOR_ID := "tutorial:meta_home_card_container"
 
 var app: FoundationMain
+var game_coach_refresh_scheduled := false
+var game_coach_refresh_delay_frames := 0
+var game_coach_transition_wait_frames := 0
+var game_coach_refresh_phase := 0
 var deferred_coach_refresh_generation_counter := 0
 var tutorial_action_resume_generation_counter := 0
 var tutorial_guardrail_dialogue_reconcile_active := false
@@ -275,6 +279,55 @@ func sync_coach_world_map_anchor_geometry(sync_talk_dock: bool = true) -> void:
 		sync_talk_dock_coach_avoid_rect()
 
 
+func schedule_game_coach_refresh_after_draw() -> void:
+	if game_coach_refresh_scheduled:
+		return
+	game_coach_refresh_scheduled = true
+	game_coach_refresh_delay_frames = 2
+	game_coach_transition_wait_frames = 0
+	game_coach_refresh_phase = 0
+
+
+func advance_game_coach_refresh_after_draw() -> void:
+	if not game_coach_refresh_scheduled:
+		return
+	if game_coach_refresh_delay_frames > 0:
+		game_coach_refresh_delay_frames -= 1
+		return
+	if app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null:
+		_reset_game_coach_refresh_after_draw()
+		return
+	if game_coach_refresh_phase == 0:
+		var transition_active: bool = app.game_surface_canvas != null and app.game_surface_canvas.surface_transition_animation_active()
+		if not transition_active:
+			refresh_at_boundary()
+			app.talk_queue.refresh_talk_dock()
+		else:
+			game_coach_refresh_phase = 1
+			return
+	elif game_coach_refresh_phase == 1:
+		if app.game_surface_canvas != null \
+				and app.game_surface_canvas.surface_transition_animation_active() \
+				and game_coach_transition_wait_frames < 180:
+			game_coach_transition_wait_frames += 1
+			return
+		game_coach_refresh_phase = 2
+		game_coach_refresh_delay_frames = 1
+		return
+	_reset_game_coach_refresh_after_draw()
+	if app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null:
+		return
+	refresh_at_boundary(true)
+	app.talk_queue.refresh_talk_dock()
+
+
+func _reset_game_coach_refresh_after_draw() -> void:
+	game_coach_refresh_scheduled = false
+	game_coach_refresh_delay_frames = 0
+	game_coach_transition_wait_frames = 0
+	game_coach_refresh_phase = 0
+
+
 func defer_boundary_refresh() -> void:
 	deferred_coach_refresh_generation_counter += 1
 	app.deferred_coach_refresh_active_generation = deferred_coach_refresh_generation_counter
@@ -304,7 +357,7 @@ func refresh_at_boundary(surface_transition_wait_satisfied: bool = false) -> voi
 			and app.current_game != null \
 			and app.game_surface_canvas != null \
 			and app.game_surface_canvas.surface_transition_animation_active():
-		app.surface_refresh.schedule_game_coach_refresh_after_draw()
+		schedule_game_coach_refresh_after_draw()
 		return
 	app.coach_overlay.evaluate_at_boundary(context_snapshot())
 	_reconcile_tutorial_guardrail_dialogue()
