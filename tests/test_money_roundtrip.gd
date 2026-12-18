@@ -1174,11 +1174,26 @@ func _check_interrupted_roulette_confirmation() -> void:
 	_set_table_time(int(flight.resolved_at_msec) + RouletteGame.Dynamics.DROP_MSEC + 300)
 	app.next_game_surface_realtime_refresh_units = 0
 	app._advance_game_surface_realtime_state()
-	await _click("roulette_nudge")
-	var landed: Dictionary = app.game_surface_canvas.state.last_result
+	app._on_game_surface_action("roulette_nudge", 0)
+	var preview: Dictionary = app.game_surface_canvas.state.last_result
+	if not preview.get("nudged", false) or _account() != reserved or not _incomplete():
+		_fail("roulette", "tap failed to redirect the live flight before settlement")
+		return
+	_set_table_time(app.test_time + 100)
+	app._on_game_surface_action("roulette_nudge", 0)
+	app._prepare_foundation_run_save()
+	if not await _restore("roulette", app.run_state.to_dict().duplicate(true), reserved):
+		return
+	var resumed: Dictionary = app.game_surface_canvas.state.last_result
+	if resumed.get("tap_msec") != preview.tap_msec or resumed.winning_number != preview.winning_number:
+		_fail("roulette", "repeated input or Continue changed the tap")
+		return
+	if not await _finish("roulette", {"spin_id": flight.spin_id}):
+		return
+	var landed: Dictionary = app.run_state.current_environment.game_states.roulette.last_result
 	if _incomplete() or not landed.get("nudged", false) or landed.spin_id != flight.spin_id \
 			or int(_account().chips) != int(before.chips) + int(landed.bankroll_delta) or int(landed.suspicion_delta) <= 0 \
-			or int(_account().entries) != int(before.entries) + 1:
+			or int(_account().entries) != int(before.entries) + 1 or landed.winning_number != preview.winning_number:
 		_fail("roulette", "the landing did not settle the original wager with heat: " + _message())
 		return
 	var paid := _account()

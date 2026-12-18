@@ -24,6 +24,8 @@ const C_SOFT := VisualStyleScript.SOFT
 
 const SETTLE_ACTION := "roulette_settle"
 const NUDGE_ACTION := "roulette_nudge"
+# Leave room for the sealed payout during the final coast, after all impacts.
+const SETTLE_LEAD_MSEC := 180
 const ROULETTE_SPIN_CHANNEL := "roulette_spin"
 const ROULETTE_PAYOUT_CHANNEL := "roulette_payout"
 const SPIN_ANIMATION_DURATION_MSEC := Dynamics.SPIN_MSEC
@@ -279,7 +281,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var inside_total := _wager_total_for_family(bets, "inside")
 	var outside_total := _wager_total_for_family(bets, "outside")
 	var wager_currency := GameModule.presentation_currency_for_game(run_state, get_id(), environment)
-	var last_result_source := _last_result_source(table)
+	var last_result_source := _visible_flight(table, session)
 	var last_result := _surface_last_result(last_result_source)
 	var now_msec := _surface_time_msec_for_result(ui_state, last_result_source)
 	var phase_status := _roulette_phase_status_for_result(last_result_source, now_msec)
@@ -491,7 +493,7 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 		return {}
 	var session := _realtime_session_view(table, ui_state, current_surface_state)
 	var bets: Array = _bet_array(session.get("roulette_bets", current_surface_state.get("roulette_bets", [])))
-	var last_result_source := _last_result_source(table)
+	var last_result_source := _visible_flight(table, session)
 	var last_result := _surface_last_result(last_result_source)
 	var now_msec := _surface_time_msec_for_result(ui_state, last_result_source)
 	var phase_status := _roulette_phase_status_for_result(last_result_source, now_msec)
@@ -649,15 +651,17 @@ func wager_activity_incomplete(_run_state: RunState, environment: Dictionary, _u
 
 func _nudge_open(last: Dictionary, now: int) -> bool:
 	var age := now - int(last.get("resolved_at_msec", 0))
-	return _in_flight(last) and age >= Dynamics.DROP_MSEC and age < int(last.get("nudge_until_msec", 0))
+	return _in_flight(last) and not last.get("nudged", false) and age >= Dynamics.DROP_MSEC and age < int(last.get("nudge_until_msec", 0))
 
 
-func _landing_due(last: Dictionary, now: int) -> bool:
+func _landing_due(last: Dictionary, now: int, session: Dictionary) -> bool:
 	var age := now - int(last.resolved_at_msec)
-	return age < 0 or age >= int(last.nudge_until_msec)
+	var duration := int(session.get("landing_duration_msec", _spin_duration(last)))
+	return age < 0 or age >= duration - SETTLE_LEAD_MSEC
 
 
-func _landing_command(session: Dictionary, last: Dictionary, nudged: bool) -> Dictionary:
+func _landing_command(session: Dictionary, last: Dictionary) -> Dictionary:
+	var nudged := session.has("landing_tap_msec")
 	session["landing_spin_id"] = last.spin_id
 	return GameModule.surface_command({
 		"handled": true, "ui_state": session, "direct_resolve": true,
@@ -680,7 +684,7 @@ func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environm
 	var last_result: Dictionary = _last_result_source(table)
 	var now_msec := _surface_time_msec_for_result(ui_state, last_result)
 	if _in_flight(last_result):
-		return _landing_due(last_result, now_msec)
+		return _landing_due(last_result, now_msec, ui_state)
 	var timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next spin", ROULETTE_ROUND_DELAY_MSEC)
 	if _roulette_motion_active(table, now_msec) and not bool(timer.get("due", false)):
 		return false
@@ -703,7 +707,8 @@ func _table_game_host_needs_auto_tick(surface_time_msec: int, _run_state: RunSta
 	if typeof(last_result_value) != TYPE_DICTIONARY or (last_result_value as Dictionary).is_empty():
 		return false
 	if _in_flight(last_result_value):
-		return _landing_due(last_result_value, surface_time_msec)
+		var ledger := _dict_ref(table.get("_blackjack_action_authority", {}))
+		return _landing_due(last_result_value, surface_time_msec, _dict_ref(ledger.get("session", {})))
 	var elapsed_msec := surface_time_msec - int((last_result_value as Dictionary).get("resolved_at_msec", 0))
 	var reveal_end_msec := _spin_duration(last_result_value) + PAYOUT_ANIMATION_DURATION_MSEC + ROULETTE_RESULT_REVEAL_MSEC
 	var timer_started_msec := int(table.get("table_round_timer_started_msec", 0))
@@ -723,7 +728,7 @@ func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, envi
 	var flight := _last_result_source(table)
 	var now_msec := _surface_time_msec_for_result(ui_state, flight)
 	if _in_flight(flight):
-		return _landing_command(session, flight, false) if _landing_due(flight, now_msec) else {"handled": false}
+		return _landing_command(session, flight) if _landing_due(flight, now_msec, session) else {"handled": false}
 	var timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next spin", ROULETTE_ROUND_DELAY_MSEC)
 	if int(table.get("table_round_timer_started_msec", 0)) > now_msec:
 		GameModule.reset_table_round_timer(table, now_msec)
@@ -771,8 +776,9 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 		return _message_command(next_state, str(table.get("barred_reason", "The croupier closes the roulette table to you.")))
 	var flight := _last_result_source(table)
 	if surface_action == NUDGE_ACTION:
-		if _nudge_open(flight, GameModule.deterministic_time_msec(run_state, next_state)):
-			return _landing_command(next_state, flight, true)
+		var now := GameModule.deterministic_time_msec(run_state, next_state)
+		if not next_state.has("landing_tap_msec") and _nudge_open(flight, now):
+			return _tap_command(table, next_state, now - int(flight.resolved_at_msec))
 		return _message_command(next_state, "Nudge once while the ball is dropping.")
 	if _in_flight(flight):
 		return _message_command(next_state, "Your chips are locked until the ball settles.")
@@ -998,17 +1004,53 @@ func _lock_flight(table: Dictionary, spin: Dictionary, bets: Array, session: Dic
 	return result
 
 
+# Record only the input and the new coast deadline in the sealed session.
+# The preview can be rebuilt after Continue. Settlement always simulates the
+# recorded tap independently, never trusting a winner from the display.
+func _visible_flight(table: Dictionary, session: Dictionary) -> Dictionary:
+	var last := _last_result_source(table)
+	if not _in_flight(last) or not session.has("landing_tap_msec"):
+		return last
+	var age := int(session.landing_tap_msec)
+	if playback.redirect.get("spin_id") != last.spin_id or playback.redirect.get("tap_msec") != age:
+		playback.redirect = _apply_nudged_spin(last, table, age)
+	return playback.redirect
+
+
+func _tap_command(table: Dictionary, session: Dictionary, age: int) -> Dictionary:
+	session["landing_tap_msec"] = age
+	var flight := _visible_flight(table, session)
+	if flight.physics.nudge.is_empty() or not bool(flight.physics.capture.seated):
+		session.erase("landing_tap_msec")
+		return _message_command(session, "The tap missed the ball.")
+	session["landing_duration_msec"] = flight.duration_msec
+	var visible := _surface_last_result(flight)
+	return GameModule.surface_command({
+		"handled": true, "ui_state": session, "message": "You tap the bowl.",
+		"surface_state_patch": {
+			"last_result": visible, "nudge_open": false,
+			"surface_action_blocks": _surface_action_blocks(true),
+			"surface_animation_channels": _table_animation_channels(visible, true, false),
+			"spin_trajectory": flight.trajectory, "spin_contacts": _contact_times(flight),
+			"spin_duration_msec": flight.duration_msec, "spin_lock": flight.physics.lock_fraction,
+		},
+	})
+
+
 func _finish_flight(action_id: String, run_state: RunState, environment: Dictionary, rng: RngStream, session: Dictionary) -> Dictionary:
 	var table := _table_state(run_state, environment)
 	var last := _last_result_source(table)
 	var now := GameModule.deterministic_time_msec(run_state, session)
-	var nudged := action_id == NUDGE_ACTION
-	var allowed := _nudge_open(last, now) if nudged else action_id == SETTLE_ACTION and _landing_due(last, now)
-	if not allowed or session.get("landing_spin_id") != last.spin_id:
+	var nudged := session.has("landing_tap_msec")
+	var expected := NUDGE_ACTION if nudged else SETTLE_ACTION
+	if action_id != expected or session.get("landing_spin_id") != last.spin_id or not _landing_due(last, now, session):
 		return _empty_result(action_id, 0, environment, "That landing is not available.")
 	var spin := last
 	if nudged:
-		spin = _apply_nudged_spin(last, table, now - int(last.resolved_at_msec))
+		var age := int(session.landing_tap_msec)
+		if not _nudge_open(last, int(last.resolved_at_msec) + age):
+			return _empty_result(action_id, 0, environment, "The ball is already seated.")
+		spin = _apply_nudged_spin(last, table, age)
 		if spin.physics.nudge.is_empty() or not bool(spin.physics.capture.seated):
 			return _empty_result(action_id, 0, environment, "The tap missed the ball.")
 	return _settle_spin(action_id, run_state, environment, rng, session, table, spin, last.bets, mini(now, int(last.resolved_at_msec)))
@@ -3581,6 +3623,8 @@ func _roulette_session_after_spin(session: Dictionary) -> Dictionary:
 	next["roulette_sit_out"] = true
 	next.erase("roulette_live")
 	next.erase("landing_spin_id")
+	next.erase("landing_tap_msec")
+	next.erase("landing_duration_msec")
 	next.erase("roulette_nudge_ready")
 	for key in ["wheel_nudge", "wheel_nudge_heat", "wheel_nudge_watched"]:
 		next.get("cheats_used", {}).erase(key)
@@ -3859,7 +3903,7 @@ func _focused_patron_index(state: Dictionary, patrons: Array) -> int:
 
 func _table_notice(table: Dictionary, session: Dictionary, last_result: Dictionary, spin_active: bool, payout_active: bool, round_timer: Dictionary = {}) -> String:
 	if spin_active:
-		return "Nudge once as the ball drops. The tap adds heat and can carry it past a win." if _in_flight(last_result) else "No more bets. Watch the wheel."
+		return "Nudge once as the ball drops. The tap adds heat and can carry it past a win." if _in_flight(last_result) and not last_result.get("nudged", false) else "No more bets. Watch the wheel."
 	if payout_active:
 		return "The croupier marks the number and pays the layout."
 	var last_bias_exploitation := _copy_dict(last_result.get("bias_exploitation", {}))
@@ -4313,6 +4357,9 @@ func _apply_nudged_spin(spin: Dictionary, table: Dictionary, age_msec: int) -> D
 	var physics := Dynamics.new().solve(launch, original.profile, sequence.size(), age_msec)
 	var updated := spin.duplicate(false)
 	updated.physics = physics
+	updated["nudged"] = true
+	updated["tap_msec"] = age_msec
+	updated["duration_msec"] = physics.duration_msec
 	updated.trajectory = physics.trajectory
 	physics.erase("trajectory")
 	physics.profile = original.profile

@@ -2,7 +2,7 @@
 
 ## Now
 
-- [ ] Keep roulette at a steady pace, add varied pocket skips and let the player nudge the ball once during landing.
+- [x] Keep roulette at a steady pace, add varied pocket skips and let the player nudge the ball once during landing.
 
 - [x] Draw Dive Bar bottle spray in front of the lower bottle shelf and behind the main counter. Add distinct shatter and prize collection sounds.
 

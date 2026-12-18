@@ -8,6 +8,7 @@ var spin_seconds := Dynamics.SPIN_SECONDS
 var previous_pose := {}
 var spin_id := ""
 var path: Array = []
+var redirect := {}
 var launch_start := 0.0
 var pan := 0.0
 var last_draw := -1.0
@@ -25,6 +26,7 @@ func prepare(state: Dictionary) -> void:
 		path = []
 		return
 	if id != spin_id:
+		redirect = {}
 		spin_id = id
 		spin_seconds = float(state.get("spin_duration_msec", Dynamics.SPIN_MSEC)) * 0.001
 		# Resolving and installing a new spin can take part of the first pan.
