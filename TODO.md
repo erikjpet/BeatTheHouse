@@ -2,7 +2,7 @@
 
 ## Now
 
-- [x] Keep Dive Bar bottle spray behind the counter and add distinct shatter and prize collection sounds.
+- [x] Draw Dive Bar bottle spray in front of the lower bottle shelf and behind the main counter. Add distinct shatter and prize collection sounds.
 
 - [x] Smooth the roulette launch, close-up and return to payout while keeping the enlarged wheel and fixed bets.
 

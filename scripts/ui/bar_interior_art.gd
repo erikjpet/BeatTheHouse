@@ -178,7 +178,9 @@ func layer_numbered_bottles_behind_counter() -> void:
 	_numbered_falls.draw.connect(_draw_numbered_falls)
 	clip.add_child(_numbered_falls)
 	add_child(clip)
-	move_child(clip, moving_art.get_index())
+	# Draw the break over the lower shelf and register. The menu draws the
+	# foreground counter after this room, and the clip masks below its rear lip.
+	move_child(clip, moving_art.get_index() + 1)
 
 
 func redraw_menu_art() -> void:
