@@ -523,8 +523,6 @@ var run_failure_reason: String = FAILURE_NONE
 var run_failure_message: String = ""
 var run_spending_score: int = 0
 var defer_next_bankroll_zero_failure: bool = false
-var _item_effects_by_id: Dictionary = {}
-var _item_effects_loaded: bool = false
 var _item_definitions_by_id: Dictionary = {}
 var _item_definitions_loaded: bool = false
 var _item_effect_total_cache: Dictionary = {}
@@ -554,7 +552,7 @@ const TURN_TRANSACTION_SCALAR_FIELDS := [
 	"run_spending_score", "defer_next_bankroll_zero_failure",
 	"_crew_private_authority_id", "_crew_heist_private_capsule",
 	"_crew_heist_private_fingerprint",
-	"_item_effects_loaded", "_item_definitions_loaded",
+	"_item_definitions_loaded",
 	"_owned_item_lookup_cache_valid", "_turn_transaction_test_failure_stage",
 ]
 const TURN_TRANSACTION_COLLECTION_FIELDS := [
@@ -574,13 +572,13 @@ const TURN_TRANSACTION_COLLECTION_FIELDS := [
 	"scenario_host_transaction_ledger", "crew_match_marks",
 	"crew_contraband_stash", "crew_recruitment_encounters", "crew_play_state", "crew_heist_state",
 	"heat_history", "grand_casino_atm_interest_notifications",
-	"closing_time_state", "home_state", "_item_effects_by_id",
+	"closing_time_state", "home_state",
 	"_item_definitions_by_id", "_item_effect_total_cache", "_item_effect_bundle_cache",
 	"_owned_item_lookup_cache", "_scenario_sequence_definition_cache",
 	"world_sequence_registrations", "_world_sequence_definition_cache",
 ]
 const TURN_TRANSACTION_SHALLOW_CACHE_FIELDS := [
-	"_item_effects_by_id", "_item_definitions_by_id", "_item_effect_total_cache",
+	"_item_definitions_by_id", "_item_effect_total_cache",
 	"_item_effect_bundle_cache", "_owned_item_lookup_cache", "_scenario_sequence_definition_cache",
 ]
 const TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS := [
