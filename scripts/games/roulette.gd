@@ -602,26 +602,24 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 	var motion := _roulette_wheel_motion(surface, surface_state)
 	var progress := float(motion.progress)
 	var spinning: bool = surface_state.get("phase") == "spinning" or surface.surface_animation_active(ROULETTE_SPIN_CHANNEL)
-	var zoom := 0.0
-	if spinning and bool(surface_state.get("reduce_motion", false)):
+	var reduced := bool(surface_state.get("reduce_motion", false))
+	var zoom := playback.focus(progress if spinning else 1.0, _surface_clock(surface), reduced)
+	if spinning and reduced:
 		progress = clampf(float(surface_state.get("spin_elapsed_msec", 0)) / SPIN_ANIMATION_DURATION_MSEC, 0.0, 1.0)
-	elif spinning:
-		zoom = playback.focus(progress)
-	else:
+	if not spinning:
 		playback.previous_pose = motion
 	_draw_roulette_room(surface, surface_state)
 	_draw_roulette_table(surface, surface_state)
 	_draw_round_timer(surface, surface_state)
 	# Stow only the controls the bowl passes over. Bring them back locked
 	# before the payout so that the late-chip target never moves.
-	var stowed := smoothstep(0.0, 0.28, zoom) if spinning else 0.0
+	var stowed := smoothstep(0.0, 0.28, zoom)
 	if stowed < 1.0:
 		_draw_chip_rack(surface, surface_state, not spinning)
-		if spinning:
-			if progress >= Dynamics.DROP_FRACTION:
-				Salon.key(surface, LATE_CHIP_RECT, "LATE CHIP", Salon.ROSE, false, false, false)
+		if spinning and progress >= Dynamics.DROP_FRACTION:
+			Salon.key(surface, LATE_CHIP_RECT, "LATE CHIP", Salon.ROSE, false, false, false)
+		if stowed > 0.0:
 			Salon.rail_finish(surface, 430, stowed)
-	# Keep the wheel shadow under the rail, layout and stacks at full zoom.
 	_draw_roulette_wheel(surface, surface_state, motion, zoom)
 	_draw_table_patrons(surface, surface_state)
 	_draw_croupier_station(surface, surface_state)
@@ -2783,7 +2781,7 @@ func _draw_roulette_wheel(surface, surface_state: Dictionary, motion: Dictionary
 		view = WheelView.new()
 		surface.add_child(view)
 	var progress := float(motion.progress)
-	if zoom > 0.0:
+	if zoom > 0.0 and progress < 1.0:
 		# A short shutter catches a slice of the actual flight, including reversals.
 		motion.shutter = _trajectory_keyframe(_array_ref(surface_state.get("spin_trajectory", [])), progress - 12.0 / SPIN_ANIMATION_DURATION_MSEC)
 	view.present(surface, surface_state, motion, center, zoom)

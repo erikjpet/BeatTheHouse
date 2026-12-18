@@ -19,17 +19,11 @@ var paint := ShaderMaterial.new()
 var layout_key := ""
 
 
-static func _elevation(zoom: float, progress: float) -> float:
-	# Level out for the drop before beginning the pullback.
-	var tilt := zoom * (1.0 - smoothstep(Dynamics.DROP_FRACTION, 0.79, progress))
-	return lerpf(TABLE_ELEVATION, SPIN_ELEVATION, tilt)
-
-
 # Canvas-only replay and headless surface tools can draw the same order and
 # pocket locations without a render target.
 static func draw_profile(s, center: Vector2, motion: Dictionary, sequence: Array, red: Array, zoom: float) -> void:
 	var pitch := TAU / sequence.size()
-	var projection := Vector2(1.0, _elevation(zoom, float(motion.progress))) * lerpf(TABLE_RADIUS, SPIN_RADIUS, zoom) / 115.0
+	var projection := Vector2(1.0, lerpf(TABLE_ELEVATION, SPIN_ELEVATION, zoom)) * lerpf(TABLE_RADIUS, SPIN_RADIUS, zoom) / 115.0
 	for i in range(sequence.size()):
 		var a := float(motion.wheel_angle) + pitch * i
 		var left := Vector2.from_angle(a) * projection
@@ -106,7 +100,7 @@ func present(surface: CanvasItem, state: Dictionary, motion: Dictionary, center:
 	paint.set_shader_parameter("diamond_count", float(profile.diamond_count))
 	paint.set_shader_parameter("diamond_phase", float(profile.diamond_phase))
 	paint.set_shader_parameter("mark", float(motion.mark))
-	paint.set_shader_parameter("elevation", _elevation(zoom, float(motion.progress)))
+	paint.set_shader_parameter("elevation", lerpf(TABLE_ELEVATION, SPIN_ELEVATION, zoom))
 	# Keep the render target fixed to the felt. Panning a nearest-filtered
 	# texture rectangle used to re-snap the whole bowl as its bounds moved.
 	var radius := lerpf(TABLE_RADIUS, SPIN_RADIUS, zoom)

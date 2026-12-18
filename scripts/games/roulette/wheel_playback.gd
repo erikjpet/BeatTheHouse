@@ -9,6 +9,8 @@ var previous_pose := {}
 var spin_id := ""
 var path: Array = []
 var launch_start := 0.0
+var pan := 0.0
+var last_draw := -1.0
 
 
 func prepare(state: Dictionary) -> void:
@@ -77,8 +79,13 @@ func _join_angle(frames: Array, key: String, join: int, direction: float, initia
 		frames[i][key] = start + direction * travel * smoothstep(0.0, 1.0, u) + tangent
 
 
-# Zero speed and acceleration where the camera meets the resting shot and
-# the close-up. The return overlaps the coast, finishing before late bets.
-func focus(progress: float) -> float:
-	var t := clampf(minf((progress - launch_start) / 0.22, (1.0 - progress) / 0.21), 0.0, 1.0)
-	return t * t * t * (10.0 + t * (6.0 * t - 15.0))
+# The table clock can jump ahead while a wager resolves. Bound the camera
+# movement between actual draws, including a late handoff into payout. The
+# ball, contacts, audio and late-chip window stay on the table clock.
+func focus(progress: float, clock: float, reduced: bool) -> float:
+	var delta := clampf(clock - last_draw, 0.0, 0.08) if last_draw >= 0.0 else 0.0
+	last_draw = clock
+	var target := clampf(minf((progress - launch_start) / 0.22, (1.0 - progress) / 0.21), 0.0, 1.0)
+	pan = 0.0 if reduced else move_toward(pan, target, delta)
+	# Zero velocity and acceleration where the pan meets either held shot.
+	return pan * pan * pan * (10.0 + pan * (6.0 * pan - 15.0))
