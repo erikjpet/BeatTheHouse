@@ -971,7 +971,7 @@ func advance_numbers_past_post_travel_actions(travel_minutes: int) -> int:
 	var actions := maxi(1, int(ceil(float(travel_minutes) / float(ACTION_CLOCK_MINUTES))))
 	var rollback_run := to_dict()
 	_advance_global_boundary_start(actions)
-	_advance_global_boundary_after_encounter(actions)
+	_advance_narrative_action_timers(actions)
 	_advance_global_boundary_before_local_cooldown(actions)
 	if not _advance_global_boundary_finish(actions):
 		from_dict(rollback_run)
@@ -4471,7 +4471,7 @@ func advance_environment_turns_with_external_rollback(amount: int = 1) -> Dictio
 	if current_environment.is_empty() or is_terminal():
 		return {"ok": true, "applied": false, "errors": []}
 	_owned_turn_publication_depth += 1
-	var result := _advance_environment_turns_candidate(amount)
+	var result := TurnTransaction.advance_environment_turns_candidate(self, amount)
 	_owned_turn_publication_depth -= 1
 	if _owned_turn_publication_depth == 0 and _owned_turn_publication_pending:
 		_owned_turn_publication_pending = false
@@ -4480,10 +4480,6 @@ func advance_environment_turns_with_external_rollback(amount: int = 1) -> Dictio
 			if not bool(proof.get("ok", false)):
 				return {"ok": false, "applied": false, "errors": proof.get("errors", []), "physical_membership_rejected": true}
 	return result
-
-
-func _advance_environment_turns_candidate(amount: int) -> Dictionary:
-	return TurnTransaction.advance_environment_turns_candidate(self, amount)
 
 
 func capture_runtime_rollback() -> Dictionary:
@@ -4505,7 +4501,8 @@ func detached_world_travel_candidate() -> RunState:
 
 
 func publish_world_travel_candidate(candidate: RunState) -> void:
-	_apply_environment_turn_snapshot(candidate._environment_turn_publish_snapshot(), true, true)
+	var snapshot := TurnTransaction.environment_turn_publish_snapshot(candidate)
+	TurnTransaction.apply_environment_turn_snapshot(self, snapshot, true, true)
 	_room_event_membership_pending_context = candidate._room_event_membership_pending_context
 	_inventory_presentation_revision = candidate._inventory_presentation_revision
 	for key in candidate._inactive_storage_projections:
@@ -4562,10 +4559,6 @@ func publish_host_action_candidate(candidate: RunState) -> bool:
 	return true
 
 
-func _environment_turn_publish_snapshot() -> Dictionary:
-	return TurnTransaction.environment_turn_publish_snapshot(self)
-
-
 func _environment_turn_snapshot() -> Dictionary:
 	return TurnTransaction.environment_turn_snapshot(self)
 
@@ -4604,10 +4597,6 @@ func _advance_global_boundary_start(safe_amount: int) -> void:
 		change_drunk(-alcohol_decay)
 
 
-func _advance_global_boundary_after_encounter(safe_amount: int) -> void:
-	_advance_narrative_action_timers(safe_amount)
-
-
 func _advance_global_boundary_before_local_cooldown(safe_amount: int) -> void:
 	drunk_distortion_suppression_turns = maxi(0, drunk_distortion_suppression_turns - safe_amount)
 
@@ -4621,16 +4610,6 @@ func _advance_global_boundary_finish(safe_amount: int) -> bool:
 			return false
 	CharacterChainModelScript.advance(self, safe_amount)
 	return true
-
-
-func _advance_environment_layer_ambient(total_turns: int) -> void:
-	var lines := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(current_environment.get("layer_ambient_lines", [])))
-	if lines.is_empty():
-		return
-	var interval := maxi(1, int(current_environment.get("layer_ambient_rotate_actions", 1)))
-	var index := posmod(int(floor(float(maxi(0, total_turns)) / float(interval))), lines.size())
-	current_environment["layer_ambient_index"] = index
-	current_environment["layer_ambient_line"] = str(lines[index])
 
 
 func _advance_crew_jobs() -> void:
@@ -4681,37 +4660,6 @@ func active_heat_cooldown_actions() -> int:
 
 func active_heat_cooldown_per_action() -> int:
 	return maxi(0, int(narrative_flags.get(HEAT_COOLDOWN_PER_ACTION_FLAG, 0)))
-
-
-func _advance_heat_cooldown(amount: int) -> void:
-	var remaining_actions := active_heat_cooldown_actions()
-	var per_action := active_heat_cooldown_per_action()
-	if remaining_actions <= 0 or per_action <= 0:
-		narrative_flags.erase(HEAT_COOLDOWN_ACTIONS_FLAG)
-		narrative_flags.erase(HEAT_COOLDOWN_PER_ACTION_FLAG)
-		return
-	var consumed_actions := mini(remaining_actions, maxi(0, amount))
-	if consumed_actions <= 0:
-		return
-	SecurityPressure.decrease_current_suspicion(self, consumed_actions * per_action)
-	remaining_actions -= consumed_actions
-	if remaining_actions > 0:
-		narrative_flags[HEAT_COOLDOWN_ACTIONS_FLAG] = remaining_actions
-	else:
-		narrative_flags.erase(HEAT_COOLDOWN_ACTIONS_FLAG)
-		narrative_flags.erase(HEAT_COOLDOWN_PER_ACTION_FLAG)
-
-
-func _advance_travel_lock(amount: int) -> void:
-	if amount <= 0 or current_environment.is_empty():
-		return
-	var remaining := maxi(0, int(current_environment.get("travel_lock_remaining", 0)))
-	if remaining <= 0:
-		return
-	var next_remaining := maxi(0, remaining - amount)
-	current_environment["travel_lock_remaining"] = next_remaining
-	if next_remaining <= 0:
-		current_environment.erase("travel_lock_source")
 
 
 func resolve_current_police_sweep_encounter() -> Dictionary:
@@ -5045,10 +4993,6 @@ func evaluate_immediate_terminal_state(defer_bankroll_zero: bool = false) -> Dic
 
 func current_suspicion_location_id() -> String:
 	return SecurityPressure.suspicion_location_id_for_environment(self, current_environment)
-
-
-func _activate_current_local_suspicion(preserve_active_level: bool) -> void:
-	SecurityPressure.activate_current_local_suspicion(self, preserve_active_level)
 
 
 static func normalize_heat_history(entries: Array) -> Array:

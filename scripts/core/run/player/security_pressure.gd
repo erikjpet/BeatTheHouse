@@ -430,6 +430,21 @@ static func store_current_local_suspicion(run: RunState) -> void:
 	run.suspicion["local_levels"] = levels
 
 
+static func advance_heat_cooldown(run: RunState, amount: int) -> void:
+	var remaining := run.active_heat_cooldown_actions()
+	var per_action := run.active_heat_cooldown_per_action()
+	if remaining > 0 and per_action > 0:
+		var consumed := mini(remaining, maxi(0, amount))
+		if consumed == 0:
+			return
+		decrease_current_suspicion(run, consumed * per_action)
+		if remaining > consumed:
+			run.narrative_flags[RunState.HEAT_COOLDOWN_ACTIONS_FLAG] = remaining - consumed
+			return
+	run.narrative_flags.erase(RunState.HEAT_COOLDOWN_ACTIONS_FLAG)
+	run.narrative_flags.erase(RunState.HEAT_COOLDOWN_PER_ACTION_FLAG)
+
+
 static func activate_current_local_suspicion(run: RunState, preserve_active_level: bool) -> void:
 	var location_id := run.current_suspicion_location_id()
 	if location_id.is_empty():

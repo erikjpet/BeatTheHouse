@@ -160,7 +160,7 @@ static func install_in_steps(run: RunState, environment_data: Dictionary, debug_
 	run.unlocked_travel = run._unique_strings(
 		JsonCoerceScript._copy_array(next_environment.get("travel_hooks", [])) + JsonCoerceScript._copy_array(next_environment.get("next_archetypes", []))
 	)
-	run._activate_current_local_suspicion(false)
+	SecurityPressure.activate_current_local_suspicion(run, false)
 	SecurityPressure.record_heat_history(run, true)
 	if previous_was_grand_casino and not run._is_grand_casino_environment(run.current_environment):
 		run._clear_grand_casino_clean_cashout_ready()

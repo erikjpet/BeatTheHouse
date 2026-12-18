@@ -47,7 +47,7 @@ static func advance_environment_turns(run: RunState, amount: int = 1, profile_st
 	var candidate := detached_environment_turn_candidate(run)
 	var candidate_create_usec := Time.get_ticks_usec() - profile_stage_started_usec if profile_stages else 0
 	profile_stage_started_usec = Time.get_ticks_usec() if profile_stages else 0
-	var result := candidate._advance_environment_turns_candidate(amount)
+	var result := advance_environment_turns_candidate(candidate, amount)
 	var candidate_advance_usec := Time.get_ticks_usec() - profile_stage_started_usec if profile_stages else 0
 	if not bool(result.get("ok", false)):
 		if profile_stages:
@@ -86,17 +86,17 @@ static func advance_environment_turns_candidate(run: RunState, amount: int) -> D
 	var next_turns := previous_turns + safe_amount
 	run.current_environment["turns"] = next_turns
 	_advance_published_turn_counter(run, previous_turns, next_turns)
-	run._advance_environment_layer_ambient(next_turns)
+	_advance_environment_layer_ambient(run.current_environment, next_turns)
 	if ScenarioEngineScript.advance_environment(run.current_environment, safe_amount):
 		run.current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(run.current_environment)
-	run._advance_travel_lock(safe_amount)
+	_advance_travel_lock(run.current_environment, safe_amount)
 	forced_failure = _environment_turn_test_failure(run, "environment")
 	if not forced_failure.is_empty(): return forced_failure
 	TownGeneration.apply_sweep_generation_context(run, run.current_environment)
 	PoliceEncounter.check_police_sweep_boundary(run)
 	forced_failure = _environment_turn_test_failure(run, "town_sweep")
 	if not forced_failure.is_empty(): return forced_failure
-	run._advance_global_boundary_after_encounter(safe_amount)
+	run._advance_narrative_action_timers(safe_amount)
 	CasinoFloor.advance(run, safe_amount)
 	forced_failure = _environment_turn_test_failure(run, "encounter_and_rooms")
 	if not forced_failure.is_empty(): return forced_failure
@@ -105,7 +105,7 @@ static func advance_environment_turns_candidate(run: RunState, amount: int) -> D
 	var previous_decay_step := int(floor(float(previous_turns) / float(decay_interval)))
 	var next_decay_step := int(floor(float(next_turns) / float(decay_interval)))
 	SecurityPressure.decrease_current_suspicion(run, next_decay_step - previous_decay_step)
-	run._advance_heat_cooldown(safe_amount)
+	SecurityPressure.advance_heat_cooldown(run, safe_amount)
 	if not run._advance_global_boundary_finish(safe_amount):
 		return {"ok": false, "applied": false, "errors": ["crew heist live-table membership reconciliation failed at the action boundary"]}
 	forced_failure = _environment_turn_test_failure(run, "crew_and_world_models")
@@ -164,6 +164,28 @@ static func _advance_published_turn_counter(run: RunState, previous: int, next: 
 		run._room_presentation_publication = advanced
 
 
+static func _advance_environment_layer_ambient(environment: Dictionary, total_turns: int) -> void:
+	var lines := JsonCoerceScript._string_array(environment.get("layer_ambient_lines"))
+	if lines.is_empty():
+		return
+	var interval := maxi(1, int(environment.get("layer_ambient_rotate_actions", 1)))
+	var index := posmod(int(floor(float(maxi(0, total_turns)) / float(interval))), lines.size())
+	environment["layer_ambient_index"] = index
+	environment["layer_ambient_line"] = str(lines[index])
+
+
+static func _advance_travel_lock(environment: Dictionary, amount: int) -> void:
+	if amount <= 0 or environment.is_empty():
+		return
+	var remaining := maxi(0, int(environment.get("travel_lock_remaining", 0)))
+	if remaining <= 0:
+		return
+	var next_remaining := maxi(0, remaining - amount)
+	environment["travel_lock_remaining"] = next_remaining
+	if next_remaining <= 0:
+		environment.erase("travel_lock_source")
+
+
 static func _environment_turn_test_failure(run: RunState, stage: String) -> Dictionary:
 	if OS.is_debug_build() and run._turn_transaction_test_failure_stage == stage:
 		return {
@@ -182,7 +204,7 @@ static func detached_environment_turn_candidate(run: RunState) -> RunState:
 	candidate._crew_job_host_capability = run._crew_job_host_capability
 	candidate._crew_recruitment_host_capability = run._crew_recruitment_host_capability
 	candidate._crew_heist_host_capability = run._crew_heist_host_capability
-	candidate._apply_environment_turn_snapshot(environment_turn_snapshot(run), false)
+	apply_environment_turn_snapshot(candidate, environment_turn_snapshot(run), false)
 	return candidate
 
 
@@ -266,7 +288,7 @@ static func detached_host_action_candidate(run: RunState, mutable_game_state_key
 	candidate.current_environment["economic_profile"] = SaveNormalization.normalize_economic_profile(
 		JsonCoerceScript._copy_dict(candidate.current_environment.get("economic_profile", {}))
 	)
-	candidate._activate_current_local_suspicion(true)
+	SecurityPressure.activate_current_local_suspicion(candidate, true)
 	return candidate
 
 
@@ -284,7 +306,7 @@ static func shallow_turn_candidate(run: RunState) -> RunState:
 
 
 static func publish_environment_turn_candidate(run: RunState, candidate: RunState) -> void:
-	var publish_snapshot := candidate._environment_turn_publish_snapshot()
+	var publish_snapshot := environment_turn_publish_snapshot(candidate)
 	apply_environment_turn_snapshot(run, publish_snapshot, true)
 
 

@@ -426,7 +426,7 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	run.run_spending_score = maxi(0, int(data.get("run_spending_score", 0)))
 	var pending_paid_game := run.has_pending_paid_game_resolution()
 	run._refresh_economy(pending_paid_game)
-	run._activate_current_local_suspicion(true)
+	SecurityPressure.activate_current_local_suspicion(run, true)
 	CasinoRewards.initialize_objective_runtime(run)
 	run._initialize_grand_casino_staffing()
 	CasinoFloor.initialize(run)
