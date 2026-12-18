@@ -1,5 +1,6 @@
 class_name FoundationMain
 extends Control
+## Owns scene lifetime, frame scheduling and entry points used by signals and other screens.
 
 const Autosaves := preload("res://scripts/ui/foundation/autosaves.gd")
 const CabinetEntry := preload("res://scripts/ui/foundation/cabinet_entry.gd")
@@ -704,6 +705,7 @@ var run_layout_dirty := true
 var run_layout_last_screen_size := Vector2(-1.0, -1.0)
 var accessibility_tree_transform_active := false
 
+# Each controller belongs to one scene. Coroutines and worker entry points stay here.
 var autosaves: Autosaves = Autosaves.new(self)
 var cabinet_entry: CabinetEntry = CabinetEntry.new(self)
 var city_travel: CityTravel = CityTravel.new(self)
@@ -4335,6 +4337,7 @@ func close_career_stats_screen() -> void:
 	meta_items.close_career_stats_screen()
 
 
+# Home TV and the development launcher share practice.
 func _crt_practice_active() -> bool:
 	return not crt_practice_origin.is_empty()
 
@@ -4342,9 +4345,6 @@ func _crt_practice_active() -> bool:
 func open_game_test_menu() -> void:
 	if show_game_library_launcher:
 		practice.open_crt_practice()
-
-
-# Both the Home TV and the development launcher can enter or resume practice.
 
 
 func close_game_test_menu() -> void:
