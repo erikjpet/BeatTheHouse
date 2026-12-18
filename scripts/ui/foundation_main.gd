@@ -1630,10 +1630,6 @@ func resolve_event_choice(event_id: String, choice_id: String, lifecycle_rollbac
 	return events.resolve_event_choice(event_id, choice_id, lifecycle_rollback)
 
 
-func _crew_delivery_event_module(event_definition: Dictionary) -> EventModule:
-	return events.crew_delivery_event_module(event_definition)
-
-
 func _on_talk_dock_choice_requested(event_id: String, choice_id: String) -> void:
 	events.on_talk_dock_choice_requested(event_id, choice_id)
 
@@ -1692,10 +1688,6 @@ func _apply_post_action_environment_interrupt(source: String, forced_travel_just
 
 func _triggered_entry_overrides(event_definition: Dictionary, speaker_override: Dictionary = {}) -> Dictionary:
 	return talk_queue.triggered_entry_overrides(event_definition, speaker_override)
-
-
-func _normalized_talk_speaker(speaker: Dictionary) -> Dictionary:
-	return talk_queue.normalized_talk_speaker(speaker)
 
 
 func _resolve_character_speaker(speaker: Dictionary, encounter_id: String, fallback_line_key: String = "") -> Dictionary:
@@ -3037,10 +3029,6 @@ func music_fx_state_snapshot() -> Dictionary:
 	return game_audio.music_fx_state_snapshot()
 
 
-func _sync_surface_feature_music_state(surface_state: Dictionary) -> void:
-	game_audio.sync_surface_feature_music_state(surface_state)
-
-
 func _is_game_focus_mode() -> bool:
 	return current_game != null
 
@@ -3185,10 +3173,6 @@ func _closing_time_blocks_environment_actions() -> bool:
 	return input_policy.closing_time_state_matches_current_environment() and not events.current_wager_activity_incomplete()
 
 
-func _closing_time_disabled_reason() -> String:
-	return input_policy.closing_time_disabled_reason()
-
-
 func current_overlay_state_snapshot(include_diagnostics: bool = true) -> Dictionary:
 	return input_policy.current_overlay_state_snapshot(include_diagnostics)
 
@@ -3321,10 +3305,6 @@ func activate_interactable_object(object_id: String, from_room_input: bool = fal
 	return room_interaction.activate_interactable_object(object_id, from_room_input)
 
 
-func _character_offer_route_preview(offer: Dictionary) -> Dictionary:
-	return offers.character_offer_route_preview(offer)
-
-
 func _review_character_offer(offer_id: String) -> bool:
 	return offers.review_character_offer(offer_id)
 
@@ -3434,20 +3414,8 @@ func _home_interactable_objects() -> Array:
 	return EnvironmentInteractionControllerScript.home_interactable_objects(self)
 
 
-func _hook_interactable_objects(object_type: String, options: Array) -> Array:
-	return EnvironmentInteractionControllerScript.hook_interactable_objects(self, object_type, options)
-
-
 func _interactable_object(object_id: String) -> Dictionary:
 	return EnvironmentInteractionControllerScript.interactable_object(self, object_id)
-
-
-func _parent_home_return_interactable_object() -> Dictionary:
-	return EnvironmentInteractionControllerScript.parent_home_return_interactable_object(self)
-
-
-func _travel_leave_interactable_object() -> Dictionary:
-	return EnvironmentInteractionControllerScript.travel_leave_interactable_object(self)
 
 
 func _travel_leave_preview_lines(travel_choices: Array, direct_room_exit: Dictionary) -> Array:
@@ -3456,18 +3424,6 @@ func _travel_leave_preview_lines(travel_choices: Array, direct_room_exit: Dictio
 
 func _local_parent_home_door_travel_choice(target_id: String) -> Dictionary:
 	return EnvironmentInteractionControllerScript.local_parent_home_door_travel_choice(self, target_id)
-
-
-func _local_parent_home_door_kind(target_id: String) -> String:
-	return EnvironmentInteractionControllerScript.local_parent_home_door_kind(self, target_id)
-
-
-func _current_environment_archetype_id() -> String:
-	return EnvironmentInteractionControllerScript.current_environment_archetype_id(self)
-
-
-func _parent_home_node_id() -> String:
-	return EnvironmentInteractionControllerScript.parent_home_node_id(self)
 
 
 func _parent_home_parent_target_id() -> String:
@@ -3488,10 +3444,6 @@ func _environment_game_object_state(game_id: String) -> Dictionary:
 		return {}
 	var state := game.environment_object_state(run_state, run_state.current_environment)
 	return state.duplicate(true) if typeof(state) == TYPE_DICTIONARY else {}
-
-
-func _environment_game_fixture_object_states(game_id: String) -> Dictionary:
-	return room_catalog.environment_game_fixture_object_states(game_id)
 
 
 func _make_interactable_object(source: Dictionary) -> Dictionary:
@@ -3583,10 +3535,6 @@ func _focused_talk_speaker_snapshot() -> Dictionary:
 	return FoundationActionViewModelScript.focused_talk_speaker_snapshot(self)
 
 
-func _current_game_result_snapshot(read_only_render_result: bool = false) -> Dictionary:
-	return FoundationActionViewModelScript.current_game_result_snapshot(self, read_only_render_result)
-
-
 func _current_game_embeds_result_feedback() -> bool:
 	return FoundationActionViewModelScript.current_game_embeds_result_feedback(self)
 
@@ -3597,10 +3545,6 @@ func _store_current_game_surface_ui_state(ui_state: Dictionary, deep_copy: bool 
 
 func _preserved_game_surface_preference_state(ui_state: Dictionary) -> Dictionary:
 	return FoundationActionViewModelScript.preserved_game_surface_preference_state(self, ui_state)
-
-
-func _surface_renderer_for_game_definition(definition: Dictionary) -> String:
-	return FoundationActionViewModelScript.surface_renderer_for_game_definition(self, definition)
 
 
 func _surface_life_for_renderer(renderer: String) -> String:
@@ -3787,10 +3731,6 @@ func _on_developer_placement_refresh_requested() -> void:
 
 func _resume_after_completed_tutorial_action(lesson_id: String, expected_generation: int) -> void:
 	coach_guidance.resume_after_completed_tutorial_action(lesson_id, expected_generation)
-
-
-func _drunk_effect_mode() -> String:
-	return ui_style.drunk_effect_mode()
 
 
 func _reduce_motion_enabled() -> bool:
@@ -4138,18 +4078,6 @@ func _game_test_stake_ceiling() -> int:
 	return maxi(1, int(game_test_stake_ceiling_input.value) if game_test_stake_ceiling_input != null else 200)
 
 
-func _game_test_security_strictness() -> String:
-	return practice.game_test_security_strictness()
-
-
-func _game_test_generation_overrides() -> Dictionary:
-	return practice.game_test_generation_overrides()
-
-
-func _deep_merge_dict(target: Dictionary, overrides: Dictionary) -> void:
-	practice.deep_merge_dict(target, overrides)
-
-
 func _implemented_game_ids() -> Array:
 	return GameModuleRegistry.implemented_game_ids(library)
 
@@ -4203,14 +4131,6 @@ func _current_game_description() -> String:
 	return FoundationActionViewModelScript.current_game_description(self)
 
 
-func _cheat_action_risk_cue(actions: Variant) -> String:
-	return FoundationActionViewModelScript.cheat_action_risk_cue(self, actions)
-
-
-func _selected_action_summary() -> String:
-	return FoundationActionViewModelScript.selected_action_summary(self)
-
-
 func _current_selected_stake(action_view: Dictionary = {}) -> int:
 	var range := _stake_range(action_view)
 	return _selected_stake_for_range(range)
@@ -4248,10 +4168,6 @@ func _available_game_action(action_id: String, action_kind: String) -> Dictionar
 
 func _action_label(action: Dictionary) -> String:
 	return FoundationActionViewModelScript.action_label(self, action)
-
-
-func _game_action_choice_summary(action: Dictionary, action_kind: String = "") -> String:
-	return FoundationActionViewModelScript.game_action_choice_summary(self, action, action_kind)
 
 
 func _clear_room_selections() -> void:
@@ -4329,10 +4245,6 @@ func _event_choice_requires_confirmation(choice_data: Dictionary) -> bool:
 	return FoundationActionViewModelScript.event_choice_requires_confirmation(self, choice_data)
 
 
-func _signed_int_text(value: int) -> String:
-	return FoundationActionViewModelScript.signed_int_text(self, value)
-
-
 func _on_run_inventory_screen_item_selected(item_id: String, source: String) -> void:
 	selected_run_inventory_item_id = item_id.strip_edges()
 	selected_run_inventory_item_source = source.strip_edges()
@@ -4371,14 +4283,6 @@ func _hide_run_journal_popup() -> void:
 	inventory_ui.hide_run_journal_popup()
 
 
-func _held_container_item_options() -> Array:
-	return inventory_ui.held_container_item_options()
-
-
-func _home_container_contents_summary(container: Dictionary) -> String:
-	return inventory_ui.home_container_contents_summary(container)
-
-
 func _refresh_active_item_slot() -> void:
 	inventory_ui.refresh_active_item_slot()
 
@@ -4386,10 +4290,6 @@ func _refresh_active_item_slot() -> void:
 func _shopkeeper_available() -> bool:
 	_refresh_run_action_service()
 	return run_action_service.shopkeeper_available()
-
-
-func _shopkeeper_should_draw() -> bool:
-	return inventory_ui.shopkeeper_should_draw()
 
 
 func _object_fixture_declared(object_id: String) -> bool:
@@ -4486,10 +4386,6 @@ func _on_world_map_holder_gui_input(event: InputEvent) -> void:
 	city_travel.on_world_map_holder_gui_input(event)
 
 
-func _world_map_travel_method_kind(choice: Dictionary) -> String:
-	return city_travel.world_map_travel_method_kind(choice)
-
-
 func _meta_travel_target_ids() -> Array:
 	meta_items.ensure_meta_session_controller()
 	return meta_session_controller.travel_target_ids(meta_session_location_id)
@@ -4508,14 +4404,6 @@ func _meta_world_map_snapshot() -> Dictionary:
 func _meta_archetype_id_for_location(node_id: String) -> String:
 	meta_items.ensure_meta_session_controller()
 	return meta_session_controller.archetype_id_for_location(node_id)
-
-
-func _enriched_world_map_snapshot(snapshot: Dictionary) -> Dictionary:
-	return FoundationTravelViewModelScript.enriched_world_map_snapshot(self, snapshot)
-
-
-func _world_map_node_should_render(node: Dictionary, is_current: bool, is_available_target: bool) -> bool:
-	return FoundationTravelViewModelScript.world_map_node_should_render(self, node, is_current, is_available_target)
 
 
 func _world_route_for_target(target_id: String) -> Dictionary:
@@ -4550,20 +4438,12 @@ func _travel_clock_minutes_for_route(route: Dictionary, force_walk: bool = false
 	return FoundationTravelViewModelScript.travel_clock_minutes_for_route(self, route, force_walk)
 
 
-func _arrival_minute_for_route(route: Dictionary, force_walk: bool = false) -> int:
-	return FoundationTravelViewModelScript.arrival_minute_for_route(self, route, force_walk)
-
-
 func _environment_archetype(archetype_id: String) -> Dictionary:
 	return FoundationTravelViewModelScript.environment_archetype(self, archetype_id)
 
 
 func _travel_label_from_archetype(archetype: Dictionary, fallback_id: String) -> String:
 	return FoundationTravelViewModelScript.travel_label_from_archetype(self, archetype, fallback_id)
-
-
-func _travel_full_preview_enabled() -> bool:
-	return FoundationTravelViewModelScript.travel_full_preview_enabled(self)
 
 
 func _travel_full_preview_enabled_for(target_id: String) -> bool:
@@ -4576,10 +4456,6 @@ func _travel_preview_summary(choice: Dictionary) -> String:
 
 func _travel_risk_summary(choice: Dictionary) -> String:
 	return FoundationTravelViewModelScript.travel_risk_summary(self, choice)
-
-
-func _closing_time_walk_fallback_target_id() -> String:
-	return FoundationTravelViewModelScript.closing_time_walk_fallback_target_id(self)
 
 
 func _clear_selected_travel() -> void:
