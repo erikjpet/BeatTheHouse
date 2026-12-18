@@ -759,24 +759,7 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 	app.generator = candidate_generator
 	app.dev_game_test_mode = true
 	app.dev_environment_test_mode = true
-	app.status_hud.bind_run_state_presentation_signals()
-	app.surface_clock.reset_game_surface_runtime_state()
-	app.surface_clock.clear_active_game_binding()
-	app.current_game = null
-	app.last_game_result = {}
-	app.last_environment_runtime_result = {}
-	app.last_item_result = {}
-	app.last_hook_result = {}
-	app.immediate_environment_acknowledgement = ""
-	app.selected_action_category = FoundationMain.ACTION_CATEGORY_GAMES
-	app.popup_choices.hide_event_choice_popup()
-	app.inventory_ui.hide_run_inventory_popup()
-	app.inventory_ui.hide_run_journal_popup()
-	app.status_hud.hide_run_menu()
-	app._hide_travel_transition()
-	app.travel_transition.cancel_travel_presentation()
-	app._clear_room_selections()
-	app.room_catalog.clear_interaction_focus()
+	app.practice.activate_practice_environment()
 	if app.environment_test_menu != null:
 		app.environment_test_menu.visible = false
 		if app.modal_focus_scope != null:

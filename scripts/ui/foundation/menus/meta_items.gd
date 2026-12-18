@@ -264,13 +264,10 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 	app.city_travel.hide_world_map_overlay()
 	app._hide_travel_transition()
 	app.travel_transition.cancel_travel_presentation()
-	app.surface_clock.reset_game_surface_runtime_state()
-	app.surface_clock.clear_active_game_binding()
-	app.current_game = null
+	app.surface_clock.release_game_surface()
 	app.last_game_result = {}
 	app.last_item_result = {}
 	app.last_hook_result = {}
-	app.game_surface_ui_state = {}
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_TRAVEL if clean_location == pawn_location else FoundationMain.ACTION_CATEGORY_ITEMS
 	app._set_current_screen(FoundationMain.SCREEN_ENVIRONMENT)
 	app.close_content_group_config()
@@ -304,9 +301,7 @@ func exit_meta_session() -> void:
 	app._hide_travel_transition()
 	app.travel_transition.cancel_travel_presentation()
 	app.report_view.finish_conclusion_animation()
-	app.surface_clock.reset_game_surface_runtime_state()
-	app.surface_clock.clear_active_game_binding()
-	app.current_game = null
+	app.surface_clock.release_game_surface()
 	app.run_state = null
 	app.coach_guidance.clear_run_guidance_for_start_screen()
 	app.meta_session_active = false

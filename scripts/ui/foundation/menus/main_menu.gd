@@ -376,10 +376,7 @@ func _return_to_main_menu_after_save() -> bool:
 	app.game_audio.clear_run_audio_caches()
 	app.run_ending.clear_pending_all_in_result()
 	app.report_view.finish_conclusion_animation()
-	app.surface_clock.reset_game_surface_runtime_state()
-	app.surface_clock.clear_active_game_binding()
-	app.current_game = null
-	app.game_surface_ui_state = {}
+	app.surface_clock.release_game_surface()
 	app.last_environment_runtime_result = {}
 	app.run_item_icon_texture_cache.clear()
 	app.run_state = null

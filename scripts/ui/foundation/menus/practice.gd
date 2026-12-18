@@ -313,25 +313,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 		return_to_crt_selector()
 		if app.game_test_status_label != null: app.game_test_status_label.text = install_error
 		return {"ok": false, "errors": [install_error]}
-	app.status_hud.bind_run_state_presentation_signals()
-	app._hide_travel_transition()
-	app.travel_transition.cancel_travel_presentation()
-	app.surface_clock.reset_game_surface_runtime_state()
-	app.surface_clock.clear_active_game_binding()
-	app._refresh_run_action_service()
-	app.current_game = null
-	app.last_game_result = {}
-	app.last_environment_runtime_result = {}
-	app.last_item_result = {}
-	app.last_hook_result = {}
-	app.selected_action_category = FoundationMain.ACTION_CATEGORY_GAMES
-	app.popup_choices.hide_event_choice_popup()
-	app.inventory_ui.hide_run_inventory_popup()
-	app.inventory_ui.hide_run_journal_popup()
-	app._hide_travel_transition()
-	app.travel_transition.cancel_travel_presentation()
-	app._clear_room_selections()
-	app.room_catalog.clear_interaction_focus()
+	activate_practice_environment()
 	if app.game_test_menu != null:
 		app.game_test_menu.visible = false
 	app.main_menu.set_title_controls_visible(true)
@@ -344,6 +326,35 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 		return_to_crt_selector()
 		return {"ok": false, "errors": ["Could not enter the test game."]}
 	return {"ok": true, "errors": [], "environment": app.run_state.current_environment.duplicate(true)}
+
+
+func activate_practice_environment() -> void:
+	var workshop := app.dev_environment_test_mode
+	app.status_hud.bind_run_state_presentation_signals()
+	if not workshop:
+		app._hide_travel_transition()
+		app.travel_transition.cancel_travel_presentation()
+	app.surface_clock.reset_game_surface_runtime_state()
+	app.surface_clock.clear_active_game_binding()
+	if not workshop:
+		app._refresh_run_action_service()
+	app.current_game = null
+	app.last_game_result = {}
+	app.last_environment_runtime_result = {}
+	app.last_item_result = {}
+	app.last_hook_result = {}
+	if workshop:
+		app.immediate_environment_acknowledgement = ""
+	app.selected_action_category = FoundationMain.ACTION_CATEGORY_GAMES
+	app.popup_choices.hide_event_choice_popup()
+	app.inventory_ui.hide_run_inventory_popup()
+	app.inventory_ui.hide_run_journal_popup()
+	if workshop:
+		app.status_hud.hide_run_menu()
+	app._hide_travel_transition()
+	app.travel_transition.cancel_travel_presentation()
+	app._clear_room_selections()
+	app.room_catalog.clear_interaction_focus()
 
 
 func game_test_security_strictness() -> String:
