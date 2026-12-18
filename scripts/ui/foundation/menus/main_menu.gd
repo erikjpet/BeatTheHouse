@@ -3,6 +3,7 @@ extends RefCounted
 const GENERATED_RUN_START_ATTEMPTS := 8
 
 var app: FoundationMain
+var _pending_new_run_start := Callable()
 var main_menu_seed_counter: int = 0
 var generated_menu_seed_text := ""
 
@@ -52,49 +53,77 @@ func on_start_pressed(player_request: bool = false) -> bool:
 	return request_new_run_start(app.run_start.begin_foundation_run.bind(seed_text, config, true, player_request))
 
 
-func open_first_lesson_choice() -> bool:
-	if app.first_lesson_choice == null:
-		return false
-	if app.first_lesson_choice.visible:
-		return true
-	var dialog := app.first_lesson_choice
+func _show_confirmation(dialog: ConfirmationDialog) -> void:
 	dialog.popup_centered(FoundationMain.CONFIRMATION_DIALOG_SIZE)
-	var controls: Array = [dialog.get_cancel_button(), dialog.get_ok_button(), app.first_lesson_skip_button]
+	var cancel := dialog.get_cancel_button()
 	if app.modal_focus_scope != null:
-		app.modal_focus_scope.call("push_scope", dialog.get_cancel_button().get_parent(), dialog.get_cancel_button(), null, controls)
-	dialog.get_cancel_button().grab_focus()
-	return true
+		var controls: Array = [cancel, dialog.get_ok_button()]
+		if dialog == app.first_lesson_choice:
+			controls.append(app.first_lesson_skip_button)
+		app.modal_focus_scope.call("push_scope", cancel.get_parent(), cancel, null, controls)
+	cancel.grab_focus()
 
 
-func on_first_lesson_choice_input(event: InputEvent) -> void:
-	if app.first_lesson_choice == null or not app.first_lesson_choice.visible:
+func _close_confirmation(dialog: ConfirmationDialog) -> void:
+	if dialog == null:
+		return
+	if app.modal_focus_scope != null:
+		app.modal_focus_scope.call("pop_scope", dialog.get_cancel_button().get_parent())
+		var previous_root: Control = app.modal_focus_scope.call("active_root")
+		if previous_root != null:
+			app.modal_focus_scope.call("push_scope", previous_root)
+	dialog.hide()
+
+
+func on_start_confirmation_input(event: InputEvent, dialog: ConfirmationDialog) -> void:
+	if dialog == null or not dialog.visible:
 		return
 	if event is InputEventKey and (event as InputEventKey).keycode == KEY_TAB:
 		return
 	if app.modal_focus_scope != null and bool(app.modal_focus_scope.call("handle_input", event)):
-		app.first_lesson_choice.set_input_as_handled()
-	elif event.is_action_pressed("ui_cancel"):
-		app.first_lesson_choice.set_input_as_handled()
-		app._cancel_first_lesson_choice()
-	elif event.is_action_pressed("ui_accept"):
-		app.first_lesson_choice.set_input_as_handled()
-		if app.first_lesson_choice.get_ok_button().has_focus():
-			app._confirm_first_lesson_start()
-		elif app.first_lesson_skip_button != null and app.first_lesson_skip_button.has_focus():
-			confirm_first_lesson_skip()
+		dialog.set_input_as_handled()
+		return
+	var cancel := event.is_action_pressed("ui_cancel")
+	if not cancel and not event.is_action_pressed("ui_accept"):
+		return
+	dialog.set_input_as_handled()
+	var accept := not cancel and dialog.get_ok_button().has_focus()
+	if dialog == app.new_run_confirmation:
+		if accept:
+			confirm_new_run_start()
 		else:
-			app._cancel_first_lesson_choice()
+			close_new_run_confirmation()
+	elif accept:
+		confirm_first_lesson_start()
+	elif not cancel and app.first_lesson_skip_button != null and app.first_lesson_skip_button.has_focus():
+		confirm_first_lesson_skip()
+	else:
+		close_first_lesson_choice()
+
+
+func open_first_lesson_choice() -> bool:
+	if app.first_lesson_choice == null:
+		return false
+	if not app.first_lesson_choice.visible:
+		_show_confirmation(app.first_lesson_choice)
+	return true
 
 
 func close_first_lesson_choice() -> void:
+	if app.first_lesson_choice != null and app.first_lesson_choice.visible:
+		_close_confirmation(app.first_lesson_choice)
+
+
+func confirm_first_lesson_start() -> void:
 	if app.first_lesson_choice == null or not app.first_lesson_choice.visible:
 		return
-	if app.modal_focus_scope != null:
-		app.modal_focus_scope.call("pop_scope", app.first_lesson_choice.get_cancel_button().get_parent())
-		var previous_root: Control = app.modal_focus_scope.call("active_root")
-		if previous_root != null:
-			app.modal_focus_scope.call("push_scope", previous_root)
-	app.first_lesson_choice.hide()
+	close_first_lesson_choice()
+	start_tutorial_run(true)
+
+
+func on_first_lesson_custom_action(action: StringName) -> void:
+	if action == &"skip_tutorial":
+		confirm_first_lesson_skip()
 
 
 func confirm_first_lesson_skip() -> void:
@@ -117,43 +146,21 @@ func request_new_run_start(action: Callable, replace_live_run: bool = false) -> 
 		return false
 	if app.new_run_confirmation.visible:
 		return true
-	app._pending_new_run_start = action
-	var dialog := app.new_run_confirmation
-	dialog.popup_centered(FoundationMain.CONFIRMATION_DIALOG_SIZE)
-	var controls: Array = [dialog.get_cancel_button(), dialog.get_ok_button()]
-	if app.modal_focus_scope != null:
-		app.modal_focus_scope.call("push_scope", dialog.get_cancel_button().get_parent(), dialog.get_cancel_button(), null, controls)
-	dialog.get_cancel_button().grab_focus()
+	_pending_new_run_start = action
+	_show_confirmation(app.new_run_confirmation)
 	return true
 
 
-func on_new_run_confirmation_input(event: InputEvent) -> void:
-	if app.new_run_confirmation == null or not app.new_run_confirmation.visible:
-		return
-	if event is InputEventKey and (event as InputEventKey).keycode == KEY_TAB:
-		return
-	if app.modal_focus_scope != null and bool(app.modal_focus_scope.call("handle_input", event)):
-		app.new_run_confirmation.set_input_as_handled()
-	elif event.is_action_pressed("ui_cancel"):
-		app.new_run_confirmation.set_input_as_handled()
-		app._cancel_new_run_start()
-	elif event.is_action_pressed("ui_accept"):
-		app.new_run_confirmation.set_input_as_handled()
-		if app.new_run_confirmation.get_ok_button().has_focus():
-			app._confirm_new_run_start()
-		else:
-			app._cancel_new_run_start()
-
-
 func close_new_run_confirmation() -> void:
-	if app.new_run_confirmation != null:
-		if app.modal_focus_scope != null:
-			app.modal_focus_scope.call("pop_scope", app.new_run_confirmation.get_cancel_button().get_parent())
-			var previous_root: Control = app.modal_focus_scope.call("active_root")
-			if previous_root != null:
-				app.modal_focus_scope.call("push_scope", previous_root)
-		app.new_run_confirmation.hide()
-	app._pending_new_run_start = Callable()
+	_close_confirmation(app.new_run_confirmation)
+	_pending_new_run_start = Callable()
+
+
+func confirm_new_run_start() -> void:
+	var action := _pending_new_run_start
+	close_new_run_confirmation()
+	if action.is_valid():
+		action.call()
 
 
 func request_delete_saved_run() -> void:
@@ -230,10 +237,7 @@ func confirm_skip_tutorial() -> void:
 func start_generated_foundation_run_confirmed(player_request: bool = false, attempt: int = 0) -> bool:
 	if attempt >= GENERATED_RUN_START_ATTEMPTS or not app.script_loader.ensure_run_ui_built():
 		return false
-	var seed_text := generate_menu_seed_text()
-	generated_menu_seed_text = seed_text
-	if app.seed_input != null:
-		app.seed_input.text = seed_text
+	var seed_text := _choose_menu_seed()
 	return app.run_start.begin_foundation_run(seed_text, app.run_configuration.new_run_challenge_for_seed(seed_text), true, player_request, _complete_generated_run_start.bind(player_request, attempt))
 
 
@@ -245,11 +249,7 @@ func start_meta_quick_run_confirmed() -> bool:
 	if not app.script_loader.ensure_run_ui_built():
 		return false
 	for _attempt in range(GENERATED_RUN_START_ATTEMPTS):
-		var seed_text := generate_menu_seed_text()
-		generated_menu_seed_text = seed_text
-		if app.seed_input != null:
-			app.seed_input.text = seed_text
-		if app.start_foundation_run(seed_text):
+		if app.start_foundation_run(_choose_menu_seed()):
 			return true
 	return false
 
@@ -456,10 +456,7 @@ func set_title_controls_visible(enabled: bool) -> void:
 
 
 func restore_after_overlay() -> void:
-	if app.start_menu_intro != null:
-		app.start_menu_intro.visible = true
-	if app.start_menu_controls != null:
-		app.start_menu_controls.visible = true
+	set_title_controls_visible(true)
 	refresh_start_screen()
 
 
@@ -470,10 +467,7 @@ func restore_main_menu_surface_visibility() -> void:
 		app.main_menu_panel.visible = true
 	if app.start_menu_stack != null:
 		app.start_menu_stack.visible = true
-	if app.start_menu_intro != null:
-		app.start_menu_intro.visible = true
-	if app.start_menu_controls != null:
-		app.start_menu_controls.visible = true
+	set_title_controls_visible(true)
 	if app.main_menu_background != null:
 		app.main_menu_background.reset_room_focus()
 	sync_main_menu_actions()
@@ -543,11 +537,7 @@ func _show_leave_without_saving_confirmation(action: String) -> void:
 		var saved_at := FileAccess.get_modified_time(path) if not path.is_empty() else 0
 		if saved_at > 0:
 			dialog.dialog_text += "\nLast successful save: %s UTC." % Time.get_datetime_string_from_unix_time(saved_at).replace("T", " ")
-	dialog.popup_centered(FoundationMain.CONFIRMATION_DIALOG_SIZE)
-	var controls: Array = [dialog.get_cancel_button(), dialog.get_ok_button()]
-	if app.modal_focus_scope != null:
-		app.modal_focus_scope.call("push_scope", dialog.get_cancel_button().get_parent(), dialog.get_cancel_button(), null, controls)
-	dialog.get_cancel_button().grab_focus()
+	_show_confirmation(dialog)
 
 
 func on_leave_without_saving_input(event: InputEvent) -> void:
@@ -561,13 +551,7 @@ func on_leave_without_saving_input(event: InputEvent) -> void:
 
 
 func close_leave_without_saving_confirmation() -> void:
-	if app.leave_without_saving_confirmation != null:
-		if app.modal_focus_scope != null:
-			app.modal_focus_scope.call("pop_scope", app.leave_without_saving_confirmation.get_cancel_button().get_parent())
-			var previous_root: Control = app.modal_focus_scope.call("active_root")
-			if previous_root != null:
-				app.modal_focus_scope.call("push_scope", previous_root)
-		app.leave_without_saving_confirmation.hide()
+	_close_confirmation(app.leave_without_saving_confirmation)
 	app.leave_without_saving_action = ""
 
 
@@ -638,7 +622,13 @@ func generate_menu_seed_text() -> String:
 	return "RUN-%04d%02d%02d-%06d-%03d" % [year, month, day, tick_fragment, main_menu_seed_counter]
 
 
+func _choose_menu_seed() -> String:
+	generated_menu_seed_text = generate_menu_seed_text()
+	if app.seed_input != null:
+		app.seed_input.text = generated_menu_seed_text
+	return generated_menu_seed_text
+
+
 func refresh_menu_seed_text() -> void:
 	if app.seed_input != null:
-		generated_menu_seed_text = generate_menu_seed_text()
-		app.seed_input.text = generated_menu_seed_text
+		_choose_menu_seed()
