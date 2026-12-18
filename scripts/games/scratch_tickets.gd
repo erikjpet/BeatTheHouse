@@ -762,7 +762,7 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 		machine["line"] = "checkout"
 		machine["checkout_seconds"] = quantity * DISPENSE_DURATION_MSEC / 1000.0
 	machine["purchased_count"] = first_purchase_number + quantity - 1
-	var first_ticket: Dictionary = purchased_tickets[0] if not purchased_tickets.is_empty() else {}
+	var first_ticket: Dictionary = purchased_tickets[0]
 	machine["last_ticket_id"] = str(first_ticket.get("id", ""))
 	var dispense_started_msec := _dispense_time_msec(run_state, ui_state)
 	machine["last_dispense_id"] = "scratch-dispense:%s:%d" % [str(first_ticket.get("id", first_purchase_number)), dispense_started_msec]
@@ -782,8 +782,9 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	_write_machine_state(environment, machine, run_state, false)
 	var message := "%s%s paid for. Let the lift finish, then click the delivery tray." % [str(first_ticket.get("display_name", "A scratch ticket")), " x%d" % quantity if quantity > 1 else ""]
 	message += " %s · market $%d untouched." % [TicketTrade.label(first_ticket), TicketMarket.current_print_price(run_state, first_ticket, ticket_type)]
-	if not _dictionary_array(first_ticket.get("xray_peeks", [])).is_empty():
-		message += " X-Ray Glasses ghost %d symbols through the coating." % _dictionary_array(first_ticket.get("xray_peeks", [])).size()
+	var xray_peeks := _dictionary_array(first_ticket.get("xray_peeks", []))
+	if not xray_peeks.is_empty():
+		message += " X-Ray Glasses ghost %d symbols through the coating." % xray_peeks.size()
 	if not str(first_ticket.get("fortune_tier", "")).is_empty():
 		message += " The tarot reads %s." % str(first_ticket.get("fortune_tier", "")).to_upper()
 	var xray_heat := maxi(0, run_state.item_effect_total("scratch_peek_heat", get_family(), "cheat") if run_state != null and xray_capacity > 0 else 0)
@@ -802,7 +803,7 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 		"bankroll_delta": -total_price,
 		"luck_modifier": luck,
 		"outcome_fixed_at_purchase": true,
-		"xray_peek_count": _dictionary_array(first_ticket.get("xray_peeks", [])).size(),
+		"xray_peek_count": xray_peeks.size(),
 		"xray_surveillance_heat": xray_heat,
 		"environment_id": str(environment.get("id", "")),
 	}]
@@ -823,11 +824,9 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	})
 	# Keep masks out of copied purchase receipts.
 	var purchase_receipts: Array = []
-	for purchased_value in purchased_tickets:
-		if typeof(purchased_value) != TYPE_DICTIONARY:
-			continue
-		purchase_receipts.append(_compact_purchase_receipt(purchased_value as Dictionary))
-	result["scratch_ticket"] = purchase_receipts[0] if not purchase_receipts.is_empty() else {}
+	for purchased_ticket: Dictionary in purchased_tickets:
+		purchase_receipts.append(_compact_purchase_receipt(purchased_ticket))
+	result["scratch_ticket"] = purchase_receipts[0]
 	result["scratch_purchased_tickets"] = purchase_receipts
 	result["scratch_buy_quantity"] = quantity
 	result["scratch_outcome_fixed_at_purchase"] = true
@@ -835,7 +834,7 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 	result["surface_audio_cue"] = "ticket_dispenser"
 	result["surface_audio_context"] = {"action": "scratch_buy"}
 	result["scratch_luck_modifier"] = luck
-	result["scratch_xray_peeks"] = _dictionary_array(first_ticket.get("xray_peeks", [])).duplicate(true)
+	result["scratch_xray_peeks"] = xray_peeks
 	result["scratch_fortune"] = str(first_ticket.get("fortune_tier", ""))
 	result["defer_bankroll_zero_failure"] = true
 	GameModule.apply_result(run_state, result, rng)
@@ -904,9 +903,7 @@ func _collect_scratch_tray(machine: Dictionary, ui_state: Dictionary, run_state:
 		active = tray.pop_front()
 		machine["active_ticket"] = active
 		machine["penalty_shields_remaining"] = maxi(0, int(active.get("lucky_penny_assist", 0)))
-	for ticket_value in tray:
-		if typeof(ticket_value) == TYPE_DICTIONARY:
-			queue.append(ticket_value)
+	queue.append_array(tray)
 	machine["tray_stack"] = []
 	machine["pending_queue"] = queue
 	machine["last_counter_transaction"] = {
@@ -951,14 +948,10 @@ func _resolve_reveal(run_state: RunState, environment: Dictionary, rng: RngStrea
 		var next_ticket := {}
 		if not queue.is_empty():
 			next_ticket = queue.pop_front()
-			if typeof(next_ticket) == TYPE_DICTIONARY:
-				_ensure_ticket_regions(next_ticket)
+			_ensure_ticket_regions(next_ticket)
 		machine["pending_queue"] = queue
 		machine["active_ticket"] = next_ticket
-		if typeof(next_ticket) == TYPE_DICTIONARY and not (next_ticket as Dictionary).is_empty():
-			machine["penalty_shields_remaining"] = maxi(0, int((next_ticket as Dictionary).get("lucky_penny_assist", 0)))
-		else:
-			machine["penalty_shields_remaining"] = 0
+		machine["penalty_shields_remaining"] = maxi(0, int(next_ticket.get("lucky_penny_assist", 0)))
 		machine["last_settled_ticket"] = ticket.duplicate(false)
 		machine["last_settled_pile"] = pile_name
 		machine["last_file_id"] = "scratch-file:%s" % str(ticket.get("id", pile.size()))
@@ -970,8 +963,8 @@ func _resolve_reveal(run_state: RunState, environment: Dictionary, rng: RngStrea
 			]
 		else:
 			message = "%s: %s %s" % [str(ticket.get("display_name", "Ticket")), _ticket_result_summary(ticket), _ticket_win_reason(ticket)]
-		if typeof(next_ticket) == TYPE_DICTIONARY and not (next_ticket as Dictionary).is_empty():
-			message += " Next up: %s." % str((next_ticket as Dictionary).get("display_name", "ticket"))
+		if not next_ticket.is_empty():
+			message += " Next up: %s." % str(next_ticket.get("display_name", "ticket"))
 	else:
 		ticket["result_ready"] = MaskScript.ticket_complete(ticket)
 		machine["active_ticket"] = ticket
@@ -1584,26 +1577,17 @@ func play_pocket_copy(run: RunState, id: String) -> bool:
 
 
 func _eligible_scalper_gift_ticket(machine: Dictionary) -> Dictionary:
-	var tray := _dictionary_array(machine.get("tray_stack", []))
-	for index in range(tray.size()):
-		var ticket: Dictionary = tray[index]
-		if _ticket_is_unscratched(ticket):
-			return {
-				"source": "tray_stack",
-				"index": index,
-				"ticket_id": str(ticket.get("id", "")),
-				"ticket_name": str(ticket.get("display_name", "Scratch Ticket")),
-			}
-	var queue := _dictionary_array(machine.get("pending_queue", []))
-	for index in range(queue.size()):
-		var ticket: Dictionary = queue[index]
-		if _ticket_is_unscratched(ticket):
-			return {
-				"source": "pending_queue",
-				"index": index,
-				"ticket_id": str(ticket.get("id", "")),
-				"ticket_name": str(ticket.get("display_name", "Scratch Ticket")),
-			}
+	for source in ["tray_stack", "pending_queue"]:
+		var tickets := _dictionary_array(machine.get(source, []))
+		for index in range(tickets.size()):
+			var ticket: Dictionary = tickets[index]
+			if _ticket_is_unscratched(ticket):
+				return {
+					"source": source,
+					"index": index,
+					"ticket_id": str(ticket.get("id", "")),
+					"ticket_name": str(ticket.get("display_name", "Scratch Ticket")),
+				}
 	var active := _dict_ref(machine.get("active_ticket", {}))
 	if _ticket_is_unscratched(active):
 		return {
@@ -1617,23 +1601,14 @@ func _eligible_scalper_gift_ticket(machine: Dictionary) -> Dictionary:
 
 func _consume_scalper_gift_ticket(machine: Dictionary, eligible: Dictionary) -> Dictionary:
 	var source := str(eligible.get("source", ""))
-	if source == "tray_stack":
-		var tray := _dictionary_array(machine.get("tray_stack", []))
-		var tray_index := int(eligible.get("index", -1))
-		if tray_index < 0 or tray_index >= tray.size() or not _ticket_is_unscratched(tray[tray_index] as Dictionary):
-			return {}
-		var consumed_tray_ticket: Dictionary = tray[tray_index]
-		tray.remove_at(tray_index)
-		machine["tray_stack"] = tray
-		return consumed_tray_ticket
-	if source == "pending_queue":
-		var queue := _dictionary_array(machine.get("pending_queue", []))
+	if source in ["tray_stack", "pending_queue"]:
+		var tickets := _dictionary_array(machine.get(source, []))
 		var index := int(eligible.get("index", -1))
-		if index < 0 or index >= queue.size() or not _ticket_is_unscratched(queue[index] as Dictionary):
+		if index < 0 or index >= tickets.size() or not _ticket_is_unscratched(tickets[index] as Dictionary):
 			return {}
-		var consumed: Dictionary = queue[index]
-		queue.remove_at(index)
-		machine["pending_queue"] = queue
+		var consumed: Dictionary = tickets[index]
+		tickets.remove_at(index)
+		machine[source] = tickets
 		return consumed
 	if source == "active_ticket":
 		var active := _dict_ref(machine.get("active_ticket", {}))

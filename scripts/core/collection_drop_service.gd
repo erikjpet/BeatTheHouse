@@ -366,7 +366,7 @@ func _roll_bag_marker(run_state: RunState, source: String, source_id: String, rn
 		return {}
 	var collection_index := rng.randi_range(0, collections.size() - 1)
 	var collection := JsonCoerceScript._copy_dict(collections[collection_index])
-	var rolled_tier := _roll_tier(collection, rng)
+	var rolled_tier := CollectionItemResolverScript.roll_weighted_collection_tier(collection, rng)
 	var tier_bonus_steps := maxi(0, int(run_state.challenge_modifiers().get("meta_collection_drop_tier_bonus_steps", 0)))
 	var tier := _promote_tier(rolled_tier, tier_bonus_steps)
 	var collection_id := str(collection.get("id", ""))
@@ -394,29 +394,6 @@ func _roll_bag_marker(run_state: RunState, source: String, source_id: String, rn
 		"source_id": source_id,
 		"rng_seed": seed_text,
 	})
-
-
-func _roll_tier(collection: Dictionary, rng: RngStream) -> String:
-	var drop_table := JsonCoerceScript._copy_dict(collection.get("drop_table", {}))
-	var tiers: Array = []
-	var total_weight := 0
-	for tier_value in CollectionItemResolverScript.TIERS:
-		var tier := str(tier_value)
-		var weight := maxi(0, int(drop_table.get(tier, 0)))
-		if weight <= 0:
-			continue
-		tiers.append({"tier": tier, "weight": weight})
-		total_weight += weight
-	if tiers.is_empty() or total_weight <= 0:
-		return "blue"
-	var roll := rng.randi_range(1, total_weight)
-	var running := 0
-	for entry_value in tiers:
-		var entry := JsonCoerceScript._copy_dict(entry_value)
-		running += int(entry.get("weight", 0))
-		if roll <= running:
-			return str(entry.get("tier", "blue"))
-	return "blue"
 
 
 func _promote_tier(tier: String, bonus_steps: int) -> String:

@@ -199,7 +199,7 @@ func roll_virtual_bag_item(rng: RngStream, generation_seed: String) -> Dictionar
 	if rng == null or _collections.is_empty():
 		return {}
 	var collection := JsonCoerceScript._copy_dict(_collections[rng.randi_range(0, _collections.size() - 1)])
-	var tier := _roll_weighted_collection_tier(collection, rng)
+	var tier := roll_weighted_collection_tier(collection, rng)
 	var bag_options := bag_item_definitions(str(collection.get("id", "")), tier)
 	if bag_options.is_empty():
 		return {}
@@ -474,26 +474,19 @@ func _scaled_effect(definition: Dictionary, instance: Dictionary) -> Dictionary:
 	return effect
 
 
-func _roll_weighted_collection_tier(collection: Dictionary, rng: RngStream) -> String:
+static func roll_weighted_collection_tier(collection: Dictionary, rng: RngStream) -> String:
 	var drop_table := JsonCoerceScript._copy_dict(collection.get("drop_table", {}))
-	var weighted: Array = []
 	var total := 0
-	for tier_value in TIERS:
-		var tier := str(tier_value)
-		var weight := maxi(0, int(drop_table.get(tier, 0)))
-		if weight <= 0:
-			continue
-		weighted.append({"tier": tier, "weight": weight})
-		total += weight
-	if weighted.is_empty() or total <= 0:
+	for tier in TIERS:
+		total += maxi(0, int(drop_table.get(tier, 0)))
+	if total <= 0:
 		return "blue"
 	var roll := rng.randi_range(1, total)
 	var running := 0
-	for entry_value in weighted:
-		var entry := JsonCoerceScript._copy_dict(entry_value)
-		running += int(entry.get("weight", 0))
+	for tier in TIERS:
+		running += maxi(0, int(drop_table.get(tier, 0)))
 		if roll <= running:
-			return str(entry.get("tier", "blue"))
+			return tier
 	return "blue"
 
 
