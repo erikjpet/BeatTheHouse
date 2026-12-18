@@ -132,6 +132,27 @@ func checkpoint_current_game_surface_ui_state() -> void:
 		app.current_game.checkpoint_surface_ui_state(app._current_game_surface_ui_state(), app.run_state, app.run_state.current_environment)
 
 
+func set_active_game_binding(game_id: String) -> void:
+	var clean_id := game_id.strip_edges()
+	if clean_id.is_empty():
+		clear_active_game_binding()
+	elif app.run_state != null:
+		app.run_state.current_environment["active_game_id"] = clean_id
+
+
+func clear_active_game_binding() -> void:
+	if app.run_state != null:
+		app.run_state.current_environment.erase("active_game_id")
+
+
+func clear_pending_rourke_terminal_surface() -> void:
+	if not bool(app._rourke_resolution.get("terminal_surface_cleanup_pending", false)):
+		return
+	app._rourke_resolution.erase("terminal_surface_cleanup_pending")
+	if app.game_surface_canvas != null:
+		app.game_surface_canvas.clear_runtime_state()
+
+
 func reset_game_surface_runtime_state(checkpoint_source: bool = true, preserve_terminal_surface: bool = false) -> void:
 	app.terminal_game_result_presentation = {}
 	app.terminal_game_result_ready_msec = -1

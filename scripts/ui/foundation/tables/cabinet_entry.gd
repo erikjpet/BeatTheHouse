@@ -66,25 +66,15 @@ func enter_game_after_input_guard(clean_game_id: String, clean_state_key: String
 		app._show_message("This game is not ready here.")
 		return false
 	app._clear_recent_result_feedback()
-	app.surface_clock.reset_game_surface_runtime_state()
-	set_active_game_binding(clean_game_id)
-	app.current_game = game_module
-	app.current_game_state_key = clean_state_key
-	app.current_game.set_transient_state_key_context(clean_state_key)
+	_bind_game(game_module, clean_game_id, clean_state_key)
 	var slot_wager_recovery := _recover_stranded_slot_wager_on_entry()
 	if app._current_game_uses_action_authority() and bool(app.action_authority_contract.get("automatic_pending_recovery", false)):
 		var entry_recovery := app._sealed_action_host_rollback_pending_delivery()
 		if not bool(entry_recovery.get("ok", false)):
 			push_error("Blackjack could not restore its prior table state on entry: %s" % str(entry_recovery.get("diagnostic_detail", entry_recovery.get("error_code", "unknown"))))
 	app.room_runtime.invalidate_schedule(app.run_state.current_environment)
-	app.status_hud.sync_presented_bankroll_to_actual()
-	app.selected_action_category = FoundationMain.ACTION_CATEGORY_GAMES
-	app._set_current_screen(FoundationMain.SCREEN_GAME)
-	app.room_interaction.focus_interactable_object(object_id, false)
-	app._clear_selected_game_action()
-	var result := app.current_game.enter(app.run_state, app.run_state.current_environment)
-	app.status_hud.publish_game_result(result)
-	app.table_commands.reset_selected_stake()
+	var result := _enter_bound_game(object_id, false)
+	app.selected_stake = app._default_stake()
 	app._store_current_game_surface_ui_state(app.current_game.restored_surface_ui_state(app.run_state, app.run_state.current_environment))
 	var restored_surface_wager := app.current_game.restored_surface_stake(app.game_surface_ui_state)
 	if restored_surface_wager > 0:
@@ -111,6 +101,25 @@ func enter_game_after_input_guard(clean_game_id: String, clean_state_key: String
 	if opened and clean_game_id == "blackjack":
 		_blackjack_surface_opened = true
 	return opened
+
+
+func _bind_game(game: GameModule, game_id: String, state_key: String) -> void:
+	app.surface_clock.reset_game_surface_runtime_state()
+	app.surface_clock.set_active_game_binding(game_id)
+	app.current_game = game
+	app.current_game_state_key = state_key
+	game.set_transient_state_key_context(state_key)
+
+
+func _enter_bound_game(object_id: String, refresh_stale_canvas: bool) -> Dictionary:
+	app.status_hud.sync_presented_bankroll_to_actual()
+	app.selected_action_category = FoundationMain.ACTION_CATEGORY_GAMES
+	app._set_current_screen(FoundationMain.SCREEN_GAME)
+	app.room_catalog.focus_interactable_object(object_id, refresh_stale_canvas)
+	app._clear_selected_game_action()
+	var result := app.current_game.enter(app.run_state, app.run_state.current_environment)
+	app.status_hud.publish_game_result(result)
+	return result
 
 
 func _queue_cabinet_open(game_id: String, state_key: String, object_id: String, load_paths: Array, display_name: String) -> bool:
@@ -330,16 +339,6 @@ func _recover_stranded_slot_wager_on_entry() -> Dictionary:
 	return {"handled": true, "message": "Unfinished Auto wager canceled. Choose a bet to continue."}
 
 
-func set_active_game_binding(game_id: String = "") -> void:
-	if app.run_state == null:
-		return
-	var clean_game_id := game_id.strip_edges()
-	if clean_game_id.is_empty():
-		app.run_state.current_environment.erase("active_game_id")
-	else:
-		app.run_state.current_environment["active_game_id"] = clean_game_id
-
-
 func enter_grand_casino_duel_surface() -> bool:
 	if app.run_state == null or not app.run_state.grand_casino_duel_active(app.run_state.current_environment):
 		return false
@@ -377,18 +376,8 @@ func prepare_grand_casino_duel_surface() -> Dictionary:
 func enter_prepared_grand_casino_duel_surface(prepared_surface: Dictionary) -> void:
 	var duel_game_id: String = prepared_surface["game_id"]
 	var game_module: GameModule = prepared_surface["module"]
-	app.surface_clock.reset_game_surface_runtime_state()
-	set_active_game_binding(duel_game_id)
-	app.current_game = game_module
-	app.current_game_state_key = duel_game_id
-	app.current_game.set_transient_state_key_context(duel_game_id)
-	app.status_hud.sync_presented_bankroll_to_actual()
-	app.selected_action_category = FoundationMain.ACTION_CATEGORY_GAMES
-	app._set_current_screen(FoundationMain.SCREEN_GAME)
-	app.room_interaction.focus_interactable_object("game:%s" % duel_game_id)
-	app._clear_selected_game_action()
-	var result := app.current_game.enter(app.run_state, app.run_state.current_environment)
-	app.status_hud.publish_game_result(result)
+	_bind_game(game_module, duel_game_id, duel_game_id)
+	var result := _enter_bound_game("game:%s" % duel_game_id, true)
 	var duel := app.run_state.grand_casino_duel_status()
 	app.selected_stake = maxi(1, int(duel.get("ante", 20)))
 	app._show_message(str(result.get("message", "Rourke cuts the cards.")))
@@ -398,20 +387,7 @@ func enter_prepared_grand_casino_duel_surface(prepared_surface: Dictionary) -> v
 	app._refresh()
 
 
-func back_to_environment() -> void:
-	if not app.terminal_game_result_presentation.is_empty():
-		return
-	app.table_commands.drain_rourke_resolution()
-	if app.wager_gate.has_pending_autoplay():
-		app.table_commands.cancel_pending_wager_confirmation()
-	if app.run_ending.resolve_pending_all_in_terminal_result():
-		return
-	if app.run_state != null and app.current_game != null and app.run_state.grand_casino_duel_active(app.run_state.current_environment):
-		app._show_message("Rourke keeps the Back Room door shut until the duel ends.")
-		app._refresh()
-		return
-	if app.input_policy.guard_blocking_decision_or_transition():
-		return
+func request_exit() -> void:
 	if app.game_exit_settle_active:
 		return
 	if app.current_game != null and app.current_game.has_method("request_exit") and not app.current_game.call("request_exit", app.run_state.current_environment):
@@ -431,18 +407,19 @@ func back_to_environment() -> void:
 
 
 func complete_back_to_environment() -> void:
-	if app.current_game != null and app.current_game.get_id()=="scratch_tickets" and app.run_state != null:
-		var machine: Dictionary = app.run_state.current_environment.get("game_states",{}).get("scratch_tickets",{})
+	if app.current_game != null and app.current_game.get_id() == "scratch_tickets" and app.run_state != null:
+		var machine: Dictionary = app.run_state.current_environment.get("game_states", {}).get("scratch_tickets", {})
 		machine["line"] = ""
 		machine["player_pickup_priority"] = false
-		if not machine.get("tray_stack",[]).is_empty(): machine["deliver_to_wallet"] = true
+		if not machine.get("tray_stack", []).is_empty():
+			machine["deliver_to_wallet"] = true
 	var glide_back := app.current_game != null and app.current_game.uses_room_focus()
 	if app._crt_practice_active():
 		app.practice.return_to_crt_selector()
 		return
 	app.status_hud.sync_presented_bankroll_to_actual()
 	app.surface_clock.reset_game_surface_runtime_state()
-	set_active_game_binding()
+	app.surface_clock.clear_active_game_binding()
 	app.current_game = null
 	app.room_runtime.invalidate_schedule(app.run_state.current_environment if app.run_state != null else {})
 	app._clear_recent_result_feedback()
@@ -451,7 +428,7 @@ func complete_back_to_environment() -> void:
 	app.input_policy.clear_input_guard_modal_state()
 	app._clear_selected_game_action()
 	app._clear_selected_stake()
-	app.room_interaction.clear_interaction_focus(glide_back, false)
+	app.room_catalog.clear_interaction_focus(glide_back, false)
 	if app.environment_canvas != null:
 		app.environment_canvas.set_selected_object("", not glide_back)
 	if not app.pending_post_purchase_affinity_result.is_empty():

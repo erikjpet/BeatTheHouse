@@ -105,7 +105,7 @@ func on_game_surface_action(action: String, index: int, confirm_requested: bool 
 		if action == "open_inventory_scratch":
 			app.ticket_desk.open_inventory(false)
 		else:
-			app.cabinet_entry.back_to_environment()
+			back_to_environment()
 		return
 	if app.current_game == null:
 		app._show_message("Choose a game first.")
@@ -123,7 +123,7 @@ func on_game_surface_action(action: String, index: int, confirm_requested: bool 
 	if app.input_policy.guard_player_input_route(false, action):
 		return
 	if action == "surface_back":
-		app.cabinet_entry.back_to_environment()
+		back_to_environment()
 		return
 	if _surface_action_uses_game_binding(action):
 		var bound_action := _current_game_bound_surface_action(action, index)
@@ -414,19 +414,11 @@ func advance_rourke_resolution(schedule_next: bool = true, generation: int = -1)
 
 
 func _end_rourke_resolution() -> void:
-	clear_pending_rourke_terminal_surface()
+	app.surface_clock.clear_pending_rourke_terminal_surface()
 	app._rourke_resolution = {}
 	app._rourke_resolution_dispatch_active = false
 	app.input_policy.sync_simulation_pause_owners()
 	app.inventory_ui.request_crystal_ball_refresh()
-
-
-func clear_pending_rourke_terminal_surface() -> void:
-	if not bool(app._rourke_resolution.get("terminal_surface_cleanup_pending", false)):
-		return
-	app._rourke_resolution.erase("terminal_surface_cleanup_pending")
-	if app.game_surface_canvas != null:
-		app.game_surface_canvas.clear_runtime_state()
 
 
 func drain_rourke_resolution() -> void:
@@ -529,6 +521,23 @@ func _request_slot_auto_confirmation(command: Dictionary, environment_changed: b
 		"bankroll": app.run_state.bankroll,
 	}
 	app.popup_choices.confirm_wager(wager)
+
+
+func back_to_environment() -> void:
+	if not app.terminal_game_result_presentation.is_empty():
+		return
+	drain_rourke_resolution()
+	if app.wager_gate.has_pending_autoplay():
+		cancel_pending_wager_confirmation()
+	if app.run_ending.resolve_pending_all_in_terminal_result():
+		return
+	if app.run_state != null and app.current_game != null and app.run_state.grand_casino_duel_active(app.run_state.current_environment):
+		app._show_message("Rourke keeps the Back Room door shut until the duel ends.")
+		app._refresh()
+		return
+	if app.input_policy.guard_blocking_decision_or_transition():
+		return
+	app.cabinet_entry.request_exit()
 
 
 func confirm_pending_wager_action() -> void:
@@ -799,10 +808,6 @@ func _handle_game_action_interruption() -> bool:
 	else:
 		app._refresh()
 	return true
-
-
-func reset_selected_stake() -> void:
-	app.selected_stake = app._default_stake()
 
 
 func _action_kind_label(action_kind: String) -> String:
