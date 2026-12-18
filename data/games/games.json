@@ -2911,14 +2911,14 @@
     "asset_path": "res://assets/art/games/bar_dice.png",
     "environment_prop": "dice_table",
     "intro": "The cup hits leather like a threat.",
-    "description": "Five dice. Three rolls. Take on the regulars.",
+    "description": "Beat one player at a time. Cash out or go double or nothing.",
     "legal_actions": [
       {
         "id": "roll",
         "label": "Roll",
-        "summary": "Keep your high dice and beat the other total. Ties return your bet. Beat all three regulars in a row to win your smallest bet again.",
-        "win_chance": 42,
-        "payout_mult": 1.66
+        "summary": "Roll five dice up to three times. Higher total wins. Cash out at 2x or 4x, or risk the whole prize for up to 8x. Ties return your stake.",
+        "win_chance": 50,
+        "payout_mult": 2.0
       }
     ],
     "cheat_actions": [
@@ -2927,7 +2927,7 @@
         "label": "Loaded Toss",
         "summary": "Time the release to turn your lowest die into a five and stand. Draws heat.",
         "win_chance": 54,
-        "payout_mult": 1.66,
+        "payout_mult": 2.0,
         "suspicion_delta": 10
       },
       {
@@ -2935,7 +2935,7 @@
         "label": "Palmed Swap",
         "summary": "Swap your lowest die for a six and stand. More heat, even on a miss.",
         "win_chance": 60,
-        "payout_mult": 1.66,
+        "payout_mult": 2.0,
         "suspicion_delta": 16,
         "skill_period_msec": 1500,
         "skill_perfect_msec": 90,

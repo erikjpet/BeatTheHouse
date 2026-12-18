@@ -13,12 +13,12 @@ const DICE_COUNT := Duel.DICE
 const MAX_SHAKES := Duel.ROLLS
 const DIE_FACES := 6
 const TABLE_INPUTS := ["bar_dice_stake", "bar_dice_roll", "bar_dice_shake", "bar_dice_select",
-	"bar_dice_resolve", "bar_dice_load", "bar_dice_release", "bar_dice_palm", "bar_dice_cancel"]
+	"bar_dice_resolve", "bar_dice_load", "bar_dice_release", "bar_dice_palm", "bar_dice_cancel",
+	"bar_dice_cash_out", "bar_dice_double"]
 const EDGE_TIER_ORDER := ["friendly", "standard", "sharp"]
-const EDGE_RAKE_PERCENT := {"friendly": 14, "standard": 17, "sharp": 20}
 const AGREED_ANTE_KEY := "bar_dice_agreed_ante"
 const STATE_SCHEMA := "bar_dice_table_state"
-const STATE_VERSION := 4
+const STATE_VERSION := 5
 const TUMBLE_CHANNEL := "bar_dice_tumble"
 const CONTROLLED_ROLL_PERFECT_WINDOW_MSEC := 90
 const CONTROLLED_ROLL_GOOD_WINDOW_MSEC := 230
@@ -121,7 +121,7 @@ func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> 
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var result: Dictionary = super.enter(run_state, environment)
-	result["message"] = "Five dice, three rolls. Beat all three regulars in a row for a bonus."
+	result["message"] = "Beat one player to double your bet. Cash out or risk the prize again."
 	return result
 
 
@@ -138,7 +138,8 @@ func generate_environment_state(run_state: RunState, environment: Dictionary, rn
 		"table_key": table_key,
 		"edge_tier": tier,
 		"streak": 0,
-		"sweep_minimum": 0,
+		"entry_stake": 0,
+		"opener": JsonCoerceScript._stable_hash(table_key + ":first") % Duel.REGULARS.size(),
 		"bar_name": bar_name,
 		"dealer_name": dealer_name,
 		"dealer_profile": _generate_dealer_profile(rng, dealer_name, tier),
@@ -188,50 +189,78 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var wager_currency := GameModule.presentation_currency_for_game(run_state, get_id(), environment)
 	var rolled := bool(ui.rolled)
 	var last: Dictionary = state.last_result
-	var settled := not rolled and last.has("stage")
+	var settled: bool = not rolled and last.has("seat") and not last.get("cashed_out", false)
+	var offer := not rolled and int(state.streak) > 0
+	var complete := int(state.streak) == Duel.REGULARS.size()
+	var prize := Duel.prize(state)
+	var entry := int(state.entry_stake) if state.streak > 0 else active_stake
 	var hand: Dictionary = ui if rolled else last if settled else {}
 	var dice := _int_dice(hand.get("dice" if rolled else "player_dice", []))
 	var rival := _int_dice(hand.get("rival" if rolled else "house_dice", []))
 	var stage := int(last.stage) if settled else int(state.streak)
+	var seat := int(last.seat) if settled else Duel.seat(state)
+	var next_seat := Duel.seat(state)
+	var opponent: String = Duel.REGULARS[seat].name
+	var upcoming: String = Duel.REGULARS[next_seat].name
 	var number := int(hand.get("shake_number", 0))
 	var moving := _index_array(ui.reroll) if rolled else []
 	var rig := _copy_dict(ui.get("controlled_roll", ui.get("palmed_swap_challenge", {})))
-	var primary := "bar_dice_roll"
+	var primary := "bar_dice_cash_out" if offer else "bar_dice_roll"
 	if rolled:
 		primary = "bar_dice_resolve" if moving.is_empty() or number >= MAX_SHAKES else "bar_dice_shake"
 		if not rig.is_empty():
 			primary = "bar_dice_release" if ui.loaded_armed else "bar_dice_palm"
-	var reason := "" if rolled else _ante_block_reason(state, ui, run_state, environment)
+	var reason := "" if rolled or complete else _ante_block_reason(state, ui, run_state, environment)
 	var ritual_phase := str(ui.bar_dice_ritual_phase)
 	var public := _bar_dice_ritual_authority(run_state, environment, state, ui, active_stake, last)
 	var projection := RitualProjectionScript.public_projection({
 		"schema_version": RitualProjectionScript.STATE_VERSION,
 		"ritual_id": RitualProjectionScript.RITUAL_ID, "phase_id": ritual_phase,
 	}, public)
-	if not rig.is_empty():
+	if offer:
+		projection.available_controls = ["bar_dice_cash_out"]
+		if not complete and reason.is_empty():
+			projection.available_controls.append("bar_dice_double")
+	elif not rig.is_empty():
 		projection.available_controls = ["bar_dice_cancel", primary]
 	elif rolled and moving.is_empty():
 		projection.available_controls.erase("bar_dice_shake")
 	var patrons := GameModule.patrons_with_talk_focus(state.patrons, ui_state.get("focused_talk_speaker", {}))
 	var pit := run_state.pit_boss_watch_status(environment) if run_state != null else {}
-	var profit := Duel.win_profit(state, active_stake)
-	var bonus := Duel.sweep_value(state, active_stake)
 	var settlement: Dictionary = last.get("settlement", {})
 	var delta := int(settlement.get("delta", last.get("bankroll_delta", 0))) if settled else 0
 	var now := _surface_time_msec(ui)
 	var started := int(hand.get("tumble_started_msec", 0))
-	var duration := 880 if settled else 640
+	var duration := 1060 if settled else 680
 	# Input can be stamped one frame ahead of the host snapshot.
 	var animating := started > 0 and now - started >= -100 and now - started < duration
 	var channel := GameModule.surface_animation_channel(TUMBLE_CHANNEL,
 		str(hand.get("tumble_id", "")) if animating else "", duration if animating else 0, mini(started, now), {"clock_source": "surface"})
-	var guide := "Tap a chip to set your bet. Beat Tess, Milo and Nell in a row for a bonus."
+	var collected := int(ui.get("collect_msec", 0))
+	var collecting: bool = not rolled and not settled and collected > 0 and absi(now - collected) < 520
+	var collect_channel := GameModule.surface_animation_channel("bar_dice_collect",
+		"cash_%d" % state.rounds_played if collecting else "", 520 if collecting else 0, mini(now, collected), {"clock_source": "surface"})
+	var guide := "Pick a chip and beat %s. Win double your bet, then cash out or play on." % opponent
+	var amount := PlayerTextScript.format_currency_amount(wager_currency, prize)
 	if rolled:
-		guide = "Tap any die to hold or release it. Stand locks your score while %s finishes." % Duel.REGULARS[stage].name
+		guide = "High dice held for you. Tap to change. Stand locks your score while %s finishes." % opponent
 		if not rig.is_empty():
 			guide = "Stop in the gold band. Even a miss draws heat and ends your turn."
+	elif offer:
+		if complete:
+			guide = "All three beaten! Cash out your full prize to start a new game."
+		else:
+			guide = "Keep %s or risk it all against %s. Lose and the prize is gone." % [amount, upcoming]
+			if last.outcome == "push":
+				guide = "Tie. Keep %s or try again against %s for double." % [amount, upcoming]
+	elif settled:
+		guide = "Tie. Bet returned. Play %s again." % opponent if last.outcome == "push" else "That game is over. Pick a bet to start fresh against %s." % upcoming
 	if not reason.is_empty():
 		guide = reason
+	if settled and last.get("luck_lift", false):
+		guide = "Luck helped.   " + guide
+	if settled and not str(last.get("skill_grade", "")).is_empty():
+		guide = "%s   +%d heat    /    " % [str(last.skill_grade).capitalize(), last.suspicion_delta] + guide
 	return GameModule.surface_spec({
 		"surface_renderer": "dice_table", "surface_renderer_opaque": true,
 		"surface_life": "bar_dice_table", "surface_cast": "dealer_table",
@@ -261,13 +290,15 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"selected_stake": active_stake, "active_stake": active_stake, "bet_meter": active_stake,
 		"wager_currency": wager_currency, "can_cover": reason.is_empty(),
 		"chips_meter": run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else 0,
-		"win_profit": profit, "sweep_chance": state.streak == Duel.REGULARS.size() - 1,
-		"hand_profit": int(hand.get("win_profit", profit)),
-		"hand_bonus": int(hand.get("possible_bonus", bonus)),
-		"sweep_value": bonus, "streak": state.streak, "stage": stage,
-		"opponent_name": Duel.REGULARS[stage].name, "player": dice, "house": rival,
+		"stage": stage, "streak": state.streak, "seat": seat, "next_seat": next_seat,
+		"opener": state.opener, "opponent_name": opponent, "next_name": upcoming,
+		"entry_stake": entry, "hand_stake": int(last.stake) if settled else active_stake,
+		"offer": offer, "complete": complete, "prize": prize,
+		"can_double": offer and not complete and reason.is_empty(),
+		"cashed_out": int(last.gross_payout) if not rolled and last.get("cashed_out", false) else 0,
+		"player": dice, "house": rival,
 		"player_total": Duel.total(dice), "house_total": Duel.total(rival),
-		"reroll": moving, "rival_reroll": Duel.rival_moves(rival, stage, number) if rolled else [],
+		"reroll": moving, "rival_reroll": Duel.suggested(rival, number) if rolled else [],
 		"animated_dice_indices": hand.get("last_rerolled", []), "rival_moving": hand.get("rival_moving", []),
 		"shake_number": number, "remaining_shakes": MAX_SHAKES - number,
 		"loaded_armed": ui.loaded_armed, "palm_armed": ui.palm_armed, "challenge": rig,
@@ -275,11 +306,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"result_message": str(last.summary) if settled else "", "result_bankroll_delta": delta,
 		"result_settlement_text": PlayerTextScript.format_settlement_delta(wager_currency, delta) if settled else "",
 		"result_suspicion_delta": int(last.get("suspicion_delta", 0)) if settled else 0,
-		"result_bonus": int(last.get("sweep_bonus", 0)) if settled else 0,
 		"luck_lift": settled and bool(last.get("luck_lift", false)),
 		"skill_grade": str(last.get("skill_grade", "")) if settled else "",
 		"info_text": guide, "primary_action": primary,
-		"surface_animation_channels": [channel],
+		"surface_animation_channels": [channel, collect_channel],
 		"surface_action_blocks": [{"actions": TABLE_INPUTS, "while_animation": TUMBLE_CHANNEL}],
 		"surface_action_bindings": {
 			"legal": {"action": primary, "index": 0},
@@ -290,6 +320,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_audio": GameModule.surface_audio_spec({
 			"profile_id": "bar_dice_table", "selection_seed": run_state.seed_value if run_state != null else 1,
 			"action_cues": {"bar_dice_roll": "cash_bar", "bar_dice_stake": "cash_bar", "bar_dice_select": "machine_button",
+				"bar_dice_cash_out": "payout", "bar_dice_double": "cash_bar",
 				"bar_dice_load": "machine_button", "bar_dice_palm": "machine_button", "bar_dice_cancel": "machine_button"},
 			"state_sync": {"method": "bar_dice_table_state", "tumble_channel": TUMBLE_CHANNEL},
 		}),
@@ -317,12 +348,24 @@ func surface_action_command(action: String, index: int, _confirm_requested: bool
 	var cup := _normalized_ui_state(run_state, environment, ui_state, table)
 	var stake := _active_stake_from_context(0, table, cup, run_state, environment)
 	if not cup.rolled:
-		if action == "bar_dice_stake" and index >= 0 and index < table.stake_ladder.size():
+		if table.streak > 0:
+			if action == "bar_dice_cash_out":
+				# Already paid by the sealed win. Consume the offer exactly once.
+				var paid := Duel.prize(table)
+				table.last_result = table.last_result.duplicate(true)
+				table.last_result.cashed_out = true
+				Duel.reset_run(table)
+				_update_environment_state(environment, table)
+				var amount := PlayerTextScript.format_currency_amount(GameModule.presentation_currency_for_game(run_state, get_id(), environment), paid)
+				return _message_command({"rolled": false, "selected_stake_index": table.selected_stake_index, "collect_msec": _surface_time_msec(cup)}, "Cashed out %s." % amount)
+			if action != "bar_dice_double" or table.streak >= Duel.REGULARS.size():
+				return _message_command(cup, "Cash out to start a new game.")
+		elif action == "bar_dice_stake" and index >= 0 and index < table.stake_ladder.size():
 			cup.selected_stake_index = index
 			cup.erase(AGREED_ANTE_KEY)
 			return _message_command(cup, "Bet %s." % PlayerTextScript.format_currency_amount(
 				GameModule.presentation_currency_for_game(run_state, get_id(), environment), table.stake_ladder[index]))
-		if action not in ["bar_dice_roll", "bar_dice_resolve"]:
+		elif action not in ["bar_dice_roll", "bar_dice_resolve"]:
 			return _message_command(cup, "Roll to start a hand.")
 		var reason := _ante_block_reason(table, cup, run_state, environment)
 		if not reason.is_empty():
@@ -461,7 +504,7 @@ func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: R
 	if is_cheat and not (ui.loaded_armed if action_id == "loaded_toss" else ui.palm_armed):
 		return _empty_result(action_id, stake, environment, "Time the trick first.")
 	var moving := []
-	var rival_moving := Duel.rival_moves(ui.rival, state.streak, ui.shake_number)
+	var rival_moving := Duel.suggested(ui.rival, ui.shake_number)
 	if ui.get("final_roll", false) and not is_cheat and ui.shake_number == MAX_SHAKES - 1:
 		moving = ui.reroll.duplicate()
 		Duel.advance(state, ui, moving)
@@ -490,12 +533,16 @@ func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: R
 			if slot not in moving:
 				moving.append(slot)
 	var hand := Duel.settle(state, stake, ui.dice, ui.rival)
+	# A legacy pot and run bonuses are separate from the exact 2x prize.
+	var carry := int(state.carryover_pot)
+	if hand.outcome != "push":
+		state.carryover_pot = 0
 	var outcome := str(hand.outcome)
 	var won := outcome == "win"
 	var gross_payout := int(hand.gross_payout)
 	var bankroll_delta := gross_payout - stake
 	if won:
-		bankroll_delta = maxi(1, bankroll_delta + run_state.luck_payout_bonus(stake, true) + _item_effect_total("win_bonus", run_state))
+		bankroll_delta = maxi(1, bankroll_delta + carry + run_state.luck_payout_bonus(stake, true) + _item_effect_total("win_bonus", run_state))
 	elif bankroll_delta < 0:
 		bankroll_delta = mini(0, bankroll_delta + _item_effect_total("loss_reduction", run_state))
 	var suspicion_delta := 0
@@ -539,7 +586,7 @@ func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: R
 
 	var currency := GameModule.presentation_currency_for_game(run_state, get_id(), environment)
 	var summary := "%s  %d to %d against %s. %s" % [
-		"Bar sweep!" if hand.sweep_bonus > 0 else "You win!" if won else "Tie. Bet returned." if outcome == "push" else "You lose.",
+		"All three beaten!" if state.streak == Duel.REGULARS.size() else "You win!" if won else "Tie. Bet returned." if outcome == "push" else "You lose.",
 		hand.player_total, hand.house_total, hand.opponent_name, PlayerTextScript.format_settlement_delta(currency, bankroll_delta)]
 	if lucky:
 		summary += " Luck turned the hand."
@@ -548,15 +595,10 @@ func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: R
 	if not security_message.is_empty():
 		summary += " " + security_message
 	var resolved_at := GameModule.deterministic_time_msec(run_state, ui)
-	hand.win_profit = Duel.win_profit(state, stake)
-	hand.possible_bonus = Duel.sweep_value(state, stake)
 	state.rounds_played += 1
-	state.streak = hand.streak
-	state.sweep_minimum = hand.sweep_minimum
-	state.carryover_pot = hand.carryover_pot
 	state.selected_stake_index = ui.selected_stake_index
 	hand.merge({
-		"summary": summary, "stake": stake, "bankroll_delta": bankroll_delta,
+		"summary": summary, "bankroll_delta": bankroll_delta,
 		"suspicion_delta": suspicion_delta, "skill_grade": skill_grade, "luck_lift": lucky,
 		"shake_number": MAX_SHAKES, "last_rerolled": moving, "rival_moving": rival_moving,
 		"tumble_id": "showdown_%d_%d" % [state.rounds_played, resolved_at], "tumble_started_msec": resolved_at,
@@ -576,9 +618,10 @@ func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: R
 		"player_total": hand.player_total,
 		"opponent": hand.opponent_name,
 		"opponent_total": hand.house_total,
-		"sweep_bonus": hand.sweep_bonus,
+		"entry_stake": hand.entry_stake,
+		"wins": state.streak,
 		"pot": hand.pot,
-		"rake": hand.rake,
+		"rake": 0,
 		"payout": gross_payout,
 		"stake_cost": adjusted_stake,
 		"bar_dice_stake": adjusted_stake,
@@ -663,9 +706,10 @@ func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: R
 	result["bar_dice_outcome"] = outcome
 	result["bar_dice_stake"] = stake
 	result["bar_dice_pot"] = hand.pot
-	result["bar_dice_rake"] = hand.rake
+	result["bar_dice_rake"] = 0
 	result["bar_dice_gross_payout"] = gross_payout
-	result["bar_dice_sweep_bonus"] = hand.sweep_bonus
+	result["bar_dice_prize"] = Duel.prize(state)
+	result["bar_dice_wins"] = state.streak
 	result["bar_dice_ruleset"] = RULESET
 	result["bar_dice_loaded"] = action_id == "loaded_toss"
 	result["bar_dice_palmed"] = action_id == PALMED_SWAP_ACTION_ID
@@ -713,8 +757,8 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 			"variant": "bar_dice",
 			"house": str(state.get("dealer_name", "Bartender")),
 			"ruleset": str(state.get("ruleset_label", "High Five")),
-			"bonus": "Beat all three regulars for a bonus.",
-			"pot": state.sweep_minimum,
+			"bonus": "Cash out after any win or double your prize.",
+			"pot": Duel.prize(state),
 			"die_0": int(public_dice[0]) if public_dice.size() > 0 else 6,
 			"die_1": int(public_dice[1]) if public_dice.size() > 1 else 5,
 			"die_2": int(public_dice[2]) if public_dice.size() > 2 else 4,
@@ -722,7 +766,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 			"die_4": int(public_dice[4]) if public_dice.size() > 4 else 2,
 		},
 		"status_summary": "%s runs High Five at the %s." % [str(state.get("dealer_name", "The bartender")), str(state.get("bar_name", "bar"))],
-		"effect_summary": "Roll five dice up to three times. Highest total wins. Ties return your bet.",
+		"effect_summary": "Highest total wins. Cash out at 2x, 4x or 8x your bet. Ties return the stake.",
 		"state_badge": badge,
 	}
 
@@ -834,15 +878,19 @@ func _normalize_state(state: Dictionary) -> Dictionary:
 	normalized["version"] = STATE_VERSION
 	normalized["ruleset_family"] = RULESET
 	normalized["ruleset_label"] = "High Five"
-	normalized["streak"] = clampi(int(state.get("streak", 0)), 0, Duel.REGULARS.size() - 1)
-	normalized["sweep_minimum"] = maxi(0, int(state.get("sweep_minimum", 0)))
+	# Old streaks were independent paid hands. They never create a new prize.
+	var old_streak := clampi(int(state.get("streak", 0)), 0, Duel.REGULARS.size() - 1)
+	normalized.opener = posmod(int(state.get("opener", old_streak)), Duel.REGULARS.size())
+	normalized.entry_stake = maxi(0, int(state.get("entry_stake", 0)))
+	normalized.streak = clampi(int(state.get("streak", 0)), 0, Duel.REGULARS.size()) if normalized.entry_stake > 0 else 0
+	normalized.erase("sweep_minimum")
+	normalized.erase("rake_percent")
 	normalized["patrons"] = Duel.REGULARS.duplicate(true)
 	normalized["rail_bettors"] = normalized.patrons
 	var tier := str(normalized.get("edge_tier", "standard"))
 	if not EDGE_TIER_ORDER.has(tier):
 		tier = "standard"
 	normalized["edge_tier"] = tier
-	normalized["rake_percent"] = EDGE_RAKE_PERCENT[tier]
 	normalized["dealer_name"] = str(normalized.get("dealer_name", "Bartender"))
 	normalized["bar_name"] = str(normalized.get("bar_name", "bar top"))
 	normalized["table_key"] = str(normalized.get("table_key", "%s:%s" % [normalized["dealer_name"], normalized["bar_name"]]))
@@ -892,13 +940,13 @@ func _normalized_ui_state(run_state: RunState, _environment: Dictionary, ui_stat
 				cup.dice = recovery.dice
 		cup.reroll = _index_array(ui_state.get("reroll", []))
 		if not cup.has("duel") and cup.reroll.is_empty():
-			cup.reroll = Duel.below(cup.dice, 5 if cup.shake_number == 1 else 4)
+			cup.reroll = Duel.suggested(cup.dice, cup.shake_number)
 		cup.duel = true
 	cup.loaded_armed = cup.rolled and bool(cup.get("loaded_armed", false)) and not _normalized_controlled_roll(cup.get("controlled_roll", {})).is_empty()
 	cup.palm_armed = cup.rolled and bool(cup.get("palm_armed", false)) and not _normalized_palmed_swap_challenge(cup.get("palmed_swap_challenge", {})).is_empty()
 	if not cup.loaded_armed and not cup.palm_armed:
 		_clear_trick(cup)
-	cup.bar_dice_ritual_phase = "shake" if cup.rolled else "settle" if state.last_result.has("stage") else "agree_wager"
+	cup.bar_dice_ritual_phase = "shake" if cup.rolled else "settle" if state.last_result.has("seat") and not state.last_result.get("cashed_out", false) else "agree_wager"
 	return cup
 
 
@@ -1287,7 +1335,7 @@ func _generate_dealer_profile(rng: RngStream, dealer_name: String, tier: String)
 		"style": "bar",
 		"attention_base": 16 if tier == "friendly" else 24 if tier == "standard" else 32,
 		"tell": str(rng.pick(["watches the cup lip", "counts locked dice", "checks hands after shakes"], "watches the cup lip")),
-		"read_style": "bar sweep",
+		"read_style": "double or nothing",
 		"uniform_accent": "bar towel",
 		"gaze_speed": rng.randi_range(80, 130),
 		"blink_offset": rng.randi_range(0, 1800),
@@ -1305,7 +1353,7 @@ func _normalize_dealer_profile(value: Variant, state: Dictionary) -> Dictionary:
 	dealer["role"] = str(dealer.get("role", "bar_dice_caller"))
 	dealer["attention_base"] = clampi(int(dealer.get("attention_base", 24)), 6, 70)
 	dealer["tell"] = str(dealer.get("tell", "tracks the cup"))
-	dealer["read_style"] = str(dealer.get("read_style", "bar sweep"))
+	dealer["read_style"] = str(dealer.get("read_style", "double or nothing"))
 	dealer["uniform_accent"] = str(dealer.get("uniform_accent", "bar towel"))
 	dealer["gaze_speed"] = clampi(int(dealer.get("gaze_speed", 95)), 45, 180)
 	dealer["blink_offset"] = maxi(0, int(dealer.get("blink_offset", 0)))
@@ -1323,6 +1371,8 @@ func _active_stake_from_context(stake: int, state: Dictionary, ui_state: Diction
 	var ladder := _int_array(state.get("stake_ladder", []))
 	if ladder.is_empty():
 		return 0
+	if state.streak > 0:
+		return Duel.prize(state)
 	var selected := _selected_stake_index(state, ui_state)
 	if not ui_state.has("selected_stake_index") and stake > 0:
 		selected = _nearest_chip_index(ladder, stake)
@@ -1334,6 +1384,8 @@ func _ante_block_reason(state: Dictionary, ui_state: Dictionary, run_state: RunS
 	var capacity := run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else 0
 	if _sealed_bar_dice_stake(stake, state, ui_state, run_state, environment) > 0 and stake <= capacity:
 		return ""
+	if state.streak > 0:
+		return "The full prize is no longer available to risk. Cash out to start again."
 	var minimum := 0
 	for chip in _int_array(state.get("stake_ladder", [])):
 		if _sealed_bar_dice_stake(chip, state, {}, null, environment) > 0:
@@ -1351,6 +1403,17 @@ func _sealed_bar_dice_stake(stake: int, state: Dictionary, ui_state: Dictionary,
 	if stake <= 0:
 		return 0
 	var ladder := _int_array(state.get("stake_ladder", []))
+	# A continuation can exceed the chip ladder. Only the prior result
+	# can quote that amount and it must belong to this exact entry bet.
+	if state.streak > 0:
+		if state.streak >= Duel.REGULARS.size() or stake != Duel.prize(state):
+			return 0
+		var prior: Dictionary = state.last_result
+		if int(prior.get("gross_payout", 0)) != stake or prior.get("cashed_out", false):
+			return 0
+		if int(ladder[_selected_stake_index(state, ui_state)]) != int(state.entry_stake):
+			return 0
+		return stake
 	if ladder.is_empty() or not ladder.has(stake):
 		return 0
 	var economic_profile: Dictionary = environment.get("economic_profile", {}) if typeof(environment.get("economic_profile", {})) == TYPE_DICTIONARY else {}

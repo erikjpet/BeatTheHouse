@@ -546,10 +546,10 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 				[["dice_shake", 0.0], ["dice_offer", 0.12], ["dice_roll", 0.24], ["table_contact", 0.46], ["dice_settle", 0.68], ["public_call", 0.78]]
 			)
 		"bar_dice_table_state":
-			var dice_events := [["cup_shake", 0.0], ["cup_lift", 0.09], ["cup_slam", 0.31], ["dice_reveal", 0.45]]
+			var dice_events := [["cup_shake", 0.0], ["cup_lift", 0.09], ["cup_slam", 0.30], ["dice_reveal", 0.49]]
 			if surface_state.get("phase") == "settled":
-				dice_events = [["cup_shake", 0.0], ["cup_lift", 0.12], ["cup_slam", 0.42], ["dice_reveal", 0.61]]
-				dice_events.append(["payout" if surface_state.get("outcome") == "win" else "cash_bar", 0.69])
+				dice_events = [["cup_shake", 0.0], ["cup_lift", 0.14], ["cup_slam", 0.47], ["dice_reveal", 0.73]]
+				dice_events.append(["payout" if surface_state.get("outcome") == "win" else "cash_bar", 0.82])
 			_sync_manifest_timed_events(
 				"bar_dice_table",
 				_timing_active_id(timing, "tumble_channel"),

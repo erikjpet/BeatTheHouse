@@ -34,6 +34,11 @@ class TestHost extends MAIN:
 
 	func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) -> void:
 		super._prepare_game_test_prerequisites(game_id, environment)
+		if game_id == "bar_dice":
+			# Seed the cups before the table binds, without prescribing any faces.
+			var table: Dictionary = environment.game_states.bar_dice
+			table.table_key = "BAR-1215"
+			table.opener = 2
 		# Fund both wallets before the table binds its authority.
 		run_state.grand_casino_chips = 100
 		run_state.inventory.append_array(test_loadout.duplicate(true))
@@ -82,7 +87,7 @@ func _run() -> void:
 		if game_id == "roulette":
 			await _check_interrupted_roulette_confirmation()
 		elif game_id == "bar_dice":
-			_check_bar_sweep()
+			await _check_bar_prizes()
 		elif game_id == "baccarat":
 			await _check_baccarat_all_in_confirmation()
 		elif game_id == "blackjack":
@@ -198,26 +203,68 @@ func _play(game_id: String, reload: bool) -> Dictionary:
 	return settled
 
 
-func _check_bar_sweep() -> void:
-	const Duel := preload("res://scripts/games/bar_dice/duel.gd")
-	var table := {"streak": 0, "sweep_minimum": 0, "rake_percent": 17}
-	var high := [4, 4, 5, 6, 6]
-	var low := [3, 4, 5, 6, 6]
-	for stake in [20, 5]:
-		var win := Duel.settle(table, stake, high, low)
-		if win.streak != table.streak + 1 or win.sweep_bonus != 0:
-			_fail("bar_dice", "beating a regular must advance one seat")
-		table.streak = win.streak
-		table.sweep_minimum = win.sweep_minimum
-	var tie := Duel.settle(table, 2, low, low)
-	if tie.gross_payout != 2 or tie.streak != 2 or tie.sweep_minimum != 5:
-		_fail("bar_dice", "a tie must refund the bet and preserve both wins")
-	var loss := Duel.settle(table, 10, low, high)
-	if loss.gross_payout != 0 or loss.streak != 0 or loss.sweep_minimum != 0:
-		_fail("bar_dice", "a loss must reset the streak")
-	var sweep := Duel.settle(table, 10, high, low)
-	if sweep.sweep_bonus != 5 or sweep.gross_payout != 22 or sweep.streak != 0 or sweep.sweep_minimum != 0:
-		_fail("bar_dice", "Nell must pay the smallest winning bet once and reset the streak")
+func _check_bar_prizes() -> void:
+	const GAME := "bar_dice"
+	app.close_game_test_menu()
+	if not app.start_game_test_session(GAME).get("ok", false):
+		_fail(GAME, "could not start the double-or-nothing game")
+		return
+	app.game_surface_canvas.set_process(false)
+	await _tick()
+	var canvas: Control = app.game_surface_canvas
+	var cash := app.run_state.bankroll
+	var opener := int(canvas.state.seat)
+	# Use the top chip so the next prize is larger than any fresh bet.
+	await _click("bar_dice_stake", canvas.state.stake_ladder.size() - 1)
+	var entry := int(canvas.state.active_stake)
+	for i in 3:
+		var stake := entry << i
+		await _bar_hand(i > 0)
+		var view: Dictionary = canvas.state
+		if not view.offer or view.prize != 2 * stake or view.seat != (opener + i) % 3 or view.can_double != (i < 2):
+			_fail(GAME, "wrong prize, opponent or choices after win %d: %s" % [i + 1, _message()])
+			return
+		if app.run_state.bankroll != cash - entry + view.prize or app.last_game_result.bar_dice_stake != stake:
+			_fail(GAME, "double must risk only the preceding prize")
+			return
+		if i == 0:
+			app._prepare_foundation_run_save()
+			if not await _restore(GAME, app.run_state.to_dict().duplicate(true), _account()):
+				return
+			await _click("bar_dice_stake", 0)
+			if not canvas.state.offer or canvas.state.prize != 2 * entry or canvas.state.entry_stake != entry:
+				_fail(GAME, "Continue or chip selection changed an outstanding offer")
+				return
+	var paid := _account()
+	await _click("bar_dice_double")
+	await _click("bar_dice_cash_out")
+	if canvas.state.offer or canvas.state.seat != (opener + 1) % 3 or _account() != paid:
+		_fail(GAME, "8x must end the game, rotate the opener and pay only once")
+		return
+	await _bar_hand(false)
+	paid = _account()
+	await _click("bar_dice_cash_out")
+	await _click("bar_dice_cash_out")
+	if canvas.state.offer or canvas.state.seat != (opener + 2) % 3 or _account() != paid or paid.cash != cash + 8 * entry:
+		_fail(GAME, "early cash-out must keep the win exactly once")
+		return
+	await _bar_hand(false)
+	var before_tie := app.run_state.bankroll
+	await _bar_hand(true)
+	if not canvas.state.offer or canvas.state.prize != 2 * entry or canvas.state.outcome != "push" or app.run_state.bankroll != before_tie:
+		_fail(GAME, "a tie on double must preserve the prize")
+		return
+	var tied_seat := int(canvas.state.seat)
+	await _bar_hand(true)
+	if canvas.state.offer or canvas.state.seat != tied_seat or canvas.state.outcome != "lose" or app.run_state.bankroll != paid.cash - entry:
+		_fail(GAME, "a lost double must cost exactly the starting bet across the game")
+
+
+func _bar_hand(press_prize: bool) -> void:
+	await _click("bar_dice_double" if press_prize else "bar_dice_roll")
+	for i in 2:
+		if app.game_surface_canvas.state.phase == "select":
+			await _click(app.game_surface_canvas.state.primary_action)
 
 
 func _check_blackjack_cufflinks() -> void:

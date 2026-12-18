@@ -8,21 +8,21 @@ const ALL := [0, 1, 2, 3, 4]
 const REGULARS := [
 	{
 		"id": "tess", "name": "Tess", "seat": 0, "silhouette": "glasses",
-		"mood": "careful", "tell": "Keeps fours and up.", "snitch_risk": 12,
-		"watching": false, "thresholds": [4, 4],
-		"lines": ["I like a sure four.", "Easy does it.", "Those'll do.", "One more try?", "You got me.", "Back to me."],
+		"mood": "careful", "tell": "Steady hands.", "snitch_risk": 12,
+		"watching": false,
+		"lines": ["Care for a roll?", "Easy does it.", "Those'll do.", "One more try?", "You got me.", "My round!"],
 	},
 	{
 		"id": "milo", "name": "Milo", "seat": 1, "silhouette": "cap",
-		"mood": "reckless", "tell": "Only keeps fives and sixes.", "snitch_risk": 18,
-		"watching": true, "thresholds": [5, 5],
-		"lines": ["Fours go back in.", "Come on, sixes!", "Hear that rattle?", "Run it back!", "Ouch. Your round.", "Knew it!"],
+		"mood": "reckless", "tell": "Loves a long shot.", "snitch_risk": 18,
+		"watching": true,
+		"lines": ["Feeling lucky?", "Come on, sixes!", "Hear that rattle?", "Run it back!", "Ouch. Your round.", "Knew it!"],
 	},
 	{
 		"id": "knucklebones_nell", "name": "Nell", "seat": 2, "silhouette": "rings",
-		"mood": "sharp", "tell": "Keeps fours on the last roll.", "snitch_risk": 28,
-		"watching": true, "thresholds": [5, 4],
-		"lines": ["Last seat. Ready?", "Count them twice.", "Show me your hand.", "Still here, kid.", "You swept the bar!", "So close, kid."],
+		"mood": "sharp", "tell": "Counts every pip.", "snitch_risk": 28,
+		"watching": true,
+		"lines": ["Ready to play?", "Count them twice.", "Show me your hand.", "Still here, kid.", "Well played!", "So close, kid."],
 	},
 ]
 
@@ -59,66 +59,61 @@ static func below(dice: Array, threshold: int, candidates: Array = ALL) -> Array
 	return moving
 
 
-static func rival_moves(dice: Array, stage: int, number: int) -> Array:
+# The two seats follow the same suggested holds. Equal hands push and
+# neither seat gets a tiebreaker, even when the player stands early.
+static func suggested(dice: Array, number: int, candidates: Array = ALL) -> Array:
 	if number >= ROLLS:
 		return []
-	return below(dice, REGULARS[stage].thresholds[number - 1])
+	return below(dice, 5 if number == 1 else 4, candidates)
+
+
+static func seat(table: Dictionary) -> int:
+	return (int(table.opener) + int(table.streak)) % REGULARS.size()
 
 
 static func advance(table: Dictionary, cup: Dictionary, moving: Array) -> void:
 	var number := int(cup.get("shake_number", 0)) + 1
-	var stage := int(table.streak)
 	var rival: Array = cup.get("rival", [])
-	var other := ALL if number == 1 else rival_moves(rival, stage, number - 1)
+	var other := ALL if number == 1 else suggested(rival, number - 1)
 	cup.dice = roll(table.table_key, table.rounds_played, number, "player", cup.get("dice", []), moving)
-	cup.rival = roll(table.table_key, table.rounds_played, number, REGULARS[stage].id, rival, other)
+	cup.rival = roll(table.table_key, table.rounds_played, number, REGULARS[seat(table)].id, rival, other)
 	cup.shake_number = number
 	cup.last_rerolled = moving.duplicate()
 	cup.rival_moving = other.duplicate()
-	# Keep the player's explicit holds, including low dice. Suggest only on new faces.
-	cup.reroll = below(cup.dice, 5 if number == 1 else 4, moving) if number < ROLLS else []
+	cup.reroll = suggested(cup.dice, number, moving)
 
 
-static func win_profit(table: Dictionary, stake: int) -> int:
-	var cut := roundi(float(stake * 2) * int(table.rake_percent) / 100.0)
-	return maxi(1, stake - cut) + int(table.get("carryover_pot", 0))
+# Each prize includes the stake. Winnings are credited at showdown, so
+# leaving or cashing out never needs a second money transaction.
+static func prize(table: Dictionary) -> int:
+	if table.streak == 0:
+		return 0
+	return int(table.entry_stake) << int(table.streak)
 
 
-static func sweep_value(table: Dictionary, stake: int) -> int:
-	if int(table.streak) == 0:
-		return stake
-	return mini(stake, int(table.sweep_minimum))
+static func reset_run(table: Dictionary) -> void:
+	table.opener = (int(table.opener) + 1) % REGULARS.size()
+	table.streak = 0
+	table.entry_stake = 0
 
 
 static func settle(table: Dictionary, stake: int, player: Array, rival: Array) -> Dictionary:
 	var points := total(player)
 	var target := total(rival)
 	var stage := int(table.streak)
-	var outcome := "lose"
-	var minimum := 0
-	var next := 0
-	var payout := 0
-	var bonus := 0
-	var carry := int(table.get("carryover_pot", 0))
-	var pot := stake * 2 + carry
-	if points > target:
-		outcome = "win"
-		next = (stage + 1) % REGULARS.size()
-		minimum = sweep_value(table, stake)
-		if next == 0:
-			bonus = minimum
-			minimum = 0
-		payout = stake + win_profit(table, stake) + bonus
-	elif points == target:
-		outcome = "push"
-		next = stage
-		minimum = int(table.sweep_minimum)
-		payout = stake
-	return {
-		"outcome": outcome, "stage": stage, "streak": next,
-		"sweep_minimum": minimum, "sweep_bonus": bonus, "gross_payout": payout,
-		"pot": pot, "rake": pot + bonus - payout if outcome == "win" else 0,
-		"carryover_pot": carry if outcome == "push" else 0,
+	var opponent := seat(table)
+	var entry := stake if stage == 0 else int(table.entry_stake)
+	var outcome := "win" if points > target else "push" if points == target else "lose"
+	var payout := stake * 2 if points > target else stake if points == target else 0
+	var hand := {
+		"outcome": outcome, "stage": stage, "seat": opponent, "entry_stake": entry,
+		"stake": stake, "gross_payout": payout, "pot": stake * 2,
 		"player_dice": player, "house_dice": rival, "player_total": points, "house_total": target,
-		"opponent_name": REGULARS[stage].name,
+		"opponent_name": REGULARS[opponent].name,
 	}
+	if outcome == "win":
+		table.entry_stake = entry
+		table.streak = stage + 1
+	elif outcome == "lose":
+		reset_run(table)
+	return hand
