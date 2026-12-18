@@ -18,7 +18,7 @@ func _run() -> void:
 	app.user_settings.reduce_motion = true
 	var failure: String = await _play_run(app)
 	if failure.is_empty():
-		failure = await _check_last_spin_bonus_continue(app)
+		failure = await _play_run(app, true)
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.free()
@@ -27,7 +27,7 @@ func _run() -> void:
 	quit(0 if failure.is_empty() else 1)
 
 
-func _open_slot(app: FoundationMain, last_spin_bonus := false) -> String:
+func _play_run(app, last_spin_bonus := false) -> String:
 	if not app.start_foundation_run("SMALL-WALLET", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
 		return "The bot could not start a fresh run."
 	var run: RunState = app.run_state
@@ -47,14 +47,8 @@ func _open_slot(app: FoundationMain, last_spin_bonus := false) -> String:
 		run.set_active_item("cumquat_sandwich")
 	if run.current_world_node_id() != ROOM or not app.enter_game("slot"):
 		return "The bot arrived without access to the generated Slot cabinet."
-	return ""
-
-
-func _play_run(app) -> String:
-	var failure := await _open_slot(app)
-	if not failure.is_empty():
-		return failure
-	var run: RunState = app.run_state
+	if last_spin_bonus:
+		return _check_last_spin_bonus_continue(app)
 	var weight_failure := _check_slot_weights(app.current_game)
 	if not weight_failure.is_empty():
 		return weight_failure
@@ -91,9 +85,6 @@ func _play_run(app) -> String:
 
 
 func _check_last_spin_bonus_continue(app: FoundationMain) -> String:
-	var failure := await _open_slot(app, true)
-	if not failure.is_empty():
-		return failure
 	var key := app.current_game_state_key
 	if not app.use_active_item_slot() or app.pending_active_item_id != "cumquat_sandwich":
 		return "The player could not use the Cumquat Sandwich at the Slot cabinet."
