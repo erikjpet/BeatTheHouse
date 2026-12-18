@@ -126,7 +126,7 @@ func present_room_recovery(expected_generation: int) -> void:
 		return
 	if not app.input_policy.blocking_modal_message().is_empty():
 		return
-	if room_recovery_map_has_route() and app.city_travel.open_world_map(true, true):
+	if room_recovery_map_has_route() and app.open_world_map(true, true):
 		app._show_message("This room could not be displayed. Your saved run was kept; choose a safe destination on the map.")
 		return
 	return_to_preserved_save_menu("This room and its routes could not be displayed. Your existing save, if any, was not replaced.")

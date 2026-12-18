@@ -1567,6 +1567,11 @@ func wait_out_police_sweep() -> bool:
 
 
 func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery: bool = false) -> bool:
+	if run_state == null:
+		return false
+	if _is_environment_test_session():
+		room_workshop.open_environment_test_menu()
+		return true
 	return city_travel.open_world_map(force_closing_allowed, emergency_room_recovery)
 
 

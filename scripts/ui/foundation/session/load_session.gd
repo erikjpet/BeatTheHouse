@@ -124,7 +124,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 	if destination == Destination.MAP:
 		app._set_current_screen(FoundationMain.SCREEN_TRAVEL)
 		app._show_message("That saved room was incomplete. Choose a safe destination on the map.")
-		if app.room_catalog.room_recovery_map_has_route() and app.city_travel.open_world_map(true):
+		if app.room_catalog.room_recovery_map_has_route() and app.open_world_map(true):
 			return true
 		app.room_catalog.return_to_preserved_save_menu("That saved room has no usable map route. Your previous save was kept unchanged.")
 		return false

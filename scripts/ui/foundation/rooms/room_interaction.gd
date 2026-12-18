@@ -146,7 +146,7 @@ func _leave_room(rollback: Dictionary, already_focused: bool = false, from_room_
 			str(door.get("id", "")), str(door.get("label", "Lobby")), door, true, rollback,
 			already_focused and from_room_input and app.is_inside_tree())
 		return bool(result.get("ok", false))
-	if app.city_travel.open_world_map():
+	if app.open_world_map():
 		return true
 	app.ui_recovery.restore(rollback)
 	return false
@@ -358,7 +358,7 @@ func activate_meta_interactable_object(object_id: String) -> bool:
 		object_id = "meta_sal:talk"
 	if object_id == "travel:leave":
 		app.room_catalog.focus_interactable_object(object_id)
-		return app.city_travel.open_world_map()
+		return app.open_world_map()
 	var object_data := _focus_available_object(object_id, true)
 	if object_data.is_empty():
 		return false
@@ -394,7 +394,7 @@ func activate_meta_interactable_object(object_id: String) -> bool:
 				return true
 			return app.conversations.talk_to_sal()
 		FoundationMain.CONTEXT_MODE_TRAVEL:
-			return app.city_travel.open_world_map()
+			return app.open_world_map()
 	app._show_message("Inspect this first.")
 	app._refresh()
 	return false

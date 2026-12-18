@@ -91,11 +91,6 @@ func wait_out_police_sweep() -> bool:
 
 
 func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery: bool = false) -> bool:
-	if app.run_state == null:
-		return false
-	if app._is_environment_test_session():
-		app.room_workshop.open_environment_test_menu()
-		return true
 	if emergency_room_recovery:
 		if not app.room_catalog.room_recovery_active_for_current_room() or not app.input_policy.blocking_modal_message().is_empty():
 			return false
