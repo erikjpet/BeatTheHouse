@@ -1317,10 +1317,6 @@ func _on_game_surface_action_blocked(_action: String, reason: String) -> void:
 	_refresh()
 
 
-func _on_game_surface_pointer_action(action: String, index: int, phase: String, board_position: Vector2) -> void:
-	table_commands.on_game_surface_pointer_action(action, index, phase, board_position)
-
-
 func _handle_module_surface_action(action: String, index: int, confirm_requested: bool, input_route_guarded: bool = false) -> bool:
 	return table_commands.handle_module_surface_action(action, index, confirm_requested, input_route_guarded)
 
@@ -2276,10 +2272,6 @@ func _ensure_full_content_library_loaded() -> void:
 	run_start.ensure_full_content_library_loaded()
 
 
-func _queue_player_start(action: Callable) -> void:
-	run_start.queue_player_start(action)
-
-
 func _load_player_start_content() -> ContentLibrary:
 	var prepared := ContentLibrary.new()
 	prepared.load(false)
@@ -2368,10 +2360,6 @@ func _on_portrait_menu_button_pressed(callback: Callable) -> void:
 	if portrait_menu_pointer_cancelled and settings.portrait_start_pointer_guard_active():
 		return
 	callback.call()
-
-
-func _on_run_hud_content_minimum_changed() -> void:
-	settings.on_run_hud_content_minimum_changed()
 
 
 func _settle_run_hud_layout() -> void:
@@ -2481,10 +2469,6 @@ func _request_game_module_script_prewarm() -> void:
 				if path != module_path and not ResourceLoader.has_cached(path):
 					script_loader.queue_script_prewarm_request(game_module_script_prewarm_requests, path)
 		script_loader.queue_script_prewarm_request(game_module_script_prewarm_requests, module_path)
-
-
-func _ensure_main_menu_background_built() -> void:
-	main_menu.ensure_main_menu_background_built()
 
 
 func _prepare_main_menu_bottle_game() -> void:
@@ -2684,10 +2668,6 @@ func _build_run_screen() -> void:
 
 func _bind_run_state_presentation_signals() -> void:
 	status_hud.bind_run_state_presentation_signals()
-
-
-func _build_run_report_screen(parent: BoxContainer) -> void:
-	scene_overlays.build_run_report_screen(parent)
 
 
 func room_catalog_snapshot() -> Array:
@@ -3217,10 +3197,6 @@ func _play_environment_audio_cue(cue_id: String, volume_db: float = -1.0, profil
 	game_audio.play_environment_cue(cue_id, volume_db, profile_id, authority)
 
 
-func _on_game_surface_music_cue(cue_id: String, context: Dictionary) -> void:
-	game_audio.on_game_surface_music_cue(cue_id, context)
-
-
 func _event_choice_focus_controls() -> Array[Control]:
 	return popup_choices.event_choice_focus_controls()
 
@@ -3438,36 +3414,8 @@ func _activate_tutorial_map_object(object_id: String, lesson_id: String) -> void
 	room_interaction.activate_interactable_object(object_id)
 
 
-func _on_environment_object_activated(object_id: String) -> void:
-	room_interaction.on_environment_object_activated(object_id)
-
-
 func _invite_to_pool_night(key: String) -> void:
 	room_interaction.invite_to_pool_night(key)
-
-
-func _on_bar_pool_round_requested(key: String, phase: String) -> void:
-	room_interaction.on_bar_pool_round_requested(key, phase)
-
-
-func _on_bar_pool_bid_requested(key: String, action: String, quote: int) -> void:
-	room_interaction.on_bar_pool_bid_requested(key, action, quote)
-
-
-func _on_bar_pool_match_boundary(key: String, phase: String) -> void:
-	room_interaction.on_bar_pool_match_boundary(key, phase)
-
-
-func _on_bar_bottles_dropped(count: int) -> void:
-	room_interaction.on_bar_bottles_dropped(count)
-
-
-func _on_environment_view_geometry_changed() -> void:
-	coach_guidance.sync_coach_environment_anchor_geometry()
-
-
-func _on_game_surface_view_geometry_changed() -> void:
-	coach_guidance.sync_coach_game_surface_anchor_geometry()
 
 
 func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}, prepared_game_snapshot: Variant = null) -> void:
@@ -3823,10 +3771,6 @@ func close_settings_menu() -> void:
 	settings.close_settings_menu()
 
 
-func _on_developer_slot_placement_shortcut_toggled(enabled: bool) -> void:
-	settings.on_developer_slot_placement_shortcut_toggled(enabled)
-
-
 func _on_settings_booster_box_requested(series: String) -> void:
 	settings.on_settings_booster_box_requested(series)
 
@@ -3835,42 +3779,10 @@ func _is_environment_test_session() -> bool:
 	return dev_environment_test_mode and run_state != null
 
 
-func _on_developer_placement_lock_requested(request: Dictionary) -> void:
-	room_workshop.on_developer_placement_lock_requested(request)
-
-
-func _on_developer_placement_reset_requested(request: Dictionary) -> void:
-	room_workshop.on_developer_placement_reset_requested(request)
-
-
-func _on_developer_slot_layer_requested(request: Dictionary) -> void:
-	room_workshop.on_developer_slot_layer_requested(request)
-
-
-func _on_developer_slot_scale_requested(request: Dictionary) -> void:
-	room_workshop.on_developer_slot_scale_requested(request)
-
-
-func _on_developer_placement_undo_requested(request: Dictionary) -> void:
-	room_workshop.on_developer_placement_undo_requested(request)
-
-
-func _on_developer_placement_promote_requested() -> void:
-	room_workshop.on_developer_placement_promote_requested()
-
-
 func _on_developer_placement_refresh_requested() -> void:
 	var refresh_result := room_workshop.refresh_developer_authored_environment()
 	if not bool(refresh_result.get("ok", false)):
 		_show_message(str(refresh_result.get("error", "Saved placements could not refresh in this room yet.")))
-
-
-func _on_developer_layout_save_requested(request: Dictionary) -> void:
-	room_workshop.on_developer_layout_save_requested(request)
-
-
-func _on_developer_placement_export_requested(pending_request: Dictionary) -> void:
-	room_workshop.on_developer_placement_export_requested(pending_request)
 
 
 func _resume_after_completed_tutorial_action(lesson_id: String, expected_generation: int) -> void:
@@ -4063,10 +3975,6 @@ func _release_version_text() -> String:
 	return "Version %s" % BuildIdentityScript.display_version()
 
 
-func _generate_menu_seed_text() -> String:
-	return main_menu.generate_menu_seed_text()
-
-
 func _has_foundation_save() -> bool:
 	return save_service != null and save_service.has_run(autosave_slot_id)
 
@@ -4093,10 +4001,6 @@ func _run_status_hud_model() -> Dictionary:
 
 func _apply_hud_mode_visibility() -> void:
 	status_hud.apply_hud_mode_visibility()
-
-
-func _show_delivery_actions_popup() -> void:
-	status_hud.show_delivery_actions_popup()
 
 
 func _activate_delivery_popup_action(verb: String) -> void:
@@ -4734,10 +4638,6 @@ func _set_control_font_color(control: Control, color: Color) -> void:
 	FoundationWidgetsScript.set_control_font_color(control, color)
 
 
-func _accessibility_control_scale() -> float:
-	return ui_style.accessibility_control_scale()
-
-
 func _refresh_coach_at_boundary_if_current(expected_generation: int) -> void:
 	if expected_generation != deferred_coach_refresh_active_generation:
 		return
@@ -4789,10 +4689,6 @@ func _hud_nav_button(text: String, callback: Callable) -> Button:
 	button.tooltip_text = "Open the run menu." if text == "Menu" else "Open settings."
 	FoundationScreenBuilderScript.configure_portrait_hud_button(button, settings.portrait_hud_pointer_guard_active())
 	return button
-
-
-func _style_confirmation_dialog(dialog: ConfirmationDialog, destructive: bool = false) -> void:
-	ui_style.style_confirmation_dialog(dialog, destructive)
 
 
 func _run_item_texture_for_asset_path(asset_path: String, item_id: String = "") -> Texture2D:
