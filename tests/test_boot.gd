@@ -88,6 +88,8 @@ func _check_distribution_access(app: Node) -> bool:
 			or menu.developer_placement_mode != null or menu.developer_slot_placement_mode != null:
 		push_error("Developer controls were available in the player build.")
 		return false
+	if not await _check_distribution_support(app, menu):
+		return false
 	var collection: MetaCollectionService = app.meta_collection_service
 	var before := collection.snapshot()
 	app._on_settings_booster_box_requested("roadside")
@@ -133,6 +135,33 @@ func _check_distribution_access(app: Node) -> bool:
 	if not app._is_meta_session() or not app.meta_item_interaction_screen.visible or collection.snapshot() != before:
 		push_error("Lobby Inventory should open Home storage without altering the collection.")
 		return false
+	return true
+
+
+func _check_distribution_support(app: Node, menu: SettingsMenu) -> bool:
+	var original := BuildIdentity.manifest()
+	var commit := "0123456789".repeat(4)
+	var digest := "a".repeat(64)
+	BuildIdentity._manifest_cache = {
+		"schema": "beat_the_house.build_manifest/v1", "build_version": BuildIdentity.release_version(),
+		"source_commit": commit, "source_tree": "f".repeat(40), "platform": "windows",
+		"dirty_state_digest": digest, "engine_sha256": digest,
+		"export_presets_sha256": digest, "native_library_sha256": digest,
+	}
+	var display := BuildIdentity.display_version()
+	var report: Dictionary = JSON.parse_string(app.support_diagnostics_text())
+	BuildIdentity._manifest_cache = original
+	if not display.contains(commit.left(12)) or report.build.source_commit != commit \
+			or report.build.version != BuildIdentity.release_version():
+		push_error("Distribution diagnostics lost the release version or source revision.")
+		return false
+	menu.licenses.button_pressed = true
+	await process_frame
+	if not menu.notices.is_visible_in_tree() or menu.notices.editable or menu.notices.text.is_empty() \
+			or not FileAccess.file_exists(SupportDiagnostics.FONT_LICENSE):
+		push_error("Support could not open the bundled license notices.")
+		return false
+	menu.licenses.button_pressed = false
 	return true
 
 

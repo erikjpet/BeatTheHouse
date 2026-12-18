@@ -53,6 +53,8 @@ var object_labels_and_borders: CheckBox
 var reset_tips: Button
 var copy_diagnostics: Button
 var open_save_folder: Button
+var licenses: Button
+var notices: TextEdit
 var game_library: Button
 var environment_library: Button
 var booster_collection: OptionButton
@@ -176,10 +178,10 @@ func _build() -> void:
 	open_save_folder.visible = SupportDiagnosticsScript.desktop_platform(OS.get_name())
 	open_save_folder.pressed.connect(open_save_folder_requested.emit)
 	box.add_child(open_save_folder)
-	var licenses := _button("Licenses and notices")
+	licenses = _button("Licenses and notices")
 	licenses.toggle_mode = true
 	box.add_child(licenses)
-	var notices := TextEdit.new()
+	notices = TextEdit.new()
 	notices.accessibility_name = licenses.text
 	notices.editable = false
 	notices.virtual_keyboard_enabled = false
