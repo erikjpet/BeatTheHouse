@@ -423,31 +423,33 @@ func _refresh_delivery_action_button() -> void:
 	var timing_text := str(model.get("timing_text", ""))
 	app.delivery_action_button.visible = not actions.is_empty() or not timing_text.is_empty()
 	app.delivery_action_button.tooltip_text = "Package: %s\nOpen delivery timing and street actions." % timing_text
+	var signature := JSON.stringify(model)
 	if app._event_choice_popup_is_visible() and str(app.pending_event_choice_popup_snapshot.get("popup_type", "")) == "delivery_actions":
 		if not app.delivery_action_button.visible:
 			app.popup_choices.hide_event_choice_popup()
-		elif str(app.delivery_action_button.get_meta("action_signature", "")) != JSON.stringify(model):
-			show_delivery_actions_popup()
-	app.delivery_action_button.set_meta("action_signature", JSON.stringify(model))
+		elif str(app.delivery_action_button.get_meta("action_signature", "")) != signature:
+			show_delivery_actions_popup(model)
+	app.delivery_action_button.set_meta("action_signature", signature)
 
 
 func _delivery_action_model() -> Dictionary:
+	if app.run_state == null or app.current_game != null or app.current_screen not in [FoundationMain.SCREEN_ENVIRONMENT, FoundationMain.SCREEN_RESULT]:
+		return {"actions": [], "timing_text": ""}
 	var actions: Array = []
-	if app.run_state != null and not app._is_meta_session() and app.current_screen in [FoundationMain.SCREEN_ENVIRONMENT, FoundationMain.SCREEN_RESULT] and app.current_game == null \
-			and app.run_state.has_method("delivery_top_actions"):
+	if not app._is_meta_session() and app.run_state.has_method("delivery_top_actions"):
 		actions = FoundationMain.JsonCoerceScript._copy_array(app.run_state.delivery_top_actions())
-	var timing_text := ""
-	if app.run_state != null and app.current_screen in [FoundationMain.SCREEN_ENVIRONMENT, FoundationMain.SCREEN_RESULT] and app.current_game == null:
-		timing_text = app.run_state.delivery_timing_text() if app.run_state.delivery_has_active_run() else str(app.run_state.active_delivery_run.get("receipt", {}).get("failure_message", ""))
-		var owed := app.run_state.crew_delivery_obligation_count()
-		if owed > 0: timing_text = "%d Crew deliveries owed%s" % [owed, " | " + timing_text if not timing_text.is_empty() else ". Requests only where the Crew is present."]
+	var timing_text := app.run_state.delivery_timing_text() if app.run_state.delivery_has_active_run() else str(app.run_state.active_delivery_run.get("receipt", {}).get("failure_message", ""))
+	var owed := app.run_state.crew_delivery_obligation_count()
+	if owed > 0:
+		timing_text = "%d Crew deliveries owed%s" % [owed, " | " + timing_text if not timing_text.is_empty() else ". Requests only where the Crew is present."]
 	return {"actions": actions, "timing_text": timing_text}
 
 
-func show_delivery_actions_popup() -> void:
+func show_delivery_actions_popup(model: Dictionary = {}) -> void:
 	if app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
 		return
-	var model := _delivery_action_model()
+	if model.is_empty():
+		model = _delivery_action_model()
 	var actions: Array = model.get("actions", [])
 	var timing_text := str(model.get("timing_text", ""))
 	if actions.is_empty() and timing_text.is_empty():
@@ -526,30 +528,31 @@ func _next_objective_option(prebuilt_pressure: Dictionary = {}, prebuilt_demo_ob
 	if _active_demo_objective_needs_play(demo_objective) and _has_enabled_game_object():
 		return _objective_for_object(FoundationMain.CONTEXT_MODE_GAME, "", "play for the boss-floor target", true)
 
-	var event_option := _first_event_option()
+	var event_option := _first_objective_option(app._eligible_event_option_view_list())
 	if not event_option.is_empty():
 		return _objective_for_object(FoundationMain.CONTEXT_MODE_EVENT, "event:%s" % str(event_option.get("id", "")), "answer the local event", true)
 
-	var item_offer := _first_enabled_item_offer()
+	var item_offer := _first_objective_option(app._item_offer_view_list(), "affordable", true)
 	if not item_offer.is_empty():
 		return _objective_for_object(FoundationMain.CONTEXT_MODE_ITEM, "item:%s" % str(item_offer.get("id", "")), "inspect useful gear", true)
 
-	var service_option := _first_enabled_hook_option(app._service_hook_view_list())
+	var service_option := _first_objective_option(app._service_hook_view_list(), "enabled")
 	if not service_option.is_empty():
 		return _objective_for_object(FoundationMain.CONTEXT_MODE_SERVICE, "service:%s" % str(service_option.get("id", "")), "use a local service", true)
 
-	var lender_option := _first_enabled_hook_option(app._lender_hook_view_list())
+	var lender_option := _first_objective_option(app._lender_hook_view_list(), "enabled")
 	if not lender_option.is_empty():
 		return _objective_for_object(FoundationMain.CONTEXT_MODE_LENDER, "lender:%s" % str(lender_option.get("id", "")), "consider lender help", true)
 
-	var travel_choice := _first_enabled_travel_choice()
+	var choices := app._travel_choice_view_list()
+	var travel_choice := _first_travel_choice(choices, true)
 	if not travel_choice.is_empty():
 		return _objective_for_object(FoundationMain.CONTEXT_MODE_TRAVEL, "travel:%s" % str(travel_choice.get("id", "")), "choose where to go next", true)
 
 	if _has_enabled_game_object():
 		return _objective_for_object(FoundationMain.CONTEXT_MODE_GAME, "", "play a visible game", true)
 
-	var locked_travel := _first_disabled_travel_choice()
+	var locked_travel := _first_travel_choice(choices, false)
 	if not locked_travel.is_empty():
 		var locked_reason := str(locked_travel.get("disabled_reason", "routes are locked for now"))
 		return _objective_for_object(FoundationMain.CONTEXT_MODE_TRAVEL, "travel:%s" % str(locked_travel.get("id", "")), locked_reason, false)
@@ -569,38 +572,17 @@ func _objective_for_object(object_type: String, object_id: String, hint: String,
 	return app.FoundationHudViewModelScript.objective_for_object(object_type, object_id, hint, enabled, Callable(app, "_player_facing_text"))
 
 
-func _first_enabled_travel_choice() -> Dictionary:
-	for choice in app._travel_choice_view_list():
-		if typeof(choice) == TYPE_DICTIONARY and bool((choice as Dictionary).get("enabled", true)):
-			return (choice as Dictionary).duplicate(true)
-	return {}
-
-
-func _first_disabled_travel_choice() -> Dictionary:
-	for choice in app._travel_choice_view_list():
-		if typeof(choice) == TYPE_DICTIONARY and not bool((choice as Dictionary).get("enabled", true)):
-			return (choice as Dictionary).duplicate(true)
-	return {}
-
-
-func _first_event_option() -> Dictionary:
-	for option in app._eligible_event_option_view_list():
-		if typeof(option) == TYPE_DICTIONARY:
-			return (option as Dictionary).duplicate(true)
-	return {}
-
-
-func _first_enabled_item_offer() -> Dictionary:
-	for offer in app._item_offer_view_list():
-		if typeof(offer) == TYPE_DICTIONARY and bool((offer as Dictionary).get("affordable", true)):
-			return (offer as Dictionary).duplicate(true)
-	return {}
-
-
-func _first_enabled_hook_option(options: Array) -> Dictionary:
+func _first_objective_option(options: Array, flag: String = "", default_value: bool = false) -> Dictionary:
 	for option in options:
-		if typeof(option) == TYPE_DICTIONARY and bool((option as Dictionary).get("enabled", false)):
-			return (option as Dictionary).duplicate(true)
+		if typeof(option) == TYPE_DICTIONARY and (flag.is_empty() or bool(option.get(flag, default_value))):
+			return option
+	return {}
+
+
+func _first_travel_choice(choices: Array, enabled: bool) -> Dictionary:
+	for choice in choices:
+		if typeof(choice) == TYPE_DICTIONARY and bool(choice.get("enabled", true)) == enabled:
+			return choice
 	return {}
 
 
