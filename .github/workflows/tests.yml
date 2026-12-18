@@ -45,7 +45,6 @@ jobs:
           \t\tpush_error("Could not enter Underground " + str(opened))
           \t\tquit(1)
           \t\treturn
-          \tapp.game_surface_canvas.set_process(false)
           \tapp.run_state.bankroll = 5000
           \tapp.run_state.grand_casino_chips = 0
           \tawait _tick()
@@ -88,6 +87,9 @@ jobs:
           \t\tfor n in range(5):
           \t\t\tawait _tick()
           \tawait process_frame
+          \tapp.return_to_main_menu()
+          \tfor n in range(12):
+          \t\tawait process_frame
           \tapp.pending_autosave = false
           \tapp.save_service.wait_for_async_save()
           '''+s[b:].replace('app.queue_free()','app.queue_free()\n\tawait process_frame\n\tawait process_frame')
@@ -95,5 +97,5 @@ jobs:
           '@ | python -B -
 
           if ($LASTEXITCODE) {throw 'Probe setup failed'}
-          & $godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --path . --script res://tests/drunk.gd 2>&1 | Tee-Object -FilePath $log
+          & $godot --verbose --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --path . --script res://tests/drunk.gd 2>&1 | Tee-Object -FilePath $log
           if ($LASTEXITCODE -or (Select-String -Path $log -Pattern "SCRIPT ERROR|^ERROR:|leaked") -or !(Select-String -Path $log -Pattern '^HAND 36 ')) {throw 'Inspect timeline'}
