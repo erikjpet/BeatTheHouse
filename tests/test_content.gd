@@ -282,6 +282,9 @@ func _check_music_arrangement_handoff(failures: Array[String]) -> void:
 
 func _check_music_send_routing(failures: Array[String]) -> void:
 	var player := ProceduralMusicPlayer.new()
+	var order: Array = player.MUSIC_FX_EFFECT_ORDER
+	if order.slice(-3) != ["chorus", "state_trim", "limiter"] or not player._new_music_fx_effect("state_trim") is AudioEffectAmplify:
+		failures.append("The state trim must follow the music effects and feed the limiter.")
 	player._layer_state = "heatmax"
 	player._blend_state_arrangement()
 	var matrix := player._music_send_matrix_from_vector({"heat": 100, "compressor_pump": 0.5})

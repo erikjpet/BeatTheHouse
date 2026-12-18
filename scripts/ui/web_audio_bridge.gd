@@ -127,6 +127,7 @@ const WEB_AUDIO_SCRIPT := """
 		}
 		group.power.calm = power / Math.max(1, count);
 		group.fx = {};
+		group.trim = {};
 		group.modulators = [];
 		function gain(from, value) {
 			var node = ctx.createGain();
@@ -152,6 +153,7 @@ const WEB_AUDIO_SCRIPT := """
 			var fader = gain(signal, state === "calm" ? 1 : 0);
 			fader.connect(output);
 			group.fx[state] = fader;
+			group.trim[state] = Math.pow(10, Number(states[state].web_trim_db || 0) / 20);
 		}
 		function drive(strength) {
 			var node = ctx.createWaveShaper();
@@ -225,7 +227,8 @@ const WEB_AUDIO_SCRIPT := """
 		for (var state in group.fx) {
 			if (state === "calm") continue;
 			var weight = Number(weights["state_" + state] || 0);
-			group.fx[state].gain.setTargetAtTime(weight, now, 0.018);
+			// Keep the dry crossfade independent of the filtered signal trim.
+			group.fx[state].gain.setTargetAtTime(weight * group.trim[state], now, 0.018);
 			dry -= weight;
 		}
 		group.fx.calm.gain.setTargetAtTime(Math.max(0, dry), now, 0.018);

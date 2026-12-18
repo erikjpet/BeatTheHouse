@@ -4,7 +4,7 @@
 
 - [x] Fix the Web music loop first. Gas Station Casino restarts mid-bar at 30 seconds and skips the end of its 16-bar phrase. Let the song, layers and fills follow the full phrase together.
 - [x] Restore the c06 instrument changes on Web. Let the hats drop out under the watched tick and the original bass step back for showdown. Restore the state effects, including the delayed drunk melody, kick-driven showdown pulse and win echo.
-- [ ] Rebalance Windows after the effects. The watched tick nearly disappears and the money-trouble bass overwhelms the song. Compare both changes with the calm opening and c06.
+- [x] Rebalance Windows after the effects. The watched tick nearly disappears and the money-trouble bass overwhelms the song. Compare both changes with the calm opening and c06.
 
 - [ ] Listen to the revised Gas Station Casino mix against main and c06. Keep `music-state-layers` off main until the band stays clear through heat, showdown and win.
 
