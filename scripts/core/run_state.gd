@@ -2728,22 +2728,6 @@ func _clear_grand_casino_clean_cashout_ready() -> void:
 			narrative_flags["grand_casino_endgame_state"] = GRAND_CASINO_STATE_PRE
 
 
-func _grand_casino_showdown_modifier_breakdown(choice_id: String) -> Dictionary:
-	return _grand_casino_run_facade._grand_casino_showdown_modifier_breakdown(choice_id)
-
-
-func _grand_casino_showdown_item_modifier(has_cheat_evidence: bool) -> int:
-	return _grand_casino_run_facade._grand_casino_showdown_item_modifier(has_cheat_evidence)
-
-
-func _grand_casino_showdown_alcohol_debt_penalty() -> int:
-	return _grand_casino_run_facade._grand_casino_showdown_alcohol_debt_penalty()
-
-
-func _grand_casino_showdown_prior_boss_modifier() -> int:
-	return _grand_casino_run_facade._grand_casino_showdown_prior_boss_modifier()
-
-
 func _complete_demo_objective(status: Dictionary, override_message: String = "", finale_context: Dictionary = {}) -> void:
 	var message := str(status.get("victory_message", "You beat the house for now."))
 	if not override_message.strip_edges().is_empty():
@@ -2894,28 +2878,12 @@ func _initialize_grand_casino_staffing(environment: Dictionary = {}) -> void:
 	grand_casino_staffing["rotation_cue_shown_day"] = shown_day
 
 
-func _grand_casino_staffing_projection(environment: Dictionary) -> Dictionary:
-	return _grand_casino_run_facade._grand_casino_staffing_projection(environment)
-
-
 func _grand_casino_staffing_for_day(day_index: int, config_override: Dictionary = {}) -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_staffing_for_day(day_index, config_override)
 
 
-func _grand_casino_staffing_for_previous_day(day_index: int, config: Dictionary, chance: int) -> Dictionary:
-	return _grand_casino_run_facade._grand_casino_staffing_for_previous_day(day_index, config, chance)
-
-
-func _grand_casino_staff_pick(roster: Array, previous: Dictionary, rng: RngStream, rotate: bool) -> Dictionary:
-	return _grand_casino_run_facade._grand_casino_staff_pick(roster, previous, rng, rotate)
-
-
 func _grand_casino_staff_config(environment: Dictionary = {}) -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_staff_config(environment)
-
-
-func _grand_casino_staff_roster(config: Dictionary, role_id: String) -> Array:
-	return _grand_casino_run_facade._grand_casino_staff_roster(config, role_id)
 
 
 func _grand_casino_has_prior_visit() -> bool:
@@ -2979,10 +2947,6 @@ func _is_grand_casino_environment(environment: Dictionary) -> bool:
 	return GRAND_CASINO_ARCHETYPE_IDS.has(SecurityPressure.location_id_from_generated_environment_id(environment_id))
 
 
-func _grand_casino_active_security_event_sources(environment: Dictionary) -> Array:
-	return _grand_casino_run_facade._grand_casino_active_security_event_sources(environment)
-
-
 func _grand_casino_objective_config(objective: Dictionary) -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_objective_config(objective)
 
@@ -2995,28 +2959,12 @@ func _grand_casino_players_card_tier_index(tier_id: String) -> int:
 	return _grand_casino_run_facade._grand_casino_players_card_tier_index(tier_id)
 
 
-func _grand_casino_players_card_tier_definitions(config: Dictionary) -> Array:
-	return _grand_casino_run_facade._grand_casino_players_card_tier_definitions(config)
-
-
 func _grand_casino_players_card_tier_definition(config: Dictionary, tier_id: String) -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_players_card_tier_definition(config, tier_id)
 
 
 func _grand_casino_players_card_next_definition(config: Dictionary, tier_id: String) -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_players_card_next_definition(config, tier_id)
-
-
-func _grand_casino_players_card_benefits(config: Dictionary, tier_id: String) -> Array:
-	return _grand_casino_run_facade._grand_casino_players_card_benefits(config, tier_id)
-
-
-func _grand_casino_derived_state(source: Dictionary, high_roller_ready: bool, showdown_pending: bool, showdown_active: bool) -> String:
-	return _grand_casino_run_facade._grand_casino_derived_state(source, high_roller_ready, showdown_pending, showdown_active)
-
-
-func _grand_casino_objective_summary(high_roller_ready: bool, showdown_pending: bool, heat_route_ready: bool, dirty_money_showdown_ready: bool, money_target_met: bool, game_target_met: bool, _target_bankroll: int, required_net: int, remaining_games: int) -> String:
-	return _grand_casino_run_facade._grand_casino_objective_summary(high_roller_ready, showdown_pending, heat_route_ready, dirty_money_showdown_ready, money_target_met, game_target_met, _target_bankroll, required_net, remaining_games)
 
 
 func _grand_casino_result_has_wager(result: Dictionary) -> bool:
@@ -3510,10 +3458,6 @@ func crew_heist_live_table_choices() -> Array:
 	return _crew_run_facade.crew_heist_live_table_choices()
 
 
-func _crew_heist_decision_choices(decision_id: String, values: Array) -> Array:
-	return _crew_run_facade._crew_heist_decision_choices(decision_id, values)
-
-
 func crew_record_heist_event_result(result: Dictionary) -> Dictionary:
 	return _crew_run_facade.crew_record_heist_event_result(result)
 
@@ -3526,10 +3470,6 @@ func crew_heist_lock(plan_id: String, host_capability: Variant = null) -> Dictio
 	return _crew_run_facade.crew_heist_lock(plan_id, host_capability)
 
 
-func _crew_heist_private_choices() -> Array:
-	return _crew_run_facade._crew_heist_private_choices()
-
-
 func crew_heist_observe_table(host_capability: Variant = null) -> Dictionary:
 	return _crew_run_facade.crew_heist_observe_table(host_capability)
 
@@ -3540,14 +3480,6 @@ func crew_heist_confront(member_id: String, host_capability: Variant = null) -> 
 
 func crew_heist_hedge(host_capability: Variant = null) -> Dictionary:
 	return _crew_run_facade.crew_heist_hedge(host_capability)
-
-
-func _crew_heist_met_members() -> Array:
-	return _crew_run_facade._crew_heist_met_members()
-
-
-func _crew_heist_route_contradiction(member_id: String) -> Dictionary:
-	return _crew_run_facade._crew_heist_route_contradiction(member_id)
 
 
 func crew_heist_abort(reason: String = "retreated", host_capability: Variant = null) -> Dictionary:
@@ -3570,10 +3502,6 @@ func crew_heist_record_whale_vouch(session_loss: int, entourage_beat: bool = tru
 	return _crew_run_facade.crew_heist_record_whale_vouch(session_loss, entourage_beat, host_capability)
 
 
-func _crew_heist_sync_whale_setup() -> void:
-	_crew_run_facade._crew_heist_sync_whale_setup()
-
-
 func _crew_heist_boundary_sync() -> bool:
 	return _crew_run_facade._crew_heist_boundary_sync()
 
@@ -3588,14 +3516,6 @@ func crew_heist_decide(decision_id: String, choice: String, host_capability: Var
 
 func crew_heist_play_round(round_data: Dictionary, host_capability: Variant = null) -> Dictionary:
 	return _crew_run_facade.crew_heist_play_round(round_data, host_capability)
-
-
-func _crew_heist_finish_whale_exposure(state_value: Dictionary, round_index: int, hidden: Dictionary) -> Dictionary:
-	return _crew_run_facade._crew_heist_finish_whale_exposure(state_value, round_index, hidden)
-
-
-func _crew_heist_hidden_partial_payout(state: Dictionary) -> int:
-	return _crew_run_facade._crew_heist_hidden_partial_payout(state)
 
 
 func crew_heist_begin_interview(host_capability: Variant = null) -> Dictionary:
@@ -3618,22 +3538,6 @@ func _crew_heist_capture_whale_attention() -> bool:
 	return _crew_run_facade._crew_heist_capture_whale_attention()
 
 
-func _crew_heist_count_decision_due(state: Dictionary) -> String:
-	return _crew_run_facade._crew_heist_count_decision_due(state)
-
-
-func _crew_heist_live_lifeline_sequence(game_id: String, play: Dictionary) -> int:
-	return _crew_run_facade._crew_heist_live_lifeline_sequence(game_id, play)
-
-
-func _crew_heist_sync_count_window(state: Dictionary) -> Dictionary:
-	return _crew_run_facade._crew_heist_sync_count_window(state)
-
-
-func _crew_heist_at_designated_table(state: Dictionary) -> bool:
-	return _crew_run_facade._crew_heist_at_designated_table(state)
-
-
 func _crew_heist_sync_live_table_event(state: Dictionary) -> bool:
 	return _crew_run_facade._crew_heist_sync_live_table_event(state)
 
@@ -3650,22 +3554,6 @@ func _remove_heist_live_table_event(environment: Dictionary) -> bool:
 	resolved.erase("heist_live_table")
 	environment["resolved_event_ids"] = resolved
 	return changed
-
-
-func _crew_heist_world_has_hook(hook_id: String) -> bool:
-	return _crew_run_facade._crew_heist_world_has_hook(hook_id)
-
-
-func _crew_heist_begin_setup_delivery(step: String, hold: bool) -> Dictionary:
-	return _crew_run_facade._crew_heist_begin_setup_delivery(step, hold)
-
-
-func _crew_heist_node_for_archetype(archetype_id: String) -> String:
-	return _crew_run_facade._crew_heist_node_for_archetype(archetype_id)
-
-
-func _crew_heist_getaway_target(plan_id: String, exit_choice: String = "") -> String:
-	return _crew_run_facade._crew_heist_getaway_target(plan_id, exit_choice)
 
 
 func _crew_heist_apply_delivery_resolution(run_id: String, succeeded: bool, resolution: Dictionary) -> bool:
@@ -3827,30 +3715,6 @@ func crew_record_game_result(result: Dictionary, deltas: Dictionary) -> Dictiona
 	return _crew_run_facade.crew_record_game_result(result, deltas)
 
 
-func _crew_heist_record_settled_game(game_id: String, venue_id: String, result: Dictionary, deltas: Dictionary) -> void:
-	_crew_run_facade._crew_heist_record_settled_game(game_id, venue_id, result, deltas)
-
-
-func _crew_heist_whale_vouch_table_active(venue_id: String) -> bool:
-	return _crew_run_facade._crew_heist_whale_vouch_table_active(venue_id)
-
-
-func _crew_heist_whale_expected_game(state: Dictionary) -> String:
-	return _crew_run_facade._crew_heist_whale_expected_game(state)
-
-
-func _crew_heist_record_whale_pending_fact(game_id: String, facts: Dictionary) -> void:
-	_crew_run_facade._crew_heist_record_whale_pending_fact(game_id, facts)
-
-
-func _crew_heist_whale_result_facts(game_id: String, result: Dictionary) -> Dictionary:
-	return _crew_run_facade._crew_heist_whale_result_facts(game_id, result)
-
-
-func _crew_heist_game_result_is_settled(game_id: String, result: Dictionary) -> bool:
-	return _crew_run_facade._crew_heist_game_result_is_settled(game_id, result)
-
-
 func crew_stake_horse_loss_choices() -> Array:
 	return _crew_run_facade.crew_stake_horse_loss_choices()
 
@@ -3997,10 +3861,6 @@ func delivery_begin_getaway(spec: Dictionary) -> Dictionary:
 	return _delivery_run_facade.delivery_begin_getaway(spec)
 
 
-func _delivery_begin(spec: Dictionary) -> Dictionary:
-	return _delivery_run_facade._delivery_begin(spec)
-
-
 func delivery_has_active_run() -> bool:
 	return _delivery_run_facade.delivery_has_active_run()
 
@@ -4021,24 +3881,12 @@ func delivery_apply_physical_action(verb: String, idempotency_key: String) -> Di
 	return _delivery_run_facade.delivery_apply_physical_action(verb, idempotency_key)
 
 
-func _delivery_host_context(node_id: String, destination_node_id: String, target_id: String, place_id: String, cover_id: String, signal_id: String, reason: String) -> Dictionary:
-	return _delivery_run_facade._delivery_host_context(node_id, destination_node_id, target_id, place_id, cover_id, signal_id, reason)
-
-
-func _delivery_physical_action_message(verb: String) -> String:
-	return _delivery_run_facade._delivery_physical_action_message(verb)
-
-
 func delivery_arrival_interaction() -> Dictionary:
 	return _delivery_run_facade.delivery_arrival_interaction()
 
 
 func delivery_complete_handoff(node_id: String = "", library: ContentLibrary = null) -> Dictionary:
 	return _delivery_run_facade.delivery_complete_handoff(node_id, library)
-
-
-func _delivery_pending_target_at(node_id: String) -> Dictionary:
-	return _delivery_run_facade._delivery_pending_target_at(node_id)
 
 
 func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Dictionary = {}) -> Dictionary:
@@ -4049,32 +3897,8 @@ func delivery_map_layer() -> Dictionary:
 	return _delivery_run_facade.delivery_map_layer()
 
 
-func _delivery_resolve_targets(spec: Dictionary) -> Dictionary:
-	return _delivery_run_facade._delivery_resolve_targets(spec)
-
-
-func _delivery_target_is_home(node: Dictionary) -> bool:
-	return _delivery_run_facade._delivery_target_is_home(node)
-
-
-func _delivery_contact_label(node: Dictionary) -> String:
-	return _delivery_run_facade._delivery_contact_label(node)
-
-
-func _delivery_add_inventory_cargo() -> void:
-	_delivery_run_facade._delivery_add_inventory_cargo()
-
-
 func _delivery_remove_inventory_cargo() -> void:
 	_delivery_run_facade._delivery_remove_inventory_cargo()
-
-
-func _delivery_scenario_law_pressure(node_ids: Array) -> int:
-	return _delivery_run_facade._delivery_scenario_law_pressure(node_ids)
-
-
-func _delivery_arrival_security_heat() -> int:
-	return _delivery_run_facade._delivery_arrival_security_heat()
 
 
 func _apply_delivery_resolution(expected_receipt: Dictionary = {}, materialize_adapter: bool = true) -> Dictionary:
@@ -5571,16 +5395,8 @@ func _prune_inactive_storage_projections(present: Dictionary, casino_rooms: bool
 	RoomStorage.prune_inactive_storage_projections(self, present, casino_rooms)
 
 
-func _crew_pack_ledger() -> Array:
-	return _crew_run_facade._crew_pack_ledger()
-
-
 func _crew_unpack_ledger(value: Variant) -> Array:
 	return _crew_run_facade._crew_unpack_ledger(value)
-
-
-func _crew_jobs_for_save(deep_copy: bool) -> Dictionary:
-	return _crew_run_facade._crew_jobs_for_save(deep_copy)
 
 
 func _crew_jobs_from_save(value: Variant) -> Dictionary:
@@ -5597,10 +5413,6 @@ func _crew_state_for_save(deep_copy: bool, _opaque_hidden: bool = true) -> Dicti
 
 func _crew_private_save_binding(authority_id: String, public_heist: Dictionary) -> String:
 	return _crew_run_facade._crew_private_save_binding(authority_id, public_heist)
-
-
-func _crew_plays_for_save(normalized_plays: Dictionary, deep_copy: bool) -> Dictionary:
-	return _crew_run_facade._crew_plays_for_save(normalized_plays, deep_copy)
 
 
 func _crew_recruitment_encounters_for_save() -> Dictionary:
