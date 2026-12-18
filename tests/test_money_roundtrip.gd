@@ -81,6 +81,8 @@ func _run() -> void:
 			_fail(game_id, "settlement differs after restore: %s vs %s" % [uninterrupted, restored])
 		if game_id == "roulette":
 			await _check_interrupted_roulette_confirmation()
+		elif game_id == "bar_dice":
+			_check_bar_sweep()
 		elif game_id == "baccarat":
 			await _check_baccarat_all_in_confirmation()
 		elif game_id == "blackjack":
@@ -194,6 +196,28 @@ func _play(game_id: String, reload: bool) -> Dictionary:
 			_fail(game_id, "runtime rollback changed the serialized run after a settled round")
 			return {}
 	return settled
+
+
+func _check_bar_sweep() -> void:
+	const Duel := preload("res://scripts/games/bar_dice/duel.gd")
+	var table := {"streak": 0, "sweep_minimum": 0, "rake_percent": 17}
+	var high := [4, 4, 5, 6, 6]
+	var low := [3, 4, 5, 6, 6]
+	for stake in [20, 5]:
+		var win := Duel.settle(table, stake, high, low)
+		if win.streak != table.streak + 1 or win.sweep_bonus != 0:
+			_fail("bar_dice", "beating a regular must advance one seat")
+		table.streak = win.streak
+		table.sweep_minimum = win.sweep_minimum
+	var tie := Duel.settle(table, 2, low, low)
+	if tie.gross_payout != 2 or tie.streak != 2 or tie.sweep_minimum != 5:
+		_fail("bar_dice", "a tie must refund the bet and preserve both wins")
+	var loss := Duel.settle(table, 10, low, high)
+	if loss.gross_payout != 0 or loss.streak != 0 or loss.sweep_minimum != 0:
+		_fail("bar_dice", "a loss must reset the streak")
+	var sweep := Duel.settle(table, 10, high, low)
+	if sweep.sweep_bonus != 5 or sweep.gross_payout != 22 or sweep.streak != 0 or sweep.sweep_minimum != 0:
+		_fail("bar_dice", "Nell must pay the smallest winning bet once and reset the streak")
 
 
 func _check_blackjack_cufflinks() -> void:
@@ -1280,10 +1304,27 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 			return {"spin_id": app.game_surface_canvas.state.last_result.get("spin_id", "")}
 		return {"paid_on_finish": true}
 	if game_id == "bar_dice":
-		for action in ["bar_dice_stake", "bar_dice_roll", "bar_dice_ack_cover", "bar_dice_shake",
-				"bar_dice_shake", "bar_dice_resolve", "bar_dice_throw"]:
-			await _click(action)
-		return {"paid_on_finish": true}
+		await _click("bar_dice_stake")
+		await _click("bar_dice_roll")
+		var opening: Dictionary = app.game_surface_canvas.state
+		if not _incomplete() or opening.player.size() != 5 or opening.house.size() != 5:
+			_fail(game_id, "one tap did not open both hands")
+			return {}
+		# Hold a low die explicitly and release every other die. Neither the
+		# suggestion engine nor Continue may change that choice.
+		var held: int = opening.player.find(opening.player.min())
+		for i in 5:
+			if (i in opening.reroll) == (i == held):
+				await _click("bar_dice_select", i)
+		await _click("bar_dice_shake")
+		var turn: Dictionary = app.game_surface_canvas.state
+		if turn.shake_number != 2 or turn.player[held] != opening.player[held] or held in turn.reroll:
+			_fail(game_id, "an explicit hold changed on the second roll")
+			return {}
+		if turn.reroll.is_empty():
+			await _click("bar_dice_select", (held + 1) % 5)
+		turn = app.game_surface_canvas.state
+		return {"paid_on_finish": true, "player": turn.player, "rival": turn.house, "moving": turn.reroll, "stake": turn.active_stake}
 	if game_id == "blackjack":
 		await _click("blackjack_deal")
 		return {"paid": true}
@@ -1367,8 +1408,19 @@ func _finish(game_id: String, boundary: Dictionary) -> bool:
 				return false
 			# Let the locked layout settle on its own with no tap.
 		"bar_dice":
-			await _click("bar_dice_reveal")
-			await _click("bar_dice_ack_call")
+			var turn: Dictionary = app.game_surface_canvas.state
+			if not _incomplete() or turn.player != boundary.player or turn.house != boundary.rival or turn.reroll != boundary.moving:
+				_fail(game_id, "the hands or holds changed across Continue")
+				return false
+			await _click("bar_dice_shake")
+			var result: Dictionary = app.game_surface_canvas.state
+			if _incomplete() or result.phase != "settled" or app.last_game_result.get("bar_dice_stake") != boundary.stake:
+				_fail(game_id, "the final throw did not settle the agreed bet")
+				return false
+			var expected := "win" if result.player_total > result.house_total else "lose" if result.player_total < result.house_total else "push"
+			if result.outcome != expected:
+				_fail(game_id, "the result disagreed with the two totals")
+				return false
 		"video_poker":
 			await _click("video_poker_draw")
 		"scratch_tickets":
