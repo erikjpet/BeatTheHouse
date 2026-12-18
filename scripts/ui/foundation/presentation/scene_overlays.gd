@@ -517,47 +517,16 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	button_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll_stack.add_child(button_grid)
 
-	app.run_menu_resume_button = app._button("Resume", Callable(app, "close_run_menu"))
-	app.run_menu_resume_button.custom_minimum_size = Vector2(0, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(app.run_menu_resume_button)
-	app.run_menu_save_button = app._button("Save", Callable(app, "save_run_from_menu"))
-	app.run_menu_save_button.custom_minimum_size = Vector2(0, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(app.run_menu_save_button)
-	app.run_menu_load_button = app._button("Load", Callable(app, "load_run_from_menu"))
-	app.run_menu_load_button.custom_minimum_size = Vector2(0, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(app.run_menu_load_button)
-	app.run_menu_journal_button = app._button("Journal", Callable(app, "open_run_journal"))
-	app.run_menu_journal_button.custom_minimum_size = Vector2(0, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(app.run_menu_journal_button)
-	app.run_menu_settings_button = app._button("Settings", Callable(app, "open_settings_menu"))
-	app.run_menu_settings_button.custom_minimum_size = Vector2(0, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(app.run_menu_settings_button)
-	app.run_menu_abandon_button = app._button("Abandon Run", Callable(app, "abandon_run_from_menu"))
-	app.run_menu_abandon_button.custom_minimum_size = Vector2(0, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(app.run_menu_abandon_button)
-	app.run_menu_main_menu_button = app._button("Main Menu", Callable(app, "return_to_main_menu"))
-	app.run_menu_main_menu_button.custom_minimum_size = Vector2(0, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(app.run_menu_main_menu_button)
-	app.run_menu_skip_tutorial_button = app._button("Skip Lessons", Callable(app, "request_skip_tutorial"))
-	app.run_menu_skip_tutorial_button.custom_minimum_size = Vector2(0, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(app.run_menu_skip_tutorial_button)
-	app.run_menu_family_repay_button = app._button("Repay Family Loan", Callable(app, "repay_family_loan_from_menu"))
-	app.run_menu_family_repay_button.custom_minimum_size = Vector2(0, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
-	button_grid.add_child(app.run_menu_family_repay_button)
-	app.run_menu_action_controls = [
-		app.run_menu_resume_button,
-		app.run_menu_save_button,
-		app.run_menu_load_button,
-		app.run_menu_journal_button,
-		app.run_menu_settings_button,
-		app.run_menu_abandon_button,
-		app.run_menu_main_menu_button,
-		app.run_menu_skip_tutorial_button,
-		app.run_menu_family_repay_button,
-	]
-	for action_control in app.run_menu_action_controls:
-		if action_control != null:
-			action_control.focus_entered.connect(Callable(app, "_on_run_menu_action_focus_entered").bind(action_control))
+	app.run_menu_action_controls = []
+	app.run_menu_resume_button = _add_run_menu_button(button_grid, "Resume", app.close_run_menu)
+	app.run_menu_save_button = _add_run_menu_button(button_grid, "Save", app.save_run_from_menu)
+	app.run_menu_load_button = _add_run_menu_button(button_grid, "Load", app.load_run_from_menu)
+	app.run_menu_journal_button = _add_run_menu_button(button_grid, "Journal", app.open_run_journal)
+	app.run_menu_settings_button = _add_run_menu_button(button_grid, "Settings", app.open_settings_menu)
+	app.run_menu_abandon_button = _add_run_menu_button(button_grid, "Abandon Run", app.abandon_run_from_menu)
+	app.run_menu_main_menu_button = _add_run_menu_button(button_grid, "Main Menu", app.return_to_main_menu)
+	app.run_menu_skip_tutorial_button = _add_run_menu_button(button_grid, "Skip Lessons", app.request_skip_tutorial)
+	app.run_menu_family_repay_button = _add_run_menu_button(button_grid, "Repay Family Loan", app.repay_family_loan_from_menu)
 	scroll_stack.add_child(slot_note)
 	scroll_stack.add_child(_attribute_glyph_legend_panel())
 
@@ -570,6 +539,15 @@ func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	app.ui_style.style_confirmation_dialog(app.tutorial_skip_dialog)
 	app.add_child(app.tutorial_skip_dialog)
 	layout_run_menu_panel()
+
+
+func _add_run_menu_button(grid: GridContainer, title: String, action: Callable) -> Button:
+	var button := app._button(title, action)
+	button.custom_minimum_size = Vector2(0, FoundationMain.SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT)
+	grid.add_child(button)
+	app.run_menu_action_controls.append(button)
+	button.focus_entered.connect(app._on_run_menu_action_focus_entered.bind(button))
+	return button
 
 
 func _attribute_glyph_legend_panel() -> Control:
