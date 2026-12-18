@@ -179,6 +179,21 @@ func initialize_meta_collection() -> void:
 	app.collection_drop_service = FoundationMain.CollectionDropServiceScript.new()
 
 
+func on_settings_booster_box_requested(series: String) -> void:
+	if FoundationMain.PersistencePathsScript.distribution_build():
+		return
+	if app._crt_practice_active():
+		app.settings_menu.set_support_status("Leave practice to add a box to your home shelf.")
+		return
+	if app.meta_collection_service == null:
+		initialize_meta_collection()
+	var result := app.meta_collection_service.grant_developer_booster(series)
+	app.settings_menu.set_support_status(str(result.message))
+	if result.ok and app._is_meta_session():
+		app.room_catalog.render_foundation_snapshots()
+		refresh_meta_item_interaction()
+
+
 func build_meta_item_interaction_overlay() -> void:
 	app.meta_item_interaction_screen = app.MetaItemInteractionScreenScript.new()
 	app.meta_item_interaction_screen.configure(Callable(app, "_run_item_texture_for_asset_path"), app.modal_focus_scope)
@@ -325,7 +340,7 @@ func apply_meta_environment(location_id: String) -> Dictionary:
 		return {"ok": false, "errors": [install_error]}
 	if typeof(built.get("home_state", {})) == TYPE_DICTIONARY and not (built.get("home_state", {}) as Dictionary).is_empty():
 		app.run_state.home_state = (built.get("home_state", {}) as Dictionary).duplicate(true)
-	app.city_travel.invalidate_travel_view_cache()
+	app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 	app._refresh_run_action_service()
 	return {"ok": true, "errors": [], "environment": app.run_state.current_environment.duplicate(true)}
 

@@ -131,7 +131,7 @@ func open_save_folder() -> void:
 		app.settings_menu.set_support_status("Save folder opened." if error == OK else "Could not open the save folder. Try again.")
 
 
-func build_settings_overlay(environment_requested: Callable) -> void:
+func build_settings_overlay(environment_requested: Callable, booster_requested: Callable) -> void:
 	app.settings_overlay = PanelContainer.new()
 	app.settings_overlay.visible = false
 	app.settings_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -165,7 +165,7 @@ func build_settings_overlay(environment_requested: Callable) -> void:
 	if not FoundationMain.PersistencePathsScript.distribution_build():
 		app.settings_menu.game_library_requested.connect(on_settings_game_library_requested)
 		app.settings_menu.environment_library_requested.connect(environment_requested)
-		app.settings_menu.booster_box_requested.connect(on_settings_booster_box_requested)
+		app.settings_menu.booster_box_requested.connect(booster_requested)
 	settings_panel.add_child(app.settings_menu)
 	app.scene_overlays.layout_settings_overlay()
 
@@ -252,18 +252,3 @@ func on_settings_game_library_requested() -> void:
 		app.settings_menu.apply_draft("Settings saved; opening Game Library.")
 	close_settings_menu()
 	app.open_game_test_menu()
-
-
-func on_settings_booster_box_requested(series: String) -> void:
-	if FoundationMain.PersistencePathsScript.distribution_build():
-		return
-	if app._crt_practice_active():
-		app.settings_menu.set_support_status("Leave practice to add a box to your home shelf.")
-		return
-	if app.meta_collection_service == null:
-		app.meta_items.initialize_meta_collection()
-	var result := app.meta_collection_service.grant_developer_booster(series)
-	app.settings_menu.set_support_status(str(result.message))
-	if result.ok and app._is_meta_session():
-		app.room_catalog.render_foundation_snapshots()
-		app.meta_items.refresh_meta_item_interaction()

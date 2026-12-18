@@ -504,7 +504,7 @@ func crystal_ball_surface_stamp() -> Array:
 	var reading := talk_id == FoundationMain.PAR_READING_EVENT_ID or str(app.pending_event_choice_popup_snapshot.get("offer_id", "")) == "par_reading"
 	# Advice memory is part of the run snapshot used to validate a pending action.
 	var hold_advice := reading or not app._rourke_resolution.is_empty() or not app._event_response_transaction.is_empty() \
-		or (app.current_screen == FoundationMain.SCREEN_GAME and app.events.current_wager_activity_incomplete())
+		or (app.current_screen == FoundationMain.SCREEN_GAME and app.wager_gate.current_wager_activity_incomplete())
 	var talk_state := [] if talk_id.is_empty() else [
 		talk_id, str(app.talk_dock.entry.get("current_node", "")), app.talk_dock.visible, app.talk_dock.expanded, app.talk_dock.typewriter_active,
 	]
@@ -598,11 +598,9 @@ func open_crystal_ball() -> void:
 		if app.coach_overlay != null:
 			app.coach_overlay.set_presentation_suspended(true)
 		app.crystal_ball_reveal.open(_crystal_ball_reveal_model(lines), app._reduce_motion_enabled())
-		app.settings.apply_mobile_viewport_policy()
 
 
 func on_crystal_ball_closed() -> void:
-	app.settings.apply_mobile_viewport_policy()
 	if app.coach_overlay != null:
 		app.coach_overlay.set_presentation_suspended(false)
 	if app.environment_canvas != null and app.environment_canvas.is_visible_in_tree():

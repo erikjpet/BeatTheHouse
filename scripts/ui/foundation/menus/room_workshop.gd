@@ -96,19 +96,11 @@ func _start_environment_real_run_confirmed(preset: String) -> bool:
 	return accepted
 
 
-func close_environment_selector_for_real_run() -> void:
-	if app.environment_test_menu.visible:
-		app.environment_test_menu.hide()
-		if app.modal_focus_scope != null:
-			app.modal_focus_scope.call("pop_scope", app.environment_test_menu)
-	app.environment_test_menu.set_real_run_status()
-
-
 func _complete_environment_real_run(accepted: bool, preset: String) -> bool:
 	if not accepted:
 		app.environment_test_menu.set_real_run_status("Could not start a new run.")
 		return false
-	close_environment_selector_for_real_run()
+	app.environment_test_menu.close_for_real_run(app.modal_focus_scope)
 	if app.run_screen != null:
 		app.run_screen.show()
 	if preset == RunGenerator.REAL_RUN_ROURKE:
