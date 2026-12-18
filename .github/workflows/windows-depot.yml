@@ -1,0 +1,49 @@
+name: Windows depot
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-depot.yml'
+      - 'release/package.ps1'
+      - 'tools/export_itch.ps1'
+      - 'tools/audit_pck_manifest.py'
+      - 'export_presets.cfg'
+      - 'native/coin_pusher/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-depot:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Godot and export templates
+        run: |
+          ./tools/install_godot.ps1
+          ./tools/install_export_templates.ps1
+      - name: Export a clean Windows candidate
+        run: |
+          $godot = Get-ChildItem .tools/godot-*/*_console.exe
+          & $godot.FullName --headless --path . --import
+          if ($LASTEXITCODE -ne 0) { throw "Import failed." }
+          ./tools/export_itch.ps1 -Target windows -NoPackage
+      - name: Verify and boot the isolated depot
+        run: |
+          $candidate = @(Get-ChildItem builds/staging/*/candidate_manifest.json)
+          if ($candidate.Count -ne 1) { throw "Expected one candidate." }
+          $depot = Join-Path $env:RUNNER_TEMP 'depot'
+          ./release/package.ps1 -SteamDepot -CandidateManifest $candidate[0].FullName -OutputDirectory $depot
+          $log = Join-Path $env:RUNNER_TEMP 'startup.log'
+          $game = Start-Process -FilePath "$depot/BeatTheHouse.exe" -WorkingDirectory $depot -WindowStyle Hidden -PassThru -ArgumentList @(
+            '--headless', '--audio-driver', 'Dummy', '--quit-after', '300', '--log-file', ('"' + $log + '"'))
+          if (!$game.WaitForExit(90000)) { $game.Kill(); throw "Startup timed out." }
+          $text = Get-Content -Raw -LiteralPath $log
+          if ($game.ExitCode -ne 0 -or !$text -or $text -match 'ERROR:|Failed to load') {
+            Write-Host $text
+            throw "The staged game failed to boot."
+          }
