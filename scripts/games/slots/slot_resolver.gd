@@ -90,7 +90,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 		entry = _apply_lucky_reel_grease_entry(machine, family, definition, rng, entry, normalized_action, stake_cost)
 		entry = _apply_cumquat_sandwich_entry(machine, family, definition, entry, normalized_action, stake_cost, free_spin)
 		if audit_metrics_mode and family_id == "pinball":
-			grid = _blank_grid(int(machine.get("reel_count", 3)), int(machine.get("row_count", 1)))
+			grid = StateScript.blank_grid(int(machine.get("reel_count", 3)), int(machine.get("row_count", 1)))
 		else:
 			var reel_strips_value: Variant = machine.get("reel_strips", [])
 			var reel_strips: Array = reel_strips_value as Array if typeof(reel_strips_value) == TYPE_ARRAY else []
@@ -789,7 +789,7 @@ func _prepare_near_miss_nudge_target(machine: Dictionary, family, entry: Diction
 				candidate_stops[reel_index] = current_stop
 				var candidate_grid: Array = MathScript.project_grid(strips, candidate_stops, reel_count, row_count)
 				_preserve_nudge_context_cells(candidate_grid, prepared_grid, context, reel_index, row_index)
-				if _cell_symbol(candidate_grid, reel_index, row_index) == symbol:
+				if MathScript.cell_symbol(candidate_grid, reel_index, row_index) == symbol:
 					continue
 				_scrub_unprotected_nudge_symbols(candidate_grid, machine, context, reel_index, row_index)
 				var base_eval: Dictionary = _evaluate_nudge_grid(machine, family, candidate_grid, selected_bet, definition)
@@ -856,7 +856,7 @@ func _preserve_nudge_context_cells(target_grid: Array, source_grid: Array, conte
 		if reel_index == target_reel and row_index == target_row:
 			continue
 		present_lookup[_nudge_cell_key(reel_index, row_index)] = true
-		MathScript.set_cell(target_grid, reel_index, row_index, _cell_symbol(source_grid, reel_index, row_index))
+		MathScript.set_cell(target_grid, reel_index, row_index, MathScript.cell_symbol(source_grid, reel_index, row_index))
 	if symbol.is_empty():
 		return
 	for cell_value in JsonCoerceScript._copy_array(context.get("skill_line_cells", [])):
@@ -926,8 +926,8 @@ func _nudge_target_payload(machine: Dictionary, family, entry: Dictionary, grid:
 	var target_stop := posmod(int(target.get("target_stop", current_stop + direction)), strip.size())
 	var good_stop := posmod(target_stop + direction, strip.size())
 	var perfect_grid: Array = _grid_with_reel_stop(machine, grid, reel_index, target_stop)
-	var symbol := str(target.get("symbol", _cell_symbol(perfect_grid, reel_index, row_index)))
-	if not symbol.is_empty() and _cell_symbol(perfect_grid, reel_index, row_index) != symbol:
+	var symbol := str(target.get("symbol", MathScript.cell_symbol(perfect_grid, reel_index, row_index)))
+	if not symbol.is_empty() and MathScript.cell_symbol(perfect_grid, reel_index, row_index) != symbol:
 		return {}
 	var good_grid: Array = _grid_with_reel_stop(machine, grid, reel_index, good_stop)
 	var perfect_stops: Array = original_stops.duplicate(true)
@@ -1793,7 +1793,7 @@ func _line_attribution(grid: Array, family_id: String, reel_count: int, center_r
 		var multiplier_forced := 1
 		for cell_value in forced_cells:
 			var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-			multiplier_forced *= _symbol_multiplier(_cell_symbol(grid, int(cell.get("reel", 0)), int(cell.get("row", 0))))
+			multiplier_forced *= _symbol_multiplier(MathScript.cell_symbol(grid, int(cell.get("reel", 0)), int(cell.get("row", 0))))
 		return {
 			"cells": forced_cells,
 			"symbol": forced_symbol,
@@ -1808,7 +1808,7 @@ func _line_attribution(grid: Array, family_id: String, reel_count: int, center_r
 			return buffalo_line
 	var symbol := ""
 	for reel_index in range(reel_count):
-		var cell_symbol := _cell_symbol(grid, reel_index, center_row)
+		var cell_symbol := MathScript.cell_symbol(grid, reel_index, center_row)
 		if not _wild_symbol(cell_symbol, family_id) and cell_symbol != "BLANK":
 			symbol = cell_symbol
 			break
@@ -1817,14 +1817,14 @@ func _line_attribution(grid: Array, family_id: String, reel_count: int, center_r
 	var cells: Array = []
 	var multiplier := 1
 	for reel_index in range(reel_count):
-		var current_symbol := _cell_symbol(grid, reel_index, center_row)
+		var current_symbol := MathScript.cell_symbol(grid, reel_index, center_row)
 		if current_symbol == symbol or _wild_symbol(current_symbol, family_id):
 			cells.append({"reel": reel_index, "row": center_row})
 			multiplier *= _symbol_multiplier(current_symbol)
 		else:
 			break
 	if cells.size() < mini(3, reel_count):
-		cells = MathScript.line_cells(mini(3, reel_count), maxi(1, _grid_row_count(grid)), center_row)
+		cells = MathScript.line_cells(mini(3, reel_count), maxi(1, MathScript.first_reel_height(grid)), center_row)
 	return {
 		"cells": cells,
 		"symbol": symbol,
@@ -1836,7 +1836,7 @@ func _line_attribution(grid: Array, family_id: String, reel_count: int, center_r
 
 
 func _buffalo_full_line_attribution(grid: Array, reel_count: int) -> Dictionary:
-	var row_count := _grid_row_count(grid)
+	var row_count := MathScript.first_reel_height(grid)
 	for line_index in range(MathScript.payline_count(row_count)):
 		var cells: Array = MathScript.payline_cells(reel_count, row_count, line_index)
 		var symbol := ""
@@ -1844,7 +1844,7 @@ func _buffalo_full_line_attribution(grid: Array, reel_count: int) -> Dictionary:
 		var compatible := true
 		for cell_value in cells:
 			var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-			var current_symbol := _cell_symbol(grid, int(cell.get("reel", -1)), int(cell.get("row", -1)))
+			var current_symbol := MathScript.cell_symbol(grid, int(cell.get("reel", -1)), int(cell.get("row", -1)))
 			if current_symbol == "BLANK":
 				compatible = false
 				break
@@ -1888,21 +1888,6 @@ func _symbol_cells(grid: Array, symbol_id: String) -> Array:
 			if str(column[row_index]) == symbol_id:
 				result.append({"reel": reel_index, "row": row_index})
 	return result
-
-
-func _cell_symbol(grid: Array, reel_index: int, row_index: int) -> String:
-	if reel_index < 0 or reel_index >= grid.size() or typeof(grid[reel_index]) != TYPE_ARRAY:
-		return "BLANK"
-	var column: Array = grid[reel_index] as Array
-	if row_index < 0 or row_index >= column.size():
-		return "BLANK"
-	return str(column[row_index])
-
-
-func _grid_row_count(grid: Array) -> int:
-	if grid.is_empty() or typeof(grid[0]) != TYPE_ARRAY:
-		return 1
-	return maxi(1, (grid[0] as Array).size())
 
 
 func _wild_symbol(symbol: String, family_id: String) -> bool:
@@ -2098,16 +2083,6 @@ func _normalize_bonus_action(action_id: String) -> String:
 			return "slot_bonus_tilt"
 		_:
 			return action_id
-
-
-func _blank_grid(reel_count: int, row_count: int) -> Array:
-	var grid: Array = []
-	for _reel_index in range(maxi(1, reel_count)):
-		var column: Array = []
-		for _row_index in range(maxi(1, row_count)):
-			column.append("BLANK")
-		grid.append(column)
-	return grid
 
 
 func _compact_story_receipt(entry: Dictionary) -> Dictionary:

@@ -59,46 +59,14 @@ func view_for_machine(machine: Dictionary) -> Dictionary:
 		return cached as Dictionary
 	var geometry := StateScript.canonical_geometry(_definition, family_id, format_id)
 	var reel_count := maxi(1, int(geometry.get("reel_count", machine.get("reel_count", 3))))
-	var strips := _configured_strips(family_id, format_id, reel_count)
-	var heights: Array = []
-	for strip_value in strips:
-		heights.append((strip_value as Array).size() if typeof(strip_value) == TYPE_ARRAY else 0)
+	var strips := StateScript.configured_strips(_definition, family_id, format_id, reel_count)
 	var view := {
 		"reel_count": reel_count,
 		"row_count": maxi(1, int(geometry.get("row_count", machine.get("row_count", 1)))),
 		"pay_model": str(geometry.get("pay_model", machine.get("pay_model", "single_line"))),
-		"reel_heights": heights,
+		"reel_heights": StateScript.reel_heights(strips),
 		"reel_strips": strips,
 		"bonus_reel_strips": strips,
 	}
 	_views[key] = view
 	return view
-
-
-func _configured_strips(family_id: String, format_id: String, reel_count: int) -> Array:
-	var family_config_value: Variant = _definition.get("slot_%s_config" % family_id, {})
-	var family_config: Dictionary = family_config_value as Dictionary if typeof(family_config_value) == TYPE_DICTIONARY else {}
-	var by_format_value: Variant = family_config.get("reel_strips", {})
-	var by_format: Dictionary = by_format_value as Dictionary if typeof(by_format_value) == TYPE_DICTIONARY else {}
-	var source: Variant = by_format.get(format_id, [])
-	var strips: Array = []
-	if typeof(source) == TYPE_ARRAY:
-		for strip_value in source as Array:
-			if typeof(strip_value) != TYPE_ARRAY:
-				continue
-			var strip: Array = []
-			for symbol_value in strip_value as Array:
-				strip.append(str(symbol_value))
-			strips.append(strip)
-	while strips.size() < reel_count:
-		strips.append(_fallback_strip(family_id))
-	if strips.size() > reel_count:
-		strips = strips.slice(0, reel_count)
-	return strips
-
-
-func _fallback_strip(family_id: String) -> Array:
-	if family_id == "buffalo":
-		return ["BLANK", "A", "K", "Q", "J", "10", "BUFFALO", "SUNSET", "GOLD_TOKEN", "EAGLE", "WOLF", "HORSE", "ELK", "CASH"]
-	return ["BLANK", "BUMPER", "BALL", "SPINNER", "CHERRY", "BAR", "7", "DOUBLE", "DOUBLE_7", "PINBALL", "WILD"]
-

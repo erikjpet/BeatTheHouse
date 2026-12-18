@@ -1339,7 +1339,7 @@ func _winning_seats(seats: Array) -> Array:
 		var score := _copy_dict(seat.get("score", {}))
 		if not bool(score.get("qualified", false)):
 			continue
-		var signature := _index_array_raw(score.get("signature", []))
+		var signature := _int_array(score.get("signature", []))
 		if best_signature.is_empty() or _compare_signatures(signature, best_signature) > 0:
 			best_signature = signature
 			winners = [seat]
@@ -3771,15 +3771,6 @@ func _all_die_indices() -> Array:
 	var result: Array = []
 	for i in range(DICE_COUNT):
 		result.append(i)
-	return result
-
-
-func _index_array_raw(value: Variant) -> Array:
-	var result: Array = []
-	if typeof(value) != TYPE_ARRAY:
-		return result
-	for entry in value:
-		result.append(int(entry))
 	return result
 
 

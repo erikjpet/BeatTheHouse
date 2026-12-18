@@ -4,6 +4,7 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
+const CatalogScript := preload("res://scripts/games/slots/slot_catalog.gd")
 const MathScript := preload("res://scripts/games/slots/slot_rng_math.gd")
 
 const FAMILY_ID := "buffalo"
@@ -172,7 +173,7 @@ func _full_payline_plan(reel_count: int, row_count: int, rng: RngStream) -> Dict
 
 func payout_for(entry: Dictionary, stake: int, stake_cost: int, machine: Dictionary, definition: Dictionary) -> int:
 	var classification := str(entry.get("classification", "zero_loss"))
-	var math_variant: Dictionary = _variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
+	var math_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
 	var normal_scale := float(math_variant.get("normal_pay_scale", 1.0))
 	match classification:
 		"ldw":
@@ -196,8 +197,8 @@ func opens_feature(classification: String) -> bool:
 
 func open_feature(machine: Dictionary, entry: Dictionary, stake: int, rng: RngStream, definition: Dictionary) -> Dictionary:
 	var classification := str(entry.get("classification", "free_games"))
-	var bonus_variant: Dictionary = _variant_by_id(definition.get("slot_bonus_variants", []), str(machine.get("bonus_variant_id", "plain")))
-	var math_variant: Dictionary = _variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
+	var bonus_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_bonus_variants", []), str(machine.get("bonus_variant_id", "plain")))
+	var math_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
 	var feature_scale := float(bonus_variant.get("feature_scale", 1.0)) * float(math_variant.get("bonus_scale", 1.0))
 	if classification == "monster_feature":
 		return _wheel_feature(machine, stake, feature_scale, rng)
@@ -223,21 +224,7 @@ func nudge_entry(machine: Dictionary, definition: Dictionary) -> Dictionary:
 
 
 func apply_nudge_to_grid(machine: Dictionary, grid: Array) -> Dictionary:
-	var result: Array = MathScript.clone_grid(grid)
-	var row_count := maxi(1, int(machine.get("row_count", 1)))
-	var center_row := clampi(row_count / 2, 0, row_count - 1)
-	var reel_index := mini(2, maxi(0, int(machine.get("reel_count", 3)) - 1))
-	MathScript.set_cell(result, reel_index, center_row, "GOLD_TOKEN")
-	return {
-		"grid": result,
-		"tease_event": {
-			"type": "nudge_shift",
-			"family": FAMILY_ID,
-			"reel_index": reel_index,
-			"shift": 1,
-			"converted_to": "free_games",
-		},
-	}
+	return MathScript.apply_nudge_to_grid(machine, grid, FAMILY_ID, "GOLD_TOKEN", "free_games")
 
 
 func step_bonus(machine: Dictionary, action_id: String, rng: RngStream, _definition: Dictionary, _ui_state: Dictionary = {}) -> Dictionary:
@@ -367,7 +354,7 @@ func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machin
 	var config := _buffalo_config(definition)
 	var format_scales: Dictionary = JsonCoerceScript._copy_dict(config.get("true_win_payout_percent_by_format", {}))
 	var format_percent := maxi(1, int(format_scales.get(str(machine.get("format_id", "classic_3_reel")), 100)))
-	var math_variant: Dictionary = _variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
+	var math_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
 	var normal_pay_scale := maxf(0.0, float(math_variant.get("normal_pay_scale", 1.0)))
 	return maxi(0, int(round(float(payout * format_percent) * normal_pay_scale / 100.0)))
 
@@ -1775,11 +1762,3 @@ func _buffalo_symbol_lookup(config: Dictionary) -> Dictionary:
 func _buffalo_config(definition: Dictionary) -> Dictionary:
 	var config_value: Variant = definition.get("slot_buffalo_config", {})
 	return config_value as Dictionary if typeof(config_value) == TYPE_DICTIONARY else {}
-
-
-func _variant_by_id(entries_value: Variant, variant_id: String) -> Dictionary:
-	for entry_value in JsonCoerceScript._dictionary_array(entries_value):
-		var entry: Dictionary = entry_value
-		if str(entry.get("id", "")) == variant_id:
-			return entry.duplicate(true)
-	return {}

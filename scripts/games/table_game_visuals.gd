@@ -402,6 +402,23 @@ static func chip_stack_for_stake(stake: int, chip_values: Array) -> Array:
 	return result
 
 
+static func event_point(pos: Vector2) -> Array:
+	return [pos.x, pos.y]
+
+
+static func event_vector(value: Variant, fallback: Vector2) -> Vector2:
+	if typeof(value) == TYPE_VECTOR2:
+		return value
+	if typeof(value) == TYPE_ARRAY:
+		var parts: Array = value
+		if parts.size() >= 2:
+			return Vector2(float(parts[0]), float(parts[1]))
+	if typeof(value) == TYPE_DICTIONARY:
+		var dict: Dictionary = value
+		return Vector2(float(dict.get("x", fallback.x)), float(dict.get("y", fallback.y)))
+	return fallback
+
+
 static func flight_progress(elapsed_msec: float, delay_msec: float, duration_msec: float) -> float:
 	return clampf((elapsed_msec - delay_msec) / maxf(1.0, duration_msec), 0.0, 1.0)
 

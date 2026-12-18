@@ -403,7 +403,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"inside_wager_total": inside_total,
 		"outside_wager_total": outside_total,
 		"can_spin": not barred and not roulette_wheel_locked,
-		"can_undo": not barred and not roulette_wheel_locked and not (_array(session.get("roulette_undo_stack", [])).is_empty()),
+		"can_undo": not barred and not roulette_wheel_locked and not (_copy_array(session.get("roulette_undo_stack", [])).is_empty()),
 		"can_clear": not barred and not roulette_wheel_locked and not bets.is_empty(),
 		"can_remove": not barred and not roulette_wheel_locked and not bets.is_empty(),
 		"can_rebet": not barred and not roulette_wheel_locked and not rebet_layout.is_empty(),
@@ -550,7 +550,7 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 		"patron_wager_quotes": _patron_wager_quotes(session, table, run_state, environment) if not barred and not roulette_motion_active and result_settled_for_display else {},
 		"dealer_attention_pressure": 12 if spin_active else 8 if payout_active else 0,
 		"can_spin": not barred and not roulette_wheel_locked,
-		"can_undo": not barred and not roulette_wheel_locked and not (_array(session.get("roulette_undo_stack", [])).is_empty()),
+		"can_undo": not barred and not roulette_wheel_locked and not (_copy_array(session.get("roulette_undo_stack", [])).is_empty()),
 		"can_clear": not barred and not roulette_wheel_locked and not bets.is_empty(),
 		"can_remove": not barred and not roulette_wheel_locked and not bets.is_empty(),
 		"can_rebet": not barred and not roulette_wheel_locked and not _roulette_rebet_layout(session, table).is_empty(),
@@ -794,7 +794,7 @@ func _roulette_in_place_session_surface_patch(session: Dictionary, run_state: Ru
 			{"label": "Wheel", "value": "00" if int(_table_rules(table).get("zero_count", 2)) == 2 else "0"},
 		],
 		"can_spin": not barred,
-		"can_undo": not barred and not _array(session.get("roulette_undo_stack", [])).is_empty(),
+		"can_undo": not barred and not _copy_array(session.get("roulette_undo_stack", [])).is_empty(),
 		"can_clear": not barred and not bets.is_empty(),
 		"can_remove": not barred and not bets.is_empty(),
 		"can_rebet": not barred and not _roulette_rebet_layout(session, table).is_empty(),
@@ -2351,7 +2351,7 @@ func _remove_bet_chip_command(index: int, state: Dictionary, table: Dictionary) 
 
 
 func _undo_bets_command(state: Dictionary) -> Dictionary:
-	var undo_stack := _array(state.get("roulette_undo_stack", []))
+	var undo_stack := _copy_array(state.get("roulette_undo_stack", []))
 	if undo_stack.is_empty():
 		return _message_command(state, "No roulette bet to undo.")
 	state["roulette_bets"] = _pop_undo_state(state)
@@ -2534,7 +2534,7 @@ func _normalized_wheel_read_challenge(value: Variant) -> Dictionary:
 		"close_window_msec": int(windows.get("close_window_msec", 360)),
 		"base_heat": maxi(1, int(source.get("base_heat", 8))),
 		"pit_boss_watched_start": bool(source.get("pit_boss_watched_start", false)),
-		"item_modifiers": _array(source.get("item_modifiers", [])),
+		"item_modifiers": _copy_array(source.get("item_modifiers", [])),
 	}
 	if source.has("input_msec"):
 		result["input_msec"] = maxi(0, int(source.get("input_msec", 0)))
@@ -3881,7 +3881,7 @@ func _bet_array(value: Variant) -> Array:
 
 
 func _push_undo_state(state: Dictionary) -> void:
-	var stack := _array(state.get("roulette_undo_stack", []))
+	var stack := _copy_array(state.get("roulette_undo_stack", []))
 	stack.append(_bet_array(state.get("roulette_bets", [])))
 	while stack.size() > 8:
 		stack.pop_front()
@@ -3889,7 +3889,7 @@ func _push_undo_state(state: Dictionary) -> void:
 
 
 func _pop_undo_state(state: Dictionary) -> Array:
-	var stack := _array(state.get("roulette_undo_stack", []))
+	var stack := _copy_array(state.get("roulette_undo_stack", []))
 	if stack.is_empty():
 		return _bet_array(state.get("roulette_bets", []))
 	var previous := _bet_array(stack.pop_back())
@@ -4304,7 +4304,7 @@ func _default_table_rng(table: Dictionary, suffix: String) -> RngStream:
 
 
 func _contact_times(source: Dictionary) -> Array:
-	var moments := _array(_dict_ref(source.get("physics", {})).get("impacts", []))
+	var moments := _copy_array(_dict_ref(source.get("physics", {})).get("impacts", []))
 	for i in range(moments.size()):
 		moments[i] = float(moments[i]) * SPIN_ANIMATION_DURATION_MSEC / 1000.0
 	return moments
@@ -4428,12 +4428,6 @@ func _vector_from_dict(value: Variant, fallback: Vector2 = Vector2.ZERO) -> Vect
 		return fallback
 	var data: Dictionary = value
 	return Vector2(float(data.get("x", fallback.x)), float(data.get("y", fallback.y)))
-
-
-func _array(value: Variant) -> Array:
-	if typeof(value) != TYPE_ARRAY:
-		return []
-	return (value as Array).duplicate(true)
 
 
 func _array_ref(value: Variant) -> Array:

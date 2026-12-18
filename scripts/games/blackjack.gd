@@ -169,9 +169,9 @@ func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> 
 		state_key = get_id()
 	var binding := RunState.action_authority_table_binding(state_key, environment)
 	var ledger := ActionAuthorityScript.validate_persisted_ledger_cow(table.get(BLACKJACK_HOST_LEDGER_KEY, {}), binding)
-	if ledger.is_empty() or not bool(ledger.get("initialized", false)) or not _local_copy_dict(ledger.get("pending_delivery", {})).is_empty():
+	if ledger.is_empty() or not bool(ledger.get("initialized", false)) or not _copy_dict(ledger.get("pending_delivery", {})).is_empty():
 		return {}
-	var session := _local_copy_dict(ledger.get("session", {}))
+	var session := _copy_dict(ledger.get("session", {}))
 	if _has_dealt_hand(session):
 		return {}
 	var pending_wager := int(session.get("selected_stake", 0))
@@ -660,7 +660,7 @@ func _configure_rourke_duel_table(table: Dictionary, run_state: RunState, enviro
 	table["distractions"] = []
 	table["counting_enabled"] = false
 	table["dealer_catch_base"] = clampi(
-		int(_local_copy_dict(terms.get("rules", {})).get("player_cheat_detection_base", 55))
+		int(_copy_dict(terms.get("rules", {})).get("player_cheat_detection_base", 55))
 		+ int(terms.get("rourke_aggression", 1)) * 5,
 		55,
 		95
@@ -697,7 +697,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var active_hand: Dictionary = hands[active_index] if active_index >= 0 and active_index < hands.size() else {}
 	var active_cards: Array = _card_array(active_hand.get("cards", []))
 	var dealer_cards: Array = _card_array(session.get("dealer_cards", []))
-	var last_result: Dictionary = _local_copy_dict(table.get("last_result", {}))
+	var last_result: Dictionary = _copy_dict(table.get("last_result", {}))
 	var dealt := _has_dealt_hand(session)
 	var barred := bool(table.get("barred", false))
 	if not dealt and not last_result.is_empty():
@@ -743,7 +743,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var attention_active_id := str(session.get("dealer_lookaway_id", ""))
 	var attention_started_msec := int(session.get("dealer_lookaway_started_msec", 0))
 	var attention_duration_msec := int(session.get("dealer_lookaway_duration_msec", 0))
-	var count_challenge: Dictionary = _local_copy_dict(session.get("count_challenge", {}))
+	var count_challenge: Dictionary = _copy_dict(session.get("count_challenge", {}))
 	var count_active := not count_challenge.is_empty() and not bool(session.get("count_answered", false))
 	var round_complete := dealt and _all_hands_complete(session)
 	var dealer_blackjack_pending := dealt and _dealer_has_blackjack(dealer_cards)
@@ -862,7 +862,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"barred_reason": str(table.get("barred_reason", "")),
 		"table_name": str(table.get("table_name", "Blackjack")),
 		"dealer_name": str(table.get("dealer_name", "Dealer")),
-		"dealer_profile": _local_copy_dict(table.get("dealer_profile", {})),
+		"dealer_profile": _copy_dict(table.get("dealer_profile", {})),
 		"dealer_focus": dealer_focus,
 		"dealer_focus_runtime": dealer_focus_runtime,
 		"ambient_table_event": ambient_event,
@@ -949,7 +949,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"deck_count": int(table.get("deck_count", 6)),
 		"cut_card_remaining": int(table.get("cut_card_remaining", CardShoeScript.cut_card_remaining(int(table.get("deck_count", 6))))),
 		"count_efficiency": str(table.get("count_efficiency", CardShoeScript.count_efficiency_label(int(table.get("deck_count", 6))))),
-		"shoe_composition": _local_copy_dict(shoe_composition),
+		"shoe_composition": _copy_dict(shoe_composition),
 		"native_selected_surface_actions": _selected_surface_actions(ui_state, session),
 		"surface_action_bindings": {
 			"legal": {"action": "blackjack_deal", "index": 0, "ritual_gesture_id": BLACKJACK_CUT_GESTURE, "target_selection": "focus", "target_id": "shoe.primary"},
@@ -1057,7 +1057,7 @@ func _blackjack_ritual_projection(run_state: RunState, environment: Dictionary, 
 	var pending_items: Array = []
 	if phase_id == "wagering" and selected_stake > 0:
 		pending_items.append(_blackjack_commitment_item("wager.main", "wager.player", selected_stake, "Main wager", "selected_chip", int(session.get("wager_edit_ordinal", 0)), true, ""))
-		var side_stakes := _local_copy_dict(spec.get("side_bet_stakes", {}))
+		var side_stakes := _copy_dict(spec.get("side_bet_stakes", {}))
 		for side_id in _string_array(spec.get("side_bets_active", [])):
 			var side_amount := maxi(0, int(side_stakes.get(side_id, 0)))
 			if side_amount > 0:
@@ -1073,7 +1073,7 @@ func _blackjack_ritual_projection(run_state: RunState, environment: Dictionary, 
 			var side_definition := _side_bet_definition(side_id)
 			var side_amount := _side_bet_stake(selected_stake, side_definition, run_state)
 			working_items.append(_blackjack_commitment_item("wager.side.%s" % side_id, "wager.side.%s" % side_id, side_amount, str(side_definition.get("label", side_id)), "accepted_side_wager", 0, false, "Resolves with this hand"))
-	var last_result := _local_copy_dict(table.get("last_result", {}))
+	var last_result := _copy_dict(table.get("last_result", {}))
 	var item_resolutions := _blackjack_item_resolutions(last_result)
 	var settlement_totals := _blackjack_settlement_totals(item_resolutions, last_result)
 	var heat := run_state.suspicion_level_for_environment_id(str(environment.get("id", ""))) if run_state != null else 0
@@ -1331,9 +1331,9 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 		"loss": mini(wager, player_stack),
 		"blackjack": mini(_blackjack_natural_profit(ante), rourke_stack),
 	}
-	spec["boss_finish_bands"] = _local_copy_dict(terms.get("margin_thresholds", {}))
-	spec["boss_search_penalties"] = _local_copy_dict(terms.get("handicaps", {}))
-	spec["boss_challenge_rules"] = _local_copy_dict(terms.get("rules", {}))
+	spec["boss_finish_bands"] = _copy_dict(terms.get("margin_thresholds", {}))
+	spec["boss_search_penalties"] = _copy_dict(terms.get("handicaps", {}))
+	spec["boss_challenge_rules"] = _copy_dict(terms.get("rules", {}))
 	spec["wager_currency"] = "chips"
 	spec["boss_primary_action"] = BLACKJACK_SETTLE_ACTION if bool(spec.get("settle_available", false)) else "blackjack_deal" if bool(spec.get("can_deal", false)) else "blackjack_stand"
 	spec["selected_stake"] = ante
@@ -1414,7 +1414,7 @@ func table_approach_talk_snapshot(run_state: RunState, environment: Dictionary, 
 
 
 func _showdown_duel_scene_objects(projection: Dictionary) -> Array:
-	var room := _local_copy_dict(projection.get("room_state", {}))
+	var room := _copy_dict(projection.get("room_state", {}))
 	if room.is_empty(): return []
 	return [
 		{"id":"showdown.table","visual":str(room.get("table_state", "active")),"functional":"locked","visible":true,"enabled":false},
@@ -1705,7 +1705,7 @@ func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, envi
 		return {"handled": false}
 	var timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next hand")
 	if not bool(timer.get("active", false)):
-		var last_result: Dictionary = _local_copy_dict(table.get("last_result", {}))
+		var last_result: Dictionary = _copy_dict(table.get("last_result", {}))
 		if last_result.is_empty():
 			return {"handled": false}
 		timer = GameModule.table_round_timer_status(table, now_msec, "Next hand")
@@ -1781,7 +1781,7 @@ func surface_pointer_command(surface_action: String, index: int, pointer_phase: 
 		return GameModule.surface_command({"handled": true, "ui_state": next_state, "preserve_surface_ui_state": true}, true)
 	var origin: Vector2 = next_state.get(origin_key, board_position)
 	var gesture_index := int(next_state.get(index_key, index))
-	var phase_id := str(_local_copy_dict(surface_state(run_state, environment, next_state).get("ritual_projection", {})).get("phase_id", "wagering"))
+	var phase_id := str(_copy_dict(surface_state(run_state, environment, next_state).get("ritual_projection", {})).get("phase_id", "wagering"))
 	var valid := false
 	var semantic_action := ""
 	var invalid_message := "Incomplete gesture; nothing changed."
@@ -1830,7 +1830,7 @@ func coach_state(run_state: RunState, environment: Dictionary, ui_state: Diction
 	var table := _table_state_preview(run_state, environment)
 	var hand_active := _has_dealt_hand(ui_state)
 	var hands_played := int(table.get("hands_played", 0))
-	var previous_wager := int(_local_copy_dict(table.get("last_result", {})).get("main_stake", 0))
+	var previous_wager := int(_copy_dict(table.get("last_result", {})).get("main_stake", 0))
 	var pending_wager := _effective_table_stake(int(ui_state.get("selected_stake", 1)), ui_state, run_state, environment)
 	var distractions: Array = _dictionary_array(table.get("distractions", []))
 	for index in range(mini(distractions.size(), 3)):
@@ -1845,7 +1845,7 @@ func coach_state(run_state: RunState, environment: Dictionary, ui_state: Diction
 	return {
 		"hands_played": hands_played,
 		"hand_active": hand_active,
-		"between_hands": not hand_active and not _local_copy_dict(table.get("last_result", {})).is_empty(),
+		"between_hands": not hand_active and not _copy_dict(table.get("last_result", {})).is_empty(),
 		"wager_raised": not hand_active and previous_wager > 0 and pending_wager > previous_wager,
 		"counting_enabled": bool(ui_state.get("counting_enabled", table.get("counting_enabled", false))),
 		"count_started": not count_challenge.is_empty(),
@@ -2027,7 +2027,7 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			if bool(next_state.get("dealer_hole_visible", false)):
 				return _message_command(next_state, "Hole card already exposed.")
 			var peek_window_open := _dealer_peek_window_open(table, next_state, run_state)
-			var cheats: Dictionary = _local_copy_dict(next_state.get("cheats_used", {}))
+			var cheats: Dictionary = _copy_dict(next_state.get("cheats_used", {}))
 			next_state["peek_had_window"] = peek_window_open
 			next_state["peek_snitch_risk"] = _patron_snitch_risk(table, next_state)
 			cheats["peek_hole_card"] = true
@@ -2082,7 +2082,7 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 	var motion := not bool(session.get("reduce_motion", false))
 	var animation_scale := run_state.drunk_time_scale() if ordinary_presentation and motion else 1.0
 	var deal_active := not deal_id.is_empty() and _blackjack_animation_active(presentation_msec, deal_started_msec, deal_duration_msec, animation_scale)
-	var challenge := _local_copy_dict(session.get("count_challenge", {}))
+	var challenge := _copy_dict(session.get("count_challenge", {}))
 	var count_active := not challenge.is_empty() and not bool(session.get("count_answered", false))
 	var dealt := _has_dealt_hand(session)
 	var barred := bool(table.get("barred", false))
@@ -2091,7 +2091,7 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 	var attention_id := str(session.get("dealer_lookaway_id", ""))
 	var attention_started_msec := int(session.get("dealer_lookaway_started_msec", 0))
 	var attention_duration_msec := int(session.get("dealer_lookaway_duration_msec", 0))
-	var last_result := _local_copy_dict(table.get("last_result", {}))
+	var last_result := _copy_dict(table.get("last_result", {}))
 	var between_hands := not dealt and not last_result.is_empty()
 	var counting_enabled := bool(session.get("counting_enabled", table.get("counting_enabled", false)))
 	var payout_id := "" if ordinary_presentation and dealt else str(last_result.get("payout_animation_id", ""))
@@ -2279,7 +2279,7 @@ func _rourke_duel_surface_action_command(surface_action: String, index: int, con
 			elif bool(next_state.get("dealer_hole_visible", false)):
 				command = _message_command(next_state, "The hole card is already exposed.")
 			else:
-				var cheats := _local_copy_dict(next_state.get("cheats_used", {}))
+				var cheats := _copy_dict(next_state.get("cheats_used", {}))
 				cheats["peek_hole_card"] = true
 				next_state["cheats_used"] = cheats
 				next_state["dealer_hole_visible"] = true
@@ -2287,7 +2287,7 @@ func _rourke_duel_surface_action_command(surface_action: String, index: int, con
 		_:
 			command = _blackjack_surface_action_command(surface_action, index, confirm_requested, next_state, run_state, environment)
 	# Rourke owns the duel session across room changes.
-	var command_ui: Dictionary = _local_copy_dict(command.get("ui_state", {}))
+	var command_ui: Dictionary = _copy_dict(command.get("ui_state", {}))
 	if bool(command.get("handled", false)) and _has_dealt_hand(command_ui):
 		run_state.persist_grand_casino_duel_session(command_ui)
 	return command
@@ -2369,7 +2369,7 @@ func _blackjack_proposal_needs_full_replay(candidate: RunState, action_id: Strin
 func _blackjack_full_authority_replay_required(candidate: RunState) -> bool:
 	if candidate == null:
 		return false
-	var flags := _local_copy_dict(candidate.current_environment.get("local_narrative_flags", {}))
+	var flags := _copy_dict(candidate.current_environment.get("local_narrative_flags", {}))
 	return str(flags.get("blackjack_boss_variant", "")) == ROURKE_DUEL_VARIANT
 
 
@@ -2593,7 +2593,7 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 		if typeof(side_result_value) == TYPE_DICTIONARY:
 			side_delta += int((side_result_value as Dictionary).get("bankroll_delta", 0))
 
-	if not bool(session.get("count_answered", false)) and not _local_copy_dict(session.get("count_challenge", {})).is_empty():
+	if not bool(session.get("count_answered", false)) and not _copy_dict(session.get("count_challenge", {})).is_empty():
 		_sync_count_challenge_icons(session, run_state, result_msec)
 		_finalize_count_challenge(session, run_state, result_msec)
 	_persist_tutorial_count_lesson_result(table, session, run_state, environment)
@@ -2734,7 +2734,7 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 	result["blackjack_pit_boss_heat_bonus"] = int(cheat.get("pit_boss_heat_bonus", 0))
 	result["blackjack_running_count"] = int(table.get("running_count", 0))
 	result["blackjack_recorded_count"] = int(table.get("recorded_running_count", 0))
-	result["blackjack_counter_surveillance"] = _local_copy_dict(cheat.get("counter_surveillance", {}))
+	result["blackjack_counter_surveillance"] = _copy_dict(cheat.get("counter_surveillance", {}))
 	_apply_blackjack_authority_result(run_state, result, rng)
 	return result
 
@@ -2761,11 +2761,11 @@ func _resolve_rourke_duel_hand(action_id: String, run_state: RunState, environme
 		var settled := _settle_hand(hand_value as Dictionary, dealer_cards, ante)
 		hand_results.append(settled)
 		transfer += int(settled.get("bankroll_delta", 0))
-	if not bool(session.get("count_answered", false)) and not _local_copy_dict(session.get("count_challenge", {})).is_empty():
+	if not bool(session.get("count_answered", false)) and not _copy_dict(session.get("count_challenge", {})).is_empty():
 		var action_msec := run_state.grand_casino_duel_action_time_msec()
 		_sync_count_challenge_icons(session, run_state, action_msec)
 		_finalize_count_challenge(session, run_state, action_msec)
-	var cheats := _local_copy_dict(session.get("cheats_used", {}))
+	var cheats := _copy_dict(session.get("cheats_used", {}))
 	var used_player_cheat := (
 		bool(cheats.get("peek_hole_card", false))
 		or bool(cheats.get("count_cards", false))
@@ -2775,7 +2775,7 @@ func _resolve_rourke_duel_hand(action_id: String, run_state: RunState, environme
 	var caught := false
 	var catch_chance := 0
 	if used_player_cheat:
-		var rules := _local_copy_dict(terms.get("rules", {}))
+		var rules := _copy_dict(terms.get("rules", {}))
 		catch_chance = clampi(
 			int(rules.get("player_cheat_detection_base", 55))
 			+ int(terms.get("rourke_aggression", 1)) * int(rules.get("player_cheat_detection_per_aggression", 5))
@@ -2788,7 +2788,7 @@ func _resolve_rourke_duel_hand(action_id: String, run_state: RunState, environme
 		var hand_index := maxi(0, int(duel.get("hand_index", 0)))
 		var detection_rng := run_state.create_rng("grand_casino_duel").fork("attempt:%d:hand:%d:player_cheat_detection" % [attempt, hand_index])
 		caught = detection_rng.randi_range(1, 100) <= catch_chance
-	var caught_penalty := maxi(0, int(_local_copy_dict(terms.get("rules", {})).get("player_cheat_caught_penalty", 18))) if caught else 0
+	var caught_penalty := maxi(0, int(_copy_dict(terms.get("rules", {})).get("player_cheat_caught_penalty", 18))) if caught else 0
 	var net_transfer := clampi(transfer - caught_penalty, -maxi(0, int(duel.get("player_stack", 0))), maxi(0, int(duel.get("rourke_stack", 0))))
 	var short_stack := net_transfer != transfer - caught_penalty
 	var outcome_word := "wins" if transfer > 0 else "loses" if transfer < 0 else "pushes"
@@ -2823,7 +2823,7 @@ func _resolve_rourke_duel_hand(action_id: String, run_state: RunState, environme
 		"dealer_total": int(_hand_total_info(dealer_cards).get("total", 0)),
 		"message": message,
 	})
-	var next_duel := _local_copy_dict(applied.get("state", run_state.grand_casino_duel_status()))
+	var next_duel := _copy_dict(applied.get("state", run_state.grand_casino_duel_status()))
 	var result_deltas := GameModule.empty_result_deltas()
 	result_deltas["ended"] = run_state.is_terminal()
 	result_deltas["messages"] = [message]
@@ -3003,7 +3003,7 @@ func _resolve_cheat_only(action_id: String, run_state: RunState, environment: Di
 	var session: Dictionary = _normalized_session(run_state, environment, ui_state, table)
 	var result_msec := GameModule.deterministic_time_msec(run_state, ui_state)
 	if action_id == "peek_hole_card":
-		var cheats: Dictionary = _local_copy_dict(session.get("cheats_used", {}))
+		var cheats: Dictionary = _copy_dict(session.get("cheats_used", {}))
 		cheats["peek_hole_card"] = true
 		session["peek_had_window"] = bool(session.get("peek_had_window", false)) or _dealer_peek_window_open(table, session, run_state)
 		session["peek_snitch_risk"] = _patron_snitch_risk(table, session)
@@ -3011,7 +3011,7 @@ func _resolve_cheat_only(action_id: String, run_state: RunState, environment: Di
 		if bool(session.get("peek_caught_watching", false)) or not bool(session.get("peek_had_window", false)):
 			return _resolve_watched_peek_confrontation(table, session, run_state, environment, rng, result_msec)
 	elif action_id == "count_cards":
-		if _local_copy_dict(session.get("count_challenge", {})).is_empty():
+		if _copy_dict(session.get("count_challenge", {})).is_empty():
 			_start_count_challenge(session, table, run_state, result_msec)
 		if not bool(session.get("count_answered", false)):
 			_finalize_count_challenge(session, run_state, result_msec)
@@ -4027,8 +4027,8 @@ func _draw_deal_animation(surface, surface_state: Dictionary) -> void:
 			continue
 		var t := clampf((elapsed_msec - delay) / duration, 0.0, 1.0)
 		var eased := 1.0 - pow(1.0 - t, 3.0)
-		var start := _event_vector(event.get("from", []), DEAL_CARD_SHOE_POS)
-		var target := _event_vector(event.get("to", []), Vector2(454, 224))
+		var start := TableVisualsScript.event_vector(event.get("from", []), DEAL_CARD_SHOE_POS)
+		var target := TableVisualsScript.event_vector(event.get("to", []), Vector2(454, 224))
 		var lift := -18.0 * sin(t * PI)
 		var wiggle := sin((t * PI * 2.0) + float(event.get("delay_msec", 0)) * 0.01) * 2.0
 		var pos := start.lerp(target, eased) + Vector2(wiggle, lift)
@@ -4213,24 +4213,7 @@ func _ambient_table_event_for_surface(surface, surface_state: Dictionary) -> Dic
 	if str(surface_state.get("phase", "")) == "betting":
 		return {}
 	var now_msec := int(TableVisualsScript._surface_clock(surface) * 1000.0)
-	var cycle_msec := 4200
-	var phase := float(now_msec % cycle_msec) / float(cycle_msec)
-	if phase > 0.42:
-		return {}
-	var catalog: Array = [
-		{"label": "chip shuffle", "detail": "seat stack clicks", "accent": "yellow"},
-		{"label": "pit glance", "detail": "security looks over", "accent": "pink"},
-		{"label": "shoe tap", "detail": "dealer checks tray", "accent": "teal"},
-		{"label": "patron tell", "detail": "someone leans in", "accent": "orange"},
-		{"label": "felt chatter", "detail": "table noise rises", "accent": "cyan"},
-	]
-	var table_key: String = "%s:%d:%d" % [str(surface_state.get("table_name", "blackjack")), int(surface_state.get("hands_played", 0)), int(now_msec / cycle_msec)]
-	var event_seed: int = abs(JsonCoerceScript._stable_hash(table_key))
-	var index: int = event_seed % catalog.size()
-	var event: Dictionary = (catalog[index] as Dictionary).duplicate(true)
-	event["phase"] = phase
-	event["intensity"] = sin(clampf(phase / 0.42, 0.0, 1.0) * PI)
-	return event
+	return _ambient_table_event_at(surface_state, now_msec)
 
 
 func _draw_betting_arc(surface, center: Vector2, width: float, accent: Color) -> void:
@@ -4863,7 +4846,7 @@ func _normalize_table_state(table: Dictionary, owns_table_state: bool = false) -
 	normalized["counter_observation_samples"] = _counter_observation_samples(normalized.get("counter_observation_samples", []))
 	normalized["counter_evidence_points"] = clampi(int(normalized.get("counter_evidence_points", 0)), 0, 100)
 	normalized["counter_miss_streak"] = maxi(0, int(normalized.get("counter_miss_streak", 0)))
-	normalized["counter_last_assessment"] = _local_copy_dict(normalized.get("counter_last_assessment", {}))
+	normalized["counter_last_assessment"] = _copy_dict(normalized.get("counter_last_assessment", {}))
 	normalized["barred"] = bool(normalized.get("barred", false))
 	normalized["barred_reason"] = str(normalized.get("barred_reason", ""))
 	normalized["strategy_deviation_strikes"] = maxi(0, int(normalized.get("strategy_deviation_strikes", 0)))
@@ -5227,7 +5210,7 @@ func _apply_rourke_edge_to_session(session: Dictionary, edge: Dictionary) -> voi
 
 
 func _restore_rourke_edge_session(session: Dictionary) -> void:
-	var original := _local_copy_dict(session.get("boss_edge_original", {}))
+	var original := _copy_dict(session.get("boss_edge_original", {}))
 	if original.is_empty():
 		return
 	var hands := _hand_array(session.get("player_hands", []))
@@ -5290,9 +5273,9 @@ func _deal_animation_event_array(value: Variant) -> Array:
 		event["delay_msec"] = maxi(0, int(event.get("delay_msec", 0)))
 		event["duration_msec"] = maxi(80, int(event.get("duration_msec", DEAL_CARD_DURATION_MSEC)))
 		event["scale"] = maxf(0.35, float(event.get("scale", 0.62)))
-		event["card"] = _local_copy_dict(event.get("card", {}))
-		event["from"] = _event_point(_event_vector(event.get("from", []), DEAL_CARD_SHOE_POS))
-		event["to"] = _event_point(_event_vector(event.get("to", []), Vector2(454, 224)))
+		event["card"] = _copy_dict(event.get("card", {}))
+		event["from"] = TableVisualsScript.event_point(TableVisualsScript.event_vector(event.get("from", []), DEAL_CARD_SHOE_POS))
+		event["to"] = TableVisualsScript.event_point(TableVisualsScript.event_vector(event.get("to", []), Vector2(454, 224)))
 		event["label"] = str(event.get("label", "card"))
 		events.append(event)
 	return events
@@ -5409,25 +5392,8 @@ func _settlement_next_deal_delay_msec(session: Dictionary, deal_events: Array) -
 	return delay + (PATRON_DECISION_STEP_DELAY_MSEC if delay > 0 else 0)
 
 
-func _event_point(pos: Vector2) -> Array:
-	return [pos.x, pos.y]
-
-
-func _event_vector(value: Variant, fallback: Vector2) -> Vector2:
-	if typeof(value) == TYPE_VECTOR2:
-		return value
-	if typeof(value) == TYPE_ARRAY:
-		var parts: Array = value
-		if parts.size() >= 2:
-			return Vector2(float(parts[0]), float(parts[1]))
-	if typeof(value) == TYPE_DICTIONARY:
-		var dict: Dictionary = value
-		return Vector2(float(dict.get("x", fallback.x)), float(dict.get("y", fallback.y)))
-	return fallback
-
-
 func _deal_animation_event(card_value: Variant, zone: String, hand_index: int, card_index: int, from_pos: Vector2, to_pos: Vector2, delay_msec: int, scale: float, label: String, duration_msec: int = DEAL_CARD_DURATION_MSEC) -> Dictionary:
-	var card: Dictionary = _local_copy_dict(card_value)
+	var card: Dictionary = _copy_dict(card_value)
 	if card.is_empty():
 		card = {"rank": 2, "suit": 0, "hidden": true}
 	return {
@@ -5435,8 +5401,8 @@ func _deal_animation_event(card_value: Variant, zone: String, hand_index: int, c
 		"hand_index": hand_index,
 		"card_index": card_index,
 		"card": card,
-		"from": _event_point(from_pos),
-		"to": _event_point(to_pos),
+		"from": TableVisualsScript.event_point(from_pos),
+		"to": TableVisualsScript.event_point(to_pos),
 		"delay_msec": maxi(0, delay_msec),
 		"duration_msec": maxi(80, duration_msec),
 		"scale": scale,
@@ -6085,7 +6051,7 @@ func _counter_bet_count_correlation(samples: Array) -> float:
 
 
 func _counter_surveillance_for_hand(session: Dictionary, table: Dictionary, stake: int) -> Dictionary:
-	var challenge: Dictionary = _local_copy_dict(session.get("count_challenge", {}))
+	var challenge: Dictionary = _copy_dict(session.get("count_challenge", {}))
 	var missed_count := (_string_array(challenge.get("missed_icons", []))).size()
 	var bad_hits := maxi(0, int(challenge.get("bad_hits", 0)))
 	var target_delta := int(challenge.get("target_delta", 0))
@@ -6183,7 +6149,7 @@ func _counter_surveillance_for_hand(session: Dictionary, table: Dictionary, stak
 
 
 func _cheat_detection_for_hand(session: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary, rng: RngStream, stake: int) -> Dictionary:
-	var cheats: Dictionary = _local_copy_dict(session.get("cheats_used", {}))
+	var cheats: Dictionary = _copy_dict(session.get("cheats_used", {}))
 	var used_peek: bool = bool(cheats.get("peek_hole_card", false))
 	var used_count: bool = bool(cheats.get("count_cards", false)) or bool(session.get("count_attempted", false)) or bool(session.get("count_answered", false))
 	var strategy_events: Array = _dictionary_array(session.get("strategy_deviation_events", []))
@@ -6231,7 +6197,7 @@ func _cheat_detection_for_hand(session: Dictionary, table: Dictionary, run_state
 		if int(counter_surveillance.get("heat", 0)) > 0:
 			base_heat += _item_effect_total("blackjack_count_heat_delta", run_state)
 	if used_strategy:
-		var profile: Dictionary = _local_copy_dict(table.get("dealer_profile", {}))
+		var profile: Dictionary = _copy_dict(table.get("dealer_profile", {}))
 		var response := str(profile.get("strategy_response", "watch"))
 		var scrutiny := clampi(int(profile.get("strategy_scrutiny", 10)), 0, 30)
 		if ordinary_strategy_count > 0:
@@ -6315,7 +6281,7 @@ func _cheat_detection_for_hand(session: Dictionary, table: Dictionary, run_state
 func _blackjack_item_adjustment(main_delta: int, side_delta: int, session: Dictionary, run_state: RunState, stake: int) -> Dictionary:
 	var main_adjust := 0
 	var side_adjust := 0
-	var cheats: Dictionary = _local_copy_dict(session.get("cheats_used", {}))
+	var cheats: Dictionary = _copy_dict(session.get("cheats_used", {}))
 	if main_delta > 0:
 		main_adjust += run_state.luck_payout_bonus(stake, true) if run_state != null else 0
 		main_adjust += _item_effect_total("win_bonus", run_state)
@@ -6378,7 +6344,7 @@ func _update_table_after_hand(table: Dictionary, session: Dictionary, dealer_car
 		table["count_accuracy_streak"] = 0
 	var strategy_events: Array = _dictionary_array(session.get("strategy_deviation_events", []))
 	var strategy_score := maxi(0, int(session.get("strategy_deviation_score", 0)))
-	var profile: Dictionary = _local_copy_dict(table.get("dealer_profile", {}))
+	var profile: Dictionary = _copy_dict(table.get("dealer_profile", {}))
 	var advantage_strategy_score := 0
 	for event_value in strategy_events:
 		var event: Dictionary = event_value
@@ -6537,7 +6503,7 @@ func _settle_completed_round_command(ui_state: Dictionary, index: int, message: 
 func _count_settlement_preview_required(ui_state: Dictionary) -> bool:
 	if bool(ui_state.get("count_answered", false)) or bool(ui_state.get("settlement_count_revealed", false)):
 		return false
-	if _local_copy_dict(ui_state.get("count_challenge", {})).is_empty():
+	if _copy_dict(ui_state.get("count_challenge", {})).is_empty():
 		return false
 	return bool(ui_state.get("counting_enabled", false)) or bool(ui_state.get("count_attempted", false))
 
@@ -6545,7 +6511,7 @@ func _count_settlement_preview_required(ui_state: Dictionary) -> bool:
 func _prepare_count_settlement_preview(ui_state: Dictionary, table: Dictionary, run_state: RunState) -> void:
 	var now_msec := _surface_time_for_count(ui_state)
 	var presentation_msec := _blackjack_presentation_time_msec(ui_state, now_msec)
-	var challenge_before: Dictionary = _local_copy_dict(ui_state.get("count_challenge", {}))
+	var challenge_before: Dictionary = _copy_dict(ui_state.get("count_challenge", {}))
 	var existing_icon_ids: Array = []
 	for icon_value in _dictionary_array(challenge_before.get("icons", [])):
 		var existing_icon: Dictionary = icon_value
@@ -6560,7 +6526,7 @@ func _prepare_count_settlement_preview(ui_state: Dictionary, table: Dictionary, 
 	if not settlement_events.is_empty():
 		_mark_deal_animation(ui_state, "count_settlement_preview", settlement_events, presentation_msec)
 	_sync_count_challenge_icons(ui_state, run_state, now_msec)
-	var challenge: Dictionary = _local_copy_dict(ui_state.get("count_challenge", {}))
+	var challenge: Dictionary = _copy_dict(ui_state.get("count_challenge", {}))
 	var icons := _dictionary_array(challenge.get("icons", []))
 	var terminal_icon_index := 0
 	for i in range(icons.size()):
@@ -6580,10 +6546,10 @@ func _toggle_counting_command(index: int, ui_state: Dictionary, table: Dictionar
 	table["counting_enabled"] = enabled
 	ui_state["counting_enabled"] = enabled
 	if enabled:
-		if _has_dealt_hand(ui_state) and _local_copy_dict(ui_state.get("count_challenge", {})).is_empty() and not bool(ui_state.get("count_answered", false)):
+		if _has_dealt_hand(ui_state) and _copy_dict(ui_state.get("count_challenge", {})).is_empty() and not bool(ui_state.get("count_answered", false)):
 			_start_count_challenge(ui_state, table, run_state)
 		_update_environment_table(environment, table)
-		var challenge: Dictionary = _local_copy_dict(ui_state.get("count_challenge", {}))
+		var challenge: Dictionary = _copy_dict(ui_state.get("count_challenge", {}))
 		var message := "Counting armed for this table. Symbols appear only for +1 and -1 cards."
 		if _has_dealt_hand(ui_state) and (_dictionary_array(challenge.get("icons", []))).is_empty():
 			message = "Counting armed. Neutral cards are tracked; symbols appear when countable cards reveal."
@@ -6734,7 +6700,7 @@ func _record_strategy_deviation(session: Dictionary, table: Dictionary, run_stat
 	var score := maxi(1, int(event.get("score", 1)))
 	session["strategy_deviation_score"] = maxi(0, int(session.get("strategy_deviation_score", 0))) + score
 	var information_source := str(event.get("information_source", "ordinary"))
-	var profile: Dictionary = _local_copy_dict(table.get("dealer_profile", {}))
+	var profile: Dictionary = _copy_dict(table.get("dealer_profile", {}))
 	var scrutiny := clampi(int(profile.get("strategy_scrutiny", 10)), 0, 30)
 	var attention_add := 1 if information_source == "ordinary" else clampi(score * 4 + int(ceil(float(scrutiny) / 5.0)), 4, 20)
 	session["strategy_attention_boost"] = clampi(int(session.get("strategy_attention_boost", 0)) + attention_add, 0, STRATEGY_DEVIATION_MAX_WATCH)
@@ -6801,14 +6767,14 @@ func _strategy_deviation_for_action(session: Dictionary, table: Dictionary, run_
 
 
 func _strategy_hole_card_advantage_active(session: Dictionary) -> bool:
-	var cheats: Dictionary = _local_copy_dict(session.get("cheats_used", {}))
+	var cheats: Dictionary = _copy_dict(session.get("cheats_used", {}))
 	return bool(cheats.get("peek_hole_card", false)) and bool(session.get("dealer_hole_visible", false)) and not bool(session.get("peek_caught_watching", false))
 
 
 func _strategy_count_advantage_active(session: Dictionary, table: Dictionary) -> bool:
 	if not bool(session.get("counting_enabled", false)) and not bool(session.get("count_attempted", false)):
 		return false
-	var challenge: Dictionary = _local_copy_dict(session.get("count_challenge", {}))
+	var challenge: Dictionary = _copy_dict(session.get("count_challenge", {}))
 	if challenge.is_empty() or int(challenge.get("bad_hits", 0)) > 0 or not _string_array(challenge.get("missed_icons", [])).is_empty():
 		return false
 	var icons: Array = _dictionary_array(challenge.get("icons", []))
@@ -7117,7 +7083,7 @@ func _undo_blackjack_wager_command(index: int, ui_state: Dictionary, table: Dict
 func _repeat_blackjack_wager_command(index: int, ui_state: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary, rebet: bool) -> Dictionary:
 	if _has_dealt_hand(ui_state):
 		return _message_command(ui_state, "Repeat and re-bet are available between hands.")
-	var last_result := _local_copy_dict(table.get("last_result", {}))
+	var last_result := _copy_dict(table.get("last_result", {}))
 	if last_result.is_empty() or int(last_result.get("main_stake", 0)) <= 0:
 		return _message_command(ui_state, "No resolved Blackjack wager is available to repeat.")
 	_blackjack_push_wager_edit(ui_state)
@@ -7227,7 +7193,7 @@ func _apply_patron_rapport_after_blackjack(table: Dictionary, session: Dictionar
 	var patrons := _dictionary_array(table.get("patrons", []))
 	if patrons.is_empty():
 		return
-	var alignment := _local_copy_dict(session.get("table_social_alignment", {}))
+	var alignment := _copy_dict(session.get("table_social_alignment", {}))
 	var active_side_bets := _string_array(session.get("blackjack_side_bets", []))
 	for i in range(patrons.size()):
 		var patron: Dictionary = patrons[i]
@@ -7352,7 +7318,7 @@ func _cover_patron_command(index: int, ui_state: Dictionary, table: Dictionary) 
 		return _message_command(ui_state, "That seat is empty.")
 	var patron: Dictionary = patrons[index]
 	var patron_id := str(patron.get("id", "patron_%d" % index))
-	var cover: Dictionary = _local_copy_dict(ui_state.get("patron_cover", {}))
+	var cover: Dictionary = _copy_dict(ui_state.get("patron_cover", {}))
 	cover[patron_id] = {
 		"started_msec": _session_time_msec(ui_state),
 		"duration_msec": 5200,
@@ -7440,7 +7406,7 @@ func _start_count_challenge(ui_state: Dictionary, table: Dictionary, run_state: 
 		"running_count_start": int(table.get("running_count", 0)),
 		"started_msec": now,
 	}
-	var cheats: Dictionary = _local_copy_dict(ui_state.get("cheats_used", {}))
+	var cheats: Dictionary = _copy_dict(ui_state.get("cheats_used", {}))
 	cheats["count_cards"] = true
 	ui_state["cheats_used"] = cheats
 	ui_state["count_attempted"] = true
@@ -7493,7 +7459,7 @@ func _visible_count_challenge_cards(session: Dictionary) -> Array:
 
 func _hit_count_icon(index: int, ui_state: Dictionary, table: Dictionary, _run_state: RunState) -> Dictionary:
 	_sync_count_challenge_icons(ui_state, _run_state)
-	var challenge: Dictionary = _local_copy_dict(ui_state.get("count_challenge", {}))
+	var challenge: Dictionary = _copy_dict(ui_state.get("count_challenge", {}))
 	if challenge.is_empty():
 		return _message_command(ui_state, "Start the count first.")
 	if bool(ui_state.get("count_answered", false)):
@@ -7510,7 +7476,7 @@ func _hit_count_icon(index: int, ui_state: Dictionary, table: Dictionary, _run_s
 	var icon_id := str(icon.get("id", "icon_%d" % index))
 	var clicked: Array = _string_array(challenge.get("clicked_icons", []))
 	var missed: Array = _string_array(challenge.get("missed_icons", []))
-	var resolved_times: Dictionary = _local_copy_dict(challenge.get("resolved_icon_msec", {}))
+	var resolved_times: Dictionary = _copy_dict(challenge.get("resolved_icon_msec", {}))
 	if clicked.has(icon_id):
 		ui_state["count_challenge"] = challenge
 		return _message_command(ui_state, "That count pulse is already locked.")
@@ -7549,54 +7515,30 @@ func _hit_count_icon(index: int, ui_state: Dictionary, table: Dictionary, _run_s
 	return command
 
 
-func _refresh_count_challenge_misses(challenge: Dictionary, now_msec: int) -> Dictionary:
+func _refresh_count_challenge_misses(challenge: Dictionary, now_msec: int, include_live: bool = false) -> Dictionary:
 	var next_challenge := challenge.duplicate(true)
 	var clicked: Array = _string_array(next_challenge.get("clicked_icons", []))
 	var missed: Array = _string_array(next_challenge.get("missed_icons", []))
-	var resolved_times: Dictionary = _local_copy_dict(next_challenge.get("resolved_icon_msec", {}))
+	var resolved_times: Dictionary = _copy_dict(next_challenge.get("resolved_icon_msec", {}))
 	var added := 0
-	var added_risk := 0
 	for icon_value in _dictionary_array(next_challenge.get("icons", [])):
 		var icon: Dictionary = icon_value
 		var icon_id := str(icon.get("id", ""))
 		if icon_id.is_empty() or clicked.has(icon_id) or missed.has(icon_id):
 			continue
-		var spawn := int(icon.get("spawn_msec", now_msec))
-		var duration := int(icon.get("duration_msec", COUNT_ICON_DURATION_MSEC))
-		if now_msec > spawn + duration:
-			missed.append(icon_id)
-			resolved_times[icon_id] = now_msec
-			added += 1
-			added_risk += 8
-	if added > 0:
-		next_challenge["missed_icons"] = missed
-		next_challenge["resolved_icon_msec"] = resolved_times
-		next_challenge["misses"] = int(next_challenge.get("misses", 0)) + added
-		next_challenge["dealer_attention_risk"] = clampi(int(next_challenge.get("dealer_attention_risk", 24)) + added_risk, 0, 100)
-	return next_challenge
-
-
-func _mark_unresolved_count_icons_missed(challenge: Dictionary, now_msec: int) -> Dictionary:
-	var next_challenge := challenge.duplicate(true)
-	var clicked: Array = _string_array(next_challenge.get("clicked_icons", []))
-	var missed: Array = _string_array(next_challenge.get("missed_icons", []))
-	var resolved_times: Dictionary = _local_copy_dict(next_challenge.get("resolved_icon_msec", {}))
-	var added := 0
-	var added_risk := 0
-	for icon_value in _dictionary_array(next_challenge.get("icons", [])):
-		var icon: Dictionary = icon_value
-		var icon_id := str(icon.get("id", ""))
-		if icon_id.is_empty() or clicked.has(icon_id) or missed.has(icon_id):
-			continue
+		if not include_live:
+			var spawn := int(icon.get("spawn_msec", now_msec))
+			var duration := int(icon.get("duration_msec", COUNT_ICON_DURATION_MSEC))
+			if now_msec <= spawn + duration:
+				continue
 		missed.append(icon_id)
 		resolved_times[icon_id] = now_msec
 		added += 1
-		added_risk += 8
 	if added > 0:
 		next_challenge["missed_icons"] = missed
 		next_challenge["resolved_icon_msec"] = resolved_times
 		next_challenge["misses"] = int(next_challenge.get("misses", 0)) + added
-		next_challenge["dealer_attention_risk"] = clampi(int(next_challenge.get("dealer_attention_risk", 24)) + added_risk, 0, 100)
+		next_challenge["dealer_attention_risk"] = clampi(int(next_challenge.get("dealer_attention_risk", 24)) + added * 8, 0, 100)
 	return next_challenge
 
 
@@ -7613,7 +7555,7 @@ func _count_missed_nonzero_icons(challenge: Dictionary) -> int:
 
 
 func _sync_count_challenge_icons(ui_state: Dictionary, run_state: RunState, now_msec: int = -1) -> int:
-	var challenge: Dictionary = _local_copy_dict(ui_state.get("count_challenge", {}))
+	var challenge: Dictionary = _copy_dict(ui_state.get("count_challenge", {}))
 	if challenge.is_empty() or bool(ui_state.get("count_answered", false)):
 		return 0
 	var cards: Array = _dictionary_array(challenge.get("cards", []))
@@ -7720,12 +7662,12 @@ func _count_has_new_misses(challenge: Dictionary, now_msec: int) -> bool:
 
 
 func _update_live_count_state(ui_state: Dictionary, _table: Dictionary, run_state: RunState, announce: bool = true) -> String:
-	var challenge: Dictionary = _local_copy_dict(ui_state.get("count_challenge", {}))
+	var challenge: Dictionary = _copy_dict(ui_state.get("count_challenge", {}))
 	if challenge.is_empty() or bool(ui_state.get("count_answered", false)):
 		ui_state.erase("count_live_notice")
 		return ""
 	_sync_count_challenge_icons(ui_state, run_state)
-	challenge = _local_copy_dict(ui_state.get("count_challenge", {}))
+	challenge = _copy_dict(ui_state.get("count_challenge", {}))
 	var missed_before: int = (_string_array(challenge.get("missed_icons", []))).size()
 	var now_msec := _surface_time_for_count(ui_state)
 	challenge = _refresh_count_challenge_misses(challenge, now_msec)
@@ -7745,11 +7687,12 @@ func _update_live_count_state(ui_state: Dictionary, _table: Dictionary, run_stat
 func _finalize_count_challenge(ui_state: Dictionary, run_state: RunState, now_msec: int = -1) -> void:
 	now_msec = _surface_time_for_count(ui_state, now_msec)
 	_sync_count_challenge_icons(ui_state, run_state, now_msec)
-	var challenge: Dictionary = _local_copy_dict(ui_state.get("count_challenge", {}))
+	var challenge: Dictionary = _copy_dict(ui_state.get("count_challenge", {}))
 	if challenge.is_empty():
 		return
+	# Preserve miss order: expired icons first, then those still live.
 	challenge = _refresh_count_challenge_misses(challenge, now_msec)
-	challenge = _mark_unresolved_count_icons_missed(challenge, now_msec)
+	challenge = _refresh_count_challenge_misses(challenge, now_msec, true)
 	var target := int(challenge.get("target_delta", 0))
 	var declared := int(ui_state.get("count_delta", int(challenge.get("recorded_delta", 0))))
 	var clicked: Array = _string_array(challenge.get("clicked_icons", []))
@@ -8299,7 +8242,7 @@ func _dealer_peek_window_open(table: Dictionary, session: Dictionary, run_state:
 
 
 func _dealer_focus_state(table: Dictionary, session: Dictionary, run_state: RunState, patron_snitch_risk: int = -1) -> Dictionary:
-	var profile: Dictionary = _local_copy_dict(table.get("dealer_profile", {}))
+	var profile: Dictionary = _copy_dict(table.get("dealer_profile", {}))
 	var base_attention: int = int(profile.get("attention_base", int(table.get("dealer_catch_base", 10)) + 12))
 	var heat: int = run_state.suspicion_level() if run_state != null else 0
 	var started := int(session.get("dealer_lookaway_started_msec", 0))
@@ -8311,7 +8254,7 @@ func _dealer_focus_state(table: Dictionary, session: Dictionary, run_state: RunS
 	var phase := float((now + int(profile.get("blink_offset", 0))) % cycle_msec) / float(cycle_msec)
 	var sweep := sin(phase * PI * 2.0)
 	var scan_attention := int((0.5 + 0.5 * sweep) * 18.0)
-	var challenge: Dictionary = _local_copy_dict(session.get("count_challenge", {}))
+	var challenge: Dictionary = _copy_dict(session.get("count_challenge", {}))
 	var count_pressure := 0 if challenge.is_empty() or bool(session.get("count_answered", false)) else int(float(int(challenge.get("dealer_attention_risk", 0))) / 4.0)
 	var strategy_pressure := clampi(int(table.get("strategy_watch_pressure", 0)) + int(session.get("strategy_attention_boost", 0)), 0, STRATEGY_DEVIATION_MAX_WATCH)
 	var attention := clampi(base_attention + int(float(heat) * 0.35) + scan_attention + count_pressure + strategy_pressure + int(session.get("dealer_distraction_noise", 0)), 0, 100)
@@ -8358,6 +8301,10 @@ func _ambient_table_event(table: Dictionary, session: Dictionary) -> Dictionary:
 	if not _has_dealt_hand(session):
 		return {}
 	var now := _session_time_msec(session)
+	return _ambient_table_event_at(table, now)
+
+
+func _ambient_table_event_at(table: Dictionary, now: int) -> Dictionary:
 	var cycle_msec := 4200
 	var phase := float(now % cycle_msec) / float(cycle_msec)
 	if phase > 0.42:
@@ -8385,8 +8332,8 @@ func _active_distraction_cover(session: Dictionary) -> int:
 
 
 func _patron_cover_active(session: Dictionary, patron_id: String) -> bool:
-	var cover: Dictionary = _local_copy_dict(session.get("patron_cover", {}))
-	var entry: Dictionary = _local_copy_dict(cover.get(patron_id, {}))
+	var cover: Dictionary = _copy_dict(session.get("patron_cover", {}))
+	var entry: Dictionary = _copy_dict(cover.get(patron_id, {}))
 	if entry.is_empty():
 		return false
 	var started := int(entry.get("started_msec", 0))
@@ -8397,8 +8344,8 @@ func _patron_cover_active(session: Dictionary, patron_id: String) -> bool:
 func _patron_cover_amount(session: Dictionary, patron_id: String) -> int:
 	if not _patron_cover_active(session, patron_id):
 		return 0
-	var cover: Dictionary = _local_copy_dict(session.get("patron_cover", {}))
-	var entry: Dictionary = _local_copy_dict(cover.get(patron_id, {}))
+	var cover: Dictionary = _copy_dict(session.get("patron_cover", {}))
+	var entry: Dictionary = _copy_dict(cover.get(patron_id, {}))
 	return maxi(0, int(entry.get("cover", 0)))
 
 
@@ -8504,7 +8451,7 @@ func _count_hint(run_state: RunState, table: Dictionary, session: Dictionary) ->
 		return ("Recorded count %+d." % recorded) + spotter_line
 	if bool(session.get("count_answered", false)):
 		return ("Recorded dirty count %+d; true shoe may disagree." % recorded) + spotter_line
-	if not _local_copy_dict(session.get("count_challenge", {})).is_empty():
+	if not _copy_dict(session.get("count_challenge", {})).is_empty():
 		return ("Live hand delta %+d; shoe count %+d." % [int(session.get("count_delta", 0)), recorded]) + spotter_line
 	if run_state != null and run_state.suspicion_level() >= 65:
 		return "The dealer is tracking your eyes."
@@ -8533,7 +8480,7 @@ func _recorded_count_for_surface(table: Dictionary, session: Dictionary) -> int:
 
 
 func _true_count_for_surface(table: Dictionary, session: Dictionary) -> int:
-	var challenge: Dictionary = _local_copy_dict(session.get("count_challenge", {}))
+	var challenge: Dictionary = _copy_dict(session.get("count_challenge", {}))
 	var live_delta := int(challenge.get("target_delta", 0)) if not challenge.is_empty() else 0
 	return int(table.get("running_count", 0)) + live_delta
 
@@ -8887,12 +8834,6 @@ func _hand_array(value: Variant) -> Array:
 
 func _card_array(value: Variant) -> Array:
 	return _dictionary_array(value)
-
-
-func _local_copy_dict(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
-	return (value as Dictionary).duplicate(true)
 
 
 # Keep draw access read-only.

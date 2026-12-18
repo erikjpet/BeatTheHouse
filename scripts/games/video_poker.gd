@@ -1659,7 +1659,7 @@ func _next_playable_denomination_index(state: Dictionary, current_index: int, ru
 
 
 func _wild_ranks(variant: Dictionary) -> Array:
-	return _index_array_raw(variant.get("wild_ranks", []))
+	return _int_array(variant.get("wild_ranks", []))
 
 
 func _bet_level(ui: Dictionary) -> int:
@@ -3188,15 +3188,6 @@ func _index_array(value: Variant) -> Array:
 		if index >= 0 and not result.has(index):
 			result.append(index)
 	result.sort()
-	return result
-
-
-func _index_array_raw(value: Variant) -> Array:
-	var result: Array = []
-	if typeof(value) != TYPE_ARRAY:
-		return result
-	for entry in value:
-		result.append(int(entry))
 	return result
 
 

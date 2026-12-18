@@ -32,7 +32,7 @@ func build_machine_from_ids(definition: Dictionary, ids: Dictionary, rng: RngStr
 	var geometry: Dictionary = StateScript.canonical_geometry(definition, family_id, format_id)
 	var reel_count := int(geometry.get("reel_count", 3))
 	var row_count := int(geometry.get("row_count", 1))
-	var strips: Array = _configured_strips(definition, family_id, format_id, reel_count)
+	var strips: Array = StateScript.configured_strips(definition, family_id, format_id, reel_count)
 	var stops: Array = MathScript.pick_reel_stops(strips, rng)
 	var grid: Array = MathScript.project_grid(strips, stops, reel_count, row_count)
 	var bonus_state: Dictionary = StateScript.seeded_buffalo_bonus_state(rng) if family_id == "buffalo" else {}
@@ -46,7 +46,7 @@ func build_machine_from_ids(definition: Dictionary, ids: Dictionary, rng: RngStr
 		"machine_key": "%s:%s:%s:%s:%s" % [format_id, family_id, math_id, bonus_id, cabinet_id],
 		"reel_count": reel_count,
 		"row_count": row_count,
-		"reel_heights": _reel_heights(strips),
+		"reel_heights": StateScript.reel_heights(strips),
 		"pay_model": str(geometry.get("pay_model", "single_line")),
 		"reel_strips": strips,
 		"bonus_reel_strips": strips.duplicate(true),
@@ -82,44 +82,3 @@ func build_machine_from_ids(definition: Dictionary, ids: Dictionary, rng: RngStr
 		"buffalo_feature_state": {},
 	}
 	return StateScript.normalize(machine)
-
-
-func _configured_strips(definition: Dictionary, family_id: String, format_id: String, reel_count: int) -> Array:
-	var config_key := "slot_%s_config" % family_id
-	var family_config: Dictionary = JsonCoerceScript._copy_dict(definition.get(config_key, {}))
-	var by_format: Dictionary = JsonCoerceScript._copy_dict(family_config.get("reel_strips", {}))
-	var source: Variant = by_format.get(format_id, [])
-	var strips: Array = []
-	if typeof(source) == TYPE_ARRAY:
-		var source_strips: Array = source as Array
-		for strip_value in source_strips:
-			if typeof(strip_value) == TYPE_ARRAY:
-				var strip: Array = []
-				var symbols: Array = strip_value as Array
-				for symbol in symbols:
-					strip.append(str(symbol))
-				strips.append(strip)
-	while strips.size() < reel_count:
-		strips.append(_fallback_strip(family_id))
-	if strips.size() > reel_count:
-		strips = strips.slice(0, reel_count)
-	return strips
-
-
-func _fallback_strip(family_id: String) -> Array:
-	if family_id == "buffalo":
-		return ["BLANK", "A", "K", "Q", "J", "10", "BUFFALO", "SUNSET", "GOLD_TOKEN", "EAGLE", "WOLF", "HORSE", "ELK", "CASH"]
-	return ["BLANK", "BUMPER", "BALL", "SPINNER", "CHERRY", "BAR", "7", "DOUBLE", "DOUBLE_7", "PINBALL", "WILD"]
-
-
-func _reel_heights(strips: Array) -> Array:
-	var heights: Array = []
-	for strip_value in strips:
-		heights.append(_array_size(strip_value))
-	return heights
-
-
-func _array_size(value: Variant) -> int:
-	if typeof(value) != TYPE_ARRAY:
-		return 0
-	return (value as Array).size()

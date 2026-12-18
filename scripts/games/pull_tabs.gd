@@ -86,7 +86,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var reveal_animation_id := str(ui_state.get("pull_tab_reveal_animation_id", ""))
 	var reveal_ticket_id := str(ui_state.get("pull_tab_reveal_animation_ticket_id", ""))
 	var file_animation_id := str(ui_state.get("pull_tab_file_animation_id", ""))
-	var file_ticket := _pt_copy_dict(ui_state.get("pull_tab_file_animation_ticket", {}))
+	var file_ticket := _copy_dict(ui_state.get("pull_tab_file_animation_ticket", {}))
 	var file_pile := str(ui_state.get("pull_tab_file_animation_pile", ""))
 	var item_surface := _pull_tab_item_surface_state(machine, run_state)
 	var presentation_time_msec := _pull_tab_presentation_time_msec(ui_state, run_state)
@@ -606,7 +606,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 		PULL_TAB_COLLECT_TRAY_ACTION:
 			return _collect_tray_surface_command(machine, ui_state, run_state, environment)
 		"pull_tab_reveal_next":
-			return _reveal_next_command(machine, ui_state, run_state, environment)
+			return _reveal_next_command(machine, ui_state)
 		PULL_TAB_FILE_TICKET_ACTION:
 			return _file_ticket_command(machine, ui_state)
 		"pull_tab_prev":
@@ -623,7 +623,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 
 
 func checkpoint_surface_ui_state(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> void:
-	var reveals := _pt_copy_dict(ui_state.get("pull_tab_reveals", {}))
+	var reveals := _copy_dict(ui_state.get("pull_tab_reveals", {}))
 	if reveals.is_empty():
 		return
 	var machine := _ensure_machine_state(run_state, environment, true)
@@ -632,7 +632,7 @@ func checkpoint_surface_ui_state(ui_state: Dictionary, run_state: RunState, envi
 	for index in range(tickets.size()):
 		var ticket: Dictionary = tickets[index]
 		var ticket_id := str(ticket.get("id", ""))
-		var rows := _pt_copy_array(ticket.get("rows", []))
+		var rows := _copy_array(ticket.get("rows", []))
 		var revealed := clampi(int(reveals.get(ticket_id, ticket.get("revealed_count", 0))), 0, rows.size())
 		if revealed == int(ticket.get("revealed_count", 0)):
 			continue
@@ -702,7 +702,7 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 	var revealed_count := clampi(int(ticket.get("revealed_count", 0)), 0, rows.size())
 	if typeof(reveals_value) == TYPE_DICTIONARY:
 		revealed_count = maxi(revealed_count, clampi(int((reveals_value as Dictionary).get(ticket_id, 0)), 0, rows.size()))
-	var command := _file_ticket_command(machine, ui_state) if not ticket_id.is_empty() and revealed_count >= rows.size() else _reveal_next_command(machine, ui_state, _run_state, environment)
+	var command := _file_ticket_command(machine, ui_state) if not ticket_id.is_empty() and revealed_count >= rows.size() else _reveal_next_command(machine, ui_state)
 	var command_state: Dictionary = command.get("ui_state", {}) if typeof(command.get("ui_state", {})) == TYPE_DICTIONARY else ui_state.duplicate(true)
 	command_state["pull_tab_auto_open_active"] = true
 	var action_delay := PULL_TAB_FILE_DURATION_MSEC if str(command.get("action_id", "")) == SORT_TICKET_ACTION else PULL_TAB_REVEAL_TOTAL_MSEC
@@ -1202,7 +1202,7 @@ func _resolve_ticket_set_purchase(run_state: RunState, environment: Dictionary, 
 		"message": message,
 	})
 	_add_ticket_result_fields(result, tickets[0], ticket_deals[0], int((tickets[0] as Dictionary).get("payout", 0)), total_price)
-	result["pull_tab_tickets"] = _pt_copy_array(tickets)
+	result["pull_tab_tickets"] = _copy_array(tickets)
 	result["pull_tab_ticket_count"] = tickets.size()
 	result["pull_tab_total_cost"] = total_price
 	result["pull_tab_total_hidden_payout"] = payout_total
@@ -1241,7 +1241,7 @@ func _collect_tray_surface_command(machine: Dictionary, ui_state: Dictionary, ru
 func _resolve_ticket_sort(run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, true)
 	var stack := _ticket_array(machine.get("ticket_stack", []))
-	var reveals := _pt_copy_dict(ui_state.get("pull_tab_reveals", {}))
+	var reveals := _copy_dict(ui_state.get("pull_tab_reveals", {}))
 	var preferred_ticket_id := str(ui_state.get("pull_tab_sort_ticket_id", ""))
 	var ordered_indices: Array = []
 	if not preferred_ticket_id.is_empty():
@@ -1258,7 +1258,7 @@ func _resolve_ticket_sort(run_state: RunState, environment: Dictionary, rng: Rng
 			continue
 		var ticket: Dictionary = stack[index]
 		var ticket_id := str(ticket.get("id", ""))
-		var rows := _pt_copy_array(ticket.get("rows", []))
+		var rows := _copy_array(ticket.get("rows", []))
 		if maxi(int(ticket.get("revealed_count", 0)), int(reveals.get(ticket_id, 0))) < rows.size():
 			continue
 		stack.remove_at(index)
@@ -1384,7 +1384,7 @@ func _resolve_winner_redemption(run_state: RunState, environment: Dictionary, rn
 		"security_bankroll_delta": security_bankroll_delta,
 		"pit_boss_watched": bool(redemption_context.get("pit_boss_watched", false)),
 		"pit_boss_heat_bonus": int(redemption_context.get("pit_boss_heat_bonus", 0)),
-		"redemption_risk_reasons": _pt_copy_array(redemption_context.get("risk_reasons", [])),
+		"redemption_risk_reasons": _copy_array(redemption_context.get("risk_reasons", [])),
 		"environment_id": str(environment.get("id", "")),
 		"message": message,
 	}
@@ -1421,7 +1421,7 @@ func _resolve_winner_redemption(run_state: RunState, environment: Dictionary, rn
 	result["pull_tab_cashout_pattern_heat"] = int(redemption_context.get("pattern_heat", 0))
 	result["pull_tab_security_bankroll_delta"] = security_bankroll_delta
 	result["pull_tab_pit_boss_watched"] = bool(redemption_context.get("pit_boss_watched", false))
-	result["pull_tab_redemption_risk_reasons"] = _pt_copy_array(redemption_context.get("risk_reasons", []))
+	result["pull_tab_redemption_risk_reasons"] = _copy_array(redemption_context.get("risk_reasons", []))
 	if suspicion_delta > 0:
 		result["followup_dialogue"] = {
 			"dialogue_id": CLERK_DIALOGUE_ID,
@@ -1474,55 +1474,74 @@ func _pull_tab_glimmer_surface_time_msec(ui_state: Dictionary) -> int:
 	return int(ui_state.get("surface_time_msec", Time.get_ticks_msec()))
 
 
-func _reveal_next_command(machine: Dictionary, ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> Dictionary:
+func _reveal_next_command(machine: Dictionary, ui_state: Dictionary) -> Dictionary:
 	var next_state := ui_state.duplicate(true)
-	var reveals := _pt_copy_dict(next_state.get("pull_tab_reveals", {}))
+	var reveals := _copy_dict(next_state.get("pull_tab_reveals", {}))
 	var tickets := _ticket_array(machine.get("ticket_stack", []))
 	if tickets.is_empty():
 		return {"handled": true, "message": "The tray is empty."}
-	var cursor := _stack_cursor(ui_state, tickets.size())
-	var ordered_indices := [cursor]
-	for index in range(tickets.size()):
-		if index != cursor:
-			ordered_indices.append(index)
-	for ticket_index in ordered_indices:
-		if ticket_index < 0 or ticket_index >= tickets.size():
-			continue
-		var ticket: Dictionary = tickets[ticket_index]
-		var ticket_id := str(ticket.get("id", ""))
-		if ticket_id.is_empty():
-			continue
-		var rows := _pt_copy_array(ticket.get("rows", []))
-		var revealed := maxi(clampi(int(ticket.get("revealed_count", 0)), 0, rows.size()), clampi(int(reveals.get(ticket_id, 0)), 0, rows.size()))
-		if revealed >= rows.size():
-			continue
-		reveals[ticket_id] = rows.size()
-		next_state["pull_tab_reveals"] = reveals
-		next_state["pull_tab_stack_cursor"] = ticket_index
-		var animation_id := "reveal:%s:%d" % [ticket_id, Time.get_ticks_msec()]
-		next_state["pull_tab_reveal_animation_id"] = animation_id
-		next_state["pull_tab_reveal_animation_ticket_id"] = ticket_id
-		next_state.erase("pull_tab_sort_ticket_id")
-		var message := "You catch the paper lip. Three windows peel open one after another."
-		var command := {
-			"handled": true,
-			"ui_state": next_state,
-			"selected_index": ticket_index,
-			"message": message,
-		}
-		if int(ticket.get("payout", 0)) > 0:
-			command["surface_audio_cue"] = "ticket_win"
-			command["surface_audio_action"] = "pull_tab_reveal_next"
-		return command
-	return {"handled": true, "message": "Every ticket in the stack has been opened."}
+	var ticket_index := _find_stack_ticket(tickets, ui_state, reveals, false)
+	if ticket_index < 0:
+		return {"handled": true, "message": "Every ticket in the stack has been opened."}
+	var ticket: Dictionary = tickets[ticket_index]
+	var ticket_id := str(ticket.get("id", ""))
+	reveals[ticket_id] = _array_size(ticket.get("rows", []))
+	next_state["pull_tab_reveals"] = reveals
+	next_state["pull_tab_stack_cursor"] = ticket_index
+	var animation_id := "reveal:%s:%d" % [ticket_id, Time.get_ticks_msec()]
+	next_state["pull_tab_reveal_animation_id"] = animation_id
+	next_state["pull_tab_reveal_animation_ticket_id"] = ticket_id
+	next_state.erase("pull_tab_sort_ticket_id")
+	var message := "You catch the paper lip. Three windows peel open one after another."
+	var command := {
+		"handled": true,
+		"ui_state": next_state,
+		"selected_index": ticket_index,
+		"message": message,
+	}
+	if int(ticket.get("payout", 0)) > 0:
+		command["surface_audio_cue"] = "ticket_win"
+		command["surface_audio_action"] = "pull_tab_reveal_next"
+	return command
 
 
 func _file_ticket_command(machine: Dictionary, ui_state: Dictionary) -> Dictionary:
 	var next_state := ui_state.duplicate(true)
-	var reveals := _pt_copy_dict(next_state.get("pull_tab_reveals", {}))
+	var reveals := _copy_dict(next_state.get("pull_tab_reveals", {}))
 	var tickets := _ticket_array(machine.get("ticket_stack", []))
 	if tickets.is_empty():
 		return {"handled": true, "message": "No opened pull-tab is ready to file."}
+	var ticket_index := _find_stack_ticket(tickets, ui_state, reveals, true)
+	if ticket_index < 0:
+		return {"handled": true, "message": "Peel a ticket before filing it."}
+	var ticket: Dictionary = tickets[ticket_index]
+	var ticket_id := str(ticket.get("id", ""))
+	var payout := int(ticket.get("payout", 0))
+	var pile_name := "winner_pile" if payout > 0 else "loser_pile"
+	var animation_id := "file:%s:%d" % [ticket_id, Time.get_ticks_msec()]
+	next_state["pull_tab_stack_cursor"] = clampi(ticket_index, 0, maxi(0, tickets.size() - 2))
+	next_state["pull_tab_sort_ticket_id"] = ticket_id
+	next_state["pull_tab_file_animation_id"] = animation_id
+	next_state["pull_tab_file_animation_ticket"] = ticket.duplicate(true)
+	next_state["pull_tab_file_animation_pile"] = pile_name
+	var message := "%s %s is filed into the loser pile." % [str(ticket.get("display_name", "Pull-tab")), str(ticket.get("ticket_number", ""))]
+	if payout > 0:
+		message = "%s %s is filed with the winners for $%d." % [str(ticket.get("display_name", "Pull-tab")), str(ticket.get("ticket_number", "")), payout]
+	return {
+		"handled": true,
+		"ui_state": next_state,
+		"selected_index": ticket_index,
+		"action_id": SORT_TICKET_ACTION,
+		"action_kind": "legal",
+		"resolve": true,
+		"direct_resolve": true,
+		"skip_stake_validation": true,
+		"preserve_surface_ui_state": true,
+		"message": message,
+	}
+
+
+func _find_stack_ticket(tickets: Array, ui_state: Dictionary, reveals: Dictionary, opened: bool) -> int:
 	var cursor := _stack_cursor(ui_state, tickets.size())
 	var ordered_indices := [cursor]
 	for index in range(tickets.size()):
@@ -1535,33 +1554,11 @@ func _file_ticket_command(machine: Dictionary, ui_state: Dictionary) -> Dictiona
 		var ticket_id := str(ticket.get("id", ""))
 		if ticket_id.is_empty():
 			continue
-		var rows := _pt_copy_array(ticket.get("rows", []))
-		if maxi(int(ticket.get("revealed_count", 0)), int(reveals.get(ticket_id, 0))) < rows.size():
-			continue
-		var payout := int(ticket.get("payout", 0))
-		var pile_name := "winner_pile" if payout > 0 else "loser_pile"
-		var animation_id := "file:%s:%d" % [ticket_id, Time.get_ticks_msec()]
-		next_state["pull_tab_stack_cursor"] = clampi(ticket_index, 0, maxi(0, tickets.size() - 2))
-		next_state["pull_tab_sort_ticket_id"] = ticket_id
-		next_state["pull_tab_file_animation_id"] = animation_id
-		next_state["pull_tab_file_animation_ticket"] = ticket.duplicate(true)
-		next_state["pull_tab_file_animation_pile"] = pile_name
-		var message := "%s %s is filed into the loser pile." % [str(ticket.get("display_name", "Pull-tab")), str(ticket.get("ticket_number", ""))]
-		if payout > 0:
-			message = "%s %s is filed with the winners for $%d." % [str(ticket.get("display_name", "Pull-tab")), str(ticket.get("ticket_number", "")), payout]
-		return {
-			"handled": true,
-			"ui_state": next_state,
-			"selected_index": ticket_index,
-			"action_id": SORT_TICKET_ACTION,
-			"action_kind": "legal",
-			"resolve": true,
-			"direct_resolve": true,
-			"skip_stake_validation": true,
-			"preserve_surface_ui_state": true,
-			"message": message,
-		}
-	return {"handled": true, "message": "Peel a ticket before filing it."}
+		var row_count := _array_size(ticket.get("rows", []))
+		var revealed := maxi(int(ticket.get("revealed_count", 0)), int(reveals.get(ticket_id, 0)))
+		if (revealed >= row_count) == opened:
+			return ticket_index
+	return -1
 
 
 func _stack_navigation_command(machine: Dictionary, ui_state: Dictionary, direction: int) -> Dictionary:
@@ -1597,13 +1594,13 @@ func _next_unopened_command(machine: Dictionary, ui_state: Dictionary) -> Dictio
 	var tickets := _ticket_array(machine.get("ticket_stack", []))
 	if tickets.is_empty():
 		return {"handled": true, "message": "The tray is empty."}
-	var reveals := _pt_copy_dict(ui_state.get("pull_tab_reveals", {}))
+	var reveals := _copy_dict(ui_state.get("pull_tab_reveals", {}))
 	var cursor := _stack_cursor(ui_state, tickets.size())
 	for offset in range(1, tickets.size() + 1):
 		var index := (cursor + offset) % tickets.size()
 		var ticket: Dictionary = tickets[index]
 		var ticket_id := str(ticket.get("id", ""))
-		var rows := _pt_copy_array(ticket.get("rows", []))
+		var rows := _copy_array(ticket.get("rows", []))
 		if maxi(int(ticket.get("revealed_count", 0)), int(reveals.get(ticket_id, 0))) < rows.size():
 			return _stack_cursor_command(machine, ui_state, index)
 	return {"handled": true, "message": "Every ticket in the stack has been opened."}
@@ -1990,7 +1987,7 @@ func _draw_ticket_from_deal(deal: Dictionary, _machine: Dictionary, is_cheat: bo
 		"tainted": is_cheat,
 		"fake": false,
 		"sorted": false,
-		"palette": _pt_copy_dict(deal.get("palette", {})),
+		"palette": _copy_dict(deal.get("palette", {})),
 		"prize_rows": prize_rows,
 	}
 
@@ -2058,7 +2055,7 @@ func _add_ticket_result_fields(result: Dictionary, ticket: Dictionary, deal: Dic
 	result["pull_tab_deal"] = deal.duplicate(true)
 	result["pull_tab_payout"] = payout
 	result["pull_tab_cost"] = cost
-	result["pull_tab_rows"] = _pt_copy_array(ticket.get("rows", []))
+	result["pull_tab_rows"] = _copy_array(ticket.get("rows", []))
 	result["ticket_symbols"] = _ticket_result_symbols(ticket)
 	result["match_count"] = _ticket_max_match_count(ticket)
 	result["payout"] = payout
@@ -2096,7 +2093,7 @@ func _deal_view_list(machine: Dictionary, run_state: RunState, item_surface: Dic
 			"initial_removed_count": int(deal.get("initial_removed_count", 0)),
 			"enabled": run_state != null and run_state.wager_capacity_for_game(get_id()) >= price and remaining > 0,
 			"prize_rows": _prize_rows_for_view(prizes),
-			"palette": _pt_copy_dict(deal.get("palette", {})),
+			"palette": _copy_dict(deal.get("palette", {})),
 			"xray_target": xray_target,
 			"tab_detector_highlight": index == detector_highlight_index,
 			"tab_detector_active": bool(item_surface.get("tab_detector_active", false)),
@@ -2175,7 +2172,7 @@ func _deal_tension_state(deal: Dictionary) -> Dictionary:
 
 func _ticket_stack_view(machine: Dictionary, ui_state: Dictionary) -> Array:
 	var tickets := _array_view(machine.get("ticket_stack", []))
-	var reveals := _pt_copy_dict(ui_state.get("pull_tab_reveals", {}))
+	var reveals := _copy_dict(ui_state.get("pull_tab_reveals", {}))
 	var reveal_ticket_id := str(ui_state.get("pull_tab_reveal_animation_ticket_id", ""))
 	var reveal_animation_id := str(ui_state.get("pull_tab_reveal_animation_id", ""))
 	var result: Array = []
@@ -2201,7 +2198,7 @@ func _ticket_stack_view(machine: Dictionary, ui_state: Dictionary) -> Array:
 		if ticket.is_empty():
 			continue
 		var ticket_id := str(ticket.get("id", ""))
-		var rows := _pt_copy_array(ticket.get("rows", []))
+		var rows := _copy_array(ticket.get("rows", []))
 		var revealed := maxi(clampi(int(ticket.get("revealed_count", 0)), 0, rows.size()), clampi(int(reveals.get(ticket_id, 0)), 0, rows.size()))
 		var deal := _deal_for_ticket(machine, ticket)
 		var ticket_view := _ticket_display_payload(ticket, deal)
@@ -2413,7 +2410,7 @@ func _pull_tab_peek_heat(base_heat: int, run_state: RunState, environment: Dicti
 
 
 func _suspicious_cashout_dialogue_node(redemption_context: Dictionary) -> String:
-	var reasons := _pt_copy_array(redemption_context.get("risk_reasons", []))
+	var reasons := _copy_array(redemption_context.get("risk_reasons", []))
 	if reasons.has("bent_or_fake_tabs"):
 		return "suspicious_tampered"
 	if reasons.has("bulk_winners_low_loser_trail"):
@@ -2436,7 +2433,7 @@ func _pull_tab_counter_ritual(machine: Dictionary, run_state: RunState, environm
 	var play_stack := _array_view(machine.get("ticket_stack", []))
 	var tray := _array_view(machine.get("tray_stack", []))
 	var suspicion := run_state.suspicion_level() if run_state != null else 0
-	var transaction := _pt_copy_dict(machine.get("last_counter_transaction", {}))
+	var transaction := _copy_dict(machine.get("last_counter_transaction", {}))
 	var remaining_count := _pull_tab_remaining_count(machine)
 	var phase := "selection"
 	if not winners.is_empty():
@@ -2496,7 +2493,7 @@ func _redeemed_ticket_history(machine: Dictionary, redeemed: Array) -> Array:
 
 
 func _ticket_result_symbols(ticket: Dictionary) -> Array:
-	var rows := _pt_copy_array(ticket.get("rows", []))
+	var rows := _copy_array(ticket.get("rows", []))
 	if rows.is_empty():
 		return []
 	var winning_row := clampi(int(ticket.get("winning_row_index", -1)), -1, rows.size() - 1)
@@ -2506,7 +2503,7 @@ func _ticket_result_symbols(ticket: Dictionary) -> Array:
 
 
 func _ticket_max_match_count(ticket: Dictionary) -> int:
-	var rows := _pt_copy_array(ticket.get("rows", []))
+	var rows := _copy_array(ticket.get("rows", []))
 	var best := 0
 	for row_value in rows:
 		var symbols := _string_array(row_value)

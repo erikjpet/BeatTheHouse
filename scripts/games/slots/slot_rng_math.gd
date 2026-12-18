@@ -94,6 +94,21 @@ static func count_symbols(grid: Array, symbol_ids: Array) -> int:
 	return total
 
 
+static func cell_symbol(grid: Array, reel_index: int, row_index: int) -> String:
+	if reel_index < 0 or reel_index >= grid.size() or typeof(grid[reel_index]) != TYPE_ARRAY:
+		return "BLANK"
+	var column: Array = grid[reel_index] as Array
+	if row_index < 0 or row_index >= column.size():
+		return "BLANK"
+	return str(column[row_index])
+
+
+static func first_reel_height(grid: Array) -> int:
+	if grid.is_empty() or typeof(grid[0]) != TYPE_ARRAY:
+		return 1
+	return maxi(1, (grid[0] as Array).size())
+
+
 static func set_cell(grid: Array, reel_index: int, row_index: int, symbol_id: String) -> void:
 	if reel_index < 0 or reel_index >= grid.size():
 		return
@@ -104,6 +119,24 @@ static func set_cell(grid: Array, reel_index: int, row_index: int, symbol_id: St
 		return
 	column[row_index] = symbol_id
 	grid[reel_index] = column
+
+
+static func apply_nudge_to_grid(machine: Dictionary, grid: Array, family: String, symbol: String, feature: String) -> Dictionary:
+	var result: Array = clone_grid(grid)
+	var row_count := maxi(1, int(machine.get("row_count", 1)))
+	var center_row := clampi(row_count / 2, 0, row_count - 1)
+	var reel_index := mini(2, maxi(0, int(machine.get("reel_count", 3)) - 1))
+	set_cell(result, reel_index, center_row, symbol)
+	return {
+		"grid": result,
+		"tease_event": {
+			"type": "nudge_shift",
+			"family": family,
+			"reel_index": reel_index,
+			"shift": 1,
+			"converted_to": feature,
+		},
+	}
 
 
 static func first_cells(reel_count: int, row_count: int, count: int) -> Array:

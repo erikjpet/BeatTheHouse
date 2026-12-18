@@ -1042,15 +1042,6 @@ func _default_launch_power(mode: String, rng: RngStream) -> int:
 	return rng.randi_range(44, 60)
 
 
-func _session_cap(stake: int, mode: String, feature_scale: float) -> int:
-	var multiplier := 11.5
-	if mode == "lane_multiball":
-		multiplier = 14.2
-	elif mode == "video_feature":
-		multiplier = 30.0
-	return maxi(1, int(round(float(stake) * multiplier * maxf(0.35, feature_scale))))
-
-
 static func _launch_meter_power(active: Dictionary, time_msec: int, target_power: int) -> int:
 	var resolved_time := maxi(0, time_msec)
 	if resolved_time <= 0:
