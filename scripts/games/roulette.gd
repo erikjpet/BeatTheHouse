@@ -22,7 +22,7 @@ const C_SOFT := VisualStyleScript.SOFT
 
 const ROULETTE_SPIN_CHANNEL := "roulette_spin"
 const ROULETTE_PAYOUT_CHANNEL := "roulette_payout"
-const SPIN_ANIMATION_DURATION_MSEC := 5600
+const SPIN_ANIMATION_DURATION_MSEC := Dynamics.SPIN_MSEC
 const PAYOUT_ANIMATION_DURATION_MSEC := 1800
 const ROULETTE_RESULT_REVEAL_MSEC := 1600
 const ROULETTE_ROUND_DELAY_MSEC := 40000
@@ -447,6 +447,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				"roulette_undo": "roulette_chip_lift",
 				"roulette_rebet": "roulette_chip_stack",
 				"roulette_double": "roulette_chip_stack",
+				"roulette_max_bet": "roulette_chip_stack",
 				"roulette_spin": "roulette_spin",
 				"roulette_read_wheel": "roulette_read_wheel",
 				"roulette_nudge": "roulette_read_wheel",
@@ -457,6 +458,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			},
 			"state_sync": {
 				"method": "roulette_table_state",
+				"audible_with_reduce_motion": true,
 				"spin_animation_channel": ROULETTE_SPIN_CHANNEL,
 				"payout_animation_channel": ROULETTE_PAYOUT_CHANNEL,
 			},

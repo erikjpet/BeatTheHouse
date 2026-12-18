@@ -17,6 +17,7 @@ static var _last_existing_money_cue_msec := -1000
 const SAMPLE_RATE := 22050
 const TELEPHONE_SAMPLE_RATE := 4000
 const WEB_DELIVERY_ROOT := "res://assets/audio/sfx_web"
+const RouletteAudio := preload("res://scripts/games/roulette/table_audio.gd")
 const CRAPS_FELT_STREAMS := {
 	"craps_felt_release": preload("res://assets/audio/craps/release.wav"),
 	"craps_felt_rail": preload("res://assets/audio/craps/rail.wav"),
@@ -62,6 +63,8 @@ const ROULETTE_PREWARM_EVENTS := [
 	"roulette_chip_lift",
 	"roulette_chip_stack",
 	"roulette_chip_sweep",
+	"roulette_felt_sweep",
+	"roulette_ball_roll",
 	"roulette_rotor_launch",
 	"roulette_ball_loop",
 	"roulette_ball_rim_tick",
@@ -124,7 +127,7 @@ const WEB_DELIVERY_EVENT_IDS := [
 	"pull_tab_click", "pull_tab_thump", "paper_peek", "paper_peel",
 	"blackjack_card", "blackjack_chip", "blackjack_felt", "blackjack_payout", "blackjack_bust", "blackjack_peek", "blackjack_count", "blackjack_distraction",
 	"video_poker_button", "video_poker_deal", "video_poker_hold", "video_poker_draw", "video_poker_cheat", "video_poker_cheat_beat", "video_poker_double", "video_poker_win",
-	"roulette_chip_select", "roulette_chip_place", "roulette_chip_lift", "roulette_chip_stack", "roulette_chip_sweep", "roulette_rotor_launch",
+	"roulette_chip_select", "roulette_chip_place", "roulette_chip_lift", "roulette_chip_stack", "roulette_chip_sweep", "roulette_felt_sweep", "roulette_rotor_launch",
 	"roulette_ball_loop", "roulette_ball_rim_tick", "roulette_ball_roll", "roulette_ball_drop", "roulette_ball_scatter", "roulette_ball_bounce", "roulette_ball_pocket", "roulette_dolly_tap", "roulette_payout",
 	"coin_pusher_motor", "coin_pusher_coin_metal", "coin_pusher_coin_stack", "coin_pusher_slide", "coin_pusher_fall", "coin_pusher_topple", "coin_pusher_ledge_tip", "coin_pusher_tray", "coin_pusher_gutter", "coin_pusher_shake", "coin_pusher_tell_rock", "coin_pusher_chirp", "coin_pusher_alarm",
 ]
@@ -144,8 +147,6 @@ const NATIVE_SLOT_DELIVERY_EVENTS := {
 	"lose": true,
 	"coin_pusher_coin_metal": true, "coin_pusher_tray": true, "coin_pusher_chirp": true,
 }
-const ROULETTE_RIM_TIMES := [0.42, 0.82, 1.26, 1.78, 2.34, 2.94, 3.32]
-const ROULETTE_SCATTER_TIMES := [3.66, 3.86, 4.08, 4.32]
 const MUSIC_DIRECTOR_CUES := {
 	"ticket_win": true,
 	"bonus_music_buffalo": true,
@@ -218,8 +219,7 @@ var _feature_scene_audio_id: String = ""
 var _feature_music_id: String = ""
 var _blackjack_deal_id: String = ""
 var _blackjack_payout_id: String = ""
-var _roulette_spin_id: String = ""
-var _roulette_payout_id: String = ""
+var _roulette_audio := RouletteAudio.new()
 var _baccarat_deal_id: String = ""
 var _baccarat_payout_id: String = ""
 var _coin_pusher_action_id: String = ""
@@ -1046,7 +1046,7 @@ func play_roulette_event(action: String = "") -> void:
 		"roulette_undo", "surface_stake_down":
 			_play("roulette_chip_lift", -5.2, 0.96)
 		"roulette_clear":
-			_play("roulette_chip_sweep", -4.0, 0.94)
+			_play("roulette_felt_sweep", -4.0, 0.94)
 		"roulette_rebet", "roulette_double", "roulette_max_bet", "surface_stake_max":
 			_play("roulette_chip_stack", -3.8, 1.0)
 		"roulette_spin":
@@ -1170,55 +1170,25 @@ func sync_roulette_state(surface_state: Dictionary, spin_elapsed: float, spin_an
 	if not audio_enabled or _running_headless():
 		return
 	_ensure_players()
-	if spin_active_id.is_empty() or not spin_animation_active:
+	var spinning := spin_animation_active and not spin_active_id.is_empty()
+	if _surface_loop_event_id == "roulette_ball_loop" and (not spinning or spin_elapsed >= RouletteAudio.LOOP_END):
 		_stop_reel_loop()
-		_stop_one_shot_loops()
-		_roulette_spin_id = ""
-	else:
-		if spin_active_id != _roulette_spin_id:
-			_roulette_spin_id = spin_active_id
-			_clear_markers_with_prefix("roulette_spin_")
-			_start_reel_loop("roulette_ball_loop", -18.5, 1.0)
-		if spin_elapsed >= 3.42:
-			_stop_reel_loop()
-		_trigger("roulette_spin_start_%s" % spin_active_id, spin_elapsed >= 0.02, "roulette_rotor_launch", -2.4, 0.96)
-		for i in range(ROULETTE_RIM_TIMES.size()):
-			_trigger(
-				"roulette_spin_rim_%s_%d" % [spin_active_id, i],
-				spin_elapsed >= float(ROULETTE_RIM_TIMES[i]),
-				"roulette_ball_rim_tick",
-				-8.8 + float(i) * 0.25,
-				1.18 - float(i) * 0.035
-			)
-		_trigger("roulette_spin_ball_drop_%s" % spin_active_id, spin_elapsed >= 3.36, "roulette_ball_drop", -5.4, 0.98)
-		var contacts: Array = surface_state.get("spin_contacts", [])
-		var accents := contacts if surface_state.has("spin_contacts") else ROULETTE_SCATTER_TIMES
-		for i in range(accents.size()):
-			var at := float(accents[i])
-			var bounce := i == accents.size() - 1
-			_trigger(
-				"roulette_spin_contact_%s_%d" % [spin_active_id, i],
-				spin_elapsed >= at,
-				"roulette_ball_bounce" if bounce else "roulette_ball_scatter",
-				-4.0 - float(i) * 0.38,
-				1.07 - float(i) * 0.038
-			)
-		_trigger("roulette_spin_ball_pocket_%s" % spin_active_id, spin_elapsed >= 5.152, "roulette_ball_pocket", -2.8, 0.98)
-	if payout_active_id.is_empty() or not payout_animation_active:
-		_roulette_payout_id = ""
-		return
-	if payout_active_id != _roulette_payout_id:
-		_roulette_payout_id = payout_active_id
-		_clear_markers_with_prefix("roulette_payout_")
-	var last_result: Dictionary = _dict(surface_state.get("last_result", {}))
-	var delta := int(last_result.get("bankroll_delta", 0))
-	var payout_event := "roulette_chip_sweep"
-	if delta > 0:
-		payout_event = "roulette_payout"
-	_trigger("roulette_payout_collect_%s" % payout_active_id, payout_elapsed >= 0.08, "roulette_chip_sweep", -5.0 if delta > 0 else -4.3, 0.90)
-	if delta > 0:
-		_trigger("roulette_payout_pay_%s" % payout_active_id, payout_elapsed >= 0.22, payout_event, -3.0, 0.96)
-		_trigger("roulette_payout_stack_%s" % payout_active_id, payout_elapsed >= 0.58, "roulette_chip_stack", -4.2, 1.06)
+	if spinning:
+		if spin_active_id != _roulette_audio.channel:
+			_roulette_audio.spin(spin_active_id, surface_state)
+			if spin_elapsed < RouletteAudio.DROP:
+				_start_reel_loop("roulette_ball_loop", -11.5, 1.0)
+		_roulette_audio.advance(spin_elapsed, _play_roulette_cue)
+	elif payout_animation_active and not payout_active_id.is_empty():
+		if payout_active_id != _roulette_audio.channel:
+			_roulette_audio.payout(payout_active_id, _dict(surface_state.get("last_result", {})))
+		_roulette_audio.advance(payout_elapsed, _play_roulette_cue)
+	elif not _roulette_audio.channel.is_empty():
+		_roulette_audio.reset()
+
+
+func _play_roulette_cue(event: String, volume: float, pitch: float) -> void:
+	_play(event, volume, pitch, "roulette_table", 8)
 
 
 func sync_baccarat_state(surface_state: Dictionary, deal_elapsed: float, deal_animation_active: bool, deal_active_id: String, payout_elapsed: float, payout_animation_active: bool, payout_active_id: String) -> void:
@@ -1266,8 +1236,7 @@ func stop_all() -> void:
 	_feature_music_id = ""
 	_blackjack_deal_id = ""
 	_blackjack_payout_id = ""
-	_roulette_spin_id = ""
-	_roulette_payout_id = ""
+	_roulette_audio.reset()
 	_baccarat_deal_id = ""
 	_baccarat_payout_id = ""
 	_coin_pusher_action_id = ""
@@ -2236,7 +2205,7 @@ func _normalized_event_id_uncached(event_id: String) -> String:
 			return "coin_pusher_slide"
 		"police_radio", "sightline_tension":
 			return "heat_gain"
-		"button", "button_pinball", "button_buffalo", "button_digital", "lever", "lever_buffalo", "lever_digital", "nudge", "nudge_pinball", "nudge_buffalo", "nudge_digital", "reel_loop", "reel_loop_pinball", "reel_loop_buffalo", "reel_loop_digital", "reel_stop", "reel_stop_pinball", "reel_stop_buffalo", "reel_stop_digital", "gold_coin_tease", "double_gold_coin_tease", "bonus_start", "bonus_start_pinball", "bonus_start_buffalo", "bonus_start_digital", "bumper", "pinball_money_ding", "bonus_step_buffalo", "bonus_step_digital", "jackpot_hit", "jackpot_hit_buffalo", "jackpot_hit_digital", "payout", "payout_digital", "bonus_total", "bonus_total_buffalo", "bonus_total_digital", "jackpot", "jackpot_buffalo", "jackpot_digital", "lose", "pull_tab_click", "pull_tab_thump", "paper_peek", "paper_peel", "blackjack_card", "blackjack_chip", "blackjack_felt", "blackjack_payout", "blackjack_bust", "blackjack_peek", "blackjack_count", "blackjack_distraction", "video_poker_button", "video_poker_deal", "video_poker_hold", "video_poker_draw", "video_poker_cheat", "video_poker_cheat_beat", "video_poker_double", "video_poker_win", "roulette_chip_select", "roulette_chip_place", "roulette_chip_lift", "roulette_chip_stack", "roulette_chip_sweep", "roulette_rotor_launch", "roulette_ball_loop", "roulette_ball_rim_tick", "roulette_ball_roll", "roulette_ball_drop", "roulette_ball_scatter", "roulette_ball_bounce", "roulette_ball_pocket", "roulette_dolly_tap", "roulette_payout", "coin_pusher_motor", "coin_pusher_coin_metal", "coin_pusher_coin_stack", "coin_pusher_slide", "coin_pusher_fall", "coin_pusher_topple", "coin_pusher_ledge_tip", "coin_pusher_tray", "coin_pusher_gutter", "coin_pusher_shake", "coin_pusher_tell_rock", "coin_pusher_chirp", "coin_pusher_alarm":
+		"button", "button_pinball", "button_buffalo", "button_digital", "lever", "lever_buffalo", "lever_digital", "nudge", "nudge_pinball", "nudge_buffalo", "nudge_digital", "reel_loop", "reel_loop_pinball", "reel_loop_buffalo", "reel_loop_digital", "reel_stop", "reel_stop_pinball", "reel_stop_buffalo", "reel_stop_digital", "gold_coin_tease", "double_gold_coin_tease", "bonus_start", "bonus_start_pinball", "bonus_start_buffalo", "bonus_start_digital", "bumper", "pinball_money_ding", "bonus_step_buffalo", "bonus_step_digital", "jackpot_hit", "jackpot_hit_buffalo", "jackpot_hit_digital", "payout", "payout_digital", "bonus_total", "bonus_total_buffalo", "bonus_total_digital", "jackpot", "jackpot_buffalo", "jackpot_digital", "lose", "pull_tab_click", "pull_tab_thump", "paper_peek", "paper_peel", "blackjack_card", "blackjack_chip", "blackjack_felt", "blackjack_payout", "blackjack_bust", "blackjack_peek", "blackjack_count", "blackjack_distraction", "video_poker_button", "video_poker_deal", "video_poker_hold", "video_poker_draw", "video_poker_cheat", "video_poker_cheat_beat", "video_poker_double", "video_poker_win", "roulette_chip_select", "roulette_chip_place", "roulette_chip_lift", "roulette_chip_stack", "roulette_chip_sweep", "roulette_felt_sweep", "roulette_rotor_launch", "roulette_ball_loop", "roulette_ball_rim_tick", "roulette_ball_roll", "roulette_ball_drop", "roulette_ball_scatter", "roulette_ball_bounce", "roulette_ball_pocket", "roulette_dolly_tap", "roulette_payout", "coin_pusher_motor", "coin_pusher_coin_metal", "coin_pusher_coin_stack", "coin_pusher_slide", "coin_pusher_fall", "coin_pusher_topple", "coin_pusher_ledge_tip", "coin_pusher_tray", "coin_pusher_gutter", "coin_pusher_shake", "coin_pusher_tell_rock", "coin_pusher_chirp", "coin_pusher_alarm":
 			return event_id
 		"slot_reel_spin_loop":
 			return "reel_loop"
@@ -2392,7 +2361,7 @@ func _event_seconds(event_id: String) -> float:
 			return 0.20
 		"roulette_chip_stack":
 			return 0.42
-		"roulette_chip_sweep":
+		"roulette_chip_sweep", "roulette_felt_sweep":
 			return 0.48
 		"roulette_rotor_launch":
 			return 0.54
@@ -2580,7 +2549,7 @@ func _event_sample(event_id: String, t: float, frame: int, seconds: float) -> fl
 			return _sample_roulette_chip_lift(t, frame, seconds)
 		"roulette_chip_stack":
 			return _sample_roulette_chip_stack(t, frame, seconds)
-		"roulette_chip_sweep":
+		"roulette_chip_sweep", "roulette_felt_sweep":
 			return _sample_roulette_chip_sweep(t, frame, seconds)
 		"roulette_rotor_launch":
 			return _sample_roulette_rotor_launch(t, frame, seconds)
