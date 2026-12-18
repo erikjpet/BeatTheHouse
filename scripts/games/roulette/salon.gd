@@ -94,9 +94,13 @@ static func table(s) -> void:
 	diamond(s, Vector2(402, 244), Vector2(10, 34), BRASS)
 	diamond(s, Vector2(402, 244), Vector2(9, 30), FELT)
 	diamond(s, Vector2(402, 244), Vector2(4, 10), GOLD)
-	wash(s, Rect2(0, 340, 900, 90), Color("#47212b"), Color("#170f1a"))
+	rail_finish(s, 900, 1.0)
+
+
+static func rail_finish(s, width: float, opacity: float) -> void:
+	wash(s, Rect2(0, 340, width, 90), Color(Color("#47212b"), opacity), Color(Color("#170f1a"), opacity))
 	for y in [340, 343, 426]:
-		s.draw_rect(Rect2(0, y, 900, 1), GOLD if y == 340 else BRASS)
+		s.draw_rect(Rect2(0, y, width, 1), Color(GOLD if y == 340 else BRASS, opacity))
 
 
 static func cell(s, rect: Rect2, label: String, ink: Color, straight: bool) -> void:
@@ -147,21 +151,20 @@ static func docket(s, rect: Rect2) -> void:
 			s.draw_circle(Vector2(x, rect.position.y + 9 + i * 14), 2.3, Color("#291520"))
 
 
-static func spin_rail(s, progress: float, amount: String, count: int) -> void:
-	# Only the controls give way. The dealer, sight lines and live wagers stay in view.
-	var box := Rect2(434, 352, 450, 62)
-	s.draw_rect(box, INK)
-	rim(s, box, BRASS)
-	var ticket := Rect2(708, 351, 177, 64)
+static func spin_rail(s, progress: float, ticket: Rect2, amount: String, count: int) -> void:
+	# Keep the ticket on its pins from betting through payout.
 	docket(s, ticket)
 	var label := "NO BETS" if count == 0 else "1 BET" if count == 1 else "%d BETS" % count
-	s.surface_label_centered_plain(label, Rect2(716, 358, 161, 16), 10, Color("#863547"))
-	s.surface_label_centered_plain("SITTING OUT" if count == 0 else amount, Rect2(716, 375, 161, 30), 19, INK)
+	s.surface_label_centered_plain(label, Rect2(ticket.position + Vector2(8, 6), Vector2(ticket.size.x - 16, 16)), 10, Color("#863547"))
+	s.surface_label_centered_plain("SITTING OUT" if count == 0 else amount, Rect2(ticket.position + Vector2(8, 22), Vector2(ticket.size.x - 16, 30)), 19, INK)
 
-	var track := Rect2(455, 389, 229, 2)
+	var box := Rect2(434, 352, 200, 62)
+	s.draw_rect(box, INK)
+	rim(s, box, BRASS)
+	var track := Rect2(448, 391, 172, 2)
 	var captions := ["ON THE RIM", "BALL DROPS", "SETTLING"]
 	var stage := 0 if progress < Dynamics.DROP_FRACTION else 1 if progress < Dynamics.LOCK_FRACTION else 2
-	s.surface_label_centered(captions[stage], Rect2(451, 359, 237, 22), 14, GOLD)
+	s.surface_label_centered(captions[stage], Rect2(438, 359, 192, 22), 14, GOLD)
 	s.draw_rect(track, Color("#654337"))
 	s.draw_rect(Rect2(track.position, Vector2(track.size.x * progress, 2)), MINT)
 	for f in [0.0, Dynamics.DROP_FRACTION, Dynamics.LOCK_FRACTION, 1.0]:
