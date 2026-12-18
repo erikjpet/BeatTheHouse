@@ -22,18 +22,14 @@ func _init(scene: FoundationMain) -> void:
 func sync_coach_panel_for_talk_dock() -> void:
 	if app.coach_overlay == null:
 		return
-	var natural_conversation_active: bool = app.talk_dock != null \
-		and app.talk_dock.conversation_active \
-		and not talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry)
-	app.coach_overlay.set_panel_suppressed(natural_conversation_active \
+	var active: bool = app.talk_dock != null and app.talk_dock.conversation_active
+	var tutorial: bool = active and talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry)
+	var suppressed: bool = (active and not tutorial) \
 		or app.talk_queue.tutorial_talk_suspended_by_modal() \
 		or app.input_policy.run_journal_popup_is_visible() \
-		or app.input_policy.blocking_decision_popup_is_visible())
-	if app.talk_dock != null and app.talk_dock.visible and app.talk_dock.conversation_active \
-			and talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry) \
-			and not app.talk_queue.tutorial_talk_suspended_by_modal() \
-			and not app.input_policy.run_journal_popup_is_visible() \
-			and not app.input_policy.blocking_decision_popup_is_visible():
+		or app.input_policy.blocking_decision_popup_is_visible()
+	app.coach_overlay.set_panel_suppressed(suppressed)
+	if tutorial and not suppressed and app.talk_dock.visible:
 		app.talk_dock.move_to_front()
 
 
@@ -210,15 +206,9 @@ func advance_completed_tutorial_action_dialogue(lesson_id: String) -> void:
 	var context: Dictionary = entry.get("context", {}) if typeof(entry.get("context", {})) == TYPE_DICTIONARY else {}
 	if str(context.get("tutorial_lesson_id", "")).strip_edges() != clean_lesson_id:
 		return
-	var dialogue := app.library.dialogue(str(entry.get("dialogue_id", "")).strip_edges())
-	var node_id := str(entry.get("current_node", dialogue.get("start", ""))).strip_edges()
-	var node := app.conversations.dialogue_node(dialogue, node_id)
-	var choices: Array = node.get("choices", []) if typeof(node.get("choices", [])) == TYPE_ARRAY else []
-	if choices.size() != 1 or typeof(choices[0]) != TYPE_DICTIONARY:
-		return
-	var choice: Dictionary = choices[0]
+	var choice := app.conversations.tutorial_acknowledgement(entry)
 	var choice_id := str(choice.get("id", "")).strip_edges()
-	if choice_id.is_empty() or not bool(choice.get("end", false)) or not app.conversations.dialogue_choice_effects(choice).is_empty():
+	if choice_id.is_empty():
 		return
 	var option_choice := app._event_choice(app.conversations.dialogue_option_for_entry(entry), choice_id)
 	if option_choice.is_empty() or not bool(option_choice.get("enabled", true)):
@@ -550,7 +540,8 @@ func sync_coach_focus_visibility() -> void:
 	if app.coach_overlay == null:
 		return
 	var enabled := true
-	if app.travel_presentation_active or app._run_menu_is_visible() or (app.settings_overlay != null and app.settings_overlay.visible) or app._run_inventory_popup_is_visible() or app.input_policy.run_journal_popup_is_visible() or app._event_choice_popup_is_visible():
+	if app.travel_presentation_active or app.talk_queue.tutorial_talk_suspended_by_modal() \
+			or app.input_policy.run_journal_popup_is_visible() or app._event_choice_popup_is_visible():
 		enabled = false
 	elif app.input_policy.world_map_overlay_is_visible():
 		var anchor_kind: String = app.coach_overlay.active_anchor_kind()

@@ -675,14 +675,7 @@ func clear_completed_tutorial_action_acknowledgements() -> void:
 		var lesson_id := str(context.get("tutorial_lesson_id", "")).strip_edges()
 		if lesson_id.is_empty() or not bool(completed.get(lesson_id, false)):
 			return
-		var dialogue := app.library.dialogue(str(entry.get("dialogue_id", "")).strip_edges())
-		var node_id := str(entry.get("current_node", dialogue.get("start", ""))).strip_edges()
-		var node := app.conversations.dialogue_node(dialogue, node_id)
-		var choices: Array = node.get("choices", []) if typeof(node.get("choices", [])) == TYPE_ARRAY else []
-		if choices.size() != 1 or typeof(choices[0]) != TYPE_DICTIONARY:
-			return
-		var choice: Dictionary = choices[0]
-		if not bool(choice.get("end", false)) or not app.conversations.dialogue_choice_effects(choice).is_empty():
+		if app.conversations.tutorial_acknowledgement(entry).is_empty():
 			return
 		app.run_state.complete_talk_event_resolution(str(entry.get("event_id", "")))
 

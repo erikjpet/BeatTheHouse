@@ -322,10 +322,8 @@ func _is_authored_talk_choice(event_id: String, choice_id: String) -> bool:
 		var dialogue := app.library.dialogue(str(entry.get("dialogue_id", "")))
 		var node := app.conversations.dialogue_node(dialogue, str(entry.get("current_node", dialogue.get("start", ""))))
 		return not app.conversations.dialogue_choice_definition(node, choice_id).is_empty()
-	for row in FoundationMain.JsonCoerceScript._copy_array(FoundationMain.JsonCoerceScript._copy_dict(app.library.event(event_id).get("payload", {})).get("choices", [])):
-		if typeof(row) == TYPE_DICTIONARY and str(row.get("id", "")) == choice_id:
-			return true
-	return false
+	var payload: Variant = app.library.event(event_id).get("payload")
+	return payload is Dictionary and not app.conversations.dialogue_choice_definition(payload, choice_id).is_empty()
 
 
 func close_talk_without_effect(event_id: String) -> bool:

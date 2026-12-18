@@ -772,6 +772,19 @@ func _resolve_sal_starter_dialogue_choice(entry: Dictionary, choice_id: String) 
 	app._refresh()
 
 
+func tutorial_acknowledgement(entry: Dictionary) -> Dictionary:
+	var dialogue := app.library.dialogue(str(entry.get("dialogue_id", "")).strip_edges())
+	var node_id := str(entry.get("current_node", dialogue.get("start", ""))).strip_edges()
+	var node := dialogue_node(dialogue, node_id)
+	var choices: Variant = node.get("choices")
+	if not choices is Array or choices.size() != 1 or not choices[0] is Dictionary:
+		return {}
+	var choice: Dictionary = choices[0]
+	if not bool(choice.get("end", false)) or not dialogue_choice_effects(choice).is_empty():
+		return {}
+	return choice
+
+
 func dialogue_choice_definition(node: Dictionary, choice_id: String) -> Dictionary:
 	var choices: Array = node.get("choices", []) if typeof(node.get("choices", [])) == TYPE_ARRAY else []
 	for choice_value in choices:
