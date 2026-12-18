@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Batch Dive Bar bottle saves so a full-row touch swipe avoids repeated collection writes.
+
 - [x] Restore the blackjack dealer spotlight, focus the table within each live venue and clarify wagering, hand controls and peeking.
 
 - [x] Make Dive Bar bottle swipes work on touchscreens and give impacts distinct shapes and lighter rendering.
