@@ -1147,11 +1147,11 @@
         "choices": [{"id": "continue", "label": "I'll watch the Heat", "effects": {}, "end": true}]
       },
       "blackjack_lookaway": {
-        "text": "The easiest cheat starts with a real lookaway. DRINK PASS spills a drink; CHIP SPILL is your backup. Make the opening first, then Peek.",
+        "text": "See that light on the felt? That's where the dealer is looking. Try Drink Pass or Chip Spill to draw it off the face-down card.",
         "choices": [{"id": "continue", "label": "Create a lookaway", "effects": {}, "end": true}]
       },
       "blackjack_peek": {
-        "text": "There is your opening. Hold Peek to lift the hole card, then release while the dealer looks away. Get caught and it can add heat or close the table.",
+        "text": "Hold Peek to lift the corner. Release when the whole card is in shadow. If the light comes back, drag off the button to cancel. Getting caught can close the table.",
         "choices": [{"id": "continue", "label": "Take the Peek", "effects": {}, "end": true}]
       },
       "blackjack_peek_finish": {

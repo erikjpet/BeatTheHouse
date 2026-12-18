@@ -1,47 +1,28 @@
 extends "res://scripts/games/salon_trim.gd"
 
+const Sight := preload("res://scripts/games/blackjack/dealer_sight.gd")
 const Peek := preload("res://scripts/games/blackjack/peek.gd")
 const Card := preload("res://scripts/games/playing_card_renderer.gd")
 const Shoe := preload("res://scripts/core/card_shoe.gd")
 const PLUM := Color("#501c31")
 const CLOTH := Color("#09493f")
 const ETCH := Color(1, 0.89, 0.56, 0.34)
-const CARD := Vector2(42, 60)
-const WAGER := Vector2(452, 305)
+const CARD := Sight.CARD_SIZE
+const WAGER := Sight.WAGER
 const BANK := Vector2(350, 143)
 
 
 static func room(s, clock: float) -> void:
-	wash(s, Rect2(0, 0, 900, 430), Color("#130e1d"), Color("#40171f"))
-	# Velvet panels, gold fluting and pools of light behind the seats.
-	for i in range(10):
-		var x := float(i * 90)
-		wash(s, Rect2(x + 3, 0, 84, 171), PLUM.darkened(0.64), PLUM)
-		s.draw_line(Vector2(x, 0), Vector2(x, 150), BRASS.darkened(0.25), 2)
-		diamond(s, Vector2(x + 45, 92), Vector2(36, 78), Color("#411525"))
-		diamond(s, Vector2(x + 45, 92), Vector2(32, 74), Color("#28101e"))
-	for side in [-1, 1]:
-		var light := Vector2(450 + side * 124, 31)
-		var flicker := 0.8 + 0.15 * sin(clock * 1.6 + float(side))
-		s.draw_line(light - Vector2(0, 32), light, GOLD, 2)
-		for j in range(1, 5):
-			s.draw_circle(light, j * 14, Color(1, 0.51, 0.17, 0.055 * flicker))
-		diamond(s, light, Vector2(17, 25), BRASS)
-		diamond(s, light, Vector2(14, 22), GOLD)
-		diamond(s, light, Vector2(7, 19), IVORY)
-		for i in range(1, 10):
-			var p := Vector2(450 + side * (38 + 7 * i), 8 + i * 3)
-			s.draw_line(Vector2(450, 89), p, Color(BRASS, 0.52), 2.0)
-			diamond(s, p, Vector2(2, 3), GOLD)
-	for i in range(3):
-		s.draw_arc(Vector2(450, 91), 72 + i * 4, PI, TAU, 36, GOLD if i == 1 else BRASS, 2)
-	s.draw_circle(Vector2(450, 86), 63, Color("#1b1220"))
-	diamond(s, Vector2(450, 28), Vector2(6, 9), GOLD)
+	# The stage underneath is the live room. Keep its landmarks and moving
+	# people visible all the way down to the back edge of the rail.
+	wash(s, Rect2(0, 0, 900, 163), Color(INK, 0.0), Color(INK, 0.42))
 	# Layers follow one continuous rail, with the front lip casting on the baize.
 	var path := PackedVector2Array()
 	for i in range(41):
 		var x := float(i) * 22.5
 		path.append(Vector2(x, 109 + 46 * pow(absf(x - 450) / 450, 2.4)))
+	for i in range(1, 4):
+		s.draw_polyline(path, Color(0.05, 0.02, 0.04, 0.085), 38 + 6 * i)
 	for layer in [[38, Color("#1f0b12")], [32, BRASS], [27, Color("#4d1f1d")], [19, Color("#863f2b")], [12, Color("#60231d")]]:
 		s.draw_polyline(path, layer[1], layer[0])
 	var field := path.duplicate()
@@ -53,7 +34,10 @@ static func room(s, clock: float) -> void:
 	s.draw_polyline(path, Color("#23161b"), 8)
 	s.draw_polyline(path, GOLD, 3)
 	for i in range(1, 40):
-		diamond(s, path[i] - Vector2(0, 9), Vector2(2.5, 2), GOLD if i % 3 == 0 else BRASS)
+		var glint := pow(maxf(0, cos(i * 0.37 - clock * 0.64)), 8)
+		var pin := path[i] - Vector2(0, 9)
+		diamond(s, pin, Vector2(3.5, 3), Color("#3f1a15"))
+		diamond(s, pin, Vector2(2.5, 2), BRASS.lerp(IVORY, 0.24 + glint * 0.66))
 		path[i] += Vector2(0, 26)
 	s.draw_polyline(path, ETCH, 1)
 	for side in [-1, 1]:
@@ -147,46 +131,99 @@ static func panel(s, box: Rect2) -> void:
 	rim(s, box, BRASS)
 
 
-static func gaze(s, state: Dictionary, focus: Dictionary, ready: bool) -> void:
-	var open := bool(focus.get("peek_window_open", false))
-	var away := bool(focus.get("lookaway_active", false))
-	var watching := bool(focus.get("watching_player", false))
-	var accent := MINT if open else ROSE if watching else GOLD
-	var now := int(s.surface_simulation_time_msec())
-	var held := Peek.held(state, now)
-	var charged := held >= Peek.LIFT_MSEC
+static func spotlight(s, focus: Dictionary) -> void:
+	var beam: Dictionary = focus.get("spotlight", {})
+	if beam.is_empty():
+		return
+	var origin := Sight.EYES
+	var depth := float(beam.depth)
+	var mid := depth * 0.52
+	var danger := smoothstep(38, 82, float(focus.get("peek_danger", 0)))
+	var tint := Color("#ffd27e").lerp(Color("#ff6b55"), danger)
+	var left := Vector2(Sight.left_at(beam, depth), origin.y + depth)
+	var right := Vector2(Sight.right_at(beam, depth), left.y)
+	var end := (left + right) * 0.5
+	# Soft pools across the baize, with a fine bright line on the two
+	# actual edges used by the security check. No glow outside the cone.
+	var eye_l := origin - Vector2(Sight.HALF_BRIDGE, 0)
+	var eye_r := origin + Vector2(Sight.HALF_BRIDGE, 0)
+	var ml := Vector2(Sight.left_at(beam, mid), origin.y + mid)
+	var mr := Vector2(Sight.right_at(beam, mid), ml.y)
+	var lens := Color(tint, 0.09)
+	var light := Color(tint, 0.19 + 0.065 * danger)
+	var fade := Color(tint, 0.055)
+	s.draw_polygon([eye_l, eye_r, mr, ml], [lens, lens, light, light])
+	s.draw_polygon([ml, mr, right, left], [light, light, fade, fade])
+	for edge in [0, 1]:
+		var root := eye_l if edge == 0 else eye_r
+		var tip := left if edge == 0 else right
+		var inner := tip.lerp(end, 0.16)
+		s.draw_polygon([root, tip, inner], [Color(tint, 0.06), Color(tint, 0.32), Color(tint, 0)])
+		s.draw_line(root, tip, Color(tint, 0.69), 1.0, true)
+	# A foreshortened arc defines the far edge. The eye travels with the
+	# dealer's head while the entire table stays in the same coordinate space.
+	var rim_points := PackedVector2Array()
+	for i in range(25):
+		var f := i / 24.0
+		rim_points.append(left.lerp(right, f) + Vector2(0, sin(PI * f) * 13))
+	s.draw_polygon(rim_points, [fade])
+	s.draw_polyline(rim_points, Color(tint, 0.50), 1.2, true)
+
+
+static func hole_sight(s, state: Dictionary, focus: Dictionary) -> void:
+	var lit := not bool(focus.get("peek_window_open", false))
+	var ink := ROSE if lit else MINT
+	var hole := Sight.HOLE
+	var frame := hole.grow(3)
+	var held := Peek.held(state, int(s.surface_simulation_time_msec()))
+	if lit:
+		s.draw_rect(frame.grow(2), Color(ROSE, 0.13), false, 3)
+	# The eye is open while the card is watched, closed when in shadow.
+	# Leave the face alone: a lift can never reveal a rank.
+	var eye := Vector2(hole.end.x + 36, hole.get_center().y - 5)
+	var lid := PackedVector2Array()
+	for i in range(13):
+		var f := i / 12.0
+		lid.append(eye + Vector2(26 * f - 13, sin(PI * f) * (7 if lit else 3)))
+	if lit:
+		for i in range(11, -1, -1):
+			var f := i / 12.0
+			lid.append(eye + Vector2(26 * f - 13, -7 * sin(PI * f)))
+		s.draw_polygon(lid, [INK])
+		s.draw_circle(eye, 4, ink)
+		s.draw_circle(eye + Vector2(-1, -1), 1.5, IVORY)
+	else:
+		for i in [3, 6, 9]:
+			s.draw_line(lid[i], lid[i] + Vector2((i - 6) * 0.6, 4), ink, 1.5)
+	s.draw_polyline(lid, ink, 1.7, true)
+	var label := "WATCHED" if lit else "IN SHADE"
+	if held >= Peek.LIFT_MSEC and not lit:
+		label = "RELEASE"
+	s.surface_label_centered(label, Rect2(eye + Vector2(-31, 9), Vector2(62, 15)), 9, ink)
+	for corner in [frame.position, frame.end]:
+		var direction := 1 if corner == frame.position else -1
+		s.draw_line(corner, corner + Vector2(8 * direction, 0), ink, 2)
+		s.draw_line(corner, corner + Vector2(0, 8 * direction), ink, 2)
+
+
+static func peek_controls(s, state: Dictionary, ready: bool) -> void:
+	var held := Peek.held(state, int(s.surface_simulation_time_msec()))
 	var live := ready and bool(state.get("peek_available", false))
-	var box := Rect2(686, 236, 199, 75)
-	panel(s, box)
-	var status := "LOOKING AWAY" if open else "WATCHING" if watching else "WAIT"
-	var hint := "HOLD PEEK   /   RELEASE ON GREEN"
-	if not live:
-		status = "READ" if bool(state.get("dealer_hole_visible", false)) else "DEALER"
-		hint = str(focus.get("body_language", "")).to_upper()
-	elif held >= 0:
-		status = "LIFTING" if not charged else "RELEASE" if open else "CAUGHT IF RELEASED"
-		hint = "DRAG OFF TO FOLD"
-		if Peek.extra_heat(held) > 0:
-			hint += "    +%d HEAT" % Peek.extra_heat(held)
-	if away:
-		status += "  %.1fs" % (float(focus.lookaway_remaining_msec) / 1000.0)
-	s.surface_label(status, Vector2(695, 250), 10, accent)
-	s.surface_label("RISK %d" % int(focus.get("peek_danger", 0)), Vector2(838, 250), 9, accent)
-	var track := Rect2(695, 256, 181, 5)
-	s.draw_rect(track, Color("#53343c"))
-	var half := 0.08 * float(focus.get("peek_window_percent", 100)) / 100.0
-	var band := Rect2(track.position + Vector2((0.62 - half) * track.size.x, 0), Vector2(2 * half * track.size.x, 5))
-	s.draw_rect(track if away else band, MINT if open else BRASS)
-	diamond(s, track.position + Vector2(float(focus.get("scan_phase", 0)) * track.size.x, 2), Vector2(4, 6), IVORY)
-	s.surface_label_centered(hint, Rect2(688, 264, 195, 15), 9, IVORY)
+	var extra := Peek.extra_heat(held)
+	var hint := "Pull the dealer's gaze away"
+	if live:
+		hint = "Release Peek in the shade"
+	if held >= 0:
+		hint = "Drag off to cancel"
+		if extra > 0:
+			hint += "   +%d Heat" % extra
+	s.surface_label_centered("DISTRACTIONS", Rect2(686, 239, 199, 17), 10, GOLD)
+	s.surface_label_centered(hint, Rect2(682, 256, 207, 20), 11, ROSE if extra > 0 else IVORY)
 	if not live:
 		return
-	var label := "HOLD PEEK" if held < 0 else "LIFT" if not charged else "RELEASE" if open else "WAIT"
-	key(s, Peek.BUTTON, label, MINT if open else ROSE, true, charged and open, s.surface_region_hovered("blackjack_peek", 0))
+	var label := "HOLD PEEK" if held < 0 else "LIFTING" if held < Peek.LIFT_MSEC else "LIFTED"
+	key(s, Peek.BUTTON, label, ROSE if extra > 0 else GOLD, true, held >= Peek.LIFT_MSEC, s.surface_region_hovered("blackjack_peek", 0))
 	s.surface_add_hold_hit(Peek.BUTTON, "blackjack_peek", 0)
-	if held >= 0:
-		var fill := clampf(float(held) / Peek.LIFT_MSEC, 0, 1)
-		s.draw_rect(Rect2(Peek.BUTTON.position + Vector2(1, 24), Vector2(108 * fill, 4)), GOLD if not charged else MINT if open else ROSE)
 
 
 static func wager(s, selected: bool) -> void:
@@ -235,7 +272,7 @@ static func position(zone: String, hand: int, index: int, count: int, hands: int
 	if zone == "patron":
 		return seat + Vector2(-44 + index * minf(22, 60.0 / gaps), 32)
 	if zone == "dealer":
-		return Vector2(407 + index * minf(43, 116.0 / gaps), 136)
+		return Sight.HOLE.position + Vector2(index * minf(43, 116.0 / gaps) - 43.0, 0)
 	var lane := minf(182, 452.0 / maxi(1, hands))
 	var center := 450 + (hand - (hands - 1) * 0.5) * lane
 	var gap := minf(44, (lane - 48) / gaps)
@@ -281,3 +318,38 @@ static func payout_chip(s, t: float, i: int, delta: int, value: int, paint: Colo
 	s.draw_circle(p + Vector2(0, 3), radius, SHADOW)
 	if radius > 5:
 		chip(s, p - Vector2(0, bounce), value, radius, paint, false)
+
+
+static func control_hint(s, state: Dictionary) -> String:
+	var action := str(s.hovered_surface_action)
+	var index := int(s.hovered_surface_index)
+	if action.is_empty() and s.has_focus() and s.surface_button_action != s.surface_button_default:
+		action = str(s.surface_button_action)
+		index = int(s.surface_button_index)
+	if Peek.held(state, int(s.surface_simulation_time_msec())) >= 0:
+		return "Release when the card is out of the light. Drag off the button to cancel. Lingering adds Heat."
+	match action:
+		"blackjack_peek": return "Hold to lift the card. If the light touches it when you release, the dealer catches you."
+		"blackjack_distraction":
+			var choices: Array = state.get("distractions", [])
+			if index >= 0 and index < choices.size():
+				var choice: Dictionary = choices[index]
+				return "%s draws the dealer away for %.1f seconds. Patrons can still see you." % [choice.label, int(choice.duration_msec) / 1000.0]
+		"blackjack_count_toggle": return "Track the cards as they appear. Missing the count can attract attention."
+		"blackjack_patron_cover": return "Distract this guest to reduce the chance they report you."
+		"blackjack_patron_bet": return "Set up a contrasting bet. Review the amount before Deal." if index >= 100 else "Match this guest's bet. Review the amount before Deal."
+		"blackjack_hit", "blackjack_tap_gesture": return "Hit draws a card. A total over 21 loses the hand."
+		"blackjack_stand", "blackjack_wave_gesture": return "Stand keeps your total and ends your turn on this hand."
+		"blackjack_double": return "Double the bet on this hand and take exactly one more card."
+		"blackjack_split": return "Match the bet to play each card as a separate hand."
+		"blackjack_surrender": return "Give up this hand and recover half your bet."
+		"blackjack_settle": return "Reveal the dealer's cards and settle the bets."
+		"blackjack_cut_gesture": return "Hold the shoe and release here to deal for the displayed bet."
+		"blackjack_deal": return "Deal starts the hand. The amount includes your optional bets."
+		"blackjack_wager_place_gesture", "blackjack_chip": return "Tap to add this chip or drag it into the gold ring."
+		"blackjack_remove_chip": return "Remove this amount from your bet, down to the table minimum."
+		"blackjack_clear_bet": return "Reset to the table minimum and remove optional bets."
+		"blackjack_max_bet": return "Set the largest bet you can make at this table."
+		"blackjack_undo_bet": return "Undo your last change to the wager."
+		"blackjack_repeat_bet", "blackjack_rebet": return "Restore your last wager. Press Deal when you're ready."
+	return ""

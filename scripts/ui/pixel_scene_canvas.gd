@@ -157,6 +157,11 @@ var use_external_background := false
 var flicker: float = 0.0
 var observer_clock: Callable
 var room_observer: Dictionary = {}
+var table_focus_object := "":
+	set(value):
+		if table_focus_object != value:
+			table_focus_object = value
+			_invalidate_camera_target()
 var focused_game_object := "":
 	set(value):
 		focused_game_object = value
@@ -2513,7 +2518,7 @@ func _object_info_reveal_opacity() -> float:
 
 
 func _draw_focus_dim_overlay() -> void:
-	if not camera_focus_active:
+	if not camera_focus_active or not table_focus_object.is_empty():
 		return
 	draw_rect(Rect2(Vector2.ZERO, room_board_size), Color(0.0, 0.0, 0.0, 0.24))
 	var selected_object := _scene_object(selected_object_id)
@@ -3255,6 +3260,20 @@ func _update_camera_target() -> void:
 		camera_focus_point = Vector2(0.5, 0.5)
 		target_camera_zoom = 1.0
 		target_camera_offset = Vector2.ZERO
+		return
+	if not table_focus_object.is_empty():
+		# Place the room's table behind the foreground felt, with its
+		# surroundings visible above the seated guests. Some test fixtures
+		# and story tables have no separate furniture in the room.
+		var table_object := _scene_object(table_focus_object)
+		var target := Vector2(0.5, 0.46)
+		if not table_object.is_empty():
+			target = _natural_model_rect_for_object(table_object).get_center() / room_board_size
+			target.y -= 0.08
+		camera_focus_active = true
+		camera_focus_point = target.clamp(Vector2.ZERO, Vector2.ONE)
+		target_camera_zoom = FOCUS_ZOOM
+		target_camera_offset = _camera_offset_for_focus(camera_focus_point, target_camera_zoom)
 		return
 	if ticket_table_focused:
 		camera_focus_active = true
