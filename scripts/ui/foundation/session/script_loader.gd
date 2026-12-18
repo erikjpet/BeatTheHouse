@@ -3,7 +3,6 @@ extends RefCounted
 const RUN_UI_STAGE_SCRIPT_FIELDS := {
 	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "RunReportScreenScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
 	1: ["TalkDockScript"],
-	4: ["WagerConfirmationControllerScript"],
 	6: ["RunInventoryScreenScript", "RunInventoryViewModelScript"],
 	7: ["MetaItemInteractionScreenScript", "BagOpenReelScript", "MetaItemInteractionViewModelScript", "BagOpenReelViewModelScript"],
 	8: ["RunJournalViewModelScript"],
@@ -115,13 +114,11 @@ func join_active_script_prewarm_worker() -> void:
 		loaded_resource = app.script_prewarm_thread.wait_to_finish()
 	app.script_prewarm_thread = null
 	script_prewarm_active_path = ""
-	_publish_script_prewarm_result(script_path, loaded_resource)
+	_publish_script_prewarm_result(script_path, loaded_resource as Script,
+		run_ui_script_prewarm_requests.has(script_path), app.game_module_script_prewarm_requests.has(script_path))
 
 
-func _publish_script_prewarm_result(script_path: String, loaded_resource: Variant) -> void:
-	var publish_run_ui := run_ui_script_prewarm_requests.has(script_path)
-	var publish_game_module := app.game_module_script_prewarm_requests.has(script_path)
-	var loaded_script := loaded_resource as Script
+func _publish_script_prewarm_result(script_path: String, loaded_script: Script, publish_run_ui: bool, publish_game_module: bool) -> void:
 	app.script_prewarm_terminal_results[script_path] = loaded_script
 	run_ui_script_prewarm_requests.erase(script_path)
 	app.game_module_script_prewarm_requests.erase(script_path)
@@ -154,13 +151,7 @@ func load_and_publish_script_prewarm_path(
 		return null
 	if loaded_script == null:
 		loaded_script = ResourceLoader.load(script_path) as Script
-	app.script_prewarm_terminal_results[script_path] = loaded_script
-	run_ui_script_prewarm_requests.erase(script_path)
-	app.game_module_script_prewarm_requests.erase(script_path)
-	if publish_run_ui:
-		app.run_ui_script_prewarm_results[script_path] = loaded_script
-	if publish_game_module and loaded_script != null:
-		cache_game_module_script(script_path, loaded_script)
+	_publish_script_prewarm_result(script_path, loaded_script, publish_run_ui, publish_game_module)
 	return loaded_script
 
 
@@ -226,8 +217,8 @@ func request_run_ui_script_prewarm() -> void:
 	if OS.has_feature("web"):
 		return
 	var ordered_fields: Array = []
-	for stage_index in range(15):
-		for field_name_value in RUN_UI_STAGE_SCRIPT_FIELDS.get(stage_index, []):
+	for fields: Array in RUN_UI_STAGE_SCRIPT_FIELDS.values():
+		for field_name_value in fields:
 			if not ordered_fields.has(field_name_value):
 				ordered_fields.append(field_name_value)
 	for field_name_value in FoundationMain.RUN_UI_SCRIPT_PATHS.keys():
