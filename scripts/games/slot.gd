@@ -8,6 +8,7 @@ const PresentationScript := preload("res://scripts/games/slots/slot_presentation
 const RendererScript := preload("res://scripts/games/slots/slot_renderer.gd")
 const PinballFeatureScript := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
 const RuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
+const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
 const SELECT_BET_PREFIX := "select_bet_option:"
 const SLOT_BONUS_WATCHDOG_ACTION := "slot_bonus_watchdog"
@@ -413,27 +414,13 @@ func resolve(action_id: String, stake: int, run_state: RunState, environment: Di
 
 
 func _machine_game_resolve_proposal(action_id: String, stake: int, run_snapshot: Dictionary, rng_snapshot: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var proposal_input := {
-		"action_id": action_id,
-		"stake": stake,
-		"run_snapshot": run_snapshot,
-		"rng_snapshot": rng_snapshot,
-		"ui_state": ui_state,
-	}
 	var candidate := RunState.new()
 	candidate.from_dict(run_snapshot)
 	var proposal_rng := RngStream.new()
 	proposal_rng.restore(rng_snapshot)
 	var result := _machine_game_resolve_candidate(action_id, stake, candidate, proposal_rng, ui_state, false)
-	var proposal := {
-		"ok": bool(result.get("ok", false)),
-		"input_fingerprint": RuntimeScript.canonical_fingerprint(proposal_input),
-		"result": result.duplicate(true),
-		"run_snapshot": candidate.to_save_snapshot(),
-		"rng_snapshot": proposal_rng.snapshot(),
-	}
-	proposal["output_fingerprint"] = RuntimeScript.canonical_fingerprint(proposal)
-	return proposal
+	var input_fingerprint := ReplayScript.input_fingerprint(action_id, stake, run_snapshot, rng_snapshot, ui_state)
+	return ReplayScript.resolution(input_fingerprint, result.duplicate(true), candidate, proposal_rng)
 
 
 func _machine_game_resolve_candidate(action_id: String, stake: int, candidate: RunState, proposal_rng: RngStream, ui_state: Dictionary = {}, compact_pinball_response: bool = true) -> Dictionary:
@@ -461,10 +448,7 @@ func _machine_game_wager_cost_proposal(action_id: String, stake: int, run_snapsh
 	var candidate := RunState.new()
 	candidate.from_dict(run_snapshot)
 	var cost := _machine_game_wager_cost_candidate(action_id, stake, candidate, ui_state)
-	return {
-		"cost": maxi(0, cost),
-		"input_fingerprint": RuntimeScript.canonical_fingerprint({"action_id": action_id, "stake": stake, "run_snapshot": run_snapshot, "ui_state": ui_state}),
-	}
+	return ReplayScript.wager_proposal(cost, action_id, stake, run_snapshot, ui_state)
 
 
 func _machine_game_wager_cost_candidate(action_id: String, stake: int, candidate: RunState, ui_state: Dictionary = {}) -> int:
@@ -475,10 +459,7 @@ func _machine_game_authority_evidence(candidate: RunState, action_id: String, st
 	if candidate == null:
 		return {}
 	var environment := candidate.current_environment
-	var machine := _peek_machine(environment).duplicate(false)
-	# The host validates envelope metadata separately.
-	machine.erase(ActionAuthorityScript.LEDGER_KEY)
-	machine.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
+	var machine := ReplayScript.table_state(_peek_machine(environment))
 	var environment_evidence := {
 		"id": str(environment.get("id", "")),
 		"archetype_id": str(environment.get("archetype_id", "")),
