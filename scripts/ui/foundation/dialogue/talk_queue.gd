@@ -4,6 +4,9 @@ const TALK_IGNORE_HEAT_DELTA := 5
 const CLOSING_TIME_DIALOGUE_ID := "venue_closing_notice"
 
 var app: FoundationMain
+var _crew_delivery_event_modules: Dictionary = {}
+var _crew_delivery_event_run_ref: WeakRef
+var _crew_delivery_event_context: String = ""
 var triggered_event_module_cache: Dictionary = {}
 var triggered_event_module_cache_library: ContentLibrary = null
 var triggered_event_module_cache_generation := -1
@@ -52,6 +55,31 @@ func _closing_time_talk_speaker(dialogue: Dictionary) -> Dictionary:
 	)
 
 
+func _event_action_trigger_context(source: String) -> Dictionary:
+	var context := {
+		"trigger": "action",
+		"type": "action",
+		"source": source,
+		"turns": int(app.run_state.current_environment.get("turns", 0)) if app.run_state != null else 0,
+	}
+	if ["game_action", "game_hook", "environment_game"].has(source):
+		var result := app.report_view.recent_result_readonly()
+		var game_id := str(result.get("game_id", result.get("source_id", ""))).strip_edges()
+		if game_id.is_empty() and app.current_game != null:
+			game_id = app.current_game.get_id()
+		var game_family := ""
+		if app.current_game != null and app.current_game.get_id() == game_id:
+			game_family = app.current_game.get_family()
+		elif app.library != null and not game_id.is_empty():
+			var game_definition := app.library.game(game_id)
+			game_family = str(game_definition.get("family", "")).strip_edges()
+		context["game_id"] = game_id
+		context["game_family"] = game_family
+		context["action_id"] = str(result.get("action_id", app.selected_action_id)).strip_edges()
+		context["action_kind"] = str(result.get("action_kind", app.selected_action_kind)).strip_edges()
+	return context
+
+
 func maybe_trigger_unavoidable_event(source: String) -> bool:
 	if app.travel_presentation_active or app._event_choice_popup_is_visible() or app.run_state == null or app.library == null:
 		return false
@@ -59,7 +87,7 @@ func maybe_trigger_unavoidable_event(source: String) -> bool:
 		return true
 	if not _source_allows_action_triggered_events(source):
 		return false
-	var context := app.events.event_action_trigger_context(source)
+	var context := _event_action_trigger_context(source)
 	var before_attempt := int(app.run_state.narrative_flags.get("crew_package_last_attempt_hour", -1))
 	var queued := enqueue_triggered_events_for_context(source, context, app.run_state.current_environment)
 	if queued or before_attempt != int(app.run_state.narrative_flags.get("crew_package_last_attempt_hour", -1)):
@@ -177,9 +205,7 @@ func rebuild_triggered_event_module_cache() -> void:
 			var event_id := str(event_definition.get("id", "")).strip_edges()
 			if event_id.is_empty() or triggered_event_module_cache.has(event_id):
 				continue
-			var event_module := EventModule.new()
-			event_module.setup(event_definition, app.library)
-			triggered_event_module_cache[event_id] = event_module
+			triggered_event_module_cache[event_id] = _new_event_module(event_definition)
 	triggered_event_module_cache_library = app.library
 	triggered_event_module_cache_generation = app.library.trigger_event_index_full_pack_scan_count()
 
@@ -192,14 +218,41 @@ func _cached_triggered_event_module(event_definition: Dictionary) -> EventModule
 			or current_generation != triggered_event_module_cache_generation:
 		rebuild_triggered_event_module_cache()
 	var event_id := str(event_definition.get("id", "")).strip_edges()
-	var cached_value: Variant = triggered_event_module_cache.get(event_id)
-	if cached_value is EventModule:
-		return cached_value as EventModule
-	var event_module := EventModule.new()
-	event_module.setup(event_definition, app.library)
-	if not event_id.is_empty():
-		triggered_event_module_cache[event_id] = event_module
-	return event_module
+	if event_id.is_empty():
+		return _new_event_module(event_definition)
+	if not triggered_event_module_cache.get(event_id) is EventModule:
+		triggered_event_module_cache[event_id] = _new_event_module(event_definition)
+	return triggered_event_module_cache[event_id]
+
+
+func _new_event_module(definition: Dictionary) -> EventModule:
+	var module := EventModule.new()
+	module.setup(definition, app.library)
+	return module
+
+
+func discard_delivery_quote() -> void:
+	_crew_delivery_event_modules.erase("crew_favor_delivery")
+
+
+func crew_delivery_event_module(definition: Dictionary) -> EventModule:
+	var event_id := str(definition.get("id", ""))
+	var payload: Variant = definition.get("payload")
+	var kind := str(payload.get("kind", "")) if payload is Dictionary else ""
+	if event_id != "crew_favor_delivery" and kind not in ["crew_job_board", "crew_contact"]:
+		return _new_event_module(definition)
+	if app.run_state == null:
+		_crew_delivery_event_modules[event_id] = _new_event_module(definition)
+		return _crew_delivery_event_modules[event_id]
+	var room := app.run_state.current_environment
+	var context := "%s:%s:%d" % [str(room.get("id", "")), str(room.get("current_layer_id", "")), app.run_state.crew_job_sequence]
+	if _crew_delivery_event_run_ref == null or _crew_delivery_event_run_ref.get_ref() != app.run_state or _crew_delivery_event_context != context:
+		_crew_delivery_event_modules.clear()
+		_crew_delivery_event_run_ref = weakref(app.run_state)
+		_crew_delivery_event_context = context
+	if not _crew_delivery_event_modules.has(event_id):
+		_crew_delivery_event_modules[event_id] = _new_event_module(definition)
+	return _crew_delivery_event_modules[event_id]
 
 
 func enqueue_heat_threshold_talk_events(source: String) -> bool:
@@ -447,7 +500,7 @@ func _show_triggered_event_popup(entry: Dictionary) -> bool:
 	var event_definition := app.library.event(event_id)
 	if event_definition.is_empty() or app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
 		return false
-	var event_module := app.events.crew_delivery_event_module(event_definition)
+	var event_module := crew_delivery_event_module(event_definition)
 	var context: Dictionary = entry.get("context", {}) if typeof(entry.get("context", {})) == TYPE_DICTIONARY else {}
 	var event_environment := event_environment_for_context(context)
 	if not event_module.can_trigger(app.run_state, event_environment, context):

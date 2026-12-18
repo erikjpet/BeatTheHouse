@@ -5,9 +5,6 @@ const CLOSING_TIME_TALK_CHOICE_ID := "head_out"
 
 var app: FoundationMain
 var _event_response_generation := 0
-var crew_delivery_event_modules: Dictionary = {}
-var crew_delivery_event_run_ref: WeakRef
-var crew_delivery_event_context: String = ""
 
 
 func _init(scene: FoundationMain) -> void:
@@ -94,7 +91,7 @@ func _present_event_resolution_failure(result: Dictionary) -> void:
 	var errors := FoundationMain.JsonCoerceScript._copy_array(result.get("errors", []))
 	var message := str(result.get("message", errors[0] if not errors.is_empty() else "The event could not be resolved safely."))
 	if bool(result.get("crew_offer_requote", false)):
-		crew_delivery_event_modules.erase("crew_favor_delivery")
+		app.talk_queue.discard_delivery_quote()
 		message += " Review the new route and confirm again."
 	app._show_environment_action_acknowledgement(message)
 
@@ -106,23 +103,6 @@ func resolve_event_choice(event_id: String, choice_id: String, lifecycle_rollbac
 	if prepared.has("terminal_result"):
 		return prepared["terminal_result"]
 	return _complete_event_choice_resolution(prepared, _resolve_prepared_event_choice(prepared))
-
-
-func crew_delivery_event_module(event_definition: Dictionary) -> EventModule:
-	var event_id := str(event_definition.get("id", ""))
-	var kind := str(FoundationMain.JsonCoerceScript._copy_dict(event_definition.get("payload", {})).get("kind", ""))
-	var quoted_offer := event_id == "crew_favor_delivery" or kind in ["crew_job_board", "crew_contact"]
-	if quoted_offer and app.run_state != null:
-		var context := "%s:%s:%d" % [str(app.run_state.current_environment.get("id", "")), str(app.run_state.current_environment.get("current_layer_id", "")), app.run_state.crew_job_sequence]
-		if crew_delivery_event_run_ref == null or crew_delivery_event_run_ref.get_ref() != app.run_state or crew_delivery_event_context != context:
-			crew_delivery_event_modules.clear()
-			crew_delivery_event_run_ref = weakref(app.run_state)
-			crew_delivery_event_context = context
-		if crew_delivery_event_modules.has(event_id): return crew_delivery_event_modules[event_id]
-	var event_module := EventModule.new()
-	event_module.setup(event_definition, app.library)
-	if quoted_offer: crew_delivery_event_modules[event_id] = event_module
-	return event_module
 
 
 func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifecycle_rollback: Dictionary) -> Dictionary:
@@ -149,7 +129,7 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 	if event_definition.is_empty():
 		app._show_message("Event definition is missing.")
 		return {"terminal_result": {"ok": false, "errors": ["Event definition is missing."]}}
-	var event_module := crew_delivery_event_module(event_definition)
+	var event_module := app.talk_queue.crew_delivery_event_module(event_definition)
 	var event_context := _pending_event_trigger_context(event_id)
 	if resolving_talk:
 		event_context = FoundationMain.JsonCoerceScript._copy_dict(talk_entry.get("context", {}))
@@ -532,31 +512,6 @@ func apply_forced_environment_travel(_source: String) -> Dictionary:
 			return {"ok": true, "applied": true, "errors": []}
 	app.run_state.narrative_flags["health_inspector_closing_actions"] = 1
 	return {"ok": true, "applied": false, "errors": []}
-
-
-func event_action_trigger_context(source: String) -> Dictionary:
-	var context := {
-		"trigger": "action",
-		"type": "action",
-		"source": source,
-		"turns": int(app.run_state.current_environment.get("turns", 0)) if app.run_state != null else 0,
-	}
-	if ["game_action", "game_hook", "environment_game"].has(source):
-		var result := app.report_view.recent_result_readonly()
-		var game_id := str(result.get("game_id", result.get("source_id", ""))).strip_edges()
-		if game_id.is_empty() and app.current_game != null:
-			game_id = app.current_game.get_id()
-		var game_family := ""
-		if app.current_game != null and app.current_game.get_id() == game_id:
-			game_family = app.current_game.get_family()
-		elif app.library != null and not game_id.is_empty():
-			var game_definition := app.library.game(game_id)
-			game_family = str(game_definition.get("family", "")).strip_edges()
-		context["game_id"] = game_id
-		context["game_family"] = game_family
-		context["action_id"] = str(result.get("action_id", app.selected_action_id)).strip_edges()
-		context["action_kind"] = str(result.get("action_kind", app.selected_action_kind)).strip_edges()
-	return context
 
 
 func _pending_event_trigger_context(event_id: String) -> Dictionary:
