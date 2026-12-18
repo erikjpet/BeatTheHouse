@@ -130,8 +130,9 @@ func _boot() -> void:
 		var waiting_for_travel := command.begins_with("wait ") and (screen_name == "TRAVEL" \
 			or bool(screen.get("travel_transition_active", false)) or bool(view.get("spatial", {}).get("loading", false)))
 		# The dealer and count bubbles use elapsed time even during a fixed-FPS replay.
-		var waiting_for_table := command.begins_with("wait ") and game.get("game_id") == "blackjack" \
-			and (game.get("phase") == "settling" or (bool(game.get("boss_duel_active", false)) and game.get("phase") == "betting"))
+		var phase := str(game.get("phase", ""))
+		var waiting_for_table: bool = command.begins_with("wait ") and str(game.get("game_id", "")) == "blackjack" \
+			and (phase == "settling" or (phase == "betting" and bool(game.get("boss_duel_active", false))))
 		var presentation_stalled := Time.get_ticks_msec() - previous_decision_started >= PRESENTATION_STALL_MSEC
 		if identical_decisions >= MAX_IDENTICAL_DECISIONS and (not (waiting_for_travel or waiting_for_table) or presentation_stalled):
 			print("Stalled command: ", command, " elapsed_ms=", Time.get_ticks_msec() - previous_decision_started)
