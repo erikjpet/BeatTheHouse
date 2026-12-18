@@ -15,9 +15,9 @@ var layout_key := ""
 
 # Canvas-only replay and headless surface tools can draw the same order and
 # pocket locations without a render target.
-static func draw_profile(s, center: Vector2, motion: Dictionary, sequence: Array, red: Array) -> void:
+static func draw_profile(s, center: Vector2, motion: Dictionary, sequence: Array, red: Array, zoom: float) -> void:
 	var pitch := TAU / sequence.size()
-	var projection := Vector2(1.0, 0.846)
+	var projection := Vector2(1.0, 0.846) * lerpf(1.0, 155.0 / 115.0, zoom)
 	for i in range(sequence.size()):
 		var a := float(motion.wheel_angle) + pitch * i
 		var left := Vector2.from_angle(a) * projection

@@ -2,6 +2,9 @@
 
 ## Now
 
+- [ ] Keep roulette bets and patron tells visible through the wheel close-up and give each spin its own physical sound cues.
+- [ ] Dress characters throughout the game in simple, layered outfits grounded in their roles and identities.
+
 - [x] Rebuild roulette with a 3D wheel, simulated ball and divider contacts, a new betting table and spin close-up. Preserve the 60/40 wheel bias, green magnet and cheats.
 
 - [x] Update the Crystal Ball hint in the same room and cue the player when it changes.
