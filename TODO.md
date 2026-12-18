@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Give Dive Bar bottles distinct glass and drinks, and vary their break animation with the height of the fall and direction of the hit.
+
 - [x] Charge and release a roulette nudge, read the room for heat, and give the ball livelier rebounds.
 
 - [x] Keep roulette at a steady pace, add varied pocket skips and let the player nudge the ball once during landing.
