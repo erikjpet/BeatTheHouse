@@ -1,6 +1,7 @@
 extends SceneTree
 
 const PixelSceneCanvasScript := preload("res://scripts/ui/pixel_scene_canvas.gd")
+const BarArt := preload("res://scripts/ui/bar_interior_art.gd")
 const GameSurfaceCanvasScript := preload("res://scripts/ui/game_surface_canvas.gd")
 const BlackjackGameScript := preload("res://scripts/games/blackjack.gd")
 const RouletteGameScript := preload("res://scripts/games/roulette.gd")
@@ -58,9 +59,19 @@ func _run() -> void:
 		quit(1)
 		return
 
+	environment_canvas.set_developer_slot_family_visible("all", true)
+	var review: Dictionary = environment_canvas.developer_slot_placement_snapshot()
+	if review.get("active_family") != "all" or not review.get("review_ready", false):
+		push_error("Selecting all slot families left a required family unreviewed.")
+		quit(1)
+		return
 	environment_canvas.set_developer_slot_placement_mode(false)
 	if not _check_bar_door_exit(environment_canvas) or not _check_bar_edge_pan() \
 			or not _check_bar_bottle_heat(environment_canvas) or not _check_bar_pool_visit(environment_canvas):
+		quit(1)
+		return
+
+	if not _check_apartment_visit(environment_canvas):
 		quit(1)
 		return
 
@@ -111,6 +122,14 @@ func _run() -> void:
 			or JSON.stringify(cast_start.get("dealer_motion", [])) == JSON.stringify(cast_end.get("dealer_motion", [])) \
 			or JSON.stringify(cast_start.get("patron_motion", [])) == JSON.stringify(cast_end.get("patron_motion", [])):
 		push_error("Blackjack dealer or patron motion did not advance autonomously between hands.")
+		quit(1)
+		return
+
+	var bar_dice := preload("res://scripts/games/bar_dice.gd").new()
+	game_canvas.call("set_game_module", bar_dice)
+	game_canvas.call("render_game_snapshot", bar_dice.surface_state(RunState.new(), {}))
+	if not _schedules_full_rate_idle(game_canvas):
+		push_error("Bar Dice stopped animating while waiting for the first throw.")
 		quit(1)
 		return
 
@@ -351,6 +370,54 @@ func _check_contextual_room_caption(canvas: Control) -> bool:
 	return true
 
 
+func _check_apartment_visit(canvas: Control) -> bool:
+	var bed := {"object_id": "home_sleep:bed", "object_type": "home_sleep",
+		"confirm_action_id": "home_sleep", "available_actions": [{"id": "home_sleep", "label": "Sleep"}]}
+	var visit := {"id": "apartment", "environment_visit_id": "home-1", "interactable_objects": [bed]}
+	canvas.render_environment_snapshot(visit)
+	var home = canvas.apartment
+	if home == null or not canvas._apartment_bed_hidden(bed.object_id):
+		push_error("The bedroom should start closed on arrival.")
+		return false
+	var doorway: Vector2 = home.DOORS["Bedroom"].get_center()
+	home.update_pointer(doorway)
+	if home.art.door_hint != "Bedroom" or not canvas._apartment_bed_hidden(bed.object_id):
+		push_error("Hovering a door should preview it without entering the bedroom.")
+		return false
+	home.interact(doorway, false)
+	canvas.set_selected_object(bed.object_id)
+	canvas.render_environment_snapshot(visit)
+	if canvas.apartment != home or canvas._apartment_bed_hidden(bed.object_id) or canvas.selected_object_id != bed.object_id:
+		push_error("Refreshing the apartment lost the open bedroom or sleep action.")
+		return false
+	home.tabs["Bathroom"].pressed.emit()
+	if not canvas._apartment_bed_hidden(bed.object_id) or not canvas.selected_object_id.is_empty():
+		push_error("The bathroom retained a sleep action through a closed bedroom wall.")
+		return false
+	home.art.bath_reveal = 1.0
+	var toilet: Vector2 = home.BATH["Toilet"].get_center()
+	home.update_pointer(toilet)
+	if home.art.routine != "flush":
+		push_error("Moving the mouse over the toilet should start the flush.")
+		return false
+	home.art.routine = ""
+	home.update_pointer(toilet)
+	home.interact(toilet, false)
+	if not home.art.routine.is_empty():
+		push_error("A stationary mouse or a click replayed a hover reaction.")
+		return false
+	home.update_pointer(home.Art.HIDDEN)
+	home.interact(toilet, true)
+	if home.art.routine != "flush":
+		push_error("Tapping a fixture should work without a mouse.")
+		return false
+	canvas.render_environment_snapshot({"id": "corner_store", "environment_visit_id": "away"})
+	if canvas.apartment != null or canvas._panorama_active():
+		push_error("Leaving home kept the apartment controls in the next venue.")
+		return false
+	return true
+
+
 func _check_bar_furniture_picking(canvas: Control) -> bool:
 	const Art := preload("res://scripts/ui/bar_interior_art.gd")
 	if Art.object_plane(377.0, 0, "bar_tap_counter") != Art.FurnitureDepth.COUNTER:
@@ -406,13 +473,13 @@ func _check_bar_door_exit(canvas: Control) -> bool:
 
 
 func _check_bar_edge_pan() -> bool:
-	var inner := PixelSceneCanvasScript._bar_edge_pan_speed(0.04)
-	var middle := PixelSceneCanvasScript._bar_edge_pan_speed(0.02)
-	var outer := PixelSceneCanvasScript._bar_edge_pan_speed(0.0)
-	if not is_zero_approx(PixelSceneCanvasScript._bar_edge_pan_speed(0.051)) \
+	var inner := BarArt.edge_pan_speed(0.04)
+	var middle := BarArt.edge_pan_speed(0.02)
+	var outer := BarArt.edge_pan_speed(0.0)
+	if not is_zero_approx(BarArt.edge_pan_speed(0.051)) \
 			or inner >= 0.0 or middle >= inner or outer >= middle \
 			or absf(outer - middle) <= absf(middle - inner) \
-			or not is_equal_approx(PixelSceneCanvasScript._bar_edge_pan_speed(0.98), -middle):
+			or not is_equal_approx(BarArt.edge_pan_speed(0.98), -middle):
 		push_error("Bar edge panning did not start in the outer 5% or accelerate toward both edges.")
 		return false
 	return true
@@ -619,8 +686,9 @@ func _check_shot_controls(canvas: Control) -> bool:
 		if contact.ball != 1 or not contact.normal.is_equal_approx(Vector2.RIGHT):
 			push_error("The break guide did not identify the apex ball and its outgoing direction.")
 			return false
-		_pool_pointer(view, "press", cue, touch)
-		_pool_pointer(view, "release", cue - Vector2(0.5, 0), touch)
+		var short_draw := view.Art.project(pool.balls[0]) - view._cue_direction() * 24.0
+		_pool_pointer(view, "press", short_draw, touch)
+		_pool_pointer(view, "release", short_draw - Vector2(0.5, 0), touch)
 		if pool.shots != 1 or pool.velocities[0].x <= 0.0:
 			push_error("A short unlocked draw was discarded.")
 			return false

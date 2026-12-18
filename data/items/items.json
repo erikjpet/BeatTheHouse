@@ -128,7 +128,7 @@
     "purpose_summary": "Odds help in Bar Dice and Video Poker; loss cushion in selected games. No Roulette bonus.",
     "effect_description": "Adds odds assistance in Bar Dice and Video Poker, and a 1-unit cushion on supported losses. Roulette receives neither bonus.",
     "effect_lines": [
-      "Bar Dice: +1 percentage point to the losing-result rescue roll (combined luck and item chance capped at 45%) and Press odds (final chance capped at 85%).",
+      "In Bar Dice, add 1 percentage point to the chance that luck turns a loss into a win. Combined luck and item chance caps at 45%. A perfect 30 cannot be beaten.",
       "Video Poker: +1 percentage point to improve a nonpaying legal draw (combined luck and item chance capped at 35%).",
       "Reduces eligible losses by up to 1 unit of the game's currency: zero-payout Slot losses, Blackjack main hands, Bar Dice main results, and Video Poker. The cushion cannot turn a loss into profit.",
       "Roulette, Baccarat, Craps, Pull Tabs, Scratch Tickets, Coin Pusher, and Crew Poker receive neither bonus.",
@@ -2046,5 +2046,58 @@
   },
   {
     "id": "crew_package", "display_name": "The Package", "class": "contraband", "domain": "travel", "content_groups": ["crew_gear"], "sellable": false, "sale_price": 0, "price_min": 0, "price_max": 0, "asset_path": "res://assets/art/items/content06/crew_package.svg", "icon_key": "crew_package", "environment_prop": "crate", "surface": "floor", "risk_flags": ["contraband", "sweep_sensitive"], "description": "Crew-sealed contraband for the named contact.", "effect": {}
+  },
+  {
+    "id": "crystal_ball",
+    "display_name": "Crystal Ball",
+    "class": "permanent",
+    "domain": "global",
+    "content_groups": ["universal_passive_items"],
+    "rarity": "legendary",
+    "sellable": false,
+    "sale_price": 0,
+    "price_min": 0,
+    "price_max": 0,
+    "asset_path": "res://assets/art/items/crystal_ball.png",
+    "icon_key": "crystal_ball",
+    "environment_prop": "token",
+    "surface": "counter_case",
+    "description": "It knows the next move. It won't say why.",
+    "effect_description": "Shows your next move in the top bar. Tap it for the list.",
+    "effect_lines": ["Shows your next move while carried."],
+    "use_instructions": "Tap the ball in the top bar, or Gaze from Inventory.",
+    "effect": {
+      "crystal_ball_hud": 1
+    }
+  },
+  {
+    "id": "fortune_cookie",
+    "display_name": "Fortune Cookie",
+    "class": "consumable",
+    "domain": "global",
+    "content_groups": [
+      "universal_active_items"
+    ],
+    "rarity": "common",
+    "sellable": true,
+    "sale_price": 1,
+    "price_min": 2,
+    "price_max": 4,
+    "asset_path": "res://assets/art/items/fortune_cookie.png",
+    "icon_key": "fortune_cookie",
+    "environment_prop": "token",
+    "surface": "counter",
+    "description": "Stale cookie. Fresh advice.",
+    "effect_description": "Crack it for a hint about your next move.",
+    "effect_lines": ["Crack it for advice about your next move."],
+    "effect": {
+      "active_item": true,
+      "active_mode": "consumable",
+      "active_target": "global",
+      "crystal_hint": 1,
+      "inventory_remove": [
+        "fortune_cookie"
+      ]
+    }
   }
 ]

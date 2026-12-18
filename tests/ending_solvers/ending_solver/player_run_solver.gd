@@ -1,7 +1,7 @@
 extends "res://tests/ending_solvers/rourke_solver/rourke_player_bridge.gd"
 
-const OpeningPolicy := preload("res://tests/ending_solvers/rourke_solver/rourke_opening_policy.gd")
-const RouteProfiles := preload("res://tests/ending_solvers/ending_solver/route_profiles.gd")
+const OpeningPolicy := preload("res://scripts/core/run_solver/opening_policy.gd")
+const RouteProfiles := preload("res://scripts/core/run_solver/route_profiles.gd")
 const POLICIES := ["baseline", "balanced", "risk_aware"]
 const MAX_IDENTICAL_DECISIONS := 28
 const PRESENTATION_STALL_MSEC := 15000
@@ -11,6 +11,15 @@ const SHUTDOWN_DRAIN_FRAMES := 12
 
 enum ResultRecovery { NONE, WATCH_RESULT, SAVE_SENT, SAVED, LOAD_SENT, DONE }
 
+const SolverEngine := preload("res://scripts/core/run_solver/run_solver_engine.gd")
+const Decision := preload("res://scripts/core/run_solver/decision.gd")
+const RuntimeObserver := preload("res://scripts/core/run_solver/runtime_observer.gd")
+const PolicyMemory := preload("res://scripts/core/run_solver/policy_memory.gd")
+
+var verify_observer := false
+var parity_checks := 0
+var parity_mismatches := 0
+var solver_memory: Dictionary = {}
 var opening := OpeningPolicy.new()
 var requested_seed := ""
 var policy := "balanced"
@@ -38,7 +47,9 @@ func _boot() -> void:
 	var expected_user_data := ""
 	var route_model_path := ""
 	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--seed="):
+		if argument == "--observer-parity":
+			verify_observer = true
+		elif argument.begins_with("--seed="):
 			requested_seed = argument.trim_prefix("--seed=")
 		elif argument.begins_with("--policy="):
 			policy = argument.trim_prefix("--policy=")
@@ -77,7 +88,7 @@ func _boot() -> void:
 	var previous_decision := ""
 	var previous_decision_started := Time.get_ticks_msec()
 	var action_limit := action_budget_override if action_budget_override > 0 else _max_actions()
-	var decision_limit := maxi(_max_iterations(), action_budget_override * 8)
+	var decision_limit := maxi(_max_actions(), action_budget_override) * 8
 	for _iteration in range(decision_limit):
 		var view := observe()
 		var screen: Dictionary = view.get("screen", {})
@@ -118,10 +129,13 @@ func _boot() -> void:
 			identical_decisions += 1
 		var waiting_for_travel := command.begins_with("wait ") and (screen_name == "TRAVEL" \
 			or bool(screen.get("travel_transition_active", false)) or bool(view.get("spatial", {}).get("loading", false)))
-		var waiting_for_duel := command.begins_with("wait ") and bool(game.get("boss_duel_active", false)) \
-			and str(game.get("phase", "")) in ["betting", "settling"]
+		# The dealer and count bubbles use elapsed time even during a fixed-FPS replay.
+		var phase := str(game.get("phase", ""))
+		var waiting_for_table: bool = command.begins_with("wait ") and str(game.get("game_id", "")) == "blackjack" \
+			and (phase == "settling" or (phase == "betting" and bool(game.get("boss_duel_active", false))))
 		var presentation_stalled := Time.get_ticks_msec() - previous_decision_started >= PRESENTATION_STALL_MSEC
-		if identical_decisions >= MAX_IDENTICAL_DECISIONS and (not (waiting_for_travel or waiting_for_duel) or presentation_stalled):
+		if identical_decisions >= MAX_IDENTICAL_DECISIONS and (not (waiting_for_travel or waiting_for_table) or presentation_stalled):
+			print("Stalled command: ", command, " elapsed_ms=", Time.get_ticks_msec() - previous_decision_started)
 			await _finish("no visible progress", view)
 			return
 		var input := await send(command)
@@ -166,6 +180,9 @@ func _decide(view: Dictionary) -> String:
 	if not skip_scene.is_empty():
 		# The focused travel overlay accepts Enter during departure and arrival.
 		return "key Enter"
+	# A reduced-motion journey can display its receipt over the destination's RESULT screen.
+	if not OpeningPolicy.button(view, ["Continue to "], true).is_empty():
+		return "key Enter"
 	var screen: Dictionary = view.get("screen", {})
 	if screen.get("screen") == "TRAVEL" and not bool(screen.get("world_map_overlay_visible", false)):
 		var receipt := OpeningPolicy.button(view, ["Continue"])
@@ -175,9 +192,16 @@ func _decide(view: Dictionary) -> String:
 	var coach_command := _coach_command(view)
 	if not coach_command.is_empty():
 		return coach_command
+	var acknowledgement := SolverEngine.travel_acknowledgement(view)
+	if not acknowledgement.is_empty():
+		if verify_observer:
+			_compare_observers(view)
+		return acknowledgement["command"]
 	var restore_room := _result_recovery_command(view)
 	if not restore_room.is_empty():
 		return restore_room
+	if verify_observer:
+		_compare_observers(view)
 	return _ending_command(view)
 
 
@@ -252,8 +276,10 @@ func _ending_room_recovered() -> void:
 	pass
 
 
-func _ending_command(_view: Dictionary) -> String:
-	return ""
+func _ending_command(view: Dictionary) -> String:
+	var result := SolverEngine.decide_for_goal(view, _brain_memory(), _target_ending())
+	_restore_brain(result["memory"])
+	return Decision.command_of(result["decision"])
 
 
 func _select_route(id: String) -> void:
@@ -286,11 +312,7 @@ func _ending_stop_reason(_view: Dictionary) -> String:
 
 
 func _max_actions() -> int:
-	return 500
-
-
-func _max_iterations() -> int:
-	return 1600
+	return 650
 
 
 func _target_key() -> String:
@@ -318,6 +340,11 @@ func _setup_command(view: Dictionary) -> String:
 	if not accept_lesson.is_empty():
 		return accept_lesson
 	if str(screen.get("screen", "")) == "START":
+		# Desktop fixtures open a card. PLAY also exposes "Start Run" as its accessibility name.
+		var card_label := "Start Run" if needs_first_night else "Open Setup"
+		for button in view.get("clickable", {}).get("buttons", []):
+			if button.get("text") == card_label and button.get("enabled", false) and button.get("fully_visible", false):
+				return "click_button " + str(button["id"])
 		if startup_grace_frames > 0:
 			startup_grace_frames -= STARTUP_POLL_FRAMES
 			return "wait %d" % STARTUP_POLL_FRAMES
@@ -429,6 +456,8 @@ func _finish(reason: String, view: Dictionary, exit_code: int = 0) -> void:
 		result["opening_profile"] = opening.opening_profile
 		result["starting_observation"] = starting_observation
 		result["route_signature"] = route_signature
+	if verify_observer:
+		result["observer_parity"] = {"checks": parity_checks, "mismatches": parity_mismatches}
 	print("BTH_SOLVER_RESULT " + JSON.stringify(result))
 	if is_instance_valid(app):
 		app.queue_free()
@@ -489,3 +518,35 @@ func _witness(view: Dictionary) -> Dictionary:
 
 static func _normalized_path(path: String) -> String:
 	return path.replace("\\", "/").simplify_path().to_lower()
+
+
+func _brain_memory() -> Dictionary:
+	solver_memory["opening"] = PolicyMemory.capture(opening)
+	solver_memory["active_policy"] = active_policy
+	solver_memory["selected_route"] = selected_route
+	solver_memory["requested_route"] = requested_route
+	solver_memory["route_signature"] = route_signature
+	return solver_memory
+
+
+func _restore_brain(memory: Dictionary) -> void:
+	solver_memory = memory
+	PolicyMemory.restore(opening, memory.get("opening", {}))
+	active_policy = str(memory.get("active_policy", active_policy))
+	if memory.has("route_signature"):
+		route_signature.assign(memory["route_signature"])
+
+
+func _compare_observers(rendered: Dictionary) -> void:
+	var modeled := RuntimeObserver.build(app)
+	var memory := _brain_memory()
+	var rendered_result := SolverEngine.decide_for_goal(rendered, memory, _target_ending())
+	var modeled_result := SolverEngine.decide_for_goal(modeled, memory, _target_ending())
+	parity_checks += 1
+	if rendered_result["decision"] != modeled_result["decision"]:
+		parity_mismatches += 1
+		print("BTH_SOLVER_OBSERVER_MISMATCH ", JSON.stringify({
+			"screen": rendered.get("screen", {}).get("screen", ""),
+			"venue": rendered.get("environment", {}).get("archetype_id", ""),
+			"rendered": rendered_result["decision"], "modeled": modeled_result["decision"],
+		}))

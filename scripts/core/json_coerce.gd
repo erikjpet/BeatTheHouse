@@ -71,6 +71,24 @@ static func _dictionary_array(value: Variant) -> Array:
 	return result
 
 
+static func _int_range(value: Variant, fallback_min: int, fallback_max: int) -> Array:
+	if typeof(value) == TYPE_ARRAY and (value as Array).size() >= 2:
+		var first := int((value as Array)[0])
+		var second := int((value as Array)[1])
+		return [mini(first, second), maxi(first, second)]
+	return [mini(fallback_min, fallback_max), maxi(fallback_min, fallback_max)]
+
+
+static func _count_ceiling(value: Variant) -> int:
+	if typeof(value) == TYPE_ARRAY:
+		var values: Array = value
+		var max_count := 0
+		for entry in values:
+			max_count = maxi(max_count, int(entry))
+		return max_count
+	return int(value)
+
+
 static func _int_array(value: Variant) -> Array:
 	var result: Array = []
 	if typeof(value) != TYPE_ARRAY:
@@ -124,3 +142,21 @@ static func coerce_enum(value: Variant, allowed: Array, fallback: String) -> Str
 		return fallback
 	var candidate := str(value)
 	return candidate if allowed.has(candidate) else fallback
+
+
+static func matches_fields(value: Dictionary, required: Array, optional: Array) -> bool:
+	for key in required:
+		if not value.has(key): return false
+	for key_value in value.keys():
+		if not required.has(str(key_value)) and not optional.has(str(key_value)): return false
+	return true
+
+
+static func is_finite_number(value: Variant) -> bool:
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value))
+
+
+static func append_unknown_keys(label: String, value: Dictionary, allowed: Array, errors: Array) -> void:
+	for key_value in value.keys():
+		if not allowed.has(str(key_value)):
+			errors.append("%s contains unknown key: %s." % [label, str(key_value)])

@@ -172,13 +172,15 @@ func _pocket(strip: Control, shelf: Dictionary, title: String, ink: String, fini
 	var condition := Paper.slot_state(shelf,key)
 	mount.offset_bottom = -14
 	mount.configure(copy, known, not placed.is_empty(), false, desk.host._reduce_motion_enabled())
-	var tag := Style.label(pick,condition,12,Style.INK)
+	var chased: bool = shelf.get("chase_print", {}).get("slot") == key
+	var tag := Style.label(pick, "Chase target" if chased else condition, 12, Style.INK)
 	tag.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
 	tag.offset_top = -17
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tag.mouse_filter = MOUSE_FILTER_IGNORE
-	var title_text := str(Paper.Series.definition(title).display_name) if known else "Undiscovered print"
+	var title_text := str(Paper.Series.definition(title).display_name)
 	var state := condition + (" · #%03d" % int(copy.get("serial",0)) if not placed.is_empty() else " · Ready to file" if available.has(key) else "")
+	if chased: state += " · Chase target"
 	pick.tooltip_text = "%s · %s %s\n%s" % [title_text,ink,"foil" if finish else "standard",state]
 	pick.accessibility_name = pick.tooltip_text
 	if desk.filed_hand_copy.is_empty(): pick.pressed.connect(_select.bind(key))
@@ -207,15 +209,18 @@ func _select(key: String) -> void:
 		child.queue_free()
 	var shelf := service.ticket_shelf()
 	var known: bool = shelf.discoveries.has(key)
-	var caption := str(Paper.Series.definition(slot.title).display_name) if known else "Undiscovered print"
+	var caption := str(Paper.Series.definition(slot.title).display_name)
 	Style.label(detail, caption, 19, Style.CREAM, true)
 	var placed := str(shelf.binder_slots.get(key, ""))
 	var state := Paper.slot_state(shelf,key)
+	if not known: state = "Undiscovered print"
 	if not placed.is_empty(): state += " · #%03d" % int(shelf.copies[placed].get("serial",0))
 	elif available.has(key): state += " · %d available" % available[key].size()
 	var context := "%s · %s" % [slot.ink, "Foil" if slot.foil else "Standard"]
 	Style.label(detail, context + ("  ·  " + state if not state.is_empty() else ""), 14, Style.BRASS).size_flags_horizontal = SIZE_EXPAND_FILL
 	if not desk.filed_hand_copy.is_empty(): return
+	var chased: bool = shelf.get("chase_print", {}).get("slot") == key
+	Style.button(detail, "Clear chase target" if chased else "Chase this print", _toggle_chase.bind(slot), "paper")
 	var ids: Array = available.get(key,[])
 	var replace := not placed.is_empty()
 	if replace:
@@ -240,6 +245,16 @@ func _select(key: String) -> void:
 				var copy: Dictionary = shelf.copies[id]
 				menu.get_popup().add_item("#%03d · %s%s" % [int(copy.get("serial",0)), Paper.Trade.condition(copy), " · Double-struck" if copy.get("misprint", false) else ""])
 			menu.get_popup().id_pressed.connect(func(index: int): choose.call(ids[index]))
+
+
+func _toggle_chase(slot: Dictionary) -> void:
+	if desk.location() != "Ticket Shelf" or not desk.filed_hand_copy.is_empty():
+		return
+	if not service.toggle_chase_print(series, slot.title, slot.ink, slot.foil):
+		desk.notice.text = "Could not save the chase target. Try again."
+		return
+	desk.notice.text = "Chase target cleared." if service.chase_print().is_empty() else "The Chaser is available in the Crystal Ball."
+	_render()
 
 
 func _confirm_discard(key: String, placed: String, replacement: String) -> void:

@@ -12,14 +12,12 @@ const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.gd")
-const FoundationWidgetsScript := preload("res://scripts/ui/foundation_widgets.gd")
 
 var overlay: Control
 var holder: Control
 var nodes_layer: Control
 var title_label: Label
 var detail_popup: PanelContainer
-var detail_label: Label
 var badge_slot: VBoxContainer
 var confirm_button: Button
 var close_button: Button
@@ -36,25 +34,30 @@ var selected_travel_target_id: String = ""
 var selected_travel_label: String = ""
 var snapshot_cache_key: String = ""
 var canvas_snapshot_key: String = ""
+var canvas_content_key: String = ""
 var small_screen_mode := false
 var node_activation_serial := 0
 var pressed_node_id: String = ""
 var pressed_node_activation_serial := 0
 var confirm_button_press_active := false
+var navigation_touch_index := -1
+var navigation_pin_id := ""
 
 
-func clear_selection() -> void:
+func clear_selection(keep_canvas_content := false) -> void:
 	_clear_pressed_node()
 	confirm_button_press_active = false
 	selected_node_id = ""
 	selected_travel_target_id = ""
 	selected_travel_label = ""
-	snapshot_cache_key = ""
-	canvas_snapshot_key = ""
+	if not keep_canvas_content:
+		snapshot_cache_key = ""
+		canvas_snapshot_key = ""
+		canvas_content_key = ""
 	detail_badges_key = "__unset__"
 
 
-func configure_nodes(overlay_node: Control, holder_node: Control, nodes_layer_node: Control, title_node: Label, detail_popup_node: PanelContainer, detail_node: Label, badge_slot_node: VBoxContainer, confirm_node: Button, close_node: Button = null) -> void:
+func configure_nodes(overlay_node: Control, holder_node: Control, nodes_layer_node: Control, title_node: Label, detail_popup_node: PanelContainer, badge_slot_node: VBoxContainer, confirm_node: Button, close_node: Button = null) -> void:
 	_clear_pressed_node()
 	overlay = overlay_node
 	holder = holder_node
@@ -64,7 +67,6 @@ func configure_nodes(overlay_node: Control, holder_node: Control, nodes_layer_no
 	nodes_layer = nodes_layer_node
 	title_label = title_node
 	detail_popup = detail_popup_node
-	detail_label = detail_node
 	badge_slot = badge_slot_node
 	confirm_button = confirm_node
 	close_button = close_node
@@ -90,17 +92,6 @@ func set_small_screen_mode(enabled: bool) -> void:
 	reset_button_layout()
 
 
-func is_visible() -> bool:
-	return overlay != null and overlay.visible
-
-
-func show_overlay() -> void:
-	if overlay == null:
-		return
-	overlay.visible = true
-	overlay.move_to_front()
-
-
 func reset_button_layout() -> void:
 	button_layout_size = Vector2(-1.0, -1.0)
 
@@ -111,27 +102,32 @@ func apply_title(text: String) -> void:
 
 
 func sync_canvas_snapshot(snapshot: Dictionary, snapshot_key: String) -> void:
+	var content_key := snapshot_key
+	snapshot_cache_key = content_key
 	snapshot_key += "|selection:%s" % str(snapshot.get("selected_node_id", ""))
 	if snapshot.has("city_seed"):
 		snapshot_key += "|clock:%d|motion:%s" % [snapshot.clock_minute_of_day, snapshot.reduce_motion]
 	if nodes_layer != null and nodes_layer.has_method("set_map_snapshot") and canvas_snapshot_key != snapshot_key:
-		nodes_layer.call("set_map_snapshot", snapshot)
+		if (not snapshot.has("city_seed") or content_key != canvas_content_key
+				or not nodes_layer.has_method("update_city_selection") or not nodes_layer.update_city_selection(snapshot)):
+			nodes_layer.call("set_map_snapshot", snapshot)
+		canvas_content_key = content_key
 		canvas_snapshot_key = snapshot_key
 
 
-func sync_node_buttons(snapshot: Dictionary, positions_only := false) -> void:
+func sync_node_buttons(snapshot: Dictionary, positions_only := false) -> bool:
 	if nodes_layer == null:
-		return
+		return false
 	_ensure_node_button_pool()
 	var node_ids := node_ids(snapshot)
 	var layer_size := _layer_size()
 	if node_ids != button_ids or layer_size != button_layout_size:
 		clear_node_buttons()
-		_add_node_buttons(snapshot)
+		_position_node_buttons(snapshot, true, true)
 		button_ids = node_ids.duplicate()
 		button_layout_size = layer_size
-	else:
-		_position_node_buttons(snapshot, not positions_only)
+		return true
+	return _position_node_buttons(snapshot, not positions_only)
 
 
 func clear_node_buttons() -> void:
@@ -195,26 +191,21 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 	if holder_size.x <= 0.0 or holder_size.y <= 0.0:
 		holder_size = Vector2(800, 430)
 	var popup_size: Vector2 = detail_popup.fit_to_map(holder_size)
-	detail_popup.visible = true
 	var center := holder_size * 0.5
 	if nodes_layer != null and nodes_layer.has_method("local_position_for_node") and bool(nodes_layer.call("node_is_in_view", node_id)):
 		center = nodes_layer.call("local_position_for_node", node_id) as Vector2
 	var margin := float(VisualStyleScript.SPACE_5)
-	var icon_rect := _node_visual_holder_rect(node_id)
-	if not icon_rect.has_area():
-		icon_rect = Rect2(center - Vector2(22.0, 22.0), Vector2(44.0, 44.0))
-	var icon_keepout := icon_rect.grow(WORLD_MAP_POPUP_ICON_GAP)
-	var icon_center := icon_rect.get_center()
-	var preferred_rect := Rect2(Vector2(icon_keepout.end.x, icon_center.y - popup_size.y * 0.5), popup_size)
+	var bounds := Rect2(Vector2.ONE * margin, holder_size - Vector2.ONE * margin * 2)
+	var preferred_rect := Rect2()
 	var reserved_rect := _reserved_overlay_holder_rect()
-	if nodes_layer.has_method("has_venue_callout") and nodes_layer.has_venue_callout():
+	var venue_callout: bool = nodes_layer.has_method("has_venue_callout") and nodes_layer.has_venue_callout()
+	if venue_callout:
 		nodes_layer.set_callout_height(popup_size.y)
 		if not nodes_layer.node_is_in_view(node_id):
 			detail_popup.hide()
 			return
 		center = nodes_layer.local_position_for_node(node_id)
 		preferred_rect = Rect2(center - Vector2(popup_size.x * 0.5, popup_size.y + 33.0), popup_size)
-		var bounds := Rect2(Vector2.ONE * margin, holder_size - Vector2.ONE * margin * 2)
 		var above := _clamp_popup_rect(preferred_rect, bounds)
 		var shift := popup_size.x * 0.5 - 16.0
 		for offset: Vector2 in [Vector2.ZERO, Vector2(-shift,0), Vector2(shift,0), Vector2(0,bounds.position.y-above.position.y)]:
@@ -223,8 +214,16 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 				continue
 			detail_popup.position = option.position.round()
 			detail_popup.point_to(center.x - detail_popup.position.x)
+			detail_popup.show()
 			return
 	detail_popup.point_to(-1.0)
+	var icon_rect := _node_visual_holder_rect(node_id)
+	if not icon_rect.has_area():
+		icon_rect = Rect2(center - Vector2(22.0, 22.0), Vector2(44.0, 44.0))
+	var icon_keepout := icon_rect.grow(WORLD_MAP_POPUP_ICON_GAP)
+	var icon_center := icon_rect.get_center()
+	if not venue_callout:
+		preferred_rect = Rect2(Vector2(icon_keepout.end.x, icon_center.y - popup_size.y * 0.5), popup_size)
 	var candidates: Array[Rect2] = [
 		preferred_rect,
 		Rect2(Vector2(icon_keepout.end.x, icon_center.y - popup_size.y * 0.5), popup_size),
@@ -232,26 +231,31 @@ func position_detail_popup(snapshot: Dictionary) -> void:
 		Rect2(Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.end.y), popup_size),
 		Rect2(Vector2(icon_center.x - popup_size.x * 0.5, icon_keepout.position.y - popup_size.y), popup_size),
 	]
-	var holder_rect := Rect2(Vector2(margin, margin), holder_size - Vector2(margin * 2.0, margin * 2.0))
-	if nodes_layer.has_method("has_venue_callout") and nodes_layer.has_venue_callout():
-		for x: float in [holder_rect.position.x, icon_keepout.position.x - popup_size.x - 12.0,
-				icon_keepout.end.x + 12.0, holder_rect.end.x - popup_size.x]:
-			for y: float in [holder_rect.position.y, (holder_size.y - popup_size.y) * 0.5, holder_rect.end.y - popup_size.y]:
+	if venue_callout:
+		# A route can cross every pin-adjacent slot. Include the clear space
+		# along the map edges before allowing the popup to cover a street.
+		for x: float in [bounds.position.x, icon_keepout.position.x - popup_size.x - 12.0,
+				icon_keepout.end.x + 12.0, bounds.end.x - popup_size.x]:
+			for y: float in [bounds.position.y, (holder_size.y - popup_size.y) * 0.5, bounds.end.y - popup_size.y]:
 				candidates.append(Rect2(Vector2(x, y), popup_size))
-	var best_rect := _clamp_popup_rect(preferred_rect, holder_rect)
+	var best_rect := _clamp_popup_rect(preferred_rect, bounds)
 	var best_score := INF
 	for candidate_index in range(candidates.size()):
 		var candidate := candidates[candidate_index]
-		var clamped := _clamp_popup_rect(candidate, holder_rect)
+		var clamped := _clamp_popup_rect(candidate, bounds)
 		var icon_overlap_area := _rect_overlap_area(clamped, icon_keepout)
 		var reserved_overlap_area := _rect_overlap_area(clamped, reserved_rect)
 		var movement_cost := clamped.position.distance_squared_to(preferred_rect.position) * 0.01
-		var hides_route: bool = nodes_layer.has_method("route_overlaps_card") and nodes_layer.route_overlaps_card(clamped)
-		var score := float(hides_route) * 1.0e15 + icon_overlap_area * 1000000000.0 + reserved_overlap_area * 1000000.0 + movement_cost + float(candidate_index)
+		var score := icon_overlap_area * 1000000000.0 + reserved_overlap_area * 1000000.0 + movement_cost + float(candidate_index)
+		if score >= best_score:
+			continue
+		if nodes_layer.has_method("route_overlaps_card") and nodes_layer.route_overlaps_card(clamped):
+			score += 1.0e15
 		if score < best_score:
 			best_score = score
 			best_rect = clamped
 	detail_popup.position = Vector2(roundf(best_rect.position.x), roundf(best_rect.position.y))
+	detail_popup.show()
 
 
 func _node_button_holder_rect(node_id: String) -> Rect2:
@@ -368,54 +372,104 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 		if mouse_event.pressed and [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN].has(mouse_event.button_index):
 			var zoom_step := 1 if mouse_event.button_index == MOUSE_BUTTON_WHEEL_UP else -1
 			if nodes_layer != null and nodes_layer.has_method("zoom_map"):
-				nodes_layer.call("zoom_map", zoom_step, mouse_event.position)
-				return true
+				return bool(nodes_layer.call("zoom_map", zoom_step, mouse_event.position))
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
+			if navigation_touch_index >= 0:
+				return true
 			if mouse_event.pressed:
-				if _detail_popup_contains_local_position(mouse_event.position) or _node_button_contains_holder_position(mouse_event.position):
-					return false
-				if nodes_layer != null and nodes_layer.has_method("begin_navigation_drag"):
-					nodes_layer.call("begin_navigation_drag", mouse_event.position)
-					return true
+				return _begin_map_gesture(mouse_event.position)
 			elif _navigation_drag_in_progress():
-				var dragged := bool(nodes_layer.call("end_navigation_drag"))
-				if not dragged:
-					clear_selection()
-					_reset_to_authored_map_view()
+				_end_map_gesture(mouse_event.position)
 				return true
 			elif not pressed_node_id.is_empty():
 				call_deferred("_finish_pressed_node")
 				return true
 	if event is InputEventMouseMotion and _navigation_drag_in_progress():
-		var moved := bool(nodes_layer.call("update_navigation_drag", (event as InputEventMouseMotion).position))
-		if moved:
-			if not selected_node_id.is_empty() and not (nodes_layer.has_method("preserves_route_on_pan") and nodes_layer.preserves_route_on_pan()):
-				clear_selection()
+		if navigation_touch_index < 0:
+			if (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+				_move_map_gesture(event.position)
+			else:
+				_end_map_gesture(event.position, true)
 		return true
 	if event is InputEventScreenTouch:
-		var touch_event := event as InputEventScreenTouch
-		if touch_event.pressed:
-			if _detail_popup_contains_local_position(touch_event.position) or _node_button_contains_holder_position(touch_event.position):
-				return false
-			if nodes_layer != null and nodes_layer.has_method("begin_navigation_drag"):
-				nodes_layer.call("begin_navigation_drag", touch_event.position)
+		if event.pressed:
+			if navigation_touch_index >= 0 or _navigation_drag_in_progress():
 				return true
-		elif _navigation_drag_in_progress():
-			var touch_dragged := bool(nodes_layer.call("end_navigation_drag"))
-			if not touch_dragged:
-				clear_selection()
-				_reset_to_authored_map_view()
+			if _begin_map_gesture(event.position):
+				navigation_touch_index = event.index
+				return true
+		elif event.index == navigation_touch_index:
+			navigation_touch_index = -1
+			_end_map_gesture(event.position, event.canceled)
 			return true
 		elif not pressed_node_id.is_empty():
 			call_deferred("_finish_pressed_node")
 			return true
 	if event is InputEventScreenDrag and _navigation_drag_in_progress():
-		var touch_moved := bool(nodes_layer.call("update_navigation_drag", (event as InputEventScreenDrag).position))
-		if touch_moved:
-			if not selected_node_id.is_empty() and not (nodes_layer.has_method("preserves_route_on_pan") and nodes_layer.preserves_route_on_pan()):
-				clear_selection()
+		if event.index == navigation_touch_index:
+			_move_map_gesture(event.position)
 		return true
+	if event is InputEventMagnifyGesture and nodes_layer != null and nodes_layer.has_method("zoom_city"):
+		return nodes_layer.zoom_city(1.0 / event.factor, event.position) if event.factor > 0.0 else false
 	return false
+
+
+func _begin_map_gesture(at: Vector2) -> bool:
+	if _detail_popup_contains_local_position(at) or nodes_layer == null or not nodes_layer.has_method("begin_navigation_drag"):
+		return false
+	if _navigation_drag_in_progress():
+		return true
+	var pin := _node_id_at_holder_position(at)
+	if not pin.is_empty() and not _uses_city_navigation():
+		return false
+	navigation_pin_id = pin
+	nodes_layer.begin_navigation_drag(at)
+	return true
+
+
+func _move_map_gesture(to: Vector2) -> void:
+	if not nodes_layer.update_navigation_drag(to):
+		return
+	if holder != null:
+		holder.mouse_default_cursor_shape = Control.CURSOR_DRAG
+	if not selected_node_id.is_empty() and not _uses_city_navigation():
+		clear_selection()
+
+
+func _end_map_gesture(at: Vector2, canceled := false) -> void:
+	var pin := navigation_pin_id
+	navigation_pin_id = ""
+	if not canceled:
+		_move_map_gesture(at)
+	var dragged := bool(nodes_layer.end_navigation_drag())
+	if holder != null:
+		holder.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	if dragged or canceled:
+		return
+	if _uses_city_navigation():
+		if not pin.is_empty():
+			_emit_node_pressed(pin)
+			return
+		var route: String = nodes_layer.route_at(at)
+		if not route.is_empty():
+			_emit_node_pressed(route)
+			return
+		if not selected_node_id.is_empty():
+			clear_selection(true)
+		return
+	clear_selection()
+	_reset_to_authored_map_view()
+
+
+func cancel_navigation_gesture() -> void:
+	if _navigation_drag_in_progress():
+		_end_map_gesture(Vector2.ZERO, true)
+	navigation_touch_index = -1
+	navigation_pin_id = ""
+
+
+func _uses_city_navigation() -> bool:
+	return nodes_layer != null and nodes_layer.has_method("preserves_route_on_pan") and nodes_layer.preserves_route_on_pan()
 
 
 func _navigation_drag_in_progress() -> bool:
@@ -517,10 +571,11 @@ func _layer_size() -> Vector2:
 	return layer_size
 
 
-func _add_node_buttons(snapshot: Dictionary) -> void:
-	if nodes_layer == null:
-		return
-	_ensure_node_button_pool()
+func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nodes := false) -> bool:
+	# The city surface owns pointer gestures even over a pin. Buttons retain
+	# their keyboard focus and activation.
+	var pointer_filter := Control.MOUSE_FILTER_IGNORE if _uses_city_navigation() else Control.MOUSE_FILTER_PASS
+	var focus_changed := false
 	var index := 0
 	var nodes: Variant = snapshot.get("nodes", [])
 	for node_value in (nodes as Array if nodes is Array else []):
@@ -535,49 +590,29 @@ func _add_node_buttons(snapshot: Dictionary) -> void:
 		var button := _pool_button(index)
 		if button == null:
 			continue
-		var target_size := SmallScreenPolicyScript.map_node_size(small_screen_mode)
-		button.custom_minimum_size = target_size
-		button.size = target_size
+		if bind_nodes:
+			var target_size := SmallScreenPolicyScript.map_node_size(small_screen_mode)
+			button.custom_minimum_size = target_size
+			button.size = target_size
+		if bind_nodes or button.mouse_filter != pointer_filter:
+			button.mouse_filter = pointer_filter
 		button.position = _node_button_position(node_id, node) - button.size * 0.5
 		var in_view := _node_is_in_canvas_view(node_id)
-		button.visible = in_view
-		button.disabled = not in_view
-		var label := _node_label(node, node_id)
-		button.tooltip_text = label if not snapshot.has("city_seed") else ""
-		button.text = ""
-		button.accessibility_name = label
-		button.set_meta("node_id", node_id)
-		button.name = "WorldMapNode_%s" % node_id
-		index += 1
-
-
-func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool) -> void:
-	if nodes_layer == null:
-		return
-	_ensure_node_button_pool()
-	var index := 0
-	var nodes: Variant = snapshot.get("nodes", [])
-	for node_value in (nodes as Array if nodes is Array else []):
-		if typeof(node_value) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = node_value
-		var node_id := str(node.get("id", ""))
-		if node_id.is_empty():
-			continue
-		if index >= WORLD_MAP_NODE_BUTTON_POOL_SIZE:
-			break
-		var button := _pool_button(index)
-		if button == null:
-			continue
-		button.position = _node_button_position(node_id, node) - button.size * 0.5
-		var in_view := _node_is_in_canvas_view(node_id)
-		button.visible = in_view
-		button.disabled = not in_view
+		if bind_nodes or button.visible != in_view or button.disabled == in_view:
+			focus_changed = true
+			button.visible = in_view
+			button.disabled = not in_view
 		if refresh_labels:
 			var label := _node_label(node, node_id)
 			button.tooltip_text = label if not snapshot.has("city_seed") else ""
+			if bind_nodes:
+				button.text = ""
 			button.accessibility_name = label
+		if bind_nodes:
+			button.set_meta("node_id", node_id)
+			button.name = "WorldMapNode_%s" % node_id
 		index += 1
+	return focus_changed
 
 
 func _node_button_position(node_id: String, node: Dictionary) -> Vector2:
@@ -860,9 +895,15 @@ func _on_pool_button_up(_index: int) -> void:
 
 
 func _emit_node_pressed(node_id: String) -> void:
+	var city_navigation := _uses_city_navigation()
 	node_activation_serial += 1
+	if city_navigation and node_id == selected_node_id:
+		if nodes_layer.snapshot.get("selected_node_id", "") == node_id:
+			nodes_layer.fit_selection()
+		return
 	node_pressed.emit(node_id)
-	_reset_to_authored_map_view()
+	if not city_navigation:
+		_reset_to_authored_map_view()
 
 
 func _capture_pressed_node(node_id: String) -> void:
@@ -904,17 +945,21 @@ func _detail_popup_contains_local_position(local_position: Vector2) -> bool:
 
 
 func _node_button_contains_holder_position(local_position: Vector2) -> bool:
+	return not _node_id_at_holder_position(local_position).is_empty()
+
+
+func _node_id_at_holder_position(local_position: Vector2) -> String:
 	if nodes_layer == null:
-		return false
+		return ""
 	var nodes_layer_offset := nodes_layer.position
-	for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE):
+	for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE - 1, -1, -1):
 		var button := _pool_button(index)
 		if button == null or not button.visible or button.disabled:
 			continue
 		var rect := Rect2(nodes_layer_offset + button.position, button.size)
 		if rect.has_point(local_position):
-			return true
-	return false
+			return str(button.get_meta("node_id", ""))
+	return ""
 
 
 func _result(ok: bool, message: String, refresh: bool) -> Dictionary:

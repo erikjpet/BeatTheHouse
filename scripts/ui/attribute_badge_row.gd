@@ -15,6 +15,11 @@ const CONTROL_BADGE_TEXT_WIDTH := 116.0
 static var _texture_cache: Dictionary = {}
 
 
+static func add_to(parent: Container, badges: Variant) -> void:
+	if badges is Array and not badges.is_empty():
+		parent.add_child(control_row(badges))
+
+
 static func control_row(badges: Array, glyph_size: int = DEFAULT_GLYPH_SIZE) -> HFlowContainer:
 	var safe_glyph_size := clampi(glyph_size, MIN_CONTROL_GLYPH_SIZE, MAX_CONTROL_GLYPH_SIZE)
 	var row := HFlowContainer.new()

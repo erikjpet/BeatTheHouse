@@ -19,7 +19,11 @@ func _run() -> void:
 	_check_crew_escort(library, failures)
 	_check_practice_back_room(library, failures)
 	_check_rourke_call_follows_rooms(library, failures)
+	_check_cashless_cage_redemption(library, failures)
+	_check_count_keeps_its_live_table(library, failures)
+	_check_peek_lesson(library, failures)
 	_check_scene_souvenir_luck(library, failures)
+	_check_scenario_dispatch(failures)
 	_check_shelter_signage(library, failures)
 	_check_shelter_window(library, failures)
 	_check_reward_packs_stay_out_of_ordinary_shops(library, failures)
@@ -43,6 +47,15 @@ func _run() -> void:
 	quit(0 if failures.is_empty() else 1)
 
 
+func _check_peek_lesson(library: ContentLibrary, failures: Array[String]) -> void:
+	var lesson := library.tutorial_lesson("tutorial_blackjack_peek")
+	if CoachViewModel.completion_matches(lesson, "blackjack_peek") \
+			or CoachViewModel.state_completion_matches(lesson, {"game": {"peek_used": false}}):
+		failures.append("Starting or cancelling a lift dismissed the Peek lesson.")
+	if not CoachViewModel.state_completion_matches(lesson, {"game": {"peek_used": true}}):
+		failures.append("Using Peek left the player waiting for another lift.")
+
+
 func _check_talk_countdown_snapshot(failures: Array[String]) -> void:
 	var run := RunState.new()
 	run.pending_triggered_events = [
@@ -53,13 +66,21 @@ func _check_talk_countdown_snapshot(failures: Array[String]) -> void:
 			"id": " timed ",
 			"presentation": " TALK ",
 			"context": {"room": {"cash": 50}},
+			"speaker": {"role": "patron", "face_layers": [{"id": "hat"}]},
 			"timing": {"expires": true, "duration_actions": 2, "timeout_choice_id": "leave"},
 		},
 		{"id": "timed", "presentation": "talk"},
 	]
 	if run.pending_talk_event_count() != 2 or not run.focused_talk_event_expires() or not run.advance_focused_talk_event_actions().is_empty():
 		failures.append("Talk countdown should count both valid entries and advance the first one without expiring it.")
+	var speaker := run.focused_talk_speaker()
+	if speaker.get("role") != "patron" or speaker.get("face_layers") != [{"id": "hat"}]:
+		failures.append("The active table patron lost their portrait.")
+		return
+	speaker.face_layers[0].id = "changed"
 	var snapshot := run.next_pending_talk_event()
+	if snapshot.speaker.face_layers[0].id != "hat":
+		failures.append("Changing the displayed speaker changed the queued patron.")
 	if snapshot.get("context", {}).get("room", {}).get("cash") != 50 or snapshot.get("timing", {}).get("remaining_actions") != 1:
 		failures.append("Talk countdown lost the first event's context or remaining action.")
 		return
@@ -555,6 +576,8 @@ func _check_rourke_call_follows_rooms(library: ContentLibrary, failures: Array[S
 			if not room.get("ok", false):
 				failures.append("The low-funds Rourke fixture could not enter the Back Room.")
 				return
+			restored.bankroll = 0
+			restored.grand_casino_chips = 0
 		if not action.get("ok", false):
 			failures.append("The low-funds Rourke fixture could not answer %s." % choice)
 			return
@@ -564,6 +587,57 @@ func _check_rourke_call_follows_rooms(library: ContentLibrary, failures: Array[S
 		if terminal.get("terminal", false):
 			failures.append("A thin bankroll blocked Rourke's funded showdown on %s." % choice)
 			return
+
+
+func _check_count_keeps_its_live_table(library: ContentLibrary, failures: Array[String]) -> void:
+	var run := RunState.new()
+	run.start_new("COUNT-KEEPS-LIVE-TABLE")
+	var archetype := library.environment_archetype(RunState.GRAND_CASINO_ARCHETYPE_ID)
+	var main_floor := EnvironmentInstance.from_archetype(archetype, 2, run.create_rng("room"), library)
+	if not run.set_environment(main_floor.to_dict()).get("ok", false):
+		failures.append("Could not establish the Count's Grand Casino visit.")
+		return
+	run.narrative_flags["grand_casino_cheat_evidence"] = true
+	run.change_bankroll(100)
+	if not run.demo_objective_status().get("dirty_money_showdown_ready", false):
+		failures.append("The Count fixture did not reach the ordinary dirty-money trigger.")
+		return
+	run.crew_heist_state = {"plan_id": CrewHeistModel.PLAN_COUNT, "status": CrewHeistModel.STATUS_PLAY}
+	var live := run.evaluate_environment_objective_state()
+	if live.get("dirty_money_showdown_ready", false) or live.get("showdown_pending", false):
+		failures.append("Dirty money cut off the Count's required live hands.")
+		return
+	run.add_suspicion("count_forced_heat_fixture", 95)
+	if not run.evaluate_environment_objective_state().get("showdown_pending", false):
+		failures.append("Extreme Heat must still call Rourke during the Count.")
+
+
+func _check_cashless_cage_redemption(library: ContentLibrary, failures: Array[String]) -> void:
+	var run := RunState.new()
+	run.start_new("CAGE-CASHLESS-REDEMPTION")
+	var generator := RunGenerator.new(library)
+	var archetype := library.environment_archetype(RunState.GRAND_CASINO_ARCHETYPE_ID)
+	var main_floor := EnvironmentInstance.from_archetype(archetype, 2, run.create_rng("room"), library)
+	if not run.set_environment(main_floor.to_dict()).get("ok", false):
+		failures.append("Could not create Grand Main for the cashless Cage check.")
+		return
+	run.bankroll = 0
+	run.grand_casino_chips = 187
+	var arrival := generator.enter_grand_casino_room_result(run, RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)
+	var terminal := RunTerminalEvaluator.evaluate_terminal_and_apply(run, library)
+	if not arrival.get("ok", false) or terminal.get("terminal", false) or not terminal.get("chip_cashout_available", false):
+		failures.append("A player with redeemable chips must be able to reach Linda with no cash.")
+		return
+	var redemption := run.cash_out_grand_casino_chips()
+	if not redemption.get("ok", false) or run.bankroll != 187 or run.grand_casino_chips != 0:
+		failures.append("Linda's Cage must redeem the chips that made recovery possible.")
+		return
+	run.bankroll = 0
+	run.grand_casino_chips = 20
+	run.narrative_flags["grand_casino_walked_with_chips"] = true
+	if RunTerminalEvaluator.evaluate_terminal(run, library).get("chip_cashout_available", false) \
+			or run.cash_out_grand_casino_chips().get("ok", false):
+		failures.append("A Cage account closed by Rourke must still block redemption.")
 
 
 func _check_scene_souvenir_luck(library: ContentLibrary, failures: Array[String]) -> void:
@@ -617,6 +691,26 @@ func _check_scene_souvenir_luck(library: ContentLibrary, failures: Array[String]
 	restored.from_dict(saved)
 	if restored.baseline_luck != initial_luck:
 		failures.append("Loading older souvenir inventory replayed the scene's luck reward.")
+
+
+func _check_scenario_dispatch(failures: Array[String]) -> void:
+	var projection := {"scenario_id": "room", "active_stages": ["arrival"]}
+	for id in ["shops_streets", "roadside_shelter", "bars_road", "punchline_clubs", "queen_public", ""]:
+		var definition := {"sequence_handler_pack": id, "sequence_renderer_id": id}
+		var result := ScenarioExtensionDispatch.prepare_render(definition, {}, projection)
+		if not result.get("ok", false) or result.get("renderer_id") != ("semantic_v1" if id == "" else id) \
+				or not ScenarioExtensionDispatch.command_errors(definition, {"payload": {}}).is_empty():
+			failures.append("Scenario dispatch rejected a registered room family: " + id)
+			continue
+		result.active_stages.clear()
+		if projection.active_stages != ["arrival"]:
+			failures.append("Rendering a room mutated its scenario projection.")
+	var unknown := {"sequence_handler_pack": "unknown", "sequence_renderer_id": "unknown"}
+	if ScenarioExtensionDispatch.command_errors(unknown, {}).is_empty() \
+			or ScenarioExtensionDispatch.command_errors({}, {"payload": []}).is_empty() \
+			or ScenarioExtensionDispatch.prepare_render(unknown, {}, projection).get("ok", false) \
+			or ScenarioExtensionDispatch.validate_package_extensions("env06_7_bars_road", "bars_road", "queen_public").is_empty():
+		failures.append("Scenario dispatch accepted an invalid command, renderer or package pairing.")
 
 
 func _check_shelter_signage(library: ContentLibrary, failures: Array[String]) -> void:

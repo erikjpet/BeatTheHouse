@@ -1,0 +1,251 @@
+extends RefCounted
+
+signal tip_changed(lines: Dictionary)
+
+const EngineScript := preload("res://scripts/core/run_solver/run_solver_engine.gd")
+const GoalPickerScript := preload("res://scripts/core/run_solver/goal_picker.gd")
+const RuntimeObserverScript := preload("res://scripts/core/run_solver/runtime_observer.gd")
+const DecisionScript := preload("res://scripts/core/run_solver/decision.gd")
+const ChecklistScript := preload("res://scripts/core/crystal_ball/crystal_ball_checklist.gd")
+const WordingScript := preload("res://scripts/core/crystal_ball/crystal_ball_wording.gd")
+const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
+const TicketCollection := preload("res://scripts/core/scratch_ticket_collection.gd")
+const DATA_PATH := "res://data/crystal_ball/"
+const SETTLEMENT_RETRY_SECONDS := 0.15
+
+static var _data: Dictionary = {}
+static var _survival_steps: Dictionary = {}
+
+var _host: WeakRef
+var _run: RunState
+var _lines: Dictionary = {}
+var _queued := false
+var _settlement_retry_queued := false
+var _stamp: Array = []
+var _observer_cache: Dictionary = {}
+var last_compute_usec := 0
+
+
+func _init(host, run: RunState) -> void:
+	_host = weakref(host)
+	_run = run
+	data("tips")
+	data("milestones")
+	if _survival_steps.is_empty():
+		for row in data("milestones").get("survival", []):
+			_survival_steps[row.id] = WordingScript.lines_for(DecisionScript.make("", row.intent), data("tips")).get("hud", "")
+
+
+static func data(file_name: String) -> Dictionary:
+	if not _data.has(file_name):
+		_data[file_name] = JsonCoerceScript._copy_dict(JSON.parse_string(
+			FileAccess.get_file_as_string(DATA_PATH + file_name + ".json")
+		))
+	return _data[file_name]
+
+
+static func clock_bucket(minutes: int) -> int:
+	var width := maxi(1, int(data("config").get("service", {}).get("clock_bucket_minutes", 30)))
+	return floori(float(minutes) / width)
+
+
+func owns(run: RunState) -> bool:
+	return run == _run
+
+
+func request_refresh() -> void:
+	if _queued:
+		return
+	_queued = true
+	_refresh_deferred.call_deferred()
+
+
+func current() -> Dictionary:
+	return _lines
+
+
+func cycle_completion_path() -> bool:
+	var lines := refresh_now()
+	if not bool(lines.get("can_cycle", false)):
+		return false
+	var paths := _completion_paths(_marked_chase(_host.get_ref()))
+	var current_id := str(lines.get("completion_path", ""))
+	var index := paths.find_custom(func(path: Dictionary) -> bool: return _path_id(path) == current_id)
+	var next_id := _path_id(paths[(index + 1) % paths.size()])
+	return str(refresh_now(next_id).get("completion_path", "")) != current_id
+
+
+static func _path_id(path: Dictionary) -> String:
+	return str(path.get("id", path.get("goal", "")))
+
+
+func _completion_paths(chase: Dictionary) -> Array:
+	var paths: Array = data("config").get("completion_paths", [])
+	var can_collect := _run.meta_collection_enabled_for_run() or not str(_run.narrative_flags.get("environment_real_run_start", "")).is_empty()
+	return paths.filter(func(path: Dictionary) -> bool:
+		return (can_collect or not bool(path.get("requires_collection", false))) and (not chase.is_empty() or not bool(path.get("requires_chase_print", false))))
+
+
+static func _marked_chase(host: Variant) -> Dictionary:
+	return host.meta_collection_service.chase_print() if host != null and host.meta_collection_service != null else {}
+
+
+static func _ending_profile(paths: Array, goal: String) -> Dictionary:
+	var index := paths.find_custom(func(path: Dictionary) -> bool: return not path.has("objective") and path.get("goal") == goal)
+	return paths[index] if index >= 0 else {}
+
+
+func checklist_context() -> Dictionary:
+	var memory := _run.crystal_ball_memory
+	var progress: Dictionary = memory.get("crystal_ball", {})
+	var done := {"crew_meet": false, "crew_standing": false, "crew_audit": false, "crew_camera": false, "crew_cart": false}
+	done.merge(progress.get("done", {}), true)
+	return {"goal": str(memory.get("goal", "")), "done": done}
+
+
+func _refresh_deferred() -> void:
+	_queued = false
+	var host = _host.get_ref()
+	if host == null or not host._crystal_ball_session_active(_run):
+		return
+	refresh_now()
+	host._render_crystal_ball_chip()
+
+
+func _retry_after_settlement(host: Node) -> void:
+	if _settlement_retry_queued or not host.is_inside_tree():
+		return
+	_settlement_retry_queued = true
+	host.get_tree().create_timer(SETTLEMENT_RETRY_SECONDS, false, false, true).timeout.connect(
+		_on_settlement_retry, Object.CONNECT_ONE_SHOT)
+
+
+func _on_settlement_retry() -> void:
+	_settlement_retry_queued = false
+	request_refresh()
+
+
+func refresh_now(requested_path: String = "") -> Dictionary:
+	var host = _host.get_ref()
+	if host == null or not host._crystal_ball_session_active(_run):
+		return {}
+	var surface: Array = host._crystal_ball_surface_stamp()
+	var carried := _run.carries_item("crystal_ball")
+	if bool(surface[1]):
+		_lines["carried"] = carried
+		if carried and surface[0] == "GAME":
+			_retry_after_settlement(host)
+		return _lines
+	var chase := _marked_chase(host) if carried else {}
+	var paths := _completion_paths(chase)
+	var path := {}
+	if carried and not paths.is_empty():
+		var wanted := requested_path if not requested_path.is_empty() else str(_run.crystal_ball_memory.get("completion_path", ""))
+		var index := paths.find_custom(func(entry: Dictionary) -> bool: return _path_id(entry) == wanted)
+		path = paths[maxi(index, 0)]
+	var path_objective := str(path.get("objective", ""))
+	var objective_view := RuntimeObserverScript.observe_path_objective(host, path_objective, chase)
+	var observed := objective_view.duplicate()
+	observed.erase("minute")
+	var crew_play: Dictionary = _run.crew_heist_state.get("play", {})
+	var crew_setup: Dictionary = _run.crew_heist_state.get("setup", {})
+	var stamp := [
+		_run.bankroll, _run.grand_casino_chips, hash(_run.debt), _run.suspicion_level(),
+		floori(float(_run.drunk_level) / 10.0), _run.inventory_presentation_revision(),
+		str(_run.current_environment.get("id", "")), _run.current_world_node_id(),
+		clock_bucket(_run.game_clock_minutes), surface,
+		hash(_run.narrative_flags.get("tutorial_lessons_completed", {})), _path_id(path),
+		_run.narrative_flags.get("grand_casino_showdown_pending", false),
+		_run.narrative_flags.get("grand_casino_showdown_active", false),
+		_run.narrative_flags.get("grand_casino_players_card_ineligible", false),
+		_run.narrative_flags.get("grand_casino_cheat_evidence", false),
+		_run.narrative_flags.get("grand_casino_watched_cheat_evidence", false),
+		hash(observed),
+		_run.narrative_flags.get("grand_casino_showdown_step", ""),
+		_run.narrative_flags.get("grand_casino_showdown_interrogation_beat", 0),
+		_run.narrative_flags.get("grand_casino_players_card_awarded_tier", ""),
+		_run.narrative_flags.get("grand_casino_players_card_ready_to_claim", false),
+		_run.crew_heist_state.get("status", ""),
+		crew_play.get("round", 0), hash(crew_play.get("decisions", {})),
+		crew_setup.get("schedule", false), crew_setup.get("swap_cart", false),
+		_run.active_delivery_run.get("run_id", ""),
+	]
+	if stamp == _stamp:
+		return _lines
+	_stamp = stamp
+	_lines["carried"] = carried
+	var started := Time.get_ticks_usec() if OS.is_debug_build() else 0
+	# Read the installed presentation and retain pieces with their own revisions.
+	var view := RuntimeObserverScript.build(host, _observer_cache, true)
+	if not objective_view.is_empty():
+		view[path_objective] = objective_view
+	var load_piece := func(piece: String) -> Dictionary:
+		return RuntimeObserverScript.advice_piece(host, _observer_cache, piece)
+	var preferred_goal := str(path.get("goal", ""))
+	var locked_goal := GoalPickerScript.locked_goal(view.get("run", {}))
+	var advice := EngineScript.advise_path(view, _run.crystal_ball_memory, path, load_piece)
+	var decision: Dictionary = advice.get("decision", {})
+	var memory: Dictionary = advice.get("memory", {})
+	var goal := str(advice.get("goal", ""))
+	var objective := str(advice.get("objective", ""))
+	var acquired := bool(advice.get("objective_complete", false))
+	var paused := bool(advice.get("objective_paused", false))
+	var follows_path := objective == path_objective and (not objective.is_empty() or goal == preferred_goal)
+	if follows_path and locked_goal.is_empty() and not requested_path.is_empty():
+		memory["completion_path"] = _path_id(path)
+	_run.crystal_ball_memory = memory
+	var can_cycle := carried and locked_goal.is_empty() and paths.size() > 1
+	if carried and not follows_path:
+		path = _ending_profile(paths, goal)
+	var path_id := _path_id(path)
+	var advice_changed := path_id != str(_lines.get("completion_path", "")) or goal != str(_lines.get("goal", ""))
+	var chase_slot := str(chase.get("slot", "")) if objective == "scratch_chase" else ""
+	advice_changed = advice_changed or acquired != bool(_lines.get("objective_complete", false)) \
+		or paused != bool(_lines.get("objective_paused", false)) or chase_slot != str(_lines.get("chase_slot", ""))
+	if DecisionScript.is_housekeeping(decision) and _lines.has("step_hud") and not advice_changed:
+		_lines["can_cycle"] = can_cycle
+		return _lines
+	var context := {"run": view["checklist_run"], "ball": checklist_context()}
+	var wording := WordingScript.lines_for(decision, data("tips"))
+	var progress: Dictionary = memory.get("crystal_ball", {})
+	var latched: Dictionary = progress.get("done", {})
+	var milestones := data("milestones")
+	var checklist_goal := goal
+	var playstyle := str(path.get("playstyle", ""))
+	if not objective.is_empty() and milestones.has(objective):
+		checklist_goal = objective
+		var rows: Array = milestones[objective]
+		var acquisition_id := str(rows[0]["id"])
+		if acquired:
+			latched[acquisition_id] = true
+		else:
+			latched.erase(acquisition_id)
+		if acquired or paused:
+			var ending_rows: Array = milestones.get(goal, [])
+			var route_rows := (rows.slice(0, 1) + ending_rows + rows.slice(1)) if acquired else ending_rows
+			milestones = milestones.merged({objective: route_rows}, true)
+			var style_key := "finish_playstyle" if acquired else "pause_playstyle"
+			playstyle = str(path.get(style_key, playstyle)).replace("{ending}", str(_ending_profile(paths, goal).get("title", goal)))
+	if not chase_slot.is_empty():
+		var name := str(TicketCollection.Series.definition(chase["type_id"]).get("display_name", ""))
+		var variant := "%s · %s %s" % [name, chase["edition"], "foil" if chase["foil"] else "standard"]
+		playstyle = playstyle.replace("{target}", variant)
+	var checklist := ChecklistScript.build(milestones, checklist_goal, context, decision, wording.hud, latched, _survival_steps)
+	progress["done"] = checklist.latched
+	memory["crystal_ball"] = progress
+	var prior_step := str(_lines.get("step_hud", ""))
+	var rows_changed: bool = _lines.get("rows", []) != checklist.rows
+	_lines = {
+		"goal": goal, "intent": wording.intent, "milestone": str(decision.get("milestone", "")),
+		"step_hud": wording.hud, "ball": wording.ball, "teller": wording.teller, "cookie": wording.cookie,
+		"rows": checklist.rows, "carried": _lines.carried,
+		"scores": advice.get("scores", {}), "command": DecisionScript.command_of(decision),
+		"completion_path": path_id, "path_title": str(path.get("title", "")),
+		"playstyle": playstyle, "can_cycle": can_cycle, "objective": objective, "objective_complete": acquired,
+		"objective_paused": paused, "chase_slot": chase_slot,
+	}
+	if started > 0:
+		last_compute_usec = Time.get_ticks_usec() - started
+	if advice_changed or rows_changed or _lines.step_hud != prior_step:
+		tip_changed.emit(_lines)
+	return _lines

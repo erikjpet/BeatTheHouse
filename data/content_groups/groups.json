@@ -7,6 +7,7 @@
 		"game_ids": [],
 		"item_ids": [
 			"creased_luck_card",
+			"crystal_ball",
 			"instant_coffee",
 			"ledger_pencil",
 			"cashout_envelope",
@@ -36,7 +37,8 @@
 		"item_ids": [
 			"thermos_black_coffee",
 			"thermos_black_coffee_half",
-			"pickled_olive_jar"
+			"pickled_olive_jar",
+			"fortune_cookie"
 		]
 	},
 	{

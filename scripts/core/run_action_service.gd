@@ -436,6 +436,39 @@ func _mark_cage_gift_shop_offer_sold(item_id: String) -> void:
 	run_state.current_environment["cage_gift_shop_state"] = shop_state
 
 
+static func container_item_option(content: ContentLibrary, item_id: String) -> Dictionary:
+	var clean_id := item_id.strip_edges()
+	if clean_id.is_empty() or content == null:
+		return {}
+	var definition := content.item(clean_id)
+	if definition.is_empty():
+		return {}
+	var effect: Dictionary = definition.get("effect", {}) if typeof(definition.get("effect", {})) == TYPE_DICTIONARY else {}
+	var capacity := maxi(0, int(definition.get("container_capacity", 0)))
+	capacity = maxi(capacity, int(effect.get("container_capacity", 0)))
+	var item_class := str(definition.get("class", "")).strip_edges().to_lower()
+	if item_class != "container" and capacity <= 0:
+		return {}
+	return {
+		"id": clean_id,
+		"display_name": str(definition.get("display_name", clean_id.replace("_", " ").capitalize())),
+		"capacity": capacity,
+		"description": str(definition.get("description", "")),
+	}
+
+
+static func home_container_by_id(state: RunState, container_id: String) -> Dictionary:
+	if state == null:
+		return {}
+	for container_value in state.current_home_containers():
+		if typeof(container_value) != TYPE_DICTIONARY:
+			continue
+		var container: Dictionary = container_value
+		if str(container.get("id", "")) == container_id:
+			return container.duplicate(true)
+	return {}
+
+
 func inventory_item_view_list() -> Array:
 	if not is_ready():
 		return []
@@ -450,7 +483,7 @@ func inventory_item_view_list() -> Array:
 	var result: Array = []
 	var selected_id := selected_active_item_id()
 	for item_value in run_state.inventory:
-		var item_id := _inventory_value_id(item_value)
+		var item_id := RunState._inventory_item_id(item_value)
 		var runtime_definition: Dictionary = item_value if typeof(item_value) == TYPE_DICTIONARY else {}
 		var detail := _inventory_item_detail(item_id, selected_id, runtime_definition)
 		if not detail.is_empty():
@@ -2128,11 +2161,7 @@ func _jazz_service_status(service_id: String, definition: Dictionary, reserved_b
 		status["cost"] = 0
 	var musician_id := _jazz_musician_for_service(service_id)
 	var reward_claimed := bool(run_state.narrative_flags.get(_jazz_local_flag("reward_claimed"), false))
-	if service_id == JAZZ_TIP_JAR_SERVICE_ID and reward_claimed:
-		status["available"] = false
-		status["disabled_reason"] = "The trio has given all it can tonight."
-		status["availability_class"] = RunState.AVAILABILITY_TRANSIENT_BLOCKED
-	elif not musician_id.is_empty() and reward_claimed:
+	if reward_claimed and (service_id == JAZZ_TIP_JAR_SERVICE_ID or not musician_id.is_empty()):
 		status["available"] = false
 		status["disabled_reason"] = "The trio has given all it can tonight."
 		status["availability_class"] = RunState.AVAILABILITY_TRANSIENT_BLOCKED
@@ -2483,9 +2512,3 @@ func _service_success(result: Dictionary) -> Dictionary:
 
 func _service_error(message: String) -> Dictionary:
 	return IoResultScript.failed(FAILED, "service_rejected", PlayerTextScript.support_message(message), {"result": {}})
-
-
-static func _inventory_value_id(value: Variant) -> String:
-	if typeof(value) == TYPE_DICTIONARY:
-		return str((value as Dictionary).get("id", "")).strip_edges()
-	return str(value).strip_edges()

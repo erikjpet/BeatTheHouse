@@ -4,7 +4,6 @@ const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Terms := preload("res://scripts/core/scratch_vendor_terms.gd")
 const SERIES := ["roadside", "neon", "sunday"]
 const BAYS := ["roadside", "neon", "sunday", "bundle"]
-const BAGDEF := 9000
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 static var resolver := CollectionItemResolver.new()
 
@@ -70,9 +69,7 @@ static func product_slot(bay: String, key: String, run: RunState = null) -> Dict
 
 
 static func wrapper(row: Dictionary, id: String, source: String) -> Dictionary:
-	var bag := Paper.metadata(row.product, id, row.edition, row.series)
-	bag.merge({"bagdef_id": BAGDEF, "vendor_key": id, "rng_seed": id, "source": source})
-	return bag
+	return Paper.stock_wrapper(row.product, id, row.edition, row.series, source)
 
 
 static func refill(stock: Array, count: int, rng: RngStream, shipment: String, run: RunState = null) -> Array[int]:

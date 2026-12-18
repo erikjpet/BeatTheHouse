@@ -1,0 +1,1042 @@
+extends RefCounted
+## Object and slot editing, preview validation and undo.
+
+const PlacementSlots := preload("res://scripts/ui/pixel_scene/placement_slots.gd")
+const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
+const PLACEMENT_UNDO_LIMIT := 64
+const DRAG_REDRAW_INTERVAL_MSEC := 33
+
+signal placement_changed
+
+var canvas: PixelSceneCanvas
+var slot_model: PlacementSlots
+var placement_dragging := false
+var _drag_redraw_pending := false
+var _drag_last_redraw_msec := -100000
+var _placement_drag_offset := Vector2.ZERO
+var _placement_original_rect := Rect2()
+var placement_pending_rect := Rect2()
+var placement_valid := false
+var placement_surface_id := ""
+var placement_overlap_ids: Array[String] = []
+var slot_dragging := false
+var _slot_drag_offset := Vector2.ZERO
+var _slot_original_rect := Rect2()
+var slot_pending_position := Vector2.ZERO
+var slot_valid := false
+var slot_overlap_ids: Array[String] = []
+var _slot_scene_object_baseline: Array = []
+var _slot_scene_object_baseline_valid := false
+var _slot_context_change_locking := false
+var _placement_undo_context_key := ""
+var _placement_undo_stack: Array[Dictionary] = []
+var placement_authority_dirty := false
+
+
+func _init(target: PixelSceneCanvas, slot_model_ref: PlacementSlots) -> void:
+	canvas = target
+	slot_model = slot_model_ref
+
+
+func clear_slot_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
+	slot_dragging = false
+	_drag_redraw_pending = false
+	_slot_drag_offset = Vector2.ZERO
+	_slot_original_rect = Rect2()
+	slot_model.slot_pending_rect = Rect2()
+	slot_pending_position = Vector2.ZERO
+	slot_valid = false
+	slot_overlap_ids.clear()
+	if refresh_panel:
+		placement_changed.emit()
+	if redraw:
+		canvas.queue_redraw()
+
+
+func clear_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
+	placement_dragging = false
+	_drag_redraw_pending = false
+	_placement_original_rect = Rect2()
+	placement_pending_rect = Rect2()
+	placement_valid = false
+	placement_surface_id = ""
+	placement_overlap_ids.clear()
+	if refresh_panel:
+		placement_changed.emit()
+	if redraw:
+		canvas.queue_redraw()
+
+
+func prune_hidden_slot_selection(clear_hover: bool = false) -> void:
+	var selected := slot_model.by_id(slot_model.slot_selected_id)
+	if not selected.is_empty() and not slot_model.slot_visible_in_preview(selected):
+		finish_slot_placement_edit()
+		slot_model.slot_selected_id = ""
+	if clear_hover:
+		slot_model.slot_hovered_id = ""
+		return
+	var hovered := slot_model.by_id(slot_model.slot_hovered_id)
+	if not hovered.is_empty() and not slot_model.slot_visible_in_preview(hovered):
+		slot_model.slot_hovered_id = ""
+
+
+func flush_deferred_placement_authority() -> void:
+	if not placement_authority_dirty:
+		return
+	canvas.developer_placement_refresh_requested.emit()
+
+
+func set_slot_scale(scale: float) -> bool:
+	var slot := slot_model.by_id(slot_model.slot_selected_id)
+	if not slot_model.slot_is_editable(slot):
+		return false
+	var normalized_scale := snappedf(clampf(scale, PlacementSlots.SLOT_OBJECT_SCALE_MIN, PlacementSlots.SLOT_OBJECT_SCALE_MAX), PlacementSlots.SLOT_OBJECT_SCALE_STEP)
+	if is_equal_approx(normalized_scale, slot_model.slot_object_scale(slot)):
+		return false
+	var request := {
+		"environment": slot_model.slot_environment(),
+		"slot_id": slot_model.slot_selected_id,
+		"scale": normalized_scale,
+		"_undo_context_key": PlacementSlots.context_key(canvas.foundation_snapshot),
+		"_slot_scale_handled": false,
+		"_slot_scale_persisted": false,
+	}
+	canvas.developer_slot_scale_requested.emit(request)
+	if bool(request.get("_slot_scale_handled", false)) and not bool(request.get("_slot_scale_persisted", false)):
+		return false
+	_accept_slot_change(request)
+	return true
+
+
+func set_slot_layer(layer: int) -> bool:
+	if not slot_model.slot_is_editable(slot_model.by_id(slot_model.slot_selected_id)):
+		return false
+	var request := {
+		"environment": slot_model.slot_environment(),
+		"slot_id": slot_model.slot_selected_id,
+		"layer": layer,
+		"_undo_context_key": PlacementSlots.context_key(canvas.foundation_snapshot),
+		"_slot_layer_handled": false,
+		"_slot_layer_persisted": false,
+	}
+	canvas.developer_slot_layer_requested.emit(request)
+	if bool(request.get("_slot_layer_handled", false)) and not bool(request.get("_slot_layer_persisted", false)):
+		return false
+	_accept_slot_change(request)
+	return true
+
+
+func _accept_slot_change(request: Dictionary) -> void:
+	_record_placement_undo(request)
+	slot_model.invalidate_geometry()
+	placement_changed.emit()
+	canvas.queue_redraw()
+
+
+func cancel_active_placement_preview() -> void:
+	if canvas.developer_slot_placement_mode:
+		clear_slot_preview()
+	else:
+		clear_preview()
+
+
+func lock_active_placement() -> void:
+	_lock_placement(canvas.developer_slot_placement_mode)
+
+
+func _lock_placement(editing_slot: bool) -> void:
+	if not _has_preview(editing_slot) or not _preview_valid(editing_slot):
+		return
+	var request := slot_placement_request() if editing_slot else placement_request()
+	request["defer_refresh"] = true
+	request["_undo_context_key"] = PlacementSlots.context_key(canvas.foundation_snapshot)
+	var render_generation := canvas.environment_snapshot_render_generation
+	if not _persist_preview(editing_slot, request):
+		return
+	_record_placement_undo(request)
+	_refresh_after_write(render_generation, editing_slot)
+	if not editing_slot:
+		apply_saved_placement(request)
+
+
+func save_active_placement_to_project() -> void:
+	var editing_slot := canvas.developer_slot_placement_mode
+	var saved_request: Dictionary = {}
+	var render_generation := canvas.environment_snapshot_render_generation
+	if _has_preview(editing_slot):
+		if not _preview_valid(editing_slot):
+			return
+		saved_request = slot_placement_request() if editing_slot else placement_request()
+		saved_request["defer_refresh"] = true
+		if not _persist_preview(editing_slot, saved_request):
+			return
+	canvas.developer_placement_promote_requested.emit()
+	_refresh_after_write(render_generation, editing_slot)
+	if not editing_slot and not saved_request.is_empty():
+		apply_saved_placement(saved_request)
+
+
+func reset_active_placement() -> void:
+	var editing_slot := canvas.developer_slot_placement_mode
+	var request := slot_placement_request() if editing_slot else placement_request()
+	if request.is_empty():
+		return
+	var render_generation := canvas.environment_snapshot_render_generation
+	request["_undo_context_key"] = PlacementSlots.context_key(canvas.foundation_snapshot)
+	_discard_preview(editing_slot)
+	canvas.developer_placement_reset_requested.emit(request)
+	if bool(request.get("_placement_reset_handled", false)) and not bool(request.get("_placement_reset_persisted", false)):
+		return
+	_record_placement_undo(request)
+	if editing_slot:
+		_refresh_after_write(render_generation, true)
+	elif canvas.environment_snapshot_render_generation == render_generation:
+		slot_model.invalidate_geometry()
+		placement_changed.emit()
+		canvas.queue_redraw()
+
+
+func _has_preview(editing_slot: bool) -> bool:
+	return slot_model.slot_pending_rect.has_area() if editing_slot else placement_pending_rect.has_area()
+
+
+func _preview_valid(editing_slot: bool) -> bool:
+	return slot_valid if editing_slot else placement_valid
+
+
+func _discard_preview(editing_slot: bool) -> void:
+	if editing_slot:
+		clear_slot_preview(false, false)
+	else:
+		clear_preview(false, false)
+
+
+func _persist_preview(editing_slot: bool, request: Dictionary) -> bool:
+	_discard_preview(editing_slot)
+	canvas.developer_placement_lock_requested.emit(request)
+	return not bool(request.get("_placement_lock_handled", false)) \
+		or bool(request.get("_placement_lock_persisted", false))
+
+
+func _refresh_after_write(render_generation: int, editing_slot: bool) -> void:
+	# A synchronous save can already have installed a newer snapshot.
+	if canvas.environment_snapshot_render_generation != render_generation:
+		return
+	placement_authority_dirty = true
+	slot_model.invalidate_geometry()
+	if editing_slot and apply_slot_positions():
+		capture_slot_scene_object_baseline()
+	placement_changed.emit()
+	if editing_slot:
+		canvas.queue_redraw()
+
+
+func export_active_placement_report() -> void:
+	var editing_slot := canvas.developer_slot_placement_mode
+	var request: Dictionary = {}
+	if _has_preview(editing_slot):
+		if not _preview_valid(editing_slot):
+			return
+		request = slot_placement_request() if editing_slot else placement_request()
+		request["_undo_context_key"] = PlacementSlots.context_key(canvas.foundation_snapshot)
+		cancel_active_placement_preview()
+	canvas.developer_placement_export_requested.emit(request)
+	if not request.is_empty():
+		_record_placement_undo(request)
+
+
+func save_and_load_next_slot_layout() -> void:
+	save_current_slot_layout(true)
+
+
+func save_current_slot_layout(load_next_missing: bool = false) -> void:
+	if not canvas.developer_slot_placement_mode:
+		return
+	var review_status := slot_model.review_status()
+	if not bool(review_status.get("ready", false)):
+		placement_changed.emit()
+		return
+	var pending_request: Dictionary = {}
+	if slot_model.slot_pending_rect.has_area():
+		if not slot_valid:
+			return
+		pending_request = slot_placement_request()
+	var request := _full_slot_layout_request()
+	if not pending_request.is_empty():
+		var full_positions: Dictionary = request.get("full_positions", {})
+		full_positions[str(pending_request.get("slot_id", ""))] = pending_request.get("position", Vector2.ZERO)
+		request["full_positions"] = full_positions
+		request["slot_count"] = full_positions.size()
+	request["load_next_missing"] = load_next_missing
+	request["_undo_context_key"] = PlacementSlots.context_key(canvas.foundation_snapshot)
+	request["reviewed_families"] = (review_status.get("reviewed", []) as Array).duplicate()
+	var render_generation := canvas.environment_snapshot_render_generation
+	slot_dragging = false
+	canvas.developer_layout_save_requested.emit(request)
+	if _layout_save_failed(request):
+		placement_changed.emit()
+		canvas.queue_redraw()
+		return
+	if not load_next_missing:
+		_record_placement_undo(request)
+	if canvas.environment_snapshot_render_generation == render_generation:
+		clear_slot_preview(false, false)
+		placement_authority_dirty = true
+		slot_model.invalidate_geometry()
+		if apply_slot_positions():
+			capture_slot_scene_object_baseline()
+		placement_changed.emit()
+		canvas.queue_redraw()
+
+
+func _layout_save_failed(request: Dictionary) -> bool:
+	return bool(request.get("_developer_layout_save_handled", false)) \
+		and not bool(request.get("_developer_layout_save_persisted", false))
+
+
+func _full_slot_layout_request() -> Dictionary:
+	var environment := slot_model.slot_environment()
+	var full_positions: Dictionary = {}
+	for slot_value in slot_model.authored_slots():
+		var slot := slot_value as Dictionary
+		var slot_id := str(slot.get("id", "")).strip_edges()
+		if slot_id.is_empty():
+			continue
+		full_positions[slot_id] = slot_model.slot_position(slot)
+	return {
+		"environment": environment,
+		"field": "slot_positions",
+		"full_positions": full_positions,
+		"slot_count": full_positions.size(),
+		"preview_context": slot_model.slot_preview_context(),
+	}
+
+
+func placement_identity(object_data: Dictionary) -> Dictionary:
+	var occupied_slot_id := str(object_data.get("slot_id", "")).strip_edges()
+	var occupied_slot_family := str(object_data.get("slot_family", object_data.get("family", ""))).strip_edges()
+	if occupied_slot_family.is_empty() and occupied_slot_id.contains("."):
+		occupied_slot_family = occupied_slot_id.get_slice(".", 0)
+	if occupied_slot_family in PlacementSlots.SLOT_FAMILIES and occupied_slot_id.begins_with("%s." % occupied_slot_family):
+		return {
+			"field": "slot_positions",
+			"slot_id": occupied_slot_id,
+			"owner_namespace": str(object_data.get("owner_namespace", "")).strip_edges(),
+			"stable_object_id": str(object_data.get("stable_object_id", "")).strip_edges(),
+		}
+	return {}
+
+
+func _placement_class(object_data: Dictionary) -> String:
+	var placement_class := str(object_data.get("placement_class", "")).strip_edges()
+	if not placement_class.is_empty():
+		return placement_class
+	return EnvironmentPlacementScript.classify(
+		object_data,
+		str(object_data.get("interaction_type", object_data.get("type", ""))),
+		canvas.selected_object_id,
+		str(object_data.get("prop", object_data.get("icon_key", "")))
+	)
+
+
+func placement_request() -> Dictionary:
+	var object_data := canvas._scene_object(canvas.selected_object_id)
+	if object_data.is_empty():
+		return {}
+	var identity := placement_identity(object_data)
+	if identity.is_empty():
+		return {}
+	var placement_class := _placement_class(object_data)
+	var object_rect := placement_pending_rect if placement_pending_rect.has_area() else _edit_rect_for_object(object_data)
+	var slot_position := object_rect.position
+	var slot := slot_model.by_id(str(identity.get("slot_id", "")))
+	if not slot.is_empty():
+		var source_rect := _placement_original_rect if _placement_original_rect.has_area() else slot_model.rect_for_slot(slot)
+		slot_position += slot_model.slot_position(slot) - source_rect.position
+	return {
+		"environment": {
+			"archetype_id": str(canvas.foundation_snapshot.get("archetype_id", canvas.foundation_snapshot.get("id", canvas.environment_id))),
+			"current_layer_id": str(canvas.foundation_snapshot.get("current_layer_id", canvas.foundation_snapshot.get("layer_id", ""))),
+			"scenario_id": str(canvas.foundation_snapshot.get("scenario_id", "")),
+		},
+		"object_id": canvas.selected_object_id,
+		"owner_namespace": str(identity.get("owner_namespace", "")),
+		"stable_object_id": str(identity.get("stable_object_id", "")),
+		"field": str(identity.get("field", "slot_positions")),
+		"slot_id": str(identity.get("slot_id", canvas.selected_object_id)),
+		"position": slot_position,
+		"preview_top_left": object_rect.position,
+		"size": object_rect.size,
+		"placement_class": placement_class,
+		"surface_id": placement_surface_id,
+		"category": str(identity.get("category", "")),
+		"category_index": int(identity.get("category_index", -1)),
+	}
+
+
+func preserve_slot_edit_before_context_change(current_context: String, next_context: String) -> void:
+	if not canvas.developer_slot_placement_mode or not slot_model.slot_pending_rect.has_area() \
+			or _slot_context_change_locking:
+		return
+	if current_context.is_empty() or current_context == next_context:
+		return
+	_slot_context_change_locking = true
+	finish_slot_placement_edit()
+	_slot_context_change_locking = false
+
+
+func clear_placement_undo_history(context_key: String = "") -> void:
+	_placement_undo_stack.clear()
+	_placement_undo_context_key = context_key
+
+
+func placement_undo_count() -> int:
+	var context_key := PlacementSlots.context_key(canvas.foundation_snapshot)
+	return _placement_undo_stack.size() \
+		if context_key == _placement_undo_context_key else 0
+
+
+func _record_placement_undo(request: Dictionary) -> void:
+	var record_value: Variant = request.get("_placement_undo_record", {})
+	if typeof(record_value) != TYPE_DICTIONARY or (record_value as Dictionary).is_empty():
+		return
+	var context_key := str(request.get(
+		"_undo_context_key",
+		PlacementSlots.context_key(canvas.foundation_snapshot)
+	)).strip_edges()
+	if context_key.is_empty() \
+			or context_key != PlacementSlots.context_key(canvas.foundation_snapshot):
+		return
+	if _placement_undo_context_key != context_key:
+		clear_placement_undo_history(context_key)
+	var record := (record_value as Dictionary).duplicate(true)
+	record["context_key"] = context_key
+	while _placement_undo_stack.size() >= PLACEMENT_UNDO_LIMIT:
+		_placement_undo_stack.pop_front()
+	_placement_undo_stack.append(record)
+
+
+func undo_placement_change() -> void:
+	if canvas.developer_slot_placement_mode and slot_model.slot_pending_rect.has_area():
+		var slot_preview_changed := not _slot_original_rect.has_area() \
+				or not slot_model.slot_pending_rect.position.is_equal_approx(_slot_original_rect.position)
+		clear_slot_preview()
+		if slot_preview_changed:
+			return
+	if canvas.developer_placement_mode and placement_pending_rect.has_area():
+		var object_preview_changed := not _placement_original_rect.has_area() \
+				or not placement_pending_rect.position.is_equal_approx(_placement_original_rect.position) \
+				or not placement_pending_rect.size.is_equal_approx(_placement_original_rect.size)
+		clear_preview()
+		if object_preview_changed:
+			return
+	var context_key := PlacementSlots.context_key(canvas.foundation_snapshot)
+	if _placement_undo_context_key != context_key:
+		clear_placement_undo_history(context_key)
+	if _placement_undo_stack.is_empty():
+		placement_changed.emit()
+		return
+	var record: Dictionary = _placement_undo_stack.back().duplicate(true)
+	var request := {
+		"undo_record": record,
+		"_placement_undo_handled": false,
+		"_placement_undo_persisted": false,
+	}
+	var render_generation := canvas.environment_snapshot_render_generation
+	canvas.developer_placement_undo_requested.emit(request)
+	if not bool(request.get("_placement_undo_handled", false)) \
+			or not bool(request.get("_placement_undo_persisted", false)):
+		return
+	_placement_undo_stack.pop_back()
+	if canvas.environment_snapshot_render_generation == render_generation:
+		placement_authority_dirty = true
+		slot_model.invalidate_geometry()
+		apply_slot_positions()
+		placement_changed.emit()
+		canvas.queue_redraw()
+
+
+func handle_placement_safe_exit_input(event: InputEvent) -> bool:
+	const SAFE_EXIT_OBJECT_ID := "travel:leave"
+	var active_drag := slot_dragging or placement_dragging
+	var pending_edit := slot_model.slot_pending_rect.has_area() or placement_pending_rect.has_area()
+	if event.is_action_pressed("ui_accept") \
+			and _safe_exit_is_selected() \
+			and not active_drag \
+			and not pending_edit:
+		canvas.object_focused.emit(SAFE_EXIT_OBJECT_ID)
+		canvas.object_activated.emit(SAFE_EXIT_OBJECT_ID)
+		return true
+	if active_drag:
+		return false
+	var local_position := Vector2.ZERO
+	if event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.button_index != MOUSE_BUTTON_LEFT or not mouse.pressed or not mouse.double_click:
+			return false
+		local_position = mouse.position
+	elif event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if not touch.pressed or not touch.double_tap:
+			return false
+		local_position = touch.position
+	else:
+		return false
+	if not _safe_exit_has_local_point(local_position):
+		return false
+	canvas.object_focused.emit(SAFE_EXIT_OBJECT_ID)
+	canvas.object_activated.emit(SAFE_EXIT_OBJECT_ID)
+	return true
+
+
+func _safe_exit_has_local_point(local_position: Vector2) -> bool:
+	var safe_exit := canvas._scene_object("travel:leave")
+	return not safe_exit.is_empty() \
+		and bool(safe_exit.get("interactive", true)) \
+		and bool(safe_exit.get("visible", true)) \
+		and canvas._interaction_rect_for_object(safe_exit).has_point(canvas._local_to_board_position(local_position))
+
+
+func _safe_exit_is_selected() -> bool:
+	if canvas.developer_slot_placement_mode:
+		return slot_model.slot_contains_object(slot_model.slot_selected_id, "travel:leave")
+	return canvas.developer_placement_mode and canvas.selected_object_id == "travel:leave"
+
+
+func handle_placement_input(event: InputEvent) -> bool:
+	var editing_slot := canvas.developer_slot_placement_mode
+	var dragging := slot_dragging if editing_slot else placement_dragging
+	if event is InputEventMouseMotion:
+		if dragging:
+			_drag_to(event.position)
+		elif editing_slot:
+			_hover_slot(event.position)
+		else:
+			canvas._set_hovered_object(_object_id_at_local_position(event.position))
+		return true
+	if event is InputEventScreenDrag:
+		if dragging:
+			_drag_to(event.position)
+		return true
+	if event is InputEventScreenTouch:
+		_handle_drag_button(event.position, event.pressed)
+		return true
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_handle_drag_button(event.position, event.pressed)
+		return true
+	if (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed) \
+			or event.is_action_pressed("ui_cancel"):
+		cancel_active_placement_preview()
+		return true
+	var pending := slot_model.slot_pending_rect if editing_slot else placement_pending_rect
+	if event.is_action_pressed("ui_accept") and pending.has_area():
+		lock_active_placement()
+		return true
+
+	var nudge := Vector2.ZERO
+	if event.is_action_pressed("ui_left"):
+		nudge.x = -1.0
+	elif event.is_action_pressed("ui_right"):
+		nudge.x = 1.0
+	elif event.is_action_pressed("ui_up"):
+		nudge.y = -1.0
+	elif event.is_action_pressed("ui_down"):
+		nudge.y = 1.0
+	if nudge.is_zero_approx():
+		return false
+	if event is InputEventKey and event.shift_pressed:
+		nudge *= 10.0
+	if editing_slot:
+		if slot_model.slot_selected_id.is_empty():
+			return false
+		var slot := slot_model.by_id(slot_model.slot_selected_id)
+		if slot_model.slot_is_editable(slot):
+			if not _slot_original_rect.has_area():
+				_slot_original_rect = slot_model.rect_for_slot(slot)
+			var slot_rect := pending if pending.has_area() else _slot_original_rect
+			_update_slot_placement_preview(slot_rect.position + nudge)
+		return true
+	if canvas.selected_object_id.is_empty():
+		return false
+	var object_data := canvas._scene_object(canvas.selected_object_id)
+	if not object_data.is_empty():
+		if not _placement_original_rect.has_area():
+			_placement_original_rect = _edit_rect_for_object(object_data)
+		var start := pending if pending.has_area() else _edit_rect_for_object(object_data)
+		_update_placement_preview(start.position + nudge)
+	return true
+
+
+func _drag_to(position: Vector2) -> void:
+	var point := canvas._local_to_placement_position(position)
+	if canvas.developer_slot_placement_mode:
+		_update_slot_placement_preview(point - _slot_drag_offset)
+	else:
+		_update_placement_preview(point - _placement_drag_offset)
+
+
+func _handle_drag_button(position: Vector2, pressed: bool) -> void:
+	if canvas.developer_slot_placement_mode:
+		if pressed:
+			_begin_slot_placement_drag(position)
+		else:
+			finish_slot_placement_edit()
+	elif pressed:
+		_begin_placement_drag(position)
+	else:
+		finish_placement_edit()
+
+
+func _hover_slot(local_position: Vector2) -> void:
+	var hovered_slot_id := slot_model.slot_id_at_local_position(local_position)
+	if hovered_slot_id != slot_model.slot_hovered_id:
+		slot_model.slot_hovered_id = hovered_slot_id
+		var hovered_slot := slot_model.by_id(hovered_slot_id)
+		if hovered_slot.is_empty():
+			canvas.tooltip_text = ""
+		else:
+			var hover_scope := "SCENARIO-LOCAL" if slot_model.slot_scope(hovered_slot) == "scenario_local" else "ROOM-SHARED"
+			if not slot_model.slot_is_editable(hovered_slot):
+				hover_scope += " / LOCKED"
+			canvas.tooltip_text = "%s\n%s\n%s" % [slot_model.slot_primary_label(hovered_slot), hovered_slot_id, hover_scope]
+			var known_claimants := slot_model.slot_claimant_labels(hovered_slot)
+			if not known_claimants.is_empty():
+				var shown_claimants := known_claimants.slice(0, mini(5, known_claimants.size()))
+				canvas.tooltip_text += "\nKnown roles: %s" % ", ".join(shown_claimants)
+				if known_claimants.size() > shown_claimants.size():
+					canvas.tooltip_text += " +%d" % (known_claimants.size() - shown_claimants.size())
+		placement_changed.emit()
+		canvas.queue_redraw()
+
+
+func _object_id_at_local_position(local_position: Vector2) -> String:
+	var board_position := canvas._local_to_board_position(local_position)
+	var objects := canvas._active_scene_objects()
+	for index in range(objects.size() - 1, -1, -1):
+		if typeof(objects[index]) != TYPE_DICTIONARY:
+			continue
+		var object_data := objects[index] as Dictionary
+		if canvas._room_model_rect(_edit_rect_for_object(object_data)).has_point(board_position):
+			return str(object_data.get("id", ""))
+	return ""
+
+
+func _begin_placement_drag(local_position: Vector2) -> void:
+	var object_id := _object_id_at_local_position(local_position)
+	if object_id.is_empty():
+		finish_placement_edit()
+		canvas.set_selected_object("")
+		placement_changed.emit()
+		return
+	if object_id != canvas.selected_object_id:
+		finish_placement_edit()
+		canvas.set_selected_object(object_id, false)
+	var object_data := canvas._scene_object(object_id)
+	if object_data.is_empty():
+		return
+	var rect := placement_pending_rect if placement_pending_rect.has_area() else _edit_rect_for_object(object_data)
+	if not _placement_original_rect.has_area():
+		_placement_original_rect = rect
+	placement_pending_rect = rect
+	_placement_drag_offset = canvas._local_to_placement_position(local_position) - rect.position
+	placement_dragging = true
+	_validate_placement_preview()
+
+
+func _bounded_preview_rect(top_left: Vector2, size: Vector2) -> Rect2:
+	var bounded := Vector2(
+		clampf(top_left.x, 0.0, maxf(0.0, VisualStyle.ENVIRONMENT_BOARD_SIZE.x - size.x)),
+		clampf(top_left.y, 0.0, maxf(0.0, VisualStyle.ENVIRONMENT_BOARD_SIZE.y - size.y))
+	)
+	return Rect2(bounded.round(), size)
+
+
+func _update_placement_preview(top_left: Vector2) -> void:
+	var object_data := canvas._scene_object(canvas.selected_object_id)
+	if object_data.is_empty():
+		return
+	var size_value := placement_pending_rect.size if placement_pending_rect.has_area() else _edit_rect_for_object(object_data).size
+	var next_rect := _bounded_preview_rect(top_left, size_value)
+	if placement_pending_rect.has_area() and placement_pending_rect.is_equal_approx(next_rect):
+		return
+	placement_pending_rect = next_rect
+	_validate_placement_preview(not placement_dragging)
+	_queue_drag_redraw()
+
+
+func _set_preview_object_rect(rect: Rect2) -> void:
+	for index in range(canvas.foundation_scene_objects.size()):
+		if typeof(canvas.foundation_scene_objects[index]) != TYPE_DICTIONARY:
+			continue
+		var current := canvas.foundation_scene_objects[index] as Dictionary
+		if str(current.get("id", "")) != canvas.selected_object_id:
+			continue
+		var current_position_value: Variant = current.get("position", Vector2.ZERO)
+		var current_position: Vector2 = current_position_value if typeof(current_position_value) == TYPE_VECTOR2 else Vector2.ZERO
+		var current_size_value: Variant = current.get("size", Vector2.ZERO)
+		var current_size: Vector2 = current_size_value if typeof(current_size_value) == TYPE_VECTOR2 else Vector2.ZERO
+		var target_position := rect.get_center() / Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE)
+		if current_position.is_equal_approx(target_position) and current_size.is_equal_approx(rect.size):
+			return
+		var object_data := current.duplicate(false)
+		object_data["position"] = target_position
+		object_data["size"] = rect.size
+		canvas.foundation_scene_objects[index] = object_data
+		break
+	canvas._rebuild_scene_object_cache()
+	canvas._invalidate_camera_target()
+	canvas._update_camera_target_if_needed()
+
+
+func _validate_placement_preview(refresh_panel: bool = true) -> void:
+	placement_valid = false
+	placement_surface_id = ""
+	placement_overlap_ids.clear()
+	var object_data := canvas._scene_object(canvas.selected_object_id)
+	if object_data.is_empty() or not placement_pending_rect.has_area():
+		if refresh_panel:
+			placement_changed.emit()
+		return
+	var placement_class := _placement_class(object_data)
+	var support := EnvironmentPlacementScript.support_for_rect_on_surfaces(slot_model.placement_surface_map(), placement_class, placement_pending_rect)
+	placement_valid = Rect2(Vector2.ZERO, Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE)).encloses(placement_pending_rect)
+	placement_surface_id = str(support.get("surface_id", ""))
+	for other_value in canvas._active_scene_objects():
+		if typeof(other_value) != TYPE_DICTIONARY:
+			continue
+		var other := other_value as Dictionary
+		var other_id := str(other.get("id", ""))
+		if other_id.is_empty() or other_id == canvas.selected_object_id:
+			continue
+		if placement_pending_rect.intersects(_edit_rect_for_object(other)):
+			placement_overlap_ids.append(other_id)
+	if refresh_panel:
+		placement_changed.emit()
+
+
+func finish_placement_edit() -> void:
+	placement_dragging = false
+	if not placement_pending_rect.has_area():
+		placement_changed.emit()
+		return
+	var changed := not _placement_original_rect.has_area() \
+			or not placement_pending_rect.position.is_equal_approx(_placement_original_rect.position) \
+			or not placement_pending_rect.size.is_equal_approx(_placement_original_rect.size)
+	if changed and placement_valid:
+		_lock_placement(false)
+		return
+	clear_preview()
+
+
+func _edit_rect_for_object(object_data: Dictionary) -> Rect2:
+	if canvas.developer_placement_mode and placement_pending_rect.has_area() \
+			and str(object_data.get("id", "")) == canvas.selected_object_id:
+		return placement_pending_rect
+	return canvas._board_rect_for_object_at_position(object_data, object_data.get("position", Vector2(0.5, 0.5)))
+
+
+func apply_saved_placement(request: Dictionary) -> void:
+	var object_id := str(request.get("object_id", "")).strip_edges()
+	if object_id.is_empty() or object_id != canvas.selected_object_id:
+		return
+	var object_data := canvas._scene_object(object_id)
+	if object_data.is_empty():
+		return
+	var position_value: Variant = request.get("preview_top_left", request.get("position", Vector2.ZERO))
+	if typeof(position_value) != TYPE_VECTOR2:
+		return
+	var size_value: Variant = request.get("size", Vector2.ZERO)
+	var size: Vector2 = size_value if typeof(size_value) == TYPE_VECTOR2 else Vector2.ZERO
+	if size.x <= 0.0 or size.y <= 0.0:
+		size = _edit_rect_for_object(object_data).size
+	_set_preview_object_rect(Rect2(position_value as Vector2, size))
+	canvas.queue_redraw()
+
+
+func _begin_slot_placement_drag(local_position: Vector2) -> void:
+	var slot_id := slot_model.slot_id_at_local_position(local_position)
+	if slot_id.is_empty():
+		finish_slot_placement_edit()
+		slot_model.slot_selected_id = ""
+		slot_model.slot_hovered_id = ""
+		placement_changed.emit()
+		canvas.queue_redraw()
+		return
+	if slot_id != slot_model.slot_selected_id:
+		finish_slot_placement_edit()
+		slot_model.slot_selected_id = slot_id
+	slot_model.slot_hovered_id = slot_id
+	var slot := slot_model.by_id(slot_id)
+	if slot.is_empty():
+		return
+	if not slot_model.slot_is_editable(slot):
+		clear_slot_preview()
+		slot_model.slot_selected_id = slot_id
+		slot_model.slot_hovered_id = slot_id
+		placement_changed.emit()
+		canvas.queue_redraw()
+		return
+	_slot_original_rect = slot_model.rect_for_slot(slot)
+	slot_model.slot_pending_rect = _slot_original_rect
+	slot_pending_position = slot_model.slot_position(slot)
+	_slot_drag_offset = canvas._local_to_placement_position(local_position) - _slot_original_rect.position
+	slot_dragging = true
+	_validate_slot_placement_preview()
+	canvas.queue_redraw()
+
+
+func _update_slot_placement_preview(top_left: Vector2) -> void:
+	var slot := slot_model.by_id(slot_model.slot_selected_id)
+	if slot.is_empty() or not slot_model.slot_is_editable(slot):
+		return
+	if not _slot_original_rect.has_area():
+		_slot_original_rect = slot_model.rect_for_slot(slot)
+	var size_value := _slot_original_rect.size
+	var next_rect := _bounded_preview_rect(top_left, size_value)
+	if slot_model.slot_pending_rect.has_area() and slot_model.slot_pending_rect.is_equal_approx(next_rect):
+		return
+	slot_model.slot_pending_rect = next_rect
+	slot_pending_position = slot_model.slot_position(slot) + next_rect.position - _slot_original_rect.position
+	_validate_slot_placement_preview(not slot_dragging)
+	_queue_drag_redraw()
+
+
+func _queue_drag_redraw() -> void:
+	_drag_redraw_pending = true
+	flush_drag_redraw()
+
+
+func flush_drag_redraw() -> void:
+	if not _drag_redraw_pending:
+		return
+	var now_msec := Time.get_ticks_msec()
+	if now_msec - _drag_last_redraw_msec < DRAG_REDRAW_INTERVAL_MSEC:
+		return
+	_drag_redraw_pending = false
+	_drag_last_redraw_msec = now_msec
+	canvas.queue_redraw()
+
+
+func _validate_slot_placement_preview(refresh_panel: bool = true) -> void:
+	var selected_slot := slot_model.by_id(slot_model.slot_selected_id)
+	var selected_visual_rect := slot_model.slot_visual_rect(selected_slot, slot_model.slot_pending_rect) if not selected_slot.is_empty() else Rect2()
+	slot_valid = selected_visual_rect.has_area() and Rect2(Vector2.ZERO, Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE)).encloses(selected_visual_rect)
+	slot_overlap_ids.clear()
+	if not slot_valid:
+		if refresh_panel:
+			placement_changed.emit()
+		return
+	for slot_value in slot_model.list_slots(true):
+		var slot := slot_value as Dictionary
+		var slot_id := str(slot.get("id", ""))
+		if slot_id == slot_model.slot_selected_id:
+			continue
+		var other_rect := slot_model.slot_visual_rect(slot)
+		if selected_visual_rect.intersects(other_rect):
+			slot_overlap_ids.append(slot_id)
+		var route_sensitive := slot_model.slot_is_route_endpoint(slot_model.slot_selected_id) \
+				or slot_model.slot_is_route_endpoint(slot_id)
+		if not slot_model.slot_overlap_is_allowed(selected_slot, slot) \
+				and route_sensitive \
+				and (slot_model.slot_is_context_active(slot) or slot_model.slot_is_route_endpoint(slot_id)) \
+				and slot_model.slot_rects_meaningfully_intersect(
+					slot_model.slot_expanded_rect(selected_visual_rect),
+					slot_model.slot_expanded_rect(other_rect)
+				):
+			if not slot_overlap_ids.has(slot_id):
+				slot_overlap_ids.append(slot_id)
+			slot_valid = false
+	if refresh_panel:
+		placement_changed.emit()
+
+
+func slot_placement_request() -> Dictionary:
+	var slot := slot_model.by_id(slot_model.slot_selected_id)
+	if slot.is_empty() or not slot_model.slot_is_editable(slot):
+		return {}
+	return {
+		"environment": slot_model.slot_environment(),
+		"field": "slot_positions",
+		"slot_id": slot_model.slot_selected_id,
+		"position": slot_pending_position if slot_model.slot_pending_rect.has_area() else slot_model.slot_position(slot),
+		"size": slot_model.rect_for_slot(slot).size,
+		"slot_kind": str(slot.get("kind", "")),
+		"placement_class": str(slot.get("footprint_class", "")),
+		"support_id": str(slot.get("support_id", "")),
+	}
+
+
+func finish_slot_placement_edit() -> void:
+	slot_dragging = false
+	if not slot_model.slot_pending_rect.has_area():
+		placement_changed.emit()
+		return
+	var changed := not slot_model.slot_pending_rect.position.is_equal_approx(_slot_original_rect.position)
+	if changed and slot_valid:
+		_lock_placement(true)
+		return
+	clear_slot_preview()
+
+
+func capture_slot_scene_object_baseline() -> void:
+	_slot_scene_object_baseline = []
+	for object_value in canvas.foundation_scene_objects:
+		_slot_scene_object_baseline.append(
+			(object_value as Dictionary).duplicate(false) if typeof(object_value) == TYPE_DICTIONARY else object_value
+		)
+	_slot_scene_object_baseline_valid = true
+
+
+func restore_slot_scene_objects() -> void:
+	if not _slot_scene_object_baseline_valid:
+		return
+	canvas.foundation_scene_objects = []
+	for object_value in _slot_scene_object_baseline:
+		canvas.foundation_scene_objects.append(
+			(object_value as Dictionary).duplicate(false) if typeof(object_value) == TYPE_DICTIONARY else object_value
+		)
+	_slot_scene_object_baseline.clear()
+	_slot_scene_object_baseline_valid = false
+	canvas._rebuild_scene_object_cache()
+	canvas._invalidate_camera_target()
+	canvas._update_camera_target_if_needed()
+
+
+func apply_slot_positions(refresh_caches: bool = true) -> bool:
+	if not canvas.developer_slot_placement_mode or canvas.foundation_scene_objects.is_empty():
+		return false
+	slot_model.ensure_slot_cache()
+	var changed := false
+	for index in range(canvas.foundation_scene_objects.size()):
+		if typeof(canvas.foundation_scene_objects[index]) != TYPE_DICTIONARY:
+			continue
+		var current := canvas.foundation_scene_objects[index] as Dictionary
+		var slot_id := str(current.get("slot_id", ""))
+		var slot := slot_model.cached_slot(slot_id)
+		if slot.is_empty():
+			continue
+		var rect := slot_model.rect_for_slot(slot)
+		var target_position := rect.get_center() / Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE)
+		var current_position_value: Variant = current.get("position", Vector2.ZERO)
+		var current_position: Vector2 = current_position_value if typeof(current_position_value) == TYPE_VECTOR2 else Vector2.ZERO
+		var current_size_value: Variant = current.get("size", Vector2.ZERO)
+		var current_size: Vector2 = current_size_value if typeof(current_size_value) == TYPE_VECTOR2 else Vector2.ZERO
+		if current_position.is_equal_approx(target_position) and current_size.is_equal_approx(rect.size) \
+				and not current.has("actor_route_stage"):
+			continue
+		var object_data := current.duplicate(false)
+		object_data["position"] = target_position
+		object_data["size"] = rect.size
+		object_data.erase("actor_route_stage")
+		canvas.foundation_scene_objects[index] = object_data
+		changed = true
+	if changed and refresh_caches:
+		canvas._rebuild_scene_object_cache()
+		canvas._invalidate_camera_target()
+		canvas._update_camera_target_if_needed()
+	return changed
+
+
+func draw_placement_outline() -> void:
+	if not canvas.developer_placement_mode or canvas.selected_object_id.is_empty():
+		return
+	var object_data := canvas._scene_object(canvas.selected_object_id)
+	if object_data.is_empty():
+		return
+	var rect := placement_pending_rect if placement_pending_rect.has_area() else _edit_rect_for_object(object_data)
+	rect = canvas._room_model_rect(rect)
+	var color := VisualStyle.CYAN
+	if placement_pending_rect.has_area():
+		color = VisualStyle.TEAL if placement_valid else VisualStyle.HOT
+	canvas.draw_rect(rect.grow(3.0), color, false, 3.0)
+	canvas.draw_circle(rect.position, 4.0, color)
+
+
+func draw_slot_overlay() -> void:
+	if not canvas.developer_slot_placement_mode:
+		return
+	var font := ThemeDB.fallback_font
+	for row_value in slot_model.overlay_rows():
+		var row := row_value as Dictionary
+		var slot := row.get("slot", {}) as Dictionary
+		var slot_id := str(slot.get("id", ""))
+		var base_rect := slot_model.rect_for_slot(slot)
+		if slot_id == slot_model.slot_selected_id and slot_model.slot_pending_rect.has_area():
+			base_rect = slot_model.slot_pending_rect
+		var rect := canvas._room_model_rect(slot_model.slot_visual_rect(slot, base_rect))
+		var family := slot_model.slot_family(slot)
+		var color := slot_model.slot_family_color(family)
+		var selected := slot_id == slot_model.slot_selected_id
+		var hovered := slot_id == slot_model.slot_hovered_id
+		var editable := bool(row.get("editable", false))
+		if not editable:
+			color = VisualStyle.SOFT
+		elif selected:
+			color = VisualStyle.TEAL if slot_valid or not slot_model.slot_pending_rect.has_area() else VisualStyle.HOT
+		var occupied := bool(row.get("occupied", false))
+		var has_warnings := bool(row.get("has_warnings", false))
+		if has_warnings and not selected:
+			color = VisualStyle.HOT
+		var fill_alpha := 0.08 if not editable else (0.19 if occupied else 0.10)
+		if selected:
+			fill_alpha = 0.30
+		canvas.draw_rect(rect, Color(color.r, color.g, color.b, fill_alpha), true)
+		canvas.draw_rect(rect, Color(color.r, color.g, color.b, 0.96), false, 3.0 if selected else 1.5)
+		var center := rect.get_center()
+		canvas.draw_line(center - Vector2(5.0, 0.0), center + Vector2(5.0, 0.0), color, 1.0)
+		canvas.draw_line(center - Vector2(0.0, 5.0), center + Vector2(0.0, 5.0), color, 1.0)
+		if occupied:
+			canvas.draw_circle(center, 3.0, color)
+		if not selected and not hovered:
+			continue
+		var label_width := maxf(112.0, minf(200.0, maxf(rect.size.x, 160.0)))
+		var primary_lines := _wrap_slot_label(str(row.get("primary_label", "")), font, 8, label_width - 6.0)
+		var label_lines: Array[String] = []
+		label_lines.append_array(primary_lines)
+		label_lines.append_array(_wrap_slot_label(slot_id, font, 7, label_width - 6.0))
+		var label_line_height := 9.0
+		var label_height := maxf(11.0, float(label_lines.size()) * label_line_height + 3.0)
+		var label_y := rect.position.y - label_height
+		if label_y < 1.0:
+			label_y = minf(VisualStyle.ENVIRONMENT_BOARD_SIZE.y - label_height - 1.0, rect.end.y + 1.0)
+		var label_rect := Rect2(
+			Vector2(clampf(rect.position.x, 0.0, canvas.room_board_size.x - label_width), label_y),
+			Vector2(label_width, label_height)
+		)
+		canvas.draw_rect(label_rect, Color(VisualStyle.DARK.r, VisualStyle.DARK.g, VisualStyle.DARK.b, 0.88), true)
+		for line_index in range(label_lines.size()):
+			var line_color := color if line_index < primary_lines.size() else VisualStyle.SOFT
+			var line_font_size := 8 if line_index < primary_lines.size() else 7
+			canvas.draw_string(
+				font,
+				label_rect.position + Vector2(3.0, 9.0 + float(line_index) * label_line_height),
+				label_lines[line_index],
+				HORIZONTAL_ALIGNMENT_LEFT,
+				label_rect.size.x - 6.0,
+				line_font_size,
+				line_color
+			)
+
+
+func _wrap_slot_label(text: String, font: Font, font_size: int, max_width: float) -> Array[String]:
+	var lines: Array[String] = []
+	var remaining := text
+	var safe_width := maxf(8.0, max_width)
+	while not remaining.is_empty():
+		if font == null or canvas._draw_text_width(remaining, font, font_size) <= safe_width:
+			lines.append(remaining)
+			break
+		var fit_chars := 0
+		for length in range(1, remaining.length() + 1):
+			if canvas._draw_text_width(remaining.left(length), font, font_size) > safe_width:
+				break
+			fit_chars = length
+		fit_chars = maxi(1, fit_chars)
+		var break_chars := fit_chars
+		for index in range(fit_chars - 1, 0, -1):
+			if "._:-/".contains(remaining.substr(index, 1)):
+				break_chars = index + 1
+				break
+		lines.append(remaining.left(break_chars))
+		remaining = remaining.substr(break_chars)
+	return lines

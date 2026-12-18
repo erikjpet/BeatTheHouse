@@ -30,9 +30,8 @@ Procedural tracks were rendered from the active music engine in
 slot-feature masters use the same feature-stem generator and profiles used by
 the live bonus modes.
 
-The two Jazz Club delivery fixtures in `data/audio/music_manifest.json` are not
-included because the manifest explicitly marks them as non-production music.
-Track 10 is the active procedural Jazz Club music instead.
+Track 10 uses the active procedural Jazz Club music. The playlist excludes
+the two [archived delivery examples](../../docs/design/audio_engineer_delivery_contract.md#folder-handoff).
 
 The game can change layer gains, tension, effects, and tempo in response to
 heat, debt, wins, surveillance, and room state. These WAVs are stable playlist

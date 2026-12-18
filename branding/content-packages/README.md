@@ -15,7 +15,9 @@ by the team. Godot skips `branding/` during import and game exports exclude it.
 
 1. Extract the handoff into a new folder here with a lowercase, hyphenated ID,
    such as `c02-night-bus`. Keep the channel folders and filenames used by the
-   copy. Commit the individual files and leave the intake ZIP outside Git.
+   copy. When channels use the same cut, render one master and copy it to each
+   delivery path. Match byte counts and SHA-256 before reusing a cut. Keep
+   distinct edits such as the C00 X teaser. Leave the intake ZIP outside Git.
 2. Add `PACKAGE.md` with the package title, posting copy locations, and review
    status. For media you expect to re-render, include the recipe, the exact game
    commit or build, capture settings, tool versions, and the required inputs.

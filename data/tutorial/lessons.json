@@ -6,10 +6,10 @@
     "dialogue_id": "tutorial_pal_guidance",
     "dialogue_node": "apartment_intro",
     "trigger": {"screen": "ENVIRONMENT", "environment_archetype": "apartment", "state_predicates": [{"path": "run.challenge_id", "op": "equals", "value": "tutorial_first_card"}]},
-    "anchor": {"kind": "interactable_object", "id": "item:xray_glasses"},
-    "copy": "Pick up the highlighted X-ray Glasses.",
-    "completion": {"type": "anchored_action", "action_id": "item:xray_glasses"},
-    "gating": {"allowed_action_ids": ["ui:any", "item:xray_glasses"]}
+    "anchor": {"kind": "interactable_object", "id": "item:crystal_ball"},
+    "copy": "Pick up the highlighted Crystal Ball.",
+    "completion": {"type": "anchored_action", "action_id": "item:crystal_ball"},
+    "gating": {"allowed_action_ids": ["ui:any", "item:crystal_ball"]}
   },
   {
     "id": "tutorial_inventory_xray",
@@ -19,9 +19,38 @@
     "dialogue_node": "inventory_check",
     "trigger": {"depends_on": ["tutorial_apartment_xray"], "screen": "ENVIRONMENT", "environment_archetype": "apartment", "state_predicates": [{"path": "run.inventory_count", "op": "gte", "value": 1}]},
     "anchor": {"kind": "hud_element", "id": "inventory"},
-    "copy": "Open Inventory and inspect the X-ray Glasses.",
+    "copy": "Open Inventory and inspect the Crystal Ball.",
     "completion": {"type": "anchored_action", "action_id": "inventory"},
     "gating": {"allowed_action_ids": ["inventory"]}
+  },
+  {
+    "id": "tutorial_crystal_ball_intro",
+    "scope": "tutorial_run",
+    "delivery": "dialogue",
+    "dialogue_id": "tutorial_pal_guidance",
+    "dialogue_node": "crystal_ball_intro",
+    "trigger": {
+      "depends_on": [
+        "tutorial_inventory_xray"
+      ],
+      "screen": "ENVIRONMENT",
+      "environment_archetype": "apartment",
+      "state_predicates": []
+    },
+    "anchor": {
+      "kind": "hud_element",
+      "id": "crystal_ball"
+    },
+    "copy": "Tap the Crystal Ball up top to see your list.",
+    "completion": {
+      "type": "anchored_action",
+      "action_id": "crystal_ball"
+    },
+    "gating": {
+      "allowed_action_ids": [
+        "crystal_ball"
+      ]
+    }
   },
   {
     "id": "tutorial_open_map_corner",
@@ -29,7 +58,7 @@
     "delivery": "dialogue",
     "dialogue_id": "tutorial_pal_guidance",
     "dialogue_node": "map_corner",
-    "trigger": {"depends_on": ["tutorial_inventory_xray"], "screen": "ENVIRONMENT", "environment_archetype": "apartment", "state_predicates": []},
+    "trigger": {"depends_on": ["tutorial_crystal_ball_intro"], "screen": "ENVIRONMENT", "environment_archetype": "apartment", "state_predicates": []},
     "anchor": {"kind": "interactable_object", "id": "travel:leave"},
     "copy": "Pal points to the travel map.",
     "completion": {"type": "anchored_action", "action_id": "map"},
@@ -384,7 +413,7 @@
     "dialogue_node": "blackjack_lookaway",
     "trigger": {"depends_on": ["tutorial_blackjack_heat_precheck"], "screen": "GAME", "environment_archetype": "small_underground_casino", "game_id": "blackjack", "state_predicates": [{"path": "game.hands_played", "op": "gte", "value": 1}, {"path": "game.hand_active", "op": "equals", "value": true}]},
     "anchor": {"kind": "surface_action", "id": "blackjack_distraction:drink_pass"},
-    "copy": "Trigger the existing table distraction to open a lookaway.",
+    "copy": "Use a distraction to draw the dealer's light away from the face-down card.",
     "completion": {"type": "anchored_action", "action_id": "blackjack_distraction"},
     "gating": {"allowed_action_ids": ["blackjack_distraction"]}
   },
@@ -397,8 +426,8 @@
     "resume_on_surface": true,
     "trigger": {"depends_on": ["tutorial_blackjack_lookaway"], "screen": "GAME", "environment_archetype": "small_underground_casino", "game_id": "blackjack", "state_predicates": [{"path": "game.hands_played", "op": "gte", "value": 1}, {"path": "game.hand_active", "op": "equals", "value": true}, {"path": "game.lookaway_started", "op": "equals", "value": true}]},
     "anchor": {"kind": "surface_action", "id": "blackjack_peek"},
-    "copy": "Create a lookaway, then Peek. If the hand ends first, Deal again.",
-    "completion": {"type": "anchored_action", "action_id": "blackjack_peek"},
+    "copy": "Hold Peek. Release when the eye beside the card closes. Drag off to cancel. If the hand ends, deal again.",
+    "completion": {"type": "state_predicate", "state_predicates": [{"path": "game.peek_used", "op": "equals", "value": true}]},
     "gating": {"allowed_action_ids": ["blackjack_peek", "blackjack_deal", "blackjack_distraction"]}
   },
   {

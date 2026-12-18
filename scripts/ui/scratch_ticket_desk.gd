@@ -977,7 +977,7 @@ func _vendor_display(run: RunState) -> void:
 			var ticket: Dictionary=pool[id]
 			var def:=_definition(ticket.type_id)
 			if def.is_empty() or not player_owned and Trade.condition(ticket)!="Untouched":continue
-			var value:=Trade.Market.print_price(run,ticket,Trade.Market.current_quote(run,def),Trade.Market.elapsed_minutes(run))
+			var value := Trade.Market.current_print_price(run, ticket, def)
 			var side:="Vince" if player_owned else "Ask"
 			var row:={"id":id,"name":ticket.get("display_name",def.get("display_name","Ticket")),"type_id":ticket.type_id,"label":Trade.label(ticket),"side":side,"price":Trade.offer(run,ticket,def,side),"owned":player_owned,"foil":ticket.get("foil",false),"value":value,"detail":"%s   ·   Current print value $%d" % [ticket.get("collection","Roadside Lottery"),value]}
 			row.merge({"edition":Trade.Edition.of(ticket),"serial":ticket.get("serial",0),
@@ -1037,6 +1037,8 @@ func _vendor_display(run: RunState) -> void:
 		if updated.is_empty() or updated.side != inspection.item.side: step_back()
 		else: inspection.update_item(updated,away)
 	_sync_price_screen()
+	if host.crystal_ball_service != null and host.crystal_ball_service.current().get("objective") in ["sealed_scratch", "scratch_chase"]:
+		host._request_crystal_ball_refresh()
 
 
 func _box_attributes(row: Dictionary, box: Dictionary) -> void:
@@ -1121,7 +1123,7 @@ func _quote(id: String,side: String,base: bool=false) -> int:
 		var listed := Stock.Cargo.bid(run,box,Collection.Series.catalog(),resolver)
 		return listed if base else Trade.Terms.price(run,id,side,desk.period,listed)
 	if side=="Box":
-		var listed:=Stock.box_price(run,id,Collection.Series.catalog(),resolver)
+		var listed := Stock.box_price(run, id, resolver)
 		return listed if base else Trade.Terms.price(run,id,side,int(Trade.set_for(run).period),listed)
 	var pool: Dictionary=run.narrative_flags.get(Trade.BINDER,{}) if side=="Ask" else Trade.owned(run)
 	var ticket: Dictionary=pool.get(id,{})
@@ -1157,7 +1159,7 @@ func _reference(id: String, side: String, minute: int) -> int:
 		var box: Dictionary = run.narrative_flags.get(Stock.Cargo.CARGO,{}).get(id,{})
 		return 0 if box.is_empty() else Stock.Cargo.bid(run,box,Collection.Series.catalog(),resolver,minute)
 	if side == "Box":
-		return Stock.box_price(run, id, Collection.Series.catalog(), resolver, minute)
+		return Stock.box_price(run, id, resolver, minute)
 	var catalog: Dictionary = run.narrative_flags.get(Trade.Market.PRINTS, {})
 	var ticket: Dictionary = catalog.get(id, {})
 	if ticket.is_empty():
@@ -1446,7 +1448,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		var price := int(choice.get_slice("/",3))
 		var result: String
 		match side:
-			"Box": result = Stock.buy_box(run,c.id,price,period,Collection.Series.catalog(),resolver)
+			"Box": result = Stock.buy_box(run, c.id, price, period, resolver)
 			"Cargo": result = Stock.Cargo.sell(run,c.id,price,period,Collection.Series.catalog(),resolver)
 			_: result = Trade.transact(run,c.id,side,price,period,Collection.Series.catalog())
 		_finish_trade(run,c,result)
@@ -1467,7 +1469,7 @@ func resolve_haggle(entry: Dictionary, choice: String) -> void:
 		if accepting:
 			var message: String
 			match c.side:
-				"Box": message = Stock.buy_box(run,c.id,deal.price,live.period,Collection.Series.catalog(),resolver)
+				"Box": message = Stock.buy_box(run, c.id, deal.price, live.period, resolver)
 				"Cargo": message = Stock.Cargo.sell(run,c.id,deal.price,live.period,Collection.Series.catalog(),resolver)
 				_: message = Trade.transact(run,c.id,c.side,deal.price,live.period,Collection.Series.catalog())
 			_finish_trade(run,c,message)

@@ -116,7 +116,7 @@ static func validate_handler_inputs(handler_id: String, inputs: Dictionary, loca
 	var allowed_inputs := _array(contract.get("inputs", []))
 	allowed_inputs.append_array(_array(contract.get("optional_inputs", [])))
 	if projection: allowed_inputs.append("value_from_payload")
-	_append_unknown_keys("scenario handler %s inputs" % handler_id, inputs, allowed_inputs, errors)
+	JsonCoerceScript.append_unknown_keys("scenario handler %s inputs" % handler_id, inputs, allowed_inputs, errors)
 	if projection and handler_id != "set_local": errors.append("value_from_payload is allowed only for set_local.")
 	if handler_id == "set_local":
 		if inputs.has("value") == projection: errors.append("set_local requires exactly one of value or value_from_payload.")
@@ -202,7 +202,7 @@ static func validate_operation(family: String, operation: Dictionary) -> Array:
 		return ["operation family is unregistered: %s." % family]
 	var allowed_ops: Array = OP_FAMILIES.get(family, [])
 	var op_id := str(operation.get("op", "")).strip_edges()
-	_append_unknown_keys(family, operation, _allowed_operation_keys(family, op_id), errors)
+	JsonCoerceScript.append_unknown_keys(family, operation, _allowed_operation_keys(family, op_id), errors)
 	if str(operation.get("family", "")).strip_edges() != family:
 		errors.append("%s operation requires an exact matching family field." % family)
 	if not allowed_ops.has(op_id):
@@ -254,7 +254,7 @@ static func structural_receipt_key(boundary_id: String, family: String, authored
 
 
 static func operation_fingerprint(operation: Dictionary) -> String:
-	return JSON.stringify(_canonical_variant(operation)).sha256_text()
+	return JSON.stringify(canonical_variant(operation)).sha256_text()
 
 
 static func validate_bounded_variant(label: String, value: Variant) -> Array:
@@ -837,7 +837,7 @@ static func _collection_key(family: String) -> String:
 
 
 static func _validate_scene_payload(payload: Dictionary, errors: Array) -> void:
-	_append_unknown_keys("scene object payload", payload, ["label", "role", "icon_key", "anchor_id", "zone_id", "bounds", "visible", "enabled", "state", "appearance", "description", "description_variants", "slot_family", "placement_class"], errors)
+	JsonCoerceScript.append_unknown_keys("scene object payload", payload, ["label", "role", "icon_key", "anchor_id", "zone_id", "bounds", "visible", "enabled", "state", "appearance", "description", "description_variants", "slot_family", "placement_class"], errors)
 	if str(payload.get("label", "")).strip_edges().is_empty() or str(payload.get("role", "")).strip_edges().is_empty():
 		errors.append("scene object requires label and semantic role.")
 	if str(payload.get("anchor_id", "")).strip_edges().is_empty() and str(payload.get("zone_id", "")).strip_edges().is_empty():
@@ -849,14 +849,14 @@ static func _validate_scene_payload(payload: Dictionary, errors: Array) -> void:
 	if payload.has("placement_class") and str(payload.get("placement_class", "")).strip_edges() not in AUTHORED_SCENE_PLACEMENT_CLASSES:
 		errors.append("scene object placement_class is not supported when authored.")
 	var bounds := _dict(payload.get("bounds", {}))
-	_append_unknown_keys("scene object bounds", bounds, ["w", "h"], errors)
+	JsonCoerceScript.append_unknown_keys("scene object bounds", bounds, ["w", "h"], errors)
 	if bounds.is_empty() or not _finite_number(bounds.get("w")) or not _finite_number(bounds.get("h")) or float(bounds.get("w", 0.0)) <= 0.0 or float(bounds.get("h", 0.0)) <= 0.0:
 		errors.append("scene object requires positive semantic bounds.")
 	_validate_description_authoring("scene object", payload, errors)
 
 
 static func _validate_interaction_payload(payload: Dictionary, errors: Array) -> void:
-	_append_unknown_keys("interaction payload", payload, ["owner_namespace", "stable_object_id", "presentation_object_id", "source_kind", "source_field", "source_record_id", "label", "state_label", "prompt", "enabled", "disabled_reason", "available_actions", "input_actions", "non_color_state", "focus_order", "hit_bounds", "normalized_hit_rect", "min_target_size", "safe_exit", "alternate_exit", "presentation_mode", "mode", "target_owner_namespace", "target_stable_object_id", "source_id", "operation_receipt_key", "operation_boundary_id", "operation_fingerprint"], errors)
+	JsonCoerceScript.append_unknown_keys("interaction payload", payload, ["owner_namespace", "stable_object_id", "presentation_object_id", "source_kind", "source_field", "source_record_id", "label", "state_label", "prompt", "enabled", "disabled_reason", "available_actions", "input_actions", "non_color_state", "focus_order", "hit_bounds", "normalized_hit_rect", "min_target_size", "safe_exit", "alternate_exit", "presentation_mode", "mode", "target_owner_namespace", "target_stable_object_id", "source_id", "operation_receipt_key", "operation_boundary_id", "operation_fingerprint"], errors)
 	if payload.has("presentation_mode"):
 		var presentation_mode := str(payload.get("presentation_mode", ""))
 		# Preserve legacy proofs when the optional extension is absent.
@@ -886,7 +886,7 @@ static func _validate_interaction_payload(payload: Dictionary, errors: Array) ->
 			errors.append("interaction action must be a dictionary.")
 			continue
 		var action := _dict(action_value)
-		_append_unknown_keys("interaction action", action, ["id", "label", "input_action", "non_color_state", "cost", "handler", "inputs", "requires_objective_steps", "requires_local"], errors)
+		JsonCoerceScript.append_unknown_keys("interaction action", action, ["id", "label", "input_action", "non_color_state", "cost", "handler", "inputs", "requires_objective_steps", "requires_local"], errors)
 		var action_id := str(action.get("id", "")).strip_edges()
 		if not _valid_id(action_id) or action_ids.has(action_id) or str(action.get("label", "")).strip_edges().is_empty() or not _valid_id(str(action.get("input_action", ""))) or str(action.get("non_color_state", "")).strip_edges().is_empty():
 			errors.append("interaction action requires unique id, label, input_action, and non_color_state.")
@@ -903,18 +903,18 @@ static func _validate_interaction_payload(payload: Dictionary, errors: Array) ->
 			var required_inputs := _array(_dict(REGISTERED_HANDLERS.get(handler_id, {})).get("inputs", []))
 			var allowed_inputs := required_inputs.duplicate()
 			allowed_inputs.append_array(_array(_dict(REGISTERED_HANDLERS.get(handler_id, {})).get("optional_inputs", [])))
-			_append_unknown_keys("interaction action handler inputs", inputs, allowed_inputs, errors)
+			JsonCoerceScript.append_unknown_keys("interaction action handler inputs", inputs, allowed_inputs, errors)
 			for input_value in required_inputs:
 				if not inputs.has(str(input_value)):
 					errors.append("interaction action handler %s requires input %s." % [handler_id, str(input_value)])
 		for requirement_value in _array(action.get("requires_objective_steps", [])):
 			var requirement := _dict(requirement_value)
-			_append_unknown_keys("interaction objective precondition", requirement, ["objective_id", "step_id"], errors)
+			JsonCoerceScript.append_unknown_keys("interaction objective precondition", requirement, ["objective_id", "step_id"], errors)
 			if not _valid_id(str(requirement.get("objective_id", ""))) or not _valid_id(str(requirement.get("step_id", ""))):
 				errors.append("interaction objective precondition requires objective_id and step_id.")
 		for requirement_value in _array(action.get("requires_local", [])):
 			var requirement := _dict(requirement_value)
-			_append_unknown_keys("interaction local precondition", requirement, ["key", "equals"], errors)
+			JsonCoerceScript.append_unknown_keys("interaction local precondition", requirement, ["key", "equals"], errors)
 			if not _valid_id(str(requirement.get("key", ""))) or not requirement.has("equals"):
 				errors.append("interaction local precondition requires key and equals.")
 		if action.has("requires_objective_steps") and typeof(action.get("requires_objective_steps")) != TYPE_ARRAY:
@@ -931,12 +931,12 @@ static func _validate_interaction_payload(payload: Dictionary, errors: Array) ->
 	if not _finite_number(payload.get("focus_order")) or float(payload.get("focus_order", -1.0)) != floorf(float(payload.get("focus_order", -1.0))) or int(payload.get("focus_order", -1)) < 0:
 		errors.append("interaction requires non-negative focus_order.")
 	var hit_bounds := _dict(payload.get("hit_bounds", {}))
-	_append_unknown_keys("interaction hit_bounds", hit_bounds, ["w", "h"], errors)
+	JsonCoerceScript.append_unknown_keys("interaction hit_bounds", hit_bounds, ["w", "h"], errors)
 	if not _finite_number(hit_bounds.get("w")) or not _finite_number(hit_bounds.get("h")) or not _finite_number(payload.get("min_target_size")) or float(hit_bounds.get("w", 0.0)) < MIN_TARGET_SIZE or float(hit_bounds.get("h", 0.0)) < MIN_TARGET_SIZE or float(payload.get("min_target_size", 0.0)) < MIN_TARGET_SIZE:
 		errors.append("interaction hit bounds/min_target_size are below the accessible minimum.")
 	if payload.has("normalized_hit_rect"):
 		var normalized_rect := _dict(payload.get("normalized_hit_rect", {}))
-		_append_unknown_keys("interaction normalized_hit_rect", normalized_rect, ["x", "y", "w", "h"], errors)
+		JsonCoerceScript.append_unknown_keys("interaction normalized_hit_rect", normalized_rect, ["x", "y", "w", "h"], errors)
 		for rect_key in ["x", "y", "w", "h"]:
 			if not _finite_number(normalized_rect.get(rect_key)): errors.append("interaction normalized_hit_rect must contain finite coordinates.")
 	if not payload.has("safe_exit") or typeof(payload.get("safe_exit")) != TYPE_BOOL:
@@ -948,7 +948,7 @@ static func _validate_interaction_payload(payload: Dictionary, errors: Array) ->
 
 
 static func _validate_actor_payload(payload: Dictionary, errors: Array) -> void:
-	_append_unknown_keys("actor payload", payload, ["label", "actor_id", "anchor_id", "zone_id", "behavior", "route_id", "pose", "description", "description_variants"], errors)
+	JsonCoerceScript.append_unknown_keys("actor payload", payload, ["label", "actor_id", "anchor_id", "zone_id", "behavior", "route_id", "pose", "description", "description_variants"], errors)
 	if str(payload.get("label", "")).strip_edges().is_empty() or str(payload.get("actor_id", "")).strip_edges().is_empty():
 		errors.append("actor requires label and actor_id.")
 	if str(payload.get("anchor_id", "")).strip_edges().is_empty() and str(payload.get("zone_id", "")).strip_edges().is_empty():
@@ -977,7 +977,7 @@ static func _validate_description_authoring(label: String, payload: Dictionary, 
 
 
 static func _validate_service_game_payload(payload: Dictionary, errors: Array) -> void:
-	_append_unknown_keys("service/game payload", payload, ["id", "label", "enabled", "disabled_reason", "modifier"], errors)
+	JsonCoerceScript.append_unknown_keys("service/game payload", payload, ["id", "label", "enabled", "disabled_reason", "modifier"], errors)
 	if not _valid_id(str(payload.get("id", ""))) or str(payload.get("label", "")).strip_edges().is_empty():
 		errors.append("service/game payload requires id and label.")
 
@@ -1121,12 +1121,6 @@ static func _validate_interaction_record(record: Dictionary, errors: Array, over
 			}, errors)
 	elif mode == "retarget" and str(record.get("source_id", "")).strip_edges().is_empty():
 		errors.append("interaction retarget requires source_id.")
-
-
-static func _append_unknown_keys(label: String, value: Dictionary, allowed: Array, errors: Array) -> void:
-	for key_value in value.keys():
-		if not allowed.has(str(key_value)):
-			errors.append("%s contains unknown key: %s." % [label, str(key_value)])
 
 
 static func _value_matches_local_type(value: Variant, type_id: String, field: Dictionary) -> bool:
@@ -1291,7 +1285,7 @@ static func _strict_id_array(value: Variant) -> Array:
 	return result
 
 
-static func _canonical_variant(value: Variant) -> Variant:
+static func canonical_variant(value: Variant) -> Variant:
 	return _canonical_variant_inner(value, 0, [])
 
 

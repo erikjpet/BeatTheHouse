@@ -1,7 +1,15 @@
 extends SceneTree
 
 const MAIN := preload("res://scenes/main.tscn")
+const BarArt := preload("res://scripts/ui/bar_interior_art.gd")
 const PoolArt := preload("res://scripts/ui/bar_pool_table_art.gd")
+
+
+class NextWebHost extends FoundationMain:
+	var page_path := ""
+
+	func _play_page_path() -> String:
+		return page_path
 
 
 func _initialize() -> void:
@@ -17,15 +25,21 @@ func _run() -> void:
 	await process_frame
 	var diagnostics_blocked: bool = app.perf_telemetry_overlay == null
 	var menu_passed := await _check_live_bar_menu(app)
+	if app.main_menu_background != null:
+		app.main_menu_background.reset_room_focus()
 	# Disable periodic saves during startup.
 	app.continuous_environment_clock_enabled = false
 	app.profile_inventory.tutorial_completed = true
 	app.seed_input.text = "CORE-BOOT"
+	if diagnostics_requested:
+		app.selected_home_type_id = "house"
 	_click_fixture(app.new_run_button)
+	var start_inspected: bool = app.main_menu_background._object_card.is_visible_in_tree() and not app._pending_player_start.is_valid()
+	_click_fixture(app.main_menu_background._object_card.action_button)
 	var queued: bool = app.run_state == null and app._pending_player_start.is_valid()
 	await _wait_for_room(app)
 	var run: RunState = app.run_state
-	var passed: bool = queued and run != null and not run.is_terminal() and run.seed_text == "CORE-BOOT" \
+	var passed: bool = start_inspected and queued and run != null and not run.is_terminal() and run.seed_text == "CORE-BOOT" \
 		and not run.current_world_node_id().is_empty() and run.room_presentation_revision() != 0 \
 		and app.environment_canvas != null and app.environment_canvas.is_visible_in_tree()
 	if not passed:
@@ -36,6 +50,7 @@ func _run() -> void:
 		var rng_state := run.rng_state
 		if app.return_to_main_menu():
 			_click_fixture(app.new_run_button)
+			_click_fixture(app.main_menu_background._object_card.action_button)
 			await _wait_for_room(app)
 			var resumed: RunState = app.run_state
 			passed = resumed != null and resumed != run and resumed.seed_text == run.seed_text \
@@ -46,11 +61,15 @@ func _run() -> void:
 			passed = false
 		if not passed:
 			push_error("Continue failed to restore the newly saved room and its accounting.")
+	if passed and diagnostics_requested:
+		passed = await _check_distribution_access(app)
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
 	await process_frame
 	if diagnostics_requested:
+		var next_practice_passed := await _check_next_practice()
+		passed = passed and next_practice_passed
 		OS.unset_environment("BTH_DISTRIBUTION_BUILD")
 		var qa_app := MAIN.instantiate()
 		root.add_child(qa_app)
@@ -63,12 +82,180 @@ func _run() -> void:
 	quit(0 if passed and menu_passed else 1)
 
 
+func _check_next_practice() -> bool:
+	var original := BuildIdentity.manifest()
+	var commit := "0123456789".repeat(4)
+	BuildIdentity._manifest_cache = _test_build_manifest("web", commit, "0.6.2-dev+" + commit.left(12))
+	var scene := MAIN.instantiate()
+	scene.set_script(NextWebHost)
+	var app := scene as NextWebHost
+	app.page_path = "/p/beat-the-house/play/archive/v0.6.2/index.html"
+	var archive_gated := not app.show_game_library_launcher
+	app.page_path = BuildIdentity.NEXT_WEB_PATH + "f".repeat(40) + "/"
+	var mismatched_source_gated := not app.show_game_library_launcher
+	app.page_path = BuildIdentity.NEXT_WEB_PATH + commit + "/index.html"
+	root.add_child(app)
+	await process_frame
+	var launched := false
+	if app.game_library_button != null and app.environment_library_button != null:
+		_click_fixture(app.environment_library_button)
+		_click_fixture(app.main_menu_background._object_card.action_button)
+		var environments_open := app.environment_test_menu != null and app.environment_test_menu.is_visible_in_tree()
+		app.close_environment_test_menu()
+		await process_frame
+		_click_fixture(app.game_library_button)
+		_click_fixture(app.main_menu_background._object_card.action_button)
+		launched = environments_open and app.game_test_menu != null and app.game_test_menu.is_visible_in_tree()
+		app.close_game_test_menu()
+	app.queue_free()
+	await process_frame
+	BuildIdentity._manifest_cache = original
+	if not (archive_gated and mismatched_source_gated and launched):
+		push_error("NEXT must expose both practice fixtures only at the matching Web build path.")
+		return false
+	return true
+
+
+func _check_distribution_access(app: Node) -> bool:
+	var settings := UserSettings.new()
+	settings.from_dict({"developer_placement_mode": true, "developer_slot_placement_mode": true,
+		"crystal_ball_debug": true, "alternate_item_icons": true})
+	if settings.developer_placement_mode or settings.developer_slot_placement_mode or settings.crystal_ball_debug \
+			or not settings.alternate_item_icons:
+		push_error("Player settings must ignore old developer flags and retain the icon preference.")
+		return false
+	app.open_settings_menu()
+	var menu: SettingsMenu = app.settings_menu
+	if app.game_library_button != null or app.environment_library_button != null or menu.game_library != null \
+			or menu.environment_library != null or menu.add_booster_box != null or menu.crystal_ball_debug != null \
+			or menu.developer_placement_mode != null or menu.developer_slot_placement_mode != null:
+		push_error("Developer controls were available in the player build.")
+		return false
+	if not await _check_distribution_support(app, menu):
+		return false
+	var collection: MetaCollectionService = app.meta_collection_service
+	var before := collection.snapshot()
+	app._on_settings_booster_box_requested("roadside")
+	if collection.grant_developer_booster("roadside").ok or collection.snapshot() != before:
+		push_error("A developer booster request changed the player collection.")
+		return false
+	app.close_settings_menu()
+	var shortcut := InputEventKey.new()
+	shortcut.keycode = KEY_F1
+	shortcut.pressed = true
+	app.environment_canvas._unhandled_key_input(shortcut)
+	app.open_environment_test_menu()
+	app.open_game_test_menu()
+	if app.environment_canvas.developer_slot_placement_mode or app.environment_test_menu != null \
+			or app._crt_practice_active() or app._crt_entry_wait_run != null:
+		push_error("A developer shortcut opened in the player build.")
+		return false
+	var bankroll: int = app.run_state.bankroll
+	if not app.open_practice_console():
+		push_error("The Home TV could not open practice in the player build.")
+		return false
+	var deadline := Time.get_ticks_msec() + 20000
+	while app._crt_entry_wait_run != null and Time.get_ticks_msec() < deadline:
+		await process_frame
+	if not app.start_game_test_session("slot").ok:
+		push_error("The Home TV could not start a practice game.")
+		return false
+	app.back_to_environment()
+	app.close_game_test_menu()
+	if app._crt_practice_active() or app.run_state == null or app.run_state.bankroll != bankroll:
+		push_error("Leaving practice failed to restore the saved run's bankroll.")
+		return false
+	var legacy := ProfileInventory.new()
+	var items := [{"id": "profile_poker_chip", "display_name": "Chip", "description": "",
+		"icon_key": "poker_chip", "quantity": 3}]
+	legacy.from_dict({"items": items})
+	if legacy.to_dict().items != items:
+		push_error("Existing profile items changed during the save round trip.")
+		return false
+	if not app.return_to_main_menu():
+		return false
+	app.open_inventory_page()
+	if not app._is_meta_session() or not app.meta_item_interaction_screen.visible or collection.snapshot() != before:
+		push_error("Lobby Inventory should open Home storage without altering the collection.")
+		return false
+	return true
+
+
+func _check_distribution_support(app: Node, menu: SettingsMenu) -> bool:
+	var original := BuildIdentity.manifest()
+	var commit := "0123456789".repeat(4)
+	BuildIdentity._manifest_cache = _test_build_manifest("windows", commit, BuildIdentity.release_version())
+	var display := BuildIdentity.display_version()
+	var report: Dictionary = JSON.parse_string(app.support_diagnostics_text())
+	BuildIdentity._manifest_cache = original
+	if not display.contains(commit.left(12)) or report.build.source_commit != commit \
+			or report.build.version != BuildIdentity.release_version():
+		push_error("Distribution diagnostics lost the release version or source revision.")
+		return false
+	menu.licenses.button_pressed = true
+	await process_frame
+	if not menu.notices.is_visible_in_tree() or menu.notices.editable or menu.notices.text.is_empty() \
+			or not FileAccess.file_exists(SupportDiagnostics.FONT_LICENSE):
+		push_error("Support could not open the bundled license notices.")
+		return false
+	menu.licenses.button_pressed = false
+	return true
+
+
+func _test_build_manifest(platform: String, commit: String, version: String) -> Dictionary:
+	var digest := "a".repeat(64)
+	return {
+		"schema": "beat_the_house.build_manifest/v1", "build_version": version,
+		"source_commit": commit, "source_tree": "f".repeat(40), "platform": platform,
+		"dirty_state_digest": digest, "engine_sha256": digest,
+		"export_presets_sha256": digest, "native_library_sha256": digest,
+	}
+
+
 func _check_live_bar_menu(app: Node) -> bool:
 	var menu_room = app.main_menu_background
 	if menu_room == null or menu_room.room.atlas == null:
 		push_error("The main menu did not stage the Bar illustration.")
 		return false
+	var bar_transform: Transform2D = menu_room.room.get_global_transform_with_canvas()
+	var bottle := BarArt.ART_ORIGIN + Vector2(168, 158)
+	_move_mouse(bar_transform * (bottle - Vector2(30, 0)))
+	await process_frame
+	_move_mouse(bar_transform * (bottle + Vector2(30, 0)))
+	await process_frame
+	if is_zero_approx(menu_room.room.bottle_speeds[1]):
+		push_error("The menu pointer did not brush the Bar's bottles.")
+		return false
+
+	for fixture: Button in menu_room.navigation.get_children():
+		_move_mouse(fixture.get_global_transform() * (fixture.size * 0.5))
+		if root.gui_get_hovered_control() != fixture:
+			push_error("The fixture %s was unreachable from the title room." % fixture.name)
+			return false
+	var room_frame: Transform2D = menu_room.stage.get_global_transform()
+	for edge: float in [2.0, menu_room.size.x - 2.0]:
+		_move_mouse(Vector2(edge, menu_room.size.y * 0.9))
+		await process_frame
+		await process_frame
+		if menu_room.stage.get_global_transform() != room_frame:
+			push_error("Holding the pointer at a screen edge moved the title room.")
+			return false
 	_click_fixture(app.run_config_button)
+	if app.run_config_panel.is_visible_in_tree() or menu_room._focused_fixture != "setup" \
+			or not menu_room._object_card.is_visible_in_tree() \
+			or menu_room._object_card.accessibility_description.is_empty() \
+			or menu_room.stage.get_global_transform() != room_frame:
+		push_error("The fixture did not show its description and action in place.")
+		return false
+	if not app._route_topmost_modal_cancel() or not menu_room._focused_fixture.is_empty():
+		push_error("Cancel should clear the focused title room fixture.")
+		return false
+	_click_fixture(app.run_config_button)
+	_click_fixture(app.run_config_button)
+	if app.run_config_panel.is_visible_in_tree():
+		push_error("Clicking the fixture again opened setup without its action button.")
+		return false
+	_click_fixture(menu_room._object_card.action_button)
 	var opening_clock: float = menu_room.room.clock
 	for frame in range(12):
 		await process_frame
@@ -84,18 +271,21 @@ func _check_live_bar_menu(app: Node) -> bool:
 
 
 func _check_lobby_pool(app: Node, menu_room: Control) -> bool:
-	var pool_edge: Button = menu_room._edge_actions["pool"]
 	var pool_table: Button = menu_room._actions["pool"]
-	if not pool_edge.is_visible_in_tree() or pool_table.is_visible_in_tree():
-		push_error("The off-screen pool table did not have a side preview.")
+	menu_room.room.pool.rack()
+	var bar_transform: Transform2D = menu_room.room.get_global_transform_with_canvas()
+	var cue_in_room: Vector2 = BarArt.ART_ORIGIN + menu_room.room.pool_to_art(menu_room.room.pool.balls[0])
+	_move_mouse(bar_transform * (cue_in_room - Vector2(15, 0)))
+	_move_mouse(bar_transform * (cue_in_room + Vector2(15, 0)))
+	if not menu_room.room.pool.moving:
+		push_error("The menu pointer did not brush the cue ball in the room.")
 		return false
-	_click_fixture(pool_edge)
-	if menu_room._pan_tween != null and menu_room._pan_tween.is_running():
-		await menu_room._pan_tween.finished
-	if not pool_table.is_visible_in_tree() or pool_edge.is_visible_in_tree() or app.run_state != null:
-		push_error("The side preview did not reveal the table in the lobby.")
-		return false
+	menu_room.room.pool.rack()
 	_click_fixture(pool_table)
+	if menu_room.pool_practice_open() or menu_room._focused_fixture != "pool":
+		push_error("The initial pool table click should focus the felt in place.")
+		return false
+	_click_fixture(menu_room._object_card.action_button)
 	await create_timer(0.14).timeout
 	var view = menu_room._pool_view
 	if view == null or not view.is_visible_in_tree() or app.run_state != null:
@@ -104,13 +294,13 @@ func _check_lobby_pool(app: Node, menu_room: Control) -> bool:
 	var transform: Transform2D = view.fixture.get_global_transform()
 	var aim: Vector2 = view._cue_direction()
 	var cue: Vector2 = PoolArt.project(view.pool.balls[0])
+	var stick := cue - aim * 24.0
 	var shots: int = view.pool.shots
-	_push_mouse_button(transform * cue, true)
-	_push_mouse_button(transform * (cue - aim * 38.0), false)
+	_push_mouse_button(transform * stick, true)
+	_push_mouse_button(transform * (stick - aim * 38.0), false)
 	await process_frame
 	var struck: bool = view.pool.shots == shots + 1 and view.pool.moving
 	app._route_topmost_modal_cancel()
-	menu_room.return_to_entrance()
 	if not struck or view.is_visible_in_tree() or app.run_state != null:
 		push_error("Pool practice did not accept the cue stroke or return to the lobby.")
 		return false
@@ -119,11 +309,15 @@ func _check_lobby_pool(app: Node, menu_room: Control) -> bool:
 
 func _click_fixture(button: Button) -> void:
 	var point := button.get_global_transform() * (button.size * 0.5)
+	_move_mouse(point)
+	_push_mouse_button(point, true)
+	_push_mouse_button(point, false)
+
+
+func _move_mouse(point: Vector2) -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.position = point
 	root.push_input(motion, true)
-	_push_mouse_button(point, true)
-	_push_mouse_button(point, false)
 
 
 func _push_mouse_button(point: Vector2, pressed: bool) -> void:

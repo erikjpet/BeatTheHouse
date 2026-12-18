@@ -22,7 +22,6 @@ const HeatFeedbackVisualsScript := preload("res://scripts/ui/heat_feedback_visua
 const C_DARK := VisualStyleScript.DARK
 const C_DARK_2 := VisualStyleScript.DARK_2
 const C_PANEL := VisualStyleScript.DARK_3
-const C_PINK := VisualStyleScript.PINK
 const C_PINK_2 := VisualStyleScript.PINK_2
 const C_CYAN := VisualStyleScript.CYAN
 const C_TEAL := VisualStyleScript.TEAL
@@ -99,6 +98,7 @@ var perf_surface_animation_scheduler_elapsed_sec := 0.0
 var surface_animation_handoff_until_msec := 0
 var surface_render_elapsed_sec := 0.0
 var surface_simulation_clock_msec := 0.0
+var table_clock_sync_frame := -1
 var surface_presentation_clock_msec := 0.0
 var surface_clock_reset_pending := false
 const ScratchAudio := preload("res://scripts/ui/roadside_material_audio.gd")
@@ -218,7 +218,7 @@ func render_game_snapshot(snapshot: Dictionary) -> void:
 	state = view_data
 	var simulation_clock_default := 0.0 if surface_clock_reset_pending else surface_simulation_clock_msec
 	var presentation_clock_default := 0.0 if surface_clock_reset_pending else surface_presentation_clock_msec
-	surface_simulation_clock_msec = float(state.get("surface_time_msec", simulation_clock_default))
+	_sync_simulation_clock(simulation_clock_default)
 	surface_presentation_clock_msec = float(state.get("surface_presentation_time_msec", state.get("surface_time_msec", presentation_clock_default)))
 	surface_clock_reset_pending = false
 	reduce_motion = bool(state.get("reduce_motion", false))
@@ -243,7 +243,7 @@ func apply_surface_state_patch(patch: Dictionary) -> void:
 	surface_state_revision += 1
 	state = view_data
 	if patch.has("surface_time_msec"):
-		surface_simulation_clock_msec = float(state.get("surface_time_msec", surface_simulation_clock_msec))
+		_sync_simulation_clock(surface_simulation_clock_msec)
 	if patch.has("surface_presentation_time_msec"):
 		surface_presentation_clock_msec = float(state.get("surface_presentation_time_msec", surface_presentation_clock_msec))
 	if patch.has("reduce_motion"):
@@ -259,7 +259,6 @@ func apply_surface_state_patch(patch: Dictionary) -> void:
 	surface_render_state_dirty = true
 	if not defer_redraw:
 		_prepare_surface_render_state()
-	if not defer_redraw:
 		perf_patch_redraw_requests += 1
 		queue_redraw()
 
@@ -285,45 +284,35 @@ func set_small_screen_mode(enabled: bool) -> void:
 	queue_redraw()
 
 
-func current_view_snapshot() -> Dictionary:
-	perf_full_snapshot_calls += 1
+func current_solver_snapshot() -> Dictionary:
 	return {
 		"game_id": game_id,
-		"state": view_data.duplicate(true),
 		"selected_view_index": selected_view_index,
-		"uses_foundation_snapshot": uses_foundation_snapshot,
 		"surface_renderer": _surface_renderer(),
 		"surface_life": _surface_life(),
 		"surface_cast": _surface_cast(),
+		"surface_hit_actions": _hit_region_snapshots(),
+		"surface_hit_regions_current": hit_region_state_revision == surface_state_revision,
+		"outcome_message": str(state.get("outcome_message", state.get("result_message", ""))),
+		"outcome_bankroll_delta": int(state.get("outcome_bankroll_delta", state.get("bankroll_delta", 0))),
+		"outcome_suspicion_delta": int(state.get("outcome_suspicion_delta", state.get("suspicion_delta", 0))),
+	}
+
+
+func current_view_snapshot() -> Dictionary:
+	perf_full_snapshot_calls += 1
+	var snapshot := current_solver_snapshot()
+	snapshot.merge({
+		"state": view_data.duplicate(true),
+		"uses_foundation_snapshot": uses_foundation_snapshot,
 		"board_rect": _rect_snapshot(board_rect()),
 		"board_size": _vector_snapshot(_active_board_size()),
 		"board_aspect_ratio": _active_board_aspect_ratio(),
 		"preserves_aspect_ratio": true,
 		"small_screen_mode": small_screen_mode,
 		"minimum_touch_hit_size": SmallScreenPolicyScript.surface_hit_size(small_screen_mode, MIN_SURFACE_TOUCH_HIT_SIZE),
-		"surface_hit_actions": _hit_region_snapshots(),
-		"surface_hit_regions_current": hit_region_state_revision == surface_state_revision,
-		"outcome_message": str(state.get("outcome_message", state.get("result_message", ""))),
-		"outcome_bankroll_delta": int(state.get("outcome_bankroll_delta", state.get("bankroll_delta", 0))),
-		"outcome_suspicion_delta": int(state.get("outcome_suspicion_delta", state.get("suspicion_delta", 0))),
-		"drunk_effect_mode": drunk_effect_mode,
-		"drunk_time_scale": drunk_time_scale,
-		"drunk_time_scale_percent": int(round(drunk_time_scale * 100.0)),
-		"reduce_motion": reduce_motion,
-		"surface_simulation_time_msec": surface_simulation_time_msec(),
-		"surface_presentation_time_msec": surface_presentation_time_msec(),
-		"surface_text_protected_rect_count": surface_text_protected_rects.size(),
-		"drunk_distortion_visible": drunk_distortion_overlay != null and drunk_distortion_overlay.visible,
-		"drunk_distortion_debug": drunk_distortion_overlay.debug_snapshot() if drunk_distortion_overlay != null else {},
-		"surface_animations": _surface_animation_status_snapshot(),
-		"surface_animation_target_fps": SURFACE_ANIMATION_FPS,
-		"surface_idle_animation_fps": surface_idle_animation_fps(),
-		"surface_animation_redraw_count": surface_animation_redraw_count,
-		"surface_animation_scheduler_elapsed_msec": maxi(0, int(round(perf_surface_animation_scheduler_elapsed_sec * 1000.0))),
-		"surface_continuous_redraw_active": _needs_continuous_redraw(),
-		"surface_animation_liveness_active": surface_animation_liveness_active(),
-		"surface_animation_handoff_active": _surface_animation_handoff_active(),
-	}
+	})
+	return _append_presentation_status(snapshot)
 
 
 func realtime_surface_state() -> Dictionary:
@@ -332,7 +321,7 @@ func realtime_surface_state() -> Dictionary:
 
 func surface_runtime_status() -> Dictionary:
 	perf_runtime_status_calls += 1
-	return {
+	return _append_presentation_status({
 		"game_id": game_id,
 		"selected_view_index": selected_view_index,
 		"uses_foundation_snapshot": uses_foundation_snapshot,
@@ -347,24 +336,28 @@ func surface_runtime_status() -> Dictionary:
 		"outcome_message": str(state.get("outcome_message", state.get("result_message", ""))),
 		"outcome_bankroll_delta": int(state.get("outcome_bankroll_delta", state.get("bankroll_delta", 0))),
 		"outcome_suspicion_delta": int(state.get("outcome_suspicion_delta", state.get("suspicion_delta", 0))),
-		"drunk_effect_mode": drunk_effect_mode,
-		"drunk_time_scale": drunk_time_scale,
-		"drunk_time_scale_percent": int(round(drunk_time_scale * 100.0)),
-		"reduce_motion": reduce_motion,
-		"surface_simulation_time_msec": surface_simulation_time_msec(),
-		"surface_presentation_time_msec": surface_presentation_time_msec(),
-		"surface_text_protected_rect_count": surface_text_protected_rects.size(),
-		"drunk_distortion_visible": drunk_distortion_overlay != null and drunk_distortion_overlay.visible,
-		"drunk_distortion_debug": drunk_distortion_overlay.debug_snapshot() if drunk_distortion_overlay != null else {},
-		"surface_animations": _surface_animation_status_snapshot(),
-		"surface_animation_target_fps": SURFACE_ANIMATION_FPS,
-		"surface_idle_animation_fps": surface_idle_animation_fps(),
-		"surface_animation_redraw_count": surface_animation_redraw_count,
-		"surface_animation_scheduler_elapsed_msec": maxi(0, int(round(perf_surface_animation_scheduler_elapsed_sec * 1000.0))),
-		"surface_continuous_redraw_active": _needs_continuous_redraw(),
-		"surface_animation_liveness_active": surface_animation_liveness_active(),
-		"surface_animation_handoff_active": _surface_animation_handoff_active(),
-	}
+	})
+
+
+func _append_presentation_status(snapshot: Dictionary) -> Dictionary:
+	snapshot["drunk_effect_mode"] = drunk_effect_mode
+	snapshot["drunk_time_scale"] = drunk_time_scale
+	snapshot["drunk_time_scale_percent"] = int(round(drunk_time_scale * 100.0))
+	snapshot["reduce_motion"] = reduce_motion
+	snapshot["surface_simulation_time_msec"] = surface_simulation_time_msec()
+	snapshot["surface_presentation_time_msec"] = surface_presentation_time_msec()
+	snapshot["surface_text_protected_rect_count"] = surface_text_protected_rects.size()
+	snapshot["drunk_distortion_visible"] = drunk_distortion_overlay != null and drunk_distortion_overlay.visible
+	snapshot["drunk_distortion_debug"] = drunk_distortion_overlay.debug_snapshot() if drunk_distortion_overlay != null else {}
+	snapshot["surface_animations"] = _surface_animation_status_snapshot()
+	snapshot["surface_animation_target_fps"] = SURFACE_ANIMATION_FPS
+	snapshot["surface_idle_animation_fps"] = surface_idle_animation_fps()
+	snapshot["surface_animation_redraw_count"] = surface_animation_redraw_count
+	snapshot["surface_animation_scheduler_elapsed_msec"] = maxi(0, int(round(perf_surface_animation_scheduler_elapsed_sec * 1000.0)))
+	snapshot["surface_continuous_redraw_active"] = _needs_continuous_redraw()
+	snapshot["surface_animation_liveness_active"] = surface_animation_liveness_active()
+	snapshot["surface_animation_handoff_active"] = _surface_animation_handoff_active()
+	return snapshot
 
 
 func surface_realtime_ui_status() -> Dictionary:
@@ -376,7 +369,12 @@ func surface_realtime_ui_status() -> Dictionary:
 
 
 func surface_realtime_state_refresh_enabled() -> bool:
-	return uses_foundation_snapshot and bool(state.get("surface_realtime_state_refresh", false))
+	if not uses_foundation_snapshot:
+		return false
+	if bool(state.get("surface_realtime_state_refresh", false)):
+		return true
+	var channel := str(state.get("surface_refresh_after_animation", ""))
+	return not channel.is_empty() and not surface_animation_active(channel)
 
 
 func surface_animation_liveness_active() -> bool:
@@ -552,18 +550,7 @@ func global_rect_for_surface_action(action: String, index: int = -1) -> Rect2:
 	if not board_hit_rect.has_area():
 		var resolved := _resolved_surface_action_binding(action, index)
 		board_hit_rect = _board_hit_rect_for_action(str(resolved.get("action", action)), int(resolved.get("index", index)))
-	if not board_hit_rect.has_area():
-		return Rect2()
-	var board_scale := _board_scale()
-	var local_rect := Rect2(_board_to_screen(board_hit_rect.position), board_hit_rect.size * board_scale)
-	var transform := get_global_transform()
-	var corner_a := transform * local_rect.position
-	var corner_b := transform * Vector2(local_rect.end.x, local_rect.position.y)
-	var corner_c := transform * local_rect.end
-	var corner_d := transform * Vector2(local_rect.position.x, local_rect.end.y)
-	var minimum := Vector2(minf(minf(corner_a.x, corner_b.x), minf(corner_c.x, corner_d.x)), minf(minf(corner_a.y, corner_b.y), minf(corner_c.y, corner_d.y)))
-	var maximum := Vector2(maxf(maxf(corner_a.x, corner_b.x), maxf(corner_c.x, corner_d.x)), maxf(maxf(corner_a.y, corner_b.y), maxf(corner_c.y, corner_d.y)))
-	return Rect2(minimum, maximum - minimum)
+	return global_rect_for_design_rect(board_hit_rect)
 
 
 func global_rect_for_design_rect(design_rect: Rect2) -> Rect2:
@@ -689,6 +676,20 @@ func surface_flicker() -> float:
 	return flicker
 
 
+func _sync_simulation_clock(fallback: float) -> void:
+	surface_simulation_clock_msec = float(state.get("surface_time_msec", fallback))
+	# A table patch from the parent already includes this frame's delta.
+	table_clock_sync_frame = Engine.get_process_frames() if bool(state.get("surface_table_clock", false)) else -1
+
+
+func _channel_time_scale(channel: Dictionary) -> float:
+	# On these tables the host changes phase and opens input windows on its
+	# own clock. The animation and its audio must reach that same boundary.
+	if bool(state.get("surface_table_clock", false)) and channel.get("clock_source") == "surface":
+		return 1.0
+	return drunk_time_scale
+
+
 func surface_simulation_time_msec() -> int:
 	return maxi(0, int(round(surface_simulation_clock_msec)))
 
@@ -718,7 +719,7 @@ func _surface_elapsed_for_channel(channel: Dictionary, keep_timing_under_reduce_
 		now_msec = surface_presentation_time_msec()
 	var elapsed_msec := maxi(0, now_msec - started_msec)
 	var elapsed_offset_msec := maxi(0, int(channel.get("elapsed_offset_msec", 0)))
-	return (float(elapsed_msec) * drunk_time_scale + float(elapsed_offset_msec)) / 1000.0
+	return (float(elapsed_msec) * _channel_time_scale(channel) + float(elapsed_offset_msec)) / 1000.0
 
 
 func surface_animation_duration(channel_id: String) -> float:
@@ -737,6 +738,8 @@ func surface_animation_active(channel_id: String) -> bool:
 	if channel.is_empty() or not bool(channel.get("active", false)):
 		return false
 	if str(channel.get("active_id", "")).is_empty():
+		return false
+	if bool(channel.get("metadata", {}).get("scheduled", false)) and surface_presentation_time_msec() < int(channel.get("started_msec", 0)):
 		return false
 	var duration := _surface_animation_duration_for_channel(channel)
 	if duration <= 0.0:
@@ -879,8 +882,10 @@ func surface_add_drag_hit(rect: Rect2, action: String, index: int = -1) -> void:
 	hit_regions.append({"rect": rect, "action": action, "index": index, "drag": true})
 
 
-func surface_add_hold_hit(rect: Rect2, action: String, index: int = -1) -> void:
+func surface_add_hold_hit(rect: Rect2, action: String, index: int = -1, focusable: bool = false) -> void:
 	hit_regions.append({"rect": rect, "action": action, "index": index, "drag": true, "keyboard_hold": true})
+	if focusable:
+		(hit_regions[-1] as Dictionary)["button_focus"] = true
 
 
 func surface_region_hovered(action: String, index: int = -1) -> bool:
@@ -1021,13 +1026,14 @@ func _gui_input(event: InputEvent) -> void:
 	if event.device == InputEvent.DEVICE_ID_EMULATION and (event is InputEventMouse or event is InputEventScreenTouch or event is InputEventScreenDrag):
 		accept_event()
 		return
-	if event is InputEventJoypadMotion and (state.has("craps_table_practice") or bool(state.get("boss_duel_active", false))) and _handle_surface_button_input(event):
+	var button_navigation := bool(state.get("surface_button_navigation", false)) or state.has("craps_table_practice") or bool(state.get("boss_duel_active", false))
+	if event is InputEventJoypadMotion and button_navigation and _handle_surface_button_input(event):
 		accept_event()
 		return
 	if event is InputEventKey or event is InputEventJoypadButton:
 		if event is InputEventKey and (event as InputEventKey).echo:
 			return
-		if (state.has("craps_table_practice") or bool(state.get("boss_duel_active", false))) and _handle_surface_button_input(event):
+		if button_navigation and _handle_surface_button_input(event):
 			accept_event()
 			return
 		if event.is_action_pressed("ui_accept"):
@@ -1166,6 +1172,9 @@ func _handle_surface_button_input(event: InputEvent) -> bool:
 	var forwards := event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down")
 	var activate := event.is_action_pressed("ui_accept")
 	if event.is_action_pressed("ui_cancel"):
+		if captured_surface_keyboard:
+			_cancel_captured_surface_pointer()
+			return true
 		var detail := str(state.get("boss_table_detail", ""))
 		if not detail.is_empty():
 			surface_action.emit("blackjack_boss_terms" if detail == "terms" else "blackjack_boss_help", 0, false)
@@ -1193,6 +1202,11 @@ func _handle_surface_button_input(event: InputEvent) -> bool:
 	var button: Dictionary = buttons[selected]
 	surface_button_action = str(button.get("action", ""))
 	surface_button_index = int(button.get("index", 0))
+	if activate and bool(button.get("keyboard_hold", false)):
+		reject_orphan_surface_events = false
+		if captured_surface_action.is_empty():
+			_begin_keyboard_hold(button)
+		return true
 	if activate:
 		var reason := _surface_action_block_reason(surface_button_action)
 		if reason.is_empty():
@@ -1217,8 +1231,11 @@ func _activate_keyboard_hold() -> void:
 			break
 		if selected_region.is_empty():
 			selected_region = region
-	if selected_region.is_empty():
-		return
+	if not selected_region.is_empty():
+		_begin_keyboard_hold(selected_region)
+
+
+func _begin_keyboard_hold(selected_region: Dictionary) -> void:
 	var raw_action := str(selected_region.get("action", ""))
 	var raw_index := int(selected_region.get("index", -1))
 	var resolved := _resolved_surface_action_binding(raw_action, raw_index)
@@ -1304,7 +1321,7 @@ func _process(delta: float) -> void:
 	# Reduced motion still plays settlement audio.
 	_sync_surface_audio()
 	var clamped_delta := maxf(0.0, delta)
-	if not environment_activity_paused:
+	if not environment_activity_paused and table_clock_sync_frame != Engine.get_process_frames():
 		surface_simulation_clock_msec += clamped_delta * 1000.0
 	if reduce_motion:
 		flicker = 0.0
@@ -1872,7 +1889,7 @@ func _surface_animation_status_snapshot() -> Dictionary:
 			"elapsed": surface_elapsed(normalized_id),
 			"progress": surface_animation_progress(normalized_id),
 			"duration": surface_animation_duration(normalized_id),
-			"time_scale": drunk_time_scale,
+			"time_scale": _channel_time_scale(channel),
 			"duration_msec": int(channel.get("duration_msec", 0)),
 			"started_msec": int(channel.get("started_msec", 0)),
 			"elapsed_offset_msec": int(channel.get("elapsed_offset_msec", 0)),

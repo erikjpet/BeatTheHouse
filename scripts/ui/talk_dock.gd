@@ -4,6 +4,7 @@ extends Control
 signal choice_requested(event_id: String, choice_id: String)
 signal occupied_rect_changed(rect: Rect2)
 signal conversation_active_changed(active: bool)
+signal body_reveal_completed
 
 const COLLAPSED_SIZE := Vector2(420, 58)
 const EXPANDED_PANEL_WIDTH := 400.0
@@ -30,6 +31,7 @@ class PortraitModel:
 	extends Control
 
 	const PortraitTableGameVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
+	const Wardrobe := preload("res://scripts/ui/character_wardrobe.gd")
 	const ANIMATION_REDRAW_INTERVAL := 1.0 / 60.0
 
 	var speaker: Dictionary = {}
@@ -143,6 +145,7 @@ class PortraitModel:
 		var model: Dictionary = member.get("model", {}) if typeof(member.get("model", {})) == TYPE_DICTIONARY else {}
 		return {
 			"name": "",
+			"identity": Wardrobe.identity(member, speaker),
 			"skin": _model_color(model, "skin_color", VisualStyle.PORTRAIT_SKIN),
 			"hair": _model_color(model, "hair_color", _speaker_color("hair_color", VisualStyle.SHADOW)),
 			"jacket": _model_color(model, "jacket_color", _speaker_color("jacket_color", VisualStyle.BLUE)),
@@ -153,6 +156,8 @@ class PortraitModel:
 			"blink": cycle > 0.92 and cycle < 0.975,
 			"holding_card": false,
 			"silhouette": str(model.get("silhouette", speaker.get("silhouette", "coat"))),
+			"pattern": str(model.get("pattern", "")),
+			"pattern_color": Color.from_string(str(model.get("pattern_color", "")), Color("#c9973f")),
 		}
 
 	func surface_label(_text: String, _pos: Vector2, _font_size: int, _color: Color) -> void:
@@ -885,11 +890,14 @@ func _begin_body_reveal(text_value: String) -> void:
 
 
 func _complete_body_reveal() -> void:
+	var was_revealing := typewriter_active
 	typewriter_active = false
 	set_process(false)
 	if body_label != null:
 		body_label.visible_characters = -1
 		body_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if was_revealing:
+		body_reveal_completed.emit()
 
 
 func _on_body_gui_input(event: InputEvent) -> void:

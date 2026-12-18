@@ -69,6 +69,7 @@ func _run() -> void:
 		quit(1)
 		return
 	check(run.pending_talk_event(invite_id).is_empty(), "Signing up left the invitation covering the table")
+	check(not pool.reposition_cue(Pool.CUE_SPOT + Vector2(25, 0)), "Free placement moved the cue ball during a match")
 	canvas.bar_interior.brush_pool(canvas.bar_interior.pool_to_art(pool.balls[0]) - Vector2(6,0), canvas.bar_interior.pool_to_art(pool.balls[0]))
 	check(not pool.moving and pool.match_state.enabled, "Brushing the room table interrupted a tournament match")
 
@@ -114,6 +115,7 @@ func _run() -> void:
 	view._use_board()
 	check(not pool.match_state.enabled and pool.can_shoot() and not Night.enter_round(run, bracket.key, "open"),
 			"Free play reopened the bracket or left the table locked")
+	_check_free_placement(view)
 
 	var loser := Pool.new()
 	check(Night.enter_round(restored, saved.key, "final_call"), "Could not start the saved final")
@@ -128,6 +130,27 @@ func _run() -> void:
 	if not failed:
 		print("Pool Night bracket, cash offers, escrow, Continue, payout, rematch and forfeit passed.")
 	quit(1 if failed else 0)
+
+
+func _check_free_placement(view: Control) -> void:
+	const Art := preload("res://scripts/ui/bar_pool_table_art.gd")
+	var pool: Pool = view.pool
+	view._opened_at = -1.0
+	var origin := Art.project(pool.balls[0])
+	var destination := Pool.CUE_SPOT + Vector2(25, 12)
+	for source in [view.Pointer.TOUCH, view.Pointer.MOUSE]:
+		view._button(origin, true, source)
+		view._motion(Art.project(destination), source)
+		check(view.gesture == view.Gesture.REPOSITION and Art.project(pool.balls[0]).is_equal_approx(origin),
+				"Picking up the free-play cue ball fired a shot or committed before release")
+		view._button(Art.project(destination), false, source)
+		check(pool.balls[0].is_equal_approx(destination) and pool.shots == 0 and not pool.moving,
+				"The free-play cue ball did not land on open felt")
+		origin = Art.project(pool.balls[0])
+		destination = Pool.CUE_SPOT
+	view._button(origin, true, view.Pointer.MOUSE)
+	view._button(Art.project(pool.balls[1]), false, view.Pointer.MOUSE)
+	check(Art.project(pool.balls[0]).is_equal_approx(origin), "An occupied drop spot moved the cue ball")
 
 
 func _check_cash_match(app: Host) -> void:

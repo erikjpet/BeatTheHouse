@@ -6,7 +6,7 @@ const DEFAULT_MODEL := {
 	"jacket_color": "#1d2030", "accent_color": "#00f5ff",
 	"silhouette": "coat", "scale": 1.0,
 }
-const SILHOUETTES := ["coat", "hoodie", "cap", "glasses", "rings"]
+const SILHOUETTES := ["coat", "hoodie", "cap", "glasses", "rings", "cloak"]
 const ACCESSORY_KINDS := ["glasses", "cap", "rings"]
 const EQUIPMENT_VISUALS := {
 	"glasses": "glasses", "sunglasses": "glasses",
@@ -78,6 +78,9 @@ static func normalize_model(model: Dictionary) -> Dictionary:
 	var silhouette := str(model.get("silhouette", "coat"))
 	result["silhouette"] = silhouette if silhouette in SILHOUETTES else "coat"
 	result["scale"] = _bounded_number(model.get("scale", 1.0), 1.0, 0.75, 1.25)
+	if str(model.get("pattern", "")) == "paisley":
+		result["pattern"] = "paisley"
+		result["pattern_color"] = "#" + _safe_color(model.get("pattern_color"), Color("#c9973f")).to_html(false)
 	return result
 
 

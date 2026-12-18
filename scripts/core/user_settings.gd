@@ -22,7 +22,7 @@ const RESOLUTIONS := [
 const WINDOW_MODES := ["windowed", "fullscreen", "borderless"]
 const TEXT_SIZES := ["small", "normal", "large"]
 const DRUNK_EFFECT_MODES := ["distortion", "classic"]
-const HAPTICS_CUT_REASON := "Haptics are not used by the current demo input stack."
+const HAPTICS_CUT_REASON := "Haptic feedback is unavailable."
 const SETTINGS_SCHEMA_VERSION := 1
 const SETTINGS_SCHEMA_KEY := "settings_schema_version"
 const STORAGE_KEYS := [
@@ -31,7 +31,7 @@ const STORAGE_KEYS := [
 	"music_volume", "sfx_volume", "audio_calm", "ui_scale", "text_size",
 	"reduce_motion", "drunk_effect_mode", "high_contrast",
 	"play_on_small_screen", "coach_tips_enabled", "object_labels_and_borders_enabled", "selected_home_type_id",
-	"developer_placement_mode", "developer_slot_placement_mode", "alternate_item_icons",
+	"developer_placement_mode", "developer_slot_placement_mode", "alternate_item_icons", "crystal_ball_debug",
 ]
 
 var resolution: Vector2i = Vector2i(1280, 720)
@@ -52,6 +52,7 @@ var object_labels_and_borders_enabled: bool = true
 var selected_home_type_id: String = "random"
 var developer_placement_mode: bool = false
 var developer_slot_placement_mode: bool = false
+var crystal_ball_debug: bool = false
 var alternate_item_icons: bool = false
 var last_load_outcome: Dictionary = {"ok": false, "outcome": DurableStoreScript.OUTCOME_NONE}
 
@@ -75,6 +76,7 @@ func reset() -> void:
 	selected_home_type_id = "random"
 	developer_placement_mode = false
 	developer_slot_placement_mode = false
+	crystal_ball_debug = false
 	alternate_item_icons = false
 
 
@@ -144,7 +146,7 @@ static func settings_path() -> String:
 
 
 func to_dict() -> Dictionary:
-	return {
+	var data := {
 		SETTINGS_SCHEMA_KEY: SETTINGS_SCHEMA_VERSION,
 		"resolution": {
 			"width": resolution.x,
@@ -165,10 +167,13 @@ func to_dict() -> Dictionary:
 		"coach_tips_enabled": coach_tips_enabled,
 		"object_labels_and_borders_enabled": object_labels_and_borders_enabled,
 		"selected_home_type_id": selected_home_type_id,
-		"developer_placement_mode": developer_placement_mode,
-		"developer_slot_placement_mode": developer_slot_placement_mode,
 		"alternate_item_icons": alternate_item_icons,
 	}
+	if not PersistencePathsScript.distribution_build():
+		data["developer_placement_mode"] = developer_placement_mode
+		data["developer_slot_placement_mode"] = developer_slot_placement_mode
+		data["crystal_ball_debug"] = crystal_ball_debug
+	return data
 
 
 func _settings_payload_valid(data: Dictionary) -> bool:
@@ -206,7 +211,7 @@ func _settings_value_shape_valid(key: String, value: Variant) -> bool:
 			return _settings_number(size.get("width", null)) and _settings_number(size.get("height", null))
 		"master_volume", "music_volume", "sfx_volume", "ui_scale":
 			return _settings_number(value)
-		"vsync_enabled", "audio_calm", "reduce_motion", "high_contrast", "play_on_small_screen", "coach_tips_enabled", "object_labels_and_borders_enabled", "developer_placement_mode", "developer_slot_placement_mode", "alternate_item_icons":
+		"vsync_enabled", "audio_calm", "reduce_motion", "high_contrast", "play_on_small_screen", "coach_tips_enabled", "object_labels_and_borders_enabled", "developer_placement_mode", "developer_slot_placement_mode", "alternate_item_icons", "crystal_ball_debug":
 			return typeof(value) == TYPE_BOOL
 		"window_mode", "text_size", "drunk_effect_mode", "selected_home_type_id":
 			return typeof(value) == TYPE_STRING
@@ -241,8 +246,10 @@ func from_dict(data: Dictionary) -> void:
 	coach_tips_enabled = bool(data.get("coach_tips_enabled", coach_tips_enabled))
 	object_labels_and_borders_enabled = bool(data.get("object_labels_and_borders_enabled", object_labels_and_borders_enabled))
 	selected_home_type_id = str(data.get("selected_home_type_id", selected_home_type_id)).strip_edges()
-	developer_placement_mode = bool(data.get("developer_placement_mode", developer_placement_mode))
-	developer_slot_placement_mode = bool(data.get("developer_slot_placement_mode", developer_slot_placement_mode))
+	var developer_tools := not PersistencePathsScript.distribution_build()
+	developer_placement_mode = developer_tools and bool(data.get("developer_placement_mode", developer_placement_mode))
+	developer_slot_placement_mode = developer_tools and bool(data.get("developer_slot_placement_mode", developer_slot_placement_mode))
+	crystal_ball_debug = developer_tools and bool(data.get("crystal_ball_debug", crystal_ball_debug))
 	alternate_item_icons = bool(data.get("alternate_item_icons", false))
 	if developer_slot_placement_mode:
 		developer_placement_mode = false
@@ -319,7 +326,7 @@ func set_drunk_effect(index: int) -> void:
 
 func _apply_window() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED)
-	# Keep the demo framed to the selected 16:9 size.
+	# Keep the game framed to the selected 16:9 size.
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_RESIZE_DISABLED, true)
 
 	match window_mode:

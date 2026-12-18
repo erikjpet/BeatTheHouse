@@ -442,14 +442,7 @@ static func _validate_base_layout_authority_uncached(
 			expected_class = str(record_binding.get("placement_class", ""))
 		elif class_override in EnvironmentPlacementScript.CLASSES:
 			expected_class = class_override
-		elif record.has("placement_class"):
-			expected_class = EnvironmentPlacementScript.classify(
-				record,
-				str(record.get("object_type", "")),
-				object_id,
-				str(record.get("visual_prop", record.get("prop", record.get("icon_key", ""))))
-			)
-		elif record.has("object_type"):
+		elif record.has("placement_class") or record.has("object_type"):
 			expected_class = EnvironmentPlacementScript.classify(
 				record,
 				str(record.get("object_type", "")),
@@ -654,7 +647,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			current_records_by_id[current_id] = current_record
 	var bindings: Dictionary = {}
 	var object_rects: Dictionary = {}
-	var has_persisted_authority := _has_any_base_layout_authority(layout)
+	var has_persisted_authority := has_any_base_layout_authority(layout)
 	if has_persisted_authority or not existing_bindings.is_empty():
 		# Discard only proven dormant geometry.
 		layout = _without_dormant_orphan_object_rects(layout, current_record_ids)
@@ -718,10 +711,7 @@ static func bind_base_records(environment: Dictionary, records: Array, existing_
 			policy_entry["slot_family"] = policy_family
 		var requires_room := base_record_requires_room_slot(current_record) if current_record.has("visual_type") else base_record_requires_room_slot(policy_entry)
 		var existing_mode := str(existing_binding.get("presentation_mode", ""))
-		if not requires_room:
-			bindings.erase(binding_id_value)
-			object_rects.erase(binding_id)
-		elif requires_room and existing_mode == PRESENTATION_OVERFLOW:
+		if not requires_room or existing_mode == PRESENTATION_OVERFLOW:
 			bindings.erase(binding_id_value)
 			object_rects.erase(binding_id)
 	var guarded_existing := guard_unique_slot_bindings(bindings, retained_binding_ids, initial_occupancy, room_slots, "persisted base layout")
@@ -1343,15 +1333,15 @@ static func _warn_missing_family_slot(scope: String, identity: String, slot_fami
 
 
 static func binding_digest(bindings: Dictionary) -> String:
-	return PureValueMemo.get_value(&"binding_digest", bindings, binding_digest_uncached.bind(bindings))
+	return PureValueMemo.get_value(&"binding_digest", bindings, layout_records_digest.bind(bindings))
 
 
-static func binding_digest_uncached(bindings: Dictionary) -> String:
+static func layout_records_digest(records: Dictionary) -> String:
 	var canonical: Array = []
-	var identities := bindings.keys()
+	var identities := records.keys()
 	identities.sort()
 	for identity_value in identities:
-		canonical.append(_dict(bindings.get(identity_value, {})))
+		canonical.append(_dict_view(records.get(identity_value, {})))
 	return JSON.stringify(canonical).sha256_text()
 
 
@@ -2236,7 +2226,7 @@ static func _without_dormant_orphan_object_rects(layout_value: Dictionary, curre
 	return layout
 
 
-static func _has_any_base_layout_authority(layout: Dictionary) -> bool:
+static func has_any_base_layout_authority(layout: Dictionary) -> bool:
 	# Object_rects predates fixed-slot authority and remains a supported legacy input.
 	for key in ["slot_schema_version", "slot_map_digest", "slot_binding_digest", "slot_bindings", "slot_overflow_ids"]:
 		if layout.has(key):

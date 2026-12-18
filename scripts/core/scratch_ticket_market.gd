@@ -190,6 +190,12 @@ static func current_quote(run: RunState, definition: Dictionary) -> int:
 	return quote_at(run, definition, elapsed_minutes(run))
 
 
+static func current_print_price(run: RunState, ticket: Dictionary, definition: Dictionary = {}) -> int:
+	if definition.is_empty():
+		definition = Series.definition(ticket.type_id)
+	return print_price(run, ticket, current_quote(run, definition), elapsed_minutes(run))
+
+
 static func histories(run: RunState, definitions: Array) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	var end := elapsed_minutes(run)

@@ -287,7 +287,7 @@ static func result_fingerprint(result: Dictionary) -> String:
 	var content := result.duplicate(false)
 	content.erase("blackjack_host_apply_receipt")
 	content.erase("blackjack_host_content_fingerprint")
-	return RuntimeScript.canonical_json_native(content).sha256_text()
+	return RuntimeScript.canonical_fingerprint(content)
 
 
 static func receipt_for(delivery: Dictionary, table_binding: String, result: Dictionary, proposal_fingerprint: String, run_fingerprint: String, rng_fingerprint: String) -> Dictionary:
@@ -323,6 +323,10 @@ static func _valid_receipt(receipt: Variant, pending: Variant, table_binding: St
 		return false
 	if RuntimeScript.canonical_json(provided) != RuntimeScript.canonical_json(expected):
 		return false
+	return _valid_receipt_fields(provided, table_binding, verified_result_fingerprint)
+
+
+static func _valid_receipt_fields(provided: Dictionary, table_binding: String, verified_result_fingerprint: String) -> bool:
 	return int(provided.get("version", 0)) == LEDGER_VERSION \
 		and str(provided.get("cause", "")) == RECEIPT_CAUSE \
 		and str(provided.get("table_binding", "")) == table_binding \
@@ -446,7 +450,7 @@ static func _valid_cache_entry(value: Variant, request_key: String, table_bindin
 	for receipt_key in ["boundary_ordinal", "intent_fingerprint", "proposal_fingerprint", "recovery_session_fingerprint", "request_key", "result_fingerprint", "rng_fingerprint", "run_fingerprint", "stake", "trusted_context_fingerprint"]:
 		if receipt.get(receipt_key) != entry.get(receipt_key):
 			return false
-	return _valid_receipt(receipt, receipt, str(receipt.get("table_binding", "")), response_result_fingerprint)
+	return _valid_receipt_fields(receipt, table_binding, response_result_fingerprint)
 
 
 static func _binding_matches_response(table_binding: String, response: Dictionary) -> bool:

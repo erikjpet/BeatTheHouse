@@ -12,10 +12,6 @@ static var _definitions: Array = []
 static var _archetypes: Dictionary = {}
 
 
-static func definitions() -> Array:
-	return _definitions_readonly().duplicate(true)
-
-
 # Share the sealed room catalog across offer views.
 static func interaction_cache_stamp(run_state: RunState) -> int:
 	if run_state == null:
@@ -76,6 +72,35 @@ static func visible_cache_stamp(run_state: RunState, library: ContentLibrary, of
 		if not current.is_empty():
 			visible.append(str(current.get("id", "")))
 	return hash(visible) if has_host else 0
+
+
+static func ride_home_matches(state: RunState, home_node_id: String) -> bool:
+	if state == null or home_node_id.is_empty() or not state.home_is_active() or not state.has_world_map():
+		return false
+	if str(state.home_state.get("home_node_id", "")).strip_edges() != home_node_id:
+		return false
+	var home_node := WorldMap.node_metadata_by_id(state.world_map, home_node_id)
+	return not home_node.is_empty() and not bool(home_node.get("home_lost", false))
+
+
+static func ride_route(route: Dictionary, fare: int = 0) -> Dictionary:
+	var result := route.duplicate(true)
+	result["cost"] = fare
+	result["base_cost"] = fare
+	return result
+
+
+static func ride_route_status(state: RunState, route: Dictionary, target_id: String, fare: int) -> Dictionary:
+	if state == null or route.is_empty():
+		return {"available": false}
+	var status := state.travel_route_status(ride_route(route))
+	status["cost"] = maxi(0, fare)
+	if state.is_terminal() or not state.has_world_map() or target_id == state.current_world_node_id() \
+			or not WorldMap.is_node_visible(state.world_map, target_id) \
+			or str(route.get("target_node_id", route.get("destination_archetype", ""))) != target_id \
+			or bool(status.get("hidden", false)) or bool(status.get("locked", false)) or state.bankroll < fare:
+		status["available"] = false
+	return status
 
 
 static func _definitions_readonly() -> Array:
@@ -235,13 +260,23 @@ static func _grant_exists(library: ContentLibrary, offer: Dictionary) -> bool:
 
 
 static func view(run_state: RunState, library: ContentLibrary, offer_id: String) -> Dictionary:
+	return _offer_view(run_state, library, offer_id, true)
+
+
+static func prepared_view(run_state: RunState, library: ContentLibrary, offer_id: String) -> Dictionary:
+	return _offer_view(run_state, library, offer_id, false)
+
+
+static func _offer_view(run_state: RunState, library: ContentLibrary, offer_id: String, prepare_offer: bool) -> Dictionary:
 	if not _can_view(run_state, library):
 		return {}
-	synchronize(run_state)
+	if prepare_offer:
+		synchronize(run_state)
 	for offer in _definitions_readonly():
 		if str(offer.get("id", "")) != offer_id:
 			continue
-		_select_for_host(run_state, library, {"manifest_object_id": _host_id(offer, run_state.current_environment)})
+		if prepare_offer:
+			_select_for_host(run_state, library, {"manifest_object_id": _host_id(offer, run_state.current_environment)})
 		var state := _dict(_dict(run_state.narrative_flags.get(STATE_KEY, {})).get(str(offer.get("character_id", "")), {}))
 		if str(state.get("status", "")) != "available" or str(state.get("offer_id", "")) != offer_id or not _eligible(run_state, offer):
 			return {}
@@ -331,7 +366,11 @@ static func claim(run_state: RunState, library: ContentLibrary, offer_id: String
 
 static func resolve(run_state: RunState, library: ContentLibrary, offer_id: String, token: Dictionary, accept: bool) -> Dictionary:
 	var current := view(run_state, library, offer_id)
-	if current.is_empty() or token != _dict(current.get("token", {})):
+	var authority_token := token.duplicate()
+	var reading := str(authority_token.get("crystal_reading_text", ""))
+	if bool(current.get("crystal_reading", false)):
+		authority_token.erase("crystal_reading_text")
+	if current.is_empty() or authority_token != _dict(current.get("token", {})):
 		return _error("That offer changed or expired. Review it again.")
 	if not accept:
 		_finish(run_state, current, "declined")
@@ -374,6 +413,8 @@ static func resolve(run_state: RunState, library: ContentLibrary, offer_id: Stri
 	candidate.evaluate_immediate_terminal_state(false)
 	if not run_state.publish_host_action_candidate(candidate):
 		return _error("The completed offer could not be published.")
+	if bool(current.get("crystal_reading", false)) and not reading.is_empty():
+		message = reading
 	return {"ok": true, "type": "character_offer", "offer_id": offer_id, "minutes": minutes, "message": message, "messages": [message], "errors": []}
 
 
@@ -393,29 +434,6 @@ static func prepared_view_for_host(run_state: RunState, library: ContentLibrary,
 			var result := prepared_view(run_state, library, str(offer.get("id", "")))
 			if not result.is_empty():
 				return result
-	return {}
-
-
-static func prepared_view(run_state: RunState, library: ContentLibrary, offer_id: String) -> Dictionary:
-	if not _can_view(run_state, library):
-		return {}
-	for offer in _definitions_readonly():
-		if str(offer.get("id", "")) != offer_id:
-			continue
-		var state := _dict(_dict(run_state.narrative_flags.get(STATE_KEY, {})).get(str(offer.get("character_id", "")), {}))
-		if str(state.get("status", "")) != "available" or str(state.get("offer_id", "")) != offer_id or not _eligible(run_state, offer):
-			return {}
-		if not _grant_exists(library, offer):
-			return {}
-		var result: Dictionary = offer.duplicate(true)
-		result["token"] = {
-			"offer_id": offer_id, "cycle_id": str(state.get("cycle_id", "")),
-			"visit_id": _visit_id(run_state), "game_clock_minutes": run_state.game_clock_minutes,
-			"state_stamp": hash([run_state.bankroll, run_state.suspicion_level(), run_state.drunk_level,
-				run_state.pending_drunk_absorption_amount(), run_state.inventory, run_state.debt, run_state.home_state]),
-		}
-		result["summary"] = _summary(run_state, offer)
-		return result
 	return {}
 
 

@@ -30,6 +30,8 @@ class SolverTarget:
     ending_target: str
     victory_field: str
     routes: tuple[str, ...]
+    default_run_route: str | None = None
+    default_run_timeout: int = 180
 
 
 ROURKE = SolverTarget(
@@ -40,6 +42,8 @@ ROURKE = SolverTarget(
     ending_target="rourke_duel",
     victory_field="verified_rourke_victory",
     routes=("baseline", "balanced", "risk_aware", "direct_peek", "profit_trigger", "cool_before_duel"),
+    default_run_route="profit_trigger",
+    default_run_timeout=450,
 )
 RESULT_PREFIX = "BTH_SOLVER_RESULT "
 STEP_PREFIX = "BTH_SOLVER_STEP "
@@ -117,7 +121,7 @@ def _worker_environment(layout):
 
 
 def _plan_worker(layout, engine, *, seed=None, policy=None, native=False, target=ROURKE,
-                 route=None, route_model=None, action_budget=None):
+                 route=None, route_model=None, action_budget=None, observer_parity=False):
     command = [str(engine)]
     if not native or seed is None:
         command.append("--headless")
@@ -134,6 +138,8 @@ def _plan_worker(layout, engine, *, seed=None, policy=None, native=False, target
             command.append(f"--route-model={route_model}")
         if action_budget is not None:
             command.append(f"--action-budget={action_budget}")
+        if observer_parity:
+            command.append("--observer-parity")
     outputs = _worker_paths(layout, command)
     validate_layout(layout, extra_write_paths=outputs)
     return layout, command, outputs
@@ -398,6 +404,15 @@ def _run_campaign(args, campaign, report_path, trials, import_worker, policies, 
                     if trial["error"]:
                         break
                 _finish_report(report, policies, won_seeds, target)
+                if getattr(args, "observer_parity", False):
+                    parity = {"checks": 0, "mismatches": 0}
+                    for trial in report["trials"]:
+                        summary = (trial.get("result") or {}).get("observer_parity", {})
+                        for key in parity:
+                            parity[key] += int(summary.get(key, 0))
+                    report["observer_parity"] = parity
+                    if parity["mismatches"] > 0 or parity["checks"] == 0:
+                        report["status"] = "OBSERVER_PARITY_FAILED"
         except (StorageGuardError, OSError, RuntimeError, ValueError) as error:
             report["status"] = "CAMPAIGN_INTERRUPTED"
             report["error"] = error.as_dict() if isinstance(error, StorageGuardError) else str(error)
@@ -435,8 +450,9 @@ def main(argv=None, *, target=ROURKE):
     parser.add_argument("--fallback-route", choices=target.routes, action="append", default=[],
                         help="For solve, try this route on a fresh profile after the previous attempt stops without victory")
     parser.add_argument("--action-budget", type=int, help="Override the solver's accepted input budget, 1–3000")
-    parser.add_argument("--timeout", type=int, default=180, help="Seconds per trial, maximum 1200")
+    parser.add_argument("--timeout", type=int, help="Seconds per trial, maximum 1200")
     parser.add_argument("--cpu-rate", type=int, default=1200, help="Hundredths of a percent, maximum 1500")
+    parser.add_argument("--observer-parity", action="store_true", help="Compare model and rendered decisions during each trial")
     parser.add_argument("--native", action="store_true", help="Run gameplay in the native Godot window")
     parser.add_argument("--import-assets", action="store_true", help="Refresh Godot imports before the trials")
     parser.add_argument("--import-timeout", type=int, default=1200)
@@ -444,6 +460,11 @@ def main(argv=None, *, target=ROURKE):
     parser.add_argument("--reserve-gib", type=int, default=20)
     args = parser.parse_args(argv)
     try:
+        if args.action in ("run", "check") and all(
+                option is None for option in (args.route, args.route_model, args.policy, args.policy_from)):
+            args.route = target.default_run_route
+        if args.timeout is None:
+            args.timeout = target.default_run_timeout if args.action in ("run", "check") else 180
         if not 1 <= args.timeout <= 1200 or not 1 <= args.import_timeout <= 1200 or not 1 <= args.cpu_rate <= 1500:
             raise ValueError("Worker timeouts must be 1–1200 seconds and CPU rate must be 1–1500")
         if args.action_budget is not None and not 1 <= args.action_budget <= 3000:
@@ -530,7 +551,7 @@ def main(argv=None, *, target=ROURKE):
             layout = plan(_trial_id(args.run_id, f"-trial-{trial_index}"))
             return _plan_worker(layout, engine, seed=seed, policy=policy, native=args.native, target=target,
                                 route=route, route_model=args.route_model if route == "auto" else None,
-                                action_budget=args.action_budget)
+                                action_budget=args.action_budget, observer_parity=args.observer_parity)
 
         trials = []
         fallback_trials = {}

@@ -16,23 +16,7 @@ const MARK := Color("#9da97a")
 const LAND := Motion.LAND
 const RETURN_END := 0.99
 const JACKETS := [Color("#222b2a"), Color("#603d36"), Color("#344962"), Color("#695333"), Color("#445c4e")]
-const CUBE := [
-	[Vector3.BACK, Vector3.RIGHT, Vector3.DOWN],
-	[Vector3.FORWARD, Vector3.RIGHT, Vector3.DOWN],
-	[Vector3.RIGHT, Vector3.DOWN, Vector3.BACK],
-	[Vector3.LEFT, Vector3.DOWN, Vector3.BACK],
-	[Vector3.DOWN, Vector3.RIGHT, Vector3.BACK],
-	[Vector3.UP, Vector3.RIGHT, Vector3.BACK],
-]
-const DIE_CORNERS := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
-const PIPS := [
-	[Vector2(0, 0)],
-	[Vector2(-1, -1), Vector2(1, 1)],
-	[Vector2(-1, -1), Vector2(0, 0), Vector2(1, 1)],
-	[Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)],
-	[Vector2(-1, -1), Vector2(1, -1), Vector2(0, 0), Vector2(-1, 1), Vector2(1, 1)],
-	[Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 0), Vector2(1, 0), Vector2(-1, 1), Vector2(1, 1)],
-]
+const Die := preload("res://scripts/games/table_die.gd")
 
 
 static func actors(table: Dictionary, shooter: Dictionary) -> Array[Dictionary]:
@@ -202,6 +186,7 @@ static func _draw_cast(surface, state: Dictionary, shooter: Dictionary) -> void:
 
 		var color: Color = JACKETS[i % JACKETS.size()]
 		Cast._draw_table_character(surface, {
+			"identity": actor.name, "role": "stickperson" if i == 0 else "patron",
 			"skin": Color("#c49371"), "hair": Color("#201923"),
 			"jacket": Color("#4b2330") if i == 0 else Color("#25202b"),
 			"accent": GOLD if actor.role == "Shooter" else color.lightened(0.4),
@@ -380,7 +365,7 @@ static func _draw_number_modes(surface, state: Dictionary, hint: String, receipt
 
 static func _draw_player(surface, shooter: Dictionary, progress: float) -> void:
 	var style := {
-		"facing_away": true, "pose": "stock_right" if shooter.get("id") == "player" else "idle",
+		"role": "player", "facing_away": true, "pose": "stock_right" if shooter.get("id") == "player" else "idle",
 		"skin": Color("#c49371"), "hair": Color("#201923"), "jacket": Color("#25202b"),
 		"accent": GOLD if shooter.get("id") == "player" else MUTED, "sway_amount": 0.0,
 		"body_bob": -sin(progress * PI) * 2.0 if shooter.get("id") == "player" else 0.0,
@@ -433,7 +418,7 @@ static func _draw_dice(surface, state: Dictionary, progress: float, shooter: Dic
 	if progress >= 1.0 or dice.size() != 2:
 		for i in 2:
 			var face: int = int(dice[i]) if dice.size() == 2 and not armed else 3 + i * 2
-			_die(surface, hand + Vector2(-8 + i * 16, 0), face, 5.6, Vector3(0, 0, -0.22 + i * 0.44), 0.0, armed)
+			Die.draw(surface, hand + Vector2(-8 + i * 16, 0), face, 5.6, Vector3(0, 0, -0.22 + i * 0.44), 0.0, armed)
 		return
 	var style: Array = shot.style
 	var next_hand := Motion.ready_hand(state.shooter, practice.actors.size())
@@ -450,7 +435,7 @@ static func _draw_dice(surface, state: Dictionary, progress: float, shooter: Dic
 			ground = Motion.collected(ground, next_hand + Vector2(-8 + i * 16, 0), progress)
 			scale_factor = lerpf(scale_factor, 5.6, smoothstep(Motion.RETURN, 1.0, progress))
 		var switched: bool = str(roll.get("shot_action", "")) == "dice_switching" and (progress < LAND or roll.get("switch_outcome") == "applied")
-		_die(surface, ground, int(dice[i]), scale_factor, Vector3(tip.x, tip.y, float(pose.angle)), float(pose.lift), switched)
+		Die.draw(surface, ground, int(dice[i]), scale_factor, Vector3(tip.x, tip.y, float(pose.angle)), float(pose.lift), switched)
 
 
 static func _draw_pickup_stick(surface, target: Vector2, progress: float, seats: int) -> void:
@@ -462,42 +447,6 @@ static func _draw_pickup_stick(surface, target: Vector2, progress: float, seats:
 	var shaft := PackedVector2Array([origin, tip, hook])
 	surface.draw_polyline(shaft, Color(0.05, 0.10, 0.08, 0.5 * opacity), 4, true)
 	surface.draw_polyline(shaft, Color(0.72, 0.56, 0.33, opacity), 2, true)
-
-
-static func _die(surface, ground: Vector2, face: int, size: float, rotation: Vector3, lift: float, armed: bool) -> void:
-	face = clampi(face, 1, 6)
-	var basis := Basis.from_euler(rotation)
-	var shadow := Color(0.009, 0.026, 0.020, lerpf(0.45, 0.11, clampf(lift / 46.0, 0.0, 1.0)))
-	surface.draw_circle(ground + Vector2(2 + lift * 0.21, 3), size * 1.18 + lift * 0.10, shadow, true, -1.0, true)
-	var center := ground - Vector2(0, lift + size * 0.52)
-	var across: Array[int] = []
-	for value in range(1, 7):
-		if value != face and value != 7 - face:
-			across.append(value)
-	var faces := [face, 7 - face, across[0], 7 - across[0], across[1], 7 - across[1]]
-	for index in CUBE.size():
-		var axes: Array = CUBE[index]
-		var normal: Vector3 = basis * axes[0]
-		if normal.dot(Vector3(0, 0.55, 0.84)) < 0.065:
-			continue
-		var axis_u: Vector3 = basis * axes[1]
-		var axis_v: Vector3 = basis * axes[2]
-		var vertices := PackedVector2Array()
-		for corner: Vector2 in DIE_CORNERS:
-			vertices.append(center + _project_cube(normal + axis_u * corner.x + axis_v * corner.y) * size)
-		var light := clampf(normal.dot(Vector3(-0.31, -0.18, 0.93)), -0.38, 0.99)
-		var base := Color("#e16d62") if armed else Color("#f4e4c7")
-		var color := base.darkened(0.13 - light * 0.11) if light < 0.75 else base.lightened(0.14)
-		surface.draw_colored_polygon(vertices, color)
-		surface.draw_line(vertices[0], vertices[1], color.lightened(0.20), 0.7, true)
-		for pip: Vector2 in PIPS[int(faces[index]) - 1]:
-			var inset := normal + axis_u * pip.x * 0.54 + axis_v * pip.y * 0.54
-			var at := center + _project_cube(inset) * size
-			surface.draw_circle(at, maxf(0.75, size * 0.17), Color("#3e2b25"), true, -1.0, true)
-
-
-static func _project_cube(point: Vector3) -> Vector2:
-	return Vector2(point.x, point.y * 0.84 - point.z * 0.55)
 
 
 static func _chip_stack(surface, center: Vector2, amount: int, color: Color, opacity := 1.0, radius := 13.0) -> void:

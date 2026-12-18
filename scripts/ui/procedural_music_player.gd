@@ -8,6 +8,7 @@ signal authored_arrangement_selected(selection: Dictionary)
 signal authored_transition_notice(event: Dictionary)
 signal music_outcome_scheduled(event: Dictionary)
 
+const AudioDeliveryScript := preload("res://scripts/ui/audio_delivery.gd")
 const WebAudioBridgeScript := preload("res://scripts/ui/web_audio_bridge.gd")
 const MusicArrangementSelectorScript := preload("res://scripts/ui/music_arrangement_selector.gd")
 const MusicDeliveryIndexScript := preload("res://scripts/core/music_delivery_index.gd")
@@ -17,7 +18,6 @@ const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/music_outcome
 
 
 const MUSIC_BUS := "Music"
-const SFX_BUS := "SFX"
 const AMBIENT_VERSION := 11
 const MUSIC_FX_GRAPH_VERSION := 7
 const MUSIC_STEM_CONTRACT_VERSION := 2
@@ -32,7 +32,7 @@ const MIN_ARRANGEMENT_PHRASES := 2
 const MAX_ARRANGEMENT_PHRASES := 6
 const TRANSITION_BREAK_STEPS := 8
 const TRANSITION_BREAK_WINDOW_SECONDS := 0.10
-const PCM_BYTES_PER_FRAME := 2
+const PCM_BYTES_PER_FRAME := AudioDeliveryScript.PCM_BYTES_PER_FRAME
 const AMBIENT_RENDER_STRIDE_FRAMES := 4
 const GENERATION_CANCEL_CHECK_FRAMES := 4096
 const AMBIENT_STAGE_PRIMER := "primer"
@@ -129,8 +129,6 @@ const CRT_TITLE_MASTER_SHA256 := "2412bb82073f500b68cd9a1f95988da970af141282f1db
 const CRT_TITLE_SAMPLE_RATE := 44100
 const CRT_TITLE_LOOP_FRAMES := 1512000
 const MUSIC_FEATURE_DELIVERY_ROOT := "res://assets/audio/music_features"
-const SFX_DELIVERY_ROOT := "res://assets/audio/sfx_web"
-const NATIVE_SFX_DELIVERY_ROOT := "res://assets/audio/sfx_native"
 const FEATURE_DELIVERY_PROFILES := {
 	"buffalo": {"bpm": 78.0, "root_midi": 42, "bars": 2},
 	"arcade": {"bpm": 96.0, "root_midi": 52, "bars": 2},
@@ -195,7 +193,6 @@ var _current_live_mix_profile: Dictionary = {}
 var _pending_cache_key: String = ""
 var _transition_target_cache_key: String = ""
 var _deferred_transition_cache_key: String = ""
-var _deferred_transition_stream: AudioStreamWAV
 var _deferred_transition_stem_set: Dictionary = {}
 var _deferred_transition_plan: Dictionary = {}
 var _generation_token: int = 0
@@ -835,7 +832,6 @@ func stop() -> void:
 	_pending_cache_key = ""
 	_transition_target_cache_key = ""
 	_deferred_transition_cache_key = ""
-	_deferred_transition_stream = null
 	_deferred_transition_stem_set = {}
 	_deferred_transition_plan = {}
 	_advance_generation_token()
@@ -4227,7 +4223,6 @@ func _schedule_breakpoint_music_change(profile: Dictionary, cache_key: String) -
 		return
 	_transition_target_cache_key = cache_key
 	_deferred_transition_cache_key = ""
-	_deferred_transition_stream = null
 	_deferred_transition_plan = {}
 	_pending_cache_key = cache_key
 	var token := _advance_generation_token()
@@ -4279,7 +4274,6 @@ func _poll_breakpoint_transition() -> void:
 	var destination_time := str(_deferred_transition_plan.get("destination_time", "same_position"))
 	var transition_resume_position := position if destination_time == "same_position" else 0.0
 	_deferred_transition_cache_key = ""
-	_deferred_transition_stream = null
 	_deferred_transition_stem_set = {}
 	_deferred_transition_plan = {}
 	_transition_target_cache_key = ""
@@ -5042,64 +5036,10 @@ func _delivered_feature_stem_set(style: String, cue_id: String, palette_id: Stri
 	return contract
 
 
-func _load_sfx_delivery_stream(event_id: String) -> AudioStreamWAV:
-	if event_id.is_empty():
-		return null
-	var path := "%s/%s.bthsfx" % [SFX_DELIVERY_ROOT, event_id]
-	if not FileAccess.file_exists(path):
-		return null
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		return null
-	var header := file.get_line().split("|")
-	var remaining_bytes := maxi(0, file.get_length() - file.get_position())
-	var encoded := file.get_buffer(remaining_bytes).get_string_from_ascii().strip_edges()
-	file.close()
-	if header.size() != 3 or header[0] != "BTHA64" or header[1] != "1" or encoded.is_empty():
-		return null
-	var data := Marshalls.base64_to_raw(encoded)
-	if data.size() < 19 or data.slice(0, 4).get_string_from_ascii() != "BTHA" or int(data[4]) != 1:
-		return null
-	var sample_rate := data.decode_u32(8)
-	var frames := data.decode_u32(12)
-	if sample_rate <= 0 or frames <= 0:
-		return null
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_IMA_ADPCM
-	stream.mix_rate = sample_rate
-	stream.data = data
-	stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
-	stream.loop_begin = 0
-	stream.loop_end = frames
-	stream.set_meta(WebAudioBridgeScript.PCM_BASE64_META, encoded)
-	return stream
-
-
 func _load_feature_stinger_delivery(event_id: String) -> AudioStreamWAV:
 	if OS.has_feature("web"):
-		return _load_sfx_delivery_stream(event_id)
-	return _load_pcm_delivery_stream("%s/%s.bthpcm" % [NATIVE_SFX_DELIVERY_ROOT, event_id], false)
-
-
-func _load_pcm_delivery_stream(path: String, loop_enabled: bool) -> AudioStreamWAV:
-	if not FileAccess.file_exists(path):
-		return null
-	var bytes := FileAccess.get_file_as_bytes(path)
-	if bytes.size() < 18 or bytes.slice(0, 4).get_string_from_ascii() != "BTHP" or int(bytes[4]) != 1 or int(bytes[5]) != 1:
-		return null
-	var sample_rate := bytes.decode_u32(8)
-	var frames := bytes.decode_u32(12)
-	var pcm := bytes.slice(16)
-	if sample_rate <= 0 or frames <= 0 or pcm.size() != frames * PCM_BYTES_PER_FRAME:
-		return null
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = sample_rate
-	stream.data = pcm
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD if loop_enabled else AudioStreamWAV.LOOP_DISABLED
-	stream.loop_begin = 0
-	stream.loop_end = frames
-	return stream
+		return null if event_id.is_empty() else AudioDeliveryScript.load_web(event_id, false)
+	return AudioDeliveryScript.load_native(event_id, false)
 
 
 func _load_feature_stem_pack(path: String) -> Dictionary:

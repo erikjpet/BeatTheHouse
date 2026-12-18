@@ -6,7 +6,7 @@ const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const CardShoeScript := preload("res://scripts/core/card_shoe.gd")
 const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
 const PlayingCardRendererScript := preload("res://scripts/games/playing_card_renderer.gd")
-const RuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
+const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
 
 const C_DARK := VisualStyleScript.DARK
@@ -260,22 +260,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			{"label": "Wager", "value": PlayerTextScript.format_currency_amount(wager_currency, total_wager, true)},
 			{"label": "Shoe", "value": str(table.get("shoe_label", "8-deck shoe"))},
 		],
-		"surface_animation_channels": [
-			GameModule.surface_animation_channel(
-				BACCARAT_DEAL_CHANNEL,
-				str(last_result.get("deal_animation_id", "")) if deal_active else "",
-				DEAL_ANIMATION_DURATION_MSEC if deal_active else 0,
-				int(last_result.get("resolved_at_msec", 0)),
-				{"clock_source": "surface", "metadata": {"winner": str(last_result.get("winner", ""))}}
-			),
-			GameModule.surface_animation_channel(
-				BACCARAT_PAYOUT_CHANNEL,
-				str(last_result.get("payout_animation_id", "")) if payout_active else "",
-				PAYOUT_ANIMATION_DURATION_MSEC if payout_active else 0,
-				int(last_result.get("resolved_at_msec", 0)) + DEAL_ANIMATION_DURATION_MSEC,
-				{"clock_source": "surface"}
-			),
-		],
+		"surface_animation_channels": _table_animation_channels(last_result, deal_active, payout_active),
 		"surface_action_blocks": _surface_action_blocks(),
 		"phase": "dealing" if deal_active else "payout" if payout_active else "betting",
 		"ritual_contract": "game_ritual/1",
@@ -313,7 +298,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"table_maximum": int(table.get("table_maximum", 500)),
 		"can_deal": can_deal,
 		"can_clear": not bets.is_empty() and not deal_active and not payout_active,
-		"can_undo": not (_array(session.get("baccarat_undo_stack", [])).is_empty()) and not deal_active and not payout_active,
+		"can_undo": not (_copy_array(session.get("baccarat_undo_stack", [])).is_empty()) and not deal_active and not payout_active,
 		"can_rebet": not rebet.is_empty() and not deal_active and not payout_active,
 		"commission_owed": int(table.get("commission_owed", 0)) - (int(last_result.get("commission", 0)) if deal_active else 0),
 		"shoe_remaining": int(table.get("shoe_remaining", 0)),
@@ -437,22 +422,7 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 		"money_presentation_pending": deal_active,
 		"wager_currency": wager_currency,
 		"surface_time_msec": now_msec,
-		"surface_animation_channels": [
-			GameModule.surface_animation_channel(
-				BACCARAT_DEAL_CHANNEL,
-				str(last_result.get("deal_animation_id", "")) if deal_active else "",
-				DEAL_ANIMATION_DURATION_MSEC if deal_active else 0,
-				int(last_result.get("resolved_at_msec", 0)),
-				{"clock_source": "surface", "metadata": {"winner": str(last_result.get("winner", ""))}}
-			),
-			GameModule.surface_animation_channel(
-				BACCARAT_PAYOUT_CHANNEL,
-				str(last_result.get("payout_animation_id", "")) if payout_active else "",
-				PAYOUT_ANIMATION_DURATION_MSEC if payout_active else 0,
-				int(last_result.get("resolved_at_msec", 0)) + DEAL_ANIMATION_DURATION_MSEC,
-				{"clock_source": "surface"}
-			),
-		],
+		"surface_animation_channels": _table_animation_channels(last_result, deal_active, payout_active),
 		"surface_action_blocks": _surface_action_blocks(),
 		"phase": "dealing" if deal_active else "payout" if payout_active else "betting",
 		"ritual_phase": ritual_phase,
@@ -461,7 +431,7 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 		"dealer_attention_pressure": 10 if deal_active else 6 if payout_active else 0,
 		"can_deal": can_deal,
 		"can_clear": not bets.is_empty() and not deal_active and not payout_active,
-		"can_undo": not (_array(session.get("baccarat_undo_stack", [])).is_empty()) and not deal_active and not payout_active,
+		"can_undo": not (_copy_array(session.get("baccarat_undo_stack", [])).is_empty()) and not deal_active and not payout_active,
 		"can_rebet": not _bet_dict(session.get("baccarat_rebet", table.get("last_bets", {}))).is_empty() and not deal_active and not payout_active,
 		"baccarat_explainer": hand_explainer,
 		"shoe_read_challenge": shoe_read_challenge,
@@ -632,7 +602,7 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 		"baccarat_patron_bet":
 			return _patron_bet_command(index, session, run_state, table)
 		"baccarat_clear":
-			session["baccarat_undo_stack"] = _array(session.get("baccarat_undo_stack", [])) + [_bet_dict(session.get("baccarat_bets", {}))]
+			session["baccarat_undo_stack"] = _copy_array(session.get("baccarat_undo_stack", [])) + [_bet_dict(session.get("baccarat_bets", {}))]
 			session["baccarat_bets"] = {}
 			session.erase("table_social_alignment")
 			session["table_notice"] = "Bets cleared."
@@ -710,7 +680,11 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 	return _message_command(session, "The croupier squares the incomplete squeeze; nothing changes.")
 
 
-func wager_cost_for_context(action_id: String, stake: int, _run_state: RunState, _environment: Dictionary, ui_state: Dictionary = {}) -> int:
+func wager_cost_for_context(action_id: String, _stake: int, _run_state: RunState, _environment: Dictionary, ui_state: Dictionary = {}) -> int:
+	return _baccarat_wager_cost(action_id, ui_state)
+
+
+func _baccarat_wager_cost(action_id: String, ui_state: Dictionary) -> int:
 	if action_id == "deal_baccarat":
 		return _total_wager(_bet_dict(ui_state.get("baccarat_bets", {})))
 	return 0
@@ -766,28 +740,13 @@ func _detached_table_for_simulation(source: Dictionary) -> Dictionary:
 
 
 func _table_game_resolve_proposal(action_id: String, stake: int, run_snapshot: Dictionary, rng_snapshot: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var proposal_input := {
-		"action_id": action_id,
-		"stake": stake,
-		"run_snapshot": run_snapshot,
-		"rng_snapshot": rng_snapshot,
-		"ui_state": ui_state,
-	}
 	var candidate := RunState.new()
-	# Reuse the detached save candidate.
 	candidate.from_dict(run_snapshot)
 	var proposal_rng := RngStream.new()
 	proposal_rng.restore(rng_snapshot)
 	var result := _resolve_baccarat_proposal_core(action_id, stake, candidate, candidate.current_environment, proposal_rng, ui_state.duplicate(true))
-	var proposal := {
-		"ok": bool(result.get("ok", false)),
-		"input_fingerprint": RuntimeScript.canonical_fingerprint(proposal_input),
-		"result": result,
-		"run_snapshot": candidate.to_save_snapshot(),
-		"rng_snapshot": proposal_rng.snapshot(),
-	}
-	proposal["output_fingerprint"] = RuntimeScript.canonical_fingerprint(proposal)
-	return proposal
+	var input_fingerprint := ReplayScript.input_fingerprint(action_id, stake, run_snapshot, rng_snapshot, ui_state)
+	return ReplayScript.resolution(input_fingerprint, result, candidate, proposal_rng)
 
 
 func _table_game_resolve_candidate(action_id: String, stake: int, candidate: RunState, proposal_rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
@@ -813,59 +772,24 @@ func _table_game_resolve_candidate(action_id: String, stake: int, candidate: Run
 
 
 func _table_game_wager_cost_proposal(action_id: String, stake: int, run_snapshot: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var cost := _total_wager(_bet_dict(ui_state.get("baccarat_bets", {}))) if action_id == "deal_baccarat" else 0
-	return {
-		"cost": maxi(0, cost),
-		"input_fingerprint": RuntimeScript.canonical_fingerprint({"action_id": action_id, "stake": stake, "run_snapshot": run_snapshot, "ui_state": ui_state}),
-	}
+	var cost := _baccarat_wager_cost(action_id, ui_state)
+	return ReplayScript.wager_proposal(cost, action_id, stake, run_snapshot, ui_state)
 
 
-func _table_game_wager_cost_candidate(action_id: String, stake: int, _candidate: RunState, ui_state: Dictionary = {}) -> int:
-	return maxi(0, _total_wager(_bet_dict(ui_state.get("baccarat_bets", {}))) if action_id == "deal_baccarat" else 0)
+func _table_game_wager_cost_candidate(action_id: String, _stake: int, _candidate: RunState, ui_state: Dictionary = {}) -> int:
+	return maxi(0, _baccarat_wager_cost(action_id, ui_state))
 
 
 func _table_game_authority_evidence(candidate: RunState, action_id: String, stake: int, ui_state: Dictionary = {}) -> Dictionary:
 	if candidate == null:
 		return {}
-	var environment := candidate.current_environment
-	var table := _table_state_preview(candidate, environment).duplicate(false)
-	# The ledger and receipt authenticate the transaction separately.
-	table.erase(ActionAuthorityScript.LEDGER_KEY)
-	table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
-	var environment_evidence := environment.duplicate(false)
-	environment_evidence.erase("environment_runtime_revision")
-	# Bind room context and the active table for deterministic replay.
-	environment_evidence["game_states"] = {get_id(): table}
-	return {
-		"version": 1,
-		"game_id": get_id(),
-		"action_id": action_id,
-		"stake": maxi(0, stake),
-		"account_checkpoint": candidate.action_authority_checkpoint_fingerprint(),
-		"bankroll": candidate.bankroll,
-		"grand_casino_chips": candidate.grand_casino_chips,
-		"rng_seed": candidate.rng_seed,
-		"rng_state": candidate.rng_state,
-		"simulation_msec": candidate.simulation_msec,
-		"game_clock_minutes": candidate.game_clock_minutes,
-		"seed_text": candidate.seed_text,
-		"seed_value": candidate.seed_value,
-		"challenge_config": candidate.challenge_config,
-		"inventory": candidate.inventory,
-		"active_item_id": candidate.active_item_id,
-		"suspicion": candidate.suspicion,
-		"baseline_luck": candidate.baseline_luck,
-		"drunk_level": candidate.drunk_level,
-		"alcoholic_level": candidate.alcoholic_level,
-		"narrative_flags": candidate.narrative_flags,
-		"grand_casino_staffing": candidate.grand_casino_staffing,
-		"rourke_current_room": candidate.rourke_current_room,
-		"rourke_current_spot": candidate.rourke_current_spot,
-		"rourke_facing": candidate.rourke_facing,
-		"rourke_off_floor_actions": candidate.rourke_off_floor_actions,
-		"environment": environment_evidence,
-		"ui_state": ui_state,
-	}
+	var table := _table_state_preview(candidate, candidate.current_environment)
+	var evidence := ReplayScript.table_evidence(candidate, get_id(), table, action_id, stake, ui_state)
+	# Baccarat v1 omits these fields from the persisted replay fingerprint.
+	evidence.erase("run_status")
+	evidence.erase("economic_state")
+	evidence.erase("crew_play_state")
+	return evidence
 
 
 func _resolve_baccarat_proposal_core(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
@@ -1296,8 +1220,8 @@ func _baccarat_deal_events(player_cards: Array, banker_cards: Array, natural: bo
 			"card_index": i,
 			"zone_card_slot": zone_card_slot,
 			"card": _copy_dict(entry.get("card", {})),
-			"from": _event_point(CARD_SHOE_POS),
-			"to": _event_point(entry.get("to", Vector2.ZERO)),
+			"from": TableVisualsScript.event_point(CARD_SHOE_POS),
+			"to": TableVisualsScript.event_point(entry.get("to", Vector2.ZERO)),
 			"delay_msec": int(entry.get("delay", 0)),
 			"duration_msec": 520,
 			"label": str(entry.get("label", "")),
@@ -1432,8 +1356,8 @@ func _baccarat_ritual_projection(ritual_phase: String, pending_bets: Dictionary,
 		"actors": actors,
 		"scene_objects": [
 			{"id": "baccarat.shoe", "visual_state": "in_use" if ritual_phase in ["shoe", "deal"] else "rest", "remaining": int(table.get("shoe_remaining", 0)), "reshuffle_pending": bool(table.get("reshuffle_pending", false))},
-			{"id": "baccarat.road_boards", "visual_state": "updating" if ritual_phase == "settlement" else "readable", "history_count": _array(table.get("hand_history", [])).size(), "predictive_authority": false},
-			{"id": "baccarat.discard_tray", "visual_state": "receiving" if ritual_phase == "settlement" else "stacked", "card_count": _array(table.get("discard", [])).size()},
+			{"id": "baccarat.road_boards", "visual_state": "updating" if ritual_phase == "settlement" else "readable", "history_count": _copy_array(table.get("hand_history", [])).size(), "predictive_authority": false},
+			{"id": "baccarat.discard_tray", "visual_state": "receiving" if ritual_phase == "settlement" else "stacked", "card_count": _copy_array(table.get("discard", [])).size()},
 			{"id": "baccarat.felt", "functional_state": "open" if ritual_phase == "betting" else "locked", "pending_space_count": pending_bets.size(), "at_risk_space_count": locked_bets.size()},
 		],
 		"energy": {"tier": energy_tier, "rail_space": "open" if energy_tier == "quiet" else "limited" if energy_tier == "busy" else "crowded", "dealer_attention": "player" if suspicion > 0 else "table", "security_presence": suspicion > 0},
@@ -1712,7 +1636,7 @@ func _place_bet_command(index: int, session: Dictionary, run_state: RunState, ta
 			return _message_command(session, "You cannot bet Player and Banker together at this table.")
 		if bet_id == "banker" and int(bets.get("player", 0)) > 0:
 			return _message_command(session, "You cannot bet Banker and Player together at this table.")
-	session["baccarat_undo_stack"] = _array(session.get("baccarat_undo_stack", [])) + [bets.duplicate(true)]
+	session["baccarat_undo_stack"] = _copy_array(session.get("baccarat_undo_stack", [])) + [bets.duplicate(true)]
 	bets[bet_id] = int(bets.get(bet_id, 0)) + chip
 	session["baccarat_bets"] = bets
 	session.erase("table_social_alignment")
@@ -1742,7 +1666,7 @@ func _patron_bet_command(index: int, session: Dictionary, run_state: RunState, t
 			bets.erase("banker")
 		elif bet_id == "banker" and int(bets.get("player", 0)) > 0:
 			bets.erase("player")
-	session["baccarat_undo_stack"] = _array(session.get("baccarat_undo_stack", [])) + [_bet_dict(session.get("baccarat_bets", {}))]
+	session["baccarat_undo_stack"] = _copy_array(session.get("baccarat_undo_stack", [])) + [_bet_dict(session.get("baccarat_bets", {}))]
 	bets[bet_id] = int(bets.get(bet_id, 0)) + chip
 	session["baccarat_bets"] = bets
 	session["table_social_alignment"] = {
@@ -1823,7 +1747,7 @@ func _apply_patron_rapport_after_baccarat(table: Dictionary, session: Dictionary
 
 
 func _undo_command(session: Dictionary) -> Dictionary:
-	var stack := _array(session.get("baccarat_undo_stack", []))
+	var stack := _copy_array(session.get("baccarat_undo_stack", []))
 	if stack.is_empty():
 		return _message_command(session, "No baccarat bet to undo.")
 	var previous := _bet_dict(stack.pop_back())
@@ -1840,7 +1764,7 @@ func _rebet_command(session: Dictionary, run_state: RunState, table: Dictionary)
 		return _message_command(session, "No previous baccarat bet to repeat.")
 	if run_state != null and _total_wager(rebet) > run_state.wager_capacity_for_game(get_id()):
 		return _message_command(session, "You do not have enough bankroll to repeat that bet.")
-	session["baccarat_undo_stack"] = _array(session.get("baccarat_undo_stack", [])) + [_bet_dict(session.get("baccarat_bets", {}))]
+	session["baccarat_undo_stack"] = _copy_array(session.get("baccarat_undo_stack", [])) + [_bet_dict(session.get("baccarat_bets", {}))]
 	session["baccarat_bets"] = rebet
 	session.erase("table_social_alignment")
 	session["table_notice"] = "Previous baccarat layout repeated."
@@ -2005,7 +1929,7 @@ func _normalized_shoe_read_challenge(value: Variant) -> Dictionary:
 		"memory_tolerance": clampi(int(source.get("memory_tolerance", 0)), 0, 2),
 		"base_heat": maxi(1, int(source.get("base_heat", 8))),
 		"pit_boss_watched_start": bool(source.get("pit_boss_watched_start", false)),
-		"item_modifiers": _array(source.get("item_modifiers", [])),
+		"item_modifiers": _copy_array(source.get("item_modifiers", [])),
 	}
 	if source.has("answer"):
 		result["answer"] = str(source.get("answer", ""))
@@ -2754,6 +2678,25 @@ func _shoe_state_id(deck_count: int, shoe_value: Variant, burn_value: Variant) -
 
 func _message_command(ui_state: Dictionary, message: String) -> Dictionary:
 	return GameModule.surface_command({"handled": true, "ui_state": ui_state, "message": message})
+
+
+func _table_animation_channels(last_result: Dictionary, deal_active: bool, payout_active: bool) -> Array:
+	return [
+		GameModule.surface_animation_channel(
+			BACCARAT_DEAL_CHANNEL,
+			str(last_result.get("deal_animation_id", "")) if deal_active else "",
+			DEAL_ANIMATION_DURATION_MSEC if deal_active else 0,
+			int(last_result.get("resolved_at_msec", 0)),
+			{"clock_source": "surface", "metadata": {"winner": str(last_result.get("winner", ""))}}
+		),
+		GameModule.surface_animation_channel(
+			BACCARAT_PAYOUT_CHANNEL,
+			str(last_result.get("payout_animation_id", "")) if payout_active else "",
+			PAYOUT_ANIMATION_DURATION_MSEC if payout_active else 0,
+			int(last_result.get("resolved_at_msec", 0)) + DEAL_ANIMATION_DURATION_MSEC,
+			{"clock_source": "surface"}
+		),
+	]
 
 
 func _surface_action_blocks() -> Array:
@@ -3562,8 +3505,8 @@ func _visible_animation_cards(surface, state: Dictionary) -> Array:
 		var duration := maxf(0.001, float(int(event.get("duration_msec", 520))) / 1000.0)
 		var t := clampf((progress_elapsed - delay) / duration, 0.0, 1.0)
 		var eased := 1.0 - pow(1.0 - t, 3.0)
-		var from_pos := _event_vector(event.get("from", []), CARD_SHOE_POS)
-		var to_pos := _event_vector(event.get("to", []), CARD_SHOE_POS)
+		var from_pos := TableVisualsScript.event_vector(event.get("from", []), CARD_SHOE_POS)
+		var to_pos := TableVisualsScript.event_vector(event.get("to", []), CARD_SHOE_POS)
 		visible.append({"card": _draw_dict_view(event.get("card", {})), "position": from_pos.lerp(to_pos, eased), "zone": str(event.get("zone", "")), "zone_card_slot": int(event.get("zone_card_slot", -1))})
 	return visible
 
@@ -3911,23 +3854,6 @@ func _draw_chip_stack_for_stake(stake: int, chip_values: Array) -> Array:
 	return stack
 
 
-func _event_point(pos: Vector2) -> Array:
-	return [pos.x, pos.y]
-
-
-func _event_vector(value: Variant, fallback: Vector2) -> Vector2:
-	if typeof(value) == TYPE_VECTOR2:
-		return value
-	if typeof(value) == TYPE_ARRAY:
-		var parts: Array = value
-		if parts.size() >= 2:
-			return Vector2(float(parts[0]), float(parts[1]))
-	if typeof(value) == TYPE_DICTIONARY:
-		var dict: Dictionary = value
-		return Vector2(float(dict.get("x", fallback.x)), float(dict.get("y", fallback.y)))
-	return fallback
-
-
 func _vector_to_dict(value: Vector2) -> Dictionary:
 	return {"x": value.x, "y": value.y}
 
@@ -3960,9 +3886,3 @@ func _bet_dict(value: Variant) -> Dictionary:
 
 func _card_array(value: Variant) -> Array:
 	return _dictionary_array(value)
-
-
-func _array(value: Variant) -> Array:
-	if typeof(value) != TYPE_ARRAY:
-		return []
-	return (value as Array).duplicate(true)

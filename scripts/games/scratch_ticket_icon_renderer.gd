@@ -137,27 +137,27 @@ static func _paint_print_reveal(surface, layout: String, sheet: Texture2D, spot:
 static func _paint_result_icon(surface, layout: String, spot: Dictionary, rect: Rect2, ink: Color, accent: Color, trim: Color) -> void:
 	match layout:
 		"two_fer":
-			_paint_two_fer_symbol(surface, str(spot.get("symbol", "")), rect, ink, accent, trim)
+			_paint_two_fer_symbol(surface, str(spot.get("symbol", "")), rect)
 		"lucky_7s":
-			_paint_lucky_number(surface, spot, rect, ink, accent, trim)
+			_paint_lucky_number(surface, spot, rect, ink, accent)
 		"tic_tac_gold":
-			_paint_tic_mark(surface, spot, rect, ink, accent, trim)
+			_paint_tic_mark(surface, spot, rect, ink)
 		"crossword_corner":
 			_paint_letter(surface, spot, rect, ink, accent)
 		"bonus_bingo":
 			_paint_bingo_number(surface, spot, rect, ink, accent, trim)
 		"high_roller_holdem":
-			_paint_holdem_icon(surface, spot, rect, ink, accent, trim)
+			_paint_holdem_icon(surface, spot, rect, ink)
 		"golden_vault":
-			_paint_vault_icon(surface, spot, rect, ink, accent, trim)
+			_paint_vault_icon(surface, spot, rect, ink, trim)
 
 
-static func _paint_two_fer_symbol(surface, symbol: String, rect: Rect2, _ink: Color, _accent: Color, _trim: Color) -> void:
+static func _paint_two_fer_symbol(surface, symbol: String, rect: Rect2) -> void:
 	var texture_id := "clover" if symbol == "CLOVER" else "bell" if symbol == "BELL" else "star" if symbol == "STAR" else "twofer"
 	_paint_symbol_texture(surface, texture_id, rect)
 
 
-static func _paint_lucky_number(surface, spot: Dictionary, rect: Rect2, ink: Color, accent: Color, _trim: Color) -> void:
+static func _paint_lucky_number(surface, spot: Dictionary, rect: Rect2, ink: Color, accent: Color) -> void:
 	var number := int(spot.get("number", 0))
 	var seven := number == 7
 	var role := str(spot.get("role", ""))
@@ -171,7 +171,7 @@ static func _paint_lucky_number(surface, spot: Dictionary, rect: Rect2, ink: Col
 		surface.surface_label_centered("$%d" % prize if prize > 0 else "NO PRIZE", _content_rect(rect, spot, "prize"), clampi(int(rect.size.y * 0.16), 5, 8), accent if prize > 0 else ink)
 
 
-static func _paint_tic_mark(surface, spot: Dictionary, rect: Rect2, ink: Color, _accent: Color, _trim: Color) -> void:
+static func _paint_tic_mark(surface, spot: Dictionary, rect: Rect2, ink: Color) -> void:
 	var mark := str(spot.get("mark", "MISS"))
 	if mark == "WIN":
 		var texture_ids := ["tic_circle", "tic_star", "tic_diamond"]
@@ -204,7 +204,7 @@ static func _paint_bingo_number(surface, spot: Dictionary, rect: Rect2, ink: Col
 	surface.surface_label_centered("FREE" if number == 0 else str(number), rect, clampi(int(rect.size.y * (0.42 if number == 0 else 0.62)), 5, 12), Color("#fffbe9") if daubed else ink)
 
 
-static func _paint_holdem_icon(surface, spot: Dictionary, rect: Rect2, ink: Color, _accent: Color, _trim: Color) -> void:
+static func _paint_holdem_icon(surface, spot: Dictionary, rect: Rect2, ink: Color) -> void:
 	if str(spot.get("role", "")) == "wild":
 		var wild := str(spot.get("card", "")) == "WILD"
 		if wild:
@@ -216,7 +216,7 @@ static func _paint_holdem_icon(surface, spot: Dictionary, rect: Rect2, ink: Colo
 	PlayingCardRendererScript.draw_card(surface, card, rect)
 
 
-static func _paint_vault_icon(surface, spot: Dictionary, rect: Rect2, ink: Color, _accent: Color, trim: Color) -> void:
+static func _paint_vault_icon(surface, spot: Dictionary, rect: Rect2, ink: Color, trim: Color) -> void:
 	match str(spot.get("role", "")):
 		"multiplier":
 			_paint_symbol_texture(surface, "multiplier_coin", rect)

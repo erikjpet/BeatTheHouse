@@ -5,26 +5,9 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
 const GLYPH_REGISTRY_PATH := "res://data/art/attribute_glyphs.json"
-const VALID_POLARITIES := {
-	"class": true,
-	"neutral": true,
-	"positive_good": true,
-	"positive_bad": true,
-}
 
 static var _registry_loaded := false
 static var _registry: Dictionary = {}
-static var _validation_errors: Array = []
-
-
-static func registry() -> Dictionary:
-	_ensure_registry()
-	return _registry.duplicate(true)
-
-
-static func validation_errors() -> Array:
-	_ensure_registry()
-	return _validation_errors.duplicate()
 
 
 static func glyph_ids() -> Array:
@@ -528,56 +511,13 @@ static func _ensure_registry() -> void:
 		return
 	_registry_loaded = true
 	_registry = {}
-	_validation_errors = []
 	if not FileAccess.file_exists(GLYPH_REGISTRY_PATH):
-		_validation_errors.append("Missing attribute glyph registry: %s" % GLYPH_REGISTRY_PATH)
 		return
 	var text := FileAccess.get_file_as_string(GLYPH_REGISTRY_PATH)
 	var parsed: Variant = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
-		_validation_errors.append("Attribute glyph registry must be a JSON dictionary.")
 		return
 	_registry = (parsed as Dictionary).duplicate(true)
-	_validate_registry()
-
-
-static func _validate_registry() -> void:
-	var glyphs := _glyphs()
-	if glyphs.is_empty():
-		_validation_errors.append("Attribute glyph registry has no glyphs.")
-	for glyph_id_value in glyphs.keys():
-		var glyph_id := str(glyph_id_value)
-		var glyph_value: Variant = glyphs.get(glyph_id, {})
-		if typeof(glyph_value) != TYPE_DICTIONARY:
-			_validation_errors.append("Attribute glyph %s must be a dictionary." % glyph_id)
-			continue
-		var glyph := glyph_value as Dictionary
-		if str(glyph.get("label", "")).strip_edges().is_empty():
-			_validation_errors.append("Attribute glyph %s is missing label." % glyph_id)
-		var polarity := str(glyph.get("polarity", "neutral")).strip_edges()
-		if not bool(VALID_POLARITIES.get(polarity, false)):
-			_validation_errors.append("Attribute glyph %s has unsupported polarity: %s." % [glyph_id, polarity])
-		var sprite_value: Variant = glyph.get("sprite", {})
-		if typeof(sprite_value) != TYPE_DICTIONARY:
-			_validation_errors.append("Attribute glyph %s sprite must be a dictionary." % glyph_id)
-			continue
-		var sprite := sprite_value as Dictionary
-		var shapes_value: Variant = sprite.get("shapes", [])
-		if typeof(shapes_value) != TYPE_ARRAY or (shapes_value as Array).is_empty():
-			_validation_errors.append("Attribute glyph %s sprite.shapes must be a non-empty array." % glyph_id)
-	for kind_value in _class_badges().keys():
-		var kind := str(kind_value)
-		var map_value: Variant = _class_badges().get(kind, {})
-		if typeof(map_value) != TYPE_DICTIONARY:
-			_validation_errors.append("Attribute class_badges.%s must be a dictionary." % kind)
-			continue
-		var map := map_value as Dictionary
-		if str(map.get("_default", "")).strip_edges().is_empty():
-			_validation_errors.append("Attribute class_badges.%s is missing _default." % kind)
-		for class_value in map.keys():
-			var glyph_id := str(map.get(class_value, ""))
-			if glyph_definition(glyph_id).is_empty():
-				_validation_errors.append("Attribute class_badges.%s.%s references unknown glyph %s." % [kind, str(class_value), glyph_id])
 
 
 static func _glyphs() -> Dictionary:

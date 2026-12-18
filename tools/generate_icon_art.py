@@ -1645,7 +1645,53 @@ def draw_suspicious_patron():
     return image
 
 
+def draw_crystal_ball():
+    image, d = new_icon()
+    glass = rgba("#2b1238")
+    mist_dark = rgba("#4a1f6e")
+    brass = AMBER
+    brass_dark = rgba("#a8641a")
+    # Stand: a brass cradle with a dark foot.
+    poly(d, [(8, 25), (24, 25), (26, 29), (6, 29)], brass_dark)
+    d.rectangle((8, 26, 24, 26), fill=brass)
+    poly(d, [(10, 22), (22, 22), (24, 25), (8, 25)], brass)
+    # Glass sphere.
+    ellipse(d, (6, 3, 26, 23), glass)
+    d.ellipse((8, 6, 24, 22), fill=mist_dark)
+    # Mist swirl and the answer triangle inside.
+    d.arc((9, 8, 23, 20), 200, 340, fill=PURPLE_2, width=1)
+    d.arc((10, 10, 22, 21), 20, 160, fill=PURPLE, width=1)
+    d.polygon([(12, 11), (20, 11), (16, 17)], fill=TEAL)
+    d.line((14, 12, 18, 12), fill=WHITE)
+    # Rim light and glint.
+    d.arc((7, 4, 25, 22), 120, 200, fill=CYAN, width=1)
+    d.rectangle((10, 6, 11, 7), fill=WHITE)
+    d.point((12, 6), fill=SOFT)
+    glint(d, 23, 5, TEAL)
+    return image
+
+
+def draw_fortune_cookie():
+    image, d = new_icon()
+    crust = rgba("#e0a04a")
+    crust_dark = rgba("#b06f2a")
+    crust_light = rgba("#f2c27a")
+    # Folded cookie: two lobes meeting at a crease.
+    poly(d, [(4, 18), (10, 10), (16, 14), (22, 10), (28, 18), (22, 24), (16, 21), (10, 24)], crust)
+    d.polygon([(10, 11), (16, 14), (16, 20), (11, 22)], fill=crust_dark)
+    d.line((6, 18, 10, 12), fill=crust_light)
+    d.line((22, 11, 26, 17), fill=crust_light)
+    d.line((16, 14, 16, 21), fill=BLACK)
+    # Paper fortune slipping out of the crease.
+    poly(d, [(14, 17), (27, 23), (26, 26), (13, 20)], PAPER)
+    d.line((17, 20, 24, 23), fill=PINK)
+    glint(d, 26, 8, YELLOW)
+    return image
+
+
 ITEM_ICONS = {
+    "crystal_ball": draw_crystal_ball,
+    "fortune_cookie": draw_fortune_cookie,
     "backpack": draw_backpack,
     "bag": draw_bag,
     "basic_strategy_card": draw_basic_strategy_card,

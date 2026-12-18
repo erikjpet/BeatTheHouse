@@ -421,7 +421,12 @@ func _grand_casino_demo_objective_status(source: Dictionary, objective: Dictiona
 	var showdown_active := false if showdown_disabled else bool(_run.narrative_flags.get("grand_casino_showdown_active", false))
 	var staff_attention_active := bool(staff_attention.get("active", false))
 	var heat_route_ready = not showdown_disabled and ((current_heat >= showdown_threshold and staff_attention_active) or current_heat >= forced_threshold)
-	var dirty_money_showdown_ready = not showdown_disabled and money_target_met and (cheat_evidence or watched_cheat_evidence or max_visit_heat > max_heat)
+	var crew_heist: Dictionary = _run.crew_heist_state
+	var count_in_progress: bool = crew_heist.get("plan_id") == _run.CrewHeistModelScript.PLAN_COUNT \
+		and crew_heist.get("status") in [_run.CrewHeistModelScript.STATUS_PLAY, _run.CrewHeistModelScript.STATUS_GETAWAY]
+	# Keep the Count's required hands and getaway available. Heat can still force the showdown.
+	var dirty_money_showdown_ready = not showdown_disabled and not count_in_progress and money_target_met \
+		and (cheat_evidence or watched_cheat_evidence or max_visit_heat > max_heat)
 	var objective_state := _grand_casino_derived_state(source, high_roller_ready or high_roller_pending, showdown_pending, showdown_active)
 	var complete := bool(_run.narrative_flags.get("demo_victory", false))
 	var remaining_bankroll := maxi(0, target_bankroll - total_money)
@@ -449,7 +454,7 @@ func _grand_casino_demo_objective_status(source: Dictionary, objective: Dictiona
 		"current_bankroll": _run.bankroll,
 		"remaining_bankroll": remaining_bankroll,
 		"complete": complete,
-		"victory_message": str(objective.get("victory_message", "Demo Victory: you beat the Grand Casino floor.")),
+		"victory_message": str(objective.get("victory_message", "You beat the Grand Casino floor.")),
 		"finale_required": true,
 		"finale_event_id": showdown_event_id,
 		"finale_pending": showdown_pending,

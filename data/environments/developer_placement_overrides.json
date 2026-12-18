@@ -4,64 +4,64 @@
 			"base_saved": true,
 			"slot_positions": {
 				"exit.left_door": [
-					868.0,
-					377.0
+					865.0,
+					272.0
 				],
 				"fixed.home_container_1": [
-					564.0,
-					382.0
+					420.0,
+					363.0
 				],
 				"fixed.home_container_2": [
-					662.0,
-					383.0
+					696.0,
+					400.0
 				],
 				"fixed.home_container_3": [
-					762.0,
-					383.0
+					785.0,
+					400.0
 				],
 				"fixed.home_item_1": [
-					368.0,
-					170.0
+					490.0,
+					254.0
 				],
 				"fixed.home_item_2": [
-					429.0,
-					169.0
+					552.0,
+					254.0
 				],
 				"fixed.home_item_3": [
-					493.0,
-					169.0
+					521.0,
+					254.0
 				],
 				"fixed.home_sleep": [
-					134.0,
-					294.0
+					109.0,
+					302.0
 				],
 				"fixed.home_storage": [
-					464.0,
-					381.0
+					508.0,
+					344.0
 				],
 				"fixed.home_tenure": [
-					751.0,
-					198.0
+					701.0,
+					261.0
 				],
 				"fixed.home_trade_up": [
-					500.0,
-					304.0
+					733.0,
+					185.0
 				],
 				"fixed.home_upgrade": [
-					671.0,
-					175.0
+					644.0,
+					162.0
 				],
 				"scenario.floor_fixture_1": [
-					624.0,
-					407.0
+					843.0,
+					375.0
 				],
 				"scenario.standing_person_1": [
-					455.0,
-					403.0
+					655.0,
+					325.0
 				],
 				"scenario.wall_item_1": [
-					532.0,
-					376.0
+					617.0,
+					159.0
 				]
 			}
 		},

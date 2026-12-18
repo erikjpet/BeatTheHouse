@@ -82,7 +82,7 @@ static func for_run(run: RunState, objective: Dictionary, offers: Dictionary = {
 			continue
 		var value := 15 if bool(item.get("pickup", false)) else 0
 		for game: String in local_edges:
-			if _item_helps_game(item, game):
+			if _item_helps_game(item, game, run.tutorial_pull_tab_reveal_item()):
 				value += GEAR
 				break
 		var price := maxi(0, int(item.get("price", 0)))
@@ -148,7 +148,7 @@ static func _value_of_changes(needs: Dictionary, delta: Dictionary) -> int:
 
 
 static func _gear_score(run: RunState, game: String) -> int:
-	if game == "pull_tabs" and (run.inventory.has("xray_glasses") or run.inventory.has("tab_detector")):
+	if game == "pull_tabs" and (run.inventory.has("xray_glasses") or run.inventory.has("tab_detector") or run.carries_item(run.tutorial_pull_tab_reveal_item())):
 		return GEAR
 	if not GAME_EFFECTS.has(game):
 		return 0
@@ -160,9 +160,9 @@ static func _gear_score(run: RunState, game: String) -> int:
 	return GEAR + mini(3, matches - 1) * 3 if matches > 0 else 0
 
 
-static func _item_helps_game(item: Dictionary, game: String) -> bool:
+static func _item_helps_game(item: Dictionary, game: String, tutorial_reveal_item: String) -> bool:
 	if game == "pull_tabs":
-		return str(item.id) in ["xray_glasses", "tab_detector"]
+		return str(item.id) in ["xray_glasses", "tab_detector", tutorial_reveal_item]
 	if not GAME_EFFECTS.has(game):
 		return false
 	var rule: Array = GAME_EFFECTS[game]

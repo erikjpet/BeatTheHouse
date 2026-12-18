@@ -34,6 +34,11 @@ class TestHost extends MAIN:
 
 	func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) -> void:
 		super._prepare_game_test_prerequisites(game_id, environment)
+		if game_id == "bar_dice":
+			# Seed the cups before the table binds, without prescribing any faces.
+			var table: Dictionary = environment.game_states.bar_dice
+			table.table_key = "BAR-1215"
+			table.opener = 2
 		# Fund both wallets before the table binds its authority.
 		run_state.grand_casino_chips = 100
 		run_state.inventory.append_array(test_loadout.duplicate(true))
@@ -81,6 +86,8 @@ func _run() -> void:
 			_fail(game_id, "settlement differs after restore: %s vs %s" % [uninterrupted, restored])
 		if game_id == "roulette":
 			await _check_interrupted_roulette_confirmation()
+		elif game_id == "bar_dice":
+			await _check_bar_prizes()
 		elif game_id == "baccarat":
 			await _check_baccarat_all_in_confirmation()
 		elif game_id == "blackjack":
@@ -196,6 +203,70 @@ func _play(game_id: String, reload: bool) -> Dictionary:
 	return settled
 
 
+func _check_bar_prizes() -> void:
+	const GAME := "bar_dice"
+	app.close_game_test_menu()
+	if not app.start_game_test_session(GAME).get("ok", false):
+		_fail(GAME, "could not start the double-or-nothing game")
+		return
+	app.game_surface_canvas.set_process(false)
+	await _tick()
+	var canvas: Control = app.game_surface_canvas
+	var cash := app.run_state.bankroll
+	var opener := int(canvas.state.seat)
+	# Use the top chip so the next prize is larger than any fresh bet.
+	await _click("bar_dice_stake", canvas.state.stake_ladder.size() - 1)
+	var entry := int(canvas.state.active_stake)
+	for i in 3:
+		var stake := entry << i
+		await _bar_hand(i > 0)
+		var view: Dictionary = canvas.state
+		if not view.offer or view.prize != 2 * stake or view.seat != (opener + i) % 3 or view.can_double != (i < 2):
+			_fail(GAME, "wrong prize, opponent or choices after win %d: %s" % [i + 1, _message()])
+			return
+		if app.run_state.bankroll != cash - entry + view.prize or app.last_game_result.bar_dice_stake != stake:
+			_fail(GAME, "double must risk only the preceding prize")
+			return
+		if i == 0:
+			app._prepare_foundation_run_save()
+			if not await _restore(GAME, app.run_state.to_dict().duplicate(true), _account()):
+				return
+			await _click("bar_dice_stake", 0)
+			if not canvas.state.offer or canvas.state.prize != 2 * entry or canvas.state.entry_stake != entry:
+				_fail(GAME, "Continue or chip selection changed an outstanding offer")
+				return
+	var paid := _account()
+	await _click("bar_dice_double")
+	await _click("bar_dice_cash_out")
+	if canvas.state.offer or canvas.state.seat != (opener + 1) % 3 or _account() != paid:
+		_fail(GAME, "8x must end the game, rotate the opener and pay only once")
+		return
+	await _bar_hand(false)
+	paid = _account()
+	await _click("bar_dice_cash_out")
+	await _click("bar_dice_cash_out")
+	if canvas.state.offer or canvas.state.seat != (opener + 2) % 3 or _account() != paid or paid.cash != cash + 8 * entry:
+		_fail(GAME, "early cash-out must keep the win exactly once")
+		return
+	await _bar_hand(false)
+	var before_tie := app.run_state.bankroll
+	await _bar_hand(true)
+	if not canvas.state.offer or canvas.state.prize != 2 * entry or canvas.state.outcome != "push" or app.run_state.bankroll != before_tie:
+		_fail(GAME, "a tie on double must preserve the prize")
+		return
+	var tied_seat := int(canvas.state.seat)
+	await _bar_hand(true)
+	if canvas.state.offer or canvas.state.seat != tied_seat or canvas.state.outcome != "lose" or app.run_state.bankroll != paid.cash - entry:
+		_fail(GAME, "a lost double must cost exactly the starting bet across the game")
+
+
+func _bar_hand(press_prize: bool) -> void:
+	await _click("bar_dice_double" if press_prize else "bar_dice_roll")
+	for i in 2:
+		if app.game_surface_canvas.state.phase == "select":
+			await _click(app.game_surface_canvas.state.primary_action)
+
+
 func _check_blackjack_cufflinks() -> void:
 	const GAME := "blackjack"
 	const ORDINARY := "coolers_cufflinks"
@@ -222,14 +293,34 @@ func _check_blackjack_cufflinks() -> void:
 		app.game_surface_canvas.set_process(false)
 		await _tick()
 		await _click("blackjack_deal")
+		var peek_pos := BlackjackGame.Peek.BUTTON.get_center()
+		if loadout.is_empty():
+			await _tick()
+			var wallet := app.run_state.grand_casino_chips
+			app.game_surface_canvas.surface_pointer_action.emit("blackjack_peek", 0, "begin", peek_pos)
+			await _tick()
+			app.game_surface_canvas.surface_pointer_action.emit("blackjack_peek", 0, "cancel", peek_pos)
+			await _tick()
+			if bool(app.game_surface_canvas.state.get("dealer_hole_visible", false)) or wallet != app.run_state.grand_casino_chips or not _incomplete():
+				_fail(GAME, "cancelling a lift revealed the hole card or changed the wager")
+				return
+			app.game_surface_canvas.surface_pointer_action.emit("blackjack_peek", 0, "begin", peek_pos)
 		var watched_peek_available := false
+		var focus: Dictionary = {}
 		for _step in range(8):
 			await _tick()
 			app._advance_game_surface_automation()
 			var surface: Dictionary = app.game_surface_canvas.state
+			# The dealer's gaze advances between table refreshes.
+			focus = app.current_game.call("_dealer_focus_for_surface_state", app.game_surface_canvas, surface)
+			var beam: Dictionary = focus.get("spotlight", {})
+			if beam.is_empty() or BlackjackGame.DealerSight.covers(beam, BlackjackGame.DealerSight.HOLE) == bool(focus.get("peek_window_open", false)):
+				_fail(GAME, "dealer sight and the hole-card decision disagree")
+				return
 			watched_peek_available = bool(surface.get("can_stand", false)) \
 				and bool(surface.get("peek_available", false)) \
-				and not bool(surface.get("peek_window_open", true)) \
+				and BlackjackGame.DealerSight.covers(beam, BlackjackGame.DealerSight.HOLE) \
+				and not app.game_surface_canvas.surface_action_is_blocked("blackjack_peek") \
 				and not app._deferred_embedded_refresh_blocks_current_surface_input()
 			if watched_peek_available:
 				break
@@ -237,11 +328,14 @@ func _check_blackjack_cufflinks() -> void:
 			var surface: Dictionary = app.game_surface_canvas.state
 			_fail(GAME, "watched Peek never became actionable (phase=%s stand=%s peek=%s window=%s deferred=%s): %s" % [
 				surface.get("phase", ""), surface.get("can_stand", false), surface.get("peek_available", false),
-				surface.get("peek_window_open", true), app._deferred_embedded_refresh_blocks_current_surface_input(), _message()])
+				focus.get("peek_window_open", true), app._deferred_embedded_refresh_blocks_current_surface_input(), _message()])
 			return
 		var history_start := app.run_state.story_log.size()
 		var blocked_start := app.deferred_embedded_refresh_blocked_surface_input_count
-		app._on_game_surface_action("blackjack_peek", 0, true)
+		if loadout.is_empty():
+			app.game_surface_canvas.surface_pointer_action.emit("blackjack_peek", 0, "end", peek_pos)
+		else:
+			app._on_game_surface_action("blackjack_peek", 0, true)
 		await _tick()
 		var run := app.run_state
 		var caught: Array = run.story_log.slice(history_start).filter(func(row):
@@ -309,6 +403,17 @@ func _check_blackjack_cached_history() -> void:
 		_fail("blackjack", "the completed hand did not have valid replay history")
 		return
 	var response: Dictionary = ledger["request_cache"][ledger["request_order"].back()]["response"]
+	var content := response.duplicate(false)
+	content.erase("blackjack_host_apply_receipt")
+	content.erase("blackjack_host_content_fingerprint")
+	if BlackjackActionAuthority.result_fingerprint(response) != RITUAL.canonical_json_native_uncached(content).sha256_text():
+		_fail("blackjack", "the cached hand changed its canonical fingerprint")
+	var receipt: Dictionary = response["blackjack_host_apply_receipt"]
+	var cause: String = receipt["cause"]
+	receipt["cause"] = "changed"
+	if not BlackjackActionAuthority.validate_persisted_ledger_cow(ledger, binding).is_empty():
+		_fail("blackjack", "replay accepted a changed receipt")
+	receipt["cause"] = cause
 	var message: String = response["message"]
 	response["message"] = message + " changed"
 	if not BlackjackActionAuthority.validate_persisted_ledger_cow(ledger, binding).is_empty():
@@ -350,9 +455,7 @@ func _check_blackjack_redeal_after_payout() -> void:
 	app.user_settings.reduce_motion = false
 	canvas.reduce_motion = false
 	var ready_time := start + duration + 1
-	app.test_time = ready_time
-	canvas.surface_simulation_clock_msec = ready_time
-	canvas.surface_presentation_clock_msec = ready_time
+	_set_table_time(ready_time)
 	app._refresh()
 	await process_frame
 	await process_frame
@@ -361,9 +464,7 @@ func _check_blackjack_redeal_after_payout() -> void:
 	if position.x < 0 or position.y < 0 or wager <= 0:
 		_fail(GAME, "the next Deal had no paid control")
 		return
-	app.test_time = start + 1
-	canvas.surface_simulation_clock_msec = app.test_time
-	canvas.surface_presentation_clock_msec = app.test_time
+	_set_table_time(start + 1)
 	app._refresh()
 	await process_frame
 	if not canvas.surface_animation_active(PAYOUT) or canvas.state.get("phase") != "betting":
@@ -376,9 +477,7 @@ func _check_blackjack_redeal_after_payout() -> void:
 	if app.run_state.grand_casino_chips != chips or _incomplete():
 		_fail(GAME, "a click during the payout opened or charged another hand")
 		return
-	app.test_time = ready_time
-	canvas.surface_simulation_clock_msec = ready_time
-	canvas.surface_presentation_clock_msec = ready_time
+	_set_table_time(ready_time)
 	if not app.presented_bankroll_hold_active:
 		_fail(GAME, "settlement did not hold the wallet until the table reveal")
 		return
@@ -386,6 +485,31 @@ func _check_blackjack_redeal_after_payout() -> void:
 	if app.presented_bankroll_hold_active or int(canvas.state.get("bankroll", -1)) != app._presented_game_funds():
 		_fail(GAME, "finishing the table reveal did not update the displayed wallet")
 		return
+	var original_drunk := app.run_state.drunk_level
+	app.run_state.drunk_level = RunState.ALCOHOL_MAX
+	app._refresh()
+	var slow_start := int(canvas.state.get("payout_started_msec", 0))
+	var last_deal_start := int(canvas.state.get("deal_started_msec", 0))
+	if last_deal_start > 0 and last_deal_start < slow_start:
+		_set_table_time(roundi(lerpf(last_deal_start, slow_start, 0.5)))
+		app._refresh()
+		_set_table_time(slow_start + roundi(duration * 0.5))
+		canvas._activate_surface_at_position(position, false)
+		if not canvas.surface_action_is_blocked(DEAL) or app.run_state.grand_casino_chips != chips or _incomplete():
+			_fail(GAME, "Deal opened or charged a hand during the payout handoff")
+			return
+	var slowed_duration := ceili(float(duration) / app.run_state.drunk_time_scale())
+	_set_table_time(slow_start + roundi(lerpf(duration, slowed_duration, 0.5)))
+	app._refresh()
+	if not canvas.surface_action_is_blocked(DEAL) or canvas.state.ritual_projection.phase_id != "settlement":
+		_fail(GAME, "refresh reopened Deal during the slowed payout")
+	_set_table_time(slow_start + slowed_duration + duration)
+	app.next_game_surface_realtime_refresh_units = 0
+	app._advance_game_surface_realtime_state()
+	if canvas.surface_action_is_blocked(DEAL) or canvas.state.ritual_projection.phase_id != "wagering":
+		_fail(GAME, "the slowed payout finished without reopening the table")
+	app.run_state.drunk_level = original_drunk
+	app._refresh()
 	canvas.set_process(true)
 	for _frame in range(12):
 		await process_frame
@@ -403,8 +527,8 @@ func _check_blackjack_redeal_after_payout() -> void:
 	var room_preparations := app.room_preparation_count
 	app.simulate_table_interrupt = true
 	canvas._activate_surface_at_position(position, false)
-	if app.simulate_table_interrupt or app.room_preparation_count != room_preparations:
-		_fail(GAME, "an interruption on the same Blackjack table replaced its published room")
+	if app.simulate_table_interrupt or app.room_preparation_count != room_preparations or not app.deferred_embedded_refresh_pending:
+		_fail(GAME, "a same-table interruption did not queue the next hand in the existing room")
 		return
 	canvas._activate_surface_at_position(position, false)
 	if app.run_state.grand_casino_chips != chips - wager or not _incomplete():
@@ -439,7 +563,10 @@ func _check_first_gold_blackjack_deal() -> void:
 	if not await _open_gold_fixture_blackjack():
 		return
 	app.set_selected_stake(10, true)
-	await _click(DEAL)
+	app._on_game_surface_action(DEAL, 0)
+	if app.show_game_library_launcher and not await _check_practice_return_during_deal():
+		return
+	await _tick()
 	if not await _finish(GAME, {}):
 		return
 	app.back_to_environment()
@@ -494,9 +621,7 @@ func _check_first_gold_blackjack_deal() -> void:
 		_fail(GAME, "the Gold table did not retain the previous hand's payout and Deal target")
 		return
 	# The test clock keeps the payout active while visiting the Cage.
-	app.test_time = payout_started + 1
-	canvas.surface_simulation_clock_msec = app.test_time
-	canvas.surface_presentation_clock_msec = app.test_time
+	_set_table_time(payout_started + 1)
 	app._refresh()
 	await process_frame
 	if canvas.state.get("ritual_projection", {}).get("phase_id", "") != "settlement" \
@@ -507,20 +632,42 @@ func _check_first_gold_blackjack_deal() -> void:
 	if _account() != before or run.story_log.size() != first_event or _incomplete():
 		_fail(GAME, "a rejected Gold Deal changed funds, journal, or hand state")
 		return
-	app.test_time = payout_started + payout_duration + 1
-	canvas.surface_simulation_clock_msec = app.test_time
-	canvas.surface_presentation_clock_msec = app.test_time
+	app.user_settings.reduce_motion = true
 	app._refresh()
+	if canvas.state.ritual_projection.phase_id != "wagering" or canvas.surface_action_is_blocked(DEAL):
+		_fail(GAME, "reduced motion left the Gold Deal waiting on a skipped payout")
+		return
+	app.user_settings.reduce_motion = false
+	app._refresh()
+	if not canvas.surface_action_is_blocked(DEAL):
+		_fail(GAME, "restoring motion did not restore the active payout")
+		return
+	_set_table_time(payout_started + payout_duration)
+	app.next_game_surface_realtime_refresh_units = 0
+	app._advance_game_surface_realtime_state()
 	await process_frame
 	deal_position = canvas.local_position_for_surface_action(DEAL, 0)
-	if deal_position.x < 0 or canvas.surface_action_is_blocked(DEAL):
-		_fail(GAME, "first Gold Deal did not reopen after Settlement")
+	var projection: Dictionary = canvas.state.ritual_projection
+	if deal_position.x < 0 or canvas.surface_action_is_blocked(DEAL) or projection.phase_id != "wagering" \
+			or not projection.action_states[DEAL].enabled or int(projection.readable_totals.pending_total) != 30 \
+			or canvas.surface_realtime_state_refresh_enabled():
+		_fail(GAME, "first Gold Deal and its staged wager did not leave Settlement together")
 		return
 	if not await _deal_with_gold_autosave_in_flight(canvas, deal_position):
 		return
 	await _tick()
 	if run.grand_casino_chips != before.chips - 30 or run.bankroll != before.cash:
 		_fail(GAME, "first Gold-stage Deal did not debit exactly 30 chips: " + _message())
+		return
+	var deal_start := int(canvas.state.get("deal_started_msec", 0))
+	var deal_duration := int(canvas.state.get("deal_animation_duration_msec", 0))
+	if not _incomplete() or deal_start <= 0 or deal_duration <= 0:
+		_fail(GAME, "the first Gold Deal did not start a live hand")
+		return
+	_set_table_time(deal_start + deal_duration + roundi(payout_duration * 0.5))
+	app._refresh()
+	if canvas.surface_animation_active("blackjack_payout") or canvas.state.ritual_projection.phase_id == "settlement":
+		_fail(GAME, "the first Gold hand replayed the pre-Silver payout after its cards landed")
 		return
 	if not await _finish(GAME, {}):
 		return
@@ -537,6 +684,34 @@ func _check_first_gold_blackjack_deal() -> void:
 	if _account(restored) != settled or restored.story_log.slice(first_event) != run.story_log.slice(first_event) \
 			or int(restored.demo_objective_status().get("players_card_segment_games", -1)) != 1:
 		_fail(GAME, "restoring the settled Gold-stage hand changed money, the journal, or qualification")
+
+
+func _check_practice_return_during_deal() -> bool:
+	var run := app.run_state
+	var game := app.current_game
+	var machine := game.transient_state_key_context()
+	var debited := _account()
+	if not app.deferred_embedded_refresh_pending:
+		_fail("blackjack", "Deal did not schedule the table refresh before practice")
+		return false
+	app.open_game_test_menu()
+	if not app._crt_practice_active():
+		_fail("blackjack", "the game library failed to park the dealt hand")
+		return false
+	# Stay in the selector beyond the original callback's three-frame wait.
+	for _frame in range(5):
+		await process_frame
+	app.close_game_test_menu()
+	if app.run_state != run or app.current_game != game or game.transient_state_key_context() != machine \
+			or not app.surface_refresh.deferred_embedded_action_refresh_identity_is_current():
+		_fail("blackjack", "practice did not rebind the pending refresh to the restored table")
+		return false
+	for _frame in range(5):
+		await process_frame
+	if app.deferred_embedded_refresh_pending or _account() != debited:
+		_fail("blackjack", "resuming after practice blocked input or changed the wager")
+		return false
+	return true
 
 
 func _deal_with_gold_autosave_in_flight(canvas: Control, position: Vector2) -> bool:
@@ -564,6 +739,7 @@ func _deal_with_gold_autosave_in_flight(canvas: Control, position: Vector2) -> b
 			break
 		await process_frame
 	if worker_started:
+		canvas._activate_surface_at_position(position, false)
 		canvas._activate_surface_at_position(position, false)
 	var debited_during_save: bool = worker_started and run.grand_casino_chips == before.chips - 30 \
 		and not WorkerThreadPool.is_task_completed(overlap_save.async_task_id)
@@ -1106,9 +1282,54 @@ func _check_interrupted_roulette_confirmation() -> void:
 		_fail("roulette", "Continue left a sealed wager pending")
 		return
 	await _click("roulette_spin")
-	await _finish("roulette", {})
-	if _account()["entries"] <= int(before["entries"]):
-		_fail("roulette", "recovered table could not settle a wager")
+	await _click("roulette_spin")
+	var flight: Dictionary = app.game_surface_canvas.state.last_result
+	if not _incomplete() or not flight.get("landing_pending", false) or _account() != before or flight.bets.is_empty():
+		_fail("roulette", "recovered table did not reserve the stake for a live launch")
+		return
+	var reserved := _account()
+	var pointer: Signal = app.game_surface_canvas.surface_pointer_action
+	pointer.emit("roulette_nudge", 0, "begin", Vector2.ZERO)
+	pointer.emit("roulette_nudge", 0, "cancel", Vector2.ZERO)
+	pointer.emit("roulette_nudge", 0, "end", Vector2.ZERO)
+	if _account() != reserved or app.game_surface_canvas.state.nudge.held:
+		_fail("roulette", "cancelled charge changed the wager or stayed pressed")
+		return
+	var target := int(flight.resolved_at_msec) + int(flight.nudge_plan.target)
+	_set_table_time(target - RouletteGame.Nudge.FULL_CHARGE_MSEC)
+	pointer.emit("roulette_nudge", 0, "begin", Vector2.ZERO)
+	_set_table_time(target)
+	app.next_game_surface_realtime_refresh_units = 0
+	app._advance_game_surface_realtime_state()
+	var quote: Dictionary = app.game_surface_canvas.state.nudge
+	pointer.emit("roulette_nudge", 0, "end", Vector2.ZERO)
+	var preview: Dictionary = app.game_surface_canvas.state.last_result
+	if not preview.get("nudged", false) or _account() != reserved or not _incomplete() \
+			or quote.power != 1.0 or preview.nudge_result.heat != quote.heat or preview.nudge_result.grade != "perfect":
+		_fail("roulette", "tap failed to redirect the live flight before settlement")
+		return
+	_set_table_time(app.test_time + 100)
+	pointer.emit("roulette_nudge", 0, "begin", Vector2.ZERO)
+	pointer.emit("roulette_nudge", 0, "end", Vector2.ZERO)
+	app._prepare_foundation_run_save()
+	if not await _restore("roulette", app.run_state.to_dict().duplicate(true), reserved):
+		return
+	var resumed: Dictionary = app.game_surface_canvas.state.last_result
+	if resumed.get("tap_msec") != preview.tap_msec or resumed.winning_number != preview.winning_number:
+		_fail("roulette", "repeated input or Continue changed the tap")
+		return
+	if not await _finish("roulette", {"spin_id": flight.spin_id}):
+		return
+	var landed: Dictionary = app.run_state.current_environment.game_states.roulette.last_result
+	if _incomplete() or not landed.get("nudged", false) or landed.spin_id != flight.spin_id \
+			or int(_account().chips) != int(before.chips) + int(landed.bankroll_delta) or int(landed.suspicion_delta) != int(quote.heat) or landed.nudge_result != preview.nudge_result \
+			or int(_account().entries) != int(before.entries) + 1 or landed.winning_number != preview.winning_number:
+		_fail("roulette", "the landing did not settle the original wager with heat: " + _message())
+		return
+	var paid := _account()
+	await _click("roulette_nudge")
+	if paid != _account():
+		_fail("roulette", "a repeated tap settled the layout again")
 
 
 func _restore(game_id: String, snapshot: Dictionary, expected: Dictionary) -> bool:
@@ -1161,12 +1382,31 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 			return {}
 		if game_id == "roulette":
 			await _click("roulette_spin")
+			await _click("roulette_spin")
+			return {"spin_id": app.game_surface_canvas.state.last_result.get("spin_id", "")}
 		return {"paid_on_finish": true}
 	if game_id == "bar_dice":
-		for action in ["bar_dice_stake", "bar_dice_roll", "bar_dice_ack_cover", "bar_dice_shake",
-				"bar_dice_shake", "bar_dice_resolve", "bar_dice_throw"]:
-			await _click(action)
-		return {"paid_on_finish": true}
+		await _click("bar_dice_stake")
+		await _click("bar_dice_roll")
+		var opening: Dictionary = app.game_surface_canvas.state
+		if not _incomplete() or opening.player.size() != 5 or opening.house.size() != 5:
+			_fail(game_id, "one tap did not open both hands")
+			return {}
+		# Hold a low die explicitly and release every other die. Neither the
+		# suggestion engine nor Continue may change that choice.
+		var held: int = opening.player.find(opening.player.min())
+		for i in 5:
+			if (i in opening.reroll) == (i == held):
+				await _click("bar_dice_select", i)
+		await _click("bar_dice_shake")
+		var turn: Dictionary = app.game_surface_canvas.state
+		if turn.shake_number != 2 or turn.player[held] != opening.player[held] or held in turn.reroll:
+			_fail(game_id, "an explicit hold changed on the second roll")
+			return {}
+		if turn.reroll.is_empty():
+			await _click("bar_dice_select", (held + 1) % 5)
+		turn = app.game_surface_canvas.state
+		return {"paid_on_finish": true, "player": turn.player, "rival": turn.house, "moving": turn.reroll, "stake": turn.active_stake}
 	if game_id == "blackjack":
 		await _click("blackjack_deal")
 		return {"paid": true}
@@ -1228,7 +1468,7 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 	return {}
 
 
-func _finish(game_id: String, _boundary: Dictionary) -> bool:
+func _finish(game_id: String, boundary: Dictionary) -> bool:
 	match game_id:
 		"claw_machine":
 			await _click("claw_drop")
@@ -1245,10 +1485,24 @@ func _finish(game_id: String, _boundary: Dictionary) -> bool:
 		"baccarat":
 			await _click("baccarat_deal")
 		"roulette":
-			await _click("roulette_spin")
+			if not _incomplete() or app.game_surface_canvas.state.last_result.get("spin_id", "") != boundary.spin_id:
+				_fail(game_id, "the pending launch did not survive the checkpoint")
+				return false
+			# Let the locked layout settle on its own with no tap.
 		"bar_dice":
-			await _click("bar_dice_reveal")
-			await _click("bar_dice_ack_call")
+			var turn: Dictionary = app.game_surface_canvas.state
+			if not _incomplete() or turn.player != boundary.player or turn.house != boundary.rival or turn.reroll != boundary.moving:
+				_fail(game_id, "the hands or holds changed across Continue")
+				return false
+			await _click("bar_dice_shake")
+			var result: Dictionary = app.game_surface_canvas.state
+			if _incomplete() or result.phase != "settled" or app.last_game_result.get("bar_dice_stake") != boundary.stake:
+				_fail(game_id, "the final throw did not settle the agreed bet")
+				return false
+			var expected := "win" if result.player_total > result.house_total else "lose" if result.player_total < result.house_total else "push"
+			if result.outcome != expected:
+				_fail(game_id, "the result disagreed with the two totals")
+				return false
 		"video_poker":
 			await _click("video_poker_draw")
 		"scratch_tickets":
@@ -1406,11 +1660,15 @@ func _click(action: String, index: int = 0) -> void:
 	await _tick()
 
 
-func _tick() -> void:
-	app.test_time += 2000
+func _set_table_time(now_msec: int) -> void:
+	app.test_time = now_msec
 	var canvas: Control = app.game_surface_canvas
 	canvas.surface_simulation_clock_msec = app.test_time
 	canvas.surface_presentation_clock_msec = app.test_time
+
+
+func _tick() -> void:
+	_set_table_time(app.test_time + 2000)
 	app.next_game_surface_realtime_refresh_units = 0
 	app._advance_game_surface_realtime_state()
 	await process_frame

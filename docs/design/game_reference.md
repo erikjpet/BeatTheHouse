@@ -16,7 +16,7 @@ animations continue on their scheduled presentation ticks.
 | `scratch_tickets` | Scratch Tickets | `scripts/games/scratch_tickets.gd` | Seven ticket identities with fixed-at-purchase outcomes, free-form scratching, win/dud filing, discard, collection discovery, counter redemption, and a physical vending cabinet. Each purchased ticket uses a 1.5-second lift/pick/lower dispense with machine audio, lands in the output tray, and enters the play area when the tray is selected. |
 | `pull_tabs` | Pull Tabs | `scripts/games/pull_tabs.gd` | Counter-sold finite deals with persistent ticket rows/windows, fixed contents, redemption through venue staff, detector and item interactions, suspicious-cashout follow-up, and a rare eligible-ticket glimmer that never changes odds or outcomes. |
 | `slot` | Slots | `scripts/games/slot.gd` | Deterministically generated Pinball and Buffalo machines across three formats, fixed `$2/$5/$10/$15/$20` bets, autoplay, reel-shift nudge, family features, jackpots, persisted bonus state, and stuck-state recovery coverage. |
-| `bar_dice` | Bar Dice | `scripts/games/bar_dice.gd` | Ship, Captain, Crew with five dice and up to three shakes, 6-5-4 locking, cargo scoring, patrons, carryover pots, wager cover, and skill-timed loaded-toss/palmed-swap actions. The 1280x720 surface uses fixed non-overlapping patron, rules, paytable, timer, dice, and action regions. |
+| `bar_dice` | Bar Dice | `scripts/games/bar_dice.gd` | High Five. Roll five dice up to three times against one regular. Tap to change holds. Stand keeps your score while the other player finishes. Higher total wins. Cash out after each win or risk the prize against the next player for double. Payouts include the original bet (2x, 4x, 8x). Ties return the stake. Load a five or palm a six to change your lowest die and stand. Both tricks draw heat. |
 | `blackjack` | Blackjack | `scripts/games/blackjack.gd` | Finite-shoe blackjack with hit, stand, split, double, surrender, insurance/side bets, patrons and dealer automation, count challenge, hole-card peek, surveillance response, and the five-hand Rourke duel host. |
 | `baccarat` | Baccarat | `scripts/games/baccarat.gd` | Mini-baccarat/Punto Banco with Player, Banker, Tie, and pair bets; mandatory third-card rules; commission; finite shoe state; squeeze reveal; shoe reading; and edge sorting. |
 | `craps` | Craps | `scripts/games/craps.gd` | Casino and street tables with 40 reachable wager types, point/on-off state, working and hopping bets, take-down and pass-dice flows, interruption/refund state, dice setting/switching, derived house edges, and million-roll verification. |
@@ -165,10 +165,11 @@ targets. The Web page also exposes the result as `window.BTHCoinPusherParity`.
 | `data/games/games.json` | Twelve production definitions, module paths, catalog actions, game tuning, and machine variations. |
 | `data/games/scratch_tickets.json` | The seven ticket identities, mechanics, weighted prizes, art tuning, and RTP bands. |
 | `data/games/scratch_ticket_regions.json` | Ticket scratch/print region geometry. |
-| `data/games/bar_dice_game_ritual_v1.json` | Bar Dice phase and surface ritual contract. |
-| `data/games/showdown_duel_game_ritual_v1.json` | Rourke duel game ritual. |
-| `data/games/showdown_duel_ritual_v1.json` | Rourke walk, pat-down, interrogation, and duel sequence. |
 | `data/games/scratch_print_catalog.json` | Collectible scratch print definitions and set membership. |
+
+The [Bar Dice](../../scripts/core/bar_dice_ritual_projection.gd) and
+[Rourke duel](../../scripts/core/grand_casino_duel_ritual_projection.gd)
+displays derive their phases from the live game state.
 
 ## Release boundary
 

@@ -5,7 +5,6 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenario_sequence_schema.gd")
 const ScenarioSemanticViewModelScript := preload("res://scripts/ui/scenario_semantic_view_model.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
-const EnvironmentInstanceScript := preload("res://scripts/core/environment_instance.gd")
 const EnvironmentObjectManifestScript := preload("res://scripts/core/environment_object_manifest.gd")
 const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slot_binder.gd")
 const RoomPresentationPublicationScript := preload("res://scripts/core/room_presentation_publication.gd")
@@ -134,7 +133,7 @@ static func _gather_live_records(host: Variant) -> Array:
 			"definition": host.library.game(game_id),
 			"runtime_state": host._environment_game_runtime_state(game_id),
 			"object_state": host._environment_game_object_state(game_id),
-			"fixture_object_states": host._environment_game_fixture_object_states(game_id),
+			"fixture_object_states": host.room_catalog.environment_game_fixture_object_states(game_id),
 		})
 	var before_travel_objects: Array = []
 	var all_event_options: Array = host._eligible_event_option_view_list()
@@ -150,16 +149,16 @@ static func _gather_live_records(host: Variant) -> Array:
 		)
 	)
 	var after_travel_objects: Array = []
-	var room_return_object = host._parent_home_return_interactable_object()
+	var room_return_object = parent_home_return_interactable_object(host)
 	if not room_return_object.is_empty():
 		after_travel_objects.append(room_return_object)
 	var service_options := _service_options_with_exact_hosts(
 		host._service_hook_view_list(), scenario_action_hosts
 	)
 	after_travel_objects.append_array(
-		host._hook_interactable_objects(host.CONTEXT_MODE_SERVICE, service_options)
+		hook_interactable_objects(host, host.CONTEXT_MODE_SERVICE, service_options)
 	)
-	after_travel_objects.append_array(host._hook_interactable_objects(host.CONTEXT_MODE_LENDER, host._lender_hook_view_list()))
+	after_travel_objects.append_array(hook_interactable_objects(host, host.CONTEXT_MODE_LENDER, host._lender_hook_view_list()))
 	var event_options: Array = []
 	var contact_event_ids: Array = []
 	for presence_value in JsonCoerceScript._copy_array(host.run_state.current_environment.get("crew_presence", [])):
@@ -197,7 +196,7 @@ static func _gather_live_records(host: Variant) -> Array:
 		"event_choice_summary": Callable(host, "_event_choice_list_summary"),
 		"event_inline_actions": Callable(host, "_event_inline_response_actions"),
 		"item_offers": item_offers,
-		"shopkeeper_should_draw": host._shopkeeper_should_draw(),
+		"shopkeeper_should_draw": host.inventory_ui.shopkeeper_should_draw(),
 		"shopkeeper_available": host._shopkeeper_available(),
 		"shopkeeper_label": host._shopkeeper_label(),
 		"shop_description": host._shop_description(),
@@ -208,7 +207,7 @@ static func _gather_live_records(host: Variant) -> Array:
 		"travel_preview_summary": Callable(host, "_travel_preview_summary"),
 		"after_travel_objects": after_travel_objects,
 		"closing_time_locked": host._closing_time_blocks_environment_actions(),
-		"closing_time_reason": host._closing_time_disabled_reason(),
+		"closing_time_reason": host.input_policy.closing_time_disabled_reason(),
 	}))
 	return result
 
@@ -358,12 +357,18 @@ static func _attach_character_offers(host: Variant, records: Array) -> Array:
 				or not bool(record.get("visible", true)) \
 				or str(record.get("presentation_mode", "room")) != "room":
 			continue
+		if str(record.get("manifest_presentation_id", "")) == "character:par":
+			record = record.duplicate(false)
+			record["character_actor"] = host._resolve_character_speaker(
+				{"character_id": "par", "presentation": "animated_character_model"}, "beach:fortune_teller", "greeting"
+			)
+			result[index] = record
 		var offer: Dictionary = CharacterOfferModelScript.prepared_view_for_host(host.run_state, host.library, record, offer_eligibility)
 		if offer.is_empty():
 			continue
 		record = record.duplicate(false)
 		if bool(offer.get("free_home_ride", false)) or not str(offer.get("ride_target_node_id", "")).is_empty():
-			var route_preview: Dictionary = host._character_offer_route_preview(offer)
+			var route_preview: Dictionary = host.offers.character_offer_route_preview(offer)
 			if route_preview.is_empty():
 				continue
 			offer["route_preview"] = route_preview
@@ -401,7 +406,7 @@ static func _attach_character_offers(host: Variant, records: Array) -> Array:
 static func _character_offer_route_available(host: Variant, offer: Dictionary) -> bool:
 	if str(offer.get("ride_target_node_id", "")).is_empty():
 		return true
-	var preview: Dictionary = host._character_offer_route_preview(offer)
+	var preview: Dictionary = host.offers.character_offer_route_preview(offer)
 	return not preview.is_empty()
 
 
@@ -1168,7 +1173,7 @@ static func project_finalized_sequence_interaction_result(base_records: Array, f
 	var layout_audit := _dict(finalized.get("layout_audit", {}))
 	if authority.is_empty() and not bool(layout_audit.get("active", false)):
 		if authority_digest.length() != 64 \
-			or _layout_authority_digest(authority) != authority_digest \
+			or EnvironmentSlotBinderScript.layout_records_digest(authority) != authority_digest \
 			or str(semantic_state.get("layout_authority_digest", "")) != authority_digest \
 			or str(layout_audit.get("authority_digest", "")) != authority_digest \
 			or not bool(layout_audit.get("valid", false)) \
@@ -1186,7 +1191,7 @@ static func project_finalized_sequence_interaction_result(base_records: Array, f
 			"layout_audit": layout_audit,
 		}
 	if authority_digest.length() != 64 \
-		or _layout_authority_digest(authority) != authority_digest \
+		or EnvironmentSlotBinderScript.layout_records_digest(authority) != authority_digest \
 		or str(semantic_state.get("layout_authority_digest", "")) != authority_digest \
 		or str(layout_audit.get("authority_digest", "")) != authority_digest \
 		or not bool(layout_audit.get("valid", false)):
@@ -1211,15 +1216,6 @@ static func project_finalized_sequence_interaction_result(base_records: Array, f
 		"layout_authority_digest": authority_digest,
 		"layout_audit": _dict(finalized.get("layout_audit", {})),
 	}
-
-
-static func _layout_authority_digest(authority: Dictionary) -> String:
-	var canonical: Array = []
-	var identities := authority.keys()
-	identities.sort()
-	for identity_value in identities:
-		canonical.append(_dict(authority.get(identity_value, {})))
-	return JSON.stringify(canonical).sha256_text()
 
 
 static func _finalized_actor_authority_errors(semantic_state: Dictionary, authority: Dictionary) -> Array:
@@ -1666,7 +1662,7 @@ static func committed_projection_status_result(run_state: Variant, projection_re
 			and bool(audit.get("valid", false)) \
 			and bool(audit.get("sealed_passive", false)) \
 			and projected_digest.length() == 64 \
-			and _layout_authority_digest(projected_authority) == projected_digest
+			and EnvironmentSlotBinderScript.layout_records_digest(projected_authority) == projected_digest
 		var integrity_errors: Array = []
 		if not passive_projection:
 			integrity_errors = _projected_record_authority_errors(
@@ -1696,7 +1692,7 @@ static func committed_projection_status_result(run_state: Variant, projection_re
 
 static func _projected_record_authority_errors(records: Array, authority: Dictionary, authority_digest: String, projection: Dictionary) -> Array:
 	var errors: Array = []
-	if authority_digest.length() != 64 or _layout_authority_digest(authority) != authority_digest:
+	if authority_digest.length() != 64 or EnvironmentSlotBinderScript.layout_records_digest(authority) != authority_digest:
 		errors.append("Projected scenario records no longer match their sealed authority digest.")
 		return errors
 	errors.append_array(_semantic_projection_coverage_errors(projection, authority))
@@ -2156,7 +2152,7 @@ static func numbers_interactable_objects(host: Variant) -> Array:
 		var silas_dialogue: Dictionary = host.library.dialogue(silas_dialogue_id)
 		var silas_speaker_source: Dictionary = silas_dialogue.get("speaker", {}) if typeof(silas_dialogue.get("speaker", {})) == TYPE_DICTIONARY else {}
 		var silas_actor: Dictionary = host._resolve_character_speaker(
-			host._normalized_talk_speaker(silas_speaker_source),
+			host.talk_queue.normalized_talk_speaker(silas_speaker_source),
 			silas_dialogue_id,
 			str(silas_speaker_source.get("voice_line_key", "snitch"))
 		)
@@ -2234,7 +2230,7 @@ static func game_hook_interactable_objects(host: Variant) -> Array:
 					dialogue_speaker[override_key] = dialogue_speaker_override[override_key]
 				if not dialogue_speaker.is_empty() and bool(dialogue_speaker.get("environment_actor", true)):
 					character_actor = host._resolve_character_speaker(
-						host._normalized_talk_speaker(dialogue_speaker),
+						host.talk_queue.normalized_talk_speaker(dialogue_speaker),
 						dialogue_id,
 						str(dialogue_speaker.get("voice_line_key", ""))
 					)
@@ -2362,7 +2358,7 @@ static func home_interactable_objects(host: Variant) -> Array:
 		"confirm_action_id": "home_sleep",
 		"focus_rect": host._interaction_rect_for_object("home_sleep:bed", host.CONTEXT_MODE_HOME_SLEEP, 0),
 	}))
-	var held_containers = host._held_container_item_options()
+	var held_containers = host.inventory_ui.held_container_item_options()
 	var storage_enabled = not held_containers.is_empty()
 	var placement_label := "Choose a container"
 	if held_containers.size() == 1:
@@ -2408,7 +2404,7 @@ static func home_interactable_objects(host: Variant) -> Array:
 			"enabled": true,
 			"action_summary": "Move items in or out.",
 			"status_summary": "%d/%d stored" % [stored_items.size(), capacity],
-			"effect_summary": host._home_container_contents_summary(container),
+			"effect_summary": host.inventory_ui.home_container_contents_summary(container),
 			"visual_key": "home_container",
 			"prop": "satchel",
 			"icon_key": str(container.get("item_id", "service")),
@@ -2459,7 +2455,7 @@ static func hook_interactable_objects(host: Variant, object_type: String, option
 			var lender_speaker: Dictionary = lender_definition.get("speaker", {}) if typeof(lender_definition.get("speaker", {})) == TYPE_DICTIONARY else {}
 			if str(lender_definition.get("lender_type", "")) != "family_phone" and not lender_speaker.is_empty() and bool(lender_speaker.get("environment_actor", true)):
 				character_actor = host._resolve_character_speaker(
-					host._normalized_talk_speaker(lender_speaker),
+					host.talk_queue.normalized_talk_speaker(lender_speaker),
 					hook_id,
 					str(lender_speaker.get("voice_line_key", "loan_offer"))
 				)
@@ -2504,7 +2500,7 @@ static func interactable_object(host: Variant, object_id: String) -> Dictionary:
 		if typeof(object_data) == TYPE_DICTIONARY and str((object_data as Dictionary).get("object_id", "")) == object_id:
 			return (object_data as Dictionary).duplicate(true)
 	if object_id == "travel:leave":
-		return host._travel_leave_interactable_object()
+		return travel_leave_interactable_object(host)
 	return {}
 
 
@@ -2522,7 +2518,7 @@ static func interactable_object_hosting_action(host: Variant, action_object_id: 
 
 
 static func parent_home_return_interactable_object(host: Variant) -> Dictionary:
-	var room_node_id = host._parent_home_node_id()
+	var room_node_id = parent_home_node_id(host)
 	if room_node_id.is_empty():
 		return {}
 	var choice = host._local_parent_home_door_travel_choice(room_node_id)
@@ -2760,7 +2756,7 @@ static func local_parent_home_door_travel_choice(host: Variant, target_id: Strin
 	var casino_choice := casino_room_door_travel_choice(host, target_id)
 	if not casino_choice.is_empty():
 		return casino_choice
-	var door_kind = host._local_parent_home_door_kind(target_id)
+	var door_kind = local_parent_home_door_kind(host, target_id)
 	if door_kind.is_empty():
 		return {}
 	var route = host._world_route_for_target(target_id)
@@ -2896,10 +2892,10 @@ static func casino_room_door_travel_choice(host: Variant, target_id: String) -> 
 static func local_parent_home_door_kind(host: Variant, target_id: String) -> String:
 	if host.run_state == null or target_id.strip_edges().is_empty():
 		return ""
-	var room_node_id = host._parent_home_node_id()
+	var room_node_id = parent_home_node_id(host)
 	if room_node_id.is_empty():
 		return ""
-	var current_id = host._current_environment_archetype_id()
+	var current_id = current_environment_archetype_id(host)
 	var parent_id = host._parent_home_parent_target_id()
 	if current_id == room_node_id and target_id == parent_id:
 		return "exit"
@@ -2928,7 +2924,7 @@ static func parent_home_node_id(host: Variant) -> String:
 static func parent_home_parent_target_id(host: Variant) -> String:
 	if host.run_state == null:
 		return ""
-	var room_node_id = host._parent_home_node_id()
+	var room_node_id = parent_home_node_id(host)
 	if room_node_id.is_empty():
 		return ""
 	var room_archetype = host._environment_archetype(room_node_id)

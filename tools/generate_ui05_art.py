@@ -1,4 +1,4 @@
-"""Export the 0.5 runtime UI sprites from the approved source atlases."""
+"""Export UI icons and titles, optionally including the original 0.5 portraits."""
 
 from __future__ import annotations
 
@@ -156,36 +156,28 @@ def _export_titles(output_dir: Path) -> None:
         image.save(output_dir / f"{archetype_id}.png", optimize=True)
 
 
-def _write_source_index(output_root: Path, icon_source: Path, portrait_source: Path) -> None:
-    payload = {
-        "icon_source": icon_source.name,
-        "portrait_source": portrait_source.name,
-        "icon_grid": {"columns": 4, "rows": 3, "exports": list(ICON_IDS)},
-        "portrait_grid": {"columns": 3, "rows": 2, "exports": list(PORTRAIT_IDS)},
-        "title_exports": [entry[0] for entry in TITLE_ACCENTS],
-    }
-    (output_root / "source_index.json").write_text(
-        json.dumps(payload, indent=2) + "\n",
-        encoding="utf-8",
-    )
+def _write_source_index(output_root: Path, icon_source: Path, portrait_source: Path | None) -> None:
+    path = output_root / "source_index.json"
+    payload = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    payload["icon_source"] = icon_source.name
+    payload["icon_grid"] = {"columns": 4, "rows": 3, "exports": list(ICON_IDS)}
+    payload["title_exports"] = [entry[0] for entry in TITLE_ACCENTS]
+    if portrait_source:
+        payload["portrait_source"] = portrait_source.name
+        payload["portrait_grid"] = {"columns": 3, "rows": 2, "exports": list(PORTRAIT_IDS)}
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--icon-source", required=True, type=Path)
-    parser.add_argument("--portrait-source", required=True, type=Path)
+    parser.add_argument("--portrait-source", type=Path, help="Also export the legacy 0.5 portraits.")
     parser.add_argument("--output-root", required=True, type=Path)
     args = parser.parse_args()
 
     _export_grid(args.icon_source, ICON_IDS, 4, 3, args.output_root / "icons", (64, 64))
-    _export_grid(
-        args.portrait_source,
-        PORTRAIT_IDS,
-        3,
-        2,
-        args.output_root / "portraits",
-        (192, 224),
-    )
+    if args.portrait_source:
+        _export_grid(args.portrait_source, PORTRAIT_IDS, 3, 2, args.output_root / "portraits", (192, 224))
     _export_titles(args.output_root / "environment_titles")
     _write_source_index(args.output_root, args.icon_source, args.portrait_source)
 

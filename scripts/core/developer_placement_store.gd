@@ -106,6 +106,18 @@ static func capture_user_room_state(environment: Dictionary) -> Dictionary:
 	}
 
 
+static func _persist_room_change(key: String, had_previous_room: bool, previous_room: Dictionary) -> Error:
+	var save_error := _write_payload(user_path(), _user_rooms)
+	if save_error != OK:
+		if had_previous_room:
+			_user_rooms[key] = previous_room
+		else:
+			_user_rooms.erase(key)
+	else:
+		_authority_revision += 1
+	return save_error
+
+
 static func restore_user_room_state(state: Dictionary) -> Dictionary:
 	_ensure_loaded()
 	var raw_key := str(state.get("room_key", ""))
@@ -118,20 +130,13 @@ static func restore_user_room_state(state: Dictionary) -> Dictionary:
 			or not _expected_base_layout_ids.has("%s::%s" % [key, BASE_LAYOUT_ID]) \
 			or (had_room and (typeof(room_value) != TYPE_DICTIONARY or not _room_payload_valid(room_value as Dictionary, key))):
 		return {"ok": false, "error": "The placement undo record is no longer valid."}
-	var previous_had_room := _user_rooms.has(key)
+	var had_previous_room := _user_rooms.has(key)
 	var previous_room := _dict(_user_rooms.get(key, {})).duplicate(true)
 	if had_room:
 		_user_rooms[key] = (room_value as Dictionary).duplicate(true)
 	else:
 		_user_rooms.erase(key)
-	var save_error := _write_payload(user_path(), _user_rooms)
-	if save_error != OK:
-		if previous_had_room:
-			_user_rooms[key] = previous_room
-		else:
-			_user_rooms.erase(key)
-	else:
-		_authority_revision += 1
+	var save_error := _persist_room_change(key, had_previous_room, previous_room)
 	return {
 		"ok": save_error == OK,
 		"error": "" if save_error == OK else "Could not save the restored placement state.",
@@ -188,14 +193,7 @@ static func _save_slot_attribute(environment: Dictionary, slot_id: String, field
 		layouts[scenario_id] = scenario_layout
 		room["scenario_layouts"] = layouts
 	_user_rooms[key] = room
-	var save_error := _write_payload(user_path(), _user_rooms)
-	if save_error != OK:
-		if had_previous_room:
-			_user_rooms[key] = previous_room
-		else:
-			_user_rooms.erase(key)
-	else:
-		_authority_revision += 1
+	var save_error := _persist_room_change(key, had_previous_room, previous_room)
 	var result := {
 		"ok": save_error == OK,
 		"error": "" if save_error == OK else "Could not save the slot %s." % ("draw layer" if is_layer else "object scale"),
@@ -265,14 +263,7 @@ static func save_position(
 		layouts[scenario_id] = scenario_layout
 		room["scenario_layouts"] = layouts
 	_user_rooms[key] = room
-	var save_error := _write_payload(user_path(), _user_rooms)
-	if save_error != OK:
-		if had_previous_room:
-			_user_rooms[key] = previous_room
-		else:
-			_user_rooms.erase(key)
-	else:
-		_authority_revision += 1
+	var save_error := _persist_room_change(key, had_previous_room, previous_room)
 	return {
 		"ok": save_error == OK,
 		"error": "" if save_error == OK else "Could not save developer placement overrides.",
@@ -351,14 +342,7 @@ static func clear_position(environment: Dictionary, field: String, object_id: St
 		_user_rooms.erase(key)
 	else:
 		_user_rooms[key] = room
-	var save_error := _write_payload(user_path(), _user_rooms)
-	if save_error != OK:
-		if had_previous_room:
-			_user_rooms[key] = previous_room
-		else:
-			_user_rooms.erase(key)
-	else:
-		_authority_revision += 1
+	var save_error := _persist_room_change(key, had_previous_room, previous_room)
 	return {
 		"ok": save_error == OK,
 		"error": "" if save_error == OK else "Could not reset the developer placement.",
@@ -453,14 +437,7 @@ static func save_layout(
 		room["scenario_layouts"] = layouts
 	room = _reconcile_project_completion_shadows(key, room, field)
 	_user_rooms[key] = room
-	var save_error := _write_payload(user_path(), _user_rooms)
-	if save_error != OK:
-		if had_previous_room:
-			_user_rooms[key] = previous_room
-		else:
-			_user_rooms.erase(key)
-	else:
-		_authority_revision += 1
+	var save_error := _persist_room_change(key, had_previous_room, previous_room)
 	return {
 		"ok": save_error == OK,
 		"error": "" if save_error == OK else "Could not save the complete environment layout.",
@@ -837,8 +814,13 @@ static func _ensure_loaded() -> void:
 	if _loaded:
 		return
 	_loaded = true
-	_project_rooms = _read_rooms(project_path())
-	_user_rooms = _read_rooms(user_path())
+	# Player builds always use the shipped room layouts, even with old local edits.
+	if PersistencePathsScript.distribution_build():
+		_project_rooms = _read_rooms(PROJECT_PATH)
+		_user_rooms = {}
+	else:
+		_project_rooms = _read_rooms(project_path())
+		_user_rooms = _read_rooms(user_path())
 
 
 static func _read_rooms(path: String) -> Dictionary:
@@ -940,6 +922,8 @@ static func _catalog_slot_field(value: Variant, expected_ids: Dictionary, field:
 
 
 static func _write_payload(path: String, rooms: Dictionary, extra_fields: Dictionary = {}) -> Error:
+	if PersistencePathsScript.distribution_build():
+		return ERR_UNAVAILABLE
 	var payload := {"schema_version": SCHEMA_VERSION, "rooms": rooms}
 	payload.merge(extra_fields, true)
 	var result := DurableStoreScript.write_json(

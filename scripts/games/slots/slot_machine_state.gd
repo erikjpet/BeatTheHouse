@@ -105,10 +105,10 @@ static func normalize_owned(machine: Dictionary) -> Dictionary:
 	machine["row_count"] = maxi(1, int(machine.get("row_count", 1)))
 	machine["pay_model"] = str(machine.get("pay_model", "single_line"))
 	machine["reel_heights"] = JsonCoerceScript._int_array(machine.get("reel_heights", []))
-	machine["reel_strips"] = _strip_array(machine.get("reel_strips", []))
-	machine["bonus_reel_strips"] = _strip_array(machine.get("bonus_reel_strips", machine.get("reel_strips", [])))
+	machine["reel_strips"] = _grid_array(machine.get("reel_strips", []))
+	machine["bonus_reel_strips"] = _grid_array(machine.get("bonus_reel_strips", machine.get("reel_strips", [])))
 	machine["reel_stops"] = JsonCoerceScript._int_array(machine.get("reel_stops", []))
-	machine["last_grid"] = _grid_array(machine.get("last_grid", _blank_grid(int(machine["reel_count"]), int(machine["row_count"]))))
+	machine["last_grid"] = _grid_array(machine.get("last_grid", blank_grid(int(machine["reel_count"]), int(machine["row_count"]))))
 	machine["last_previous_grid"] = _grid_array(machine.get("last_previous_grid", []))
 	machine["last_reels"] = JsonCoerceScript._copy_array(machine.get("last_reels", []))
 	machine["last_payout"] = maxi(0, int(machine.get("last_payout", 0)))
@@ -213,6 +213,32 @@ static func canonical_geometry(definition: Dictionary, family_id: String, format
 				"pay_model": str(geometry.get("pay_model", format.get("pay_model", "single_line"))),
 			}
 	return {"reel_count": 3, "row_count": 1, "pay_model": "single_line"}
+
+
+static func configured_strips(definition: Dictionary, family_id: String, format_id: String, reel_count: int) -> Array:
+	var family_config_value: Variant = definition.get("slot_%s_config" % family_id, {})
+	var family_config: Dictionary = family_config_value as Dictionary if typeof(family_config_value) == TYPE_DICTIONARY else {}
+	var by_format_value: Variant = family_config.get("reel_strips", {})
+	var by_format: Dictionary = by_format_value as Dictionary if typeof(by_format_value) == TYPE_DICTIONARY else {}
+	var strips := _grid_array(by_format.get(format_id, []))
+	while strips.size() < reel_count:
+		strips.append(_fallback_strip(family_id))
+	if strips.size() > reel_count:
+		strips = strips.slice(0, reel_count)
+	return strips
+
+
+static func _fallback_strip(family_id: String) -> Array:
+	if family_id == "buffalo":
+		return ["BLANK", "A", "K", "Q", "J", "10", "BUFFALO", "SUNSET", "GOLD_TOKEN", "EAGLE", "WOLF", "HORSE", "ELK", "CASH"]
+	return ["BLANK", "BUMPER", "BALL", "SPINNER", "CHERRY", "BAR", "7", "DOUBLE", "DOUBLE_7", "PINBALL", "WILD"]
+
+
+static func reel_heights(strips: Array) -> Array:
+	var heights: Array = []
+	for strip_value in strips:
+		heights.append((strip_value as Array).size() if typeof(strip_value) == TYPE_ARRAY else 0)
+	return heights
 
 
 static func _normalize_bet_ladder(value: Variant) -> Dictionary:
@@ -376,7 +402,7 @@ static func _normalize_active_bonus(value: Variant) -> Dictionary:
 	return active
 
 
-static func _blank_grid(reel_count: int, row_count: int) -> Array:
+static func blank_grid(reel_count: int, row_count: int) -> Array:
 	var grid: Array = []
 	for _reel_index in range(maxi(1, reel_count)):
 		var column: Array = []
@@ -390,16 +416,7 @@ static func _grid_array(value: Variant) -> Array:
 	var result: Array = []
 	if typeof(value) != TYPE_ARRAY:
 		return result
-	var source: Array = value as Array
-	for column_value in source:
+	for column_value in value as Array:
 		if typeof(column_value) == TYPE_ARRAY:
-			var column: Array = []
-			var cells: Array = column_value as Array
-			for cell in cells:
-				column.append(str(cell))
-			result.append(column)
+			result.append(JsonCoerceScript._literal_string_array(column_value))
 	return result
-
-
-static func _strip_array(value: Variant) -> Array:
-	return _grid_array(value)

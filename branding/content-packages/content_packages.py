@@ -12,7 +12,7 @@ import re
 from shutil import copyfileobj
 import stat
 import sys
-from tempfile import NamedTemporaryFile, TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryFile
 from urllib.parse import unquote, urlsplit
 from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
@@ -110,7 +110,7 @@ def package_files(folder):
     return sorted(files)
 
 
-def file_records(folder, *, draft=False):
+def file_records(folder, *, draft=False, archive=None):
     records = []
     files = package_files(folder)
     if not draft or PREVIEW in files:
@@ -119,8 +119,17 @@ def file_records(folder, *, draft=False):
         with (folder / name).open("rb") as source:
             size = source.seek(0, 2)
             source.seek(0)
-            digest = hashlib.file_digest(source, "sha256").hexdigest()
-        records.append({"path": name, "bytes": size, "sha256": digest})
+            if archive is None:
+                digest = hashlib.file_digest(source, "sha256")
+            else:
+                # Hash the delivered bytes in the same pass that writes the ZIP.
+                digest = hashlib.sha256()
+                with archive.open(zip_entry(f"{folder.name}/{name}", size), "w") as target:
+                    for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                        target.write(chunk)
+                size = source.tell()
+            records.append({"path": name, "bytes": size, "sha256": digest.hexdigest()})
     return records
 
 
@@ -145,7 +154,7 @@ def write_manifest(folder, *, draft=False):
     print(f"Wrote {folder.name}/{MANIFEST} ({len(records)} files)")
 
 
-def verify(folder):
+def verify(folder, archive=None):
     path = folder / MANIFEST
     if not path.is_file():
         raise ValueError(f"{folder.name} is missing {MANIFEST}. Run manifest {folder.name}.")
@@ -155,7 +164,9 @@ def verify(folder):
     if not isinstance(inventory, dict):
         raise ValueError(f"{folder.name}/{MANIFEST} must contain a JSON object.")
     draft = inventory.get("draft") is True
-    records = file_records(folder, draft=draft)
+    if archive is not None:
+        archive.writestr(zip_entry(f"{folder.name}/{MANIFEST}", len(stored)), stored)
+    records = file_records(folder, draft=draft, archive=archive)
     generated = manifest_bytes(folder, records, draft=draft)
     if stored != generated:
         expected = {item["path"]: item for item in inventory["files"]}
@@ -170,7 +181,7 @@ def verify(folder):
         draft_option = " --draft" if draft else ""
         raise ValueError(f"{folder.name}/{MANIFEST} differs from the package. Review the files, then run manifest {folder.name}{draft_option}.")
     print(f"Verified {folder.name} ({len(records)} files)")
-    return records, generated
+    return records
 
 
 def zip_entry(path, size):
@@ -198,43 +209,28 @@ def new_archive(output):
     print(f"Wrote {output}")
 
 
-def write_package_file(archive, entry_name, folder, record):
-    name = record["path"]
-    digest = hashlib.sha256()
-    size = 0
-    with (folder / name).open("rb") as source, archive.open(zip_entry(entry_name, record["bytes"]), "w") as target:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            size += len(chunk)
-            digest.update(chunk)
-            target.write(chunk)
-    if size != record["bytes"] or digest.hexdigest() != record["sha256"]:
-        raise ValueError(f"File changed while bundling: {name}")
-
-
-def write_package(folder, output, records, manifest):
-    with new_archive(output) as archive:
-        archive.writestr(zip_entry(f"{folder.name}/{MANIFEST}", len(manifest)), manifest)
-        for record in records:
-            write_package_file(archive, f"{folder.name}/{record['path']}", folder, record)
-
-
-def write_review(folder, output, records, manifest):
-    package_name = f"{folder.name}.zip"
-    files = {record["path"] for record in records}
-    if PREVIEW not in files:
+def write_review(folder, output):
+    download = f"{folder.name}.zip"
+    if not (folder / PREVIEW).is_file():
         raise ValueError(f"A review bundle for {folder.name} requires {PREVIEW}. Use pack to export the current files.")
-    page = preview_page(folder, files)
-    page = page.replace(DOWNLOAD_LINK, f'href="{package_name}" download').encode("utf-8")
-    with new_archive(output) as archive, TemporaryDirectory(dir=output.resolve().parent) as temp:
-        archive.writestr(zip_entry("index.html", len(page)), page)
-        for record in records:
-            name = record["path"]
-            if name.startswith("preview/") and name != PREVIEW:
-                write_package_file(archive, name.removeprefix("preview/"), folder, record)
-        package = Path(temp) / package_name
-        write_package(folder, package, records, manifest)
-        with package.open("rb") as source, archive.open(zip_entry(package_name, package.stat().st_size), "w") as target:
-            copyfileobj(source, target)
+    with new_archive(output) as review, TemporaryFile(dir=output.resolve().parent) as package:
+        with ZipFile(package, "w") as archive:
+            records = verify(folder, archive)
+        # Build the offline preview from the verified download, including its media.
+        with ZipFile(package) as archive:
+            page = archive.read(f"{folder.name}/{PREVIEW}").decode("utf-8")
+            page = page.replace(DOWNLOAD_LINK, f'href="{download}" download').encode("utf-8")
+            review.writestr(zip_entry("index.html", len(page)), page)
+            for record in records:
+                name = record["path"]
+                if name.startswith("preview/") and name != PREVIEW:
+                    entry = zip_entry(name.removeprefix("preview/"), record["bytes"])
+                    with archive.open(f"{folder.name}/{name}") as source, review.open(entry, "w") as target:
+                        copyfileobj(source, target)
+        size = package.seek(0, 2)
+        package.seek(0)
+        with review.open(zip_entry(download, size), "w") as target:
+            copyfileobj(package, target)
 
 
 def main():
@@ -263,10 +259,11 @@ def main():
         folder = package_path(args.package)
         if args.action == "manifest":
             write_manifest(folder, draft=args.draft)
-        elif args.action in ("pack", "review"):
-            records, manifest = verify(folder)
-            write_bundle = write_package if args.action == "pack" else write_review
-            write_bundle(folder, args.output, records, manifest)
+        elif args.action == "pack":
+            with new_archive(args.output) as archive:
+                verify(folder, archive)
+        elif args.action == "review":
+            write_review(folder, args.output)
         else:
             verify(folder)
     except (OSError, ValueError, TypeError, KeyError) as error:

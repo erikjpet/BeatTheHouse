@@ -803,7 +803,7 @@ func _apply_cage_gift_shop_stock(run_state: RunState, environment_data: Dictiona
 		candidate["chip_price"] = maxi(1, int(candidate.get("chip_price", 1)))
 		candidate["sold"] = false
 		allowed.append(candidate)
-	var stock_range := _int_range(shop_config.get("stock_count", [3, 4]), 3, 4)
+	var stock_range := JsonCoerceScript._int_range(shop_config.get("stock_count", [3, 4]), 3, 4)
 	var minimum := clampi(int(stock_range[0]), 3, 4)
 	var maximum := clampi(int(stock_range[1]), minimum, 4)
 	if allowed.size() < minimum:
@@ -953,6 +953,10 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 	if not current_node_id.is_empty() and current_node_id != target_id:
 		run_state.scenario_publish_travel("travel_arrived", current_node_id, target_id, "world")
 	_apply_tutorial_authored_travel_targets(run_state, target_id)
+	if not had_source and not run_state.is_tutorial_run():
+		var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/crystal_ball/config.json"))
+		if bool(config.get("start_with_crystal_ball", false)):
+			run_state.add_item("crystal_ball")
 	if initialized_tutorial_map:
 		run_state.set_world_map(_apply_tutorial_initial_map_targets(run_state.world_map, run_state))
 	run_state.save_rng(rng)
@@ -1613,7 +1617,7 @@ func _archetypes_with_shop_items(archetypes: Array, include_rare: bool = true, c
 		var filtered_item_pool := library.shop_item_pool_for_challenge(data.get("item_pool", []), challenge_config) if library != null else JsonCoerceScript._raw_string_array(data.get("item_pool", []))
 		if filtered_item_pool.is_empty():
 			continue
-		if _count_ceiling(data.get("item_count", 0)) <= 0:
+		if JsonCoerceScript._count_ceiling(data.get("item_count", 0)) <= 0:
 			continue
 		if not include_rare and str(data.get("rarity", "")).to_lower() == "rare":
 			continue
@@ -1888,7 +1892,7 @@ func _apply_home_profile(run_state: RunState, environment_data: Dictionary, arch
 	if profile.is_empty():
 		return
 	run_state.initialize_home_from_profile(effective_archetype, node_id, profile)
-	var cash_range := _int_range(profile.get("starting_cash", [RunState.DEFAULT_BANKROLL, RunState.DEFAULT_BANKROLL]), RunState.DEFAULT_BANKROLL, RunState.DEFAULT_BANKROLL)
+	var cash_range := JsonCoerceScript._int_range(profile.get("starting_cash", [RunState.DEFAULT_BANKROLL, RunState.DEFAULT_BANKROLL]), RunState.DEFAULT_BANKROLL, RunState.DEFAULT_BANKROLL)
 	var starting_cash := rng.randi_range(int(cash_range[0]), int(cash_range[1]))
 	run_state.change_bankroll(starting_cash - run_state.bankroll)
 	var starting_pool := _home_starting_item_pool(profile, run_state.challenge_config)
@@ -2004,16 +2008,6 @@ func _container_capacity(item_id: String, fallback: int) -> int:
 	return maxi(capacity, int(effect.get("container_capacity", 0)))
 
 
-func _int_range(value: Variant, fallback_min: int, fallback_max: int) -> Array:
-	if typeof(value) == TYPE_ARRAY:
-		var values: Array = value
-		if values.size() >= 2:
-			var first := int(values[0])
-			var second := int(values[1])
-			return [mini(first, second), maxi(first, second)]
-	return [mini(fallback_min, fallback_max), maxi(fallback_min, fallback_max)]
-
-
 func _generated_game_states(run_state: RunState, environment_data: Dictionary, rng: RngStream) -> Dictionary:
 	return _generated_game_states_steps.call(run_state, environment_data, rng)
 
@@ -2078,13 +2072,3 @@ func _generated_game_states_steps(run_state: RunState, environment_data: Diction
 
 func _create_game_module(definition: Dictionary) -> GameModule:
 	return GameModuleRegistryScript.create_room_source(definition, library)
-
-
-func _count_ceiling(value: Variant) -> int:
-	if typeof(value) == TYPE_ARRAY:
-		var values: Array = value
-		var max_count := 0
-		for entry in values:
-			max_count = maxi(max_count, int(entry))
-		return max_count
-	return int(value)

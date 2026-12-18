@@ -26,8 +26,8 @@ class CabinetEntryHost extends FoundationMain:
 		paths.erase("res://scripts/games/pull_tabs.gd")
 		return paths
 
-	func _request_game_module_script_prewarm() -> void:
-		super._request_game_module_script_prewarm()
+	func _request_game_module_script_prewarm(game_ids: Array = []) -> void:
+		super._request_game_module_script_prewarm(game_ids)
 		game_module_script_prewarm_requests.erase(GameModuleRegistryScript.SLOT_MODULE_PATH)
 		game_module_script_prewarm_requests.erase(SCRATCH_TICKETS_MODULE_PATH)
 		game_module_script_prewarm_requests.erase("res://scripts/games/pull_tabs.gd")
@@ -152,6 +152,7 @@ func _check_resident_movement(app) -> String:
 
 func _check_practice_exit(app) -> String:
 	app.environment_library_button.pressed.emit()
+	app.main_menu_background._object_card.action_button.pressed.emit()
 	await process_frame
 	var bus = app.environment_test_menu
 	if app.start_screen.is_visible_in_tree() or bus.timetable.is_visible_in_tree() or bus.booth.is_visible_in_tree():
@@ -248,6 +249,21 @@ func _play_and_save(app) -> String:
 	var before := SLOT_STATE.read_machine(run.current_environment, machine_key)
 	var cash_before := run.bankroll
 	app._on_game_surface_action("slot_bet", 0, false)
+	app._on_game_surface_action("slot_auto_toggle", 0, false)
+	var automatic := SLOT_STATE.read_machine(run.current_environment, machine_key)
+	var due := int(automatic.get("slot_autoplay_next_msec", 0))
+	run.bankroll = int(SLOT_STATE.BET_OPTIONS[0]["total_credits"])
+	var command: Dictionary = app.current_game.surface_auto_action_command(
+		{"surface_time_msec": due}, run, run.current_environment)
+	app.table_commands.apply_surface_command(command)
+	if app.pending_wager_confirm_action_id != "spin":
+		return "Autoplay did not ask before risking the last cash."
+	run.bankroll = cash_before
+	app.confirm_pending_wager_action()
+	var declined := SLOT_STATE.read_machine(run.current_environment, machine_key)
+	if not app.pending_wager_confirm_action_id.is_empty() or run.bankroll != cash_before \
+			or int(declined.get("spin_count", 0)) != int(before.get("spin_count", 0)):
+		return "A stale autoplay quote spent money or started a spin."
 	app._on_game_surface_action("slot_spin", 0, false)
 	if not app.pending_wager_confirm_action_id.is_empty():
 		app.confirm_pending_wager_action()
@@ -263,6 +279,12 @@ func _play_and_save(app) -> String:
 	app.back_to_environment()
 	if app.current_game != null:
 		return "The settled Slot round did not return to the venue floor."
+	var settled := _resume_state(run, machine_key).duplicate(true)
+	var settled_minute := run.game_clock_minutes
+	var rejected: Dictionary = app._travel_to("back_alley", "Home", {"enabled": false}, true)
+	if rejected.get("ok", false) or app.run_state != run or app.current_game != null \
+			or run.game_clock_minutes != settled_minute or _resume_state(run, machine_key) != settled:
+		return "A closed return route changed the venue, wallet, time or settled Slot round."
 	var generation: int = app.autosave_completed_generation
 	app.open_run_menu()
 	app.save_run_from_menu()
@@ -332,6 +354,7 @@ func _continue(app, expected: String) -> String:
 	if not app.start_or_continue_primary(true) or not app._player_continue_staged:
 		return "Cold Continue did not start staged restoration."
 	app.new_run_button.pressed.emit()
+	app.main_menu_background._object_card.action_button.pressed.emit()
 	if app._pending_player_start.is_valid():
 		return "Continue accepted another title request during restoration."
 	for frame in range(240):
@@ -811,6 +834,91 @@ func _door_to_door_distance(legs: Array) -> float:
 	return distance
 
 
+func _tap_map(app, at: Vector2) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = at
+	click.pressed = true
+	app._on_world_map_holder_gui_input(click)
+	click.pressed = false
+	app._on_world_map_holder_gui_input(click)
+
+
+func _check_map_route_gestures(app) -> String:
+	var city = app.world_map_nodes_layer
+	var controller = app.world_map_overlay_controller
+	if city.route_options.size() < 2:
+		app.run_state.advance_game_clock_minutes(6 * 60)
+		app._refresh_world_map_overlay()
+	city.zoom_map(1)
+	city._settle_camera()
+	var browsing_center: Vector3 = city.center
+	var browsing_span: float = city.span
+	var clicked := Vector2.INF
+	var destination := ""
+	for legs: Array in city.route_legs.values():
+		for leg: Array in legs:
+			for p: Array in leg[2]:
+				var at: Vector2 = city._screen_position(Vector3(p[0], 0.58, p[1]))
+				if controller._node_button_contains_holder_position(at):
+					continue
+				destination = city.route_at(at)
+				if not destination.is_empty():
+					clicked = at
+					break
+			if clicked.is_finite():
+				break
+		if clicked.is_finite():
+			break
+	if not clicked.is_finite():
+		return "No reachable route line could be clicked from the browse view."
+	_tap_map(app, clicked)
+	if app.selected_world_map_node_id != destination or not city.inspecting_venue:
+		return "Clicking a route did not inspect its destination."
+	var target_scale: float = city.goal_span
+	city.begin_navigation_drag(clicked)
+	city.update_navigation_drag(clicked + Vector2.ONE)
+	if city.end_navigation_drag() or not is_equal_approx(city.goal_span, target_scale):
+		return "A tap with slight pointer motion interrupted route framing."
+	city._settle_camera()
+	city.begin_navigation_drag(clicked)
+	var motion := InputEventMouseMotion.new()
+	motion.position = clicked + Vector2(26, 8)
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	app._on_world_map_holder_gui_input(motion)
+	if not city.end_navigation_drag() or app.selected_world_map_node_id != destination:
+		return "Panning dismissed the selected route."
+	controller.sync_node_buttons(app.world_map_layout_snapshot, true)
+	var selected_pin: Button
+	for button: Button in controller.node_button_pool:
+		if is_instance_valid(button) and button.get_meta("node_id", "") == destination:
+			selected_pin = button
+			break
+	if selected_pin == null or selected_pin.mouse_filter != Control.MOUSE_FILTER_IGNORE \
+			or selected_pin.focus_mode != Control.FOCUS_ALL:
+		return "The venue pin must pass pointer gestures to the map and keep keyboard focus."
+	var alternate := ""
+	for id: String in city.route_options:
+		if id != destination:
+			alternate = id
+			break
+	if alternate.is_empty() or not app.select_world_map_node(alternate):
+		return "Could not switch to a second reachable route."
+	city._settle_camera()
+	for fraction in [Vector2(0.06, 0.08), Vector2(0.92, 0.08), Vector2(0.06, 0.92), Vector2(0.92, 0.92)]:
+		var at: Vector2 = city.size * fraction
+		if not city.route_at(at).is_empty() or controller._node_button_contains_holder_position(at) \
+				or controller._detail_popup_contains_local_position(at):
+			continue
+		_tap_map(app, at)
+		city._settle_camera()
+		if not app.selected_world_map_node_id.is_empty() or city.overview_active \
+				or not city.center.is_equal_approx(browsing_center) or not is_equal_approx(city.span, browsing_span):
+			return "Clicking empty city after switching routes did not return to the previous browse view."
+		return ""
+	return "No empty part of the city was available to dismiss the route."
+
+
 func _check_roadside_map_scout(app) -> String:
 	const SCOUT_STOP := "motel"
 	if not app.start_foundation_run("STANDARD-TRAVEL-back_alley-2", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
@@ -938,6 +1046,9 @@ func _check_roadside_map_scout(app) -> String:
 			return "Route previews do not match the available travel choices."
 		if not city.overview_points.has(city.survey.pin(city._archetype(id))):
 			return "The overview omitted a revealed stop: %s." % id
+	var gesture_failure := _check_map_route_gestures(app)
+	if not gesture_failure.is_empty():
+		return gesture_failure
 	var path_query: Dictionary = app.world_route_path_query
 	var route: Dictionary = app._world_route_for_target(SCOUT_STOP)
 	app.run_state.bankroll += 1
@@ -1076,8 +1187,12 @@ func _check_rafi_ride(app: FoundationMain) -> String:
 	var clock := run.game_clock_minutes
 	var cash := run.bankroll
 	var rng := run.rng_state
+	# An earlier confirmation must not choose the response to a new offer.
+	app.popup_choices.focus_choice_id = "decline"
 	if not app._review_character_offer(OFFER_ID):
 		return "The offered ride did not quote a reachable destination."
+	if not app.popup_choices.focus_choice_id.is_empty():
+		return "The ride offer inherited a choice from the previous prompt."
 	var popup: Dictionary = app.pending_event_choice_popup_snapshot
 	var preview: Dictionary = popup.get("route_preview", {})
 	var expected_arrival := int(preview.get("arrival_game_clock_minutes", -1))

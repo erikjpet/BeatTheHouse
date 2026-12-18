@@ -95,6 +95,13 @@ static func run_status_model(run_state: RunState, data: Dictionary) -> Dictionar
 	var alcohol_summary_text := "Alcohol: %s" % run_state.alcohol_pressure_summary()
 	var next_objective: Dictionary = data.get("next_objective", {})
 	var next_hint := str(next_objective.get("hint", ""))
+	var crystal_ball_step := str(data.get("crystal_ball_step", ""))
+	if not crystal_ball_step.is_empty() and not run_state.is_terminal() and run_state.carries_item("crystal_ball"):
+		next_hint = crystal_ball_step
+		guidance["text"] = crystal_ball_step
+		var guided_next: Dictionary = guidance.get("next", {}).duplicate()
+		guided_next["hint"] = crystal_ball_step
+		guidance["next"] = guided_next
 	var next_text := "Next: %s" % next_hint if not next_hint.is_empty() else "Next: inspect the room"
 	var pressure_text := objective_pressure_text(pressure)
 	var objective_parts := ["Goal: %s" % goal_text, economy_text, heat_summary_text, alcohol_summary_text, environment_text, inventory_text, next_text]

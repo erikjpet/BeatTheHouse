@@ -43,7 +43,7 @@ const AUTHORED_MUSIC_SAMPLE_RATE := 44100
 const AUTHORED_MUSIC_ALLOWED_BITS_PER_SAMPLE := [16, 24]
 const AUTHORED_MUSIC_BEATS_PER_BAR := 4
 const MUSIC_WAV_INFO_CACHE_MAX_ENTRIES := 128
-const TUTORIAL_HUD_ANCHOR_KEYS := ["heat", "debt", "clock", "chips", "objective", "inventory", "map"]
+const TUTORIAL_HUD_ANCHOR_KEYS := ["heat", "debt", "clock", "chips", "objective", "inventory", "map", "crystal_ball"]
 
 static var _music_wav_info_cache: Dictionary = {}
 static var _music_wav_info_cache_order: Array[String] = []
@@ -154,6 +154,10 @@ func load(run_validation: bool = true) -> Dictionary:
 		"packs": _load_pack_timings.duplicate(true),
 	}
 	_fully_loaded = true
+	return _content_packs()
+
+
+func _content_packs() -> Dictionary:
 	return {
 		"environment_archetypes": environment_archetypes,
 		"environment_scenarios": environment_scenarios,
@@ -217,53 +221,16 @@ func is_fully_loaded() -> bool:
 
 
 func _validation_source_signature() -> String:
-	return JSON.stringify({
-		"environment_archetypes": environment_archetypes,
-		"environment_scenarios": environment_scenarios,
-		"scenario_sequence_catalog": scenario_sequence_catalog,
-		"games": games,
-		"scratch_ticket_types": scratch_ticket_types,
-		"items": items,
-		"content_groups": content_groups,
-		"events": events,
-		"dialogues": dialogues,
-		"characters": characters,
-		"character_pools": character_pools,
-		"challenges": challenges,
-		"lenders": lenders,
-		"services": services,
-		"travel_routes": travel_routes,
-		"music_tracks": music_tracks,
-		"tutorial_lessons": tutorial_lessons,
-		"town_conditions": town_conditions,
-		"character_chains": character_chains,
-	}).sha256_text()
+	return JSON.stringify(_content_packs()).sha256_text()
 
 
 func _store_validated_load_cache(signature: String) -> void:
-	_validated_load_cache[signature] = {
-		"environment_archetypes": environment_archetypes.duplicate(true),
-		"environment_scenarios": environment_scenarios.duplicate(true),
-		"scenario_sequence_catalog": scenario_sequence_catalog.duplicate(true),
-		"games": games.duplicate(true),
-		"scratch_ticket_types": scratch_ticket_types.duplicate(true),
-		"items": items.duplicate(true),
-		"content_groups": content_groups.duplicate(true),
-		"events": events.duplicate(true),
-		"dialogues": dialogues.duplicate(true),
-		"characters": characters.duplicate(true),
-		"character_pools": character_pools.duplicate(true),
-		"challenges": challenges.duplicate(true),
-		"lenders": lenders.duplicate(true),
-		"services": services.duplicate(true),
-		"travel_routes": travel_routes.duplicate(true),
-		"music_tracks": music_tracks.duplicate(true),
-		"tutorial_lessons": tutorial_lessons.duplicate(true),
-		"town_conditions": town_conditions.duplicate(true),
-		"character_chains": character_chains.duplicate(true),
-		"validation_errors": validation_errors.duplicate(true),
-		"validation_warnings": validation_warnings.duplicate(true),
-	}
+	var cache := _content_packs()
+	for key in cache:
+		cache[key] = cache[key].duplicate(true)
+	cache["validation_errors"] = validation_errors.duplicate(true)
+	cache["validation_warnings"] = validation_warnings.duplicate(true)
+	_validated_load_cache[signature] = cache
 	_validated_load_cache_order.erase(signature)
 	_validated_load_cache_order.append(signature)
 	while _validated_load_cache_order.size() > VALIDATED_LOAD_CACHE_MAX_ENTRIES:
@@ -762,7 +729,7 @@ func _runtime_validated_scenario_definition(definition: Dictionary) -> Dictionar
 
 
 func _runtime_scenario_definition_unvalidated(definition: Dictionary) -> Dictionary:
-	return ScenarioSequenceCatalogScript.apply_overlay_readonly(definition, scenario_sequence_catalog)
+	return ScenarioSequenceCatalogScript.apply_overlay(definition, scenario_sequence_catalog)
 
 
 func scenario(scenario_id: String) -> Dictionary:
@@ -804,7 +771,7 @@ func _canonical_runtime_scenario_definition(definition: Dictionary) -> Dictionar
 		return _validated_scenario_definition_cache.get(scenario_id, {})
 	if not validation_complete and not scenario_id.is_empty() and _runtime_validated_scenario_definition_cache.has(scenario_id):
 		return _runtime_validated_scenario_definition_cache.get(scenario_id, {})
-	var result := ScenarioSequenceCatalogScript.apply_overlay_readonly(definition, scenario_sequence_catalog)
+	var result := ScenarioSequenceCatalogScript.apply_overlay(definition, scenario_sequence_catalog)
 	# Cache authenticated misses for legacy scenarios.
 	if bool(scenario_sequence_catalog.get("ok", false)):
 		result[ScenarioEngineScript.RESOLVED_SEQUENCE_CATALOG_MARKER] = true
@@ -1893,6 +1860,7 @@ func _validate_challenge_modifiers(challenge_id: String, modifiers: Dictionary, 
 		"tutorial_forced_event_choices": true,
 		"tutorial_event_chain_chances": true,
 		"tutorial_pull_tab_xray_offset": true,
+		"tutorial_pull_tab_reveal_item": true,
 		"tutorial_pull_tab_peek_results": true,
 		"tutorial_initial_map_targets": true,
 		"tutorial_travel_cost_overrides": true,
@@ -1911,6 +1879,10 @@ func _validate_challenge_modifiers(challenge_id: String, modifiers: Dictionary, 
 	for key in ["starting_bankroll", "starting_bankroll_delta", "baseline_luck_delta", "starting_heat", "local_risk_decay_percent_delta", "local_heat_turn_decay_interval_delta", "grand_casino_high_roller_net_delta", "grand_casino_high_roller_max_heat_delta", "tutorial_first_slot_net", "tutorial_pull_tab_xray_offset"]:
 		if modifiers.has(key) and not _variant_is_number(modifiers.get(key, 0)):
 			validation_errors.append("challenges %s modifiers.%s must be numeric." % [challenge_id, key])
+	if modifiers.has("tutorial_pull_tab_reveal_item"):
+		var reveal_item: Variant = modifiers.get("tutorial_pull_tab_reveal_item")
+		if typeof(reveal_item) != TYPE_STRING or str(reveal_item).is_empty() or item(str(reveal_item)).is_empty():
+			validation_errors.append("challenges %s modifiers.tutorial_pull_tab_reveal_item must name an item." % challenge_id)
 	if modifiers.has("tutorial_pull_tab_peek_results"):
 		var peek_results: Variant = modifiers.get("tutorial_pull_tab_peek_results", [])
 		if typeof(peek_results) != TYPE_ARRAY or (peek_results as Array).is_empty():

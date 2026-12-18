@@ -1,6 +1,8 @@
 class_name TableGameVisuals
 extends RefCounted
 
+const Wardrobe := preload("res://scripts/ui/character_wardrobe.gd")
+const Cards := preload("res://scripts/games/playing_card_renderer.gd")
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 
@@ -168,6 +170,7 @@ static func draw_table_patrons(surface, state: Dictionary, positions: Array = []
 			"jacket": _patron_jacket_color(patron),
 			"accent": accent,
 			"role": "patron",
+			"seat_style": str(patron.get("seat_style", "")),
 			"pose": "covered" if covered else "snitch" if watching else "idle",
 			"eye_offset": -2.0 if covered else 2.0 if watching else 0.0,
 			"blink": phase > 0.92,
@@ -399,6 +402,23 @@ static func chip_stack_for_stake(stake: int, chip_values: Array) -> Array:
 	return result
 
 
+static func event_point(pos: Vector2) -> Array:
+	return [pos.x, pos.y]
+
+
+static func event_vector(value: Variant, fallback: Vector2) -> Vector2:
+	if typeof(value) == TYPE_VECTOR2:
+		return value
+	if typeof(value) == TYPE_ARRAY:
+		var parts: Array = value
+		if parts.size() >= 2:
+			return Vector2(float(parts[0]), float(parts[1]))
+	if typeof(value) == TYPE_DICTIONARY:
+		var dict: Dictionary = value
+		return Vector2(float(dict.get("x", fallback.x)), float(dict.get("y", fallback.y)))
+	return fallback
+
+
 static func flight_progress(elapsed_msec: float, delay_msec: float, duration_msec: float) -> float:
 	return clampf((elapsed_msec - delay_msec) / maxf(1.0, duration_msec), 0.0, 1.0)
 
@@ -415,7 +435,99 @@ static func card_flip_width_scale(progress: float, flip_start: float = 0.72) -> 
 	return maxf(0.08, absf(cos(local * PI)))
 
 
+const PAR_HOOD_SHADOW := Color("#0b0710")
+const PAR_TRIM := Color("#c9973f")
+
+
+static func _draw_cloaked_character(surface, style: Dictionary, foot: Vector2, scale_value: float, clock: float) -> void:
+	var s := scale_value
+	var skin: Color = style.get("skin", Color("#7a5240")) if typeof(style.get("skin")) == TYPE_COLOR else Color("#7a5240")
+	var cloth: Color = style.get("jacket", Color("#2b1238")) if typeof(style.get("jacket")) == TYPE_COLOR else Color("#2b1238")
+	var motif: Color = style.get("pattern_color", PAR_TRIM) if typeof(style.get("pattern_color")) == TYPE_COLOR else PAR_TRIM
+	var accent := _style_accent(style)
+	var sway := sin(clock * float(style.get("sway_tempo", 1.2)) + float(style.get("idle_phase", 0.0))) * float(style.get("sway_amount", 1.2)) * s
+	var pos := foot + Vector2(sway, 0.0)
+	if bool(style.get("show_shadow", true)):
+		surface.draw_rect(Rect2(pos.x - 28 * s, pos.y - 6 * s, 56 * s, 5 * s), Color(0, 0, 0, 0.34))
+	# Cloak body: hood peak, shoulders, flared hem to the ankles.
+	var outline := PackedVector2Array()
+	for p in [Vector2(0, -86), Vector2(-11, -82), Vector2(-15, -70), Vector2(-24, -58), Vector2(-27, -36), Vector2(-31, -4),
+			Vector2(31, -4), Vector2(27, -36), Vector2(24, -58), Vector2(15, -70), Vector2(11, -82)]:
+		outline.append(pos + p * s)
+	var border := PackedVector2Array()
+	for p in outline:
+		border.append(pos + (p - pos) * 1.06)
+	surface.draw_colored_polygon(border, Color("#05060a"))
+	surface.draw_colored_polygon(outline, cloth)
+	# Face opening: only nose tip, mouth and chin show under the hood's edge.
+	var face := Rect2(pos + Vector2(-8, -72) * s, Vector2(16, 13) * s)
+	surface.draw_rect(face, PAR_HOOD_SHADOW)
+	surface.draw_rect(Rect2(pos + Vector2(-6, -66) * s, Vector2(12, 7) * s), skin)
+	surface.draw_rect(Rect2(pos + Vector2(-1, -67) * s, Vector2(2, 2) * s), skin.lightened(0.12))   # nose tip
+	surface.draw_rect(Rect2(pos + Vector2(-3, -62) * s, Vector2(6, 1) * s), skin.darkened(0.45))    # mouth
+	# Hood edge sits at the bridge of the nose: a trim band across the brow.
+	surface.draw_polyline(PackedVector2Array([pos + Vector2(-10, -69) * s, pos + Vector2(0, -71) * s, pos + Vector2(10, -69) * s]), motif, maxf(1.0, 2.0 * s))
+	# Paisley lattice, clipped to the cloak.
+	if str(style.get("pattern", "paisley")) == "paisley":
+		_draw_paisley_lattice(surface, outline, pos, s, motif, cloth)
+	# Hem and opening trim.
+	surface.draw_line(pos + Vector2(-31, -5) * s, pos + Vector2(31, -5) * s, motif, maxf(1.0, 2.0 * s))
+	surface.draw_line(pos + Vector2(0, -58) * s, pos + Vector2(0, -6) * s, cloth.darkened(0.35), maxf(1.0, 1.0 * s))
+	# Hands cupped at the waist around their own small glass ball, glowing teal.
+	var orb := pos + Vector2(0, -30) * s
+	surface.draw_circle(orb, 9.0 * s, Color(accent, 0.18))
+	surface.draw_circle(orb, 5.0 * s, accent.darkened(0.35))
+	surface.draw_circle(orb + Vector2(-1.5, -1.5) * s, 1.2 * s, Color(1, 1, 1, 0.8))
+	surface.draw_rect(Rect2(orb + Vector2(-9, 2) * s, Vector2(6, 4) * s), skin)
+	surface.draw_rect(Rect2(orb + Vector2(3, 2) * s, Vector2(6, 4) * s), skin)
+	var name := str(style.get("name", ""))
+	if not name.is_empty():
+		surface.surface_label(name.left(10), pos + Vector2(-26, 10) * s, int(10 * s), accent)
+
+
+# Boteh motifs on a fixed lattice: two sizes, curled tails, dot rings.
+# Skip motifs that would be too small to read.
+static func _draw_paisley_lattice(surface, outline: PackedVector2Array, pos: Vector2, s: float, motif: Color, cloth: Color) -> void:
+	var row := 0
+	var y := -80.0
+	while y < -8.0:
+		var x := -28.0 + (5.0 if row % 2 == 1 else 0.0)
+		var col := 0
+		while x < 28.0:
+			var center := pos + Vector2(x, y) * s
+			if Geometry2D.is_point_in_polygon(center, outline) and not (absf(x) < 9.0 and y < -58.0):
+				var big := (row + col) % 3 == 0
+				var motif_size := (4.2 if big else 2.6) * s
+				var angle := 0.55 if (row + col) % 2 == 0 else -0.55
+				if motif_size >= 2.2:
+					_draw_boteh(surface, center, motif_size, angle, motif, cloth, big)
+			x += 10.0
+			col += 1
+		y += 9.0
+		row += 1
+
+
+static func _draw_boteh(surface, center: Vector2, motif_size: float, angle: float, motif: Color, cloth: Color, big: bool) -> void:
+	# Teardrop: round head plus a tail that curls up and to one side.
+	var ink := Color(motif, 0.85)
+	var curl := PackedVector2Array()
+	for point in [Vector2(0.35, 0.10), Vector2(0.55, -0.30), Vector2(0.48, -0.68),
+		Vector2(0.18, -0.87), Vector2(-0.08, -0.77), Vector2(-0.12, -0.59)]:
+		curl.append(center + point.rotated(angle) * motif_size)
+	surface.draw_circle(center, motif_size * 0.5, ink)
+	surface.draw_polyline(curl, ink, maxf(0.8, motif_size * 0.19), true)
+	surface.draw_circle(center, motif_size * 0.29, cloth)
+	if big:
+		for i in 6:
+			var a := TAU * float(i) / 6.0
+			surface.draw_circle(center + Vector2(cos(a), sin(a)) * motif_size * 0.18, maxf(0.6, motif_size * 0.06), Color(motif, 0.9))
+
+
 static func _draw_table_character(surface, style: Dictionary, foot: Vector2, scale_value: float, clock: float) -> void:
+	var cut := Wardrobe.resolve(style)
+	if cut == Wardrobe.Cut.CLOAK:
+		_draw_cloaked_character(surface, style, foot, scale_value, clock)
+		return
 	var accent := _style_accent(style)
 	var skin: Color = style.get("skin", Color("#c49371")) if typeof(style.get("skin", Color("#c49371"))) == TYPE_COLOR else Color("#c49371")
 	var hair: Color = style.get("hair", Color("#171022")) if typeof(style.get("hair", Color("#171022"))) == TYPE_COLOR else Color("#171022")
@@ -430,26 +542,32 @@ static func _draw_table_character(surface, style: Dictionary, foot: Vector2, sca
 	var pos := foot + Vector2(sway + lean, float(style.get("body_bob", 0.0)) * scale_value)
 	var head_shift := Vector2(float(style.get("head_x", 0.0)), float(style.get("head_y", 0.0))) * scale_value
 	var head := Rect2(pos + Vector2(-12, -78) * scale_value + head_shift, Vector2(24, 24) * scale_value)
-	var body := Rect2(pos + Vector2(-23, -54) * scale_value, Vector2(46, 52) * scale_value)
 	if bool(style.get("show_shadow", true)):
 		surface.draw_rect(Rect2(pos.x - 25 * scale_value, pos.y - 6 * scale_value, 50 * scale_value, 5 * scale_value), Color(0, 0, 0, 0.34))
-	surface.draw_rect(body, Color("#05060a"))
-	surface.draw_rect(Rect2(body.position + Vector2(4, 5) * scale_value, body.size - Vector2(8, 9) * scale_value), jacket)
-	surface.draw_rect(Rect2(pos + Vector2(-18, -56) * scale_value, Vector2(36, 6) * scale_value), accent)
+	var uniform := str(style.get("uniform_accent", ""))
+	if uniform == "black vest" and cut == Wardrobe.Cut.VEST:
+		jacket = Color("#12141d")
+	Wardrobe.draw(surface, style, pos, scale_value, jacket, accent, cut)
+	var sleeve := Wardrobe.sleeve_color(cut, jacket)
+	var cuff := Wardrobe.cuff_color(cut, jacket, uniform)
 	var gesture_amount := clampf(float(style.get("gesture_amount", 1.0)), 0.0, 1.0)
 	var gesture_side := int(style.get("gesture_side", 0))
 	var walk_stride := clampf(float(style.get("walk_stride", 0.0)), -1.0, 1.0)
 	var walk_enabled := style.has("walk_stride")
 	if not style.get("cue_stance", false):
-		if pose != "stock_left": _draw_character_arm(surface, pos, scale_value, accent, pose, true, skin, gesture_amount, gesture_side, walk_stride, walk_enabled)
-		if pose != "stock_right": _draw_character_arm(surface, pos, scale_value, accent, pose, false, skin, gesture_amount, gesture_side, walk_stride, walk_enabled)
+		for left in [true, false]:
+			if pose == ("stock_left" if left else "stock_right"):
+				continue
+			_draw_character_arm(surface, pos, scale_value, pose, left, skin, sleeve, cuff,
+				gesture_amount, gesture_side, walk_stride, walk_enabled)
 	surface.draw_rect(head, hair if bool(style.get("facing_away", false)) else skin)
 	surface.draw_rect(Rect2(head.position, Vector2(head.size.x, 8 * scale_value)), hair)
 	if not faceless and not bool(style.get("facing_away", false)):
 		_draw_character_face(surface, head, scale_value, float(style.get("eye_offset", 0.0)), bool(style.get("blink", false)), pose)
-	_draw_character_accessories(surface, style, pos, head, scale_value, hair)
+	if not faceless:
+		_draw_character_accessories(surface, style, pos, head, scale_value, hair)
 	if bool(style.get("holding_card", false)):
-		_draw_hidden_card(surface, pos + Vector2(-34, -35) * scale_value, 0.28 * scale_value)
+		Cards.draw_card_back(surface, Rect2(pos + Vector2(-34, -35) * scale_value, Vector2(42, 60) * 0.28 * scale_value))
 	var name := str(style.get("name", ""))
 	if not name.is_empty():
 		surface.surface_label(name.left(10), pos + Vector2(-26, 10) * scale_value, int(10 * scale_value), accent)
@@ -475,7 +593,9 @@ static func _draw_character_accessories(surface, style: Dictionary, pos: Vector2
 			surface.draw_rect(Rect2(pos + Vector2(-30, -22) * scale_value, Vector2(6, 4) * scale_value), C_YELLOW)
 
 
-static func _draw_character_arm(surface, pos: Vector2, scale_value: float, accent: Color, pose: String, left: bool, hand_color: Color = Color("#c49371"), gesture_amount: float = 1.0, gesture_side: int = 0, walk_stride: float = 0.0, walk_enabled: bool = false) -> void:
+static func _draw_character_arm(surface, pos: Vector2, scale_value: float, pose: String, left: bool,
+		hand_color: Color, sleeve: Color, cuff_color: Color, gesture_amount: float, gesture_side: int,
+		walk_stride: float, walk_enabled: bool) -> void:
 	var side := -1.0 if left else 1.0
 	var active_side := (left and gesture_side < 0) or (not left and gesture_side >= 0)
 	if gesture_side == 0:
@@ -521,8 +641,7 @@ static func _draw_character_arm(surface, pos: Vector2, scale_value: float, accen
 		hand = pos + Vector2(side * 32 + walk_stride * side * 6, -22 - walk_stride * side * 10) * scale_value
 	if pose not in ["snitch", "covered", "lookaway", "watching"]:
 		hand = resting_hand.lerp(hand, gesture_amount)
-	surface.draw_line(shoulder, hand, Color("#05060a"), maxf(2.0, 6.0 * scale_value))
-	surface.draw_line(shoulder, hand, Color(accent.r, accent.g, accent.b, 0.42), maxf(1.0, 2.0 * scale_value))
+	Wardrobe.draw_sleeve(surface, shoulder, hand, side, scale_value, sleeve, cuff_color)
 	surface.draw_rect(Rect2(hand + Vector2(-3, -2) * scale_value, Vector2(6, 6) * scale_value), hand_color)
 
 
@@ -538,13 +657,6 @@ static func _draw_character_face(surface, head: Rect2, scale_value: float, eye_o
 		surface.draw_rect(Rect2(right_eye, Vector2(4, 3) * scale_value), Color("#05060a"))
 	var mouth_color := C_PINK if pose == "snitch" else Color("#3a1830")
 	surface.draw_rect(Rect2(head.position.x + 8 * scale_value, eye_y + 8 * scale_value, 8 * scale_value, 2 * scale_value), mouth_color)
-
-
-static func _draw_hidden_card(surface, pos: Vector2, scale: float) -> void:
-	var size := Vector2(42, 60) * scale
-	surface.draw_rect(Rect2(pos, size), C_SOFT)
-	surface.draw_rect(Rect2(pos + Vector2(3, 3) * scale, size - Vector2(6, 6) * scale), C_PINK)
-	surface.draw_rect(Rect2(pos + Vector2(9, 9) * scale, size - Vector2(18, 18) * scale), Color("#563be0"))
 
 
 static func _draw_patron_chip_stack(surface, pos: Vector2, count: int, accent: Color) -> void:

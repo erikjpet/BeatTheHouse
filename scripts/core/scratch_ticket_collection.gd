@@ -14,6 +14,7 @@ const DOLLARS_PER_GOLD := 25
 const MAX_GOLD_PER_TICKET := 500
 const PACK_PRICES := {"roadside": 4, "neon": 7, "sunday": 14}
 const BOX_ITEM_PRICE := 16
+const WRAPPER_BAGDEF_ID := 9000
 const PRODUCTS := {
 	"pack": {"name": "Ticket pack", "contents": "2 untouched tickets", "packs": 0},
 	"bundle": {"name": "Pack bundle", "contents": "2 sealed packs + 1 rolled item", "packs": 2},
@@ -39,6 +40,7 @@ static func normalized(value: Variant) -> Dictionary:
 			shelf[key] = []
 	if not shelf.get("sal") is Dictionary:
 		shelf.sal = {}
+	shelf["chase_print"] = chase_print(shelf.get("chase_print", {}))
 	if not shelf.get("series_stock", false):
 		for series: String in Series.SETS:
 			for product: String in PRODUCTS:
@@ -88,9 +90,7 @@ static func slot_state(shelf: Dictionary, key: String) -> String:
 
 
 static func set_for_print(ticket: Dictionary) -> String:
-	for series: String in Series.SETS:
-		if ticket.get("type_id", "") in Series.titles(series): return series
-	return ""
+	return Trade.Market.Factors.set_of(str(ticket.get("type_id", "")))
 
 
 static func for_storage(shelf: Dictionary) -> Dictionary:
@@ -117,6 +117,12 @@ static func metadata(product: String, seed_text: String, edition: String = "", s
 		edition = Edition.for_seed(seed_text)
 	var bag := {"product":product, "collation":collation, "series":series, "edition":Edition.canonical(edition), "contents":PRODUCTS[product].contents}
 	bag.display_name = wrapper_name(bag)
+	return bag
+
+
+static func stock_wrapper(product: String, id: String, edition: String, series: String, source: String) -> Dictionary:
+	var bag := metadata(product, id, edition, series)
+	bag.merge({"bagdef_id": WRAPPER_BAGDEF_ID, "vendor_key": id, "rng_seed": id, "source": source})
 	return bag
 
 
@@ -193,6 +199,19 @@ static func page_key(series: String, edition: String, foil: bool) -> String:
 
 static func slot_key(title: String, edition: String, foil: bool) -> String:
 	return Trade.variant_key({"type_id": title, "edition": edition, "foil": foil})
+
+
+static func chase_print(value: Variant) -> Dictionary:
+	if not value is Dictionary:
+		return {}
+	var series := str(value.get("series", ""))
+	var title := str(value.get("type_id", ""))
+	var edition := Edition.canonical(str(value.get("edition", "")))
+	if not Series.SETS.has(series) or title not in Series.titles(series) or edition not in Edition.CURRENT + [Edition.ORIGINAL]:
+		return {}
+	var foil := bool(value.get("foil", false))
+	return {"series": series, "type_id": title, "edition": edition, "foil": foil,
+		"slot": slot_key(title, edition, foil)}
 
 
 static func wrapper_key(bag: Dictionary) -> String:

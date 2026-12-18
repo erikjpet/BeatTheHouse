@@ -17,6 +17,8 @@ GOLD_CARD = SolverTarget(
     ending_target="gold_card",
     victory_field="verified_gold_card_victory",
     routes=(*GOLD_BENCHMARK_ROUTES, "reserve_recovery"),
+    default_run_route="target_stakes",
+    default_run_timeout=930,
 )
 
 

@@ -1,10 +1,16 @@
 class_name RouletteGame
 extends GameModule
 
-
+# A paid launch locks the bets. Settlement consumes that flight exactly once.
+const Dynamics := preload("res://scripts/games/roulette/wheel_dynamics.gd")
+const Nudge := preload("res://scripts/games/roulette/nudge.gd")
+const WheelPlayback := preload("res://scripts/games/roulette/wheel_playback.gd")
+const WheelView := preload("res://scripts/games/roulette/wheel_view.gd")
+const Salon := preload("res://scripts/games/roulette/salon.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
 const RuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
+const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
 const C_DARK := VisualStyleScript.DARK
 const C_PINK := VisualStyleScript.PINK
@@ -17,9 +23,16 @@ const C_ORANGE := VisualStyleScript.ORANGE
 const C_WHITE := VisualStyleScript.WHITE
 const C_SOFT := VisualStyleScript.SOFT
 
+const SETTLE_ACTION := "roulette_settle"
+const NUDGE_ACTION := "roulette_nudge"
+const PRESS := "roulette_charge"
+const RELEASE := "roulette_release"
+const CANCEL := "roulette_cancel_charge"
+# Leave room for the sealed payout during the final coast, after all impacts.
+const SETTLE_LEAD_MSEC := 180
 const ROULETTE_SPIN_CHANNEL := "roulette_spin"
 const ROULETTE_PAYOUT_CHANNEL := "roulette_payout"
-const SPIN_ANIMATION_DURATION_MSEC := 5600
+const SPIN_ANIMATION_DURATION_MSEC := Dynamics.SPIN_MSEC
 const PAYOUT_ANIMATION_DURATION_MSEC := 1800
 const ROULETTE_RESULT_REVEAL_MSEC := 1600
 const ROULETTE_ROUND_DELAY_MSEC := 40000
@@ -34,25 +47,27 @@ const TABLE_GAME_HOST_TRANSIENT_UI_KEYS := [
 ]
 const ROULETTE_REALTIME_UI_KEYS := [
 	"surface_time_msec", "drunk_scaled_surface_time_msec", "reduce_motion",
-	"selected_action_id", "selected_action_kind", "selected_index",
+	"selected_action_id", "selected_action_kind", "selected_index", "focused_talk_speaker",
 ]
-const WHEEL_CENTER := Vector2(150, 182)
-const WHEEL_RADIUS := 108.0
-const GRID_RECT := Rect2(332, 156, 360, 108)
+const WHEEL_CENTER := Vector2(205, 192)
+const SPIN_CENTER := Vector2(214, 235)
+const DEALER_TRAY := Vector2(420, 130)
+# The felt has a single position for drawing, hit testing and settlement.
+const GRID_LEFT := 485.0
+const GRID_RECT := Rect2(GRID_LEFT, 156, 360, 108)
 const CELL_W := 30.0
 const CELL_H := 36.0
-const ZERO_RECT := Rect2(280, 156, 52, 54)
-const DOUBLE_ZERO_RECT := Rect2(280, 210, 52, 54)
+const ZERO_RECT := Rect2(GRID_LEFT - 52, 210, 52, 54)
+const DOUBLE_ZERO_RECT := Rect2(GRID_LEFT - 52, 156, 52, 54)
+const SINGLE_ZERO_RECT := Rect2(GRID_LEFT - 52, 156, 52, 108)
 const LINE_BET_Y := 264.0
 const LINE_BET_H := 8.0
 const OUTSIDE_Y := 272.0
-const CONSOLE_Y := 344.0
-const CONSOLE_H := 76.0
 const RECENT_NUMBERS_RECT := Rect2(250, 6, 436, 28)
-const BET_INFORMATION_RECT := Rect2(352, 36, 196, 16)
+const BET_INFORMATION_RECT := Rect2(660, 127, 233, 21)
+const LATE_CHIP_RECT := Rect2(312, 360, 114, 45)
 const TABLE_NOTICE_RECT := Rect2(644, 352, 238, 60)
 const HISTORY_LIMIT := 12
-const TRAJECTORY_KEYFRAMES := 96
 const MAX_VISIBLE_PATRONS := 3
 const PAST_POST_ACTION_ID := "past_post"
 const PAST_POST_PERFECT_MSEC := 120
@@ -99,23 +114,12 @@ const EUROPEAN_SEQUENCE := [
 ]
 const RED_NUMBERS := ["1", "3", "5", "7", "9", "12", "14", "16", "18", "19", "21", "23", "25", "27", "30", "32", "34", "36"]
 const BLACK_NUMBERS := ["2", "4", "6", "8", "10", "11", "13", "15", "17", "20", "22", "24", "26", "28", "29", "31", "33", "35"]
-const OUTSIDE_LABELS := [
-	{"label": "1ST 12", "rect": Rect2(332, OUTSIDE_Y, 120, 28)},
-	{"label": "2ND 12", "rect": Rect2(452, OUTSIDE_Y, 120, 28)},
-	{"label": "3RD 12", "rect": Rect2(572, OUTSIDE_Y, 120, 28)},
-	{"label": "1-18", "rect": Rect2(332, OUTSIDE_Y + 32, 60, 28)},
-	{"label": "EVEN", "rect": Rect2(392, OUTSIDE_Y + 32, 60, 28)},
-	{"label": "RED", "rect": Rect2(452, OUTSIDE_Y + 32, 60, 28), "fill": Color("#8e1026")},
-	{"label": "BLACK", "rect": Rect2(512, OUTSIDE_Y + 32, 60, 28), "fill": Color("#111922")},
-	{"label": "ODD", "rect": Rect2(572, OUTSIDE_Y + 32, 60, 28)},
-	{"label": "19-36", "rect": Rect2(632, OUTSIDE_Y + 32, 60, 28)},
-	{"label": "2:1", "rect": Rect2(692, GRID_RECT.position.y, 46, CELL_H)},
-	{"label": "2:1", "rect": Rect2(692, GRID_RECT.position.y + CELL_H, 46, CELL_H)},
-	{"label": "2:1", "rect": Rect2(692, GRID_RECT.position.y + CELL_H * 2.0, 46, CELL_H)},
-]
-
 var bet_targets_cache: Dictionary = {}
 var completed_presentation_spin_id := ""
+var playback := WheelPlayback.new()
+# A captured press is transient. Only a completed strike belongs in a save.
+var charge_spin_id := ""
+var charge_age := -1
 
 
 func sealed_action_authority_script() -> Script:
@@ -134,28 +138,40 @@ func sealed_action_authority_contract() -> Dictionary:
 		"trusted_candidate_structural_replay_match": true,
 		"host_auto_tick_method": &"_table_game_host_needs_auto_tick",
 		"automatic_pending_recovery": true,
-		"surface_intent_key": "",
-		"surface_intent_index_key": "",
+		"surface_intent_key": "roulette_intent",
+		"surface_intent_index_key": "roulette_intent_index",
 		"retry_surface_actions": ["table_game_retry_pending", "roulette_retry_pending"],
 		"cancel_surface_actions": ["table_game_cancel_pending", "roulette_cancel_pending"],
 		"proposal_requires_apply_key": "table_game_proposal_requires_apply",
 		"authoritative_result_marker": "table_game_authoritative",
 		"place_bet_action": "",
-		"host_pointer_intent": true,
+		"host_pointer_intent": false,
 		# Resolving variants restart on the isolated transaction path.
 		"in_place_session_intents": [
 			"roulette_chip", "roulette_bet", "roulette_patron_focus", "roulette_patron_bet",
 			"roulette_clear", "roulette_remove", "roulette_undo", "roulette_rebet",
-			"roulette_double", "roulette_max_bet", "roulette_spin", "roulette_nudge",
+			"roulette_double", "roulette_max_bet", "roulette_spin", NUDGE_ACTION, PRESS, RELEASE, CANCEL,
 			"roulette_read_wheel", "roulette_past_post",
 		],
-		"in_place_session_intent_method": &"_roulette_in_place_session_intent_command",
+		"in_place_session_intent_method": &"surface_action_command",
 		"in_place_session_surface_patch_method": &"_roulette_in_place_session_surface_patch",
 	}
 
 
 func surface_action_uses_lightweight_ui_state(_surface_action: String) -> bool:
 	return true
+
+
+func surface_pointer_uses_lightweight_ui_state(_action: String) -> bool:
+	return true
+
+
+# Forward press/release through the same sealed session path as chip input.
+# Pointer movement while charging never creates a table transaction.
+func surface_pointer_command(action: String, _index: int, phase: String, _point: Vector2, _ui: Dictionary, _run: RunState, _env: Dictionary) -> Dictionary:
+	if action != NUDGE_ACTION or phase not in ["begin", "end", "cancel"]:
+		return {"handled": false}
+	return {"roulette_intent": PRESS if phase == "begin" else RELEASE if phase == "end" else CANCEL}
 
 
 func surface_action_ui_state_keys() -> Array:
@@ -169,8 +185,12 @@ func checkpoint_surface_ui_state_for_save_requires_ui_state() -> bool:
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var result: Dictionary = super.enter(run_state, environment)
 	var table := _table_state_preview(run_state, environment)
-	# Show the paid result immediately on re-entry.
-	completed_presentation_spin_id = str(_last_result_source(table).get("spin_id", ""))
+	playback = WheelPlayback.new()
+	charge_spin_id = ""
+	charge_age = -1
+	# A paid result is history. An unsettled launch still owns its stakes.
+	var last := _last_result_source(table)
+	completed_presentation_spin_id = "" if _in_flight(last) else str(last.get("spin_id", ""))
 	if bool(table.get("table_barred", false)):
 		result["message"] = str(table.get("barred_reason", "The croupier refuses more roulette action at this wheel."))
 		return result
@@ -282,12 +302,13 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var inside_total := _wager_total_for_family(bets, "inside")
 	var outside_total := _wager_total_for_family(bets, "outside")
 	var wager_currency := GameModule.presentation_currency_for_game(run_state, get_id(), environment)
-	var last_result_source := _last_result_source(table)
+	var last_result_source := _visible_flight(table, session)
 	var last_result := _surface_last_result(last_result_source)
 	var now_msec := _surface_time_msec_for_result(ui_state, last_result_source)
 	var phase_status := _roulette_phase_status_for_result(last_result_source, now_msec)
 	var spin_elapsed_msec := int(phase_status.get("elapsed_msec", -1))
 	var spin_active := bool(phase_status.get("spin_active", false))
+	var nudge := _nudge_view(last_result_source, now_msec)
 	var payout_active := bool(phase_status.get("payout_active", false))
 	var result_reveal_active := bool(phase_status.get("result_reveal_active", false))
 	var roulette_wheel_locked := bool(phase_status.get("motion_active", false))
@@ -303,7 +324,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var visible_last_results := _roulette_visible_last_results(table, last_result_source, result_settled_for_display)
 	var recent_numbers := _roulette_recent_numbers_from_history(visible_last_results)
 	var visible_bankroll := _roulette_visible_bankroll(run_state, environment, last_result_source, result_settled_for_display)
-	var surface_patrons := GameModule.patrons_with_talk_focus(_patrons_for_surface(table, last_result, now_msec), ui_state.get("focused_talk_speaker", {}))
+	var surface_patrons := _patron_view(table, last_result, now_msec, ui_state, nudge)
 	var ritual_phase := _roulette_ritual_phase(phase_status, barred)
 	var ritual_projection := _roulette_ritual_projection(
 		ritual_phase,
@@ -324,7 +345,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	if barred:
 		table_notice = str(table.get("barred_reason", "The roulette wheel is closed to you."))
 	var patron_layout := _roulette_patron_layout(surface_patrons)
-	var cheat_binding_action := "roulette_past_post" if past_post_available else "roulette_nudge"
 	var past_post_item_modifiers := skill_item_modifier_badges(run_state, PAST_POST_ITEM_EFFECT_KEYS)
 	var wheel_read_item_modifiers := skill_item_modifier_badges(run_state, WHEEL_READ_ITEM_EFFECT_KEYS)
 	var authority_ledger: Dictionary = table.get("_blackjack_action_authority", {}) if typeof(table.get("_blackjack_action_authority", {})) == TYPE_DICTIONARY else {}
@@ -342,30 +362,15 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_dynamic_overlay_channels": [ROULETTE_SPIN_CHANNEL, ROULETTE_PAYOUT_CHANNEL],
 		"surface_realtime_state_refresh": roulette_motion_active,
 		"surface_time_msec": now_msec,
+		"surface_table_clock": true,
 		"surface_state_labels": [
 			{"label": "Wager", "value": PlayerTextScript.format_currency_amount(wager_currency, total_wager)},
 			{"label": "Wheel", "value": "00" if int(rules.get("zero_count", 2)) == 2 else "0"},
 		],
-		"surface_animation_channels": [
-			GameModule.surface_animation_channel(
-				ROULETTE_SPIN_CHANNEL,
-				str(last_result.get("spin_id", "")) if spin_active else "",
-				SPIN_ANIMATION_DURATION_MSEC if spin_active else 0,
-				int(last_result.get("resolved_at_msec", 0)),
-				{
-					"clock_source": "surface",
-					"metadata": {"winning_number": str(last_result.get("winning_number", ""))},
-				}
-			),
-			GameModule.surface_animation_channel(
-				ROULETTE_PAYOUT_CHANNEL,
-				str(last_result.get("payout_animation_id", "")) if payout_active else "",
-				PAYOUT_ANIMATION_DURATION_MSEC if payout_active else 0,
-				int(last_result.get("resolved_at_msec", 0)) + SPIN_ANIMATION_DURATION_MSEC,
-				{"clock_source": "surface"}
-			),
-		],
-		"surface_action_blocks": _surface_action_blocks(roulette_wheel_locked),
+		"surface_animation_channels": _table_animation_channels(last_result, spin_active, payout_active),
+		"surface_action_blocks": _surface_action_blocks(roulette_wheel_locked, bool(nudge.get("available", false))),
+		"nudge": nudge,
+		"nudge_open": _nudge_open(last_result_source, now_msec),
 		"phase": "barred" if barred else "spinning" if spin_active else "payout" if payout_active or result_reveal_active else "betting",
 		"wager_currency": wager_currency,
 		"ritual_contract": "game_ritual/1",
@@ -398,7 +403,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"wheel_sequence": _string_array(table.get("wheel_sequence", [])),
 		"red_numbers": _string_array(table.get("red_numbers", RED_NUMBERS)),
 		"black_numbers": _string_array(table.get("black_numbers", BLACK_NUMBERS)),
-		"physics_profile": _copy_dict(table.get("physics_profile", {})),
+		"physics_profile": _copy_dict(_dict_ref(last_result_source.get("physics", {})).get("profile", table.get("physics_profile", {}))),
 		"physics_profile_summary": _physics_summary(table),
 		"bet_targets": bet_targets,
 		"roulette_bets": bets,
@@ -412,7 +417,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"inside_wager_total": inside_total,
 		"outside_wager_total": outside_total,
 		"can_spin": not barred and not roulette_wheel_locked,
-		"can_undo": not barred and not roulette_wheel_locked and not (_array(session.get("roulette_undo_stack", [])).is_empty()),
+		"can_undo": not barred and not roulette_wheel_locked and not (_copy_array(session.get("roulette_undo_stack", [])).is_empty()),
 		"can_clear": not barred and not roulette_wheel_locked and not bets.is_empty(),
 		"can_remove": not barred and not roulette_wheel_locked and not bets.is_empty(),
 		"can_rebet": not barred and not roulette_wheel_locked and not rebet_layout.is_empty(),
@@ -436,33 +441,30 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"money_presentation_pending": not result_settled_for_display,
 		"roulette_motion_active": roulette_motion_active,
 		"result_message": str(last_result.get("summary", "")) if result_settled_for_display else "",
-		"surface_back_rect": {"x": 690, "y": 90, "w": 86, "h": 34},
+		"surface_back_rect": {"x": 801, "y": 3, "w": 88, "h": 33},
 		"table_notice": table_notice,
 		"table_round_timer": round_timer,
 		"spin_trajectory": _dictionary_array(last_result_source.get("trajectory", [])),
+		"spin_contacts": _contact_times(last_result_source),
+		"spin_duration_msec": _spin_duration(last_result_source),
+		"spin_lock": float(last_result_source.get("physics", {}).get("lock_fraction", Dynamics.LOCK_FRACTION)),
 		"spin_elapsed_msec": spin_elapsed_msec,
 		"native_selected_surface_actions": _selected_surface_actions(session),
-		"surface_action_bindings": {
-			"legal": {"action": "roulette_spin", "index": 0},
-			"cheat": {"action": cheat_binding_action, "index": 0},
-			"surface_stake_down": {"action": "roulette_remove", "index": -1},
-			"surface_stake_up": {"action": "roulette_chip", "index": 0},
-			"surface_stake_max": {"action": "roulette_max_bet", "index": 0},
-		},
+		"surface_action_bindings": _roulette_bindings(spin_active, past_post_available),
 		"surface_audio": GameModule.surface_audio_spec({
 			"profile_id": "roulette_table",
 			"selection_seed": run_state.seed_value if run_state != null else 1,
 			"action_cues": {
 				"roulette_chip": "roulette_chip_select",
 				"roulette_patron_focus": "roulette_chip_select",
-				"roulette_clear": "roulette_chip_sweep",
+				"roulette_clear": "clear",
 				"roulette_remove": "roulette_chip_lift",
 				"roulette_undo": "roulette_chip_lift",
 				"roulette_rebet": "roulette_chip_stack",
 				"roulette_double": "roulette_chip_stack",
+				"roulette_max_bet": "roulette_chip_stack",
 				"roulette_spin": "roulette_spin",
 				"roulette_read_wheel": "roulette_read_wheel",
-				"roulette_nudge": "roulette_read_wheel",
 				"roulette_past_post": "roulette_chip_place",
 				"surface_stake_up": "roulette_chip_select",
 				"surface_stake_down": "roulette_chip_lift",
@@ -470,6 +472,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			},
 			"state_sync": {
 				"method": "roulette_table_state",
+				"audible_with_reduce_motion": true,
 				"spin_animation_channel": ROULETTE_SPIN_CHANNEL,
 				"payout_animation_channel": ROULETTE_PAYOUT_CHANNEL,
 			},
@@ -494,17 +497,29 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	return spec
 
 
+func _roulette_bindings(spin_active: bool, past_post_available: bool) -> Dictionary:
+	var cheat_binding_action := NUDGE_ACTION if spin_active else "roulette_past_post" if past_post_available else "roulette_read_wheel"
+	return {
+		"legal": {"action": "roulette_spin", "index": 0},
+		"cheat": {"action": cheat_binding_action, "index": 0},
+		"surface_stake_down": {"action": "roulette_remove", "index": -1},
+		"surface_stake_up": {"action": "roulette_chip", "index": 0},
+		"surface_stake_max": {"action": "roulette_max_bet", "index": 0},
+	}
+
+
 func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, ui_state: Dictionary, current_surface_state: Dictionary = {}) -> Dictionary:
 	var table := _peek_table_state(environment)
 	if table.is_empty():
 		return {}
 	var session := _realtime_session_view(table, ui_state, current_surface_state)
 	var bets: Array = _bet_array(session.get("roulette_bets", current_surface_state.get("roulette_bets", [])))
-	var last_result_source := _last_result_source(table)
+	var last_result_source := _visible_flight(table, session)
 	var last_result := _surface_last_result(last_result_source)
 	var now_msec := _surface_time_msec_for_result(ui_state, last_result_source)
 	var phase_status := _roulette_phase_status_for_result(last_result_source, now_msec)
 	var spin_active := bool(phase_status.get("spin_active", false))
+	var nudge := _nudge_view(last_result_source, now_msec)
 	var payout_active := bool(phase_status.get("payout_active", false))
 	var result_reveal_active := bool(phase_status.get("result_reveal_active", false))
 	var roulette_wheel_locked := bool(phase_status.get("motion_active", false))
@@ -527,35 +542,20 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 		table_notice = "Track the cyan tick and lock it over the timing marker."
 	if barred:
 		table_notice = str(table.get("barred_reason", "The roulette wheel is closed to you."))
-	return {
+	var patch := {
 		"surface_realtime_state_refresh": roulette_motion_active,
 		"surface_time_msec": now_msec,
-		"surface_animation_channels": [
-			GameModule.surface_animation_channel(
-				ROULETTE_SPIN_CHANNEL,
-				str(last_result.get("spin_id", "")) if spin_active else "",
-				SPIN_ANIMATION_DURATION_MSEC if spin_active else 0,
-				int(last_result.get("resolved_at_msec", 0)),
-				{
-					"clock_source": "surface",
-					"metadata": {"winning_number": str(last_result.get("winning_number", ""))},
-				}
-			),
-			GameModule.surface_animation_channel(
-				ROULETTE_PAYOUT_CHANNEL,
-				str(last_result.get("payout_animation_id", "")) if payout_active else "",
-				PAYOUT_ANIMATION_DURATION_MSEC if payout_active else 0,
-				int(last_result.get("resolved_at_msec", 0)) + SPIN_ANIMATION_DURATION_MSEC,
-				{"clock_source": "surface"}
-			),
-		],
-		"surface_action_blocks": _surface_action_blocks(roulette_wheel_locked),
+		"surface_animation_channels": _table_animation_channels(last_result, spin_active, payout_active),
+		"surface_action_blocks": _surface_action_blocks(roulette_wheel_locked, bool(nudge.get("available", false))),
+		"nudge": nudge,
+		"nudge_open": _nudge_open(last_result_source, now_msec),
 		"phase": "barred" if barred else "spinning" if spin_active else "payout" if payout_active or result_reveal_active else "betting",
 		"ritual_phase": ritual_phase,
+		"patrons": _patron_view(table, last_result, now_msec, ui_state, nudge),
 		"patron_wager_quotes": _patron_wager_quotes(session, table, run_state, environment) if not barred and not roulette_motion_active and result_settled_for_display else {},
 		"dealer_attention_pressure": 12 if spin_active else 8 if payout_active else 0,
 		"can_spin": not barred and not roulette_wheel_locked,
-		"can_undo": not barred and not roulette_wheel_locked and not (_array(session.get("roulette_undo_stack", [])).is_empty()),
+		"can_undo": not barred and not roulette_wheel_locked and not (_copy_array(session.get("roulette_undo_stack", [])).is_empty()),
 		"can_clear": not barred and not roulette_wheel_locked and not bets.is_empty(),
 		"can_remove": not barred and not roulette_wheel_locked and not bets.is_empty(),
 		"can_rebet": not barred and not roulette_wheel_locked and not _roulette_rebet_layout(session, table).is_empty(),
@@ -579,6 +579,13 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 		"spin_elapsed_msec": int(phase_status.get("elapsed_msec", -1)),
 		"native_selected_surface_actions": _selected_surface_actions(session),
 	}
+	# The same shortcut follows the ticket through landing, late chip and
+	# betting. An interrupted delivery keeps its retry/cancel controls.
+	if not current_surface_state.get("table_game_host_retry_available", false) and (
+			spin_active != (current_surface_state.get("phase") == "spinning")
+			or past_post_available != bool(current_surface_state.get("past_post_available", false))):
+		patch["surface_action_bindings"] = _roulette_bindings(spin_active, past_post_available)
+	return patch
 
 
 func _realtime_session_view(table: Dictionary, ui_state: Dictionary, current_surface_state: Dictionary) -> Dictionary:
@@ -592,26 +599,53 @@ func _realtime_session_view(table: Dictionary, ui_state: Dictionary, current_sur
 	return session
 
 
+func prepare_surface_render_state(state: Dictionary) -> void:
+	playback.prepare(state)
+
+
 func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionary = {}) -> bool:
 	if str(surface_state.get("surface_renderer", "")) != "roulette":
 		return false
-	var low_detail := bool(surface.surface_low_detail_idle()) if surface.has_method("surface_low_detail_idle") else false
 	surface.surface_begin_design_space(surface.surface_board_size())
+	var motion := _roulette_wheel_motion(surface, surface_state)
+	var progress := float(motion.progress)
+	var spinning: bool = surface_state.get("phase") == "spinning" or surface.surface_animation_active(ROULETTE_SPIN_CHANNEL)
+	var reduced := bool(surface_state.get("reduce_motion", false))
+	var duration := int(surface_state.get("spin_duration_msec", Dynamics.SPIN_MSEC))
+	var zoom := playback.focus(progress if spinning else 1.0, _surface_clock(surface), reduced)
+	if spinning and reduced:
+		progress = clampf(float(surface_state.get("spin_elapsed_msec", 0)) / duration, 0.0, 1.0)
+	if not spinning:
+		playback.previous_pose = motion
 	_draw_roulette_room(surface, surface_state)
 	_draw_roulette_table(surface, surface_state)
-	_draw_roulette_wheel(surface, surface_state, low_detail)
+	_draw_round_timer(surface, surface_state)
+	# Stow only the controls the bowl passes over. Bring them back locked
+	# before the payout so that the late-chip target never moves.
+	var stowed := smoothstep(0.0, 0.28, zoom)
+	if stowed < 1.0:
+		_draw_chip_rack(surface, surface_state, not spinning)
+		if spinning and progress * duration >= Dynamics.DROP_MSEC:
+			Salon.key(surface, LATE_CHIP_RECT, "LATE CHIP", Salon.ROSE, false, false, false)
+		if stowed > 0.0:
+			Salon.rail_finish(surface, 430, stowed)
+	_draw_roulette_wheel(surface, surface_state, motion, zoom)
 	_draw_table_patrons(surface, surface_state)
 	_draw_croupier_station(surface, surface_state)
 	_draw_recent_numbers(surface, surface_state)
 	_draw_betting_layout(surface, surface_state)
 	_draw_bet_chips(surface, surface_state)
-	_draw_table_notice(surface, surface_state)
-	_draw_round_timer(surface, surface_state)
-	_draw_chip_rack(surface, surface_state)
-	_draw_table_actions(surface, surface_state)
-	_draw_spin_result(surface, surface_state)
-	_draw_rule_hover_overlay(surface, surface_state)
-	_draw_payout_animation(surface, surface_state)
+	if spinning:
+		var locked := _array_ref(_dict_ref(surface_state.get("last_result", {})).get("bets", []))
+		var amount := _roulette_surface_amount(surface_state, _total_wager(locked))
+		Salon.spin_rail(surface, progress, TABLE_NOTICE_RECT, amount, locked.size(), surface_state)
+		surface.surface_label_centered("NO MORE BETS", BET_INFORMATION_RECT, 10, Salon.GOLD)
+	else:
+		_draw_table_notice(surface, surface_state)
+		_draw_table_actions(surface, surface_state)
+		_draw_spin_result(surface, surface_state)
+		_draw_rule_hover_overlay(surface, surface_state)
+		_draw_payout_animation(surface, surface_state)
 	return true
 
 
@@ -620,8 +654,44 @@ func surface_motion_signature(surface, surface_state: Dictionary) -> Dictionary:
 	return {
 		"wheel_angle_mdeg": int(round(float(motion.get("wheel_angle", 0.0)) * 1000.0)),
 		"ball_angle_mdeg": int(round(float(motion.get("ball_angle", 0.0)) * 1000.0)),
-		"ball_radius_tenth": int(round(float(motion.get("ball_radius", 0.0)) * 10.0)),
+		"ball_radius_mm": roundi(float(motion.ball_radius) * 1000.0),
+		"height_mm": roundi(float(motion.height_m) * 1000.0),
 	}
+
+
+func _spin_duration(last: Dictionary) -> int:
+	return maxi(SPIN_ANIMATION_DURATION_MSEC, int(last.get("duration_msec", 0)))
+
+
+func _in_flight(last: Dictionary) -> bool:
+	return bool(last.get("landing_pending", false))
+
+
+func wager_activity_incomplete(_run_state: RunState, environment: Dictionary, _ui_state: Dictionary = {}) -> bool:
+	return _in_flight(_last_result_source(_peek_table_state(environment)))
+
+
+func _nudge_open(last: Dictionary, now: int) -> bool:
+	var age := now - int(last.get("resolved_at_msec", 0))
+	return _in_flight(last) and not last.get("nudged", false) and age >= Dynamics.DROP_MSEC and age < int(last.get("nudge_until_msec", 0))
+
+
+func _landing_due(last: Dictionary, now: int, session: Dictionary) -> bool:
+	var age := now - int(last.resolved_at_msec)
+	var duration := int(session.get("landing_duration_msec", _spin_duration(last)))
+	return age < 0 or age >= duration - SETTLE_LEAD_MSEC
+
+
+func _landing_command(session: Dictionary, last: Dictionary) -> Dictionary:
+	var nudged := session.has("landing_tap_msec")
+	session["landing_spin_id"] = last.spin_id
+	return GameModule.surface_command({
+		"handled": true, "ui_state": session, "direct_resolve": true,
+		"action_id": NUDGE_ACTION if nudged else SETTLE_ACTION,
+		"action_kind": "cheat" if nudged else "legal",
+		"skip_stake_validation": true, "set_stake": 0,
+		"message": "You tap the bowl." if nudged else "The ball runs free.",
+	})
 
 
 func surface_uses_auto_tick() -> bool:
@@ -635,6 +705,8 @@ func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environm
 		return false
 	var last_result: Dictionary = _last_result_source(table)
 	var now_msec := _surface_time_msec_for_result(ui_state, last_result)
+	if _in_flight(last_result):
+		return _landing_due(last_result, now_msec, ui_state)
 	var timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next spin", ROULETTE_ROUND_DELAY_MSEC)
 	if _roulette_motion_active(table, now_msec) and not bool(timer.get("due", false)):
 		return false
@@ -656,8 +728,11 @@ func _table_game_host_needs_auto_tick(surface_time_msec: int, _run_state: RunSta
 	var last_result_value: Variant = table.get("last_result")
 	if typeof(last_result_value) != TYPE_DICTIONARY or (last_result_value as Dictionary).is_empty():
 		return false
+	if _in_flight(last_result_value):
+		var ledger := _dict_ref(table.get("_blackjack_action_authority", {}))
+		return _landing_due(last_result_value, surface_time_msec, _dict_ref(ledger.get("session", {})))
 	var elapsed_msec := surface_time_msec - int((last_result_value as Dictionary).get("resolved_at_msec", 0))
-	var reveal_end_msec := SPIN_ANIMATION_DURATION_MSEC + PAYOUT_ANIMATION_DURATION_MSEC + ROULETTE_RESULT_REVEAL_MSEC
+	var reveal_end_msec := _spin_duration(last_result_value) + PAYOUT_ANIMATION_DURATION_MSEC + ROULETTE_RESULT_REVEAL_MSEC
 	var timer_started_msec := int(table.get("table_round_timer_started_msec", 0))
 	if timer_started_msec > surface_time_msec:
 		return true
@@ -672,7 +747,10 @@ func _table_game_host_needs_auto_tick(surface_time_msec: int, _run_state: RunSta
 func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, environment: Dictionary, _surface_status: Dictionary = {}) -> Dictionary:
 	var table := _table_state_preview(run_state, environment)
 	var session := _normalized_session(run_state, environment, ui_state, table)
-	var now_msec := _surface_time_msec_for_result(ui_state, _last_result_source(table))
+	var flight := _last_result_source(table)
+	var now_msec := _surface_time_msec_for_result(ui_state, flight)
+	if _in_flight(flight):
+		return _landing_command(session, flight) if _landing_due(flight, now_msec, session) else {"handled": false}
 	var timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next spin", ROULETTE_ROUND_DELAY_MSEC)
 	if int(table.get("table_round_timer_started_msec", 0)) > now_msec:
 		GameModule.reset_table_round_timer(table, now_msec)
@@ -692,6 +770,7 @@ func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, envi
 	if not bool(timer.get("due", false)):
 		return {"handled": false}
 	var bets := _bet_array(session.get("roulette_bets", []))
+	session["roulette_live"] = true
 	session["roulette_sit_out"] = bets.is_empty()
 	GameModule.reset_table_round_timer(table)
 	_update_environment_table(environment, table)
@@ -717,6 +796,11 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 	var next_state := _normalized_session(run_state, environment, ui_state, table)
 	if bool(table.get("table_barred", false)):
 		return _message_command(next_state, str(table.get("barred_reason", "The croupier closes the roulette table to you.")))
+	var flight := _last_result_source(table)
+	if surface_action in [PRESS, RELEASE, CANCEL, NUDGE_ACTION]:
+		return _charge_command(surface_action, table, next_state, GameModule.deterministic_time_msec(run_state, next_state))
+	if _in_flight(flight):
+		return _message_command(next_state, "Your chips are locked until the ball settles.")
 	if surface_action == "roulette_past_post":
 		return _past_post_command(index, next_state, table, run_state, environment, confirm_requested)
 	if _surface_locked(table, next_state):
@@ -744,15 +828,9 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 			return _max_bet_command(next_state, table, run_state, environment)
 		"roulette_spin":
 			return _spin_command(next_state, table, run_state, environment, confirm_requested)
-		"roulette_nudge":
-			return _nudge_wheel_command(index, next_state, table, run_state, environment)
 		"roulette_read_wheel":
 			return _read_wheel_command(index, next_state, table, run_state, environment, confirm_requested)
 	return {"handled": false}
-
-
-func _roulette_in_place_session_intent_command(surface_action: String, index: int, confirm_requested: bool, session: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	return surface_action_command(surface_action, index, confirm_requested, session, run_state, environment)
 
 
 func _roulette_in_place_session_surface_patch(session: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
@@ -789,7 +867,7 @@ func _roulette_in_place_session_surface_patch(session: Dictionary, run_state: Ru
 			{"label": "Wheel", "value": "00" if int(_table_rules(table).get("zero_count", 2)) == 2 else "0"},
 		],
 		"can_spin": not barred,
-		"can_undo": not barred and not _array(session.get("roulette_undo_stack", [])).is_empty(),
+		"can_undo": not barred and not _copy_array(session.get("roulette_undo_stack", [])).is_empty(),
 		"can_clear": not barred and not bets.is_empty(),
 		"can_remove": not barred and not bets.is_empty(),
 		"can_rebet": not barred and not _roulette_rebet_layout(session, table).is_empty(),
@@ -833,40 +911,21 @@ func _table_game_compatibility_simulation(action_id: String, stake: int, run_sta
 
 
 func _table_game_resolve_proposal(action_id: String, stake: int, run_snapshot: Dictionary, rng_snapshot: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var proposal_input := {
-		"action_id": action_id,
-		"stake": stake,
-		"run_snapshot": run_snapshot,
-		"rng_snapshot": rng_snapshot,
-		"ui_state": ui_state,
-	}
 	var candidate := RunState.new()
 	candidate.from_dict(run_snapshot)
 	var proposal_rng := RngStream.new()
 	proposal_rng.restore(rng_snapshot)
-	var result := _resolve_roulette_proposal_core(action_id, stake, candidate, candidate.current_environment, proposal_rng, ui_state.duplicate(true))
-	var proposal := {
-		"ok": bool(result.get("ok", false)),
-		"input_fingerprint": RuntimeScript.canonical_fingerprint(proposal_input),
-		"result": result,
-		"run_snapshot": candidate.to_save_snapshot(),
-		"rng_snapshot": proposal_rng.snapshot(),
-	}
-	proposal["output_fingerprint"] = RuntimeScript.canonical_fingerprint(proposal)
-	return proposal
+	var result := _table_game_resolve_candidate(action_id, stake, candidate, proposal_rng, ui_state)
+	var input_fingerprint := ReplayScript.input_fingerprint(action_id, stake, run_snapshot, rng_snapshot, ui_state)
+	return ReplayScript.resolution(input_fingerprint, result, candidate, proposal_rng)
 
 
 func _table_game_wager_cost_proposal(action_id: String, stake: int, run_snapshot: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var environment: Dictionary = run_snapshot.get("current_environment", {}) if typeof(run_snapshot.get("current_environment", {})) == TYPE_DICTIONARY else {}
-	var states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
-	var table: Dictionary = states.get(get_id(), {}) if typeof(states.get(get_id(), {})) == TYPE_DICTIONARY else {}
+	var table := _peek_table_state(_owned_dict(run_snapshot.get("current_environment", {})))
 	var bets := _bet_array(ui_state.get("roulette_bets", []))
 	var sit_out := bool(ui_state.get("roulette_sit_out", false)) and bets.is_empty()
 	var cost := _total_wager(bets) if action_id == "spin_roulette" and not sit_out and not bool(table.get("table_barred", false)) else 0
-	return {
-		"cost": maxi(0, cost),
-		"input_fingerprint": RuntimeScript.canonical_fingerprint({"action_id": action_id, "stake": stake, "run_snapshot": run_snapshot, "ui_state": ui_state}),
-	}
+	return ReplayScript.wager_proposal(cost, action_id, stake, run_snapshot, ui_state)
 
 
 func _table_game_resolve_candidate(action_id: String, stake: int, candidate: RunState, proposal_rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
@@ -888,59 +947,20 @@ func _table_game_wager_cost_candidate(action_id: String, _stake: int, candidate:
 	var table := _table_state_preview(candidate, candidate.current_environment)
 	if bool(table.get("table_barred", false)):
 		return 0
-	var bets := _bet_array(ui_state.get("roulette_bets", []))
-	if bool(ui_state.get("roulette_sit_out", false)) and bets.is_empty():
-		return 0
-	return maxi(0, _total_wager(bets))
+	return maxi(0, _roulette_session_wager(ui_state))
 
 
 func _table_game_authority_evidence(candidate: RunState, action_id: String, stake: int, ui_state: Dictionary = {}) -> Dictionary:
 	if candidate == null:
 		return {}
-	var environment := candidate.current_environment
-	var table := _table_state_preview(candidate, environment).duplicate(false)
-	# Exclude unrelated history from spin replay.
-	table.erase(ActionAuthorityScript.LEDGER_KEY)
-	table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
-	var environment_evidence := environment.duplicate(false)
-	environment_evidence.erase("environment_runtime_revision")
-	environment_evidence["game_states"] = {get_id(): table}
-	return {
-		"version": 1,
-		"game_id": get_id(),
-		"action_id": action_id,
-		"stake": maxi(0, stake),
-		"account_checkpoint": candidate.action_authority_checkpoint_fingerprint(),
-		"bankroll": candidate.bankroll,
-		"grand_casino_chips": candidate.grand_casino_chips,
-		"rng_seed": candidate.rng_seed,
-		"rng_state": candidate.rng_state,
-		"simulation_msec": candidate.simulation_msec,
-		"game_clock_minutes": candidate.game_clock_minutes,
-		"seed_text": candidate.seed_text,
-		"seed_value": candidate.seed_value,
-		"run_status": candidate.run_status,
-		"economic_state": candidate.economic_state,
-		"challenge_config": candidate.challenge_config,
-		"inventory": candidate.inventory,
-		"active_item_id": candidate.active_item_id,
-		"suspicion": candidate.suspicion,
-		"baseline_luck": candidate.baseline_luck,
-		"drunk_level": candidate.drunk_level,
-		"alcoholic_level": candidate.alcoholic_level,
-		"narrative_flags": candidate.narrative_flags,
-		"crew_play_state": candidate.crew_play_state,
-		"grand_casino_staffing": candidate.grand_casino_staffing,
-		"rourke_current_room": candidate.rourke_current_room,
-		"rourke_current_spot": candidate.rourke_current_spot,
-		"rourke_facing": candidate.rourke_facing,
-		"rourke_off_floor_actions": candidate.rourke_off_floor_actions,
-		"environment": environment_evidence,
-		"ui_state": ui_state,
-	}
+	var table := _table_state_preview(candidate, candidate.current_environment)
+	return ReplayScript.table_evidence(candidate, get_id(), table, action_id, stake, ui_state)
 
 
 func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
+	var last := _last_result_source(_peek_table_state(environment))
+	if _in_flight(last):
+		return _finish_flight(action_id, run_state, environment, rng, ui_state)
 	if action_id == "read_wheel_bias":
 		return _resolve_read_wheel(action_id, run_state, environment, rng, ui_state)
 	if action_id == PAST_POST_ACTION_ID:
@@ -960,12 +980,152 @@ func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: R
 		var validation := _validate_roulette_bets(bets, table, run_state, environment)
 		if not bool(validation.get("ok", false)):
 			return _empty_result(action_id, stake, environment, str(validation.get("message", "Those roulette bets cannot be placed.")))
-	var effective_profile := _effective_physics_profile(table, run_state, environment, session, rng)
-	var spin := _apply_table_wheel_bias(_simulate_spin(table, effective_profile, rng), table, rng)
-	var cheat_context: Dictionary = _copy_dict(session.get("cheats_used", {}))
-	var used_nudge := bool(cheat_context.get("wheel_nudge", false))
-	if used_nudge:
-		spin = _apply_nudged_spin(spin, table, bets)
+	var modifiers := _physics_modifiers(run_state, environment, table)
+	var effective_profile := _effective_physics_profile(table, modifiers)
+	var spin := _simulate_spin(table, effective_profile, rng)
+	if not spin.physics.capture.seated:
+		return _empty_result(action_id, stake, environment, "The ball did not settle. The croupier calls a no spin.")
+	spin = _apply_table_wheel_bias(spin, table, rng, modifiers)
+	# Only a live paid spin needs a second input boundary. Compatibility
+	# simulations and sit-outs still complete in one operation.
+	if not sit_out and bool(session.get("roulette_live", false)):
+		return _lock_flight(table, spin, bets, session, run_state, environment, result_msec)
+	return _settle_spin(action_id, run_state, environment, rng, session, table, spin, bets, result_msec)
+
+
+func _lock_flight(table: Dictionary, spin: Dictionary, bets: Array, session: Dictionary, run_state: RunState, environment: Dictionary, now: int) -> Dictionary:
+	# The host has validated and funded the wager. Keep it on the felt
+	# until capture so profile stats, heat and payouts see one net result.
+	var last := spin.duplicate(false)
+	last["landing_pending"] = true
+	last["duration_msec"] = spin.physics.duration_msec
+	last["resolved_at_msec"] = now
+	last["nudge_until_msec"] = Dynamics.DROP_MSEC + mini(Dynamics.NUDGE_WINDOW_MSEC, floori((float(spin.physics.settle_time) - Dynamics.STEP) * 1000.0))
+	last["bets"] = bets
+	last["presentation_patrons"] = _dictionary_array(table.get("patrons", []))
+	last["nudge_plan"] = Nudge.plan(last, table, run_state, environment)
+	table["last_result"] = last
+	GameModule.reset_table_round_timer(table)
+	_update_environment_table(environment, table)
+	var result := GameModule.build_action_result({
+		"ok": true, "type": "game_action", "game_id": get_id(), "source_id": get_id(),
+		"action_id": "spin_roulette", "action_kind": "legal", "stake": 0,
+		"bankroll_delta": 0, "deltas": GameModule.empty_result_deltas(), "won": false,
+		"environment_id": environment.get("id", ""), "environment_archetype_id": environment.get("archetype_id", ""),
+		"message": "No more bets. The ball is away.",
+	})
+	result["ui_state"] = _roulette_session_after_spin(session)
+	result["roulette_spin_id"] = spin.spin_id
+	result["table_game_proposal_requires_apply"] = true
+	result["hold_money_for_presentation"] = true
+	result["continues_paid_attempt"] = true
+	result["defer_bankroll_zero_failure"] = true
+	return result
+
+
+func _nudge_view(last: Dictionary, now: int) -> Dictionary:
+	if last.has("nudge_result"):
+		return last.nudge_result
+	if not _in_flight(last) or not last.has("nudge_plan"):
+		return {}
+	var age := now - int(last.resolved_at_msec)
+	if age >= int(last.nudge_until_msec) or age < 0:
+		return {}
+	var held := age - charge_age if charge_spin_id == last.spin_id else -1
+	var quote := Nudge.sample(last.nudge_plan, age, held)
+	quote["available"] = true
+	return quote
+
+
+func _charge_command(action: String, table: Dictionary, session: Dictionary, now: int) -> Dictionary:
+	var last := _last_result_source(table)
+	var age := now - int(last.get("resolved_at_msec", 0))
+	var holding := charge_age >= 0 and charge_spin_id == str(last.get("spin_id", ""))
+	# A discrete cheat shortcut toggles the same press and release.
+	if action == NUDGE_ACTION:
+		action = RELEASE if holding else PRESS
+	if action == PRESS:
+		if not holding and not session.has("landing_tap_msec") and _in_flight(last) and last.has("nudge_plan") \
+				and age >= 0 and age < int(last.nudge_until_msec):
+			charge_spin_id = last.spin_id
+			charge_age = age
+		else:
+			return {"handled": false}
+	else:
+		if not holding:
+			return {"handled": false}
+		var held := clampi(age - charge_age, 0, Nudge.FULL_CHARGE_MSEC)
+		charge_spin_id = ""
+		charge_age = -1
+		if action == RELEASE and not session.has("landing_tap_msec") and _nudge_open(last, now):
+			return _tap_command(table, session, age, held)
+	# Releasing on the rim, losing focus or holding past capture is harmless.
+	return GameModule.surface_command({"ui_state": session, "surface_state_patch": {"nudge": _nudge_view(last, now)}})
+
+
+# Record only the input and the new coast deadline in the sealed session.
+# The preview can be rebuilt after Continue. Settlement always simulates the
+# recorded tap independently, never trusting a winner from the display.
+func _visible_flight(table: Dictionary, session: Dictionary) -> Dictionary:
+	var last := _last_result_source(table)
+	if not _in_flight(last) or not session.has("landing_tap_msec"):
+		return last
+	var age := int(session.landing_tap_msec)
+	var held := int(session.get("landing_hold_msec", 0))
+	if playback.redirect.get("spin_id") != last.spin_id or playback.redirect.get("tap_msec") != age or playback.redirect.get("hold_msec") != held:
+		playback.redirect = _apply_nudged_spin(last, table, age, held)
+	return playback.redirect
+
+
+func _tap_command(table: Dictionary, session: Dictionary, age: int, held: int) -> Dictionary:
+	session["landing_tap_msec"] = age
+	session["landing_hold_msec"] = held
+	var flight := _visible_flight(table, session)
+	if flight.physics.nudge.is_empty() or not bool(flight.physics.capture.seated):
+		session.erase("landing_tap_msec")
+		session.erase("landing_hold_msec")
+		return _message_command(session, "The tap missed the ball.")
+	session["landing_duration_msec"] = flight.duration_msec
+	var visible := _surface_last_result(flight)
+	var power := float(flight.nudge_result.power)
+	return GameModule.surface_command({
+		"handled": true, "ui_state": session,
+		"surface_audio_cue": NUDGE_ACTION, "surface_audio_action": NUDGE_ACTION,
+		"surface_audio_context": {"volume_db": lerpf(-8.0, -1.5, power), "pitch": lerpf(1.08, 0.68, power)},
+		"surface_state_patch": {
+			"last_result": visible, "nudge_open": false, "nudge": flight.nudge_result,
+			"surface_action_blocks": _surface_action_blocks(true),
+			"surface_animation_channels": _table_animation_channels(visible, true, false),
+			"spin_trajectory": flight.trajectory, "spin_contacts": _contact_times(flight),
+			"spin_duration_msec": flight.duration_msec, "spin_lock": flight.physics.lock_fraction,
+		},
+	})
+
+
+func _finish_flight(action_id: String, run_state: RunState, environment: Dictionary, rng: RngStream, session: Dictionary) -> Dictionary:
+	var table := _table_state(run_state, environment)
+	var last := _last_result_source(table)
+	var now := GameModule.deterministic_time_msec(run_state, session)
+	var nudged := session.has("landing_tap_msec")
+	var expected := NUDGE_ACTION if nudged else SETTLE_ACTION
+	if action_id != expected or session.get("landing_spin_id") != last.spin_id or not _landing_due(last, now, session):
+		return _empty_result(action_id, 0, environment, "That landing is not available.")
+	var spin := last
+	if nudged:
+		var age := int(session.landing_tap_msec)
+		if not _nudge_open(last, int(last.resolved_at_msec) + age):
+			return _empty_result(action_id, 0, environment, "The ball is already seated.")
+		spin = _apply_nudged_spin(last, table, age, int(session.get("landing_hold_msec", 0)))
+		if spin.physics.nudge.is_empty() or not bool(spin.physics.capture.seated):
+			return _empty_result(action_id, 0, environment, "The tap missed the ball.")
+	return _settle_spin(action_id, run_state, environment, rng, session, table, spin, last.bets, mini(now, int(last.resolved_at_msec)))
+
+
+func _settle_spin(action_id: String, run_state: RunState, environment: Dictionary, rng: RngStream, session: Dictionary, table: Dictionary, spin: Dictionary, bets: Array, result_msec: int) -> Dictionary:
+	var sit_out := bets.is_empty()
+	var used_nudge := action_id == NUDGE_ACTION
+	var strike: Dictionary = spin.get("nudge_result", {})
+	var watched := used_nudge and not (strike.witnesses as Array).is_empty()
 	var winning_number := str(spin.get("winning_number", "0"))
 	var bet_results := _settle_roulette_bets(winning_number, bets, table)
 	var bankroll_delta := 0
@@ -979,9 +1139,7 @@ func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: R
 	var pit_boss_status := run_state.pit_boss_watch_status(environment) if run_state != null and used_cheat else {}
 	var pit_boss_bonus := int(pit_boss_status.get("cheat_heat_bonus", 0)) if bool(pit_boss_status.get("active", false)) else 0
 	if used_nudge:
-		var nudge_heat := int(cheat_context.get("wheel_nudge_heat", _nudge_wheel_heat(table, run_state, environment)))
-		var adjusted_nudge_heat := run_state.alcohol_adjusted_suspicion_delta(nudge_heat) if run_state != null and nudge_heat > 0 else nudge_heat
-		suspicion_delta += adjusted_nudge_heat
+		suspicion_delta += int(strike.heat)
 	var security_pressure: Dictionary = run_state.security_action_pressure("cheat", _total_wager(bets), run_state.suspicion_level() + suspicion_delta) if run_state != null and suspicion_delta > 0 else {}
 	var security_bankroll_delta := int(security_pressure.get("bankroll_delta", 0))
 	bankroll_delta += security_bankroll_delta
@@ -990,10 +1148,12 @@ func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: R
 	if sit_out:
 		message = "You sit out the spin. %s" % message
 	elif used_nudge:
-		message = "%s You nudge the wheel's rhythm before the ball drops." % message
+		message += " %s nudge at %d%% power. Heat +%d." % [str(strike.grade).capitalize(), roundi(float(strike.power) * 100), strike.heat]
 	if bias_exploit_heat > 0:
 		message = "%s The croupier notices your repeated %s wins. Heat +%d." % [message, str(bias_exploitation.get("favored_label", "biased-wheel")), bias_exploit_heat]
-	var table_pressure := _roulette_pressure_message(table, pit_boss_status) if used_cheat or bias_exploit_heat > 0 else ""
+	var table_pressure := _roulette_pressure_message(table, pit_boss_status) if bias_exploit_heat > 0 else ""
+	if used_nudge:
+		table_pressure = "Spotted by %s." % ", ".join(strike.witnesses) if watched else "Nobody saw the nudge."
 	if not table_pressure.is_empty():
 		message = "%s %s" % [message, table_pressure]
 	var result_action_kind := "cheat" if used_cheat or suspicion_delta > 0 else "legal"
@@ -1005,6 +1165,7 @@ func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: R
 	_apply_patron_rapport_after_roulette(table, session, bets, winning_number)
 	_update_environment_table(environment, table)
 	var story_entry := {
+		"spin_id": spin.spin_id,
 		"type": "game_action",
 		"game_id": get_id(),
 		"action_id": action_id,
@@ -1019,7 +1180,7 @@ func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: R
 		"sat_out": sit_out,
 		"wheel_nudge": used_nudge,
 		"roulette_bias_exploitation": bias_exploitation,
-		"wheel_nudge_watched": bool(cheat_context.get("wheel_nudge_watched", false)),
+		"wheel_nudge_watched": watched,
 		"winning_number": winning_number,
 		"winning_color": str(spin.get("winning_color", "")),
 		"bet_results": bet_results,
@@ -1030,6 +1191,15 @@ func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: R
 		"table_pressure": table_pressure,
 		"security_message": security_message,
 	}
+	if used_nudge and strike.has("error_msec"):
+		# Grade the player's timing independently of whether their bets paid.
+		var timing := GameModule.skill_timing_grade_from_distance(absi(int(strike.error_msec)),
+			Nudge.PERFECT_MSEC, Nudge.GOLD_MSEC, Nudge.CLOSE_MSEC)
+		story_entry["nudge_result"] = strike
+		story_entry["skill_grade"] = timing.skill_grade
+		story_entry["skill_outcome"] = GameModule.skill_outcome_for_grade(NUDGE_ACTION, timing.skill_grade)
+		story_entry["skill_accuracy"] = timing.skill_accuracy
+		story_entry["skill_margin_msec"] = timing.skill_distance_msec
 	var deltas := GameModule.empty_result_deltas()
 	deltas["bankroll_delta"] = bankroll_delta
 	deltas["suspicion_delta"] = suspicion_delta
@@ -1064,7 +1234,7 @@ func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: R
 	result["roulette_cheated"] = used_cheat
 	result["roulette_sat_out"] = sit_out
 	result["roulette_wheel_nudge"] = used_nudge
-	result["roulette_wheel_nudge_watched"] = bool(cheat_context.get("wheel_nudge_watched", false))
+	result["roulette_wheel_nudge_watched"] = watched
 	result["roulette_bias_exploitation"] = bias_exploitation
 	result["roulette_bias_exploit_heat"] = bias_exploit_heat
 	result["roulette_pit_boss_watched"] = bool(pit_boss_status.get("watched", false))
@@ -1263,15 +1433,15 @@ func _past_post_base_heat(run_state: RunState) -> int:
 
 
 func _past_post_window_status(_table: Dictionary, _session: Dictionary, last_result: Dictionary, now_msec: int, run_state: RunState) -> Dictionary:
-	if last_result.is_empty():
+	if last_result.is_empty() or _in_flight(last_result):
 		return {"available": false, "message": "No settled number is on the layout."}
 	if bool(last_result.get("past_post_resolved", false)):
 		return {"available": false, "message": "The croupier has already locked that payout."}
 	var resolved_at := int(last_result.get("resolved_at_msec", 0))
 	var windows := _past_post_windows(run_state)
-	var window_start := resolved_at + SPIN_ANIMATION_DURATION_MSEC
-	var window_end := mini(window_start + int(windows.get("window", PAST_POST_WINDOW_MSEC)), resolved_at + SPIN_ANIMATION_DURATION_MSEC + PAYOUT_ANIMATION_DURATION_MSEC)
-	var payout_end := resolved_at + SPIN_ANIMATION_DURATION_MSEC + PAYOUT_ANIMATION_DURATION_MSEC
+	var window_start := resolved_at + _spin_duration(last_result)
+	var window_end := mini(window_start + int(windows.get("window", PAST_POST_WINDOW_MSEC)), window_start + PAYOUT_ANIMATION_DURATION_MSEC)
+	var payout_end := window_start + PAYOUT_ANIMATION_DURATION_MSEC
 	var available := now_msec >= window_start and now_msec <= window_end
 	var message := ""
 	if now_msec < window_start:
@@ -1298,7 +1468,7 @@ func _start_past_post_challenge(ui_state: Dictionary, run_state: RunState, table
 	var now_msec := _surface_time_msec(ui_state)
 	var resolved_at := int(last_result.get("resolved_at_msec", now_msec))
 	var windows := _past_post_windows(run_state)
-	var window_start := resolved_at + SPIN_ANIMATION_DURATION_MSEC
+	var window_start := resolved_at + _spin_duration(last_result)
 	var window_end := window_start + int(windows.get("window", PAST_POST_WINDOW_MSEC))
 	var spin_id := str(last_result.get("spin_id", "roulette"))
 	var seed := "%s:%s:%s:%d" % [get_id(), spin_id, str(run_state.seed_text if run_state != null else ""), now_msec]
@@ -1490,7 +1660,7 @@ func _normalize_past_post_target(value: Variant) -> Dictionary:
 		target["id"] = _canonical_bet_id(str(target.get("type", "straight")), _string_array(target.get("numbers", [])))
 	target["stake"] = maxi(1, int(target.get("stake", 1)))
 	if not target.has("placement"):
-		target["placement"] = _vector_to_dict(Vector2(490, 190))
+		target["placement"] = _vector_to_dict(GRID_RECT.get_center())
 	return target
 
 
@@ -1554,6 +1724,10 @@ func wager_cost_for_context(action_id: String, stake: int, run_state: RunState, 
 	if bool(table.get("table_barred", false)):
 		return 0
 	var session := _normalized_session(run_state, environment, ui_state, table)
+	return _roulette_session_wager(session)
+
+
+func _roulette_session_wager(session: Dictionary) -> int:
 	var bets := _bet_array(session.get("roulette_bets", []))
 	if bool(session.get("roulette_sit_out", false)) and bets.is_empty():
 		return 0
@@ -1665,21 +1839,24 @@ func _normalize_wheel_bias(value: Variant, table: Dictionary = {}) -> Dictionary
 	return _normalize_wheel_bias({}, table)
 
 
-func _effective_physics_profile(table: Dictionary, run_state: RunState, environment: Dictionary, _ui_state: Dictionary, _rng: RngStream) -> Dictionary:
+func _effective_physics_profile(table: Dictionary, modifiers: Array) -> Dictionary:
 	var profile := _normalize_physics_profile(table.get("physics_profile", {}))
-	for modifier in _physics_modifiers(run_state, environment, table):
+	for modifier in modifiers:
 		if typeof(modifier) == TYPE_DICTIONARY:
 			profile = _apply_physics_modifier(profile, modifier as Dictionary)
 	return profile
 
 
 func _physics_modifiers(_run_state: RunState, _environment: Dictionary, _table: Dictionary) -> Array:
+	# Collect future equipment and table effects here from the sealed run.
+	# Each can change physical parameters and/or provide pocket_multipliers
+	# keyed by wheel label. Never take arbitrary weights from a surface command.
 	return []
 
 
 func _apply_physics_modifier(profile: Dictionary, modifier: Dictionary) -> Dictionary:
 	var result := profile.duplicate(true)
-	for key in ["ball_angular_decel", "diamond_scatter_degrees", "tilt_degrees", "level_bias_strength", "micro_scatter", "drop_omega_threshold"]:
+	for key in ["diamond_scatter_degrees", "tilt_degrees", "level_bias_strength", "micro_scatter", "drop_omega_threshold"]:
 		var delta_key := "%s_delta" % key
 		if modifier.has(delta_key):
 			result[key] = float(result.get(key, 0.0)) + float(modifier.get(delta_key, 0.0))
@@ -1690,53 +1867,53 @@ func _apply_physics_modifier(profile: Dictionary, modifier: Dictionary) -> Dicti
 
 
 func _simulate_spin(table: Dictionary, profile: Dictionary, rng: RngStream) -> Dictionary:
+	var sequence := _wheel_sequence(table)
 	var launch := _sample_launch_conditions(profile, rng)
-	var drop_time := _solve_drop_time(launch, profile)
-	var drop := _state_at_time(launch, profile, drop_time)
-	var deflect := _resolve_deflector_hit(drop, profile, rng)
-	var capture := _resolve_pocket_capture(deflect, profile, table, rng)
-	var spin_id := "roulette_%d_%d_%d" % [int(table.get("spin_count", 0)) + 1, int(launch.get("launch_nonce", 0)), int(capture.get("index", 0))]
+	# Retain the draw count and order of the existing seeded wheel.
+	launch["scatter"] = deg_to_rad(_rng_float(rng, -1.0, 1.0) * float(profile.diamond_scatter_degrees))
+	launch["micro"] = _rng_float(rng, -1.0, 1.0)
+	var physics := Dynamics.new().solve(launch, profile, sequence.size())
+	var trajectory: Array = physics.trajectory
+	physics.erase("trajectory")
+	physics["profile"] = profile.duplicate(true)
+	var capture: Dictionary = physics.capture
+	var index := int(capture.index)
+	var number := str(sequence[index])
+	capture["number"] = number
+	physics["winning_index"] = index
 	return {
-		"spin_id": spin_id,
-		"winning_number": str(capture.get("number", "0")),
-		"winning_index": int(capture.get("index", 0)),
-		"winning_color": _roulette_color(str(capture.get("number", "0"))),
-		"drop_time": drop_time,
-		"drop_angle": float(drop.get("ball_angle", 0.0)),
-		"deflector_index": int(deflect.get("deflector_index", 0)),
-		"physics": {
-			"launch": launch,
-			"drop": drop,
-			"deflect": deflect,
-			"capture": capture,
-			"profile": profile.duplicate(true),
-			"drop_time": drop_time,
-			"deflector_index": int(deflect.get("deflector_index", 0)),
-			"settle_time": float(capture.get("settle_time", 0.0)),
-			"relative_angle": float(capture.get("relative_angle", 0.0)),
-			"capture_energy": float(capture.get("capture_energy", 0.0)),
-			"winning_index": int(capture.get("index", 0)),
-		},
-		"trajectory": _build_spin_trajectory(launch, drop, deflect, capture, profile, table),
+		"spin_id": "roulette_%d_%d_%d" % [int(table.get("spin_count", 0)) + 1, int(launch.launch_nonce), index],
+		"winning_number": number, "winning_index": index, "winning_color": _roulette_color(number),
+		"drop_time": physics.drop_time, "drop_angle": physics.drop.ball_angle,
+		"deflector_index": physics.deflector_index, "physics": physics, "trajectory": trajectory,
 	}
 
 
-func _apply_table_wheel_bias(spin: Dictionary, table: Dictionary, rng: RngStream) -> Dictionary:
+func _apply_table_wheel_bias(spin: Dictionary, table: Dictionary, rng: RngStream, modifiers: Array = []) -> Dictionary:
 	var bias := _normalize_wheel_bias(table.get("wheel_bias", {}), table)
-	var target_number := _sample_biased_winning_number(table, bias, rng)
-	if target_number.is_empty():
-		return spin
-	var result := _retarget_spin_to_number(spin, table, target_number, "bias")
+	var target := _sample_biased_winning_number(table, bias, rng, modifiers)
+	var result := _align_rotor(spin, table, target, "bias")
 	result["wheel_bias_applied"] = str(bias.get("id", ""))
 	return result
 
 
-func _sample_biased_winning_number(table: Dictionary, bias_value: Variant, rng: RngStream) -> String:
+func _sample_biased_winning_number(table: Dictionary, bias_value: Variant, rng: RngStream, modifiers: Array = []) -> String:
 	var bias := _normalize_wheel_bias(bias_value, table)
 	var sequence := _wheel_sequence(table)
 	if sequence.is_empty():
 		return ""
 	var green_numbers := _green_numbers(table)
+	# Only trusted game effects supply factors. Keep the historical draws for
+	# standard tables, including when an effect changes only the physical model.
+	var factors: Array = []
+	for modifier in modifiers:
+		var weights := _dict_ref(_dict_ref(modifier).get("pocket_multipliers", {}))
+		if not weights.is_empty():
+			factors.append(weights)
+	if not factors.is_empty():
+		var weighted := _sample_modified_pocket(sequence, green_numbers, bias, factors, rng)
+		if not weighted.is_empty():
+			return weighted
 	if str(bias.get("type", "")) == "green_magnet":
 		var total_weight := sequence.size() + green_numbers.size() * (WHEEL_BIAS_GREEN_MULTIPLIER - 1)
 		var roll := rng.randi_range(0, maxi(0, total_weight - 1))
@@ -1753,6 +1930,34 @@ func _sample_biased_winning_number(table: Dictionary, bias_value: Variant, rng: 
 	var opposed_numbers := _numbers_for_bias_bet(str(bias.get("opposed_bet", "black")))
 	var pool := favored_numbers if rng.randi_range(1, 100) <= WHEEL_BIAS_FAVORED_PERCENT else opposed_numbers
 	return str(rng.pick(pool, pool[0] if not pool.is_empty() else sequence[0]))
+
+
+func _sample_modified_pocket(sequence: Array, green: Array, bias: Dictionary, factors: Array, rng: RngStream) -> String:
+	# Base weight is one for each ordinary pocket. A 60/40 lean is 1.2 vs 0.8,
+	# leaving zero's share unchanged. Additional effects multiply before sampling.
+	var magnet := str(bias.type) == "green_magnet"
+	var favored := _numbers_for_bias_bet(str(bias.favored_bet))
+	var cumulative := PackedFloat64Array()
+	var total := 0.0
+	for number in sequence:
+		var weight := 1.0
+		if green.has(number):
+			if magnet:
+				weight = WHEEL_BIAS_GREEN_MULTIPLIER
+		elif not magnet:
+			var side := WHEEL_BIAS_FAVORED_PERCENT if favored.has(number) else 100 - WHEEL_BIAS_FAVORED_PERCENT
+			weight = side / 50.0
+		for factor in factors:
+			weight *= maxf(0.0, float(factor.get(number, 1.0)))
+		total += weight
+		cumulative.append(total)
+	if total <= 0.0 or not is_finite(total):
+		return ""
+	var roll := total * float(rng.randi_range(0, 999999)) / 1000000.0
+	for i in range(sequence.size()):
+		if roll < cumulative[i]:
+			return str(sequence[i])
+	return ""
 
 
 func _green_numbers(table: Dictionary) -> Array:
@@ -1788,128 +1993,6 @@ func _sample_launch_conditions(profile: Dictionary, rng: RngStream) -> Dictionar
 	}
 
 
-func _solve_drop_time(launch: Dictionary, profile: Dictionary) -> float:
-	var omega0 := float(launch.get("ball_omega0", 20.0))
-	var decel := maxf(0.05, float(launch.get("ball_decel", 1.0)))
-	var threshold := maxf(1.0, float(profile.get("drop_omega_threshold", 6.8)) - float(profile.get("tilt_degrees", 0.0)) * 0.04)
-	return clampf((omega0 - threshold) / decel, 3.0, 22.0)
-
-
-func _state_at_time(launch: Dictionary, _profile: Dictionary, t: float) -> Dictionary:
-	var ball_angle0 := float(launch.get("ball_angle0", 0.0))
-	var rotor_angle0 := float(launch.get("rotor_angle0", 0.0))
-	var ball_omega0 := float(launch.get("ball_omega0", 20.0))
-	var rotor_omega0 := float(launch.get("rotor_omega0", -2.6))
-	var ball_decel := float(launch.get("ball_decel", 1.0))
-	var rotor_decel := float(launch.get("rotor_decel", 0.018))
-	var rotor_sign := -1.0 if rotor_omega0 < 0.0 else 1.0
-	return {
-		"time": t,
-		"ball_angle": fposmod(ball_angle0 + ball_omega0 * t - 0.5 * ball_decel * t * t, TAU),
-		"rotor_angle": fposmod(rotor_angle0 + rotor_omega0 * t - 0.5 * rotor_sign * rotor_decel * t * t, TAU),
-		"ball_omega": maxf(0.0, ball_omega0 - ball_decel * t),
-		"rotor_omega": rotor_omega0 - rotor_sign * rotor_decel * t,
-	}
-
-
-func _resolve_deflector_hit(drop: Dictionary, profile: Dictionary, rng: RngStream) -> Dictionary:
-	var diamonds := clampi(int(profile.get("diamond_count", 8)), 4, 16)
-	var diamond_width := TAU / float(diamonds)
-	var phase := float(profile.get("diamond_phase", 0.0))
-	var angle := fposmod(float(drop.get("ball_angle", 0.0)) - phase, TAU)
-	var deflector_index := int(floor(angle / diamond_width)) % diamonds
-	var scatter_degrees := maxf(0.0, float(profile.get("diamond_scatter_degrees", 24.0)))
-	var scatter := deg_to_rad(_rng_float(rng, -scatter_degrees, scatter_degrees))
-	var tilt_strength := float(profile.get("level_bias_strength", 0.0)) + absf(float(profile.get("tilt_degrees", 0.0))) * 0.022
-	var tilt_angle := float(profile.get("tilt_angle", 0.0))
-	var tilt_bias := sin(tilt_angle - float(drop.get("ball_angle", 0.0))) * tilt_strength
-	return {
-		"deflector_index": deflector_index,
-		"scatter_angle": scatter + tilt_bias,
-		"restitution": clampf(float(profile.get("diamond_restitution", 0.42)), 0.05, 0.95),
-		"entry_time": float(drop.get("time", 0.0)),
-		"ball_angle": float(drop.get("ball_angle", 0.0)),
-		"rotor_angle": float(drop.get("rotor_angle", 0.0)),
-		"ball_omega": float(drop.get("ball_omega", 0.0)),
-		"rotor_omega": float(drop.get("rotor_omega", 0.0)),
-	}
-
-
-func _resolve_pocket_capture(deflected_state: Dictionary, profile: Dictionary, table: Dictionary, rng: RngStream) -> Dictionary:
-	var sequence := _wheel_sequence(table)
-	var count := maxi(1, sequence.size())
-	var pocket_width := TAU / float(count)
-	var scatter := float(deflected_state.get("scatter_angle", 0.0))
-	var settle_time := 0.62 + clampf(float(profile.get("diamond_restitution", 0.42)), 0.05, 0.95) * 0.44
-	var rotor_angle := fposmod(float(deflected_state.get("rotor_angle", 0.0)) + float(deflected_state.get("rotor_omega", -2.0)) * settle_time, TAU)
-	var ball_angle := fposmod(float(deflected_state.get("ball_angle", 0.0)) + scatter + float(deflected_state.get("ball_omega", 6.0)) * settle_time * 0.28, TAU)
-	var relative := fposmod(ball_angle - rotor_angle, TAU)
-	var raw_index := int(floor(relative / pocket_width)) % count
-	var relative_velocity := absf(float(deflected_state.get("ball_omega", 6.0)) - float(deflected_state.get("rotor_omega", -2.0)))
-	var energy := relative_velocity * float(profile.get("pocket_depth", 0.62)) * clampf(float(profile.get("diamond_restitution", 0.42)), 0.05, 0.95)
-	var micro := _rng_float(rng, -1.0, 1.0) * float(profile.get("micro_scatter", 0.035)) * float(count)
-	var overshoot := int(round(energy + micro))
-	if scatter < 0.0:
-		overshoot = -overshoot
-	var final_index := posmod(raw_index + overshoot, count)
-	var final_ball_angle := fposmod(rotor_angle + (float(final_index) + 0.5) * pocket_width, TAU)
-	return {
-		"relative_angle": relative,
-		"raw_index": raw_index,
-		"overshoot": overshoot,
-		"index": final_index,
-		"number": str(sequence[final_index]),
-		"pre_capture_ball_angle": ball_angle,
-		"final_ball_angle": final_ball_angle,
-		"final_rotor_angle": rotor_angle,
-		"settle_time": settle_time,
-		"capture_energy": energy,
-	}
-
-
-func _build_spin_trajectory(launch: Dictionary, drop: Dictionary, deflect: Dictionary, capture: Dictionary, profile: Dictionary, _table: Dictionary) -> Array:
-	var result: Array = []
-	var drop_time := maxf(0.1, float(drop.get("time", 8.0)))
-	var settle_time := drop_time + 1.2 + float(capture.get("settle_time", 0.8))
-	var ball_angle0 := float(launch.get("ball_angle0", 0.0))
-	var rotor_angle0 := float(launch.get("rotor_angle0", 0.0))
-	var ball_omega0 := float(launch.get("ball_omega0", 20.0))
-	var rotor_omega0 := float(launch.get("rotor_omega0", -2.6))
-	var ball_decel := float(launch.get("ball_decel", 1.0))
-	var rotor_decel := float(launch.get("rotor_decel", 0.018))
-	var rotor_sign := -1.0 if rotor_omega0 < 0.0 else 1.0
-	var drop_ball_angle := float(drop.get("ball_angle", 0.0))
-	var drop_rotor_angle := float(drop.get("rotor_angle", 0.0))
-	var final_ball_angle := float(capture.get("final_ball_angle", drop_ball_angle))
-	var final_rotor_angle := float(capture.get("final_rotor_angle", drop_rotor_angle))
-	var scatter_angle := float(deflect.get("scatter_angle", 0.0))
-	for i in range(TRAJECTORY_KEYFRAMES):
-		var p := float(i) / float(maxi(1, TRAJECTORY_KEYFRAMES - 1))
-		var t := p * settle_time
-		var sim_t := minf(t, drop_time)
-		var phase := "rim"
-		var radius := WHEEL_RADIUS - 8.0
-		var bounce := 0.0
-		var ball_angle := fposmod(ball_angle0 + ball_omega0 * sim_t - 0.5 * ball_decel * sim_t * sim_t, TAU)
-		var wheel_angle := fposmod(rotor_angle0 + rotor_omega0 * sim_t - 0.5 * rotor_sign * rotor_decel * sim_t * sim_t, TAU)
-		if t > drop_time:
-			var local := clampf((t - drop_time) / maxf(0.1, settle_time - drop_time), 0.0, 1.0)
-			phase = "capture" if local > 0.76 else "scatter" if local > 0.38 else "deflect"
-			radius = lerpf(WHEEL_RADIUS - 8.0, WHEEL_RADIUS * 0.58, local)
-			ball_angle = fposmod(lerp_angle(drop_ball_angle + scatter_angle, final_ball_angle, local), TAU)
-			wheel_angle = fposmod(lerp_angle(drop_rotor_angle, final_rotor_angle, local), TAU)
-			bounce = sin(local * PI * 9.0) * (1.0 - local) * 8.0
-		result.append({
-			"t": p,
-			"ball_angle": ball_angle,
-			"wheel_angle": wheel_angle,
-			"ball_radius": radius,
-			"bounce": bounce,
-			"phase": phase,
-		})
-	return result
-
-
 func _roulette_bet_targets(table: Dictionary) -> Array:
 	return _copy_bet_targets(_roulette_bet_targets_cached(table))
 
@@ -1933,7 +2016,7 @@ func _roulette_bet_target_cache_key(table: Dictionary) -> String:
 
 func _build_roulette_bet_targets(american: bool) -> Array:
 	var targets: Array = []
-	targets.append(_bet_target("straight", ["0"], 35, "0", ZERO_RECT.grow(-5), "inside"))
+	targets.append(_bet_target("straight", ["0"], 35, "0", (ZERO_RECT if american else SINGLE_ZERO_RECT).grow(-5), "inside"))
 	if american:
 		targets.append(_bet_target("straight", ["00"], 35, "00", DOUBLE_ZERO_RECT.grow(-5), "inside"))
 	for number in range(1, 37):
@@ -1959,14 +2042,14 @@ func _build_roulette_bet_targets(american: bool) -> Array:
 		for col in range(2):
 			var n := row * 3 + col + 1
 			targets.append(_bet_target("corner", [str(n), str(n + 1), str(n + 3), str(n + 4)], 8, "%d/%d/%d/%d" % [n, n + 1, n + 3, n + 4], _corner_rect(n), "inside"))
-	targets.append(_bet_target("trio", ["0", "1", "2"], 11, "0/1/2", Rect2(318, 220, 18, 14), "inside"))
+	targets.append(_bet_target("trio", ["0", "1", "2"], 11, "0/1/2", Rect2(GRID_LEFT - 14, 220, 18, 14), "inside"))
 	if american:
-		targets.append(_bet_target("split", ["0", "00"], 17, "0/00", Rect2(288, 205, 28, 10), "inside"))
-		targets.append(_bet_target("trio", ["0", "00", "2"], 11, "0/00/2", Rect2(318, 203, 18, 14), "inside"))
-		targets.append(_bet_target("trio", ["00", "2", "3"], 11, "00/2/3", Rect2(318, 186, 18, 14), "inside"))
-		targets.append(_bet_target("top_line", ["0", "00", "1", "2", "3"], 6, "0/00/1/2/3", Rect2(286, LINE_BET_Y, 44, LINE_BET_H), "inside"))
+		targets.append(_bet_target("split", ["0", "00"], 17, "0/00", Rect2(GRID_LEFT - 44, 205, 28, 10), "inside"))
+		targets.append(_bet_target("trio", ["0", "00", "2"], 11, "0/00/2", Rect2(GRID_LEFT - 14, 203, 18, 14), "inside"))
+		targets.append(_bet_target("trio", ["00", "2", "3"], 11, "00/2/3", Rect2(GRID_LEFT - 14, 186, 18, 14), "inside"))
+		targets.append(_bet_target("top_line", ["0", "00", "1", "2", "3"], 6, "0/00/1/2/3", Rect2(GRID_LEFT - 46, LINE_BET_Y, 44, LINE_BET_H), "inside"))
 	else:
-		targets.append(_bet_target("first_four", ["0", "1", "2", "3"], 8, "0/1/2/3", Rect2(286, LINE_BET_Y, 44, LINE_BET_H), "inside"))
+		targets.append(_bet_target("first_four", ["0", "1", "2", "3"], 8, "0/1/2/3", Rect2(GRID_LEFT - 46, LINE_BET_Y, 44, LINE_BET_H), "inside"))
 	_add_outside_targets(targets)
 	return targets
 
@@ -1980,18 +2063,18 @@ func _copy_bet_targets(targets: Array) -> Array:
 
 
 func _add_outside_targets(targets: Array) -> void:
-	targets.append(_bet_target("dozen", _range_strings(1, 12), 2, "1st 12", Rect2(332, OUTSIDE_Y, 120, 28), "outside"))
-	targets.append(_bet_target("dozen", _range_strings(13, 24), 2, "2nd 12", Rect2(452, OUTSIDE_Y, 120, 28), "outside"))
-	targets.append(_bet_target("dozen", _range_strings(25, 36), 2, "3rd 12", Rect2(572, OUTSIDE_Y, 120, 28), "outside"))
-	targets.append(_bet_target("low", _range_strings(1, 18), 1, "1-18", Rect2(332, OUTSIDE_Y + 32, 60, 28), "outside"))
-	targets.append(_bet_target("even", _even_numbers(), 1, "EVEN", Rect2(392, OUTSIDE_Y + 32, 60, 28), "outside"))
-	targets.append(_bet_target("red", RED_NUMBERS.duplicate(true), 1, "RED", Rect2(452, OUTSIDE_Y + 32, 60, 28), "outside"))
-	targets.append(_bet_target("black", BLACK_NUMBERS.duplicate(true), 1, "BLACK", Rect2(512, OUTSIDE_Y + 32, 60, 28), "outside"))
-	targets.append(_bet_target("odd", _odd_numbers(), 1, "ODD", Rect2(572, OUTSIDE_Y + 32, 60, 28), "outside"))
-	targets.append(_bet_target("high", _range_strings(19, 36), 1, "19-36", Rect2(632, OUTSIDE_Y + 32, 60, 28), "outside"))
-	targets.append(_bet_target("column", _column_numbers(0), 2, "2 TO 1", Rect2(692, GRID_RECT.position.y, 46, CELL_H), "outside"))
-	targets.append(_bet_target("column", _column_numbers(1), 2, "2 TO 1", Rect2(692, GRID_RECT.position.y + CELL_H, 46, CELL_H), "outside"))
-	targets.append(_bet_target("column", _column_numbers(2), 2, "2 TO 1", Rect2(692, GRID_RECT.position.y + CELL_H * 2.0, 46, CELL_H), "outside"))
+	targets.append(_bet_target("dozen", _range_strings(1, 12), 2, "1st 12", Rect2(GRID_LEFT, OUTSIDE_Y, 120, 28), "outside"))
+	targets.append(_bet_target("dozen", _range_strings(13, 24), 2, "2nd 12", Rect2(GRID_LEFT + 120, OUTSIDE_Y, 120, 28), "outside"))
+	targets.append(_bet_target("dozen", _range_strings(25, 36), 2, "3rd 12", Rect2(GRID_LEFT + 240, OUTSIDE_Y, 120, 28), "outside"))
+	targets.append(_bet_target("low", _range_strings(1, 18), 1, "1-18", Rect2(GRID_LEFT, OUTSIDE_Y + 32, 60, 28), "outside"))
+	targets.append(_bet_target("even", _even_numbers(), 1, "EVEN", Rect2(GRID_LEFT + 60, OUTSIDE_Y + 32, 60, 28), "outside"))
+	targets.append(_bet_target("red", RED_NUMBERS.duplicate(true), 1, "RED", Rect2(GRID_LEFT + 120, OUTSIDE_Y + 32, 60, 28), "outside"))
+	targets.append(_bet_target("black", BLACK_NUMBERS.duplicate(true), 1, "BLACK", Rect2(GRID_LEFT + 180, OUTSIDE_Y + 32, 60, 28), "outside"))
+	targets.append(_bet_target("odd", _odd_numbers(), 1, "ODD", Rect2(GRID_LEFT + 240, OUTSIDE_Y + 32, 60, 28), "outside"))
+	targets.append(_bet_target("high", _range_strings(19, 36), 1, "19-36", Rect2(GRID_LEFT + 300, OUTSIDE_Y + 32, 60, 28), "outside"))
+	targets.append(_bet_target("column", _column_numbers(0), 2, "2 TO 1", Rect2(GRID_RECT.end.x, GRID_RECT.end.y - CELL_H, 46, CELL_H), "outside"))
+	targets.append(_bet_target("column", _column_numbers(1), 2, "2 TO 1", Rect2(GRID_RECT.end.x, GRID_RECT.position.y + CELL_H, 46, CELL_H), "outside"))
+	targets.append(_bet_target("column", _column_numbers(2), 2, "2 TO 1", Rect2(GRID_RECT.end.x, GRID_RECT.position.y, 46, CELL_H), "outside"))
 
 
 func _bet_target(type: String, numbers: Array, payout: int, label: String, rect: Rect2, family: String) -> Dictionary:
@@ -2490,7 +2573,7 @@ func _remove_bet_chip_command(index: int, state: Dictionary, table: Dictionary) 
 
 
 func _undo_bets_command(state: Dictionary) -> Dictionary:
-	var undo_stack := _array(state.get("roulette_undo_stack", []))
+	var undo_stack := _copy_array(state.get("roulette_undo_stack", []))
 	if undo_stack.is_empty():
 		return _message_command(state, "No roulette bet to undo.")
 	state["roulette_bets"] = _pop_undo_state(state)
@@ -2547,6 +2630,7 @@ func _spin_command(state: Dictionary, table: Dictionary, run_state: RunState, en
 		if not bool(validation.get("ok", false)):
 			return _message_command(state, str(validation.get("message", "Those roulette bets cannot be placed.")))
 	state["locked_bets"] = bets.duplicate(true)
+	state["roulette_live"] = true
 	state["roulette_sit_out"] = sit_out
 	var resolving := confirm_requested or bool(state.get("roulette_spin_armed", false))
 	state["roulette_spin_armed"] = not resolving
@@ -2559,25 +2643,6 @@ func _spin_command(state: Dictionary, table: Dictionary, run_state: RunState, en
 		"skip_stake_validation": sit_out,
 		"preserve_surface_ui_state": not resolving,
 		"message": "No wager down. Click again to sit out this spin." if sit_out and not resolving else "Spin selected. Click again to confirm the wheel." if not resolving else "No more bets. The ball is away.",
-	})
-
-
-func _nudge_wheel_command(index: int, state: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	var cheats := _copy_dict(state.get("cheats_used", {}))
-	var watch := _roulette_table_watch_status(table, run_state, environment)
-	cheats["wheel_nudge"] = true
-	cheats["wheel_nudge_heat"] = _nudge_wheel_heat(table, run_state, environment)
-	cheats["wheel_nudge_watched"] = bool(watch.get("watched", false))
-	state["cheats_used"] = cheats
-	state["roulette_nudge_ready"] = true
-	var message := "You palm the wheel rhythm. The next spin can be nudged."
-	if bool(watch.get("watched", false)):
-		message = "%s %s" % [message, str(watch.get("summary", "The table is watching your hands."))]
-	return GameModule.surface_command({
-		"handled": true,
-		"ui_state": state,
-		"selected_index": index,
-		"message": message,
 	})
 
 
@@ -2673,7 +2738,7 @@ func _normalized_wheel_read_challenge(value: Variant) -> Dictionary:
 		"close_window_msec": int(windows.get("close_window_msec", 360)),
 		"base_heat": maxi(1, int(source.get("base_heat", 8))),
 		"pit_boss_watched_start": bool(source.get("pit_boss_watched_start", false)),
-		"item_modifiers": _array(source.get("item_modifiers", [])),
+		"item_modifiers": _copy_array(source.get("item_modifiers", [])),
 	}
 	if source.has("input_msec"):
 		result["input_msec"] = maxi(0, int(source.get("input_msec", 0)))
@@ -2884,125 +2949,91 @@ func _resolve_read_wheel(action_id: String, run_state: RunState, environment: Di
 
 
 func _draw_roulette_room(surface, surface_state: Dictionary) -> void:
-	TableVisualsScript.draw_room(surface, surface_state, str(surface_state.get("table_name", "Roulette")), _roulette_room_info(surface_state))
+	Salon.room(surface, surface_state, _surface_clock(surface))
 
 
 func _draw_roulette_table(surface, _surface_state: Dictionary) -> void:
-	TableVisualsScript.draw_table(surface)
+	Salon.table(surface)
 
 
-func _draw_roulette_wheel(surface, surface_state: Dictionary, low_detail: bool = false) -> void:
+func _draw_roulette_wheel(surface, surface_state: Dictionary, motion: Dictionary, zoom: float) -> void:
+	var center := WHEEL_CENTER.lerp(SPIN_CENTER, zoom)
+	var strike: Dictionary = surface_state.get("nudge", {})
+	if strike.has("age") and not strike.get("available", false) and not surface_state.get("reduce_motion", false):
+		# Damped response of the bowl on its mount. The felt and camera stay fixed.
+		var time := (int(surface_state.get("spin_elapsed_msec", 0)) - int(strike.age)) * 0.001
+		if time > 0.0 and time < 0.4:
+			center += Vector2(-0.6, -2.2) * float(strike.strength) * sin(time * 47.0) * exp(-16.0 * time)
 	var sequence := _array_ref(surface_state.get("wheel_sequence", AMERICAN_SEQUENCE))
-	var trajectory := _array_ref(surface_state.get("spin_trajectory", []))
-	var last_result := _dict_ref(surface_state.get("last_result", {}))
-	var motion := _roulette_wheel_motion(surface, surface_state)
-	var spin_active := bool(motion.get("spin_active", false))
-	var keyframe := _dict_ref(motion.get("keyframe", {}))
-	var wheel_angle := float(motion.get("wheel_angle", 0.0))
-	var winning_index := int(last_result.get("winning_index", -1))
-	var settled_spin := not spin_active and not last_result.is_empty()
-	var draw_wheel_labels := not low_detail and (spin_active or settled_spin)
-	surface.draw_circle(WHEEL_CENTER, WHEEL_RADIUS + 10, Color("#1b0d16"))
-	surface.draw_circle(WHEEL_CENTER, WHEEL_RADIUS + 4, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.28), false, 2)
-	surface.draw_circle(WHEEL_CENTER, WHEEL_RADIUS, Color("#0b1118"))
-	var count := maxi(1, sequence.size())
-	for i in range(count):
-		var a0 := wheel_angle + float(i) / float(count) * TAU
-		var a1 := wheel_angle + float(i + 1) / float(count) * TAU
-		var mid := (a0 + a1) * 0.5
-		var number := str(sequence[i])
-		var color := _pocket_color(number)
-		var p0 := WHEEL_CENTER + Vector2(cos(a0), sin(a0)) * (WHEEL_RADIUS - 2.0)
-		var p1 := WHEEL_CENTER + Vector2(cos(a1), sin(a1)) * (WHEEL_RADIUS - 2.0)
-		var inner := WHEEL_CENTER + Vector2(cos(mid), sin(mid)) * 48.0
-		surface.draw_polygon([WHEEL_CENTER, p0, p1, inner], [color])
-		if not low_detail and i % 2 == 0:
-			var spoke_start := WHEEL_CENTER + Vector2(cos(a0), sin(a0)) * 52.0
-			var spoke_end := WHEEL_CENTER + Vector2(cos(a0), sin(a0)) * (WHEEL_RADIUS - 3.0)
-			surface.draw_line(spoke_start, spoke_end, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.16), 1)
-	if draw_wheel_labels:
-		for i in range(count):
-			var label_a0 := wheel_angle + float(i) / float(count) * TAU
-			var label_a1 := wheel_angle + float(i + 1) / float(count) * TAU
-			var label_mid := (label_a0 + label_a1) * 0.5
-			var label_number := str(sequence[i])
-			var pocket_color := _pocket_color(label_number)
-			var label_size := Vector2(19, 10) if label_number.length() > 1 else Vector2(15, 10)
-			var label_pos := WHEEL_CENTER + Vector2(cos(label_mid), sin(label_mid)) * (WHEEL_RADIUS - 13.0)
-			var label_rect := Rect2(label_pos - label_size * 0.5, label_size)
-			surface.draw_rect(label_rect.grow(1.0), Color(0.01, 0.02, 0.04, 0.86))
-			surface.draw_rect(label_rect.grow(1.0), Color(pocket_color.r, pocket_color.g, pocket_color.b, 0.92), false, 1)
-			var label_font_size := 6 if label_number.length() > 1 else 7
-			var label_width := 9.0 if label_number.length() > 1 else 5.0
-			var label_draw_pos := label_rect.position + Vector2((label_rect.size.x - label_width) * 0.5, label_rect.size.y - 2.0)
-			surface.surface_label_plain(label_number, label_draw_pos, label_font_size, _wheel_label_color(label_number))
-	if settled_spin and winning_index >= 0 and winning_index < count:
-		var win_a0 := wheel_angle + float(winning_index) / float(count) * TAU
-		var win_a1 := wheel_angle + float(winning_index + 1) / float(count) * TAU
-		var win_mid := (win_a0 + win_a1) * 0.5
-		var win_dir := Vector2(cos(win_mid), sin(win_mid))
-		var marker_start := WHEEL_CENTER + win_dir * 48.0
-		var result_label := str(last_result.get("winning_number", sequence[winning_index]))
-		var result_pos := WHEEL_CENTER + win_dir * (WHEEL_RADIUS - 13.0)
-		var result_rect := Rect2(result_pos - Vector2(14, 8), Vector2(28, 16))
-		var label_edge_radius := absf(win_dir.x) * result_rect.size.x * 0.5 + absf(win_dir.y) * result_rect.size.y * 0.5
-		var marker_end := result_pos - win_dir * (label_edge_radius + 3.0)
-		surface.draw_line(marker_start, marker_end, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.92), 3)
-		surface.draw_rect(result_rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.22))
-		surface.draw_rect(result_rect.grow(2.0), C_YELLOW, false, 2)
-		surface.surface_label_centered(result_label, result_rect, 8, C_YELLOW)
-	surface.draw_circle(WHEEL_CENTER, 44, Color("#241427"))
-	surface.draw_circle(WHEEL_CENTER, 24, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.32))
-	var ball_angle := float(motion.get("ball_angle", 0.0))
-	var ball_radius := float(motion.get("ball_radius", WHEEL_RADIUS - 9.0))
-	var bounce := float(keyframe.get("bounce", 0.0))
-	if settled_spin:
-		if trajectory.is_empty() and winning_index >= 0 and winning_index < count:
-			ball_angle = fposmod(wheel_angle + (float(winning_index) + 0.5) / float(count) * TAU, TAU)
-			ball_radius = WHEEL_RADIUS * 0.58
-		bounce = 0.0
-	var ball_pos := WHEEL_CENTER + Vector2(cos(ball_angle), sin(ball_angle)) * (ball_radius + bounce)
-	surface.draw_circle(ball_pos, 6.0, Color("#e9f2f2"))
-	surface.draw_circle(ball_pos + Vector2(-2, -2), 2.0, C_WHITE)
+	if sequence.is_empty():
+		return
+	if not surface is CanvasItem or DisplayServer.get_name() == "headless":
+		WheelView.draw_profile(surface, center, motion, sequence, RED_NUMBERS, zoom)
+		return
+	var view := surface.get_node_or_null("RouletteWheel") as WheelView
+	if not is_instance_valid(view):
+		view = WheelView.new()
+		surface.add_child(view)
+	var progress := float(motion.progress)
+	if zoom > 0.0 and progress < 1.0:
+		# A short shutter catches a slice of the actual flight, including reversals.
+		motion.shutter = _trajectory_keyframe(_array_ref(surface_state.get("spin_trajectory", [])), progress - 12.0 / int(surface_state.get("spin_duration_msec", Dynamics.SPIN_MSEC)))
+	view.present(surface, surface_state, motion, center, zoom)
 
 
 func _roulette_wheel_motion(surface, surface_state: Dictionary) -> Dictionary:
 	var trajectory := _array_ref(surface_state.get("spin_trajectory", []))
-	var spin_active: bool = bool(surface.surface_animation_active(ROULETTE_SPIN_CHANNEL))
-	var progress: float = surface.surface_animation_progress(ROULETTE_SPIN_CHANNEL) if spin_active else 1.0
-	var keyframe := _trajectory_keyframe(trajectory, progress)
+	var active := bool(surface.surface_animation_active(ROULETTE_SPIN_CHANNEL))
+	var pending := str(surface_state.get("phase", "")) == "spinning"
+	var result := _dict_ref(surface_state.get("last_result", {}))
+	var now := int(surface_state.get("surface_time_msec", 0))
+	if surface.has_method("surface_simulation_time_msec"):
+		now = int(surface.surface_simulation_time_msec())
+	var elapsed := maxi(0, now - int(result.get("resolved_at_msec", 0)))
+	var progress := 1.0
+	if active:
+		progress = float(surface.surface_animation_progress(ROULETTE_SPIN_CHANNEL))
+	elif pending:
+		# The channel and its phase can arrive on adjacent frames.
+		progress = 0.0 if bool(surface_state.get("reduce_motion", false)) else clampf(float(elapsed) / _spin_duration(result), 0.0, 1.0)
+	var frame := _trajectory_keyframe(trajectory, progress)
 	var clock := _surface_clock(surface)
-	var last_result := _dict_ref(surface_state.get("last_result", {}))
-	var settled_spin := not spin_active and not last_result.is_empty()
-	var wheel_default_angle := clock * -0.5 if spin_active else 0.0
-	var wheel_angle := float(keyframe.get("wheel_angle", wheel_default_angle))
-	var settled_time_msec := int(surface_state.get("surface_time_msec", Time.get_ticks_msec()))
-	var settled_elapsed := maxf(0.0, float(settled_time_msec - int(last_result.get("resolved_at_msec", 0)) - SPIN_ANIMATION_DURATION_MSEC) / 1000.0) if settled_spin or progress >= 1.0 else 0.0
-	if (settled_spin or progress >= 1.0) and surface != null and surface.has_method("surface_render_elapsed_msec"):
-		settled_elapsed += float(maxi(0, int(surface.surface_render_elapsed_msec()))) / 1000.0
-	var settled_drift := fposmod(settled_elapsed * -0.18, TAU) if settled_spin or progress >= 1.0 else 0.0
-	if settled_spin or progress >= 1.0:
-		wheel_angle = fposmod(wheel_angle + settled_drift, TAU)
-	elif not spin_active:
-		wheel_angle = fposmod(wheel_angle + clock * -0.16, TAU)
-	var ball_default_angle := clock * 0.22 - 0.72 if not spin_active and not settled_spin else clock * 2.0
-	var ball_angle := float(keyframe.get("ball_angle", ball_default_angle))
-	var ball_radius := float(keyframe.get("ball_radius", WHEEL_RADIUS - 9.0))
-	if not spin_active and not settled_spin:
-		ball_angle = ball_default_angle
-	elif settled_spin or progress >= 1.0:
-		ball_angle += settled_drift
-	# Normalize the angle before signing the handoff.
-	wheel_angle = fposmod(wheel_angle, TAU)
-	ball_angle = fposmod(ball_angle, TAU)
-	return {
-		"spin_active": spin_active,
-		"keyframe": keyframe,
-		"wheel_angle": wheel_angle,
-		"settled_drift": settled_drift,
-		"ball_angle": ball_angle,
-		"ball_radius": ball_radius,
-	}
+	var dims := Dynamics.geometry(_dict_ref(surface_state.get("physics_profile", {})))
+	var wheel_angle := float(frame.get("wheel_angle", -0.16 * clock))
+	var ball_angle := float(frame.get("ball_angle", -0.72 + 0.22 * clock))
+	var radius := float(frame.get("radius_m", 0.0))
+	var height := float(frame.get("height_m", 0.0))
+	var wheel_speed := -0.16
+	var ball_speed := 0.22
+	var mark := -1
+	if not result.is_empty() and progress >= 1.0 and not pending:
+		mark = int(result.get("winning_index", -1))
+		var t := maxf(0.0, (elapsed - _spin_duration(result)) * 0.001) if not bool(surface_state.get("reduce_motion", false)) else 0.0
+		var speed := -1.8
+		if trajectory.size() >= 2:
+			var b: Dictionary = trajectory.back()
+			var a: Dictionary = trajectory[-2]
+			var dt := (float(b.t) - float(a.t)) * _spin_duration(result) * 0.001
+			speed = angle_difference(float(a.wheel_angle), float(b.wheel_angle)) / maxf(0.0001, dt)
+		var decay := exp(-1.45 * t)
+		var drift := -0.18 * t + (speed + 0.18) * (1.0 - decay) / 1.45
+		wheel_speed = -0.18 + (speed + 0.18) * decay
+		ball_speed = wheel_speed
+		wheel_angle += drift
+		ball_angle += drift
+	if radius <= 0.0:
+		# No spin yet or an older save with pixel-space samples.
+		if mark >= 0:
+			var count := maxi(1, _array_ref(surface_state.get("wheel_sequence", AMERICAN_SEQUENCE)).size())
+			ball_angle = wheel_angle + TAU * (mark + 0.5) / count
+			radius = dims.x * 0.68
+			height = dims.z - dims.w
+		else:
+			radius = dims.y
+			height = Dynamics.race_height(dims)
+	return {"progress": progress, "mark": mark, "wheel_angle": fposmod(wheel_angle, TAU),
+		"wheel_speed": wheel_speed, "ball_speed": ball_speed,
+		"ball_angle": fposmod(ball_angle, TAU), "ball_radius": radius, "height_m": height}
 
 
 func _draw_table_patrons(surface, surface_state: Dictionary) -> void:
@@ -3017,37 +3048,37 @@ func _draw_table_patrons(surface, surface_state: Dictionary) -> void:
 		var patron: Dictionary = patrons[i]
 		var slot: Dictionary = layout[i]
 		var rect := _rect_from_dict(slot.get("rect", {}))
-		var foot := _vector_from_dict(slot.get("foot", {}), _patron_seat_position(i))
+		var foot := _vector_from_dict(slot.get("foot", {}), Salon.patron_foot(i))
 		var watching := bool(patron.get("watching_player", false))
 		var covered := bool(patron.get("covered", false))
 		var risk := int(patron.get("active_snitch_risk", patron.get("snitch_risk", 0)))
-		var accent := C_PINK if watching else C_TEAL if covered else C_SOFT
+		var accent := Salon.ROSE if watching else Salon.MINT if covered else Salon.IVORY
 		var selected := focused_index == i
 		var phase := fmod((_surface_clock(surface) + float(int(patron.get("animation_offset", i * 217))) / 1000.0) / 2.2, 1.0)
 		var bob := sin(phase * PI * 2.0) * (2.0 if watching else 1.0)
+		var telling := bool(patron.get("tell_active", false))
 		var lean := float(patron.get("lean", 0.0))
-		var model_foot := foot + Vector2(lean, bob)
+		var model_foot := foot + Vector2(-lean - (4 if telling else 0), bob)
+		var pose := "covered" if covered else "snitch" if telling else "watching" if watching else "idle"
 		if selected or bool(surface.surface_region_hovered("roulette_patron_focus", i)):
 			TableVisualsScript.draw_flat_neon_panel(surface, rect.grow(3), accent, 0.18 if selected else 0.10)
-		_draw_table_character(surface, {
-			"name": str(patron.get("name", "Seat")),
-			"accent": accent,
-			"hair": _patron_hair_color(patron),
+		TableVisualsScript._draw_table_character(surface, {
+			"role": "patron", "identity": str(patron.get("name", "")), "seat_style": str(patron.get("seat_style", "")),
+			"formal": true, "accent": accent, "hair": _patron_hair_color(patron),
 			"jacket": _patron_jacket_color(patron),
-			"pose": "covered" if covered else "snitch" if watching else "idle",
+			"pose": pose,
 			"silhouette": str(patron.get("silhouette", "coat")),
-			"blink": phase > 0.92,
-			"eye_offset": -1.4 if covered else 1.4 if watching else 0.0,
-		}, model_foot, 0.86)
-		var label_pos := Vector2(rect.position.x + 8.0, rect.position.y + rect.size.y - 24.0)
-		surface.surface_label(str(patron.get("behavior", str(patron.get("mood", "watching")))).left(13), label_pos, 8, accent)
-		var risk_rect := Rect2(label_pos + Vector2(0, 13), Vector2(54, 4))
-		surface.draw_rect(risk_rect, Color("#040509"))
-		surface.draw_rect(Rect2(risk_rect.position, Vector2(clampf(float(risk) / 60.0, 0.0, 1.0) * risk_rect.size.x, risk_rect.size.y)), accent)
-		_draw_small_color_chip(surface, foot + Vector2(30, -8), _chip_color_name(str(patron.get("chip_color", "cyan"))), maxi(1, int(patron.get("chip_stack", 0)) / 4))
+			"blink": phase > 0.92 and not telling, "eye_offset": -1.6 if telling else -0.8 if watching else 1.5 if covered else 0.0,
+		}, model_foot, 0.69, _surface_clock(surface))
+		var strip := Rect2(rect.position + Vector2(0, 56), Vector2(rect.size.x, 25))
+		surface.draw_rect(strip, Salon.INK)
+		surface.surface_label_centered_plain(str(patron.get("name", "Guest")), Rect2(strip.position, Vector2(46, 20)), 9, Salon.IVORY)
+		surface.surface_label_centered_plain(str(patron.get("behavior", "")).to_upper(), Rect2(strip.position + Vector2(46, 0), Vector2(52, 20)), 8, accent)
+		surface.draw_rect(Rect2(strip.position + Vector2(4, 20), Vector2(90.0 * clampf(float(risk) / 60.0, 0, 1), 2)), accent)
+		_draw_small_color_chip(surface, foot + Vector2(41, -20), _chip_color_name(str(patron.get("chip_color", "cyan"))), maxi(1, int(patron.get("chip_stack", 0)) / 4))
 		surface.surface_add_exact_hit(rect, "roulette_patron_focus", i)
 		if selected:
-			surface.draw_rect(rect.grow(5), Color(accent.r, accent.g, accent.b, 0.40), false, 2)
+			surface.draw_rect(rect.grow(1), Color(accent.r, accent.g, accent.b, 0.64), false, 2)
 	_draw_focused_patron_panel(surface, surface_state, patrons, focused_index)
 
 
@@ -3057,8 +3088,8 @@ func _roulette_patron_layout(patrons: Array) -> Array:
 	if count <= 0:
 		return result
 	for i in range(count):
-		var foot := _patron_seat_position(i)
-		var rect := Rect2(784.0, foot.y - 64.0, 96.0, 84.0)
+		var foot := Salon.patron_foot(i)
+		var rect := Rect2(foot.x - 45, foot.y - 56, 99, 81)
 		result.append({
 			"index": i,
 			"foot": _vector_to_dict(foot),
@@ -3078,21 +3109,19 @@ func _draw_focused_patron_panel(surface, surface_state: Dictionary, patrons: Arr
 	var action := str(surface_state.get("patron_wager_action", ""))
 	if action.is_empty():
 		return
-	var rect := Rect2(710, 18, 176, 64)
-	var accent := C_PINK if bool(patron.get("watching_player", false)) else C_TEAL
-	TableVisualsScript.draw_flat_neon_panel(surface, rect, accent, 0.15)
-	surface.surface_label(str(patron.get("name", "Patron")).to_upper().left(12), rect.position + Vector2(10, 14), 10, C_WHITE)
-	surface.surface_label(str(patron.get("behavior", str(patron.get("mood", "watching")))).left(14), rect.position + Vector2(94, 14), 7, accent)
+	var box := Rect2(431, 127, 83, 21)
 	var wager := _dict_ref(patron.get("visible_bet", {}))
-	var wager_text := "PATRON %s %s" % [_roulette_surface_amount(surface_state, int(wager.get("stake", 0))), str(wager.get("label", "bet"))]
-	surface.surface_label(wager_text.left(31), rect.position + Vector2(10, 29), 8, C_YELLOW)
+	var wager_text := "%s   %s   %s" % [str(patron.get("name", "Patron")), _roulette_surface_amount(surface_state, int(wager.get("stake", 0))), str(wager.get("label", "bet"))]
+	surface.draw_rect(box, Salon.INK)
+	Salon.rim(surface, box, Salon.BRASS)
+	surface.surface_label_centered_plain(wager_text, box.grow(-1), 9, Salon.IVORY)
 	var quotes := _dict_ref(surface_state.get("patron_wager_quotes", {}))
 	for direction in ["with", "fade"]:
 		var quote := _dict_ref(quotes.get(direction, {}))
 		var enabled := bool(quote.get("ok", false))
 		var label: String = "%s %s" % [str(direction).to_upper(), _roulette_surface_amount(surface_state, int(quote.get("stake", 0)))] if enabled else str(direction).to_upper()
 		var is_fade: bool = direction == "fade"
-		_draw_table_button(surface, Rect2(rect.position + Vector2(92 if is_fade else 8, 35), Vector2(76, 22)), label, action, focused_index + (100 if is_fade else 0), C_PINK if is_fade else C_TEAL, enabled, false, true)
+		_draw_table_button(surface, Rect2(589 if is_fade else 519, 127, 65, 20), label, action, focused_index + (100 if is_fade else 0), Salon.ROSE if is_fade else Salon.MINT, enabled)
 
 
 func _draw_small_color_chip(surface, center: Vector2, color: Color, value: int) -> void:
@@ -3102,60 +3131,98 @@ func _draw_small_color_chip(surface, center: Vector2, color: Color, value: int) 
 	surface.surface_label_centered_plain("%d" % value, Rect2(center + Vector2(-8, 7), Vector2(16, 8)), 6, color)
 
 
-func _draw_croupier_station(surface, surface_state: Dictionary) -> void:
-	TableVisualsScript.draw_dealer_station(surface, surface_state)
-
-
-func _draw_recent_numbers(surface, surface_state: Dictionary) -> void:
-	var recent := _array_ref(surface_state.get("recent_numbers", surface_state.get("roulette_recent_numbers", [])))
-	var rect := RECENT_NUMBERS_RECT
-	TableVisualsScript.draw_flat_neon_panel(surface, rect, C_CYAN, 0.08)
-	surface.surface_label("RECENT", rect.position + Vector2(8, 18), 8, C_SOFT)
-	if recent.is_empty():
-		surface.surface_label_centered_plain("NO SPINS YET", Rect2(rect.position + Vector2(78, 8), Vector2(120, 12)), 8, C_SOFT)
+func _draw_croupier_station(surface, state: Dictionary) -> void:
+	var focus := TableVisualsScript.dealer_focus_for_state(state)
+	var eyes: Array = state.get("nudge", {}).get("eyes", [])
+	if not eyes.is_empty() and _in_flight(state.last_result):
+		var looking := bool(eyes[0])
+		focus.peek_danger = 90 if looking else 10
+		focus.peek_window_open = not looking
+		focus.gaze_phase = "watching" if looking else "away"
+		focus.body_language = "Your hands" if looking else "The wheel"
+		focus.eye_offset = 1.6 if looking else -1.8
+		focus.blink = false
+	var danger := int(focus.peek_danger)
+	var accent := Salon.ROSE if danger >= 65 else Salon.GOLD if danger >= 42 else Salon.MINT
+	TableVisualsScript._draw_table_character(surface, {
+		"identity": str(state.get("dealer_name", "")), "uniform_accent": str(state.get("dealer_profile", {}).get("uniform_accent", "")),
+		"formal": true, "role": "dealer", "skin": Color("#d8b18a"), "hair": Color("#261825"), "jacket": Color("#25243a"),
+		"accent": accent, "pose": "lookaway" if bool(focus.peek_window_open) else "watching",
+		"eye_offset": focus.eye_offset, "blink": focus.blink,
+	}, Vector2(419, 120), 0.80, _surface_clock(surface))
+	surface.draw_rect(Rect2(455, 51, 112, 66), Salon.INK)
+	Salon.rim(surface, Rect2(455, 51, 112, 66), Salon.BRASS)
+	surface.surface_label_centered_plain(str(state.get("dealer_name", "Dealer")).to_upper(), Rect2(458, 54, 106, 17), 11, Salon.IVORY)
+	surface.surface_label_centered_plain(str(focus.gaze_phase).to_upper(), Rect2(458, 72, 106, 14), 9, accent)
+	for i in range(14):
+		surface.draw_rect(Rect2(463 + 7 * i, 89, 5, 4), accent if i * 100 < danger * 14 else Color("#392831"))
+	surface.surface_label_centered_plain(str(focus.body_language), Rect2(458, 97, 106, 14), 8, Salon.IVORY)
+	if _focused_patron_index(state, _array_ref(state.get("patrons", []))) >= 0:
 		return
-	var max_slots := mini(10, recent.size())
-	for i in range(max_slots):
-		var entry: Dictionary = recent[i]
-		var number := str(entry.get("number", ""))
-		var center := rect.position + Vector2(74 + float(i) * 35.0, 14)
-		var accent := _pocket_color(number)
-		var radius := 10.0 + minf(4.0, float(int(entry.get("celebration_score", 0))) / 20.0)
-		surface.draw_circle(center, radius, Color(accent.r, accent.g, accent.b, 0.94))
-		surface.draw_circle(center, radius + 1.5, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.22), false, 1)
-		surface.surface_label_centered_plain(number.left(2), Rect2(center - Vector2(12, 5), Vector2(24, 10)), 7, _wheel_label_color(number))
+	var rules := _dict_ref(state.get("rules", {}))
+	var read := _dict_ref(state.get("bias_read", {}))
+	var kind := "SINGLE ZERO" if int(rules.get("zero_count", 2)) == 1 else "DOUBLE ZERO"
+	var limits := "Min %s    Max %s" % [_roulette_surface_amount(state, int(rules.get("inside_min_total", 1))), _roulette_surface_amount(state, int(rules.get("table_max", 100)))]
+	if bool(read.get("applied", false)):
+		kind = "GREEN  ×2" if str(read.get("type", "")) == "green_magnet" else "%s   60 / 40" % str(read.get("favored_label", ""))
+	surface.draw_rect(Rect2(431, 127, 224, 21), Salon.INK)
+	surface.surface_label_centered_plain(kind, Rect2(434, 128, 96, 19), 10, Salon.MINT if bool(read.get("applied", false)) else Salon.GOLD)
+	Salon.diamond(surface, Vector2(533, 137), Vector2(2, 4), Salon.BRASS)
+	surface.surface_label_centered_plain(limits, Rect2(537, 128, 114, 19), 9, Salon.IVORY)
 
 
-func _draw_betting_layout(surface, surface_state: Dictionary) -> void:
-	var red_numbers := _array_ref(surface_state.get("red_numbers", RED_NUMBERS))
-	surface.draw_rect(ZERO_RECT, Color("#0b7b4e"))
-	surface.draw_rect(ZERO_RECT, C_YELLOW, false, 1)
-	surface.surface_label_centered_plain("0", ZERO_RECT, 18, C_WHITE)
-	if int(_dict_ref(surface_state.get("rules", {})).get("zero_count", 2)) == 2:
-		surface.draw_rect(DOUBLE_ZERO_RECT, Color("#0b7b4e"))
-		surface.draw_rect(DOUBLE_ZERO_RECT, C_YELLOW, false, 1)
-		surface.surface_label_centered_plain("00", DOUBLE_ZERO_RECT, 16, C_WHITE)
+func _draw_recent_numbers(surface, state: Dictionary) -> void:
+	var recent := _array_ref(state.get("recent_numbers", []))
+	var rect := RECENT_NUMBERS_RECT
+	surface.draw_rect(rect, Color("#090c13"))
+	surface.surface_label_centered_plain("RECENT", Rect2(251, 6, 59, 28), 9, Salon.GOLD)
+	for i in range(HISTORY_LIMIT):
+		var center := rect.position + Vector2(76 + i * 31, 14)
+		if i >= recent.size():
+			Salon.diamond(surface, center, Vector2(2, 3), Color("#805b43"))
+			continue
+		var number := str(recent[i].number)
+		surface.draw_circle(center, 11, _pocket_color(number))
+		surface.draw_circle(center, 11, Salon.GOLD if i == 0 else Salon.BRASS, false, 1)
+		surface.surface_label_centered_plain(number, Rect2(center - Vector2(11, 7), Vector2(22, 14)), 10, Salon.IVORY)
+
+
+func _draw_betting_layout(surface, state: Dictionary) -> void:
+	var american := int(_dict_ref(state.get("rules", {})).get("zero_count", 2)) == 2
+	Salon.rim(surface, Rect2(GRID_LEFT - 55, 153, 464, 114), Salon.BRASS)
+	Salon.cell(surface, ZERO_RECT if american else SINGLE_ZERO_RECT, "0", Color("#067b55"), false)
+	if american:
+		Salon.cell(surface, DOUBLE_ZERO_RECT, "00", Color("#067b55"), false)
 	for n in range(1, 37):
-		var rect := _number_cell(n)
-		var number_text := str(n)
-		var color := Color("#8e1026") if red_numbers.has(number_text) else Color("#111922")
-		surface.draw_rect(rect, color)
-		surface.draw_rect(rect, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.28), false, 1)
-		surface.surface_label_centered_plain(number_text, rect, 12, C_WHITE)
-	_draw_outside_labels(surface)
-	var targets := _array_ref(surface_state.get("bet_targets", []))
-	var hovered_index: int = surface.surface_hovered_index("roulette_bet") if surface.has_method("surface_hovered_index") else -1
-	if hovered_index >= 0 and hovered_index < targets.size():
-		var hovered_target: Dictionary = targets[hovered_index]
-		var hovered_rect := _rect_from_dict(hovered_target.get("rect", {}))
-		surface.draw_rect(hovered_rect.grow(2), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.22))
-		surface.draw_rect(hovered_rect.grow(2), C_YELLOW, false, 1)
+		var ink := Salon.RED if RED_NUMBERS.has(str(n)) else Salon.INK
+		Salon.cell(surface, _number_cell(n), str(n), ink, true)
+	for i in range(12):
+		var x := GRID_RECT.position.x + CELL_W * (i + 0.5)
+		surface.draw_rect(Rect2(x - 5, 267, 10, 2), Salon.GOLD)
+		if i > 0:
+			Salon.diamond(surface, Vector2(x - CELL_W * 0.5, 268), Vector2(3, 3), Salon.GOLD)
+	var targets := _array_ref(state.get("bet_targets", []))
+	for target in targets:
+		if target.family != "outside":
+			continue
+		var ink := Salon.RED if target.type == "red" else Salon.INK if target.type == "black" else Color("#104b40")
+		Salon.cell(surface, _rect_from_dict(target.rect), "2:1" if target.type == "column" else str(target.label).to_upper(), ink, false)
+	if state.get("phase") == "spinning" or surface.surface_animation_active(ROULETTE_SPIN_CHANNEL):
+		return
+	var hovered := int(surface.surface_hovered_index("roulette_bet")) if surface.has_method("surface_hovered_index") else -1
+	if hovered >= 0 and hovered < targets.size() and bool(state.get("can_spin", false)):
+		var target: Dictionary = targets[hovered]
+		for number in target.numbers:
+			var cell := SINGLE_ZERO_RECT if number == "0" and not american else _layout_rect_for_number(str(number))
+			surface.draw_rect(cell.grow(-1), Color(1.0, 0.95, 0.55, 0.20))
+			surface.draw_rect(cell.grow(-1), Salon.GOLD, false, 1)
+		var rect := _rect_from_dict(target.rect)
+		surface.draw_rect(rect, Salon.MINT, false, 2)
 	if surface.has_method("surface_add_cached_exact_hits"):
-		surface.surface_add_cached_exact_hits(_roulette_bet_hit_cache_key(surface_state, targets), targets, "roulette_bet")
+		surface.surface_add_cached_exact_hits(_roulette_bet_hit_cache_key(state, targets), targets, "roulette_bet")
 	else:
 		for i in range(targets.size()):
-			var target: Dictionary = targets[i]
-			surface.surface_add_exact_hit(_rect_from_dict(target.get("rect", {})), "roulette_bet", i)
+			surface.surface_add_exact_hit(_rect_from_dict(targets[i].rect), "roulette_bet", i)
 
 
 func _roulette_bet_hit_cache_key(surface_state: Dictionary, targets: Array) -> String:
@@ -3167,61 +3234,37 @@ func _roulette_bet_hit_cache_key(surface_state: Dictionary, targets: Array) -> S
 	]
 
 
-func _draw_outside_labels(surface) -> void:
-	for label_data in OUTSIDE_LABELS:
-		var rect: Rect2 = label_data.get("rect", Rect2())
-		surface.draw_rect(rect, label_data.get("fill", Color("#063f35")))
-		surface.draw_rect(rect, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.26), false, 1)
-		surface.surface_label_centered_plain(str(label_data.get("label", "")), rect, 10, C_WHITE)
-
-
-func _draw_bet_chips(surface, surface_state: Dictionary) -> void:
-	_draw_patron_roulette_chips(surface, surface_state)
-	var last_result_value: Variant = surface_state.get("last_result", {})
-	var last_result: Dictionary = {}
-	if typeof(last_result_value) == TYPE_DICTIONARY:
-		last_result = last_result_value as Dictionary
-	var spin_elapsed_msec := int(surface_state.get("spin_elapsed_msec", -1))
-	var show_locked_bets := not last_result.is_empty() and spin_elapsed_msec >= 0 and spin_elapsed_msec < SPIN_ANIMATION_DURATION_MSEC
-	if show_locked_bets:
-		_draw_result_bet_chips(surface, last_result.get("bet_results", []), true, false)
-	else:
-		var bets := _array_ref(surface_state.get("roulette_bets", []))
-		for bet_index in range(bets.size()):
-			var bet: Dictionary = bets[bet_index]
-			_draw_player_bet_chip(surface, bet, bet_index)
-	var spin_done: bool = not bool(surface.surface_animation_active(ROULETTE_SPIN_CHANNEL))
-	if not last_result.is_empty() and spin_done:
-		_draw_result_bet_chips(surface, last_result.get("bet_results", []), false, true)
-
-
-func _draw_player_bet_chip(surface, bet: Dictionary, bet_index: int = -1) -> void:
-	var placement := _vector_from_dict(bet.get("placement", {}), Vector2(490, 190))
-	_draw_casino_chip(surface, placement, int(bet.get("stake", 0)), 12, 1.0, false)
-	surface.draw_rect(Rect2(placement - Vector2(16, 16), Vector2(32, 36)), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.72), false, 1)
-	surface.surface_label_centered_plain("YOU", Rect2(placement + Vector2(-15, 13), Vector2(30, 9)), 6, C_CYAN)
-	if bet_index >= 0:
-		surface.surface_add_exact_hit(Rect2(placement - Vector2(18, 18), Vector2(36, 38)), "roulette_remove", bet_index)
-
-
-func _draw_result_bet_chips(surface, entries_value: Variant, include_losers: bool, winners_paid: bool) -> void:
-	if typeof(entries_value) != TYPE_ARRAY:
+func _draw_bet_chips(surface, state: Dictionary) -> void:
+	_draw_patron_roulette_chips(surface, state)
+	var phase := str(state.get("phase", "betting"))
+	if phase in ["spinning", "payout"] or surface.surface_animation_active(ROULETTE_SPIN_CHANNEL):
+		var result := _dict_ref(state.get("last_result", {}))
+		var payout := 0.0
+		if phase == "payout":
+			payout = float(surface.surface_animation_progress(ROULETTE_PAYOUT_CHANNEL)) if surface.surface_animation_active(ROULETTE_PAYOUT_CHANNEL) else 1.0
+		for bet in _array_ref(result.get("bet_results", result.get("bets", []))):
+			var pos := _current_placement(state, bet)
+			if phase == "payout" and not bool(bet.get("won", false)):
+				if payout >= 0.36:
+					continue
+				pos = pos.lerp(DEALER_TRAY, smoothstep(0.0, 0.36, payout))
+			var stake := int(bet.stake)
+			Salon.chip(surface, pos, stake, 10.5, _chip_color(stake), phase == "payout" and bool(bet.won))
 		return
-	var entries: Array = entries_value as Array
-	for result_value in entries:
-		if typeof(result_value) != TYPE_DICTIONARY:
-			continue
-		var result: Dictionary = result_value
-		var won := bool(result.get("won", false))
-		if winners_paid and not won:
-			continue
-		if not include_losers and not won:
-			continue
-		var placement := _vector_from_dict(result.get("placement", {}), Vector2(490, 190))
-		if winners_paid:
-			_draw_casino_chip(surface, placement + Vector2(6, -8), int(result.get("stake", 0)), 10, 0.92, true)
-		else:
-			_draw_player_bet_chip(surface, result)
+	var bets := _array_ref(state.get("roulette_bets", []))
+	for i in range(bets.size()):
+		var pos := _current_placement(state, bets[i])
+		var stake := int(bets[i].stake)
+		var hover := bool(surface.surface_region_hovered("roulette_remove", i))
+		Salon.chip(surface, pos, stake, 10.5, _chip_color(stake), hover)
+		surface.surface_add_exact_hit(Rect2(pos - Vector2(11, 11), Vector2(22, 22)), "roulette_remove", i)
+
+
+func _current_placement(state: Dictionary, bet: Dictionary) -> Vector2:
+	# Resolve through the live felt so a rebet from an older save follows the
+	# current zero, column and split locations without rewriting its receipt.
+	var target := _roulette_surface_target_by_id(_array_ref(state.get("bet_targets", [])), str(bet.get("id", "")))
+	return _vector_from_dict(target.get("placement", bet.get("placement", {})), GRID_RECT.get_center())
 
 
 func _draw_patron_roulette_chips(surface, surface_state: Dictionary) -> void:
@@ -3233,14 +3276,14 @@ func _draw_patron_roulette_chips(surface, surface_state: Dictionary) -> void:
 		var target := _roulette_surface_target_by_id(targets, str(wager.get("id", "")))
 		if target.is_empty():
 			continue
-		var placement := _vector_from_dict(target.get("placement", {}), Vector2(490, 190))
-		var offset := Vector2(-12 + float(i % 3) * 12.0, -16 - float(i / 3) * 8.0)
-		var center := placement + offset
+		var placement := _vector_from_dict(target.get("placement", {}), GRID_RECT.get_center())
+		var center := placement + Vector2((i - 1) * 13, -13)
 		var color := _chip_color_name(str(patron.get("chip_color", "cyan")))
-		surface.draw_circle(center, 7.6, Color(C_DARK.r, C_DARK.g, C_DARK.b, 0.92))
-		surface.draw_circle(center, 6.0, color)
-		surface.draw_circle(center, 2.5, Color("#f8f4dc"))
-		surface.surface_label_centered_plain("THEM", Rect2(center + Vector2(-15, 6), Vector2(30, 8)), 6, color)
+		if bool(patron.get("tell_active", false)):
+			surface.draw_circle(center, 8.0, Salon.ROSE, false, 1)
+		surface.draw_circle(center, 6.6, color.darkened(0.75))
+		surface.draw_circle(center, 5.6, color)
+		surface.surface_label_centered_plain(str(patron.get("name", "?")).left(1), Rect2(center - Vector2(5, 5), Vector2(10, 10)), 7, Salon.INK)
 
 
 func _roulette_surface_target_by_id(targets: Array, id: String) -> Dictionary:
@@ -3253,15 +3296,26 @@ func _roulette_surface_target_by_id(targets: Array, id: String) -> Dictionary:
 
 func _draw_table_notice(surface, surface_state: Dictionary) -> void:
 	var notice := str(surface_state.get("table_notice", ""))
+	var bets := _array_ref(surface_state.get("roulette_bets", []))
+	var show_wagers: bool = (surface_state.get("phase") == "betting" and not bets.is_empty()
+		and not bool(surface_state.get("wheel_read_active", false))
+		and _dict_ref(surface_state.get("last_result", {})).is_empty() and _dict_ref(surface_state.get("bias_read", {})).is_empty())
+	if show_wagers:
+		var wagers: Array[String] = []
+		for i in range(mini(3, bets.size())):
+			wagers.append("%s on %s" % [_roulette_surface_amount(surface_state, int(bets[i].stake)), str(bets[i].label)])
+		if bets.size() > 3:
+			wagers.append("+%d more" % (bets.size() - 3))
+		notice = "   •   ".join(wagers)
 	if notice.is_empty():
 		return
 	var rect := TABLE_NOTICE_RECT
-	var accent := C_YELLOW if str(surface_state.get("phase", "")) == "spinning" else C_TEAL
-	TableVisualsScript.draw_flat_neon_panel(surface, rect, accent, 0.18)
-	var lines := _roulette_notice_lines(notice)
-	for line_index in range(lines.size()):
-		var line_rect := Rect2(rect.position + Vector2(6, 5 + line_index * 13), Vector2(rect.size.x - 12, 11))
-		surface.surface_label_centered_plain(str(lines[line_index]), line_rect, 7, accent)
+	Salon.docket(surface, rect)
+	var lines := _roulette_notice_lines(notice, 41, 4)
+	var start := rect.get_center().y - float(lines.size()) * 6.25
+	for i in range(lines.size()):
+		var line := Rect2(rect.position.x + 9, start + i * 12.5, rect.size.x - 18, 12)
+		surface.surface_label_centered_plain(str(lines[i]), line, 9, Color("#412330"))
 
 
 func _roulette_notice_lines(text: String, max_chars: int = 46, max_lines: int = 4) -> Array:
@@ -3289,62 +3343,72 @@ func _roulette_notice_lines(text: String, max_chars: int = 46, max_lines: int = 
 	return visible
 
 
-func _draw_round_timer(surface, surface_state: Dictionary) -> void:
-	TableVisualsScript.draw_round_timer_panel(surface, surface_state.get("table_round_timer", {}), Rect2(666, 314, 112, 24), C_CYAN)
+func _draw_round_timer(surface, state: Dictionary) -> void:
+	var timer := _dict_ref(state.get("table_round_timer", {}))
+	var caption := "CLOSED" if bool(state.get("table_barred", false)) else "BALL IN PLAY" if state.get("phase", "") == "spinning" else "PAYOUT"
+	if not timer.is_empty():
+		caption = "NEXT   %02ds" % int(timer.get("remaining_seconds", 0))
+	var accent := Salon.ROSE if bool(timer.get("warning", false)) else Salon.MINT
+	surface.surface_label_centered_plain(caption, Rect2(696, 5, 94, 24), 11, accent)
+	surface.draw_rect(Rect2(704, 30, 78, 2), Color("#51303d"))
+	surface.draw_rect(Rect2(704, 30, 78 * (1.0 - float(timer.get("progress", 0))), 2), accent)
 
 
-func _draw_chip_rack(surface, surface_state: Dictionary) -> void:
-	var rack := Rect2(18, CONSOLE_Y + 8, 238, CONSOLE_H - 16)
-	surface.draw_rect(rack, Color("#120b14"))
-	surface.draw_rect(rack, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.28), false, 1)
-	surface.surface_label("CHIP RAIL", rack.position + Vector2(10, 14), 10, C_SOFT)
-	surface.surface_label("BET %s" % _roulette_surface_amount(surface_state, int(surface_state.get("total_wager_cost", 0))), rack.position + Vector2(112, 14), 11, C_YELLOW)
-	var chips := _array_ref(surface_state.get("chip_denominations", []))
+func _draw_chip_rack(surface, state: Dictionary, interactive: bool) -> void:
+	var rack := Rect2(9, 351, 286, 67)
+	surface.draw_rect(rack, Salon.INK)
+	Salon.rim(surface, rack, Salon.BRASS)
+	var chips := _array_ref(state.get("chip_denominations", []))
+	var gap := minf(46.0, 278.0 / maxi(1, chips.size()))
+	var stake := int(state.get("total_wager_cost", 0))
+	if state.get("phase", "") in ["spinning", "payout"]:
+		stake = _total_wager(_array_ref(_dict_ref(state.get("last_result", {})).get("bets", [])))
+	surface.surface_label_centered_plain("CHIP RAIL", Rect2(15, 354, 90, 16), 10, Salon.IVORY)
+	surface.surface_label_centered_plain("BET   %s" % _roulette_surface_amount(state, stake), Rect2(125, 354, 157, 16), 11, Salon.GOLD)
 	for i in range(chips.size()):
-		var center := Vector2(rack.position.x + 32 + float(i) * 40.0, rack.position.y + 44)
-		_draw_chip_button(surface, center, int(chips[i]), "roulette_chip", i, int(surface_state.get("selected_chip", 1)) == int(chips[i]))
-	_draw_chip_stack(surface, rack.position + Vector2(184, 48), surface_state.get("chip_stack", []), 0.44)
+		var center := Vector2(152.0 + (i - (chips.size() - 1) * 0.5) * gap, 394)
+		var selected := int(state.get("selected_chip", 1)) == int(chips[i])
+		var hover := interactive and bool(surface.surface_region_hovered("roulette_chip", i))
+		if selected or hover:
+			center.y -= 3
+		Salon.chip(surface, center, int(chips[i]), minf(15.5, gap * 0.39), _chip_color(int(chips[i])), selected or hover)
+		if interactive:
+			surface.surface_add_exact_hit(Rect2(center - Vector2(gap * 0.5, 19), Vector2(gap, 38)), "roulette_chip", i)
 
 
-func _draw_table_actions(surface, surface_state: Dictionary) -> void:
-	var panel := Rect2(274, CONSOLE_Y + 8, 352, CONSOLE_H - 16)
-	TableVisualsScript.draw_flat_neon_panel(surface, panel, C_CYAN, 0.10)
-	if bool(surface_state.get("table_game_host_retry_available", false)):
-		surface.surface_label("SEALED ACTION", panel.position + Vector2(10, 14), 10, C_YELLOW)
-		_draw_table_button(surface, Rect2(panel.position.x + 16, panel.position.y + 26, 144, 38), "RETRY", "table_game_retry_pending", 0, C_YELLOW, true, true)
-		_draw_table_button(surface, Rect2(panel.position.x + 176, panel.position.y + 26, 144, 38), "CANCEL", "table_game_cancel_pending", 0, C_SOFT, bool(surface_state.get("table_game_host_cancel_available", false)))
+func _draw_table_actions(surface, state: Dictionary) -> void:
+	var panel := Rect2(303, 351, 331, 67)
+	if bool(state.get("table_game_host_retry_available", false)):
+		_draw_table_button(surface, Rect2(310, 358, 150, 49), "RETRY", "table_game_retry_pending", 0, Salon.GOLD, true, true)
+		_draw_table_button(surface, Rect2(470, 358, 150, 49), "CANCEL", "table_game_cancel_pending", 0, Salon.IVORY, bool(state.get("table_game_host_cancel_available", false)))
 		return
-	surface.surface_label("WHEEL ACTIONS", panel.position + Vector2(10, 14), 10, C_SOFT)
-	if bool(surface_state.get("table_barred", false)):
-		surface.surface_label("TABLE CLOSED", panel.position + Vector2(14, 42), 15, C_PINK)
+	if bool(state.get("table_barred", false)):
+		surface.surface_label_centered("TABLE CLOSED", panel, 15, Salon.ROSE)
 		return
-	var selected_actions := _array_ref(surface_state.get("native_selected_surface_actions", []))
-	var phase := str(surface_state.get("phase", "betting"))
+	var selected := _array_ref(state.get("native_selected_surface_actions", []))
+	var phase := str(state.get("phase", "betting"))
 	if phase == "payout":
-		var past_post_selected := selected_actions.has("roulette_past_post")
-		var available := bool(surface_state.get("past_post_available", false))
-		_draw_table_button(surface, Rect2(panel.position.x + 12, panel.position.y + 25, 102, 30), "SLIDE CHIP" if past_post_selected else "LATE CHIP", "roulette_past_post", 0, C_PINK, available, past_post_selected)
-		var window := _dict_ref(surface_state.get("past_post_window", {}))
+		var armed := selected.has("roulette_past_post")
+		var available := bool(state.get("past_post_available", false))
+		_draw_table_button(surface, LATE_CHIP_RECT, "SLIDE CHIP" if armed else "LATE CHIP", "roulette_past_post", 0, Salon.ROSE, available, armed)
+		var window := _dict_ref(state.get("past_post_window", {}))
 		var detail := "%d ms" % int(window.get("remaining_msec", 0)) if available else "LOCKED"
-		surface.surface_label("Payout window %s" % detail, panel.position + Vector2(126, 45), 10, C_SOFT)
+		surface.surface_label_centered("PAYOUT   %s" % detail, Rect2(433, 360, 186, 45), 12, Salon.IVORY)
 		return
-	if phase == "spinning":
-		surface.surface_label("NO MORE BETS", panel.position + Vector2(14, 46), 14, C_YELLOW)
-		return
-	var spin_selected := selected_actions.has("roulette_spin")
-	var spin_label := "CONFIRM" if spin_selected else "SIT OUT" if int(surface_state.get("total_wager_cost", 0)) <= 0 else "SPIN"
-	_draw_table_button(surface, Rect2(panel.position.x + 12, panel.position.y + 24, 86, 30), spin_label, "roulette_spin", 0, C_YELLOW, bool(surface_state.get("can_spin", false)), spin_selected)
-	_draw_table_button(surface, Rect2(panel.position.x + 106, panel.position.y + 24, 54, 30), "UNDO", "roulette_undo", 0, C_SOFT, bool(surface_state.get("can_undo", false)))
-	_draw_table_button(surface, Rect2(panel.position.x + 168, panel.position.y + 24, 58, 30), "CLEAR", "roulette_clear", 0, C_ORANGE, bool(surface_state.get("can_clear", false)))
-	_draw_table_button(surface, Rect2(panel.position.x + 234, panel.position.y + 24, 54, 30), "REBET", "roulette_rebet", 0, C_TEAL, bool(surface_state.get("can_rebet", false)))
-	_draw_table_button(surface, Rect2(panel.position.x + 296, panel.position.y + 24, 44, 30), "2X", "roulette_double", 0, C_AMBER, bool(surface_state.get("can_clear", false)))
-	_draw_table_button(surface, Rect2(panel.position.x + 12, panel.position.y + 56, 70, 18), "NUDGE", "roulette_nudge", 0, C_PINK, true, selected_actions.has("roulette_nudge"))
-	var read_active := bool(surface_state.get("wheel_read_active", false))
-	_draw_table_button(surface, Rect2(panel.position.x + 90, panel.position.y + 56, 88, 18), "LOCK READ" if read_active else "READ WHEEL", "roulette_read_wheel", 0, C_PINK_2, true, read_active)
-	if read_active:
-		_draw_wheel_read_meter(surface, surface_state, Rect2(panel.position.x + 188, panel.position.y + 58, 150, 12))
+	var armed := selected.has("roulette_spin")
+	var label := "CONFIRM" if armed else "SIT OUT" if int(state.get("total_wager_cost", 0)) <= 0 else "SPIN"
+	_draw_table_button(surface, Rect2(305, 354, 83, 58), label, "roulette_spin", 0, Salon.GOLD, bool(state.get("can_spin", false)), armed)
+	_draw_table_button(surface, Rect2(395, 354, 56, 26), "UNDO", "roulette_undo", 0, Salon.IVORY, bool(state.get("can_undo", false)))
+	_draw_table_button(surface, Rect2(456, 354, 57, 26), "CLEAR", "roulette_clear", 0, Salon.ROSE, bool(state.get("can_clear", false)))
+	_draw_table_button(surface, Rect2(518, 354, 62, 26), "REBET", "roulette_rebet", 0, Salon.MINT, bool(state.get("can_rebet", false)))
+	_draw_table_button(surface, Rect2(585, 354, 45, 26), "2X", "roulette_double", 0, Salon.GOLD, bool(state.get("can_clear", false)))
+	var reading := bool(state.get("wheel_read_active", false))
+	_draw_table_button(surface, Rect2(395, 387, 91, 25), "LOCK READ" if reading else "READ WHEEL", "roulette_read_wheel", 0, Salon.ROSE, true, reading)
+	if reading:
+		_draw_wheel_read_meter(surface, state, Rect2(494, 398, 134, 12))
 	else:
-		surface.surface_label("Inside %s  Outside %s" % [_roulette_surface_amount(surface_state, int(surface_state.get("inside_wager_total", 0))), _roulette_surface_amount(surface_state, int(surface_state.get("outside_wager_total", 0)))], panel.position + Vector2(188, 69), 8, C_SOFT)
+		surface.surface_label_centered_plain("NUDGE ON DROP", Rect2(488, 387, 79, 25), 9, Salon.ROSE)
+		_draw_table_button(surface, Rect2(568, 387, 62, 25), "MAX", "roulette_max_bet", 0, Salon.GOLD, true)
 
 
 func _draw_wheel_read_meter(surface, state: Dictionary, rect: Rect2) -> void:
@@ -3357,48 +3421,47 @@ func _draw_wheel_read_meter(surface, state: Dictionary, rect: Rect2) -> void:
 	var progress_x := rect.position.x + rect.size.x * clampf(float(meter.get("progress", 0.0)), 0.0, 1.0)
 	surface.draw_rect(Rect2(target_x - 4.0, rect.position.y - 2.0, 8.0, rect.size.y + 4.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.46))
 	surface.draw_rect(Rect2(progress_x - 2.0, rect.position.y - 3.0, 4.0, rect.size.y + 6.0), C_CYAN)
-	surface.surface_label("MISS +%d HEAT" % int(state.get("wheel_read_heat_preview", 0)), rect.position + Vector2(82, -1), 7, C_PINK_2)
+	surface.surface_label_centered_plain("MISS +%d HEAT" % int(state.get("wheel_read_heat_preview", 0)), Rect2(494, 385, 134, 10), 8, Salon.ROSE)
 
 
-func _draw_spin_result(surface, surface_state: Dictionary) -> void:
-	if not bool(surface_state.get("roulette_result_settled", true)):
-		return
-	var result := _dict_ref(surface_state.get("last_result", {}))
-	if result.is_empty():
-		return
-	if surface.surface_animation_active(ROULETTE_SPIN_CHANNEL):
+func _draw_spin_result(surface, state: Dictionary) -> void:
+	var result := _dict_ref(state.get("last_result", {}))
+	if result.is_empty() or str(state.get("phase", "")) == "spinning":
 		return
 	var number := str(result.get("winning_number", ""))
-	var color := _pocket_color(number)
-	var target_rect := _layout_rect_for_number(number)
-	if target_rect.size.x > 0:
-		surface.draw_rect(target_rect.grow(4), Color(color.r, color.g, color.b, 0.34))
-		surface.draw_rect(target_rect.grow(4), C_YELLOW, false, 2)
-	var board := Rect2(26, 286, 206, 42)
-	TableVisualsScript.draw_flat_neon_panel(surface, board, C_YELLOW, 0.18)
-	surface.surface_label("WINNING NUMBER", board.position + Vector2(10, 14), 8, C_SOFT)
-	surface.surface_label(number, board.position + Vector2(118, 30), 26, C_YELLOW)
-	surface.surface_label(str(result.get("winning_color", "")).to_upper(), board.position + Vector2(10, 31), 10, color)
+	var cell := _layout_rect_for_number(number)
+	if number == "0" and int(_dict_ref(state.get("rules", {})).get("zero_count", 2)) == 1:
+		cell = SINGLE_ZERO_RECT
+	if cell.has_area() and (state.get("phase", "") == "payout" or _array_ref(state.get("roulette_bets", [])).is_empty()):
+		surface.draw_rect(cell.grow(-1), Salon.GOLD, false, 2)
+		# The croupier's brass dolly stands on the corner so the number stays legible.
+		var base := cell.end - Vector2(4, 4)
+		surface.draw_circle(base, 6, Salon.INK)
+		surface.draw_circle(base, 5, Salon.BRASS)
+		surface.draw_rect(Rect2(base - Vector2(2, 11), Vector2(4, 11)), Salon.GOLD)
+		surface.draw_circle(base - Vector2(0, 11), 4, Salon.IVORY)
+	var box := Rect2(8, 47, 58, 54)
+	surface.draw_rect(box, Salon.INK)
+	Salon.rim(surface, box, Salon.GOLD)
+	surface.draw_circle(Vector2(37, 66), 16, _pocket_color(number))
+	surface.surface_label_centered(number, Rect2(10, 50, 54, 32), 19, Salon.IVORY)
+	surface.surface_label_centered_plain(str(result.get("winning_color", "")).to_upper(), Rect2(10, 84, 54, 14), 9, Salon.GOLD)
 
 
-func _draw_rule_hover_overlay(surface, surface_state: Dictionary) -> void:
-	var targets := _array_ref(surface_state.get("bet_targets", []))
-	var target_index := -1
-	for i in range(targets.size()):
-		if surface.surface_region_hovered("roulette_bet", i):
-			target_index = i
-			break
-	if target_index < 0:
-		return
-	var target: Dictionary = targets[target_index]
-	var rect := BET_INFORMATION_RECT
-	# Avoid glow bleeding into adjacent panels.
-	surface.draw_rect(rect, Color(0.01, 0.02, 0.05, 0.94))
-	surface.draw_rect(rect, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.48), false, 1)
-	var bet_label := str(target.get("label", target.get("type", "BET"))).replace("_", " ").to_upper().left(18)
-	var headline := "%s  ·  PAYS %d:1" % [bet_label, int(target.get("payout", 0))]
-	surface.surface_label_centered_plain(headline, Rect2(rect.position, Vector2(rect.size.x, 8)), 6, C_YELLOW)
-	surface.surface_label_centered_plain(_roulette_bet_coverage_summary(target), Rect2(rect.position + Vector2(0, 8), Vector2(rect.size.x, 8)), 6, C_SOFT)
+func _draw_rule_hover_overlay(surface, state: Dictionary) -> void:
+	var targets := _array_ref(state.get("bet_targets", []))
+	var hovered := int(surface.surface_hovered_index("roulette_bet")) if surface.has_method("surface_hovered_index") else -1
+	var stack := int(surface.surface_hovered_index("roulette_remove")) if surface.has_method("surface_hovered_index") else -1
+	var bets := _array_ref(state.get("roulette_bets", []))
+	var text := "INSIDE   %s      •      OUTSIDE   %s" % [_roulette_surface_amount(state, int(state.get("inside_wager_total", 0))), _roulette_surface_amount(state, int(state.get("outside_wager_total", 0)))]
+	if stack >= 0 and stack < bets.size() and bool(state.get("can_remove", false)):
+		var bet: Dictionary = bets[stack]
+		text = "%s    •    %s    •    CLICK TO LIFT A CHIP" % [str(bet.label).to_upper(), _roulette_surface_amount(state, int(bet.stake))]
+	elif hovered >= 0 and hovered < targets.size() and bool(state.get("can_spin", false)):
+		var target: Dictionary = targets[hovered]
+		text = "%s    •    PAYS %d:1    •    %s" % [str(target.label).to_upper(), int(target.payout), _roulette_bet_coverage_summary(target)]
+	surface.draw_rect(BET_INFORMATION_RECT, Salon.INK)
+	surface.surface_label_centered_plain(text, BET_INFORMATION_RECT, 9, Salon.GOLD)
 
 
 func _roulette_bet_coverage_summary(target: Dictionary) -> String:
@@ -3416,18 +3479,16 @@ func _draw_payout_animation(surface, surface_state: Dictionary) -> void:
 	var progress: float = surface.surface_animation_progress(ROULETTE_PAYOUT_CHANNEL)
 	var result := _dict_ref(surface_state.get("last_result", {}))
 	var wins := _array_ref(result.get("bet_results", []))
-	var start := Vector2(468, 114)
+	var start := DEALER_TRAY
 	var index := 0
-	for win_value in wins:
-		var win: Dictionary = win_value
+	for win in wins:
 		if not bool(win.get("won", false)):
 			continue
-		var target := _vector_from_dict(win.get("placement", {}), Vector2(490, 190)) + Vector2(18, -16 - index * 3)
-		var pos := start.lerp(target, clampf(progress * 1.25 - float(index) * 0.08, 0.0, 1.0))
-		var score := clampi(int(win.get("celebration_score", 0)), 1, 100)
-		var radius := 8.0 + minf(8.0, float(score) / 12.0)
-		surface.draw_circle(pos, radius + 6.0, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, clampf(float(score) / 140.0, 0.18, 0.72)), false, 2)
-		_draw_casino_chip(surface, pos, int(win.get("bankroll_delta", 0)), radius, 0.92, true)
+		var target := _current_placement(surface_state, win) + Vector2(6, -8)
+		var local := smoothstep(0.26 + 0.035 * mini(index, 9), 0.97, progress)
+		var pos := start.lerp(target, local) - Vector2(0, 37 * sin(local * PI))
+		var profit := int(win.get("bankroll_delta", 0))
+		Salon.chip(surface, pos, profit, 12, _chip_color(profit), true)
 		index += 1
 
 
@@ -3650,6 +3711,14 @@ func _roulette_session_after_spin(session: Dictionary) -> Dictionary:
 	next["roulette_focused_stack_id"] = ""
 	next["roulette_spin_armed"] = false
 	next["roulette_sit_out"] = true
+	next.erase("roulette_live")
+	next.erase("landing_spin_id")
+	next.erase("landing_tap_msec")
+	next.erase("landing_hold_msec")
+	next.erase("landing_duration_msec")
+	next.erase("roulette_nudge_ready")
+	for key in ["wheel_nudge", "wheel_nudge_heat", "wheel_nudge_watched"]:
+		next.get("cheats_used", {}).erase(key)
 	return next
 
 
@@ -3695,6 +3764,9 @@ func _update_table_after_spin(table: Dictionary, bets: Array, bet_results: Array
 		result_bets.append(result)
 	var last_result := {
 		"spin_id": str(spin.get("spin_id", "")),
+		"duration_msec": spin.physics.duration_msec,
+		"nudged": not _dict_ref(spin.physics.get("nudge", {})).is_empty(),
+		"nudge_result": spin.get("nudge_result", {}),
 		"payout_animation_id": "roulette_payout_%s" % str(spin.get("spin_id", "")),
 		"winning_number": str(spin.get("winning_number", "0")),
 		"winning_color": str(spin.get("winning_color", "")),
@@ -3828,7 +3900,7 @@ func _roulette_result_settled_for_surface(last_result: Dictionary, phase_status:
 	if last_result.is_empty():
 		return true
 	var elapsed_msec := int(phase_status.get("elapsed_msec", -1))
-	return elapsed_msec >= SPIN_ANIMATION_DURATION_MSEC + PAYOUT_ANIMATION_DURATION_MSEC + ROULETTE_RESULT_REVEAL_MSEC
+	return elapsed_msec >= _spin_duration(last_result) + PAYOUT_ANIMATION_DURATION_MSEC + ROULETTE_RESULT_REVEAL_MSEC
 
 
 func _roulette_visible_bankroll(run_state: RunState, environment: Dictionary, last_result: Dictionary, result_settled: bool) -> int:
@@ -3861,10 +3933,34 @@ func _message_command(ui_state: Dictionary, message: String) -> Dictionary:
 	return GameModule.surface_command({"handled": true, "ui_state": ui_state, "message": message})
 
 
-func _surface_action_blocks(blocked: bool) -> Array:
+func _table_animation_channels(last_result: Dictionary, spin_active: bool, payout_active: bool) -> Array:
+	return [
+		GameModule.surface_animation_channel(
+			ROULETTE_SPIN_CHANNEL,
+			str(last_result.get("spin_id", "")) if spin_active else "",
+			_spin_duration(last_result) if spin_active else 0,
+			int(last_result.get("resolved_at_msec", 0)),
+			{
+				"clock_source": "surface",
+				"metadata": {"winning_number": str(last_result.get("winning_number", ""))},
+			}
+		),
+		GameModule.surface_animation_channel(
+			ROULETTE_PAYOUT_CHANNEL,
+			str(last_result.get("payout_animation_id", "")) if payout_active else "",
+			PAYOUT_ANIMATION_DURATION_MSEC if payout_active else 0,
+			int(last_result.get("resolved_at_msec", 0)) + _spin_duration(last_result),
+			{"clock_source": "surface"}
+		),
+	]
+
+
+func _surface_action_blocks(blocked: bool, nudge_open: bool = false) -> Array:
 	if not blocked:
 		return []
 	var actions := ["roulette_bet", "roulette_patron_focus", "roulette_patron_bet", "roulette_chip", "roulette_clear", "roulette_remove", "roulette_undo", "roulette_rebet", "roulette_double", "roulette_spin", "roulette_read_wheel", "roulette_nudge", "roulette_max_bet"]
+	if nudge_open:
+		actions.erase(NUDGE_ACTION)
 	var result: Array = []
 	for action in actions:
 		result.append({"action": action, "reason": "No more bets while the wheel is moving."})
@@ -3880,8 +3976,6 @@ func _selected_surface_actions(session: Dictionary) -> Array:
 	var result: Array = []
 	if bool(session.get("roulette_spin_armed", false)) or (str(session.get("selected_action_id", "")) == "spin_roulette" and str(session.get("selected_action_kind", "")) == "legal"):
 		result.append("roulette_spin")
-	if bool(session.get("roulette_nudge_ready", false)) or bool(_copy_dict(session.get("cheats_used", {})).get("wheel_nudge", false)):
-		result.append("roulette_nudge")
 	if bool(session.get("past_post_armed", false)) or (str(session.get("selected_action_id", "")) == PAST_POST_ACTION_ID and str(session.get("selected_action_kind", "")) == "cheat"):
 		result.append("roulette_past_post")
 	var wheel_read := _normalized_wheel_read_challenge(session.get("wheel_read_challenge", {}))
@@ -3901,11 +3995,9 @@ func _focused_patron_index(state: Dictionary, patrons: Array) -> int:
 
 func _table_notice(table: Dictionary, session: Dictionary, last_result: Dictionary, spin_active: bool, payout_active: bool, round_timer: Dictionary = {}) -> String:
 	if spin_active:
-		return "No more bets. The ball is circling the rim."
+		return "Hold to charge. Release on gold when the table looks away." if _in_flight(last_result) and not last_result.get("nudged", false) else "No more bets. Watch the wheel."
 	if payout_active:
 		return "The croupier marks the number and pays the layout."
-	if bool(session.get("roulette_nudge_ready", false)):
-		return "Nudge ready. Confirm the spin before the croupier's eyes return."
 	var last_bias_exploitation := _copy_dict(last_result.get("bias_exploitation", {}))
 	if int(last_bias_exploitation.get("heat", 0)) > 0:
 		return str(last_result.get("summary", "The croupier notices your repeated skew wins."))
@@ -3922,7 +4014,7 @@ func _table_notice(table: Dictionary, session: Dictionary, last_result: Dictiona
 	if bets.is_empty():
 		var seconds := int(round_timer.get("remaining_seconds", 0))
 		if seconds > 0:
-			return "Place chips or sit out; next spin in %ds." % seconds
+			return "Place chips or sit out. Next spin in %ds." % seconds
 		return "Place chips or sit out the next spin."
 	return "$%d on %d roulette space%s." % [_total_wager(bets), bets.size(), "" if bets.size() == 1 else "s"]
 
@@ -3956,16 +4048,6 @@ func _pocket_color(number: String) -> Color:
 			return Color("#111922")
 		_:
 			return Color("#0b7b4e")
-
-
-func _wheel_label_color(number: String) -> Color:
-	match _roulette_color(number):
-		"green":
-			return C_TEAL
-		"red":
-			return Color("#ffd7de")
-		_:
-			return Color("#dcecff")
 
 
 func _is_zero(number: String) -> bool:
@@ -4057,7 +4139,7 @@ func _bet_array(value: Variant) -> Array:
 
 
 func _push_undo_state(state: Dictionary) -> void:
-	var stack := _array(state.get("roulette_undo_stack", []))
+	var stack := _copy_array(state.get("roulette_undo_stack", []))
 	stack.append(_bet_array(state.get("roulette_bets", [])))
 	while stack.size() > 8:
 		stack.pop_front()
@@ -4065,7 +4147,7 @@ func _push_undo_state(state: Dictionary) -> void:
 
 
 func _pop_undo_state(state: Dictionary) -> Array:
-	var stack := _array(state.get("roulette_undo_stack", []))
+	var stack := _copy_array(state.get("roulette_undo_stack", []))
 	if stack.is_empty():
 		return _bet_array(state.get("roulette_bets", []))
 	var previous := _bet_array(stack.pop_back())
@@ -4176,6 +4258,22 @@ func _normalize_patrons(value: Variant, table: Dictionary) -> Array:
 	return result
 
 
+func _patron_view(table: Dictionary, last: Dictionary, now: int, ui: Dictionary, nudge: Dictionary) -> Array:
+	var patrons := GameModule.patrons_with_talk_focus(_patrons_for_surface(table, last, now), ui.get("focused_talk_speaker", {}))
+	var eyes: Array = nudge.get("eyes", [])
+	if eyes.is_empty() or not _in_flight(last):
+		return patrons
+	for i in range(mini(patrons.size(), eyes.size() - 1)):
+		var looking := bool(eyes[i + 1])
+		var guest: Dictionary = patrons[i]
+		guest.watching_player = looking
+		guest.covered = not looking
+		guest.tell_active = looking
+		guest.lean = 4.0 if looking else -2.0
+		guest.behavior = "watching" if looking else "away"
+	return patrons
+
+
 func _patrons_for_surface(table: Dictionary, last_result: Dictionary, now_msec: int = -1) -> Array:
 	var patrons := _dictionary_array(table.get("patrons", []))
 	var now := now_msec if now_msec >= 0 else Time.get_ticks_msec()
@@ -4242,7 +4340,7 @@ func _surface_time_msec_for_result(ui_state: Dictionary, last_result: Dictionary
 	if ui_state.has("surface_time_msec"):
 		return maxi(0, int(ui_state.get("surface_time_msec", 0)))
 	if not last_result.is_empty():
-		return int(last_result.get("resolved_at_msec", 0)) + SPIN_ANIMATION_DURATION_MSEC + PAYOUT_ANIMATION_DURATION_MSEC + ROULETTE_RESULT_REVEAL_MSEC + 1
+		return int(last_result.get("resolved_at_msec", 0)) + _spin_duration(last_result) + PAYOUT_ANIMATION_DURATION_MSEC + ROULETTE_RESULT_REVEAL_MSEC + 1
 	return Time.get_ticks_msec()
 
 
@@ -4258,9 +4356,9 @@ func _roulette_ritual_phase(phase_status: Dictionary, barred: bool = false) -> S
 		return "betting"
 	if elapsed_msec < ROULETTE_NO_MORE_BETS_MSEC:
 		return "no_more_bets"
-	if elapsed_msec < SPIN_ANIMATION_DURATION_MSEC - ROULETTE_BALL_SETTLE_MSEC:
+	if elapsed_msec < int(phase_status.duration_msec) - ROULETTE_BALL_SETTLE_MSEC:
 		return "spin"
-	if elapsed_msec < SPIN_ANIMATION_DURATION_MSEC:
+	if elapsed_msec < int(phase_status.duration_msec):
 		return "ball_settle"
 	return "croupier_settlement"
 
@@ -4270,7 +4368,7 @@ func _roulette_ritual_projection(ritual_phase: String, pending_bets: Array, last
 	var locked_bets := _bet_array(last_result.get("bets", []))
 	var pending_total := _total_wager(pending_bets)
 	var at_risk_total := _total_wager(locked_bets) if ritual_phase != "betting" else 0
-	var payout_elapsed := maxi(0, int(phase_status.get("elapsed_msec", -1)) - SPIN_ANIMATION_DURATION_MSEC)
+	var payout_elapsed := maxi(0, int(phase_status.get("elapsed_msec", -1)) - _spin_duration(last_result))
 	var settlement_beat := "idle"
 	if ritual_phase == "croupier_settlement":
 		settlement_beat = "clear_losers" if payout_elapsed < ROULETTE_CLEARING_MSEC else "pay_winners" if bool(phase_status.get("payout_active", false)) else "place_dolly"
@@ -4326,6 +4424,7 @@ func _roulette_ritual_projection(ritual_phase: String, pending_bets: Array, last
 
 func _roulette_phase_status_for_result(last_result_value: Variant, now_msec: int) -> Dictionary:
 	var elapsed_msec := -1
+	var duration := _spin_duration(_dict_ref(last_result_value))
 	var spin_active := false
 	var payout_active := false
 	var result_reveal_active := false
@@ -4334,12 +4433,14 @@ func _roulette_phase_status_for_result(last_result_value: Variant, now_msec: int
 		# Use the visible input clock when host projection lags.
 		elapsed_msec = maxi(0, now_msec - int(last_result.get("resolved_at_msec", 0)))
 		if not completed_presentation_spin_id.is_empty() and str(last_result.get("spin_id", "")) == completed_presentation_spin_id:
-			elapsed_msec = maxi(elapsed_msec, SPIN_ANIMATION_DURATION_MSEC + PAYOUT_ANIMATION_DURATION_MSEC + ROULETTE_RESULT_REVEAL_MSEC)
-		spin_active = elapsed_msec >= 0 and elapsed_msec < SPIN_ANIMATION_DURATION_MSEC
-		payout_active = elapsed_msec >= SPIN_ANIMATION_DURATION_MSEC and elapsed_msec < SPIN_ANIMATION_DURATION_MSEC + PAYOUT_ANIMATION_DURATION_MSEC
+			elapsed_msec = maxi(elapsed_msec, duration + PAYOUT_ANIMATION_DURATION_MSEC + ROULETTE_RESULT_REVEAL_MSEC)
+		if _in_flight(last_result):
+			elapsed_msec = mini(elapsed_msec, duration - 1)
+		spin_active = elapsed_msec >= 0 and elapsed_msec < duration
+		payout_active = elapsed_msec >= duration and elapsed_msec < duration + PAYOUT_ANIMATION_DURATION_MSEC
 		result_reveal_active = _roulette_result_reveal_active(last_result, elapsed_msec)
 	return {
-		"elapsed_msec": elapsed_msec,
+		"elapsed_msec": elapsed_msec, "duration_msec": duration,
 		"spin_active": spin_active,
 		"payout_active": payout_active,
 		"result_reveal_active": result_reveal_active,
@@ -4350,72 +4451,72 @@ func _roulette_phase_status_for_result(last_result_value: Variant, now_msec: int
 func _roulette_result_reveal_active(last_result: Dictionary, elapsed_msec: int) -> bool:
 	if last_result.is_empty():
 		return false
-	var reveal_start := SPIN_ANIMATION_DURATION_MSEC + PAYOUT_ANIMATION_DURATION_MSEC
+	var reveal_start := _spin_duration(last_result) + PAYOUT_ANIMATION_DURATION_MSEC
 	return elapsed_msec >= reveal_start and elapsed_msec < reveal_start + ROULETTE_RESULT_REVEAL_MSEC
 
 
-func _apply_nudged_spin(spin: Dictionary, table: Dictionary, bets: Array) -> Dictionary:
-	var fallback_number := str(spin.get("winning_number", "0"))
-	var target_number := _nudge_target_number(table, bets, fallback_number)
-	return _retarget_spin_to_number(spin, table, target_number, "nudge")
-
-
-func _retarget_spin_to_number(spin: Dictionary, table: Dictionary, target_number: String, reason: String) -> Dictionary:
-	var result := spin.duplicate(true)
+func _apply_nudged_spin(spin: Dictionary, table: Dictionary, age_msec: int, held_msec: int = 0) -> Dictionary:
 	var sequence := _wheel_sequence(table)
-	var target_index := sequence.find(target_number)
-	if target_index < 0:
-		return result
-	result["spin_id"] = "%s_%s_%s" % [str(result.get("spin_id", "roulette")), reason, target_number]
-	result["winning_number"] = target_number
-	result["winning_index"] = target_index
-	result["winning_color"] = _roulette_color(target_number)
-	var physics := _copy_dict(result.get("physics", {}))
-	var capture := _copy_dict(physics.get("capture", {}))
-	var pocket_width := TAU / float(maxi(1, sequence.size()))
-	var rotor_angle := float(capture.get("final_rotor_angle", capture.get("rotor_angle", 0.0)))
-	var final_angle := fposmod(rotor_angle + (float(target_index) + 0.5) * pocket_width, TAU)
-	capture["index"] = target_index
-	capture["number"] = target_number
-	capture["final_ball_angle"] = final_angle
-	physics["capture"] = capture
-	physics["winning_index"] = target_index
-	result["physics"] = physics
-	var trajectory := _dictionary_array(result.get("trajectory", []))
-	for i in range(trajectory.size()):
-		var keyframe: Dictionary = trajectory[i]
-		var t := clampf(float(keyframe.get("t", 0.0)), 0.0, 1.0)
-		if t >= 0.72:
-			var blend := clampf((t - 0.72) / 0.28, 0.0, 1.0)
-			keyframe["ball_angle"] = lerp_angle(float(keyframe.get("ball_angle", final_angle)), final_angle, blend)
-			keyframe["ball_radius"] = minf(float(keyframe.get("ball_radius", WHEEL_RADIUS * 0.58)), WHEEL_RADIUS * 0.62)
-			keyframe["phase"] = "capture"
-			trajectory[i] = keyframe
-	result["trajectory"] = trajectory
-	return result
+	var original: Dictionary = spin.physics
+	var launch: Dictionary = original.launch.duplicate(true)
+	# Replay in the solver's original coordinate frame, then restore exactly
+	# the same numbered rotor. Never consult the wager or draw another bias.
+	launch.rotor_angle0 = original.unweighted_angle
+	# Preserve taps from a saved spin made before charging was introduced.
+	var strike := {"power": 0.5, "strength": 1.0, "grade": "steady", "heat": int(spin.get("nudge_heat", 0)), "witnesses": []}
+	if spin.has("nudge_plan"):
+		strike = Nudge.sample(spin.nudge_plan, age_msec, held_msec)
+	var physics := Dynamics.new().solve(launch, original.profile, sequence.size(), age_msec, float(strike.strength))
+	var updated := spin.duplicate(false)
+	updated.physics = physics
+	updated["nudged"] = true
+	updated["tap_msec"] = age_msec
+	updated["hold_msec"] = held_msec
+	updated["nudge_result"] = strike
+	updated["duration_msec"] = physics.duration_msec
+	updated.trajectory = physics.trajectory
+	physics.erase("trajectory")
+	physics.profile = original.profile
+	updated.winning_index = physics.capture.index
+	updated.deflector_index = physics.deflector_index
+	_rotate_rotor(updated, sequence, int(original.number_shift))
+	return updated
 
 
-func _nudge_target_number(table: Dictionary, bets: Array, fallback_number: String) -> String:
-	var best_number := ""
-	var best_score := -1
-	for bet_value in bets:
-		if typeof(bet_value) != TYPE_DICTIONARY:
-			continue
-		var bet: Dictionary = bet_value
-		var numbers := _string_array(bet.get("numbers", []))
-		if numbers.is_empty():
-			continue
-		var score := maxi(1, int(bet.get("stake", 0))) * maxi(1, int(bet.get("payout", 0)))
-		if score > best_score:
-			best_score = score
-			best_number = str(numbers[0])
-	if not best_number.is_empty():
-		return best_number
+# Every pocket has identical geometry. Rotating the initial rotor by N whole
+# pitches leaves every contact invariant. Apply odds policies here before the
+# first frame, never steer the ball, and never reroll the sealed action.
+func _align_rotor(spin: Dictionary, table: Dictionary, target: String, reason: String) -> Dictionary:
 	var sequence := _wheel_sequence(table)
-	var index := sequence.find(fallback_number)
+	var index := sequence.find(target)
 	if index < 0:
-		return str(sequence[0]) if not sequence.is_empty() else "0"
-	return str(sequence[posmod(index + 1, sequence.size())])
+		return spin
+	_rotate_rotor(spin, sequence, int(spin.winning_index) - index)
+	spin.spin_id = "%s_%s_%s" % [spin.spin_id, reason, target]
+	return spin
+
+
+func _rotate_rotor(spin: Dictionary, sequence: Array, steps: int) -> void:
+	var index := posmod(int(spin.winning_index) - steps, sequence.size())
+	var target := str(sequence[index])
+	var shift := steps * TAU / float(sequence.size())
+	var physics: Dictionary = spin.physics
+	physics.unweighted_angle = physics.launch.rotor_angle0
+	physics.number_shift = steps
+	var capture: Dictionary = physics.capture
+	physics.launch.rotor_angle0 += shift
+	physics.drop.rotor_angle += shift
+	capture.final_rotor_angle += shift
+	capture.relative_angle = fposmod(float(capture.final_ball_angle) - float(capture.final_rotor_angle), TAU)
+	capture.index = index
+	capture.number = target
+	physics.relative_angle = capture.relative_angle
+	physics.winning_index = index
+	for frame in spin.trajectory:
+		frame.wheel_angle += shift
+	spin.winning_number = target
+	spin.winning_index = index
+	spin.winning_color = _roulette_color(target)
 
 
 func _roulette_table_watch_status(table: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
@@ -4440,27 +4541,6 @@ func _roulette_table_watch_status(table: Dictionary, run_state: RunState, enviro
 		"pit_boss_watched": bool(pit_status.get("watched", false)),
 		"summary": summary,
 	}
-
-
-func _nudge_wheel_heat(table: Dictionary, run_state: RunState, environment: Dictionary) -> int:
-	var watch := _roulette_table_watch_status(table, run_state, environment)
-	var base := 12 + int(table.get("dealer_catch_base", 12)) / 2
-	if bool(watch.get("watched", false)):
-		base += 16 + int(int(watch.get("patron_pressure", 0)) / 8)
-	if run_state != null:
-		base += run_state.security_risk_bonus("cheat")
-		var pit := run_state.pit_boss_watch_status(environment)
-		if bool(pit.get("active", false)):
-			base += int(pit.get("cheat_heat_bonus", 0))
-	return clampi(base, 10, 70)
-
-
-func _roulette_room_info(surface_state: Dictionary) -> String:
-	return "%s | inside %s | outside %s" % [
-		_physics_summary_for_surface(surface_state),
-		_roulette_surface_amount(surface_state, int(surface_state.get("inside_wager_total", 0))),
-		_roulette_surface_amount(surface_state, int(surface_state.get("outside_wager_total", 0))),
-	]
 
 
 func _read_wheel_heat(_table: Dictionary, _run_state: RunState) -> int:
@@ -4495,24 +4575,35 @@ func _default_table_rng(table: Dictionary, suffix: String) -> RngStream:
 	return rng
 
 
+func _contact_times(source: Dictionary) -> Array:
+	var moments := _copy_array(_dict_ref(source.get("physics", {})).get("impacts", []))
+	for i in range(moments.size()):
+		moments[i] = float(moments[i]) * float(source.get("physics", {}).get("duration_msec", Dynamics.SPIN_MSEC)) / 1000.0
+	return moments
+
+
 func _trajectory_keyframe(trajectory: Array, progress: float) -> Dictionary:
 	if trajectory.is_empty():
 		return {}
-	if trajectory.size() == 1:
-		return (trajectory[0] as Dictionary).duplicate(true)
-	var scaled := clampf(progress, 0.0, 1.0) * float(trajectory.size() - 1)
-	var low := clampi(int(floor(scaled)), 0, trajectory.size() - 1)
-	var high := clampi(low + 1, 0, trajectory.size() - 1)
-	var mix := scaled - float(low)
+	# Time is sampled more densely around collisions. Legacy saves have
+	# evenly spaced t values and radii in board coordinates.
+	var low := 0
+	var high := trajectory.size() - 1
+	while high - low > 1:
+		var mid := (low + high) >> 1
+		if float(trajectory[mid].t) <= progress:
+			low = mid
+		else:
+			high = mid
 	var a: Dictionary = trajectory[low]
 	var b: Dictionary = trajectory[high]
+	var mix := clampf((progress - float(a.t)) / maxf(0.000001, float(b.t) - float(a.t)), 0.0, 1.0)
 	return {
-		"t": lerpf(float(a.get("t", 0.0)), float(b.get("t", 1.0)), mix),
-		"ball_angle": lerp_angle(float(a.get("ball_angle", 0.0)), float(b.get("ball_angle", 0.0)), mix),
-		"wheel_angle": lerp_angle(float(a.get("wheel_angle", 0.0)), float(b.get("wheel_angle", 0.0)), mix),
-		"ball_radius": lerpf(float(a.get("ball_radius", WHEEL_RADIUS)), float(b.get("ball_radius", WHEEL_RADIUS)), mix),
-		"bounce": lerpf(float(a.get("bounce", 0.0)), float(b.get("bounce", 0.0)), mix),
-		"phase": str(b.get("phase", a.get("phase", "rim"))),
+		"t": progress, "phase": str(b.get("phase", "rim")),
+		"ball_angle": lerp_angle(float(a.ball_angle), float(b.ball_angle), mix),
+		"wheel_angle": lerp_angle(float(a.wheel_angle), float(b.wheel_angle), mix),
+		"radius_m": lerpf(float(a.get("radius_m", 0.0)), float(b.get("radius_m", 0.0)), mix),
+		"height_m": lerpf(float(a.get("height_m", 0.0)), float(b.get("height_m", 0.0)), mix),
 	}
 
 
@@ -4522,49 +4613,28 @@ func _surface_clock(surface) -> float:
 	return float(Time.get_ticks_msec()) / 1000.0
 
 
-func _draw_table_button(surface, rect: Rect2, label: String, action: String, index: int, accent: Color, enabled: bool = true, selected: bool = false, full_label: bool = false) -> void:
-	var hovered: bool = bool(surface.surface_region_hovered(action, index))
-	var color := accent if enabled else Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.30)
-	surface.draw_rect(rect, Color(color.r, color.g, color.b, 0.22 if selected or hovered else 0.10))
-	surface.draw_rect(rect, color, false, 1)
-	if selected:
-		surface.draw_rect(rect.grow(2), Color(color.r, color.g, color.b, 0.32), false, 2)
-	surface.surface_label_centered_plain(label if full_label else label.left(13), rect.grow(-2), 8 if rect.size.y < 24 else 10, color)
+func _draw_table_button(surface, rect: Rect2, label: String, action: String, index: int, accent: Color, enabled: bool = true, selected: bool = false) -> void:
+	Salon.key(surface, rect, label, accent, enabled, selected, bool(surface.surface_region_hovered(action, index)))
 	if enabled:
 		surface.surface_add_exact_hit(rect, action, index)
 
 
-func _draw_chip_button(surface, center: Vector2, value: int, action: String, index: int, selected: bool = false) -> void:
-	_draw_casino_chip(surface, center, value, 15.0, 1.0, selected)
-	surface.surface_add_hit(Rect2(center - Vector2(18, 18), Vector2(36, 36)), action, index)
-
-
-func _draw_chip_stack(surface, pos: Vector2, stack_value: Variant, scale: float = 1.0) -> void:
-	var stacks := _dictionary_array(stack_value)
-	var y := 0.0
-	for stack in stacks:
-		var count := clampi(int(stack.get("count", 1)), 1, 8)
-		for i in range(count):
-			_draw_casino_chip(surface, pos + Vector2(0, y - float(i) * 3.0 * scale), int(stack.get("value", 1)), 12.0 * scale, 0.94, false)
-		y -= float(count + 1) * 3.0 * scale
-
-
-func _draw_casino_chip(surface, center: Vector2, value: int, radius: float, alpha: float = 1.0, selected: bool = false) -> void:
-	var color := _chip_color(value)
-	surface.draw_circle(center, radius + (2.0 if selected else 0.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.58 if selected else 0.20))
-	surface.draw_circle(center, radius, Color(color.r, color.g, color.b, alpha))
-	surface.draw_circle(center, radius * 0.55, Color("#f8f4dc"))
-	surface.surface_label_centered_plain("%d" % value, Rect2(center - Vector2(radius, 5), Vector2(radius * 2.0, 10)), 7, C_DARK)
-
-
 func _chip_color(value: int) -> Color:
+	if value >= 500:
+		return Color("#b578e4")
+	if value >= 250:
+		return Color("#e38031")
+	if value >= 100:
+		return Color("#46506a")
+	if value >= 50:
+		return Color("#4787ed")
 	if value >= 25:
-		return C_PINK
+		return Salon.RED
 	if value >= 10:
-		return C_YELLOW
+		return Color("#b98831")
 	if value >= 5:
-		return C_CYAN
-	return C_TEAL
+		return Color("#08999b")
+	return Color("#219364")
 
 
 func _chip_color_name(name: String) -> Color:
@@ -4581,60 +4651,6 @@ func _chip_color_name(name: String) -> Color:
 			return C_CYAN
 		_:
 			return C_CYAN
-
-
-func _draw_table_character(surface, style: Dictionary, foot: Vector2, scale_value: float) -> void:
-	var accent: Color = style.get("accent", C_CYAN)
-	var hair: Color = style.get("hair", Color("#171022")) if typeof(style.get("hair", Color("#171022"))) == TYPE_COLOR else Color("#171022")
-	var jacket: Color = style.get("jacket", Color("#1d2030")) if typeof(style.get("jacket", Color("#1d2030"))) == TYPE_COLOR else Color("#1d2030")
-	var pose := str(style.get("pose", "idle"))
-	var eye_offset := float(style.get("eye_offset", 0.0))
-	var body := Rect2(foot + Vector2(-15, -38) * scale_value, Vector2(30, 34) * scale_value)
-	var head := Rect2(foot + Vector2(-11, -60) * scale_value, Vector2(22, 22) * scale_value)
-	var left_hand := foot + Vector2(-30, -22) * scale_value
-	var right_hand := foot + Vector2(30, -22) * scale_value
-	if pose == "snitch":
-		right_hand = foot + Vector2(24, -50) * scale_value
-	elif pose == "covered":
-		left_hand = foot + Vector2(-16, -26) * scale_value
-	surface.draw_rect(Rect2(foot.x - 24.0 * scale_value, foot.y - 4.0 * scale_value, 48.0 * scale_value, 4.0 * scale_value), Color(0, 0, 0, 0.32))
-	surface.draw_line(foot + Vector2(-15, -31) * scale_value, left_hand, Color("#05060a"), maxf(2.0, 5.0 * scale_value))
-	surface.draw_line(foot + Vector2(15, -31) * scale_value, right_hand, Color("#05060a"), maxf(2.0, 5.0 * scale_value))
-	surface.draw_line(foot + Vector2(-15, -31) * scale_value, left_hand, Color(accent.r, accent.g, accent.b, 0.42), maxf(1.0, 2.0 * scale_value))
-	surface.draw_line(foot + Vector2(15, -31) * scale_value, right_hand, Color(accent.r, accent.g, accent.b, 0.42), maxf(1.0, 2.0 * scale_value))
-	surface.draw_rect(Rect2(left_hand + Vector2(-3, -2) * scale_value, Vector2(6, 6) * scale_value), Color("#c49371"))
-	surface.draw_rect(Rect2(right_hand + Vector2(-3, -2) * scale_value, Vector2(6, 6) * scale_value), Color("#c49371"))
-	surface.draw_rect(body, Color("#05060a"))
-	surface.draw_rect(Rect2(body.position + Vector2(3, 4) * scale_value, body.size - Vector2(6, 8) * scale_value), jacket)
-	surface.draw_rect(body, Color(accent.r, accent.g, accent.b, 0.34), false, 1)
-	surface.draw_rect(head, Color("#c49371"))
-	surface.draw_rect(Rect2(head.position, Vector2(head.size.x, 7 * scale_value)), hair)
-	if bool(style.get("blink", false)):
-		surface.draw_rect(Rect2(head.position + Vector2(4 + eye_offset, 10) * scale_value, Vector2(5, 1) * scale_value), C_DARK)
-		surface.draw_rect(Rect2(head.position + Vector2(13 + eye_offset, 10) * scale_value, Vector2(5, 1) * scale_value), C_DARK)
-	else:
-		surface.draw_rect(Rect2(head.position + Vector2(4 + eye_offset, 9) * scale_value, Vector2(4, 3) * scale_value), C_DARK)
-		surface.draw_rect(Rect2(head.position + Vector2(14 + eye_offset, 9) * scale_value, Vector2(4, 3) * scale_value), C_DARK)
-	if str(style.get("silhouette", "")) == "cap":
-		surface.draw_rect(Rect2(head.position + Vector2(-3, -3) * scale_value, Vector2(head.size.x + 8 * scale_value, 5 * scale_value)), hair)
-	elif str(style.get("silhouette", "")) == "glasses":
-		surface.draw_rect(Rect2(head.position + Vector2(4, 11) * scale_value, Vector2(6, 4) * scale_value), C_DARK, false, 1)
-		surface.draw_rect(Rect2(head.position + Vector2(14, 11) * scale_value, Vector2(6, 4) * scale_value), C_DARK, false, 1)
-	elif str(style.get("silhouette", "")) == "rings":
-		surface.draw_rect(Rect2(right_hand + Vector2(-3, 3) * scale_value, Vector2(6, 3) * scale_value), C_YELLOW)
-	surface.surface_label_centered(str(style.get("name", "")).left(8), Rect2(foot + Vector2(-34, 2), Vector2(68, 12)), 8, accent)
-
-
-func _patron_seat_position(index: int) -> Vector2:
-	match index:
-		0:
-			return Vector2(832, 112)
-		1:
-			return Vector2(832, 210)
-		2:
-			return Vector2(832, 308)
-		_:
-			return Vector2(832, 308)
 
 
 func _patron_hair_color(patron: Dictionary) -> Color:
@@ -4664,11 +4680,6 @@ func _physics_summary(table: Dictionary) -> String:
 	return "scatter %.0f deg, tilt %.1f" % [float(profile.get("diamond_scatter_degrees", 24.0)), float(profile.get("tilt_degrees", 0.0))]
 
 
-func _physics_summary_for_surface(surface_state: Dictionary) -> String:
-	var profile := _dict_ref(surface_state.get("physics_profile", {}))
-	return "wheel %s | scatter %.0f" % [str(surface_state.get("variant", "00")).replace("_", " "), float(profile.get("diamond_scatter_degrees", 24.0))]
-
-
 func _rect_to_dict(rect: Rect2) -> Dictionary:
 	return {"x": rect.position.x, "y": rect.position.y, "w": rect.size.x, "h": rect.size.y}
 
@@ -4689,12 +4700,6 @@ func _vector_from_dict(value: Variant, fallback: Vector2 = Vector2.ZERO) -> Vect
 		return fallback
 	var data: Dictionary = value
 	return Vector2(float(data.get("x", fallback.x)), float(data.get("y", fallback.y)))
-
-
-func _array(value: Variant) -> Array:
-	if typeof(value) != TYPE_ARRAY:
-		return []
-	return (value as Array).duplicate(true)
 
 
 func _array_ref(value: Variant) -> Array:

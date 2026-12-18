@@ -3,6 +3,7 @@ extends Node
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
+const AudioDeliveryScript := preload("res://scripts/ui/audio_delivery.gd")
 const WebAudioBridgeScript := preload("res://scripts/ui/web_audio_bridge.gd")
 const SurfaceSfxManifestScript := preload("res://scripts/core/surface_sfx_manifest.gd")
 
@@ -16,7 +17,7 @@ static var _last_money_feedback_msec := -1000
 static var _last_existing_money_cue_msec := -1000
 const SAMPLE_RATE := 22050
 const TELEPHONE_SAMPLE_RATE := 4000
-const WEB_DELIVERY_ROOT := "res://assets/audio/sfx_web"
+const RouletteAudio := preload("res://scripts/games/roulette/table_audio.gd")
 const CRAPS_FELT_STREAMS := {
 	"craps_felt_release": preload("res://assets/audio/craps/release.wav"),
 	"craps_felt_rail": preload("res://assets/audio/craps/rail.wav"),
@@ -27,8 +28,7 @@ const CRAPS_FELT_STREAMS := {
 	"craps_felt_payout": preload("res://assets/audio/craps/payout.wav"),
 	"craps_felt_switch": preload("res://assets/audio/craps/switch.wav"),
 }
-const NATIVE_DELIVERY_ROOT := "res://assets/audio/sfx_native"
-const PCM_BYTES_PER_FRAME := 2
+const PCM_BYTES_PER_FRAME := AudioDeliveryScript.PCM_BYTES_PER_FRAME
 const SLOT_CLASSIC_REEL_STOP_TIMES := [1.05, 1.55, 2.15]
 const SLOT_POST_REEL_BONUS_DELAY := 0.40
 const SLOT_BONUS_STEP_TIME := 0.72
@@ -62,6 +62,8 @@ const ROULETTE_PREWARM_EVENTS := [
 	"roulette_chip_lift",
 	"roulette_chip_stack",
 	"roulette_chip_sweep",
+	"roulette_felt_sweep",
+	"roulette_ball_roll",
 	"roulette_rotor_launch",
 	"roulette_ball_loop",
 	"roulette_ball_rim_tick",
@@ -124,7 +126,7 @@ const WEB_DELIVERY_EVENT_IDS := [
 	"pull_tab_click", "pull_tab_thump", "paper_peek", "paper_peel",
 	"blackjack_card", "blackjack_chip", "blackjack_felt", "blackjack_payout", "blackjack_bust", "blackjack_peek", "blackjack_count", "blackjack_distraction",
 	"video_poker_button", "video_poker_deal", "video_poker_hold", "video_poker_draw", "video_poker_cheat", "video_poker_cheat_beat", "video_poker_double", "video_poker_win",
-	"roulette_chip_select", "roulette_chip_place", "roulette_chip_lift", "roulette_chip_stack", "roulette_chip_sweep", "roulette_rotor_launch",
+	"roulette_chip_select", "roulette_chip_place", "roulette_chip_lift", "roulette_chip_stack", "roulette_chip_sweep", "roulette_felt_sweep", "roulette_rotor_launch",
 	"roulette_ball_loop", "roulette_ball_rim_tick", "roulette_ball_roll", "roulette_ball_drop", "roulette_ball_scatter", "roulette_ball_bounce", "roulette_ball_pocket", "roulette_dolly_tap", "roulette_payout",
 	"coin_pusher_motor", "coin_pusher_coin_metal", "coin_pusher_coin_stack", "coin_pusher_slide", "coin_pusher_fall", "coin_pusher_topple", "coin_pusher_ledge_tip", "coin_pusher_tray", "coin_pusher_gutter", "coin_pusher_shake", "coin_pusher_tell_rock", "coin_pusher_chirp", "coin_pusher_alarm",
 ]
@@ -144,8 +146,6 @@ const NATIVE_SLOT_DELIVERY_EVENTS := {
 	"lose": true,
 	"coin_pusher_coin_metal": true, "coin_pusher_tray": true, "coin_pusher_chirp": true,
 }
-const ROULETTE_RIM_TIMES := [0.42, 0.82, 1.26, 1.78, 2.34, 2.94, 3.32]
-const ROULETTE_SCATTER_TIMES := [3.66, 3.86, 4.08, 4.32]
 const MUSIC_DIRECTOR_CUES := {
 	"ticket_win": true,
 	"bonus_music_buffalo": true,
@@ -218,8 +218,9 @@ var _feature_scene_audio_id: String = ""
 var _feature_music_id: String = ""
 var _blackjack_deal_id: String = ""
 var _blackjack_payout_id: String = ""
-var _roulette_spin_id: String = ""
-var _roulette_payout_id: String = ""
+var _blackjack_lift := -1
+var _blackjack_turn := -1
+var _roulette_audio := RouletteAudio.new()
 var _baccarat_deal_id: String = ""
 var _baccarat_payout_id: String = ""
 var _coin_pusher_action_id: String = ""
@@ -545,13 +546,17 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 				[["dice_shake", 0.0], ["dice_offer", 0.12], ["dice_roll", 0.24], ["table_contact", 0.46], ["dice_settle", 0.68], ["public_call", 0.78]]
 			)
 		"bar_dice_table_state":
+			var dice_events := [["cup_shake", 0.0], ["cup_lift", 0.09], ["cup_slam", 0.30], ["dice_reveal", 0.49]]
+			if surface_state.get("phase") == "settled":
+				dice_events = [["cup_shake", 0.0], ["cup_lift", 0.14], ["cup_slam", 0.47], ["dice_reveal", 0.73]]
+				dice_events.append(["payout" if surface_state.get("outcome") == "win" else "cash_bar", 0.82])
 			_sync_manifest_timed_events(
 				"bar_dice_table",
 				_timing_active_id(timing, "tumble_channel"),
 				_timing_elapsed(timing, "tumble_channel"),
 				_timing_active(timing, "tumble_channel"),
 				surface_state,
-				[["cup_shake", 0.0], ["cup_slam", 0.18], ["cup_lift", 0.48], ["dice_reveal", 0.70]]
+				dice_events
 			)
 		"coin_pusher_state":
 			sync_coin_pusher_state(
@@ -1046,13 +1051,16 @@ func play_roulette_event(action: String = "") -> void:
 		"roulette_undo", "surface_stake_down":
 			_play("roulette_chip_lift", -5.2, 0.96)
 		"roulette_clear":
-			_play("roulette_chip_sweep", -4.0, 0.94)
+			_play("roulette_felt_sweep", -4.0, 0.94)
 		"roulette_rebet", "roulette_double", "roulette_max_bet", "surface_stake_max":
 			_play("roulette_chip_stack", -3.8, 1.0)
 		"roulette_spin":
 			_play("roulette_dolly_tap", -4.8, 1.02)
 		"roulette_read_wheel":
 			_play("roulette_dolly_tap", -5.2, 0.92)
+		"roulette_nudge":
+			_play("roulette_dolly_tap", -3.0, 0.74)
+			_play("roulette_ball_bounce", -5.5, 1.12)
 		"roulette_payout":
 			_play("roulette_payout", -3.0, 0.96)
 		_:
@@ -1077,18 +1085,22 @@ func play_baccarat_event(action: String = "") -> void:
 			_play("button", -6.0, 1.0)
 
 
-func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
+func _prepare_dispense_audio(active_id: String, animation_active: bool) -> bool:
 	if not audio_enabled or _running_headless():
-		return
+		return false
 	if active_id.is_empty():
 		_animation_id = ""
 		_played_markers.clear()
-		return
+		return false
 	_ensure_players()
 	if active_id != _animation_id:
 		_animation_id = active_id
 		_played_markers.clear()
-	if not animation_active:
+	return animation_active
+
+
+func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
+	if not _prepare_dispense_audio(active_id, animation_active):
 		return
 	var events := JsonCoerceScript._dictionary_array(surface_state.get("pull_tab_dispense_events", []))
 	for event_value in events:
@@ -1099,17 +1111,7 @@ func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float, animation
 
 
 func sync_scratch_dispense(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
-	if not audio_enabled or _running_headless():
-		return
-	if active_id.is_empty():
-		_animation_id = ""
-		_played_markers.clear()
-		return
-	_ensure_players()
-	if active_id != _animation_id:
-		_animation_id = active_id
-		_played_markers.clear()
-	if not animation_active:
+	if not _prepare_dispense_audio(active_id, animation_active):
 		return
 	var events := JsonCoerceScript._dictionary_array(surface_state.get("scratch_dispense_events", []))
 	for index in range(events.size()):
@@ -1132,90 +1134,90 @@ func sync_blackjack_state(surface_state: Dictionary, deal_elapsed: float, deal_a
 	if not audio_enabled or _running_headless():
 		return
 	_ensure_players()
+	# Only public motions make sound. Do not inspect cards, even for pitch.
+	var peek: Dictionary = surface_state.get("peek", {})
+	var lift := int(peek.get("started", -1))
+	var turn := int(peek.get("turned", -1))
+	if lift != _blackjack_lift and lift >= 0:
+		_play("paper_peel", -10, 0.85, "blackjack_table", 6)
+	if turn != _blackjack_turn and turn >= 0:
+		_play("blackjack_peek", -5, 1.04, "blackjack_table", 6)
+	elif lift < 0 and _blackjack_lift >= 0:
+		_play("blackjack_felt", -9, 1.18, "blackjack_table", 6)
+	_blackjack_lift = lift
+	_blackjack_turn = turn
 	if deal_active_id.is_empty() or not deal_animation_active:
 		_blackjack_deal_id = ""
 	else:
 		if deal_active_id != _blackjack_deal_id:
 			_blackjack_deal_id = deal_active_id
 			_clear_markers_with_prefix("blackjack_deal_")
-		var events := JsonCoerceScript._dictionary_array(surface_state.get("deal_animation_events", []))
+		var events: Array = surface_state.get("deal_animation_events", [])
 		for i in range(events.size()):
 			var event: Dictionary = events[i]
-			var delay := float(maxi(0, int(event.get("delay_msec", 0)))) / 1000.0
-			var target := str(event.get("target", ""))
-			var pitch := 0.94 + float(i % 5) * 0.035
-			if target == "dealer":
-				pitch -= 0.04
-			elif target == "patron":
-				pitch += 0.04
-			_trigger("blackjack_deal_%s_%d" % [deal_active_id, i], deal_elapsed >= delay, "blackjack_card", -4.2, pitch)
-	if payout_active_id.is_empty() or not payout_animation_active:
+			var age := deal_elapsed - float(event.get("delay_msec", 0)) * 0.001
+			var duration := float(event.get("duration_msec", 520)) * 0.001
+			var zone := str(event.get("zone", "player"))
+			var flip := str(event.get("label", "")) == "hole reveal"
+			var pitch := 0.92 + float(i % 5) * 0.035
+			var level := -11.0 if zone == "patron" else -6.0
+			if zone == "dealer":
+				pitch -= 0.06
+			var marker := "blackjack_deal_%d" % i
+			_blackjack_contact(marker, age, "paper_peel" if flip else "blackjack_card", level, pitch)
+			if flip:
+				_blackjack_contact(marker + "_turn", age - duration * 0.47, "blackjack_peek", -7, 0.9)
+			_blackjack_contact(marker + "_land", age - duration * 0.87, "blackjack_felt", level - 1.5, pitch + 0.06)
+	if payout_active_id.is_empty() or not payout_animation_active or deal_animation_active:
 		_blackjack_payout_id = ""
 		return
 	if payout_active_id != _blackjack_payout_id:
 		_blackjack_payout_id = payout_active_id
 		_clear_markers_with_prefix("blackjack_payout_")
-	var result: Dictionary = surface_state.get("last_result", {}) if typeof(surface_state.get("last_result", {})) == TYPE_DICTIONARY else {}
-	var delta := int(result.get("bankroll_delta", 0))
+	var result: Dictionary = surface_state.get("last_result", {})
+	var delta := int(result.get("round_net_delta", result.get("bankroll_delta", 0)))
 	var caught := bool(result.get("caught", false)) or int(result.get("suspicion_delta", 0)) >= 40
-	var event_id := "blackjack_felt"
-	if caught or delta < 0:
-		event_id = "blackjack_bust"
-	elif delta > 0:
-		event_id = "blackjack_payout"
-	_trigger("blackjack_payout_%s" % payout_active_id, payout_elapsed >= 0.08, event_id, -3.2 if delta > 0 else -5.2, 1.0)
+	var cue := "blackjack_bust" if caught or delta < 0 else "blackjack_payout" if delta > 0 else "blackjack_felt"
+	_blackjack_contact("blackjack_payout_result", payout_elapsed - 0.08, cue, -4.5, 1.0)
+	_blackjack_contact("blackjack_payout_slide", payout_elapsed - 0.32, "roulette_felt_sweep", -10, 1.14)
+	_blackjack_contact("blackjack_payout_contact", payout_elapsed - 0.52, "roulette_chip_place", -6, 0.94)
+	_blackjack_contact("blackjack_payout_stack", payout_elapsed - 0.77, "blackjack_chip", -7, 1.08 if delta > 0 else 0.9)
+
+
+func _blackjack_contact(marker: String, age: float, event: String, level: float, pitch: float) -> void:
+	# Suppress missed transients on resume instead of playing the entire deal at once.
+	if age >= 0.0 and age < 0.16 and not _played_markers.has(marker):
+		_played_markers[marker] = true
+		_play(event, level, pitch, "blackjack_table", 6)
 
 
 func sync_roulette_state(surface_state: Dictionary, spin_elapsed: float, spin_animation_active: bool, spin_active_id: String, payout_elapsed: float, payout_animation_active: bool, payout_active_id: String) -> void:
 	if not audio_enabled or _running_headless():
 		return
 	_ensure_players()
-	if spin_active_id.is_empty() or not spin_animation_active:
+	var spinning := spin_animation_active and not spin_active_id.is_empty()
+	if _surface_loop_event_id == "roulette_ball_loop" and (not spinning or spin_elapsed >= RouletteAudio.LOOP_END):
 		_stop_reel_loop()
-		_stop_one_shot_loops()
-		_roulette_spin_id = ""
-	else:
-		if spin_active_id != _roulette_spin_id:
-			_roulette_spin_id = spin_active_id
-			_clear_markers_with_prefix("roulette_spin_")
-			_start_reel_loop("roulette_ball_loop", -18.5, 1.0)
-		if spin_elapsed >= 3.42:
-			_stop_reel_loop()
-		_trigger("roulette_spin_start_%s" % spin_active_id, spin_elapsed >= 0.02, "roulette_rotor_launch", -2.4, 0.96)
-		for i in range(ROULETTE_RIM_TIMES.size()):
-			_trigger(
-				"roulette_spin_rim_%s_%d" % [spin_active_id, i],
-				spin_elapsed >= float(ROULETTE_RIM_TIMES[i]),
-				"roulette_ball_rim_tick",
-				-8.8 + float(i) * 0.25,
-				1.18 - float(i) * 0.035
-			)
-		_trigger("roulette_spin_ball_drop_%s" % spin_active_id, spin_elapsed >= 3.36, "roulette_ball_drop", -5.4, 0.98)
-		for i in range(ROULETTE_SCATTER_TIMES.size()):
-			_trigger(
-				"roulette_spin_ball_scatter_%s_%d" % [spin_active_id, i],
-				spin_elapsed >= float(ROULETTE_SCATTER_TIMES[i]),
-				"roulette_ball_scatter",
-				-4.8 + float(i) * 0.35,
-				1.02 - float(i) * 0.045
-			)
-		_trigger("roulette_spin_ball_bounce_%s" % spin_active_id, spin_elapsed >= 4.72, "roulette_ball_bounce", -3.4, 0.94)
-		_trigger("roulette_spin_ball_pocket_%s" % spin_active_id, spin_elapsed >= 5.14, "roulette_ball_pocket", -2.8, 0.98)
-	if payout_active_id.is_empty() or not payout_animation_active:
-		_roulette_payout_id = ""
-		return
-	if payout_active_id != _roulette_payout_id:
-		_roulette_payout_id = payout_active_id
-		_clear_markers_with_prefix("roulette_payout_")
-	var last_result: Dictionary = _dict(surface_state.get("last_result", {}))
-	var delta := int(last_result.get("bankroll_delta", 0))
-	var payout_event := "roulette_chip_sweep"
-	if delta > 0:
-		payout_event = "roulette_payout"
-	_trigger("roulette_payout_collect_%s" % payout_active_id, payout_elapsed >= 0.08, "roulette_chip_sweep", -5.0 if delta > 0 else -4.3, 0.90)
-	if delta > 0:
-		_trigger("roulette_payout_pay_%s" % payout_active_id, payout_elapsed >= 0.22, payout_event, -3.0, 0.96)
-		_trigger("roulette_payout_stack_%s" % payout_active_id, payout_elapsed >= 0.58, "roulette_chip_stack", -4.2, 1.06)
+	if spinning:
+		var nudged := bool(surface_state.get("last_result", {}).get("nudged", false))
+		var cue_id := spin_active_id + "/nudge" if nudged else spin_active_id
+		if nudged and cue_id != _roulette_audio.channel:
+			_roulette_audio.redirect(cue_id, surface_state, spin_elapsed)
+		elif cue_id != _roulette_audio.channel:
+			_roulette_audio.spin(cue_id, surface_state)
+			if spin_elapsed < RouletteAudio.DROP:
+				_start_reel_loop("roulette_ball_loop", -11.5, 1.0)
+		_roulette_audio.advance(spin_elapsed, _play_roulette_cue)
+	elif payout_animation_active and not payout_active_id.is_empty():
+		if payout_active_id != _roulette_audio.channel:
+			_roulette_audio.payout(payout_active_id, _dict(surface_state.get("last_result", {})))
+		_roulette_audio.advance(payout_elapsed, _play_roulette_cue)
+	elif not _roulette_audio.channel.is_empty():
+		_roulette_audio.reset()
+
+
+func _play_roulette_cue(event: String, volume: float, pitch: float) -> void:
+	_play(event, volume, pitch, "roulette_table", 8)
 
 
 func sync_baccarat_state(surface_state: Dictionary, deal_elapsed: float, deal_animation_active: bool, deal_active_id: String, payout_elapsed: float, payout_animation_active: bool, payout_active_id: String) -> void:
@@ -1263,8 +1265,9 @@ func stop_all() -> void:
 	_feature_music_id = ""
 	_blackjack_deal_id = ""
 	_blackjack_payout_id = ""
-	_roulette_spin_id = ""
-	_roulette_payout_id = ""
+	_blackjack_lift = -1
+	_blackjack_turn = -1
+	_roulette_audio.reset()
 	_baccarat_deal_id = ""
 	_baccarat_payout_id = ""
 	_coin_pusher_action_id = ""
@@ -1999,56 +2002,11 @@ func _synthesize_event_pcm(event_id: String, seconds: float, sample_rate: int, f
 
 
 func _native_delivery_event_stream(event_id: String) -> AudioStreamWAV:
-	var path := "%s/%s.bthpcm" % [NATIVE_DELIVERY_ROOT, event_id]
-	if not FileAccess.file_exists(path):
-		return null
-	var bytes := FileAccess.get_file_as_bytes(path)
-	if bytes.size() < 18 or bytes.slice(0, 4).get_string_from_ascii() != "BTHP" or int(bytes[4]) != 1 or int(bytes[5]) != 1:
-		return null
-	var sample_rate := bytes.decode_u32(8)
-	var frames := bytes.decode_u32(12)
-	var pcm := bytes.slice(16)
-	if sample_rate <= 0 or frames <= 0 or pcm.size() != frames * PCM_BYTES_PER_FRAME:
-		return null
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = sample_rate
-	stream.data = pcm
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD if (int(bytes[6]) & 1) != 0 else AudioStreamWAV.LOOP_DISABLED
-	stream.loop_begin = 0
-	stream.loop_end = frames
-	return stream
+	return AudioDeliveryScript.load_native(event_id)
 
 
 func _web_delivery_event_stream(event_id: String) -> AudioStreamWAV:
-	var path := "%s/%s.bthsfx" % [WEB_DELIVERY_ROOT, event_id]
-	if not FileAccess.file_exists(path):
-		return null
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		return null
-	var header := file.get_line().split("|")
-	var remaining_bytes := maxi(0, file.get_length() - file.get_position())
-	var encoded := file.get_buffer(remaining_bytes).get_string_from_ascii().strip_edges()
-	file.close()
-	if header.size() != 3 or header[0] != "BTHA64" or header[1] != "1" or encoded.is_empty():
-		return null
-	var data := Marshalls.base64_to_raw(encoded)
-	if data.size() < 19 or data.slice(0, 4).get_string_from_ascii() != "BTHA" or int(data[4]) != 1:
-		return null
-	var sample_rate := data.decode_u32(8)
-	var frames := data.decode_u32(12)
-	if sample_rate <= 0 or frames <= 0:
-		return null
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_IMA_ADPCM
-	stream.mix_rate = sample_rate
-	stream.data = data
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD if header[2] == "1" else AudioStreamWAV.LOOP_DISABLED
-	stream.loop_begin = 0
-	stream.loop_end = frames
-	stream.set_meta(WebAudioBridgeScript.PCM_BASE64_META, encoded)
-	return stream
+	return AudioDeliveryScript.load_web(event_id)
 
 
 func _audio_stream_from_pcm(event_id: String, sample_rate: int, frames: int, data: PackedByteArray) -> AudioStreamWAV:
@@ -2140,19 +2098,7 @@ func _normalized_event_id_uncached(event_id: String) -> String:
 			"jackpot": "jackpot",
 			"loss": "lose",
 		})
-	if family_event.begins_with("pinball_5x3_arcade_"):
-		return _normalized_family_event(family_event, {
-			"spin_start": "lever_digital",
-			"spin_loop": "reel_loop_digital",
-			"reel_stop": "reel_stop_digital",
-			"near_miss": "reel_stop_digital",
-			"returned": "payout_digital",
-			"true_win": "bonus_total_digital",
-			"feature_transition": "bonus_start_digital",
-			"jackpot": "jackpot_digital",
-			"loss": "lose",
-		})
-	if family_event.begins_with("video_pinball_table_"):
+	if family_event.begins_with("pinball_5x3_arcade_") or family_event.begins_with("video_pinball_table_"):
 		return _normalized_family_event(family_event, {
 			"spin_start": "lever_digital",
 			"spin_loop": "reel_loop_digital",
@@ -2233,7 +2179,7 @@ func _normalized_event_id_uncached(event_id: String) -> String:
 			return "coin_pusher_slide"
 		"police_radio", "sightline_tension":
 			return "heat_gain"
-		"button", "button_pinball", "button_buffalo", "button_digital", "lever", "lever_buffalo", "lever_digital", "nudge", "nudge_pinball", "nudge_buffalo", "nudge_digital", "reel_loop", "reel_loop_pinball", "reel_loop_buffalo", "reel_loop_digital", "reel_stop", "reel_stop_pinball", "reel_stop_buffalo", "reel_stop_digital", "gold_coin_tease", "double_gold_coin_tease", "bonus_start", "bonus_start_pinball", "bonus_start_buffalo", "bonus_start_digital", "bumper", "pinball_money_ding", "bonus_step_buffalo", "bonus_step_digital", "jackpot_hit", "jackpot_hit_buffalo", "jackpot_hit_digital", "payout", "payout_digital", "bonus_total", "bonus_total_buffalo", "bonus_total_digital", "jackpot", "jackpot_buffalo", "jackpot_digital", "lose", "pull_tab_click", "pull_tab_thump", "paper_peek", "paper_peel", "blackjack_card", "blackjack_chip", "blackjack_felt", "blackjack_payout", "blackjack_bust", "blackjack_peek", "blackjack_count", "blackjack_distraction", "video_poker_button", "video_poker_deal", "video_poker_hold", "video_poker_draw", "video_poker_cheat", "video_poker_cheat_beat", "video_poker_double", "video_poker_win", "roulette_chip_select", "roulette_chip_place", "roulette_chip_lift", "roulette_chip_stack", "roulette_chip_sweep", "roulette_rotor_launch", "roulette_ball_loop", "roulette_ball_rim_tick", "roulette_ball_roll", "roulette_ball_drop", "roulette_ball_scatter", "roulette_ball_bounce", "roulette_ball_pocket", "roulette_dolly_tap", "roulette_payout", "coin_pusher_motor", "coin_pusher_coin_metal", "coin_pusher_coin_stack", "coin_pusher_slide", "coin_pusher_fall", "coin_pusher_topple", "coin_pusher_ledge_tip", "coin_pusher_tray", "coin_pusher_gutter", "coin_pusher_shake", "coin_pusher_tell_rock", "coin_pusher_chirp", "coin_pusher_alarm":
+		"button", "button_pinball", "button_buffalo", "button_digital", "lever", "lever_buffalo", "lever_digital", "nudge", "nudge_pinball", "nudge_buffalo", "nudge_digital", "reel_loop", "reel_loop_pinball", "reel_loop_buffalo", "reel_loop_digital", "reel_stop", "reel_stop_pinball", "reel_stop_buffalo", "reel_stop_digital", "gold_coin_tease", "double_gold_coin_tease", "bonus_start", "bonus_start_pinball", "bonus_start_buffalo", "bonus_start_digital", "bumper", "pinball_money_ding", "bonus_step_buffalo", "bonus_step_digital", "jackpot_hit", "jackpot_hit_buffalo", "jackpot_hit_digital", "payout", "payout_digital", "bonus_total", "bonus_total_buffalo", "bonus_total_digital", "jackpot", "jackpot_buffalo", "jackpot_digital", "lose", "pull_tab_click", "pull_tab_thump", "paper_peek", "paper_peel", "blackjack_card", "blackjack_chip", "blackjack_felt", "blackjack_payout", "blackjack_bust", "blackjack_peek", "blackjack_count", "blackjack_distraction", "video_poker_button", "video_poker_deal", "video_poker_hold", "video_poker_draw", "video_poker_cheat", "video_poker_cheat_beat", "video_poker_double", "video_poker_win", "roulette_chip_select", "roulette_chip_place", "roulette_chip_lift", "roulette_chip_stack", "roulette_chip_sweep", "roulette_felt_sweep", "roulette_rotor_launch", "roulette_ball_loop", "roulette_ball_rim_tick", "roulette_ball_roll", "roulette_ball_drop", "roulette_ball_scatter", "roulette_ball_bounce", "roulette_ball_pocket", "roulette_dolly_tap", "roulette_payout", "coin_pusher_motor", "coin_pusher_coin_metal", "coin_pusher_coin_stack", "coin_pusher_slide", "coin_pusher_fall", "coin_pusher_topple", "coin_pusher_ledge_tip", "coin_pusher_tray", "coin_pusher_gutter", "coin_pusher_shake", "coin_pusher_tell_rock", "coin_pusher_chirp", "coin_pusher_alarm":
 			return event_id
 		"slot_reel_spin_loop":
 			return "reel_loop"
@@ -2389,7 +2335,7 @@ func _event_seconds(event_id: String) -> float:
 			return 0.20
 		"roulette_chip_stack":
 			return 0.42
-		"roulette_chip_sweep":
+		"roulette_chip_sweep", "roulette_felt_sweep":
 			return 0.48
 		"roulette_rotor_launch":
 			return 0.54
@@ -2577,7 +2523,7 @@ func _event_sample(event_id: String, t: float, frame: int, seconds: float) -> fl
 			return _sample_roulette_chip_lift(t, frame, seconds)
 		"roulette_chip_stack":
 			return _sample_roulette_chip_stack(t, frame, seconds)
-		"roulette_chip_sweep":
+		"roulette_chip_sweep", "roulette_felt_sweep":
 			return _sample_roulette_chip_sweep(t, frame, seconds)
 		"roulette_rotor_launch":
 			return _sample_roulette_rotor_launch(t, frame, seconds)
