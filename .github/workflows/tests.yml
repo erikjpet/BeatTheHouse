@@ -1,57 +1,25 @@
-name: Playtest scenario telemetry
+name: Underground recovery probes
 on:
   push:
     branches: [codex/playtest-070-probes]
 permissions:
   contents: read
 jobs:
-  telemetry:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Play the source telemetry scenarios without a desktop
-        shell: bash
-        run: |
-          set -euo pipefail
-          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$BTH_QA_RUN_DIR"
-          archive=Godot_v4.6-stable_linux.x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.6-stable/$archive.zip" -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          godot="$RUNNER_TEMP/$archive"
-
-          "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
-          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          log="$RUNNER_TEMP/profile.log"
-          code=0
-          timeout 19m "$godot" --headless --path . --resolution 1280x720 --max-fps 60 -- --bth_perf=1 --bth_perf_plan=l02 --bth_perf_memory_seconds=180 --bth_perf_auto_quit=1 "--bth_perf_report=$RUNNER_TEMP/profile.json" > "$log" 2>&1 || code=$?
-          grep -E 'BTH_PERF_SCENARIO|ERROR:|WARNING:|SCRIPT ERROR|leaked' "$log" | cut -c1-300 | tail -n 55 || true
-          if [[ -s "$RUNNER_TEMP/profile.json" ]]; then
-            jq -c '.scenarios[] | {name,frame_time_ms,process_time_ms,counts:.frame_count,surface:.tags.surface,mode:.tags.mode}' "$RUNNER_TEMP/profile.json"
-          else
-            tail -n 6 "$log" | cut -c1-1750
-            exit 1
-          fi
-          if grep -E 'SCRIPT ERROR|^ERROR:' "$log" | cut -c1-320; then exit 1; fi
-          exit "$code"
-  windows:
+  hands:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        seed: [EB20EC6683712274, MOON-TALLY-169, PLAYTEST-GOLD-01]
-    name: Windows headless Gold ${{ matrix.seed }}
+        seed: [CORE-MONEY, UNDERGROUND-DRUNK-36, DRUNK-DEAL-03, DRUNK-TABLE-07]
+    name: ${{ matrix.seed }}
     env:
-      SEED: ${{ matrix.seed }}
+      HAND_SEED: ${{ matrix.seed }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Verify the Windows build of Godot without a display
+      - name: Exercise Deal and Stand through 36 hands with full Drunk
         run: |
           $ErrorActionPreference='Stop'
           ./tools/install_godot.ps1
@@ -62,11 +30,70 @@ jobs:
           $log="$env:RUNNER_TEMP/trial.log"
           & $godot --headless --path . --import *> "$env:RUNNER_TEMP/import.log"
           if ($LASTEXITCODE -or (Select-String -Path "$env:RUNNER_TEMP/import.log" -Pattern "SCRIPT ERROR|^ERROR:")) {throw 'Import failed'}
-          $arguments=@('--headless','--path','.','--audio-driver','Dummy','--fixed-fps','60','--script','res://tests/ending_solvers/gold_card_solver/gold_card_solver.gd','--',"--expected-user-data=$env:APPDATA/Godot/app_userdata/Beat the House","--seed=$env:SEED",'--policy=risk_aware','--route=target_stakes')
-          & $godot @arguments 2>&1 | Tee-Object -FilePath $log | ForEach-Object { if ("$_" -match '^BTH_SOLVER_RESULT|Stalled command|ERROR:|Godot Engine') { "$_".Substring(0,[Math]::Min("$_".Length,480)) } }
-          $code=$LASTEXITCODE
-          Get-Content $log | Select-Object -First 10 | ForEach-Object {$_.Substring(0,[Math]::Min($_.Length,350))}
-          Get-Content $log -Tail 6 | ForEach-Object {$_.Substring(0,[Math]::Min($_.Length,1450))}
-          $errors=Select-String -Path $log -Pattern 'ERROR:|SCRIPT ERROR|Invalid access|Nonexistent function|leaked|BTH_SOLVER_OVERLAY|Stalled command|access violation'
-          $errors | Select-Object -First 12
-          if ($code -or $errors -or !(Select-String -Path $log -Pattern '^BTH_SOLVER_RESULT .*"reason":"terminal"')) {throw "Gold stopped with code $code"}
+          @'
+          from pathlib import Path
+          f=Path('tests/test_money_roundtrip.gd')
+          s=f.read_text()
+          s=s.replace('for _step in range(8):', 'for _step in range(48):')
+          import os
+          s=s.replace('CORE-MONEY', os.environ['HAND_SEED']).replace('return library.environment_archetype(venue)','return library.environment_archetype("small_underground_casino")')
+          a=s.index('\t_check_cage_chip_purchase()')
+          b=s.index('\tapp.queue_free()',a)
+          s=s[:a]+'''\tapp.test_game = "blackjack"
+          \tvar opened := app.start_game_test_session("blackjack")
+          \tif not opened.get("ok", false):
+          \t\tpush_error("Could not enter Underground " + str(opened))
+          \t\tquit(1)
+          \t\treturn
+          \tapp.game_surface_canvas.set_process(false)
+          \tapp.run_state.bankroll = 5000
+          \tapp.run_state.grand_casino_chips = 0
+          \tawait _tick()
+          \tprint("ROOM ",app.run_state.current_environment.get("archetype_id"))
+          \tfor hand in range(36):
+          \t\tapp.run_state.drunk_level = RunState.ALCOHOL_MAX
+          \t\tvar before := _account()
+          \t\tfor tick in range(15):
+          \t\t\tif app.game_surface_canvas.state.get("can_deal",false) and not app.game_surface_canvas.surface_action_is_blocked("blackjack_deal"):
+          \t\t\t\tbreak
+          \t\t\tawait _tick()
+          \t\t\tapp._advance_game_surface_automation()
+          \t\tvar t := Time.get_ticks_msec()
+          \t\tawait _click("blackjack_deal")
+          \t\tvar dealt := Time.get_ticks_msec()
+          \t\tfor _step in range(65):
+          \t\t\tawait _tick()
+          \t\t\tapp._advance_game_surface_automation()
+          \t\t\tvar view: Dictionary = app.game_surface_canvas.state
+          \t\t\tif not _incomplete() and _account().entries >= before.entries+2:
+          \t\t\t\tbreak
+          \t\t\tvar talking := app.current_talk_dock_snapshot()
+          \t\t\tvar dialogue := app.current_event_choice_popup_snapshot()
+          \t\t\tif _step in [5,64]:
+          \t\t\t\tprint("OPTIONS ",hand+1, " ",view.get("phase")," actions ", _legal_ids(), " ",_message().left(260), " ", str(talking).left(450)," ",str(dialogue).left(320)," ",str(app.current_overlay_state_snapshot(true)).left(700))
+          \t\t\tif talking.get("visible", false) and not talking.get("choice_ids", []).is_empty():
+          \t\t\t\tapp._on_talk_dock_choice_requested(talking.event_id, talking.choice_ids[0])
+          \t\t\telif dialogue.get("visible", false) and not dialogue.get("choice_ids", []).is_empty():
+          \t\t\t\tapp.select_event_choice(dialogue.event_id, dialogue.choice_ids[0])
+          \t\t\telif view.get("can_stand", false) and not app.game_surface_canvas.surface_action_is_blocked("blackjack_stand"):
+          \t\t\t\tawait _click("blackjack_stand")
+          \t\t\telif view.get("can_deal", false) and _account().entries == before.entries and not app.game_surface_canvas.surface_action_is_blocked("blackjack_deal"):
+          \t\t\t\tawait _click("blackjack_deal")
+          \t\tvar finished := not _incomplete() and _account().entries >= before.entries+2
+          \t\tvar ended := Time.get_ticks_msec()
+          \t\tprint("HAND ",hand+1," ",before.entries," ",_account().entries," deal/finish ms ",dealt-t," ",ended-dealt," ",_message().left(100))
+          \t\tif not finished or _incomplete() or _account().entries <= before.entries:
+          \t\t\t_fail("blackjack", "hand did not settle")
+          \t\t\tbreak
+          \t\tfor n in range(5):
+          \t\t\tawait _tick()
+          \tawait process_frame
+          \tapp.pending_autosave = false
+          \tapp.save_service.wait_for_async_save()
+          '''+s[b:].replace('app.queue_free()','app.queue_free()\n\tawait process_frame\n\tawait process_frame')
+          Path('tests/drunk.gd').write_text(s)
+          '@ | python -B -
+
+          if ($LASTEXITCODE) {throw 'Probe setup failed'}
+          & $godot --headless --path . --script res://tests/drunk.gd 2>&1 | Tee-Object -FilePath $log
+          if ($LASTEXITCODE -or (Select-String -Path $log -Pattern "SCRIPT ERROR|^ERROR:|leaked") -or !(Select-String -Path $log -Pattern '^HAND 36 ')) {throw 'Inspect timeline'}
