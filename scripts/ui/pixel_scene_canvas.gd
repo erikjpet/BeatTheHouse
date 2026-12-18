@@ -6,6 +6,9 @@ const RoomActors := preload("res://scripts/ui/pixel_scene/room_actors.gd")
 const GameFixtures := preload("res://scripts/ui/pixel_scene/game_fixtures.gd")
 const TravelAndEventProps := preload("res://scripts/ui/pixel_scene/travel_and_event_props.gd")
 const ObjectInfoCard := preload("res://scripts/ui/pixel_scene/object_info_card.gd")
+const PlacementSlots := preload("res://scripts/ui/pixel_scene/placement_slots.gd")
+const PlacementEditor := preload("res://scripts/ui/pixel_scene/placement_editor.gd")
+const PlacementPanel := preload("res://scripts/ui/pixel_scene/placement_panel.gd")
 
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
@@ -53,7 +56,6 @@ signal developer_slot_placement_shortcut_toggled(enabled: bool)
 const RoomOpportunities := preload("res://scripts/ui/room_opportunities.gd")
 const RoomObjectGuide := preload("res://scripts/ui/room_object_guide.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
-const UIArtScript := preload("res://scripts/ui/ui_art.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
 const IconSpriteRendererScript := preload("res://scripts/ui/icon_sprite_renderer.gd")
 const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.gd")
@@ -65,13 +67,6 @@ const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slo
 const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
 const ScratchTicketRoomPropScript := preload("res://scripts/ui/game_props/scratch_ticket_room_prop.gd")
 const QueenPublicBarriers := preload("res://scripts/ui/scenario_renderers/queen_public_barriers.gd")
-const SLOT_COLLECTION_FIELDS := ["fixed_slots", "event_slots", "scenario_slots", "exit_slots"]
-const SLOT_FAMILIES := ["fixed", "event", "scenario", "exit"]
-const SLOT_FILTER_OPTIONS := ["fixed", "event", "scenario", "exit", "all"]
-const SLOT_DRAW_LAYERS := {"behind": -1, "standard": 0, "front": 1}
-const SLOT_OBJECT_SCALE_MIN := 0.5
-const SLOT_OBJECT_SCALE_MAX := 2.0
-const SLOT_OBJECT_SCALE_STEP := 0.1
 const GRAND_CASINO_FIXED_GAME_VISUAL_SIZES := {
 	"fixed.game_machine_1": Vector2(110.0, 72.0),
 	"fixed.game_machine_2": Vector2(110.0, 72.0),
@@ -82,18 +77,6 @@ const GRAND_CASINO_FIXED_GAME_VISUAL_SIZES := {
 	"fixed.game_table_right": Vector2(72.0, 48.0),
 }
 const SLOT_MACHINE_REGULAR_MODEL_SIZE := Vector2(116.0, 88.0)
-const DEVELOPER_PANEL_MARGIN := 8.0
-const DEVELOPER_PANEL_MIN_WIDTH := 320.0
-const DEVELOPER_PANEL_PREFERRED_WIDTH := 552.0
-const DEVELOPER_PANEL_FIXED_HEIGHT := 404.0
-const DEVELOPER_PANEL_RESTORE_MIN_WIDTH := 156.0
-const DEVELOPER_PANEL_FONT_SIZE := 11
-const DEVELOPER_PANEL_CONTROL_HEIGHT := 30.0
-const DEVELOPER_PANEL_FILTER_MIN_WIDTH := 96.0
-const DEVELOPER_PANEL_INFO_HEIGHT := 58.0
-const DEVELOPER_ROUTE_COLLISION_EDGE_TOLERANCE := 1.01
-const DEVELOPER_PLACEMENT_UNDO_LIMIT := 64
-
 const C_DARK := VisualStyleScript.DARK
 const C_DARK_2 := VisualStyleScript.DARK_2
 const C_DARK_3 := VisualStyleScript.DARK_3
@@ -147,7 +130,6 @@ const DRUNK_TIME_SCALE_MIN := 0.33
 const SCENE_IDLE_ANIMATION_FPS := 60.0
 const WEB_SCENE_IDLE_ANIMATION_FPS := 30.0
 const WEB_GRAND_CASINO_IDLE_ANIMATION_FPS := 15.0
-const DEVELOPER_DRAG_REDRAW_INTERVAL_MSEC := 33
 const ITEM_ICON_TEXTURE_CACHE_LIMIT := 32
 const MAX_CONCURRENT_PERSON_TRANSITS := 8
 const PERSON_TRANSIT_SPEED_PIXELS_PER_SEC := 82.0
@@ -255,108 +237,24 @@ var scenario_palette_overlay := Color.TRANSPARENT
 var scenario_crowd_count := 0
 var scenario_signage := ""
 var developer_placement_mode := false
-var developer_placement_dragging := false
-var developer_drag_redraw_pending := false
-var developer_drag_last_redraw_msec := -100000
-var developer_placement_drag_offset := Vector2.ZERO
-var developer_placement_original_rect := Rect2()
-var developer_placement_pending_rect := Rect2()
-var developer_placement_valid := false
-var developer_placement_surface_id := ""
-var developer_placement_overlap_ids: Array[String] = []
-var developer_placement_surface_map_cache: Dictionary = {}
-var developer_placement_surface_map_cache_valid := false
 var room_surface_slots_by_id_cache: Dictionary = {}
 var room_surface_counters_by_id_cache: Dictionary = {}
 var room_foreground_counters_cache: Array = []
 var room_surface_draw_cache_valid := false
-var developer_placement_panel: PanelContainer
-var developer_placement_panel_shell: VBoxContainer
-var developer_placement_panel_header: HBoxContainer
-var developer_placement_content: MarginContainer
-var developer_placement_stack: VBoxContainer
-var developer_placement_minimize_button: Button
-var developer_placement_restore_button: Button
-var developer_placement_panel_minimized := false
-var developer_placement_label: Label
-var developer_placement_lock_button: Button
-var developer_placement_reset_button: Button
-var developer_placement_export_button: Button
-var developer_placement_promote_button: Button
-var developer_layout_save_button: Button
-var developer_layout_save_next_button: Button
 var developer_slot_placement_mode := false
 var developer_slot_placement_shortcut_enabled := false
-var developer_slot_selected_id := ""
-var developer_slot_dragging := false
-var developer_slot_drag_offset := Vector2.ZERO
-var developer_slot_original_rect := Rect2()
-var developer_slot_pending_rect := Rect2()
-var developer_slot_pending_position := Vector2.ZERO
-var developer_slot_valid := false
-var developer_slot_overlap_ids: Array[String] = []
-var developer_slots_cache: Array = []
-var developer_available_slots_cache: Array = []
-var developer_visible_slots_cache: Array = []
-var developer_slots_by_id_cache: Dictionary = {}
-var developer_slot_rects_by_id_cache: Dictionary = {}
-var developer_slot_positions_by_id_cache: Dictionary = {}
-var developer_slots_cache_valid := false
-var developer_available_slots_cache_valid := false
-var developer_visible_slots_cache_valid := false
-var developer_slot_occupants_by_id_cache: Dictionary = {}
-var developer_required_slot_ids_cache: Dictionary = {}
-var developer_slot_overlay_rows_cache: Array = []
-var developer_slot_overlay_cache_valid := false
-var developer_slot_overlap_summary_cache: Dictionary = {}
-var developer_slot_overlap_summary_cache_valid := false
-var developer_slot_scene_object_baseline: Array = []
-var developer_slot_scene_object_baseline_valid := false
-var developer_slot_filter_row: HBoxContainer
-var developer_slot_filter_buttons: Dictionary = {}
-var developer_slot_family_button_group: ButtonGroup
-var developer_slot_visibility_row: HBoxContainer
-var developer_slot_show_empty_button: CheckBox
-var developer_slot_show_reserves_button: CheckBox
-var developer_slot_edit_shared_button: CheckBox
-var developer_slot_context_label: Label
-var developer_slot_layer_row: HBoxContainer
-var developer_slot_layer_buttons: Dictionary = {}
-var developer_slot_layer_button_group: ButtonGroup
-var developer_slot_scale_decrease_button: Button
-var developer_slot_scale_reset_button: Button
-var developer_slot_scale_increase_button: Button
-var developer_slot_show_empty_capacity := true
-var developer_slot_show_runtime_reserves := true
-var developer_slot_edit_shared_in_scenario := false
-var developer_slot_hovered_id := ""
-var developer_slot_context_change_locking := false
-var developer_placement_panel_layout_queued := false
-var developer_slot_review_context_key := ""
-var developer_slot_reviewed_families: Dictionary = {}
-var developer_placement_undo_context_key := ""
-var developer_placement_undo_stack: Array[Dictionary] = []
 var scene_object_cache_rebuild_count := 0
-var developer_slot_cache_rebuild_count := 0
-var developer_placement_panel_update_count := 0
-var developer_slot_overlay_cache_rebuild_count := 0
-var developer_slot_overlap_audit_count := 0
 var object_label_layout_rebuild_count := 0
 var environment_snapshot_render_generation := 0
-var developer_placement_authority_dirty := false
-var developer_slot_family_filters := {
-	"fixed": true,
-	"event": false,
-	"scenario": false,
-	"exit": false,
-	"all": false,
-}
 
 var _scenery: VenueScenery = VenueScenery.new(self)
 var _actors: RoomActors = RoomActors.new(self)
 var _games: GameFixtures = GameFixtures.new(self)
 var _props: TravelAndEventProps = TravelAndEventProps.new(self)
 var _info: ObjectInfoCard = ObjectInfoCard.new(self)
+var _slot_model: PlacementSlots = PlacementSlots.new(self)
+var _placement: PlacementEditor = PlacementEditor.new(self, _slot_model)
+var _panel: PlacementPanel = PlacementPanel.new(self, _slot_model, _placement)
 
 
 func _ready() -> void:
@@ -369,33 +267,33 @@ func _ready() -> void:
 	clip_contents = true
 	mouse_exited.connect(func(): bar_pointer = BarInteriorArt.NO_POINTER)
 	_ensure_drunk_distortion_overlay()
-	_ensure_developer_placement_panel()
+	_panel.ensure_controls()
 
 
 func set_developer_placement_mode(enabled: bool) -> void:
 	if developer_placement_mode == enabled or (enabled and PersistencePathsScript.distribution_build()):
 		return
 	if enabled and developer_slot_placement_mode:
-		_finish_developer_slot_placement_edit()
+		_placement.finish_slot_placement_edit()
 		developer_slot_placement_mode = false
-		developer_slot_selected_id = ""
-		_restore_developer_slot_scene_objects()
+		_slot_model.slot_selected_id = ""
+		_placement.restore_slot_scene_objects()
 	if not enabled:
-		_finish_developer_placement_edit()
+		_placement.finish_placement_edit()
 	developer_placement_mode = enabled
 	_refresh_room_projection()
 	_sync_room_names_button()
-	_clear_developer_placement_undo_history(
-		_developer_slot_snapshot_context_key(foundation_snapshot) if enabled else ""
+	_placement.clear_placement_undo_history(
+		_placement.slot_snapshot_context_key(foundation_snapshot) if enabled else ""
 	)
-	_ensure_developer_placement_panel()
-	_sync_developer_placement_panel_visibility()
-	_update_developer_placement_panel()
+	_panel.ensure_controls()
+	_panel.sync_visibility()
+	_panel.refresh()
 	_invalidate_camera_target()
 	_update_camera_target_if_needed()
 	queue_redraw()
 	if not enabled:
-		_flush_deferred_developer_placement_authority()
+		_placement.flush_deferred_placement_authority()
 
 
 func set_developer_slot_placement_mode(enabled: bool) -> void:
@@ -405,41 +303,34 @@ func set_developer_slot_placement_mode(enabled: bool) -> void:
 		clear_developer_placement_preview()
 		developer_placement_mode = false
 	if not enabled:
-		_finish_developer_slot_placement_edit()
-		developer_slot_selected_id = ""
+		_placement.finish_slot_placement_edit()
+		_slot_model.slot_selected_id = ""
 	developer_slot_placement_mode = enabled
 	_refresh_room_projection()
 	_sync_room_names_button()
-	_clear_developer_placement_undo_history(
-		_developer_slot_snapshot_context_key(foundation_snapshot) if enabled else ""
+	_placement.clear_placement_undo_history(
+		_placement.slot_snapshot_context_key(foundation_snapshot) if enabled else ""
 	)
-	_invalidate_developer_placement_geometry_caches()
-	if developer_slot_filter_row != null:
-		developer_slot_filter_row.visible = enabled
-	if developer_slot_visibility_row != null:
-		developer_slot_visibility_row.visible = enabled
-	if developer_slot_context_label != null:
-		developer_slot_context_label.visible = enabled
-	if developer_slot_layer_row != null:
-		developer_slot_layer_row.visible = enabled
+	_slot_model.invalidate_geometry()
+	_panel.show_slot_controls(enabled)
 	if enabled:
-		developer_slot_show_empty_capacity = true
-		developer_slot_show_runtime_reserves = true
-		developer_slot_edit_shared_in_scenario = false
-		_capture_developer_slot_scene_object_baseline()
+		_slot_model.slot_show_empty_capacity = true
+		_slot_model.slot_show_runtime_reserves = true
+		_slot_model.slot_edit_shared_in_scenario = false
+		_placement.capture_slot_scene_object_baseline()
 	else:
-		developer_slot_hovered_id = ""
-		_restore_developer_slot_scene_objects()
-	_ensure_developer_placement_panel()
-	_configure_developer_slot_context(enabled)
-	_sync_developer_placement_panel_visibility()
+		_slot_model.slot_hovered_id = ""
+		_placement.restore_slot_scene_objects()
+	_panel.ensure_controls()
+	_placement.configure_slot_context(enabled)
+	_panel.sync_visibility()
 	_apply_authoring_slot_positions_to_scene_objects()
-	_update_developer_placement_panel()
+	_panel.refresh()
 	_invalidate_camera_target()
 	_update_camera_target_if_needed()
 	queue_redraw()
 	if not enabled:
-		_flush_deferred_developer_placement_authority()
+		_placement.flush_deferred_placement_authority()
 
 
 func set_developer_slot_placement_shortcut_enabled(enabled: bool) -> void:
@@ -449,1182 +340,158 @@ func set_developer_slot_placement_shortcut_enabled(enabled: bool) -> void:
 func developer_placement_snapshot() -> Dictionary:
 	return {
 		"enabled": developer_placement_mode,
-		"panel_minimized": developer_placement_panel_minimized,
+		"panel_minimized": _panel.is_minimized,
 		"selected_object_id": selected_object_id,
-		"dragging": developer_placement_dragging,
-		"pending": developer_placement_pending_rect.has_area(),
-		"valid": developer_placement_valid,
-		"surface_id": developer_placement_surface_id,
-		"overlap_ids": developer_placement_overlap_ids.duplicate(),
-		"request": _developer_placement_request(),
-		"undo_count": _developer_placement_undo_count(),
+		"dragging": _placement.placement_dragging,
+		"pending": _placement.placement_pending_rect.has_area(),
+		"valid": _placement.placement_valid,
+		"surface_id": _placement.placement_surface_id,
+		"overlap_ids": _placement.placement_overlap_ids.duplicate(),
+		"request": _placement.placement_request(),
+		"undo_count": _placement.placement_undo_count(),
 	}
 
 
 func developer_slot_placement_snapshot() -> Dictionary:
-	var review_status := _developer_slot_review_status()
-	var selected_slot := _developer_slot(developer_slot_selected_id)
+	var review_status := _placement.slot_review_status()
+	var selected_slot := _slot_model.by_id(_slot_model.slot_selected_id)
 	return {
 		"enabled": developer_slot_placement_mode,
-		"panel_minimized": developer_placement_panel_minimized,
-		"selected_slot_id": developer_slot_selected_id,
-		"selected_object_scale": _developer_slot_object_scale(selected_slot) if not selected_slot.is_empty() else 1.0,
-		"dragging": developer_slot_dragging,
-		"pending": developer_slot_pending_rect.has_area(),
-		"valid": developer_slot_valid,
-		"overlap_ids": developer_slot_overlap_ids.duplicate(),
-		"visible_slot_count": _developer_slots().size(),
-		"total_slot_count": _developer_slots(true).size(),
-		"family_filters": developer_slot_family_filters.duplicate(true),
-		"active_family": _developer_slot_active_family(),
-		"show_empty_capacity": developer_slot_show_empty_capacity,
-		"show_runtime_reserves": developer_slot_show_runtime_reserves,
-		"edit_shared_in_scenario": developer_slot_edit_shared_in_scenario,
-		"hovered_slot_id": developer_slot_hovered_id,
-		"preview_context": _developer_slot_preview_context(),
+		"panel_minimized": _panel.is_minimized,
+		"selected_slot_id": _slot_model.slot_selected_id,
+		"selected_object_scale": _slot_model.slot_object_scale(selected_slot) if not selected_slot.is_empty() else 1.0,
+		"dragging": _placement.slot_dragging,
+		"pending": _slot_model.slot_pending_rect.has_area(),
+		"valid": _placement.slot_valid,
+		"overlap_ids": _placement.slot_overlap_ids.duplicate(),
+		"visible_slot_count": _slot_model.list_slots().size(),
+		"total_slot_count": _slot_model.list_slots(true).size(),
+		"family_filters": _slot_model.slot_family_filters.duplicate(true),
+		"active_family": _slot_model.slot_active_family(),
+		"show_empty_capacity": _slot_model.slot_show_empty_capacity,
+		"show_runtime_reserves": _slot_model.slot_show_runtime_reserves,
+		"edit_shared_in_scenario": _slot_model.slot_edit_shared_in_scenario,
+		"hovered_slot_id": _slot_model.slot_hovered_id,
+		"preview_context": _slot_model.slot_preview_context(),
 		"placement_progress": _copy_dictionary(foundation_snapshot.get("developer_placement_progress", {})),
 		"required_review_families": review_status.get("required", []).duplicate(),
 		"reviewed_families": review_status.get("reviewed", []).duplicate(),
 		"missing_review_families": review_status.get("missing", []).duplicate(),
 		"review_ready": bool(review_status.get("ready", false)),
-		"marker_label_ids": _developer_slot_label_ids(),
-		"overlap_summary": _developer_slot_overlap_summary(),
-		"request": _developer_slot_placement_request(),
-		"undo_count": _developer_placement_undo_count(),
+		"marker_label_ids": _slot_model.slot_label_ids(),
+		"overlap_summary": _slot_model.slot_overlap_summary(),
+		"request": _placement.slot_placement_request(),
+		"undo_count": _placement.placement_undo_count(),
 	}
 
 
 func set_developer_slot_family_visible(family: String, visible: bool) -> void:
 	var normalized_family := family.strip_edges().to_lower()
-	if normalized_family not in SLOT_FILTER_OPTIONS:
+	if normalized_family not in PlacementSlots.SLOT_FILTER_OPTIONS:
 		return
-	if visible and normalized_family != "all" and not _developer_slot_family_available(normalized_family):
+	if visible and normalized_family != "all" and not _slot_model.slot_family_available(normalized_family):
 		return
-	if not visible and bool(developer_slot_family_filters.get(normalized_family, false)):
+	if not visible and bool(_slot_model.slot_family_filters.get(normalized_family, false)):
 		return
 	if visible:
-		_ensure_developer_slot_review_context()
+		_placement.ensure_slot_review_context()
 		if normalized_family == "all":
-			for family_value in SLOT_FAMILIES:
+			for family_value in PlacementSlots.SLOT_FAMILIES:
 				var reviewed_family := str(family_value)
-				if _developer_slot_family_available(reviewed_family):
-					developer_slot_reviewed_families[reviewed_family] = true
+				if _slot_model.slot_family_available(reviewed_family):
+					_placement.slot_reviewed_families[reviewed_family] = true
 		else:
-			developer_slot_reviewed_families[normalized_family] = true
-		for family_value in SLOT_FAMILIES:
+			_placement.slot_reviewed_families[normalized_family] = true
+		for family_value in PlacementSlots.SLOT_FAMILIES:
 			var candidate_family := str(family_value)
-			developer_slot_family_filters[candidate_family] = normalized_family == "all" \
-				and _developer_slot_family_available(candidate_family) \
+			_slot_model.slot_family_filters[candidate_family] = normalized_family == "all" \
+				and _slot_model.slot_family_available(candidate_family) \
 				or candidate_family == normalized_family
-		developer_slot_family_filters["all"] = normalized_family == "all"
-		if _developer_slot_has_active_scenario():
+		_slot_model.slot_family_filters["all"] = normalized_family == "all"
+		if _slot_model.slot_has_active_scenario():
 			set_developer_slot_edit_shared_in_scenario(normalized_family != "scenario")
-	for family_value in SLOT_FILTER_OPTIONS:
-		var candidate_family := str(family_value)
-		var button_value: Variant = developer_slot_filter_buttons.get(candidate_family)
-		if button_value is BaseButton:
-			(button_value as BaseButton).set_pressed_no_signal(bool(developer_slot_family_filters.get(candidate_family, false)))
-	_invalidate_developer_slot_derived_caches()
-	var selected := _developer_slot(developer_slot_selected_id)
-	if not selected.is_empty() and not _developer_slot_visible_in_preview(selected):
-		_finish_developer_slot_placement_edit()
-		developer_slot_selected_id = ""
-	developer_slot_hovered_id = ""
-	_update_developer_placement_panel()
+	_panel.sync_family_buttons()
+	_slot_model.invalidate_derived_caches()
+	var selected := _slot_model.by_id(_slot_model.slot_selected_id)
+	if not selected.is_empty() and not _slot_model.slot_visible_in_preview(selected):
+		_placement.finish_slot_placement_edit()
+		_slot_model.slot_selected_id = ""
+	_slot_model.slot_hovered_id = ""
+	_panel.refresh()
 	queue_redraw()
 
 
 func set_developer_slot_show_empty_capacity(visible: bool) -> void:
-	developer_slot_show_empty_capacity = visible
-	_invalidate_developer_slot_derived_caches()
-	if developer_slot_show_empty_button != null:
-		developer_slot_show_empty_button.set_pressed_no_signal(visible)
-	_prune_hidden_developer_slot_selection()
-	_update_developer_placement_panel()
+	_slot_model.slot_show_empty_capacity = visible
+	_slot_model.invalidate_derived_caches()
+	if _panel.slot_show_empty_button != null:
+		_panel.slot_show_empty_button.set_pressed_no_signal(visible)
+	_placement.prune_hidden_slot_selection()
+	_panel.refresh()
 	queue_redraw()
 
 
 func set_developer_slot_show_runtime_reserves(visible: bool) -> void:
-	developer_slot_show_runtime_reserves = visible
-	_invalidate_developer_slot_derived_caches()
-	if developer_slot_show_reserves_button != null:
-		developer_slot_show_reserves_button.set_pressed_no_signal(visible)
-	_prune_hidden_developer_slot_selection()
-	_update_developer_placement_panel()
+	_slot_model.slot_show_runtime_reserves = visible
+	_slot_model.invalidate_derived_caches()
+	if _panel.slot_show_reserves_button != null:
+		_panel.slot_show_reserves_button.set_pressed_no_signal(visible)
+	_placement.prune_hidden_slot_selection()
+	_panel.refresh()
 	queue_redraw()
 
 
 func set_developer_slot_edit_shared_in_scenario(enabled: bool) -> void:
-	if not _developer_slot_has_active_scenario():
+	if not _slot_model.slot_has_active_scenario():
 		enabled = false
-	if developer_slot_edit_shared_in_scenario == enabled:
+	if _slot_model.slot_edit_shared_in_scenario == enabled:
 		return
-	var selected := _developer_slot(developer_slot_selected_id)
-	if not selected.is_empty() and _developer_slot_scope(selected) == "room_shared":
-		_finish_developer_slot_placement_edit()
-	developer_slot_edit_shared_in_scenario = enabled
-	_invalidate_developer_slot_derived_caches()
-	if developer_slot_edit_shared_button != null:
-		developer_slot_edit_shared_button.set_pressed_no_signal(enabled)
-	_update_developer_placement_panel()
+	var selected := _slot_model.by_id(_slot_model.slot_selected_id)
+	if not selected.is_empty() and _slot_model.slot_scope(selected) == "room_shared":
+		_placement.finish_slot_placement_edit()
+	_slot_model.slot_edit_shared_in_scenario = enabled
+	_slot_model.invalidate_derived_caches()
+	if _panel.slot_edit_shared_button != null:
+		_panel.slot_edit_shared_button.set_pressed_no_signal(enabled)
+	_panel.refresh()
 	queue_redraw()
 
 
-func _configure_developer_slot_context(reset_family: bool) -> void:
-	var exact_scenario := _developer_slot_has_active_scenario()
-	if not exact_scenario and bool(developer_slot_family_filters.get("scenario", false)):
-		reset_family = true
-	if reset_family:
-		developer_slot_show_empty_capacity = true
-		developer_slot_show_runtime_reserves = true
-		developer_slot_edit_shared_in_scenario = false
-	elif not exact_scenario:
-		developer_slot_edit_shared_in_scenario = false
-	if developer_slot_show_empty_button != null:
-		developer_slot_show_empty_button.set_pressed_no_signal(developer_slot_show_empty_capacity)
-	if developer_slot_show_reserves_button != null:
-		developer_slot_show_reserves_button.set_pressed_no_signal(developer_slot_show_runtime_reserves)
-	if developer_slot_edit_shared_button != null:
-		developer_slot_edit_shared_button.visible = developer_slot_placement_mode and exact_scenario
-		developer_slot_edit_shared_button.set_pressed_no_signal(developer_slot_edit_shared_in_scenario)
-	for family_value in SLOT_FILTER_OPTIONS:
-		var family := str(family_value)
-		var button_value: Variant = developer_slot_filter_buttons.get(family)
-		if button_value is BaseButton:
-			var available := family == "all" or _developer_slot_family_available(family)
-			(button_value as BaseButton).visible = available
-			(button_value as BaseButton).disabled = not available
-	if not reset_family:
-		return
-	var preferred_family := "scenario" if exact_scenario else "fixed"
-	for family_value in SLOT_FAMILIES:
-		var family := str(family_value)
-		developer_slot_family_filters[family] = family == preferred_family
-		var button_value: Variant = developer_slot_filter_buttons.get(family)
-		if button_value is BaseButton:
-			(button_value as BaseButton).set_pressed_no_signal(family == preferred_family)
-	developer_slot_family_filters["all"] = false
-	var all_button_value: Variant = developer_slot_filter_buttons.get("all")
-	if all_button_value is BaseButton:
-		(all_button_value as BaseButton).set_pressed_no_signal(false)
-	developer_slot_selected_id = ""
-	developer_slot_hovered_id = ""
-	developer_slot_review_context_key = _developer_slot_snapshot_context_key(foundation_snapshot)
-	developer_slot_reviewed_families.clear()
-	developer_slot_reviewed_families[preferred_family] = true
-	_invalidate_developer_slot_derived_caches()
-
-
-func _ensure_developer_slot_review_context() -> void:
-	var context_key := _developer_slot_snapshot_context_key(foundation_snapshot)
-	if context_key == developer_slot_review_context_key:
-		return
-	developer_slot_review_context_key = context_key
-	developer_slot_reviewed_families.clear()
-
-
-func _developer_slot_required_review_families() -> Array[String]:
-	var required: Array[String] = []
-	if _developer_slot_has_active_scenario():
-		required.append("scenario")
-		return required
-	for family_value in SLOT_FAMILIES:
-		var family := str(family_value)
-		if int(_developer_slot_family_counts(family).get("total", 0)) > 0:
-			required.append(family)
-	return required
-
-
-func _developer_slot_review_status() -> Dictionary:
-	_ensure_developer_slot_review_context()
-	var required := _developer_slot_required_review_families()
-	var reviewed: Array[String] = []
-	var missing: Array[String] = []
-	for family in required:
-		if bool(developer_slot_reviewed_families.get(family, false)):
-			reviewed.append(family)
-		else:
-			missing.append(family)
-	return {
-		"required": required,
-		"reviewed": reviewed,
-		"missing": missing,
-		"ready": missing.is_empty(),
-	}
-
-
-func _developer_slot_has_active_scenario() -> bool:
-	return not EnvironmentPlacementScript.active_scenario_id(foundation_snapshot).is_empty()
-
-
-func _developer_slot_family_available(family: String) -> bool:
-	var normalized_family := family.strip_edges().to_lower()
-	return normalized_family in SLOT_FAMILIES \
-		and (normalized_family != "scenario" or _developer_slot_has_active_scenario())
-
-
-func _developer_slot_scope(slot: Dictionary) -> String:
-	return "scenario_local" if bool(slot.get("scenario_instance", false)) else "room_shared"
-
-
-func _developer_slot_is_editable(slot: Dictionary) -> bool:
-	if slot.is_empty() or not _developer_slot_family_available(_developer_slot_family(slot)):
-		return false
-	if _developer_slot_scope(slot) == "scenario_local":
-		return not slot.is_empty()
-	return not _developer_slot_has_active_scenario() or developer_slot_edit_shared_in_scenario
-
-
-func _developer_slot_hidden_detail_count() -> int:
-	var result := 0
-	for slot_value in _developer_slots(true):
-		if not _developer_slot_visible_by_detail(slot_value as Dictionary):
-			result += 1
-	return result
-
-
-func _prune_hidden_developer_slot_selection() -> void:
-	var selected := _developer_slot(developer_slot_selected_id)
-	if not selected.is_empty() and not _developer_slot_visible_in_preview(selected):
-		_finish_developer_slot_placement_edit()
-		developer_slot_selected_id = ""
-	var hovered := _developer_slot(developer_slot_hovered_id)
-	if not hovered.is_empty() and not _developer_slot_visible_in_preview(hovered):
-		developer_slot_hovered_id = ""
-
-
 func clear_developer_placement_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
-	developer_placement_dragging = false
-	developer_drag_redraw_pending = false
-	developer_placement_original_rect = Rect2()
-	developer_placement_pending_rect = Rect2()
-	developer_placement_valid = false
-	developer_placement_surface_id = ""
-	developer_placement_overlap_ids.clear()
+	_placement.placement_dragging = false
+	_placement.drag_redraw_pending = false
+	_placement.placement_original_rect = Rect2()
+	_placement.placement_pending_rect = Rect2()
+	_placement.placement_valid = false
+	_placement.placement_surface_id = ""
+	_placement.placement_overlap_ids.clear()
 	if refresh_panel:
-		_update_developer_placement_panel()
+		_panel.refresh()
 	if redraw:
 		queue_redraw()
 
 
 func clear_developer_slot_placement_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
-	developer_slot_dragging = false
-	developer_drag_redraw_pending = false
-	developer_slot_drag_offset = Vector2.ZERO
-	developer_slot_original_rect = Rect2()
-	developer_slot_pending_rect = Rect2()
-	developer_slot_pending_position = Vector2.ZERO
-	developer_slot_valid = false
-	developer_slot_overlap_ids.clear()
+	_placement.slot_dragging = false
+	_placement.drag_redraw_pending = false
+	_placement.slot_drag_offset = Vector2.ZERO
+	_placement.slot_original_rect = Rect2()
+	_slot_model.slot_pending_rect = Rect2()
+	_placement.slot_pending_position = Vector2.ZERO
+	_placement.slot_valid = false
+	_placement.slot_overlap_ids.clear()
 	if refresh_panel:
-		_update_developer_placement_panel()
+		_panel.refresh()
 	if redraw:
 		queue_redraw()
 
 
-func _flush_deferred_developer_placement_authority() -> void:
-	if not developer_placement_authority_dirty:
-		return
-	developer_placement_refresh_requested.emit()
-
-
 func acknowledge_developer_placement_authority_refresh() -> void:
-	developer_placement_authority_dirty = false
-
-
-func _invalidate_developer_placement_geometry_caches() -> void:
-	# Replace shared cached maps instead of mutating them.
-	developer_placement_surface_map_cache = {}
-	developer_placement_surface_map_cache_valid = false
-	room_surface_slots_by_id_cache.clear()
-	room_surface_counters_by_id_cache.clear()
-	room_foreground_counters_cache = []
-	room_surface_draw_cache_valid = false
-	developer_slots_cache = []
-	developer_slots_by_id_cache.clear()
-	developer_slot_rects_by_id_cache.clear()
-	developer_slot_positions_by_id_cache.clear()
-	developer_slots_cache_valid = false
-	_invalidate_developer_slot_derived_caches()
-
-
-func _invalidate_developer_slot_derived_caches() -> void:
-	developer_available_slots_cache = []
-	developer_available_slots_cache_valid = false
-	developer_visible_slots_cache = []
-	developer_visible_slots_cache_valid = false
-	developer_slot_overlay_rows_cache = []
-	developer_slot_overlay_cache_valid = false
-	developer_slot_overlap_summary_cache.clear()
-	developer_slot_overlap_summary_cache_valid = false
-
-
-func _ensure_developer_placement_panel() -> void:
-	if developer_placement_panel != null or PersistencePathsScript.distribution_build():
-		return
-	developer_placement_panel = PanelContainer.new()
-	developer_placement_panel.name = "DeveloperPlacementPanel"
-	developer_placement_panel.position = Vector2.ONE * DEVELOPER_PANEL_MARGIN
-	developer_placement_panel.custom_minimum_size = Vector2.ZERO
-	developer_placement_panel.mouse_filter = Control.MOUSE_FILTER_PASS
-	developer_placement_panel.clip_contents = true
-	developer_placement_panel.visible = false
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color("#090b18f2")
-	panel_style.border_color = Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.82)
-	panel_style.set_border_width_all(2)
-	panel_style.set_corner_radius_all(4)
-	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-		panel_style.set_content_margin(side, 8.0)
-	developer_placement_panel.add_theme_stylebox_override("panel", panel_style)
-	add_child(developer_placement_panel)
-
-	developer_placement_restore_button = Button.new()
-	developer_placement_restore_button.name = "RestoreDeveloperPlacementPanel"
-	developer_placement_restore_button.text = "Placement Menu"
-	developer_placement_restore_button.custom_minimum_size = Vector2(DEVELOPER_PANEL_RESTORE_MIN_WIDTH, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_placement_restore_button.tooltip_text = "Restore the placement menu. (F2)"
-	developer_placement_restore_button.visible = false
-	developer_placement_restore_button.pressed.connect(_restore_developer_placement_panel)
-	add_child(developer_placement_restore_button)
-
-	developer_placement_panel_shell = VBoxContainer.new()
-	developer_placement_panel_shell.name = "DeveloperPlacementPanelShell"
-	developer_placement_panel_shell.mouse_filter = Control.MOUSE_FILTER_PASS
-	developer_placement_panel_shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	developer_placement_panel_shell.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	developer_placement_panel_shell.add_theme_constant_override("separation", 4)
-	developer_placement_panel.add_child(developer_placement_panel_shell)
-
-	developer_placement_panel_header = HBoxContainer.new()
-	developer_placement_panel_header.name = "DeveloperPlacementPanelHeader"
-	developer_placement_panel_header.mouse_filter = Control.MOUSE_FILTER_PASS
-	developer_placement_panel_header.custom_minimum_size.y = DEVELOPER_PANEL_CONTROL_HEIGHT
-	developer_placement_panel_header.add_theme_constant_override("separation", 6)
-	developer_placement_panel_shell.add_child(developer_placement_panel_header)
-	var panel_title := Label.new()
-	panel_title.name = "DeveloperPlacementPanelTitle"
-	panel_title.text = "SLOT PLACEMENT (F1)"
-	panel_title.tooltip_text = "Ctrl+Z undoes the latest placement change in this layout."
-	panel_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	panel_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel_title.add_theme_color_override("font_color", C_CYAN)
-	developer_placement_panel_header.add_child(panel_title)
-	developer_placement_minimize_button = Button.new()
-	developer_placement_minimize_button.name = "MinimizeDeveloperPlacementPanel"
-	developer_placement_minimize_button.text = "Hide (F2)"
-	developer_placement_minimize_button.custom_minimum_size = Vector2(112.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_placement_minimize_button.tooltip_text = "Hide this menu so objects underneath it can be selected. (F2 restores it.)"
-	developer_placement_minimize_button.pressed.connect(_minimize_developer_placement_panel)
-	developer_placement_panel_header.add_child(developer_placement_minimize_button)
-
-	developer_placement_content = MarginContainer.new()
-	developer_placement_content.name = "DeveloperPlacementContent"
-	developer_placement_content.mouse_filter = Control.MOUSE_FILTER_PASS
-	developer_placement_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	developer_placement_content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	developer_placement_panel_shell.add_child(developer_placement_content)
-
-	developer_placement_stack = VBoxContainer.new()
-	developer_placement_stack.name = "DeveloperPlacementStack"
-	developer_placement_stack.mouse_filter = Control.MOUSE_FILTER_PASS
-	developer_placement_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	developer_placement_stack.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	developer_placement_stack.add_theme_constant_override("separation", 4)
-	developer_placement_content.add_child(developer_placement_stack)
-	var stack := developer_placement_stack
-
-	developer_slot_filter_row = HBoxContainer.new()
-	developer_slot_filter_row.name = "SlotFamilyFilters"
-	developer_slot_filter_row.custom_minimum_size.y = DEVELOPER_PANEL_CONTROL_HEIGHT
-	developer_slot_filter_row.add_theme_constant_override("separation", 4)
-	developer_slot_filter_row.visible = developer_slot_placement_mode
-	stack.add_child(developer_slot_filter_row)
-	developer_slot_family_button_group = ButtonGroup.new()
-	developer_slot_family_button_group.allow_unpress = false
-	for family_value in SLOT_FILTER_OPTIONS:
-		var family := str(family_value)
-		var button := Button.new()
-		button.name = "%sSlots" % family.capitalize()
-		button.text = "All" if family == "all" else family.capitalize()
-		button.toggle_mode = true
-		button.button_group = developer_slot_family_button_group
-		button.button_pressed = bool(developer_slot_family_filters.get(family, true))
-		button.custom_minimum_size = Vector2(DEVELOPER_PANEL_FILTER_MIN_WIDTH, DEVELOPER_PANEL_CONTROL_HEIGHT)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.size_flags_stretch_ratio = 1.0
-		button.tooltip_text = "Show every available slot family together." if family == "all" else "Show only %s.* authoring slots." % family
-		button.add_theme_color_override("font_color", _developer_slot_family_color(family))
-		button.toggled.connect(_on_developer_slot_family_filter_toggled.bind(family))
-		developer_slot_filter_buttons[family] = button
-		developer_slot_filter_row.add_child(button)
-
-	developer_slot_visibility_row = HBoxContainer.new()
-	developer_slot_visibility_row.name = "SlotVisibilityFilters"
-	developer_slot_visibility_row.custom_minimum_size.y = DEVELOPER_PANEL_CONTROL_HEIGHT
-	developer_slot_visibility_row.add_theme_constant_override("separation", 4)
-	developer_slot_visibility_row.visible = developer_slot_placement_mode
-	stack.add_child(developer_slot_visibility_row)
-	developer_slot_show_empty_button = CheckBox.new()
-	developer_slot_show_empty_button.name = "ShowEmptyCapacity"
-	developer_slot_show_empty_button.text = "Empty slots"
-	developer_slot_show_empty_button.custom_minimum_size = Vector2(0.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_slot_show_empty_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	developer_slot_show_empty_button.size_flags_stretch_ratio = 1.0
-	developer_slot_show_empty_button.button_pressed = developer_slot_show_empty_capacity
-	developer_slot_show_empty_button.tooltip_text = "Show unused capacity in the active family. Required missing positions stay visible."
-	developer_slot_show_empty_button.toggled.connect(set_developer_slot_show_empty_capacity)
-	developer_slot_visibility_row.add_child(developer_slot_show_empty_button)
-	developer_slot_show_reserves_button = CheckBox.new()
-	developer_slot_show_reserves_button.name = "ShowRuntimeReserves"
-	developer_slot_show_reserves_button.text = "Reserves"
-	developer_slot_show_reserves_button.custom_minimum_size = Vector2(0.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_slot_show_reserves_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	developer_slot_show_reserves_button.size_flags_stretch_ratio = 1.0
-	developer_slot_show_reserves_button.button_pressed = developer_slot_show_runtime_reserves
-	developer_slot_show_reserves_button.tooltip_text = "Show positions reserved for delivery and other runtime-injected content."
-	developer_slot_show_reserves_button.toggled.connect(set_developer_slot_show_runtime_reserves)
-	developer_slot_visibility_row.add_child(developer_slot_show_reserves_button)
-	developer_slot_edit_shared_button = CheckBox.new()
-	developer_slot_edit_shared_button.name = "EditSharedRoomSlots"
-	developer_slot_edit_shared_button.text = "Shared room"
-	developer_slot_edit_shared_button.custom_minimum_size = Vector2(0.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_slot_edit_shared_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	developer_slot_edit_shared_button.size_flags_stretch_ratio = 1.0
-	developer_slot_edit_shared_button.button_pressed = developer_slot_edit_shared_in_scenario
-	developer_slot_edit_shared_button.tooltip_text = "Exact scenarios normally lock room-shared fixed, event, reserve, and exit positions. Enable only to deliberately change the base room; doing so resets completion for that room and all of its scenarios."
-	developer_slot_edit_shared_button.toggled.connect(set_developer_slot_edit_shared_in_scenario)
-	developer_slot_edit_shared_button.visible = developer_slot_placement_mode and _developer_slot_has_active_scenario()
-	developer_slot_visibility_row.add_child(developer_slot_edit_shared_button)
-
-	developer_slot_context_label = Label.new()
-	developer_slot_context_label.name = "SlotPreviewContext"
-	developer_slot_context_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	developer_slot_context_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	developer_slot_context_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	developer_slot_context_label.custom_minimum_size.y = DEVELOPER_PANEL_INFO_HEIGHT
-	developer_slot_context_label.max_lines_visible = 4
-	developer_slot_context_label.visible = developer_slot_placement_mode
-	stack.add_child(developer_slot_context_label)
-
-	developer_placement_label = Label.new()
-	developer_placement_label.name = "PlacementSelectionSummary"
-	developer_placement_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	developer_placement_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	developer_placement_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	developer_placement_label.custom_minimum_size.y = DEVELOPER_PANEL_INFO_HEIGHT
-	developer_placement_label.max_lines_visible = 4
-	developer_placement_label.text = "PLACEMENT\nNo marker selected\nDrag a marker to reposition it.\nLock saves the pending position."
-	stack.add_child(developer_placement_label)
-
-	developer_slot_layer_row = HBoxContainer.new()
-	developer_slot_layer_row.name = "SlotDrawLayers"
-	developer_slot_layer_row.custom_minimum_size.y = DEVELOPER_PANEL_CONTROL_HEIGHT
-	developer_slot_layer_row.add_theme_constant_override("separation", 4)
-	developer_slot_layer_row.tooltip_text = "Choose whether occupants of this slot draw behind, within, or in front of normal room objects."
-	developer_slot_layer_row.visible = developer_slot_placement_mode
-	stack.add_child(developer_slot_layer_row)
-	developer_slot_layer_button_group = ButtonGroup.new()
-	developer_slot_layer_button_group.allow_unpress = false
-	for layer_name_value in ["behind", "standard", "front"]:
-		var layer_name := str(layer_name_value)
-		var layer_button := Button.new()
-		layer_button.name = "%sDrawLayer" % layer_name.capitalize()
-		layer_button.text = layer_name.capitalize()
-		layer_button.toggle_mode = true
-		layer_button.button_group = developer_slot_layer_button_group
-		layer_button.custom_minimum_size = Vector2(0.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-		layer_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		layer_button.size_flags_stretch_ratio = 1.0
-		layer_button.disabled = true
-		layer_button.tooltip_text = "%s draw layer (%d). Higher layers appear above lower layers." % [layer_name.capitalize(), int(SLOT_DRAW_LAYERS.get(layer_name, 0))]
-		layer_button.toggled.connect(_on_developer_slot_layer_toggled.bind(layer_name))
-		developer_slot_layer_buttons[layer_name] = layer_button
-		developer_slot_layer_row.add_child(layer_button)
-	var size_label := Label.new()
-	size_label.name = "SlotObjectSizeLabel"
-	size_label.text = "Size"
-	size_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	size_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	size_label.custom_minimum_size = Vector2(34.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	size_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	developer_slot_layer_row.add_child(size_label)
-	developer_slot_scale_decrease_button = Button.new()
-	developer_slot_scale_decrease_button.name = "DecreaseSlotObjectSize"
-	UIArtScript.apply_control_icon(developer_slot_scale_decrease_button, "decrease", "Decrease object size", 18, true)
-	developer_slot_scale_decrease_button.custom_minimum_size = Vector2(38.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_slot_scale_decrease_button.tooltip_text = "Make the selected slot's object 10% smaller."
-	developer_slot_scale_decrease_button.disabled = true
-	developer_slot_scale_decrease_button.pressed.connect(_adjust_developer_slot_scale.bind(-SLOT_OBJECT_SCALE_STEP))
-	developer_slot_layer_row.add_child(developer_slot_scale_decrease_button)
-	developer_slot_scale_reset_button = Button.new()
-	developer_slot_scale_reset_button.name = "ResetSlotObjectSize"
-	developer_slot_scale_reset_button.text = "100%"
-	developer_slot_scale_reset_button.custom_minimum_size = Vector2(58.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_slot_scale_reset_button.tooltip_text = "Current object size. Press to restore 100%."
-	developer_slot_scale_reset_button.disabled = true
-	developer_slot_scale_reset_button.pressed.connect(_set_developer_slot_scale.bind(1.0))
-	developer_slot_layer_row.add_child(developer_slot_scale_reset_button)
-	developer_slot_scale_increase_button = Button.new()
-	developer_slot_scale_increase_button.name = "IncreaseSlotObjectSize"
-	UIArtScript.apply_control_icon(developer_slot_scale_increase_button, "increase", "Increase object size", 18, true)
-	developer_slot_scale_increase_button.custom_minimum_size = Vector2(38.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_slot_scale_increase_button.tooltip_text = "Make the selected slot's object 10% larger."
-	developer_slot_scale_increase_button.disabled = true
-	developer_slot_scale_increase_button.pressed.connect(_adjust_developer_slot_scale.bind(SLOT_OBJECT_SCALE_STEP))
-	developer_slot_layer_row.add_child(developer_slot_scale_increase_button)
-
-	var layout_actions := HBoxContainer.new()
-	layout_actions.name = "LayoutActions"
-	layout_actions.custom_minimum_size.y = DEVELOPER_PANEL_CONTROL_HEIGHT
-	layout_actions.add_theme_constant_override("separation", 4)
-	stack.add_child(layout_actions)
-	developer_layout_save_next_button = Button.new()
-	developer_layout_save_next_button.name = "SaveAndLoadNextLayout"
-	developer_layout_save_next_button.text = "Save & Load Next Missing"
-	developer_layout_save_next_button.custom_minimum_size = Vector2(0.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_layout_save_next_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	developer_layout_save_next_button.size_flags_stretch_ratio = 1.0
-	developer_layout_save_next_button.tooltip_text = "Save this reviewed layout, then immediately generate the next missing environment/scenario layout."
-	developer_layout_save_next_button.visible = developer_slot_placement_mode
-	developer_layout_save_next_button.pressed.connect(_save_and_load_next_developer_slot_layout)
-	layout_actions.add_child(developer_layout_save_next_button)
-	developer_layout_save_button = Button.new()
-	developer_layout_save_button.name = "SaveCurrentLayout"
-	developer_layout_save_button.text = "Save Current Layout"
-	developer_layout_save_button.custom_minimum_size = Vector2(0.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_layout_save_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	developer_layout_save_button.size_flags_stretch_ratio = 1.0
-	developer_layout_save_button.tooltip_text = "Save every active slot position for this exact environment and scenario layout, then update completion coverage."
-	developer_layout_save_button.visible = developer_slot_placement_mode
-	developer_layout_save_button.pressed.connect(_save_current_developer_slot_layout)
-	layout_actions.add_child(developer_layout_save_button)
-
-	var actions := HBoxContainer.new()
-	actions.name = "PlacementActions"
-	actions.custom_minimum_size.y = DEVELOPER_PANEL_CONTROL_HEIGHT
-	actions.add_theme_constant_override("separation", 4)
-	stack.add_child(actions)
-	developer_placement_lock_button = Button.new()
-	developer_placement_lock_button.text = "Lock"
-	developer_placement_lock_button.custom_minimum_size = Vector2(0.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_placement_lock_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	developer_placement_lock_button.size_flags_stretch_ratio = 1.0
-	developer_placement_lock_button.tooltip_text = "Save the current object or four-family slot position."
-	developer_placement_lock_button.pressed.connect(_lock_active_developer_placement)
-	actions.add_child(developer_placement_lock_button)
-	var cancel_button := Button.new()
-	cancel_button.name = "CancelPlacement"
-	cancel_button.text = "Cancel"
-	cancel_button.custom_minimum_size = Vector2(0.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	cancel_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cancel_button.size_flags_stretch_ratio = 1.0
-	cancel_button.pressed.connect(_cancel_active_developer_placement_preview)
-	actions.add_child(cancel_button)
-	developer_placement_reset_button = Button.new()
-	developer_placement_reset_button.text = "Reset"
-	developer_placement_reset_button.custom_minimum_size = Vector2(0.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_placement_reset_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	developer_placement_reset_button.size_flags_stretch_ratio = 1.0
-	developer_placement_reset_button.tooltip_text = "Remove the local override for this room/object pair."
-	developer_placement_reset_button.pressed.connect(_reset_active_developer_placement)
-	actions.add_child(developer_placement_reset_button)
-	var project_actions := HBoxContainer.new()
-	project_actions.name = "ProjectActions"
-	project_actions.mouse_filter = Control.MOUSE_FILTER_PASS
-	project_actions.custom_minimum_size.y = DEVELOPER_PANEL_CONTROL_HEIGHT
-	project_actions.add_theme_constant_override("separation", 4)
-	stack.add_child(project_actions)
-	developer_placement_promote_button = Button.new()
-	developer_placement_promote_button.name = "SavePlacementToProject"
-	developer_placement_promote_button.text = "Save to Project"
-	developer_placement_promote_button.custom_minimum_size = Vector2(0.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_placement_promote_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	developer_placement_promote_button.size_flags_stretch_ratio = 1.0
-	developer_placement_promote_button.tooltip_text = "Lock the pending position and promote all locked positions into a writable source checkout."
-	developer_placement_promote_button.pressed.connect(_save_active_developer_placement_to_project)
-	developer_placement_promote_button.visible = not PersistencePathsScript.distribution_build()
-	project_actions.add_child(developer_placement_promote_button)
-	developer_placement_export_button = Button.new()
-	developer_placement_export_button.name = "ExportPlacementReport"
-	developer_placement_export_button.text = "Export Report"
-	developer_placement_export_button.custom_minimum_size = Vector2(0.0, DEVELOPER_PANEL_CONTROL_HEIGHT)
-	developer_placement_export_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	developer_placement_export_button.size_flags_stretch_ratio = 1.0
-	developer_placement_export_button.tooltip_text = "Lock the pending position and export the complete effective placement authority to a shareable JSON report. Works from an EXE build."
-	developer_placement_export_button.pressed.connect(_export_active_developer_placement_report)
-	project_actions.add_child(developer_placement_export_button)
-	_apply_developer_panel_fixed_metrics(developer_placement_panel)
-	_apply_developer_panel_fixed_metrics(developer_placement_restore_button)
-	_sync_developer_placement_panel_visibility()
-	_update_developer_placement_panel()
-	_queue_developer_placement_panel_layout()
-
-
-func _apply_developer_panel_fixed_metrics(node: Node) -> void:
-	var control := node as Control
-	if control != null and (control is Label or control is BaseButton):
-		control.add_theme_font_size_override("font_size", DEVELOPER_PANEL_FONT_SIZE)
-	if control is BaseButton:
-		control.custom_minimum_size.y = DEVELOPER_PANEL_CONTROL_HEIGHT
-	for child in node.get_children():
-		_apply_developer_panel_fixed_metrics(child)
+	_placement.placement_authority_dirty = false
 
 
 func _developer_placement_mode_active() -> bool:
 	return developer_placement_mode or developer_slot_placement_mode
-
-
-func _sync_developer_placement_panel_visibility() -> void:
-	var active := _developer_placement_mode_active()
-	if not active:
-		developer_placement_panel_minimized = false
-	if developer_placement_panel != null:
-		developer_placement_panel.visible = active and not developer_placement_panel_minimized
-	if developer_placement_restore_button != null:
-		developer_placement_restore_button.visible = active and developer_placement_panel_minimized
-	_queue_developer_placement_panel_layout()
-
-
-func _set_developer_placement_panel_minimized(minimized: bool) -> void:
-	developer_placement_panel_minimized = minimized and _developer_placement_mode_active()
-	_sync_developer_placement_panel_visibility()
-
-
-func _minimize_developer_placement_panel() -> void:
-	_set_developer_placement_panel_minimized(true)
-	if developer_placement_restore_button != null:
-		developer_placement_restore_button.grab_focus()
-
-
-func _restore_developer_placement_panel() -> void:
-	_set_developer_placement_panel_minimized(false)
-	if developer_placement_minimize_button != null:
-		developer_placement_minimize_button.grab_focus()
-
-
-func _toggle_developer_placement_panel_minimized() -> void:
-	if developer_placement_panel_minimized:
-		_restore_developer_placement_panel()
-	else:
-		_minimize_developer_placement_panel()
-
-
-func _queue_developer_placement_panel_layout() -> void:
-	if developer_placement_panel_layout_queued or not is_inside_tree() or not _developer_placement_mode_active():
-		return
-	developer_placement_panel_layout_queued = true
-	call_deferred("_layout_developer_placement_panel")
-
-
-func _layout_developer_placement_panel() -> void:
-	developer_placement_panel_layout_queued = false
-	if not _developer_placement_mode_active() or developer_placement_panel == null \
-			or developer_placement_content == null or developer_placement_stack == null:
-		return
-	_apply_developer_panel_fixed_metrics(developer_placement_panel)
-	_apply_developer_panel_fixed_metrics(developer_placement_restore_button)
-	var available_size := Vector2(
-		maxf(0.0, size.x - DEVELOPER_PANEL_MARGIN * 2.0),
-		maxf(0.0, size.y - DEVELOPER_PANEL_MARGIN * 2.0)
-	)
-	if available_size.x <= 0.0 or available_size.y <= 0.0:
-		return
-	if developer_placement_restore_button != null:
-		var restore_size := Vector2(
-			minf(DEVELOPER_PANEL_RESTORE_MIN_WIDTH, available_size.x),
-			minf(DEVELOPER_PANEL_CONTROL_HEIGHT, available_size.y)
-		)
-		developer_placement_restore_button.size = restore_size
-		developer_placement_restore_button.position = Vector2(
-			maxf(DEVELOPER_PANEL_MARGIN, size.x - DEVELOPER_PANEL_MARGIN - restore_size.x),
-			DEVELOPER_PANEL_MARGIN
-		)
-	var panel_width := minf(maxf(DEVELOPER_PANEL_MIN_WIDTH, DEVELOPER_PANEL_PREFERRED_WIDTH), available_size.x)
-	var panel_height := minf(DEVELOPER_PANEL_FIXED_HEIGHT, available_size.y)
-	developer_placement_panel.position = Vector2.ONE * DEVELOPER_PANEL_MARGIN
-	developer_placement_panel.custom_minimum_size = Vector2.ZERO
-	developer_placement_panel.size = Vector2(maxf(1.0, panel_width), maxf(1.0, panel_height))
-
-
-func _on_developer_slot_family_filter_toggled(pressed: bool, family: String) -> void:
-	if pressed:
-		set_developer_slot_family_visible(family, true)
-
-
-func _update_developer_placement_panel() -> void:
-	if developer_placement_panel == null or developer_placement_label == null:
-		return
-	developer_placement_panel_update_count += 1
-	_sync_developer_placement_panel_visibility()
-	_queue_developer_placement_panel_layout()
-	if developer_layout_save_button != null:
-		developer_layout_save_button.visible = developer_slot_placement_mode
-	if developer_layout_save_next_button != null:
-		var progress := _copy_dictionary(foundation_snapshot.get("developer_placement_progress", {}))
-		developer_layout_save_next_button.visible = developer_slot_placement_mode and bool(progress.get("practice_session", false))
-	if developer_placement_promote_button != null:
-		developer_placement_promote_button.visible = not PersistencePathsScript.distribution_build()
-	if developer_slot_placement_mode:
-		if developer_slot_filter_row != null:
-			developer_slot_filter_row.visible = true
-		if developer_slot_visibility_row != null:
-			developer_slot_visibility_row.visible = true
-		if developer_slot_context_label != null:
-			developer_slot_context_label.visible = true
-		if developer_slot_layer_row != null:
-			developer_slot_layer_row.visible = true
-		_update_developer_slot_placement_panel()
-		return
-	if developer_slot_filter_row != null:
-		developer_slot_filter_row.visible = false
-	if developer_slot_visibility_row != null:
-		developer_slot_visibility_row.visible = false
-	if developer_slot_context_label != null:
-		developer_slot_context_label.visible = false
-	if developer_slot_layer_row != null:
-		developer_slot_layer_row.visible = false
-	var object_data := _scene_object(selected_object_id)
-	if object_data.is_empty():
-		developer_placement_label.text = "Placement mode: drag an object; release to keep it. Right-click or Escape cancels. F2 hides this panel."
-		developer_placement_lock_button.disabled = true
-		developer_placement_reset_button.disabled = true
-		return
-	var identity := _developer_placement_identity(object_data)
-	var status_text := "unchanged"
-	if developer_placement_pending_rect.has_area():
-		status_text = "on %s" % developer_placement_surface_id if not developer_placement_surface_id.is_empty() else "free placement"
-		if not developer_placement_overlap_ids.is_empty():
-			var shown_overlaps := developer_placement_overlap_ids.slice(0, mini(3, developer_placement_overlap_ids.size()))
-			status_text += "; overlaps %s" % ", ".join(shown_overlaps)
-			if developer_placement_overlap_ids.size() > shown_overlaps.size():
-				status_text += " +%d" % (developer_placement_overlap_ids.size() - shown_overlaps.size())
-	var target_label := str(identity.get("slot_id", selected_object_id))
-	if not str(identity.get("category", "")).is_empty():
-		target_label = "%s category slot %d" % [str(identity.get("category", "")).capitalize(), int(identity.get("category_index", 0)) + 1]
-	developer_placement_label.text = "%s | %s\n%s | %s" % [
-		str(foundation_snapshot.get("archetype_id", environment_id)),
-		str(foundation_snapshot.get("current_layer_id", foundation_snapshot.get("layer_id", "main"))),
-		target_label,
-		status_text,
-	]
-	developer_placement_lock_button.disabled = not developer_placement_pending_rect.has_area() or not developer_placement_valid
-	developer_placement_reset_button.disabled = false
-
-
-func _update_developer_slot_placement_panel() -> void:
-	var review_status := _developer_slot_review_status()
-	var progress := _copy_dictionary(foundation_snapshot.get("developer_placement_progress", {}))
-	_update_developer_slot_filter_labels()
-	var review_ready := bool(review_status.get("ready", false))
-	if developer_layout_save_button != null:
-		developer_layout_save_button.disabled = not review_ready
-	if developer_layout_save_next_button != null:
-		developer_layout_save_next_button.disabled = not review_ready
-	var preview_context := _developer_slot_preview_context()
-	if developer_slot_context_label != null:
-		var context_name := str(preview_context.get("label", "No active scenario")).trim_prefix("Active preview: ")
-		var layout_id := str(progress.get("layout_id", "")).strip_edges()
-		if not layout_id.is_empty():
-			context_name = layout_id
-		var context_lines: Array[String] = ["CONTEXT | %s" % context_name]
-		if _developer_slot_has_active_scenario():
-			if developer_slot_edit_shared_in_scenario:
-				context_lines.append("SCOPE | Scenario + shared room (room progress resets)")
-			else:
-				context_lines.append("SCOPE | Scenario slots; shared room is locked")
-		else:
-			context_lines.append("SCOPE | Shared room; applies to every scenario")
-		var reviewed_families: Array = review_status.get("reviewed", [])
-		var missing_review_families: Array = review_status.get("missing", [])
-		var review_line := "REVIEW | READY | %s" % ", ".join(reviewed_families)
-		if not missing_review_families.is_empty():
-			review_line = "REVIEW | TODO | %s" % ", ".join(missing_review_families)
-		var overlap_summary := _developer_slot_overlap_summary()
-		var issue_parts: Array[String] = []
-		var active_overlap_count := int(overlap_summary.get("active_count", 0))
-		if active_overlap_count > 0:
-			issue_parts.append("%d active overlap(s)" % active_overlap_count)
-		var alternative_overlap_count := int(overlap_summary.get("alternative_count", 0))
-		if alternative_overlap_count > 0:
-			issue_parts.append("%d allowed alternative(s)" % alternative_overlap_count)
-		var hidden_detail_count := _developer_slot_hidden_detail_count()
-		if hidden_detail_count > 0:
-			issue_parts.append("%d hidden marker(s)" % hidden_detail_count)
-		if not issue_parts.is_empty():
-			review_line += " | %s" % ", ".join(issue_parts)
-		context_lines.append(review_line)
-		var progress_line := "PROGRESS | Local draft"
-		if not progress.is_empty():
-			var saved_label := "SAVED" if bool(progress.get("saved", false)) else "NOT SAVED"
-			progress_line = "PROGRESS | %s | %d/%d saved | %d left" % [
-				saved_label,
-				int(progress.get("saved_layout_count", 0)),
-				int(progress.get("expected_layout_count", 0)),
-				int(progress.get("missing_layout_count", 0)),
-			]
-			var next_missing := str(progress.get("next_missing_layout_id", "")).strip_edges()
-			if not next_missing.is_empty() and not bool(progress.get("complete", false)):
-				progress_line += " | Next: %s" % next_missing
-		context_lines.append(progress_line)
-		developer_slot_context_label.text = "\n".join(context_lines)
-		developer_slot_context_label.tooltip_text = "\n".join(context_lines)
-	var family := _developer_slot_active_family()
-	var family_counts := _developer_slot_family_counts(family)
-	var count_summary := "%s %d/%d shown" % [
-		family.capitalize(),
-		int(family_counts.get("visible", 0)),
-		int(family_counts.get("total", 0)),
-	]
-	var slot := _developer_slot(developer_slot_selected_id)
-	var showing_hover := false
-	if slot.is_empty():
-		slot = _developer_slot(developer_slot_hovered_id)
-		showing_hover = not slot.is_empty()
-	if slot.is_empty():
-		_sync_developer_slot_layer_buttons({}, false)
-		_sync_developer_slot_scale_buttons({}, false)
-		var visibility_summary := "Occupied slots"
-		if developer_slot_show_empty_capacity:
-			visibility_summary = "Empty slots shown"
-		if developer_slot_show_runtime_reserves:
-			visibility_summary += " | Reserves shown"
-		developer_placement_label.text = "SELECTION | %s\nNo slot selected\n%s\nHover or drag a marker to inspect it." % [count_summary, visibility_summary]
-		developer_placement_label.tooltip_text = "Select or drag a visible slot marker to inspect and reposition it."
-		developer_placement_lock_button.disabled = true
-		developer_placement_reset_button.disabled = true
-		return
-	var slot_id := str(slot.get("id", developer_slot_selected_id))
-	family = _developer_slot_family(slot)
-	var scope_label := "SCENARIO-LOCAL" if _developer_slot_scope(slot) == "scenario_local" else "ROOM-SHARED"
-	var editable := _developer_slot_is_editable(slot)
-	_sync_developer_slot_layer_buttons(slot, not showing_hover and editable)
-	_sync_developer_slot_scale_buttons(slot, not showing_hover and editable)
-	var kind := str(slot.get("kind", family))
-	var placement_class := str(slot.get("footprint_class", "unknown"))
-	var support := str(slot.get("support_id", "free"))
-	var occupants := _developer_slot_occupants(slot_id)
-	var primary_label := _developer_slot_primary_label(slot)
-	var occupancy := "Empty capacity" if occupants.is_empty() else "Occupant: %s" % ", ".join(occupants)
-	var known_claimants := _developer_slot_claimant_labels(slot)
-	var slot_state := _developer_slot_state(slot)
-	var requirement := "required" if bool(slot_state.get("required", false)) else "optional capacity"
-	if _developer_slot_is_runtime_reserve(slot):
-		var reserve_reason := _developer_slot_reserve_reason(slot)
-		requirement = "runtime reserve" if reserve_reason.is_empty() else "runtime reserve: %s" % reserve_reason
-	var warnings: Array = slot_state.get("warnings", [])
-	var status_text := "hover preview" if showing_hover else "unchanged"
-	var draw_layer_label := _developer_slot_draw_layer_label(_developer_slot_draw_layer(slot))
-	var object_scale_percent := int(round(_developer_slot_object_scale(slot) * 100.0))
-	if developer_slot_pending_rect.has_area():
-		status_text = "position %.0f, %.0f" % [developer_slot_pending_position.x, developer_slot_pending_position.y]
-		if not developer_slot_overlap_ids.is_empty():
-			status_text += "; %s overlap: %s" % [
-				"blocked route" if not developer_slot_valid else "advisory",
-				", ".join(developer_slot_overlap_ids.slice(0, mini(3, developer_slot_overlap_ids.size()))),
-			]
-	if not warnings.is_empty():
-		status_text += "; WARNING: %s" % "; ".join(warnings)
-	if _developer_slot_contains_object(slot_id, "travel:leave"):
-		status_text += "; drag to move / double-click or Enter to use"
-	developer_placement_label.text = "%s | %s | %s\n%s\n%s | %s | %s\n%s | %s | Size: %d%% | %s | %s" % [
-		str(foundation_snapshot.get("archetype_id", environment_id)),
-		str(foundation_snapshot.get("current_layer_id", foundation_snapshot.get("layer_id", "main"))),
-		count_summary,
-		primary_label,
-		slot_id,
-		"%s%s" % [scope_label, " / LOCKED" if not editable else ""],
-		"%s / %s" % [family if kind == family else "%s:%s" % [family, kind], placement_class],
-		occupancy,
-		"Layer: %s" % draw_layer_label,
-		object_scale_percent,
-		requirement,
-		status_text,
-	]
-	var tooltip_lines: Array[String] = [
-		primary_label,
-		"Slot: %s" % slot_id,
-		"Scope: %s" % scope_label,
-		"Class: %s | Support: %s" % [placement_class, support],
-		"Draw layer: %s" % draw_layer_label,
-		"Object size: %d%%" % object_scale_percent,
-		occupancy,
-		"Status: %s" % status_text,
-	]
-	if not known_claimants.is_empty():
-		tooltip_lines.append("Known roles: %s" % ", ".join(known_claimants))
-	developer_placement_label.tooltip_text = "\n".join(tooltip_lines)
-	developer_placement_lock_button.disabled = showing_hover or not editable or not developer_slot_pending_rect.has_area() or not developer_slot_valid
-	developer_placement_reset_button.disabled = showing_hover or not editable
-
-
-func _developer_slot_draw_layer(slot: Dictionary) -> int:
-	if slot.has("draw_layer"):
-		return clampi(int(slot.get("draw_layer", 0)), -1, 1)
-	return -1 if str(slot.get("footprint_class", "")) == "behind_counter_person" else 0
-
-
-func _developer_slot_draw_layer_label(layer: int) -> String:
-	match clampi(layer, -1, 1):
-		-1: return "Behind"
-		1: return "Front"
-		_: return "Standard"
-
-
-func _sync_developer_slot_layer_buttons(slot: Dictionary, editable: bool) -> void:
-	var active_layer := _developer_slot_draw_layer(slot) if not slot.is_empty() else 99
-	for layer_name_value in SLOT_DRAW_LAYERS.keys():
-		var layer_name := str(layer_name_value)
-		var button_value: Variant = developer_slot_layer_buttons.get(layer_name)
-		if not (button_value is BaseButton):
-			continue
-		var button := button_value as BaseButton
-		button.disabled = slot.is_empty() or not editable
-		button.set_pressed_no_signal(active_layer == int(SLOT_DRAW_LAYERS.get(layer_name, 0)))
-
-
-func _developer_slot_object_scale(slot: Dictionary) -> float:
-	return clampf(float(slot.get("object_scale", 1.0)), SLOT_OBJECT_SCALE_MIN, SLOT_OBJECT_SCALE_MAX)
-
-
-func _sync_developer_slot_scale_buttons(slot: Dictionary, editable: bool) -> void:
-	var has_slot := not slot.is_empty()
-	var scale := _developer_slot_object_scale(slot) if has_slot else 1.0
-	if developer_slot_scale_decrease_button != null:
-		developer_slot_scale_decrease_button.disabled = not has_slot or not editable or scale <= SLOT_OBJECT_SCALE_MIN + 0.001
-	if developer_slot_scale_increase_button != null:
-		developer_slot_scale_increase_button.disabled = not has_slot or not editable or scale >= SLOT_OBJECT_SCALE_MAX - 0.001
-	if developer_slot_scale_reset_button != null:
-		developer_slot_scale_reset_button.text = "%d%%" % int(round(scale * 100.0))
-		developer_slot_scale_reset_button.disabled = not has_slot or not editable or is_equal_approx(scale, 1.0)
-
-
-func _adjust_developer_slot_scale(delta: float) -> void:
-	var slot := _developer_slot(developer_slot_selected_id)
-	if slot.is_empty():
-		return
-	_set_developer_slot_scale(_developer_slot_object_scale(slot) + delta)
-
-
-func _set_developer_slot_scale(scale: float) -> void:
-	var slot := _developer_slot(developer_slot_selected_id)
-	if slot.is_empty() or not _developer_slot_is_editable(slot):
-		_sync_developer_slot_scale_buttons(slot, false)
-		return
-	var normalized_scale := snappedf(clampf(scale, SLOT_OBJECT_SCALE_MIN, SLOT_OBJECT_SCALE_MAX), SLOT_OBJECT_SCALE_STEP)
-	if is_equal_approx(normalized_scale, _developer_slot_object_scale(slot)):
-		_sync_developer_slot_scale_buttons(slot, true)
-		return
-	var request := {
-		"environment": _developer_slot_environment(),
-		"slot_id": developer_slot_selected_id,
-		"scale": normalized_scale,
-		"_undo_context_key": _developer_slot_snapshot_context_key(foundation_snapshot),
-		"_slot_scale_handled": false,
-		"_slot_scale_persisted": false,
-	}
-	developer_slot_scale_requested.emit(request)
-	if bool(request.get("_slot_scale_handled", false)) and not bool(request.get("_slot_scale_persisted", false)):
-		_sync_developer_slot_scale_buttons(slot, true)
-		return
-	_record_developer_placement_undo(request)
-	_invalidate_developer_placement_geometry_caches()
-	_update_developer_placement_panel()
-	queue_redraw()
-
-
-func _on_developer_slot_layer_toggled(pressed: bool, layer_name: String) -> void:
-	if not pressed or not SLOT_DRAW_LAYERS.has(layer_name):
-		return
-	var slot := _developer_slot(developer_slot_selected_id)
-	if slot.is_empty() or not _developer_slot_is_editable(slot):
-		_sync_developer_slot_layer_buttons(slot, false)
-		return
-	var request := {
-		"environment": _developer_slot_environment(),
-		"slot_id": developer_slot_selected_id,
-		"layer": int(SLOT_DRAW_LAYERS.get(layer_name, 0)),
-		"_undo_context_key": _developer_slot_snapshot_context_key(foundation_snapshot),
-		"_slot_layer_handled": false,
-		"_slot_layer_persisted": false,
-	}
-	developer_slot_layer_requested.emit(request)
-	if bool(request.get("_slot_layer_handled", false)) and not bool(request.get("_slot_layer_persisted", false)):
-		_sync_developer_slot_layer_buttons(slot, true)
-		return
-	_record_developer_placement_undo(request)
-	_invalidate_developer_placement_geometry_caches()
-	_update_developer_placement_panel()
-	queue_redraw()
-
-
-func _lock_active_developer_placement() -> void:
-	if developer_slot_placement_mode:
-		_lock_developer_slot_placement()
-	else:
-		_lock_developer_placement()
-
-
-func _cancel_active_developer_placement_preview() -> void:
-	if developer_slot_placement_mode:
-		_cancel_developer_slot_placement_preview()
-	else:
-		_cancel_developer_placement_preview()
-
-
-func _reset_active_developer_placement() -> void:
-	if developer_slot_placement_mode:
-		_reset_developer_slot_placement()
-	else:
-		_reset_developer_placement()
-
-
-func _save_active_developer_placement_to_project() -> void:
-	if developer_slot_placement_mode:
-		_save_developer_slot_placement_to_project()
-	else:
-		_save_developer_placement_to_project()
-
-
-func _export_active_developer_placement_report() -> void:
-	var request: Dictionary = {}
-	if developer_slot_placement_mode:
-		if developer_slot_pending_rect.has_area():
-			if not developer_slot_valid:
-				return
-			request = _developer_slot_placement_request()
-			request["_undo_context_key"] = _developer_slot_snapshot_context_key(foundation_snapshot)
-			clear_developer_slot_placement_preview()
-	else:
-		if developer_placement_pending_rect.has_area():
-			if not developer_placement_valid:
-				return
-			request = _developer_placement_request()
-			request["_undo_context_key"] = _developer_slot_snapshot_context_key(foundation_snapshot)
-			clear_developer_placement_preview()
-	developer_placement_export_requested.emit(request)
-	if not request.is_empty():
-		_record_developer_placement_undo(request)
-
-
-func _save_and_load_next_developer_slot_layout() -> void:
-	_save_current_developer_slot_layout(true)
-
-
-func _save_current_developer_slot_layout(load_next_missing: bool = false) -> void:
-	if not developer_slot_placement_mode:
-		return
-	var review_status := _developer_slot_review_status()
-	if not bool(review_status.get("ready", false)):
-		_update_developer_placement_panel()
-		return
-	var pending_request: Dictionary = {}
-	if developer_slot_pending_rect.has_area():
-		if not developer_slot_valid:
-			return
-		pending_request = _developer_slot_placement_request()
-	var request := _developer_full_slot_layout_request()
-	if not pending_request.is_empty():
-		var full_positions: Dictionary = request.get("full_positions", {})
-		full_positions[str(pending_request.get("slot_id", ""))] = pending_request.get("position", Vector2.ZERO)
-		request["full_positions"] = full_positions
-		request["slot_count"] = full_positions.size()
-	request["load_next_missing"] = load_next_missing
-	request["_undo_context_key"] = _developer_slot_snapshot_context_key(foundation_snapshot)
-	request["reviewed_families"] = (review_status.get("reviewed", []) as Array).duplicate()
-	var render_generation := environment_snapshot_render_generation
-	developer_slot_dragging = false
-	developer_layout_save_requested.emit(request)
-	if _developer_layout_save_failed(request):
-		_update_developer_placement_panel()
-		queue_redraw()
-		return
-	if not load_next_missing:
-		_record_developer_placement_undo(request)
-	if environment_snapshot_render_generation == render_generation:
-		clear_developer_slot_placement_preview(false, false)
-		developer_placement_authority_dirty = true
-		_invalidate_developer_placement_geometry_caches()
-		if _apply_authoring_slot_positions_to_scene_objects():
-			_capture_developer_slot_scene_object_baseline()
-		_update_developer_placement_panel()
-		queue_redraw()
-
-
-func _developer_layout_save_failed(request: Dictionary) -> bool:
-	return bool(request.get("_developer_layout_save_handled", false)) \
-		and not bool(request.get("_developer_layout_save_persisted", false))
-
-
-func _developer_full_slot_layout_request() -> Dictionary:
-	var environment := _developer_slot_environment()
-	var full_positions: Dictionary = {}
-	for slot_value in _developer_authored_slots():
-		var slot := slot_value as Dictionary
-		var slot_id := str(slot.get("id", "")).strip_edges()
-		if slot_id.is_empty():
-			continue
-		full_positions[slot_id] = _developer_slot_position(slot)
-	return {
-		"environment": environment,
-		"field": "slot_positions",
-		"full_positions": full_positions,
-		"slot_count": full_positions.size(),
-		"preview_context": _developer_slot_preview_context(),
-	}
-
-
-func _developer_placement_identity(object_data: Dictionary) -> Dictionary:
-	var occupied_slot_id := str(object_data.get("slot_id", "")).strip_edges()
-	var occupied_slot_family := str(object_data.get("slot_family", object_data.get("family", ""))).strip_edges()
-	if occupied_slot_family.is_empty() and occupied_slot_id.contains("."):
-		occupied_slot_family = occupied_slot_id.get_slice(".", 0)
-	if occupied_slot_family in SLOT_FAMILIES and occupied_slot_id.begins_with("%s." % occupied_slot_family):
-		return {
-			"field": "slot_positions",
-			"slot_id": occupied_slot_id,
-			"owner_namespace": str(object_data.get("owner_namespace", "")).strip_edges(),
-			"stable_object_id": str(object_data.get("stable_object_id", "")).strip_edges(),
-		}
-	return {}
-
-
-func _developer_placement_request() -> Dictionary:
-	var object_data := _scene_object(selected_object_id)
-	if object_data.is_empty():
-		return {}
-	var identity := _developer_placement_identity(object_data)
-	if identity.is_empty():
-		return {}
-	var placement_class := str(object_data.get("placement_class", "")).strip_edges()
-	if placement_class.is_empty():
-		placement_class = EnvironmentPlacementScript.classify(object_data, str(object_data.get("interaction_type", object_data.get("type", ""))), selected_object_id, str(object_data.get("prop", object_data.get("icon_key", ""))))
-	var object_rect := developer_placement_pending_rect if developer_placement_pending_rect.has_area() else _developer_edit_rect_for_object(object_data)
-	var slot_position := object_rect.position
-	var slot := _developer_slot(str(identity.get("slot_id", "")))
-	if not slot.is_empty():
-		var source_rect := developer_placement_original_rect if developer_placement_original_rect.has_area() else _developer_slot_rect(slot)
-		slot_position += _developer_slot_position(slot) - source_rect.position
-	return {
-		"environment": {
-			"archetype_id": str(foundation_snapshot.get("archetype_id", foundation_snapshot.get("id", environment_id))),
-			"current_layer_id": str(foundation_snapshot.get("current_layer_id", foundation_snapshot.get("layer_id", ""))),
-			"scenario_id": str(foundation_snapshot.get("scenario_id", "")),
-		},
-		"object_id": selected_object_id,
-		"owner_namespace": str(identity.get("owner_namespace", "")),
-		"stable_object_id": str(identity.get("stable_object_id", "")),
-		"field": str(identity.get("field", "slot_positions")),
-		"slot_id": str(identity.get("slot_id", selected_object_id)),
-		"position": slot_position,
-		"preview_top_left": object_rect.position,
-		"size": object_rect.size,
-		"placement_class": placement_class,
-		"surface_id": developer_placement_surface_id,
-		"category": str(identity.get("category", "")),
-		"category_index": int(identity.get("category_index", -1)),
-	}
 
 
 func set_environment_activity_paused(paused: bool) -> void:
@@ -1637,7 +504,7 @@ func set_environment_activity_paused(paused: bool) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
-		_queue_developer_placement_panel_layout()
+		_panel.queue_layout()
 		_invalidate_camera_target()
 		_update_camera_target_if_needed()
 		queue_redraw()
@@ -1740,15 +607,15 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	environment_snapshot_render_generation += 1
 	var previous_camera_focus_source := _camera_focus_source()
 	var room_visit_changed := _person_transit_snapshot_key(foundation_snapshot) != _person_transit_snapshot_key(snapshot)
-	var previous_slot_context := _developer_slot_snapshot_context_key(foundation_snapshot)
-	var next_slot_context := _developer_slot_snapshot_context_key(snapshot)
-	_preserve_developer_slot_edit_before_context_change(snapshot)
+	var previous_slot_context := _placement.slot_snapshot_context_key(foundation_snapshot)
+	var next_slot_context := _placement.slot_snapshot_context_key(snapshot)
+	_placement.preserve_slot_edit_before_context_change(snapshot)
 	uses_foundation_snapshot = true
 	foundation_snapshot = snapshot
 	if previous_slot_context != next_slot_context:
-		developer_placement_authority_dirty = false
-		_clear_developer_placement_undo_history(next_slot_context)
-	_invalidate_developer_placement_geometry_caches()
+		_placement.placement_authority_dirty = false
+		_placement.clear_placement_undo_history(next_slot_context)
+	_slot_model.invalidate_geometry()
 	var archetype_id := str(foundation_snapshot.get("archetype_id", foundation_snapshot.get("id", environment_id)))
 	var visual_context: Dictionary = foundation_snapshot.get("visual_context", {}) if typeof(foundation_snapshot.get("visual_context", {})) == TYPE_DICTIONARY else {}
 	var art_key := str(visual_context.get("art_key", archetype_id)).strip_edges()
@@ -1774,10 +641,10 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	_update_drunk_distortion_overlay()
 	foundation_scene_objects = _objects_from_foundation_snapshot(foundation_snapshot)
 	if developer_slot_placement_mode:
-		_capture_developer_slot_scene_object_baseline()
+		_placement.capture_slot_scene_object_baseline()
 		if previous_slot_context != next_slot_context:
-			developer_slot_edit_shared_in_scenario = false
-			_configure_developer_slot_context(true)
+			_slot_model.slot_edit_shared_in_scenario = false
+			_placement.configure_slot_context(true)
 	clear_developer_placement_preview(false, false)
 	clear_developer_slot_placement_preview(false, false)
 	_apply_authoring_slot_positions_to_scene_objects(false)
@@ -1792,118 +659,14 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 		selected_object_id = ""
 	if not hovered_object_id.is_empty() and _scene_object(hovered_object_id).is_empty():
 		hovered_object_id = ""
-	if not developer_slot_selected_id.is_empty() and _developer_slot(developer_slot_selected_id).is_empty():
-		developer_slot_selected_id = ""
-	_update_developer_placement_panel()
+	if not _slot_model.slot_selected_id.is_empty() and _slot_model.by_id(_slot_model.slot_selected_id).is_empty():
+		_slot_model.slot_selected_id = ""
+	_panel.refresh()
 	if camera_target_dirty or previous_camera_focus_source != _camera_focus_source():
 		_invalidate_camera_target()
 		_update_camera_target_if_needed()
 	queue_redraw()
 	view_geometry_changed.emit()
-
-
-func _preserve_developer_slot_edit_before_context_change(next_snapshot: Dictionary) -> void:
-	if not developer_slot_placement_mode or not developer_slot_pending_rect.has_area() \
-			or developer_slot_context_change_locking:
-		return
-	var current_context := _developer_slot_snapshot_context_key(foundation_snapshot)
-	var next_context := _developer_slot_snapshot_context_key(next_snapshot)
-	if current_context.is_empty() or current_context == next_context:
-		return
-	developer_slot_context_change_locking = true
-	_finish_developer_slot_placement_edit()
-	developer_slot_context_change_locking = false
-
-
-func _developer_slot_snapshot_context_key(snapshot: Dictionary) -> String:
-	if snapshot.is_empty():
-		return ""
-	var archetype_id := str(snapshot.get("archetype_id", snapshot.get("id", ""))).strip_edges()
-	var layer_id := str(snapshot.get("current_layer_id", snapshot.get("layer_id", ""))).strip_edges()
-	var map_id := "%s:%s" % [archetype_id, layer_id] if not layer_id.is_empty() else archetype_id
-	var scenario_id := EnvironmentPlacementScript.active_scenario_id(snapshot)
-	return "%s::%s" % [map_id, scenario_id if not scenario_id.is_empty() else "base"]
-
-
-func _clear_developer_placement_undo_history(context_key: String = "") -> void:
-	developer_placement_undo_stack.clear()
-	developer_placement_undo_context_key = context_key
-
-
-func _developer_placement_undo_count() -> int:
-	var context_key := _developer_slot_snapshot_context_key(foundation_snapshot)
-	return developer_placement_undo_stack.size() \
-		if context_key == developer_placement_undo_context_key else 0
-
-
-func _record_developer_placement_undo(request: Dictionary) -> void:
-	var record_value: Variant = request.get("_placement_undo_record", {})
-	if typeof(record_value) != TYPE_DICTIONARY or (record_value as Dictionary).is_empty():
-		return
-	var context_key := str(request.get(
-		"_undo_context_key",
-		_developer_slot_snapshot_context_key(foundation_snapshot)
-	)).strip_edges()
-	if context_key.is_empty() \
-			or context_key != _developer_slot_snapshot_context_key(foundation_snapshot):
-		return
-	if developer_placement_undo_context_key != context_key:
-		_clear_developer_placement_undo_history(context_key)
-	var record := (record_value as Dictionary).duplicate(true)
-	record["context_key"] = context_key
-	while developer_placement_undo_stack.size() >= DEVELOPER_PLACEMENT_UNDO_LIMIT:
-		developer_placement_undo_stack.pop_front()
-	developer_placement_undo_stack.append(record)
-
-
-func _developer_placement_undo_shortcut_pressed(event: InputEvent) -> bool:
-	if not (event is InputEventKey):
-		return false
-	var key_event := event as InputEventKey
-	return key_event.pressed \
-		and not key_event.echo \
-		and key_event.ctrl_pressed \
-		and (key_event.keycode == KEY_Z or key_event.physical_keycode == KEY_Z)
-
-
-func _undo_developer_placement_change() -> void:
-	if developer_slot_placement_mode and developer_slot_pending_rect.has_area():
-		var slot_preview_changed := not developer_slot_original_rect.has_area() \
-				or not developer_slot_pending_rect.position.is_equal_approx(developer_slot_original_rect.position)
-		clear_developer_slot_placement_preview()
-		if slot_preview_changed:
-			return
-	if developer_placement_mode and developer_placement_pending_rect.has_area():
-		var object_preview_changed := not developer_placement_original_rect.has_area() \
-				or not developer_placement_pending_rect.position.is_equal_approx(developer_placement_original_rect.position) \
-				or not developer_placement_pending_rect.size.is_equal_approx(developer_placement_original_rect.size)
-		clear_developer_placement_preview()
-		if object_preview_changed:
-			return
-	var context_key := _developer_slot_snapshot_context_key(foundation_snapshot)
-	if developer_placement_undo_context_key != context_key:
-		_clear_developer_placement_undo_history(context_key)
-	if developer_placement_undo_stack.is_empty():
-		_update_developer_placement_panel()
-		return
-	var record: Dictionary = developer_placement_undo_stack.back().duplicate(true)
-	var request := {
-		"undo_record": record,
-		"_placement_undo_handled": false,
-		"_placement_undo_persisted": false,
-	}
-	var render_generation := environment_snapshot_render_generation
-	developer_placement_undo_requested.emit(request)
-	if not bool(request.get("_placement_undo_handled", false)) \
-			or not bool(request.get("_placement_undo_persisted", false)):
-		return
-	developer_placement_undo_stack.pop_back()
-	if environment_snapshot_render_generation == render_generation:
-		developer_placement_authority_dirty = true
-		_invalidate_developer_placement_geometry_caches()
-		_apply_authoring_slot_positions_to_scene_objects()
-		_update_developer_placement_panel()
-		queue_redraw()
 
 
 func settle_person_transits() -> void:
@@ -2005,13 +768,13 @@ func debug_soak_snapshot() -> Dictionary:
 		"background_texture_loaded": background_texture != null,
 		"scene_idle_animation_redraw_count": scene_idle_animation_redraw_count,
 		"scene_object_cache_rebuild_count": scene_object_cache_rebuild_count,
-		"developer_slot_cache_rebuild_count": developer_slot_cache_rebuild_count,
-		"developer_placement_panel_update_count": developer_placement_panel_update_count,
-		"developer_slot_overlay_cache_rebuild_count": developer_slot_overlay_cache_rebuild_count,
-		"developer_slot_overlap_audit_count": developer_slot_overlap_audit_count,
+		"developer_slot_cache_rebuild_count": _slot_model.slot_cache_rebuild_count,
+		"developer_placement_panel_update_count": _panel.panel_update_count,
+		"developer_slot_overlay_cache_rebuild_count": _placement.slot_overlay_cache_rebuild_count,
+		"developer_slot_overlap_audit_count": _slot_model.slot_overlap_audit_count,
 		"object_label_layout_rebuild_count": object_label_layout_rebuild_count,
 		"environment_snapshot_render_generation": environment_snapshot_render_generation,
-		"developer_placement_authority_dirty": developer_placement_authority_dirty,
+		"developer_placement_authority_dirty": _placement.placement_authority_dirty,
 		"person_transit_count": person_transit_ids.size(),
 		"person_transit_cap": MAX_CONCURRENT_PERSON_TRANSITS,
 		"person_transit_ids": person_transit_ids.duplicate(),
@@ -2023,10 +786,10 @@ func debug_soak_snapshot() -> Dictionary:
 func reset_performance_counters() -> void:
 	scene_idle_animation_redraw_count = 0
 	scene_object_cache_rebuild_count = 0
-	developer_slot_cache_rebuild_count = 0
-	developer_placement_panel_update_count = 0
-	developer_slot_overlay_cache_rebuild_count = 0
-	developer_slot_overlap_audit_count = 0
+	_slot_model.slot_cache_rebuild_count = 0
+	_panel.panel_update_count = 0
+	_placement.slot_overlay_cache_rebuild_count = 0
+	_slot_model.slot_overlap_audit_count = 0
 	object_label_layout_rebuild_count = 0
 	_games.slot_prop_preview_layer_rebuild_count = 0
 
@@ -2333,13 +1096,13 @@ func _gui_input(event: InputEvent) -> void:
 		elif event is InputEventScreenTouch or event is InputEventScreenDrag:
 			bar_edge_mouse_active = false
 	# Keep the placement exit reachable.
-	if _developer_placement_mode_active() and _handle_developer_placement_safe_exit_input(event):
+	if _developer_placement_mode_active() and _placement.handle_placement_safe_exit_input(event):
 		accept_event()
 		return
-	if developer_slot_placement_mode and _handle_developer_slot_placement_input(event):
+	if developer_slot_placement_mode and _placement.handle_slot_placement_input(event):
 		accept_event()
 		return
-	if developer_placement_mode and _handle_developer_placement_input(event):
+	if developer_placement_mode and _placement.handle_placement_input(event):
 		accept_event()
 		return
 	if _info.activate_authored_input(event):
@@ -2435,53 +1198,6 @@ func _gui_input(event: InputEvent) -> void:
 		_set_hovered_object(object_id_at_local_position((event as InputEventScreenDrag).position))
 
 
-func _handle_developer_placement_safe_exit_input(event: InputEvent) -> bool:
-	const SAFE_EXIT_OBJECT_ID := "travel:leave"
-	var active_drag := developer_slot_dragging or developer_placement_dragging
-	var pending_edit := developer_slot_pending_rect.has_area() or developer_placement_pending_rect.has_area()
-	if event.is_action_pressed("ui_accept") \
-			and _developer_safe_exit_is_selected() \
-			and not active_drag \
-			and not pending_edit:
-		object_focused.emit(SAFE_EXIT_OBJECT_ID)
-		object_activated.emit(SAFE_EXIT_OBJECT_ID)
-		return true
-	if active_drag:
-		return false
-	var local_position := Vector2.ZERO
-	if event is InputEventMouseButton:
-		var mouse := event as InputEventMouseButton
-		if mouse.button_index != MOUSE_BUTTON_LEFT or not mouse.pressed or not mouse.double_click:
-			return false
-		local_position = mouse.position
-	elif event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		if not touch.pressed or not touch.double_tap:
-			return false
-		local_position = touch.position
-	else:
-		return false
-	if not _developer_safe_exit_has_local_point(local_position):
-		return false
-	object_focused.emit(SAFE_EXIT_OBJECT_ID)
-	object_activated.emit(SAFE_EXIT_OBJECT_ID)
-	return true
-
-
-func _developer_safe_exit_has_local_point(local_position: Vector2) -> bool:
-	var safe_exit := _scene_object("travel:leave")
-	return not safe_exit.is_empty() \
-		and bool(safe_exit.get("interactive", true)) \
-		and bool(safe_exit.get("visible", true)) \
-		and _interaction_rect_for_object(safe_exit).has_point(_local_to_board_position(local_position))
-
-
-func _developer_safe_exit_is_selected() -> bool:
-	if developer_slot_placement_mode:
-		return _developer_slot_contains_object(developer_slot_selected_id, "travel:leave")
-	return developer_placement_mode and selected_object_id == "travel:leave"
-
-
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey):
 		return
@@ -2496,160 +1212,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if not _developer_placement_mode_active():
 		return
-	if _developer_placement_undo_shortcut_pressed(key_event):
-		_undo_developer_placement_change()
+	if _placement.placement_undo_shortcut_pressed(key_event):
+		_placement.undo_placement_change()
 		get_viewport().set_input_as_handled()
 		return
 	if key_event.keycode == KEY_F2:
-		_toggle_developer_placement_panel_minimized()
+		_panel.toggle_minimized()
 		get_viewport().set_input_as_handled()
-
-
-func _handle_developer_placement_input(event: InputEvent) -> bool:
-	if _developer_placement_undo_shortcut_pressed(event):
-		_undo_developer_placement_change()
-		return true
-	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_F2:
-		_toggle_developer_placement_panel_minimized()
-		return true
-	if event is InputEventMouseMotion:
-		var motion := event as InputEventMouseMotion
-		if developer_placement_dragging:
-			_update_developer_placement_preview(_local_to_placement_position(motion.position) - developer_placement_drag_offset)
-		else:
-			_set_hovered_object(_developer_object_id_at_local_position(motion.position))
-		return true
-	if event is InputEventMouseButton:
-		var mouse_event := event as InputEventMouseButton
-		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
-			if mouse_event.pressed:
-				_begin_developer_placement_drag(mouse_event.position)
-			else:
-				_finish_developer_placement_edit()
-			return true
-		if mouse_event.button_index == MOUSE_BUTTON_RIGHT and mouse_event.pressed:
-			_cancel_developer_placement_preview()
-			return true
-	if event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		if touch.pressed:
-			_begin_developer_placement_drag(touch.position)
-		else:
-			_finish_developer_placement_edit()
-		return true
-	if event is InputEventScreenDrag:
-		if developer_placement_dragging:
-			var drag := event as InputEventScreenDrag
-			_update_developer_placement_preview(_local_to_placement_position(drag.position) - developer_placement_drag_offset)
-		return true
-	if event.is_action_pressed("ui_cancel"):
-		_cancel_developer_placement_preview()
-		return true
-	if event.is_action_pressed("ui_accept") and developer_placement_pending_rect.has_area():
-		_lock_developer_placement()
-		return true
-	var nudge := Vector2.ZERO
-	if event.is_action_pressed("ui_left"):
-		nudge.x = -1.0
-	elif event.is_action_pressed("ui_right"):
-		nudge.x = 1.0
-	elif event.is_action_pressed("ui_up"):
-		nudge.y = -1.0
-	elif event.is_action_pressed("ui_down"):
-		nudge.y = 1.0
-	if not nudge.is_zero_approx() and not selected_object_id.is_empty():
-		if event is InputEventKey and (event as InputEventKey).shift_pressed:
-			nudge *= 10.0
-		var object_data := _scene_object(selected_object_id)
-		if not object_data.is_empty():
-			if not developer_placement_original_rect.has_area():
-				developer_placement_original_rect = _developer_edit_rect_for_object(object_data)
-			var current_rect := developer_placement_pending_rect if developer_placement_pending_rect.has_area() else _developer_edit_rect_for_object(object_data)
-			_update_developer_placement_preview(current_rect.position + nudge)
-		return true
-	return false
-
-
-func _developer_object_id_at_local_position(local_position: Vector2) -> String:
-	var board_position := _local_to_board_position(local_position)
-	var objects := _active_scene_objects()
-	for index in range(objects.size() - 1, -1, -1):
-		if typeof(objects[index]) != TYPE_DICTIONARY:
-			continue
-		var object_data := objects[index] as Dictionary
-		if _room_model_rect(_developer_edit_rect_for_object(object_data)).has_point(board_position):
-			return str(object_data.get("id", ""))
-	return ""
-
-
-func _begin_developer_placement_drag(local_position: Vector2) -> void:
-	var object_id := _developer_object_id_at_local_position(local_position)
-	if object_id.is_empty():
-		_finish_developer_placement_edit()
-		set_selected_object("")
-		_update_developer_placement_panel()
-		return
-	if object_id != selected_object_id:
-		_finish_developer_placement_edit()
-		set_selected_object(object_id, false)
-	var object_data := _scene_object(object_id)
-	if object_data.is_empty():
-		return
-	var rect := developer_placement_pending_rect if developer_placement_pending_rect.has_area() else _developer_edit_rect_for_object(object_data)
-	if not developer_placement_original_rect.has_area():
-		developer_placement_original_rect = rect
-	developer_placement_pending_rect = rect
-	developer_placement_drag_offset = _local_to_placement_position(local_position) - rect.position
-	developer_placement_dragging = true
-	_validate_developer_placement_preview()
-
-
-func _update_developer_placement_preview(top_left: Vector2) -> void:
-	var object_data := _scene_object(selected_object_id)
-	if object_data.is_empty():
-		return
-	var size_value := developer_placement_pending_rect.size if developer_placement_pending_rect.has_area() else _developer_edit_rect_for_object(object_data).size
-	var bounded := Vector2(
-		clampf(top_left.x, 0.0, maxf(0.0, BOARD_SIZE.x - size_value.x)),
-		clampf(top_left.y, 0.0, maxf(0.0, BOARD_SIZE.y - size_value.y))
-	)
-	var next_rect := Rect2(bounded.round(), size_value)
-	if developer_placement_pending_rect.has_area() and developer_placement_pending_rect.is_equal_approx(next_rect):
-		return
-	developer_placement_pending_rect = next_rect
-	_validate_developer_placement_preview(not developer_placement_dragging)
-	_queue_developer_drag_redraw()
-
-
-func _set_developer_preview_object_rect(rect: Rect2) -> void:
-	for index in range(foundation_scene_objects.size()):
-		if typeof(foundation_scene_objects[index]) != TYPE_DICTIONARY:
-			continue
-		var current := foundation_scene_objects[index] as Dictionary
-		if str(current.get("id", "")) != selected_object_id:
-			continue
-		var current_position_value: Variant = current.get("position", Vector2.ZERO)
-		var current_position: Vector2 = current_position_value if typeof(current_position_value) == TYPE_VECTOR2 else Vector2.ZERO
-		var current_size_value: Variant = current.get("size", Vector2.ZERO)
-		var current_size: Vector2 = current_size_value if typeof(current_size_value) == TYPE_VECTOR2 else Vector2.ZERO
-		var target_position := rect.get_center() / Vector2(BOARD_SIZE)
-		if current_position.is_equal_approx(target_position) and current_size.is_equal_approx(rect.size):
-			return
-		var object_data := current.duplicate(false)
-		object_data["position"] = target_position
-		object_data["size"] = rect.size
-		foundation_scene_objects[index] = object_data
-		break
-	_rebuild_scene_object_cache()
-	_invalidate_camera_target()
-	_update_camera_target_if_needed()
-
-
-func _developer_placement_surface_map() -> Dictionary:
-	if not developer_placement_surface_map_cache_valid:
-		developer_placement_surface_map_cache = EnvironmentPlacementScript.surface_map(_developer_slot_environment())
-		developer_placement_surface_map_cache_valid = true
-	return developer_placement_surface_map_cache
 
 
 func _ensure_room_surface_draw_cache() -> void:
@@ -2658,8 +1227,8 @@ func _ensure_room_surface_draw_cache() -> void:
 	room_surface_slots_by_id_cache = {}
 	room_surface_counters_by_id_cache = {}
 	room_foreground_counters_cache = []
-	var surface_map := _developer_placement_surface_map()
-	for field in SLOT_COLLECTION_FIELDS:
+	var surface_map := _slot_model.placement_surface_map()
+	for field in PlacementSlots.SLOT_COLLECTION_FIELDS:
 		for slot_value in _array_view(surface_map.get(field, [])):
 			if typeof(slot_value) != TYPE_DICTIONARY:
 				continue
@@ -2678,1175 +1247,12 @@ func _ensure_room_surface_draw_cache() -> void:
 	room_surface_draw_cache_valid = true
 
 
-func _validate_developer_placement_preview(refresh_panel: bool = true) -> void:
-	developer_placement_valid = false
-	developer_placement_surface_id = ""
-	developer_placement_overlap_ids.clear()
-	var object_data := _scene_object(selected_object_id)
-	if object_data.is_empty() or not developer_placement_pending_rect.has_area():
-		if refresh_panel:
-			_update_developer_placement_panel()
-		return
-	var placement_class := str(object_data.get("placement_class", "")).strip_edges()
-	if placement_class.is_empty():
-		placement_class = EnvironmentPlacementScript.classify(object_data, str(object_data.get("interaction_type", object_data.get("type", ""))), selected_object_id, str(object_data.get("prop", object_data.get("icon_key", ""))))
-	var support := EnvironmentPlacementScript.support_for_rect_on_surfaces(_developer_placement_surface_map(), placement_class, developer_placement_pending_rect)
-	developer_placement_valid = Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)).encloses(developer_placement_pending_rect)
-	developer_placement_surface_id = str(support.get("surface_id", ""))
-	for other_value in _active_scene_objects():
-		if typeof(other_value) != TYPE_DICTIONARY:
-			continue
-		var other := other_value as Dictionary
-		var other_id := str(other.get("id", ""))
-		if other_id.is_empty() or other_id == selected_object_id:
-			continue
-		if developer_placement_pending_rect.intersects(_developer_edit_rect_for_object(other)):
-			developer_placement_overlap_ids.append(other_id)
-	if refresh_panel:
-		_update_developer_placement_panel()
-
-
-func _cancel_developer_placement_preview() -> void:
-	clear_developer_placement_preview()
-
-
-func _finish_developer_placement_edit() -> void:
-	developer_placement_dragging = false
-	if not developer_placement_pending_rect.has_area():
-		_update_developer_placement_panel()
-		return
-	var changed := not developer_placement_original_rect.has_area() \
-			or not developer_placement_pending_rect.position.is_equal_approx(developer_placement_original_rect.position) \
-			or not developer_placement_pending_rect.size.is_equal_approx(developer_placement_original_rect.size)
-	if changed and developer_placement_valid:
-		_lock_developer_placement()
-		return
-	clear_developer_placement_preview()
-
-
-func _developer_edit_rect_for_object(object_data: Dictionary) -> Rect2:
-	if developer_placement_mode and developer_placement_pending_rect.has_area() \
-			and str(object_data.get("id", "")) == selected_object_id:
-		return developer_placement_pending_rect
-	return _board_rect_for_object_at_position(object_data, object_data.get("position", Vector2(0.5, 0.5)))
-
-
-func _lock_developer_placement() -> void:
-	if not developer_placement_valid or not developer_placement_pending_rect.has_area():
-		return
-	var request := _developer_placement_request()
-	request["defer_refresh"] = true
-	request["_undo_context_key"] = _developer_slot_snapshot_context_key(foundation_snapshot)
-	var render_generation := environment_snapshot_render_generation
-	clear_developer_placement_preview(false, false)
-	developer_placement_lock_requested.emit(request)
-	if _developer_placement_lock_failed(request):
-		return
-	_record_developer_placement_undo(request)
-	if environment_snapshot_render_generation == render_generation:
-		developer_placement_authority_dirty = true
-		_invalidate_developer_placement_geometry_caches()
-		_update_developer_placement_panel()
-	_apply_saved_developer_placement(request)
-
-
-func _save_developer_placement_to_project() -> void:
-	var saved_request: Dictionary = {}
-	var render_generation := environment_snapshot_render_generation
-	if developer_placement_pending_rect.has_area():
-		if not developer_placement_valid:
-			return
-		saved_request = _developer_placement_request()
-		saved_request["defer_refresh"] = true
-		clear_developer_placement_preview(false, false)
-		developer_placement_lock_requested.emit(saved_request)
-		if _developer_placement_lock_failed(saved_request):
-			return
-	developer_placement_promote_requested.emit()
-	if environment_snapshot_render_generation == render_generation:
-		developer_placement_authority_dirty = true
-		_invalidate_developer_placement_geometry_caches()
-		_update_developer_placement_panel()
-	if not saved_request.is_empty():
-		_apply_saved_developer_placement(saved_request)
-
-
-func _developer_placement_lock_failed(request: Dictionary) -> bool:
-	return bool(request.get("_placement_lock_handled", false)) \
-		and not bool(request.get("_placement_lock_persisted", false))
-
-
-func _developer_placement_reset_failed(request: Dictionary) -> bool:
-	return bool(request.get("_placement_reset_handled", false)) \
-		and not bool(request.get("_placement_reset_persisted", false))
-
-
 func _apply_saved_developer_placement(request: Dictionary) -> void:
-	var object_id := str(request.get("object_id", "")).strip_edges()
-	if object_id.is_empty() or object_id != selected_object_id:
-		return
-	var object_data := _scene_object(object_id)
-	if object_data.is_empty():
-		return
-	var position_value: Variant = request.get("preview_top_left", request.get("position", Vector2.ZERO))
-	if typeof(position_value) != TYPE_VECTOR2:
-		return
-	var size_value: Variant = request.get("size", Vector2.ZERO)
-	var size: Vector2 = size_value if typeof(size_value) == TYPE_VECTOR2 else Vector2.ZERO
-	if size.x <= 0.0 or size.y <= 0.0:
-		size = _developer_edit_rect_for_object(object_data).size
-	_set_developer_preview_object_rect(Rect2(position_value as Vector2, size))
-	queue_redraw()
-
-
-func _reset_developer_placement() -> void:
-	var request := _developer_placement_request()
-	if request.is_empty():
-		return
-	var render_generation := environment_snapshot_render_generation
-	request["_undo_context_key"] = _developer_slot_snapshot_context_key(foundation_snapshot)
-	clear_developer_placement_preview(false, false)
-	developer_placement_reset_requested.emit(request)
-	if _developer_placement_reset_failed(request):
-		return
-	_record_developer_placement_undo(request)
-	if environment_snapshot_render_generation == render_generation:
-		_invalidate_developer_placement_geometry_caches()
-		_update_developer_placement_panel()
-		queue_redraw()
-
-
-func _developer_slot_environment() -> Dictionary:
-	return {
-		"archetype_id": str(foundation_snapshot.get("archetype_id", foundation_snapshot.get("id", environment_id))),
-		"current_layer_id": str(foundation_snapshot.get("current_layer_id", foundation_snapshot.get("layer_id", ""))),
-		"scenario_id": str(foundation_snapshot.get("scenario_id", "")),
-		"scenario_state": _copy_dictionary(foundation_snapshot.get("scenario_state", {})),
-		"scenario_sequence_state": _copy_dictionary(foundation_snapshot.get("scenario_sequence_state", {})),
-	}
-
-
-func _developer_slots(include_hidden: bool = false) -> Array:
-	if foundation_snapshot.is_empty() and environment_id.is_empty():
-		return []
-	var available_slots := _developer_available_slots()
-	if include_hidden:
-		return available_slots
-	if developer_visible_slots_cache_valid:
-		return developer_visible_slots_cache
-	var slots: Array = []
-	for slot_value in available_slots:
-		var slot := slot_value as Dictionary
-		if _developer_slot_visible_in_preview(slot):
-			slots.append(slot)
-	developer_visible_slots_cache = slots
-	developer_visible_slots_cache_valid = true
-	return developer_visible_slots_cache
-
-
-func _developer_available_slots() -> Array:
-	_ensure_developer_slot_cache()
-	if developer_available_slots_cache_valid:
-		return developer_available_slots_cache
-	var slots: Array = []
-	for slot_value in developer_slots_cache:
-		var slot := slot_value as Dictionary
-		if _developer_slot_family_available(_developer_slot_family(slot)):
-			slots.append(slot)
-	developer_available_slots_cache = slots
-	developer_available_slots_cache_valid = true
-	return developer_available_slots_cache
-
-
-func _developer_authored_slots() -> Array:
-	_ensure_developer_slot_cache()
-	return developer_slots_cache
-
-
-func _ensure_developer_slot_cache() -> void:
-	if developer_slots_cache_valid:
-		return
-	developer_slot_cache_rebuild_count += 1
-	var surface_map := _developer_placement_surface_map()
-	var slots: Array = []
-	var slots_by_id: Dictionary = {}
-	var slot_rects_by_id: Dictionary = {}
-	var slot_positions_by_id: Dictionary = {}
-	for field in SLOT_COLLECTION_FIELDS:
-		for slot_value in _array_view(surface_map.get(field, [])):
-			if typeof(slot_value) != TYPE_DICTIONARY:
-				continue
-			var slot := slot_value as Dictionary
-			var slot_id := str(slot.get("id", "")).strip_edges()
-			if slot_id.is_empty():
-				continue
-			slots.append(slot)
-			slots_by_id[slot_id] = slot
-			var position := _developer_slot_position(slot)
-			var rect_values := _array_view(slot.get("hit_rect", []))
-			var rect := Rect2(position - Vector2(22.0, 22.0), Vector2(44.0, 44.0))
-			if rect_values.size() >= 4:
-				rect = Rect2(float(rect_values[0]), float(rect_values[1]), float(rect_values[2]), float(rect_values[3]))
-			slot_positions_by_id[slot_id] = position
-			slot_rects_by_id[slot_id] = rect
-	slots.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
-		var left := left_value as Dictionary
-		var right := right_value as Dictionary
-		var left_kind := str(left.get("kind", ""))
-		var right_kind := str(right.get("kind", ""))
-		return str(left.get("id", "")) < str(right.get("id", "")) if left_kind == right_kind else left_kind < right_kind
-	)
-	developer_slots_cache = slots
-	developer_slots_by_id_cache = slots_by_id
-	developer_slot_rects_by_id_cache = slot_rects_by_id
-	developer_slot_positions_by_id_cache = slot_positions_by_id
-	developer_slots_cache_valid = true
-
-
-func _developer_slot_active_family() -> String:
-	if bool(developer_slot_family_filters.get("all", false)):
-		return "all"
-	for family_value in SLOT_FAMILIES:
-		var family := str(family_value)
-		if bool(developer_slot_family_filters.get(family, false)):
-			return family
-	return "fixed"
-
-
-func _developer_slot_visible_in_preview(slot: Dictionary) -> bool:
-	if not _developer_slot_family_visible(_developer_slot_family(slot)):
-		return false
-	return _developer_slot_visible_by_detail(slot)
-
-
-func _developer_slot_visible_by_detail(slot: Dictionary) -> bool:
-	if not _developer_slot_occupant_records(str(slot.get("id", ""))).is_empty():
-		return true
-	if _developer_slot_is_required(slot):
-		return true
-	if _developer_slot_is_runtime_reserve(slot):
-		return developer_slot_show_runtime_reserves
-	return developer_slot_show_empty_capacity
-
-
-func _developer_slot_is_runtime_reserve(slot: Dictionary) -> bool:
-	if bool(slot.get("runtime_reserve", false)):
-		return true
-	var capacity_role := str(slot.get("capacity_role", "")).strip_edges().to_lower()
-	if capacity_role == "runtime_reserve":
-		return true
-	var metadata := _copy_dictionary(slot.get("metadata", {}))
-	return bool(metadata.get("runtime_reserve", false)) \
-			or str(metadata.get("capacity_role", "")).strip_edges().to_lower() == "runtime_reserve"
-
-
-func _developer_slot_reserve_reason(slot: Dictionary) -> String:
-	var reason := str(slot.get("reserve_reason", "")).strip_edges()
-	if reason.is_empty():
-		reason = str(_copy_dictionary(slot.get("metadata", {})).get("reserve_reason", "")).strip_edges()
-	return reason.replace("_", " ").capitalize()
-
-
-func _developer_slot_is_required(slot: Dictionary) -> bool:
-	if bool(slot.get("occupancy_required", false)):
-		return true
-	var slot_id := str(slot.get("id", "")).strip_edges()
-	if scene_object_cache_valid:
-		return developer_required_slot_ids_cache.has(slot_id)
-	for row_value in _developer_manifest_rows():
-		if typeof(row_value) != TYPE_DICTIONARY:
-			continue
-		var row := row_value as Dictionary
-		if bool(row.get("active", true)) and bool(row.get("physical", true)) \
-				and bool(row.get("required", false)) \
-				and str(row.get("exact_slot_id", "")).strip_edges() == slot_id:
-			return true
-	for occupant_value in _developer_slot_occupant_records(slot_id):
-		if typeof(occupant_value) == TYPE_DICTIONARY \
-				and bool((occupant_value as Dictionary).get("manifest_required", false)):
-			return true
-	return false
-
-
-func _developer_slot_family_counts(family: String) -> Dictionary:
-	var total := 0
-	var visible := 0
-	for slot_value in _developer_slots(true):
-		var slot := slot_value as Dictionary
-		if family != "all" and _developer_slot_family(slot) != family:
-			continue
-		total += 1
-		if _developer_slot_visible_by_detail(slot):
-			visible += 1
-	return {"visible": visible, "total": total}
-
-
-func _update_developer_slot_filter_labels() -> void:
-	var required_review_families := _developer_slot_required_review_families()
-	var family_labels := {
-		"fixed": "Fixed",
-		"event": "Events",
-		"scenario": "Scenario",
-		"exit": "Exits",
-		"all": "All",
-	}
-	for family_value in SLOT_FILTER_OPTIONS:
-		var family := str(family_value)
-		var button_value: Variant = developer_slot_filter_buttons.get(family)
-		if not (button_value is BaseButton):
-			continue
-		var available := family == "all" or _developer_slot_family_available(family)
-		(button_value as BaseButton).visible = available
-		(button_value as BaseButton).disabled = not available
-		var counts := _developer_slot_family_counts(family)
-		var review_status := "All available families" if family == "all" else "Optional"
-		if family != "all" and required_review_families.has(family):
-			review_status = "Reviewed" if bool(developer_slot_reviewed_families.get(family, false)) else "TODO"
-		(button_value as BaseButton).text = str(family_labels.get(family, family.capitalize()))
-		(button_value as BaseButton).tooltip_text = "%s slots: %d/%d shown. Review: %s." % [
-			family.capitalize(),
-			int(counts.get("visible", 0)),
-			int(counts.get("total", 0)),
-			review_status,
-		]
-
-
-func _developer_slot_preview_context() -> Dictionary:
-	var sequence_state := _copy_dictionary(foundation_snapshot.get("scenario_sequence_state", {}))
-	var scenario_state := _copy_dictionary(foundation_snapshot.get("scenario_state", {}))
-	var projection := _copy_dictionary(foundation_snapshot.get("scenario_sequence_projection", {}))
-	var scenario_id := EnvironmentPlacementScript.active_scenario_id(foundation_snapshot)
-	var scenario_name := str(foundation_snapshot.get("scenario_display_name", scenario_state.get("display_name", ""))).strip_edges()
-	if scenario_name.is_empty():
-		scenario_name = _developer_friendly_identifier(scenario_id)
-	var phase_id := str(projection.get("phase_id", sequence_state.get("phase_id", ""))).strip_edges()
-	var status := str(projection.get("status", sequence_state.get("status", ""))).strip_edges()
-	var resolved_outcomes := _array_view(projection.get("resolved_outcomes", sequence_state.get("resolved_outcomes", [])))
-	var outcome_id := str(resolved_outcomes.back()).strip_edges() if not resolved_outcomes.is_empty() else ""
-	var label := "Active preview: no scenario"
-	if not scenario_id.is_empty():
-		label = "Active preview: %s" % scenario_name
-		if not phase_id.is_empty():
-			label += " · %s" % _developer_friendly_identifier(phase_id)
-		elif not outcome_id.is_empty():
-			label += " · Aftermath: %s" % _developer_friendly_identifier(outcome_id)
-		elif not status.is_empty() and status.to_lower() != "active":
-			label += " · %s" % _developer_friendly_identifier(status)
-	return {
-		"scenario_id": scenario_id,
-		"scenario_name": scenario_name,
-		"phase_id": phase_id,
-		"status": status,
-		"outcome_id": outcome_id,
-		"label": label,
-	}
-
-
-func _developer_friendly_identifier(value: String) -> String:
-	var friendly := value.strip_edges().replace("_", " ").replace("-", " ")
-	return friendly.capitalize() if not friendly.is_empty() else ""
-
-
-func _developer_slot(slot_id: String) -> Dictionary:
-	var clean_id := slot_id.strip_edges()
-	if clean_id.is_empty() or (foundation_snapshot.is_empty() and environment_id.is_empty()):
-		return {}
-	_ensure_developer_slot_cache()
-	var slot_value: Variant = developer_slots_by_id_cache.get(clean_id, {})
-	return slot_value as Dictionary if typeof(slot_value) == TYPE_DICTIONARY else {}
-
-
-func _developer_slot_rect(slot: Dictionary) -> Rect2:
-	var slot_id := str(slot.get("id", "")).strip_edges()
-	var cached_value: Variant = developer_slot_rects_by_id_cache.get(slot_id)
-	if typeof(cached_value) == TYPE_RECT2:
-		return cached_value
-	var values := _array_view(slot.get("hit_rect", []))
-	if values.size() >= 4:
-		return Rect2(float(values[0]), float(values[1]), float(values[2]), float(values[3]))
-	var position := _developer_slot_position(slot)
-	return Rect2(position - Vector2(22.0, 22.0), Vector2(44.0, 44.0))
-
-
-func _developer_slot_visual_rect(slot: Dictionary, base_rect: Rect2 = Rect2()) -> Rect2:
-	var authored_rect := _developer_slot_rect(slot)
-	var rect := base_rect if base_rect.has_area() else authored_rect
-	var scale := _developer_slot_object_scale(slot)
-	for occupant in _developer_slot_occupant_records(str(slot.get("id", ""))):
-		if typeof(occupant) != TYPE_DICTIONARY:
-			continue
-		var model := _slot_machine_world_visual_rect(occupant, rect, scale)
-		if model.has_area():
-			return _games.slot_frame_rect(model)
-	if not rect.has_area() or is_equal_approx(scale, 1.0):
-		return rect
-	var anchor := _developer_slot_position(slot) + rect.position - authored_rect.position
-	return Rect2(anchor + (rect.position - anchor) * scale, rect.size * scale)
-
-
-func _developer_slot_position(slot: Dictionary) -> Vector2:
-	var slot_id := str(slot.get("id", "")).strip_edges()
-	var cached_value: Variant = developer_slot_positions_by_id_cache.get(slot_id)
-	if typeof(cached_value) == TYPE_VECTOR2:
-		return cached_value
-	var values := _array_view(slot.get("pos", []))
-	if values.size() < 2:
-		return Vector2.ZERO
-	return Vector2(float(values[0]), float(values[1]))
-
-
-func _developer_slot_occupants(slot_id: String) -> Array[String]:
-	var occupants: Array[String] = []
-	for object_data in _developer_slot_occupant_records(slot_id):
-		var label := str(object_data.get("label", "")).strip_edges()
-		if label.is_empty():
-			label = _developer_friendly_identifier(str(object_data.get("id", "object")).get_slice(":", 1))
-		if label.is_empty():
-			label = "Object"
-		if not occupants.has(label):
-			occupants.append(label)
-	occupants.sort()
-	return occupants
-
-
-func _developer_slot_occupant_records(slot_id: String) -> Array:
-	if scene_object_cache_valid:
-		var cached_value: Variant = developer_slot_occupants_by_id_cache.get(slot_id, [])
-		return cached_value as Array if typeof(cached_value) == TYPE_ARRAY else []
-	var occupants: Array = []
-	for object_value in foundation_scene_objects:
-		if typeof(object_value) != TYPE_DICTIONARY:
-			continue
-		var object_data := object_value as Dictionary
-		if str(object_data.get("slot_id", "")) == slot_id:
-			occupants.append(object_data)
-	return occupants
-
-
-func _developer_slot_contains_object(slot_id: String, object_id: String) -> bool:
-	if slot_id.is_empty() or object_id.is_empty():
-		return false
-	for object_value in _developer_slot_occupant_records(slot_id):
-		if typeof(object_value) == TYPE_DICTIONARY \
-				and str((object_value as Dictionary).get("id", "")) == object_id:
-			return true
-	return false
-
-
-func _developer_slot_primary_label(slot: Dictionary) -> String:
-	var label := _developer_slot_unqualified_label(slot)
-	if not bool(slot.get("scenario_instance", false)) or not _developer_slot_label_repeats(label, slot):
-		return label
-	var qualifier := _developer_slot_zone_label(slot)
-	if qualifier.is_empty():
-		qualifier = "Position %d" % int(slot.get("scenario_ordinal", 0))
-	elif _developer_slot_label_and_zone_repeat(label, qualifier, slot):
-		qualifier += " %d" % int(slot.get("scenario_ordinal", 0))
-	return "%s - %s" % [label, qualifier]
-
-
-func _developer_slot_unqualified_label(slot: Dictionary) -> String:
-	var occupants := _developer_slot_occupants(str(slot.get("id", "")))
-	if occupants.size() == 1:
-		return occupants[0]
-	if occupants.size() > 1:
-		return "%s +%d" % [occupants[0], occupants.size() - 1]
-	if bool(slot.get("scenario_instance", false)):
-		var claimant_labels := _developer_slot_claimant_labels(slot)
-		if claimant_labels.size() == 1:
-			return claimant_labels[0]
-		if claimant_labels.size() > 1:
-			var alternate_count := claimant_labels.size() - 1
-			return "%s (+%d alternate%s)" % [
-				claimant_labels[0],
-				alternate_count,
-				"" if alternate_count == 1 else "s",
-			]
-	return _developer_slot_capacity_label(slot)
-
-
-func _developer_slot_label_repeats(label: String, slot: Dictionary) -> bool:
-	var normalized := label.strip_edges().to_lower()
-	if normalized.is_empty():
-		return false
-	for candidate_value in _developer_slots(true):
-		var candidate := candidate_value as Dictionary
-		if str(candidate.get("id", "")) == str(slot.get("id", "")) \
-				or not bool(candidate.get("scenario_instance", false)):
-			continue
-		if _developer_slot_unqualified_label(candidate).strip_edges().to_lower() == normalized:
-			return true
-	return false
-
-
-func _developer_slot_label_and_zone_repeat(label: String, qualifier: String, slot: Dictionary) -> bool:
-	var normalized_label := label.strip_edges().to_lower()
-	var normalized_zone := qualifier.strip_edges().to_lower()
-	for candidate_value in _developer_slots(true):
-		var candidate := candidate_value as Dictionary
-		if str(candidate.get("id", "")) == str(slot.get("id", "")) \
-				or not bool(candidate.get("scenario_instance", false)):
-			continue
-		if _developer_slot_unqualified_label(candidate).strip_edges().to_lower() == normalized_label \
-				and _developer_slot_zone_label(candidate).strip_edges().to_lower() == normalized_zone:
-			return true
-	return false
-
-
-func _developer_slot_zone_label(slot: Dictionary) -> String:
-	var zone_ids := _array_view(slot.get("scenario_zone_ids", []))
-	var zone_id := str(zone_ids[0]).strip_edges() if not zone_ids.is_empty() else ""
-	if zone_id.is_empty():
-		zone_id = str(slot.get("zone_id", "")).strip_edges()
-	return _developer_friendly_identifier(zone_id)
-
-
-func _developer_slot_capacity_label(slot: Dictionary) -> String:
-	var physical_role := str(slot.get("physical_role", "")).strip_edges()
-	var slot_id := str(slot.get("id", "")).strip_edges()
-	var family := _developer_slot_family(slot)
-	var identity := slot_id.get_slice(".", 1) if slot_id.contains(".") else slot_id
-	var suffix := identity.get_slice("_", identity.get_slice_count("_") - 1)
-	if not physical_role.is_empty():
-		if suffix.is_valid_int() and not physical_role.ends_with(" %s" % suffix):
-			return "%s %s" % [physical_role, suffix]
-		return physical_role
-	if family in ["fixed", "exit"]:
-		return _developer_friendly_identifier(identity)
-	var placement_class := str(slot.get("footprint_class", "capacity")).strip_edges()
-	var label := _developer_friendly_identifier(placement_class)
-	if suffix.is_valid_int():
-		label += " %s" % suffix
-	return label
-
-
-func _developer_slot_known_claimants(slot: Dictionary) -> Array[String]:
-	var claimants: Array[String] = []
-	for claimant_value in _array_view(slot.get("occupant_ids", [])):
-		var claimant := str(claimant_value).strip_edges()
-		if not claimant.is_empty() and not claimants.has(claimant):
-			claimants.append(claimant)
-	claimants.sort()
-	return claimants
-
-
-func _developer_slot_claimant_labels(slot: Dictionary) -> Array[String]:
-	if not bool(slot.get("scenario_instance", false)):
-		return []
-	var candidates: Array[Dictionary] = []
-	var authored_labels := _array_view(slot.get("scenario_occupant_labels", []))
-	for label_value in authored_labels:
-		var authored_label := str(label_value).strip_edges()
-		if authored_label.is_empty():
-			continue
-		candidates.append({
-			"label": authored_label,
-			"priority": 10 if authored_label.to_lower().begins_with("aftermath:") else 0,
-		})
-	var scenario_id := str(slot.get("scenario_id", "")).strip_edges()
-	if candidates.is_empty():
-		for claimant in _developer_slot_known_claimants(slot):
-			var label := _developer_slot_claimant_label(claimant, scenario_id)
-			if label.is_empty():
-				continue
-			candidates.append({
-				"label": label,
-				"priority": 10 if claimant.to_lower().contains("aftermath_") else 0,
-			})
-	candidates.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
-		var left := left_value as Dictionary
-		var right := right_value as Dictionary
-		var left_priority := int(left.get("priority", 0))
-		var right_priority := int(right.get("priority", 0))
-		return str(left.get("label", "")) < str(right.get("label", "")) if left_priority == right_priority else left_priority < right_priority
-	)
-	var labels: Array[String] = []
-	var normalized_labels: Dictionary = {}
-	for candidate in candidates:
-		var label := str(candidate.get("label", ""))
-		var normalized := label.strip_edges().to_lower()
-		if normalized.is_empty() or normalized_labels.has(normalized):
-			continue
-		normalized_labels[normalized] = true
-		labels.append(label)
-	return labels
-
-
-func _developer_slot_claimant_label(claimant_id: String, scenario_id: String) -> String:
-	var identity := claimant_id.strip_edges()
-	if identity.begins_with("meta_sal_shelf:"):
-		var shelf_index := identity.get_slice(":", 1)
-		if shelf_index.is_valid_int():
-			return "Sal's Shelf Slot %d" % (int(shelf_index) + 1)
-	if _developer_slot_claimant_is_action_only(identity):
-		return ""
-	var double_separator := identity.find("::")
-	if double_separator >= 0:
-		identity = identity.substr(double_separator + 2)
-	else:
-		var separator := identity.find(":")
-		if separator >= 0:
-			identity = identity.substr(separator + 1)
-	var scenario_prefix := "%s_" % scenario_id
-	if not scenario_id.is_empty() and identity.begins_with(scenario_prefix):
-		identity = identity.trim_prefix(scenario_prefix)
-	if identity.begins_with("scenario_"):
-		identity = identity.trim_prefix("scenario_")
-	var aftermath := identity.begins_with("aftermath_")
-	if aftermath:
-		identity = identity.trim_prefix("aftermath_")
-	for suffix in ["_actor", "_prop"]:
-		if identity.ends_with(suffix):
-			identity = identity.left(identity.length() - suffix.length())
-	var label := _developer_friendly_identifier(identity)
-	return "Aftermath: %s" % label if aftermath and not label.is_empty() else label
-
-
-func _developer_slot_claimant_is_action_only(identity: String) -> bool:
-	var tokens := identity.to_lower().split("_", false)
-	var count := tokens.size()
-	if count >= 2 and tokens[count - 2] == "task" and tokens[count - 1].is_valid_int():
-		return true
-	return count >= 4 \
-		and tokens[count - 4] == "work" \
-		and tokens[count - 3].is_valid_int() \
-		and tokens[count - 2] == "choice" \
-		and tokens[count - 1].is_valid_int()
-
-
-func _developer_slot_family(slot: Dictionary) -> String:
-	var family := str(slot.get("kind", "")).strip_edges().to_lower()
-	if family in SLOT_FAMILIES:
-		return family
-	var slot_id := str(slot.get("id", "")).strip_edges().to_lower()
-	var separator := slot_id.find(".")
-	if separator > 0:
-		family = slot_id.left(separator)
-	return family if family in SLOT_FAMILIES else "unknown"
-
-
-func _developer_slot_family_visible(family: String) -> bool:
-	return bool(developer_slot_family_filters.get(family, false))
-
-
-func _developer_slot_family_color(family: String) -> Color:
-	match family:
-		"fixed": return C_CYAN
-		"event": return C_AMBER
-		"scenario": return C_PURPLE_2
-		"exit": return C_PINK
-	return C_SOFT
-
-
-func _developer_manifest_rows() -> Array:
-	var manifest_value: Variant = foundation_snapshot.get("object_manifest", {})
-	if typeof(manifest_value) != TYPE_DICTIONARY:
-		return []
-	return _array_view((manifest_value as Dictionary).get("rows", []))
-
-
-func _developer_slot_state(slot: Dictionary, comparison_slots: Array = []) -> Dictionary:
-	var slot_id := str(slot.get("id", "")).strip_edges()
-	var family := _developer_slot_family(slot)
-	var placement_class := str(slot.get("footprint_class", "")).strip_edges()
-	var support_id := str(slot.get("support_id", "")).strip_edges()
-	var required := _developer_slot_is_required(slot)
-	var occupants := _developer_slot_occupant_records(slot_id)
-	var warnings: Array[String] = []
-	if str(slot.get("kind", family)).strip_edges().to_lower() != family:
-		warnings.append("kind/prefix mismatch")
-	if required and occupants.is_empty():
-		warnings.append("required occupant missing")
-	if occupants.size() > 1:
-		warnings.append("multiple occupants")
-	var slot_rect := _developer_slot_visual_rect(slot)
-	var diagnose_overlap := slot_id == developer_slot_selected_id or _developer_slot_is_context_active(slot)
-	if diagnose_overlap:
-		var slots_to_compare := comparison_slots if not comparison_slots.is_empty() else _developer_slot_overlap_candidates(slot_id)
-		for other_value in slots_to_compare:
-			var other := other_value as Dictionary
-			var other_id := str(other.get("id", ""))
-			if other_id != slot_id \
-					and _developer_slot_is_context_active(slot) \
-					and _developer_slot_is_context_active(other) \
-					and slot_rect.intersects(_developer_slot_visual_rect(other)):
-				warnings.append("overlaps %s" % other_id)
-				break
-	for occupant_value in occupants:
-		var occupant := occupant_value as Dictionary
-		var occupant_family := str(occupant.get("manifest_family", occupant.get("slot_family", ""))).strip_edges().to_lower()
-		if occupant_family.is_empty():
-			var occupant_slot := str(occupant.get("slot_id", ""))
-			var separator := occupant_slot.find(".")
-			if separator > 0:
-				occupant_family = occupant_slot.left(separator)
-		if not occupant_family.is_empty() and occupant_family != family:
-			warnings.append("family crossover: %s" % occupant_family)
-		var occupant_class := str(occupant.get("placement_class", "")).strip_edges()
-		if not placement_class.is_empty() and not occupant_class.is_empty() and occupant_class != placement_class:
-			warnings.append("class mismatch: %s" % occupant_class)
-		var metadata := _copy_dictionary(occupant.get("manifest_metadata", {}))
-		var occupant_support := str(occupant.get("support_id", metadata.get("support_id", ""))).strip_edges()
-		if not support_id.is_empty() and not occupant_support.is_empty() and occupant_support != support_id:
-			warnings.append("support mismatch: %s" % occupant_support)
-	return {
-		"family": family,
-		"required": required,
-		"occupants": occupants,
-		"warnings": warnings,
-	}
-
-
-func _developer_slot_is_context_active(slot: Dictionary) -> bool:
-	var slot_id := str(slot.get("id", "")).strip_edges()
-	return _developer_slot_is_required(slot) or not _developer_slot_occupant_records(slot_id).is_empty()
-
-
-func _developer_slot_overlap_candidates(selected_slot_id: String = "") -> Array:
-	var candidates: Array = []
-	for slot_value in _developer_slots(true):
-		var slot := slot_value as Dictionary
-		var slot_id := str(slot.get("id", ""))
-		if slot_id != selected_slot_id:
-			candidates.append(slot)
-	return candidates
-
-
-func _developer_slot_overlap_summary() -> Dictionary:
-	if developer_slot_overlap_summary_cache_valid:
-		return developer_slot_overlap_summary_cache
-	developer_slot_overlap_audit_count += 1
-	var slots := _developer_slots(true)
-	var active_pairs: Array[String] = []
-	var alternative_pairs: Array[String] = []
-	for left_index in range(slots.size()):
-		var left := slots[left_index] as Dictionary
-		var left_id := str(left.get("id", ""))
-		var left_rect := _developer_slot_visual_rect(left)
-		for right_index in range(left_index + 1, slots.size()):
-			var right := slots[right_index] as Dictionary
-			if not left_rect.intersects(_developer_slot_visual_rect(right)):
-				continue
-			var right_id := str(right.get("id", ""))
-			var pair_label := "%s / %s" % [left_id, right_id]
-			if _developer_slot_is_context_active(left) and _developer_slot_is_context_active(right):
-				active_pairs.append(pair_label)
-			else:
-				alternative_pairs.append(pair_label)
-	developer_slot_overlap_summary_cache = {
-		"active_count": active_pairs.size(),
-		"active_pairs": active_pairs,
-		"alternative_count": alternative_pairs.size(),
-		"alternative_pairs": alternative_pairs,
-	}
-	developer_slot_overlap_summary_cache_valid = true
-	return developer_slot_overlap_summary_cache
-
-
-func _developer_slot_label_ids() -> Array[String]:
-	var result: Array[String] = []
-	for slot_id in [developer_slot_selected_id, developer_slot_hovered_id]:
-		var clean_id := str(slot_id).strip_edges()
-		if clean_id.is_empty() or result.has(clean_id):
-			continue
-		var slot := _developer_slot(clean_id)
-		if not slot.is_empty() and _developer_slot_visible_in_preview(slot):
-			result.append(clean_id)
-	return result
-
-
-func _developer_slot_id_at_local_position(local_position: Vector2) -> String:
-	var board_position := _local_to_board_position(local_position)
-	var selected := _developer_slot(developer_slot_selected_id)
-	if not selected.is_empty():
-		var selected_base_rect := developer_slot_pending_rect if developer_slot_pending_rect.has_area() else _developer_slot_rect(selected)
-		var selected_rect := _developer_slot_visual_rect(selected, selected_base_rect)
-		if _room_model_rect(selected_rect).has_point(board_position):
-			return developer_slot_selected_id
-	var slots := _developer_slots()
-	for index in range(slots.size() - 1, -1, -1):
-		var slot := slots[index] as Dictionary
-		if _room_model_rect(_developer_slot_visual_rect(slot)).has_point(board_position):
-			return str(slot.get("id", ""))
-	return ""
-
-
-func _handle_developer_slot_placement_input(event: InputEvent) -> bool:
-	if _developer_placement_undo_shortcut_pressed(event):
-		_undo_developer_placement_change()
-		return true
-	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_F2:
-		_toggle_developer_placement_panel_minimized()
-		return true
-	if event is InputEventMouseMotion:
-		var motion := event as InputEventMouseMotion
-		if developer_slot_dragging:
-			_update_developer_slot_placement_preview(_local_to_placement_position(motion.position) - developer_slot_drag_offset)
-		else:
-			var hovered_slot_id := _developer_slot_id_at_local_position(motion.position)
-			if hovered_slot_id != developer_slot_hovered_id:
-				developer_slot_hovered_id = hovered_slot_id
-				var hovered_slot := _developer_slot(hovered_slot_id)
-				if hovered_slot.is_empty():
-					tooltip_text = ""
-				else:
-					var hover_scope := "SCENARIO-LOCAL" if _developer_slot_scope(hovered_slot) == "scenario_local" else "ROOM-SHARED"
-					if not _developer_slot_is_editable(hovered_slot):
-						hover_scope += " / LOCKED"
-					tooltip_text = "%s\n%s\n%s" % [_developer_slot_primary_label(hovered_slot), hovered_slot_id, hover_scope]
-					var known_claimants := _developer_slot_claimant_labels(hovered_slot)
-					if not known_claimants.is_empty():
-						var shown_claimants := known_claimants.slice(0, mini(5, known_claimants.size()))
-						tooltip_text += "\nKnown roles: %s" % ", ".join(shown_claimants)
-						if known_claimants.size() > shown_claimants.size():
-							tooltip_text += " +%d" % (known_claimants.size() - shown_claimants.size())
-				_update_developer_placement_panel()
-				queue_redraw()
-		return true
-	if event is InputEventMouseButton:
-		var mouse_event := event as InputEventMouseButton
-		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
-			if mouse_event.pressed:
-				_begin_developer_slot_placement_drag(mouse_event.position)
-			else:
-				_finish_developer_slot_placement_edit()
-			return true
-		if mouse_event.button_index == MOUSE_BUTTON_RIGHT and mouse_event.pressed:
-			_cancel_developer_slot_placement_preview()
-			return true
-	if event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		if touch.pressed:
-			_begin_developer_slot_placement_drag(touch.position)
-		else:
-			_finish_developer_slot_placement_edit()
-		return true
-	if event is InputEventScreenDrag:
-		if developer_slot_dragging:
-			var drag := event as InputEventScreenDrag
-			_update_developer_slot_placement_preview(_local_to_placement_position(drag.position) - developer_slot_drag_offset)
-		return true
-	if event.is_action_pressed("ui_cancel"):
-		_cancel_developer_slot_placement_preview()
-		return true
-	if event.is_action_pressed("ui_accept") and developer_slot_pending_rect.has_area():
-		_lock_developer_slot_placement()
-		return true
-	var nudge := Vector2.ZERO
-	if event.is_action_pressed("ui_left"):
-		nudge.x = -1.0
-	elif event.is_action_pressed("ui_right"):
-		nudge.x = 1.0
-	elif event.is_action_pressed("ui_up"):
-		nudge.y = -1.0
-	elif event.is_action_pressed("ui_down"):
-		nudge.y = 1.0
-	if not nudge.is_zero_approx() and not developer_slot_selected_id.is_empty():
-		if event is InputEventKey and (event as InputEventKey).shift_pressed:
-			nudge *= 10.0
-		var slot := _developer_slot(developer_slot_selected_id)
-		if not slot.is_empty() and _developer_slot_is_editable(slot):
-			if not developer_slot_original_rect.has_area():
-				developer_slot_original_rect = _developer_slot_rect(slot)
-			var current_rect := developer_slot_pending_rect if developer_slot_pending_rect.has_area() else developer_slot_original_rect
-			_update_developer_slot_placement_preview(current_rect.position + nudge)
-		return true
-	return false
-
-
-func _begin_developer_slot_placement_drag(local_position: Vector2) -> void:
-	var slot_id := _developer_slot_id_at_local_position(local_position)
-	if slot_id.is_empty():
-		_finish_developer_slot_placement_edit()
-		developer_slot_selected_id = ""
-		developer_slot_hovered_id = ""
-		_update_developer_placement_panel()
-		queue_redraw()
-		return
-	if slot_id != developer_slot_selected_id:
-		_finish_developer_slot_placement_edit()
-		developer_slot_selected_id = slot_id
-	developer_slot_hovered_id = slot_id
-	var slot := _developer_slot(slot_id)
-	if slot.is_empty():
-		return
-	if not _developer_slot_is_editable(slot):
-		clear_developer_slot_placement_preview()
-		developer_slot_selected_id = slot_id
-		developer_slot_hovered_id = slot_id
-		_update_developer_placement_panel()
-		queue_redraw()
-		return
-	developer_slot_original_rect = _developer_slot_rect(slot)
-	developer_slot_pending_rect = developer_slot_original_rect
-	developer_slot_pending_position = _developer_slot_position(slot)
-	developer_slot_drag_offset = _local_to_placement_position(local_position) - developer_slot_original_rect.position
-	developer_slot_dragging = true
-	_validate_developer_slot_placement_preview()
-	queue_redraw()
-
-
-func _update_developer_slot_placement_preview(top_left: Vector2) -> void:
-	var slot := _developer_slot(developer_slot_selected_id)
-	if slot.is_empty() or not _developer_slot_is_editable(slot):
-		return
-	if not developer_slot_original_rect.has_area():
-		developer_slot_original_rect = _developer_slot_rect(slot)
-	var size_value := developer_slot_original_rect.size
-	var bounded := Vector2(
-		clampf(top_left.x, 0.0, maxf(0.0, BOARD_SIZE.x - size_value.x)),
-		clampf(top_left.y, 0.0, maxf(0.0, BOARD_SIZE.y - size_value.y))
-	).round()
-	var next_rect := Rect2(bounded, size_value)
-	if developer_slot_pending_rect.has_area() and developer_slot_pending_rect.is_equal_approx(next_rect):
-		return
-	developer_slot_pending_rect = next_rect
-	developer_slot_pending_position = _developer_slot_position(slot) + bounded - developer_slot_original_rect.position
-	_validate_developer_slot_placement_preview(not developer_slot_dragging)
-	_queue_developer_drag_redraw()
-
-
-func _queue_developer_drag_redraw() -> void:
-	developer_drag_redraw_pending = true
-	_flush_developer_drag_redraw()
-
-
-func _flush_developer_drag_redraw() -> void:
-	if not developer_drag_redraw_pending:
-		return
-	var now_msec := Time.get_ticks_msec()
-	if now_msec - developer_drag_last_redraw_msec < DEVELOPER_DRAG_REDRAW_INTERVAL_MSEC:
-		return
-	developer_drag_redraw_pending = false
-	developer_drag_last_redraw_msec = now_msec
-	queue_redraw()
-
-
-func _validate_developer_slot_placement_preview(refresh_panel: bool = true) -> void:
-	var selected_slot := _developer_slot(developer_slot_selected_id)
-	var selected_visual_rect := _developer_slot_visual_rect(selected_slot, developer_slot_pending_rect) if not selected_slot.is_empty() else Rect2()
-	developer_slot_valid = selected_visual_rect.has_area() and Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)).encloses(selected_visual_rect)
-	developer_slot_overlap_ids.clear()
-	if not developer_slot_valid:
-		if refresh_panel:
-			_update_developer_placement_panel()
-		return
-	for slot_value in _developer_slots(true):
-		var slot := slot_value as Dictionary
-		var slot_id := str(slot.get("id", ""))
-		if slot_id == developer_slot_selected_id:
-			continue
-		var other_rect := _developer_slot_visual_rect(slot)
-		if selected_visual_rect.intersects(other_rect):
-			developer_slot_overlap_ids.append(slot_id)
-		var route_sensitive := _developer_slot_is_route_endpoint(developer_slot_selected_id) \
-				or _developer_slot_is_route_endpoint(slot_id)
-		if not _developer_slot_overlap_is_allowed(selected_slot, slot) \
-				and route_sensitive \
-				and (_developer_slot_is_context_active(slot) or _developer_slot_is_route_endpoint(slot_id)) \
-				and _developer_slot_rects_meaningfully_intersect(
-					_developer_slot_expanded_rect(selected_visual_rect),
-					_developer_slot_expanded_rect(other_rect)
-				):
-			if not developer_slot_overlap_ids.has(slot_id):
-				developer_slot_overlap_ids.append(slot_id)
-			developer_slot_valid = false
-	if refresh_panel:
-		_update_developer_placement_panel()
-
-
-func _developer_slot_overlap_is_allowed(selected_slot: Dictionary, other_slot: Dictionary) -> bool:
-	return _developer_slot_scope(selected_slot) == "scenario_local" \
-		or _developer_slot_scope(other_slot) == "scenario_local"
-
-
-func _developer_slot_is_route_endpoint(slot_id: String) -> bool:
-	if slot_id.is_empty():
-		return false
-	for route_value in _array_view(_developer_placement_surface_map().get("actor_routes", [])):
-		if typeof(route_value) != TYPE_DICTIONARY:
-			continue
-		var route := route_value as Dictionary
-		if slot_id in [
-			str(route.get("start_slot_id", "")),
-			str(route.get("end_slot_id", "")),
-			str(route.get("reduced_motion_slot_id", "")),
-		]:
-			return true
-	return false
-
-
-func _developer_slot_expanded_rect(rect: Rect2) -> Rect2:
-	if not rect.has_area():
-		return Rect2()
-	var minimum := Vector2(SmallScreenPolicyScript.ENVIRONMENT_OBJECT_HIT_SIZE)
-	var expanded_size := Vector2(maxf(rect.size.x, minimum.x), maxf(rect.size.y, minimum.y))
-	var expanded := Rect2(rect.get_center() - expanded_size * 0.5, expanded_size)
-	expanded.position = Vector2(
-		clampf(expanded.position.x, 0.0, float(BOARD_SIZE.x) - expanded.size.x),
-		clampf(expanded.position.y, 0.0, float(BOARD_SIZE.y) - expanded.size.y)
-	)
-	return expanded
-
-
-func _developer_slot_rects_meaningfully_intersect(left: Rect2, right: Rect2) -> bool:
-	if not left.has_area() or not right.has_area() or not left.intersects(right):
-		return false
-	var overlap := left.intersection(right)
-	return overlap.size.x > DEVELOPER_ROUTE_COLLISION_EDGE_TOLERANCE \
-		and overlap.size.y > DEVELOPER_ROUTE_COLLISION_EDGE_TOLERANCE
-
-
-func _developer_slot_placement_request() -> Dictionary:
-	var slot := _developer_slot(developer_slot_selected_id)
-	if slot.is_empty() or not _developer_slot_is_editable(slot):
-		return {}
-	return {
-		"environment": _developer_slot_environment(),
-		"field": "slot_positions",
-		"slot_id": developer_slot_selected_id,
-		"position": developer_slot_pending_position if developer_slot_pending_rect.has_area() else _developer_slot_position(slot),
-		"size": _developer_slot_rect(slot).size,
-		"slot_kind": str(slot.get("kind", "")),
-		"placement_class": str(slot.get("footprint_class", "")),
-		"support_id": str(slot.get("support_id", "")),
-	}
-
-
-func _cancel_developer_slot_placement_preview() -> void:
-	clear_developer_slot_placement_preview()
-
-
-func _finish_developer_slot_placement_edit() -> void:
-	developer_slot_dragging = false
-	if not developer_slot_pending_rect.has_area():
-		_update_developer_placement_panel()
-		return
-	var changed := not developer_slot_pending_rect.position.is_equal_approx(developer_slot_original_rect.position)
-	if changed and developer_slot_valid:
-		_lock_developer_slot_placement()
-		return
-	clear_developer_slot_placement_preview()
-
-
-func _lock_developer_slot_placement() -> void:
-	if not developer_slot_valid or not developer_slot_pending_rect.has_area():
-		return
-	var request := _developer_slot_placement_request()
-	request["defer_refresh"] = true
-	request["_undo_context_key"] = _developer_slot_snapshot_context_key(foundation_snapshot)
-	var render_generation := environment_snapshot_render_generation
-	clear_developer_slot_placement_preview(false, false)
-	developer_placement_lock_requested.emit(request)
-	if _developer_placement_lock_failed(request):
-		return
-	_record_developer_placement_undo(request)
-	if environment_snapshot_render_generation == render_generation:
-		developer_placement_authority_dirty = true
-		_invalidate_developer_placement_geometry_caches()
-		if _apply_authoring_slot_positions_to_scene_objects():
-			_capture_developer_slot_scene_object_baseline()
-		_update_developer_placement_panel()
-		queue_redraw()
-
-
-func _save_developer_slot_placement_to_project() -> void:
-	var render_generation := environment_snapshot_render_generation
-	if developer_slot_pending_rect.has_area():
-		if not developer_slot_valid:
-			return
-		var request := _developer_slot_placement_request()
-		request["defer_refresh"] = true
-		clear_developer_slot_placement_preview(false, false)
-		developer_placement_lock_requested.emit(request)
-		if _developer_placement_lock_failed(request):
-			return
-	developer_placement_promote_requested.emit()
-	if environment_snapshot_render_generation == render_generation:
-		developer_placement_authority_dirty = true
-		_invalidate_developer_placement_geometry_caches()
-		if _apply_authoring_slot_positions_to_scene_objects():
-			_capture_developer_slot_scene_object_baseline()
-		_update_developer_placement_panel()
-		queue_redraw()
-
-
-func _reset_developer_slot_placement() -> void:
-	var request := _developer_slot_placement_request()
-	if request.is_empty():
-		return
-	var render_generation := environment_snapshot_render_generation
-	request["_undo_context_key"] = _developer_slot_snapshot_context_key(foundation_snapshot)
-	clear_developer_slot_placement_preview(false, false)
-	developer_placement_reset_requested.emit(request)
-	if _developer_placement_reset_failed(request):
-		return
-	_record_developer_placement_undo(request)
-	if environment_snapshot_render_generation == render_generation:
-		developer_placement_authority_dirty = true
-		_invalidate_developer_placement_geometry_caches()
-		if _apply_authoring_slot_positions_to_scene_objects():
-			_capture_developer_slot_scene_object_baseline()
-		_update_developer_placement_panel()
-		queue_redraw()
-
-
-func _capture_developer_slot_scene_object_baseline() -> void:
-	developer_slot_scene_object_baseline = []
-	for object_value in foundation_scene_objects:
-		developer_slot_scene_object_baseline.append(
-			(object_value as Dictionary).duplicate(false) if typeof(object_value) == TYPE_DICTIONARY else object_value
-		)
-	developer_slot_scene_object_baseline_valid = true
-
-
-func _restore_developer_slot_scene_objects() -> void:
-	if not developer_slot_scene_object_baseline_valid:
-		return
-	foundation_scene_objects = []
-	for object_value in developer_slot_scene_object_baseline:
-		foundation_scene_objects.append(
-			(object_value as Dictionary).duplicate(false) if typeof(object_value) == TYPE_DICTIONARY else object_value
-		)
-	developer_slot_scene_object_baseline.clear()
-	developer_slot_scene_object_baseline_valid = false
-	_rebuild_scene_object_cache()
-	_invalidate_camera_target()
-	_update_camera_target_if_needed()
+	_placement.apply_saved_placement(request)
 
 
 func _apply_authoring_slot_positions_to_scene_objects(refresh_caches: bool = true) -> bool:
-	if not developer_slot_placement_mode or foundation_scene_objects.is_empty():
-		return false
-	_ensure_developer_slot_cache()
-	var changed := false
-	for index in range(foundation_scene_objects.size()):
-		if typeof(foundation_scene_objects[index]) != TYPE_DICTIONARY:
-			continue
-		var current := foundation_scene_objects[index] as Dictionary
-		var slot_id := str(current.get("slot_id", ""))
-		if not developer_slots_by_id_cache.has(slot_id):
-			continue
-		var rect := _developer_slot_rect(developer_slots_by_id_cache.get(slot_id, {}) as Dictionary)
-		var target_position := rect.get_center() / Vector2(BOARD_SIZE)
-		var current_position_value: Variant = current.get("position", Vector2.ZERO)
-		var current_position: Vector2 = current_position_value if typeof(current_position_value) == TYPE_VECTOR2 else Vector2.ZERO
-		var current_size_value: Variant = current.get("size", Vector2.ZERO)
-		var current_size: Vector2 = current_size_value if typeof(current_size_value) == TYPE_VECTOR2 else Vector2.ZERO
-		if current_position.is_equal_approx(target_position) and current_size.is_equal_approx(rect.size) \
-				and not current.has("actor_route_stage"):
-			continue
-		var object_data := current.duplicate(false)
-		object_data["position"] = target_position
-		object_data["size"] = rect.size
-		object_data.erase("actor_route_stage")
-		foundation_scene_objects[index] = object_data
-		changed = true
-	if changed and refresh_caches:
-		_rebuild_scene_object_cache()
-		_invalidate_camera_target()
-		_update_camera_target_if_needed()
-	return changed
+	return _placement.apply_slot_positions(refresh_caches)
 
 
 func _remember_mouse_press(position: Vector2) -> void:
@@ -3876,7 +1282,7 @@ func _mouse_duplicates_recent_touch_press(position: Vector2) -> bool:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
-	_flush_developer_drag_redraw()
+	_placement.flush_drag_redraw()
 	if apartment != null:
 		_update_apartment_view()
 	var previous_zoom := camera_zoom
@@ -4301,137 +1707,10 @@ func _draw() -> void:
 	_draw_scene_outcome_highlight()
 	_draw_pressure_overlay()
 	_draw_drunk_overlay()
-	_draw_developer_slot_overlay()
-	_draw_developer_placement_outline()
+	_placement.draw_slot_overlay()
+	_placement.draw_placement_outline()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_update_drunk_distortion_protected_rects()
-
-
-func _draw_developer_placement_outline() -> void:
-	if not developer_placement_mode or selected_object_id.is_empty():
-		return
-	var object_data := _scene_object(selected_object_id)
-	if object_data.is_empty():
-		return
-	var rect := developer_placement_pending_rect if developer_placement_pending_rect.has_area() else _developer_edit_rect_for_object(object_data)
-	rect = _room_model_rect(rect)
-	var color := C_CYAN
-	if developer_placement_pending_rect.has_area():
-		color = C_TEAL if developer_placement_valid else C_HOT
-	draw_rect(rect.grow(3.0), color, false, 3.0)
-	draw_circle(rect.position, 4.0, color)
-
-
-func _draw_developer_slot_overlay() -> void:
-	if not developer_slot_placement_mode:
-		return
-	var font := ThemeDB.fallback_font
-	for row_value in _developer_slot_overlay_rows():
-		var row := row_value as Dictionary
-		var slot := row.get("slot", {}) as Dictionary
-		var slot_id := str(slot.get("id", ""))
-		var base_rect := _developer_slot_rect(slot)
-		if slot_id == developer_slot_selected_id and developer_slot_pending_rect.has_area():
-			base_rect = developer_slot_pending_rect
-		var rect := _room_model_rect(_developer_slot_visual_rect(slot, base_rect))
-		var family := _developer_slot_family(slot)
-		var color := _developer_slot_family_color(family)
-		var selected := slot_id == developer_slot_selected_id
-		var hovered := slot_id == developer_slot_hovered_id
-		var editable := bool(row.get("editable", false))
-		if not editable:
-			color = C_SOFT
-		elif selected:
-			color = C_TEAL if developer_slot_valid or not developer_slot_pending_rect.has_area() else C_HOT
-		var occupied := bool(row.get("occupied", false))
-		var has_warnings := bool(row.get("has_warnings", false))
-		if has_warnings and not selected:
-			color = C_HOT
-		var fill_alpha := 0.08 if not editable else (0.19 if occupied else 0.10)
-		if selected:
-			fill_alpha = 0.30
-		draw_rect(rect, Color(color.r, color.g, color.b, fill_alpha), true)
-		draw_rect(rect, Color(color.r, color.g, color.b, 0.96), false, 3.0 if selected else 1.5)
-		var center := rect.get_center()
-		draw_line(center - Vector2(5.0, 0.0), center + Vector2(5.0, 0.0), color, 1.0)
-		draw_line(center - Vector2(0.0, 5.0), center + Vector2(0.0, 5.0), color, 1.0)
-		if occupied:
-			draw_circle(center, 3.0, color)
-		if not selected and not hovered:
-			continue
-		var label_width := maxf(112.0, minf(200.0, maxf(rect.size.x, 160.0)))
-		var primary_lines := _wrap_developer_slot_label(str(row.get("primary_label", "")), font, 8, label_width - 6.0)
-		var label_lines: Array[String] = []
-		label_lines.append_array(primary_lines)
-		label_lines.append_array(_wrap_developer_slot_label(slot_id, font, 7, label_width - 6.0))
-		var label_line_height := 9.0
-		var label_height := maxf(11.0, float(label_lines.size()) * label_line_height + 3.0)
-		var label_y := rect.position.y - label_height
-		if label_y < 1.0:
-			label_y = minf(BOARD_SIZE.y - label_height - 1.0, rect.end.y + 1.0)
-		var label_rect := Rect2(
-			Vector2(clampf(rect.position.x, 0.0, room_board_size.x - label_width), label_y),
-			Vector2(label_width, label_height)
-		)
-		draw_rect(label_rect, Color(C_DARK.r, C_DARK.g, C_DARK.b, 0.88), true)
-		for line_index in range(label_lines.size()):
-			var line_color := color if line_index < primary_lines.size() else C_SOFT
-			var line_font_size := 8 if line_index < primary_lines.size() else 7
-			draw_string(
-				font,
-				label_rect.position + Vector2(3.0, 9.0 + float(line_index) * label_line_height),
-				label_lines[line_index],
-				HORIZONTAL_ALIGNMENT_LEFT,
-				label_rect.size.x - 6.0,
-				line_font_size,
-				line_color
-			)
-
-
-func _developer_slot_overlay_rows() -> Array:
-	if developer_slot_overlay_cache_valid:
-		return developer_slot_overlay_rows_cache
-	developer_slot_overlay_cache_rebuild_count += 1
-	var comparison_slots := _developer_slots(true)
-	var rows: Array = []
-	for slot_value in _developer_slots():
-		var slot := slot_value as Dictionary
-		var slot_id := str(slot.get("id", ""))
-		var slot_state := _developer_slot_state(slot, comparison_slots)
-		rows.append({
-			"slot": slot,
-			"editable": _developer_slot_is_editable(slot),
-			"occupied": not _developer_slot_occupant_records(slot_id).is_empty(),
-			"has_warnings": not (slot_state.get("warnings", []) as Array).is_empty(),
-			"primary_label": _developer_slot_primary_label(slot),
-		})
-	developer_slot_overlay_rows_cache = rows
-	developer_slot_overlay_cache_valid = true
-	return developer_slot_overlay_rows_cache
-
-
-func _wrap_developer_slot_label(text: String, font: Font, font_size: int, max_width: float) -> Array[String]:
-	var lines: Array[String] = []
-	var remaining := text
-	var safe_width := maxf(8.0, max_width)
-	while not remaining.is_empty():
-		if font == null or _draw_text_width(remaining, font, font_size) <= safe_width:
-			lines.append(remaining)
-			break
-		var fit_chars := 0
-		for length in range(1, remaining.length() + 1):
-			if _draw_text_width(remaining.left(length), font, font_size) > safe_width:
-				break
-			fit_chars = length
-		fit_chars = maxi(1, fit_chars)
-		var break_chars := fit_chars
-		for index in range(fit_chars - 1, 0, -1):
-			if "._:-/".contains(remaining.substr(index, 1)):
-				break_chars = index + 1
-				break
-		lines.append(remaining.left(break_chars))
-		remaining = remaining.substr(break_chars)
-	return lines
 
 
 func _draw_scenario_palette() -> void:
@@ -4600,7 +1879,7 @@ func _draw_scene_objects() -> void:
 
 
 func _bar_object_plane(object_data: Dictionary, layer: int) -> BarInteriorArt.FurnitureDepth:
-	var slot := _developer_slot(str(object_data.get("slot_id", "")))
+	var slot := _slot_model.by_id(str(object_data.get("slot_id", "")))
 	var tabletop := str(slot.get("support_id", "")) if slot.get("footprint_class") == "surface_item" else ""
 	var foot := _natural_model_rect_for_object(object_data).end.y
 	return BarInteriorArt.object_plane(foot * BarInteriorArt.ART_SIZE.y / BOARD_SIZE.y, layer, tabletop)
@@ -5341,16 +2620,16 @@ func _rebuild_scene_object_cache() -> void:
 	_rebuild_object_label_rect_cache(active_scene_objects_cache)
 	scene_objects_by_id_cache = {}
 	scene_has_live_actor_routes = false
-	developer_slot_occupants_by_id_cache = {}
-	developer_required_slot_ids_cache = {}
-	for row_value in _developer_manifest_rows():
+	_slot_model.slot_occupants_by_id_cache = {}
+	_slot_model.required_slot_ids_cache = {}
+	for row_value in _slot_model.manifest_rows():
 		if typeof(row_value) != TYPE_DICTIONARY:
 			continue
 		var row := row_value as Dictionary
 		var required_slot_id := str(row.get("exact_slot_id", "")).strip_edges()
 		if not required_slot_id.is_empty() and bool(row.get("active", true)) \
 				and bool(row.get("physical", true)) and bool(row.get("required", false)):
-			developer_required_slot_ids_cache[required_slot_id] = true
+			_slot_model.required_slot_ids_cache[required_slot_id] = true
 	for object_value in active_scene_objects_cache:
 		if typeof(object_value) != TYPE_DICTIONARY:
 			continue
@@ -5369,12 +2648,12 @@ func _rebuild_scene_object_cache() -> void:
 			scene_objects_by_id_cache[object_id] = object_data
 		var slot_id := str(object_data.get("slot_id", "")).strip_edges()
 		if not slot_id.is_empty():
-			var occupants_value: Variant = developer_slot_occupants_by_id_cache.get(slot_id, [])
+			var occupants_value: Variant = _slot_model.slot_occupants_by_id_cache.get(slot_id, [])
 			var occupants: Array = occupants_value as Array if typeof(occupants_value) == TYPE_ARRAY else []
 			occupants.append(object_data)
-			developer_slot_occupants_by_id_cache[slot_id] = occupants
+			_slot_model.slot_occupants_by_id_cache[slot_id] = occupants
 			if bool(object_data.get("manifest_required", false)):
-				developer_required_slot_ids_cache[slot_id] = true
+				_slot_model.required_slot_ids_cache[slot_id] = true
 		var route_stage_value: Variant = object_data.get("actor_route_stage", {})
 		var route_points_value: Variant = object_data.get("actor_route_points", [])
 		if typeof(route_stage_value) == TYPE_DICTIONARY and not (route_stage_value as Dictionary).is_empty() \
@@ -5384,7 +2663,7 @@ func _rebuild_scene_object_cache() -> void:
 		_info.warm_layout_cache(object_data)
 	_rebuild_room_marker_rects(active_scene_objects_cache)
 	_update_room_pointer_status()
-	_invalidate_developer_slot_derived_caches()
+	_slot_model.invalidate_derived_caches()
 
 
 func _objects_from_foundation_snapshot(snapshot: Dictionary) -> Array:
@@ -5721,7 +3000,7 @@ func _start_person_transit(object_id: String, settled_value: Variant, kind: Stri
 
 
 func _person_transit_route(settled: Dictionary, kind: String) -> Dictionary:
-	var surfaces := _developer_placement_surface_map()
+	var surfaces := _slot_model.placement_surface_map()
 	var settled_slot_id := str(settled.get("slot_id", "")).strip_edges()
 	if settled_slot_id.is_empty():
 		return {}
@@ -5776,7 +3055,7 @@ func _person_transit_route(settled: Dictionary, kind: String) -> Dictionary:
 
 
 func _surface_slot_by_id(surfaces: Dictionary, slot_id: String) -> Dictionary:
-	for field in SLOT_COLLECTION_FIELDS:
+	for field in PlacementSlots.SLOT_COLLECTION_FIELDS:
 		for slot_value in JsonCoerceScript._copy_array(surfaces.get(field, [])):
 			var slot := _copy_dictionary(slot_value)
 			if str(slot.get("id", "")) == slot_id:
@@ -6349,7 +3628,7 @@ func _camera_focus_source() -> Dictionary:
 	if not object_data.is_empty():
 		var slot_id := str(object_data.get("slot_id", "")).strip_edges()
 		if not slot_id.is_empty():
-			slot_data = _developer_slot(slot_id)
+			slot_data = _slot_model.by_id(slot_id)
 	return {
 		"selected_object_id": selected_object_id,
 		"environment_id": environment_id,
@@ -6887,20 +4166,20 @@ func _scene_object_slot_scale(object_data: Dictionary) -> float:
 	var slot_id := str(object_data.get("slot_id", "")).strip_edges()
 	if slot_id.is_empty():
 		return 1.0
-	var slot := _developer_slot(slot_id)
-	return _developer_slot_object_scale(slot) if not slot.is_empty() else 1.0
+	var slot := _slot_model.by_id(slot_id)
+	return _slot_model.slot_object_scale(slot) if not slot.is_empty() else 1.0
 
 
 func _scaled_slotted_object_rect(rect: Rect2, object_data: Dictionary, scale: float) -> Rect2:
 	if not rect.has_area() or is_equal_approx(scale, 1.0):
 		return rect
 	var slot_id := str(object_data.get("slot_id", "")).strip_edges()
-	var slot := _developer_slot(slot_id)
+	var slot := _slot_model.by_id(slot_id)
 	var anchor := rect.get_center()
 	if not slot.is_empty():
-		anchor = _developer_slot_position(slot)
-		if developer_slot_placement_mode and slot_id == developer_slot_selected_id and developer_slot_pending_rect.has_area():
-			anchor = developer_slot_pending_position
+		anchor = _slot_model.slot_position(slot)
+		if developer_slot_placement_mode and slot_id == _slot_model.slot_selected_id and _slot_model.slot_pending_rect.has_area():
+			anchor = _placement.slot_pending_position
 	return Rect2(anchor + (rect.position - anchor) * scale, rect.size * scale)
 
 
@@ -7007,12 +4286,12 @@ func _natural_model_size_for_type(object_type: String) -> Vector2:
 
 func _board_rect_for_object(object_data: Dictionary) -> Rect2:
 	# Commit only locked placements.
-	if developer_placement_mode and developer_placement_pending_rect.has_area() \
+	if developer_placement_mode and _placement.placement_pending_rect.has_area() \
 			and str(object_data.get("id", "")) == selected_object_id:
-		return developer_placement_pending_rect
-	if developer_slot_placement_mode and developer_slot_pending_rect.has_area() \
-			and str(object_data.get("slot_id", "")) == developer_slot_selected_id:
-		return developer_slot_pending_rect
+		return _placement.placement_pending_rect
+	if developer_slot_placement_mode and _slot_model.slot_pending_rect.has_area() \
+			and str(object_data.get("slot_id", "")) == _slot_model.slot_selected_id:
+		return _slot_model.slot_pending_rect
 	var route_position := _actor_route_position(object_data)
 	if route_position.x >= 0.0 and route_position.y >= 0.0:
 		var route_rect := _board_rect_for_object_at_position(object_data, route_position)
@@ -7169,9 +4448,9 @@ func _scene_object_z_key(object_data: Dictionary) -> int:
 func _scene_object_draw_layer(object_data: Dictionary) -> int:
 	var slot_id := str(object_data.get("slot_id", "")).strip_edges()
 	if not slot_id.is_empty():
-		var slot := _developer_slot(slot_id)
+		var slot := _slot_model.by_id(slot_id)
 		if not slot.is_empty():
-			return _developer_slot_draw_layer(slot)
+			return _slot_model.slot_draw_layer(slot)
 	return -1 if str(object_data.get("placement_class", "")) == "behind_counter_person" else 0
 
 
@@ -7279,11 +4558,11 @@ func _resolved_label_rect_for_object(object_data: Dictionary, object_rect: Rect2
 
 
 func _object_has_live_placement_preview(object_data: Dictionary) -> bool:
-	if developer_placement_mode and developer_placement_pending_rect.has_area() \
+	if developer_placement_mode and _placement.placement_pending_rect.has_area() \
 			and str(object_data.get("id", "")) == selected_object_id:
 		return true
-	return developer_slot_placement_mode and developer_slot_pending_rect.has_area() \
-			and str(object_data.get("slot_id", "")) == developer_slot_selected_id
+	return developer_slot_placement_mode and _slot_model.slot_pending_rect.has_area() \
+			and str(object_data.get("slot_id", "")) == _slot_model.slot_selected_id
 
 
 func _rebuild_object_label_rect_cache(objects: Array) -> void:
