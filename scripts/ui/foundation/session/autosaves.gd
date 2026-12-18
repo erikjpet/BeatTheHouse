@@ -112,6 +112,54 @@ func _refresh_save_status(warning_cleared: bool = false) -> void:
 		_publish_autosave_warning_hud()
 
 
+func clear_tutorial_resume_slot() -> bool:
+	if app._crt_practice_active():
+		return true
+	return clear_resume_slot("Could not clear the tutorial Resume Slot.")
+
+
+func clear_resume_slot(error_message: String) -> bool:
+	if app.save_service == null:
+		return true
+	var clear_error := app.save_service.clear_run(app.autosave_slot_id)
+	if clear_error != OK:
+		app._show_message(error_message)
+		return false
+	app.autosave_loadable_available = false
+	app.pending_autosave = false
+	return true
+
+
+func save_terminal_resume_checkpoint() -> bool:
+	if app.run_state == null or not app.run_state.is_terminal():
+		return false
+	if app.collection_drop_service != null and app.collection_drop_service.terminal_special_outcome_pending(app.run_state):
+		return false
+	if app.run_state.is_tutorial_run() or app.dev_game_test_mode or app._is_meta_session():
+		return true
+	if bool(app.run_state.narrative_flags.get(FoundationMain.TERMINAL_RESUME_CHECKPOINT_FLAG, false)):
+		return true
+	app.run_state.narrative_flags[FoundationMain.TERMINAL_RESUME_CHECKPOINT_FLAG] = true
+	if _terminal_checkpoint_uses_web_phases():
+		queue_save("Completed run saved.", 1, 0, 0)
+		return true
+	mark_autosave_dirty()
+	if write_foundation_run_save("Completed run saved.", true):
+		return true
+	app.run_state.narrative_flags.erase(FoundationMain.TERMINAL_RESUME_CHECKPOINT_FLAG)
+	return false
+
+
+func _terminal_checkpoint_uses_web_phases() -> bool:
+	if app.run_state == null or not OS.has_feature("web") or not OS.has_feature("nothreads"):
+		return false
+	for game_id in app.run_state.current_environment.get("game_ids", []):
+		var game := app._game_module_for_id(str(game_id))
+		if game != null and game.terminal_checkpoint_uses_web_phases(app.run_state.current_environment):
+			return true
+	return false
+
+
 func save_run(status_text: String = "Autosaved.", force: bool = false) -> bool:
 	var readiness := prepare_run_save_request(status_text, force)
 	if readiness != OK:
@@ -267,7 +315,7 @@ func poll_async_foundation_save() -> void:
 		var failed_generation := _inflight_generation
 		var result_error: Error = int(result.get("error", FAILED))
 		_inflight_generation = 0
-		if failed_generation == app.autosave_dirty_generation and app.run_ending.terminal_checkpoint_uses_web_phases():
+		if failed_generation == app.autosave_dirty_generation and _terminal_checkpoint_uses_web_phases():
 			app.run_state.narrative_flags.erase(FoundationMain.TERMINAL_RESUME_CHECKPOINT_FLAG)
 		record_autosave_failure(
 			result_error,

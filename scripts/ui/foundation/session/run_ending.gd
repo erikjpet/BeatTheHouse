@@ -333,6 +333,22 @@ func _clear_terminal_interaction_state() -> void:
 		app.environment_canvas.set_selected_object("")
 
 
+func complete_tutorial_profile(error_message: String = "Could not save lesson completion.") -> bool:
+	if app._crt_practice_active():
+		return true
+	if app.profile_inventory == null:
+		app.meta_items.initialize_profile_inventory()
+	if app.profile_inventory.tutorial_completed:
+		return true
+	app.profile_inventory.tutorial_completed = true
+	var error := app.profile_inventory.save()
+	if error == OK:
+		return true
+	app.profile_inventory.tutorial_completed = false
+	app._show_message(error_message)
+	return false
+
+
 func route_ended_run_if_needed(terminal_result: Dictionary = {}, restoring := false) -> bool:
 	if app.run_state == null or app.run_state.run_status != RunState.RUN_STATUS_ENDED:
 		return false
@@ -341,25 +357,7 @@ func route_ended_run_if_needed(terminal_result: Dictionary = {}, restoring := fa
 			and not app.run_state.meta_collection_enabled_for_run() \
 			and route in [RunState.GRAND_CASINO_HIGH_ROLLER_EVENT_ID, RunState.GRAND_CASINO_SHOWDOWN_ROUTE]:
 		app.victory_prize_intro_run_id = app.run_state.get_instance_id()
-	var tutorial_exit := app.run_state.is_tutorial_run()
-	var meta_outcome_saved := _process_terminal_meta_bag_drops()
-	var tutorial_exit_saved := not tutorial_exit or (meta_outcome_saved and app.main_menu.complete_tutorial_profile())
-	record_profile_run_result_once(terminal_result)
-	if tutorial_exit and tutorial_exit_saved:
-		tutorial_exit_saved = app.main_menu.clear_tutorial_resume_slot()
-	_clear_terminal_interaction_state()
-	app._set_current_screen(FoundationMain.SCREEN_VICTORY)
-	_record_challenge_completion_if_needed()
-	var terminal_checkpoint_saved := _save_terminal_resume_checkpoint()
-	present_terminal_run_screen()
-	var message := str(terminal_result.get("message", "")).strip_edges()
-	if message.is_empty():
-		message = str(app._run_report_outcome_snapshot().get("how", "The run is complete."))
-	if not tutorial_exit_saved:
-		message = "The lesson ended, but its profile completion could not be saved."
-	elif not terminal_checkpoint_saved:
-		message = "%s The completed run could not be saved to the Resume Slot." % message
-	app._show_message(message)
+	_complete_run(terminal_result, FoundationMain.SCREEN_VICTORY)
 	if _tutorial_bronze_home_handoff_ready() and not tutorial_meta_home_handoff_scheduled:
 		tutorial_meta_home_handoff_scheduled = true
 		app.call_deferred("_enter_tutorial_meta_home_handoff")
@@ -384,13 +382,7 @@ func enter_tutorial_meta_home_handoff() -> void:
 	tutorial_meta_home_handoff_scheduled = false
 	if not _tutorial_bronze_home_handoff_ready():
 		return
-	if app.save_service != null:
-		var clear_error := app.save_service.clear_run(app.autosave_slot_id)
-		if clear_error == OK:
-			app.autosave_loadable_available = false
-			app.pending_autosave = false
-		else:
-			app._show_message("The Players Card was saved, but the completed tutorial Resume Slot could not be cleared.")
+	app.autosaves.clear_resume_slot("The Players Card was saved, but the completed tutorial Resume Slot could not be cleared.")
 	app.meta_items.enter_meta_location(FoundationMain.META_LOCATION_HOME, true)
 
 
@@ -403,55 +395,41 @@ func route_failed_run_if_needed(terminal_result: Dictionary = {}, restoring := f
 		elif app.current_screen != FoundationMain.SCREEN_FAILURE and not app._reduce_motion_enabled() and app.RunReportViewModelScript.outcome_kind(
 				app.run_state.run_status, app.run_state.run_failure_reason, false) == "loss":
 			app.loss_closeout.arm(app.run_state.get_instance_id())
+	_complete_run(terminal_result, FoundationMain.SCREEN_FAILURE)
+	return true
+
+
+func _complete_run(terminal_result: Dictionary, screen: String) -> void:
 	var tutorial_exit := app.run_state.is_tutorial_run()
 	var meta_outcome_saved := _process_terminal_meta_bag_drops()
-	var tutorial_exit_saved := not tutorial_exit or (meta_outcome_saved and app.main_menu.complete_tutorial_profile())
+	var tutorial_exit_saved := not tutorial_exit or (meta_outcome_saved and complete_tutorial_profile())
 	record_profile_run_result_once(terminal_result)
 	if tutorial_exit and tutorial_exit_saved:
-		tutorial_exit_saved = app.main_menu.clear_tutorial_resume_slot()
+		tutorial_exit_saved = app.autosaves.clear_tutorial_resume_slot()
 	_clear_terminal_interaction_state()
-	app._set_current_screen(FoundationMain.SCREEN_FAILURE)
-	var terminal_checkpoint_saved := _save_terminal_resume_checkpoint()
+	app._set_current_screen(screen)
+	if screen == FoundationMain.SCREEN_VICTORY:
+		_record_challenge_completion_if_needed()
+	var terminal_checkpoint_saved := app.autosaves.save_terminal_resume_checkpoint()
 	present_terminal_run_screen()
-	var message := app.run_state.run_failure_message
-	if message.strip_edges().is_empty():
-		message = str(terminal_result.get("message", "The run is over."))
+	var message := _terminal_message(terminal_result, screen)
 	if not tutorial_exit_saved:
 		message = "The lesson ended, but its profile completion could not be saved."
 	elif not terminal_checkpoint_saved:
 		message = "%s The completed run could not be saved to the Resume Slot." % message
 	app._show_message(message)
-	return true
 
 
-func _save_terminal_resume_checkpoint() -> bool:
-	if app.run_state == null or not app.run_state.is_terminal():
-		return false
-	if app.collection_drop_service != null and app.collection_drop_service.terminal_special_outcome_pending(app.run_state):
-		return false
-	if app.run_state.is_tutorial_run() or app.dev_game_test_mode or app._is_meta_session():
-		return true
-	if bool(app.run_state.narrative_flags.get(FoundationMain.TERMINAL_RESUME_CHECKPOINT_FLAG, false)):
-		return true
-	app.run_state.narrative_flags[FoundationMain.TERMINAL_RESUME_CHECKPOINT_FLAG] = true
-	if terminal_checkpoint_uses_web_phases():
-		app.autosaves.queue_save("Completed run saved.", 1, 0, 0)
-		return true
-	app.autosaves.mark_autosave_dirty()
-	if app.autosaves.write_foundation_run_save("Completed run saved.", true):
-		return true
-	app.run_state.narrative_flags.erase(FoundationMain.TERMINAL_RESUME_CHECKPOINT_FLAG)
-	return false
-
-
-func terminal_checkpoint_uses_web_phases() -> bool:
-	if app.run_state == null or not OS.has_feature("web") or not OS.has_feature("nothreads"):
-		return false
-	for game_id in app.run_state.current_environment.get("game_ids", []):
-		var game := app._game_module_for_id(str(game_id))
-		if game != null and game.terminal_checkpoint_uses_web_phases(app.run_state.current_environment):
-			return true
-	return false
+func _terminal_message(terminal_result: Dictionary, screen: String) -> String:
+	if screen == FoundationMain.SCREEN_VICTORY:
+		var message := str(terminal_result.get("message", "")).strip_edges()
+		if message.is_empty():
+			return str(app._run_report_outcome_snapshot().get("how", "The run is complete."))
+		return message
+	var failure := app.run_state.run_failure_message
+	if failure.strip_edges().is_empty():
+		return str(terminal_result.get("message", "The run is over."))
+	return failure
 
 
 func present_terminal_run_screen() -> void:
