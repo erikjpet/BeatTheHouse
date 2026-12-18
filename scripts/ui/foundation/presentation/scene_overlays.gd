@@ -443,7 +443,7 @@ func build_career_stats_screen(parent: Node) -> void:
 	parent.add_child(app.career_stats_screen)
 
 
-func build_run_menu_overlay() -> void:
+func build_run_menu_overlay(confirm_skip_tutorial: Callable) -> void:
 	app.run_menu_overlay = Control.new()
 	app.run_menu_overlay.visible = false
 	app.run_menu_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -566,7 +566,7 @@ func build_run_menu_overlay() -> void:
 	app.tutorial_skip_dialog.dialog_text = "End this guided run? You can replay Lessons from the main menu."
 	app.tutorial_skip_dialog.ok_button_text = "Skip Lessons"
 	app.tutorial_skip_dialog.cancel_button_text = "Continue Lesson"
-	app.tutorial_skip_dialog.confirmed.connect(app.main_menu.confirm_skip_tutorial)
+	app.tutorial_skip_dialog.confirmed.connect(confirm_skip_tutorial)
 	app.ui_style.style_confirmation_dialog(app.tutorial_skip_dialog)
 	app.add_child(app.tutorial_skip_dialog)
 	layout_run_menu_panel()
@@ -611,35 +611,144 @@ func _attribute_glyph_legend_panel() -> Control:
 	return panel
 
 
-func build_run_report_screen(parent: BoxContainer) -> void:
-	app.run_report_screen = app.RunReportScreenScript.new()
-	app.run_report_screen.visible = false
-	app.run_report_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	app.run_report_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	app.run_report_screen.new_run_requested.connect(app.main_menu.on_run_report_new_run_requested)
-	app.run_report_screen.home_requested.connect(app.main_menu.on_run_report_home_requested)
-	app.run_report_screen.main_menu_requested.connect(app.main_menu.on_run_report_main_menu_requested)
-	app.run_report_screen.copy_seed_requested.connect(app.main_menu.on_run_report_copy_seed_requested)
-	app.run_report_screen.bag_claim_requested.connect(app.claim_victory_collection_bag)
-	app.run_report_screen.take_home_item_claim_requested.connect(app.claim_victory_container_item)
-	parent.add_child(app.run_report_screen)
-	app.loss_closeout = FoundationMain.LossCloseoutScript.new()
-	app.run_screen.add_child(app.loss_closeout)
-	app.loss_closeout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	app.loss_closeout.reveal_report.connect(func():
-		if app._is_failure_screen() and app.loss_closeout.run_id == app.run_state.get_instance_id():
-			app.run_report_model_key = ""
-			app.run_ending.render_run_report()
-			app.run_report_screen.new_run_button.grab_focus())
-	app.victory_checkout = FoundationMain.VictoryCheckoutScript.new()
-	app.victory_checkout.hide()
-	app.victory_checkout.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(app.victory_checkout)
-	app.victory_checkout.claim_requested.connect(app.run_ending.checkout_victory_keepsake)
-	app.victory_checkout.retry_requested.connect(app.run_ending.retry_victory_checkout)
-	app.victory_checkout.payout_sound.connect(app._play_environment_audio_cue)
-	app.victory_checkout.report_requested.connect(func():
-		app.victory_prize_intro_run_id = 0
-		app.victory_checkout.reset()
-		app.run_report_model_key = ""
-		app.run_ending.render_run_report())
+func route_topmost_modal_cancel() -> bool:
+	if app._crt_practice_active() and app.current_screen == FoundationMain.SCREEN_CRT:
+		app.practice.close_game_test_menu()
+		return true
+	if app._web_manual_save_pending:
+		return true
+	if app.input_policy.hud_details_is_visible():
+		app.structured_hud.close_details()
+		return true
+	if app._event_choice_popup_is_visible():
+		if app.popup_choices.rourke_call_notice_visible():
+			app.popup_choices.focus_first_event_choice()
+			return true
+		if bool(app.pending_event_choice_popup_snapshot.get("dismissible", false)):
+			if str(app.pending_event_choice_popup_snapshot.get("popup_type", "")) == "interactable_event":
+				app.events.dismiss_interactable_event_popup()
+			else:
+				app.popup_choices.hide_event_choice_popup()
+		return true
+	if app.settings_overlay != null and app.settings_overlay.visible:
+		app.settings.close_settings_menu()
+		return true
+	if app.current_screen == FoundationMain.SCREEN_START and app.main_menu_background != null:
+		if app.main_menu_background.close_pool_practice() or app.main_menu_background.close_room_focus():
+			return true
+	if app.input_policy.meta_item_interaction_is_visible():
+		app.meta_items.close_meta_item_interaction()
+		return true
+	if app._run_inventory_popup_is_visible():
+		app.inventory_ui.close_run_inventory()
+		return true
+	if app.input_policy.run_journal_popup_is_visible():
+		app.close_run_journal()
+		return true
+	if app.input_policy.world_map_overlay_is_visible():
+		app.city_travel.close_world_map()
+		return true
+	if app._run_menu_is_visible():
+		app.close_run_menu()
+		return true
+	if app.environment_canvas != null and app.environment_canvas.close_bar_pool():
+		return true
+	if app.ticket_desk != null and app.ticket_desk.sal_machine != null and app.ticket_desk.sal_machine.visible:
+		app.ticket_desk.sal_machine.close_counter()
+		return true
+	if app.run_state != null and app.ticket_desk != null and app.ticket_desk.table_open():
+		var offer := app.run_state.pending_talk_event("vince_swap_offer")
+		if offer.is_empty():
+			app.ticket_desk.step_back()
+		elif app.talk_dock.visible and app.talk_dock.option.get("id", "") == "vince_swap_offer":
+			app.ticket_desk.resolve_haggle(offer, "leave")
+		else:
+			return false
+		return true
+	if app.current_screen == FoundationMain.SCREEN_START and app.run_config_panel != null and app.run_config_panel.is_visible_in_tree():
+		if app.content_group_panel != null and app.content_group_panel.visible:
+			app.close_content_group_config()
+			app.content_group_config_button.grab_focus()
+		elif app.challenge_panel != null and app.challenge_panel.visible:
+			app.close_challenge_selection()
+			app.challenge_select_button.grab_focus()
+		else:
+			app.run_configuration.close_run_configuration()
+		return true
+	return false
+
+
+func clear_input_guard_modal_state(keep_quoted_departure: bool = false) -> void:
+	if app.structured_hud != null:
+		app.structured_hud.close_details()
+	app.popup_choices.hide_event_choice_popup()
+	app.status_hud.hide_run_menu()
+	app.city_travel.hide_world_map_overlay()
+	app.meta_items.close_meta_item_interaction()
+	app.inventory_ui.hide_run_inventory_popup()
+	app.inventory_ui.hide_run_journal_popup()
+	app._hide_travel_transition()
+	if not keep_quoted_departure or not is_instance_valid(app.travel_cinematic_overlay) or not app.travel_cinematic_overlay.departure_pending():
+		app.travel_transition.cancel_travel_presentation()
+
+
+func show_blocking_message(message: String) -> bool:
+	if message.is_empty():
+		return false
+	app._show_message(message)
+	if app.run_state != null and app.current_screen != FoundationMain.SCREEN_START:
+		app._refresh_world_header()
+		app.room_catalog.render_foundation_snapshots()
+	if app.input_policy.world_map_overlay_is_visible():
+		app.city_travel.refresh_world_map_overlay()
+	if app._run_inventory_popup_is_visible():
+		app.inventory_ui.render_run_inventory_popup_contents()
+	if app.input_policy.meta_item_interaction_is_visible():
+		app.meta_items.refresh_meta_item_interaction()
+	if app.input_policy.run_journal_popup_is_visible():
+		app.inventory_ui.render_run_journal_contents()
+	if app._run_menu_is_visible():
+		app.status_hud.refresh_run_menu()
+	return true
+
+
+func rourke_call_captures_room_input() -> bool:
+	if app.popup_choices.rourke_call_notice_visible():
+		app.popup_choices.focus_first_event_choice()
+		return true
+	return maybe_present_rourke_call()
+
+
+func maybe_present_rourke_call() -> bool:
+	return app.input_policy.can_present_rourke_call() and app.events.activate_event_object(RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID)
+
+
+func guard_player_input_route(force_closing_allowed: bool = false, coach_action_id: String = "ui:any", notify_coach: bool = true) -> bool:
+	if app.input_policy.routed_input_locked() or rourke_call_captures_room_input():
+		return true
+	var admission: Array = app._with_presentation_reads(func() -> Array:
+		var message := app.input_policy.blocking_modal_message()
+		return [message, message.is_empty() and not force_closing_allowed and app._closing_time_blocks_environment_actions()]
+	)
+	if show_blocking_message(admission[0]):
+		return true
+	if bool(admission[1]):
+		if not app.talk_queue.ensure_closing_time_departure_talk(true):
+			app._show_message(app.input_policy.closing_time_disabled_reason())
+		return true
+	if notify_coach:
+		app.coach_guidance.notify_player_action(coach_action_id)
+	return false
+
+
+func guard_run_panel(opening_journal: bool = false) -> bool:
+	if guard_blocking_decision_or_transition():
+		return true
+	if app.input_policy.world_map_overlay_is_visible() or app._run_inventory_popup_is_visible() \
+			or (not opening_journal and app.input_policy.run_journal_popup_is_visible()):
+		return show_blocking_message(app.input_policy.blocking_modal_message())
+	return false
+
+
+func guard_blocking_decision_or_transition() -> bool:
+	return rourke_call_captures_room_input() or show_blocking_message(app.input_policy.blocking_decision_message())

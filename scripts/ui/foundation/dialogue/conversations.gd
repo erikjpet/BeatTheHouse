@@ -505,8 +505,7 @@ func dialogue_choice_effects(choice: Dictionary) -> Dictionary:
 
 func resolve_dialogue_choice(entry: Dictionary, choice_id: String) -> void:
 	if app.travel_transition_active or app.travel_presentation_active:
-		app._show_message("Travel is already in progress.")
-		app.input_policy.refresh_modal_contract_owner()
+		app.scene_overlays.show_blocking_message("Travel is already in progress.")
 		return
 	if str(entry.get("dialogue_id", "")) == "linda_cage_services" and choice_id.begins_with("cage_"):
 		_resolve_linda_cage_service_choice(entry, choice_id)

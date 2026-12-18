@@ -20,7 +20,7 @@ func _result_presentation_message(result: Dictionary) -> String:
 
 func select_event_choice(event_id: String, choice_id: String, refresh_presentation: bool = true) -> bool:
 	var visible_popup_choice := app._event_choice_popup_is_visible() and app.input_policy.event_choice_popup_allows_event_resolution(event_id)
-	if not visible_popup_choice and app.input_policy.guard_player_input_route():
+	if not visible_popup_choice and app.scene_overlays.guard_player_input_route():
 		return false
 	var event_option := app._eligible_event_option(event_id)
 	if event_option.is_empty():
@@ -107,19 +107,17 @@ func resolve_event_choice(event_id: String, choice_id: String, lifecycle_rollbac
 
 func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifecycle_rollback: Dictionary) -> Dictionary:
 	if app.travel_transition_active or app.travel_presentation_active:
-		app._show_message("Travel is already in progress.")
-		app.input_policy.refresh_modal_contract_owner()
+		app.scene_overlays.show_blocking_message("Travel is already in progress.")
 		return {"terminal_result": {"ok": false, "errors": ["Travel is already in progress."]}}
 	if app._event_choice_popup_is_visible() and not app.input_policy.event_choice_popup_allows_event_resolution(event_id):
-		app._show_message("Finish the current prompt first.")
-		app.input_policy.refresh_modal_contract_owner()
+		app.scene_overlays.show_blocking_message("Finish the current prompt first.")
 		return {"terminal_result": {"ok": false, "errors": ["Finish the current prompt first."]}}
 	var talk_entry := app.conversations.pending_talk_event_entry(event_id)
 	if not app._event_choice_popup_is_visible() and not talk_entry.is_empty() and not str(talk_entry.get("dialogue_id", "")).strip_edges().is_empty():
 		app.conversations.resolve_dialogue_choice(talk_entry, choice_id)
 		return {"terminal_result": {"ok": true, "delegated": true, "errors": []}}
 	var resolving_talk := not app._event_choice_popup_is_visible() and not talk_entry.is_empty()
-	if not app._event_choice_popup_is_visible() and not resolving_talk and app.input_policy.guard_player_input_route():
+	if not app._event_choice_popup_is_visible() and not resolving_talk and app.scene_overlays.guard_player_input_route():
 		return {"terminal_result": {"ok": false, "errors": ["Player input is currently blocked."]}}
 	var tutorial_forced_choice := app._tutorial_forced_event_choice(event_id)
 	if not tutorial_forced_choice.is_empty() and tutorial_forced_choice != choice_id:

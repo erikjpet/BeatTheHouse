@@ -29,7 +29,7 @@ func enter_game(game_id: String, state_key: String = "", from_room_input: bool =
 	if clean_state_key.is_empty():
 		clean_state_key = clean_game_id
 	var object_id := "game:%s" % clean_state_key
-	if app.input_policy.guard_player_input_route(false, object_id):
+	if app.scene_overlays.guard_player_input_route(false, object_id):
 		return false
 	return enter_game_after_input_guard(clean_game_id, clean_state_key, object_id, from_room_input)
 
@@ -196,7 +196,7 @@ func advance_cabinet_open() -> void:
 		opening["prepared_room_revision"] = app.run_state.room_presentation_revision()
 		return
 	clear_cabinet_open()
-	if not app.room_catalog.room_action_authority_available() or app.input_policy.guard_player_input_route(false, object_id, false):
+	if not app.room_catalog.room_action_authority_available() or app.scene_overlays.guard_player_input_route(false, object_id, false):
 		return
 	if _cabinet_is_available(game_id, object_id):
 		app._scratch_cabinet_entry_art = opening.get("art_resources", [])
@@ -423,7 +423,7 @@ func complete_back_to_environment() -> void:
 	app._clear_recent_result_feedback()
 	app.room_catalog.queue_room_publication_check()
 	app._set_current_screen(FoundationMain.SCREEN_ENVIRONMENT)
-	app.input_policy.clear_input_guard_modal_state()
+	app.scene_overlays.clear_input_guard_modal_state()
 	app._clear_selected_game_action()
 	app._clear_selected_stake()
 	app.room_catalog.clear_interaction_focus(glide_back, false)

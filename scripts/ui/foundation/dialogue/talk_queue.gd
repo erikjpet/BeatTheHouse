@@ -551,7 +551,7 @@ func refresh_talk_dock() -> void:
 		app.talk_dock.clear_entry()
 		app.item_found_talk_dock_suspended = false
 		return
-	if app.travel_presentation_active or app.input_policy.blocking_decision_popup_is_visible() or tutorial_talk_suspended_by_modal():
+	if app.travel_presentation_active or app.input_policy.blocking_decision_popup_is_visible() or app.input_policy.tutorial_talk_suspended_by_modal():
 		app.talk_dock.visible = false
 		return
 	if not app.suppress_completed_tutorial_acknowledgement_clear:
@@ -655,12 +655,6 @@ func _talk_option_obligation_summary(option: Dictionary) -> String:
 		if not summary.is_empty():
 			return summary
 	return ""
-
-
-func tutorial_talk_suspended_by_modal() -> bool:
-	return app._run_menu_is_visible() \
-		or app.settings_overlay != null and app.settings_overlay.visible \
-		or app._run_inventory_popup_is_visible()
 
 
 func clear_completed_tutorial_action_acknowledgements() -> void:

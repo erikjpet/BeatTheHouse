@@ -8,7 +8,7 @@ func _init(scene: FoundationMain) -> void:
 
 
 func select_service_hook(service_id: String) -> bool:
-	if app.input_policy.guard_player_input_route():
+	if app.scene_overlays.guard_player_input_route():
 		return false
 	if app.service_hook_resolution_locked:
 		return false
@@ -29,7 +29,7 @@ func select_service_hook(service_id: String) -> bool:
 func use_service_hook(service_id: String) -> bool:
 	if not app.room_catalog.room_action_authority_available():
 		return false
-	if app.input_policy.guard_player_input_route():
+	if app.scene_overlays.guard_player_input_route():
 		return false
 	if app.service_hook_resolution_locked:
 		return false
@@ -72,7 +72,7 @@ func use_service_hook(service_id: String) -> bool:
 
 
 func select_lender_hook(lender_id: String) -> bool:
-	if app.input_policy.guard_player_input_route():
+	if app.scene_overlays.guard_player_input_route():
 		return false
 	var option := lender_hook(lender_id)
 	if option.is_empty():
@@ -154,7 +154,7 @@ func use_lender_hook_after_input_guard(lender_id: String, completed_talk_event_i
 func repay_lender_debt(lender_id: String) -> bool:
 	if app.run_state == null:
 		return false
-	if app.input_policy.guard_player_input_route():
+	if app.scene_overlays.guard_player_input_route():
 		return false
 	var status := app.run_state.lender_repayment_status(lender_id)
 	if not bool(status.get("available", false)):
@@ -245,7 +245,7 @@ func use_game_environment_hook(game_id: String, hook_id: String, action_id: Stri
 		return false
 	var recovery_game := app._game_module_for_id(game_id)
 	var ticket_redemption := recovery_game != null and recovery_game.environment_hook_is_recovery(hook_id, action_id)
-	if app.input_policy.guard_player_input_route(ticket_redemption, "game_hook:%s:%s" % [game_id, hook_id]):
+	if app.scene_overlays.guard_player_input_route(ticket_redemption, "game_hook:%s:%s" % [game_id, hook_id]):
 		return false
 	var game := app._game_module_for_id(game_id)
 	if game == null:

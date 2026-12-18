@@ -168,7 +168,7 @@ func character_offer_route_preview(offer: Dictionary) -> Dictionary:
 
 
 func review_character_offer(offer_id: String) -> bool:
-	if app.run_state == null or app.input_policy.guard_player_input_route(false, "character_offer:%s" % offer_id):
+	if app.run_state == null or app.scene_overlays.guard_player_input_route(false, "character_offer:%s" % offer_id):
 		return false
 	var offer := FoundationMain.CharacterOfferModelScript.view(app.run_state, app.library, offer_id)
 	if offer.is_empty():

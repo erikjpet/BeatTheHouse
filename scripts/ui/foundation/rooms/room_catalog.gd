@@ -134,7 +134,7 @@ func present_room_recovery(expected_generation: int) -> void:
 
 func return_to_preserved_save_menu(message: String) -> void:
 	app.autosaves.discard_queued_save(false)
-	app.input_policy.clear_input_guard_modal_state()
+	app.scene_overlays.clear_input_guard_modal_state()
 	app.run_state = null
 	app._set_current_screen(FoundationMain.SCREEN_START)
 	app._refresh()
@@ -356,7 +356,7 @@ func refresh_crew_room_recovery_control() -> void:
 
 
 func recover_crew_room_exit() -> bool:
-	if app.generator == null or not _crew_room_needs_recovery(app._interactable_object_view_list()) or app.input_policy.guard_player_input_route(true, "travel"):
+	if app.generator == null or not _crew_room_needs_recovery(app._interactable_object_view_list()) or app.scene_overlays.guard_player_input_route(true, "travel"):
 		return false
 	var result := app.generator.recover_punchline_back_room_exit(app.run_state)
 	app._show_message(str(result.get("message", "The room could not be recovered; your run was kept intact.")))
@@ -470,7 +470,7 @@ func focus_interactable_object(object_id: String, refresh_stale_canvas: bool = t
 func focus_interactable_object_with_data(object_id: String, object_data: Dictionary, refresh_stale_canvas: bool = true) -> bool:
 	if object_data.is_empty() or str(object_data.get("object_id", "")) != object_id:
 		return false
-	if app.input_policy.rourke_call_captures_room_input():
+	if app.scene_overlays.rourke_call_captures_room_input():
 		return false
 	app.selected_object_id = object_id
 	app.focus_target_id = object_id
@@ -483,10 +483,7 @@ func focus_interactable_object_with_data(object_id: String, object_data: Diction
 
 
 func acknowledge_interactable_object_focus(object_id: String) -> void:
-	var coach_action_id := "focus:%s" % object_id
-	app.coach_guidance.record_tutorial_action_if_authored(coach_action_id)
-	if app.coach_overlay != null and app.coach_overlay.notify_action(coach_action_id):
-		app.coach_guidance.consume_recorded_tutorial_action(coach_action_id)
+	app.coach_guidance.notify_player_action("focus:%s" % object_id)
 	if app.coach_overlay != null and app.run_state != null and not app.run_state.is_tutorial_run():
 		app.coach_guidance.defer_boundary_refresh()
 	app.coach_guidance.sync_talk_dock_coach_avoid_rect()

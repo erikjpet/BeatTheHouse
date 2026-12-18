@@ -22,7 +22,7 @@ func activate_interactable_object(object_id: String, from_room_input: bool = fal
 
 
 func _activate_room_object(object_id: String, caller_rollback: Dictionary, from_room_input: bool) -> bool:
-	if app.input_policy.guard_player_input_route(false, object_id):
+	if app.scene_overlays.guard_player_input_route(false, object_id):
 		return false
 	if object_id == "travel:leave" and app._is_environment_test_session():
 		app.room_catalog.focus_interactable_object(object_id)
@@ -188,7 +188,7 @@ func _activate_attachment(descriptor: Dictionary) -> bool:
 			return app.offers.review_character_offer(source_id)
 		FoundationMain.CONTEXT_MODE_DIALOGUE:
 			var dialogue_action_id := str(record.get("object_id", "dialogue:%s" % source_id)).strip_edges()
-			if app.input_policy.guard_player_input_route(false, dialogue_action_id):
+			if app.scene_overlays.guard_player_input_route(false, dialogue_action_id):
 				return false
 			return app.conversations.start_dialogue(source_id, record, true)
 		FoundationMain.CONTEXT_MODE_GAME:
@@ -401,7 +401,7 @@ func activate_meta_interactable_object(object_id: String) -> bool:
 
 
 func on_environment_object_focused(object_id: String) -> void:
-	if app.input_policy.rourke_call_captures_room_input():
+	if app.scene_overlays.rourke_call_captures_room_input():
 		return
 	if not app.pending_post_purchase_affinity_result.is_empty():
 		app.pending_post_purchase_affinity_result = {}
@@ -417,7 +417,7 @@ func on_environment_object_focused(object_id: String) -> void:
 
 
 func on_environment_object_activated(object_id: String) -> void:
-	if app.input_policy.rourke_call_captures_room_input():
+	if app.scene_overlays.rourke_call_captures_room_input():
 		return
 	if object_id.begins_with("room_action:"):
 		var parts := object_id.split(":")

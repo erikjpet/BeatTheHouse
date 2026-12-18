@@ -512,7 +512,7 @@ func _finish_desktop_manual_save(saved: bool) -> void:
 	app._desktop_manual_save_after_frame = 0
 	if saved:
 		app.save_status_message = "Saved to Resume Slot."
-		app.input_policy.clear_input_guard_modal_state()
+		app.scene_overlays.clear_input_guard_modal_state()
 		app._refresh()
 	else:
 		show_manual_save_failure()

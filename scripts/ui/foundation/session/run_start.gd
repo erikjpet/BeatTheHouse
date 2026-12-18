@@ -207,7 +207,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 		app.loss_closeout.reset()
 	app.close_content_group_config()
 	app.close_challenge_selection()
-	app.input_policy.clear_input_guard_modal_state()
+	app.scene_overlays.clear_input_guard_modal_state()
 	app.surface_clock.reset_game_surface_runtime_state()
 	install_run(starting_run, starting_generator)
 	configure_run_presentation()
@@ -228,7 +228,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_GAMES
 	app.room_catalog.queue_room_publication_check()
 	app._set_current_screen(FoundationMain.SCREEN_ENVIRONMENT)
-	app.input_policy.clear_input_guard_modal_state()
+	app.scene_overlays.clear_input_guard_modal_state()
 	if app.talk_dock != null:
 		app.talk_dock.clear_entry()
 	if app.item_found_popup != null:

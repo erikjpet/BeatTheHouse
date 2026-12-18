@@ -11,7 +11,7 @@ func _init(scene: FoundationMain) -> void:
 
 
 func select_travel_option(target_id: String) -> bool:
-	if app.input_policy.guard_player_input_route():
+	if app.scene_overlays.guard_player_input_route():
 		return false
 	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, target_id)
 	if choice.is_empty():
@@ -49,7 +49,7 @@ func _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result: 
 		return {"ok": false}
 	if app.run_state == null:
 		return {"ok": false}
-	if app.input_policy.guard_player_input_route(app._closing_time_blocks_environment_actions()):
+	if app.scene_overlays.guard_player_input_route(app._closing_time_blocks_environment_actions()):
 		return {"ok": false}
 	if app.selected_travel_target_id.is_empty():
 		app._show_message("Select a travel destination first.")
@@ -75,7 +75,7 @@ func _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result: 
 
 
 func wait_out_police_sweep() -> bool:
-	if app.run_state == null or app.input_policy.guard_player_input_route(false, "sweep_wait"):
+	if app.run_state == null or app.scene_overlays.guard_player_input_route(false, "sweep_wait"):
 		return false
 	var result := app.run_state.perform_sweep_wait_action()
 	app._show_message(str(result.get("message", "There is no sweep to wait out.")))
@@ -99,7 +99,7 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 	if emergency_room_recovery:
 		if not app.room_catalog.room_recovery_active_for_current_room() or not app.input_policy.blocking_modal_message().is_empty():
 			return false
-	elif app.input_policy.guard_player_input_route(force_closing_allowed, "map"):
+	elif app.scene_overlays.guard_player_input_route(force_closing_allowed, "map"):
 		return false
 	var previous_room := app.inventory_ui.read_only_room_stamp(app.current_screen)
 	app.world_map_previous_focus_owner = app.get_viewport().gui_get_focus_owner() if app.modal_focus_scope == null else null
@@ -220,7 +220,7 @@ func hide_world_map_overlay() -> void:
 
 
 func select_world_map_node(node_id: String) -> bool:
-	if app.input_policy.guard_blocking_decision_or_transition():
+	if app.scene_overlays.guard_blocking_decision_or_transition():
 		return false
 	var clean_id := node_id.strip_edges()
 	if clean_id.is_empty():
@@ -253,7 +253,7 @@ func select_world_map_node(node_id: String) -> bool:
 
 
 func queue_player_map_travel() -> void:
-	if not app._pending_player_map_travel.is_empty() or app.input_policy.guard_blocking_decision_or_transition():
+	if not app._pending_player_map_travel.is_empty() or app.scene_overlays.guard_blocking_decision_or_transition():
 		return
 	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, app.selected_world_map_node_id)
 	if app._is_meta_session() or not bool(choice.get("enabled", false)):
@@ -326,7 +326,7 @@ func _map_departure_quote(target_id: String, choice: Dictionary) -> Dictionary:
 
 func confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 	var caller_rollback := app.ui_recovery.capture()
-	if app.input_policy.guard_blocking_decision_or_transition():
+	if app.scene_overlays.guard_blocking_decision_or_transition():
 		return {"ok": false, "errors": ["Travel is currently blocked."]}
 	app.scene_overlays.sync_world_map_overlay_controller_from_host()
 	var confirmed_target_id := app.selected_world_map_node_id

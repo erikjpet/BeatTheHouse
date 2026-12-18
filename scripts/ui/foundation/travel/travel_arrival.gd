@@ -86,8 +86,7 @@ func _begin_trip(trip: Trip, prepare_for_player: bool) -> Dictionary:
 		return {"ok": false, "errors": ["Travel requires an active run."]}
 	if app.travel_transition_active or app.travel_presentation_active:
 		if trip.present_failure:
-			app._show_message("Travel is already in progress.")
-			app.input_policy.refresh_modal_contract_owner()
+			app.scene_overlays.show_blocking_message("Travel is already in progress.")
 		return {"ok": false, "errors": ["Travel is already in progress."]}
 	app.script_loader.settle_script_prewarm_before_runtime()
 	trip.timed = app.perf_telemetry_overlay != null \
@@ -146,7 +145,7 @@ func _show_departure(trip: Trip) -> void:
 
 
 func _depart(trip: Trip, prepare_for_player: bool) -> Dictionary:
-	app.input_policy.clear_input_guard_modal_state(prepare_for_player)
+	app.scene_overlays.clear_input_guard_modal_state(prepare_for_player)
 	app.surface_clock.checkpoint_current_game_surface_ui_state()
 	trip.origin = RunState.environment_context_snapshot(app.run_state.current_environment)
 	trip.ignored_entries = app.talk_queue.talk_entries_abandoned_on_travel(app.talk_queue.pending_talk_entries(), trip.target_id)

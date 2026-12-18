@@ -815,7 +815,7 @@ func _process(delta: float) -> void:
 		_timed("autosave_flush", _flush_pending_autosave_callable)
 	status_hud.flush_money_feedback()
 	run_ending.advance_terminal_game_result_presentation()
-	input_policy.maybe_present_rourke_call()
+	scene_overlays.maybe_present_rourke_call()
 
 
 func _advance_game_surface_frame() -> void:
@@ -1014,11 +1014,9 @@ func _input(event: InputEvent) -> void:
 			cabinet_entry.clear_cabinet_open()
 		get_viewport().set_input_as_handled()
 		return
-	if _pending_player_start.is_valid() or _player_start_room_thread != null or _player_continue_staged or _player_start_presentation_stage >= 0 or _player_map_travel_staged or not _pending_player_map_travel.is_empty():
-		if not is_instance_valid(travel_cinematic_overlay) or not travel_cinematic_overlay.departure_pending():
-			get_viewport().set_input_as_handled()
-		return
-	if _player_map_travel_thread != null:
+	if (_pending_player_start.is_valid() or _player_start_room_thread != null or _player_continue_staged
+			or _player_start_presentation_stage >= 0 or _player_map_travel_staged
+			or not _pending_player_map_travel.is_empty() or _player_map_travel_thread != null):
 		if not is_instance_valid(travel_cinematic_overlay) or not travel_cinematic_overlay.departure_pending():
 			get_viewport().set_input_as_handled()
 		return
@@ -1079,7 +1077,7 @@ func _input(event: InputEvent) -> void:
 			if modal_focus_scope.call("handle_input", event):
 				get_viewport().set_input_as_handled()
 		return
-	if event.is_pressed() and input_policy.maybe_present_rourke_call():
+	if event.is_pressed() and scene_overlays.maybe_present_rourke_call():
 		get_viewport().set_input_as_handled()
 		return
 	if room_workshop.handle_environment_test_random_scenario_hotkey(event):
@@ -1091,7 +1089,7 @@ func _input(event: InputEvent) -> void:
 	if modal_focus_scope != null and bool(modal_focus_scope.call("handle_input", event)):
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("ui_cancel") and input_policy.route_topmost_modal_cancel():
+	if event.is_action_pressed("ui_cancel") and _route_topmost_modal_cancel():
 		get_viewport().set_input_as_handled()
 		return
 	if _event_choice_popup_is_visible() and popup_choices.trap_event_choice_popup_focus(event):
@@ -1714,7 +1712,7 @@ func _ignore_talk_event(event_id: String, reason: String) -> bool:
 
 
 func select_item_offer(item_id: String) -> bool:
-	if input_policy.guard_player_input_route():
+	if scene_overlays.guard_player_input_route():
 		return false
 	return inventory_ui.select_item_offer_after_input_guard(item_id)
 
@@ -1729,7 +1727,7 @@ func confirm_selected_item_offer() -> bool:
 func apply_item_offer(item_id: String) -> bool:
 	if not room_catalog.room_action_authority_available():
 		return false
-	if input_policy.guard_player_input_route(false, "item:%s" % item_id):
+	if scene_overlays.guard_player_input_route(false, "item:%s" % item_id):
 		return false
 	return inventory_ui.apply_item_offer_after_input_guard(item_id)
 
@@ -1830,7 +1828,7 @@ func confirm_selected_lender_hook() -> bool:
 
 
 func use_lender_hook(lender_id: String) -> bool:
-	if input_policy.guard_player_input_route():
+	if scene_overlays.guard_player_input_route():
 		return false
 	return transactions.use_lender_hook_after_input_guard(lender_id)
 
@@ -1842,7 +1840,7 @@ func repay_lender_debt(lender_id: String) -> bool:
 func open_pawn_counter(lender_id: String = "") -> bool:
 	if run_state == null:
 		return false
-	if input_policy.guard_player_input_route(false, "lender:%s" % lender_id):
+	if scene_overlays.guard_player_input_route(false, "lender:%s" % lender_id):
 		return false
 	return transactions.open_pawn_counter_after_input_guard(lender_id)
 
@@ -1933,11 +1931,7 @@ func open_run_menu() -> void:
 	if game_exit_settle_active:
 		_show_message("Leaving...")
 		return
-	if input_policy.guard_blocking_decision_or_transition():
-		return
-	if input_policy.world_map_overlay_is_visible() or _run_inventory_popup_is_visible() or input_policy.run_journal_popup_is_visible():
-		_show_message(input_policy.blocking_modal_message())
-		input_policy.refresh_modal_contract_owner()
+	if scene_overlays.guard_run_panel():
 		return
 	game_audio.stop_surface_feature_music()
 	status_hud.refresh_run_menu()
@@ -2088,7 +2082,7 @@ func save_run_from_menu() -> void:
 			_refresh()
 			return
 		save_status_message = "Saved to Resume Slot."
-	input_policy.clear_input_guard_modal_state()
+	scene_overlays.clear_input_guard_modal_state()
 	_refresh()
 
 
@@ -3143,7 +3137,7 @@ func _focus_first_event_choice() -> void:
 
 
 func _route_topmost_modal_cancel() -> bool:
-	return input_policy.route_topmost_modal_cancel()
+	return scene_overlays.route_topmost_modal_cancel()
 
 
 func debug_soak_snapshot() -> Dictionary:
@@ -3727,9 +3721,7 @@ func _meta_interactable_object_view_list() -> Array:
 
 
 func open_meta_container(container_id: String = "") -> void:
-	coach_guidance.record_tutorial_action_if_authored("open_meta_container")
-	if coach_overlay != null and coach_overlay.notify_action("open_meta_container"):
-		coach_guidance.consume_recorded_tutorial_action("open_meta_container")
+	coach_guidance.notify_player_action("open_meta_container")
 	meta_items.open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_CONTAINER, selected_meta_item_key, container_id)
 
 

@@ -432,7 +432,7 @@ static func build_next_run_ui_stage(host: Variant) -> bool:
 		1:
 			host.scene_overlays.build_talk_dock()
 		2:
-			host.scene_overlays.build_run_menu_overlay()
+			host.scene_overlays.build_run_menu_overlay(host.main_menu.confirm_skip_tutorial)
 		3:
 			host.settings.build_settings_overlay(
 				host.room_workshop.on_settings_environment_library_requested,
@@ -607,7 +607,7 @@ static func build_run_screen(host: Variant) -> void:
 		"active": false, "scroll": portrait_hud_scroll, "hud_margin": hud_margin,
 		"margin_h_flags": hud_margin.size_flags_horizontal, "margin_v_flags": hud_margin.size_flags_vertical}
 	visual_stack.add_child(host.summary_label)
-	host.scene_overlays.build_run_report_screen(visual_stack)
+	_build_run_report_screen(host, visual_stack)
 	host.environment_canvas = PixelSceneCanvasScript.new()
 	host.environment_canvas.clip_contents = true
 	host.environment_canvas.custom_minimum_size = host.ENVIRONMENT_CANVAS_MIN_SIZE
@@ -733,3 +733,37 @@ static func build_run_screen(host: Variant) -> void:
 	host.heat_gain_feedback_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	host.heat_gain_feedback_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	host.run_screen.add_child(host.heat_gain_feedback_overlay)
+
+
+static func _build_run_report_screen(host: Variant, parent: BoxContainer) -> void:
+	host.run_report_screen = host.RunReportScreenScript.new()
+	host.run_report_screen.visible = false
+	host.run_report_screen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host.run_report_screen.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	host.run_report_screen.new_run_requested.connect(host.main_menu.on_run_report_new_run_requested)
+	host.run_report_screen.home_requested.connect(host.main_menu.on_run_report_home_requested)
+	host.run_report_screen.main_menu_requested.connect(host.main_menu.on_run_report_main_menu_requested)
+	host.run_report_screen.copy_seed_requested.connect(host.main_menu.on_run_report_copy_seed_requested)
+	host.run_report_screen.bag_claim_requested.connect(host.claim_victory_collection_bag)
+	host.run_report_screen.take_home_item_claim_requested.connect(host.claim_victory_container_item)
+	parent.add_child(host.run_report_screen)
+	host.loss_closeout = host.LossCloseoutScript.new()
+	host.run_screen.add_child(host.loss_closeout)
+	host.loss_closeout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	host.loss_closeout.reveal_report.connect(func():
+		if host._is_failure_screen() and host.loss_closeout.run_id == host.run_state.get_instance_id():
+			host.run_report_model_key = ""
+			host.run_ending.render_run_report()
+			host.run_report_screen.new_run_button.grab_focus())
+	host.victory_checkout = host.VictoryCheckoutScript.new()
+	host.victory_checkout.hide()
+	host.victory_checkout.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(host.victory_checkout)
+	host.victory_checkout.claim_requested.connect(host.run_ending.checkout_victory_keepsake)
+	host.victory_checkout.retry_requested.connect(host.run_ending.retry_victory_checkout)
+	host.victory_checkout.payout_sound.connect(host._play_environment_audio_cue)
+	host.victory_checkout.report_requested.connect(func():
+		host.victory_prize_intro_run_id = 0
+		host.victory_checkout.reset()
+		host.run_report_model_key = ""
+		host.run_ending.render_run_report())

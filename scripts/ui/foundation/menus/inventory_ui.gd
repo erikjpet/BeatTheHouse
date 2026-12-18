@@ -91,7 +91,7 @@ func focus_post_purchase_affinity(result: Dictionary) -> void:
 
 
 func confirm_home_tenure_action() -> bool:
-	if app.input_policy.guard_player_input_route():
+	if app.scene_overlays.guard_player_input_route():
 		return false
 	if app.run_state == null:
 		app._show_message("No active home.")
@@ -114,7 +114,7 @@ func confirm_home_tenure_action() -> bool:
 
 
 func confirm_home_sleep_action() -> bool:
-	if app.input_policy.guard_player_input_route():
+	if app.scene_overlays.guard_player_input_route():
 		return false
 	if app.run_state == null:
 		app._show_message("No active home.")
@@ -211,7 +211,7 @@ func open_run_inventory() -> void:
 	if app.run_state == null:
 		app._show_message("No active run to inspect.")
 		return
-	if app.input_policy.guard_player_input_route(false, "inventory"):
+	if app.scene_overlays.guard_player_input_route(false, "inventory"):
 		return
 	app.surface_clock.reset_game_surface_runtime_state()
 	hide_run_journal_popup()
@@ -256,11 +256,7 @@ func open_run_journal() -> void:
 	if app.run_state == null:
 		app._show_message("No active run to review.")
 		return
-	if app.input_policy.guard_blocking_decision_or_transition():
-		return
-	if app.input_policy.world_map_overlay_is_visible() or app._run_inventory_popup_is_visible():
-		app._show_message(app.input_policy.blocking_modal_message())
-		app.input_policy.refresh_modal_contract_owner()
+	if app.scene_overlays.guard_run_panel(true):
 		return
 	hide_run_inventory_popup()
 	_open_run_journal_popup()
@@ -271,7 +267,7 @@ func use_active_item_slot() -> bool:
 	if app.run_state == null:
 		app._show_message("No active run.")
 		return false
-	if app.input_policy.guard_player_input_route():
+	if app.scene_overlays.guard_player_input_route():
 		return false
 	app._refresh_run_action_service()
 	var item := app.run_action_service.active_item_detail()
@@ -585,7 +581,7 @@ func _gaze_at_inventory_ball(item_id: String) -> void:
 
 
 func open_crystal_ball() -> void:
-	if not _crystal_ball_can_gaze() or app.input_policy.guard_player_input_route(true, "crystal_ball", false):
+	if not _crystal_ball_can_gaze() or app.scene_overlays.guard_player_input_route(true, "crystal_ball", false):
 		return
 	if app.coach_overlay != null and app.coach_overlay.visible and not app.coach_overlay.active_lesson_id().is_empty() \
 			and app.coach_overlay.active_lesson_id() != "tutorial_crystal_ball_intro" and app.run_state.is_tutorial_run():

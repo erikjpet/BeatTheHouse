@@ -388,7 +388,7 @@ func _return_to_main_menu_after_save() -> bool:
 	app.dev_environment_test_mode = false
 	app._refresh_run_action_service()
 	app.run_configuration.close_run_configuration()
-	app.input_policy.clear_input_guard_modal_state()
+	app.scene_overlays.clear_input_guard_modal_state()
 	if app.item_found_popup != null:
 		app.item_found_popup.clear_all()
 	app._clear_selected_game_action()

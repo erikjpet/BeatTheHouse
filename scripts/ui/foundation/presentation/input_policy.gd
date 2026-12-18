@@ -88,7 +88,20 @@ func application_lifecycle_snapshot() -> Dictionary:
 func _pal_tutorial_time_freeze_active() -> bool:
 	if app.run_state == null or not app.run_state.is_tutorial_run() or app.talk_dock == null:
 		return false
-	return app.talk_dock.conversation_active and app.coach_guidance.talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry)
+	return app.talk_dock.conversation_active and talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry)
+
+
+func talk_entry_is_pal_tutorial_dialogue(entry: Dictionary) -> bool:
+	if str(entry.get("dialogue_id", "")).strip_edges() == "tutorial_pal_guidance":
+		return true
+	var speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
+	return str(speaker.get("character_id", "")).strip_edges() == "pal_tutorial_guide"
+
+
+func tutorial_talk_suspended_by_modal() -> bool:
+	return app._run_menu_is_visible() \
+		or app.settings_overlay != null and app.settings_overlay.visible \
+		or app._run_inventory_popup_is_visible()
 
 
 func talk_dock_input_is_blocked() -> bool:
@@ -102,94 +115,30 @@ func _overlay_blocks_room() -> bool:
 		or app._run_menu_is_visible()
 
 
-func route_topmost_modal_cancel() -> bool:
-	if app._crt_practice_active() and app.current_screen == FoundationMain.SCREEN_CRT:
-		app.practice.close_game_test_menu()
+func routed_input_locked() -> bool:
+	if not app._pending_cabinet_open.is_empty() or not app.terminal_game_result_presentation.is_empty():
 		return true
-	if app._web_manual_save_pending:
+	if not app._rourke_resolution.is_empty() and not app._rourke_resolution_dispatch_active:
 		return true
-	if hud_details_is_visible():
-		app.structured_hud.close_details()
-		return true
-	if app._event_choice_popup_is_visible():
-		if app.popup_choices.rourke_call_notice_visible():
-			app.popup_choices.focus_first_event_choice()
-			return true
-		if bool(app.pending_event_choice_popup_snapshot.get("dismissible", false)):
-			if str(app.pending_event_choice_popup_snapshot.get("popup_type", "")) == "interactable_event":
-				app.events.dismiss_interactable_event_popup()
-			else:
-				app.popup_choices.hide_event_choice_popup()
-		return true
-	if app.settings_overlay != null and app.settings_overlay.visible:
-		app.settings.close_settings_menu()
-		return true
-	if app.current_screen == FoundationMain.SCREEN_START and app.main_menu_background != null:
-		if app.main_menu_background.close_pool_practice() or app.main_menu_background.close_room_focus():
-			return true
-	if meta_item_interaction_is_visible():
-		app.meta_items.close_meta_item_interaction()
-		return true
-	if app._run_inventory_popup_is_visible():
-		app.inventory_ui.close_run_inventory()
-		return true
-	if run_journal_popup_is_visible():
-		app.close_run_journal()
-		return true
-	if world_map_overlay_is_visible():
-		app.city_travel.close_world_map()
-		return true
-	if app._run_menu_is_visible():
-		app.close_run_menu()
-		return true
-	if app.environment_canvas != null and app.environment_canvas.close_bar_pool():
-		return true
-	if app.ticket_desk != null and app.ticket_desk.sal_machine != null and app.ticket_desk.sal_machine.visible:
-		app.ticket_desk.sal_machine.close_counter()
-		return true
-	if app.run_state != null and app.ticket_desk != null and app.ticket_desk.table_open():
-		var offer := app.run_state.pending_talk_event("vince_swap_offer")
-		if offer.is_empty():
-			app.ticket_desk.step_back()
-		elif app.talk_dock.visible and app.talk_dock.option.get("id", "") == "vince_swap_offer":
-			app.ticket_desk.resolve_haggle(offer, "leave")
-		else:
-			return false
-		return true
-	if app.current_screen == FoundationMain.SCREEN_START and app.run_config_panel != null and app.run_config_panel.is_visible_in_tree():
-		if app.content_group_panel != null and app.content_group_panel.visible:
-			app.close_content_group_config()
-			app.content_group_config_button.grab_focus()
-		elif app.challenge_panel != null and app.challenge_panel.visible:
-			app.close_challenge_selection()
-			app.challenge_select_button.grab_focus()
-		else:
-			app.run_configuration.close_run_configuration()
+	if not app._event_response_transaction.is_empty() and not app._event_response_dispatch_active:
 		return true
 	return false
 
 
-func clear_input_guard_modal_state(keep_quoted_departure: bool = false) -> void:
-	if app.structured_hud != null:
-		app.structured_hud.close_details()
-	app.popup_choices.hide_event_choice_popup()
-	app.status_hud.hide_run_menu()
-	app.city_travel.hide_world_map_overlay()
-	app.meta_items.close_meta_item_interaction()
-	app.inventory_ui.hide_run_inventory_popup()
-	app.inventory_ui.hide_run_journal_popup()
-	app._hide_travel_transition()
-	if not keep_quoted_departure or not is_instance_valid(app.travel_cinematic_overlay) or not app.travel_cinematic_overlay.departure_pending():
-		app.travel_transition.cancel_travel_presentation()
+func blocking_decision_message() -> String:
+	if app.travel_transition_active or app.travel_presentation_active:
+		return "Travel is already in progress."
+	if app._event_choice_popup_is_visible():
+		return "Choose a response before doing anything else."
+	return ""
 
 
 func blocking_modal_message() -> String:
 	if hud_details_is_visible():
 		return "Close run details before doing anything else."
-	if app.travel_transition_active or app.travel_presentation_active:
-		return "Travel is already in progress."
-	if app._event_choice_popup_is_visible():
-		return "Choose a response before doing anything else."
+	var decision := blocking_decision_message()
+	if not decision.is_empty():
+		return decision
 	if world_map_overlay_is_visible():
 		return "Close the map before doing anything else."
 	if meta_item_interaction_is_visible():
@@ -208,7 +157,7 @@ func rourke_call_pending() -> bool:
 		and not bool(app.run_state.narrative_flags.get("grand_casino_showdown_active", false))
 
 
-func maybe_present_rourke_call() -> bool:
+func can_present_rourke_call() -> bool:
 	if not rourke_call_pending() or app.run_state.is_terminal() or not app.run_state.is_grand_casino_environment():
 		return false
 	if app.current_screen != FoundationMain.SCREEN_ENVIRONMENT and app.current_screen != FoundationMain.SCREEN_GAME and app.current_screen != FoundationMain.SCREEN_RESULT:
@@ -220,61 +169,7 @@ func maybe_present_rourke_call() -> bool:
 			or app.event_choice_resolution_pending or app.game_exit_settle_active or app.presented_bankroll_hold_active \
 			or not app.terminal_game_result_presentation.is_empty() or app.wager_gate.current_wager_activity_incomplete():
 		return false
-	var event_id := RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
-	if app.event_choice_popup_overlay == null or app._eligible_event_option(event_id).is_empty():
-		return false
-	return app.events.activate_event_object(event_id)
-
-
-func rourke_call_captures_room_input() -> bool:
-	if app.popup_choices.rourke_call_notice_visible():
-		app.popup_choices.focus_first_event_choice()
-		return true
-	return maybe_present_rourke_call()
-
-
-func guard_player_input_route(force_closing_allowed: bool = false, coach_action_id: String = "ui:any", notify_coach: bool = true) -> bool:
-	if not app._pending_cabinet_open.is_empty() or not app.terminal_game_result_presentation.is_empty():
-		return true
-	if not app._rourke_resolution.is_empty() and not app._rourke_resolution_dispatch_active:
-		return true
-	if not app._event_response_transaction.is_empty() and not app._event_response_dispatch_active:
-		return true
-	if rourke_call_captures_room_input():
-		return true
-	var admission: Array = app._with_presentation_reads(func() -> Array:
-		var message := blocking_modal_message()
-		return [message, message.is_empty() and not force_closing_allowed and app._closing_time_blocks_environment_actions()]
-	)
-	var message: String = admission[0]
-	if message.is_empty():
-		if bool(admission[1]):
-			if not app.talk_queue.ensure_closing_time_departure_talk(true):
-				app._show_message(closing_time_disabled_reason())
-			return true
-		if notify_coach:
-			app.coach_guidance.record_tutorial_action_if_authored(coach_action_id)
-			if app.coach_overlay != null:
-				if app.coach_overlay.notify_action(coach_action_id):
-					app.coach_guidance.consume_recorded_tutorial_action(coach_action_id)
-		return false
-	app._show_message(message)
-	refresh_modal_contract_owner()
-	return true
-
-
-func guard_blocking_decision_or_transition() -> bool:
-	if rourke_call_captures_room_input():
-		return true
-	if app.travel_transition_active or app.travel_presentation_active:
-		app._show_message("Travel is already in progress.")
-		refresh_modal_contract_owner()
-		return true
-	if app._event_choice_popup_is_visible():
-		app._show_message("Choose a response before doing anything else.")
-		refresh_modal_contract_owner()
-		return true
-	return false
+	return app.event_choice_popup_overlay != null and not app._eligible_event_option(RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID).is_empty()
 
 
 func closing_time_state_matches_current_environment() -> bool:
@@ -298,22 +193,6 @@ func closing_time_disabled_reason() -> String:
 	if message.is_empty():
 		message = "%s is closed. Open the map." % str(app.run_state.current_environment.get("display_name", "This venue"))
 	return message
-
-
-func refresh_modal_contract_owner() -> void:
-	if app.run_state != null and app.current_screen != FoundationMain.SCREEN_START:
-		app._refresh_world_header()
-		app.room_catalog.render_foundation_snapshots()
-	if world_map_overlay_is_visible():
-		app.city_travel.refresh_world_map_overlay()
-	if app._run_inventory_popup_is_visible():
-		app.inventory_ui.render_run_inventory_popup_contents()
-	if meta_item_interaction_is_visible():
-		app.meta_items.refresh_meta_item_interaction()
-	if run_journal_popup_is_visible():
-		app.inventory_ui.render_run_journal_contents()
-	if app._run_menu_is_visible():
-		app.status_hud.refresh_run_menu()
 
 
 func event_choice_popup_allows_event_resolution(event_id: String) -> bool:

@@ -23,21 +23,14 @@ func sync_coach_panel_for_talk_dock() -> void:
 	if app.coach_overlay == null:
 		return
 	var active: bool = app.talk_dock != null and app.talk_dock.conversation_active
-	var tutorial: bool = active and talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry)
+	var tutorial: bool = active and app.input_policy.talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry)
 	var suppressed: bool = (active and not tutorial) \
-		or app.talk_queue.tutorial_talk_suspended_by_modal() \
+		or app.input_policy.tutorial_talk_suspended_by_modal() \
 		or app.input_policy.run_journal_popup_is_visible() \
 		or app.input_policy.blocking_decision_popup_is_visible()
 	app.coach_overlay.set_panel_suppressed(suppressed)
 	if tutorial and not suppressed and app.talk_dock.visible:
 		app.talk_dock.move_to_front()
-
-
-func talk_entry_is_pal_tutorial_dialogue(entry: Dictionary) -> bool:
-	if str(entry.get("dialogue_id", "")).strip_edges() == "tutorial_pal_guidance":
-		return true
-	var speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
-	return str(speaker.get("character_id", "")).strip_edges() == "pal_tutorial_guide"
 
 
 func apply_talk_dock_environment_reserve() -> void:
@@ -426,6 +419,12 @@ func _item_purchase_result_owns_room_focus() -> bool:
 			and not app.pending_post_purchase_affinity_result.is_empty()
 
 
+func notify_player_action(action_id: String) -> void:
+	record_tutorial_action_if_authored(action_id)
+	if app.coach_overlay != null and app.coach_overlay.notify_action(action_id):
+		consume_recorded_tutorial_action(action_id)
+
+
 func record_tutorial_action_if_authored(action_id: String) -> void:
 	if app.run_state == null or app.library == null or not app.run_state.is_tutorial_run():
 		return
@@ -540,7 +539,7 @@ func sync_coach_focus_visibility() -> void:
 	if app.coach_overlay == null:
 		return
 	var enabled := true
-	if app.travel_presentation_active or app.talk_queue.tutorial_talk_suspended_by_modal() \
+	if app.travel_presentation_active or app.input_policy.tutorial_talk_suspended_by_modal() \
 			or app.input_policy.run_journal_popup_is_visible() or app._event_choice_popup_is_visible():
 		enabled = false
 	elif app.input_policy.world_map_overlay_is_visible():

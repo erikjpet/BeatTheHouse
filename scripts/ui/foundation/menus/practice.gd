@@ -185,7 +185,7 @@ func return_to_crt_selector() -> void:
 		return
 	app.surface_clock.reset_game_surface_runtime_state()
 	if app.run_ui_built:
-		app.input_policy.clear_input_guard_modal_state()
+		app.scene_overlays.clear_input_guard_modal_state()
 	app.surface_clock.clear_active_game_binding()
 	app.current_game = null
 	app.run_state = null
@@ -229,7 +229,7 @@ func close_game_test_menu() -> void:
 	app.game_audio.release_crt_menu_music()
 	app.surface_clock.reset_game_surface_runtime_state()
 	if app.run_ui_built:
-		app.input_policy.clear_input_guard_modal_state()
+		app.scene_overlays.clear_input_guard_modal_state()
 	crt_practice_overlay.visible = false
 	app.game_test_menu.visible = false
 	app.crt_practice_origin = {}

@@ -96,7 +96,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 	app.pending_post_purchase_affinity_result = {}
 	if app.item_found_popup != null:
 		app.item_found_popup.clear_all()
-	app.input_policy.clear_input_guard_modal_state()
+	app.scene_overlays.clear_input_guard_modal_state()
 	app._clear_room_selections()
 	app.room_catalog.clear_interaction_focus(false, not staged)
 	var loaded_from_backup := str(load_result.get("outcome", "")) == SaveService.LOAD_OUTCOME_BACKUP

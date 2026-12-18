@@ -80,7 +80,7 @@ func activate_scenario_action(owner_namespace: String, stable_object_id: String,
 func activate_scenario_sequence_action(object_data: Dictionary, action: Dictionary) -> bool:
 	if app.run_state == null:
 		return false
-	if app.input_policy.guard_player_input_route():
+	if app.scene_overlays.guard_player_input_route():
 		return false
 	if app.scenario_sequence_action_pending:
 		return false

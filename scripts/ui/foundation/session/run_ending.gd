@@ -327,7 +327,7 @@ func _clear_terminal_interaction_state() -> void:
 	app.item_found_talk_dock_suspended = false
 	app.surface_clock.release_game_surface(_rourke_owns_surface())
 	app.game_surface_ui_state = {}
-	app.input_policy.clear_input_guard_modal_state()
+	app.scene_overlays.clear_input_guard_modal_state()
 	app._clear_room_selections()
 	app.hover_target_id = ""
 	app.focus_target_id = ""

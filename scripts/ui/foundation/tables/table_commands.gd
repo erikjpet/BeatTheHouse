@@ -83,7 +83,7 @@ func select_game_action(action_id: String, action_kind: String, input_route_guar
 		return
 	if _input_waits_for_refresh():
 		return
-	if not input_route_guarded and app.input_policy.guard_player_input_route(false, "game_action:%s" % action_id):
+	if not input_route_guarded and app.scene_overlays.guard_player_input_route(false, "game_action:%s" % action_id):
 		return
 	var action := app._available_game_action(action_id, action_kind)
 	if action.is_empty():
@@ -100,7 +100,7 @@ func select_game_action(action_id: String, action_kind: String, input_route_guar
 
 func on_game_surface_action(action: String, index: int, confirm_requested: bool = false) -> void:
 	if app.current_game != null and app.current_game.get_id() == "scratch_tickets" and action in ["open_inventory_scratch", "scratch_wait"]:
-		if app.input_policy.guard_blocking_decision_or_transition():
+		if app.scene_overlays.guard_blocking_decision_or_transition():
 			return
 		if action == "open_inventory_scratch":
 			app.ticket_desk.open_inventory(false)
@@ -120,7 +120,7 @@ func on_game_surface_action(action: String, index: int, confirm_requested: bool 
 			var action_id := "cash_cabinet_winners" if game_id == "scratch_tickets" else str(cashier.action_id)
 			app.transactions.use_game_environment_hook(game_id, cashier.hook_id, action_id, true)
 		return
-	if app.input_policy.guard_player_input_route(false, action):
+	if app.scene_overlays.guard_player_input_route(false, action):
 		return
 	if action == "surface_back":
 		back_to_environment()
@@ -187,7 +187,7 @@ func on_game_surface_pointer_action(action: String, index: int, phase: String, b
 	var notify_coach := phase != "move"
 	if _input_waits_for_refresh():
 		return
-	if app.current_game == null or app.input_policy.guard_player_input_route(false, action, notify_coach):
+	if app.current_game == null or app.scene_overlays.guard_player_input_route(false, action, notify_coach):
 		return
 	var lightweight_state := app.current_game.surface_pointer_uses_lightweight_ui_state(action)
 	var ui_state := app.game_surface_ui_state.duplicate(false) if lightweight_state else app._current_game_surface_ui_state()
@@ -265,7 +265,7 @@ func apply_surface_command(command: Dictionary, index: int = -1, confirm_request
 		return false
 	if _input_waits_for_refresh():
 		return true
-	if not app.game_surface_auto_resolving and not input_route_guarded and app.input_policy.guard_player_input_route(false, "ui:any", notify_coach):
+	if not app.game_surface_auto_resolving and not input_route_guarded and app.scene_overlays.guard_player_input_route(false, "ui:any", notify_coach):
 		return true
 	if not app._rourke_resolution_dispatch_active and _rourke_resolution_uses_frames(command):
 		_begin_rourke_resolution(command, index, confirm_requested, notify_coach)
@@ -535,7 +535,7 @@ func back_to_environment() -> void:
 		app._show_message("Rourke keeps the Back Room door shut until the duel ends.")
 		app._refresh()
 		return
-	if app.input_policy.guard_blocking_decision_or_transition():
+	if app.scene_overlays.guard_blocking_decision_or_transition():
 		return
 	app.cabinet_entry.request_exit()
 
@@ -585,13 +585,13 @@ func resolve_selected_game_action() -> void:
 	if app.selected_action_id.is_empty():
 		app._show_message("Select a game action first.")
 		return
-	if app.input_policy.guard_player_input_route(false, "game_action:%s" % app.selected_action_id):
+	if app.scene_overlays.guard_player_input_route(false, "game_action:%s" % app.selected_action_id):
 		return
 	resolve_game_action(app.selected_action_id, false, false, false, {}, true)
 
 
 func set_selected_stake(stake: int, input_route_guarded: bool = false) -> bool:
-	if not input_route_guarded and app.input_policy.guard_player_input_route():
+	if not input_route_guarded and app.scene_overlays.guard_player_input_route():
 		return false
 	var range := app._stake_range()
 	if not bool(range.get("has_valid", false)):
@@ -613,7 +613,7 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 	var authority: Script = app.ActionAuthorityScript if app._current_game_uses_action_authority() else null
 	if _input_waits_for_refresh():
 		return
-	if not wager_confirmed and not input_route_guarded and app.input_policy.guard_player_input_route():
+	if not wager_confirmed and not input_route_guarded and app.scene_overlays.guard_player_input_route():
 		return
 	if authority != null and _delivery_handled(authority, action_id, authority_delivery, authority_prepared):
 		return
