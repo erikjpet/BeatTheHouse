@@ -205,31 +205,31 @@ static func build_start_screen(host: Variant) -> void:
 
 static func _build_room_actions(host: Variant) -> void:
 	var room = host.main_menu_background
-	host.new_run_button = room.add_action("play", "Play", "Begin a new run",
+	host.new_run_button = room.add_action("play", "Play", "Begin a new run", "Start Run",
 		host._portrait_menu_callback(Callable(host, "_queue_player_start").bind(Callable(host, "start_or_continue_primary").bind(true))))
 	host.continue_button = host.new_run_button
-	host.daily_run_button = room.add_action("daily", "Daily Challenge", "Today's hidden-seed run",
+	host.daily_run_button = room.add_action("daily", "Daily Challenge", "Today's hidden-seed run", "Start Challenge",
 		host._portrait_menu_callback(Callable(host, "_queue_player_start").bind(Callable(host, "start_daily_challenge_run").bind(true))))
-	host.run_config_button = room.add_action("setup", "Run Setup", "Seed, rules & content",
+	host.run_config_button = room.add_action("setup", "Run Setup", "Choose the seed, rules and content.", "Open Setup",
 		host._portrait_menu_callback(Callable(host, "toggle_run_configuration")))
-	host.replay_tutorial_button = room.add_action("lessons", "Replay Lessons", "Revisit First Night",
+	host.replay_tutorial_button = room.add_action("lessons", "Replay Lessons", "Revisit First Night", "Replay Lessons",
 		host._portrait_menu_callback(Callable(host, "_queue_player_start").bind(Callable(host, "request_tutorial_replay").bind(true))))
-	room.add_action("pool", "Play Pool", "Shoot a solo practice rack",
+	room.add_action("pool", "Pool Table", "Shoot a solo practice rack.", "Play Pool",
 		host._portrait_menu_callback(Callable(room, "open_pool_practice")))
-	host.collections_button = room.add_action("home", "Travel Home", "Visit your home",
+	host.collections_button = room.add_action("home", "Travel Home", "Visit your home", "Travel Home",
 		host._portrait_menu_callback(Callable(host, "open_collection_browser")))
-	host.inventory_button = room.add_action("inventory", "Inventory", "Browse your items",
+	host.inventory_button = room.add_action("inventory", "Inventory", "Browse your items", "Open Inventory",
 		host._portrait_menu_callback(Callable(host, "open_inventory_page")))
-	host.career_button = room.add_action("career", "Career", "View your run records",
+	host.career_button = room.add_action("career", "Career", "View your run records", "View Records",
 		host._portrait_menu_callback(Callable(host, "open_career_stats_screen")))
-	host.settings_button = room.add_action("settings", "Settings", "Audio, video & controls",
+	host.settings_button = room.add_action("settings", "Settings", "Adjust audio, video and controls.", "Open Settings",
 		host._portrait_menu_callback(Callable(host, "open_settings_menu")))
-	host.exit_game_button = room.add_action("exit", "Exit Game", "Close the game",
+	host.exit_game_button = room.add_action("exit", "Exit Game", "Close the game", "Exit Game",
 		host._portrait_menu_callback(Callable(host, "exit_game")))
 	if host.show_game_library_launcher:
-		host.environment_library_button = room.add_action("environments", "Environments", "Open the test room library",
+		host.environment_library_button = room.add_action("environments", "Environments", "Browse the test rooms.", "Open Environments",
 			host._portrait_menu_callback(Callable(host, "open_environment_test_menu")))
-		host.game_library_button = room.add_action("games", "Games", "Open the practice game library",
+		host.game_library_button = room.add_action("games", "Games", "Browse the practice game library.", "Open Games",
 			host._portrait_menu_callback(Callable(host, "open_game_test_menu")))
 
 

@@ -8,6 +8,7 @@
 - [x] Reduce Web Crystal Ball advice work on repeated room updates. Reuse the room geometry, read the rendered game state, and build hidden travel data only when the decision needs it.
 - [x] Bring cold and concurrent-QA Web Crystal Ball advice under 2 ms. The release Web export measured 0.8–1.5 ms across fresh ordinary and First Night starts, portrait reveal, and map opening while the headless suite ran. Simulated 2× browser CPU throttling still exceeds 2 ms.
 
+- [x] Use the in-game object info card and action button for Dive Bar menu fixtures.
 - [x] Fit the whole Dive Bar on the main menu and keep fixture focus in place.
 - [x] Bring the in-game Bar's mouse interactions and fixture focus to the main menu.
 - [x] Stage the main menu in Luke's live Dive Bar. Put the existing destinations on fixtures in the room.

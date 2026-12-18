@@ -159,13 +159,8 @@ const OBJECT_INFO_MAX_CHARS := 52
 const OBJECT_INFO_ITEM_MAX_CHARS := 44
 const OBJECT_INFO_DESCRIPTION_MAX_CHARS := 52
 const OBJECT_INFO_GAP := 8.0
-const OBJECT_INFO_PADDING_X := 6.0
-const OBJECT_INFO_TYPE_GAP := 8.0
-const OBJECT_INFO_HEADER_Y := 13.0
-const OBJECT_INFO_HEADER_RULE_Y := 18.0
+const OBJECT_INFO_PADDING_X := RoomObjectGuide.INFO_PADDING
 const OBJECT_INFO_BODY_Y := 31.0
-const OBJECT_INFO_STATUS_ICON_SIZE := 12.0
-const OBJECT_INFO_STATUS_ICON_GAP := 5.0
 const OBJECT_INFO_BADGE_RAISE := 5.0
 const OBJECT_INFO_ACTION_HEIGHT := 16.0
 const OBJECT_INFO_ACTION_GAP := 5.0
@@ -6433,21 +6428,10 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 		draw_set_transform_matrix(board_transform * reveal)
 	var title := str(info.get("title", "")).strip_edges()
 	var lines: Array = info.get("lines", [])
-	var accent := RoomObjectGuide.tint(_object_info_is_actionable(object_data), true, VisualStyleScript.high_contrast_enabled)
-	RoomObjectGuide.draw_plate(self, card, accent, 1.0, opacity)
-	draw_line(card.position + Vector2(0, OBJECT_INFO_HEADER_RULE_Y), Vector2(card.end.x, card.position.y + OBJECT_INFO_HEADER_RULE_Y), Color(accent.r, accent.g, accent.b, 0.34 * opacity), 1)
 	var font := get_theme_default_font()
 	var type_text := _player_facing_object_type(interaction_type)
-	var title_text := title if not title.is_empty() else type_text
-	var type_width := _object_info_type_width(type_text, font)
-	var status_icon_rect := Rect2(
-		Vector2(card.end.x - OBJECT_INFO_PADDING_X - type_width - OBJECT_INFO_TYPE_GAP - OBJECT_INFO_STATUS_ICON_SIZE, card.position.y + 3.0),
-		Vector2(OBJECT_INFO_STATUS_ICON_SIZE, OBJECT_INFO_STATUS_ICON_SIZE)
-	)
-	var title_width := maxf(20.0, status_icon_rect.position.x - card.position.x - OBJECT_INFO_PADDING_X - OBJECT_INFO_STATUS_ICON_GAP)
-	draw_string(font, card.position + Vector2(OBJECT_INFO_PADDING_X, OBJECT_INFO_HEADER_Y), _fit_draw_text(title_text, font, 11, title_width), HORIZONTAL_ALIGNMENT_LEFT, title_width, 11, Color(Color.WHITE, opacity))
-	_draw_object_interaction_status_icon(status_icon_rect, _object_info_is_actionable(object_data), opacity)
-	draw_string(font, card.position + Vector2(card.size.x - OBJECT_INFO_PADDING_X - type_width, OBJECT_INFO_HEADER_Y), _fit_draw_text(type_text, font, 8, type_width), HORIZONTAL_ALIGNMENT_RIGHT, type_width, 8, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.82 * opacity))
+	var accent := RoomObjectGuide.draw_info_header(self, card, title, type_text,
+		_object_info_type_width(type_text, font), _object_info_is_actionable(object_data), opacity, _fit_draw_text)
 	var y := card.position.y + OBJECT_INFO_BODY_Y
 	if lines.is_empty():
 		lines = [_fallback_object_description(object_data)]
@@ -6479,17 +6463,9 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 			var detail_rect: Rect2 = entry.get("detail_rect", Rect2())
 			var hovered := current and button_rect.has_point(mouse_board_position)
 			var selected := bool(entry.get("selected", false))
-			var button_alpha := 0.22
-			if selected:
-				button_alpha = 0.30
-			if hovered:
-				button_alpha = 0.40
-			draw_rect(button_rect, Color(accent.r, accent.g, accent.b, button_alpha * opacity))
-			var border := C_WHITE if hovered else accent
-			draw_rect(button_rect, Color(border, border.a * opacity), false, 1)
-			var label_font_size := 11 if bool(entry.get("inline", false)) else 9
-			var label_baseline := 13.0 if bool(entry.get("inline", false)) else 12.0
-			draw_string(font, button_rect.position + Vector2(0.0, label_baseline), _fit_draw_text(str(entry.get("label", "")), font, label_font_size, button_rect.size.x - 8.0), HORIZONTAL_ALIGNMENT_CENTER, button_rect.size.x, label_font_size, Color(C_WHITE, C_WHITE.a * opacity))
+			var is_inline := bool(entry.get("inline", false))
+			var label := _fit_draw_text(str(entry.get("label", "")), font, 11 if is_inline else 9, button_rect.size.x - 8.0)
+			RoomObjectGuide.draw_info_action(self, button_rect, label, accent, hovered, selected, is_inline, opacity)
 			var detail := str(entry.get("detail", "")).strip_edges()
 			if not detail.is_empty() and detail_rect.size.x > 0.0 and detail_rect.size.y > 0.0:
 				draw_multiline_string(font, detail_rect.position + Vector2(0.0, 9.0), detail, HORIZONTAL_ALIGNMENT_CENTER, detail_rect.size.x, 8, OBJECT_INFO_INLINE_ACTION_DETAIL_MAX_LINES, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.86 * opacity), TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
@@ -6497,10 +6473,6 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 		_scale_canvas()
 	if current:
 		_draw_selected_info_badge_hover_text(font, opacity)
-
-
-func _draw_object_interaction_status_icon(rect: Rect2, actionable: bool, opacity: float) -> void:
-	RoomObjectGuide.draw(self, rect, actionable, true, VisualStyleScript.high_contrast_enabled, opacity)
 
 
 func _draw_selected_info_badge_hover_text(font: Font, opacity: float) -> void:
@@ -8442,9 +8414,9 @@ func _object_info_header_width(title: String, type_text: String, font: Font) -> 
 	return _draw_text_width(title, font, 11) \
 		+ _object_info_type_width(type_text, font) \
 		+ OBJECT_INFO_PADDING_X * 2.0 \
-		+ OBJECT_INFO_TYPE_GAP \
-		+ OBJECT_INFO_STATUS_ICON_SIZE \
-		+ OBJECT_INFO_STATUS_ICON_GAP
+		+ RoomObjectGuide.INFO_TYPE_GAP \
+		+ RoomObjectGuide.INFO_STATUS_SIZE \
+		+ RoomObjectGuide.INFO_STATUS_GAP
 
 
 func _object_info_type_width(type_text: String, font: Font) -> float:

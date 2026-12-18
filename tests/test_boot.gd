@@ -25,10 +25,12 @@ func _run() -> void:
 	app.profile_inventory.tutorial_completed = true
 	app.seed_input.text = "CORE-BOOT"
 	_click_fixture(app.new_run_button)
+	var start_inspected: bool = app.main_menu_background._object_card.is_visible_in_tree() and not app._pending_player_start.is_valid()
+	_click_fixture(app.main_menu_background._object_card.action_button)
 	var queued: bool = app.run_state == null and app._pending_player_start.is_valid()
 	await _wait_for_room(app)
 	var run: RunState = app.run_state
-	var passed: bool = queued and run != null and not run.is_terminal() and run.seed_text == "CORE-BOOT" \
+	var passed: bool = start_inspected and queued and run != null and not run.is_terminal() and run.seed_text == "CORE-BOOT" \
 		and not run.current_world_node_id().is_empty() and run.room_presentation_revision() != 0 \
 		and app.environment_canvas != null and app.environment_canvas.is_visible_in_tree()
 	if not passed:
@@ -39,6 +41,7 @@ func _run() -> void:
 		var rng_state := run.rng_state
 		if app.return_to_main_menu():
 			_click_fixture(app.new_run_button)
+			_click_fixture(app.main_menu_background._object_card.action_button)
 			await _wait_for_room(app)
 			var resumed: RunState = app.run_state
 			passed = resumed != null and resumed != run and resumed.seed_text == run.seed_text \
@@ -96,14 +99,20 @@ func _check_live_bar_menu(app: Node) -> bool:
 			return false
 	_click_fixture(app.run_config_button)
 	if app.run_config_panel.is_visible_in_tree() or menu_room._focused_fixture != "setup" \
+			or not menu_room._object_card.is_visible_in_tree() \
+			or menu_room._object_card.accessibility_description.is_empty() \
 			or menu_room.stage.get_global_transform() != room_frame:
-		push_error("The first fixture click should focus it in place.")
+		push_error("The fixture did not show its description and action in place.")
 		return false
 	if not app._route_topmost_modal_cancel() or not menu_room._focused_fixture.is_empty():
 		push_error("Cancel should clear the focused title room fixture.")
 		return false
 	_click_fixture(app.run_config_button)
 	_click_fixture(app.run_config_button)
+	if app.run_config_panel.is_visible_in_tree():
+		push_error("Clicking the fixture again opened setup without its action button.")
+		return false
+	_click_fixture(menu_room._object_card.action_button)
 	var opening_clock: float = menu_room.room.clock
 	for frame in range(12):
 		await process_frame
@@ -133,7 +142,7 @@ func _check_lobby_pool(app: Node, menu_room: Control) -> bool:
 	if menu_room.pool_practice_open() or menu_room._focused_fixture != "pool":
 		push_error("The initial pool table click should focus the felt in place.")
 		return false
-	_click_fixture(pool_table)
+	_click_fixture(menu_room._object_card.action_button)
 	await create_timer(0.14).timeout
 	var view = menu_room._pool_view
 	if view == null or not view.is_visible_in_tree() or app.run_state != null:
