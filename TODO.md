@@ -2,6 +2,8 @@
 
 ## Now
 
+- [ ] Fix the extra siren hit entering Watched and the weak first beat entering Showdown on Web and Windows. At the bar line, stop new notes from the outgoing layer, let existing notes decay and start incoming notes on the song clock. Keep the c06 fades on the room parts and effects. Check both transitions against the prototype by ear.
+
 - [x] Restore the upper treble of the c06 song and percussion on Web within the music memory budget.
 - [x] Keep the Windows showdown bass in phase across repeated entrances and prevent the old effects from boosting the preceding fill. Compare both mixes with c06 on Art TEST.
 
