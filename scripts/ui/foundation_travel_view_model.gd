@@ -201,7 +201,7 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 		var route_locked = bool(status.get("locked", false))
 		var closing_walk_choice: Dictionary = {}
 		if is_target and not is_current and not route_hidden and not route_locked and node_id == closing_walk_target_id:
-			var choice: Dictionary = host._travel_choice(node_id, target_ids)
+			var choice: Dictionary = travel_choice(host, node_id, target_ids)
 			if bool(choice.get("force_walk_fallback", false)):
 				closing_walk_choice = choice
 				route = JsonCoerceScript._copy_dict(choice.get("route", {}))
@@ -256,7 +256,7 @@ static func enriched_world_map_snapshot(host: Variant, snapshot: Dictionary) -> 
 				visible_node_ids.append(node_id)
 				continue
 			var route_choice: Dictionary = closing_walk_choice if not closing_walk_choice.is_empty() else {"route": route, "distance": str(status.get("distance", route.get("distance", "near")))}
-			node["city_method"] = host.city_travel.world_map_travel_method_kind(route_choice)
+			node["city_method"] = choice_method_kind(route_choice)
 			node["travel_method"] = host.WorldMapScript.travel_method_label(node["city_method"])
 			node["distance"] = str(status.get("distance", route.get("distance", "")))
 			node["distance_blocks"] = int(route.get("distance_blocks", 0))
@@ -410,7 +410,7 @@ static func travel_choice_view_list(host: Variant) -> Array:
 	var ids = host._travel_target_ids()
 	var choices: Array = []
 	for target_id in ids:
-		var choice = host._travel_choice(target_id, ids)
+		var choice = travel_choice(host, target_id, ids)
 		if choice.is_empty():
 			continue
 		choice["selected"] = target_id == host.selected_travel_target_id
@@ -439,7 +439,38 @@ static func _refresh_travel_choice_countdowns(host: Variant) -> void:
 	host._travel_choice_projection_clock = host.run_state.game_clock_minutes
 
 
+static func choice_method_kind(choice: Dictionary) -> String:
+	if bool(choice.get("force_walk_fallback", false)):
+		return WorldMap.TRAVEL_METHOD_WALK
+	var authored_kind: Variant = choice.get("travel_method_kind")
+	if typeof(authored_kind) == TYPE_STRING and not (authored_kind as String).is_empty():
+		return authored_kind as String
+	var route_value: Variant = choice.get("route")
+	var route: Dictionary = route_value if typeof(route_value) == TYPE_DICTIONARY else {}
+	if not route.is_empty():
+		return WorldMap.travel_method_kind(route, str(choice.get("distance", route.get("distance", "near"))))
+	return WorldMap.travel_method_kind(choice, str(choice.get("distance", "near")))
+
+
 static func travel_choice(host: Variant, target_id: String, known_target_ids: Array = []) -> Dictionary:
+	var choice: Dictionary = _build_travel_choice(host, target_id, known_target_ids)
+	if choice.is_empty():
+		return choice
+	var method_kind := choice_method_kind(choice)
+	var route_value: Variant = choice.get("route")
+	var route: Dictionary = route_value if typeof(route_value) == TYPE_DICTIONARY else {}
+	var method_label := WorldMap.travel_method_label(method_kind)
+	route["travel_method_kind"] = method_kind
+	route["travel_method"] = method_label
+	if str(route.get("method", "")).strip_edges().is_empty() or bool(choice.get("force_walk_fallback", false)):
+		route["method"] = method_label
+	choice["route"] = route
+	choice["travel_method_kind"] = method_kind
+	choice["travel_method"] = method_label
+	return choice
+
+
+static func _build_travel_choice(host: Variant, target_id: String, known_target_ids: Array) -> Dictionary:
 	if host._is_meta_session():
 		return host._meta_travel_choice(target_id)
 	var target_ids = known_target_ids if not known_target_ids.is_empty() else host._travel_target_ids()

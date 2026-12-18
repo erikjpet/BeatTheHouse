@@ -317,7 +317,7 @@ func inspect_casino_fixture(object_data: Dictionary) -> bool:
 	if fixture_id == "cage":
 		var caller_rollback := app.ui_recovery.capture()
 		if app.run_state != null and str(app.run_state.current_environment.get("archetype_id", "")) == RunState.GRAND_CASINO_ARCHETYPE_ID:
-			var cage_choice := app.city_travel.route_choice(RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)
+			var cage_choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)
 			if not cage_choice.is_empty() and app.city_travel.select_travel_option(RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID):
 				var cage_travel := app.travel_arrival.travel_to_with_lifecycle_snapshot(
 					str(cage_choice.get("id", RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)),

@@ -85,6 +85,33 @@ func sync_room_paint_cover() -> void:
 	app.environment_canvas.set_room_paint_cover(_travel_run_screen_covered, city_map_open)
 
 
+func queue_departure_art(quote: Dictionary) -> void:
+	if quote.is_empty():
+		return
+	build_travel_cinematic_overlay()
+	app.travel_cinematic_overlay.queue_departure_art(quote)
+
+
+func departure_art_ready(quote: Dictionary) -> bool:
+	return quote.is_empty() or not is_instance_valid(app.travel_cinematic_overlay) or app.travel_cinematic_overlay.poll_departure_art()
+
+
+func begin_quoted_map_departure(quote: Dictionary) -> void:
+	if quote.is_empty():
+		return
+	build_travel_cinematic_overlay()
+	var contrast := app.user_settings != null and app.user_settings.high_contrast
+	var text_scale := app.user_settings.text_scale() * app.user_settings.ui_scale if app.user_settings != null else 1.0
+	var appearance := FoundationMain.CharacterAppearanceSnapshotScript.from_run(app.run_state, app.library)
+	app.travel_cinematic_overlay.city_map = app.world_map_nodes_layer
+	app.travel_cinematic_overlay.present_departure(quote, contrast, text_scale, appearance)
+
+
+func cancel_quoted_map_departure() -> void:
+	if is_instance_valid(app.travel_cinematic_overlay) and app.travel_cinematic_overlay.departure_pending():
+		app.travel_cinematic_overlay.cancel()
+
+
 func begin_travel_presentation(receipt: Dictionary, receipt_only: bool = false) -> bool:
 	if app.run_state == null or app.run_state.is_terminal() or not bool(receipt.get("receipt_pending", false)):
 		return false

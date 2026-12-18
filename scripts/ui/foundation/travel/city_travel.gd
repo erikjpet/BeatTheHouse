@@ -13,7 +13,7 @@ func _init(scene: FoundationMain) -> void:
 func select_travel_option(target_id: String) -> bool:
 	if app.input_policy.guard_player_input_route():
 		return false
-	var choice := route_choice(target_id)
+	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, target_id)
 	if choice.is_empty():
 		app._show_message("No open route leads there from this room.")
 		return false
@@ -54,7 +54,7 @@ func _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result: 
 	if app.selected_travel_target_id.is_empty():
 		app._show_message("Select a travel destination first.")
 		return {"ok": false}
-	var choice := route_choice(app.selected_travel_target_id)
+	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, app.selected_travel_target_id)
 	if app.travel_transition_active or app.travel_presentation_active:
 		app._show_message("Travel is already in progress.")
 		return {"ok": false}
@@ -232,7 +232,7 @@ func select_world_map_node(node_id: String) -> bool:
 		app._show_message("That stop is not on your map yet.")
 		refresh_world_map_overlay()
 		return false
-	var choice := route_choice(clean_id)
+	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, clean_id)
 	var current_node_id := app.run_state.current_world_node_id() if app.run_state != null else ""
 	var visible_node_ids := _world_map_node_ids(world_map_snapshot())
 	if not choice.is_empty() and not visible_node_ids.has(clean_id):
@@ -248,26 +248,22 @@ func select_world_map_node(node_id: String) -> bool:
 		else:
 			refresh_world_map_overlay(choice)
 	if bool(result.get("ok", false)) and bool(choice.get("enabled", false)) and not OS.has_feature("web"):
-		var departure := _map_departure_quote(clean_id, choice)
-		if not departure.is_empty():
-			app.travel_transition.build_travel_cinematic_overlay()
-			app.travel_cinematic_overlay.queue_departure_art(departure)
+		app.travel_transition.queue_departure_art(_map_departure_quote(clean_id, choice))
 	return bool(result.get("ok", false))
 
 
 func queue_player_map_travel() -> void:
 	if not app._pending_player_map_travel.is_empty() or app.input_policy.guard_blocking_decision_or_transition():
 		return
-	var choice := route_choice(app.selected_world_map_node_id)
+	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, app.selected_world_map_node_id)
 	if app._is_meta_session() or not bool(choice.get("enabled", false)):
 		app.confirm_world_map_travel()
 		return
 	var departure := _map_departure_quote(app.selected_world_map_node_id, choice)
 	app._pending_player_map_travel = {"run": app.run_state, "target_id": app.selected_world_map_node_id,
 		"frame": Engine.get_process_frames(), "departure": departure}
-	if OS.has_feature("web") and not departure.is_empty():
-		app.travel_transition.build_travel_cinematic_overlay()
-		app.travel_cinematic_overlay.queue_departure_art(departure)
+	if OS.has_feature("web"):
+		app.travel_transition.queue_departure_art(departure)
 	if not app.travel_transition.should_use_atomic_web_travel_transition():
 		app.game_module_script_prewarm_requests.clear()
 	app.world_map_confirm_button.text = "Preparing..."
@@ -282,12 +278,11 @@ func advance_player_map_travel() -> void:
 		return
 	if not bool(app._pending_player_map_travel.get("departure_started", false)):
 		var departure: Dictionary = app._pending_player_map_travel["departure"]
-		if not departure.is_empty() and is_instance_valid(app.travel_cinematic_overlay) \
-				and not app.travel_cinematic_overlay.poll_departure_art():
+		if not app.travel_transition.departure_art_ready(departure):
 			return
 		app._pending_player_map_travel["departure_started"] = true
 		if app._pending_player_map_travel["run"] == app.run_state:
-			_begin_quoted_map_departure(departure)
+			app.travel_transition.begin_quoted_map_departure(departure)
 		return
 	if app.script_prewarm_thread != null or not app.game_module_script_prewarm_requests.is_empty():
 		return
@@ -295,7 +290,7 @@ func advance_player_map_travel() -> void:
 	app._pending_player_map_travel = {}
 	app.world_map_confirm_button.text = "Travel"
 	if pending["run"] != app.run_state or str(pending["target_id"]) != app.selected_world_map_node_id:
-		cancel_quoted_map_departure()
+		app.travel_transition.cancel_quoted_map_departure()
 		refresh_world_map_overlay()
 		return
 	app.world_map_confirm_button.disabled = false
@@ -303,7 +298,7 @@ func advance_player_map_travel() -> void:
 	if bool(result.get("preparing", false)):
 		app._pending_player_map_travel = pending
 	elif not bool(result.get("ok", false)):
-		cancel_quoted_map_departure()
+		app.travel_transition.cancel_quoted_map_departure()
 
 
 func _map_departure_quote(target_id: String, choice: Dictionary) -> Dictionary:
@@ -329,22 +324,6 @@ func _map_departure_quote(target_id: String, choice: Dictionary) -> Dictionary:
 	}
 
 
-func _begin_quoted_map_departure(quote: Dictionary) -> void:
-	if quote.is_empty():
-		return
-	app.travel_transition.build_travel_cinematic_overlay()
-	var contrast := app.user_settings != null and app.user_settings.high_contrast
-	var text_scale := app.user_settings.text_scale() * app.user_settings.ui_scale if app.user_settings != null else 1.0
-	var appearance := FoundationMain.CharacterAppearanceSnapshotScript.from_run(app.run_state, app.library)
-	app.travel_cinematic_overlay.city_map = app.world_map_nodes_layer
-	app.travel_cinematic_overlay.present_departure(quote, contrast, text_scale, appearance)
-
-
-func cancel_quoted_map_departure() -> void:
-	if is_instance_valid(app.travel_cinematic_overlay) and app.travel_cinematic_overlay.departure_pending():
-		app.travel_cinematic_overlay.cancel()
-
-
 func confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 	var caller_rollback := app.ui_recovery.capture()
 	if app.input_policy.guard_blocking_decision_or_transition():
@@ -363,7 +342,7 @@ func confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 			app.ui_recovery.restore(caller_rollback)
 		return meta_result
 	var coach_travel_action := "travel:%s" % confirmed_target_id
-	var choice := route_choice(confirmed_target_id)
+	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, confirmed_target_id)
 	var result: Dictionary = app.world_map_overlay_controller.confirm_run_selection(choice)
 	app.scene_overlays.sync_world_map_overlay_controller_to_host()
 	if str(result.get("action", "")) != "travel":
@@ -389,18 +368,8 @@ func confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 	travel_choice["presentation_from_travel_menu"] = true
 	var travel_result := app.travel_arrival.travel_to_with_lifecycle_snapshot(str(result.get("target_id", "")), str(result.get("label", result.get("target_id", ""))), travel_choice, true, caller_rollback, prepare_for_player)
 	if not bool(travel_result.get("preparing", false)):
-		settle_world_map_travel_confirmation(travel_result, caller_rollback)
+		app.travel_arrival.settle_world_map_travel_confirmation(travel_result, caller_rollback)
 	return travel_result
-
-
-func settle_world_map_travel_confirmation(travel_result: Dictionary, caller_rollback: Dictionary) -> void:
-	if bool(travel_result.get("ok", false)):
-		app.ui_recovery.commit_coach_attention(caller_rollback)
-	else:
-		var travel_errors := FoundationMain.JsonCoerceScript._copy_array(travel_result.get("errors", []))
-		var rejection := str(travel_errors[0]) if not travel_errors.is_empty() else "The trip could not be completed safely."
-		app._show_environment_action_acknowledgement(rejection)
-		app.ui_recovery.refresh_after_rollback(caller_rollback)
 
 
 func _select_meta_world_map_node(node_id: String) -> bool:
@@ -589,7 +558,7 @@ func refresh_world_map_detail(quoted_choice: Dictionary = {}) -> void:
 	var choice := quoted_choice
 	if (choice.get("id", "") != app.selected_world_map_node_id
 			or (choice.get("preview_level", "") != "full" and app._travel_full_preview_enabled_for(app.selected_world_map_node_id))):
-		choice = route_choice(app.selected_world_map_node_id)
+		choice = app.FoundationTravelViewModelScript.travel_choice(app, app.selected_world_map_node_id)
 	var node_archetype := app._environment_archetype(str(node.get("archetype_id", app.selected_world_map_node_id)))
 	var arrival_minute := app.run_state.game_minute_of_day()
 	if not choice.is_empty():
@@ -697,26 +666,10 @@ func _world_map_node_flavor(node: Dictionary) -> String:
 	return "A %s stop on the city map." % kind if not kind.is_empty() else ""
 
 
-func _world_map_travel_method(choice: Dictionary) -> String:
-	return FoundationMain.WorldMapScript.travel_method_label(world_map_travel_method_kind(choice))
-
-
-func world_map_travel_method_kind(choice: Dictionary) -> String:
-	if bool(choice.get("force_walk_fallback", false)):
-		return FoundationMain.WorldMapScript.TRAVEL_METHOD_WALK
-	var authored_kind: Variant = choice.get("travel_method_kind")
-	if typeof(authored_kind) == TYPE_STRING and not (authored_kind as String).is_empty():
-		return authored_kind as String
-	var route_value: Variant = choice.get("route")
-	var route: Dictionary = route_value if typeof(route_value) == TYPE_DICTIONARY else {}
-	if not route.is_empty():
-		return FoundationMain.WorldMapScript.travel_method_kind(route, str(choice.get("distance", route.get("distance", "near"))))
-	return FoundationMain.WorldMapScript.travel_method_kind(choice, str(choice.get("distance", "near")))
-
-
 func _world_map_travel_summary_line(choice: Dictionary) -> String:
-	var method := _world_map_travel_method(choice)
-	var cost := 0 if world_map_travel_method_kind(choice) == FoundationMain.WorldMapScript.TRAVEL_METHOD_WALK else maxi(0, int(choice.get("cost", 0)))
+	var method_kind: String = app.FoundationTravelViewModelScript.choice_method_kind(choice)
+	var method := FoundationMain.WorldMapScript.travel_method_label(method_kind)
+	var cost := 0 if method_kind == FoundationMain.WorldMapScript.TRAVEL_METHOD_WALK else maxi(0, int(choice.get("cost", 0)))
 	return "%s  ·  %d min  ·  $%d" % [method, maxi(0, int(choice.get("travel_minutes", 0))), cost]
 
 
@@ -752,24 +705,6 @@ func _set_world_map_confirm_enabled(enabled: bool) -> void:
 
 func world_map_snapshot() -> Dictionary:
 	return app.FoundationTravelViewModelScript.world_map_snapshot(app)
-
-
-func route_choice(target_id: String, known_target_ids: Array = []) -> Dictionary:
-	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, target_id, known_target_ids)
-	if choice.is_empty():
-		return choice
-	var method_kind := world_map_travel_method_kind(choice)
-	var route_value: Variant = choice.get("route")
-	var route: Dictionary = route_value if typeof(route_value) == TYPE_DICTIONARY else {}
-	var method_label := FoundationMain.WorldMapScript.travel_method_label(method_kind)
-	route["travel_method_kind"] = method_kind
-	route["travel_method"] = method_label
-	if str(route.get("method", "")).strip_edges().is_empty() or bool(choice.get("force_walk_fallback", false)):
-		route["method"] = method_label
-	choice["route"] = route
-	choice["travel_method_kind"] = method_kind
-	choice["travel_method"] = method_label
-	return choice
 
 
 func invalidate_travel_view_cache() -> void:

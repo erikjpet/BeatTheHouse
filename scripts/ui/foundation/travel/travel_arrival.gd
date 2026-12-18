@@ -59,7 +59,7 @@ func travel_to_with_lifecycle_snapshot(target_id: String, target_label: String, 
 	var result := _begin_trip(trip, prepare_for_player)
 	if not bool(result.get("ok", false)):
 		app.ui_recovery.restore(lifecycle_rollback)
-		app.city_travel.cancel_quoted_map_departure()
+		app.travel_transition.cancel_quoted_map_departure()
 	return result
 
 
@@ -100,7 +100,7 @@ func _begin_trip(trip: Trip, prepare_for_player: bool) -> Dictionary:
 	app._clear_recent_result_feedback()
 	trip.record_stage("lifecycle_snapshot_ms")
 	if trip.choice.is_empty():
-		trip.choice = app.city_travel.route_choice(trip.target_id)
+		trip.choice = app.FoundationTravelViewModelScript.travel_choice(app, trip.target_id)
 	trip.route = FoundationMain.JsonCoerceScript._copy_dict(trip.choice.get("route", {}))
 	if trip.route.is_empty():
 		trip.route = app._world_route_for_target(trip.target_id)
@@ -292,7 +292,7 @@ func finish_player_map_travel(wait: bool = false) -> void:
 func complete_player_map_travel(install_result: Dictionary, source_run: RunState, candidate: RunState, finish: Callable, lifecycle_rollback: Dictionary, offered_ride: bool, trip_generator: RunGenerator = null) -> void:
 	if source_run != app.run_state:
 		app._hide_travel_transition()
-		app.city_travel.cancel_quoted_map_departure()
+		app.travel_transition.cancel_quoted_map_departure()
 		return
 	if trip_generator != null:
 		app.generator = trip_generator
@@ -304,11 +304,21 @@ func complete_player_map_travel(install_result: Dictionary, source_run: RunState
 	var result: Dictionary = install_result if bool(install_result.get("clock_failed", false)) else finish.call(install_result)
 	if not bool(result.get("ok", false)):
 		app.ui_recovery.restore(lifecycle_rollback)
-		app.city_travel.cancel_quoted_map_departure()
+		app.travel_transition.cancel_quoted_map_departure()
 		if offered_ride:
 			app.offers.character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
 			return
-	app.city_travel.settle_world_map_travel_confirmation(result, lifecycle_rollback)
+	settle_world_map_travel_confirmation(result, lifecycle_rollback)
+
+
+func settle_world_map_travel_confirmation(travel_result: Dictionary, caller_rollback: Dictionary) -> void:
+	if bool(travel_result.get("ok", false)):
+		app.ui_recovery.commit_coach_attention(caller_rollback)
+	else:
+		var travel_errors := FoundationMain.JsonCoerceScript._copy_array(travel_result.get("errors", []))
+		var rejection := str(travel_errors[0]) if not travel_errors.is_empty() else "The trip could not be completed safely."
+		app._show_environment_action_acknowledgement(rejection)
+		app.ui_recovery.refresh_after_rollback(caller_rollback)
 
 
 func _finish_travel_to(install_result: Dictionary, trip: Trip, deferred: bool = false) -> Dictionary:
@@ -428,7 +438,7 @@ func _present_arrival(trip: Trip, travel_result: Dictionary, destination_name: S
 	var menu_confirmed: bool = typeof(trip.choice.get("presentation_from_travel_menu")) == TYPE_BOOL and trip.choice.get("presentation_from_travel_menu") == true
 	if menu_confirmed:
 		if not app.travel_transition.begin_travel_presentation(app.run_state.travel_journey_receipt):
-			app.city_travel.cancel_quoted_map_departure()
+			app.travel_transition.cancel_quoted_map_departure()
 	elif not app.run_state.travel_journey_receipt.is_empty():
 		app.run_state.acknowledge_travel_journey_receipt(str(app.run_state.travel_journey_receipt.get("journey_id", "")))
 	app.last_hook_result = travel_result.duplicate(true)
