@@ -38,6 +38,12 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
+func current_wager_activity_incomplete() -> bool:
+	if app.current_game == null or app.run_state == null or app.run_state.current_environment.is_empty():
+		return false
+	return app.current_game.wager_activity_incomplete(app.run_state, app.run_state.current_environment, app._current_game_surface_ui_state())
+
+
 func has_pending_autoplay() -> bool:
 	return pending != null and not pending.autoplay.is_empty()
 
