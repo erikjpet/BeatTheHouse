@@ -12,7 +12,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var meta := Meta.new()
 	meta.load()
-	meta.ticket_shelf().profile_namespace = "dive-bar-reward-test"
+	meta.ticket_shelf().profile_namespace = "a811a75e729ee3d360098c83ebd0571d"
 	var before := meta.presentation_snapshot()
 	var first := meta.dive_bar_bottles_dropped()
 	var room := BarArt.new()
@@ -61,7 +61,9 @@ func _run() -> void:
 	valid = valid and not failure.ok and reloaded.snapshot() == committed
 	room.free()
 	if not valid:
-		push_error("Dive Bar drops must increment once, stamp replacements and durably deposit all reward types.")
+		push_error("Dive Bar reward check failed. Landings: %s, count: %d, kinds: %s, products: %s, persisted bags: %d/%d, save failure rejected: %s." % [
+			landed, result.count, kinds, products, committed.unopened_bags.size(), after.unopened_bags.size(), not failure.ok,
+		])
 	quit(0 if valid else 1)
 
 
