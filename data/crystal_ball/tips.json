@@ -84,11 +84,35 @@
    "teller": "It is ready. Claim your card with Linda.",
    "cookie": "Linda is holding something for you."
   },
+  "pay_cage_marker": {
+   "hud": "Pay the Cage ATM marker first.",
+   "ball": "Settle your marker.",
+   "teller": "Pay the Cage ATM marker before claiming your card.",
+   "cookie": "A paid marker clears the way."
+  },
   "answer_rourke": {
    "hud": "Rourke wants the back room. Go answer.",
    "ball": "Answer Rourke.",
    "teller": "He is waiting. Rourke wants the back room. Go answer.",
    "cookie": "Someone powerful wants a word."
+  },
+  "rourke_walk": {
+   "hud": "Decide what to keep before the search.",
+   "ball": "Decide what to keep.",
+   "teller": "Decide what to keep before Rourke searches you.",
+   "cookie": "Think about what is in your pockets."
+  },
+  "rourke_search": {
+   "hud": "Finish the search and face Rourke.",
+   "ball": "Face Rourke.",
+   "teller": "Finish the search and face Rourke.",
+   "cookie": "The search is nearly over."
+  },
+  "rourke_interrogation": {
+   "hud": "Answer Rourke's questions.",
+   "ball": "Answer his questions.",
+   "teller": "Your answers set the terms of Rourke's duel.",
+   "cookie": "Your words set the stakes."
   },
   "win_duel": {
    "hud": "Read Rourke. Win the duel.",
@@ -221,6 +245,12 @@
    "ball": "Play your part.",
    "teller": "The curtain rises. Play your part at the live table.",
    "cookie": "Act natural."
+  },
+  "crew_prompt": {
+   "hud": "{label}.",
+   "ball": "{label}.",
+   "teller": "{label}.",
+   "cookie": "{label}."
   },
   "crew_getaway": {
    "hud": "Get out. Now.",

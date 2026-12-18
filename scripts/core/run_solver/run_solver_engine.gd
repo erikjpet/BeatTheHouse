@@ -126,8 +126,23 @@ static func _cheat_control(action: String) -> bool:
 
 static func _objective(view: Dictionary, decision: Dictionary, goal: String, stops: Dictionary, previous_brain: Dictionary, memory: Dictionary, load_piece: Callable) -> Dictionary:
 	var game: Dictionary = view.get("game", {})
-	var modal := bool(view.get("event_popup", {}).get("visible", false)) or bool(view.get("talk", {}).get("visible", false))
+	var popup: Dictionary = view.get("event_popup", {})
+	var talk: Dictionary = view.get("talk", {})
+	var modal := bool(popup.get("visible", false)) or bool(talk.get("visible", false))
 	var command := Decision.command_of(decision)
+	var crew_prompt: Dictionary = view.get("crew_prompt", {})
+	if goal == Picker.CREW and not crew_prompt.is_empty() and not bool(popup.get("visible", false)) \
+			and (not modal or talk.get("event_id") in ["heist_live_table", "crew_planning_table"]):
+		var milestone := "crew." + str(crew_prompt["kind"])
+		return _remember_objective(memory, Decision.make("", "crew_prompt", "", {"label": crew_prompt["label"]}, milestone), goal)
+	if goal == Picker.ROURKE:
+		var showdown := _rourke_step(view, decision)
+		if not showdown.is_empty():
+			return _remember_objective(memory, showdown, goal)
+	if goal == Picker.GOLD and not _in_hand(game) and not bool(popup.get("visible", false)):
+		var claim := _gold_claim_step(view)
+		if not claim.is_empty():
+			return _remember_objective(memory, claim, goal)
 	if not modal:
 		if _in_hand(game):
 			var last: Dictionary = memory.get("last_objective", {})
@@ -164,7 +179,7 @@ static func _objective(view: Dictionary, decision: Dictionary, goal: String, sto
 				stop = Crew.choose_destination(view, previous_brain) if goal == Picker.CREW \
 					else Opening.choose_for_run(view, previous_brain.get("opening", {}))
 			if not stop.is_empty():
-				decision = Decision.make("", "travel_to", str(stop.get("id", "")), {"place": Context.place_name(stop)})
+				decision = Decision.make("", "travel_to", str(stop.get("id", "")), {"place": Context.place_name(stop)}, str(decision.get("milestone", "")))
 				travel_intent = true
 		if travel_intent and heat >= 30 and decision.get("target") in ["grand_casino", "travel:grand_casino"]:
 			for item: Dictionary in view.get("inventory", {}).get("carried", view.get("inventory", {}).get("items", [])):
@@ -174,6 +189,49 @@ static func _objective(view: Dictionary, decision: Dictionary, goal: String, sto
 	if command.is_empty() and Decision.is_housekeeping(decision):
 		decision = Decision.make("", "steady")
 	return _remember_objective(memory, _annotate(view, decision, goal), goal)
+
+
+static func _gold_claim_step(view: Dictionary) -> Dictionary:
+	var card: Dictionary = view.get("card_progress", {})
+	if not bool(card.get("players_card_ready_to_claim", false)):
+		return {}
+	var milestone := "gold." + str(card.get("players_card_next_tier", ""))
+	var talk: Dictionary = view.get("talk", {})
+	var choice: Dictionary = view.get("cage_claim_choice", {})
+	if choice.is_empty() and bool(talk.get("visible", false)) and talk.get("event_id") not in [
+		"dialogue:linda_cage_services", "dialogue:linda_gold_review",
+	]:
+		return {}
+	var at_cage: bool = view.get("environment", {}).get("archetype_id") == "grand_casino_cage"
+	if int(card.get("grand_casino_atm_debt", 0)) > 0 and at_cage and not bool(talk.get("visible", false)):
+		return Decision.make("", "pay_cage_marker", "casino_fixture:cage_atm", {}, milestone)
+	if not bool(card.get("players_card_can_claim", false)):
+		return {}
+	if not at_cage:
+		return Decision.make("", "travel_to", "travel:grand_casino_cage", {"place": "Grand Casino Cage"}, milestone)
+	if not choice.is_empty():
+		var id := str(choice["id"])
+		return Decision.make("click_choice " + id, "choose", id, {"label": choice["label"]}, milestone)
+	return Decision.make("", "claim_card", "casino_fixture:cage_counter", {}, milestone)
+
+
+static func _rourke_step(view: Dictionary, decision: Dictionary) -> Dictionary:
+	var run: Dictionary = view.get("run", {})
+	if bool(run.get("showdown_pending", false)) and not bool(run.get("showdown_active", false)):
+		return Decision.make("", "answer_rourke", "event:the_house_calls", {}, "rourke.answer")
+	if not bool(run.get("showdown_active", false)):
+		return {}
+	var step := str(run.get("showdown_step", ""))
+	if step == "duel":
+		return Decision.make("", "win_duel", "", {}, "rourke.duel")
+	var intent := str({"walk": "rourke_walk", "pat_down": "rourke_search",
+		"interrogation": "rourke_interrogation"}.get(step, ""))
+	if intent.is_empty():
+		return {}
+	if view.get("event_popup", {}).get("event_id") == "the_house_calls" \
+			and Decision.intent_of(decision) == "choose":
+		return decision.merged({"milestone": "rourke.prep"}, true)
+	return Decision.make("", intent, "", {}, "rourke.prep")
 
 
 static func _best_sale(view: Dictionary) -> Dictionary:
@@ -216,6 +274,8 @@ static func _annotate(view: Dictionary, decision: Dictionary, goal: String) -> D
 			milestone = "gold." + str({"none": "bronze", "bronze": "silver", "silver": "gold", "gold": "cash_out"}.get(run.get("players_card_tier", "none"), "bronze"))
 		elif goal == Picker.ROURKE and intent in ["answer_rourke", "win_duel", "peek", "play_game", "game_action"]:
 			milestone = str({"answer_rourke": "rourke.answer", "peek": "rourke.attention"}.get(intent, "rourke.duel"))
+	elif goal == Picker.CREW and intent == "travel_to" and run.get("crew_heist_status") == "getaway":
+		milestone = "crew.getaway"
 	return Decision.make(Decision.command_of(decision), intent, target, decision["params"], milestone)
 
 

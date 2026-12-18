@@ -85,7 +85,7 @@ static func _card_progress(source: Dictionary) -> Dictionary:
 	return _scalars(source, [
 		"players_card_next_tier", "players_card_next_min_games", "players_card_next_net_winnings",
 		"players_card_next_max_heat", "players_card_segment_games", "players_card_segment_net_winnings",
-		"players_card_segment_max_heat", "players_card_ready_to_claim", "grand_casino_atm_debt",
+		"players_card_segment_max_heat", "players_card_ready_to_claim", "players_card_can_claim", "grand_casino_atm_debt",
 	])
 
 
@@ -480,7 +480,7 @@ static func _equipment(source: Dictionary) -> Dictionary:
 static func _run(source: Dictionary) -> Dictionary:
 	var result := _scalars(source, [
 		"tutorial", "tutorial_invited", "terminal", "cash", "grand_casino_chips", "heat", "drunk",
-		"cheats_disabled", "cheat_recorded", "showdown_pending", "showdown_active",
+		"cheats_disabled", "cheat_recorded", "showdown_pending", "showdown_active", "showdown_step",
 		"players_card_tier", "players_card_ready_to_claim", "crew_reputation", "crew_heist_status",
 		"crew_recruits", "bishop_met", "audit_read", "crew_camera_windows", "crew_camera_active",
 		"crew_schedule_complete", "crew_cart_complete", "has_instant_coffee", "has_ledger_pencil",

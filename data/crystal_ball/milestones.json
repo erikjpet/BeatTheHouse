@@ -272,6 +272,17 @@
    ]
   },
   {
+   "id": "rourke.prep",
+   "label": "Get through the search and questions",
+   "done_when": [
+    {
+     "path": "run.showdown_step",
+     "op": "equals",
+     "value": "duel"
+    }
+   ]
+  },
+  {
    "id": "rourke.duel",
    "label": "Win the duel",
    "done_when": [
@@ -354,6 +365,16 @@
     }
    ],
    "new_context": true
+  },
+  {
+   "id": "crew.schedule",
+   "label": "Watch the guard schedule",
+   "done_when": [
+    {
+     "path": "run.crew_schedule_complete",
+     "op": "truthy"
+    }
+   ]
   },
   {
    "id": "crew.cart",

@@ -168,7 +168,7 @@ func current_snapshot() -> Dictionary:
 	var rows: Array = []
 	for row_value in _model.get("rows", []):
 		var row: Dictionary = row_value
-		rows.append({"state": str(row.get("state", "")), "label": str(row.get("label", ""))})
+		rows.append({"state": str(row.get("state", "")), "label": str(row.get("label", "")), "step": str(row.get("step", ""))})
 	return {
 		"open": _open,
 		"closing": _closing,

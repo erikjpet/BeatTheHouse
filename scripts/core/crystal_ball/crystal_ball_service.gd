@@ -141,6 +141,8 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 	var objective_view := RuntimeObserverScript.observe_path_objective(host, path_objective)
 	var observed := objective_view.duplicate()
 	observed.erase("minute")
+	var crew_play: Dictionary = _run.crew_heist_state.get("play", {})
+	var crew_setup: Dictionary = _run.crew_heist_state.get("setup", {})
 	var stamp := [
 		_run.bankroll, _run.grand_casino_chips, hash(_run.debt), _run.suspicion_level(),
 		floori(float(_run.drunk_level) / 10.0), _run.inventory_presentation_revision(),
@@ -152,8 +154,15 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 		_run.narrative_flags.get("grand_casino_players_card_ineligible", false),
 		_run.narrative_flags.get("grand_casino_cheat_evidence", false),
 		_run.narrative_flags.get("grand_casino_watched_cheat_evidence", false),
-		_run.crew_heist_state.get("status", ""),
 		hash(observed),
+		_run.narrative_flags.get("grand_casino_showdown_step", ""),
+		_run.narrative_flags.get("grand_casino_showdown_interrogation_beat", 0),
+		_run.narrative_flags.get("grand_casino_players_card_awarded_tier", ""),
+		_run.narrative_flags.get("grand_casino_players_card_ready_to_claim", false),
+		_run.crew_heist_state.get("status", ""),
+		crew_play.get("round", 0), hash(crew_play.get("decisions", {})),
+		crew_setup.get("schedule", false), crew_setup.get("swap_cart", false),
+		_run.active_delivery_run.get("run_id", ""),
 	]
 	if stamp == _stamp:
 		return _lines
@@ -212,6 +221,7 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 	progress["done"] = checklist.latched
 	memory["crystal_ball"] = progress
 	var prior_step := str(_lines.get("step_hud", ""))
+	var rows_changed: bool = _lines.get("rows", []) != checklist.rows
 	_lines = {
 		"goal": goal, "intent": wording.intent, "milestone": str(decision.get("milestone", "")),
 		"step_hud": wording.hud, "ball": wording.ball, "teller": wording.teller, "cookie": wording.cookie,
@@ -222,6 +232,6 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 	}
 	if started > 0:
 		last_compute_usec = Time.get_ticks_usec() - started
-	if advice_changed or _lines.step_hud != prior_step:
+	if advice_changed or rows_changed or _lines.step_hud != prior_step:
 		tip_changed.emit(_lines)
 	return _lines

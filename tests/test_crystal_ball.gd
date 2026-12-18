@@ -8,6 +8,7 @@ const Offer := preload("res://scripts/core/character_offer_model.gd")
 const PullTabs := preload("res://scripts/games/pull_tabs.gd")
 const Reveal := preload("res://scripts/ui/crystal_ball_reveal.gd")
 const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
+const Observer := preload("res://scripts/core/run_solver/runtime_observer.gd")
 
 var failures: Array[String] = []
 
@@ -17,6 +18,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	root.size = Vector2i(1280, 720)
 	var app = MAIN.instantiate()
 	root.add_child(app)
 	app.continuous_environment_clock_enabled = false
@@ -25,6 +27,7 @@ func _run() -> void:
 	if _check(app.start_foundation_run("CRYSTAL-BALL", {"modifiers": {"meta_collection_enabled": true}}, false), "Ordinary start failed."):
 		await _ordinary(app)
 	await _first_night(app)
+	await _ending_checkpoints(app)
 	await process_frame
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
@@ -32,6 +35,173 @@ func _run() -> void:
 	for failure in failures:
 		push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+
+func _ending_checkpoints(app) -> void:
+	await _crew_checkpoints(app)
+	await _gold_checkpoints(app)
+	await _rourke_checkpoints(app)
+
+
+func _ending_start(app, description: String) -> bool:
+	if not _check(app.start_foundation_run("REL-9DA5866E5BC3", {}, false), description + " checkpoint start failed."):
+		return false
+	var run: RunState = app.run_state
+	run.bankroll = 250
+	run.narrative_flags["grand_casino_invite"] = true
+	var trip: Dictionary = await app.generator.travel_environment_result(run, "grand_casino", true)
+	app._refresh()
+	return _check(bool(trip.get("ok", false)), description + " checkpoint could not enter the Grand.")
+
+
+func _crew_checkpoints(app) -> void:
+	if not await _ending_start(app, "Crew"):
+		return
+	var run: RunState = app.run_state
+	var state: Dictionary = RunState.CrewHeistModelScript.begin("the_count", 0)
+	run.story_flags["crew_heist_count_audit_roster_read"] = true
+	run.crew_heist_state = state.duplicate(true)
+	await _check_ending_step(app, "crew.schedule", ["crew_prompt"], true)
+	state["setup"]["schedule"] = true
+	run.crew_heist_state = state.duplicate(true)
+	await _check_ending_step(app, "crew.cart", ["crew_prompt"], true)
+	state["setup"]["swap_cart"] = true
+	run.crew_heist_state = state.duplicate(true)
+	await _check_ending_step(app, "crew.live", ["crew_prompt"], true)
+	state["status"] = "play"
+	run.story_flags["heist_live_table_active"] = true
+	var decisions := {}
+	var choices := ["go_hold", "distraction_sit", "exit_dock", "begin_getaway"]
+	var decision_ids := ["go", "distraction", "exit"]
+	for round_index in range(choices.size()):
+		state["play"] = {"round": round_index, "score": 100, "decisions": decisions.duplicate()}
+		run.crew_heist_state = state.duplicate(true)
+		if not _check(run._crew_heist_boundary_sync(), "Crew checkpoint could not register the Live Table."):
+			return
+		app._refresh()
+		var before: String = await _check_ending_step(app, "crew.live", ["crew_prompt"], true)
+		_check(before.begins_with(str(run.crew_heist_prompt().get("label", ""))),
+			"Crew guidance did not match the current Live Table decision.")
+		if not _check(app._activate_event_object("heist_live_table"), "Crew checkpoint could not open the Live Table."):
+			return
+		await _settle_ending_input(app)
+		await _check_ending_step(app, "crew.live", ["crew_prompt"])
+		app._on_talk_dock_choice_requested("heist_live_table", choices[round_index])
+		await _settle_ending_input(app)
+		if round_index < decision_ids.size():
+			decisions = run.crew_heist_state.get("play", {}).get("decisions", {}).duplicate()
+			_check(decisions.has(decision_ids[round_index]), "Crew checkpoint choice did not advance the live hand.")
+			var after: String = await _check_ending_step(app, "crew.live", ["crew_prompt"])
+			_check(after != before, "The choice left the same Crew hint instead of advancing to the hand.")
+			app.back_to_environment()
+			await _check_ending_step(app, "crew.live", ["crew_prompt"], true)
+		else:
+			_check(run.crew_heist_state.get("status") == "getaway", "Crew checkpoint did not start the getaway.")
+			app.back_to_environment()
+			await _check_ending_step(app, "crew.getaway", ["travel_to", "crew_getaway"], true)
+
+
+func _gold_checkpoints(app) -> void:
+	if not await _ending_start(app, "Gold"):
+		return
+	var run: RunState = app.run_state
+	var trip: Dictionary = await app.generator.enter_grand_casino_room_result(run, "grand_casino_cage")
+	if not _check(bool(trip.get("ok", false)), "Gold checkpoint could not enter the Cage."):
+		return
+	app._refresh()
+	await _check_ending_step(app, "gold.chips", ["buy_chips"], true)
+	_check(app._buy_cage_chips(50), "Gold checkpoint chip purchase failed.")
+	await process_frame
+	_check(app.crystal_ball_service.current().get("intent") == "travel_to", "A completed buy-in did not return guidance to the floor.")
+	for tier in ["bronze", "silver", "gold"]:
+		if tier == "bronze":
+			app.structured_hud.crystal_ball_chip.pressed.emit()
+		# Stage qualification without a bankroll or clock change to exercise the same-room cache.
+		run.narrative_flags["grand_casino_players_card_ready_to_claim"] = true
+		run.narrative_flags["grand_casino_players_card_ready_tier"] = tier
+		var claim_hint: String = await _check_ending_step(app, "gold." + tier, ["claim_card"], tier != "bronze")
+		if tier == "bronze":
+			var reveal: Dictionary = app.crystal_ball_reveal.current_snapshot()
+			var active: Array = reveal.rows.filter(func(row: Dictionary) -> bool: return row.get("state") == "now")
+			_check(reveal.open and active.size() == 1 and active[0].get("step") == claim_hint,
+				"The open reveal missed same-room Bronze qualification.")
+			if reveal.open:
+				app.crystal_ball_reveal.close()
+				await app.crystal_ball_reveal.closed
+		if not _check(app._start_linda_cage_services({}), "Gold checkpoint could not open Linda's menu."):
+			return
+		await _settle_ending_input(app)
+		await _check_ending_step(app, "gold." + tier, ["choose"], false, "click_choice open_card")
+		app._on_talk_dock_choice_requested("dialogue:linda_cage_services", "open_card")
+		await _settle_ending_input(app)
+		await _check_ending_step(app, "gold." + tier, ["choose"], false, "click_choice cage_claim_card")
+		app._on_talk_dock_choice_requested("dialogue:linda_cage_services", "cage_claim_card")
+		await _settle_ending_input(app)
+		if tier == "gold":
+			await _check_ending_step(app, "gold.gold", ["choose"], false, "click_choice accept_gold_card")
+			app._on_talk_dock_choice_requested("dialogue:linda_gold_review", "accept_gold_card")
+			await _settle_ending_input(app)
+			_check(run.is_terminal(), "Accepting the Gold Card did not finish the run.")
+		else:
+			_check(run.demo_objective_status().get("players_card_tier") == tier, "The Cage did not award the staged tier.")
+			if app.talk_dock.conversation_active:
+				app._close_talk_without_effect(str(app.talk_dock.entry.get("event_id", "")))
+				await _settle_ending_input(app)
+
+
+func _rourke_checkpoints(app) -> void:
+	if not await _ending_start(app, "Rourke"):
+		return
+	var run: RunState = app.run_state
+	run.grand_casino_chips = 150
+	run._trigger_grand_casino_showdown(run.demo_objective_status(), "forced_heat")
+	app._refresh()
+	var event := RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
+	if not app._event_choice_popup_is_visible():
+		_check(app._show_interactable_event_popup(event), "Rourke checkpoint could not present the summons.")
+	await _check_ending_step(app, "rourke.answer", ["answer_rourke"])
+	for choice in ["enter_back_room", "keep_everything", "face_rourke", "hold_steady", "hold_steady", "hold_steady"]:
+		if not _check(app.activate_event_choice_action(event, choice), "Rourke checkpoint could not advance " + choice):
+			return
+		await _settle_ending_input(app)
+		match str(run.narrative_flags.get("grand_casino_showdown_step", "")):
+			"walk": await _check_ending_step(app, "rourke.prep", ["choose", "rourke_walk"])
+			"pat_down": await _check_ending_step(app, "rourke.prep", ["choose", "rourke_search"])
+			"interrogation": await _check_ending_step(app, "rourke.prep", ["choose", "rourke_interrogation"])
+	_check(run.grand_casino_duel_active(run.current_environment), "Rourke checkpoint did not reach playable blackjack.")
+	await _check_ending_step(app, "rourke.duel", ["win_duel"], true)
+
+
+func _settle_ending_input(app) -> void:
+	await process_frame
+	for attempt in range(150):
+		var talk: Dictionary = app.talk_dock.current_snapshot()
+		if app._event_response_transaction.is_empty() and app._rourke_resolution.is_empty() \
+				and not bool(talk.get("typewriter_active", false)):
+			return
+		await process_frame
+
+
+func _check_ending_step(app, milestone: String, intents: Array, gaze := false, command := "") -> String:
+	app._request_crystal_ball_refresh()
+	await process_frame
+	var lines: Dictionary = app.crystal_ball_service.current()
+	var hud: String = app.structured_hud.crystal_ball_chip.current_snapshot().tip
+	var step := str(lines.get("step_hud", ""))
+	_check(lines.get("intent") in intents and (command.is_empty() or lines.get("command") == command),
+		"%s expected %s %s, got %s (%s)." % [milestone, intents, command, lines.get("intent"), step])
+	var active: Array = lines.get("rows", []).filter(func(row: Dictionary) -> bool: return row.get("state") == "now")
+	_check(active.size() == 1 and active[0].get("id") == milestone and active[0].get("step") == step and hud == step,
+		"%s HUD and checklist disagree. Got %s and %s." % [milestone, hud, active])
+	if gaze:
+		app.structured_hud.crystal_ball_chip.pressed.emit()
+		var reveal: Dictionary = app.crystal_ball_reveal.current_snapshot()
+		var shown: Array = reveal.rows.filter(func(row: Dictionary) -> bool: return row.get("state") == "now")
+		_check(reveal.open and shown.size() == 1 and shown[0].get("step") == step, milestone + " reveal showed stale guidance.")
+		if reveal.open:
+			app.crystal_ball_reveal.close()
+			await app.crystal_ball_reveal.closed
+	return step
 
 
 func _ordinary(app) -> void:
@@ -44,7 +214,9 @@ func _ordinary(app) -> void:
 	print("Crystal Ball initial compute: ", app.crystal_ball_service.last_compute_usec, " µs")
 	_check(lines.get("scores", {}).size() == 3, "Ordinary advice did not score the three endings.")
 	_check(app._run_status_hud_model().objective_guidance.text == lines.step_hud, "The carried step did not replace objective guidance.")
-	_check_data(app._coach_context_snapshot(false))
+	var context: Dictionary = app._coach_context_snapshot(false)
+	context.run.merge(Observer.build(app, {}, true)["checklist_run"])
+	_check_data(context)
 	_check_checklist(app._coach_context_snapshot(false))
 	_check_reveal_curves(app.crystal_ball_reveal)
 	app._open_crystal_ball()
