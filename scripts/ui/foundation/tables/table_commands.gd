@@ -670,26 +670,7 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 		debug_host_stage_started_usec = Time.get_ticks_usec()
 	if confirmed_all_in_wager and app.run_state.defer_next_bankroll_zero_failure:
 		app.run_state.clear_deferred_bankroll_zero_resolution()
-	var tutorial_dialogue_request := FoundationMain.JsonCoerceScript._copy_dict(result.get("tutorial_dialogue_request", {}))
-	if not tutorial_dialogue_request.is_empty():
-		var tutorial_dialogue_queue_key := str(tutorial_dialogue_request.get("queue_key", ""))
-		if bool(tutorial_dialogue_request.get("clear_existing", false)):
-			app.run_state.complete_talk_event_resolution(tutorial_dialogue_queue_key)
-		else:
-			app.conversations.enqueue_tutorial_dialogue_without_refresh(
-				str(tutorial_dialogue_request.get("dialogue_id", "")),
-				str(tutorial_dialogue_request.get("node_id", "")),
-				tutorial_dialogue_queue_key,
-				str(tutorial_dialogue_request.get("source_kind", "tutorial_intervention")),
-				str(tutorial_dialogue_request.get("speaker", "Dealer")),
-				bool(tutorial_dialogue_request.get("advance_existing", false))
-			)
-	var poker_table_talk_request := FoundationMain.JsonCoerceScript._copy_dict(result.get("crew_poker_table_talk_request", {}))
-	if bool(result.get("ok", false)) and not poker_table_talk_request.is_empty():
-		app.conversations.enqueue_crew_poker_table_talk(poker_table_talk_request)
-	var craps_table_talk_request := FoundationMain.JsonCoerceScript._copy_dict(result.get("craps_table_talk_request", {}))
-	if bool(result.get("ok", false)) and not craps_table_talk_request.is_empty():
-		app.conversations.enqueue_craps_table_talk(craps_table_talk_request)
+	app.conversations.enqueue_action_dialogue(result)
 	var embeds_result_feedback := app._current_game_embeds_result_feedback()
 	if bool(result.get("ok", false)) and embeds_result_feedback:
 		app.status_hud.begin_presented_bankroll_hold(result, wager_cost)

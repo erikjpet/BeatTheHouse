@@ -107,99 +107,110 @@ func enqueue_tutorial_dialogue_without_refresh(dialogue_id: String, node_id: Str
 	return app.run_state.enqueue_dialogue(dialogue_id, event_id, speaker, node_id, source, context)
 
 
-func enqueue_crew_poker_table_talk(request: Dictionary) -> bool:
+func enqueue_action_dialogue(result: Dictionary) -> void:
+	var tutorial := FoundationMain.JsonCoerceScript._copy_dict(result.get("tutorial_dialogue_request", {}))
+	if not tutorial.is_empty():
+		var queue_key := str(tutorial.get("queue_key", ""))
+		if bool(tutorial.get("clear_existing", false)):
+			app.run_state.complete_talk_event_resolution(queue_key)
+		else:
+			enqueue_tutorial_dialogue_without_refresh(
+				str(tutorial.get("dialogue_id", "")),
+				str(tutorial.get("node_id", "")),
+				queue_key,
+				str(tutorial.get("source_kind", "tutorial_intervention")),
+				str(tutorial.get("speaker", "Dealer")),
+				bool(tutorial.get("advance_existing", false))
+			)
+	if not bool(result.get("ok", false)):
+		return
+	_enqueue_table_talk(result.get("crew_poker_table_talk_request"), "crew_poker_table_talk")
+	_enqueue_table_talk(result.get("craps_table_talk_request"), "craps_table_talk")
+
+
+func _enqueue_table_talk(request: Variant, dialogue_id: String) -> void:
+	if typeof(request) != TYPE_DICTIONARY or request.is_empty():
+		return
+	if app.run_state == null or app.library == null or app.current_game == null:
+		return
 	var request_game_id := str(request.get("game_id", "")).strip_edges()
-	if app.run_state == null or app.library == null or app.current_game == null or request_game_id.is_empty() or app.current_game.get_id() != request_game_id:
-		return false
-	var member_id := str(request.get("member_id", "")).strip_edges()
+	if request_game_id.is_empty() or app.current_game.get_id() != request_game_id:
+		return
 	var event_id := str(request.get("event_id", "")).strip_edges()
-	var line_key := str(request.get("line_key", "")).strip_edges()
-	var node_id := str(request.get("node_id", "big_pot")).strip_edges()
-	if member_id.is_empty() or event_id.is_empty() or line_key.is_empty() or not app.run_state.pending_talk_event(event_id).is_empty():
-		return false
-	var dialogue := app.library.dialogue("crew_poker_table_talk")
-	if dialogue.is_empty():
-		return false
-	var speaker := app.talk_queue.normalized_talk_speaker({
-		"role": "patron",
-		"name": str(request.get("member_name", "Crew")),
-		"character_id": member_id,
-		"character_identity_key": event_id,
-		"voice_line_key": line_key,
-		"mood": "competitive",
-		"behavior": "playing a live Hold'em hand",
-		"bind": "none",
-		"patron_index": int(request.get("seat_index", -1)),
-		"environment_actor": false,
-	})
-	speaker = app._resolve_character_speaker(speaker, event_id, line_key)
-	speaker["role"] = "patron"
+	if event_id.is_empty() or not app.run_state.pending_talk_event(event_id).is_empty():
+		return
+	if app.library.dialogue(dialogue_id).is_empty():
+		return
+	var speaker: Dictionary
+	var node_id: String
+	var details: Dictionary
+	if dialogue_id == "crew_poker_table_talk":
+		var member_id := str(request.get("member_id", "")).strip_edges()
+		var line_key := str(request.get("line_key", "")).strip_edges()
+		if member_id.is_empty() or line_key.is_empty():
+			return
+		node_id = str(request.get("node_id", "big_pot")).strip_edges()
+		speaker = app.talk_queue.normalized_talk_speaker({
+			"role": "patron",
+			"name": str(request.get("member_name", "Crew")),
+			"character_id": member_id,
+			"character_identity_key": event_id,
+			"voice_line_key": line_key,
+			"mood": "competitive",
+			"behavior": "playing a live Hold'em hand",
+			"bind": "none",
+			"patron_index": int(request.get("seat_index", -1)),
+			"environment_actor": false,
+		})
+		speaker = app._resolve_character_speaker(speaker, event_id, line_key)
+		speaker["role"] = "patron"
+		details = {
+			"speaker_seat_count": int(request.get("seat_count", 3)),
+			"phase": str(request.get("phase", "")),
+			"action": str(request.get("action", "")),
+			"pot": int(request.get("pot", 0)),
+			"hand_number": int(request.get("hand_number", 0)),
+			"heads_up": bool(request.get("heads_up", false)),
+		}
+	else:
+		var patron_id := str(request.get("patron_id", "")).strip_edges()
+		var voice_line := str(request.get("voice_line", "")).strip_edges()
+		if patron_id.is_empty() or voice_line.is_empty():
+			return
+		node_id = str(request.get("node_id", "number")).strip_edges()
+		speaker = app.talk_queue.normalized_talk_speaker({
+			"role": "patron",
+			"name": str(request.get("patron_name", "Table player")),
+			"character_identity_key": patron_id,
+			"voice_line": voice_line,
+			"mood": str(request.get("mood", request.get("reaction", "animated"))),
+			"behavior": "reacting at a live craps table",
+			"silhouette": str(request.get("silhouette", "coat")),
+			"tell": str(request.get("tell", "watches the dice")),
+			"bind": "none",
+			"patron_index": int(request.get("seat_index", -1)),
+			"environment_actor": false,
+		})
+		details = {
+			"craps_variant_id": str(request.get("variant_id", "casino_craps")),
+			"reaction": str(request.get("reaction", "number")),
+			"roll_total": int(request.get("roll_total", 0)),
+			"shooter_id": str(request.get("shooter_id", "")),
+			"address": str(request.get("address", "table")),
+		}
 	var context := {
 		"trigger": "game_action",
 		"type": "dialogue",
-		"dialogue_id": "crew_poker_table_talk",
-		"source": "crew_poker_table_talk",
+		"dialogue_id": dialogue_id,
+		"source": dialogue_id,
 		"source_object_id": "game:%s" % request_game_id,
 		"environment_snapshot": RunState.environment_context_snapshot(app.run_state.current_environment),
 		"ignore_penalty_heat": 0,
 		"speaker_seat_index": int(request.get("seat_index", -1)),
-		"speaker_seat_count": int(request.get("seat_count", 3)),
-		"phase": str(request.get("phase", "")),
-		"action": str(request.get("action", "")),
-		"pot": int(request.get("pot", 0)),
-		"hand_number": int(request.get("hand_number", 0)),
-		"heads_up": bool(request.get("heads_up", false)),
 	}
-	var queued := app.run_state.enqueue_dialogue("crew_poker_table_talk", event_id, speaker, node_id, "game_action", context)
-	if queued:
+	context.merge(details)
+	if app.run_state.enqueue_dialogue(dialogue_id, event_id, speaker, node_id, "game_action", context):
 		app.talk_queue.refresh_talk_dock()
-	return queued
-
-
-func enqueue_craps_table_talk(request: Dictionary) -> bool:
-	var request_game_id := str(request.get("game_id", "")).strip_edges()
-	if app.run_state == null or app.library == null or app.current_game == null or request_game_id.is_empty() or app.current_game.get_id() != request_game_id:
-		return false
-	var event_id := str(request.get("event_id", "")).strip_edges()
-	var node_id := str(request.get("node_id", "number")).strip_edges()
-	var patron_id := str(request.get("patron_id", "")).strip_edges()
-	var voice_line := str(request.get("voice_line", "")).strip_edges()
-	if event_id.is_empty() or patron_id.is_empty() or voice_line.is_empty() or not app.run_state.pending_talk_event(event_id).is_empty():
-		return false
-	if app.library.dialogue("craps_table_talk").is_empty():
-		return false
-	var speaker := app.talk_queue.normalized_talk_speaker({
-		"role": "patron",
-		"name": str(request.get("patron_name", "Table player")),
-		"character_identity_key": patron_id,
-		"voice_line": voice_line,
-		"mood": str(request.get("mood", request.get("reaction", "animated"))),
-		"behavior": "reacting at a live craps table",
-		"silhouette": str(request.get("silhouette", "coat")),
-		"tell": str(request.get("tell", "watches the dice")),
-		"bind": "none",
-		"patron_index": int(request.get("seat_index", -1)),
-		"environment_actor": false,
-	})
-	var context := {
-		"trigger": "game_action",
-		"type": "dialogue",
-		"dialogue_id": "craps_table_talk",
-		"source": "craps_table_talk",
-		"source_object_id": "game:%s" % request_game_id,
-		"environment_snapshot": RunState.environment_context_snapshot(app.run_state.current_environment),
-		"ignore_penalty_heat": 0,
-		"speaker_seat_index": int(request.get("seat_index", -1)),
-		"craps_variant_id": str(request.get("variant_id", "casino_craps")),
-		"reaction": str(request.get("reaction", "number")),
-		"roll_total": int(request.get("roll_total", 0)),
-		"shooter_id": str(request.get("shooter_id", "")),
-		"address": str(request.get("address", "table")),
-	}
-	var queued := app.run_state.enqueue_dialogue("craps_table_talk", event_id, speaker, node_id, "game_action", context)
-	if queued:
-		app.talk_queue.refresh_talk_dock()
-	return queued
 
 
 func start_event_dialogue(event_id: String) -> bool:
