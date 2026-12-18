@@ -114,22 +114,9 @@ func set_lessons(next_lessons: Array) -> void:
 
 func restore_seen(next_seen: Dictionary) -> void:
 	seen = next_seen.duplicate(true)
-	queued_lessons.clear()
-	queued_ids.clear()
-	active_lesson = {}
-	active_context = {}
-	latest_context = {}
-	prepared_snapshot = {}
-	active_layout_key = 0
-	live_anchor_rect = Rect2()
-	live_anchor_rect_valid = false
 	live_anchor_change_count = 0
-	active_anchor_kind_value = ""
-	active_anchor_id_value = ""
-	active_dialogue_requested = false
-	active_dialogue_was_requested = false
-	active_dialogue_acknowledged = false
-	visible = false
+	_clear_queued_lessons()
+	_clear_active_lesson()
 
 
 func reset_seen() -> void:
@@ -374,11 +361,19 @@ func reconcile_active_dialogue(pending: bool) -> bool:
 
 
 func suspend() -> void:
+	_clear_queued_lessons()
+	_hide_active_lesson()
+
+
+func _clear_queued_lessons() -> void:
 	queued_lessons.clear()
 	queued_ids.clear()
+	latest_context = {}
+
+
+func _clear_active_lesson() -> void:
 	active_lesson = {}
 	active_context = {}
-	latest_context = {}
 	prepared_snapshot = {}
 	active_layout_key = 0
 	live_anchor_rect = Rect2()
@@ -389,6 +384,10 @@ func suspend() -> void:
 	active_dialogue_was_requested = false
 	active_dialogue_acknowledged = false
 	visible = false
+
+
+func _hide_active_lesson() -> void:
+	_clear_active_lesson()
 	if panel != null:
 		panel.visible = false
 	if focus_layer != null:
@@ -683,22 +682,7 @@ func _finish_active() -> void:
 	var runtime_recovery := bool(active_lesson.get("runtime_recovery", false))
 	if not completed_id.is_empty() and not runtime_recovery:
 		seen[completed_id] = true
-	active_lesson = {}
-	active_context = {}
-	prepared_snapshot = {}
-	active_layout_key = 0
-	live_anchor_rect = Rect2()
-	live_anchor_rect_valid = false
-	active_anchor_kind_value = ""
-	active_anchor_id_value = ""
-	active_dialogue_requested = false
-	active_dialogue_was_requested = false
-	active_dialogue_acknowledged = false
-	visible = false
-	if panel != null:
-		panel.visible = false
-	focus_layer.set_snapshot({})
-	_stop_attention_motion()
+	_hide_active_lesson()
 	if not completed_id.is_empty() and not runtime_recovery:
 		lesson_completed.emit(completed_id)
 

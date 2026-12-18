@@ -258,7 +258,6 @@ func apply_surface_state_patch(patch: Dictionary) -> void:
 	surface_render_state_dirty = true
 	if not defer_redraw:
 		_prepare_surface_render_state()
-	if not defer_redraw:
 		perf_patch_redraw_requests += 1
 		queue_redraw()
 
@@ -311,25 +310,8 @@ func current_view_snapshot() -> Dictionary:
 		"preserves_aspect_ratio": true,
 		"small_screen_mode": small_screen_mode,
 		"minimum_touch_hit_size": SmallScreenPolicyScript.surface_hit_size(small_screen_mode, MIN_SURFACE_TOUCH_HIT_SIZE),
-		"drunk_effect_mode": drunk_effect_mode,
-		"drunk_time_scale": drunk_time_scale,
-		"drunk_time_scale_percent": int(round(drunk_time_scale * 100.0)),
-		"reduce_motion": reduce_motion,
-		"surface_simulation_time_msec": surface_simulation_time_msec(),
-		"surface_presentation_time_msec": surface_presentation_time_msec(),
-		"surface_text_protected_rect_count": surface_text_protected_rects.size(),
-		"drunk_distortion_visible": drunk_distortion_overlay != null and drunk_distortion_overlay.visible,
-		"drunk_distortion_debug": drunk_distortion_overlay.debug_snapshot() if drunk_distortion_overlay != null else {},
-		"surface_animations": _surface_animation_status_snapshot(),
-		"surface_animation_target_fps": SURFACE_ANIMATION_FPS,
-		"surface_idle_animation_fps": surface_idle_animation_fps(),
-		"surface_animation_redraw_count": surface_animation_redraw_count,
-		"surface_animation_scheduler_elapsed_msec": maxi(0, int(round(perf_surface_animation_scheduler_elapsed_sec * 1000.0))),
-		"surface_continuous_redraw_active": _needs_continuous_redraw(),
-		"surface_animation_liveness_active": surface_animation_liveness_active(),
-		"surface_animation_handoff_active": _surface_animation_handoff_active(),
 	})
-	return snapshot
+	return _append_presentation_status(snapshot)
 
 
 func realtime_surface_state() -> Dictionary:
@@ -338,7 +320,7 @@ func realtime_surface_state() -> Dictionary:
 
 func surface_runtime_status() -> Dictionary:
 	perf_runtime_status_calls += 1
-	return {
+	return _append_presentation_status({
 		"game_id": game_id,
 		"selected_view_index": selected_view_index,
 		"uses_foundation_snapshot": uses_foundation_snapshot,
@@ -353,24 +335,28 @@ func surface_runtime_status() -> Dictionary:
 		"outcome_message": str(state.get("outcome_message", state.get("result_message", ""))),
 		"outcome_bankroll_delta": int(state.get("outcome_bankroll_delta", state.get("bankroll_delta", 0))),
 		"outcome_suspicion_delta": int(state.get("outcome_suspicion_delta", state.get("suspicion_delta", 0))),
-		"drunk_effect_mode": drunk_effect_mode,
-		"drunk_time_scale": drunk_time_scale,
-		"drunk_time_scale_percent": int(round(drunk_time_scale * 100.0)),
-		"reduce_motion": reduce_motion,
-		"surface_simulation_time_msec": surface_simulation_time_msec(),
-		"surface_presentation_time_msec": surface_presentation_time_msec(),
-		"surface_text_protected_rect_count": surface_text_protected_rects.size(),
-		"drunk_distortion_visible": drunk_distortion_overlay != null and drunk_distortion_overlay.visible,
-		"drunk_distortion_debug": drunk_distortion_overlay.debug_snapshot() if drunk_distortion_overlay != null else {},
-		"surface_animations": _surface_animation_status_snapshot(),
-		"surface_animation_target_fps": SURFACE_ANIMATION_FPS,
-		"surface_idle_animation_fps": surface_idle_animation_fps(),
-		"surface_animation_redraw_count": surface_animation_redraw_count,
-		"surface_animation_scheduler_elapsed_msec": maxi(0, int(round(perf_surface_animation_scheduler_elapsed_sec * 1000.0))),
-		"surface_continuous_redraw_active": _needs_continuous_redraw(),
-		"surface_animation_liveness_active": surface_animation_liveness_active(),
-		"surface_animation_handoff_active": _surface_animation_handoff_active(),
-	}
+	})
+
+
+func _append_presentation_status(snapshot: Dictionary) -> Dictionary:
+	snapshot["drunk_effect_mode"] = drunk_effect_mode
+	snapshot["drunk_time_scale"] = drunk_time_scale
+	snapshot["drunk_time_scale_percent"] = int(round(drunk_time_scale * 100.0))
+	snapshot["reduce_motion"] = reduce_motion
+	snapshot["surface_simulation_time_msec"] = surface_simulation_time_msec()
+	snapshot["surface_presentation_time_msec"] = surface_presentation_time_msec()
+	snapshot["surface_text_protected_rect_count"] = surface_text_protected_rects.size()
+	snapshot["drunk_distortion_visible"] = drunk_distortion_overlay != null and drunk_distortion_overlay.visible
+	snapshot["drunk_distortion_debug"] = drunk_distortion_overlay.debug_snapshot() if drunk_distortion_overlay != null else {}
+	snapshot["surface_animations"] = _surface_animation_status_snapshot()
+	snapshot["surface_animation_target_fps"] = SURFACE_ANIMATION_FPS
+	snapshot["surface_idle_animation_fps"] = surface_idle_animation_fps()
+	snapshot["surface_animation_redraw_count"] = surface_animation_redraw_count
+	snapshot["surface_animation_scheduler_elapsed_msec"] = maxi(0, int(round(perf_surface_animation_scheduler_elapsed_sec * 1000.0)))
+	snapshot["surface_continuous_redraw_active"] = _needs_continuous_redraw()
+	snapshot["surface_animation_liveness_active"] = surface_animation_liveness_active()
+	snapshot["surface_animation_handoff_active"] = _surface_animation_handoff_active()
+	return snapshot
 
 
 func surface_realtime_ui_status() -> Dictionary:
@@ -563,18 +549,7 @@ func global_rect_for_surface_action(action: String, index: int = -1) -> Rect2:
 	if not board_hit_rect.has_area():
 		var resolved := _resolved_surface_action_binding(action, index)
 		board_hit_rect = _board_hit_rect_for_action(str(resolved.get("action", action)), int(resolved.get("index", index)))
-	if not board_hit_rect.has_area():
-		return Rect2()
-	var board_scale := _board_scale()
-	var local_rect := Rect2(_board_to_screen(board_hit_rect.position), board_hit_rect.size * board_scale)
-	var transform := get_global_transform()
-	var corner_a := transform * local_rect.position
-	var corner_b := transform * Vector2(local_rect.end.x, local_rect.position.y)
-	var corner_c := transform * local_rect.end
-	var corner_d := transform * Vector2(local_rect.position.x, local_rect.end.y)
-	var minimum := Vector2(minf(minf(corner_a.x, corner_b.x), minf(corner_c.x, corner_d.x)), minf(minf(corner_a.y, corner_b.y), minf(corner_c.y, corner_d.y)))
-	var maximum := Vector2(maxf(maxf(corner_a.x, corner_b.x), maxf(corner_c.x, corner_d.x)), maxf(maxf(corner_a.y, corner_b.y), maxf(corner_c.y, corner_d.y)))
-	return Rect2(minimum, maximum - minimum)
+	return global_rect_for_design_rect(board_hit_rect)
 
 
 func global_rect_for_design_rect(design_rect: Rect2) -> Rect2:

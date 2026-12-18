@@ -3,6 +3,54 @@ extends RefCounted
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
+static func _add_action_choices(view: Dictionary, host: Variant, legal_actions: Array, cheat_actions: Array,
+		stake_range: Dictionary, snapshot_selected_stake: int) -> void:
+	view["legal_actions"] = legal_actions
+	view["cheat_actions"] = cheat_actions
+	view["legal_action_count"] = legal_actions.size()
+	view["cheat_action_count"] = cheat_actions.size()
+	view["stake_min"] = int(stake_range.get("min", 1))
+	view["stake_max"] = int(stake_range.get("max", 1))
+	view["selected_stake"] = snapshot_selected_stake
+	view["has_valid_stake"] = bool(stake_range.get("has_valid", false))
+	view["selected_action_id"] = host.selected_action_id
+	view["selected_action_kind"] = host.selected_action_kind
+	view["selected_action_label"] = host.selected_action_label
+
+
+static func _add_action_outcome(view: Dictionary, host: Variant, result: Dictionary, deltas: Dictionary,
+		result_message: String, result_bankroll_delta: int, accessibility: Dictionary) -> void:
+	var suspicion_delta := int(result.get("suspicion_delta", deltas.get("suspicion_delta", 0)))
+	var drunk_time_scale = host.run_state.drunk_time_scale()
+	var drunk_world_speed_percent = host.run_state.drunk_time_scale_percent()
+	view["outcome_message"] = result_message
+	view["outcome_bankroll_delta"] = result_bankroll_delta
+	view["outcome_suspicion_delta"] = suspicion_delta
+	view["result_message"] = result_message
+	view["bankroll"] = host._presented_bankroll()
+	view["suspicion_level"] = host.run_state.suspicion_level()
+	view["drunk_level"] = host.run_state.drunk_level
+	view["drunk_time_scale"] = drunk_time_scale
+	view["drunk_time_scale_percent"] = drunk_world_speed_percent
+	view["drunk_world_speed_percent"] = drunk_world_speed_percent
+	view["pending_drunk_absorption"] = host.run_state.pending_drunk_absorption_amount()
+	view["drunk_distortion_suppression_turns"] = host.run_state.drunk_distortion_suppression_turns
+	view["drunk_effect_mode"] = host._drunk_effect_mode()
+	view["reduce_motion"] = host._reduce_motion_enabled()
+	view["high_contrast"] = host._high_contrast_enabled()
+	view["accessibility"] = accessibility
+	view["alcoholic_level"] = host.run_state.alcoholic_level
+	view["baseline_luck"] = host.run_state.baseline_luck
+	view["luck_modifier"] = host.run_state.effective_luck()
+	view["alcohol_condition"] = host.run_state.alcohol_condition_label()
+	view["bankroll_delta"] = result_bankroll_delta
+	view["suspicion_delta"] = suspicion_delta
+	view["result_stake"] = int(result.get("stake", 0))
+	view["ticket_symbols"] = JsonCoerceScript._copy_array(result.get("ticket_symbols", []))
+	view["won"] = bool(result.get("won", false))
+	view["state"] = str(result.get("state", GameModule.RESULT_CONTINUE))
+
+
 static func game_view_snapshot(host: Variant, read_only_render_result: bool = false) -> Dictionary:
 	var display_name = "Choose a game"
 	var game_id = ""
@@ -55,8 +103,6 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 			result_message = "Pick a game from the choices to start playing."
 		elif host.message_label != null and not host.presented_bankroll_hold_active:
 			result_message = host._player_facing_text(host.message_label.text)
-	var drunk_time_scale = host.run_state.drunk_time_scale()
-	var drunk_world_speed_percent = host.run_state.drunk_time_scale_percent()
 	var stake_range: Dictionary = host._stake_range() if shared_stake_range.is_empty() else shared_stake_range
 	var snapshot_selected_stake: int = host._selected_stake_for_range(stake_range)
 	var snapshot = {
@@ -64,51 +110,16 @@ static func game_view_snapshot(host: Variant, read_only_render_result: bool = fa
 		"display_name": display_name,
 		"description": host._current_game_description(),
 		"family": family,
-		"legal_actions": legal_actions,
-		"cheat_actions": cheat_actions,
-		"legal_action_count": legal_actions.size(),
-		"cheat_action_count": cheat_actions.size(),
-		"stake_min": int(stake_range.get("min", 1)),
-		"stake_max": int(stake_range.get("max", 1)),
-		"selected_stake": snapshot_selected_stake,
-		"has_valid_stake": bool(stake_range.get("has_valid", false)),
-		"selected_action_id": host.selected_action_id,
-		"selected_action_kind": host.selected_action_kind,
-		"selected_action_label": host.selected_action_label,
-		"selected_action_summary": selected_action_summary(host, shared_stake_range) if not host.selected_action_id.is_empty() else "",
-		"risk_cue": host._cheat_action_risk_cue(cheat_actions) if host.current_game != null else "",
-		"surface_renderer": surface_renderer,
-		"surface_life": surface_life,
-		"surface_cast": surface_cast,
-		"has_recent_outcome": not result.is_empty(),
-		"outcome_message": result_message,
-		"outcome_bankroll_delta": result_bankroll_delta,
-		"outcome_suspicion_delta": int(result.get("suspicion_delta", deltas.get("suspicion_delta", 0))),
-		"result_message": result_message,
-		"bankroll": host._presented_bankroll(),
-		"suspicion_level": host.run_state.suspicion_level(),
-		"drunk_level": host.run_state.drunk_level,
-		"drunk_time_scale": drunk_time_scale,
-		"drunk_time_scale_percent": drunk_world_speed_percent,
-		"drunk_world_speed_percent": drunk_world_speed_percent,
-		"pending_drunk_absorption": host.run_state.pending_drunk_absorption_amount(),
-		"drunk_distortion_suppression_turns": host.run_state.drunk_distortion_suppression_turns,
-		"drunk_effect_mode": host._drunk_effect_mode(),
-		"reduce_motion": host._reduce_motion_enabled(),
-		"high_contrast": host._high_contrast_enabled(),
-		"accessibility": host.current_accessibility_snapshot(),
-		"alcoholic_level": host.run_state.alcoholic_level,
-		"baseline_luck": host.run_state.baseline_luck,
-		"luck_modifier": host.run_state.effective_luck(),
-		"alcohol_condition": host.run_state.alcohol_condition_label(),
-		"bankroll_delta": result_bankroll_delta,
-		"suspicion_delta": int(result.get("suspicion_delta", deltas.get("suspicion_delta", 0))),
-		"result_stake": int(result.get("stake", 0)),
-		"ticket_symbols": JsonCoerceScript._copy_array(result.get("ticket_symbols", [])),
-		"won": bool(result.get("won", false)),
-		"state": str(result.get("state", GameModule.RESULT_CONTINUE)),
-		"summary_source": str(result.get("summary_source", "active_game" if host.current_game != null else "")),
 	}
+	_add_action_choices(snapshot, host, legal_actions, cheat_actions, stake_range, snapshot_selected_stake)
+	snapshot["selected_action_summary"] = selected_action_summary(host, shared_stake_range) if not host.selected_action_id.is_empty() else ""
+	snapshot["risk_cue"] = host._cheat_action_risk_cue(cheat_actions) if host.current_game != null else ""
+	snapshot["surface_renderer"] = surface_renderer
+	snapshot["surface_life"] = surface_life
+	snapshot["surface_cast"] = surface_cast
+	snapshot["has_recent_outcome"] = not result.is_empty()
+	_add_action_outcome(snapshot, host, result, deltas, result_message, result_bankroll_delta, host.current_accessibility_snapshot())
+	snapshot["summary_source"] = str(result.get("summary_source", "active_game" if host.current_game != null else ""))
 	for key in module_surface_state.keys():
 		snapshot[key] = module_surface_state[key] if game_id in ["slot", "coin_pusher"] else host._snapshot_copy_value(module_surface_state[key])
 	# The host owns the realtime clock.
@@ -193,56 +204,18 @@ static func embedded_action_view_patch(host: Variant, current_state: Dictionary)
 		result_message = ""
 	if result_message.is_empty() and host.message_label != null:
 		result_message = host._player_facing_text(host.message_label.text)
-	var drunk_time_scale = host.run_state.drunk_time_scale()
-	var drunk_world_speed_percent = host.run_state.drunk_time_scale_percent()
 	var accessibility_value: Variant = current_state.get("accessibility", {})
 	var accessibility: Dictionary = accessibility_value if typeof(accessibility_value) == TYPE_DICTIONARY else host.current_accessibility_snapshot()
 	if debug_enabled:
 		debug_timing["refresh_patch_stake_and_scalars"] = Time.get_ticks_usec() - debug_stage_started_usec
 		debug_stage_started_usec = Time.get_ticks_usec()
-	var patch := {
-		"legal_actions": legal_actions,
-		"cheat_actions": cheat_actions,
-		"legal_action_count": legal_actions.size(),
-		"cheat_action_count": cheat_actions.size(),
-		"stake_min": int(stake_range.get("min", 1)),
-		"stake_max": int(stake_range.get("max", 1)),
-		"selected_stake": snapshot_selected_stake,
-		"has_valid_stake": bool(stake_range.get("has_valid", false)),
-		"selected_action_id": host.selected_action_id,
-		"selected_action_kind": host.selected_action_kind,
-		"selected_action_label": host.selected_action_label,
-		"selected_action_summary": host._selected_action_summary() if not host.selected_action_id.is_empty() else "",
-		"risk_cue": str(current_state.get("risk_cue", "")) if catalog_reusable else host._cheat_action_risk_cue(cheat_actions),
-		"has_recent_outcome": true,
-		"outcome_message": result_message,
-		"outcome_bankroll_delta": result_bankroll_delta,
-		"outcome_suspicion_delta": int(result.get("suspicion_delta", deltas.get("suspicion_delta", 0))),
-		"result_message": result_message,
-		"bankroll": host._presented_bankroll(),
-		"suspicion_level": host.run_state.suspicion_level(),
-		"drunk_level": host.run_state.drunk_level,
-		"drunk_time_scale": drunk_time_scale,
-		"drunk_time_scale_percent": drunk_world_speed_percent,
-		"drunk_world_speed_percent": drunk_world_speed_percent,
-		"pending_drunk_absorption": host.run_state.pending_drunk_absorption_amount(),
-		"drunk_distortion_suppression_turns": host.run_state.drunk_distortion_suppression_turns,
-		"drunk_effect_mode": host._drunk_effect_mode(),
-		"reduce_motion": host._reduce_motion_enabled(),
-		"high_contrast": host._high_contrast_enabled(),
-		"accessibility": accessibility,
-		"alcoholic_level": host.run_state.alcoholic_level,
-		"baseline_luck": host.run_state.baseline_luck,
-		"luck_modifier": host.run_state.effective_luck(),
-		"alcohol_condition": host.run_state.alcohol_condition_label(),
-		"bankroll_delta": result_bankroll_delta,
-		"suspicion_delta": int(result.get("suspicion_delta", deltas.get("suspicion_delta", 0))),
-		"result_stake": int(result.get("stake", 0)),
-		"ticket_symbols": JsonCoerceScript._copy_array(result.get("ticket_symbols", [])),
-		"won": bool(result.get("won", false)),
-		"state": str(result.get("state", GameModule.RESULT_CONTINUE)),
-		"summary_source": str(result.get("summary_source", "active_game")),
-	}
+	var patch := {}
+	_add_action_choices(patch, host, legal_actions, cheat_actions, stake_range, snapshot_selected_stake)
+	patch["selected_action_summary"] = host._selected_action_summary() if not host.selected_action_id.is_empty() else ""
+	patch["risk_cue"] = str(current_state.get("risk_cue", "")) if catalog_reusable else host._cheat_action_risk_cue(cheat_actions)
+	patch["has_recent_outcome"] = true
+	_add_action_outcome(patch, host, result, deltas, result_message, result_bankroll_delta, accessibility)
+	patch["summary_source"] = str(result.get("summary_source", "active_game"))
 	for result_key in ["action_id", "action_kind", "game_id", "source_id", "display_name", "family"]:
 		if result.has(result_key) and not patch.has(result_key):
 			patch[result_key] = result[result_key]

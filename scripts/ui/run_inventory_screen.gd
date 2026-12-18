@@ -533,18 +533,24 @@ func _on_sort_selected(index: int) -> void:
 
 
 func _sync_selection_from_surface() -> void:
+	if _container_surface != null:
+		_select_surface_item(_container_surface.selected_key())
+
+
+func _select_surface_item(selection_key: String) -> bool:
 	if _container_surface == null:
-		return
-	var item := _container_surface.item_for_selection(_container_surface.selected_key())
+		return false
+	var item := _container_surface.item_for_selection(selection_key)
 	if item.is_empty():
-		return
+		return false
 	_selected_item_id = str(item.get("id", "")).strip_edges()
 	_selected_item_source = str(item.get("storage_source", "carried")).strip_edges()
 	if _selected_item_source.is_empty():
 		_selected_item_source = "carried"
-	_selected_item_selection_key = _container_surface.selected_key()
+	_selected_item_selection_key = selection_key
 	_model["selected"] = selected_item_key()
-	_model["selected_key"] = _container_surface.selected_key()
+	_model["selected_key"] = selection_key
+	return true
 
 
 func _apply_small_screen_targets(node: Node) -> void:
@@ -929,18 +935,8 @@ func _position_popup() -> void:
 
 
 func _on_surface_slot_selected(selection_key: String) -> void:
-	if _container_surface == null:
+	if not _select_surface_item(selection_key):
 		return
-	var item := _container_surface.item_for_selection(selection_key)
-	if item.is_empty():
-		return
-	_selected_item_id = str(item.get("id", "")).strip_edges()
-	_selected_item_source = str(item.get("storage_source", "carried")).strip_edges()
-	if _selected_item_source.is_empty():
-		_selected_item_source = "carried"
-	_selected_item_selection_key = selection_key
-	_model["selected"] = selected_item_key()
-	_model["selected_key"] = selection_key
 	_render_selected_detail()
 	item_selected.emit(_selected_item_id, _selected_item_source)
 

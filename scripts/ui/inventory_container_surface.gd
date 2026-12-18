@@ -181,6 +181,14 @@ func layout_snapshot() -> Dictionary:
 			"contains_risk_badge": _card_contains_risk_badge(JsonCoerceScript._copy_dict(slot.get("item", {}))),
 			"rarity": str(JsonCoerceScript._copy_dict(slot.get("item", {})).get("tier", "")),
 		})
+	var texture_binding_count := 0
+	var texture_ids := {}
+	for layer in [_container_backgrounds, _container_foregrounds, _slot_icons]:
+		for texture_rect in layer:
+			var view := texture_rect as TextureRect
+			if view.visible and view.texture != null:
+				texture_binding_count += 1
+				texture_ids[view.texture.get_instance_id()] = true
 	return {
 		"active_container_key": active_container_key(),
 		"active_container_type": str(_active_container().get("container_type", "loose_carry")),
@@ -201,48 +209,14 @@ func layout_snapshot() -> Dictionary:
 		"slots": slots,
 		"pool_count": _slot_buttons.size(),
 		"rendered_slot_count": _slot_models.size(),
-		"texture_binding_count": _texture_binding_count(),
-		"unique_texture_count": _unique_texture_count(),
+		"texture_binding_count": texture_binding_count,
+		"unique_texture_count": texture_ids.size(),
 		"small_screen_mode": _small_screen_mode,
 		"reduced_motion": _reduced_motion,
 		"high_contrast": VisualStyle.high_contrast_enabled,
 		"item_presentation": "rarity_card_grid" if _grouped_card_mode() else "transparent_cutout",
 		"selection_cue": "rarity_outline_card" if _grouped_card_mode() else "underline_and_marker",
 	}
-
-
-func _texture_binding_count() -> int:
-	var count := 0
-	for background_value in _container_backgrounds:
-		var background := background_value as TextureRect
-		if background.visible and background.texture != null:
-			count += 1
-	for foreground_value in _container_foregrounds:
-		var foreground := foreground_value as TextureRect
-		if foreground.visible and foreground.texture != null:
-			count += 1
-	for icon_value in _slot_icons:
-		var icon := icon_value as TextureRect
-		if icon.visible and icon.texture != null:
-			count += 1
-	return count
-
-
-func _unique_texture_count() -> int:
-	var ids: Dictionary = {}
-	for background_value in _container_backgrounds:
-		var background := background_value as TextureRect
-		if background.visible and background.texture != null:
-			ids[background.texture.get_instance_id()] = true
-	for foreground_value in _container_foregrounds:
-		var foreground := foreground_value as TextureRect
-		if foreground.visible and foreground.texture != null:
-			ids[foreground.texture.get_instance_id()] = true
-	for icon_value in _slot_icons:
-		var icon := icon_value as TextureRect
-		if icon.visible and icon.texture != null:
-			ids[icon.texture.get_instance_id()] = true
-	return ids.size()
 
 
 func _build() -> void:
@@ -868,9 +842,7 @@ func _art_rect() -> Rect2:
 
 
 func _apply_slot_styles() -> void:
-	if _grouped_card_mode():
-		_apply_grouped_card_styles()
-		return
+	var grouped := _grouped_card_mode()
 	for index in range(mini(_slot_models.size(), _slot_buttons.size())):
 		var slot: Dictionary = _slot_models[index]
 		var button := _slot_buttons[index] as Button
@@ -881,26 +853,36 @@ func _apply_slot_styles() -> void:
 		var selected := not key.is_empty() and key == _selected_key
 		var focused := not key.is_empty() and key == _focused_key
 		var hovered := not key.is_empty() and key == _hovered_key
-		var cue := ""
+		var cue := "selected" if selected else "focused" if focused else "hovered" if hovered else ""
 		var accent := Color.TRANSPARENT
-		if selected:
-			cue = "selected"
-			accent = VisualStyle.YELLOW
-		elif focused:
-			cue = "focused"
-			accent = VisualStyle.CYAN
-		elif hovered:
-			cue = "hovered"
-			accent = VisualStyle.TEAL
-		var empty_style := StyleBoxEmpty.new()
+		var style: StyleBox
+		if grouped:
+			var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
+			accent = VisualStyle.rarity_outline_color(str(item.get("tier", "")))
+			var fill := Color(VisualStyle.role("surface_raised"), 0.96)
+			if selected:
+				fill = Color(accent, 0.24)
+			elif focused or hovered:
+				fill = Color(accent, 0.16)
+			style = VisualStyle.pixel_box(fill, accent, VisualStyle.BORDER_FOCUS if selected else VisualStyle.BORDER_STANDARD)
+		else:
+			style = StyleBoxEmpty.new()
+			match cue:
+				"selected": accent = VisualStyle.YELLOW
+				"focused": accent = VisualStyle.CYAN
+				"hovered": accent = VisualStyle.TEAL
 		for state in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
-			button.add_theme_stylebox_override(state, empty_style)
+			button.add_theme_stylebox_override(state, style)
 		underline.visible = not cue.is_empty()
 		underline.color = accent
 		var state_marker := str(slot.get("state_marker", "")).strip_edges()
-		_set_slot_marker(marker, cue, state_marker, accent if not cue.is_empty() else Color(VisualStyle.SOFT, 0.68))
+		_set_slot_marker(marker, cue, state_marker, accent if grouped or not cue.is_empty() else Color(VisualStyle.SOFT, 0.68))
+		if grouped:
+			FoundationWidgets.set_control_font_color(_slot_group_labels[index] as Label, accent)
+			FoundationWidgets.set_control_font_color(_slot_count_labels[index] as Label, accent)
+			FoundationWidgets.set_control_font_color(_slot_name_labels[index] as Label, VisualStyle.role("text_primary"))
 		var disabled_reason := str(slot.get("disabled_reason", "")).strip_edges()
-		icon.modulate = Color(1.0, 1.0, 1.0, 0.55) if not disabled_reason.is_empty() and not selected else Color.WHITE
+		icon.modulate = Color(VisualStyle.WHITE, 0.55) if not disabled_reason.is_empty() and not selected else Color.WHITE
 		icon.scale = Vector2.ONE
 		button.modulate = Color.WHITE
 		button.scale = Vector2.ONE
@@ -921,46 +903,6 @@ func _set_slot_marker(marker: Label, cue_id: String, state_marker: String, accen
 	cue_icon.offset_left = cue_icon.offset_right - 12.0
 	cue_icon.offset_top = -14.0
 	cue_icon.offset_bottom = -2.0
-
-
-func _apply_grouped_card_styles() -> void:
-	for index in range(mini(_slot_models.size(), _slot_buttons.size())):
-		var slot: Dictionary = _slot_models[index]
-		var item: Dictionary = slot.get("item", {}) if typeof(slot.get("item", {})) == TYPE_DICTIONARY else {}
-		var button := _slot_buttons[index] as Button
-		var icon := _slot_icons[index] as TextureRect
-		var marker := _slot_markers[index] as Label
-		var underline := _slot_underlines[index] as ColorRect
-		var group_label := _slot_group_labels[index] as Label
-		var name_label := _slot_name_labels[index] as Label
-		var count_label := _slot_count_labels[index] as Label
-		var key := str(slot.get("selection_key", ""))
-		var selected := not key.is_empty() and key == _selected_key
-		var focused := not key.is_empty() and key == _focused_key
-		var hovered := not key.is_empty() and key == _hovered_key
-		var outline := VisualStyle.rarity_outline_color(str(item.get("tier", "")))
-		var fill := Color(VisualStyle.role("surface_raised"), 0.96)
-		if selected:
-			fill = Color(outline, 0.24)
-		elif focused or hovered:
-			fill = Color(outline, 0.16)
-		var border_width := VisualStyle.BORDER_FOCUS if selected else VisualStyle.BORDER_STANDARD
-		var style := VisualStyle.pixel_box(fill, outline, border_width)
-		for state in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
-			button.add_theme_stylebox_override(state, style)
-		var cue := "selected" if selected else "focused" if focused else "hovered" if hovered else ""
-		underline.visible = not cue.is_empty()
-		underline.color = outline
-		var state_marker := str(slot.get("state_marker", "")).strip_edges()
-		_set_slot_marker(marker, cue, state_marker, outline)
-		FoundationWidgets.set_control_font_color(group_label, outline)
-		FoundationWidgets.set_control_font_color(count_label, outline)
-		FoundationWidgets.set_control_font_color(name_label, VisualStyle.role("text_primary"))
-		var disabled_reason := str(slot.get("disabled_reason", "")).strip_edges()
-		icon.modulate = Color(VisualStyle.WHITE, 0.55) if not disabled_reason.is_empty() and not selected else Color.WHITE
-		icon.scale = Vector2.ONE
-		button.modulate = Color.WHITE
-		button.scale = Vector2.ONE
 
 
 func _on_slot_pressed(index: int) -> void:
@@ -1060,7 +1002,7 @@ func _change_container(delta: int) -> void:
 		_active_container_index = posmod(_active_container_index + delta, _containers.size())
 		var destination_pages := _page_count(_active_container())
 		_active_page_index = destination_pages - 1 if delta < 0 else 0
-	_selected_key = _first_preferred_key_on_page(_active_container_index, _active_page_index)
+	_selected_key = _first_preferred_key(_active_container_index, _active_page_index)
 	if _selected_key.is_empty():
 		_reconcile_selection_in_active_container()
 	_render_active_container()
@@ -1143,31 +1085,19 @@ func _reconcile_selection_in_active_container() -> void:
 	_model["selected_key"] = _selected_key
 
 
-func _first_preferred_key(container_index: int) -> String:
+func _first_preferred_key(container_index: int, page_index := -1) -> String:
 	if container_index < 0 or container_index >= _containers.size():
 		return ""
+	var container := _containers[container_index] as Dictionary
+	var slots := JsonCoerceScript._dictionary_array(container.get("slots", []))
+	var start := 0
+	var end := slots.size()
+	if page_index >= 0:
+		var page_size := _page_size(maxi(slots.size(), int(container.get("capacity", 0))))
+		start = page_index * page_size
+		end = mini(slots.size(), start + page_size)
 	var first_inspectable := ""
-	for slot_value in JsonCoerceScript._dictionary_array((_containers[container_index] as Dictionary).get("slots", [])):
-		if not bool(slot_value.get("occupied", false)):
-			continue
-		var key := str(slot_value.get("selection_key", ""))
-		if key.is_empty():
-			continue
-		if first_inspectable.is_empty():
-			first_inspectable = key
-		if bool(slot_value.get("actionable", false)) and str(slot_value.get("disabled_reason", "")).is_empty():
-			return key
-	return first_inspectable
-
-
-func _first_preferred_key_on_page(container_index: int, page_index: int) -> String:
-	if container_index < 0 or container_index >= _containers.size():
-		return ""
-	var slots := JsonCoerceScript._dictionary_array((_containers[container_index] as Dictionary).get("slots", []))
-	var page_size := _page_size(maxi(slots.size(), int((_containers[container_index] as Dictionary).get("capacity", 0))))
-	var start := maxi(0, page_index) * page_size
-	var first_inspectable := ""
-	for index in range(start, mini(slots.size(), start + page_size)):
+	for index in range(start, end):
 		var slot: Dictionary = slots[index]
 		var key := str(slot.get("selection_key", ""))
 		if not bool(slot.get("occupied", false)) or key.is_empty():
