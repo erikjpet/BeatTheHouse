@@ -916,10 +916,8 @@ func _process(delta: float) -> void:
 		return
 	if not _pending_player_map_travel.is_empty() and _should_use_atomic_web_travel_transition() \
 			and is_instance_valid(travel_cinematic_overlay) and travel_cinematic_overlay.street_ride_in_motion():
-		# Decode arrival textures in slices after the first street frame. Room
-		# setup and script work can use the 2D arrival's time on the Web thread.
-		if travel_cinematic_overlay.phase == "street_travel":
-			travel_cinematic_overlay.poll_departure_art()
+		# The 2D arrival can cover room setup. Keep Web's single thread
+		# available for rendering the moving street shot.
 		return
 	_poll_script_prewarm_worker()
 	if _pending_player_start.is_valid():
