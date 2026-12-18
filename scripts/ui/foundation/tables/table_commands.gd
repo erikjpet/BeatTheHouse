@@ -234,20 +234,7 @@ func apply_surface_command(command: Dictionary, index: int = -1, confirm_request
 	_play_surface_command_audio(command, index)
 	var environment_changed := bool(command.get("environment_changed", false))
 	if bool(command.get("request_wager_confirmation", false)):
-		var confirmation_action_id := str(command.get("wager_confirmation_action_id", ""))
-		var confirmation_stake := int(command.get("wager_confirmation_stake", 0))
-		var confirmation_cost := app.wager_gate.wager_cost_for_action(confirmation_action_id, confirmation_stake)
-		if environment_changed:
-			app.autosaves.save_run("Autosaved.")
-		app._refresh()
-		if app.wager_gate.wager_needs_final_bankroll_confirmation(app.current_game, confirmation_action_id, confirmation_stake, confirmation_cost):
-			app.wager_gate.show_wager_confirmation_popup(confirmation_action_id, confirmation_stake, confirmation_cost, false, false)
-			app.pending_slot_auto_wager_context = {
-				"run": app.run_state, "game": app.current_game,
-				"environment_id": str(app.run_state.current_environment.get("id", "")),
-				"state_key": app.current_game_state_key, "session": app.game_surface_session_generation,
-				"bankroll": app.run_state.bankroll, "cost": confirmation_cost,
-			}
+		app.wager_gate.request_slot_auto_confirmation(command, environment_changed)
 		return true
 	var action_id := str(command.get("action_id", ""))
 	var action_kind := str(command.get("action_kind", ""))
