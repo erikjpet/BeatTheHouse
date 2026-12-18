@@ -1,6 +1,5 @@
 extends "res://tests/ending_solvers/ending_solver/player_run_solver.gd"
 
-const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const FirstNight := preload("res://scripts/core/run_solver/first_night_brain.gd")
 const TUTORIAL_SEED := "FIRST-NIGHT-ACE-17"
 

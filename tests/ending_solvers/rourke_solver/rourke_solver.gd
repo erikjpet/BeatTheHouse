@@ -1,6 +1,5 @@
 extends "res://tests/ending_solvers/ending_solver/player_run_solver.gd"
 
-const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const RourkeBrain := preload("res://scripts/core/run_solver/rourke_brain.gd")
 const DuelPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
 const PULL_TAB_SCAN := RourkeBrain.Working.PULL_TAB_SCAN
@@ -40,12 +39,6 @@ func observe() -> Dictionary:
 	else:
 		game["pull_tab_scan_label"] = "PEEK"
 	return view
-
-
-func _ending_command(view: Dictionary) -> String:
-	var result := SolverEngine.decide_for_goal(view, _brain_memory(), _target_ending())
-	_restore_brain(result["memory"])
-	return Decision.command_of(result["decision"])
 
 
 func _record_ending_input(command: String, view: Dictionary) -> void:

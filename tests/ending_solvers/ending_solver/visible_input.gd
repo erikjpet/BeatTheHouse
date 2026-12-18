@@ -215,7 +215,7 @@ func _click_choice(choice_id: String) -> Dictionary:
 		var choice_enabled_value: Variant = choice.get("enabled", false)
 		if typeof(choice_enabled_value) != TYPE_BOOL or not bool(choice_enabled_value):
 			return {"ok": false, "reason": "visible event choice is disabled: %s" % cleaned}
-		var live_popup := _public_rendered_event_popup({})
+		var live_popup := _public_rendered_event_popup()
 		if not bool(live_popup.get("render_valid", false)) \
 				or str(live_popup.get("event_id", "")) != str(event_popup.get("event_id", "")) \
 				or str(live_popup.get("title", "")) != str(event_popup.get("title", "")) \
@@ -574,10 +574,10 @@ func _public_observation() -> Dictionary:
 		and _control_is_rendered(run_report)
 	snapshot["screen"] = screen
 	snapshot["consequence"] = _public_rendered_consequence()
-	snapshot["event_popup"] = _public_rendered_event_popup(_dict(snapshot.get("event_popup", {})))
+	snapshot["event_popup"] = _public_rendered_event_popup()
 	snapshot["talk"] = _public_rendered_talk(_dict(snapshot.get("talk", {})))
-	var status_hud := _public_rendered_status_hud(_dict(snapshot.get("status_hud", {})))
-	status_hud["debt_indicator"] = _public_debt_indicator()
+	var status_hud := _public_rendered_status_hud()
+	status_hud["debt_indicator"] = _public_status_indicator("debt")
 	snapshot["status_hud"] = status_hud
 	snapshot["feedback"] = _public_rendered_feedback()
 	return PublicObservation.sanitize(snapshot)
@@ -666,11 +666,21 @@ func _public_status_indicator(status_id: String) -> Dictionary:
 	return {"rendered": true, "present": true, "tooltip": tooltip}
 
 
-func _public_debt_indicator() -> Dictionary:
-	return _public_status_indicator("debt")
+func _rendered_hud_number(label: Label, maximum: int, dollars: bool = false) -> int:
+	if not _label_text_is_fully_rendered(label):
+		return -1
+	var pattern := RegEx.new()
+	if pattern.compile("^\\$(0|[1-9][0-9]*)$" if dollars else "^(0|[1-9][0-9]*)$") != OK:
+		return -1
+	var found := pattern.search(label.text.strip_edges())
+	var digits := found.get_string(1) if found != null else ""
+	if digits.is_empty() or digits.length() > str(maximum).length():
+		return -1
+	var value := int(digits)
+	return value if value >= 0 and value <= maximum else -1
 
 
-func _public_rendered_status_hud(_source: Dictionary) -> Dictionary:
+func _public_rendered_status_hud() -> Dictionary:
 	var result := {
 		"bankroll_rendered": false,
 		"chips_rendered": false,
@@ -685,39 +695,19 @@ func _public_rendered_status_hud(_source: Dictionary) -> Dictionary:
 	var chips_label := structured_hud.get("chips_value") as Label
 	var heat_label := structured_hud.get("heat_value") as Label
 	var drunk_label := structured_hud.get("drunk_value") as Label
-	if _label_text_is_fully_rendered(wallet_label):
-		var wallet_text := wallet_label.text.strip_edges()
-		var wallet_pattern := RegEx.new()
-		if wallet_pattern.compile("^\\$(0|[1-9][0-9]*)$") == OK:
-			var wallet_match := wallet_pattern.search(wallet_text)
-			var bankroll_digits := wallet_match.get_string(1) if wallet_match != null else ""
-			if not bankroll_digits.is_empty() and bankroll_digits.length() <= 10:
-				var bankroll_value := int(bankroll_digits)
-				if bankroll_value >= 0 and bankroll_value <= 2147483647:
-					result["bankroll"] = bankroll_value
-					result["bankroll_rendered"] = true
-	if _control_is_fully_rendered(chips_chip) and _label_text_is_fully_rendered(chips_label):
-		var chips_text := chips_label.text.strip_edges()
-		var chips_pattern := RegEx.new()
-		if chips_pattern.compile("^(0|[1-9][0-9]*)$") == OK:
-			var chips_match := chips_pattern.search(chips_text)
-			var chips_digits := chips_match.get_string(1) if chips_match != null else ""
-			if not chips_digits.is_empty() and chips_digits.length() <= 10:
-				var chips_value := int(chips_digits)
-				if chips_value >= 0 and chips_value <= 2147483647:
-					result["chips"] = chips_value
-					result["chips_rendered"] = true
-	if _label_text_is_fully_rendered(heat_label):
-		var heat_text := heat_label.text.strip_edges()
-		var heat_pattern := RegEx.new()
-		if heat_pattern.compile("^(0|[1-9][0-9]*)$") == OK:
-			var heat_match := heat_pattern.search(heat_text)
-			var heat_digits := heat_match.get_string(1) if heat_match != null else ""
-			if not heat_digits.is_empty() and heat_digits.length() <= 3:
-				var heat_value := int(heat_digits)
-				if heat_value >= 0 and heat_value <= 100:
-					result["heat_level"] = heat_value
-					result["heat_rendered"] = true
+	var bankroll := _rendered_hud_number(wallet_label, 2147483647, true)
+	if bankroll >= 0:
+		result["bankroll"] = bankroll
+		result["bankroll_rendered"] = true
+	if _control_is_fully_rendered(chips_chip):
+		var chips := _rendered_hud_number(chips_label, 2147483647)
+		if chips >= 0:
+			result["chips"] = chips
+			result["chips_rendered"] = true
+	var heat := _rendered_hud_number(heat_label, 100)
+	if heat >= 0:
+		result["heat_level"] = heat
+		result["heat_rendered"] = true
 	if _label_text_is_fully_rendered(drunk_label):
 		var drunk_text := drunk_label.text.strip_edges()
 		var drunk_pattern := RegEx.new()
@@ -804,8 +794,6 @@ func _public_rendered_talk(source: Dictionary) -> Dictionary:
 	result["typewriter_active"] = not complete
 	if complete:
 		result["summary"] = body_label.text.strip_edges()
-	else:
-		result.erase("summary")
 	return result
 
 
@@ -853,7 +841,7 @@ func _rendered_event_choice_card_snapshot(card: Control) -> Dictionary:
 	}
 
 
-func _public_rendered_event_popup(_source: Dictionary) -> Dictionary:
+func _public_rendered_event_popup() -> Dictionary:
 	var panel := app.get("event_choice_popup_panel") as Control
 	if not _control_is_rendered(panel):
 		return {"visible": false, "render_valid": false}

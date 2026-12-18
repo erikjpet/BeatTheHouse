@@ -12,6 +12,7 @@ const SHUTDOWN_DRAIN_FRAMES := 12
 enum ResultRecovery { NONE, WATCH_RESULT, SAVE_SENT, SAVED, LOAD_SENT, DONE }
 
 const SolverEngine := preload("res://scripts/core/run_solver/run_solver_engine.gd")
+const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const RuntimeObserver := preload("res://scripts/core/run_solver/runtime_observer.gd")
 const PolicyMemory := preload("res://scripts/core/run_solver/policy_memory.gd")
 
@@ -87,7 +88,7 @@ func _boot() -> void:
 	var previous_decision := ""
 	var previous_decision_started := Time.get_ticks_msec()
 	var action_limit := action_budget_override if action_budget_override > 0 else _max_actions()
-	var decision_limit := maxi(_max_iterations(), action_budget_override * 8)
+	var decision_limit := maxi(_max_actions(), action_budget_override) * 8
 	for _iteration in range(decision_limit):
 		var view := observe()
 		var screen: Dictionary = view.get("screen", {})
@@ -272,8 +273,10 @@ func _ending_room_recovered() -> void:
 	pass
 
 
-func _ending_command(_view: Dictionary) -> String:
-	return ""
+func _ending_command(view: Dictionary) -> String:
+	var result := SolverEngine.decide_for_goal(view, _brain_memory(), _target_ending())
+	_restore_brain(result["memory"])
+	return Decision.command_of(result["decision"])
 
 
 func _select_route(id: String) -> void:
@@ -307,10 +310,6 @@ func _ending_stop_reason(_view: Dictionary) -> String:
 
 func _max_actions() -> int:
 	return 650
-
-
-func _max_iterations() -> int:
-	return 5200
 
 
 func _target_key() -> String:

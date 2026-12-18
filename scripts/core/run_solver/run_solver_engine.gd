@@ -21,11 +21,11 @@ static func advise(view: Dictionary, memory: Dictionary, load_piece: Callable = 
 	var nodes: Array = view.get("travel", {}).get("nodes", [])
 	# Route predictions only affect scores when a visible fare might be unaffordable.
 	if not bool(run.get("tutorial", false)) and nodes.any(func(node: Dictionary) -> bool: return int(node.get("cost", 0)) > cash):
-		var gold_memory: Dictionary = runs.get(Picker.GOLD, {})
-		var rourke_memory: Dictionary = runs.get(Picker.ROURKE, {})
-		stops[Picker.GOLD] = Gold.choose_destination(view, gold_memory)
-		stops[Picker.ROURKE] = stops[Picker.GOLD] if gold_memory.get("opening", {}) == rourke_memory.get("opening", {}) \
-			else Rourke.choose_destination(view, rourke_memory)
+		var gold_opening: Dictionary = runs.get(Picker.GOLD, {}).get("opening", {})
+		var rourke_opening: Dictionary = runs.get(Picker.ROURKE, {}).get("opening", {})
+		stops[Picker.GOLD] = Opening.choose_for_run(view, gold_opening)
+		stops[Picker.ROURKE] = stops[Picker.GOLD] if gold_opening == rourke_opening \
+			else Opening.choose_for_run(view, rourke_opening)
 		stops[Picker.CREW] = Crew.choose_destination(view, runs.get(Picker.CREW, {}))
 	var picked := Picker.evaluate(view, next, stops, preferred_goal)
 	var goal := str(picked["goal"])

@@ -1,18 +1,7 @@
 extends RefCounted
 
-# Builds the Crystal Ball checklist rows from milestones.json.
-# Pure and static so tests can drive it with plain dictionaries.
-#
-# context  = _coach_context_snapshot() plus {"ball": {"goal", "done"}} (see contract.md)
-# goal     = "first_night" | "gold_card" | "rourke_duel" | "crew_heist"
-# decision = the engine's Decision (its milestone wins the "now" row when set)
-# latched  = memory["crystal_ball"]["done"]: {milestone_id: true}; done rows never un-tick
-#
-# Returns {"rows": [{"id","state","label","step"}], "latched": {...}, "now_id": String}
-# state: "warn" (survival, on top), "done" (last 2), "now" (1), "next" (up to 2).
-
-# Uses the coach predicate evaluator so lessons and the ball read state the same way.
-# Add to coach_view_model.gd: static func predicate_matches(p: Dictionary, c: Dictionary) -> bool: return _predicate_matches(p, c)
+# Completed milestones stay checked. The current decision takes priority among open rows.
+# The checklist and tutorial lessons share the same predicate evaluator.
 const CoachViewModelScript := preload("res://scripts/ui/coach_view_model.gd")
 const DONE_SHOWN := 2
 const NEXT_SHOWN := 2
@@ -31,9 +20,7 @@ static func build(milestones: Dictionary, goal: String, context: Dictionary, dec
 		if bool(new_latched.get(id, false)) or _all_match(row.get("done_when", []), context):
 			new_latched[id] = true
 			done_ids.append(id)
-		elif not row.get("skip_when", []).is_empty() and _all_match(row.get("skip_when", []), context):
-			continue
-		else:
+		elif not _all_match(row.get("skip_when", []), context):
 			open_ids.append(id)
 	var now_id := ""
 	var wanted := str(decision.get("milestone", ""))
