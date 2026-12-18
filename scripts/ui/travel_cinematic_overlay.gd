@@ -326,6 +326,10 @@ func departure_pending() -> bool:
 	return _departure_pending
 
 
+func street_ride_in_motion() -> bool:
+	return _city_ride_start_frame >= 0 or (_city_picture.visible and not _city_ride_finished)
+
+
 func _configure_arrival_art() -> void:
 	_street = _load_art(str(_scene["street_path"]))
 	_backdrop = _load_art(str(_scene["background_path"]))

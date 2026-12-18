@@ -9428,6 +9428,11 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 	if bool(result.get("ok", false)):
 		await _prewarm_travel_modules_in_steps(candidate.current_environment, frame_boundary)
 	await frame_boundary
+	# Publish, prepare the room and autosave at the handoff to the arrival scene.
+	# Those steps share Web's render thread even when the destination is staged.
+	while bool(result.get("ok", false)) and _player_map_travel_staged and is_inside_tree() \
+			and is_instance_valid(travel_cinematic_overlay) and travel_cinematic_overlay.street_ride_in_motion():
+		await frame_boundary
 	if not _player_map_travel_staged or not is_inside_tree():
 		return
 	_player_map_travel_staged = false
@@ -9502,6 +9507,8 @@ func _finish_player_map_travel(wait: bool = false) -> void:
 	if is_instance_valid(travel_cinematic_overlay) and not travel_cinematic_overlay.poll_departure_art(wait):
 		return
 	if not wait and _player_map_travel_thread.is_alive():
+		return
+	if not wait and is_instance_valid(travel_cinematic_overlay) and travel_cinematic_overlay.street_ride_in_motion():
 		return
 	var worker_result: Variant = _player_map_travel_thread.wait_to_finish()
 	_player_map_travel_thread = null
