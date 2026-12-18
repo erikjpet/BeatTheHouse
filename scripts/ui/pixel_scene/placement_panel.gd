@@ -280,7 +280,7 @@ func ensure_controls() -> void:
 		layer_button.size_flags_stretch_ratio = 1.0
 		layer_button.disabled = true
 		layer_button.tooltip_text = "%s draw layer (%d). Higher layers appear above lower layers." % [layer_name.capitalize(), int(PlacementSlots.SLOT_DRAW_LAYERS.get(layer_name, 0))]
-		layer_button.toggled.connect(editor.on_slot_layer_toggled.bind(layer_name))
+		layer_button.toggled.connect(_on_slot_layer_toggled.bind(layer_name))
 		_slot_layer_buttons[layer_name] = layer_button
 		_slot_layer_row.add_child(layer_button)
 	var size_label := Label.new()
@@ -297,7 +297,7 @@ func ensure_controls() -> void:
 	_slot_scale_decrease_button.custom_minimum_size = Vector2(38.0, PANEL_CONTROL_HEIGHT)
 	_slot_scale_decrease_button.tooltip_text = "Make the selected slot's object 10% smaller."
 	_slot_scale_decrease_button.disabled = true
-	_slot_scale_decrease_button.pressed.connect(editor.adjust_slot_scale.bind(-PlacementSlots.SLOT_OBJECT_SCALE_STEP))
+	_slot_scale_decrease_button.pressed.connect(_adjust_slot_scale.bind(-PlacementSlots.SLOT_OBJECT_SCALE_STEP))
 	_slot_layer_row.add_child(_slot_scale_decrease_button)
 	_slot_scale_reset_button = Button.new()
 	_slot_scale_reset_button.name = "ResetSlotObjectSize"
@@ -305,7 +305,7 @@ func ensure_controls() -> void:
 	_slot_scale_reset_button.custom_minimum_size = Vector2(58.0, PANEL_CONTROL_HEIGHT)
 	_slot_scale_reset_button.tooltip_text = "Current object size. Press to restore 100%."
 	_slot_scale_reset_button.disabled = true
-	_slot_scale_reset_button.pressed.connect(editor.set_slot_scale.bind(1.0))
+	_slot_scale_reset_button.pressed.connect(_apply_slot_scale.bind(1.0))
 	_slot_layer_row.add_child(_slot_scale_reset_button)
 	_slot_scale_increase_button = Button.new()
 	_slot_scale_increase_button.name = "IncreaseSlotObjectSize"
@@ -313,7 +313,7 @@ func ensure_controls() -> void:
 	_slot_scale_increase_button.custom_minimum_size = Vector2(38.0, PANEL_CONTROL_HEIGHT)
 	_slot_scale_increase_button.tooltip_text = "Make the selected slot's object 10% larger."
 	_slot_scale_increase_button.disabled = true
-	_slot_scale_increase_button.pressed.connect(editor.adjust_slot_scale.bind(PlacementSlots.SLOT_OBJECT_SCALE_STEP))
+	_slot_scale_increase_button.pressed.connect(_adjust_slot_scale.bind(PlacementSlots.SLOT_OBJECT_SCALE_STEP))
 	_slot_layer_row.add_child(_slot_scale_increase_button)
 
 	var layout_actions := HBoxContainer.new()
@@ -605,8 +605,8 @@ func _update_slot_panel(progress: Dictionary) -> void:
 		slot = slot_model.by_id(slot_model.slot_hovered_id)
 		showing_hover = not slot.is_empty()
 	if slot.is_empty():
-		sync_slot_layer_buttons({}, false)
-		sync_slot_scale_buttons({}, false)
+		_sync_slot_layer_buttons({}, false)
+		_sync_slot_scale_buttons({}, false)
 		var visibility_summary := "Occupied slots"
 		if slot_model.slot_show_empty_capacity:
 			visibility_summary = "Empty slots shown"
@@ -621,8 +621,8 @@ func _update_slot_panel(progress: Dictionary) -> void:
 	family = slot_model.slot_family(slot)
 	var scope_label := "SCENARIO-LOCAL" if slot_model.slot_scope(slot) == "scenario_local" else "ROOM-SHARED"
 	var editable := slot_model.slot_is_editable(slot)
-	sync_slot_layer_buttons(slot, not showing_hover and editable)
-	sync_slot_scale_buttons(slot, not showing_hover and editable)
+	_sync_slot_layer_buttons(slot, not showing_hover and editable)
+	_sync_slot_scale_buttons(slot, not showing_hover and editable)
 	var kind := str(slot.get("kind", family))
 	var placement_class := str(slot.get("footprint_class", "unknown"))
 	var support := str(slot.get("support_id", "free"))
@@ -681,7 +681,27 @@ func _update_slot_panel(progress: Dictionary) -> void:
 	_reset_button.disabled = showing_hover or not editable
 
 
-func sync_slot_layer_buttons(slot: Dictionary, editable: bool) -> void:
+func _adjust_slot_scale(delta: float) -> void:
+	var slot := slot_model.by_id(slot_model.slot_selected_id)
+	if not slot.is_empty():
+		_apply_slot_scale(slot_model.slot_object_scale(slot) + delta)
+
+
+func _apply_slot_scale(scale: float) -> void:
+	if not editor.set_slot_scale(scale):
+		var slot := slot_model.by_id(slot_model.slot_selected_id)
+		_sync_slot_scale_buttons(slot, slot_model.slot_is_editable(slot))
+
+
+func _on_slot_layer_toggled(pressed: bool, layer_name: String) -> void:
+	if not pressed or not PlacementSlots.SLOT_DRAW_LAYERS.has(layer_name):
+		return
+	if not editor.set_slot_layer(int(PlacementSlots.SLOT_DRAW_LAYERS[layer_name])):
+		var slot := slot_model.by_id(slot_model.slot_selected_id)
+		_sync_slot_layer_buttons(slot, slot_model.slot_is_editable(slot))
+
+
+func _sync_slot_layer_buttons(slot: Dictionary, editable: bool) -> void:
 	var active_layer := slot_model.slot_draw_layer(slot) if not slot.is_empty() else 99
 	for layer_name_value in PlacementSlots.SLOT_DRAW_LAYERS.keys():
 		var layer_name := str(layer_name_value)
@@ -693,7 +713,7 @@ func sync_slot_layer_buttons(slot: Dictionary, editable: bool) -> void:
 		button.set_pressed_no_signal(active_layer == int(PlacementSlots.SLOT_DRAW_LAYERS.get(layer_name, 0)))
 
 
-func sync_slot_scale_buttons(slot: Dictionary, editable: bool) -> void:
+func _sync_slot_scale_buttons(slot: Dictionary, editable: bool) -> void:
 	var has_slot := not slot.is_empty()
 	var scale := slot_model.slot_object_scale(slot) if has_slot else 1.0
 	if _slot_scale_decrease_button != null:

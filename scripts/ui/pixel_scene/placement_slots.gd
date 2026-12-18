@@ -496,7 +496,7 @@ func slot_visual_rect(slot: Dictionary, base_rect: Rect2 = Rect2()) -> Rect2:
 			continue
 		var model := canvas._slot_machine_world_visual_rect(occupant, rect, scale)
 		if model.has_area():
-			return canvas._games.slot_frame_rect(model)
+			return RoomObjects.slot_frame_rect(model)
 	if not rect.has_area() or is_equal_approx(scale, 1.0):
 		return rect
 	var anchor := slot_position(slot) + rect.position - authored_rect.position

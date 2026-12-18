@@ -3920,7 +3920,7 @@ func _interaction_rect_for_model(object_data: Dictionary, rect: Rect2) -> Rect2:
 	if _uses_apartment_art(object_data):
 		return rect
 	if _is_slot_cabinet(object_data):
-		rect = _games.slot_frame_rect(rect)
+		rect = RoomObjects.slot_frame_rect(rect)
 	elif object_data.get("type") == "travel" and str(object_data.get("prop", "arrow")) not in ["door", "bus_stop", "payphone", "ride"]:
 		var face := Rect2(_props.travel_arrow_center(rect) - Vector2(40, 14), Vector2(80, 28))
 		rect = rect.merge(face.grow(4.0))

@@ -10,6 +10,13 @@ const DEFAULT_OBJECT_VISUAL_MIN_SIZE := Vector2(72.0, 48.0)
 const SAL_SHELF_VISUAL_MIN_SIZE := Vector2(44.0, 44.0)
 
 
+static func slot_frame_rect(rect: Rect2) -> Rect2:
+	return Rect2(
+		rect.position + Vector2(rect.size.x * 0.14, rect.size.y * 0.03),
+		Vector2(rect.size.x * 0.72, rect.size.y * 0.92)
+	)
+
+
 static func from_snapshot(snapshot: Dictionary, in_apartment: bool) -> Array:
 	var interactable_objects: Array = snapshot.get("interactable_objects", [])
 	var objects: Array = []

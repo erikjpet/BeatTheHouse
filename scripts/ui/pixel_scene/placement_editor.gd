@@ -86,22 +86,13 @@ func flush_deferred_placement_authority() -> void:
 	canvas.developer_placement_refresh_requested.emit()
 
 
-func adjust_slot_scale(delta: float) -> void:
+func set_slot_scale(scale: float) -> bool:
 	var slot := slot_model.by_id(slot_model.slot_selected_id)
-	if slot.is_empty():
-		return
-	set_slot_scale(slot_model.slot_object_scale(slot) + delta)
-
-
-func set_slot_scale(scale: float) -> void:
-	var slot := slot_model.by_id(slot_model.slot_selected_id)
-	if slot.is_empty() or not slot_model.slot_is_editable(slot):
-		canvas._panel.sync_slot_scale_buttons(slot, false)
-		return
+	if not slot_model.slot_is_editable(slot):
+		return false
 	var normalized_scale := snappedf(clampf(scale, PlacementSlots.SLOT_OBJECT_SCALE_MIN, PlacementSlots.SLOT_OBJECT_SCALE_MAX), PlacementSlots.SLOT_OBJECT_SCALE_STEP)
 	if is_equal_approx(normalized_scale, slot_model.slot_object_scale(slot)):
-		canvas._panel.sync_slot_scale_buttons(slot, true)
-		return
+		return false
 	var request := {
 		"environment": slot_model.slot_environment(),
 		"slot_id": slot_model.slot_selected_id,
@@ -112,33 +103,30 @@ func set_slot_scale(scale: float) -> void:
 	}
 	canvas.developer_slot_scale_requested.emit(request)
 	if bool(request.get("_slot_scale_handled", false)) and not bool(request.get("_slot_scale_persisted", false)):
-		canvas._panel.sync_slot_scale_buttons(slot, true)
-		return
-	_record_placement_undo(request)
-	slot_model.invalidate_geometry()
-	placement_changed.emit()
-	canvas.queue_redraw()
+		return false
+	_accept_slot_change(request)
+	return true
 
 
-func on_slot_layer_toggled(pressed: bool, layer_name: String) -> void:
-	if not pressed or not PlacementSlots.SLOT_DRAW_LAYERS.has(layer_name):
-		return
-	var slot := slot_model.by_id(slot_model.slot_selected_id)
-	if slot.is_empty() or not slot_model.slot_is_editable(slot):
-		canvas._panel.sync_slot_layer_buttons(slot, false)
-		return
+func set_slot_layer(layer: int) -> bool:
+	if not slot_model.slot_is_editable(slot_model.by_id(slot_model.slot_selected_id)):
+		return false
 	var request := {
 		"environment": slot_model.slot_environment(),
 		"slot_id": slot_model.slot_selected_id,
-		"layer": int(PlacementSlots.SLOT_DRAW_LAYERS.get(layer_name, 0)),
+		"layer": layer,
 		"_undo_context_key": PlacementSlots.context_key(canvas.foundation_snapshot),
 		"_slot_layer_handled": false,
 		"_slot_layer_persisted": false,
 	}
 	canvas.developer_slot_layer_requested.emit(request)
 	if bool(request.get("_slot_layer_handled", false)) and not bool(request.get("_slot_layer_persisted", false)):
-		canvas._panel.sync_slot_layer_buttons(slot, true)
-		return
+		return false
+	_accept_slot_change(request)
+	return true
+
+
+func _accept_slot_change(request: Dictionary) -> void:
 	_record_placement_undo(request)
 	slot_model.invalidate_geometry()
 	placement_changed.emit()

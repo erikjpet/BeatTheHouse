@@ -246,13 +246,6 @@ func _draw_slot_cabinet_prop(rect: Rect2, object_data: Dictionary, accent: Color
 		canvas.draw_line(safe.position + Vector2(safe.size.x * 0.12, safe.size.y * 0.20), safe.position + Vector2(safe.size.x * 0.88, safe.size.y * 0.78), VisualStyle.SOFT, 3)
 
 
-func slot_frame_rect(rect: Rect2) -> Rect2:
-	return Rect2(
-		rect.position + Vector2(rect.size.x * 0.14, rect.size.y * 0.03),
-		Vector2(rect.size.x * 0.72, rect.size.y * 0.92)
-	)
-
-
 func slot_static_layer(rect: Rect2, object_data: Dictionary, fallback_accent: Color) -> Dictionary:
 	var object_id := str(object_data.get("id", object_data.get("label", "generated_machine")))
 	var visual := slot_visual_state(object_data)
@@ -281,7 +274,7 @@ func slot_static_layer(rect: Rect2, object_data: Dictionary, fallback_accent: Co
 			return cached
 	var profile := _slot_prop_profile(object_data, fallback_accent)
 	var phase := float(abs(hash(object_id)) % 1000) / 1000.0
-	var safe := slot_frame_rect(rect)
+	var safe := RoomObjects.slot_frame_rect(rect)
 	var format_id := str(profile.get("format_id", "classic_3_reel"))
 	var reel_count := maxi(3, int(profile.get("reel_count", 3)))
 	var row_count := maxi(1, int(profile.get("row_count", 1)))
