@@ -6,11 +6,11 @@ All paths below are relative to [assets/art/scratch_tickets](../../assets/art/sc
 
 ## Illustrated sets and print editions
 
-| Set | Normal and First Edition | Alternate | Original (older stock) | Ivory artwork |
+| Set | Normal and First Edition | Alternate | Original (older stock) | Ivory artwork on Alternate tickets |
 | --- | --- | --- | --- | --- |
-| Roadside Lottery | Vinyl and sax player | Brass saxophone | Stage microphone | Highway cruiser |
-| Neon Nights | Motor-lodge star | Cocktail glass | Moonlit marquee | Jukebox |
-| Sunday Edition | Rotary press | Crossword and pencil | Weekend broadsheet | Twin-reel projector |
+| Roadside Lottery | Vinyl and sax player | Brass saxophone | Stage microphone | Highway cruiser on Mile Marker |
+| Neon Nights | Motor-lodge star | Cocktail glass | Moonlit marquee | Jukebox on Neon Sevens |
+| Sunday Edition | Rotary press | Crossword and pencil | Weekend broadsheet | Twin-reel projector on Double Feature |
 
 The art index registers the historical `blue` plate folders for Normal and First Edition, and `copper` for Alternate. Roadside uses the top-level files in the tables below for Normal and First Edition. The [set folders](../../assets/art/scratch_tickets/sets/) hold `lid.webp` (704 × 480, opaque), `sleeve.webp` (640 × 567, straight alpha), `inner.webp` and `single.webp` (330 × 592, straight alpha). All issues share the same cutting dies, seal, side wraps and unprinted lining. The sleeve clip, foil crimps and edition slips occupy the positions below.
 
@@ -18,7 +18,11 @@ The art index maps each issue to its four textures in `print.tres`. The game rea
 
 The Alternate wrappers borrow their dark stock, accent ink, and ruled lower print strip from Lucky 7s, Last Call, and Crossword Corner.
 
+The saved name `Ivory` means First Edition. These packs use the Normal plates with the First Edition slip. The default print run covers the nine registered designs across the three sets.
+
 Run `python branding/scratch_prints/render_collector_packs.py` to reprint the carton lids, bundle sleeves, single packs, inner packs, and the Alternate and First Edition slips. Edit the artwork in `branding/scratch_prints/collector_illustrations.py` and the packaging lettering paths in `branding/scratch_prints/collector_lettering.py`. The foil and sleeve printers preserve the cutout alpha and leave room for the live edition slip. Select an individual design with an argument such as `neon/copper` or preview it with `--output-dir`.
+
+To preview a historical design, select it explicitly with an argument such as `neon/ivory --output-dir <preview-folder>`. The printer reads the original sleeve clips, pack crimps and cutout alpha from the [Ivory templates](../../branding/scratch_prints/templates/). These templates stay outside game exports.
 
 ## Carton
 
@@ -65,7 +69,7 @@ The standalone Punchline prototypes are the packaging masters. Match their masth
 
 Alternate tickets use complete opaque plates in `layers/alternate/<print-id>.webp`. Each plate shares its Normal counterpart’s canvas and registered scratch wells. Carry each set’s lettering, illustration and ink through the border, play field and claim strip. First Edition prints use the Normal face with the small `first_edition_stamp.svg` overprint.
 
-Each set uses its four historical wrapper illustrations once across the four Alternate tickets. The assignments and illustration crops are defined in `branding/scratch_prints/alternate_pack_art.py`. They use the artwork from the matching flat carton lid and the set's own masthead. The historical wrapper folder names identify artwork sources. The ticket edition still comes from the print-edition roll.
+Each set uses its four historical wrapper illustrations once across the four Alternate tickets. The assignments and illustration crops are defined in `branding/scratch_prints/alternate_pack_art.py`. The printer reads registered carton lids from the game and renders the three Ivory lids in memory from the original drawings. Each ticket uses its set’s masthead. The ticket edition still comes from the print-edition roll.
 
 Rebuild the Alternate plates with `python branding/scratch_prints/render_alternate.py` using the same Pillow and resvg-py dependencies as the regular print tool.
 

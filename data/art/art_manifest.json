@@ -51,13 +51,6 @@
       "entrance_renderer": "res://scripts/ui/travel_entrance_view.gd",
       "player_renderer": "res://scripts/ui/character_avatar_view.gd",
       "modes": ["walk", "bus", "taxi", "night_cab"],
-      "historical_unused_ground_materials": {
-        "texture": "res://assets/art/travel/travel_ground_materials.png",
-        "reference_size": [1774, 887],
-        "source_band_height_uv": 0.15,
-        "source_top_uv": {"asphalt": 0.079, "concrete": 0.412, "gravel": 0.745},
-        "assignment": "Superseded by each destination's integrated main image; not loaded or rendered by the current travel catalog."
-      },
       "vehicle_contracts": ["res://data/art/travel_back_alley_bar.json", "res://data/art/travel_standard_vehicles.json"],
       "exterior_contracts": ["res://data/art/travel_exteriors_urban.json", "res://data/art/travel_exteriors_residential_music.json", "res://data/art/travel_exteriors_landmark_outdoor.json"],
       "exterior_assets": {
