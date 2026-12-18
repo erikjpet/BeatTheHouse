@@ -1,5 +1,6 @@
 extends RefCounted
 
+const ScratchVendorTermsScript := preload("res://scripts/core/scratch_vendor_terms.gd")
 const WEB_STORED_GRAND_CASINO_RUNTIME_INTERVAL_MSEC := 1500
 const ENVIRONMENT_RUNTIME_STATE_KEY_CACHE_LIMIT := 64
 
@@ -18,6 +19,54 @@ func reset_for_run() -> void:
 	_state_key_cache.clear()
 	_scratch_keys.clear()
 	scheduler.clear()
+
+
+# A partial heat update can finish here. Other changes need a room refresh after the clock advances.
+func advance_ticket_line(machine: Dictionary, delta: float) -> bool:
+	var game := app._game_module_for_id("scratch_tickets")
+	if game == null:
+		return false
+	var at_cabinet := app.current_screen == FoundationMain.SCREEN_GAME and app.current_game != null and app.current_game.get_id() == "scratch_tickets"
+	var collected := int(machine.get("scalper_cleared_count", 0))
+	var deliveries := int(machine.get("restock_event_count", 0))
+	var line := str(machine.get("line", ""))
+	var heat := app.run_state.suspicion_level()
+	var now: int = app._current_game_surface_input_time_msec() if at_cabinet else 0
+	var update: Dictionary = game.call("advance_line_update", app.run_state, app.run_state.current_environment, delta, at_cabinet, now)
+	if update.is_empty():
+		return false
+	var milestone := at_cabinet and floori(heat / 5.0) != floori(app.run_state.suspicion_level() / 5.0)
+	if collected != int(machine.get("scalper_cleared_count", 0)) or deliveries != int(machine.get("restock_event_count", 0)) \
+			or line != str(machine.get("line", "")) or milestone:
+		app.autosaves.save_run("Ticket machine saved.")
+	if at_cabinet and not milestone and update.has("queue_heat") and not app.run_state.is_tutorial_run():
+		app._refresh_foundation(0, false, update)
+		return false
+	if not at_cabinet and app.current_screen != FoundationMain.SCREEN_ENVIRONMENT:
+		return false
+	app._refresh_run_boundary()
+	return true
+
+
+func advance_stored_ticket_lines(active: Dictionary, seconds: float) -> void:
+	var game: GameModule
+	for node: Dictionary in app.run_state.world_map.get("nodes", []):
+		var stored: Dictionary = node.get("environment", {})
+		var has_machine: bool = stored.get("game_states", {}).has("scratch_tickets")
+		if not has_machine:
+			if node.get("id") != ScratchVendorTermsScript.GAS or active.get("archetype_id") == ScratchVendorTermsScript.GAS \
+					or not ScratchVendorTermsScript.needs_unvisited_gas_tick(app.run_state):
+				continue
+		elif stored.get("id", "") == active.get("id", ""):
+			continue
+		if game == null:
+			game = app._game_module_for_id("scratch_tickets")
+			if game == null:
+				return
+		if has_machine:
+			game.call("advance_line", app.run_state, stored, seconds, false, 0)
+		else:
+			game.call("advance_unvisited_gas", app.run_state, seconds)
 
 
 func advance() -> void:

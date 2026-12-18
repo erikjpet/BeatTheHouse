@@ -68,7 +68,6 @@ const TERMINAL_RESUME_CHECKPOINT_FLAG := "terminal_resume_checkpoint_saved"
 const ACTION_CATEGORY_GAMES := "games"
 const ACTION_CATEGORY_ITEMS := "items"
 const ACTION_CATEGORY_TRAVEL := "travel"
-const ScratchVendorTermsScript := preload("res://scripts/core/scratch_vendor_terms.gd")
 const WEB_GAME_SCRIPT_BUNDLE_PATH := "res://scripts/core/web_game_script_bundle.gd"
 const SCRATCH_TICKETS_MODULE_PATH := "res://scripts/games/scratch_tickets.gd"
 const WEB_CABINET_LOAD_ORDER := {
@@ -850,32 +849,12 @@ func _advance_run_game_clock(delta: float) -> void:
 		return
 	var scratch_env := run_state.current_environment
 	var scratch_machine: Dictionary = scratch_env.get("game_states", {}).get("scratch_tickets", {})
-	var at_cabinet := current_screen == SCREEN_GAME and current_game != null and current_game.get_id() == "scratch_tickets"
-	var room_refresh_needed := false
-	if not scratch_machine.is_empty():
-		var game := _game_module_for_id("scratch_tickets")
-		var old_collected := int(scratch_machine.get("scalper_cleared_count", 0))
-		var old_delivery := int(scratch_machine.get("restock_event_count", 0))
-		var old_line := str(scratch_machine.get("line", ""))
-		var old_heat := run_state.suspicion_level()
-		var queue_update: Dictionary = game.call("advance_line_update", run_state, scratch_env, delta, at_cabinet, _current_game_surface_input_time_msec() if at_cabinet else 0) if game != null else {}
-		if not queue_update.is_empty():
-			var heat_milestone := at_cabinet and floori(old_heat / 5.0) != floori(run_state.suspicion_level() / 5.0)
-			if old_collected != int(scratch_machine.get("scalper_cleared_count", 0)) \
-					or old_delivery != int(scratch_machine.get("restock_event_count", 0)) \
-					or old_line != str(scratch_machine.get("line", "")) or heat_milestone:
-				autosaves.save_run("Ticket machine saved.")
-			if at_cabinet and not heat_milestone and queue_update.has("queue_heat") and not run_state.is_tutorial_run():
-				_refresh_foundation(0, false, queue_update)
-			elif at_cabinet or current_screen == SCREEN_ENVIRONMENT:
-				_refresh_run_boundary()
-				room_refresh_needed = true
+	var room_refresh_needed := not scratch_machine.is_empty() and room_runtime.advance_ticket_line(scratch_machine, delta)
 	environment_clock_fractional_minutes += maxf(0.0, delta) * GAME_CLOCK_MINUTES_PER_REAL_SECOND
 	var elapsed_minutes := int(floor(environment_clock_fractional_minutes))
 	if elapsed_minutes <= 0:
 		if room_refresh_needed:
-			_invalidate_run_screen_layout()
-			_finish_foundation_refresh()
+			_finish_clock_refresh()
 		return
 	var previous_cage_marker := run_state.grand_casino_atm_debt()
 	var previous_room_revision := run_state.room_presentation_revision()
@@ -885,8 +864,7 @@ func _advance_run_game_clock(delta: float) -> void:
 	var clock_result := run_state.advance_game_clock_minutes(elapsed_minutes)
 	if not bool(clock_result.get("ok", false)):
 		if room_refresh_needed:
-			_invalidate_run_screen_layout()
-			_finish_foundation_refresh()
+			_finish_clock_refresh()
 		return
 	if watching_from_floor and run_state.game_clock_minutes >= next_supply_check:
 		var cabinet := _game_module_for_id("scratch_tickets")
@@ -894,28 +872,17 @@ func _advance_run_game_clock(delta: float) -> void:
 	if CrystalBallServiceScript.clock_bucket(run_state.game_clock_minutes) != previous_ball_bucket:
 		inventory_ui.request_crystal_ball_refresh()
 	environment_clock_fractional_minutes -= float(elapsed_minutes)
-	for node: Dictionary in run_state.world_map.get("nodes", []):
-		var stored: Dictionary = node.get("environment", {})
-		if node.get("id") == ScratchVendorTermsScript.GAS and scratch_env.get("archetype_id") != ScratchVendorTermsScript.GAS \
-				and not stored.get("game_states", {}).has("scratch_tickets"):
-			if ScratchVendorTermsScript.needs_unvisited_gas_tick(run_state):
-				var gas_game := _game_module_for_id("scratch_tickets")
-				if gas_game != null:
-					gas_game.call("advance_unvisited_gas", run_state, elapsed_minutes / GAME_CLOCK_MINUTES_PER_REAL_SECOND)
-			continue
-		if stored.get("id", "") == scratch_env.get("id", "") or not stored.get("game_states", {}).has("scratch_tickets"):
-			continue
-		var scratch_game := _game_module_for_id("scratch_tickets")
-		if scratch_game != null:
-			scratch_game.call("advance_line", run_state, stored, elapsed_minutes / GAME_CLOCK_MINUTES_PER_REAL_SECOND, false, 0)
+	room_runtime.advance_stored_ticket_lines(scratch_env, elapsed_minutes / GAME_CLOCK_MINUTES_PER_REAL_SECOND)
 	if structured_hud != null and run_state.narrative_flags.has("scratch_schedules"):
 		structured_hud.update_ticket_schedule(FoundationHudViewModelScript.ticket_schedule(run_state))
 
 	if ticket_desk != null:
 		var watching_table := environment_canvas != null and environment_canvas.ticket_desk_mode == "Swap Table"
-		ticket_desk.receive_vendor_return(run_state,watching_table)
-		if watching_table: ticket_desk.sync_vendor_trip(run_state)
-		if watching_table or ticket_desk.table_open(): ticket_desk.tick_market(run_state)
+		ticket_desk.receive_vendor_return(run_state, watching_table)
+		if watching_table:
+			ticket_desk.sync_vendor_trip(run_state)
+		if watching_table or ticket_desk.table_open():
+			ticket_desk.tick_market(run_state)
 	if not run_state.pending_talk_event("vince_swap_offer").is_empty():
 		talk_queue.refresh_talk_dock()
 	if environment_canvas != null and environment_canvas.environment_id == "punchline_back_room":
@@ -950,8 +917,7 @@ func _advance_run_game_clock(delta: float) -> void:
 			and _room_catalog_owner != room_catalog.current_room_catalog_owner()):
 		_refresh()
 	elif room_refresh_needed:
-		_invalidate_run_screen_layout()
-		_finish_foundation_refresh()
+		_finish_clock_refresh()
 	else:
 		_refresh_character_offer_visibility()
 		if previous_cage_marker != run_state.grand_casino_atm_debt() \
@@ -961,6 +927,11 @@ func _advance_run_game_clock(delta: float) -> void:
 			var entry := run_state.next_pending_talk_event()
 			if str(entry.get("dialogue_id", "")) == "linda_cage_services":
 				talk_queue.refresh_talk_dock()
+
+
+func _finish_clock_refresh() -> void:
+	_invalidate_run_screen_layout()
+	_finish_foundation_refresh()
 
 
 func _crew_hourly_room_boundary_ready() -> bool:
