@@ -49,6 +49,16 @@ func _ordinary(app) -> void:
 	app._open_crystal_ball()
 	var reveal: Dictionary = app.crystal_ball_reveal.current_snapshot()
 	_check(reveal.open and reveal.phase == "idle" and reveal.rows.size() == lines.rows.size(), "Gaze did not open the reduced-motion checklist.")
+	_check(lines.goal == "gold_card" and reveal.completion_path == "gold_card", "A fresh ball did not start on the Gold Card path.")
+	var playstyles := {str(reveal.playstyle): true}
+	for goal: String in ["rourke_duel", "crew_heist", "gold_card", "rourke_duel"]:
+		app.crystal_ball_reveal._ask_button.pressed.emit()
+		lines = app.crystal_ball_service.current()
+		reveal = app.crystal_ball_reveal.current_snapshot()
+		_check(lines.goal == goal and reveal.completion_path == goal and not lines.rows.is_empty(),
+			"Ask Again did not show the engine's %s path and checklist." % goal)
+		playstyles[str(reveal.playstyle)] = true
+	_check(playstyles.size() == 3 and not playstyles.has(""), "The three paths did not have distinct recommended playstyles.")
 	app.crystal_ball_reveal.close()
 	await app.crystal_ball_reveal.closed
 	_check(not app.crystal_ball_reveal.current_snapshot().open, "Closing left the reveal open.")
@@ -59,6 +69,7 @@ func _ordinary(app) -> void:
 	app.run_state = restored
 	app._request_crystal_ball_refresh()
 	var loaded: Dictionary = app.crystal_ball_service.refresh_now()
+	_check(loaded.goal == "rourke_duel", "Continue did not retain the chosen ending.")
 	var row_progress := func(row: Dictionary) -> Array: return [row.id, row.state]
 	var loaded_rows: Array = loaded.get("rows", [])
 	_check(loaded_rows.map(row_progress) == lines.rows.map(row_progress), "Continue changed checklist progress.")
@@ -151,6 +162,8 @@ func _first_night(app) -> void:
 		_check(advice.get("goal") == "first_night" and advice.get("milestone") == "fn.corner" \
 			and not str(advice.get("command", "")).is_empty(), "The reveal did not use the engine's Corner Store decision.")
 		if app.crystal_ball_reveal.is_open():
+			app.crystal_ball_reveal._ask_button.pressed.emit()
+			_check(app.crystal_ball_service.current().goal == "first_night", "Ask Again interrupted First Night guidance.")
 			app.crystal_ball_reveal.close()
 			await app.crystal_ball_reveal.closed
 	var arrival: Dictionary = app.generator.travel_environment_result(run, "gas_station_casino", true)

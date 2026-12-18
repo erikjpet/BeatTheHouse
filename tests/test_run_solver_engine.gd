@@ -255,8 +255,15 @@ func _check_goals(run: RunState) -> bool:
 	view["run"]["crew_recruits"] = 3
 	if Picker.pick(view, {}) != "crew_heist":
 		return false
+	if SolverEngine.advise(view, {}, Callable(), "gold_card").goal != "gold_card":
+		return false
 	view["run"]["showdown_pending"] = true
-	return Picker.pick(view, {"goal": "crew_heist"}) == "rourke_duel"
+	if Picker.pick(view, {"goal": "crew_heist"}) != "rourke_duel" \
+		or SolverEngine.advise(view, {}, Callable(), "gold_card").goal != "rourke_duel":
+		return false
+	view["run"]["showdown_pending"] = false
+	view["run"]["crew_heist_status"] = "locked"
+	return SolverEngine.advise(view, {}, Callable(), "gold_card").goal == "crew_heist"
 
 
 func _check_first_night(view: Dictionary) -> bool:

@@ -3,6 +3,7 @@ extends RefCounted
 signal tip_changed(lines: Dictionary)
 
 const EngineScript := preload("res://scripts/core/run_solver/run_solver_engine.gd")
+const GoalPickerScript := preload("res://scripts/core/run_solver/goal_picker.gd")
 const RuntimeObserverScript := preload("res://scripts/core/run_solver/runtime_observer.gd")
 const DecisionScript := preload("res://scripts/core/run_solver/decision.gd")
 const ChecklistScript := preload("res://scripts/core/crystal_ball/crystal_ball_checklist.gd")
@@ -62,6 +63,21 @@ func current() -> Dictionary:
 	return _lines
 
 
+func cycle_completion_path() -> bool:
+	var lines := refresh_now()
+	if not bool(lines.get("can_cycle", false)):
+		return false
+	var paths: Array = data("config").get("completion_paths", [])
+	var current_id := str(lines.get("completion_path", ""))
+	var index := paths.find_custom(func(path: Dictionary) -> bool: return _path_id(path) == current_id)
+	var next_id := _path_id(paths[(index + 1) % paths.size()])
+	return str(refresh_now(next_id).get("completion_path", "")) != current_id
+
+
+static func _path_id(path: Dictionary) -> String:
+	return str(path.get("id", path.get("goal", "")))
+
+
 func checklist_context() -> Dictionary:
 	var memory := _run.crystal_ball_memory
 	var progress: Dictionary = memory.get("crystal_ball", {})
@@ -92,7 +108,7 @@ func _on_settlement_retry() -> void:
 	request_refresh()
 
 
-func refresh_now() -> Dictionary:
+func refresh_now(requested_path: String = "") -> Dictionary:
 	var host = _host.get_ref()
 	if host == null or not host._crystal_ball_session_active(_run):
 		return {}
@@ -103,12 +119,21 @@ func refresh_now() -> Dictionary:
 		if carried and surface[0] == "GAME":
 			_retry_after_settlement(host)
 		return _lines
+	var paths: Array = data("config").get("completion_paths", [])
+	var path := {}
+	if carried and not paths.is_empty():
+		var wanted := requested_path if not requested_path.is_empty() else str(_run.crystal_ball_memory.get("completion_path", ""))
+		var index := paths.find_custom(func(entry: Dictionary) -> bool: return _path_id(entry) == wanted)
+		path = paths[maxi(index, 0)]
 	var stamp := [
 		_run.bankroll, _run.grand_casino_chips, hash(_run.debt), _run.suspicion_level(),
 		floori(float(_run.drunk_level) / 10.0), _run.inventory_presentation_revision(),
 		str(_run.current_environment.get("id", "")), _run.current_world_node_id(),
 		clock_bucket(_run.game_clock_minutes), surface,
-		hash(_run.narrative_flags.get("tutorial_lessons_completed", {})),
+		hash(_run.narrative_flags.get("tutorial_lessons_completed", {})), _path_id(path),
+		_run.narrative_flags.get("grand_casino_showdown_pending", false),
+		_run.narrative_flags.get("grand_casino_showdown_active", false),
+		_run.crew_heist_state.get("status", ""),
 	]
 	if stamp == _stamp:
 		return _lines
@@ -119,15 +144,26 @@ func refresh_now() -> Dictionary:
 	var view := RuntimeObserverScript.build(host, _observer_cache, true)
 	var load_piece := func(piece: String) -> Dictionary:
 		return RuntimeObserverScript.advice_piece(host, _observer_cache, piece)
-	var advice := EngineScript.advise(view, _run.crystal_ball_memory, load_piece)
+	var preferred_goal := str(path.get("goal", ""))
+	var locked_goal := GoalPickerScript.locked_goal(view.get("run", {}))
+	var advice := EngineScript.advise(view, _run.crystal_ball_memory, load_piece, preferred_goal)
 	var decision: Dictionary = advice.get("decision", {})
 	var memory: Dictionary = advice.get("memory", {})
+	var goal := str(advice.get("goal", ""))
+	if goal == preferred_goal and locked_goal.is_empty() and not requested_path.is_empty():
+		memory["completion_path"] = _path_id(path)
 	_run.crystal_ball_memory = memory
-	if DecisionScript.is_housekeeping(decision) and _lines.has("step_hud"):
+	var can_cycle := carried and locked_goal.is_empty() and paths.size() > 1
+	if carried and goal != preferred_goal:
+		var actual_index := paths.find_custom(func(entry: Dictionary) -> bool: return str(entry.get("goal", "")) == goal)
+		path = paths[actual_index] if actual_index >= 0 else {}
+	var path_id := _path_id(path)
+	var advice_changed := path_id != str(_lines.get("completion_path", "")) or goal != str(_lines.get("goal", ""))
+	if DecisionScript.is_housekeeping(decision) and _lines.has("step_hud") and not advice_changed:
+		_lines["can_cycle"] = can_cycle
 		return _lines
 	var context := {"run": view["checklist_run"], "ball": checklist_context()}
 	var wording := WordingScript.lines_for(decision, data("tips"))
-	var goal := str(advice.get("goal", ""))
 	var progress: Dictionary = memory.get("crystal_ball", {})
 	var checklist := ChecklistScript.build(data("milestones"), goal, context, decision, wording.hud, progress.get("done", {}), _survival_steps)
 	progress["done"] = checklist.latched
@@ -138,9 +174,11 @@ func refresh_now() -> Dictionary:
 		"step_hud": wording.hud, "ball": wording.ball, "teller": wording.teller, "cookie": wording.cookie,
 		"rows": checklist.rows, "carried": _lines.carried,
 		"scores": advice.get("scores", {}), "command": DecisionScript.command_of(decision),
+		"completion_path": path_id, "path_title": str(path.get("title", "")),
+		"playstyle": str(path.get("playstyle", "")), "can_cycle": can_cycle,
 	}
 	if started > 0:
 		last_compute_usec = Time.get_ticks_usec() - started
-	if _lines.step_hud != prior_step:
+	if advice_changed or _lines.step_hud != prior_step:
 		tip_changed.emit(_lines)
 	return _lines
