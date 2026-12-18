@@ -270,7 +270,11 @@ var generator: RunGenerator
 var save_service: SaveService
 var run_action_service: RunActionService
 var current_game: GameModule
-var game_exit_settle_active := false
+var game_exit_settle_active := false:
+	set(active):
+		game_exit_settle_active = active
+		if game_surface_canvas != null:
+			game_surface_canvas.set_surface_exit_pending(active)
 var last_game_exit_final_projection_rendered := false
 var last_game_result: Dictionary = {}
 var last_music_outcome_schedule: Dictionary = {}
@@ -1256,7 +1260,7 @@ func _finish_chunked_game_exit() -> void:
 	var settling_game := current_game
 	var settling_run_state := run_state
 	if settling_game == null or settling_run_state == null:
-		cabinet_entry.set_game_exit_settle_active(false)
+		game_exit_settle_active = false
 		return
 	while game_exit_settle_active and current_game == settling_game and run_state == settling_run_state:
 		var result := settling_game.advance_chunked_exit_settle(settling_run_state, settling_run_state.current_environment, 8)
@@ -1272,10 +1276,10 @@ func _finish_chunked_game_exit() -> void:
 			break
 		await get_tree().process_frame
 	if not game_exit_settle_active or current_game != settling_game or run_state != settling_run_state:
-		cabinet_entry.set_game_exit_settle_active(false)
+		game_exit_settle_active = false
 		return
 	settling_game.finalize_chunked_exit_settle(settling_run_state, settling_run_state.current_environment)
-	cabinet_entry.set_game_exit_settle_active(false)
+	game_exit_settle_active = false
 	cabinet_entry.complete_back_to_environment()
 
 

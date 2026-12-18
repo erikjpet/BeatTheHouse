@@ -83,8 +83,7 @@ func enter_game_after_input_guard(clean_game_id: String, clean_state_key: String
 	app.room_interaction.focus_interactable_object(object_id, false)
 	app._clear_selected_game_action()
 	var result := app.current_game.enter(app.run_state, app.run_state.current_environment)
-	app.last_game_result = result.duplicate(true)
-	app.status_hud.queue_settled_push_feedback(result)
+	app.status_hud.publish_game_result(result)
 	app.table_commands.reset_selected_stake()
 	app._store_current_game_surface_ui_state(app.current_game.restored_surface_ui_state(app.run_state, app.run_state.current_environment))
 	var restored_surface_wager := app.current_game.restored_surface_stake(app.game_surface_ui_state)
@@ -389,8 +388,7 @@ func enter_prepared_grand_casino_duel_surface(prepared_surface: Dictionary) -> v
 	app.room_interaction.focus_interactable_object("game:%s" % duel_game_id)
 	app._clear_selected_game_action()
 	var result := app.current_game.enter(app.run_state, app.run_state.current_environment)
-	app.last_game_result = result.duplicate(true)
-	app.status_hud.queue_settled_push_feedback(result)
+	app.status_hud.publish_game_result(result)
 	var duel := app.run_state.grand_casino_duel_status()
 	app.selected_stake = maxi(1, int(duel.get("ante", 20)))
 	app._show_message(str(result.get("message", "Rourke cuts the cards.")))
@@ -421,21 +419,15 @@ func back_to_environment() -> void:
 		return
 	if app.current_game != null and app.run_state != null and app.current_game.requires_chunked_exit_settle(app.run_state, app.run_state.current_environment):
 		app.surface_refresh.invalidate_deferred_embedded_action_refresh()
-		set_game_exit_settle_active(true)
+		app.game_exit_settle_active = true
 		app._show_message("Leaving...")
 		app.last_game_exit_final_projection_rendered = false
 		var begin := app.current_game.begin_chunked_exit_settle(app.run_state, app.run_state.current_environment)
 		if not bool(begin.get("done", false)):
 			app.call_deferred("_finish_chunked_game_exit")
 			return
-		set_game_exit_settle_active(false)
+		app.game_exit_settle_active = false
 	complete_back_to_environment()
-
-
-func set_game_exit_settle_active(active: bool) -> void:
-	app.game_exit_settle_active = active
-	if app.game_surface_canvas != null:
-		app.game_surface_canvas.set_surface_exit_pending(active)
 
 
 func complete_back_to_environment() -> void:

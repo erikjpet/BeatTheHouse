@@ -144,7 +144,7 @@ func reset_game_surface_runtime_state(checkpoint_source: bool = true, preserve_t
 	if app.game_exit_settle_active:
 		if app.current_game != null:
 			app.current_game.cancel_chunked_exit_settle()
-		app.cabinet_entry.set_game_exit_settle_active(false)
+		app.game_exit_settle_active = false
 	if app.current_game != null:
 		app.current_game.set_transient_state_key_context("")
 	if app.game_surface_canvas != null:

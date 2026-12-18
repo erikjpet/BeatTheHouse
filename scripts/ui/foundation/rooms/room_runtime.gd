@@ -124,8 +124,7 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 		var receipt := _environment_runtime_result_receipt(result)
 		app.last_environment_runtime_result = receipt
 		if app.current_game == null:
-			app.last_game_result = receipt.duplicate(true)
-			app.status_hud.queue_settled_push_feedback(receipt)
+			app.status_hud.publish_game_result(receipt)
 			app.last_item_result = {}
 			app.last_hook_result = {}
 			app._show_message(str(result.get("message", "")))
