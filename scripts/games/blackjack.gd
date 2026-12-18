@@ -756,6 +756,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var round_complete := dealt and _all_hands_complete(session)
 	var dealer_blackjack_pending := dealt and _dealer_has_blackjack(dealer_cards)
 	var dealer_focus_runtime: Dictionary = {
+		"boss_duel_session": bool(session.get("boss_duel_session", false)),
 		"base_attention": int(table.get("dealer_catch_base", 10)) + 12,
 		"dealer_lookaway_started_msec": attention_started_msec,
 		"dealer_lookaway_duration_msec": attention_duration_msec,
@@ -1881,8 +1882,10 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 	next_state.erase("peek_lift_msec")
 	match surface_action:
 		Peek.LIFT:
-			if _has_dealt_hand(next_state) and not bool(next_state.get("dealer_hole_visible", false)) and (bool(next_state.get("reduce_motion", false)) or not _deal_presentation_active(next_state)):
-				next_state["peek_lift_msec"] = _session_time_msec(next_state)
+			var now := _session_time_msec(next_state)
+			var dealing := not bool(next_state.get("reduce_motion", false)) and _deal_presentation_active(next_state, now)
+			if _has_dealt_hand(next_state) and not bool(next_state.get("dealer_hole_visible", false)) and not dealing:
+				next_state["peek_lift_msec"] = now
 			return _message_command(next_state, "")
 		Peek.FOLD:
 			return _message_command(next_state, "")
@@ -2041,13 +2044,13 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			if bool(next_state.get("dealer_hole_visible", false)):
 				return _message_command(next_state, "Hole card already exposed.")
 			var now := _session_time_msec(next_state)
+			var duel := _is_rourke_duel(run_state, environment)
 			if surface_action == Peek.RELEASE:
 				if lift_started < 0 or now - lift_started < Peek.LIFT_MSEC:
 					return _message_command(next_state, "Hold Peek to lift the corner. Release when the eye closes.")
-				if not _is_rourke_duel(run_state, environment):
+				if not duel:
 					next_state["peek_linger_heat"] = Peek.extra_heat(now - lift_started)
 			var peek_window_open := _dealer_peek_window_open(table, next_state, run_state)
-			var duel := _is_rourke_duel(run_state, environment)
 			if duel and not peek_window_open:
 				return _message_command(next_state, "Rourke guards the card. Try again when he looks toward the shoe.")
 			var cheats: Dictionary = _copy_dict(next_state.get("cheats_used", {}))
@@ -3648,7 +3651,7 @@ func _draw_blackjack_table_notice(surface, surface_state: Dictionary) -> void:
 		surface.surface_label_centered(notice.left(106) if hint.is_empty() else hint, Rect2(18, 318, 864, 21), 11, Salon.IVORY if hint.is_empty() else Salon.GOLD)
 		return
 	if Peek.held(surface_state, int(surface.surface_simulation_time_msec())) >= 0:
-		notice = "Release when the eye closes. Drag off to cancel."
+		notice = "Release when the eye closes. Back cancels." if surface.captured_surface_keyboard else "Release when the eye closes. Drag off to cancel."
 	var rect := Rect2(238, 314, 424, 26)
 	var accent := C_ORANGE if notice.to_lower().find("bust") >= 0 else C_YELLOW if notice.to_lower().find("blackjack") >= 0 else C_TEAL
 	TableVisualsScript._draw_neon_panel(surface, rect, accent, 0.18)
@@ -8359,7 +8362,7 @@ func _sample_dealer_focus(profile: Dictionary, session: Dictionary, now: int, ba
 		attention = clampi(attention - 44 - int(session.get("dealer_distraction_cover", 0)), 0, 100)
 	var blink := phase > 0.94 and phase < 0.985
 	var peek_danger := clampi(attention + (0 if active else int(abs(sweep) * 16.0)) + int(snitch_risk / 4.0), 0, 100)
-	var beam := DealerSight.project(phase, attention, peek_danger, peek_window_percent, session, now, profile.get("style_id", "") == "rourke")
+	var beam := DealerSight.project(phase, attention, peek_danger, peek_window_percent, session, now)
 	var peek_window_open := not DealerSight.covers(beam, DealerSight.hole(beam))
 	var watching_player := DealerSight.covers(beam, Rect2(416, 233, 72, 50))
 	var toward_shoe := float(beam.left) + float(beam.right) > 0.0

@@ -188,7 +188,7 @@ func _check_duel_peek(app, run: RunState) -> void:
 		for sample in range(10000, 18000, 50):
 			state["surface_time_msec"] = sample
 			var focus := game._dealer_focus_for_surface_state(null, state)
-			if focus.peek_window_open != clear:
+			if not focus.spotlight.get("duel", false) or focus.peek_window_open != clear:
 				continue
 			session["surface_time_msec"] = sample
 			var result := game.surface_action_command("blackjack_peek", 0, false, session, run, room)

@@ -14,7 +14,7 @@ const DUEL_HOLE := Rect2(DUEL_ROW + Vector2(54 * DUEL_SCALE, 0), CARD_SIZE * DUE
 const WAGER := Vector2(452, 305)
 
 
-static func project(phase: float, attention: int, danger: int, window_percent: int, session: Dictionary, now: int, duel: bool = false) -> Dictionary:
+static func project(phase: float, attention: int, danger: int, window_percent: int, session: Dictionary, now: int) -> Dictionary:
 	# Scan the bets, turn to check the rack, then come back across the felt.
 	# Broken cufflinks shorten the turn. Suspicion widens peripheral vision
 	# and makes the dealer keep the down card in sight even at the far turn.
@@ -28,7 +28,7 @@ static func project(phase: float, attention: int, danger: int, window_percent: i
 
 	# Rourke has no distractions. He checks his shoe on the opposite
 	# side, leaving a brief playable opening even at high aggression.
-	if duel:
+	if session.get("boss_duel_session", false):
 		aim = -0.06 + 0.25 * scan + 1.5 * glance
 		return {"left": aim - spread, "right": aim + spread, "depth": 189.0 - 46.0 * glance, "duel": true}
 
