@@ -315,7 +315,9 @@ func _check_web_music_arrangement(library: ContentLibrary, failures: Array[Strin
 	var song := player._prebuilt_web_procedural_stem_set(profile)
 	if song.is_empty() or song.bars != context.bars or not song.stems.has_all(player.MUSIC_STEM_PLAYBACK_ROLES):
 		failures.append("Web music must contain the full arrangement and every instrument.")
-	elif not song.state_layers.has_all(player.MUSIC_STATE_LAYER_ROLES + [player.STATE_SIREN, "fill"]):
+	elif not song.playback_strides.has_all(["pad", "lead"]):
+		failures.append("Web music lost the original sample holds on the pad and melody.")
+	elif not song.state_layers.has_all(player.MUSIC_STATE_LAYER_ROLES + player.WEB_PERCUSSION + [player.STATE_SIREN, "fill"]):
 		failures.append("Web music is missing a state or transition part.")
 	player.free()
 

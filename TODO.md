@@ -2,7 +2,7 @@
 
 ## Now
 
-- [ ] Restore the upper treble of the c06 song and percussion on Web within the music memory budget.
+- [x] Restore the upper treble of the c06 song and percussion on Web within the music memory budget.
 - [ ] Keep the Windows showdown bass in phase across repeated entrances, then compare both mixes with c06 on Art TEST.
 
 - [x] Match the c06 tone on Web and Windows. Compare the Gas Station parts, distortion, filters and transitions against the prototype, then stage the closer mix on Art TEST.

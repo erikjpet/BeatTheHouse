@@ -24,7 +24,7 @@ const WEB_MUSIC_STEM_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", 
 
 const WEB_AUDIO_SCRIPT := """
 (function () {
-	var BRIDGE_VERSION = 16;
+	var BRIDGE_VERSION = 17;
 	var PCM_BUDGET_BYTES = 67108864;
 	if (window.BTHWebAudio && window.BTHWebAudio.version === BRIDGE_VERSION) {
 		return true;
@@ -97,8 +97,8 @@ const WEB_AUDIO_SCRIPT := """
 		src = ctx.createBufferSource();
 		src.buffer = buffer;
 		src.loop = true;
-		// Roundoff in the one-bar siren must never accumulate beat drift.
-		var repeats = role === "state_siren" ? group.bars : 1;
+		// Lock one-bar accents to the exact duration of the full song.
+		var repeats = role === "state_siren" || role.endsWith("_percussion") ? group.bars : 1;
 		var speed = buffer.duration * repeats / group.duration;
 		src.playbackRate.value = speed;
 		src.connect(group.layers[role]);
@@ -115,13 +115,15 @@ const WEB_AUDIO_SCRIPT := """
 	function connectArrangement(ctx, group, output, states, neutral, roomDrive) {
 		var input = group.input, gains = group.gains;
 		var beat = group.duration / (group.bars * 4);
-		var loop = group.sources.pad.buffer;
 		var parts = Object.keys(neutral).filter(function (role) { return group.sources[role]; });
 		var data = parts.map(function (role) { return group.sources[role].buffer.getChannelData(0); });
 		var power = 0, count = 0;
-		for (var i = 0; i < loop.length; i += 97) {
+		// Measure all roles at the same song position even with mixed rates.
+		var frames = Math.min.apply(null, data.map(function (samples) { return samples.length; }));
+		var steps = data.map(function (samples) { return samples.length / frames; });
+		for (var i = 0; i < frames; i += 97) {
 			var sample = 0;
-			for (var j = 0; j < parts.length; j++) sample += data[j][i] * neutral[parts[j]];
+			for (var j = 0; j < parts.length; j++) sample += data[j][i * steps[j]] * neutral[parts[j]];
 			power += sample * sample;
 			count++;
 		}
@@ -320,7 +322,10 @@ const WEB_AUDIO_SCRIPT := """
 		var stepTable = [7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767];
 		var predictors = [];
 		var indices = [];
-		var buffer = ctx.createBuffer(channels, frames, sampleRate);
+		// Recreate the original held samples before the browser interpolates
+		// the buffer to the device rate. Keep the encoded data compact.
+		var stride = Number(payload.playback_stride || 1);
+		var buffer = ctx.createBuffer(channels, frames * stride, sampleRate * stride);
 		var outputs = [];
 		for (var channel = 0; channel < channels; channel += 1) {
 			var headerOffset = 16 + channel * 3;
@@ -329,7 +334,7 @@ const WEB_AUDIO_SCRIPT := """
 			predictors[channel] = predictor;
 			indices[channel] = Math.max(0, Math.min(88, bytes[headerOffset + 2] | 0));
 			outputs[channel] = buffer.getChannelData(channel);
-			outputs[channel][0] = predictor / 32768;
+			outputs[channel].fill(predictor / 32768, 0, stride);
 		}
 		var nibbleOffset = 0;
 		for (var frame = 1; frame < frames; frame += 1) {
@@ -345,7 +350,9 @@ const WEB_AUDIO_SCRIPT := """
 				predictors[channel] += (code & 8) ? -delta : delta;
 				predictors[channel] = clamp(predictors[channel], -32768, 32767);
 				indices[channel] = clamp(indices[channel] + indexTable[code], 0, 88);
-				outputs[channel][frame] = predictors[channel] / 32768;
+				var sample = predictors[channel] / 32768;
+				var offset = frame * stride;
+				for (var repeat = 0; repeat < stride; repeat++) outputs[channel][offset + repeat] = sample;
 			}
 		}
 		return buffer;
@@ -736,7 +743,8 @@ const WEB_AUDIO_SCRIPT := """
 				if (hasLayers) {
 					var meta = this.pcmMeta[stem.key];
 					if (meta.power === undefined) meta.power = bufferPower(buffer);
-					group.power[role] = meta.power;
+					var parent = role.endsWith("_percussion") ? role.slice(0, -11) : role;
+					group.power[parent] = (group.power[parent] || 0) + meta.power;
 				}
 				group.gains[role] = gain;
 				group.keys.push(String(stem.key || ""));
@@ -801,7 +809,7 @@ const WEB_AUDIO_SCRIPT := """
 			for (var layer in group.layers) {
 				var db = Number((payload.layer_db || {})[layer]);
 				var level = Number.isFinite(db) && db > -80 ? dbToGain(db) : 0;
-				cueLayer(this, group, layer, level > 0 || layer === payload.pending || (layer === "state_siren" && payload.pending === "state_heatmax"));
+				cueLayer(this, group, layer, level > 0 || layer === payload.pending || layer === payload.pending + "_percussion" || (layer === "state_siren" && payload.pending === "state_heatmax"));
 				group.layers[layer].gain.setTargetAtTime(level, now, 0.025);
 			}
 			if (group.fx) {
@@ -990,6 +998,7 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 		return true
 	var stem_payloads: Array = []
 	var layers: Dictionary = stem_set.get("state_layers", {})
+	var strides: Dictionary = stem_set.get("playback_strides", {})
 	for role_value in WEB_MUSIC_STEM_ROLES + layers.keys():
 		var role := str(role_value)
 		var stream_value: Variant = layers.get(role, stems.get(role))
@@ -1002,6 +1011,8 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 		if payload.is_empty():
 			continue
 		payload["role"] = role
+		if strides.has(role):
+			payload["playback_stride"] = strides[role]
 		if layers.has(role) and role != "fill":
 			payload["state_layer"] = true
 		stem_payloads.append(payload)

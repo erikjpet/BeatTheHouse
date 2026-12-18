@@ -53,7 +53,7 @@ func _render_room(player: ProceduralMusicPlayer, source: Dictionary, layers_only
 	var rendered := []
 	var context := player._ambient_generation_context(profile)
 	if OS.get_cmdline_user_args().has("--fills-only"):
-		var rate := ProceduralMusicPlayerScript.WEB_AUDIO_MUSIC_BED_SAMPLE_RATE
+		var rate := ProceduralMusicPlayerScript.SAMPLE_RATE
 		var fill := player._state_fill_stream(context.beat_period, rate, token, player._state_noise(rate))
 		if not _save_stream(fill, output_base + ".state_fill", id, "fill", rendered):
 			return []
@@ -80,7 +80,7 @@ func _render_room(player: ProceduralMusicPlayer, source: Dictionary, layers_only
 	var layers := player._state_layer_pcm_data(context, token, true)
 	if not _save_stream(layers.get("fill"), output_base + ".state_fill", id, "fill", rendered):
 		return []
-	for role in player.MUSIC_STATE_LAYER_ROLES + [player.STATE_SIREN]:
+	for role in player.MUSIC_STATE_LAYER_ROLES + [player.STATE_SIREN] + player.WEB_PERCUSSION:
 		if not _save_stream(layers.get(role), "%s.%s" % [output_base, role], id, role, rendered):
 			return []
 	return rendered

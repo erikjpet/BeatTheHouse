@@ -35,6 +35,8 @@ def main() -> int:
             sample_rate = reader.getframerate()
             frames = reader.getnframes()
             expected_rate = 11025 if ".part_" in source.name else TARGET_RATE
+            if source.name.endswith(("_percussion.wav", ".state_fill.wav")):
+                expected_rate = 44100
             if channels != 1 or sample_width != 2 or sample_rate != expected_rate:
                 raise ValueError(
                     f"{source}: expected mono 16-bit {expected_rate} Hz, found "
