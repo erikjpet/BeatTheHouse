@@ -1307,7 +1307,7 @@ func world_sequence_activate_current_mounts() -> Dictionary:
 
 func world_sequence_projection(token: String) -> Dictionary:
 	if token == CrewWorldSequenceAdapterScript.RESERVED_ENVIRONMENT_OWNER_TOKEN: return scenario_sequence_projection()
-	return CrewWorldSequenceAdapterScript.projection(current_environment, token, WorldSequences.definition(self, token))
+	return CrewWorldSequenceAdapterScript.projection(current_environment, token, WorldSequences.registered_definition(self, token))
 
 
 func world_sequence_mounted_owner_for_channel(channel_id: String, node_id: String = "") -> String:
@@ -1335,7 +1335,7 @@ func world_sequence_composed_projection() -> Dictionary:
 
 
 func world_sequence_command(options: FunctionOptions.WorldSequenceCommandOptions) -> Dictionary:
-	return WorldSequences.command(self, options)
+	return WorldSequences.apply_command(self, options)
 
 
 func world_sequence_sync_owner(token: String, owner_active: bool, reason: String = "owner_ended") -> Dictionary:
@@ -3217,11 +3217,11 @@ func inventory_presentation_revision() -> int:
 
 
 func item_effect_total(key: String, game_family: String = "", action_kind: String = "") -> int:
-	return InventoryEffects.total(self, key, game_family, action_kind)
+	return InventoryEffects.effect_total(self, key, game_family, action_kind)
 
 
 func item_effect_totals(keys: Array, game_family: String = "", action_kind: String = "") -> Dictionary:
-	return InventoryEffects.totals(self, keys, game_family, action_kind)
+	return InventoryEffects.effect_totals(self, keys, game_family, action_kind)
 
 
 func invalidate_inventory_effect_cache() -> void:
@@ -4086,7 +4086,7 @@ func economy() -> String:
 
 
 func travel_route_status(route_data: Dictionary) -> Dictionary:
-	return TravelRoutes.status(self, route_data)
+	return TravelRoutes.route_status(self, route_data)
 
 
 func travel_scouting_level() -> int:
@@ -4100,15 +4100,15 @@ func travel_option_bonus() -> int:
 
 
 func travel_route_preview(route_data: Dictionary, destination_archetype: Dictionary, destination_environment: Dictionary = {}, full_preview: bool = false) -> Dictionary:
-	return TravelRoutes.preview(self, route_data, destination_archetype, destination_environment, full_preview)
+	return TravelRoutes.route_preview(self, route_data, destination_archetype, destination_environment, full_preview)
 
 
 func travel_route_risk_preview(route_data: Dictionary) -> Dictionary:
-	return TravelRoutes.risk_preview(self, route_data)
+	return TravelRoutes.route_risk_preview(self, route_data)
 
 
 func travel_route_risk(route_data: Dictionary, route_id: String = "") -> Dictionary:
-	return TravelRoutes.risk(self, route_data, route_id)
+	return TravelRoutes.route_risk(self, route_data, route_id)
 
 
 func current_travel_lock_remaining() -> int:
@@ -5334,7 +5334,7 @@ func _run_state_schema_values() -> Dictionary:
 func world_sequence_preview_delivery_outcome(token: String, outcome: String = "delivered") -> Dictionary:
 	var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
 	if registration.is_empty(): return {"ok": false, "errors": ["world sequence delivery registration is missing"]}
-	return CrewWorldSequenceAdapterScript.preview_outcome(current_environment, token, WorldSequences.definition(self, token), outcome, WorldSequences.delivery_owner_cause(self, token, outcome))
+	return CrewWorldSequenceAdapterScript.preview_outcome(current_environment, token, WorldSequences.registered_definition(self, token), outcome, WorldSequences.delivery_owner_cause(self, token, outcome))
 
 
 func world_sequence_commit_delivery_outcome(token: String, node_id: String = "") -> Dictionary:

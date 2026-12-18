@@ -4,8 +4,8 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const TownStateScript := preload("res://scripts/core/town_state.gd")
 
 
-static func status(run: RunState, route_data: Dictionary) -> Dictionary:
-	var cost := _cost(run, route_data)
+static func route_status(run: RunState, route_data: Dictionary) -> Dictionary:
+	var cost := _route_cost(run, route_data)
 	var status := {
 		"available": true,
 		"disabled_reason": "",
@@ -72,14 +72,14 @@ static func status(run: RunState, route_data: Dictionary) -> Dictionary:
 	return _finalize_travel_route_status(run, status, route_data)
 
 
-static func _cost(run: RunState, route_data: Dictionary) -> int:
+static func _route_cost(run: RunState, route_data: Dictionary) -> int:
 	var tutorial_override := _tutorial_travel_route_cost_override(run, route_data)
 	if tutorial_override >= 0:
 		return tutorial_override
 	var base_cost := maxi(0, int(route_data.get("cost", 0)))
 	if bool(route_data.get("local_casino_room", false)):
 		return base_cost
-	if _is_walk(route_data):
+	if _route_is_walk(route_data):
 		return 0
 	var current_archetype_id := str(run.current_environment.get("archetype_id", run.current_environment.get("id", ""))).strip_edges()
 	if current_archetype_id.is_empty():
@@ -120,7 +120,7 @@ static func _tutorial_travel_route_cost_override(run: RunState, route_data: Dict
 	return maxi(0, int(overrides.get(target_id, 0)))
 
 
-static func _is_walk(route_data: Dictionary) -> bool:
+static func _route_is_walk(route_data: Dictionary) -> bool:
 	var explicit_kind := str(route_data.get("travel_method_kind", "")).strip_edges().to_lower()
 	if not explicit_kind.is_empty():
 		return explicit_kind == "walk"
@@ -139,7 +139,7 @@ static func _apply_locked_route_hint(status: Dictionary) -> void:
 	status["locked"] = true
 
 
-static func preview(run: RunState, route_data: Dictionary, destination_archetype: Dictionary, destination_environment: Dictionary = {}, full_preview: bool = false) -> Dictionary:
+static func route_preview(run: RunState, route_data: Dictionary, destination_archetype: Dictionary, destination_environment: Dictionary = {}, full_preview: bool = false) -> Dictionary:
 	var archetype_id := str(destination_archetype.get("id", route_data.get("destination_archetype", ""))).strip_edges()
 	var tier := int(destination_archetype.get("tier", destination_environment.get("tier", 1)))
 	var kind := str(destination_archetype.get("kind", destination_environment.get("kind", "")))
@@ -203,7 +203,7 @@ static func preview(run: RunState, route_data: Dictionary, destination_archetype
 	return preview
 
 
-static func risk_preview(run: RunState, route_data: Dictionary) -> Dictionary:
+static func route_risk_preview(run: RunState, route_data: Dictionary) -> Dictionary:
 	var risk_event := JsonCoerceScript._copy_dict(route_data.get("risk_event", {}))
 	if risk_event.is_empty():
 		return {}
@@ -224,8 +224,8 @@ static func risk_preview(run: RunState, route_data: Dictionary) -> Dictionary:
 	}
 
 
-static func risk(run: RunState, route_data: Dictionary, route_id: String = "") -> Dictionary:
-	var risk := risk_preview(run, route_data)
+static func route_risk(run: RunState, route_data: Dictionary, route_id: String = "") -> Dictionary:
+	var risk := route_risk_preview(run, route_data)
 	if risk.is_empty():
 		return {"triggered": false, "chance_percent": 0, "roll": 0}
 	var resolved_route_id := route_id.strip_edges()
@@ -306,7 +306,7 @@ static func _finalize_travel_route_status(run: RunState, status: Dictionary, rou
 	var finalized := status.duplicate(true)
 	if run.town_state != null:
 		finalized["weather"] = run.town_state.weather_now()
-	var risk_preview := risk_preview(run, route_data)
+	var risk_preview := route_risk_preview(run, route_data)
 	if not risk_preview.is_empty():
 		finalized["risk_event"] = risk_preview
 	var risk_text := str(route_data.get("risk_text", "")).strip_edges()

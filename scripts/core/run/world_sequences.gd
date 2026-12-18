@@ -215,7 +215,7 @@ static func owner_for_public_instance(run: RunState, channel_id: String, public_
 	return ""
 
 
-static func command(run: RunState, options: FunctionOptions.WorldSequenceCommandOptions) -> Dictionary:
+static func apply_command(run: RunState, options: FunctionOptions.WorldSequenceCommandOptions) -> Dictionary:
 	var token := str(options.values.get("token", ""))
 	var command_id := str(options.values.get("command_id", ""))
 	var idempotency_key := str(options.values.get("idempotency_key", ""))
@@ -228,7 +228,7 @@ static func command(run: RunState, options: FunctionOptions.WorldSequenceCommand
 	var action_origin_receipt_key := str(options.values.get("action_origin_receipt_key", ""))
 	var action_origin_boundary_id := str(options.values.get("action_origin_boundary_id", ""))
 	var action_origin_fingerprint := str(options.values.get("action_origin_fingerprint", ""))
-	var definition := definition(run, token)
+	var definition := registered_definition(run, token)
 	var projection := run.world_sequence_projection(token)
 	if definition.is_empty() or projection.is_empty(): return {"ok": false, "errors": ["World sequence is not mounted and finalized."]}
 	var state := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(run.current_environment.get(CrewWorldSequenceAdapterScript.CONTAINER_KEY, {})).get(token, {})).get("state", {}))
@@ -288,7 +288,7 @@ static func sync_owner(run: RunState, token: String, owner_active: bool, reason:
 			return {"ok": false, "errors": JsonCoerceScript._copy_array(incoming_proof.get("errors", []))}
 		previous_environment = run.current_environment.duplicate(true)
 		previous_registration = registration.duplicate(true)
-	var result := CrewWorldSequenceAdapterScript.sync_owner(run.current_environment, token, definition(run, token), owner_active, reason)
+	var result := CrewWorldSequenceAdapterScript.sync_owner(run.current_environment, token, registered_definition(run, token), owner_active, reason)
 	if bool(result.get("ok", false)) and not owner_active:
 		refresh_registration(run, token)
 		registration = JsonCoerceScript._copy_dict(run.world_sequence_registrations.get(token, registration))
@@ -371,7 +371,7 @@ static func delivery_owner_cause(run: RunState, token: String, outcome: String) 
 
 static func refresh_registration(run: RunState, token: String, preserve_pending: bool = true) -> void:
 	if not run.world_sequence_registrations.has(token): return
-	var snapshot := CrewWorldSequenceAdapterScript.snapshot(run.current_environment, token, definition(run, token))
+	var snapshot := CrewWorldSequenceAdapterScript.snapshot(run.current_environment, token, registered_definition(run, token))
 	if snapshot.is_empty(): return
 	var registration := JsonCoerceScript._copy_dict(run.world_sequence_registrations.get(token, {}))
 	var adapter_lifecycle := str(snapshot.get("lifecycle", ""))
@@ -383,7 +383,7 @@ static func refresh_registration(run: RunState, token: String, preserve_pending:
 	run.world_sequence_registrations[token] = registration
 
 
-static func definition(run: RunState, token: String) -> Dictionary:
+static func registered_definition(run: RunState, token: String) -> Dictionary:
 	if run._world_sequence_definition_cache.has(token): return JsonCoerceScript._copy_dict(run._world_sequence_definition_cache.get(token, {}))
 	var registration := JsonCoerceScript._copy_dict(run.world_sequence_registrations.get(token, {}))
 	var definition := JsonCoerceScript._copy_dict(registration.get("definition", {}))
@@ -457,7 +457,7 @@ static func materialize_delivery_checkpoint(run: RunState, token: String) -> Dic
 	}
 	var checkpoint_errors := DeliveryRunModelScript.closed_checkpoint_errors(run.active_delivery_run, delivery_binding(expected_receipt))
 	if not checkpoint_errors.is_empty(): return {"ok": false, "errors": checkpoint_errors}
-	var confirmed := CrewWorldSequenceAdapterScript.confirm_outcome(run.current_environment, token, definition(run, token), expected_receipt, delivery_owner_cause(run, token, str(expected_receipt.get("outcome", ""))))
+	var confirmed := CrewWorldSequenceAdapterScript.confirm_outcome(run.current_environment, token, registered_definition(run, token), expected_receipt, delivery_owner_cause(run, token, str(expected_receipt.get("outcome", ""))))
 	if bool(confirmed.get("ok", false)): refresh_registration(run, token, false)
 	return confirmed
 

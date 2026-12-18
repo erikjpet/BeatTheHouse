@@ -26,7 +26,7 @@ static func carried_collection_baseline_luck(run: RunState) -> int:
 	return total
 
 
-static func total(run: RunState, key: String, game_family: String = "", action_kind: String = "") -> int:
+static func effect_total(run: RunState, key: String, game_family: String = "", action_kind: String = "") -> int:
 	var effect_key := key.strip_edges()
 	if effect_key.is_empty():
 		return 0
@@ -60,7 +60,7 @@ static func total(run: RunState, key: String, game_family: String = "", action_k
 	return total
 
 
-static func totals(run: RunState, keys: Array, game_family: String = "", action_kind: String = "") -> Dictionary:
+static func effect_totals(run: RunState, keys: Array, game_family: String = "", action_kind: String = "") -> Dictionary:
 	var normalized_keys: Array[String] = []
 	for key_value in keys:
 		var effect_key := str(key_value).strip_edges()
@@ -76,7 +76,7 @@ static func totals(run: RunState, keys: Array, game_family: String = "", action_
 		return (run._item_effect_bundle_cache.get(cache_key, {}) as Dictionary).duplicate(false)
 	var totals: Dictionary = {}
 	for effect_key in normalized_keys:
-		totals[effect_key] = total(run, effect_key, family_key, action_key)
+		totals[effect_key] = effect_total(run, effect_key, family_key, action_key)
 	run._item_effect_bundle_cache[cache_key] = totals
 	return totals.duplicate(false)
 

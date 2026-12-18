@@ -168,7 +168,7 @@ static func settle(run: RunState, expected_receipt: Dictionary = {}, materialize
 	var owner_cause := WorldSequences.delivery_owner_cause(run, owner_token, outcome_id) if mounted else {}
 	var receipt := expected_receipt.duplicate(true)
 	if mounted:
-		var preview := CrewWorldSequenceAdapterScript.preview_outcome(run.current_environment, owner_token, WorldSequences.definition(run, owner_token), outcome_id, owner_cause)
+		var preview := CrewWorldSequenceAdapterScript.preview_outcome(run.current_environment, owner_token, WorldSequences.registered_definition(run, owner_token), outcome_id, owner_cause)
 		if not bool(preview.get("ok", false)): return preview
 		var trusted_receipt := JsonCoerceScript._copy_dict(preview.get("receipt", {}))
 		if not receipt.is_empty() and receipt != trusted_receipt:
@@ -268,7 +268,7 @@ static func settle(run: RunState, expected_receipt: Dictionary = {}, materialize
 			return checkpointed
 		run.active_delivery_run = JsonCoerceScript._copy_dict(checkpointed.get("state", {}))
 		if materialize_adapter:
-			var confirmed := CrewWorldSequenceAdapterScript.confirm_outcome(run.current_environment, owner_token, WorldSequences.definition(run, owner_token), receipt, owner_cause)
+			var confirmed := CrewWorldSequenceAdapterScript.confirm_outcome(run.current_environment, owner_token, WorldSequences.registered_definition(run, owner_token), receipt, owner_cause)
 			if not bool(confirmed.get("ok", false)):
 				return confirmed
 			WorldSequences.refresh_registration(run, owner_token, false)
