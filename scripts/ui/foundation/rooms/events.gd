@@ -787,7 +787,7 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 			continue
 		var choice_button := app.popup_choices.add_card(
 			str(choice.get("label", choice.get("id", ""))),
-			app.object_panel.event_choice_action_detail(choice) if event_id == "crew_planning_table" else str(choice.get("text", "")),
+			app.popup_choices.event_choice_action_detail(choice) if event_id == "crew_planning_table" else str(choice.get("text", "")),
 			choice_callback,
 			confirming_walk or phase == RunState.GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN,
 			[],

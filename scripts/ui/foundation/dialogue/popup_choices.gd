@@ -103,6 +103,11 @@ func _defer_press_recovery() -> void:
 	finish_event_choice_popup_button_press.call_deferred()
 
 
+func event_choice_action_detail(choice_data: Dictionary) -> String:
+	var choice_text := str(choice_data.get("text", "")).strip_edges()
+	return choice_text if not choice_text.is_empty() else "Resolve this response."
+
+
 func add_card(label: String, text: String, callback: Callable, primary: bool, badges_value: Variant = [], rendered_event_id: String = "", rendered_choice_id: String = "", full_text: bool = false) -> Button:
 	if app.event_choice_popup_choices_list == null:
 		return null
@@ -132,7 +137,7 @@ func add_card(label: String, text: String, callback: Callable, primary: bool, ba
 	body.clip_text = not (full_text and rendered_event_id in ["crew_planning_table", RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID])
 	body.custom_minimum_size.y = EVENT_CHOICE_TEXT_MIN_HEIGHT
 	stack.add_child(body)
-	app.object_panel.add_attribute_badge_row(stack, badges_value, 16)
+	FoundationMain.AttributeBadgeRowScript.add_to(stack, badges_value)
 	var button := choice_button(label, callback, rendered_event_id, rendered_choice_id)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

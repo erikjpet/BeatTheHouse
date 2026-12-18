@@ -70,7 +70,7 @@ func _render_selected_object_context(object_data: Dictionary) -> void:
 	var description := str(object_data.get("short_description", ""))
 	if not description.is_empty():
 		app._add_detail_row(card, "Description" if is_character else "Does", description)
-	add_attribute_badge_row(card, object_data.get("attribute_badges", []), 16)
+	FoundationMain.AttributeBadgeRowScript.add_to(card, object_data.get("attribute_badges", []))
 	var cost := str(object_data.get("cost_summary", ""))
 	if not cost.is_empty() and object_type != FoundationMain.CONTEXT_MODE_TRAVEL:
 		app._add_detail_row(card, "Cost", cost.replace("Cost:", "").strip_edges())
@@ -102,17 +102,6 @@ func _render_selected_object_context(object_data: Dictionary) -> void:
 		app._add_detail_row(card, "Locked", disabled_reason, true)
 	_add_context_object_actions(card, object_data)
 	app._add_card_button(card, "Back to room", Callable(app, "clear_interaction_focus"))
-
-
-func add_attribute_badge_row(parent: BoxContainer, badges_value: Variant, glyph_size: int = 16) -> void:
-	var badges := FoundationMain.JsonCoerceScript._copy_array(badges_value)
-	if badges.is_empty():
-		return
-	var safe_glyph_size := clampi(glyph_size, 12, 18)
-	FoundationMain.AttributeBadgeRowScript.warm_cache(badges, safe_glyph_size)
-	var row := FoundationMain.AttributeBadgeRowScript.control_row(badges, safe_glyph_size)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(row)
 
 
 func _add_context_object_actions(card: VBoxContainer, object_data: Dictionary) -> void:
@@ -324,7 +313,7 @@ func _add_context_event_inline_actions(card: VBoxContainer, event_id: String, in
 			detail_label.max_lines_visible = FoundationMain.EVENT_CHOICE_TEXT_MAX_LINES
 			detail_label.clip_text = true
 			card.add_child(detail_label)
-		add_attribute_badge_row(card, action_data.get("attribute_badges", []), 16)
+		FoundationMain.AttributeBadgeRowScript.add_to(card, action_data.get("attribute_badges", []))
 		rendered = true
 	return rendered
 
@@ -338,7 +327,7 @@ func _add_event_choice_action_option(stack: VBoxContainer, event_id: String, cho
 	var button := app._add_card_button(stack, label, Callable(app, "activate_event_choice_action").bind(event_id, choice_id), false, selected)
 	button.custom_minimum_size = Vector2(0, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	app._set_control_font_size(button, 16)
-	var detail := event_choice_action_detail(choice_data)
+	var detail := app.popup_choices.event_choice_action_detail(choice_data)
 	if not detail.is_empty():
 		var detail_label := app._muted_label(detail, 11)
 		app._set_control_font_color(detail_label, VisualStyle.SOFT)
@@ -346,12 +335,7 @@ func _add_event_choice_action_option(stack: VBoxContainer, event_id: String, cho
 		detail_label.max_lines_visible = FoundationMain.EVENT_CHOICE_TEXT_MAX_LINES
 		detail_label.clip_text = true
 		stack.add_child(detail_label)
-	add_attribute_badge_row(stack, choice_data.get("attribute_badges", []), 16)
-
-
-func event_choice_action_detail(choice_data: Dictionary) -> String:
-	var choice_text := str(choice_data.get("text", "")).strip_edges()
-	return choice_text if not choice_text.is_empty() else "Resolve this response."
+	FoundationMain.AttributeBadgeRowScript.add_to(stack, choice_data.get("attribute_badges", []))
 
 
 func event_inline_response_actions(event_id: String, choices: Array) -> Array:
@@ -376,7 +360,7 @@ func event_inline_response_actions(event_id: String, choices: Array) -> Array:
 			"id": emit_object_id,
 			"emit_object_id": emit_object_id,
 			"label": label,
-			"text": event_choice_action_detail(choice_data),
+			"text": app.popup_choices.event_choice_action_detail(choice_data),
 			"impact_summary": impact,
 			"attribute_badges": FoundationMain.JsonCoerceScript._copy_array(choice_data.get("attribute_badges", [])),
 			"selected": event_id == app.selected_event_id and choice_id == app.selected_event_choice_id,
@@ -445,7 +429,7 @@ func _add_context_travel_actions(card: VBoxContainer, target_id: String) -> void
 			if not bool(choice.get("enabled", true)):
 				line += " (locked)"
 			card.add_child(app._muted_label(line, 12))
-			add_attribute_badge_row(card, choice.get("attribute_badges", []), 16)
+			FoundationMain.AttributeBadgeRowScript.add_to(card, choice.get("attribute_badges", []))
 		if not app.selected_travel_target_id.is_empty():
 			app._add_card_button(card, "Travel to %s" % app.selected_travel_label, Callable(app, "confirm_selected_travel"), false, true)
 			app._add_card_button(card, "Open Map", Callable(app, "open_world_map"))
@@ -456,7 +440,7 @@ func _add_context_travel_actions(card: VBoxContainer, target_id: String) -> void
 				var preview_text := str(preview_line).strip_edges()
 				if not preview_text.is_empty():
 					card.add_child(app._muted_label(preview_text, 12))
-			add_attribute_badge_row(card, direct_room_exit.get("attribute_badges", []), 16)
+			FoundationMain.AttributeBadgeRowScript.add_to(card, direct_room_exit.get("attribute_badges", []))
 			if not bool(direct_room_exit.get("enabled", true)):
 				card.add_child(app._muted_label(str(direct_room_exit.get("disabled_reason", "That door is not available right now.")), 13))
 				return
@@ -470,7 +454,7 @@ func _add_context_travel_actions(card: VBoxContainer, target_id: String) -> void
 			var preview_text := str(preview_line).strip_edges()
 			if not preview_text.is_empty():
 				card.add_child(app._muted_label(preview_text, 12))
-		add_attribute_badge_row(card, local_door_choice.get("attribute_badges", []), 16)
+		FoundationMain.AttributeBadgeRowScript.add_to(card, local_door_choice.get("attribute_badges", []))
 		if not bool(local_door_choice.get("enabled", true)):
 			card.add_child(app._muted_label(str(local_door_choice.get("disabled_reason", "That door is not available right now.")), 13))
 			return
@@ -484,7 +468,7 @@ func _add_context_travel_actions(card: VBoxContainer, target_id: String) -> void
 		var preview_text := str(preview_line).strip_edges()
 		if not preview_text.is_empty():
 			card.add_child(app._muted_label(preview_text, 12))
-	add_attribute_badge_row(card, choice.get("attribute_badges", []), 16)
+	FoundationMain.AttributeBadgeRowScript.add_to(card, choice.get("attribute_badges", []))
 	var unlock_lines := FoundationMain.JsonCoerceScript._copy_array(choice.get("unlock_conditions", []))
 	if not unlock_lines.is_empty():
 		card.add_child(app._muted_label("Unlock: %s" % "; ".join(unlock_lines.slice(0, 2)), 12))
