@@ -218,6 +218,8 @@ var _feature_scene_audio_id: String = ""
 var _feature_music_id: String = ""
 var _blackjack_deal_id: String = ""
 var _blackjack_payout_id: String = ""
+var _blackjack_lift := -1
+var _blackjack_turn := -1
 var _roulette_audio := RouletteAudio.new()
 var _baccarat_deal_id: String = ""
 var _baccarat_payout_id: String = ""
@@ -1132,38 +1134,61 @@ func sync_blackjack_state(surface_state: Dictionary, deal_elapsed: float, deal_a
 	if not audio_enabled or _running_headless():
 		return
 	_ensure_players()
+	# Only public motions make sound. Do not inspect cards, even for pitch.
+	var peek: Dictionary = surface_state.get("peek", {})
+	var lift := int(peek.get("started", -1))
+	var turn := int(peek.get("turned", -1))
+	if lift != _blackjack_lift and lift >= 0:
+		_play("paper_peel", -10, 0.85, "blackjack_table", 6)
+	if turn != _blackjack_turn and turn >= 0:
+		_play("blackjack_peek", -5, 1.04, "blackjack_table", 6)
+	elif lift < 0 and _blackjack_lift >= 0:
+		_play("blackjack_felt", -9, 1.18, "blackjack_table", 6)
+	_blackjack_lift = lift
+	_blackjack_turn = turn
 	if deal_active_id.is_empty() or not deal_animation_active:
 		_blackjack_deal_id = ""
 	else:
 		if deal_active_id != _blackjack_deal_id:
 			_blackjack_deal_id = deal_active_id
 			_clear_markers_with_prefix("blackjack_deal_")
-		var events := JsonCoerceScript._dictionary_array(surface_state.get("deal_animation_events", []))
+		var events: Array = surface_state.get("deal_animation_events", [])
 		for i in range(events.size()):
 			var event: Dictionary = events[i]
-			var delay := float(maxi(0, int(event.get("delay_msec", 0)))) / 1000.0
-			var target := str(event.get("target", ""))
-			var pitch := 0.94 + float(i % 5) * 0.035
-			if target == "dealer":
-				pitch -= 0.04
-			elif target == "patron":
-				pitch += 0.04
-			_trigger("blackjack_deal_%s_%d" % [deal_active_id, i], deal_elapsed >= delay, "blackjack_card", -4.2, pitch)
-	if payout_active_id.is_empty() or not payout_animation_active:
+			var age := deal_elapsed - float(event.get("delay_msec", 0)) * 0.001
+			var duration := float(event.get("duration_msec", 520)) * 0.001
+			var zone := str(event.get("zone", "player"))
+			var flip := str(event.get("label", "")) == "hole reveal"
+			var pitch := 0.92 + float(i % 5) * 0.035
+			var level := -11.0 if zone == "patron" else -6.0
+			if zone == "dealer":
+				pitch -= 0.06
+			var marker := "blackjack_deal_%d" % i
+			_blackjack_contact(marker, age, "paper_peel" if flip else "blackjack_card", level, pitch)
+			if flip:
+				_blackjack_contact(marker + "_turn", age - duration * 0.47, "blackjack_peek", -7, 0.9)
+			_blackjack_contact(marker + "_land", age - duration * 0.87, "blackjack_felt", level - 1.5, pitch + 0.06)
+	if payout_active_id.is_empty() or not payout_animation_active or deal_animation_active:
 		_blackjack_payout_id = ""
 		return
 	if payout_active_id != _blackjack_payout_id:
 		_blackjack_payout_id = payout_active_id
 		_clear_markers_with_prefix("blackjack_payout_")
-	var result: Dictionary = surface_state.get("last_result", {}) if typeof(surface_state.get("last_result", {})) == TYPE_DICTIONARY else {}
-	var delta := int(result.get("bankroll_delta", 0))
+	var result: Dictionary = surface_state.get("last_result", {})
+	var delta := int(result.get("round_net_delta", result.get("bankroll_delta", 0)))
 	var caught := bool(result.get("caught", false)) or int(result.get("suspicion_delta", 0)) >= 40
-	var event_id := "blackjack_felt"
-	if caught or delta < 0:
-		event_id = "blackjack_bust"
-	elif delta > 0:
-		event_id = "blackjack_payout"
-	_trigger("blackjack_payout_%s" % payout_active_id, payout_elapsed >= 0.08, event_id, -3.2 if delta > 0 else -5.2, 1.0)
+	var cue := "blackjack_bust" if caught or delta < 0 else "blackjack_payout" if delta > 0 else "blackjack_felt"
+	_blackjack_contact("blackjack_payout_result", payout_elapsed - 0.08, cue, -4.5, 1.0)
+	_blackjack_contact("blackjack_payout_slide", payout_elapsed - 0.32, "roulette_felt_sweep", -10, 1.14)
+	_blackjack_contact("blackjack_payout_contact", payout_elapsed - 0.52, "roulette_chip_place", -6, 0.94)
+	_blackjack_contact("blackjack_payout_stack", payout_elapsed - 0.77, "blackjack_chip", -7, 1.08 if delta > 0 else 0.9)
+
+
+func _blackjack_contact(marker: String, age: float, event: String, level: float, pitch: float) -> void:
+	# Suppress missed transients on resume instead of playing the entire deal at once.
+	if age >= 0.0 and age < 0.16 and not _played_markers.has(marker):
+		_played_markers[marker] = true
+		_play(event, level, pitch, "blackjack_table", 6)
 
 
 func sync_roulette_state(surface_state: Dictionary, spin_elapsed: float, spin_animation_active: bool, spin_active_id: String, payout_elapsed: float, payout_animation_active: bool, payout_active_id: String) -> void:
@@ -1240,6 +1265,8 @@ func stop_all() -> void:
 	_feature_music_id = ""
 	_blackjack_deal_id = ""
 	_blackjack_payout_id = ""
+	_blackjack_lift = -1
+	_blackjack_turn = -1
 	_roulette_audio.reset()
 	_baccarat_deal_id = ""
 	_baccarat_payout_id = ""

@@ -2,7 +2,11 @@
 
 ## Now
 
+<<<<<<< HEAD
 - [ ] Rebuild Bar Dice as quick five-dice duels against three regulars. Share the Craps dice and salon controls, and verify wagers and Continue.
+=======
+- [x] Give blackjack a salon table, animated card and chip handling, synchronized sound and a timed hole-card peek.
+>>>>>>> a456924ac
 
 - [x] Restore the Games and Environments fixtures on NEXT while keeping the player release gates.
 
