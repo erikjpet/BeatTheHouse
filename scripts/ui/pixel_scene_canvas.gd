@@ -1074,15 +1074,11 @@ func _gui_input(event: InputEvent) -> void:
 		elif event is InputEventScreenTouch or event is InputEventScreenDrag:
 			bar_edge_mouse_active = false
 	# Keep the placement exit reachable.
-	if _developer_placement_mode_active() and _placement.handle_placement_safe_exit_input(event):
-		accept_event()
-		return
-	if developer_slot_placement_mode and _placement.handle_slot_placement_input(event):
-		accept_event()
-		return
-	if developer_placement_mode and _placement.handle_placement_input(event):
-		accept_event()
-		return
+	if _developer_placement_mode_active():
+		if _placement.handle_placement_safe_exit_input(event) or _handle_placement_shortcut(event) \
+				or _placement.handle_placement_input(event):
+			accept_event()
+			return
 	if _info.activate_authored_input(event):
 		accept_event()
 		return
@@ -1179,15 +1175,23 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		developer_slot_placement_shortcut_toggled.emit(enabled)
 		get_viewport().set_input_as_handled()
 		return
-	if not _developer_placement_mode_active():
-		return
-	if _placement.placement_undo_shortcut_pressed(key_event):
-		_placement.undo_placement_change()
+	if _developer_placement_mode_active() and _handle_placement_shortcut(key_event):
 		get_viewport().set_input_as_handled()
-		return
+
+
+func _handle_placement_shortcut(event: InputEvent) -> bool:
+	if not (event is InputEventKey):
+		return false
+	var key_event := event as InputEventKey
+	if not key_event.pressed or key_event.echo:
+		return false
+	if key_event.ctrl_pressed and (key_event.keycode == KEY_Z or key_event.physical_keycode == KEY_Z):
+		_placement.undo_placement_change()
+		return true
 	if key_event.keycode == KEY_F2:
 		_panel.toggle_minimized()
-		get_viewport().set_input_as_handled()
+		return true
+	return false
 
 
 func _ensure_room_surface_draw_cache() -> void:

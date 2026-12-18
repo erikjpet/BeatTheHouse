@@ -429,16 +429,6 @@ func _record_placement_undo(request: Dictionary) -> void:
 	_placement_undo_stack.append(record)
 
 
-func placement_undo_shortcut_pressed(event: InputEvent) -> bool:
-	if not (event is InputEventKey):
-		return false
-	var key_event := event as InputEventKey
-	return key_event.pressed \
-		and not key_event.echo \
-		and key_event.ctrl_pressed \
-		and (key_event.keycode == KEY_Z or key_event.physical_keycode == KEY_Z)
-
-
 func undo_placement_change() -> void:
 	if canvas.developer_slot_placement_mode and slot_model.slot_pending_rect.has_area():
 		var slot_preview_changed := not _slot_original_rect.has_area() \
@@ -527,48 +517,35 @@ func _safe_exit_is_selected() -> bool:
 
 
 func handle_placement_input(event: InputEvent) -> bool:
-	if placement_undo_shortcut_pressed(event):
-		undo_placement_change()
-		return true
-	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_F2:
-		canvas._panel.toggle_minimized()
-		return true
+	var editing_slot := canvas.developer_slot_placement_mode
+	var dragging := slot_dragging if editing_slot else placement_dragging
 	if event is InputEventMouseMotion:
-		var motion := event as InputEventMouseMotion
-		if placement_dragging:
-			_update_placement_preview(canvas._local_to_placement_position(motion.position) - _placement_drag_offset)
+		if dragging:
+			_drag_to(event.position)
+		elif editing_slot:
+			_hover_slot(event.position)
 		else:
-			canvas._set_hovered_object(_object_id_at_local_position(motion.position))
-		return true
-	if event is InputEventMouseButton:
-		var mouse_event := event as InputEventMouseButton
-		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
-			if mouse_event.pressed:
-				_begin_placement_drag(mouse_event.position)
-			else:
-				finish_placement_edit()
-			return true
-		if mouse_event.button_index == MOUSE_BUTTON_RIGHT and mouse_event.pressed:
-			_cancel_placement_preview()
-			return true
-	if event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		if touch.pressed:
-			_begin_placement_drag(touch.position)
-		else:
-			finish_placement_edit()
+			canvas._set_hovered_object(_object_id_at_local_position(event.position))
 		return true
 	if event is InputEventScreenDrag:
-		if placement_dragging:
-			var drag := event as InputEventScreenDrag
-			_update_placement_preview(canvas._local_to_placement_position(drag.position) - _placement_drag_offset)
+		if dragging:
+			_drag_to(event.position)
 		return true
-	if event.is_action_pressed("ui_cancel"):
-		_cancel_placement_preview()
+	if event is InputEventScreenTouch:
+		_handle_drag_button(event.position, event.pressed)
 		return true
-	if event.is_action_pressed("ui_accept") and placement_pending_rect.has_area():
-		_lock_placement()
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_handle_drag_button(event.position, event.pressed)
 		return true
+	if (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and event.pressed) \
+			or event.is_action_pressed("ui_cancel"):
+		cancel_active_placement_preview()
+		return true
+	var pending := slot_model.slot_pending_rect if editing_slot else placement_pending_rect
+	if event.is_action_pressed("ui_accept") and pending.has_area():
+		lock_active_placement()
+		return true
+
 	var nudge := Vector2.ZERO
 	if event.is_action_pressed("ui_left"):
 		nudge.x = -1.0
@@ -578,17 +555,71 @@ func handle_placement_input(event: InputEvent) -> bool:
 		nudge.y = -1.0
 	elif event.is_action_pressed("ui_down"):
 		nudge.y = 1.0
-	if not nudge.is_zero_approx() and not canvas.selected_object_id.is_empty():
-		if event is InputEventKey and (event as InputEventKey).shift_pressed:
-			nudge *= 10.0
-		var object_data := canvas._scene_object(canvas.selected_object_id)
-		if not object_data.is_empty():
-			if not _placement_original_rect.has_area():
-				_placement_original_rect = _edit_rect_for_object(object_data)
-			var current_rect := placement_pending_rect if placement_pending_rect.has_area() else _edit_rect_for_object(object_data)
-			_update_placement_preview(current_rect.position + nudge)
+	if nudge.is_zero_approx():
+		return false
+	if event is InputEventKey and event.shift_pressed:
+		nudge *= 10.0
+	if editing_slot:
+		if slot_model.slot_selected_id.is_empty():
+			return false
+		var slot := slot_model.by_id(slot_model.slot_selected_id)
+		if slot_model.slot_is_editable(slot):
+			if not _slot_original_rect.has_area():
+				_slot_original_rect = slot_model.rect_for_slot(slot)
+			var slot_rect := pending if pending.has_area() else _slot_original_rect
+			_update_slot_placement_preview(slot_rect.position + nudge)
 		return true
-	return false
+	if canvas.selected_object_id.is_empty():
+		return false
+	var object_data := canvas._scene_object(canvas.selected_object_id)
+	if not object_data.is_empty():
+		if not _placement_original_rect.has_area():
+			_placement_original_rect = _edit_rect_for_object(object_data)
+		var start := pending if pending.has_area() else _edit_rect_for_object(object_data)
+		_update_placement_preview(start.position + nudge)
+	return true
+
+
+func _drag_to(position: Vector2) -> void:
+	var point := canvas._local_to_placement_position(position)
+	if canvas.developer_slot_placement_mode:
+		_update_slot_placement_preview(point - _slot_drag_offset)
+	else:
+		_update_placement_preview(point - _placement_drag_offset)
+
+
+func _handle_drag_button(position: Vector2, pressed: bool) -> void:
+	if canvas.developer_slot_placement_mode:
+		if pressed:
+			_begin_slot_placement_drag(position)
+		else:
+			finish_slot_placement_edit()
+	elif pressed:
+		_begin_placement_drag(position)
+	else:
+		finish_placement_edit()
+
+
+func _hover_slot(local_position: Vector2) -> void:
+	var hovered_slot_id := slot_model.slot_id_at_local_position(local_position)
+	if hovered_slot_id != slot_model.slot_hovered_id:
+		slot_model.slot_hovered_id = hovered_slot_id
+		var hovered_slot := slot_model.by_id(hovered_slot_id)
+		if hovered_slot.is_empty():
+			canvas.tooltip_text = ""
+		else:
+			var hover_scope := "SCENARIO-LOCAL" if slot_model.slot_scope(hovered_slot) == "scenario_local" else "ROOM-SHARED"
+			if not slot_model.slot_is_editable(hovered_slot):
+				hover_scope += " / LOCKED"
+			canvas.tooltip_text = "%s\n%s\n%s" % [slot_model.slot_primary_label(hovered_slot), hovered_slot_id, hover_scope]
+			var known_claimants := slot_model.slot_claimant_labels(hovered_slot)
+			if not known_claimants.is_empty():
+				var shown_claimants := known_claimants.slice(0, mini(5, known_claimants.size()))
+				canvas.tooltip_text += "\nKnown roles: %s" % ", ".join(shown_claimants)
+				if known_claimants.size() > shown_claimants.size():
+					canvas.tooltip_text += " +%d" % (known_claimants.size() - shown_claimants.size())
+		canvas._panel.refresh()
+		canvas.queue_redraw()
 
 
 func _object_id_at_local_position(local_position: Vector2) -> String:
@@ -625,16 +656,20 @@ func _begin_placement_drag(local_position: Vector2) -> void:
 	_validate_placement_preview()
 
 
+func _bounded_preview_rect(top_left: Vector2, size: Vector2) -> Rect2:
+	var bounded := Vector2(
+		clampf(top_left.x, 0.0, maxf(0.0, VisualStyle.ENVIRONMENT_BOARD_SIZE.x - size.x)),
+		clampf(top_left.y, 0.0, maxf(0.0, VisualStyle.ENVIRONMENT_BOARD_SIZE.y - size.y))
+	)
+	return Rect2(bounded.round(), size)
+
+
 func _update_placement_preview(top_left: Vector2) -> void:
 	var object_data := canvas._scene_object(canvas.selected_object_id)
 	if object_data.is_empty():
 		return
 	var size_value := placement_pending_rect.size if placement_pending_rect.has_area() else _edit_rect_for_object(object_data).size
-	var bounded := Vector2(
-		clampf(top_left.x, 0.0, maxf(0.0, VisualStyle.ENVIRONMENT_BOARD_SIZE.x - size_value.x)),
-		clampf(top_left.y, 0.0, maxf(0.0, VisualStyle.ENVIRONMENT_BOARD_SIZE.y - size_value.y))
-	)
-	var next_rect := Rect2(bounded.round(), size_value)
+	var next_rect := _bounded_preview_rect(top_left, size_value)
 	if placement_pending_rect.has_area() and placement_pending_rect.is_equal_approx(next_rect):
 		return
 	placement_pending_rect = next_rect
@@ -804,89 +839,6 @@ func _reset_placement() -> void:
 		canvas.queue_redraw()
 
 
-func handle_slot_placement_input(event: InputEvent) -> bool:
-	if placement_undo_shortcut_pressed(event):
-		undo_placement_change()
-		return true
-	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (event as InputEventKey).keycode == KEY_F2:
-		canvas._panel.toggle_minimized()
-		return true
-	if event is InputEventMouseMotion:
-		var motion := event as InputEventMouseMotion
-		if slot_dragging:
-			_update_slot_placement_preview(canvas._local_to_placement_position(motion.position) - _slot_drag_offset)
-		else:
-			var hovered_slot_id := slot_model.slot_id_at_local_position(motion.position)
-			if hovered_slot_id != slot_model.slot_hovered_id:
-				slot_model.slot_hovered_id = hovered_slot_id
-				var hovered_slot := slot_model.by_id(hovered_slot_id)
-				if hovered_slot.is_empty():
-					canvas.tooltip_text = ""
-				else:
-					var hover_scope := "SCENARIO-LOCAL" if slot_model.slot_scope(hovered_slot) == "scenario_local" else "ROOM-SHARED"
-					if not slot_model.slot_is_editable(hovered_slot):
-						hover_scope += " / LOCKED"
-					canvas.tooltip_text = "%s\n%s\n%s" % [slot_model.slot_primary_label(hovered_slot), hovered_slot_id, hover_scope]
-					var known_claimants := slot_model.slot_claimant_labels(hovered_slot)
-					if not known_claimants.is_empty():
-						var shown_claimants := known_claimants.slice(0, mini(5, known_claimants.size()))
-						canvas.tooltip_text += "\nKnown roles: %s" % ", ".join(shown_claimants)
-						if known_claimants.size() > shown_claimants.size():
-							canvas.tooltip_text += " +%d" % (known_claimants.size() - shown_claimants.size())
-				canvas._panel.refresh()
-				canvas.queue_redraw()
-		return true
-	if event is InputEventMouseButton:
-		var mouse_event := event as InputEventMouseButton
-		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
-			if mouse_event.pressed:
-				_begin_slot_placement_drag(mouse_event.position)
-			else:
-				finish_slot_placement_edit()
-			return true
-		if mouse_event.button_index == MOUSE_BUTTON_RIGHT and mouse_event.pressed:
-			_cancel_slot_placement_preview()
-			return true
-	if event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		if touch.pressed:
-			_begin_slot_placement_drag(touch.position)
-		else:
-			finish_slot_placement_edit()
-		return true
-	if event is InputEventScreenDrag:
-		if slot_dragging:
-			var drag := event as InputEventScreenDrag
-			_update_slot_placement_preview(canvas._local_to_placement_position(drag.position) - _slot_drag_offset)
-		return true
-	if event.is_action_pressed("ui_cancel"):
-		_cancel_slot_placement_preview()
-		return true
-	if event.is_action_pressed("ui_accept") and slot_model.slot_pending_rect.has_area():
-		_lock_slot_placement()
-		return true
-	var nudge := Vector2.ZERO
-	if event.is_action_pressed("ui_left"):
-		nudge.x = -1.0
-	elif event.is_action_pressed("ui_right"):
-		nudge.x = 1.0
-	elif event.is_action_pressed("ui_up"):
-		nudge.y = -1.0
-	elif event.is_action_pressed("ui_down"):
-		nudge.y = 1.0
-	if not nudge.is_zero_approx() and not slot_model.slot_selected_id.is_empty():
-		if event is InputEventKey and (event as InputEventKey).shift_pressed:
-			nudge *= 10.0
-		var slot := slot_model.by_id(slot_model.slot_selected_id)
-		if not slot.is_empty() and slot_model.slot_is_editable(slot):
-			if not _slot_original_rect.has_area():
-				_slot_original_rect = slot_model.rect_for_slot(slot)
-			var current_rect := slot_model.slot_pending_rect if slot_model.slot_pending_rect.has_area() else _slot_original_rect
-			_update_slot_placement_preview(current_rect.position + nudge)
-		return true
-	return false
-
-
 func _begin_slot_placement_drag(local_position: Vector2) -> void:
 	var slot_id := slot_model.slot_id_at_local_position(local_position)
 	if slot_id.is_empty():
@@ -926,15 +878,11 @@ func _update_slot_placement_preview(top_left: Vector2) -> void:
 	if not _slot_original_rect.has_area():
 		_slot_original_rect = slot_model.rect_for_slot(slot)
 	var size_value := _slot_original_rect.size
-	var bounded := Vector2(
-		clampf(top_left.x, 0.0, maxf(0.0, VisualStyle.ENVIRONMENT_BOARD_SIZE.x - size_value.x)),
-		clampf(top_left.y, 0.0, maxf(0.0, VisualStyle.ENVIRONMENT_BOARD_SIZE.y - size_value.y))
-	).round()
-	var next_rect := Rect2(bounded, size_value)
+	var next_rect := _bounded_preview_rect(top_left, size_value)
 	if slot_model.slot_pending_rect.has_area() and slot_model.slot_pending_rect.is_equal_approx(next_rect):
 		return
 	slot_model.slot_pending_rect = next_rect
-	slot_pending_position = slot_model.slot_position(slot) + bounded - _slot_original_rect.position
+	slot_pending_position = slot_model.slot_position(slot) + next_rect.position - _slot_original_rect.position
 	_validate_slot_placement_preview(not slot_dragging)
 	_queue_drag_redraw()
 
