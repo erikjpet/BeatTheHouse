@@ -22,8 +22,6 @@ class HudRefresh:
 
 	func _init(scene: FoundationMain, serial: int) -> void:
 		generation = serial
-		if scene == null:
-			return
 		run = scene.run_state
 		game = scene.current_game
 		environment = run.current_environment
@@ -31,17 +29,6 @@ class HudRefresh:
 		canvas = scene.game_surface_canvas
 		session = scene.game_surface_session_generation
 		game_state_key = scene.current_game_state_key
-
-	func copy_pending() -> HudRefresh:
-		var copy := HudRefresh.new(null, generation)
-		copy.run = run
-		copy.game = game
-		copy.environment = environment.duplicate(true)
-		copy.result = result.duplicate(true)
-		copy.canvas = canvas
-		copy.session = session
-		copy.game_state_key = game_state_key
-		return copy
 
 
 func _init(scene: FoundationMain) -> void:
@@ -118,7 +105,7 @@ func refresh_after_result(embedded: bool) -> void:
 		app.run_ending.evaluate_run_terminal_state()
 		app.talk_queue.clear_completed_tutorial_action_acknowledgements()
 		if _same_table(run, game, environment, session):
-			schedule_deferred_embedded_action_refresh(true)
+			schedule_deferred_embedded_action_refresh()
 		else:
 			app._refresh()
 	else:
@@ -284,10 +271,10 @@ func _embedded_world_header_context_key() -> String:
 	]
 
 
-func schedule_deferred_embedded_action_refresh(embeds_result_feedback: bool) -> void:
+func schedule_deferred_embedded_action_refresh() -> void:
 	generation += 1
 	_pending = HudRefresh.new(app, generation)
-	app.call_deferred("_refresh_after_deferred_embedded_action_frame", generation, embeds_result_feedback)
+	app.call_deferred("_refresh_after_deferred_embedded_action_frame", generation, true)
 
 
 func has_pending() -> bool:
@@ -312,13 +299,13 @@ func invalidate_deferred_embedded_action_refresh() -> void:
 	clear_deferred_embedded_action_refresh()
 
 
-func capture_pending() -> Dictionary:
-	return {"generation": generation, "frame": _pending.copy_pending() if _pending != null else null}
+func capture_pending() -> bool:
+	return deferred_embedded_action_refresh_identity_is_current()
 
 
-func restore_pending(state: Dictionary) -> void:
-	if state.is_empty():
-		return
-	generation = state.generation
-	var frame: HudRefresh = state.frame
-	_pending = frame.copy_pending() if frame != null else null
+func restore_pending(was_waiting: bool) -> void:
+	# A parked table can outlive its callback. Bind a fresh frame to the restored identities.
+	if was_waiting and app.run_state != null and app.current_game != null and app.current_screen == FoundationMain.SCREEN_GAME:
+		schedule_deferred_embedded_action_refresh()
+	else:
+		invalidate_deferred_embedded_action_refresh()

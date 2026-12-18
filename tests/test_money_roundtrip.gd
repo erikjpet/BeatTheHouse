@@ -473,7 +473,10 @@ func _check_first_gold_blackjack_deal() -> void:
 	if not await _open_gold_fixture_blackjack():
 		return
 	app.set_selected_stake(10, true)
-	await _click(DEAL)
+	app._on_game_surface_action(DEAL, 0)
+	if app.show_game_library_launcher and not await _check_practice_return_during_deal():
+		return
+	await _tick()
 	if not await _finish(GAME, {}):
 		return
 	app.back_to_environment()
@@ -591,6 +594,34 @@ func _check_first_gold_blackjack_deal() -> void:
 	if _account(restored) != settled or restored.story_log.slice(first_event) != run.story_log.slice(first_event) \
 			or int(restored.demo_objective_status().get("players_card_segment_games", -1)) != 1:
 		_fail(GAME, "restoring the settled Gold-stage hand changed money, the journal, or qualification")
+
+
+func _check_practice_return_during_deal() -> bool:
+	var run := app.run_state
+	var game := app.current_game
+	var machine := game.transient_state_key_context()
+	var debited := _account()
+	if not app.deferred_embedded_refresh_pending:
+		_fail("blackjack", "Deal did not schedule the table refresh before practice")
+		return false
+	app.open_game_test_menu()
+	if not app._crt_practice_active():
+		_fail("blackjack", "the game library failed to park the dealt hand")
+		return false
+	# Stay in the selector beyond the original callback's three-frame wait.
+	for _frame in range(5):
+		await process_frame
+	app.close_game_test_menu()
+	if app.run_state != run or app.current_game != game or game.transient_state_key_context() != machine \
+			or not app.surface_refresh.deferred_embedded_action_refresh_identity_is_current():
+		_fail("blackjack", "practice did not rebind the pending refresh to the restored table")
+		return false
+	for _frame in range(5):
+		await process_frame
+	if app.deferred_embedded_refresh_pending or _account() != debited:
+		_fail("blackjack", "resuming after practice blocked input or changed the wager")
+		return false
+	return true
 
 
 func _deal_with_gold_autosave_in_flight(canvas: Control, position: Vector2) -> bool:
