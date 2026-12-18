@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Restore the Games and Environments fixtures on NEXT while keeping the player release gates.
+
 - [x] Give Dive Bar bottles distinct glass and drinks, and vary their break animation with the height of the fall and direction of the hit.
 
 - [x] Charge and release a roulette nudge, read the room for heat, and give the ball livelier rebounds.

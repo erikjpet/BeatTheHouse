@@ -495,7 +495,7 @@ var _meta_store_retry_scheduled := false
 
 var show_game_library_launcher: bool:
 	get:
-		return not PersistencePathsScript.distribution_build()
+		return not PersistencePathsScript.distribution_build() or BuildIdentityScript.is_next_playtest_page(_play_page_path())
 var autosave_slot_id := AUTOSAVE_SLOT
 var pending_autosave := false
 var pending_autosave_status_text := "Autosaved."
@@ -852,6 +852,10 @@ func _init() -> void:
 	_flush_pending_autosave_callable = Callable(self, "_flush_pending_autosave_if_ready")
 
 
+func _play_page_path() -> String:
+	return str(JavaScriptBridge.eval("window.location.pathname", true)) if OS.has_feature("web") else ""
+
+
 func _ready() -> void:
 	var shared_font := ThemeDB.fallback_font
 	if shared_font != null:
@@ -885,7 +889,8 @@ func _ready() -> void:
 	})
 	_initialize_perf_telemetry()
 	_install_web_lifecycle_callbacks()
-	if OS.has_feature("web") and show_game_library_launcher and JavaScriptBridge.eval("new URLSearchParams(location.search).get('room_trial') === '1'"):
+	if (OS.has_feature("web") and not PersistencePathsScript.distribution_build()
+			and JavaScriptBridge.eval("new URLSearchParams(location.search).get('room_trial') === '1'")):
 		_start_room_reading_trial.call_deferred()
 
 
