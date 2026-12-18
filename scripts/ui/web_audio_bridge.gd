@@ -143,6 +143,18 @@ const WEB_AUDIO_SCRIPT := """
 		group.fx = {};
 		group.trim = {};
 		group.modulators = [];
+		// The browser smooths the 44.1 kHz waveform when converting it
+		// to the device rate. Correct the measured roll-off above 10 kHz
+		// only for the restored room mix, never for SFX or authored tracks.
+		if (group.sources.pad.buffer.sampleRate === 44100 && ctx.sampleRate > 44100) {
+			var shelf = ctx.createBiquadFilter();
+			shelf.type = "highshelf";
+			shelf.frequency.value = 10000;
+			shelf.gain.value = 3.3;
+			shelf.connect(output);
+			group.resampleShelf = shelf;
+			output = shelf;
+		}
 		function gain(from, value) {
 			var node = ctx.createGain();
 			node.gain.value = value;
@@ -878,6 +890,7 @@ const WEB_AUDIO_SCRIPT := """
 					for (var mod of group.modulators) stopNode(mod);
 					for (var state in group.fx) group.fx[state].disconnect();
 					group.input.disconnect();
+					if (group.resampleShelf) group.resampleShelf.disconnect();
 				}
 				delete this.musicGroups[groupId];
 				return true;
