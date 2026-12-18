@@ -3,10 +3,6 @@ extends RefCounted
 var app: FoundationMain
 var generation := 0
 var _pending: HudRefresh
-var game_coach_refresh_scheduled := false
-var game_coach_refresh_delay_frames := 0
-var game_coach_transition_wait_frames := 0
-var game_coach_refresh_phase := 0
 
 
 # A newer action can invalidate the HUD between any two quiet frames.
@@ -224,7 +220,7 @@ func refresh_embedded_action_talk_music_coach(suppress_acknowledgement_clear: bo
 	app.talk_queue.refresh_talk_dock()
 	app.suppress_completed_tutorial_acknowledgement_clear = previous_acknowledgement_suppression
 	app.game_audio.update_music()
-	schedule_game_coach_refresh_after_draw()
+	app.coach_guidance.schedule_game_coach_refresh_after_draw()
 
 
 func _same_table(run: RunState, game: GameModule, environment: Dictionary, session: int) -> bool:
@@ -286,55 +282,6 @@ func _embedded_world_header_context_key() -> String:
 		app.current_game.get_id() if app.current_game != null else "",
 		app.run_state.run_status if app.run_state != null else "",
 	]
-
-
-func schedule_game_coach_refresh_after_draw() -> void:
-	if game_coach_refresh_scheduled:
-		return
-	game_coach_refresh_scheduled = true
-	game_coach_refresh_delay_frames = 2
-	game_coach_transition_wait_frames = 0
-	game_coach_refresh_phase = 0
-
-
-func advance_game_coach_refresh_after_draw() -> void:
-	if not game_coach_refresh_scheduled:
-		return
-	if game_coach_refresh_delay_frames > 0:
-		game_coach_refresh_delay_frames -= 1
-		return
-	if app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null:
-		_reset_game_coach_refresh_after_draw()
-		return
-	if game_coach_refresh_phase == 0:
-		var transition_active: bool = app.game_surface_canvas != null and app.game_surface_canvas.surface_transition_animation_active()
-		if not transition_active:
-			app.coach_guidance.refresh_at_boundary()
-			app.talk_queue.refresh_talk_dock()
-		else:
-			game_coach_refresh_phase = 1
-			return
-	elif game_coach_refresh_phase == 1:
-		if app.game_surface_canvas != null \
-				and app.game_surface_canvas.surface_transition_animation_active() \
-				and game_coach_transition_wait_frames < 180:
-			game_coach_transition_wait_frames += 1
-			return
-		game_coach_refresh_phase = 2
-		game_coach_refresh_delay_frames = 1
-		return
-	_reset_game_coach_refresh_after_draw()
-	if app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null:
-		return
-	app.coach_guidance.refresh_at_boundary(true)
-	app.talk_queue.refresh_talk_dock()
-
-
-func _reset_game_coach_refresh_after_draw() -> void:
-	game_coach_refresh_scheduled = false
-	game_coach_refresh_delay_frames = 0
-	game_coach_transition_wait_frames = 0
-	game_coach_refresh_phase = 0
 
 
 func schedule_deferred_embedded_action_refresh(embeds_result_feedback: bool) -> void:
