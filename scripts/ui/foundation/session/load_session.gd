@@ -61,7 +61,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 		app._show_message("Saved run is corrupt and no backup could be loaded." if found_corrupt_save else "No saved run found.")
 		if return_to_start_on_missing:
 			app._set_current_screen(FoundationMain.SCREEN_START)
-			app.main_menu.refresh_start_screen()
+			app.run_configuration.refresh_start_screen()
 			if app.run_state != null:
 				app._refresh()
 		else:

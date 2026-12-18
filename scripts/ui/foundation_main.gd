@@ -735,7 +735,7 @@ func _ready() -> void:
 	settings.initialize_mobile_viewport_policy()
 	_mark_boot_event("user_settings_ready")
 	_mark_boot_event("music_deferred")
-	meta_items.initialize_profile_inventory()
+	store_saves.initialize_profile_inventory()
 	_mark_boot_event("profile_inventory_ready")
 	collection_drop_service = CollectionDropServiceScript.new()
 	_mark_boot_event("meta_collection_deferred")
@@ -2397,13 +2397,8 @@ func _request_game_module_script_prewarm(game_ids: Array = []) -> void:
 
 func _prepare_main_menu_bottle_game() -> void:
 	await get_tree().process_frame
-	if meta_collection_service == null:
-		meta_items.initialize_meta_collection()
+	store_saves.ensure_meta_collection()
 	main_menu_background.configure_bottle_game(meta_collection_service)
-
-
-func _sync_main_menu_actions() -> void:
-	main_menu.sync_main_menu_actions()
 
 
 func toggle_content_group_config() -> void:
@@ -2773,7 +2768,7 @@ func _render_start_screen() -> void:
 		start_screen.visible = true
 	if run_screen != null:
 		run_screen.visible = false
-	main_menu.refresh_start_screen()
+	run_configuration.refresh_start_screen()
 
 
 func _render_environment_screen() -> void:
@@ -2936,7 +2931,7 @@ func _set_current_screen(screen_id: String) -> void:
 		inventory_ui.request_crystal_ball_refresh()
 		_invalidate_run_screen_layout()
 	if screen_id == SCREEN_START and previous_screen != SCREEN_START:
-		main_menu.refresh_menu_seed_text()
+		run_configuration.refresh_menu_seed_text()
 		game_audio.play_main_menu_music()
 
 

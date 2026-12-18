@@ -53,8 +53,8 @@ static func build_start_screen(host: Variant) -> void:
 	host.run_config_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	host.run_config_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	host.start_menu_controls.add_child(host.run_config_panel)
-	host.start_menu_controls.visibility_changed.connect(host._sync_main_menu_actions)
-	host.run_config_panel.visibility_changed.connect(host._sync_main_menu_actions)
+	host.start_menu_controls.visibility_changed.connect(host.run_configuration.sync_main_menu_actions)
+	host.run_config_panel.visibility_changed.connect(host.run_configuration.sync_main_menu_actions)
 	var config_margin := MarginContainer.new()
 	config_margin.add_theme_constant_override("margin_left", 18)
 	config_margin.add_theme_constant_override("margin_top", 14)
@@ -84,7 +84,7 @@ static func build_start_screen(host: Variant) -> void:
 	seed_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	seed_row.add_child(seed_label)
 	host.seed_input = LineEdit.new()
-	host.seed_input.text = host.main_menu.generate_menu_seed_text()
+	host.seed_input.text = host.run_configuration.generate_menu_seed_text()
 	host.seed_input.placeholder_text = "Enter run seed"
 	host.seed_input.tooltip_text = "Set a deterministic seed for the next new run."
 	host.seed_input.custom_minimum_size = Vector2(0, 44)
@@ -202,7 +202,7 @@ static func build_start_screen(host: Variant) -> void:
 	}
 	host.run_configuration.panels_built.connect(host.scene_overlays.apply_accessibility)
 	host._apply_mobile_start_layout()
-	host._sync_main_menu_actions()
+	host.run_configuration.sync_main_menu_actions()
 
 
 static func _build_room_actions(host: Variant) -> void:
@@ -325,7 +325,7 @@ static func apply_portrait_start_layout(host: Variant, enabled: bool, canvas_wid
 			button.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE if enabled else int(button.get_meta("bth31_action_mode"))
 			button.mouse_filter = Control.MOUSE_FILTER_PASS if enabled else int(button.get_meta("bth31_mouse_filter"))
 		layout["active"] = enabled
-		host._sync_main_menu_actions()
+		host.run_configuration.sync_main_menu_actions()
 		if is_instance_valid(previous_focus) and previous_focus.is_visible_in_tree() and host.get_viewport().gui_get_focus_owner() == null:
 			previous_focus.grab_focus()
 	for value in layout["gesture_buttons"]:

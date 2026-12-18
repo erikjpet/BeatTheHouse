@@ -248,7 +248,7 @@ func write_foundation_run_save(status_text: String = "Autosaved.", synchronous: 
 		app.save_status_message = status_text if synchronous else "Autosave writing."
 		_refresh_save_status(warning_cleared)
 		if app.current_screen == FoundationMain.SCREEN_START:
-			app.main_menu.refresh_start_screen()
+			app.run_configuration.refresh_start_screen()
 		return true
 	if error == ERR_BUSY:
 		record_autosave_failure(error, "save_service_busy", requested_generation)

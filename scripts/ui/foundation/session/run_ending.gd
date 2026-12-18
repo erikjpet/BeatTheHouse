@@ -343,8 +343,7 @@ func _clear_terminal_interaction_state() -> void:
 func complete_tutorial_profile(error_message: String = "Could not save lesson completion.") -> bool:
 	if app._crt_practice_active():
 		return true
-	if app.profile_inventory == null:
-		app.meta_items.initialize_profile_inventory()
+	app.store_saves.ensure_profile_inventory()
 	if app.profile_inventory.tutorial_completed:
 		return true
 	app.profile_inventory.tutorial_completed = true
@@ -459,8 +458,7 @@ func settle_terminal_meta_outcome(target: RunState) -> bool:
 		return true
 	if target == null or not target.is_terminal():
 		return true
-	if app.meta_collection_service == null or app.collection_drop_service == null:
-		app.meta_items.initialize_meta_collection()
+	app.store_saves.ensure_meta_collection(true)
 	if target.meta_collection_enabled_for_run():
 		var shelf: Dictionary = app.meta_collection_service.ticket_shelf()
 		var changed := MetaCollectionService.ContainerCarry.settle(app.meta_collection_service, target)
@@ -538,8 +536,7 @@ func _process_terminal_meta_bag_drops() -> bool:
 		return true
 	if app.run_state == null or not app.run_state.is_terminal():
 		return true
-	if app.meta_collection_service == null or app.collection_drop_service == null:
-		app.meta_items.initialize_meta_collection()
+	app.store_saves.ensure_meta_collection(true)
 	if not settle_terminal_meta_outcome(app.run_state):
 		return false
 	if not app.run_state.meta_collection_enabled_for_run():
@@ -573,8 +570,7 @@ func persist_victory_bag_claim(marker_id: String, recover_only: bool = false) ->
 		return {"ok": false, "message": "No completed reward is available."}
 	if app.save_service == null:
 		return {"ok": false, "message": "Run storage is unavailable. The reward remains pending."}
-	if app.meta_collection_service == null or app.collection_drop_service == null:
-		app.meta_items.initialize_meta_collection()
+	app.store_saves.ensure_meta_collection(true)
 	if bool(app.run_state.narrative_flags.get(app.RunReportViewModelScript.TAKE_HOME_ITEM_EXTRACTED_FLAG, false)):
 		return {"ok": true, "message": "Your carried item is already stored."}
 	var legacy_receipt := str(app.run_state.narrative_flags.get(TERMINAL_PERSISTENCE_RECEIPT_FLAG, ""))
@@ -626,8 +622,7 @@ func persist_victory_container_claim(item_id: String, recover_only: bool = false
 		return {"ok": true}
 	if app.save_service == null:
 		return {"ok": false, "message": "Run storage is unavailable. Your item remains pending."}
-	if app.meta_collection_service == null:
-		app.meta_items.initialize_meta_collection()
+	app.store_saves.ensure_meta_collection()
 	if not recover_only and not app.meta_collection_service.terminal_bag_claim(receipt).is_empty():
 		return persist_victory_bag_claim("", true)
 	var grant := app.meta_collection_service.terminal_container_claim(receipt)
@@ -696,8 +691,7 @@ func record_profile_run_result_once(terminal_result: Dictionary = {}) -> void:
 		return
 	if bool(app.run_state.narrative_flags.get("profile_run_result_recorded", false)):
 		return
-	if app.profile_inventory == null:
-		app.meta_items.initialize_profile_inventory()
+	app.store_saves.ensure_profile_inventory()
 	var receipt := terminal_persistence_receipt()
 	if receipt.is_empty():
 		return
@@ -769,8 +763,7 @@ func _record_challenge_completion_if_needed() -> void:
 	var completion_flag := app.run_state.challenge_completion_flag()
 	if completion_flag.is_empty():
 		return
-	if app.profile_inventory == null:
-		app.meta_items.initialize_profile_inventory()
+	app.store_saves.ensure_profile_inventory()
 	if app.profile_inventory.has_challenge_completion(completion_flag):
 		return
 	var challenge_id := str(app.run_state.challenge_config.get("id", "")).strip_edges()
