@@ -489,8 +489,7 @@ func inventory_item_label(item_id: String, use_run_label: bool = false) -> Strin
 	var definition := app.library.item(item_id)
 	if not definition.is_empty():
 		return str(definition.get("display_name", app._label_from_id(item_id) if use_run_label else fallback))
-	app._refresh_run_action_service()
-	var detail := app.run_action_service.inventory_item_detail(item_id) if app.run_action_service != null else {}
+	var detail := app._refresh_run_action_service().inventory_item_detail(item_id)
 	return str(detail.get("display_name", fallback))
 
 

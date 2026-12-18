@@ -44,8 +44,7 @@ func select_item_offer_after_input_guard(item_id: String) -> bool:
 
 
 func apply_item_offer_after_input_guard(item_id: String) -> bool:
-	app._refresh_run_action_service()
-	var resolved := app.run_action_service.buy_item_offer(item_id)
+	var resolved := app._refresh_run_action_service().buy_item_offer(item_id)
 	if not bool(resolved.get("ok", false)):
 		app._show_message(str(resolved.get("message", "Item offer is not available.")))
 		return false
@@ -269,8 +268,7 @@ func use_active_item_slot() -> bool:
 		return false
 	if app.scene_overlays.guard_player_input_route():
 		return false
-	app._refresh_run_action_service()
-	var item := app.run_action_service.active_item_detail()
+	var item := app._refresh_run_action_service().active_item_detail()
 	if item.is_empty():
 		app._show_message("No active item equipped. Open inventory to choose one.")
 		open_run_inventory_popup("inspect")
@@ -280,8 +278,7 @@ func use_active_item_slot() -> bool:
 
 
 func select_active_inventory_item(item_id: String) -> bool:
-	app._refresh_run_action_service()
-	var resolved := app.run_action_service.set_active_item(item_id)
+	var resolved := app._refresh_run_action_service().set_active_item(item_id)
 	if not bool(resolved.get("ok", false)):
 		app._show_message(str(resolved.get("message", "That item cannot be equipped.")))
 		app._refresh()
@@ -308,8 +305,7 @@ func _use_active_item(item_id: String) -> bool:
 	if app.run_state == null:
 		app._show_message("No active run.")
 		return false
-	app._refresh_run_action_service()
-	var detail := app.run_action_service.inventory_item_detail(item_id)
+	var detail := app._refresh_run_action_service().inventory_item_detail(item_id)
 	if detail.is_empty() or not bool(detail.get("active_item", false)):
 		app._show_message("That active item is no longer available.")
 		app._refresh()
@@ -442,8 +438,7 @@ func open_shopkeeper_sale_page() -> bool:
 func sell_inventory_item(item_id: String) -> bool:
 	if app.run_state == null or app.library == null:
 		return false
-	app._refresh_run_action_service()
-	var resolved := app.run_action_service.sell_inventory_item(item_id)
+	var resolved := app._refresh_run_action_service().sell_inventory_item(item_id)
 	if not bool(resolved.get("ok", false)):
 		app._show_message(str(resolved.get("message", "You need a merchant to sell items.")))
 		app._refresh()
@@ -454,8 +449,7 @@ func sell_inventory_item(item_id: String) -> bool:
 func repair_inventory_item(item_id: String) -> bool:
 	if app.run_state == null or app.library == null:
 		return false
-	app._refresh_run_action_service()
-	var resolved := app.run_action_service.repair_inventory_item(item_id)
+	var resolved := app._refresh_run_action_service().repair_inventory_item(item_id)
 	if not bool(resolved.get("ok", false)):
 		app._show_message(str(resolved.get("message", "That item cannot be repaired.")))
 		app._refresh()
@@ -722,8 +716,7 @@ func _sync_run_inventory_selection_from_screen() -> void:
 
 
 func run_inventory_popup_model(mode: String, container_id: String) -> Dictionary:
-	app._refresh_run_action_service()
-	return app.RunInventoryViewModelScript.build(app.run_state, app.run_action_service, mode, container_id, {
+	return app.RunInventoryViewModelScript.build(app.run_state, app._refresh_run_action_service(), mode, container_id, {
 		"id": app.selected_run_inventory_item_id,
 		"source": app.selected_run_inventory_item_source,
 	})
@@ -921,11 +914,6 @@ func run_inventory_id_set() -> Dictionary:
 	return result
 
 
-func inventory_item_view_list() -> Array:
-	app._refresh_run_action_service()
-	return app.run_action_service.inventory_item_view_list()
-
-
 func held_container_item_options() -> Array:
 	var result: Array = []
 	if app.run_state == null or app.library == null:
@@ -958,8 +946,7 @@ func refresh_active_item_slot() -> void:
 		app.active_item_button.icon = null
 		app.active_item_button.tooltip_text = "No active run."
 		return
-	app._refresh_run_action_service()
-	var item := app.run_action_service.active_item_detail()
+	var item := app._refresh_run_action_service().active_item_detail()
 	if item.is_empty():
 		app.active_item_button.text = "Use Item: Empty"
 		app.active_item_button.icon = null

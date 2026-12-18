@@ -126,8 +126,7 @@ func use_lender_hook_after_input_guard(lender_id: String, completed_talk_event_i
 			app._show_message(str(finalization_errors[0]) if not finalization_errors.is_empty() else "The room changed before the deal could close. Try again.")
 			app._refresh()
 			return false
-	app._refresh_run_action_service()
-	var resolved := app.run_action_service.use_hook("lender", lender_id)
+	var resolved := app._refresh_run_action_service().use_hook("lender", lender_id)
 	if not bool(resolved.get("ok", false)):
 		app._show_message(str(resolved.get("message", "This lender is only informational right now.")))
 		app._refresh()
@@ -189,7 +188,6 @@ func execute_lender_repayment(lender_id: String) -> bool:
 
 
 func open_pawn_counter_after_input_guard(lender_id: String = "") -> bool:
-	app._refresh_run_action_service()
 	if lender_id.strip_edges().is_empty():
 		lender_id = _first_current_pawn_lender_id()
 	var option := lender_hook(lender_id)
@@ -205,8 +203,7 @@ func open_pawn_counter_after_input_guard(lender_id: String = "") -> bool:
 
 
 func pawn_counter_pawn_item(lender_id: String, item_id: String) -> void:
-	app._refresh_run_action_service()
-	var resolved := app.run_action_service.pawn_inventory_item(item_id, lender_id)
+	var resolved := app._refresh_run_action_service().pawn_inventory_item(item_id, lender_id)
 	if not bool(resolved.get("ok", false)):
 		app._show_message(str(resolved.get("message", "Could not pawn that item.")))
 		open_pawn_counter_after_input_guard(lender_id)
@@ -358,18 +355,15 @@ func clear_selected_item_offer() -> void:
 
 
 func service_hook(service_id: String) -> Dictionary:
-	app._refresh_run_action_service()
-	return app.run_action_service.service_hook(service_id, app.selected_service_hook_id)
+	return app._refresh_run_action_service().service_hook(service_id, app.selected_service_hook_id)
 
 
 func lender_hook(lender_id: String) -> Dictionary:
-	app._refresh_run_action_service()
-	return app.run_action_service.lender_hook(lender_id, app.selected_lender_hook_id)
+	return app._refresh_run_action_service().lender_hook(lender_id, app.selected_lender_hook_id)
 
 
 func lender_is_pawn_counter(lender_id: String) -> bool:
-	app._refresh_run_action_service()
-	var definition := app.run_action_service.hook_definition("lender", lender_id)
+	var definition := app._refresh_run_action_service().hook_definition("lender", lender_id)
 	return not definition.is_empty() and str(definition.get("lender_type", "")) == "pawn"
 
 

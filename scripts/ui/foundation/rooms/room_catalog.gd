@@ -548,6 +548,7 @@ func environment_snapshot_signature() -> PackedByteArray:
 func environment_view_snapshot() -> Dictionary:
 	if app.run_state == null:
 		return {}
+	var actions := app._refresh_run_action_service()
 	var recent_result := app.report_view.recent_result_snapshot()
 	var archetype: Dictionary = app.FoundationTravelViewModelScript.current_environment_archetype(app)
 	var world_map_visible := app.world_map_overlay != null and app.world_map_overlay.visible
@@ -569,15 +570,15 @@ func environment_view_snapshot() -> Dictionary:
 		"selected_event_choice_id": app.selected_event_choice_id,
 		"selected_event_label": app.selected_event_label,
 		"selected_event_choice_label": app.selected_event_choice_label,
-		"item_offers": app._item_offer_view_list(),
-		"inventory_items": app.inventory_ui.inventory_item_view_list(),
-		"shopkeeper_available": app._shopkeeper_available(),
+		"item_offers": actions.item_offer_view_list(app.selected_item_offer_id),
+		"inventory_items": actions.inventory_item_view_list(),
+		"shopkeeper_available": actions.shopkeeper_available(),
 		"selected_item_offer_id": app.selected_item_offer_id,
 		"selected_item_offer_label": app.selected_item_offer_label,
 		"selected_item_offer_price": app.selected_item_offer_price,
 		"last_item_result": app.last_item_result,
-		"service_options": app._service_hook_view_list(),
-		"lender_options": app._lender_hook_view_list(),
+		"service_options": actions.service_hook_view_list(app.selected_service_hook_id),
+		"lender_options": actions.lender_hook_view_list(app.selected_lender_hook_id),
 		"selected_service_hook_id": app.selected_service_hook_id,
 		"selected_service_hook_label": app.selected_service_hook_label,
 		"selected_lender_hook_id": app.selected_lender_hook_id,

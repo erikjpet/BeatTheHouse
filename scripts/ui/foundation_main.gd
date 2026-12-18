@@ -2291,10 +2291,11 @@ func _project_autoload_count() -> int:
 	return count
 
 
-func _refresh_run_action_service() -> void:
+func _refresh_run_action_service() -> RunActionService:
 	if run_action_service == null:
 		run_action_service = RunActionServiceScript.new()
 	run_action_service.setup(library, run_state)
+	return run_action_service
 
 
 func _apply_mobile_viewport_policy() -> void:
@@ -4189,8 +4190,7 @@ func _refresh_active_item_slot() -> void:
 
 
 func _shopkeeper_available() -> bool:
-	_refresh_run_action_service()
-	return run_action_service.shopkeeper_available()
+	return _refresh_run_action_service().shopkeeper_available()
 
 
 func _object_fixture_declared(object_id: String) -> bool:
@@ -4198,13 +4198,11 @@ func _object_fixture_declared(object_id: String) -> bool:
 
 
 func _shopkeeper_label() -> String:
-	_refresh_run_action_service()
-	return run_action_service.shopkeeper_label()
+	return _refresh_run_action_service().shopkeeper_label()
 
 
 func _shop_description() -> String:
-	_refresh_run_action_service()
-	return run_action_service.shop_description()
+	return _refresh_run_action_service().shop_description()
 
 
 func _clear_selected_event_choice() -> void:
@@ -4215,30 +4213,23 @@ func _clear_selected_event_choice() -> void:
 
 
 func _item_offer_view_list() -> Array:
-	_refresh_run_action_service()
-	return run_action_service.item_offer_view_list(selected_item_offer_id)
+	return _refresh_run_action_service().item_offer_view_list(selected_item_offer_id)
 
 
 func _item_offer(item_id: String) -> Dictionary:
-	_refresh_run_action_service()
-	return run_action_service.item_offer(item_id, selected_item_offer_id)
+	return _refresh_run_action_service().item_offer(item_id, selected_item_offer_id)
 
 
 func _label_from_id(id: String) -> String:
-	_refresh_run_action_service()
-	if run_action_service != null:
-		return run_action_service.label_from_id(id)
-	return id.replace("_", " ").capitalize()
+	return _refresh_run_action_service().label_from_id(id)
 
 
 func _service_hook_view_list() -> Array:
-	_refresh_run_action_service()
-	return run_action_service.service_hook_view_list(selected_service_hook_id)
+	return _refresh_run_action_service().service_hook_view_list(selected_service_hook_id)
 
 
 func _lender_hook_view_list() -> Array:
-	_refresh_run_action_service()
-	return run_action_service.lender_hook_view_list(selected_lender_hook_id)
+	return _refresh_run_action_service().lender_hook_view_list(selected_lender_hook_id)
 
 
 func _present_web_city_selection(quoted_choice: Dictionary) -> void:
