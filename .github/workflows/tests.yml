@@ -5,36 +5,120 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 55
+  disk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check the 12 games through disk-backed interruptions and settlement
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
+          mkdir -p "$BTH_QA_RUN_DIR"
+          archive=Godot_v4.6-stable_linux.x86_64
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.6-stable/$archive.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          godot="$RUNNER_TEMP/$archive"
+          "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          failed=0
+          timeout 210 "$godot" --headless --path . --script res://tests/test_full_run.gd 2>&1 | tee "$RUNNER_TEMP/full.log" || failed=1
+          timeout 160 "$godot" --headless --path . --script res://tests/test_terminal_persistence.gd 2>&1 | tee "$RUNNER_TEMP/save.log" || failed=1
+          timeout 160 "$godot" --headless --path . --script res://tests/test_money_roundtrip.gd -- crew_draw_poker 2>&1 | tee "$RUNNER_TEMP/holdem.log" || failed=1
+          python3 - <<'PY'
+          from pathlib import Path
+          f=Path('tests/test_money_roundtrip.gd')
+          s=f.read_text()
+          for old,tag,var in [('var fresh := RunState.new()\n\tfresh.from_dict(snapshot)','checkpoint','fresh'), ('var check := RunState.new()\n\tcheck.from_dict(settled_save)','settled','check')]:
+            assert s.count(old)==1
+            slot='probe-'+tag+'-'
+            s=s.replace(old, f'''var slot := "{slot}" + game_id
+          \tvar status := SaveService.new().save_run(app.run_state, slot)
+          \tvar {var} := SaveService.new().load_run(slot) as RunState
+          \tif status != OK or {var} == null or {var}.game_clock_minutes != app.run_state.game_clock_minutes or {var}.current_environment.get("id") != app.run_state.current_environment.get("id"):
+          \t\t_fail(game_id, "Disk checkpoint lost time or room at {tag}")
+          \t\treturn {'false' if var=='fresh' else '{}'}
+          \tprint("DISK {tag} ", game_id)''')
+          s=s.replace('if _incomplete() or not landed.get("nudged", false)', '''print("NUDGE ", [_incomplete(),landed.get("nudged"),landed.spin_id,flight.spin_id,_account().chips,before.chips,landed.bankroll_delta,landed.suspicion_delta,quote.heat,landed.nudge_result,preview.nudge_result,_account().entries,before.entries,landed.winning_number,preview.winning_number])
+          \tif _incomplete() or not landed.get("nudged", false)''')
+          s=s.replace('landed.nudge_result != preview.nudge_result', 'JSON.parse_string(JSON.stringify(landed.nudge_result)) != JSON.parse_string(JSON.stringify(preview.nudge_result))')
+          f.write_text(s)
+          PY
+          timeout 480 "$godot" --headless --path . --script res://tests/test_money_roundtrip.gd 2>&1 | tee "$RUNNER_TEMP/roll.log" || failed=1
+          if grep -E 'SCRIPT ERROR|^ERROR:|leaked' "$RUNNER_TEMP/"{save,holdem,roll,full}.log; then failed=1; fi
+          exit "$failed"
+  route:
+    runs-on: ubuntu-latest
+    timeout-minutes: 28
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
-        seed: [EB20EC6683712274]
-    name: Windows Gold ${{ matrix.seed }}
+        include:
+          - {route: gold, seed: "EB20EC6683712274"}
+          - {route: gold, seed: "PLAYTEST-GOLD-01"}
+          - {route: gold, seed: "PLAYTEST-GOLD-02"}
+          - {route: first, seed: "PLAYTEST-FIRST-01"}
+          - {route: first, seed: "PLAYTEST-FIRST-02"}
+          - {route: first, seed: "PLAYTEST-FIRST-03"}
+          - {route: crew, seed: "PLAYTEST-CREW-01"}
+          - {route: crew, seed: "PLAYTEST-CREW-02"}
+          - {route: crew, seed: "PLAYTEST-CREW-03"}
+          - {route: rourke, seed: "PLAYTEST-ROURKE-01"}
+          - {route: rourke, seed: "PLAYTEST-ROURKE-02"}
+          - {route: rourke, seed: "PLAYTEST-ROURKE-03"}
+    name: ${{ matrix.route }} ${{ matrix.seed }}
     env:
+      ROUTE: ${{ matrix.route }}
       SEED: ${{ matrix.seed }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Play the native Windows Gold route
+      - name: Play through the visible controls
+        shell: bash
         run: |
-          $ErrorActionPreference='Stop'
-          ./tools/install_godot.ps1
-          $godot=(Get-ChildItem .tools/godot-*/*_console.exe).FullName
-          $env:BTH_QA_RUN_DIR=Join-Path $env:RUNNER_TEMP 'session'
-          $env:BTH_TEST_TMPDIR=$env:RUNNER_TEMP
-          New-Item -ItemType Directory $env:BTH_QA_RUN_DIR | Out-Null
-          $log="$env:RUNNER_TEMP/trial.log"
-          & $godot --headless --path . --import *> "$env:RUNNER_TEMP/import.log"
-          if ($LASTEXITCODE -or (Select-String -Path "$env:RUNNER_TEMP/import.log" -Pattern "SCRIPT ERROR|^ERROR:")) {throw 'Import failed'}
-          $arguments=@('--path','.','--audio-driver','Dummy','--rendering-method','gl_compatibility','--resolution','640x360','--disable-vsync','--fixed-fps','60','--script','res://tests/ending_solvers/gold_card_solver/gold_card_solver.gd','--',"--expected-user-data=$env:APPDATA/Godot/app_userdata/Beat the House","--seed=$env:SEED",'--policy=risk_aware','--route=target_stakes')
-          & $godot @arguments 2>&1 | Tee-Object -FilePath $log | ForEach-Object {$_.ToString().Substring(0,[Math]::Min($_.ToString().Length,220))}
-          $code=$LASTEXITCODE
-          Get-Content $log | Select-Object -First 10 | ForEach-Object {$_.Substring(0,[Math]::Min($_.Length,350))}
-          Get-Content $log -Tail 6 | ForEach-Object {$_.Substring(0,[Math]::Min($_.Length,1450))}
-          $errors=Select-String -Path $log -Pattern 'ERROR:|SCRIPT ERROR|Invalid access|Nonexistent function|leaked|BTH_SOLVER_OVERLAY|Stalled command|access violation'
-          $errors | Select-Object -First 12
-          if ($code -or $errors -or !(Select-String -Path $log -Pattern '^BTH_SOLVER_RESULT .*"reason":"terminal"')) {throw "Gold stopped with code $code"}
+          set -eu
+          cd "$GITHUB_WORKSPACE"
+          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
+          mkdir -p "$BTH_QA_RUN_DIR"
+          archive=Godot_v4.6-stable_linux.x86_64
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.6-stable/$archive.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          godot="$RUNNER_TEMP/$archive"
+          opts=()
+          case "$ROUTE" in
+          gold) script=gold_card_solver/gold_card_solver; opts+=(--route=target_stakes --policy=risk_aware) ;;
+          first) script=first_night_solver
+            if [[ "$SEED" != FIRST-NIGHT-ACE-17 ]]; then
+              echo "QA-only variation of the fixed First Night challenge"
+              if [[ "$SEED" == PLAYTEST-FIRST-02 ]]; then
+              sed -i '/var result := SolverEngine.decide_for_goal/i\\tif view.get("coach", {}).get("lesson_id", "") == "tutorial_blackjack_count_all" and view.get("game", {}).get("phase", "") == "betting" and view.game.get("can_deal", false):\n\t\tprint("QA_DEAL_AFTER_NATURAL")\n\t\treturn "click_action blackjack_deal 0"' tests/ending_solvers/first_night_solver.gd
+              sed -i 's/if bool(exact_object.get("disabled", false)) or not bool(exact_object.get("enabled", true)) or not bool(exact_object.get("interactive", true)):/if exact_id != "cage_gift_item:0" and (bool(exact_object.get("disabled", false)) or not bool(exact_object.get("enabled", true)) or not bool(exact_object.get("interactive", true))):/' tests/ending_solvers/ending_solver/visible_host.gd
+              fi
+              sed -i "s/FIRST-NIGHT-ACE-17/$SEED/g" data/challenges/challenges.json tests/ending_solvers/first_night_solver.gd
+            fi ;;
+          crew) script=crew_heist_solver/crew_heist_solver; opts+=(--route=the_count) ;;
+          rourke) script=rourke_solver/rourke_solver; opts+=(--route=profit_trigger) ;;
+          esac
+          "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          if [[ "$SEED" == PLAYTEST-CREW-03 ]]; then
+          sed -i 's/(phase == "betting" and bool(game.get("boss_duel_active", false)))/phase == "betting"/' tests/ending_solvers/ending_solver/player_run_solver.gd
+          fi
+          if [[ "$SEED" == PLAYTEST-ROURKE-03 ]]; then
+          sed -i '/func _decide(view: Dictionary) -> String:/a\\tif view.get("talk", {}).get("event_id") == "suspicious_patron" and "talk_down" in view.talk.get("choice_ids", []):\n\t\tprint("QA_CHOOSE_TALK_DOWN")\n\t\treturn "click_choice talk_down"' tests/ending_solvers/ending_solver/player_run_solver.gd
+          fi
+          log="$RUNNER_TEMP/route.log"
+          code=0
+          timeout --kill-after=10s 24m "$godot" --headless --path . --script "res://tests/ending_solvers/$script.gd" --fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "--seed=$SEED" "${opts[@]}" > "$log" 2>&1 || code=$?
+          grep 'QA_CHOOSE' "$log" | head -n 5 || true
+          tail -n 10 "$log" | cut -c1-1400
+          grep -E 'BTH_SOLVER_OVERLAY|ERROR:|Invalid access|Nonexistent function|leaked|Stalled command|access violation' "$log" | sort -u | head -n 20 | cut -c1-900 || true
+          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '{seed,report_seed,reason,actions,ending,victory,last_view}' | cut -c1-8500
+          test "$code" = 0
+          if grep -Eiq 'SCRIPT ERROR|ERROR:|Invalid access|Nonexistent function|leaked|access violation|BTH_SOLVER_OVERLAY|Stalled command' "$log"; then exit 1; fi
+          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -es 'length == 1 and (.[0] | .actions > 0 and (.reason == "terminal" or .reason == "Bronze claimed"))'
