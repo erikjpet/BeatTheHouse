@@ -5125,6 +5125,11 @@ func _feature_stinger_stream_for_cue(cue_id: String) -> AudioStream:
 	var current_stingers: Dictionary = _current_stem_set.get("stingers", {}) as Dictionary
 	if current_stingers.has(cue_id) and current_stingers[cue_id] is AudioStream:
 		return current_stingers[cue_id] as AudioStream
+	# The layered win already announces the payout with the room's bells.
+	# Keep supplied cues and the fallback when another state takes priority.
+	if cue_id == "big_win" and _state_layer_streams.has("state_win") \
+			and (_layer_state == "win" or _requested_layer_state == "win"):
+		return null
 	var cache_key := "fallback_stinger:%s" % cue_id
 	if _fallback_stinger_cache.has(cache_key):
 		_touch_pcm_cache_key(cache_key)
