@@ -3124,7 +3124,7 @@ func application_lifecycle_snapshot() -> Dictionary:
 func _closing_time_blocks_environment_actions() -> bool:
 	if run_state == null or not run_state.closing_time_forced_travel_required():
 		return false
-	return input_policy.closing_time_state_matches_current_environment() and not events.current_wager_activity_incomplete()
+	return input_policy.closing_time_state_matches_current_environment() and not wager_gate.current_wager_activity_incomplete()
 
 
 func current_overlay_state_snapshot(include_diagnostics: bool = true) -> Dictionary:
