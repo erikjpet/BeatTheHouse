@@ -34,8 +34,8 @@ func capture(park_run_state: bool = false) -> Dictionary:
 	snapshot["world_map_controller"] = app.world_map_overlay_controller.export_state() if app.world_map_overlay_controller != null else {}
 	snapshot["coach"] = coach_lifecycle_snapshot()
 	snapshot["talk_dock"] = _talk_dock_lifecycle_snapshot()
-	snapshot["room_canvas"] = _capture_room_canvas()
-	snapshot["table_canvas"] = _capture_table_canvas()
+	snapshot["room_canvas"] = app.environment_canvas.capture_checkpoint() if app.environment_canvas != null else {}
+	snapshot["table_canvas"] = app.game_surface_canvas.capture_checkpoint() if app.game_surface_canvas != null else {}
 	snapshot["event_popup_presentation"] = {
 		"title": app.event_choice_popup_title_label.text if app.event_choice_popup_title_label != null else "",
 		"summary": app.event_choice_popup_summary_label.text if app.event_choice_popup_summary_label != null else "",
@@ -114,8 +114,10 @@ func restore(snapshot: Dictionary) -> void:
 		app.coach_guidance.sync_talk_dock_coach_avoid_rect()
 	else:
 		_restore_talk_dock_lifecycle_snapshot(talk_dock_snapshot)
-	_restore_room_canvas(snapshot["room_canvas"])
-	_restore_table_canvas(snapshot["table_canvas"])
+	if app.environment_canvas != null:
+		app.environment_canvas.restore_checkpoint(snapshot["room_canvas"])
+	if app.game_surface_canvas != null:
+		app.game_surface_canvas.restore_checkpoint(snapshot["table_canvas"])
 	snapshot["_coach_attention_rolled_back"] = true
 
 
@@ -805,122 +807,6 @@ func _restore_talk_dock_choice_lifecycle_snapshot(snapshot: Array, layout: DockL
 			if child_value is Button:
 				(child_value as Button).text = str(child_state.get("button_text", ""))
 				(child_value as Button).disabled = bool(child_state.get("button_disabled", false))
-
-
-func _capture_room_canvas() -> Dictionary:
-	var canvas = app.environment_canvas
-	if canvas == null:
-		return {}
-	return {
-		"ref": canvas,
-		"uses_foundation_snapshot": canvas.uses_foundation_snapshot,
-		"foundation_snapshot": canvas.foundation_snapshot.duplicate(true),
-		"foundation_scene_objects": canvas.foundation_scene_objects.duplicate(true),
-		"scene_objects": canvas.scene_objects.duplicate(true), "environment_id": canvas.environment_id,
-		"environment_name": canvas.environment_name,
-		"scenario_presentation": canvas.scenario_presentation.duplicate(true),
-		"scenario_palette_overlay": canvas.scenario_palette_overlay,
-		"scenario_crowd_count": canvas.scenario_crowd_count, "scenario_signage": canvas.scenario_signage,
-		"suspicion_level": canvas.suspicion_level, "drunk_level": canvas.drunk_level,
-		"drunk_time_scale": canvas.drunk_time_scale, "drunk_effect_mode": canvas.drunk_effect_mode,
-		"reduce_motion": canvas.reduce_motion, "small_screen_mode": canvas.small_screen_mode,
-		"object_labels_and_borders_enabled": canvas.object_labels_and_borders_enabled,
-		"overlay_repositioned_object_ids": canvas.overlay_repositioned_object_ids.duplicate(),
-		"selected_object_id": canvas.selected_object_id, "hovered_object_id": canvas.hovered_object_id,
-		"mouse_default_cursor_shape": canvas.mouse_default_cursor_shape,
-		"environment_activity_paused": canvas.environment_activity_paused,
-		"scene_idle_animation_redraw_accumulator": canvas.scene_idle_animation_redraw_accumulator,
-		"scene_idle_animation_redraw_count": canvas.scene_idle_animation_redraw_count,
-		"flicker": canvas.flicker, "reserved_overlay_global_rect": canvas.reserved_overlay_global_rect,
-		"camera_zoom": canvas.camera_zoom, "camera_offset": canvas.camera_offset,
-		"target_camera_zoom": canvas.target_camera_zoom,
-		"target_camera_offset": canvas.target_camera_offset,
-		"camera_focus_point": canvas.camera_focus_point, "camera_focus_active": canvas.camera_focus_active,
-		"camera_target_dirty": canvas.camera_target_dirty,
-		"camera_target_refresh_count": canvas.camera_target_refresh_count,
-		"info_card_visual_rect": canvas.info_card_visual_rect,
-		"info_card_visual_object_id": canvas.info_card_visual_object_id,
-		"info_card_animating": canvas.info_card_animating,
-	}
-
-
-func _restore_room_canvas(state: Dictionary) -> void:
-	var canvas = app.environment_canvas
-	if canvas == null or canvas != state.get("ref"):
-		return
-	canvas.uses_foundation_snapshot = state["uses_foundation_snapshot"]
-	canvas.foundation_snapshot = state["foundation_snapshot"].duplicate(true)
-	canvas.foundation_scene_objects = state["foundation_scene_objects"].duplicate(true)
-	canvas.scene_objects = state["scene_objects"].duplicate(true)
-	canvas.environment_id = state["environment_id"]
-	canvas.environment_name = state["environment_name"]
-	canvas.scenario_presentation = state["scenario_presentation"].duplicate(true)
-	canvas.scenario_palette_overlay = state["scenario_palette_overlay"]
-	canvas.scenario_crowd_count = state["scenario_crowd_count"]
-	canvas.scenario_signage = state["scenario_signage"]
-	canvas.suspicion_level = state["suspicion_level"]
-	canvas.drunk_level = state["drunk_level"]
-	canvas.drunk_time_scale = state["drunk_time_scale"]
-	canvas.drunk_effect_mode = state["drunk_effect_mode"]
-	canvas.reduce_motion = state["reduce_motion"]
-	canvas.small_screen_mode = state["small_screen_mode"]
-	canvas.object_labels_and_borders_enabled = state["object_labels_and_borders_enabled"]
-	canvas.overlay_repositioned_object_ids.assign(state["overlay_repositioned_object_ids"])
-	canvas._cache_scenario_presentation()
-	canvas._rebuild_scene_object_cache()
-	canvas.selected_object_id = state["selected_object_id"]
-	canvas.hovered_object_id = state["hovered_object_id"]
-	canvas.mouse_default_cursor_shape = state["mouse_default_cursor_shape"]
-	canvas.environment_activity_paused = state["environment_activity_paused"]
-	canvas.scene_idle_animation_redraw_accumulator = state["scene_idle_animation_redraw_accumulator"]
-	canvas.scene_idle_animation_redraw_count = state["scene_idle_animation_redraw_count"]
-	canvas.flicker = state["flicker"]
-	canvas.reserved_overlay_global_rect = state["reserved_overlay_global_rect"]
-	canvas.camera_zoom = state["camera_zoom"]
-	canvas.camera_offset = state["camera_offset"]
-	canvas.target_camera_zoom = state["target_camera_zoom"]
-	canvas.target_camera_offset = state["target_camera_offset"]
-	canvas.camera_focus_point = state["camera_focus_point"]
-	canvas.camera_focus_active = state["camera_focus_active"]
-	canvas.camera_target_dirty = state["camera_target_dirty"]
-	canvas.camera_target_refresh_count = state["camera_target_refresh_count"]
-	canvas.info_card_visual_rect = state["info_card_visual_rect"]
-	canvas.info_card_visual_object_id = state["info_card_visual_object_id"]
-	canvas.info_card_animating = state["info_card_animating"]
-
-
-func _capture_table_canvas() -> Dictionary:
-	var canvas = app.game_surface_canvas
-	if canvas == null:
-		return {}
-	return {
-		"ref": canvas,
-		"environment_activity_paused": canvas.environment_activity_paused,
-		"captured_pointer_move_pending": canvas.captured_pointer_move_pending,
-		"captured_pointer_move_position": canvas.captured_pointer_move_position,
-		"surface_animation_redraw_accumulator": canvas.surface_animation_redraw_accumulator,
-		"surface_animation_redraw_count": canvas.surface_animation_redraw_count,
-		"continuous_redraw_was_active": canvas.continuous_redraw_was_active, "flicker": canvas.flicker,
-		"surface_render_elapsed_sec": canvas.surface_render_elapsed_sec,
-		"surface_simulation_clock_msec": canvas.surface_simulation_clock_msec,
-		"surface_presentation_clock_msec": canvas.surface_presentation_clock_msec,
-	}
-
-
-func _restore_table_canvas(state: Dictionary) -> void:
-	var canvas = app.game_surface_canvas
-	if canvas == null or canvas != state.get("ref"):
-		return
-	canvas.environment_activity_paused = state["environment_activity_paused"]
-	canvas.captured_pointer_move_pending = state["captured_pointer_move_pending"]
-	canvas.captured_pointer_move_position = state["captured_pointer_move_position"]
-	canvas.surface_animation_redraw_accumulator = state["surface_animation_redraw_accumulator"]
-	canvas.surface_animation_redraw_count = state["surface_animation_redraw_count"]
-	canvas.continuous_redraw_was_active = state["continuous_redraw_was_active"]
-	canvas.flicker = state["flicker"]
-	canvas.surface_render_elapsed_sec = state["surface_render_elapsed_sec"]
-	canvas.surface_simulation_clock_msec = state["surface_simulation_clock_msec"]
-	canvas.surface_presentation_clock_msec = state["surface_presentation_clock_msec"]
 
 
 func install_lifecycle_environment(environment: Dictionary) -> Dictionary:

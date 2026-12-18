@@ -164,6 +164,37 @@ func set_surface_exit_pending(pending: bool) -> void:
 	queue_redraw()
 
 
+func capture_checkpoint() -> Dictionary:
+	return {
+		"ref": self,
+		"environment_activity_paused": environment_activity_paused,
+		"captured_pointer_move_pending": captured_pointer_move_pending,
+		"captured_pointer_move_position": captured_pointer_move_position,
+		"surface_animation_redraw_accumulator": surface_animation_redraw_accumulator,
+		"surface_animation_redraw_count": surface_animation_redraw_count,
+		"continuous_redraw_was_active": continuous_redraw_was_active,
+		"flicker": flicker,
+		"surface_render_elapsed_sec": surface_render_elapsed_sec,
+		"surface_simulation_clock_msec": surface_simulation_clock_msec,
+		"surface_presentation_clock_msec": surface_presentation_clock_msec,
+	}
+
+
+func restore_checkpoint(checkpoint: Dictionary) -> void:
+	if self != checkpoint.get("ref"):
+		return
+	environment_activity_paused = checkpoint["environment_activity_paused"]
+	captured_pointer_move_pending = checkpoint["captured_pointer_move_pending"]
+	captured_pointer_move_position = checkpoint["captured_pointer_move_position"]
+	surface_animation_redraw_accumulator = checkpoint["surface_animation_redraw_accumulator"]
+	surface_animation_redraw_count = checkpoint["surface_animation_redraw_count"]
+	continuous_redraw_was_active = checkpoint["continuous_redraw_was_active"]
+	flicker = checkpoint["flicker"]
+	surface_render_elapsed_sec = checkpoint["surface_render_elapsed_sec"]
+	surface_simulation_clock_msec = checkpoint["surface_simulation_clock_msec"]
+	surface_presentation_clock_msec = checkpoint["surface_presentation_clock_msec"]
+
+
 func clear_runtime_state() -> void:
 	surface_exit_pending = false
 	_cancel_captured_surface_pointer()

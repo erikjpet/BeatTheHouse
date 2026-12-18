@@ -463,15 +463,86 @@ func _notification(what: int) -> void:
 		_arm_animation_heartbeat()
 
 
-func render_environment_snapshot(snapshot: Dictionary) -> void:
-	_render_owned_environment_snapshot(snapshot.duplicate(true))
+func capture_checkpoint() -> Dictionary:
+	return {
+		"ref": self,
+		"uses_foundation_snapshot": uses_foundation_snapshot,
+		"foundation_snapshot": foundation_snapshot.duplicate(true),
+		"foundation_scene_objects": foundation_scene_objects.duplicate(true),
+		"scene_objects": scene_objects.duplicate(true),
+		"environment_id": environment_id,
+		"environment_name": environment_name,
+		"scenario_presentation": scenario_presentation.duplicate(true),
+		"suspicion_level": suspicion_level,
+		"drunk_level": drunk_level,
+		"drunk_time_scale": drunk_time_scale,
+		"drunk_effect_mode": drunk_effect_mode,
+		"reduce_motion": reduce_motion,
+		"small_screen_mode": small_screen_mode,
+		"object_labels_and_borders_enabled": object_labels_and_borders_enabled,
+		"overlay_repositioned_object_ids": overlay_repositioned_object_ids.duplicate(),
+		"selected_object_id": selected_object_id,
+		"hovered_object_id": hovered_object_id,
+		"mouse_default_cursor_shape": mouse_default_cursor_shape,
+		"environment_activity_paused": environment_activity_paused,
+		"scene_idle_animation_redraw_accumulator": scene_idle_animation_redraw_accumulator,
+		"scene_idle_animation_redraw_count": scene_idle_animation_redraw_count,
+		"flicker": flicker,
+		"reserved_overlay_global_rect": reserved_overlay_global_rect,
+		"camera_zoom": camera_zoom,
+		"camera_offset": camera_offset,
+		"target_camera_zoom": target_camera_zoom,
+		"target_camera_offset": target_camera_offset,
+		"camera_focus_point": camera_focus_point,
+		"camera_focus_active": camera_focus_active,
+		"camera_target_dirty": camera_target_dirty,
+		"camera_target_refresh_count": camera_target_refresh_count,
+		"info_card_visual_rect": info_card_visual_rect,
+		"info_card_visual_object_id": info_card_visual_object_id,
+		"info_card_animating": info_card_animating,
+	}
 
 
-# Transfer ownership of the new snapshot.
-
-
-func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
-	_render_owned_environment_snapshot(snapshot)
+func restore_checkpoint(checkpoint: Dictionary) -> void:
+	if self != checkpoint.get("ref"):
+		return
+	uses_foundation_snapshot = checkpoint["uses_foundation_snapshot"]
+	foundation_snapshot = checkpoint["foundation_snapshot"].duplicate(true)
+	foundation_scene_objects = checkpoint["foundation_scene_objects"].duplicate(true)
+	scene_objects = checkpoint["scene_objects"].duplicate(true)
+	environment_id = checkpoint["environment_id"]
+	environment_name = checkpoint["environment_name"]
+	scenario_presentation = checkpoint["scenario_presentation"].duplicate(true)
+	suspicion_level = checkpoint["suspicion_level"]
+	drunk_level = checkpoint["drunk_level"]
+	drunk_time_scale = checkpoint["drunk_time_scale"]
+	drunk_effect_mode = checkpoint["drunk_effect_mode"]
+	reduce_motion = checkpoint["reduce_motion"]
+	small_screen_mode = checkpoint["small_screen_mode"]
+	object_labels_and_borders_enabled = checkpoint["object_labels_and_borders_enabled"]
+	overlay_repositioned_object_ids.assign(checkpoint["overlay_repositioned_object_ids"])
+	_cache_scenario_presentation()
+	_rebuild_scene_object_cache()
+	# Rebuilding the cache changes the cursor.
+	selected_object_id = checkpoint["selected_object_id"]
+	hovered_object_id = checkpoint["hovered_object_id"]
+	mouse_default_cursor_shape = checkpoint["mouse_default_cursor_shape"]
+	environment_activity_paused = checkpoint["environment_activity_paused"]
+	scene_idle_animation_redraw_accumulator = checkpoint["scene_idle_animation_redraw_accumulator"]
+	scene_idle_animation_redraw_count = checkpoint["scene_idle_animation_redraw_count"]
+	flicker = checkpoint["flicker"]
+	reserved_overlay_global_rect = checkpoint["reserved_overlay_global_rect"]
+	camera_zoom = checkpoint["camera_zoom"]
+	camera_offset = checkpoint["camera_offset"]
+	target_camera_zoom = checkpoint["target_camera_zoom"]
+	target_camera_offset = checkpoint["target_camera_offset"]
+	camera_focus_point = checkpoint["camera_focus_point"]
+	camera_focus_active = checkpoint["camera_focus_active"]
+	camera_target_dirty = checkpoint["camera_target_dirty"]
+	camera_target_refresh_count = checkpoint["camera_target_refresh_count"]
+	info_card_visual_rect = checkpoint["info_card_visual_rect"]
+	info_card_visual_object_id = checkpoint["info_card_visual_object_id"]
+	info_card_animating = checkpoint["info_card_animating"]
 
 
 func clear_world_map_snapshot() -> void:
@@ -552,7 +623,12 @@ func _toggle_ticket_monitors() -> void:
 		_monitor_button.text = "Back to room" if ticket_monitors.visible else "Ticket monitors"
 
 
-func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
+func render_environment_snapshot(snapshot: Dictionary) -> void:
+	render_owned_environment_snapshot(snapshot.duplicate(true))
+
+
+# The canvas takes ownership of the caller's snapshot.
+func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	_arm_animation_heartbeat()
 	environment_snapshot_render_generation += 1
 	var previous_camera_focus_source := _camera_focus_source()
