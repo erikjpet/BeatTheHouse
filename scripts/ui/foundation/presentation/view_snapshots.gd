@@ -1,29 +1,19 @@
 extends RefCounted
 
 var app: FoundationMain
-var world_map_button_ids: Array = []
 
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
+func _debug_snapshot(source: Object) -> Dictionary:
+	if source == null or not source.has_method("debug_soak_snapshot"):
+		return {}
+	return source.call("debug_soak_snapshot") as Dictionary
+
+
 func debug_soak_snapshot() -> Dictionary:
-	var environment_debug: Dictionary = {}
-	if app.environment_canvas != null and app.environment_canvas.has_method("debug_soak_snapshot"):
-		environment_debug = app.environment_canvas.call("debug_soak_snapshot") as Dictionary
-	var game_surface_debug: Dictionary = {}
-	if app.game_surface_canvas != null and app.game_surface_canvas.has_method("debug_soak_snapshot"):
-		game_surface_debug = app.game_surface_canvas.call("debug_soak_snapshot") as Dictionary
-	var music_debug: Dictionary = {}
-	if app.procedural_music_player != null and app.procedural_music_player.has_method("debug_soak_snapshot"):
-		music_debug = app.procedural_music_player.call("debug_soak_snapshot") as Dictionary
-	var sfx_debug: Dictionary = {}
-	if app.environment_sfx_player != null and app.environment_sfx_player.has_method("debug_soak_snapshot"):
-		sfx_debug = app.environment_sfx_player.call("debug_soak_snapshot") as Dictionary
-	var library_debug: Dictionary = {}
-	if app.library != null and app.library.has_method("debug_soak_snapshot"):
-		library_debug = app.library.call("debug_soak_snapshot") as Dictionary
 	return {
 		"screen": app.current_screen,
 		"game_module_cache_size": app.game_module_cache.size(),
@@ -32,7 +22,7 @@ func debug_soak_snapshot() -> Dictionary:
 		"travel_choice_cache_size": app.travel_choice_cache.size(),
 		"world_route_cache_size": app.world_route_cache.size(),
 		"world_map_snapshot_cache_size": app.world_map_snapshot_cache.size(),
-		"world_map_button_count": world_map_button_ids.size(),
+		"world_map_button_count": app.world_map_overlay_controller.button_ids.size() if app.world_map_overlay_controller != null else 0,
 		"world_map_badge_slot_child_count": app.world_map_badge_slot.get_child_count() if app.world_map_badge_slot != null else 0,
 		"world_map_badge_slot_visible": app.world_map_badge_slot.visible if app.world_map_badge_slot != null else false,
 		"world_map_detail_badges_key": app.world_map_detail_badges_key,
@@ -41,11 +31,11 @@ func debug_soak_snapshot() -> Dictionary:
 		"conclusion_animation_tween_count": app.conclusion_animation_tweens.size(),
 		"inventory_child_count": app.run_inventory_screen.rendered_item_child_count() if app.run_inventory_screen != null else 0,
 		"journal_child_count": app.run_journal_list.get_child_count() if app.run_journal_list != null else 0,
-		"environment_canvas": environment_debug,
-		"game_surface_canvas": game_surface_debug,
-		"procedural_music": music_debug,
-		"environment_sfx": sfx_debug,
-		"content_library": library_debug,
+		"environment_canvas": _debug_snapshot(app.environment_canvas),
+		"game_surface_canvas": _debug_snapshot(app.game_surface_canvas),
+		"procedural_music": _debug_snapshot(app.procedural_music_player),
+		"environment_sfx": _debug_snapshot(app.environment_sfx_player),
+		"content_library": _debug_snapshot(app.library),
 		"signal_connection_counts": {
 			"foundation_main": _debug_signal_connection_count(app),
 			"environment_canvas": _debug_signal_connection_count(app.environment_canvas),
@@ -83,7 +73,7 @@ func current_screen_snapshot() -> Dictionary:
 		"has_game": app.current_game != null,
 		"run_menu_visible": app._run_menu_is_visible(),
 		"run_menu": app.status_hud.current_run_menu_snapshot(),
-		"run_journal_visible": app.inventory_ui.run_journal_popup_is_visible(),
+		"run_journal_visible": app.input_policy.run_journal_popup_is_visible(),
 		"talk_dock": current_talk_dock_snapshot(),
 		"item_found_popup": current_item_found_popup_snapshot(),
 		"coach": app.current_coach_snapshot(),
@@ -146,9 +136,11 @@ func current_start_menu_snapshot() -> Dictionary:
 
 func current_event_choice_popup_snapshot() -> Dictionary:
 	var snapshot := app.pending_event_choice_popup_snapshot.duplicate(true)
-	snapshot["visible"] = app._event_choice_popup_is_visible()
+	var visible := app._event_choice_popup_is_visible()
+	snapshot["visible"] = visible
 	var choice_ids: Array = []
-	for choice_value in FoundationMain.JsonCoerceScript._copy_array(snapshot.get("choices", [])):
+	var choices: Array = snapshot["choices"] if typeof(snapshot.get("choices")) == TYPE_ARRAY else []
+	for choice_value in choices:
 		if typeof(choice_value) != TYPE_DICTIONARY:
 			continue
 		var choice_id := str((choice_value as Dictionary).get("id", "")).strip_edges()
@@ -156,8 +148,8 @@ func current_event_choice_popup_snapshot() -> Dictionary:
 			choice_ids.append(choice_id)
 	snapshot["choice_ids"] = choice_ids
 	if not snapshot.has("blocking"):
-		snapshot["blocking"] = app._event_choice_popup_is_visible()
-	if app._event_choice_popup_is_visible():
+		snapshot["blocking"] = visible
+	if visible:
 		app.popup_choices.position_event_choice_popup()
 		snapshot["anchor"] = "screen_center"
 		snapshot["interaction_kind"] = str(snapshot.get("interaction_kind", "blocking_decision"))
@@ -176,12 +168,9 @@ func current_talk_dock_snapshot() -> Dictionary:
 		return {"visible": false}
 	app.talk_queue.refresh_talk_dock()
 	var snapshot: Dictionary = app.talk_dock.current_snapshot()
-	if snapshot.has("panel_rect") and typeof(snapshot.get("panel_rect")) == TYPE_RECT2:
-		snapshot["panel_rect"] = app._rect_to_dict(snapshot.get("panel_rect"))
-	if snapshot.has("portrait_rect") and typeof(snapshot.get("portrait_rect")) == TYPE_RECT2:
-		snapshot["portrait_rect"] = app._rect_to_dict(snapshot.get("portrait_rect"))
-	if snapshot.has("screen_rect") and typeof(snapshot.get("screen_rect")) == TYPE_RECT2:
-		snapshot["screen_rect"] = app._rect_to_dict(snapshot.get("screen_rect"))
+	for key in ["panel_rect", "portrait_rect", "screen_rect"]:
+		if typeof(snapshot.get(key)) == TYPE_RECT2:
+			snapshot[key] = app._rect_to_dict(snapshot[key])
 	if app.environment_canvas != null:
 		snapshot["environment_rect"] = app._rect_to_dict(app.environment_canvas.get_global_rect())
 	if app.game_surface_canvas != null:
@@ -194,10 +183,9 @@ func current_item_found_popup_snapshot() -> Dictionary:
 		return {"visible": false}
 	var snapshot: Dictionary = app.item_found_popup.current_snapshot()
 	snapshot["replaces_talk_portrait"] = app.item_found_talk_dock_suspended
-	if snapshot.has("panel_rect") and typeof(snapshot.get("panel_rect")) == TYPE_RECT2:
-		snapshot["panel_rect"] = app._rect_to_dict(snapshot.get("panel_rect"))
-	if snapshot.has("screen_rect") and typeof(snapshot.get("screen_rect")) == TYPE_RECT2:
-		snapshot["screen_rect"] = app._rect_to_dict(snapshot.get("screen_rect"))
+	for key in ["panel_rect", "screen_rect"]:
+		if typeof(snapshot.get(key)) == TYPE_RECT2:
+			snapshot[key] = app._rect_to_dict(snapshot[key])
 	return snapshot
 
 
@@ -218,31 +206,20 @@ func current_environment_result_feedback_snapshot() -> Dictionary:
 
 
 func current_run_inventory_snapshot() -> Dictionary:
-	if app.RunInventoryViewModelScript == null:
-		return {
-			"available": false,
-			"loading": app.run_ui_build_failure_reason.is_empty(),
-			"visible": false,
-			"mode": app.run_inventory_popup_mode,
-			"items": [],
-			"grid": true,
-			"selected_item_id": app.selected_run_inventory_item_id,
-			"selected_item_source": app.selected_run_inventory_item_source,
-			"selected_item": {},
-			"container_id": app.run_inventory_context_container_id,
-			"containers": [],
-			"selected_key": "",
-			"active_container_key": "",
-			"merchant_available": false,
-			"shop_description": "",
-		}
-	var popup_model := app.inventory_ui.run_inventory_popup_model(app.run_inventory_popup_mode, app.run_inventory_context_container_id)
-	var popup_items: Array = popup_model.get("items", []) if typeof(popup_model.get("items", [])) == TYPE_ARRAY else []
-	var selected_item := app.inventory_ui.selected_inventory_popup_item(popup_items)
+	var available := app.RunInventoryViewModelScript != null
+	var popup_model: Dictionary = {}
+	var popup_items: Array = []
+	var selected_item: Dictionary = {}
+	if available:
+		popup_model = app.inventory_ui.run_inventory_popup_model(app.run_inventory_popup_mode, app.run_inventory_context_container_id)
+		if typeof(popup_model.get("items")) == TYPE_ARRAY:
+			popup_items = popup_model["items"]
+		selected_item = app.inventory_ui.selected_inventory_popup_item(popup_items)
+	var visible := available and app._run_inventory_popup_is_visible()
 	var snapshot := {
-		"available": true,
-		"loading": false,
-		"visible": app._run_inventory_popup_is_visible(),
+		"available": available,
+		"loading": not available and app.run_ui_build_failure_reason.is_empty(),
+		"visible": visible,
 		"mode": app.run_inventory_popup_mode,
 		"items": popup_items,
 		"grid": true,
@@ -253,52 +230,37 @@ func current_run_inventory_snapshot() -> Dictionary:
 		"containers": FoundationMain.JsonCoerceScript._copy_array(popup_model.get("containers", [])),
 		"selected_key": str(popup_model.get("selected_key", "")),
 		"active_container_key": str(popup_model.get("active_container_key", "")),
-		"merchant_available": app._shopkeeper_available() if app.run_state != null else false,
-		"shop_description": app._shop_description() if app.run_state != null else "",
+		"merchant_available": app._shopkeeper_available() if available and app.run_state != null else false,
+		"shop_description": app._shop_description() if available and app.run_state != null else "",
 	}
-	if app._run_inventory_popup_is_visible():
+	if visible:
 		app.inventory_ui.position_run_inventory_popup()
 		snapshot["anchor"] = "screen_center"
 		snapshot["interaction_kind"] = app.inventory_ui.run_inventory_interaction_kind(app.run_inventory_popup_mode)
 		if app.run_inventory_screen != null:
 			var layout_rects: Dictionary = app.run_inventory_screen.layout_rects()
 			snapshot["spatial"] = FoundationMain.JsonCoerceScript._copy_dict(layout_rects.get("spatial", {}))
-			snapshot["popup_rect"] = app._rect_to_dict(app._rect_from_dict(layout_rects.get("popup_rect", Rect2())))
-			snapshot["grid_rect"] = app._rect_to_dict(app._rect_from_dict(layout_rects.get("grid_rect", Rect2())))
-			snapshot["detail_rect"] = app._rect_to_dict(app._rect_from_dict(layout_rects.get("detail_rect", Rect2())))
-			snapshot["screen_rect"] = app._rect_to_dict(app._rect_from_dict(layout_rects.get("screen_rect", Rect2())))
+			for key in ["popup_rect", "grid_rect", "detail_rect", "screen_rect"]:
+				snapshot[key] = app._rect_to_dict(app._rect_from_dict(layout_rects.get(key, Rect2())))
 		if app.environment_canvas != null:
 			snapshot["environment_rect"] = app._rect_to_dict(app.environment_canvas.get_global_rect())
 	return snapshot
 
 
 func current_spatial_interaction_snapshot(include_objects: bool = true) -> Dictionary:
-	if app.EnvironmentInteractionViewModelScript == null or app.EnvironmentInteractionControllerScript == null:
-		return {
-			"available": false,
-			"loading": app.run_ui_build_failure_reason.is_empty(),
-			"hover_target_id": app.hover_target_id,
-			"focus_target_id": app.focus_target_id,
-			"selected_object_id": app.selected_object_id,
-			"camera_focus_rect": app._builtin_rect_to_dict(app.camera_focus_rect),
-			"camera_focus_point": {"x": app.camera_focus_point.x, "y": app.camera_focus_point.y},
-			"current_context_mode": app.current_context_mode,
-			"selected_stake": app.selected_stake,
-			"selected_action_id": app.selected_action_id,
-			"objects": [],
-			"grand_casino_staffing": {},
-		}
+	var available := app.EnvironmentInteractionViewModelScript != null and app.EnvironmentInteractionControllerScript != null
+	var show_objects := available and include_objects
 	return {
-		"available": true,
-		"loading": false,
+		"available": available,
+		"loading": not available and app.run_ui_build_failure_reason.is_empty(),
 		"hover_target_id": app.hover_target_id,
 		"focus_target_id": app.focus_target_id,
 		"selected_object_id": app.selected_object_id,
 		"camera_focus_rect": app._rect_to_dict(app.camera_focus_rect),
 		"camera_focus_point": app._vector2_to_dict(app.camera_focus_point),
 		"current_context_mode": app.current_context_mode,
-		"selected_stake": app._current_selected_stake() if app.run_state != null else app.selected_stake,
+		"selected_stake": app._current_selected_stake() if available and app.run_state != null else app.selected_stake,
 		"selected_action_id": app.selected_action_id,
-		"objects": app._interactable_object_view_list() if include_objects else [],
-		"grand_casino_staffing": app.run_state.grand_casino_staffing_snapshot(app.run_state.current_environment) if include_objects and app.run_state != null else {},
+		"objects": app._interactable_object_view_list() if show_objects else [],
+		"grand_casino_staffing": app.run_state.grand_casino_staffing_snapshot(app.run_state.current_environment) if show_objects and app.run_state != null else {},
 	}
