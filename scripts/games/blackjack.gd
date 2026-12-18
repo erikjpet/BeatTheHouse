@@ -774,7 +774,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var animation_scale := run_state.drunk_time_scale() if ordinary_presentation and not bool(ui_state.get("reduce_motion", false)) else 1.0
 	var payout_active_id := "" if ordinary_presentation and dealt else str(last_result.get("payout_animation_id", ""))
 	var payout_started_msec := 0 if ordinary_presentation and dealt else _blackjack_payout_started_msec(last_result, deal_started_msec, deal_duration_msec, animation_scale)
-	var deal_animation_active := not deal_active_id.is_empty() and _blackjack_animation_active(presentation_msec, deal_started_msec, deal_duration_msec, animation_scale)
+	# A new hand can be published just ahead of the canvas clock. Start at
+	# elapsed zero so the first frame never offers Peek before the deal.
+	var deal_clock := maxi(presentation_msec, deal_started_msec)
+	var deal_animation_active := not deal_active_id.is_empty() and _blackjack_animation_active(deal_clock, deal_started_msec, deal_duration_msec, animation_scale)
 	var payout_animation_active := not payout_active_id.is_empty() and _blackjack_animation_active(presentation_msec, payout_started_msec, PAYOUT_ANIMATION_DURATION_MSEC, animation_scale)
 	var timer_active := not dealt and not barred and not deal_animation_active and not payout_animation_active and (run_state == null or not run_state.is_tutorial_run())
 	var round_timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next hand") if timer_active else {}
