@@ -193,8 +193,8 @@ static func _rourke_step(view: Dictionary, decision: Dictionary) -> Dictionary:
 		return {}
 	if view.get("event_popup", {}).get("event_id") == "the_house_calls" \
 			and Decision.intent_of(decision) == "choose":
-		return decision.merged({"milestone": "rourke.answer"}, true)
-	return Decision.make("", intent, "", {}, "rourke.answer")
+		return decision.merged({"milestone": "rourke.prep"}, true)
+	return Decision.make("", intent, "", {}, "rourke.prep")
 
 
 static func _best_sale(view: Dictionary) -> Dictionary:
@@ -237,6 +237,8 @@ static func _annotate(view: Dictionary, decision: Dictionary, goal: String) -> D
 			milestone = "gold." + str({"none": "bronze", "bronze": "silver", "silver": "gold", "gold": "cash_out"}.get(run.get("players_card_tier", "none"), "bronze"))
 		elif goal == Picker.ROURKE and intent in ["answer_rourke", "win_duel", "peek", "play_game", "game_action"]:
 			milestone = str({"answer_rourke": "rourke.answer", "peek": "rourke.attention"}.get(intent, "rourke.duel"))
+	elif goal == Picker.CREW and intent == "travel_to" and run.get("crew_heist_status") == "getaway":
+		milestone = "crew.getaway"
 	return Decision.make(Decision.command_of(decision), intent, target, decision["params"], milestone)
 
 

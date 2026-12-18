@@ -74,16 +74,20 @@ func _crew_checkpoints(app) -> void:
 			"Crew guidance did not match the current Live Table decision.")
 		if not _check(app._activate_event_object("heist_live_table"), "Crew checkpoint could not open the Live Table."):
 			return
+		await _settle_ending_input(app)
 		await _check_ending_step(app, "crew.live", ["crew_live_prompt"])
 		app._on_talk_dock_choice_requested("heist_live_table", choices[round_index])
 		await _settle_ending_input(app)
 		if round_index < decision_ids.size():
 			decisions = run.crew_heist_state.get("play", {}).get("decisions", {}).duplicate()
 			_check(decisions.has(decision_ids[round_index]), "Crew checkpoint choice did not advance the live hand.")
-			var after: String = await _check_ending_step(app, "crew.live", ["crew_live_prompt"], true)
+			var after: String = await _check_ending_step(app, "crew.live", ["crew_live_prompt"])
 			_check(after != before, "The choice left the same Crew hint instead of advancing to the hand.")
+			app.back_to_environment()
+			await _check_ending_step(app, "crew.live", ["crew_live_prompt"], true)
 		else:
 			_check(run.crew_heist_state.get("status") == "getaway", "Crew checkpoint did not start the getaway.")
+			app.back_to_environment()
 			await _check_ending_step(app, "crew.getaway", ["travel_to", "crew_getaway"], true)
 
 
@@ -100,10 +104,20 @@ func _gold_checkpoints(app) -> void:
 	await process_frame
 	_check(app.crystal_ball_service.current().get("intent") == "travel_to", "A completed buy-in did not return guidance to the floor.")
 	for tier in ["bronze", "silver", "gold"]:
+		if tier == "bronze":
+			app.structured_hud.crystal_ball_chip.pressed.emit()
 		# Stage qualification without a bankroll or clock change to exercise the same-room cache.
 		run.narrative_flags["grand_casino_players_card_ready_to_claim"] = true
 		run.narrative_flags["grand_casino_players_card_ready_tier"] = tier
-		await _check_ending_step(app, "gold." + tier, ["claim_card"], true)
+		var claim_hint: String = await _check_ending_step(app, "gold." + tier, ["claim_card"], tier != "bronze")
+		if tier == "bronze":
+			var reveal: Dictionary = app.crystal_ball_reveal.current_snapshot()
+			var active: Array = reveal.rows.filter(func(row: Dictionary) -> bool: return row.get("state") == "now")
+			_check(reveal.open and active.size() == 1 and active[0].get("step") == claim_hint,
+				"The open reveal missed same-room Bronze qualification.")
+			if reveal.open:
+				app.crystal_ball_reveal.close()
+				await app.crystal_ball_reveal.closed
 		if not _check(app._start_linda_cage_services({}), "Gold checkpoint could not open Linda's menu."):
 			return
 		await _settle_ending_input(app)
@@ -141,9 +155,9 @@ func _rourke_checkpoints(app) -> void:
 			return
 		await _settle_ending_input(app)
 		match str(run.narrative_flags.get("grand_casino_showdown_step", "")):
-			"walk": await _check_ending_step(app, "rourke.answer", ["choose", "rourke_walk"])
-			"pat_down": await _check_ending_step(app, "rourke.answer", ["choose", "rourke_search"])
-			"interrogation": await _check_ending_step(app, "rourke.answer", ["choose", "rourke_interrogation"])
+			"walk": await _check_ending_step(app, "rourke.prep", ["choose", "rourke_walk"])
+			"pat_down": await _check_ending_step(app, "rourke.prep", ["choose", "rourke_search"])
+			"interrogation": await _check_ending_step(app, "rourke.prep", ["choose", "rourke_interrogation"])
 	_check(run.grand_casino_duel_active(run.current_environment), "Rourke checkpoint did not reach playable blackjack.")
 	await _check_ending_step(app, "rourke.duel", ["win_duel"], true)
 

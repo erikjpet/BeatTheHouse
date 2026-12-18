@@ -262,6 +262,16 @@
    "label": "Answer Rourke",
    "done_when": [
     {
+     "path": "run.showdown_active",
+     "op": "truthy"
+    }
+   ]
+  },
+  {
+   "id": "rourke.prep",
+   "label": "Get through the search and questions",
+   "done_when": [
+    {
      "path": "run.showdown_step",
      "op": "equals",
      "value": "duel"
