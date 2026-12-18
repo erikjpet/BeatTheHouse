@@ -138,7 +138,7 @@ func _add_context_object_actions(card: VBoxContainer, object_data: Dictionary) -
 		FoundationMain.CONTEXT_MODE_CASINO_FIXTURE:
 			app._add_card_button(card, "Inspect", Callable(app, "_inspect_casino_fixture").bind(object_data), false, true)
 		FoundationMain.CONTEXT_MODE_NUMBERS:
-			app._add_card_button(card, "Talk Business" if source_id == "silas" else "Work the Desk" if source_id == "desk" else "Open Book", Callable(app, "_open_numbers_surface").bind(source_id), false, true)
+			app._add_card_button(card, "Talk Business" if source_id == "silas" else "Work the Desk" if source_id == "desk" else "Open Book", app.numbers_desk.open_surface.bind(source_id), false, true)
 		FoundationMain.CONTEXT_MODE_DELIVERY:
 			var delivery_actions := FoundationMain.JsonCoerceScript._copy_array(object_data.get("delivery_actions", []))
 			if delivery_actions.is_empty():

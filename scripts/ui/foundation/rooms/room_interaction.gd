@@ -186,7 +186,7 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 				app.ui_recovery.restore(caller_rollback)
 			return fixture_ok
 		FoundationMain.CONTEXT_MODE_NUMBERS:
-			return app._open_numbers_surface(source_id)
+			return app.numbers_desk.open_surface(source_id)
 		FoundationMain.CONTEXT_MODE_DELIVERY:
 			if str(object_data.get("confirm_action_id", "")) == "delivery_physical_action":
 				return activate_delivery_physical_action(source_id)

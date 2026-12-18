@@ -328,15 +328,7 @@ func hide_event_choice_popup(clear_snapshot: bool = true) -> void:
 		app.event_choice_popup_panel.size = app.event_choice_popup_panel.custom_minimum_size
 	app.pending_event_choice_popup_focus_choice_id = ""
 	app.pending_active_item_id = ""
-	app.numbers_surface_source_id = ""
-	app.numbers_digit_options = []
-	app.numbers_surface_allocation_inputs = {}
-	app.numbers_stake_input = null
-	app.numbers_play_type_option = null
-	app.numbers_slip_submit_button = null
-	app.numbers_runner_button = null
-	app.numbers_fix_button = null
-	app.numbers_allocation_submit_button = null
+	app.numbers_desk.close_surface()
 	if clear_snapshot:
 		app.pending_event_choice_popup_snapshot = {}
 	app.wager_gate.clear_pending_wager_confirmation()

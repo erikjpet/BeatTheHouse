@@ -576,15 +576,6 @@ var event_choice_popup_scroll: ScrollContainer
 var event_choice_popup_content_stack: VBoxContainer
 var event_choice_popup_choices_list: VBoxContainer
 var event_choice_popup_previous_focus_owner: Control
-var numbers_surface_source_id: String = ""
-var numbers_digit_options: Array = []
-var numbers_stake_input: SpinBox
-var numbers_play_type_option: OptionButton
-var numbers_surface_allocation_inputs: Dictionary = {}
-var numbers_slip_submit_button: Button
-var numbers_runner_button: Button
-var numbers_fix_button: Button
-var numbers_allocation_submit_button: Button
 var talk_dock
 var talk_dock_avoid_sync_active := false
 var item_found_popup
@@ -4726,34 +4717,6 @@ func _tutorial_forced_event_choice(event_id: String) -> String:
 
 func _position_event_choice_popup() -> void:
 	popup_choices.position_event_choice_popup()
-
-
-func _open_numbers_surface(source_id: String) -> bool:
-	if run_state == null or event_choice_popup_overlay == null or event_choice_popup_choices_list == null:
-		return false
-	numbers_surface_source_id = source_id
-	numbers_desk.render_numbers_surface()
-	return true
-
-
-func _confirm_numbers_slip() -> void:
-	numbers_desk.confirm_numbers_slip()
-
-
-func _buy_numbers_silas_tip(today_number: bool) -> void:
-	numbers_desk.buy_numbers_silas_tip(today_number)
-
-
-func _start_numbers_collection() -> void:
-	numbers_desk.start_numbers_collection()
-
-
-func _start_numbers_fix() -> void:
-	numbers_desk.start_numbers_fix()
-
-
-func _submit_numbers_allocation() -> void:
-	numbers_desk.submit_numbers_allocation()
 
 
 func _hide_event_choice_popup(clear_snapshot: bool = true) -> void:

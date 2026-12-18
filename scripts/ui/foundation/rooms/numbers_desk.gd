@@ -1,10 +1,35 @@
 extends RefCounted
 
 var app: FoundationMain
+var _source_id := ""
+var _digit_options: Array[OptionButton] = []
+var _allocation_inputs: Dictionary = {}
+var _stake_input: SpinBox
+var _play_type_option: OptionButton
 
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
+
+
+func open_surface(source_id: String) -> bool:
+	if app.run_state == null or app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
+		return false
+	_source_id = source_id
+	_render_numbers_surface()
+	return true
+
+
+func close_surface() -> void:
+	_source_id = ""
+	_clear_inputs()
+
+
+func _clear_inputs() -> void:
+	_digit_options.clear()
+	_allocation_inputs.clear()
+	_stake_input = null
+	_play_type_option = null
 
 
 func _book_summary(message: String, source_id: String, venue: Dictionary, number: String) -> String:
@@ -22,10 +47,10 @@ func _book_summary(message: String, source_id: String, venue: Dictionary, number
 	return "The handle you carried here is %s. This window is still open." % number if is_open else "The handle you carried here is %s. This window is closed." % number
 
 
-func render_numbers_surface(result_message: String = "") -> void:
+func _render_numbers_surface(result_message: String = "") -> void:
 	if app.run_state == null or app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
 		return
-	var source_id := app.numbers_surface_source_id
+	var source_id := _source_id
 	var status := app.run_state.numbers_status()
 	var desk := app.run_state.numbers_desk_status() if source_id == "desk" else {}
 	var silas := app.run_state.numbers_silas_status() if source_id == "silas" else {}
@@ -49,14 +74,7 @@ func render_numbers_surface(result_message: String = "") -> void:
 		"silas": silas.duplicate(true),
 		"reduce_motion": app.user_settings != null and app.user_settings.reduce_motion,
 	})
-	app.numbers_digit_options = []
-	app.numbers_surface_allocation_inputs = {}
-	app.numbers_stake_input = null
-	app.numbers_play_type_option = null
-	app.numbers_slip_submit_button = null
-	app.numbers_runner_button = null
-	app.numbers_fix_button = null
-	app.numbers_allocation_submit_button = null
+	_clear_inputs()
 	if source_id == "silas":
 		_build_numbers_silas_controls(silas)
 	else:
@@ -111,53 +129,53 @@ func _build_numbers_slip_controls(venue: Dictionary) -> void:
 			digit_option.add_item(str(digit), digit)
 		digit_option.select(0)
 		digits_row.add_child(digit_option)
-		app.numbers_digit_options.append(digit_option)
+		_digit_options.append(digit_option)
 	var terms_row := HBoxContainer.new()
 	terms_row.add_theme_constant_override("separation", 8)
 	form.add_child(terms_row)
-	app.numbers_play_type_option = OptionButton.new()
-	app.numbers_play_type_option.name = "NumbersPlayType"
-	app.numbers_play_type_option.add_item("Straight")
-	app.numbers_play_type_option.add_item("Box")
-	app.numbers_play_type_option.custom_minimum_size = Vector2(150, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	app.numbers_play_type_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	terms_row.add_child(app.numbers_play_type_option)
-	app.numbers_stake_input = SpinBox.new()
-	app.numbers_stake_input.name = "NumbersStakeInput"
-	app.numbers_stake_input.min_value = 1.0
-	app.numbers_stake_input.max_value = 20.0
-	app.numbers_stake_input.step = 1.0
-	app.numbers_stake_input.rounded = true
-	app.numbers_stake_input.value = 1.0
-	app.numbers_stake_input.prefix = "$"
-	app.numbers_stake_input.custom_minimum_size = Vector2(130, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	terms_row.add_child(app.numbers_stake_input)
+	_play_type_option = OptionButton.new()
+	_play_type_option.name = "NumbersPlayType"
+	_play_type_option.add_item("Straight")
+	_play_type_option.add_item("Box")
+	_play_type_option.custom_minimum_size = Vector2(150, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
+	_play_type_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	terms_row.add_child(_play_type_option)
+	_stake_input = SpinBox.new()
+	_stake_input.name = "NumbersStakeInput"
+	_stake_input.min_value = 1.0
+	_stake_input.max_value = 20.0
+	_stake_input.step = 1.0
+	_stake_input.rounded = true
+	_stake_input.value = 1.0
+	_stake_input.prefix = "$"
+	_stake_input.custom_minimum_size = Vector2(130, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
+	terms_row.add_child(_stake_input)
 	var book_open := bool(venue.get("open", false))
-	app.numbers_slip_submit_button = app._add_card_button(form, "Write Slip", Callable(app, "_confirm_numbers_slip"), not book_open, true)
-	app.numbers_slip_submit_button.name = "NumbersSlipSubmit"
+	var slip_submit_button := app._add_card_button(form, "Write Slip", _confirm_numbers_slip, not book_open, true)
+	slip_submit_button.name = "NumbersSlipSubmit"
 	if not book_open:
 		form.add_child(app._muted_label("This clerk is no longer taking today's paper.", 12))
 
 
 func _build_numbers_silas_controls(silas: Dictionary) -> void:
-	var tip_button := app._add_card_button(app.event_choice_popup_choices_list, "Buy a quiet route tip - $12", Callable(app, "_buy_numbers_silas_tip").bind(false), app.run_state.bankroll < 12 or not bool(silas.get("tip_available", true)), true)
+	var tip_button := app._add_card_button(app.event_choice_popup_choices_list, "Buy a quiet route tip - $12", _buy_numbers_silas_tip.bind(false), app.run_state.bankroll < 12 or not bool(silas.get("tip_available", true)), true)
 	tip_button.name = "NumbersSilasTip"
 	if bool(silas.get("handle_available", false)):
-		var handle_button := app._add_card_button(app.event_choice_popup_choices_list, "Buy today's handle - $24", Callable(app, "_buy_numbers_silas_tip").bind(true), app.run_state.bankroll < 24)
+		var handle_button := app._add_card_button(app.event_choice_popup_choices_list, "Buy today's handle - $24", _buy_numbers_silas_tip.bind(true), app.run_state.bankroll < 24)
 		handle_button.name = "NumbersSilasHandle"
 
 
 func _build_numbers_desk_controls(desk: Dictionary) -> void:
 	var runner_rank := str(desk.get("lucky_rank", "outsider")).capitalize()
 	var runner_active := bool(desk.get("runner_active", false))
-	app.numbers_runner_button = app._add_card_button(app.event_choice_popup_choices_list, "Lucky's Collection Route" if not runner_active else "Lucky's Route Is Moving", Callable(app, "_start_numbers_collection"), not bool(desk.get("runner_available", false)))
-	app.numbers_runner_button.name = "NumbersRunnerStart"
+	var runner_button := app._add_card_button(app.event_choice_popup_choices_list, "Lucky's Collection Route" if not runner_active else "Lucky's Route Is Moving", _start_numbers_collection, not bool(desk.get("runner_available", false)))
+	runner_button.name = "NumbersRunnerStart"
 	if not bool(desk.get("runner_available", false)):
 		app.event_choice_popup_choices_list.add_child(app._muted_label("Lucky rank: %s. Collection work opens at Associate and only while the streets are clear." % runner_rank, 12))
 	var fix_stage := str(desk.get("fix_stage", "locked"))
 	if fix_stage == "ready":
-		app.numbers_fix_button = app._add_card_button(app.event_choice_popup_choices_list, "Move the Fix Package", Callable(app, "_start_numbers_fix"), not bool(desk.get("fix_available", false)), true)
-		app.numbers_fix_button.name = "NumbersFixStart"
+		var fix_button := app._add_card_button(app.event_choice_popup_choices_list, "Move the Fix Package", _start_numbers_fix, not bool(desk.get("fix_available", false)), true)
+		fix_button.name = "NumbersFixStart"
 		if not bool(desk.get("fix_available", false)):
 			app.event_choice_popup_choices_list.add_child(app._muted_label("Finish the active streets work before moving the fix package.", 12))
 	elif fix_stage == "camouflage":
@@ -199,28 +217,27 @@ func _build_numbers_allocation_controls(venues: Array) -> void:
 		input.custom_minimum_size = Vector2(120, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 		row.add_child(input)
 		allocation_card.add_child(row)
-		app.numbers_surface_allocation_inputs[venue_id] = input
-	app.numbers_allocation_submit_button = app._add_card_button(allocation_card, "Place the Crew Paper", Callable(app, "_submit_numbers_allocation"), false, true)
-	app.numbers_allocation_submit_button.name = "NumbersAllocationSubmit"
+		_allocation_inputs[venue_id] = input
+	var allocation_submit_button := app._add_card_button(allocation_card, "Place the Crew Paper", _submit_numbers_allocation, false, true)
+	allocation_submit_button.name = "NumbersAllocationSubmit"
 
 
-func confirm_numbers_slip() -> void:
-	if app.run_state == null or app.numbers_digit_options.size() != 3 or app.numbers_stake_input == null or app.numbers_play_type_option == null:
+func _confirm_numbers_slip() -> void:
+	if app.run_state == null or _digit_options.size() != 3 or _stake_input == null or _play_type_option == null:
 		return
 	var digits := ""
-	for option_value in app.numbers_digit_options:
-		if option_value is OptionButton:
-			digits += str((option_value as OptionButton).get_selected_id())
-	var play_type := app.numbers_play_type_option.get_item_text(app.numbers_play_type_option.selected).to_lower()
-	var result := app.run_state.numbers_buy_slip(digits, int(app.numbers_stake_input.value), play_type)
+	for option in _digit_options:
+		digits += str(option.get_selected_id())
+	var play_type := _play_type_option.get_item_text(_play_type_option.selected).to_lower()
+	var result := app.run_state.numbers_buy_slip(digits, int(_stake_input.value), play_type)
 	publish_numbers_result(result, "buy_slip", "numbers_book")
 	if bool(result.get("ok", false)):
 		app.autosaves.save_run("Numbers slip saved.")
 		app._refresh_world_header()
-	render_numbers_surface(str(result.get("message", "The clerk returns the pencil.")))
+	_render_numbers_surface(str(result.get("message", "The clerk returns the pencil.")))
 
 
-func buy_numbers_silas_tip(today_number: bool) -> void:
+func _buy_numbers_silas_tip(today_number: bool) -> void:
 	if app.run_state == null:
 		return
 	var result := app.run_state.numbers_buy_silas_tip(today_number)
@@ -231,7 +248,7 @@ func buy_numbers_silas_tip(today_number: bool) -> void:
 	var message := str(result.get("message", "Silas folds the paper away."))
 	if bool(result.get("ok", false)) and today_number and not str(result.get("number", "")).is_empty():
 		message = "%s Today's handle: %s." % [message, str(result.get("number", ""))]
-	render_numbers_surface(message)
+	_render_numbers_surface(message)
 
 
 func publish_numbers_result(result: Dictionary, action_id: String, source_id: String) -> void:
@@ -251,12 +268,12 @@ func publish_numbers_result(result: Dictionary, action_id: String, source_id: St
 	app.surface_refresh.refresh_embedded_action_hud()
 
 
-func start_numbers_collection() -> void:
+func _start_numbers_collection() -> void:
 	if app.run_state == null:
 		return
 	var result := app.run_state.numbers_begin_collection_route()
 	if not bool(result.get("ok", false)):
-		render_numbers_surface(str(result.get("message", "Lucky keeps the bag.")))
+		_render_numbers_surface(str(result.get("message", "Lucky keeps the bag.")))
 		return
 	app.popup_choices.hide_event_choice_popup()
 	app.autosaves.save_run("Numbers route saved.")
@@ -264,12 +281,12 @@ func start_numbers_collection() -> void:
 	app._refresh()
 
 
-func start_numbers_fix() -> void:
+func _start_numbers_fix() -> void:
 	if app.run_state == null:
 		return
 	var result := app.run_state.numbers_begin_fix_bribe()
 	if not bool(result.get("ok", false)):
-		render_numbers_surface(str(result.get("message", "Lucky leaves the envelope facedown.")))
+		_render_numbers_surface(str(result.get("message", "Lucky leaves the envelope facedown.")))
 		return
 	app.popup_choices.hide_event_choice_popup()
 	app.autosaves.save_run("Fix package saved.")
@@ -277,17 +294,17 @@ func start_numbers_fix() -> void:
 	app._refresh()
 
 
-func submit_numbers_allocation() -> void:
+func _submit_numbers_allocation() -> void:
 	if app.run_state == null:
 		return
 	var allocations: Dictionary = {}
-	for venue_value in app.numbers_surface_allocation_inputs.keys():
+	for venue_value in _allocation_inputs.keys():
 		var venue_id := str(venue_value)
-		var input: Variant = app.numbers_surface_allocation_inputs.get(venue_value)
+		var input: Variant = _allocation_inputs.get(venue_value)
 		if input is SpinBox and int((input as SpinBox).value) > 0:
 			allocations[venue_id] = int((input as SpinBox).value)
 	var result := app.run_state.numbers_fix_allocate(allocations)
 	if bool(result.get("ok", false)):
 		app.autosaves.save_run("Numbers allocation saved.")
 		app._refresh_world_header()
-	render_numbers_surface(str(result.get("message", "The crew paper is placed." if bool(result.get("ok", false)) else "The desk rejects that spread.")))
+	_render_numbers_surface(str(result.get("message", "The crew paper is placed." if bool(result.get("ok", false)) else "The desk rejects that spread.")))
