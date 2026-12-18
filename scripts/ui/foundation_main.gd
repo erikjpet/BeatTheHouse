@@ -211,7 +211,6 @@ const RUN_UI_SCRIPT_PATHS := {
 	"FoundationHudViewModelScript": "res://scripts/ui/foundation_hud_view_model.gd",
 	"CageCounterViewModelScript": "res://scripts/ui/cage_counter_view_model.gd",
 	"CageAtmViewModelScript": "res://scripts/ui/cage_atm_view_model.gd",
-	"WagerConfirmationControllerScript": "res://scripts/ui/wager_confirmation_controller.gd",
 	"RunInventoryViewModelScript": "res://scripts/ui/run_inventory_view_model.gd",
 	"MetaItemInteractionViewModelScript": "res://scripts/ui/meta_item_interaction_view_model.gd",
 	"BagOpenReelViewModelScript": "res://scripts/ui/bag_open_reel_view_model.gd",
@@ -243,7 +242,6 @@ var TerminalConsequenceViewModelScript: Script
 var FoundationHudViewModelScript: Script
 var CageCounterViewModelScript: Script
 var CageAtmViewModelScript: Script
-var WagerConfirmationControllerScript: Script
 var RunInventoryViewModelScript: Script
 var MetaItemInteractionViewModelScript: Script
 var BagOpenReelViewModelScript: Script
