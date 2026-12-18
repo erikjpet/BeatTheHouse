@@ -12,7 +12,7 @@ on:
       selection:
         description: Extended checks to run
         type: choice
-        options: [all, standalone, first_night_solver, gold_card_solver, crew_heist_solver, rourke_solver]
+        options: [all, standalone, scratch_vendor_check, craps_practice_table_check, first_night_solver, gold_card_solver, crew_heist_solver, rourke_solver]
         default: all
 
 permissions:
@@ -79,14 +79,18 @@ jobs:
             export BTH_QA_RUN_DIR="$RUNNER_TEMP/$name"
             export XDG_DATA_HOME="$BTH_QA_RUN_DIR/data" XDG_CONFIG_HOME="$BTH_QA_RUN_DIR/config"
             export XDG_CACHE_HOME="$BTH_QA_RUN_DIR/cache"
-            local args=(--headless --path . --script "res://tests/$script.gd")
+            local engine=(godot --headless)
+            local args=(--path . --script "res://tests/$script.gd")
             local limit=5m
-            if [[ "$script" == ending_solvers/* ]]; then
+            if [[ "$name" == scratch_vendor_check || "$name" == craps_practice_table_check ]]; then
+              # The wallet needs window hit testing. Headless mode disables the payout cue.
+              engine=(xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility)
+            elif [[ "$script" == ending_solvers/* ]]; then
               limit=18m
               args+=(--fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "$@")
             fi
             echo "::group::$name"
-            if ! timeout --kill-after=10s "$limit" godot "${args[@]}" > "$log" 2>&1 ||
+            if ! timeout --kill-after=10s "$limit" "${engine[@]}" "${args[@]}" > "$log" 2>&1 ||
                grep -q 'SCRIPT ERROR:' "$log"; then
               grep -m 10 -A 3 'ERROR:' "$log" || true
               tail -n 15 "$log"
