@@ -2,6 +2,8 @@
 
 ## Now
 
+- [ ] Rebuild Bar Dice as quick five-dice duels against three regulars. Share the Craps dice and salon controls, and verify wagers and Continue.
+
 - [x] Restore the Games and Environments fixtures on NEXT while keeping the player release gates.
 
 - [x] Give Dive Bar bottles distinct glass and drinks, and vary their break animation with the height of the fall and direction of the hit.
