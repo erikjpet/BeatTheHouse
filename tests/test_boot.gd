@@ -294,9 +294,10 @@ func _check_lobby_pool(app: Node, menu_room: Control) -> bool:
 	var transform: Transform2D = view.fixture.get_global_transform()
 	var aim: Vector2 = view._cue_direction()
 	var cue: Vector2 = PoolArt.project(view.pool.balls[0])
+	var stick := cue - aim * 24.0
 	var shots: int = view.pool.shots
-	_push_mouse_button(transform * cue, true)
-	_push_mouse_button(transform * (cue - aim * 38.0), false)
+	_push_mouse_button(transform * stick, true)
+	_push_mouse_button(transform * (stick - aim * 38.0), false)
 	await process_frame
 	var struck: bool = view.pool.shots == shots + 1 and view.pool.moving
 	app._route_topmost_modal_cancel()

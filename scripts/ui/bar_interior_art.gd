@@ -9,6 +9,7 @@ const Pool := preload("res://scripts/ui/bar_pool.gd")
 const BallArt := preload("res://scripts/ui/bar_pool_ball_art.gd")
 const Regular := preload("res://scripts/ui/bar_pool_opponent.gd")
 const BottleSplash := preload("res://scripts/ui/dive_bar_bottle_splash.gd")
+const SPLASH_MATERIAL := preload("res://scripts/ui/dive_bar_bottle_splash.gdshader")
 
 const ART_SIZE := Vector2(1935, 720)
 const ART_ORIGIN := Vector2(325, 0)
@@ -84,6 +85,14 @@ var register_change_cents := 0
 var bottle_labels: Array[int] = []
 var bottle_spawn_age: Array[float] = []
 var _numbered_falls: Node2D
+var _shelf_bottles: Array[Node2D] = []
+var _shelf_animated := PackedByteArray()
+var _last_shelf_pointer := NO_POINTER
+var _register_change_layer: Node2D
+var _drawn_change_cents := -1
+var _splash_batch: MultiMesh
+var _splash_serial := 0
+var _fell_last_frame := false
 var _counter_splashes: Array[BottleSplash] = []
 var tap_angles: Array[float] = [0.0, 0.0, 0.0]
 var tap_speeds: Array[float] = [0.0, 0.0, 0.0]
@@ -146,6 +155,11 @@ func reset_visit() -> void:
 	pool.rack()
 	ball_art.sync(pool)
 	moving_art.queue_redraw()
+	for bottle_layer in _shelf_bottles:
+		bottle_layer.queue_redraw()
+	if _numbered_falls != null:
+		_numbered_falls.queue_redraw()
+		_splash_batch.visible_instance_count = 0
 
 
 func set_pool_night(state: Dictionary) -> void:
@@ -170,6 +184,19 @@ func fit_room(room_rect: Rect2) -> void:
 
 
 func layer_numbered_bottles_behind_counter() -> void:
+	var shelf := Node2D.new()
+	add_child(shelf)
+	move_child(shelf, moving_art.get_index())
+	_shelf_animated.resize(26)
+	for i in range(26):
+		var bottle_layer := Node2D.new()
+		shelf.add_child(bottle_layer)
+		_shelf_bottles.append(bottle_layer)
+		bottle_layer.draw.connect(_draw_shelf_bottle.bind(i))
+	_register_change_layer = Node2D.new()
+	_register_change_layer.draw.connect(_draw_change_layer)
+	add_child(_register_change_layer)
+	move_child(_register_change_layer, moving_art.get_index() + 1)
 	var clip := Control.new()
 	clip.mouse_filter = MOUSE_FILTER_IGNORE
 	clip.clip_contents = true
@@ -177,15 +204,64 @@ func layer_numbered_bottles_behind_counter() -> void:
 	_numbered_falls = Node2D.new()
 	_numbered_falls.draw.connect(_draw_numbered_falls)
 	clip.add_child(_numbered_falls)
+	_splash_batch = MultiMesh.new()
+	_splash_batch.transform_format = MultiMesh.TRANSFORM_2D
+	_splash_batch.use_colors = true
+	_splash_batch.use_custom_data = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.0, 2.0)
+	_splash_batch.mesh = quad
+	_splash_batch.instance_count = 26 * BottleSplash.MAX_PIECES
+	_splash_batch.visible_instance_count = 0
+	var particles := MultiMeshInstance2D.new()
+	particles.multimesh = _splash_batch
+	particles.position = ART_ORIGIN
+	var material := ShaderMaterial.new()
+	material.shader = SPLASH_MATERIAL
+	particles.material = material
+	clip.add_child(particles)
 	add_child(clip)
 	# Draw the break over the lower shelf and register. The menu draws the
 	# foreground counter after this room, and the clip masks below its rear lip.
-	move_child(clip, moving_art.get_index() + 1)
+	move_child(clip, _register_change_layer.get_index() + 1)
 
 
 func redraw_menu_art() -> void:
 	moving_art.queue_redraw()
-	_numbered_falls.queue_redraw()
+	var falling := false
+	var moved_pointer := _last_shelf_pointer != mouse
+	for i in range(_shelf_bottles.size()):
+		var bottle_layer := _shelf_bottles[i]
+		var on_shelf := bottle_fall[i] < 0.0
+		bottle_layer.visible = on_shelf
+		if not on_shelf:
+			falling = falling or _fall_is_visible(i)
+			continue
+		var animating := not is_zero_approx(bottle_angles[i]) or bottle_spawn_age[i] < 0.25
+		var hover_changed := false
+		if moved_pointer:
+			var center := bottle_center(i)
+			hover_changed = mouse.distance_squared_to(center) < 42.0 * 42.0 or _last_shelf_pointer.distance_squared_to(center) < 42.0 * 42.0
+		if animating or _shelf_animated[i] != 0 or hover_changed:
+			bottle_layer.queue_redraw()
+		_shelf_animated[i] = int(animating)
+	_last_shelf_pointer = mouse
+	if _drawn_change_cents != register_change_cents:
+		_register_change_layer.queue_redraw()
+	if falling or _fell_last_frame:
+		_numbered_falls.queue_redraw()
+	_fell_last_frame = falling
+	var next := 0
+	var motion := lerpf(0.60, 1.0, motion_strength)
+	for splash in _counter_splashes:
+		next = splash.write_instances(_splash_batch, next, motion)
+	_splash_batch.visible_instance_count = next
+
+
+func refresh_shelf_labels() -> void:
+	bottle_labels.fill(bottle_label_count)
+	for bottle_layer in _shelf_bottles:
+		bottle_layer.queue_redraw()
 
 
 static func edge_pan_speed(screen_fraction: float) -> float:
@@ -293,16 +369,12 @@ func _draw_moving_art() -> void:
 	arcade_road()
 	clock_hand()
 	opener()
-	for index in range(13):
-		var bottle_x := 105.0 + index * 51.0
-		if bottle_fall[index] < 0.0:
-			bottle(bottle_x, 190, index, index)
-		if bottle_fall[index + 13] < 0.0:
-			bottle(bottle_x + 8, 295, index + 4, index + 13)
+	if _shelf_bottles.is_empty():
+		for index in range(26):
+			if bottle_fall[index] < 0.0:
+				_draw_bottle(index)
 	paint.draw_texture_rect_region(atlas, Rect2(REGISTER_ORIGIN, REGISTER.size), REGISTER)
 	register_drawer()
-	if bottle_label_count >= 0:
-		_draw_register_change()
 	if _numbered_falls == null:
 		_draw_falling_bottles()
 	water_station()
@@ -317,18 +389,39 @@ func _draw_numbered_falls() -> void:
 	paint_transform = Transform2D.IDENTITY
 	art_offset = ART_ORIGIN
 	_draw_falling_bottles()
+
+
+func _draw_shelf_bottle(index: int) -> void:
+	paint = _shelf_bottles[index]
+	paint_transform = Transform2D.IDENTITY
+	art_offset = ART_ORIGIN
+	_draw_bottle(index)
+
+
+func _draw_change_layer() -> void:
+	paint = _register_change_layer
+	paint_transform = Transform2D.IDENTITY
+	art_offset = ART_ORIGIN
 	_art_transform(art_offset)
-	var motion := lerpf(0.60, 1.0, motion_strength)
-	for splash in _counter_splashes:
-		splash.draw(paint, motion)
+	_draw_register_change()
+	_drawn_change_cents = register_change_cents
+
+
+func _fall_is_visible(index: int) -> bool:
+	var shelf_y := 190.0 if index < 13 else 295.0
+	return shelf_y + bottle_drop[index] - 86.0 < COUNTER_BACK_EDGE
+
+
+func _draw_bottle(index: int) -> void:
+	var row := int(index >= 13)
+	var column := index % 13
+	bottle(105.0 + column * 51.0 + row * 8.0, 190.0 + row * 105.0, column + row * 4, index)
 
 
 func _draw_falling_bottles() -> void:
 	for index in range(26):
-		if bottle_fall[index] >= 0.0:
-			@warning_ignore("integer_division")
-			var row := index / 13
-			bottle(105.0 + (index % 13) * 51.0 + row * 8.0, 190.0 + row * 105.0, (index % 13) + row * 4, index)
+		if bottle_fall[index] >= 0.0 and (_numbered_falls == null or _fall_is_visible(index)):
+			_draw_bottle(index)
 
 
 func draw_furniture(room: CanvasItem, plane: int) -> void:
@@ -640,17 +733,41 @@ func bottle_center(index: int) -> Vector2:
 	return Vector2(117 + (index % 13) * 51 + row * 8, 158 + row * 105)
 
 
-func tap_numbered_bottle(pointer: Vector2) -> bool:
+func bottle_shelf_contains(pointer: Vector2) -> bool:
+	return bottle_label_count >= 0 and Rect2(68.0, 108.0, 712.0, 204.0).has_point(pointer)
+
+
+func tap_numbered_bottle(pointer: Vector2, margin := 0.0) -> bool:
 	if bottle_label_count < 0:
 		return false
 	for i in range(bottle_fall.size()):
 		var center := bottle_center(i)
-		if bottle_fall[i] < 0.0 and Rect2(center - Vector2(18, 36), Vector2(36, 68)).has_point(pointer):
-			bottle_speeds[i] = 5.5 if pointer.x <= center.x else -5.5
-			bottle_lean[i] = 0.0
-			bottle_wait[i] = 0.22
+		if bottle_fall[i] < 0.0 and Rect2(center - Vector2(18, 36), Vector2(36, 68)).grow(margin).has_point(pointer):
+			_nudge_numbered_bottle(i, 5.5 if pointer.x <= center.x else -5.5)
 			return true
 	return false
+
+
+func brush_numbered_bottles(from: Vector2, to: Vector2) -> void:
+	var travel := to - from
+	if bottle_label_count < 0 or travel.is_zero_approx():
+		return
+	const REACH := Vector2(27.0, 44.0)
+	var strength := clampf(5.5 + travel.length() * 0.018, 5.5, 7.7)
+	for i in range(bottle_fall.size()):
+		if bottle_fall[i] >= 0.0 or bottle_wait[i] > 0.0:
+			continue
+		var center := bottle_center(i)
+		var contact := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, (from - center) / REACH, (to - center) / REACH)
+		if contact.length_squared() <= 1.0:
+			var direction := signf(travel.x) if absf(travel.x) > 1.0 else (1.0 if contact.x <= 0.0 else -1.0)
+			_nudge_numbered_bottle(i, direction * strength)
+
+
+func _nudge_numbered_bottle(index: int, speed: float) -> void:
+	bottle_speeds[index] = speed
+	bottle_lean[index] = 0.0
+	bottle_wait[index] = 0.22
 
 
 func update_bottles(delta: float) -> void:
@@ -689,7 +806,8 @@ func update_bottles(delta: float) -> void:
 					if _numbered_falls != null:
 						var sprite := (i % 13) + (4 if i >= 13 else 0)
 						var push := clampf(bottle_speeds[i] / 3.0, -1.0, 1.0)
-						var visual_seed := bottle_label_count * 96601 + i * 1319
+						_splash_serial += 1
+						var visual_seed := _splash_serial * 96601 + i * 1319 + bottle_label_count * 8009
 						var span := Vector2(COUNTER_FRONT[0].x + 15.0, COUNTER_FRONT[1].x - 15.0)
 						_counter_splashes.append(BottleSplash.new(lip, sprite, fall_energy, push, visual_seed, span))
 					numbered_bottle_landed.emit(i, ART_ORIGIN + lip, fall_energy)
