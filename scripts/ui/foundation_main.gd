@@ -11020,6 +11020,14 @@ func _ensure_main_menu_background_built() -> void:
 	main_menu_background.pool_practice_visibility_changed.connect(_sync_main_menu_actions)
 	start_menu_intro = main_menu_background.logo_mount
 	main_menu_logo = main_menu_background.logo
+	_prepare_main_menu_bottle_game.call_deferred()
+
+
+func _prepare_main_menu_bottle_game() -> void:
+	await get_tree().process_frame
+	if meta_collection_service == null:
+		_initialize_meta_collection()
+	main_menu_background.configure_bottle_game(meta_collection_service)
 
 
 func _sync_main_menu_actions() -> void:

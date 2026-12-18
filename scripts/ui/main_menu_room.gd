@@ -5,13 +5,14 @@ signal pool_practice_visibility_changed
 const BarArt := preload("res://scripts/ui/bar_interior_art.gd")
 const PoolView := preload("res://scripts/ui/bar_pool_view.gd")
 const RoomGuide := preload("res://scripts/ui/room_object_guide.gd")
+const BottleRewards := preload("res://scripts/ui/dive_bar_rewards.gd")
 const Logo := preload("res://assets/art/ui/beat_the_house_logo.png")
 
 const ENVIRONMENT_ID := "bar"
 const FRAME_SIZE := Vector2(1935, 915)
 const LOGO_SIZE := Vector2(454, 138)
 const ROOM_OFFSET := Vector2(0, 112)
-const REDRAW_INTERVAL := 1.0 / 30.0
+const REDRAW_INTERVAL := 1.0 / 60.0
 
 # Match hit targets to fixture silhouettes.
 const DOOR_DRAWING := Rect2(103, 101, 275, 329)
@@ -29,6 +30,21 @@ const FIXTURES := {
 	"settings": Rect2(1704, 145, 74, 80),
 	"games": Rect2(1672, 237, 107, 183),
 	"environments": Rect2(418, 75, 212, 24),
+	"shelf": Rect2(697, 58, 154, 31),
+}
+const LABEL_ANCHORS := {
+	"exit": Vector2(47, 589),
+	"setup": Vector2(546, 509),
+	"daily": Vector2(1040, 462),
+	"home": Vector2(1240, 337),
+	"inventory": Vector2(1157, 729),
+	"career": Vector2(1464, 194),
+	"settings": Vector2(1753, 226),
+	"games": Vector2(1790, 558),
+	"pool": Vector2(1475, 469),
+	"lessons": Vector2(1510, 732),
+	"environments": Vector2(522, 179),
+	"shelf": Vector2(774, 185),
 }
 
 var stage := Control.new()
@@ -39,6 +55,8 @@ var room := BarArt.new()
 var _furniture := Node2D.new()
 var _menu_fixtures := Node2D.new()
 var _focus_shade := Node2D.new()
+var _fixture_labels := Node2D.new()
+var _bottle_rewards := BottleRewards.new()
 var _object_card := RoomInfoCard.new()
 var _actions: Dictionary = {}
 var _pool_view: PoolView
@@ -53,6 +71,19 @@ var _font_scale := 1.0
 var _portrait := false
 var _reduce_motion := false
 var _redraw_elapsed := 0.0
+var _camera_tween: Tween
+var _camera_fixture := ""
+var _camera_blend := 0.0
+var _camera_subject := FRAME_SIZE * 0.5
+var _label_rects: Dictionary = {}
+var _collection: MetaCollectionService
+var _falling_rewards: Dictionary = {}
+
+
+func configure_bottle_game(collection: MetaCollectionService) -> void:
+	_collection = collection
+	room.bottle_label_count = collection.dive_bar_bottles_dropped() if collection != null else 0
+	room.bottle_labels.fill(room.bottle_label_count)
 
 
 func _ready() -> void:
@@ -62,6 +93,8 @@ func _ready() -> void:
 	add_child(stage)
 	stage.add_child(room)
 	room.fit_room(Rect2(ROOM_OFFSET, BarArt.ART_SIZE))
+	room.numbered_bottles_dropped.connect(_on_bottles_dropped)
+	room.numbered_bottle_landed.connect(_on_bottle_landed)
 	stage.add_child(_furniture)
 	_furniture.draw.connect(_draw_furniture)
 	_menu_fixtures.position = ROOM_OFFSET
@@ -69,6 +102,7 @@ func _ready() -> void:
 	_menu_fixtures.draw.connect(_draw_menu_fixtures)
 	stage.add_child(_focus_shade)
 	_focus_shade.hide()
+	_focus_shade.modulate.a = 0.0
 	_focus_shade.draw.connect(func() -> void:
 		_focus_shade.draw_rect(Rect2(Vector2.ZERO, FRAME_SIZE), Color(0.0, 0.0, 0.0, 0.24))
 	)
@@ -84,10 +118,16 @@ func _ready() -> void:
 	navigation.mouse_filter = MOUSE_FILTER_IGNORE
 	navigation.size = FRAME_SIZE
 	stage.add_child(navigation)
+	add_child(_fixture_labels)
+	_fixture_labels.draw.connect(_draw_fixture_labels)
+	_bottle_rewards.stage = stage
+	_bottle_rewards.home_position = _home_reward_position
+	add_child(_bottle_rewards)
 	_object_card.hide()
 	add_child(_object_card)
 	_object_card.action_button.pressed.connect(_activate_focused_fixture)
 	navigation.visibility_changed.connect(_refresh_object_card)
+	add_action("shelf", "Bottle Shelf", "Click or brush bottles. Finds go to Home.", "Back to Shelf", Callable())
 	resized.connect(_fit_stage)
 	_fit_stage()
 
@@ -96,15 +136,17 @@ func _fit_stage() -> void:
 	var fit := minf(size.x / FRAME_SIZE.x, size.y / FRAME_SIZE.y)
 	if _portrait:
 		fit = maxf(size.x / 1100.0, size.y / (FRAME_SIZE.y + 180.0))
-	stage.scale = Vector2.ONE * maxf(0.01, fit)
-	stage.position = ((size - FRAME_SIZE * stage.scale) * 0.5).round()
+	var base_scale := maxf(0.01, fit)
+	stage.scale = Vector2.ONE * base_scale * (1.0 + 0.038 * _camera_blend)
+	var drift := (FRAME_SIZE * 0.5 - _camera_subject) * base_scale * 0.054 * _camera_blend
+	drift = drift.clamp(Vector2(-19.0, -14.0), Vector2(19.0, 14.0))
+	stage.position = (size - FRAME_SIZE * stage.scale) * 0.5 + drift
 	_layout_changed = true
 	_pool_pointer = BarArt.NO_POINTER
 	if logo_mount.get_parent() == stage:
 		logo_mount.position = (Vector2(28, 12) - stage.position) / stage.scale
 		logo_mount.scale = Vector2.ONE * 0.79 / stage.scale.x
-	for button: FixtureButton in _actions.values():
-		button.queue_redraw()
+	_update_label_positions()
 	_position_object_card()
 	queue_redraw()
 
@@ -112,11 +154,93 @@ func _fit_stage() -> void:
 func _refresh_object_card() -> void:
 	var fixture: FixtureButton = _actions.get(_focused_fixture)
 	var show_card := fixture != null and navigation.is_visible_in_tree()
-	_focus_shade.visible = show_card
+	var camera_fixture := _focused_fixture if show_card else ""
+	if camera_fixture != _camera_fixture:
+		_camera_fixture = camera_fixture
+		_move_camera(fixture if show_card else null)
 	_object_card.visible = show_card
 	if show_card:
 		_object_card.show_fixture(fixture, "Game" if _focused_fixture == "pool" else "Menu")
 		_position_object_card()
+	_fixture_labels.visible = navigation.is_visible_in_tree() and not _portrait
+	_bottle_rewards.visible = _fixture_labels.visible
+	_update_label_positions()
+
+
+func _move_camera(fixture: FixtureButton) -> void:
+	if _camera_tween != null:
+		_camera_tween.kill()
+	var subject := fixture.get_rect().get_center() if fixture != null else _camera_subject
+	var strength := 1.0 if fixture != null else 0.0
+	if _reduce_motion:
+		_camera_blend = 0.0
+		_object_card.modulate.a = 1.0
+		_focus_shade.visible = fixture != null
+		_focus_shade.modulate.a = strength
+		_fit_stage()
+		return
+	_focus_shade.show()
+	_camera_tween = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_camera_tween.tween_property(self, "_camera_subject", subject, 0.36)
+	_camera_tween.tween_property(self, "_camera_blend", strength, 0.36)
+	_camera_tween.tween_property(_focus_shade, "modulate:a", strength, 0.26)
+	_camera_tween.tween_method(func(_weight: float) -> void: _fit_stage(), 0.0, 1.0, 0.36)
+	if fixture != null:
+		_object_card.modulate.a = 0.0
+		_camera_tween.tween_property(_object_card, "modulate:a", 1.0, 0.22)
+	else:
+		_camera_tween.chain().tween_callback(_focus_shade.hide)
+		_object_card.modulate.a = 1.0
+
+
+func _update_label_positions() -> void:
+	_label_rects.clear()
+	if not _fixture_labels.visible or _portrait:
+		return
+	var font := get_theme_default_font()
+	var point_size := _fixture_label_font_size()
+	for id: String in LABEL_ANCHORS:
+		var fixture: FixtureButton = _actions.get(id)
+		if fixture == null or not fixture.visible:
+			continue
+		var width := minf(maxf(1.0, size.x - 16.0), ceilf(font.get_string_size(fixture.title, HORIZONTAL_ALIGNMENT_LEFT, -1, point_size).x) + 16.0)
+		var extent := Vector2(width, point_size + 8.0)
+		var anchor: Vector2 = stage.position + LABEL_ANCHORS[id] * stage.scale
+		var top_left := (anchor - extent * 0.5).clamp(Vector2(8, 8), (size - extent - Vector2(8, 8)).max(Vector2(8, 8)))
+		_label_rects[id] = Rect2(top_left.round(), extent)
+	_fixture_labels.queue_redraw()
+
+
+func _fixture_label_font_size() -> int:
+	return roundi(clampf(stage.scale.x * 21.0, 11.0, 16.0) * minf(_font_scale, 1.2))
+
+
+func _draw_fixture_labels() -> void:
+	var font := get_theme_default_font()
+	var point_size := _fixture_label_font_size()
+	for id: String in _label_rects:
+		var fixture: FixtureButton = _actions[id]
+		var rect: Rect2 = _label_rects[id]
+		var active := fixture.emphasized or rect.has_point(_mouse_position)
+		var accent := RoomGuide.tint(not fixture.disabled, active, fixture.high_contrast)
+		if not active and not fixture.high_contrast:
+			accent = Color("#dabc9d") if not fixture.disabled else Color("#9e9290")
+		var ink := Color("#29202a") if not active else Color("#25353a")
+		var bounds := Rect2(stage.position + fixture.position * stage.scale, fixture.size * stage.scale)
+		var anchor := rect.get_center()
+		var target := anchor.clamp(bounds.position, bounds.end)
+		var offset := (target - anchor).limit_length(25.0)
+		if not rect.has_point(anchor + offset):
+			_fixture_labels.draw_line(anchor, anchor + offset, Color(accent, 0.65), 1.0, true)
+			_fixture_labels.draw_circle(anchor + offset, 1.4, accent, true, -1.0, true)
+		_fixture_labels.draw_rect(Rect2(rect.position + Vector2(2, 3), rect.size), Color("#171219", 0.75))
+		_fixture_labels.draw_rect(rect, ink)
+		_fixture_labels.draw_line(rect.position, Vector2(rect.end.x, rect.position.y), Color(accent, 0.83 if active else 0.61), 1.0)
+		_fixture_labels.draw_circle(rect.position + Vector2(4, 4), 0.8, accent, true, -1.0, true)
+		_fixture_labels.draw_circle(Vector2(rect.end.x - 4, rect.position.y + 4), 0.8, accent, true, -1.0, true)
+		var baseline := rect.get_center().y + (font.get_ascent(point_size) - font.get_descent(point_size)) * 0.5
+		_fixture_labels.draw_string(font, Vector2(rect.position.x + 3.0, baseline), fixture.title,
+			HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 6.0, point_size, Color("#fff0d7") if not active else Color.WHITE)
 
 
 func _position_object_card() -> void:
@@ -134,7 +258,21 @@ func _position_object_card() -> void:
 		at = Vector2(bounds.end.x + MARGIN.x, bounds.get_center().y - extent.y * 0.5)
 	elif at.y < MARGIN.y or Rect2(get_global_position() + at, extent).intersects(logo_mount.get_global_rect()):
 		at.y = bounds.end.y + MARGIN.y
-	_object_card.position = at.clamp(MARGIN, (size - extent - MARGIN).max(MARGIN)).round()
+	var limit := (size - extent - MARGIN).max(MARGIN)
+	var best := at.clamp(MARGIN, limit)
+	var mask_area := INF
+	for point: Vector2 in [at, Vector2(bounds.position.x - extent.x - 8.0, at.y),
+			Vector2(bounds.end.x + 8.0, bounds.get_center().y - extent.y * 0.5),
+			Vector2(at.x, bounds.end.y + 24.0)]:
+		var candidate := Rect2(point.clamp(MARGIN, limit), extent)
+		var overlap := 0.0
+		for label: Rect2 in _label_rects.values():
+			overlap += candidate.intersection(label.grow(3.0)).get_area()
+		overlap += candidate.intersection(logo_mount.get_global_rect()).get_area()
+		if overlap < mask_area:
+			best = candidate.position
+			mask_area = overlap
+	_object_card.position = best.round()
 
 
 func _draw() -> void:
@@ -153,15 +291,27 @@ func _input(event: InputEvent) -> void:
 	if not navigation.is_visible_in_tree():
 		_mouse_position = BarArt.NO_POINTER
 	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		var previous := _mouse_position
 		_mouse_position = get_global_transform_with_canvas().affine_inverse() * event.position
+		for label: Rect2 in _label_rects.values():
+			if label.has_point(previous) != label.has_point(_mouse_position):
+				_fixture_labels.queue_redraw()
+				break
 	elif event is InputEventScreenTouch or event is InputEventScreenDrag:
 		_mouse_position = BarArt.NO_POINTER
 
 
 func _gui_input(event: InputEvent) -> void:
 	_brush_pool_on_mouse_motion(event)
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and close_room_focus():
-		accept_event()
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and navigation.is_visible_in_tree():
+		for id: String in _label_rects:
+			if _label_rects[id].has_point(event.position):
+				_inspect_action(id)
+				accept_event()
+				return
+		var art_pointer: Vector2 = (event.position - stage.position) / stage.scale - ROOM_OFFSET - BarArt.ART_ORIGIN
+		if room.tap_numbered_bottle(art_pointer) or close_room_focus():
+			accept_event()
 
 
 func _room_mouse_position() -> Vector2:
@@ -199,8 +349,6 @@ func _process(delta: float) -> void:
 			pool_button.tooltip_text = room.pool_hint(pointer - ROOM_OFFSET - BarArt.ART_ORIGIN, true, "") if pool_button.is_hovered() else ""
 	else:
 		_pool_pointer = BarArt.NO_POINTER
-	if _reduce_motion:
-		return
 	room.advance(delta, pointer, _layout_changed)
 	_layout_changed = false
 	_redraw_elapsed += delta
@@ -208,6 +356,31 @@ func _process(delta: float) -> void:
 		_redraw_elapsed = fmod(_redraw_elapsed, REDRAW_INTERVAL)
 		room.moving_art.queue_redraw()
 		_furniture.queue_redraw()
+
+
+func _on_bottles_dropped(indices: Array[int]) -> void:
+	if _collection == null:
+		room.bottle_label_count += indices.size()
+		return
+	var result := _collection.record_dive_bar_bottles(indices.size())
+	if not result.ok:
+		_bottle_rewards.notify_save_failure()
+		return
+	room.bottle_label_count = result.count
+	for reward: Dictionary in result.rewards:
+		_falling_rewards[indices[int(reward.drop_offset)]] = reward
+
+
+func _on_bottle_landed(index: int, point: Vector2) -> void:
+	var reward: Dictionary = _falling_rewards.get(index, {})
+	_falling_rewards.erase(index)
+	_bottle_rewards.land(ROOM_OFFSET + point, reward)
+
+
+func _home_reward_position() -> Vector2:
+	var fixture: FixtureButton = _actions.get("home")
+	var point := fixture.get_rect().get_center() if fixture != null else FRAME_SIZE * 0.68
+	return stage.position + point * stage.scale
 
 
 func _draw_menu_fixtures() -> void:
@@ -383,7 +556,8 @@ func _inspect_action(id: String) -> void:
 	if not fixture.is_visible_in_tree() or fixture.disabled:
 		return
 	if _portrait:
-		fixture.activate.call()
+		if fixture.activate.is_valid():
+			fixture.activate.call()
 		return
 	_focused_fixture = id
 	_refresh_fixture_guides()
@@ -396,7 +570,8 @@ func _activate_focused_fixture() -> void:
 		return
 	if _focused_fixture != "pool":
 		reset_room_focus()
-	fixture.activate.call()
+	if fixture.activate.is_valid():
+		fixture.activate.call()
 
 
 func add_action(id: String, title: String, description: String, action_label: String, callback: Callable) -> Button:
@@ -485,6 +660,9 @@ func set_portrait(enabled: bool, portrait_actions: VBoxContainer) -> void:
 		logo_mount.scale = Vector2.ONE
 	for id: String in _actions:
 		var button: FixtureButton = _actions[id]
+		if id == "shelf":
+			button.visible = not enabled
+			continue
 		button.portrait = enabled
 		button.show()
 		button.reparent(portrait_actions if enabled else navigation, false)
@@ -507,7 +685,10 @@ func restore_focus() -> void:
 
 
 func set_accessibility(reduce_motion: bool, high_contrast: bool, font_scale: float) -> void:
+	var motion_changed := reduce_motion != _reduce_motion
 	_reduce_motion = reduce_motion
+	_bottle_rewards.reduce_motion = reduce_motion
+	room.motion_strength = 0.2 if reduce_motion else 1.0
 	_font_scale = font_scale
 	_menu_fixtures.queue_redraw()
 	for button: FixtureButton in _actions.values():
@@ -515,6 +696,8 @@ func set_accessibility(reduce_motion: bool, high_contrast: bool, font_scale: flo
 		button.text_scale = font_scale
 		button.queue_redraw()
 	_refresh_object_card()
+	if motion_changed:
+		_move_camera(_actions.get(_camera_fixture))
 
 
 class FixtureButton extends Button:
@@ -582,20 +765,10 @@ class FixtureButton extends Button:
 				var border := _outline.duplicate()
 				border.append(border[0])
 				draw_polyline(border, accent, 2.0, true)
-		# Keep captions outside hit targets.
 		var marker := RoomGuide.place(Rect2(Vector2.ZERO, size), [], [], 28.0)
 		if not _outline.is_empty():
 			marker = Rect2(size * 0.5 - Vector2(14, 14), Vector2(28, 28))
 		RoomGuide.draw(self, marker, not disabled, emphasized, high_contrast)
-		if not emphasized or inspected:
-			return
-		var width := 218.0
-		var caption := Rect2(-width * 0.5 + size.x * 0.5, -38.0, width, 30.0)
-		var viewport_right := (get_viewport_rect().size.x - get_global_position().x) / get_global_transform().get_scale().x
-		var viewport_left := -get_global_position().x / get_global_transform().get_scale().x
-		caption.position.x = clampf(caption.position.x, viewport_left + 8.0, viewport_right - width - 8.0)
-		RoomGuide.draw_plate(self, caption, accent, 0.72)
-		_draw_line(title, caption.grow(-5), caption.get_center().y, 18, Color.WHITE)
 
 	func _draw_caption(rect: Rect2, title_size: int, detail_size: int, accent: Color) -> void:
 		_draw_line(title, rect, rect.get_center().y - 9.0, title_size, Color.WHITE)
