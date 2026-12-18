@@ -3757,8 +3757,6 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 	var count := int((duration + 0.6) * rate)
 	if voice == "hat" or voice == "tick":
 		count = mini(count, int(0.32 * rate))
-	elif voice == "heart":
-		count = mini(count, ceili(beat * 0.25 * rate))
 	var wave := PackedFloat32Array()
 	wave.resize(count)
 	var frequency := _midi_freq(int(event.midi))
@@ -3814,7 +3812,10 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 			"tick":
 				y = sin(ph) * _note_decay(t, 0.001, 0.025) * 0.08
 			"kick":
-				y = _music_kick(t) * 0.55
+				# Integrate the c06 sweep. Multiplying the falling pitch by
+				# elapsed time doubles the drop and jumps phase at 180 ms.
+				phase += TAU * (42.0 + 28.0 * maxf(0.0, 1.0 - t / 0.18)) / rate
+				y = (sin(phase) * 0.72 + sin(TAU * 24.0 * t) * 0.12) * _note_decay(t, 0.014, 0.23) * 0.55
 			"snare":
 				var x := noise[noise_start + i] * b0
 				var filtered := x + z1
@@ -3833,7 +3834,8 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 					if j >= 0:
 						y += noise[noise_start + j] * _note_decay(float(j) / rate, 0.001, 0.05) * 0.12
 			"heart":
-				y = sin(TAU * 52 * t) * _heartbeat_shape(t, beat) * 0.30
+				# The note list already places the quieter second hit in showdown.
+				y = sin(TAU * 52 * t) * _note_decay(t, 0.008, 0.09) * 0.30
 		wave[i] = y * minf(1.0, (count - i) / (0.005 * rate))
 	return wave
 
