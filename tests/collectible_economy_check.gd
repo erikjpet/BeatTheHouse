@@ -98,8 +98,17 @@ func _run() -> void:
 	service.load()
 	check(not service.open_bag(pack.instance_id).ok and not service.sale_quote("bag", ordinary.instance_id).ok, "Packed wrappers spendable at home")
 	app.ticket_desk.open()
-	app.ticket_desk._toggle_album()
-	check(app.ticket_desk.rows.get_child_count() > 3, "Collection album did not display discoveries")
+	var album: Button
+	for child_control in app.ticket_desk.home_bar.get_children():
+		if child_control is Button and child_control.text == "Collection album":
+			album = child_control
+			break
+	if album == null or not album.is_visible_in_tree() or album.disabled:
+		check(false, "Ticket Shelf is missing the Collection album button")
+		quit(1)
+		return
+	album.pressed.emit()
+	check(app.ticket_desk.show_album and app.ticket_desk.rows.get_child_count() > 3, "Collection album did not display discoveries")
 	app.ticket_desk.hide()
 	var entered: Dictionary = app._enter_meta_location("start_run")
 	check(entered.get("ok", false), "Home Start Run failed")
