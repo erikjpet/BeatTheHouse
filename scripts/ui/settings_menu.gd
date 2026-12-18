@@ -12,6 +12,7 @@ signal environment_library_requested
 signal booster_box_requested(series: String)
 
 const TicketSeries := preload("res://scripts/core/scratch_pack_series.gd")
+const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
 const SupportDiagnosticsScript := preload("res://scripts/ui/support_diagnostics.gd")
 const UserSettingsScript := preload("res://scripts/core/user_settings.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
@@ -52,6 +53,8 @@ var object_labels_and_borders: CheckBox
 var reset_tips: Button
 var copy_diagnostics: Button
 var open_save_folder: Button
+var licenses: Button
+var notices: TextEdit
 var game_library: Button
 var environment_library: Button
 var booster_collection: OptionButton
@@ -150,6 +153,8 @@ func _build() -> void:
 	object_labels_and_borders = _check(box, "Room object guides")
 	object_labels_and_borders.tooltip_text = "A filled teal dot marks an available action. A silver ring marks an object you can inspect."
 	object_labels_and_borders.toggled.connect(_on_object_labels_and_borders)
+	alternate_item_icons = _check(box, "Alternate item icons")
+	alternate_item_icons.toggled.connect(func(enabled: bool) -> void: draft.alternate_item_icons = enabled)
 	var ui_row := _slider(box, "UI Scale", 85, 130, 5)
 	ui = ui_row["slider"]
 	ui_text = ui_row["text"]
@@ -162,7 +167,7 @@ func _build() -> void:
 	drunk_effect.item_selected.connect(_on_drunk_effect)
 	reduce_motion = _check(box, "Reduce Motion")
 	reduce_motion.toggled.connect(_on_reduce_motion)
-	_note(box, "Haptics are not used by this demo's input stack.")
+	_note(box, UserSettingsScript.HAPTICS_CUT_REASON)
 
 	_section(box, "Support")
 	_note(box, "Build and save status for support.")
@@ -173,36 +178,26 @@ func _build() -> void:
 	open_save_folder.visible = SupportDiagnosticsScript.desktop_platform(OS.get_name())
 	open_save_folder.pressed.connect(open_save_folder_requested.emit)
 	box.add_child(open_save_folder)
+	licenses = _button("Licenses and notices")
+	licenses.toggle_mode = true
+	box.add_child(licenses)
+	notices = TextEdit.new()
+	notices.accessibility_name = licenses.text
+	notices.editable = false
+	notices.virtual_keyboard_enabled = false
+	notices.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	notices.custom_minimum_size.y = 240
+	notices.hide()
+	box.add_child(notices)
+	licenses.toggled.connect(func(expanded: bool) -> void:
+		notices.visible = expanded
+		if expanded:
+			if notices.text.is_empty():
+				notices.text = SupportDiagnosticsScript.license_notices()
+			notices.call_deferred("grab_focus"))
 
-	_section(box, "Developer")
-	alternate_item_icons = _check(box, "Alternate item icons")
-	alternate_item_icons.toggled.connect(func(enabled: bool) -> void: draft.alternate_item_icons = enabled)
-	developer_placement_mode = _check(box, "Environment placement mode")
-	developer_placement_mode.tooltip_text = "Select and move particular spawned room objects."
-	developer_placement_mode.toggled.connect(_on_developer_placement_mode)
-	developer_slot_placement_mode = _check(box, "Environment slot placement mode")
-	developer_slot_placement_mode.tooltip_text = "Show, filter, and move fixed, event, scenario, and exit slots, including empty slots."
-	developer_slot_placement_mode.toggled.connect(_on_developer_slot_placement_mode)
-	crystal_ball_debug = _check(box, "Crystal Ball debug")
-	crystal_ball_debug.toggled.connect(func(enabled: bool): draft.crystal_ball_debug = enabled)
-	game_library = _button("Game Library (Debug)")
-	game_library.tooltip_text = "Open the internal table-game practice library."
-	game_library.pressed.connect(game_library_requested.emit)
-	box.add_child(game_library)
-	environment_library = _button("Environment Library (Debug)")
-	environment_library.tooltip_text = "Spawn any environment, scenario, and town-condition combination."
-	environment_library.pressed.connect(environment_library_requested.emit)
-	box.add_child(environment_library)
-	booster_collection = _option(box, "Booster collection", [])
-	booster_collection.accessibility_name = "Booster collection"
-	for series: String in TicketSeries.SETS:
-		booster_collection.add_item(TicketSeries.name_of(series))
-		booster_collection.set_item_metadata(booster_collection.item_count - 1, series)
-	add_booster_box = _button("Add booster box")
-	add_booster_box.tooltip_text = "Place one sealed booster box on your home ticket shelf."
-	booster_collection.get_parent().add_child(add_booster_box)
-	add_booster_box.pressed.connect(func():
-		booster_box_requested.emit(str(booster_collection.get_selected_metadata())))
+	if not PersistencePathsScript.distribution_build():
+		_build_developer_controls(box)
 
 	status = Label.new()
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -230,6 +225,36 @@ func _build() -> void:
 	visibility_changed.connect(_on_visibility_changed)
 	resized.connect(_on_layout_resized)
 	_apply_accessibility_settings()
+
+
+func _build_developer_controls(box: VBoxContainer) -> void:
+	_section(box, "Developer")
+	developer_placement_mode = _check(box, "Environment placement mode")
+	developer_placement_mode.tooltip_text = "Select and move particular spawned room objects."
+	developer_placement_mode.toggled.connect(_on_developer_placement_mode)
+	developer_slot_placement_mode = _check(box, "Environment slot placement mode")
+	developer_slot_placement_mode.tooltip_text = "Show, filter, and move fixed, event, scenario, and exit slots, including empty slots."
+	developer_slot_placement_mode.toggled.connect(_on_developer_slot_placement_mode)
+	crystal_ball_debug = _check(box, "Crystal Ball debug")
+	crystal_ball_debug.toggled.connect(func(enabled: bool): draft.crystal_ball_debug = enabled)
+	game_library = _button("Game Library (Debug)")
+	game_library.tooltip_text = "Open the internal table-game practice library."
+	game_library.pressed.connect(game_library_requested.emit)
+	box.add_child(game_library)
+	environment_library = _button("Environment Library (Debug)")
+	environment_library.tooltip_text = "Spawn any environment, scenario, and town-condition combination."
+	environment_library.pressed.connect(environment_library_requested.emit)
+	box.add_child(environment_library)
+	booster_collection = _option(box, "Booster collection", [])
+	booster_collection.accessibility_name = "Booster collection"
+	for series: String in TicketSeries.SETS:
+		booster_collection.add_item(TicketSeries.name_of(series))
+		booster_collection.set_item_metadata(booster_collection.item_count - 1, series)
+	add_booster_box = _button("Add booster box")
+	add_booster_box.tooltip_text = "Place one sealed booster box on your home ticket shelf."
+	booster_collection.get_parent().add_child(add_booster_box)
+	add_booster_box.pressed.connect(func():
+		booster_box_requested.emit(str(booster_collection.get_selected_metadata())))
 
 
 func _input(event: InputEvent) -> void:
@@ -437,16 +462,20 @@ func _sync() -> void:
 	drunk_effect.select(draft.drunk_effect_index())
 	reduce_motion.button_pressed = draft.reduce_motion
 	alternate_item_icons.button_pressed = draft.alternate_item_icons
-	developer_placement_mode.button_pressed = draft.developer_placement_mode
-	developer_slot_placement_mode.button_pressed = draft.developer_slot_placement_mode
-	crystal_ball_debug.button_pressed = draft.crystal_ball_debug
+	if developer_placement_mode != null:
+		developer_placement_mode.button_pressed = draft.developer_placement_mode
+		developer_slot_placement_mode.button_pressed = draft.developer_slot_placement_mode
+		crystal_ball_debug.button_pressed = draft.crystal_ball_debug
 	for check in [vsync, audio_calm, play_on_small_screen, coach_tips, object_labels_and_borders, high_contrast, reduce_motion, alternate_item_icons, developer_placement_mode, developer_slot_placement_mode, crystal_ball_debug]:
-		_update_check_label(check, check.button_pressed)
+		if check != null:
+			_update_check_label(check, check.button_pressed)
 	_labels()
 	_apply_accessibility_settings()
 
 
 func sync_developer_slot_placement_mode(enabled: bool) -> void:
+	if developer_slot_placement_mode == null:
+		return
 	if settings != null:
 		settings.developer_slot_placement_mode = enabled
 		if enabled:

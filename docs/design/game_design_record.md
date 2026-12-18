@@ -100,7 +100,7 @@ When a dealer catches a peek, an ordinary pair of Cooler’s Cufflinks takes pri
 
 ### Item icon art
 
-Settings → Developer → **Alternate item icons** switches to the Art TEST set. Original icons remain the default, and the applied choice persists in local settings. Items without an alternate texture retain their existing image. Applying the settings refreshes the equipped icon and any visible inventory. Final selection of item art for the player build remains an art decision. [Settings](../../scripts/core/user_settings.gd) · [Texture selection](../../scripts/ui/item_icon_art.gd) · [Content checks](../../tests/test_content.gd)
+Settings → Interface → **Alternate item icons** switches to the Art TEST set. Original icons remain the default, and the applied choice persists in local settings. Items without an alternate texture retain their existing image. Applying the settings refreshes the equipped icon and any visible inventory. Final selection of item art for the player build remains an art decision. [Settings](../../scripts/core/user_settings.gd) · [Texture selection](../../scripts/ui/item_icon_art.gd) · [Content checks](../../tests/test_content.gd)
 
 ### Content covered by this edition
 

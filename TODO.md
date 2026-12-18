@@ -386,8 +386,11 @@ it into Now.
 - Reduce the remaining first visible city draw and travel presentation spikes in the pinned single-thread Web export.
 - Smooth out the remaining Windows pauses when the Craps dice are thrown and the payout appears.
 - Finish Linda's final tier on Gold Card solver routes that still stall with smaller recovery wagers.
-- For the full 1.0.0 release, remove the Developer section, placement tools,
-  and debug library links from player builds.
+- Clear artwork, city data, sound and trailer rights for sale and promotion. Disclose generated assets and
+  simulated gambling in the Steam survey and confirm age ratings and territories.
+- Prepare Steam capsules, library art, five different 1080p gameplay screenshots and a current gameplay trailer.
+- Play the Windows and Web release builds for 15 minutes each. On a clean Steam install, try a paid trip,
+  Underground and Gold Blackjack, Coin Pusher, Home rewards, Save and Continue, and an older save.
 - Voice and copy pass on all 0.6 text (Erik, by hand).
 - Daily Challenge leaderboard, in the game only.
 - Heist plans C "The Jackpot Job" and D "Lights Out" are designed but not

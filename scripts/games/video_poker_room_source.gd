@@ -220,19 +220,7 @@ const VARIANTS := {
 
 
 func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
-	var wager_capacity := run_state.wager_capacity_for_game(get_id(), environment)
-	return {
-		"ok": true,
-		"type": "game_actions",
-		"game_id": get_id(),
-		"legal_actions": legal_actions(run_state, environment),
-		"cheat_actions": cheat_actions(run_state, environment),
-		"stake_floor": 1,
-		"stake_ceiling": maxi(1, wager_capacity),
-		"base_stake_ceiling": maxi(1, wager_capacity),
-		"economy_state": run_state.economy(),
-		"economy_pressure_applied": false,
-	}
+	return _capacity_limited_actions(run_state, environment)
 
 
 func practice_variants() -> Dictionary:

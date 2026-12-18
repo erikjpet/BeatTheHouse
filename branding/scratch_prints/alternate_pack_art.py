@@ -4,8 +4,6 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageOps
 
-from render import ART
-
 
 @dataclass(frozen=True)
 class Wrapper:
@@ -18,17 +16,11 @@ class Wrapper:
     focus: float
     art_span: float = .487
 
-    def lid_path(self, series):
-        if (series, self.variant) == ("roadside", "blue"):
-            return ART / "carton_lid.webp"
-        return ART / "sets" / series / self.variant / "lid.webp"
-
-    def illustration(self, series, size):
+    def illustration(self, lid, size):
         # Use the illustration side of the flat lid so each ticket can typeset its own title.
-        with Image.open(self.lid_path(series)) as lid:
-            x0, y0, x1, y1 = self.crop
-            art = lid.convert("RGB").crop((round(lid.width*x0), round(lid.height*y0),
-                                          round(lid.width*x1), round(lid.height*y1)))
+        x0, y0, x1, y1 = self.crop
+        art = lid.convert("RGB").crop((round(lid.width*x0), round(lid.height*y0),
+                                      round(lid.width*x1), round(lid.height*y1)))
         return ImageOps.fit(art, size, Image.Resampling.LANCZOS, centering=(.70,self.focus))
 
 
