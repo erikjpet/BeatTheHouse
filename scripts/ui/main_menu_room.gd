@@ -13,6 +13,8 @@ const FRAME_SIZE := Vector2(1935, 915)
 const LOGO_SIZE := Vector2(454, 138)
 const ROOM_OFFSET := Vector2(0, 112)
 const REDRAW_INTERVAL := 1.0 / 60.0
+const BOTTLE_SWIPE_SLOP := 6.0
+const PORTRAIT_SHELF_BOUNDS := Rect2(ROOM_OFFSET + BarArt.ART_ORIGIN + Vector2(65, 96), Vector2(765, 322))
 
 # Match hit targets to fixture silhouettes.
 const DOOR_DRAWING := Rect2(103, 101, 275, 329)
@@ -69,6 +71,7 @@ var _start_inscription := "START RUN"
 var _start_hint := "Begin a new run"
 var _font_scale := 1.0
 var _portrait := false
+var _portrait_shelf: Control
 var _reduce_motion := false
 var _redraw_elapsed := 0.0
 var _camera_tween: Tween
@@ -78,13 +81,17 @@ var _camera_subject := FRAME_SIZE * 0.5
 var _label_rects: Dictionary = {}
 var _collection: MetaCollectionService
 var _falling_rewards: Dictionary = {}
+var _bottle_touch := -1
+var _bottle_touch_start := Vector2.ZERO
+var _bottle_touch_previous := Vector2.ZERO
+var _bottle_touch_swiping := false
 
 
 func configure_bottle_game(collection: MetaCollectionService) -> void:
 	_collection = collection
 	room.bottle_label_count = collection.dive_bar_bottles_dropped() if collection != null else 0
 	room.register_change_cents = collection.dive_bar_change_cents() if collection != null else 0
-	room.bottle_labels.fill(room.bottle_label_count)
+	room.refresh_shelf_labels()
 
 
 func _ready() -> void:
@@ -130,15 +137,23 @@ func _ready() -> void:
 	add_child(_object_card)
 	_object_card.action_button.pressed.connect(_activate_focused_fixture)
 	navigation.visibility_changed.connect(_refresh_object_card)
-	add_action("shelf", "Bottle Shelf", "Brush bottles for change and prizes. 100¢ earns 1 Gold.", "Back to Shelf", Callable())
+	get_window().focus_exited.connect(func() -> void: _bottle_touch = -1)
+	add_action("shelf", "Bottle Shelf", "Swipe or tap bottles for change and prizes. 100¢ earns 1 Gold.", "Back to Shelf", Callable())
 	resized.connect(_fit_stage)
 	_fit_stage()
 
 
 func _fit_stage() -> void:
-	var fit := minf(size.x / FRAME_SIZE.x, size.y / FRAME_SIZE.y)
 	if _portrait:
-		fit = maxf(size.x / 1100.0, size.y / (FRAME_SIZE.y + 180.0))
+		var unit := maxf(0.01, _portrait_shelf.size.x / PORTRAIT_SHELF_BOUNDS.size.x)
+		var height := ceilf(PORTRAIT_SHELF_BOUNDS.size.y * unit)
+		_portrait_shelf.custom_minimum_size.y = height
+		stage.scale = Vector2.ONE * unit
+		stage.position = -PORTRAIT_SHELF_BOUNDS.position * unit
+		_layout_changed = true
+		queue_redraw()
+		return
+	var fit := minf(size.x / FRAME_SIZE.x, size.y / FRAME_SIZE.y)
 	var base_scale := maxf(0.01, fit)
 	stage.scale = Vector2.ONE * base_scale * (1.0 + 0.038 * _camera_blend)
 	var drift := (FRAME_SIZE * 0.5 - _camera_subject) * base_scale * 0.054 * _camera_blend
@@ -166,7 +181,7 @@ func _refresh_object_card() -> void:
 		_object_card.show_fixture(fixture, "Game" if _focused_fixture == "pool" else "Menu")
 		_position_object_card()
 	_fixture_labels.visible = navigation.is_visible_in_tree() and not _portrait
-	_bottle_rewards.visible = _fixture_labels.visible
+	_bottle_rewards.visible = _bottle_shelf_interactive()
 	_update_label_positions()
 
 
@@ -280,6 +295,8 @@ func _position_object_card() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#171a25"))
+	if _portrait:
+		return
 	var floor_y := stage.position.y + (ROOM_OFFSET.y + BarArt.ART_SIZE.y) * stage.scale.y
 	if floor_y < size.y:
 		draw_rect(Rect2(0, maxf(0.0, floor_y), size.x, size.y - maxf(0.0, floor_y)), Color("#30252b"))
@@ -291,17 +308,87 @@ func _draw_furniture() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not navigation.is_visible_in_tree():
+	if not _bottle_shelf_interactive():
 		_mouse_position = BarArt.NO_POINTER
-	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
-		var previous := _mouse_position
-		_mouse_position = get_global_transform_with_canvas().affine_inverse() * event.position
-		for label: Rect2 in _label_rects.values():
-			if label.has_point(previous) != label.has_point(_mouse_position):
-				_fixture_labels.queue_redraw()
-				break
-	elif event is InputEventScreenTouch or event is InputEventScreenDrag:
-		_mouse_position = BarArt.NO_POINTER
+		_bottle_touch = -1
+		return
+	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		_set_menu_pointer(get_global_transform_with_canvas().affine_inverse() * event.position)
+	elif event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
+		if event.button_index == MOUSE_BUTTON_LEFT and (_bottle_touch >= 0 or (event.pressed and _can_start_bottle_touch(event.position))):
+			get_viewport().set_input_as_handled()
+	elif event.device != InputEvent.DEVICE_ID_EMULATION:
+		if event is InputEventScreenTouch:
+			_set_menu_pointer(BarArt.NO_POINTER)
+			_bottle_touch_button(event)
+		elif event is InputEventScreenDrag and event.index == _bottle_touch:
+			_drag_bottles(event.position)
+			get_viewport().set_input_as_handled()
+
+
+func _bottle_shelf_interactive() -> bool:
+	if pool_practice_open():
+		return false
+	return _portrait_shelf != null and _portrait_shelf.is_visible_in_tree() if _portrait else navigation.is_visible_in_tree()
+
+
+func _set_menu_pointer(point: Vector2) -> void:
+	var previous := _mouse_position
+	_mouse_position = point
+	for label: Rect2 in _label_rects.values():
+		if label.has_point(previous) != label.has_point(point):
+			_fixture_labels.queue_redraw()
+			break
+
+
+func _bottle_touch_button(event: InputEventScreenTouch) -> void:
+	if event.pressed and not event.canceled:
+		if _bottle_touch >= 0 or not _can_start_bottle_touch(event.position):
+			return
+		_bottle_touch = event.index
+		_bottle_touch_start = event.position
+		_bottle_touch_previous = event.position
+		_bottle_touch_swiping = false
+	elif _bottle_touch == event.index:
+		if not event.canceled:
+			_drag_bottles(event.position)
+			if not _bottle_touch_swiping:
+				room.tap_numbered_bottle(_bottle_point(_bottle_touch_start), 5.0)
+		_bottle_touch = -1
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _drag_bottles(point: Vector2) -> void:
+	if not _bottle_touch_swiping and point.distance_squared_to(_bottle_touch_start) < BOTTLE_SWIPE_SLOP * BOTTLE_SWIPE_SLOP:
+		return
+	_bottle_touch_swiping = true
+	room.brush_numbered_bottles(_bottle_point(_bottle_touch_previous), _bottle_point(point))
+	_bottle_touch_previous = point
+
+
+func _bottle_point(viewport_point: Vector2) -> Vector2:
+	return room.get_global_transform_with_canvas().affine_inverse() * viewport_point - BarArt.ART_ORIGIN
+
+
+func _can_start_bottle_touch(viewport_point: Vector2) -> bool:
+	if not room.bottle_shelf_contains(_bottle_point(viewport_point)):
+		return false
+	if _portrait:
+		var at_shelf := _portrait_shelf.get_global_transform_with_canvas().affine_inverse() * viewport_point
+		return Rect2(Vector2.ZERO, _portrait_shelf.size).has_point(at_shelf)
+	var at := get_global_transform_with_canvas().affine_inverse() * viewport_point
+	var card_point := _object_card.get_global_transform_with_canvas().affine_inverse() * viewport_point
+	if not Rect2(Vector2.ZERO, size).has_point(at) or (_object_card.visible and Rect2(Vector2.ZERO, _object_card.size).has_point(card_point)):
+		return false
+	for label: Rect2 in _label_rects.values():
+		if label.has_point(at):
+			return false
+	for fixture: FixtureButton in _actions.values():
+		if fixture.is_visible_in_tree() and fixture._has_point(fixture.get_global_transform_with_canvas().affine_inverse() * viewport_point):
+			return false
+	return true
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -382,6 +469,8 @@ func _on_bottle_landed(index: int, point: Vector2, fall_energy: float) -> void:
 
 
 func _home_reward_position() -> Vector2:
+	if _portrait:
+		return _portrait_shelf.size * Vector2(0.91, 0.35)
 	var fixture: FixtureButton = _actions.get("home")
 	var point := fixture.get_rect().get_center() if fixture != null else FRAME_SIZE * 0.68
 	return stage.position + point * stage.scale
@@ -674,6 +763,25 @@ func set_portrait(enabled: bool, portrait_actions: VBoxContainer) -> void:
 		button.queue_redraw()
 		if not enabled:
 			_place_action(id, button)
+	if enabled:
+		if _portrait_shelf == null:
+			_portrait_shelf = Control.new()
+			_portrait_shelf.clip_contents = true
+			_portrait_shelf.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			portrait_actions.add_child(_portrait_shelf)
+		portrait_actions.move_child(_portrait_shelf, mini(1, portrait_actions.get_child_count() - 1))
+		_portrait_shelf.resized.connect(_fit_stage)
+		stage.reparent(_portrait_shelf, false)
+		_bottle_rewards.reparent(_portrait_shelf, false)
+		_portrait_shelf.show()
+	else:
+		_portrait_shelf.resized.disconnect(_fit_stage)
+		stage.reparent(self, false)
+		move_child(stage, 0)
+		_bottle_rewards.reparent(self, false)
+		move_child(_bottle_rewards, _fixture_labels.get_index() + 1)
+		_portrait_shelf.hide()
+	_bottle_touch = -1
 	_fit_stage()
 	_refresh_fixture_guides()
 

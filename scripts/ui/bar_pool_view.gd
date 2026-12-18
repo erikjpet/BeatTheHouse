@@ -13,7 +13,7 @@ const Board := preload("res://scripts/ui/bar_pool_bracket_board.gd")
 const Regular := preload("res://scripts/ui/bar_pool_opponent.gd")
 const STROKE_TIME := 0.95
 enum Pointer { NONE, MOUSE, TOUCH }
-enum Gesture { NONE, LEAVE, BRACKET, BID, AIM, PULL, CONTACT, ELEVATION, LOCK, PLACE }
+enum Gesture { NONE, LEAVE, BRACKET, BID, AIM, PULL, CONTACT, ELEVATION, LOCK, PLACE, REPOSITION }
 const FULL_DRAW := 52.0
 const HANDLE_RADIUS := 12.0
 
@@ -27,6 +27,7 @@ var gesture := Gesture.NONE
 var _touch_index := -1
 var _press_at := Vector2.ZERO
 var _aim_grab_offset := Vector2.ZERO
+var _cue_grab_offset := Vector2.ZERO
 var _draw_axis := Vector2.RIGHT
 var _draw_travel := FULL_DRAW
 var _last_rack := -1
@@ -223,7 +224,7 @@ func close() -> void:
 
 
 func back() -> void:
-	if gesture == Gesture.PULL:
+	if gesture == Gesture.PULL or gesture == Gesture.REPOSITION:
 		_cancel_gesture()
 	elif pool.can_shoot() and shot.locked:
 		shot.locked = false
@@ -347,6 +348,10 @@ func _press(at: Vector2) -> void:
 		gesture = Gesture.ELEVATION
 	else:
 		var cue := Art.project(pool.balls[0])
+		if pool.can_reposition_cue() and at.distance_squared_to(cue) <= 100.0:
+			gesture = Gesture.REPOSITION
+			_cue_grab_offset = pool.balls[0] - Art.unproject(at)
+			return
 		var axis := _cue_direction()
 		var handle := _crosshair()
 		var on_handle := at.distance_to(handle) <= HANDLE_RADIUS and at.distance_squared_to(handle) < at.distance_squared_to(cue)
@@ -375,6 +380,10 @@ func _release(at: Vector2) -> void:
 		Gesture.PLACE:
 			if _player_placing() and _on_felt(at):
 				pool.place_cue(Art.unproject(at))
+		Gesture.REPOSITION:
+			if pool.reposition_cue(Art.unproject(at) + _cue_grab_offset):
+				shot.locked = false
+				ball_art.sync(pool)
 		_:
 			if not pool.can_shoot():
 				return
@@ -441,7 +450,7 @@ func _motion(at: Vector2, source: Pointer) -> void:
 	elif pool.can_shoot():
 		if ShotPanel.ACTION.has_point(at) or ShotPanel.TIP_AREA.has_point(at) or ShotPanel.LIFT_AREA.has_point(at):
 			cursor = Control.CURSOR_POINTING_HAND
-		elif gesture == Gesture.PULL or _can_grab_cue(at, Art.project(pool.balls[0]), _cue_direction()):
+		elif gesture in [Gesture.PULL, Gesture.REPOSITION] or _can_grab_cue(at, Art.project(pool.balls[0]), _cue_direction()):
 			cursor = Control.CURSOR_DRAG
 		elif not shot.locked and (_on_felt(at) or at.distance_to(_crosshair()) <= HANDLE_RADIUS):
 			cursor = Control.CURSOR_CROSS
@@ -465,16 +474,26 @@ func _draw() -> void:
 			var gap := lerpf(8.0, 29.0, draw) if _follow <= 0.0 else -3.0 + 4.0 * (1.0 - _follow / 0.25)
 			Regular.draw_stroke(self, regular, _regular_foot, _house_cue, _house_axis, _house_cue_length, gap)
 	var available := pool.can_shoot()
-	if available:
+	var repositioning := gesture == Gesture.REPOSITION and pool.can_reposition_cue()
+	if available and not repositioning:
 		_draw_cue()
 	for index in ball_art.order:
+		if index == 0 and repositioning:
+			continue
 		var visibility := pool.ball_scale(index)
 		if visibility <= 0.0:
 			continue
 		var depth := pool.balls[index].y / Pool.TABLE_SIZE.y
 		var radius := lerpf(6.2, 7.8, depth) * visibility
 		ball_art.draw_ball(self, index, Art.project(pool.balls[index]), radius, true)
-	if available:
+	if repositioning:
+		var target := Art.unproject(_hover) + _cue_grab_offset
+		var preview := Art.project(target)
+		var radius := lerpf(6.2, 7.8, clampf(target.y / Pool.TABLE_SIZE.y, 0.0, 1.0))
+		var rim := Color("#a7dcba") if pool.can_reposition_cue_at(target) else Color("#ed9187")
+		ball_art.draw_ball(self, 0, preview - Vector2(0.0, 3.0), radius, true)
+		draw_arc(preview, radius + 2.0, 0.0, TAU, 20, rim, 1.0, true)
+	elif available:
 		_draw_crosshair()
 	if _player_placing() and _on_felt(_hover):
 		var valid := pool.can_place_cue(Art.unproject(_hover))
@@ -500,7 +519,7 @@ func _draw() -> void:
 			detail = pool.match_state.note
 		else:
 			title = "Clearing the pocket"
-	shot.paint(self, available, _hover, title, detail, gesture == Gesture.PULL)
+	shot.paint(self, available, _hover, title, detail, gesture == Gesture.PULL, pool.can_reposition_cue())
 	if not bracket.is_empty():
 		Board.paint(self, bracket, pool, _hover)
 	Board.paint_score(self, pool, "Dot" if bracket.get("phase") == "final_call" else regular)

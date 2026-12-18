@@ -55,7 +55,8 @@ static func _text(canvas: CanvasItem, at: Vector2, words: String, size: int, col
 	canvas.draw_string(ThemeDB.fallback_font, at, words, alignment, width, size, color)
 
 
-func paint(canvas: CanvasItem, available: bool, hover: Vector2, headline: String, detail: String, drawing_back: bool) -> void:
+func paint(canvas: CanvasItem, available: bool, hover: Vector2, headline: String, detail: String,
+		drawing_back: bool, free_placement: bool) -> void:
 	if drawing_back:
 		_text(canvas, Vector2(119,222), "Power  %d%%" % roundi(power * 100), 12, IVORY)
 		var track := Rect2(202, 214, 100, 6)
@@ -64,6 +65,8 @@ func paint(canvas: CanvasItem, available: bool, hover: Vector2, headline: String
 		_text(canvas, Vector2(316,222), "Release to shoot", 11, IVORY)
 	elif available:
 		var hint := "Aim locked · Pull back and release" if locked else "Drag ahead to aim · Pull back to shoot"
+		if free_placement:
+			hint = "Drag cue ball to move · Pull cue to shoot" if locked else "Move cue ball · Aim ahead · Pull cue to shoot"
 		_text(canvas, Vector2(119,222), hint, 12, IVORY)
 	else:
 		var status := headline if detail.is_empty() else headline + "  ·  " + detail

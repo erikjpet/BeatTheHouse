@@ -2,6 +2,10 @@
 
 ## Now
 
+- [x] Make Dive Bar bottle swipes work on touchscreens and give impacts distinct shapes and lighter rendering.
+
+- [x] Let players drag the cue ball to open felt in pool Free Play.
+
 - [x] Make Dive Bar bottle prizes rare, and add register change that pays out one gold per 100 cents.
 
 - [x] Give blackjack a salon table, animated card and chip handling, synchronized sound and a timed hole-card peek.
