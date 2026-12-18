@@ -1191,16 +1191,19 @@ func sync_roulette_state(surface_state: Dictionary, spin_elapsed: float, spin_an
 				1.18 - float(i) * 0.035
 			)
 		_trigger("roulette_spin_ball_drop_%s" % spin_active_id, spin_elapsed >= 3.36, "roulette_ball_drop", -5.4, 0.98)
-		for i in range(ROULETTE_SCATTER_TIMES.size()):
+		var contacts: Array = surface_state.get("spin_contacts", [])
+		var accents := contacts if surface_state.has("spin_contacts") else ROULETTE_SCATTER_TIMES
+		for i in range(accents.size()):
+			var at := float(accents[i])
+			var bounce := i == accents.size() - 1
 			_trigger(
-				"roulette_spin_ball_scatter_%s_%d" % [spin_active_id, i],
-				spin_elapsed >= float(ROULETTE_SCATTER_TIMES[i]),
-				"roulette_ball_scatter",
-				-4.8 + float(i) * 0.35,
-				1.02 - float(i) * 0.045
+				"roulette_spin_contact_%s_%d" % [spin_active_id, i],
+				spin_elapsed >= at,
+				"roulette_ball_bounce" if bounce else "roulette_ball_scatter",
+				-4.0 - float(i) * 0.38,
+				1.07 - float(i) * 0.038
 			)
-		_trigger("roulette_spin_ball_bounce_%s" % spin_active_id, spin_elapsed >= 4.72, "roulette_ball_bounce", -3.4, 0.94)
-		_trigger("roulette_spin_ball_pocket_%s" % spin_active_id, spin_elapsed >= 5.14, "roulette_ball_pocket", -2.8, 0.98)
+		_trigger("roulette_spin_ball_pocket_%s" % spin_active_id, spin_elapsed >= 5.152, "roulette_ball_pocket", -2.8, 0.98)
 	if payout_active_id.is_empty() or not payout_animation_active:
 		_roulette_payout_id = ""
 		return

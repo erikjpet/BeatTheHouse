@@ -527,13 +527,17 @@ static func _draw_table_character(surface, style: Dictionary, foot: Vector2, sca
 	surface.draw_rect(body, Color("#05060a"))
 	surface.draw_rect(Rect2(body.position + Vector2(4, 5) * scale_value, body.size - Vector2(8, 9) * scale_value), jacket)
 	surface.draw_rect(Rect2(pos + Vector2(-18, -56) * scale_value, Vector2(36, 6) * scale_value), accent)
+	var formal := bool(style.get("formal", false))
+	if formal:
+		_draw_dinner_jacket(surface, pos, scale_value, jacket, accent, str(style.get("role", "")) == "dealer")
 	var gesture_amount := clampf(float(style.get("gesture_amount", 1.0)), 0.0, 1.0)
 	var gesture_side := int(style.get("gesture_side", 0))
+	var sleeve := jacket if formal else Color.TRANSPARENT
 	var walk_stride := clampf(float(style.get("walk_stride", 0.0)), -1.0, 1.0)
 	var walk_enabled := style.has("walk_stride")
 	if not style.get("cue_stance", false):
-		if pose != "stock_left": _draw_character_arm(surface, pos, scale_value, accent, pose, true, skin, gesture_amount, gesture_side, walk_stride, walk_enabled)
-		if pose != "stock_right": _draw_character_arm(surface, pos, scale_value, accent, pose, false, skin, gesture_amount, gesture_side, walk_stride, walk_enabled)
+		if pose != "stock_left": _draw_character_arm(surface, pos, scale_value, accent, pose, true, skin, gesture_amount, gesture_side, walk_stride, walk_enabled, sleeve)
+		if pose != "stock_right": _draw_character_arm(surface, pos, scale_value, accent, pose, false, skin, gesture_amount, gesture_side, walk_stride, walk_enabled, sleeve)
 	surface.draw_rect(head, hair if bool(style.get("facing_away", false)) else skin)
 	surface.draw_rect(Rect2(head.position, Vector2(head.size.x, 8 * scale_value)), hair)
 	if not faceless and not bool(style.get("facing_away", false)):
@@ -544,6 +548,21 @@ static func _draw_table_character(surface, style: Dictionary, foot: Vector2, sca
 	var name := str(style.get("name", ""))
 	if not name.is_empty():
 		surface.surface_label(name.left(10), pos + Vector2(-26, 10) * scale_value, int(10 * scale_value), accent)
+
+
+static func _draw_dinner_jacket(surface, pos: Vector2, unit: float, jacket: Color, accent: Color, dealer: bool) -> void:
+	var collar := pos - Vector2(0, 54) * unit
+	var shirt := Color("#fff3d5") if dealer else accent.darkened(0.22)
+	var point := collar + Vector2(0, 26) * unit
+	surface.draw_polygon([collar - Vector2(11, 0) * unit, collar + Vector2(11, 0) * unit, point], [shirt])
+	for side in [-1, 1]:
+		var shoulder := collar + Vector2(17 * side, 2) * unit
+		surface.draw_polygon([shoulder, collar + Vector2(9 * side, 0) * unit, point, collar + Vector2(14 * side, 12) * unit], [jacket.lightened(0.16)])
+		if dealer:
+			surface.draw_polygon([collar + Vector2(0, 4) * unit, collar + Vector2(7 * side, 1) * unit, collar + Vector2(7 * side, 8) * unit], [Color("#791b38")])
+	for y in [28, 36, 44]:
+		surface.draw_rect(Rect2(collar + Vector2(-1, y) * unit, Vector2(2, 2) * unit), Color("#ecb65e"))
+	surface.draw_rect(Rect2(collar + Vector2(9, 20) * unit, Vector2(8, 3) * unit), accent)
 
 
 static func _draw_character_accessories(surface, style: Dictionary, pos: Vector2, head: Rect2, scale_value: float, hair: Color) -> void:
@@ -566,7 +585,7 @@ static func _draw_character_accessories(surface, style: Dictionary, pos: Vector2
 			surface.draw_rect(Rect2(pos + Vector2(-30, -22) * scale_value, Vector2(6, 4) * scale_value), C_YELLOW)
 
 
-static func _draw_character_arm(surface, pos: Vector2, scale_value: float, accent: Color, pose: String, left: bool, hand_color: Color = Color("#c49371"), gesture_amount: float = 1.0, gesture_side: int = 0, walk_stride: float = 0.0, walk_enabled: bool = false) -> void:
+static func _draw_character_arm(surface, pos: Vector2, scale_value: float, accent: Color, pose: String, left: bool, hand_color: Color = Color("#c49371"), gesture_amount: float = 1.0, gesture_side: int = 0, walk_stride: float = 0.0, walk_enabled: bool = false, sleeve: Color = Color.TRANSPARENT) -> void:
 	var side := -1.0 if left else 1.0
 	var active_side := (left and gesture_side < 0) or (not left and gesture_side >= 0)
 	if gesture_side == 0:
@@ -612,8 +631,19 @@ static func _draw_character_arm(surface, pos: Vector2, scale_value: float, accen
 		hand = pos + Vector2(side * 32 + walk_stride * side * 6, -22 - walk_stride * side * 10) * scale_value
 	if pose not in ["snitch", "covered", "lookaway", "watching"]:
 		hand = resting_hand.lerp(hand, gesture_amount)
-	surface.draw_line(shoulder, hand, Color("#05060a"), maxf(2.0, 6.0 * scale_value))
-	surface.draw_line(shoulder, hand, Color(accent.r, accent.g, accent.b, 0.42), maxf(1.0, 2.0 * scale_value))
+	if sleeve.a > 0.0:
+		var elbow := shoulder.lerp(hand, 0.52) + Vector2(side * 5, 5) * scale_value
+		var cuff := elbow.lerp(hand, 0.76)
+		for i in range(2):
+			var width := (12.0 if i == 0 else 8.0) * scale_value
+			var fabric := Color("#080917") if i == 0 else sleeve.lightened(0.09)
+			surface.draw_line(shoulder, elbow, fabric, width)
+			surface.draw_circle(elbow, width * 0.5, fabric)
+			surface.draw_line(elbow, cuff, fabric, width)
+		surface.draw_line(cuff, hand, Color("#f5e3bb"), scale_value * 7.0)
+	else:
+		surface.draw_line(shoulder, hand, Color("#05060a"), maxf(2.0, 6.0 * scale_value))
+		surface.draw_line(shoulder, hand, Color(accent.r, accent.g, accent.b, 0.42), maxf(1.0, 2.0 * scale_value))
 	surface.draw_rect(Rect2(hand + Vector2(-3, -2) * scale_value, Vector2(6, 6) * scale_value), hand_color)
 
 
