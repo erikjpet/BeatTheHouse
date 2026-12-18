@@ -449,19 +449,11 @@ func set_developer_slot_edit_shared_in_scenario(enabled: bool) -> void:
 
 
 func clear_developer_placement_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
-	_placement.clear_preview()
-	if refresh_panel:
-		_panel.refresh()
-	if redraw:
-		queue_redraw()
+	_placement.clear_preview(refresh_panel, redraw)
 
 
 func clear_developer_slot_placement_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
-	_placement.clear_slot_preview()
-	if refresh_panel:
-		_panel.refresh()
-	if redraw:
-		queue_redraw()
+	_placement.clear_slot_preview(refresh_panel, redraw)
 
 
 func acknowledge_developer_placement_authority_refresh() -> void:

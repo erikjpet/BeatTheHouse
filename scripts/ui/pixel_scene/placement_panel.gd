@@ -55,6 +55,7 @@ func _init(target: PixelSceneCanvas, slot_model_ref: PlacementSlots, editor_ref:
 	canvas = target
 	slot_model = slot_model_ref
 	editor = editor_ref
+	editor.placement_changed.connect(refresh)
 
 
 func show_slot_controls(enabled: bool) -> void:
