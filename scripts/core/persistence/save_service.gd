@@ -346,7 +346,7 @@ static func _payload_dictionary_loadable(payload: Dictionary) -> bool:
 			return false
 		# Reject damaged compressed saves during discovery.
 		return RunSaveCodecScript.storage_contents_valid(run_data as Dictionary)
-	return payload.has("seed_text") and payload.has("rng_state") and payload.has("current_environment")
+	return payload.has_all(["seed_text", "rng_state", "current_environment", "challenge_config", "bankroll"])
 
 
 func load_run(slot_id: String = "autosave") -> Variant:
