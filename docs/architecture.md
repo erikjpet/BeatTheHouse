@@ -32,8 +32,9 @@ flowchart TD
    handles confirmation before a player risks their remaining bankroll. It
    checks the pending Slot autoplay bet against the current bankroll and
    stake. [Choice popups](../scripts/ui/foundation/dialogue/popup_choices.gd)
-   display the quoted amount and handle focus and button presses. The gate
-   reads the pending wager from the scene when the player confirms.
+   display the quoted amount and handle focus and button presses.
+   The gate keeps a single `PendingWager`. Confirmation consumes it before
+   dispatch, so a second press cannot charge the player twice.
 2. [Game definitions](../data/games/games.json) name their scripts.
    [GameModuleRegistry](../scripts/core/game_module_registry.gd) creates the
    module. Some games use a smaller room representation until the player sits down.
@@ -42,9 +43,15 @@ flowchart TD
    environment, random stream and surface state. For a Blackjack delivery, also
    follow [SealedActionHost](../scripts/ui/sealed_action_host.gd) and the
    [action ledger](../scripts/core/blackjack_action_authority.gd).
-4. [RunState](../scripts/core/run_state.gd) holds the bankroll, table state
-   within environments, progression and random state. Animations can finish
-   after settlement. Reopening the table must never apply a payout twice.
+4. [RunState](../scripts/core/run_state.gd) holds the bankroll, table state,
+   progression and random state. For a foreground action or a confirmed
+   background wager, `Settlement` in TableCommands keeps the rollback data
+   until the turn commits. A failed turn restores the prior state. A sealed
+   action that already committed skips the second application.
+5. [SurfaceRefresh](../scripts/ui/foundation/tables/surface_refresh.gd) routes
+   the result to dialogue, sound and the [HUD](../scripts/ui/foundation/presentation/status_hud.gd).
+   The HUD can hold the displayed balance until the reveal finishes.
+   Reopening the table must never apply a payout twice.
    [Money round-trip tests](../tests/test_money_roundtrip.gd) exercise this boundary.
 
 ## Take a trip and continue the run
@@ -57,6 +64,12 @@ The completion callback uses that trip's departure state, even if the player
 has moved on to another screen. [Room entry](../scripts/core/run/rooms/room_entry.gd)
 installs the destination. [The travel transition](../scripts/ui/foundation/travel/travel_transition.gd)
 handles what the player sees during the trip.
+
+[UI recovery](../scripts/ui/foundation/session/ui_recovery.gd) takes a
+checkpoint before a transition that can fail. The wager, choice popup, HUD,
+pending refresh and autosave queue each supply their own state. A refused trip
+restores the previous room and keeps a paid spin settled. These checkpoints
+live only for the transition.
 
 For a save during play, start at [autosaves](../scripts/ui/foundation/session/autosaves.gd).
 For Continue, start at [session loading](../scripts/ui/foundation/session/load_session.gd).
@@ -93,6 +106,10 @@ covers the end of a run.
 - Move one responsibility per commit. Keep the rule and its private helpers
   together. Preserve the scene or run entry point if saves, signals, callers or
   subclasses depend on it.
+- Connect signals to the controller that handles them in the
+  [screen builder](../scripts/ui/foundation_screen_builder.gd). Put shared
+  visibility, pause and cancel rules in [input policy](../scripts/ui/foundation/presentation/input_policy.gd).
+  Keep view models independent of their callers when a local operation suffices.
 - For room changes, keep motion alive with the pointer still and the placement
   panel open. [The animation check](../scripts/tests/animation_liveness_without_pointer_check.gd)
   exercises both rooms and games.
