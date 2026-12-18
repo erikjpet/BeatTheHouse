@@ -92,8 +92,23 @@ static func _cheat_control(action: String) -> bool:
 
 static func _objective(view: Dictionary, decision: Dictionary, goal: String, stops: Dictionary, previous_brain: Dictionary, memory: Dictionary, load_piece: Callable) -> Dictionary:
 	var game: Dictionary = view.get("game", {})
-	var modal := bool(view.get("event_popup", {}).get("visible", false)) or bool(view.get("talk", {}).get("visible", false))
+	var popup: Dictionary = view.get("event_popup", {})
+	var talk: Dictionary = view.get("talk", {})
+	var modal := bool(popup.get("visible", false)) or bool(talk.get("visible", false))
 	var command := Decision.command_of(decision)
+	var crew_prompt := str(view.get("crew_live_prompt", ""))
+	if goal == Picker.CREW and not crew_prompt.is_empty() and not bool(popup.get("visible", false)) \
+			and (not modal or talk.get("event_id") == "heist_live_table"):
+		var step := crew_prompt.left(1).to_upper() + crew_prompt.substr(1)
+		return _remember_objective(memory, Decision.make("", "crew_live_prompt", "", {"label": step}, "crew.live"), goal)
+	if goal == Picker.ROURKE and bool(view.get("run", {}).get("showdown_active", false)):
+		var showdown := _rourke_step(view, decision)
+		if not showdown.is_empty():
+			return _remember_objective(memory, showdown, goal)
+	if goal == Picker.GOLD and not _in_hand(game) and not bool(popup.get("visible", false)):
+		var claim := _gold_claim_step(view)
+		if not claim.is_empty():
+			return _remember_objective(memory, claim, goal)
 	if not modal:
 		if _in_hand(game):
 			var last: Dictionary = memory.get("last_objective", {})
@@ -130,7 +145,7 @@ static func _objective(view: Dictionary, decision: Dictionary, goal: String, sto
 				stop = Crew.choose_destination(view, previous_brain) if goal == Picker.CREW \
 					else Opening.choose_for_run(view, previous_brain.get("opening", {}))
 			if not stop.is_empty():
-				decision = Decision.make("", "travel_to", str(stop.get("id", "")), {"place": Context.place_name(stop)})
+				decision = Decision.make("", "travel_to", str(stop.get("id", "")), {"place": Context.place_name(stop)}, str(decision.get("milestone", "")))
 				travel_intent = true
 		if travel_intent and heat >= 30 and decision.get("target") in ["grand_casino", "travel:grand_casino"]:
 			for item: Dictionary in view.get("inventory", {}).get("carried", view.get("inventory", {}).get("items", [])):
@@ -140,6 +155,46 @@ static func _objective(view: Dictionary, decision: Dictionary, goal: String, sto
 	if command.is_empty() and Decision.is_housekeeping(decision):
 		decision = Decision.make("", "steady")
 	return _remember_objective(memory, _annotate(view, decision, goal), goal)
+
+
+static func _gold_claim_step(view: Dictionary) -> Dictionary:
+	var card: Dictionary = view.get("card_progress", {})
+	if not bool(card.get("players_card_ready_to_claim", false)):
+		return {}
+	var milestone := "gold." + str(card.get("players_card_next_tier", ""))
+	var talk: Dictionary = view.get("talk", {})
+	if bool(talk.get("visible", false)) and talk.get("event_id") not in [
+		"dialogue:linda_cage_services", "dialogue:linda_gold_review",
+	]:
+		return {}
+	var at_cage: bool = view.get("environment", {}).get("archetype_id") == "grand_casino_cage"
+	if int(card.get("grand_casino_atm_debt", 0)) > 0 and at_cage and not bool(talk.get("visible", false)):
+		return Decision.make("", "pay_cage_marker", "casino_fixture:cage_atm", {}, milestone)
+	if not bool(card.get("players_card_can_claim", false)):
+		return {}
+	if not at_cage:
+		return Decision.make("", "travel_to", "travel:grand_casino_cage", {"place": "Grand Casino Cage"}, milestone)
+	for choice: Dictionary in view.get("clickable", {}).get("talk_choices", []):
+		var id := str(choice.get("id", ""))
+		if id in ["open_card", "cage_claim_card", "accept_gold_card"] and bool(choice.get("enabled", false)):
+			var step := Context.from_command(view, "click_choice " + id)
+			step["milestone"] = milestone
+			return step
+	return Decision.make("", "claim_card", "casino_fixture:cage_counter", {}, milestone)
+
+
+static func _rourke_step(view: Dictionary, decision: Dictionary) -> Dictionary:
+	var step := str(view.get("run", {}).get("showdown_step", ""))
+	if step == "duel":
+		return Decision.make("", "win_duel", "", {}, "rourke.duel")
+	var intent := str({"walk": "rourke_walk", "pat_down": "rourke_search",
+		"interrogation": "rourke_interrogation"}.get(step, ""))
+	if intent.is_empty():
+		return {}
+	if view.get("event_popup", {}).get("event_id") == "the_house_calls" \
+			and Decision.intent_of(decision) == "choose":
+		return decision.merged({"milestone": "rourke.answer"}, true)
+	return Decision.make("", intent, "", {}, "rourke.answer")
 
 
 static func _best_sale(view: Dictionary) -> Dictionary:

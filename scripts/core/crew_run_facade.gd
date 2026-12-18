@@ -713,6 +713,13 @@ func crew_heist_table_choices() -> Array:
 	return choices
 
 
+func crew_heist_live_prompt() -> String:
+	var state: Dictionary = crew_heist_state
+	if not _crew_heist_at_designated_table(state):
+		return ""
+	return str(_crew_heist_count_next_step(state).get("label", "")).trim_prefix("Next: ")
+
+
 func crew_heist_live_table_choices() -> Array:
 	var state = _run.CrewHeistModelScript.normalize_state(crew_heist_state)
 	var phase := str(state.get("status", ""))
