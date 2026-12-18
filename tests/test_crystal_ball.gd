@@ -182,7 +182,11 @@ func _check_duel_peek(app, run: RunState) -> void:
 	var room := run.current_environment
 	var deal := game.surface_action_command("blackjack_deal", 0, false, {}, run, room)
 	var session: Dictionary = deal.get("ui_state", {})
+	# A natural ends before the player can peek. Give both sides a live hand.
+	session["player_hands"] = [{"cards": [{"rank": 9, "suit": 0}, {"rank": 7, "suit": 1}]}]
+	session["dealer_cards"] = [{"rank": 8, "suit": 2}, {"rank": 6, "suit": 3}]
 	var state := game.surface_state(run, room, session)
+	_check(state.get("peek_available", false), "A playable duel hand must allow a peek.")
 	for clear in [false, true]:
 		var found := false
 		for sample in range(10000, 18000, 50):
