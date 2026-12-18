@@ -79,7 +79,7 @@ jobs:
           \t\t\t\tawait _click("blackjack_stand")
           \t\t\telif view.get("can_deal", false) and _account().entries == before.entries and not app.game_surface_canvas.surface_action_is_blocked("blackjack_deal"):
           \t\t\t\tawait _click("blackjack_deal")
-          \t\tvar finished := not _incomplete() and _account().entries >= before.entries+2
+          \t\tvar finished: bool = not _incomplete() and _account().entries >= before.entries+2
           \t\tvar ended := Time.get_ticks_msec()
           \t\tprint("HAND ",hand+1," ",before.entries," ",_account().entries," deal/finish ms ",dealt-t," ",ended-dealt," ",_message().left(100))
           \t\tif not finished or _incomplete() or _account().entries <= before.entries:
@@ -95,5 +95,5 @@ jobs:
           '@ | python -B -
 
           if ($LASTEXITCODE) {throw 'Probe setup failed'}
-          & $godot --headless --path . --script res://tests/drunk.gd 2>&1 | Tee-Object -FilePath $log
+          & $godot --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --path . --script res://tests/drunk.gd 2>&1 | Tee-Object -FilePath $log
           if ($LASTEXITCODE -or (Select-String -Path $log -Pattern "SCRIPT ERROR|^ERROR:|leaked") -or !(Select-String -Path $log -Pattern '^HAND 36 ')) {throw 'Inspect timeline'}
