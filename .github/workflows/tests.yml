@@ -3,6 +3,12 @@ name: Game tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Run the extended checks on main for comparison
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -10,11 +16,13 @@ permissions:
 jobs:
   game-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 12 }}
     env:
       GODOT_VERSION: "4.6"
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.baseline && 'main' || github.sha }}
       - name: Check Web reload and resource cleanup
         run: node --test tests/web_game_boot.test.mjs
       - name: Install Godot
@@ -37,7 +45,56 @@ jobs:
             exit 1
           fi
       - name: Run core game tests
+        if: github.event_name != 'workflow_dispatch'
         # Each case boots its own process, and travel includes a cold Continue.
         run: timeout --kill-after=10s 8m godot --headless --path . --script res://tests/run_all.gd
       - name: Check no-input room and game animation
+        if: github.event_name != 'workflow_dispatch'
         run: godot --headless --path . --script res://scripts/tests/animation_liveness_without_pointer_check.gd
+      - name: Run standalone checks and play the four routes
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          failed=0
+          check() {
+            local script="$1" name="${1##*/}" log="$RUNNER_TEMP/${1##*/}.log"
+            shift
+            export BTH_QA_RUN_DIR="$RUNNER_TEMP/$name"
+            export XDG_DATA_HOME="$BTH_QA_RUN_DIR/data" XDG_CONFIG_HOME="$BTH_QA_RUN_DIR/config"
+            export XDG_CACHE_HOME="$BTH_QA_RUN_DIR/cache"
+            local args=(--headless --path . --script "res://tests/$script.gd")
+            local limit=3m
+            if [[ "$script" == ending_solvers/* ]]; then
+              limit=15m
+              args+=(--fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "$@")
+            fi
+            echo "::group::$name"
+            if ! timeout --kill-after=10s "$limit" godot "${args[@]}" > "$log" 2>&1 ||
+               grep -q 'SCRIPT ERROR:' "$log"; then
+              grep -m 10 -A 3 'ERROR:' "$log" || true
+              tail -n 10 "$log"
+              echo "::error::$name failed"
+              failed=1
+            elif [[ "$script" == ending_solvers/* ]]; then
+              if ! sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '
+                {seed,reason,actions,ending,victory},
+                (.actions > 0 and (.reason == "terminal" or .reason == "Bronze claimed"))'; then
+                tail -n 5 "$log"
+                echo "::error::$name stopped before reaching an ending"
+                failed=1
+              fi
+            else
+              tail -n 5 "$log"
+            fi
+            echo "::endgroup::"
+          }
+          for test in collectible_economy_check craps_practice_table_check scratch_ticket_balance_check \
+              scratch_ticket_depth_check scratch_vendor_check scratch_vendor_price_screen_check \
+              test_scratch_mat_audio ticket_market_monitors_check; do
+            check "$test"
+          done
+          check ending_solvers/first_night_solver --seed=FIRST-NIGHT-ACE-17
+          check ending_solvers/gold_card_solver/gold_card_solver --seed=MOON-TALLY-169 --route=target_stakes --policy=risk_aware
+          check ending_solvers/crew_heist_solver/crew_heist_solver --seed=RW06-HEIST-AUDIT-0013 --route=the_count
+          check ending_solvers/rourke_solver/rourke_solver --seed=RW06-CLEAN-ROUTE-01 --route=profit_trigger
+          exit "$failed"
