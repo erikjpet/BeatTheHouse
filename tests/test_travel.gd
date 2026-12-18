@@ -152,6 +152,7 @@ func _check_resident_movement(app) -> String:
 
 func _check_practice_exit(app) -> String:
 	app.environment_library_button.pressed.emit()
+	app.main_menu_background._object_card.action_button.pressed.emit()
 	await process_frame
 	var bus = app.environment_test_menu
 	if app.start_screen.is_visible_in_tree() or bus.timetable.is_visible_in_tree() or bus.booth.is_visible_in_tree():

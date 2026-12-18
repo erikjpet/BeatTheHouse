@@ -21,6 +21,7 @@ func _run() -> void:
 		app.user_settings.reduce_motion = true
 		AudioServer.set_bus_mute(AudioServer.get_bus_index("SFX"), true)
 	app.game_library_button.pressed.emit()
+	app.main_menu_background._object_card.action_button.pressed.emit()
 	await _frames(6)
 	var launch: Button = app.game_test_menu.find_child("Launch_craps", true, false)
 	if not _expect(launch != null and not launch.disabled, "Practice launch is available"):
