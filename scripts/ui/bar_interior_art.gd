@@ -477,7 +477,7 @@ func opponent_at(point: Vector2) -> bool:
 	return not _extra_regular().is_empty() and Rect2(Regular.ROOM_FOOT - Vector2(24,74), Vector2(48,55)).has_point(point)
 
 
-func pool_hint(point: Vector2, focused: bool) -> String:
+func pool_hint(point: Vector2, focused: bool, focused_table_hint := "Pool table · Click to take a shot") -> String:
 	var regular := PoolNight.opponent(pool_night)
 	if opponent_at(point):
 		return "%s · Cash game available" % regular if pool_night.get("phase") == "offer" else "%s · Pool table" % regular
@@ -485,7 +485,7 @@ func pool_hint(point: Vector2, focused: bool) -> String:
 		for ball in ball_art.order:
 			if not pool.pocketed[ball] and pool_to_art(pool.balls[ball]).distance_squared_to(point) < 36:
 				return Pool.ball_name(ball)
-		return "Pool table · Click to take a shot"
+		return focused_table_hint
 	return "Pool table"
 
 

@@ -196,7 +196,7 @@ func _process(delta: float) -> void:
 		pointer = (pointer - stage.position) / stage.scale
 		if _focused_fixture == "pool":
 			var pool_button: FixtureButton = _actions["pool"]
-			pool_button.tooltip_text = room.pool_hint(pointer - ROOM_OFFSET - BarArt.ART_ORIGIN, true) if pool_button.is_hovered() else ""
+			pool_button.tooltip_text = room.pool_hint(pointer - ROOM_OFFSET - BarArt.ART_ORIGIN, true, "") if pool_button.is_hovered() else ""
 	else:
 		_pool_pointer = BarArt.NO_POINTER
 	if _reduce_motion:
