@@ -25,8 +25,9 @@ flowchart TD
 ## Follow a wager
 
 1. [The main scene](../scenes/main.tscn) creates [FoundationMain](../scripts/ui/foundation_main.gd).
-   For a table action, start at the `surface_action` signal in
-   [GameSurfaceCanvas](../scripts/ui/game_surface_canvas.gd).
+   [GameSurfaceCanvas](../scripts/ui/game_surface_canvas.gd) emits
+   `surface_action` for a button and `surface_pointer_action` for gestures
+   such as a Blackjack peek or a roulette nudge.
    [Table commands](../scripts/ui/foundation/tables/table_commands.gd) route
    the intent. The [wager gate](../scripts/ui/foundation/tables/wager_gate.gd)
    handles confirmation before a player risks their remaining bankroll. It
@@ -54,6 +55,12 @@ flowchart TD
    Reopening the table must never apply a payout twice.
    [Money round-trip tests](../tests/test_money_roundtrip.gd) exercise this boundary.
 
+If a player opens [Practice](../scripts/ui/foundation/menus/practice.gd)
+immediately after Deal, the original table can miss its scheduled HUD update.
+On return, [UI recovery](../scripts/ui/foundation/session/ui_recovery.gd)
+restores the game, machine key and clock first. SurfaceRefresh schedules a new
+update for that table. The old callback expires and the original debit stands.
+
 ## Take a trip and continue the run
 
 Start with [the city menu](../scripts/ui/foundation/travel/city_travel.gd)
@@ -64,6 +71,10 @@ The completion callback uses that trip's departure state, even if the player
 has moved on to another screen. [Room entry](../scripts/core/run/rooms/room_entry.gd)
 installs the destination. [The travel transition](../scripts/ui/foundation/travel/travel_transition.gd)
 handles what the player sees during the trip.
+
+For a ride offered during dialogue, [the offer model](../scripts/core/character_offer_model.gd)
+checks the fare, route and active home. Both the preview and arrival use these
+rules, since the trip can cross a closing time.
 
 [UI recovery](../scripts/ui/foundation/session/ui_recovery.gd) takes a
 checkpoint before a transition that can fail. The wager, choice popup, HUD,
@@ -107,9 +118,11 @@ covers the end of a run.
   together. Preserve the scene or run entry point if saves, signals, callers or
   subclasses depend on it.
 - Connect signals to the controller that handles them in the
-  [screen builder](../scripts/ui/foundation_screen_builder.gd). Put shared
-  visibility, pause and cancel rules in [input policy](../scripts/ui/foundation/presentation/input_policy.gd).
-  Keep view models independent of their callers when a local operation suffices.
+  [screen builder](../scripts/ui/foundation_screen_builder.gd).
+  [Input policy](../scripts/ui/foundation/presentation/input_policy.gd)
+  determines what blocks a command and when simulation pauses.
+  [Scene overlays](../scripts/ui/foundation/presentation/scene_overlays.gd)
+  displays the reason, restores focus and handles Cancel.
 - For room changes, keep motion alive with the pointer still and the placement
   panel open. [The animation check](../scripts/tests/animation_liveness_without_pointer_check.gd)
   exercises both rooms and games.

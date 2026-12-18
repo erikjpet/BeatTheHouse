@@ -104,6 +104,11 @@ godot --headless --path . --script res://scripts/tests/animation_liveness_withou
 on every push and pull request. Run that check separately with Node.js using
 `node --test tests/web_game_boot.test.mjs`.
 
+For longer checks, open **Actions → Game tests → Run workflow**. Choose
+the standalone checks or a seeded player route through First Night, Gold,
+the Crew heist or Rourke. Each starts with its own save directory. Select
+the baseline option to exercise `main` with the same test scripts.
+
 The [travel test](tests/test_travel.gd)
 takes a trip, pays for a Slot spin and saves. A fresh process chooses Continue
 and checks the venue, bankroll, inventory and settled spin. To run a focused
