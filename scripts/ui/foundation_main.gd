@@ -782,7 +782,7 @@ func _process(delta: float) -> void:
 	if not _pending_player_map_travel.is_empty():
 		city_travel.advance_player_map_travel()
 		return
-	surface_refresh.advance_game_coach_refresh_after_draw()
+	coach_guidance.advance_game_coach_refresh_after_draw()
 	input_policy.sync_simulation_pause_owners()
 	if _crt_entry_wait_run != null:
 		practice.advance_crt_entry_save()
@@ -2758,7 +2758,7 @@ func _finish_run_refresh_controls() -> void:
 		status_hud.refresh_run_menu()
 	coach_guidance.refresh_at_boundary()
 	if current_screen == SCREEN_GAME and current_game != null:
-		surface_refresh.schedule_game_coach_refresh_after_draw()
+		coach_guidance.schedule_game_coach_refresh_after_draw()
 
 
 func _refresh_after_environment_selection() -> void:
@@ -2780,7 +2780,7 @@ func _refresh_after_game_selection() -> void:
 	room_catalog.render_foundation_snapshots()
 	_schedule_action_panel_refresh()
 	talk_queue.refresh_talk_dock()
-	surface_refresh.schedule_game_coach_refresh_after_draw()
+	coach_guidance.schedule_game_coach_refresh_after_draw()
 
 
 func _await_deferred_embedded_quiet_frame(max_wait_frames: int = 3) -> void:
@@ -4367,7 +4367,7 @@ func _travel_choice_view_list() -> Array:
 
 
 func _travel_choice(target_id: String, known_target_ids: Array = []) -> Dictionary:
-	return city_travel.route_choice(target_id, known_target_ids)
+	return FoundationTravelViewModelScript.travel_choice(self, target_id, known_target_ids)
 
 
 func _travel_target_ids() -> Array:
