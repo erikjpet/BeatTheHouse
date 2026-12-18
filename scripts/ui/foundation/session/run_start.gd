@@ -117,9 +117,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	app.autosaves.clear_autosave_failure_state()
 	app.environment_clock_fractional_minutes = 0.0
 	app.stored_grand_casino_runtime_last_msec = -100000
-	app.environment_runtime_state_key_cache.clear()
-	app.environment_runtime_active_keys_scratch.clear()
-	app.environment_runtime_scheduler.clear()
+	app.room_runtime.reset_for_run()
 	app.last_environment_runtime_result = {}
 	app.run_report_model = {}
 	app.run_report_model_key = ""

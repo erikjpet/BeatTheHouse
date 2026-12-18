@@ -185,7 +185,6 @@ const RunActionServiceScript := preload("res://scripts/core/run_action_service.g
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const WorldMapScript := preload("res://scripts/core/world_map.gd")
 const CharacterRosterScript := preload("res://scripts/core/character_roster.gd")
-const EnvironmentRuntimeSchedulerScript := preload("res://scripts/core/environment_runtime_scheduler.gd")
 
 const RUN_UI_SCRIPT_PATHS := {
 	"GameSurfaceCanvasScript": "res://scripts/ui/game_surface_canvas.gd",
@@ -399,9 +398,6 @@ var travel_transition_force_web_runtime_for_test := false
 var game_surface_auto_resolving := false
 var foreground_game_action_runtime_quiet_pending := false
 var _web_blackjack_presentation_work_frame := -1
-var environment_runtime_state_key_cache: Dictionary = {}
-var environment_runtime_active_keys_scratch: Dictionary = {}
-var environment_runtime_scheduler = EnvironmentRuntimeSchedulerScript.new()
 var next_game_surface_realtime_refresh_units := 0
 var last_game_surface_realtime_work_frame := -1
 var surface_feature_music_active := false

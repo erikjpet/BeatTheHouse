@@ -4,11 +4,20 @@ const WEB_STORED_GRAND_CASINO_RUNTIME_INTERVAL_MSEC := 1500
 const ENVIRONMENT_RUNTIME_STATE_KEY_CACHE_LIMIT := 64
 
 var app: FoundationMain
+var scheduler := EnvironmentRuntimeScheduler.new()
+var _state_key_cache: Dictionary = {}
+var _scratch_keys: Dictionary = {}
 var environment_runtime_quiet_frames := 0
 
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
+
+
+func reset_for_run() -> void:
+	_state_key_cache.clear()
+	_scratch_keys.clear()
+	scheduler.clear()
 
 
 func advance() -> void:
@@ -45,9 +54,9 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 	var same_environment := current_environment_id == environment_id
 	if environment_id.is_empty():
 		return false
-	if app.environment_runtime_scheduler.needs_reconcile(environment_id, now_msec, int(environment_data.get("environment_runtime_revision", 0))):
+	if scheduler.needs_reconcile(environment_id, now_msec, int(environment_data.get("environment_runtime_revision", 0))):
 		_rebuild_environment_runtime_schedule(environment_data, game_ids_value as Array, now_msec, same_environment)
-	var due: Dictionary = app.environment_runtime_scheduler.take_due(environment_id, now_msec)
+	var due: Dictionary = scheduler.take_due(environment_id, now_msec)
 	if due.is_empty():
 		return false
 	var game_id := str(due.get("game_id", ""))
@@ -62,15 +71,9 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 	var compact_action_rollback := game.host_action_rollback_snapshot("spin", app.run_state, environment_data) if same_environment else {}
 	var uses_compact_action_rollback := bool(compact_action_rollback.get("supported", false))
 	var boundary_rollback_run := app.run_state.capture_runtime_rollback() if same_environment and not uses_compact_action_rollback else {}
-	var active_keys_value: Variant = environment_data.get("active_game_state_keys", null)
-	var using_scratch_active_keys := typeof(active_keys_value) != TYPE_DICTIONARY
-	var active_keys: Dictionary
-	if using_scratch_active_keys:
-		app.environment_runtime_active_keys_scratch.clear()
-		active_keys = app.environment_runtime_active_keys_scratch
-		environment_data["active_game_state_keys"] = active_keys
-	else:
-		active_keys = active_keys_value as Dictionary
+	var original_keys: Variant = environment_data.get("active_game_state_keys")
+	var using_scratch_active_keys := typeof(original_keys) != TYPE_DICTIONARY
+	var active_keys := _active_keys_for_tick(environment_data, original_keys)
 	var had_active_key := active_keys.has(game_id)
 	var previous_active_key: Variant = active_keys.get(game_id)
 	active_keys[game_id] = state_key
@@ -87,14 +90,12 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 	var rng := app.run_state.create_rng()
 	var command := game.environment_runtime_tick(app.run_state, environment_data, rng, now_msec)
 	_reschedule_environment_runtime_fixture(environment_data, game, game_id, state_key, now_msec)
-	if command.is_empty() or not bool(command.get("handled", false)):
+	var handled := bool(command.get("handled", false))
+	if not handled or not same_environment:
 		_restore_environment_runtime_active_key(environment_data, active_keys, game_id, had_active_key, previous_active_key, using_scratch_active_keys)
 		game.set_transient_state_key_context(previous_state_key_context)
-		return true
-	if not same_environment:
-		_restore_environment_runtime_active_key(environment_data, active_keys, game_id, had_active_key, previous_active_key, using_scratch_active_keys)
-		game.set_transient_state_key_context(previous_state_key_context)
-		_commit_offscreen_environment_runtime_command(command, rng)
+		if handled:
+			_commit_offscreen_environment_runtime_command(command, rng)
 		return true
 	var audio_cue := str(command.get("audio_cue", ""))
 	if not audio_cue.is_empty():
@@ -188,15 +189,9 @@ func _patch_environment_game_runtime_presentation(game: GameModule, state_key: S
 func _rebuild_environment_runtime_schedule(environment_data: Dictionary, game_ids: Array, now_msec: int, same_environment: bool) -> void:
 	var environment_id := str(environment_data.get("id", ""))
 	var entries: Array = []
-	var active_keys_value: Variant = environment_data.get("active_game_state_keys", null)
-	var using_scratch_active_keys := typeof(active_keys_value) != TYPE_DICTIONARY
-	var active_keys: Dictionary
-	if using_scratch_active_keys:
-		app.environment_runtime_active_keys_scratch.clear()
-		active_keys = app.environment_runtime_active_keys_scratch
-		environment_data["active_game_state_keys"] = active_keys
-	else:
-		active_keys = active_keys_value as Dictionary
+	var original_keys: Variant = environment_data.get("active_game_state_keys")
+	var using_scratch_active_keys := typeof(original_keys) != TYPE_DICTIONARY
+	var active_keys := _active_keys_for_tick(environment_data, original_keys)
 	var order_index := 0
 	for game_id_value in game_ids:
 		var game_id := str(game_id_value)
@@ -225,8 +220,8 @@ func _rebuild_environment_runtime_schedule(environment_data: Dictionary, game_id
 		game.set_transient_state_key_context(previous_state_key_context)
 	if using_scratch_active_keys:
 		environment_data.erase("active_game_state_keys")
-		app.environment_runtime_active_keys_scratch.clear()
-	app.environment_runtime_scheduler.replace(environment_id, entries, now_msec, int(environment_data.get("environment_runtime_revision", 0)))
+		_scratch_keys.clear()
+	scheduler.replace(environment_id, entries, now_msec, int(environment_data.get("environment_runtime_revision", 0)))
 
 
 func _reschedule_environment_runtime_fixture(environment_data: Dictionary, game: GameModule, game_id: String, state_key: String, now_msec: int) -> void:
@@ -234,7 +229,7 @@ func _reschedule_environment_runtime_fixture(environment_data: Dictionary, game:
 	if environment_id.is_empty() or game == null:
 		return
 	var due_msec := game.environment_runtime_next_due_msec(app.run_state, environment_data, now_msec)
-	app.environment_runtime_scheduler.upsert(environment_id, {
+	scheduler.upsert(environment_id, {
 		"game_id": game_id,
 		"state_key": state_key,
 		"due_msec": due_msec,
@@ -246,7 +241,7 @@ func invalidate_schedule(environment_data: Dictionary = {}) -> void:
 	var source := environment_data if not environment_data.is_empty() else (app.run_state.current_environment if app.run_state != null else {})
 	var environment_id := str(source.get("id", ""))
 	if not environment_id.is_empty():
-		app.environment_runtime_scheduler.invalidate(environment_id)
+		scheduler.invalidate(environment_id)
 
 
 func _environment_runtime_result_receipt(result: Dictionary) -> Dictionary:
@@ -334,7 +329,7 @@ func _main_floor_slot_game_id() -> String:
 
 func _environment_runtime_state_keys(environment_data: Dictionary, game_id: String) -> Array:
 	var environment_id := str(environment_data.get("id", ""))
-	var environment_cache_value: Variant = app.environment_runtime_state_key_cache.get(environment_id)
+	var environment_cache_value: Variant = _state_key_cache.get(environment_id)
 	if typeof(environment_cache_value) == TYPE_DICTIONARY:
 		var environment_cache: Dictionary = environment_cache_value
 		var cached_value: Variant = environment_cache.get(game_id)
@@ -354,12 +349,20 @@ func _environment_runtime_state_keys(environment_data: Dictionary, game_id: Stri
 		var key := str(key_value)
 		if key.begins_with("%s:" % game_id) and not result.has(key):
 			result.append(key)
-	if app.environment_runtime_state_key_cache.size() >= ENVIRONMENT_RUNTIME_STATE_KEY_CACHE_LIMIT and not app.environment_runtime_state_key_cache.has(environment_id):
-		app.environment_runtime_state_key_cache.clear()
-	if not app.environment_runtime_state_key_cache.has(environment_id):
-		app.environment_runtime_state_key_cache[environment_id] = {}
-	(app.environment_runtime_state_key_cache[environment_id] as Dictionary)[game_id] = result
+	if _state_key_cache.size() >= ENVIRONMENT_RUNTIME_STATE_KEY_CACHE_LIMIT and not _state_key_cache.has(environment_id):
+		_state_key_cache.clear()
+	if not _state_key_cache.has(environment_id):
+		_state_key_cache[environment_id] = {}
+	(_state_key_cache[environment_id] as Dictionary)[game_id] = result
 	return result
+
+
+func _active_keys_for_tick(environment_data: Dictionary, original: Variant) -> Dictionary:
+	if original is Dictionary:
+		return original
+	_scratch_keys.clear()
+	environment_data["active_game_state_keys"] = _scratch_keys
+	return _scratch_keys
 
 
 func _restore_environment_runtime_active_key(environment_data: Dictionary, active_keys: Dictionary, game_id: String, had_active_key: bool, previous_active_key: Variant, using_scratch_active_keys: bool) -> void:
@@ -369,7 +372,7 @@ func _restore_environment_runtime_active_key(environment_data: Dictionary, activ
 		active_keys.erase(game_id)
 	if using_scratch_active_keys:
 		environment_data.erase("active_game_state_keys")
-		app.environment_runtime_active_keys_scratch.clear()
+		_scratch_keys.clear()
 
 
 func set_environment_active_game_state_key(environment_data: Dictionary, game_id: String, state_key: String) -> void:

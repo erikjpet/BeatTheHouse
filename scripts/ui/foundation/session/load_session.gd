@@ -71,9 +71,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 	app.autosaves.discard_queued_save()
 	app.environment_clock_fractional_minutes = 0.0
 	app.run_item_icon_texture_cache.clear()
-	app.environment_runtime_state_key_cache.clear()
-	app.environment_runtime_active_keys_scratch.clear()
-	app.environment_runtime_scheduler.clear()
+	app.room_runtime.reset_for_run()
 	if not loaded.narrative_flags.has("scratch_run_token"):
 		loaded.narrative_flags["scratch_run_token"] = "legacy-%s" % str(loaded.seed_text + "/" + app.autosave_slot_id).sha256_text()
 	if app.meta_collection_service != null:

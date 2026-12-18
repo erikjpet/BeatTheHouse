@@ -187,12 +187,12 @@ func open_crt_practice() -> void:
 		"resume_attention": resume_attention,
 		"environment_key_input": app.environment_canvas.is_processing_unhandled_key_input() if app.environment_canvas != null else true,
 		"generator": app.generator,
-		"runtime_scheduler": app.environment_runtime_scheduler,
+		"runtime_scheduler": app.room_runtime.scheduler,
 		"simulation_msec": app._environment_simulation_time_msec(),
 		"clock_fraction": app.environment_clock_fractional_minutes,
 		"focus": app.get_viewport().gui_get_focus_owner() if app.is_inside_tree() else null,
 	}
-	app.environment_runtime_scheduler = FoundationMain.EnvironmentRuntimeSchedulerScript.new()
+	app.room_runtime.scheduler = EnvironmentRuntimeScheduler.new()
 	if app.environment_canvas != null:
 		app.environment_canvas.set_process_unhandled_key_input(false)
 	app.close_content_group_config()
@@ -261,7 +261,7 @@ func close_game_test_menu() -> void:
 	app.game_test_menu.visible = false
 	app.crt_practice_origin = {}
 	app.generator = origin.get("generator") as RunGenerator
-	app.environment_runtime_scheduler = origin.get("runtime_scheduler")
+	app.room_runtime.scheduler = origin.get("runtime_scheduler")
 	app.ui_recovery.restore(origin.get("lifecycle", {}))
 	app.game_audio.restore_crt_origin_music_state(FoundationMain.JsonCoerceScript._copy_dict(origin.get("music", {})))
 	app.environment_clock_fractional_minutes = float(origin.get("clock_fraction", 0.0))
@@ -332,7 +332,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 		app.structured_hud.reset_wallet_delta()
 	app.dev_game_test_mode = true
 	var environment := app._game_test_environment(game_id, game, variant_id)
-	app.environment_runtime_scheduler.clear()
+	app.room_runtime.scheduler.clear()
 	app._prepare_game_test_prerequisites(game_id, environment)
 	var installed := app.ui_recovery.install_lifecycle_environment(environment)
 	if not bool(installed.get("ok", false)):
