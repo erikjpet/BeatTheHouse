@@ -29,11 +29,21 @@ static func project(phase: float, attention: int, danger: int, window_percent: i
 	var remaining := start + duration - now
 	if start > 0 and duration > 0 and now >= start and remaining > -200:
 		var right := str(session.get("dealer_distraction_id", "")) in ["pit_glance", "drink_pass"]
-		var turn := smoothstep(0, 180, now - start) * smoothstep(0, 380, remaining)
+		var from_beam: Dictionary = session.get("dealer_turn_from", {})
+		var approach := smoothstep(0, 190, now - start)
+		var turn := smoothstep(0, 380, remaining)
 		var resume := smoothstep(0, 200, -remaining)
 		var glance_aim := lerpf(1.03, 1.61, turn) if right else lerpf(-0.64, -1.22, turn)
 		aim = lerpf(glance_aim + scan * 0.06 * turn, aim, resume)
 		depth = lerpf(156.0 - 30.0 * turn, depth, resume)
+		spread = lerpf(0.36, spread, resume)
+		# A second distraction may interrupt a turn already in progress.
+		if approach < 1.0 and not from_beam.is_empty():
+			return {
+				"left": lerpf(from_beam.left, aim - spread, approach),
+				"right": lerpf(from_beam.right, aim + spread, approach),
+				"depth": lerpf(from_beam.depth, depth, approach),
+			}
 	return {"left": aim - spread, "right": aim + spread, "depth": depth}
 
 

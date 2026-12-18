@@ -759,6 +759,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"base_attention": int(table.get("dealer_catch_base", 10)) + 12,
 		"dealer_lookaway_started_msec": attention_started_msec,
 		"dealer_lookaway_duration_msec": attention_duration_msec,
+		"dealer_turn_from": session.get("dealer_turn_from", {}),
+		"patron_cover": session.get("patron_cover", {}),
 		"dealer_distraction_id": str(session.get("dealer_distraction_id", "")),
 		"dealer_distraction_noise": int(session.get("dealer_distraction_noise", 0)),
 		"dealer_distraction_cover": int(session.get("dealer_distraction_cover", 0)),
@@ -778,9 +780,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	if timer_active and bool(round_timer.get("active", false)) and table_notice == "Choose your bet, then press Deal. Side bets are optional.":
 		var timer_seconds := int(round_timer.get("remaining_seconds", 0))
 		if timer_seconds > 0:
-			table_notice = "Place chips or watch; next hand in %ds." % timer_seconds
+			table_notice = "Choose your bet and press Deal. The next hand starts in %ds." % timer_seconds
 		else:
-			table_notice = "Place chips or watch the next hand."
+			table_notice = "Choose your bet and press Deal, or watch the next hand."
 	var chip_denominations: Array = _chip_denominations(table)
 	if table_notice.is_empty():
 		table_notice = _table_notice_for_session(session)
@@ -2127,6 +2129,8 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 			"base_attention": int(table.get("dealer_catch_base", 10)) + 12,
 			"dealer_lookaway_started_msec": attention_started_msec,
 			"dealer_lookaway_duration_msec": attention_duration_msec,
+			"dealer_turn_from": session.get("dealer_turn_from", {}),
+			"patron_cover": session.get("patron_cover", {}),
 			"dealer_distraction_id": str(session.get("dealer_distraction_id", "")),
 			"dealer_distraction_noise": int(session.get("dealer_distraction_noise", 0)),
 			"dealer_distraction_cover": int(session.get("dealer_distraction_cover", 0)),
@@ -3644,7 +3648,7 @@ func _draw_hand_state_badge(surface, pos: Vector2, hand: Dictionary, active: boo
 func _draw_blackjack_table_notice(surface, surface_state: Dictionary) -> void:
 	var notice := str(surface_state.get("table_notice", ""))
 	if _settlement_reveal_waiting(surface, surface_state):
-		notice = "Cards still moving; settlement follows."
+		notice = "The dealer is finishing the hand."
 	elif not str(surface_state.get("deal_animation_id", "")).is_empty() \
 			and not _deal_animation_event_array(surface_state.get("deal_animation_events", [])).is_empty() \
 			and surface.surface_animation_active(DEAL_ANIMATION_CHANNEL):
@@ -4279,7 +4283,20 @@ func _dealer_focus_for_surface_state(surface, surface_state: Dictionary) -> Dict
 	var strategy_pressure := clampi(int(surface_state.get("strategy_watch_pressure", 0)) + int(runtime.get("strategy_attention_boost", 0)), 0, STRATEGY_DEVIATION_MAX_WATCH)
 	var focus_snapshot: Dictionary = surface_state.get("dealer_focus", {}) if typeof(surface_state.get("dealer_focus", {})) == TYPE_DICTIONARY else {}
 	var peek_window_percent := clampi(int(focus_snapshot.get("peek_window_percent", 100)), 10, 100)
-	return _sample_dealer_focus(profile, runtime, now, base_attention, heat, count_pressure, strategy_pressure, peek_window_percent, int(surface_state.get("snitch_pressure", 0)))
+	var pressure := int(surface_state.get("snitch_pressure", 0))
+	# The rail can sit untouched after a distraction. Expired cover must
+	# stop narrowing the visible beam on the same clock as the release.
+	var cover: Dictionary = runtime.get("patron_cover", {})
+	var start := int(runtime.get("dealer_lookaway_started_msec", 0))
+	if start > 0 or not cover.is_empty():
+		var active := start > 0 and now >= start and now <= start + int(runtime.get("dealer_lookaway_duration_msec", 0))
+		var distraction := int(runtime.get("dealer_distraction_cover", 0)) if active else 0
+		pressure = 0
+		for patron in surface_state.get("patrons", []):
+			var entry: Dictionary = cover.get(str(patron.get("id", "")), {})
+			if patron.get("watching", true) and not _cover_active_at(entry, now):
+				pressure += _uncovered_patron_risk(patron, distraction)
+	return _sample_dealer_focus(profile, runtime, now, base_attention, heat, count_pressure, strategy_pressure, peek_window_percent, pressure)
 
 
 func _ambient_table_event_for_surface(surface, surface_state: Dictionary) -> Dictionary:
@@ -7382,6 +7399,7 @@ func _start_distraction_command(index: int, ui_state: Dictionary, table: Diction
 	var distraction: Dictionary = distractions[index]
 	var now := _session_time_msec(ui_state)
 	var distraction_id := str(distraction.get("id", "distraction"))
+	ui_state["dealer_turn_from"] = _dealer_focus_state(table, ui_state, run_state).spotlight
 	ui_state["dealer_lookaway_started_msec"] = now
 	var duration_msec := int(distraction.get("duration_msec", 2800))
 	if run_state != null and run_state.is_tutorial_run():
@@ -8426,11 +8444,18 @@ func _active_distraction_cover(session: Dictionary) -> int:
 func _patron_cover_active(session: Dictionary, patron_id: String) -> bool:
 	var cover: Dictionary = _copy_dict(session.get("patron_cover", {}))
 	var entry: Dictionary = _copy_dict(cover.get(patron_id, {}))
-	if entry.is_empty():
-		return false
+	return _cover_active_at(entry, _session_time_msec(session))
+
+
+func _cover_active_at(entry: Dictionary, now: int) -> bool:
 	var started := int(entry.get("started_msec", 0))
 	var duration := int(entry.get("duration_msec", 0))
-	return started > 0 and duration > 0 and _session_time_msec(session) <= started + duration
+	return started > 0 and duration > 0 and now <= started + duration
+
+
+func _uncovered_patron_risk(patron: Dictionary, distraction: int) -> int:
+	var rapport_adjust := int((50 - clampi(int(patron.get("rapport", 50)), 0, 100)) / 5)
+	return maxi(0, int(patron.get("snitch_risk", 0)) + rapport_adjust - distraction)
 
 
 func _patron_cover_amount(session: Dictionary, patron_id: String) -> int:
@@ -8452,8 +8477,7 @@ func _patrons_for_surface(table: Dictionary, session: Dictionary) -> Array:
 		var patron: Dictionary = patron_value
 		var patron_id := str(patron.get("id", ""))
 		var covered := _patron_cover_active(session, patron_id)
-		var rapport_adjust := int((50 - clampi(int(patron.get("rapport", 50)), 0, 100)) / 5)
-		var risk := maxi(0, int(patron.get("snitch_risk", 0)) + rapport_adjust - distraction_cover - _patron_cover_amount(session, patron_id))
+		var risk := _uncovered_patron_risk(patron, distraction_cover + _patron_cover_amount(session, patron_id))
 		var phase := float((now + int(patron.get("animation_offset", 0))) % 2200) / 2200.0
 		var watching := bool(patron.get("watching", true)) and risk > 0 and not covered
 		var threshold := int(patron.get("snitch_threshold", 30))
