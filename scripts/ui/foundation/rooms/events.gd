@@ -815,7 +815,7 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 
 
 func dismiss_interactable_event_popup() -> void:
-	if app.input_policy.rourke_call_notice_visible():
+	if app.popup_choices.rourke_call_notice_visible():
 		app.popup_choices.focus_first_event_choice()
 		return
 	if str(app.pending_event_choice_popup_snapshot.get("popup_type", "")) != "interactable_event":

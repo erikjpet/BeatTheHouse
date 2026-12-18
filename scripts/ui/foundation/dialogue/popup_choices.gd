@@ -4,6 +4,8 @@ const EVENT_CHOICE_TEXT_MIN_HEIGHT := 34.0
 const ROURKE_CALL_POPUP_WIDTH := 620.0
 
 var app: FoundationMain
+var focus_choice_id := ""
+var pending_snapshot: Dictionary = {}
 var _activation_serial := 0
 var event_choice_popup_pressed_button: Button
 var event_choice_popup_pressed_callback := Callable()
@@ -15,9 +17,18 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func begin(title: String, summary: String, snapshot: Dictionary, focus_choice_id: String = "") -> void:
-	app.pending_event_choice_popup_focus_choice_id = focus_choice_id
-	app.pending_event_choice_popup_snapshot = snapshot
+func capture_pending() -> Dictionary:
+	return {"focus": focus_choice_id, "snapshot": pending_snapshot.duplicate(true)}
+
+
+func restore_pending(state: Dictionary) -> void:
+	focus_choice_id = state["focus"]
+	pending_snapshot = state["snapshot"].duplicate(true)
+
+
+func begin(title: String, summary: String, snapshot: Dictionary, initial_focus: String = "") -> void:
+	focus_choice_id = initial_focus
+	pending_snapshot = snapshot
 	if app.event_choice_popup_title_label != null:
 		app.event_choice_popup_title_label.text = title
 	if app.event_choice_popup_summary_label != null:
@@ -107,8 +118,8 @@ func present_event_choice_popup() -> void:
 	if not app.event_choice_popup_overlay.visible:
 		var popup_viewport := app.get_viewport()
 		app.event_choice_popup_previous_focus_owner = popup_viewport.gui_get_focus_owner() if popup_viewport != null else null
-	var summons := bool(app.pending_event_choice_popup_snapshot.get("rourke_call", false))
-	var showdown := str(app.pending_event_choice_popup_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
+	var summons := bool(pending_snapshot.get("rourke_call", false))
+	var showdown := str(pending_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
 	app.rourke_call_scrim.visible = summons
 	app._set_control_font_size(app.event_choice_popup_title_label, 26 if showdown else VisualStyle.TYPE_HEADING)
 	app._set_control_font_size(app.event_choice_popup_summary_label, 16 if showdown else 12)
@@ -149,7 +160,7 @@ func focus_first_event_choice() -> void:
 		return
 	var preferred: Control = null
 	for control in controls:
-		if str(control.get_meta("choice_id", "")) == app.pending_event_choice_popup_focus_choice_id:
+		if str(control.get_meta("choice_id", "")) == focus_choice_id:
 			preferred = control
 			break
 	(preferred if preferred != null else controls[0]).grab_focus()
@@ -158,7 +169,7 @@ func focus_first_event_choice() -> void:
 func trap_event_choice_popup_focus(event: InputEvent) -> bool:
 	var forward := event.is_action_pressed("ui_focus_next")
 	var backward := event.is_action_pressed("ui_focus_prev")
-	if str(app.pending_event_choice_popup_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID:
+	if str(pending_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID:
 		forward = forward or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down")
 		backward = backward or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up")
 	if not forward and not backward:
@@ -173,72 +184,12 @@ func trap_event_choice_popup_focus(event: InputEvent) -> bool:
 	return true
 
 
-func route_topmost_modal_cancel() -> bool:
-	if app._crt_practice_active() and app.current_screen == FoundationMain.SCREEN_CRT:
-		app.practice.close_game_test_menu()
-		return true
-	if app._web_manual_save_pending:
-		return true
-	if app.input_policy.hud_details_is_visible():
-		app.structured_hud.close_details()
-		return true
-	if app._event_choice_popup_is_visible():
-		if app.input_policy.rourke_call_notice_visible():
-			focus_first_event_choice()
-			return true
-		if bool(app.pending_event_choice_popup_snapshot.get("dismissible", false)):
-			if str(app.pending_event_choice_popup_snapshot.get("popup_type", "")) == "interactable_event":
-				app.events.dismiss_interactable_event_popup()
-			else:
-				hide_event_choice_popup()
-		return true
-	if app.settings_overlay != null and app.settings_overlay.visible:
-		app.settings.close_settings_menu()
-		return true
-	if app.current_screen == FoundationMain.SCREEN_START and app.main_menu_background != null:
-		if app.main_menu_background.close_pool_practice() or app.main_menu_background.close_room_focus():
-			return true
-	if app.meta_items.meta_item_interaction_is_visible():
-		app.meta_items.close_meta_item_interaction()
-		return true
-	if app._run_inventory_popup_is_visible():
-		app.inventory_ui.close_run_inventory()
-		return true
-	if app.inventory_ui.run_journal_popup_is_visible():
-		app.close_run_journal()
-		return true
-	if app.input_policy.world_map_overlay_is_visible():
-		app.city_travel.close_world_map()
-		return true
-	if app._run_menu_is_visible():
-		app.close_run_menu()
-		return true
-	if app.environment_canvas != null and app.environment_canvas.close_bar_pool():
-		return true
-	if app.ticket_desk != null and app.ticket_desk.sal_machine != null and app.ticket_desk.sal_machine.visible:
-		app.ticket_desk.sal_machine.close_counter()
-		return true
-	if app.run_state != null and app.ticket_desk != null and app.ticket_desk.table_open():
-		var offer := app.run_state.pending_talk_event("vince_swap_offer")
-		if offer.is_empty(): app.ticket_desk.step_back()
-		elif app.talk_dock.visible and app.talk_dock.option.get("id","")=="vince_swap_offer": app.ticket_desk.resolve_haggle(offer,"leave")
-		else: return false
-		return true
-	if app.current_screen == FoundationMain.SCREEN_START and app.run_config_panel != null and app.run_config_panel.is_visible_in_tree():
-		if app.content_group_panel != null and app.content_group_panel.visible:
-			app.close_content_group_config()
-			app.content_group_config_button.grab_focus()
-		elif app.challenge_panel != null and app.challenge_panel.visible:
-			app.close_challenge_selection()
-			app.challenge_select_button.grab_focus()
-		else:
-			app.run_configuration.close_run_configuration()
-		return true
-	return false
+func rourke_call_notice_visible() -> bool:
+	return bool(pending_snapshot.get("rourke_call", false)) and app._event_choice_popup_is_visible()
 
 
 func on_event_choice_popup_overlay_gui_input(event: InputEvent) -> void:
-	if app.input_policy.rourke_call_notice_visible() and event.is_pressed():
+	if rourke_call_notice_visible() and event.is_pressed():
 		focus_first_event_choice()
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
@@ -286,7 +237,7 @@ func position_event_choice_popup() -> void:
 	var margin := float(VisualStyle.SPACE_5)
 	var available_width := maxf(1.0, overlay_rect.size.x - margin * 2.0)
 	var available_height := maxf(1.0, overlay_rect.size.y - margin * 2.0)
-	var showdown := str(app.pending_event_choice_popup_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
+	var showdown := str(pending_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
 	var preferred_width := minf(ROURKE_CALL_POPUP_WIDTH if showdown else FoundationMain.EVENT_CHOICE_POPUP_BASE_SIZE.x, available_width)
 	app.event_choice_popup_panel.custom_minimum_size = Vector2(preferred_width, VisualStyle.FLEXIBLE_SIZE)
 	if app.event_choice_popup_choices_list != null:
@@ -326,11 +277,11 @@ func hide_event_choice_popup(clear_snapshot: bool = true) -> void:
 	if app.event_choice_popup_panel != null:
 		app.event_choice_popup_panel.position = Vector2.ZERO
 		app.event_choice_popup_panel.size = app.event_choice_popup_panel.custom_minimum_size
-	app.pending_event_choice_popup_focus_choice_id = ""
+	focus_choice_id = ""
 	app.pending_active_item_id = ""
 	app.numbers_desk.close_surface()
 	if clear_snapshot:
-		app.pending_event_choice_popup_snapshot = {}
+		pending_snapshot = {}
 	app.wager_gate.clear_pending_wager_confirmation()
 	app.inventory_ui.request_crystal_ball_refresh()
 	app.call_deferred("_restore_event_choice_popup_focus")

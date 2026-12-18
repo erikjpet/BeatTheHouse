@@ -518,10 +518,6 @@ func close_meta_item_interaction() -> void:
 	app.meta_trade_selected_instance_ids.clear()
 
 
-func meta_item_interaction_is_visible() -> bool:
-	return app.meta_item_interaction_screen != null and app.meta_item_interaction_screen.is_open()
-
-
 func on_meta_item_action_requested(action_id: String, payload: Dictionary) -> void:
 	match action_id:
 		"pack":

@@ -869,10 +869,6 @@ func hide_run_journal_popup() -> void:
 		app.scene_overlays.layout_run_journal_panel()
 
 
-func run_journal_popup_is_visible() -> bool:
-	return app.run_journal_overlay != null and app.run_journal_overlay.visible
-
-
 func _run_journal_entry_view_list() -> Array:
 	return app.RunJournalViewModelScript.entry_view_list(app.run_state, _run_journal_callbacks())
 

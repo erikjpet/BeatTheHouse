@@ -328,8 +328,9 @@ var _presentation_reading := false
 var _presentation_reads := {}
 var _game_prewarm_context_ids: Array = []
 var current_game_state_key: String = ""
-var pending_event_choice_popup_focus_choice_id: String = ""
-var pending_event_choice_popup_snapshot: Dictionary = {}
+var pending_event_choice_popup_snapshot: Dictionary:
+	get:
+		return popup_choices.pending_snapshot
 var pending_wager_confirm_action_id: String:
 	get:
 		return wager_gate.pending.action_id if wager_gate.pending != null else ""
@@ -1083,7 +1084,7 @@ func _input(event: InputEvent) -> void:
 	if modal_focus_scope != null and bool(modal_focus_scope.call("handle_input", event)):
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("ui_cancel") and popup_choices.route_topmost_modal_cancel():
+	if event.is_action_pressed("ui_cancel") and input_policy.route_topmost_modal_cancel():
 		get_viewport().set_input_as_handled()
 		return
 	if _event_choice_popup_is_visible() and popup_choices.trap_event_choice_popup_focus(event):
@@ -1944,7 +1945,7 @@ func open_run_menu() -> void:
 		return
 	if input_policy.guard_blocking_decision_or_transition():
 		return
-	if input_policy.world_map_overlay_is_visible() or _run_inventory_popup_is_visible() or inventory_ui.run_journal_popup_is_visible():
+	if input_policy.world_map_overlay_is_visible() or _run_inventory_popup_is_visible() or input_policy.run_journal_popup_is_visible():
 		_show_message(input_policy.blocking_modal_message())
 		input_policy.refresh_modal_contract_owner()
 		return
@@ -3226,7 +3227,7 @@ func _focus_first_event_choice() -> void:
 
 
 func _route_topmost_modal_cancel() -> bool:
-	return popup_choices.route_topmost_modal_cancel()
+	return input_policy.route_topmost_modal_cancel()
 
 
 func debug_soak_snapshot() -> Dictionary:

@@ -23,12 +23,12 @@ func sync_coach_panel_for_talk_dock() -> void:
 		and not talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry)
 	app.coach_overlay.set_panel_suppressed(natural_conversation_active \
 		or app.talk_queue.tutorial_talk_suspended_by_modal() \
-		or app.inventory_ui.run_journal_popup_is_visible() \
+		or app.input_policy.run_journal_popup_is_visible() \
 		or app.input_policy.blocking_decision_popup_is_visible())
 	if app.talk_dock != null and app.talk_dock.visible and app.talk_dock.conversation_active \
 			and talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry) \
 			and not app.talk_queue.tutorial_talk_suspended_by_modal() \
-			and not app.inventory_ui.run_journal_popup_is_visible() \
+			and not app.input_policy.run_journal_popup_is_visible() \
 			and not app.input_policy.blocking_decision_popup_is_visible():
 		app.talk_dock.move_to_front()
 
@@ -497,7 +497,7 @@ func sync_coach_focus_visibility() -> void:
 	if app.coach_overlay == null:
 		return
 	var enabled := true
-	if app.travel_presentation_active or app._run_menu_is_visible() or (app.settings_overlay != null and app.settings_overlay.visible) or app._run_inventory_popup_is_visible() or app.inventory_ui.run_journal_popup_is_visible() or app._event_choice_popup_is_visible():
+	if app.travel_presentation_active or app._run_menu_is_visible() or (app.settings_overlay != null and app.settings_overlay.visible) or app._run_inventory_popup_is_visible() or app.input_policy.run_journal_popup_is_visible() or app._event_choice_popup_is_visible():
 		enabled = false
 	elif app.input_policy.world_map_overlay_is_visible():
 		var anchor_kind: String = app.coach_overlay.active_anchor_kind()

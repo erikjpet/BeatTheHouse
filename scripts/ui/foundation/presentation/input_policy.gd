@@ -18,7 +18,7 @@ func modal_contract_blocks_player_input(answered_event_id := "") -> bool:
 	var talking: bool = app.talk_dock != null and app.talk_dock.conversation_active
 	if talking and not answered_event_id.is_empty() and app.talk_dock.entry.get("event_id") == answered_event_id:
 		talking = false
-	return hud_details_is_visible() or app.travel_transition_active or app.travel_presentation_active or talking or app._event_choice_popup_is_visible() or app.meta_items.meta_item_interaction_is_visible() or app._run_inventory_popup_is_visible() or app.inventory_ui.run_journal_popup_is_visible() or world_map_overlay_is_visible() or app._run_menu_is_visible()
+	return talking or talk_dock_input_is_blocked() or world_map_overlay_is_visible()
 
 
 func hud_details_is_visible() -> bool:
@@ -35,15 +35,8 @@ func _simulation_paused_outside_rourke_resolution() -> bool:
 	# Only Pal pauses the tutorial simulation.
 	return not application_pause_owners.is_empty() \
 		or (app.environment_test_menu != null and app.environment_test_menu.visible) \
-		or app.travel_transition_active \
-		or app.travel_presentation_active \
 		or _pal_tutorial_time_freeze_active() \
-		or app._event_choice_popup_is_visible() \
-		or app.meta_items.meta_item_interaction_is_visible() \
-		or app._run_inventory_popup_is_visible() \
-		or app.inventory_ui.run_journal_popup_is_visible() \
-		or world_map_overlay_is_visible() \
-		or app._run_menu_is_visible()
+		or _overlay_blocks_room() or world_map_overlay_is_visible()
 
 
 func set_application_pause_owner(owner: String, paused: bool) -> void:
@@ -99,7 +92,81 @@ func _pal_tutorial_time_freeze_active() -> bool:
 
 
 func talk_dock_input_is_blocked() -> bool:
-	return hud_details_is_visible() or app.travel_transition_active or app.travel_presentation_active or app._event_choice_popup_is_visible() or app.meta_items.meta_item_interaction_is_visible() or app._run_inventory_popup_is_visible() or app.inventory_ui.run_journal_popup_is_visible() or app._run_menu_is_visible()
+	return hud_details_is_visible() or _overlay_blocks_room()
+
+
+func _overlay_blocks_room() -> bool:
+	return app.travel_transition_active or app.travel_presentation_active \
+		or app._event_choice_popup_is_visible() or meta_item_interaction_is_visible() \
+		or app._run_inventory_popup_is_visible() or run_journal_popup_is_visible() \
+		or app._run_menu_is_visible()
+
+
+func route_topmost_modal_cancel() -> bool:
+	if app._crt_practice_active() and app.current_screen == FoundationMain.SCREEN_CRT:
+		app.practice.close_game_test_menu()
+		return true
+	if app._web_manual_save_pending:
+		return true
+	if hud_details_is_visible():
+		app.structured_hud.close_details()
+		return true
+	if app._event_choice_popup_is_visible():
+		if app.popup_choices.rourke_call_notice_visible():
+			app.popup_choices.focus_first_event_choice()
+			return true
+		if bool(app.pending_event_choice_popup_snapshot.get("dismissible", false)):
+			if str(app.pending_event_choice_popup_snapshot.get("popup_type", "")) == "interactable_event":
+				app.events.dismiss_interactable_event_popup()
+			else:
+				app.popup_choices.hide_event_choice_popup()
+		return true
+	if app.settings_overlay != null and app.settings_overlay.visible:
+		app.settings.close_settings_menu()
+		return true
+	if app.current_screen == FoundationMain.SCREEN_START and app.main_menu_background != null:
+		if app.main_menu_background.close_pool_practice() or app.main_menu_background.close_room_focus():
+			return true
+	if meta_item_interaction_is_visible():
+		app.meta_items.close_meta_item_interaction()
+		return true
+	if app._run_inventory_popup_is_visible():
+		app.inventory_ui.close_run_inventory()
+		return true
+	if run_journal_popup_is_visible():
+		app.close_run_journal()
+		return true
+	if world_map_overlay_is_visible():
+		app.city_travel.close_world_map()
+		return true
+	if app._run_menu_is_visible():
+		app.close_run_menu()
+		return true
+	if app.environment_canvas != null and app.environment_canvas.close_bar_pool():
+		return true
+	if app.ticket_desk != null and app.ticket_desk.sal_machine != null and app.ticket_desk.sal_machine.visible:
+		app.ticket_desk.sal_machine.close_counter()
+		return true
+	if app.run_state != null and app.ticket_desk != null and app.ticket_desk.table_open():
+		var offer := app.run_state.pending_talk_event("vince_swap_offer")
+		if offer.is_empty():
+			app.ticket_desk.step_back()
+		elif app.talk_dock.visible and app.talk_dock.option.get("id", "") == "vince_swap_offer":
+			app.ticket_desk.resolve_haggle(offer, "leave")
+		else:
+			return false
+		return true
+	if app.current_screen == FoundationMain.SCREEN_START and app.run_config_panel != null and app.run_config_panel.is_visible_in_tree():
+		if app.content_group_panel != null and app.content_group_panel.visible:
+			app.close_content_group_config()
+			app.content_group_config_button.grab_focus()
+		elif app.challenge_panel != null and app.challenge_panel.visible:
+			app.close_challenge_selection()
+			app.challenge_select_button.grab_focus()
+		else:
+			app.run_configuration.close_run_configuration()
+		return true
+	return false
 
 
 func clear_input_guard_modal_state(keep_quoted_departure: bool = false) -> void:
@@ -125,11 +192,11 @@ func blocking_modal_message() -> String:
 		return "Choose a response before doing anything else."
 	if world_map_overlay_is_visible():
 		return "Close the map before doing anything else."
-	if app.meta_items.meta_item_interaction_is_visible():
+	if meta_item_interaction_is_visible():
 		return "Close the item view before doing anything else."
 	if app._run_inventory_popup_is_visible():
 		return "Close inventory before doing anything else."
-	if app.inventory_ui.run_journal_popup_is_visible():
+	if run_journal_popup_is_visible():
 		return "Close the journal before doing anything else."
 	if app._run_menu_is_visible():
 		return "Close the menu before doing anything else."
@@ -139,10 +206,6 @@ func blocking_modal_message() -> String:
 func rourke_call_pending() -> bool:
 	return app.run_state != null and bool(app.run_state.narrative_flags.get("the_house_calls_pending", false)) \
 		and not bool(app.run_state.narrative_flags.get("grand_casino_showdown_active", false))
-
-
-func rourke_call_notice_visible() -> bool:
-	return bool(app.pending_event_choice_popup_snapshot.get("rourke_call", false)) and app._event_choice_popup_is_visible()
 
 
 func maybe_present_rourke_call() -> bool:
@@ -164,7 +227,7 @@ func maybe_present_rourke_call() -> bool:
 
 
 func rourke_call_captures_room_input() -> bool:
-	if rourke_call_notice_visible():
+	if app.popup_choices.rourke_call_notice_visible():
 		app.popup_choices.focus_first_event_choice()
 		return true
 	return maybe_present_rourke_call()
@@ -245,9 +308,9 @@ func refresh_modal_contract_owner() -> void:
 		app.city_travel.refresh_world_map_overlay()
 	if app._run_inventory_popup_is_visible():
 		app.inventory_ui.render_run_inventory_popup_contents()
-	if app.meta_items.meta_item_interaction_is_visible():
+	if meta_item_interaction_is_visible():
 		app.meta_items.refresh_meta_item_interaction()
-	if app.inventory_ui.run_journal_popup_is_visible():
+	if run_journal_popup_is_visible():
 		app.inventory_ui.render_run_journal_contents()
 	if app._run_menu_is_visible():
 		app.status_hud.refresh_run_menu()
@@ -263,6 +326,14 @@ func event_choice_popup_allows_event_resolution(event_id: String) -> bool:
 	return popup_event_id.is_empty() or popup_event_id == event_id
 
 
+func run_journal_popup_is_visible() -> bool:
+	return app.run_journal_overlay != null and app.run_journal_overlay.visible
+
+
+func meta_item_interaction_is_visible() -> bool:
+	return app.meta_item_interaction_screen != null and app.meta_item_interaction_screen.is_open()
+
+
 func world_map_overlay_is_visible() -> bool:
 	return app.world_map_overlay != null and app.world_map_overlay.visible
 
@@ -276,7 +347,7 @@ func current_overlay_state_snapshot(include_diagnostics: bool = true) -> Diction
 		"world_map_visible": world_map_overlay_is_visible(),
 		"run_inventory_visible": app._run_inventory_popup_is_visible(),
 		"run_inventory_mode": app.run_inventory_popup_mode,
-		"run_journal_visible": app.inventory_ui.run_journal_popup_is_visible(),
+		"run_journal_visible": run_journal_popup_is_visible(),
 		"run_menu_visible": app._run_menu_is_visible(),
 		"settings_visible": app.settings_overlay != null and app.settings_overlay.visible,
 		"travel_transition_active": app.travel_transition_active,
@@ -286,28 +357,14 @@ func current_overlay_state_snapshot(include_diagnostics: bool = true) -> Diction
 	if not include_diagnostics:
 		return snapshot
 	snapshot["event_choice_popup_blocking"] = blocking_decision_popup_is_visible()
-	snapshot["meta_item_interaction_visible"] = app.meta_items.meta_item_interaction_is_visible()
+	snapshot["meta_item_interaction_visible"] = meta_item_interaction_is_visible()
 	var violations := _overlay_state_contract_violations(snapshot)
 	snapshot["violations"] = violations
 	snapshot["contract_valid"] = violations.is_empty()
 	return snapshot
 
 
-func _overlay_state_contract_violations(snapshot: Dictionary = {}) -> Array:
-	if snapshot.is_empty():
-		snapshot = {
-			"screen": app.current_screen,
-			"event_choice_popup_visible": app._event_choice_popup_is_visible(),
-			"event_choice_popup_type": str(app.pending_event_choice_popup_snapshot.get("popup_type", "")),
-			"talk_dock_visible": app.talk_dock != null and app.talk_dock.visible,
-			"world_map_visible": world_map_overlay_is_visible(),
-			"run_inventory_visible": app._run_inventory_popup_is_visible(),
-			"run_journal_visible": app.inventory_ui.run_journal_popup_is_visible(),
-			"run_menu_visible": app._run_menu_is_visible(),
-			"settings_visible": app.settings_overlay != null and app.settings_overlay.visible,
-			"travel_transition_active": app.travel_transition_active,
-			"travel_presentation_active": app.travel_presentation_active,
-		}
+func _overlay_state_contract_violations(snapshot: Dictionary) -> Array:
 	var violations: Array = []
 	var event_visible := bool(snapshot.get("event_choice_popup_visible", false))
 	var world_map_visible := bool(snapshot.get("world_map_visible", false))
