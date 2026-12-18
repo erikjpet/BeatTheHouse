@@ -36,6 +36,52 @@ func begin(title: String, summary: String, snapshot: Dictionary, initial_focus: 
 	clear_event_choice_popup_choices()
 
 
+func confirm_wager(wager: FoundationMain.WagerGate.PendingWager) -> void:
+	if app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
+		app._show_message("This bet risks your last cash. Click again to confirm.")
+		return
+	var action_label := _wager_confirmation_action_label(wager.action_id, wager.source_game_id)
+	app.wager_gate.pending = wager
+	var stake := wager.stake
+	var wager_cost := wager.cost
+	var summary := "Betting $%d risks your last cash. If this play loses, the run ends after the result finishes resolving." % wager_cost
+	var choices := [
+		{"id": "confirm", "label": "Confirm Bet", "text": "Resolve %s at stake %d." % [action_label, stake], "consequence_summary": "Loss can end the run."},
+		{"id": "cancel", "label": "Change Stake", "text": "Return to the game surface.", "consequence_summary": "No wager placed."},
+	]
+	begin("All-in wager", summary, {
+		"visible": true,
+		"blocking": true,
+		"popup_type": "wager_confirmation",
+		"interaction_kind": "blocking_decision",
+		"dismissible": false,
+		"summary": summary,
+		"action_id": wager.action_id,
+		"action_label": action_label,
+		"stake": stake,
+		"wager_cost": wager_cost,
+		"choices": choices,
+	})
+	for choice: Dictionary in choices:
+		var primary: bool = choice["id"] == "confirm"
+		var callback := app.confirm_pending_wager_action if primary else app.cancel_pending_wager_confirmation
+		add_card(choice["label"], choice["text"], callback, primary)
+	present_event_choice_popup()
+
+
+func _wager_confirmation_action_label(action_id: String, source_game_id: String = "") -> String:
+	if not source_game_id.is_empty():
+		var source_game := app._game_module_for_id(source_game_id)
+		if source_game != null:
+			return "%s autoplay spin" % source_game.get_display_name()
+	var action := app._available_game_action(action_id, app.selected_action_kind)
+	if action.is_empty():
+		action = app._available_game_action(action_id, "legal")
+	if action.is_empty():
+		action = app._available_game_action(action_id, "cheat")
+	return app._action_label(action) if not action.is_empty() else action_id
+
+
 func choice_button(label: String, callback: Callable, event_id: String, choice_id: String) -> Button:
 	var button := app._button(label, _activate_choice.bind(callback))
 	if not event_id.is_empty() and not choice_id.is_empty():

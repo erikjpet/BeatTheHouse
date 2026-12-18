@@ -79,9 +79,12 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 	active_keys[game_id] = state_key
 	var runtime_wager_cost := maxi(0, game.wager_cost_for_context("spin", 0, app.run_state, environment_data, {}))
 	if app.wager_gate.wager_needs_final_bankroll_confirmation(game, "spin", 0, runtime_wager_cost, {}, environment_data):
-		app.wager_gate.pause_environment_runtime_for_wager_confirmation(game, game_id, environment_data)
+		app.wager_gate.pause_repeating_action(game, environment_data, {}, "Autoplay paused for confirmation.")
 		_reschedule_environment_runtime_fixture(environment_data, game, game_id, state_key, now_msec)
-		app.wager_gate.show_wager_confirmation_popup("spin", runtime_wager_cost, runtime_wager_cost, true, false, game_id, state_key)
+		var wager := FoundationMain.WagerGate.PendingWager.new("spin", runtime_wager_cost, runtime_wager_cost, true)
+		wager.source_game_id = game_id
+		wager.source_game_state_key = state_key
+		app.popup_choices.confirm_wager(wager)
 		app._show_message("%s autoplay needs your approval before risking your last cash." % game.get_display_name())
 		_restore_environment_runtime_active_key(environment_data, active_keys, game_id, had_active_key, previous_active_key, using_scratch_active_keys)
 		game.set_transient_state_key_context(previous_state_key_context)

@@ -293,7 +293,7 @@ func apply_surface_command(command: Dictionary, index: int = -1, confirm_request
 	app.game_audio.play_surface_command_audio(command, index)
 	var environment_changed := bool(command.get("environment_changed", false))
 	if bool(command.get("request_wager_confirmation", false)):
-		app.wager_gate.request_slot_auto_confirmation(command, environment_changed)
+		_request_slot_auto_confirmation(command, environment_changed)
 		return true
 	var action_id := str(command.get("action_id", ""))
 	var action_kind := str(command.get("action_kind", ""))
@@ -512,10 +512,37 @@ func _set_surface_stake_to_bound(bound_name: String, input_route_guarded: bool =
 	return changed
 
 
-func confirm_pending_wager_action() -> void:
-	var wager := app.wager_gate.take_pending_wager()
-	if wager == null:
+func _request_slot_auto_confirmation(command: Dictionary, environment_changed: bool) -> void:
+	var action_id := str(command.get("wager_confirmation_action_id", ""))
+	var stake := int(command.get("wager_confirmation_stake", 0))
+	var cost := app.wager_gate.wager_cost_for_action(action_id, stake)
+	if environment_changed:
+		app.autosaves.save_run("Autosaved.")
+	app._refresh()
+	if not app.wager_gate.wager_needs_final_bankroll_confirmation(app.current_game, action_id, stake, cost):
 		return
+	var wager := FoundationMain.WagerGate.PendingWager.new(action_id, stake, cost)
+	wager.autoplay = {
+		"run": app.run_state, "game": app.current_game,
+		"environment_id": str(app.run_state.current_environment.get("id", "")),
+		"state_key": app.current_game_state_key, "session": app.game_surface_session_generation,
+		"bankroll": app.run_state.bankroll,
+	}
+	app.popup_choices.confirm_wager(wager)
+
+
+func confirm_pending_wager_action() -> void:
+	var wager := app.wager_gate.pending
+	if wager == null or wager.action_id.is_empty():
+		app.popup_choices.hide_event_choice_popup()
+		return
+	if not app.wager_gate.pending_wager_is_current():
+		app.popup_choices.hide_event_choice_popup()
+		app._show_message("The bet or bankroll changed. Choose your bet again.")
+		app._refresh()
+		return
+	app.wager_gate.clear_pending_wager_confirmation()
+	app.popup_choices.hide_event_choice_popup()
 	if not wager.source_game_id.is_empty() and not _is_foreground_game(wager.source_game_id, wager.source_game_state_key):
 		_resolve_environment_runtime_wager_action(wager.source_game_id, wager.action_id, wager.source_game_state_key)
 		return
@@ -533,8 +560,15 @@ func _is_foreground_game(game_id: String, state_key: String) -> bool:
 
 
 func cancel_pending_wager_confirmation() -> void:
-	var command := app.wager_gate.cancel_pending_wager()
-	if not command.is_empty():
+	var command := app.wager_gate.pending_wager_cancel_command()
+	if not command.is_empty() and not bool(command.get("handled", false)):
+		app._show_message(str(command.get("message", "The pending wager could not be canceled safely.")))
+		return
+	app.popup_choices.hide_event_choice_popup()
+	if command.is_empty():
+		app._show_message("All-in wager canceled. Choose a smaller stake or another action.")
+		app._refresh()
+	else:
 		apply_surface_command(command, -1, false, false, true)
 
 
@@ -582,8 +616,10 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 	if wager == null:
 		return
 	if not wager_confirmed and app.wager_gate.risks_last_cash(action_id, wager):
-		app.wager_gate.pause_repeating_surface_action_for_wager_confirmation()
-		app.wager_gate.show_wager_confirmation_popup(action_id, wager.stake, wager.cost, skip_stake_validation, preserve_surface_ui_state)
+		app.wager_gate.pause_repeating_action(app.current_game, app.run_state.current_environment,
+			app._current_game_surface_ui_state(), "Repeating play paused for confirmation.")
+		app.popup_choices.confirm_wager(FoundationMain.WagerGate.PendingWager.new(
+			action_id, wager.stake, wager.cost, skip_stake_validation, preserve_surface_ui_state))
 		return
 
 	var rollback_started := Time.get_ticks_usec() if started != 0 else 0
