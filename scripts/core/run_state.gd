@@ -5535,6 +5535,16 @@ func has_pending_paid_game_resolution() -> bool:
 				and hand.get("player_all_in") == true and int(hand.get("player_contribution", 0)) > 0 \
 				and int(hand.get("pot", 0)) > 0:
 			return true
+		for key in states:
+			if key != "slot" and not str(key).begins_with("slot:"):
+				continue
+			var machine: Variant = states[key]
+			if not machine is Dictionary:
+				continue
+			var bonus: Variant = machine.get("active_bonus", {})
+			if bonus is Dictionary and bonus.get("active") == true and not bonus.get("complete", false) \
+					and not bonus.get("visual_replay", false) and int(bonus.get("stake", 0)) > 0:
+				return true
 	var pool_wager: Dictionary = narrative_flags.get(BarPoolWager.RECORD, {})
 	return pool_wager.get("phase") == "cash_rack" \
 		or _blackjack_authority_has_unsettled_wager() \
