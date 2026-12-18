@@ -4,6 +4,8 @@
 
 - [x] Keep roulette bets, hit areas and patron chips fixed through the spin. Enlarge the wheel and seat patrons along the far rail.
 
+- [x] Speed up the Apartment and trigger fixture animations on hover. Keep touch interactions.
+
 - [x] Bring Luke's Apartment into the playable home. Keep current home actions and enter rooms without an avatar.
 
 - [x] Polish Dive Bar menu focus and fixture labels, and add persistent numbered bottles with collectible, gold and sealed scratch rewards for Home.

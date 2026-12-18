@@ -375,6 +375,23 @@ func _check_apartment_visit(canvas: Control) -> bool:
 	if not canvas._apartment_bed_hidden(bed.object_id) or not canvas.selected_object_id.is_empty():
 		push_error("The bathroom retained a sleep action through a closed bedroom wall.")
 		return false
+	home.art.bath_reveal = 1.0
+	var toilet: Vector2 = home.BATH["Toilet"].get_center()
+	home.update_pointer(toilet)
+	if home.art.routine != "flush":
+		push_error("Moving the mouse over the toilet should start the flush.")
+		return false
+	home.art.routine = ""
+	home.update_pointer(toilet)
+	home.interact(toilet, false)
+	if not home.art.routine.is_empty():
+		push_error("A stationary mouse or a click replayed a hover reaction.")
+		return false
+	home.update_pointer(home.Art.HIDDEN)
+	home.interact(toilet, true)
+	if home.art.routine != "flush":
+		push_error("Tapping a fixture should work without a mouse.")
+		return false
 	canvas.render_environment_snapshot({"id": "corner_store", "environment_visit_id": "away"})
 	if canvas.apartment != null or canvas._panorama_active():
 		push_error("Leaving home kept the apartment controls in the next venue.")

@@ -31,6 +31,7 @@ var viewport_art := SubViewport.new()
 var art := Art.new()
 var tabs := {}
 var room_zoom := 1.0
+var hovered_effect := ""
 
 
 func _init() -> void:
@@ -100,6 +101,9 @@ func _room_icon(rows: Array) -> Texture2D:
 
 
 func enter(room: String) -> void:
+	if art.active_space != room:
+		hovered_effect = ""
+		art.routine = ""
 	art.active_space = room
 	tabs[room].button_pressed = true
 
@@ -148,9 +152,30 @@ func fixture_at(point: Vector2) -> String:
 	return ""
 
 
-func interact(point: Vector2) -> bool:
+# Ambient reactions play once on entry. A stationary pointer must not restart them.
+func update_pointer(point: Vector2) -> void:
+	art.cursor = point
+	var fixture := fixture_at(point) if point != Art.HIDDEN else ""
+	if fixture in BATH and art.bath_reveal < 0.85:
+		fixture = ""
+	if fixture != hovered_effect:
+		hovered_effect = fixture
+		_react(fixture)
+
+
+func _react(fixture: String) -> void:
+	match fixture:
+		"Coffee maker": art.coffee_time = 3.0
+		"Shower": art.start_routine("shower")
+		"Sink": art.start_routine("brush")
+		"Toilet": art.start_routine("flush")
+
+
+func interact(point: Vector2, touch: bool) -> bool:
 	art.tap(point)
 	var fixture := fixture_at(point)
+	if touch:
+		_react(fixture)
 	match fixture:
 		"Bedroom", "Bathroom":
 			room_requested.emit(fixture)
@@ -160,9 +185,5 @@ func interact(point: Vector2) -> bool:
 		"Floor lamp":
 			art.corner_lamp = not art.corner_lamp
 			art.chain_velocity += 4.0
-		"Coffee maker": art.coffee_time = 3.0
 		"Plant": art.sway = 1.6 if art.sway < 0.3 else -1.6
-		"Shower": art.start_routine("shower")
-		"Sink": art.start_routine("brush")
-		"Toilet": art.start_routine("flush")
 	return not fixture.is_empty()
