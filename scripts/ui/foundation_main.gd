@@ -424,17 +424,9 @@ var show_game_library_launcher: bool:
 		return not PersistencePathsScript.distribution_build()
 var autosave_slot_id := AUTOSAVE_SLOT
 var pending_autosave := false
-var pending_autosave_status_text := "Autosaved."
-var pending_autosave_after_frame := -1
-var pending_autosave_not_before_msec := 0
-var pending_autosave_first_queued_msec := 0
 var autosave_dirty_generation := 0
-var autosave_inflight_generation := 0
 var autosave_completed_generation := 0
 var autosave_loadable_available := false
-var autosave_failure_generation := 0
-var autosave_failure_count := 0
-var autosave_last_error: Error = OK
 var autosave_last_error_code := ""
 var autosave_retry_blocked := false
 var room_recovery_generation := 0
@@ -467,11 +459,9 @@ var first_lesson_choice: ConfirmationDialog
 var first_lesson_skip_button: Button
 var _pending_new_run_start := Callable()
 var _pending_player_start := Callable()
-var _player_start_content_thread: Thread
 var _player_start_room_thread: Thread
 var _player_continue_staged := false
 var _exit_after_staged_continue := false
-var _player_start_finished := Callable()
 var _player_start_presentation_stage := -1
 var save_delete_confirmation: ConfirmationDialog
 var leave_without_saving_confirmation: ConfirmationDialog
@@ -1128,7 +1118,7 @@ func _input(event: InputEvent) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
-		script_loader.drain_script_prewarm_requests_for_shutdown()
+		run_start.drain_workers_for_shutdown()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		input_policy.set_application_pause_owner("focus_out", true)
 		_flush_pending_autosave_for_lifecycle()
@@ -1215,7 +1205,7 @@ func _exit_tree() -> void:
 	travel_transition.cancel_travel_presentation()
 	if modal_focus_scope != null and modal_focus_scope.has_method("clear"):
 		modal_focus_scope.call("clear")
-	script_loader.drain_script_prewarm_requests_for_shutdown()
+	run_start.drain_workers_for_shutdown()
 	if save_service != null and save_service.async_save_in_flight():
 		var save_error := save_service.wait_for_async_save()
 		if save_error != OK:
@@ -2451,7 +2441,7 @@ func _build_ui() -> void:
 	if not OS.has_feature("web"):
 		script_loader.request_run_ui_script_prewarm()
 	call_deferred("_prewarm_run_ui_after_web_start")
-	ui_style.apply_accessibility()
+	scene_overlays.apply_accessibility()
 
 
 func _prewarm_run_ui_after_web_start() -> void:
@@ -2679,7 +2669,7 @@ func _ensure_career_stats_screen_built() -> void:
 	if start_menu_stack == null:
 		return
 	scene_overlays.build_career_stats_screen(start_menu_stack)
-	ui_style.apply_accessibility()
+	scene_overlays.apply_accessibility()
 
 
 func open_environment_test_menu() -> void:
@@ -3856,7 +3846,7 @@ func start_meta_quick_run() -> bool:
 
 
 func _apply_meta_collection_loadout_to_run(target: RunState) -> void:
-	main_menu.apply_meta_collection_loadout_to_run(target)
+	run_start.apply_meta_collection_loadout_to_run(target)
 
 
 func return_to_main_menu() -> bool:
@@ -3948,7 +3938,7 @@ func _resume_after_completed_tutorial_action(lesson_id: String, expected_generat
 
 
 func _drunk_effect_mode() -> String:
-	return settings.drunk_effect_mode()
+	return ui_style.drunk_effect_mode()
 
 
 func _reduce_motion_enabled() -> bool:
@@ -4317,7 +4307,7 @@ func _deep_merge_dict(target: Dictionary, overrides: Dictionary) -> void:
 
 
 func _implemented_game_ids() -> Array:
-	return practice.implemented_game_ids()
+	return GameModuleRegistry.implemented_game_ids(library)
 
 
 func _game_test_environment(game_id: String, game: GameModule, variant_id: String = "") -> Dictionary:

@@ -118,10 +118,7 @@ func present_room_recovery(expected_generation: int) -> void:
 
 
 func return_to_preserved_save_menu(message: String) -> void:
-	app.pending_autosave = false
-	app.pending_autosave_after_frame = -1
-	app.pending_autosave_not_before_msec = 0
-	app.pending_autosave_first_queued_msec = 0
+	app.autosaves.discard_queued_save(false)
 	app.input_policy.clear_input_guard_modal_state()
 	app.run_state = null
 	app._set_current_screen(FoundationMain.SCREEN_START)
@@ -466,7 +463,7 @@ func environment_view_snapshot() -> Dictionary:
 	var world_map_visible := app.world_map_overlay != null and app.world_map_overlay.visible
 	var snapshot: Dictionary = app.EnvironmentInteractionViewModelScript.environment_snapshot(app.run_state, {
 		"recent_result": recent_result,
-		"drunk_effect_mode": app.settings.drunk_effect_mode(),
+		"drunk_effect_mode": app.ui_style.drunk_effect_mode(),
 		"reduce_motion": app._reduce_motion_enabled(),
 		"high_contrast": app._high_contrast_enabled(),
 		"accessibility": app.ui_style.current_accessibility_snapshot(),

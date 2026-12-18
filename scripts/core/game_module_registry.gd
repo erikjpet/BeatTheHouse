@@ -22,6 +22,26 @@ const ROOM_SOURCE_PATHS := {
 static var _script_cache: Dictionary = {}
 
 
+static func implemented_game_ids(library: ContentLibrary) -> Array:
+	var result: Array = []
+	if library == null:
+		return result
+	for game_value in library.games:
+		if typeof(game_value) != TYPE_DICTIONARY:
+			continue
+		var definition: Dictionary = game_value
+		var game_id := str(definition.get("id", ""))
+		var module_path := str(definition.get("module_path", ""))
+		if game_id.is_empty() or module_path.is_empty():
+			continue
+		if module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
+			continue
+		if not ResourceLoader.exists(module_path):
+			continue
+		result.append(game_id)
+	return result
+
+
 static func definition_declares_recovery_hook(definition: Dictionary) -> bool:
 	return bool(definition.get("declares_recovery_hook", false))
 

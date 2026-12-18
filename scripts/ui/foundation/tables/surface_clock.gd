@@ -119,7 +119,7 @@ func _augment_game_surface_realtime_patch(patch: Dictionary, ui_state: Dictionar
 	patch["drunk_world_speed_percent"] = int(ui_state.get("drunk_world_speed_percent", 100))
 	patch["pending_drunk_absorption"] = app.run_state.pending_drunk_absorption_amount()
 	patch["drunk_distortion_suppression_turns"] = app.run_state.drunk_distortion_suppression_turns
-	patch["drunk_effect_mode"] = app.settings.drunk_effect_mode()
+	patch["drunk_effect_mode"] = app.ui_style.drunk_effect_mode()
 	patch["reduce_motion"] = app._reduce_motion_enabled()
 	patch["selected_action_id"] = app.selected_action_id
 	patch["selected_action_kind"] = app.selected_action_kind
