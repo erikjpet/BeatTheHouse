@@ -1,6 +1,8 @@
 extends RefCounted
 
 var app: FoundationMain
+var generation := 0
+var _pending: HudRefresh
 var game_coach_refresh_scheduled := false
 var game_coach_refresh_delay_frames := 0
 var game_coach_transition_wait_frames := 0
@@ -18,21 +20,93 @@ class HudRefresh:
 	var result: Dictionary
 	var canvas: Control
 	var session: int
+	var game_state_key: String
 	var model: Dictionary
 	var stage: int = Stage.MODEL
 
-	func _init(scene: FoundationMain) -> void:
-		generation = scene.deferred_embedded_refresh_generation
+	func _init(scene: FoundationMain, serial: int) -> void:
+		generation = serial
+		if scene == null:
+			return
 		run = scene.run_state
 		game = scene.current_game
 		environment = run.current_environment
 		result = scene.last_game_result
 		canvas = scene.game_surface_canvas
 		session = scene.game_surface_session_generation
+		game_state_key = scene.current_game_state_key
+
+	func copy_pending() -> HudRefresh:
+		var copy := HudRefresh.new(null, generation)
+		copy.run = run
+		copy.game = game
+		copy.environment = environment.duplicate(true)
+		copy.result = result.duplicate(true)
+		copy.canvas = canvas
+		copy.session = session
+		copy.game_state_key = game_state_key
+		return copy
 
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
+
+
+func present_action_result(result: Dictionary, action_id: String, wager_cost: int, confirmed_all_in_wager: bool, preserve_surface_ui_state: bool) -> bool:
+	app.conversations.enqueue_action_dialogue(result)
+	var embedded := app._current_game_embeds_result_feedback()
+	if bool(result.get("ok", false)) and embedded:
+		app.status_hud.begin_presented_bankroll_hold(result, wager_cost)
+	app.status_hud.publish_game_result(result, true)
+	if bool(result.get("ok", false)):
+		app.game_audio.schedule_game_result_music_outcome(result, action_id)
+	app.game_audio.play_result_surface_audio_cue(result)
+	app.game_audio.play_result_drink_audio_cue(result)
+	app.run_ending.track_all_in_result(result, confirmed_all_in_wager)
+	if not preserve_surface_ui_state:
+		app.game_surface_ui_state = app._preserved_game_surface_preference_state(app.game_surface_ui_state)
+	app._clear_selected_game_action()
+	app._set_current_screen(FoundationMain.SCREEN_GAME if embedded else FoundationMain.SCREEN_RESULT)
+	app._show_message(str(result.get("message", "")))
+	return embedded
+
+
+func present_background_result(game: GameModule, result: Dictionary, all_in: bool) -> void:
+	app.last_environment_runtime_result = result.duplicate(true)
+	if app.current_game == null:
+		app.status_hud.publish_game_result(result)
+	app.run_ending.track_all_in_result(result, all_in, true)
+	var runtime_state := game.environment_runtime_state(app.run_state, app.run_state.current_environment)
+	if bool(runtime_state.get("slot_pending_feature", false)):
+		app.game_audio.play_environment_cue(app.game_audio.slot_runtime_feature_audio_cue(runtime_state), float(runtime_state.get("slot_feature_audio_volume_db", -1.0)))
+		app._show_message("%s feature is ready. Open the machine to play it." % game.get_display_name())
+	else:
+		app._show_message(str(result.get("message", "")))
+
+
+func advance_presented_bankroll() -> void:
+	var hud := app.status_hud
+	if not hud.hold_active:
+		return
+	if app.run_state == null:
+		hud.clear_presented_bankroll_hold()
+		return
+	if not hud.holding_current_game():
+		hud.sync_presented_bankroll_to_actual()
+		app.room_runtime.refresh_runtime_environment_views()
+		return
+	if hud.game_surface_presentation_active():
+		return
+	var deferred_release := blocks_current_surface_input() \
+		and app.current_game.surface_realtime_patch_preserves_host_state() \
+		and app.run_state == _pending.run and is_same(app.run_state.current_environment, _pending.environment)
+	hud.sync_presented_bankroll_to_actual()
+	if deferred_release:
+		return
+	if hud.can_reuse_blackjack_room_presentation():
+		hud.refresh_financial_hud_if_dirty()
+	else:
+		app.room_runtime.refresh_runtime_environment_views()
 
 
 func refresh_after_result(embedded: bool) -> void:
@@ -102,7 +176,7 @@ func refresh_after_embedded_game_action(embeds_result_feedback: bool = false, ac
 	if action_boundary_preflight_complete:
 		if app.status_label != null:
 			app.status_label.text = app.status_hud.hud_status_text()
-		app._refresh_deferred_embedded_hud_after_frame.call_deferred(HudRefresh.new(app))
+		app._refresh_deferred_embedded_hud_after_frame.call_deferred(HudRefresh.new(app, generation))
 	else:
 		refresh_embedded_action_talk_music_coach(false)
 	if debug_enabled:
@@ -160,10 +234,14 @@ func _same_table(run: RunState, game: GameModule, environment: Dictionary, sessi
 		and app.game_surface_session_generation == session
 
 
+func _same_refresh(refresh: HudRefresh) -> bool:
+	return refresh.generation == generation \
+		and _same_table(refresh.run, refresh.game, refresh.environment, refresh.session) \
+		and is_same(app.last_game_result, refresh.result) and app.game_surface_canvas == refresh.canvas
+
+
 func apply_hud_stage(refresh: HudRefresh) -> void:
-	if refresh.generation != app.deferred_embedded_refresh_generation \
-			or not _same_table(refresh.run, refresh.game, refresh.environment, refresh.session) \
-			or not is_same(app.last_game_result, refresh.result) or app.game_surface_canvas != refresh.canvas:
+	if not _same_refresh(refresh):
 		return
 	var started_usec := Time.get_ticks_usec()
 	var timing_key: String
@@ -260,39 +338,40 @@ func _reset_game_coach_refresh_after_draw() -> void:
 
 
 func schedule_deferred_embedded_action_refresh(embeds_result_feedback: bool) -> void:
-	app.deferred_embedded_refresh_generation += 1
-	var generation := app.deferred_embedded_refresh_generation
-	app.deferred_embedded_refresh_pending = true
-	app.deferred_embedded_refresh_run_state = app.run_state
-	app.deferred_embedded_refresh_game = app.current_game
-	app.deferred_embedded_refresh_environment = app.run_state.current_environment
-	app.deferred_embedded_refresh_result = app.last_game_result
-	app.deferred_embedded_refresh_canvas = app.game_surface_canvas
-	app.deferred_embedded_refresh_game_state_key = app.current_game_state_key
-	app.deferred_embedded_refresh_surface_session_generation = app.game_surface_session_generation
+	generation += 1
+	_pending = HudRefresh.new(app, generation)
 	app.call_deferred("_refresh_after_deferred_embedded_action_frame", generation, embeds_result_feedback)
 
 
+func has_pending() -> bool:
+	return _pending != null
+
+
+func blocks_current_surface_input() -> bool:
+	return _pending != null and app.current_game != null and app.current_game == _pending.game
+
+
 func deferred_embedded_action_refresh_identity_is_current() -> bool:
-	return app.run_state != null and app.current_game != null \
-		and _same_table(app.deferred_embedded_refresh_run_state, app.deferred_embedded_refresh_game, \
-			app.deferred_embedded_refresh_environment, app.deferred_embedded_refresh_surface_session_generation) \
-		and is_same(app.last_game_result, app.deferred_embedded_refresh_result) \
-		and app.game_surface_canvas == app.deferred_embedded_refresh_canvas \
-		and app.current_game_state_key == app.deferred_embedded_refresh_game_state_key
+	return _pending != null and app.run_state != null and app.current_game != null \
+		and _same_refresh(_pending) and app.current_game_state_key == _pending.game_state_key
 
 
 func clear_deferred_embedded_action_refresh() -> void:
-	app.deferred_embedded_refresh_pending = false
-	app.deferred_embedded_refresh_run_state = null
-	app.deferred_embedded_refresh_game = null
-	app.deferred_embedded_refresh_environment = {}
-	app.deferred_embedded_refresh_result = {}
-	app.deferred_embedded_refresh_canvas = null
-	app.deferred_embedded_refresh_game_state_key = ""
-	app.deferred_embedded_refresh_surface_session_generation = 0
+	_pending = null
 
 
 func invalidate_deferred_embedded_action_refresh() -> void:
-	app.deferred_embedded_refresh_generation += 1
+	generation += 1
 	clear_deferred_embedded_action_refresh()
+
+
+func capture_pending() -> Dictionary:
+	return {"generation": generation, "frame": _pending.copy_pending() if _pending != null else null}
+
+
+func restore_pending(state: Dictionary) -> void:
+	if state.is_empty():
+		return
+	generation = state.generation
+	var frame: HudRefresh = state.frame
+	_pending = frame.copy_pending() if frame != null else null

@@ -4,35 +4,57 @@ const QUEUE_HEAT_PULSE_STEP := 5
 
 var app: FoundationMain
 var queue_heat_remainder := 0
+var financial_hud_dirty := false
+var hold_active := false
+var _held_game_id := ""
+var _withheld: Dictionary = {}
+var _held_feedback: Dictionary = {}
+var _held_push_currency := ""
+var _pending_feedback: Dictionary = {}
+var _push_currency := ""
+var _feedback_run_id := 0
 
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func advance_presented_bankroll() -> void:
-	if not app.presented_bankroll_hold_active:
+func bound_to_current_run() -> bool:
+	return app.run_state != null and _feedback_run_id == app.run_state.get_instance_id()
+
+
+func holding_current_game() -> bool:
+	return app.current_screen == FoundationMain.SCREEN_GAME and app.current_game != null and app.current_game.get_id() == _held_game_id
+
+
+func withheld(unit: String) -> int:
+	return int(_withheld.get(unit, 0))
+
+
+func capture_feedback() -> Dictionary:
+	return {
+		"active": hold_active,
+		"game_id": _held_game_id,
+		"withheld": _withheld.duplicate(true),
+		"held": _held_feedback.duplicate(true),
+		"held_push": _held_push_currency,
+		"pending": _pending_feedback.duplicate(true),
+		"push": _push_currency,
+		"run_id": _feedback_run_id,
+	}
+
+
+func restore_feedback(state: Dictionary) -> void:
+	if state.is_empty():
 		return
-	if app.run_state == null:
-		_clear_presented_bankroll_hold()
-		return
-	if app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null or app.current_game.get_id() != app.presented_bankroll_game_id:
-		sync_presented_bankroll_to_actual()
-		app.room_runtime.refresh_runtime_environment_views()
-		return
-	if not game_surface_presentation_active():
-		var deferred_coin_pusher_hud_owns_release := app.deferred_embedded_refresh_pending \
-			and app.current_game == app.deferred_embedded_refresh_game \
-			and app.current_game.surface_realtime_patch_preserves_host_state() \
-			and app.run_state == app.deferred_embedded_refresh_run_state \
-			and is_same(app.run_state.current_environment, app.deferred_embedded_refresh_environment)
-		sync_presented_bankroll_to_actual()
-		if deferred_coin_pusher_hud_owns_release:
-			return
-		if can_reuse_blackjack_room_presentation():
-			refresh_financial_hud_if_dirty()
-			return
-		app.room_runtime.refresh_runtime_environment_views()
+	hold_active = state.active
+	_held_game_id = state.game_id
+	_withheld = state.withheld.duplicate(true)
+	_held_feedback = state.held.duplicate(true)
+	_held_push_currency = state.held_push
+	_pending_feedback = state.pending.duplicate(true)
+	_push_currency = state.push
+	_feedback_run_id = state.run_id
 
 
 func can_reuse_blackjack_room_presentation() -> bool:
@@ -50,51 +72,49 @@ func can_reuse_blackjack_room_presentation() -> bool:
 
 
 func begin_presented_bankroll_hold(result: Dictionary, wager_cost: int) -> void:
-	if not bool(result.get("hold_money_for_presentation", false)) and not app.presented_bankroll_hold_active:
+	if not bool(result.get("hold_money_for_presentation", false)) and not hold_active:
 		return
-	var starting := not app.presented_bankroll_hold_active
+	var starting := not hold_active
 	var deltas: Dictionary = result.get("deltas", {})
 	var currency := GameModule.presentation_currency_for_game(app.run_state, app.current_game.get_id(), app.run_state.current_environment)
 	for unit in ["cash", "chips"]:
 		var delta := int(deltas.get("chips_delta" if unit == "chips" else "bankroll_delta", 0))
-		FoundationMain.MoneyFeedbackViewModelScript.add_delta(app.money_feedback_pending, unit, -delta)
-		FoundationMain.MoneyFeedbackViewModelScript.add_delta(app.presented_money_feedback, unit, delta)
+		FoundationMain.MoneyFeedbackViewModelScript.add_delta(_pending_feedback, unit, -delta)
+		FoundationMain.MoneyFeedbackViewModelScript.add_delta(_held_feedback, unit, delta)
 		var returned := delta + (wager_cost if starting and unit == currency else 0)
-		app.presented_money_withheld[unit] = int(app.presented_money_withheld.get(unit, 0)) + returned
-	app.presented_bankroll_hold_active = true
-	app.presented_bankroll_game_id = app.current_game.get_id()
-	app.presented_bankroll_action_id = str(result.get("action_id", ""))
-	app.financial_hud_dirty = true
+		_withheld[unit] = withheld(unit) + returned
+	hold_active = true
+	_held_game_id = app.current_game.get_id()
+	financial_hud_dirty = true
 
 
 func sync_presented_bankroll_to_actual() -> void:
-	var reveal_outcome := app.presented_bankroll_hold_active
-	var reveal_surface_audio := reveal_outcome and app.current_screen == FoundationMain.SCREEN_GAME and app.current_game != null and app.current_game.get_id() == app.presented_bankroll_game_id and bool(app.last_game_result.get("hold_surface_audio_for_presentation", false))
-	for unit in app.presented_money_feedback:
-		FoundationMain.MoneyFeedbackViewModelScript.add_delta(app.money_feedback_pending, str(unit), int(app.presented_money_feedback[unit]))
-	if not app.presented_money_push_currency.is_empty():
-		app.money_feedback_push_currency = app.presented_money_push_currency
-	_clear_presented_bankroll_hold()
-	app.financial_hud_dirty = true
+	var reveal_outcome := hold_active
+	var reveal_surface_audio := reveal_outcome and holding_current_game() and bool(app.last_game_result.get("hold_surface_audio_for_presentation", false))
+	for unit in _held_feedback:
+		FoundationMain.MoneyFeedbackViewModelScript.add_delta(_pending_feedback, str(unit), int(_held_feedback[unit]))
+	if not _held_push_currency.is_empty():
+		_push_currency = _held_push_currency
+	clear_presented_bankroll_hold()
+	financial_hud_dirty = true
 	if reveal_surface_audio:
 		app.game_audio.play_result_surface_audio_cue(app.last_game_result)
 	if reveal_outcome and app.current_game != null:
 		app.game_audio.schedule_game_result_music_outcome(app.last_game_result, str(app.last_game_result.get("action_id", "")))
 
 
-func _clear_presented_bankroll_hold() -> void:
-	app.presented_bankroll_hold_active = false
-	app.presented_money_withheld = {}
-	app.presented_money_feedback = {}
-	app.presented_money_push_currency = ""
-	app.presented_bankroll_game_id = ""
-	app.presented_bankroll_action_id = ""
+func clear_presented_bankroll_hold() -> void:
+	hold_active = false
+	_withheld = {}
+	_held_feedback = {}
+	_held_push_currency = ""
+	_held_game_id = ""
 
 
 func game_surface_presentation_active() -> bool:
 	if app.game_surface_canvas == null:
 		return false
-	if app.presented_bankroll_hold_active:
+	if hold_active:
 		var channel := str(app.game_surface_canvas.state.get("money_presentation_animation_channel", ""))
 		if not channel.is_empty():
 			return app.game_surface_canvas.surface_animation_active(channel)
@@ -105,11 +125,11 @@ func game_surface_presentation_active() -> bool:
 func bind_run_state_presentation_signals() -> void:
 	if app.run_state == null:
 		return
-	if app.money_feedback_run_id != app.run_state.get_instance_id():
-		_clear_presented_bankroll_hold()
-		app.money_feedback_run_id = app.run_state.get_instance_id()
-		app.money_feedback_pending = {}
-		app.money_feedback_push_currency = ""
+	if not bound_to_current_run():
+		clear_presented_bankroll_hold()
+		_feedback_run_id = app.run_state.get_instance_id()
+		_pending_feedback = {}
+		_push_currency = ""
 		if app.structured_hud != null:
 			app.structured_hud.reset_wallet_delta()
 	queue_heat_remainder = 0
@@ -117,24 +137,32 @@ func bind_run_state_presentation_signals() -> void:
 		if cue is Dictionary and cue.get("id") == "scratch_wait":
 			queue_heat_remainder += maxi(0, int(cue.get("amount", 0)))
 	queue_heat_remainder %= QUEUE_HEAT_PULSE_STEP
-	var delta_callback := Callable(app, "_on_run_money_delta_applied").bind(app.money_feedback_run_id)
+	var delta_callback := _on_run_money_delta_applied.bind(_feedback_run_id)
 	if not app.run_state.money_delta_applied.is_connected(delta_callback):
 		app.run_state.money_delta_applied.connect(delta_callback)
-	var heat_callback := Callable(app, "_on_run_state_heat_changed")
-	if not app.run_state.heat_changed.is_connected(heat_callback):
-		app.run_state.heat_changed.connect(heat_callback)
-	var money_callback := Callable(app, "_on_run_state_money_changed")
-	if not app.run_state.money_changed.is_connected(money_callback):
-		app.run_state.money_changed.connect(money_callback)
-	app.financial_hud_dirty = true
+	if not app.run_state.heat_changed.is_connected(_on_run_state_heat_changed):
+		app.run_state.heat_changed.connect(_on_run_state_heat_changed)
+	if not app.run_state.money_changed.is_connected(_on_run_state_money_changed):
+		app.run_state.money_changed.connect(_on_run_state_money_changed)
+	financial_hud_dirty = true
 	if app.heat_gain_feedback_overlay != null:
 		app.heat_gain_feedback_overlay.cancel()
 	if app.structured_hud != null:
 		app.structured_hud.cancel_heat_feedback()
 
 
-func on_run_state_heat_changed(applied_amount: int, _level: int, cue_id: String, _context: Dictionary) -> void:
-	app.financial_hud_dirty = true
+func _on_run_state_money_changed(_revision: int) -> void:
+	financial_hud_dirty = true
+
+
+func _on_run_money_delta_applied(currency: String, amount: int, source_id: int) -> void:
+	if app.run_state == null or source_id != app.run_state.get_instance_id() or app.current_screen == FoundationMain.SCREEN_START or app.meta_session_active:
+		return
+	FoundationMain.MoneyFeedbackViewModelScript.add_delta(_pending_feedback, currency, amount)
+
+
+func _on_run_state_heat_changed(applied_amount: int, _level: int, cue_id: String, _context: Dictionary) -> void:
+	financial_hud_dirty = true
 	if applied_amount <= 0 or app.current_screen == FoundationMain.SCREEN_START or app.meta_session_active:
 		return
 	var from_queue := cue_id == "scratch_wait"
@@ -158,25 +186,29 @@ func on_run_state_heat_changed(applied_amount: int, _level: int, cue_id: String,
 
 func on_meta_gold_delta_applied(amount: int) -> void:
 	if app.current_screen != FoundationMain.SCREEN_START:
-		FoundationMain.MoneyFeedbackViewModelScript.add_delta(app.money_feedback_pending, "gold", amount)
+		FoundationMain.MoneyFeedbackViewModelScript.add_delta(_pending_feedback, "gold", amount)
 
 
-func queue_settled_push_feedback(result: Dictionary) -> void:
+func publish_game_result(result: Dictionary, from_action: bool = false) -> void:
+	if from_action:
+		app.last_game_result = app.FoundationActionViewModelScript.stored_game_result_snapshot(result)
+	else:
+		app.last_game_result = result.duplicate(true)
 	var currency := FoundationMain.MoneyFeedbackViewModelScript.explicit_push_currency(result)
-	if app.presented_bankroll_hold_active:
-		app.presented_money_push_currency = currency
+	if hold_active:
+		_held_push_currency = currency
 		return
 	if not currency.is_empty():
-		app.money_feedback_push_currency = currency
+		_push_currency = currency
 
 
 func flush_money_feedback() -> void:
-	if app.money_feedback_pending.is_empty() and app.money_feedback_push_currency.is_empty():
+	if _pending_feedback.is_empty() and _push_currency.is_empty():
 		return
 	var rate := app.run_state.grand_casino_chip_exchange_rate() if app.run_state != null else 1
-	var entries := FoundationMain.MoneyFeedbackViewModelScript.build(app.money_feedback_pending, app.money_feedback_push_currency, rate)
-	app.money_feedback_pending = {}
-	app.money_feedback_push_currency = ""
+	var entries := FoundationMain.MoneyFeedbackViewModelScript.build(_pending_feedback, _push_currency, rate)
+	_pending_feedback = {}
+	_push_currency = ""
 	if app.current_screen == FoundationMain.SCREEN_START or app.structured_hud == null or entries.is_empty():
 		return
 	app.structured_hud.present_money_feedback(entries)
@@ -194,7 +226,7 @@ func flush_money_feedback() -> void:
 
 
 func refresh_financial_hud_if_dirty() -> void:
-	app.financial_hud_dirty = false
+	financial_hud_dirty = false
 	if app.run_state == null or app.current_screen == FoundationMain.SCREEN_START or app.meta_session_active:
 		return
 	var hud_model := run_status_hud_model()
@@ -351,7 +383,7 @@ func run_status_hud_model() -> Dictionary:
 		return {}
 	var pressure := app._run_pressure_view()
 	var objective := _demo_objective_status()
-	var recent_result := {} if app.presented_bankroll_hold_active else app.report_view.recent_result_readonly()
+	var recent_result := {} if hold_active else app.report_view.recent_result_readonly()
 	var deltas: Dictionary = recent_result.get("deltas", {})
 	var state: String = app.FoundationHudViewModelScript.objective_presentation_state(pressure, objective)
 	return app.FoundationHudViewModelScript.run_status_model(app.run_state, {
@@ -370,7 +402,7 @@ func run_status_hud_model() -> Dictionary:
 		"has_save": app.autosave_loadable_available,
 		"save_status_message": app.save_status_message,
 		"save_failed": app.autosaves.autosave_save_failed(),
-		"economy_text": economy_cue_text(),
+		"economy_text": app.report_view.economy_cue_text(),
 		"next_objective": _next_objective_option(pressure, objective),
 		"label_from_id": Callable(app, "_label_from_id"),
 		"player_facing_text": Callable(app, "_player_facing_text"),
@@ -590,19 +622,3 @@ func _has_enabled_game_object() -> bool:
 		if not app.library.game(game_id).is_empty():
 			return true
 	return false
-
-
-func economy_cue_text() -> String:
-	if app.presented_bankroll_hold_active:
-		return "Stake on table"
-	match app.run_state.economy():
-		"insolvent":
-			return "Broke: get help fast"
-		"distressed":
-			return "Cash distressed: all-ins are dangerous"
-		"volatile":
-			return "Cash volatile: confirm all-ins"
-		"growing":
-			return "Bankroll growing: room to press"
-		_:
-			return "Cash stable: normal stakes"
