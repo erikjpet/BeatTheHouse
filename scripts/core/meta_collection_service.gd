@@ -27,6 +27,11 @@ const SAL_SHELF_SLOT_COUNT := 6
 const SAL_HISTORY_LIMIT := 64
 const SAL_RECEIPT_LIMIT := 256
 const META_TRANSACTION_HISTORY_LIMIT := 256
+const DIVE_BAR_REWARD_SLOTS := 1_500
+const DIVE_BAR_RARE_SLOTS := 3  # One slot each for gold, an item and a ticket product.
+const DIVE_BAR_CHANGE_SLOTS := 20  # 20 / 1,500 = 1 / 75 bottles.
+const DIVE_BAR_CHANGE_TARGET := 100
+const DIVE_BAR_DENOMINATIONS := [1, 5, 10]
 const SAL_STARTER_CONDITION := 0.18
 const SAL_STARTER_RARE_VALUE := 0.01
 const REVEAL_BAG_KEY := "bag"
@@ -1796,6 +1801,11 @@ func dive_bar_bottles_dropped() -> int:
 	return int(_store.get("dive_bar_bottles_dropped", 0))
 
 
+func dive_bar_change_cents() -> int:
+	_ensure_store_ready()
+	return int(_store.get("dive_bar_change_cents", 0))
+
+
 func record_dive_bar_bottles(count: int) -> Dictionary:
 	var first := dive_bar_bottles_dropped()
 	if count <= 0:
@@ -1813,8 +1823,7 @@ func record_dive_bar_bottles(count: int) -> Dictionary:
 		if not reward.is_empty():
 			reward["drop_offset"] = offset
 			rewards.append(reward)
-			if reward.kind == "gold":
-				gold += 1
+			gold += int(reward.get("gold_awarded", 0))
 	_store["dive_bar_bottles_dropped"] = first + count
 	_store["gold_balance"] = int(_store.gold_balance) + gold
 	if save() != OK:
@@ -1826,9 +1835,17 @@ func record_dive_bar_bottles(count: int) -> Dictionary:
 
 
 func _dive_bar_reward(roll: RandomNumberGenerator, key: String, seed_value: int) -> Dictionary:
-	match roll.randi_range(0, 9):
+	var outcome := roll.randi_range(0, DIVE_BAR_REWARD_SLOTS - 1)
+	if outcome >= DIVE_BAR_RARE_SLOTS and outcome < DIVE_BAR_RARE_SLOTS + DIVE_BAR_CHANGE_SLOTS:
+		var cents: int = DIVE_BAR_DENOMINATIONS[roll.randi_range(0, DIVE_BAR_DENOMINATIONS.size() - 1)]
+		var total := dive_bar_change_cents() + cents
+		var remainder := total % DIVE_BAR_CHANGE_TARGET
+		_store["dive_bar_change_cents"] = remainder
+		return {"kind": "change", "cents": cents, "change_cents": remainder,
+			"gold_awarded": int(total >= DIVE_BAR_CHANGE_TARGET)}
+	match outcome:
 		0:
-			return {"kind": "gold", "title": "1 Gold", "destination": "Home treasury"}
+			return {"kind": "gold", "title": "1 Gold", "destination": "Home treasury", "gold_awarded": 1}
 		1:
 			var rng := RngStreamScript.new()
 			rng.configure(seed_value)
@@ -1946,6 +1963,7 @@ func _normalize_store(data: Dictionary) -> Dictionary:
 			album[str(definition)] = true
 	normalized["gold_balance"] = maxi(0, int(normalized.get("gold_balance", 0)))
 	normalized["dive_bar_bottles_dropped"] = maxi(0, int(normalized.get("dive_bar_bottles_dropped", 0)))
+	normalized["dive_bar_change_cents"] = clampi(int(normalized.get("dive_bar_change_cents", 0)), 0, DIVE_BAR_CHANGE_TARGET - 1)
 	normalized["housing_tier"] = _normalize_housing_tier(str(normalized.get("housing_tier", JsonCoerceScript._copy_dict(normalized.get("meta_home", {})).get("housing_tier", HOUSING_BACK_ALLEY))))
 	normalized["owned_containers"] = _normalized_containers(normalized.get("owned_containers", []))
 	var starter_granted := bool(normalized.get("starter_card_home_grant_applied", false))
