@@ -11,6 +11,8 @@ const CatalogScript := preload("res://scripts/ui/travel_presentation_catalog.gd"
 const EntranceViewScript := preload("res://scripts/ui/travel_entrance_view.gd")
 const CutoutShader := preload("res://scripts/ui/travel_scene_cutout.gdshader")
 const SOURCE_WIDTH_UV := 0.80
+const ARRIVAL_HANDOFF_SECONDS := 0.55
+const STREET_PROGRESS_SHARE := 0.62
 const INK := Color("#060912")
 const CYAN := Color("#58e9df")
 const PAPER := Color("#f6edcc")
@@ -54,7 +56,6 @@ var _summary_scroll: ScrollContainer
 var _skip: Button
 var _continue: Button
 var _stage := Rect2()
-var _ride_stage := Rect2()
 var _static := false
 var _auto_complete := false
 var _high_contrast := false
@@ -63,6 +64,8 @@ var city_map: Control
 var _city_picture := TextureRect.new()
 var _city_ride_start_frame := -1
 var _city_ride_finished := false
+var _arrival_handoff_elapsed := -1.0
+var _city_arrival_progress_start := -1.0
 var _arrival_art_loaded := false
 var _journey_detail_text := ""
 var _displayed_city_street := ""
@@ -327,7 +330,7 @@ func departure_pending() -> bool:
 
 
 func street_ride_in_motion() -> bool:
-	return _city_ride_start_frame >= 0 or (_city_picture.visible and not _city_ride_finished)
+	return _city_ride_start_frame >= 0 or _city_picture.visible
 
 
 func _configure_arrival_art() -> void:
@@ -409,11 +412,14 @@ func advance_presentation(delta: float) -> void:
 			return
 		_city_ride_start_frame = -1
 		if is_instance_valid(city_map):
-			_city_picture.texture = city_map.start_ride(_receipt, _ride_stage.size)
+			_city_picture.texture = city_map.start_ride(_receipt, _stage.size, _arrival_entrance_in_stage())
 			if _city_picture.texture != null:
 				_city_picture.show()
 				phase = "street_travel"
+				queue_redraw()
 				return
+	if _city_picture.visible and not is_instance_valid(city_map):
+		_end_street_travel()
 	if _city_picture.visible and not _city_ride_finished:
 		if city_map.advance_ride(delta):
 			var street: String = city_map.current_street
@@ -421,8 +427,12 @@ func advance_presentation(delta: float) -> void:
 				_city_street_details_shown = true
 				_displayed_city_street = street
 				_details.text = "%s  ·  %s" % [_journey_detail_text, street]
+			queue_redraw()
 			return
 		_city_ride_finished = true
+		queue_redraw()
+		# Let the final street pose reach the viewport before revealing the exterior.
+		return
 	if not _arrival_art_loaded:
 		if not poll_departure_art():
 			return
@@ -431,9 +441,8 @@ func advance_presentation(delta: float) -> void:
 			skip_to_receipt()
 			return
 	if _city_picture.visible:
-		_end_street_travel()
-		elapsed = ArrivalTimelineScript.CITY_WALK_HANDOFF_SECONDS if _mode == "walk" else ArrivalTimelineScript.BUS_STOP_SECONDS
-		_details.text = _journey_detail_text
+		_advance_arrival_handoff(delta)
+		return
 	var end_time := ArrivalTimelineScript.DOOR_REACH_SECONDS - 0.05 if _departure_pending else DURATION_SECONDS
 	elapsed = minf(end_time, elapsed + maxf(0.0, delta))
 	if elapsed >= DURATION_SECONDS:
@@ -442,6 +451,36 @@ func advance_presentation(delta: float) -> void:
 	var choreography := _choreography()
 	phase = str(choreography["phase"])
 	_caption.text = ""
+	_update_scene_views()
+	queue_redraw()
+
+
+func _arrival_cue() -> float:
+	return ArrivalTimelineScript.CITY_WALK_HANDOFF_SECONDS if _mode == "walk" else ArrivalTimelineScript.BUS_STOP_SECONDS
+
+
+func _arrival_entrance_in_stage() -> Vector2:
+	var arrival := _choreography(_arrival_cue())
+	var threshold: Vector2 = arrival["destination_anchor_uv"]
+	return _stage_uv(threshold, arrival)
+
+
+func _advance_arrival_handoff(delta: float) -> void:
+	if _arrival_handoff_elapsed < 0.0:
+		elapsed = _arrival_cue()
+		_city_arrival_progress_start = float(_choreography()["arrival_progress"])
+		_arrival_handoff_elapsed = 0.0
+		_details.text = _journey_detail_text
+	else:
+		var step := clampf(delta, 0.0, 0.05)
+		_arrival_handoff_elapsed += step
+		elapsed += step
+		_city_picture.self_modulate.a = 1.0 - smoothstep(0.0, ARRIVAL_HANDOFF_SECONDS, _arrival_handoff_elapsed)
+	if _arrival_handoff_elapsed >= ARRIVAL_HANDOFF_SECONDS:
+		_end_street_travel()
+		phase = str(_choreography()["phase"])
+	else:
+		phase = "arrival_handoff"
 	_update_scene_views()
 	queue_redraw()
 
@@ -470,8 +509,10 @@ func _contract_rect(value: Variant, scale_value: Vector2) -> Rect2:
 func _end_street_travel() -> void:
 	_city_ride_start_frame = -1
 	_city_ride_finished = false
+	_arrival_handoff_elapsed = -1.0
 	var was_traveling := _city_picture.visible
 	_city_picture.hide()
+	_city_picture.self_modulate.a = 1.0
 	if was_traveling and is_instance_valid(city_map):
 		city_map.finish_ride()
 	_city_picture.texture = null
@@ -537,6 +578,7 @@ func cancel() -> void:
 	_departure_pending = false
 	_departure_skip_requested = false
 	_arrival_art_loaded = false
+	_city_arrival_progress_start = -1.0
 	_room_acknowledgement_waiting = false
 	if _skip != null:
 		_skip.text = "Skip scene"
@@ -613,15 +655,13 @@ func _layout() -> void:
 	var sx := size.x / 1280.0
 	var sy := size.y / 720.0
 	_stage = Rect2(64 * sx, 116 * sy, 1152 * sx, 500 * sy)
-	# The street shot spans the screen without increasing the ride viewport's pixel budget.
-	_ride_stage = Rect2(0, 135 * sy, size.x, 450 * sy)
-	_city_picture.position = _ride_stage.position
-	_city_picture.size = _ride_stage.size
+	_city_picture.position = _stage.position
+	_city_picture.size = _stage.size
 	if is_instance_valid(city_map):
 		if _city_picture.visible:
-			city_map.resize_ride(_ride_stage.size)
+			city_map.resize_ride(_stage.size)
 		elif _city_ride_start_frame >= 0:
-			city_map.prepare_ride_view(_ride_stage.size)
+			city_map.prepare_ride_view(_stage.size)
 	_title.position = Vector2(64 * sx, 26 * sy)
 	_title.size = Vector2(890 * sx, 50 * sy)
 	_details.position = Vector2(64 * sx, 76 * sy)
@@ -640,18 +680,27 @@ func _layout() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK if _high_contrast else INK)
-	if _stage.size.x <= 0 or not _arrival_art_loaded or _city_picture.visible:
+	if _stage.size.x <= 0:
 		return
-	var choreography := _choreography()
-	if _backdrop != null:
-		_draw_environment_layer(_backdrop, choreography)
+	if _arrival_art_loaded and (not _city_picture.visible or _arrival_handoff_elapsed >= 0.0) and _backdrop != null:
+		_draw_environment_layer(_backdrop, _choreography())
 	else:
 		draw_rect(_stage, Color("#18212d"))
-	draw_rect(_stage, CYAN if _high_contrast else Color("#255b62"), false, 2.0)
-	var progress := float(choreography["arrival_progress"])
+	# The image layers sit inside this stroke in both shots.
+	draw_rect(_stage.grow(1.0), CYAN if _high_contrast else Color("#255b62"), false, 2.0)
+	var progress := _journey_progress()
 	var line_y := _stage.end.y + 12.0
 	draw_line(Vector2(_stage.position.x, line_y), Vector2(_stage.end.x, line_y), Color("#243540"), 3.0)
 	draw_line(Vector2(_stage.position.x, line_y), Vector2(_stage.position.x + _stage.size.x * progress, line_y), CYAN, 3.0)
+
+
+func _journey_progress() -> float:
+	if _city_picture.visible and _arrival_handoff_elapsed < 0.0 and is_instance_valid(city_map):
+		return STREET_PROGRESS_SHARE * city_map.ride_progress()
+	var progress := float(_choreography()["arrival_progress"])
+	if _city_arrival_progress_start >= 0.0:
+		return lerpf(STREET_PROGRESS_SHARE, 1.0, inverse_lerp(_city_arrival_progress_start, 1.0, progress))
+	return progress
 
 
 func _source_height_uv() -> float:
@@ -671,15 +720,19 @@ func _environment_source_rect(texture: Texture2D, choreography: Dictionary, main
 	return Rect2(float(choreography[camera_key]) * native.x, top * native.y, width_uv * native.x, height_uv * native.y)
 
 
+func _stage_uv(uv: Vector2, choreography: Dictionary) -> Vector2:
+	return Vector2((uv.x - float(choreography["camera_x_uv"])) / _source_width_uv(),
+		(uv.y - float(_scene.get("source_top_y_uv", 0.5375))) / _source_height_uv())
+
+
 func _world_point(uv: Vector2, choreography: Dictionary) -> Vector2:
-	var height_uv := _source_height_uv()
-	return _stage.position + Vector2((uv.x - float(choreography["camera_x_uv"])) / _source_width_uv(), (uv.y - float(_scene.get("source_top_y_uv", 0.5375))) / height_uv) * _stage.size
+	return _stage.position + _stage_uv(uv, choreography) * _stage.size
 
 
 func _update_scene_views() -> void:
 	if _vehicle_view == null or _stage.size.x <= 0 or _stage.size.y <= 0:
 		return
-	if not _arrival_art_loaded or _city_picture.visible:
+	if not _arrival_art_loaded or (_city_picture.visible and _arrival_handoff_elapsed < 0.0):
 		for view in [_main_scene_view, _vehicle_view, _entrance_back, _entrance_front, _avatar_clip, _stage_tint]:
 			view.hide()
 		return
@@ -733,7 +786,10 @@ func _update_scene_views() -> void:
 		})
 	_stage_tint.position = _stage.position
 	_stage_tint.size = _stage.size
-	var minute := int(_receipt.get("departed_game_clock_minutes", 0)) % 1440
+	var minute := int(_receipt.get("departed_game_clock_minutes", 0))
+	if _city_arrival_progress_start >= 0.0:
+		minute = int(_receipt.get("arrived_game_clock_minutes", minute + int(_receipt.get("base_minutes", 0))))
+	minute %= 1440
 	_stage_tint.visible = active and not _high_contrast and (minute < 360 or minute >= 1200)
 	_stage_tint.color = Color(0.04, 0.07, 0.22, 0.18)
 

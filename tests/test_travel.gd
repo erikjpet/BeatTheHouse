@@ -1275,6 +1275,7 @@ func _travel(app) -> String:
 	var staged_departure := false
 	var played_before_preparation := false
 	var covered_room_animation_time := -1.0
+	var saw_arrival_handoff := false
 	while not app._pending_player_map_travel.is_empty() and Time.get_ticks_msec() < deadline:
 		await process_frame
 		if city.trip_elapsed >= 0 and not app._player_map_travel_staged:
@@ -1302,12 +1303,26 @@ func _travel(app) -> String:
 				continue
 			if app.environment_canvas.actor_route_time <= covered_room_animation_time:
 				return "The covered room stopped animating during departure."
+			if app.travel_cinematic_overlay.phase == "street_travel":
+				city.advance_ride(city.trip_duration)
+				continue
+			if app.travel_cinematic_overlay.phase == "arrival_handoff":
+				if not app.travel_cinematic_overlay.street_ride_in_motion() or not app.travel_cinematic_overlay.snapshot().has_art:
+					return "The arrival handoff did not show the prepared exterior under the street shot."
+				saw_arrival_handoff = true
+				continue
+			if not saw_arrival_handoff:
+				continue
+			if app.travel_cinematic_overlay.street_ride_in_motion() or city.trip_elapsed >= 0.0:
+				return "The city ride kept running after the facade took over."
 			app.travel_cinematic_overlay.skip_to_receipt()
 			if not app.travel_cinematic_overlay.departure_pending() or app.travel_cinematic_overlay.phase == "receipt":
 				return "Skipping a pending departure displayed a receipt before settlement."
 			skipped_departure = true
 	if not played_before_preparation:
 		return "The city ride did not begin before destination preparation."
+	if not saw_arrival_handoff:
+		return "The city ride skipped the handoff to the facade."
 	if not staged_departure:
 		return "The browser route did not prepare the destination across frames."
 	if not skipped_departure:

@@ -91,6 +91,7 @@
 - [x] Show city labels only for the selected stop and its route. Give lookalike venue pins distinct silhouettes.
 
 - [x] Integrate the surveyed 3D city into run travel. Show the quoted street route with a pulsing neon core, a faint glow behind buildings and one handoff to the venue arrival.
+- [ ] Match the 3D venue frontages and curb positions to the illustrated arrivals so the approach can play as one continuous shot. The first pass shares the frame and aligns the doorway during a short dissolve.
 
 - [x] Route the heist’s gold and Rourke’s chip payout cues through their registered sound profiles.
 - [x] Play Rourke’s chip reveal before the recap after a successful showdown without a Home keepsake selection.
