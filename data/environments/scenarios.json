@@ -132,7 +132,7 @@
         "economic_profile_overrides": {"shop_price_multiplier": 1.2},
         "service_add": ["house_drink"],
         "music_profile_override": {"bpm": 76, "ambience": 0.76, "texture": "rain"},
-        "presentation": {"palette_tint": "#c77dff", "lighting_key": "fence_night", "crowd_density": "medium", "signage_line": "HOT GOODS. REAL MONEY."},
+        "presentation": {"palette_tint": "#c77dff", "lighting_key": "fence_night", "crowd_density": "medium", "signage_line": "HOT GOODS. NO QUESTIONS."},
         "exclusive_opportunity": {"event_id": "scenario_fence_night_mags"},
         "security_overrides": {"strictness_band": "relaxed", "cheat_risk_window": "wide"},
         "hook_flags": {"recruitment_anchor": "mags", "fence_prices_real": true}
@@ -606,7 +606,7 @@
         "patron_set": ["underground_high_rollers"], "event_pool_add": ["scenario_punchline_high_stakes_table"], "service_add": ["punchline_private_table"],
         "economic_profile_overrides": {"stake_floor": 25, "stake_ceiling": 140}, "game_modifier_hooks": {"table_tone": "serious"},
         "music_profile_override": {"bpm": 72, "ambience": 0.72, "texture": "basement_hush"},
-        "presentation": {"palette_tint": "#7209b7", "lighting_key": "high_stakes", "crowd_density": "dense", "signage_line": "REAL MONEY. CREW RULES."},
+        "presentation": {"palette_tint": "#7209b7", "lighting_key": "high_stakes", "crowd_density": "dense", "signage_line": "HIGH STAKES. CREW RULES."},
         "exclusive_opportunity": {"event_id": "scenario_punchline_high_stakes_table"}, "security_overrides": {"strictness_band": "crew_rules", "cheat_risk_window": "narrow"},
         "hook_flags": {"punchline_layer": "casino", "high_stakes_table": true}
       }

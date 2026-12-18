@@ -5,6 +5,7 @@ extends GameModule
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
 const RuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
+const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
 const RitualProjectionScript := preload("res://scripts/core/bar_dice_ritual_projection.gd")
 
@@ -309,27 +310,10 @@ func wager_cost_for_context(action_id: String, stake: int, run_state: RunState, 
 
 
 func _bar_dice_wager_cost_proposal(action_id: String, stake: int, run_snapshot: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var input := {
-		"action_id": action_id,
-		"stake": stake,
-		"run_snapshot": run_snapshot,
-		"ui_state": ui_state,
-	}
 	var candidate := RunState.new()
 	candidate.from_dict(run_snapshot.duplicate(true))
-	var cost := 0
-	if action_id == "press":
-		var table := _dice_state_preview(candidate, candidate.current_environment)
-		var offer := _copy_dict(_copy_dict(table.get("last_result", {})).get("press_offer", {}))
-		if bool(offer.get("available", false)):
-			cost = mini(maxi(1, int(offer.get("risk", stake))), maxi(0, candidate.wager_balance_for_game(get_id(), candidate.current_environment)))
-	elif action_id in ["roll", "loaded_toss", "palmed_swap"]:
-		var table := _dice_state_preview(candidate, candidate.current_environment)
-		cost = _sealed_bar_dice_stake(stake, table, ui_state, candidate, candidate.current_environment)
-	return {
-		"cost": maxi(0, cost),
-		"input_fingerprint": RuntimeScript.canonical_fingerprint(input),
-	}
+	var cost := _bar_dice_wager_cost_candidate(action_id, stake, candidate, ui_state)
+	return ReplayScript.wager_proposal(cost, action_id, stake, run_snapshot, ui_state)
 
 
 func _bar_dice_wager_cost_candidate(action_id: String, stake: int, candidate: RunState, ui_state: Dictionary = {}) -> int:
@@ -860,30 +844,13 @@ func _bar_dice_compatibility_simulation(action_id: String, stake: int, run_state
 
 
 func _bar_dice_resolve_proposal(action_id: String, stake: int, run_snapshot: Dictionary, rng_snapshot: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var proposal_input := {
-		"action_id": action_id,
-		"stake": stake,
-		"run_snapshot": run_snapshot,
-		"rng_snapshot": rng_snapshot,
-		"ui_state": ui_state,
-	}
 	var candidate := RunState.new()
 	candidate.from_dict(run_snapshot.duplicate(true))
 	var proposal_rng := RngStream.new()
 	proposal_rng.restore(rng_snapshot.duplicate(true))
-	var resolution_ui_state := ui_state.duplicate(true)
-	if not resolution_ui_state.has("surface_time_msec"):
-		resolution_ui_state["surface_time_msec"] = GameModule.deterministic_time_msec(candidate, {})
-	var result := _resolve_bar_dice_proposal_core(action_id, stake, candidate, candidate.current_environment, proposal_rng, resolution_ui_state)
-	var proposal := {
-		"ok": bool(result.get("ok", false)),
-		"input_fingerprint": RuntimeScript.canonical_fingerprint(proposal_input),
-		"result": result.duplicate(true),
-		"run_snapshot": candidate.to_save_snapshot(),
-		"rng_snapshot": proposal_rng.snapshot(),
-	}
-	proposal["output_fingerprint"] = RuntimeScript.canonical_fingerprint(proposal)
-	return proposal
+	var result := _bar_dice_resolve_candidate(action_id, stake, candidate, proposal_rng, ui_state)
+	var input_fingerprint := ReplayScript.input_fingerprint(action_id, stake, run_snapshot, rng_snapshot, ui_state)
+	return ReplayScript.resolution(input_fingerprint, result.duplicate(true), candidate, proposal_rng)
 
 
 func _bar_dice_resolve_candidate(action_id: String, stake: int, candidate: RunState, proposal_rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
@@ -905,48 +872,8 @@ func _bar_dice_resolve_candidate(action_id: String, stake: int, candidate: RunSt
 func _bar_dice_authority_evidence(candidate: RunState, action_id: String, stake: int, ui_state: Dictionary = {}) -> Dictionary:
 	if candidate == null:
 		return {}
-	var environment := candidate.current_environment
-	var table := _table_state_preview(candidate, environment).duplicate(false)
-	# The host authenticates replay history and pending apply state separately.
-	table.erase(ActionAuthorityScript.LEDGER_KEY)
-	table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
-	var environment_evidence := environment.duplicate(false)
-	environment_evidence.erase("environment_runtime_revision")
-	# Exclude unrelated games and histories from replay authority.
-	environment_evidence["game_states"] = {get_id(): table}
-	return {
-		"version": 1,
-		"game_id": get_id(),
-		"action_id": action_id,
-		"stake": maxi(0, stake),
-		"account_checkpoint": candidate.action_authority_checkpoint_fingerprint(),
-		"bankroll": candidate.bankroll,
-		"grand_casino_chips": candidate.grand_casino_chips,
-		"rng_seed": candidate.rng_seed,
-		"rng_state": candidate.rng_state,
-		"simulation_msec": candidate.simulation_msec,
-		"game_clock_minutes": candidate.game_clock_minutes,
-		"seed_text": candidate.seed_text,
-		"seed_value": candidate.seed_value,
-		"run_status": candidate.run_status,
-		"economic_state": candidate.economic_state,
-		"challenge_config": candidate.challenge_config,
-		"inventory": candidate.inventory,
-		"active_item_id": candidate.active_item_id,
-		"suspicion": candidate.suspicion,
-		"baseline_luck": candidate.baseline_luck,
-		"drunk_level": candidate.drunk_level,
-		"alcoholic_level": candidate.alcoholic_level,
-		"narrative_flags": candidate.narrative_flags,
-		"crew_play_state": candidate.crew_play_state,
-		"grand_casino_staffing": candidate.grand_casino_staffing,
-		"rourke_current_room": candidate.rourke_current_room,
-		"rourke_current_spot": candidate.rourke_current_spot,
-		"rourke_facing": candidate.rourke_facing,
-		"rourke_off_floor_actions": candidate.rourke_off_floor_actions,
-		"environment": environment_evidence,
-		"ui_state": ui_state,
-	}
+	var table := _table_state_preview(candidate, candidate.current_environment)
+	return ReplayScript.table_evidence(candidate, get_id(), table, action_id, stake, ui_state)
 
 
 func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:

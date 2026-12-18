@@ -12,7 +12,11 @@ from PIL import Image, ImageChops, ImageColor, ImageDraw
 from alternate_pack_art import WRAPPERS
 from collector_illustrations import DRAWS, illustration
 from collector_lettering import edition_label, masthead, quantity
-from render import ART, image_from_svg
+from render import ART, HERE, image_from_svg
+
+
+# First Edition uses the Normal packaging with a slip. Ivory art survives on Alternate tickets.
+PACKAGING = tuple(key for key in DRAWS if not key.endswith("/ivory"))
 
 
 @dataclass(frozen=True)
@@ -287,24 +291,36 @@ def dress_cutout(original, ink, bounds):
     return result
 
 
+def stock_and_logo(key):
+    series = key.split("/",1)[0]
+    stock = INKS[key]
+    ticket = ALTERNATE_TICKETS.get(key)
+    if ticket is not None:
+        stock = replace(stock, ground=ticket.ink, accent=ticket.accent, metal=ticket.trim)
+    logo = image_from_svg(masthead(series,stock),800)
+    return stock, logo.crop(logo.getbbox())
+
+
+def ticket_lid(key):
+    if key in PACKAGING:
+        return Image.open(output_path(key,"lid"))
+    stock, logo = stock_and_logo(key)
+    return PrintFace(key,"lid",SURFACES["lid"][0],logo,stock).render()
+
+
 def print_stock(keys, surfaces, output=None):
     for key in keys:
-        series = key.split("/",1)[0]
-        stock = INKS[key]
-        ticket = ALTERNATE_TICKETS.get(key)
-        if ticket is not None:
-            stock = replace(stock, ground=ticket.ink, accent=ticket.accent, metal=ticket.trim)
-        logo = image_from_svg(masthead(series,stock),800)
-        logo = logo.crop(logo.getbbox())
+        stock, logo = stock_and_logo(key)
         for surface in surfaces:
             native_size, bounds = SURFACES[surface]
             source = output_path(key,surface)
             x0,y0,x1,y1 = bounds
             printed = PrintFace(key,surface,(x1-x0,y1-y0),logo,stock).render()
             if surface != "lid":
-                with Image.open(source) as prior:
+                template = source if key in PACKAGING else HERE / "templates" / key / source.name
+                with Image.open(template) as prior:
                     if prior.size != native_size:
-                        raise ValueError(f"Unexpected chassis size for {source}")
+                        raise ValueError(f"Unexpected chassis size for {template}")
                     printed = dress_cutout(prior.convert("RGBA"),printed,bounds)
             target = source if output is None else output / source.relative_to(ART)
             target.parent.mkdir(parents=True,exist_ok=True)
@@ -331,6 +347,6 @@ if __name__ == "__main__":
     unknown = set(args.issues) - DRAWS.keys()
     if unknown:
         parser.error("Unknown wrapper issues: " + ", ".join(sorted(unknown)))
-    print_stock(args.issues or DRAWS,args.surface or SURFACES,args.output_dir)
+    print_stock(args.issues or PACKAGING,args.surface or SURFACES,args.output_dir)
     if not args.issues and not args.surface:
         print_edition_slips(args.output_dir)

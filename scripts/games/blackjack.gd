@@ -5,7 +5,7 @@ const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const CardShoeScript := preload("res://scripts/core/card_shoe.gd")
 const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
 const PlayingCardRendererScript := preload("res://scripts/games/playing_card_renderer.gd")
-const RuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
+const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
 const ShowdownDuelProjectionScript := preload("res://scripts/core/grand_casino_duel_ritual_projection.gd")
 const C_DARK := VisualStyleScript.DARK
@@ -2344,28 +2344,13 @@ func _blackjack_compatibility_read_only_core_allowed(action_id: String, run_stat
 
 
 func _blackjack_resolve_proposal(action_id: String, stake: int, run_snapshot: Dictionary, rng_snapshot: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var proposal_input := {
-		"action_id": action_id,
-		"stake": stake,
-		"run_snapshot": run_snapshot,
-		"rng_snapshot": rng_snapshot,
-		"ui_state": ui_state,
-	}
-	var input_fingerprint := RuntimeScript.canonical_fingerprint(proposal_input)
+	var input_fingerprint := ReplayScript.input_fingerprint(action_id, stake, run_snapshot, rng_snapshot, ui_state)
 	var candidate := RunState.new()
 	candidate.from_dict(run_snapshot)
 	var rng := RngStream.new()
 	rng.restore(rng_snapshot)
 	var result := _blackjack_resolve_candidate(action_id, stake, candidate, rng, ui_state, false)
-	var proposal := {
-		"ok": bool(result.get("ok", false)),
-		"input_fingerprint": input_fingerprint,
-		"result": result.duplicate(true),
-		"run_snapshot": candidate.to_save_snapshot(),
-		"rng_snapshot": rng.snapshot(),
-	}
-	proposal["output_fingerprint"] = RuntimeScript.canonical_fingerprint(proposal)
-	return proposal
+	return ReplayScript.resolution(input_fingerprint, result.duplicate(true), candidate, rng)
 
 
 func _blackjack_compact_authority_allowed(candidate: RunState, action_id: String, _stake: int, _ui_state: Dictionary = {}) -> bool:
@@ -2433,16 +2418,11 @@ func _blackjack_authority_evidence(candidate: RunState, action_id: String, stake
 		var states: Dictionary = environment.get("game_states", {}).duplicate(false)
 		var state_key := transient_state_key_context().strip_edges()
 		if state_key.is_empty(): state_key = get_id()
-		var table: Dictionary = states.get(state_key, {}).duplicate(false)
-		table.erase(ActionAuthorityScript.LEDGER_KEY)
-		table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
+		var table := ReplayScript.table_state(states.get(state_key, {}))
 		if not legacy_context:
 			states = {}
 			if state_key != get_id() and environment.get("game_states", {}).has(get_id()):
-				var canonical_table: Dictionary = environment["game_states"][get_id()].duplicate(false)
-				canonical_table.erase(ActionAuthorityScript.LEDGER_KEY)
-				canonical_table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
-				states[get_id()] = canonical_table
+				states[get_id()] = ReplayScript.table_state(environment["game_states"][get_id()])
 		states[state_key] = table
 		environment["game_states"] = states
 		snapshot["current_environment"] = environment
@@ -2462,9 +2442,7 @@ func _blackjack_authority_evidence(candidate: RunState, action_id: String, stake
 			"room_context": _blackjack_authority_room_context(candidate), "town_reputation": reputation}
 	var environment := candidate.current_environment
 	var stored_table := _peek_table_state(environment)
-	var table := stored_table.duplicate(false) if not stored_table.is_empty() else _table_state_preview(candidate, environment).duplicate(false)
-	table.erase(ActionAuthorityScript.LEDGER_KEY)
-	table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
+	var table := ReplayScript.table_state(stored_table if not stored_table.is_empty() else _table_state_preview(candidate, environment))
 	var environment_evidence := {
 		"id": environment.get("id", ""),
 		"archetype_id": environment.get("archetype_id", ""),
@@ -2475,38 +2453,9 @@ func _blackjack_authority_evidence(candidate: RunState, action_id: String, stake
 		"local_narrative_flags": environment.get("local_narrative_flags", {}),
 		"game_states": {get_id(): table},
 	}
-	var room_context := _blackjack_authority_room_context(candidate)
-	return {
-		"version": 1,
-		"game_id": get_id(),
-		"account_checkpoint": candidate.action_authority_checkpoint_fingerprint(),
-		"bankroll": candidate.bankroll,
-		"grand_casino_chips": candidate.grand_casino_chips,
-		"rng_seed": candidate.rng_seed,
-		"rng_state": candidate.rng_state,
-		"simulation_msec": candidate.simulation_msec,
-		"game_clock_minutes": candidate.game_clock_minutes,
-		"seed_text": candidate.seed_text,
-		"seed_value": candidate.seed_value,
-		"run_status": candidate.run_status,
-		"economic_state": candidate.economic_state,
-		"challenge_config": candidate.challenge_config,
-		"inventory": candidate.inventory,
-		"active_item_id": candidate.active_item_id,
-		"suspicion": candidate.suspicion,
-		"baseline_luck": candidate.baseline_luck,
-		"drunk_level": candidate.drunk_level,
-		"alcoholic_level": candidate.alcoholic_level,
-		"narrative_flags": candidate.narrative_flags,
-		"crew_play_state": candidate.crew_play_state,
-		"grand_casino_staffing": candidate.grand_casino_staffing,
-		"grand_casino_room_context": room_context,
-		"rourke_current_room": candidate.rourke_current_room,
-		"rourke_current_spot": candidate.rourke_current_spot,
-		"rourke_facing": candidate.rourke_facing,
-		"rourke_off_floor_actions": candidate.rourke_off_floor_actions,
-		"environment": environment_evidence,
-	}
+	var evidence := {"version": 1, "game_id": get_id()}
+	ReplayScript.append_run_evidence(evidence, candidate, environment_evidence, _blackjack_authority_room_context(candidate))
+	return evidence
 
 
 func foreground_blocks_environment_runtime(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> bool:
@@ -2916,10 +2865,7 @@ func _blackjack_wager_cost_proposal(action_id: String, stake: int, run_snapshot:
 	var candidate := RunState.new()
 	candidate.from_dict(run_snapshot)
 	var cost := _blackjack_wager_cost_candidate(action_id, stake, candidate, ui_state)
-	return {
-		"cost": cost,
-		"input_fingerprint": RuntimeScript.canonical_fingerprint({"action_id": action_id, "stake": stake, "run_snapshot": run_snapshot, "ui_state": ui_state}),
-	}
+	return ReplayScript.wager_proposal(cost, action_id, stake, run_snapshot, ui_state)
 
 
 func _blackjack_wager_cost_candidate(action_id: String, stake: int, candidate: RunState, ui_state: Dictionary = {}) -> int:

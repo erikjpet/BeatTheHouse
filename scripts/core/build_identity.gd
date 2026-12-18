@@ -2,6 +2,7 @@ class_name BuildIdentity
 extends RefCounted
 
 
+const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
 const MANIFEST_PATH := "res://build_manifest.json"
 const REQUIRED_FIELDS := [
 	"build_version",
@@ -85,4 +86,4 @@ static func telemetry_identity(runtime_options: Dictionary = {}) -> Dictionary:
 
 static func _distribution_build() -> bool:
 	var override := OS.get_environment("BTH_FORCE_DISTRIBUTION_BUILD").strip_edges().to_lower()
-	return OS.has_feature("distribution_build") or ["1", "true", "yes", "on"].has(override)
+	return PersistencePathsScript.distribution_build() or ["1", "true", "yes", "on"].has(override)

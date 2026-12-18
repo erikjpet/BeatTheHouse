@@ -1,6 +1,7 @@
 extends RefCounted
 
 const PixelSceneCanvasScript := preload("res://scripts/ui/pixel_scene_canvas.gd")
+const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
 
 
 static func build_start_screen(host: Variant) -> void:
@@ -217,7 +218,7 @@ static func _build_room_actions(host: Variant) -> void:
 	room.add_action("pool", "Pool Table", "Shoot a solo practice rack.", "Play Pool",
 		host._portrait_menu_callback(Callable(room, "open_pool_practice")))
 	host.collections_button = room.add_action("home", "Travel Home", "Visit your home", "Travel Home",
-		host._portrait_menu_callback(Callable(host, "open_collection_browser")))
+		host._portrait_menu_callback(Callable(host, "open_meta_home")))
 	host.inventory_button = room.add_action("inventory", "Inventory", "Browse your items", "Open Inventory",
 		host._portrait_menu_callback(Callable(host, "open_inventory_page")))
 	host.career_button = room.add_action("career", "Career", "View your run records", "View Records",
@@ -535,7 +536,6 @@ static func build_run_screen(host: Variant) -> void:
 	visual_stack.add_child(host.summary_label)
 	host._build_run_report_screen(visual_stack)
 	host.environment_canvas = PixelSceneCanvasScript.new()
-	host.environment_canvas.set_developer_slot_placement_shortcut_enabled(true)
 	host.environment_canvas.clip_contents = true
 	host.environment_canvas.custom_minimum_size = host.ENVIRONMENT_CANVAS_MIN_SIZE
 	host.environment_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -548,16 +548,18 @@ static func build_run_screen(host: Variant) -> void:
 	host.environment_canvas.bar_pool_bid_requested.connect(host._on_bar_pool_bid_requested)
 	host.environment_canvas.bar_pool_match_boundary.connect(host._on_bar_pool_match_boundary)
 	host.environment_canvas.view_geometry_changed.connect(host._on_environment_view_geometry_changed)
-	host.environment_canvas.developer_placement_lock_requested.connect(host._on_developer_placement_lock_requested)
-	host.environment_canvas.developer_placement_reset_requested.connect(host._on_developer_placement_reset_requested)
-	host.environment_canvas.developer_placement_promote_requested.connect(host._on_developer_placement_promote_requested)
-	host.environment_canvas.developer_placement_refresh_requested.connect(host._on_developer_placement_refresh_requested)
-	host.environment_canvas.developer_placement_export_requested.connect(host._on_developer_placement_export_requested)
-	host.environment_canvas.developer_layout_save_requested.connect(host._on_developer_layout_save_requested)
-	host.environment_canvas.developer_slot_layer_requested.connect(host._on_developer_slot_layer_requested)
-	host.environment_canvas.developer_slot_scale_requested.connect(host._on_developer_slot_scale_requested)
-	host.environment_canvas.developer_placement_undo_requested.connect(host._on_developer_placement_undo_requested)
-	host.environment_canvas.developer_slot_placement_shortcut_toggled.connect(host._on_developer_slot_placement_shortcut_toggled)
+	if not PersistencePathsScript.distribution_build():
+		host.environment_canvas.set_developer_slot_placement_shortcut_enabled(true)
+		host.environment_canvas.developer_placement_lock_requested.connect(host._on_developer_placement_lock_requested)
+		host.environment_canvas.developer_placement_reset_requested.connect(host._on_developer_placement_reset_requested)
+		host.environment_canvas.developer_placement_promote_requested.connect(host._on_developer_placement_promote_requested)
+		host.environment_canvas.developer_placement_refresh_requested.connect(host._on_developer_placement_refresh_requested)
+		host.environment_canvas.developer_placement_export_requested.connect(host._on_developer_placement_export_requested)
+		host.environment_canvas.developer_layout_save_requested.connect(host._on_developer_layout_save_requested)
+		host.environment_canvas.developer_slot_layer_requested.connect(host._on_developer_slot_layer_requested)
+		host.environment_canvas.developer_slot_scale_requested.connect(host._on_developer_slot_scale_requested)
+		host.environment_canvas.developer_placement_undo_requested.connect(host._on_developer_placement_undo_requested)
+		host.environment_canvas.developer_slot_placement_shortcut_toggled.connect(host._on_developer_slot_placement_shortcut_toggled)
 	host.room_focus_stage = host.RoomFocusStage.new()
 	host.room_focus_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	visual_stack.add_child(host.room_focus_stage)
@@ -581,9 +583,6 @@ static func build_run_screen(host: Variant) -> void:
 	host.room_focus_stage.install(host.environment_canvas, host.game_surface_canvas)
 	host.environment_canvas.observer_clock = host._environment_simulation_time_msec
 	host.game_surface_canvas.observer_clock = host._environment_simulation_time_msec
-	host.cheat_dock = host.CheatDockScript.new()
-	host.cheat_dock.action_selected.connect(Callable(host, "select_game_action"))
-	host.add_child(host.cheat_dock)
 
 	host.action_panel_container = host._panel_container(VisualStyle.DARK_3, VisualStyle.PINK)
 	host.action_panel_container.custom_minimum_size = Vector2.ZERO

@@ -157,24 +157,38 @@ func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 }
 
 
+func _capacity_limited_actions(run_state: RunState, environment: Dictionary) -> Dictionary:
+	var ceiling := maxi(1, run_state.wager_capacity_for_game(get_id(), environment))
+	return {
+		"ok": true,
+		"type": "game_actions",
+		"game_id": get_id(),
+		"legal_actions": legal_actions(run_state, environment),
+		"cheat_actions": cheat_actions(run_state, environment),
+		"stake_floor": 1,
+		"stake_ceiling": ceiling,
+		"base_stake_ceiling": ceiling,
+		"economy_state": run_state.economy(),
+		"economy_pressure_applied": false,
+	}
+
+
 static func stake_floor_for_game(environment: Dictionary, game_id: String, fallback_floor: int = 1) -> int:
-	var economic_profile: Dictionary = environment.get("economic_profile", {}) if typeof(environment.get("economic_profile", {})) == TYPE_DICTIONARY else {}
-	var floor := int(economic_profile.get("stake_floor", fallback_floor))
-	var overrides: Dictionary = economic_profile.get("game_stake_floor_overrides", {}) if typeof(economic_profile.get("game_stake_floor_overrides", {})) == TYPE_DICTIONARY else {}
-	var normalized_game_id := game_id.strip_edges()
-	if not normalized_game_id.is_empty() and overrides.has(normalized_game_id):
-		floor = int(overrides.get(normalized_game_id, floor))
-	return maxi(0, floor)
+	return _stake_limit_for_game(environment, game_id, "stake_floor", "game_stake_floor_overrides", fallback_floor)
 
 
 static func stake_ceiling_for_game(environment: Dictionary, game_id: String, fallback_ceiling: int = 1) -> int:
-	var economic_profile: Dictionary = environment.get("economic_profile", {}) if typeof(environment.get("economic_profile", {})) == TYPE_DICTIONARY else {}
-	var ceiling := int(economic_profile.get("stake_ceiling", fallback_ceiling))
-	var overrides: Dictionary = economic_profile.get("game_stake_ceiling_overrides", {}) if typeof(economic_profile.get("game_stake_ceiling_overrides", {})) == TYPE_DICTIONARY else {}
+	return _stake_limit_for_game(environment, game_id, "stake_ceiling", "game_stake_ceiling_overrides", fallback_ceiling)
+
+
+static func _stake_limit_for_game(environment: Dictionary, game_id: String, limit_key: String, overrides_key: String, fallback: int) -> int:
+	var economic_profile := _owned_dict(environment.get("economic_profile", {}))
+	var limit := int(economic_profile.get(limit_key, fallback))
+	var overrides := _owned_dict(economic_profile.get(overrides_key, {}))
 	var normalized_game_id := game_id.strip_edges()
 	if not normalized_game_id.is_empty() and overrides.has(normalized_game_id):
-		ceiling = int(overrides.get(normalized_game_id, ceiling))
-	return maxi(0, ceiling)
+		limit = int(overrides.get(normalized_game_id, limit))
+	return maxi(0, limit)
 
 
 func surface_state(_run_state: RunState, _environment: Dictionary, _ui_state: Dictionary = {}) -> Dictionary:

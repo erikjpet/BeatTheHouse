@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -15,6 +16,11 @@ HEADER_BYTES = 112
 FORBIDDEN_PATHS = {
     "assets/art/ui/source_index.json",
     "data/art/art_manifest.json",
+}
+WINDOWS_IMPORT_SCRIPTS = {
+    "scripts/ui/city/import_city_batches.gd",
+    "scripts/ui/city/city_mesh_batch.gd",
+    "scripts/ui/city/city_surface_tiles.gd",
 }
 FORBIDDEN_PREFIXES = (
     ".tmp/",
@@ -142,15 +148,113 @@ def audit(entries: list[dict]) -> list[str]:
     return failures
 
 
+def verify_project_settings(project: bytes, version: str) -> None:
+    if not project.startswith(b"ECFG"):
+        raise ValueError("invalid embedded Godot project")
+    # ECFG stores length-prefixed key/Variant pairs. Only decode string Variants.
+    strings = {}
+    cursor = 8
+    for _ in range(u32(project, 4)):
+        end = cursor + 4 + u32(project, cursor)
+        key = project[cursor + 4:end]
+        cursor = end + 4 + u32(project, end)
+        value = project[end + 4:cursor]
+        if u32(value, 0) == 4:
+            strings[key] = value[8:8 + u32(value, 4)].decode()
+    if strings.get(b"application/config/version") != version:
+        raise ValueError("embedded project version differs from the release manifest")
+    if "distribution_build" not in strings.get(b"_custom_features", "").split(","):
+        raise ValueError("embedded project is missing the distribution_build feature")
+
+
+def verify_depot_paths(paths: set[str]) -> None:
+    """Match the release preset to the game's catalog, including dynamically loaded resources."""
+    root = Path(__file__).resolve().parents[1]
+    expected = {
+        "icon.svg", "icon.svg.import", "default_bus_layout.tres.remap", "project.binary",
+        "build_manifest.json", "addons/coin_pusher_native/coin_pusher_native.gdextension",
+        ".godot/extension_list.cfg", ".godot/global_script_class_cache.cfg", ".godot/uid_cache.bin",
+    }
+    excluded = FORBIDDEN_PATHS | WINDOWS_IMPORT_SCRIPTS
+    for folder in ("assets", "data", "scenes", "scripts"):
+        for source in (root / folder).rglob("*"):
+            path = source.relative_to(root).as_posix()
+            if path in excluded or path.startswith(("scripts/tests/", "assets/audio/music_web/", "assets/audio/sfx_web/")):
+                continue
+            if source.suffix == ".gd":
+                expected.update((path + ".remap", path + "c"))
+            elif source.suffix in {".tres", ".tscn"}:
+                expected.add(path + ".remap")
+            elif source.suffix in {".png", ".webp", ".svg", ".glb", ".ttf", ".wav"}:
+                expected.add(path if path in paths else path + ".import")
+            elif source.suffix in {".gdshader", ".gdshaderinc", ".json", ".bthpcm", ".bthstems"}:
+                expected.add(path)
+    expected.add("assets/fonts/young_serif/OFL.txt")
+    # Godot assigns hashes to the converted resources referenced by remaps and imports.
+    actual = {p for p in paths if not p.startswith((".godot/imported/", ".godot/exported/"))}
+    if expected != actual:
+        raise ValueError(f"depot resource mismatch: missing {sorted(expected - actual)[:8]}, "
+                         f"unexpected {sorted(actual - expected)[:8]}")
+
+
+def verify_windows_depot(data: bytes, pack: dict, manifest_sha256: str) -> None:
+    """Check what Godot will load after the loose candidate manifest is left behind."""
+    start = pack["pack_offset"]
+    # Godot 4.6 embeds a PCK v3 with offsets relative to the start of the pack.
+    if (not data.startswith(b"MZ") or not data.endswith(MAGIC) or pack["pck_version"] != 3
+            or start != len(data) - 12 - u64(data, -12) or u32(data, start + 20) != 2):
+        raise ValueError("expected a Windows executable with an embedded Godot PCK v3")
+    entries = {}
+    descriptor = "addons/coin_pusher_native/coin_pusher_native.gdextension"
+    for row in pack["entries"]:
+        path = row["path"]
+        if path in entries or "\\" in path or any(part in ("", ".", "..") for part in path.split("/")):
+            raise ValueError(f"duplicate or invalid depot resource: {path}")
+        if path.startswith((".godot/imported/", ".godot/exported/")) and not path.endswith((".ctex", ".scn", ".res", ".sample", ".fontdata")):
+            raise ValueError(f"unexpected converted resource: {path}")
+        entries[path] = row
+    verify_depot_paths(set(entries))
+
+    def resource(path: str) -> bytes:
+        row = entries.get(path)
+        if not row or row["flags"]:
+            raise ValueError(f"missing or unsupported embedded resource: {path}")
+        offset = start + pack["file_base"] + row["offset"]
+        end = offset + row["bytes"]
+        if end > start + u64(data, start + 32) or hashlib.md5(data[offset:end]).hexdigest() != row["md5"]:
+            raise ValueError(f"corrupt embedded resource: {path}")
+        return data[offset:end]
+
+    embedded = resource("build_manifest.json")
+    if hashlib.sha256(embedded).hexdigest() != manifest_sha256:
+        raise ValueError("embedded build manifest differs from the registered Windows manifest")
+    manifest = json.loads(embedded)
+    if not isinstance(manifest, dict) or not re.fullmatch("[a-f0-9]{64}", str(manifest.get("engine_sha256"))):
+        raise ValueError("invalid embedded engine identity")
+    if resource(".godot/extension_list.cfg").decode().splitlines() != ["res://" + descriptor]:
+        raise ValueError("expected only the Coin Pusher native extension to be registered")
+    template = Path(__file__).resolve().parents[1] / "native/coin_pusher/coin_pusher_native.gdextension.template"
+    libraries = resource(descriptor).decode().splitlines()
+    native = manifest.get("native_library_path")
+    binding = f'windows.release.x86_64 = "res://addons/coin_pusher_native/bin/{native}"'
+    if libraries != template.read_text(encoding="utf-8").splitlines() or binding not in libraries:
+        raise ValueError("embedded Coin Pusher extension does not bind the registered release DLL")
+
+    verify_project_settings(resource("project.binary"), manifest.get("release_version"))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("package", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--depot-manifest-sha256", help="verify the Windows depot against its registered build manifest")
     args = parser.parse_args()
     data = args.package.read_bytes()
     try:
         result = find_directory(data)
-    except ValueError as exc:
+        if args.depot_manifest_sha256 is not None:
+            verify_windows_depot(data, result, args.depot_manifest_sha256)
+    except (ValueError, struct.error) as exc:
         print(f"PCK AUDIT FAIL: {exc}", file=sys.stderr)
         return 1
     failures = audit(result["entries"])
