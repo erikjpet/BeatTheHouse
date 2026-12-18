@@ -91,6 +91,7 @@ var _bottle_touch := -1
 var _bottle_touch_start := Vector2.ZERO
 var _bottle_touch_previous := Vector2.ZERO
 var _bottle_touch_swiping := false
+var _bottles_swiped := 0
 
 
 func configure_bottle_game(collection: MetaCollectionService) -> void:
@@ -371,6 +372,7 @@ func _bottle_touch_button(event: InputEventScreenTouch) -> void:
 		_bottle_touch_start = event.position
 		_bottle_touch_previous = event.position
 		_bottle_touch_swiping = false
+		_bottles_swiped = 0
 	elif _bottle_touch == event.index:
 		if not event.canceled:
 			_drag_bottles(event.position)
@@ -386,7 +388,7 @@ func _drag_bottles(point: Vector2) -> void:
 	if not _bottle_touch_swiping and point.distance_squared_to(_bottle_touch_start) < BOTTLE_SWIPE_SLOP * BOTTLE_SWIPE_SLOP:
 		return
 	_bottle_touch_swiping = true
-	room.brush_numbered_bottles(_bottle_point(_bottle_touch_previous), _bottle_point(point))
+	_bottles_swiped = room.brush_numbered_bottles(_bottle_point(_bottle_touch_previous), _bottle_point(point), _bottles_swiped)
 	_bottle_touch_previous = point
 
 
@@ -427,7 +429,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _room_mouse_position() -> Vector2:
-	if not navigation.is_visible_in_tree() or pool_practice_open() or not Rect2(Vector2.ZERO, size).has_point(_mouse_position):
+	if _bottle_touch >= 0 or not navigation.is_visible_in_tree() or pool_practice_open() or not Rect2(Vector2.ZERO, size).has_point(_mouse_position):
 		return BarArt.NO_POINTER
 	var hovered := get_viewport().gui_get_hovered_control()
 	if hovered == self or (hovered != null and navigation.is_ancestor_of(hovered)):

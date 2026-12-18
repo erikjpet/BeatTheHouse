@@ -105,6 +105,7 @@ func _run() -> void:
 	var batch_ok := _check_swipe_save(after_failure)
 	valid = valid and batch_ok
 	room.free()
+	await process_frame
 	if not valid:
 		push_error("Dive Bar reward check failed. Landings: %s, count: %d, kinds: %s, products: %s, payouts: %d, change: %d, save failure rejected: %s." % [
 			landed, result.count, kinds, products, payouts, change, not failure.ok,
@@ -138,6 +139,9 @@ func _check_touch_input() -> bool:
 	for i in range(20):
 		room.update_bottles(1.0 / 60.0)
 	valid = valid and room.bottle_label_count == 1
+	# The first bottle may already be wobbling as the finger reaches the shelf.
+	room.bottle_speeds[13] = 0.25
+	room.bottle_wait[13] = 0.18
 	for i in range(1, 51):
 		var event := InputEventScreenDrag.new()
 		event.index = 7
@@ -191,8 +195,7 @@ func _check_swipe_save(meta: MetaCollectionService) -> bool:
 	var menu := Menu.new()
 	root.add_child(menu)
 	menu.configure_bottle_game(meta)
-	# Skip shatter audio in the frame that frees this save fixture.
-	menu._bottle_rewards.hide()
+	menu.hide()
 	menu._bottle_touch = 4
 	menu._on_bottles_dropped([1])
 	var impact := Vector2(312, BarArt.COUNTER_BACK_EDGE)
@@ -205,6 +208,7 @@ func _check_swipe_save(meta: MetaCollectionService) -> bool:
 	var cold := Meta.new()
 	cold.load()
 	valid = valid and cold.dive_bar_bottles_dropped() == first + 3 and menu.room.bottle_label_count == first + 3
+	valid = valid and cold.snapshot() == meta.snapshot()
 	var rewards := menu._bottle_rewards._queue
 	valid = valid and not rewards.is_empty() and rewards[0].kind == "change" and rewards[0].get("point") == Menu.ROOM_OFFSET + impact
 	menu.free()
