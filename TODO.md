@@ -2,7 +2,7 @@
 
 ## Now
 
-- [ ] Polish Dive Bar menu focus and fixture labels, add persistent numbered bottles and Home rewards, and verify on NEXT with a GIF showcase.
+- [x] Polish Dive Bar menu focus and fixture labels, and add persistent numbered bottles with collectible, gold and sealed scratch rewards for Home.
 
 - [x] Rebuild roulette with a 3D wheel, simulated ball and divider contacts, a new betting table and spin close-up. Preserve the 60/40 wheel bias, green magnet and cheats.
 

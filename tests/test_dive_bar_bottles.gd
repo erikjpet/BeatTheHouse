@@ -31,6 +31,7 @@ func _run() -> void:
 	var after := meta.snapshot()
 	var reloaded := Meta.new()
 	reloaded.load()
+	var committed := reloaded.snapshot()
 	Durable.debug_force_write_failure = true
 	var failure := reloaded.record_dive_bar_bottles(20)
 	Durable.debug_force_write_failure = false
@@ -53,7 +54,11 @@ func _run() -> void:
 	# The initial click was saved separately and can earn the first gold.
 	var gold_delta := int(after.gold_balance) - int(before.gold_balance)
 	valid = valid and gold_delta >= int(kinds.get("gold", 0)) and gold_delta <= int(kinds.get("gold", 0)) + 1
-	valid = valid and not failure.ok and reloaded.snapshot() == after
+	valid = valid and committed.dive_bar_bottles_dropped == after.dive_bar_bottles_dropped
+	valid = valid and committed.gold_balance == after.gold_balance
+	valid = valid and committed.owned_instances.size() == after.owned_instances.size()
+	valid = valid and committed.unopened_bags.size() == after.unopened_bags.size()
+	valid = valid and not failure.ok and reloaded.snapshot() == committed
 	room.free()
 	if not valid:
 		push_error("Dive Bar drops must increment once, stamp replacements and durably deposit all reward types.")

@@ -309,7 +309,7 @@ func _gui_input(event: InputEvent) -> void:
 				_inspect_action(id)
 				accept_event()
 				return
-		var art_pointer := (event.position - stage.position) / stage.scale - ROOM_OFFSET - BarArt.ART_ORIGIN
+		var art_pointer: Vector2 = (event.position - stage.position) / stage.scale - ROOM_OFFSET - BarArt.ART_ORIGIN
 		if room.tap_numbered_bottle(art_pointer) or close_room_focus():
 			accept_event()
 
