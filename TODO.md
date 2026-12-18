@@ -19,6 +19,7 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 
 ## Now
 
+- Ship a stable 0.7.0 playtest build for outside testers.
 - Keep Web city frames within 33 ms at 4× Chromium CPU throttling during map pans,
   inspection, the Motel–Bar–Motel switch and the full 3D ride on an idle host.
 - Sustain 30 fps on the Web city map on a physical integrated GPU at 1280×720
