@@ -110,6 +110,129 @@ const WEB_AUDIO_SCRIPT := """
 		src.start(start, (group.position + start - group.startedAt) * speed % buffer.duration);
 		group.sources[role] = src;
 	}
+	// Parallel, phase-aligned paths let a state fade in without rebuilding a
+	// running graph. The dry path is the only audible path in calm play.
+	function connectArrangement(ctx, group, output, states, neutral) {
+		var input = group.input, gains = group.gains;
+		var beat = group.duration / (group.bars * 4);
+		var loop = group.sources.pad.buffer;
+		var parts = Object.keys(neutral).filter(function (role) { return group.sources[role]; });
+		var data = parts.map(function (role) { return group.sources[role].buffer.getChannelData(0); });
+		var power = 0, count = 0;
+		for (var i = 0; i < loop.length; i += 97) {
+			var sample = 0;
+			for (var j = 0; j < parts.length; j++) sample += data[j][i] * neutral[parts[j]];
+			power += sample * sample;
+			count++;
+		}
+		group.power.calm = power / Math.max(1, count);
+		group.fx = {};
+		group.modulators = [];
+		function gain(from, value) {
+			var node = ctx.createGain();
+			node.gain.value = value;
+			from.connect(node);
+			return node;
+		}
+		function filter(from, type, hz) {
+			var node = ctx.createBiquadFilter();
+			node.type = type;
+			node.frequency.value = hz;
+			node.Q.value = -3.0103;
+			from.connect(node);
+			return node;
+		}
+		function delay(from, seconds) {
+			var node = ctx.createDelay(4);
+			node.delayTime.value = seconds;
+			from.connect(node);
+			return node;
+		}
+		function send(state, signal) {
+			var fader = gain(signal, state === "calm" ? 1 : 0);
+			fader.connect(output);
+			group.fx[state] = fader;
+		}
+		function drive(strength) {
+			var node = ctx.createWaveShaper();
+			var curve = new Float32Array(8193);
+			var scale = Math.max(0.001, Math.sqrt(group.power.calm) / 0.11);
+			for (var i = 0; i < curve.length; i++) {
+				var x = (i / (curve.length - 1) * 2 - 1) / scale;
+				// Keep the small-signal gain at unity. Balance follows the effect.
+				curve[i] = Math.tanh(x * strength) * scale / strength;
+			}
+			node.curve = curve;
+			input.connect(node);
+			return node;
+		}
+		function echo(signal, fx, taps) {
+			var sum = gain(signal, 1);
+			for (var n = 0; n < taps; n++) {
+				var tap = delay(signal, beat * fx.echo_beats * (n + 1));
+				gain(tap, fx.echo_wet * Math.pow(fx.echo_feedback, n)).connect(sum);
+			}
+			return sum;
+		}
+		send("calm", input);
+		send("heat", drive(1.6));
+		send("heatmax", drive(2.6));
+		var watch = states.watched.fx;
+		send("watched", filter(filter(input, "highpass", watch.high_pass_hz), "lowpass", watch.low_pass_hz));
+
+		var drunk = states.drunk.fx;
+		gains.lead.disconnect();
+		group.leadDry = gain(gains.lead, 1);
+		group.leadLate = gain(delay(gains.lead, beat * drunk.lead_late_beats), 0);
+		group.leadDry.connect(input);
+		group.leadLate.connect(input);
+		var muffled = filter(input, "lowpass", drunk.low_pass_hz);
+		var chorus = delay(muffled, 0.010);
+		var lfo = ctx.createOscillator();
+		lfo.frequency.value = 0.6;
+		gain(lfo, 0.004).connect(chorus.delayTime);
+		group.modulators.push(lfo);
+		var wash = ctx.createGain();
+		gain(muffled, 0.7).connect(wash);
+		gain(chorus, 0.5).connect(wash);
+		send("drunk", echo(wash, drunk, 3));
+
+		// The kick and two off-beat toms retrigger the c06 recovery curve.
+		var pump = ctx.createBufferSource();
+		pump.buffer = ctx.createBuffer(1, Math.round(beat * 4 * ctx.sampleRate), ctx.sampleRate);
+		var envelope = pump.buffer.getChannelData(0);
+		for (var k = 0; k < envelope.length; k++) {
+			var t = k * 4 / envelope.length;
+			var elapsed = (t - (t >= 3 ? 3 : t >= 1.5 ? 1.5 : 0)) * beat;
+			envelope[k] = 1 - states.showdown.fx.pump * Math.exp(-elapsed / 0.12);
+		}
+		pump.loop = true;
+		pump.playbackRate.value = pump.buffer.duration / (beat * 4);
+		var showdown = gain(drive(2.2), 0);
+		pump.connect(showdown.gain);
+		group.modulators.push(pump);
+		send("showdown", showdown);
+
+		var bright = gain(input, 1);
+		gain(filter(input, "highpass", 2500), 0.12).connect(bright);
+		send("win", echo(bright, states.win.fx, 2));
+		var dark = gain(filter(input, "lowpass", states.broke.fx.low_pass_hz), 1);
+		gain(filter(input, "lowpass", 140), 0.5).connect(dark);
+		send("broke", dark);
+	}
+	function blendArrangement(group, weights, now) {
+		var dry = 1;
+		for (var state in group.fx) {
+			if (state === "calm") continue;
+			var weight = Number(weights["state_" + state] || 0);
+			group.fx[state].gain.setTargetAtTime(weight, now, 0.018);
+			dry -= weight;
+		}
+		group.fx.calm.gain.setTargetAtTime(Math.max(0, dry), now, 0.018);
+		var drag = Number(weights.state_drunk || 0);
+		group.leadDry.gain.setTargetAtTime(1 - drag, now, 0.035);
+		group.leadLate.gain.setTargetAtTime(drag, now, 0.035);
+	}
 	function parsePayload(payload, fallback) {
 		if (typeof payload === "string") {
 			try {
@@ -553,22 +676,7 @@ const WEB_AUDIO_SCRIPT := """
 			group.bars = Number(payload.bars || 1);
 			group.power = {};
 			var hasLayers = stems.some(function (stem) { return stem && stem.state_layer; });
-			if (hasLayers) {
-				// Keep a clean bypass. Reconnecting a live source can click at both edges.
-				group.input = ctx.createGain();
-				group.clean = ctx.createGain();
-				group.wet = ctx.createGain();
-				group.wet.gain.value = 0;
-				group.filter = ctx.createBiquadFilter();
-				group.filter.type = "lowpass";
-				group.filter.frequency.value = 20000;
-				group.filter.Q.value = -3;
-				group.input.connect(group.clean);
-				group.clean.connect(this.musicBus);
-				group.input.connect(group.filter);
-				group.filter.connect(group.wet);
-				group.wet.connect(this.musicBus);
-			}
+			if (hasLayers) group.input = ctx.createGain();
 			var pendingKeys = stems.map(function (stem) { return String((stem || {}).key || ""); });
 			for (var index = 0; index < stems.length; index += 1) {
 				var stem = stems[index] || {};
@@ -612,11 +720,18 @@ const WEB_AUDIO_SCRIPT := """
 			if (!Object.keys(group.sources).length) {
 				return false;
 			}
+			if (hasLayers) connectArrangement(ctx, group, this.musicBus, payload.states, payload.neutral);
 			// Decode first, then start the whole group at one AudioContext timestamp.
 			group.startedAt = ctx.currentTime;
 			for (var name in group.sources) {
 				var node = group.sources[name];
 				node.start(group.startedAt, group.position % node.loopEnd);
+			}
+			if (hasLayers) {
+				for (var mod of group.modulators) {
+					if (mod.buffer) mod.start(group.startedAt, group.position * mod.playbackRate.value % mod.buffer.duration);
+					else mod.start(group.startedAt);
+				}
 			}
 			this.musicGroups[groupId] = group;
 			return true;
@@ -665,18 +780,13 @@ const WEB_AUDIO_SCRIPT := """
 				cueLayer(this, group, layer, level > 0 || layer === payload.pending || (layer === "state_siren" && payload.pending === "state_heatmax"));
 				group.layers[layer].gain.setTargetAtTime(level, now, 0.025);
 			}
-			if (group.filter) {
-				var cutoff = Number(payload.bed_cutoff || 20000);
-				var mix = clamp((20000 - cutoff) / 1000, 0, 1);
-				group.filter.frequency.setTargetAtTime(cutoff, now, 0.04);
-				group.clean.gain.setTargetAtTime(1 - mix, now, 0.025);
-				group.wet.gain.setTargetAtTime(mix, now, 0.025);
-			}
+			if (group.fx) blendArrangement(group, payload.weights || {}, now);
 			for (var role in volumes) {
 				if (!Object.prototype.hasOwnProperty.call(volumes, role) || !group.gains[role]) {
 					continue;
 				}
-				group.gains[role].gain.setTargetAtTime(clamp(dbToGain(volumes[role]), 0, 1.25), now, 0.08);
+				var level = volumes[role] <= -80 ? 0 : clamp(dbToGain(volumes[role]), 0, 1.25);
+				group.gains[role].gain.setTargetAtTime(level, now, group.fx ? 0.018 : 0.08);
 			}
 			return true;
 		},
@@ -711,11 +821,10 @@ const WEB_AUDIO_SCRIPT := """
 					}
 				}
 				if (group.fill) stopEntry(group.fill);
-				if (group.filter) {
+				if (group.fx) {
+					for (var mod of group.modulators) stopNode(mod);
+					for (var state in group.fx) group.fx[state].disconnect();
 					group.input.disconnect();
-					group.clean.disconnect();
-					group.filter.disconnect();
-					group.wet.disconnect();
 				}
 				delete this.musicGroups[groupId];
 				return true;
@@ -869,6 +978,8 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 		"group_id": safe_group_id,
 		"stem_set_key": safe_stem_key,
 		"bars": int(stem_set.get("bars", 1)),
+		"states": stem_set.get("state_config", {}),
+		"neutral": stem_set.get("neutral_mix", {}),
 		"position": maxf(0.0, resume_position),
 		"stems": stem_payloads,
 	}
@@ -906,7 +1017,7 @@ static func music_position() -> float:
 	return float(_bridge_interface.musicPosition()) if _bridge_ready() else -1.0
 
 
-static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db: Dictionary = {}, bed_cutoff: float = 20000.0, pending: String = "") -> void:
+static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db: Dictionary = {}, weights: Dictionary = {}, pending: String = "") -> void:
 	if not available():
 		return
 	if not _bridge_ready():
@@ -919,12 +1030,14 @@ static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db
 	for role_value in WEB_MUSIC_STEM_ROLES:
 		var role := str(role_value)
 		volumes_db[role] = snappedf(float(role_volume_db.get(role, -80.0)), 0.01)
-	var payload_key := JSON.stringify([volumes_db, layer_db, bed_cutoff, pending])
+	var payload_key := JSON.stringify([volumes_db, layer_db, weights, pending])
 	if str(_last_music_mix_keys.get(safe_group_id, "")) == payload_key:
 		return
 	var now_msec := Time.get_ticks_msec()
 	var last_msec := int(_last_music_mix_msec.get(safe_group_id, 0))
-	if last_msec > 0 and now_msec - last_msec < WEB_MUSIC_MIX_MIN_INTERVAL_MSEC:
+	# The 250 ms arrangement glide needs more than one intermediate update.
+	var interval := 16 if not layer_db.is_empty() else WEB_MUSIC_MIX_MIN_INTERVAL_MSEC
+	if last_msec > 0 and now_msec - last_msec < interval:
 		return
 	_last_music_mix_keys[safe_group_id] = payload_key
 	_last_music_mix_msec[safe_group_id] = now_msec
@@ -932,7 +1045,7 @@ static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db
 		"group_id": safe_group_id,
 		"volumes_db": volumes_db,
 		"layer_db": layer_db,
-		"bed_cutoff": bed_cutoff,
+		"weights": weights,
 		"pending": pending,
 	}
 	var payload_json := JSON.stringify(payload)
