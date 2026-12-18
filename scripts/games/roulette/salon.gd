@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Dynamics := preload("res://scripts/games/roulette/wheel_dynamics.gd")
+
 const INK := Color("#100f19")
 const BRASS := Color("#b17c48")
 const GOLD := Color("#f2c378")
@@ -90,9 +92,10 @@ static func table(s) -> void:
 static func cell(s, rect: Rect2, label: String, ink: Color, straight: bool) -> void:
 	var center := rect.get_center()
 	if straight:
-		diamond(s, center + Vector2(0, 1.3), Vector2(14, 16), SHADOW)
-		diamond(s, center, Vector2(14, 16), ink)
-		s.draw_line(center + Vector2(-13, -1), center + Vector2(0, -16), Color(1, 0.9, 0.68, 0.26), 1)
+		var half := rect.size * 0.5 - Vector2(1, 2)
+		diamond(s, center + Vector2(0, 1.3), half, SHADOW)
+		diamond(s, center, half, ink)
+		s.draw_line(center + Vector2(1 - half.x, -1), center - Vector2(0, half.y), Color(1, 0.9, 0.68, 0.26), 1)
 	else:
 		wash(s, rect.grow(-1), ink.lightened(0.05), ink.darkened(0.17))
 	s.draw_rect(rect, Color("#c4b889"), false, 1)
@@ -134,48 +137,30 @@ static func docket(s, rect: Rect2) -> void:
 			s.draw_circle(Vector2(x, rect.position.y + 9 + i * 14), 2.3, Color("#291520"))
 
 
-static func spin_stage(s, state: Dictionary, progress: float, zoom: float, amount: String) -> void:
-	# Cover the entire rail, including its right-hand ticket. Keep the seated
-	# patrons visible so the player can still follow their tells.
-	var shade := Color(0.036, 0.047, 0.086, zoom)
-	s.draw_rect(Rect2(0, 42, 780, 388), shade)
-	s.draw_rect(Rect2(780, 340, 120, 90), shade)
-	for i in range(5):
-		s.draw_circle(Vector2(249, 237), 191 - 5 * i, Color(0.06, 0.41, 0.37, 0.08 * zoom))
-	s.draw_rect(Rect2(0, 426, 900, 1), Color(BRASS, zoom))
-	s.draw_rect(Rect2(780, 340, 120, 1), Color(GOLD, zoom))
-	diamond(s, Vector2(840, 382), Vector2(10, 17), Color(BRASS, zoom))
-	diamond(s, Vector2(840, 382), Vector2(7, 13), shade)
-	diamond(s, Vector2(840, 382), Vector2(3, 6), Color(MINT, zoom))
-	if zoom < 0.55:
-		return
-	var rows: Array = state.last_result.get("bet_results", [])
-	var count := mini(rows.size(), 5)
-	var height := 130.0 + count * 18.0 + (17 if rows.size() > count else 0)
-	var rect := Rect2(494, 201 - height * 0.5, 245, height)
-	docket(s, rect)
-	var top := rect.position.y
-	var stamp := Color("#863547")
-	s.surface_label_centered_plain("WAGERS CLOSED", Rect2(500, top + 9, 233, 18), 11, stamp)
-	s.surface_label_centered_plain(amount if not rows.is_empty() else "SITTING OUT", Rect2(503, top + 28, 227, 36), 24, INK)
-	for i in range(23):
-		s.draw_rect(Rect2(505 + i * 10, top + 70, 5, 1), BRASS)
-	if count > 0:
-		for col in range(3):
-			s.surface_label_centered_plain(["BET", "PAYS", "STAKE"][col], Rect2([509, 608, 675][col], top + 75, [99, 62, 54][col], 14), 9, stamp)
-	for i in range(count):
-		var bet: Dictionary = rows[i]
-		var y := top + 92 + i * 18
-		s.surface_label_centered_plain(str(bet.get("label", bet.get("type", "Bet"))).to_upper(), Rect2(509, y, 99, 17), 11, INK)
-		s.surface_label_centered_plain("%d to 1" % int(bet.get("payout", 0)), Rect2(608, y, 62, 17), 10, INK)
-		s.surface_label_centered_plain(str(bet.get("stake", 0)), Rect2(675, y, 54, 17), 11, INK)
-	if rows.size() > count:
-		s.surface_label_centered_plain("+ %d MORE" % (rows.size() - count), Rect2(504, rect.end.y - 54, 226, 17), 9, INK)
-	s.draw_rect(Rect2(506, rect.end.y - 31, 221, 1), BRASS)
-	s.surface_label_centered_plain("%d BETS" % rows.size() if rows.size() != 1 else "1 BET", Rect2(504, rect.end.y - 25, 226, 15), 9, stamp)
-	var caption := "ON THE RIM" if progress < 0.60 else "BALL DROPS" if progress < 0.80 else "SETTLING"
-	var track_y := rect.end.y + 44
-	s.surface_label_centered(caption, Rect2(490, track_y - 30, 253, 20), 13, GOLD)
-	s.draw_rect(Rect2(499, track_y, 235, 2), Color("#553736"))
-	s.draw_rect(Rect2(499, track_y, 235 * progress, 2), MINT)
-	diamond(s, Vector2(499 + 235 * progress, track_y + 1), Vector2(5, 5), IVORY)
+# Reframe around the fixed right rail. Move the felt and every stake together,
+# keeping chip faces round and the numbers at their native type size.
+static func felt_transform(zoom: float) -> Transform2D:
+	var squeeze := 0.245 * zoom
+	return Transform2D(Vector2(1.0 - squeeze, 0), Vector2.DOWN, Vector2(777 * squeeze, 0))
+
+
+static func spin_rail(s, progress: float, amount: String, count: int) -> void:
+	# Only the controls give way. The dealer, sight lines and live wagers stay in view.
+	var box := Rect2(434, 352, 450, 62)
+	s.draw_rect(box, INK)
+	rim(s, box, BRASS)
+	var ticket := Rect2(708, 351, 177, 64)
+	docket(s, ticket)
+	var label := "NO BETS" if count == 0 else "1 BET" if count == 1 else "%d BETS" % count
+	s.surface_label_centered_plain(label, Rect2(716, 358, 161, 16), 10, Color("#863547"))
+	s.surface_label_centered_plain("SITTING OUT" if count == 0 else amount, Rect2(716, 375, 161, 30), 19, INK)
+
+	var track := Rect2(455, 389, 229, 2)
+	var captions := ["ON THE RIM", "BALL DROPS", "SETTLING"]
+	var stage := 0 if progress < Dynamics.DROP_FRACTION else 1 if progress < Dynamics.LOCK_FRACTION else 2
+	s.surface_label_centered(captions[stage], Rect2(451, 359, 237, 22), 14, GOLD)
+	s.draw_rect(track, Color("#654337"))
+	s.draw_rect(Rect2(track.position, Vector2(track.size.x * progress, 2)), MINT)
+	for f in [0.0, Dynamics.DROP_FRACTION, Dynamics.LOCK_FRACTION, 1.0]:
+		diamond(s, track.position + Vector2(track.size.x * f, 1), Vector2(3.5, 4), MINT if progress >= f else BRASS)
+	diamond(s, track.position + Vector2(track.size.x * progress, 1), Vector2(5, 6), IVORY)
