@@ -155,12 +155,12 @@ func maybe_present_rourke_call() -> bool:
 			or app._player_continue_staged or app._player_map_travel_staged or app._player_map_travel_thread != null \
 			or not app._pending_player_map_travel.is_empty() or not app._pending_cabinet_open.is_empty() \
 			or app.event_choice_resolution_pending or app.game_exit_settle_active or app.presented_bankroll_hold_active \
-			or not app.terminal_game_result_presentation.is_empty() or app._current_wager_activity_incomplete():
+			or not app.terminal_game_result_presentation.is_empty() or app.events.current_wager_activity_incomplete():
 		return false
 	var event_id := RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
 	if app.event_choice_popup_overlay == null or app._eligible_event_option(event_id).is_empty():
 		return false
-	return app._activate_event_object(event_id)
+	return app.events.activate_event_object(event_id)
 
 
 func rourke_call_captures_room_input() -> bool:
@@ -186,7 +186,7 @@ func guard_player_input_route(force_closing_allowed: bool = false, coach_action_
 	var message: String = admission[0]
 	if message.is_empty():
 		if bool(admission[1]):
-			if not app._ensure_closing_time_departure_talk(true):
+			if not app.talk_queue.ensure_closing_time_departure_talk(true):
 				app._show_message(closing_time_disabled_reason())
 			return true
 		if notify_coach:
@@ -240,7 +240,7 @@ func closing_time_disabled_reason() -> String:
 func refresh_modal_contract_owner() -> void:
 	if app.run_state != null and app.current_screen != FoundationMain.SCREEN_START:
 		app._refresh_world_header()
-		app._render_foundation_snapshots()
+		app.room_catalog.render_foundation_snapshots()
 	if world_map_overlay_is_visible():
 		app.city_travel.refresh_world_map_overlay()
 	if app._run_inventory_popup_is_visible():

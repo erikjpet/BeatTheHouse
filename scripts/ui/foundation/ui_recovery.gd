@@ -88,7 +88,7 @@ func restore(snapshot: Dictionary) -> void:
 		var field_name := str(field_name_value)
 		var value: Variant = fields.get(field_name)
 		app.set(field_name, value.duplicate(true) if typeof(value) == TYPE_DICTIONARY or typeof(value) == TYPE_ARRAY else value)
-	app._set_game_exit_settle_active(app.game_exit_settle_active)
+	app.cabinet_entry.set_game_exit_settle_active(app.game_exit_settle_active)
 	var visibility := FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("visibility", {}))
 	for control_name_value in visibility.keys():
 		var control_name := str(control_name_value)

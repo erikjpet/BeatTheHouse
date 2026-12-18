@@ -20,7 +20,7 @@ func select_travel_option(target_id: String) -> bool:
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_TRAVEL
 	app._set_current_screen(FoundationMain.SCREEN_TRAVEL)
 	var choice_target_id := str(choice.get("id", ""))
-	app.focus_interactable_object("travel:leave")
+	app.room_interaction.focus_interactable_object("travel:leave")
 	app.selected_world_map_node_id = choice_target_id
 	if not bool(choice.get("enabled", true)):
 		app._show_message(str(choice.get("disabled_reason", "Route closed. Check hours or pick another stop.")))
@@ -45,7 +45,7 @@ func confirm_selected_travel(require_immediate_result: bool = false, prepared_li
 
 
 func _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result: bool, caller_rollback: Dictionary) -> Dictionary:
-	if not app._room_action_authority_available():
+	if not app.room_catalog.room_action_authority_available():
 		return {"ok": false}
 	if app.run_state == null:
 		return {"ok": false}
@@ -97,13 +97,13 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 		app.room_workshop.open_environment_test_menu()
 		return true
 	if emergency_room_recovery:
-		if not app._room_recovery_active_for_current_room() or not app.input_policy.blocking_modal_message().is_empty():
+		if not app.room_catalog.room_recovery_active_for_current_room() or not app.input_policy.blocking_modal_message().is_empty():
 			return false
 	elif app.input_policy.guard_player_input_route(force_closing_allowed, "map"):
 		return false
 	var previous_room := app.inventory_ui.read_only_room_stamp(app.current_screen)
 	app.world_map_previous_focus_owner = app.get_viewport().gui_get_focus_owner() if app.modal_focus_scope == null else null
-	app.clear_interaction_focus(false, false)
+	app.room_interaction.clear_interaction_focus(false, false)
 	if app.environment_canvas != null:
 		app.environment_canvas.set_selected_object("")
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_TRAVEL
@@ -120,7 +120,7 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 	else:
 		app._invalidate_run_screen_layout()
 		if app._refresh_run_boundary() and previous_room == app.inventory_ui.read_only_room_stamp(FoundationMain.SCREEN_TRAVEL) \
-				and not app._environment_canvas_snapshot_is_stale():
+				and not app.room_catalog.environment_canvas_snapshot_is_stale():
 			app._render_prepared_environment_header()
 			app._render_prepared_environment_overlays()
 			app._finish_run_refresh_controls()

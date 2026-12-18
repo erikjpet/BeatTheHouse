@@ -68,7 +68,7 @@ func start_conclusion_animation(result: Dictionary, popup_rect: Rect2) -> void:
 
 func conclusion_animation_source_rect(object_id: String = "") -> Rect2:
 	if not object_id.strip_edges().is_empty():
-		var normalized_object_rect := app._generated_object_interaction_rect(object_id)
+		var normalized_object_rect := app.room_catalog.generated_object_interaction_rect(object_id)
 		if normalized_object_rect.size.x > 0.0 and normalized_object_rect.size.y > 0.0 and app.environment_canvas != null:
 			var canvas_rect := app.environment_canvas.get_global_rect()
 			return Rect2(

@@ -22,12 +22,12 @@ func sync_coach_panel_for_talk_dock() -> void:
 		and app.talk_dock.conversation_active \
 		and not talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry)
 	app.coach_overlay.set_panel_suppressed(natural_conversation_active \
-		or app._tutorial_talk_suspended_by_modal() \
+		or app.talk_queue.tutorial_talk_suspended_by_modal() \
 		or app.inventory_ui.run_journal_popup_is_visible() \
 		or app.input_policy.blocking_decision_popup_is_visible())
 	if app.talk_dock != null and app.talk_dock.visible and app.talk_dock.conversation_active \
 			and talk_entry_is_pal_tutorial_dialogue(app.talk_dock.entry) \
-			and not app._tutorial_talk_suspended_by_modal() \
+			and not app.talk_queue.tutorial_talk_suspended_by_modal() \
 			and not app.inventory_ui.run_journal_popup_is_visible() \
 			and not app.input_policy.blocking_decision_popup_is_visible():
 		app.talk_dock.move_to_front()
@@ -183,14 +183,14 @@ func _reconcile_focus_after_dependent_tutorial_target(selected_before_boundary: 
 		return
 	if target_object_id != selected_before_boundary:
 		if not selected_before_boundary.is_empty() and app.selected_object_id == selected_before_boundary:
-			app.clear_interaction_focus(false)
+			app.room_interaction.clear_interaction_focus(false)
 		return
 	var gating: Dictionary = lesson.get("gating", {}) if typeof(lesson.get("gating", {})) == TYPE_DICTIONARY else {}
 	var allowed_actions := FoundationMain.JsonCoerceScript._raw_string_array(gating.get("allowed_action_ids", []))
 	if app.selected_object_id != target_object_id \
 			and allowed_actions.has(target_object_id) \
 			and not app._interactable_object(target_object_id).is_empty():
-		app.focus_interactable_object(target_object_id)
+		app.room_interaction.focus_interactable_object(target_object_id)
 
 
 func advance_completed_tutorial_action_dialogue(lesson_id: String) -> void:
@@ -208,18 +208,18 @@ func advance_completed_tutorial_action_dialogue(lesson_id: String) -> void:
 		return
 	var dialogue := app.library.dialogue(str(entry.get("dialogue_id", "")).strip_edges())
 	var node_id := str(entry.get("current_node", dialogue.get("start", ""))).strip_edges()
-	var node := app._dialogue_node(dialogue, node_id)
+	var node := app.conversations.dialogue_node(dialogue, node_id)
 	var choices: Array = node.get("choices", []) if typeof(node.get("choices", [])) == TYPE_ARRAY else []
 	if choices.size() != 1 or typeof(choices[0]) != TYPE_DICTIONARY:
 		return
 	var choice: Dictionary = choices[0]
 	var choice_id := str(choice.get("id", "")).strip_edges()
-	if choice_id.is_empty() or not bool(choice.get("end", false)) or not app._dialogue_choice_effects(choice).is_empty():
+	if choice_id.is_empty() or not bool(choice.get("end", false)) or not app.conversations.dialogue_choice_effects(choice).is_empty():
 		return
-	var option_choice := app._event_choice(app._dialogue_option_for_entry(entry), choice_id)
+	var option_choice := app._event_choice(app.conversations.dialogue_option_for_entry(entry), choice_id)
 	if option_choice.is_empty() or not bool(option_choice.get("enabled", true)):
 		return
-	app._resolve_dialogue_choice(entry, choice_id)
+	app.conversations.resolve_dialogue_choice(entry, choice_id)
 
 
 func on_coach_dialogue_requested(lesson_id: String, dialogue_id: String, dialogue_node: String) -> void:
@@ -229,12 +229,12 @@ func on_coach_dialogue_requested(lesson_id: String, dialogue_id: String, dialogu
 	var anchor: Dictionary = app.CoachViewModelScript.resolved_anchor(lesson, context_snapshot())
 	var target_object_id := str(anchor.get("id", "")).strip_edges()
 	if str(anchor.get("kind", "")) == "interactable_object" and not app.selected_object_id.is_empty() and app.selected_object_id != target_object_id:
-		app.clear_interaction_focus(false)
+		app.room_interaction.clear_interaction_focus(false)
 	var event_id := "tutorial_guide:%s" % lesson_id
 	if not app.run_state.pending_talk_event(event_id).is_empty():
-		app._refresh_talk_dock()
+		app.talk_queue.refresh_talk_dock()
 		return
-	app.start_dialogue(dialogue_id, {
+	app.conversations.start_dialogue(dialogue_id, {
 		"event_id": event_id,
 		"source": "tutorial_guide",
 		"source_object_id": "guide:%s" % lesson_id,
@@ -304,7 +304,7 @@ func refresh_at_boundary(surface_transition_wait_satisfied: bool = false) -> voi
 			and app.current_game != null \
 			and app.game_surface_canvas != null \
 			and app.game_surface_canvas.surface_transition_animation_active():
-		app._schedule_game_coach_refresh_after_draw()
+		app.surface_refresh.schedule_game_coach_refresh_after_draw()
 		return
 	app.coach_overlay.evaluate_at_boundary(context_snapshot())
 	_reconcile_tutorial_guardrail_dialogue()
@@ -335,7 +335,7 @@ func _reconcile_tutorial_guardrail_dialogue() -> void:
 	var requested: bool = app.coach_overlay.reconcile_active_dialogue(pending)
 	tutorial_guardrail_dialogue_reconcile_active = false
 	if requested:
-		app._refresh_talk_dock()
+		app.talk_queue.refresh_talk_dock()
 
 
 func _focus_grand_casino_tutorial_table_lesson() -> void:
@@ -344,7 +344,7 @@ func _focus_grand_casino_tutorial_table_lesson() -> void:
 			or _coach_visible_surface_screen() != FoundationMain.SCREEN_ENVIRONMENT \
 			or app.selected_object_id == TUTORIAL_GRAND_TABLE_OBJECT_ID:
 		return
-	app.focus_interactable_object(TUTORIAL_GRAND_TABLE_OBJECT_ID)
+	app.room_interaction.focus_interactable_object(TUTORIAL_GRAND_TABLE_OBJECT_ID)
 
 
 func _focus_tutorial_meta_home_card_lesson() -> void:
@@ -358,7 +358,7 @@ func _focus_tutorial_meta_home_card_lesson() -> void:
 			continue
 		var object_id := str((object_value as Dictionary).get("object_id", ""))
 		if object_id.begins_with("meta_container:"):
-			app.focus_interactable_object(object_id)
+			app.room_interaction.focus_interactable_object(object_id)
 			return
 
 
@@ -375,7 +375,7 @@ func _focus_tutorial_corner_store_purchase_lesson() -> void:
 	var target_object_id := str(anchor.get("id", "")).strip_edges()
 	if target_object_id.is_empty() or target_object_id == app.selected_object_id or app._interactable_object(target_object_id).is_empty():
 		return
-	app.focus_interactable_object(target_object_id)
+	app.room_interaction.focus_interactable_object(target_object_id)
 
 
 func _item_purchase_result_owns_room_focus() -> bool:

@@ -58,7 +58,7 @@ func _web_street_playback_ready() -> bool:
 	# playing the ride. Receipt acknowledgement and save recovery stay independent.
 	if app.save_service.async_save_in_flight():
 		return false
-	return not app.pending_autosave or app.autosave_retry_blocked or app._room_publication_save_blocked()
+	return not app.pending_autosave or app.autosave_retry_blocked or app.room_catalog.room_publication_save_blocked()
 
 
 func _sync_travel_run_screen_cover() -> void:
@@ -136,9 +136,9 @@ func _on_travel_presentation_completed(journey_id: String) -> void:
 	if app.coach_overlay != null:
 		app.coach_overlay.set_presentation_suspended(false)
 	app.input_policy.sync_simulation_pause_owners()
-	app._check_published_room_once()
-	if not app._show_next_pending_triggered_event():
-		app._refresh_talk_dock()
+	app.room_catalog.check_published_room_once()
+	if not app.talk_queue.show_next_pending_triggered_event():
+		app.talk_queue.refresh_talk_dock()
 	app._refresh()
 	app.travel_destination_reuse_on_refresh = false
 	_release_arrival_preparation_inputs()
@@ -210,7 +210,7 @@ func advance_travel_destination_preparation(drain: bool = false) -> void:
 			label = "room_authority"
 			if not app.script_loader.ensure_run_ui_built():
 				return
-			app.travel_destination_preparation["catalog_sources_ready"] = app._prepare_room_presentation_sources()
+			app.travel_destination_preparation["catalog_sources_ready"] = app.room_catalog.prepare_room_presentation_sources()
 			app.travel_destination_preparation["game_source_index"] = 0
 			if not OS.has_feature("web"):
 				next_stage = 2
@@ -225,13 +225,13 @@ func advance_travel_destination_preparation(drain: bool = false) -> void:
 				if index < game_ids.size():
 					var game_id := str(game_ids[index])
 					label = "room_game_source:%s" % game_id
-					var preparation := app._advance_arrival_game_source(game_id)
+					var preparation := app.room_catalog.advance_arrival_game_source(game_id)
 					if preparation.has("candidate"):
 						app.travel_destination_preparation["game_source_preparation"] = preparation
 						next_stage = stage
 					else:
 						app.travel_destination_preparation.erase("game_source_preparation")
-						var ready := app._accept_room_game_source_preparation(preparation)
+						var ready := app.room_catalog.accept_room_game_source_preparation(preparation)
 						app.travel_destination_preparation["catalog_sources_ready"] = ready
 						app.travel_destination_preparation["game_source_index"] = index + 1
 						if ready and index + 1 < game_ids.size():
@@ -246,7 +246,7 @@ func advance_travel_destination_preparation(drain: bool = false) -> void:
 			if app.travel_destination_preparation.has("catalog_inputs"):
 				var records: Array = app.EnvironmentInteractionControllerScript.finish_room_catalog_at_boundary(app, app.travel_destination_preparation["catalog_inputs"])
 				records = app.EnvironmentInteractionViewModelScript.deduplicated_scenario_instruction_records(records)
-				app._install_room_catalog(records)
+				app.room_catalog.install_room_catalog(records)
 				app.travel_destination_preparation.erase("catalog_inputs")
 				app.travel_destination_preparation["catalog_records"] = records
 		5:
@@ -263,7 +263,7 @@ func advance_travel_destination_preparation(drain: bool = false) -> void:
 		8:
 			label = "environment_model"
 			app.travel_destination_preparation["snapshot"] = app._with_presentation_reads(app._environment_view_snapshot)
-			app.travel_destination_preparation["signature"] = app._environment_snapshot_signature()
+			app.travel_destination_preparation["signature"] = app.room_catalog.environment_snapshot_signature()
 			if should_use_atomic_web_travel_transition() and not drain:
 				app.travel_destination_preparation["room_art_paths"] = _arrival_room_art_paths(app.travel_destination_preparation["snapshot"])
 				app.travel_destination_preparation["room_art"] = []
@@ -272,7 +272,7 @@ func advance_travel_destination_preparation(drain: bool = false) -> void:
 				label = "room_art"
 				next_stage = stage
 			else:
-				if app.travel_destination_preparation["signature"] != app._environment_snapshot_signature():
+				if app.travel_destination_preparation["signature"] != app.room_catalog.environment_snapshot_signature():
 					app.travel_destination_preparation["stage"] = 0
 					app.travel_destination_preparation["snapshot"] = {}
 					app.travel_destination_preparation["signature"] = PackedByteArray()
@@ -280,7 +280,7 @@ func advance_travel_destination_preparation(drain: bool = false) -> void:
 					app.travel_destination_preparation.erase("room_art")
 					return
 				label = "canvas_publication"
-				app._render_foundation_snapshots(app.travel_destination_preparation["snapshot"])
+				app.room_catalog.render_foundation_snapshots(app.travel_destination_preparation["snapshot"])
 				app.travel_destination_preparation["snapshot"] = {}
 		10:
 			label = "overlays_and_music"
@@ -290,9 +290,9 @@ func advance_travel_destination_preparation(drain: bool = false) -> void:
 			app.travel_destination_preparation["ready"] = true
 			app.travel_destination_preparation["ready_frame"] = Engine.get_process_frames()
 			app.travel_destination_preparation["ready_ms"] = float(Time.get_ticks_usec() - int(app.travel_destination_preparation["started_usec"])) / 1000.0
-			app._check_published_room_once()
-			app._refresh_room_recovery_map_control()
-			app._refresh_crew_room_recovery_control()
+			app.room_catalog.check_published_room_once()
+			app.room_catalog.refresh_room_recovery_map_control()
+			app.room_catalog.refresh_crew_room_recovery_control()
 	app.travel_destination_preparation["stages"].append({"name":label,
 		"frame":Engine.get_process_frames(), "duration_ms":float(Time.get_ticks_usec() - started) / 1000.0,
 		"drained":drain})

@@ -278,7 +278,7 @@ func _add_context_event_actions(card: VBoxContainer, event_id: String) -> void:
 		card.add_child(app._muted_label("Nothing is happening here right now.", 13))
 		return
 	var event_definition := app.library.event(event_id) if app.library != null else {}
-	if app._event_is_person_conversation(event_id):
+	if app.conversations.event_is_person_conversation(event_id):
 		app._add_card_button(card, "Talk", Callable(app, "_start_person_event_conversation").bind(event_id), false, true)
 		return
 	if not str(event_definition.get("dialogue_id", "")).strip_edges().is_empty():
@@ -355,7 +355,7 @@ func event_choice_action_detail(choice_data: Dictionary) -> String:
 
 
 func event_inline_response_actions(event_id: String, choices: Array) -> Array:
-	if app._event_is_person_conversation(event_id):
+	if app.conversations.event_is_person_conversation(event_id):
 		return []
 	if app._event_uses_canonical_popup_choice_surface(event_id):
 		return []
@@ -498,7 +498,7 @@ func _add_context_travel_actions(card: VBoxContainer, target_id: String) -> void
 
 
 func _add_context_service_actions(card: VBoxContainer, service_id: String) -> void:
-	var option := app._service_hook(service_id)
+	var option := app.transactions.service_hook(service_id)
 	if option.is_empty() or not bool(option.get("mutation_supported", false)):
 		card.add_child(app._muted_label(str(option.get("status", "Not usable yet.")), 13))
 		return
@@ -512,11 +512,11 @@ func _add_context_service_actions(card: VBoxContainer, service_id: String) -> vo
 
 
 func _add_context_lender_actions(card: VBoxContainer, lender_id: String) -> void:
-	var option := app._lender_hook(lender_id)
+	var option := app.transactions.lender_hook(lender_id)
 	if option.is_empty() or not bool(option.get("mutation_supported", false)):
 		card.add_child(app._muted_label(str(option.get("status", "Not usable yet.")), 13))
 		return
-	if app._lender_is_pawn_counter(lender_id):
+	if app.transactions.lender_is_pawn_counter(lender_id):
 		var quotes := app.run_action_service.pawn_quote_options(lender_id)
 		var tickets := app.run_state.pawn_tickets_for_lender(lender_id) if app.run_state != null else []
 		if quotes.is_empty() and tickets.is_empty():

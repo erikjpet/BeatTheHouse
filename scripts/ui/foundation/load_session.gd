@@ -66,7 +66,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 		else:
 			app.status_hud.refresh_run_menu()
 		return false
-	app._reset_game_surface_runtime_state()
+	app.surface_clock.reset_game_surface_runtime_state()
 	app.pending_all_in_result_terminal_check = false
 	app.pending_autosave = false
 	app.pending_autosave_status_text = "Autosaved."
@@ -98,12 +98,12 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 	var recovered_broken_environment := false
 	var broken_environment_requires_map := false
 	if not loaded_terminal:
-		recovered_broken_environment = not app._environment_is_playable(app.run_state)
-		broken_environment_requires_map = recovered_broken_environment and not app._recover_unplayable_environment()
+		recovered_broken_environment = not app.room_catalog.environment_is_playable(app.run_state)
+		broken_environment_requires_map = recovered_broken_environment and not app.room_catalog.recover_unplayable_environment()
 	if loaded_terminal or broken_environment_requires_map:
 		app.current_game = null
 	else:
-		app._set_active_game_binding()
+		app.cabinet_entry.set_active_game_binding()
 	if not staged or loaded_terminal or broken_environment_requires_map:
 		app.status_hud.bind_run_state_presentation_signals()
 	app.coach_guidance.configure_coach_for_run()
@@ -127,7 +127,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 		app.item_found_popup.clear_all()
 	app.input_policy.clear_input_guard_modal_state()
 	app._clear_room_selections()
-	app.clear_interaction_focus(false, not staged)
+	app.room_interaction.clear_interaction_focus(false, not staged)
 	var loaded_from_backup := str(load_result.get("outcome", "")) == SaveService.LOAD_OUTCOME_BACKUP
 	app.autosave_loadable_available = true
 	if loaded_terminal:
@@ -151,7 +151,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 	app.run_state.reconcile_current_environment_object_manifest()
 	app.run_state.current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(app.run_state.current_environment, app.library)
 	if not broken_environment_requires_map:
-		app._queue_room_publication_check()
+		app.room_catalog.queue_room_publication_check()
 	app._set_current_screen(FoundationMain.SCREEN_TRAVEL if broken_environment_requires_map else FoundationMain.SCREEN_ENVIRONMENT)
 	if broken_environment_requires_map:
 		saved_line = ""
@@ -162,9 +162,9 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 	if recovered_broken_environment and not broken_environment_requires_map:
 		app.autosaves.save_run("Recovered room autosaved.")
 	if broken_environment_requires_map:
-		if app._room_recovery_map_has_route() and app.city_travel.open_world_map(true):
+		if app.room_catalog.room_recovery_map_has_route() and app.city_travel.open_world_map(true):
 			return true
-		app._return_to_preserved_save_menu("That saved room has no usable map route. Your previous save was kept unchanged.")
+		app.room_catalog.return_to_preserved_save_menu("That saved room has no usable map route. Your previous save was kept unchanged.")
 		return false
 	if app.environment_canvas != null:
 		app.environment_canvas.settle_person_transits()
@@ -189,16 +189,16 @@ func complete_loaded_foundation_presentation(_accepted: bool, saved_line: String
 	var machine: Dictionary = app.run_state.current_environment.get("game_states", {}).get("scratch_tickets", {})
 	if saved_line in ["front", "behind", "checkout"] and not machine.is_empty() and app.current_screen == FoundationMain.SCREEN_ENVIRONMENT:
 		machine["line"] = saved_line
-		if app.enter_game("scratch_tickets"):
+		if app.cabinet_entry.enter_game("scratch_tickets"):
 			return true
 		machine["line"] = ""
 	if app.run_state.grand_casino_duel_active(app.run_state.current_environment):
-		if app._enter_grand_casino_duel_surface():
+		if app.cabinet_entry.enter_grand_casino_duel_surface():
 			return true
 	if bool(app.run_state.narrative_flags.get("grand_casino_showdown_active", false)) and not app.run_state.is_terminal():
 		var event_id := RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
 		if not app._eligible_event_option(event_id).is_empty():
-			return app._activate_event_object(event_id)
-	if app._show_next_pending_triggered_event():
+			return app.events.activate_event_object(event_id)
+	if app.talk_queue.show_next_pending_triggered_event():
 		app._refresh()
 	return true

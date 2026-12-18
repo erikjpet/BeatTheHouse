@@ -173,7 +173,7 @@ func open_settings_menu() -> void:
 	app.settings_menu.open()
 	if app.modal_focus_scope != null:
 		app.modal_focus_scope.call("refresh_scope", app.settings_overlay, app.get_viewport().gui_get_focus_owner())
-	app._refresh_talk_dock()
+	app.talk_queue.refresh_talk_dock()
 
 
 func close_settings_menu() -> void:
@@ -194,7 +194,7 @@ func close_settings_menu() -> void:
 		app.main_menu.refresh_start_screen()
 	else:
 		app.status_hud.refresh_run_menu()
-	app._refresh_talk_dock()
+	app.talk_queue.refresh_talk_dock()
 
 
 func on_settings_applied() -> void:
@@ -206,7 +206,7 @@ func on_settings_applied() -> void:
 		app.procedural_music_player.audio_calm = bool(app.user_settings.audio_calm)
 		app.game_audio.update_music()
 	if app.run_state != null:
-		app._render_foundation_snapshots()
+		app.room_catalog.render_foundation_snapshots()
 		app._refresh_world_header()
 		app.inventory_ui.refresh_active_item_slot()
 		if app._run_inventory_popup_is_visible():
@@ -245,7 +245,7 @@ func on_settings_booster_box_requested(series: String) -> void:
 	var result := app.meta_collection_service.grant_developer_booster(series)
 	app.settings_menu.set_support_status(str(result.message))
 	if result.ok and app._is_meta_session():
-		app._render_foundation_snapshots()
+		app.room_catalog.render_foundation_snapshots()
 		app.meta_items.refresh_meta_item_interaction()
 
 

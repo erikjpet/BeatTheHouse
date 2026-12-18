@@ -249,7 +249,7 @@ func publish_numbers_result(result: Dictionary, action_id: String, source_id: St
 	app.last_hook_result = canonical
 	app._show_message(str(canonical.get("message", "The Numbers exchange is recorded.")))
 	app.report_view.refresh_environment_result_feedback()
-	app._refresh_embedded_action_hud()
+	app.surface_refresh.refresh_embedded_action_hud()
 
 
 func start_numbers_collection() -> void:

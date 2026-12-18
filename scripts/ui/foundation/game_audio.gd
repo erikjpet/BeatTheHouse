@@ -511,7 +511,7 @@ func play_result_surface_audio_cue(result: Dictionary) -> void:
 
 
 func play_result_drink_audio_cue(result: Dictionary) -> void:
-	if not app._result_consumed_alcohol(result) or app.game_surface_canvas == null:
+	if not app.table_commands.result_consumed_alcohol(result) or app.game_surface_canvas == null:
 		return
 	bind_game_surface_audio_authority()
 	app.game_surface_canvas.surface_play_audio_cue("drink_consumed", {

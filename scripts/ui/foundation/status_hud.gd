@@ -18,7 +18,7 @@ func advance_presented_bankroll() -> void:
 		return
 	if app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null or app.current_game.get_id() != app.presented_bankroll_game_id:
 		sync_presented_bankroll_to_actual()
-		app._refresh_runtime_environment_views()
+		app.room_runtime.refresh_runtime_environment_views()
 		return
 	if not game_surface_presentation_active():
 		var deferred_coin_pusher_hud_owns_release := app.deferred_embedded_refresh_pending \
@@ -32,7 +32,7 @@ func advance_presented_bankroll() -> void:
 		if can_reuse_blackjack_room_presentation():
 			refresh_financial_hud_if_dirty()
 			return
-		app._refresh_runtime_environment_views()
+		app.room_runtime.refresh_runtime_environment_views()
 
 
 func can_reuse_blackjack_room_presentation() -> bool:
@@ -45,7 +45,7 @@ func can_reuse_blackjack_room_presentation() -> bool:
 		and not app.run_state.is_tutorial_run()
 		and not app.run_ending.all_in_result_terminal_check_is_pending()
 		and not app.run_state.scenario_sequence_present()
-		and not app._room_presentation_requires_scenario_finalization()
+		and not app.room_catalog.room_presentation_requires_scenario_finalization()
 	)
 
 
@@ -446,7 +446,7 @@ func show_delivery_actions_popup() -> void:
 		var verb := str(action.get("id", ""))
 		if verb.is_empty():
 			continue
-		app._add_wager_confirmation_card(str(action.get("label", verb.replace("_", " ").capitalize())), str(action.get("message", "Act on the current delivery.")), "", Callable(app, "_activate_delivery_popup_action").bind(verb), false, [], "", "", true)
+		app.wager_gate.add_wager_confirmation_card(str(action.get("label", verb.replace("_", " ").capitalize())), str(action.get("message", "Act on the current delivery.")), "", Callable(app, "_activate_delivery_popup_action").bind(verb), false, [], "", "", true)
 	app.meta_items.add_meta_close_card()
 	for node in app.event_choice_popup_choices_list.find_children("*", "Control", true, false):
 		if node is BaseButton or node is PanelContainer:

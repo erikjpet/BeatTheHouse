@@ -112,9 +112,9 @@ func _complete_environment_real_run(accepted: bool, preset: String) -> bool:
 	if app.run_screen != null:
 		app.run_screen.show()
 	if preset == RunGenerator.REAL_RUN_ROURKE:
-		return app._enter_grand_casino_duel_surface()
+		return app.cabinet_entry.enter_grand_casino_duel_surface()
 	app._show_message("Linda is ready for your Gold Players Card review. Visit the Cashout Counter.")
-	app.focus_interactable_object("casino_fixture:cage_counter")
+	app.room_interaction.focus_interactable_object("casino_fixture:cage_counter")
 	app._refresh()
 	return true
 
@@ -781,8 +781,8 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 	app.dev_game_test_mode = true
 	app.dev_environment_test_mode = true
 	app.status_hud.bind_run_state_presentation_signals()
-	app._reset_game_surface_runtime_state()
-	app._set_active_game_binding()
+	app.surface_clock.reset_game_surface_runtime_state()
+	app.cabinet_entry.set_active_game_binding()
 	app.current_game = null
 	app.last_game_result = {}
 	app.last_environment_runtime_result = {}
@@ -797,7 +797,7 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 	app._hide_travel_transition()
 	app.travel_transition.cancel_travel_presentation()
 	app._clear_room_selections()
-	app.clear_interaction_focus()
+	app.room_interaction.clear_interaction_focus()
 	if app.environment_test_menu != null:
 		app.environment_test_menu.visible = false
 		if app.modal_focus_scope != null:
@@ -842,7 +842,7 @@ func on_developer_placement_lock_requested(request: Dictionary) -> void:
 	)
 	if not bool(result.get("ok", false)):
 		app._show_message(str(result.get("error", "Could not lock that placement.")))
-		app._render_foundation_snapshots()
+		app.room_catalog.render_foundation_snapshots()
 		return
 	request["_placement_lock_persisted"] = true
 	if not undo_record.is_empty():
@@ -1055,7 +1055,7 @@ func on_developer_placement_export_requested(pending_request: Dictionary) -> voi
 		)
 		if not bool(save_result.get("ok", false)):
 			app._show_message(str(save_result.get("error", "Could not lock the pending placement, so no report was exported.")))
-			app._render_foundation_snapshots()
+			app.room_catalog.render_foundation_snapshots()
 			return
 		if not undo_record.is_empty():
 			pending_request["_placement_undo_record"] = undo_record
@@ -1106,7 +1106,7 @@ func refresh_developer_authored_environment() -> Dictionary:
 	app.interactable_object_view_cache_valid = false
 	app.interactable_object_view_cache_key = ""
 	if app.run_state == null or app.run_state.current_environment.is_empty():
-		app._render_foundation_snapshots()
+		app.room_catalog.render_foundation_snapshots()
 		if app.environment_canvas != null:
 			app.environment_canvas.acknowledge_developer_placement_authority_refresh()
 		return {"ok": true}
@@ -1122,9 +1122,9 @@ func refresh_developer_authored_environment() -> Dictionary:
 		)
 		if not bool(finalized.get("ok", false)):
 			var errors := FoundationMain.JsonCoerceScript._copy_array(finalized.get("errors", []))
-			app._render_foundation_snapshots()
+			app.room_catalog.render_foundation_snapshots()
 			return {"ok": false, "error": str(errors[0]) if not errors.is_empty() else "The room placement could not be finalized."}
-	app._render_foundation_snapshots()
+	app.room_catalog.render_foundation_snapshots()
 	if app.environment_canvas != null:
 		app.environment_canvas.acknowledge_developer_placement_authority_refresh()
 	return {"ok": true}

@@ -179,7 +179,7 @@ func _defer_terminal_game_result_presentation(result: Dictionary) -> bool:
 		app.terminal_game_result_ready_msec = -1
 		if app._rourke_resolution_dispatch_active and int(app._rourke_resolution.get("step", -1)) == 5:
 			app._rourke_resolution["terminal_profile_result"] = result.duplicate(true)
-		app._render_foundation_snapshots()
+		app.room_catalog.render_foundation_snapshots()
 	return true
 
 
@@ -215,7 +215,7 @@ func _queue_pending_tutorial_heat_intervention() -> void:
 	if intervention.is_empty():
 		return
 	var serial := maxi(1, int(intervention.get("serial", 1)))
-	app._enqueue_tutorial_dialogue_without_refresh(
+	app.conversations.enqueue_tutorial_dialogue_without_refresh(
 		TUTORIAL_PAL_DIALOGUE_ID,
 		TUTORIAL_HEAT_DIALOGUE_NODE,
 		"tutorial_intervention:heat_99:%d" % serial,
@@ -232,7 +232,7 @@ func _queue_pending_tutorial_drunk_coffee_interventions() -> void:
 			return
 		var serial := maxi(1, int(intervention.get("serial", 1)))
 		var dialogue_node := TUTORIAL_DRUNK_COFFEE_DIALOGUE_NODE if serial == 1 else TUTORIAL_DRUNK_COFFEE_REPEAT_DIALOGUE_NODE
-		app._enqueue_tutorial_dialogue_without_refresh(
+		app.conversations.enqueue_tutorial_dialogue_without_refresh(
 			TUTORIAL_PAL_DIALOGUE_ID,
 			dialogue_node,
 			"tutorial_intervention:drunk_coffee:%d" % serial,
@@ -248,7 +248,7 @@ func queue_tutorial_coffee_use_acknowledgement(item_id: String) -> void:
 			or bool(app.run_state.narrative_flags.get("tutorial_drunk_coffee_use_acknowledged", false)):
 		return
 	app.run_state.narrative_flags["tutorial_drunk_coffee_use_acknowledged"] = true
-	app._enqueue_tutorial_dialogue_without_refresh(
+	app.conversations.enqueue_tutorial_dialogue_without_refresh(
 		TUTORIAL_PAL_DIALOGUE_ID,
 		TUTORIAL_DRUNK_COFFEE_USED_DIALOGUE_NODE,
 		"tutorial_intervention:drunk_coffee_used",
@@ -300,8 +300,8 @@ func _clear_terminal_interaction_state() -> void:
 		app.talk_dock.clear_entry()
 	app.item_found_talk_dock_suspended = false
 	var preserve_surface := not app._rourke_resolution.is_empty() and int(app._rourke_resolution.get("step", -1)) <= 6
-	app._reset_game_surface_runtime_state(true, preserve_surface)
-	app._set_active_game_binding()
+	app.surface_clock.reset_game_surface_runtime_state(true, preserve_surface)
+	app.cabinet_entry.set_active_game_binding()
 	app.current_game = null
 	app.game_surface_ui_state = {}
 	app.input_policy.clear_input_guard_modal_state()
@@ -448,7 +448,7 @@ func present_terminal_run_screen() -> void:
 	app.run_screen.visible = true
 	app._invalidate_run_screen_layout()
 	app._apply_focus_layout()
-	app._clear_pending_rourke_terminal_surface()
+	app.table_commands.clear_pending_rourke_terminal_surface()
 	app.report_view.refresh_environment_result_feedback()
 	render_run_report()
 

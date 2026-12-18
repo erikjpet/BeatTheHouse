@@ -196,7 +196,7 @@ func current_event_choice_popup_snapshot() -> Dictionary:
 func current_talk_dock_snapshot() -> Dictionary:
 	if app.talk_dock == null:
 		return {"visible": false}
-	app._refresh_talk_dock()
+	app.talk_queue.refresh_talk_dock()
 	var snapshot: Dictionary = app.talk_dock.current_snapshot()
 	if snapshot.has("panel_rect") and typeof(snapshot.get("panel_rect")) == TYPE_RECT2:
 		snapshot["panel_rect"] = app._rect_to_dict(snapshot.get("panel_rect"))

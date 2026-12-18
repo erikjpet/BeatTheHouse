@@ -225,8 +225,8 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 	app.city_travel.hide_world_map_overlay()
 	app._hide_travel_transition()
 	app.travel_transition.cancel_travel_presentation()
-	app._reset_game_surface_runtime_state()
-	app._set_active_game_binding()
+	app.surface_clock.reset_game_surface_runtime_state()
+	app.cabinet_entry.set_active_game_binding()
 	app.current_game = null
 	app.last_game_result = {}
 	app.last_item_result = {}
@@ -247,13 +247,13 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 		app.coach_overlay.suspend()
 	app.coach_guidance.configure_coach_for_run()
 	app._clear_room_selections()
-	app.clear_interaction_focus()
+	app.room_interaction.clear_interaction_focus()
 	app._show_message("Home is ready." if clean_location == FoundationMain.META_LOCATION_HOME else "Sal's Pawn Shop is open.")
 	app._refresh()
 	if tutorial_handoff:
 		app.coach_guidance.defer_boundary_refresh()
-	if clean_location == pawn_location and app._sal_starter_offer_is_pending():
-		app._resume_sal_starter_offer()
+	if clean_location == pawn_location and app.conversations.sal_starter_offer_is_pending():
+		app.conversations.resume_sal_starter_offer()
 	return applied
 
 
@@ -268,8 +268,8 @@ func exit_meta_session() -> void:
 	app._hide_travel_transition()
 	app.travel_transition.cancel_travel_presentation()
 	app.report_view.finish_conclusion_animation()
-	app._reset_game_surface_runtime_state()
-	app._set_active_game_binding()
+	app.surface_clock.reset_game_surface_runtime_state()
+	app.cabinet_entry.set_active_game_binding()
 	app.current_game = null
 	app.run_state = null
 	app.coach_guidance.clear_run_guidance_for_start_screen()
@@ -351,8 +351,8 @@ func buy_meta_home_upgrade() -> void:
 
 
 func open_meta_sal_shelf(slot_index: int) -> void:
-	if app._sal_starter_offer_is_pending():
-		app._resume_sal_starter_offer()
+	if app.conversations.sal_starter_offer_is_pending():
+		app.conversations.resume_sal_starter_offer()
 		return
 	ensure_meta_session_controller()
 	var rows := app.meta_session_controller.sal_shelf_rows()
@@ -443,9 +443,9 @@ func confirm_meta_sal_purchase(token: String) -> void:
 	app.selected_meta_item_key = "meta:item:%d" % int(purchased_item.get("instance_id", 0))
 	open_meta_item_interaction(app.MetaItemInteractionViewModelScript.MODE_CONTAINER, app.selected_meta_item_key)
 	if not FoundationMain.JsonCoerceScript._copy_dict(result.get("starter_offer", {})).is_empty():
-		app._resume_sal_starter_offer()
+		app.conversations.resume_sal_starter_offer()
 	else:
-		app._start_sal_routine_dialogue("purchase")
+		app.conversations.start_sal_routine_dialogue("purchase")
 	app._refresh()
 
 
@@ -677,7 +677,7 @@ func confirm_meta_sale(token: String) -> void:
 	app._refresh()
 	app.popup_choices.hide_event_choice_popup()
 	refresh_meta_item_interaction()
-	app._start_sal_routine_dialogue("sale")
+	app.conversations.start_sal_routine_dialogue("sale")
 
 
 func show_meta_popup(title: String, summary: String, popup_type: String) -> void:
@@ -703,7 +703,7 @@ func show_meta_popup(title: String, summary: String, popup_type: String) -> void
 
 
 func _add_meta_action_card(title: String, text: String, impact: String, callback: Callable, button_text: String, primary: bool) -> void:
-	app._add_wager_confirmation_card(title, text, impact, callback, primary)
+	app.wager_gate.add_wager_confirmation_card(title, text, impact, callback, primary)
 	if app.event_choice_popup_choices_list == null or app.event_choice_popup_choices_list.get_child_count() <= 0:
 		return
 	var card := app.event_choice_popup_choices_list.get_child(app.event_choice_popup_choices_list.get_child_count() - 1)

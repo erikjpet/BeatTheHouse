@@ -96,15 +96,15 @@ func travel_to(target_id: String, target_label: String, choice_data: Dictionary 
 	var expected_offer_target_id := str(choice_data.get("expected_offer_target_node_id", "")).strip_edges()
 	var offer_route_fare := maxi(0, int(choice_data.get("offer_route_fare", 0)))
 	if not expected_offer_target_id.is_empty():
-		var offer_route_status := app._character_offer_destination_route_status(app.run_state, route, target_id, offer_route_fare)
+		var offer_route_status := app.offers.character_offer_destination_route_status(app.run_state, route, target_id, offer_route_fare)
 		if expected_offer_target_id != target_id or not bool(offer_route_status.get("available", false)):
 			if not caller_owns_lifecycle_rollback:
 				app.ui_recovery.restore(lifecycle_rollback)
 			return {"ok": false, "errors": ["The offered ride route is no longer available."]}
 	app.input_policy.clear_input_guard_modal_state(prepare_for_player)
-	app._checkpoint_current_game_surface_ui_state()
+	app.surface_clock.checkpoint_current_game_surface_ui_state()
 	var previous_environment := RunState.environment_context_snapshot(app.run_state.current_environment)
-	ignored_talk_entries = app._talk_entries_abandoned_on_travel(app._pending_talk_entries(), target_id)
+	ignored_talk_entries = app.talk_queue.talk_entries_abandoned_on_travel(app.talk_queue.pending_talk_entries(), target_id)
 	if app.world_map_overlay != null:
 		app.world_map_overlay.visible = false
 	var detached_install := prepare_for_player and (local_casino_room_move or app.run_state.has_world_map())
@@ -137,7 +137,7 @@ func travel_to(target_id: String, target_label: String, choice_data: Dictionary 
 		route["method"] = str(route.get("travel_method", ""))
 	var departure_route_status := app.run_state.travel_route_status(route)
 	if not expected_offer_target_id.is_empty():
-		departure_route_status = app._character_offer_destination_route_status(app.run_state, route, target_id, offer_route_fare)
+		departure_route_status = app.offers.character_offer_destination_route_status(app.run_state, route, target_id, offer_route_fare)
 	var travel_minutes := maxi(1, int(choice_data.get("travel_minutes", app._travel_clock_minutes_for_route(route, force_walk))))
 	var departed_game_clock_minutes := maxi(0, app.run_state.game_clock_minutes)
 	route["travel_minutes"] = travel_minutes
@@ -159,12 +159,12 @@ func travel_to(target_id: String, target_label: String, choice_data: Dictionary 
 			app._show_message(clock_error)
 			app.ui_recovery.refresh_after_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [clock_error]}
-	if not expected_home_node_id.is_empty() and not app._character_offer_home_matches(travel_run, expected_home_node_id):
+	if not expected_home_node_id.is_empty() and not app.offers.character_offer_home_matches(travel_run, expected_home_node_id):
 		if not caller_owns_lifecycle_rollback:
 			app.ui_recovery.restore(lifecycle_rollback)
 		return {"ok": false, "errors": ["Home access will not last through arrival."]}
 	if not expected_offer_target_id.is_empty():
-		var offer_arrival_status := app._character_offer_destination_route_status(travel_run, route, target_id, offer_route_fare)
+		var offer_arrival_status := app.offers.character_offer_destination_route_status(travel_run, route, target_id, offer_route_fare)
 		var offer_destination_node := FoundationMain.WorldMapScript.node_metadata_by_id(travel_run.world_map, expected_offer_target_id)
 		var offer_destination := app._environment_archetype(str(offer_destination_node.get("archetype_id", expected_offer_target_id)))
 		if offer_destination.is_empty() or not bool(offer_arrival_status.get("available", false)) \
@@ -270,7 +270,7 @@ func complete_player_map_travel(install_result: Dictionary, source_run: RunState
 		app.ui_recovery.restore(lifecycle_rollback)
 		app.city_travel.cancel_quoted_map_departure()
 		if offered_ride:
-			app._character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
+			app.offers.character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
 			return
 	app.city_travel.settle_world_map_travel_confirmation(result, lifecycle_rollback)
 
@@ -338,7 +338,7 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 			app._show_message(delivery_error)
 			app.ui_recovery.refresh_after_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [delivery_error]}
-	if not expected_home_node_id.is_empty() and (not app._character_offer_home_matches(app.run_state, expected_home_node_id) \
+	if not expected_home_node_id.is_empty() and (not app.offers.character_offer_home_matches(app.run_state, expected_home_node_id) \
 			or app.run_state.current_world_node_id() != expected_home_node_id or not app.run_state.is_current_home_environment()):
 		if not caller_owns_lifecycle_rollback:
 			app.ui_recovery.restore(lifecycle_rollback)
@@ -354,8 +354,8 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 		var completed_travel_lesson_id: String = app.coach_overlay.active_lesson_id()
 		if app.coach_overlay.notify_action("travel:%s" % target_id) and not completed_travel_lesson_id.is_empty():
 			app.coach_guidance.advance_completed_tutorial_action_dialogue(completed_travel_lesson_id)
-	app._reset_game_surface_runtime_state(false)
-	app._set_active_game_binding()
+	app.surface_clock.reset_game_surface_runtime_state(false)
+	app.cabinet_entry.set_active_game_binding()
 	if not local_casino_room_move:
 		var numbers_travel_actions := app.run_state.advance_numbers_past_post_travel_actions(travel_minutes)
 		if numbers_travel_actions > 0:
@@ -371,7 +371,7 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	app.last_item_result = {}
 	app.last_hook_result = {}
 	app._clear_room_selections()
-	app.clear_interaction_focus(false, false)
+	app.room_interaction.clear_interaction_focus(false, false)
 	if app.environment_canvas != null:
 		app.environment_canvas.set_selected_object("", true)
 	var destination_name := str(app.run_state.current_environment.get("display_name", target_label))
@@ -399,7 +399,7 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 			cue_deltas["messages"] = [str(travel_result.get("message", ""))]
 			travel_result["deltas"] = cue_deltas
 	if not ignored_talk_entries.is_empty():
-		var ignore_message := app._talk_ignore_message(ignored_talk_entries, "travel")
+		var ignore_message := app.talk_queue.talk_ignore_message(ignored_talk_entries, "travel")
 		travel_result["message"] = "%s %s" % [str(travel_result.get("message", "")), ignore_message]
 		var travel_deltas: Dictionary = travel_result.get("deltas", {}) if typeof(travel_result.get("deltas", {})) == TYPE_DICTIONARY else {}
 		travel_deltas["messages"] = [str(travel_result.get("message", ""))]
@@ -412,9 +412,9 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	if bool(applied_travel_result.get("ok", false)):
 		app.run_state.evaluate_immediate_terminal_state(false)
 	if not ignored_talk_entries.is_empty():
-		app._apply_talk_ignore_penalty(ignored_talk_entries, "travel")
+		app.talk_queue.apply_talk_ignore_penalty(ignored_talk_entries, "travel")
 	if not expected_home_node_id.is_empty() and (not bool(applied_travel_result.get("ok", false)) \
-			or not app._character_offer_home_matches(app.run_state, expected_home_node_id) \
+			or not app.offers.character_offer_home_matches(app.run_state, expected_home_node_id) \
 			or app.run_state.current_world_node_id() != expected_home_node_id or not app.run_state.is_current_home_environment()):
 		if not caller_owns_lifecycle_rollback:
 			app.ui_recovery.restore(lifecycle_rollback)
@@ -435,10 +435,10 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	elif not app.run_state.travel_journey_receipt.is_empty():
 		app.run_state.acknowledge_travel_journey_receipt(str(app.run_state.travel_journey_receipt.get("journey_id", "")))
 	app.last_hook_result = travel_result.duplicate(true)
-	app._queue_room_publication_check()
+	app.room_catalog.queue_room_publication_check()
 	app._set_current_screen(FoundationMain.SCREEN_RESULT)
 	app._show_message(str(travel_result.get("message", "Travel complete: %s." % destination_name)))
-	app._advance_alcohol_absorption()
+	app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")
 	if perf_corner_store_timing:
 		perf_corner_store_stages["result_present_save_ms"] = float(Time.get_ticks_usec() - perf_corner_store_stage_started_usec) / 1000.0
@@ -451,7 +451,7 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 			app.travel_transition.update_travel_transition("Arrived at %s" % destination_name, "The room is ready.")
 	if not defer_arrival_render or app.travel_presentation_active:
 		app._hide_travel_transition()
-	app._queue_normal_grand_host_greeting(previous_environment)
+	app.conversations.queue_normal_grand_host_greeting(previous_environment)
 	var travel_context := {
 		"trigger": "travel",
 		"type": "travel",
@@ -461,11 +461,11 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 		"travel_method": FoundationMain.WorldMapScript.travel_method_label(travel_method_kind),
 		"turns": int(previous_environment.get("turns", 0)),
 	}
-	var queued_events := app._enqueue_triggered_events_for_context("travel", travel_context, previous_environment)
+	var queued_events := app.talk_queue.enqueue_triggered_events_for_context("travel", travel_context, previous_environment)
 	if queued_events:
 		app.autosaves.save_run("Autosaved.")
-		if not app._show_next_pending_triggered_event():
-			app._refresh_talk_dock()
+		if not app.talk_queue.show_next_pending_triggered_event():
+			app.talk_queue.refresh_talk_dock()
 	if not web_atomic_travel:
 		if queued_events:
 			app._refresh_run_boundary()
@@ -498,7 +498,7 @@ func _retry_travel_without_invalid_scenario(target_id: String, target_label: Str
 	if str(failure.get("target_id", "")).strip_edges() != target_id or str(failure.get("scenario_id", "")).strip_edges().is_empty():
 		return {}
 	app.ui_recovery.restore(lifecycle_rollback)
-	if not app._suppress_failed_standard_scenario(failure, target_id):
+	if not app.room_catalog.suppress_failed_standard_scenario(failure, target_id):
 		return {}
 	app.generator = RunGenerator.new(app.library)
 	app.script_loader.publish_cached_game_module_scripts_to_generator()

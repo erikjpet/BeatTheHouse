@@ -24,7 +24,7 @@ func select_item_offer_after_input_guard(item_id: String) -> bool:
 	app.selected_item_offer_price = int(offer.get("price", 0))
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_ITEMS
 	app._set_current_screen(FoundationMain.SCREEN_ITEMS)
-	app.focus_interactable_object(str(offer.get("object_id", "item:%s" % app.selected_item_offer_id)))
+	app.room_interaction.focus_interactable_object(str(offer.get("object_id", "item:%s" % app.selected_item_offer_id)))
 	app._show_message("Selected item: %s." % app.selected_item_offer_label)
 	app._refresh_after_environment_selection()
 	return true
@@ -38,7 +38,7 @@ func apply_item_offer_after_input_guard(item_id: String) -> bool:
 		return false
 	var result: Dictionary = resolved.get("result", {})
 	_present_item_purchase_result(result)
-	app._advance_alcohol_absorption()
+	app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")
 	if app._apply_post_action_environment_interrupt("item_purchase"):
 		app._refresh()
@@ -52,8 +52,8 @@ func _present_item_purchase_result(result: Dictionary) -> void:
 	app.game_audio.play_result_drink_audio_cue(result)
 	app.last_game_result = {}
 	app.last_hook_result = {}
-	app._clear_selected_item_offer()
-	app.clear_interaction_focus(false, false)
+	app.transactions.clear_selected_item_offer()
+	app.room_interaction.clear_interaction_focus(false, false)
 	app.pending_post_purchase_affinity_result = result.duplicate(false)
 	app._set_current_screen(FoundationMain.SCREEN_RESULT)
 	app._show_message(str(result.get("message", "")))
@@ -64,7 +64,7 @@ func focus_post_purchase_affinity(result: Dictionary) -> void:
 	if game_id.is_empty():
 		return
 	var object_id := "game:%s" % game_id
-	if app.focus_interactable_object(object_id):
+	if app.room_interaction.focus_interactable_object(object_id):
 		return
 	var fixture_prefix := "%s:" % object_id
 	for object_value in app._interactable_object_view_list():
@@ -73,7 +73,7 @@ func focus_post_purchase_affinity(result: Dictionary) -> void:
 		var object: Dictionary = object_value
 		var candidate_id := str(object.get("object_id", ""))
 		if candidate_id == object_id or candidate_id.begins_with(fixture_prefix):
-			app.focus_interactable_object(candidate_id)
+			app.room_interaction.focus_interactable_object(candidate_id)
 			return
 
 
@@ -200,10 +200,10 @@ func open_run_inventory() -> void:
 		return
 	if app.input_policy.guard_player_input_route(false, "inventory"):
 		return
-	app._reset_game_surface_runtime_state()
+	app.surface_clock.reset_game_surface_runtime_state()
 	hide_run_journal_popup()
 	open_run_inventory_popup("inspect")
-	app._refresh_talk_dock()
+	app.talk_queue.refresh_talk_dock()
 	_inventory_inspection_room_stamp = read_only_room_stamp(FoundationMain.SCREEN_ENVIRONMENT)
 
 
@@ -213,7 +213,7 @@ func close_run_inventory() -> void:
 		and app.run_inventory_popup_mode == "inspect" and app._run_inventory_popup_is_visible()
 	hide_run_inventory_popup()
 	if reuse_room and settle_read_only_room_return(previous_room):
-		app._refresh_talk_dock()
+		app.talk_queue.refresh_talk_dock()
 		app._finish_run_refresh_controls()
 		return
 	app._refresh()
@@ -222,7 +222,7 @@ func close_run_inventory() -> void:
 func read_only_room_stamp(expected_screen: String) -> PackedInt64Array:
 	if app.run_state == null or app.current_screen != expected_screen or app.current_game != null or app.environment_canvas == null \
 			or app.run_state.is_terminal() or app.run_state.is_tutorial_run() or app._is_meta_session() \
-			or app._room_catalog_publication.is_empty() or app._room_catalog_owner != app._current_room_catalog_owner() \
+			or app._room_catalog_publication.is_empty() or app._room_catalog_owner != app.room_catalog.current_room_catalog_owner() \
 			or not app._event_response_transaction.is_empty() or not app._rourke_resolution.is_empty() \
 			or app.environment_canvas.developer_placement_mode or app.environment_canvas.developer_slot_placement_mode:
 		return PackedInt64Array()
@@ -234,7 +234,7 @@ func read_only_room_stamp(expected_screen: String) -> PackedInt64Array:
 
 func settle_read_only_room_return(previous_room: PackedInt64Array) -> bool:
 	return app._refresh_run_boundary() and previous_room == read_only_room_stamp(FoundationMain.SCREEN_ENVIRONMENT) \
-		and not app._environment_canvas_snapshot_is_stale()
+		and not app.room_catalog.environment_canvas_snapshot_is_stale()
 
 
 func open_run_journal() -> void:
@@ -323,7 +323,7 @@ func _use_active_item(item_id: String) -> bool:
 		if bool(result.get("ok", false)):
 			if not app._advance_environment_turns_checked(1):
 				app.run_state.restore_runtime_rollback(boundary_rollback_run)
-				app._refresh_runtime_environment_views()
+				app.room_runtime.refresh_runtime_environment_views()
 				return false
 		GameModule.apply_result(app.run_state, result, app.run_state.create_rng("active_item_apply:%s" % item_id))
 		app.game_audio.play_result_drink_audio_cue(result)
@@ -331,7 +331,7 @@ func _use_active_item(item_id: String) -> bool:
 		app.last_game_result = {}
 		app.last_hook_result = {}
 	if bool(command.get("environment_changed", false)) or not result.is_empty():
-		app._advance_alcohol_absorption()
+		app.room_runtime.advance_alcohol_absorption()
 		app.autosaves.save_run("Autosaved.")
 	var message := str(command.get("message", result.get("message", "Active item used.")))
 	if not message.is_empty():
@@ -374,7 +374,7 @@ func use_global_active_item(item_id: String, detail: Dictionary) -> bool:
 			message = str(app.crystal_ball_service.refresh_now().get("cookie", message))
 	app._show_message(message)
 	app._set_current_screen(FoundationMain.SCREEN_RESULT)
-	app._advance_alcohol_absorption()
+	app.room_runtime.advance_alcohol_absorption()
 	app.run_ending.queue_tutorial_coffee_use_acknowledgement(item_id)
 	app.autosaves.save_run("Autosaved.")
 	app._apply_post_action_environment_interrupt("active_item")
@@ -425,8 +425,8 @@ func _show_active_item_confirmation_popup(item: Dictionary) -> void:
 		app.event_choice_popup_summary_label.text = summary
 	app.popup_choices.clear_event_choice_popup_choices()
 	var impact := "Toggles this item." if mode == "toggle" else "Consumes this item." if mode == "consumable" else "Uses this item."
-	app._add_wager_confirmation_card("Use Item", "Activate %s now." % display_name, impact, Callable(app, "confirm_pending_active_item_use"), true)
-	app._add_wager_confirmation_card("Cancel", "Keep the item ready.", "No change.", Callable(app, "cancel_pending_active_item_use"), false)
+	app.wager_gate.add_wager_confirmation_card("Use Item", "Activate %s now." % display_name, impact, Callable(app, "confirm_pending_active_item_use"), true)
+	app.wager_gate.add_wager_confirmation_card("Cancel", "Keep the item ready.", "No change.", Callable(app, "cancel_pending_active_item_use"), false)
 	app.popup_choices.present_event_choice_popup()
 
 
@@ -469,7 +469,7 @@ func _present_merchant_item_result(result: Dictionary) -> bool:
 	app.last_hook_result = {}
 	app._set_current_screen(FoundationMain.SCREEN_RESULT)
 	app._show_message(str(result.get("message", "")))
-	app._advance_alcohol_absorption()
+	app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")
 	app._refresh()
 	if app._run_inventory_popup_is_visible():
@@ -500,7 +500,7 @@ func crystal_ball_surface_stamp() -> Array:
 	var reading := talk_id == FoundationMain.PAR_READING_EVENT_ID or str(app.pending_event_choice_popup_snapshot.get("offer_id", "")) == "par_reading"
 	# Advice memory is part of the run snapshot used to validate a pending action.
 	var hold_advice := reading or not app._rourke_resolution.is_empty() or not app._event_response_transaction.is_empty() \
-		or (app.current_screen == FoundationMain.SCREEN_GAME and app._current_wager_activity_incomplete())
+		or (app.current_screen == FoundationMain.SCREEN_GAME and app.events.current_wager_activity_incomplete())
 	var talk_state := [] if talk_id.is_empty() else [
 		talk_id, str(app.talk_dock.entry.get("current_node", "")), app.talk_dock.visible, app.talk_dock.expanded, app.talk_dock.typewriter_active,
 	]

@@ -130,7 +130,7 @@ func open_crt_practice() -> void:
 		return
 	if app._crt_practice_active():
 		if app.current_game != null:
-			app.back_to_environment()
+			app.cabinet_entry.back_to_environment()
 		else:
 			return_to_crt_selector()
 		return
@@ -209,10 +209,10 @@ func open_crt_practice() -> void:
 func return_to_crt_selector() -> void:
 	if not app._crt_practice_active():
 		return
-	app._reset_game_surface_runtime_state()
+	app.surface_clock.reset_game_surface_runtime_state()
 	if app.run_ui_built:
 		app.input_policy.clear_input_guard_modal_state()
-	app._set_active_game_binding()
+	app.cabinet_entry.set_active_game_binding()
 	app.current_game = null
 	app.run_state = null
 	app.meta_session_active = false
@@ -250,11 +250,11 @@ func close_game_test_menu() -> void:
 			app.game_test_menu.visible = false
 		return
 	if app.current_game != null:
-		app.back_to_environment()
+		app.cabinet_entry.back_to_environment()
 		return
 	var origin := app.crt_practice_origin
 	app.game_audio.release_crt_menu_music()
-	app._reset_game_surface_runtime_state()
+	app.surface_clock.reset_game_surface_runtime_state()
 	if app.run_ui_built:
 		app.input_policy.clear_input_guard_modal_state()
 	crt_practice_overlay.visible = false
@@ -267,7 +267,7 @@ func close_game_test_menu() -> void:
 	app.environment_clock_fractional_minutes = float(origin.get("clock_fraction", 0.0))
 	# Preserve parked room deadlines.
 	app.environment_clock_epoch_offset_msec += int(origin.get("simulation_msec", 0)) - app._environment_simulation_time_msec()
-	app._invalidate_environment_runtime_schedule()
+	app.room_runtime.invalidate_schedule()
 	app._refresh_run_action_service()
 	app.status_hud.bind_run_state_presentation_signals()
 	if app.environment_canvas != null:
@@ -345,8 +345,8 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	app.status_hud.bind_run_state_presentation_signals()
 	app._hide_travel_transition()
 	app.travel_transition.cancel_travel_presentation()
-	app._reset_game_surface_runtime_state()
-	app._set_active_game_binding()
+	app.surface_clock.reset_game_surface_runtime_state()
+	app.cabinet_entry.set_active_game_binding()
 	app._refresh_run_action_service()
 	app.current_game = null
 	app.last_game_result = {}
@@ -360,7 +360,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	app._hide_travel_transition()
 	app.travel_transition.cancel_travel_presentation()
 	app._clear_room_selections()
-	app.clear_interaction_focus()
+	app.room_interaction.clear_interaction_focus()
 	if app.game_test_menu != null:
 		app.game_test_menu.visible = false
 	if app.start_menu_controls != null:
@@ -371,7 +371,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 		crt_practice_overlay.visible = false
 	var state_key := str(environment.local_narrative_flags.get("practice_start_fixture", game_id))
 	if environment.game_states.has(variant_id): state_key = variant_id
-	if not app.enter_game(game_id, state_key):
+	if not app.cabinet_entry.enter_game(game_id, state_key):
 		app.ui_recovery.restore(rollback)
 		return_to_crt_selector()
 		return {"ok": false, "errors": ["Could not enter the test game."]}

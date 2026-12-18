@@ -68,7 +68,7 @@ func advance_player_start_room(wait: bool = false) -> void:
 func _accept_generated_foundation_run(result: Variant, starting_run: RunState, starting_generator: RunGenerator, staged: bool, finished: Callable, include_meta_home_modifiers: bool, real_run_preset: String) -> bool:
 	if not real_run_preset.is_empty():
 		var setup := FoundationMain.JsonCoerceScript._copy_dict(result)
-		if not bool(setup.get("ok", false)) or not app._environment_is_playable(starting_run):
+		if not bool(setup.get("ok", false)) or not app.room_catalog.environment_is_playable(starting_run):
 			var errors := FoundationMain.JsonCoerceScript._raw_string_array(setup.get("errors", []))
 			if app.start_status_label != null:
 				app.start_status_label.text = ""
@@ -135,7 +135,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	app.close_content_group_config()
 	app.close_challenge_selection()
 	app.input_policy.clear_input_guard_modal_state()
-	app._reset_game_surface_runtime_state()
+	app.surface_clock.reset_game_surface_runtime_state()
 	app.environment_clock_epoch_offset_msec = 0
 	app.run_state = starting_run
 	app.generator = starting_generator
@@ -145,7 +145,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	app.status_hud.sync_presented_bankroll_to_actual()
 	app.dev_game_test_mode = false
 	app.dev_environment_test_mode = false
-	if not app._environment_is_playable(app.run_state) and not app._recover_unplayable_environment():
+	if not app.room_catalog.environment_is_playable(app.run_state) and not app.room_catalog.recover_unplayable_environment():
 		var failed_seed := app.run_state.seed_text
 		app.run_state = null
 		app._set_current_screen(FoundationMain.SCREEN_START)
@@ -160,7 +160,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	app.pending_post_purchase_affinity_result = {}
 	app.save_status_message = "Run not saved yet."
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_GAMES
-	app._queue_room_publication_check()
+	app.room_catalog.queue_room_publication_check()
 	app._set_current_screen(FoundationMain.SCREEN_ENVIRONMENT)
 	app.input_policy.clear_input_guard_modal_state()
 	if app.talk_dock != null:
@@ -168,7 +168,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	if app.item_found_popup != null:
 		app.item_found_popup.clear_all()
 	app._clear_room_selections()
-	app.clear_interaction_focus(false, false)
+	app.room_interaction.clear_interaction_focus(false, false)
 	if app.environment_canvas != null:
 		app.environment_canvas.settle_person_transits()
 		app.environment_canvas.set_selected_object("", true)
@@ -211,7 +211,7 @@ func advance_player_start_presentation(wait_for_city_shaders: bool = true) -> vo
 		0:
 			app._refresh_run_boundary()
 		1:
-			var finalize_scenario := app._room_presentation_requires_scenario_finalization()
+			var finalize_scenario := app.room_catalog.room_presentation_requires_scenario_finalization()
 			if app._should_stage_player_continue() and app._player_start_finished == app.load_session.complete_loaded_foundation_presentation:
 				var restoring_run := app.run_state
 				app.run_state = null
@@ -236,7 +236,7 @@ func advance_player_start_presentation(wait_for_city_shaders: bool = true) -> vo
 			app._render_prepared_environment_header(false)
 			app._render_prepared_environment_details()
 		3:
-			app._render_foundation_snapshots()
+			app.room_catalog.render_foundation_snapshots()
 		4:
 			app._render_prepared_environment_overlays()
 			app.city_travel.prewarm_world_map_overlay_for_run()
@@ -307,7 +307,7 @@ func initialize_foundation() -> void:
 		ScenarioSequenceCatalog.retain_default_content(app.library.environment_scenarios, app.library.scenario_sequence_catalog)
 	else:
 		app.library.load_start_menu()
-	app._rebuild_triggered_event_module_cache()
+	app.talk_queue.rebuild_triggered_event_module_cache()
 	app._surface_content_validation_errors(app.library, true)
 	app._mark_boot_event("content_validation_deferred")
 	app._mark_boot_event("attribute_glyph_warm_deferred")
@@ -340,7 +340,7 @@ func ensure_full_content_library_loaded() -> void:
 			app.library = loaded
 	if not app.library.is_fully_loaded():
 		app.library.load(false)
-	app._rebuild_triggered_event_module_cache()
+	app.talk_queue.rebuild_triggered_event_module_cache()
 	app._surface_content_validation_errors(app.library, true)
 	app.game_module_cache.clear()
 	app.room_game_source_cache.clear()

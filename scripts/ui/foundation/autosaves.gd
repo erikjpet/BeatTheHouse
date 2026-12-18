@@ -75,7 +75,7 @@ func write_foundation_run_save(status_text: String = "Autosaved.", synchronous: 
 	if app.save_service == null:
 		app.save_status_message = "Autosave unavailable."
 		return false
-	if app._room_publication_save_blocked():
+	if app.room_catalog.room_publication_save_blocked():
 		if synchronous:
 			app.save_status_message = FoundationMain.PlayerTextScript.support_message("Room check pending; existing save retained.")
 		return false
@@ -131,7 +131,7 @@ func flush_if_ready() -> void:
 	poll_async_foundation_save()
 	if not app.pending_autosave:
 		return
-	if app._room_publication_save_blocked():
+	if app.room_catalog.room_publication_save_blocked():
 		return
 	if app.autosave_retry_blocked:
 		return
@@ -338,7 +338,7 @@ func advance_explicit_save_write(generation: int) -> Error:
 		return FAILED
 	if app.save_service != null and app.save_service.async_save_in_flight():
 		return ERR_BUSY
-	if app._room_publication_save_blocked():
+	if app.room_catalog.room_publication_save_blocked():
 		app.save_status_message = FoundationMain.PlayerTextScript.support_message("Room check pending; existing save retained.")
 		return ERR_UNAVAILABLE
 	return ERR_BUSY if write_foundation_run_save() else FAILED
@@ -375,22 +375,22 @@ func save_foundation_run_before_leaving(status_text: String) -> bool:
 	if app._player_map_travel_staged:
 		return false
 	app.travel_arrival.finish_player_map_travel(true)
-	app._drain_rourke_resolution()
+	app.table_commands.drain_rourke_resolution()
 	if not app.run_ending.settle_terminal_meta_before_replacement():
 		return false
 	if app.run_state == null or app._is_meta_session() or app.dev_game_test_mode:
 		return true
-	if app._room_recovery_active_for_current_room():
+	if app.room_catalog.room_recovery_active_for_current_room():
 		app.pending_autosave = false
 		app.pending_autosave_after_frame = -1
 		return true
 	if app.run_state.is_tutorial_run() and app.run_state.is_terminal():
 		return app.main_menu.complete_tutorial_profile() and app.main_menu.clear_tutorial_resume_slot()
-	app._invalidate_deferred_embedded_action_refresh()
+	app.surface_refresh.invalidate_deferred_embedded_action_refresh()
 	var settling_game := app.current_game
 	var was_settling := app.game_exit_settle_active
-	app._set_game_exit_settle_active(false)
-	app._checkpoint_current_game_surface_ui_state()
+	app.cabinet_entry.set_game_exit_settle_active(false)
+	app.surface_clock.checkpoint_current_game_surface_ui_state()
 	if app.current_game != null and not app.current_game.foundation_save_ready(app.run_state, app.run_state.current_environment):
 		app.current_game.checkpoint_surface_ui_state({}, app.run_state, app.run_state.current_environment)
 	if was_settling and settling_game != null:

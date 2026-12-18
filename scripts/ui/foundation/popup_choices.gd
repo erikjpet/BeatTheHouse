@@ -111,7 +111,7 @@ func route_topmost_modal_cancel() -> bool:
 			return true
 		if bool(app.pending_event_choice_popup_snapshot.get("dismissible", false)):
 			if str(app.pending_event_choice_popup_snapshot.get("popup_type", "")) == "interactable_event":
-				app._dismiss_interactable_event_popup()
+				app.events.dismiss_interactable_event_popup()
 			else:
 				hide_event_choice_popup()
 		return true
@@ -261,7 +261,7 @@ func hide_event_choice_popup(clear_snapshot: bool = true) -> void:
 	app.numbers_allocation_submit_button = null
 	if clear_snapshot:
 		app.pending_event_choice_popup_snapshot = {}
-	app._clear_pending_wager_confirmation()
+	app.wager_gate.clear_pending_wager_confirmation()
 	app.inventory_ui.request_crystal_ball_refresh()
 	app.call_deferred("_restore_event_choice_popup_focus")
 

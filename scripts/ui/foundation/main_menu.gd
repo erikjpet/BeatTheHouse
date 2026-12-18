@@ -394,13 +394,13 @@ func return_to_main_menu() -> bool:
 		if app.current_screen == FoundationMain.SCREEN_CRT:
 			app.practice.close_game_test_menu()
 		elif app.current_game != null and not app.run_state.is_terminal():
-			app.back_to_environment()
+			app.cabinet_entry.back_to_environment()
 		else:
 			app.practice.return_to_crt_selector()
 		return true
 	if app._web_manual_save_pending:
 		return false
-	app._clear_cabinet_open()
+	app.cabinet_entry.clear_cabinet_open()
 	if app._is_meta_session():
 		app.meta_items.exit_meta_session()
 		return true
@@ -417,8 +417,8 @@ func _return_to_main_menu_after_save() -> bool:
 	app.game_audio.clear_run_audio_caches()
 	app.pending_all_in_result_terminal_check = false
 	app.report_view.finish_conclusion_animation()
-	app._reset_game_surface_runtime_state()
-	app._set_active_game_binding()
+	app.surface_clock.reset_game_surface_runtime_state()
+	app.cabinet_entry.set_active_game_binding()
 	app.current_game = null
 	app.game_surface_ui_state = {}
 	app.last_environment_runtime_result = {}
@@ -437,7 +437,7 @@ func _return_to_main_menu_after_save() -> bool:
 		app.item_found_popup.clear_all()
 	app._clear_selected_game_action()
 	app._clear_selected_stake()
-	app.clear_interaction_focus()
+	app.room_interaction.clear_interaction_focus()
 	app._set_current_screen(FoundationMain.SCREEN_START)
 	if app.run_screen != null:
 		app.run_screen.visible = false
@@ -487,7 +487,7 @@ func exit_game() -> void:
 	if app._player_continue_staged:
 		app._exit_after_staged_continue = true
 		return
-	app._clear_cabinet_open()
+	app.cabinet_entry.clear_cabinet_open()
 	if app._crt_entry_wait_run != null:
 		app.practice.finish_crt_entry_wait()
 	while app._player_start_presentation_stage >= 0:
@@ -504,7 +504,7 @@ func exit_game() -> void:
 		app.practice.close_game_test_menu()
 	if app._web_manual_save_pending:
 		return
-	app._drain_event_response_before_exit()
+	app.events.drain_event_response_before_exit()
 	if not app.autosaves.save_foundation_run_before_leaving("Autosaved before exit."):
 		_show_leave_without_saving_confirmation("exit")
 		return
@@ -518,8 +518,8 @@ func _exit_game_after_save() -> void:
 		var save_error := app.save_service.wait_for_async_save()
 		if save_error != OK:
 			push_error("Pending run save failed during scene exit: %s" % error_string(save_error))
-	app._reset_game_surface_runtime_state()
-	app._set_active_game_binding()
+	app.surface_clock.reset_game_surface_runtime_state()
+	app.cabinet_entry.set_active_game_binding()
 	app.get_tree().quit()
 
 
