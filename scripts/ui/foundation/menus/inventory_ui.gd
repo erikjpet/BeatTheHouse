@@ -901,7 +901,7 @@ func show_item_found_popups(result: Dictionary, inventory_before: Dictionary) ->
 	var inventory_after := run_inventory_id_set()
 	var shown := {}
 	for item_value in inventory_add:
-		var item_id := inventory_value_id(item_value)
+		var item_id := RunState._inventory_item_id(item_value)
 		if item_id.is_empty() or shown.has(item_id) or inventory_before.has(item_id) or not inventory_after.has(item_id):
 			continue
 		shown[item_id] = true
@@ -920,16 +920,10 @@ func run_inventory_id_set() -> Dictionary:
 	if app.run_state == null:
 		return result
 	for item_value in app.run_state.inventory:
-		var item_id := inventory_value_id(item_value)
+		var item_id := RunState._inventory_item_id(item_value)
 		if not item_id.is_empty():
 			result[item_id] = true
 	return result
-
-
-func inventory_value_id(value: Variant) -> String:
-	if typeof(value) == TYPE_DICTIONARY:
-		return str((value as Dictionary).get("id", "")).strip_edges()
-	return str(value).strip_edges()
 
 
 func inventory_item_view_list() -> Array:
@@ -942,7 +936,7 @@ func held_container_item_options() -> Array:
 	if app.run_state == null or app.library == null:
 		return result
 	for item_value in app.run_state.inventory:
-		var item_id := inventory_value_id(item_value)
+		var item_id := RunState._inventory_item_id(item_value)
 		var option := FoundationMain.RunActionServiceScript.container_item_option(app.library, item_id)
 		if not option.is_empty():
 			result.append(option)
@@ -955,24 +949,10 @@ func home_container_contents_summary(container: Dictionary) -> String:
 		return "Empty."
 	var labels: Array = []
 	for item_id in items.slice(0, 3):
-		labels.append(inventory_item_label(str(item_id)))
+		labels.append(app.report_view.inventory_item_label(str(item_id)))
 	if items.size() > labels.size():
 		labels.append("+%d more" % (items.size() - labels.size()))
 	return "Contains: %s" % ", ".join(labels)
-
-
-func inventory_item_label(item_id: String) -> String:
-	if app.library == null:
-		return item_id.replace("_", " ").capitalize()
-	var definition := app.library.item(item_id)
-	if definition.is_empty():
-		app._refresh_run_action_service()
-		var runtime_detail := app.run_action_service.inventory_item_detail(item_id) if app.run_action_service != null else {}
-		if not runtime_detail.is_empty():
-			return str(runtime_detail.get("display_name", item_id.replace("_", " ").capitalize()))
-	if definition.is_empty():
-		return item_id.replace("_", " ").capitalize()
-	return str(definition.get("display_name", item_id.replace("_", " ").capitalize()))
 
 
 func refresh_active_item_slot() -> void:

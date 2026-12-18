@@ -593,7 +593,21 @@ func game_state_key_from_object_id(object_id: String, game_id: String) -> String
 	return game_id
 
 
-func generated_object_interaction_rect(object_id: String) -> Rect2:
+func conclusion_animation_source_rect(object_id: String = "") -> Rect2:
+	if not object_id.strip_edges().is_empty():
+		var normalized_object_rect := _generated_object_interaction_rect(object_id)
+		if normalized_object_rect.size.x > 0.0 and normalized_object_rect.size.y > 0.0 and app.environment_canvas != null:
+			var canvas_rect := app.environment_canvas.get_global_rect()
+			return Rect2(
+				canvas_rect.position + normalized_object_rect.position * canvas_rect.size,
+				normalized_object_rect.size * canvas_rect.size
+			)
+	if app.environment_result_panel != null and app.environment_result_panel.visible:
+		return app.environment_result_panel.get_global_rect()
+	return Rect2()
+
+
+func _generated_object_interaction_rect(object_id: String) -> Rect2:
 	var layout := environment_layout_view()
 	var object_rects: Variant = layout.get("object_rects", {})
 	return app.EnvironmentInteractionViewModelScript.rect_from_dict((object_rects as Dictionary).get(object_id, {})) if typeof(object_rects) == TYPE_DICTIONARY and (object_rects as Dictionary).has(object_id) else Rect2()

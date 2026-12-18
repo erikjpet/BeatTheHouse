@@ -138,7 +138,7 @@ func use_lender_hook_after_input_guard(lender_id: String, completed_talk_event_i
 		app.run_state.complete_talk_event_resolution(talk_event_id)
 		app.talk_queue.refresh_talk_dock()
 	app.last_hook_result = result.duplicate(true)
-	app.report_view.start_conclusion_animation(result, app.report_view.conclusion_animation_source_rect("lender:%s" % lender_id))
+	app.report_view.start_conclusion_animation(result, app.room_catalog.conclusion_animation_source_rect("lender:%s" % lender_id))
 	clear_selected_lender_hook()
 	app._set_current_screen(FoundationMain.SCREEN_RESULT)
 	app._show_message(str(result.get("message", "")))
@@ -214,7 +214,7 @@ func pawn_counter_pawn_item(lender_id: String, item_id: String) -> void:
 	var result: Dictionary = resolved.get("result", {}) if typeof(resolved.get("result", {})) == TYPE_DICTIONARY else {}
 	app.status_hud.sync_presented_bankroll_to_actual()
 	app.last_hook_result = result.duplicate(true)
-	app.report_view.start_conclusion_animation(result, app.report_view.conclusion_animation_source_rect("lender:%s" % lender_id))
+	app.report_view.start_conclusion_animation(result, app.room_catalog.conclusion_animation_source_rect("lender:%s" % lender_id))
 	app._show_message(str(result.get("message", "Pawn ticket opened.")))
 	app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")

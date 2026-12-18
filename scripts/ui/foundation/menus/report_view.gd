@@ -66,20 +66,6 @@ func start_conclusion_animation(result: Dictionary, popup_rect: Rect2) -> void:
 	cleanup.tween_callback(finish_conclusion_animation)
 
 
-func conclusion_animation_source_rect(object_id: String = "") -> Rect2:
-	if not object_id.strip_edges().is_empty():
-		var normalized_object_rect := app.room_catalog.generated_object_interaction_rect(object_id)
-		if normalized_object_rect.size.x > 0.0 and normalized_object_rect.size.y > 0.0 and app.environment_canvas != null:
-			var canvas_rect := app.environment_canvas.get_global_rect()
-			return Rect2(
-				canvas_rect.position + normalized_object_rect.position * canvas_rect.size,
-				normalized_object_rect.size * canvas_rect.size
-			)
-	if app.environment_result_panel != null and app.environment_result_panel.visible:
-		return app.environment_result_panel.get_global_rect()
-	return Rect2()
-
-
 func finish_conclusion_animation() -> void:
 	var active_tweens := app.conclusion_animation_tweens
 	app.conclusion_animation_tweens = []
@@ -143,7 +129,7 @@ func consequence_view_snapshot() -> Dictionary:
 		"travel_choices": app._travel_choice_view_list(),
 		"pressure": app._run_pressure_view(),
 		"presented_bankroll": app._presented_bankroll(),
-		"economy": app.status_hud.economy_cue_text(),
+		"economy": economy_cue_text(),
 		"current_game_active": app.current_game != null,
 		"item_labeler": item_id_list_label,
 		"travel_labeler": travel_id_list_label,
@@ -464,25 +450,48 @@ func _security_cue_view_list() -> Array:
 	return result
 
 
+func economy_cue_text() -> String:
+	if app.presented_bankroll_hold_active:
+		return "Stake on table"
+	match app.run_state.economy():
+		"insolvent":
+			return "Broke: get help fast"
+		"distressed":
+			return "Cash distressed: all-ins are dangerous"
+		"volatile":
+			return "Cash volatile: confirm all-ins"
+		"growing":
+			return "Bankroll growing: room to press"
+		_:
+			return "Cash stable: normal stakes"
+
+
 func inventory_view_list() -> Array:
 	var result: Array = []
 	if app.run_state == null:
 		return result
-	for item_value in app.run_state.inventory:
-		var item_id := app.inventory_ui.inventory_value_id(item_value)
+	for entry in app.run_state.inventory:
+		var item_id := RunState._inventory_item_id(entry)
 		if item_id.is_empty():
 			continue
-		if typeof(item_value) == TYPE_DICTIONARY:
-			var runtime_label := str((item_value as Dictionary).get("display_name", "")).strip_edges()
-			result.append(runtime_label if not runtime_label.is_empty() else app.inventory_ui.inventory_item_label(item_id))
-			continue
-		var item_definition := app.library.item(item_id) if app.library != null else {}
-		if item_definition.is_empty():
-			result.append(app.inventory_ui.inventory_item_label(item_id))
-			continue
-		var label := str(item_definition.get("display_name", app._label_from_id(item_id)))
-		result.append(label)
+		if entry is Dictionary:
+			var label := str(entry.get("display_name", "")).strip_edges()
+			result.append(label if not label.is_empty() else inventory_item_label(item_id))
+		else:
+			result.append(inventory_item_label(item_id, true))
 	return result
+
+
+func inventory_item_label(item_id: String, use_run_label: bool = false) -> String:
+	var fallback := item_id.replace("_", " ").capitalize()
+	if app.library == null:
+		return fallback
+	var definition := app.library.item(item_id)
+	if not definition.is_empty():
+		return str(definition.get("display_name", app._label_from_id(item_id) if use_run_label else fallback))
+	app._refresh_run_action_service()
+	var detail := app.run_action_service.inventory_item_detail(item_id) if app.run_action_service != null else {}
+	return str(detail.get("display_name", fallback))
 
 
 func debt_view_list() -> Array:
