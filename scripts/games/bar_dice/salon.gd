@@ -4,6 +4,7 @@ const Duel := preload("res://scripts/games/bar_dice/duel.gd")
 const Cast := preload("res://scripts/games/table_game_visuals.gd")
 const Die := preload("res://scripts/games/table_die.gd")
 const Text := preload("res://scripts/ui/player_text.gd")
+const REST_TILT := -0.36
 const ETCH := Color("#c2c79865")
 const WOOD := Color("#51212a")
 const SEATS := [284, 447, 610]
@@ -17,7 +18,7 @@ static func draw(s, state: Dictionary) -> void:
 	var result: bool = state.phase == "settled" and not rolling
 	_room(s, state, clock, progress, result)
 	_table(s)
-	_rail(s, state, progress, result)
+	_rail(s, state, result)
 	_score(s, state, rolling, result)
 	_hands(s, state, progress)
 	_controls(s, state, rolling, result)
@@ -131,7 +132,7 @@ static func _table(s) -> void:
 		diamond(s, Vector2(x, 214.5), Vector2(4, 5), GOLD)
 
 
-static func _rail(s, state: Dictionary, t: float, result: bool) -> void:
+static func _rail(s, state: Dictionary, result: bool) -> void:
 	wash(s, Rect2(0, 109, 900, 18), Color("#7c3432"), Color("#331620"))
 	for y in [109, 126]:
 		s.draw_rect(Rect2(0, y, 900, 1), GOLD)
@@ -145,7 +146,11 @@ static func _rail(s, state: Dictionary, t: float, result: bool) -> void:
 		rim(s, plate, paint)
 		diamond(s, Vector2(x - 45, 114), Vector2(5, 6), paint)
 		s.surface_label_centered("%s%s" % [state.patrons[i].name.to_upper(), "  OUT" if cleared else ""], plate, 12, paint if active or cleared else IVORY)
-	var cue := "ROLLING" if t < 0.77 else "FINAL" if result else "ROLL %d / 3" % state.shake_number if state.phase == "select" else "3 ROLLS EACH"
+	var cue := "3 ROLLS EACH"
+	if result:
+		cue = "FINAL"
+	elif state.phase != "bet":
+		cue = "ROLL %d / 3" % state.shake_number
 	s.surface_label_centered(cue, Rect2(737, 106, 148, 22), 12, IVORY)
 	s.surface_label_centered(state.dealer_name.to_upper(), Rect2(27, 106, 150, 22), 11, GOLD)
 
@@ -175,8 +180,8 @@ static func _score(s, state: Dictionary, rolling: bool, result: bool) -> void:
 	var headline := "VS  %s" % state.opponent_name.to_upper()
 	var detail: String = state.patrons[state.stage].tell
 	if rolling:
-		headline = "ROLLING"
-		detail = "Watch the dice..."
+		headline = "LAST ROLL" if state.phase == "settled" else "ROLLING"
+		detail = "Best of luck!"
 	elif result:
 		headline = "BAR SWEEP!" if state.result_bonus > 0 else "YOU WIN" if diff > 0 else "YOU LOSE" if diff < 0 else "TIE"
 		color = MINT if diff > 0 else ROSE if diff < 0 else GOLD
@@ -196,7 +201,9 @@ static func _score(s, state: Dictionary, rolling: bool, result: bool) -> void:
 		diamond(s, center, Vector2(14, 15), MINT if i < lit else BRASS)
 		diamond(s, center, Vector2(12, 13), MINT if i < lit else INK)
 		s.surface_label_centered_plain(str(i + 1), Rect2(center - Vector2(10, 10), Vector2(20, 20)), 13, INK if i < lit else GOLD)
-	var award := int(state.result_bonus) if result and state.result_bonus > 0 else int(state.sweep_value)
+	var award := int(state.hand_bonus) if rolling else int(state.sweep_value)
+	if result and state.result_bonus > 0:
+		award = int(state.result_bonus)
 	s.surface_label_centered(("BONUS  +" if lit == 3 else "3 WINS  +") + _amount(state, award), Rect2(736, 264, 145, 19), 13, MINT)
 	s.surface_label_centered("Lowest bet in streak", Rect2(736, 284, 145, 18), 10, IVORY)
 
@@ -250,7 +257,7 @@ static func _hands(s, state: Dictionary, t: float) -> void:
 			if throwing and i in moving:
 				_throw(s, start, base, i, row, face, size, angle, t, state.rounds_played)
 			else:
-				Die.draw(s, base, face, size, Vector3(0, 0, angle), 0.0, i == target)
+				Die.draw(s, base, face, size, Vector3(REST_TILT, 0, angle), 0.0, i == target)
 		_cup(s, start, accent, t if throwing else 1.0, row)
 
 
@@ -271,7 +278,7 @@ static func _throw(s, start: Vector2, rest: Vector2, i: int, row: int, face: int
 	var spin := (1.0 - u) * (1.0 - u) * TAU * (1.45 + 0.39 * i)
 	var side := 1 if (i + row) % 2 else -1
 	ground.y += side * sin(u * PI) * 12.0
-	var rotation := Vector3(spin * side, spin * 0.7, angle + side * 0.23 * spin)
+	var rotation := Vector3(REST_TILT + spin * side, spin * 0.7, angle + side * 0.23 * spin)
 	Die.draw(s, ground, face, size * lerpf(0.46, 1.0, smoothstep(0, 0.62, u)), rotation, lift, false)
 
 
@@ -315,7 +322,7 @@ static func _controls(s, state: Dictionary, rolling: bool, result: bool) -> void
 	s.draw_rect(Rect2(0, 343, 900, 1), GOLD)
 	var guide: String = state.info_text
 	if rolling:
-		guide = "Dice out..."
+		guide = "Highest total wins. Ties return your bet."
 	elif result and state.can_cover:
 		guide = "Next up   ·   %s    /    %s" % [Duel.REGULARS[state.streak].name, Duel.REGULARS[state.streak].tell]
 		if state.luck_lift:
@@ -326,7 +333,10 @@ static func _controls(s, state: Dictionary, rolling: bool, result: bool) -> void
 	for box in [Rect2(11, 350, 254, 70), Rect2(273, 350, 221, 70), Rect2(502, 350, 387, 70)]:
 		wash(s, box, Color("#281d2a"), INK)
 		rim(s, box, BRASS)
-	var win_profit := int(state.win_profit) + (int(state.sweep_value) if state.sweep_chance else 0)
+	var sweep_chance: bool = state.stage == 2 if rolling else state.sweep_chance
+	var win_profit := int(state.hand_profit if rolling else state.win_profit)
+	if sweep_chance:
+		win_profit += int(state.hand_bonus if rolling else state.sweep_value)
 	var choosing: bool = state.phase != "select" and not rolling
 	var available: bool = not rolling and state.can_cover
 	s.surface_set_button_focus_default(state.primary_action)
@@ -342,12 +352,12 @@ static func _controls(s, state: Dictionary, rolling: bool, result: bool) -> void
 	else:
 		s.surface_label_centered("YOUR BET", Rect2(16, 357, 116, 22), 11, GOLD)
 		s.surface_label_centered(_amount(state, state.active_stake), Rect2(16, 378, 116, 32), 18, IVORY)
-		s.surface_label_centered("WIN + BONUS" if state.sweep_chance else "WIN PROFIT", Rect2(137, 357, 120, 22), 11, MINT)
+		s.surface_label_centered("WIN + BONUS" if sweep_chance else "WIN PROFIT", Rect2(137, 357, 120, 22), 11, MINT)
 		s.surface_label_centered("+" + _amount(state, win_profit), Rect2(137, 378, 120, 32), 18, MINT)
 	var primary := Rect2(686, 362, 190, 44)
 	if choosing:
 		s.surface_label_centered("BET   " + _amount(state, state.active_stake), Rect2(281, 354, 205, 29), 15, IVORY)
-		s.surface_label_centered(("WIN + BONUS   +" if state.sweep_chance else "WIN   +") + _amount(state, win_profit), Rect2(281, 383, 205, 29), 15, MINT)
+		s.surface_label_centered(("WIN + BONUS   +" if sweep_chance else "WIN   +") + _amount(state, win_profit), Rect2(281, 383, 205, 29), 15, MINT)
 		s.surface_label_centered("NEXT RIVAL" if result else "YOUR RIVAL", Rect2(508, 356, 170, 21), 10, GOLD)
 		s.surface_label_centered(Duel.REGULARS[state.streak].name.to_upper(), Rect2(508, 377, 170, 33), 19, IVORY)
 		_button(s, primary, "bar_dice_roll", "ROLL   " + _amount(state, state.active_stake), MINT, available, true)
@@ -356,7 +366,7 @@ static func _controls(s, state: Dictionary, rolling: bool, result: bool) -> void
 		_button(s, Rect2(517, 362, 156, 44), "bar_dice_cancel", "CANCEL", IVORY, true)
 		_button(s, primary, state.primary_action, "STOP  &  STAND", GOLD, true, true)
 	elif rolling:
-		s.surface_label_centered("ROLLING", Rect2(275, 350, 215, 70), 16, GOLD)
+		s.surface_label_centered("HIGH FIVE", Rect2(275, 350, 215, 70), 16, GOLD)
 		_button(s, primary, "", "DICE OUT", MINT, false)
 	else:
 		s.surface_label_centered("CHEATS   ·   ADD HEAT", Rect2(278, 353, 210, 18), 10, ROSE)

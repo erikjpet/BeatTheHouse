@@ -262,6 +262,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"wager_currency": wager_currency, "can_cover": reason.is_empty(),
 		"chips_meter": run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else 0,
 		"win_profit": profit, "sweep_chance": state.streak == Duel.REGULARS.size() - 1,
+		"hand_profit": int(hand.get("win_profit", profit)),
+		"hand_bonus": int(hand.get("possible_bonus", bonus)),
 		"sweep_value": bonus, "streak": state.streak, "stage": stage,
 		"opponent_name": Duel.REGULARS[stage].name, "player": dice, "house": rival,
 		"player_total": Duel.total(dice), "house_total": Duel.total(rival),
@@ -546,6 +548,8 @@ func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: R
 	if not security_message.is_empty():
 		summary += " " + security_message
 	var resolved_at := GameModule.deterministic_time_msec(run_state, ui)
+	hand.win_profit = Duel.win_profit(state, stake)
+	hand.possible_bonus = Duel.sweep_value(state, stake)
 	state.rounds_played += 1
 	state.streak = hand.streak
 	state.sweep_minimum = hand.sweep_minimum

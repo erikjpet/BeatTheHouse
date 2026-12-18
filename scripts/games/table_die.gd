@@ -10,6 +10,13 @@ const CUBE := [
 	[Vector3.UP, Vector3.RIGHT, Vector3.BACK],
 ]
 const DIE_CORNERS := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
+# Project the pip discs in the same plane as the face. A side seen edge
+# on should have thin, recessed marks, never full circles over the top.
+const DISC := [
+	Vector2(1, 0), Vector2(0.866, 0.5), Vector2(0.5, 0.866), Vector2(0, 1),
+	Vector2(-0.5, 0.866), Vector2(-0.866, 0.5), Vector2(-1, 0), Vector2(-0.866, -0.5),
+	Vector2(-0.5, -0.866), Vector2(0, -1), Vector2(0.5, -0.866), Vector2(0.866, -0.5),
+]
 const PIPS := [
 	[Vector2(0, 0)],
 	[Vector2(-1, -1), Vector2(1, 1)],
@@ -30,11 +37,13 @@ static func draw(surface, ground: Vector2, face: int, size: float, rotation: Vec
 	for value in range(1, 7):
 		if value != face and value != 7 - face:
 			across.append(value)
+	var disc := PackedVector2Array(DISC)
 	var faces := [face, 7 - face, across[0], 7 - across[0], across[1], 7 - across[1]]
 	for index in CUBE.size():
 		var axes: Array = CUBE[index]
 		var normal: Vector3 = basis * axes[0]
-		if normal.dot(Vector3(0, 0.55, 0.84)) < 0.065:
+		var facing := normal.dot(Vector3(0, 0.55, 0.84))
+		if facing < 0.01:
 			continue
 		var axis_u: Vector3 = basis * axes[1]
 		var axis_v: Vector3 = basis * axes[2]
@@ -44,12 +53,18 @@ static func draw(surface, ground: Vector2, face: int, size: float, rotation: Vec
 		var light := clampf(normal.dot(Vector3(-0.31, -0.18, 0.93)), -0.38, 0.99)
 		var base := Color("#e16d62") if armed else Color("#f4e4c7")
 		var color := base.darkened(0.13 - light * 0.11) if light < 0.75 else base.lightened(0.14)
+		color = color.darkened(0.28 * (1.0 - facing))
 		surface.draw_colored_polygon(vertices, color)
 		surface.draw_line(vertices[0], vertices[1], color.lightened(0.20), 0.7, true)
+		if facing < 0.09:
+			continue
+		var radius := maxf(0.75, size * 0.166)
+		var ink := Color("#302027").lerp(color, (1.0 - facing) * 0.60)
+		var stamp := Transform2D(_project_cube(axis_u) * radius, _project_cube(axis_v) * radius, Vector2.ZERO)
 		for pip: Vector2 in PIPS[int(faces[index]) - 1]:
 			var inset := normal + axis_u * pip.x * 0.54 + axis_v * pip.y * 0.54
-			var at := center + _project_cube(inset) * size
-			surface.draw_circle(at, maxf(0.75, size * 0.17), Color("#3e2b25"), true, -1.0, true)
+			stamp.origin = center + _project_cube(inset) * size
+			surface.draw_colored_polygon(stamp * disc, ink)
 
 
 static func _project_cube(point: Vector3) -> Vector2:
