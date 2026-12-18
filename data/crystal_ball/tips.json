@@ -1,6 +1,17 @@
 {
  "_comment": "Crystal Ball wording. hud: top bar step, verb first, max 44 chars after filling. ball: the reveal triangle, max 30 chars (3 short lines; long names may run to 44 and the reveal shrinks one size). teller: Par's reading = a short omen, then the step. cookie: fortune cookie line. Fill {place} {person} {game} {item} {label} from content display names. Missing intent or field -> steady.",
  "intents": {
+  "collect_check_machine": {"hud": "Check the scratch vending machine.", "ball": "Check the vending machine.", "teller": "Look in the scratch vending machine for a First Edition bundle.", "cookie": "Look for a First Edition at the vending machine."},
+  "collect_buy": {"hud": "Buy the {item} sealed.", "ball": "Buy {item}.", "teller": "Buy the {item} and leave its seal intact.", "cookie": "A sealed {item} is worth bringing home."},
+  "collect_trade": {"hud": "Trade spare tickets with Vince.", "ball": "Trade with Vince.", "teller": "Trade spare tickets or wrappers with Vince to fund the sealed purchase.", "cookie": "Your spare tickets can fund a rarer find."},
+  "collect_fund": {"hud": "Raise cash for the sealed hunt.", "ball": "Raise cash first.", "teller": "Build a cash cushion before buying the rare wrapper or paying another fare.", "cookie": "Keep a cash cushion for the ride out."},
+  "collect_visit_vince": {"hud": "Find Vince inside the Punchline.", "ball": "Find Vince’s swap table.", "teller": "Enter the Punchline and look for Vince’s swap table.", "cookie": "Find Vince at the Punchline."},
+  "collect_find_tip": {"hud": "Follow the parking lot tip to Vince.", "ball": "Follow the parking lot tip.", "teller": "Read the parking lot note and follow the tip to open the route to the Punchline.", "cookie": "A parking lot tip opens the route to Vince."},
+  "collect_leave_machine": {"hud": "Leave the machine with it sealed.", "ball": "Leave with it sealed.", "teller": "Close the vending machine and leave the wrapper sealed for your trip home.", "cookie": "Leave the seal intact and finish the run."},
+  "collect_wait_machine": {"hud": "Wait for the vending machine.", "ball": "Wait for the machine.", "teller": "Let the queue clear before you check the vending machine.", "cookie": "Wait until the vending machine clears."},
+  "collect_wait_vince": {"hud": "Check Vince’s table when he returns.", "ball": "Wait for Vince to return.", "teller": "Vince is out. Check his sealed stock when he returns.", "cookie": "Vince will be back with stock."},
+  "collect_restock": {"hud": "Check again after the next restock.", "ball": "Check after a restock.", "teller": "Check the vending machine or Vince after another delivery.", "cookie": "The next delivery may carry a rarer print."},
+  "collect_rotate": {"hud": "Buy {item} to free a slot.", "ball": "Free a restock slot.", "teller": "Buy one {item} sealed so Vince has room for a new lot. Trade it back when you can.", "cookie": "A full shelf needs an empty slot before a new lot arrives."},
   "travel_to": {
    "hud": "Travel to {place}.",
    "ball": "Go to {place}.",
