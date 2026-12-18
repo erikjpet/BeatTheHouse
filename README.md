@@ -50,6 +50,23 @@ writes versioned Windows and Web ZIPs to a new local output directory.
 For a single-platform staging export, use `-Target windows -NoPackage` or
 `-Target web -NoPackage`. For development archives, use `-Target all`.
 
+### Windows depot
+
+Use a clean checkout with Godot 4.6 and its export templates. To prepare only
+the Windows files, run the release export and select its printed candidate key.
+
+```powershell
+.\tools\export_itch.ps1 -Target windows -NoPackage
+.\release\package.ps1 -SteamDepot -CandidateManifest '.\builds\staging\<candidate-key>\candidate_manifest.json' -OutputDirectory '.\builds\depot\<candidate-key>'
+```
+
+Use a fresh destination outside the candidate. The packager compares the
+embedded game files with the checkout, checks the version, build manifest and
+native extension, and prints the staged file hashes. The depot contains
+`BeatTheHouse.exe` and its matching x64 Coin Pusher DLL. Keep them together.
+The **Windows depot** workflow boots this pair headlessly without publishing it.
+In the game, open Settings → Support for the version, revision and licenses.
+
 ## Tests
 
 With Godot 4.6 installed, run these commands from the checkout:

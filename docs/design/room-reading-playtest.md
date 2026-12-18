@@ -4,7 +4,7 @@
 
 ## Before each session
 
-Use the same immutable NEXT build for all five people. Open NEXT, let the address resolve to its commit directory, then append `?room_trial=1` to that address. Keep this exact URL for the whole group. Use a fresh private browser session for each person on a device that can reach the playtest server. Reloading the trial opens a fresh copy of the same House. Leave room guides at their default and close this sheet before handing over the device.
+Use the same private Web build for all five people. Duplicate the Web preset and remove the `distribution_build` feature from that copy before exporting. Append `?room_trial=1` to its URL. Player builds ignore the trial flag. Keep this exact URL for the whole group. Use a fresh private browser session for each person on a device that can reach the playtest server. Reloading the trial opens a fresh copy of the same House. Leave room guides at their default and close this sheet before handing over the device.
 
 Wait until the House appears. Park the pointer in the header. The facilitator should see a loose Bag and a way out. Keep the player out of Settings and the tutorial until the session ends.
 
