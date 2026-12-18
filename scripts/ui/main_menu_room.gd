@@ -93,6 +93,7 @@ func _ready() -> void:
 	add_child(stage)
 	stage.add_child(room)
 	room.fit_room(Rect2(ROOM_OFFSET, BarArt.ART_SIZE))
+	room.layer_numbered_bottles_behind_counter()
 	room.numbered_bottles_dropped.connect(_on_bottles_dropped)
 	room.numbered_bottle_landed.connect(_on_bottle_landed)
 	stage.add_child(_furniture)
@@ -354,7 +355,7 @@ func _process(delta: float) -> void:
 	_redraw_elapsed += delta
 	if _redraw_elapsed >= REDRAW_INTERVAL:
 		_redraw_elapsed = fmod(_redraw_elapsed, REDRAW_INTERVAL)
-		room.moving_art.queue_redraw()
+		room.redraw_menu_art()
 		_furniture.queue_redraw()
 
 
@@ -374,7 +375,7 @@ func _on_bottles_dropped(indices: Array[int]) -> void:
 func _on_bottle_landed(index: int, point: Vector2) -> void:
 	var reward: Dictionary = _falling_rewards.get(index, {})
 	_falling_rewards.erase(index)
-	_bottle_rewards.land(ROOM_OFFSET + point, reward)
+	_bottle_rewards.shatter(ROOM_OFFSET + point, index, reward)
 
 
 func _home_reward_position() -> Vector2:
