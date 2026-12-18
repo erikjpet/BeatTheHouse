@@ -167,28 +167,8 @@ func request_delete_saved_run() -> void:
 		app.save_delete_confirmation.popup_centered(FoundationMain.CONFIRMATION_DIALOG_SIZE)
 
 
-func settle_replaced_ticket_loans(previous: RunState) -> bool:
-	if app.meta_collection_service == null or app.save_service == null:
-		return true
-	var shelf: Dictionary = app.meta_collection_service.ticket_shelf()
-	if shelf.leases.is_empty() and shelf.container_leases.is_empty():
-		return true
-	if previous == null or not (shelf.leases.values() + shelf.container_leases.values()).has(previous.narrative_flags.get("scratch_run_token", "")):
-		previous = app.save_service.load_run(app.autosave_slot_id)
-	if previous == null:
-		return true
-	var cargo_changed := MetaCollectionService.ContainerCarry.settle(app.meta_collection_service, previous)
-	if not MetaCollectionService.TicketCollection.settle(shelf, previous) and not cargo_changed:
-		return true
-	if app.meta_collection_service.save() == OK:
-		return true
-	app.meta_collection_service.load()
-	app._show_message("Could not return the packed tickets. The saved run is still available.")
-	return false
-
-
 func confirm_delete_saved_run() -> void:
-	if app.save_service == null or not settle_replaced_ticket_loans(app.run_state):
+	if app.save_service == null or not app.run_start.settle_replaced_ticket_loans(app.run_state):
 		return
 	if not app.run_ending.settle_terminal_meta_before_replacement():
 		return
@@ -367,26 +347,6 @@ func challenge_with_meta_home_for_run(seed_text: String, config: Dictionary) -> 
 	return normalized
 
 
-func apply_meta_collection_loadout_to_run(target: RunState) -> void:
-	if not target.meta_collection_enabled_for_run():
-		return
-	var modifiers := target.challenge_modifiers()
-	for item_value in FoundationMain.JsonCoerceScript._copy_array(modifiers.get("meta_collection_loadout", [])):
-		if typeof(item_value) != TYPE_DICTIONARY:
-			continue
-		var item: Dictionary = item_value
-		var item_id := str(item.get("id", "")).strip_edges()
-		if item_id.is_empty():
-			continue
-		if item.get("meta_collection", {}).get("item_class") == CollectionItemResolver.ITEM_CLASS_KEEPSAKE:
-			if item_id == "creased_luck_card" and not target.carries_item(item_id):
-				target.change_baseline_luck(int(item.get("effect", {}).get("baseline_luck_delta", 0)))
-			target.add_item(item_id)
-		elif not target.inventory.has(item):
-			target.inventory.append(item.duplicate(true))
-	target.invalidate_inventory_effect_cache()
-
-
 func _save_before_leaving(status_text: String) -> bool:
 	if app._player_map_travel_staged:
 		return false
@@ -404,7 +364,7 @@ func _save_before_leaving(status_text: String) -> bool:
 	app.surface_refresh.invalidate_deferred_embedded_action_refresh()
 	var settling_game := app.current_game
 	var was_settling := app.game_exit_settle_active
-	app.cabinet_entry.set_game_exit_settle_active(false)
+	app.game_exit_settle_active = false
 	app.surface_clock.checkpoint_current_game_surface_ui_state()
 	if app.current_game != null and not app.current_game.foundation_save_ready(app.run_state, app.run_state.current_environment):
 		app.current_game.checkpoint_surface_ui_state({}, app.run_state, app.run_state.current_environment)
@@ -559,7 +519,7 @@ func exit_game() -> void:
 
 func _exit_game_after_save() -> void:
 	close_leave_without_saving_confirmation()
-	app.script_loader.drain_script_prewarm_requests_for_shutdown()
+	app.run_start.drain_workers_for_shutdown()
 	if app.save_service != null and app.save_service.async_save_in_flight():
 		var save_error := app.save_service.wait_for_async_save()
 		if save_error != OK:

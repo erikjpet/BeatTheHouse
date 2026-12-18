@@ -21,25 +21,7 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func drain_script_prewarm_requests_for_shutdown() -> void:
-	# Join active workers before teardown.
-	app.script_prewarm_stopping = true
-	app._pending_player_start = Callable()
-	app._player_continue_staged = false
-	app._exit_after_staged_continue = false
-	app.run_start.discard_player_start_room()
-	app._player_start_presentation_stage = -1
-	app._player_start_finished = Callable()
-	app._pending_player_map_travel.clear()
-	app._player_map_travel_staged = false
-	app._exit_after_staged_map_travel = false
-	if app._player_map_travel_thread != null:
-		app._player_map_travel_thread.wait_to_finish()
-		app._player_map_travel_thread = null
-	app._player_map_travel_completion = Callable()
-	if app._player_start_content_thread != null:
-		app._player_start_content_thread.wait_to_finish()
-		app._player_start_content_thread = null
+func discard_script_prewarm_requests() -> void:
 	if app.script_prewarm_thread != null:
 		if app.script_prewarm_thread.is_started():
 			app.script_prewarm_thread.wait_to_finish()

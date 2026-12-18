@@ -1,6 +1,9 @@
 extends RefCounted
 
 var app: FoundationMain
+var _player_start_content_thread: Thread
+var _player_start_finished := Callable()
+var _restoring_room := false
 var _player_start_room_completed := Callable()
 var _player_start_request_frame := 0
 
@@ -27,7 +30,7 @@ func begin_foundation_run(seed_text: String, challenge_config: Dictionary, inclu
 		starting_run.narrative_flags["scratch_ticket_types_discovered"] = app.profile_inventory.scratch_ticket_types_discovered.duplicate()
 	MetaCollectionService.TicketCollection.Trade.choose_favorite(starting_run, starting_run.narrative_flags.get("scratch_ticket_types_discovered", []), app.library.scratch_ticket_types)
 	if real_run_preset.is_empty():
-		app.main_menu.apply_meta_collection_loadout_to_run(starting_run)
+		apply_meta_collection_loadout_to_run(starting_run)
 	starting_run.begin_act(1)
 	var starting_generator := RunGenerator.new(app.library)
 	app.script_loader.publish_cached_game_module_scripts_to_generator(starting_generator)
@@ -85,12 +88,33 @@ func _accept_foundation_run_start(starting_run: RunState, starting_generator: Ru
 		app.start_status_label.text = "Preparing the first room..."
 	var accepted := _finish_foundation_run_start(starting_run, starting_generator, staged, include_meta_home_modifiers)
 	if accepted and staged:
-		app._player_start_finished = finished
+		start_player_presentation(finished)
 		return true
 	if staged and app.start_status_label != null:
 		app.start_status_label.text = ""
 		app.main_menu.refresh_start_screen()
 	return bool(finished.call(accepted)) if finished.is_valid() else accepted
+
+
+func drain_workers_for_shutdown() -> void:
+	# Join active workers before teardown.
+	app.script_prewarm_stopping = true
+	app._pending_player_start = Callable()
+	app._player_continue_staged = false
+	app._exit_after_staged_continue = false
+	discard_player_start_room()
+	cancel_player_start_presentation()
+	app._pending_player_map_travel.clear()
+	app._player_map_travel_staged = false
+	app._exit_after_staged_map_travel = false
+	if app._player_map_travel_thread != null:
+		app._player_map_travel_thread.wait_to_finish()
+		app._player_map_travel_thread = null
+	app._player_map_travel_completion = Callable()
+	if _player_start_content_thread != null:
+		_player_start_content_thread.wait_to_finish()
+		_player_start_content_thread = null
+	app.script_loader.discard_script_prewarm_requests()
 
 
 func discard_player_start_room() -> void:
@@ -101,8 +125,48 @@ func discard_player_start_room() -> void:
 	_player_start_room_completed = Callable()
 
 
+func settle_replaced_ticket_loans(previous: RunState) -> bool:
+	if app.meta_collection_service == null or app.save_service == null:
+		return true
+	var shelf: Dictionary = app.meta_collection_service.ticket_shelf()
+	if shelf.leases.is_empty() and shelf.container_leases.is_empty():
+		return true
+	if previous == null or not (shelf.leases.values() + shelf.container_leases.values()).has(previous.narrative_flags.get("scratch_run_token", "")):
+		previous = app.save_service.load_run(app.autosave_slot_id)
+	if previous == null:
+		return true
+	var cargo_changed := MetaCollectionService.ContainerCarry.settle(app.meta_collection_service, previous)
+	if not MetaCollectionService.TicketCollection.settle(shelf, previous) and not cargo_changed:
+		return true
+	if app.meta_collection_service.save() == OK:
+		return true
+	app.meta_collection_service.load()
+	app._show_message("Could not return the packed tickets. The saved run is still available.")
+	return false
+
+
+func apply_meta_collection_loadout_to_run(target: RunState) -> void:
+	if not target.meta_collection_enabled_for_run():
+		return
+	var modifiers := target.challenge_modifiers()
+	for item_value in FoundationMain.JsonCoerceScript._copy_array(modifiers.get("meta_collection_loadout", [])):
+		if typeof(item_value) != TYPE_DICTIONARY:
+			continue
+		var item: Dictionary = item_value
+		var item_id := str(item.get("id", "")).strip_edges()
+		if item_id.is_empty():
+			continue
+		if item.get("meta_collection", {}).get("item_class") == CollectionItemResolver.ITEM_CLASS_KEEPSAKE:
+			if item_id == "creased_luck_card" and not target.carries_item(item_id):
+				target.change_baseline_luck(int(item.get("effect", {}).get("baseline_luck_delta", 0)))
+			target.add_item(item_id)
+		elif not target.inventory.has(item):
+			target.inventory.append(item.duplicate(true))
+	target.invalidate_inventory_effect_cache()
+
+
 func _finish_foundation_run_start(starting_run: RunState, starting_generator: RunGenerator, staged: bool, include_meta_home_modifiers: bool) -> bool:
-	if not app.main_menu.settle_replaced_ticket_loans(app.run_state):
+	if not settle_replaced_ticket_loans(app.run_state):
 		return false
 	app.game_audio.clear_run_audio_caches()
 	app.report_view.finish_conclusion_animation()
@@ -189,13 +253,23 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 					return false
 	app._show_message("The run begins.")
 	app.autosaves.save_run("Autosaved.")
-	if staged:
-		app._player_start_presentation_stage = 0
-	else:
+	if not staged:
 		app._refresh()
 		app.city_travel.prewarm_world_map_overlay_for_run()
 		app.script_loader.queue_current_room_game_scripts()
 	return true
+
+
+func start_player_presentation(finished: Callable, restoring: bool = false) -> void:
+	_player_start_finished = finished
+	_restoring_room = restoring
+	app._player_start_presentation_stage = 0
+
+
+func cancel_player_start_presentation() -> void:
+	app._player_start_presentation_stage = -1
+	_player_start_finished = Callable()
+	_restoring_room = false
 
 
 func advance_player_start_presentation(wait_for_city_shaders: bool = true) -> void:
@@ -206,7 +280,7 @@ func advance_player_start_presentation(wait_for_city_shaders: bool = true) -> vo
 			app._refresh_run_boundary()
 		1:
 			var finalize_scenario := app.room_catalog.room_presentation_requires_scenario_finalization()
-			if app._should_stage_player_continue() and app._player_start_finished == app.load_session.complete_loaded_foundation_presentation:
+			if app._should_stage_player_continue() and _restoring_room:
 				var restoring_run := app.run_state
 				app.run_state = null
 				app._stage_continue_room_catalog(restoring_run, finalize_scenario)
@@ -242,11 +316,10 @@ func advance_player_start_presentation(wait_for_city_shaders: bool = true) -> vo
 			app.start_screen.hide()
 			app.run_screen.show()
 			app._finish_run_refresh_controls()
-			app._player_start_presentation_stage = -1
+			var finished := _player_start_finished
+			cancel_player_start_presentation()
 			if app.start_status_label != null:
 				app.start_status_label.text = ""
-			var finished := app._player_start_finished
-			app._player_start_finished = Callable()
 			if finished.is_valid():
 				finished.call(true)
 			app.script_loader.queue_current_room_game_scripts()
@@ -327,9 +400,9 @@ func ensure_full_content_library_loaded() -> void:
 		return
 	if app.library.is_fully_loaded():
 		return
-	if app._player_start_content_thread != null:
-		var loaded := app._player_start_content_thread.wait_to_finish() as ContentLibrary
-		app._player_start_content_thread = null
+	if _player_start_content_thread != null:
+		var loaded := _player_start_content_thread.wait_to_finish() as ContentLibrary
+		_player_start_content_thread = null
 		if loaded != null:
 			app.library = loaded
 	if not app.library.is_fully_loaded():
@@ -351,10 +424,10 @@ func queue_player_start(action: Callable) -> void:
 	_player_start_request_frame = Engine.get_process_frames()
 	if app.start_status_label != null:
 		app.start_status_label.text = "Preparing the game..."
-	if not OS.has_feature("web") and app.library != null and not app.library.is_fully_loaded() and app._player_start_content_thread == null:
-		app._player_start_content_thread = Thread.new()
-		if app._player_start_content_thread.start(Callable(app, "_load_player_start_content")) != OK:
-			app._player_start_content_thread = null
+	if not OS.has_feature("web") and app.library != null and not app.library.is_fully_loaded() and _player_start_content_thread == null:
+		_player_start_content_thread = Thread.new()
+		if _player_start_content_thread.start(Callable(app, "_load_player_start_content")) != OK:
+			_player_start_content_thread = null
 	if not app.run_ui_built and not app.run_ui_build_in_progress:
 		app._prewarm_run_ui_after_web_start()
 
@@ -365,7 +438,7 @@ func advance_player_start() -> void:
 		app.script_loader.present_run_ui_unavailable()
 		return
 	if not app.run_ui_built or Engine.get_process_frames() < _player_start_request_frame + 2 \
-			or (app._player_start_content_thread != null and app._player_start_content_thread.is_alive()) \
+			or (_player_start_content_thread != null and _player_start_content_thread.is_alive()) \
 			or app.script_prewarm_thread != null:
 		return
 	var action := app._pending_player_start

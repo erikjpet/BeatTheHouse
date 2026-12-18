@@ -42,8 +42,7 @@ func finish_staged_continue() -> bool:
 	app._player_continue_staged = false
 	if app._exit_after_staged_continue:
 		app._exit_after_staged_continue = false
-		app._player_start_presentation_stage = -1
-		app._player_start_finished = Callable()
+		app.run_start.cancel_player_start_presentation()
 		app.exit_game.call_deferred()
 		return false
 	return true
@@ -168,8 +167,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 	if staged and not app.travel_presentation_active:
 		if app.start_status_label != null:
 			app.start_status_label.text = "Restoring the room..."
-		app._player_start_finished = complete_loaded_foundation_presentation.bind(saved_line)
-		app._player_start_presentation_stage = 0
+		app.run_start.start_player_presentation(complete_loaded_foundation_presentation.bind(saved_line), true)
 		return true
 	if staged:
 		app.status_hud.bind_run_state_presentation_signals()
