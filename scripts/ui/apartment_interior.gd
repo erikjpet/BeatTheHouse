@@ -29,7 +29,7 @@ const BATH := {
 
 const BEDROOM_PROPS := {
 	"Bedside lamp": Rect2(371, 285, 53, 80),
-	"Dresser": Rect2(123, 530, 290, 130),
+	"Dresser": Art.DRESSER_HIT,
 }
 const PROPS := {
 	"Floor lamp": Rect2(1492, 212, 91, 104),

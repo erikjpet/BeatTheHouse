@@ -3,6 +3,9 @@ extends Node2D
 ## Positions use his 2320 x 720 apartment coordinates throughout.
 const ROOM_DROP := 30.0
 const pixel_size := 2.0
+# Both room floors stop here, leaving the same planks visible through either cutaway.
+const CUTAWAY_EDGE := 535
+const DRESSER := Rect2(466, 334, 110, 98)
 
 # All soft shadows use the same white disk. Tinted quads batch together,
 # avoiding hundreds of new circle meshes during a single light fade.
@@ -45,8 +48,8 @@ func _draw() -> void:
 			var mx: float = 2184.0+col*6.0
 			rect(mx,my,3,1,"6b6267" if (row+col)%2 == 0 else "49444d")
 	# Bedroom fitted carpet: stops at the hallway threshold.
-	rect(0,420,590,300,"8b786b")
-	for row in range(60):
+	rect(0, 420, 590, CUTAWAY_EDGE - 420, "8b786b")
+	for row in range(ceili((CUTAWAY_EDGE - 420) / 5.0)):
 		var cy: float = 420.0 + row * 5.0
 		for col in range(99):
 			var cx: float = col * 6.0 + float((row + col) % 2)
