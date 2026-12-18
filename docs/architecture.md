@@ -26,8 +26,10 @@ flowchart TD
 
 1. [The main scene](../scenes/main.tscn) creates [FoundationMain](../scripts/ui/foundation_main.gd).
    For a table action, start at the `surface_action` signal in
-   [GameSurfaceCanvas](../scripts/ui/game_surface_canvas.gd). The scene routes
-   the intent and checks whether a wager needs confirmation.
+   [GameSurfaceCanvas](../scripts/ui/game_surface_canvas.gd).
+   [Table commands](../scripts/ui/foundation/tables/table_commands.gd) route
+   the intent. The [wager gate](../scripts/ui/foundation/tables/wager_gate.gd)
+   handles confirmation before a player risks their remaining bankroll.
 2. [Game definitions](../data/games/games.json) name their scripts.
    [GameModuleRegistry](../scripts/core/game_module_registry.gd) creates the
    module. Some games use a smaller room representation until the player sits down.
@@ -41,8 +43,17 @@ flowchart TD
    after settlement. Reopening the table must never apply a payout twice.
    [Money round-trip tests](../tests/test_money_roundtrip.gd) exercise this boundary.
 
-## Follow a save
+## Take a trip and continue the run
 
+Start with [the city menu](../scripts/ui/foundation/travel/city_travel.gd)
+for a destination selection and [travel rules](../scripts/core/run/world/travel_routes.gd)
+for eligibility and cost. [Arrival](../scripts/ui/foundation/travel/travel_arrival.gd)
+coordinates the move. [Room entry](../scripts/core/run/rooms/room_entry.gd)
+installs the destination. [The travel transition](../scripts/ui/foundation/travel/travel_transition.gd)
+handles what the player sees during the trip.
+
+For a save during play, start at [autosaves](../scripts/ui/foundation/session/autosaves.gd).
+For Continue, start at [session loading](../scripts/ui/foundation/session/load_session.gd).
 [SaveService](../scripts/core/save_service.gd) asks the run for a snapshot.
 [Run persistence](../scripts/core/run/persistence/run_persistence.gd) gathers the values
 and applies restored data to the same state owner.
