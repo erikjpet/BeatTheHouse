@@ -38,6 +38,9 @@ Include the in-game steps and what the player sees.
 - Should we shorten the Count from 389 actions to the planned 150–350?
 - What should the scenario polish pass cover?
 - Should we merge the layered room system from the art branch when the new art arrives?
+- Should the layered room music on `music-state-layers` ship? Listen to the Gas Station
+  Casino mix against main and c06 through heat, showdown and a win. Its Web music adds
+  about 46 MB and would put the Web build over the 150 MB upload limit.
 
 ## Later
 
