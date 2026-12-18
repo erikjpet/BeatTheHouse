@@ -22,6 +22,7 @@ func _draw() -> void:
 	_mood_pool(Vector2(300,447),Vector2(125,25),Color(0.39,0.62,0.96),0.13*(1.0-light.x))
 	_soft_contact(Vector2(84.5,424),Vector2(74,8),0.40, bedside)
 	_soft_contact(Vector2(415,431),Vector2(46,12),0.32, bedside)
+	_soft_contact(Vector2(DRESSER.get_center().x, DRESSER.end.y), Vector2(54, 10), 0.36, bedside)
 	_soft_contact(Vector2(1536,442),Vector2(24,9),0.34, lounge)
 	_soft_contact(Vector2(1573,445),Vector2(26,10),0.36, lounge)
 	draw_set_transform(Vector2(-50,ROOM_DROP-40)/pixel_size,0,Vector2.ONE/pixel_size)
@@ -40,7 +41,6 @@ func _draw() -> void:
 	_soft_contact(Vector2(1310,550),Vector2(111,25),0.40, lounge)
 	_soft_contact(Vector2(1644,607),Vector2(28,10),0.38, lounge)
 	_soft_contact(Vector2(1535,599),Vector2(87,23),0.43, lounge)
-	_soft_contact(Vector2(269.7,657),Vector2(145,10),0.36, bedside)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 	draw_texture(furnishings, Vector2.ZERO)
 

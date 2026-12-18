@@ -180,13 +180,13 @@ func _draw_connected_bath() -> void:
 		rect(-420,y,410,1,"78868a")
 	for x in range(-420,-10,40):
 		rect(x,180,1,225,"697b80")
-	rect(-420,420,410,115,"e5e2dc")
-	for y in range(420,535,23):
+	rect(-420, 420, 410, CUTAWAY_EDGE - 420, "e5e2dc")
+	for y in range(420, CUTAWAY_EDGE, 23):
 		for x in range(-420,-10,40):
-			rect(x,y,minf(39.0,-10.0-x),minf(22.0,535.0-y),["e5e2dc","dededb","eeebe5"][posmod(x+y,3)])
-	for y in range(420,535,23): rect(-420,y,410,1,"b7b9b9")
+			rect(x,y,minf(39.0,-10.0-x),minf(22.0, CUTAWAY_EDGE - y),["e5e2dc","dededb","eeebe5"][posmod(x+y,3)])
+	for y in range(420, CUTAWAY_EDGE, 23): rect(-420,y,410,1,"b7b9b9")
 	for x in range(-420,-9,40):
-		draw_line(Vector2(x,420),Vector2(clampf(-215+(x+215)*1.15,-420,-10),535),Color("b7b9b9"),1)
+		draw_line(Vector2(x,420),Vector2(clampf(-215+(x+215)*1.15,-420,-10), CUTAWAY_EDGE),Color("b7b9b9"),1)
 	# Vanity moved left of the doorway, with bevels and cabinet fronts.
 	rect(-244,311,98,110,"59464d")
 	poly([Vector2(-254,300),Vector2(-146,300),Vector2(-136,310),Vector2(-244,310)],"ded2bd")

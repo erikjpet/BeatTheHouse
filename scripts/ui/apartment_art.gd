@@ -8,6 +8,7 @@ const Floor = preload("res://scripts/ui/apartment_floor.gd")
 const Hall = preload("res://scripts/ui/apartment_hall.gd")
 const Lighting = preload("res://scripts/ui/apartment_lighting.gd")
 const Furniture = preload("res://scripts/ui/apartment_furniture.gd")
+const DRESSER_HIT := Floor.DRESSER
 const FRIDGE_HIT := Rect2(2060,185,90,245)
 const RENT_HIT := Rect2(1753, 340, 100, 61)
 const BIN_HIT := Rect2(1998,425,45,75)
@@ -85,7 +86,7 @@ func _ready() -> void:
 	lighting.show_behind_parent = true
 	add_child(lighting)
 	lighting.set_light(_daylight(), bedroom_light, living_light, tv_glow)
-	drawer_zones.append(Rect2(122,535,285,125))
+	drawer_zones.append(DRESSER_HIT)
 	for i in range(4):
 		drawer_zones.append(Rect2(1725+i*81,157,75,95))
 	for i in range(3):
@@ -172,7 +173,7 @@ func _draw_bedroom_details() -> void:
 	draw_set_transform(Vector2(265,ROOM_DROP+27)/pixel_size,0,Vector2(0.92,0.90)/pixel_size)
 	_draw_bedroom_window()
 
-	_draw_front_dresser()
+	_draw_bedroom_dresser()
 	_draw_bedroom_lighting()
 
 
@@ -419,7 +420,7 @@ func _draw_bedroom_lighting() -> void:
 	# Cool ambient darkness is confined to the bedroom cutaway footprint.
 	var darkness := (1.0-bedroom_light)*0.62*(1.0-0.7*_daylight())
 	if darkness > 0.001:
-		draw_colored_polygon(PackedVector2Array([Vector2(0,105),Vector2(595,105),Vector2(595,720),Vector2(0,720)]),Color(0.035,0.065,0.15,darkness))
+		draw_rect(Rect2(0, 105, 595, Floor.CUTAWAY_EDGE - 105), Color(0.035, 0.065, 0.15, darkness))
 
 func _draw_hall_section(left: float, right: float, opacity: float) -> void:
 	var src := Rect2(left / pixel_size, 0, (right - left) / pixel_size, hall.get_height())
@@ -714,17 +715,15 @@ func _draw_cabinet_open(x: float,y: float,w: float,h: float,amount: float,upper:
 	_draw_hinged_leaf(Vector2(x,y),w,h,amount*0.88,1.0,1.0,Color("805d67"),true)
 
 
-func _draw_front_dresser() -> void:
-	draw_set_transform(Vector2(47.2,ROOM_DROP)/pixel_size,0,Vector2.ONE/pixel_size)
-	var d: float = float(furniture_open.get(Vector2(122,535),0.0))*12.0
-	if d > 0.1:
-		rect(82,535-d,268,15,"a7806e")
-		rect(88,535-d,256,3,"49343e")
-	poly([Vector2(75,535),Vector2(350,535),Vector2(360,552),Vector2(85,552)],"ad8570")
-	poly([Vector2(75,535),Vector2(85,552),Vector2(85,650),Vector2(75,633)],"63464c")
-	rect(85,552,275,98,"76545a")
-	rect(91,558,263,86,"684950")
-	rect(95,562,255,2,"906b68")
-	rect(91,650,10,7,"403039")
-	rect(344,650,10,7,"403039")
-	draw_set_transform(Vector2(0,ROOM_DROP)/pixel_size,0,Vector2.ONE/pixel_size)
+func _draw_bedroom_dresser() -> void:
+	draw_set_transform((DRESSER_HIT.position + Vector2(0, ROOM_DROP)) / pixel_size, 0, Vector2.ONE / pixel_size)
+	var width := DRESSER_HIT.size.x
+	rect(7, 90, 9, 8, "403039")
+	rect(width - 16, 90, 9, 8, "403039")
+	rect(3, 6, width - 6, 87, "63464c")
+	rect(0, 0, width, 8, "ad8570")
+	rect(0, 6, width, 2, "76545a")
+	# Draw the top drawer last so it slides out over the lower drawers.
+	_draw_sliding_drawer(8, 65, width - 16, 23, 0.0)
+	_draw_sliding_drawer(8, 39, width - 16, 23, 0.0)
+	_draw_sliding_drawer(8, 13, width - 16, 23, furniture_open.get(DRESSER_HIT.position, 0.0))
