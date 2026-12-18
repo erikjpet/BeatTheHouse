@@ -162,6 +162,35 @@ def verify_project_settings(project: bytes, version: str) -> None:
         raise ValueError("embedded project is missing the distribution_build feature")
 
 
+def verify_depot_paths(paths: set[str]) -> None:
+    """Match the release preset to the game's catalog, including dynamically loaded resources."""
+    root = Path(__file__).resolve().parents[1]
+    expected = {
+        "icon.svg", "icon.svg.import", "default_bus_layout.tres.remap", "project.binary",
+        "build_manifest.json", "addons/coin_pusher_native/coin_pusher_native.gdextension",
+        ".godot/extension_list.cfg", ".godot/global_script_class_cache.cfg", ".godot/uid_cache.bin",
+    }
+    for folder in ("assets", "data", "scenes", "scripts"):
+        for source in (root / folder).rglob("*"):
+            path = source.relative_to(root).as_posix()
+            if path in FORBIDDEN_PATHS or path.startswith(("scripts/tests/", "assets/audio/music_web/", "assets/audio/sfx_web/")):
+                continue
+            if source.suffix == ".gd":
+                expected.update((path + ".remap", path + "c"))
+            elif source.suffix in {".tres", ".tscn"}:
+                expected.add(path + ".remap")
+            elif source.suffix in {".png", ".webp", ".svg", ".glb", ".ttf", ".wav"}:
+                expected.add(path if path in paths else path + ".import")
+            elif source.suffix in {".gdshader", ".gdshaderinc", ".json", ".bthpcm", ".bthstems"}:
+                expected.add(path)
+    expected.add("assets/fonts/young_serif/OFL.txt")
+    # Godot assigns hashes to the converted resources referenced by remaps and imports.
+    actual = {p for p in paths if not p.startswith((".godot/imported/", ".godot/exported/"))}
+    if expected != actual:
+        raise ValueError(f"depot resource mismatch: missing {sorted(expected - actual)[:8]}, "
+                         f"unexpected {sorted(actual - expected)[:8]}")
+
+
 def verify_windows_depot(data: bytes, pack: dict, manifest_sha256: str) -> None:
     """Check what Godot will load after the loose candidate manifest is left behind."""
     start = pack["pack_offset"]
@@ -173,13 +202,12 @@ def verify_windows_depot(data: bytes, pack: dict, manifest_sha256: str) -> None:
     descriptor = "addons/coin_pusher_native/coin_pusher_native.gdextension"
     for row in pack["entries"]:
         path = row["path"]
-        name = path.lower().rsplit("/", 1)[-1]
         if path in entries or "\\" in path or any(part in ("", ".", "..") for part in path.split("/")):
             raise ValueError(f"duplicate or invalid depot resource: {path}")
-        if (name == "steam_appid.txt" or name.endswith((".dll", ".wasm"))
-                or (name.endswith(".gdextension") and path != descriptor)):
-            raise ValueError(f"unexpected depot resource: {path}")
+        if path.startswith((".godot/imported/", ".godot/exported/")) and not path.endswith((".ctex", ".scn", ".res", ".sample", ".fontdata")):
+            raise ValueError(f"unexpected converted resource: {path}")
         entries[path] = row
+    verify_depot_paths(set(entries))
 
     def resource(path: str) -> bytes:
         row = entries.get(path)

@@ -19,7 +19,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Install Godot and export templates
@@ -29,9 +29,11 @@ jobs:
       - name: Export a clean Windows candidate
         run: |
           $godot = Get-ChildItem .tools/godot-*/*_console.exe
-          & $godot.FullName --headless --path . --import
-          if ($LASTEXITCODE -ne 0) { throw "Import failed." }
+          # The headless editor loads the debug binding while exporting the release DLL.
+          ./tools/build_native_solver.ps1 -Platform Windows -Target template_debug -GodotPath $godot.FullName -Jobs 3
+          if (git status --porcelain) { git status --short; throw "The candidate checkout changed before export." }
           ./tools/export_itch.ps1 -Target windows -NoPackage
+          git status --short
       - name: Verify and boot the isolated depot
         run: |
           $candidate = @(Get-ChildItem builds/staging/*/candidate_manifest.json)
