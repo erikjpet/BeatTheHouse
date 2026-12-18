@@ -121,9 +121,21 @@ func _run() -> void:
 		failure = await _continue(app, Marshalls.base64_to_utf8(arguments[1]))
 	else:
 		failure = "Expected the travel writer or its cold Continue phase."
+	var city_path := ""
+	if failure.is_empty() and ClassDB.class_exists(&"Camera3D"):
+		city_path = app.world_map_nodes_layer.MODEL
+	# Let the loader finish before scene deletion joins its thread.
+	app.script_prewarm_stopping = true
+	var prewarm: Thread = app.script_prewarm_thread
+	while prewarm != null and prewarm.is_alive():
+		await process_frame
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
-	app.free()
+	app.queue_free()
+	await process_frame
+	await process_frame
+	if not city_path.is_empty() and ResourceLoader.load_threaded_get_status(city_path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		failure = "Leaving the restored room left the city model request unclaimed."
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
