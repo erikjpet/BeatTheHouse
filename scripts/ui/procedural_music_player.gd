@@ -23,7 +23,7 @@ const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/music_outcome
 const MUSIC_BUS := "Music"
 const SFX_BUS := "SFX"
 const AMBIENT_VERSION := 11
-const MUSIC_FX_GRAPH_VERSION := 5
+const MUSIC_FX_GRAPH_VERSION := 6
 const MUSIC_STEM_CONTRACT_VERSION := 2
 const SAMPLE_RATE := 44100
 const EMPTY_NOTE := -999.0
@@ -64,11 +64,13 @@ const ADAPTIVE_TEMPO_BARS_PER_PHRASE := 4
 const ADAPTIVE_TEMPO_EPSILON := 0.0001
 const CHOREOGRAPHY_FILL_HISTORY_LIMIT := 16
 const MUSIC_SEND_BUS_PREFIX := "MusicSend"
-const MUSIC_SEND_EFFECT_ORDER := ["band_pass", "delay", "distortion", "reverb", "compressor"]
+const SHOWDOWN_ROOM_DRIVE := 0.42
+const MUSIC_SEND_EFFECT_ORDER := ["band_pass", "delay", "distortion", "reverb", "compressor", "room_drive"]
 const MUSIC_SEND_EFFECT_TYPES := {
 	"band_pass": "AudioEffectBandPassFilter",
 	"delay": "AudioEffectDelay",
 	"distortion": "AudioEffectDistortion",
+	"room_drive": "AudioEffectDistortion",
 	"reverb": "AudioEffectReverb",
 	"compressor": "AudioEffectCompressor",
 }
@@ -2502,7 +2504,8 @@ func _apply_role_volumes(role_volumes: Dictionary) -> void:
 			for role in _state_layer_streams:
 				if role != "fill":
 					layer_db[role] = _gain_to_db(_state_layer_gain(role))
-			WebAudioBridgeScript.set_music_mix("music", role_volumes, layer_db, _state_layer_live, "state_" + _requested_layer_state)
+			WebAudioBridgeScript.set_music_mix("music", role_volumes, layer_db, _state_layer_live,
+				"state_" + _requested_layer_state, _showdown_room_send(role_volumes), _showdown_room_scale())
 
 
 func _music_role_volume_db_map(vector: Dictionary) -> Dictionary:
@@ -2729,9 +2732,11 @@ func _apply_state_filters(bus_index: int, fx: Dictionary) -> void:
 			var effect := AudioServer.get_bus_effect(bus_index, index) as AudioEffectFilter
 			if key == "high_pass":
 				effect.cutoff_hz = float(fx[property])
+				effect.resonance = sqrt(0.5)
 			else:
 				effect.cutoff_hz = 140.0 if key == "low_shelf" else 2500.0
-				effect.gain = db_to_linear(float(fx[property]))
+				# One Godot shelf stage has a passband gain of gain squared.
+				effect.gain = db_to_linear(0.5 * float(fx[property]))
 		AudioServer.set_bus_effect_enabled(bus_index, index, enabled)
 
 
@@ -2760,10 +2765,41 @@ func _apply_lead_delay(weight: float) -> void:
 	_lead_delay.tap1_level_db = _gain_to_db(weight)
 
 
+# c06 applies the room clip at four times the normalized signal.
+func _showdown_room_scale() -> float:
+	return maxf(0.002, 0.25 * MusicStateLayersScript.VOICE_SCALE * _state_voice_gain() * _state_song_trim)
+
+
+# In c06 the venue's distortion return is fed before the showdown faders.
+# Use the same room parts on both backends. Cap each tap at the live mix
+# so muted parts stay silent, including during a crossfade.
+func _showdown_room_send(volumes: Dictionary) -> Dictionary:
+	var weight := float(_state_layer_live.get("state_showdown", 0.0))
+	if weight <= 0.0:
+		return {}
+	var clean := _music_mix_vector_from_input({"showdown": true})
+	var pull := MusicStateLayersScript.pull_back("showdown")
+	var send: Dictionary = _music_send_matrix_from_vector({"heat": 60.0, "distortion_drive": SHOWDOWN_ROOM_DRIVE}).distortion
+	# The clip curve raises the input to this power. Compensate the ramp
+	# before it so the return fades linearly with the arrangement.
+	var fade := pow(weight, 1.0 / (1.0001 - SHOWDOWN_ROOM_DRIVE))
+	var taps := {}
+	for role in send:
+		var level := float(volumes.get(role, MUSIC_MIN_VOLUME_DB))
+		if level <= MUSIC_MIN_VOLUME_DB or clean[role] <= 0.0 or send[role] <= 0.0:
+			continue
+		var limit := float(pull.get(role, 1.0)) * _state_song_trim
+		var tap := minf(limit, db_to_linear(level) / float(clean[role]))
+		if tap > 0.0:
+			taps[role] = tap * float(send[role]) * fade
+	return taps
+
+
 # Parallel distortion and compression both contain the source signal. Split
 # each part between the dry path and those returns, after its room fader.
 func _balance_state_sends(matrix: Dictionary, fx: Dictionary, volumes: Dictionary) -> void:
 	_state_dry_share.clear()
+	matrix["room_drive"] = _showdown_room_send(volumes)
 	if _state_weight <= 0.0:
 		return
 	for role in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]:
@@ -2777,6 +2813,8 @@ func _balance_state_sends(matrix: Dictionary, fx: Dictionary, volumes: Dictionar
 		var blend := 1.0 if layer else _state_weight
 		_state_dry_share[role] = lerpf(1.0, share, blend)
 		for key in MUSIC_SEND_EFFECT_ORDER:
+			if key == "room_drive":
+				continue
 			var original := float(matrix[key].get(role, 0.0))
 			var send := original
 			match key:
@@ -2824,7 +2862,8 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 	trim.volume_db = trim_db
 	AudioServer.set_bus_effect_enabled(bus_index, trim_index, not is_zero_approx(trim_db))
 	_apply_lead_delay(float(_state_layer_live.get("state_drunk", 0.0)))
-	var lowpass_resonance := 0.18
+	# Match the two-pole Butterworth filters used by c06.
+	var lowpass_resonance := lerpf(0.18, sqrt(0.5), _state_weight) if state_fx.has("low_pass_hz") else 0.18
 	var compressor_threshold_db := snappedf(lerpf(-6.0, -22.0, compressor_pump), 0.001)
 	var compressor_ratio := snappedf(lerpf(2.0, 5.2, compressor_pump), 0.001)
 	var compressor_gain_db := snappedf(lerpf(0.0, 2.2, compressor_pump), 0.001)
@@ -2837,15 +2876,18 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 	var chorus_index := int(_music_fx_runtime_indices.get("chorus", -1))
 	if chorus_index >= 0:
 		var effect := AudioServer.get_bus_effect(bus_index, chorus_index)
-		_set_effect_property(effect, "dry", 1.0)
-		_set_effect_property(effect, "wet", clampf(chorus_depth * 0.34, 0.0, 0.34))
+		var wash := float(state_fx.get("chorus", 0.0))
+		_set_effect_property(effect, "dry", 1.0 - 0.3 * wash)
+		_set_effect_property(effect, "wet", lerpf(chorus_depth * 0.34, 0.5, wash))
 		_set_effect_property(effect, "voice_count", 2)
-		_set_effect_property(effect, "voice/1/rate_hz", 0.18)
-		_set_effect_property(effect, "voice/1/depth_ms", 2.0 + chorus_depth * 12.0)
-		_set_effect_property(effect, "voice/1/level_db", -18.0 + chorus_depth * 8.0)
+		_set_effect_property(effect, "voice/1/delay_ms", lerpf(15.0, 10.0, wash))
+		_set_effect_property(effect, "voice/1/pan", lerpf(-0.5, 0.0, wash))
+		_set_effect_property(effect, "voice/1/rate_hz", lerpf(0.18, 0.6, wash))
+		_set_effect_property(effect, "voice/1/depth_ms", lerpf(2.0 + chorus_depth * 12.0, 4.0, wash))
+		_set_effect_property(effect, "voice/1/level_db", lerpf(-18.0 + chorus_depth * 8.0, 0.0, wash))
 		_set_effect_property(effect, "voice/2/rate_hz", 0.11)
 		_set_effect_property(effect, "voice/2/depth_ms", 1.0 + chorus_depth * 7.0)
-		_set_effect_property(effect, "voice/2/level_db", -22.0 + chorus_depth * 7.0)
+		_set_effect_property(effect, "voice/2/level_db", lerpf(-22.0 + chorus_depth * 7.0, -60.0, wash))
 		AudioServer.set_bus_effect_enabled(bus_index, chorus_index, chorus_depth > 0.012)
 	var distortion_index := int(_music_fx_runtime_indices.get("distortion", -1))
 	if distortion_index >= 0:
@@ -2919,6 +2961,11 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 
 func _configure_music_send_effects(vector: Dictionary, state_fx: Dictionary) -> void:
 	ensure_music_send_bus_graph()
+	if _state_layer_live.has("state_showdown") and not WebAudioBridgeScript.available():
+		var room := _music_send_effect("room_drive")
+		var scale := _showdown_room_scale()
+		_set_effect_property(room, "pre_gain", -linear_to_db(scale))
+		_set_effect_property(room, "post_gain", linear_to_db(scale) - 4.0 * SHOWDOWN_ROOM_DRIVE)
 	var watch_tinge := clampf(float(vector.get("watch_tinge", 0.0)), 0.0, 1.0)
 	var bandpass_q := clampf(float(vector.get("bandpass_q", 0.45)), 0.35, 4.0)
 	var band_pass := _music_send_effect("band_pass")
@@ -4229,8 +4276,6 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 	var count := int((duration + 0.6) * rate)
 	if voice == "hat" or voice == "tick":
 		count = mini(count, int(0.32 * rate))
-	elif voice == "heart":
-		count = mini(count, ceili(beat * 0.25 * rate))
 	var wave := PackedFloat32Array()
 	wave.resize(count)
 	var frequency := _midi_freq(int(event.midi))
@@ -4286,7 +4331,10 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 			"tick":
 				y = sin(ph) * _note_decay(t, 0.001, 0.025) * 0.08
 			"kick":
-				y = _music_kick(t) * 0.55
+				# Integrate the c06 sweep. Multiplying the falling pitch by
+				# elapsed time doubles the drop and jumps phase at 180 ms.
+				phase += TAU * (42.0 + 28.0 * maxf(0.0, 1.0 - t / 0.18)) / rate
+				y = (sin(phase) * 0.72 + sin(TAU * 24.0 * t) * 0.12) * _note_decay(t, 0.014, 0.23) * 0.55
 			"snare":
 				var x := noise[noise_start + i] * b0
 				var filtered := x + z1
@@ -4305,7 +4353,8 @@ func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: Pack
 					if j >= 0:
 						y += noise[noise_start + j] * _note_decay(float(j) / rate, 0.001, 0.05) * 0.12
 			"heart":
-				y = sin(TAU * 52 * t) * _heartbeat_shape(t, beat) * 0.30
+				# The note list already places the quieter second hit in showdown.
+				y = sin(TAU * 52 * t) * _note_decay(t, 0.008, 0.09) * 0.30
 		wave[i] = y * minf(1.0, (count - i) / (0.005 * rate))
 	return wave
 
@@ -4723,6 +4772,7 @@ func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
 	contract["track_id"] = "web_prebuilt_%s_%s" % [archetype_id, str(profile.get("palette_id", ""))]
 	contract["state_layers"] = _prebuilt_state_layers(profile)
 	contract["state_config"] = MusicStateLayersScript.load_config().states
+	contract["room_drive"] = SHOWDOWN_ROOM_DRIVE
 	contract["neutral_mix"] = _neutral_music_mix_vector()
 	contract["web_bridge_bed"] = true
 	return contract
@@ -7414,7 +7464,7 @@ static func _new_music_fx_effect(key: String) -> AudioEffect:
 			return AudioEffectChorus.new()
 		"state_trim":
 			return AudioEffectAmplify.new()
-		"distortion":
+		"distortion", "room_drive":
 			return AudioEffectDistortion.new()
 		"reverb":
 			return AudioEffectReverb.new()
@@ -7458,6 +7508,10 @@ static func _configure_music_fx_effect(key: String, effect: AudioEffect) -> void
 			_set_effect_property(effect, "feedback_delay_ms", 750.0)
 			_set_effect_property(effect, "feedback_level_db", -15.0)
 			_set_effect_property(effect, "feedback_lowpass", 7200.0)
+		"room_drive":
+			_set_effect_property(effect, "mode", AudioEffectDistortion.MODE_CLIP)
+			_set_effect_property(effect, "drive", SHOWDOWN_ROOM_DRIVE)
+			_set_effect_property(effect, "keep_hf_hz", 7200.0)
 		"distortion":
 			_set_effect_property(effect, "drive", 0.0)
 			_set_effect_property(effect, "pre_gain", 0.0)

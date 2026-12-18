@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "min_hold_bars": 2,
   "layer_gain": 1.0,
   "reference_rms": {"calm": 0.11, "heat": 0.14, "heatmax": 0.17, "watched": 0.085, "drunk": 0.10, "showdown": 0.16, "win": 0.14, "broke": 0.10},
@@ -7,15 +7,15 @@
     "calm":     {"pull_back": {}, "fx": {}},
     "heat":     {"web_trim_db": -1.5, "pull_back": {}, "fx": {"drive": 0.35}},
     "heatmax":  {"web_trim_db": -0.6, "pull_back": {"pad": 0.6}, "fx": {"drive": 0.6}, "fill_into": true},
-    "watched":  {"web_trim_db": 9.4, "native_trim_db": 13.0, "pull_back": {"pad": 0.3, "lead": 0.55, "drums_low": 0.35, "drums_high": 0.0, "drums_high_double": 0.0},
+    "watched":  {"web_trim_db": 9.4, "native_trim_db": 9.4, "pull_back": {"pad": 0.3, "lead": 0.55, "drums_low": 0.35, "drums_high": 0.0, "drums_high_double": 0.0},
                  "fx": {"high_pass_hz": 320, "low_pass_hz": 3200}},
-    "drunk":    {"native_trim_db": 2.5, "pull_back": {"drums_low": 0.7, "drums_high": 0.25, "drums_high_double": 0.0},
+    "drunk":    {"native_trim_db": 0.5, "pull_back": {"drums_low": 0.7, "drums_high": 0.25, "drums_high_double": 0.0},
                  "fx": {"low_pass_hz": 950, "chorus": 1.0, "echo_beats": 0.75, "echo_feedback": 0.5, "echo_wet": 0.38, "lead_late_beats": 0.15}},
-    "showdown": {"web_trim_db": 1.2, "pull_back": {"pad": 0.15, "bass": 0.3, "bass_dark": 0.3, "lead": 0.45, "drums_high": 0.0, "drums_high_double": 0.0, "texture": 0.3},
+    "showdown": {"web_trim_db": 0.8, "native_trim_db": 0.1, "pull_back": {"pad": 0.15, "bass": 0.3, "lead": 0.45, "drums_high": 0.0, "drums_high_double": 0.0, "texture": 0.3},
                  "fx": {"drive": 0.5, "pump": 0.55}, "fill_into": true},
-    "win":      {"web_trim_db": -1.5, "native_trim_db": -2.0, "pull_back": {"bass_dark": 0.0, "tension": 0.0},
-                 "fx": {"high_shelf_db": 4.0, "echo_beats": 0.5, "echo_feedback": 0.4, "echo_wet": 0.18}, "fill_into": true},
-    "broke":    {"web_trim_db": -5.4, "native_trim_db": -13.0, "pull_back": {"pad": 0.7, "lead": 0.35, "drums_low": 0.6, "drums_high": 0.0, "drums_high_double": 0.0},
-                 "fx": {"low_pass_hz": 2200, "low_shelf_db": 6.0}}
+    "win":      {"web_trim_db": -1.5, "native_trim_db": -1.7, "pull_back": {"bass_dark": 0.0, "tension": 0.0},
+                 "fx": {"high_shelf_db": 0.98, "echo_beats": 0.5, "echo_feedback": 0.4, "echo_wet": 0.18}, "fill_into": true},
+    "broke":    {"web_trim_db": -5.4, "native_trim_db": -5.2, "pull_back": {"pad": 0.7, "lead": 0.35, "drums_low": 0.6, "drums_high": 0.0, "drums_high_double": 0.0},
+                 "fx": {"low_pass_hz": 2200, "low_shelf_db": 3.52}}
   }
 }

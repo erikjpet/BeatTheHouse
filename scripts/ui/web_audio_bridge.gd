@@ -20,7 +20,7 @@ static var _shared_pcm_owner_bytes := 0
 static var _shared_pcm_budget_bytes := 64 * 1024 * 1024
 static var _bridge_pcm_budget_bytes := 64 * 1024 * 1024
 
-const WEB_AUDIO_VERSION := 15
+const WEB_AUDIO_VERSION := 16
 const WEB_PCM_CACHE_BUDGET_BYTES := 64 * 1024 * 1024
 const WEB_AUDIO_MIN_BUFFER_SAMPLE_RATE := 3000
 const PCM_BASE64_META: StringName = &"_bth_web_pcm_base64"
@@ -36,7 +36,7 @@ const WEB_MUSIC_STEM_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", 
 
 const WEB_AUDIO_SCRIPT := """
 (function () {
-	var BRIDGE_VERSION = 15;
+	var BRIDGE_VERSION = 16;
 	var PCM_BUDGET_BYTES = 67108864;
 	if (window.BTHWebAudio && window.BTHWebAudio.version === BRIDGE_VERSION) {
 		return true;
@@ -124,7 +124,7 @@ const WEB_AUDIO_SCRIPT := """
 	}
 	// Parallel, phase-aligned paths let a state fade in without rebuilding a
 	// running graph. The dry path is the only audible path in calm play.
-	function connectArrangement(ctx, group, output, states, neutral) {
+	function connectArrangement(ctx, group, output, states, neutral, roomDrive) {
 		var input = group.input, gains = group.gains;
 		var beat = group.duration / (group.bars * 4);
 		var loop = group.sources.pad.buffer;
@@ -188,6 +188,27 @@ const WEB_AUDIO_SCRIPT := """
 			}
 			return sum;
 		}
+		// Add the room return before the state drive and pump. Reuse the
+		// running sources, so the room and dry mix cannot drift apart.
+		var clip = ctx.createWaveShaper();
+		var curve = new Float32Array(8193);
+		for (var i = 0; i < curve.length; i++) {
+			var sample = 2 * i / (curve.length - 1) - 1;
+			curve[i] = Math.sign(sample) * Math.pow(Math.abs(sample), 1.0001 - roomDrive);
+		}
+		clip.curve = curve;
+		group.roomIn = ctx.createGain();
+		group.roomIn.connect(clip);
+		group.roomOut = gain(clip, 0);
+		group.roomOut.connect(input);
+		group.roomPost = dbToGain(-4 * roomDrive);
+		group.roomTaps = {};
+		for (var role of parts) {
+			var tap = gain(group.sources[role], 0);
+			tap.connect(group.roomIn);
+			group.roomTaps[role] = tap;
+		}
+
 		send("calm", input);
 		send("heat", drive(1.6));
 		send("heatmax", drive(2.6));
@@ -735,7 +756,7 @@ const WEB_AUDIO_SCRIPT := """
 			if (!Object.keys(group.sources).length) {
 				return false;
 			}
-			if (hasLayers) connectArrangement(ctx, group, this.musicBus, payload.states, payload.neutral);
+			if (hasLayers) connectArrangement(ctx, group, this.musicBus, payload.states, payload.neutral, payload.room_drive);
 			// Decode first, then start the whole group at one AudioContext timestamp.
 			group.startedAt = ctx.currentTime;
 			for (var name in group.sources) {
@@ -795,7 +816,16 @@ const WEB_AUDIO_SCRIPT := """
 				cueLayer(this, group, layer, level > 0 || layer === payload.pending || (layer === "state_siren" && payload.pending === "state_heatmax"));
 				group.layers[layer].gain.setTargetAtTime(level, now, 0.025);
 			}
-			if (group.fx) blendArrangement(group, payload.weights || {}, now);
+			if (group.fx) {
+				var taps = payload.room_send || {};
+				var scale = Number(payload.room_scale || 1);
+				for (var role in group.roomTaps) {
+					group.roomTaps[role].gain.setTargetAtTime(Number(taps[role] || 0), now, 0.018);
+				}
+				group.roomIn.gain.setTargetAtTime(1 / scale, now, 0.018);
+				group.roomOut.gain.setTargetAtTime(scale * group.roomPost, now, 0.018);
+				blendArrangement(group, payload.weights || {}, now);
+			}
 			for (var role in volumes) {
 				if (!Object.prototype.hasOwnProperty.call(volumes, role) || !group.gains[role]) {
 					continue;
@@ -992,6 +1022,7 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 		"stem_set_key": safe_stem_key,
 		"bars": int(stem_set.get("bars", 1)),
 		"states": stem_set.get("state_config", {}),
+		"room_drive": float(stem_set.get("room_drive", 0.0)),
 		"neutral": stem_set.get("neutral_mix", {}),
 		"position": maxf(0.0, resume_position),
 		"stems": stem_payloads,
@@ -1030,7 +1061,8 @@ static func music_position() -> float:
 	return float(_bridge_interface.musicPosition()) if _bridge_ready() else -1.0
 
 
-static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db: Dictionary = {}, weights: Dictionary = {}, pending: String = "") -> void:
+static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db: Dictionary = {}, weights: Dictionary = {}, pending: String = "",
+		room_send: Dictionary = {}, room_scale: float = 1.0) -> void:
 	if not available():
 		return
 	if not _bridge_ready():
@@ -1043,7 +1075,7 @@ static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db
 	for role_value in WEB_MUSIC_STEM_ROLES:
 		var role := str(role_value)
 		volumes_db[role] = snappedf(float(role_volume_db.get(role, -80.0)), 0.01)
-	var payload_key := JSON.stringify([volumes_db, layer_db, weights, pending])
+	var payload_key := JSON.stringify([volumes_db, layer_db, weights, pending, room_send, room_scale])
 	if str(_last_music_mix_keys.get(safe_group_id, "")) == payload_key:
 		return
 	var now_msec := Time.get_ticks_msec()
@@ -1060,6 +1092,8 @@ static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db
 		"layer_db": layer_db,
 		"weights": weights,
 		"pending": pending,
+		"room_send": room_send,
+		"room_scale": room_scale,
 	}
 	var payload_json := JSON.stringify(payload)
 	_record_bridge_call("set_music_mix", payload_json.length())
