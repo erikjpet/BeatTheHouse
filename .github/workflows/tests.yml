@@ -1,101 +1,46 @@
-name: Underground recovery probes
+name: Game tests
+
 on:
   push:
     branches: [codex/playtest-070-probes]
 permissions:
   contents: read
+
 jobs:
-  hands:
-    runs-on: windows-latest
-    timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        seed: [CORE-MONEY, UNDERGROUND-DRUNK-36, DRUNK-DEAL-03, DRUNK-TABLE-07]
-    name: ${{ matrix.seed }}
+  game-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 12 }}
     env:
-      HAND_SEED: ${{ matrix.seed }}
+      GODOT_VERSION: "4.6"
     steps:
       - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Exercise Deal and Stand through 36 hands with full Drunk
+      - name: Install Godot
+        shell: bash
         run: |
-          $ErrorActionPreference='Stop'
-          ./tools/install_godot.ps1
-          $godot=(Get-ChildItem .tools/godot-*/*_console.exe).FullName
-          $env:BTH_QA_RUN_DIR=Join-Path $env:RUNNER_TEMP 'session'
-          $env:BTH_TEST_TMPDIR=$env:RUNNER_TEMP
-          New-Item -ItemType Directory $env:BTH_QA_RUN_DIR | Out-Null
-          $log="$env:RUNNER_TEMP/trial.log"
-          & $godot --headless --path . --import *> "$env:RUNNER_TEMP/import.log"
-          if ($LASTEXITCODE -or (Select-String -Path "$env:RUNNER_TEMP/import.log" -Pattern "SCRIPT ERROR|^ERROR:")) {throw 'Import failed'}
-          @'
-          from pathlib import Path
-          f=Path('tests/test_money_roundtrip.gd')
-          s=f.read_text()
-          s=s.replace('for _step in range(8):', 'for _step in range(48):')
-          import os
-          s=s.replace('CORE-MONEY', os.environ['HAND_SEED']).replace('return library.environment_archetype(venue)','return library.environment_archetype("small_underground_casino")')
-          a=s.index('\t_check_cage_chip_purchase()')
-          b=s.index('\tapp.queue_free()',a)
-          s=s[:a]+'''\tapp.test_game = "blackjack"
-          \tvar opened := app.start_game_test_session("blackjack")
-          \tif not opened.get("ok", false):
-          \t\tpush_error("Could not enter Underground " + str(opened))
-          \t\tquit(1)
-          \t\treturn
-          \tapp.run_state.bankroll = 5000
-          \tapp.run_state.grand_casino_chips = 0
-          \tawait _tick()
-          \tprint("ROOM ",app.run_state.current_environment.get("archetype_id"))
-          \tfor hand in range(36):
-          \t\tapp.run_state.drunk_level = RunState.ALCOHOL_MAX
-          \t\tvar before := _account()
-          \t\tfor tick in range(15):
-          \t\t\tif app.game_surface_canvas.state.get("can_deal",false) and not app.game_surface_canvas.surface_action_is_blocked("blackjack_deal"):
-          \t\t\t\tbreak
-          \t\t\tawait _tick()
-          \t\t\tapp._advance_game_surface_automation()
-          \t\tvar t := Time.get_ticks_msec()
-          \t\tawait _click("blackjack_deal")
-          \t\tvar dealt := Time.get_ticks_msec()
-          \t\tfor _step in range(65):
-          \t\t\tawait _tick()
-          \t\t\tapp._advance_game_surface_automation()
-          \t\t\tvar view: Dictionary = app.game_surface_canvas.state
-          \t\t\tif not _incomplete() and _account().entries >= before.entries+2:
-          \t\t\t\tbreak
-          \t\t\tvar talking := app.current_talk_dock_snapshot()
-          \t\t\tvar dialogue := app.current_event_choice_popup_snapshot()
-          \t\t\tif _step in [5,64]:
-          \t\t\t\tprint("OPTIONS ",hand+1, " ",view.get("phase")," actions ", _legal_ids(), " ",_message().left(260), " ", str(talking).left(450)," ",str(dialogue).left(320)," ",str(app.current_overlay_state_snapshot(true)).left(700))
-          \t\t\tif talking.get("visible", false) and not talking.get("choice_ids", []).is_empty():
-          \t\t\t\tapp._on_talk_dock_choice_requested(talking.event_id, talking.choice_ids[0])
-          \t\t\telif dialogue.get("visible", false) and not dialogue.get("choice_ids", []).is_empty():
-          \t\t\t\tapp.select_event_choice(dialogue.event_id, dialogue.choice_ids[0])
-          \t\t\telif view.get("can_stand", false) and not app.game_surface_canvas.surface_action_is_blocked("blackjack_stand"):
-          \t\t\t\tawait _click("blackjack_stand")
-          \t\t\telif view.get("can_deal", false) and _account().entries == before.entries and not app.game_surface_canvas.surface_action_is_blocked("blackjack_deal"):
-          \t\t\t\tawait _click("blackjack_deal")
-          \t\tvar finished: bool = not _incomplete() and _account().entries >= before.entries+2
-          \t\tvar ended := Time.get_ticks_msec()
-          \t\tprint("HAND ",hand+1," ",before.entries," ",_account().entries," deal/finish ms ",dealt-t," ",ended-dealt," ",_message().left(100))
-          \t\tif not finished or _incomplete() or _account().entries <= before.entries:
-          \t\t\t_fail("blackjack", "hand did not settle")
-          \t\t\tbreak
-          \t\tfor n in range(5):
-          \t\t\tawait _tick()
-          \tawait process_frame
-          \tapp.return_to_main_menu()
-          \tfor n in range(12):
-          \t\tawait process_frame
-          \tapp.pending_autosave = false
-          \tapp.save_service.wait_for_async_save()
-          '''+s[b:].replace('app.queue_free()','app.queue_free()\n\tawait process_frame\n\tawait process_frame')
-          Path('tests/drunk.gd').write_text(s)
-          '@ | python -B -
-
-          if ($LASTEXITCODE) {throw 'Probe setup failed'}
-          & $godot --verbose --audio-driver Dummy --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --path . --script res://tests/drunk.gd 2>&1 | Tee-Object -FilePath $log
-          if ($LASTEXITCODE -or (Select-String -Path $log -Pattern "SCRIPT ERROR|^ERROR:|leaked") -or !(Select-String -Path $log -Pattern '^HAND 36 ')) {throw 'Inspect timeline'}
+          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/${archive}.zip" \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import resources
+        shell: bash
+        run: |
+          # Godot can exit successfully after a script fails to compile.
+          godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/import.log"; then
+            echo "::error::Godot reported a script error during import."
+            exit 1
+          fi
+      - name: Settle a paid Claw attempt after the final dollar penalty
+        shell: bash
+        run: |
+          export BTH_TEST_TMPDIR="$RUNNER_TEMP"
+          python3 - <<'PY'
+          import subprocess
+          patch="diff --git a/tests/test_claw_machine.gd b/tests/test_claw_machine.gd\nindex 793652776..f683a1bf7 100644\n--- a/tests/test_claw_machine.gd\n+++ b/tests/test_claw_machine.gd\n@@ -404,6 +404,7 @@ func _play(app, run: RunState) -> void:\n \tgame.surface_action_command(\"claw_cancel\",-1,false,ui,run,env)\n \tcheck(run.suspicion_level()==38 and int(clerk.alert_plays)==0,\"Looking at the relay or canceling is free\")\n \tgame.surface_action_command(\"claw_hold\",-1,false,ui,run,env)\n+\t_check_last_cash_relay(game, run)\n \tvar projected := int(game.surface_state(run,env,{\"surface_time_msec\":app._environment_simulation_time_msec()}).risk)\n \tapp._on_game_surface_action(\"claw_confirm\",-1)\n \tcheck(int(clerk.alert_plays)==2 and run.suspicion_level()==projected and m.phase==\"carry\",\"Confirmed relay charges the actual venue Heat once\")\n@@ -449,6 +450,38 @@ func _play(app, run: RunState) -> void:\n \tcheck(restored.is_terminal() and restored.suspicion_level()==100 and not restored.inventory.has(threatened_prize),\"Repeated witnessed cheat ends the run before delivery\")\n \n \n+func _check_last_cash_relay(game: GameModule, source: RunState) -> void:\n+\tvar run := RunState.new()\n+\trun.from_dict(source.to_dict())\n+\tvar env := run.current_environment\n+\tenv.local_narrative_flags.erase(\"practice_session\")\n+\tvar m: Dictionary = env.game_states.claw_machine\n+\tvar prize: String = Prizes.entry(m.stock[m.held].item).id\n+\tvar stock: int = m.stock.size()\n+\t# The $5 play left $1. Security takes it without making an arrest.\n+\trun.bankroll = 1\n+\trun.add_suspicion(\"cashier_attention\", 12, \"behavior\", true)\n+\tvar rng := run.create_rng()\n+\tvar relay := game.resolve_with_context(\"claw_hold\", 5, run, env, rng, {\"surface_time_msec\": int(m.due) - 1})\n+\tvar applied := GameModule.apply_result(run, relay, rng)\n+\tcheck(applied.get(\"ok\", false) and not run.is_terminal() and run.bankroll == 0 and m.phase == \"carry\"\n+\t\tand run.suspicion_level() >= 65 and run.suspicion_level() < 100, \"A shakedown must not forfeit a paid Claw delivery\")\n+\tif run.is_terminal():\n+\t\treturn\n+\tvar restored := RunState.new()\n+\trestored.from_dict(run.to_dict())\n+\tenv = restored.current_environment\n+\tm = env.game_states.claw_machine\n+\tcheck(not RunTerminalEvaluator.evaluate_terminal(restored, game.library).terminal and restored.bankroll == 0\n+\t\tand m.phase == \"carry\" and m.held >= 0 and Prizes.entry(m.stock[m.held].item).id == prize\n+\t\tand not restored.inventory.has(prize), \"Continue keeps the unpaid prize in the claw\")\n+\t_settle(game, restored, env, restored.create_rng())\n+\tvar replay := game.resolve_with_context(\"claw_settle\", 5, restored, env, restored.create_rng())\n+\tcheck(m.phase == \"idle\" and m.held == -1 and m.stock.size() == stock - 1 and restored.inventory.count(prize) == 1\n+\t\tand not replay.get(\"ok\", false) and restored.run_failure_reason == RunState.FAILURE_BANKROLL_ZERO,\n+\t\t\"Claw delivers once before the empty wallet ends the run\")\n+\n+\n func _check_stock(game, run: RunState) -> void:\n \tfor kind: String in Variants.CABINET_ORDER:\n \t\tvar counts := {}\n"
+          subprocess.run(['git','apply','-'],check=True,input=patch.encode())
+          PY
+          godot --headless --path . --script res://tests/test_claw_machine.gd 2>&1 | tee "$RUNNER_TEMP/claw.log"
+          ! grep -E '^ERROR:|SCRIPT ERROR:' "$RUNNER_TEMP/claw.log"
