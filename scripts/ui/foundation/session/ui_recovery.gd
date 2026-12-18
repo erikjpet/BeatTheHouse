@@ -12,54 +12,30 @@ func capture(park_run_state: bool = false) -> Dictionary:
 		"run_state_ref": app.run_state,
 		"run_state_storage": {} if park_run_state or app.run_state == null else app.run_state.capture_runtime_rollback(),
 		"run_state_parked": park_run_state,
-		"fields": {},
-		"visibility": {},
+		"money": app.status_hud.capture_feedback(),
+		"session": _capture_session(),
+		"table": _capture_table(),
+		"settling": app.game_exit_settle_active,
+		"selection": _capture_selection(),
+		"focus": _capture_focus(),
+		"popup": app.popup_choices.capture_pending(),
+		"pending_wager": app.wager_gate.pending,
+		"transition": _capture_transition(),
+		"refresh": app.surface_refresh.capture_pending(),
+		"clock": _capture_clock(),
+		"autosave": app.autosaves.capture_pending(),
+		# Published room lists are replaced as a unit. Copy only if rolling back.
+		"publication": app._room_catalog_publication,
+		"catalog": app.interactable_object_catalog_cache,
+		"view": app.interactable_object_view_cache,
+		"visibility": _capture_visibility(),
 	}
-	var fields: Dictionary = snapshot["fields"]
-	for field_name in [
-		"presented_bankroll_hold_active", "presented_money_withheld", "presented_money_feedback", "presented_money_push_currency",
-		"presented_bankroll_game_id", "presented_bankroll_action_id",
-		"money_feedback_pending", "money_feedback_push_currency", "money_feedback_run_id",
-		"_room_catalog_owner", "interactable_object_catalog_cache_valid", "interactable_object_catalog_cache_key",
-		"interactable_object_view_cache_valid", "interactable_object_view_cache_key",
-		"meta_session_active", "meta_session_location_id", "meta_last_panel_message", "dev_game_test_mode", "dev_environment_test_mode",
-		"environment_pause_started_msec", "environment_paused_total_msec", "environment_clock_epoch_offset_msec", "talk_dock_avoid_sync_active", "item_found_talk_dock_suspended",
-		"current_game", "current_game_state_key", "game_exit_settle_active", "last_game_exit_final_projection_rendered",
-		"last_game_result", "last_environment_runtime_result", "last_item_result", "last_hook_result", "game_surface_ui_state",
-		"selected_action_category", "current_screen", "selected_action_id", "selected_action_kind", "selected_action_label", "selected_stake",
-		"selected_travel_target_id", "selected_travel_label", "selected_world_map_node_id", "world_map_snapshot_cache_key", "world_map_canvas_snapshot_key",
-		"selected_event_id", "selected_event_choice_id", "selected_event_label", "selected_event_choice_label",
-		"selected_item_offer_id", "selected_item_offer_label", "selected_item_offer_price", "selected_service_hook_id", "selected_service_hook_label", "service_hook_resolution_locked", "selected_lender_hook_id", "selected_lender_hook_label",
-		"hover_target_id", "focus_target_id", "selected_object_id", "camera_focus_rect", "camera_focus_point", "current_context_mode",
-		"action_panel_refresh_scheduled", "action_panel_refresh_active_generation", "pending_action_panel_object",
-		"pending_event_choice_popup_focus_choice_id", "pending_event_choice_popup_snapshot",
-		"pending_wager_confirm_action_id", "pending_wager_confirm_skip_stake_validation", "pending_wager_confirm_preserve_surface_ui_state", "pending_wager_confirm_stake", "pending_wager_confirm_source_game_id", "pending_wager_confirm_source_game_state_key", "pending_slot_auto_wager_context",
-		"run_inventory_popup_mode", "run_inventory_context_container_id", "selected_run_inventory_item_id", "selected_run_inventory_item_source",
-		"travel_transition_active", "travel_transition_target_id", "travel_transition_target_label", "travel_presentation_active", "travel_presentation_journey_id",
-		"game_surface_session_generation", "deferred_coach_refresh_active_generation", "tutorial_action_resume_active_generation", "deferred_embedded_refresh_generation", "deferred_embedded_refresh_pending", "deferred_embedded_refresh_run_state", "deferred_embedded_refresh_game", "deferred_embedded_refresh_environment", "deferred_embedded_refresh_result", "deferred_embedded_refresh_canvas", "deferred_embedded_refresh_game_state_key", "deferred_embedded_refresh_surface_session_generation",
-		"game_surface_auto_resolving", "next_game_surface_realtime_refresh_units", "surface_feature_music_active", "surface_feature_music_ducking", "drunk_time_anchor_real_msec", "drunk_time_anchor_scaled_msec", "drunk_time_last_scale",
-		"pending_autosave", "pending_autosave_status_text", "pending_autosave_after_frame", "pending_autosave_not_before_msec", "pending_autosave_first_queued_msec",
-		"autosave_dirty_generation", "autosave_inflight_generation", "autosave_completed_generation", "save_status_message", "_manual_save_error",
-		"autosave_failure_generation", "autosave_failure_count", "autosave_last_error", "autosave_last_error_code", "autosave_retry_blocked",
-	]:
-		var value: Variant = app.get(field_name)
-		fields[field_name] = value.duplicate(true) if typeof(value) == TYPE_DICTIONARY or typeof(value) == TYPE_ARRAY else value
-	fields["_room_catalog_publication"] = app._room_catalog_publication
-	fields["interactable_object_catalog_cache"] = app.interactable_object_catalog_cache
-	fields["interactable_object_view_cache"] = app.interactable_object_view_cache
-	var visibility: Dictionary = snapshot["visibility"]
-	for control_name in [
-		"run_screen", "start_screen", "start_menu_controls", "start_menu_intro", "game_test_menu", "environment_test_menu",
-		"event_choice_popup_overlay", "run_inventory_overlay", "run_journal_overlay", "run_menu_overlay", "world_map_overlay", "travel_transition_overlay", "travel_cinematic_overlay",
-	]:
-		var control: Variant = app.get(control_name)
-		if control is CanvasItem:
-			visibility[control_name] = (control as CanvasItem).visible
 	snapshot["world_map_controller_ref"] = app.world_map_overlay_controller
 	snapshot["world_map_controller"] = app.world_map_overlay_controller.export_state() if app.world_map_overlay_controller != null else {}
 	snapshot["coach"] = coach_lifecycle_snapshot()
 	snapshot["talk_dock"] = _talk_dock_lifecycle_snapshot()
-	snapshot["talk_dock_canvases"] = _talk_dock_canvas_lifecycle_snapshot()
+	snapshot["room_canvas"] = _capture_room_canvas()
+	snapshot["table_canvas"] = _capture_table_canvas()
 	snapshot["event_popup_presentation"] = {
 		"title": app.event_choice_popup_title_label.text if app.event_choice_popup_title_label != null else "",
 		"summary": app.event_choice_popup_summary_label.text if app.event_choice_popup_summary_label != null else "",
@@ -79,26 +55,31 @@ func capture(park_run_state: bool = false) -> Dictionary:
 
 
 func restore(snapshot: Dictionary) -> void:
-	var restored_run: Variant = snapshot.get("run_state_ref", null)
-	app.run_state = restored_run as RunState if restored_run is RunState else null
-	if app.run_state != null and not bool(snapshot.get("run_state_parked", false)):
-		app.run_state.restore_runtime_rollback(snapshot.get("run_state_storage", {}))
-	var fields: Dictionary = snapshot.get("fields", {})
-	for field_name_value in fields.keys():
-		var field_name := str(field_name_value)
-		var value: Variant = fields.get(field_name)
-		app.set(field_name, value.duplicate(true) if typeof(value) == TYPE_DICTIONARY or typeof(value) == TYPE_ARRAY else value)
-	app.cabinet_entry.set_game_exit_settle_active(app.game_exit_settle_active)
-	var visibility := FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("visibility", {}))
-	for control_name_value in visibility.keys():
-		var control_name := str(control_name_value)
-		var control: Variant = app.get(control_name)
-		if control is CanvasItem:
-			(control as CanvasItem).visible = bool(visibility.get(control_name, false))
-	var restored_world_map_controller: Variant = snapshot.get("world_map_controller_ref", null)
-	app.world_map_overlay_controller = restored_world_map_controller if restored_world_map_controller is RefCounted and restored_world_map_controller.has_method("sync_from_host") else null
+	# Attention-only checkpoints never replace a live run.
+	if not snapshot.has("run_state_ref"):
+		return
+	app.run_state = snapshot["run_state_ref"]
+	if app.run_state != null and not snapshot["run_state_parked"]:
+		app.run_state.restore_runtime_rollback(snapshot["run_state_storage"])
+	app.status_hud.restore_feedback(snapshot["money"])
+	_restore_session(snapshot["session"])
+	_restore_table(snapshot["table"])
+	_restore_selection(snapshot["selection"])
+	_restore_focus(snapshot["focus"])
+	app.popup_choices.restore_pending(snapshot["popup"])
+	app.wager_gate.pending = snapshot["pending_wager"]
+	_restore_transition(snapshot["transition"])
+	app.surface_refresh.restore_pending(snapshot["refresh"])
+	_restore_clock(snapshot["clock"])
+	app.autosaves.restore_pending(snapshot["autosave"])
+	app._room_catalog_publication = snapshot["publication"].duplicate(true)
+	app.interactable_object_catalog_cache = snapshot["catalog"].duplicate(true)
+	app.interactable_object_view_cache = snapshot["view"].duplicate(true)
+	app.game_exit_settle_active = snapshot["settling"]
+	_restore_visibility(snapshot["visibility"])
+	app.world_map_overlay_controller = snapshot["world_map_controller_ref"]
 	if app.world_map_overlay_controller != null:
-		var controller_state := FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("world_map_controller", {}))
+		var controller_state: Dictionary = snapshot["world_map_controller"]
 		app.world_map_overlay_controller.set_small_screen_mode(bool(controller_state.get("small_screen_mode", false)))
 		app.world_map_overlay_controller.sync_from_host(
 			str(controller_state.get("selected_node_id", "")),
@@ -107,13 +88,13 @@ func restore(snapshot: Dictionary) -> void:
 			str(controller_state.get("snapshot_cache_key", "")),
 			str(controller_state.get("canvas_snapshot_key", ""))
 		)
-	restore_coach_lifecycle_snapshot(FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("coach", {})))
-	var event_popup_presentation := FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("event_popup_presentation", {}))
+	restore_coach_lifecycle_snapshot(snapshot.get("coach", {}))
+	var event_popup_presentation: Dictionary = snapshot["event_popup_presentation"]
 	if app.event_choice_popup_title_label != null:
 		app.event_choice_popup_title_label.text = str(event_popup_presentation.get("title", ""))
 	if app.event_choice_popup_summary_label != null:
 		app.event_choice_popup_summary_label.text = str(event_popup_presentation.get("summary", ""))
-	var world_map_popup_presentation := FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("world_map_popup_presentation", {}))
+	var world_map_popup_presentation: Dictionary = snapshot["world_map_popup_presentation"]
 	if app.world_map_title_label != null:
 		app.world_map_title_label.text = str(world_map_popup_presentation.get("title", ""))
 	if app.world_map_detail_label != null:
@@ -125,17 +106,218 @@ func restore(snapshot: Dictionary) -> void:
 	if app.world_map_confirm_button != null:
 		app.world_map_confirm_button.text = str(world_map_popup_presentation.get("confirm_text", ""))
 		app.world_map_confirm_button.disabled = bool(world_map_popup_presentation.get("confirm_disabled", true))
-	var talk_dock_canvas_snapshot := FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("talk_dock_canvases", {}))
 	if app.environment_header != null:
 		var restored_focus_object := app._interactable_object(app.selected_object_id) if not app.selected_object_id.is_empty() else {}
 		app._refresh_world_header(restored_focus_object)
-	var talk_dock_snapshot := FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("talk_dock", {}))
+	var talk_dock_snapshot: Dictionary = snapshot["talk_dock"]
 	if talk_dock_snapshot.is_empty():
 		app.coach_guidance.sync_talk_dock_coach_avoid_rect()
 	else:
 		_restore_talk_dock_lifecycle_snapshot(talk_dock_snapshot)
-	_restore_talk_dock_canvas_lifecycle_snapshot(talk_dock_canvas_snapshot)
+	_restore_room_canvas(snapshot["room_canvas"])
+	_restore_table_canvas(snapshot["table_canvas"])
 	snapshot["_coach_attention_rolled_back"] = true
+
+
+func _capture_session() -> Dictionary:
+	return {
+		"catalog_owner": app._room_catalog_owner,
+		"catalog_valid": app.interactable_object_catalog_cache_valid,
+		"catalog_key": app.interactable_object_catalog_cache_key,
+		"view_valid": app.interactable_object_view_cache_valid,
+		"view_key": app.interactable_object_view_cache_key, "meta_active": app.meta_session_active,
+		"meta_location": app.meta_session_location_id, "meta_message": app.meta_last_panel_message,
+		"test_game": app.dev_game_test_mode, "test_environment": app.dev_environment_test_mode,
+		"paused_at": app.environment_pause_started_msec, "paused_total": app.environment_paused_total_msec,
+		"clock_offset": app.environment_clock_epoch_offset_msec,
+		"avoid_sync": app.talk_dock_avoid_sync_active, "talk_suspended": app.item_found_talk_dock_suspended,
+	}
+
+
+func _restore_session(state: Dictionary) -> void:
+	app._room_catalog_owner = state["catalog_owner"]
+	app.interactable_object_catalog_cache_valid = state["catalog_valid"]
+	app.interactable_object_catalog_cache_key = state["catalog_key"]
+	app.interactable_object_view_cache_valid = state["view_valid"]
+	app.interactable_object_view_cache_key = state["view_key"]
+	app.meta_session_active = state["meta_active"]
+	app.meta_session_location_id = state["meta_location"]
+	app.meta_last_panel_message = state["meta_message"]
+	app.dev_game_test_mode = state["test_game"]
+	app.dev_environment_test_mode = state["test_environment"]
+	app.environment_pause_started_msec = state["paused_at"]
+	app.environment_paused_total_msec = state["paused_total"]
+	app.environment_clock_epoch_offset_msec = state["clock_offset"]
+	app.talk_dock_avoid_sync_active = state["avoid_sync"]
+	app.item_found_talk_dock_suspended = state["talk_suspended"]
+
+
+func _capture_table() -> Dictionary:
+	return {
+		"game": app.current_game, "game_key": app.current_game_state_key,
+		"projection_rendered": app.last_game_exit_final_projection_rendered,
+		"result": app.last_game_result.duplicate(true),
+		"room_result": app.last_environment_runtime_result.duplicate(true),
+		"item_result": app.last_item_result.duplicate(true),
+		"hook_result": app.last_hook_result.duplicate(true),
+		"surface": app.game_surface_ui_state.duplicate(true), "category": app.selected_action_category,
+		"screen": app.current_screen, "action": app.selected_action_id,
+		"kind": app.selected_action_kind, "label": app.selected_action_label,
+		"stake": app.selected_stake,
+	}
+
+
+func _restore_table(state: Dictionary) -> void:
+	app.current_game = state["game"]
+	app.current_game_state_key = state["game_key"]
+	app.last_game_exit_final_projection_rendered = state["projection_rendered"]
+	app.last_game_result = state["result"].duplicate(true)
+	app.last_environment_runtime_result = state["room_result"].duplicate(true)
+	app.last_item_result = state["item_result"].duplicate(true)
+	app.last_hook_result = state["hook_result"].duplicate(true)
+	app.game_surface_ui_state = state["surface"].duplicate(true)
+	app.selected_action_category = state["category"]
+	app.current_screen = state["screen"]
+	app.selected_action_id = state["action"]
+	app.selected_action_kind = state["kind"]
+	app.selected_action_label = state["label"]
+	app.selected_stake = state["stake"]
+
+
+func _capture_selection() -> Dictionary:
+	return {
+		"destination": app.selected_travel_target_id, "destination_label": app.selected_travel_label,
+		"map_node": app.selected_world_map_node_id, "map_key": app.world_map_snapshot_cache_key,
+		"canvas_key": app.world_map_canvas_snapshot_key, "event": app.selected_event_id,
+		"choice": app.selected_event_choice_id, "event_label": app.selected_event_label,
+		"choice_label": app.selected_event_choice_label, "item": app.selected_item_offer_id,
+		"item_label": app.selected_item_offer_label, "price": app.selected_item_offer_price,
+		"service": app.selected_service_hook_id, "service_label": app.selected_service_hook_label,
+		"locked": app.service_hook_resolution_locked, "lender": app.selected_lender_hook_id,
+		"lender_label": app.selected_lender_hook_label,
+	}
+
+
+func _restore_selection(state: Dictionary) -> void:
+	app.selected_travel_target_id = state["destination"]
+	app.selected_travel_label = state["destination_label"]
+	app.selected_world_map_node_id = state["map_node"]
+	app.world_map_snapshot_cache_key = state["map_key"]
+	app.world_map_canvas_snapshot_key = state["canvas_key"]
+	app.selected_event_id = state["event"]
+	app.selected_event_choice_id = state["choice"]
+	app.selected_event_label = state["event_label"]
+	app.selected_event_choice_label = state["choice_label"]
+	app.selected_item_offer_id = state["item"]
+	app.selected_item_offer_label = state["item_label"]
+	app.selected_item_offer_price = state["price"]
+	app.selected_service_hook_id = state["service"]
+	app.selected_service_hook_label = state["service_label"]
+	app.service_hook_resolution_locked = state["locked"]
+	app.selected_lender_hook_id = state["lender"]
+	app.selected_lender_hook_label = state["lender_label"]
+
+
+func _capture_focus() -> Dictionary:
+	return {
+		"hover": app.hover_target_id, "focus": app.focus_target_id,
+		"selected": app.selected_object_id, "rect": app.camera_focus_rect,
+		"point": app.camera_focus_point, "context": app.current_context_mode,
+		"scheduled": app.action_panel_refresh_scheduled,
+		"generation": app.action_panel_refresh_active_generation,
+		"object": app.pending_action_panel_object.duplicate(true),
+	}
+
+
+func _restore_focus(state: Dictionary) -> void:
+	app.hover_target_id = state["hover"]
+	app.focus_target_id = state["focus"]
+	app.selected_object_id = state["selected"]
+	app.camera_focus_rect = state["rect"]
+	app.camera_focus_point = state["point"]
+	app.current_context_mode = state["context"]
+	app.action_panel_refresh_scheduled = state["scheduled"]
+	app.action_panel_refresh_active_generation = state["generation"]
+	app.pending_action_panel_object = state["object"].duplicate(true)
+
+
+func _capture_transition() -> Dictionary:
+	return {
+		"inventory_mode": app.run_inventory_popup_mode, "container": app.run_inventory_context_container_id,
+		"item": app.selected_run_inventory_item_id, "item_source": app.selected_run_inventory_item_source,
+		"travelling": app.travel_transition_active, "target": app.travel_transition_target_id,
+		"label": app.travel_transition_target_label, "presenting": app.travel_presentation_active,
+		"journey": app.travel_presentation_journey_id,
+		"surface_generation": app.game_surface_session_generation,
+		"coach_generation": app.deferred_coach_refresh_active_generation,
+		"tutorial_generation": app.tutorial_action_resume_active_generation,
+	}
+
+
+func _restore_transition(state: Dictionary) -> void:
+	app.run_inventory_popup_mode = state["inventory_mode"]
+	app.run_inventory_context_container_id = state["container"]
+	app.selected_run_inventory_item_id = state["item"]
+	app.selected_run_inventory_item_source = state["item_source"]
+	app.travel_transition_active = state["travelling"]
+	app.travel_transition_target_id = state["target"]
+	app.travel_transition_target_label = state["label"]
+	app.travel_presentation_active = state["presenting"]
+	app.travel_presentation_journey_id = state["journey"]
+	app.game_surface_session_generation = state["surface_generation"]
+	app.deferred_coach_refresh_active_generation = state["coach_generation"]
+	app.tutorial_action_resume_active_generation = state["tutorial_generation"]
+
+
+func _capture_clock() -> Dictionary:
+	return {
+		"resolving": app.game_surface_auto_resolving,
+		"next_refresh": app.next_game_surface_realtime_refresh_units,
+		"music": app.surface_feature_music_active, "ducking": app.surface_feature_music_ducking,
+		"real_time": app.drunk_time_anchor_real_msec, "scaled_time": app.drunk_time_anchor_scaled_msec,
+		"scale": app.drunk_time_last_scale,
+	}
+
+
+func _restore_clock(state: Dictionary) -> void:
+	app.game_surface_auto_resolving = state["resolving"]
+	app.next_game_surface_realtime_refresh_units = state["next_refresh"]
+	app.surface_feature_music_active = state["music"]
+	app.surface_feature_music_ducking = state["ducking"]
+	app.drunk_time_anchor_real_msec = state["real_time"]
+	app.drunk_time_anchor_scaled_msec = state["scaled_time"]
+	app.drunk_time_last_scale = state["scale"]
+
+
+func _panels() -> Array[Control]:
+	return [
+		app.run_screen, app.start_screen, app.start_menu_controls, app.start_menu_intro,
+		app.game_test_menu, app.environment_test_menu, app.event_choice_popup_overlay, app.run_inventory_overlay,
+		app.run_journal_overlay, app.run_menu_overlay, app.world_map_overlay, app.travel_transition_overlay,
+		app.travel_cinematic_overlay,
+	]
+
+
+func _capture_visibility() -> Array:
+	var visibility := []
+	for panel in _panels():
+		visibility.append(panel.visible if panel != null else null)
+	return visibility
+
+
+func _restore_visibility(visibility: Array) -> void:
+	var panels := _panels()
+	for index in panels.size():
+		if panels[index] != null and visibility[index] != null:
+			panels[index].visible = visibility[index]
+
+
+func _coach_controls() -> Array[Control]:
+	var owner = app.coach_overlay
+	return [
+		owner, owner.panel, owner.eyebrow_label, owner.copy_label,
+		owner.ok_button, owner.focus_layer,
+	]
 
 
 func coach_lifecycle_snapshot() -> Dictionary:
@@ -171,16 +353,11 @@ func coach_lifecycle_snapshot() -> Dictionary:
 		"panel_visible": app.coach_overlay.panel.visible if app.coach_overlay.panel != null else false,
 		"panel_modulate": app.coach_overlay.panel.modulate if app.coach_overlay.panel != null else Color.WHITE,
 		"attention": app.coach_overlay.attention_tween_lifecycle_snapshot(),
-		"root_control": _talk_dock_control_lifecycle_snapshot(app.coach_overlay),
-		"panel_control": _talk_dock_control_lifecycle_snapshot(app.coach_overlay.panel),
-		"eyebrow_control": _talk_dock_control_lifecycle_snapshot(app.coach_overlay.eyebrow_label),
+		"controls": _capture_controls(_coach_controls()),
 		"eyebrow_text": app.coach_overlay.eyebrow_label.text if app.coach_overlay.eyebrow_label != null else "",
-		"copy_control": _talk_dock_control_lifecycle_snapshot(app.coach_overlay.copy_label),
 		"copy_text": app.coach_overlay.copy_label.text if app.coach_overlay.copy_label != null else "",
-		"ok_control": _talk_dock_control_lifecycle_snapshot(app.coach_overlay.ok_button),
 		"ok_text": app.coach_overlay.ok_button.text if app.coach_overlay.ok_button != null else "",
 		"ok_disabled": app.coach_overlay.ok_button.disabled if app.coach_overlay.ok_button != null else false,
-		"focus_control": _talk_dock_control_lifecycle_snapshot(app.coach_overlay.focus_layer),
 		"focus_visible": app.coach_overlay.focus_layer.visible if app.coach_overlay.focus_layer != null else false,
 		"focus_snapshot": app.coach_overlay.focus_layer.snapshot.duplicate(true) if app.coach_overlay.focus_layer != null else {},
 		"focus_live_anchor_rect": app.coach_overlay.focus_layer.live_anchor_rect if app.coach_overlay.focus_layer != null else Rect2(),
@@ -231,13 +408,7 @@ func restore_coach_lifecycle_snapshot(snapshot: Dictionary) -> void:
 	if app.coach_overlay.ok_button != null:
 		app.coach_overlay.ok_button.text = str(snapshot.get("ok_text", ""))
 		app.coach_overlay.ok_button.disabled = bool(snapshot.get("ok_disabled", false))
-	var container_layout_restorations: Array = []
-	_restore_talk_dock_control_lifecycle_snapshot(app.coach_overlay, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("root_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.coach_overlay.panel, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("panel_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.coach_overlay.eyebrow_label, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("eyebrow_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.coach_overlay.copy_label, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("copy_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.coach_overlay.ok_button, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("ok_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.coach_overlay.focus_layer, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("focus_control", {})), container_layout_restorations)
+	_restore_controls(_coach_controls(), snapshot.get("controls", []))
 	var restored_focus: Variant = snapshot.get("focus_ref", null)
 	if restored_focus is Control and is_instance_valid(restored_focus) and (restored_focus as Control).is_inside_tree() and not (restored_focus as Control).is_queued_for_deletion():
 		(restored_focus as Control).grab_focus()
@@ -247,12 +418,13 @@ func restore_coach_lifecycle_snapshot(snapshot: Dictionary) -> void:
 
 
 func protect_coach_attention(snapshot: Dictionary) -> void:
-	var coach_snapshot := FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("coach", {}))
+	var coach_snapshot: Dictionary = snapshot.get("coach", {})
 	var restored_coach: Variant = coach_snapshot.get("ref", null)
 	if restored_coach is Control and app.coach_overlay == restored_coach:
 		var attention_snapshot := FoundationMain.JsonCoerceScript._copy_dict(coach_snapshot.get("attention", {}))
 		if int(attention_snapshot.get("checkpoint_token", 0)) <= 0:
 			attention_snapshot = app.coach_overlay.protect_attention_tween_lifecycle_snapshot(attention_snapshot)
+		coach_snapshot = coach_snapshot.duplicate()
 		coach_snapshot["attention"] = attention_snapshot
 		snapshot["coach"] = coach_snapshot
 		snapshot["_coach_attention_rolled_back"] = false
@@ -272,7 +444,7 @@ func coach_boundary_snapshot() -> Dictionary:
 func commit_coach_attention(snapshot: Dictionary) -> void:
 	if bool(snapshot.get("_coach_attention_rolled_back", false)):
 		return
-	var coach_snapshot := FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("coach", {}))
+	var coach_snapshot: Dictionary = snapshot.get("coach", {})
 	var restored_coach: Variant = coach_snapshot.get("ref", null)
 	if restored_coach is Control and app.coach_overlay == restored_coach:
 		app.coach_overlay.commit_attention_tween_lifecycle_snapshot(FoundationMain.JsonCoerceScript._copy_dict(coach_snapshot.get("attention", {})))
@@ -281,8 +453,18 @@ func commit_coach_attention(snapshot: Dictionary) -> void:
 func refresh_after_rollback(snapshot: Dictionary) -> void:
 	protect_coach_attention(snapshot)
 	app._refresh()
-	restore_coach_lifecycle_snapshot(FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("coach", {})))
+	restore_coach_lifecycle_snapshot(snapshot.get("coach", {}))
 	snapshot["_coach_attention_rolled_back"] = true
+
+
+func _dock_controls() -> Array[Control]:
+	var owner = app.talk_dock
+	return [
+		owner, owner.panel, owner.portrait_panel, owner.portrait_model,
+		owner.collapsed_button, owner.collapse_button, owner.header_row, owner.speaker_label,
+		owner.summary_label, owner.body_label, owner.package_terms_scroll, owner.package_terms_label,
+		owner.choice_list, owner.urgency_bar, owner.badge_label, owner.urgency_label,
+	]
 
 
 func _talk_dock_lifecycle_snapshot() -> Dictionary:
@@ -328,27 +510,12 @@ func _talk_dock_lifecycle_snapshot() -> Dictionary:
 		"entry_open_input_frame": app.talk_dock.entry_open_input_frame,
 		"rendered_response_icon_kinds": app.talk_dock.rendered_response_icon_kinds.duplicate(),
 		"processing": app.talk_dock.is_processing(),
-		"dock_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock),
-		"panel_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.panel),
-		"portrait_panel_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.portrait_panel),
-		"portrait_model_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.portrait_model),
-		"collapsed_button_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.collapsed_button),
-		"collapse_button_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.collapse_button),
-		"header_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.header_row),
-		"speaker_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.speaker_label),
-		"summary_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.summary_label),
-		"body_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.body_label),
-		"package_terms_scroll_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.package_terms_scroll),
-		"package_terms_label_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.package_terms_label),
+		"controls": _capture_controls(_dock_controls()),
 		"package_terms_text": app.talk_dock.package_terms_label.text if app.talk_dock.package_terms_label != null else "",
 		"package_terms_scroll_value": app.talk_dock.package_terms_scroll.scroll_vertical if app.talk_dock.package_terms_scroll != null else 0,
 		"package_terms_scroll_max": app.talk_dock.package_terms_scroll.get_v_scroll_bar().max_value if app.talk_dock.package_terms_scroll != null else 0.0,
 		"package_terms_scroll_page": app.talk_dock.package_terms_scroll.get_v_scroll_bar().page if app.talk_dock.package_terms_scroll != null else 0.0,
-		"choice_list_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.choice_list),
 		"choice_controls": _talk_dock_choice_lifecycle_snapshot(),
-		"urgency_bar_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.urgency_bar),
-		"badge_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.badge_label),
-		"urgency_control": _talk_dock_control_lifecycle_snapshot(app.talk_dock.urgency_label),
 		"collapsed_text": app.talk_dock.collapsed_button.text if app.talk_dock.collapsed_button != null else "",
 		"collapse_text": app.talk_dock.collapse_button.text if app.talk_dock.collapse_button != null else "",
 		"collapse_disabled": app.talk_dock.collapse_button.disabled if app.talk_dock.collapse_button != null else false,
@@ -371,7 +538,6 @@ func _talk_dock_lifecycle_snapshot() -> Dictionary:
 		"portrait_processing": app.talk_dock.portrait_model.is_processing() if app.talk_dock.portrait_model != null else false,
 		"focus_ref": focus_owner,
 		"choice_focus_path": choice_focus_path,
-		"public_snapshot": app.talk_dock.current_snapshot(),
 	}
 
 
@@ -411,23 +577,8 @@ func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
 			child.queue_free()
 		app.talk_dock._render_sell_quote()
 		app.talk_dock._render_choices()
-	var container_layout_restorations: Array = []
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("dock_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.panel, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("panel_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.portrait_panel, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("portrait_panel_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.portrait_model, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("portrait_model_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.collapsed_button, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("collapsed_button_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.collapse_button, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("collapse_button_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.header_row, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("header_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.speaker_label, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("speaker_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.summary_label, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("summary_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.body_label, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("body_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.package_terms_scroll, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("package_terms_scroll_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.package_terms_label, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("package_terms_label_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.choice_list, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("choice_list_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.urgency_bar, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("urgency_bar_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.badge_label, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("badge_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(app.talk_dock.urgency_label, FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("urgency_control", {})), container_layout_restorations)
+	var layout := DockLayout.new()
+	_restore_controls(_dock_controls(), snapshot["controls"], layout)
 	if app.talk_dock.collapsed_button != null:
 		app.talk_dock.collapsed_button.text = str(snapshot.get("collapsed_text", ""))
 	if app.talk_dock.collapse_button != null:
@@ -450,14 +601,14 @@ func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
 		app.talk_dock.package_terms_scroll.scroll_vertical = int(snapshot.get("package_terms_scroll_value", 0))
 	if app.talk_dock.choice_list != null:
 		app.talk_dock.choice_list.columns = int(snapshot.get("choice_columns", 1))
-		_restore_talk_dock_choice_lifecycle_snapshot(FoundationMain.JsonCoerceScript._copy_array(snapshot.get("choice_controls", [])), container_layout_restorations)
+		_restore_talk_dock_choice_lifecycle_snapshot(snapshot["choice_controls"], layout)
 	if app.talk_dock.urgency_bar != null:
 		app.talk_dock.urgency_bar.value = float(snapshot.get("urgency_value", 0.0))
 	if app.talk_dock.badge_label != null:
 		app.talk_dock.badge_label.text = str(snapshot.get("badge_text", ""))
 	if app.talk_dock.urgency_label != null:
 		app.talk_dock.urgency_label.text = str(snapshot.get("urgency_text", ""))
-	app.talk_dock.rendered_response_icon_kinds.assign(FoundationMain.JsonCoerceScript._copy_array(snapshot.get("rendered_response_icon_kinds", [])))
+	app.talk_dock.rendered_response_icon_kinds.assign(snapshot["rendered_response_icon_kinds"])
 	if app.talk_dock.portrait_model != null:
 		app.talk_dock.portrait_model.speaker = FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("portrait_speaker", {}))
 		app.talk_dock.portrait_model.speaker_key = str(snapshot.get("portrait_speaker_key", ""))
@@ -467,13 +618,13 @@ func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
 		app.talk_dock.portrait_model.animation_active = bool(snapshot.get("portrait_animation_active", false))
 		app.talk_dock.portrait_model.reduce_motion = bool(snapshot.get("portrait_reduce_motion", false))
 		app.talk_dock.portrait_model.set_process(bool(snapshot.get("portrait_processing", false)))
-	_apply_talk_dock_container_layout_restorations(container_layout_restorations)
+	layout.apply()
 	app.talk_dock.set_process(bool(snapshot.get("processing", false)))
 	var restored_focus: Variant = snapshot.get("focus_ref", null)
 	if restored_focus is Control and is_instance_valid(restored_focus) and (restored_focus as Control).is_inside_tree() and not (restored_focus as Control).is_queued_for_deletion():
 		(restored_focus as Control).grab_focus()
 	else:
-		var choice_focus_path := FoundationMain.JsonCoerceScript._copy_array(snapshot.get("choice_focus_path", []))
+		var choice_focus_path: Array = snapshot["choice_focus_path"]
 		if choice_focus_path.size() == 2 and app.talk_dock.choice_list != null:
 			var response_index := int(choice_focus_path[0])
 			var child_index := int(choice_focus_path[1])
@@ -491,21 +642,23 @@ func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
 	app.talk_dock.set_process(bool(snapshot.get("processing", false)))
 
 
-func _talk_dock_control_lifecycle_snapshot(control: Control) -> Dictionary:
+func _capture_controls(controls: Array[Control]) -> Array:
+	return controls.map(_capture_control)
+
+
+func _restore_controls(controls: Array[Control], snapshots: Array, layout: DockLayout = null) -> void:
+	for index in mini(controls.size(), snapshots.size()):
+		_restore_control(controls[index], snapshots[index], layout)
+
+
+func _capture_control(control: Control) -> Dictionary:
 	if control == null:
 		return {}
 	return {
 		"position": control.position,
 		"size": control.size,
 		"custom_minimum_size": control.custom_minimum_size,
-		"anchor_left": control.anchor_left,
-		"anchor_top": control.anchor_top,
-		"anchor_right": control.anchor_right,
-		"anchor_bottom": control.anchor_bottom,
-		"offset_left": control.offset_left,
-		"offset_top": control.offset_top,
-		"offset_right": control.offset_right,
-		"offset_bottom": control.offset_bottom,
+		"bounds": DockLayout.bounds(control),
 		"visible": control.visible,
 		"modulate": control.modulate,
 		"self_modulate": control.self_modulate,
@@ -519,17 +672,10 @@ func _talk_dock_control_lifecycle_snapshot(control: Control) -> Dictionary:
 	}
 
 
-func _restore_talk_dock_control_lifecycle_snapshot(control: Control, snapshot: Dictionary, container_layout_restorations: Array) -> void:
+func _restore_control(control: Control, snapshot: Dictionary, layout: DockLayout) -> void:
 	if control == null or snapshot.is_empty():
 		return
-	control.anchor_left = float(snapshot.get("anchor_left", control.anchor_left))
-	control.anchor_top = float(snapshot.get("anchor_top", control.anchor_top))
-	control.anchor_right = float(snapshot.get("anchor_right", control.anchor_right))
-	control.anchor_bottom = float(snapshot.get("anchor_bottom", control.anchor_bottom))
-	control.offset_left = float(snapshot.get("offset_left", control.offset_left))
-	control.offset_top = float(snapshot.get("offset_top", control.offset_top))
-	control.offset_right = float(snapshot.get("offset_right", control.offset_right))
-	control.offset_bottom = float(snapshot.get("offset_bottom", control.offset_bottom))
+	DockLayout.set_bounds(control, snapshot["bounds"])
 	control.custom_minimum_size = snapshot.get("custom_minimum_size", control.custom_minimum_size) as Vector2
 	control.visible = bool(snapshot.get("visible", control.visible))
 	control.modulate = snapshot.get("modulate", control.modulate) as Color
@@ -547,89 +693,71 @@ func _restore_talk_dock_control_lifecycle_snapshot(control: Control, snapshot: D
 	)
 	var parent := control.get_parent()
 	if parent is Container:
-		var already_recorded := false
-		for restoration_value in container_layout_restorations:
-			if not restoration_value is Container:
-				continue
-			var restored_container := restoration_value as Container
-			if restored_container == parent:
-				already_recorded = true
-				break
-		if not already_recorded:
-			container_layout_restorations.append(parent)
-		if not control.visible:
-			var hidden_control_already_recorded := false
-			for restoration_value in container_layout_restorations:
-				if not restoration_value is Dictionary:
-					continue
-				var candidate_control: Variant = (restoration_value as Dictionary).get("control", null)
-				if candidate_control is Control and candidate_control == control:
-					hidden_control_already_recorded = true
-					break
-			if not hidden_control_already_recorded:
-				container_layout_restorations.append({
-					"parent": parent,
-					"control": control,
-					"rect": restored_rect,
-					"anchor_left": control.anchor_left,
-					"anchor_top": control.anchor_top,
-					"anchor_right": control.anchor_right,
-					"anchor_bottom": control.anchor_bottom,
-					"offset_left": control.offset_left,
-					"offset_top": control.offset_top,
-					"offset_right": control.offset_right,
-					"offset_bottom": control.offset_bottom,
-				})
+		if layout != null:
+			layout.record(parent, control, restored_rect)
 	elif is_equal_approx(control.anchor_left, control.anchor_right) \
 			and is_equal_approx(control.anchor_top, control.anchor_bottom):
 		control.position = restored_rect.position
 		control.size = restored_rect.size
 
 
-func _apply_talk_dock_container_layout_restorations(container_layout_restorations: Array) -> void:
-	for restoration_value in container_layout_restorations:
-		if not restoration_value is Dictionary:
-			continue
-		var restoration: Dictionary = restoration_value
-		var parent: Variant = restoration.get("parent", null)
-		var control: Variant = restoration.get("control", null)
-		if not parent is Container or not control is Control:
-			continue
-		if not is_instance_valid(parent) or not is_instance_valid(control) or (control as Control).get_parent() != parent:
-			continue
-		(parent as Container).fit_child_in_rect(control as Control, restoration.get("rect", Rect2()) as Rect2)
-		(control as Control).anchor_left = float(restoration.get("anchor_left", (control as Control).anchor_left))
-		(control as Control).anchor_top = float(restoration.get("anchor_top", (control as Control).anchor_top))
-		(control as Control).anchor_right = float(restoration.get("anchor_right", (control as Control).anchor_right))
-		(control as Control).anchor_bottom = float(restoration.get("anchor_bottom", (control as Control).anchor_bottom))
-		(control as Control).offset_left = float(restoration.get("offset_left", (control as Control).offset_left))
-		(control as Control).offset_top = float(restoration.get("offset_top", (control as Control).offset_top))
-		(control as Control).offset_right = float(restoration.get("offset_right", (control as Control).offset_right))
-		(control as Control).offset_bottom = float(restoration.get("offset_bottom", (control as Control).offset_bottom))
-	var ordered_containers: Array = []
-	for container_value in container_layout_restorations:
-		if not container_value is Container or not is_instance_valid(container_value):
-			continue
-		var insert_index := ordered_containers.size()
-		var container_depth := _talk_dock_node_depth(container_value as Node)
-		for candidate_index in range(ordered_containers.size()):
-			if container_depth < _talk_dock_node_depth(ordered_containers[candidate_index] as Node):
-				insert_index = candidate_index
-				break
-		ordered_containers.insert(insert_index, container_value)
-	for container_value in ordered_containers:
-		var container := container_value as Container
-		container.queue_sort()
-		container.notification(Container.NOTIFICATION_SORT_CHILDREN)
+class DockLayout:
+	var containers := {}
+	var hidden := {}
 
+	static func bounds(control: Control) -> Dictionary:
+		return {
+			"anchor_left": control.anchor_left,
+			"anchor_top": control.anchor_top,
+			"anchor_right": control.anchor_right,
+			"anchor_bottom": control.anchor_bottom,
+			"offset_left": control.offset_left,
+			"offset_top": control.offset_top,
+			"offset_right": control.offset_right,
+			"offset_bottom": control.offset_bottom,
+		}
 
-func _talk_dock_node_depth(node: Node) -> int:
-	var depth := 0
-	var ancestor := node.get_parent()
-	while ancestor != null:
-		depth += 1
-		ancestor = ancestor.get_parent()
-	return depth
+	static func set_bounds(control: Control, snapshot: Dictionary) -> void:
+		control.anchor_left = float(snapshot.get("anchor_left", control.anchor_left))
+		control.anchor_top = float(snapshot.get("anchor_top", control.anchor_top))
+		control.anchor_right = float(snapshot.get("anchor_right", control.anchor_right))
+		control.anchor_bottom = float(snapshot.get("anchor_bottom", control.anchor_bottom))
+		control.offset_left = float(snapshot.get("offset_left", control.offset_left))
+		control.offset_top = float(snapshot.get("offset_top", control.offset_top))
+		control.offset_right = float(snapshot.get("offset_right", control.offset_right))
+		control.offset_bottom = float(snapshot.get("offset_bottom", control.offset_bottom))
+
+	func record(parent: Container, control: Control, rect: Rect2) -> void:
+		containers[parent] = true
+		if not control.visible and not hidden.has(control):
+			hidden[control] = {"parent": parent, "rect": rect, "bounds": bounds(control)}
+
+	func apply() -> void:
+		# Hidden children are skipped by Container sorting. Fit them before their parents.
+		for child in hidden:
+			var item: Dictionary = hidden[child]
+			var parent: Variant = item["parent"]
+			if is_instance_valid(parent) and is_instance_valid(child) and child.get_parent() == parent:
+				parent.fit_child_in_rect(child, item["rect"])
+				set_bounds(child, item["bounds"])
+		var by_depth := {}
+		for container in containers:
+			if not is_instance_valid(container):
+				continue
+			var depth := 0
+			var ancestor: Node = container.get_parent()
+			while ancestor != null:
+				depth += 1
+				ancestor = ancestor.get_parent()
+			if not by_depth.has(depth):
+				by_depth[depth] = []
+			by_depth[depth].append(container)
+		var depths := by_depth.keys()
+		depths.sort()
+		for depth in depths:
+			for container in by_depth[depth]:
+				container.queue_sort()
+				container.notification(Container.NOTIFICATION_SORT_CHILDREN)
 
 
 func _talk_dock_choice_lifecycle_snapshot() -> Array:
@@ -646,144 +774,150 @@ func _talk_dock_choice_lifecycle_snapshot() -> Array:
 				continue
 			var child := child_value as Control
 			var child_state := {
-				"control": _talk_dock_control_lifecycle_snapshot(child),
+				"control": _capture_control(child),
 				"button_text": (child as Button).text if child is Button else "",
 				"button_disabled": (child as Button).disabled if child is Button else false,
 			}
 			child_states.append(child_state)
-		result.append({"control": _talk_dock_control_lifecycle_snapshot(response), "children": child_states})
+		result.append({"control": _capture_control(response), "children": child_states})
 	return result
 
 
-func _restore_talk_dock_choice_lifecycle_snapshot(snapshot: Array, container_layout_restorations: Array) -> void:
+func _restore_talk_dock_choice_lifecycle_snapshot(snapshot: Array, layout: DockLayout) -> void:
 	if app.talk_dock == null or app.talk_dock.choice_list == null:
 		return
 	for response_index in range(mini(snapshot.size(), app.talk_dock.choice_list.get_child_count())):
-		var response_state := FoundationMain.JsonCoerceScript._copy_dict(snapshot[response_index])
+		var response_state: Dictionary = snapshot[response_index]
 		var response_value: Node = app.talk_dock.choice_list.get_child(response_index)
 		if not response_value is Control:
 			continue
-		_restore_talk_dock_control_lifecycle_snapshot(response_value as Control, FoundationMain.JsonCoerceScript._copy_dict(response_state.get("control", {})), container_layout_restorations)
-		var child_states := FoundationMain.JsonCoerceScript._copy_array(response_state.get("children", []))
+		_restore_control(response_value as Control, response_state["control"], layout)
+		var child_states: Array = response_state["children"]
 		for child_index in range(mini(child_states.size(), response_value.get_child_count())):
-			var child_state := FoundationMain.JsonCoerceScript._copy_dict(child_states[child_index])
+			var child_state: Dictionary = child_states[child_index]
 			var child_value: Node = response_value.get_child(child_index)
 			if not child_value is Control:
 				continue
-			_restore_talk_dock_control_lifecycle_snapshot(child_value as Control, FoundationMain.JsonCoerceScript._copy_dict(child_state.get("control", {})), container_layout_restorations)
+			_restore_control(child_value as Control, child_state["control"], layout)
 			if child_value is Button:
 				(child_value as Button).text = str(child_state.get("button_text", ""))
 				(child_value as Button).disabled = bool(child_state.get("button_disabled", false))
 
 
-func _talk_dock_canvas_lifecycle_snapshot() -> Dictionary:
+func _capture_room_canvas() -> Dictionary:
+	var canvas = app.environment_canvas
+	if canvas == null:
+		return {}
 	return {
-		"environment_ref": app.environment_canvas,
-		"environment_uses_foundation_snapshot": app.environment_canvas.uses_foundation_snapshot if app.environment_canvas != null else false,
-		"environment_foundation_snapshot": app.environment_canvas.foundation_snapshot.duplicate(true) if app.environment_canvas != null else {},
-		"environment_foundation_scene_objects": app.environment_canvas.foundation_scene_objects.duplicate(true) if app.environment_canvas != null else [],
-		"environment_scene_objects": app.environment_canvas.scene_objects.duplicate(true) if app.environment_canvas != null else [],
-		"environment_id": app.environment_canvas.environment_id if app.environment_canvas != null else "",
-		"environment_name": app.environment_canvas.environment_name if app.environment_canvas != null else "",
-		"environment_scenario_presentation": app.environment_canvas.scenario_presentation.duplicate(true) if app.environment_canvas != null else {},
-		"environment_scenario_palette_overlay": app.environment_canvas.scenario_palette_overlay if app.environment_canvas != null else Color.TRANSPARENT,
-		"environment_scenario_crowd_count": app.environment_canvas.scenario_crowd_count if app.environment_canvas != null else 0,
-		"environment_scenario_signage": app.environment_canvas.scenario_signage if app.environment_canvas != null else "",
-		"environment_suspicion_level": app.environment_canvas.suspicion_level if app.environment_canvas != null else 0,
-		"environment_drunk_level": app.environment_canvas.drunk_level if app.environment_canvas != null else 0,
-		"environment_drunk_time_scale": app.environment_canvas.drunk_time_scale if app.environment_canvas != null else 1.0,
-		"environment_drunk_effect_mode": app.environment_canvas.drunk_effect_mode if app.environment_canvas != null else "distortion",
-		"environment_reduce_motion": app.environment_canvas.reduce_motion if app.environment_canvas != null else false,
-		"environment_small_screen_mode": app.environment_canvas.small_screen_mode if app.environment_canvas != null else false,
-		"environment_object_labels_and_borders_enabled": app.environment_canvas.object_labels_and_borders_enabled if app.environment_canvas != null else true,
-		"environment_overlay_repositioned_object_ids": app.environment_canvas.overlay_repositioned_object_ids.duplicate() if app.environment_canvas != null else [],
-		"environment_selected_object_id": app.environment_canvas.selected_object_id if app.environment_canvas != null else "",
-		"environment_hovered_object_id": app.environment_canvas.hovered_object_id if app.environment_canvas != null else "",
-		"environment_cursor_shape": app.environment_canvas.mouse_default_cursor_shape if app.environment_canvas != null else Control.CURSOR_ARROW,
-		"environment_activity_paused": app.environment_canvas.environment_activity_paused if app.environment_canvas != null else false,
-		"environment_redraw_accumulator": app.environment_canvas.scene_idle_animation_redraw_accumulator if app.environment_canvas != null else 0.0,
-		"environment_redraw_count": app.environment_canvas.scene_idle_animation_redraw_count if app.environment_canvas != null else 0,
-		"environment_flicker": app.environment_canvas.flicker if app.environment_canvas != null else 0.0,
-		"environment_reserved_rect": app.environment_canvas.reserved_overlay_global_rect if app.environment_canvas != null else Rect2(),
-		"environment_camera_zoom": app.environment_canvas.camera_zoom if app.environment_canvas != null else 1.0,
-		"environment_camera_offset": app.environment_canvas.camera_offset if app.environment_canvas != null else Vector2.ZERO,
-		"environment_target_camera_zoom": app.environment_canvas.target_camera_zoom if app.environment_canvas != null else 1.0,
-		"environment_target_camera_offset": app.environment_canvas.target_camera_offset if app.environment_canvas != null else Vector2.ZERO,
-		"environment_camera_focus_point": app.environment_canvas.camera_focus_point if app.environment_canvas != null else Vector2(0.5, 0.5),
-		"environment_camera_focus_active": app.environment_canvas.camera_focus_active if app.environment_canvas != null else false,
-		"environment_camera_target_dirty": app.environment_canvas.camera_target_dirty if app.environment_canvas != null else false,
-		"environment_camera_target_refresh_count": app.environment_canvas.camera_target_refresh_count if app.environment_canvas != null else 0,
-		"environment_info_card_rect": app.environment_canvas.info_card_visual_rect if app.environment_canvas != null else Rect2(),
-		"environment_info_card_object_id": app.environment_canvas.info_card_visual_object_id if app.environment_canvas != null else "",
-		"environment_info_card_animating": app.environment_canvas.info_card_animating if app.environment_canvas != null else false,
-		"game_surface_ref": app.game_surface_canvas,
-		"game_surface_activity_paused": app.game_surface_canvas.environment_activity_paused if app.game_surface_canvas != null else false,
-		"game_surface_pointer_pending": app.game_surface_canvas.captured_pointer_move_pending if app.game_surface_canvas != null else false,
-		"game_surface_pointer_position": app.game_surface_canvas.captured_pointer_move_position if app.game_surface_canvas != null else Vector2.ZERO,
-		"game_surface_redraw_accumulator": app.game_surface_canvas.surface_animation_redraw_accumulator if app.game_surface_canvas != null else 0.0,
-		"game_surface_redraw_count": app.game_surface_canvas.surface_animation_redraw_count if app.game_surface_canvas != null else 0,
-		"game_surface_continuous_redraw_active": app.game_surface_canvas.continuous_redraw_was_active if app.game_surface_canvas != null else false,
-		"game_surface_flicker": app.game_surface_canvas.flicker if app.game_surface_canvas != null else 0.0,
-		"game_surface_render_elapsed_sec": app.game_surface_canvas.surface_render_elapsed_sec if app.game_surface_canvas != null else 0.0,
-		"game_surface_simulation_clock_msec": app.game_surface_canvas.surface_simulation_clock_msec if app.game_surface_canvas != null else 0.0,
-		"game_surface_presentation_clock_msec": app.game_surface_canvas.surface_presentation_clock_msec if app.game_surface_canvas != null else 0.0,
+		"ref": canvas,
+		"uses_foundation_snapshot": canvas.uses_foundation_snapshot,
+		"foundation_snapshot": canvas.foundation_snapshot.duplicate(true),
+		"foundation_scene_objects": canvas.foundation_scene_objects.duplicate(true),
+		"scene_objects": canvas.scene_objects.duplicate(true), "environment_id": canvas.environment_id,
+		"environment_name": canvas.environment_name,
+		"scenario_presentation": canvas.scenario_presentation.duplicate(true),
+		"scenario_palette_overlay": canvas.scenario_palette_overlay,
+		"scenario_crowd_count": canvas.scenario_crowd_count, "scenario_signage": canvas.scenario_signage,
+		"suspicion_level": canvas.suspicion_level, "drunk_level": canvas.drunk_level,
+		"drunk_time_scale": canvas.drunk_time_scale, "drunk_effect_mode": canvas.drunk_effect_mode,
+		"reduce_motion": canvas.reduce_motion, "small_screen_mode": canvas.small_screen_mode,
+		"object_labels_and_borders_enabled": canvas.object_labels_and_borders_enabled,
+		"overlay_repositioned_object_ids": canvas.overlay_repositioned_object_ids.duplicate(),
+		"selected_object_id": canvas.selected_object_id, "hovered_object_id": canvas.hovered_object_id,
+		"mouse_default_cursor_shape": canvas.mouse_default_cursor_shape,
+		"environment_activity_paused": canvas.environment_activity_paused,
+		"scene_idle_animation_redraw_accumulator": canvas.scene_idle_animation_redraw_accumulator,
+		"scene_idle_animation_redraw_count": canvas.scene_idle_animation_redraw_count,
+		"flicker": canvas.flicker, "reserved_overlay_global_rect": canvas.reserved_overlay_global_rect,
+		"camera_zoom": canvas.camera_zoom, "camera_offset": canvas.camera_offset,
+		"target_camera_zoom": canvas.target_camera_zoom,
+		"target_camera_offset": canvas.target_camera_offset,
+		"camera_focus_point": canvas.camera_focus_point, "camera_focus_active": canvas.camera_focus_active,
+		"camera_target_dirty": canvas.camera_target_dirty,
+		"camera_target_refresh_count": canvas.camera_target_refresh_count,
+		"info_card_visual_rect": canvas.info_card_visual_rect,
+		"info_card_visual_object_id": canvas.info_card_visual_object_id,
+		"info_card_animating": canvas.info_card_animating,
 	}
 
 
-func _restore_talk_dock_canvas_lifecycle_snapshot(snapshot: Dictionary) -> void:
-	var restored_environment_canvas: Variant = snapshot.get("environment_ref", null)
-	if restored_environment_canvas != null and app.environment_canvas == restored_environment_canvas:
-		app.environment_canvas.uses_foundation_snapshot = bool(snapshot.get("environment_uses_foundation_snapshot", false))
-		app.environment_canvas.foundation_snapshot = FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("environment_foundation_snapshot", {}))
-		app.environment_canvas.foundation_scene_objects = FoundationMain.JsonCoerceScript._copy_array(snapshot.get("environment_foundation_scene_objects", []))
-		app.environment_canvas.scene_objects = FoundationMain.JsonCoerceScript._copy_array(snapshot.get("environment_scene_objects", []))
-		app.environment_canvas.environment_id = str(snapshot.get("environment_id", app.environment_canvas.environment_id))
-		app.environment_canvas.environment_name = str(snapshot.get("environment_name", app.environment_canvas.environment_name))
-		app.environment_canvas.scenario_presentation = FoundationMain.JsonCoerceScript._copy_dict(snapshot.get("environment_scenario_presentation", {}))
-		app.environment_canvas.scenario_palette_overlay = snapshot.get("environment_scenario_palette_overlay", Color.TRANSPARENT) as Color
-		app.environment_canvas.scenario_crowd_count = int(snapshot.get("environment_scenario_crowd_count", 0))
-		app.environment_canvas.scenario_signage = str(snapshot.get("environment_scenario_signage", ""))
-		app.environment_canvas.suspicion_level = int(snapshot.get("environment_suspicion_level", 0))
-		app.environment_canvas.drunk_level = int(snapshot.get("environment_drunk_level", 0))
-		app.environment_canvas.drunk_time_scale = float(snapshot.get("environment_drunk_time_scale", 1.0))
-		app.environment_canvas.drunk_effect_mode = str(snapshot.get("environment_drunk_effect_mode", "distortion"))
-		app.environment_canvas.reduce_motion = bool(snapshot.get("environment_reduce_motion", false))
-		app.environment_canvas.small_screen_mode = bool(snapshot.get("environment_small_screen_mode", false))
-		app.environment_canvas.object_labels_and_borders_enabled = bool(snapshot.get("environment_object_labels_and_borders_enabled", true))
-		app.environment_canvas.overlay_repositioned_object_ids.assign(FoundationMain.JsonCoerceScript._copy_array(snapshot.get("environment_overlay_repositioned_object_ids", [])))
-		app.environment_canvas.call("_cache_scenario_presentation")
-		app.environment_canvas.call("_rebuild_scene_object_cache")
-		app.environment_canvas.selected_object_id = str(snapshot.get("environment_selected_object_id", ""))
-		app.environment_canvas.hovered_object_id = str(snapshot.get("environment_hovered_object_id", ""))
-		app.environment_canvas.mouse_default_cursor_shape = int(snapshot.get("environment_cursor_shape", Control.CURSOR_ARROW))
-		app.environment_canvas.environment_activity_paused = bool(snapshot.get("environment_activity_paused", false))
-		app.environment_canvas.scene_idle_animation_redraw_accumulator = float(snapshot.get("environment_redraw_accumulator", 0.0))
-		app.environment_canvas.scene_idle_animation_redraw_count = int(snapshot.get("environment_redraw_count", 0))
-		app.environment_canvas.flicker = float(snapshot.get("environment_flicker", 0.0))
-		app.environment_canvas.reserved_overlay_global_rect = snapshot.get("environment_reserved_rect", Rect2()) as Rect2
-		app.environment_canvas.camera_zoom = float(snapshot.get("environment_camera_zoom", 1.0))
-		app.environment_canvas.camera_offset = snapshot.get("environment_camera_offset", Vector2.ZERO) as Vector2
-		app.environment_canvas.target_camera_zoom = float(snapshot.get("environment_target_camera_zoom", 1.0))
-		app.environment_canvas.target_camera_offset = snapshot.get("environment_target_camera_offset", Vector2.ZERO) as Vector2
-		app.environment_canvas.camera_focus_point = snapshot.get("environment_camera_focus_point", Vector2(0.5, 0.5)) as Vector2
-		app.environment_canvas.camera_focus_active = bool(snapshot.get("environment_camera_focus_active", false))
-		app.environment_canvas.camera_target_dirty = bool(snapshot.get("environment_camera_target_dirty", false))
-		app.environment_canvas.camera_target_refresh_count = int(snapshot.get("environment_camera_target_refresh_count", 0))
-		app.environment_canvas.info_card_visual_rect = snapshot.get("environment_info_card_rect", Rect2()) as Rect2
-		app.environment_canvas.info_card_visual_object_id = str(snapshot.get("environment_info_card_object_id", ""))
-		app.environment_canvas.info_card_animating = bool(snapshot.get("environment_info_card_animating", false))
-	var restored_game_surface_canvas: Variant = snapshot.get("game_surface_ref", null)
-	if restored_game_surface_canvas != null and app.game_surface_canvas == restored_game_surface_canvas:
-		app.game_surface_canvas.environment_activity_paused = bool(snapshot.get("game_surface_activity_paused", false))
-		app.game_surface_canvas.captured_pointer_move_pending = bool(snapshot.get("game_surface_pointer_pending", false))
-		app.game_surface_canvas.captured_pointer_move_position = snapshot.get("game_surface_pointer_position", Vector2.ZERO) as Vector2
-		app.game_surface_canvas.surface_animation_redraw_accumulator = float(snapshot.get("game_surface_redraw_accumulator", 0.0))
-		app.game_surface_canvas.surface_animation_redraw_count = int(snapshot.get("game_surface_redraw_count", 0))
-		app.game_surface_canvas.continuous_redraw_was_active = bool(snapshot.get("game_surface_continuous_redraw_active", false))
-		app.game_surface_canvas.flicker = float(snapshot.get("game_surface_flicker", 0.0))
-		app.game_surface_canvas.surface_render_elapsed_sec = float(snapshot.get("game_surface_render_elapsed_sec", 0.0))
-		app.game_surface_canvas.surface_simulation_clock_msec = float(snapshot.get("game_surface_simulation_clock_msec", 0.0))
-		app.game_surface_canvas.surface_presentation_clock_msec = float(snapshot.get("game_surface_presentation_clock_msec", 0.0))
+func _restore_room_canvas(state: Dictionary) -> void:
+	var canvas = app.environment_canvas
+	if canvas == null or canvas != state.get("ref"):
+		return
+	canvas.uses_foundation_snapshot = state["uses_foundation_snapshot"]
+	canvas.foundation_snapshot = state["foundation_snapshot"].duplicate(true)
+	canvas.foundation_scene_objects = state["foundation_scene_objects"].duplicate(true)
+	canvas.scene_objects = state["scene_objects"].duplicate(true)
+	canvas.environment_id = state["environment_id"]
+	canvas.environment_name = state["environment_name"]
+	canvas.scenario_presentation = state["scenario_presentation"].duplicate(true)
+	canvas.scenario_palette_overlay = state["scenario_palette_overlay"]
+	canvas.scenario_crowd_count = state["scenario_crowd_count"]
+	canvas.scenario_signage = state["scenario_signage"]
+	canvas.suspicion_level = state["suspicion_level"]
+	canvas.drunk_level = state["drunk_level"]
+	canvas.drunk_time_scale = state["drunk_time_scale"]
+	canvas.drunk_effect_mode = state["drunk_effect_mode"]
+	canvas.reduce_motion = state["reduce_motion"]
+	canvas.small_screen_mode = state["small_screen_mode"]
+	canvas.object_labels_and_borders_enabled = state["object_labels_and_borders_enabled"]
+	canvas.overlay_repositioned_object_ids.assign(state["overlay_repositioned_object_ids"])
+	canvas._cache_scenario_presentation()
+	canvas._rebuild_scene_object_cache()
+	canvas.selected_object_id = state["selected_object_id"]
+	canvas.hovered_object_id = state["hovered_object_id"]
+	canvas.mouse_default_cursor_shape = state["mouse_default_cursor_shape"]
+	canvas.environment_activity_paused = state["environment_activity_paused"]
+	canvas.scene_idle_animation_redraw_accumulator = state["scene_idle_animation_redraw_accumulator"]
+	canvas.scene_idle_animation_redraw_count = state["scene_idle_animation_redraw_count"]
+	canvas.flicker = state["flicker"]
+	canvas.reserved_overlay_global_rect = state["reserved_overlay_global_rect"]
+	canvas.camera_zoom = state["camera_zoom"]
+	canvas.camera_offset = state["camera_offset"]
+	canvas.target_camera_zoom = state["target_camera_zoom"]
+	canvas.target_camera_offset = state["target_camera_offset"]
+	canvas.camera_focus_point = state["camera_focus_point"]
+	canvas.camera_focus_active = state["camera_focus_active"]
+	canvas.camera_target_dirty = state["camera_target_dirty"]
+	canvas.camera_target_refresh_count = state["camera_target_refresh_count"]
+	canvas.info_card_visual_rect = state["info_card_visual_rect"]
+	canvas.info_card_visual_object_id = state["info_card_visual_object_id"]
+	canvas.info_card_animating = state["info_card_animating"]
+
+
+func _capture_table_canvas() -> Dictionary:
+	var canvas = app.game_surface_canvas
+	if canvas == null:
+		return {}
+	return {
+		"ref": canvas,
+		"environment_activity_paused": canvas.environment_activity_paused,
+		"captured_pointer_move_pending": canvas.captured_pointer_move_pending,
+		"captured_pointer_move_position": canvas.captured_pointer_move_position,
+		"surface_animation_redraw_accumulator": canvas.surface_animation_redraw_accumulator,
+		"surface_animation_redraw_count": canvas.surface_animation_redraw_count,
+		"continuous_redraw_was_active": canvas.continuous_redraw_was_active, "flicker": canvas.flicker,
+		"surface_render_elapsed_sec": canvas.surface_render_elapsed_sec,
+		"surface_simulation_clock_msec": canvas.surface_simulation_clock_msec,
+		"surface_presentation_clock_msec": canvas.surface_presentation_clock_msec,
+	}
+
+
+func _restore_table_canvas(state: Dictionary) -> void:
+	var canvas = app.game_surface_canvas
+	if canvas == null or canvas != state.get("ref"):
+		return
+	canvas.environment_activity_paused = state["environment_activity_paused"]
+	canvas.captured_pointer_move_pending = state["captured_pointer_move_pending"]
+	canvas.captured_pointer_move_position = state["captured_pointer_move_position"]
+	canvas.surface_animation_redraw_accumulator = state["surface_animation_redraw_accumulator"]
+	canvas.surface_animation_redraw_count = state["surface_animation_redraw_count"]
+	canvas.continuous_redraw_was_active = state["continuous_redraw_was_active"]
+	canvas.flicker = state["flicker"]
+	canvas.surface_render_elapsed_sec = state["surface_render_elapsed_sec"]
+	canvas.surface_simulation_clock_msec = state["surface_simulation_clock_msec"]
+	canvas.surface_presentation_clock_msec = state["surface_presentation_clock_msec"]
 
 
 func install_lifecycle_environment(environment: Dictionary) -> Dictionary:

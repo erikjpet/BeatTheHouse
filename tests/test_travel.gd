@@ -264,6 +264,12 @@ func _play_and_save(app) -> String:
 	app.back_to_environment()
 	if app.current_game != null:
 		return "The settled Slot round did not return to the venue floor."
+	var settled := _resume_state(run, machine_key).duplicate(true)
+	var settled_minute := run.game_clock_minutes
+	var rejected: Dictionary = app._travel_to("back_alley", "Home", {"enabled": false}, true)
+	if rejected.get("ok", false) or app.run_state != run or app.current_game != null \
+			or run.game_clock_minutes != settled_minute or _resume_state(run, machine_key) != settled:
+		return "A closed return route changed the venue, wallet, time or settled Slot round."
 	var generation: int = app.autosave_completed_generation
 	app.open_run_menu()
 	app.save_run_from_menu()
@@ -1167,10 +1173,10 @@ func _check_rafi_ride(app: FoundationMain) -> String:
 	var cash := run.bankroll
 	var rng := run.rng_state
 	# An earlier confirmation must not choose the response to a new offer.
-	app.pending_event_choice_popup_focus_choice_id = "decline"
+	app.popup_choices.focus_choice_id = "decline"
 	if not app._review_character_offer(OFFER_ID):
 		return "The offered ride did not quote a reachable destination."
-	if not app.pending_event_choice_popup_focus_choice_id.is_empty():
+	if not app.popup_choices.focus_choice_id.is_empty():
 		return "The ride offer inherited a choice from the previous prompt."
 	var popup: Dictionary = app.pending_event_choice_popup_snapshot
 	var preview: Dictionary = popup.get("route_preview", {})
