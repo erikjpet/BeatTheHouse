@@ -170,7 +170,7 @@ func _build() -> void:
 	_note(box, UserSettingsScript.HAPTICS_CUT_REASON)
 
 	_section(box, "Support")
-	_note(box, "Build and save status for support.")
+	_note(box, "Version %s" % BuildIdentity.display_version())
 	copy_diagnostics = _button("Copy diagnostics")
 	copy_diagnostics.pressed.connect(copy_diagnostics_requested.emit)
 	box.add_child(copy_diagnostics)

@@ -49,7 +49,8 @@ Include the in-game steps and what the player sees.
 
 - Shorten the Web pause after Skip Tutorial while a new Apartment run loads.
 - Clear the browser console error when the Crystal Ball changes its tip and plays the chirp.
-- Make the travel and Continue test exit reliably so it can catch save and arrival regressions.
+- After the playtest, review the 16 UI controller pairs that call each other so changes to one screen
+  are less likely to affect another.
 - Bring Windows return-trip spikes below about 50 ms and check Compatibility
   startup on lower-end GPUs.
 - Reduce first city draw and travel spikes in the pinned single-thread Web export.

@@ -508,12 +508,12 @@ func _run_data_from_payload(payload: Dictionary, validation_proof: Dictionary, f
 		if typeof(run_data) != TYPE_DICTIONARY:
 			return {}
 		var unpacked_run_data := await RunSaveCodecScript.unpack_from_storage_in_steps(run_data as Dictionary, frame_boundary)
-		if unpacked_run_data.is_empty():
+		# Check the saved fields before decoding can supply defaults.
+		if not RunSaveCodecScript.storage_contents_valid(unpacked_run_data):
 			return {}
 		if not frame_boundary.is_null():
 			await frame_boundary
-		# Normalized RunState defaults must never mint a durable-generation proof.
-		validation_proof["loadable"] = unpacked_run_data.has("seed_text") and unpacked_run_data.has("rng_state") and unpacked_run_data.has("current_environment")
+		validation_proof["loadable"] = true
 		var copied_run_data: Dictionary
 		if frame_boundary.is_null():
 			copied_run_data = RunSaveCodecScript.decode(unpacked_run_data)

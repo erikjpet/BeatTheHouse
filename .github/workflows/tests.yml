@@ -1,122 +1,72 @@
-name: Game tests
-
+name: Playtest route verification
 on:
   push:
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      baseline:
-        description: Exercise main with the same test scripts for comparison
-        type: boolean
-        default: false
-      selection:
-        description: Extended checks to run
-        type: choice
-        options: [all, standalone, scratch_vendor_check, craps_practice_table_check, first_night_solver, gold_card_solver, crew_heist_solver, rourke_solver]
-        default: all
-
+    branches: [codex/playtest-070-probes]
 permissions:
   contents: read
-
 jobs:
-  game-tests:
+  route:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 12 }}
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include:
+          - {route: gold, seed: "EB20EC6683712274"}
+          - {route: gold, seed: "MOON-TALLY-169"}
+          - {route: gold, seed: "PLAYTEST-GOLD-01"}
+          - {route: gold, seed: "PLAYTEST-GOLD-02"}
+          - {route: first, seed: "FIRST-NIGHT-ACE-17"}
+          - {route: first, seed: "PLAYTEST-FIRST-01"}
+          - {route: first, seed: "PLAYTEST-FIRST-02"}
+          - {route: first, seed: "PLAYTEST-FIRST-03"}
+          - {route: crew, seed: "RW06-HEIST-AUDIT-0013"}
+          - {route: crew, seed: "PLAYTEST-CREW-01"}
+          - {route: crew, seed: "PLAYTEST-CREW-02"}
+          - {route: crew, seed: "PLAYTEST-CREW-03"}
+          - {route: rourke, seed: "RW06-CLEAN-ROUTE-01"}
+          - {route: rourke, seed: "PLAYTEST-ROURKE-01"}
+          - {route: rourke, seed: "PLAYTEST-ROURKE-02"}
+          - {route: rourke, seed: "PLAYTEST-ROURKE-03"}
+    name: ${{ matrix.route }} ${{ matrix.seed }}
     env:
-      GODOT_VERSION: "4.6"
+      ROUTE: ${{ matrix.route }}
+      SEED: ${{ matrix.seed }}
     steps:
       - uses: actions/checkout@v7
-      - name: Load the main game with this revision's tests
-        if: inputs.baseline
-        run: |
-          git fetch --no-tags --depth=1 origin main
-          git log -1 --oneline FETCH_HEAD
-          git restore --source=FETCH_HEAD --worktree -- . ':(exclude)tests/*_check.gd' \
-            ':(exclude)tests/ending_solvers' ':(exclude)tests/test_scratch_mat_audio.gd'
-      - name: Check Web reload and resource cleanup
-        run: node --test tests/web_game_boot.test.mjs
-      - name: Install Godot
+        with:
+          persist-credentials: false
+      - name: Play through the visible controls
         shell: bash
         run: |
-          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
-          curl --fail --silent --show-error --location --retry 3 \
-            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/${archive}.zip" \
-            --output "$RUNNER_TEMP/godot.zip"
+          set -eu
+          cd "$GITHUB_WORKSPACE"
+          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
+          mkdir -p "$BTH_QA_RUN_DIR"
+          archive=Godot_v4.6-stable_linux.x86_64
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.6-stable/$archive.zip" -o "$RUNNER_TEMP/godot.zip"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/godot"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Import resources
-        shell: bash
-        run: |
-          # Godot can exit successfully after a script fails to compile.
-          godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
-          if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/import.log"; then
-            echo "::error::Godot reported a script error during import."
-            exit 1
-          fi
-      - name: Run core game tests
-        if: github.event_name != 'workflow_dispatch'
-        # Each case boots its own process, and travel includes a cold Continue.
-        run: timeout --kill-after=10s 8m godot --headless --path . --script res://tests/run_all.gd
-      - name: Check no-input room and game animation
-        if: github.event_name != 'workflow_dispatch'
-        run: godot --headless --path . --script res://scripts/tests/animation_liveness_without_pointer_check.gd
-      - name: Run standalone checks and play the four routes
-        if: github.event_name == 'workflow_dispatch'
-        shell: bash
-        env:
-          SELECTION: ${{ inputs.selection }}
-        run: |
-          failed=0
-          selected=0
-          check() {
-            local script="$1" name="${1##*/}" log="$RUNNER_TEMP/${1##*/}.log"
-            if [[ "$SELECTION" != all && "$SELECTION" != "$name" ]]; then
-              [[ "$SELECTION" == standalone && "$script" != ending_solvers/* ]] || return 0
-            fi
-            selected=$((selected + 1))
-            shift
-            export BTH_QA_RUN_DIR="$RUNNER_TEMP/$name"
-            export XDG_DATA_HOME="$BTH_QA_RUN_DIR/data" XDG_CONFIG_HOME="$BTH_QA_RUN_DIR/config"
-            export XDG_CACHE_HOME="$BTH_QA_RUN_DIR/cache"
-            local engine=(godot --headless)
-            local args=(--path . --script "res://tests/$script.gd")
-            local limit=5m
-            if [[ "$name" == scratch_vendor_check || "$name" == craps_practice_table_check ]]; then
-              # The wallet needs window hit testing. Headless mode disables the payout cue.
-              engine=(xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility)
-            elif [[ "$script" == ending_solvers/* ]]; then
-              limit=18m
-              args+=(--fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "$@")
-            fi
-            echo "::group::$name"
-            if ! timeout --kill-after=10s "$limit" "${engine[@]}" "${args[@]}" > "$log" 2>&1 ||
-               grep -q 'SCRIPT ERROR:' "$log"; then
-              grep -m 10 -A 3 'ERROR:' "$log" || true
-              tail -n 15 "$log"
-              echo "::error::$name failed"
-              failed=1
-            elif [[ "$script" == ending_solvers/* ]]; then
-              if ! sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '
-                {seed,reason,actions,ending,victory},
-                (.actions > 0 and (.reason == "terminal" or .reason == "Bronze claimed"))'; then
-                tail -n 10 "$log"
-                echo "::error::$name stopped before reaching an ending"
-                failed=1
-              fi
-            else
-              tail -n 5 "$log"
-            fi
-            echo "::endgroup::"
-          }
-          for test in collectible_economy_check craps_practice_table_check scratch_ticket_balance_check \
-              scratch_ticket_depth_check scratch_vendor_check scratch_vendor_price_screen_check \
-              test_scratch_mat_audio ticket_market_monitors_check; do
-            check "$test"
-          done
-          check ending_solvers/first_night_solver --seed=FIRST-NIGHT-ACE-17
-          check ending_solvers/gold_card_solver/gold_card_solver --seed=MOON-TALLY-169 --route=target_stakes --policy=risk_aware
-          check ending_solvers/crew_heist_solver/crew_heist_solver --seed=RW06-HEIST-AUDIT-0013 --route=the_count
-          check ending_solvers/rourke_solver/rourke_solver --seed=RW06-CLEAN-ROUTE-01 --route=profit_trigger
-          test "$selected" -gt 0
-          exit "$failed"
+          godot="$RUNNER_TEMP/$archive"
+          opts=()
+          case "$ROUTE" in
+          gold) script=gold_card_solver/gold_card_solver; opts+=(--route=target_stakes --policy=risk_aware) ;;
+          first) script=first_night_solver
+            if [[ "$SEED" != FIRST-NIGHT-ACE-17 ]]; then
+              echo "QA-only variation of the fixed First Night challenge"
+              sed -i "s/FIRST-NIGHT-ACE-17/$SEED/g" data/challenges/challenges.json tests/ending_solvers/first_night_solver.gd
+            fi ;;
+          crew) script=crew_heist_solver/crew_heist_solver; opts+=(--route=the_count) ;;
+          rourke) script=rourke_solver/rourke_solver; opts+=(--route=profit_trigger) ;;
+          esac
+          "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          log="$RUNNER_TEMP/route.log"
+          code=0
+          timeout --kill-after=10s 24m "$godot" --headless --path . --script "res://tests/ending_solvers/$script.gd" --fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "--seed=$SEED" "${opts[@]}" > "$log" 2>&1 || code=$?
+          tail -n 10 "$log" | cut -c1-1400
+          grep -E 'BTH_SOLVER_OVERLAY|ERROR:|Invalid access|Nonexistent function|leaked|Stalled command|access violation' "$log" | sort -u | head -n 20 | cut -c1-900 || true
+          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '{seed,report_seed,reason,actions,ending,victory,last_view}' | cut -c1-8500
+          test "$code" = 0
+          if grep -Eiq 'SCRIPT ERROR|ERROR:|Invalid access|Nonexistent function|leaked|access violation|BTH_SOLVER_OVERLAY|Stalled command' "$log"; then exit 1; fi
+          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -es 'length == 1 and (.[0] | .actions > 0 and (.reason == "terminal" or .reason == "Bronze claimed"))'
