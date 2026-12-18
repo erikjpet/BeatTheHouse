@@ -300,7 +300,14 @@ func _check_music_send_routing(failures: Array[String]) -> void:
 	player._layer_state = "showdown"
 	player._blend_state_arrangement()
 	volumes = player._music_role_volume_db_map(player._music_mix_vector_from_input({"showdown": true}))
-	var room := player._showdown_room_send(volumes)
+	matrix = player._music_send_matrix_from_vector({"heat": 60, "compressor_pump": 0.82, "distortion_drive": 0.42})
+	player._balance_state_sends(matrix, player._state_effects(), volumes)
+	var room: Dictionary = matrix.room_drive
+	if not order.has("showdown_drive") or not matrix.compressor.is_empty() or not matrix.distortion.is_empty():
+		failures.append("Showdown must drive the mix without parallel copies of its bass.")
+	for sends in matrix.values():
+		if sends.has("state_showdown"):
+			failures.append("An extra player duplicated the showdown riff.")
 	if not room.has_all(["pad", "lead", "drums_low"]) or room.has("drums_high") or room.has("state_showdown"):
 		failures.append("Showdown must color the original band without doubling the riff or returning muted hats.")
 	player.free()
