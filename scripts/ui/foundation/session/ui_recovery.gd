@@ -155,6 +155,7 @@ func _restore_session(state: Dictionary) -> void:
 func _capture_table() -> Dictionary:
 	return {
 		"game": app.current_game, "game_key": app.current_game_state_key,
+		"module_context": app.current_game.transient_state_key_context() if app.current_game != null else "",
 		"projection_rendered": app.last_game_exit_final_projection_rendered,
 		"result": app.last_game_result.duplicate(true),
 		"room_result": app.last_environment_runtime_result.duplicate(true),
@@ -170,6 +171,8 @@ func _capture_table() -> Dictionary:
 func _restore_table(state: Dictionary) -> void:
 	app.current_game = state["game"]
 	app.current_game_state_key = state["game_key"]
+	if app.current_game != null:
+		app.current_game.set_transient_state_key_context(state["module_context"])
 	app.last_game_exit_final_projection_rendered = state["projection_rendered"]
 	app.last_game_result = state["result"].duplicate(true)
 	app.last_environment_runtime_result = state["room_result"].duplicate(true)
