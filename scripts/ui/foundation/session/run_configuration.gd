@@ -1,5 +1,7 @@
 extends RefCounted
 
+signal panels_built
+
 var app: FoundationMain
 var home_type_option: OptionButton
 var content_group_list: GridContainer
@@ -20,7 +22,6 @@ func _ensure_start_menu_config_panels_built() -> void:
 		_build_content_group_controls(app.run_config_content_stack)
 	if app.challenge_panel == null:
 		_build_challenge_controls(app.run_config_content_stack)
-	app.scene_overlays.apply_accessibility()
 
 
 func _run_config_stack(parent: VBoxContainer, panel: PanelContainer, title: String, status: Label, on_done: Callable) -> VBoxContainer:
@@ -127,10 +128,7 @@ func _build_challenge_controls(parent: VBoxContainer) -> void:
 
 
 func toggle_content_group_config() -> void:
-	_ensure_start_menu_config_panels_built()
-	if app.content_group_panel == null:
-		return
-	if app.content_group_panel.visible:
+	if app.content_group_panel != null and app.content_group_panel.visible:
 		app.close_content_group_config()
 	else:
 		open_content_group_config()
@@ -140,46 +138,44 @@ func open_content_group_config() -> void:
 	_ensure_start_menu_config_panels_built()
 	if app.content_group_panel == null:
 		return
-	if app.challenge_panel != null:
-		app.challenge_panel.visible = false
-	if app.career_stats_screen != null:
-		app.career_stats_screen.visible = false
 	_ensure_menu_content_groups_initialized()
 	refresh_content_group_controls()
-	open_run_configuration()
-	set_run_config_base_controls_visible(false)
-	app.content_group_panel.visible = true
+	_show_run_configuration(app.content_group_panel)
 
 
 func toggle_challenge_selection() -> void:
-	_ensure_start_menu_config_panels_built()
-	if app.challenge_panel == null or not _challenge_pack_loaded():
+	if not _challenge_pack_loaded():
 		return
-	if app.challenge_panel.visible:
+	if app.challenge_panel != null and app.challenge_panel.visible:
 		app.close_challenge_selection()
 	else:
 		open_challenge_selection()
 
 
 func open_challenge_selection() -> void:
+	var rebuild := app.challenge_panel != null
 	_ensure_start_menu_config_panels_built()
 	if app.challenge_panel == null or not _challenge_pack_loaded():
 		return
-	if app.content_group_panel != null:
-		app.content_group_panel.visible = false
-	if app.career_stats_screen != null:
-		app.career_stats_screen.visible = false
-	_rebuild_challenge_options()
-	refresh_challenge_controls()
-	open_run_configuration()
-	set_run_config_base_controls_visible(false)
-	app.challenge_panel.visible = true
+	if rebuild:
+		_rebuild_challenge_options()
+		refresh_challenge_controls()
+	_show_run_configuration(app.challenge_panel)
 
 
 func open_run_configuration() -> void:
 	_ensure_start_menu_config_panels_built()
+	_show_run_configuration()
+
+
+func _show_run_configuration(section: PanelContainer = null) -> void:
 	if app.run_config_panel == null:
 		return
+	if section != null:
+		for other in [app.challenge_panel, app.content_group_panel, app.career_stats_screen]:
+			if other != null and other != section:
+				other.visible = false
+	panels_built.emit()
 	if app.start_menu_intro != null:
 		app.start_menu_intro.visible = false
 	app.run_config_panel.visible = true
@@ -188,6 +184,9 @@ func open_run_configuration() -> void:
 		app.seed_input.grab_focus()
 	else:
 		app.content_group_config_button.grab_focus()
+	if section != null:
+		set_run_config_base_controls_visible(false)
+		section.visible = true
 
 
 func close_run_configuration() -> void:
@@ -388,7 +387,6 @@ func _rebuild_challenge_options() -> void:
 		var button := _challenge_option_button(button_title, description, challenge_id)
 		challenge_list.add_child(button)
 		challenge_buttons[challenge_id] = button
-	refresh_challenge_controls()
 
 
 func _challenge_option_button(title: String, description: String, challenge_id: String) -> Button:
@@ -481,7 +479,6 @@ func _content_group_challenge_for_seed(seed_text: String) -> Dictionary:
 
 
 func new_run_challenge_for_seed(seed_text: String) -> Dictionary:
-	app.run_start.ensure_full_content_library_loaded()
 	_ensure_menu_content_groups_initialized()
 	var config: Dictionary
 	if _challenge_pack_loaded() and not app.selected_challenge_id.is_empty():

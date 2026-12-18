@@ -49,6 +49,7 @@ func on_start_pressed(player_request: bool = false) -> bool:
 		return request_new_run_start(open_first_lesson_choice)
 	if seed_text.is_empty() or seed_text == generated_menu_seed_text:
 		return app.start_generated_foundation_run(player_request)
+	app.run_start.ensure_full_content_library_loaded()
 	var config := app.run_configuration.new_run_challenge_for_seed(seed_text)
 	return request_new_run_start(app.run_start.begin_foundation_run.bind(seed_text, config, true, player_request))
 
@@ -130,7 +131,7 @@ func confirm_first_lesson_skip() -> void:
 	if app.first_lesson_choice == null or not app.first_lesson_choice.visible:
 		return
 	close_first_lesson_choice()
-	if not complete_tutorial_profile("Could not save the tutorial choice."):
+	if not app.run_ending.complete_tutorial_profile("Could not save the tutorial choice."):
 		return
 	start_generated_foundation_run_confirmed(true)
 
@@ -179,12 +180,8 @@ func confirm_delete_saved_run() -> void:
 		return
 	if not app.run_ending.settle_terminal_meta_before_replacement():
 		return
-	var error := app.save_service.clear_run(app.autosave_slot_id)
-	if error != OK:
-		app._show_message("Could not delete the saved run.")
+	if not app.autosaves.clear_resume_slot("Could not delete the saved run."):
 		return
-	app.autosave_loadable_available = false
-	app.pending_autosave = false
 	app.save_status_message = "Saved run deleted."
 	refresh_start_screen()
 	app._show_message("Saved run deleted.")
@@ -205,7 +202,7 @@ func start_tutorial_run(player_request: bool = false) -> bool:
 func _complete_started_tutorial(accepted: bool) -> bool:
 	if not accepted:
 		return false
-	complete_tutorial_profile()
+	app.run_ending.complete_tutorial_profile()
 	return true
 
 
@@ -224,9 +221,9 @@ func confirm_skip_tutorial() -> void:
 		return
 	if not app.run_ending.settle_terminal_meta_before_replacement():
 		return
-	if not complete_tutorial_profile():
+	if not app.run_ending.complete_tutorial_profile():
 		return
-	if not clear_tutorial_resume_slot():
+	if not app.autosaves.clear_tutorial_resume_slot():
 		return
 	if app.coach_overlay != null:
 		app.coach_overlay.suspend()
@@ -238,7 +235,9 @@ func start_generated_foundation_run_confirmed(player_request: bool = false, atte
 	if attempt >= GENERATED_RUN_START_ATTEMPTS or not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
 		return false
 	var seed_text := _choose_menu_seed()
-	return app.run_start.begin_foundation_run(seed_text, app.run_configuration.new_run_challenge_for_seed(seed_text), true, player_request, _complete_generated_run_start.bind(player_request, attempt))
+	app.run_start.ensure_full_content_library_loaded()
+	var config := app.run_configuration.new_run_challenge_for_seed(seed_text)
+	return app.run_start.begin_foundation_run(seed_text, config, true, player_request, _complete_generated_run_start.bind(player_request, attempt))
 
 
 func _complete_generated_run_start(accepted: bool, player_request: bool, attempt: int) -> bool:
@@ -292,36 +291,6 @@ func on_run_report_main_menu_requested() -> void:
 	return_to_main_menu()
 
 
-func complete_tutorial_profile(error_message: String = "Could not save lesson completion.") -> bool:
-	if app._crt_practice_active():
-		return true
-	if app.profile_inventory == null:
-		app.meta_items.initialize_profile_inventory()
-	if app.profile_inventory.tutorial_completed:
-		return true
-	app.profile_inventory.tutorial_completed = true
-	var error := app.profile_inventory.save()
-	if error == OK:
-		return true
-	app.profile_inventory.tutorial_completed = false
-	app._show_message(error_message)
-	return false
-
-
-func clear_tutorial_resume_slot() -> bool:
-	if app._crt_practice_active():
-		return true
-	if app.save_service == null:
-		return true
-	var clear_error := app.save_service.clear_run(app.autosave_slot_id)
-	if clear_error != OK:
-		app._show_message("Could not clear the tutorial Resume Slot.")
-		return false
-	app.autosave_loadable_available = false
-	app.pending_autosave = false
-	return true
-
-
 func on_run_report_copy_seed_requested(seed: String) -> void:
 	if seed.strip_edges().is_empty() or seed == "Hidden daily challenge":
 		app._show_message("This run's seed is hidden.")
@@ -360,7 +329,7 @@ func _save_before_leaving(status_text: String) -> bool:
 		app.autosaves.pause_queued_save()
 		return true
 	if app.run_state.is_tutorial_run() and app.run_state.is_terminal():
-		return complete_tutorial_profile() and clear_tutorial_resume_slot()
+		return app.run_ending.complete_tutorial_profile() and app.autosaves.clear_tutorial_resume_slot()
 	app.surface_refresh.invalidate_deferred_embedded_action_refresh()
 	var settling_game := app.current_game
 	var was_settling := app.game_exit_settle_active
