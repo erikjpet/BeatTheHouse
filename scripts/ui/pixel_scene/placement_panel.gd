@@ -492,7 +492,7 @@ func refresh() -> void:
 	if layout_save_button != null:
 		layout_save_button.visible = canvas.developer_slot_placement_mode
 	if layout_save_next_button != null:
-		var progress := canvas._copy_dictionary(canvas.foundation_snapshot.get("developer_placement_progress", {}))
+		var progress := JsonCoerce._copy_dict(canvas.foundation_snapshot.get("developer_placement_progress", {}))
 		layout_save_next_button.visible = canvas.developer_slot_placement_mode and bool(progress.get("practice_session", false))
 	if promote_button != null:
 		promote_button.visible = not PersistencePathsScript.distribution_build()
@@ -545,7 +545,7 @@ func refresh() -> void:
 
 func _update_slot_panel() -> void:
 	var review_status := editor.slot_review_status()
-	var progress := canvas._copy_dictionary(canvas.foundation_snapshot.get("developer_placement_progress", {}))
+	var progress := JsonCoerce._copy_dict(canvas.foundation_snapshot.get("developer_placement_progress", {}))
 	_update_slot_filter_labels()
 	var review_ready := bool(review_status.get("ready", false))
 	if layout_save_button != null:

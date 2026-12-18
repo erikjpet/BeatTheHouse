@@ -1,6 +1,7 @@
 extends RefCounted
 ## Authored placement slots, occupancy, visibility and overlaps.
 
+const RoomObjects := preload("res://scripts/ui/pixel_scene/room_objects.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
 const SLOT_COLLECTION_FIELDS := ["fixed_slots", "event_slots", "scenario_slots", "exit_slots"]
@@ -129,8 +130,8 @@ func slot_environment() -> Dictionary:
 		"archetype_id": str(canvas.foundation_snapshot.get("archetype_id", canvas.foundation_snapshot.get("id", canvas.environment_id))),
 		"current_layer_id": str(canvas.foundation_snapshot.get("current_layer_id", canvas.foundation_snapshot.get("layer_id", ""))),
 		"scenario_id": str(canvas.foundation_snapshot.get("scenario_id", "")),
-		"scenario_state": canvas._copy_dictionary(canvas.foundation_snapshot.get("scenario_state", {})),
-		"scenario_sequence_state": canvas._copy_dictionary(canvas.foundation_snapshot.get("scenario_sequence_state", {})),
+		"scenario_state": JsonCoerce._copy_dict(canvas.foundation_snapshot.get("scenario_state", {})),
+		"scenario_sequence_state": JsonCoerce._copy_dict(canvas.foundation_snapshot.get("scenario_sequence_state", {})),
 	}
 
 
@@ -181,7 +182,7 @@ func ensure_slot_cache() -> void:
 	var slot_rects_by_id: Dictionary = {}
 	var slot_positions_by_id: Dictionary = {}
 	for field in SLOT_COLLECTION_FIELDS:
-		for slot_value in canvas._array_view(surface_map.get(field, [])):
+		for slot_value in RoomObjects.array_view(surface_map.get(field, [])):
 			if typeof(slot_value) != TYPE_DICTIONARY:
 				continue
 			var slot := slot_value as Dictionary
@@ -191,7 +192,7 @@ func ensure_slot_cache() -> void:
 			slots.append(slot)
 			slots_by_id[slot_id] = slot
 			var position := slot_position(slot)
-			var rect_values := canvas._array_view(slot.get("hit_rect", []))
+			var rect_values := RoomObjects.array_view(slot.get("hit_rect", []))
 			var rect := Rect2(position - Vector2(22.0, 22.0), Vector2(44.0, 44.0))
 			if rect_values.size() >= 4:
 				rect = Rect2(float(rect_values[0]), float(rect_values[1]), float(rect_values[2]), float(rect_values[3]))
@@ -243,7 +244,7 @@ func slot_is_runtime_reserve(slot: Dictionary) -> bool:
 	var capacity_role := str(slot.get("capacity_role", "")).strip_edges().to_lower()
 	if capacity_role == "runtime_reserve":
 		return true
-	var metadata := canvas._copy_dictionary(slot.get("metadata", {}))
+	var metadata := JsonCoerce._copy_dict(slot.get("metadata", {}))
 	return bool(metadata.get("runtime_reserve", false)) \
 			or str(metadata.get("capacity_role", "")).strip_edges().to_lower() == "runtime_reserve"
 
@@ -251,7 +252,7 @@ func slot_is_runtime_reserve(slot: Dictionary) -> bool:
 func slot_reserve_reason(slot: Dictionary) -> String:
 	var reason := str(slot.get("reserve_reason", "")).strip_edges()
 	if reason.is_empty():
-		reason = str(canvas._copy_dictionary(slot.get("metadata", {})).get("reserve_reason", "")).strip_edges()
+		reason = str(JsonCoerce._copy_dict(slot.get("metadata", {})).get("reserve_reason", "")).strip_edges()
 	return reason.replace("_", " ").capitalize()
 
 
@@ -290,16 +291,16 @@ func slot_family_counts(family: String) -> Dictionary:
 
 
 func slot_preview_context() -> Dictionary:
-	var sequence_state := canvas._copy_dictionary(canvas.foundation_snapshot.get("scenario_sequence_state", {}))
-	var scenario_state := canvas._copy_dictionary(canvas.foundation_snapshot.get("scenario_state", {}))
-	var projection := canvas._copy_dictionary(canvas.foundation_snapshot.get("scenario_sequence_projection", {}))
+	var sequence_state := JsonCoerce._copy_dict(canvas.foundation_snapshot.get("scenario_sequence_state", {}))
+	var scenario_state := JsonCoerce._copy_dict(canvas.foundation_snapshot.get("scenario_state", {}))
+	var projection := JsonCoerce._copy_dict(canvas.foundation_snapshot.get("scenario_sequence_projection", {}))
 	var scenario_id := EnvironmentPlacementScript.active_scenario_id(canvas.foundation_snapshot)
 	var scenario_name := str(canvas.foundation_snapshot.get("scenario_display_name", scenario_state.get("display_name", ""))).strip_edges()
 	if scenario_name.is_empty():
 		scenario_name = _friendly_identifier(scenario_id)
 	var phase_id := str(projection.get("phase_id", sequence_state.get("phase_id", ""))).strip_edges()
 	var status := str(projection.get("status", sequence_state.get("status", ""))).strip_edges()
-	var resolved_outcomes := canvas._array_view(projection.get("resolved_outcomes", sequence_state.get("resolved_outcomes", [])))
+	var resolved_outcomes := RoomObjects.array_view(projection.get("resolved_outcomes", sequence_state.get("resolved_outcomes", [])))
 	var outcome_id := str(resolved_outcomes.back()).strip_edges() if not resolved_outcomes.is_empty() else ""
 	var label := "Active preview: no scenario"
 	if not scenario_id.is_empty():
@@ -339,7 +340,7 @@ func rect_for_slot(slot: Dictionary) -> Rect2:
 	var cached_value: Variant = slot_rects_by_id_cache.get(slot_id)
 	if typeof(cached_value) == TYPE_RECT2:
 		return cached_value
-	var values := canvas._array_view(slot.get("hit_rect", []))
+	var values := RoomObjects.array_view(slot.get("hit_rect", []))
 	if values.size() >= 4:
 		return Rect2(float(values[0]), float(values[1]), float(values[2]), float(values[3]))
 	var position := slot_position(slot)
@@ -367,7 +368,7 @@ func slot_position(slot: Dictionary) -> Vector2:
 	var cached_value: Variant = slot_positions_by_id_cache.get(slot_id)
 	if typeof(cached_value) == TYPE_VECTOR2:
 		return cached_value
-	var values := canvas._array_view(slot.get("pos", []))
+	var values := RoomObjects.array_view(slot.get("pos", []))
 	if values.size() < 2:
 		return Vector2.ZERO
 	return Vector2(float(values[0]), float(values[1]))
@@ -472,7 +473,7 @@ func _slot_label_and_zone_repeat(label: String, qualifier: String, slot: Diction
 
 
 func _slot_zone_label(slot: Dictionary) -> String:
-	var zone_ids := canvas._array_view(slot.get("scenario_zone_ids", []))
+	var zone_ids := RoomObjects.array_view(slot.get("scenario_zone_ids", []))
 	var zone_id := str(zone_ids[0]).strip_edges() if not zone_ids.is_empty() else ""
 	if zone_id.is_empty():
 		zone_id = str(slot.get("zone_id", "")).strip_edges()
@@ -500,7 +501,7 @@ func _slot_capacity_label(slot: Dictionary) -> String:
 
 func _slot_known_claimants(slot: Dictionary) -> Array[String]:
 	var claimants: Array[String] = []
-	for claimant_value in canvas._array_view(slot.get("occupant_ids", [])):
+	for claimant_value in RoomObjects.array_view(slot.get("occupant_ids", [])):
 		var claimant := str(claimant_value).strip_edges()
 		if not claimant.is_empty() and not claimants.has(claimant):
 			claimants.append(claimant)
@@ -512,7 +513,7 @@ func slot_claimant_labels(slot: Dictionary) -> Array[String]:
 	if not bool(slot.get("scenario_instance", false)):
 		return []
 	var candidates: Array[Dictionary] = []
-	var authored_labels := canvas._array_view(slot.get("scenario_occupant_labels", []))
+	var authored_labels := RoomObjects.array_view(slot.get("scenario_occupant_labels", []))
 	for label_value in authored_labels:
 		var authored_label := str(label_value).strip_edges()
 		if authored_label.is_empty():
@@ -620,7 +621,7 @@ func manifest_rows() -> Array:
 	var manifest_value: Variant = canvas.foundation_snapshot.get("object_manifest", {})
 	if typeof(manifest_value) != TYPE_DICTIONARY:
 		return []
-	return canvas._array_view((manifest_value as Dictionary).get("rows", []))
+	return RoomObjects.array_view((manifest_value as Dictionary).get("rows", []))
 
 
 func slot_state(slot: Dictionary, comparison_slots: Array = []) -> Dictionary:
@@ -663,7 +664,7 @@ func slot_state(slot: Dictionary, comparison_slots: Array = []) -> Dictionary:
 		var occupant_class := str(occupant.get("placement_class", "")).strip_edges()
 		if not placement_class.is_empty() and not occupant_class.is_empty() and occupant_class != placement_class:
 			warnings.append("class mismatch: %s" % occupant_class)
-		var metadata := canvas._copy_dictionary(occupant.get("manifest_metadata", {}))
+		var metadata := JsonCoerce._copy_dict(occupant.get("manifest_metadata", {}))
 		var occupant_support := str(occupant.get("support_id", metadata.get("support_id", ""))).strip_edges()
 		if not support_id.is_empty() and not occupant_support.is_empty() and occupant_support != support_id:
 			warnings.append("support mismatch: %s" % occupant_support)
@@ -757,7 +758,7 @@ func slot_overlap_is_allowed(selected_slot: Dictionary, other_slot: Dictionary) 
 func slot_is_route_endpoint(slot_id: String) -> bool:
 	if slot_id.is_empty():
 		return false
-	for route_value in canvas._array_view(placement_surface_map().get("actor_routes", [])):
+	for route_value in RoomObjects.array_view(placement_surface_map().get("actor_routes", [])):
 		if typeof(route_value) != TYPE_DICTIONARY:
 			continue
 		var route := route_value as Dictionary

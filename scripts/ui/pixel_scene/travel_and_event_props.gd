@@ -99,91 +99,6 @@ func _draw_travel_arrow(rect: Rect2, accent: Color) -> void:
 	canvas.draw_line(base + Vector2(-26, 2), base + Vector2(20, -10), VisualStyle.CYAN, 3)
 
 
-func fallback_event_prop(visual_key: String, icon_key: String, public_state: String = "") -> String:
-	var explicit_icon := icon_key.strip_edges().to_lower()
-	if explicit_icon in [
-		"paper_note", "room_seating", "room_barrier", "room_signal", "room_refreshment",
-		"room_surface", "room_storage", "room_display", "room_vehicle", "room_hazard",
-		"payphone", "security_camera", "security_exit", "side_door", "room_route",
-		"trunk_offer", "jammed_machine", "clerk_counter", "clerk_talk", "patron_talk",
-		"room_trace", "room_fixture", "motel_door",
-	]:
-		return explicit_icon
-	if explicit_icon.begins_with("scenario_scene ") or explicit_icon.begins_with("scenario_actor "):
-		return _fallback_scenario_semantic_prop(explicit_icon)
-	var key := ("%s %s %s" % [visual_key, icon_key, public_state]).to_lower()
-	if key.find("manifest") != -1 or key.find("paper") != -1 or key.find("label") != -1 or key.find("evidence") != -1:
-		return "paper_note"
-	if key.find("ledger") != -1 or key.find("record") != -1 or key.find("ticket") != -1 or key.find("badge") != -1 or key.find("clipboard") != -1 or key.find("entry card") != -1:
-		return "paper_note"
-	if key.find("crate") != -1 or key.find("carton") != -1 or key.find("stock") != -1 or key.find("goods") != -1 or key.find("case") != -1 or key.find("luggage") != -1 or key.find("trunk") != -1:
-		return "trunk_offer"
-	if key.find("rope") != -1 or key.find("rail") != -1 or key.find("barrier") != -1 or key.find("barricade") != -1 or key.find("fence") != -1 or key.find("picket") != -1 or key.find("windbreak") != -1 or key.find("cage") != -1:
-		return "room_barrier"
-	if key.find("chair") != -1 or key.find("seat") != -1 or key.find("booth") != -1 or key.find("bench") != -1:
-		return "room_seating"
-	if key.find("light") != -1 or key.find("lamp") != -1 or key.find("sign") != -1 or key.find("signal") != -1 or key.find("beacon") != -1:
-		return "room_signal"
-	if key.find("bottle") != -1 or key.find("drink") != -1 or key.find("glass") != -1 or key.find("keg") != -1 or key.find("food") != -1:
-		return "room_refreshment"
-	if key.find("table") != -1 or key.find("counter") != -1 or key.find("desk") != -1 or key.find("stage") != -1 or key.find("platform") != -1 or key.find("surface") != -1 or key.find("stand") != -1 or key.find("stall") != -1:
-		return "room_surface"
-	if key.find("machine") != -1 or key.find("workstation") != -1 or key.find("terminal") != -1 or key.find("engine") != -1 or key.find("pump") != -1 or key.find("repair") != -1 or key.find("tool") != -1 or key.find("speaker") != -1 or key.find("equipment") != -1 or key.find("panel") != -1 or key.find("job") != -1:
-		return "jammed_machine"
-	if key.find("bed") != -1 or key.find("furniture") != -1 or key.find("rack") != -1 or key.find("shelf") != -1 or key.find("cart") != -1 or key.find("tray") != -1 or key.find("trolley") != -1:
-		return "room_storage"
-	if key.find("gauge") != -1 or key.find("instrument") != -1 or key.find("board") != -1 or key.find("score") != -1 or key.find("bracket") != -1 or key.find("display") != -1:
-		return "room_display"
-	if key.find("vehicle") != -1 or key.find("rig") != -1 or key.find("cruiser") != -1 or key.find("bus") != -1 or key.find("dolly") != -1:
-		return "room_vehicle"
-	if key.find("fire") != -1 or key.find("smoke") != -1 or key.find("fog") != -1 or key.find("storm") != -1 or key.find("flood") != -1 or key.find("leak") != -1:
-		return "room_hazard"
-	if key.find("phone") != -1:
-		return "payphone"
-	if key.find("camera") != -1 or key.find("sky") != -1:
-		return "security_camera"
-	if key.find("security") != -1 or key.find("heat") != -1:
-		return "security_exit"
-	if key.find("progression") != -1 or key.find("door") != -1 or key.find("exit") != -1 or key.find("lane") != -1:
-		return "side_door"
-	if key.find("route") != -1 or key.find("marker") != -1 or key.find("path") != -1 or key.find("corridor") != -1 or key.find("hallway") != -1 or key.find("gangway") != -1 or key.find("ring") != -1 or key.find("zone") != -1:
-		return "room_route"
-	if key.find("note") != -1 or key.find("tip") != -1:
-		return "paper_note"
-	if key.find("offer") != -1:
-		return "trunk_offer"
-	if key.find("clerk") != -1 or key.find("server") != -1 or key.find("staff") != -1 or key.find("worker") != -1:
-		return "clerk_talk"
-	if key.find("actor") != -1 or key.find("person") != -1 or key.find("patron") != -1 or key.find("guest") != -1 or key.find("witness") != -1 or key.find("crowd") != -1 or key.find("audience") != -1:
-		return "patron_talk"
-	if key.find("trace") != -1 or key.find("aftermath") != -1 or key.find("debris") != -1 or key.find("abandoned") != -1 or key.find("interrupted") != -1:
-		return "room_trace"
-	return "patron_talk"
-
-
-func public_prop_state_variant(public_state: String) -> String:
-	var normalized := public_state.strip_edges().to_lower()
-	if normalized.is_empty():
-		return ""
-	return "public_%s" % normalized.sha256_text().left(10)
-
-
-func public_prop_state_label(public_state: String) -> String:
-	var normalized := public_state.strip_edges().to_lower()
-	for prefix in ["changed_by_", "acted_", "state_"]:
-		if normalized.begins_with(prefix):
-			normalized = normalized.trim_prefix(prefix)
-			break
-	var tokens := normalized.split("_", false)
-	for preferred in ["opened", "open", "closed", "cleared", "released", "ready", "lit", "fixed", "repaired", "moved", "failed", "fail", "refused", "refuse", "complete", "completed"]:
-		if tokens.has(preferred):
-			return preferred.to_upper().substr(0, 9)
-	if tokens.is_empty():
-		return ""
-	# Show only approved state labels.
-	return "CHANGED"
-
-
 func draw_public_prop_state_marker(rect: Rect2, object_data: Dictionary) -> void:
 	var variant := str(object_data.get("prop_state_variant", ""))
 	if variant.is_empty():
@@ -207,43 +122,6 @@ func draw_public_prop_state_marker(rect: Rect2, object_data: Dictionary) -> void
 				canvas.draw_rect(bit_rect, Color(marker_color.r, marker_color.g, marker_color.b, 0.18), false, 1.0)
 	canvas.draw_line(rect.position + Vector2(3.0, rect.size.y - 10.0), rect.position + Vector2(3.0, rect.size.y - 2.0), marker_color, 2.0)
 	canvas.draw_line(rect.end - Vector2(3.0, 10.0), rect.end - Vector2(3.0, 2.0), marker_color, 2.0)
-
-
-func _fallback_scenario_semantic_prop(value: String) -> String:
-	var tokens: Dictionary = {}
-	var normalized := value.to_lower()
-	for separator in ["_", "-", "/", "\\", ".", ",", ":", ";", "!", "?", "'", "(", ")"]:
-		normalized = normalized.replace(separator, " ")
-	for token_value in normalized.split(" ", false): tokens[str(token_value)] = true
-	if normalized.begins_with("scenario actor "):
-		return "clerk_talk" if _tokens_have(tokens, ["clerk", "server", "worker"]) else "patron_talk"
-	if _tokens_have(tokens, ["exit", "door", "doorway", "gangway"]): return "side_door"
-	if _tokens_have(tokens, ["route", "lane", "corridor", "path", "aisle", "trail", "ring"]): return "room_route"
-	if _tokens_have(tokens, ["manifest", "paper", "label", "evidence", "ledger", "record", "ticket", "badge", "clipboard", "note", "card", "cards", "tag", "sheet", "slip", "receipt", "pencil", "placard", "placards"]): return "paper_note"
-	if _tokens_have(tokens, ["crate", "carton", "stock", "goods", "case", "luggage", "trunk", "pallet", "box", "boxes", "pouch"]): return "trunk_offer"
-	if _tokens_have(tokens, ["rope", "rail", "barrier", "barricade", "fence", "picket", "windbreak", "cage", "cordon", "gate", "gates", "shutter", "shutters"]): return "room_barrier"
-	if _tokens_have(tokens, ["chair", "chairs", "seat", "seats", "booth", "bench", "benches", "stool"]): return "room_seating"
-	if _tokens_have(tokens, ["light", "lights", "flashlight", "lamp", "sign", "signal", "beacon", "marker"]): return "room_signal"
-	if _tokens_have(tokens, ["bottle", "drink", "glass", "keg", "food", "cup", "coffee"]): return "room_refreshment"
-	if _tokens_have(tokens, ["table", "tables", "counter", "desk", "lectern", "stage", "platform", "surface", "stand", "stall", "station"]): return "room_surface"
-	if _tokens_have(tokens, ["machine", "workstation", "terminal", "engine", "generator", "pump", "repair", "tool", "tools", "speaker", "equipment", "panel", "microphone", "cable", "circuit", "cooler", "sink", "job", "jobs"]): return "jammed_machine"
-	if _tokens_have(tokens, ["bed", "furniture", "rack", "shelf", "cart", "tray", "trolley", "stack", "dock", "coat"]): return "room_storage"
-	if _tokens_have(tokens, ["gauge", "instrument", "board", "score", "scoreboard", "bracket", "display", "slate", "tally"]): return "room_display"
-	if _tokens_have(tokens, ["vehicle", "rig", "cruiser", "bus", "dolly", "patrol", "car"]): return "room_vehicle"
-	if _tokens_have(tokens, ["fire", "smoke", "fog", "storm", "flood", "leak", "hazard"]): return "room_hazard"
-	if _tokens_have(tokens, ["phone", "payphone"]): return "payphone"
-	if _tokens_have(tokens, ["camera"]): return "security_camera"
-	if _tokens_have(tokens, ["security", "heat"]): return "security_exit"
-	if _tokens_have(tokens, ["clerk", "server", "worker"]): return "clerk_talk"
-	if _tokens_have(tokens, ["actor", "person", "patron", "guest", "witness", "crowd", "audience", "queue", "staff", "brawler", "passenger", "bartender", "judges"]): return "patron_talk"
-	if _tokens_have(tokens, ["trace", "traces", "clue", "clues", "aftermath", "debris", "abandoned", "interrupted"]): return "room_trace"
-	return "room_fixture"
-
-
-func _tokens_have(tokens: Dictionary, candidates: Array) -> bool:
-	for candidate_value in candidates:
-		if tokens.has(str(candidate_value)): return true
-	return false
 
 
 func draw_event_prop(rect: Rect2, object_data: Dictionary, selected: bool) -> void:

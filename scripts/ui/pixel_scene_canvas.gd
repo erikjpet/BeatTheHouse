@@ -1,6 +1,7 @@
 class_name PixelSceneCanvas
 extends Control
 
+const RoomObjects := preload("res://scripts/ui/pixel_scene/room_objects.gd")
 const VenueScenery := preload("res://scripts/ui/pixel_scene/venue_scenery.gd")
 const RoomActors := preload("res://scripts/ui/pixel_scene/room_actors.gd")
 const GameFixtures := preload("res://scripts/ui/pixel_scene/game_fixtures.gd")
@@ -62,7 +63,6 @@ const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.g
 const DrunkDistortionOverlayScript := preload("res://scripts/ui/drunk_distortion_overlay.gd")
 const HeatFeedbackVisualsScript := preload("res://scripts/ui/heat_feedback_visuals.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
-const EnvironmentObjectManifestScript := preload("res://scripts/core/environment_object_manifest.gd")
 const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slot_binder.gd")
 const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
 const ScratchTicketRoomPropScript := preload("res://scripts/ui/game_props/scratch_ticket_room_prop.gd")
@@ -112,8 +112,6 @@ const CONVERSATION_RESERVED_FOCUS_PADDING := 4.0
 const CONVERSATION_RESERVED_EDGE_THRESHOLD := 48.0
 const OBJECT_LAYOUT_GAP := 8.0
 const OBJECT_LAYOUT_MAX_OVERLAP_AREA := 0.01
-const DEFAULT_OBJECT_VISUAL_MIN_SIZE := Vector2(72.0, 48.0)
-const SAL_SHELF_VISUAL_MIN_SIZE := Vector2(44.0, 44.0)
 const OBJECT_LABEL_MAX_WIDTH := 126.0
 const OBJECT_LABEL_HEIGHT := 15.0
 const OBJECT_LABEL_TWO_LINE_HEIGHT := 26.0
@@ -373,7 +371,7 @@ func developer_slot_placement_snapshot() -> Dictionary:
 		"edit_shared_in_scenario": _slot_model.slot_edit_shared_in_scenario,
 		"hovered_slot_id": _slot_model.slot_hovered_id,
 		"preview_context": _slot_model.slot_preview_context(),
-		"placement_progress": _copy_dictionary(foundation_snapshot.get("developer_placement_progress", {})),
+		"placement_progress": JsonCoerceScript._copy_dict(foundation_snapshot.get("developer_placement_progress", {})),
 		"required_review_families": review_status.get("required", []).duplicate(),
 		"reviewed_families": review_status.get("reviewed", []).duplicate(),
 		"missing_review_families": review_status.get("missing", []).duplicate(),
@@ -639,7 +637,7 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	reduce_motion = bool(foundation_snapshot.get("reduce_motion", false))
 	drunk_effect_mode = _normalized_drunk_effect_mode(str(foundation_snapshot.get("drunk_effect_mode", drunk_effect_mode)))
 	_update_drunk_distortion_overlay()
-	foundation_scene_objects = _objects_from_foundation_snapshot(foundation_snapshot)
+	foundation_scene_objects = RoomObjects.from_snapshot(foundation_snapshot, apartment != null)
 	if developer_slot_placement_mode:
 		_placement.capture_slot_scene_object_baseline()
 		if previous_slot_context != next_slot_context:
@@ -676,7 +674,7 @@ func settle_person_transits() -> void:
 			continue
 		var transit := transit_value as Dictionary
 		if str(transit.get("kind", "")) == "arrival":
-			_restore_arrived_person(object_id, _copy_dictionary(transit.get("settled_object", {})))
+			_restore_arrived_person(object_id, JsonCoerceScript._copy_dict(transit.get("settled_object", {})))
 		else:
 			_remove_scene_object(object_id)
 	person_transits.clear()
@@ -856,7 +854,7 @@ func object_id_at_local_position(local_position: Vector2) -> String:
 
 
 func interactable_object_view(object_id: String) -> Dictionary:
-	for object_value in _array_view(foundation_snapshot.get("interactable_objects", [])):
+	for object_value in RoomObjects.array_view(foundation_snapshot.get("interactable_objects", [])):
 		if typeof(object_value) != TYPE_DICTIONARY:
 			continue
 		var object_data := object_value as Dictionary
@@ -868,8 +866,8 @@ func interactable_object_view(object_id: String) -> Dictionary:
 func apply_interactable_object_state_patch(object_id: String, object_state: Dictionary) -> bool:
 	if not uses_foundation_snapshot or object_id.is_empty() or object_state.is_empty():
 		return false
-	var runtime_state := _copy_dictionary(object_state.get("runtime_state", {}))
-	var visual_state := _copy_dictionary(object_state.get("visual_state", {}))
+	var runtime_state := JsonCoerceScript._copy_dict(object_state.get("runtime_state", {}))
+	var visual_state := JsonCoerceScript._copy_dict(object_state.get("visual_state", {}))
 	var patched := false
 	for object_value in foundation_scene_objects:
 		if typeof(object_value) != TYPE_DICTIONARY:
@@ -883,7 +881,7 @@ func apply_interactable_object_state_patch(object_id: String, object_state: Dict
 		object_data["visual_state"] = visual_state
 		patched = true
 		break
-	for object_value in _array_view(foundation_snapshot.get("interactable_objects", [])):
+	for object_value in RoomObjects.array_view(foundation_snapshot.get("interactable_objects", [])):
 		if typeof(object_value) != TYPE_DICTIONARY:
 			continue
 		var interaction_record := object_value as Dictionary
@@ -1044,7 +1042,7 @@ func current_view_snapshot() -> Dictionary:
 		"overlay_repositioned_object_ids": overlay_repositioned_object_ids.duplicate(),
 		"objects": JsonCoerceScript._copy_array(_active_scene_objects()),
 		"object_layout": _scene_object_layout_snapshot(_active_scene_objects()),
-		"scenario_layout_audit": _copy_dictionary(foundation_snapshot.get("scenario_layout_audit", {})) if uses_foundation_snapshot else {},
+		"scenario_layout_audit": JsonCoerceScript._copy_dict(foundation_snapshot.get("scenario_layout_audit", {})) if uses_foundation_snapshot else {},
 		"scenario_layout_authority_digest": str(foundation_snapshot.get("scenario_layout_authority_digest", "")) if uses_foundation_snapshot else "",
 		"scenario_layout_evidence": _scenario_layout_evidence(_active_scene_objects()),
 		"selected_info": _info.snapshot(),
@@ -1229,12 +1227,12 @@ func _ensure_room_surface_draw_cache() -> void:
 	room_foreground_counters_cache = []
 	var surface_map := _slot_model.placement_surface_map()
 	for field in PlacementSlots.SLOT_COLLECTION_FIELDS:
-		for slot_value in _array_view(surface_map.get(field, [])):
+		for slot_value in RoomObjects.array_view(surface_map.get(field, [])):
 			if typeof(slot_value) != TYPE_DICTIONARY:
 				continue
 			var slot := slot_value as Dictionary
 			room_surface_slots_by_id_cache[str(slot.get("id", ""))] = slot
-	for counter_value in _array_view(surface_map.get("counters", [])):
+	for counter_value in RoomObjects.array_view(surface_map.get("counters", [])):
 		if typeof(counter_value) != TYPE_DICTIONARY:
 			continue
 		var counter := counter_value as Dictionary
@@ -2001,7 +1999,7 @@ func _draw_manifest_specific_object(rect: Rect2, object_data: Dictionary, active
 	if not bool(object_data.get("manifest_physical", false)):
 		return false
 	var render_key := str(object_data.get("manifest_render_key", object_data.get("visual_key", ""))).strip_edges().to_lower()
-	var metadata := _dictionary_view(object_data.get("manifest_metadata"))
+	var metadata := RoomObjects.dictionary_view(object_data.get("manifest_metadata"))
 	var feet := Vector2(rect.get_center().x, rect.end.y - 2.0)
 	if render_key == "fixed_host_linda":
 		_actors.draw_linda_cage_silhouette(feet)
@@ -2659,215 +2657,11 @@ func _rebuild_scene_object_cache() -> void:
 		if typeof(route_stage_value) == TYPE_DICTIONARY and not (route_stage_value as Dictionary).is_empty() \
 				and typeof(route_points_value) == TYPE_ARRAY and (route_points_value as Array).size() >= 2:
 			scene_has_live_actor_routes = true
-		AttributeBadgeRowScript.warm_cache(_array_view(object_data.get("attribute_badges", [])), 14)
+		AttributeBadgeRowScript.warm_cache(RoomObjects.array_view(object_data.get("attribute_badges", [])), 14)
 		_info.warm_layout_cache(object_data)
 	_rebuild_room_marker_rects(active_scene_objects_cache)
 	_update_room_pointer_status()
 	_slot_model.invalidate_derived_caches()
-
-
-func _objects_from_foundation_snapshot(snapshot: Dictionary) -> Array:
-	var interactable_objects: Array = snapshot.get("interactable_objects", [])
-	var objects: Array = []
-	if snapshot.has("interactable_objects"):
-		objects = _objects_from_interactable_records(interactable_objects)
-		objects.sort_custom(Callable(PixelSceneCanvas, "_sort_composed_scene_objects"))
-		return objects
-	else:
-		var games := JsonCoerceScript._raw_string_array(snapshot.get("game_ids", []))
-		for index in range(games.size()):
-			objects.append({
-			"id": "game:%s" % games[index],
-			"type": "game",
-			"position": Vector2(0.28 + float(index % 3) * 0.18, 0.56 + float(index / 3) * 0.13),
-			"size": Vector2(118, 72),
-			})
-		var events := JsonCoerceScript._raw_string_array(snapshot.get("event_ids", []))
-		for index in range(events.size()):
-			objects.append({
-			"id": "event:%s" % events[index],
-			"type": "event",
-			"position": Vector2(0.68 + float(index % 2) * 0.12, 0.42 + float(index / 2) * 0.14),
-			"size": Vector2(100, 64),
-			})
-		var offers: Array = snapshot.get("item_offers", [])
-		for index in range(offers.size()):
-			if typeof(offers[index]) != TYPE_DICTIONARY:
-				continue
-			var offer: Dictionary = offers[index]
-			var item_id := str(offer.get("id", "item_%d" % index))
-			objects.append({
-			"id": "item:%s" % item_id,
-			"type": "item",
-			"label": str(offer.get("display_name", item_id)),
-			"surface": "counter",
-			"asset_path": str(offer.get("asset_path", "")),
-			"icon_key": str(offer.get("icon_key", item_id)),
-			"position": Vector2(0.30 + float(index % 4) * 0.12, 0.76),
-			"size": Vector2(90, 54),
-			})
-		var travel_targets := JsonCoerceScript._raw_string_array(snapshot.get("next_archetypes", []))
-		if travel_targets.is_empty():
-			travel_targets = JsonCoerceScript._raw_string_array(snapshot.get("travel_hooks", []))
-		if not travel_targets.is_empty():
-			objects.append({
-			"id": "travel:leave",
-			"type": "travel",
-			"label": "Leave",
-			"prop": "door",
-			"position": Vector2(0.78, 0.64),
-			"size": Vector2(118, 64),
-			})
-	var ids: Dictionary = {}
-	for object_value in objects:
-		if typeof(object_value) == TYPE_DICTIONARY:
-			ids[str((object_value as Dictionary).get("id", ""))] = true
-	var render_snapshot_value: Variant = snapshot.get("scenario_render_snapshot", {})
-	var render_snapshot: Dictionary = render_snapshot_value as Dictionary if typeof(render_snapshot_value) == TYPE_DICTIONARY else {}
-	if not EnvironmentObjectManifestScript.has_causal_scenario_renderer_snapshot(snapshot):
-		objects.sort_custom(Callable(PixelSceneCanvas, "_sort_composed_scene_objects"))
-		return objects
-	for visual_value in _array_view(render_snapshot.get("visual_objects", [])):
-		if typeof(visual_value) != TYPE_DICTIONARY:
-			continue
-		var visual := visual_value as Dictionary
-		var object_id := str(visual.get("object_id", ""))
-		if object_id.is_empty() or ids.has(object_id) or not bool(visual.get("visible", true)):
-			continue
-		objects.append_array(_objects_from_interactable_records([visual]))
-		ids[object_id] = true
-	objects.sort_custom(Callable(PixelSceneCanvas, "_sort_composed_scene_objects"))
-	return objects
-
-
-func _objects_from_interactable_records(records: Array) -> Array:
-	var objects: Array = []
-	var rendered_slot_holders: Dictionary = {}
-	var rendered_object_ids: Dictionary = {}
-	for index in range(records.size()):
-		if typeof(records[index]) != TYPE_DICTIONARY:
-			continue
-		var record: Dictionary = records[index]
-		if not bool(record.get("visible", true)) or str(record.get("presentation_mode", "room")) == "overflow":
-			continue
-		var object_id := str(record.get("object_id", ""))
-		if object_id.is_empty():
-			continue
-		if rendered_object_ids.has(object_id):
-			continue
-		var slot_id := str(record.get("slot_id", "")).strip_edges()
-		var slot_holder := str(rendered_slot_holders.get(slot_id, "")) if not slot_id.is_empty() else ""
-		if not slot_holder.is_empty():
-			continue
-		rendered_object_ids[object_id] = true
-		if not slot_id.is_empty():
-			rendered_slot_holders[slot_id] = object_id
-		var interaction_type := str(record.get("object_type", "info"))
-		var object_type := str(record.get("visual_type", interaction_type))
-		var normalized_rect := _normalized_rect_from_record(record)
-		var focus_point := normalized_rect.position + normalized_rect.size * 0.5
-		var layout_resolved := bool(record.get("scenario_layout_resolved", false)) or bool(record.get("fixed_slot_geometry", false))
-		var minimum_visual_size := Vector2.ZERO if layout_resolved else _minimum_object_visual_size(object_type)
-		var scene_object := {
-			"id": object_id,
-			"type": object_type,
-			"interaction_type": interaction_type,
-			"source_id": str(record.get("source_id", "")),
-			"label": str(record.get("label", "")),
-			"description": str(record.get("short_description", "")),
-			"identity_summary": str(record.get("identity_summary", "")),
-			"presence": str(record.get("presence", "dynamic")),
-			"interactive": bool(record.get("interactive", true)),
-			"decorative": bool(record.get("decorative", not bool(record.get("interactive", true)))),
-			"position": focus_point,
-			"size": Vector2(
-				maxf(normalized_rect.size.x * float(BOARD_SIZE.x), minimum_visual_size.x),
-				maxf(normalized_rect.size.y * float(BOARD_SIZE.y), minimum_visual_size.y)
-			),
-			"disabled": not bool(record.get("enabled", true)),
-			"disabled_reason": str(record.get("disabled_reason", "")),
-			"action_summary": str(record.get("action_summary", "")),
-			"status_summary": str(record.get("status_summary", "")),
-			"effect_summary": str(record.get("effect_summary", "")),
-			"impact_summary": str(record.get("impact_summary", "")),
-			"choice_summary": str(record.get("choice_summary", "")),
-			"risk_summary": str(record.get("risk_summary", "")),
-			"classification_summary": str(record.get("classification_summary", "")),
-			"addition_count": maxi(0, int(record.get("addition_count", 0))),
-			"cost_summary": str(record.get("cost_summary", "")),
-			"attribute_badges": _array_view(record.get("attribute_badges", [])),
-			"runtime_state": record.get("runtime_state", {}) as Dictionary if typeof(record.get("runtime_state", {})) == TYPE_DICTIONARY else {},
-			"visual_state": record.get("visual_state", {}) as Dictionary if typeof(record.get("visual_state", {})) == TYPE_DICTIONARY else {},
-			"character_actor": record.get("character_actor", {}) as Dictionary if typeof(record.get("character_actor", {})) == TYPE_DICTIONARY else {},
-			"owner_namespace": str(record.get("owner_namespace", "")),
-			"stable_object_id": str(record.get("stable_object_id", "")),
-			"semantic_role": str(record.get("semantic_role", "")),
-			"semantic_state": str(record.get("semantic_state", "")),
-			"semantic_appearance": str(record.get("semantic_appearance", "")),
-			"anchor_id": str(record.get("anchor_id", "")),
-			"zone_id": str(record.get("zone_id", "")),
-			"actor_id": str(record.get("actor_id", "")),
-			"actor_pose": str(record.get("actor_pose", "")),
-			"actor_behavior": str(record.get("actor_behavior", "")),
-			"actor_route_id": str(record.get("actor_route_id", "")),
-			"actor_route_points": _array_view(record.get("actor_route_points", [])),
-			"actor_route_stage": record.get("actor_route_stage", {}) as Dictionary if typeof(record.get("actor_route_stage", {})) == TYPE_DICTIONARY else {},
-			"small_screen_rect": record.get("small_screen_rect", {}) as Dictionary if typeof(record.get("small_screen_rect", {})) == TYPE_DICTIONARY else {},
-			"label_rect": record.get("label_rect", {}) as Dictionary if typeof(record.get("label_rect", {})) == TYPE_DICTIONARY else {},
-			"small_screen_label_rect": record.get("small_screen_label_rect", {}) as Dictionary if typeof(record.get("small_screen_label_rect", {})) == TYPE_DICTIONARY else {},
-			"fixed_slot_geometry": bool(record.get("fixed_slot_geometry", false)),
-			"scenario_z_order": int(record.get("scenario_z_order", index)),
-			"scenario_layout_resolved": bool(record.get("scenario_layout_resolved", false)),
-			"scenario_layout_authority_identity": str(record.get("scenario_layout_authority_identity", "")),
-			"scenario_layout_authority_digest": str(record.get("scenario_layout_authority_digest", "")),
-			"source_order": index,
-			"state_badge": str(record.get("state_badge", "")),
-			"visual_key": str(record.get("visual_key", record.get("manifest_render_key", ""))),
-			"prop": str(record.get("prop", "")),
-			"surface": str(record.get("surface", "")),
-			"icon_key": str(record.get("icon_key", "")),
-			"asset_path": str(record.get("asset_path", "")),
-			"available_actions": _array_view(record.get("available_actions", [])),
-			"inline_actions": _array_view(record.get("inline_actions", [])),
-			"attached_room_actions": _array_view(record.get("attached_room_actions", [])),
-			"confirm_action_id": str(record.get("confirm_action_id", "")),
-			"delivery_contact": bool(record.get("delivery_contact", false)),
-			"scenario_owner_namespace": str(record.get("scenario_owner_namespace", "")),
-			"scenario_stable_object_id": str(record.get("scenario_stable_object_id", "")),
-			"scenario_command_id": str(record.get("scenario_command_id", "")),
-			"role": str(record.get("role", "")),
-			"state": str(record.get("state", "")),
-			"appearance": str(record.get("appearance", "")),
-			"pose": str(record.get("pose", "")),
-			"behavior": str(record.get("behavior", "")),
-			"route_id": str(record.get("route_id", "")),
-			"authored_position_route_id": str(record.get("authored_position_route_id", "")),
-			"route_points": _array_view(record.get("route_points", [])),
-			"non_color_state": str(record.get("non_color_state", "")),
-			"z_order": int(record.get("z_order", 0)),
-			"z_order_explicit": bool(record.get("z_order_explicit", record.has("z_order"))),
-			"focus_order": maxi(0, int(record.get("focus_order", 0))),
-			"layout_index": maxi(0, int(record.get("layout_index", 0))),
-			"layout_spot_field": str(record.get("layout_spot_field", "")),
-			"placement_class": str(record.get("placement_class", "")),
-			"slot_id": slot_id,
-			"slot_family": str(record.get("slot_family", record.get("manifest_family", ""))),
-			"manifest_object_id": str(record.get("manifest_object_id", "")),
-			"manifest_presentation_id": str(record.get("manifest_presentation_id", "")),
-			"manifest_family": str(record.get("manifest_family", record.get("slot_family", ""))),
-			"manifest_source_kind": str(record.get("manifest_source_kind", "")),
-			"manifest_source_id": str(record.get("manifest_source_id", "")),
-			"manifest_exact_slot_id": str(record.get("manifest_exact_slot_id", "")),
-			"manifest_required": bool(record.get("manifest_required", false)),
-			"manifest_physical": bool(record.get("manifest_physical", false)),
-			"manifest_render_key": str(record.get("manifest_render_key", "")),
-			"manifest_action_ids": _array_view(record.get("manifest_action_ids", [])),
-			"manifest_metadata": record.get("manifest_metadata", {}) as Dictionary if typeof(record.get("manifest_metadata", {})) == TYPE_DICTIONARY else {},
-			"presentation_mode": str(record.get("presentation_mode", "room")),
-			"contact": str(record.get("contact", "")),
-		}
-		objects.append(_apply_draw_hints(scene_object, object_type, index))
-	return objects
 
 
 func _sync_person_transits() -> void:
@@ -2930,7 +2724,7 @@ func _sync_person_transits() -> void:
 			transit["settled_object"] = (current_settled.get(object_id, {}) as Dictionary).duplicate(true)
 			_apply_person_transit_to_scene_object(object_id, transit)
 		elif str(transit.get("kind", "")) == "departure":
-			var departing := _copy_dictionary(transit.get("settled_object", {}))
+			var departing := JsonCoerceScript._copy_dict(transit.get("settled_object", {}))
 			_apply_person_transit_fields(departing, transit)
 			foundation_scene_objects.append(departing)
 
@@ -3006,15 +2800,15 @@ func _person_transit_route(settled: Dictionary, kind: String) -> Dictionary:
 		return {}
 	var exit_slots := JsonCoerceScript._copy_array(surfaces.get("exit_slots", []))
 	exit_slots.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
-		var left := _copy_dictionary(left_value)
-		var right := _copy_dictionary(right_value)
+		var left := JsonCoerceScript._copy_dict(left_value)
+		var right := JsonCoerceScript._copy_dict(right_value)
 		var left_priority := int(left.get("priority", 0))
 		var right_priority := int(right.get("priority", 0))
 		return str(left.get("id", "")) < str(right.get("id", "")) if left_priority == right_priority else left_priority < right_priority
 	)
 	if exit_slots.is_empty():
 		return {}
-	var exit_slot := _copy_dictionary(exit_slots[0])
+	var exit_slot := JsonCoerceScript._copy_dict(exit_slots[0])
 	var exit_rect := _pixel_bounds_rect(exit_slot.get("hit_rect", []))
 	if not exit_rect.has_area():
 		return {}
@@ -3038,7 +2832,7 @@ func _person_transit_route(settled: Dictionary, kind: String) -> Dictionary:
 		if index > 0:
 			distance += (pixel_points[index - 1] as Vector2).distance_to(pixel_points[index] as Vector2)
 	var endpoint: Vector2 = pixel_points.back()
-	var small_rect := _rect_from_dict(settled.get("small_screen_rect", {}))
+	var small_rect := RoomObjects.rect_from_dict(settled.get("small_screen_rect", {}))
 	var small_endpoint := small_rect.get_center() if small_rect.has_area() else endpoint / Vector2(BOARD_SIZE)
 	if kind == "departure":
 		small_endpoint = exit_rect.get_center() / Vector2(BOARD_SIZE)
@@ -3057,7 +2851,7 @@ func _person_transit_route(settled: Dictionary, kind: String) -> Dictionary:
 func _surface_slot_by_id(surfaces: Dictionary, slot_id: String) -> Dictionary:
 	for field in PlacementSlots.SLOT_COLLECTION_FIELDS:
 		for slot_value in JsonCoerceScript._copy_array(surfaces.get(field, [])):
-			var slot := _copy_dictionary(slot_value)
+			var slot := JsonCoerceScript._copy_dict(slot_value)
 			if str(slot.get("id", "")) == slot_id:
 				return slot
 	return {}
@@ -3077,7 +2871,7 @@ func _apply_person_transit_fields(object_data: Dictionary, transit: Dictionary) 
 	object_data["interactive"] = false
 	object_data["disabled"] = false
 	object_data["actor_route_points"] = JsonCoerceScript._copy_array(transit.get("route_points", []))
-	object_data["actor_route_stage"] = _copy_dictionary(transit.get("route_stage", {}))
+	object_data["actor_route_stage"] = JsonCoerceScript._copy_dict(transit.get("route_stage", {}))
 
 
 func _advance_person_transits() -> bool:
@@ -3089,7 +2883,7 @@ func _advance_person_transits() -> bool:
 			continue
 		var transit := transit_value as Dictionary
 		if str(transit.get("kind", "")) == "arrival":
-			_restore_arrived_person(object_id, _copy_dictionary(transit.get("settled_object", {})))
+			_restore_arrived_person(object_id, JsonCoerceScript._copy_dict(transit.get("settled_object", {})))
 		else:
 			_remove_scene_object(object_id)
 		person_transits.erase(object_id)
@@ -3126,21 +2920,6 @@ static func _pixel_bounds_rect(value: Variant) -> Rect2:
 		return Rect2()
 	var bounds := value as Array
 	return Rect2(float(bounds[0]), float(bounds[1]), float(bounds[2]), float(bounds[3]))
-
-
-static func _sort_composed_scene_objects(a: Dictionary, b: Dictionary) -> bool:
-	var az := _composed_z_order(a)
-	var bz := _composed_z_order(b)
-	return str(a.get("id", "")) < str(b.get("id", "")) if az == bz else az < bz
-
-
-static func _composed_z_order(value: Dictionary) -> int:
-	if bool(value.get("z_order_explicit", false)):
-		return int(value.get("z_order", 0))
-	var position_value: Variant = value.get("position", Vector2.ZERO)
-	if typeof(position_value) != TYPE_VECTOR2:
-		return 0
-	return int(round(float((position_value as Vector2).y) * BOARD_SIZE.y))
 
 
 func _reserved_overlay_local_rect() -> Rect2:
@@ -3204,14 +2983,14 @@ func _scene_object_layout_snapshot(objects: Array) -> Dictionary:
 			"z_order": int(object_data.get("scenario_z_order", object_data.get("source_order", index))),
 			"layout_authority_identity": str(object_data.get("scenario_layout_authority_identity", "")),
 			"scenario_owned": _scene_object_is_scenario_owned(object_data),
-			"actor_route_stage": _copy_dictionary(object_data.get("actor_route_stage", {})),
+			"actor_route_stage": JsonCoerceScript._copy_dict(object_data.get("actor_route_stage", {})),
 			"actor_route_position": _actor_route_position(object_data),
 		}
 		entries.append(entry)
 	for a in range(entries.size()):
-		var a_rect := _rect_from_dict((entries[a] as Dictionary).get("footprint", {}))
+		var a_rect := RoomObjects.rect_from_dict((entries[a] as Dictionary).get("footprint", {}))
 		for b in range(a + 1, entries.size()):
-			var b_rect := _rect_from_dict((entries[b] as Dictionary).get("footprint", {}))
+			var b_rect := RoomObjects.rect_from_dict((entries[b] as Dictionary).get("footprint", {}))
 			if a_rect.intersects(b_rect):
 				var intersection := a_rect.intersection(b_rect)
 				var area := maxf(0.0, intersection.size.x) * maxf(0.0, intersection.size.y)
@@ -3238,157 +3017,6 @@ func _scene_object_layout_snapshot(objects: Array) -> Dictionary:
 		"deterministic_z_order": true,
 		"label_layout": object_label_layout_stats.duplicate(true),
 	}
-
-
-func _apply_draw_hints(object_data: Dictionary, object_type: String, index: int) -> Dictionary:
-	match object_type:
-		"game":
-			object_data["prop"] = _production_game_prop(object_data)
-		"travel":
-			object_data["prop"] = "door" if index == 0 else "arrow"
-		"event":
-			if str(object_data.get("prop", "")).strip_edges().is_empty():
-				object_data["prop"] = _props.fallback_event_prop(str(object_data.get("visual_key", "")), str(object_data.get("icon_key", "")), str(object_data.get("state", "")))
-		"scenario_object":
-			if str(object_data.get("prop", "")).strip_edges().is_empty():
-				var scenario_prop := _props.fallback_event_prop(str(object_data.get("visual_key", "")), str(object_data.get("icon_key", "")), str(object_data.get("state", "")))
-				var icon_hint := str(object_data.get("icon_key", "")).strip_edges().to_lower()
-				var authored_patron := icon_hint == "patron_talk" or icon_hint.begins_with("scenario_scene ")
-				object_data["prop"] = "room_fixture" if scenario_prop == "patron_talk" and not authored_patron else scenario_prop
-			var public_state := str(object_data.get("state", ""))
-			var state_variant := _props.public_prop_state_variant(public_state)
-			object_data["prop_state_variant"] = state_variant
-			object_data["prop_state_pattern"] = state_variant.trim_prefix("public_")
-			object_data["prop_state_label"] = _props.public_prop_state_label(public_state)
-			var first_code := str(object_data["prop_state_pattern"]).unicode_at(0) if not str(object_data["prop_state_pattern"]).is_empty() else 48
-			var first_nibble := first_code - 48 if first_code <= 57 else first_code - 87
-			object_data["prop_state_color_index"] = first_nibble % 4
-		"service":
-			if str(object_data.get("surface", "")).strip_edges().is_empty():
-				object_data["surface"] = "counter_case"
-		"shopkeeper":
-			object_data["surface"] = "counter_case"
-		"lender":
-			object_data["surface"] = "wire_cage"
-		"home_tenure":
-			object_data["surface"] = "counter"
-			if str(object_data.get("prop", "")).strip_edges().is_empty():
-				object_data["prop"] = "paper_note"
-		"home_sleep":
-			object_data["surface"] = "floor"
-			object_data["prop"] = "bed"
-		"home_console":
-			object_data["surface"] = "floor"
-			object_data["prop"] = "crt_console"
-		"home_storage":
-			object_data["surface"] = "floor"
-		"home_container":
-			object_data["surface"] = "floor"
-			if apartment != null:
-				var container := str(object_data.get("icon_key", ""))
-				if container in ["bag", "backpack", "suitcase", "trunk"]:
-					object_data["asset_path"] = ItemIconArt.ITEM_DIR + container + ".png"
-		"meta_bag":
-			object_data["surface"] = "floor"
-			if str(object_data.get("prop", "")).strip_edges().is_empty():
-				object_data["prop"] = "paper_bag"
-		"meta_upgrade":
-			object_data["surface"] = "wall"
-			if str(object_data.get("prop", "")).strip_edges().is_empty():
-				object_data["prop"] = "sign"
-		"meta_trade_up":
-			object_data["surface"] = "counter"
-			if str(object_data.get("prop", "")).strip_edges().is_empty():
-				object_data["prop"] = "workbench"
-		"meta_pawn_counter":
-			object_data["surface"] = "counter_case"
-		"save", "load":
-			object_data["surface"] = "counter"
-		_:
-			if not object_data.has("surface"):
-				object_data["surface"] = "counter"
-	var placement_class := str(object_data.get("placement_class", ""))
-	if placement_class.is_empty():
-		placement_class = EnvironmentPlacementScript.classify(object_data, object_type, str(object_data.get("id", "")), str(object_data.get("prop", object_data.get("icon_key", ""))))
-	object_data["placement_class"] = placement_class
-	object_data["shadow_kind"] = EnvironmentPlacementScript.shadow_kind(placement_class)
-	return object_data
-
-
-func _production_game_prop(object_data: Dictionary) -> String:
-	var source_id := str(object_data.get("source_id", object_data.get("icon_key", ""))).strip_edges().to_lower()
-	var family := str(object_data.get("visual_key", "")).strip_edges().to_lower()
-	var authored := str(object_data.get("prop", "")).strip_edges().to_lower()
-	if authored == "claw_machine" or family == "claw_machine" or source_id == "claw_machine":
-		return "claw_machine"
-	if source_id == "coin_pusher" or family == "coin_pusher":
-		return "coin_pusher_room"
-	if source_id == "scratch_tickets":
-		return "scratch_ticket_room"
-	if source_id == "craps":
-		var visual: Dictionary = object_data.get("visual_state", {}) if typeof(object_data.get("visual_state", {})) == TYPE_DICTIONARY else {}
-		if authored == "street_craps_circle" or str(visual.get("variant", "")) == "street_craps":
-			return "street_craps_circle"
-		return "craps_room"
-	if source_id == "bar_dice":
-		return "bar_dice_room"
-	if source_id == "video_poker" or authored == "video_poker_machine":
-		return "video_poker_machine"
-	if source_id == "roulette" or family == "wheel" or authored == "roulette_table":
-		return "roulette_table"
-	if source_id in ["slot", "pull_tabs"] or family in ["slots", "novelty"]:
-		return "machine"
-	if not authored.is_empty():
-		return authored
-	if family == "dice":
-		return "dice_table"
-	return "card_table"
-
-
-func _normalized_rect_from_record(record: Dictionary) -> Rect2:
-	var layout_resolved := bool(record.get("scenario_layout_resolved", false)) or bool(record.get("fixed_slot_geometry", false))
-	var rect := _rect_from_dict(record.get("normalized_rect", record.get("focus_rect", {})))
-	if layout_resolved:
-		# Use the sealed board coordinates.
-		return rect
-	var object_type := str(record.get("visual_type", record.get("object_type", "info")))
-	var minimum_visual_size := _minimum_object_visual_size(object_type)
-	var minimum_normalized_size := Vector2(
-		minimum_visual_size.x / float(BOARD_SIZE.x),
-		minimum_visual_size.y / float(BOARD_SIZE.y)
-	)
-	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
-		var focus_point := _vector2_from_dict(record.get("focus_point", {}), Vector2(0.5, 0.5))
-		rect = Rect2(focus_point - Vector2(0.08, 0.14) * 0.5, Vector2(0.08, 0.14))
-	return Rect2(
-		Vector2(clampf(rect.position.x, 0.02, 0.96), clampf(rect.position.y, 0.04, 0.92)),
-		Vector2(
-			clampf(rect.size.x, minimum_normalized_size.x, 0.22),
-			clampf(rect.size.y, minimum_normalized_size.y, 0.28)
-		)
-	)
-
-
-func _minimum_object_visual_size(object_type: String) -> Vector2:
-	if object_type == "meta_sal_shelf":
-		return SAL_SHELF_VISUAL_MIN_SIZE
-	return DEFAULT_OBJECT_VISUAL_MIN_SIZE
-
-
-func _array_view(value: Variant) -> Array:
-	if typeof(value) != TYPE_ARRAY:
-		return []
-	return value as Array
-
-
-func _dictionary_view(value: Variant) -> Dictionary:
-	return value if value is Dictionary else {}
-
-
-func _copy_dictionary(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
-	return (value as Dictionary).duplicate(true)
 
 
 func _scene_object(object_id: String) -> Dictionary:
@@ -3448,7 +3076,7 @@ func _room_guide(object_data: Dictionary) -> Dictionary:
 	var host_enabled := bool(object_data.get("enabled", true)) and not bool(object_data.get("disabled", false))
 	var verbs: Dictionary = {}
 	for field in ["available_actions", "inline_actions", "scenario_sequence_actions"]:
-		for value in _array_view(object_data.get(field, [])):
+		for value in RoomObjects.array_view(object_data.get(field, [])):
 			if typeof(value) != TYPE_DICTIONARY:
 				continue
 			var action := value as Dictionary
@@ -3458,7 +3086,7 @@ func _room_guide(object_data: Dictionary) -> Dictionary:
 			if not id.is_empty():
 				verbs[id] = str(action.get("label", "")).strip_edges()
 				_consider_room_opportunity(guide, object_data, action, priorities, verbs[id])
-	for value in _array_view(object_data.get("attached_room_actions", [])):
+	for value in RoomObjects.array_view(object_data.get("attached_room_actions", [])):
 		if typeof(value) != TYPE_DICTIONARY:
 			continue
 		var descriptor := value as Dictionary
@@ -3488,7 +3116,7 @@ func _room_guide(object_data: Dictionary) -> Dictionary:
 		else:
 			guide.hint = "%s / %s" % [labels[0], labels[1]] if labels.size() == 2 else "%s + more" % labels[0]
 		return guide
-	if host_enabled and _array_view(object_data.get("available_actions", [])).is_empty() and _array_view(object_data.get("inline_actions", [])).is_empty() and _array_view(object_data.get("scenario_sequence_actions", [])).is_empty():
+	if host_enabled and RoomObjects.array_view(object_data.get("available_actions", [])).is_empty() and RoomObjects.array_view(object_data.get("inline_actions", [])).is_empty() and RoomObjects.array_view(object_data.get("scenario_sequence_actions", [])).is_empty():
 		if not str(object_data.get("confirm_action_id", "")).is_empty() or not object_data.has("available_actions"):
 			guide.hint = _info.action_label(object_data)
 			_consider_room_opportunity(guide, object_data, {"id": object_data.get("confirm_action_id", "")}, priorities, guide.hint)
@@ -3551,7 +3179,7 @@ func keyboard_reachable_object_ids() -> Array:
 	var ids: Array = []
 	var candidates: Array = []
 	for object_value in _active_scene_objects():
-		var object_data := _copy_dictionary(object_value)
+		var object_data := JsonCoerceScript._copy_dict(object_value)
 		if not _room_marker_kind(object_data).is_empty():
 			candidates.append(object_data)
 	candidates.sort_custom(Callable(PixelSceneCanvas, "_sort_keyboard_objects"))
@@ -4024,7 +3652,7 @@ func global_rect_for_object_caption(object_id: String) -> Rect2:
 
 
 func global_rect_for_normalized_board_rect(value: Variant) -> Rect2:
-	var normalized := _rect_from_dict(value)
+	var normalized := RoomObjects.rect_from_dict(value)
 	if not normalized.has_area():
 		return Rect2()
 	var board_rect := Rect2(normalized.position * Vector2(BOARD_SIZE), normalized.size * Vector2(BOARD_SIZE))
@@ -4242,7 +3870,7 @@ func _natural_model_size_for_object(object_data: Dictionary) -> Vector2:
 			return Vector2(104.0, 58.0)
 		"doorway":
 			return Vector2(104.0, 64.0)
-	return DEFAULT_OBJECT_VISUAL_MIN_SIZE
+	return RoomObjects.DEFAULT_OBJECT_VISUAL_MIN_SIZE
 
 
 func _natural_model_size_for_type(object_type: String) -> Vector2:
@@ -4280,7 +3908,7 @@ func _natural_model_size_for_type(object_type: String) -> Vector2:
 		"drink":
 			return Vector2(90.0, 54.0)
 		"meta_sal_shelf":
-			return SAL_SHELF_VISUAL_MIN_SIZE
+			return RoomObjects.SAL_SHELF_VISUAL_MIN_SIZE
 	return Vector2.ZERO
 
 
@@ -4297,14 +3925,14 @@ func _board_rect_for_object(object_data: Dictionary) -> Rect2:
 		var route_rect := _board_rect_for_object_at_position(object_data, route_position)
 		if small_screen_mode:
 			if bool(object_data.get("scenario_layout_resolved", false)) or bool(object_data.get("fixed_slot_geometry", false)):
-				var sealed_small := _rect_from_dict(object_data.get("small_screen_rect", {}))
+				var sealed_small := RoomObjects.rect_from_dict(object_data.get("small_screen_rect", {}))
 				var sealed_size := sealed_small.size * Vector2(BOARD_SIZE)
 				return Rect2(route_rect.get_center() - sealed_size * 0.5, sealed_size)
 			var route_size := Vector2(maxf(route_rect.size.x, SmallScreenPolicyScript.ENVIRONMENT_OBJECT_HIT_SIZE.x), maxf(route_rect.size.y, SmallScreenPolicyScript.ENVIRONMENT_OBJECT_HIT_SIZE.y))
 			return _clamp_board_rect(Rect2(route_rect.get_center() - route_size * 0.5, route_size), Vector2(BOARD_SIZE))
 		return route_rect
 	if small_screen_mode:
-		var small_rect := _rect_from_dict(object_data.get("small_screen_rect", {}))
+		var small_rect := RoomObjects.rect_from_dict(object_data.get("small_screen_rect", {}))
 		if small_rect.has_area():
 			var board_size := Vector2(BOARD_SIZE)
 			return Rect2(small_rect.position * board_size, small_rect.size * board_size)
@@ -4349,7 +3977,7 @@ func _actor_route_position(object_data: Dictionary) -> Vector2:
 	if reduce_motion:
 		if small_screen_mode:
 			return endpoint
-		return _vector2_from_dict(stage.get("reduced_motion_endpoint", points.back()), endpoint)
+		return RoomObjects.vector2_from_dict(stage.get("reduced_motion_endpoint", points.back()), endpoint)
 	var route_key := _actor_route_cache_key(object_data)
 	var started_at := float(actor_route_started_at_cache.get(route_key, actor_route_time))
 	var duration := maxf(0.001, float(stage.get("duration_sec", 1.0)))
@@ -4377,13 +4005,13 @@ func _actor_route_position(object_data: Dictionary) -> Vector2:
 
 
 func _actor_route_point(points: Array, index: int, stage: Dictionary, object_data: Dictionary) -> Vector2:
-	var point := _vector2_from_dict(points[index], Vector2(-1.0, -1.0))
+	var point := RoomObjects.vector2_from_dict(points[index], Vector2(-1.0, -1.0))
 	if not small_screen_mode:
 		return point
 	if index == 0:
-		return _vector2_from_dict(stage.get("small_screen_start", points[index]), point)
+		return RoomObjects.vector2_from_dict(stage.get("small_screen_start", points[index]), point)
 	if index == points.size() - 1:
-		return _vector2_from_dict(stage.get("small_screen_endpoint", points[index]), point)
+		return RoomObjects.vector2_from_dict(stage.get("small_screen_endpoint", points[index]), point)
 	return point
 
 
@@ -4413,7 +4041,7 @@ func _sync_actor_route_starts() -> void:
 		var receipt_id := str(object_data.get("authored_position_route_id", "")).strip_edges()
 		if not object_id.is_empty():
 			active_receipts[object_id] = true
-		if _copy_dictionary(object_data.get("actor_route_stage", {})).is_empty():
+		if JsonCoerceScript._copy_dict(object_data.get("actor_route_stage", {})).is_empty():
 			if not object_id.is_empty():
 				actor_position_receipt_cache[object_id] = receipt_id
 			continue
@@ -4425,7 +4053,7 @@ func _sync_actor_route_starts() -> void:
 		else:
 			var had_actor := actor_position_receipt_cache.has(object_id)
 			var previous_receipt := str(actor_position_receipt_cache.get(object_id, ""))
-			var duration := maxf(0.001, float(_copy_dictionary(object_data.get("actor_route_stage", {})).get("duration_sec", 1.0)))
+			var duration := maxf(0.001, float(JsonCoerceScript._copy_dict(object_data.get("actor_route_stage", {})).get("duration_sec", 1.0)))
 			if not fresh_room_snapshot and had_actor and previous_receipt != receipt_id:
 				actor_route_started_at_cache[key] = actor_route_time
 			elif not actor_route_started_at_cache.has(key):
@@ -4472,7 +4100,7 @@ func _scenario_layout_evidence(objects: Array) -> Dictionary:
 			"draw_rect": _rect_to_snapshot(_natural_model_rect_for_object(object_data)),
 			"hit_rect": _rect_to_snapshot(_interaction_rect_for_object(object_data)),
 			"z_order": int(object_data.get("scenario_z_order", 0)),
-			"route_stage": _copy_dictionary(object_data.get("actor_route_stage", {})),
+			"route_stage": JsonCoerceScript._copy_dict(object_data.get("actor_route_stage", {})),
 			"route_position": _actor_route_position(object_data),
 		})
 	return {
@@ -4710,18 +4338,6 @@ func _clamp_board_rect(rect: Rect2, board_size: Vector2 = Vector2.ZERO) -> Rect2
 	return Rect2(position, Vector2(maxf(0.0, end.x - position.x), maxf(0.0, end.y - position.y)))
 
 
-func _rect_from_dict(value: Variant) -> Rect2:
-	if typeof(value) == TYPE_RECT2:
-		return value as Rect2
-	if typeof(value) != TYPE_DICTIONARY:
-		return Rect2()
-	var data: Dictionary = value
-	return Rect2(
-		Vector2(float(data.get("x", 0.0)), float(data.get("y", 0.0))),
-		Vector2(float(data.get("w", 0.0)), float(data.get("h", 0.0)))
-	)
-
-
 func _rect_to_snapshot(rect: Rect2) -> Dictionary:
 	return {
 		"x": rect.position.x,
@@ -4730,15 +4346,6 @@ func _rect_to_snapshot(rect: Rect2) -> Dictionary:
 		"h": rect.size.y,
 		"aspect_ratio": rect.size.x / rect.size.y if rect.size.y > 0.0 else 0.0,
 	}
-
-
-func _vector2_from_dict(value: Variant, fallback: Vector2 = Vector2.ZERO) -> Vector2:
-	if typeof(value) == TYPE_VECTOR2:
-		return value as Vector2
-	if typeof(value) != TYPE_DICTIONARY:
-		return fallback
-	var data: Dictionary = value
-	return Vector2(float(data.get("x", fallback.x)), float(data.get("y", fallback.y)))
 
 
 func _draw_object_shadow(rect: Rect2, selected: bool, shadow_kind: String) -> void:

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Selected object information, actions and card layout.
 
+const RoomObjects := preload("res://scripts/ui/pixel_scene/room_objects.gd")
 const RoomObjectGuide := preload("res://scripts/ui/room_object_guide.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.gd")
@@ -106,7 +107,7 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 	var y := card.position.y + BODY_Y
 	if lines.is_empty():
 		lines = [_fallback_object_description(object_data)]
-	var badges := canvas._array_view(object_data.get("attribute_badges", []))
+	var badges := RoomObjects.array_view(object_data.get("attribute_badges", []))
 	if expanded and not badges.is_empty():
 		var badge_entries := _selected_info_badge_entries_for_rect(object_data, card, y)
 		var row_rect := AttributeBadgeRowScript.draw_canvas(canvas, badges, Vector2(card.position.x + PADDING_X, y - BADGE_RAISE), card.size.x - PADDING_X * 2.0, 16, opacity)
@@ -487,7 +488,7 @@ func _selected_info_has_single_action_button(object_data: Dictionary) -> bool:
 		return false
 	if str(object_data.get("id", "")) != canvas.selected_object_id:
 		return false
-	var authored_actions := canvas._array_view(object_data.get("available_actions", []))
+	var authored_actions := RoomObjects.array_view(object_data.get("available_actions", []))
 	var visible_actions := _selected_info_available_actions(object_data)
 	if not authored_actions.is_empty() and visible_actions.is_empty():
 		return false
@@ -505,7 +506,7 @@ func action_is_visible(action_data: Dictionary) -> bool:
 
 func _selected_info_available_actions(object_data: Dictionary) -> Array:
 	var result: Array = []
-	for action_value in canvas._array_view(object_data.get("available_actions", [])):
+	for action_value in RoomObjects.array_view(object_data.get("available_actions", [])):
 		if typeof(action_value) != TYPE_DICTIONARY:
 			continue
 		var action_data: Dictionary = action_value
@@ -519,9 +520,9 @@ func _selected_info_inline_actions(object_data: Dictionary) -> Array:
 		return []
 	if str(object_data.get("id", "")) != canvas.selected_object_id:
 		return []
-	var actions := canvas._array_view(object_data.get("inline_actions", [])).duplicate()
+	var actions := RoomObjects.array_view(object_data.get("inline_actions", [])).duplicate()
 	var has_attached_service := false
-	for descriptor_value in canvas._array_view(object_data.get("attached_room_actions", [])):
+	for descriptor_value in RoomObjects.array_view(object_data.get("attached_room_actions", [])):
 		var descriptor := descriptor_value as Dictionary
 		var record: Dictionary = descriptor.get("record", {})
 		var action: Dictionary = descriptor.get("action", {})
@@ -660,7 +661,7 @@ func action_label(object_data: Dictionary) -> String:
 func _selected_info_single_action_enabled(object_data: Dictionary) -> bool:
 	if object_data.is_empty() or bool(object_data.get("disabled", false)) or not bool(object_data.get("enabled", true)):
 		return false
-	var actions := canvas._array_view(object_data.get("available_actions", []))
+	var actions := RoomObjects.array_view(object_data.get("available_actions", []))
 	if not actions.is_empty() and typeof(actions[0]) == TYPE_DICTIONARY:
 		var action := actions[0] as Dictionary
 		return bool(action.get("enabled", true)) and not bool(action.get("disabled", false))
@@ -783,7 +784,7 @@ func _selected_info_action_snapshot_list(entries: Array) -> Array:
 
 
 func _selected_info_badge_entries_for_rect(object_data: Dictionary, card: Rect2, y: float) -> Array:
-	var badges := canvas._array_view(object_data.get("attribute_badges", []))
+	var badges := RoomObjects.array_view(object_data.get("attribute_badges", []))
 	if badges.is_empty() or card.size.x <= 0.0:
 		return []
 	return AttributeBadgeRowScript.canvas_hit_entries(
@@ -809,7 +810,7 @@ func _selected_info_badge_snapshot_list(entries: Array) -> Array:
 
 func _selected_info_body_text_start_y(object_data: Dictionary, card: Rect2, include_badges: bool = true) -> float:
 	var y := card.position.y + BODY_Y
-	if include_badges and not canvas._array_view(object_data.get("attribute_badges", [])).is_empty():
+	if include_badges and not RoomObjects.array_view(object_data.get("attribute_badges", [])).is_empty():
 		var entries := _selected_info_badge_entries_for_rect(object_data, card, y)
 		if not entries.is_empty() and typeof(entries[0]) == TYPE_DICTIONARY:
 			var first_entry: Dictionary = entries[0]
@@ -880,7 +881,7 @@ func activate_by_index() -> bool:
 func activate_authored_input(event: InputEvent) -> bool:
 	var entries := action_entries_from_info(selection())
 	for index in range(entries.size()):
-		var entry := canvas._copy_dictionary(entries[index])
+		var entry := JsonCoerceScript._copy_dict(entries[index])
 		var input_action := str(entry.get("input_action", "")).strip_edges()
 		if input_action.is_empty() or not InputMap.has_action(input_action):
 			continue
@@ -1008,11 +1009,11 @@ func measure(title: String, lines: Array, object_type: String, visible_rect: Rec
 
 
 func _object_info_badge_height(object_data: Dictionary) -> float:
-	return 28.0 if not canvas._array_view(object_data.get("attribute_badges", [])).is_empty() else 0.0
+	return 28.0 if not RoomObjects.array_view(object_data.get("attribute_badges", [])).is_empty() else 0.0
 
 
 func _object_info_badge_width(object_data: Dictionary) -> float:
-	var badge_count := canvas._array_view(object_data.get("attribute_badges", [])).size()
+	var badge_count := RoomObjects.array_view(object_data.get("attribute_badges", [])).size()
 	if badge_count <= 0:
 		return 0.0
 	return float(badge_count) * 30.0 + PADDING_X * 2.0
