@@ -191,6 +191,8 @@ func _check_swipe_save(meta: MetaCollectionService) -> bool:
 	var menu := Menu.new()
 	root.add_child(menu)
 	menu.configure_bottle_game(meta)
+	# Skip shatter audio in the frame that frees this save fixture.
+	menu._bottle_rewards.hide()
 	menu._bottle_touch = 4
 	menu._on_bottles_dropped([1])
 	var impact := Vector2(312, BarArt.COUNTER_BACK_EDGE)
