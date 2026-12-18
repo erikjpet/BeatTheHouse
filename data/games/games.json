@@ -2911,31 +2911,31 @@
     "asset_path": "res://assets/art/games/bar_dice.png",
     "environment_prop": "dice_table",
     "intro": "The cup hits leather like a threat.",
-    "description": "Throw 6-5-4. Then lie better.",
+    "description": "Five dice. Three rolls. Take on the regulars.",
     "legal_actions": [
       {
         "id": "roll",
         "label": "Roll",
-        "summary": "Ante the pot, shake up to three times, lock 6-5-4, then beat the table's cargo.",
+        "summary": "Keep your high dice and beat the other total. Ties return your bet. Beat all three regulars in a row to win your smallest bet again.",
         "win_chance": 42,
-        "payout_mult": 3
+        "payout_mult": 1.66
       }
     ],
     "cheat_actions": [
       {
         "id": "loaded_toss",
         "label": "Loaded Toss",
-        "summary": "Force the Ship, Captain, or Crew face you need. Draws heat if anyone looks.",
+        "summary": "Time the release to turn your lowest die into a five and stand. Draws heat.",
         "win_chance": 54,
-        "payout_mult": 3,
+        "payout_mult": 1.66,
         "suspicion_delta": 10
       },
       {
         "id": "palmed_swap",
         "label": "Palmed Swap",
-        "summary": "Find the weak die and time one swap. A bad palm draws heat anyway.",
+        "summary": "Swap your lowest die for a six and stand. More heat, even on a miss.",
         "win_chance": 60,
-        "payout_mult": 3,
+        "payout_mult": 1.66,
         "suspicion_delta": 16,
         "skill_period_msec": 1500,
         "skill_perfect_msec": 90,

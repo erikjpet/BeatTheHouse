@@ -5,7 +5,7 @@ const RITUAL_ID := "street.bar_dice"
 const STATE_VERSION := 1
 const PHASES := ["agree_wager", "cover", "shake", "throw", "reveal", "call", "settle"]
 const COVER_STATES := ["pending", "accepted", "partial", "refused"]
-const OUTCOMES := ["win", "lose", "carry", "interrupted", "refused"]
+const OUTCOMES := ["win", "lose", "push", "carry", "interrupted", "refused"]
 const PUBLIC_AUTHORITY_FIELDS := [
 	"round_id", "result_serial", "available_cash", "opponent_available_cash",
 	"proposed_total", "covered_total", "returned_stake", "at_risk_total",
@@ -42,7 +42,7 @@ static func public_projection(ritual_state_value: Dictionary, authority: Diction
 	if not COVER_STATES.has(cover_status): cover_status = "pending"
 	var outcome := str(public.get("outcome", ""))
 	if not OUTCOMES.has(outcome): outcome = ""
-	var dice_visible := phase_id in ["reveal", "call", "settle"] and not str(public.get("authoritative_result_ref", "")).is_empty()
+	var dice_visible := phase_id in ["shake", "settle"]
 	return {
 		"ritual_id": RITUAL_ID,
 		"phase_id": phase_id,
@@ -113,8 +113,9 @@ static func _energy_tier(authority: Dictionary) -> String:
 
 
 static func _controls_for_phase(phase_id: String) -> Array:
-	var controls := {"agree_wager":["commit.place","commit.correct","commit.remove","commit.undo","commit.clear","commit.repeat","commit.rebet","commit.confirm"],"cover":["bar_dice.ack_cover"],"shake":["bar_dice.shake"],"throw":["bar_dice.throw"],"reveal":["bar_dice.reveal"],"call":["bar_dice.ack_call"],"settle":[]}
-	return JsonCoerce._copy_array(controls.get(phase_id, []))
+	if phase_id == "shake":
+		return ["bar_dice_select", "bar_dice_shake", "bar_dice_resolve", "bar_dice_load", "bar_dice_palm"]
+	return ["bar_dice_stake", "bar_dice_roll"]
 
 
 static func _interruption_projection(authority: Dictionary) -> Dictionary:
