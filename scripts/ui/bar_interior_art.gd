@@ -1,6 +1,8 @@
 extends Control
 
 signal bottles_dropped(count: int)
+signal numbered_bottles_dropped(indices: Array[int])
+signal numbered_bottle_landed(index: int, point: Vector2)
 
 const PoolNight := preload("res://scripts/core/bar_pool_night.gd")
 const Pool := preload("res://scripts/ui/bar_pool.gd")
@@ -69,6 +71,9 @@ var bottle_fall: Array[float] = []
 var bottle_drop: Array[float] = []
 var bottle_lean: Array[float] = []
 var bottle_wait: Array[float] = []
+var bottle_label_count := -1
+var bottle_labels: Array[int] = []
+var bottle_spawn_age: Array[float] = []
 var tap_angles: Array[float] = [0.0, 0.0, 0.0]
 var tap_speeds: Array[float] = [0.0, 0.0, 0.0]
 var drawer_open: float = 0.0
@@ -116,6 +121,10 @@ func reset_visit() -> void:
 		bottles.fill(0.0)
 	bottle_fall.resize(26)
 	bottle_fall.fill(-1.0)
+	bottle_labels.resize(26)
+	bottle_labels.fill(bottle_label_count)
+	bottle_spawn_age.resize(26)
+	bottle_spawn_age.fill(1.0)
 	previous_mouse = NO_POINTER
 	stool_mouse = NO_POINTER
 	mouse = NO_POINTER
@@ -349,12 +358,25 @@ func bottle(x:float,y:float,i:int,index:int) -> void:
 	var pivot := Vector2(x+w/2,y)
 	if bottle_fall[index] >= 0.0:
 		pivot += Vector2(clampf(bottle_angles[index]*minf(bottle_fall[index],0.6)*22.0,-24.0,24.0),bottle_drop[index])
-	_art_transform(art_offset+pivot,bottle_angles[index],Vector2.ONE)
+	var age := bottle_spawn_age[index]
+	var rise := smoothstep(0.0, 0.24, age)
+	_art_transform(art_offset+pivot,bottle_angles[index],Vector2(1.0, lerpf(0.82, 1.0, rise)))
 	var region := Rect2(BOTTLE_ORIGIN + Vector2(i * BOTTLE_CELL.x, 0), BOTTLE_CELL)
 	paint.draw_texture_rect_region(atlas, Rect2(-17, -86, BOTTLE_CELL.x, BOTTLE_CELL.y), region)
 	var proximity := clampf(1.0 - mouse.distance_to(p) / 35.0, 0.0, 1.0)
 	if proximity > 0.0:
 		paint.draw_rect(Rect2(-w/2+3,-h+12,3,h-16), Color("c5a5a0").lerp(Color("fff5df"), proximity))
+	if bottle_labels[index] >= 0:
+		var stamp := str(bottle_labels[index])
+		var font := ThemeDB.fallback_font
+		var label_width := maxf(w, 25.0)
+		var point_size := mini(19, floori(19.0 * (label_width - 3.0) / maxf(1.0, font.get_string_size(stamp, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x)))
+		var label := Rect2(-label_width * 0.5, -30.0, label_width, 23.0)
+		paint.draw_rect(label, Color("#e5ba80").lerp(Color("#fff0c2"), (1.0 - rise) * 0.8))
+		paint.draw_line(label.position + Vector2(0, 1), Vector2(label.end.x, label.position.y + 1), Color("#ffe1a4"), 1.0)
+		paint.draw_line(Vector2(label.position.x, label.end.y), label.end, Color("#824e38"), 2.0)
+		var baseline := label.get_center().y + (font.get_ascent(point_size) - font.get_descent(point_size)) * 0.5
+		paint.draw_string(font, Vector2(label.position.x, baseline), stamp, HORIZONTAL_ALIGNMENT_CENTER, label_width, point_size, Color("#34212b"))
 	_art_transform(art_offset)
 
 
@@ -552,6 +574,24 @@ func bottle_blocked(index: int) -> bool:
 	return (x >= 100.0 and x <= 235.0) or (x >= 625.0 and x <= 755.0)
 
 
+func bottle_center(index: int) -> Vector2:
+	var row: int = index / 13
+	return Vector2(117 + (index % 13) * 51 + row * 8, 158 + row * 105)
+
+
+func tap_numbered_bottle(pointer: Vector2) -> bool:
+	if bottle_label_count < 0:
+		return false
+	for i in range(bottle_fall.size()):
+		var center := bottle_center(i)
+		if bottle_fall[i] < 0.0 and Rect2(center - Vector2(18, 36), Vector2(36, 68)).has_point(pointer):
+			bottle_speeds[i] = 5.5 if pointer.x <= center.x else -5.5
+			bottle_lean[i] = 0.0
+			bottle_wait[i] = 0.22
+			return true
+	return false
+
+
 func update_bottles(delta: float) -> void:
 	if not mouse_ready:
 		previous_mouse = mouse
@@ -560,8 +600,11 @@ func update_bottles(delta: float) -> void:
 	if mouse.x < -900.0 or previous_mouse.x < -900.0:
 		movement = Vector2.ZERO
 	var dropped := 0
+	var numbered_drops: Array[int] = []
 	for i in range(26):
+		bottle_spawn_age[i] = minf(1.0, bottle_spawn_age[i] + delta)
 		if bottle_fall[i] >= 0.0:
+			var previous_fall := bottle_fall[i]
 			bottle_fall[i] += delta
 			var floor_drop: float = 456.0-(190.0+float(i / 13)*105.0)
 			var t_hit: float = sqrt(2.0*floor_drop/980.0)
@@ -573,19 +616,26 @@ func update_bottles(delta: float) -> void:
 				var bounce_t: float = t-t_hit
 				bottle_drop[i] = floor_drop-maxf(0.0,75.0*bounce_t-490.0*bounce_t*bounce_t)
 				bottle_angles[i] = lerpf(bottle_angles[i],signf(bottle_speeds[i])*PI*0.5,1.0-exp(-9.0*delta))
+				if bottle_label_count >= 0 and previous_fall < t_hit:
+					var landing := Vector2(bottle_center(i).x + clampf(bottle_angles[i] * minf(t_hit, 0.6) * 22.0, -24.0, 24.0), 456.0)
+					numbered_bottle_landed.emit(i, ART_ORIGIN + landing)
 			if bottle_fall[i] > 2.2+float(i%4)*0.23:
 				bottle_fall[i] = -1.0
 				bottle_drop[i] = 0.0
 				bottle_angles[i] = 0.0
 				bottle_speeds[i] = 0.0
 				bottle_lean[i] = 0.0
+				if bottle_label_count >= 0:
+					bottle_labels[i] = bottle_label_count
+					bottle_spawn_age[i] = 0.0
 			continue
 		var row: int = i / 13
-		var center := Vector2(117+(i%13)*51+row*8,158+row*105)
+		var center := bottle_center(i)
 		var nearest := Geometry2D.get_closest_point_to_segment(center,previous_mouse,mouse) if movement.length_squared()>0.01 else mouse
 		if movement.length()>1.0 and movement.length()<350.0 and nearest.distance_to(center)<28.0 and bottle_wait[i]<=0.0:
 			var direction := signf(movement.x) if absf(movement.x)>0.5 else (1.0 if i%2==0 else -1.0)
-			bottle_speeds[i] += direction*clampf(movement.length()*0.065,0.25,3.8)*motion_strength
+			var brush_strength := 1.0 if bottle_label_count >= 0 else motion_strength
+			bottle_speeds[i] += direction*clampf(movement.length()*0.065,0.25,3.8)*brush_strength
 			bottle_lean[i] = 0.0
 			bottle_wait[i] = 0.18
 		var old := bottle_angles[i]
@@ -595,9 +645,11 @@ func update_bottles(delta: float) -> void:
 		if absf(old)<0.46 and absf(bottle_angles[i])>=0.46:
 			var direction: int = 1 if bottle_angles[i]>0 else -1
 			var neighbor := i+direction
-			if (i%4==1 or i%7==3) and not bottle_blocked(i):
+			if bottle_label_count >= 0 or ((i%4==1 or i%7==3) and not bottle_blocked(i)):
 				bottle_fall[i] = 0.0
 				dropped += 1
+				if bottle_label_count >= 0:
+					numbered_drops.append(i)
 				bottle_speeds[i] = direction*1.65
 			elif neighbor>=row*13 and neighbor<row*13+13 and bottle_fall[neighbor]<0.0:
 				bottle_speeds[neighbor] += direction*0.85
@@ -612,6 +664,8 @@ func update_bottles(delta: float) -> void:
 	previous_mouse = mouse
 	if dropped > 0:
 		bottles_dropped.emit(dropped)
+	if not numbered_drops.is_empty():
+		numbered_bottles_dropped.emit(numbered_drops)
 
 
 func trace_letter(path: PackedVector2Array, color: Color, phase: float) -> void:

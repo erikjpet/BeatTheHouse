@@ -1,0 +1,67 @@
+extends SceneTree
+
+const Meta := preload("res://scripts/core/meta_collection_service.gd")
+const Durable := preload("res://scripts/core/durable_store.gd")
+const BarArt := preload("res://scripts/ui/bar_interior_art.gd")
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var meta := Meta.new()
+	meta.load()
+	meta.ticket_shelf().profile_namespace = "dive-bar-reward-test"
+	var before := meta.presentation_snapshot()
+	var first := meta.dive_bar_bottles_dropped()
+	var room := BarArt.new()
+	room.bottle_label_count = first
+	root.add_child(room)
+	var landed: Array[int] = []
+	room.numbered_bottle_landed.connect(func(index: int, _point: Vector2) -> void: landed.append(index))
+	room.numbered_bottles_dropped.connect(func(indices: Array[int]) -> void:
+		var saved := meta.record_dive_bar_bottles(indices.size())
+		room.bottle_label_count = saved.count
+	)
+	var tapped := room.tap_numbered_bottle(room.bottle_center(1))
+	for step in range(240):
+		room.update_bottles(1.0 / 60.0)
+	var result := meta.record_dive_bar_bottles(149)
+	var after := meta.snapshot()
+	var reloaded := Meta.new()
+	reloaded.load()
+	Durable.debug_force_write_failure = true
+	var failure := reloaded.record_dive_bar_bottles(20)
+	Durable.debug_force_write_failure = false
+	var kinds := {}
+	var products := {}
+	var offsets := {}
+	var valid := true
+	for reward: Dictionary in result.rewards:
+		var kind: String = reward.kind
+		valid = valid and not offsets.has(reward.drop_offset)
+		offsets[reward.drop_offset] = true
+		kinds[kind] = int(kinds.get(kind, 0)) + 1
+		if kind == "item":
+			valid = valid and _has_instance(after.owned_instances, reward.instance_id)
+		elif kind == "ticket":
+			valid = valid and _has_instance(after.unopened_bags, reward.instance_id)
+			products[reward.product] = true
+	valid = valid and tapped and landed == [1] and room.bottle_labels[1] == first + 1
+	valid = valid and result.ok and result.count == first + 150 and kinds.size() == 3 and products.size() == 3
+	# The initial click was saved separately and can earn the first gold.
+	var gold_delta := int(after.gold_balance) - int(before.gold_balance)
+	valid = valid and gold_delta >= int(kinds.get("gold", 0)) and gold_delta <= int(kinds.get("gold", 0)) + 1
+	valid = valid and not failure.ok and reloaded.snapshot() == after
+	room.free()
+	if not valid:
+		push_error("Dive Bar drops must increment once, stamp replacements and durably deposit all reward types.")
+	quit(0 if valid else 1)
+
+
+func _has_instance(rows: Array, instance_id: int) -> bool:
+	for row: Dictionary in rows:
+		if int(row.instance_id) == instance_id:
+			return true
+	return false

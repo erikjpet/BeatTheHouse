@@ -2,6 +2,8 @@
 
 ## Now
 
+- [ ] Polish Dive Bar menu focus and fixture labels, add persistent numbered bottles and Home rewards, and verify on NEXT with a GIF showcase.
+
 - [x] Rebuild roulette with a 3D wheel, simulated ball and divider contacts, a new betting table and spin close-up. Preserve the 60/40 wheel bias, green magnet and cheats.
 
 - [x] Update the Crystal Ball hint in the same room and cue the player when it changes.

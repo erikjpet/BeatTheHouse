@@ -1797,6 +1797,73 @@ func add_gold(amount: int) -> int:
 	return int(_store.get("gold_balance", 0))
 
 
+func dive_bar_bottles_dropped() -> int:
+	_ensure_store_ready()
+	return int(_store.get("dive_bar_bottles_dropped", 0))
+
+
+func record_dive_bar_bottles(count: int) -> Dictionary:
+	var first := dive_bar_bottles_dropped()
+	if count <= 0:
+		return {"ok": true, "count": first, "rewards": []}
+	var before := snapshot()
+	var profile: String = ticket_shelf().profile_namespace
+	var rewards: Array[Dictionary] = []
+	var gold := 0
+	for offset in range(count):
+		var key := "%s/dive-bar/%d" % [profile, first + offset + 1]
+		var seed_value := RngStreamScript.derive_seed(1, 1, key)
+		var roll := RandomNumberGenerator.new()
+		roll.seed = seed_value
+		var reward := _dive_bar_reward(roll, key, seed_value)
+		if not reward.is_empty():
+			reward["drop_offset"] = offset
+			rewards.append(reward)
+			if reward.kind == "gold":
+				gold += 1
+	_store["dive_bar_bottles_dropped"] = first + count
+	_store["gold_balance"] = int(_store.gold_balance) + gold
+	if save() != OK:
+		_store = before
+		_rebuild_owned_instance_index()
+		_state_revision += 1
+		return {"ok": false, "count": first, "rewards": []}
+	if gold > 0:
+		gold_delta_applied.emit(gold)
+	return {"ok": true, "count": first + count, "rewards": rewards}
+
+
+func _dive_bar_reward(roll: RandomNumberGenerator, key: String, seed_value: int) -> Dictionary:
+	match roll.randi_range(0, 9):
+		0:
+			return {"kind": "gold", "title": "1 Gold", "destination": "Home treasury"}
+		1:
+			var rng := RngStreamScript.new()
+			rng.configure(seed_value)
+			var rolled := _collection_resolver().roll_virtual_bag_item(rng, key)
+			if rolled.is_empty():
+				return {}
+			var item: Dictionary = rolled.item
+			item["source"] = "Dive Bar"
+			item["generation_seed"] = rolled.generation_seed
+			var granted := grant_instance(item)
+			var definition: Dictionary = rolled.definition
+			var icon := str(definition.get("icon_key", definition.get("id", "bag")))
+			var art: String = definition.get("asset_path", "res://assets/art/items/%s.png" % icon)
+			return {"kind": "item", "title": definition.display_name, "asset_path": art,
+				"item_id": definition.get("id", ""), "instance_id": granted.instance_id, "destination": "Home collection"}
+		2:
+			var products := TicketCollection.PRODUCTS.keys()
+			var series := TicketCollection.Series.SETS.keys()
+			var product: String = products[roll.randi_range(0, products.size() - 1)]
+			var wrapper := _grant_ticket_product(product, series[roll.randi_range(0, series.size() - 1)], "Dive Bar", key)
+			if wrapper.is_empty():
+				return {}
+			return {"kind": "ticket", "title": TicketCollection.wrapper_name(wrapper), "product": product,
+				"instance_id": wrapper.instance_id, "destination": "Home Bag Shelf"}
+	return {}
+
+
 # Emit currency changes only for actual mutations.
 func _set_gold_balance(value: int) -> void:
 	var amount := maxi(0, value) - int(_store.get("gold_balance", 0))
@@ -1894,6 +1961,7 @@ func _normalize_store(data: Dictionary) -> Dictionary:
 		if definition > 0:
 			album[str(definition)] = true
 	normalized["gold_balance"] = maxi(0, int(normalized.get("gold_balance", 0)))
+	normalized["dive_bar_bottles_dropped"] = maxi(0, int(normalized.get("dive_bar_bottles_dropped", 0)))
 	normalized["housing_tier"] = _normalize_housing_tier(str(normalized.get("housing_tier", JsonCoerceScript._copy_dict(normalized.get("meta_home", {})).get("housing_tier", HOUSING_BACK_ALLEY))))
 	normalized["owned_containers"] = _normalized_containers(normalized.get("owned_containers", []))
 	normalized["loadout"] = _filtered_packed_ids_for(
