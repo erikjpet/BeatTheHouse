@@ -5527,6 +5527,14 @@ func _refresh_economy(defer_bankroll_zero: bool = false) -> void:
 
 
 func has_pending_paid_game_resolution() -> bool:
+	var states: Variant = current_environment.get("game_states", {})
+	if states is Dictionary:
+		var hand: Variant = states.get("crew_draw_poker", {})
+		if hand is Dictionary and hand.get("schema") == "crew_draw_table" \
+				and hand.get("phase") in ["preflop", "flop", "turn", "river"] \
+				and hand.get("player_all_in") == true and int(hand.get("player_contribution", 0)) > 0 \
+				and int(hand.get("pot", 0)) > 0:
+			return true
 	var pool_wager: Dictionary = narrative_flags.get(BarPoolWager.RECORD, {})
 	return pool_wager.get("phase") == "cash_rack" \
 		or _blackjack_authority_has_unsettled_wager() \
