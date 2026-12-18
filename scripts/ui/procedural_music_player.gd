@@ -95,6 +95,7 @@ const MUSIC_STEM_PLAYBACK_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_l
 const MUSIC_STATE_LAYER_ROLES := ["state_heat", "state_heatmax", "state_watched", "state_drunk", "state_showdown", "state_win", "state_broke"]
 const STATE_LAYER_SUFFIX := ":state_layers:v1"
 const STATE_SIREN := "state_siren"
+const WEB_PERCUSSION := ["state_heat_percussion", "state_heatmax_percussion", "state_win_percussion"]
 const MUSIC_MIX_LERP_KEYS := ["pad", "bass", "bass_dark", "lead", "drums_low", "drums_high", "drums_high_double", "tension", "texture"]
 const MUSIC_MIX_QUANTIZED_KEYS := ["bass", "bass_dark", "lead", "drums_high_double", "tension"]
 const MUSIC_FEATURE_LERP_KEYS := ["feature", "venue_duck"]
@@ -2355,6 +2356,7 @@ func _state_layer_gain(role: String) -> float:
 		if audio_calm:
 			return 0.0
 		role = "state_heatmax"
+	role = role.trim_suffix("_percussion")
 	var weight := float(_state_layer_live.get(role, 0.0))
 	return weight * float(_state_balance.get("trims", {}).get(role, 1.0)) * _state_voice_gain()
 
@@ -4191,6 +4193,7 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 	var rate := 22050 if web or total_bytes + overhead > _pcm_cache_budget_bytes else SAMPLE_RATE
 	var frames := int(float(song.duration) * rate)
 	var noise := _state_noise(rate)
+	var full_noise := _state_noise(SAMPLE_RATE) if web else noise
 	var streams := {}
 	var voice_cache := {}
 	var siren := PackedFloat32Array()
@@ -4199,20 +4202,34 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 		var state := str(role).trim_prefix("state_")
 		var samples := PackedFloat32Array()
 		samples.resize(frames)
+		# The noise hits repeat the same score every bar. Keep them at
+		# 44.1 kHz without storing another whole song at that rate.
+		var drums := PackedFloat32Array()
+		var drum_role := str(role) + "_percussion"
+		if web and drum_role in WEB_PERCUSSION:
+			drums.resize(int(beat * 4 * SAMPLE_RATE))
 		for bar in range(bars):
 			for event in MusicStateLayersScript.layer_events(state, song, bar, state):
 				if token > 0 and _generation_was_cancelled(token):
 					return {}
+				if not drums.is_empty() and event.voice in ["hat", "snare", "clap"]:
+					if bar == 0:
+						_render_state_event(drums, event, 0, beat, SAMPLE_RATE, full_noise, {})
+					continue
 				if event.voice == "siren":
 					if bar == 0:
 						_render_state_event(siren, event, 0, beat, rate, noise, voice_cache)
 					continue
 				_render_state_event(samples, event, bar * 4, beat, rate, noise, voice_cache)
+		if not drums.is_empty():
+			streams[drum_role] = _state_stream(drums, SAMPLE_RATE, token)
+			if streams[drum_role] == null:
+				return {}
 		streams[role] = _state_stream(samples, rate, token)
 		if streams[role] == null:
 			return {}
 	streams[STATE_SIREN] = _state_stream(siren, rate, token)
-	streams["fill"] = _state_fill_stream(beat, rate, token, noise)
+	streams["fill"] = _state_fill_stream(beat, SAMPLE_RATE if web else rate, token, full_noise)
 	return streams
 
 
@@ -4735,7 +4752,7 @@ func _prebuilt_state_layers(profile: Dictionary) -> Dictionary:
 	if id.is_empty() or id != id.validate_filename() or not str(profile.get("authored_track_id", "")).is_empty():
 		return {}
 	var layers := {}
-	for role in MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]:
+	for role in MUSIC_STATE_LAYER_ROLES + [STATE_SIREN] + WEB_PERCUSSION:
 		var path := "%s/%s.%s.bthadpcm.gz" % [MUSIC_PROCEDURAL_WEB_ROOT, id, role]
 		var stream := _load_web_adpcm_stream(path, 0, true) as AudioStreamWAV
 		if stream == null:
@@ -4745,6 +4762,38 @@ func _prebuilt_state_layers(profile: Dictionary) -> Dictionary:
 	if fill != null:
 		layers["fill"] = fill
 	return layers
+
+
+# The desktop renderer holds each sample for one stride. Let the Web
+# decoder restore those steps first on the parts that carry most of the
+# upper harmonics. Allow for both sides of a crossfade and a pending cue.
+func _web_playback_strides(stems: Dictionary, layers: Dictionary) -> Dictionary:
+	var available := _pcm_cache_budget_bytes
+	for stream: AudioStreamWAV in stems.values():
+		available -= stream.data.size() + stream.loop_end * 4
+	var peak_layer := 0
+	for role in layers:
+		var stream: AudioStreamWAV = layers[role]
+		# Godot keeps the packed file. The bridge retains a packed copy
+		# for each state but always decodes the short one-shot fill.
+		available -= stream.data.size()
+		if role == "fill":
+			available -= _u32_le(stream.data, 12) * 4
+			continue
+		available -= stream.data.size()
+		if role in MUSIC_STATE_LAYER_ROLES:
+			peak_layer = maxi(peak_layer, stream.loop_end * 4)
+		else:
+			available -= stream.loop_end * 4
+	available -= peak_layer * 2
+	var strides := {}
+	for role in ["pad", "lead", "bass", "bass_dark", "drums_high", "drums_high_double", "drums_low", "texture"]:
+		var cost := int(stems[role].loop_end) * (AMBIENT_RENDER_STRIDE_FRAMES - 1) * 4
+		if cost > available:
+			break
+		strides[role] = AMBIENT_RENDER_STRIDE_FRAMES
+		available -= cost
+	return strides
 
 
 func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
@@ -4771,6 +4820,7 @@ func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
 	contract["sample_rate"] = rate
 	contract["track_id"] = "web_prebuilt_%s_%s" % [archetype_id, str(profile.get("palette_id", ""))]
 	contract["state_layers"] = _prebuilt_state_layers(profile)
+	contract["playback_strides"] = _web_playback_strides(stems, contract.state_layers)
 	contract["state_config"] = MusicStateLayersScript.load_config().states
 	contract["room_drive"] = SHOWDOWN_ROOM_DRIVE
 	contract["neutral_mix"] = _neutral_music_mix_vector()
