@@ -110,9 +110,10 @@ starts [Travel](../tests/test_travel.gd) twice to verify a cold Continue.
 
 ## Where to make a change
 
-Follow a feature across folders. For example, the [ticket market](../scripts/core/tickets/)
-sets prices, the [scratch cabinet](../scripts/games/scratch_tickets/) handles
-play and the [ticket views](../scripts/ui/tickets/) display packs and quotes.
+Follow a feature across folders. The [ticket market](../scripts/core/tickets/)
+sets prices. The [game](../scripts/games/scratch_tickets.gd) resolves purchases
+and redemption, [cabinet helpers](../scripts/games/scratch_tickets/) draw the
+machine and [ticket views](../scripts/ui/tickets/) display packs and quotes.
 The [game catalog](../data/games/games.json) points to the entry scripts in
 `scripts/games/`. Some artwork and [trailer recipes](../branding/content-packages/)
 also load scripts by path. Check those references before moving a script.
