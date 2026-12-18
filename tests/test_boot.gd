@@ -5,6 +5,13 @@ const BarArt := preload("res://scripts/ui/bar_interior_art.gd")
 const PoolArt := preload("res://scripts/ui/bar_pool_table_art.gd")
 
 
+class NextWebHost extends FoundationMain:
+	var page_path := ""
+
+	func _play_page_path() -> String:
+		return page_path
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -61,6 +68,8 @@ func _run() -> void:
 	app.queue_free()
 	await process_frame
 	if diagnostics_requested:
+		var next_practice_passed := await _check_next_practice()
+		passed = passed and next_practice_passed
 		OS.unset_environment("BTH_DISTRIBUTION_BUILD")
 		var qa_app := MAIN.instantiate()
 		root.add_child(qa_app)
@@ -71,6 +80,40 @@ func _run() -> void:
 		qa_app.queue_free()
 		await process_frame
 	quit(0 if passed and menu_passed else 1)
+
+
+func _check_next_practice() -> bool:
+	var original := BuildIdentity.manifest()
+	var commit := "0123456789".repeat(4)
+	BuildIdentity._manifest_cache = _test_build_manifest("web", commit, "0.6.2-dev+" + commit.left(12))
+	var scene := MAIN.instantiate()
+	scene.set_script(NextWebHost)
+	var app := scene as NextWebHost
+	app.page_path = "/p/beat-the-house/play/archive/v0.6.2/index.html"
+	var archive_gated := not app.show_game_library_launcher
+	app.page_path = BuildIdentity.NEXT_WEB_PATH + "f".repeat(40) + "/"
+	var mismatched_source_gated := not app.show_game_library_launcher
+	app.page_path = BuildIdentity.NEXT_WEB_PATH + commit + "/index.html"
+	root.add_child(app)
+	await process_frame
+	var launched := false
+	if app.game_library_button != null and app.environment_library_button != null:
+		_click_fixture(app.environment_library_button)
+		_click_fixture(app.main_menu_background._object_card.action_button)
+		var environments_open := app.environment_test_menu != null and app.environment_test_menu.is_visible_in_tree()
+		app.close_environment_test_menu()
+		await process_frame
+		_click_fixture(app.game_library_button)
+		_click_fixture(app.main_menu_background._object_card.action_button)
+		launched = environments_open and app.game_test_menu != null and app.game_test_menu.is_visible_in_tree()
+		app.close_game_test_menu()
+	app.queue_free()
+	await process_frame
+	BuildIdentity._manifest_cache = original
+	if not (archive_gated and mismatched_source_gated and launched):
+		push_error("NEXT must expose both practice fixtures only at the matching Web build path.")
+		return false
+	return true
 
 
 func _check_distribution_access(app: Node) -> bool:
@@ -141,13 +184,7 @@ func _check_distribution_access(app: Node) -> bool:
 func _check_distribution_support(app: Node, menu: SettingsMenu) -> bool:
 	var original := BuildIdentity.manifest()
 	var commit := "0123456789".repeat(4)
-	var digest := "a".repeat(64)
-	BuildIdentity._manifest_cache = {
-		"schema": "beat_the_house.build_manifest/v1", "build_version": BuildIdentity.release_version(),
-		"source_commit": commit, "source_tree": "f".repeat(40), "platform": "windows",
-		"dirty_state_digest": digest, "engine_sha256": digest,
-		"export_presets_sha256": digest, "native_library_sha256": digest,
-	}
+	BuildIdentity._manifest_cache = _test_build_manifest("windows", commit, BuildIdentity.release_version())
 	var display := BuildIdentity.display_version()
 	var report: Dictionary = JSON.parse_string(app.support_diagnostics_text())
 	BuildIdentity._manifest_cache = original
@@ -163,6 +200,16 @@ func _check_distribution_support(app: Node, menu: SettingsMenu) -> bool:
 		return false
 	menu.licenses.button_pressed = false
 	return true
+
+
+func _test_build_manifest(platform: String, commit: String, version: String) -> Dictionary:
+	var digest := "a".repeat(64)
+	return {
+		"schema": "beat_the_house.build_manifest/v1", "build_version": version,
+		"source_commit": commit, "source_tree": "f".repeat(40), "platform": platform,
+		"dirty_state_digest": digest, "engine_sha256": digest,
+		"export_presets_sha256": digest, "native_library_sha256": digest,
+	}
 
 
 func _check_live_bar_menu(app: Node) -> bool:

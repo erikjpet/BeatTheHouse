@@ -4,7 +4,6 @@ extends "res://scripts/ui/apartment_floor.gd"
 func _draw() -> void:
 	draw_set_transform(Vector2(0, ROOM_DROP) / pixel_size, 0, Vector2.ONE / pixel_size)
 	_panel_wall(1010, 555)
-	_floorboards(596, 555)
 	_draw_hall_painting(1.0)
 	for x in [480, 850]:
 		var tint := Color("f9a25d") if x == 480 else Color("69d3eb")

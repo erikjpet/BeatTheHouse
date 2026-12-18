@@ -43,9 +43,11 @@ func _ready() -> void:
 	add_child(_collect_sound)
 
 
-func shatter(point: Vector2, bottle_index: int, reward: Dictionary) -> void:
+func shatter(point: Vector2, bottle_index: int, fall_energy: float, reward: Dictionary) -> void:
 	if is_visible_in_tree() and _break_gap <= 0.0:
-		_break_sound.pitch_scale = 0.94 + float(bottle_index % 5) * 0.032
+		var impact := smoothstep(1.0, 1.65, fall_energy)
+		_break_sound.volume_db = lerpf(-8.0, -4.5, impact)
+		_break_sound.pitch_scale = lerpf(1.03, 0.89, impact) + float(bottle_index % 5) * 0.023
 		_break_sound.play()
 		_break_gap = 0.065
 	if not reward.is_empty():

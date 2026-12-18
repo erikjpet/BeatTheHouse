@@ -12,7 +12,7 @@ const SAMPLE_STEPS := 8
 const SPIN_SECONDS := SPIN_MSEC * 0.001
 const DROP_MSEC := 3100
 const DROP_FRACTION := float(DROP_MSEC) / SPIN_MSEC
-const NUDGE_WINDOW_MSEC := 1250
+const NUDGE_WINDOW_MSEC := 1800
 const LOCK_FRACTION := 0.95
 const INNER := 0.56
 const LIP := 0.79
@@ -53,6 +53,11 @@ var landed := false
 var skips := 0
 var last_pocket := -1
 var blade_bounce := 0.0
+var bed_bounce := 0.0
+var cone_slope := 0.0
+var lip_msec := -1
+var kickouts := 0
+var bed_hits := 0
 var nudge := {}
 
 
@@ -70,7 +75,7 @@ static func race_height(dims: Vector4) -> float:
 	return dims.x * (1.0 - LIP) * APRON_SLOPE + (dims.y - dims.x) * BANK_SLOPE + dims.z * sqrt(1.0 + BANK_SLOPE * BANK_SLOPE)
 
 
-func solve(launch: Dictionary, profile: Dictionary, count: int, impulse_msec: int = -1) -> Dictionary:
+func solve(launch: Dictionary, profile: Dictionary, count: int, impulse_msec: int = -1, strength: float = 1.0) -> Dictionary:
 	var dims := geometry(profile)
 	wheel = dims.x
 	rim = dims.y
@@ -117,14 +122,19 @@ func solve(launch: Dictionary, profile: Dictionary, count: int, impulse_msec: in
 	drop["roll_rad_sec"] = angular_velocity.length()
 	# A bevel can kick the ball up, skim it along a fret or throw it back
 	# across the apron. All variation comes from this launch, never a bet.
-	blade_bounce = clampf(rebound * (0.98 + 0.24 * float(launch.micro)), 0.32, 0.86)
+	# Hard brass and the sloping inner cone redirect tangential energy into
+	# lift. The softer pocket bed absorbs the last few low-speed contacts.
+	var grain := float(launch.micro)
+	blade_bounce = clampf(0.48 + rebound + 0.17 * grain, 0.38, 0.89)
+	bed_bounce = clampf(0.56 + rebound - 0.17 * grain, 0.40, 0.90)
+	cone_slope = clampf(0.60 + float(launch.scatter) * 0.8, 0.24, 0.94)
 	var impact_step := ceili((impulse_msec - DROP_MSEC) * 0.001 / STEP) if impulse_msec >= DROP_MSEC else -1
 	var quiet_steps := 0
 	for step in range(480 * 8):
 		if step == impact_step:
 			if step % SAMPLE_STEPS != 0:
 				trajectory.append(_frame((drop_time + elapsed) / SPIN_SECONDS, "nudge"))
-			_apply_nudge()
+			_apply_nudge(strength)
 			quiet_steps = 0
 		_step(float(launch.scatter))
 		if landed and position.y < 0.0 and _relative_velocity().length_squared() < 0.0016:
@@ -163,6 +173,7 @@ func solve(launch: Dictionary, profile: Dictionary, count: int, impulse_msec: in
 	var relative := fposmod(float(last.ball_angle) - rotor, TAU)
 	return {
 		"trajectory": trajectory, "duration_msec": duration_msec, "lock_fraction": lock, "pocket_skips": skips, "nudge": nudge,
+		"lip_msec": lip_msec, "kickouts": kickouts, "bed_hits": bed_hits,
 		"launch": launch, "drop": drop, "drop_time": drop_time,
 		"deflector_index": deflector, "rail_hits": rail_hits, "impacts": cue_times,
 		"deflect": {"deflector_index": deflector, "scatter_angle": launch.scatter, "restitution": diamond_bounce},
@@ -178,7 +189,7 @@ func _frame(t: float, phase: String) -> Dictionary:
 		"radius_m": _radial().length(), "height_m": position.y, "phase": phase}
 
 
-func _apply_nudge() -> void:
+func _apply_nudge(strength: float) -> void:
 	# A short tap at the bowl gives the sphere a forward impulse and lift.
 	# The vertical component clears the brass without choosing a destination.
 	var horizontal := velocity.slide(Vector3.UP)
@@ -188,8 +199,10 @@ func _apply_nudge() -> void:
 	var in_well := 1.0 - smoothstep(0.0, radius * 2.0, position.y)
 	var drive := lerpf(0.32, 0.14, smoothstep(0.45, 2.1, horizontal.length()))
 	var lift := lerpf(0.21, 0.81, in_well)
-	var impulse := mass * (forward * drive + Vector3.UP * (lift - in_well * minf(velocity.y, 0.0)))
-	nudge = {"at_msec": DROP_MSEC + roundi(elapsed * 1000.0), "before_speed": horizontal.length(),
+	# A harder strike lifts the ball clear of a taller divider. Forward
+	# velocity always follows the actual momentum at the instant of input.
+	var impulse := mass * strength * (forward * drive + Vector3.UP * (lift - in_well * minf(velocity.y, 0.0)))
+	nudge = {"strength": strength, "at_msec": DROP_MSEC + roundi(elapsed * 1000.0), "before_speed": horizontal.length(),
 		"angle": atan2(forward.z, forward.x), "impulse_ns": impulse.length()}
 	velocity += impulse / mass
 	nudge["after_speed"] = velocity.slide(Vector3.UP).length()
@@ -218,7 +231,7 @@ func _step(scatter: float) -> void:
 		var penetration := (_slope_height(r) - position.y) * normal.y + radius
 		if penetration > 0.0:
 			var spinning := r < wheel
-			var bounce := 0.24 if not spinning else 0.38 + 0.16 * absf(float(scatter))
+			var bounce := 0.24 if not spinning else blade_bounce * 0.80
 			if velocity.dot(normal) < -0.65:
 				_record_impact()
 			_contact(normal, penetration, bounce, spinning)
@@ -253,8 +266,16 @@ func _diamond(outward: Vector3, scatter: float) -> void:
 func _pocket(outward: Vector3, r: float) -> void:
 	var inner := wheel * INNER + radius
 	var outer := wheel * LIP - radius
+	if lip_msec < 0:
+		lip_msec = DROP_MSEC + roundi(elapsed * 1000.0)
 	if r < inner:
-		_contact(outward, inner - r, rebound, true)
+		var approach := -_relative_velocity().dot(outward)
+		if approach > 0.40 and position.y > -radius:
+			var face := (outward + Vector3.UP * cone_slope).normalized()
+			_contact(face, (inner - r) / face.dot(outward), blade_bounce, true)
+			_record_impact()
+		else:
+			_contact(outward, inner - r, rebound, true)
 	if position.y < 0.0:
 		if not landed:
 			entry_energy = 0.5 * (mass * _relative_velocity().length_squared() + ball_inertia * angular_velocity.length_squared())
@@ -283,14 +304,24 @@ func _pocket(outward: Vector3, r: float) -> void:
 			rail_hits += 1
 			_record_impact()
 		_contact(n, clearance - gap, blade_bounce, true)
-	var floor_gap := position.y + depth - radius
+	# A shallow dish between the frets can tip a fast sideways roll back
+	# into the air. Its center is flat so a slow ball can settle quietly.
+	var bed_width := maxf(radius * 0.4, r * sin(width * 0.5) - clearance)
+	var across := clampf((local - floorf(local) - 0.5) * width * r / bed_width, -1.0, 1.0)
+	var crown := minf(depth * 0.20, bed_width * 0.27)
+	var floor_gap := position.y + depth - radius - crown * across * across
 	if floor_gap < 0.0:
-		if velocity.y < -0.55:
+		var normal := (Vector3.UP - _tangent(outward) * (2.0 * crown * across / bed_width)).normalized()
+		var impact := -_relative_velocity().dot(normal)
+		if impact > 0.35:
+			bed_hits += 1
 			_record_impact()
-		_contact(Vector3.UP, -floor_gap, rebound, true)
-		_rolling_drag(_bed_velocity(), 5.4)
-	# A high-energy rebound can return to the apron.
-	if position.y > radius + wheel * FRET_HEIGHT:
+		var lively := smoothstep(0.13, 0.58, impact)
+		_contact(normal, -floor_gap * normal.y, lerpf(rebound, bed_bounce, lively), true)
+		_rolling_drag(_bed_velocity(), lerpf(5.4, 1.6, lively))
+	# Count real exits from a pocket, including balls that fall back into it.
+	if landed and position.y > radius + wheel * FRET_HEIGHT:
+		kickouts += 1
 		landed = false
 
 

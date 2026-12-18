@@ -2,12 +2,13 @@ extends Control
 
 signal bottles_dropped(count: int)
 signal numbered_bottles_dropped(indices: Array[int])
-signal numbered_bottle_landed(index: int, point: Vector2)
+signal numbered_bottle_landed(index: int, point: Vector2, fall_energy: float)
 
 const PoolNight := preload("res://scripts/core/bar_pool_night.gd")
 const Pool := preload("res://scripts/ui/bar_pool.gd")
 const BallArt := preload("res://scripts/ui/bar_pool_ball_art.gd")
 const Regular := preload("res://scripts/ui/bar_pool_opponent.gd")
+const BottleSplash := preload("res://scripts/ui/dive_bar_bottle_splash.gd")
 
 const ART_SIZE := Vector2(1935, 720)
 const ART_ORIGIN := Vector2(325, 0)
@@ -21,13 +22,8 @@ const CARD_OFFSET := Vector2(105, 0)
 const COUNTER_BACK_EDGE := 356.0
 const COUNTER_BASE := 501.0
 const COUNTER_FRONT := [Vector2(67, COUNTER_BACK_EDGE), Vector2(824, COUNTER_BACK_EDGE), Vector2(845,385), Vector2(845,401), Vector2(835,401), Vector2(835, COUNTER_BASE), Vector2(58, COUNTER_BASE), Vector2(58,401), Vector2(48,401), Vector2(48,385)]
-const GLASS := [Color("#a7d9c1"), Color("#f1c88a"), Color("#c4e2e6")]
-const LIQUID := [Color("#dca660"), Color("#c47b59"), Color("#d5b58a")]
-const LIQUID_ARCS := [Vector2(-43, 39), Vector2(-29, 63), Vector2(-9, 50), Vector2(13, 59),
-	Vector2(27, 46), Vector2(46, 39)]
-const SHARD_ARCS := [Vector2(-54, 35), Vector2(-36, 52), Vector2(-16, 67), Vector2(4, 47),
-	Vector2(22, 66), Vector2(41, 54), Vector2(57, 38)]
-const COUNTER_SPLASH_TIME := 0.56
+const BOTTLE_IMPACT_FLOOR := 456.0
+const LOWER_SHELF_DROP := BOTTLE_IMPACT_FLOOR - 295.0
 const POOL_FRONT := [Vector2(955,368), Vector2(1275,368), Vector2(1290,446), Vector2(1290,475), Vector2(940,475), Vector2(940,446)]
 const CARD_FRONT := [Vector2(950,508), Vector2(1180,508), Vector2(1210,535), Vector2(1210,566), Vector2(1188,584), Vector2(942,584), Vector2(920,566), Vector2(920,535)]
 
@@ -84,7 +80,7 @@ var bottle_label_count := -1
 var bottle_labels: Array[int] = []
 var bottle_spawn_age: Array[float] = []
 var _numbered_falls: Node2D
-var _counter_splashes: Array[Dictionary] = []
+var _counter_splashes: Array[BottleSplash] = []
 var tap_angles: Array[float] = [0.0, 0.0, 0.0]
 var tap_speeds: Array[float] = [0.0, 0.0, 0.0]
 var drawer_open: float = 0.0
@@ -316,40 +312,9 @@ func _draw_numbered_falls() -> void:
 	art_offset = ART_ORIGIN
 	_draw_falling_bottles()
 	_art_transform(art_offset)
-	for splash in _counter_splashes:
-		_draw_counter_splash(splash.point, splash.age, splash.palette)
-
-
-func _draw_counter_splash(origin: Vector2, age: float, palette: int) -> void:
 	var motion := lerpf(0.60, 1.0, motion_strength)
-	var liquid: Color = LIQUID[palette]
-	var glass: Color = GLASS[palette]
-	for i in range(LIQUID_ARCS.size()):
-		var t := age / (0.28 + (i % 3) * 0.048)
-		if t >= 1.0:
-			continue
-		var jet: Vector2 = LIQUID_ARCS[i]
-		var lift := 4.0 * t * (1.0 - t) * jet.y * motion
-		var tip := origin + Vector2(jet.x * t * motion, 22.0 - lift)
-		var tail := Vector2(-jet.x * 0.09, lerpf(10.0, -7.0, t)) * motion
-		var alpha := 1.0 - smoothstep(0.56, 1.0, t)
-		paint.draw_line(tip + tail, tip, Color(liquid, alpha), 3.0 * motion, true)
-		paint.draw_circle(tip, 2.2 * motion, Color(liquid.lightened(0.38), alpha), true, -1.0, true)
-	for i in range(SHARD_ARCS.size()):
-		var t := age / (0.37 + (i % 3) * 0.075)
-		if t >= 1.0:
-			continue
-		var arc: Vector2 = SHARD_ARCS[i]
-		var lift := 4.0 * t * (1.0 - t) * arc.y * motion
-		var tip := origin + Vector2(arc.x * t * motion, 26.0 - lift)
-		var angle := float(i) * 1.3 + t * (3.2 if i % 2 == 0 else -3.2)
-		var extent := motion * (0.93 + float(i % 3) * 0.19)
-		var a := tip + Vector2(-3.2, 2.0).rotated(angle) * extent
-		var b := tip + Vector2(5.4, -2.7).rotated(angle) * extent
-		var c := tip + Vector2(1.0, 4.2).rotated(angle) * extent
-		var alpha := 1.0 - smoothstep(0.62, 1.0, t)
-		paint.draw_colored_polygon(PackedVector2Array([a, b, c]), Color(glass.darkened(0.15), alpha))
-		paint.draw_line(a, b, Color(glass.lightened(0.52), alpha), maxf(1.0, extent), true)
+	for splash in _counter_splashes:
+		splash.draw(paint, motion)
 
 
 func _draw_falling_bottles() -> void:
@@ -445,12 +410,24 @@ func bottle(x:float,y:float,i:int,index:int) -> void:
 	if proximity > 0.0:
 		paint.draw_rect(Rect2(-w/2+3,-h+12,3,h-16), Color("c5a5a0").lerp(Color("fff5df"), proximity))
 	if bottle_labels[index] >= 0:
+		var drink: Dictionary = BottleSplash.DRINKS[i % BottleSplash.DRINKS.size()]
+		var liquid: Color = drink.liquid
+		var level := minf(-34.0, -h + 13.0 + float(index % 3) * 3.0)
+		var left := -w * 0.5 + 5.0
+		var right := w * 0.5 - 3.0
+		var slosh := clampf(bottle_angles[index] * 5.0, -3.0, 3.0)
+		var surface := Vector2(left, clampf(level - slosh, -h + 9.0, -31.0))
+		var far_surface := Vector2(right, clampf(level + slosh, -h + 9.0, -31.0))
+		paint.draw_colored_polygon(PackedVector2Array([surface, far_surface, Vector2(right, -29.0), Vector2(left, -29.0)]),
+			Color(liquid, 0.36))
+		paint.draw_line(surface, far_surface, Color(liquid.lightened(0.33), 0.53), 1.0)
 		var stamp := str(bottle_labels[index])
 		var font := ThemeDB.fallback_font
 		var label_width := maxf(w, 25.0)
 		var point_size := mini(19, floori(19.0 * (label_width - 3.0) / maxf(1.0, font.get_string_size(stamp, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x)))
 		var label := Rect2(-label_width * 0.5, -30.0, label_width, 23.0)
-		paint.draw_rect(label, Color("#e5ba80").lerp(Color("#fff0c2"), (1.0 - rise) * 0.8))
+		var paper := Color("#e5ba80").lerp(drink.glass, 0.16)
+		paint.draw_rect(label, paper.lerp(Color("#fff0c2"), (1.0 - rise) * 0.8))
 		paint.draw_line(label.position + Vector2(0, 1), Vector2(label.end.x, label.position.y + 1), Color("#ffe1a4"), 1.0)
 		paint.draw_line(Vector2(label.position.x, label.end.y), label.end, Color("#824e38"), 2.0)
 		var baseline := label.get_center().y + (font.get_ascent(point_size) - font.get_descent(point_size)) * 0.5
@@ -672,8 +649,9 @@ func tap_numbered_bottle(pointer: Vector2) -> bool:
 
 func update_bottles(delta: float) -> void:
 	for i in range(_counter_splashes.size() - 1, -1, -1):
-		_counter_splashes[i].age += delta
-		if _counter_splashes[i].age >= COUNTER_SPLASH_TIME:
+		var splash := _counter_splashes[i]
+		splash.age += delta
+		if splash.age >= splash.duration:
 			_counter_splashes.remove_at(i)
 	if not mouse_ready:
 		previous_mouse = mouse
@@ -688,7 +666,7 @@ func update_bottles(delta: float) -> void:
 		if bottle_fall[i] >= 0.0:
 			var previous_fall := bottle_fall[i]
 			bottle_fall[i] += delta
-			var floor_drop: float = 456.0-(190.0+float(i / 13)*105.0)
+			var floor_drop: float = BOTTLE_IMPACT_FLOOR-(190.0+float(i / 13)*105.0)
 			var t_hit: float = sqrt(2.0*floor_drop/980.0)
 			var t: float = bottle_fall[i]
 			if t < t_hit:
@@ -701,9 +679,14 @@ func update_bottles(delta: float) -> void:
 				if bottle_label_count >= 0 and previous_fall < t_hit:
 					var skid := clampf(bottle_angles[i] * minf(t_hit, 0.6) * 22.0, -24.0, 24.0)
 					var lip := Vector2(clampf(bottle_center(i).x + skid, 114.0, 764.0), COUNTER_BACK_EDGE)
+					var fall_energy := floor_drop / LOWER_SHELF_DROP
 					if _numbered_falls != null:
-						_counter_splashes.append({"point": lip, "age": 0.0, "palette": i % GLASS.size()})
-					numbered_bottle_landed.emit(i, ART_ORIGIN + lip)
+						var sprite := (i % 13) + (4 if i >= 13 else 0)
+						var push := clampf(bottle_speeds[i] / 3.0, -1.0, 1.0)
+						var visual_seed := bottle_label_count * 96601 + i * 1319
+						var span := Vector2(COUNTER_FRONT[0].x + 15.0, COUNTER_FRONT[1].x - 15.0)
+						_counter_splashes.append(BottleSplash.new(lip, sprite, fall_energy, push, visual_seed, span))
+					numbered_bottle_landed.emit(i, ART_ORIGIN + lip, fall_energy)
 			if bottle_fall[i] > 2.2+float(i%4)*0.23:
 				bottle_fall[i] = -1.0
 				bottle_drop[i] = 0.0
@@ -735,7 +718,9 @@ func update_bottles(delta: float) -> void:
 				dropped += 1
 				if bottle_label_count >= 0:
 					numbered_drops.append(i)
-				bottle_speeds[i] = direction*1.65
+					bottle_speeds[i] = direction * clampf(absf(bottle_speeds[i]) * 0.57, 1.4, 3.0)
+				else:
+					bottle_speeds[i] = direction*1.65
 			elif neighbor>=row*13 and neighbor<row*13+13 and bottle_fall[neighbor]<0.0:
 				bottle_speeds[neighbor] += direction*0.85
 				if i%3==0:

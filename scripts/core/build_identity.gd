@@ -4,6 +4,7 @@ extends RefCounted
 
 const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
 const MANIFEST_PATH := "res://build_manifest.json"
+const NEXT_WEB_PATH := "/p/beat-the-house/play/dev/"
 const REQUIRED_FIELDS := [
 	"build_version",
 	"source_commit",
@@ -44,6 +45,22 @@ static func manifest_is_valid(value: Dictionary = {}) -> bool:
 
 static func release_version() -> String:
 	return str(ProjectSettings.get_setting("application/config/version"))
+
+
+static func is_next_playtest_page(page_path: String) -> bool:
+	if not page_path.begins_with(NEXT_WEB_PATH):
+		return false
+	var value := manifest()
+	if not manifest_is_valid(value) or value.get("platform") != "web":
+		return false
+	var commit := str(value.source_commit)
+	if commit.length() != 40 or not commit.is_valid_hex_number(false):
+		return false
+	if not str(value.build_version).ends_with("-dev+" + commit.left(12)):
+		return false
+	# The NEXT entry redirects to the immutable directory for this build.
+	var directory := NEXT_WEB_PATH + commit + "/"
+	return page_path == directory or page_path == directory + "index.html"
 
 
 static func display_version() -> String:

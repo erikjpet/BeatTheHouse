@@ -372,10 +372,10 @@ func _on_bottles_dropped(indices: Array[int]) -> void:
 		_falling_rewards[indices[int(reward.drop_offset)]] = reward
 
 
-func _on_bottle_landed(index: int, point: Vector2) -> void:
+func _on_bottle_landed(index: int, point: Vector2, fall_energy: float) -> void:
 	var reward: Dictionary = _falling_rewards.get(index, {})
 	_falling_rewards.erase(index)
-	_bottle_rewards.shatter(ROOM_OFFSET + point, index, reward)
+	_bottle_rewards.shatter(ROOM_OFFSET + point, index, fall_energy, reward)
 
 
 func _home_reward_position() -> Vector2:
