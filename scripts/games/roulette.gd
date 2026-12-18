@@ -28,6 +28,14 @@ const NUDGE_ACTION := "roulette_nudge"
 const PRESS := "roulette_charge"
 const RELEASE := "roulette_release"
 const CANCEL := "roulette_cancel_charge"
+const PENDING_DELIVERY_VIEW := {
+	"table_notice": "A sealed action is waiting. Retry it or cancel back to the prior table ceremony.",
+	"can_spin": false,
+	"can_clear": false,
+	"can_undo": false,
+	"can_rebet": false,
+	"can_remove": false,
+}
 # Leave room for the sealed payout during the final coast, after all impacts.
 const SETTLE_LEAD_MSEC := 180
 const ROULETTE_SPIN_CHANNEL := "roulette_spin"
@@ -397,11 +405,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		spec["table_game_host_pending_delivery"] = pending_delivery.duplicate(true)
 		spec["table_game_host_retry_available"] = true
 		spec["table_game_host_cancel_available"] = true
-		spec["table_notice"] = "A sealed action is waiting. Retry it or cancel back to the prior table ceremony."
-		spec["can_spin"] = false
-		spec["can_clear"] = false
-		spec["can_undo"] = false
-		spec["can_rebet"] = false
+		spec.merge(PENDING_DELIVERY_VIEW, true)
 		spec["surface_action_bindings"] = {
 			"legal": {"action": "table_game_retry_pending", "index": 0},
 			"cheat": {"action": "table_game_cancel_pending", "index": 0},
@@ -490,9 +494,9 @@ func _table_view(run_state: RunState, environment: Dictionary, ui_state: Diction
 		"native_selected_surface_actions": _selected_surface_actions(session),
 	}
 	if realtime:
-		# Interrupted deliveries keep their retry and cancel controls.
-		if not current_surface_state.get("table_game_host_retry_available", false) and (
-				spin_active != (current_surface_state.get("phase") == "spinning")
+		if current_surface_state.get("table_game_host_retry_available", false):
+			view.merge(PENDING_DELIVERY_VIEW, true)
+		elif (spin_active != (current_surface_state.get("phase") == "spinning")
 				or past_post_available != bool(current_surface_state.get("past_post_available", false))):
 			view["surface_action_bindings"] = _roulette_bindings(spin_active, past_post_available)
 		return view
