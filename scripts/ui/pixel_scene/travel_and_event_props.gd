@@ -2,6 +2,7 @@ extends RefCounted
 ## Travel signs, event props and scenario markers.
 
 const IconSpriteRendererScript := preload("res://scripts/ui/icon_sprite_renderer.gd")
+const RoomObjects := preload("res://scripts/ui/pixel_scene/room_objects.gd")
 const C_POLICE_BLUE := Color("#1f64ff")
 
 var canvas: PixelSceneCanvas
@@ -127,7 +128,7 @@ func draw_public_prop_state_marker(rect: Rect2, object_data: Dictionary) -> void
 func draw_event_prop(rect: Rect2, object_data: Dictionary, selected: bool) -> void:
 	var prop := str(object_data.get("prop", "")).strip_edges()
 	if prop.is_empty():
-		prop = fallback_event_prop(str(object_data.get("visual_key", "")), str(object_data.get("icon_key", "")), str(object_data.get("state", "")))
+		prop = RoomObjects.fallback_event_prop(str(object_data.get("visual_key", "")), str(object_data.get("icon_key", "")), str(object_data.get("state", "")))
 	var accent := _event_prop_accent(prop, selected)
 	canvas._draw_interactable_light(rect, accent, selected)
 	match prop:

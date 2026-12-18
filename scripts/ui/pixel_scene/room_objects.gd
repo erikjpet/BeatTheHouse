@@ -236,10 +236,10 @@ static func _apply_draw_hints(object_data: Dictionary, object_type: String, inde
 			object_data["prop"] = "door" if index == 0 else "arrow"
 		"event":
 			if str(object_data.get("prop", "")).strip_edges().is_empty():
-				object_data["prop"] = _fallback_event_prop(str(object_data.get("visual_key", "")), str(object_data.get("icon_key", "")), str(object_data.get("state", "")))
+				object_data["prop"] = fallback_event_prop(str(object_data.get("visual_key", "")), str(object_data.get("icon_key", "")), str(object_data.get("state", "")))
 		"scenario_object":
 			if str(object_data.get("prop", "")).strip_edges().is_empty():
-				var scenario_prop := _fallback_event_prop(str(object_data.get("visual_key", "")), str(object_data.get("icon_key", "")), str(object_data.get("state", "")))
+				var scenario_prop := fallback_event_prop(str(object_data.get("visual_key", "")), str(object_data.get("icon_key", "")), str(object_data.get("state", "")))
 				var icon_hint := str(object_data.get("icon_key", "")).strip_edges().to_lower()
 				var authored_patron := icon_hint == "patron_talk" or icon_hint.begins_with("scenario_scene ")
 				object_data["prop"] = "room_fixture" if scenario_prop == "patron_talk" and not authored_patron else scenario_prop
@@ -394,7 +394,7 @@ static func vector2_from_dict(value: Variant, fallback: Vector2 = Vector2.ZERO) 
 	return Vector2(float(data.get("x", fallback.x)), float(data.get("y", fallback.y)))
 
 
-static func _fallback_event_prop(visual_key: String, icon_key: String, public_state: String = "") -> String:
+static func fallback_event_prop(visual_key: String, icon_key: String, public_state: String = "") -> String:
 	var explicit_icon := icon_key.strip_edges().to_lower()
 	if explicit_icon in [
 		"paper_note", "room_seating", "room_barrier", "room_signal", "room_refreshment",
