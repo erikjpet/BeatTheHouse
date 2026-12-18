@@ -136,20 +136,20 @@ func _add_context_object_actions(card: VBoxContainer, object_data: Dictionary) -
 		FoundationMain.CONTEXT_MODE_DIALOGUE:
 			app._add_card_button(card, "Talk", Callable(app, "start_dialogue").bind(source_id, object_data, true), false, true)
 		FoundationMain.CONTEXT_MODE_CASINO_FIXTURE:
-			app._add_card_button(card, "Inspect", Callable(app, "_inspect_casino_fixture").bind(object_data), false, true)
+			app._add_card_button(card, "Inspect", app.room_interaction.inspect_casino_fixture.bind(object_data), false, true)
 		FoundationMain.CONTEXT_MODE_NUMBERS:
 			app._add_card_button(card, "Talk Business" if source_id == "silas" else "Work the Desk" if source_id == "desk" else "Open Book", app.numbers_desk.open_surface.bind(source_id), false, true)
 		FoundationMain.CONTEXT_MODE_DELIVERY:
 			var delivery_actions := FoundationMain.JsonCoerceScript._copy_array(object_data.get("delivery_actions", []))
 			if delivery_actions.is_empty():
-				app._add_card_button(card, "Retrieve The Package" if source_id == "retrieve" else "Take The Package", Callable(app, "_activate_delivery_physical_action").bind(source_id), false, true)
+				app._add_card_button(card, "Retrieve The Package" if source_id == "retrieve" else "Take The Package", app.room_interaction.activate_delivery_physical_action.bind(source_id), false, true)
 			else:
 				for delivery_action_value in delivery_actions:
 					var delivery_action := FoundationMain.JsonCoerceScript._copy_dict(delivery_action_value)
 					var delivery_verb := str(delivery_action.get("verb", "")).strip_edges()
 					if delivery_verb.is_empty():
 						continue
-					app._add_card_button(card, str(delivery_action.get("label", delivery_verb.replace("_", " ").capitalize())), Callable(app, "_activate_delivery_physical_action").bind(delivery_verb), false, true)
+					app._add_card_button(card, str(delivery_action.get("label", delivery_verb.replace("_", " ").capitalize())), app.room_interaction.activate_delivery_physical_action.bind(delivery_verb), false, true)
 		FoundationMain.CONTEXT_MODE_HOME_TENURE:
 			app._add_card_button(card, str(object_data.get("label", "Pay")), Callable(app, "confirm_home_tenure_action"), false, true)
 		FoundationMain.CONTEXT_MODE_HOME_CONSOLE:
@@ -157,7 +157,7 @@ func _add_context_object_actions(card: VBoxContainer, object_data: Dictionary) -
 		FoundationMain.CONTEXT_MODE_HOME_SLEEP:
 			app._add_card_button(card, "Sleep", Callable(app, "confirm_home_sleep_action"), false, true)
 		FoundationMain.CONTEXT_MODE_HOME_STORAGE:
-			app._add_card_button(card, "Place container", Callable(app, "_show_place_container_popup"), false, true)
+			app._add_card_button(card, "Place container", app.inventory_ui.show_place_container_popup, false, true)
 		FoundationMain.CONTEXT_MODE_HOME_CONTAINER:
 			if app._is_meta_session():
 				app._add_card_button(card, "Open contents", Callable(app, "open_meta_container").bind(source_id), false, true)
@@ -178,7 +178,7 @@ func _add_context_object_actions(card: VBoxContainer, object_data: Dictionary) -
 		FoundationMain.CONTEXT_MODE_META_SAL_SHELF:
 			app._add_card_button(card, "Inspect", Callable(app, "open_meta_sal_shelf").bind(int(source_id)), false, true)
 		FoundationMain.CONTEXT_MODE_META_SAL_TALK:
-			app._add_card_button(card, "Talk", Callable(app, "_talk_to_sal"), false, true)
+			app._add_card_button(card, "Talk", app.conversations.talk_to_sal, false, true)
 			app._add_card_button(card, "Sell", Callable(app, "open_meta_sell_counter"), false, true)
 		FoundationMain.CONTEXT_MODE_TRAVEL:
 			_add_context_travel_actions(card, source_id)
@@ -199,7 +199,7 @@ func _add_context_object_actions(card: VBoxContainer, object_data: Dictionary) -
 			and not FoundationMain.JsonCoerceScript._copy_array(object_data.get("scenario_sequence_actions", [])).is_empty():
 		_add_context_scenario_sequence_actions(card, object_data)
 	if bool(object_data.get("delivery_handoff_direct", false)):
-		app._add_card_button(card, "Hand Over The Package", Callable(app, "_complete_delivery_handoff").bind(str(object_data.get("delivery_handoff_node_id", ""))), false, true)
+		app._add_card_button(card, "Hand Over The Package", app.room_interaction.complete_delivery_handoff.bind(str(object_data.get("delivery_handoff_node_id", ""))), false, true)
 	if not FoundationMain.JsonCoerceScript._copy_array(object_data.get("scenario_augmented_inline_actions", [])).is_empty():
 		_add_context_scenario_actions(card, {"inline_actions": object_data.get("scenario_augmented_inline_actions", [])})
 
@@ -233,7 +233,7 @@ func _add_context_scenario_actions(card: VBoxContainer, object_data: Dictionary)
 		var cost := maxi(0, int(action.get("cost", 0)))
 		if cost > 0:
 			label = "%s ($%d)" % [label, cost]
-		var button := app._add_card_button(card, label, Callable(app, "_activate_scenario_action").bind(
+		var button := app._add_card_button(card, label, app.scenario_actions.activate_scenario_action.bind(
 			str(action.get("scenario_owner_namespace", object_data.get("scenario_owner_namespace", "scenario"))),
 			str(action.get("scenario_stable_object_id", object_data.get("scenario_stable_object_id", ""))),
 			command_id,
@@ -253,7 +253,7 @@ func _add_context_scenario_sequence_actions(card: VBoxContainer, object_data: Di
 		var action := action_value as Dictionary
 		var action_id := str(action.get("id", ""))
 		if action_id.is_empty(): continue
-		app._add_card_button(card, str(action.get("label", action_id.replace("_", " ").capitalize())), Callable(app, "_activate_scenario_sequence_action").bind(object_data, action), false, action_id == str(object_data.get("confirm_action_id", "")))
+		app._add_card_button(card, str(action.get("label", action_id.replace("_", " ").capitalize())), app.scenario_actions.activate_scenario_sequence_action.bind(object_data, action), false, action_id == str(object_data.get("confirm_action_id", "")))
 
 
 func _add_game_object_context_details(card: VBoxContainer, game_id: String) -> void:
@@ -279,10 +279,10 @@ func _add_context_event_actions(card: VBoxContainer, event_id: String) -> void:
 		return
 	var event_definition := app.library.event(event_id) if app.library != null else {}
 	if app.conversations.event_is_person_conversation(event_id):
-		app._add_card_button(card, "Talk", Callable(app, "_start_person_event_conversation").bind(event_id), false, true)
+		app._add_card_button(card, "Talk", app.conversations.start_person_event_conversation.bind(event_id), false, true)
 		return
 	if not str(event_definition.get("dialogue_id", "")).strip_edges().is_empty():
-		app._add_card_button(card, "Talk", Callable(app, "_start_event_dialogue").bind(event_id), false, true)
+		app._add_card_button(card, "Talk", app.conversations.start_event_dialogue.bind(event_id), false, true)
 		return
 	if app._event_uses_canonical_popup_choice_surface(event_id):
 		app._add_card_button(card, "Open Responses", Callable(app, "_activate_event_object").bind(event_id), false, true)
@@ -313,7 +313,7 @@ func _add_context_event_inline_actions(card: VBoxContainer, event_id: String, in
 			continue
 		var label := str(action_data.get("label", choice_id))
 		var selected := bool(action_data.get("selected", false))
-		var button := app._add_card_button(card, label, Callable(app, "_activate_event_response_action").bind(emit_id), false, selected)
+		var button := app._add_card_button(card, label, app.events.activate_event_response_action.bind(emit_id), false, selected)
 		button.custom_minimum_size = Vector2(0, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 		app._set_control_font_size(button, 16)
 		var detail := str(action_data.get("text", "")).strip_edges()
@@ -523,7 +523,7 @@ func _add_context_lender_actions(card: VBoxContainer, lender_id: String) -> void
 			card.add_child(app._muted_label(str(option.get("disabled_reason", "Sal needs a sellable item as collateral.")), 13))
 		else:
 			card.add_child(app._muted_label("%d item%s to pawn, %d ticket%s open." % [quotes.size(), "" if quotes.size() == 1 else "s", tickets.size(), "" if tickets.size() == 1 else "s"], 13))
-		app._add_card_button(card, "Talk to Sal", Callable(app, "_start_lender_conversation").bind(lender_id, "pawn", true), false, true)
+		app._add_card_button(card, "Talk to Sal", app.conversations.start_lender_conversation.bind(lender_id, "pawn", true), false, true)
 		return
 	if not bool(option.get("enabled", true)):
 		if app.run_state != null:

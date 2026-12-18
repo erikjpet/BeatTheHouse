@@ -45,7 +45,7 @@ func on_start_pressed(player_request: bool = false) -> bool:
 		return false
 	var seed_text := app.seed_input.text.strip_edges()
 	if app.selected_challenge_id.is_empty() and _fresh_profile_needs_tutorial():
-		return request_new_run_start(Callable(app, "_open_first_lesson_choice"))
+		return request_new_run_start(open_first_lesson_choice)
 	if seed_text.is_empty() or seed_text == generated_menu_seed_text:
 		return app.start_generated_foundation_run(player_request)
 	var config := app.run_configuration.new_run_challenge_for_seed(seed_text)

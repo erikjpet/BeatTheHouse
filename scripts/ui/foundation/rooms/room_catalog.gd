@@ -332,7 +332,7 @@ func refresh_crew_room_recovery_control() -> void:
 		if is_instance_valid(crew_room_recovery_button): crew_room_recovery_button.hide()
 		return
 	if not is_instance_valid(crew_room_recovery_button):
-		crew_room_recovery_button = app._button("Room unavailable - Return to casino", Callable(app, "_recover_crew_room_exit"))
+		crew_room_recovery_button = app._button("Room unavailable - Return to casino", recover_crew_room_exit)
 		crew_room_recovery_button.name = "CrewRoomRecovery"
 		crew_room_recovery_button.z_index = 100
 		app.run_screen.add_child(crew_room_recovery_button)

@@ -63,7 +63,7 @@ func start_conclusion_animation(result: Dictionary, popup_rect: Rect2) -> void:
 	var cleanup := app.create_tween()
 	app.conclusion_animation_tweens.append(cleanup)
 	cleanup.tween_interval(0.94)
-	cleanup.tween_callback(Callable(app, "_finish_conclusion_animation"))
+	cleanup.tween_callback(finish_conclusion_animation)
 
 
 func conclusion_animation_source_rect(object_id: String = "") -> Rect2:
@@ -145,8 +145,8 @@ func consequence_view_snapshot() -> Dictionary:
 		"presented_bankroll": app._presented_bankroll(),
 		"economy": app.status_hud.economy_cue_text(),
 		"current_game_active": app.current_game != null,
-		"item_labeler": Callable(app, "_item_id_list_label"),
-		"travel_labeler": Callable(app, "_travel_id_list_label"),
+		"item_labeler": item_id_list_label,
+		"travel_labeler": travel_id_list_label,
 	})
 
 

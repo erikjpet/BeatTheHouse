@@ -237,7 +237,7 @@ func _rebuild_content_group_toggles() -> void:
 		check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		app._set_control_font_color(check, VisualStyle.WHITE)
 		app._set_control_font_size(check, 11)
-		check.toggled.connect(Callable(app, "_on_content_group_toggled").bind(group_id))
+		check.toggled.connect(on_content_group_toggled.bind(group_id))
 		content_group_list.add_child(check)
 		content_group_toggles[group_id] = check
 

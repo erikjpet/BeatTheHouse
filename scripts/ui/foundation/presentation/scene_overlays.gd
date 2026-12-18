@@ -60,7 +60,7 @@ func build_event_choice_popup_overlay() -> void:
 	app.event_choice_popup_overlay.visible = false
 	app.event_choice_popup_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	app.event_choice_popup_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	app.event_choice_popup_overlay.gui_input.connect(Callable(app, "_on_event_choice_popup_overlay_gui_input"))
+	app.event_choice_popup_overlay.gui_input.connect(app.popup_choices.on_event_choice_popup_overlay_gui_input)
 	app.add_child(app.event_choice_popup_overlay)
 
 	app.rourke_call_scrim = ColorRect.new()
@@ -152,9 +152,9 @@ func build_coach_overlay() -> void:
 	app.get_window().size_changed.connect(app._render_crystal_ball_chip)
 	app.structured_hud.crystal_ball_chip.pressed.connect(app._on_portrait_hud_button_pressed.bind(app._open_crystal_ball))
 	app.coach_overlay = app.CoachOverlayScript.new()
-	app.coach_overlay.lesson_seen.connect(Callable(app, "_on_coach_lesson_seen"))
-	app.coach_overlay.lesson_completed.connect(Callable(app, "_on_coach_lesson_completed"))
-	app.coach_overlay.dialogue_requested.connect(Callable(app, "_on_coach_dialogue_requested"))
+	app.coach_overlay.lesson_seen.connect(app.coach_guidance.on_coach_lesson_seen)
+	app.coach_overlay.lesson_completed.connect(app.coach_guidance.on_coach_lesson_completed)
+	app.coach_overlay.dialogue_requested.connect(app.coach_guidance.on_coach_dialogue_requested)
 	app.add_child(app.coach_overlay)
 	app.coach_overlay.set_tutorial_input_owner(app.talk_dock)
 	app.coach_overlay.set_lessons(app.library.tutorial_lessons if app.library != null else [])
@@ -302,7 +302,7 @@ func build_world_map_overlay() -> void:
 
 	app.world_map_badge_slot = app.world_map_detail_popup.badges
 	app.world_map_detail_label = app.world_map_detail_popup.details
-	app.world_map_confirm_button = app._button("Travel", Callable(app, "_queue_player_map_travel"))
+	app.world_map_confirm_button = app._button("Travel", app.city_travel.queue_player_map_travel)
 	app.world_map_confirm_button.custom_minimum_size = Vector2(84, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	app.world_map_confirm_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	FoundationMain.MapVenueCard.style_button(app.world_map_confirm_button, true)

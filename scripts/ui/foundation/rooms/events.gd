@@ -769,7 +769,7 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 			continue
 		var choice: Dictionary = choice_value
 		has_explicit_dismissal = has_explicit_dismissal or bool(choice.get("dismissal", false))
-		var choice_callback := Callable(app, "_dismiss_interactable_event_popup") if bool(choice.get("dismissal", false)) else Callable(app, "_activate_event_response_action").bind("event_response:%s:%s" % [event_id, str(choice.get("id", ""))])
+		var choice_callback := dismiss_interactable_event_popup if bool(choice.get("dismissal", false)) else activate_event_response_action.bind("event_response:%s:%s" % [event_id, str(choice.get("id", ""))])
 		if phase == RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK and not confirming_walk and str(choice.get("showdown_method", "")) in ["crew", "trash"]:
 			choice_callback = Callable(app, "_show_interactable_event_popup").bind(event_id, str(choice.get("id", "")))
 		if summons:
@@ -797,7 +797,7 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 		app.popup_choices.add_card(
 			"Leave It",
 			"Walk away without changing the run.",
-			Callable(app, "_dismiss_interactable_event_popup"),
+			dismiss_interactable_event_popup,
 			false,
 			[],
 			event_id,

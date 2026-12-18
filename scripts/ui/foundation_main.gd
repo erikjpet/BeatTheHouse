@@ -738,15 +738,15 @@ var wager_gate: WagerGate = WagerGate.new(self)
 
 func _init() -> void:
 	_sealed_action_host = SealedActionHostScript.new(self)
-	financial_hud_refresh_callable = Callable(self, "_refresh_financial_hud_if_dirty")
+	financial_hud_refresh_callable = status_hud.refresh_financial_hud_if_dirty
 	_apply_run_screen_layout_callable = Callable(self, "_apply_run_screen_layout")
 	_advance_run_game_clock_callable = Callable(self, "_advance_run_game_clock_for_frame")
 	_advance_game_surface_frame_callable = Callable(self, "_advance_game_surface_frame")
 	_advance_game_surface_automation_callable = Callable(self, "_advance_game_surface_automation")
 	_advance_game_surface_realtime_callable = Callable(self, "_advance_game_surface_realtime_state")
 	_advance_presented_bankroll_callable = Callable(self, "_advance_presented_bankroll")
-	_advance_environment_game_runtime_callable = Callable(self, "_advance_environment_game_runtime")
-	_flush_pending_autosave_callable = Callable(self, "_flush_pending_autosave_if_ready")
+	_advance_environment_game_runtime_callable = room_runtime.advance
+	_flush_pending_autosave_callable = autosaves.flush_if_ready
 
 
 func _ready() -> void:
@@ -1555,10 +1555,6 @@ func _visible_recent_bankroll_delta(bankroll_delta: int) -> int:
 	return 0 if presented_bankroll_hold_active else bankroll_delta
 
 
-func _advance_environment_game_runtime() -> void:
-	room_runtime.advance()
-
-
 func _refresh_runtime_environment_views() -> void:
 	room_runtime.refresh_runtime_environment_views()
 
@@ -1643,10 +1639,6 @@ func _clear_world_map_selection(refresh_overlay: bool = true) -> void:
 
 func select_world_map_node(node_id: String) -> bool:
 	return city_travel.select_world_map_node(node_id)
-
-
-func _queue_player_map_travel() -> void:
-	city_travel.queue_player_map_travel()
 
 
 func confirm_world_map_travel() -> Dictionary:
@@ -1756,20 +1748,8 @@ func start_dialogue(dialogue_id: String, source_data: Dictionary = {}, manual_ro
 	return conversations.start_dialogue(dialogue_id, source_data, manual_room_request)
 
 
-func _start_event_dialogue(event_id: String) -> bool:
-	return conversations.start_event_dialogue(event_id)
-
-
-func _start_person_event_conversation(event_id: String) -> bool:
-	return conversations.start_person_event_conversation(event_id)
-
-
 func _resolve_dialogue_choice(entry: Dictionary, choice_id: String) -> void:
 	conversations.resolve_dialogue_choice(entry, choice_id)
-
-
-func _talk_to_sal() -> bool:
-	return conversations.talk_to_sal()
 
 
 func _ignore_talk_event(event_id: String, reason: String) -> bool:
@@ -1803,26 +1783,6 @@ func confirm_home_tenure_action() -> bool:
 
 func confirm_home_sleep_action() -> bool:
 	return inventory_ui.confirm_home_sleep_action()
-
-
-func _show_place_container_popup() -> bool:
-	return inventory_ui.show_place_container_popup()
-
-
-func _place_home_container_from_popup(item_id: String) -> void:
-	inventory_ui.place_home_container_from_popup(item_id)
-
-
-func _store_home_container_item_from_popup(container_id: String, item_id: String) -> void:
-	inventory_ui.store_home_container_item_from_popup(container_id, item_id)
-
-
-func _take_home_container_item_from_popup(container_id: String, item_id: String) -> void:
-	inventory_ui.take_home_container_item_from_popup(container_id, item_id)
-
-
-func _transfer_home_container_item_from_popup(from_container_id: String, to_container_id: String, item_id: String) -> void:
-	inventory_ui.transfer_home_container_item_from_popup(from_container_id, to_container_id, item_id)
 
 
 func open_run_inventory() -> void:
@@ -1930,14 +1890,6 @@ func open_pawn_counter(lender_id: String = "") -> bool:
 	return transactions.open_pawn_counter_after_input_guard(lender_id)
 
 
-func _pawn_counter_pawn_item(lender_id: String, item_id: String) -> void:
-	transactions.pawn_counter_pawn_item(lender_id, item_id)
-
-
-func _pawn_counter_redeem_ticket(lender_id: String, debt_id: String) -> void:
-	transactions.pawn_counter_redeem_ticket(lender_id, debt_id)
-
-
 func use_game_environment_hook(game_id: String, hook_id: String, action_id: String = "", keep_game_open: bool = false) -> bool:
 	return transactions.use_game_environment_hook(game_id, hook_id, action_id, keep_game_open)
 
@@ -1948,10 +1900,6 @@ func _autosave_foundation_run(status_text: String = "Autosaved.", force: bool = 
 
 func _prepare_foundation_run_save() -> void:
 	autosaves.prepare_foundation_run_save()
-
-
-func _flush_pending_autosave_if_ready() -> void:
-	autosaves.flush_if_ready()
 
 
 func _defer_web_blackjack_autosave_for_presentation(frame: int) -> bool:
@@ -2627,10 +2575,6 @@ func close_run_configuration() -> void:
 	run_configuration.close_run_configuration()
 
 
-func _on_content_group_toggled(pressed: bool, group_id: String) -> void:
-	run_configuration.on_content_group_toggled(pressed, group_id)
-
-
 func _on_challenge_selected(challenge_id: String) -> void:
 	selected_challenge_id = challenge_id.strip_edges()
 	if not selected_challenge_id.is_empty() and library.challenge(selected_challenge_id).is_empty():
@@ -2786,10 +2730,6 @@ func _on_run_money_delta_applied(currency: String, amount: int, source_id: int) 
 	MoneyFeedbackViewModelScript.add_delta(money_feedback_pending, currency, amount)
 
 
-func _refresh_financial_hud_if_dirty() -> void:
-	status_hud.refresh_financial_hud_if_dirty()
-
-
 func _build_run_report_screen(parent: BoxContainer) -> void:
 	scene_overlays.build_run_report_screen(parent)
 
@@ -2937,10 +2877,6 @@ func _finish_run_refresh_controls() -> void:
 	coach_guidance.refresh_at_boundary()
 	if current_screen == SCREEN_GAME and current_game != null:
 		surface_refresh.schedule_game_coach_refresh_after_draw()
-
-
-func _recover_crew_room_exit() -> bool:
-	return room_catalog.recover_crew_room_exit()
 
 
 func _refresh_after_environment_selection() -> void:
@@ -3434,10 +3370,6 @@ func _route_topmost_modal_cancel() -> bool:
 	return popup_choices.route_topmost_modal_cancel()
 
 
-func _on_event_choice_popup_overlay_gui_input(event: InputEvent) -> void:
-	popup_choices.on_event_choice_popup_overlay_gui_input(event)
-
-
 func debug_soak_snapshot() -> Dictionary:
 	return view_snapshots.debug_soak_snapshot()
 
@@ -3566,14 +3498,6 @@ func _activate_attached_room_action(target_object_id: String, action_key: String
 	return offers.activate_attached_room_action(target_object_id, action_key)
 
 
-func _activate_scenario_action(owner_namespace: String, stable_object_id: String, command_id: String, authored_idempotency_key: String = "", action_origin_owner_namespace: String = "", action_origin_stable_object_id: String = "", action_origin_receipt_key: String = "", action_origin_boundary_id: String = "", action_origin_fingerprint: String = "") -> bool:
-	return scenario_actions.activate_scenario_action(owner_namespace, stable_object_id, command_id, authored_idempotency_key, action_origin_owner_namespace, action_origin_stable_object_id, action_origin_receipt_key, action_origin_boundary_id, action_origin_fingerprint)
-
-
-func _activate_scenario_sequence_action(object_data: Dictionary, action: Dictionary) -> bool:
-	return scenario_actions.activate_scenario_sequence_action(object_data, action)
-
-
 func _finish_deferred_scenario_sequence_action(object_data: Dictionary, action: Dictionary) -> void:
 	scenario_actions.execute_scenario_sequence_action(object_data, action)
 	scenario_sequence_action_pending = false
@@ -3587,24 +3511,8 @@ func _finish_scenario_sequence_action(fallback_feedback: String) -> void:
 	scenario_actions.finish_scenario_sequence_action(fallback_feedback)
 
 
-func _complete_delivery_handoff(node_id: String) -> bool:
-	return room_interaction.complete_delivery_handoff(node_id)
-
-
-func _activate_delivery_physical_action(verb: String) -> bool:
-	return room_interaction.activate_delivery_physical_action(verb)
-
-
 func _enter_environment_layer(layer_id: String) -> bool:
 	return room_interaction.enter_environment_layer(layer_id)
-
-
-func _inspect_casino_fixture(object_data: Dictionary) -> bool:
-	return room_interaction.inspect_casino_fixture(object_data)
-
-
-func _start_lender_conversation(lender_id: String, mode: String, manual_request: bool = false) -> bool:
-	return conversations.start_lender_conversation(lender_id, mode, manual_request)
 
 
 func _cage_atm_inline_actions() -> Array:
@@ -3627,10 +3535,6 @@ func _complete_cage_players_card_review() -> void:
 	conversations.complete_cage_players_card_review()
 
 
-func _activate_event_response_action(action_object_id: String, lifecycle_rollback: Dictionary = {}) -> bool:
-	return events.activate_event_response_action(action_object_id, lifecycle_rollback)
-
-
 func _finish_deferred_event_response_action(event_id: String, choice_id: String, lifecycle_rollback: Dictionary = {}) -> void:
 	events.finish_deferred_event_response_action(event_id, choice_id, lifecycle_rollback)
 
@@ -3649,14 +3553,6 @@ func _activate_event_object(event_id: String) -> bool:
 
 func _show_interactable_event_popup(event_id: String, confirm_walk_choice: String = "") -> bool:
 	return events.show_interactable_event_popup(event_id, confirm_walk_choice)
-
-
-func _dismiss_interactable_event_popup() -> void:
-	events.dismiss_interactable_event_popup()
-
-
-func _finish_conclusion_animation() -> void:
-	report_view.finish_conclusion_animation()
 
 
 func clear_interaction_focus(animate_camera_return: bool = false, refresh_presentation: bool = true) -> void:
@@ -3915,18 +3811,6 @@ func _refresh_environment_result_feedback() -> void:
 	report_view.refresh_environment_result_feedback()
 
 
-func _item_id_list_label(items: Array) -> String:
-	return report_view.item_id_list_label(items)
-
-
-func _travel_id_list_label(items: Array) -> String:
-	return report_view.travel_id_list_label(items)
-
-
-func _story_entry_label(entry: Dictionary) -> String:
-	return report_view.story_entry_label(entry)
-
-
 func _default_stake() -> int:
 	var range := _stake_range()
 	return int(range.get("default", 1))
@@ -3992,10 +3876,6 @@ func _style_hud_for_recent_consequence() -> void:
 
 func _on_start_pressed(player_request: bool = false) -> bool:
 	return main_menu.on_start_pressed(player_request)
-
-
-func _open_first_lesson_choice() -> bool:
-	return main_menu.open_first_lesson_choice()
 
 
 func _on_first_lesson_choice_input(event: InputEvent) -> void:
@@ -4070,11 +3950,7 @@ func start_generated_foundation_run(player_request: bool = false) -> bool:
 
 
 func start_meta_quick_run() -> bool:
-	return main_menu.request_new_run_start(Callable(self, "_start_meta_quick_run_confirmed"))
-
-
-func _start_meta_quick_run_confirmed() -> bool:
-	return main_menu.start_meta_quick_run_confirmed()
+	return main_menu.request_new_run_start(main_menu.start_meta_quick_run_confirmed)
 
 
 func _apply_meta_collection_loadout_to_run(target: RunState) -> void:
@@ -4165,20 +4041,8 @@ func _on_developer_placement_export_requested(pending_request: Dictionary) -> vo
 	room_workshop.on_developer_placement_export_requested(pending_request)
 
 
-func _on_coach_lesson_seen(lesson_id: String) -> void:
-	coach_guidance.on_coach_lesson_seen(lesson_id)
-
-
-func _on_coach_lesson_completed(lesson_id: String) -> void:
-	coach_guidance.on_coach_lesson_completed(lesson_id)
-
-
 func _resume_after_completed_tutorial_action(lesson_id: String, expected_generation: int) -> void:
 	coach_guidance.resume_after_completed_tutorial_action(lesson_id, expected_generation)
-
-
-func _on_coach_dialogue_requested(lesson_id: String, dialogue_id: String, dialogue_node: String) -> void:
-	coach_guidance.on_coach_dialogue_requested(lesson_id, dialogue_id, dialogue_node)
 
 
 func _drunk_effect_mode() -> String:
@@ -4249,14 +4113,6 @@ func open_meta_sal_shelf(slot_index: int) -> void:
 	meta_items.open_meta_sal_shelf(slot_index)
 
 
-func _show_meta_sal_purchase_confirm(slot_index: int) -> void:
-	meta_items.show_meta_sal_purchase_confirm(slot_index)
-
-
-func _confirm_meta_sal_purchase(token: String) -> void:
-	meta_items.confirm_meta_sal_purchase(token)
-
-
 func open_meta_sell_counter() -> void:
 	if conversations.sal_starter_offer_is_pending():
 		conversations.resume_sal_starter_offer()
@@ -4287,14 +4143,6 @@ func _open_selected_meta_bag(instance_id: int) -> void:
 func _close_bag_open_reel() -> void:
 	if bag_open_reel != null:
 		bag_open_reel.close()
-
-
-func _confirm_meta_trade_up(token: String) -> void:
-	meta_items.confirm_meta_trade_up(token)
-
-
-func _confirm_meta_sale(token: String) -> void:
-	meta_items.confirm_meta_sale(token)
 
 
 func open_career_stats_screen() -> void:
@@ -4762,10 +4610,6 @@ func _hide_run_inventory_popup() -> void:
 
 func _run_inventory_popup_is_visible() -> bool:
 	return run_inventory_screen != null and run_inventory_screen.is_open()
-
-
-func _on_run_journal_card_focus_changed(card: PanelContainer, border: Color, focused: bool) -> void:
-	inventory_ui.on_run_journal_card_focus_changed(card, border, focused)
 
 
 func _on_run_journal_card_gui_input(event: InputEvent, card: PanelContainer) -> void:

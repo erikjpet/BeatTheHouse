@@ -613,12 +613,12 @@ func build_run_inventory_overlay() -> void:
 	app.run_inventory_screen.set_active_requested.connect(Callable(app, "select_active_inventory_item"))
 	app.run_inventory_screen.sell_requested.connect(Callable(app, "sell_inventory_item"))
 	app.run_inventory_screen.repair_requested.connect(Callable(app, "repair_inventory_item"))
-	app.run_inventory_screen.pawn_requested.connect(Callable(app, "_pawn_counter_pawn_item"))
-	app.run_inventory_screen.redeem_pawn_requested.connect(Callable(app, "_pawn_counter_redeem_ticket"))
-	app.run_inventory_screen.place_container_requested.connect(Callable(app, "_place_home_container_from_popup"))
-	app.run_inventory_screen.store_item_requested.connect(Callable(app, "_store_home_container_item_from_popup"))
-	app.run_inventory_screen.take_item_requested.connect(Callable(app, "_take_home_container_item_from_popup"))
-	app.run_inventory_screen.transfer_item_requested.connect(Callable(app, "_transfer_home_container_item_from_popup"))
+	app.run_inventory_screen.pawn_requested.connect(app.transactions.pawn_counter_pawn_item)
+	app.run_inventory_screen.redeem_pawn_requested.connect(app.transactions.pawn_counter_redeem_ticket)
+	app.run_inventory_screen.place_container_requested.connect(place_home_container_from_popup)
+	app.run_inventory_screen.store_item_requested.connect(store_home_container_item_from_popup)
+	app.run_inventory_screen.take_item_requested.connect(take_home_container_item_from_popup)
+	app.run_inventory_screen.transfer_item_requested.connect(transfer_home_container_item_from_popup)
 	app.add_child(app.run_inventory_screen)
 	app.run_inventory_overlay = app.run_inventory_screen
 
@@ -801,8 +801,8 @@ func _add_run_journal_card(entry: Dictionary) -> void:
 		accessible_parts.append("; ".join(detail_lines))
 	card.accessibility_name = ". ".join(accessible_parts)
 	card.tooltip_text = card.accessibility_name
-	card.focus_entered.connect(Callable(app, "_on_run_journal_card_focus_changed").bind(card, border, true))
-	card.focus_exited.connect(Callable(app, "_on_run_journal_card_focus_changed").bind(card, border, false))
+	card.focus_entered.connect(on_run_journal_card_focus_changed.bind(card, border, true))
+	card.focus_exited.connect(on_run_journal_card_focus_changed.bind(card, border, false))
 	card.gui_input.connect(Callable(app, "_on_run_journal_card_gui_input").bind(card))
 	app.run_journal_list.add_child(card)
 	var stack := VBoxContainer.new()
@@ -876,7 +876,7 @@ func _run_journal_category_color(category: String) -> Color:
 func _run_journal_callbacks() -> Dictionary:
 	return {
 		"label_from_id": Callable(app, "_label_from_id"),
-		"story_entry_label": Callable(app, "_story_entry_label"),
+		"story_entry_label": app.report_view.story_entry_label,
 		"player_facing_text": Callable(app, "_player_facing_text"),
 		"game_display_name": Callable(app, "_game_display_name"),
 		"failure_summary_snapshot": Callable(app, "_run_report_outcome_snapshot"),

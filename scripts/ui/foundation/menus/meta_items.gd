@@ -397,7 +397,7 @@ func open_meta_sal_shelf(slot_index: int) -> void:
 	_add_meta_action_card(
 		"Buy exact item",
 		"Transfer instance %d with all four displayed values unchanged." % int(item.get("instance_id", 0)),
-		Callable(app, "_show_meta_sal_purchase_confirm").bind(slot_index),
+		show_meta_sal_purchase_confirm.bind(slot_index),
 		"Buy",
 		true
 	)
@@ -415,7 +415,7 @@ func show_meta_sal_purchase_confirm(slot_index: int) -> void:
 		"Buy %s for %d gold? The exact saved instance moves to your collection." % [str(quote.get("display_name", "collection item")), int(quote.get("asking_price", 0))],
 		"meta_sal_shelf"
 	)
-	_add_meta_action_card("Confirm Purchase", "The listing leaves Sal's shelf.", Callable(app, "_confirm_meta_sal_purchase").bind(str(quote.get("token", ""))), "Confirm", true)
+	_add_meta_action_card("Confirm Purchase", "The listing leaves Sal's shelf.", confirm_meta_sal_purchase.bind(str(quote.get("token", ""))), "Confirm", true)
 	add_meta_close_card()
 
 
@@ -612,7 +612,7 @@ func _arm_meta_trade_up(instance_ids: Array) -> void:
 		add_meta_close_card()
 		return
 	show_meta_popup("Confirm Trade-Up", str(result.get("message", "Confirm trade-up.")), "meta_trade_up")
-	_add_meta_action_card("Confirm", "This consumes the five listed items.", Callable(app, "_confirm_meta_trade_up").bind(str(result.get("token", ""))), "Confirm", true)
+	_add_meta_action_card("Confirm", "This consumes the five listed items.", confirm_meta_trade_up.bind(str(result.get("token", ""))), "Confirm", true)
 	add_meta_close_card()
 
 
@@ -651,7 +651,7 @@ func _show_meta_sale_confirm(kind: String, instance_id: int) -> void:
 		return
 	var label := str(quote.get("display_name", "Item"))
 	show_meta_popup("Confirm Sale", "Sell %s for %d gold?" % [label, int(quote.get("price", 0))], "meta_pawn_counter")
-	_add_meta_action_card("Confirm Sale", "The sold item leaves your collection.", Callable(app, "_confirm_meta_sale").bind(str(quote.get("token", ""))), "Confirm", true)
+	_add_meta_action_card("Confirm Sale", "The sold item leaves your collection.", confirm_meta_sale.bind(str(quote.get("token", ""))), "Confirm", true)
 	add_meta_close_card()
 
 
