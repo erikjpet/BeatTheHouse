@@ -31,6 +31,7 @@ class PortraitModel:
 	extends Control
 
 	const PortraitTableGameVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
+	const Wardrobe := preload("res://scripts/ui/character_wardrobe.gd")
 	const ANIMATION_REDRAW_INTERVAL := 1.0 / 60.0
 
 	var speaker: Dictionary = {}
@@ -144,6 +145,7 @@ class PortraitModel:
 		var model: Dictionary = member.get("model", {}) if typeof(member.get("model", {})) == TYPE_DICTIONARY else {}
 		return {
 			"name": "",
+			"identity": Wardrobe.identity(member, speaker),
 			"skin": _model_color(model, "skin_color", VisualStyle.PORTRAIT_SKIN),
 			"hair": _model_color(model, "hair_color", _speaker_color("hair_color", VisualStyle.SHADOW)),
 			"jacket": _model_color(model, "jacket_color", _speaker_color("jacket_color", VisualStyle.BLUE)),
@@ -154,6 +156,8 @@ class PortraitModel:
 			"blink": cycle > 0.92 and cycle < 0.975,
 			"holding_card": false,
 			"silhouette": str(model.get("silhouette", speaker.get("silhouette", "coat"))),
+			"pattern": str(model.get("pattern", "")),
+			"pattern_color": Color.from_string(str(model.get("pattern_color", "")), Color("#c9973f")),
 		}
 
 	func surface_label(_text: String, _pos: Vector2, _font_size: int, _color: Color) -> void:

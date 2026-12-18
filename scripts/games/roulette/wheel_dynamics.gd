@@ -3,6 +3,7 @@ extends RefCounted
 # SI units. XZ is the table plane, positive angles run clockwise from +X.
 # The race is constrained, so its drag law has a closed solution. After release
 # the ball is a free sphere. Integrate contacts here, once per sealed action.
+const SPIN_MSEC := 5600
 const STEP := 1.0 / 480.0
 const GRAVITY := 9.81
 const DRAG_SCALE := 7.5

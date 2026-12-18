@@ -143,9 +143,11 @@
       "event_classes": {
         "roulette_chip_select": "roulette_chip_select", "roulette_chip_place": "roulette_chip_place",
         "roulette_chip_lift": "roulette_chip_lift", "roulette_chip_stack": "roulette_chip_stack",
-        "roulette_chip_sweep": "roulette_chip_sweep", "roulette_spin": "roulette_rotor_launch",
+        "roulette_chip_sweep": "roulette_chip_sweep", "roulette_spin": "roulette_dolly_tap",
         "roulette_read_wheel": "roulette_ball_rim_tick", "wheel": "roulette_ball_loop", "ball": "roulette_ball_roll",
-        "dolly": "roulette_dolly_tap", "clear": "roulette_chip_sweep", "payout": "roulette_payout",
+        "dolly": "roulette_dolly_tap", "clear": "roulette_felt_sweep", "payout": "roulette_payout",
+        "launch": "roulette_rotor_launch", "drop": "roulette_ball_drop", "diamond": "roulette_ball_scatter",
+        "divider": "roulette_ball_bounce", "capture": "roulette_ball_pocket",
         "dealer_procedure": "dealer_procedure", "shift_change": "dealer_procedure"
       },
       "visual_counterparts": {
@@ -154,6 +156,8 @@
         "roulette_chip_sweep": "roulette.cleared_bets", "roulette_spin": "roulette.wheel_motion",
         "roulette_read_wheel": "roulette.wheel_read", "wheel": "roulette.rotor", "ball": "roulette.ball",
         "dolly": "roulette.dolly", "clear": "roulette.table_clear", "payout": "roulette.payout",
+        "launch": "roulette.wheel_motion", "drop": "roulette.ball", "diamond": "roulette.ball",
+        "divider": "roulette.ball", "capture": "roulette.ball",
         "dealer_procedure": "roulette.croupier_procedure", "shift_change": "roulette.croupier_shift"
       }
     }

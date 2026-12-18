@@ -1544,7 +1544,7 @@ func _draw_blackjack_ritual_layer(surface, surface_state: Dictionary) -> void:
 		var pit_motion := _blackjack_between_hand_character_motion(pit_clock, 0.64)
 		var pit_pos := Vector2(826, 226 if energy_tier == "hot" else 202)
 		var pit_style := {
-			"name": "PIT",
+			"name": "PIT", "role": "pit_boss",
 			"skin": Color("#c49371"),
 			"hair": Color("#171022"),
 			"jacket": Color("#261827"),
@@ -1557,7 +1557,7 @@ func _draw_blackjack_ritual_layer(surface, surface_state: Dictionary) -> void:
 			"gesture_amount": float(pit_motion.get("gesture_amount", 0.0)),
 			"gesture_side": int(pit_motion.get("gesture_side", 0)),
 		}
-		_draw_table_character(surface, pit_style, pit_pos, 0.70, pit_clock)
+		TableVisualsScript._draw_table_character(surface, pit_style, pit_pos, 0.70, pit_clock)
 		surface.draw_line(Vector2(790, 230), Vector2(858, 230), Color(accent.r, accent.g, accent.b, 0.48), 3.0)
 	var discard_state := "empty"
 	for object_value in _draw_array_view(projection.get("scene_objects", [])):
@@ -3407,7 +3407,7 @@ func _draw_dealer_station(surface, surface_state: Dictionary) -> void:
 	draw_dealer_character_style["blink"] = blink
 	draw_dealer_character_style["holding_card"] = surface.surface_animation_active(DEAL_ANIMATION_CHANNEL)
 	draw_dealer_character_style["uniform_accent"] = str(profile.get("uniform_accent", ""))
-	_draw_table_character(surface, draw_dealer_character_style, Vector2(450, 156), 1.06, idle)
+	TableVisualsScript._draw_table_character(surface, draw_dealer_character_style, Vector2(450, 156), 1.06, idle)
 	var meter := clampi(int(focus.get("attention_meter", 0)), 0, 100)
 	TableVisualsScript._draw_status_meter(surface, Rect2(566, 92, 118, 9), meter, "dealer %s" % str(focus.get("status", "watching")), C_PINK if meter >= 70 else C_YELLOW if meter >= 42 else C_TEAL)
 	TableVisualsScript._draw_status_meter(surface, Rect2(566, 116, 118, 6), int(focus.get("peek_danger", 0)), str(focus.get("gaze_phase", "read")).left(20), attention_color)
@@ -3449,6 +3449,7 @@ func _draw_table_patrons(surface, surface_state: Dictionary) -> void:
 		draw_patron_character_style["jacket"] = TableVisualsScript._patron_jacket_color(patron)
 		draw_patron_character_style["accent"] = accent
 		draw_patron_character_style["role"] = "patron"
+		draw_patron_character_style["seat_style"] = str(patron.get("seat_style", ""))
 		var patron_pose := "covered" if covered else "snitch" if tell_active else "idle"
 		if _blackjack_between_hand_cast_active(surface_state) and not covered and not tell_active:
 			var patron_motion := _blackjack_between_hand_character_motion(patron_clock, float(i) * 0.37)
@@ -3463,7 +3464,7 @@ func _draw_table_patrons(surface, surface_state: Dictionary) -> void:
 		draw_patron_character_style["blink"] = phase > 0.92
 		draw_patron_character_style["holding_card"] = false
 		draw_patron_character_style["silhouette"] = str(patron.get("silhouette", "coat"))
-		_draw_table_character(surface, draw_patron_character_style, pos + Vector2(0, 52), 0.86, patron_clock)
+		TableVisualsScript._draw_table_character(surface, draw_patron_character_style, pos + Vector2(0, 52), 0.86, patron_clock)
 		if tell_active:
 			TableVisualsScript._draw_neon_panel(surface, Rect2(pos.x - 36, pos.y - 46, 72, 20), accent, 0.22)
 			surface.surface_label(str(patron.get("tell", "watching")).left(11), pos + Vector2(-30, -32), 8, accent)
@@ -4296,43 +4297,6 @@ func _draw_betting_arc(surface, center: Vector2, width: float, accent: Color) ->
 func _draw_seat_marker(surface, pos: Vector2, label: String, active: bool) -> void:
 	var color := C_TEAL if active else Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.32)
 	surface.surface_label_centered(label, Rect2(pos + Vector2(-11, -25), Vector2(30, 12)), 8, color)
-
-
-func _draw_table_character(surface, style: Dictionary, foot: Vector2, scale_value: float, clock: float) -> void:
-	var accent: Color = style.get("accent", C_CYAN) if typeof(style.get("accent", C_CYAN)) == TYPE_COLOR else C_CYAN
-	var skin: Color = style.get("skin", Color("#c49371")) if typeof(style.get("skin", Color("#c49371"))) == TYPE_COLOR else Color("#c49371")
-	var hair: Color = style.get("hair", Color("#171022")) if typeof(style.get("hair", Color("#171022"))) == TYPE_COLOR else Color("#171022")
-	var jacket: Color = style.get("jacket", Color("#1d2030")) if typeof(style.get("jacket", Color("#1d2030"))) == TYPE_COLOR else Color("#1d2030")
-	var pose := str(style.get("pose", "idle"))
-	var sway := sin(clock * 1.8) * 2.0 * scale_value
-	var lean := 4.0 * scale_value if pose == "snitch" else -4.0 * scale_value if pose == "covered" or pose == "lookaway" else 0.0
-	var pos := foot + Vector2(sway + lean, float(style.get("body_bob", 0.0)) * scale_value)
-	var head_shift := Vector2(float(style.get("head_x", 0.0)), float(style.get("head_y", 0.0))) * scale_value
-	var head := Rect2(pos + Vector2(-12, -78) * scale_value + head_shift, Vector2(24, 24) * scale_value)
-	var body := Rect2(pos + Vector2(-23, -54) * scale_value, Vector2(46, 52) * scale_value)
-	surface.draw_rect(Rect2(pos.x - 25 * scale_value, pos.y - 6 * scale_value, 50 * scale_value, 5 * scale_value), Color(0, 0, 0, 0.34))
-	surface.draw_rect(body, Color("#05060a"))
-	surface.draw_rect(Rect2(body.position + Vector2(4, 5) * scale_value, body.size - Vector2(8, 9) * scale_value), jacket)
-	surface.draw_rect(Rect2(pos + Vector2(-18, -56) * scale_value, Vector2(36, 6) * scale_value), accent)
-	var gesture_amount := clampf(float(style.get("gesture_amount", 1.0)), 0.0, 1.0)
-	var gesture_side := int(style.get("gesture_side", 0))
-	TableVisualsScript._draw_character_arm(surface, pos, scale_value, accent, pose, true, skin, gesture_amount, gesture_side)
-	TableVisualsScript._draw_character_arm(surface, pos, scale_value, accent, pose, false, skin, gesture_amount, gesture_side)
-	surface.draw_rect(head, skin)
-	surface.draw_rect(Rect2(head.position, Vector2(head.size.x, 8 * scale_value)), hair)
-	TableVisualsScript._draw_character_face(surface, head, scale_value, float(style.get("eye_offset", 0.0)), bool(style.get("blink", false)), pose)
-	if str(style.get("silhouette", "")) == "cap":
-		surface.draw_rect(Rect2(head.position + Vector2(-3, -3) * scale_value, Vector2(head.size.x + 8 * scale_value, 5 * scale_value)), hair)
-	elif str(style.get("silhouette", "")) == "glasses":
-		surface.draw_rect(Rect2(head.position + Vector2(4, 10) * scale_value, Vector2(6, 4) * scale_value), Color("#05060a"), false, 1)
-		surface.draw_rect(Rect2(head.position + Vector2(14, 10) * scale_value, Vector2(6, 4) * scale_value), Color("#05060a"), false, 1)
-	elif str(style.get("silhouette", "")) == "rings":
-		surface.draw_rect(Rect2(pos + Vector2(-30, -22) * scale_value, Vector2(6, 4) * scale_value), C_YELLOW)
-	if bool(style.get("holding_card", false)):
-		_draw_card(surface, {"rank": 2, "suit": 0, "hidden": true}, pos + Vector2(-34, -35) * scale_value, 0.28 * scale_value)
-	var name := str(style.get("name", ""))
-	if not name.is_empty():
-		surface.surface_label(name.left(10), pos + Vector2(-26, 10) * scale_value, int(10 * scale_value), accent)
 
 
 func _draw_blackjack_result_board(surface, surface_state: Dictionary) -> void:

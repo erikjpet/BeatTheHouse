@@ -202,6 +202,7 @@ static func _draw_cast(surface, state: Dictionary, shooter: Dictionary) -> void:
 
 		var color: Color = JACKETS[i % JACKETS.size()]
 		Cast._draw_table_character(surface, {
+			"identity": actor.name, "role": "stickperson" if i == 0 else "patron",
 			"skin": Color("#c49371"), "hair": Color("#201923"),
 			"jacket": Color("#4b2330") if i == 0 else Color("#25202b"),
 			"accent": GOLD if actor.role == "Shooter" else color.lightened(0.4),
@@ -380,7 +381,7 @@ static func _draw_number_modes(surface, state: Dictionary, hint: String, receipt
 
 static func _draw_player(surface, shooter: Dictionary, progress: float) -> void:
 	var style := {
-		"facing_away": true, "pose": "stock_right" if shooter.get("id") == "player" else "idle",
+		"role": "player", "facing_away": true, "pose": "stock_right" if shooter.get("id") == "player" else "idle",
 		"skin": Color("#c49371"), "hair": Color("#201923"), "jacket": Color("#25202b"),
 		"accent": GOLD if shooter.get("id") == "player" else MUTED, "sway_amount": 0.0,
 		"body_bob": -sin(progress * PI) * 2.0 if shooter.get("id") == "player" else 0.0,

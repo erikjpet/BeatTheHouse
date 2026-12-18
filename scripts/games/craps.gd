@@ -2574,8 +2574,11 @@ func _draw_group_characters(surface, state: Dictionary, positions: Array, street
 
 
 func _draw_staff_marker(surface, center: Vector2, name: String, role: String) -> void:
-	surface.draw_circle(center, 13.0, Color("#e0c49a"))
-	surface.draw_rect(Rect2(center + Vector2(-16, 13), Vector2(32, 18)), Color("#4b2330"))
+	TableGameVisualsScript._draw_table_character(surface, {
+		"identity": name, "role": "dealer" if role != "CALLER" else "patron",
+		"skin": Color("#e0c49a"), "jacket": Color("#4b2330"), "accent": Color("#f5e6a8"),
+		"show_shadow": false, "pose": "watching", "sway_amount": 0.7,
+	}, center + Vector2(0, 33), 0.57, surface.surface_flicker())
 	surface.surface_label_centered(role, Rect2(center.x - 32, center.y + 34, 64, 12), 7, Color("#f5e6a8"))
 	surface.surface_label_centered(name.left(10), Rect2(center.x - 42, center.y - 25, 84, 12), 7, Color("#d8c8a9"))
 
