@@ -1,11 +1,6 @@
 extends RefCounted
 
 var app: FoundationMain
-var _source_id := ""
-var _digit_options: Array[OptionButton] = []
-var _allocation_inputs: Dictionary = {}
-var _stake_input: SpinBox
-var _play_type_option: OptionButton
 
 
 func _init(scene: FoundationMain) -> void:
@@ -15,21 +10,8 @@ func _init(scene: FoundationMain) -> void:
 func open_surface(source_id: String) -> bool:
 	if app.run_state == null or app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
 		return false
-	_source_id = source_id
-	_render_numbers_surface()
+	_render_numbers_surface(source_id)
 	return true
-
-
-func close_surface() -> void:
-	_source_id = ""
-	_clear_inputs()
-
-
-func _clear_inputs() -> void:
-	_digit_options.clear()
-	_allocation_inputs.clear()
-	_stake_input = null
-	_play_type_option = null
 
 
 func _book_summary(message: String, source_id: String, venue: Dictionary, number: String) -> String:
@@ -47,10 +29,9 @@ func _book_summary(message: String, source_id: String, venue: Dictionary, number
 	return "The handle you carried here is %s. This window is still open." % number if is_open else "The handle you carried here is %s. This window is closed." % number
 
 
-func _render_numbers_surface(result_message: String = "") -> void:
+func _render_numbers_surface(source_id: String, result_message: String = "") -> void:
 	if app.run_state == null or app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
 		return
-	var source_id := _source_id
 	var status := app.run_state.numbers_status()
 	var desk := app.run_state.numbers_desk_status() if source_id == "desk" else {}
 	var silas := app.run_state.numbers_silas_status() if source_id == "silas" else {}
@@ -74,15 +55,14 @@ func _render_numbers_surface(result_message: String = "") -> void:
 		"silas": silas.duplicate(true),
 		"reduce_motion": app.user_settings != null and app.user_settings.reduce_motion,
 	})
-	_clear_inputs()
 	if source_id == "silas":
 		_build_numbers_silas_controls(silas)
 	else:
 		_build_numbers_slip_history()
-		_build_numbers_slip_controls(venue)
+		_build_numbers_slip_controls(venue, source_id)
 		if source_id == "desk":
 			_build_numbers_desk_controls(desk)
-	app._add_card_button(app.event_choice_popup_choices_list, "Back", Callable(app, "_hide_event_choice_popup"))
+	app._add_card_button(app.event_choice_popup_choices_list, "Back", app.popup_choices.hide_event_choice_popup)
 	app.popup_choices.present_event_choice_popup()
 
 
@@ -112,7 +92,7 @@ func _build_numbers_slip_history() -> void:
 		], 13))
 
 
-func _build_numbers_slip_controls(venue: Dictionary) -> void:
+func _build_numbers_slip_controls(venue: Dictionary, source_id: String) -> void:
 	var form := VBoxContainer.new()
 	form.name = "NumbersSlipForm"
 	form.add_theme_constant_override("separation", 6)
@@ -121,6 +101,7 @@ func _build_numbers_slip_controls(venue: Dictionary) -> void:
 	var digits_row := HBoxContainer.new()
 	digits_row.add_theme_constant_override("separation", 8)
 	form.add_child(digits_row)
+	var digit_options: Array[OptionButton] = []
 	for digit_index in range(3):
 		var digit_option := OptionButton.new()
 		digit_option.name = "NumbersDigit%d" % (digit_index + 1)
@@ -129,29 +110,30 @@ func _build_numbers_slip_controls(venue: Dictionary) -> void:
 			digit_option.add_item(str(digit), digit)
 		digit_option.select(0)
 		digits_row.add_child(digit_option)
-		_digit_options.append(digit_option)
+		digit_options.append(digit_option)
 	var terms_row := HBoxContainer.new()
 	terms_row.add_theme_constant_override("separation", 8)
 	form.add_child(terms_row)
-	_play_type_option = OptionButton.new()
-	_play_type_option.name = "NumbersPlayType"
-	_play_type_option.add_item("Straight")
-	_play_type_option.add_item("Box")
-	_play_type_option.custom_minimum_size = Vector2(150, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	_play_type_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	terms_row.add_child(_play_type_option)
-	_stake_input = SpinBox.new()
-	_stake_input.name = "NumbersStakeInput"
-	_stake_input.min_value = 1.0
-	_stake_input.max_value = 20.0
-	_stake_input.step = 1.0
-	_stake_input.rounded = true
-	_stake_input.value = 1.0
-	_stake_input.prefix = "$"
-	_stake_input.custom_minimum_size = Vector2(130, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	terms_row.add_child(_stake_input)
+	var play_type_option := OptionButton.new()
+	play_type_option.name = "NumbersPlayType"
+	play_type_option.add_item("Straight")
+	play_type_option.add_item("Box")
+	play_type_option.custom_minimum_size = Vector2(150, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
+	play_type_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	terms_row.add_child(play_type_option)
+	var stake_input := SpinBox.new()
+	stake_input.name = "NumbersStakeInput"
+	stake_input.min_value = 1.0
+	stake_input.max_value = 20.0
+	stake_input.step = 1.0
+	stake_input.rounded = true
+	stake_input.value = 1.0
+	stake_input.prefix = "$"
+	stake_input.custom_minimum_size = Vector2(130, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
+	terms_row.add_child(stake_input)
 	var book_open := bool(venue.get("open", false))
-	var slip_submit_button := app._add_card_button(form, "Write Slip", _confirm_numbers_slip, not book_open, true)
+	var submit := _confirm_numbers_slip.bind(source_id, digit_options, play_type_option, stake_input)
+	var slip_submit_button := app._add_card_button(form, "Write Slip", submit, not book_open, true)
 	slip_submit_button.name = "NumbersSlipSubmit"
 	if not book_open:
 		form.add_child(app._muted_label("This clerk is no longer taking today's paper.", 12))
@@ -195,6 +177,7 @@ func _build_numbers_allocation_controls(venues: Array) -> void:
 	app.event_choice_popup_choices_list.add_child(allocation_card)
 	allocation_card.add_child(app._label("Camouflage allocation", 14))
 	allocation_card.add_child(app._muted_label("Choose up to $20 per book and fund at least three books from your bankroll. Concentrated paper draws heat.", 12))
+	var allocation_inputs: Dictionary = {}
 	for venue_value in venues:
 		if typeof(venue_value) != TYPE_DICTIONARY:
 			continue
@@ -217,24 +200,25 @@ func _build_numbers_allocation_controls(venues: Array) -> void:
 		input.custom_minimum_size = Vector2(120, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 		row.add_child(input)
 		allocation_card.add_child(row)
-		_allocation_inputs[venue_id] = input
-	var allocation_submit_button := app._add_card_button(allocation_card, "Place the Crew Paper", _submit_numbers_allocation, false, true)
+		allocation_inputs[venue_id] = input
+	var submit := _submit_numbers_allocation.bind(allocation_card, allocation_inputs)
+	var allocation_submit_button := app._add_card_button(allocation_card, "Place the Crew Paper", submit, false, true)
 	allocation_submit_button.name = "NumbersAllocationSubmit"
 
 
-func _confirm_numbers_slip() -> void:
-	if app.run_state == null or _digit_options.size() != 3 or _stake_input == null or _play_type_option == null:
+func _confirm_numbers_slip(source_id: String, digit_options: Array[OptionButton], play_type_option: OptionButton, stake_input: SpinBox) -> void:
+	if app.run_state == null or not app.event_choice_popup_choices_list.is_ancestor_of(stake_input):
 		return
 	var digits := ""
-	for option in _digit_options:
+	for option in digit_options:
 		digits += str(option.get_selected_id())
-	var play_type := _play_type_option.get_item_text(_play_type_option.selected).to_lower()
-	var result := app.run_state.numbers_buy_slip(digits, int(_stake_input.value), play_type)
+	var play_type := play_type_option.get_item_text(play_type_option.selected).to_lower()
+	var result := app.run_state.numbers_buy_slip(digits, int(stake_input.value), play_type)
 	publish_numbers_result(result, "buy_slip", "numbers_book")
 	if bool(result.get("ok", false)):
 		app.autosaves.save_run("Numbers slip saved.")
 		app._refresh_world_header()
-	_render_numbers_surface(str(result.get("message", "The clerk returns the pencil.")))
+	_render_numbers_surface(source_id, str(result.get("message", "The clerk returns the pencil.")))
 
 
 func _buy_numbers_silas_tip(today_number: bool) -> void:
@@ -248,7 +232,7 @@ func _buy_numbers_silas_tip(today_number: bool) -> void:
 	var message := str(result.get("message", "Silas folds the paper away."))
 	if bool(result.get("ok", false)) and today_number and not str(result.get("number", "")).is_empty():
 		message = "%s Today's handle: %s." % [message, str(result.get("number", ""))]
-	_render_numbers_surface(message)
+	_render_numbers_surface("silas", message)
 
 
 func publish_numbers_result(result: Dictionary, action_id: String, source_id: String) -> void:
@@ -273,7 +257,7 @@ func _start_numbers_collection() -> void:
 		return
 	var result := app.run_state.numbers_begin_collection_route()
 	if not bool(result.get("ok", false)):
-		_render_numbers_surface(str(result.get("message", "Lucky keeps the bag.")))
+		_render_numbers_surface("desk", str(result.get("message", "Lucky keeps the bag.")))
 		return
 	app.popup_choices.hide_event_choice_popup()
 	app.autosaves.save_run("Numbers route saved.")
@@ -286,7 +270,7 @@ func _start_numbers_fix() -> void:
 		return
 	var result := app.run_state.numbers_begin_fix_bribe()
 	if not bool(result.get("ok", false)):
-		_render_numbers_surface(str(result.get("message", "Lucky leaves the envelope facedown.")))
+		_render_numbers_surface("desk", str(result.get("message", "Lucky leaves the envelope facedown.")))
 		return
 	app.popup_choices.hide_event_choice_popup()
 	app.autosaves.save_run("Fix package saved.")
@@ -294,17 +278,17 @@ func _start_numbers_fix() -> void:
 	app._refresh()
 
 
-func _submit_numbers_allocation() -> void:
-	if app.run_state == null:
+func _submit_numbers_allocation(form: VBoxContainer, allocation_inputs: Dictionary) -> void:
+	if app.run_state == null or form.get_parent() != app.event_choice_popup_choices_list:
 		return
 	var allocations: Dictionary = {}
-	for venue_value in _allocation_inputs.keys():
+	for venue_value in allocation_inputs.keys():
 		var venue_id := str(venue_value)
-		var input: Variant = _allocation_inputs.get(venue_value)
+		var input: Variant = allocation_inputs.get(venue_value)
 		if input is SpinBox and int((input as SpinBox).value) > 0:
 			allocations[venue_id] = int((input as SpinBox).value)
 	var result := app.run_state.numbers_fix_allocate(allocations)
 	if bool(result.get("ok", false)):
 		app.autosaves.save_run("Numbers allocation saved.")
 		app._refresh_world_header()
-	_render_numbers_surface(str(result.get("message", "The crew paper is placed." if bool(result.get("ok", false)) else "The desk rejects that spread.")))
+	_render_numbers_surface("desk", str(result.get("message", "The crew paper is placed." if bool(result.get("ok", false)) else "The desk rejects that spread.")))
