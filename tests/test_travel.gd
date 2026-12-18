@@ -1166,8 +1166,12 @@ func _check_rafi_ride(app: FoundationMain) -> String:
 	var clock := run.game_clock_minutes
 	var cash := run.bankroll
 	var rng := run.rng_state
+	# An earlier confirmation must not choose the response to a new offer.
+	app.pending_event_choice_popup_focus_choice_id = "decline"
 	if not app._review_character_offer(OFFER_ID):
 		return "The offered ride did not quote a reachable destination."
+	if not app.pending_event_choice_popup_focus_choice_id.is_empty():
+		return "The ride offer inherited a choice from the previous prompt."
 	var popup: Dictionary = app.pending_event_choice_popup_snapshot
 	var preview: Dictionary = popup.get("route_preview", {})
 	var expected_arrival := int(preview.get("arrival_game_clock_minutes", -1))
