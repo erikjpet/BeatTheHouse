@@ -1052,6 +1052,9 @@ func play_roulette_event(action: String = "") -> void:
 			_play("roulette_dolly_tap", -4.8, 1.02)
 		"roulette_read_wheel":
 			_play("roulette_dolly_tap", -5.2, 0.92)
+		"roulette_nudge":
+			_play("roulette_dolly_tap", -3.0, 0.74)
+			_play("roulette_ball_bounce", -5.5, 1.12)
 		"roulette_payout":
 			_play("roulette_payout", -3.0, 0.96)
 		_:
@@ -1167,8 +1170,12 @@ func sync_roulette_state(surface_state: Dictionary, spin_elapsed: float, spin_an
 	if _surface_loop_event_id == "roulette_ball_loop" and (not spinning or spin_elapsed >= RouletteAudio.LOOP_END):
 		_stop_reel_loop()
 	if spinning:
-		if spin_active_id != _roulette_audio.channel:
-			_roulette_audio.spin(spin_active_id, surface_state)
+		var nudged := bool(surface_state.get("last_result", {}).get("nudged", false))
+		var cue_id := spin_active_id + "/nudge" if nudged else spin_active_id
+		if nudged and cue_id != _roulette_audio.channel:
+			_roulette_audio.redirect(cue_id, surface_state, spin_elapsed)
+		elif cue_id != _roulette_audio.channel:
+			_roulette_audio.spin(cue_id, surface_state)
 			if spin_elapsed < RouletteAudio.DROP:
 				_start_reel_loop("roulette_ball_loop", -11.5, 1.0)
 		_roulette_audio.advance(spin_elapsed, _play_roulette_cue)

@@ -1161,9 +1161,45 @@ func _check_interrupted_roulette_confirmation() -> void:
 		_fail("roulette", "Continue left a sealed wager pending")
 		return
 	await _click("roulette_spin")
-	await _finish("roulette", {})
-	if _account()["entries"] <= int(before["entries"]):
-		_fail("roulette", "recovered table could not settle a wager")
+	await _click("roulette_spin")
+	var flight: Dictionary = app.game_surface_canvas.state.last_result
+	if not _incomplete() or not flight.get("landing_pending", false) or _account() != before or flight.bets.is_empty():
+		_fail("roulette", "recovered table did not reserve the stake for a live launch")
+		return
+	var reserved := _account()
+	app._on_game_surface_action("roulette_nudge", 0)
+	if _account() != reserved:
+		_fail("roulette", "an early tap changed the wager")
+		return
+	_set_table_time(int(flight.resolved_at_msec) + RouletteGame.Dynamics.DROP_MSEC + 300)
+	app.next_game_surface_realtime_refresh_units = 0
+	app._advance_game_surface_realtime_state()
+	app._on_game_surface_action("roulette_nudge", 0)
+	var preview: Dictionary = app.game_surface_canvas.state.last_result
+	if not preview.get("nudged", false) or _account() != reserved or not _incomplete():
+		_fail("roulette", "tap failed to redirect the live flight before settlement")
+		return
+	_set_table_time(app.test_time + 100)
+	app._on_game_surface_action("roulette_nudge", 0)
+	app._prepare_foundation_run_save()
+	if not await _restore("roulette", app.run_state.to_dict().duplicate(true), reserved):
+		return
+	var resumed: Dictionary = app.game_surface_canvas.state.last_result
+	if resumed.get("tap_msec") != preview.tap_msec or resumed.winning_number != preview.winning_number:
+		_fail("roulette", "repeated input or Continue changed the tap")
+		return
+	if not await _finish("roulette", {"spin_id": flight.spin_id}):
+		return
+	var landed: Dictionary = app.run_state.current_environment.game_states.roulette.last_result
+	if _incomplete() or not landed.get("nudged", false) or landed.spin_id != flight.spin_id \
+			or int(_account().chips) != int(before.chips) + int(landed.bankroll_delta) or int(landed.suspicion_delta) <= 0 \
+			or int(_account().entries) != int(before.entries) + 1 or landed.winning_number != preview.winning_number:
+		_fail("roulette", "the landing did not settle the original wager with heat: " + _message())
+		return
+	var paid := _account()
+	await _click("roulette_nudge")
+	if paid != _account():
+		_fail("roulette", "a repeated tap settled the layout again")
 
 
 func _restore(game_id: String, snapshot: Dictionary, expected: Dictionary) -> bool:
@@ -1216,6 +1252,8 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 			return {}
 		if game_id == "roulette":
 			await _click("roulette_spin")
+			await _click("roulette_spin")
+			return {"spin_id": app.game_surface_canvas.state.last_result.get("spin_id", "")}
 		return {"paid_on_finish": true}
 	if game_id == "bar_dice":
 		for action in ["bar_dice_stake", "bar_dice_roll", "bar_dice_ack_cover", "bar_dice_shake",
@@ -1283,7 +1321,7 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 	return {}
 
 
-func _finish(game_id: String, _boundary: Dictionary) -> bool:
+func _finish(game_id: String, boundary: Dictionary) -> bool:
 	match game_id:
 		"claw_machine":
 			await _click("claw_drop")
@@ -1300,7 +1338,10 @@ func _finish(game_id: String, _boundary: Dictionary) -> bool:
 		"baccarat":
 			await _click("baccarat_deal")
 		"roulette":
-			await _click("roulette_spin")
+			if not _incomplete() or app.game_surface_canvas.state.last_result.get("spin_id", "") != boundary.spin_id:
+				_fail(game_id, "the pending launch did not survive the checkpoint")
+				return false
+			# Let the locked layout settle on its own with no tap.
 		"bar_dice":
 			await _click("bar_dice_reveal")
 			await _click("bar_dice_ack_call")
