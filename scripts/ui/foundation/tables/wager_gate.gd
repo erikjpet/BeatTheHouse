@@ -1,41 +1,48 @@
 extends RefCounted
 
 
+# Replace the entire confirmation so a failed trip can restore the original.
+class PendingWager:
+	var action_id: String
+	var skip_stake_validation: bool
+	var preserve_surface_ui_state: bool
+	var stake: int
+	var source_game_id: String
+	var source_game_state_key: String
+	var autoplay: Dictionary
+
+
+class Quote:
+	var stake: int
+	var cost: int
+	var ui_state: Dictionary
+
+
 var app: FoundationMain
+var pending: PendingWager
 
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func confirm_pending_wager_action() -> void:
-	if app.pending_wager_confirm_action_id.is_empty():
+func has_pending_autoplay() -> bool:
+	return pending != null and not pending.autoplay.is_empty()
+
+
+func take_pending_wager() -> PendingWager:
+	if pending == null or pending.action_id.is_empty():
 		app.popup_choices.hide_event_choice_popup()
-		return
-	var slot_auto_confirmation := not app.pending_slot_auto_wager_context.is_empty()
-	if slot_auto_confirmation and not _pending_slot_auto_wager_is_current():
+		return null
+	if has_pending_autoplay() and not _pending_slot_auto_wager_is_current():
 		app.popup_choices.hide_event_choice_popup()
 		app._show_message("The bet or bankroll changed. Choose your bet again.")
 		app._refresh()
-		return
-	var action_id := app.pending_wager_confirm_action_id
-	var confirmed_stake := app.pending_wager_confirm_stake if slot_auto_confirmation else 0
-	var skip_stake_validation := app.pending_wager_confirm_skip_stake_validation
-	var preserve_surface_ui_state := app.pending_wager_confirm_preserve_surface_ui_state
-	var source_game_id := app.pending_wager_confirm_source_game_id
-	var source_game_state_key := app.pending_wager_confirm_source_game_state_key
-	clear_pending_wager_confirmation()
+		return null
+	var wager := pending
+	pending = null
 	app.popup_choices.hide_event_choice_popup()
-	var source_is_foreground := false
-	if not source_game_id.is_empty() and app.current_game != null and source_game_id == app.current_game.get_id():
-		var foreground_state_key := app.current_game_state_key.strip_edges()
-		if foreground_state_key.is_empty():
-			foreground_state_key = app.room_runtime.environment_active_game_state_key(app.run_state.current_environment, source_game_id)
-		source_is_foreground = source_game_state_key.strip_edges().is_empty() or source_game_state_key == foreground_state_key
-	if not source_game_id.is_empty() and not source_is_foreground:
-		_resolve_environment_runtime_wager_action(source_game_id, action_id, source_game_state_key)
-	else:
-		app.table_commands.resolve_game_action(action_id, skip_stake_validation, preserve_surface_ui_state, true, {}, false, confirmed_stake)
+	return wager
 
 
 func request_slot_auto_confirmation(command: Dictionary, environment_changed: bool) -> void:
@@ -47,46 +54,44 @@ func request_slot_auto_confirmation(command: Dictionary, environment_changed: bo
 	app._refresh()
 	if not wager_needs_final_bankroll_confirmation(app.current_game, action_id, stake, cost):
 		return
-	show_wager_confirmation_popup(action_id, stake, cost, false, false)
-	app.pending_slot_auto_wager_context = {
+	show_wager_confirmation_popup(action_id, stake, cost, false, false, "", "", {
 		"run": app.run_state, "game": app.current_game,
 		"environment_id": str(app.run_state.current_environment.get("id", "")),
 		"state_key": app.current_game_state_key, "session": app.game_surface_session_generation,
 		"bankroll": app.run_state.bankroll, "cost": cost,
-	}
+	})
 
 
 func _pending_slot_auto_wager_is_current() -> bool:
-	var context := app.pending_slot_auto_wager_context
+	var context := pending.autoplay
 	if app.run_state == null or app.current_game == null or context.get("run") != app.run_state or context.get("game") != app.current_game:
 		return false
 	return str(context.get("environment_id", "")) == str(app.run_state.current_environment.get("id", "")) \
 		and str(context.get("state_key", "")) == app.current_game_state_key \
 		and int(context.get("session", -1)) == app.game_surface_session_generation \
 		and int(context.get("bankroll", -1)) == app.run_state.bankroll \
-		and int(context.get("cost", -1)) == wager_cost_for_action(app.pending_wager_confirm_action_id, app.pending_wager_confirm_stake)
+		and int(context.get("cost", -1)) == wager_cost_for_action(pending.action_id, pending.stake)
 
 
-func cancel_pending_wager_confirmation() -> void:
-	var sealed_cancel_command := _pending_wager_sealed_cancel_command()
-	if not sealed_cancel_command.is_empty() and not bool(sealed_cancel_command.get("handled", false)):
-		app._show_message(str(sealed_cancel_command.get("message", "The pending wager could not be canceled safely.")))
-		return
+func cancel_pending_wager() -> Dictionary:
+	var command := _pending_wager_sealed_cancel_command()
+	if not command.is_empty() and not bool(command.get("handled", false)):
+		app._show_message(str(command.get("message", "The pending wager could not be canceled safely.")))
+		return {}
 	app.popup_choices.hide_event_choice_popup()
-	if bool(sealed_cancel_command.get("handled", false)):
-		app.table_commands.apply_surface_command(sealed_cancel_command, -1, false, false, true)
-	else:
+	if command.is_empty():
 		app._show_message("All-in wager canceled. Choose a smaller stake or another action.")
 		app._refresh()
+	return command
 
 
 func _pending_wager_sealed_cancel_command() -> Dictionary:
-	if app.pending_wager_confirm_action_id.is_empty() or app.run_state == null or not app.pending_wager_confirm_source_game_id.is_empty() \
+	if pending == null or pending.action_id.is_empty() or app.run_state == null or not pending.source_game_id.is_empty() \
 			or not app._current_game_uses_action_authority():
 		return {}
 	var ledger := app._sealed_action_host_ledger(app.run_state, false, false)
-	var pending: Dictionary = ledger.get("pending_delivery", {}) if typeof(ledger.get("pending_delivery", {})) == TYPE_DICTIONARY else {}
-	if pending.is_empty():
+	var delivery: Dictionary = ledger.get("pending_delivery", {}) if typeof(ledger.get("pending_delivery", {})) == TYPE_DICTIONARY else {}
+	if delivery.is_empty():
 		return {}
 	if bool(app.action_authority_contract.get("automatic_pending_recovery", false)):
 		var automatic_recovery := app._sealed_action_host_rollback_pending_delivery()
@@ -95,8 +100,45 @@ func _pending_wager_sealed_cancel_command() -> Dictionary:
 		return automatic_recovery
 	var cancel_actions: Array = app.action_authority_contract.get("cancel_surface_actions", []) if typeof(app.action_authority_contract.get("cancel_surface_actions", [])) == TYPE_ARRAY else []
 	if cancel_actions.is_empty() or str(cancel_actions[0]).is_empty():
-		return app._sealed_action_host_rejection("invalid_intent", "The sealed provider has no cancellation action.", str(pending.get("request_key", "")))
+		return app._sealed_action_host_rejection("invalid_intent", "The sealed provider has no cancellation action.", str(delivery.get("request_key", "")))
 	return app._sealed_action_host_surface_intent(str(cancel_actions[0]), 0, false, app._current_game_surface_input_time_msec())
+
+
+func quote(action_id: String, skip_validation: bool, stake_override: int, ui_state: Dictionary, delivery: Dictionary) -> Quote:
+	var rendered: Dictionary = app.game_surface_canvas.realtime_surface_state() if app.game_surface_canvas != null else {}
+	var stake_view: Variant = rendered.get("surface_action_stake_view")
+	var same_game := str(rendered.get("game_id", "")) == app.current_game.get_id()
+	var limits := app._stake_range(stake_view if same_game and stake_view is Dictionary else {})
+	var stake := _resolve_stake(delivery, stake_override, limits)
+	var low := int(limits.get("min", 1))
+	var high := int(limits.get("max", 1))
+	if not skip_validation and (not bool(limits.get("has_valid", false)) or stake < low or stake > high):
+		app._show_message("Stake must be between %d and %d." % [low, high])
+		return null
+	if bool(limits.get("has_valid", false)):
+		app.selected_stake = stake
+	var wager := Quote.new()
+	wager.stake = stake
+	wager.ui_state = ui_state if not ui_state.is_empty() else app._current_game_surface_ui_state()
+	if rendered.has("surface_action_bindings"):
+		wager.ui_state = wager.ui_state.duplicate(false)
+		wager.ui_state["surface_action_bindings"] = rendered["surface_action_bindings"]
+	if not skip_validation or delivery.is_empty() or action_id == "deal_baccarat":
+		wager.cost = wager_cost_for_action(action_id, stake, wager.ui_state)
+	return wager
+
+
+func risks_last_cash(action_id: String, wager: Quote) -> bool:
+	return wager_needs_final_bankroll_confirmation(app.current_game, action_id, wager.stake, wager.cost, wager.ui_state)
+
+
+func _resolve_stake(delivery: Dictionary, stake_override: int, limits: Dictionary) -> int:
+	if delivery.has("stake"):
+		return maxi(0, int(delivery["stake"]))
+	if stake_override > 0:
+		return stake_override
+	var selected := app._selected_stake_for_range(limits) if bool(limits.get("has_valid", false)) else app.selected_stake
+	return selected if selected > 0 else app._default_stake()
 
 
 func wager_cost_for_action(action_id: String, stake: int, surface_ui_state: Dictionary = {}) -> int:
@@ -133,64 +175,6 @@ func pause_environment_runtime_for_wager_confirmation(game: GameModule, _game_id
 		app._show_message(str(command.get("message", "Autoplay paused for confirmation.")))
 
 
-func _resolve_environment_runtime_wager_action(game_id: String, action_id: String, state_key: String) -> void:
-	if app.run_state == null or app.library == null or game_id.is_empty():
-		return
-	var game := app._game_module_for_id(game_id)
-	if game == null:
-		app._show_message("That background game is no longer available.")
-		app._refresh()
-		return
-	var boundary_rollback_run := app.run_state.capture_runtime_rollback()
-	var boundary_rollback_deferred_failure := app.run_state.defer_next_bankroll_zero_failure
-	var original_active_game_state_keys := FoundationMain.JsonCoerceScript._copy_dict(app.run_state.current_environment.get("active_game_state_keys", {}))
-	var previous_state_key_context := game.transient_state_key_context()
-	if not state_key.strip_edges().is_empty():
-		game.set_transient_state_key_context(state_key)
-		app.room_runtime.set_environment_active_game_state_key(app.run_state.current_environment, game_id, state_key)
-	var wager_cost := maxi(0, game.wager_cost_for_context(action_id, 0, app.run_state, app.run_state.current_environment, {}))
-	var confirmed_all_in_wager := wager_needs_final_bankroll_confirmation(game, action_id, 0, wager_cost, {})
-	if confirmed_all_in_wager:
-		app.run_state.begin_deferred_bankroll_zero_resolution()
-	var rng := app.run_state.create_rng()
-	var result := game.resolve_with_context(action_id, 0, app.run_state, app.run_state.current_environment, rng, {})
-	if confirmed_all_in_wager:
-		result["defer_bankroll_zero_failure"] = true
-	if bool(result.get("ok", false)):
-		if not app._advance_environment_turns_checked(1):
-			app.run_state.restore_runtime_rollback(boundary_rollback_run)
-			app.run_state.defer_next_bankroll_zero_failure = boundary_rollback_deferred_failure
-			game.set_transient_state_key_context(previous_state_key_context)
-			app.room_runtime.refresh_runtime_environment_views()
-			return
-		if bool(result.get("host_apply_result", false)):
-			GameModule.apply_result(app.run_state, result, rng)
-	elif confirmed_all_in_wager:
-		app.run_state.clear_deferred_bankroll_zero_resolution()
-	if confirmed_all_in_wager and app.run_state.defer_next_bankroll_zero_failure:
-		app.run_state.clear_deferred_bankroll_zero_resolution()
-	app.last_environment_runtime_result = result.duplicate(true)
-	if app.current_game == null:
-		app.last_game_result = result.duplicate(true)
-		app.status_hud.queue_settled_push_feedback(result)
-	app.run_ending.track_all_in_result(result, confirmed_all_in_wager, true)
-	var runtime_state := game.environment_runtime_state(app.run_state, app.run_state.current_environment)
-	if bool(runtime_state.get("slot_pending_feature", false)):
-		app.game_audio.play_environment_cue(app.game_audio.slot_runtime_feature_audio_cue(runtime_state), float(runtime_state.get("slot_feature_audio_volume_db", -1.0)))
-		app._show_message("%s feature is ready. Open the machine to play it." % game.get_display_name())
-	else:
-		app._show_message(str(result.get("message", "")))
-	game.set_transient_state_key_context(previous_state_key_context)
-	app.room_runtime.restore_environment_active_game_state_keys(app.run_state.current_environment, original_active_game_state_keys)
-	if bool(result.get("ok", false)):
-		app.room_runtime.advance_alcohol_absorption()
-	app.autosaves.save_run("Autosaved.")
-	if bool(result.get("ok", false)) and app._apply_post_action_environment_interrupt("environment_game"):
-		app.room_runtime.refresh_runtime_environment_views()
-		return
-	app.room_runtime.refresh_runtime_environment_views()
-
-
 func pause_repeating_surface_action_for_wager_confirmation() -> void:
 	if app.current_game == null or app.run_state == null:
 		return
@@ -212,17 +196,21 @@ func _wager_confirmation_action_label(action_id: String, source_game_id: String 
 	return app._action_label(action) if not action.is_empty() else action_id
 
 
-func show_wager_confirmation_popup(action_id: String, stake: int, wager_cost: int, skip_stake_validation: bool, preserve_surface_ui_state: bool, source_game_id: String = "", source_game_state_key: String = "") -> void:
+func show_wager_confirmation_popup(action_id: String, stake: int, wager_cost: int, skip_stake_validation: bool, preserve_surface_ui_state: bool, source_game_id: String = "", source_game_state_key: String = "", autoplay: Dictionary = {}) -> void:
 	if app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
 		app._show_message("This bet risks your last cash. Click again to confirm.")
 		return
 	var action_label := _wager_confirmation_action_label(action_id, source_game_id)
-	app.pending_wager_confirm_action_id = action_id
-	app.pending_wager_confirm_skip_stake_validation = skip_stake_validation
-	app.pending_wager_confirm_preserve_surface_ui_state = preserve_surface_ui_state
-	app.pending_wager_confirm_stake = stake
-	app.pending_wager_confirm_source_game_id = source_game_id
-	app.pending_wager_confirm_source_game_state_key = source_game_state_key
+	var wager := PendingWager.new()
+	wager.action_id = action_id
+	wager.skip_stake_validation = skip_stake_validation
+	wager.preserve_surface_ui_state = preserve_surface_ui_state
+	wager.stake = stake
+	wager.source_game_id = source_game_id
+	wager.source_game_state_key = source_game_state_key
+	wager.autoplay = autoplay
+	wager.autoplay.make_read_only()
+	pending = wager
 	var summary := "Betting $%d risks your last cash. If this play loses, the run ends after the result finishes resolving." % wager_cost
 	var choices := [
 		{"id": "confirm", "label": "Confirm Bet", "text": "Resolve %s at stake %d." % [action_label, stake], "consequence_summary": "Loss can end the run."},
@@ -243,16 +231,10 @@ func show_wager_confirmation_popup(action_id: String, stake: int, wager_cost: in
 	})
 	for choice: Dictionary in choices:
 		var primary: bool = choice["id"] == "confirm"
-		var callback := Callable(app, "confirm_pending_wager_action") if primary else Callable(app, "cancel_pending_wager_confirmation")
+		var callback := app.confirm_pending_wager_action if primary else app.cancel_pending_wager_confirmation
 		app.popup_choices.add_card(choice["label"], choice["text"], callback, primary)
 	app.popup_choices.present_event_choice_popup()
 
 
 func clear_pending_wager_confirmation() -> void:
-	app.pending_slot_auto_wager_context = {}
-	app.pending_wager_confirm_action_id = ""
-	app.pending_wager_confirm_skip_stake_validation = false
-	app.pending_wager_confirm_preserve_surface_ui_state = false
-	app.pending_wager_confirm_stake = 0
-	app.pending_wager_confirm_source_game_id = ""
-	app.pending_wager_confirm_source_game_state_key = ""
+	pending = null

@@ -5,6 +5,63 @@ const TICKET_CASHIERS := {
 	"scratch_tickets": {"hook_id": "scratch_ticket_clerk", "action_id": "redeem_scratch_winners"},
 }
 
+# A wager owns its rollback until the turn commits. Sealed games own theirs.
+class Settlement:
+	var run: RunState
+	var game: GameModule
+	var authority: Script
+	var all_in: bool
+	var rng: RngStream
+	var result: Dictionary
+	var _compact: Dictionary
+	var _fallback: Dictionary
+	var _deferred_failure: bool
+
+	func _init(state: RunState, module: GameModule, action_id: String = "", provider: Script = null) -> void:
+		run = state
+		game = module
+		authority = provider
+		if not action_id.is_empty():
+			_compact = game.host_action_rollback_snapshot(action_id, run, run.current_environment)
+		if authority == null:
+			_fallback = run.capture_runtime_rollback()
+		_deferred_failure = run.defer_next_bankroll_zero_failure
+
+	func begin(risks_last_cash: bool) -> void:
+		all_in = risks_last_cash
+		if all_in:
+			run.begin_deferred_bankroll_zero_resolution()
+
+	func fund_and_resolve(action_id: String, stake: int, cost: int, state: Dictionary) -> bool:
+		var funding := run.fund_grand_casino_wager(game.get_id(), cost, run.current_environment)
+		if not bool(funding.get("ok", false)):
+			result = funding
+			finish()
+			return false
+		var funded_state := state.duplicate(false)
+		funded_state["_host_wager_funding"] = funding.duplicate(false)
+		resolve_local(action_id, stake, funded_state)
+		return true
+
+	func resolve_local(action_id: String, stake: int, state: Dictionary) -> void:
+		rng = run.create_rng()
+		result = game.resolve_with_context(action_id, stake, run, run.current_environment, rng, state)
+
+	func rollback() -> void:
+		if bool(_compact.get("supported", false)):
+			if not game.restore_host_action_rollback(_compact, run, run.current_environment):
+				run.restore_runtime_rollback(_fallback)
+				var failure: Dictionary = game.call("host_action_rollback_failure_payload") as Dictionary if game.has_method("host_action_rollback_failure_payload") else {}
+				push_error("Game module failed to restore its declared compact host-action rollback token; full fallback applied: %s" % JSON.stringify(failure))
+		elif authority == null:
+			run.restore_runtime_rollback(_fallback)
+		run.defer_next_bankroll_zero_failure = _deferred_failure
+
+	func finish() -> void:
+		if all_in and run.defer_next_bankroll_zero_failure:
+			run.clear_deferred_bankroll_zero_resolution()
+
+
 var app: FoundationMain
 var _rourke_resolution_generation := 0
 
@@ -13,12 +70,18 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
+func _input_waits_for_refresh() -> bool:
+	if not app._deferred_embedded_refresh_blocks_current_surface_input():
+		return false
+	app.deferred_embedded_refresh_blocked_surface_input_count += 1
+	return true
+
+
 func select_game_action(action_id: String, action_kind: String, input_route_guarded: bool = false, refresh_presentation: bool = true) -> void:
 	if app.current_game == null:
 		app._show_message("Enter a game before choosing an action.")
 		return
-	if app._deferred_embedded_refresh_blocks_current_surface_input():
-		app.deferred_embedded_refresh_blocked_surface_input_count += 1
+	if _input_waits_for_refresh():
 		return
 	if not input_route_guarded and app.input_policy.guard_player_input_route(false, "game_action:%s" % action_id):
 		return
@@ -36,17 +99,19 @@ func select_game_action(action_id: String, action_kind: String, input_route_guar
 
 
 func on_game_surface_action(action: String, index: int, confirm_requested: bool = false) -> void:
-	if app.current_game != null and app.current_game.get_id()=="scratch_tickets" and action in ["open_inventory_scratch","scratch_wait"]:
-		if app.input_policy.guard_blocking_decision_or_transition(): return
-		if action=="open_inventory_scratch": app.ticket_desk.open_inventory(false)
-		else: app.cabinet_entry.back_to_environment()
+	if app.current_game != null and app.current_game.get_id() == "scratch_tickets" and action in ["open_inventory_scratch", "scratch_wait"]:
+		if app.input_policy.guard_blocking_decision_or_transition():
+			return
+		if action == "open_inventory_scratch":
+			app.ticket_desk.open_inventory(false)
+		else:
+			app.cabinet_entry.back_to_environment()
 		return
 	if app.current_game == null:
 		app._show_message("Choose a game first.")
 		app._refresh()
 		return
-	if action != "surface_back" and app._deferred_embedded_refresh_blocks_current_surface_input():
-		app.deferred_embedded_refresh_blocked_surface_input_count += 1
+	if action != "surface_back" and _input_waits_for_refresh():
 		return
 	if action == "cash_in_tickets":
 		var game_id := app.current_game.get_id()
@@ -91,11 +156,7 @@ func on_game_surface_action(action: String, index: int, confirm_requested: bool 
 
 
 func _surface_action_uses_game_binding(action: String) -> bool:
-	return action == "surface_legal" \
-		or action == "surface_cheat" \
-		or action == "surface_stake_down" \
-		or action == "surface_stake_up" \
-		or action == "surface_stake_max"
+	return action in ["surface_legal", "surface_cheat", "surface_stake_down", "surface_stake_up", "surface_stake_max"]
 
 
 func _current_game_bound_surface_action(action: String, index: int) -> Dictionary:
@@ -124,8 +185,7 @@ func _current_game_bound_surface_action(action: String, index: int) -> Dictionar
 
 func on_game_surface_pointer_action(action: String, index: int, phase: String, board_position: Vector2) -> void:
 	var notify_coach := phase != "move"
-	if app._deferred_embedded_refresh_blocks_current_surface_input():
-		app.deferred_embedded_refresh_blocked_surface_input_count += 1
+	if _input_waits_for_refresh():
 		return
 	if app.current_game == null or app.input_policy.guard_player_input_route(false, action, notify_coach):
 		return
@@ -203,8 +263,7 @@ func handle_module_surface_action(action: String, index: int, confirm_requested:
 func apply_surface_command(command: Dictionary, index: int = -1, confirm_requested: bool = false, notify_coach: bool = true, input_route_guarded: bool = false) -> bool:
 	if command.is_empty() or not bool(command.get("handled", false)):
 		return false
-	if app._deferred_embedded_refresh_blocks_current_surface_input():
-		app.deferred_embedded_refresh_blocked_surface_input_count += 1
+	if _input_waits_for_refresh():
 		return true
 	if not app.game_surface_auto_resolving and not input_route_guarded and app.input_policy.guard_player_input_route(false, "ui:any", notify_coach):
 		return true
@@ -231,7 +290,7 @@ func apply_surface_command(command: Dictionary, index: int = -1, confirm_request
 		set_selected_stake(multiplied_stake, true)
 	if command.has("set_stake") and not direct_resolve:
 		set_selected_stake(int(command.get("set_stake", 0)), true)
-	_play_surface_command_audio(command, index)
+	app.game_audio.play_surface_command_audio(command, index)
 	var environment_changed := bool(command.get("environment_changed", false))
 	if bool(command.get("request_wager_confirmation", false)):
 		app.wager_gate.request_slot_auto_confirmation(command, environment_changed)
@@ -412,30 +471,6 @@ func _surface_command_resolution_ui_state(command: Dictionary) -> Dictionary:
 	return merged_state
 
 
-func _play_surface_command_audio(command: Dictionary, fallback_index: int) -> void:
-	if app.game_surface_canvas == null:
-		return
-	app.game_audio.bind_game_surface_audio_authority()
-	if app.current_game != null and app.current_game.get_id() == "scratch_tickets":
-		if app.game_surface_canvas.play_scratch_material(command,app._game_surface_audio_authority): return
-	var loop_stop := str(command.get("surface_audio_loop_stop", "")).strip_edges()
-	if not loop_stop.is_empty():
-		app.game_surface_canvas.surface_stop_audio_loop(loop_stop, app._game_surface_audio_authority)
-	var loop_start := str(command.get("surface_audio_loop_start", "")).strip_edges()
-	if not loop_start.is_empty():
-		app.game_surface_canvas.surface_start_audio_loop(loop_start, float(command.get("surface_audio_loop_volume_db", -10.0)), float(command.get("surface_audio_loop_pitch", 1.0)), app._game_surface_audio_authority)
-	var cue_id := str(command.get("surface_audio_cue", "")).strip_edges()
-	if cue_id.is_empty():
-		return
-	var context: Dictionary = command.get("surface_audio_context", {}) if typeof(command.get("surface_audio_context", {})) == TYPE_DICTIONARY else {}
-	context = context.duplicate(true)
-	if not context.has("index"):
-		context["index"] = int(command.get("selected_index", fallback_index))
-	if not context.has("action"):
-		context["action"] = str(command.get("surface_audio_action", ""))
-	app.game_surface_canvas.surface_play_audio_cue(cue_id, context, app._game_surface_audio_authority)
-
-
 func _select_or_resolve_surface_game_action(action_kind: String, index: int, confirm_requested: bool, input_route_guarded: bool = false) -> bool:
 	var actions := app._game_action_view_list(action_kind)
 	if index < 0 or index >= actions.size():
@@ -477,6 +512,32 @@ func _set_surface_stake_to_bound(bound_name: String, input_route_guarded: bool =
 	return changed
 
 
+func confirm_pending_wager_action() -> void:
+	var wager := app.wager_gate.take_pending_wager()
+	if wager == null:
+		return
+	if not wager.source_game_id.is_empty() and not _is_foreground_game(wager.source_game_id, wager.source_game_state_key):
+		_resolve_environment_runtime_wager_action(wager.source_game_id, wager.action_id, wager.source_game_state_key)
+		return
+	var stake := wager.stake if not wager.autoplay.is_empty() else 0
+	resolve_game_action(wager.action_id, wager.skip_stake_validation, wager.preserve_surface_ui_state, true, {}, false, stake)
+
+
+func _is_foreground_game(game_id: String, state_key: String) -> bool:
+	if app.current_game == null or app.current_game.get_id() != game_id:
+		return false
+	var foreground_key := app.current_game_state_key.strip_edges()
+	if foreground_key.is_empty():
+		foreground_key = app.room_runtime.environment_active_game_state_key(app.run_state.current_environment, game_id)
+	return state_key.strip_edges().is_empty() or state_key == foreground_key
+
+
+func cancel_pending_wager_confirmation() -> void:
+	var command := app.wager_gate.cancel_pending_wager()
+	if not command.is_empty():
+		apply_surface_command(command, -1, false, false, true)
+
+
 func resolve_selected_game_action() -> void:
 	if app.selected_action_id.is_empty():
 		app._show_message("Select a game action first.")
@@ -506,198 +567,182 @@ func set_selected_stake(stake: int, input_route_guarded: bool = false) -> bool:
 func resolve_game_action(action_id: String, skip_stake_validation: bool = false, preserve_surface_ui_state: bool = false, wager_confirmed: bool = false, resolved_surface_ui_state: Dictionary = {}, input_route_guarded: bool = false, stake_override: int = 0, authority_delivery: Dictionary = {}, authority_prepared: Dictionary = {}) -> void:
 	if action_id.is_empty() or app.current_game == null:
 		return
-	var current_action_uses_authority := app._current_game_uses_action_authority()
-	var resolved_action_authority_script: Script = app.ActionAuthorityScript if current_action_uses_authority else null
-	if app._deferred_embedded_refresh_blocks_current_surface_input():
-		app.deferred_embedded_refresh_blocked_surface_input_count += 1
+	var authority: Script = app.ActionAuthorityScript if app._current_game_uses_action_authority() else null
+	if _input_waits_for_refresh():
 		return
 	if not wager_confirmed and not input_route_guarded and app.input_policy.guard_player_input_route():
 		return
-	if current_action_uses_authority and not authority_delivery.is_empty():
-		if str(authority_delivery.get("action_id", "")) != action_id:
-			app._sealed_action_host_rollback_pending_delivery()
-			var mismatch_message := FoundationMain.PlayerTextScript.resolve("sealed_action.stale") if bool(app.action_authority_contract.get("automatic_pending_recovery", false)) else FoundationMain.PlayerTextScript.resolve("sealed_action.mismatch", {
-				"provider_label": app.current_game.get_display_name(),
-			})
-			app._show_message(mismatch_message)
-			app._refresh()
-			return
-		if authority_prepared.is_empty():
-			var early_replay := app._sealed_action_host_cached_replay(authority_delivery)
-			if not early_replay.is_empty():
-				if early_replay.has(resolved_action_authority_script.HOST_REPLAY_KEY) and app._sealed_action_host_present_cached_replay(early_replay):
-					return
-				app._sealed_action_host_rollback_pending_delivery()
-				app._show_message(str(early_replay.get("message", FoundationMain.PlayerTextScript.resolve("sealed_action.failed_closed"))))
-				app._refresh()
-				return
-	var debug_coin_pusher_host := bool(resolved_surface_ui_state.get("coin_pusher_debug_profile_stages", false))
-	var debug_host_started_usec := Time.get_ticks_usec() if debug_coin_pusher_host else 0
-	var debug_host_stage_started_usec := debug_host_started_usec
-	var debug_host_timing: Dictionary = {}
-	var rendered_stake_view: Dictionary = {}
-	var rendered_action_state: Dictionary = {}
-	if app.game_surface_canvas != null:
-		rendered_action_state = app.game_surface_canvas.realtime_surface_state()
-		var rendered_stake_value: Variant = rendered_action_state.get("surface_action_stake_view", {})
-		if str(rendered_action_state.get("game_id", "")) == app.current_game.get_id() \
-				and typeof(rendered_stake_value) == TYPE_DICTIONARY:
-			rendered_stake_view = rendered_stake_value
-	var current_stake_range := app._stake_range(rendered_stake_view)
-	var has_sealed_delivery_stake := current_action_uses_authority \
-			and not authority_delivery.is_empty() \
-			and authority_delivery.has("stake")
-	var stake := maxi(0, int(authority_delivery.get("stake", 0))) if has_sealed_delivery_stake else (stake_override if stake_override > 0 else (app._selected_stake_for_range(current_stake_range) if bool(current_stake_range.get("has_valid", false)) else app.selected_stake))
-	if stake <= 0 and not has_sealed_delivery_stake:
-		stake = app._default_stake()
-	var stake_is_valid := bool(current_stake_range.get("has_valid", false)) \
-			and stake >= int(current_stake_range.get("min", 1)) \
-			and stake <= int(current_stake_range.get("max", 1))
-	if not skip_stake_validation and not stake_is_valid:
-		app._show_message("Stake must be between %d and %d." % [int(current_stake_range.get("min", 1)), int(current_stake_range.get("max", 1))])
+	if authority != null and _delivery_handled(authority, action_id, authority_delivery, authority_prepared):
 		return
-	if bool(current_stake_range.get("has_valid", false)):
-		app.selected_stake = stake
-	var action_surface_ui_state := resolved_surface_ui_state if not resolved_surface_ui_state.is_empty() else app._current_game_surface_ui_state()
-	if not rendered_action_state.is_empty() and rendered_action_state.has("surface_action_bindings"):
-		action_surface_ui_state = action_surface_ui_state.duplicate(false)
-		action_surface_ui_state["surface_action_bindings"] = rendered_action_state.get("surface_action_bindings", {})
-	var sealed_skip_preview := current_action_uses_authority and skip_stake_validation \
-			and not authority_delivery.is_empty() and action_id != "deal_baccarat"
-	var wager_cost := 0 if sealed_skip_preview else app.wager_gate.wager_cost_for_action(action_id, stake, action_surface_ui_state)
-	if not wager_confirmed and app.wager_gate.wager_needs_final_bankroll_confirmation(app.current_game, action_id, stake, wager_cost, action_surface_ui_state):
+
+	var started := Time.get_ticks_usec() if bool(resolved_surface_ui_state.get("coin_pusher_debug_profile_stages", false)) else 0
+	var timing := {}
+	var wager := app.wager_gate.quote(action_id, skip_stake_validation, stake_override,
+		resolved_surface_ui_state, authority_delivery if authority != null else {})
+	if wager == null:
+		return
+	if not wager_confirmed and app.wager_gate.risks_last_cash(action_id, wager):
 		app.wager_gate.pause_repeating_surface_action_for_wager_confirmation()
-		app.wager_gate.show_wager_confirmation_popup(action_id, stake, wager_cost, skip_stake_validation, preserve_surface_ui_state)
+		app.wager_gate.show_wager_confirmation_popup(action_id, wager.stake, wager.cost, skip_stake_validation, preserve_surface_ui_state)
 		return
-	var debug_rollback_started_usec := Time.get_ticks_usec() if debug_coin_pusher_host else 0
-	var compact_action_rollback := app.current_game.host_action_rollback_snapshot(action_id, app.run_state, app.run_state.current_environment)
-	var uses_compact_action_rollback := bool(compact_action_rollback.get("supported", false))
-	# Publish only validated action candidates.
-	var authority_owns_action_rollback := current_action_uses_authority
-	var boundary_rollback_run := {} if authority_owns_action_rollback else app.run_state.capture_runtime_rollback()
-	if debug_coin_pusher_host:
-		debug_host_timing["host_rollback_snapshot"] = Time.get_ticks_usec() - debug_rollback_started_usec
-	var boundary_rollback_deferred_failure := app.run_state.defer_next_bankroll_zero_failure
-	var confirmed_all_in_wager := wager_confirmed and app.wager_gate.wager_needs_final_bankroll_confirmation(app.current_game, action_id, stake, wager_cost, action_surface_ui_state)
-	if confirmed_all_in_wager:
-		app.run_state.begin_deferred_bankroll_zero_resolution()
-	var rng: RngStream
-	var result: Dictionary
-	if debug_coin_pusher_host:
-		debug_host_timing["host_pre_module"] = Time.get_ticks_usec() - debug_host_stage_started_usec
-		debug_host_stage_started_usec = Time.get_ticks_usec()
-	if current_action_uses_authority:
-		result = app._sealed_action_host_resolve_intent(action_id, stake, authority_delivery, authority_prepared)
-	else:
-		var wager_funding := app.run_state.fund_grand_casino_wager(app.current_game.get_id(), wager_cost, app.run_state.current_environment)
-		if not bool(wager_funding.get("ok", false)):
-			if confirmed_all_in_wager:
-				app.run_state.clear_deferred_bankroll_zero_resolution()
-			app._show_message(str(wager_funding.get("message", "You do not have enough cash or chips for that wager.")))
-			app._refresh()
-			return
-		action_surface_ui_state = action_surface_ui_state.duplicate(false)
-		action_surface_ui_state["_host_wager_funding"] = wager_funding.duplicate(false)
-		rng = app.run_state.create_rng()
-		result = app.current_game.resolve_with_context(action_id, stake, app.run_state, app.run_state.current_environment, rng, action_surface_ui_state)
-	if debug_coin_pusher_host:
-		debug_host_timing["host_module_resolve"] = Time.get_ticks_usec() - debug_host_stage_started_usec
-		debug_host_stage_started_usec = Time.get_ticks_usec()
-	if current_action_uses_authority and not bool(result.get("ok", false)):
-		var automatic_recovery := app._sealed_action_host_rollback_pending_delivery()
-		if not bool(automatic_recovery.get("ok", false)):
-			push_error("Blackjack could not restore its prior table state after a rejected action: %s" % str(automatic_recovery.get("diagnostic_detail", automatic_recovery.get("error_code", "unknown"))))
-		elif bool(automatic_recovery.get("handled", false)):
-			result["ui_state"] = automatic_recovery.get("ui_state", {})
-			result["preserve_surface_ui_state"] = true
-	if resolved_action_authority_script != null and result.has(resolved_action_authority_script.HOST_REPLAY_KEY):
-		if not app._sealed_action_host_present_cached_replay(result):
-			result = app._sealed_action_host_rejection("invalid_cache", "Sealed action replay did not match the canonical committed response.", str(result.get(resolved_action_authority_script.HOST_REQUEST_KEY, "")))
-		else:
-			return
-	if bool(result.get("ok", false)):
-		app.foreground_game_action_runtime_quiet_pending = true
-		app.autosaves.note_web_blackjack_presentation_work()
-		app.meta_items.apply_scratch_discoveries(result)
-	if confirmed_all_in_wager:
-		result["defer_bankroll_zero_failure"] = true
-	var result_updates_surface_ui := result.has("ui_state") and typeof(result.get("ui_state")) == TYPE_DICTIONARY
-	if result_updates_surface_ui:
-		app._store_current_game_surface_ui_state(result.get("ui_state", {}) as Dictionary)
-		preserve_surface_ui_state = bool(result.get("preserve_surface_ui_state", true))
-	if debug_coin_pusher_host:
-		debug_host_timing["host_result_preapply"] = Time.get_ticks_usec() - debug_host_stage_started_usec
-		debug_host_stage_started_usec = Time.get_ticks_usec()
-	if bool(result.get("ok", false)) and (resolved_action_authority_script == null or not bool(result.get(resolved_action_authority_script.HOST_COMMITTED_KEY, false))):
-		var debug_turn_started_usec := Time.get_ticks_usec() if debug_coin_pusher_host else 0
-		if not result.get("continues_paid_attempt", false) and not app._advance_environment_turns_checked(1, debug_host_timing if debug_coin_pusher_host else {}):
-			if uses_compact_action_rollback:
-				if not app.current_game.restore_host_action_rollback(compact_action_rollback, app.run_state, app.run_state.current_environment):
-					app.run_state.restore_runtime_rollback(boundary_rollback_run)
-					var rollback_failure: Dictionary = app.current_game.call("host_action_rollback_failure_payload") as Dictionary if app.current_game.has_method("host_action_rollback_failure_payload") else {}
-					push_error("Game module failed to restore its declared compact host-action rollback token; full fallback applied: %s" % JSON.stringify(rollback_failure))
-			elif not authority_owns_action_rollback:
-				app.run_state.restore_runtime_rollback(boundary_rollback_run)
-			app.run_state.defer_next_bankroll_zero_failure = boundary_rollback_deferred_failure
-			app.room_runtime.refresh_runtime_environment_views()
-			return
-		if debug_coin_pusher_host:
-			debug_host_timing["host_advance_turn"] = Time.get_ticks_usec() - debug_turn_started_usec
-		if bool(result.get("host_apply_result", false)):
-			var debug_apply_started_usec := Time.get_ticks_usec() if debug_coin_pusher_host else 0
-			GameModule.apply_result(app.run_state, result, rng)
-			if debug_coin_pusher_host:
-				debug_host_timing["host_apply_result"] = Time.get_ticks_usec() - debug_apply_started_usec
-	elif confirmed_all_in_wager:
-		app.run_state.clear_deferred_bankroll_zero_resolution()
-	if debug_coin_pusher_host:
-		debug_host_timing["host_turn_and_apply"] = Time.get_ticks_usec() - debug_host_stage_started_usec
-		debug_host_stage_started_usec = Time.get_ticks_usec()
-	if confirmed_all_in_wager and app.run_state.defer_next_bankroll_zero_failure:
-		app.run_state.clear_deferred_bankroll_zero_resolution()
-	app.conversations.enqueue_action_dialogue(result)
-	var embeds_result_feedback := app._current_game_embeds_result_feedback()
-	if bool(result.get("ok", false)) and embeds_result_feedback:
-		app.status_hud.begin_presented_bankroll_hold(result, wager_cost)
-	app.last_game_result = app.FoundationActionViewModelScript.stored_game_result_snapshot(result)
-	app.status_hud.queue_settled_push_feedback(result)
-	if bool(result.get("ok", false)):
-		app.game_audio.schedule_game_result_music_outcome(result, action_id)
-	app.game_audio.play_result_surface_audio_cue(result)
-	app.game_audio.play_result_drink_audio_cue(result)
-	app.run_ending.track_all_in_result(result, confirmed_all_in_wager)
-	if not preserve_surface_ui_state:
-		app.game_surface_ui_state = app._preserved_game_surface_preference_state(app.game_surface_ui_state)
-	app._clear_selected_game_action()
-	if embeds_result_feedback:
-		app._set_current_screen(FoundationMain.SCREEN_GAME)
-	else:
-		app._set_current_screen(FoundationMain.SCREEN_RESULT)
-	app._show_message(str(result.get("message", "")))
-	if debug_coin_pusher_host:
-		debug_host_timing["host_result_routing"] = Time.get_ticks_usec() - debug_host_stage_started_usec
-		debug_host_stage_started_usec = Time.get_ticks_usec()
+
+	var rollback_started := Time.get_ticks_usec() if started != 0 else 0
+	var settlement := Settlement.new(app.run_state, app.current_game, action_id, authority)
+	_record_stage(timing, "host_rollback_snapshot", rollback_started)
+	settlement.begin(wager_confirmed and app.wager_gate.risks_last_cash(action_id, wager))
+	var stage := _record_stage(timing, "host_pre_module", started)
+	if authority != null:
+		settlement.result = app._sealed_action_host_resolve_intent(action_id, wager.stake, authority_delivery, authority_prepared)
+	elif not settlement.fund_and_resolve(action_id, wager.stake, wager.cost, wager.ui_state):
+		app._show_message(str(settlement.result.get("message", "You do not have enough cash or chips for that wager.")))
+		app._refresh()
+		return
+	stage = _record_stage(timing, "host_module_resolve", stage)
+	if authority != null:
+		if not bool(settlement.result.get("ok", false)):
+			_recover_rejected_delivery(settlement.result)
+		if settlement.result.has(authority.HOST_REPLAY_KEY):
+			if app._sealed_action_host_present_cached_replay(settlement.result):
+				return
+			settlement.result = app._sealed_action_host_rejection(
+				"invalid_cache", "Sealed action replay did not match the canonical committed response.",
+				str(settlement.result.get(authority.HOST_REQUEST_KEY, "")))
+
+	var result := settlement.result
+	preserve_surface_ui_state = _stage_result(result, settlement.all_in, preserve_surface_ui_state)
+	stage = _record_stage(timing, "host_result_preapply", stage)
+	if not _commit(settlement, false, timing):
+		app.room_runtime.refresh_runtime_environment_views()
+		return
+	stage = _record_stage(timing, "host_turn_and_apply", stage)
+
+	var embedded := app.surface_refresh.present_action_result(result, action_id, wager.cost, settlement.all_in, preserve_surface_ui_state)
+	stage = _record_stage(timing, "host_result_routing", stage)
 	if bool(result.get("ok", false)) and not result.get("continues_paid_attempt", false):
 		app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")
-	if debug_coin_pusher_host:
-		debug_host_timing["host_autosave_prepare"] = Time.get_ticks_usec() - debug_host_stage_started_usec
-		debug_host_stage_started_usec = Time.get_ticks_usec()
-		app.last_game_result["coin_pusher_debug_host_timing_usec"] = debug_host_timing
+	stage = _record_stage(timing, "host_autosave_prepare", stage)
+	if started != 0:
+		app.last_game_result["coin_pusher_debug_host_timing_usec"] = timing
 	if bool(result.get("ok", false)) \
 			and (not result.get("continues_paid_attempt", false) or result.get("action_kind") == "cheat") \
 			and _handle_game_action_interruption():
 		return
-	if debug_coin_pusher_host:
-		debug_host_timing["host_post_action_checks"] = Time.get_ticks_usec() - debug_host_stage_started_usec
-		debug_host_stage_started_usec = Time.get_ticks_usec()
+	stage = _record_stage(timing, "host_post_action_checks", stage)
 	if action_id == "claw_forfeit" and result.get("ok", false) and not app.run_state.is_terminal():
 		app.cabinet_entry.complete_back_to_environment()
 		return
-	app.surface_refresh.refresh_after_result(embeds_result_feedback)
-	if debug_coin_pusher_host:
-		debug_host_timing["host_embedded_refresh"] = Time.get_ticks_usec() - debug_host_stage_started_usec
-		debug_host_timing["host_total"] = Time.get_ticks_usec() - debug_host_started_usec
+	app.surface_refresh.refresh_after_result(embedded)
+	_record_stage(timing, "host_embedded_refresh", stage)
+	_record_stage(timing, "host_total", started)
+
+
+func _delivery_handled(authority: Script, action_id: String, delivery: Dictionary, prepared: Dictionary) -> bool:
+	if delivery.is_empty():
+		return false
+	if str(delivery.get("action_id", "")) != action_id:
+		app._sealed_action_host_rollback_pending_delivery()
+		if bool(app.action_authority_contract.get("automatic_pending_recovery", false)):
+			app._show_message(FoundationMain.PlayerTextScript.resolve("sealed_action.stale"))
+		else:
+			app._show_message(FoundationMain.PlayerTextScript.resolve("sealed_action.mismatch", {
+				"provider_label": app.current_game.get_display_name(),
+			}))
+		app._refresh()
+		return true
+	if not prepared.is_empty():
+		return false
+	var replay := app._sealed_action_host_cached_replay(delivery)
+	if replay.is_empty():
+		return false
+	if replay.has(authority.HOST_REPLAY_KEY) and app._sealed_action_host_present_cached_replay(replay):
+		return true
+	app._sealed_action_host_rollback_pending_delivery()
+	app._show_message(str(replay.get("message", FoundationMain.PlayerTextScript.resolve("sealed_action.failed_closed"))))
+	app._refresh()
+	return true
+
+
+func _recover_rejected_delivery(result: Dictionary) -> void:
+	var recovery := app._sealed_action_host_rollback_pending_delivery()
+	if not bool(recovery.get("ok", false)):
+		push_error("Blackjack could not restore its prior table state after a rejected action: %s" % str(recovery.get("diagnostic_detail", recovery.get("error_code", "unknown"))))
+	elif bool(recovery.get("handled", false)):
+		result["ui_state"] = recovery.get("ui_state", {})
+		result["preserve_surface_ui_state"] = true
+
+
+func _stage_result(result: Dictionary, all_in: bool, preserve_ui: bool) -> bool:
+	if bool(result.get("ok", false)):
+		app.foreground_game_action_runtime_quiet_pending = true
+		app.autosaves.note_web_blackjack_presentation_work()
+		app.meta_items.apply_scratch_discoveries(result)
+	if all_in:
+		result["defer_bankroll_zero_failure"] = true
+	if result.get("ui_state") is Dictionary:
+		app._store_current_game_surface_ui_state(result["ui_state"])
+		return bool(result.get("preserve_surface_ui_state", true))
+	return preserve_ui
+
+
+func _commit(settlement: Settlement, background: bool, timing: Dictionary = {}) -> bool:
+	var result := settlement.result
+	var authority := settlement.authority
+	var accepted := bool(result.get("ok", false))
+	if accepted and (authority == null or not bool(result.get(authority.HOST_COMMITTED_KEY, false))):
+		var started := Time.get_ticks_usec() if not timing.is_empty() else 0
+		if (background or not result.get("continues_paid_attempt", false)) and not app._advance_environment_turns_checked(1, timing):
+			settlement.rollback()
+			return false
+		_record_stage(timing, "host_advance_turn", started)
+		if bool(result.get("host_apply_result", false)):
+			var applying := Time.get_ticks_usec() if started != 0 else 0
+			GameModule.apply_result(settlement.run, result, settlement.rng)
+			_record_stage(timing, "host_apply_result", applying)
+	settlement.finish()
+	return true
+
+
+static func _record_stage(timing: Dictionary, key: String, started_usec: int) -> int:
+	if started_usec == 0:
+		return 0
+	timing[key] = Time.get_ticks_usec() - started_usec
+	return Time.get_ticks_usec()
+
+
+func _resolve_environment_runtime_wager_action(game_id: String, action_id: String, state_key: String) -> void:
+	if app.run_state == null or app.library == null or game_id.is_empty():
+		return
+	var game := app._game_module_for_id(game_id)
+	if game == null:
+		app._show_message("That background game is no longer available.")
+		app._refresh()
+		return
+	var settlement := Settlement.new(app.run_state, game)
+	var original_active_game_state_keys := FoundationMain.JsonCoerceScript._copy_dict(app.run_state.current_environment.get("active_game_state_keys", {}))
+	var previous_state_key_context := game.transient_state_key_context()
+	if not state_key.strip_edges().is_empty():
+		game.set_transient_state_key_context(state_key)
+		app.room_runtime.set_environment_active_game_state_key(app.run_state.current_environment, game_id, state_key)
+	var wager_cost := maxi(0, game.wager_cost_for_context(action_id, 0, app.run_state, app.run_state.current_environment, {}))
+	settlement.begin(app.wager_gate.wager_needs_final_bankroll_confirmation(game, action_id, 0, wager_cost))
+	settlement.resolve_local(action_id, 0, {})
+	var result := settlement.result
+	if settlement.all_in:
+		result["defer_bankroll_zero_failure"] = true
+	if not _commit(settlement, true):
+		game.set_transient_state_key_context(previous_state_key_context)
+		app.room_runtime.refresh_runtime_environment_views()
+		return
+	app.surface_refresh.present_background_result(game, result, settlement.all_in)
+	game.set_transient_state_key_context(previous_state_key_context)
+	app.room_runtime.restore_environment_active_game_state_keys(app.run_state.current_environment, original_active_game_state_keys)
+	if bool(result.get("ok", false)):
+		app.room_runtime.advance_alcohol_absorption()
+	app.autosaves.save_run("Autosaved.")
+	if bool(result.get("ok", false)):
+		app._apply_post_action_environment_interrupt("environment_game")
+	app.room_runtime.refresh_runtime_environment_views()
 
 
 func _handle_game_action_interruption() -> bool:
@@ -718,20 +763,6 @@ func _handle_game_action_interruption() -> bool:
 	else:
 		app._refresh()
 	return true
-
-
-func result_presentation_message(result: Dictionary) -> String:
-	var post_message := str(result.get("post_resolution_message", "")).strip_edges()
-	if not post_message.is_empty():
-		return post_message
-	return str(result.get("message", ""))
-
-
-func result_consumed_alcohol(result: Dictionary) -> bool:
-	if result.is_empty() or not bool(result.get("ok", false)):
-		return false
-	var deltas: Dictionary = result.get("deltas", {}) if typeof(result.get("deltas", {})) == TYPE_DICTIONARY else {}
-	return int(deltas.get("alcohol_intake", result.get("alcohol_intake", 0))) > 0
 
 
 func reset_selected_stake() -> void:
