@@ -327,7 +327,7 @@ func build_next_run_ui_stage() -> bool:
 		2:
 			app.scene_overlays.build_run_menu_overlay()
 		3:
-			app.scene_overlays.build_settings_overlay()
+			app.settings.build_settings_overlay()
 		4:
 			app.scene_overlays.build_event_choice_popup_overlay()
 		5:
@@ -345,11 +345,12 @@ func build_next_run_ui_stage() -> bool:
 		11:
 			app.scene_overlays.build_item_found_popup()
 		12:
+			app.inventory_ui.build_crystal_ball_reveal()
 			app.scene_overlays.build_coach_overlay()
 		_:
 			app.run_ui_built = true
 			app.run_ui_build_in_progress = false
-			app.ui_style.apply_accessibility()
+			app.scene_overlays.apply_accessibility()
 			return true
 	app.run_ui_build_stage += 1
 	return true

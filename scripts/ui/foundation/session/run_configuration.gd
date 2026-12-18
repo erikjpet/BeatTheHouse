@@ -20,7 +20,7 @@ func _ensure_start_menu_config_panels_built() -> void:
 		_build_content_group_controls(app.run_config_content_stack)
 	if app.challenge_panel == null:
 		_build_challenge_controls(app.run_config_content_stack)
-	app.ui_style.apply_accessibility()
+	app.scene_overlays.apply_accessibility()
 
 
 func _run_config_stack(parent: VBoxContainer, panel: PanelContainer, title: String, status: Label, on_done: Callable) -> VBoxContainer:

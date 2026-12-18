@@ -37,7 +37,7 @@ func _ensure_game_test_menu_built() -> void:
 		return
 	app.run_start.ensure_full_content_library_loaded()
 	_build_game_test_menu(app.start_menu_stack)
-	app.ui_style.apply_accessibility()
+	app.scene_overlays.apply_accessibility()
 
 
 func game_test_spin_group(label_text: String, target_id: String) -> VBoxContainer:
@@ -238,7 +238,7 @@ func return_to_crt_selector() -> void:
 	app.game_test_menu.call("focus_selected_game")
 	app.game_audio.play_crt_menu_music()
 	if app.game_test_status_label != null:
-		app.game_test_status_label.text = "%d games · Practice only · Leave returns here" % implemented_game_ids().size()
+		app.game_test_status_label.text = "%d games · Practice only · Leave returns here" % GameModuleRegistry.implemented_game_ids(app.library).size()
 
 
 func close_game_test_menu() -> void:
@@ -413,23 +413,3 @@ func deep_merge_dict(target: Dictionary, overrides: Dictionary) -> void:
 			target[key] = nested
 		else:
 			target[key] = override_value
-
-
-func implemented_game_ids() -> Array:
-	var result: Array = []
-	if app.library == null:
-		return result
-	for game_value in app.library.games:
-		if typeof(game_value) != TYPE_DICTIONARY:
-			continue
-		var definition: Dictionary = game_value
-		var game_id := str(definition.get("id", ""))
-		var module_path := str(definition.get("module_path", ""))
-		if game_id.is_empty() or module_path.is_empty():
-			continue
-		if module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
-			continue
-		if not ResourceLoader.exists(module_path):
-			continue
-		result.append(game_id)
-	return result

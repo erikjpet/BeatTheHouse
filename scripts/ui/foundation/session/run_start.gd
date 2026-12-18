@@ -224,7 +224,7 @@ func advance_player_start_presentation(wait_for_city_shaders: bool = true) -> vo
 					app.run_state = restoring_run
 			app._prepare_room_presentation_at_boundary()
 		2:
-			if app.money_feedback_run_id != app.run_state.get_instance_id():
+			if not app.status_hud.bound_to_current_run():
 				app.status_hud.bind_run_state_presentation_signals()
 				app.status_hud.sync_presented_bankroll_to_actual()
 			app._render_prepared_environment_header(false)
