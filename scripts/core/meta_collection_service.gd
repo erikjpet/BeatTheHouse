@@ -107,6 +107,10 @@ func load() -> Dictionary:
 
 func save() -> Error:
 	_replace_store(_normalize_store(_store))
+	return _write_current_store()
+
+
+func _write_current_store() -> Error:
 	var payload := _store.duplicate(false)
 	payload.ticket_shelf = TicketCollection.for_storage(_store.ticket_shelf)
 	var result := DurableStoreScript.write_json(store_path(), payload, Callable(self, "_meta_payload_valid"))
@@ -1814,6 +1818,7 @@ func record_dive_bar_bottles(count: int) -> Dictionary:
 	var profile: String = ticket_shelf().profile_namespace
 	var rewards: Array[Dictionary] = []
 	var gold := 0
+	var added_collectible := false
 	for offset in range(count):
 		var key := "%s/dive-bar/%d" % [profile, first + offset + 1]
 		var seed_value := RngStreamScript.derive_seed(1, 1, key)
@@ -1824,11 +1829,16 @@ func record_dive_bar_bottles(count: int) -> Dictionary:
 			reward["drop_offset"] = offset
 			rewards.append(reward)
 			gold += int(reward.get("gold_awarded", 0))
+			added_collectible = added_collectible or reward.kind == "item" or reward.kind == "ticket"
 	_store["dive_bar_bottles_dropped"] = first + count
 	_store["gold_balance"] = int(_store.gold_balance) + gold
-	if save() != OK:
+	# Count and currency finds leave the loaded collection's structure intact.
+	var error := save() if added_collectible else _write_current_store()
+	if error != OK:
 		_replace_store(before)
 		return {"ok": false, "count": first, "rewards": []}
+	if not added_collectible:
+		_state_revision += 1
 	if gold > 0:
 		gold_delta_applied.emit(gold)
 	return {"ok": true, "count": first + count, "rewards": rewards}

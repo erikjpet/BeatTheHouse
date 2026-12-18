@@ -748,20 +748,23 @@ func tap_numbered_bottle(pointer: Vector2, margin := 0.0) -> bool:
 	return false
 
 
-func brush_numbered_bottles(from: Vector2, to: Vector2) -> void:
+func brush_numbered_bottles(from: Vector2, to: Vector2, nudged: int) -> int:
 	var travel := to - from
 	if bottle_label_count < 0 or travel.is_zero_approx():
-		return
+		return nudged
 	const REACH := Vector2(27.0, 44.0)
 	var strength := clampf(5.5 + travel.length() * 0.018, 5.5, 7.7)
 	for i in range(bottle_fall.size()):
-		if bottle_fall[i] >= 0.0 or bottle_wait[i] > 0.0:
+		var flag := 1 << i
+		if bottle_fall[i] >= 0.0 or (nudged & flag) != 0:
 			continue
 		var center := bottle_center(i)
 		var contact := Geometry2D.get_closest_point_to_segment(Vector2.ZERO, (from - center) / REACH, (to - center) / REACH)
 		if contact.length_squared() <= 1.0:
 			var direction := signf(travel.x) if absf(travel.x) > 1.0 else (1.0 if contact.x <= 0.0 else -1.0)
 			_nudge_numbered_bottle(i, direction * strength)
+			nudged |= flag
+	return nudged
 
 
 func _nudge_numbered_bottle(index: int, speed: float) -> void:
