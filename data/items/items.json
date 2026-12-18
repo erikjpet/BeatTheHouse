@@ -128,7 +128,7 @@
     "purpose_summary": "Odds help in Bar Dice and Video Poker; loss cushion in selected games. No Roulette bonus.",
     "effect_description": "Adds odds assistance in Bar Dice and Video Poker, and a 1-unit cushion on supported losses. Roulette receives neither bonus.",
     "effect_lines": [
-      "Bar Dice: +1 percentage point to the losing-result rescue roll (combined luck and item chance capped at 45%) and Press odds (final chance capped at 85%).",
+      "In Bar Dice, add 1 percentage point to the chance that luck turns a loss into a win. Combined luck and item chance caps at 45%. A perfect 30 cannot be beaten.",
       "Video Poker: +1 percentage point to improve a nonpaying legal draw (combined luck and item chance capped at 35%).",
       "Reduces eligible losses by up to 1 unit of the game's currency: zero-payout Slot losses, Blackjack main hands, Bar Dice main results, and Video Poker. The cushion cannot turn a loss into profit.",
       "Roulette, Baccarat, Craps, Pull Tabs, Scratch Tickets, Coin Pusher, and Crew Poker receive neither bonus.",

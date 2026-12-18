@@ -125,6 +125,14 @@ func _run() -> void:
 		quit(1)
 		return
 
+	var bar_dice := preload("res://scripts/games/bar_dice.gd").new()
+	game_canvas.call("set_game_module", bar_dice)
+	game_canvas.call("render_game_snapshot", bar_dice.surface_state(RunState.new(), {}))
+	if not _schedules_full_rate_idle(game_canvas):
+		push_error("Bar Dice stopped animating while waiting for the first throw.")
+		quit(1)
+		return
+
 	var roulette := RouletteGameScript.new()
 	var roulette_state := roulette.surface_state(RunState.new(), {})
 	game_canvas.call("set_game_module", roulette)
