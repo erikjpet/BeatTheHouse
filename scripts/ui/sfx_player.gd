@@ -130,6 +130,45 @@ const WEB_DELIVERY_EVENT_IDS := [
 	"roulette_ball_loop", "roulette_ball_rim_tick", "roulette_ball_roll", "roulette_ball_drop", "roulette_ball_scatter", "roulette_ball_bounce", "roulette_ball_pocket", "roulette_dolly_tap", "roulette_payout",
 	"coin_pusher_motor", "coin_pusher_coin_metal", "coin_pusher_coin_stack", "coin_pusher_slide", "coin_pusher_fall", "coin_pusher_topple", "coin_pusher_ledge_tip", "coin_pusher_tray", "coin_pusher_gutter", "coin_pusher_shake", "coin_pusher_tell_rock", "coin_pusher_chirp", "coin_pusher_alarm",
 ]
+const EVENT_SECONDS := {
+	"crt_move": 0.095, "crt_select": 0.380, "phone_call": 1.08, "phone_out_of_service": 1.72,
+	"drink_consumed": 0.56, "heat_gain": 0.30, "scratch_paper_foley_loop": 0.28,
+	"scratch_box_pop": 0.16,
+	"button": 0.09, "button_pinball": 0.09, "button_buffalo": 0.09, "button_digital": 0.09,
+	"lever": 0.34, "lever_buffalo": 0.34, "lever_digital": 0.34, "nudge": 0.30,
+	"nudge_pinball": 0.30, "nudge_buffalo": 0.30, "nudge_digital": 0.30,
+	"reel_loop": 0.52, "reel_loop_pinball": 0.52, "reel_loop_buffalo": 0.52,
+	"reel_loop_digital": 0.52,
+	"reel_stop": 0.20, "reel_stop_pinball": 0.20, "reel_stop_buffalo": 0.20,
+	"reel_stop_digital": 0.20,
+	"gold_coin_tease": 0.52, "double_gold_coin_tease": 0.68,
+	"bonus_start": 0.44, "bonus_start_pinball": 0.44, "bonus_start_buffalo": 0.44,
+	"bonus_start_digital": 0.44,
+	"bumper": 0.22, "pinball_money_ding": 0.36, "bonus_step_buffalo": 0.22,
+	"bonus_step_digital": 0.22,
+	"jackpot_hit": 0.46, "jackpot_hit_buffalo": 0.46, "jackpot_hit_digital": 0.46,
+	"payout": 0.72, "payout_digital": 0.72,
+	"bonus_total": 0.92, "bonus_total_buffalo": 0.92, "bonus_total_digital": 0.92,
+	"jackpot": 1.35, "jackpot_buffalo": 1.35, "jackpot_digital": 1.35, "lose": 0.22,
+	"pull_tab_click": 0.16, "pull_tab_thump": 0.24, "paper_peek": 0.18, "paper_peel": 0.30,
+	"blackjack_card": 0.18, "blackjack_chip": 0.32, "blackjack_felt": 0.18,
+	"blackjack_payout": 0.72, "blackjack_bust": 0.36, "blackjack_peek": 0.24,
+	"blackjack_count": 0.16, "blackjack_distraction": 0.44,
+	"video_poker_button": 0.10, "video_poker_deal": 0.30, "video_poker_hold": 0.14,
+	"video_poker_draw": 0.48, "video_poker_cheat": 0.42, "video_poker_cheat_beat": 0.22,
+	"video_poker_double": 0.34, "video_poker_win": 0.78,
+	"roulette_chip_select": 0.14, "roulette_chip_place": 0.28, "roulette_chip_lift": 0.20,
+	"roulette_chip_stack": 0.42, "roulette_chip_sweep": 0.48, "roulette_felt_sweep": 0.48,
+	"roulette_rotor_launch": 0.54,
+	"roulette_ball_loop": 0.72, "roulette_ball_rim_tick": 0.16, "roulette_ball_roll": 0.62,
+	"roulette_ball_drop": 0.38, "roulette_ball_scatter": 0.46, "roulette_ball_bounce": 0.56,
+	"roulette_ball_pocket": 0.42, "roulette_dolly_tap": 0.22, "roulette_payout": 0.78,
+	"coin_pusher_motor": 0.64, "coin_pusher_coin_metal": 0.30, "coin_pusher_coin_stack": 0.30,
+	"coin_pusher_slide": 0.48, "coin_pusher_fall": 0.42, "coin_pusher_topple": 0.42,
+	"coin_pusher_ledge_tip": 0.30, "coin_pusher_tray": 0.82, "coin_pusher_gutter": 0.38,
+	"coin_pusher_shake": 0.42, "coin_pusher_tell_rock": 0.42, "coin_pusher_chirp": 0.24,
+	"coin_pusher_alarm": 1.10,
+}
 const NATIVE_SLOT_DELIVERY_EVENTS := {
 	"button": true, "button_pinball": true, "button_buffalo": true, "button_digital": true,
 	"lever": true, "lever_buffalo": true, "lever_digital": true,
@@ -2087,65 +2126,15 @@ func _normalized_event_id(event_id: String) -> String:
 func _normalized_event_id_uncached(event_id: String) -> String:
 	var family_event := event_id.strip_edges()
 	if family_event.begins_with("classic_pinball_mechanical_"):
-		return _normalized_family_event(family_event, {
-			"spin_start": "lever",
-			"spin_loop": "reel_loop_pinball",
-			"reel_stop": "reel_stop_pinball",
-			"near_miss": "reel_stop_pinball",
-			"returned": "payout",
-			"true_win": "bonus_total",
-			"feature_transition": "bonus_start_pinball",
-			"jackpot": "jackpot",
-			"loss": "lose",
-		})
+		return _normalized_family_event(family_event, "pinball", "pinball", "payout")
 	if family_event.begins_with("pinball_5x3_arcade_") or family_event.begins_with("video_pinball_table_"):
-		return _normalized_family_event(family_event, {
-			"spin_start": "lever_digital",
-			"spin_loop": "reel_loop_digital",
-			"reel_stop": "reel_stop_digital",
-			"near_miss": "reel_stop_digital",
-			"returned": "payout_digital",
-			"true_win": "bonus_total_digital",
-			"feature_transition": "bonus_start_digital",
-			"jackpot": "jackpot_digital",
-			"loss": "lose",
-		})
+		return _normalized_family_event(family_event, "digital", "digital", "payout_digital")
 	if family_event.begins_with("classic_buffalo_heritage_"):
-		return _normalized_family_event(family_event, {
-			"spin_start": "lever_buffalo",
-			"spin_loop": "reel_loop_buffalo",
-			"reel_stop": "reel_stop_buffalo",
-			"near_miss": "reel_stop_buffalo",
-			"returned": "payout",
-			"true_win": "bonus_total_buffalo",
-			"feature_transition": "bonus_start_buffalo",
-			"jackpot": "jackpot_buffalo",
-			"loss": "lose",
-		})
+		return _normalized_family_event(family_event, "buffalo", "buffalo", "payout")
 	if family_event.begins_with("buffalo_5x4_stampede_gold_"):
-		return _normalized_family_event(family_event, {
-			"spin_start": "lever_buffalo",
-			"spin_loop": "reel_loop_buffalo",
-			"reel_stop": "reel_stop_buffalo",
-			"near_miss": "reel_stop_buffalo",
-			"returned": "payout_digital",
-			"true_win": "bonus_total_buffalo",
-			"feature_transition": "bonus_start_buffalo",
-			"jackpot": "jackpot_buffalo",
-			"loss": "lose",
-		})
+		return _normalized_family_event(family_event, "buffalo", "buffalo", "payout_digital")
 	if family_event.begins_with("video_buffalo_hold_spin_wheel_"):
-		return _normalized_family_event(family_event, {
-			"spin_start": "lever_digital",
-			"spin_loop": "reel_loop_digital",
-			"reel_stop": "reel_stop_digital",
-			"near_miss": "reel_stop_digital",
-			"returned": "payout_digital",
-			"true_win": "bonus_total_buffalo",
-			"feature_transition": "bonus_start_buffalo",
-			"jackpot": "jackpot_buffalo",
-			"loss": "lose",
-		})
+		return _normalized_family_event(family_event, "digital", "buffalo", "payout_digital")
 	if CRT_PREWARM_EVENTS.has(family_event):
 		return family_event
 	if family_event == "drink_consumed" or family_event in ["phone_call", "phone_out_of_service"] or family_event == "heat_gain":
@@ -2154,6 +2143,8 @@ func _normalized_event_id_uncached(event_id: String) -> String:
 		return "heat_gain"
 	if family_event == "scratch_paper_foley_loop" or family_event == "scratch_box_pop":
 		return family_event
+	if EVENT_SECONDS.has(family_event):
+		return event_id
 	match family_event:
 		"dice_cup_shake":
 			return "nudge"
@@ -2179,8 +2170,6 @@ func _normalized_event_id_uncached(event_id: String) -> String:
 			return "coin_pusher_slide"
 		"police_radio", "sightline_tension":
 			return "heat_gain"
-		"button", "button_pinball", "button_buffalo", "button_digital", "lever", "lever_buffalo", "lever_digital", "nudge", "nudge_pinball", "nudge_buffalo", "nudge_digital", "reel_loop", "reel_loop_pinball", "reel_loop_buffalo", "reel_loop_digital", "reel_stop", "reel_stop_pinball", "reel_stop_buffalo", "reel_stop_digital", "gold_coin_tease", "double_gold_coin_tease", "bonus_start", "bonus_start_pinball", "bonus_start_buffalo", "bonus_start_digital", "bumper", "pinball_money_ding", "bonus_step_buffalo", "bonus_step_digital", "jackpot_hit", "jackpot_hit_buffalo", "jackpot_hit_digital", "payout", "payout_digital", "bonus_total", "bonus_total_buffalo", "bonus_total_digital", "jackpot", "jackpot_buffalo", "jackpot_digital", "lose", "pull_tab_click", "pull_tab_thump", "paper_peek", "paper_peel", "blackjack_card", "blackjack_chip", "blackjack_felt", "blackjack_payout", "blackjack_bust", "blackjack_peek", "blackjack_count", "blackjack_distraction", "video_poker_button", "video_poker_deal", "video_poker_hold", "video_poker_draw", "video_poker_cheat", "video_poker_cheat_beat", "video_poker_double", "video_poker_win", "roulette_chip_select", "roulette_chip_place", "roulette_chip_lift", "roulette_chip_stack", "roulette_chip_sweep", "roulette_felt_sweep", "roulette_rotor_launch", "roulette_ball_loop", "roulette_ball_rim_tick", "roulette_ball_roll", "roulette_ball_drop", "roulette_ball_scatter", "roulette_ball_bounce", "roulette_ball_pocket", "roulette_dolly_tap", "roulette_payout", "coin_pusher_motor", "coin_pusher_coin_metal", "coin_pusher_coin_stack", "coin_pusher_slide", "coin_pusher_fall", "coin_pusher_topple", "coin_pusher_ledge_tip", "coin_pusher_tray", "coin_pusher_gutter", "coin_pusher_shake", "coin_pusher_tell_rock", "coin_pusher_chirp", "coin_pusher_alarm":
-			return event_id
 		"slot_reel_spin_loop":
 			return "reel_loop"
 		"slot_bonus_transition":
@@ -2215,150 +2204,28 @@ func _normalized_event_id_uncached(event_id: String) -> String:
 			return "button"
 
 
-func _normalized_family_event(event_id: String, mapping: Dictionary) -> String:
-	var phases := ["feature_transition", "spin_start", "spin_loop", "reel_stop", "near_miss", "true_win", "returned", "jackpot", "loss"]
-	for phase in phases:
-		if event_id.ends_with("_%s" % phase):
-			return str(mapping.get(phase, "button"))
+func _normalized_family_event(event_id: String, reels: String, bonus: String, payout: String) -> String:
+	if event_id.ends_with("_feature_transition"):
+		return "bonus_start_" + bonus
+	if event_id.ends_with("_spin_start"):
+		return "lever" if reels == "pinball" else "lever_" + reels
+	if event_id.ends_with("_spin_loop"):
+		return "reel_loop_" + reels
+	if event_id.ends_with("_reel_stop") or event_id.ends_with("_near_miss"):
+		return "reel_stop_" + reels
+	if event_id.ends_with("_true_win"):
+		return "bonus_total" if bonus == "pinball" else "bonus_total_" + bonus
+	if event_id.ends_with("_returned"):
+		return payout
+	if event_id.ends_with("_jackpot"):
+		return "jackpot" if bonus == "pinball" else "jackpot_" + bonus
+	if event_id.ends_with("_loss"):
+		return "lose"
 	return "button"
 
 
 func _event_seconds(event_id: String) -> float:
-	match event_id:
-		"crt_move":
-			return 0.095
-		"crt_select":
-			return 0.380
-		"button", "button_pinball", "button_buffalo", "button_digital":
-			return 0.09
-		"drink_consumed":
-			return 0.56
-		"phone_call":
-			return 1.08
-		"phone_out_of_service":
-			return 1.72
-		"heat_gain":
-			return 0.30
-		"coin_pusher_motor":
-			return 0.64
-		"coin_pusher_coin_metal", "coin_pusher_coin_stack", "coin_pusher_ledge_tip":
-			return 0.30
-		"coin_pusher_slide":
-			return 0.48
-		"coin_pusher_fall", "coin_pusher_topple", "coin_pusher_shake", "coin_pusher_tell_rock":
-			return 0.42
-		"coin_pusher_tray":
-			return 0.82
-		"coin_pusher_gutter":
-			return 0.38
-		"coin_pusher_chirp":
-			return 0.24
-		"coin_pusher_alarm":
-			return 1.10
-		"scratch_paper_foley_loop":
-			return 0.28
-		"scratch_box_pop":
-			return 0.16
-		"lever", "lever_buffalo", "lever_digital":
-			return 0.34
-		"nudge", "nudge_pinball", "nudge_buffalo", "nudge_digital":
-			return 0.30
-		"reel_loop", "reel_loop_pinball", "reel_loop_buffalo", "reel_loop_digital":
-			return 0.52
-		"reel_stop", "reel_stop_pinball", "reel_stop_buffalo", "reel_stop_digital":
-			return 0.20
-		"gold_coin_tease":
-			return 0.52
-		"double_gold_coin_tease":
-			return 0.68
-		"bonus_start", "bonus_start_pinball", "bonus_start_buffalo", "bonus_start_digital":
-			return 0.44
-		"bumper", "bonus_step_buffalo", "bonus_step_digital":
-			return 0.22
-		"pinball_money_ding":
-			return 0.36
-		"jackpot_hit", "jackpot_hit_buffalo", "jackpot_hit_digital":
-			return 0.46
-		"payout", "payout_digital":
-			return 0.72
-		"bonus_total", "bonus_total_buffalo", "bonus_total_digital":
-			return 0.92
-		"jackpot", "jackpot_buffalo", "jackpot_digital":
-			return 1.35
-		"lose":
-			return 0.22
-		"pull_tab_click":
-			return 0.16
-		"pull_tab_thump":
-			return 0.24
-		"paper_peek":
-			return 0.18
-		"paper_peel":
-			return 0.30
-		"blackjack_card":
-			return 0.18
-		"blackjack_chip":
-			return 0.32
-		"blackjack_felt":
-			return 0.18
-		"blackjack_payout":
-			return 0.72
-		"blackjack_bust":
-			return 0.36
-		"blackjack_peek":
-			return 0.24
-		"blackjack_count":
-			return 0.16
-		"blackjack_distraction":
-			return 0.44
-		"video_poker_button":
-			return 0.10
-		"video_poker_deal":
-			return 0.30
-		"video_poker_hold":
-			return 0.14
-		"video_poker_draw":
-			return 0.48
-		"video_poker_cheat":
-			return 0.42
-		"video_poker_cheat_beat":
-			return 0.22
-		"video_poker_double":
-			return 0.34
-		"video_poker_win":
-			return 0.78
-		"roulette_chip_select":
-			return 0.14
-		"roulette_chip_place":
-			return 0.28
-		"roulette_chip_lift":
-			return 0.20
-		"roulette_chip_stack":
-			return 0.42
-		"roulette_chip_sweep", "roulette_felt_sweep":
-			return 0.48
-		"roulette_rotor_launch":
-			return 0.54
-		"roulette_ball_loop":
-			return 0.72
-		"roulette_ball_rim_tick":
-			return 0.16
-		"roulette_ball_roll":
-			return 0.62
-		"roulette_ball_drop":
-			return 0.38
-		"roulette_ball_scatter":
-			return 0.46
-		"roulette_ball_bounce":
-			return 0.56
-		"roulette_ball_pocket":
-			return 0.42
-		"roulette_dolly_tap":
-			return 0.22
-		"roulette_payout":
-			return 0.78
-		_:
-			return 0.12
+	return float(EVENT_SECONDS.get(event_id, 0.12))
 
 
 func _event_sample(event_id: String, t: float, frame: int, seconds: float) -> float:
