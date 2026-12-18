@@ -4,6 +4,8 @@
 
 - [x] Make Dive Bar bottle prizes rare, and add register change that pays out one gold per 100 cents.
 
+- [x] Give blackjack a salon table, animated card and chip handling, synchronized sound and a timed hole-card peek.
+
 - [x] Restore the Games and Environments fixtures on NEXT while keeping the player release gates.
 
 - [x] Give Dive Bar bottles distinct glass and drinks, and vary their break animation with the height of the fall and direction of the hit.

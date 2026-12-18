@@ -222,6 +222,18 @@ func _check_blackjack_cufflinks() -> void:
 		app.game_surface_canvas.set_process(false)
 		await _tick()
 		await _click("blackjack_deal")
+		var peek_pos := BlackjackGame.Peek.BUTTON.get_center()
+		if loadout.is_empty():
+			await _tick()
+			var wallet := app.run_state.grand_casino_chips
+			app._on_game_surface_pointer_action("blackjack_peek", 0, "begin", peek_pos)
+			await _tick()
+			app._on_game_surface_pointer_action("blackjack_peek", 0, "cancel", peek_pos)
+			await _tick()
+			if bool(app.game_surface_canvas.state.get("dealer_hole_visible", false)) or wallet != app.run_state.grand_casino_chips or not _incomplete():
+				_fail(GAME, "cancelling a lift revealed the hole card or changed the wager")
+				return
+			app._on_game_surface_pointer_action("blackjack_peek", 0, "begin", peek_pos)
 		var watched_peek_available := false
 		var focus: Dictionary = {}
 		for _step in range(8):
@@ -245,7 +257,10 @@ func _check_blackjack_cufflinks() -> void:
 			return
 		var history_start := app.run_state.story_log.size()
 		var blocked_start := app.deferred_embedded_refresh_blocked_surface_input_count
-		app._on_game_surface_action("blackjack_peek", 0, true)
+		if loadout.is_empty():
+			app._on_game_surface_pointer_action("blackjack_peek", 0, "end", peek_pos)
+		else:
+			app._on_game_surface_action("blackjack_peek", 0, true)
 		await _tick()
 		var run := app.run_state
 		var caught: Array = run.story_log.slice(history_start).filter(func(row):
