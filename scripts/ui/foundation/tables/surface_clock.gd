@@ -13,44 +13,37 @@ func current_game_surface_auto_tick_state() -> Dictionary:
 		"selected_action_id": app.selected_action_id,
 		"selected_action_kind": app.selected_action_kind,
 	}
-	# Per-frame presentation borrows live state read-only.
 	var auto_tick_keys: Array = app.current_game.surface_auto_tick_state_keys() if app.current_game != null else []
 	if auto_tick_keys.has("selected_stake"):
 		ui_state["selected_stake"] = app._current_selected_stake()
-	for key_value in auto_tick_keys:
-		var key := str(key_value)
-		if not key.is_empty() and app.game_surface_ui_state.has(key):
-			ui_state[key] = app.game_surface_ui_state[key]
+	_borrow_requested_fields(ui_state, auto_tick_keys)
 	return apply_game_surface_time_fields(ui_state)
 
 
 func _current_game_surface_realtime_ui_state(now_msec: int) -> Dictionary:
 	var lightweight := app.current_game != null and app.current_game.surface_realtime_uses_lightweight_ui_state()
+	var requested_keys: Array = app.current_game.surface_realtime_ui_state_keys() if lightweight else []
+	var ui_state := game_surface_realtime_ui_state_scratch if lightweight else app.game_surface_ui_state.duplicate(false)
 	if lightweight:
-		game_surface_realtime_ui_state_scratch.clear()
-		var ui_state := game_surface_realtime_ui_state_scratch
-		var requested_keys := app.current_game.surface_realtime_ui_state_keys()
-		for key_value in requested_keys:
-			var key := str(key_value)
-			if not key.is_empty() and app.game_surface_ui_state.has(key):
-				ui_state[key] = app.game_surface_ui_state[key]
-		ui_state["selected_action_id"] = app.selected_action_id
-		ui_state["selected_action_kind"] = app.selected_action_kind
-		if requested_keys.has("selected_stake"):
-			ui_state["selected_stake"] = app._current_selected_stake()
-		if requested_keys.has("surface_runtime_status"):
-			ui_state["surface_runtime_status"] = app.game_surface_canvas.surface_realtime_ui_status() if app.game_surface_canvas != null else {}
-		if requested_keys.has("focused_talk_speaker"):
-			ui_state["focused_talk_speaker"] = app._focused_talk_speaker_snapshot()
-		return apply_game_surface_time_fields(ui_state, now_msec)
-	var ui_state := app.game_surface_ui_state.duplicate(false)
+		ui_state.clear()
+		_borrow_requested_fields(ui_state, requested_keys)
 	ui_state["selected_action_id"] = app.selected_action_id
 	ui_state["selected_action_kind"] = app.selected_action_kind
-	ui_state["selected_stake"] = app._current_selected_stake()
-	if not lightweight:
+	if not lightweight or requested_keys.has("selected_stake"):
+		ui_state["selected_stake"] = app._current_selected_stake()
+	if not lightweight or requested_keys.has("surface_runtime_status"):
 		ui_state["surface_runtime_status"] = app.game_surface_canvas.surface_realtime_ui_status() if app.game_surface_canvas != null else {}
+	if not lightweight or requested_keys.has("focused_talk_speaker"):
 		ui_state["focused_talk_speaker"] = app._focused_talk_speaker_snapshot()
 	return apply_game_surface_time_fields(ui_state, now_msec)
+
+
+# Per-frame presentation borrows live state read-only.
+func _borrow_requested_fields(ui_state: Dictionary, requested_keys: Array) -> void:
+	for key_value in requested_keys:
+		var key := str(key_value)
+		if not key.is_empty() and app.game_surface_ui_state.has(key):
+			ui_state[key] = app.game_surface_ui_state[key]
 
 
 func game_surface_realtime_state_patch(now_msec: int, current_surface_state_override: Dictionary = {}) -> Dictionary:
