@@ -74,7 +74,7 @@ func sync_family_buttons() -> void:
 		var candidate_family := str(family_value)
 		var button_value: Variant = _slot_filter_buttons.get(candidate_family)
 		if button_value is BaseButton:
-			(button_value as BaseButton).set_pressed_no_signal(bool(slot_model.slot_family_filters.get(candidate_family, false)))
+			(button_value as BaseButton).set_pressed_no_signal(slot_model.family_visible(candidate_family))
 
 
 func sync_slot_filters() -> void:
@@ -86,9 +86,10 @@ func sync_slot_filters() -> void:
 		_slot_edit_shared_button.set_pressed_no_signal(slot_model.slot_edit_shared_in_scenario)
 
 
-func sync_slot_visibility(exact_scenario: bool) -> void:
+func sync_slot_visibility() -> void:
+	sync_family_buttons()
 	if _slot_edit_shared_button != null:
-		_slot_edit_shared_button.visible = canvas.developer_slot_placement_mode and exact_scenario
+		_slot_edit_shared_button.visible = canvas.developer_slot_placement_mode and slot_model.slot_has_active_scenario()
 	sync_slot_filters()
 	for family_value in PlacementSlots.SLOT_FILTER_OPTIONS:
 		var family := str(family_value)
@@ -190,7 +191,7 @@ func ensure_controls() -> void:
 		button.text = "All" if family == "all" else family.capitalize()
 		button.toggle_mode = true
 		button.button_group = _slot_family_button_group
-		button.button_pressed = bool(slot_model.slot_family_filters.get(family, true))
+		button.button_pressed = slot_model.family_visible(family)
 		button.custom_minimum_size = Vector2(PANEL_FILTER_MIN_WIDTH, PANEL_CONTROL_HEIGHT)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_stretch_ratio = 1.0
@@ -497,30 +498,15 @@ func refresh() -> void:
 	queue_layout()
 	if _layout_save_button != null:
 		_layout_save_button.visible = canvas.developer_slot_placement_mode
+	var progress := JsonCoerce._copy_dict(canvas.foundation_snapshot.get("developer_placement_progress", {}))
 	if _layout_save_next_button != null:
-		var progress := JsonCoerce._copy_dict(canvas.foundation_snapshot.get("developer_placement_progress", {}))
 		_layout_save_next_button.visible = canvas.developer_slot_placement_mode and bool(progress.get("practice_session", false))
 	if _promote_button != null:
 		_promote_button.visible = not PersistencePathsScript.distribution_build()
+	show_slot_controls(canvas.developer_slot_placement_mode)
 	if canvas.developer_slot_placement_mode:
-		if _slot_filter_row != null:
-			_slot_filter_row.visible = true
-		if _slot_visibility_row != null:
-			_slot_visibility_row.visible = true
-		if _slot_context_label != null:
-			_slot_context_label.visible = true
-		if _slot_layer_row != null:
-			_slot_layer_row.visible = true
-		_update_slot_panel()
+		_update_slot_panel(progress)
 		return
-	if _slot_filter_row != null:
-		_slot_filter_row.visible = false
-	if _slot_visibility_row != null:
-		_slot_visibility_row.visible = false
-	if _slot_context_label != null:
-		_slot_context_label.visible = false
-	if _slot_layer_row != null:
-		_slot_layer_row.visible = false
 	var object_data := canvas._scene_object(canvas.selected_object_id)
 	if object_data.is_empty():
 		_label.text = "Placement mode: drag an object; release to keep it. Right-click or Escape cancels. F2 hides this panel."
@@ -549,10 +535,10 @@ func refresh() -> void:
 	_reset_button.disabled = false
 
 
-func _update_slot_panel() -> void:
-	var review_status := editor.slot_review_status()
-	var progress := JsonCoerce._copy_dict(canvas.foundation_snapshot.get("developer_placement_progress", {}))
-	_update_slot_filter_labels()
+func _update_slot_panel(progress: Dictionary) -> void:
+	var counts := slot_model.family_counts()
+	var review_status := slot_model.review_status(counts)
+	_update_slot_filter_labels(counts, review_status)
 	var review_ready := bool(review_status.get("ready", false))
 	if _layout_save_button != null:
 		_layout_save_button.disabled = not review_ready
@@ -585,7 +571,7 @@ func _update_slot_panel() -> void:
 		var alternative_overlap_count := int(overlap_summary.get("alternative_count", 0))
 		if alternative_overlap_count > 0:
 			issue_parts.append("%d allowed alternative(s)" % alternative_overlap_count)
-		var hidden_detail_count := editor.slot_hidden_detail_count()
+		var hidden_detail_count := int(counts["all"]["total"]) - int(counts["all"]["visible"])
 		if hidden_detail_count > 0:
 			issue_parts.append("%d hidden marker(s)" % hidden_detail_count)
 		if not issue_parts.is_empty():
@@ -607,7 +593,7 @@ func _update_slot_panel() -> void:
 		_slot_context_label.text = "\n".join(context_lines)
 		_slot_context_label.tooltip_text = "\n".join(context_lines)
 	var family := slot_model.slot_active_family()
-	var family_counts := slot_model.slot_family_counts(family)
+	var family_counts: Dictionary = counts[family]
 	var count_summary := "%s %d/%d shown" % [
 		family.capitalize(),
 		int(family_counts.get("visible", 0)),
@@ -719,8 +705,9 @@ func sync_slot_scale_buttons(slot: Dictionary, editable: bool) -> void:
 		_slot_scale_reset_button.disabled = not has_slot or not editable or is_equal_approx(scale, 1.0)
 
 
-func _update_slot_filter_labels() -> void:
-	var required_review_families := editor.slot_required_review_families()
+func _update_slot_filter_labels(family_counts: Dictionary, review: Dictionary) -> void:
+	var required_review_families: Array = review["required"]
+	var reviewed: Array = review["reviewed"]
 	var family_labels := {
 		"fixed": "Fixed",
 		"event": "Events",
@@ -736,10 +723,10 @@ func _update_slot_filter_labels() -> void:
 		var available := family == "all" or slot_model.slot_family_available(family)
 		(button_value as BaseButton).visible = available
 		(button_value as BaseButton).disabled = not available
-		var counts := slot_model.slot_family_counts(family)
+		var counts: Dictionary = family_counts[family]
 		var review_status := "All available families" if family == "all" else "Optional"
 		if family != "all" and required_review_families.has(family):
-			review_status = "Reviewed" if bool(editor.slot_reviewed_families.get(family, false)) else "TODO"
+			review_status = "Reviewed" if reviewed.has(family) else "TODO"
 		(button_value as BaseButton).text = str(family_labels.get(family, family.capitalize()))
 		(button_value as BaseButton).tooltip_text = "%s slots: %d/%d shown. Review: %s." % [
 			family.capitalize(),

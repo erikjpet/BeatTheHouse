@@ -28,8 +28,6 @@ var slot_overlap_ids: Array[String] = []
 var _slot_scene_object_baseline: Array = []
 var _slot_scene_object_baseline_valid := false
 var _slot_context_change_locking := false
-var _slot_review_context_key := ""
-var slot_reviewed_families: Dictionary = {}
 var _placement_undo_context_key := ""
 var _placement_undo_stack: Array[Dictionary] = []
 var placement_authority_dirty := false
@@ -69,84 +67,14 @@ func clear_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
 		canvas.queue_redraw()
 
 
-func configure_slot_context(reset_family: bool) -> void:
-	var exact_scenario := slot_model.slot_has_active_scenario()
-	if not exact_scenario and bool(slot_model.slot_family_filters.get("scenario", false)):
-		reset_family = true
-	if reset_family:
-		slot_model.slot_show_empty_capacity = true
-		slot_model.slot_show_runtime_reserves = true
-		slot_model.slot_edit_shared_in_scenario = false
-	elif not exact_scenario:
-		slot_model.slot_edit_shared_in_scenario = false
-	canvas._panel.sync_slot_visibility(exact_scenario)
-	if not reset_family:
-		return
-	var preferred_family := "scenario" if exact_scenario else "fixed"
-	for family_value in PlacementSlots.SLOT_FAMILIES:
-		var family := str(family_value)
-		slot_model.slot_family_filters[family] = family == preferred_family
-	slot_model.slot_family_filters["all"] = false
-	canvas._panel.sync_family_buttons()
-	slot_model.slot_selected_id = ""
-	slot_model.slot_hovered_id = ""
-	_slot_review_context_key = slot_snapshot_context_key(canvas.foundation_snapshot)
-	slot_reviewed_families.clear()
-	slot_reviewed_families[preferred_family] = true
-	slot_model.invalidate_derived_caches()
-
-
-func ensure_slot_review_context() -> void:
-	var context_key := slot_snapshot_context_key(canvas.foundation_snapshot)
-	if context_key == _slot_review_context_key:
-		return
-	_slot_review_context_key = context_key
-	slot_reviewed_families.clear()
-
-
-func slot_required_review_families() -> Array[String]:
-	var required: Array[String] = []
-	if slot_model.slot_has_active_scenario():
-		required.append("scenario")
-		return required
-	for family_value in PlacementSlots.SLOT_FAMILIES:
-		var family := str(family_value)
-		if int(slot_model.slot_family_counts(family).get("total", 0)) > 0:
-			required.append(family)
-	return required
-
-
-func slot_review_status() -> Dictionary:
-	ensure_slot_review_context()
-	var required := slot_required_review_families()
-	var reviewed: Array[String] = []
-	var missing: Array[String] = []
-	for family in required:
-		if bool(slot_reviewed_families.get(family, false)):
-			reviewed.append(family)
-		else:
-			missing.append(family)
-	return {
-		"required": required,
-		"reviewed": reviewed,
-		"missing": missing,
-		"ready": missing.is_empty(),
-	}
-
-
-func slot_hidden_detail_count() -> int:
-	var result := 0
-	for slot_value in slot_model.list_slots(true):
-		if not slot_model.slot_visible_by_detail(slot_value as Dictionary):
-			result += 1
-	return result
-
-
-func prune_hidden_slot_selection() -> void:
+func prune_hidden_slot_selection(clear_hover: bool = false) -> void:
 	var selected := slot_model.by_id(slot_model.slot_selected_id)
 	if not selected.is_empty() and not slot_model.slot_visible_in_preview(selected):
 		finish_slot_placement_edit()
 		slot_model.slot_selected_id = ""
+	if clear_hover:
+		slot_model.slot_hovered_id = ""
+		return
 	var hovered := slot_model.by_id(slot_model.slot_hovered_id)
 	if not hovered.is_empty() and not slot_model.slot_visible_in_preview(hovered):
 		slot_model.slot_hovered_id = ""
@@ -178,7 +106,7 @@ func set_slot_scale(scale: float) -> void:
 		"environment": slot_model.slot_environment(),
 		"slot_id": slot_model.slot_selected_id,
 		"scale": normalized_scale,
-		"_undo_context_key": slot_snapshot_context_key(canvas.foundation_snapshot),
+		"_undo_context_key": PlacementSlots.context_key(canvas.foundation_snapshot),
 		"_slot_scale_handled": false,
 		"_slot_scale_persisted": false,
 	}
@@ -203,7 +131,7 @@ func on_slot_layer_toggled(pressed: bool, layer_name: String) -> void:
 		"environment": slot_model.slot_environment(),
 		"slot_id": slot_model.slot_selected_id,
 		"layer": int(PlacementSlots.SLOT_DRAW_LAYERS.get(layer_name, 0)),
-		"_undo_context_key": slot_snapshot_context_key(canvas.foundation_snapshot),
+		"_undo_context_key": PlacementSlots.context_key(canvas.foundation_snapshot),
 		"_slot_layer_handled": false,
 		"_slot_layer_persisted": false,
 	}
@@ -233,7 +161,7 @@ func _lock_placement(editing_slot: bool) -> void:
 		return
 	var request := slot_placement_request() if editing_slot else placement_request()
 	request["defer_refresh"] = true
-	request["_undo_context_key"] = slot_snapshot_context_key(canvas.foundation_snapshot)
+	request["_undo_context_key"] = PlacementSlots.context_key(canvas.foundation_snapshot)
 	var render_generation := canvas.environment_snapshot_render_generation
 	if not _persist_preview(editing_slot, request):
 		return
@@ -266,7 +194,7 @@ func reset_active_placement() -> void:
 	if request.is_empty():
 		return
 	var render_generation := canvas.environment_snapshot_render_generation
-	request["_undo_context_key"] = slot_snapshot_context_key(canvas.foundation_snapshot)
+	request["_undo_context_key"] = PlacementSlots.context_key(canvas.foundation_snapshot)
 	_discard_preview(editing_slot)
 	canvas.developer_placement_reset_requested.emit(request)
 	if bool(request.get("_placement_reset_handled", false)) and not bool(request.get("_placement_reset_persisted", false)):
@@ -322,7 +250,7 @@ func export_active_placement_report() -> void:
 		if not _preview_valid(editing_slot):
 			return
 		request = slot_placement_request() if editing_slot else placement_request()
-		request["_undo_context_key"] = slot_snapshot_context_key(canvas.foundation_snapshot)
+		request["_undo_context_key"] = PlacementSlots.context_key(canvas.foundation_snapshot)
 		cancel_active_placement_preview()
 	canvas.developer_placement_export_requested.emit(request)
 	if not request.is_empty():
@@ -336,7 +264,7 @@ func save_and_load_next_slot_layout() -> void:
 func save_current_slot_layout(load_next_missing: bool = false) -> void:
 	if not canvas.developer_slot_placement_mode:
 		return
-	var review_status := slot_review_status()
+	var review_status := slot_model.review_status()
 	if not bool(review_status.get("ready", false)):
 		placement_changed.emit()
 		return
@@ -352,7 +280,7 @@ func save_current_slot_layout(load_next_missing: bool = false) -> void:
 		request["full_positions"] = full_positions
 		request["slot_count"] = full_positions.size()
 	request["load_next_missing"] = load_next_missing
-	request["_undo_context_key"] = slot_snapshot_context_key(canvas.foundation_snapshot)
+	request["_undo_context_key"] = PlacementSlots.context_key(canvas.foundation_snapshot)
 	request["reviewed_families"] = (review_status.get("reviewed", []) as Array).duplicate()
 	var render_generation := canvas.environment_snapshot_render_generation
 	slot_dragging = false
@@ -458,27 +386,15 @@ func placement_request() -> Dictionary:
 	}
 
 
-func preserve_slot_edit_before_context_change(next_snapshot: Dictionary) -> void:
+func preserve_slot_edit_before_context_change(current_context: String, next_context: String) -> void:
 	if not canvas.developer_slot_placement_mode or not slot_model.slot_pending_rect.has_area() \
 			or _slot_context_change_locking:
 		return
-	var current_context := slot_snapshot_context_key(canvas.foundation_snapshot)
-	var next_context := slot_snapshot_context_key(next_snapshot)
 	if current_context.is_empty() or current_context == next_context:
 		return
 	_slot_context_change_locking = true
 	finish_slot_placement_edit()
 	_slot_context_change_locking = false
-
-
-func slot_snapshot_context_key(snapshot: Dictionary) -> String:
-	if snapshot.is_empty():
-		return ""
-	var archetype_id := str(snapshot.get("archetype_id", snapshot.get("id", ""))).strip_edges()
-	var layer_id := str(snapshot.get("current_layer_id", snapshot.get("layer_id", ""))).strip_edges()
-	var map_id := "%s:%s" % [archetype_id, layer_id] if not layer_id.is_empty() else archetype_id
-	var scenario_id := EnvironmentPlacementScript.active_scenario_id(snapshot)
-	return "%s::%s" % [map_id, scenario_id if not scenario_id.is_empty() else "base"]
 
 
 func clear_placement_undo_history(context_key: String = "") -> void:
@@ -487,7 +403,7 @@ func clear_placement_undo_history(context_key: String = "") -> void:
 
 
 func placement_undo_count() -> int:
-	var context_key := slot_snapshot_context_key(canvas.foundation_snapshot)
+	var context_key := PlacementSlots.context_key(canvas.foundation_snapshot)
 	return _placement_undo_stack.size() \
 		if context_key == _placement_undo_context_key else 0
 
@@ -498,10 +414,10 @@ func _record_placement_undo(request: Dictionary) -> void:
 		return
 	var context_key := str(request.get(
 		"_undo_context_key",
-		slot_snapshot_context_key(canvas.foundation_snapshot)
+		PlacementSlots.context_key(canvas.foundation_snapshot)
 	)).strip_edges()
 	if context_key.is_empty() \
-			or context_key != slot_snapshot_context_key(canvas.foundation_snapshot):
+			or context_key != PlacementSlots.context_key(canvas.foundation_snapshot):
 		return
 	if _placement_undo_context_key != context_key:
 		clear_placement_undo_history(context_key)
@@ -526,7 +442,7 @@ func undo_placement_change() -> void:
 		clear_preview()
 		if object_preview_changed:
 			return
-	var context_key := slot_snapshot_context_key(canvas.foundation_snapshot)
+	var context_key := PlacementSlots.context_key(canvas.foundation_snapshot)
 	if _placement_undo_context_key != context_key:
 		clear_placement_undo_history(context_key)
 	if _placement_undo_stack.is_empty():

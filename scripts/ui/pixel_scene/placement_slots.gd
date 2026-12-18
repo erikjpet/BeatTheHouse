@@ -40,7 +40,9 @@ var slot_edit_shared_in_scenario := false
 var slot_hovered_id := ""
 var slot_cache_rebuild_count := 0
 var slot_overlap_audit_count := 0
-var slot_family_filters := {
+var _review_context := ""
+var _reviewed_families: Dictionary = {}
+var _family_filters := {
 	"fixed": true,
 	"event": false,
 	"scenario": false,
@@ -51,6 +53,65 @@ var slot_family_filters := {
 
 func _init(target: PixelSceneCanvas) -> void:
 	canvas = target
+
+
+static func context_key(snapshot: Dictionary) -> String:
+	if snapshot.is_empty():
+		return ""
+	var archetype_id := str(snapshot.get("archetype_id", snapshot.get("id", ""))).strip_edges()
+	var layer_id := str(snapshot.get("current_layer_id", snapshot.get("layer_id", ""))).strip_edges()
+	var map_id := "%s:%s" % [archetype_id, layer_id] if not layer_id.is_empty() else archetype_id
+	var scenario_id := EnvironmentPlacementScript.active_scenario_id(snapshot)
+	return "%s::%s" % [map_id, scenario_id if not scenario_id.is_empty() else "base"]
+
+
+func configure_slot_context(reset_family: bool) -> void:
+	var exact_scenario := slot_has_active_scenario()
+	if not exact_scenario:
+		slot_edit_shared_in_scenario = false
+	if not reset_family and (exact_scenario or not family_visible("scenario")):
+		return
+	slot_show_empty_capacity = true
+	slot_show_runtime_reserves = true
+	slot_edit_shared_in_scenario = false
+	slot_selected_id = ""
+	slot_hovered_id = ""
+	_review_context = context_key(canvas.foundation_snapshot)
+	_reviewed_families.clear()
+	_select_family("scenario" if exact_scenario else "fixed")
+	invalidate_derived_caches()
+
+
+func _ensure_review_context() -> void:
+	var current := context_key(canvas.foundation_snapshot)
+	if current != _review_context:
+		_review_context = current
+		_reviewed_families.clear()
+
+
+func set_family_visible(family: String, visible: bool) -> bool:
+	if family not in SLOT_FILTER_OPTIONS:
+		return false
+	if not visible:
+		return not family_visible(family)
+	if family != "all" and not slot_family_available(family):
+		return false
+	_ensure_review_context()
+	_select_family(family)
+	return true
+
+
+func _select_family(selected: String) -> void:
+	for family: String in SLOT_FAMILIES:
+		var included := family == selected or (selected == "all" and slot_family_available(family))
+		_family_filters[family] = included
+		if included:
+			_reviewed_families[family] = true
+	_family_filters["all"] = selected == "all"
+
+
+func family_filter_snapshot() -> Dictionary:
+	return _family_filters.duplicate(true)
 
 
 func begin_occupancy() -> void:
@@ -260,17 +321,17 @@ func ensure_slot_cache() -> void:
 
 
 func slot_active_family() -> String:
-	if bool(slot_family_filters.get("all", false)):
+	if bool(_family_filters.get("all", false)):
 		return "all"
 	for family_value in SLOT_FAMILIES:
 		var family := str(family_value)
-		if bool(slot_family_filters.get(family, false)):
+		if bool(_family_filters.get(family, false)):
 			return family
 	return "fixed"
 
 
 func slot_visible_in_preview(slot: Dictionary) -> bool:
-	if not _slot_family_visible(slot_family(slot)):
+	if not family_visible(slot_family(slot)):
 		return false
 	return slot_visible_by_detail(slot)
 
@@ -324,17 +385,45 @@ func _slot_is_required(slot: Dictionary) -> bool:
 	return false
 
 
-func slot_family_counts(family: String) -> Dictionary:
-	var total := 0
-	var visible := 0
-	for slot_value in list_slots(true):
-		var slot := slot_value as Dictionary
-		if family != "all" and slot_family(slot) != family:
-			continue
-		total += 1
+func family_counts() -> Dictionary:
+	var counts := {}
+	for family: String in SLOT_FILTER_OPTIONS:
+		counts[family] = {"total": 0, "visible": 0}
+	var all_slots: Dictionary = counts["all"]
+	for slot: Dictionary in list_slots(true):
+		var group: Dictionary = counts[slot_family(slot)]
+		group["total"] += 1
+		all_slots["total"] += 1
 		if slot_visible_by_detail(slot):
-			visible += 1
-	return {"visible": visible, "total": total}
+			group["visible"] += 1
+			all_slots["visible"] += 1
+	return counts
+
+
+func review_status(counts: Dictionary = {}) -> Dictionary:
+	_ensure_review_context()
+	var required: Array[String] = []
+	if slot_has_active_scenario():
+		required.append("scenario")
+	else:
+		if counts.is_empty():
+			counts = family_counts()
+		for family: String in SLOT_FAMILIES:
+			if int(counts[family]["total"]) > 0:
+				required.append(family)
+	var reviewed: Array[String] = []
+	var missing: Array[String] = []
+	for family in required:
+		if _reviewed_families.has(family):
+			reviewed.append(family)
+		else:
+			missing.append(family)
+	return {
+		"required": required,
+		"reviewed": reviewed,
+		"missing": missing,
+		"ready": missing.is_empty(),
+	}
 
 
 func slot_preview_context() -> Dictionary:
@@ -655,8 +744,8 @@ func slot_family(slot: Dictionary) -> String:
 	return family if family in SLOT_FAMILIES else "unknown"
 
 
-func _slot_family_visible(family: String) -> bool:
-	return bool(slot_family_filters.get(family, false))
+func family_visible(family: String) -> bool:
+	return bool(_family_filters.get(family, false))
 
 
 func slot_family_color(family: String) -> Color:

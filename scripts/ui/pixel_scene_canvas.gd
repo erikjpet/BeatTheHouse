@@ -278,7 +278,7 @@ func set_developer_placement_mode(enabled: bool) -> void:
 	_refresh_room_projection()
 	_sync_room_names_button()
 	_placement.clear_placement_undo_history(
-		_placement.slot_snapshot_context_key(foundation_snapshot) if enabled else ""
+		PlacementSlots.context_key(foundation_snapshot) if enabled else ""
 	)
 	_panel.ensure_controls()
 	_panel.sync_visibility()
@@ -303,20 +303,18 @@ func set_developer_slot_placement_mode(enabled: bool) -> void:
 	_refresh_room_projection()
 	_sync_room_names_button()
 	_placement.clear_placement_undo_history(
-		_placement.slot_snapshot_context_key(foundation_snapshot) if enabled else ""
+		PlacementSlots.context_key(foundation_snapshot) if enabled else ""
 	)
 	_slot_model.invalidate_geometry()
 	_panel.show_slot_controls(enabled)
 	if enabled:
-		_slot_model.slot_show_empty_capacity = true
-		_slot_model.slot_show_runtime_reserves = true
-		_slot_model.slot_edit_shared_in_scenario = false
 		_placement.capture_slot_scene_object_baseline()
 	else:
 		_slot_model.slot_hovered_id = ""
 		_placement.restore_slot_scene_objects()
+	_slot_model.configure_slot_context(enabled)
 	_panel.ensure_controls()
-	_placement.configure_slot_context(enabled)
+	_panel.sync_slot_visibility()
 	_panel.sync_visibility()
 	_apply_authoring_slot_positions_to_scene_objects()
 	_panel.refresh()
@@ -347,7 +345,7 @@ func developer_placement_snapshot() -> Dictionary:
 
 
 func developer_slot_placement_snapshot() -> Dictionary:
-	var review_status := _placement.slot_review_status()
+	var review_status := _slot_model.review_status()
 	var selected_slot := _slot_model.by_id(_slot_model.slot_selected_id)
 	return {
 		"enabled": developer_slot_placement_mode,
@@ -360,7 +358,7 @@ func developer_slot_placement_snapshot() -> Dictionary:
 		"overlap_ids": _placement.slot_overlap_ids.duplicate(),
 		"visible_slot_count": _slot_model.list_slots().size(),
 		"total_slot_count": _slot_model.list_slots(true).size(),
-		"family_filters": _slot_model.slot_family_filters.duplicate(true),
+		"family_filters": _slot_model.family_filter_snapshot(),
 		"active_family": _slot_model.slot_active_family(),
 		"show_empty_capacity": _slot_model.slot_show_empty_capacity,
 		"show_runtime_reserves": _slot_model.slot_show_runtime_reserves,
@@ -381,51 +379,28 @@ func developer_slot_placement_snapshot() -> Dictionary:
 
 func set_developer_slot_family_visible(family: String, visible: bool) -> void:
 	var normalized_family := family.strip_edges().to_lower()
-	if normalized_family not in PlacementSlots.SLOT_FILTER_OPTIONS:
+	if not _slot_model.set_family_visible(normalized_family, visible):
 		return
-	if visible and normalized_family != "all" and not _slot_model.slot_family_available(normalized_family):
-		return
-	if not visible and bool(_slot_model.slot_family_filters.get(normalized_family, false)):
-		return
-	if visible:
-		_placement.ensure_slot_review_context()
-		if normalized_family == "all":
-			for family_value in PlacementSlots.SLOT_FAMILIES:
-				var reviewed_family := str(family_value)
-				if _slot_model.slot_family_available(reviewed_family):
-					_placement.slot_reviewed_families[reviewed_family] = true
-		else:
-			_placement.slot_reviewed_families[normalized_family] = true
-		for family_value in PlacementSlots.SLOT_FAMILIES:
-			var candidate_family := str(family_value)
-			_slot_model.slot_family_filters[candidate_family] = normalized_family == "all" \
-				and _slot_model.slot_family_available(candidate_family) \
-				or candidate_family == normalized_family
-		_slot_model.slot_family_filters["all"] = normalized_family == "all"
-		if _slot_model.slot_has_active_scenario():
-			set_developer_slot_edit_shared_in_scenario(normalized_family != "scenario")
+	if visible and _slot_model.slot_has_active_scenario():
+		set_developer_slot_edit_shared_in_scenario(normalized_family != "scenario")
 	_panel.sync_family_buttons()
 	_slot_model.invalidate_derived_caches()
-	var selected := _slot_model.by_id(_slot_model.slot_selected_id)
-	if not selected.is_empty() and not _slot_model.slot_visible_in_preview(selected):
-		_placement.finish_slot_placement_edit()
-		_slot_model.slot_selected_id = ""
-	_slot_model.slot_hovered_id = ""
+	_placement.prune_hidden_slot_selection(true)
 	_panel.refresh()
 	queue_redraw()
 
 
 func set_developer_slot_show_empty_capacity(visible: bool) -> void:
 	_slot_model.slot_show_empty_capacity = visible
-	_slot_model.invalidate_derived_caches()
-	_panel.sync_slot_filters()
-	_placement.prune_hidden_slot_selection()
-	_panel.refresh()
-	queue_redraw()
+	_refresh_slot_filters()
 
 
 func set_developer_slot_show_runtime_reserves(visible: bool) -> void:
 	_slot_model.slot_show_runtime_reserves = visible
+	_refresh_slot_filters()
+
+
+func _refresh_slot_filters() -> void:
 	_slot_model.invalidate_derived_caches()
 	_panel.sync_slot_filters()
 	_placement.prune_hidden_slot_selection()
@@ -577,9 +552,9 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	environment_snapshot_render_generation += 1
 	var previous_camera_focus_source := _camera_focus_source()
 	var room_visit_changed := _person_transit_snapshot_key(foundation_snapshot) != _person_transit_snapshot_key(snapshot)
-	var previous_slot_context := _placement.slot_snapshot_context_key(foundation_snapshot)
-	var next_slot_context := _placement.slot_snapshot_context_key(snapshot)
-	_placement.preserve_slot_edit_before_context_change(snapshot)
+	var previous_slot_context := PlacementSlots.context_key(foundation_snapshot)
+	var next_slot_context := PlacementSlots.context_key(snapshot)
+	_placement.preserve_slot_edit_before_context_change(previous_slot_context, next_slot_context)
 	uses_foundation_snapshot = true
 	foundation_snapshot = snapshot
 	if previous_slot_context != next_slot_context:
@@ -613,8 +588,8 @@ func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	if developer_slot_placement_mode:
 		_placement.capture_slot_scene_object_baseline()
 		if previous_slot_context != next_slot_context:
-			_slot_model.slot_edit_shared_in_scenario = false
-			_placement.configure_slot_context(true)
+			_slot_model.configure_slot_context(true)
+			_panel.sync_slot_visibility()
 	clear_developer_placement_preview(false, false)
 	clear_developer_slot_placement_preview(false, false)
 	_apply_authoring_slot_positions_to_scene_objects(false)
