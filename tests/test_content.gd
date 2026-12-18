@@ -222,7 +222,17 @@ func _check_outcome_stinger_cache(failures: Array[String]) -> void:
 	var cache := player.pcm_cache_policy_snapshot()
 	if int(cache.get("raw_bytes", 0)) <= 0:
 		failures.append("Fallback audio was omitted from the music PCM budget.")
-	player._current_stem_set = {"stingers": {"loss": small_win}}
+	player._state_layer_streams = {"state_win": small_win}
+	player._requested_layer_state = "win"
+	if player._feature_stinger_stream_for_cue("big_win") != null:
+		failures.append("An arcade sweep doubled the room's win bells.")
+	player._requested_layer_state = "watched"
+	if player._feature_stinger_stream_for_cue("big_win") == null:
+		failures.append("A higher priority state suppressed the only payout cue.")
+	player._layer_state = "win"
+	player._current_stem_set = {"stingers": {"loss": small_win, "big_win": loss}}
+	if player._feature_stinger_stream_for_cue("big_win") != loss:
+		failures.append("The win arrangement suppressed an authored cue.")
 	if player._feature_stinger_stream_for_cue("loss") != small_win:
 		failures.append("Fallback audio overrode an authored outcome cue.")
 	player.clear_run_scoped_caches()
