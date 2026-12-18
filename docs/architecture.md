@@ -29,7 +29,11 @@ flowchart TD
    [GameSurfaceCanvas](../scripts/ui/game_surface_canvas.gd).
    [Table commands](../scripts/ui/foundation/tables/table_commands.gd) route
    the intent. The [wager gate](../scripts/ui/foundation/tables/wager_gate.gd)
-   handles confirmation before a player risks their remaining bankroll.
+   handles confirmation before a player risks their remaining bankroll. It
+   checks the pending Slot autoplay bet against the current bankroll and
+   stake. [Choice popups](../scripts/ui/foundation/dialogue/popup_choices.gd)
+   display the quoted amount and handle focus and button presses. The gate
+   reads the pending wager from the scene when the player confirms.
 2. [Game definitions](../data/games/games.json) name their scripts.
    [GameModuleRegistry](../scripts/core/game_module_registry.gd) creates the
    module. Some games use a smaller room representation until the player sits down.
@@ -48,7 +52,9 @@ flowchart TD
 Start with [the city menu](../scripts/ui/foundation/travel/city_travel.gd)
 for a destination selection and [travel rules](../scripts/core/run/world/travel_routes.gd)
 for eligibility and cost. [Arrival](../scripts/ui/foundation/travel/travel_arrival.gd)
-coordinates the move. [Room entry](../scripts/core/run/rooms/room_entry.gd)
+keeps the destination, fare and rollback snapshot together in a `Trip`.
+The completion callback uses that trip's departure state, even if the player
+has moved on to another screen. [Room entry](../scripts/core/run/rooms/room_entry.gd)
 installs the destination. [The travel transition](../scripts/ui/foundation/travel/travel_transition.gd)
 handles what the player sees during the trip.
 
@@ -75,6 +81,7 @@ covers the end of a run.
 | A button opens a menu, starts travel or resumes a table | [Scene controllers](../scripts/ui/foundation/) | `FoundationMain` owns the scene lifetime, controls, active run and transitions. Each controller belongs to one scene. |
 | An action changes a room, spends money or advances time | [Run rules](../scripts/core/run/) | `RunState` owns the fields and signals. Its helpers take the current run explicitly, including when the caller is preparing a detached candidate. |
 | A character moves, a cabinet animates or an object displays actions | [Room drawing and interaction](../scripts/ui/pixel_scene/) | [PixelSceneCanvas](../scripts/ui/pixel_scene_canvas.gd) owns frame scheduling, input and layer order. Its helpers draw on the same Control. |
+| A designer places a cabinet or reviews a room | [Placement editor](../scripts/ui/pixel_scene/placement_editor.gd) | The editor handles edits and previews. [Slot selection and filtering](../scripts/ui/pixel_scene/placement_slots.gd) supply the counts and rows shown in the [panel](../scripts/ui/pixel_scene/placement_panel.gd). |
 | A table looks wrong after a valid payout | [Table surface](../scripts/ui/game_surface_canvas.gd) and [game implementations](../scripts/games/) | Presentation reads the result. Check the saved balance independently of the animation. |
 | A change affects a new run or a generated destination | [Run generator](../scripts/core/run_generator.gd), [content library](../scripts/core/content_library.gd) and [data](../data/) | A seed and the same decisions must reproduce the run. Keep visual randomness separate from the simulation stream. |
 

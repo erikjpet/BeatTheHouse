@@ -22,7 +22,7 @@ Do you take the risk?
   <img width="32%" src="branding/content-packages/c00-trailer/preview/m/slide5.jpg" alt="The Heat meter rises at Coin Pusher and a pit boss shuts down a blackjack table">
 </p>
 
-In **Beat the House**, twelve games share one run through a changing city.
+A run in **Beat the House** takes you across a changing city.
 Your next bet might cost you the cab fare home. Watch closing times, earn
 people’s trust and decide how much Heat you can afford. To win Act 1, cash out
 with Linda’s Gold Players Card, beat Rourke in a showdown or pull off the Crew heist.
@@ -32,9 +32,10 @@ purchases that affect the odds.
 
 ## Download
 
-The [latest release](https://github.com/erikjpet/BeatTheHouse/releases/latest)
-is playable on Windows and Web. The images and trailer show work in development.
-See the [changelog](CHANGELOG.md) for what shipped.
+[Version 0.6.2](https://github.com/erikjpet/BeatTheHouse/releases/tag/v0.6.2)
+includes eleven games on Windows and Web. The [development lineup](data/games/games.json)
+adds [Claw Machine](scripts/games/claw_machine.gd) as the twelfth. The trailer
+and images show development builds. See the [changelog](CHANGELOG.md) for what shipped.
 
 - **Windows** — Extract the entire ZIP. Run the game’s EXE with the accompanying DLL beside it.
 - **Web** — Serve the extracted folder over HTTP with [cross-origin isolation headers](tools/serve_web_server.py)
@@ -48,9 +49,10 @@ affecting your career. Start a run to see how your choices carry across town.
 
 As product owner, **Erik** sets the [design priorities](TODO.md) and decides
 what ships. He directs AI coding agents on implementation, review and testing.
-The [design record](docs/design/game_design_record.md) connects game rules to
-code. The [feature assessment](docs/design/feature_completeness.md) documents
-what players can do and which paths still need verification.
+The December [design record](docs/design/game_design_record.md) connects game
+rules to code. Its [feature assessment](docs/design/feature_completeness.md)
+documents what players could do at the time of that review and where the team
+still needed playtest evidence.
 
 **One ticket, one payout.** You can collect a scratch ticket at Home, take it
 into a run or trade it. The [collection](scripts/core/scratch_ticket_collection.gd)
@@ -98,8 +100,11 @@ godot --headless --path . --script res://tests/run_all.gd
 godot --headless --path . --script res://scripts/tests/animation_liveness_without_pointer_check.gd
 ```
 
-[CI](.github/workflows/tests.yml) runs the core suite and the animation check
-on every push and pull request. The [travel test](tests/test_travel.gd)
+[CI](.github/workflows/tests.yml) also checks Web reload and resource cleanup
+on every push and pull request. Run that check separately with Node.js using
+`node --test tests/web_game_boot.test.mjs`.
+
+The [travel test](tests/test_travel.gd)
 takes a trip, pays for a Slot spin and saves. A fresh process chooses Continue
 and checks the venue, bankroll, inventory and settled spin. To run a focused
 case, substitute its [test script](tests/) after `--script`.
