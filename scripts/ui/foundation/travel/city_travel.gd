@@ -20,7 +20,7 @@ func select_travel_option(target_id: String) -> bool:
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_TRAVEL
 	app._set_current_screen(FoundationMain.SCREEN_TRAVEL)
 	var choice_target_id := str(choice.get("id", ""))
-	app.room_interaction.focus_interactable_object("travel:leave")
+	app.room_catalog.focus_interactable_object("travel:leave")
 	app.selected_world_map_node_id = choice_target_id
 	if not bool(choice.get("enabled", true)):
 		app._show_message(str(choice.get("disabled_reason", "Route closed. Check hours or pick another stop.")))
@@ -103,7 +103,7 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 		return false
 	var previous_room := app.inventory_ui.read_only_room_stamp(app.current_screen)
 	app.world_map_previous_focus_owner = app.get_viewport().gui_get_focus_owner() if app.modal_focus_scope == null else null
-	app.room_interaction.clear_interaction_focus(false, false)
+	app.room_catalog.clear_interaction_focus(false, false)
 	if app.environment_canvas != null:
 		app.environment_canvas.set_selected_object("")
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_TRAVEL
@@ -731,15 +731,13 @@ func _world_map_hours_line(open_status: Dictionary) -> String:
 
 
 func _meta_map_node_ids() -> Array:
-	app.meta_items.ensure_meta_session_controller()
-	return app.meta_session_controller.map_node_ids()
+	return app.meta_session().map_node_ids()
 
 
 func _refresh_meta_world_map_detail() -> void:
 	app.world_map_detail_popup.set_venue("", "", "", "")
 	app.world_map_detail_label.max_lines_visible = 8
-	app.meta_items.ensure_meta_session_controller()
-	var detail := app.meta_session_controller.world_map_detail_view(app.meta_session_location_id, app.selected_world_map_node_id)
+	var detail := app.meta_session().world_map_detail_view(app.meta_session_location_id, app.selected_world_map_node_id)
 	_set_world_map_confirm_enabled(bool(detail.get("confirm_enabled", false)))
 	_set_world_map_detail_badges(FoundationMain.JsonCoerceScript._copy_array(detail.get("badges", [])))
 	app.world_map_detail_label.text = str(detail.get("text", ""))

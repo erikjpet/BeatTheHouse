@@ -124,10 +124,10 @@ func _on_travel_presentation_completed(journey_id: String) -> void:
 	if not bool(app.travel_destination_preparation.get("requested", false)):
 		app._refresh()
 	for _stage in range(16 + app.library.games.size()):
-		if not travel_destination_preparation_is_current() or bool(app.travel_destination_preparation.get("ready", false)):
+		if not app.room_catalog.travel_destination_preparation_is_current() or bool(app.travel_destination_preparation.get("ready", false)):
 			break
 		advance_travel_destination_preparation(true)
-	app.travel_destination_reuse_on_refresh = travel_destination_preparation_is_current() \
+	app.travel_destination_reuse_on_refresh = app.room_catalog.travel_destination_preparation_is_current() \
 		and bool(app.travel_destination_preparation.get("ready", false))
 	if app.run_state != null and app.run_state.acknowledge_travel_journey_receipt(journey_id):
 		app.autosaves.save_run("Journey receipt saved.")
@@ -179,23 +179,8 @@ func _release_arrival_preparation_inputs() -> void:
 		app.travel_destination_preparation.erase(key)
 
 
-func travel_destination_preparation_matches_room() -> bool:
-	return not app.travel_destination_preparation.is_empty() and app.run_state != null \
-		and app.run_state == app.travel_destination_preparation.get("run") \
-		and is_same(app.run_state.current_environment, app.travel_destination_preparation.get("environment")) \
-		and app.current_screen in [FoundationMain.SCREEN_ENVIRONMENT, FoundationMain.SCREEN_RESULT] and app.current_game == null
-
-
-func travel_destination_preparation_is_current() -> bool:
-	if not travel_destination_preparation_matches_room():
-		return false
-	if app.travel_presentation_active:
-		return app.travel_presentation_journey_id == str(app.travel_destination_preparation.get("journey_id", ""))
-	return app.travel_transition_active and bool(app.travel_destination_preparation.get("local_transition", false))
-
-
 func advance_travel_destination_preparation(drain: bool = false) -> void:
-	if not travel_destination_preparation_is_current() \
+	if not app.room_catalog.travel_destination_preparation_is_current() \
 			or not bool(app.travel_destination_preparation.get("requested", false)) \
 			or bool(app.travel_destination_preparation.get("ready", false)):
 		return
@@ -208,7 +193,7 @@ func advance_travel_destination_preparation(drain: bool = false) -> void:
 	match stage:
 		0:
 			label = "room_authority"
-			if not app.script_loader.ensure_run_ui_built():
+			if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
 				return
 			app.travel_destination_preparation["catalog_sources_ready"] = app.room_catalog.prepare_room_presentation_sources()
 			app.travel_destination_preparation["game_source_index"] = 0

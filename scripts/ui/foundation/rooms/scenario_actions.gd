@@ -54,7 +54,7 @@ func activate_scenario_action(owner_namespace: String, stable_object_id: String,
 		message = str(projection.get("last_feedback", "Room state updated."))
 	if cost > 0:
 		message = "%s Paid $%d." % [message, cost]
-	app.room_interaction.clear_interaction_focus()
+	app.room_catalog.clear_interaction_focus()
 	app._clear_recent_result_feedback()
 	app._show_environment_action_acknowledgement(message)
 	_record_scenario_action_feedback(result, message)
@@ -113,7 +113,7 @@ func execute_scenario_sequence_action(object_data: Dictionary, action: Dictionar
 	var next_sequence_state: Dictionary = app.run_state.current_environment.get("scenario_sequence_state", {})
 	if str(next_sequence_state.get("phase_id", "")) != str(sequence_state.get("phase_id", "")) \
 			or str(next_sequence_state.get("status", "")) != str(sequence_state.get("status", "")):
-		app.room_interaction.clear_interaction_focus(false, false)
+		app.room_catalog.clear_interaction_focus(false, false)
 		if app.environment_canvas != null:
 			app.environment_canvas.set_selected_object("")
 	var accepted_acknowledgement: String = app.EnvironmentInteractionViewModelScript.accepted_scenario_action_acknowledgement(object_data, action)
@@ -214,7 +214,7 @@ func activate_world_sequence_action(owner_token: String, object_data: Dictionary
 		app._refresh()
 		return false
 	var message := str(outcome_result.get("message", FoundationMain.JsonCoerceScript._copy_dict(result.get("state", {})).get("last_feedback", "Room state updated.")))
-	app.room_interaction.clear_interaction_focus()
+	app.room_catalog.clear_interaction_focus()
 	app._clear_recent_result_feedback()
 	app._show_environment_action_acknowledgement(message)
 	app.autosaves.save_run("Crew sequence saved.")

@@ -7,62 +7,6 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func hover_interactable_object(object_id: String) -> bool:
-	if object_id.is_empty():
-		app.hover_target_id = ""
-		return true
-	if app._interactable_object(object_id).is_empty():
-		return false
-	app.hover_target_id = object_id
-	return true
-
-
-func focus_interactable_object(object_id: String, refresh_stale_canvas: bool = true) -> bool:
-	if object_id.is_empty():
-		clear_interaction_focus(true)
-		return true
-	var object_data := app._interactable_object(object_id)
-	var focus_object_id := object_id
-	if object_data.is_empty():
-		object_data = app.EnvironmentInteractionControllerScript.interactable_object_hosting_action(app, object_id)
-		focus_object_id = str(object_data.get("object_id", ""))
-	if object_data.is_empty():
-		return false
-	return focus_interactable_object_with_data(focus_object_id, object_data, refresh_stale_canvas)
-
-
-func focus_interactable_object_with_data(object_id: String, object_data: Dictionary, refresh_stale_canvas: bool = true) -> bool:
-	if object_data.is_empty() or str(object_data.get("object_id", "")) != object_id:
-		return false
-	if app.input_policy.rourke_call_captures_room_input():
-		return false
-	app.selected_object_id = object_id
-	app.focus_target_id = object_id
-	app.current_context_mode = str(object_data.get("object_type", FoundationMain.CONTEXT_MODE_ROOM))
-	app.camera_focus_rect = app._rect_from_dict(object_data.get("focus_rect", {}))
-	app.camera_focus_point = app._vector2_from_dict(object_data.get("focus_point", {}), Vector2(0.5, 0.5))
-	if app.environment_canvas != null:
-		if refresh_stale_canvas and app.room_catalog.environment_canvas_snapshot_is_stale():
-			app.room_catalog.render_environment_canvas_snapshot()
-		app.environment_canvas.set_selected_object(object_id)
-		if app.run_state != null:
-			app._refresh_world_header(object_data)
-	if app.actions_list != null:
-		app._schedule_action_panel_refresh(object_data)
-	acknowledge_interactable_object_focus(object_id)
-	return true
-
-
-func acknowledge_interactable_object_focus(object_id: String) -> void:
-	var coach_action_id := "focus:%s" % object_id
-	app.coach_guidance.record_tutorial_action_if_authored(coach_action_id)
-	if app.coach_overlay != null and app.coach_overlay.notify_action(coach_action_id):
-		app.coach_guidance.consume_recorded_tutorial_action(coach_action_id)
-	if app.coach_overlay != null and app.run_state != null and not app.run_state.is_tutorial_run():
-		app.coach_guidance.defer_boundary_refresh()
-	app.coach_guidance.sync_talk_dock_coach_avoid_rect()
-
-
 func activate_interactable_object(object_id: String, from_room_input: bool = false) -> bool:
 	if not app.room_catalog.room_action_authority_available():
 		return false
@@ -82,7 +26,7 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 	if not visible_event_response and app.input_policy.guard_player_input_route(false, object_id):
 		return false
 	if object_id == "travel:leave" and app._is_environment_test_session():
-		focus_interactable_object(object_id)
+		app.room_catalog.focus_interactable_object(object_id)
 		app.room_workshop.open_environment_test_menu()
 		return true
 	if app._is_meta_session():
@@ -100,7 +44,7 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 				app._refresh()
 				app.ui_recovery.restore(caller_rollback)
 				return false
-			focus_interactable_object(object_id)
+			app.room_catalog.focus_interactable_object(object_id)
 			var direct_exit_result := app.travel_arrival.travel_to_with_lifecycle_snapshot(str(direct_room_exit.get("id", "")), str(direct_room_exit.get("label", "Lobby")), direct_room_exit, true, caller_rollback)
 			return bool(direct_exit_result.get("ok", false))
 		var leave_object := app._interactable_object(object_id)
@@ -121,7 +65,7 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 			app._refresh()
 			app.ui_recovery.restore(caller_rollback)
 			return false
-		focus_interactable_object(object_id)
+		app.room_catalog.focus_interactable_object(object_id)
 		var map_opened := app.city_travel.open_world_map()
 		if not map_opened:
 			app.ui_recovery.restore(caller_rollback)
@@ -135,7 +79,7 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 		return app.transactions.activate_cage_atm_action(object_id)
 	if app.service_hook_resolution_locked and object_id.begins_with("service:"):
 		return false
-	if not focus_interactable_object(object_id):
+	if not app.room_catalog.focus_interactable_object(object_id):
 		return false
 	var object_data := app._interactable_object(object_id)
 	if object_data.is_empty():
@@ -280,7 +224,7 @@ func complete_delivery_handoff(node_id: String) -> bool:
 		app._show_message(str(result.get("message", "This is not the marked handoff.")))
 		app._refresh()
 		return false
-	clear_interaction_focus()
+	app.room_catalog.clear_interaction_focus()
 	app._show_message(str(result.get("message", "The package changes hands.")))
 	app.autosaves.save_run("Delivery saved.")
 	app._refresh()
@@ -300,7 +244,7 @@ func activate_delivery_physical_action(verb: String) -> bool:
 		app._show_message(str(result.get("message", "That street action is no longer available.")))
 		app._refresh()
 		return false
-	clear_interaction_focus()
+	app.room_catalog.clear_interaction_focus()
 	app._show_message(str(result.get("message", "The route changes here.")))
 	app.autosaves.save_run("Delivery saved.")
 	app._refresh()
@@ -315,7 +259,7 @@ func enter_environment_layer(layer_id: String) -> bool:
 		app._show_environment_action_acknowledgement(str(result.get("message", "The door stays shut.")))
 		app._refresh()
 		return false
-	clear_interaction_focus()
+	app.room_catalog.clear_interaction_focus()
 	app.room_catalog.queue_room_publication_check()
 	app._set_current_screen(FoundationMain.SCREEN_ENVIRONMENT)
 	app._show_environment_action_acknowledgement(str(result.get("message", "You pass through the interior door.")))
@@ -370,9 +314,9 @@ func activate_meta_interactable_object(object_id: String) -> bool:
 	if sell_requested:
 		object_id = "meta_sal:talk"
 	if object_id == "travel:leave":
-		focus_interactable_object(object_id)
+		app.room_catalog.focus_interactable_object(object_id)
 		return app.city_travel.open_world_map()
-	if not focus_interactable_object(object_id):
+	if not app.room_catalog.focus_interactable_object(object_id):
 		return false
 	var object_data := app._interactable_object(object_id)
 	if object_data.is_empty():
@@ -423,25 +367,6 @@ func activate_meta_interactable_object(object_id: String) -> bool:
 	return false
 
 
-func clear_interaction_focus(animate_camera_return: bool = false, refresh_presentation: bool = true) -> void:
-	app.hover_target_id = ""
-	app.focus_target_id = ""
-	app.selected_object_id = ""
-	app.camera_focus_rect = Rect2()
-	app.camera_focus_point = Vector2(0.5, 0.5)
-	app.current_context_mode = FoundationMain.CONTEXT_MODE_ROOM
-	if refresh_presentation and app.environment_canvas != null:
-		if app.room_catalog.environment_canvas_snapshot_is_stale():
-			app.room_catalog.render_environment_canvas_snapshot()
-		app.environment_canvas.set_selected_object("", not animate_camera_return)
-		if app.run_state != null:
-			app._refresh_world_header()
-	if refresh_presentation and app.actions_list != null:
-		app._schedule_action_panel_refresh()
-	if refresh_presentation:
-		app.coach_guidance.sync_talk_dock_coach_avoid_rect()
-
-
 func on_environment_object_focused(object_id: String) -> void:
 	if app.input_policy.rourke_call_captures_room_input():
 		return
@@ -450,7 +375,7 @@ func on_environment_object_focused(object_id: String) -> void:
 		if app.current_screen == FoundationMain.SCREEN_RESULT:
 			app._set_current_screen(FoundationMain.SCREEN_ENVIRONMENT)
 	var rendered_object := app.environment_canvas.interactable_object_view(object_id) if app.environment_canvas != null else {}
-	var focused := app.focus_interactable_object_from_view(rendered_object) if not rendered_object.is_empty() else focus_interactable_object(object_id)
+	var focused := app.focus_interactable_object_from_view(rendered_object) if not rendered_object.is_empty() else app.room_catalog.focus_interactable_object(object_id)
 	if not focused:
 		return
 	app.coach_guidance.sync_coach_environment_anchor_geometry()

@@ -436,7 +436,7 @@ func refresh_runtime_environment_views() -> void:
 	if app.objective_label != null:
 		app.objective_label.text = app.status_hud.objective_hud_text()
 	if app.save_status_label != null:
-		app.save_status_label.text = app.status_hud.save_status_text()
+		app.save_status_label.text = app.autosaves.save_status_text()
 	app._style_hud_for_recent_consequence()
 	app.report_view.refresh_environment_result_feedback()
 	app.run_ending.render_run_report()

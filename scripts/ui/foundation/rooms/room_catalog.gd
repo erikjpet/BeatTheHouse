@@ -60,8 +60,23 @@ func room_publication_save_blocked() -> bool:
 		or room_recovery_active_for_current_room()
 
 
+func travel_destination_preparation_matches_room() -> bool:
+	return not app.travel_destination_preparation.is_empty() and app.run_state != null \
+		and app.run_state == app.travel_destination_preparation.get("run") \
+		and is_same(app.run_state.current_environment, app.travel_destination_preparation.get("environment")) \
+		and app.current_screen in [FoundationMain.SCREEN_ENVIRONMENT, FoundationMain.SCREEN_RESULT] and app.current_game == null
+
+
+func travel_destination_preparation_is_current() -> bool:
+	if not travel_destination_preparation_matches_room():
+		return false
+	if app.travel_presentation_active:
+		return app.travel_presentation_journey_id == str(app.travel_destination_preparation.get("journey_id", ""))
+	return app.travel_transition_active and bool(app.travel_destination_preparation.get("local_transition", false))
+
+
 func check_published_room_once() -> void:
-	if app.travel_transition.travel_destination_preparation_is_current() and not bool(app.travel_destination_preparation.get("ready", false)):
+	if travel_destination_preparation_is_current() and not bool(app.travel_destination_preparation.get("ready", false)):
 		return
 	if room_publication_generation <= room_publication_checked_generation:
 		return
@@ -346,7 +361,7 @@ func recover_crew_room_exit() -> bool:
 	var result := app.generator.recover_punchline_back_room_exit(app.run_state)
 	app._show_message(str(result.get("message", "The room could not be recovered; your run was kept intact.")))
 	if bool(result.get("ok", false)):
-		app.room_interaction.clear_interaction_focus()
+		clear_interaction_focus()
 		queue_room_publication_check()
 		app.autosaves.save_run("Returned to casino; progress kept.")
 	app._refresh()
@@ -422,6 +437,78 @@ func render_embedded_action_snapshot_patch() -> bool:
 	return true
 
 
+func hover_interactable_object(object_id: String) -> bool:
+	if object_id.is_empty():
+		app.hover_target_id = ""
+		return true
+	if app._interactable_object(object_id).is_empty():
+		return false
+	app.hover_target_id = object_id
+	return true
+
+
+func focus_interactable_object(object_id: String, refresh_stale_canvas: bool = true) -> bool:
+	if object_id.is_empty():
+		clear_interaction_focus(true)
+		return true
+	var object_data := app._interactable_object(object_id)
+	var focus_object_id := object_id
+	if object_data.is_empty():
+		object_data = app.EnvironmentInteractionControllerScript.interactable_object_hosting_action(app, object_id)
+		focus_object_id = str(object_data.get("object_id", ""))
+	if object_data.is_empty():
+		return false
+	return focus_interactable_object_with_data(focus_object_id, object_data, refresh_stale_canvas)
+
+
+func focus_interactable_object_with_data(object_id: String, object_data: Dictionary, refresh_stale_canvas: bool = true) -> bool:
+	if object_data.is_empty() or str(object_data.get("object_id", "")) != object_id:
+		return false
+	if app.input_policy.rourke_call_captures_room_input():
+		return false
+	app.selected_object_id = object_id
+	app.focus_target_id = object_id
+	app.current_context_mode = str(object_data.get("object_type", FoundationMain.CONTEXT_MODE_ROOM))
+	app.camera_focus_rect = app._rect_from_dict(object_data.get("focus_rect", {}))
+	app.camera_focus_point = app.EnvironmentInteractionViewModelScript.vector2_from_dict(object_data.get("focus_point", {}), Vector2(0.5, 0.5))
+	_refresh_focus(object_id, object_data, refresh_stale_canvas, true)
+	acknowledge_interactable_object_focus(object_id)
+	return true
+
+
+func acknowledge_interactable_object_focus(object_id: String) -> void:
+	var coach_action_id := "focus:%s" % object_id
+	app.coach_guidance.record_tutorial_action_if_authored(coach_action_id)
+	if app.coach_overlay != null and app.coach_overlay.notify_action(coach_action_id):
+		app.coach_guidance.consume_recorded_tutorial_action(coach_action_id)
+	if app.coach_overlay != null and app.run_state != null and not app.run_state.is_tutorial_run():
+		app.coach_guidance.defer_boundary_refresh()
+	app.coach_guidance.sync_talk_dock_coach_avoid_rect()
+
+
+func clear_interaction_focus(animate_camera_return: bool = false, refresh_presentation: bool = true) -> void:
+	app.hover_target_id = ""
+	app.focus_target_id = ""
+	app.selected_object_id = ""
+	app.camera_focus_rect = Rect2()
+	app.camera_focus_point = Vector2(0.5, 0.5)
+	app.current_context_mode = FoundationMain.CONTEXT_MODE_ROOM
+	if refresh_presentation:
+		_refresh_focus("", {}, true, not animate_camera_return)
+		app.coach_guidance.sync_talk_dock_coach_avoid_rect()
+
+
+func _refresh_focus(object_id: String, object_data: Dictionary, refresh_stale_canvas: bool, snap_to_target: bool) -> void:
+	if app.environment_canvas != null:
+		if refresh_stale_canvas and environment_canvas_snapshot_is_stale():
+			render_environment_canvas_snapshot()
+		app.environment_canvas.set_selected_object(object_id, snap_to_target)
+		if app.run_state != null:
+			app._refresh_world_header(object_data)
+	if app.actions_list != null:
+		app._schedule_action_panel_refresh(object_data)
+
+
 func render_environment_canvas_snapshot() -> void:
 	if app.environment_canvas != null and app._room_catalog_owner == current_room_catalog_owner():
 		_apply_environment_canvas_snapshot(app._with_presentation_reads(app._environment_view_snapshot))
@@ -437,7 +524,7 @@ func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
 		app.call_deferred("_invite_to_pool_night", bracket.key)
 	if not app.environment_canvas.focused_game_object.is_empty() and app.environment_canvas.selected_object_id != app.environment_canvas.focused_game_object:
 		app.environment_canvas.set_selected_object(app.environment_canvas.focused_game_object, false)
-	if app.travel_transition.travel_destination_preparation_matches_room():
+	if travel_destination_preparation_matches_room():
 		app.travel_destination_preparation["canvas_publications"] = int(app.travel_destination_preparation.get("canvas_publications", 0)) + 1
 	if app.environment_canvas.environment_id == "punchline_back_room":
 		app.environment_canvas.update_ticket_monitors(app.run_state)

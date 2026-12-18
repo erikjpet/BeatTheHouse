@@ -20,7 +20,7 @@ func select_service_hook(service_id: String) -> bool:
 	app.selected_service_hook_label = str(option.get("display_name", service_id))
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_ITEMS
 	app._set_current_screen(FoundationMain.SCREEN_ITEMS)
-	app.room_interaction.focus_interactable_object("service:%s" % app.selected_service_hook_id)
+	app.room_catalog.focus_interactable_object("service:%s" % app.selected_service_hook_id)
 	app._show_message("%s: %s" % [app.selected_service_hook_label, str(option.get("status", ""))])
 	app._refresh_after_environment_selection()
 	return true
@@ -84,9 +84,9 @@ func select_lender_hook(lender_id: String) -> bool:
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_ITEMS
 	app._set_current_screen(FoundationMain.SCREEN_ITEMS)
 	if not focus_object.is_empty():
-		app.room_interaction.focus_interactable_object_with_data("lender:%s" % app.selected_lender_hook_id, focus_object)
+		app.room_catalog.focus_interactable_object_with_data("lender:%s" % app.selected_lender_hook_id, focus_object)
 	else:
-		app.room_interaction.focus_interactable_object("lender:%s" % app.selected_lender_hook_id)
+		app.room_catalog.focus_interactable_object("lender:%s" % app.selected_lender_hook_id)
 	app._show_message("%s: %s" % [app.selected_lender_hook_label, str(option.get("status", ""))])
 	app._refresh_after_environment_selection()
 	return true

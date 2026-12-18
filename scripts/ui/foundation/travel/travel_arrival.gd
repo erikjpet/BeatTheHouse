@@ -373,7 +373,7 @@ func _enter_room(trip: Trip) -> Dictionary:
 		if app.coach_overlay.notify_action("travel:%s" % trip.target_id) and not completed_travel_lesson_id.is_empty():
 			app.coach_guidance.advance_completed_tutorial_action_dialogue(completed_travel_lesson_id)
 	app.surface_clock.reset_game_surface_runtime_state(false)
-	app.cabinet_entry.set_active_game_binding()
+	app.surface_clock.clear_active_game_binding()
 	if not trip.local_room:
 		var numbers_travel_actions := app.run_state.advance_numbers_past_post_travel_actions(trip.minutes)
 		if numbers_travel_actions > 0:
@@ -389,7 +389,7 @@ func _enter_room(trip: Trip) -> Dictionary:
 	app.last_item_result = {}
 	app.last_hook_result = {}
 	app._clear_room_selections()
-	app.room_interaction.clear_interaction_focus(false, false)
+	app.room_catalog.clear_interaction_focus(false, false)
 	if app.environment_canvas != null:
 		app.environment_canvas.set_selected_object("", true)
 	return travel_decay
