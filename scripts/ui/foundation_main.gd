@@ -1701,13 +1701,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 		talk_dock.clear_entry()
 	if item_found_popup != null:
 		item_found_popup.clear_all()
-	_clear_selected_game_action()
-	_clear_selected_stake()
-	_clear_selected_travel()
-	_clear_selected_event_choice()
-	_clear_selected_item_offer()
-	_clear_selected_service_hook()
-	_clear_selected_lender_hook()
+	_clear_room_selections()
 	clear_interaction_focus(false, false)
 	if environment_canvas != null:
 		environment_canvas.settle_person_transits()
@@ -6872,7 +6866,7 @@ func _show_place_container_popup() -> bool:
 
 
 func _place_home_container_from_popup(item_id: String) -> void:
-	var option := _container_item_option(item_id)
+	var option := RunActionServiceScript.container_item_option(library, item_id)
 	var result: Dictionary = run_state.place_home_container(item_id, str(option.get("display_name", item_id.replace("_", " ").capitalize())), int(option.get("capacity", 0))) if run_state != null else {"ok": false, "message": "No active home."}
 	_show_message(str(result.get("message", "Container placement failed.")))
 	_autosave_foundation_run("Autosaved.")
@@ -6887,7 +6881,7 @@ func _place_home_container_from_popup(item_id: String) -> void:
 func _show_home_container_popup(container_id: String) -> bool:
 	if run_state == null:
 		return false
-	var container := _home_container_by_id(container_id)
+	var container := RunActionServiceScript.home_container_by_id(run_state, container_id)
 	if container.is_empty():
 		_show_message("Container is no longer available.")
 		_refresh()
@@ -8049,13 +8043,7 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 	if item_found_popup != null:
 		item_found_popup.clear_all()
 	_clear_input_guard_modal_state()
-	_clear_selected_game_action()
-	_clear_selected_stake()
-	_clear_selected_travel()
-	_clear_selected_event_choice()
-	_clear_selected_item_offer()
-	_clear_selected_service_hook()
-	_clear_selected_lender_hook()
+	_clear_room_selections()
 	clear_interaction_focus(false, not staged)
 	var loaded_from_backup := str(load_result.get("outcome", "")) == SaveService.LOAD_OUTCOME_BACKUP
 	autosave_loadable_available = true
@@ -9621,13 +9609,7 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	last_game_result = {}
 	last_item_result = {}
 	last_hook_result = {}
-	_clear_selected_game_action()
-	_clear_selected_stake()
-	_clear_selected_travel()
-	_clear_selected_event_choice()
-	_clear_selected_item_offer()
-	_clear_selected_service_hook()
-	_clear_selected_lender_hook()
+	_clear_room_selections()
 	clear_interaction_focus(false, false)
 	if environment_canvas != null:
 		environment_canvas.set_selected_object("", true)
@@ -11044,15 +11026,12 @@ func _ensure_start_menu_config_panels_built() -> void:
 	_apply_accessibility_settings()
 
 
-func _build_content_group_controls(parent: VBoxContainer) -> void:
-	_ensure_menu_content_groups_initialized()
-	var panel := _panel_container(Color("#070916", 0.92), VisualStyle.CYAN_2)
+func _run_config_stack(parent: VBoxContainer, panel: PanelContainer, title: String, status: Label, on_done: Callable) -> VBoxContainer:
 	panel.visible = false
 	panel.custom_minimum_size = Vector2(0, 230)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(panel)
-	content_group_panel = panel
 	var panel_margin := MarginContainer.new()
 	panel_margin.add_theme_constant_override("margin_left", 12)
 	panel_margin.add_theme_constant_override("margin_top", 10)
@@ -11072,26 +11051,44 @@ func _build_content_group_controls(parent: VBoxContainer) -> void:
 	heading_row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	heading_row.custom_minimum_size = Vector2(0, 34)
 	stack.add_child(heading_row)
-	var heading := _label("Run Content", 14)
+	var heading := _label(title, 14)
 	heading.custom_minimum_size = Vector2(132, 28)
 	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
 	heading.clip_text = true
 	_set_control_font_color(heading, VisualStyle.YELLOW)
 	heading_row.add_child(heading)
-	content_group_status_label = _label("", 11)
-	content_group_status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	content_group_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content_group_status_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	content_group_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	content_group_status_label.clip_text = true
-	_set_control_font_color(content_group_status_label, VisualStyle.CYAN_2)
-	heading_row.add_child(content_group_status_label)
-	var done_button := _button("Done", Callable(self, "close_content_group_config"))
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status.clip_text = true
+	_set_control_font_color(status, VisualStyle.CYAN_2)
+	heading_row.add_child(status)
+	var done_button := _button("Done", on_done)
 	done_button.custom_minimum_size = Vector2(88, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	done_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	done_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_set_control_font_size(done_button, 12)
 	heading_row.add_child(done_button)
+	return stack
+
+
+func _run_config_scroll(stack: VBoxContainer) -> ScrollContainer:
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 164)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	stack.add_child(scroll)
+	return scroll
+
+
+func _build_content_group_controls(parent: VBoxContainer) -> void:
+	_ensure_menu_content_groups_initialized()
+	content_group_panel = _panel_container(Color("#070916", 0.92), VisualStyle.CYAN_2)
+	content_group_status_label = _label("", 11)
+	content_group_status_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var stack := _run_config_stack(parent, content_group_panel, "Run Content", content_group_status_label, close_content_group_config)
 	var home_row := HBoxContainer.new()
 	home_row.add_theme_constant_override("separation", 8)
 	home_row.custom_minimum_size = Vector2(0, 34)
@@ -11108,13 +11105,7 @@ func _build_content_group_controls(parent: VBoxContainer) -> void:
 	_set_control_font_size(home_type_option, 12)
 	home_type_option.item_selected.connect(_on_home_type_selected)
 	home_row.add_child(home_type_option)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 164)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	stack.add_child(scroll)
+	var scroll := _run_config_scroll(stack)
 	content_group_list = GridContainer.new()
 	content_group_list.columns = 3
 	content_group_list.add_theme_constant_override("h_separation", 10)
@@ -11126,58 +11117,10 @@ func _build_content_group_controls(parent: VBoxContainer) -> void:
 
 
 func _build_challenge_controls(parent: VBoxContainer) -> void:
-	var panel := _panel_container(Color("#070916", 0.92), VisualStyle.PINK_2)
-	panel.visible = false
-	panel.custom_minimum_size = Vector2(0, 230)
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	parent.add_child(panel)
-	challenge_panel = panel
-	var panel_margin := MarginContainer.new()
-	panel_margin.add_theme_constant_override("margin_left", 12)
-	panel_margin.add_theme_constant_override("margin_top", 10)
-	panel_margin.add_theme_constant_override("margin_right", 12)
-	panel_margin.add_theme_constant_override("margin_bottom", 10)
-	panel_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel.add_child(panel_margin)
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 8)
-	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	panel_margin.add_child(stack)
-	var heading_row := HBoxContainer.new()
-	heading_row.add_theme_constant_override("separation", 8)
-	heading_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading_row.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	heading_row.custom_minimum_size = Vector2(0, 34)
-	stack.add_child(heading_row)
-	var heading := _label("Challenges", 14)
-	heading.custom_minimum_size = Vector2(132, 28)
-	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
-	heading.clip_text = true
-	_set_control_font_color(heading, VisualStyle.YELLOW)
-	heading_row.add_child(heading)
+	challenge_panel = _panel_container(Color("#070916", 0.92), VisualStyle.PINK_2)
 	challenge_status_label = _label("", 11)
-	challenge_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	challenge_status_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	challenge_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	challenge_status_label.clip_text = true
-	_set_control_font_color(challenge_status_label, VisualStyle.CYAN_2)
-	heading_row.add_child(challenge_status_label)
-	var done_button := _button("Done", Callable(self, "close_challenge_selection"))
-	done_button.custom_minimum_size = Vector2(88, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	done_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	done_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_set_control_font_size(done_button, 12)
-	heading_row.add_child(done_button)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 164)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	stack.add_child(scroll)
+	var stack := _run_config_stack(parent, challenge_panel, "Challenges", challenge_status_label, close_challenge_selection)
+	var scroll := _run_config_scroll(stack)
 	challenge_list = VBoxContainer.new()
 	challenge_list.add_theme_constant_override("separation", 6)
 	challenge_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -13237,13 +13180,7 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 	_hide_run_menu()
 	_hide_travel_transition()
 	_cancel_travel_presentation()
-	_clear_selected_game_action()
-	_clear_selected_stake()
-	_clear_selected_travel()
-	_clear_selected_event_choice()
-	_clear_selected_item_offer()
-	_clear_selected_service_hook()
-	_clear_selected_lender_hook()
+	_clear_room_selections()
 	clear_interaction_focus()
 	if environment_test_menu != null:
 		environment_test_menu.visible = false
@@ -21631,13 +21568,7 @@ func _enter_meta_location(location_id: String, tutorial_handoff: bool = false) -
 	if coach_overlay != null:
 		coach_overlay.suspend()
 	_configure_coach_for_run()
-	_clear_selected_game_action()
-	_clear_selected_stake()
-	_clear_selected_travel()
-	_clear_selected_event_choice()
-	_clear_selected_item_offer()
-	_clear_selected_service_hook()
-	_clear_selected_lender_hook()
+	_clear_room_selections()
 	clear_interaction_focus()
 	_show_message("Home is ready." if clean_location == META_LOCATION_HOME else "Sal's Pawn Shop is open.")
 	_refresh()
@@ -22525,13 +22456,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	_hide_run_journal_popup()
 	_hide_travel_transition()
 	_cancel_travel_presentation()
-	_clear_selected_game_action()
-	_clear_selected_stake()
-	_clear_selected_travel()
-	_clear_selected_event_choice()
-	_clear_selected_item_offer()
-	_clear_selected_service_hook()
-	_clear_selected_lender_hook()
+	_clear_room_selections()
 	clear_interaction_focus()
 	if game_test_menu != null:
 		game_test_menu.visible = false
@@ -23250,13 +23175,7 @@ func _clear_terminal_interaction_state() -> void:
 	current_game = null
 	game_surface_ui_state = {}
 	_clear_input_guard_modal_state()
-	_clear_selected_game_action()
-	_clear_selected_stake()
-	_clear_selected_travel()
-	_clear_selected_event_choice()
-	_clear_selected_item_offer()
-	_clear_selected_service_hook()
-	_clear_selected_lender_hook()
+	_clear_room_selections()
 	hover_target_id = ""
 	focus_target_id = ""
 	selected_object_id = ""
@@ -24105,6 +24024,16 @@ func _game_action_choice_summary(action: Dictionary, action_kind: String = "") -
 	return FoundationActionViewModelScript.game_action_choice_summary(self, action, action_kind)
 
 
+func _clear_room_selections() -> void:
+	_clear_selected_game_action()
+	_clear_selected_stake()
+	_clear_selected_travel()
+	_clear_selected_event_choice()
+	_clear_selected_item_offer()
+	_clear_selected_service_hook()
+	_clear_selected_lender_hook()
+
+
 func _clear_selected_game_action() -> void:
 	selected_action_id = ""
 	selected_action_kind = ""
@@ -24821,43 +24750,10 @@ func _held_container_item_options() -> Array:
 		return result
 	for item_value in run_state.inventory:
 		var item_id := _inventory_value_id(item_value)
-		var option := _container_item_option(item_id)
+		var option := RunActionServiceScript.container_item_option(library, item_id)
 		if not option.is_empty():
 			result.append(option)
 	return result
-
-
-func _container_item_option(item_id: String) -> Dictionary:
-	var clean_id := item_id.strip_edges()
-	if clean_id.is_empty() or library == null:
-		return {}
-	var definition := library.item(clean_id)
-	if definition.is_empty():
-		return {}
-	var effect: Dictionary = definition.get("effect", {}) if typeof(definition.get("effect", {})) == TYPE_DICTIONARY else {}
-	var capacity := maxi(0, int(definition.get("container_capacity", 0)))
-	capacity = maxi(capacity, int(effect.get("container_capacity", 0)))
-	var item_class := str(definition.get("class", "")).strip_edges().to_lower()
-	if item_class != "container" and capacity <= 0:
-		return {}
-	return {
-		"id": clean_id,
-		"display_name": str(definition.get("display_name", clean_id.replace("_", " ").capitalize())),
-		"capacity": capacity,
-		"description": str(definition.get("description", "")),
-	}
-
-
-func _home_container_by_id(container_id: String) -> Dictionary:
-	if run_state == null:
-		return {}
-	for container_value in run_state.current_home_containers():
-		if typeof(container_value) != TYPE_DICTIONARY:
-			continue
-		var container: Dictionary = container_value
-		if str(container.get("id", "")) == container_id:
-			return container.duplicate(true)
-	return {}
 
 
 func _home_container_contents_summary(container: Dictionary) -> String:
