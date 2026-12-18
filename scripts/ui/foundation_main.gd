@@ -708,6 +708,7 @@ var wager_gate: WagerGate = WagerGate.new(self)
 
 func _init() -> void:
 	_sealed_action_host = SealedActionHostScript.new(self)
+	cabinet_entry.practice_exited.connect(practice.return_to_crt_selector)
 	financial_hud_refresh_callable = status_hud.refresh_financial_hud_if_dirty
 	_apply_run_screen_layout_callable = Callable(self, "_apply_run_screen_layout")
 	_advance_run_game_clock_callable = Callable(self, "_advance_run_game_clock_for_frame")
@@ -2799,14 +2800,7 @@ func _render_prepared_environment_header(show_run: bool = true) -> void:
 		action_heading_label.text = "Game surface" if game_focus_mode else "Room objects"
 	if action_hint_label != null:
 		action_hint_label.text = "Use the visible surface controls. Click the selected action again to resolve." if game_focus_mode else "Click room objects to inspect. Double-click glowing objects to act."
-	var hud_model := status_hud.run_status_hud_model()
-	status_label.text = str(hud_model.get("status_text", ""))
-	if objective_label != null:
-		objective_label.text = str(hud_model.get("objective_text", ""))
-	if structured_hud != null:
-		structured_hud.set_reduce_motion(_reduce_motion_enabled())
-		structured_hud.set_compact_mode(ui_style.compact_run_hud_enabled())
-		structured_hud.render(hud_model)
+	var hud_model := status_hud.render_header()
 	if environment_header != null:
 		var scenario_presentation := ScenarioEngine.active_presentation(run_state.current_environment)
 		environment_header.render(
@@ -2814,11 +2808,7 @@ func _render_prepared_environment_header(show_run: bool = true) -> void:
 			str(hud_model.get("goal_text", "")),
 			str(scenario_presentation.get("signage_line", ""))
 		)
-	_style_hud_for_recent_consequence()
-	if save_status_label != null:
-		save_status_label.text = str(hud_model.get("save_text", ""))
-	status_hud.apply_hud_mode_visibility()
-	inventory_ui.refresh_active_item_slot()
+	status_hud.finish_header(hud_model)
 	_apply_focus_layout()
 
 
