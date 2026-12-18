@@ -22,6 +22,14 @@ WINDOWS_IMPORT_SCRIPTS = {
     "scripts/ui/city/city_mesh_batch.gd",
     "scripts/ui/city/city_surface_tiles.gd",
 }
+FORBIDDEN_PATHS.update(
+    source + suffix
+    for source in WINDOWS_IMPORT_SCRIPTS | {
+        "scripts/ui/diagnostics/perf_telemetry_overlay.gd",
+        "scripts/ui/diagnostics/performance_fixture_setup.gd",
+    }
+    for suffix in ("", "c", ".remap")
+)
 FORBIDDEN_PREFIXES = (
     ".tmp/",
     "branding/",
