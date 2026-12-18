@@ -32,9 +32,7 @@ static func implemented_game_ids(library: ContentLibrary) -> Array:
 		var definition: Dictionary = game_value
 		var game_id := str(definition.get("id", ""))
 		var module_path := str(definition.get("module_path", ""))
-		if game_id.is_empty() or module_path.is_empty():
-			continue
-		if module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
+		if game_id.is_empty() or not is_game_script_path(module_path):
 			continue
 		if not ResourceLoader.exists(module_path):
 			continue
@@ -52,7 +50,7 @@ static func definition_defers_bankroll_zero(definition: Dictionary) -> bool:
 
 static func cache_script(module_path: String, module_script: Script) -> void:
 	module_path = module_path.strip_edges()
-	if _valid_module_path(module_path) and module_script != null:
+	if is_game_script_path(module_path) and module_script != null:
 		if not _script_cache.has(module_path) and _script_cache.size() >= SCRIPT_CACHE_MAX_ENTRIES:
 			_script_cache.clear()
 		_script_cache[module_path] = module_script
@@ -63,7 +61,7 @@ static func script_for_definition(definition: Dictionary) -> Script:
 
 
 static func _load_script(module_path: String) -> Script:
-	if not _valid_module_path(module_path):
+	if not is_game_script_path(module_path):
 		return null
 	var module_script: Script = _script_cache.get(module_path) as Script
 	if module_script == null:
@@ -73,13 +71,13 @@ static func _load_script(module_path: String) -> Script:
 
 
 static func create_module(definition: Dictionary, library: ContentLibrary) -> GameModule:
-	return _instantiate(script_for_definition(definition), definition, library)
+	return create_from_script(script_for_definition(definition), definition, library)
 
 
 static func prepare_room_source_in_steps(definition: Dictionary, frame_boundary: Signal, environment: Dictionary = {}) -> void:
 	var module_path := str(definition.get("module_path", "")).strip_edges()
 	var path := str(ROOM_SOURCE_PATHS.get(module_path, module_path))
-	if not _valid_module_path(path):
+	if not is_game_script_path(path):
 		return
 	if not ResourceLoader.has_cached(path):
 		await frame_boundary
@@ -121,10 +119,10 @@ static func create_room_source(definition: Dictionary, library: ContentLibrary) 
 	var room_path := room_source_path(definition)
 	if room_path.is_empty():
 		return create_module(definition, library)
-	return _instantiate(_load_script(room_path), definition, library)
+	return create_from_script(_load_script(room_path), definition, library)
 
 
-static func _instantiate(module_script: Script, definition: Dictionary, library: ContentLibrary) -> GameModule:
+static func create_from_script(module_script: Script, definition: Dictionary, library: ContentLibrary) -> GameModule:
 	if module_script == null:
 		return null
 	var module_instance: Variant = module_script.new()
@@ -135,7 +133,7 @@ static func _instantiate(module_script: Script, definition: Dictionary, library:
 	return game
 
 
-static func _valid_module_path(module_path: String) -> bool:
+static func is_game_script_path(module_path: String) -> bool:
 	return not module_path.is_empty() \
 		and not module_path.ends_with("_ui.gd") \
 		and not module_path.begins_with("res://data/runtime/")

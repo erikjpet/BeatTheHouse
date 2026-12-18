@@ -2145,7 +2145,7 @@ func _travel_prewarm_module_paths(environment: Dictionary) -> Array[String]:
 	var paths: Array[String] = []
 	for id in JsonCoerceScript._raw_string_array(environment.get("game_ids", [])):
 		var path := str(library.game(id).get("module_path", ""))
-		if not path.is_empty() and not path.ends_with("_ui.gd") and not path.begins_with("res://data/runtime/") and not paths.has(path):
+		if GameModuleRegistryScript.is_game_script_path(path) and not paths.has(path):
 			paths.append(path)
 	return paths
 
@@ -3920,17 +3920,10 @@ func _game_display_name(game_id: String) -> String:
 
 func _create_game_module(definition: Dictionary) -> GameModule:
 	var module_path := str(definition.get("module_path", ""))
-	if module_path.is_empty() or module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
+	if not GameModuleRegistryScript.is_game_script_path(module_path):
 		return null
 	var module_script := script_loader.load_and_publish_script_prewarm_path(module_path, false, true)
-	if module_script == null:
-		return null
-	var module_instance: Variant = module_script.new()
-	if not module_instance is GameModule:
-		return null
-	var game: GameModule = module_instance
-	game.setup(definition, library)
-	return game
+	return GameModuleRegistryScript.create_from_script(module_script, definition, library)
 
 
 func _room_game_source_for_id(game_id: String) -> GameModule:
