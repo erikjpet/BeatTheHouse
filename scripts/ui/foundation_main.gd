@@ -1235,10 +1235,6 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			if key_action[0] != "focus": _on_game_surface_action(key_action[0], key_action[1])
 			return
-	if world_map_overlay_controller != null and _world_map_overlay_is_visible() \
-			and world_map_overlay_controller.handle_pin_pointer_input(event):
-		get_viewport().set_input_as_handled()
-		return
 	if talk_dock != null and not _talk_dock_input_is_blocked() and talk_dock.handle_hotkey(event):
 		get_viewport().set_input_as_handled()
 

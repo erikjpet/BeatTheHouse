@@ -41,9 +41,7 @@ var pressed_node_id: String = ""
 var pressed_node_activation_serial := 0
 var confirm_button_press_active := false
 var navigation_touch_index := -1
-var navigation_from_pin := false
-var suppress_pin_click := false
-var pin_pointer_press := Vector2.INF
+var navigation_pin_id := ""
 
 
 func clear_selection(keep_canvas_content := false) -> void:
@@ -368,25 +366,6 @@ func detail_badges() -> Array:
 	return detail_badges_snapshot.duplicate(true)
 
 
-func handle_pin_pointer_input(event: InputEvent) -> bool:
-	# BaseButton can consume its mouse events before emitting gui_input.
-	# Start a pin gesture only when button_down confirms the press.
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		var at := holder.get_global_transform_with_canvas().affine_inverse() * (event as InputEventMouseButton).position
-		pin_pointer_press = at if event.pressed else Vector2.INF
-		if not event.pressed and navigation_from_pin:
-			_end_map_gesture(at, event.canceled)
-	elif event is InputEventMouseMotion and navigation_from_pin:
-		var motion := event as InputEventMouseMotion
-		var at := holder.get_global_transform_with_canvas().affine_inverse() * motion.position
-		if (motion.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
-			_move_map_gesture(at)
-		else:
-			_end_map_gesture(at, true)
-		return true
-	return false
-
-
 func handle_holder_gui_input(event: InputEvent) -> bool:
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
@@ -423,7 +402,7 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 			navigation_touch_index = -1
 			_end_map_gesture(event.position, event.canceled)
 			return true
-		elif not pressed_node_id.is_empty() and not navigation_from_pin:
+		elif not pressed_node_id.is_empty():
 			call_deferred("_finish_pressed_node")
 			return true
 	if event is InputEventScreenDrag and _navigation_drag_in_progress():
@@ -436,10 +415,14 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 
 
 func _begin_map_gesture(at: Vector2) -> bool:
-	if _detail_popup_contains_local_position(at) or _node_button_contains_holder_position(at):
+	if _detail_popup_contains_local_position(at) or nodes_layer == null or not nodes_layer.has_method("begin_navigation_drag"):
 		return false
-	if nodes_layer == null or not nodes_layer.has_method("begin_navigation_drag"):
+	if _navigation_drag_in_progress():
+		return true
+	var pin := _node_id_at_holder_position(at)
+	if not pin.is_empty() and not _uses_city_navigation():
 		return false
+	navigation_pin_id = pin
 	nodes_layer.begin_navigation_drag(at)
 	return true
 
@@ -447,10 +430,6 @@ func _begin_map_gesture(at: Vector2) -> bool:
 func _move_map_gesture(to: Vector2) -> void:
 	if not nodes_layer.update_navigation_drag(to):
 		return
-	if navigation_from_pin:
-		# Keep BaseButton's release from activating a pin after a pan.
-		suppress_pin_click = true
-		_clear_pressed_node()
 	if holder != null:
 		holder.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	if not selected_node_id.is_empty() and not _uses_city_navigation():
@@ -458,22 +437,19 @@ func _move_map_gesture(to: Vector2) -> void:
 
 
 func _end_map_gesture(at: Vector2, canceled := false) -> void:
-	var from_pin := navigation_from_pin
-	navigation_from_pin = false
+	var pin := navigation_pin_id
+	navigation_pin_id = ""
 	if not canceled:
 		_move_map_gesture(at)
 	var dragged := bool(nodes_layer.end_navigation_drag())
 	if holder != null:
 		holder.mouse_default_cursor_shape = Control.CURSOR_ARROW
-	if from_pin:
-		if dragged or canceled:
-			suppress_pin_click = true
-			_clear_pressed_node()
-			set_deferred("suppress_pin_click", false)
-		return
 	if dragged or canceled:
 		return
 	if _uses_city_navigation():
+		if not pin.is_empty():
+			_emit_node_pressed(pin)
+			return
 		var route: String = nodes_layer.route_at(at)
 		if not route.is_empty():
 			_emit_node_pressed(route)
@@ -489,7 +465,7 @@ func cancel_navigation_gesture() -> void:
 	if _navigation_drag_in_progress():
 		_end_map_gesture(Vector2.ZERO, true)
 	navigation_touch_index = -1
-	pin_pointer_press = Vector2.INF
+	navigation_pin_id = ""
 
 
 func _uses_city_navigation() -> bool:
@@ -596,6 +572,7 @@ func _layer_size() -> Vector2:
 
 
 func _add_node_buttons(snapshot: Dictionary) -> void:
+	var pointer_filter := Control.MOUSE_FILTER_IGNORE if _uses_city_navigation() else Control.MOUSE_FILTER_PASS
 	if nodes_layer == null:
 		return
 	_ensure_node_button_pool()
@@ -616,6 +593,7 @@ func _add_node_buttons(snapshot: Dictionary) -> void:
 		var target_size := SmallScreenPolicyScript.map_node_size(small_screen_mode)
 		button.custom_minimum_size = target_size
 		button.size = target_size
+		button.mouse_filter = pointer_filter
 		button.position = _node_button_position(node_id, node) - button.size * 0.5
 		var in_view := _node_is_in_canvas_view(node_id)
 		button.visible = in_view
@@ -633,6 +611,9 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool) -> bool:
 	if nodes_layer == null:
 		return false
 	_ensure_node_button_pool()
+	# The city surface owns pointer gestures even over a pin. Buttons retain
+	# their keyboard focus and activation.
+	var pointer_filter := Control.MOUSE_FILTER_IGNORE if _uses_city_navigation() else Control.MOUSE_FILTER_PASS
 	var focus_changed := false
 	var index := 0
 	var nodes: Variant = snapshot.get("nodes", [])
@@ -648,6 +629,8 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool) -> bool:
 		var button := _pool_button(index)
 		if button == null:
 			continue
+		if button.mouse_filter != pointer_filter:
+			button.mouse_filter = pointer_filter
 		button.position = _node_button_position(node_id, node) - button.size * 0.5
 		var in_view := _node_is_in_canvas_view(node_id)
 		if button.visible != in_view or button.disabled == in_view:
@@ -916,8 +899,6 @@ func _pool_button(index: int) -> Button:
 
 
 func _on_pool_button_pressed(index: int) -> void:
-	if suppress_pin_click:
-		return
 	var button := _pool_button(index)
 	if button == null:
 		return
@@ -934,11 +915,6 @@ func _on_pool_button_down(index: int) -> void:
 	var node_id := str(button.get_meta("node_id", "")).strip_edges()
 	if not node_id.is_empty():
 		_capture_pressed_node(node_id)
-	if pin_pointer_press.is_finite() and _uses_city_navigation() and not _navigation_drag_in_progress():
-		suppress_pin_click = false
-		nodes_layer.begin_navigation_drag(pin_pointer_press)
-		navigation_from_pin = _navigation_drag_in_progress()
-		pin_pointer_press = Vector2.INF
 
 
 func _on_pool_button_up(_index: int) -> void:
@@ -999,17 +975,21 @@ func _detail_popup_contains_local_position(local_position: Vector2) -> bool:
 
 
 func _node_button_contains_holder_position(local_position: Vector2) -> bool:
+	return not _node_id_at_holder_position(local_position).is_empty()
+
+
+func _node_id_at_holder_position(local_position: Vector2) -> String:
 	if nodes_layer == null:
-		return false
+		return ""
 	var nodes_layer_offset := nodes_layer.position
-	for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE):
+	for index in range(WORLD_MAP_NODE_BUTTON_POOL_SIZE - 1, -1, -1):
 		var button := _pool_button(index)
 		if button == null or not button.visible or button.disabled:
 			continue
 		var rect := Rect2(nodes_layer_offset + button.position, button.size)
 		if rect.has_point(local_position):
-			return true
-	return false
+			return str(button.get_meta("node_id", ""))
+	return ""
 
 
 func _result(ok: bool, message: String, refresh: bool) -> Dictionary:
