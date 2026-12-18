@@ -17,6 +17,8 @@ static func draw_person(canvas: CanvasItem, regular: String, foot: Vector2, unit
 	if not STYLES.has(regular):
 		return
 	var style: Dictionary = STYLES[regular].duplicate()
+	style.identity = regular
+	style.role = "pool"
 	style.show_shadow = false
 	style.cue_stance = shooting
 	style.sway_amount = 0.0 if shooting else 0.65

@@ -55,6 +55,7 @@ const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.g
 const DrunkDistortionOverlayScript := preload("res://scripts/ui/drunk_distortion_overlay.gd")
 const HeatFeedbackVisualsScript := preload("res://scripts/ui/heat_feedback_visuals.gd")
 const TableGameVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
+const Wardrobe := preload("res://scripts/ui/character_wardrobe.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
 const EnvironmentObjectManifestScript := preload("res://scripts/core/environment_object_manifest.gd")
 const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slot_binder.gd")
@@ -4817,7 +4818,8 @@ func _draw_jazz_club() -> void:
 func _draw_jazz_player(foot: Vector2, scale_value: float, instrument: String) -> void:
 	_silhouette(foot, scale_value, Color("#05050a"))
 	var accent := C_YELLOW if instrument == "sax" else C_CYAN if instrument == "cello" else C_AMBER
-	draw_rect(Rect2(foot + Vector2(-15, -43) * scale_value, Vector2(30, 4) * scale_value), accent)
+	var cut := Wardrobe.Cut.SHAWL if instrument == "sax" else Wardrobe.Cut.VEST if instrument == "cello" else Wardrobe.Cut.DEALER
+	Wardrobe.draw(self, {"identity": instrument}, foot + Vector2(0, 15) * scale_value, 0.81 * scale_value, C_BLUE, accent, cut)
 	match instrument:
 		"sax":
 			var horn := foot + Vector2(16, -38) * scale_value
@@ -5400,7 +5402,9 @@ func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: 
 	var head_shift := Vector2(float(idle_state.get("head_x", 0.0)), float(idle_state.get("head_y", 0.0))) * scale_value
 	var head := Rect2(pos + Vector2(-10, -66) * scale_value, Vector2(20, 20) * scale_value)
 	head.position += head_shift
-	var body := Rect2(pos + Vector2(-17, -46) * scale_value, Vector2(34, 44) * scale_value)
+	style.identity = id
+	style.role = role
+	var cut := Wardrobe.resolve(style)
 	if id == "cabinet_clerk":
 		draw_set_transform(_board_rect_to_local_rect(Rect2(foot, Vector2.ONE)).position, 0.0, board_base_axes * camera_zoom * scale_value)
 		draw_rect(Rect2(-20,-3,41,4), Color("#171320"))
@@ -5411,22 +5415,19 @@ func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: 
 		_scale_canvas()
 		pos.y -= 18 * scale_value
 		head.position.y -= 18 * scale_value
-		body.position.y -= 18 * scale_value
-	var shoulder_y := pos.y - 38 * scale_value
+		jacket = Color("#294a4e")
+	var sleeve := Wardrobe.sleeve_color(cut, jacket)
+	var cuff := Wardrobe.cuff_color(cut, jacket, "")
 	draw_rect(Rect2(pos.x - 18 * scale_value, pos.y - 6 * scale_value, 36 * scale_value, 4 * scale_value), Color(0.0, 0.0, 0.0, 0.36))
-	draw_rect(body, Color("#06070c"))
-	draw_rect(Rect2(body.position + Vector2(3, 4) * scale_value, body.size - Vector2(6, 7) * scale_value), jacket)
+	Wardrobe.draw(self, style, pos, 0.85 * scale_value, jacket, accent, cut)
 	var gesture_amount := float(idle_state.get("gesture_amount", 0.0))
 	var gesture_side := int(idle_state.get("gesture_side", 1))
-	_draw_named_character_arm(pos, scale_value, accent, skin, pose, true, gesture_amount, gesture_side)
-	_draw_named_character_arm(pos, scale_value, accent, skin, pose, false, gesture_amount, gesture_side)
+	_draw_named_character_arm(pos, scale_value, sleeve, cuff, skin, pose, true, gesture_amount, gesture_side)
+	_draw_named_character_arm(pos, scale_value, sleeve, cuff, skin, pose, false, gesture_amount, gesture_side)
 	draw_rect(head, skin)
 	draw_rect(Rect2(head.position + Vector2(0, 0), Vector2(head.size.x, 7 * scale_value)), hair)
 	if id == "cabinet_clerk":
-		var apron := pos + Vector2(-11,-39) * scale_value
-		draw_rect(Rect2(apron, Vector2(22,33) * scale_value), Color("#294a4e"))
-		draw_rect(Rect2(apron + Vector2(2,20)*scale_value, Vector2(18,2)*scale_value), Color("#548282"))
-		draw_rect(Rect2(apron + Vector2(13,4)*scale_value, Vector2(7,4)*scale_value), C_SOFT)
+		draw_rect(Rect2(pos + Vector2(2, -36) * scale_value, Vector2(7, 4) * scale_value), C_SOFT)
 		var brim_x := -4 if facing == "left" else 6
 		draw_rect(Rect2(head.position + Vector2(0,-2)*scale_value, Vector2(20,6)*scale_value), Color("#c08155"))
 		draw_rect(Rect2(head.position + Vector2(brim_x,3)*scale_value, Vector2(18,3)*scale_value), Color("#e6ac72"))
@@ -5446,8 +5447,6 @@ func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: 
 		effective_facing = "left" if float(idle_state.get("eye_offset", 0.0)) < 0.0 else "right"
 	var nose_x := head.position.x - 2.0 * scale_value if effective_facing == "left" else head.end.x
 	draw_rect(Rect2(nose_x, head.position.y + 12.0 * scale_value, 3.0 * scale_value, 3.0 * scale_value), skin)
-	draw_rect(Rect2(pos + Vector2(-15, -48) * scale_value, Vector2(30, 5) * scale_value), accent)
-	draw_line(Vector2(pos.x - 24 * scale_value, shoulder_y), Vector2(pos.x + 24 * scale_value, shoulder_y), Color(accent.r, accent.g, accent.b, 0.45), maxf(1.0, 3.0 * scale_value))
 	if id == "cabinet_clerk":
 		if writing:
 			var pad := pos + Vector2(19,-23) * scale_value
@@ -5455,9 +5454,6 @@ func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: 
 			draw_rect(Rect2(pad,Vector2(12,17)*scale_value),Color("#d4c9a9"))
 			for y in [4,7,10]: draw_rect(Rect2(pad+Vector2(2,y)*scale_value,Vector2(6,1)*scale_value),Color("#62575a"))
 			draw_line(pad+Vector2(2+stroke,9)*scale_value,pad+Vector2(9+stroke,3)*scale_value,C_AMBER,2*scale_value)
-		else:
-			_draw_named_character_arm(pos, scale_value, accent, skin, pose, true, gesture_amount, gesture_side)
-			_draw_named_character_arm(pos, scale_value, accent, skin, pose, false, gesture_amount, gesture_side)
 		return
 	var prop_lift := -2.0 * float(idle_state.get("gesture_amount", 0.0)) * scale_value
 	match role:
@@ -5471,7 +5467,8 @@ func _draw_named_character(id: String, foot: Vector2, scale_value: float, role: 
 			draw_rect(Rect2(pos + Vector2(-25, -20) * scale_value + Vector2(0.0, prop_lift), Vector2(16, 5) * scale_value), C_CYAN)
 
 
-func _draw_named_character_arm(pos: Vector2, scale_value: float, accent: Color, skin: Color, pose: String, left: bool, gesture_amount: float, gesture_side: int) -> void:
+func _draw_named_character_arm(pos: Vector2, scale_value: float, sleeve: Color, cuff: Color, skin: Color,
+		pose: String, left: bool, gesture_amount: float, gesture_side: int) -> void:
 	var side := -1.0 if left else 1.0
 	var active_side := (left and gesture_side < 0) or (not left and gesture_side >= 0)
 	var shoulder := pos + Vector2(side * 18.0, -37.0) * scale_value
@@ -5507,8 +5504,7 @@ func _draw_named_character_arm(pos: Vector2, scale_value: float, accent: Color, 
 		"rub_hands":
 			hand = pos + Vector2(side * 4.0, -23.0) * scale_value
 	hand = resting_hand.lerp(hand, clampf(gesture_amount, 0.0, 1.0))
-	draw_line(shoulder, hand, Color("#05060a"), maxf(2.0, 7.0 * scale_value))
-	draw_line(shoulder, hand, Color(accent.r, accent.g, accent.b, 0.30), maxf(1.0, 2.0 * scale_value))
+	Wardrobe.draw_sleeve(self, shoulder, hand, side, scale_value * 0.8, sleeve, cuff)
 	draw_rect(Rect2(hand - Vector2(2.5, 2.0) * scale_value, Vector2(5.0, 5.0) * scale_value), skin)
 
 
@@ -10242,13 +10238,17 @@ func _character_actor_member_idle_state(object_data: Dictionary, actor: Dictiona
 func _draw_character_actor_member(object_data: Dictionary, actor: Dictionary, member: Dictionary, member_index: int, faceless: bool, foot: Vector2, scale_value: float, target: CanvasItem = null) -> void:
 	var idle_state := _character_actor_member_idle_state(object_data, actor, member, member_index, flicker)
 	var animated_foot := foot + Vector2(float(idle_state.get("sway", 0.0)), float(idle_state.get("bob", 0.0)))
-	TableGameVisualsScript._draw_table_character(self if target == null else target, _character_actor_style(member, actor, faceless, idle_state), animated_foot, scale_value, flicker)
+	var style := _character_actor_style(member, actor, faceless, idle_state)
+	if style.identity.is_empty():
+		style.identity = str(object_data.get("actor_id", ""))
+	TableGameVisualsScript._draw_table_character(self if target == null else target, style, animated_foot, scale_value, flicker)
 
 
 func _character_actor_style(member: Dictionary, actor: Dictionary, faceless: bool, idle_state: Dictionary) -> Dictionary:
 	var model: Dictionary = member.get("model", {}) if typeof(member.get("model", {})) == TYPE_DICTIONARY else {}
 	return {
 		"name": "",
+		"identity": Wardrobe.identity(member, actor),
 		"skin": C_DARK_3 if faceless else _character_actor_color(model, "skin_color", Color("#c49371")),
 		"hair": C_DARK if faceless else _character_actor_color(model, "hair_color", _character_actor_color(actor, "hair_color", C_SHADOW)),
 		"jacket": C_SHADOW if faceless else _character_actor_color(model, "jacket_color", _character_actor_color(actor, "jacket_color", C_BLUE)),

@@ -2825,7 +2825,7 @@ func _draw_dealer_station(surface, state: Dictionary) -> void:
 	var dealing: bool = bool(surface.surface_animation_active(CARD_ANIMATION_CHANNEL))
 	var accent := Color(str(model.get("accent_color", "#d5d8e6")))
 	TableGameVisualsScript._draw_table_character(surface, {
-		"name": "",
+		"name": "", "identity": dealer_id, "role": "crew",
 		"skin": Color(str(model.get("skin_color", "#c49371"))),
 		"hair": Color(str(model.get("hair_color", "#171022"))),
 		"jacket": Color(str(model.get("jacket_color", "#1d2030"))),
@@ -2880,6 +2880,7 @@ func _draw_seats(surface, state: Dictionary) -> void:
 		var portrait_scale := 1.0 + float((absi(portrait_variant.hash()) % 5) - 2) * 0.012 if not portrait_variant.is_empty() else 1.0
 		TableGameVisualsScript._draw_table_character(surface, {
 			"name": "" if bool(layout.get("action_carries_name", false)) else name,
+			"identity": str(seat.get("member_id", "")),
 			"skin": Color(str(model.get("skin_color", "#c49371"))),
 			"hair": Color(str(model.get("hair_color", "#171022"))),
 			"jacket": Color(str(model.get("jacket_color", "#1d2030"))),
