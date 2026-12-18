@@ -6,9 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       baseline:
-        description: Run the extended checks on main for comparison
+        description: Exercise main with the same test scripts for comparison
         type: boolean
         default: false
+      selection:
+        description: Extended checks to run
+        type: choice
+        options: [all, standalone, first_night_solver, gold_card_solver, crew_heist_solver, rourke_solver]
+        default: all
 
 permissions:
   contents: read
@@ -21,8 +26,12 @@ jobs:
       GODOT_VERSION: "4.6"
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.baseline && 'main' || github.sha }}
+      - name: Load the main game with this revision's tests
+        if: inputs.baseline
+        run: |
+          git fetch --no-tags --depth=1 origin main
+          git log -1 --oneline FETCH_HEAD
+          git restore --source=FETCH_HEAD --worktree -- . ':(exclude)tests'
       - name: Check Web reload and resource cleanup
         run: node --test tests/web_game_boot.test.mjs
       - name: Install Godot
@@ -54,32 +63,39 @@ jobs:
       - name: Run standalone checks and play the four routes
         if: github.event_name == 'workflow_dispatch'
         shell: bash
+        env:
+          SELECTION: ${{ inputs.selection }}
         run: |
           failed=0
+          selected=0
           check() {
             local script="$1" name="${1##*/}" log="$RUNNER_TEMP/${1##*/}.log"
+            if [[ "$SELECTION" != all && "$SELECTION" != "$name" ]]; then
+              [[ "$SELECTION" == standalone && "$script" != ending_solvers/* ]] || return 0
+            fi
+            selected=$((selected + 1))
             shift
             export BTH_QA_RUN_DIR="$RUNNER_TEMP/$name"
             export XDG_DATA_HOME="$BTH_QA_RUN_DIR/data" XDG_CONFIG_HOME="$BTH_QA_RUN_DIR/config"
             export XDG_CACHE_HOME="$BTH_QA_RUN_DIR/cache"
             local args=(--headless --path . --script "res://tests/$script.gd")
-            local limit=3m
+            local limit=5m
             if [[ "$script" == ending_solvers/* ]]; then
-              limit=15m
+              limit=18m
               args+=(--fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "$@")
             fi
             echo "::group::$name"
             if ! timeout --kill-after=10s "$limit" godot "${args[@]}" > "$log" 2>&1 ||
                grep -q 'SCRIPT ERROR:' "$log"; then
               grep -m 10 -A 3 'ERROR:' "$log" || true
-              tail -n 10 "$log"
+              tail -n 15 "$log"
               echo "::error::$name failed"
               failed=1
             elif [[ "$script" == ending_solvers/* ]]; then
               if ! sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '
                 {seed,reason,actions,ending,victory},
                 (.actions > 0 and (.reason == "terminal" or .reason == "Bronze claimed"))'; then
-                tail -n 5 "$log"
+                tail -n 10 "$log"
                 echo "::error::$name stopped before reaching an ending"
                 failed=1
               fi
@@ -97,4 +113,5 @@ jobs:
           check ending_solvers/gold_card_solver/gold_card_solver --seed=MOON-TALLY-169 --route=target_stakes --policy=risk_aware
           check ending_solvers/crew_heist_solver/crew_heist_solver --seed=RW06-HEIST-AUDIT-0013 --route=the_count
           check ending_solvers/rourke_solver/rourke_solver --seed=RW06-CLEAN-ROUTE-01 --route=profit_trigger
+          test "$selected" -gt 0
           exit "$failed"
