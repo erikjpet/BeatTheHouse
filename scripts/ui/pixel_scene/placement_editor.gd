@@ -821,18 +821,18 @@ func handle_slot_placement_input(event: InputEvent) -> bool:
 				slot_model.slot_hovered_id = hovered_slot_id
 				var hovered_slot := slot_model.by_id(hovered_slot_id)
 				if hovered_slot.is_empty():
-					tooltip_text = ""
+					canvas.tooltip_text = ""
 				else:
 					var hover_scope := "SCENARIO-LOCAL" if slot_model.slot_scope(hovered_slot) == "scenario_local" else "ROOM-SHARED"
 					if not slot_model.slot_is_editable(hovered_slot):
 						hover_scope += " / LOCKED"
-					tooltip_text = "%s\n%s\n%s" % [slot_model.slot_primary_label(hovered_slot), hovered_slot_id, hover_scope]
+					canvas.tooltip_text = "%s\n%s\n%s" % [slot_model.slot_primary_label(hovered_slot), hovered_slot_id, hover_scope]
 					var known_claimants := slot_model.slot_claimant_labels(hovered_slot)
 					if not known_claimants.is_empty():
 						var shown_claimants := known_claimants.slice(0, mini(5, known_claimants.size()))
-						tooltip_text += "\nKnown roles: %s" % ", ".join(shown_claimants)
+						canvas.tooltip_text += "\nKnown roles: %s" % ", ".join(shown_claimants)
 						if known_claimants.size() > shown_claimants.size():
-							tooltip_text += " +%d" % (known_claimants.size() - shown_claimants.size())
+							canvas.tooltip_text += " +%d" % (known_claimants.size() - shown_claimants.size())
 				canvas._panel.refresh()
 				canvas.queue_redraw()
 		return true
