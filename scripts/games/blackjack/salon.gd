@@ -10,6 +10,8 @@ const ETCH := Color(1, 0.89, 0.56, 0.34)
 const CARD := Sight.CARD_SIZE
 const WAGER := Sight.WAGER
 const BANK := Vector2(350, 143)
+const GLASS := Color("#b8e0f3")
+static var gaze_falloff: GradientTexture2D
 
 
 static func room(s, clock: float) -> void:
@@ -94,7 +96,7 @@ static func back(s, box: Rect2) -> void:
 	diamond(s, c, box.size * Vector2(0.09, 0.13), PLUM)
 
 
-static func card(s, data: Dictionary, at: Vector2, scale: float, height: float = 0.0, turn: float = 1.0, angle: float = 0.0) -> void:
+static func card(s, data: Dictionary, at: Vector2, scale: float, height: float = 0.0, turn: float = 1.0, angle: float = 0.0, light: Vector2 = Vector2.ZERO) -> void:
 	var size := CARD * scale
 	var shadow := Rect2(at + Vector2(1.5 + height * 0.23, 2 + height * 0.12), size)
 	s.draw_rect(shadow.grow(height * 0.09), Color(0.015, 0.007, 0.025, 0.47 - minf(0.3, height * 0.011)))
@@ -110,6 +112,10 @@ static func card(s, data: Dictionary, at: Vector2, scale: float, height: float =
 	s.draw_rect(box.grow(0.8), Color("#302029"))
 	if turn < 0.5 or bool(data.get("hidden", false)):
 		back(s, box)
+		if light.y > light.x:
+			# Paint inside the card transform, so the reflection lifts with it.
+			var sheen := Rect2(box.position + Vector2(light.x, 0), Vector2(light.y - light.x, size.y))
+			wash(s, sheen, Color(GLASS, 0.29), Color(GLASS, 0.07))
 	else:
 		var rank := int(data.get("rank", 2))
 		var suit := int(data.get("suit", 0))
@@ -131,99 +137,117 @@ static func panel(s, box: Rect2) -> void:
 	rim(s, box, BRASS)
 
 
-static func spotlight(s, focus: Dictionary) -> void:
+# A single soft pool on the baize. Map the radial falloff onto horizontal
+# slices of the dealer's field of view so it can lean and widen on the felt.
+static func spotlight(s, focus: Dictionary, in_play: bool) -> void:
 	var beam: Dictionary = focus.get("spotlight", {})
 	if beam.is_empty():
 		return
-	var origin := Sight.EYES
-	var depth := float(beam.depth)
-	var mid := depth * 0.52
-	var danger := smoothstep(38, 82, float(focus.get("peek_danger", 0)))
-	var tint := Color("#ffd27e").lerp(Color("#ff6b55"), danger)
-	var left := Vector2(Sight.left_at(beam, depth), origin.y + depth)
-	var right := Vector2(Sight.right_at(beam, depth), left.y)
-	var end := (left + right) * 0.5
-	# Soft pools across the baize, with a fine bright line on the two
-	# actual edges used by the security check. No glow outside the cone.
-	var eye_l := origin - Vector2(Sight.HALF_BRIDGE, 0)
-	var eye_r := origin + Vector2(Sight.HALF_BRIDGE, 0)
-	var ml := Vector2(Sight.left_at(beam, mid), origin.y + mid)
-	var mr := Vector2(Sight.right_at(beam, mid), ml.y)
-	var lens := Color(tint, 0.09)
-	var light := Color(tint, 0.19 + 0.065 * danger)
-	var fade := Color(tint, 0.055)
-	s.draw_polygon([eye_l, eye_r, mr, ml], [lens, lens, light, light])
-	s.draw_polygon([ml, mr, right, left], [light, light, fade, fade])
-	for edge in [0, 1]:
-		var root := eye_l if edge == 0 else eye_r
-		var tip := left if edge == 0 else right
-		var inner := tip.lerp(end, 0.16)
-		s.draw_polygon([root, tip, inner], [Color(tint, 0.06), Color(tint, 0.32), Color(tint, 0)])
-		s.draw_line(root, tip, Color(tint, 0.69), 1.0, true)
-	# A foreshortened arc defines the far edge. The eye travels with the
-	# dealer's head while the entire table stays in the same coordinate space.
-	var rim_points := PackedVector2Array()
-	for i in range(25):
-		var f := i / 24.0
-		rim_points.append(left.lerp(right, f) + Vector2(0, sin(PI * f) * 13))
-	s.draw_polygon(rim_points, [fade])
-	s.draw_polyline(rim_points, Color(tint, 0.50), 1.2, true)
+	if gaze_falloff == null:
+		var gradient := Gradient.new()
+		gradient.offsets = PackedFloat32Array([0.0, 0.32, 0.67, 0.88, 1.0])
+		gradient.colors = PackedColorArray([
+			Color("#d2f8ff"), Color("#a3ecf0bd"), Color("#70cfe777"),
+			Color("#75c5ed29"), Color("#75c5ed00"),
+		])
+		gaze_falloff = GradientTexture2D.new()
+		gaze_falloff.width = 192
+		gaze_falloff.height = 192
+		gaze_falloff.fill = GradientTexture2D.FILL_RADIAL
+		gaze_falloff.fill_from = Vector2(0.5, 0.5)
+		gaze_falloff.fill_to = Vector2(1, 0.5)
+		gaze_falloff.gradient = gradient
+	var origin := Sight.eyes(beam)
+	var near := 48.0
+	var far := float(beam.depth)
+	var strength := 0.21 if in_play else 0.085
+	var tint := PackedColorArray([Color(1, 1, 1, strength)])
+	var left := Vector2(Sight.left_at(beam, near), origin.y + near)
+	var right := Vector2(Sight.right_at(beam, near), left.y)
+	for i in range(4):
+		var v := (i + 1) * 0.25
+		var depth := lerpf(near, far, v)
+		var next_l := Vector2(Sight.left_at(beam, depth), origin.y + depth)
+		var next_r := Vector2(Sight.right_at(beam, depth), next_l.y)
+		s.draw_polygon([left, right, next_r, next_l], tint,
+			[Vector2(0, v - 0.25), Vector2(1, v - 0.25), Vector2(1, v), Vector2(0, v)], gaze_falloff)
+		left = next_l
+		right = next_r
+
+
+static func hole_card(s, state: Dictionary, focus: Dictionary, data: Dictionary) -> void:
+	var beam: Dictionary = focus.spotlight
+	var hole := Sight.hole(beam)
+	var scale := Sight.DUEL_SCALE if beam.get("duel", false) else Sight.DEALER_SCALE
+	var now := int(s.surface_simulation_time_msec())
+	var held := Peek.held(state, now)
+	var turned := int(state.get("peek", {}).get("turned", -1))
+	if data.get("hidden", false):
+		var lift := smoothstep(0, Peek.LIFT_MSEC, held)
+		var light := Sight.lit_strip(beam, hole) - Vector2.ONE * hole.position.x
+		card(s, data, hole.position, scale, 7 * lift, 0.24 * lift, -0.13 * lift, light)
+	elif turned >= 0 and now >= turned and now - turned < Peek.TURN_MSEC:
+		var t := smoothstep(0, Peek.TURN_MSEC, now - turned)
+		card(s, data, hole.position, scale, 7 * (1 - t) + 5 * sin(t * PI), 0.24 + 0.76 * t, -0.13 * (1 - t))
+	else:
+		card(s, data, hole.position, scale)
 
 
 static func hole_sight(s, state: Dictionary, focus: Dictionary) -> void:
-	var lit := not bool(focus.get("peek_window_open", false))
-	var ink := ROSE if lit else MINT
-	var hole := Sight.HOLE
-	var frame := hole.grow(3)
+	var watched := not bool(focus.peek_window_open)
+	var ink := GLASS if watched else MINT
+	var hole := Sight.hole(focus.spotlight)
 	var held := Peek.held(state, int(s.surface_simulation_time_msec()))
-	if lit:
-		s.draw_rect(frame.grow(2), Color(ROSE, 0.13), false, 3)
-	# The eye is open while the card is watched, closed when in shadow.
-	# Leave the face alone: a lift can never reveal a rank.
-	var eye := Vector2(hole.end.x + 36, hole.get_center().y - 5)
+	# Keep the pupil moving with the dealer. The closed lid and caption
+	# remain legible without distinguishing the two accent colours.
+	var eye := Vector2(hole.end.x + 36, hole.get_center().y - 6)
 	var lid := PackedVector2Array()
 	for i in range(13):
 		var f := i / 12.0
-		lid.append(eye + Vector2(26 * f - 13, sin(PI * f) * (7 if lit else 3)))
-	if lit:
+		lid.append(eye + Vector2(26 * f - 13, sin(PI * f) * (7 if watched else 3)))
+	if watched:
 		for i in range(11, -1, -1):
 			var f := i / 12.0
 			lid.append(eye + Vector2(26 * f - 13, -7 * sin(PI * f)))
 		s.draw_polygon(lid, [INK])
-		s.draw_circle(eye, 4, ink)
-		s.draw_circle(eye + Vector2(-1, -1), 1.5, IVORY)
+		var pupil := eye + Vector2(2.6 * float(focus.eye_offset), 0)
+		s.draw_circle(pupil, 3.6, ink)
+		s.draw_circle(pupil + Vector2(-1, -1), 1.2, Color.WHITE)
 	else:
 		for i in [3, 6, 9]:
 			s.draw_line(lid[i], lid[i] + Vector2((i - 6) * 0.6, 4), ink, 1.5)
-	s.draw_polyline(lid, ink, 1.7, true)
-	var label := "WATCHED" if lit else "IN SHADE"
-	if held >= Peek.LIFT_MSEC and not lit:
-		label = "RELEASE"
-	s.surface_label_centered(label, Rect2(eye + Vector2(-31, 9), Vector2(62, 15)), 9, ink)
-	for corner in [frame.position, frame.end]:
-		var direction := 1 if corner == frame.position else -1
-		s.draw_line(corner, corner + Vector2(8 * direction, 0), ink, 2)
-		s.draw_line(corner, corner + Vector2(0, 8 * direction), ink, 2)
+	s.draw_polyline(lid, ink, 1.45, true)
+	var label := "WATCHED" if watched else "IN SHADE"
+	if held >= Peek.LIFT_MSEC:
+		label = "WAIT" if watched else "RELEASE"
+	s.surface_label_centered(label, Rect2(eye + Vector2(-32, 9), Vector2(64, 15)), 9, ink)
 
 
-static func peek_controls(s, state: Dictionary, ready: bool) -> void:
+static func peek_controls(s, state: Dictionary, focus: Dictionary, ready: bool) -> void:
 	var held := Peek.held(state, int(s.surface_simulation_time_msec()))
 	var live := ready and bool(state.get("peek_available", false))
-	var extra := Peek.extra_heat(held)
-	var hint := "Pull the dealer's gaze away"
-	if live:
-		hint = "Release Peek in the shade"
-	if held >= 0:
-		hint = "Drag off to cancel"
-		if extra > 0:
-			hint += "   +%d Heat" % extra
-	s.surface_label_centered("DISTRACTIONS", Rect2(686, 239, 199, 17), 10, GOLD)
-	s.surface_label_centered(hint, Rect2(682, 256, 207, 20), 11, ROSE if extra > 0 else IVORY)
+	var duel := bool(state.get("boss_duel_active", false))
+	var extra := 0 if duel else Peek.extra_heat(held)
+	if not duel:
+		var hint := "Pull the dealer's gaze away"
+		if live:
+			hint = "Peek when the eye closes"
+		if held >= 0:
+			hint = "Back to cancel" if s.captured_surface_keyboard else "Drag off to cancel"
+			if extra > 0:
+				hint += "   +%d Heat" % extra
+		s.surface_label_centered("DISTRACTIONS", Rect2(686, 239, 199, 17), 10, GOLD)
+		s.surface_label_centered(hint, Rect2(682, 256, 207, 20), 11, ROSE if extra > 0 else IVORY)
 	if not live:
 		return
-	var label := "HOLD PEEK" if held < 0 else "LIFTING" if held < Peek.LIFT_MSEC else "LIFTED"
-	key(s, Peek.BUTTON, label, ROSE if extra > 0 else GOLD, true, held >= Peek.LIFT_MSEC, s.surface_region_hovered("blackjack_peek", 0))
-	s.surface_add_hold_hit(Peek.BUTTON, "blackjack_peek", 0)
+	var button := Peek.DUEL_BUTTON if duel else Peek.BUTTON
+	var clear := bool(focus.get("peek_window_open", false))
+	var label := "HOLD PEEK" if held < 0 else "LIFTING"
+	if held >= Peek.LIFT_MSEC:
+		label = "RELEASE" if clear else "WAIT"
+	key(s, button, label, MINT if clear else GLASS, true,
+		clear and held >= Peek.LIFT_MSEC, s.surface_region_hovered("blackjack_peek", 0) or s.surface_has_button_focus("blackjack_peek", 0))
+	s.surface_add_hold_hit(button, "blackjack_peek", 0, true)
 
 
 static func wager(s, selected: bool) -> void:
@@ -327,9 +351,9 @@ static func control_hint(s, state: Dictionary) -> String:
 		action = str(s.surface_button_action)
 		index = int(s.surface_button_index)
 	if Peek.held(state, int(s.surface_simulation_time_msec())) >= 0:
-		return "Release when the card is out of the light. Drag off the button to cancel. Lingering adds Heat."
+		return "Release when the eye closes. Holding too long adds Heat."
 	match action:
-		"blackjack_peek": return "Hold to lift the card. If the light touches it when you release, the dealer catches you."
+		"blackjack_peek": return "Hold Peek. Release when the eye closes and the blue light leaves the card."
 		"blackjack_distraction":
 			var choices: Array = state.get("distractions", [])
 			if index >= 0 and index < choices.size():

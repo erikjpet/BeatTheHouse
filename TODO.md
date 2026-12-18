@@ -2,6 +2,8 @@
 
 ## Now
 
+- [ ] Replace blackjack sight rays with soft light on the felt and show when the hidden card leaves the dealer’s view at every table.
+
 - [x] Restore the blackjack dealer spotlight, focus the table within each live venue and clarify wagering, hand controls and peeking.
 
 - [x] Make Dive Bar bottle swipes work on touchscreens and give impacts distinct shapes and lighter rendering.
