@@ -571,26 +571,6 @@ static func normalize_closing_time_state(data: Dictionary) -> Dictionary:
 	}
 
 
-static func normalize_event_cadence(run: RunState, data: Dictionary) -> Dictionary:
-	if data.is_empty():
-		return run._new_event_cadence_state()
-	var normalized := data.duplicate(true)
-	normalized["rng_seed"] = maxi(1, int(normalized.get("rng_seed", run.seed_value)))
-	normalized["rng_state"] = maxi(1, int(normalized.get("rng_state", normalized.get("rng_seed", run.seed_value))))
-	normalized["action_index"] = maxi(0, int(normalized.get("action_index", 0)))
-	normalized["last_world_event_action"] = int(normalized.get("last_world_event_action", -9999))
-	normalized["last_modal_closed_action"] = int(normalized.get("last_modal_closed_action", -9999))
-	normalized["visit_key"] = str(normalized.get("visit_key", ""))
-	normalized["visit_should_fire"] = bool(normalized.get("visit_should_fire", false))
-	normalized["visit_min_action"] = maxi(0, int(normalized.get("visit_min_action", 0)))
-	normalized["visit_event_count"] = maxi(0, int(normalized.get("visit_event_count", 0)))
-	normalized["visit_event_ids"] = JsonCoerceScript._copy_array(normalized.get("visit_event_ids", []))
-	normalized["seen_event_counts"] = JsonCoerceScript._copy_dict(normalized.get("seen_event_counts", {}))
-	normalized["visit_count"] = maxi(0, int(normalized.get("visit_count", 0)))
-	normalized["quiet_visit_count"] = maxi(0, int(normalized.get("quiet_visit_count", 0)))
-	return normalized
-
-
 static func normalize_item_offers(offers: Array) -> Array:
 	var result: Array = []
 	for offer in offers:

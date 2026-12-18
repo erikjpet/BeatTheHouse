@@ -11,12 +11,15 @@ const CrewPokerModelScript := preload("res://scripts/core/crew_poker_model.gd")
 const CrewRecruitmentModelScript := preload("res://scripts/core/crew_recruitment_model.gd")
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
 const CrewTurnModelScript := preload("res://scripts/core/crew_turn_model.gd")
+const DeliveryJobs := preload("res://scripts/core/run/delivery_jobs.gd")
 const DeliveryRunModelScript := preload("res://scripts/core/delivery_run_model.gd")
 const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
+const EventQueue := preload("res://scripts/core/run/event_queue.gd")
 const HomeManagement := preload("res://scripts/core/run/home_management.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const MusicArrangement := preload("res://scripts/core/run/music_arrangement.gd")
 const NumbersDesk := preload("res://scripts/core/run/numbers_desk.gd")
+const RoomEntry := preload("res://scripts/core/run/room_entry.gd")
 const RoomMembership := preload("res://scripts/core/run/room_membership.gd")
 const RoomStorage := preload("res://scripts/core/run/room_storage.gd")
 const RunMoneyFlowArchiveScript := preload("res://scripts/core/run_money_flow_archive.gd")
@@ -74,7 +77,7 @@ static func schema_values(run: RunState) -> Dictionary:
 		"pending_triggered_events": run.pending_triggered_events.duplicate(true),
 		"pending_bags": run.pending_bags.duplicate(true),
 		"active_triggered_event": run.active_triggered_event.duplicate(true),
-		"event_cadence": SaveNormalization.normalize_event_cadence(run, run.event_cadence),
+		"event_cadence": EventQueue.normalize_event_cadence(run, run.event_cadence),
 		"music_arrangement_state": MusicArrangement.normalize_arrangement_state(run.music_arrangement_state),
 		"music_tempo_state": MusicArrangement.normalize_tempo_state(run.music_tempo_state),
 		"music_choreography_state": MusicArrangement.normalize_choreography_state(run.music_choreography_state),
@@ -286,7 +289,7 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	run.capture_portable_ticket_piles_from_environment(run.current_environment, true)
 	run.restore_portable_ticket_piles_to_environment(run.current_environment)
 	TicketPiles.sync_inventory_markers(run)
-	run._apply_sals_forfeited_shelf_to_current_environment()
+	RoomEntry.restore_forfeited_shelf(run)
 	if not frame_boundary.is_null():
 		await frame_boundary
 	var saved_world_map: Variant = data.get("world_map", {})
@@ -323,7 +326,7 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	else:
 		run.pending_bags = SaveNormalization.normalize_pending_bag_markers(JsonCoerceScript._copy_array(saved_pending_bags))
 	run.active_triggered_event = SaveNormalization.normalize_triggered_event_entry(data.get("active_triggered_event", {}))
-	run.event_cadence = SaveNormalization.normalize_event_cadence(run, JsonCoerceScript._copy_dict(data.get("event_cadence", {})))
+	run.event_cadence = EventQueue.normalize_event_cadence(run, JsonCoerceScript._copy_dict(data.get("event_cadence", {})))
 	run.music_arrangement_state = MusicArrangement.normalize_arrangement_state(JsonCoerceScript._copy_dict(data.get("music_arrangement_state", {})))
 	run.music_tempo_state = MusicArrangement.normalize_tempo_state(JsonCoerceScript._copy_dict(data.get("music_tempo_state", {})))
 	run.music_choreography_state = MusicArrangement.normalize_choreography_state(JsonCoerceScript._copy_dict(data.get("music_choreography_state", {})))
@@ -361,7 +364,7 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 			if str(JsonCoerceScript._copy_dict(run.pending_triggered_events[index]).get("event_id", "")) == "crew_favor_delivery":
 				run.pending_triggered_events.remove_at(index)
 		if str(run.active_triggered_event.get("event_id", "")) == "crew_favor_delivery": run.active_triggered_event = {}
-	run._reconcile_tier_two_casino_spawn_eligibility()
+	RoomEntry.reconcile_tier_two_casino_spawn_eligibility(run)
 	CasinoRewards.reconcile_invitation_uniqueness(run)
 	run.story_log_archive_count = maxi(0, int(data.get("story_log_archive_count", 0)))
 	run.story_money_archive = RunMoneyFlowArchiveScript.normalize_archive(data.get("story_money_archive", {}), run.story_log_archive_count)
@@ -372,7 +375,7 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	run._compact_story_log()
 	run.reconcile_health_inspector_venue_scope()
 	if run.active_delivery_run.is_empty() and not legacy_streets_migration.is_empty():
-		run._migrate_legacy_streets_run(legacy_streets_migration)
+		DeliveryJobs.migrate_legacy_streets_run(run, legacy_streets_migration)
 	run.game_clock_minutes = maxi(0, int(data.get("game_clock_minutes", RunState.GAME_CLOCK_START_MINUTE)))
 	run.ticket_exchange_cache = {}
 	run.broken_wrapper_seals = {}
@@ -389,7 +392,7 @@ static func restore_schema(run: RunState, data: Dictionary, frame_boundary: Sign
 	if int(run.narrative_flags.get("scratch_market_version", 1)) < 4 and not run.narrative_flags.has("scratch_exchange_start"):
 		run.narrative_flags["scratch_exchange_start"] = next_auction
 	run._delivery_run_facade.delivery_migrate_crew_window()
-	run._migrate_crew_delivery_obligations()
+	DeliveryJobs.migrate_crew_delivery_obligations(run)
 	for index in range(run.debt.size() - 1, -1, -1):
 		if str(JsonCoerceScript._copy_dict(run.debt[index]).get("id", "")).begins_with("crew_blackjack_backoff:"): run.debt.remove_at(index)
 	run.crew_change_reputation(0)
