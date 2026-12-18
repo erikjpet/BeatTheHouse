@@ -1,5 +1,7 @@
 extends RefCounted
 
+enum Destination { ROOM, REPAIRED_ROOM, MAP, TERMINAL }
+
 var app: FoundationMain
 
 
@@ -71,38 +73,20 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 	app.environment_clock_fractional_minutes = 0.0
 	app.run_item_icon_texture_cache.clear()
 	app.room_runtime.reset_for_run()
-	if not loaded.narrative_flags.has("scratch_run_token"):
-		loaded.narrative_flags["scratch_run_token"] = "legacy-%s" % str(loaded.seed_text + "/" + app.autosave_slot_id).sha256_text()
-	if app.meta_collection_service != null:
-		var cargo_changed := MetaCollectionService.ContainerCarry.reconcile(app.meta_collection_service, loaded)
-		if MetaCollectionService.TicketCollection.reconcile_loans(app.meta_collection_service.ticket_shelf(), loaded) or cargo_changed:
-			if app.meta_collection_service.save() != OK:
-				app.meta_collection_service.load()
-				app._show_message("Could not reserve the packed tickets. Retry loading the run.")
-				return false
-	app.run_state = loaded
-	app._manual_save_error = ""
-	app.environment_clock_epoch_offset_msec = 0
+	if not _reserve_packed_items(loaded):
+		return false
+	app.run_start.install_run(loaded)
 	if app.meta_collection_service != null:
 		MetaCollectionService.TicketCollection.remove_returned_copies(app.meta_collection_service.ticket_shelf(), app.run_state)
 	MetaCollectionService.TicketCollection.Trade.register_surviving_copies(app.run_state)
 	var saved_line := str(loaded.current_environment.get("game_states", {}).get("scratch_tickets", {}).get("line", ""))
-	var loaded_terminal := app.run_state.is_terminal()
-	var recovered_broken_environment := false
-	var broken_environment_requires_map := false
-	if not loaded_terminal:
-		recovered_broken_environment = not app.room_catalog.environment_is_playable(app.run_state)
-		broken_environment_requires_map = recovered_broken_environment and not app.room_catalog.recover_unplayable_environment()
-	if loaded_terminal or broken_environment_requires_map:
-		app.current_game = null
-	else:
+	var destination := _loaded_destination()
+	var uses_room := destination == Destination.ROOM or destination == Destination.REPAIRED_ROOM
+	if uses_room:
 		app.cabinet_entry.set_active_game_binding()
-	if not staged or loaded_terminal or broken_environment_requires_map:
-		app.status_hud.bind_run_state_presentation_signals()
-	app.coach_guidance.configure_coach_for_run()
-	app.status_hud.sync_presented_bankroll_to_actual()
-	app.dev_game_test_mode = false
-	app.dev_environment_test_mode = false
+	else:
+		app.current_game = null
+	app.run_start.configure_run_presentation(not staged or not uses_room)
 	app._refresh_run_action_service()
 	app.current_game = null
 	app._clear_recent_result_feedback()
@@ -113,8 +97,6 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 		app.last_game_result = app.report_view.saved_players_card_comp_feedback_from_story_log(app.run_state.story_log)
 	if app.last_game_result.is_empty():
 		app.last_game_result = app.report_view.game_result_from_story_log(app.run_state.story_log)
-	app.last_item_result = {}
-	app.last_hook_result = {}
 	app.pending_post_purchase_affinity_result = {}
 	if app.item_found_popup != null:
 		app.item_found_popup.clear_all()
@@ -123,7 +105,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 	app.room_interaction.clear_interaction_focus(false, not staged)
 	var loaded_from_backup := str(load_result.get("outcome", "")) == SaveService.LOAD_OUTCOME_BACKUP
 	app.autosave_loadable_available = true
-	if loaded_terminal:
+	if destination == Destination.TERMINAL:
 		app.save_status_message = "Loaded completed backup." if loaded_from_backup else "Loaded completed run."
 	else:
 		app.save_status_message = "Loaded backup save." if loaded_from_backup else "Loaded run."
@@ -131,7 +113,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 		app.procedural_music_player.sync_authored_arrangement_state(app.run_state.music_arrangement_state)
 		app.procedural_music_player.sync_adaptive_tempo_state(app.run_state.music_tempo_state)
 		app.procedural_music_player.sync_music_choreography_state(app.run_state.music_choreography_state)
-	if loaded_terminal:
+	if destination == Destination.TERMINAL:
 		app.run_report_model = {}
 		app.run_report_model_key = ""
 		if app.run_state.run_status == RunState.RUN_STATUS_ENDED:
@@ -143,22 +125,22 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 		return true
 	app.run_state.reconcile_current_environment_object_manifest()
 	app.run_state.current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(app.run_state.current_environment, app.library)
-	if not broken_environment_requires_map:
-		app.room_catalog.queue_room_publication_check()
-	app._set_current_screen(FoundationMain.SCREEN_TRAVEL if broken_environment_requires_map else FoundationMain.SCREEN_ENVIRONMENT)
-	if broken_environment_requires_map:
-		saved_line = ""
-	if broken_environment_requires_map:
+	if destination == Destination.MAP:
+		app._set_current_screen(FoundationMain.SCREEN_TRAVEL)
 		app._show_message("That saved room was incomplete. Choose a safe destination on the map.")
-	else:
-		app._show_message("Recovered an incomplete saved room: %s." % str(app.run_state.current_environment.get("display_name", "Environment")) if recovered_broken_environment else "%s: %s." % ["Recovered run from backup" if loaded_from_backup else "Run loaded", str(app.run_state.current_environment.get("display_name", "Environment"))])
-	if recovered_broken_environment and not broken_environment_requires_map:
-		app.autosaves.save_run("Recovered room autosaved.")
-	if broken_environment_requires_map:
 		if app.room_catalog.room_recovery_map_has_route() and app.city_travel.open_world_map(true):
 			return true
 		app.room_catalog.return_to_preserved_save_menu("That saved room has no usable map route. Your previous save was kept unchanged.")
 		return false
+
+	app.room_catalog.queue_room_publication_check()
+	app._set_current_screen(FoundationMain.SCREEN_ENVIRONMENT)
+	var room_name := str(app.run_state.current_environment.get("display_name", "Environment"))
+	if destination == Destination.REPAIRED_ROOM:
+		app._show_message("Recovered an incomplete saved room: %s." % room_name)
+		app.autosaves.save_run("Recovered room autosaved.")
+	else:
+		app._show_message("%s: %s." % ["Recovered run from backup" if loaded_from_backup else "Run loaded", room_name])
 	if app.environment_canvas != null:
 		app.environment_canvas.settle_person_transits()
 		if staged:
@@ -173,6 +155,29 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 		app.status_hud.bind_run_state_presentation_signals()
 	app._refresh()
 	return complete_loaded_foundation_presentation(true, saved_line)
+
+
+func _reserve_packed_items(loaded: RunState) -> bool:
+	if not loaded.narrative_flags.has("scratch_run_token"):
+		loaded.narrative_flags["scratch_run_token"] = "legacy-%s" % str(loaded.seed_text + "/" + app.autosave_slot_id).sha256_text()
+	var collection := app.meta_collection_service
+	if collection == null:
+		return true
+	var cargo_changed := MetaCollectionService.ContainerCarry.reconcile(collection, loaded)
+	var loans_changed := MetaCollectionService.TicketCollection.reconcile_loans(collection.ticket_shelf(), loaded)
+	if not (loans_changed or cargo_changed) or collection.save() == OK:
+		return true
+	collection.load()
+	app._show_message("Could not reserve the packed tickets. Retry loading the run.")
+	return false
+
+
+func _loaded_destination() -> Destination:
+	if app.run_state.is_terminal():
+		return Destination.TERMINAL
+	if app.room_catalog.environment_is_playable(app.run_state):
+		return Destination.ROOM
+	return Destination.REPAIRED_ROOM if app.room_catalog.recover_unplayable_environment() else Destination.MAP
 
 
 func complete_loaded_foundation_presentation(_accepted: bool, saved_line: String = "") -> bool:

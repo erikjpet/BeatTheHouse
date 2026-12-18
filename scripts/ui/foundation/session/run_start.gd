@@ -165,6 +165,23 @@ func apply_meta_collection_loadout_to_run(target: RunState) -> void:
 	target.invalidate_inventory_effect_cache()
 
 
+func install_run(run: RunState, generator: RunGenerator = null) -> void:
+	app.run_state = run
+	if generator != null:
+		app.generator = generator
+	app._manual_save_error = ""
+	app.environment_clock_epoch_offset_msec = 0
+
+
+func configure_run_presentation(bind_signals: bool = true) -> void:
+	if bind_signals:
+		app.status_hud.bind_run_state_presentation_signals()
+	app.coach_guidance.configure_coach_for_run()
+	app.status_hud.sync_presented_bankroll_to_actual()
+	app.dev_game_test_mode = false
+	app.dev_environment_test_mode = false
+
+
 func _finish_foundation_run_start(starting_run: RunState, starting_generator: RunGenerator, staged: bool, include_meta_home_modifiers: bool) -> bool:
 	if not settle_replaced_ticket_loans(app.run_state):
 		return false
@@ -194,15 +211,8 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	app.close_challenge_selection()
 	app.input_policy.clear_input_guard_modal_state()
 	app.surface_clock.reset_game_surface_runtime_state()
-	app.environment_clock_epoch_offset_msec = 0
-	app.run_state = starting_run
-	app.generator = starting_generator
-	app._manual_save_error = ""
-	app.status_hud.bind_run_state_presentation_signals()
-	app.coach_guidance.configure_coach_for_run()
-	app.status_hud.sync_presented_bankroll_to_actual()
-	app.dev_game_test_mode = false
-	app.dev_environment_test_mode = false
+	install_run(starting_run, starting_generator)
+	configure_run_presentation()
 	if not app.room_catalog.environment_is_playable(app.run_state) and not app.room_catalog.recover_unplayable_environment():
 		var failed_seed := app.run_state.seed_text
 		app.run_state = null
@@ -230,27 +240,8 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	if app.environment_canvas != null:
 		app.environment_canvas.settle_person_transits()
 		app.environment_canvas.set_selected_object("", true)
-	if include_meta_home_modifiers and app.run_state.meta_collection_enabled_for_run() and app.meta_collection_service != null:
-		var shelf: Dictionary = app.meta_collection_service.ticket_shelf()
-		if not shelf.packed.is_empty() or not shelf.container_packed.is_empty():
-			MetaCollectionService.TicketCollection.check_out(shelf, app.run_state, maxi(0, app.meta_collection_service.carry_capacity() - app.meta_collection_service.carried_instance_ids().size()))
-			var remaining := app.meta_collection_service.carry_capacity() - app.meta_collection_service.carried_instance_ids().size() - int(app.run_state.narrative_flags.scratch_loans.size())
-			MetaCollectionService.ContainerCarry.check_out(app.meta_collection_service, app.run_state, remaining)
-			if not app.run_state.narrative_flags.scratch_loans.is_empty() or not app.run_state.narrative_flags.sealed_container_loans.is_empty():
-				if app.save_service.save_run(app.run_state, app.autosave_slot_id) != OK:
-					for id in app.run_state.narrative_flags.scratch_loans:
-						MetaCollectionService.TicketCollection.Trade.take(app.run_state, id)
-					app.run_state.narrative_flags.scratch_loans = []
-					app.run_state.narrative_flags.sealed_container_loans = []
-					app.run_state.narrative_flags.sealed_container_cargo = {}
-					app.meta_collection_service.load()
-				elif app.meta_collection_service.save() != OK:
-					app.meta_collection_service.load()
-					app.run_state = null
-					app._set_current_screen(FoundationMain.SCREEN_START)
-					app._show_message("The run was saved. Continue to finish checking out your tickets.")
-					app._refresh()
-					return false
+	if include_meta_home_modifiers and not _check_out_packed_items():
+		return false
 	app._show_message("The run begins.")
 	app.autosaves.save_run("Autosaved.")
 	if not staged:
@@ -258,6 +249,39 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 		app.city_travel.prewarm_world_map_overlay_for_run()
 		app.script_loader.queue_current_room_game_scripts()
 	return true
+
+
+func _check_out_packed_items() -> bool:
+	var run := app.run_state
+	var collection := app.meta_collection_service
+	if not run.meta_collection_enabled_for_run() or collection == null:
+		return true
+	var shelf: Dictionary = collection.ticket_shelf()
+	if shelf.packed.is_empty() and shelf.container_packed.is_empty():
+		return true
+	var free_slots := collection.carry_capacity() - collection.carried_instance_ids().size()
+	MetaCollectionService.TicketCollection.check_out(shelf, run, maxi(0, free_slots))
+	var flags := run.narrative_flags
+	MetaCollectionService.ContainerCarry.check_out(collection, run, free_slots - int(flags.scratch_loans.size()))
+	if flags.scratch_loans.is_empty() and flags.sealed_container_loans.is_empty():
+		return true
+	# Failed run writes release all loans. Failed collection writes resume checkout through Continue.
+	if app.save_service.save_run(run, app.autosave_slot_id) != OK:
+		for id in flags.scratch_loans:
+			MetaCollectionService.TicketCollection.Trade.take(run, id)
+		flags.scratch_loans = []
+		flags.sealed_container_loans = []
+		flags.sealed_container_cargo = {}
+		collection.load()
+		return true
+	if collection.save() == OK:
+		return true
+	collection.load()
+	app.run_state = null
+	app._set_current_screen(FoundationMain.SCREEN_START)
+	app._show_message("The run was saved. Continue to finish checking out your tickets.")
+	app._refresh()
+	return false
 
 
 func start_player_presentation(finished: Callable, restoring: bool = false) -> void:
