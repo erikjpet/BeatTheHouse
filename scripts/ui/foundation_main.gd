@@ -914,6 +914,13 @@ func _process(delta: float) -> void:
 	if not _pending_cabinet_open.is_empty():
 		_advance_cabinet_open()
 		return
+	if not _pending_player_map_travel.is_empty() and _should_use_atomic_web_travel_transition() \
+			and is_instance_valid(travel_cinematic_overlay) and travel_cinematic_overlay.street_ride_in_motion():
+		# Decode arrival textures in slices after the first street frame. Room
+		# setup and script work can use the 2D arrival's time on the Web thread.
+		if travel_cinematic_overlay.phase == "street_travel":
+			travel_cinematic_overlay.poll_departure_art()
+		return
 	_poll_script_prewarm_worker()
 	if _pending_player_start.is_valid():
 		_advance_player_start()
@@ -9428,11 +9435,6 @@ func _stage_player_map_travel(target_id: String, source_run: RunState, candidate
 	if bool(result.get("ok", false)):
 		await _prewarm_travel_modules_in_steps(candidate.current_environment, frame_boundary)
 	await frame_boundary
-	# Publish, prepare the room and autosave at the handoff to the arrival scene.
-	# Those steps share Web's render thread even when the destination is staged.
-	while bool(result.get("ok", false)) and _player_map_travel_staged and is_inside_tree() \
-			and is_instance_valid(travel_cinematic_overlay) and travel_cinematic_overlay.street_ride_in_motion():
-		await frame_boundary
 	if not _player_map_travel_staged or not is_inside_tree():
 		return
 	_player_map_travel_staged = false
