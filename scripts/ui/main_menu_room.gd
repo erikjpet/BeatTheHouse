@@ -83,6 +83,7 @@ var _falling_rewards: Dictionary = {}
 func configure_bottle_game(collection: MetaCollectionService) -> void:
 	_collection = collection
 	room.bottle_label_count = collection.dive_bar_bottles_dropped() if collection != null else 0
+	room.register_change_cents = collection.dive_bar_change_cents() if collection != null else 0
 	room.bottle_labels.fill(room.bottle_label_count)
 
 
@@ -122,13 +123,14 @@ func _ready() -> void:
 	add_child(_fixture_labels)
 	_fixture_labels.draw.connect(_draw_fixture_labels)
 	_bottle_rewards.stage = stage
+	_bottle_rewards.room = room
 	_bottle_rewards.home_position = _home_reward_position
 	add_child(_bottle_rewards)
 	_object_card.hide()
 	add_child(_object_card)
 	_object_card.action_button.pressed.connect(_activate_focused_fixture)
 	navigation.visibility_changed.connect(_refresh_object_card)
-	add_action("shelf", "Bottle Shelf", "Click or brush bottles. Finds go to Home.", "Back to Shelf", Callable())
+	add_action("shelf", "Bottle Shelf", "Brush bottles for change and prizes. 100¢ earns 1 Gold.", "Back to Shelf", Callable())
 	resized.connect(_fit_stage)
 	_fit_stage()
 
@@ -370,6 +372,7 @@ func _on_bottles_dropped(indices: Array[int]) -> void:
 	room.bottle_label_count = result.count
 	for reward: Dictionary in result.rewards:
 		_falling_rewards[indices[int(reward.drop_offset)]] = reward
+		_bottle_rewards.queue_reward(reward)
 
 
 func _on_bottle_landed(index: int, point: Vector2, fall_energy: float) -> void:

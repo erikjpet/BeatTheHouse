@@ -38,6 +38,9 @@ const CARDS := Rect2(1204, 722, 540, 209)
 const CARDS_ORIGIN := Vector2(980, 497)
 const REGISTER := Rect2(838, 934, 768, 91)
 const REGISTER_ORIGIN := Vector2(40, 263)
+const REGISTER_CHANGE_TRAY := Rect2(504, 324, 131, 26)
+const REGISTER_CHANGE_POINT := Vector2(527, 334)
+const REGISTER_PAYOUT_POINT := Vector2(692, 325)
 const BOTTLE_ORIGIN := Vector2(840, 1030)
 const BOTTLE_CELL := Vector2(34, 90)
 var atlas: Texture2D
@@ -77,6 +80,7 @@ var bottle_drop: Array[float] = []
 var bottle_lean: Array[float] = []
 var bottle_wait: Array[float] = []
 var bottle_label_count := -1
+var register_change_cents := 0
 var bottle_labels: Array[int] = []
 var bottle_spawn_age: Array[float] = []
 var _numbered_falls: Node2D
@@ -297,6 +301,8 @@ func _draw_moving_art() -> void:
 			bottle(bottle_x + 8, 295, index + 4, index + 13)
 	paint.draw_texture_rect_region(atlas, Rect2(REGISTER_ORIGIN, REGISTER.size), REGISTER)
 	register_drawer()
+	if bottle_label_count >= 0:
+		_draw_register_change()
 	if _numbered_falls == null:
 		_draw_falling_bottles()
 	water_station()
@@ -837,6 +843,29 @@ func register_drawer() -> void:
 	rect(681,353+dy,20,3,"99876b")
 
 	_art_transform(art_offset,0,Vector2.ONE)
+
+
+func _draw_register_change() -> void:
+	var tray := REGISTER_CHANGE_TRAY
+	paint.draw_rect(Rect2(tray.position + Vector2(2, 3), tray.size), Color("#1d1b25"))
+	paint.draw_rect(tray, Color("#43323b"))
+	paint.draw_rect(tray.grow(-2), Color("#272530"))
+	paint.draw_line(tray.position + Vector2(1, 1), Vector2(tray.end.x - 1, tray.position.y + 1), Color("#a18166"), 1.0)
+	var pile := mini(10, ceili(float(register_change_cents) / 10.0))
+	for i in range(pile):
+		var c := REGISTER_CHANGE_POINT + Vector2(float(i % 4) * 8.0 - 12.0, 6.0 - floorf(i / 4.0) * 5.0)
+		var metal := Color("#a76e52") if i % 3 == 0 else Color("#bfbbb5")
+		_art_transform(art_offset + c, 0.0, Vector2(1.0, 0.49))
+		paint.draw_circle(Vector2(0, 2), 5.7, metal.darkened(0.40), true, -1.0, true)
+		paint.draw_circle(Vector2.ZERO, 5.7, metal, true, -1.0, true)
+		paint.draw_arc(Vector2.ZERO, 4.5, PI, TAU, 12, metal.lightened(0.42), 1.0, true)
+	_art_transform(art_offset)
+	var font := ThemeDB.fallback_font
+	paint.draw_string(font, tray.position + Vector2(48, 17), "%d¢ / %d¢" % [register_change_cents, MetaCollectionService.DIVE_BAR_CHANGE_TARGET],
+		HORIZONTAL_ALIGNMENT_CENTER, 78.0, 15, Color("#e9cd9c"))
+	var progress := minf(1.0, float(register_change_cents) / MetaCollectionService.DIVE_BAR_CHANGE_TARGET)
+	paint.draw_rect(Rect2(tray.position + Vector2(49, 21), Vector2(76, 2)), Color("#584246"))
+	paint.draw_rect(Rect2(tray.position + Vector2(49, 21), Vector2(76 * progress, 2)), Color("#e5b977"))
 
 
 func water_dispenser(p: Vector2) -> void:
