@@ -18,6 +18,7 @@ const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/music_outcome
 
 
 const MUSIC_BUS := "Music"
+const SFX_BUS := "SFX"
 const AMBIENT_VERSION := 11
 const MUSIC_FX_GRAPH_VERSION := 7
 const MUSIC_STEM_CONTRACT_VERSION := 2
