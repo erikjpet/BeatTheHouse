@@ -27,7 +27,7 @@ static func config() -> Dictionary:
 
 static func _config_ref() -> Dictionary:
 	if _config_cache.is_empty():
-		var rows := _load_array(CONFIG_PATH)
+		var rows := CrewStateModelScript.load_catalog_rows(CONFIG_PATH)
 		if rows.size() == 1 and typeof(rows[0]) == TYPE_DICTIONARY:
 			_config_cache = (rows[0] as Dictionary).duplicate(true)
 	return _config_cache
@@ -611,13 +611,6 @@ static func _normalize_contact_rows(value: Variant, meetings: Dictionary) -> Dic
 			return {}
 		result[member_id] = row
 	return result
-
-
-static func _load_array(path: String) -> Array:
-	if not FileAccess.file_exists(path):
-		return []
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	return (parsed as Array).duplicate(true) if typeof(parsed) == TYPE_ARRAY else []
 
 
 static func _dict(value: Variant) -> Dictionary:

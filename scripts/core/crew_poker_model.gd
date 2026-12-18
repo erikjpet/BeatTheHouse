@@ -33,7 +33,7 @@ static var _pattern_cache: Dictionary = {}
 
 static func config() -> Dictionary:
 	if _config_cache.is_empty():
-		var rows := _load_array(POKER_PATH)
+		var rows := CrewStateModel.load_catalog_rows(POKER_PATH)
 		if not rows.is_empty() and typeof(rows[0]) == TYPE_DICTIONARY:
 			_config_cache = (rows[0] as Dictionary).duplicate(true)
 	return _config_cache.duplicate(true)
@@ -615,7 +615,7 @@ static func surface_pattern(member_id: String, cards: Array, action: String, dra
 static func _ensure_patterns() -> void:
 	if not _pattern_cache.is_empty():
 		return
-	for value in _load_array(PATTERNS_PATH):
+	for value in CrewStateModel.load_catalog_rows(PATTERNS_PATH):
 		if typeof(value) != TYPE_DICTIONARY:
 			continue
 		var row: Dictionary = value
@@ -652,10 +652,3 @@ static func _card_array(value: Variant) -> Array:
 		if typeof(card_value) == TYPE_DICTIONARY:
 			result.append((card_value as Dictionary).duplicate(true))
 	return result
-
-
-static func _load_array(path: String) -> Array:
-	if not FileAccess.file_exists(path):
-		return []
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	return (parsed as Array).duplicate(true) if typeof(parsed) == TYPE_ARRAY else []

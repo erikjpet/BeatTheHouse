@@ -375,11 +375,11 @@ func record_encounter_resolution(host_capability: Variant, claim: Dictionary, ou
 
 static func encounter_costed_rungs(encounter_config: Dictionary) -> Array:
 	return [
-		_rung("pass_over", "brief_check", [["cash", _int_range(encounter_config.get("pass_over_fee", [2, 6]), 2, 6)], ["travel_delay", [maxi(1, int(encounter_config.get("pass_over_fallback_lock_actions", 1))), maxi(1, int(encounter_config.get("pass_over_fallback_lock_actions", 1)))]]]),
-		_rung("shakedown", "street_search", [["cash", _int_range(encounter_config.get("shakedown_fee", [10, 28]), 10, 28)], ["travel_delay", [maxi(1, int(encounter_config.get("shakedown_fallback_lock_actions", 1))), maxi(1, int(encounter_config.get("shakedown_fallback_lock_actions", 1)))]]]),
-		_rung("confiscation", "cargo_search", [["contraband", [1, 1]], ["cash", _int_range(encounter_config.get("empty_confiscation_fee", [8, 16]), 8, 16)], ["travel_delay", [maxi(1, int(encounter_config.get("empty_confiscation_fallback_lock_actions", 2))), maxi(1, int(encounter_config.get("empty_confiscation_fallback_lock_actions", 2)))]]]),
-		_rung("travel_lock", "road_block", [["travel_delay", _int_range(encounter_config.get("travel_lock_actions", [2, 4]), 2, 4)], ["cash", _int_range(encounter_config.get("occupied_lock_fine", [6, 12]), 6, 12)]]),
-		_rung("punchline_l2_near_miss", "layer_two_near_miss", [["travel_delay", [maxi(1, int(encounter_config.get("punchline_near_miss_lock_actions", 2))), maxi(1, int(encounter_config.get("punchline_near_miss_lock_actions", 2)))]], ["cash", _int_range(encounter_config.get("occupied_lock_fine", [6, 12]), 6, 12)]])
+		_rung("pass_over", "brief_check", [["cash", JsonCoerceScript._int_range(encounter_config.get("pass_over_fee", [2, 6]), 2, 6)], ["travel_delay", [maxi(1, int(encounter_config.get("pass_over_fallback_lock_actions", 1))), maxi(1, int(encounter_config.get("pass_over_fallback_lock_actions", 1)))]]]),
+		_rung("shakedown", "street_search", [["cash", JsonCoerceScript._int_range(encounter_config.get("shakedown_fee", [10, 28]), 10, 28)], ["travel_delay", [maxi(1, int(encounter_config.get("shakedown_fallback_lock_actions", 1))), maxi(1, int(encounter_config.get("shakedown_fallback_lock_actions", 1)))]]]),
+		_rung("confiscation", "cargo_search", [["contraband", [1, 1]], ["cash", JsonCoerceScript._int_range(encounter_config.get("empty_confiscation_fee", [8, 16]), 8, 16)], ["travel_delay", [maxi(1, int(encounter_config.get("empty_confiscation_fallback_lock_actions", 2))), maxi(1, int(encounter_config.get("empty_confiscation_fallback_lock_actions", 2)))]]]),
+		_rung("travel_lock", "road_block", [["travel_delay", JsonCoerceScript._int_range(encounter_config.get("travel_lock_actions", [2, 4]), 2, 4)], ["cash", JsonCoerceScript._int_range(encounter_config.get("occupied_lock_fine", [6, 12]), 6, 12)]]),
+		_rung("punchline_l2_near_miss", "layer_two_near_miss", [["travel_delay", [maxi(1, int(encounter_config.get("punchline_near_miss_lock_actions", 2))), maxi(1, int(encounter_config.get("punchline_near_miss_lock_actions", 2)))]], ["cash", JsonCoerceScript._int_range(encounter_config.get("occupied_lock_fine", [6, 12]), 6, 12)]])
 	]
 
 
@@ -537,7 +537,7 @@ func _generate_segments() -> void:
 		if int(_dictionary(_node_metadata.get(node_id, {})).get("tier", 1)) == 1:
 			tier_one.append(node_id)
 	var current_node := str(rng.pick(tier_one if not tier_one.is_empty() else eligible, eligible[0]))
-	var dwell_range := _int_range(config.get("dwell_actions", [3, 6]), 3, 6)
+	var dwell_range := JsonCoerceScript._int_range(config.get("dwell_actions", [3, 6]), 3, 6)
 	var cursor := start_action
 	var index := 0
 	while cursor < end_action:
@@ -813,11 +813,3 @@ static func _unique_strings(value: Array) -> Array:
 
 static func _dictionary(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
-
-
-static func _int_range(value: Variant, fallback_min: int, fallback_max: int) -> Array:
-	if typeof(value) == TYPE_ARRAY and (value as Array).size() >= 2:
-		var first := int((value as Array)[0])
-		var second := int((value as Array)[1])
-		return [mini(first, second), maxi(first, second)]
-	return [mini(fallback_min, fallback_max), maxi(fallback_min, fallback_max)]

@@ -24,10 +24,10 @@ static func normalize_state(value: Variant) -> Dictionary:
 		"schema_version": STATE_VERSION,
 		"ritual_id": RITUAL_ID,
 		"phase_id": phase_id,
-		"phase_entry_receipts": _bounded_strings(source.get("phase_entry_receipts", []), 24),
-		"transition_receipts": _bounded_dictionary(source.get("transition_receipts", {}), 48),
-		"one_shot_receipts": _bounded_dictionary(source.get("one_shot_receipts", {}), 48),
-		"authority_ref": _public_authority(_dict(source.get("authority_ref", {}))),
+		"phase_entry_receipts": GameRitualRuntime.phase_receipts(source.get("phase_entry_receipts", []), 24),
+		"transition_receipts": GameRitualRuntime.receipt_map(source.get("transition_receipts", {}), 48),
+		"one_shot_receipts": GameRitualRuntime.receipt_map(source.get("one_shot_receipts", {}), 48),
+		"authority_ref": _public_authority(JsonCoerce._copy_dict(source.get("authority_ref", {}))),
 		"authoritative_result_ref": str(source.get("authoritative_result_ref", "")),
 		"settlement_receipt": str(source.get("settlement_receipt", "")),
 	}
@@ -114,7 +114,7 @@ static func _energy_tier(authority: Dictionary) -> String:
 
 static func _controls_for_phase(phase_id: String) -> Array:
 	var controls := {"agree_wager":["commit.place","commit.correct","commit.remove","commit.undo","commit.clear","commit.repeat","commit.rebet","commit.confirm"],"cover":["bar_dice.ack_cover"],"shake":["bar_dice.shake"],"throw":["bar_dice.throw"],"reveal":["bar_dice.reveal"],"call":["bar_dice.ack_call"],"settle":[]}
-	return _array(controls.get(phase_id, []))
+	return JsonCoerce._copy_array(controls.get(phase_id, []))
 
 
 static func _interruption_projection(authority: Dictionary) -> Dictionary:
@@ -127,30 +127,3 @@ static func _public_authority(value: Dictionary) -> Dictionary:
 	for key in PUBLIC_AUTHORITY_FIELDS:
 		if value.has(key): result[key] = value.get(key)
 	return result
-
-
-static func _bounded_strings(value: Variant, limit: int) -> Array:
-	var result: Array = []
-	for item in _array(value):
-		var text := str(item)
-		if not text.is_empty() and text.length() <= 128 and result.size() < limit: result.append(text)
-	return result
-
-
-static func _bounded_dictionary(value: Variant, limit: int) -> Dictionary:
-	var source := _dict(value)
-	var result: Dictionary = {}
-	var keys: Array = source.keys()
-	keys.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
-	for key in keys:
-		if result.size() >= limit: break
-		result[str(key)] = _dict(source.get(key))
-	return result
-
-
-static func _array(value: Variant) -> Array:
-	return (value as Array).duplicate(true) if typeof(value) == TYPE_ARRAY else []
-
-
-static func _dict(value: Variant) -> Dictionary:
-	return (value as Dictionary).duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}

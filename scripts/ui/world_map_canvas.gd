@@ -368,7 +368,7 @@ func _draw_edges() -> void:
 		if clipped.is_empty():
 			continue
 		var distance := str(edge.get("distance", "near"))
-		var edge_id := str(edge.get("id", _edge_id(str(edge.get("a", "")), str(edge.get("b", "")))))
+		var edge_id := str(edge.get("id", WorldMap.edge_id_for_nodes(str(edge.get("a", "")), str(edge.get("b", "")))))
 		var color := Color("#6f6aa8", 0.34)
 		var width := 1.5
 		if distance == "far" or distance == "remote":
@@ -1227,20 +1227,10 @@ func _travel_edge_ids(enabled_only: bool) -> Array:
 			continue
 		var path := JsonCoerceScript._string_array(path_data.get("path", []))
 		for index in range(path.size() - 1):
-			var edge_id := _edge_id(str(path[index]), str(path[index + 1]))
+			var edge_id := WorldMap.edge_id_for_nodes(str(path[index]), str(path[index + 1]))
 			if not edge_id.is_empty() and not result.has(edge_id):
 				result.append(edge_id)
 	return result
-
-
-func _edge_id(a: String, b: String) -> String:
-	var left := a.strip_edges()
-	var right := b.strip_edges()
-	if left.is_empty() or right.is_empty() or left == right:
-		return ""
-	if left < right:
-		return "%s--%s" % [left, right]
-	return "%s--%s" % [right, left]
 
 
 func _background_texture() -> Texture2D:

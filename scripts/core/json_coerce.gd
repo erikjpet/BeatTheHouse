@@ -71,6 +71,24 @@ static func _dictionary_array(value: Variant) -> Array:
 	return result
 
 
+static func _int_range(value: Variant, fallback_min: int, fallback_max: int) -> Array:
+	if typeof(value) == TYPE_ARRAY and (value as Array).size() >= 2:
+		var first := int((value as Array)[0])
+		var second := int((value as Array)[1])
+		return [mini(first, second), maxi(first, second)]
+	return [mini(fallback_min, fallback_max), maxi(fallback_min, fallback_max)]
+
+
+static func _count_ceiling(value: Variant) -> int:
+	if typeof(value) == TYPE_ARRAY:
+		var values: Array = value
+		var max_count := 0
+		for entry in values:
+			max_count = maxi(max_count, int(entry))
+		return max_count
+	return int(value)
+
+
 static func _int_array(value: Variant) -> Array:
 	var result: Array = []
 	if typeof(value) != TYPE_ARRAY:

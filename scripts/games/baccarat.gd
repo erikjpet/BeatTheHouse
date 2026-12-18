@@ -260,22 +260,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			{"label": "Wager", "value": PlayerTextScript.format_currency_amount(wager_currency, total_wager, true)},
 			{"label": "Shoe", "value": str(table.get("shoe_label", "8-deck shoe"))},
 		],
-		"surface_animation_channels": [
-			GameModule.surface_animation_channel(
-				BACCARAT_DEAL_CHANNEL,
-				str(last_result.get("deal_animation_id", "")) if deal_active else "",
-				DEAL_ANIMATION_DURATION_MSEC if deal_active else 0,
-				int(last_result.get("resolved_at_msec", 0)),
-				{"clock_source": "surface", "metadata": {"winner": str(last_result.get("winner", ""))}}
-			),
-			GameModule.surface_animation_channel(
-				BACCARAT_PAYOUT_CHANNEL,
-				str(last_result.get("payout_animation_id", "")) if payout_active else "",
-				PAYOUT_ANIMATION_DURATION_MSEC if payout_active else 0,
-				int(last_result.get("resolved_at_msec", 0)) + DEAL_ANIMATION_DURATION_MSEC,
-				{"clock_source": "surface"}
-			),
-		],
+		"surface_animation_channels": _table_animation_channels(last_result, deal_active, payout_active),
 		"surface_action_blocks": _surface_action_blocks(),
 		"phase": "dealing" if deal_active else "payout" if payout_active else "betting",
 		"ritual_contract": "game_ritual/1",
@@ -437,22 +422,7 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 		"money_presentation_pending": deal_active,
 		"wager_currency": wager_currency,
 		"surface_time_msec": now_msec,
-		"surface_animation_channels": [
-			GameModule.surface_animation_channel(
-				BACCARAT_DEAL_CHANNEL,
-				str(last_result.get("deal_animation_id", "")) if deal_active else "",
-				DEAL_ANIMATION_DURATION_MSEC if deal_active else 0,
-				int(last_result.get("resolved_at_msec", 0)),
-				{"clock_source": "surface", "metadata": {"winner": str(last_result.get("winner", ""))}}
-			),
-			GameModule.surface_animation_channel(
-				BACCARAT_PAYOUT_CHANNEL,
-				str(last_result.get("payout_animation_id", "")) if payout_active else "",
-				PAYOUT_ANIMATION_DURATION_MSEC if payout_active else 0,
-				int(last_result.get("resolved_at_msec", 0)) + DEAL_ANIMATION_DURATION_MSEC,
-				{"clock_source": "surface"}
-			),
-		],
+		"surface_animation_channels": _table_animation_channels(last_result, deal_active, payout_active),
 		"surface_action_blocks": _surface_action_blocks(),
 		"phase": "dealing" if deal_active else "payout" if payout_active else "betting",
 		"ritual_phase": ritual_phase,
@@ -2708,6 +2678,25 @@ func _shoe_state_id(deck_count: int, shoe_value: Variant, burn_value: Variant) -
 
 func _message_command(ui_state: Dictionary, message: String) -> Dictionary:
 	return GameModule.surface_command({"handled": true, "ui_state": ui_state, "message": message})
+
+
+func _table_animation_channels(last_result: Dictionary, deal_active: bool, payout_active: bool) -> Array:
+	return [
+		GameModule.surface_animation_channel(
+			BACCARAT_DEAL_CHANNEL,
+			str(last_result.get("deal_animation_id", "")) if deal_active else "",
+			DEAL_ANIMATION_DURATION_MSEC if deal_active else 0,
+			int(last_result.get("resolved_at_msec", 0)),
+			{"clock_source": "surface", "metadata": {"winner": str(last_result.get("winner", ""))}}
+		),
+		GameModule.surface_animation_channel(
+			BACCARAT_PAYOUT_CHANNEL,
+			str(last_result.get("payout_animation_id", "")) if payout_active else "",
+			PAYOUT_ANIMATION_DURATION_MSEC if payout_active else 0,
+			int(last_result.get("resolved_at_msec", 0)) + DEAL_ANIMATION_DURATION_MSEC,
+			{"clock_source": "surface"}
+		),
+	]
 
 
 func _surface_action_blocks() -> Array:

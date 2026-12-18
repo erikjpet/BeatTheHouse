@@ -341,25 +341,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			{"label": "Wager", "value": PlayerTextScript.format_currency_amount(wager_currency, total_wager)},
 			{"label": "Wheel", "value": "00" if int(rules.get("zero_count", 2)) == 2 else "0"},
 		],
-		"surface_animation_channels": [
-			GameModule.surface_animation_channel(
-				ROULETTE_SPIN_CHANNEL,
-				str(last_result.get("spin_id", "")) if spin_active else "",
-				SPIN_ANIMATION_DURATION_MSEC if spin_active else 0,
-				int(last_result.get("resolved_at_msec", 0)),
-				{
-					"clock_source": "surface",
-					"metadata": {"winning_number": str(last_result.get("winning_number", ""))},
-				}
-			),
-			GameModule.surface_animation_channel(
-				ROULETTE_PAYOUT_CHANNEL,
-				str(last_result.get("payout_animation_id", "")) if payout_active else "",
-				PAYOUT_ANIMATION_DURATION_MSEC if payout_active else 0,
-				int(last_result.get("resolved_at_msec", 0)) + SPIN_ANIMATION_DURATION_MSEC,
-				{"clock_source": "surface"}
-			),
-		],
+		"surface_animation_channels": _table_animation_channels(last_result, spin_active, payout_active),
 		"surface_action_blocks": _surface_action_blocks(roulette_wheel_locked),
 		"phase": "barred" if barred else "spinning" if spin_active else "payout" if payout_active or result_reveal_active else "betting",
 		"wager_currency": wager_currency,
@@ -528,25 +510,7 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 	return {
 		"surface_realtime_state_refresh": roulette_motion_active,
 		"surface_time_msec": now_msec,
-		"surface_animation_channels": [
-			GameModule.surface_animation_channel(
-				ROULETTE_SPIN_CHANNEL,
-				str(last_result.get("spin_id", "")) if spin_active else "",
-				SPIN_ANIMATION_DURATION_MSEC if spin_active else 0,
-				int(last_result.get("resolved_at_msec", 0)),
-				{
-					"clock_source": "surface",
-					"metadata": {"winning_number": str(last_result.get("winning_number", ""))},
-				}
-			),
-			GameModule.surface_animation_channel(
-				ROULETTE_PAYOUT_CHANNEL,
-				str(last_result.get("payout_animation_id", "")) if payout_active else "",
-				PAYOUT_ANIMATION_DURATION_MSEC if payout_active else 0,
-				int(last_result.get("resolved_at_msec", 0)) + SPIN_ANIMATION_DURATION_MSEC,
-				{"clock_source": "surface"}
-			),
-		],
+		"surface_animation_channels": _table_animation_channels(last_result, spin_active, payout_active),
 		"surface_action_blocks": _surface_action_blocks(roulette_wheel_locked),
 		"phase": "barred" if barred else "spinning" if spin_active else "payout" if payout_active or result_reveal_active else "betting",
 		"ritual_phase": ritual_phase,
@@ -3718,6 +3682,28 @@ func _roulette_pressure_message(table: Dictionary, pit_boss_status: Dictionary) 
 
 func _message_command(ui_state: Dictionary, message: String) -> Dictionary:
 	return GameModule.surface_command({"handled": true, "ui_state": ui_state, "message": message})
+
+
+func _table_animation_channels(last_result: Dictionary, spin_active: bool, payout_active: bool) -> Array:
+	return [
+		GameModule.surface_animation_channel(
+			ROULETTE_SPIN_CHANNEL,
+			str(last_result.get("spin_id", "")) if spin_active else "",
+			SPIN_ANIMATION_DURATION_MSEC if spin_active else 0,
+			int(last_result.get("resolved_at_msec", 0)),
+			{
+				"clock_source": "surface",
+				"metadata": {"winning_number": str(last_result.get("winning_number", ""))},
+			}
+		),
+		GameModule.surface_animation_channel(
+			ROULETTE_PAYOUT_CHANNEL,
+			str(last_result.get("payout_animation_id", "")) if payout_active else "",
+			PAYOUT_ANIMATION_DURATION_MSEC if payout_active else 0,
+			int(last_result.get("resolved_at_msec", 0)) + SPIN_ANIMATION_DURATION_MSEC,
+			{"clock_source": "surface"}
+		),
+	]
 
 
 func _surface_action_blocks(blocked: bool) -> Array:

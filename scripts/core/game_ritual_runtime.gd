@@ -68,3 +68,24 @@ static func canonical_fingerprint(value: Variant) -> String:
 static func canonical_fingerprint_uncached(value: Variant) -> String:
 	# Fingerprint the same canonical bytes without copying JSON-shaped journals.
 	return canonical_json_native_uncached(value).sha256_text()
+
+
+static func phase_receipts(value: Variant, limit: int) -> Array:
+	var result: Array = []
+	for item in JsonCoerce._copy_array(value):
+		var text := str(item)
+		if not text.is_empty() and text.length() <= 128 and result.size() < limit:
+			result.append(text)
+	return result
+
+
+static func receipt_map(value: Variant, limit: int) -> Dictionary:
+	var source := JsonCoerce._copy_dict(value)
+	var result: Dictionary = {}
+	var keys: Array = source.keys()
+	keys.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
+	for key in keys:
+		if result.size() >= limit:
+			break
+		result[str(key)] = JsonCoerce._copy_dict(source.get(key))
+	return result

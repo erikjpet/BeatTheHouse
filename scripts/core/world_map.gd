@@ -498,7 +498,7 @@ static func prepared_path_uses_real_edges(query: Dictionary, path: Array) -> boo
 		return false
 	var edges_by_id: Dictionary = edges_value
 	for index in range(path.size() - 1):
-		if not edges_by_id.has(_edge_id(str(path[index]), str(path[index + 1]))):
+		if not edges_by_id.has(edge_id_for_nodes(str(path[index]), str(path[index + 1]))):
 			return false
 	return path.size() >= 2
 
@@ -549,7 +549,7 @@ static func _path_between_prepared(map_data: Dictionary, a: String, b: String, v
 
 
 static func edge_between(map_data: Dictionary, a: String, b: String) -> Dictionary:
-	var edge_id := _edge_id(a, b)
+	var edge_id := edge_id_for_nodes(a, b)
 	if edge_id.is_empty():
 		return {}
 	var edges_value: Variant = map_data.get("edges", [])
@@ -1193,7 +1193,7 @@ func _guarantee_progression_edges(edges_by_id: Dictionary, ids: Array, archetype
 
 
 func _add_edge(edges_by_id: Dictionary, a: String, b: String, positions: Dictionary) -> void:
-	var edge_id := _edge_id(a, b)
+	var edge_id := edge_id_for_nodes(a, b)
 	if edge_id.is_empty() or edges_by_id.has(edge_id):
 		return
 	if _is_beach_route_pair(a, b) and not _is_beach_gateway_pair(a, b):
@@ -1479,7 +1479,7 @@ func _archetype_game_capacity(archetype: Dictionary) -> int:
 	# Optional cabinets cannot guarantee a gambling stop.
 	if required_ids.is_empty() and _count_floor(archetype.get("game_count", 0)) <= 0:
 		return 0
-	return mini(game_ids.size(), maxi(_count_ceiling(archetype.get("game_count", 0)), required_ids.size()))
+	return mini(game_ids.size(), maxi(JsonCoerceScript._count_ceiling(archetype.get("game_count", 0)), required_ids.size()))
 
 
 func _count_floor(value: Variant) -> int:
@@ -1491,16 +1491,6 @@ func _count_floor(value: Variant) -> int:
 		for entry in values:
 			min_count = mini(min_count, int(entry))
 		return min_count
-	return int(value)
-
-
-func _count_ceiling(value: Variant) -> int:
-	if typeof(value) == TYPE_ARRAY:
-		var values: Array = value
-		var max_count := 0
-		for entry in values:
-			max_count = maxi(max_count, int(entry))
-		return max_count
 	return int(value)
 
 
@@ -1583,7 +1573,7 @@ static func _normalize_edges(edges: Array) -> Array:
 		var source: Dictionary = edge_value
 		var a := str(source.get("a", "")).strip_edges()
 		var b := str(source.get("b", "")).strip_edges()
-		var edge_id := _edge_id(a, b)
+		var edge_id := edge_id_for_nodes(a, b)
 		if edge_id.is_empty() or seen.has(edge_id):
 			continue
 		seen[edge_id] = true
@@ -1810,7 +1800,7 @@ static func _ensure_visible_neighbor_target(result: Array, source_id: String, ta
 		return normalized_result
 	if not visible_lookup.has(source_id) or not visible_lookup.has(target_id):
 		return normalized_result
-	if not edge_lookup.has(_edge_id(source_id, target_id)):
+	if not edge_lookup.has(edge_id_for_nodes(source_id, target_id)):
 		return normalized_result
 	var target_node: Dictionary = node_lookup.get(target_id, {})
 	if target_node.is_empty() or bool(target_node.get("home_lost", false)):
@@ -1846,7 +1836,7 @@ static func _travel_candidate_entries_prepared(map_data: Dictionary, source_id: 
 				continue
 			path = [source_id, target_id]
 		var blocks := _path_distance_blocks_prepared(edge_lookup, path)
-		var direct_edge: Dictionary = edge_lookup.get(_edge_id(str(path[0]), str(path[1])), {})
+		var direct_edge: Dictionary = edge_lookup.get(edge_id_for_nodes(str(path[0]), str(path[1])), {})
 		if path.size() == 2 and direct_edge.is_empty():
 			var source_node: Dictionary = node_lookup.get(source_id, {})
 			var source_position: Dictionary = source_node.get("position", {"x": 0.5, "y": 0.5}) if typeof(source_node.get("position", {})) == TYPE_DICTIONARY else {"x": 0.5, "y": 0.5}
@@ -1982,7 +1972,7 @@ static func _reconstruct_path(previous_by_id: Dictionary, source_id: String, tar
 static func _path_distance_blocks_prepared(edge_lookup: Dictionary, path: Array) -> int:
 	var blocks := 0
 	for index in range(path.size() - 1):
-		var edge: Dictionary = edge_lookup.get(_edge_id(str(path[index]), str(path[index + 1])), {})
+		var edge: Dictionary = edge_lookup.get(edge_id_for_nodes(str(path[index]), str(path[index + 1])), {})
 		if edge.is_empty():
 			return 1
 		blocks += maxi(1, int(edge.get("distance_blocks", 1)))
@@ -1992,7 +1982,7 @@ static func _path_distance_blocks_prepared(edge_lookup: Dictionary, path: Array)
 static func _path_base_cost_prepared(edge_lookup: Dictionary, path: Array) -> int:
 	var total := 0
 	for index in range(path.size() - 1):
-		var edge: Dictionary = edge_lookup.get(_edge_id(str(path[index]), str(path[index + 1])), {})
+		var edge: Dictionary = edge_lookup.get(edge_id_for_nodes(str(path[index]), str(path[index + 1])), {})
 		if edge.is_empty():
 			return 0
 		total += maxi(0, int(edge.get("base_cost", edge.get("cost", 0))))
@@ -2002,7 +1992,7 @@ static func _path_base_cost_prepared(edge_lookup: Dictionary, path: Array) -> in
 static func _path_cost_prepared(edge_lookup: Dictionary, path: Array) -> int:
 	var total := 0
 	for index in range(path.size() - 1):
-		var edge: Dictionary = edge_lookup.get(_edge_id(str(path[index]), str(path[index + 1])), {})
+		var edge: Dictionary = edge_lookup.get(edge_id_for_nodes(str(path[index]), str(path[index + 1])), {})
 		if edge.is_empty():
 			return 0
 		total += maxi(0, int(edge.get("cost", edge.get("base_cost", 0))))
@@ -2012,7 +2002,7 @@ static func _path_cost_prepared(edge_lookup: Dictionary, path: Array) -> int:
 static func _path_risk_decay_prepared(edge_lookup: Dictionary, path: Array, band: String) -> int:
 	var risk_decay := _risk_decay_for_band(band)
 	for index in range(path.size() - 1):
-		var edge: Dictionary = edge_lookup.get(_edge_id(str(path[index]), str(path[index + 1])), {})
+		var edge: Dictionary = edge_lookup.get(edge_id_for_nodes(str(path[index]), str(path[index + 1])), {})
 		if edge.is_empty():
 			return clampi(risk_decay, 0, 100)
 		risk_decay = maxi(risk_decay, int(edge.get("risk_decay", 0)))
@@ -2021,9 +2011,9 @@ static func _path_risk_decay_prepared(edge_lookup: Dictionary, path: Array, band
 
 static func _route_edge_id_prepared(edge_lookup: Dictionary, path: Array) -> String:
 	if path.size() == 2:
-		var edge: Dictionary = edge_lookup.get(_edge_id(str(path[0]), str(path[1])), {})
+		var edge: Dictionary = edge_lookup.get(edge_id_for_nodes(str(path[0]), str(path[1])), {})
 		if not edge.is_empty():
-			return str(edge.get("id", _edge_id(str(path[0]), str(path[1]))))
+			return str(edge.get("id", edge_id_for_nodes(str(path[0]), str(path[1]))))
 	return "path:%s" % "->".join(path)
 
 
@@ -2147,7 +2137,7 @@ static func _risk_decay_for_band(band: String) -> int:
 			return 95
 
 
-static func _edge_id(a: String, b: String) -> String:
+static func edge_id_for_nodes(a: String, b: String) -> String:
 	var left := a.strip_edges()
 	var right := b.strip_edges()
 	if left.is_empty() or right.is_empty() or left == right:
