@@ -347,19 +347,6 @@ func current_run_menu_snapshot() -> Dictionary:
 	}
 
 
-func save_status_text() -> String:
-	if app._is_meta_session():
-		return ""
-	if app.run_state != null:
-		return app.FoundationHudViewModelScript.hud_save_text(
-			app.autosave_loadable_available,
-			app.save_status_message,
-			Callable(app, "_player_facing_text"),
-			app.autosaves.autosave_save_failed()
-		)
-	return "Saved run available" if app._has_foundation_save() else "No saved run"
-
-
 func hud_status_text() -> String:
 	return str(run_status_hud_model().get("status_text", ""))
 
@@ -410,7 +397,7 @@ func run_status_hud_model() -> Dictionary:
 
 
 func _meta_status_hud_model() -> Dictionary:
-	var home := app.meta_items.meta_home_summary_view()
+	var home: Dictionary = app.meta_session().home_summary_view()
 	home["location_id"] = app.meta_session_location_id
 	if app.run_state != null:
 		home["location_display_name"] = str(app.run_state.current_environment.get("display_name", "Home"))
@@ -465,7 +452,7 @@ func show_delivery_actions_popup() -> void:
 	var timing_text := str(model.get("timing_text", ""))
 	if actions.is_empty() and timing_text.is_empty():
 		return
-	app.meta_items.show_meta_popup("Package", "Delivery timing and street actions.", "delivery_actions")
+	app.popup_choices.show_meta_popup("Package", "Delivery timing and street actions.", "delivery_actions")
 	app.event_choice_popup_scroll.follow_focus = true
 	var heading := app._label(timing_text, 13)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -477,7 +464,7 @@ func show_delivery_actions_popup() -> void:
 		if verb.is_empty():
 			continue
 		app.popup_choices.add_card(str(action.get("label", verb.replace("_", " ").capitalize())), str(action.get("message", "Act on the current delivery.")), Callable(app, "_activate_delivery_popup_action").bind(verb), false, [], "", "", true)
-	app.meta_items.add_meta_close_card()
+	app.popup_choices.add_meta_close_card()
 	for node in app.event_choice_popup_choices_list.find_children("*", "Control", true, false):
 		if node is BaseButton or node is PanelContainer:
 			(node as Control).mouse_filter = Control.MOUSE_FILTER_PASS
