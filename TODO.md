@@ -2,7 +2,7 @@
 
 ## Now
 
-- [ ] Restore the blackjack dealer spotlight, focus the table within each live venue and clarify wagering, hand controls and peeking.
+- [x] Restore the blackjack dealer spotlight, focus the table within each live venue and clarify wagering, hand controls and peeking.
 
 - [x] Make Dive Bar bottle swipes work on touchscreens and give impacts distinct shapes and lighter rendering.
 
