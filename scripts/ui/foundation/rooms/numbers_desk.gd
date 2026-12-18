@@ -140,10 +140,10 @@ func _build_numbers_slip_controls(venue: Dictionary, source_id: String) -> void:
 
 
 func _build_numbers_silas_controls(silas: Dictionary) -> void:
-	var tip_button := app._add_card_button(app.event_choice_popup_choices_list, "Buy a quiet route tip - $12", _buy_numbers_silas_tip.bind(false), app.run_state.bankroll < 12 or not bool(silas.get("tip_available", true)), true)
+	var tip_button := app._add_card_button(app.event_choice_popup_choices_list, "Buy a quiet route tip - $12", buy_silas_tip.bind(false), app.run_state.bankroll < 12 or not bool(silas.get("tip_available", true)), true)
 	tip_button.name = "NumbersSilasTip"
 	if bool(silas.get("handle_available", false)):
-		var handle_button := app._add_card_button(app.event_choice_popup_choices_list, "Buy today's handle - $24", _buy_numbers_silas_tip.bind(true), app.run_state.bankroll < 24)
+		var handle_button := app._add_card_button(app.event_choice_popup_choices_list, "Buy today's handle - $24", buy_silas_tip.bind(true), app.run_state.bankroll < 24)
 		handle_button.name = "NumbersSilasHandle"
 
 
@@ -221,18 +221,25 @@ func _confirm_numbers_slip(source_id: String, digit_options: Array[OptionButton]
 	_render_numbers_surface(source_id, str(result.get("message", "The clerk returns the pencil.")))
 
 
-func _buy_numbers_silas_tip(today_number: bool) -> void:
+func buy_silas_tip(today_number: bool, from_dialogue: bool = false) -> void:
 	if app.run_state == null:
 		return
 	var result := app.run_state.numbers_buy_silas_tip(today_number)
-	publish_numbers_result(result, "buy_today_handle" if today_number else "buy_route_tip", "silas")
+	var action_id := "buy_today_handle" if today_number else "buy_route_tip"
+	# The counter posts its receipt before saving. Dialogue includes the day's handle.
+	if not from_dialogue:
+		publish_numbers_result(result, action_id, "silas")
 	if bool(result.get("ok", false)):
 		app.autosaves.save_run("Silas exchange saved.")
 		app._refresh_world_header()
 	var message := str(result.get("message", "Silas folds the paper away."))
 	if bool(result.get("ok", false)) and today_number and not str(result.get("number", "")).is_empty():
 		message = "%s Today's handle: %s." % [message, str(result.get("number", ""))]
-	_render_numbers_surface("silas", message)
+	if from_dialogue:
+		result["message"] = message
+		publish_numbers_result(result, action_id, "silas")
+	else:
+		_render_numbers_surface("silas", message)
 
 
 func publish_numbers_result(result: Dictionary, action_id: String, source_id: String) -> void:

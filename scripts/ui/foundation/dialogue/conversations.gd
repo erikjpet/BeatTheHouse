@@ -517,7 +517,12 @@ func resolve_dialogue_choice(entry: Dictionary, choice_id: String) -> void:
 		_resolve_scratch_scalper_gift(entry)
 		return
 	if str(entry.get("dialogue_id", "")) == "silas_crow_numbers" and choice_id in ["silas_buy_route_tip", "silas_buy_today_handle"]:
-		_resolve_silas_numbers_dialogue_choice(choice_id == "silas_buy_today_handle")
+		if app.run_state == null:
+			app._show_message("Silas is not here.")
+			return
+		app.numbers_desk.buy_silas_tip(choice_id == "silas_buy_today_handle", true)
+		app.talk_queue.refresh_talk_dock()
+		app._refresh()
 		return
 	var option := dialogue_option_for_entry(entry)
 	var option_choice := app._event_choice(option, choice_id)
@@ -589,23 +594,6 @@ func resolve_dialogue_choice(entry: Dictionary, choice_id: String) -> void:
 	if bool(result.get("ok", false)) and app._apply_post_action_environment_interrupt("dialogue"):
 		app._refresh()
 		return
-	app._refresh()
-
-
-func _resolve_silas_numbers_dialogue_choice(today_number: bool) -> void:
-	if app.run_state == null:
-		app._show_message("Silas is not here.")
-		return
-	var result: Dictionary = app.run_state.numbers_buy_silas_tip(today_number)
-	if bool(result.get("ok", false)):
-		app.autosaves.save_run("Silas exchange saved.")
-		app._refresh_world_header()
-	var message := str(result.get("message", "Silas folds the paper away."))
-	if bool(result.get("ok", false)) and today_number and not str(result.get("number", "")).is_empty():
-		message = "%s Today's handle: %s." % [message, str(result.get("number", ""))]
-	result["message"] = message
-	app.numbers_desk.publish_numbers_result(result, "buy_today_handle" if today_number else "buy_route_tip", "silas")
-	app.talk_queue.refresh_talk_dock()
 	app._refresh()
 
 
