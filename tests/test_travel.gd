@@ -869,24 +869,20 @@ func _check_map_route_gestures(app) -> String:
 	var pin: Rect2 = controller._node_button_holder_rect(destination)
 	if not pin.has_area():
 		return "The selected route lost its venue pin."
-	var to_viewport: Transform2D = app.world_map_holder.get_global_transform_with_canvas()
 	var press := InputEventMouseButton.new()
-	press.position = to_viewport * pin.get_center()
-	press.global_position = press.position
+	press.position = pin.get_center()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.button_mask = MOUSE_BUTTON_MASK_LEFT
 	press.pressed = true
 	var before_pin_drag: Vector3 = city.center
-	app.get_viewport().push_input(press, true)
-	motion.position = to_viewport * (pin.get_center() + Vector2(-44, 13))
-	motion.global_position = motion.position
+	app._on_world_map_holder_gui_input(press)
+	motion.position = pin.get_center() + Vector2(-44, 13)
 	motion.relative = motion.position - press.position
-	app.get_viewport().push_input(motion, true)
+	app._on_world_map_holder_gui_input(motion)
 	press.pressed = false
 	press.button_mask = 0
 	press.position = motion.position
-	press.global_position = press.position
-	app.get_viewport().push_input(press, true)
+	app._on_world_map_holder_gui_input(press)
 	if city.center.is_equal_approx(before_pin_drag) or app.selected_world_map_node_id != destination:
 		return "Dragging from the venue pin did not pan and preserve selection."
 	var alternate := ""
