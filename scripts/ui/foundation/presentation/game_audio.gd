@@ -14,7 +14,7 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func _initialize_procedural_music() -> void:
+func ensure_music() -> void:
 	if app.procedural_music_player != null:
 		return
 	app.procedural_music_player = ProceduralMusicPlayerScript.new()
@@ -23,12 +23,6 @@ func _initialize_procedural_music() -> void:
 	app.procedural_music_player.authored_arrangement_selected.connect(_on_authored_music_arrangement_selected)
 	app.procedural_music_player.music_outcome_scheduled.connect(_on_music_outcome_scheduled)
 	app.add_child(app.procedural_music_player)
-
-
-func ensure_music() -> void:
-	if app.procedural_music_player != null:
-		return
-	_initialize_procedural_music()
 
 
 func update_music() -> void:
@@ -99,7 +93,7 @@ func restore_crt_origin_music_state(state: Dictionary) -> void:
 
 
 func on_crt_user_selection_changed(game_id: String) -> void:
-	if _crt_menu_audio_active() and app.practice.implemented_game_ids().has(game_id):
+	if _crt_menu_audio_active() and GameModuleRegistry.implemented_game_ids(app.library).has(game_id):
 		play_environment_cue("crt_move", -1.0, "crt_practice_console")
 
 
@@ -494,26 +488,52 @@ func stop_surface_feature_music() -> void:
 		update_music()
 
 
+func play_surface_command_audio(command: Dictionary, fallback_index: int) -> void:
+	if app.game_surface_canvas == null:
+		return
+	bind_game_surface_audio_authority()
+	if app.current_game != null and app.current_game.get_id() == "scratch_tickets":
+		if app.game_surface_canvas.play_scratch_material(command, app._game_surface_audio_authority):
+			return
+	var loop_stop := str(command.get("surface_audio_loop_stop", "")).strip_edges()
+	if not loop_stop.is_empty():
+		app.game_surface_canvas.surface_stop_audio_loop(loop_stop, app._game_surface_audio_authority)
+	var loop_start := str(command.get("surface_audio_loop_start", "")).strip_edges()
+	if not loop_start.is_empty():
+		app.game_surface_canvas.surface_start_audio_loop(loop_start, float(command.get("surface_audio_loop_volume_db", -10.0)), float(command.get("surface_audio_loop_pitch", 1.0)), app._game_surface_audio_authority)
+	_play_surface_cue(command, true, fallback_index)
+
+
 func play_result_surface_audio_cue(result: Dictionary) -> void:
 	if app.game_surface_canvas == null or result.is_empty() or not bool(result.get("ok", false)):
 		return
 	if app.presented_bankroll_hold_active and bool(result.get("hold_surface_audio_for_presentation", false)):
 		return
 	bind_game_surface_audio_authority()
-	var cue_id := str(result.get("surface_audio_cue", "")).strip_edges()
+	_play_surface_cue(result)
+
+
+func _play_surface_cue(data: Dictionary, from_command: bool = false, fallback_index: int = -1) -> void:
+	var cue_id := str(data.get("surface_audio_cue", "")).strip_edges()
 	if cue_id.is_empty():
 		return
-	var context: Dictionary = {}
-	var context_value: Variant = result.get("surface_audio_context", {})
-	if typeof(context_value) == TYPE_DICTIONARY:
-		context = (context_value as Dictionary).duplicate(true)
+	var context := FoundationMain.JsonCoerceScript._copy_dict(data.get("surface_audio_context"))
+	if from_command and not context.has("index"):
+		context["index"] = int(data.get("selected_index", fallback_index))
 	if not context.has("action"):
-		context["action"] = cue_id
+		context["action"] = str(data.get("surface_audio_action", "")) if from_command else cue_id
 	app.game_surface_canvas.surface_play_audio_cue(cue_id, context, app._game_surface_audio_authority)
 
 
+func _result_consumed_alcohol(result: Dictionary) -> bool:
+	if result.is_empty() or not bool(result.get("ok", false)):
+		return false
+	var deltas: Dictionary = result.get("deltas", {}) if typeof(result.get("deltas", {})) == TYPE_DICTIONARY else {}
+	return int(deltas.get("alcohol_intake", result.get("alcohol_intake", 0))) > 0
+
+
 func play_result_drink_audio_cue(result: Dictionary) -> void:
-	if not app.table_commands.result_consumed_alcohol(result) or app.game_surface_canvas == null:
+	if not _result_consumed_alcohol(result) or app.game_surface_canvas == null:
 		return
 	bind_game_surface_audio_authority()
 	app.game_surface_canvas.surface_play_audio_cue("drink_consumed", {
