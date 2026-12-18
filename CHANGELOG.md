@@ -4,6 +4,9 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Face one Bar Dice regular at a time. Take double your bet after the first win, or risk the prize for 4x and then 8x. Ties keep your place. A different regular opens the next game.
+- Follow the blackjack dealer’s gaze across the felt. Hold Peek and release when the eye beside the card closes, including at Rourke’s table. Keyboard and controller players can now focus Peek and cancel a lift.
+
 - Keep Deal and Stand in sync with the cards and chips at high Drunk levels. A new hand no longer replays the previous payout after a trip to the Cage.
 - Restore ordinary reel wins on paid Pinball and Buffalo spins. Foil Sleeve and Mags’ Lined Sleeve now improve their reel weights by 6% and 7% of the authored weights, respectively. Free spins keep their own odds.
 - Gain 1 luck when receiving the Wedding Ribbon Favor or Rent-Party Hat Pin. Packed Home collectibles now contribute their rolled luck while carried, including after Continue.

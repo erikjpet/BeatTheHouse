@@ -191,6 +191,14 @@ func _show_real_run_starts(show_starts: bool, take_focus: bool = false) -> void:
 		rourke_real_run_button.grab_focus()
 
 
+func close_for_real_run(focus_scope: RefCounted) -> void:
+	if visible:
+		hide()
+		if focus_scope != null:
+			focus_scope.call("pop_scope", self)
+	set_real_run_status()
+
+
 func set_real_run_status(message: String = "Uses the regular Resume Slot.", preparing: bool = false) -> void:
 	rourke_real_run_button.disabled = preparing
 	gold_real_run_button.disabled = preparing

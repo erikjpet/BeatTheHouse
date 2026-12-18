@@ -65,7 +65,7 @@ const COOLERS_CUFFLINKS_ITEM_ID := "coolers_cufflinks"
 const BROKEN_CUFFLINKS_ITEM_ID := "broken_cufflinks"
 const FAILED_PEEK_HEAT_ABSORB := "blackjack_failed_peek_heat_absorb"
 const PLAYER_CARD_SCALE := 0.84
-const DEALER_CARD_SCALE := 0.78
+const DEALER_CARD_SCALE := DealerSight.DUEL_SCALE
 const PATRON_CARD_SCALE := 0.43
 const PATRON_SEAT_POSITIONS := [Vector2(80, 127), Vector2(213, 117), Vector2(614, 117), Vector2(829, 117)]
 const COMPACT_CARD_RANK_PATTERNS := {
@@ -756,6 +756,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var round_complete := dealt and _all_hands_complete(session)
 	var dealer_blackjack_pending := dealt and _dealer_has_blackjack(dealer_cards)
 	var dealer_focus_runtime: Dictionary = {
+		"boss_duel_session": bool(session.get("boss_duel_session", false)),
 		"base_attention": int(table.get("dealer_catch_base", 10)) + 12,
 		"dealer_lookaway_started_msec": attention_started_msec,
 		"dealer_lookaway_duration_msec": attention_duration_msec,
@@ -773,7 +774,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var animation_scale := run_state.drunk_time_scale() if ordinary_presentation and not bool(ui_state.get("reduce_motion", false)) else 1.0
 	var payout_active_id := "" if ordinary_presentation and dealt else str(last_result.get("payout_animation_id", ""))
 	var payout_started_msec := 0 if ordinary_presentation and dealt else _blackjack_payout_started_msec(last_result, deal_started_msec, deal_duration_msec, animation_scale)
-	var deal_animation_active := not deal_active_id.is_empty() and _blackjack_animation_active(presentation_msec, deal_started_msec, deal_duration_msec, animation_scale)
+	# A new hand can be published just ahead of the canvas clock. Start at
+	# elapsed zero so the first frame never offers Peek before the deal.
+	var deal_clock := maxi(presentation_msec, deal_started_msec)
+	var deal_animation_active := not deal_active_id.is_empty() and _blackjack_animation_active(deal_clock, deal_started_msec, deal_duration_msec, animation_scale)
 	var payout_animation_active := not payout_active_id.is_empty() and _blackjack_animation_active(presentation_msec, payout_started_msec, PAYOUT_ANIMATION_DURATION_MSEC, animation_scale)
 	var timer_active := not dealt and not barred and not deal_animation_active and not payout_animation_active and (run_state == null or not run_state.is_tutorial_run())
 	var round_timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next hand") if timer_active else {}
@@ -816,6 +820,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			else CardShoeScript.remaining_composition(table.get("shoe", []))
 	var spec := GameModule.surface_spec({
 		"surface_renderer": "blackjack",
+		"surface_button_navigation": true,
 		"room_focus_size": Vector2(VisualStyleScript.GAME_BOARD_SIZE),
 		"venue_name": str(environment.get("display_name", "")),
 		"wager_currency": wager_currency,
@@ -835,7 +840,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_ui_protected_regions": _blackjack_ui_protected_regions(count_challenge),
 		"surface_ui_preference_keys": ["blackjack_side_bets"],
 		"surface_action_blocks": [{
-			"actions": ["blackjack_deal", BLACKJACK_SETTLE_ACTION, "blackjack_hit", "blackjack_stand", "blackjack_double", "blackjack_split", "blackjack_surrender"],
+			"actions": ["blackjack_deal", BLACKJACK_SETTLE_ACTION, "blackjack_hit", "blackjack_stand", "blackjack_double", "blackjack_split", "blackjack_surrender", "blackjack_peek"],
 			"while_animation": DEAL_ANIMATION_CHANNEL,
 			"reason": "Let the cards finish moving before choosing the next play.",
 		}],
@@ -942,8 +947,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"can_surrender": _can_surrender(session, table) and not barred,
 		"can_change_side_bets": _can_change_side_bets(session) and not barred,
 		"peek_window_open": distraction_active,
-		"peek_available": dealt and not bool(session.get("dealer_hole_visible", false)) and not barred,
-		"peek_dangerous": dealt and not distraction_active and not bool(session.get("dealer_hole_visible", false)) and not barred,
+		"peek_available": dealt and not round_complete and not dealer_blackjack_pending and not bool(session.get("dealer_hole_visible", false)) and not barred,
+		"peek_dangerous": dealt and not round_complete and not dealer_blackjack_pending and not distraction_active and not bool(session.get("dealer_hole_visible", false)) and not barred,
 		"snitch_pressure": snitch_pressure,
 		"suspicion_level": run_state.suspicion_level() if run_state != null else 0,
 		"strategy_watch_pressure": int(table.get("strategy_watch_pressure", 0)),
@@ -1320,6 +1325,7 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 	var ante := maxi(1, int(duel.get("ante", 20)))
 	spec["boss_variant"] = ROURKE_DUEL_VARIANT
 	spec["boss_duel_active"] = true
+	spec["dealer_name"] = "Rourke"
 	spec["boss_player_stack"] = maxi(0, int(duel.get("player_stack", 0)))
 	spec["boss_rourke_stack"] = maxi(0, int(duel.get("rourke_stack", 0)))
 	spec["boss_hand_number"] = mini(int(duel.get("hand_index", 0)) + 1, int(duel.get("hand_limit", 5)))
@@ -1497,7 +1503,7 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 		_draw_rourke_duel_hud(surface, surface_state)
 		var panel := Rect2(586, BJ_CONSOLE_Y + 8.0, 292, BJ_CONSOLE_H - 16.0)
 		TableVisualsScript._draw_neon_panel(surface, panel, C_CYAN, 0.10)
-		_draw_rourke_duel_actions(surface, surface_state, panel)
+		_draw_rourke_duel_actions(surface, surface_state, panel, focus)
 		_draw_basic_strategy_advice(surface, surface_state)
 	else:
 		Salon.room(surface, TableVisualsScript._surface_clock(surface))
@@ -1509,7 +1515,7 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 		_draw_blackjack_table_notice(surface, surface_state)
 		_draw_chip_rack(surface, surface_state)
 		_draw_side_bet_felt(surface, surface_state)
-		_draw_table_actions(surface, surface_state)
+		_draw_table_actions(surface, surface_state, focus)
 	_draw_deal_animation(surface, surface_state)
 	_draw_chip_payout_animation(surface, surface_state)
 	_draw_count_challenge(surface, surface_state)
@@ -1761,8 +1767,8 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 
 
 func surface_pointer_command(surface_action: String, index: int, pointer_phase: String, board_position: Vector2, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	if surface_action == "blackjack_peek" and not _is_rourke_duel(run_state, environment):
-		return Peek.intent(pointer_phase, board_position)
+	if surface_action == "blackjack_peek":
+		return Peek.intent(pointer_phase, board_position, _is_rourke_duel(run_state, environment))
 	if not surface_action in BLACKJACK_GESTURE_ACTIONS or _is_rourke_duel(run_state, environment):
 		return {"handled": false}
 	var next_state := ui_state.duplicate(false)
@@ -1881,7 +1887,9 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 	next_state.erase("peek_lift_msec")
 	match surface_action:
 		Peek.LIFT:
-			if _has_dealt_hand(next_state) and not bool(next_state.get("dealer_hole_visible", false)) and (bool(next_state.get("reduce_motion", false)) or not _deal_presentation_active(next_state)):
+			# The live hold region already follows the visible deal, including
+			# reduced motion. A lift never exposes the card or commits a cheat.
+			if _has_dealt_hand(next_state) and not bool(next_state.get("dealer_hole_visible", false)):
 				next_state["peek_lift_msec"] = _session_time_msec(next_state)
 			return _message_command(next_state, "")
 		Peek.FOLD:
@@ -2041,11 +2049,15 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			if bool(next_state.get("dealer_hole_visible", false)):
 				return _message_command(next_state, "Hole card already exposed.")
 			var now := _session_time_msec(next_state)
+			var duel := _is_rourke_duel(run_state, environment)
 			if surface_action == Peek.RELEASE:
 				if lift_started < 0 or now - lift_started < Peek.LIFT_MSEC:
-					return _message_command(next_state, "Hold Peek to lift the corner. Release when the card is out of the light.")
-				next_state["peek_linger_heat"] = Peek.extra_heat(now - lift_started)
+					return _message_command(next_state, "Hold Peek to lift the corner. Release when the eye closes.")
+				if not duel:
+					next_state["peek_linger_heat"] = Peek.extra_heat(now - lift_started)
 			var peek_window_open := _dealer_peek_window_open(table, next_state, run_state)
+			if duel and not peek_window_open:
+				return _message_command(next_state, "Rourke guards the card. Try again when he looks toward the shoe.")
 			var cheats: Dictionary = _copy_dict(next_state.get("cheats_used", {}))
 			next_state["peek_had_window"] = peek_window_open
 			next_state["peek_snitch_risk"] = _patron_snitch_risk(table, next_state)
@@ -2058,6 +2070,9 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			next_state["dealer_hole_visible"] = true
 			next_state["peek_turned_msec"] = now
 			_sync_count_challenge_icons(next_state, run_state)
+			if duel:
+				# The duel keeps its own seeded detection roll and chip penalty.
+				return _message_command(next_state, "Card read. Rourke can still catch the move when the hand settles.")
 			# A peek reveals information without settling the hand.
 			var linger := int(next_state.get("peek_linger_heat", 0))
 			var note := "Card read. Patrons can still report you and unusual plays draw Heat."
@@ -2163,7 +2178,7 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 		"player_hands": hands,
 		"patron_hands": patron_hands,
 		"patron_action_events": patron_action_events,
-		"peek_available": dealt and not bool(session.get("dealer_hole_visible", false)) and not barred,
+		"peek_available": dealt and not round_complete and not dealer_blackjack_pending and not bool(session.get("dealer_hole_visible", false)) and not barred,
 		"dealer": _dealer_view(dealer_cards, bool(session.get("dealer_hole_visible", false))),
 		"dealer_cards": dealer_cards,
 		"dealer_hole_visible": bool(session.get("dealer_hole_visible", false)),
@@ -2305,17 +2320,6 @@ func _rourke_duel_surface_action_command(surface_action: String, index: int, con
 					if bool(call.get("ok", false)):
 						message = _rourke_call_feedback(_draw_dict_view(call.get("edge", {})))
 					command = _message_command(next_state, message)
-		"blackjack_peek":
-			if not _has_dealt_hand(next_state):
-				command = _message_command(next_state, "Deal before trying to read Rourke's hole card.")
-			elif bool(next_state.get("dealer_hole_visible", false)):
-				command = _message_command(next_state, "The hole card is already exposed.")
-			else:
-				var cheats := _copy_dict(next_state.get("cheats_used", {}))
-				cheats["peek_hole_card"] = true
-				next_state["cheats_used"] = cheats
-				next_state["dealer_hole_visible"] = true
-				command = _message_command(next_state, "You steal a look. Rourke watches your hands.")
 		_:
 			command = _blackjack_surface_action_command(surface_action, index, confirm_requested, next_state, run_state, environment)
 	# Rourke owns the duel session across room changes.
@@ -3352,27 +3356,24 @@ func _draw_blackjack_table(surface, surface_state: Dictionary) -> void:
 
 func _draw_dealer_station(surface, surface_state: Dictionary, focus: Dictionary) -> void:
 	var profile: Dictionary = surface_state.get("dealer_profile", {}) if typeof(surface_state.get("dealer_profile", {})) == TYPE_DICTIONARY else {}
-	var looking_away := bool(focus.get("lookaway_active", false))
-	var peek_window := bool(focus.get("peek_window_open", looking_away))
 	var blink := bool(focus.get("blink", false))
 	var eye_offset := float(focus.get("eye_offset", 0.0))
 	var idle := TableVisualsScript._surface_clock(surface) + float(int(profile.get("blink_offset", 0))) / 1000.0
-	var attention_color := C_PINK if int(focus.get("peek_danger", 0)) >= 70 else C_YELLOW if int(focus.get("peek_danger", 0)) >= 42 else C_TEAL
 	var boss := bool(surface_state.get("boss_duel_active", false))
+	var dealing := bool(surface.surface_animation_active(DEAL_ANIMATION_CHANNEL))
+	var live := bool(surface_state.get("peek_available", false)) and not dealing
 	if boss:
 		surface.draw_rect(Rect2(352, 54, 196, 104), Color("#0b0d16"))
-		TableVisualsScript._draw_dealer_gaze(surface, focus, Vector2(450, 91))
+	Salon.spotlight(surface, focus, live)
 	draw_dealer_character_style.clear()
 	draw_dealer_character_style["name"] = str(surface_state.get("dealer_name", "Dealer"))
 	draw_dealer_character_style["skin"] = Color("#d8b18a")
 	draw_dealer_character_style["hair"] = Color("#2a1a25")
 	draw_dealer_character_style["jacket"] = Color("#1b2230")
-	draw_dealer_character_style["accent"] = attention_color
+	draw_dealer_character_style["accent"] = Salon.GOLD.lerp(Salon.MINT, smoothstep(0.95, 1.65, absf(eye_offset)))
 	draw_dealer_character_style["role"] = "dealer"
-	# Only the duel uses the fixed lookaway pose. At an ordinary table
-	# the shoulders, head and pupils track the turn continuously.
-	var dealer_pose := "lookaway" if boss and peek_window else "watching"
-	if _blackjack_between_hand_cast_active(surface_state) and (not boss or not peek_window):
+	var dealer_pose := "watching"
+	if _blackjack_between_hand_cast_active(surface_state):
 		var dealer_motion := _blackjack_between_hand_character_motion(idle, float(int(profile.get("blink_offset", 0))) / 3700.0)
 		dealer_pose = ["counter_tap", "card_check", "wrist_check"][int(dealer_motion.get("gesture_index", 0))]
 		draw_dealer_character_style["body_bob"] = float(dealer_motion.get("body_bob", 0.0))
@@ -3383,35 +3384,25 @@ func _draw_dealer_station(surface, surface_state: Dictionary, focus: Dictionary)
 	draw_dealer_character_style["pose"] = dealer_pose
 	draw_dealer_character_style["eye_offset"] = eye_offset
 	draw_dealer_character_style["blink"] = blink
-	draw_dealer_character_style["holding_card"] = surface.surface_animation_active(DEAL_ANIMATION_CHANNEL)
+	draw_dealer_character_style["holding_card"] = dealing
 	draw_dealer_character_style["uniform_accent"] = str(profile.get("uniform_accent", ""))
-	if not boss:
-		draw_dealer_character_style["formal"] = true
-		draw_dealer_character_style["head_x"] = float(draw_dealer_character_style.get("head_x", 0.0)) + eye_offset
-		draw_dealer_character_style["sway_amount"] = 0.8
-		draw_dealer_character_style["accent"] = Salon.GOLD.lerp(Salon.MINT, smoothstep(0.95, 1.65, absf(eye_offset)))
-		TableVisualsScript._draw_table_character(surface, draw_dealer_character_style, Vector2(450 + eye_offset, 120), 1.06, idle)
-		Salon.spotlight(surface, focus)
+	draw_dealer_character_style["formal"] = not boss
+	draw_dealer_character_style["head_x"] = float(draw_dealer_character_style.get("head_x", 0.0)) + eye_offset
+	draw_dealer_character_style["sway_amount"] = 0.8
+	var foot := Vector2(450 + eye_offset, 156 if boss else 120)
+	TableVisualsScript._draw_table_character(surface, draw_dealer_character_style, foot, 1.06, idle)
+	var cards := _draw_array_view(surface_state.get("dealer", []))
+	if boss:
+		_draw_card_row_for_table(surface, surface_state, cards, DealerSight.DUEL_ROW, "dealer", 0, DEALER_CARD_SCALE, focus)
+		_draw_shoe(surface, Vector2(706, 112), int(surface_state.get("shoe_remaining", 0)))
+		if not dealing:
+			_draw_rourke_tell(surface, surface_state)
+	else:
 		Salon.tray(surface)
 		Salon.shoe(surface, surface_state, surface_state.get("can_deal", false) and not surface.surface_action_is_blocked("blackjack_deal"))
-		_draw_salon_row(surface, surface_state, "dealer", 0, surface_state.get("dealer", []))
-		if surface_state.get("peek_available", false) and not surface.surface_animation_active(DEAL_ANIMATION_CHANNEL):
-			Salon.hole_sight(surface, surface_state, focus)
-		return
-	TableVisualsScript._draw_table_character(surface, draw_dealer_character_style, Vector2(450, 156), 1.06, idle)
-	var meter := clampi(int(focus.get("attention_meter", 0)), 0, 100)
-	TableVisualsScript._draw_status_meter(surface, Rect2(566, 92, 118, 9), meter, "dealer %s" % str(focus.get("status", "watching")), C_PINK if meter >= 70 else C_YELLOW if meter >= 42 else C_TEAL)
-	TableVisualsScript._draw_status_meter(surface, Rect2(566, 116, 118, 6), int(focus.get("peek_danger", 0)), str(focus.get("gaze_phase", "read")).left(20), attention_color)
-	if peek_window:
-		TableVisualsScript._draw_neon_panel(surface, Rect2(566, 130, 122, 22), C_TEAL, 0.28)
-		var peek_label: String = "PEEK %.1fs" % (float(int(focus.get("lookaway_remaining_msec", 0))) / 1000.0) if looking_away else "PEEK WINDOW"
-		surface.surface_label_centered(peek_label, Rect2(570, 134, 114, 14), 11, C_TEAL)
-	else:
-		surface.surface_label(str(focus.get("body_language", focus.get("tell", ""))).left(26), Vector2(566, 142), 9, C_SOFT)
-	_draw_card_row_for_table(surface, surface_state, _draw_array_view(surface_state.get("dealer", [])), Vector2(386, 158), "dealer", 0, DEALER_CARD_SCALE)
-	_draw_shoe(surface, Vector2(706, 112), int(surface_state.get("shoe_remaining", 0)))
-	if bool(surface_state.get("boss_duel_active", false)) and not surface.surface_animation_active(DEAL_ANIMATION_CHANNEL):
-		_draw_rourke_tell(surface, surface_state)
+		_draw_salon_row(surface, surface_state, "dealer", 0, cards, focus)
+	if live:
+		Salon.hole_sight(surface, surface_state, focus)
 
 
 func _draw_table_patrons(surface, surface_state: Dictionary) -> void:
@@ -3664,6 +3655,8 @@ func _draw_blackjack_table_notice(surface, surface_state: Dictionary) -> void:
 		var hint := "" if surface.surface_animation_active(DEAL_ANIMATION_CHANNEL) else Salon.control_hint(surface, surface_state)
 		surface.surface_label_centered(notice.left(106) if hint.is_empty() else hint, Rect2(18, 318, 864, 21), 11, Salon.IVORY if hint.is_empty() else Salon.GOLD)
 		return
+	if Peek.held(surface_state, int(surface.surface_simulation_time_msec())) >= 0:
+		notice = "Release when the eye closes. Back cancels." if surface.captured_surface_keyboard else "Release when the eye closes. Drag off to cancel."
 	var rect := Rect2(238, 314, 424, 26)
 	var accent := C_ORANGE if notice.to_lower().find("bust") >= 0 else C_YELLOW if notice.to_lower().find("blackjack") >= 0 else C_TEAL
 	TableVisualsScript._draw_neon_panel(surface, rect, accent, 0.18)
@@ -3797,7 +3790,7 @@ func _salon_key(s, box: Rect2, label: String, action: String, enabled: bool, ink
 		s.surface_add_focusable_hit(box, action, i)
 
 
-func _draw_table_actions(s, state: Dictionary) -> void:
+func _draw_table_actions(s, state: Dictionary, focus: Dictionary) -> void:
 	if bool(state.get("table_barred", false)):
 		s.surface_label("TABLE CLOSED", Vector2(600, 379), 15, Salon.ROSE)
 		s.surface_label(str(state.get("barred_reason", "")).left(40), Vector2(600, 400), 10, Salon.IVORY)
@@ -3805,7 +3798,7 @@ func _draw_table_actions(s, state: Dictionary) -> void:
 	var ready := not bool(s.surface_animation_active(DEAL_ANIMATION_CHANNEL))
 	var default_action := "blackjack_deal" if state.get("can_deal", false) else BLACKJACK_SETTLE_ACTION if state.get("settle_available", false) else "blackjack_stand"
 	s.surface_set_button_focus_default(default_action)
-	Salon.peek_controls(s, state, ready)
+	Salon.peek_controls(s, state, focus, ready)
 	var distractions: Array = state.get("distractions", [])
 	for i in range(mini(3, distractions.size())):
 		var label := str(distractions[i].get("label", "Distract"))
@@ -3874,7 +3867,7 @@ func _draw_rourke_tell(surface, state: Dictionary) -> void:
 			surface.draw_rect(Rect2(hand - Vector2(10, 2), Vector2(28, 8)), skin)
 			_draw_rourke_tell_caption(surface, caption, Rect2(648, 181, 226, 23))
 		"hole_swap":
-			var card_edge := Vector2(386.0 + 54.0 * DEALER_CARD_SCALE + 23.0, 198.0)
+			var card_edge := DealerSight.DUEL_HOLE.position + Vector2(23, 40)
 			surface.draw_line(card_edge + Vector2(35, 8), card_edge + Vector2(9, 2), suit, 12)
 			surface.draw_rect(Rect2(card_edge - Vector2(6, 3), Vector2(18, 7)), skin)
 			_draw_rourke_tell_caption(surface, caption, Rect2(338, 211, 234, 23))
@@ -3909,7 +3902,7 @@ func _draw_showdown_duel_room_staging(surface, surface_state: Dictionary) -> voi
 		surface.draw_circle(Vector2(guard_x + 9.0, guard_y - 5.0), 7.0, Color(C_PINK.r, C_PINK.g, C_PINK.b, 0.42))
 
 
-func _draw_rourke_duel_actions(surface, surface_state: Dictionary, panel: Rect2) -> void:
+func _draw_rourke_duel_actions(surface, surface_state: Dictionary, panel: Rect2, focus: Dictionary) -> void:
 	var ready: bool = not surface.surface_animation_active(DEAL_ANIMATION_CHANNEL)
 	var counting := bool(surface_state.get("counting_enabled", false))
 	var can_deal := bool(surface_state.get("can_deal", false))
@@ -3917,22 +3910,19 @@ func _draw_rourke_duel_actions(surface, surface_state: Dictionary, panel: Rect2)
 	var counting_label := "Count on" if counting else "Count off"
 	_draw_table_button(surface, Rect2(791, 351, 79, 20), counting_label, "blackjack_count_toggle", 0, C_SOFT, true, false, true)
 	if not can_deal:
-		_draw_table_button(surface, Rect2(730, 351, 54, 20), "Peek", "blackjack_peek", 0, C_PINK, ready and bool(surface_state.get("peek_available", false)), false, true)
+		Salon.peek_controls(surface, surface_state, focus, ready)
 	var fixed_bet := int(surface_state.get("selected_stake", 0))
-	var hint := "Same bet each hand."
 	if can_deal:
 		_draw_table_button(surface, Rect2(598, 376, 272, 39), "Deal · Bet %d chips" % fixed_bet, "blackjack_deal", 0, C_YELLOW, ready, false, true)
 	elif can_settle:
-		hint = "Compare hands and pay."
 		_draw_table_button(surface, Rect2(598, 376, 272, 39), "Settle", BLACKJACK_SETTLE_ACTION, 0, C_YELLOW, ready, false, true)
 	else:
 		var can_double := bool(surface_state.get("can_double", false))
-		hint = "Double draws one card." if can_double else "Hit or stand keeps the bet."
 		_draw_table_button(surface, Rect2(598, 376, 60, 39), "Hit", "blackjack_hit", 0, C_TEAL, ready and bool(surface_state.get("can_hit", false)), false, true)
 		_draw_table_button(surface, Rect2(666, 376, 62, 39), "Stand", "blackjack_stand", 0, C_CYAN, ready and bool(surface_state.get("can_stand", false)), false, true)
 		var double_label := "Double to %d chips" % int(surface_state.get("boss_double_stake", fixed_bet * 2)) if can_double else "Double unavailable"
 		_draw_table_button(surface, Rect2(736, 376, 134, 39), double_label, "blackjack_double", 0, C_YELLOW, ready and can_double, false, true)
-	surface.surface_label(hint, panel.position + Vector2(10, 15), 10, C_WHITE)
+	surface.surface_label("Same bet each hand." if can_deal else "Compare hands" if can_settle else "Your move", panel.position + Vector2(10, 15), 10, C_WHITE)
 
 	var challenge_panel := Rect2(18, 350, 552, 68)
 	TableVisualsScript._draw_neon_panel(surface, challenge_panel, C_ORANGE, 0.12)
@@ -4056,7 +4046,7 @@ func _draw_salon_hands(surface, state: Dictionary) -> void:
 		_draw_chip_stack(surface, Salon.WAGER, state.get("chip_stack", []), 0.65)
 
 
-func _draw_salon_row(s, state: Dictionary, zone: String, hand: int, cards: Array) -> void:
+func _draw_salon_row(s, state: Dictionary, zone: String, hand: int, cards: Array, focus: Dictionary = {}) -> void:
 	if cards.is_empty():
 		return
 	var hands := _salon_hands(state).size()
@@ -4088,17 +4078,9 @@ func _draw_salon_row(s, state: Dictionary, zone: String, hand: int, cards: Array
 		elif added > 0 and i < added:
 			var old := Salon.position(zone, hand, i, added, hands, seat)
 			at = old.lerp(at, smoothstep(0, 300, elapsed))
-		if zone == "dealer" and i == 1:
-			var held := Peek.held(state, now)
-			var turned := int(state.get("peek", {}).get("turned", -1))
-			if held >= 0 and cards[i].get("hidden", false):
-				var lift := smoothstep(0, Peek.LIFT_MSEC, held)
-				Salon.card(s, cards[i], at, scale, 7 * lift, 0.24 * lift, -0.13 * lift)
-				continue
-			if turned >= 0 and now >= turned and now - turned < Peek.TURN_MSEC:
-				var t := smoothstep(0, Peek.TURN_MSEC, now - turned)
-				Salon.card(s, cards[i], at, scale, 7 * (1 - t) + 5 * sin(t * PI), 0.24 + 0.76 * t, -0.13 * (1 - t))
-				continue
+		if zone == "dealer" and i == 1 and cards.size() == 2:
+			Salon.hole_card(s, state, focus, cards[i])
+			continue
 		Salon.card(s, cards[i], at, scale)
 	if zone == "dealer" and _hand_cards_revealed_for_deal(s, state, zone, hand, cards):
 		var hidden := cards.size() > 1 and bool(cards[1].get("hidden", false))
@@ -4229,7 +4211,7 @@ func _draw_chip_payout_animation(surface, surface_state: Dictionary) -> void:
 	surface.surface_label_centered(label.left(42), label_rect.grow(-5), 12, accent)
 
 
-func _draw_card_row_for_table(surface, surface_state: Dictionary, cards: Array, start: Vector2, zone: String, hand_index: int = 0, scale: float = 1.0) -> void:
+func _draw_card_row_for_table(surface, surface_state: Dictionary, cards: Array, start: Vector2, zone: String, hand_index: int = 0, scale: float = 1.0, focus: Dictionary = {}) -> void:
 	var spacing := 54.0 * scale
 	if cards.size() > 1:
 		if zone == "player":
@@ -4238,6 +4220,9 @@ func _draw_card_row_for_table(surface, surface_state: Dictionary, cards: Array, 
 			spacing = minf(spacing, 176.0 / float(cards.size() - 1))
 	for i in range(cards.size()):
 		if _card_waiting_for_deal_animation(surface, surface_state, zone, hand_index, i):
+			continue
+		if zone == "dealer" and i == 1 and cards.size() == 2:
+			Salon.hole_card(surface, surface_state, focus, cards[i])
 			continue
 		_draw_card(surface, cards[i], start + Vector2(float(i) * spacing, 0), scale)
 
@@ -5522,7 +5507,7 @@ func _player_hand_card_target(hand_index: int, card_index: int) -> Vector2:
 
 
 func _dealer_card_target(card_index: int) -> Vector2:
-	return Vector2(386, 158) + Vector2(float(card_index) * 54.0 * DEALER_CARD_SCALE, 0)
+	return DealerSight.DUEL_ROW + Vector2(float(card_index) * 54.0 * DEALER_CARD_SCALE, 0)
 
 
 func _patron_hand_card_target(patron_index: int, card_index: int) -> Vector2:
@@ -7412,7 +7397,7 @@ func _start_distraction_command(index: int, ui_state: Dictionary, table: Diction
 	ui_state["dealer_distraction_id"] = distraction_id
 	ui_state["dealer_distraction_noise"] = int(distraction.get("noise", 0))
 	ui_state["dealer_distraction_cover"] = int(distraction.get("cover", 0))
-	return _message_command(ui_state, "%s draws the spotlight away. Hold Peek and release while the card is in shadow." % str(distraction.get("label", "Distraction")))
+	return _message_command(ui_state, "%s draws the dealer away. Hold Peek and release when the eye closes." % str(distraction.get("label", "Distraction")))
 
 
 func _cover_patron_command(index: int, ui_state: Dictionary, table: Dictionary) -> Dictionary:
@@ -8383,15 +8368,17 @@ func _sample_dealer_focus(profile: Dictionary, session: Dictionary, now: int, ba
 	var blink := phase > 0.94 and phase < 0.985
 	var peek_danger := clampi(attention + (0 if active else int(abs(sweep) * 16.0)) + int(snitch_risk / 4.0), 0, 100)
 	var beam := DealerSight.project(phase, attention, peek_danger, peek_window_percent, session, now)
-	var peek_window_open := not DealerSight.covers(beam, DealerSight.HOLE)
+	var peek_window_open := not DealerSight.covers(beam, DealerSight.hole(beam))
 	var watching_player := DealerSight.covers(beam, Rect2(416, 233, 72, 50))
-	var gaze_phase := "looking away" if active else "checking tray" if peek_window_open else "watching you" if watching_player else "guarding card"
-	var body_language := "shoulder turned" if active else "checks payout tray" if peek_window_open else "eyes on your chips" if watching_player else "tracks the felt"
+	var toward_shoe := float(beam.left) + float(beam.right) > 0.0
+	var glance := "checking shoe" if toward_shoe else "checking tray"
+	var gaze_phase := glance if peek_window_open else "watching you" if watching_player else "guarding card"
+	var body_language := "shoulder turned" if active and peek_window_open else glance if peek_window_open else "eyes on your chips" if watching_player else "tracks the felt"
 	return {
 		"lookaway_active": active,
 		"lookaway_remaining_msec": remaining,
 		"attention_meter": attention,
-		"status": "looking away" if active else "locked on" if attention >= 70 else "watching",
+		"status": "looking away" if peek_window_open else "locked on" if attention >= 70 else "watching",
 		"tell": str(profile.get("tell", "watches hands more than faces")),
 		"distraction_id": str(session.get("dealer_distraction_id", "")),
 		"gaze_phase": gaze_phase,

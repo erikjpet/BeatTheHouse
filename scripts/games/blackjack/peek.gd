@@ -6,17 +6,19 @@ const LIFT := "blackjack_peek_lift"
 const RELEASE := "blackjack_peek_release"
 const FOLD := "blackjack_peek_fold"
 const BUTTON := Rect2(686, 391, 110, 29)
+const DUEL_BUTTON := Rect2(706, 349, 78, 23)
 const LIFT_MSEC := 380
 const STEADY_MSEC := 1200
 const TURN_MSEC := 340
 
 
-static func intent(phase: String, pos: Vector2) -> Dictionary:
+static func intent(phase: String, pos: Vector2, duel: bool = false) -> Dictionary:
+	var button := DUEL_BUTTON if duel else BUTTON
 	var action := ""
 	match phase:
 		"begin": action = LIFT
 		"cancel": action = FOLD
-		"end": action = RELEASE if BUTTON.grow(10).has_point(pos) else FOLD
+		"end": action = RELEASE if button.grow(10).has_point(pos) else FOLD
 		_: return {"handled": false}
 	return {"handled": true, "blackjack_surface_intent": action, "blackjack_surface_intent_index": 0}
 

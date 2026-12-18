@@ -483,7 +483,7 @@ func inventory_item_view_list() -> Array:
 	var result: Array = []
 	var selected_id := selected_active_item_id()
 	for item_value in run_state.inventory:
-		var item_id := _inventory_value_id(item_value)
+		var item_id := RunState._inventory_item_id(item_value)
 		var runtime_definition: Dictionary = item_value if typeof(item_value) == TYPE_DICTIONARY else {}
 		var detail := _inventory_item_detail(item_id, selected_id, runtime_definition)
 		if not detail.is_empty():
@@ -2512,9 +2512,3 @@ func _service_success(result: Dictionary) -> Dictionary:
 
 func _service_error(message: String) -> Dictionary:
 	return IoResultScript.failed(FAILED, "service_rejected", PlayerTextScript.support_message(message), {"result": {}})
-
-
-static func _inventory_value_id(value: Variant) -> String:
-	if typeof(value) == TYPE_DICTIONARY:
-		return str((value as Dictionary).get("id", "")).strip_edges()
-	return str(value).strip_edges()

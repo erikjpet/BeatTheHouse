@@ -1,14 +1,40 @@
 class_name RunState
 extends RefCounted
 
+# State, signals and public commands stay on the run. Domain rules take it as an argument.
+const Alcohol := preload("res://scripts/core/run/player/alcohol.gd")
+const CasinoFinance := preload("res://scripts/core/run/casino/casino_finance.gd")
+const CasinoFloor := preload("res://scripts/core/run/casino/casino_floor.gd")
+const CasinoRewards := preload("res://scripts/core/run/casino/casino_rewards.gd")
+const CasinoShowdown := preload("res://scripts/core/run/casino/casino_showdown.gd")
+const DebtLedger := preload("res://scripts/core/run/player/debt_ledger.gd")
+const DeliveryJobs := preload("res://scripts/core/run/world/delivery_jobs.gd")
+const EventQueue := preload("res://scripts/core/run/rooms/event_queue.gd")
+const HomeManagement := preload("res://scripts/core/run/player/home_management.gd")
+const InventoryEffects := preload("res://scripts/core/run/player/inventory_effects.gd")
+const MusicArrangement := preload("res://scripts/core/run/player/music_arrangement.gd")
+const NumbersDesk := preload("res://scripts/core/run/world/numbers_desk.gd")
+const PoliceEncounter := preload("res://scripts/core/run/world/police_encounter.gd")
+const RoomEntry := preload("res://scripts/core/run/rooms/room_entry.gd")
+const RoomMembership := preload("res://scripts/core/run/rooms/room_membership.gd")
+const RoomStorage := preload("res://scripts/core/run/persistence/room_storage.gd")
+const RunPersistence := preload("res://scripts/core/run/persistence/run_persistence.gd")
+const SaveNormalization := preload("res://scripts/core/run/persistence/save_normalization.gd")
+const ScenarioFinalizer := preload("res://scripts/core/run/rooms/scenario_finalizer.gd")
+const ScenarioSession := preload("res://scripts/core/run/rooms/scenario_session.gd")
+const SecurityPressure := preload("res://scripts/core/run/player/security_pressure.gd")
+const TicketPiles := preload("res://scripts/core/run/player/ticket_piles.gd")
+const TownGeneration := preload("res://scripts/core/run/world/town_generation.gd")
+const TravelRoutes := preload("res://scripts/core/run/world/travel_routes.gd")
+const TurnTransaction := preload("res://scripts/core/run/rooms/turn_transaction.gd")
+const WorldSequences := preload("res://scripts/core/run/world/world_sequences.gd")
+
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const RunMoneyFlowArchiveScript := preload("res://scripts/core/run_money_flow_archive.gd")
-const PersistentEnvironmentProjectionScript := preload("res://scripts/core/persistent_environment_projection.gd")
 const INACTIVE_STORAGE_PROJECTION_BUDGET := 4 * 1024 * 1024
 const INACTIVE_CASINO_STORAGE_PREFIX := "casino-room::"
 const RunStateSchemaScript := preload("res://scripts/core/run_state_schema.gd")
 const BarPoolWager := preload("res://scripts/core/bar_pool_wager.gd")
-const TravelJourneyReceiptScript := preload("res://scripts/core/travel_journey_receipt.gd")
 const ScratchTicketWallet := preload("res://scripts/core/scratch_ticket_wallet.gd")
 const CrewRunFacadeScript := preload("res://scripts/core/crew_run_facade.gd")
 const GrandCasinoRunFacadeScript := preload("res://scripts/core/grand_casino_run_facade.gd")
@@ -29,22 +55,13 @@ const CREW_PACKAGE_SUCCESS_REPUTATION := 25
 const GrandCasinoDuelModelScript := preload("res://scripts/core/grand_casino_duel_model.gd")
 const CageEconomyModelScript := preload("res://scripts/core/cage_economy_model.gd")
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
-const ScenarioOperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
 const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
 const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenario_sequence_schema.gd")
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew_world_sequence_adapter.gd")
 const WorldSequencePackageCatalogScript := preload("res://scripts/core/world_sequence_package_catalog.gd")
 const RoomPresentationPublicationScript := preload("res://scripts/core/room_presentation_publication.gd")
-const EnvironmentBaseSemanticRecordsScript := preload("res://scripts/core/environment_base_semantic_records.gd")
-const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slot_binder.gd")
-const EnvironmentObjectManifestScript := preload("res://scripts/core/environment_object_manifest.gd")
-const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
-const EnvironmentSemanticInventoryScript := preload("res://scripts/core/environment_semantic_inventory.gd")
-const ScenarioLayoutResolverScript := preload("res://scripts/core/scenario_layout_resolver.gd")
-const ArtContractsScript := preload("res://scripts/core/art_contracts.gd")
 const TownStateScript := preload("res://scripts/core/town_state.gd")
-const PoliceSweepModelScript := preload("res://scripts/core/police_sweep_model.gd")
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
 const CrewRecruitmentModelScript := preload("res://scripts/core/crew_recruitment_model.gd")
 const CrewPlayModelScript := preload("res://scripts/core/crew_play_model.gd")
@@ -506,8 +523,6 @@ var run_failure_reason: String = FAILURE_NONE
 var run_failure_message: String = ""
 var run_spending_score: int = 0
 var defer_next_bankroll_zero_failure: bool = false
-var _item_effects_by_id: Dictionary = {}
-var _item_effects_loaded: bool = false
 var _item_definitions_by_id: Dictionary = {}
 var _item_definitions_loaded: bool = false
 var _item_effect_total_cache: Dictionary = {}
@@ -537,7 +552,7 @@ const TURN_TRANSACTION_SCALAR_FIELDS := [
 	"run_spending_score", "defer_next_bankroll_zero_failure",
 	"_crew_private_authority_id", "_crew_heist_private_capsule",
 	"_crew_heist_private_fingerprint",
-	"_item_effects_loaded", "_item_definitions_loaded",
+	"_item_definitions_loaded",
 	"_owned_item_lookup_cache_valid", "_turn_transaction_test_failure_stage",
 ]
 const TURN_TRANSACTION_COLLECTION_FIELDS := [
@@ -557,13 +572,13 @@ const TURN_TRANSACTION_COLLECTION_FIELDS := [
 	"scenario_host_transaction_ledger", "crew_match_marks",
 	"crew_contraband_stash", "crew_recruitment_encounters", "crew_play_state", "crew_heist_state",
 	"heat_history", "grand_casino_atm_interest_notifications",
-	"closing_time_state", "home_state", "_item_effects_by_id",
+	"closing_time_state", "home_state",
 	"_item_definitions_by_id", "_item_effect_total_cache", "_item_effect_bundle_cache",
 	"_owned_item_lookup_cache", "_scenario_sequence_definition_cache",
 	"world_sequence_registrations", "_world_sequence_definition_cache",
 ]
 const TURN_TRANSACTION_SHALLOW_CACHE_FIELDS := [
-	"_item_effects_by_id", "_item_definitions_by_id", "_item_effect_total_cache",
+	"_item_definitions_by_id", "_item_effect_total_cache",
 	"_item_effect_bundle_cache", "_owned_item_lookup_cache", "_scenario_sequence_definition_cache",
 ]
 const TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS := [
@@ -637,15 +652,15 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 	rourke_actions_until_move = ROURKE_MOVE_EVALUATION_ACTIONS
 	rourke_off_floor_actions = 0
 	rourke_floor_action_index = 0
-	linda_cage_state = _default_linda_cage_state()
-	grand_casino_room_heat_accumulators = _empty_grand_casino_room_heat_accumulators()
+	linda_cage_state = CasinoFloor.default_linda_cage_state()
+	grand_casino_room_heat_accumulators = CasinoFloor.empty_room_heat_accumulators()
 	rival_cheaters = []
 	rival_cheater_day = 0
 	rourke_escort_state = {}
 	pending_triggered_events = []
 	pending_bags = []
 	active_triggered_event = {}
-	_reset_event_cadence_state()
+	EventQueue.reset_event_cadence_state(self)
 	music_arrangement_state = {}
 	music_tempo_state = {}
 	music_choreography_state = {}
@@ -705,7 +720,7 @@ func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dict
 	if is_tutorial_run():
 		narrative_flags["tutorial_active"] = true
 		narrative_flags["tutorial_beat"] = 1
-	_record_heat_history(false)
+	SecurityPressure.record_heat_history(self, false)
 
 
 func environment_test_player_state() -> Dictionary:
@@ -871,59 +886,7 @@ func selected_home_archetype_id() -> String:
 
 
 func initialize_home_from_profile(home_archetype: Dictionary, node_id: String, profile: Dictionary) -> void:
-	var home_id := str(home_archetype.get("id", "")).strip_edges()
-	var home_node_id := node_id.strip_edges()
-	if home_node_id.is_empty():
-		home_node_id = home_id
-	if home_id.is_empty() or home_node_id.is_empty():
-		return
-	var current_day := game_day()
-	var tenure_profile := JsonCoerceScript._copy_dict(profile.get("tenure", {}))
-	var tenure_type := str(tenure_profile.get("type", "")).strip_edges().to_lower()
-	var tenure: Dictionary = {}
-	if tenure_type == HOME_TENURE_STAY:
-		tenure = {
-			"type": HOME_TENURE_STAY,
-			"days_remaining": maxi(0, int(tenure_profile.get("prepaid_days", tenure_profile.get("days_remaining", 3)))),
-			"renewal_cost": maxi(0, int(tenure_profile.get("renewal_cost", 45))),
-			"renewal_days": maxi(1, int(tenure_profile.get("renewal_days", 1))),
-			"expiry_message": str(tenure_profile.get("expiry_message", "")),
-		}
-	else:
-		var first_due_in_days := maxi(0, int(tenure_profile.get("first_due_in_days", tenure_profile.get("due_in_days", 7))))
-		var payment_label := str(tenure_profile.get("payment_label", "rent")).strip_edges().to_lower()
-		if payment_label.is_empty():
-			payment_label = "rent"
-		var action_label := str(tenure_profile.get("action_label", "Pay %s" % payment_label.capitalize())).strip_edges()
-		if action_label.is_empty():
-			action_label = "Pay %s" % payment_label.capitalize()
-		tenure = {
-			"type": HOME_TENURE_RENT,
-			"rent_amount": maxi(0, int(tenure_profile.get("rent_amount", 90))),
-			"due_day": current_day + first_due_in_days,
-			"cycle_days": maxi(1, int(tenure_profile.get("cycle_days", 7))),
-			"grace_days": maxi(0, int(tenure_profile.get("grace_days", 3))),
-			"payment_label": payment_label,
-			"action_label": action_label,
-			"eviction_message": str(tenure_profile.get("eviction_message", "")),
-		}
-	var home_display_name := str(home_archetype.get("display_name", "")).strip_edges()
-	if home_display_name.is_empty():
-		var name_nouns := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(home_archetype.get("name_nouns", [])))
-		home_display_name = str(name_nouns[0]) if not name_nouns.is_empty() else home_id.replace("_", " ").capitalize()
-	home_state = _normalize_home_state({
-		"active": true,
-		"lost": false,
-		"act_index": maxi(1, act_index),
-		"home_archetype_id": home_id,
-		"home_node_id": home_node_id,
-		"parent_archetype_id": str(home_archetype.get("parent_archetype", "")).strip_edges(),
-		"display_name": home_display_name,
-		"started_day": current_day,
-		"lost_day": 0,
-		"lost_reason": "",
-		"tenure": tenure,
-	})
+	HomeManagement.initialize_from_profile(self, home_archetype, node_id, profile)
 
 
 func game_day() -> int:
@@ -971,10 +934,10 @@ func advance_game_clock_minutes_in_steps(amount: int, frame_boundary: Signal = S
 				restore_runtime_rollback(rollback_run)
 				return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(delivery_result.get("errors", []))}
 			delivery_resolved = true
-	_process_grand_casino_atm_interest_boundaries(previous_minutes, game_clock_minutes)
+	CasinoFinance.process_atm_interest_boundaries(self, previous_minutes, game_clock_minutes)
 	if next_day > previous_day:
-		_advance_grand_casino_staff_day_rollovers(previous_day, next_day)
-		_advance_home_day_rollovers(previous_day, next_day)
+		CasinoFloor.advance_staff_day_rollovers(self, previous_day, next_day)
+		HomeManagement.advance_day_rollovers(self, previous_day, next_day)
 	if clock_membership_will_change and not current_environment.is_empty():
 		if not frame_boundary.is_null():
 			await frame_boundary
@@ -1008,7 +971,7 @@ func advance_numbers_past_post_travel_actions(travel_minutes: int) -> int:
 	var actions := maxi(1, int(ceil(float(travel_minutes) / float(ACTION_CLOCK_MINUTES))))
 	var rollback_run := to_dict()
 	_advance_global_boundary_start(actions)
-	_advance_global_boundary_after_encounter(actions)
+	_advance_narrative_action_timers(actions)
 	_advance_global_boundary_before_local_cooldown(actions)
 	if not _advance_global_boundary_finish(actions):
 		from_dict(rollback_run)
@@ -1017,7 +980,7 @@ func advance_numbers_past_post_travel_actions(travel_minutes: int) -> int:
 
 
 func closing_time_status() -> Dictionary:
-	return _normalize_closing_time_state(closing_time_state)
+	return SaveNormalization.normalize_closing_time_state(closing_time_state)
 
 
 func closing_time_active() -> bool:
@@ -1031,7 +994,7 @@ func closing_time_forced_travel_required() -> bool:
 func begin_closing_time(environment_data: Dictionary, current_minute: int, grace_actions: int = CLOSING_TIME_DEFAULT_GRACE_ACTIONS) -> Dictionary:
 	var environment_id := str(environment_data.get("id", environment_data.get("world_node_id", environment_data.get("archetype_id", "")))).strip_edges()
 	var display_name := str(environment_data.get("display_name", environment_id.replace("_", " ").capitalize()))
-	closing_time_state = _normalize_closing_time_state({
+	closing_time_state = SaveNormalization.normalize_closing_time_state({
 		"phase": CLOSING_TIME_PHASE_GRACE,
 		"environment_id": environment_id,
 		"world_node_id": str(environment_data.get("world_node_id", environment_data.get("archetype_id", ""))).strip_edges(),
@@ -1048,7 +1011,7 @@ func begin_closing_time(environment_data: Dictionary, current_minute: int, grace
 func spend_closing_time_grace_action() -> Dictionary:
 	if closing_time_state.is_empty():
 		return {}
-	var state := _normalize_closing_time_state(closing_time_state)
+	var state := SaveNormalization.normalize_closing_time_state(closing_time_state)
 	var remaining := maxi(0, int(state.get("grace_actions_remaining", 0)))
 	if remaining > 0:
 		remaining -= 1
@@ -1079,442 +1042,49 @@ func is_current_home_environment() -> bool:
 
 
 func sleep_at_home() -> Dictionary:
-	if is_terminal():
-		return {"ok": false, "message": "This run is already over."}
-	if not is_current_home_environment():
-		return {"ok": false, "message": "You need to be home to sleep."}
-	var rollback_run := to_dict()
-	var rollback_environment := current_environment.duplicate(true)
-	var rollback_world_map := world_map.duplicate(true)
-	var rollback_room_states := grand_casino_room_states.duplicate(true)
-	var rng := create_rng()
-	var hours := rng.randi_range(HOME_SLEEP_MIN_HOURS, HOME_SLEEP_MAX_HOURS)
-	save_rng(rng)
-	var minutes := hours * 60
-	var heat_before := suspicion_level()
-	var drunk_before := drunk_level
-	var pending_drunk_before := pending_drunk_absorption_amount()
-	if pending_drunk_before > 0:
-		change_pending_drunk_absorption(-pending_drunk_before)
-	var heat_recovery := mini(heat_before, hours * HOME_SLEEP_HEAT_RECOVERY_PER_HOUR)
-	if heat_recovery > 0:
-		add_suspicion("home_sleep", -heat_recovery, "recovery", true, {
-			"environment_id": str(current_environment.get("id", "")),
-			"environment_archetype_id": str(current_environment.get("archetype_id", "")),
-		})
-	var drunk_recovery := mini(drunk_level, hours * HOME_SLEEP_DRUNK_RECOVERY_PER_HOUR)
-	if drunk_recovery > 0:
-		change_drunk(-drunk_recovery)
-	var clock_result := advance_game_clock_minutes(minutes)
-	if not bool(clock_result.get("ok", false)):
-		from_dict(rollback_run)
-		current_environment = rollback_environment
-		world_map = rollback_world_map
-		grand_casino_room_states = rollback_room_states
-		return {"ok": false, "message": "Sleep could not cross the night boundary safely.", "errors": JsonCoerceScript._copy_array(clock_result.get("errors", []))}
-	var heat_after := suspicion_level()
-	var drunk_after := drunk_level
-	var message := "You sleep for %d hours and wake with a clearer head." % hours
-	log_story({
-		"type": "home_sleep",
-		"hours": hours,
-		"minutes": minutes,
-		"heat_delta": heat_after - heat_before,
-		"drunk_delta": drunk_after - drunk_before,
-		"pending_drunk_cleared": pending_drunk_before,
-		"game_clock_minutes": game_clock_minutes,
-		"environment_id": str(current_environment.get("id", "")),
-		"message": message,
-	})
-	return {
-		"ok": true,
-		"type": "home_sleep",
-		"hours": hours,
-		"minutes": minutes,
-		"heat_before": heat_before,
-		"heat_after": heat_after,
-		"heat_delta": heat_after - heat_before,
-		"drunk_before": drunk_before,
-		"drunk_after": drunk_after,
-		"drunk_delta": drunk_after - drunk_before,
-		"pending_drunk_cleared": pending_drunk_before,
-		"message": message,
-	}
+	return HomeManagement.sleep(self)
 
 
 func home_status_summary() -> String:
-	if home_state.is_empty():
-		return "No home clock."
-	if bool(home_state.get("lost", false)):
-		return "Home lost on day %d." % maxi(1, int(home_state.get("lost_day", game_day())))
-	var name := str(home_state.get("display_name", "Home"))
-	var tenure := JsonCoerceScript._copy_dict(home_state.get("tenure", {}))
-	var tenure_type := str(tenure.get("type", "")).strip_edges()
-	if tenure_type == HOME_TENURE_STAY:
-		var days_remaining := maxi(0, int(tenure.get("days_remaining", 0)))
-		var day_word := "day" if days_remaining == 1 else "days"
-		return "%s: %d prepaid %s left." % [name, days_remaining, day_word]
-	if tenure_type == HOME_TENURE_RENT:
-		var status := home_tenure_status()
-		var rent_amount := int(status.get("amount", tenure.get("rent_amount", 0)))
-		var payment_label := str(status.get("payment_label", tenure.get("payment_label", "rent"))).strip_edges().to_lower()
-		if payment_label.is_empty():
-			payment_label = "rent"
-		if bool(status.get("due", false)):
-			if bool(status.get("overdue", false)):
-				return "%s: %s $%d overdue, %d grace day(s) left." % [name, payment_label, rent_amount, int(status.get("grace_remaining", 0))]
-			return "%s: %s $%d due today." % [name, payment_label, rent_amount]
-		return "%s: %s $%d due day %d." % [name, payment_label, rent_amount, int(status.get("due_day", game_day()))]
-	return "%s: tenure active." % name
+	return HomeManagement.status_summary(self)
 
 
 func home_tenure_status() -> Dictionary:
-	if home_state.is_empty():
-		return {"active": false, "summary": "No home."}
-	var state := _normalize_home_state(home_state)
-	var tenure := JsonCoerceScript._copy_dict(state.get("tenure", {}))
-	var tenure_type := str(tenure.get("type", "")).strip_edges()
-	var current_day := game_day()
-	if bool(state.get("lost", false)) or not bool(state.get("active", false)):
-		return {
-			"active": false,
-			"lost": true,
-			"summary": "Home access is lost.",
-		}
-	if tenure_type == HOME_TENURE_STAY:
-		var days_remaining := maxi(0, int(tenure.get("days_remaining", 0)))
-		var day_word := "day" if days_remaining == 1 else "days"
-		return {
-			"active": true,
-			"type": HOME_TENURE_STAY,
-			"days_remaining": days_remaining,
-			"renewal_cost": maxi(0, int(tenure.get("renewal_cost", 0))),
-			"renewal_days": maxi(1, int(tenure.get("renewal_days", 1))),
-			"due": days_remaining <= 1,
-			"overdue": days_remaining <= 0,
-			"summary": "%s: %d prepaid %s left." % [str(state.get("display_name", "Home")), days_remaining, day_word],
-		}
-	var due_day := maxi(1, int(tenure.get("due_day", current_day)))
-	var grace_days := maxi(0, int(tenure.get("grace_days", 0)))
-	var overdue_days := maxi(0, current_day - due_day)
-	var due := current_day >= due_day
-	var rent_amount := maxi(0, int(tenure.get("rent_amount", 0)))
-	var payment_label := str(tenure.get("payment_label", "rent")).strip_edges().to_lower()
-	if payment_label.is_empty():
-		payment_label = "rent"
-	var action_label := str(tenure.get("action_label", "Pay %s" % payment_label.capitalize())).strip_edges()
-	if action_label.is_empty():
-		action_label = "Pay %s" % payment_label.capitalize()
-	var summary := "%s: %s $%d due day %d." % [str(state.get("display_name", "Home")), payment_label, rent_amount, due_day]
-	if due:
-		summary = "%s: %s $%d due today." % [str(state.get("display_name", "Home")), payment_label, rent_amount]
-	if overdue_days > 0:
-		summary = "%s: %s $%d overdue, %d grace day(s) left." % [str(state.get("display_name", "Home")), payment_label, rent_amount, maxi(0, grace_days - overdue_days)]
-	return {
-		"active": true,
-		"type": HOME_TENURE_RENT,
-		"amount": rent_amount,
-		"payment_label": payment_label,
-		"action_label": action_label,
-		"due_day": due_day,
-		"cycle_days": maxi(1, int(tenure.get("cycle_days", 1))),
-		"grace_days": grace_days,
-		"due": due,
-		"overdue": overdue_days > 0,
-		"overdue_days": overdue_days,
-		"grace_remaining": maxi(0, grace_days - overdue_days),
-		"eviction_day": due_day + grace_days + 1,
-		"summary": summary,
-	}
+	return HomeManagement.tenure_status(self)
 
 
 func home_tenure_action_status() -> Dictionary:
-	var status := home_tenure_status()
-	if not bool(status.get("active", false)) or not is_current_home_environment():
-		return {"available": false, "enabled": false, "label": "Home", "disabled_reason": "No active home tenure here."}
-	var tenure_type := str(status.get("type", ""))
-	if tenure_type == HOME_TENURE_STAY:
-		var renewal_cost := maxi(0, int(status.get("renewal_cost", 0)))
-		var enabled := bankroll >= renewal_cost
-		return {
-			"available": true,
-			"enabled": enabled,
-			"type": HOME_TENURE_STAY,
-			"label": "Renew Stay",
-			"cost": renewal_cost,
-			"disabled_reason": "" if enabled else "Need $%d to renew the room." % renewal_cost,
-		}
-	if tenure_type == HOME_TENURE_RENT:
-		var payment_label := str(status.get("payment_label", "rent")).strip_edges().to_lower()
-		if payment_label.is_empty():
-			payment_label = "rent"
-		var action_label := str(status.get("action_label", "Pay %s" % payment_label.capitalize())).strip_edges()
-		if action_label.is_empty():
-			action_label = "Pay %s" % payment_label.capitalize()
-		if not bool(status.get("due", false)):
-			return {
-				"available": false,
-				"enabled": false,
-				"type": HOME_TENURE_RENT,
-				"label": action_label,
-				"payment_label": payment_label,
-				"cost": int(status.get("amount", 0)),
-				"disabled_reason": "%s is not due until day %d." % [payment_label.capitalize(), int(status.get("due_day", game_day()))],
-			}
-		var amount := maxi(0, int(status.get("amount", 0)))
-		var enabled := bankroll >= amount
-		return {
-			"available": true,
-			"enabled": enabled,
-			"type": HOME_TENURE_RENT,
-			"label": action_label,
-			"payment_label": payment_label,
-			"cost": amount,
-			"disabled_reason": "" if enabled else "Need $%d to pay %s." % [amount, payment_label],
-		}
-	return {"available": false, "enabled": false, "label": "Home", "disabled_reason": "Home tenure is not configured."}
+	return HomeManagement.tenure_action_status(self)
 
 
 func pay_home_tenure() -> Dictionary:
-	var action := home_tenure_action_status()
-	if not bool(action.get("available", false)):
-		return {"ok": false, "message": str(action.get("disabled_reason", "No payment is due."))}
-	if not bool(action.get("enabled", false)):
-		return {"ok": false, "message": str(action.get("disabled_reason", "Not enough bankroll."))}
-	var tenure := JsonCoerceScript._copy_dict(home_state.get("tenure", {}))
-	var action_type := str(action.get("type", ""))
-	var cost := maxi(0, int(action.get("cost", 0)))
-	if cost > 0:
-		change_bankroll(-cost, true)
-		run_spending_score = maxi(0, run_spending_score + cost)
-	var message := ""
-	if action_type == HOME_TENURE_STAY:
-		var added_days := maxi(1, int(tenure.get("renewal_days", 1)))
-		tenure["days_remaining"] = maxi(0, int(tenure.get("days_remaining", 0))) + added_days
-		home_state["tenure"] = tenure
-		message = "Renewed the room for %d more day(s)." % added_days
-	elif action_type == HOME_TENURE_RENT:
-		var cycle_days := maxi(1, int(tenure.get("cycle_days", 1)))
-		tenure["due_day"] = game_day() + cycle_days
-		home_state["tenure"] = tenure
-		var payment_label := str(action.get("payment_label", tenure.get("payment_label", "rent"))).strip_edges().to_lower()
-		if payment_label.is_empty():
-			payment_label = "rent"
-		message = "Paid %s. Next due day %d." % [payment_label, int(tenure.get("due_day", game_day()))]
-	else:
-		return {"ok": false, "message": "Home payment is not configured."}
-	log_story({
-		"type": "home_tenure_payment",
-		"home_archetype_id": str(home_state.get("home_archetype_id", "")),
-		"amount": cost,
-		"day": game_day(),
-		"message": message,
-	})
-	return {"ok": true, "message": message, "bankroll_delta": -cost}
+	return HomeManagement.pay_tenure(self)
 
 
 func current_home_containers() -> Array:
 	if current_environment.is_empty():
 		return []
-	return _normalize_home_containers(JsonCoerceScript._copy_array(current_environment.get("home_containers", [])))
+	return HomeManagement.normalize_containers(JsonCoerceScript._copy_array(current_environment.get("home_containers", [])))
 
 
 func place_home_container(item_id: String, display_name: String, capacity: int) -> Dictionary:
-	var clean_item_id := item_id.strip_edges()
-	if clean_item_id.is_empty() or capacity <= 0:
-		return {"ok": false, "message": "Container item is not configured."}
-	if not is_current_home_environment():
-		return {"ok": false, "message": "Containers can only be placed at your home."}
-	if not inventory.has(clean_item_id):
-		return {"ok": false, "message": "That container is not in your inventory."}
-	var containers := current_home_containers()
-	var container_id := _next_home_container_id(containers, clean_item_id)
-	remove_item(clean_item_id)
-	containers.append({
-		"id": container_id,
-		"item_id": clean_item_id,
-		"display_name": display_name if not display_name.strip_edges().is_empty() else clean_item_id.replace("_", " ").capitalize(),
-		"capacity": maxi(1, capacity),
-		"items": [],
-	})
-	_set_current_home_containers(containers)
-	var message := "Placed %s at home." % str(display_name if not display_name.strip_edges().is_empty() else clean_item_id.replace("_", " ").capitalize())
-	log_story({
-		"type": "home_container_placed",
-		"container_id": container_id,
-		"item_id": clean_item_id,
-		"day": game_day(),
-		"message": message,
-	})
-	return {"ok": true, "message": message, "container_id": container_id}
+	return HomeManagement.place_container(self, item_id, display_name, capacity)
 
 
 func transfer_item_to_home_container(container_id: String, item_id: String) -> Dictionary:
-	var clean_container_id := container_id.strip_edges()
-	var clean_item_id := item_id.strip_edges()
-	if clean_container_id.is_empty() or clean_item_id.is_empty():
-		return {"ok": false, "message": "Storage transfer is not configured."}
-	if not is_current_home_environment():
-		return {"ok": false, "message": "Home storage is not available here."}
-	if not inventory.has(clean_item_id):
-		return {"ok": false, "message": "That item is not in your inventory."}
-	var containers := current_home_containers()
-	var index := _home_container_index(containers, clean_container_id)
-	if index < 0:
-		return {"ok": false, "message": "Container is no longer available."}
-	var container: Dictionary = containers[index]
-	if bool(container.get("meta_loadout", false)):
-		return {"ok": false, "message": "Meta-home loadout bags mirror the items already packed for this run."}
-	var stored_items := JsonCoerceScript._copy_array(container.get("items", []))
-	var capacity := maxi(0, int(container.get("capacity", 0)))
-	if stored_items.size() >= capacity:
-		return {"ok": false, "message": "%s is full." % str(container.get("display_name", "Container"))}
-	remove_item(clean_item_id)
-	stored_items.append(clean_item_id)
-	container["items"] = stored_items
-	containers[index] = container
-	_set_current_home_containers(containers)
-	var message := "Stored %s in %s." % [clean_item_id.replace("_", " ").capitalize(), str(container.get("display_name", "Container"))]
-	return {"ok": true, "message": message, "container_id": clean_container_id, "item_id": clean_item_id}
+	return HomeManagement.store_item(self, container_id, item_id)
 
 
 func transfer_item_from_home_container(container_id: String, item_id: String) -> Dictionary:
-	var clean_container_id := container_id.strip_edges()
-	var clean_item_id := item_id.strip_edges()
-	if clean_container_id.is_empty() or clean_item_id.is_empty():
-		return {"ok": false, "message": "Storage transfer is not configured."}
-	if not is_current_home_environment():
-		return {"ok": false, "message": "Home storage is not available here."}
-	if inventory.has(clean_item_id):
-		return {"ok": false, "message": "You already carry %s." % clean_item_id.replace("_", " ").capitalize()}
-	var containers := current_home_containers()
-	var index := _home_container_index(containers, clean_container_id)
-	if index < 0:
-		return {"ok": false, "message": "Container is no longer available."}
-	var container: Dictionary = containers[index]
-	if bool(container.get("meta_loadout", false)):
-		return {"ok": false, "message": "These items are already carried from the meta-home loadout."}
-	var stored_items := JsonCoerceScript._copy_array(container.get("items", []))
-	if not stored_items.has(clean_item_id):
-		return {"ok": false, "message": "That item is not stored here."}
-	stored_items.erase(clean_item_id)
-	container["items"] = stored_items
-	containers[index] = container
-	add_item(clean_item_id)
-	_set_current_home_containers(containers)
-	var message := "Took %s from %s." % [clean_item_id.replace("_", " ").capitalize(), str(container.get("display_name", "Container"))]
-	return {"ok": true, "message": message, "container_id": clean_container_id, "item_id": clean_item_id}
+	return HomeManagement.retrieve_item(self, container_id, item_id)
 
 
 func transfer_item_between_home_containers(from_container_id: String, to_container_id: String, item_id: String) -> Dictionary:
-	var clean_from_container_id := from_container_id.strip_edges()
-	var clean_to_container_id := to_container_id.strip_edges()
-	var clean_item_id := item_id.strip_edges()
-	if clean_from_container_id.is_empty() or clean_to_container_id.is_empty() or clean_item_id.is_empty():
-		return {"ok": false, "message": "Storage transfer is not configured."}
-	if clean_from_container_id == clean_to_container_id:
-		return {"ok": false, "message": "Choose another container."}
-	if not is_current_home_environment():
-		return {"ok": false, "message": "Home storage is not available here."}
-	var containers := current_home_containers()
-	var from_index := _home_container_index(containers, clean_from_container_id)
-	var to_index := _home_container_index(containers, clean_to_container_id)
-	if from_index < 0 or to_index < 0:
-		return {"ok": false, "message": "Container is no longer available."}
-	var from_container: Dictionary = containers[from_index]
-	var to_container: Dictionary = containers[to_index]
-	if bool(from_container.get("meta_loadout", false)):
-		return {"ok": false, "message": "These items are already carried from the meta-home loadout."}
-	if bool(to_container.get("meta_loadout", false)):
-		return {"ok": false, "message": "Meta-home loadout bags are read-only during this run."}
-	var from_items := JsonCoerceScript._copy_array(from_container.get("items", []))
-	var to_items := JsonCoerceScript._copy_array(to_container.get("items", []))
-	if not from_items.has(clean_item_id):
-		return {"ok": false, "message": "That item is not stored here."}
-	var to_capacity := maxi(0, int(to_container.get("capacity", 0)))
-	if to_capacity > 0 and to_items.size() >= to_capacity:
-		return {"ok": false, "message": "%s is full." % str(to_container.get("display_name", "Container"))}
-	from_items.erase(clean_item_id)
-	to_items.append(clean_item_id)
-	from_container["items"] = from_items
-	to_container["items"] = to_items
-	containers[from_index] = from_container
-	containers[to_index] = to_container
-	_set_current_home_containers(containers)
-	var message := "Moved %s from %s to %s." % [
-		clean_item_id.replace("_", " ").capitalize(),
-		str(from_container.get("display_name", "Container")),
-		str(to_container.get("display_name", "Container")),
-	]
-	return {
-		"ok": true,
-		"message": message,
-		"from_container_id": clean_from_container_id,
-		"to_container_id": clean_to_container_id,
-		"item_id": clean_item_id,
-	}
+	return HomeManagement.move_item(self, from_container_id, to_container_id, item_id)
 
 
 func lose_home(reason: String = "lost") -> Dictionary:
-	if home_state.is_empty() or bool(home_state.get("lost", false)):
-		return {"ok": false, "message": "Home access is already gone."}
-	var clean_reason := reason.strip_edges()
-	if clean_reason.is_empty():
-		clean_reason = "lost"
-	var home_node_id := str(home_state.get("home_node_id", "")).strip_edges()
-	var losing_current_home := is_current_home_environment()
-	home_state["active"] = false
-	home_state["lost"] = true
-	home_state["lost_reason"] = clean_reason
-	home_state["lost_day"] = game_day()
-	narrative_flags["home_lost"] = true
-	narrative_flags["home_lost_reason"] = clean_reason
-	if losing_current_home:
-		current_environment["home_containers"] = []
-		current_environment["home_lost"] = true
-		current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(current_environment)
-	if not world_map.is_empty() and not home_node_id.is_empty():
-		world_map = WorldMap.mark_home_lost(world_map, home_node_id)
-	var message := "Your home access is gone. Anything stored there is lost."
-	log_story({
-		"type": "home_lost",
-		"home_node_id": home_node_id,
-		"reason": clean_reason,
-		"day": game_day(),
-		"message": message,
-	})
-	return {"ok": true, "message": message}
-
-
-func _advance_home_day_rollovers(previous_day: int, next_day: int) -> void:
-	if previous_day >= next_day or not home_is_active():
-		return
-	for day in range(previous_day + 1, next_day + 1):
-		_advance_home_for_day(day)
-		if not home_is_active():
-			return
-
-
-func _advance_home_for_day(current_day: int) -> void:
-	var tenure := JsonCoerceScript._copy_dict(home_state.get("tenure", {}))
-	var tenure_type := str(tenure.get("type", "")).strip_edges()
-	if tenure_type == HOME_TENURE_STAY:
-		var days_remaining := maxi(0, int(tenure.get("days_remaining", 0)) - 1)
-		tenure["days_remaining"] = days_remaining
-		home_state["tenure"] = tenure
-		if days_remaining <= 0:
-			lose_home("stay_expired")
-	elif tenure_type == HOME_TENURE_RENT:
-		var due_day := maxi(1, int(tenure.get("due_day", current_day)))
-		var grace_days := maxi(0, int(tenure.get("grace_days", 0)))
-		if current_day > due_day + grace_days:
-			lose_home("evicted")
-
-
-func _set_current_home_containers(containers: Array) -> void:
-	current_environment["home_containers"] = _normalize_home_containers(containers)
-	current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(current_environment)
-	store_current_world_node_environment()
+	return HomeManagement.lose_home(self, reason)
 
 
 func room_presentation_revision() -> int:
@@ -1526,66 +1096,7 @@ func room_presentation_snapshot() -> Dictionary:
 
 
 func publish_room_presentation() -> Dictionary:
-	return _publish_room_presentation_in_steps.call()
-
-
-func _publish_room_presentation_in_steps(frame_boundary: Signal = Signal()) -> Dictionary:
-	var staged := not frame_boundary.is_null()
-	var proof := RoomPresentationPublicationScript.validate(current_environment)
-	if not bool(proof.get("ok", false)):
-		_room_presentation_publication = null
-		return proof
-	if staged:
-		await frame_boundary
-	var base_layout := _room_base_layout_without_projected_occupants()
-	if not base_layout.is_empty():
-		var candidate := current_environment.duplicate(false)
-		candidate["layout"] = base_layout
-		var candidate_proof := RoomPresentationPublicationScript.validate(candidate)
-		if not bool(candidate_proof.get("ok", false)):
-			_room_presentation_publication = null
-			return candidate_proof
-		current_environment["layout"] = base_layout
-		proof = candidate_proof
-	var publication := RoomPresentationPublicationScript.new(current_environment, proof, staged)
-	if staged:
-		await frame_boundary
-		publication.capture_live_reuse_proof(current_environment)
-	_room_presentation_publication = publication
-	return {"ok": true, "errors": []}
-
-
-func _room_base_layout_without_projected_occupants() -> Dictionary:
-	var layout_value: Variant = current_environment.get("layout")
-	var manifest_value: Variant = current_environment.get("object_manifest")
-	if typeof(layout_value) != TYPE_DICTIONARY or typeof(manifest_value) != TYPE_DICTIONARY:
-		return {}
-	var binding_value: Variant = layout_value.get("slot_bindings")
-	var row_values: Variant = manifest_value.get("rows")
-	if typeof(binding_value) != TYPE_DICTIONARY or typeof(row_values) != TYPE_ARRAY:
-		return {}
-	var remove_ids: Array[String] = []
-	for row_value in row_values:
-		if typeof(row_value) != TYPE_DICTIONARY or str(row_value.get("source_kind", "")) != "scenario_projection":
-			continue
-		var id := str(row_value.get("presentation_object_id", row_value.get("object_id", row_value.get("instance_object_id", ""))))
-		if binding_value.has(id):
-			remove_ids.append(id)
-	if remove_ids.is_empty():
-		return {}
-	var layout: Dictionary = layout_value.duplicate(true)
-	var bindings: Dictionary = layout.get("slot_bindings", {})
-	var rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
-	var overflow := JsonCoerceScript._copy_array(layout.get("slot_overflow_ids", []))
-	for id in remove_ids:
-		bindings.erase(id)
-		rects.erase(id)
-		overflow.erase(id)
-	layout["slot_bindings"] = bindings
-	layout["object_rects"] = rects
-	layout["slot_overflow_ids"] = overflow
-	layout["slot_binding_digest"] = EnvironmentSlotBinderScript.binding_digest(bindings)
-	return layout
+	return RoomMembership.publish_in_steps.call(self)
 
 
 func validate_room_action_authority(require_renderer_proofs: bool = true) -> Dictionary:
@@ -1596,179 +1107,15 @@ func validate_room_action_authority(require_renderer_proofs: bool = true) -> Dic
 
 
 func reconcile_current_environment_object_manifest(refresh_layout: bool = false) -> Dictionary:
-	return _reconcile_current_environment_object_manifest_in_steps.call(refresh_layout)
-
-
-func _reconcile_current_environment_object_manifest_in_steps(refresh_layout: bool, frame_boundary: Signal = Signal()) -> Dictionary:
-	if not _scratch_scalper_legacy_rejection_errors(current_environment).is_empty():
-		return JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {}))
-	if current_environment.is_empty():
-		return {}
-	var showdown_changed := _sync_grand_casino_showdown_event(current_environment)
-	_sync_all_runtime_object_manifest_entries(current_environment)
-	if refresh_layout or showdown_changed:
-		current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(current_environment)
-	else:
-		EnvironmentInstance.reconcile_object_manifest(current_environment)
-	if not frame_boundary.is_null():
-		await frame_boundary
-	if _owned_turn_publication_depth > 0:
-		_room_presentation_publication = null
-		_owned_turn_publication_pending = true
-	else:
-		await _publish_room_presentation_in_steps(frame_boundary)
-	return JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {}))
+	return RoomMembership.reconcile_manifest_in_steps.call(self, refresh_layout)
 
 
 func reconcile_environment_object_membership(environment: Dictionary) -> Dictionary:
-	return _reconcile_environment_membership_in_steps.call(environment, true)
-
-
-func _reconcile_environment_membership_in_steps(environment: Dictionary, publish_current: bool, frame_boundary: Signal = Signal()) -> Dictionary:
-	var legacy_rejection := _scratch_scalper_legacy_rejection_errors(environment)
-	if not legacy_rejection.is_empty():
-		return {"ok": false, "errors": legacy_rejection, "manifest": JsonCoerceScript._copy_dict(environment.get("object_manifest", {}))}
-	if environment.is_empty():
-		return {"ok": false, "errors": ["Environment membership reconciliation requires an environment."], "manifest": {}}
-	if is_same(environment, current_environment):
-		_sync_grand_casino_showdown_event(environment)
-	_sync_all_runtime_object_manifest_entries(environment)
-	environment["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(environment, null, {}, frame_boundary)
-	if not frame_boundary.is_null():
-		await frame_boundary
-	var errors := JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(environment))
-	var layout := JsonCoerceScript._copy_dict(environment.get("layout", {}))
-	for error_value in JsonCoerceScript._copy_array(layout.get("placement_errors", [])):
-		var message := str(error_value).strip_edges()
-		if not message.is_empty() and not errors.has(message):
-			errors.append(message)
-	if is_same(environment, current_environment):
-		if not errors.is_empty():
-			_room_presentation_publication = null
-		elif publish_current:
-			await _publish_room_presentation_in_steps(frame_boundary)
-	return {
-		"ok": errors.is_empty(),
-		"errors": errors,
-		"manifest": JsonCoerceScript._copy_dict(environment.get("object_manifest", {})),
-	}
+	return RoomMembership.reconcile_in_steps.call(self, environment, true)
 
 
 func _publish_scenario_membership_candidate(candidate: Dictionary, result_value: Dictionary, operation_label: String) -> Dictionary:
-	var result := result_value.duplicate(false)
-	if not bool(result.get("ok", false)):
-		return result
-	var membership_errors: Array = []
-	var world_instances: Variant = candidate.get("world_sequence_instances", {})
-	if typeof(world_instances) == TYPE_DICTIONARY and not (world_instances as Dictionary).is_empty():
-		var definition := _scenario_sequence_definition_readonly()
-		var primary_projection := ScenarioEngineScript.sequence_projection(candidate, definition)
-		var combined := CrewWorldSequenceAdapterScript.composed_projection(candidate, _world_sequence_definition_cache, primary_projection)
-		if not bool(combined.get("ok", true)):
-			membership_errors.append("Mounted world sequence composition failed closed.")
-			membership_errors.append_array(JsonCoerceScript._copy_array(combined.get("errors", [])))
-		elif not is_same(combined, primary_projection):
-			var composed_layout := _resolve_scenario_layout_candidate(candidate, JsonCoerceScript._copy_array(candidate.get("scenario_layout_base_records", [])), definition, JsonCoerceScript._copy_dict(candidate.get("scenario_layout_context", {})))
-			if not bool(composed_layout.get("ok", false)):
-				membership_errors.append("Mounted world sequence layout reconciliation failed closed.")
-				membership_errors.append_array(JsonCoerceScript._copy_array(composed_layout.get("errors", [])))
-			else:
-				for field in ["projection", "layout_authority", "layout_authority_digest", "layout_audit", "warnings"]:
-					result[field] = composed_layout.get(field)
-				result["renderer_snapshot"] = candidate.get("scenario_render_snapshot", {}).duplicate(true)
-	if membership_errors.is_empty():
-		_resolve_terminal_scenario_action_aliases(candidate)
-		candidate["layout"] = EnvironmentInstance.ensure_generated_layout(candidate)
-		membership_errors = JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(candidate))
-		for error_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(candidate.get("layout", {})).get("placement_errors", [])):
-			var placement_error := str(error_value).strip_edges()
-			if not placement_error.is_empty() and not membership_errors.has(placement_error):
-				membership_errors.append(placement_error)
-	if not membership_errors.is_empty():
-		var errors: Array = ["Scenario %s physical membership reconciliation failed closed." % operation_label]
-		for error_value in membership_errors:
-			var message := str(error_value).strip_edges()
-			if not message.is_empty() and not errors.has(message):
-				errors.append(message)
-		var failure := {
-			"ok": false,
-			"errors": errors,
-			"state": JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {})),
-			"physical_membership_rejected": true,
-		}
-		for collection_key in ["processed", "transitions", "requests"]:
-			if result.has(collection_key):
-				failure[collection_key] = []
-		return failure
-	if str(candidate.get("scenario_id", "")) == "delta_queen_engine_trouble":
-		_release_completed_engine_trouble_travel_lock(candidate, JsonCoerceScript._copy_dict(result.get("state", {})), _scenario_sequence_definition_readonly())
-	current_environment.clear()
-	current_environment.merge(candidate, true)
-	if _owned_turn_publication_depth > 0:
-		_room_presentation_publication = null
-		_owned_turn_publication_pending = true
-	else:
-		publish_room_presentation()
-	return result
-
-
-func _release_completed_engine_trouble_travel_lock(environment: Dictionary, verified_state: Dictionary, definition: Dictionary) -> void:
-	var authored_lock := int(JsonCoerceScript._copy_dict(definition.get("mutations", {})).get("travel_lock_actions", 0))
-	if str(environment.get("archetype_id", "")) != "delta_queen" \
-			or str(environment.get("scenario_id", "")) != "delta_queen_engine_trouble" \
-			or str(definition.get("id", "")) != "delta_queen_engine_trouble" \
-			or authored_lock <= 0 \
-			or int(environment.get("travel_locked_actions", 0)) != authored_lock \
-			or str(verified_state.get("scenario_id", "")) != "delta_queen_engine_trouble" \
-			or str(verified_state.get("node_id", "")) != str(environment.get("world_node_id", "")) \
-			or str(verified_state.get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_AFTERMATH \
-			or str(verified_state.get("phase_id", "")) != "terminal_success" \
-			or not JsonCoerceScript._copy_array(verified_state.get("resolved_outcomes", [])).has("travel_resumed"):
-		return
-	if str(environment.get(ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY, "")) != ScenarioSequenceRuntimeScript.content_fingerprint(verified_state):
-		return
-	if not str(environment.get("travel_lock_source", "")).is_empty():
-		return
-	if int(environment.get("travel_lock_remaining", 0)) > 0:
-		environment["travel_lock_remaining"] = 0
-
-
-func _resolve_terminal_scenario_action_aliases(candidate: Dictionary) -> void:
-	var sequence_state := JsonCoerceScript._copy_dict(candidate.get("scenario_sequence_state", {}))
-	if str(sequence_state.get("status", "")) not in ["aftermath", "cleaned"]:
-		return
-	var action_host_ids := JsonCoerceScript._copy_dict(
-		JsonCoerceScript._copy_dict(candidate.get("layout", {})).get("scenario_instance_action_host_ids", {})
-	)
-	action_host_ids.merge(EnvironmentInstance.scenario_action_host_ids(candidate), true)
-	if action_host_ids.is_empty():
-		return
-	var resolved := JsonCoerceScript._copy_array(candidate.get("resolved_event_ids", []))
-	var newly_resolved: Array = []
-	for source_id_value in action_host_ids.keys():
-		var source_id := str(source_id_value).strip_edges()
-		var host_id := str(action_host_ids.get(source_id_value, "")).strip_edges()
-		if not source_id.begins_with("event:") or host_id.is_empty():
-			continue
-		var event_id := source_id.trim_prefix("event:")
-		if event_id.is_empty() or resolved.has(event_id):
-			continue
-		resolved.append(event_id)
-		newly_resolved.append(event_id)
-	if newly_resolved.is_empty():
-		return
-	candidate["resolved_event_ids"] = resolved
-	var layer_states := JsonCoerceScript._copy_dict(candidate.get("layer_states", {}))
-	for layer_id_value in layer_states.keys():
-		var layer_state := JsonCoerceScript._copy_dict(layer_states.get(layer_id_value, {}))
-		var layer_resolved := JsonCoerceScript._copy_array(layer_state.get("resolved_event_ids", []))
-		for event_id_value in newly_resolved:
-			if not layer_resolved.has(event_id_value):
-				layer_resolved.append(event_id_value)
-		layer_state["resolved_event_ids"] = layer_resolved
-		layer_states[layer_id_value] = layer_state
-	if not layer_states.is_empty():
-		candidate["layer_states"] = layer_states
+	return RoomMembership.publish_scenario_candidate(self, candidate, result_value, operation_label)
 
 
 func prepare_current_environment_object_membership_for_publication() -> Dictionary:
@@ -1776,508 +1123,15 @@ func prepare_current_environment_object_membership_for_publication() -> Dictiona
 
 
 func prepare_current_environment_membership_in_steps(reuse_accepted_membership: bool, frame_boundary: Signal = Signal()) -> Dictionary:
-	if reuse_accepted_membership and _room_presentation_publication != null \
-			and not is_layered_environment() and not _is_grand_casino_environment(current_environment) \
-			and not _room_presentation_publication.proof_for_live_environment(current_environment).is_empty():
-		return await _store_current_published_environment_membership({
-			"ok": true, "errors": [], "manifest": JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {})),
-		}, frame_boundary)
-	var reconciled := await _reconcile_environment_membership_in_steps(current_environment, false, frame_boundary)
-	if not bool(reconciled.get("ok", false)):
-		return reconciled
-	if not frame_boundary.is_null():
-		await frame_boundary
-	var publication := await _publish_room_presentation_in_steps(frame_boundary)
-	if not bool(publication.get("ok", false)):
-		return publication
-	if not frame_boundary.is_null():
-		await frame_boundary
-	return await _store_current_published_environment_membership(reconciled, frame_boundary)
-
-
-func _store_current_published_environment_membership(reconciled: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:
-	if is_layered_environment():
-		_store_current_environment_layer_state_reconciled()
-	if _is_grand_casino_environment(current_environment):
-		_store_grand_casino_room_environment_reconciled(current_environment)
-	if world_map.is_empty():
-		return reconciled
-	var node_id := str(current_environment.get("world_node_id", current_world_node_id())).strip_edges()
-	if node_id.is_empty():
-		node_id = str(current_environment.get("archetype_id", "")).strip_edges()
-	if node_id.is_empty():
-		return reconciled
-	var stored_environment := current_environment
-	if _is_grand_casino_environment(current_environment):
-		var main_floor := grand_casino_room_environment(GRAND_CASINO_ARCHETYPE_ID)
-		if not main_floor.is_empty():
-			var main_reconciled := reconcile_environment_object_membership(main_floor)
-			if not bool(main_reconciled.get("ok", false)):
-				var main_errors := JsonCoerceScript._copy_array(main_reconciled.get("errors", []))
-				return {"ok": false, "errors": main_errors, "manifest": reconciled.get("manifest", {})}
-			stored_environment = main_floor
-	var stored := await _environment_for_persistent_storage_in_steps(stored_environment, true, false, {}, frame_boundary)
-	world_map = WorldMap.store_runtime_environment(world_map, node_id, stored)
-	reconciled["stored_world_node_id"] = node_id
-	return reconciled
+	return await RoomMembership.prepare_in_steps(self, reuse_accepted_membership, frame_boundary)
 
 
 func prepare_new_room_event_membership_for_publication(library: ContentLibrary) -> Dictionary:
-	if library == null or current_environment.is_empty():
-		return {"ok": false, "changed": false, "errors": ["Room event publication requires loaded content and a current environment."]}
-	var context := _room_event_membership_context(current_environment)
-	if not _room_event_membership_pending_context.is_empty() and _room_event_membership_pending_context != context:
-		_room_event_membership_pending_context = {}
-	var retry_pending := not _room_event_membership_pending_context.is_empty()
-	var hints := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get("layout", {})).get("object_placement_hints", {}))
-	var resolved := JsonCoerceScript._copy_array(current_environment.get("resolved_event_ids", []))
-	var missing := false
-	for event_id in JsonCoerceScript._raw_string_array(current_environment.get("event_ids", [])):
-		if not resolved.has(event_id) and not hints.has("event:%s" % event_id) and not library.event(str(event_id)).is_empty():
-			missing = true
-			break
-	if not missing and not retry_pending:
-		return {"ok": true, "changed": false, "errors": []}
-	var incoming := validate_room_action_authority()
-	if not bool(incoming.get("ok", false)):
-		return incoming
-	_ensure_scenario_host_public_context()
-	context = _room_event_membership_context(current_environment)
-	if missing:
-		var candidate := current_environment.duplicate(false)
-		candidate["layout"] = EnvironmentInstance.ensure_generated_layout(candidate, library)
-		var proof := RoomPresentationPublicationScript.validate(candidate)
-		if not bool(proof.get("ok", false)):
-			return proof
-		for field in ["layout", "object_manifest", "object_manifest_digest", "object_manifest_revision"]:
-			current_environment[field] = candidate[field]
-		_room_event_membership_pending_context = context
-	var membership := prepare_current_environment_object_membership_for_publication()
-	if not bool(membership.get("ok", false)):
-		_room_presentation_publication = null
-		return membership
-	var published := publish_room_presentation()
-	if bool(published.get("ok", false)):
-		_room_event_membership_pending_context = {}
-	published["changed"] = bool(published.get("ok", false))
-	return published
-
-
-static func _room_event_membership_context(environment: Dictionary) -> Dictionary:
-	return {
-		"id": str(environment.get("id", "")),
-		"archetype_id": str(environment.get("archetype_id", "")),
-		"world_node_id": str(environment.get("world_node_id", "")),
-		"current_layer_id": str(environment.get("current_layer_id", "")),
-		"environment_visit_id": str(environment.get("environment_visit_id", "")),
-	}
+	return RoomMembership.prepare_new_event(self, library)
 
 
 func prepare_resolved_event_membership_for_publication(event_id: String, profile_stages: bool = false, next_archetype_additions: Array = []) -> Dictionary:
-	var profile_started_usec := Time.get_ticks_usec()
-	var profile_stage_started_usec := profile_started_usec
-	var profile_timing: Dictionary = {}
-	var clean_event_id := event_id.strip_edges()
-	if clean_event_id.is_empty() or current_environment.is_empty() \
-			or is_layered_environment() or _is_grand_casino_environment(current_environment):
-		return prepare_current_environment_object_membership_for_publication()
-	var prior_manifest := JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {}))
-	var prior_rows := JsonCoerceScript._copy_array(prior_manifest.get("rows", []))
-	var prior_physical_ids: Dictionary = {}
-	var resolved_binding_ids: Dictionary = {}
-	for row_value in prior_rows:
-		if typeof(row_value) != TYPE_DICTIONARY:
-			continue
-		var row := row_value as Dictionary
-		if not bool(row.get("active", true)) or not bool(row.get("physical", true)):
-			continue
-		var instance_id := str(row.get("instance_object_id", "")).strip_edges()
-		var presentation_id := str(row.get("presentation_object_id", row.get("object_id", instance_id))).strip_edges()
-		if not instance_id.is_empty():
-			prior_physical_ids[instance_id] = true
-		if not presentation_id.is_empty():
-			prior_physical_ids[presentation_id] = true
-		if str(row.get("family", "")) == "event" and str(row.get("source_id", "")).strip_edges() == clean_event_id:
-			if not instance_id.is_empty():
-				resolved_binding_ids[instance_id] = true
-			if not presentation_id.is_empty():
-				resolved_binding_ids[presentation_id] = true
-	if profile_stages:
-		profile_timing["prior_manifest"] = Time.get_ticks_usec() - profile_stage_started_usec
-		profile_stage_started_usec = Time.get_ticks_usec()
-
-	_sync_all_runtime_object_manifest_entries(current_environment)
-	if _room_presentation_publication != null:
-		var compiled: RefCounted = _room_presentation_publication.compile_resolved_event_membership(current_environment, clean_event_id, next_archetype_additions)
-		if compiled != null and compiled.commit_compiled_event_membership(current_environment):
-			_room_presentation_publication = compiled
-			var compiled_result := {"ok": true, "errors": [], "manifest": JsonCoerceScript._copy_dict(current_environment.get("object_manifest", {})), "storage_deferred_until_departure": true}
-			if profile_stages:
-				profile_timing["owned_compilation"] = Time.get_ticks_usec() - profile_stage_started_usec
-				profile_timing["total"] = Time.get_ticks_usec() - profile_started_usec
-				compiled_result["debug_membership_usec"] = profile_timing
-			return compiled_result
-	var manifest := EnvironmentInstance.reconcile_object_manifest(current_environment)
-	if profile_stages:
-		profile_timing["manifest_reconcile"] = Time.get_ticks_usec() - profile_stage_started_usec
-		profile_stage_started_usec = Time.get_ticks_usec()
-	var live_physical_ids: Dictionary = {}
-	for row_value in JsonCoerceScript._copy_array(manifest.get("rows", [])):
-		if typeof(row_value) != TYPE_DICTIONARY:
-			continue
-		var row := row_value as Dictionary
-		if not bool(row.get("active", true)) or not bool(row.get("physical", true)):
-			continue
-		var instance_id := str(row.get("instance_object_id", "")).strip_edges()
-		var presentation_id := str(row.get("presentation_object_id", row.get("object_id", instance_id))).strip_edges()
-		if not instance_id.is_empty():
-			live_physical_ids[instance_id] = true
-		if not presentation_id.is_empty():
-			live_physical_ids[presentation_id] = true
-	for physical_id_value in live_physical_ids.keys():
-		if not prior_physical_ids.has(physical_id_value):
-			return prepare_current_environment_object_membership_for_publication()
-
-	var layout := JsonCoerceScript._copy_dict(current_environment.get("layout", {}))
-	var bindings := JsonCoerceScript._copy_dict(layout.get("slot_bindings", {}))
-	var object_rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
-	var overflow_ids := JsonCoerceScript._string_array(layout.get("slot_overflow_ids", []))
-	var binding_changed := false
-	for binding_id_value in resolved_binding_ids.keys():
-		var binding_id := str(binding_id_value)
-		if live_physical_ids.has(binding_id):
-			continue
-		binding_changed = bindings.has(binding_id) or object_rects.has(binding_id) or overflow_ids.has(binding_id) or binding_changed
-		bindings.erase(binding_id)
-		object_rects.erase(binding_id)
-		overflow_ids.erase(binding_id)
-	if binding_changed:
-		overflow_ids.sort()
-		layout["slot_bindings"] = bindings
-		layout["object_rects"] = object_rects
-		layout["slot_overflow_ids"] = overflow_ids
-		layout["slot_binding_digest"] = EnvironmentSlotBinderScript.binding_digest(bindings)
-		layout.erase("grounding_signature")
-		current_environment["layout"] = layout
-	if profile_stages:
-		profile_timing["binding_release"] = Time.get_ticks_usec() - profile_stage_started_usec
-		profile_stage_started_usec = Time.get_ticks_usec()
-
-	var reconciled := {
-		"ok": true,
-		"errors": [],
-		"manifest": JsonCoerceScript._copy_dict(manifest),
-	}
-	reconciled["storage_deferred_until_departure"] = true
-	if profile_stages:
-		profile_timing["defer_storage"] = Time.get_ticks_usec() - profile_stage_started_usec
-		profile_timing["total"] = Time.get_ticks_usec() - profile_started_usec
-		reconciled["debug_membership_usec"] = profile_timing
-	publish_room_presentation()
-	return reconciled
-
-
-func _sync_all_runtime_object_manifest_entries(environment: Dictionary) -> bool:
-	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
-	var staged_change := _sync_contextual_runtime_object_manifest_entries(environment)
-	staged_change = _sync_numbers_runtime_object_manifest_entries(environment) or staged_change
-	staged_change = _sync_crew_heist_runtime_object_manifest_entries(environment) or staged_change
-	staged_change = _sync_grand_casino_runtime_object_manifest_entries(environment) or staged_change
-	var changed := var_to_bytes(prior_entries) != var_to_bytes(JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", [])))
-	if not changed and staged_change:
-		changed = not is_same(environment, current_environment) or _room_presentation_publication == null \
-				or not _room_presentation_publication.matches_environment(environment)
-	if environment.has("scenario_sequence_base_layout_object_rects"):
-		var baseline_rects := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_base_layout_object_rects", {}))
-		var repaired := false
-		for entry_value in prior_entries + JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", [])):
-			var entry := JsonCoerceScript._copy_dict(entry_value)
-			if str(entry.get("runtime_owner", "")).strip_edges().is_empty() \
-					and str(entry.get("spot_field", "")) != "runtime_object_manifest_entries":
-				continue
-			var presentation_id := str(entry.get("presentation_object_id", entry.get("object_id", ""))).strip_edges()
-			if not presentation_id.is_empty() and baseline_rects.erase(presentation_id):
-				repaired = true
-		if _scratch_scalper_environment(environment) and baseline_rects.erase("dialogue:scratch_ticket_scalper"):
-			repaired = true
-		if repaired:
-			environment["scenario_sequence_base_layout_object_rects"] = baseline_rects
-			changed = true
-	return changed
-
-
-static func _retain_other_manifest_entries(prior_entries: Array, owned_sources: Array) -> Array:
-	var next_entries: Array = []
-	for entry_value in prior_entries:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry := entry_value as Dictionary
-		if not owned_sources.has(str(entry.get("runtime_owner", ""))):
-			next_entries.append(entry.duplicate(true))
-	return next_entries
-
-
-static func _publish_runtime_manifest_entries(environment: Dictionary, prior_entries: Array, next_entries: Array) -> bool:
-	if prior_entries == next_entries:
-		return false
-	if next_entries.is_empty():
-		environment.erase("runtime_object_manifest_entries")
-	else:
-		environment["runtime_object_manifest_entries"] = next_entries
-	return true
-
-
-func _sync_contextual_runtime_object_manifest_entries(environment: Dictionary) -> bool:
-	var owned_sources := ["crew_presence", "delivery_physical", "delivery_contact", "home_return_exit"]
-	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
-	var next_entries := _retain_other_manifest_entries(prior_entries, owned_sources)
-
-	var crew_index := 0
-	for presence_value in JsonCoerceScript._copy_array(environment.get("crew_presence", [])):
-		if typeof(presence_value) != TYPE_DICTIONARY:
-			continue
-		var presence := presence_value as Dictionary
-		var member_id := str(presence.get("member_id", "")).strip_edges()
-		var line := str(presence.get("line", "")).strip_edges()
-		var contact_event_id := str(presence.get("contact_event_id", "")).strip_edges()
-		var event_ids := JsonCoerceScript._copy_array(environment.get("event_ids", []))
-		var resolved_event_ids := JsonCoerceScript._copy_array(environment.get("resolved_event_ids", []))
-		var contact_event_active := not contact_event_id.is_empty() and event_ids.has(contact_event_id) and not resolved_event_ids.has(contact_event_id)
-		if member_id.is_empty() or line.is_empty() or contact_event_active:
-			continue
-		next_entries.append({
-			"object_id": "crew_presence:%s" % member_id,
-			"runtime_owner": "crew_presence",
-			"object_type": "dialogue",
-			"visual_type": "character",
-			"source_id": member_id,
-			"slot_family": "event",
-			"placement_class": "standing_person",
-			"render_key": "crew_presence",
-			"label": member_id.trim_prefix("crew_").capitalize(),
-			"visual_prop": "patron",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": crew_index,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-			"metadata": {"rank": str(presence.get("rank", "marker")), "line": line},
-		})
-		crew_index += 1
-
-	if is_same(environment, current_environment):
-		var delivery_index := 0
-		for interaction_value in delivery_physical_interactions():
-			if typeof(interaction_value) != TYPE_DICTIONARY:
-				continue
-			var interaction := interaction_value as Dictionary
-			var object_id := str(interaction.get("object_id", "")).strip_edges()
-			var host_kind := str(interaction.get("host_kind", "")).strip_edges()
-			var verbs := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(interaction.get("verbs", [])))
-			if object_id.is_empty() or host_kind.is_empty() or verbs.is_empty():
-				continue
-			var package_host := host_kind == "package"
-			next_entries.append({
-				"object_id": object_id,
-				"runtime_owner": "delivery_physical",
-				"object_type": "delivery",
-				"source_id": host_kind,
-				"slot_family": "scenario",
-				"placement_class": "floor_fixture" if package_host else "wall_mounted",
-				"render_key": "crate" if package_host else "street_sign",
-				"label": str(interaction.get("label", host_kind.replace("_", " ").capitalize())),
-				"visual_prop": "crate" if package_host else "street_sign",
-				"spot_field": "runtime_object_manifest_entries",
-				"index": delivery_index,
-				"required": true,
-				"active": true,
-				"physical": true,
-				"action_ids": ["delivery_physical_action"],
-				"metadata": {"host_kind": host_kind, "verbs": verbs, "node_id": str(interaction.get("node_id", ""))},
-			})
-			delivery_index += 1
-
-		var handoff := JsonCoerceScript._copy_dict(delivery_arrival_interaction())
-		var handoff_node_id := str(handoff.get("node_id", "")).strip_edges()
-		if not handoff.is_empty() and not handoff_node_id.is_empty() \
-				and delivery_world_sequence_owner_for_presentation(handoff_node_id).is_empty():
-			var handoff_target: Dictionary = {}
-			for target_value in JsonCoerceScript._copy_array(delivery_snapshot().get("targets", [])):
-				if typeof(target_value) != TYPE_DICTIONARY:
-					continue
-				var candidate_target := target_value as Dictionary
-				if str(candidate_target.get("node_id", "")).strip_edges() == handoff_node_id \
-						and str(candidate_target.get("status", "pending")) == "pending":
-					handoff_target = candidate_target
-					break
-			var contact_id := str(handoff_target.get("contact_id", "delivery_contact_%s" % handoff_node_id)).strip_edges()
-			var contact_label := str(handoff_target.get("contact_label", "the marked contact")).strip_edges()
-			next_entries.append({
-				"object_id": str(handoff.get("object_id", "delivery:handoff:%s" % handoff_node_id)),
-				"runtime_owner": "delivery_contact",
-				"object_type": "delivery",
-				"visual_type": "character",
-				"source_id": handoff_node_id,
-				"slot_family": "scenario",
-				"placement_class": "standing_person",
-				"render_key": "delivery_contact",
-				"label": contact_label.capitalize(),
-				"visual_prop": "patron_talk",
-				"icon_key": "dialogue",
-				"spot_field": "runtime_object_manifest_entries",
-				"index": 0,
-				"required": true,
-				"active": true,
-				"physical": true,
-				"action_ids": ["delivery_handoff_direct"],
-				"metadata": {"contact_id": contact_id, "node_id": handoff_node_id},
-			})
-
-	var parent_archetype_id := str(home_state.get("parent_archetype_id", "")).strip_edges()
-	var home_node_id := str(home_state.get("home_node_id", "")).strip_edges()
-	if home_is_active() and not parent_archetype_id.is_empty() and not home_node_id.is_empty() \
-			and str(environment.get("archetype_id", "")).strip_edges() == parent_archetype_id:
-		next_entries.append({
-			"object_id": "travel:%s" % home_node_id,
-			"runtime_owner": "home_return_exit",
-			"object_type": "travel",
-			"source_id": home_node_id,
-			"slot_family": "exit",
-			"placement_class": "doorway",
-			"render_key": "door",
-			"label": "Room Door",
-			"visual_prop": "door",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": 0,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": ["enter_room"],
-		})
-
-	return _publish_runtime_manifest_entries(environment, prior_entries, next_entries)
-
-
-func _sync_numbers_runtime_object_manifest_entries(environment: Dictionary) -> bool:
-	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
-	var next_entries := _retain_other_manifest_entries(prior_entries, ["numbers_runtime"])
-
-	var venue_id := str(environment.get("archetype_id", environment.get("world_node_id", ""))).strip_edges()
-	var current_layer := str(environment.get("current_layer_id", environment.get("layer_id", ""))).strip_edges()
-	var at_punchline_desk := venue_id == "small_underground_casino" and current_layer == "back_room"
-	var venue_row: Dictionary = {}
-	for venue_value in JsonCoerceScript._copy_array(numbers_status().get("venue_status", [])):
-		if typeof(venue_value) != TYPE_DICTIONARY:
-			continue
-		var candidate := venue_value as Dictionary
-		if str(candidate.get("id", "")).strip_edges() == venue_id:
-			venue_row = candidate
-			break
-	if not venue_row.is_empty() and not at_punchline_desk:
-		next_entries.append({
-			"object_id": "numbers:book",
-			"runtime_owner": "numbers_runtime",
-			"object_type": "numbers",
-			"visual_type": "fixture",
-			"source_id": "book",
-			"slot_family": "fixed",
-			"placement_class": "surface_item",
-			"render_key": "paper_note",
-			"label": "%s Numbers Book" % str(venue_row.get("label", "Local")),
-			"visual_prop": "paper_note",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": 0,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-		})
-	if _numbers_silas_is_here_in_environment(environment):
-		next_entries.append({
-			"object_id": "numbers:silas",
-			"runtime_owner": "numbers_runtime",
-			"object_type": "dialogue",
-			"visual_type": "character",
-			"source_id": "silas_crow_numbers",
-			"slot_family": "event",
-			"placement_class": "standing_person",
-			"render_key": "numbers_silas",
-			"label": "Silas Crow",
-			"visual_prop": "patron_talk",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": 0,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-		})
-
-	return _publish_runtime_manifest_entries(environment, prior_entries, next_entries)
-
-
-func _sync_crew_heist_runtime_object_manifest_entries(environment: Dictionary) -> bool:
-	const RUNTIME_OWNER := "crew_heist_live_table"
-	const EVENT_ID := "heist_live_table"
-	const OBJECT_ID := "event:heist_live_table"
-	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
-	var next_entries := _retain_other_manifest_entries(prior_entries, [RUNTIME_OWNER])
-
-	var archetype_id := str(environment.get("archetype_id", environment.get("world_node_id", ""))).strip_edges()
-	var event_ids := JsonCoerceScript._copy_array(environment.get("event_ids", []))
-	var resolved_event_ids := JsonCoerceScript._copy_array(environment.get("resolved_event_ids", []))
-	if archetype_id in GRAND_CASINO_ARCHETYPE_IDS and event_ids.has(EVENT_ID) and not resolved_event_ids.has(EVENT_ID):
-		next_entries.append({
-			"object_id": OBJECT_ID,
-			"runtime_owner": RUNTIME_OWNER,
-			"object_type": "event",
-			"visual_type": "event",
-			"source_id": EVENT_ID,
-			"slot_family": "scenario",
-			"placement_class": "floor_fixture",
-			"render_key": "card_table",
-			"label": "The Live Table",
-			"visual_prop": "card_table",
-			"icon_key": "crew",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": 0,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [OBJECT_ID],
-			"metadata": {"role": "staff", "runtime_event_id": EVENT_ID},
-		})
-
-	return _publish_runtime_manifest_entries(environment, prior_entries, next_entries)
-
-
-func _next_home_container_id(containers: Array, item_id: String) -> String:
-	var next_index := maxi(1, int(current_environment.get("home_container_index", 0)) + 1)
-	var existing: Dictionary = {}
-	for container_value in containers:
-		if typeof(container_value) != TYPE_DICTIONARY:
-			continue
-		var container: Dictionary = container_value
-		var existing_id := str(container.get("id", "")).strip_edges()
-		if not existing_id.is_empty():
-			existing[existing_id] = true
-	while true:
-		var candidate := "%s_%02d" % [item_id, next_index]
-		if not existing.has(candidate):
-			current_environment["home_container_index"] = next_index
-			return candidate
-		next_index += 1
-	return "%s_%02d" % [item_id, next_index]
-
-
-func _home_container_index(containers: Array, container_id: String) -> int:
-	for index in range(containers.size()):
-		if typeof(containers[index]) != TYPE_DICTIONARY:
-			continue
-		var container: Dictionary = containers[index]
-		if str(container.get("id", "")) == container_id:
-			return index
-	return -1
+	return RoomMembership.prepare_resolved_event(self, event_id, profile_stages, next_archetype_additions)
 
 
 func simulation_time_msec() -> int:
@@ -2286,7 +1140,7 @@ func simulation_time_msec() -> int:
 
 func create_event_cadence_rng() -> RngStream:
 	event_cadence_rng_create_call_count += 1
-	_ensure_event_cadence()
+	EventQueue.ensure_event_cadence(self)
 	var rng := RngStream.new()
 	rng.configure(int(event_cadence.get("rng_seed", seed_value)), int(event_cadence.get("rng_state", seed_value)))
 	return rng
@@ -2296,165 +1150,57 @@ func save_event_cadence_rng(rng: RngStream) -> void:
 	event_cadence_rng_save_call_count += 1
 	if rng == null:
 		return
-	_ensure_event_cadence()
+	EventQueue.ensure_event_cadence(self)
 	event_cadence["rng_seed"] = rng.seed_value
 	event_cadence["rng_state"] = rng.state_value
 
 
 func event_cadence_begin_visit(environment_data: Dictionary) -> void:
-	_ensure_event_cadence()
-	var visit_key := _event_cadence_visit_key(environment_data)
-	if visit_key.is_empty() or visit_key == str(event_cadence.get("visit_key", "")):
-		return
-	var rng := create_event_cadence_rng()
-	var fires_this_visit := rng.randi_range(1, 100) <= EVENT_CADENCE_VISIT_EVENT_CHANCE_PERCENT
-	var action_index := int(event_cadence.get("action_index", 0))
-	event_cadence["visit_key"] = visit_key
-	event_cadence["visit_should_fire"] = fires_this_visit
-	event_cadence["visit_min_action"] = action_index + rng.randi_range(1, 3)
-	event_cadence["visit_event_count"] = 0
-	event_cadence["visit_event_ids"] = []
-	event_cadence["visit_count"] = int(event_cadence.get("visit_count", 0)) + 1
-	if not fires_this_visit:
-		event_cadence["quiet_visit_count"] = int(event_cadence.get("quiet_visit_count", 0)) + 1
-	save_event_cadence_rng(rng)
+	EventQueue.event_cadence_begin_visit(self, environment_data)
 
 
 func event_cadence_advance_actions(amount: int = 1) -> void:
-	_ensure_event_cadence()
+	EventQueue.ensure_event_cadence(self)
 	event_cadence["action_index"] = maxi(0, int(event_cadence.get("action_index", 0)) + maxi(0, amount))
 
 
 func event_cadence_allows_world_event(event_id: String, trigger_type: String, source: String, event_definition: Dictionary = {}) -> bool:
-	if event_id == "crew_favor_delivery": return crew_package_solicitation_available()
-	_ensure_event_cadence()
-	var cadence_value: Variant = event_definition.get("cadence", {})
-	var cadence: Dictionary = cadence_value if typeof(cadence_value) == TYPE_DICTIONARY else {}
-	if not event_cadence_can_open_modal() and not bool(cadence.get("queue_while_modal", false)):
-		return false
-	if event_cadence_event_bypasses_budget(event_id, trigger_type, source, event_definition):
-		return true
-	var action_index := int(event_cadence.get("action_index", 0))
-	if not bool(event_cadence.get("visit_should_fire", false)):
-		return false
-	if int(event_cadence.get("visit_event_count", 0)) >= 1:
-		return false
-	if action_index < int(event_cadence.get("visit_min_action", 0)):
-		return false
-	if action_index - int(event_cadence.get("last_world_event_action", -9999)) < EVENT_CADENCE_GLOBAL_GAP_ACTIONS:
-		return false
-	var visit_event_ids_value: Variant = event_cadence.get("visit_event_ids", [])
-	var visit_event_ids: Array = visit_event_ids_value if typeof(visit_event_ids_value) == TYPE_ARRAY else []
-	if visit_event_ids.has(event_id):
-		return false
-	return true
+	return EventQueue.event_cadence_allows_world_event(self, event_id, trigger_type, source, event_definition)
 
 
 func event_cadence_event_bypasses_budget(event_id: String, trigger_type: String, source: String, event_definition: Dictionary = {}) -> bool:
-	var normalized_id := event_id.strip_edges()
-	var cadence_value: Variant = event_definition.get("cadence", {})
-	var cadence: Dictionary = cadence_value if typeof(cadence_value) == TYPE_DICTIONARY else {}
-	if bool(cadence.get("bypass_budget", false)):
-		return true
-	if [GRAND_CASINO_SHOWDOWN_EVENT_ID, GRAND_CASINO_HIGH_ROLLER_EVENT_ID, "the_collector", "family_loan"].has(normalized_id):
-		return true
-	if ["event_chain", "debt", "lender", "showdown"].has(source):
-		return true
-	var conditions_value: Variant = event_definition.get("conditions", {})
-	var conditions: Dictionary = conditions_value if typeof(conditions_value) == TYPE_DICTIONARY else {}
-	if bool(conditions.get("requires_overdue_debt", false)):
-		return true
-	return trigger_type == "manual" and source == "event"
+	return EventQueue.event_cadence_event_bypasses_budget(event_id, trigger_type, source, event_definition)
 
 
 func event_cadence_weight_for_event(event_id: String) -> int:
-	_ensure_event_cadence()
+	EventQueue.ensure_event_cadence(self)
 	var seen_counts_value: Variant = event_cadence.get("seen_event_counts", {})
 	var seen_counts: Dictionary = seen_counts_value if typeof(seen_counts_value) == TYPE_DICTIONARY else {}
 	return 25 if int(seen_counts.get(event_id, 0)) > 0 else 100
 
 
 func event_cadence_note_event_enqueued(event_id: String, world_budgeted: bool = true) -> void:
-	var normalized_id := event_id.strip_edges()
-	if normalized_id.is_empty():
-		return
-	_ensure_event_cadence()
-	var action_index := int(event_cadence.get("action_index", 0))
-	var seen_counts := JsonCoerceScript._copy_dict(event_cadence.get("seen_event_counts", {}))
-	seen_counts[normalized_id] = int(seen_counts.get(normalized_id, 0)) + 1
-	event_cadence["seen_event_counts"] = seen_counts
-	if not world_budgeted:
-		return
-	var visit_event_ids := JsonCoerceScript._copy_array(event_cadence.get("visit_event_ids", []))
-	if not visit_event_ids.has(normalized_id):
-		visit_event_ids.append(normalized_id)
-	event_cadence["visit_event_ids"] = visit_event_ids
-	event_cadence["visit_event_count"] = int(event_cadence.get("visit_event_count", 0)) + 1
-	event_cadence["last_world_event_action"] = action_index
+	EventQueue.event_cadence_note_event_enqueued(self, event_id, world_budgeted)
 
 
 func event_cadence_can_open_modal() -> bool:
-	_ensure_event_cadence()
+	EventQueue.ensure_event_cadence(self)
 	var action_index := int(event_cadence.get("action_index", 0))
 	var last_closed := int(event_cadence.get("last_modal_closed_action", -9999))
 	return action_index - last_closed >= EVENT_CADENCE_BREATHER_ACTIONS
 
 
 func event_cadence_note_modal_closed() -> void:
-	_ensure_event_cadence()
+	EventQueue.ensure_event_cadence(self)
 	event_cadence["last_modal_closed_action"] = int(event_cadence.get("action_index", 0))
 
 
 func event_cadence_summary() -> Dictionary:
-	_ensure_event_cadence()
-	return {
-		"action_index": int(event_cadence.get("action_index", 0)),
-		"visit_key": str(event_cadence.get("visit_key", "")),
-		"visit_should_fire": bool(event_cadence.get("visit_should_fire", false)),
-		"visit_event_count": int(event_cadence.get("visit_event_count", 0)),
-		"quiet_visit_count": int(event_cadence.get("quiet_visit_count", 0)),
-		"visit_count": int(event_cadence.get("visit_count", 0)),
-		"last_world_event_action": int(event_cadence.get("last_world_event_action", -9999)),
-	}
-
-
-func _ensure_event_cadence() -> void:
-	if event_cadence.is_empty():
-		_reset_event_cadence_state()
-
-
-func _reset_event_cadence_state() -> void:
-	event_cadence = _new_event_cadence_state()
-
-
-func _new_event_cadence_state() -> Dictionary:
-	var base_rng := RngStream.new()
-	base_rng.configure(seed_value, seed_value)
-	var cadence_rng := base_rng.fork("event_cadence")
-	return {
-		"rng_seed": cadence_rng.seed_value,
-		"rng_state": cadence_rng.state_value,
-		"action_index": 0,
-		"last_world_event_action": -9999,
-		"last_modal_closed_action": -9999,
-		"visit_key": "",
-		"visit_should_fire": false,
-		"visit_min_action": 0,
-		"visit_event_count": 0,
-		"visit_event_ids": [],
-		"seen_event_counts": {},
-		"visit_count": 0,
-		"quiet_visit_count": 0,
-	}
+	return EventQueue.event_cadence_summary(self)
 
 
 func _event_cadence_visit_key(environment_data: Dictionary) -> String:
-	var environment_id := str(environment_data.get("id", "")).strip_edges()
-	if environment_id.is_empty():
-		environment_id = str(environment_data.get("world_node_id", environment_data.get("archetype_id", ""))).strip_edges()
-	if environment_id.is_empty():
-		return ""
-	return "%s#%d" % [environment_id, environment_travel_count()]
+	return EventQueue.event_cadence_visit_key(self, environment_data)
 
 
 func scenario_preflight_environment_change(source_id: String = "", target_id: String = "", travel_kind: String = "") -> Dictionary:
@@ -2464,29 +1210,7 @@ func scenario_preflight_environment_change(source_id: String = "", target_id: St
 
 
 func reconcile_health_inspector_venue_scope() -> bool:
-	if int(narrative_flags.get("health_inspector_closing_actions", 0)) <= 0:
-		return false
-	var origin := str(narrative_flags.get("health_inspector_origin_environment_id", "")).strip_edges()
-	if origin.is_empty():
-		for index in range(story_log.size() - 1, -1, -1):
-			var entry: Dictionary = story_log[index]
-			if str(entry.get("type", "")) != "event" or str(entry.get("event_id", "")) != "health_inspector":
-				continue
-			if str(entry.get("choice_id", "")) == "finish_one":
-				origin = str(entry.get("environment_id", "")).strip_edges()
-			break
-		if not origin.is_empty():
-			narrative_flags["health_inspector_origin_environment_id"] = origin
-	if origin.is_empty():
-		return false
-	if str(current_environment.get("id", "")) == origin:
-		return true
-	var layers := JsonCoerceScript._copy_dict(current_environment.get("layer_states", {}))
-	for layer_value in layers.values():
-		if typeof(layer_value) == TYPE_DICTIONARY and str((layer_value as Dictionary).get("id", "")) == origin:
-			return true
-	narrative_flags["health_inspector_closing_actions"] = 0
-	return false
+	return RoomEntry.reconcile_health_inspector_venue_scope(self)
 
 
 func set_environment(environment_data: Dictionary, debug_timing: Dictionary = {}) -> Dictionary:
@@ -2494,173 +1218,7 @@ func set_environment(environment_data: Dictionary, debug_timing: Dictionary = {}
 
 
 func install_environment_in_steps(environment_data: Dictionary, debug_timing: Dictionary = {}, frame_boundary: Signal = Signal()) -> Dictionary:
-	var perf_timing_enabled := not debug_timing.is_empty()
-	var perf_stage_started_usec := Time.get_ticks_usec() if perf_timing_enabled else 0
-	var previous_was_grand_casino := _is_grand_casino_environment(current_environment)
-	var destination_sequence_state := ScenarioSequenceRuntimeScript.normalize_state(environment_data.get("scenario_sequence_state", {}))
-	var destination_is_revisit := environment_data.has("departed_game_clock_minutes") or not destination_sequence_state.is_empty() and (
-		int(destination_sequence_state.get("boundary_serial", 0)) > 0
-		or str(destination_sequence_state.get("status", ScenarioSequenceRuntimeScript.STATUS_ACTIVE)) != ScenarioSequenceRuntimeScript.STATUS_ACTIVE
-		or not JsonCoerceScript._copy_array(destination_sequence_state.get("command_receipts", [])).is_empty()
-		or not JsonCoerceScript._copy_array(destination_sequence_state.get("fact_receipts", [])).is_empty()
-		or not JsonCoerceScript._copy_array(destination_sequence_state.get("visit_receipts", [])).is_empty()
-	)
-	var departure_check := scenario_preflight_environment_change()
-	if perf_timing_enabled:
-		debug_timing["initial_preflight"] = Time.get_ticks_usec() - perf_stage_started_usec
-		perf_stage_started_usec = Time.get_ticks_usec()
-	if not bool(departure_check.get("ok", false)):
-		return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(departure_check.get("errors", []))}
-	if not current_environment.is_empty():
-		if is_layered_environment():
-			store_current_environment_layer_state()
-		if _is_grand_casino_environment(current_environment):
-			store_grand_casino_room_environment(current_environment)
-		if frame_boundary.is_null():
-			store_current_world_node_environment()
-		else:
-			await prepare_current_environment_membership_in_steps(false, frame_boundary)
-		var entered_minutes := maxi(0, int(current_environment.get("entered_game_clock_minutes", game_clock_minutes)))
-		var stamped_departure := int(current_environment.get("departed_game_clock_minutes", -1))
-		var departed_minutes := game_clock_minutes
-		if stamped_departure >= entered_minutes and stamped_departure <= game_clock_minutes:
-			departed_minutes = stamped_departure
-		current_environment["departed_game_clock_minutes"] = maxi(entered_minutes, departed_minutes)
-		capture_portable_ticket_piles_from_environment(current_environment, true)
-		_store_current_local_suspicion()
-		environment_history.append(_environment_history_entry(current_environment))
-		_compact_environment_history()
-	if perf_timing_enabled:
-		debug_timing["source_persist"] = Time.get_ticks_usec() - perf_stage_started_usec
-		perf_stage_started_usec = Time.get_ticks_usec()
-	if not frame_boundary.is_null():
-		await frame_boundary
-	CharacterOfferModelScript.expire_departure(self)
-	current_environment = _normalize_environment(environment_data)
-	_retain_world_sequences_bound_to_environment(current_environment)
-	if perf_timing_enabled:
-		debug_timing["destination_normalize"] = Time.get_ticks_usec() - perf_stage_started_usec
-		perf_stage_started_usec = Time.get_ticks_usec()
-	var destination_scenario_state := ScenarioEngineScript.normalize_state(current_environment.get("scenario_state", {}))
-	var destination_scenario_targets_layer := destination_scenario_state.is_empty() or ScenarioEngineScript.state_targets_environment(destination_scenario_state, current_environment)
-	if not destination_scenario_targets_layer:
-		ScenarioEngineScript.deactivate_environment_sequence_projection(current_environment)
-	elif bool(current_environment.get("scenario_semantic_ready", false)) or current_environment.has("scenario_sequence_state") or current_environment.has("scenario_sequence_migration"):
-		ScenarioEngineScript.migrate_environment_sequence(
-			current_environment,
-			{},
-			"%d:set_environment:%s" % [seed_value, str(current_environment.get("world_node_id", current_environment.get("archetype_id", "")))]
-		)
-	if perf_timing_enabled:
-		debug_timing["sequence_migration"] = Time.get_ticks_usec() - perf_stage_started_usec
-		perf_stage_started_usec = Time.get_ticks_usec()
-	var destination_node_id := str(current_environment.get("world_node_id", current_environment.get("archetype_id", ""))).strip_edges()
-	var destination_definition := _seeded_scenario_definition_for_node_readonly(destination_node_id)
-	if not destination_scenario_targets_layer:
-		destination_definition = {}
-	if perf_timing_enabled:
-		debug_timing["sequence_definition_lookup"] = Time.get_ticks_usec() - perf_stage_started_usec
-		perf_stage_started_usec = Time.get_ticks_usec()
-	if destination_definition.is_empty():
-		destination_definition = _scenario_sequence_definition_readonly()
-	var destination_sequence_value: Variant = destination_definition.get("sequence", {})
-	if typeof(destination_sequence_value) == TYPE_DICTIONARY and not (destination_sequence_value as Dictionary).is_empty():
-		if perf_timing_enabled:
-			debug_timing["sequence_definition_presence"] = Time.get_ticks_usec() - perf_stage_started_usec
-			perf_stage_started_usec = Time.get_ticks_usec()
-		current_environment.erase("scenario_semantic_ready")
-		var persisted_inventory_matches := _persisted_scenario_inventory_matches_environment(current_environment)
-		if not persisted_inventory_matches:
-			current_environment.erase("scenario_semantic_inventory")
-		current_environment.erase("scenario_base_interactions")
-		current_environment.erase("scenario_base_actors")
-		if not persisted_inventory_matches or not _scenario_base_producer_context_valid(JsonCoerceScript._copy_dict(current_environment.get("scenario_base_producer_context", {}))):
-			current_environment.erase("scenario_base_producer_context")
-		current_environment.erase("scenario_semantic_action_digest")
-		current_environment.erase("scenario_sequence_pending_visit_id")
-	if perf_timing_enabled:
-		debug_timing["sequence_definition_prepare"] = Time.get_ticks_usec() - perf_stage_started_usec
-		perf_stage_started_usec = Time.get_ticks_usec()
-	if not frame_boundary.is_null():
-		await frame_boundary
-	CharacterChainModelScript.apply_to_environment(self, current_environment)
-	if perf_timing_enabled:
-		debug_timing["character_chain"] = Time.get_ticks_usec() - perf_stage_started_usec
-		perf_stage_started_usec = Time.get_ticks_usec()
-	if not _crew_heist_sync_live_table_event(CrewHeistModelScript.normalize_state(crew_heist_state)):
-		return {
-			"ok": false,
-			"applied": false,
-			"errors": ["Crew heist live-table membership could not be reconciled in the destination."],
-		}
-	if numbers_state != null and str(current_environment.get("archetype_id", "")) == "small_underground_casino":
-		var posted_status := numbers_state.status()
-		if bool(posted_status.get("posted", false)):
-			numbers_state.reveal_number(int(posted_status.get("day", 0)), "punchline_post")
-	current_environment.erase("departed_game_clock_minutes")
-	_reconcile_grand_casino_invitation_uniqueness()
-	restore_portable_ticket_piles_to_environment(current_environment)
-	current_environment["entered_game_clock_minutes"] = maxi(0, game_clock_minutes)
-	if _is_grand_casino_environment(current_environment):
-		store_grand_casino_room_environment(current_environment)
-	_apply_sals_forfeited_shelf_to_current_environment()
-	var next_environment := current_environment
-	unlocked_travel = _unique_strings(
-		JsonCoerceScript._copy_array(next_environment.get("travel_hooks", [])) + JsonCoerceScript._copy_array(next_environment.get("next_archetypes", []))
-	)
-	_activate_current_local_suspicion(false)
-	_record_heat_history(true)
-	if previous_was_grand_casino and not _is_grand_casino_environment(current_environment):
-		_clear_grand_casino_clean_cashout_ready()
-	event_cadence_begin_visit(current_environment)
-	if destination_is_revisit:
-		scenario_reenter_current(_event_cadence_visit_key(current_environment))
-	music_arrangement_state = {
-		"visit_id": _event_cadence_visit_key(current_environment),
-		"track_id": "",
-		"recipe_id": "",
-		"cursor": 0,
-		"harmonic_section": "A",
-		"last_phrase_event_index": -1,
-		"last_phrase_event_token": "",
-		"phrase_slot": 0,
-		"section_history": [],
-		"selected_variant_ids": {},
-		"role_epochs": {},
-		"selected_role_epochs": {},
-	}
-	music_tempo_state = {}
-	music_choreography_state = {}
-	_initialize_grand_casino_objective_runtime()
-	_initialize_grand_casino_staffing()
-	_initialize_grand_casino_living_floor()
-	_queue_grand_casino_entry_cue(previous_was_grand_casino)
-	BarPoolWager.depart(self)
-	_evaluate_immediate_terminal_state()
-	reconcile_current_environment_object_manifest(true)
-	if perf_timing_enabled:
-		debug_timing["destination_models"] = Time.get_ticks_usec() - perf_stage_started_usec
-	CharacterOfferModelScript.synchronize(self)
-	reconcile_health_inspector_venue_scope()
-	return {"ok": true, "applied": true, "errors": []}
-
-
-func _retain_world_sequences_bound_to_environment(environment: Dictionary) -> void:
-	if not environment.has(CrewWorldSequenceAdapterScript.CONTAINER_KEY):
-		return
-	var destination_node := str(environment.get("world_node_id", environment.get("archetype_id", environment.get("id", "")))).strip_edges()
-	var container := JsonCoerceScript._copy_dict(environment.get(CrewWorldSequenceAdapterScript.CONTAINER_KEY, {}))
-	var retained: Dictionary = {}
-	for token_value in container.keys():
-		var token := str(token_value)
-		var entry := JsonCoerceScript._copy_dict(container.get(token_value, {}))
-		var selector := JsonCoerceScript._copy_dict(entry.get("mount_selector", {}))
-		if str(selector.get("node_id", "")).strip_edges() == destination_node:
-			retained[token] = entry
-	if retained.is_empty():
-		environment.erase(CrewWorldSequenceAdapterScript.CONTAINER_KEY)
-	else:
-		environment[CrewWorldSequenceAdapterScript.CONTAINER_KEY] = retained
+	return await RoomEntry.install_in_steps(self, environment_data, debug_timing, frame_boundary)
 
 
 func set_world_map(map_data: Dictionary) -> void:
@@ -2668,69 +1226,11 @@ func set_world_map(map_data: Dictionary) -> void:
 
 
 func ensure_music_arrangement_state(track_id: String, recipe_id: String, first_section: String = "A") -> Dictionary:
-	var visit_id := _event_cadence_visit_key(current_environment)
-	if str(music_arrangement_state.get("visit_id", "")) != visit_id \
-		or str(music_arrangement_state.get("track_id", "")) != track_id \
-		or str(music_arrangement_state.get("recipe_id", "")) != recipe_id:
-		music_arrangement_state = {
-			"visit_id": visit_id,
-			"track_id": track_id,
-			"recipe_id": recipe_id,
-			"cursor": 0,
-			"harmonic_section": first_section.strip_edges().to_upper() if not first_section.strip_edges().is_empty() else "A",
-			"last_phrase_event_index": -1,
-			"last_phrase_event_token": "",
-			"phrase_slot": 0,
-			"section_history": [],
-			"selected_variant_ids": {},
-			"role_epochs": {},
-			"selected_role_epochs": {},
-		}
-	return music_arrangement_state.duplicate(true)
+	return MusicArrangement.ensure_arrangement_state(self, track_id, recipe_id, first_section)
 
 
-# Consume each phrase in order.
 func advance_music_arrangement_phrase(track_id: String, recipe_id: String, sections: Array, phrase_event: Dictionary, role_policies: Dictionary = {}) -> Dictionary:
-	var normalized_sections: Array[String] = []
-	for section_value in sections:
-		var section := str(section_value).strip_edges().to_upper()
-		if not section.is_empty():
-			normalized_sections.append(section)
-	if normalized_sections.is_empty():
-		return {"event_accepted": false}
-	ensure_music_arrangement_state(track_id, recipe_id, normalized_sections[0])
-	var event_index := int(phrase_event.get("phrase_event_index", phrase_event.get("index", -1)))
-	var event_token := str(phrase_event.get("event_token", phrase_event.get("token", ""))).strip_edges()
-	var last_index := int(music_arrangement_state.get("last_phrase_event_index", -1))
-	if event_index < 0 or event_index <= last_index or event_index != last_index + 1:
-		var rejected := music_arrangement_state.duplicate(true)
-		rejected["event_accepted"] = false
-		return rejected
-	if not event_token.is_empty() and event_token == str(music_arrangement_state.get("last_phrase_event_token", "")):
-		var duplicate := music_arrangement_state.duplicate(true)
-		duplicate["event_accepted"] = false
-		return duplicate
-	var cursor := int(music_arrangement_state.get("cursor", -1)) + 1
-	var section := normalized_sections[posmod(cursor, normalized_sections.size())]
-	var history := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(music_arrangement_state.get("section_history", [])))
-	history.append(section)
-	while history.size() > 8:
-		history.pop_front()
-	music_arrangement_state["cursor"] = cursor
-	music_arrangement_state["harmonic_section"] = section
-	music_arrangement_state["last_phrase_event_index"] = event_index
-	music_arrangement_state["last_phrase_event_token"] = event_token
-	music_arrangement_state["phrase_slot"] = maxi(0, int(phrase_event.get("phrase_slot", music_arrangement_state.get("phrase_slot", 0))))
-	music_arrangement_state["section_history"] = history
-	var role_epochs := JsonCoerceScript._copy_dict(music_arrangement_state.get("role_epochs", {}))
-	for role_value in role_policies.keys():
-		var policy := JsonCoerceScript._copy_dict(role_policies.get(role_value, {}))
-		var change_every := maxi(1, int(policy.get("change_every", 1)))
-		role_epochs[str(role_value)] = maxi(0, cursor) / change_every
-	music_arrangement_state["role_epochs"] = role_epochs
-	var accepted := music_arrangement_state.duplicate(true)
-	accepted["event_accepted"] = true
-	return accepted
+	return MusicArrangement.advance_arrangement_phrase(self, track_id, recipe_id, sections, phrase_event, role_policies)
 
 
 func remember_music_arrangement_selection(track_id: String, selected_variant_ids: Dictionary, selected_role_epochs: Dictionary) -> void:
@@ -2741,11 +1241,11 @@ func remember_music_arrangement_selection(track_id: String, selected_variant_ids
 
 
 func remember_music_tempo_state(state: Dictionary) -> void:
-	music_tempo_state = _normalize_music_tempo_state(state)
+	music_tempo_state = MusicArrangement.normalize_tempo_state(state)
 
 
 func remember_music_choreography_state(state: Dictionary) -> void:
-	music_choreography_state = _normalize_music_choreography_state(state)
+	music_choreography_state = MusicArrangement.normalize_choreography_state(state)
 
 
 func has_world_map() -> bool:
@@ -2760,102 +1260,11 @@ func current_world_node_id() -> String:
 
 
 func scenario_for_node(node_id: String) -> Dictionary:
-	var wanted := node_id.strip_edges()
-	if wanted.is_empty():
-		return {}
-	var cycle := environment_situation_cycle(wanted)
-	if int(cycle.get("schedule_version", 0)) == 1 and game_clock_minutes >= int(cycle.get("closes_at", game_clock_minutes + 1)):
-		return {}
-	if int(cycle.get("schedule_version", 0)) == 1 and str(cycle.get("scenario_id", "")).is_empty():
-		return {}
-	var current_node := str(current_environment.get("world_node_id", "")).strip_edges()
-	if current_node.is_empty():
-		current_node = str(current_environment.get("archetype_id", "")).strip_edges()
-	if wanted == current_node or wanted == str(current_environment.get("id", "")):
-		var current_scenario := ScenarioEngineScript.public_snapshot(current_environment.get("scenario_state", {}))
-		return current_scenario if not current_scenario.is_empty() else seeded_scenario_for_node(wanted)
-	var nodes_value: Variant = world_map.get("nodes", [])
-	if typeof(nodes_value) != TYPE_ARRAY:
-		return {}
-	for node_value in nodes_value as Array:
-		if typeof(node_value) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = node_value
-		if str(node.get("id", "")) != wanted:
-			continue
-		var environment_value: Variant = node.get("environment", {})
-		if typeof(environment_value) != TYPE_DICTIONARY:
-			break
-		var stored_scenario := ScenarioEngineScript.public_snapshot((environment_value as Dictionary).get("scenario_state", {}))
-		if not stored_scenario.is_empty():
-			return stored_scenario
-		break
-	return seeded_scenario_for_node(wanted)
+	return ScenarioSession.for_node(self, node_id)
 
 
 func scenario_sequence_definition() -> Dictionary:
-	return _scenario_sequence_definition_readonly().duplicate(true)
-
-
-func _scenario_sequence_definition_readonly() -> Dictionary:
-	var node_id := str(current_environment.get("world_node_id", "")).strip_edges()
-	if node_id.is_empty():
-		node_id = current_world_node_id()
-	var scenario_state_value: Variant = current_environment.get("scenario_state", {})
-	var scenario_state: Dictionary = scenario_state_value as Dictionary if typeof(scenario_state_value) == TYPE_DICTIONARY else {}
-	if not scenario_state.is_empty() and not ScenarioEngineScript.state_targets_environment(scenario_state, current_environment):
-		return {}
-	var scenario_id := str(scenario_state.get("id", current_environment.get("scenario_id", ""))).strip_edges()
-	var embedded_value: Variant = current_environment.get("scenario_sequence_definition", {})
-	var embedded_definition: Dictionary = embedded_value as Dictionary if typeof(embedded_value) == TYPE_DICTIONARY else {}
-	if scenario_id.is_empty() and ScenarioSequenceSchemaScript.is_sequence(embedded_definition):
-		scenario_id = str(embedded_definition.get("id", embedded_definition.get("scenario_id", ""))).strip_edges()
-	if scenario_id.is_empty():
-		return {}
-	var definition := _seeded_scenario_definition_for_node_readonly(node_id)
-	if str(definition.get("id", "")).strip_edges() != scenario_id:
-		definition = {}
-	if definition.is_empty():
-		definition = embedded_definition
-	if scenario_sequence_is_suppressed(scenario_id, str(current_environment.get("archetype_id", node_id))):
-		definition = ScenarioEngineScript.suppress_sequence_definition(definition if not definition.is_empty() else {"id": scenario_id, "archetype_id": str(current_environment.get("archetype_id", node_id))})
-	else:
-		var recorded_definition := ScenarioEngineScript.recorded_terminal_definition(current_environment, definition)
-		if not recorded_definition.is_empty():
-			return recorded_definition
-	if not scenario_id.is_empty() and _scenario_sequence_definition_cache.has(scenario_id):
-		var cached_definition := _scenario_sequence_definition_cache.get(scenario_id, {}) as Dictionary
-		if definition.is_empty() or _scenario_cached_definition_matches_source(cached_definition, definition):
-			return cached_definition
-	var resolution_environment := current_environment
-	if str(scenario_state.get("id", resolution_environment.get("scenario_id", ""))).strip_edges().is_empty() and not scenario_id.is_empty():
-		resolution_environment = current_environment.duplicate(true)
-		resolution_environment["scenario_id"] = scenario_id
-	var resolved := ScenarioEngineScript.sequence_definition_for_environment(resolution_environment, definition)
-	if not ScenarioSequenceSchemaScript.is_sequence(resolved) and ScenarioSequenceSchemaScript.is_sequence(embedded_definition) and not bool(current_environment.get("scenario_semantic_ready", false)):
-		resolved = embedded_definition
-	if not scenario_id.is_empty() and (bool(resolved.get(ScenarioEngineScript.VALIDATED_SEQUENCE_MARKER, false)) \
-			or (bool(resolved.get(ScenarioEngineScript.RESOLVED_SEQUENCE_CATALOG_MARKER, false)) and not ScenarioSequenceSchemaScript.is_sequence(resolved))):
-		_scenario_sequence_definition_cache[scenario_id] = resolved.duplicate(true)
-	return resolved
-
-
-func _scenario_cached_definition_matches_source(cached: Dictionary, source: Dictionary) -> bool:
-	if str(cached.get("id", cached.get("scenario_id", ""))).strip_edges() != str(source.get("id", source.get("scenario_id", ""))).strip_edges():
-		return false
-	if bool(cached.get(ScenarioEngineScript.SEQUENCE_SUPPRESSION_KEY, false)) != bool(source.get(ScenarioEngineScript.SEQUENCE_SUPPRESSION_KEY, false)):
-		return false
-	for key in ["sequence_package_id", "sequence_handler_pack", "sequence_renderer_id"]:
-		if str(cached.get(key, "")) != str(source.get(key, "")):
-			return false
-	var cached_sequence_value: Variant = cached.get("sequence", {})
-	var source_sequence_value: Variant = source.get("sequence", {})
-	var cached_signature := str((cached_sequence_value as Dictionary).get("sequence_signature", "")) if typeof(cached_sequence_value) == TYPE_DICTIONARY else ""
-	var source_signature := str((source_sequence_value as Dictionary).get("sequence_signature", "")) if typeof(source_sequence_value) == TYPE_DICTIONARY else ""
-	if cached_signature.is_empty() and source_signature.is_empty():
-		return bool(cached.get(ScenarioEngineScript.RESOLVED_SEQUENCE_CATALOG_MARKER, false)) \
-			and not ScenarioSequenceSchemaScript.is_sequence(source)
-	return not cached_signature.is_empty() and cached_signature == source_signature
+	return ScenarioSession.sequence_definition_readonly(self).duplicate(true)
 
 
 func cache_runtime_scenario_definition(definition: Dictionary) -> bool:
@@ -2883,196 +1292,28 @@ func world_sequence_schedule_mount(package_id: String, public_instance_token: St
 	var trusted_node := str(JsonCoerceScript._copy_dict(targets[0]).get("node_id", "")).strip_edges() if targets.size() == 1 else ""
 	if trusted_instance.is_empty() or trusted_instance != public_instance_token or trusted_node.is_empty() or trusted_node != node_id_value:
 		return {"ok": false, "owner_token": "", "errors": ["world sequence schedule does not match the live delivery registration"]}
-	return _world_sequence_register_trusted_entry(entry, trusted_instance, trusted_node)
+	return WorldSequences.register_trusted_entry(self, entry, trusted_instance, trusted_node)
 
 
 func world_sequence_schedule_heist_mount(action: String, host_capability: Variant = null) -> Dictionary:
-	if host_capability == null or host_capability != _crew_heist_host_capability:
-		return {"ok": false, "errors": ["heist sequence host capability rejected"]}
-	var state := CrewHeistModelScript.normalize_state(crew_heist_state)
-	var plan_id := str(state.get("plan_id", ""))
-	var status := str(state.get("status", ""))
-	var package_id := ""
-	if action == "observe_table": package_id = "world06_6_quiet_read"
-	elif action in ["confront", "hedge"]: package_id = "world06_6_closed_door"
-	elif plan_id == CrewHeistModelScript.PLAN_COUNT:
-		package_id = {CrewHeistModelScript.STATUS_SETUP: "world06_6_count_setup", CrewHeistModelScript.STATUS_PLAY: "world06_6_count_play", CrewHeistModelScript.STATUS_GETAWAY: "world06_6_count_getaway"}.get(status, "")
-	elif plan_id == CrewHeistModelScript.PLAN_WHALE:
-		package_id = {CrewHeistModelScript.STATUS_SETUP: "world06_6_whale_setup", CrewHeistModelScript.STATUS_PLAY: "world06_6_whale_play", CrewHeistModelScript.STATUS_INTERVIEW: "world06_6_whale_interview", CrewHeistModelScript.STATUS_GETAWAY: "world06_6_whale_getaway"}.get(status, "")
-	var active_heist_tokens: Array = []
-	var heist_registration_count := 0
-	for token_value in world_sequence_registrations.keys():
-		var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token_value, {}))
-		if not str(JsonCoerceScript._copy_dict(registration.get("source", {})).get("definition_id", "")).begins_with("heist_"): continue
-		heist_registration_count += 1
-		if str(registration.get("lifecycle", "")) in ["eligible", "mounted"]: active_heist_tokens.append(str(token_value))
-	for token in active_heist_tokens:
-		var cleanup := world_sequence_unmount(token, "owner_phase_changed")
-		if not bool(cleanup.get("ok", false)): return cleanup
-	if package_id.is_empty(): return {"ok": true, "inactive": true, "errors": []}
-	var entry := WorldSequencePackageCatalogScript.entry(package_id)
-	var node_id := current_world_node_id().strip_edges()
-	if action == "begin_play":
-		node_id = GRAND_CASINO_ARCHETYPE_ID if plan_id == CrewHeistModelScript.PLAN_COUNT else str(JsonCoerceScript._copy_dict(CrewHeistModelScript.plan(plan_id).get("play", {})).get("venue_archetype", GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID))
-	var public_instance := "heist_scene:%d:%d:%s" % [int(state.get("locked_action", 0)), _crew_action_index(), package_id]
-	var token := CrewWorldSequenceAdapterScript.owner_token(JsonCoerceScript._copy_dict(entry.get("source", {})), public_instance)
-	if entry.is_empty() or node_id.is_empty(): return {"ok": false, "errors": ["live heist sequence package or node is unavailable"]}
-	if not world_sequence_registrations.has(token) and heist_registration_count >= CrewHeistModelScript.TOMBSTONE_LIMIT:
-		return {"ok": false, "errors": ["heist sequence registration bound reached"]}
-	return _world_sequence_register_trusted_entry(entry, public_instance, node_id)
-
-
-func _world_sequence_register_trusted_entry(entry: Dictionary, public_instance_token: String, node_id: String) -> Dictionary:
-	var source := JsonCoerceScript._copy_dict(entry.get("source", {}))
-	var definition := JsonCoerceScript._copy_dict(entry.get("definition", {}))
-	var outcome_channels := JsonCoerceScript._copy_dict(entry.get("outcome_channels", {}))
-	var ownership_claims := JsonCoerceScript._copy_array(entry.get("ownership_claims", []))
-	var authored_mount := JsonCoerceScript._copy_dict(entry.get("mount", {}))
-	var mount_selector := {"node_id": node_id, "zone_id": str(authored_mount.get("zone_id", "")).strip_edges()}
-	var seed_token := "world_sequence:%s" % public_instance_token
-	var token := CrewWorldSequenceAdapterScript.owner_token(source, public_instance_token)
-	var errors: Array = []
-	if token.is_empty(): errors.append("world sequence registration source or public instance token is invalid")
-	if node_id.is_empty() or node_id != node_id.strip_edges(): errors.append("world sequence registration requires an exact public target node")
-	if not ScenarioSequenceSchemaScript.is_sequence(definition): errors.append("world sequence registration requires an env06_6 sequence definition")
-	if str(source.get("definition_id", "")) != str(definition.get("id", "")): errors.append("world sequence registration source does not match definition id")
-	if seed_token.length() > ScenarioOperationRegistryScript.MAX_VARIANT_TEXT: errors.append("world sequence registration seed token exceeds its bound")
-	if not errors.is_empty(): return {"ok": false, "owner_token": token, "errors": errors}
-	var fingerprint := ScenarioSequenceRuntimeScript.content_fingerprint(definition)
-	if world_sequence_registrations.has(token):
-		var existing := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
-		if str(existing.get("definition_fingerprint", "")) != fingerprint or str(existing.get("node_id", "")) != node_id:
-			return {"ok": false, "owner_token": token, "errors": ["world sequence registration token was reused for different content or node"]}
-		_world_sequence_definition_cache[token] = definition.duplicate(true)
-		return {"ok": true, "replayed": true, "owner_token": token, "lifecycle": str(existing.get("lifecycle", "eligible")), "errors": []}
-	world_sequence_registrations[token] = {
-		"schema_version": CrewWorldSequenceAdapterScript.REGISTRATION_SCHEMA_VERSION,
-		"owner_token": token,
-		"source": source.duplicate(true),
-		"public_instance_token": public_instance_token,
-		"node_id": node_id,
-		"mount_selector": mount_selector.duplicate(true),
-		"definition": definition.duplicate(true),
-		"definition_fingerprint": fingerprint,
-		"outcome_channels": outcome_channels.duplicate(true),
-		"ownership_claims": ownership_claims.duplicate(true),
-		"seed_token": seed_token,
-		"lifecycle": "eligible",
-		"pending_outcomes": [],
-		"owner_outcome_results": {},
-		"outcome_acknowledgements": {},
-	}
-	_world_sequence_definition_cache[token] = definition.duplicate(true)
-	return {"ok": true, "replayed": false, "owner_token": token, "lifecycle": "eligible", "errors": []}
+	return WorldSequences.schedule_heist_mount(self, action, host_capability)
 
 
 func world_sequence_activate_current_mounts() -> Dictionary:
-	if world_sequence_registrations.is_empty(): return {"ok": true, "inactive": true, "mounted": [], "errors": []}
-	if not bool(current_environment.get("scenario_semantic_ready", false)):
-		return {"ok": true, "pending": true, "mounted": [], "errors": []}
-	var cleanup := _cleanup_resolved_delivery_presentations()
-	if not bool(cleanup.get("ok", false)): return cleanup
-	var node_id := str(current_environment.get("world_node_id", current_environment.get("archetype_id", current_environment.get("id", "")))).strip_edges()
-	var mounted: Array = []
-	var errors: Array = []
-	var tokens := world_sequence_registrations.keys()
-	tokens.sort()
-	for token_value in tokens:
-		var token := str(token_value)
-		var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
-		if str(registration.get("node_id", "")) != node_id or not ["eligible", "mounted"].has(str(registration.get("lifecycle", ""))): continue
-		var definition := JsonCoerceScript._copy_dict(_world_sequence_definition_cache.get(token, registration.get("definition", {})))
-		var result := CrewWorldSequenceAdapterScript.mount(
-			current_environment,
-			JsonCoerceScript._copy_dict(registration.get("source", {})),
-			str(registration.get("public_instance_token", "")),
-			JsonCoerceScript._copy_dict(registration.get("mount_selector", {})),
-			definition,
-			JsonCoerceScript._copy_dict(registration.get("outcome_channels", {})),
-			JsonCoerceScript._copy_array(registration.get("ownership_claims", [])),
-			WORLD_SEQUENCE_OUTCOME_CHANNELS,
-			str(registration.get("seed_token", ""))
-		)
-		if not bool(result.get("ok", false)):
-			errors.append_array(JsonCoerceScript._copy_array(result.get("errors", [])))
-			continue
-		registration["lifecycle"] = "mounted"
-		registration["registration_marker"] = str(result.get("registration_marker", ""))
-		world_sequence_registrations[token] = registration
-		_refresh_world_sequence_registration(token)
-		_world_sequence_definition_cache[token] = definition.duplicate(true)
-		mounted.append(token)
-	return {"ok": errors.is_empty(), "mounted": mounted, "cleaned": JsonCoerceScript._copy_array(cleanup.get("cleaned", [])), "errors": errors}
-
-
-func _cleanup_resolved_delivery_presentations() -> Dictionary:
-	var node_id := str(current_environment.get("world_node_id", current_environment.get("archetype_id", "")))
-	var retained_instance := str(active_delivery_run.get("job_id", ""))
-	if retained_instance.is_empty(): retained_instance = str(active_delivery_run.get("run_id", ""))
-	var cleaned: Array = []
-	for token_value in world_sequence_registrations.keys():
-		var token := str(token_value)
-		var registration := JsonCoerceScript._copy_dict(world_sequence_registrations[token])
-		if str(registration.get("node_id", "")) != node_id or str(registration.get("lifecycle", "")) == "cleaned": continue
-		if not JsonCoerceScript._copy_dict(registration.get("outcome_channels", {})).values().has("delivery_handoff"): continue
-		var instance := str(registration.get("public_instance_token", ""))
-		if instance == retained_instance:
-			if str(active_delivery_run.get("status", "")) != "resolved" or not bool(active_delivery_run.get("world_applied", false)): continue
-			if not DeliveryRunModelScript.closed_checkpoint(active_delivery_run).is_empty() or not JsonCoerceScript._copy_dict(active_delivery_run.get("world_sequence_lifecycle_retry", {})).is_empty(): continue
-		var job := _crew_job(instance)
-		if str(job.get("status", "")) != "resolved": continue
-		if not world_sequence_pending_outcomes(token).is_empty(): continue
-		registration = JsonCoerceScript._copy_dict(world_sequence_registrations[token])
-		if not JsonCoerceScript._copy_dict(registration.get("owner_outcome_results", {})).is_empty(): continue
-		var result := world_sequence_sync_owner(token, false, "owner_ended")
-		if not bool(result.get("ok", false)): return result
-		if bool(result.get("inactive", false)):
-			registration["lifecycle"] = "cleaned"
-			world_sequence_registrations[token] = registration
-		cleaned.append(token)
-	return {"ok": true, "cleaned": cleaned, "errors": []}
+	return WorldSequences.activate_current_mounts(self)
 
 
 func world_sequence_projection(token: String) -> Dictionary:
 	if token == CrewWorldSequenceAdapterScript.RESERVED_ENVIRONMENT_OWNER_TOKEN: return scenario_sequence_projection()
-	return CrewWorldSequenceAdapterScript.projection(current_environment, token, _world_sequence_definition(token))
+	return CrewWorldSequenceAdapterScript.projection(current_environment, token, WorldSequences.registered_definition(self, token))
 
 
 func world_sequence_mounted_owner_for_channel(channel_id: String, node_id: String = "") -> String:
-	if world_sequence_registrations.is_empty(): return ""
-	var exact_node := node_id.strip_edges()
-	if exact_node.is_empty(): exact_node = current_world_node_id()
-	var tokens := world_sequence_registrations.keys()
-	tokens.sort()
-	for token_value in tokens:
-		var token := str(token_value)
-		var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
-		if str(registration.get("node_id", "")) != exact_node or str(registration.get("lifecycle", "")) not in ["mounted", "cleanup_pending"]: continue
-		if not JsonCoerceScript._copy_dict(registration.get("outcome_channels", {})).values().has(channel_id): continue
-		if JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get(CrewWorldSequenceAdapterScript.CONTAINER_KEY, {})).get(token, {})).is_empty(): continue
-		return token
-	return ""
+	return WorldSequences.mounted_owner_for_channel(self, channel_id, node_id)
 
 
 func world_sequence_scheduled_owner_for_channel(channel_id: String, node_id: String, public_instance_token: String) -> String:
-	if world_sequence_registrations.is_empty(): return ""
-	var exact_channel := channel_id.strip_edges()
-	var exact_node := node_id.strip_edges()
-	var exact_instance := public_instance_token.strip_edges()
-	if exact_channel.is_empty() or exact_node.is_empty() or exact_instance.is_empty(): return ""
-	var matched_token := ""
-	var tokens := world_sequence_registrations.keys()
-	tokens.sort()
-	for token_value in tokens:
-		var token := str(token_value)
-		var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
-		if str(registration.get("node_id", "")) != exact_node: continue
-		if str(registration.get("public_instance_token", "")) != exact_instance: continue
-		if str(registration.get("lifecycle", "")) not in ["eligible", "mounted", "cleanup_pending"]: continue
-		if not JsonCoerceScript._copy_dict(registration.get("outcome_channels", {})).values().has(exact_channel): continue
-		if not matched_token.is_empty() and matched_token != token: return ""
-		matched_token = token
-	return matched_token
+	return WorldSequences.scheduled_owner_for_channel(self, channel_id, node_id, public_instance_token)
 
 
 func delivery_world_sequence_owner_for_presentation(node_id: String) -> String:
@@ -3084,19 +1325,7 @@ func delivery_world_sequence_owner_for_presentation(node_id: String) -> String:
 
 
 func world_sequence_owner_for_public_instance(channel_id: String, public_instance_token: String) -> String:
-	if world_sequence_registrations.is_empty(): return ""
-	var exact_instance := public_instance_token.strip_edges()
-	if exact_instance.is_empty(): return ""
-	var tokens := world_sequence_registrations.keys()
-	tokens.sort()
-	for token_value in tokens:
-		var token := str(token_value)
-		var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
-		if str(registration.get("public_instance_token", "")) != exact_instance: continue
-		if str(registration.get("lifecycle", "")) not in ["eligible", "mounted", "cleanup_pending"]: continue
-		if not JsonCoerceScript._copy_dict(registration.get("outcome_channels", {})).values().has(channel_id): continue
-		return token
-	return ""
+	return WorldSequences.owner_for_public_instance(self, channel_id, public_instance_token)
 
 
 func world_sequence_composed_projection() -> Dictionary:
@@ -3104,105 +1333,11 @@ func world_sequence_composed_projection() -> Dictionary:
 
 
 func world_sequence_command(options: FunctionOptions.WorldSequenceCommandOptions) -> Dictionary:
-	var token := str(options.values.get("token", ""))
-	var command_id := str(options.values.get("command_id", ""))
-	var idempotency_key := str(options.values.get("idempotency_key", ""))
-	var payload: Dictionary = options.values.get("payload", {})
-	var owner_namespace := str(options.values.get("owner_namespace", "crew"))
-	var stable_object_id := str(options.values.get("stable_object_id", "sequence"))
-	var host_interaction_availability: Dictionary = options.values.get("host_interaction_availability", {})
-	var action_origin_owner_namespace := str(options.values.get("action_origin_owner_namespace", ""))
-	var action_origin_stable_object_id := str(options.values.get("action_origin_stable_object_id", ""))
-	var action_origin_receipt_key := str(options.values.get("action_origin_receipt_key", ""))
-	var action_origin_boundary_id := str(options.values.get("action_origin_boundary_id", ""))
-	var action_origin_fingerprint := str(options.values.get("action_origin_fingerprint", ""))
-	var definition := _world_sequence_definition(token)
-	var projection := world_sequence_projection(token)
-	if definition.is_empty() or projection.is_empty(): return {"ok": false, "errors": ["World sequence is not mounted and finalized."]}
-	var state := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get(CrewWorldSequenceAdapterScript.CONTAINER_KEY, {})).get(token, {})).get("state", {}))
-	var expected_phase := str(projection.get("phase_id", ""))
-	for record_value in JsonCoerceScript._copy_array(state.get("command_receipt_records", [])):
-		var record := JsonCoerceScript._copy_dict(record_value)
-		if str(record.get("receipt_key", "")) == idempotency_key:
-			expected_phase = str(JsonCoerceScript._copy_dict(record.get("envelope", {})).get("expected_phase", expected_phase))
-			break
-	var command := ScenarioSequenceRuntimeScript.command(FunctionOptions.ScenarioSequenceCommandOptions.from({
-		"command_id": command_id, "node_id": current_world_node_id(), "phase_id": expected_phase,
-		"idempotency_key": idempotency_key, "payload": payload, "owner_namespace": owner_namespace,
-		"stable_object_id": stable_object_id, "action_origin_owner_namespace": action_origin_owner_namespace,
-		"action_origin_stable_object_id": action_origin_stable_object_id,
-		"action_origin_receipt_key": action_origin_receipt_key,
-		"action_origin_boundary_id": action_origin_boundary_id,
-		"action_origin_fingerprint": action_origin_fingerprint,
-	}))
-	var candidate := current_environment.duplicate(true)
-	var result := CrewWorldSequenceAdapterScript.execute(candidate, token, definition, command, {"available_funds": bankroll, "host_interaction_availability": host_interaction_availability})
-	if not bool(result.get("ok", false)): return result
-	var channels := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {})).get("outcome_channels", {}))
-	if not bool(result.get("replayed", false)) and JsonCoerceScript._copy_array(result.get("outcomes", [])).has("delivered") and str(channels.get("delivered", "")) == "delivery_handoff":
-		var handoff_errors := _world_sequence_delivery_handoff_errors(current_world_node_id())
-		if not handoff_errors.is_empty(): return {"ok": false, "errors": handoff_errors, "cost": 0}
-	var cost := 0 if bool(result.get("replayed", false)) else maxi(0, int(result.get("cost", 0)))
-	if cost > bankroll: return {"ok": false, "errors": ["world sequence command cost is not payable"], "cost": 0}
-	bankroll -= cost
-	current_environment = candidate
-	_refresh_world_sequence_registration(token)
-	result["cost"] = cost
-	result["bankroll_delta"] = -cost
-	result["bankroll_after"] = bankroll
-	if bool(result.get("ok", false)) and not bool(result.get("inactive", false)):
-		_room_presentation_publication = null
-	return result
+	return WorldSequences.apply_command(self, options)
 
 
 func world_sequence_sync_owner(token: String, owner_active: bool, reason: String = "owner_ended") -> Dictionary:
-	var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
-	if registration.is_empty(): return {"ok": true, "inactive": true, "errors": []}
-	if not owner_active and str(registration.get("lifecycle", "")) == "cleaned": return {"ok": true, "replayed": true, "errors": []}
-	if not owner_active and str(registration.get("lifecycle", "")) == "eligible":
-		registration["lifecycle"] = "cleaned"
-		world_sequence_registrations[token] = registration
-		return {"ok": true, "cancelled_pending": true, "errors": []}
-	var room_node_id := str(current_environment.get("world_node_id", current_environment.get("archetype_id", "")))
-	var cleanup_room_boundary := not owner_active and reason not in ["expired", "abandoned"] \
-			and bool(current_environment.get("scenario_semantic_ready", false)) \
-			and not room_node_id.is_empty() and str(registration.get("node_id", "")) == room_node_id
-	var previous_environment: Dictionary = {}
-	var previous_registration: Dictionary = {}
-	var previous_publication: RefCounted = _room_presentation_publication
-	if cleanup_room_boundary:
-		var incoming_proof := RoomPresentationPublicationScript.validate(current_environment)
-		if not bool(incoming_proof.get("ok", false)):
-			return {"ok": false, "errors": JsonCoerceScript._copy_array(incoming_proof.get("errors", []))}
-		previous_environment = current_environment.duplicate(true)
-		previous_registration = registration.duplicate(true)
-	var result := CrewWorldSequenceAdapterScript.sync_owner(current_environment, token, _world_sequence_definition(token), owner_active, reason)
-	if bool(result.get("ok", false)) and not owner_active:
-		_refresh_world_sequence_registration(token)
-		registration = JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, registration))
-		if str(registration.get("lifecycle", "")) == "cleaned":
-			registration["pending_outcomes"] = []
-			registration["owner_outcome_results"] = {}
-			world_sequence_registrations[token] = registration
-	if bool(result.get("ok", false)) and not bool(result.get("inactive", false)):
-		_room_presentation_publication = null
-		if not owner_active:
-			if cleanup_room_boundary and str(JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {})).get("lifecycle", "")) == "cleaned":
-				current_environment.erase("scenario_restore_pending_trusted_rebuild")
-				var primary_projection := ScenarioEngineScript.sequence_projection(current_environment, _scenario_sequence_definition_readonly())
-				var composed := _resolve_world_sequence_composed_layout(
-					JsonCoerceScript._copy_array(previous_environment.get("scenario_layout_base_records", [])),
-					JsonCoerceScript._copy_dict(previous_environment.get("scenario_layout_context", {})),
-					primary_projection
-				)
-				if not bool(composed.get("ok", false)):
-					current_environment = previous_environment
-					world_sequence_registrations[token] = previous_registration
-					_room_presentation_publication = previous_publication
-					return {"ok": false, "errors": JsonCoerceScript._copy_array(composed.get("errors", ["World sequence cleanup publication failed."]))}
-			else:
-				current_environment["scenario_restore_pending_trusted_rebuild"] = true
-	return result
+	return WorldSequences.sync_owner(self, token, owner_active, reason)
 
 
 func world_sequence_unmount(token: String, reason: String = "abandoned") -> Dictionary:
@@ -3210,7 +1345,7 @@ func world_sequence_unmount(token: String, reason: String = "abandoned") -> Dict
 
 
 func world_sequence_pending_outcomes(token: String) -> Array:
-	_refresh_world_sequence_registration(token)
+	WorldSequences.refresh_registration(self, token)
 	return JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {})).get("pending_outcomes", []))
 
 
@@ -3229,108 +1364,16 @@ func world_sequence_pending_owner_tokens() -> Array:
 func world_sequence_ack_outcome(token: String, receipt_id: String, public_result: Dictionary) -> Dictionary:
 	var result := CrewWorldSequenceAdapterScript.acknowledge_outcome(current_environment, token, receipt_id, public_result)
 	if bool(result.get("ok", false)) and world_sequence_registrations.has(token):
-		_refresh_world_sequence_registration(token)
+		WorldSequences.refresh_registration(self, token)
 	return result
 
 
 func world_sequence_consume_delivery_outcome(token: String, receipt_id: String, node_id: String = "") -> Dictionary:
-	var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
-	if registration.is_empty(): return {"ok": false, "errors": ["world sequence outcome registration is missing"]}
-	var receipt: Dictionary = {}
-	for receipt_value in JsonCoerceScript._copy_array(registration.get("pending_outcomes", [])):
-		var candidate := JsonCoerceScript._copy_dict(receipt_value)
-		if str(candidate.get("receipt_id", "")) == receipt_id:
-			receipt = candidate
-			break
-	if receipt.is_empty(): return {"ok": false, "errors": ["world sequence pending outcome receipt is missing"]}
-	if str(receipt.get("channel_id", "")) != "delivery_handoff":
-		return {"ok": false, "errors": ["world sequence outcome is not routed to delivery_handoff"]}
-	var checkpoint_errors := DeliveryRunModelScript.closed_checkpoint_errors(active_delivery_run, _world_sequence_delivery_binding(receipt))
-	if not checkpoint_errors.is_empty(): return {"ok": false, "errors": checkpoint_errors}
-	var checkpoint := DeliveryRunModelScript.closed_checkpoint(active_delivery_run)
-	var public_result := JsonCoerceScript._copy_dict(checkpoint.get("public_result", {}))
-	var owner_results := JsonCoerceScript._copy_dict(registration.get("owner_outcome_results", {}))
-	if owner_results.has(receipt_id) and JsonCoerceScript._copy_dict(owner_results.get(receipt_id, {})) != public_result:
-		return {"ok": false, "errors": ["world sequence delivery result checkpoint conflicts with registration"]}
-	owner_results[receipt_id] = public_result.duplicate(true)
-	registration["owner_outcome_results"] = owner_results
-	world_sequence_registrations[token] = registration
-	var acknowledgement := world_sequence_ack_outcome(token, receipt_id, public_result)
-	if not bool(acknowledgement.get("ok", false)):
-		return {"ok": false, "errors": JsonCoerceScript._copy_array(acknowledgement.get("errors", ["World sequence outcome acknowledgement failed."]))}
-	var cleanup := world_sequence_sync_owner(token, false, "owner_ended")
-	if not bool(cleanup.get("ok", false)):
-		return {"ok": false, "errors": JsonCoerceScript._copy_array(cleanup.get("errors", ["World sequence cleanup failed."]))}
-	return {"ok": true, "message": str(public_result.get("message", "")), "public_result": public_result, "errors": []}
-
-
-func _world_sequence_delivery_binding(receipt: Dictionary) -> Dictionary:
-	return {
-		"owner_token": str(receipt.get("owner_token", "")),
-		"public_instance_token": str(receipt.get("public_instance_token", "")),
-		"outcome_receipt_id": str(receipt.get("receipt_id", "")),
-		"outcome_receipt_fingerprint": str(receipt.get("receipt_fingerprint", "")),
-		"outcome_cause_fingerprint": str(receipt.get("cause_fingerprint", "")),
-	}
-
-
-func _world_sequence_delivery_owner_cause(token: String, outcome: String) -> Dictionary:
-	if outcome not in ["expired", "abandoned"]: return {}
-	return {
-		"schema_version": 1,
-		"owner_token": token,
-		"public_instance_token": str(JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {})).get("public_instance_token", "")),
-		"outcome": outcome,
-		"delivery_resolution_fingerprint": ScenarioSequenceRuntimeScript.content_fingerprint(JsonCoerceScript._copy_dict(active_delivery_run.get("resolution", {}))),
-	}
+	return WorldSequences.consume_delivery_outcome(self, token, receipt_id, node_id)
 
 
 func _delivery_checkpoint_outcome() -> String:
 	return _delivery_run_facade._delivery_checkpoint_outcome()
-
-
-func _refresh_world_sequence_registration(token: String, preserve_pending: bool = true) -> void:
-	if not world_sequence_registrations.has(token): return
-	var snapshot := CrewWorldSequenceAdapterScript.snapshot(current_environment, token, _world_sequence_definition(token))
-	if snapshot.is_empty(): return
-	var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
-	var adapter_lifecycle := str(snapshot.get("lifecycle", ""))
-	registration["lifecycle"] = "mounted" if adapter_lifecycle == "active" else adapter_lifecycle if not adapter_lifecycle.is_empty() else str(registration.get("lifecycle", "mounted"))
-	registration["outcome_acknowledgements"] = JsonCoerceScript._copy_dict(snapshot.get("outcome_acknowledgements", {}))
-	var live_pending := CrewWorldSequenceAdapterScript.pending_outcomes(current_environment, token)
-	if not live_pending.is_empty() or not preserve_pending:
-		registration["pending_outcomes"] = live_pending.duplicate(true)
-	world_sequence_registrations[token] = registration
-
-
-func _world_sequence_definition(token: String) -> Dictionary:
-	if _world_sequence_definition_cache.has(token): return JsonCoerceScript._copy_dict(_world_sequence_definition_cache.get(token, {}))
-	var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
-	var definition := JsonCoerceScript._copy_dict(registration.get("definition", {}))
-	if not definition.is_empty(): _world_sequence_definition_cache[token] = definition.duplicate(true)
-	return definition
-
-
-static func _normalize_world_sequence_registrations(value: Variant) -> Dictionary:
-	var result: Dictionary = {}
-	if typeof(value) != TYPE_DICTIONARY or not ScenarioOperationRegistryScript.validate_bounded_variant("persisted world sequence registrations", value).is_empty(): return result
-	for token_value in (value as Dictionary).keys():
-		var token := str(token_value)
-		var registration := JsonCoerceScript._copy_dict((value as Dictionary).get(token_value, {}))
-		var source := JsonCoerceScript._copy_dict(registration.get("source", {}))
-		var definition := JsonCoerceScript._copy_dict(registration.get("definition", {}))
-		var public_instance_token := str(registration.get("public_instance_token", ""))
-		if str(source.get("definition_id", "")) == "heist_quiet_clue": continue
-		if CrewWorldSequenceAdapterScript.owner_token(source, public_instance_token) != token: continue
-		if not ScenarioSequenceSchemaScript.is_sequence(definition): continue
-		if str(registration.get("definition_fingerprint", "")) != ScenarioSequenceRuntimeScript.content_fingerprint(definition): continue
-		if str(registration.get("lifecycle", "")) not in ["eligible", "mounted", "cleanup_pending", "cleaned"]: continue
-		if str(registration.get("node_id", "")).strip_edges().is_empty(): continue
-		registration["pending_outcomes"] = JsonCoerceScript._copy_array(registration.get("pending_outcomes", []))
-		registration["owner_outcome_results"] = JsonCoerceScript._copy_dict(registration.get("owner_outcome_results", {}))
-		registration["outcome_acknowledgements"] = JsonCoerceScript._copy_dict(registration.get("outcome_acknowledgements", {}))
-		result[token] = registration
-	return result
 
 
 func scenario_sequence_is_suppressed(scenario_id: String, archetype_id: String = "") -> bool:
@@ -3344,8 +1387,8 @@ func scenario_sequence_is_suppressed(scenario_id: String, archetype_id: String =
 
 
 func scenario_prepare_semantic_finalization() -> Dictionary:
-	_ensure_scenario_host_public_context()
-	var definition := _scenario_sequence_definition_readonly()
+	ScenarioSession.ensure_scenario_host_public_context(self)
+	var definition := ScenarioSession.sequence_definition_readonly(self)
 	if not ScenarioSequenceSchemaScript.is_sequence(definition): return {"ok": true, "inactive": true, "errors": []}
 	return {"ok": true, "errors": []}
 
@@ -3359,57 +1402,13 @@ func world_sequence_prepare_semantic_finalization() -> Dictionary:
 		var lifecycle := str(registration.get("lifecycle", ""))
 		var retained_cleanup := lifecycle == "cleaned" and typeof(world_instances) == TYPE_DICTIONARY and (world_instances as Dictionary).has(str(registration.get("owner_token", "")))
 		if str(registration.get("node_id", "")) == node_id and (lifecycle in ["eligible", "mounted"] or retained_cleanup):
-			_ensure_scenario_host_public_context()
+			ScenarioSession.ensure_scenario_host_public_context(self)
 			return {"ok": true, "active": true, "errors": []}
 	return {"ok": true, "inactive": true, "errors": []}
 
 
 func world_sequence_finalize_base_semantics(interactable_records: Array, library: ContentLibrary, layout_context: Dictionary = {}) -> Dictionary:
-	var preparation := world_sequence_prepare_semantic_finalization()
-	if bool(preparation.get("inactive", false)): return preparation
-	if library == null: return {"ok": false, "errors": ["World sequence semantic finalization requires ContentLibrary."]}
-	var producer_context := _scenario_base_producer_context()
-	var stamped := EnvironmentBaseSemanticRecordsScript.stamp_interactable_records(interactable_records, current_environment, library, producer_context)
-	if not bool(stamped.get("ok", false)): return {"ok": false, "errors": JsonCoerceScript._copy_array(stamped.get("errors", []))}
-	var stamped_records := JsonCoerceScript._copy_array(stamped.get("records", []))
-	var sealed_records: Array = []
-	for record_value in stamped_records:
-		if typeof(record_value) == TYPE_DICTIONARY and bool((record_value as Dictionary).get("interactive", true)):
-			sealed_records.append((record_value as Dictionary).duplicate(true))
-	var produced := EnvironmentBaseSemanticRecordsScript.from_interactable_records(sealed_records)
-	if not bool(produced.get("ok", false)): return {"ok": false, "errors": JsonCoerceScript._copy_array(produced.get("errors", []))}
-	var interactions := JsonCoerceScript._copy_array(produced.get("interactions", []))
-	var dynamic_actors := EnvironmentBaseSemanticRecordsScript.authorized_dynamic_actor_records(current_environment, library)
-	if not bool(dynamic_actors.get("ok", false)): return {"ok": false, "errors": JsonCoerceScript._copy_array(dynamic_actors.get("errors", []))}
-	var actors := JsonCoerceScript._copy_array(produced.get("actors", []))
-	actors.append_array(JsonCoerceScript._copy_array(dynamic_actors.get("records", [])))
-	var semantic_environment := current_environment.duplicate(true)
-	semantic_environment["scenario_base_producer_context"] = producer_context.duplicate(true)
-	var sealed := EnvironmentSemanticInventoryScript.for_instance(semantic_environment, library, interactions, actors)
-	var inventory_errors := EnvironmentSemanticInventoryScript.validate(sealed)
-	if not inventory_errors.is_empty(): return {"ok": false, "errors": inventory_errors}
-	var candidate := current_environment.duplicate(true)
-	candidate["scenario_base_interactions"] = interactions
-	candidate["scenario_base_actors"] = actors
-	candidate["scenario_base_producer_context"] = producer_context.duplicate(true)
-	candidate["scenario_semantic_action_digest"] = ScenarioSequenceRuntimeScript.base_interaction_action_authority_digest(interactions)
-	candidate["scenario_semantic_inventory"] = sealed
-	candidate["scenario_semantic_inventory_version"] = int(sealed.get("schema_version", 0))
-	candidate["scenario_semantic_digest"] = str(sealed.get("digest", ""))
-	candidate["scenario_semantic_ready"] = true
-	candidate["scenario_event_choices"] = EnvironmentSemanticInventoryScript.event_choice_index(JsonCoerceScript._copy_array(candidate.get("event_ids", [])), library)
-	candidate["scenario_layout_base_records"] = sealed_records.duplicate(true)
-	candidate["scenario_layout_context"] = layout_context.duplicate(true)
-	current_environment = candidate
-	var activation := world_sequence_activate_current_mounts()
-	if not bool(activation.get("ok", false)): return {"ok": false, "errors": JsonCoerceScript._copy_array(activation.get("errors", []))}
-	var composed := _resolve_world_sequence_composed_layout(sealed_records, layout_context)
-	if not bool(composed.get("ok", false)): return composed
-	composed["world_sequences"] = activation
-	composed["records"] = sealed_records
-	composed["state"] = {}
-	current_environment.erase("scenario_restore_pending_trusted_rebuild")
-	return composed
+	return ScenarioFinalizer.world_sequence_finalize_base_semantics(self, interactable_records, library, layout_context)
 
 
 func scenario_finalize_installed_environment(library: ContentLibrary, layout_context: Dictionary = {}) -> Dictionary:
@@ -3417,509 +1416,7 @@ func scenario_finalize_installed_environment(library: ContentLibrary, layout_con
 
 
 func finalize_installed_scenario_in_steps(library: ContentLibrary, layout_context: Dictionary = {}, frame_boundary: Signal = Signal()) -> Dictionary:
-	var legacy_rejection := _scratch_scalper_legacy_rejection_errors(current_environment)
-	if not legacy_rejection.is_empty():
-		return {"ok": false, "inactive": false, "errors": legacy_rejection}
-	if bool(current_environment.get("scenario_restore_pending_trusted_rebuild", false)):
-		var incoming_proof := RoomPresentationPublicationScript.validate(current_environment, false)
-		if not bool(incoming_proof.get("ok", false)):
-			return {"ok": false, "inactive": false, "errors": JsonCoerceScript._copy_array(incoming_proof.get("errors", []))}
-	var narrative_flags := JsonCoerceScript._copy_dict(current_environment.get("local_narrative_flags", {}))
-	if bool(narrative_flags.get("environment_test_session", false)):
-		layout_context = layout_context.duplicate(true)
-		layout_context["authoring_preview"] = true
-	var definition := _scenario_sequence_definition_readonly()
-	var scenario_active := ScenarioSequenceSchemaScript.is_sequence(definition)
-	var world_only := not scenario_active and bool(world_sequence_prepare_semantic_finalization().get("active", false))
-	if not scenario_active and not world_only:
-		var publication := await _publish_room_presentation_in_steps(frame_boundary)
-		return {"ok": bool(publication.get("ok", false)), "inactive": true, "errors": JsonCoerceScript._copy_array(publication.get("errors", []))}
-	if world_only:
-		var incoming_errors := EnvironmentInstance.object_manifest_errors(current_environment)
-		var incoming_authority := EnvironmentSlotBinderScript.validate_base_layout_authority(current_environment)
-		incoming_errors.append_array(JsonCoerceScript._copy_array(incoming_authority.get("errors", [])))
-		if not incoming_errors.is_empty():
-			return {"ok": false, "errors": incoming_errors}
-		var membership := reconcile_environment_object_membership(current_environment)
-		if not bool(membership.get("ok", false)):
-			return {"ok": false, "errors": JsonCoerceScript._copy_array(membership.get("errors", []))}
-	var authoritative_environment := current_environment.duplicate(false) if world_only else _scenario_authoritative_environment_for_finalization(definition)
-	var surface_map := EnvironmentPlacementScript.surface_map(authoritative_environment)
-	var placement_context := {
-		"surface_map": surface_map,
-		"slot_map_digest": EnvironmentSlotBinderScript.slot_map_digest(surface_map),
-	}
-	authoritative_environment["layout"] = _scenario_refresh_authoritative_baseline_layout(authoritative_environment, library, placement_context)
-	var authoritative_physical_errors := JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(authoritative_environment, placement_context))
-	for error_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(authoritative_environment.get("layout", {})).get("placement_errors", [])):
-		var message := str(error_value).strip_edges()
-		if not message.is_empty() and not authoritative_physical_errors.has(message):
-			authoritative_physical_errors.append(message)
-	if not authoritative_physical_errors.is_empty():
-		return _scenario_semantic_finalization_failure(authoritative_physical_errors, bool(current_environment.get("scenario_semantic_ready", false)))
-	if not frame_boundary.is_null():
-		await frame_boundary
-	var authoritative := EnvironmentBaseSemanticRecordsScript.authoritative_interactable_records(authoritative_environment, library, placement_context)
-	if not bool(authoritative.get("ok", false)):
-		return _scenario_semantic_finalization_failure(JsonCoerceScript._copy_array(authoritative.get("errors", [])), bool(current_environment.get("scenario_semantic_ready", false)))
-	var base_records := JsonCoerceScript._copy_array(authoritative.get("records", []))
-	if world_only:
-		base_records = _world_only_without_crew_live_table_base_record(base_records)
-	var finalization_occupancy := JsonCoerceScript._copy_dict(layout_context.get("slot_occupancy", {}))
-	var proof_occupancy := finalization_occupancy.duplicate(true)
-	var baseline_event_ids := JsonCoerceScript._copy_array(authoritative_environment.get("event_ids", []))
-	var historical_event_slots := false
-	for slot_id in proof_occupancy.keys():
-		var occupant := str(proof_occupancy.get(slot_id, ""))
-		if occupant.begins_with("event:") and not baseline_event_ids.has(occupant.trim_prefix("event:")):
-			proof_occupancy.erase(slot_id)
-			historical_event_slots = true
-	if world_only or not proof_occupancy.is_empty():
-		var authoritative_layout := JsonCoerceScript._copy_dict(authoritative_environment.get("layout", {}))
-		var bound := EnvironmentSlotBinderScript.bind_base_records(
-			authoritative_environment,
-			base_records,
-			JsonCoerceScript._copy_dict(authoritative_layout.get("slot_bindings", {})),
-			proof_occupancy
-		)
-		if not bool(bound.get("ok", false)):
-			return _scenario_semantic_finalization_failure(JsonCoerceScript._copy_array(bound.get("errors", [])), bool(current_environment.get("scenario_semantic_ready", false)))
-		base_records = JsonCoerceScript._copy_array(bound.get("records", []))
-	else:
-		proof_occupancy = JsonCoerceScript._copy_dict(authoritative.get("slot_occupancy", {}))
-	var finalization_context := layout_context.duplicate(true)
-	finalization_context["slot_occupancy"] = finalization_occupancy if historical_event_slots else proof_occupancy
-	if not frame_boundary.is_null():
-		await frame_boundary
-	if world_only:
-		var finalized := world_sequence_finalize_base_semantics(base_records, library, finalization_context)
-		if not bool(finalized.get("ok", false)):
-			return finalized
-		if not frame_boundary.is_null():
-			await frame_boundary
-		var publication := await _publish_room_presentation_in_steps(frame_boundary)
-		if not bool(publication.get("ok", false)):
-			return publication
-		return finalized
-	return await _scenario_finalize_trusted_base_semantics(base_records, library, finalization_context, authoritative_environment, frame_boundary)
-
-
-func _scenario_event_choice_authority(definition: Dictionary, library: ContentLibrary, environment_override: Dictionary = {}) -> Dictionary:
-	var environment := environment_override if not environment_override.is_empty() else current_environment
-	var sealed_source := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(environment.get("scenario_semantic_inventory", {})).get("source_provenance", {}))
-	var event_ids := JsonCoerceScript._copy_array(sealed_source.get("event_ids", environment.get("event_ids", [])))
-	var authoring := JsonCoerceScript._copy_dict(definition.get("sequence_authoring", {}))
-	var references := JsonCoerceScript._copy_dict(authoring.get("references", {}))
-	for event_id_value in JsonCoerceScript._copy_array(references.get("events", [])):
-		var event_id := str(event_id_value).strip_edges()
-		if not event_id.is_empty() and not event_ids.has(event_id):
-			event_ids.append(event_id)
-	return EnvironmentSemanticInventoryScript.event_choice_index(event_ids, library)
-
-
-func _scenario_authoritative_environment_for_finalization(definition: Dictionary) -> Dictionary:
-	var result := _scenario_terminal_authoritative_environment(definition)
-	result = result.duplicate(false)
-	var sealed_source := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get("scenario_semantic_inventory", {})).get("source_provenance", {}))
-	if not sealed_source.is_empty():
-		result["event_ids"] = JsonCoerceScript._copy_array(sealed_source.get("event_ids", result.get("event_ids", [])))
-		result["resolved_event_ids"] = []
-	else:
-		var persisted_event_source := _scenario_persisted_base_event_ids(result)
-		var restored_event_ids := JsonCoerceScript._copy_array(persisted_event_source.get("event_ids", []))
-		if not bool(persisted_event_source.get("authenticated", false)):
-			restored_event_ids = JsonCoerceScript._copy_array(result.get("event_ids", []))
-			var physical_event_ids: Dictionary = {}
-			for row_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(result.get("object_manifest", {})).get("rows", [])):
-				var row := JsonCoerceScript._copy_dict(row_value)
-				var object_id := str(row.get("object_id", ""))
-				if object_id.begins_with("event:"): physical_event_ids[object_id.trim_prefix("event:")] = true
-			for resolved_event_id_value in JsonCoerceScript._copy_array(result.get("resolved_event_ids", [])):
-				var resolved_event_id := str(resolved_event_id_value).strip_edges()
-				if not physical_event_ids.has(resolved_event_id): continue
-				if not resolved_event_id.is_empty() and not restored_event_ids.has(resolved_event_id):
-					restored_event_ids.append(resolved_event_id)
-		result["event_ids"] = restored_event_ids
-		result["resolved_event_ids"] = []
-	var semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {})).get("semantic_state", {}))
-	var expected_version := int(current_environment.get("scenario_semantic_inventory_version", 0))
-	var expected_digest := str(current_environment.get("scenario_semantic_digest", ""))
-	if expected_version > 0 and not expected_digest.is_empty() \
-			and int(semantic.get("inventory_schema_version", 0)) == expected_version \
-			and str(semantic.get("inventory_digest", "")) == expected_digest:
-		var baseline_offers := JsonCoerceScript._copy_array(result.get("item_offers", []))
-		var offered_ids: Dictionary = {}
-		for offer_value in baseline_offers:
-			var offer := JsonCoerceScript._copy_dict(offer_value)
-			offered_ids[str(offer.get("object_id", "item:%s" % str(offer.get("id", ""))))] = true
-		var targets := JsonCoerceScript._copy_dict(semantic.get("target_inventory", {}))
-		for identity_value in JsonCoerceScript._copy_array(targets.get("scene_objects", [])):
-			var identity := str(identity_value)
-			if not identity.begins_with("base::item:"):
-				continue
-			var object_id := identity.trim_prefix("base::")
-			if not offered_ids.has(object_id):
-				baseline_offers.append({"id": object_id.trim_prefix("item:"), "object_id": object_id})
-				offered_ids[object_id] = true
-		result["item_offers"] = baseline_offers
-	var baseline_fields := {
-		"scenario_sequence_base_game_ids": "game_ids",
-		"scenario_sequence_base_service_ids": "service_ids",
-		"scenario_sequence_base_travel_hooks": "travel_hooks",
-		"scenario_sequence_base_game_modifiers": "scenario_game_modifiers",
-	}
-	for source_value in baseline_fields.keys():
-		var source := str(source_value)
-		if not current_environment.has(source): continue
-		var target := str(baseline_fields.get(source, ""))
-		var value: Variant = current_environment.get(source)
-		result[target] = value.duplicate(true) if typeof(value) in [TYPE_ARRAY, TYPE_DICTIONARY] else value
-	_sync_crew_heist_runtime_object_manifest_entries(result)
-	if current_environment.has("scenario_sequence_base_layout_object_rects"):
-		var layout := JsonCoerceScript._copy_dict(result.get("layout", {}))
-		var baseline_rects := JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_base_layout_object_rects", {}))
-		var live_rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
-		var bindings := JsonCoerceScript._copy_dict(layout.get("slot_bindings", {}))
-		var reconciled_rects: Dictionary = {}
-		var baseline_ids := baseline_rects.keys()
-		var sealed_crew_ids := _scenario_sealed_crew_baseline_layout_ids()
-		for crew_id in sealed_crew_ids:
-			if not baseline_ids.has(crew_id): baseline_ids.append(crew_id)
-		for object_id_value in baseline_ids:
-			var object_id := str(object_id_value)
-			var binding := JsonCoerceScript._copy_dict(bindings.get(object_id, {}))
-			if str(binding.get("presentation_mode", "")) == "room" and live_rects.has(object_id):
-				reconciled_rects[object_id] = JsonCoerceScript._copy_dict(live_rects.get(object_id, {}))
-		layout["object_rects"] = reconciled_rects
-		var baseline_event_ids := JsonCoerceScript._copy_array(result.get("event_ids", []))
-		var removed_event_binding := false
-		var overflow_ids := JsonCoerceScript._copy_array(layout.get("slot_overflow_ids", []))
-		for binding_id_value in bindings.keys():
-			var binding_id := str(binding_id_value)
-			if binding_id.begins_with("event:") and not baseline_event_ids.has(binding_id.trim_prefix("event:")):
-				bindings.erase(binding_id_value)
-				overflow_ids.erase(binding_id)
-				removed_event_binding = true
-		if removed_event_binding:
-			layout["slot_bindings"] = bindings
-			layout["slot_overflow_ids"] = overflow_ids
-			layout["slot_binding_digest"] = EnvironmentSlotBinderScript.binding_digest(bindings)
-			layout.erase("grounding_signature")
-		result["layout"] = layout
-		if not sealed_crew_ids.is_empty():
-			result["scenario_sequence_base_layout_object_rects"] = reconciled_rects.duplicate(true)
-	if _scratch_scalper_environment(result) and result.has("scenario_sequence_base_layout_object_rects"):
-		var scratch_baseline := JsonCoerceScript._copy_dict(result.get("scenario_sequence_base_layout_object_rects", {}))
-		scratch_baseline.erase("dialogue:scratch_ticket_scalper")
-		result["scenario_sequence_base_layout_object_rects"] = scratch_baseline
-	var canonical_layout := JsonCoerceScript._copy_dict(result.get("layout", {}))
-	var canonical_rects_value: Variant = JSON.parse_string(JSON.stringify(JsonCoerceScript._copy_dict(canonical_layout.get("object_rects", {}))))
-	if typeof(canonical_rects_value) == TYPE_DICTIONARY:
-		canonical_layout["object_rects"] = canonical_rects_value
-		result["layout"] = canonical_layout
-	return result
-
-
-func _scenario_sealed_crew_baseline_layout_ids() -> Array[String]:
-	var result: Array[String] = []
-	if str(current_environment.get("archetype_id", "")) != TIER_TWO_UNDERGROUND_SOURCE_ID or str(current_environment.get("current_layer_id", "")) != "casino":
-		return result
-	var semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {})).get("semantic_state", {}))
-	if typeof(current_environment.get("scenario_semantic_inventory_version")) != TYPE_INT or typeof(current_environment.get("scenario_semantic_digest")) != TYPE_STRING:
-		return result
-	var expected_version := int(current_environment.get("scenario_semantic_inventory_version", 0))
-	var expected_digest := str(current_environment.get("scenario_semantic_digest", ""))
-	if expected_version <= 0 or not JsonCoerceScript._valid_sha256(expected_digest) or int(semantic.get("inventory_schema_version", 0)) != expected_version or str(semantic.get("inventory_digest", "")) != expected_digest:
-		return result
-	var crew_events := CrewRecruitmentModelScript.contact_event_ids()
-	crew_events.append_array(CrewRecruitmentModelScript.recruitment_event_ids())
-	crew_events.append("recruitment_rook_leads")
-	var targets := JsonCoerceScript._copy_dict(semantic.get("target_inventory", {}))
-	for identity_value in JsonCoerceScript._copy_array(targets.get("scene_objects", [])):
-		var identity := str(identity_value)
-		if not identity.begins_with("event::event:"):
-			continue
-		var event_id := identity.trim_prefix("event::event:")
-		if crew_events.has(event_id): result.append("event:%s" % event_id)
-	return result
-
-
-func _scenario_persisted_base_event_ids(environment: Dictionary) -> Dictionary:
-	var state := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_state", {}))
-	var semantic := JsonCoerceScript._copy_dict(state.get("semantic_state", {}))
-	var expected_version := int(environment.get("scenario_semantic_inventory_version", 0))
-	var expected_digest := str(environment.get("scenario_semantic_digest", ""))
-	if expected_version <= 0 or expected_digest.is_empty() \
-			or int(semantic.get("inventory_schema_version", 0)) != expected_version \
-			or str(semantic.get("inventory_digest", "")) != expected_digest:
-		return {"authenticated": false, "event_ids": []}
-	var available: Dictionary = {}
-	for source in [JsonCoerceScript._copy_array(environment.get("event_ids", [])), JsonCoerceScript._copy_array(environment.get("resolved_event_ids", []))]:
-		for event_id_value in source:
-			var event_id := str(event_id_value).strip_edges()
-			if not event_id.is_empty():
-				available[event_id] = true
-	var baseline: Dictionary = {}
-	for event_id_value in JsonCoerceScript._copy_dict(semantic.get("event_choices", {})).keys():
-		var event_id := str(event_id_value).strip_edges()
-		if available.has(event_id):
-			baseline[event_id] = true
-	var target_inventory := JsonCoerceScript._copy_dict(semantic.get("target_inventory", {}))
-	for identity_value in JsonCoerceScript._copy_array(target_inventory.get("scene_objects", [])):
-		var identity := str(identity_value).strip_edges()
-		if not identity.begins_with("event::event:"):
-			continue
-		var event_id := identity.trim_prefix("event::event:")
-		if available.has(event_id):
-			baseline[event_id] = true
-	var result: Array = []
-	for source in [JsonCoerceScript._copy_array(environment.get("event_ids", [])), JsonCoerceScript._copy_array(environment.get("resolved_event_ids", []))]:
-		for event_id_value in source:
-			var event_id := str(event_id_value).strip_edges()
-			if baseline.has(event_id) and not result.has(event_id):
-				result.append(event_id)
-	return {"authenticated": true, "event_ids": result}
-
-
-func _scenario_refresh_authoritative_baseline_layout(environment: Dictionary, library: ContentLibrary, placement_context: Dictionary = {}) -> Dictionary:
-	var layout := EnvironmentInstance.ensure_generated_layout(environment, library, placement_context)
-	if not environment.has("scenario_sequence_base_layout_object_rects"):
-		return layout
-	var semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(environment.get("scenario_sequence_state", {})).get("semantic_state", {}))
-	var expected_version := int(environment.get("scenario_semantic_inventory_version", 0))
-	var expected_digest := str(environment.get("scenario_semantic_digest", ""))
-	if expected_version <= 0 or not JsonCoerceScript._valid_sha256(expected_digest) \
-			or int(semantic.get("inventory_schema_version", 0)) != expected_version \
-			or str(semantic.get("inventory_digest", "")) != expected_digest:
-		return layout
-	var baseline := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_base_layout_object_rects", {}))
-	var rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
-	var bindings := JsonCoerceScript._copy_dict(layout.get("slot_bindings", {}))
-	var event_ids := JsonCoerceScript._copy_array(environment.get("event_ids", []))
-	var targets := JsonCoerceScript._copy_dict(semantic.get("target_inventory", {}))
-	for identity_value in JsonCoerceScript._copy_array(targets.get("scene_objects", [])):
-		var identity := str(identity_value)
-		if not identity.begins_with("event::event:"):
-			continue
-		var object_id := identity.trim_prefix("event::")
-		if not event_ids.has(object_id.trim_prefix("event:")):
-			continue
-		var binding := JsonCoerceScript._copy_dict(bindings.get(object_id, {}))
-		if str(binding.get("presentation_mode", "")) == "room" and rects.has(object_id):
-			baseline[object_id] = JsonCoerceScript._copy_dict(rects.get(object_id, {}))
-		elif str(binding.get("presentation_mode", "")) == "overflow":
-			baseline.erase(object_id)
-	environment["scenario_sequence_base_layout_object_rects"] = baseline
-	return layout
-
-
-func _scenario_terminal_authoritative_environment(definition: Dictionary) -> Dictionary:
-	if not _scenario_terminal_semantic_refresh(definition):
-		return current_environment
-	var result := current_environment.duplicate(true)
-	var layout := JsonCoerceScript._copy_dict(result.get("layout", {}))
-	var object_rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
-	var semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(result.get("scenario_sequence_state", {})).get("semantic_state", {}))
-	for service_value in JsonCoerceScript._copy_dict(semantic.get("services", {})).values():
-		var service := JsonCoerceScript._copy_dict(service_value)
-		if str(service.get("owner_namespace", "")) != "scenario" or bool(service.get("enabled", true)):
-			continue
-		var service_id := str(service.get("id", service.get("stable_object_id", ""))).strip_edges()
-		if not service_id.is_empty():
-			object_rects.erase("service:%s" % service_id)
-	layout["object_rects"] = object_rects
-	result["layout"] = layout
-	return result
-
-
-func _scenario_finalize_trusted_base_semantics(trusted_records: Array, library: ContentLibrary, layout_context: Dictionary = {}, authenticated_baseline: Dictionary = {}, frame_boundary: Signal = Signal()) -> Dictionary:
-	var legacy_rejection := _scratch_scalper_legacy_rejection_errors(current_environment)
-	if not legacy_rejection.is_empty():
-		return {"ok": false, "inactive": false, "errors": legacy_rejection}
-	_ensure_scenario_host_public_context()
-	var definition := _scenario_sequence_definition_readonly()
-	if not ScenarioSequenceSchemaScript.is_sequence(definition): return {"ok": true, "inactive": true, "errors": []}
-	var refresh_attempt := bool(current_environment.get("scenario_semantic_ready", false)) \
-			or current_environment.has("scenario_semantic_inventory_version") \
-			or current_environment.has("scenario_semantic_digest")
-	if library == null: return _scenario_semantic_finalization_failure(["Scenario semantic finalization requires ContentLibrary."], refresh_attempt)
-	var live_producer_context := _scenario_base_producer_context()
-	var producer_context := live_producer_context
-	if refresh_attempt:
-		var base_context_present := current_environment.has("scenario_base_producer_context")
-		var sealed_producer_context := JsonCoerceScript._copy_dict(current_environment.get("scenario_base_producer_context", {}))
-		if not base_context_present:
-			sealed_producer_context = JsonCoerceScript._copy_dict(current_environment.get("scenario_sealed_producer_context", {}))
-		if not _scenario_base_producer_context_valid(sealed_producer_context):
-			return _invalidate_scenario_semantic_proof("scenario semantic producer context is missing or malformed; explicit migration is required")
-		producer_context = sealed_producer_context
-	var semantic_environment := authenticated_baseline.duplicate(false)
-	if semantic_environment.is_empty():
-		semantic_environment = _scenario_authoritative_environment_for_finalization(definition)
-		semantic_environment["layout"] = _scenario_refresh_authoritative_baseline_layout(semantic_environment, library)
-		var physical_errors := JsonCoerceScript._copy_array(EnvironmentInstance.object_manifest_errors(semantic_environment))
-		for error_value in JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(semantic_environment.get("layout", {})).get("placement_errors", [])):
-			var message := str(error_value).strip_edges()
-			if not message.is_empty() and not physical_errors.has(message):
-				physical_errors.append(message)
-		if not physical_errors.is_empty():
-			return _scenario_semantic_finalization_failure(physical_errors, refresh_attempt)
-	semantic_environment["scenario_base_producer_context"] = producer_context.duplicate(true)
-	var stamping_environment := semantic_environment
-	var stamped := EnvironmentBaseSemanticRecordsScript.stamp_interactable_records(trusted_records, stamping_environment, library, producer_context)
-	if not bool(stamped.get("ok", false)): return _scenario_semantic_finalization_failure(JsonCoerceScript._copy_array(stamped.get("errors", [])), refresh_attempt)
-	var stamped_records := JsonCoerceScript._copy_array(stamped.get("records", []))
-	var produced := EnvironmentBaseSemanticRecordsScript.from_interactable_records(stamped_records)
-	if not bool(produced.get("ok", false)): return _scenario_semantic_finalization_failure(JsonCoerceScript._copy_array(produced.get("errors", [])), refresh_attempt)
-	var interactions := _scenario_declared_base_records(JsonCoerceScript._copy_array(produced.get("interactions", [])), definition, ["interactions", "scene_objects"])
-	interactions = _scenario_canonical_base_interaction_geometry(interactions)
-	interactions = _scenario_terminal_semantic_interactions(interactions, definition)
-	stamped_records = _scenario_terminal_layout_base_records(stamped_records, interactions, definition)
-	var dynamic_actors := EnvironmentBaseSemanticRecordsScript.authorized_dynamic_actor_records(current_environment, library)
-	if not bool(dynamic_actors.get("ok", false)): return _scenario_semantic_finalization_failure(JsonCoerceScript._copy_array(dynamic_actors.get("errors", [])), refresh_attempt)
-	var actors := JsonCoerceScript._copy_array(produced.get("actors", []))
-	actors.append_array(JsonCoerceScript._copy_array(dynamic_actors.get("records", [])))
-	actors = _scenario_declared_base_records(actors, definition, ["actors"])
-	if not frame_boundary.is_null():
-		await frame_boundary
-	var action_digest := ScenarioSequenceRuntimeScript.base_interaction_action_authority_digest(interactions)
-	var sealed := EnvironmentSemanticInventoryScript.for_instance(semantic_environment, library, interactions, actors)
-	var prior_sealed := _scenario_prior_sealed_inventory_for_current_layer(sealed, semantic_environment, library, interactions, actors)
-	var valid_prior_identity := refresh_attempt and EnvironmentSemanticInventoryScript.validate(prior_sealed).is_empty() \
-			and str(prior_sealed.get("environment_id", "")) == str(sealed.get("environment_id", "")) \
-			and str(prior_sealed.get("layer_id", "")) == str(sealed.get("layer_id", ""))
-	var terminal_refresh := refresh_attempt and _scenario_terminal_semantic_refresh(definition)
-	var refresh_source_match := _scenario_refresh_source_matches_prior(JsonCoerceScript._copy_dict(prior_sealed.get("source_provenance", {})), JsonCoerceScript._copy_dict(sealed.get("source_provenance", {}))) if valid_prior_identity and EnvironmentSemanticInventoryScript.validate(sealed).is_empty() else false
-	var legacy_scratch_source_match := valid_prior_identity and _scenario_scratch_scalper_prior_source_matches(prior_sealed, sealed)
-	if valid_prior_identity and (terminal_refresh or refresh_source_match or legacy_scratch_source_match):
-		sealed = prior_sealed
-	var inventory_errors := EnvironmentSemanticInventoryScript.validate(sealed)
-	if not inventory_errors.is_empty(): return _scenario_semantic_finalization_failure(inventory_errors, refresh_attempt)
-	if not bool(definition.get(ScenarioEngineScript.VALIDATED_SEQUENCE_MARKER, false)):
-		var validation_inventory := EnvironmentSemanticInventoryScript.exact_collections(sealed)
-		validation_inventory["event_choices"] = _scenario_event_choice_authority(definition, library)
-		var definition_errors := ScenarioSequenceSchemaScript.validate_definition(definition, ScenarioOperationRegistryScript, validation_inventory)
-		if not definition_errors.is_empty(): return _scenario_semantic_finalization_failure(definition_errors, refresh_attempt)
-		definition = definition.duplicate(false)
-		definition[ScenarioEngineScript.VALIDATED_SEQUENCE_MARKER] = true
-	if not frame_boundary.is_null():
-		await frame_boundary
-	var definition_id := str(definition.get("id", definition.get("scenario_id", ""))).strip_edges()
-	var next_version := int(sealed.get("schema_version", 0))
-	var next_digest := str(sealed.get("digest", ""))
-	var has_expected_version := current_environment.has("scenario_semantic_inventory_version")
-	var has_expected_digest := current_environment.has("scenario_semantic_digest")
-	var proof_ready := bool(current_environment.get("scenario_semantic_ready", false))
-	if has_expected_version != has_expected_digest or proof_ready and not has_expected_version:
-		return _invalidate_scenario_semantic_proof("scenario semantic inventory proof reference is incomplete; explicit migration is required")
-	var expected_version_value: Variant = current_environment.get("scenario_semantic_inventory_version", 0)
-	var expected_digest_value: Variant = current_environment.get("scenario_semantic_digest", "")
-	var expected_version := int(expected_version_value) if typeof(expected_version_value) == TYPE_INT else 0
-	var expected_digest := str(expected_digest_value) if typeof(expected_digest_value) == TYPE_STRING else ""
-	if has_expected_version and (typeof(current_environment.get("scenario_semantic_inventory_version")) != TYPE_INT or typeof(current_environment.get("scenario_semantic_digest")) != TYPE_STRING or expected_version <= 0 or expected_digest != expected_digest.strip_edges() or expected_digest.is_empty()):
-		return _invalidate_scenario_semantic_proof("scenario semantic inventory proof reference is malformed; explicit migration is required")
-	if has_expected_version and (expected_version != next_version or expected_digest != next_digest):
-		return _invalidate_scenario_semantic_proof("scenario semantic inventory version or digest changed; explicit migration is required")
-	if proof_ready:
-		if JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {})).is_empty():
-			return _invalidate_scenario_semantic_proof("Scenario semantic refresh requires an initialized sequence state.")
-		var refresh_candidate := current_environment.duplicate(false)
-		if str(refresh_candidate.get("scenario_id", "")).strip_edges().is_empty(): refresh_candidate["scenario_id"] = definition_id
-		refresh_candidate["scenario_base_interactions"] = interactions
-		refresh_candidate["scenario_base_actors"] = actors
-		refresh_candidate["scenario_base_producer_context"] = producer_context.duplicate(true)
-		refresh_candidate["scenario_sealed_producer_context"] = JsonCoerceScript._copy_dict(current_environment.get("scenario_sealed_producer_context", producer_context)).duplicate(true)
-		refresh_candidate["scenario_live_producer_projection"] = _scenario_live_producer_projection(live_producer_context)
-		refresh_candidate["scenario_semantic_action_digest"] = action_digest
-		refresh_candidate["scenario_semantic_inventory"] = sealed
-		refresh_candidate["scenario_semantic_inventory_version"] = next_version
-		refresh_candidate["scenario_semantic_digest"] = next_digest
-		refresh_candidate["scenario_semantic_ready"] = true
-		refresh_candidate["scenario_restore_contract"] = ENV06_6B_SEMANTIC_RESTORE_EQUIVALENCE_V1
-		refresh_candidate["scenario_event_choices"] = _scenario_event_choice_authority(definition, library, refresh_candidate)
-		refresh_candidate["scenario_layout_base_records"] = stamped_records.duplicate(true)
-		refresh_candidate["scenario_layout_context"] = layout_context.duplicate(true)
-		var refreshed_state := ScenarioEngineScript.ensure_sequence_state(refresh_candidate, definition)
-		if refreshed_state.is_empty() or str(refreshed_state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_CLEANED and str(JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {})).get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_CLEANED:
-			return _scenario_semantic_finalization_failure(JsonCoerceScript._copy_array(refreshed_state.get("errors", ["Scenario semantic refresh failed closed."])), refresh_attempt)
-		if not frame_boundary.is_null():
-			await frame_boundary
-		var refresh_layout := _resolve_scenario_layout_candidate(refresh_candidate, stamped_records, definition, layout_context)
-		if not bool(refresh_layout.get("ok", false)):
-			return refresh_layout
-		refresh_candidate["layout"] = EnvironmentInstance.ensure_generated_layout(refresh_candidate)
-		var physical_inventory_errors := EnvironmentInstance.object_manifest_errors(refresh_candidate)
-		physical_inventory_errors.append_array(JsonCoerceScript._copy_array(JsonCoerceScript._copy_dict(refresh_candidate.get("layout", {})).get("placement_errors", [])))
-		if not physical_inventory_errors.is_empty():
-			return {
-				"ok": false,
-				"errors": physical_inventory_errors,
-				"layout_audit": JsonCoerceScript._copy_dict(refresh_layout.get("layout_audit", {})),
-			}
-		for key in ["scenario_id", "scenario_base_interactions", "scenario_base_actors", "scenario_base_producer_context", "scenario_sealed_producer_context", "scenario_live_producer_projection", "scenario_semantic_action_digest", "scenario_semantic_inventory", "scenario_semantic_inventory_version", "scenario_semantic_digest", "scenario_semantic_ready", "scenario_restore_contract", "scenario_event_choices", "scenario_sequence_state", ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY, ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY, "scenario_sequence_projection", "scenario_layout_base_records", "scenario_layout_context", "scenario_layout_authority", "scenario_layout_audit", "scenario_layout_authority_digest", "scenario_render_snapshot", "game_ids", "service_ids", "travel_hooks", "scenario_game_modifiers", "scenario_sequence_base_game_ids", "scenario_sequence_base_service_ids", "scenario_sequence_base_travel_hooks", "scenario_sequence_base_game_modifiers", "scenario_sequence_base_layout_object_rects"]:
-			current_environment[key] = refresh_candidate.get(key).duplicate(true) if typeof(refresh_candidate.get(key)) in [TYPE_DICTIONARY, TYPE_ARRAY] else refresh_candidate.get(key)
-		for key in ["layout", "object_manifest", "object_manifest_digest", "object_manifest_revision"]:
-			current_environment[key] = refresh_candidate.get(key).duplicate(true) if typeof(refresh_candidate.get(key)) in [TYPE_DICTIONARY, TYPE_ARRAY] else refresh_candidate.get(key)
-		current_environment.erase("scenario_sequence_lifecycle_errors")
-		current_environment.erase("scenario_restore_pending_trusted_rebuild")
-		_release_completed_engine_trouble_travel_lock(current_environment, refreshed_state, definition)
-		if not definition_id.is_empty(): _scenario_sequence_definition_cache[definition_id] = definition.duplicate(true)
-		return _finalized_scenario_layout_result(true, next_digest, refreshed_state, stamped_records, refresh_layout)
-	var candidate := current_environment.duplicate(false)
-	if str(candidate.get("scenario_id", "")).strip_edges().is_empty(): candidate["scenario_id"] = definition_id
-	candidate["scenario_base_interactions"] = interactions
-	candidate["scenario_base_actors"] = actors
-	candidate["scenario_base_producer_context"] = producer_context.duplicate(true)
-	candidate["scenario_sealed_producer_context"] = producer_context.duplicate(true)
-	candidate["scenario_live_producer_projection"] = _scenario_live_producer_projection(live_producer_context)
-	candidate["scenario_semantic_action_digest"] = action_digest
-	candidate["scenario_semantic_inventory"] = sealed
-	candidate["scenario_semantic_inventory_version"] = next_version
-	candidate["scenario_semantic_digest"] = next_digest
-	candidate["scenario_semantic_ready"] = true
-	candidate["scenario_restore_contract"] = ENV06_6B_SEMANTIC_RESTORE_EQUIVALENCE_V1
-	candidate["scenario_event_choices"] = _scenario_event_choice_authority(definition, library, candidate)
-	candidate["scenario_layout_base_records"] = stamped_records.duplicate(true)
-	candidate["scenario_layout_context"] = layout_context.duplicate(true)
-	if JsonCoerceScript._copy_dict(candidate.get("scenario_state", {})).is_empty():
-		candidate["scenario_state"] = ScenarioEngineScript.initial_state(definition)
-	var scenario_seed := str(candidate.get("id", candidate.get("environment_visit_id", "")))
-	var venue_cycle := str(candidate.get("environment_situation_cycle_id", ""))
-	if venue_cycle.begins_with("venue:v1:"): scenario_seed = "venue_cycle_v1:%s:%s" % [scenario_seed, venue_cycle]
-	var migration := ScenarioEngineScript.migrate_environment_sequence(candidate, definition, scenario_seed, false, true)
-	if not bool(migration.get("ok", false)) or not bool(migration.get("active", false)):
-		return _scenario_semantic_finalization_failure(JsonCoerceScript._copy_array(migration.get("errors", ["Scenario sequence migration did not activate after semantic finalization."])), refresh_attempt)
-	if not frame_boundary.is_null():
-		await frame_boundary
-	var initialized_state := JsonCoerceScript._copy_dict(candidate.get("scenario_sequence_state", {}))
-	if str(initialized_state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_CLEANED:
-		var initialization_errors := JsonCoerceScript._copy_array(initialized_state.get("errors", []))
-		if not initialization_errors.is_empty():
-			return _scenario_semantic_finalization_failure(initialization_errors, refresh_attempt)
-	var visit_id := str(candidate.get("scenario_sequence_pending_visit_id", candidate.get("environment_visit_id", "")))
-	var reentry := ScenarioEngineScript.sequence_apply_reentry(candidate, definition, visit_id)
-	if not bool(reentry.get("ok", false)):
-		return {"ok": false, "errors": JsonCoerceScript._copy_array(reentry.get("errors", []))}
-	if not frame_boundary.is_null():
-		await frame_boundary
-	var candidate_layout := {
-		"ok": true,
-		"projection": JsonCoerceScript._copy_dict(reentry.get("projection", candidate.get("scenario_sequence_projection", {}))),
-		"layout_authority": JsonCoerceScript._copy_dict(reentry.get("layout_authority", candidate.get("scenario_layout_authority", {}))),
-		"layout_authority_digest": str(reentry.get("layout_authority_digest", candidate.get("scenario_layout_authority_digest", ""))),
-		"layout_audit": JsonCoerceScript._copy_dict(reentry.get("layout_audit", candidate.get("scenario_layout_audit", {}))),
-		"warnings": JsonCoerceScript._copy_array(reentry.get("warnings", [])),
-		"errors": [],
-	}
-	for key in ["scenario_id", "scenario_base_interactions", "scenario_base_actors", "scenario_base_producer_context", "scenario_sealed_producer_context", "scenario_live_producer_projection", "scenario_semantic_action_digest", "scenario_semantic_inventory", "scenario_semantic_inventory_version", "scenario_semantic_digest", "scenario_semantic_ready", "scenario_restore_contract", "scenario_event_choices", "scenario_sequence_migration", "scenario_sequence_state", ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY, ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY, "scenario_sequence_projection", "scenario_layout_base_records", "scenario_layout_context", "scenario_layout_authority", "scenario_layout_audit", "scenario_layout_authority_digest", "scenario_render_snapshot", "game_ids", "service_ids", "travel_hooks", "scenario_game_modifiers", "scenario_sequence_base_game_ids", "scenario_sequence_base_service_ids", "scenario_sequence_base_travel_hooks", "scenario_sequence_base_game_modifiers", "scenario_sequence_base_layout_object_rects"]:
-		current_environment[key] = candidate.get(key).duplicate(true) if typeof(candidate.get(key)) in [TYPE_DICTIONARY, TYPE_ARRAY] else candidate.get(key)
-	current_environment.erase("scenario_sequence_pending_visit_id")
-	current_environment.erase("scenario_sequence_lifecycle_errors")
-	current_environment.erase("scenario_restore_pending_trusted_rebuild")
-	_release_completed_engine_trouble_travel_lock(current_environment, JsonCoerceScript._copy_dict(reentry.get("state", {})), definition)
-	if not definition_id.is_empty(): _scenario_sequence_definition_cache[definition_id] = definition.duplicate(true)
-	await _reconcile_current_environment_object_manifest_in_steps(true, frame_boundary)
-	return _finalized_scenario_layout_result(false, next_digest, JsonCoerceScript._copy_dict(reentry.get("state", {})), stamped_records, candidate_layout)
+	return await ScenarioFinalizer.finalize_in_steps(self, library, layout_context, frame_boundary)
 
 
 static func _scratch_scalper_legacy_rejection_errors(environment: Dictionary) -> Array:
@@ -3927,672 +1424,35 @@ static func _scratch_scalper_legacy_rejection_errors(environment: Dictionary) ->
 
 
 static func _scratch_scalper_environment(environment: Dictionary) -> bool:
-	return str(environment.get("archetype_id", "")) == "gas_station_casino" \
-			and JsonCoerceScript._copy_array(environment.get("game_ids", [])).has("scratch_tickets")
-
-
-static func _scratch_scalper_legacy_physical_entries(environment: Dictionary, surface_map: Dictionary) -> Array:
-	var entries := EnvironmentInstance._physical_manifest_layout_entries(environment, surface_map)
-	for entry_value in entries:
-		var entry: Dictionary = entry_value
-		if str(entry.get("object_id", "")) == "dialogue:scratch_ticket_scalper" \
-				and str(entry.get("object_type", "")) == "game_hook":
-			entry["spot_field"] = "game_hook_spots"
-	return entries
-
-
-static func _scratch_scalper_retagged_manifest(environment: Dictionary, entries: Array, surface_map: Dictionary, spot_field: String) -> Dictionary:
-	var manifest := EnvironmentObjectManifestScript.normalize_persisted(environment.get("object_manifest", {}))
-	var found := false
-	var rows := JsonCoerceScript._copy_array(manifest.get("rows", []))
-	for row_value in rows:
-		var row: Dictionary = row_value
-		if str(row.get("presentation_object_id", row.get("object_id", ""))) == "dialogue:scratch_ticket_scalper":
-			if found or str(row.get("object_type", "")) != "game_hook":
-				return {}
-			row["spot_field"] = spot_field
-			found = true
-	if not found:
-		return {}
-	manifest["rows"] = rows
-	manifest["source_digest"] = EnvironmentObjectManifestScript._source_digest(environment, entries, surface_map)
-	manifest["revision"] = maxi(1, int(manifest.get("revision", 0)) + 1)
-	manifest["digest"] = EnvironmentObjectManifestScript.digest(manifest)
-	var canonical := EnvironmentObjectManifestScript.reconcile(environment, entries, surface_map, manifest)
-	if JsonCoerceScript._copy_array(canonical.get("rows", [])) != JsonCoerceScript._copy_array(manifest.get("rows", [])):
-		return {}
-	return canonical
+	return ScenarioFinalizer.scratch_scalper_environment(environment)
 
 
 static func _migrate_legacy_scratch_scalper_manifest(environment: Dictionary) -> Dictionary:
-	if not _scratch_scalper_environment(environment):
-		return {"ok": true, "applied": false, "errors": []}
-	var manifest := EnvironmentObjectManifestScript.normalize_persisted(environment.get("object_manifest", {}))
-	var legacy_row_present := false
-	for row_value in JsonCoerceScript._copy_array(manifest.get("rows", [])):
-		var row := JsonCoerceScript._copy_dict(row_value)
-		if str(row.get("presentation_object_id", row.get("object_id", ""))) == "dialogue:scratch_ticket_scalper" \
-				and str(row.get("spot_field", "")) != "runtime_object_manifest_entries":
-			legacy_row_present = true
-	if not legacy_row_present:
-		return {"ok": true, "applied": false, "errors": []}
-	var surface_map := EnvironmentPlacementScript.surface_map(environment)
-	var legacy_entries := _scratch_scalper_legacy_physical_entries(environment, surface_map)
-	var errors := EnvironmentObjectManifestScript.validate_for_environment(manifest, environment, legacy_entries, surface_map)
-	if str(environment.get("object_manifest_digest", "")) != str(manifest.get("digest", "")):
-		errors.append("Legacy scratch scalper manifest digest mirror is stale.")
-	if int(environment.get("object_manifest_revision", 0)) != int(manifest.get("revision", 0)):
-		errors.append("Legacy scratch scalper manifest revision mirror is stale.")
-	var legacy_slot_environment := environment.duplicate(false)
-	legacy_slot_environment["object_manifest"] = manifest
-	var slot_proof := EnvironmentSlotBinderScript.validate_base_layout_authority(legacy_slot_environment)
-	if not bool(slot_proof.get("ok", false)):
-		errors.append_array(JsonCoerceScript._copy_array(slot_proof.get("errors", [])))
-	if not errors.is_empty():
-		return {"ok": false, "applied": false, "errors": errors}
-	var entries := EnvironmentInstance._physical_manifest_layout_entries(environment, surface_map)
-	var migrated := _scratch_scalper_retagged_manifest(environment, entries, surface_map, "runtime_object_manifest_entries")
-	if migrated.is_empty():
-		return {"ok": false, "applied": false, "errors": ["Legacy scratch scalper classification is not an exact one-row migration."]}
-	var migrated_environment := environment.duplicate(false)
-	migrated_environment["object_manifest"] = migrated
-	migrated_environment["object_manifest_digest"] = str(migrated.get("digest", ""))
-	migrated_environment["object_manifest_revision"] = int(migrated.get("revision", 0))
-	var migrated_errors := EnvironmentInstance.object_manifest_errors(migrated_environment)
-	if not migrated_errors.is_empty():
-		return {"ok": false, "applied": false, "errors": migrated_errors}
-	for field in ["object_manifest", "object_manifest_digest", "object_manifest_revision"]:
-		environment[field] = migrated_environment[field]
-	return {"ok": true, "applied": true, "errors": []}
-
-
-func _scenario_reconstruct_legacy_scratch_scalper_inventory(semantic_environment: Dictionary, library: ContentLibrary, interactions: Array, actors: Array, expected_version: int, expected_digest: String) -> Dictionary:
-	if not _scratch_scalper_environment(semantic_environment) or expected_version <= 0 or not JsonCoerceScript._valid_sha256(expected_digest):
-		return {}
-	var legacy := semantic_environment.duplicate(true)
-	var states := JsonCoerceScript._copy_dict(legacy.get("game_states", {}))
-	var machine := JsonCoerceScript._copy_dict(states.get("scratch_tickets", {}))
-	if machine.is_empty():
-		return {}
-	machine["scalper_present"] = true
-	states["scratch_tickets"] = machine
-	legacy["game_states"] = states
-	legacy["layout"] = EnvironmentInstance.ensure_generated_layout(legacy, library)
-	if not EnvironmentInstance.object_manifest_errors(legacy).is_empty():
-		return {}
-	var slot_proof := EnvironmentSlotBinderScript.validate_base_layout_authority(legacy)
-	if not bool(slot_proof.get("ok", false)):
-		return {}
-	var layout := JsonCoerceScript._copy_dict(legacy.get("layout", {}))
-	var canonical_rects: Variant = JSON.parse_string(JSON.stringify(JsonCoerceScript._copy_dict(layout.get("object_rects", {}))))
-	if typeof(canonical_rects) == TYPE_DICTIONARY:
-		layout["object_rects"] = canonical_rects
-		legacy["layout"] = layout
-	var rects := JsonCoerceScript._copy_dict(layout.get("object_rects", {}))
-	var binding := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(layout.get("slot_bindings", {})).get("dialogue:scratch_ticket_scalper", {}))
-	if str(binding.get("presentation_mode", "")) != "room" or not rects.has("dialogue:scratch_ticket_scalper"):
-		return {}
-	var baseline := JsonCoerceScript._copy_dict(legacy.get("scenario_sequence_base_layout_object_rects", rects))
-	baseline["dialogue:scratch_ticket_scalper"] = JsonCoerceScript._copy_dict(rects.get("dialogue:scratch_ticket_scalper", {}))
-	legacy["scenario_sequence_base_layout_object_rects"] = baseline
-	var surface_map := EnvironmentPlacementScript.surface_map(legacy)
-	var entries := _scratch_scalper_legacy_physical_entries(legacy, surface_map)
-	var manifest := _scratch_scalper_retagged_manifest(legacy, entries, surface_map, "game_hook_spots")
-	if manifest.is_empty():
-		return {}
-	legacy["object_manifest"] = manifest
-	legacy["object_manifest_digest"] = str(manifest.get("digest", ""))
-	legacy["object_manifest_revision"] = int(manifest.get("revision", 0))
-	if not EnvironmentObjectManifestScript.validate_for_environment(manifest, legacy, entries, surface_map).is_empty():
-		return {}
-	var reconstructed := EnvironmentSemanticInventoryScript.for_instance(legacy, library, interactions, actors)
-	if EnvironmentSemanticInventoryScript.validate(reconstructed).is_empty() \
-			and int(reconstructed.get("schema_version", 0)) == expected_version \
-			and str(reconstructed.get("digest", "")) == expected_digest:
-		return reconstructed
-	return {}
-
-
-func _scenario_scratch_scalper_prior_source_matches(prior_inventory: Dictionary, next_inventory: Dictionary) -> bool:
-	if not _scratch_scalper_environment(current_environment) \
-			or not EnvironmentSemanticInventoryScript.validate(prior_inventory).is_empty() \
-			or not EnvironmentSemanticInventoryScript.validate(next_inventory).is_empty() \
-			or int(prior_inventory.get("schema_version", 0)) != int(current_environment.get("scenario_semantic_inventory_version", 0)) \
-			or str(prior_inventory.get("digest", "")) != str(current_environment.get("scenario_semantic_digest", "")):
-		return false
-	var prior_source := JsonCoerceScript._copy_dict(prior_inventory.get("source_provenance", {})).duplicate(true)
-	var next_source := JsonCoerceScript._copy_dict(next_inventory.get("source_provenance", {})).duplicate(true)
-	var prior_authority := JsonCoerceScript._copy_dict(prior_source.get("object_manifest_authority", {}))
-	var next_authority := JsonCoerceScript._copy_dict(next_source.get("object_manifest_authority", {}))
-	var retained_rows: Array = []
-	var removed := false
-	for row_value in JsonCoerceScript._copy_array(prior_authority.get("rows", [])):
-		var row := JsonCoerceScript._copy_dict(row_value)
-		if str(row.get("presentation_object_id", "")) == "dialogue:scratch_ticket_scalper":
-			if removed or str(row.get("source_field", "")) != "game_states.environment_hooks" \
-					or str(row.get("source_id", "")) != "scratch_ticket_scalper" \
-					or not bool(row.get("active", false)) or not bool(row.get("physical", false)):
-				return false
-			removed = true
-		else:
-			retained_rows.append(row)
-	if not removed:
-		return false
-	for row_value in JsonCoerceScript._copy_array(next_authority.get("rows", [])):
-		if str(JsonCoerceScript._copy_dict(row_value).get("presentation_object_id", "")) == "dialogue:scratch_ticket_scalper":
-			return false
-	prior_authority["rows"] = retained_rows
-	prior_authority.erase("digest")
-	next_authority.erase("digest")
-	prior_source["object_manifest_authority"] = prior_authority
-	next_source["object_manifest_authority"] = next_authority
-	var prior_rects := JsonCoerceScript._copy_dict(prior_source.get("layout_object_rects", {}))
-	prior_rects.erase("dialogue:scratch_ticket_scalper")
-	prior_source["layout_object_rects"] = prior_rects
-	return prior_source == next_source
-
-
-func _scenario_prior_sealed_inventory_for_current_layer(newly_sealed: Dictionary, semantic_environment: Dictionary, library: ContentLibrary, interactions: Array, actors: Array) -> Dictionary:
-	var top_level := JsonCoerceScript._copy_dict(current_environment.get("scenario_semantic_inventory", {}))
-	if not top_level.is_empty():
-		return top_level
-	var expected_version_value: Variant = current_environment.get("scenario_semantic_inventory_version", 0)
-	var expected_digest_value: Variant = current_environment.get("scenario_semantic_digest", "")
-	if typeof(expected_version_value) != TYPE_INT or typeof(expected_digest_value) != TYPE_STRING:
-		return {}
-	var expected_version := int(expected_version_value)
-	var expected_digest := str(expected_digest_value)
-	if expected_version <= 0 or expected_digest.is_empty():
-		return {}
-	if int(newly_sealed.get("schema_version", 0)) == expected_version and str(newly_sealed.get("digest", "")) == expected_digest:
-		return newly_sealed
-	var legacy_scratch_inventory := _scenario_reconstruct_legacy_scratch_scalper_inventory(semantic_environment, library, interactions, actors, expected_version, expected_digest)
-	if not legacy_scratch_inventory.is_empty():
-		return legacy_scratch_inventory
-	var prior_interactions: Array = []
-	var excluded_presentation_ids: Array[String] = []
-	var resolved_event_ids := JsonCoerceScript._copy_array(current_environment.get("resolved_event_ids", []))
-	for record_value in interactions:
-		var record := JsonCoerceScript._copy_dict(record_value)
-		var source_field := str(record.get("source_field", ""))
-		var exclude := SCENARIO_UNCONSUMED_DYNAMIC_INTERACTION_SOURCES.has(source_field)
-		if source_field == "event_ids" and resolved_event_ids.has(str(record.get("source_record_id", ""))):
-			exclude = false
-		if exclude:
-			excluded_presentation_ids.append(str(record.get("presentation_object_id", "")))
-		else:
-			prior_interactions.append(record)
-	var prior_environment := semantic_environment.duplicate(false)
-	var prior_semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {})).get("semantic_state", {}))
-	var prior_target_inventory := JsonCoerceScript._copy_dict(prior_semantic.get("target_inventory", {}))
-	var prior_world_routes: Array[String] = []
-	for route_identity_value in JsonCoerceScript._copy_array(prior_target_inventory.get("routes", [])):
-		var route_identity := str(route_identity_value).strip_edges()
-		if not route_identity.begins_with("base::world:"):
-			continue
-		var route_id := route_identity.trim_prefix("base::world:")
-		if not route_id.is_empty() and not prior_world_routes.has(route_id):
-			prior_world_routes.append(route_id)
-	if not prior_world_routes.is_empty():
-		prior_world_routes.sort()
-		prior_environment["travel_hooks"] = []
-		prior_environment["next_archetypes"] = prior_world_routes
-	var prior_layout := JsonCoerceScript._copy_dict(prior_environment.get("layout", {}))
-	var prior_rects := JsonCoerceScript._copy_dict(prior_layout.get("object_rects", {}))
-	for presentation_id in excluded_presentation_ids:
-		if not presentation_id.is_empty():
-			prior_rects.erase(presentation_id)
-	prior_layout["object_rects"] = prior_rects
-	prior_environment["layout"] = prior_layout
-	var reconstructed := EnvironmentSemanticInventoryScript.for_instance(prior_environment, library, prior_interactions, actors)
-	if EnvironmentSemanticInventoryScript.validate(reconstructed).is_empty() \
-			and int(reconstructed.get("schema_version", 0)) == expected_version \
-			and str(reconstructed.get("digest", "")) == expected_digest:
-		return reconstructed
-	return {}
-
-
-func _scenario_refresh_source_matches_prior(prior_source: Dictionary, next_source: Dictionary) -> bool:
-	if JSON.stringify(prior_source) == JSON.stringify(next_source):
-		return true
-	var comparable_next := next_source.duplicate(true)
-	var prior_authority := JsonCoerceScript._copy_array(prior_source.get("base_interaction_authority", []))
-	var next_authority: Array = []
-	var unconsumed_dynamic_presentation_ids: Array[String] = []
-	for record_value in JsonCoerceScript._copy_array(next_source.get("base_interaction_authority", [])):
-		var record := JsonCoerceScript._copy_dict(record_value)
-		if SCENARIO_UNCONSUMED_DYNAMIC_INTERACTION_SOURCES.has(str(record.get("source_field", ""))) \
-				and not prior_authority.has(record):
-			unconsumed_dynamic_presentation_ids.append(str(record.get("presentation_object_id", "")))
-			continue
-		next_authority.append(record)
-	comparable_next["base_interaction_authority"] = next_authority
-	var comparable_rects := JsonCoerceScript._copy_dict(comparable_next.get("layout_object_rects", {}))
-	for presentation_id in unconsumed_dynamic_presentation_ids:
-		if not presentation_id.is_empty():
-			comparable_rects.erase(presentation_id)
-	comparable_next["layout_object_rects"] = comparable_rects
-	if prior_source.has("route_ids") or comparable_next.has("route_ids"):
-		var prior_route_ids := JsonCoerceScript._copy_array(prior_source.get("route_ids", []))
-		var next_route_ids := JsonCoerceScript._copy_array(comparable_next.get("route_ids", []))
-		var additive_routes_only := true
-		for route_id_value in prior_route_ids:
-			if not next_route_ids.has(route_id_value):
-				additive_routes_only = false
-				break
-		if additive_routes_only:
-			comparable_next["route_ids"] = prior_route_ids
-	if _scenario_source_layout_geometry_matches(prior_source.get("layout_object_rects"), comparable_next.get("layout_object_rects")):
-		comparable_next["layout_object_rects"] = JsonCoerceScript._copy_dict(prior_source.get("layout_object_rects", {}))
-	return JSON.stringify(prior_source) == JSON.stringify(comparable_next)
-
-
-func _scenario_source_layout_geometry_matches(prior_value: Variant, next_value: Variant) -> bool:
-	if typeof(prior_value) != TYPE_DICTIONARY or typeof(next_value) != TYPE_DICTIONARY:
-		return false
-	var prior := prior_value as Dictionary
-	var next := next_value as Dictionary
-	if prior.size() != next.size(): return false
-	for identity in prior:
-		if not next.has(identity) or typeof(prior.get(identity)) != TYPE_DICTIONARY or typeof(next.get(identity)) != TYPE_DICTIONARY:
-			return false
-		var prior_rect := prior.get(identity) as Dictionary
-		var next_rect := next.get(identity) as Dictionary
-		if prior_rect.size() != 4 or next_rect.size() != 4: return false
-		for key in ["x", "y", "w", "h"]:
-			if typeof(prior_rect.get(key)) not in [TYPE_INT, TYPE_FLOAT] or typeof(next_rect.get(key)) not in [TYPE_INT, TYPE_FLOAT]:
-				return false
-			var left := float(prior_rect.get(key))
-			var right := float(next_rect.get(key))
-			if not is_finite(left) or not is_finite(right) or left < 0.0 or right < 0.0 or left > 1.00001 or right > 1.00001:
-				return false
-			if roundi(left * 1000000000000.0) != roundi(right * 1000000000000.0):
-				return false
-		for rect in [prior_rect, next_rect]:
-			if float(rect.w) <= 0.0 or float(rect.h) <= 0.0 or float(rect.x) + float(rect.w) > 1.00001 or float(rect.y) + float(rect.h) > 1.00001:
-				return false
-	return true
-
-
-func _persisted_scenario_inventory_matches_environment(environment: Dictionary) -> bool:
-	var inventory := JsonCoerceScript._copy_dict(environment.get("scenario_semantic_inventory", {}))
-	if inventory.is_empty() or not EnvironmentSemanticInventoryScript.validate(inventory).is_empty():
-		return false
-	if typeof(environment.get("scenario_semantic_inventory_version")) != TYPE_INT \
-			or typeof(environment.get("scenario_semantic_digest")) != TYPE_STRING:
-		return false
-	var environment_id := str(environment.get("id", environment.get("world_node_id", environment.get("archetype_id", "")))).strip_edges()
-	return int(inventory.get("schema_version", 0)) == int(environment.get("scenario_semantic_inventory_version", 0)) \
-			and str(inventory.get("digest", "")) == str(environment.get("scenario_semantic_digest", "")) \
-			and str(inventory.get("environment_id", "")) == environment_id \
-			and str(inventory.get("layer_id", "")) == str(environment.get("current_layer_id", "")).strip_edges()
-
-
-func _scenario_canonical_base_interaction_geometry(records: Array) -> Array:
-	var result := records.duplicate(true)
-	for record_value in result:
-		if typeof(record_value) != TYPE_DICTIONARY: continue
-		var record := record_value as Dictionary
-		for field in ["normalized_hit_rect", "hit_bounds"]:
-			var geometry := JsonCoerceScript._copy_dict(record.get(field, {}))
-			for key_value in geometry.keys():
-				var value: Variant = geometry.get(key_value)
-				if typeof(value) in [TYPE_FLOAT, TYPE_INT]:
-					geometry[key_value] = snappedf(float(value), 0.000000001)
-			record[field] = geometry
-	return result
+	return ScenarioFinalizer.migrate_legacy_scratch_scalper_manifest(environment)
 
 
 func _resolve_scenario_layout_candidate(candidate: Dictionary, stamped_records: Array, definition: Dictionary, layout_context: Dictionary) -> Dictionary:
-	var projection := ScenarioEngineScript.sequence_projection(candidate, definition)
-	projection = CrewWorldSequenceAdapterScript.composed_projection(candidate, _world_sequence_definition_cache, projection)
-	if not bool(projection.get("ok", true)):
-		return {"ok": false, "errors": JsonCoerceScript._copy_array(projection.get("errors", ["Room and Crew sequence projection composition failed closed."]))}
-	var layout_environment := candidate.duplicate(false)
-	if not layout_context.is_empty():
-		layout_environment["_scenario_layout_context"] = layout_context.duplicate(true)
-	var layout_result := ScenarioLayoutResolverScript.resolve(stamped_records, projection, layout_environment)
-	if not bool(layout_result.get("ok", false)):
-		return {
-			"ok": false,
-			"errors": JsonCoerceScript._copy_array(layout_result.get("errors", ["Scenario production layout resolution failed closed."])),
-			"layout_audit": JsonCoerceScript._copy_dict(layout_result.get("layout_audit", {})),
-		}
-	candidate["scenario_sequence_projection"] = JsonCoerceScript._copy_dict(layout_result.get("projection", projection))
-	candidate["scenario_layout_authority"] = JsonCoerceScript._copy_dict(layout_result.get("layout_authority", {}))
-	candidate["scenario_layout_audit"] = JsonCoerceScript._copy_dict(layout_result.get("layout_audit", {}))
-	candidate["scenario_layout_authority_digest"] = str(layout_result.get("layout_authority_digest", ""))
-	var renderer_snapshot := ScenarioLayoutResolverScript.sealed_renderer_snapshot(layout_result)
-	if not bool(renderer_snapshot.get("ok", false)):
-		return {"ok": false, "errors": JsonCoerceScript._copy_array(renderer_snapshot.get("errors", ["Scenario sealed renderer snapshot failed closed."])), "layout_audit": JsonCoerceScript._copy_dict(layout_result.get("layout_audit", {}))}
-	candidate["scenario_render_snapshot"] = renderer_snapshot.duplicate(true)
-	candidate[ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY] = ScenarioEngineScript._sequence_layout_input_digest(candidate, projection)
-	return layout_result
-
-
-func _resolve_world_sequence_composed_layout(stamped_records: Array, layout_context: Dictionary, finalized_primary_projection: Variant = null) -> Dictionary:
-	var projection := world_sequence_composed_projection() if typeof(finalized_primary_projection) != TYPE_DICTIONARY else CrewWorldSequenceAdapterScript.composed_projection(current_environment, _world_sequence_definition_cache, finalized_primary_projection)
-	if not bool(projection.get("ok", true)):
-		return {"ok": false, "errors": JsonCoerceScript._copy_array(projection.get("errors", ["World sequence projection composition failed closed."]))}
-	var layout_environment := current_environment.duplicate(false)
-	if not layout_context.is_empty(): layout_environment["_scenario_layout_context"] = layout_context.duplicate(true)
-	var layout_result := ScenarioLayoutResolverScript.resolve(stamped_records, projection, layout_environment)
-	if not bool(layout_result.get("ok", false)): return {"ok": false, "errors": JsonCoerceScript._copy_array(layout_result.get("errors", ["World sequence layout resolution failed closed."])), "layout_audit": JsonCoerceScript._copy_dict(layout_result.get("layout_audit", {}))}
-	var renderer_snapshot := ScenarioLayoutResolverScript.sealed_renderer_snapshot(layout_result)
-	if not bool(renderer_snapshot.get("ok", false)): return {"ok": false, "errors": JsonCoerceScript._copy_array(renderer_snapshot.get("errors", ["World sequence renderer resolution failed closed."]))}
-	current_environment["scenario_sequence_projection"] = JsonCoerceScript._copy_dict(layout_result.get("projection", projection))
-	current_environment["scenario_layout_authority"] = JsonCoerceScript._copy_dict(layout_result.get("layout_authority", {}))
-	current_environment["scenario_layout_audit"] = JsonCoerceScript._copy_dict(layout_result.get("layout_audit", {}))
-	current_environment["scenario_layout_authority_digest"] = str(layout_result.get("layout_authority_digest", ""))
-	current_environment["scenario_render_snapshot"] = renderer_snapshot.duplicate(true)
-	reconcile_current_environment_object_manifest(true)
-	var publication := publish_room_presentation()
-	if not bool(publication.get("ok", false)):
-		return publication
-	return {
-		"ok": true,
-		"projection": JsonCoerceScript._copy_dict(layout_result.get("projection", projection)),
-		"layout_authority": JsonCoerceScript._copy_dict(layout_result.get("layout_authority", {})),
-		"layout_authority_digest": str(layout_result.get("layout_authority_digest", "")),
-		"layout_audit": JsonCoerceScript._copy_dict(layout_result.get("layout_audit", {})),
-		"renderer_snapshot": renderer_snapshot,
-		"warnings": JsonCoerceScript._copy_array(layout_result.get("warnings", [])),
-		"errors": [],
-	}
-
-
-func _finalized_scenario_layout_result(replayed: bool, digest: String, state: Dictionary, records: Array, layout_result: Dictionary) -> Dictionary:
-	var result := {
-		"ok": true,
-		"replayed": replayed,
-		"digest": digest,
-		"state": state.duplicate(true),
-		"records": records.duplicate(true),
-		"projection": JsonCoerceScript._copy_dict(layout_result.get("projection", {})),
-		"layout_authority": JsonCoerceScript._copy_dict(layout_result.get("layout_authority", {})),
-		"layout_authority_digest": str(layout_result.get("layout_authority_digest", "")),
-		"layout_audit": JsonCoerceScript._copy_dict(layout_result.get("layout_audit", {})),
-		"warnings": JsonCoerceScript._copy_array(layout_result.get("warnings", [])),
-		"errors": [],
-	}
-	var world_activation := world_sequence_activate_current_mounts()
-	result["world_sequences"] = world_activation
-	if not bool(world_activation.get("ok", false)):
-		result["ok"] = false
-		result["errors"] = JsonCoerceScript._copy_array(world_activation.get("errors", []))
-	elif not JsonCoerceScript._copy_array(world_activation.get("mounted", [])).is_empty() or not JsonCoerceScript._copy_array(world_activation.get("cleaned", [])).is_empty():
-		var primary_projection := ScenarioEngineScript.sequence_projection(current_environment, _scenario_sequence_definition_readonly())
-		var composed := _resolve_world_sequence_composed_layout(records, JsonCoerceScript._copy_dict(current_environment.get("scenario_layout_context", {})), primary_projection)
-		if not bool(composed.get("ok", false)):
-			result["ok"] = false
-			result["errors"] = JsonCoerceScript._copy_array(composed.get("errors", []))
-		else:
-			for key in ["projection", "layout_authority", "layout_authority_digest", "layout_audit", "renderer_snapshot", "warnings"]:
-				result[key] = composed.get(key).duplicate(true) if typeof(composed.get(key)) in [TYPE_DICTIONARY, TYPE_ARRAY] else composed.get(key)
-			current_environment.erase("scenario_restore_pending_trusted_rebuild")
-	if bool(result.get("ok", false)):
-		publish_room_presentation()
-	else:
-		_room_presentation_publication = null
-	return result
-
-
-func _scenario_declared_base_records(records: Array, definition: Dictionary, collection_keys: Array) -> Array:
-	var declared := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(ScenarioSequenceSchemaScript.sequence(definition)).get("declared_targets", {}))
-	var allowed: Dictionary = {}
-	for collection_value in collection_keys:
-		for identity_value in JsonCoerceScript._copy_array(declared.get(str(collection_value), [])):
-			allowed[str(identity_value)] = true
-	var result: Array = []
-	for record_value in records:
-		if typeof(record_value) != TYPE_DICTIONARY: continue
-		var record := record_value as Dictionary
-		var owned_identity := ScenarioOperationRegistryScript.identity(str(record.get("owner_namespace", "")), str(record.get("stable_object_id", "")))
-		if allowed.has(owned_identity): result.append(record.duplicate(true))
-	return result
-
-
-func _scenario_terminal_semantic_interactions(live_records: Array, definition: Dictionary) -> Array:
-	if not _scenario_terminal_semantic_refresh(definition):
-		return live_records
-	var declared := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(ScenarioSequenceSchemaScript.sequence(definition)).get("declared_targets", {}))
-	var declared_interactions: Dictionary = {}
-	for identity_value in JsonCoerceScript._copy_array(declared.get("interactions", [])):
-		declared_interactions[str(identity_value)] = true
-	var sealed_inventory := JsonCoerceScript._copy_dict(current_environment.get("scenario_semantic_inventory", {}))
-	var sealed_inventory_valid := EnvironmentSemanticInventoryScript.validate(sealed_inventory).is_empty() \
-		and str(sealed_inventory.get("environment_id", "")) == str(current_environment.get("id", "")) \
-		and str(sealed_inventory.get("layer_id", "")) == str(current_environment.get("current_layer_id", ""))
-	var result := live_records.duplicate(true)
-	for record_index in range(result.size()):
-		var live_record := JsonCoerceScript._copy_dict(result[record_index])
-		var live_identity := ScenarioOperationRegistryScript.identity(str(live_record.get("owner_namespace", "")), str(live_record.get("stable_object_id", "")))
-		if not declared_interactions.has(live_identity) or not live_identity.begins_with("event::event:"):
-			continue
-		live_record["enabled"] = false
-		live_record["interactive"] = false
-		live_record["disabled_reason"] = "The scenario has already resolved this event."
-		live_record["state_label"] = "Resolved"
-		live_record["available_actions"] = []
-		live_record["inline_actions"] = []
-		live_record["scenario_sequence_actions"] = []
-		result[record_index] = live_record
-	var present: Dictionary = {}
-	for record_value in result:
-		var record := JsonCoerceScript._copy_dict(record_value)
-		present[ScenarioOperationRegistryScript.identity(str(record.get("owner_namespace", "")), str(record.get("stable_object_id", "")))] = true
-	for record_value in JsonCoerceScript._copy_array(current_environment.get("scenario_base_interactions", [])) if sealed_inventory_valid else []:
-		var record := JsonCoerceScript._copy_dict(record_value)
-		var identity := ScenarioOperationRegistryScript.identity(str(record.get("owner_namespace", "")), str(record.get("stable_object_id", "")))
-		if identity.is_empty() or present.has(identity):
-			continue
-		record["enabled"] = false
-		record["interactive"] = false
-		record["available_actions"] = []
-		record["inline_actions"] = []
-		record["scenario_sequence_actions"] = []
-		result.append(record)
-		present[identity] = true
-	var layout_rects := JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_base_layout_object_rects", JsonCoerceScript._copy_dict(current_environment.get("layout", {})).get("object_rects", {})))
-	var board := Vector2(ArtContractsScript.ENVIRONMENT_BOARD_SIZE)
-	for identity_value in JsonCoerceScript._copy_array(declared.get("interactions", [])):
-		var identity := str(identity_value)
-		if present.has(identity) or not identity.begins_with("event::event:"):
-			continue
-		var event_id := identity.trim_prefix("event::event:")
-		var presentation_id := "event:%s" % event_id
-		var normalized_rect := JsonCoerceScript._copy_dict(layout_rects.get(presentation_id, {}))
-		if not JsonCoerceScript._copy_array(current_environment.get("event_ids", [])).has(event_id) or normalized_rect.is_empty():
-			continue
-		result.append({
-			"owner_namespace": "event",
-			"stable_object_id": presentation_id,
-			"presentation_object_id": presentation_id,
-			"source_kind": "environment_instance_ui",
-			"source_field": "event_ids",
-			"source_record_id": event_id,
-			"label": event_id,
-			"state_label": "Resolved",
-			"prompt": "No action is currently available.",
-			"enabled": false,
-			"disabled_reason": "No action is currently available.",
-			"available_actions": [],
-			"input_actions": [],
-			"non_color_state": "closed",
-			"focus_order": result.size(),
-			"hit_bounds": {
-				"w": float(normalized_rect.get("w", 0.0)) * board.x,
-				"h": float(normalized_rect.get("h", 0.0)) * board.y,
-			},
-			"normalized_hit_rect": normalized_rect,
-			"min_target_size": ScenarioOperationRegistryScript.MIN_TARGET_SIZE,
-			"safe_exit": false,
-			"alternate_exit": false,
-			"source_id": event_id,
-		})
-		present[identity] = true
-	return result
-
-
-func _scenario_terminal_layout_base_records(live_records: Array, interactions: Array, definition: Dictionary) -> Array:
-	if not _scenario_terminal_semantic_refresh(definition):
-		return live_records
-	var result := live_records.duplicate(true)
-	var interactions_by_presentation: Dictionary = {}
-	for interaction_value in interactions:
-		var terminal_interaction := JsonCoerceScript._copy_dict(interaction_value)
-		var terminal_presentation_id := str(terminal_interaction.get("presentation_object_id", ""))
-		if not terminal_presentation_id.is_empty():
-			interactions_by_presentation[terminal_presentation_id] = terminal_interaction
-	var presentation_ids: Dictionary = {}
-	for record_index in range(result.size()):
-		var record := JsonCoerceScript._copy_dict(result[record_index])
-		var record_presentation_id := str(record.get("object_id", ""))
-		presentation_ids[record_presentation_id] = true
-		var terminal_interaction := JsonCoerceScript._copy_dict(interactions_by_presentation.get(record_presentation_id, {}))
-		if terminal_interaction.is_empty() or bool(terminal_interaction.get("enabled", true)):
-			continue
-		record["enabled"] = false
-		record["interactive"] = false
-		record["visible"] = true
-		record["disabled_reason"] = str(terminal_interaction.get("disabled_reason", "The scenario has already resolved this event."))
-		record["state_label"] = "Resolved"
-		record["action_summary"] = "No action is currently available."
-		record["available_actions"] = []
-		record["inline_actions"] = []
-		result[record_index] = record
-	for interaction_value in interactions:
-		var interaction := JsonCoerceScript._copy_dict(interaction_value)
-		var presentation_id := str(interaction.get("presentation_object_id", ""))
-		if presentation_id.is_empty() or presentation_ids.has(presentation_id):
-			continue
-		result.append({
-			"object_id": presentation_id,
-			"object_type": "event",
-			"visual_type": "event",
-			"source_id": str(interaction.get("source_id", "")),
-			"owner_namespace": str(interaction.get("owner_namespace", "")),
-			"stable_object_id": str(interaction.get("stable_object_id", "")),
-			"source_kind": str(interaction.get("source_kind", "")),
-			"source_field": str(interaction.get("source_field", "")),
-			"source_record_id": str(interaction.get("source_record_id", "")),
-			"normalized_hit_rect": JsonCoerceScript._copy_dict(interaction.get("normalized_hit_rect", {})),
-			"normalized_rect": JsonCoerceScript._copy_dict(interaction.get("normalized_hit_rect", {})),
-			"pixel_hit_bounds": JsonCoerceScript._copy_dict(interaction.get("hit_bounds", {})),
-			"label": str(interaction.get("label", presentation_id)),
-			"state_label": "Resolved",
-			"non_color_state": "closed",
-			"action_summary": "No action is currently available.",
-			"enabled": false,
-			"interactive": false,
-			"visible": true,
-			"available_actions": [],
-			"inline_actions": [],
-		})
-		presentation_ids[presentation_id] = true
-	return result
-
-
-func _scenario_terminal_semantic_refresh(definition: Dictionary) -> bool:
-	var state := JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {}))
-	if str(state.get("status", "")) in [ScenarioSequenceRuntimeScript.STATUS_AFTERMATH, ScenarioSequenceRuntimeScript.STATUS_CLEANED]:
-		return true
-	return bool(JsonCoerceScript._copy_dict(ScenarioSequenceSchemaScript.phase(definition, str(state.get("phase_id", "")))).get("terminal", false))
-
-
-func _scenario_base_producer_context() -> Dictionary:
-	var venue_ids: Array = []
-	for venue_value in JsonCoerceScript._copy_array(numbers_status().get("venue_status", [])):
-		if typeof(venue_value) != TYPE_DICTIONARY: continue
-		var venue_id := str((venue_value as Dictionary).get("id", ""))
-		if venue_id == venue_id.strip_edges() and not venue_id.is_empty() and not venue_ids.has(venue_id): venue_ids.append(venue_id)
-	venue_ids.sort()
-	var handoff := delivery_arrival_interaction()
-	var handoff_node_id := str(handoff.get("node_id", "")).strip_edges()
-	if not handoff_node_id.is_empty() \
-			and not delivery_world_sequence_owner_for_presentation(handoff_node_id).is_empty():
-		handoff_node_id = ""
-	return {
-		"numbers_venue_ids": venue_ids,
-		"numbers_silas_present": numbers_silas_is_here(),
-		"delivery_handoff_node_id": handoff_node_id,
-	}
-
-
-func _invalidate_scenario_semantic_proof(message: String) -> Dictionary:
-	for key in ["scenario_semantic_ready", "scenario_semantic_inventory", "scenario_base_interactions", "scenario_base_actors", "scenario_base_producer_context", "scenario_semantic_action_digest", "scenario_layout_base_records", "scenario_layout_context", "scenario_layout_authority", "scenario_layout_audit", "scenario_layout_authority_digest", "scenario_render_snapshot"]:
-		current_environment.erase(key)
-	current_environment["scenario_sequence_lifecycle_errors"] = [message]
-	current_environment["scenario_sequence_projection"] = {}
-	reconcile_current_environment_object_manifest()
-	return {"ok": false, "errors": [message]}
-
-
-func _scenario_semantic_finalization_failure(errors: Array, invalidate_if_ready: bool) -> Dictionary:
-	var failure_errors := errors.duplicate(true)
-	if failure_errors.is_empty(): failure_errors = ["Scenario semantic finalization failed closed."]
-	if invalidate_if_ready:
-		_invalidate_scenario_semantic_proof(str(failure_errors[0]))
-	return {"ok": false, "errors": failure_errors}
+	return ScenarioFinalizer.resolve_scenario_layout_candidate(self, candidate, stamped_records, definition, layout_context)
 
 
 func _scenario_semantic_ready() -> bool:
-	if not _scratch_scalper_legacy_rejection_errors(current_environment).is_empty():
-		return false
-	if bool(current_environment.get("scenario_restore_pending_trusted_rebuild", false)): return false
-	if str(current_environment.get("scenario_restore_contract", "")) != ENV06_6B_SEMANTIC_RESTORE_EQUIVALENCE_V1: return false
-	if not bool(current_environment.get("scenario_semantic_ready", false)): return false
-	var inventory := JsonCoerceScript._copy_dict(current_environment.get("scenario_semantic_inventory", {}))
-	var layout_audit := JsonCoerceScript._copy_dict(current_environment.get("scenario_layout_audit", {}))
-	var layout_digest := str(current_environment.get("scenario_layout_authority_digest", ""))
-	var layout_authority := JsonCoerceScript._copy_dict(current_environment.get("scenario_layout_authority", {}))
-	var renderer_snapshot := JsonCoerceScript._copy_dict(current_environment.get("scenario_render_snapshot", {}))
-	var projection_semantic := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_projection", {})).get("semantic_state", {}))
-	var passive_layout := not bool(layout_audit.get("active", true))
-	if typeof(current_environment.get("scenario_semantic_inventory_version")) != TYPE_INT \
-		or typeof(current_environment.get("scenario_semantic_digest")) != TYPE_STRING \
-		or typeof(current_environment.get("scenario_semantic_action_digest")) != TYPE_STRING \
-		or not bool(layout_audit.get("valid", false)) \
-		or not JsonCoerceScript._valid_sha256(layout_digest) \
-		or (layout_authority.is_empty() and not passive_layout) \
-		or (passive_layout and (not layout_authority.is_empty() or not bool(layout_audit.get("sealed_passive", false)) or not bool(renderer_snapshot.get("sealed_passive", false)) or str(renderer_snapshot.get("presentation_mode", "")) != "passive")) \
-		or (not passive_layout and bool(renderer_snapshot.get("sealed_passive", false))) \
-		or not bool(renderer_snapshot.get("ok", false)) \
-		or str(layout_audit.get("authority_digest", "")) != layout_digest \
-		or str(renderer_snapshot.get("layout_authority_digest", "")) != layout_digest \
-		or str(projection_semantic.get("layout_authority_digest", "")) != layout_digest:
-		return false
-	var action_digest := str(current_environment.get("scenario_semantic_action_digest", ""))
-	if not JsonCoerceScript._valid_sha256(action_digest) or action_digest != ScenarioSequenceRuntimeScript.base_interaction_action_authority_digest(JsonCoerceScript._copy_array(current_environment.get("scenario_base_interactions", []))): return false
-	return not inventory.is_empty() \
-		and int(inventory.get("schema_version", 0)) == int(current_environment.get("scenario_semantic_inventory_version", 0)) \
-		and str(inventory.get("digest", "")) == str(current_environment.get("scenario_semantic_digest", ""))
+	return ScenarioFinalizer.semantic_ready(self)
 
 
 func scenario_sequence_present() -> bool:
 	if not current_environment.has("scenario_sequence_state") and not current_environment.has("scenario_sequence_pending_visit_id"):
 		return false
-	var definition := _scenario_sequence_definition_readonly()
+	var definition := ScenarioSession.sequence_definition_readonly(self)
 	return ScenarioSequenceSchemaScript.is_sequence(definition)
-
-
-func _scenario_sequence_uses_expiry_boundary(boundary: String) -> bool:
-	if not scenario_sequence_present(): return false
-	var definition := _scenario_sequence_definition_readonly()
-	if boundary == "town_action" and ScenarioVenueCycle.window_minutes(definition) > 0:
-		return false
-	var sequence := ScenarioSequenceSchemaScript.sequence(definition)
-	var expiry_value: Variant = sequence.get("expiry", {})
-	return typeof(expiry_value) == TYPE_DICTIONARY and str((expiry_value as Dictionary).get("boundary", "none")) == boundary
 
 
 func scenario_sequence_projection() -> Dictionary:
 	if not _scenario_semantic_ready(): return {}
-	return ScenarioEngineScript.sequence_projection(current_environment, _scenario_sequence_definition_readonly())
+	return ScenarioEngineScript.sequence_projection(current_environment, ScenarioSession.sequence_definition_readonly(self))
 
 
 func scenario_sequence_apply_expiry_boundary(boundary: String, amount: int = 1) -> Dictionary:
-	var definition := _scenario_sequence_definition_readonly()
+	var definition := ScenarioSession.sequence_definition_readonly(self)
 	if definition.is_empty(): return {"ok": true, "inactive": true, "errors": []}
 	var sequence := ScenarioSequenceSchemaScript.sequence(definition)
 	var expiry_value: Variant = sequence.get("expiry", {})
@@ -4605,157 +1465,12 @@ func scenario_sequence_apply_expiry_boundary(boundary: String, amount: int = 1) 
 	return _publish_scenario_membership_candidate(candidate, result, "expiry")
 
 
-func _ensure_scenario_host_public_context() -> void:
-	if current_environment.is_empty():
-		return
-	var node_id := _scenario_host_safe_id(str(current_environment.get("world_node_id", current_environment.get("archetype_id", "node"))))
-	if node_id.is_empty(): node_id = "node"
-	current_environment["world_node_id"] = node_id
-	var environment_visit_id := _scenario_host_safe_id(str(current_environment.get("environment_visit_id", "")))
-	if environment_visit_id.is_empty():
-		environment_visit_id = "visit_%s_%d" % [_scenario_host_safe_id(str(current_environment.get("id", node_id))), maxi(1, environment_travel_count() + 1)]
-	current_environment["environment_visit_id"] = environment_visit_id
-	var night_instance_id := _scenario_host_safe_id(str(current_environment.get("night_instance_id", "")))
-	if night_instance_id.is_empty(): night_instance_id = "night_%d" % act_marker()
-	current_environment["night_instance_id"] = night_instance_id
-	var context_instance_id := _scenario_host_safe_id(str(current_environment.get("context_instance_id", "")))
-	if context_instance_id.is_empty(): context_instance_id = "context_%s" % environment_visit_id
-	current_environment["context_instance_id"] = context_instance_id
-
-
-func _scenario_host_public_context() -> Dictionary:
-	return {
-		"node_id": str(current_environment.get("world_node_id", "")).strip_edges(),
-		"environment_visit_id": str(current_environment.get("environment_visit_id", "")).strip_edges(),
-		"night_instance_id": str(current_environment.get("night_instance_id", "")).strip_edges(),
-		"context_instance_id": str(current_environment.get("context_instance_id", "")).strip_edges(),
-	}
-
-
-func _scenario_host_safe_id(value: String) -> String:
-	var result := ""
-	var normalized := value.strip_edges().to_lower()
-	for index in range(normalized.length()):
-		var code := normalized.unicode_at(index)
-		result += normalized[index] if (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or code in [95, 45] else "_"
-	return result
-
-
 func scenario_sequence_command(command_id: String, idempotency_key: String, payload: Dictionary = {}, owner_namespace: String = "scenario", stable_object_id: String = "sequence", host_interaction_availability: Dictionary = {}, action_origin_owner_namespace: String = "", action_origin_stable_object_id: String = "", action_origin_receipt_key: String = "", action_origin_boundary_id: String = "", action_origin_fingerprint: String = "") -> Dictionary:
-	var room_authority := validate_room_action_authority()
-	if not bool(room_authority.get("ok", false)):
-		return {"ok": false, "errors": JsonCoerceScript._copy_array(room_authority.get("errors", []))}
-	var definition := _scenario_sequence_definition_readonly()
-	if definition.is_empty():
-		return {"ok": false, "errors": ["No dynamic room sequence is active."]}
-	if not _scenario_semantic_ready():
-		return {"ok": false, "errors": ["Dynamic room sequence semantic records are not finalized."]}
-	var sequence_state := JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {}))
-	var replay_record: Dictionary = {}
-	if JsonCoerceScript._copy_array(sequence_state.get("command_receipts", [])).has(idempotency_key):
-		for record_value in JsonCoerceScript._copy_array(sequence_state.get("command_receipt_records", [])):
-			var record := JsonCoerceScript._copy_dict(record_value)
-			if str(record.get("receipt_key", "")) != idempotency_key:
-				continue
-			if not replay_record.is_empty():
-				return {"ok": false, "errors": ["scenario command replay receipt is duplicated or malformed"]}
-			replay_record = record
-		if replay_record.is_empty():
-			return {"ok": false, "errors": ["scenario command replay receipt is missing or malformed"]}
-	var expected_phase := str(JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_projection", {})).get("phase_id", ""))
-	if not replay_record.is_empty():
-		var stored_envelope := JsonCoerceScript._copy_dict(replay_record.get("envelope", {}))
-		var stored_fingerprint := str(replay_record.get("fingerprint", ""))
-		if stored_envelope.is_empty() or stored_fingerprint.is_empty() or stored_fingerprint != str(JsonCoerceScript._copy_dict(sequence_state.get("command_fingerprints", {})).get(idempotency_key, "")) or stored_fingerprint != ScenarioSequenceRuntimeScript.content_fingerprint(stored_envelope):
-			return {"ok": false, "errors": ["scenario command replay receipt is missing, malformed, or conflicts with its exact command"]}
-		expected_phase = str(stored_envelope.get("expected_phase", ""))
-	var authored_command := ScenarioSequenceRuntimeScript.command(FunctionOptions.ScenarioSequenceCommandOptions.from({
-		"command_id": command_id, "node_id": current_world_node_id(), "phase_id": expected_phase,
-		"idempotency_key": idempotency_key, "payload": payload, "owner_namespace": owner_namespace,
-		"stable_object_id": stable_object_id, "action_origin_owner_namespace": action_origin_owner_namespace,
-		"action_origin_stable_object_id": action_origin_stable_object_id,
-		"action_origin_receipt_key": action_origin_receipt_key,
-		"action_origin_boundary_id": action_origin_boundary_id,
-		"action_origin_fingerprint": action_origin_fingerprint,
-	}))
-	if not replay_record.is_empty():
-		if ScenarioSequenceRuntimeScript.content_fingerprint(authored_command) != str(replay_record.get("fingerprint", "")):
-			return {"ok": false, "errors": ["scenario command idempotency_key was reused for a different command"]}
-		var stored_descriptor := JsonCoerceScript._copy_dict(replay_record.get("causal_action_descriptor", {}))
-		var stored_descriptor_fingerprint := str(replay_record.get("causal_action_descriptor_fingerprint", ""))
-		if stored_descriptor.is_empty() or stored_descriptor_fingerprint != ScenarioSequenceRuntimeScript.content_fingerprint(stored_descriptor):
-			return {"ok": false, "errors": ["scenario command replay action origin, handler, inputs, or cost changed"]}
-		var cached_result := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(sequence_state.get("command_results", {})).get(idempotency_key, {}))
-		if not ScenarioSequenceRuntimeScript._valid_cached_command_result(cached_result, idempotency_key, authored_command):
-			return {"ok": false, "errors": ["scenario command replay result is missing, malformed, or conflicts with its exact command"]}
-		cached_result["replayed"] = true
-		cached_result["state"] = sequence_state.duplicate(true)
-		cached_result["cost"] = 0
-		cached_result["bankroll_delta"] = 0
-		cached_result["bankroll_after"] = bankroll
-		cached_result["result_receipt"] = {
-			"receipt_id": str(cached_result.get("receipt_id", "")),
-			"command_id": command_id,
-			"scenario_id": str(definition.get("id", "")),
-			"node_id": current_world_node_id(),
-			"cost": 0,
-			"replayed": true,
-		}
-		return cached_result
-	var candidate_environment := current_environment.duplicate(false)
-	var result := ScenarioEngineScript.sequence_command(candidate_environment, definition, authored_command, {
-		"available_funds": bankroll,
-		"host_interaction_availability": host_interaction_availability.duplicate(true),
-	})
-	if not bool(result.get("ok", false)):
-		var quarantine_state := _scenario_node_binding_quarantine_state(candidate_environment, definition)
-		if not quarantine_state.is_empty():
-			current_environment["scenario_sequence_state"] = quarantine_state
-			result["state"] = quarantine_state.duplicate(true)
-		return result
-	var cost := 0 if bool(result.get("replayed", false)) else maxi(0, int(result.get("cost", 0)))
-	if cost > bankroll:
-		return {"ok": false, "errors": ["scenario command cost is not payable"], "state": JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {})), "cost": 0}
-	result = _publish_scenario_membership_candidate(candidate_environment, result, "command")
-	if not bool(result.get("ok", false)):
-		result["cost"] = 0
-		result["bankroll_delta"] = 0
-		result["bankroll_after"] = bankroll
-		return result
-	bankroll -= cost
-	result["cost"] = cost
-	result["bankroll_delta"] = -cost
-	result["bankroll_after"] = bankroll
-	result["result_receipt"] = {
-		"receipt_id": str(result.get("receipt_id", "")),
-		"command_id": command_id,
-		"scenario_id": str(definition.get("id", "")),
-		"node_id": current_world_node_id(),
-		"cost": cost,
-		"replayed": bool(result.get("replayed", false)),
-	}
-	return result
-
-
-func _scenario_node_binding_quarantine_state(candidate_environment: Dictionary, definition: Dictionary) -> Dictionary:
-	var stored := JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {}))
-	var stored_node := str(stored.get("node_id", "")).strip_edges()
-	var physical_node := current_world_node_id()
-	if stored.is_empty() or str(stored.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_CLEANED or stored_node.is_empty() or physical_node.is_empty() or stored_node == physical_node:
-		return {}
-	var expected_environment := current_environment.duplicate(true)
-	var expected := ScenarioEngineScript.ensure_sequence_state(expected_environment, definition)
-	var candidate := JsonCoerceScript._copy_dict(candidate_environment.get("scenario_sequence_state", {}))
-	var binding_error := "scenario progressed sequence state is bound to another world node; explicit migration is required"
-	if str(expected.get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_CLEANED \
-		or not JsonCoerceScript._copy_array(expected.get("errors", [])).has(binding_error) \
-		or ScenarioSequenceRuntimeScript.content_fingerprint(candidate) != ScenarioSequenceRuntimeScript.content_fingerprint(expected):
-		return {}
-	return expected.duplicate(true)
+	return ScenarioSession.sequence_command(self, command_id, idempotency_key, payload, owner_namespace, stable_object_id, host_interaction_availability, action_origin_owner_namespace, action_origin_stable_object_id, action_origin_receipt_key, action_origin_boundary_id, action_origin_fingerprint)
 
 
 func scenario_reenter_current(visit_id: String = "") -> Dictionary:
-	var definition := _scenario_sequence_definition_readonly()
+	var definition := ScenarioSession.sequence_definition_readonly(self)
 	if definition.is_empty():
 		return {"ok": false, "inactive": true, "errors": []}
 	var stable_visit := visit_id.strip_edges()
@@ -4767,23 +1482,11 @@ func scenario_reenter_current(visit_id: String = "") -> Dictionary:
 
 
 func scenario_drain_transitions(reduced_motion: bool = false) -> Dictionary:
-	var definition := _scenario_sequence_definition_readonly()
-	if definition.is_empty():
-		return {"ok": false, "inactive": true, "transitions": [], "errors": []}
-	var result := ScenarioEngineScript.drain_sequence_transitions(current_environment, definition, reduced_motion)
-	if bool(result.get("ok", false)) and not JsonCoerceScript._copy_array(result.get("transitions", [])).is_empty():
-		var updated: RefCounted
-		if _room_presentation_publication != null:
-			updated = _room_presentation_publication.with_drained_transitions(current_environment, ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY)
-		if updated == null:
-			publish_room_presentation()
-		else:
-			_room_presentation_publication = updated
-	return result
+	return ScenarioSession.drain_transitions(self, reduced_motion)
 
 
 func scenario_drain_event_requests() -> Dictionary:
-	var definition := _scenario_sequence_definition_readonly()
+	var definition := ScenarioSession.sequence_definition_readonly(self)
 	if definition.is_empty():
 		return {"ok": false, "inactive": true, "requests": [], "errors": []}
 	var result := ScenarioEngineScript.drain_sequence_event_requests(current_environment, definition)
@@ -4793,231 +1496,15 @@ func scenario_drain_event_requests() -> Dictionary:
 
 
 func migrate_legacy_scenario_sequences() -> Dictionary:
-	return _migrate_legacy_scenario_sequences_steps.call()
-
-
-func _migrate_legacy_scenario_sequences_steps(frame_boundary: Signal = Signal()) -> Dictionary:
-	var report := {
-		"schema_version": ScenarioSequenceRuntimeScript.STATE_SCHEMA_VERSION,
-		"snapshots_checked": 0,
-		"legacy_scenarios_checked": 0,
-		"active_sequences": 0,
-		"changed_snapshots": 0,
-		"no_sequence_unchanged": 0,
-		"scenario_ids": [],
-		"changed_paths": [],
-	}
-	var current_result := _migrate_scenario_environment_graph(current_environment, "current_environment", report, str(current_environment.get("archetype_id", "")))
-	if bool(current_result.get("changed", false)):
-		current_environment = JsonCoerceScript._copy_dict(current_result.get("environment", current_environment))
-	if not frame_boundary.is_null() and not current_environment.is_empty():
-		await frame_boundary
-	var nodes_value: Variant = world_map.get("nodes", [])
-	var nodes: Array = nodes_value.duplicate(false) if nodes_value is Array else []
-	var map_changed := false
-	for index in range(nodes.size()):
-		if nodes[index] is not Dictionary:
-			continue
-		var node: Dictionary = nodes[index]
-		var environment: Variant = node.get("environment", {})
-		if environment is not Dictionary or environment.is_empty():
-			continue
-		var node_id := str(node.get("id", index)).strip_edges()
-		var stored_result := _migrate_scenario_environment_graph(environment, "world_map.nodes.%s.environment" % node_id, report, str(node.get("archetype_id", "")))
-		if bool(stored_result.get("changed", false)):
-			var migrated_node := node.duplicate(false)
-			migrated_node["environment"] = stored_result.get("environment", environment)
-			nodes[index] = migrated_node
-			map_changed = true
-		if not frame_boundary.is_null():
-			await frame_boundary
-	if map_changed:
-		var next_map := world_map.duplicate(false)
-		next_map["nodes"] = nodes
-		world_map = next_map.duplicate(true)
-	var rooms := grand_casino_room_states.duplicate(false)
-	var rooms_changed := false
-	for room_id_value in rooms.keys():
-		var room_id := str(room_id_value)
-		var room: Variant = rooms[room_id_value]
-		if room is not Dictionary:
-			continue
-		var room_result := _migrate_scenario_environment_graph(room, "grand_casino_room_states.%s" % room_id, report, room_id)
-		if bool(room_result.get("changed", false)):
-			rooms[room_id_value] = room_result.get("environment", room)
-			rooms_changed = true
-		if not frame_boundary.is_null() and not room.is_empty():
-			await frame_boundary
-	if rooms_changed:
-		grand_casino_room_states = rooms.duplicate(true)
-	(report["scenario_ids"] as Array).sort()
-	(report["changed_paths"] as Array).sort()
-	return report
-
-
-func _migrate_scenario_environment_graph(environment: Dictionary, path: String, report: Dictionary, fallback_archetype_id: String = "") -> Dictionary:
-	if environment.is_empty():
-		return {"changed": false, "environment": environment}
-	var candidate := environment.duplicate(false)
-	var graph_archetype_id := str(candidate.get("archetype_id", "")).strip_edges()
-	if graph_archetype_id.is_empty():
-		graph_archetype_id = str(JsonCoerceScript._copy_dict(candidate.get("scenario_state", {})).get("archetype_id", "")).strip_edges()
-	if graph_archetype_id.is_empty():
-		graph_archetype_id = fallback_archetype_id.strip_edges()
-	var changed := _migrate_scenario_snapshot_in_place(candidate, path, report, graph_archetype_id)
-	var saved_states: Variant = candidate.get("layer_states", {})
-	var states: Dictionary = saved_states.duplicate(false) if saved_states is Dictionary else {}
-	for layer_id_value in states:
-		var layer_id := str(layer_id_value)
-		var saved_layer: Variant = states[layer_id_value]
-		if saved_layer is not Dictionary or saved_layer.is_empty():
-			continue
-		var layer: Dictionary = saved_layer.duplicate(false)
-		if _migrate_scenario_snapshot_in_place(layer, "%s.layer_states.%s" % [path, layer_id], report, graph_archetype_id):
-			states[layer_id_value] = layer
-			changed = true
-	if changed and not states.is_empty():
-		candidate["layer_states"] = states
-	if changed:
-		report["changed_snapshots"] = int(report.get("changed_snapshots", 0)) + 1
-		var changed_paths := JsonCoerceScript._copy_array(report.get("changed_paths", []))
-		if not changed_paths.has(path):
-			changed_paths.append(path)
-		report["changed_paths"] = changed_paths
-	return {"changed": changed, "environment": candidate if changed else environment}
-
-
-func _migrate_scenario_snapshot_in_place(environment: Dictionary, path: String, report: Dictionary, fallback_archetype_id: String = "") -> bool:
-	report["snapshots_checked"] = int(report.get("snapshots_checked", 0)) + 1
-	var had_original_state := environment.has("scenario_state")
-	var original_state: Variant = environment.get("scenario_state", {})
-	var scenario_state: Dictionary = original_state if original_state is Dictionary else {}
-	var scenario_id := str(scenario_state.get("id", environment.get("scenario_id", ""))).strip_edges()
-	if scenario_id.is_empty():
-		report["no_sequence_unchanged"] = int(report.get("no_sequence_unchanged", 0)) + 1
-		return false
-	report["legacy_scenarios_checked"] = int(report.get("legacy_scenarios_checked", 0)) + 1
-	var scenario_ids := JsonCoerceScript._copy_array(report.get("scenario_ids", []))
-	if not scenario_ids.has(scenario_id):
-		scenario_ids.append(scenario_id)
-	report["scenario_ids"] = scenario_ids
-	var preferred := _scenario_sequence_migration_definition(environment, fallback_archetype_id)
-	var result := ScenarioEngineScript.migrate_environment_sequence(environment, preferred, "%d:%s" % [seed_value, path])
-	if bool(result.get("active", false)):
-		report["active_sequences"] = int(report.get("active_sequences", 0)) + 1
-	return bool(result.get("changed", false)) or (not preferred.is_empty() and (not had_original_state \
-		or JSON.stringify(original_state) != JSON.stringify(environment.get("scenario_state", {}))))
-
-
-# Older saves lack the suppression marker.
-func _scenario_sequence_migration_definition(environment: Dictionary, fallback_archetype_id: String = "") -> Dictionary:
-	var scenario_state := ScenarioEngineScript.normalize_state(environment.get("scenario_state", {}))
-	var scenario_id := str(scenario_state.get("id", environment.get("scenario_id", ""))).strip_edges()
-	var archetype_id := str(environment.get("archetype_id", "")).strip_edges()
-	if archetype_id.is_empty():
-		archetype_id = str(scenario_state.get("archetype_id", "")).strip_edges()
-	if archetype_id.is_empty():
-		archetype_id = fallback_archetype_id.strip_edges()
-	if scenario_id.is_empty() or not scenario_sequence_is_suppressed(scenario_id, archetype_id):
-		return {}
-	scenario_state[ScenarioEngineScript.SEQUENCE_SUPPRESSION_KEY] = true
-	environment["scenario_state"] = ScenarioEngineScript.normalize_state(scenario_state)
-	var preferred := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_definition", {}))
-	if str(preferred.get("id", preferred.get("scenario_id", ""))).strip_edges() != scenario_id:
-		preferred = {}
-	if preferred.is_empty():
-		preferred = {"id": scenario_id, "archetype_id": archetype_id}
-	return ScenarioEngineScript.suppress_sequence_definition(preferred)
+	return ScenarioSession.migrate_legacy_scenario_sequences_steps.call(self)
 
 
 func scenario_enqueue_fact(fact_type: String, producer: String, payload: Dictionary = {}, fact_id: String = "", node_id: String = "") -> Dictionary:
-	if not current_environment.has("scenario_sequence_state") and not current_environment.has("scenario_sequence_pending_visit_id"):
-		return {"ok": false, "inactive": true, "errors": []}
-	var definition := _scenario_sequence_definition_readonly()
-	if not ScenarioSequenceSchemaScript.is_sequence(definition):
-		return {"ok": false, "inactive": true, "errors": []}
-	if not _scenario_observes_fact_type(fact_type):
-		return {"ok": true, "inactive": false, "ignored": true, "errors": []}
-	if not _scenario_semantic_ready():
-		return {"ok": false, "errors": ["Dynamic room sequence semantic records are not finalized."]}
-	var state_value: Variant = current_environment.get("scenario_sequence_state", {})
-	var state: Dictionary = state_value as Dictionary if typeof(state_value) == TYPE_DICTIONARY else {}
-	if state.is_empty():
-		return {"ok": false, "errors": ["Dynamic room sequence fact ingress requires initialized causal state."]}
-	var target_node := current_world_node_id() if node_id.strip_edges().is_empty() else node_id.strip_edges()
-	var serial := maxi(1, int(state.get("fact_serial_next", 1)))
-	var stable_fact_id := fact_id.strip_edges()
-	if stable_fact_id.is_empty():
-		stable_fact_id = "%s:%s:%d" % [producer, fact_type, serial]
-	var boundary_serial := maxi(int(state.get("boundary_serial", 0)), _crew_action_index())
-	if not fact_id.strip_edges().is_empty():
-		var prior_envelope: Dictionary = {}
-		for queued_value in JsonCoerceScript._copy_array(state.get("fact_queue", [])):
-			var queued := JsonCoerceScript._copy_dict(queued_value)
-			if str(queued.get("fact_id", "")) == stable_fact_id:
-				prior_envelope = queued
-				break
-		if prior_envelope.is_empty():
-			for record_value in JsonCoerceScript._copy_array(state.get("fact_receipt_records", [])):
-				var record := JsonCoerceScript._copy_dict(record_value)
-				if str(record.get("receipt_key", "")) == stable_fact_id:
-					prior_envelope = JsonCoerceScript._copy_dict(record.get("envelope", {}))
-					break
-		if not prior_envelope.is_empty():
-			serial = int(prior_envelope.get("producer_serial", serial))
-			boundary_serial = int(prior_envelope.get("boundary_serial", boundary_serial))
-	var typed_fact := ScenarioSequenceRuntimeScript.fact(
-		fact_type,
-		producer,
-		target_node,
-		stable_fact_id,
-		serial,
-		boundary_serial,
-		payload
-	)
-	return ScenarioEngineScript.enqueue_sequence_fact(current_environment, definition, typed_fact)
-
-
-func _scenario_observes_fact_type(fact_type: String) -> bool:
-	var clean_fact_type := fact_type.strip_edges()
-	if clean_fact_type.is_empty():
-		return false
-	var definition := _scenario_sequence_definition_readonly()
-	if not ScenarioSequenceSchemaScript.is_sequence(definition):
-		return false
-	for subscription_value in JsonCoerceScript._copy_array(ScenarioSequenceSchemaScript.sequence(definition).get("fact_subscriptions", [])):
-		var subscribed_type := str((subscription_value as Dictionary).get("fact_type", "")) if typeof(subscription_value) == TYPE_DICTIONARY else str(subscription_value)
-		if subscribed_type.strip_edges() == clean_fact_type:
-			return true
-	return false
+	return ScenarioSession.enqueue_fact(self, fact_type, producer, payload, fact_id, node_id)
 
 
 func scenario_flush_facts(boundary_serial: int = -1) -> Dictionary:
-	if not current_environment.has("scenario_sequence_state") and not current_environment.has("scenario_sequence_pending_visit_id"):
-		return {"ok": false, "inactive": true, "processed": [], "errors": []}
-	var definition := _scenario_sequence_definition_readonly()
-	if definition.is_empty():
-		return {"ok": false, "inactive": true, "processed": [], "errors": []}
-	if not _scenario_semantic_ready():
-		return {"ok": false, "processed": [], "errors": ["Dynamic room sequence semantic records are not finalized."]}
-	var target := _crew_action_index() if boundary_serial < 0 else boundary_serial
-	if _room_presentation_publication != null:
-		var repeated: Dictionary = _room_presentation_publication.repeat_verified_empty_flush(current_environment, definition, target)
-		if not repeated.is_empty(): return repeated
-	var candidate := current_environment.duplicate(false)
-	var prepared := ScenarioEngineScript.prepare_sequence_fact_flush(candidate, definition, target)
-	if _room_presentation_publication != null \
-			and bool(prepared.get("unchanged_state", false)) \
-			and _room_presentation_publication.matches_environment(current_environment):
-		var unchanged := ScenarioEngineScript.unchanged_sequence_flush_result(candidate, prepared)
-		if not unchanged.is_empty():
-			_room_presentation_publication.retain_verified_empty_flush(definition, target, unchanged)
-			return unchanged
-	var result := ScenarioEngineScript._commit_sequence_candidate(candidate, prepared["candidate"], prepared["definition"], prepared["result"])
-	var published := _publish_scenario_membership_candidate(candidate, result, "fact flush")
-	if bool(published.get("ok", false)) and _room_presentation_publication != null:
-		_room_presentation_publication.retain_verified_empty_flush(definition, target, published)
-	return published
+	return ScenarioSession.flush_facts(self, boundary_serial)
 
 
 func scenario_publish_game_result(result: Dictionary, deltas: Dictionary) -> void:
@@ -5036,64 +1523,11 @@ func scenario_publish_game_result(result: Dictionary, deltas: Dictionary) -> voi
 
 
 func scenario_publish_event_result(result: Dictionary) -> void:
-	var resolved := bool(result.get("resolved", false))
-	var deltas := JsonCoerceScript._copy_dict(result.get("deltas", {}))
-	for hook_value in JsonCoerceScript._copy_array(deltas.get("event_hooks", [])):
-		if typeof(hook_value) == TYPE_DICTIONARY and str((hook_value as Dictionary).get("type", "")) == "resolve_event":
-			resolved = true
-			break
-	var event_id := str(result.get("event_id", result.get("source_id", "")))
-	var resolution_id := str(result.get("resolution_id", "")).strip_edges()
-	if resolution_id.is_empty():
-		resolution_id = _scenario_pending_resolution_for_event(event_id)
-	var choice_id := str(result.get("choice_id", result.get("action_id", ""))).strip_edges()
-	if choice_id.is_empty() and not resolution_id.is_empty():
-		choice_id = resolution_id
-	var payload := {
-		"event_id": event_id,
-		"choice_id": choice_id,
-		"resolution_id": resolution_id,
-		"resolved": resolved,
-		"ok": bool(result.get("ok", false)),
-	}
-	if not _scenario_observes_event_result(event_id):
-		return
-	scenario_enqueue_fact("event_result", "event", payload)
+	ScenarioSession.publish_event_result(self, result)
 
 
 func _scenario_observes_event_result(event_id: String) -> bool:
-	var definition := _scenario_sequence_definition_readonly()
-	if not ScenarioSequenceSchemaScript.is_sequence(definition):
-		return false
-	for subscription_value in JsonCoerceScript._copy_array(ScenarioSequenceSchemaScript.sequence(definition).get("fact_subscriptions", [])):
-		var subscription := JsonCoerceScript._copy_dict(subscription_value)
-		if str(subscription.get("fact_type", "")) != "event_result":
-			continue
-		var predicate := JsonCoerceScript._copy_dict(subscription.get("payload_equals", {}))
-		if not predicate.has("event_id") or str(predicate.get("event_id", "")) == event_id:
-			return true
-	return false
-
-
-func _scenario_pending_resolution_for_event(event_id: String) -> String:
-	var state := ScenarioSequenceRuntimeScript.normalize_state(current_environment.get("scenario_sequence_state", {}))
-	var history := JsonCoerceScript._copy_array(state.get("event_request_history", []))
-	var receipts := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(state.get("event_choice_receipts", [])))
-	for index in range(history.size() - 1, -1, -1):
-		var request := JsonCoerceScript._copy_dict(history[index])
-		if str(request.get("event_id", "")) != event_id:
-			continue
-		var resolution_id := str(request.get("resolution_id", "")).strip_edges()
-		if resolution_id.is_empty():
-			continue
-		var already_resolved := false
-		for receipt_value in receipts:
-			if str(receipt_value).begins_with("%s:" % resolution_id):
-				already_resolved = true
-				break
-		if not already_resolved:
-			return resolution_id
-	return ""
+	return ScenarioSession.observes_event_result(self, event_id)
 
 
 func scenario_publish_service_result(kind: String, hook_id: String, result: Dictionary) -> void:
@@ -5108,7 +1542,7 @@ func scenario_publish_service_result(kind: String, hook_id: String, result: Dict
 func scenario_publish_travel(fact_type: String, source_id: String, target_id: String, travel_kind: String = "world") -> Dictionary:
 	if not ["travel_departed", "travel_arrived"].has(fact_type):
 		return {"ok": false, "errors": ["Scenario travel fact type is unregistered."]}
-	var definition := _scenario_sequence_definition_readonly()
+	var definition := ScenarioSession.sequence_definition_readonly(self)
 	if ScenarioSequenceSchemaScript.is_sequence(definition):
 		var state := ScenarioEngineScript.ensure_sequence_state(current_environment.duplicate(true), definition)
 		if not state.is_empty() and str(state.get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_ACTIVE:
@@ -5127,27 +1561,6 @@ func _scenario_publish_crew_job(job: Dictionary) -> void:
 	if job.is_empty():
 		return
 	scenario_enqueue_fact("crew_job_changed", "crew", {"job_id": str(job.get("id", "")), "definition_id": str(job.get("definition_id", "")), "member_id": str(job.get("member_id", "")), "status": str(job.get("status", "")), "outcome": str(job.get("outcome", ""))})
-
-
-func _scenario_publish_heat_change(previous_level: int, applied_delta: int, source: String) -> Dictionary:
-	if applied_delta == 0:
-		return {"ok": true, "inactive": true, "errors": []}
-	var next_level := suspicion_level()
-	var changed := scenario_enqueue_fact("heat_changed", "heat", {"previous": previous_level, "current": next_level, "applied_delta": applied_delta, "source": source})
-	if not bool(changed.get("ok", false)) and not bool(changed.get("inactive", false)):
-		return changed
-	var previous_band := _scenario_heat_band(previous_level)
-	var next_band := _scenario_heat_band(next_level)
-	if previous_band != next_band:
-		return scenario_enqueue_fact("heat_band_changed", "heat", {"previous_band": previous_band, "current_band": next_band, "current": next_level, "source": source})
-	return changed
-
-
-static func _scenario_heat_band(value: int) -> String:
-	if value >= 75: return "critical"
-	if value >= 50: return "hot"
-	if value >= 25: return "caution"
-	return "quiet"
 
 
 func recent_scenario_ids(archetype_id: String) -> Array:
@@ -5184,34 +1597,6 @@ func remember_environment_situation_cycle(node_id: String, cycle_id: String, sce
 	environment_situation_cycles_by_node[clean_node] = record
 
 
-func _scenario_base_producer_context_valid(context: Dictionary) -> bool:
-	if context.keys().size() != 3:
-		return false
-	if typeof(context.get("numbers_venue_ids")) != TYPE_ARRAY \
-			or typeof(context.get("numbers_silas_present")) != TYPE_BOOL \
-			or typeof(context.get("delivery_handoff_node_id")) != TYPE_STRING:
-		return false
-	var venue_ids: Array = context.get("numbers_venue_ids", [])
-	var prior_id := ""
-	for venue_value in venue_ids:
-		if typeof(venue_value) != TYPE_STRING:
-			return false
-		var venue_id := str(venue_value)
-		if venue_id.is_empty() or venue_id != venue_id.strip_edges() or not prior_id.is_empty() and venue_id <= prior_id:
-			return false
-		prior_id = venue_id
-	var handoff_id := str(context.get("delivery_handoff_node_id", ""))
-	return handoff_id == handoff_id.strip_edges()
-
-
-func _scenario_live_producer_projection(context: Dictionary) -> Dictionary:
-	return {
-		"schema_version": 1,
-		"context": context.duplicate(true),
-		"digest": ScenarioSequenceRuntimeScript.content_fingerprint(context),
-	}
-
-
 func is_layered_environment(environment: Dictionary = {}) -> bool:
 	var source := current_environment if environment.is_empty() else environment
 	return int(source.get("environment_layer_schema_version", 0)) > 0 \
@@ -5219,67 +1604,11 @@ func is_layered_environment(environment: Dictionary = {}) -> bool:
 
 
 func environment_layer_access_status(target_layer_id: String) -> Dictionary:
-	var target_id := target_layer_id.strip_edges()
-	if not is_layered_environment() or not JsonCoerceScript._string_array(JsonCoerceScript._copy_array(current_environment.get("layer_ids", []))).has(target_id):
-		return {"available": false, "hidden": true, "reason": "That room is not part of this venue."}
-	if target_id == str(current_environment.get("current_layer_id", "")):
-		return {"available": false, "hidden": true, "reason": "You are already here."}
-	var transition: Dictionary = {}
-	for transition_value in JsonCoerceScript._copy_array(current_environment.get("layer_transitions", [])):
-		if typeof(transition_value) == TYPE_DICTIONARY and str((transition_value as Dictionary).get("target_layer_id", "")) == target_id:
-			transition = (transition_value as Dictionary).duplicate(true)
-			break
-	if transition.is_empty():
-		return {"available": false, "hidden": true, "reason": "There is no door that way."}
-	var discovery := JsonCoerceScript._copy_dict(current_environment.get("layer_discovery", {}))
-	var already_discovered := bool(discovery.get(target_id, false))
-	if already_discovered and not bool(transition.get("requires_current_access", false)) or not bool(transition.get("requires_discovered", false)) and JsonCoerceScript._copy_array(transition.get("access_paths", [])).is_empty():
-		return {"available": true, "hidden": false, "access_method": "discovered" if already_discovered else "open", "discover_on_enter": false}
-	for path_value in JsonCoerceScript._copy_array(transition.get("access_paths", [])):
-		if typeof(path_value) != TYPE_DICTIONARY:
-			continue
-		var path: Dictionary = path_value
-		if not _environment_layer_access_path_allows(path, discovery, target_id):
-			continue
-		return {
-			"available": true,
-			"hidden": false,
-			"access_method": str(path.get("method", "access")),
-			"discover_on_enter": not already_discovered,
-		}
-	var hidden := bool(transition.get("hidden_until_available", false))
-	return {
-		"available": false,
-		"hidden": hidden,
-		"locked": not hidden,
-		"reason": str(transition.get("locked_reason", "The door stays shut.")),
-	}
+	return RoomEntry.layer_access_status(self, target_layer_id)
 
 
 func discover_environment_layer(layer_id: String, method: String = "discovery") -> bool:
-	var clean_id := layer_id.strip_edges()
-	if not is_layered_environment() or not JsonCoerceScript._string_array(JsonCoerceScript._copy_array(current_environment.get("layer_ids", []))).has(clean_id):
-		return false
-	var discovery := JsonCoerceScript._copy_dict(current_environment.get("layer_discovery", {}))
-	var was_discovered := bool(discovery.get(clean_id, false))
-	discovery[clean_id] = true
-	current_environment["layer_discovery"] = discovery
-	var states := JsonCoerceScript._copy_dict(current_environment.get("layer_states", {}))
-	for state_id_value in states.keys():
-		var state := JsonCoerceScript._copy_dict(states.get(state_id_value, {}))
-		state["layer_discovery"] = discovery.duplicate(true)
-		states[state_id_value] = state
-	current_environment["layer_states"] = states
-	if not was_discovered:
-		log_story({
-			"type": "environment_layer_discovered",
-			"environment_id": str(current_environment.get("id", "")),
-			"environment_archetype_id": str(current_environment.get("archetype_id", "")),
-			"layer": clean_id,
-			"method": method.strip_edges(),
-			"message": "A room inside the venue opens.",
-		})
-	return true
+	return RoomEntry.discover_layer(self, layer_id, method)
 
 
 func store_current_environment_layer_state() -> void:
@@ -5310,71 +1639,7 @@ func environment_layer_state(layer_id: String) -> Dictionary:
 
 
 func install_environment_layer_state(layer_id: String, layer_state: Dictionary, library: ContentLibrary = null) -> bool:
-	var target_id := layer_id.strip_edges()
-	if not is_layered_environment() or layer_state.is_empty():
-		return false
-	store_current_environment_layer_state()
-	var source := current_environment
-	var states := JsonCoerceScript._copy_dict(source.get("layer_states", {}))
-	var target := layer_state.duplicate(true)
-	for key in ["environment_layer_schema_version", "default_layer_id", "layer_ids", "layer_discovery"]:
-		target[key] = source.get(key)
-	target["current_layer_id"] = target_id
-	target["layer_states"] = states
-	target["world_node_id"] = str(source.get("world_node_id", source.get("archetype_id", "")))
-	target["world_map_travel"] = bool(source.get("world_map_travel", false))
-	target["display_name"] = str(source.get("display_name", target.get("display_name", "")))
-	target["turns"] = int(source.get("turns", target.get("turns", 0)))
-	for clock_key in ["entered_game_clock_minutes", "departed_game_clock_minutes", "environment_visit_id", "night_instance_id", "context_instance_id", "environment_situation_cycle_id"]:
-		if source.has(clock_key):
-			target[clock_key] = source.get(clock_key)
-	var scenario_state := ScenarioEngineScript.normalize_state(source.get("scenario_state", {}))
-	if not scenario_state.is_empty():
-		ScenarioEngineScript.reconcile_environment(target, scenario_state)
-	current_environment = _normalize_environment(target)
-	if not scenario_state.is_empty() and not ScenarioEngineScript.state_targets_environment(scenario_state, current_environment):
-		# Refresh room projections from older saves.
-		ScenarioEngineScript.deactivate_environment_sequence_projection(current_environment)
-	else:
-		ScenarioEngineScript.migrate_environment_sequence(
-			current_environment,
-			{},
-			"%d:layer:%s:%s" % [seed_value, str(current_environment.get("world_node_id", current_environment.get("archetype_id", ""))), target_id]
-		)
-		if ScenarioSequenceSchemaScript.is_sequence(_scenario_sequence_definition_readonly()):
-			_ensure_scenario_host_public_context()
-			current_environment["scenario_sequence_pending_visit_id"] = str(current_environment.get("environment_visit_id", ""))
-	CharacterChainModelScript.apply_to_environment(self, current_environment, library)
-	reconcile_current_environment_object_manifest(true)
-	return true
-
-
-func _environment_layer_access_path_allows(path: Dictionary, discovery: Dictionary, target_id: String) -> bool:
-	if bool(path.get("requires_discovered", false)) and not bool(discovery.get(target_id, false)):
-		return false
-	var minimum_rank := str(path.get("min_crew_rank", "")).strip_edges()
-	if not minimum_rank.is_empty():
-		var rank_ids := CrewStateModelScript.RANK_IDS
-		if not rank_ids.has(minimum_rank) or rank_ids.find(str(crew_standing().get("rank", "stranger"))) < rank_ids.find(minimum_rank):
-			return false
-	for flag_id in JsonCoerceScript._string_array(JsonCoerceScript._copy_array(path.get("flags_all", []))):
-		if not _environment_layer_flag_truthy(flag_id):
-			return false
-	var flags_any := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(path.get("flags_any", [])))
-	if not flags_any.is_empty():
-		var found := false
-		for flag_id in flags_any:
-			if _environment_layer_flag_truthy(flag_id):
-				found = true
-				break
-		if not found:
-			return false
-	return true
-
-
-func _environment_layer_flag_truthy(flag_id: String) -> bool:
-	var value: Variant = story_flags.get(flag_id, narrative_flags.get(flag_id, false))
-	return bool(value) if typeof(value) == TYPE_BOOL else int(value) != 0 if typeof(value) == TYPE_INT else not str(value).strip_edges().is_empty()
+	return RoomEntry.install_layer_state(self, layer_id, layer_state, library)
 
 
 func store_current_world_node_environment() -> void:
@@ -5413,53 +1678,11 @@ func grand_casino_room_access_status(target_archetype_id: String, high_limit_buy
 func enter_world_node_in_steps(node_id: String, environment_data: Dictionary, frame_boundary: Signal = Signal()) -> void:
 	if world_map.is_empty() or node_id.strip_edges().is_empty():
 		return
-	var stored := await _environment_for_persistent_storage_in_steps(environment_data, true, false, {}, frame_boundary)
+	var stored := await RoomStorage.project_in_steps(environment_data, true, false, {}, frame_boundary)
 	world_map = WorldMap.enter_runtime_node(world_map, node_id, stored)
-	_reconcile_tier_two_casino_spawn_eligibility()
-	_apply_town_sweep_generation_context(current_environment)
-	_check_police_sweep_boundary()
-
-
-func _reconcile_tier_two_casino_spawn_eligibility() -> void:
-	if world_map.is_empty():
-		return
-	var nodes_value: Variant = world_map.get("nodes", [])
-	if typeof(nodes_value) != TYPE_ARRAY:
-		return
-	var visited_tier_one_casino_ids: Array = []
-	var tier_two_casino_ids: Array = []
-	var underground_visited := false
-	var every_tier_two_casino_spawn_enabled := true
-	for node_value in nodes_value as Array:
-		if typeof(node_value) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = node_value
-		var node_id := str(node.get("id", "")).strip_edges()
-		var node_kind := str(node.get("kind", "")).strip_edges().to_lower()
-		var node_tier := maxi(1, int(node.get("tier", 1)))
-		var visited := str(node.get("state", WorldMap.STATE_HIDDEN)) == WorldMap.STATE_VISITED
-		if visited and node_tier == 1 and node_kind == "casino" and not visited_tier_one_casino_ids.has(node_id):
-			visited_tier_one_casino_ids.append(node_id)
-		if visited and node_id == TIER_TWO_UNDERGROUND_SOURCE_ID:
-			underground_visited = true
-		if node_tier == 2 and node_kind == "casino":
-			tier_two_casino_ids.append(node_id)
-			if not bool(node.get("route_spawn_open", false)):
-				every_tier_two_casino_spawn_enabled = false
-	if tier_two_casino_ids.is_empty():
-		return
-	var threshold_met := underground_visited or visited_tier_one_casino_ids.size() >= TIER_TWO_REQUIRED_TIER_ONE_CASINO_VISITS
-	if not threshold_met:
-		return
-	if not every_tier_two_casino_spawn_enabled:
-		world_map = WorldMap.enable_node_spawns(world_map, tier_two_casino_ids)
-	var qualifying_visited_ids := visited_tier_one_casino_ids.duplicate()
-	if underground_visited and not qualifying_visited_ids.has(TIER_TWO_UNDERGROUND_SOURCE_ID):
-		qualifying_visited_ids.append(TIER_TWO_UNDERGROUND_SOURCE_ID)
-	world_map = WorldMap.discover_spawn_open_neighbors(world_map, qualifying_visited_ids, tier_two_casino_ids)
-	narrative_flags[TIER_TWO_LOCATION_SPAWN_FLAG] = true
-	narrative_flags[TIER_TWO_LOCATION_SPAWN_REASON_FLAG] = "underground_visit" if underground_visited else "two_tier_one_casinos"
-	narrative_flags[TIER_TWO_LOCATION_SPAWN_VISITS_FLAG] = visited_tier_one_casino_ids.duplicate()
+	RoomEntry.reconcile_tier_two_casino_spawn_eligibility(self)
+	TownGeneration.apply_sweep_generation_context(self, current_environment)
+	PoliceEncounter.check_police_sweep_boundary(self)
 
 
 func environment_travel_count() -> int:
@@ -5531,74 +1754,11 @@ func wager_capacity_for_game(game_id: String, environment: Dictionary = {}) -> i
 
 
 func preview_grand_casino_wager_funding(game_id: String, wager_amount: int, environment: Dictionary = {}) -> Dictionary:
-	var amount := maxi(0, wager_amount)
-	if amount <= 0:
-		return {"ok": true, "wager": amount, "existing_chips_used": 0, "chips_bought": 0, "cash_used": 0}
-	if not grand_casino_game_uses_chips(game_id, environment):
-		return {
-			"ok": amount <= maxi(0, bankroll),
-			"wager": amount,
-			"existing_chips_used": 0,
-			"chips_bought": 0,
-			"cash_used": amount,
-			"message": "You do not have enough bankroll for that wager." if amount > maxi(0, bankroll) else "",
-		}
-	var existing_chips_used := mini(maxi(0, grand_casino_chips), amount)
-	var required_chips := maxi(0, amount - existing_chips_used)
-	var rate := grand_casino_chip_exchange_rate()
-	var cash_cost := required_chips * rate
-	return {
-		"ok": cash_cost <= maxi(0, bankroll),
-		"wager": amount,
-		"existing_chips_used": existing_chips_used,
-		"chips_bought": required_chips if cash_cost <= maxi(0, bankroll) else 0,
-		"cash_used": cash_cost if cash_cost <= maxi(0, bankroll) else 0,
-		"message": "That wager needs %d chips plus $%d cash, but you only have $%d cash available." % [existing_chips_used, cash_cost, bankroll] if cash_cost > maxi(0, bankroll) else "",
-	}
+	return CasinoFinance.preview_wager_funding(self, game_id, wager_amount, environment)
 
 
 func fund_grand_casino_wager(game_id: String, wager_amount: int, environment: Dictionary = {}) -> Dictionary:
-	var amount := maxi(0, wager_amount)
-	if amount <= 0 or not grand_casino_game_uses_chips(game_id, environment):
-		return {
-			"ok": true,
-			"wager": amount,
-			"existing_chips_used": 0,
-			"chips_bought": 0,
-			"cash_used": 0,
-		}
-	var existing_chips_used := mini(grand_casino_chips, amount)
-	var required_chips := maxi(0, amount - grand_casino_chips)
-	if required_chips <= 0:
-		return {
-			"ok": true,
-			"wager": amount,
-			"existing_chips_used": existing_chips_used,
-			"chips_bought": 0,
-			"cash_used": 0,
-		}
-	var rate := grand_casino_chip_exchange_rate()
-	var cash_cost := required_chips * rate
-	if cash_cost > bankroll:
-		return {
-			"ok": false,
-			"wager": amount,
-			"existing_chips_used": existing_chips_used,
-			"chips_bought": 0,
-			"cash_used": 0,
-			"message": "That wager needs %d chips plus $%d cash, but you only have $%d cash available." % [existing_chips_used, cash_cost, bankroll],
-		}
-	var buy_result := buy_grand_casino_chips(required_chips, rate)
-	if not bool(buy_result.get("ok", false)):
-		return buy_result
-	return {
-		"ok": true,
-		"wager": amount,
-		"existing_chips_used": existing_chips_used,
-		"chips_bought": required_chips,
-		"cash_used": cash_cost,
-		"message": "Wagered %d chips first and covered the remaining %d with cash." % [existing_chips_used, required_chips],
-	}
+	return CasinoFinance.fund_wager(self, game_id, wager_amount, environment)
 
 
 func grand_casino_total_money() -> int:
@@ -5662,47 +1822,7 @@ func cash_out_grand_casino_chips(chip_amount: int = -1, cash_rate: int = 1) -> D
 	var block_reason := grand_casino_chip_cashout_block_reason()
 	if not block_reason.is_empty():
 		return {"ok": false, "message": block_reason}
-	return _settle_grand_casino_chip_cashout(chip_amount, cash_rate)
-
-
-func _settle_grand_casino_chip_cashout(chip_amount: int, cash_rate: int) -> Dictionary:
-	var amount := grand_casino_chips if chip_amount < 0 else chip_amount
-	var rate := maxi(1, cash_rate)
-	var preview := CageEconomyModelScript.cashout_preview(
-		grand_casino_chips,
-		amount,
-		rate,
-		grand_casino_atm_debt(),
-		bankroll
-	)
-	if not bool(preview.get("ok", false)):
-		return {"ok": false, "message": str(preview.get("reason", "You do not have that many chips to redeem.")), "preview": preview}
-	var debt_paid := int(preview.get("debt_paid", 0))
-	grand_casino_chips = int(preview.get("chips_after", grand_casino_chips))
-	bankroll = int(preview.get("cash_after", bankroll))
-	_set_grand_casino_atm_debt(int(preview.get("debt_after", grand_casino_atm_debt())))
-	if debt_paid > 0 and narrative_flags.has("grand_casino_entry_bankroll"):
-		narrative_flags["grand_casino_entry_bankroll"] = int(narrative_flags.get("grand_casino_entry_bankroll", 0)) - debt_paid
-	_refresh_economy(true)
-	log_story({
-		"type": "grand_casino_chip_cashout",
-		"chips_redeemed": amount,
-		"exchange_rate": rate,
-		"gross_value": int(preview.get("gross_value", 0)),
-		"debt_paid": debt_paid,
-		"debt_remaining": grand_casino_atm_debt(),
-		"cash_paid": int(preview.get("cash_paid", 0)),
-		"bankroll_delta": int(preview.get("cash_paid", 0)),
-		"chips_delta": -amount,
-		"message": "Linda redeems %d chips: $%d to the marker, $%d cash, $%d marker remaining." % [amount, debt_paid, int(preview.get("cash_paid", 0)), grand_casino_atm_debt()],
-	})
-	evaluate_environment_objective_state()
-	return preview.merged({
-		"ok": true,
-		"cash_delta": int(preview.get("cash_paid", 0)),
-		"chips_delta": -amount,
-		"message": "Redeemed %d chips. Marker paid $%d; cash paid $%d; marker remaining $%d." % [amount, debt_paid, int(preview.get("cash_paid", 0)), grand_casino_atm_debt()],
-	}, true)
+	return CasinoFinance.settle_chip_cashout(self, chip_amount, cash_rate)
 
 
 func grand_casino_atm_debt() -> int:
@@ -5718,67 +1838,11 @@ func grand_casino_atm_status() -> Dictionary:
 
 
 func borrow_from_grand_casino_atm(amount: int) -> Dictionary:
-	if str(current_environment.get("archetype_id", "")) != GRAND_CASINO_CAGE_ARCHETYPE_ID:
-		return {"ok": false, "message": "The Grand Casino ATM is inside the Cage."}
-	var preview := CageEconomyModelScript.borrow_preview(grand_casino_atm_debt(), amount)
-	if not bool(preview.get("ok", false)):
-		return {"ok": false, "message": str(preview.get("reason", "The ATM declines that draw.")), "preview": preview}
-	var cash_received := int(preview.get("cash_received", 0))
-	_set_grand_casino_atm_debt(int(preview.get("debt_after", 0)))
-	bankroll += cash_received
-	if narrative_flags.has("grand_casino_entry_bankroll"):
-		narrative_flags["grand_casino_entry_bankroll"] = int(narrative_flags.get("grand_casino_entry_bankroll", 0)) + cash_received
-	_refresh_economy(true)
-	log_story({
-		"type": "lender_hook",
-		"id": "grand_casino_atm",
-		"label": "Grand Casino ATM",
-		"debt_id": CageEconomyModelScript.ATM_DEBT_ID,
-		"lender_id": "grand_casino_atm",
-		"debt_changes": [grand_casino_atm_debt_entry()],
-		"amount": cash_received,
-		"bankroll_delta": cash_received,
-		"balance": grand_casino_atm_debt(),
-		"message": "The Grand Casino ATM advances $%d cash. House marker: $%d." % [cash_received, grand_casino_atm_debt()],
-	})
-	return preview.merged({
-		"ok": true,
-		"cash_delta": cash_received,
-		"message": "Borrowed $%d cash. Grand Casino marker: $%d." % [cash_received, grand_casino_atm_debt()],
-	}, true)
+	return CasinoFinance.borrow_from_atm(self, amount)
 
 
 func repay_grand_casino_atm_debt(amount: int = -1) -> Dictionary:
-	if str(current_environment.get("archetype_id", "")) != GRAND_CASINO_CAGE_ARCHETYPE_ID:
-		return {"ok": false, "message": "Cash marker payments are accepted at the Cage ATM."}
-	var balance := grand_casino_atm_debt()
-	var requested := mini(balance, bankroll) if amount < 0 else amount
-	var preview := CageEconomyModelScript.repayment_preview(balance, bankroll, requested)
-	if not bool(preview.get("ok", false)):
-		return {"ok": false, "message": str(preview.get("reason", "The ATM cannot accept that payment.")), "preview": preview}
-	var payment := int(preview.get("amount", 0))
-	bankroll -= payment
-	_set_grand_casino_atm_debt(int(preview.get("debt_after", 0)))
-	if narrative_flags.has("grand_casino_entry_bankroll"):
-		narrative_flags["grand_casino_entry_bankroll"] = int(narrative_flags.get("grand_casino_entry_bankroll", 0)) - payment
-	_refresh_economy(true)
-	log_story({
-		"type": "debt_paid" if grand_casino_atm_debt() <= 0 else "debt_payment",
-		"debt_id": CageEconomyModelScript.ATM_DEBT_ID,
-		"lender_id": "grand_casino_atm",
-		"payment": payment,
-		"bankroll_delta": -payment,
-		"balance": grand_casino_atm_debt(),
-		"message": "Paid $%d cash toward the Grand Casino marker. Balance: $%d." % [payment, grand_casino_atm_debt()],
-	})
-	evaluate_environment_objective_state()
-	return preview.merged({
-		"ok": true,
-		"cash_delta": -payment,
-		"payment": payment,
-		"paid_off": grand_casino_atm_debt() <= 0,
-		"message": "Paid $%d. Grand Casino marker: $%d." % [payment, grand_casino_atm_debt()],
-	}, true)
+	return CasinoFinance.repay_atm_debt(self, amount)
 
 
 func grand_casino_atm_pending_interest_notifications() -> Array:
@@ -5791,111 +1855,12 @@ func consume_grand_casino_atm_interest_notifications() -> Array:
 	return result
 
 
-func _set_grand_casino_atm_debt(balance: int) -> void:
-	var normalized_balance := maxi(0, balance)
-	var index := _debt_index(CageEconomyModelScript.ATM_DEBT_ID)
-	if normalized_balance <= 0:
-		if index >= 0:
-			debt.remove_at(index)
-			_mark_money_changed()
-		return
-	var entry := {
-		"id": CageEconomyModelScript.ATM_DEBT_ID,
-		"lender_id": "grand_casino_atm",
-		"lender_name": "Grand Casino ATM",
-		"status": "active",
-		"debt_kind": "casino_marker",
-		"balance": normalized_balance,
-		"principal": normalized_balance,
-		"deadline_turns": 0,
-		"turns_remaining": 0,
-		"no_default": true,
-		"no_collector": true,
-		"stackable": false,
-	}
-	if index >= 0:
-		var existing := (debt[index] as Dictionary).duplicate(true)
-		entry["principal"] = maxi(int(existing.get("principal", 0)), normalized_balance)
-		debt[index] = entry
-	else:
-		debt.append(entry)
-	_mark_money_changed()
-
-
-func _process_grand_casino_atm_interest_boundaries(previous_minutes: int, current_minutes: int) -> void:
-	var crossings := CageEconomyModelScript.crossed_interest_boundary_indices(
-		previous_minutes,
-		current_minutes,
-		grand_casino_atm_interest_boundary_index
-	)
-	for boundary_value in crossings:
-		var boundary_index := int(boundary_value)
-		grand_casino_atm_interest_boundary_index = maxi(grand_casino_atm_interest_boundary_index, boundary_index)
-		var old_balance := grand_casino_atm_debt()
-		if old_balance <= 0:
-			continue
-		var new_balance := CageEconomyModelScript.interest_balance(old_balance)
-		var interest_added := new_balance - old_balance
-		_set_grand_casino_atm_debt(new_balance)
-		var notification := {
-			"boundary_index": boundary_index,
-			"absolute_minute": CageEconomyModelScript.INTEREST_MINUTE_OF_DAY + boundary_index * CageEconomyModelScript.MINUTES_PER_DAY,
-			"old_balance": old_balance,
-			"rate": CageEconomyModelScript.DAILY_INTEREST_RATE,
-			"interest_added": interest_added,
-			"new_balance": new_balance,
-			"message": "3:00 AM marker interest added $%d. Grand Casino ATM balance: $%d." % [interest_added, new_balance],
-		}
-		grand_casino_atm_interest_notifications.append(notification)
-		if grand_casino_atm_interest_notifications.size() > MAX_ATM_INTEREST_NOTIFICATIONS:
-			grand_casino_atm_interest_notifications.pop_front()
-		log_story({
-			"type": "debt_interest",
-			"debt_id": CageEconomyModelScript.ATM_DEBT_ID,
-			"old_balance": old_balance,
-			"rate": CageEconomyModelScript.DAILY_INTEREST_RATE,
-			"interest_added": interest_added,
-			"new_balance": new_balance,
-			"boundary_index": boundary_index,
-			"message": str(notification.get("message", "")),
-		})
-
-
 func grand_casino_players_card_comp_result(comp_id: String) -> Dictionary:
 	return _grand_casino_run_facade.grand_casino_players_card_comp_result(comp_id)
 
 
 func route_grand_casino_game_currency(result: Dictionary, deltas: Dictionary) -> Dictionary:
-	var routed := deltas
-	if bool(result.get("currency_deltas_final", false)):
-		result["bankroll_delta"] = int(routed.get("bankroll_delta", result.get("bankroll_delta", 0)))
-		result["chips_delta"] = int(routed.get("chips_delta", result.get("chips_delta", 0)))
-		result["currency"] = "mixed" if int(result.get("bankroll_delta", 0)) != 0 and int(result.get("chips_delta", 0)) != 0 else "cash" if int(result.get("bankroll_delta", 0)) != 0 else "chips"
-		result["deltas"] = routed
-		return routed
-	var game_id := str(result.get("game_id", result.get("source_id", ""))).strip_edges()
-	var result_environment := {
-		"id": str(result.get("environment_id", "")),
-		"archetype_id": str(result.get("environment_archetype_id", "")),
-	}
-	if not grand_casino_game_uses_chips(game_id, result_environment):
-		return routed
-	var chips_delta := int(routed.get("bankroll_delta", result.get("bankroll_delta", 0)))
-	var funding_amount := _grand_casino_result_wager_funding_amount(result, chips_delta)
-	if funding_amount > grand_casino_chips:
-		var funding := fund_grand_casino_wager(game_id, funding_amount, result_environment)
-		if bool(funding.get("ok", false)):
-			result["wager_existing_chips_used"] = int(funding.get("existing_chips_used", 0))
-			result["wager_chips_bought"] = int(funding.get("chips_bought", 0))
-			result["wager_cash_used"] = int(funding.get("cash_used", 0))
-	routed["bankroll_delta"] = 0
-	routed["chips_delta"] = chips_delta
-	result["bankroll_delta"] = 0
-	result["chips_delta"] = chips_delta
-	result["cash_equivalent_delta"] = chips_delta
-	result["currency"] = "chips"
-	result["deltas"] = routed
-	return routed
+	return CasinoFinance.route_game_currency(self, result, deltas)
 
 
 func consume_blackjack_authority_result_receipt(result: Dictionary, trusted_result_fingerprint: String = "") -> bool:
@@ -6165,7 +2130,7 @@ func _apply_starting_challenge_modifiers() -> void:
 				"challenge_id": str(challenge_config.get("id", "")),
 			},
 		}]
-		_record_heat_history(false)
+		SecurityPressure.record_heat_history(self, false)
 	for debt_value in JsonCoerceScript._copy_array(modifiers.get("starting_debt", [])):
 		if typeof(debt_value) == TYPE_DICTIONARY:
 			add_debt(debt_value)
@@ -6188,101 +2153,7 @@ func record_bar_bottle_drops(count: int) -> int:
 
 
 func add_suspicion(cue_id: String, amount: int, visibility: String = "behavior", revealed_meter: bool = false, context: Dictionary = {}, defer_bankroll_zero: bool = false) -> int:
-	var location_id := _suspicion_location_id_from_context(context)
-	var current_location_id := current_suspicion_location_id()
-	var levels := _local_suspicion_levels()
-	var base_level := suspicion_level()
-	if not location_id.is_empty():
-		base_level = int(levels.get(location_id, base_level if location_id == current_location_id or current_location_id.is_empty() else 0))
-	var fixed_heat := cue_id == BAR_BOTTLE_DROP_CUE
-	var adjusted_amount := amount if fixed_heat or cue_id == "scratch_wait" else alcohol_adjusted_suspicion_delta(amount)
-	if _consume_grand_casino_linda_look_away(adjusted_amount, context):
-		adjusted_amount = 0
-	var active_location := location_id.is_empty() or location_id == current_location_id or current_location_id.is_empty()
-	var tutorial_heat_intervention := is_tutorial_run() \
-		and active_location \
-		and adjusted_amount > 0 \
-		and base_level < TUTORIAL_HEAT_CEILING \
-		and base_level + adjusted_amount >= TUTORIAL_HEAT_CEILING
-	var ceiling := TUTORIAL_HEAT_CEILING if is_tutorial_run() else 100
-	if str(context.get("source_id", "")) == "blackjack":
-		ceiling = mini(ceiling, BLACKJACK_BACKOFF_HEAT)
-	var level := clampi(base_level + adjusted_amount, 0, ceiling)
-	var applied_amount := level - base_level
-	if location_id.is_empty():
-		suspicion["level"] = level
-	elif location_id == current_location_id or current_location_id.is_empty():
-		levels[location_id] = level
-		suspicion["local_levels"] = levels
-		suspicion["level"] = level
-	else:
-		levels[location_id] = level
-		suspicion["local_levels"] = levels
-	if applied_amount != 0 and (location_id.is_empty() or location_id == current_location_id or current_location_id.is_empty()):
-		_record_heat_history(false)
-	var cues: Array = suspicion.get("cues", [])
-	cues.append({
-		"id": cue_id,
-		"amount": applied_amount,
-		"base_amount": amount,
-		"alcohol_heat_multiplier": alcohol_heat_multiplier() if amount > 0 and not fixed_heat else 1.0,
-		"visibility": visibility,
-		"revealed_meter": revealed_meter,
-		"context": context.duplicate(true),
-	})
-	suspicion["cues"] = cues
-	if applied_amount > 0:
-		if active_location and str(current_environment.get("archetype_id", "")) == "small_underground_casino":
-			crew_change_reputation(-applied_amount)
-		record_grand_casino_room_heat_gain(_grand_casino_room_id_from_context(context), applied_amount)
-		var distraction_liability := CrewPlayModelScript.distraction_grievance_candidate(
-			crew_play_state, _crew_action_index(), base_level, level
-		)
-		if not distraction_liability.is_empty():
-			grievance_add({
-				"member_id": str(distraction_liability.get("member_id", "")),
-				"kind": "distraction_heat_dumped",
-				"weight": 2,
-				"source_ref": _crew_distraction_grievance_source(distraction_liability),
-			})
-			crew_play_state = CrewPlayModelScript.mark_distraction_grievance_recorded(crew_play_state)
-	if tutorial_heat_intervention:
-		_apply_tutorial_heat_intervention(location_id, cue_id)
-	if applied_amount != 0 and active_location:
-		heat_changed.emit(applied_amount, suspicion_level(), cue_id, context.duplicate(true))
-		_scenario_publish_heat_change(base_level, applied_amount, cue_id)
-	_evaluate_immediate_terminal_state(defer_bankroll_zero)
-	return applied_amount
-
-
-func _apply_tutorial_heat_intervention(location_id: String, cue_id: String) -> void:
-	var current_location_id := current_suspicion_location_id()
-	if location_id.is_empty():
-		suspicion["level"] = TUTORIAL_HEAT_INTERVENTION_LEVEL
-	elif location_id == current_location_id or current_location_id.is_empty():
-		var levels := _local_suspicion_levels()
-		levels[location_id] = TUTORIAL_HEAT_INTERVENTION_LEVEL
-		suspicion["local_levels"] = levels
-		suspicion["level"] = TUTORIAL_HEAT_INTERVENTION_LEVEL
-	else:
-		return
-	var serial := int(narrative_flags.get("tutorial_heat_intervention_serial", 0)) + 1
-	narrative_flags["tutorial_heat_intervention_serial"] = serial
-	narrative_flags["tutorial_heat_intervention_pending"] = {
-		"serial": serial,
-		"cue_id": cue_id,
-		"location_id": location_id,
-		"threshold": TUTORIAL_HEAT_CEILING,
-		"reduced_to": TUTORIAL_HEAT_INTERVENTION_LEVEL,
-	}
-	_record_heat_history(false)
-	log_story({
-		"type": "tutorial_heat_intervention",
-		"cue_id": cue_id,
-		"heat_threshold": TUTORIAL_HEAT_CEILING,
-		"heat_after": TUTORIAL_HEAT_INTERVENTION_LEVEL,
-		"message": "Pal pulls you back before the heat can end the lesson.",
-	})
+	return SecurityPressure.add_suspicion(self, cue_id, amount, visibility, revealed_meter, context, defer_bankroll_zero)
 
 
 func consume_tutorial_heat_intervention() -> Dictionary:
@@ -6293,48 +2164,19 @@ func consume_tutorial_heat_intervention() -> Dictionary:
 	return pending.duplicate(true)
 
 
-func _consume_grand_casino_linda_look_away(adjusted_amount: int, context: Dictionary) -> bool:
-	if adjusted_amount <= 0 or not _is_grand_casino_environment(current_environment):
-		return false
-	if not bool(narrative_flags.get("grand_casino_linda_look_away_available", false)):
-		return false
-	if bool(narrative_flags.get("grand_casino_linda_look_away_consumed", false)):
-		return false
-	if bool(narrative_flags.get("grand_casino_cheat_evidence", false)) or bool(narrative_flags.get("grand_casino_watched_cheat_evidence", false)):
-		return false
-	if str(context.get("action_kind", "")).strip_edges() == "cheat":
-		return false
-	if _grand_casino_players_card_tier_index(str(narrative_flags.get("grand_casino_players_card_tier", GRAND_CASINO_PLAYERS_CARD_TIER_NONE))) < _grand_casino_players_card_tier_index(GRAND_CASINO_PLAYERS_CARD_TIER_SILVER):
-		return false
-	var objective := JsonCoerceScript._copy_dict(current_environment.get("demo_objective", {}))
-	var max_gain := maxi(0, int(objective.get("players_card_look_away_max_heat_gain", 0)))
-	if max_gain <= 0 or adjusted_amount > max_gain:
-		return false
-	narrative_flags["grand_casino_linda_look_away_available"] = false
-	narrative_flags["grand_casino_linda_look_away_consumed"] = true
-	log_story({
-		"type": "grand_casino_linda_look_away",
-		"heat_forgiven": adjusted_amount,
-		"environment_id": str(current_environment.get("id", "")),
-		"environment_archetype_id": str(current_environment.get("archetype_id", "")),
-		"message": "Linda closes the slip before the floor can mark the heat.",
-	})
-	return true
-
-
 func suspicion_level() -> int:
 	return clampi(int(suspicion.get("level", 0)), 0, TUTORIAL_HEAT_CEILING if is_tutorial_run() else 100)
 
 
 func suspicion_location_id_for_environment_id(environment_id: String) -> String:
-	return _suspicion_location_id_from_context({"environment_id": environment_id})
+	return SecurityPressure.suspicion_location_id_from_context(self, {"environment_id": environment_id})
 
 
 func suspicion_level_for_environment_id(environment_id: String) -> int:
 	var location_id := suspicion_location_id_for_environment_id(environment_id)
 	if location_id.is_empty():
 		return suspicion_level()
-	var levels := _local_suspicion_levels()
+	var levels := SecurityPressure.local_suspicion_levels(self)
 	if levels.has(location_id):
 		return clampi(int(levels.get(location_id, 0)), 0, TUTORIAL_HEAT_CEILING if is_tutorial_run() else 100)
 	if location_id == current_suspicion_location_id():
@@ -6343,20 +2185,7 @@ func suspicion_level_for_environment_id(environment_id: String) -> int:
 
 
 func security_pressure_label() -> String:
-	var level := suspicion_level()
-	if level >= 85:
-		return "security is ready to shut this down"
-	if level >= 65:
-		return "security is squeezing every risky move"
-	if level >= 50:
-		return "heat is closing in"
-	if level >= 25:
-		return "the room is watching"
-	if level >= 10:
-		return "people are noticing"
-	if level > 0:
-		return "a little attention is on you"
-	return "quiet"
+	return SecurityPressure.security_pressure_label(self)
 
 
 func security_pressure_summary() -> String:
@@ -6374,7 +2203,7 @@ func drink_alcohol(amount: int) -> void:
 	amount = maxi(0, amount)
 	if amount <= 0:
 		return
-	_queue_drunk_absorption(amount)
+	Alcohol.queue_drunk_absorption(self, amount)
 	change_alcoholic(amount)
 
 
@@ -6383,46 +2212,26 @@ func change_drunk(delta: int) -> void:
 		return
 	if delta < 0 and has_pending_drunk_absorption():
 		return
-	_set_drunk_level(drunk_level + delta)
+	Alcohol.set_drunk_level(self, drunk_level + delta)
 
 
 func change_pending_drunk_absorption(delta: int) -> void:
-	if delta >= 0:
-		if delta > 0:
-			_queue_drunk_absorption(delta)
-		return
-	var remaining_reduction := maxi(0, -delta)
-	if remaining_reduction <= 0 or pending_drunk_absorption.is_empty():
-		return
-	var next_queue: Array = []
-	for entry_value in pending_drunk_absorption:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = (entry_value as Dictionary).duplicate(true)
-		var remaining := maxi(0, int(entry.get("remaining", 0)))
-		if remaining_reduction > 0:
-			var removed := mini(remaining, remaining_reduction)
-			remaining -= removed
-			remaining_reduction -= removed
-		if remaining > 0:
-			entry["remaining"] = remaining
-			next_queue.append(entry)
-	pending_drunk_absorption = next_queue
+	Alcohol.change_pending_drunk_absorption(self, delta)
 
 
 func recover_alcohol(drunk_amount: int, pending_amount: int) -> void:
 	change_pending_drunk_absorption(-maxi(0, pending_amount))
 	if drunk_amount > 0:
-		_set_drunk_level(drunk_level - drunk_amount)
+		Alcohol.set_drunk_level(self, drunk_level - drunk_amount)
 
 
 func recover_heat(amount: int, source: String = "recovery") -> Dictionary:
 	var previous := suspicion_level()
-	_decrease_current_suspicion(maxi(0, amount), false)
+	SecurityPressure.decrease_current_suspicion(self, maxi(0, amount), false)
 	var applied := suspicion_level() - previous
 	if applied != 0:
 		heat_changed.emit(applied, suspicion_level(), source, {"environment_id": str(current_environment.get("id", ""))})
-	return _scenario_publish_heat_change(previous, applied, source)
+	return ScenarioSession.publish_heat_change(self, previous, applied, source)
 
 
 func suppress_drunk_distortion(turns: int) -> void:
@@ -6434,43 +2243,7 @@ func drunk_distortion_suppressed() -> bool:
 
 
 func update_drunk_absorption(now_msec: int = -1) -> Dictionary:
-	if pending_drunk_absorption.is_empty():
-		return {
-			"applied": 0,
-			"pending": 0,
-			"active": false,
-		}
-	if now_msec < 0:
-		now_msec = simulation_time_msec()
-	var applied := 0
-	var next_queue: Array = []
-	for entry_value in pending_drunk_absorption:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = (entry_value as Dictionary).duplicate(true)
-		var remaining := maxi(0, int(entry.get("remaining", 0)))
-		var interval := maxi(1, int(entry.get("interval_msec", DRUNK_ABSORPTION_INTERVAL_MSEC)))
-		var next_msec := int(entry.get("next_msec", now_msec + interval))
-		if remaining <= 0:
-			continue
-		while remaining > 0 and drunk_level < ALCOHOL_MAX and now_msec >= next_msec:
-			var step := mini(remaining, DRUNK_ABSORPTION_POINTS_PER_INTERVAL)
-			step = mini(step, ALCOHOL_MAX - drunk_level)
-			_set_drunk_level(drunk_level + step)
-			remaining -= step
-			applied += step
-			next_msec += interval
-		if remaining > 0 and drunk_level < ALCOHOL_MAX:
-			entry["remaining"] = remaining
-			entry["next_msec"] = next_msec
-			entry["interval_msec"] = interval
-			next_queue.append(entry)
-	pending_drunk_absorption = next_queue
-	return {
-		"applied": applied,
-		"pending": pending_drunk_absorption_amount(),
-		"active": has_pending_drunk_absorption(),
-	}
+	return Alcohol.update_drunk_absorption(self, now_msec)
 
 
 func has_pending_drunk_absorption() -> bool:
@@ -6484,69 +2257,6 @@ func pending_drunk_absorption_amount() -> int:
 			continue
 		total += maxi(0, int((entry_value as Dictionary).get("remaining", 0)))
 	return total
-
-
-func _queue_drunk_absorption(amount: int) -> void:
-	var capacity := maxi(0, ALCOHOL_MAX - drunk_level - pending_drunk_absorption_amount())
-	var queued := mini(maxi(0, amount), capacity)
-	if queued <= 0:
-		return
-	var immediate := mini(queued, DRUNK_ABSORPTION_INITIAL_POINTS)
-	if immediate > 0:
-		_set_drunk_level(drunk_level + immediate)
-		queued -= immediate
-	if queued <= 0:
-		return
-	var now_msec := simulation_time_msec()
-	var next_msec := now_msec + DRUNK_ABSORPTION_INTERVAL_MSEC
-	for entry_value in pending_drunk_absorption:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = entry_value as Dictionary
-		var queued_msec := int(entry.get("queued_msec", 0))
-		if queued_msec > 0 and now_msec - queued_msec <= DRUNK_ABSORPTION_STACK_GRACE_MSEC:
-			next_msec = int(entry.get("next_msec", next_msec))
-			break
-	pending_drunk_absorption.append({
-		"remaining": queued,
-		"interval_msec": DRUNK_ABSORPTION_INTERVAL_MSEC,
-		"next_msec": next_msec,
-		"queued_msec": now_msec,
-	})
-
-
-func _set_drunk_level(next_level: int) -> void:
-	var previous_level := drunk_level
-	drunk_level = clampi(next_level, 0, ALCOHOL_MAX)
-	if is_tutorial_run() \
-			and previous_level <= TUTORIAL_DRUNK_COFFEE_THRESHOLD \
-			and drunk_level > TUTORIAL_DRUNK_COFFEE_THRESHOLD:
-		_publish_tutorial_drunk_coffee_intervention(previous_level, drunk_level)
-
-
-func _publish_tutorial_drunk_coffee_intervention(previous_level: int, current_level: int) -> void:
-	var already_owned := inventory.has(TUTORIAL_DRUNK_COFFEE_ITEM_ID)
-	add_item(TUTORIAL_DRUNK_COFFEE_ITEM_ID)
-	var serial := int(narrative_flags.get("tutorial_drunk_coffee_intervention_serial", 0)) + 1
-	narrative_flags["tutorial_drunk_coffee_intervention_serial"] = serial
-	var pending: Array = JsonCoerceScript._copy_array(narrative_flags.get(TUTORIAL_DRUNK_COFFEE_PENDING_FLAG, []))
-	pending.append({
-		"serial": serial,
-		"previous_level": previous_level,
-		"current_level": current_level,
-		"threshold": TUTORIAL_DRUNK_COFFEE_THRESHOLD,
-		"item_id": TUTORIAL_DRUNK_COFFEE_ITEM_ID,
-		"item_granted": not already_owned,
-	})
-	narrative_flags[TUTORIAL_DRUNK_COFFEE_PENDING_FLAG] = pending
-	log_story({
-		"type": "tutorial_drunk_coffee_intervention",
-		"drunk_before": previous_level,
-		"drunk_after": current_level,
-		"item_id": TUTORIAL_DRUNK_COFFEE_ITEM_ID,
-		"item_granted": not already_owned,
-		"message": "Pal steps in with coffee after Drunk crosses 33%.",
-	})
 
 
 func consume_tutorial_drunk_coffee_intervention() -> Dictionary:
@@ -6576,26 +2286,7 @@ func change_baseline_luck(delta: int) -> void:
 
 
 func _carried_collection_baseline_luck() -> int:
-	const CACHE_KEY := "carried_collection_baseline_luck"
-	if _item_effect_total_cache.has(CACHE_KEY):
-		return int(_item_effect_total_cache[CACHE_KEY])
-	var total := 0
-	var seen_instances := {}
-	for entry in inventory:
-		if not entry is Dictionary:
-			continue
-		var meta: Variant = entry.get("meta_collection")
-		if not meta is Dictionary or meta.get("item_class") != CollectionItemResolver.ITEM_CLASS_COLLECTION:
-			continue
-		var instance_id := int(meta.get("instance_id", 0))
-		if instance_id <= 0 or seen_instances.has(instance_id):
-			continue
-		seen_instances[instance_id] = true
-		var effect: Variant = entry.get("effect")
-		if effect is Dictionary:
-			total += _numeric_effect_value(effect, "baseline_luck_delta")
-	_item_effect_total_cache[CACHE_KEY] = total
-	return total
+	return InventoryEffects.carried_collection_baseline_luck(self)
 
 
 func effective_luck() -> int:
@@ -6648,23 +2339,7 @@ func alcohol_adjusted_suspicion_delta(amount: int) -> int:
 
 
 func alcohol_heat_multiplier() -> float:
-	var multiplier := 1.0
-	if drunk_level >= 85:
-		multiplier += 0.42
-	elif drunk_level >= 65:
-		multiplier += 0.30
-	elif drunk_level >= 45:
-		multiplier += 0.20
-	elif drunk_level >= 30:
-		multiplier += 0.14
-	elif drunk_level >= 12:
-		multiplier += 0.08
-	var dependency_gap := maxi(0, alcoholic_level - drunk_level)
-	if dependency_gap >= 60:
-		multiplier += 0.15
-	elif dependency_gap >= 30:
-		multiplier += 0.10
-	return multiplier
+	return Alcohol.alcohol_heat_multiplier(self)
 
 
 func alcohol_condition_label() -> String:
@@ -6682,85 +2357,15 @@ func alcohol_condition_label() -> String:
 
 
 func alcohol_pressure_summary() -> String:
-	var luck := effective_luck()
-	var luck_text := "luck %+d" % luck if luck != 0 else "luck steady"
-	var time_text := ""
-	if drunk_level > 0:
-		time_text = ", world %d%% speed" % drunk_time_scale_percent()
-	var pending := pending_drunk_absorption_amount()
-	if pending > 0:
-		return "%s; drink still kicking in +%d, %s%s." % [alcohol_condition_label().capitalize(), pending, luck_text, time_text]
-	if alcoholic_level > drunk_level:
-		return "%s; need outpaces drink, %s%s." % [alcohol_condition_label().capitalize(), luck_text, time_text]
-	if drunk_level > 0:
-		return "%s; %s, heat rises faster%s." % [alcohol_condition_label().capitalize(), luck_text, time_text]
-	return "Sober; %s." % luck_text
+	return Alcohol.alcohol_pressure_summary(self)
 
 
 func security_risk_bonus(action_kind: String = "cheat") -> int:
-	if action_kind != "cheat" and action_kind != "risky" and action_kind != "advantage":
-		return 0
-	var level := suspicion_level()
-	var bonus := 0
-	if level >= 85:
-		bonus = 10
-	elif level >= 65:
-		bonus = 7
-	elif level >= 50:
-		bonus = 5
-	elif level >= 25:
-		bonus = 2
-	elif level >= 10:
-		bonus = 1
-	if int(narrative_flags.get("shift_change_rookie_actions", 0)) > 0:
-		bonus = maxi(0, bonus - 3)
-	var chain_security := JsonCoerceScript._copy_dict(current_environment.get("security_profile", {}))
-	bonus += maxi(0, int(chain_security.get("cass_chain_attention_delta", 0)))
-	return bonus
+	return SecurityPressure.security_risk_bonus(self, action_kind)
 
 
 func security_action_pressure(action_kind: String, stake: int, projected_level: int = -1) -> Dictionary:
-	if action_kind != "cheat" and action_kind != "risky" and action_kind != "advantage":
-		return {
-			"bankroll_delta": 0,
-			"ended": false,
-			"message": "",
-		}
-	var level := clampi(projected_level if projected_level >= 0 else suspicion_level(), 0, 100)
-	var safe_stake := maxi(1, stake)
-	if level >= 100:
-		if _is_grand_casino_environment(current_environment):
-			return {
-				"bankroll_delta": 0,
-				"ended": false,
-				"message": "Rourke's crew tightens the room. The back door waits.",
-			}
-		var shutdown_cost := -mini(maxi(10, safe_stake), maxi(bankroll, 0))
-		return {
-			"bankroll_delta": shutdown_cost,
-			"ended": true,
-			"message": "Police lights slap the room blue; cuffs arrive before the door.",
-		}
-	if level >= 85:
-		var crackdown_cost := -mini(maxi(8, safe_stake), maxi(bankroll, 0))
-		return {
-			"bankroll_delta": crackdown_cost,
-			"ended": false,
-			"message": "Security leans close and bills you for leaving.",
-		}
-	if level >= 65:
-		var half_stake := maxi(1, int(ceil(float(safe_stake) / 2.0)))
-		var shakedown_cost := -mini(maxi(3, half_stake), maxi(bankroll, 0))
-		return {
-			"bankroll_delta": shakedown_cost,
-			"ended": false,
-			"message": "Security pressure turns into a small, ugly shakedown.",
-		}
-	return {
-		"bankroll_delta": 0,
-		"ended": false,
-		"message": "",
-	}
+	return SecurityPressure.security_action_pressure(self, action_kind, stake, projected_level)
 
 
 func blackjack_suspicion_delta_before_backoff(amount: int) -> int:
@@ -6783,73 +2388,7 @@ func blackjack_tutorial_peek_reprieve_eligible(action_id: String, environment: D
 
 
 func apply_blackjack_heat_backoff(result: Dictionary) -> Dictionary:
-	var game_id := str(result.get("game_id", result.get("source_id", "")))
-	if game_id != "blackjack" \
-			or suspicion_level() < BLACKJACK_BACKOFF_HEAT \
-			or current_environment.is_empty():
-		return {}
-	if bool(result.get("blackjack_tutorial_peek_reprieve", false)) \
-			and blackjack_tutorial_peek_reprieve_eligible(str(result.get("action_id", ""))):
-		return {}
-	var game_states := JsonCoerceScript._copy_dict(current_environment.get("game_states", {}))
-	var table := JsonCoerceScript._copy_dict(game_states.get("blackjack", {}))
-	if bool(table.get("heat_backoff", false)):
-		return {}
-	var dealer_name := str(table.get("dealer_name", result.get("blackjack_dealer_name", "The dealer"))).strip_edges()
-	if dealer_name.is_empty():
-		dealer_name = "The dealer"
-	var environment_name := str(current_environment.get("display_name", "this casino"))
-	var message := "%s calls the pit boss over. You're done playing blackjack at %s for the rest of the run. Other games remain open." % [dealer_name, environment_name]
-	table["barred"] = true
-	table["heat_backoff"] = true
-	table["barred_reason"] = message
-	table["barred_scope"] = BLACKJACK_BACKOFF_SCOPE
-	table["barred_at_heat"] = suspicion_level()
-	table["barred_at_hand"] = int(table.get("hands_played", 0))
-	table["barred_action_id"] = str(result.get("action_id", ""))
-	game_states["blackjack"] = table
-	current_environment["game_states"] = game_states
-	current_environment["blackjack_backoff"] = true
-	current_environment["blackjack_backoff_heat"] = suspicion_level()
-
-	var location_id := str(current_environment.get("world_node_id", current_environment.get("id", current_environment.get("archetype_id", ""))))
-	var consequence_ids: Array = []
-	var crew_payback := str(current_environment.get("archetype_id", "")) == "small_underground_casino" or location_id == "small_underground_casino"
-	if crew_payback:
-		crew_change_reputation(-crew_reputation())
-		narrative_flags.erase("rook_escort_punchline_back_room")
-		narrative_flags["crew_blackjack_backoff_payback"] = true
-		message += " The Crew strips your reputation for taking from the operation."
-		consequence_ids.append("crew_payback")
-
-	var hook_ids := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(current_environment.get("blackjack_backoff_event_ids", [])))
-	var hook_flags := JsonCoerceScript._copy_dict(current_environment.get("scenario_hook_flags", {}))
-	var single_hook := str(hook_flags.get("blackjack_backoff_event_id", "")).strip_edges()
-	if not single_hook.is_empty() and not hook_ids.has(single_hook):
-		hook_ids.append(single_hook)
-	for event_id in hook_ids:
-		if enqueue_triggered_event(event_id, "blackjack_backoff", {"heat": suspicion_level(), "location_id": location_id}, {"presentation": "talk"}):
-			consequence_ids.append(event_id)
-
-	narrative_flags["blackjack_backoff:%s" % location_id] = true
-	store_current_world_node_environment()
-	return {
-		"triggered": true,
-		"message": message,
-		"heat": suspicion_level(),
-		"location_id": location_id,
-		"crew_payback": crew_payback,
-		"consequence_ids": consequence_ids,
-		"story_entry": {
-			"type": "blackjack_backoff",
-			"game_id": "blackjack",
-			"environment_id": str(current_environment.get("id", "")),
-			"environment_archetype_id": str(current_environment.get("archetype_id", "")),
-			"heat": suspicion_level(),
-			"crew_payback": crew_payback,
-			"message": message,
-		},
-	}
+	return SecurityPressure.apply_blackjack_heat_backoff(self, result)
 
 
 func grand_casino_heat_reroute_available() -> bool:
@@ -6872,7 +2411,7 @@ func handle_grand_casino_heat_reroute(trigger_context: String = "") -> bool:
 		return true
 	if not bool(status.get("heat_route_ready", false)) and not bool(status.get("dirty_money_showdown_ready", false)):
 		return false
-	_evaluate_grand_casino_objective_state(status)
+	CasinoRewards.evaluate_objective_state(self, status)
 	if not trigger_context.strip_edges().is_empty():
 		narrative_flags["grand_casino_heat_reroute_context"] = trigger_context
 	var next_status := demo_objective_status()
@@ -6932,7 +2471,7 @@ func evaluate_environment_objective_state() -> Dictionary:
 	if _crew_heist_whale_attention_active():
 		return status
 	if bool(status.get("grand_casino_objective", false)):
-		_evaluate_grand_casino_objective_state(status)
+		CasinoRewards.evaluate_objective_state(self, status)
 		return demo_objective_status()
 	if not bool(status.get("complete", false)):
 		return status
@@ -6955,37 +2494,7 @@ func evaluate_environment_objective_state() -> Dictionary:
 
 
 func record_grand_casino_game_result(result: Dictionary) -> void:
-	if result.is_empty() or not bool(result.get("ok", false)):
-		return
-	if not _is_grand_casino_environment(current_environment):
-		return
-	if str(result.get("game_id", "")).strip_edges().is_empty():
-		return
-	_initialize_grand_casino_objective_runtime()
-	var entry_bankroll := int(narrative_flags.get("grand_casino_entry_bankroll", grand_casino_total_money()))
-	narrative_flags["grand_casino_net_winnings"] = grand_casino_total_money() - entry_bankroll
-	narrative_flags["grand_casino_max_heat"] = maxi(
-		int(narrative_flags.get("grand_casino_max_heat", 0)),
-		suspicion_level()
-	)
-	var action_kind := str(result.get("action_kind", ""))
-	var watch_status := pit_boss_watch_status(current_environment)
-	var watched_or_bonused := (
-		(bool(watch_status.get("active", false)) and bool(watch_status.get("watched", false)))
-		or _grand_casino_result_pit_boss_heat_bonus(result) > 0
-	)
-	if (action_kind == "cheat" or action_kind == "risky" or action_kind == "advantage") and watched_or_bonused:
-		narrative_flags["grand_casino_attention_watched_risky"] = true
-	if action_kind == "cheat":
-		narrative_flags["grand_casino_open_cheat_actions"] = maxi(0, int(narrative_flags.get("grand_casino_open_cheat_actions", 0))) + 1
-		narrative_flags["grand_casino_cheat_evidence"] = true
-		if watched_or_bonused:
-			narrative_flags["grand_casino_watched_cheat_evidence"] = true
-			narrative_flags["grand_casino_attention_watched_cheat"] = true
-	if not _grand_casino_result_has_wager(result):
-		return
-	var games_played := maxi(0, int(narrative_flags.get("grand_casino_games_played", 0))) + 1
-	narrative_flags["grand_casino_games_played"] = games_played
+	CasinoRewards.record_game_result(self, result)
 
 
 func record_profile_game_result(result: Dictionary) -> void:
@@ -7021,7 +2530,7 @@ func record_profile_game_result(result: Dictionary) -> void:
 		narrative_flags["profile_biggest_single_win"] = maxi(maxi(0, int(narrative_flags.get("profile_biggest_single_win", 0))), bankroll_delta)
 	elif bankroll_delta < 0:
 		narrative_flags["profile_bankroll_lost"] = maxi(0, int(narrative_flags.get("profile_bankroll_lost", 0))) + absi(bankroll_delta)
-	_try_spawn_grand_casino_invitation_from_table_win(game_id, bankroll_delta, result)
+	CasinoRewards.try_spawn_invitation_from_table_win(self, game_id, bankroll_delta, result)
 
 
 func record_background_game_result(result: Dictionary) -> void:
@@ -7046,87 +2555,8 @@ func record_background_game_result(result: Dictionary) -> void:
 		record_grand_casino_game_result(result)
 
 
-func _try_spawn_grand_casino_invitation_from_table_win(game_id: String, bankroll_delta: int, result: Dictionary) -> bool:
-	if not GRAND_CASINO_TABLE_GAME_IDS.has(game_id):
-		return false
-	if bankroll_delta <= GRAND_CASINO_INVITATION_TABLE_WIN_THRESHOLD:
-		return false
-	if bool(narrative_flags.get("grand_casino_invite", false)) or bool(narrative_flags.get(GRAND_CASINO_INVITATION_TABLE_WIN_FLAG, false)):
-		return false
-	if current_environment.is_empty():
-		return false
-	var environment_id := str(current_environment.get("id", "")).strip_edges()
-	var world_node_id := str(current_environment.get("world_node_id", current_world_node_id())).strip_edges()
-	var invitation_message := "A host notices the $%d table win and leaves a High Roller Invitation nearby." % bankroll_delta
-	narrative_flags[GRAND_CASINO_INVITATION_TABLE_WIN_FLAG] = true
-	narrative_flags["grand_casino_invite_table_win_game_id"] = game_id
-	narrative_flags["grand_casino_invite_table_win_amount"] = bankroll_delta
-	narrative_flags["grand_casino_invite_table_win_environment_id"] = environment_id
-	narrative_flags["grand_casino_invite_table_win_world_node_id"] = world_node_id
-	_reconcile_grand_casino_invitation_uniqueness()
-	store_current_world_node_environment()
-	log_story({
-		"type": "grand_casino_invitation_table_win",
-		"event_id": GRAND_CASINO_INVITATION_EVENT_ID,
-		"game_id": game_id,
-		"bankroll_delta": bankroll_delta,
-		"environment_id": environment_id,
-		"world_node_id": world_node_id,
-		"message": invitation_message,
-	})
-	var result_deltas := JsonCoerceScript._copy_dict(result.get("deltas", {}))
-	var messages := JsonCoerceScript._copy_array(result.get("messages", result_deltas.get("messages", [])))
-	if not messages.has(invitation_message):
-		messages.append(invitation_message)
-	result["messages"] = messages
-	var delta_messages := JsonCoerceScript._copy_array(result_deltas.get("messages", []))
-	if not delta_messages.has(invitation_message):
-		delta_messages.append(invitation_message)
-	result_deltas["messages"] = delta_messages
-	result["deltas"] = result_deltas
-	result["grand_casino_invitation_spawned"] = true
-	result["grand_casino_invitation_event_id"] = GRAND_CASINO_INVITATION_EVENT_ID
-	return true
-
-
 func reconcile_grand_casino_invitation_uniqueness() -> void:
-	_reconcile_grand_casino_invitation_uniqueness()
-
-
-func _reconcile_grand_casino_invitation_uniqueness() -> void:
-	var invitation_received := bool(narrative_flags.get("grand_casino_invite", false))
-	var table_win_spawned := bool(narrative_flags.get(GRAND_CASINO_INVITATION_TABLE_WIN_FLAG, false))
-	if not invitation_received and not table_win_spawned:
-		return
-	if not current_environment.is_empty():
-		var keep_current := not invitation_received and _is_grand_casino_invitation_table_win_environment(current_environment)
-		_set_environment_event_presence(current_environment, GRAND_CASINO_INVITATION_EVENT_ID, keep_current)
-	var nodes := JsonCoerceScript._copy_array(world_map.get("nodes", []))
-	var nodes_changed := false
-	for index in range(nodes.size()):
-		if typeof(nodes[index]) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = nodes[index]
-		var stored_value: Variant = node.get("environment", {})
-		if typeof(stored_value) != TYPE_DICTIONARY or (stored_value as Dictionary).is_empty():
-			continue
-		var stored: Dictionary = stored_value
-		var keep_stored := not invitation_received and _is_grand_casino_invitation_table_win_environment(stored)
-		if _set_environment_event_presence(stored, GRAND_CASINO_INVITATION_EVENT_ID, keep_stored):
-			node["environment"] = stored
-			nodes[index] = node
-			nodes_changed = true
-	if nodes_changed:
-		world_map["nodes"] = nodes
-
-
-func _is_grand_casino_invitation_table_win_environment(environment: Dictionary) -> bool:
-	var source_node_id := str(narrative_flags.get("grand_casino_invite_table_win_world_node_id", "")).strip_edges()
-	var environment_node_id := str(environment.get("world_node_id", "")).strip_edges()
-	if not source_node_id.is_empty() and environment_node_id == source_node_id:
-		return true
-	var source_environment_id := str(narrative_flags.get("grand_casino_invite_table_win_environment_id", "")).strip_edges()
-	return not source_environment_id.is_empty() and str(environment.get("id", "")).strip_edges() == source_environment_id
+	CasinoRewards.reconcile_invitation_uniqueness(self)
 
 
 func _sync_grand_casino_showdown_event(environment: Dictionary) -> bool:
@@ -7136,353 +2566,31 @@ func _sync_grand_casino_showdown_event(environment: Dictionary) -> bool:
 		return false
 	if str(narrative_flags.get("grand_casino_showdown_step", "")) == GRAND_CASINO_SHOWDOWN_STEP_DUEL:
 		return false
-	return _set_environment_event_presence(environment, GRAND_CASINO_SHOWDOWN_EVENT_ID, true, false)
-
-
-func _set_environment_event_presence(environment: Dictionary, event_id: String, present: bool, refresh_layout: bool = true) -> bool:
-	var event_ids := JsonCoerceScript._copy_array(environment.get("event_ids", []))
-	var changed := false
-	if present:
-		if not event_ids.has(event_id):
-			event_ids.append(event_id)
-			changed = true
-		var resolved_ids := JsonCoerceScript._copy_array(environment.get("resolved_event_ids", []))
-		if resolved_ids.has(event_id):
-			resolved_ids.erase(event_id)
-			environment["resolved_event_ids"] = resolved_ids
-			changed = true
-	elif event_ids.has(event_id):
-		event_ids.erase(event_id)
-		changed = true
-	if changed:
-		environment["event_ids"] = event_ids
-		if refresh_layout:
-			environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
-	return changed
+	return CasinoRewards.set_environment_event_presence(environment, GRAND_CASINO_SHOWDOWN_EVENT_ID, true, false)
 
 
 func _grand_casino_demo_objective_status(source: Dictionary, objective: Dictionary) -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_demo_objective_status(source, objective)
 
 
-func _evaluate_grand_casino_objective_state(status: Dictionary) -> void:
-	if not _is_grand_casino_environment(current_environment):
-		return
-	_initialize_grand_casino_objective_runtime()
-	_update_grand_casino_players_card_state(status)
-	status = demo_objective_status()
-	if tutorial_main_floor_only():
-		if bool(status.get("high_roller_ready", false)):
-			_set_grand_casino_high_roller_ready(status)
-		return
-	if bool(status.get("showdown_pending", false)) or bool(status.get("showdown_active", false)):
-		return
-	if bool(status.get("dirty_money_showdown_ready", false)):
-		_trigger_grand_casino_showdown(status, "dirty_money")
-		return
-	if bool(status.get("heat_route_ready", false)):
-		var forced_threshold := int(status.get("forced_showdown_heat_threshold", 95))
-		var trigger_reason := "forced_heat" if suspicion_level() >= forced_threshold else "heat_attention"
-		_trigger_grand_casino_showdown(status, trigger_reason)
-		return
-	if bool(status.get("high_roller_ready", false)):
-		_set_grand_casino_high_roller_ready(status)
-
-
-func _update_grand_casino_players_card_state(status: Dictionary) -> void:
-	narrative_flags["grand_casino_net_winnings"] = int(status.get("grand_casino_net_winnings", narrative_flags.get("grand_casino_net_winnings", 0)))
-	if not bool(status.get("players_card_eligible", true)):
-		narrative_flags["grand_casino_players_card_ineligible"] = true
-		narrative_flags["grand_casino_linda_look_away_available"] = false
-		if str(narrative_flags.get("grand_casino_high_limit_access_method", "")) == "silver_card":
-			narrative_flags["grand_casino_high_limit_access"] = false
-			narrative_flags["grand_casino_high_limit_access_method"] = ""
-		return
-	narrative_flags["grand_casino_players_card_ineligible"] = false
-	if bool(narrative_flags.get("grand_casino_players_card_ready_to_claim", false)):
-		return
-	var card_tier := _grand_casino_players_card_awarded_tier()
-	var config := _grand_casino_objective_config(JsonCoerceScript._copy_dict(current_environment.get("demo_objective", {})))
-	var next_definition := _grand_casino_players_card_next_definition(config, card_tier)
-	if next_definition.is_empty():
-		return
-	var total_games := maxi(0, int(narrative_flags.get("grand_casino_games_played", 0)))
-	var total_net := int(narrative_flags.get("grand_casino_net_winnings", 0))
-	var baseline_games := maxi(0, int(narrative_flags.get("grand_casino_players_card_segment_start_games", total_games)))
-	var baseline_net := int(narrative_flags.get("grand_casino_players_card_segment_start_net_winnings", total_net))
-	var segment_games := maxi(0, total_games - baseline_games)
-	var segment_net := total_net - baseline_net
-	var segment_max_heat := maxi(
-		clampi(int(narrative_flags.get("grand_casino_players_card_segment_max_heat", suspicion_level())), 0, 100),
-		suspicion_level()
-	)
-	narrative_flags["grand_casino_players_card_segment_games"] = segment_games
-	narrative_flags["grand_casino_players_card_segment_net_winnings"] = segment_net
-	narrative_flags["grand_casino_players_card_segment_max_heat"] = segment_max_heat
-	var ready := (
-		segment_games >= int(next_definition.get("min_games", 0))
-		and segment_net >= int(next_definition.get("net_winnings", 0))
-		and segment_max_heat <= int(next_definition.get("max_heat", 100))
-	)
-	if ready:
-		narrative_flags["grand_casino_players_card_ready_to_claim"] = true
-		narrative_flags["grand_casino_players_card_ready_tier"] = str(next_definition.get("id", ""))
-		log_story({
-			"type": "grand_casino_players_card_ready",
-			"tier": str(next_definition.get("id", "")),
-			"segment_games": segment_games,
-			"segment_net_winnings": segment_net,
-			"segment_max_heat": segment_max_heat,
-			"message": "%s Players Card qualification is ready for Linda." % str(next_definition.get("label", "Next")),
-		})
-
-
 func _grant_grand_casino_players_card_tier(target_tier: String, queue_dialogue: bool) -> bool:
-	var current_tier := _grand_casino_players_card_awarded_tier()
-	var current_index := _grand_casino_players_card_tier_index(current_tier)
-	var target_index := _grand_casino_players_card_tier_index(target_tier)
-	if target_index != current_index + 1:
-		return false
-	var config := _grand_casino_objective_config(JsonCoerceScript._copy_dict(current_environment.get("demo_objective", {})))
-	var tier_id := str(GRAND_CASINO_PLAYERS_CARD_TIERS[target_index])
-	var definition := _grand_casino_players_card_tier_definition(config, tier_id)
-	_apply_grand_casino_players_card_tier_benefits(definition)
-	narrative_flags["grand_casino_players_card_awarded_tier"] = tier_id
-	narrative_flags["grand_casino_players_card_tier"] = tier_id
-	narrative_flags["grand_casino_players_card_highest_tier"] = tier_id
-	narrative_flags["grand_casino_players_card_ready_to_claim"] = false
-	narrative_flags.erase("grand_casino_players_card_ready_tier")
-	narrative_flags["grand_casino_players_card_segment_start_games"] = maxi(0, int(narrative_flags.get("grand_casino_games_played", 0)))
-	narrative_flags["grand_casino_players_card_segment_start_net_winnings"] = int(narrative_flags.get("grand_casino_net_winnings", 0))
-	narrative_flags["grand_casino_players_card_segment_games"] = 0
-	narrative_flags["grand_casino_players_card_segment_net_winnings"] = 0
-	narrative_flags["grand_casino_players_card_segment_max_heat"] = suspicion_level()
-	log_story({
-		"type": "grand_casino_players_card_tier",
-		"tier": tier_id,
-		"games_played": maxi(0, int(narrative_flags.get("grand_casino_games_played", 0))),
-		"net_winnings": int(narrative_flags.get("grand_casino_net_winnings", 0)),
-		"environment_id": str(current_environment.get("id", "")),
-		"environment_archetype_id": str(current_environment.get("archetype_id", "")),
-		"message": "Linda awards the %s Players Card tier." % tier_id.capitalize(),
-	})
-	if queue_dialogue and not is_tutorial_run() and GRAND_CASINO_LINDA_TIER_DIALOGUES.has(tier_id):
-		var dialogue_id := str(GRAND_CASINO_LINDA_TIER_DIALOGUES[tier_id])
-		enqueue_dialogue(dialogue_id, "dialogue:%s" % dialogue_id, GRAND_CASINO_LINDA_SPEAKER, "recognition", "players_card_tier", {
-			"tier": tier_id,
-			"environment_snapshot": environment_context_snapshot(current_environment),
-		})
-	return true
+	return CasinoRewards.grant_players_card_tier(self, target_tier, queue_dialogue)
 
 
 func prepare_grand_casino_gold_review_start() -> Dictionary:
-	if str(current_environment.get("archetype_id", "")) != GRAND_CASINO_CAGE_ARCHETYPE_ID:
-		return {"ok": false, "errors": ["Linda's Gold review starts at the Cage."]}
-	_initialize_grand_casino_objective_runtime()
-	for tier in [GRAND_CASINO_PLAYERS_CARD_TIER_BRONZE, GRAND_CASINO_PLAYERS_CARD_TIER_SILVER]:
-		if not _grant_grand_casino_players_card_tier(tier, false):
-			return {"ok": false, "errors": ["The previous Players Card tiers could not be set up."]}
-	var requirements := demo_objective_status()
-	var games := maxi(0, int(requirements.get("players_card_next_min_games", 0)))
-	var winnings := maxi(0, int(requirements.get("players_card_next_net_winnings", 0)))
-	narrative_flags["grand_casino_games_played"] = int(narrative_flags.get("grand_casino_games_played", 0)) + games
-	change_bankroll(winnings)
-	var status := evaluate_environment_objective_state()
-	if str(status.get("players_card_next_tier", "")) != GRAND_CASINO_PLAYERS_CARD_TIER_GOLD or not bool(status.get("players_card_can_claim", false)):
-		return {"ok": false, "errors": ["Linda's Gold review could not be made ready."]}
-	return {"ok": true}
+	return CasinoRewards.prepare_gold_review_start(self)
 
 
 func claim_grand_casino_players_card_tier() -> Dictionary:
-	if str(current_environment.get("archetype_id", "")) != GRAND_CASINO_CAGE_ARCHETYPE_ID:
-		return {"ok": false, "message": "Linda awards Players Card tiers only at the Cage counter."}
-	var status := demo_objective_status()
-	if not bool(status.get("players_card_eligible", false)):
-		return {"ok": false, "message": str(status.get("players_card_claim_block_reason", "Cheat evidence closed the Players Card program."))}
-	if not bool(status.get("players_card_ready_to_claim", false)):
-		return {"ok": false, "message": str(status.get("players_card_claim_block_reason", "The next tier is not ready."))}
-	if not bool(status.get("players_card_can_claim", false)):
-		return {"ok": false, "message": str(status.get("players_card_claim_block_reason", "Linda cannot issue the tier yet."))}
-	var next_tier := str(status.get("players_card_next_tier", ""))
-	if next_tier == GRAND_CASINO_PLAYERS_CARD_TIER_GOLD:
-		return {"ok": true, "review_required": true, "tier": next_tier, "message": "Linda is ready to complete the Gold review."}
-	if not _grant_grand_casino_players_card_tier(next_tier, true):
-		return {"ok": false, "message": PlayerTextScript.support_message("The Players Card tier sequence is invalid.")}
-	var message := "Linda awards the %s Players Card tier." % next_tier.capitalize()
-	if next_tier == GRAND_CASINO_PLAYERS_CARD_TIER_SILVER and _award_rare_crystal_ball():
-		message += " She slips you a Crystal Ball."
-	return {"ok": true, "tier": next_tier, "message": message, "status": demo_objective_status()}
-
-
-func _award_rare_crystal_ball() -> bool:
-	if is_tutorial_run() or carries_item("crystal_ball"):
-		return false
-	var config := JsonCoerceScript._copy_dict(JSON.parse_string(FileAccess.get_file_as_string("res://data/crystal_ball/config.json")))
-	var drop: Dictionary = config.get("rare_drop", {})
-	var odds := int(drop.get("one_in", 0))
-	if not bool(drop.get("enabled", false)) or odds < 1:
-		return false
-	# Silver can only be issued once. A separate stream keeps the cabinet RNG unchanged.
-	var rng := RngStream.new()
-	rng.configure(RngStream.derive_seed(rng_seed, 0, "crystal_ball:silver"))
-	if rng.randi_range(1, odds) != 1:
-		return false
-	var home := WorldMap.node_by_id(world_map, str(home_state.get("home_node_id", "")))
-	for container: Dictionary in home.get("environment", {}).get("home_containers", []):
-		if container.get("items", []).has("crystal_ball"):
-			return false
-	add_item("crystal_ball")
-	return true
-
-
-func _apply_grand_casino_players_card_tier_benefits(definition: Dictionary) -> void:
-	if definition.is_empty():
-		return
-	var tier_id := str(definition.get("id", ""))
-	var granted_flag := "grand_casino_players_card_%s_benefits_granted" % tier_id
-	if bool(narrative_flags.get(granted_flag, false)):
-		return
-	var chip_bonus := maxi(0, int(definition.get("chip_bonus", 0)))
-	if chip_bonus > 0:
-		grand_casino_chips += chip_bonus
-		narrative_flags["grand_casino_entry_bankroll"] = int(narrative_flags.get("grand_casino_entry_bankroll", grand_casino_total_money() - chip_bonus)) + chip_bonus
-		_refresh_economy(true)
-	var drink_comps := maxi(0, int(definition.get("drink_comps", 0)))
-	if drink_comps > 0:
-		narrative_flags["grand_casino_comp_drink_tokens"] = maxi(0, int(narrative_flags.get("grand_casino_comp_drink_tokens", 0))) + drink_comps
-	var suite_rests := maxi(0, int(definition.get("suite_rests", 0)))
-	if suite_rests > 0:
-		narrative_flags["grand_casino_comp_suite_rests"] = maxi(0, int(narrative_flags.get("grand_casino_comp_suite_rests", 0))) + suite_rests
-	if tier_id == GRAND_CASINO_PLAYERS_CARD_TIER_SILVER:
-		narrative_flags["grand_casino_high_limit_access"] = true
-		narrative_flags["grand_casino_high_limit_access_method"] = "silver_card"
-		if not bool(narrative_flags.get("grand_casino_linda_look_away_consumed", false)):
-			narrative_flags["grand_casino_linda_look_away_available"] = true
-	narrative_flags[granted_flag] = true
-
-
-func _set_grand_casino_high_roller_ready(status: Dictionary) -> void:
-	var high_roller_event_id := str(status.get("high_roller_event_id", GRAND_CASINO_HIGH_ROLLER_EVENT_ID)).strip_edges()
-	if high_roller_event_id.is_empty():
-		high_roller_event_id = GRAND_CASINO_HIGH_ROLLER_EVENT_ID
-	narrative_flags["grand_casino_endgame_state"] = GRAND_CASINO_STATE_HIGH_ROLLER_READY
-	narrative_flags["grand_casino_high_roller_ready"] = true
-	narrative_flags["high_roller_cashout_pending"] = true
-	narrative_flags["grand_casino_showdown_pending"] = false
-	narrative_flags["demo_objective_id"] = str(status.get("id", GRAND_CASINO_OBJECTIVE_ID))
-	narrative_flags["grand_casino_net_winnings"] = int(status.get("grand_casino_net_winnings", 0))
-	if not _story_log_has_type("grand_casino_high_roller_ready", high_roller_event_id):
-		log_story({
-			"type": "grand_casino_high_roller_ready",
-			"event_id": high_roller_event_id,
-			"objective_id": str(status.get("id", GRAND_CASINO_OBJECTIVE_ID)),
-			"environment_id": str(current_environment.get("id", "")),
-			"environment_archetype_id": str(current_environment.get("archetype_id", "")),
-			"bankroll": bankroll,
-			"grand_casino_chips": grand_casino_chips,
-			"target_bankroll": int(status.get("high_roller_target_bankroll", status.get("target_bankroll", 0))),
-			"net_winnings": int(status.get("grand_casino_net_winnings", 0)),
-			"message": "Linda is ready to complete the Gold Players Card review.",
-		})
+	return CasinoRewards.claim_players_card_tier(self)
 
 
 func complete_grand_casino_high_roller_cashout(config: Dictionary = {}) -> Dictionary:
-	if run_status == RUN_STATUS_ENDED or run_status == RUN_STATUS_FAILED:
-		return {"ok": false, "message": "The run is already over."}
-	if str(current_environment.get("archetype_id", "")) != GRAND_CASINO_CAGE_ARCHETYPE_ID:
-		return {"ok": false, "message": "Linda completes the Gold review only at the Cage counter."}
-	var status := demo_objective_status()
-	if not bool(status.get("grand_casino_objective", false)):
-		return {"ok": false, "message": "The Players Card is not available here."}
-	if bool(status.get("showdown_pending", false)) or bool(status.get("showdown_active", false)):
-		return {"ok": false, "message": "Rourke's call has priority now."}
-	if grand_casino_atm_debt() > 0:
-		return {"ok": false, "message": "Settle the $%d Grand Casino ATM marker before Linda can complete Gold." % grand_casino_atm_debt()}
-	if not bool(status.get("high_roller_ready", false)) and not bool(narrative_flags.get("high_roller_cashout_pending", false)):
-		evaluate_environment_objective_state()
-		status = demo_objective_status()
-	if not bool(status.get("high_roller_ready", false)) and not bool(narrative_flags.get("high_roller_cashout_pending", false)):
-		return {"ok": false, "message": "The host is not ready to issue the Players Card yet."}
-	if str(status.get("players_card_next_tier", "")) != GRAND_CASINO_PLAYERS_CARD_TIER_GOLD or not bool(status.get("players_card_ready_to_claim", false)):
-		return {"ok": false, "message": "Gold has not completed its sequential qualification segment."}
-	if not _grant_grand_casino_players_card_tier(GRAND_CASINO_PLAYERS_CARD_TIER_GOLD, false):
-		return {"ok": false, "message": "Linda could not issue Gold without the prior Players Card tiers."}
-	var high_roller_event_id := str(status.get("high_roller_event_id", GRAND_CASINO_HIGH_ROLLER_EVENT_ID)).strip_edges()
-	if high_roller_event_id.is_empty():
-		high_roller_event_id = GRAND_CASINO_HIGH_ROLLER_EVENT_ID
-	var message := str(config.get("success_message", GRAND_CASINO_HIGH_ROLLER_DEFAULT_SUCCESS_MESSAGE)).strip_edges()
-	if message.is_empty():
-		message = GRAND_CASINO_HIGH_ROLLER_DEFAULT_SUCCESS_MESSAGE
-	_clear_grand_casino_clean_cashout_ready()
-	narrative_flags["grand_casino_endgame_state"] = GRAND_CASINO_STATE_VICTORY
-	var victory_status := status.duplicate(true)
-	victory_status["victory_message"] = message
-	_complete_demo_objective(victory_status, message, {
-		"finale_event_id": high_roller_event_id,
-		"finale_branch": GRAND_CASINO_HIGH_ROLLER_EVENT_ID,
-		"demo_victory_route": GRAND_CASINO_HIGH_ROLLER_EVENT_ID,
-	})
-	narrative_flags["act_two_seam_ready"] = true
-	if not _story_log_has_type("act_two_seam_ready", GRAND_CASINO_HIGH_ROLLER_EVENT_ID):
-		log_story({
-			"type": "act_two_seam_ready",
-			"event_id": GRAND_CASINO_HIGH_ROLLER_EVENT_ID,
-			"route": GRAND_CASINO_HIGH_ROLLER_EVENT_ID,
-			"tier": GRAND_CASINO_PLAYERS_CARD_TIER_GOLD,
-			"environment_id": str(current_environment.get("id", "")),
-			"message": GRAND_CASINO_ACT_TWO_SEAM_MESSAGE,
-		})
-	_log_demo_finale_result(high_roller_event_id, GRAND_CASINO_HIGH_ROLLER_EVENT_ID, message, true)
-	return {"ok": true, "success": true, "complete": true, "message": message, "status": demo_objective_status()}
+	return CasinoRewards.complete_high_roller_cashout(self, config)
 
 
 func _trigger_grand_casino_showdown(status: Dictionary, trigger_reason: String) -> void:
-	var showdown_event_id := str(status.get("showdown_event_id", GRAND_CASINO_SHOWDOWN_EVENT_ID))
-	if showdown_event_id.is_empty():
-		showdown_event_id = GRAND_CASINO_SHOWDOWN_EVENT_ID
-	if trigger_reason == "dirty_money":
-		narrative_flags["grand_casino_attention_high_roller_review"] = true
-	elif trigger_reason == "forced_heat":
-		narrative_flags["grand_casino_attention_forced_heat"] = true
-	var sources := JsonCoerceScript._copy_array(status.get("staff_attention_sources", []))
-	if trigger_reason == "dirty_money":
-		_append_unique_string(sources, "high_roller_review")
-	elif trigger_reason == "forced_heat":
-		_append_unique_string(sources, "forced_heat")
-	narrative_flags["grand_casino_staff_attention_sources"] = sources
-	narrative_flags["grand_casino_staff_attention"] = not sources.is_empty()
-	narrative_flags["grand_casino_endgame_state"] = GRAND_CASINO_STATE_SHOWDOWN_PENDING
-	narrative_flags["grand_casino_showdown_pending"] = true
-	narrative_flags["grand_casino_showdown_trigger_reason"] = trigger_reason
-	narrative_flags["grand_casino_high_roller_ready"] = false
-	narrative_flags["high_roller_cashout_pending"] = false
-	_log_grand_casino_heat_reroute(showdown_event_id, trigger_reason, sources)
-	var objective := JsonCoerceScript._copy_dict(current_environment.get("demo_objective", {}))
-	objective["finale_event_id"] = showdown_event_id
-	objective["finale_trigger_message"] = "Rourke calls you where the carpet ends."
-	_trigger_demo_finale(status, objective)
-
-
-func _log_grand_casino_heat_reroute(showdown_event_id: String, trigger_reason: String, sources: Array) -> void:
-	if _story_log_has_type("grand_casino_heat_reroute", showdown_event_id):
-		return
-	var message := "Rourke calls you where the carpet ends."
-	if trigger_reason == "forced_heat":
-		message = "A heat spike puts Rourke's crew in your shadow."
-	elif trigger_reason == "heat_attention":
-		message = "Staff attention hands your heat to Rourke."
-	elif trigger_reason == "dirty_money":
-		message = "The Players Card review sends your win across Rourke's desk."
-	log_story({
-		"type": "grand_casino_heat_reroute",
-		"event_id": showdown_event_id,
-		"trigger_reason": trigger_reason,
-		"attention_sources": sources.duplicate(true),
-		"environment_id": str(current_environment.get("id", "")),
-		"environment_archetype_id": str(current_environment.get("archetype_id", "")),
-		"heat": suspicion_level(),
-		"message": message,
-	})
+	CasinoShowdown.trigger(self, status, trigger_reason)
 
 
 func grand_casino_showdown_status(config: Dictionary = {}, _preview_choice_id: String = "") -> Dictionary:
@@ -7502,76 +2610,7 @@ func grand_casino_showdown_interrogation_choices(config: Dictionary = {}) -> Arr
 
 
 func start_grand_casino_showdown(config: Dictionary = {}) -> Dictionary:
-	if run_status == RUN_STATUS_ENDED or run_status == RUN_STATUS_FAILED:
-		return {"ok": false, "message": "The run is already over."}
-	if not _is_grand_casino_environment(current_environment):
-		return {"ok": false, "message": "Rourke is not here."}
-	if tutorial_main_floor_only():
-		return {"ok": false, "message": "Rourke is only watching tonight. The tutorial stays on the Main Floor."}
-	if not bool(narrative_flags.get("grand_casino_showdown_pending", false)) and not bool(narrative_flags.get("the_house_calls_pending", false)) and not bool(narrative_flags.get("grand_casino_showdown_active", false)):
-		return {"ok": false, "message": "Rourke has not called yet."}
-	_initialize_grand_casino_objective_runtime()
-	if bool(narrative_flags.get("grand_casino_showdown_active", false)):
-		return {"ok": true, "message": "Rourke waits in the back room.", "status": grand_casino_showdown_status(config)}
-	var status := demo_objective_status()
-	var attempt := maxi(0, int(narrative_flags.get("grand_casino_showdown_attempt", 0))) + 1
-	var sources := JsonCoerceScript._copy_array(status.get("staff_attention_sources", narrative_flags.get("grand_casino_staff_attention_sources", [])))
-	var trigger_reason := str(narrative_flags.get("grand_casino_showdown_trigger_reason", "")).strip_edges()
-	if trigger_reason.is_empty():
-		trigger_reason = "manual_event_resume"
-	narrative_flags["grand_casino_showdown_attempt"] = attempt
-	narrative_flags["grand_casino_showdown_start_heat"] = suspicion_level()
-	narrative_flags["grand_casino_showdown_attention_sources"] = sources
-	narrative_flags["grand_casino_showdown_trigger_reason"] = trigger_reason
-	narrative_flags["grand_casino_showdown_pending"] = false
-	narrative_flags["grand_casino_showdown_active"] = true
-	narrative_flags["grand_casino_showdown_step"] = GRAND_CASINO_SHOWDOWN_STEP_WALK
-	narrative_flags["grand_casino_endgame_state"] = GRAND_CASINO_STATE_SHOWDOWN_ACTIVE
-	narrative_flags["grand_casino_high_roller_ready"] = false
-	narrative_flags["high_roller_cashout_pending"] = false
-	narrative_flags["demo_finale_ready"] = true
-	narrative_flags["demo_finale_pending"] = true
-	narrative_flags["demo_finale_event_id"] = GRAND_CASINO_SHOWDOWN_EVENT_ID
-	narrative_flags["the_house_calls_pending"] = true
-	narrative_flags.erase("grand_casino_showdown_pressure_choice")
-	narrative_flags.erase("grand_casino_showdown_roll")
-	narrative_flags.erase("grand_casino_showdown_success_chance")
-	narrative_flags.erase("grand_casino_showdown_margin")
-	narrative_flags.erase("grand_casino_showdown_success")
-	narrative_flags["grand_casino_showdown_ditch_used"] = false
-	narrative_flags.erase("grand_casino_showdown_ditch_method")
-	narrative_flags.erase("grand_casino_showdown_ditch_item_id")
-	narrative_flags.erase("grand_casino_showdown_crew_handoff_item_id")
-	narrative_flags.erase("grand_casino_showdown_crew_handoff_item_entry")
-	narrative_flags.erase("grand_casino_showdown_trash_seen")
-	narrative_flags.erase("grand_casino_showdown_trash_flavor")
-	narrative_flags.erase("grand_casino_showdown_pat_down")
-	narrative_flags.erase("grand_casino_showdown_interrogation_evidence")
-	narrative_flags.erase("grand_casino_showdown_interrogation_beat")
-	narrative_flags.erase("grand_casino_showdown_interrogation_answers")
-	narrative_flags.erase("grand_casino_duel_terms")
-	narrative_flags.erase("grand_casino_duel_state")
-	narrative_flags.erase("grand_casino_duel_outcome")
-	narrative_flags.erase("grand_casino_walked_with_chips")
-	narrative_flags.erase("grand_casino_uncashed_chip_amount")
-	narrative_flags.erase("grand_casino_uncashed_chip_score_percent")
-	narrative_flags.erase("grand_casino_uncashed_chip_score_value")
-	log_story({
-		"type": "grand_casino_showdown_arrival",
-		"event_id": GRAND_CASINO_SHOWDOWN_EVENT_ID,
-		"attempt": attempt,
-		"trigger_reason": trigger_reason,
-		"attention_sources": sources.duplicate(true),
-		"heat": suspicion_level(),
-		"environment_id": str(current_environment.get("id", "")),
-		"environment_archetype_id": str(current_environment.get("archetype_id", "")),
-		"message": "Rourke walks you past the last friendly light.",
-	})
-	return {
-		"ok": true,
-		"message": "Rourke walks you past the floor. One pocket gets one last lie.",
-		"status": grand_casino_showdown_status(config),
-	}
+	return CasinoShowdown.start(self, config)
 
 
 func grand_casino_showdown_walk_item_index(item_id: String) -> int:
@@ -7581,71 +2620,13 @@ func grand_casino_showdown_walk_item_index(item_id: String) -> int:
 
 
 func resolve_grand_casino_showdown_walk(method: String, item_id: String, config: Dictionary = {}) -> Dictionary:
-	if not bool(narrative_flags.get("grand_casino_showdown_active", false)):
-		return {"ok": false, "message": "The walk has not started."}
-	if str(narrative_flags.get("grand_casino_showdown_step", "")) != GRAND_CASINO_SHOWDOWN_STEP_WALK:
-		return {"ok": false, "message": "The walk choice is already settled."}
-	if bool(narrative_flags.get("grand_casino_showdown_ditch_used", false)):
-		return {"ok": false, "message": "Only one pocket changes on this walk."}
-	var clean_method := method.strip_edges().to_lower()
-	var clean_item_id := item_id.strip_edges()
-	if not ["crew", "trash", "keep"].has(clean_method):
-		return {"ok": false, "message": "That walk choice is not available."}
-	var item_index := grand_casino_showdown_walk_item_index(clean_item_id) if clean_method != "keep" else -1
-	if clean_method != "keep" and item_index < 0:
-		return {"ok": false, "message": "That item is no longer in your pocket."}
-	if clean_method == "crew" and not GrandCasinoShowdownModelScript.crew_interacted(narrative_flags, debt):
-		return {"ok": false, "message": "The Crew has no reason to take your handoff."}
-	narrative_flags["grand_casino_showdown_ditch_used"] = true
-	narrative_flags["grand_casino_showdown_ditch_method"] = clean_method
-	narrative_flags["grand_casino_showdown_ditch_item_id"] = clean_item_id
-	var walk_config := JsonCoerceScript._copy_dict(config.get("walk", {}))
-	var message := "You keep every pocket steady while Rourke walks."
-	var heat_sting := 0
-	if clean_method == "crew":
-		var item_entry: Variant = inventory[item_index]
-		if typeof(item_entry) == TYPE_DICTIONARY:
-			narrative_flags["grand_casino_showdown_crew_handoff_item_entry"] = (item_entry as Dictionary).duplicate(true)
-		remove_available_carried_item(clean_item_id)
-		narrative_flags["grand_casino_showdown_crew_handoff_item_id"] = clean_item_id
-		message = "The Crew takes %s before the back-room door." % _showdown_item_label(item_entry)
-	elif clean_method == "trash":
-		remove_available_carried_item(clean_item_id)
-		var attempt := maxi(1, int(narrative_flags.get("grand_casino_showdown_attempt", 1)))
-		var trash_rng := create_rng("grand_casino_showdown_walk").fork("attempt:%d:item:%s" % [attempt, clean_item_id])
-		var flavors := JsonCoerceScript._copy_array(walk_config.get("trash_flavors", []))
-		var flavor: Dictionary = (trash_rng.pick(flavors, {}) as Dictionary).duplicate(true) if not flavors.is_empty() else {}
-		var flavor_id := str(flavor.get("id", "discard"))
-		var seen_chance := clampi(int(walk_config.get("trash_seen_chance_percent", 15)), 0, 100)
-		var seen := trash_rng.randi_range(1, 100) <= seen_chance
-		narrative_flags["grand_casino_showdown_trash_flavor"] = flavor_id
-		narrative_flags["grand_casino_showdown_trash_seen"] = seen
-		message = str(flavor.get("message", "The item disappears before the search."))
-		if seen:
-			heat_sting = add_suspicion("grand_casino_showdown_trash_seen", maxi(0, int(walk_config.get("trash_seen_heat", 4))), "behavior", false, {
-				"action_kind": "showdown",
-				"room_id": _grand_casino_room_id_for_environment(current_environment),
-			})
-			message += " A floor attendant sees the motion."
-	log_story({
-		"type": "grand_casino_showdown_walk",
-		"event_id": GRAND_CASINO_SHOWDOWN_EVENT_ID,
-		"method": clean_method,
-		"item_id": clean_item_id,
-		"trash_seen": bool(narrative_flags.get("grand_casino_showdown_trash_seen", false)),
-		"suspicion_delta": heat_sting,
-		"message": message,
-	})
-	var pat_down := _apply_grand_casino_showdown_pat_down(config)
-	if is_terminal():
-		return {"ok": true, "success": false, "message": str(pat_down.get("message", message)), "status": grand_casino_showdown_status(config)}
-	return {"ok": true, "message": "%s %s" % [message, str(pat_down.get("message", ""))], "status": grand_casino_showdown_status(config)}
+	return CasinoShowdown.resolve_walk(self, method, item_id, config)
 
 
 func continue_grand_casino_showdown_pat_down(config: Dictionary = {}) -> Dictionary:
 	if not bool(narrative_flags.get("grand_casino_showdown_active", false)) or str(narrative_flags.get("grand_casino_showdown_step", "")) != GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN:
 		return {"ok": false, "message": "The search is not waiting."}
-	_prepare_grand_casino_showdown_interrogation(config)
+	CasinoShowdown.prepare_interrogation(self, config)
 	var status := grand_casino_showdown_interrogation_status(config)
 	return {
 		"ok": true,
@@ -7655,89 +2636,11 @@ func continue_grand_casino_showdown_pat_down(config: Dictionary = {}) -> Diction
 
 
 func resolve_grand_casino_showdown_interrogation(choice_id: String, config: Dictionary = {}) -> Dictionary:
-	if not bool(narrative_flags.get("grand_casino_showdown_active", false)) or str(narrative_flags.get("grand_casino_showdown_step", "")) != GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION:
-		return {"ok": false, "message": "Rourke is not waiting on that answer."}
-	var selected_choice: Dictionary = {}
-	for choice_value in grand_casino_showdown_interrogation_choices(config):
-		if typeof(choice_value) == TYPE_DICTIONARY and str((choice_value as Dictionary).get("id", "")) == choice_id:
-			selected_choice = (choice_value as Dictionary).duplicate(true)
-			break
-	if selected_choice.is_empty():
-		return {"ok": false, "message": "That answer is not available."}
-	var interrogation := grand_casino_showdown_interrogation_status(config)
-	var beat_index := maxi(0, int(interrogation.get("beat_index", 0)))
-	var answer := {
-		"beat": beat_index + 1,
-		"evidence_id": str(interrogation.get("evidence_id", "")),
-		"choice_id": choice_id,
-		"strength": int(selected_choice.get("strength", 0)),
-		"pressure_modifier": int(selected_choice.get("pressure_modifier", 0)),
-		"fact_modifier": int(selected_choice.get("fact_modifier", 0)),
-	}
-	var answers := JsonCoerceScript._copy_array(narrative_flags.get("grand_casino_showdown_interrogation_answers", []))
-	answers.append(answer)
-	narrative_flags["grand_casino_showdown_interrogation_answers"] = answers
-	narrative_flags["grand_casino_showdown_interrogation_beat"] = beat_index + 1
-	narrative_flags["grand_casino_showdown_pressure_choice"] = choice_id
-	if choice_id == "take_the_edge":
-		narrative_flags["grand_casino_showdown_edge_taken"] = true
-		narrative_flags["grand_casino_cheat_evidence"] = true
-		narrative_flags["grand_casino_watched_cheat_evidence"] = true
-		narrative_flags["grand_casino_attention_watched_cheat"] = true
-	log_story({
-		"type": "grand_casino_showdown_interrogation",
-		"event_id": GRAND_CASINO_SHOWDOWN_EVENT_ID,
-		"beat": beat_index + 1,
-		"evidence_id": str(answer.get("evidence_id", "")),
-		"choice_id": choice_id,
-		"strength": int(answer.get("strength", 0)),
-		"message": "Rourke records the answer like it was always evidence.",
-	})
-	var evidence_ids := JsonCoerceScript._copy_array(narrative_flags.get("grand_casino_showdown_interrogation_evidence", []))
-	if beat_index + 1 < evidence_ids.size():
-		var next_status := grand_casino_showdown_interrogation_status(config)
-		return {
-			"ok": true,
-			"message": str(next_status.get("evidence_text", "Rourke turns the page.")),
-			"status": grand_casino_showdown_status(config),
-		}
-	var terms := _build_grand_casino_duel_terms(config)
-	narrative_flags["grand_casino_duel_terms"] = terms
-	var duel := _begin_grand_casino_duel(terms)
-	log_story({
-		"type": "grand_casino_duel_terms",
-		"event_id": GRAND_CASINO_SHOWDOWN_EVENT_ID,
-		"player_stack": int(JsonCoerceScript._copy_dict(terms.get("starting_stacks", {})).get("player", 0)),
-		"rourke_stack": int(JsonCoerceScript._copy_dict(terms.get("starting_stacks", {})).get("rourke", 0)),
-		"rourke_aggression": int(terms.get("rourke_aggression", 0)),
-		"rourke_cheat_level": int(terms.get("rourke_cheat_level", 0)),
-		"message": "The questions set the chips and Rourke's edge.",
-	})
-	return {
-		"ok": true,
-		"duel_ready": true,
-		"message": str(duel.get("last_bark", "Rourke cuts the cards in the Back Room.")),
-		"duel": duel,
-		"status": grand_casino_showdown_status(config),
-	}
+	return CasinoShowdown.resolve_interrogation(self, choice_id, config)
 
 
 func _begin_grand_casino_duel(terms: Dictionary) -> Dictionary:
-	var existing := JsonCoerceScript._copy_dict(narrative_flags.get("grand_casino_duel_state", {}))
-	if not existing.is_empty() and str(existing.get("status", "")) == "active":
-		narrative_flags["grand_casino_showdown_step"] = GRAND_CASINO_SHOWDOWN_STEP_DUEL
-		return existing
-	var attempt := maxi(1, int(narrative_flags.get("grand_casino_showdown_attempt", 1)))
-	var duel_rng := create_rng("grand_casino_duel").fork("attempt:%d:setup" % attempt)
-	var duel := GrandCasinoDuelModelScript.initialize(terms, duel_rng)
-	duel["attempt"] = attempt
-	duel["input_index"] = 0
-	narrative_flags["grand_casino_duel_state"] = duel.duplicate(true)
-	narrative_flags["grand_casino_showdown_step"] = GRAND_CASINO_SHOWDOWN_STEP_DUEL
-	narrative_flags.erase("grand_casino_showdown_roll")
-	narrative_flags.erase("grand_casino_showdown_success_chance")
-	narrative_flags.erase("grand_casino_showdown_modifiers")
-	return duel
+	return CasinoShowdown.begin_duel(self, terms)
 
 
 func grand_casino_outward_travel_locked() -> bool:
@@ -7788,149 +2691,15 @@ func grand_casino_duel_call_out(edge_id: String) -> Dictionary:
 
 
 func apply_grand_casino_duel_hand(hand_result: Dictionary) -> Dictionary:
-	var terms := grand_casino_duel_terms()
-	var outcome := GrandCasinoDuelModelScript.apply_hand(grand_casino_duel_status(), hand_result, terms)
-	if not bool(outcome.get("ok", false)):
-		return outcome
-	var state := JsonCoerceScript._copy_dict(outcome.get("state", {}))
-	narrative_flags["grand_casino_duel_state"] = state
-	var recorded_hands := JsonCoerceScript._copy_array(state.get("hands", []))
-	var recorded := JsonCoerceScript._copy_dict(recorded_hands.back()) if not recorded_hands.is_empty() else {}
-	log_story({
-		"type": "grand_casino_duel_hand",
-		"event_id": GRAND_CASINO_SHOWDOWN_EVENT_ID,
-		"hand": int(recorded.get("hand_index", 0)) + 1,
-		"transfer": int(recorded.get("transfer", 0)),
-		"player_stack": int(state.get("player_stack", 0)),
-		"rourke_stack": int(state.get("rourke_stack", 0)),
-		"player_cheat_caught": bool(recorded.get("player_cheat_caught", false)),
-		"message": str(hand_result.get("message", "The house table settles one hand.")),
-	})
-	_finalize_grand_casino_duel_if_complete(state)
-	outcome["state"] = state
-	return outcome
+	return CasinoShowdown.apply_duel_hand(self, hand_result)
 
 
 func _finalize_grand_casino_duel_if_complete(state: Dictionary) -> void:
-	if is_terminal() or str(state.get("status", "")) != "complete":
-		return
-	var outcome := str(state.get("outcome", ""))
-	var margin := int(state.get("margin", int(state.get("player_stack", 0)) - int(state.get("rourke_stack", 0))))
-	narrative_flags["grand_casino_duel_outcome"] = outcome
-	narrative_flags["grand_casino_showdown_margin"] = margin
-	narrative_flags["grand_casino_showdown_success"] = outcome != GrandCasinoDuelModelScript.OUTCOME_TAKEN_OUT_BACK
-	narrative_flags["grand_casino_duel_hands_played"] = JsonCoerceScript._copy_array(state.get("hands", [])).size()
-	match outcome:
-		GrandCasinoDuelModelScript.OUTCOME_WALK_OUT_CLEAN:
-			var cashed_chips := grand_casino_chips
-			if cashed_chips > 0:
-				var cashout := _settle_grand_casino_chip_cashout(cashed_chips, grand_casino_chip_exchange_rate())
-				if not bool(cashout.get("ok", false)):
-					return
-			narrative_flags["grand_casino_duel_cashed_chip_amount"] = cashed_chips
-			_complete_grand_casino_showdown_success("Rourke closes the table. Linda cashes your casino chips and the elevator opens.")
-		GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR:
-			_complete_grand_casino_showdown_shown_door()
-		_:
-			var ending_reason := "Your duel stack is empty." if int(state.get("player_stack", 0)) <= 0 else "You finished below the margin needed to walk out."
-			_complete_grand_casino_showdown_failure("%s Security takes you through the back door." % ending_reason)
-
-
-func _complete_grand_casino_showdown_shown_door() -> void:
-	var chip_amount := maxi(0, grand_casino_chips)
-	var rules := JsonCoerceScript._copy_dict(grand_casino_duel_terms().get("rules", {}))
-	var score_percent := clampi(int(rules.get("uncashed_chip_score_percent", 50)), 0, 100)
-	var score_value := int(floor(float(chip_amount * score_percent) / 100.0))
-	narrative_flags["grand_casino_walked_with_chips"] = true
-	narrative_flags["grand_casino_uncashed_chip_amount"] = chip_amount
-	narrative_flags["grand_casino_uncashed_chip_score_percent"] = score_percent
-	narrative_flags["grand_casino_uncashed_chip_score_value"] = score_value
-	narrative_flags["demo_finale_last_branch"] = GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR
-	_return_grand_casino_crew_handoff()
-	_clear_grand_casino_showdown_terminal_flags()
-	narrative_flags["grand_casino_endgame_state"] = GRAND_CASINO_STATE_VICTORY
-	var message := "Rourke opens the service door and closes the Cage. %d house chips leave cold in your pocket." % chip_amount
-	var status := demo_objective_status()
-	if not bool(status.get("grand_casino_objective", false)):
-		status = {"id": GRAND_CASINO_OBJECTIVE_ID, "target_bankroll": bankroll, "victory_message": message}
-	_complete_demo_objective(status, message, {
-		"finale_event_id": GRAND_CASINO_SHOWDOWN_EVENT_ID,
-		"finale_branch": GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR,
-		"demo_victory_route": GRAND_CASINO_SHOWDOWN_ROUTE,
-	})
-	_log_demo_finale_result(GRAND_CASINO_SHOWDOWN_EVENT_ID, GrandCasinoDuelModelScript.OUTCOME_SHOWN_THE_DOOR, message, true)
-
-
-func _apply_grand_casino_showdown_pat_down(config: Dictionary) -> Dictionary:
-	var pat_down_config := JsonCoerceScript._copy_dict(config.get("pat_down", {}))
-	var pat_down := GrandCasinoShowdownModelScript.pat_down(
-		inventory,
-		pat_down_config,
-		bool(narrative_flags.get("grand_casino_watched_cheat_evidence", false))
-	)
-	var confiscated := JsonCoerceScript._copy_array(pat_down.get("confiscated_items", []))
-	for item_value in confiscated:
-		while grand_casino_showdown_walk_item_index(str(item_value)) >= 0:
-			remove_available_carried_item(str(item_value))
-	narrative_flags["grand_casino_showdown_pat_down"] = pat_down.duplicate(true)
-	narrative_flags["grand_casino_showdown_step"] = GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN
-	var tier := str(pat_down.get("tier", "clean"))
-	var tier_messages := JsonCoerceScript._copy_dict(pat_down_config.get("tier_messages", {}))
-	var message := str(tier_messages.get(tier, "Rourke's search ends."))
-	log_story({
-		"type": "grand_casino_showdown_pat_down",
-		"event_id": GRAND_CASINO_SHOWDOWN_EVENT_ID,
-		"tier": tier,
-		"contraband_items": JsonCoerceScript._copy_array(pat_down.get("contraband_items", [])),
-		"surveillance_items": JsonCoerceScript._copy_array(pat_down.get("surveillance_items", [])),
-		"confiscated_items": confiscated,
-		"handicap": int(pat_down.get("handicap", 0)),
-		"message": message,
-	})
-	if tier == "blatant":
-		var seized := PackedStringArray()
-		for item_value in confiscated:
-			seized.append(str(item_value).replace("_", " ").capitalize())
-		message = "%s Confiscated: %s." % [str(pat_down_config.get("blatant_failure_message", "Rourke ends the search.")), ", ".join(seized)]
-		message += " A watched cheat with contraband ends the run." if bool(pat_down.get("watched_escalation", false)) else " The contraband ends the run before the first hand."
-		narrative_flags["grand_casino_showdown_success"] = false
-		_complete_grand_casino_showdown_failure(message)
-	return {"tier": tier, "message": message, "pat_down": pat_down}
-
-
-func _prepare_grand_casino_showdown_interrogation(config: Dictionary) -> void:
-	var interrogation_config := JsonCoerceScript._copy_dict(config.get("interrogation", {}))
-	var beat_count := maxi(1, int(interrogation_config.get("beat_count", 3)))
-	var attempt := maxi(1, int(narrative_flags.get("grand_casino_showdown_attempt", 1)))
-	var evidence_rng := create_rng("grand_casino_showdown_interrogation").fork("attempt:%d:evidence" % attempt)
-	var selected := GrandCasinoShowdownModelScript.select_evidence(
-		_grand_casino_showdown_fact_snapshot(),
-		JsonCoerceScript._copy_array(interrogation_config.get("evidence", [])),
-		beat_count,
-		evidence_rng
-	)
-	var evidence_ids: Array = []
-	for evidence_value in selected:
-		if typeof(evidence_value) == TYPE_DICTIONARY:
-			evidence_ids.append(str((evidence_value as Dictionary).get("id", "")))
-	narrative_flags["grand_casino_showdown_interrogation_evidence"] = evidence_ids
-	narrative_flags["grand_casino_showdown_interrogation_beat"] = 0
-	narrative_flags["grand_casino_showdown_interrogation_answers"] = []
-	narrative_flags["grand_casino_showdown_step"] = GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION
+	CasinoShowdown.finalize_duel_if_complete(self, state)
 
 
 func _grand_casino_showdown_fact_snapshot() -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_showdown_fact_snapshot()
-
-
-func _build_grand_casino_duel_terms(config: Dictionary) -> Dictionary:
-	return GrandCasinoShowdownModelScript.build_duel_terms(
-		_grand_casino_showdown_fact_snapshot(),
-		JsonCoerceScript._copy_dict(narrative_flags.get("grand_casino_showdown_pat_down", {})),
-		JsonCoerceScript._copy_array(narrative_flags.get("grand_casino_showdown_interrogation_answers", [])),
-		JsonCoerceScript._copy_array(narrative_flags.get("grand_casino_showdown_interrogation_evidence", [])),
-		JsonCoerceScript._copy_dict(config.get("duel_terms", {}))
-	)
 
 
 func _showdown_evidence_definition(definitions: Array, evidence_id: String) -> Dictionary:
@@ -7940,128 +2709,12 @@ func _showdown_evidence_definition(definitions: Array, evidence_id: String) -> D
 	return {}
 
 
-func _showdown_item_label(item_entry: Variant) -> String:
-	var item_id := _inventory_item_id(item_entry)
-	var definition: Dictionary = item_entry if typeof(item_entry) == TYPE_DICTIONARY else _item_definition(item_id)
-	return str(definition.get("display_name", item_id.replace("_", " ").capitalize()))
-
-
 func _signed_showdown_value(value: int) -> String:
 	return "+%d" % value if value > 0 else str(value)
 
 
 func apply_demo_finale_result(finale_data: Dictionary) -> Dictionary:
-	if finale_data.is_empty():
-		return demo_objective_status()
-	var event_id := str(finale_data.get("event_id", narrative_flags.get("demo_finale_event_id", ""))).strip_edges()
-	var branch := str(finale_data.get("branch", finale_data.get("outcome", ""))).strip_edges()
-	var status := demo_objective_status()
-	var default_message := str(status.get("victory_message", "You beat the house for now."))
-	var message := str(finale_data.get("message", default_message)).strip_edges()
-	if message.is_empty():
-		message = default_message
-	if event_id == GRAND_CASINO_HIGH_ROLLER_EVENT_ID and ["win", "win_clean", "win_uncaught"].has(branch):
-		return complete_grand_casino_high_roller_cashout({"success_message": message})
-	match branch:
-		"win", "win_clean", "win_uncaught":
-			_clear_demo_finale_pending(event_id)
-			_complete_demo_objective(status, message, {
-				"finale_event_id": event_id,
-				"finale_branch": branch,
-				"demo_victory_route": str(finale_data.get("route", event_id)).strip_edges(),
-			})
-		"caught", "caught_cheating":
-			_clear_demo_finale_pending(event_id)
-			narrative_flags["demo_finale_caught"] = true
-			narrative_flags["demo_finale_last_branch"] = branch
-			fail_run(FAILURE_POLICE_CAPTURE, message if not message.is_empty() else POLICE_CAPTURE_FAILURE_MESSAGE)
-			_log_demo_finale_result(event_id, branch, message, true)
-		"lose", "lose_duel":
-			narrative_flags["demo_finale_last_branch"] = branch
-			narrative_flags["demo_finale_pending"] = has_liquid_run_funds()
-			if not event_id.is_empty():
-				narrative_flags["demo_finale_event_id"] = event_id
-				narrative_flags["%s_pending" % event_id] = has_liquid_run_funds()
-				_ensure_current_event_id(event_id)
-			if not has_liquid_run_funds():
-				_clear_demo_finale_pending(event_id)
-				fail_run(FAILURE_BANKROLL_ZERO, BANKROLL_ZERO_FAILURE_MESSAGE)
-				_log_demo_finale_result(event_id, branch, BANKROLL_ZERO_FAILURE_MESSAGE, true)
-			else:
-				_log_demo_finale_result(event_id, branch, message, false)
-		_:
-			_log_demo_finale_result(event_id, "unknown", message, false)
-	return demo_objective_status()
-
-
-func _complete_grand_casino_showdown_success(message: String) -> void:
-	_return_grand_casino_crew_handoff()
-	_clear_grand_casino_showdown_terminal_flags()
-	narrative_flags["grand_casino_endgame_state"] = GRAND_CASINO_STATE_VICTORY
-	var status := demo_objective_status()
-	if not bool(status.get("grand_casino_objective", false)):
-		status = {
-			"id": GRAND_CASINO_OBJECTIVE_ID,
-			"target_bankroll": bankroll,
-			"victory_message": message,
-		}
-	_complete_demo_objective(status, message, {
-		"finale_event_id": GRAND_CASINO_SHOWDOWN_EVENT_ID,
-		"finale_branch": GRAND_CASINO_SHOWDOWN_ROUTE,
-		"demo_victory_route": GRAND_CASINO_SHOWDOWN_ROUTE,
-	})
-	_log_demo_finale_result(GRAND_CASINO_SHOWDOWN_EVENT_ID, GRAND_CASINO_SHOWDOWN_ROUTE, message, true)
-
-
-func _complete_grand_casino_showdown_failure(message: String) -> void:
-	var handoff_item_id := str(narrative_flags.get("grand_casino_showdown_crew_handoff_item_id", ""))
-	if not handoff_item_id.is_empty():
-		narrative_flags["grand_casino_showdown_crew_handoff_lost_on_failure"] = handoff_item_id
-		narrative_flags.erase("grand_casino_showdown_crew_handoff_item_id")
-		narrative_flags.erase("grand_casino_showdown_crew_handoff_item_entry")
-		log_story({
-			"type": "grand_casino_showdown_crew_handoff_lost",
-			"event_id": GRAND_CASINO_SHOWDOWN_EVENT_ID,
-			"item_id": handoff_item_id,
-			"message": "The Crew cannot return the handoff after Rourke's ending.",
-		})
-	_clear_grand_casino_showdown_terminal_flags()
-	narrative_flags["grand_casino_endgame_state"] = GRAND_CASINO_STATE_FAILURE
-	narrative_flags["demo_finale_last_branch"] = FAILURE_CASINO_TAKEN_OUT_BACK
-	fail_run(FAILURE_CASINO_TAKEN_OUT_BACK, message)
-	_log_demo_finale_result(GRAND_CASINO_SHOWDOWN_EVENT_ID, FAILURE_CASINO_TAKEN_OUT_BACK, message, true)
-
-
-func _return_grand_casino_crew_handoff() -> void:
-	var handoff_item_id := str(narrative_flags.get("grand_casino_showdown_crew_handoff_item_id", ""))
-	if handoff_item_id.is_empty():
-		return
-	var item_entry := JsonCoerceScript._copy_dict(narrative_flags.get("grand_casino_showdown_crew_handoff_item_entry", {}))
-	if not item_entry.is_empty():
-		if _inventory_item_id(item_entry) != handoff_item_id:
-			return
-		if not carries_item(handoff_item_id):
-			inventory.append(item_entry.duplicate(true))
-			invalidate_inventory_effect_cache()
-	else:
-		add_item(handoff_item_id)
-	narrative_flags.erase("grand_casino_showdown_crew_handoff_item_id")
-	narrative_flags.erase("grand_casino_showdown_crew_handoff_item_entry")
-	narrative_flags["grand_casino_showdown_crew_handoff_returned"] = handoff_item_id
-	log_story({
-		"type": "grand_casino_showdown_crew_handoff_returned",
-		"event_id": GRAND_CASINO_SHOWDOWN_EVENT_ID,
-		"item_id": handoff_item_id,
-		"message": "The Crew returns the handoff outside the casino.",
-	})
-
-
-func _clear_grand_casino_showdown_terminal_flags() -> void:
-	_clear_demo_finale_pending(GRAND_CASINO_SHOWDOWN_EVENT_ID)
-	narrative_flags["grand_casino_showdown_pending"] = false
-	narrative_flags["grand_casino_showdown_active"] = false
-	narrative_flags["grand_casino_high_roller_ready"] = false
-	narrative_flags["high_roller_cashout_pending"] = false
+	return CasinoShowdown.apply_demo_finale_result(self, finale_data)
 
 
 func _clear_grand_casino_clean_cashout_ready() -> void:
@@ -8071,22 +2724,6 @@ func _clear_grand_casino_clean_cashout_ready() -> void:
 	if not bool(narrative_flags.get("grand_casino_showdown_pending", false)) and not bool(narrative_flags.get("grand_casino_showdown_active", false)):
 		if run_status == RUN_STATUS_ACTIVE or run_status == RUN_STATUS_DISTRESSED:
 			narrative_flags["grand_casino_endgame_state"] = GRAND_CASINO_STATE_PRE
-
-
-func _grand_casino_showdown_modifier_breakdown(choice_id: String) -> Dictionary:
-	return _grand_casino_run_facade._grand_casino_showdown_modifier_breakdown(choice_id)
-
-
-func _grand_casino_showdown_item_modifier(has_cheat_evidence: bool) -> int:
-	return _grand_casino_run_facade._grand_casino_showdown_item_modifier(has_cheat_evidence)
-
-
-func _grand_casino_showdown_alcohol_debt_penalty() -> int:
-	return _grand_casino_run_facade._grand_casino_showdown_alcohol_debt_penalty()
-
-
-func _grand_casino_showdown_prior_boss_modifier() -> int:
-	return _grand_casino_run_facade._grand_casino_showdown_prior_boss_modifier()
 
 
 func _complete_demo_objective(status: Dictionary, override_message: String = "", finale_context: Dictionary = {}) -> void:
@@ -8175,89 +2812,14 @@ func _log_demo_finale_result(event_id: String, branch: String, message: String, 
 
 
 func pit_boss_watch_status(environment: Dictionary = {}) -> Dictionary:
-	var source := environment if not environment.is_empty() else current_environment
-	var security := JsonCoerceScript._copy_dict(source.get("security_profile", {}))
-	var boss := JsonCoerceScript._copy_dict(security.get("pit_boss", {}))
-	if not bool(boss.get("enabled", false)):
-		return {"active": false}
-	var player_room := _grand_casino_room_id_for_environment(source)
-	var label := str(boss.get("label", "Pit boss"))
-	var base_bonus := maxi(0, int(boss.get("cheat_heat_bonus", 25)))
-	if rourke_off_floor_actions > 0 or rourke_current_room.is_empty():
-		return {
-			"active": false,
-			"watched": false,
-			"label": label,
-			"cheat_heat_bonus": 0,
-			"base_cheat_heat_bonus": base_bonus,
-			"rourke_room": "",
-			"rourke_off_floor_actions": rourke_off_floor_actions,
-			"summary": "%s is off the floor escorting a rival. This is the cleanest opening." % label,
-		}
-	if player_room.is_empty() or rourke_current_room != player_room:
-		return {
-			"active": false,
-			"watched": false,
-			"label": label,
-			"cheat_heat_bonus": 0,
-			"base_cheat_heat_bonus": base_bonus,
-			"rourke_room": rourke_current_room,
-			"rourke_spot": rourke_current_spot,
-			"summary": "%s is working the %s." % [label, _grand_casino_room_display_name(rourke_current_room)],
-		}
-	var cycle_length := maxi(1, int(boss.get("cycle_length", 4)))
-	var watched_turns := clampi(int(boss.get("watched_turns", 2)), 0, cycle_length)
-	var phase := int(source.get("turns", 0)) % cycle_length
-	if phase < 0:
-		phase += cycle_length
-	var watched := phase < watched_turns
-	if int(narrative_flags.get("lights_out_unwatched_actions", 0)) > 0:
-		return {
-			"active": true,
-			"label": label,
-			"watched": false,
-			"phase": phase,
-			"cycle_length": cycle_length,
-			"watched_turns": watched_turns,
-			"cheat_heat_bonus": 0,
-			"base_cheat_heat_bonus": base_bonus,
-			"summary": "The lights are out; staff cannot watch this action.",
-			"temporary_modifier": "lights_out",
-			"remaining_actions": int(narrative_flags.get("lights_out_unwatched_actions", 0)),
-			"rourke_room": rourke_current_room,
-			"rourke_spot": rourke_current_spot,
-			"rourke_facing": rourke_facing,
-		}
-	var shift_actions := maxi(0, int(narrative_flags.get("shift_change_rookie_actions", 0)))
-	var effective_base_bonus := maxi(0, base_bonus - (12 if shift_actions > 0 else 0))
-	var bonus := effective_base_bonus if watched else 0
-	var summary := str(boss.get("watched_text", "%s is watching." % label)) if watched else str(boss.get("clear_text", "%s is turned away." % label))
-	if shift_actions > 0:
-		summary = "%s A rookie is on handoff; cheat heat is softened for %s." % [summary, PlayerTextScript.count_text("action", shift_actions)]
-	return {
-		"active": true,
-		"label": label,
-		"watched": watched,
-		"phase": phase,
-		"cycle_length": cycle_length,
-		"watched_turns": watched_turns,
-		"cheat_heat_bonus": bonus,
-		"base_cheat_heat_bonus": base_bonus,
-		"effective_base_cheat_heat_bonus": effective_base_bonus,
-		"summary": summary,
-		"temporary_modifier": "shift_change" if shift_actions > 0 else "",
-		"remaining_actions": shift_actions,
-		"rourke_room": rourke_current_room,
-		"rourke_spot": rourke_current_spot,
-		"rourke_facing": rourke_facing,
-	}
+	return CasinoFloor.pit_boss_watch_status(self, environment)
 
 
 func record_grand_casino_room_heat_gain(room_id: String, amount: int) -> void:
 	var normalized_room := room_id.strip_edges()
 	if not GRAND_CASINO_ARCHETYPE_IDS.has(normalized_room) or amount <= 0:
 		return
-	grand_casino_room_heat_accumulators = _normalize_grand_casino_room_heat_accumulators(grand_casino_room_heat_accumulators)
+	grand_casino_room_heat_accumulators = CasinoFloor.normalize_room_heat_accumulators(grand_casino_room_heat_accumulators)
 	grand_casino_room_heat_accumulators[normalized_room] = maxi(0, int(grand_casino_room_heat_accumulators.get(normalized_room, 0)) + amount)
 
 
@@ -8265,125 +2827,8 @@ func grand_casino_living_floor_snapshot(environment: Dictionary = {}) -> Diction
 	return _grand_casino_run_facade.grand_casino_living_floor_snapshot(environment)
 
 
-func _grand_casino_runtime_object_manifest_entries(environment: Dictionary) -> Array:
-	if not _is_grand_casino_environment(environment):
-		return []
-	var snapshot := grand_casino_living_floor_snapshot(environment)
-	if snapshot.is_empty():
-		return []
-	var entries: Array = []
-	var escort := JsonCoerceScript._copy_dict(snapshot.get("escort", {}))
-	var rourke := JsonCoerceScript._copy_dict(snapshot.get("rourke", {}))
-	if not escort.is_empty():
-		entries.append({
-			"object_id": "grand_living:rourke",
-			"runtime_owner": "grand_casino_living_floor",
-			"object_type": "character",
-			"visual_type": "character",
-			"slot_family": "event",
-			"placement_class": "standing_person",
-			"render_key": "grand_rourke",
-			"label": "Rourke",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": 0,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-			"metadata": {
-				"role": "escort",
-				"facing": "right",
-			},
-		})
-		var escorted_id := str(escort.get("cheater_id", "escorted_rival")).strip_edges()
-		if escorted_id.is_empty():
-			escorted_id = "escorted_rival"
-		entries.append({
-			"object_id": "grand_living:rival:%s" % escorted_id,
-			"runtime_owner": "grand_casino_living_floor",
-			"object_type": "character",
-			"visual_type": "character",
-			"slot_family": "event",
-			"placement_class": "standing_person",
-			"render_key": "grand_rival",
-			"label": str(escort.get("cheater_name", "Rival Counter")),
-			"spot_field": "runtime_object_manifest_entries",
-			"index": 1,
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-			"metadata": {
-				"role": "escort",
-				"tell": str(escort.get("tell", "heel_tap")),
-				"idle_phase": 0,
-			},
-		})
-		return entries
-
-	if bool(rourke.get("present", false)):
-		entries.append({
-			"object_id": "grand_living:rourke",
-			"runtime_owner": "grand_casino_living_floor",
-			"object_type": "character",
-			"visual_type": "character",
-			"slot_family": "event",
-			"placement_class": "standing_person",
-			"render_key": "grand_rourke",
-			"label": "Rourke",
-			"spot_field": "runtime_object_manifest_entries",
-			"index": entries.size(),
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-			"metadata": {
-				"role": "pit_boss",
-				"spot": str(rourke.get("spot", "")),
-				"facing": str(rourke.get("facing", "right")),
-			},
-		})
-	var rivals := JsonCoerceScript._copy_array(snapshot.get("rivals", []))
-	rivals.sort_custom(func(left_value: Variant, right_value: Variant) -> bool:
-		return str(JsonCoerceScript._copy_dict(left_value).get("id", "")) < str(JsonCoerceScript._copy_dict(right_value).get("id", ""))
-	)
-	for rival_value in rivals:
-		if typeof(rival_value) != TYPE_DICTIONARY:
-			continue
-		var rival := rival_value as Dictionary
-		var rival_id := str(rival.get("id", "")).strip_edges()
-		if rival_id.is_empty():
-			continue
-		entries.append({
-			"object_id": "grand_living:rival:%s" % rival_id,
-			"runtime_owner": "grand_casino_living_floor",
-			"object_type": "character",
-			"visual_type": "character",
-			"slot_family": "event",
-			"placement_class": "standing_person",
-			"render_key": "grand_rival",
-			"label": str(rival.get("display_name", "Rival Counter")),
-			"spot_field": "runtime_object_manifest_entries",
-			"index": entries.size(),
-			"required": true,
-			"active": true,
-			"physical": true,
-			"action_ids": [],
-			"metadata": {
-				"role": "rival",
-				"spot": int(rival.get("spot", 0)),
-				"tell": str(rival.get("tell", "chip_riffle")),
-				"idle_phase": int(rival.get("idle_phase", 0)),
-			},
-		})
-	return entries
-
-
 func _sync_grand_casino_runtime_object_manifest_entries(environment: Dictionary) -> bool:
-	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
-	var next_entries := _retain_other_manifest_entries(prior_entries, ["grand_casino_living_floor"])
-	next_entries.append_array(_grand_casino_runtime_object_manifest_entries(environment))
-	return _publish_runtime_manifest_entries(environment, prior_entries, next_entries)
+	return CasinoFloor.sync_runtime_object_manifest_entries(self, environment)
 
 
 func grand_casino_staffing_snapshot(environment: Dictionary = {}) -> Dictionary:
@@ -8431,67 +2876,12 @@ func _initialize_grand_casino_staffing(environment: Dictionary = {}) -> void:
 	grand_casino_staffing["rotation_cue_shown_day"] = shown_day
 
 
-func _grand_casino_staffing_projection(environment: Dictionary) -> Dictionary:
-	return _grand_casino_run_facade._grand_casino_staffing_projection(environment)
-
-
-func _advance_grand_casino_staff_day_rollovers(previous_day: int, next_day: int) -> void:
-	if previous_day >= next_day:
-		return
-	for day_index in range(previous_day + 1, next_day + 1):
-		grand_casino_staffing = _grand_casino_staffing_for_day(day_index)
-		_seed_rival_cheater_cast(day_index)
-
-
 func _grand_casino_staffing_for_day(day_index: int, config_override: Dictionary = {}) -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_staffing_for_day(day_index, config_override)
 
 
-func _grand_casino_staffing_for_previous_day(day_index: int, config: Dictionary, chance: int) -> Dictionary:
-	return _grand_casino_run_facade._grand_casino_staffing_for_previous_day(day_index, config, chance)
-
-
-func _grand_casino_staff_pick(roster: Array, previous: Dictionary, rng: RngStream, rotate: bool) -> Dictionary:
-	return _grand_casino_run_facade._grand_casino_staff_pick(roster, previous, rng, rotate)
-
-
 func _grand_casino_staff_config(environment: Dictionary = {}) -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_staff_config(environment)
-
-
-func _grand_casino_staff_roster(config: Dictionary, role_id: String) -> Array:
-	return _grand_casino_run_facade._grand_casino_staff_roster(config, role_id)
-
-
-func _queue_grand_casino_entry_cue(previous_was_grand_casino: bool) -> void:
-	if not _is_grand_casino_environment(current_environment):
-		return
-	var config := _grand_casino_staff_config()
-	var parts: Array = []
-	var cue := {"day": game_day(), "rotation": false, "memory_key": ""}
-	if bool(grand_casino_staffing.get("rotation_occurred", false)) and int(grand_casino_staffing.get("rotation_cue_shown_day", 0)) != game_day():
-		var rotation_lines: Array = config.get("rotation_cue_lines", []) if typeof(config.get("rotation_cue_lines", [])) == TYPE_ARRAY else []
-		if not rotation_lines.is_empty():
-			parts.append(str(rotation_lines[0]))
-		cue["rotation"] = true
-	if not previous_was_grand_casino and _grand_casino_has_prior_visit():
-		var memory_key := _grand_casino_dominant_memory_key(config)
-		var memory_lines: Dictionary = config.get("memory_lines", {}) if typeof(config.get("memory_lines", {})) == TYPE_DICTIONARY else {}
-		var memory_line := str(memory_lines.get(memory_key, GRAND_CASINO_MEMORY_DEFAULT_LINES.get(memory_key, ""))).strip_edges()
-		if not memory_line.is_empty():
-			parts.append(memory_line)
-		cue["memory_key"] = memory_key
-	if parts.is_empty():
-		return
-	cue["message"] = " ".join(parts)
-	grand_casino_staffing["entry_cue"] = cue
-	log_story({
-		"type": "grand_casino_entry_memory",
-		"day": game_day(),
-		"memory_key": str(cue.get("memory_key", "")),
-		"rotation": bool(cue.get("rotation", false)),
-		"message": str(cue.get("message", "")),
-	})
 
 
 func _grand_casino_has_prior_visit() -> bool:
@@ -8512,215 +2902,10 @@ static func _grand_casino_staff_assignments(staffing: Dictionary) -> Dictionary:
 	return GrandCasinoRunFacadeScript._grand_casino_staff_assignments(staffing)
 
 
-func _initialize_grand_casino_living_floor() -> void:
-	if not _is_grand_casino_environment(current_environment):
-		return
-	grand_casino_room_heat_accumulators = _normalize_grand_casino_room_heat_accumulators(grand_casino_room_heat_accumulators)
-	if rourke_current_room.is_empty() and rourke_off_floor_actions <= 0:
-		var initial_rng := create_rng("rourke_floor").fork("initial:day:%d" % game_day())
-		rourke_current_room = GRAND_CASINO_ARCHETYPE_ID
-		rourke_current_spot = _rourke_spot_for_room(rourke_current_room, initial_rng)
-		rourke_facing = "left" if initial_rng.randi_range(0, 1) == 0 else "right"
-		rourke_actions_until_move = ROURKE_MOVE_EVALUATION_ACTIONS
-	if rival_cheater_day != game_day():
-		_seed_rival_cheater_cast(game_day())
-
-
-func _advance_grand_casino_living_floor(amount: int) -> void:
-	if amount <= 0 or not _is_grand_casino_environment(current_environment):
-		return
-	_initialize_grand_casino_living_floor()
-	for _action in range(amount):
-		rourke_floor_action_index += 1
-		_advance_linda_cage_simulation()
-		_decay_grand_casino_room_heat()
-		_advance_rival_cheater_heat()
-		if rourke_off_floor_actions > 0:
-			rourke_off_floor_actions = maxi(0, rourke_off_floor_actions - 1)
-			if not rourke_escort_state.is_empty():
-				rourke_escort_state["actions_remaining"] = rourke_off_floor_actions
-			if rourke_off_floor_actions <= 0:
-				var return_rng := create_rng("rourke_floor").fork("escort_return:%d" % rourke_floor_action_index)
-				rourke_current_room = GRAND_CASINO_ARCHETYPE_ID
-				rourke_current_spot = _rourke_spot_for_room(rourke_current_room, return_rng)
-				rourke_facing = "left"
-				rourke_actions_until_move = ROURKE_MOVE_EVALUATION_ACTIONS
-				rourke_escort_state = {}
-			continue
-		rourke_actions_until_move = maxi(0, rourke_actions_until_move - 1)
-		if rourke_actions_until_move <= 0:
-			_evaluate_rourke_movement()
-			rourke_actions_until_move = ROURKE_MOVE_EVALUATION_ACTIONS
-		_evaluate_rourke_escort()
-	if _sync_grand_casino_runtime_object_manifest_entries(current_environment):
-		reconcile_current_environment_object_manifest(true)
-
-
 func linda_cage_snapshot() -> Dictionary:
 	if linda_cage_state.is_empty():
-		linda_cage_state = _default_linda_cage_state()
+		linda_cage_state = CasinoFloor.default_linda_cage_state()
 	return linda_cage_state.duplicate(true)
-
-
-func _advance_linda_cage_simulation() -> void:
-	if linda_cage_state.is_empty():
-		linda_cage_state = _default_linda_cage_state()
-	var action_index := maxi(0, int(linda_cage_state.get("action_index", 0))) + 1
-	var remaining := maxi(0, int(linda_cage_state.get("actions_until_move", 1)) - 1)
-	linda_cage_state["action_index"] = action_index
-	if remaining > 0:
-		linda_cage_state["actions_until_move"] = remaining
-		return
-	var pose_rng := create_rng("linda_cage").fork("pose:%d" % action_index)
-	var previous_pose := clampi(int(linda_cage_state.get("pose_index", 1)), 0, 3)
-	var step := 1 if pose_rng.randi_range(0, 1) == 1 else -1
-	var next_pose := clampi(previous_pose + step, 0, 3)
-	if next_pose == previous_pose:
-		next_pose = clampi(previous_pose - step, 0, 3)
-	linda_cage_state["pose_index"] = next_pose
-	linda_cage_state["facing"] = "right" if next_pose > previous_pose else "left"
-	linda_cage_state["actions_until_move"] = pose_rng.randi_range(2, 4)
-	linda_cage_state["fork_state"] = pose_rng.snapshot()
-
-
-static func _default_linda_cage_state() -> Dictionary:
-	return {
-		"pose_index": 1,
-		"facing": "left",
-		"actions_until_move": 2,
-		"action_index": 0,
-		"fork_state": {},
-		"presentation": "faceless_silhouette",
-	}
-
-
-static func _normalize_linda_cage_state(value: Dictionary) -> Dictionary:
-	var normalized := _default_linda_cage_state()
-	normalized["pose_index"] = clampi(int(value.get("pose_index", normalized["pose_index"])), 0, 3)
-	normalized["facing"] = "right" if str(value.get("facing", normalized["facing"])) == "right" else "left"
-	normalized["actions_until_move"] = clampi(int(value.get("actions_until_move", normalized["actions_until_move"])), 0, 4)
-	normalized["action_index"] = maxi(0, int(value.get("action_index", 0)))
-	normalized["fork_state"] = JsonCoerceScript._copy_dict(value.get("fork_state", {}))
-	return normalized
-
-
-func _decay_grand_casino_room_heat() -> void:
-	for room_id_value in GRAND_CASINO_ARCHETYPE_IDS:
-		var room_id := str(room_id_value)
-		var value := maxi(0, int(grand_casino_room_heat_accumulators.get(room_id, 0)))
-		grand_casino_room_heat_accumulators[room_id] = int(floor(float(value * ROURKE_HEAT_DECAY_PERCENT) / 100.0))
-
-
-func _advance_rival_cheater_heat() -> void:
-	for index in range(rival_cheaters.size()):
-		if typeof(rival_cheaters[index]) != TYPE_DICTIONARY:
-			continue
-		var rival := rival_cheaters[index] as Dictionary
-		var rival_id := str(rival.get("id", "rival_%d" % index))
-		var room_id := str(rival.get("room", ""))
-		var heat_rng := create_rng("rourke_floor").fork("rival_heat:%d:%s" % [rourke_floor_action_index, rival_id])
-		var heat_gain := heat_rng.randi_range(1, 2)
-		record_grand_casino_room_heat_gain(room_id, heat_gain)
-		rival["last_heat_gain"] = heat_gain
-		rival["last_heat_action"] = rourke_floor_action_index
-		rival_cheaters[index] = rival
-
-
-func _evaluate_rourke_movement() -> void:
-	if rourke_current_room.is_empty():
-		return
-	var current_heat := maxi(0, int(grand_casino_room_heat_accumulators.get(rourke_current_room, 0)))
-	var hottest_room := rourke_current_room
-	var hottest_heat := current_heat
-	for room_id_value in ROURKE_ROOM_PATH:
-		var room_id := str(room_id_value)
-		var room_heat := maxi(0, int(grand_casino_room_heat_accumulators.get(room_id, 0)))
-		if room_heat > hottest_heat:
-			hottest_room = room_id
-			hottest_heat = room_heat
-	if hottest_room == rourke_current_room or hottest_heat - current_heat <= ROURKE_INERTIA_HEAT_MARGIN:
-		return
-	var current_index := ROURKE_ROOM_PATH.find(rourke_current_room)
-	var hottest_index := ROURKE_ROOM_PATH.find(hottest_room)
-	if current_index < 0 or hottest_index < 0:
-		return
-	var next_index := current_index + signi(hottest_index - current_index)
-	var next_room := str(ROURKE_ROOM_PATH[next_index])
-	var move_rng := create_rng("rourke_floor").fork("move:%d:%s" % [rourke_floor_action_index, next_room])
-	rourke_facing = "right" if next_index > current_index else "left"
-	rourke_current_room = next_room
-	rourke_current_spot = _rourke_spot_for_room(next_room, move_rng)
-
-
-func _evaluate_rourke_escort() -> void:
-	if rourke_current_room.is_empty() or rival_cheaters.is_empty():
-		return
-	for index in range(rival_cheaters.size()):
-		if typeof(rival_cheaters[index]) != TYPE_DICTIONARY:
-			continue
-		var rival := rival_cheaters[index] as Dictionary
-		if str(rival.get("room", "")) != rourke_current_room:
-			continue
-		var escort_rng := create_rng("rourke_floor").fork("escort:%d:%s" % [rourke_floor_action_index, str(rival.get("id", index))])
-		if escort_rng.randi_range(1, 100) > ROURKE_ESCORT_CHANCE_PERCENT:
-			continue
-		_begin_rourke_escort(index, rival)
-		return
-
-
-func _begin_rourke_escort(index: int, rival: Dictionary) -> void:
-	var caught_room := rourke_current_room
-	var rival_name := str(rival.get("display_name", "a rival counter"))
-	rourke_escort_state = {
-		"cheater_id": str(rival.get("id", "")),
-		"cheater_name": rival_name,
-		"tell": str(rival.get("tell", "")),
-		"caught_room": caught_room,
-		"actions_remaining": ROURKE_OFF_FLOOR_ACTIONS,
-	}
-	rival_cheaters.remove_at(index)
-	rourke_current_room = ""
-	rourke_current_spot = ""
-	rourke_off_floor_actions = ROURKE_OFF_FLOOR_ACTIONS
-	log_story({
-		"type": "rourke_rival_escort",
-		"event_id": "rourke_rival_escort",
-		"environment_id": str(current_environment.get("id", "")),
-		"environment_archetype_id": str(current_environment.get("archetype_id", "")),
-		"caught_room": caught_room,
-		"cheater_id": str(rival.get("id", "")),
-		"message": "Rourke catches %s's tell and walks them across the Main Floor to the Back Room. He is off the floor for %s." % [rival_name, PlayerTextScript.count_text("action", ROURKE_OFF_FLOOR_ACTIONS)],
-	})
-
-
-func _seed_rival_cheater_cast(day_index: int) -> void:
-	var cast_rng := _create_seeded_run_rng("rourke_floor:cast:day:%d" % maxi(1, day_index))
-	var count := cast_rng.randi_range(RIVAL_CHEATER_MIN_COUNT, RIVAL_CHEATER_MAX_COUNT)
-	var names := ["Marlow", "Vega", "Kite", "Nix", "Bishop", "Juneau"]
-	var tells := ["chip_riffle", "sleeve_check", "heel_tap", "glance_loop", "ring_turn", "counting_lips"]
-	var cast: Array = []
-	for index in range(count):
-		var room_id := str(cast_rng.pick(RIVAL_CHEATER_ROOMS, GRAND_CASINO_ARCHETYPE_ID))
-		cast.append({
-			"id": "rival_cheater_d%d_%d" % [maxi(1, day_index), index],
-			"display_name": str(names[cast_rng.randi_range(0, names.size() - 1)]),
-			"room": room_id,
-			"spot": cast_rng.randi_range(0, 2),
-			"tell": str(tells[(index + cast_rng.randi_range(0, tells.size() - 1)) % tells.size()]),
-			"idle_phase": cast_rng.randi_range(0, 1000),
-		})
-	rival_cheaters = cast
-	rival_cheater_day = maxi(1, day_index)
-
-
-func _rourke_spot_for_room(room_id: String, rng: RngStream) -> String:
-	var spots := {
-		GRAND_CASINO_ARCHETYPE_ID: ["main_left", "main_center", "main_cage"],
-		GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID: ["high_rail", "high_center", "high_door"],
-		GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID: ["back_table", "back_door"],
-	}
-	var room_spots: Array = spots.get(room_id, ["main_center"])
-	return str(rng.pick(room_spots, room_spots[0]))
 
 
 func _grand_casino_room_id_from_context(context: Dictionary) -> String:
@@ -8735,130 +2920,8 @@ func _grand_casino_room_display_name(room_id: String) -> String:
 	return _grand_casino_run_facade._grand_casino_room_display_name(room_id)
 
 
-func _initialize_grand_casino_objective_runtime() -> void:
-	if not _is_grand_casino_environment(current_environment):
-		return
-	var objective := JsonCoerceScript._copy_dict(current_environment.get("demo_objective", {}))
-	if not _is_grand_casino_objective(objective):
-		return
-	var had_sequential_card_state := narrative_flags.has("grand_casino_players_card_awarded_tier")
-	var environment_id := GRAND_CASINO_ARCHETYPE_ID
-	var previous_environment_id := str(narrative_flags.get("grand_casino_entry_environment_id", ""))
-	if previous_environment_id != environment_id:
-		narrative_flags["grand_casino_entry_environment_id"] = environment_id
-		_apply_grand_casino_prestige_recognition()
-		narrative_flags["grand_casino_entry_bankroll"] = grand_casino_total_money()
-		narrative_flags["grand_casino_games_played"] = 0
-		narrative_flags["grand_casino_max_heat"] = suspicion_level()
-		narrative_flags["grand_casino_open_cheat_actions"] = 0
-	if not narrative_flags.has("grand_casino_entry_bankroll"):
-		narrative_flags["grand_casino_entry_bankroll"] = grand_casino_total_money()
-	if not narrative_flags.has("grand_casino_games_played"):
-		narrative_flags["grand_casino_games_played"] = 0
-	var entry_bankroll := int(narrative_flags.get("grand_casino_entry_bankroll", grand_casino_total_money()))
-	narrative_flags["grand_casino_net_winnings"] = grand_casino_total_money() - entry_bankroll
-	if not narrative_flags.has("grand_casino_max_heat"):
-		narrative_flags["grand_casino_max_heat"] = suspicion_level()
-	else:
-		narrative_flags["grand_casino_max_heat"] = maxi(int(narrative_flags.get("grand_casino_max_heat", 0)), suspicion_level())
-	if not narrative_flags.has("grand_casino_open_cheat_actions"):
-		narrative_flags["grand_casino_open_cheat_actions"] = 0
-	if not narrative_flags.has("grand_casino_endgame_state"):
-		narrative_flags["grand_casino_endgame_state"] = GRAND_CASINO_STATE_INCOMPLETE
-	if not narrative_flags.has("grand_casino_high_roller_ready"):
-		narrative_flags["grand_casino_high_roller_ready"] = false
-	if not narrative_flags.has("high_roller_cashout_pending"):
-		narrative_flags["high_roller_cashout_pending"] = false
-	if not narrative_flags.has("grand_casino_showdown_pending"):
-		narrative_flags["grand_casino_showdown_pending"] = false
-	if not narrative_flags.has("grand_casino_showdown_active"):
-		narrative_flags["grand_casino_showdown_active"] = false
-	if bool(narrative_flags.get("grand_casino_showdown_active", false)):
-		var showdown_step := str(narrative_flags.get("grand_casino_showdown_step", ""))
-		if showdown_step.is_empty() or showdown_step == GRAND_CASINO_SHOWDOWN_STEP_PRESSURE:
-			narrative_flags["grand_casino_showdown_step"] = GRAND_CASINO_SHOWDOWN_STEP_WALK
-			narrative_flags["grand_casino_showdown_ditch_used"] = false
-	if not narrative_flags.has("grand_casino_comp_drink_tokens"):
-		narrative_flags["grand_casino_comp_drink_tokens"] = 0
-	if not narrative_flags.has("grand_casino_comp_suite_rests"):
-		narrative_flags["grand_casino_comp_suite_rests"] = 0
-	if not narrative_flags.has("grand_casino_linda_look_away_consumed"):
-		narrative_flags["grand_casino_linda_look_away_consumed"] = false
-	var total_games := maxi(0, int(narrative_flags.get("grand_casino_games_played", 0)))
-	var total_net := int(narrative_flags.get("grand_casino_net_winnings", 0))
-	if not had_sequential_card_state:
-		var legacy_tier := str(narrative_flags.get("grand_casino_players_card_tier", GRAND_CASINO_PLAYERS_CARD_TIER_NONE)).strip_edges().to_lower()
-		if not GRAND_CASINO_PLAYERS_CARD_TIERS.has(legacy_tier):
-			legacy_tier = GRAND_CASINO_PLAYERS_CARD_TIER_NONE
-		if bool(narrative_flags.get("high_roller_cashout_pending", false)) and legacy_tier == GRAND_CASINO_PLAYERS_CARD_TIER_GOLD:
-			narrative_flags["grand_casino_players_card_awarded_tier"] = GRAND_CASINO_PLAYERS_CARD_TIER_SILVER
-			narrative_flags["grand_casino_players_card_ready_to_claim"] = true
-			narrative_flags["grand_casino_players_card_ready_tier"] = GRAND_CASINO_PLAYERS_CARD_TIER_GOLD
-		else:
-			narrative_flags["grand_casino_players_card_awarded_tier"] = legacy_tier
-			narrative_flags["grand_casino_players_card_ready_to_claim"] = false
-	var awarded_tier := _grand_casino_players_card_awarded_tier()
-	narrative_flags["grand_casino_players_card_tier"] = awarded_tier
-	if not narrative_flags.has("grand_casino_players_card_highest_tier"):
-		narrative_flags["grand_casino_players_card_highest_tier"] = awarded_tier
-	if not narrative_flags.has("grand_casino_players_card_segment_start_games"):
-		narrative_flags["grand_casino_players_card_segment_start_games"] = total_games
-	if not narrative_flags.has("grand_casino_players_card_segment_start_net_winnings"):
-		narrative_flags["grand_casino_players_card_segment_start_net_winnings"] = total_net
-	if not narrative_flags.has("grand_casino_players_card_segment_games"):
-		narrative_flags["grand_casino_players_card_segment_games"] = 0
-	if not narrative_flags.has("grand_casino_players_card_segment_net_winnings"):
-		narrative_flags["grand_casino_players_card_segment_net_winnings"] = 0
-	if not narrative_flags.has("grand_casino_players_card_segment_max_heat"):
-		narrative_flags["grand_casino_players_card_segment_max_heat"] = suspicion_level()
-	if not narrative_flags.has("grand_casino_players_card_ready_to_claim"):
-		narrative_flags["grand_casino_players_card_ready_to_claim"] = false
-	if bool(narrative_flags.get("grand_casino_players_card_ready_to_claim", false)) and not narrative_flags.has("grand_casino_players_card_ready_tier"):
-		var config := _grand_casino_objective_config(objective)
-		var next_definition := _grand_casino_players_card_next_definition(config, awarded_tier)
-		narrative_flags["grand_casino_players_card_ready_tier"] = str(next_definition.get("id", ""))
-	if bool(narrative_flags.get("grand_casino_cheat_evidence", false)) or bool(narrative_flags.get("grand_casino_watched_cheat_evidence", false)):
-		narrative_flags["grand_casino_players_card_ineligible"] = true
-
-
-func _apply_grand_casino_prestige_recognition() -> void:
-	var prestige := grand_casino_prestige_status()
-	if not bool(prestige.get("active", false)) or bool(prestige.get("recognition_applied", false)):
-		return
-	var requested_delta := mini(0, int(prestige.get("recognition_heat_delta", 0)))
-	var applied_delta := 0
-	if requested_delta < 0:
-		applied_delta = add_suspicion("grand_casino_prestige_recognition", requested_delta, "recognition", true, {
-			"action_kind": "prestige_recognition",
-			"environment_id": str(current_environment.get("id", "")),
-			"environment_archetype_id": str(current_environment.get("archetype_id", "")),
-		})
-	narrative_flags["grand_casino_prestige_recognition_applied"] = true
-	narrative_flags["grand_casino_prestige_recognition_heat_delta"] = applied_delta
-	log_story({
-		"type": "grand_casino_prestige_recognition",
-		"suspicion_delta": applied_delta,
-		"message": "Linda recognizes the carried Players Card; the floor starts this visit with less attention.",
-	})
-
-
 func sync_grand_casino_entry_bankroll_after_travel_result(result: Dictionary) -> void:
-	if not _is_grand_casino_environment(current_environment):
-		return
-	var action_kind := str(result.get("action_kind", "")).strip_edges()
-	var result_type := str(result.get("type", "")).strip_edges()
-	if action_kind != "travel" and result_type != "travel":
-		return
-	var destination_archetype_id := str(result.get("environment_archetype_id", result.get("to_archetype_id", ""))).strip_edges()
-	if destination_archetype_id != GRAND_CASINO_ARCHETYPE_ID:
-		return
-	var environment_id := str(current_environment.get("id", GRAND_CASINO_ARCHETYPE_ID)).strip_edges()
-	if str(narrative_flags.get("grand_casino_entry_bankroll_after_travel_environment_id", "")) == environment_id:
-		return
-	_initialize_grand_casino_objective_runtime()
-	narrative_flags["grand_casino_entry_bankroll"] = grand_casino_total_money()
-	narrative_flags["grand_casino_net_winnings"] = 0
-	narrative_flags["grand_casino_entry_bankroll_after_travel_environment_id"] = environment_id
+	CasinoRewards.sync_entry_bankroll_after_travel_result(self, result)
 
 
 func _is_grand_casino_objective(objective: Dictionary) -> bool:
@@ -8879,11 +2942,7 @@ func _is_grand_casino_environment(environment: Dictionary) -> bool:
 	var environment_id := str(environment.get("id", "")).strip_edges()
 	if GRAND_CASINO_ARCHETYPE_IDS.has(environment_id):
 		return true
-	return GRAND_CASINO_ARCHETYPE_IDS.has(_location_id_from_generated_environment_id(environment_id))
-
-
-func _grand_casino_active_security_event_sources(environment: Dictionary) -> Array:
-	return _grand_casino_run_facade._grand_casino_active_security_event_sources(environment)
+	return GRAND_CASINO_ARCHETYPE_IDS.has(SecurityPressure.location_id_from_generated_environment_id(environment_id))
 
 
 func _grand_casino_objective_config(objective: Dictionary) -> Dictionary:
@@ -8898,28 +2957,12 @@ func _grand_casino_players_card_tier_index(tier_id: String) -> int:
 	return _grand_casino_run_facade._grand_casino_players_card_tier_index(tier_id)
 
 
-func _grand_casino_players_card_tier_definitions(config: Dictionary) -> Array:
-	return _grand_casino_run_facade._grand_casino_players_card_tier_definitions(config)
-
-
 func _grand_casino_players_card_tier_definition(config: Dictionary, tier_id: String) -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_players_card_tier_definition(config, tier_id)
 
 
 func _grand_casino_players_card_next_definition(config: Dictionary, tier_id: String) -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_players_card_next_definition(config, tier_id)
-
-
-func _grand_casino_players_card_benefits(config: Dictionary, tier_id: String) -> Array:
-	return _grand_casino_run_facade._grand_casino_players_card_benefits(config, tier_id)
-
-
-func _grand_casino_derived_state(source: Dictionary, high_roller_ready: bool, showdown_pending: bool, showdown_active: bool) -> String:
-	return _grand_casino_run_facade._grand_casino_derived_state(source, high_roller_ready, showdown_pending, showdown_active)
-
-
-func _grand_casino_objective_summary(high_roller_ready: bool, showdown_pending: bool, heat_route_ready: bool, dirty_money_showdown_ready: bool, money_target_met: bool, game_target_met: bool, _target_bankroll: int, required_net: int, remaining_games: int) -> String:
-	return _grand_casino_run_facade._grand_casino_objective_summary(high_roller_ready, showdown_pending, heat_route_ready, dirty_money_showdown_ready, money_target_met, game_target_met, _target_bankroll, required_net, remaining_games)
 
 
 func _grand_casino_result_has_wager(result: Dictionary) -> bool:
@@ -8986,147 +3029,23 @@ func portable_ticket_state(kind: String, environment: Dictionary) -> Dictionary:
 
 
 func remember_portable_ticket_state(kind: String, environment: Dictionary, state: Dictionary) -> void:
-	var clean_kind := kind.strip_edges()
-	var origin_key := portable_ticket_origin_key(environment)
-	if not PORTABLE_TICKET_KINDS.has(clean_kind) or origin_key.is_empty():
-		return
-	var stored := _portable_ticket_state_for_live_storage(clean_kind, state)
-	stored["origin_key"] = origin_key
-	stored["origin_name"] = portable_ticket_origin_name(environment)
-	stored["origin_environment_id"] = str(environment.get("id", "")).strip_edges()
-	stored["origin_world_node_id"] = str(environment.get("world_node_id", "")).strip_edges()
-	stored["origin_archetype_id"] = str(environment.get("archetype_id", "")).strip_edges()
-	var origins_value: Variant = portable_ticket_piles.get(clean_kind, {})
-	var origins: Dictionary = (origins_value as Dictionary).duplicate(false) if typeof(origins_value) == TYPE_DICTIONARY else {}
-	origins[origin_key] = stored
-	portable_ticket_piles[clean_kind] = origins
-	_sync_portable_ticket_inventory_markers()
+	TicketPiles.remember_state(self, kind, environment, state)
 
 
 func capture_portable_ticket_piles_from_environment(environment: Dictionary, only_missing: bool = false) -> void:
-	if environment.is_empty():
-		return
-	var game_states_value: Variant = environment.get("game_states", {})
-	if typeof(game_states_value) != TYPE_DICTIONARY:
-		return
-	var game_states: Dictionary = game_states_value
-	for kind_value in PORTABLE_TICKET_KINDS:
-		var kind := str(kind_value)
-		var machine_value: Variant = game_states.get(kind, {})
-		if typeof(machine_value) != TYPE_DICTIONARY or (machine_value as Dictionary).is_empty():
-			continue
-		var existing := portable_ticket_state(kind, environment)
-		if only_missing and not existing.is_empty():
-			continue
-		var player_state := _portable_ticket_player_state(kind, machine_value as Dictionary)
-		if _portable_ticket_state_count(kind, player_state, true) > 0 or not existing.is_empty():
-			remember_portable_ticket_state(kind, environment, player_state)
+	TicketPiles.capture_piles_from_environment(self, environment, only_missing)
 
 
 func restore_portable_ticket_piles_to_environment(environment: Dictionary) -> void:
-	if environment.is_empty():
-		return
-	var game_states_value: Variant = environment.get("game_states", {})
-	if typeof(game_states_value) != TYPE_DICTIONARY:
-		return
-	var game_states: Dictionary = (game_states_value as Dictionary).duplicate(false)
-	var changed := false
-	for kind_value in PORTABLE_TICKET_KINDS:
-		var kind := str(kind_value)
-		var portable := portable_ticket_state(kind, environment)
-		if portable.is_empty():
-			continue
-		var machine_value: Variant = game_states.get(kind, {})
-		if typeof(machine_value) != TYPE_DICTIONARY or (machine_value as Dictionary).is_empty():
-			continue
-		var machine: Dictionary = machine_value
-		_apply_portable_ticket_state_to_machine(kind, portable, machine)
-		game_states[kind] = machine
-		changed = true
-	if changed:
-		environment["game_states"] = game_states
+	TicketPiles.restore_piles_to_environment(self, environment)
 
 
 func portable_ticket_pile_summary(item_id: String) -> Dictionary:
-	var kind := portable_ticket_kind_for_item(item_id)
-	if kind.is_empty():
-		return {}
-	var total_count := 0
-	var unplayed_count := 0
-	var winner_count := 0
-	var face_value := 0
-	var origin_names: Array = []
-	var origins_value: Variant = portable_ticket_piles.get(kind, {})
-	if typeof(origins_value) == TYPE_DICTIONARY:
-		for state_value in (origins_value as Dictionary).values():
-			if typeof(state_value) != TYPE_DICTIONARY:
-				continue
-			var state: Dictionary = state_value
-			var state_count := _portable_ticket_state_count(kind, state)
-			if state_count <= 0:
-				continue
-			total_count += state_count
-			var origin_name := str(state.get("origin_name", "Unknown location")).strip_edges()
-			if not origin_name.is_empty() and not origin_names.has(origin_name):
-				origin_names.append(origin_name)
-			var winners := _portable_ticket_dictionary_array(state.get("winner_pile", []))
-			winner_count += winners.size()
-			for ticket in winners:
-				face_value += maxi(0, int((ticket as Dictionary).get("payout", 0)))
-			if kind == "pull_tabs":
-				unplayed_count += _portable_ticket_array_size(state.get("tray_stack", []))
-				for ticket in _portable_ticket_dictionary_array(state.get("ticket_stack", [])):
-					var ticket_data: Dictionary = ticket
-					var rows := JsonCoerceScript._copy_array(ticket_data.get("rows", []))
-					if int(ticket_data.get("revealed_count", 0)) < rows.size():
-						unplayed_count += 1
-			else:
-				unplayed_count += _portable_ticket_array_size(state.get("tray_stack", []))
-				var active := JsonCoerceScript._copy_dict(state.get("active_ticket", {}))
-				if not active.is_empty():
-					unplayed_count += 1
-				unplayed_count += _portable_ticket_array_size(state.get("pending_queue", []))
-	return {
-		"kind": kind,
-		"item_id": str(PORTABLE_TICKET_ITEM_IDS.get(kind, "")),
-		"ticket_count": total_count,
-		"unplayed_count": unplayed_count,
-		"winner_count": winner_count,
-		"face_value": face_value,
-		"sal_cash_value": int(face_value / 5),
-		"origin_count": origin_names.size(),
-		"origin_names": origin_names,
-	}
+	return TicketPiles.pile_summary(self, item_id)
 
 
 func surrender_portable_ticket_winners_to_sal(item_id: String) -> Dictionary:
-	var summary := portable_ticket_pile_summary(item_id)
-	var kind := str(summary.get("kind", ""))
-	var face_value := maxi(0, int(summary.get("face_value", 0)))
-	var cash_value := maxi(0, int(summary.get("sal_cash_value", 0)))
-	if kind.is_empty() or int(summary.get("winner_count", 0)) <= 0:
-		return {"ok": false, "message": "There are no revealed winning tickets for Sal to cash."}
-	if cash_value <= 0:
-		return {"ok": false, "message": "Those winning tickets are worth less than $5; Sal cannot pay a whole dollar for them."}
-	var removed_count := 0
-	var origins_value: Variant = portable_ticket_piles.get(kind, {})
-	if typeof(origins_value) == TYPE_DICTIONARY:
-		for origin_key_value in (origins_value as Dictionary).keys():
-			var state_value: Variant = (origins_value as Dictionary).get(origin_key_value, {})
-			if typeof(state_value) != TYPE_DICTIONARY:
-				continue
-			var state: Dictionary = state_value
-			removed_count += _portable_ticket_array_size(state.get("winner_pile", []))
-			state["winner_pile"] = []
-	_sync_portable_ticket_inventory_markers()
-	return {
-		"ok": true,
-		"kind": kind,
-		"item_id": item_id,
-		"ticket_count": removed_count,
-		"face_value": face_value,
-		"cash_value": cash_value,
-	}
+	return TicketPiles.surrender_winners_to_sal(self, item_id)
 
 
 func scene_item_acquisition_luck(item_id: String) -> int:
@@ -9244,78 +3163,11 @@ func inventory_presentation_revision() -> int:
 
 
 func item_effect_total(key: String, game_family: String = "", action_kind: String = "") -> int:
-	var effect_key := key.strip_edges()
-	if effect_key.is_empty():
-		return 0
-	var family_key := game_family.strip_edges()
-	var action_key := action_kind.strip_edges()
-	var cache_key := "%s|%s|%s" % [effect_key, family_key, action_key]
-	if _item_effect_total_cache.has(cache_key):
-		return int(_item_effect_total_cache.get(cache_key, 0))
-	var effects_by_id := _item_effect_index()
-	var owned_lookup := _owned_item_lookup()
-	var total := 0
-	for inventory_entry in inventory:
-		var item_id := _inventory_item_id(inventory_entry)
-		if item_id.is_empty():
-			continue
-		var effect := _inventory_entry_effect(inventory_entry)
-		if effect.is_empty():
-			effect = JsonCoerceScript._copy_dict(effects_by_id.get(item_id, {}))
-		if effect.is_empty():
-			continue
-		total += _numeric_effect_value(effect, effect_key)
-		if action_key == "cheat":
-			total += _numeric_effect_value(effect, "cheat_%s" % effect_key)
-		elif action_key == "legal":
-			total += _numeric_effect_value(effect, "legal_%s" % effect_key)
-		if not family_key.is_empty():
-			var families := JsonCoerceScript._copy_dict(effect.get("families", {}))
-			total += _numeric_effect_value(JsonCoerceScript._copy_dict(families.get(family_key, {})), effect_key)
-		total += _synergy_effect_total(effect, effect_key, family_key, action_key, owned_lookup)
-	_item_effect_total_cache[cache_key] = total
-	return total
+	return InventoryEffects.effect_total(self, key, game_family, action_kind)
 
 
 func item_effect_totals(keys: Array, game_family: String = "", action_kind: String = "") -> Dictionary:
-	var normalized_keys: Array[String] = []
-	for key_value in keys:
-		var effect_key := str(key_value).strip_edges()
-		if not effect_key.is_empty() and not normalized_keys.has(effect_key):
-			normalized_keys.append(effect_key)
-	normalized_keys.sort()
-	if normalized_keys.is_empty():
-		return {}
-	var family_key := game_family.strip_edges()
-	var action_key := action_kind.strip_edges()
-	var cache_key := "%s|%s|%s" % [family_key, action_key, ",".join(normalized_keys)]
-	if _item_effect_bundle_cache.has(cache_key):
-		return (_item_effect_bundle_cache.get(cache_key, {}) as Dictionary).duplicate(false)
-	var totals: Dictionary = {}
-	for effect_key in normalized_keys:
-		totals[effect_key] = item_effect_total(effect_key, family_key, action_key)
-	_item_effect_bundle_cache[cache_key] = totals
-	return totals.duplicate(false)
-
-
-func _inventory_entry_effect(entry: Variant) -> Dictionary:
-	if typeof(entry) != TYPE_DICTIONARY:
-		return {}
-	var data: Dictionary = entry
-	return JsonCoerceScript._copy_dict(data.get("effect", {}))
-
-
-func _owned_item_lookup() -> Dictionary:
-	if _owned_item_lookup_cache_valid:
-		return _owned_item_lookup_cache
-	var result := {}
-	for inventory_entry in inventory:
-		var item_id := _inventory_item_id(inventory_entry)
-		if not item_id.is_empty():
-			result[item_id] = true
-	_owned_item_lookup_cache = result
-	_owned_item_lookup_cache_valid = true
-	return _owned_item_lookup_cache
+	return InventoryEffects.effect_totals(self, keys, game_family, action_kind)
 
 
 func invalidate_inventory_effect_cache() -> void:
@@ -9324,40 +3176,6 @@ func invalidate_inventory_effect_cache() -> void:
 	_owned_item_lookup_cache.clear()
 	_owned_item_lookup_cache_valid = false
 	_inventory_presentation_revision += 1
-
-
-func _synergy_effect_total(effect: Dictionary, effect_key: String, family_key: String, action_key: String, owned_lookup: Dictionary) -> int:
-	var total := 0
-	for synergy_value in JsonCoerceScript._copy_array(effect.get("synergies", [])):
-		if typeof(synergy_value) != TYPE_DICTIONARY:
-			continue
-		var synergy: Dictionary = synergy_value
-		if not _synergy_requirements_met(synergy, owned_lookup):
-			continue
-		var synergy_effects := JsonCoerceScript._copy_dict(synergy.get("effects", {}))
-		total += _numeric_effect_value(synergy_effects, effect_key)
-		if action_key == "cheat":
-			total += _numeric_effect_value(synergy_effects, "cheat_%s" % effect_key)
-		elif action_key == "legal":
-			total += _numeric_effect_value(synergy_effects, "legal_%s" % effect_key)
-		if not family_key.is_empty():
-			var families := JsonCoerceScript._copy_dict(synergy.get("families", {}))
-			var family_effect := JsonCoerceScript._copy_dict(families.get(family_key, {}))
-			total += _numeric_effect_value(family_effect, effect_key)
-	return total
-
-
-static func _synergy_requirements_met(synergy: Dictionary, owned_lookup: Dictionary) -> bool:
-	for item_id in JsonCoerceScript._string_array(JsonCoerceScript._copy_array(synergy.get("requires_all", []))):
-		if not owned_lookup.has(str(item_id)):
-			return false
-	var required_any := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(synergy.get("requires_any", [])))
-	if required_any.is_empty():
-		return true
-	for item_id in required_any:
-		if owned_lookup.has(str(item_id)):
-			return true
-	return false
 
 
 func remove_item_offer(item_id: String) -> void:
@@ -9375,12 +3193,12 @@ func remove_item_offer(item_id: String) -> void:
 
 
 func add_debt(debt_data: Dictionary) -> void:
-	var normalized := _normalize_debt_entries([debt_data])
+	var normalized := SaveNormalization.normalize_debt_entries([debt_data])
 	if normalized.is_empty():
 		return
 	var debt_entry: Dictionary = normalized[0]
-	_apply_debt_item_modifiers_to_new_debt(debt_entry)
-	if _merge_stackable_debt(debt_entry):
+	DebtLedger.apply_debt_item_modifiers_to_new_debt(self, debt_entry)
+	if DebtLedger.merge_stackable_debt(self, debt_entry):
 		_refresh_economy()
 		return
 	debt.append(debt_entry)
@@ -9388,96 +3206,15 @@ func add_debt(debt_data: Dictionary) -> void:
 
 
 func repay_debt(debt_id: String, amount: int = -1) -> Dictionary:
-	var index := _debt_index(debt_id)
-	if index < 0:
-		return {"ok": false, "message": "Debt is not active."}
-	var debt_data := (debt[index] as Dictionary).duplicate(true)
-	var balance := maxi(0, int(debt_data.get("balance", 0)))
-	if balance <= 0:
-		debt.remove_at(index)
-		_refresh_economy()
-		return {"ok": true, "message": "Debt already cleared.", "debt_id": debt_id}
-	var payment := balance if amount < 0 else clampi(amount, 1, balance)
-	if payment > bankroll:
-		return {"ok": false, "message": "Not enough bankroll to repay this debt.", "debt_id": debt_id}
-	change_bankroll(-payment)
-	balance -= payment
-	debt_data["balance"] = balance
-	var paid_off := balance <= 0
-	var message := "Paid %d toward %s." % [payment, _debt_lender_label(debt_data)]
-	if paid_off:
-		message = _settle_paid_debt(index, debt_data, payment)
-	else:
-		debt[index] = debt_data
-		log_story({
-			"type": "debt_payment",
-			"debt_id": str(debt_data.get("id", debt_id)),
-			"lender_id": str(debt_data.get("lender_id", "")),
-			"bankroll_delta": -payment,
-			"balance": balance,
-			"message": message,
-		})
-	_refresh_economy()
-	return {
-		"ok": true,
-		"message": message,
-		"debt_id": debt_id,
-		"paid_off": paid_off,
-		"payment": payment,
-		"balance": balance,
-	}
+	return DebtLedger.repay_debt(self, debt_id, amount)
 
 
 func discounted_debt_settlement_preview(discount_percent: int) -> Dictionary:
-	var discount := clampi(discount_percent, 0, 90)
-	for debt_value in debt:
-		if typeof(debt_value) != TYPE_DICTIONARY:
-			continue
-		var debt_data := debt_value as Dictionary
-		if bool(debt_data.get("no_collector", false)):
-			continue
-		if not ["active", "overdue"].has(str(debt_data.get("status", "active"))):
-			continue
-		if str(debt_data.get("debt_kind", "cash")) == "favor":
-			continue
-		var balance := maxi(0, int(debt_data.get("balance", 0)))
-		if balance <= 0:
-			continue
-		var payment := maxi(1, int(ceil(float(balance) * float(100 - discount) / 100.0)))
-		return {
-			"ok": bankroll >= payment,
-			"debt_id": str(debt_data.get("id", "")),
-			"lender_id": str(debt_data.get("lender_id", "")),
-			"balance": balance,
-			"payment": payment,
-			"discount_percent": discount,
-			"reason": "" if bankroll >= payment else "The Collector's discount still needs $%d." % payment,
-		}
-	return {"ok": false, "reason": "No active marker reaches the Collector."}
+	return DebtLedger.discounted_debt_settlement_preview(self, discount_percent)
 
 
 func apply_discounted_debt_settlement(preview: Dictionary) -> Dictionary:
-	var debt_id := str(preview.get("debt_id", "")).strip_edges()
-	var index := _debt_index(debt_id)
-	if index < 0 or typeof(debt[index]) != TYPE_DICTIONARY:
-		return {"ok": false, "message": "That marker changed before settlement."}
-	var debt_data := (debt[index] as Dictionary).duplicate(true)
-	var balance := maxi(0, int(debt_data.get("balance", 0)))
-	var payment := maxi(0, int(preview.get("payment", 0)))
-	if balance != int(preview.get("balance", -1)) or payment <= 0 or bankroll < payment:
-		return {"ok": false, "message": "That marker no longer matches the quoted settlement."}
-	var message := _settle_paid_debt(index, debt_data, payment)
-	narrative_flags["debt_court_last_debt_id"] = debt_id
-	narrative_flags["debt_court_last_discount_percent"] = clampi(int(preview.get("discount_percent", 0)), 0, 90)
-	_refresh_economy(true)
-	return {
-		"ok": true,
-		"message": message,
-		"debt_id": debt_id,
-		"balance": balance,
-		"payment": payment,
-		"discount_percent": int(narrative_flags.get("debt_court_last_discount_percent", 0)),
-	}
+	return DebtLedger.apply_discounted_debt_settlement(self, preview)
 
 
 func crew_reputation() -> int:
@@ -9719,10 +3456,6 @@ func crew_heist_live_table_choices() -> Array:
 	return _crew_run_facade.crew_heist_live_table_choices()
 
 
-func _crew_heist_decision_choices(decision_id: String, values: Array) -> Array:
-	return _crew_run_facade._crew_heist_decision_choices(decision_id, values)
-
-
 func crew_record_heist_event_result(result: Dictionary) -> Dictionary:
 	return _crew_run_facade.crew_record_heist_event_result(result)
 
@@ -9735,10 +3468,6 @@ func crew_heist_lock(plan_id: String, host_capability: Variant = null) -> Dictio
 	return _crew_run_facade.crew_heist_lock(plan_id, host_capability)
 
 
-func _crew_heist_private_choices() -> Array:
-	return _crew_run_facade._crew_heist_private_choices()
-
-
 func crew_heist_observe_table(host_capability: Variant = null) -> Dictionary:
 	return _crew_run_facade.crew_heist_observe_table(host_capability)
 
@@ -9749,14 +3478,6 @@ func crew_heist_confront(member_id: String, host_capability: Variant = null) -> 
 
 func crew_heist_hedge(host_capability: Variant = null) -> Dictionary:
 	return _crew_run_facade.crew_heist_hedge(host_capability)
-
-
-func _crew_heist_met_members() -> Array:
-	return _crew_run_facade._crew_heist_met_members()
-
-
-func _crew_heist_route_contradiction(member_id: String) -> Dictionary:
-	return _crew_run_facade._crew_heist_route_contradiction(member_id)
 
 
 func crew_heist_abort(reason: String = "retreated", host_capability: Variant = null) -> Dictionary:
@@ -9779,10 +3500,6 @@ func crew_heist_record_whale_vouch(session_loss: int, entourage_beat: bool = tru
 	return _crew_run_facade.crew_heist_record_whale_vouch(session_loss, entourage_beat, host_capability)
 
 
-func _crew_heist_sync_whale_setup() -> void:
-	_crew_run_facade._crew_heist_sync_whale_setup()
-
-
 func _crew_heist_boundary_sync() -> bool:
 	return _crew_run_facade._crew_heist_boundary_sync()
 
@@ -9797,14 +3514,6 @@ func crew_heist_decide(decision_id: String, choice: String, host_capability: Var
 
 func crew_heist_play_round(round_data: Dictionary, host_capability: Variant = null) -> Dictionary:
 	return _crew_run_facade.crew_heist_play_round(round_data, host_capability)
-
-
-func _crew_heist_finish_whale_exposure(state_value: Dictionary, round_index: int, hidden: Dictionary) -> Dictionary:
-	return _crew_run_facade._crew_heist_finish_whale_exposure(state_value, round_index, hidden)
-
-
-func _crew_heist_hidden_partial_payout(state: Dictionary) -> int:
-	return _crew_run_facade._crew_heist_hidden_partial_payout(state)
 
 
 func crew_heist_begin_interview(host_capability: Variant = null) -> Dictionary:
@@ -9827,22 +3536,6 @@ func _crew_heist_capture_whale_attention() -> bool:
 	return _crew_run_facade._crew_heist_capture_whale_attention()
 
 
-func _crew_heist_count_decision_due(state: Dictionary) -> String:
-	return _crew_run_facade._crew_heist_count_decision_due(state)
-
-
-func _crew_heist_live_lifeline_sequence(game_id: String, play: Dictionary) -> int:
-	return _crew_run_facade._crew_heist_live_lifeline_sequence(game_id, play)
-
-
-func _crew_heist_sync_count_window(state: Dictionary) -> Dictionary:
-	return _crew_run_facade._crew_heist_sync_count_window(state)
-
-
-func _crew_heist_at_designated_table(state: Dictionary) -> bool:
-	return _crew_run_facade._crew_heist_at_designated_table(state)
-
-
 func _crew_heist_sync_live_table_event(state: Dictionary) -> bool:
 	return _crew_run_facade._crew_heist_sync_live_table_event(state)
 
@@ -9859,22 +3552,6 @@ func _remove_heist_live_table_event(environment: Dictionary) -> bool:
 	resolved.erase("heist_live_table")
 	environment["resolved_event_ids"] = resolved
 	return changed
-
-
-func _crew_heist_world_has_hook(hook_id: String) -> bool:
-	return _crew_run_facade._crew_heist_world_has_hook(hook_id)
-
-
-func _crew_heist_begin_setup_delivery(step: String, hold: bool) -> Dictionary:
-	return _crew_run_facade._crew_heist_begin_setup_delivery(step, hold)
-
-
-func _crew_heist_node_for_archetype(archetype_id: String) -> String:
-	return _crew_run_facade._crew_heist_node_for_archetype(archetype_id)
-
-
-func _crew_heist_getaway_target(plan_id: String, exit_choice: String = "") -> String:
-	return _crew_run_facade._crew_heist_getaway_target(plan_id, exit_choice)
 
 
 func _crew_heist_apply_delivery_resolution(run_id: String, succeeded: bool, resolution: Dictionary) -> bool:
@@ -10036,30 +3713,6 @@ func crew_record_game_result(result: Dictionary, deltas: Dictionary) -> Dictiona
 	return _crew_run_facade.crew_record_game_result(result, deltas)
 
 
-func _crew_heist_record_settled_game(game_id: String, venue_id: String, result: Dictionary, deltas: Dictionary) -> void:
-	_crew_run_facade._crew_heist_record_settled_game(game_id, venue_id, result, deltas)
-
-
-func _crew_heist_whale_vouch_table_active(venue_id: String) -> bool:
-	return _crew_run_facade._crew_heist_whale_vouch_table_active(venue_id)
-
-
-func _crew_heist_whale_expected_game(state: Dictionary) -> String:
-	return _crew_run_facade._crew_heist_whale_expected_game(state)
-
-
-func _crew_heist_record_whale_pending_fact(game_id: String, facts: Dictionary) -> void:
-	_crew_run_facade._crew_heist_record_whale_pending_fact(game_id, facts)
-
-
-func _crew_heist_whale_result_facts(game_id: String, result: Dictionary) -> Dictionary:
-	return _crew_run_facade._crew_heist_whale_result_facts(game_id, result)
-
-
-func _crew_heist_game_result_is_settled(game_id: String, result: Dictionary) -> bool:
-	return _crew_run_facade._crew_heist_game_result_is_settled(game_id, result)
-
-
 func crew_stake_horse_loss_choices() -> Array:
 	return _crew_run_facade.crew_stake_horse_loss_choices()
 
@@ -10091,43 +3744,7 @@ func _crew_add_room_event(event_id: String) -> void:
 
 
 func resolve_crew_favor_delivery_job(choice_id: String, authored_consequences: Dictionary = {}, offered_clock: int = -1) -> Dictionary:
-	if delivery_has_active_run():
-		return {"ok": false, "message": "Finish your current delivery before taking another package."}
-	if not crew_delivery_request_context_valid(): return {"ok": false, "message": "A package request requires outstanding deliveries and Crew present here."}
-	if not triggered_event_pending("crew_favor_delivery") and not crew_package_solicitation_available(): return {"ok": false, "message": "The Crew waits six game hours before another package request."}
-	if not choice_id in ["run_package", "run_package_after_miss", "refuse", "refuse_after_miss"]: return {"ok": false, "message": "That package response is unavailable."}
-	if choice_id.ends_with("_after_miss") != bool(narrative_flags.get("crew_delivery_post_miss", false)): return {"ok": false, "message": "The package request has changed. Read the current offer."}
-	var accepting := choice_id in ["run_package", "run_package_after_miss"]
-	var preview := delivery_crew_offer("crew_favor_delivery", offered_clock) if accepting else {}
-	if accepting and not bool(preview.get("ok", false)): return preview
-	narrative_flags["crew_package_next_offer_clock"] = game_clock_minutes + CREW_PACKAGE_OFFER_COOLDOWN_MINUTES
-	var offered := job_offer(CrewStateModelScript.job_definition("crew_favor_delivery"), _crew_job_host_capability)
-	var job_id := str(offered.get("id", ""))
-	if job_id.is_empty() or job_accept(job_id, _crew_job_host_capability).is_empty() or job_activate(job_id, _crew_job_host_capability).is_empty():
-		return {}
-	if not accepting:
-		return job_resolve(job_id, "failed", _crew_job_host_capability)
-	var favor_spec := JsonCoerceScript._copy_dict(preview.get("spec", {}))
-	favor_spec.merge({
-		"run_id": "crew_favor_delivery",
-		"job_id": job_id,
-		"source_event_id": "crew_favor_delivery",
-		"attempt": int(offered.get("offered_action", 0)),
-		"deadline_kind": DeliveryRunModelScript.DEADLINE_CLOCK,
-		"deadline_minutes": 180,
-		"initial_cargo_state": DeliveryRunModelScript.CARGO_CARRIED,
-		"cargo_id": "crew_package",
-		"cargo_label": "The Package",
-		"cargo_heat_per_travel": 0,
-		"consumer_payload": _delivery_event_consumer_payload(authored_consequences),
-	}, true)
-	(favor_spec["consumer_payload"] as Dictionary)["meeting_windows"] = JsonCoerceScript._copy_dict((preview.get("spec", {}) as Dictionary).get("consumer_payload", {})).get("meeting_windows", [])
-	var started := delivery_begin_package(favor_spec)
-	if not bool(started.get("ok", false)):
-		job_resolve(job_id, "failed", _crew_job_host_capability)
-	else:
-		narrative_flags["crew_favor_pending"] = false
-	return started
+	return DeliveryJobs.resolve_crew_favor_delivery_job(self, choice_id, authored_consequences, offered_clock)
 
 
 func crew_package_scene_allows_offer(environment: Dictionary = {}) -> bool:
@@ -10145,93 +3762,12 @@ func crew_package_solicitation_available(environment: Dictionary = {}) -> bool:
 	return not delivery_has_active_run() and crew_delivery_request_context_valid(environment) and game_clock_minutes >= int(narrative_flags.get("crew_package_next_offer_clock", 0))
 
 
-func _crew_package_hourly_attempt() -> bool:
-	if not crew_package_solicitation_available() or triggered_event_pending("crew_favor_delivery"): return false
-	if game_clock_minutes < int(narrative_flags.get("crew_package_next_attempt_clock", 0)): return false
-	var hour := int(floor(float(game_clock_minutes) / 60.0))
-	if hour <= int(narrative_flags.get("crew_package_last_attempt_hour", -1)): return false
-	var stream_seed := text_to_seed("%s|crew_package_hourly" % seed_text)
-	var rng := RngStream.new()
-	rng.configure(stream_seed, int(narrative_flags.get("crew_package_offer_rng_state", stream_seed)))
-	var roll := rng.randi_range(1, 100)
-	narrative_flags["crew_package_offer_rng_state"] = rng.state_value
-	narrative_flags["crew_package_last_attempt_hour"] = hour
-	narrative_flags["crew_package_next_attempt_clock"] = game_clock_minutes + 60
-	narrative_flags["crew_package_last_attempt_roll"] = roll
-	return roll <= 25
-
-
 func crew_delivery_obligation_count() -> int:
 	return maxi(0, int(narrative_flags.get("crew_delivery_obligations", 0)))
 
 
 func crew_delivery_request_context_valid(environment: Dictionary = {}) -> bool:
-	if crew_delivery_obligation_count() <= 0: return false
-	var scene := current_environment if environment.is_empty() else environment
-	var present := not crew_present_member_ids(scene).is_empty() or JsonCoerceScript._copy_array(scene.get("lender_hooks", [])).has(CREW_LENDER_ID)
-	if not present:
-		var events := JsonCoerceScript._copy_array(scene.get("event_ids", []))
-		var retired := JsonCoerceScript._copy_array(scene.get("resolved_event_ids", []))
-		for member_id in CrewStateModelScript.MEMBER_IDS:
-			var event_id := str(CrewRecruitmentModelScript.member_definition(str(member_id)).get("event_id", ""))
-			if not event_id.is_empty() and events.has(event_id) and not retired.has(event_id):
-				present = true
-				break
-	return present and crew_package_scene_allows_offer(scene)
-
-
-func _migrate_crew_delivery_obligations() -> void:
-	if int(narrative_flags.get("crew_delivery_rules_version", 0)) >= 1: return
-	var obligations := 0
-	var known_borrows := 0
-	var unknown_borrow_count := false
-	var unknown_completion_credit := false
-	var legacy_blackjack_marker := false
-	var locations: Array = []
-	var retained_debt: Array = []
-	for value in debt:
-		var entry := JsonCoerceScript._copy_dict(value)
-		if str(entry.get("lender_id", "")) != CREW_LENDER_ID:
-			retained_debt.append(value)
-			continue
-		if str(entry.get("id", "")).begins_with("crew_blackjack_backoff:"):
-			legacy_blackjack_marker = true
-			continue
-		if str(entry.get("status", "active")) not in ["active", "overdue", "favor_due"] or int(entry.get("balance", 0)) <= 0: continue
-		var recorded_loans := maxi(0, int(entry.get("loan_count", 0)))
-		known_borrows += recorded_loans
-		if str(entry.get("debt_kind", "")) == "favor":
-			var remaining := maxi(0, int(entry.get("balance", 0)))
-			obligations += mini(recorded_loans * 2, recorded_loans + remaining) if recorded_loans > 0 else remaining
-		else:
-			obligations += recorded_loans * 2 if recorded_loans > 0 else 1
-			unknown_completion_credit = true
-		unknown_borrow_count = unknown_borrow_count or recorded_loans == 0
-		for location in _unique_lender_source_locations(entry, {}):
-			if not locations.has(location): locations.append(location)
-	debt = retained_debt
-	var favor_route := str(active_delivery_run.get("run_id", "")) == "crew_favor_delivery"
-	var pending_route := favor_route and (delivery_has_active_run() or not bool(active_delivery_run.get("world_applied", true)))
-	if pending_route and obligations == 0:
-		if legacy_blackjack_marker:
-			narrative_flags["crew_delivery_legacy_nonloan_job"] = str(active_delivery_run.get("job_id", ""))
-		else:
-			obligations = 1
-			unknown_borrow_count = true
-	var last_missed := CrewDeliveryScheduleScript.is_crew_route(active_delivery_run) and str(active_delivery_run.get("status", "")) == "resolved" and str(JsonCoerceScript._copy_dict(active_delivery_run.get("resolution", {})).get("reason", "")) == "deadline"
-	narrative_flags["crew_delivery_rules_version"] = 1
-	narrative_flags["crew_delivery_obligations"] = obligations
-	narrative_flags["crew_delivery_borrow_count"] = known_borrows
-	narrative_flags["crew_delivery_loan_locations"] = locations if obligations > 0 else []
-	narrative_flags["crew_delivery_post_miss"] = obligations > 0 and last_missed
-	narrative_flags["crew_delivery_migration"] = {"recorded_open_borrows": known_borrows, "historical_count_scope": "Open markers only; cleared borrowing history is not reconstructed.", "unknown_historical_borrow_count": unknown_borrow_count, "unknown_prior_completion_credit": unknown_completion_credit, "outstanding_deliveries": obligations}
-	narrative_flags["crew_favor_pending"] = false
-	narrative_flags["crew_marker_converted_to_cash"] = false
-	for index in range(pending_triggered_events.size() - 1, -1, -1):
-		if str(JsonCoerceScript._copy_dict(pending_triggered_events[index]).get("event_id", "")) == "crew_favor_delivery": pending_triggered_events.remove_at(index)
-	if str(active_triggered_event.get("event_id", "")) == "crew_favor_delivery": active_triggered_event = {}
-	if obligations > 0 and str(active_delivery_run.get("mode", "")) in [DeliveryRunModelScript.MODE_PACKAGE, DeliveryRunModelScript.MODE_MULTI_STOP] and str(active_delivery_run.get("status", "")) == "resolved" and not pending_route:
-		narrative_flags["crew_package_next_offer_clock"] = maxi(int(narrative_flags.get("crew_package_next_offer_clock", 0)), game_clock_minutes + CREW_PACKAGE_OFFER_COOLDOWN_MINUTES)
+	return DeliveryJobs.crew_delivery_request_context_valid(self, environment)
 
 
 func delivery_crew_offer(definition_id: String, offered_clock: int = -1) -> Dictionary:
@@ -10265,59 +3801,11 @@ func numbers_recent_slips() -> Array:
 
 
 func numbers_desk_status() -> Dictionary:
-	if numbers_state == null:
-		return {}
-	var fix_stage := str(numbers_state.fix_state.get("status", "locked"))
-	var current_day := numbers_state.day_at(numbers_state.action_index)
-	var retry_ready := current_day >= int(numbers_state.fix_state.get("retry_day", 0))
-	var public_stage := fix_stage if ["bribe_running", "camouflage", "payday"].has(fix_stage) else "ready" if _numbers_fix_eligible() and retry_ready else "locked"
-	var venues: Array = []
-	for venue_value in JsonCoerceScript._copy_array(numbers_status().get("venue_status", [])):
-		if typeof(venue_value) != TYPE_DICTIONARY:
-			continue
-		var venue: Dictionary = venue_value
-		venues.append({
-			"id": str(venue.get("id", "")),
-			"label": str(venue.get("label", "Book")),
-			"open": bool(venue.get("open", false)),
-		})
-	var lucky_rank := crew_rank("crew_lucky")
-	var mags_rank := crew_rank("crew_mags")
-	return {
-		"runner_available": CrewStateModelScript.RANK_IDS.find(lucky_rank) >= CrewStateModelScript.RANK_IDS.find("associate")
-			and numbers_state.action_index < numbers_state.post_action(current_day)
-			and str(numbers_state.collection_state.get("status", "")) != "active"
-			and not delivery_has_active_run(),
-		"runner_active": str(numbers_state.collection_state.get("status", "")) == "active",
-		"lucky_rank": lucky_rank,
-		"mags_rank": mags_rank,
-		"fix_eligible": _numbers_fix_eligible(),
-		"fix_available": public_stage == "ready" and not delivery_has_active_run(),
-		"fix_stage": public_stage,
-		"allocation_available": public_stage == "camouflage",
-		"venues": venues,
-	}
+	return NumbersDesk.desk_status(self)
 
 
 func numbers_silas_status() -> Dictionary:
-	if numbers_state == null:
-		return {"handle_available": false}
-	var public_status := numbers_status()
-	var late_book_open := false
-	for venue_value in JsonCoerceScript._copy_array(public_status.get("venue_status", [])):
-		if typeof(venue_value) != TYPE_DICTIONARY:
-			continue
-		var venue: Dictionary = venue_value
-		if bool(venue.get("open", false)) and int(venue.get("close_action", 0)) > int(public_status.get("post_action", 0)):
-			late_book_open = true
-			break
-	return {
-		"tip_available": not bool(numbers_state.knowledge.get("silas_tip", false)),
-		"handle_available": bool(numbers_state.knowledge.get("assembled", false))
-			and bool(public_status.get("posted", false))
-			and late_book_open
-			and numbers_state.known_number().is_empty(),
-	}
+	return NumbersDesk.silas_status(self)
 
 
 func numbers_silas_is_here() -> bool:
@@ -10336,287 +3824,23 @@ func _numbers_silas_is_here_in_environment(environment: Dictionary) -> bool:
 
 
 func numbers_buy_slip(digits: String, stake: int, play_type: String) -> Dictionary:
-	if numbers_state == null:
-		return {"ok": false, "message": "The book is not running."}
-	var venue_id := str(current_environment.get("archetype_id", current_world_node_id())).strip_edges()
-	if numbers_state.venue_definition(venue_id).is_empty():
-		return {"ok": false, "message": "There is no Numbers book here."}
-	if bankroll < stake:
-		return {"ok": false, "message": "That stake is not in your pocket."}
-	var result := numbers_state.buy_slip(venue_id, digits, stake, play_type, numbers_state.known_number())
-	if not bool(result.get("ok", false)):
-		return result
-	change_bankroll(-stake)
-	result["bankroll_delta"] = -stake
-	result["deltas"] = {"bankroll_delta": -stake}
-	_sync_numbers_inventory_marker()
-	var slip := JsonCoerceScript._copy_dict(result.get("slip", {}))
-	var draw := maxi(0, int(slip.get("day", 0))) + 1
-	var venue := numbers_state.venue_definition(venue_id)
-	log_story({
-		"type": "numbers_slip_purchase",
-		"slip_id": str(slip.get("id", "")),
-		"digits": str(slip.get("digits", "")),
-		"stake": stake,
-		"play_type": str(slip.get("play_type", "")),
-		"draw": draw,
-		"venue_id": venue_id,
-		"environment_id": str(current_environment.get("id", "")),
-		"environment_archetype_id": str(current_environment.get("archetype_id", "")),
-		"environment_name": str(venue.get("label", "Local book")),
-		"currency": "cash",
-		"currency_delta": -stake,
-		"bankroll_delta": -stake,
-		"message": "Bought Numbers slip %s %s for $%d (Draw %d) at %s." % [str(slip.get("digits", "")), str(slip.get("play_type", "")).capitalize(), stake, draw, str(venue.get("label", "Local book"))],
-	})
-	return result
+	return NumbersDesk.buy_slip(self, digits, stake, play_type)
 
 
 func numbers_buy_silas_tip(today_number: bool = false) -> Dictionary:
-	if numbers_state == null or town_state == null:
-		return {"ok": false, "message": "Silas is not here."}
-	if not numbers_silas_is_here():
-		return {"ok": false, "message": "Silas is drinking somewhere else."}
-	if today_number and not bool(numbers_silas_status().get("handle_available", false)):
-		return {"ok": false, "message": "Silas has no handle for you."}
-	var tuning := JsonCoerceScript._copy_dict(NumbersModelScript.tuning().get("past_posting", {}))
-	var price := int(tuning.get("silas_today_number_price", 24)) if today_number else int(tuning.get("silas_tip_price", 12))
-	if bankroll < price:
-		return {"ok": false, "message": "Silas does not extend credit."}
-	var result := numbers_state.buy_silas_tip(today_number)
-	if not bool(result.get("ok", false)):
-		return result
-	change_bankroll(-price)
-	result["price"] = price
-	result["bankroll_delta"] = -price
-	result["deltas"] = {"bankroll_delta": -price}
-	result["message"] = "Silas sells a time and a place, not an apology."
-	return result
+	return NumbersDesk.buy_silas_tip(self, today_number)
 
 
 func numbers_begin_collection_route() -> Dictionary:
-	if numbers_state == null or CrewStateModelScript.RANK_IDS.find(crew_rank("crew_lucky")) < CrewStateModelScript.RANK_IDS.find("associate"):
-		return {"ok": false, "message": "Lucky does not hand that bag to strangers."}
-	var tuning := JsonCoerceScript._copy_dict(NumbersModelScript.tuning().get("runner", {}))
-	var remaining := numbers_state.post_action(numbers_state.day_at(_crew_action_index())) - _crew_action_index()
-	if remaining <= 0:
-		return {"ok": false, "message": "Today's collection clock is already gone."}
-	var venue_ids: Array = []
-	for venue_value in NumbersModelScript.tuning().get("venues", []):
-		if typeof(venue_value) != TYPE_DICTIONARY:
-			continue
-		var venue_id := str((venue_value as Dictionary).get("id", ""))
-		if venue_id != "small_underground_casino" and venue_id != current_world_node_id():
-			venue_ids.append(venue_id)
-	venue_ids.sort()
-	var stop_count_range := JsonCoerceScript._copy_array(tuning.get("stop_count", [3, 4]))
-	var stop_count := clampi(3 + posmod(seed_value + numbers_state.day_at(_crew_action_index()), 2), 3, mini(4, venue_ids.size()))
-	if stop_count_range.size() >= 2:
-		stop_count = clampi(stop_count, int(stop_count_range[0]), int(stop_count_range[1]))
-	var rotation := posmod(seed_value + numbers_state.day_at(_crew_action_index()), maxi(1, venue_ids.size()))
-	var stops: Array = []
-	var bag_value := 0
-	var bag_range := JsonCoerceScript._copy_array(tuning.get("bag_value_per_venue", [35, 70]))
-	var bag_min := int(bag_range[0]) if not bag_range.is_empty() else 35
-	var bag_max := int(bag_range[1]) if bag_range.size() > 1 else bag_min
-	for index in range(stop_count):
-		var venue_id := str(venue_ids[(rotation + index) % venue_ids.size()])
-		stops.append({"id": "numbers_book_%s" % venue_id, "node_id": venue_id, "label": str(numbers_state.venue_definition(venue_id).get("label", venue_id.replace("_", " ").capitalize()))})
-		bag_value += bag_min + posmod(seed_value + numbers_state.day_at(_crew_action_index()) * 31 + index * 17, maxi(1, bag_max - bag_min + 1))
-	var pay := int(floor(float(bag_value) * float(int(tuning.get("pay_percent", 18))) / 100.0))
-	var offered := job_offer({
-		"id": "numbers_collection",
-		"member_id": "crew_lucky",
-		"kind": "numbers_collection",
-		"payload": {"bag_value": bag_value, "stops": stops.duplicate(true)},
-		"expiry_in_actions": remaining,
-		"rewards": {"cash": 0, "trust": int(tuning.get("trust_on_time", 5))},
-		"failure": {"trust": int(tuning.get("trust_late", -6)), "grievance_kind": "", "grievance_weight": 1},
-	}, _crew_job_host_capability)
-	var job_id := str(offered.get("id", ""))
-	if job_id.is_empty() or job_accept(job_id, _crew_job_host_capability).is_empty() or job_activate(job_id, _crew_job_host_capability).is_empty():
-		return {"ok": false, "message": "Lucky keeps the bag."}
-	var delivery_targets := stops.duplicate(true)
-	delivery_targets.append({"id": "numbers_return", "node_id": "small_underground_casino", "label": "The Punchline"})
-	var started := delivery_begin_multi_stop({
-		"run_id": "numbers_collection:%d" % numbers_state.day_at(_crew_action_index()),
-		"job_id": job_id,
-		"attempt": numbers_state.day_at(_crew_action_index()),
-		"targets": delivery_targets,
-		"target_count": delivery_targets.size(),
-		"deadline_actions": remaining,
-		"fast_threshold_actions": maxi(1, remaining - 4),
-		"cargo_id": "numbers_slips",
-		"cargo_label": "Numbers bag",
-		"cargo_heat_per_travel": 3,
-		"consumer_payload": {
-			"success": {"cash": pay, "heat": 0, "flags": {"numbers_route_paid": true}},
-			"failure": {"cash": 0, "heat": 7, "flags": {"numbers_route_failed": true}},
-		},
-	})
-	if not bool(started.get("ok", false)):
-		job_resolve(job_id, "failed", _crew_job_host_capability)
-		return started
-	numbers_state.begin_collection(stops, bag_value, job_id)
-	started["job_id"] = job_id
-	started["bag_value"] = bag_value
-	started["pay"] = pay
-	return started
+	return NumbersDesk.begin_collection_route(self)
 
 
 func numbers_begin_fix_bribe() -> Dictionary:
-	if numbers_state == null:
-		return {"ok": false, "message": "The desk is dark."}
-	numbers_state.fix_unlock(_numbers_fix_eligible())
-	var begun := numbers_state.fix_begin_bribe()
-	if not bool(begun.get("ok", false)):
-		return begun
-	var bribe := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(NumbersModelScript.tuning().get("fix", {})).get("bribe_run", {}))
-	var started := delivery_begin_package({
-		"run_id": "numbers_fix_bribe:%d" % int(JsonCoerceScript._copy_dict(begun.get("fix", {})).get("target_day", 0)),
-		"deadline_actions": int(bribe.get("deadline_actions", 22)),
-		"cargo_heat_per_travel": int(bribe.get("spot_heat_per_new_spot", 6)),
-		"cargo_id": "numbers_bribe_envelope",
-		"cargo_label": "Bribe envelope",
-		"consumer_payload": {"success": {"cash": 0, "heat": 0}, "failure": {"cash": 0, "heat": 12}},
-	})
-	if not bool(started.get("ok", false)):
-		numbers_state.fix_record_bribe(false)
-	return started
+	return NumbersDesk.begin_fix_bribe(self)
 
 
 func numbers_fix_allocate(allocations: Dictionary) -> Dictionary:
-	if numbers_state == null:
-		return {"ok": false, "message": "The desk is dark."}
-	var quote := numbers_state.fix_allocation_quote(allocations)
-	if not bool(quote.get("ok", false)):
-		return numbers_state.fix_allocate(allocations) if bool(quote.get("late", false)) else quote
-	var total := maxi(0, int(quote.get("total", 0)))
-	if bankroll < total:
-		return {"ok": false, "message": "The desk needs $%d in real bankroll for that spread." % total}
-	var result := numbers_state.fix_allocate(allocations)
-	if not bool(result.get("ok", false)):
-		return result
-	change_bankroll(-total)
-	_sync_numbers_inventory_marker()
-	var operation_heat := maxi(0, int(result.get("operation_heat", 0)))
-	if operation_heat > 0:
-		add_suspicion("numbers_fix_concentration", operation_heat, "contraband", true, {}, true)
-	return {
-		"ok": true,
-		"message": str(result.get("message", "The crew paper is placed.")),
-		"total": total,
-		"slip_count": int(result.get("slip_count", 0)),
-		"operation_heat": operation_heat,
-	}
-
-
-func _numbers_fix_eligible() -> bool:
-	var ranks := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(NumbersModelScript.tuning().get("fix", {})).get("member_ranks", {}))
-	for member_value in ranks.keys():
-		var required := str(ranks.get(member_value, "made"))
-		if CrewStateModelScript.RANK_IDS.find(crew_rank(str(member_value))) < CrewStateModelScript.RANK_IDS.find(required):
-			return false
-	return not ranks.is_empty()
-
-
-func _apply_numbers_events(events: Array) -> void:
-	if numbers_state == null:
-		return
-	for event_value in events:
-		if typeof(event_value) != TYPE_DICTIONARY:
-			continue
-		var event: Dictionary = event_value
-		match str(event.get("type", "")):
-			"numbers_post":
-				if str(current_environment.get("archetype_id", "")) == "small_underground_casino":
-					numbers_state.reveal_number(int(event.get("day", 0)), "punchline_post")
-				register_rumor_fact("numbers_whisper", "numbers_post:%d" % int(event.get("day", 0)), {
-					"target_node_id": "small_underground_casino",
-					"source_id": "numbers_handle",
-					"fact_detail": "the handle posted %s" % str(event.get("number", "000")),
-					"number": str(event.get("number", "000")),
-				})
-			"numbers_day_rumors":
-				var day := int(event.get("day", 0))
-				var yesterday := str(event.get("yesterday_number", ""))
-				if not yesterday.is_empty():
-					register_rumor_fact("numbers_whisper", "numbers_yesterday:%d" % day, {
-						"target_node_id": "bar", "source_id": "numbers_yesterday", "fact_detail": "yesterday's handle was %s" % yesterday, "number": yesterday,
-					})
-				register_rumor_fact("numbers_superstition", "numbers_hot_talk:%d" % day, {
-					"target_node_id": "corner_store", "source_id": "numbers_hot_talk", "fact_detail": str(event.get("hot_number", "000")), "non_factual_prediction": true,
-				})
-			"numbers_settlement":
-				var payout := maxi(0, int(event.get("payout", 0)))
-				if payout > 0:
-					change_bankroll(payout, true)
-			"numbers_past_post_success":
-				var past_payout := maxi(0, int(event.get("payout", 0)))
-				if past_payout > 0:
-					change_bankroll(past_payout, true)
-			"numbers_past_post_detected":
-				var slip := JsonCoerceScript._copy_dict(event.get("slip", {}))
-				var penalty := maxi(1, int(event.get("penalty", 1)))
-				var debt_id := "numbers_past_post_%s" % str(slip.get("id", numbers_state.action_index))
-				add_debt({
-					"id": debt_id,
-					"lender_id": "crew_knuckles",
-					"debt_kind": "street_debt",
-					"principal": penalty,
-					"balance": penalty,
-					"status": "active",
-					"source_location_id": str(slip.get("venue_id", current_world_node_id())),
-				})
-				enqueue_triggered_event("numbers_knuckles_collection", "numbers", {"debt_id": debt_id, "penalty": penalty, "slip_id": str(slip.get("id", ""))}, {"presentation": "talk"})
-				if _numbers_on_crew_path():
-					grievance_add({"member_id": "crew_knuckles", "kind": "numbers_past_posting_in_colors", "weight": 2, "source_ref": str(slip.get("id", ""))})
-			"numbers_fix_payday":
-				var cut := maxi(0, int(event.get("player_cut", 0)))
-				if cut > 0:
-					change_bankroll(cut, true)
-				crew_add_trust("crew_lucky", 4, "numbers_fix_payday")
-				crew_add_trust("crew_mags", 4, "numbers_fix_payday")
-			"numbers_leak_active":
-				_apply_numbers_leak(JsonCoerceScript._copy_dict(event.get("leak", {})))
-	_sync_numbers_inventory_marker()
-
-
-func _apply_numbers_leak(leak: Dictionary) -> void:
-	var number := str(leak.get("number", "000"))
-	for venue_value in NumbersModelScript.tuning().get("venues", []):
-		if typeof(venue_value) != TYPE_DICTIONARY:
-			continue
-		var venue_id := str((venue_value as Dictionary).get("id", ""))
-		register_rumor_fact("numbers_whisper", "numbers_leak:%d:%s" % [int(leak.get("active_day", 0)), venue_id], {
-			"target_node_id": venue_id,
-			"source_id": "numbers_fix_leak",
-			"fact_detail": "everybody is piling onto %s" % number,
-			"number": number,
-			"pattern": number,
-			"declared_pool_multiplier_percent": int(leak.get("declared_pool_multiplier_percent", 100)),
-			"strictness_delta": int(leak.get("strictness_delta", 0)),
-		})
-	if bool(leak.get("sweep_reroute_requested", false)) and town_state != null:
-		var target_ids: Array = []
-		for venue_value in NumbersModelScript.tuning().get("venues", []):
-			if typeof(venue_value) == TYPE_DICTIONARY:
-				target_ids.append(str((venue_value as Dictionary).get("id", "")))
-		town_state.request_sweep_reroute(target_ids, "numbers_leak:%d" % int(leak.get("successes", 0)))
-
-
-func _numbers_on_crew_path() -> bool:
-	for member_id in CrewStateModelScript.MEMBER_IDS:
-		if crew_trust(member_id) > 0:
-			return true
-	return false
-
-
-func _sync_numbers_inventory_marker() -> void:
-	if numbers_state != null and numbers_state.open_slip_count() > 0:
-		add_item("numbers_slips")
-	else:
-		remove_item("numbers_slips")
+	return NumbersDesk.fix_allocate(self, allocations)
 
 
 func delivery_begin_package(spec: Dictionary) -> Dictionary:
@@ -10633,10 +3857,6 @@ func delivery_begin_hold(spec: Dictionary) -> Dictionary:
 
 func delivery_begin_getaway(spec: Dictionary) -> Dictionary:
 	return _delivery_run_facade.delivery_begin_getaway(spec)
-
-
-func _delivery_begin(spec: Dictionary) -> Dictionary:
-	return _delivery_run_facade._delivery_begin(spec)
 
 
 func delivery_has_active_run() -> bool:
@@ -10659,24 +3879,12 @@ func delivery_apply_physical_action(verb: String, idempotency_key: String) -> Di
 	return _delivery_run_facade.delivery_apply_physical_action(verb, idempotency_key)
 
 
-func _delivery_host_context(node_id: String, destination_node_id: String, target_id: String, place_id: String, cover_id: String, signal_id: String, reason: String) -> Dictionary:
-	return _delivery_run_facade._delivery_host_context(node_id, destination_node_id, target_id, place_id, cover_id, signal_id, reason)
-
-
-func _delivery_physical_action_message(verb: String) -> String:
-	return _delivery_run_facade._delivery_physical_action_message(verb)
-
-
 func delivery_arrival_interaction() -> Dictionary:
 	return _delivery_run_facade.delivery_arrival_interaction()
 
 
 func delivery_complete_handoff(node_id: String = "", library: ContentLibrary = null) -> Dictionary:
 	return _delivery_run_facade.delivery_complete_handoff(node_id, library)
-
-
-func _delivery_pending_target_at(node_id: String) -> Dictionary:
-	return _delivery_run_facade._delivery_pending_target_at(node_id)
 
 
 func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Dictionary = {}) -> Dictionary:
@@ -10687,247 +3895,12 @@ func delivery_map_layer() -> Dictionary:
 	return _delivery_run_facade.delivery_map_layer()
 
 
-func _delivery_resolve_targets(spec: Dictionary) -> Dictionary:
-	return _delivery_run_facade._delivery_resolve_targets(spec)
-
-
-func _delivery_target_is_home(node: Dictionary) -> bool:
-	return _delivery_run_facade._delivery_target_is_home(node)
-
-
-func _delivery_contact_label(node: Dictionary) -> String:
-	return _delivery_run_facade._delivery_contact_label(node)
-
-
-func _delivery_add_inventory_cargo() -> void:
-	_delivery_run_facade._delivery_add_inventory_cargo()
-
-
 func _delivery_remove_inventory_cargo() -> void:
 	_delivery_run_facade._delivery_remove_inventory_cargo()
 
 
-func _delivery_scenario_law_pressure(node_ids: Array) -> int:
-	return _delivery_run_facade._delivery_scenario_law_pressure(node_ids)
-
-
-func _delivery_arrival_security_heat() -> int:
-	return _delivery_run_facade._delivery_arrival_security_heat()
-
-
 func _apply_delivery_resolution(expected_receipt: Dictionary = {}, materialize_adapter: bool = true) -> Dictionary:
-	if active_delivery_run.is_empty() or str(active_delivery_run.get("status", "")) != "resolved":
-		return {"ok": true, "inactive": true, "errors": []}
-	if bool(active_delivery_run.get("world_applied", false)):
-		var checkpoint := DeliveryRunModelScript.closed_checkpoint(active_delivery_run)
-		var applied_instance := str(active_delivery_run.get("job_id", "")).strip_edges()
-		if applied_instance.is_empty(): applied_instance = str(active_delivery_run.get("run_id", "")).strip_edges()
-		var applied_owner := world_sequence_owner_for_public_instance("delivery_handoff", applied_instance)
-		var applied_entry := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get(CrewWorldSequenceAdapterScript.CONTAINER_KEY, {})).get(applied_owner, {}))
-		if checkpoint.is_empty() and not applied_owner.is_empty() and not applied_entry.is_empty():
-			return {"ok": false, "errors": ["mounted applied delivery is missing its closed checkpoint"]}
-		if not checkpoint.is_empty():
-			var checkpoint_token := str(checkpoint.get("owner_token", ""))
-			var materialized := world_sequence_materialize_delivery_checkpoint(checkpoint_token)
-			if not bool(materialized.get("ok", false)): return materialized
-		var retried := _retry_delivery_world_sequence_lifecycle()
-		if not bool(retried.get("ok", false)): return retried
-		return {"ok": true, "replayed": true, "public_result": JsonCoerceScript._copy_dict(checkpoint.get("public_result", {})), "errors": []}
-	var resolution := JsonCoerceScript._copy_dict(active_delivery_run.get("resolution", {}))
-	_delivery_remove_inventory_cargo()
-	var succeeded := str(resolution.get("outcome", "")) == "success"
-	var reason := str(resolution.get("reason", "failed"))
-	var job_id := str(active_delivery_run.get("job_id", ""))
-	var run_id := str(active_delivery_run.get("run_id", ""))
-	var public_instance_token := job_id if not job_id.is_empty() else run_id
-	var owner_token := world_sequence_owner_for_public_instance("delivery_handoff", public_instance_token)
-	var live_entry := JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(current_environment.get(CrewWorldSequenceAdapterScript.CONTAINER_KEY, {})).get(owner_token, {}))
-	var mounted := not owner_token.is_empty() and not live_entry.is_empty()
-	var outcome_id := "delivered" if succeeded else ("abandoned" if reason == "abandoned" else "expired")
-	var owner_cause := _world_sequence_delivery_owner_cause(owner_token, outcome_id) if mounted else {}
-	var receipt := expected_receipt.duplicate(true)
-	if mounted:
-		var preview := CrewWorldSequenceAdapterScript.preview_outcome(current_environment, owner_token, _world_sequence_definition(owner_token), outcome_id, owner_cause)
-		if not bool(preview.get("ok", false)): return preview
-		var trusted_receipt := JsonCoerceScript._copy_dict(preview.get("receipt", {}))
-		if not receipt.is_empty() and receipt != trusted_receipt:
-			return {"ok": false, "errors": ["delivery consequence preview changed before commit"]}
-		receipt = trusted_receipt
-	var rollback_run := to_dict()
-	var rollback_environment := current_environment.duplicate(true)
-	var rollback_world_map := world_map.duplicate(true)
-	var rollback_room_states := grand_casino_room_states.duplicate(true)
-	var payload := JsonCoerceScript._copy_dict(active_delivery_run.get("consumer_payload", {}))
-	var effects := JsonCoerceScript._copy_dict(payload.get("success" if succeeded else "failure", {}))
-	var cash := maxi(0, int(effects.get("cash", 0)))
-	if succeeded and bool(resolution.get("clean", false)) and bool(resolution.get("fast", false)):
-		cash += maxi(0, int(effects.get("clean_speed_bonus_cash", 0)))
-	if cash > 0:
-		change_bankroll(cash, true)
-	var heat := maxi(0, int(effects.get("heat", 0)))
-	if reason == "abandoned":
-		heat = 0
-	if heat > 0:
-		add_suspicion("delivery:%s" % reason, heat, "contraband", true, {"run_id": str(active_delivery_run.get("run_id", ""))}, true)
-	for flag_value in JsonCoerceScript._copy_dict(effects.get("flags", {})).keys():
-		narrative_flags[str(flag_value)] = JsonCoerceScript._copy_dict(effects.get("flags", {})).get(flag_value)
-	if not job_id.is_empty():
-		var job_result := job_resolve(job_id, "success" if succeeded else "failed", _crew_job_host_capability)
-		var payment_note := str(job_result.get("payment_note", "")).strip_edges()
-		if not payment_note.is_empty():
-			active_delivery_run["receipt"] = {
-				"posted_cash": int(job_result.get("posted_cash", 0)),
-				"paid_cash": int(job_result.get("paid_cash", 0)),
-				"payment_note": payment_note,
-			}
-	if run_id.begins_with("heist:"):
-		if not _crew_heist_apply_delivery_resolution(run_id, succeeded, resolution):
-			from_dict(rollback_run)
-			current_environment = rollback_environment
-			world_map = rollback_world_map
-			grand_casino_room_states = rollback_room_states
-			return {"ok": false, "errors": ["crew heist live-table membership reconciliation failed during delivery resolution"]}
-	if run_id.begins_with("crew_collection:"):
-		var collection_job_id := run_id.trim_prefix("crew_collection:")
-		var collection_job := _crew_job(collection_job_id)
-		if not collection_job.is_empty() and str(collection_job.get("status", "")) == "active":
-			if succeeded:
-				var collection_payload := JsonCoerceScript._copy_dict(collection_job.get("payload", {}))
-				collection_payload["press_choice_pending"] = true
-				collection_job["payload"] = collection_payload
-				crew_jobs[collection_job_id] = collection_job
-				_crew_add_room_event("crew_collection_press")
-			else:
-				job_resolve(collection_job_id, "failed", _crew_job_host_capability)
-	if numbers_state != null:
-		if run_id.begins_with("numbers_collection:"):
-			numbers_state.resolve_collection(succeeded, reason, resolution)
-			if not succeeded and reason == "abandoned":
-				grievance_add({"member_id": "crew_lucky", "kind": "job_abandoned", "weight": 1, "source_ref": str(active_delivery_run.get("job_id", run_id))})
-		elif run_id.begins_with("numbers_fix_bribe:"):
-			numbers_state.fix_record_bribe(succeeded, resolution)
-	if CrewDeliveryScheduleScript.is_crew_route(active_delivery_run):
-		if succeeded and run_id == "crew_favor_delivery" and crew_delivery_obligation_count() <= 0 and str(narrative_flags.get("crew_delivery_legacy_nonloan_job", "")) != job_id:
-			from_dict(rollback_run)
-			current_environment = rollback_environment
-			world_map = rollback_world_map
-			grand_casino_room_states = rollback_room_states
-			return {"ok": false, "errors": ["successful Crew delivery has no outstanding obligation"]}
-		narrative_flags["crew_delivery_post_miss"] = not succeeded
-		if succeeded and crew_delivery_obligation_count() > 0:
-			narrative_flags["crew_delivery_obligations"] = crew_delivery_obligation_count() - 1
-			if crew_delivery_obligation_count() == 0:
-				narrative_flags["crew_delivery_loan_locations"] = []
-				narrative_flags["crew_marker_clear"] = true
-		narrative_flags["crew_favor_pending"] = false
-	if str(active_delivery_run.get("mode", "")) in [DeliveryRunModelScript.MODE_PACKAGE, DeliveryRunModelScript.MODE_MULTI_STOP]:
-		narrative_flags["crew_package_next_offer_clock"] = game_clock_minutes + CREW_PACKAGE_OFFER_COOLDOWN_MINUTES
-	if not succeeded and reason == "deadline" and str(active_delivery_run.get("mode", "")) in [DeliveryRunModelScript.MODE_PACKAGE, DeliveryRunModelScript.MODE_MULTI_STOP]:
-		var failure_text := "Missed delivery: %s. The package is lost; no payment." % delivery_timing_text()
-		var failed_job := _crew_job(job_id)
-		var configured_failure := JsonCoerceScript._copy_dict(failed_job.get("failure", {}))
-		if not configured_failure.is_empty(): failure_text += " Crew trust %+d; the missed job is recorded." % int(configured_failure.get("trust", 0))
-		if heat > 0: failure_text += " Heat +%d." % heat
-		active_delivery_run["receipt"] = {"failure_message": failure_text}
-		log_story({"type": "delivery_missed_window", "message": failure_text})
-	var reporting_mode := str(active_delivery_run.get("mode", ""))
-	if reporting_mode in [DeliveryRunModelScript.MODE_PACKAGE, DeliveryRunModelScript.MODE_MULTI_STOP]:
-		var reporting_key := "profile_delivery_runs_completed" if succeeded else "profile_delivery_packages_lost"
-		narrative_flags[reporting_key] = maxi(0, int(narrative_flags.get(reporting_key, 0))) + 1
-	var delivery_receipt := JsonCoerceScript._copy_dict(active_delivery_run.get("receipt", {}))
-	var public_result := {"ok": true, "resolved": true, "message": str(delivery_receipt.get("payment_note", "The package changes hands. Nothing else does.")) if succeeded else str(delivery_receipt.get("failure_message", "The delivery failed."))}
-	if not succeeded: public_result["outcome"] = outcome_id
-	if mounted:
-		var checkpointed := DeliveryRunModelScript.commit_closed_checkpoint(active_delivery_run, _world_sequence_delivery_binding(receipt), public_result)
-		if not bool(checkpointed.get("ok", false)):
-			from_dict(rollback_run)
-			current_environment = rollback_environment
-			world_map = rollback_world_map
-			grand_casino_room_states = rollback_room_states
-			return checkpointed
-		active_delivery_run = JsonCoerceScript._copy_dict(checkpointed.get("state", {}))
-		if materialize_adapter:
-			var confirmed := CrewWorldSequenceAdapterScript.confirm_outcome(current_environment, owner_token, _world_sequence_definition(owner_token), receipt, owner_cause)
-			if not bool(confirmed.get("ok", false)):
-				return confirmed
-			_refresh_world_sequence_registration(owner_token, false)
-	else:
-		active_delivery_run["world_applied"] = true
-	var lifecycle_reason := "expired" if reason == "deadline" else ("abandoned" if reason == "abandoned" else "")
-	if not lifecycle_reason.is_empty() and mounted:
-		active_delivery_run["world_sequence_lifecycle_retry"] = {"owner_token": owner_token, "outcome": lifecycle_reason}
-		var lifecycle := _retry_delivery_world_sequence_lifecycle()
-		if not bool(lifecycle.get("ok", false)): return lifecycle
-	var count_setup_tuning := JsonCoerceScript._copy_dict(CrewHeistModelScript.plan(CrewHeistModelScript.PLAN_COUNT).get("setup", {}))
-	if succeeded and bool(count_setup_tuning.get("chain_setup", false)):
-		var chained_result := {}
-		if run_id == "heist:%s:schedule" % CrewHeistModelScript.PLAN_COUNT:
-			chained_result = crew_heist_begin_count_swap_cart(_crew_heist_host_capability)
-		elif run_id == "heist:%s:swap_cart" % CrewHeistModelScript.PLAN_COUNT:
-			chained_result = crew_heist_begin_play(_crew_heist_host_capability)
-		if not chained_result.is_empty() and not bool(chained_result.get("ok", false)):
-			from_dict(rollback_run)
-			current_environment = rollback_environment
-			world_map = rollback_world_map
-			grand_casino_room_states = rollback_room_states
-			return {"ok": false, "errors": ["completed Count setup could not advance its chained next stage"]}
-	return {"ok": true, "public_result": public_result, "errors": []}
-
-
-func _retry_delivery_world_sequence_lifecycle() -> Dictionary:
-	var retry := JsonCoerceScript._copy_dict(active_delivery_run.get("world_sequence_lifecycle_retry", {}))
-	if retry.is_empty(): return {"ok": true, "inactive": true, "errors": []}
-	var owner_token := str(retry.get("owner_token", ""))
-	var outcome_id := str(retry.get("outcome", ""))
-	if owner_token.is_empty() or outcome_id not in ["expired", "abandoned"]:
-		return {"ok": false, "errors": ["delivery world-sequence lifecycle retry authority is invalid"]}
-	var matching_receipt: Dictionary = {}
-	for outcome_value in world_sequence_pending_outcomes(owner_token):
-		var outcome := JsonCoerceScript._copy_dict(outcome_value)
-		if str(outcome.get("channel_id", "")) == "delivery_handoff" and str(outcome.get("outcome", "")) == outcome_id:
-			matching_receipt = outcome
-			break
-	if matching_receipt.is_empty():
-		var sync_result := world_sequence_sync_owner(owner_token, false, outcome_id)
-		if not bool(sync_result.get("ok", false)): return sync_result
-		for outcome_value in world_sequence_pending_outcomes(owner_token):
-			var outcome := JsonCoerceScript._copy_dict(outcome_value)
-			if str(outcome.get("channel_id", "")) == "delivery_handoff" and str(outcome.get("outcome", "")) == outcome_id:
-				matching_receipt = outcome
-				break
-	if matching_receipt.is_empty():
-		return {"ok": false, "errors": ["delivery world-sequence lifecycle outcome receipt was not emitted"]}
-	var consumed := world_sequence_consume_delivery_outcome(owner_token, str(matching_receipt.get("receipt_id", "")), current_world_node_id())
-	if bool(consumed.get("ok", false)):
-		active_delivery_run.erase("world_sequence_lifecycle_retry")
-	return consumed
-
-
-func _migrate_legacy_streets_run(legacy_state: Dictionary) -> void:
-	var legacy_status := str(legacy_state.get("status", "")).strip_edges()
-	if legacy_status.is_empty():
-		return
-	var job_id := str(legacy_state.get("job_id", "")).strip_edges()
-	if not job_id.is_empty():
-		var job := _crew_job(job_id)
-		if not job.is_empty() and str(job.get("status", "")) != "resolved":
-			job["status"] = "resolved"
-			job["outcome"] = "migration_closed"
-			job["resolved_action"] = _crew_action_index()
-			crew_jobs[job_id] = job
-	var route_id := str(legacy_state.get("route_id", ""))
-	if numbers_state != null and route_id.begins_with("numbers_collection:") and str(numbers_state.collection_state.get("status", "")) == "active":
-		numbers_state.resolve_collection(false, "migration_closed", {})
-	elif numbers_state != null and route_id.begins_with("numbers_fix_bribe:"):
-		numbers_state.fix_record_bribe(false, {"reason": "migration_closed"})
-	narrative_flags["delivery_legacy_board_migrated"] = true
-	log_story({
-		"type": "delivery_migration",
-		"message": "An old street-board route was closed cleanly during save migration.",
-		"legacy_route_id": route_id,
-		"job_id": job_id,
-	})
-	print("RUN_SAVE_MIGRATION active_streets_run closed; synthetic geography is no longer supported.")
+	return DeliveryJobs.settle(self, expected_receipt, materialize_adapter)
 
 
 func economy() -> String:
@@ -10935,138 +3908,7 @@ func economy() -> String:
 
 
 func travel_route_status(route_data: Dictionary) -> Dictionary:
-	var cost := _travel_route_cost(route_data)
-	var status := {
-		"available": true,
-		"disabled_reason": "",
-		"cost": cost,
-		"risk": _town_adjusted_travel_risk_band(str(route_data.get("risk", ""))),
-		"suspicion_delta": int(route_data.get("suspicion_delta", 0)),
-		"distance": str(route_data.get("distance", "near")),
-		"risk_decay": travel_risk_decay(route_data),
-		"condition_text": str(route_data.get("condition_text", "")),
-		"hidden": false,
-		"requires_travel_count_min": maxi(0, int(route_data.get("requires_travel_count_min", 0))),
-		"travel_count": environment_travel_count(),
-	}
-	var route_target_id := str(route_data.get(
-		"target_node_id",
-		route_data.get("destination_archetype", route_data.get("id", ""))
-	)).strip_edges()
-	if not GRAND_CASINO_ARCHETYPE_IDS.has(route_target_id) and grand_casino_outward_travel_locked():
-		status["available"] = false
-		status["disabled_reason"] = GRAND_CASINO_ROURKE_TRAVEL_LOCK_MESSAGE
-		return _finalize_travel_route_status(status, route_data)
-	if _route_locked_hint_enabled(route_data):
-		status["locked"] = false
-	var lock_remaining := current_travel_lock_remaining()
-	if lock_remaining > 0:
-		status["available"] = false
-		status["disabled_reason"] = _travel_lock_disabled_reason(lock_remaining)
-		status["travel_lock_remaining"] = lock_remaining
-		return _finalize_travel_route_status(status, route_data)
-	var required_travel_count := int(status.get("requires_travel_count_min", 0))
-	if required_travel_count > environment_travel_count():
-		status["available"] = false
-		status["hidden"] = bool(route_data.get("hide_until_travel_count_met", false))
-		status["disabled_reason"] = str(route_data.get("travel_count_condition_text", route_data.get("condition_text", "Travel farther before this route appears.")))
-		if bool(status.get("hidden", false)) and _route_locked_hint_enabled(route_data):
-			_apply_locked_route_hint(status)
-		return _finalize_travel_route_status(status, route_data)
-	var route_window := _route_availability_status(route_data)
-	var active_count_getaway_route: bool = _crew_run_facade.crew_heist_getaway_route_open(current_world_node_id(), route_target_id)
-	status["venue_hours_override"] = active_count_getaway_route
-	if not bool(route_window.get("available", true)) and not active_count_getaway_route:
-		status["available"] = false
-		status["disabled_reason"] = str(route_window.get("disabled_reason", "This route is closed right now."))
-		status["availability_window"] = JsonCoerceScript._copy_dict(route_window.get("availability_window", {}))
-		status["availability_turn"] = int(route_window.get("availability_turn", 0))
-		return _finalize_travel_route_status(status, route_data)
-	var required_flags := JsonCoerceScript._copy_dict(route_data.get("requires_flags", {}))
-	for key in required_flags.keys():
-		if narrative_flags.get(str(key), null) != required_flags[key]:
-			status["available"] = false
-			status["hidden"] = true
-			status["disabled_reason"] = str(route_data.get("condition_text", "A route condition is not met."))
-			if _route_locked_hint_enabled(route_data):
-				_apply_locked_route_hint(status)
-			return _finalize_travel_route_status(status, route_data)
-	for flag_id in JsonCoerceScript._copy_array(route_data.get("blocked_by_flags", [])):
-		if bool(narrative_flags.get(str(flag_id), false)):
-			status["available"] = false
-			status["disabled_reason"] = "This route is closed for now."
-			return _finalize_travel_route_status(status, route_data)
-	if cost > bankroll:
-		status["available"] = false
-		status["disabled_reason"] = "Not enough bankroll for this route."
-	return _finalize_travel_route_status(status, route_data)
-
-
-func _travel_route_cost(route_data: Dictionary) -> int:
-	var tutorial_override := _tutorial_travel_route_cost_override(route_data)
-	if tutorial_override >= 0:
-		return tutorial_override
-	var base_cost := maxi(0, int(route_data.get("cost", 0)))
-	if bool(route_data.get("local_casino_room", false)):
-		return base_cost
-	if _travel_route_is_walk(route_data):
-		return 0
-	var current_archetype_id := str(current_environment.get("archetype_id", current_environment.get("id", ""))).strip_edges()
-	if current_archetype_id.is_empty():
-		return base_cost
-	var target_node_id := str(route_data.get(
-		"target_node_id",
-		route_data.get("destination_archetype", route_data.get("id", ""))
-	)).strip_edges()
-	if _crew_run_facade.crew_heist_travel_comped(current_world_node_id(), target_node_id):
-		return 0
-	var free_from_archetypes := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(route_data.get("free_from_archetypes", [])))
-	if free_from_archetypes.has(current_archetype_id):
-		return 0
-	var multiplier := 1.0
-	if town_state != null:
-		multiplier = maxf(0.0, float(town_state.travel_modifier_profile().get("cost_multiplier", 1.0)))
-	var adjusted := maxi(0, int(round(float(base_cost) * multiplier)))
-	if bool(narrative_flags.get("crew_rook_ride_active", false)):
-		var discount := clampi(int(narrative_flags.get("crew_rook_ride_discount_percent", 0)), 0, 100)
-		adjusted = maxi(0, int(ceil(float(adjusted) * float(100 - discount) / 100.0)))
-	return adjusted
-
-
-func _tutorial_travel_route_cost_override(route_data: Dictionary) -> int:
-	if not is_tutorial_run() or bool(route_data.get("local_casino_room", false)):
-		return -1
-	var modifiers := challenge_modifiers()
-	var overrides_value: Variant = modifiers.get("tutorial_travel_cost_overrides", {})
-	if typeof(overrides_value) != TYPE_DICTIONARY:
-		return -1
-	var overrides: Dictionary = overrides_value
-	var target_id := str(route_data.get(
-		"destination_archetype",
-		route_data.get("target_node_id", route_data.get("id", ""))
-	)).strip_edges()
-	if target_id.is_empty() or not overrides.has(target_id):
-		return -1
-	return maxi(0, int(overrides.get(target_id, 0)))
-
-
-func _travel_route_is_walk(route_data: Dictionary) -> bool:
-	var explicit_kind := str(route_data.get("travel_method_kind", "")).strip_edges().to_lower()
-	if not explicit_kind.is_empty():
-		return explicit_kind == "walk"
-	var method := str(route_data.get("travel_method", route_data.get("method", ""))).strip_edges().to_lower()
-	if not method.is_empty():
-		return method == "walk" or method.contains("walk")
-	return str(route_data.get("distance", "")).strip_edges().to_lower() == "near"
-
-
-func _route_locked_hint_enabled(route_data: Dictionary) -> bool:
-	return bool(route_data.get("locked_hint", false))
-
-
-func _apply_locked_route_hint(status: Dictionary) -> void:
-	status["hidden"] = false
-	status["locked"] = true
+	return TravelRoutes.route_status(self, route_data)
 
 
 func travel_scouting_level() -> int:
@@ -11080,114 +3922,15 @@ func travel_option_bonus() -> int:
 
 
 func travel_route_preview(route_data: Dictionary, destination_archetype: Dictionary, destination_environment: Dictionary = {}, full_preview: bool = false) -> Dictionary:
-	var archetype_id := str(destination_archetype.get("id", route_data.get("destination_archetype", ""))).strip_edges()
-	var tier := int(destination_archetype.get("tier", destination_environment.get("tier", 1)))
-	var kind := str(destination_archetype.get("kind", destination_environment.get("kind", "")))
-	var preview := {
-		"level": "full" if full_preview else "partial",
-		"destination_archetype": archetype_id,
-		"kind": kind,
-		"tier": tier,
-		"lines": [],
-	}
-	var source_environment := destination_environment if full_preview and not destination_environment.is_empty() else {}
-	var game_ids := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(source_environment.get("game_ids", [])))
-	var service_ids := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(source_environment.get("service_ids", [])))
-	var lender_ids := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(source_environment.get("lender_hooks", [])))
-	var item_ids := _travel_item_offer_ids(JsonCoerceScript._copy_array(source_environment.get("item_offers", [])))
-	if not source_environment.has("game_ids"):
-		game_ids = _unique_strings(JsonCoerceScript._copy_array(destination_archetype.get("required_game_ids", [])) + JsonCoerceScript._copy_array(destination_archetype.get("game_pool", [])))
-	if service_ids.is_empty():
-		service_ids = JsonCoerceScript._string_array(JsonCoerceScript._copy_array(destination_archetype.get("service_pool", [])))
-	if lender_ids.is_empty():
-		lender_ids = JsonCoerceScript._string_array(JsonCoerceScript._copy_array(destination_archetype.get("lender_hooks", [])))
-	if item_ids.is_empty():
-		item_ids = JsonCoerceScript._string_array(JsonCoerceScript._copy_array(destination_archetype.get("item_pool", [])))
-	var game_range := _travel_count_range(destination_archetype.get("game_count", game_ids.size()), game_ids.size())
-	var item_range := _travel_count_range(destination_archetype.get("item_count", item_ids.size()), item_ids.size())
-	preview["game_count_min"] = int(game_range[0])
-	preview["game_count_max"] = int(game_range[1])
-	preview["item_count_min"] = int(item_range[0])
-	preview["item_count_max"] = int(item_range[1])
-	preview["service_count"] = service_ids.size()
-	preview["lender_count"] = lender_ids.size()
-	preview["travel_locked_actions"] = maxi(0, int(
-		destination_environment.get("travel_locked_actions", destination_archetype.get("travel_locked_actions", 0))
-		if full_preview else destination_archetype.get("travel_locked_actions", 0)
-	))
-	var lines: Array = []
-	lines.append("Preview: tier %d %s." % [tier, kind])
-	var heard := heard_rumor_for_node(archetype_id)
-	if not full_preview and not heard.is_empty():
-		preview["level"] = "heard"
-		preview["heard_rumor"] = heard.duplicate(true)
-		lines.append("Heard: %s" % str(heard.get("line", "")))
-	if full_preview:
-		preview["game_ids"] = game_ids.duplicate(true)
-		preview["service_ids"] = service_ids.duplicate(true)
-		preview["lender_ids"] = lender_ids.duplicate(true)
-		preview["item_ids"] = item_ids.duplicate(true)
-		lines.append("Scout: games %s." % _travel_id_list_text(game_ids, "none"))
-		if not service_ids.is_empty() or not lender_ids.is_empty():
-			lines.append("Scout: services %s; lenders %s." % [_travel_id_list_text(service_ids, "none"), _travel_id_list_text(lender_ids, "none")])
-		if not item_ids.is_empty():
-			lines.append("Scout: shop can show %s." % _travel_id_list_text(item_ids.slice(0, 4), "no items"))
-	else:
-		lines.append("Likely: %s, %s." % [_travel_count_range_label("game", game_range), _travel_count_range_label("item", item_range)])
-		if service_ids.size() > 0 or lender_ids.size() > 0:
-			lines.append("Known hooks: %d service(s), %d lender(s)." % [service_ids.size(), lender_ids.size()])
-	var locked_actions := int(preview.get("travel_locked_actions", 0))
-	if locked_actions > 0:
-		lines.append("Boarding locks travel for %d action(s)." % locked_actions)
-	preview["lines"] = lines
-	return preview
+	return TravelRoutes.route_preview(self, route_data, destination_archetype, destination_environment, full_preview)
 
 
 func travel_route_risk_preview(route_data: Dictionary) -> Dictionary:
-	var risk_event := JsonCoerceScript._copy_dict(route_data.get("risk_event", {}))
-	if risk_event.is_empty():
-		return {}
-	var chance_multiplier := 1.0
-	if town_state != null:
-		chance_multiplier = maxf(0.0, float(town_state.travel_modifier_profile().get("risk_multiplier", 1.0)))
-	var chance := clampi(int(round(float(risk_event.get("chance_percent", 0)) * chance_multiplier)), 0, 100)
-	if chance <= 0:
-		return {}
-	var event_id := str(risk_event.get("id", "travel_risk")).strip_edges()
-	return {
-		"id": event_id,
-		"label": str(risk_event.get("label", event_id.replace("_", " ").capitalize())),
-		"chance_percent": chance,
-		"bankroll_delta": int(risk_event.get("bankroll_delta", 0)),
-		"suspicion_delta": int(risk_event.get("suspicion_delta", 0)),
-		"message": str(risk_event.get("message", "")),
-	}
+	return TravelRoutes.route_risk_preview(self, route_data)
 
 
 func travel_route_risk(route_data: Dictionary, route_id: String = "") -> Dictionary:
-	var risk := travel_route_risk_preview(route_data)
-	if risk.is_empty():
-		return {"triggered": false, "chance_percent": 0, "roll": 0}
-	var resolved_route_id := route_id.strip_edges()
-	if resolved_route_id.is_empty():
-		resolved_route_id = str(route_data.get("id", route_data.get("destination_archetype", ""))).strip_edges()
-	var source_environment_id := str(current_environment.get("id", "")).strip_edges()
-	var seed_source := "%s|%d|%s|%s|%d" % [
-		seed_text,
-		seed_value,
-		source_environment_id,
-		resolved_route_id,
-		environment_travel_count(),
-	]
-	var roll := (text_to_seed(seed_source) % 100) + 1
-	var triggered := roll <= int(risk.get("chance_percent", 0))
-	risk["roll"] = roll
-	risk["triggered"] = triggered
-	if not triggered:
-		risk["bankroll_delta"] = 0
-		risk["suspicion_delta"] = 0
-		risk["message"] = ""
-	return risk
+	return TravelRoutes.route_risk(self, route_data, route_id)
 
 
 func current_travel_lock_remaining() -> int:
@@ -11210,88 +3953,7 @@ func sweep_wait_action_status() -> Dictionary:
 
 
 func perform_sweep_wait_action() -> Dictionary:
-	var status := sweep_wait_action_status()
-	if not bool(status.get("enabled", false)):
-		return {"ok": false, "message": "There is no sweep to wait out."}
-	var before := int(status.get("remaining_actions", 0))
-	var advance_result := advance_environment_turns(1)
-	if not bool(advance_result.get("ok", false)):
-		return {"ok": false, "message": "The sweep boundary could not advance safely.", "errors": JsonCoerceScript._copy_array(advance_result.get("errors", []))}
-	var after := current_travel_lock_remaining()
-	return {
-		"ok": true,
-		"action_id": "wait_out_police_sweep",
-		"actions_advanced": 1,
-		"remaining_actions": after,
-		"travel_reopened": after <= 0,
-		"message": "The cruisers move on. Travel is open." if after <= 0 else "Keep your head down. %d more action%s." % [after, "" if after == 1 else "s"],
-		"previous_remaining_actions": before,
-	}
-
-
-func _travel_lock_disabled_reason(lock_remaining: int) -> String:
-	var actions := maxi(0, lock_remaining)
-	var noun := "action" if actions == 1 else "actions"
-	var archetype_id := str(current_environment.get("archetype_id", ""))
-	if archetype_id == "delta_queen":
-		return "The River Queen is out on the river for %d more %s." % [actions, noun]
-	return "Travel unlocks after %d more %s." % [actions, noun]
-
-
-func _route_availability_status(route_data: Dictionary) -> Dictionary:
-	var window := JsonCoerceScript._copy_dict(route_data.get("availability_window", {}))
-	if window.is_empty():
-		return {"available": true}
-	var period := maxi(1, int(window.get("period", 1)))
-	var open_turns := JsonCoerceScript._int_array(window.get("open_turns", []))
-	if open_turns.is_empty():
-		return {"available": true}
-	var current_turn := int(current_environment.get("turns", 0)) % period
-	if open_turns.has(current_turn):
-		return {
-			"available": true,
-			"availability_window": window,
-			"availability_turn": current_turn,
-		}
-	return {
-		"available": false,
-		"disabled_reason": str(window.get("closed_text", "This route is closed right now.")),
-		"availability_window": window,
-		"availability_turn": current_turn,
-	}
-
-
-func _finalize_travel_route_status(status: Dictionary, route_data: Dictionary) -> Dictionary:
-	var finalized := status.duplicate(true)
-	if town_state != null:
-		finalized["weather"] = town_state.weather_now()
-	var risk_preview := travel_route_risk_preview(route_data)
-	if not risk_preview.is_empty():
-		finalized["risk_event"] = risk_preview
-	var risk_text := str(route_data.get("risk_text", "")).strip_edges()
-	if not risk_text.is_empty():
-		finalized["risk_text"] = risk_text
-	var unlock_conditions := _travel_unlock_conditions(route_data, finalized)
-	finalized["unlock_conditions"] = unlock_conditions
-	var disabled_reason := str(finalized.get("disabled_reason", "")).strip_edges()
-	if not disabled_reason.is_empty():
-		finalized["unlock_summary"] = disabled_reason
-	elif not unlock_conditions.is_empty():
-		finalized["unlock_summary"] = "; ".join(unlock_conditions)
-	else:
-		finalized["unlock_summary"] = ""
-	return finalized
-
-
-func _town_adjusted_travel_risk_band(base_band: String) -> String:
-	if town_state == null:
-		return base_band
-	var normalized := base_band.strip_edges().to_lower()
-	var index := TownStateScript.RISK_BANDS.find(normalized)
-	if index < 0:
-		return base_band
-	var delta := int(town_state.travel_modifier_profile().get("risk_band_delta", 0))
-	return str(TownStateScript.RISK_BANDS[clampi(index + delta, 0, TownStateScript.RISK_BANDS.size() - 1)])
+	return TravelRoutes.perform_sweep_wait_action(self)
 
 
 func weather_now() -> String:
@@ -11526,316 +4188,17 @@ func scenario_weight_multiplier(archetype_id: String, scenario_id: String, tags:
 
 
 func apply_town_generation_modifiers(environment_data: Dictionary, rng: RngStream = null) -> void:
-	if town_state == null or environment_data.is_empty():
-		return
-	var economic := JsonCoerceScript._copy_dict(environment_data.get("economic_profile", {}))
-	var economic_modifiers := town_state.economic_modifier_profile()
-	_apply_town_stake_multiplier(economic, "stake_floor", float(economic_modifiers.get("stake_floor_multiplier", 1.0)))
-	_apply_town_stake_multiplier(economic, "stake_ceiling", float(economic_modifiers.get("stake_ceiling_multiplier", 1.0)))
-	_apply_town_stake_override_multipliers(economic, "game_stake_floor_overrides", float(economic_modifiers.get("stake_floor_multiplier", 1.0)))
-	_apply_town_stake_override_multipliers(economic, "game_stake_ceiling_overrides", float(economic_modifiers.get("stake_ceiling_multiplier", 1.0)))
-	environment_data["economic_profile"] = economic
-	var visual := JsonCoerceScript._copy_dict(environment_data.get("visual_context", {}))
-	visual["crowd_density_multiplier"] = maxf(0.0, float(economic_modifiers.get("crowd_density_multiplier", 1.0)))
-	environment_data["visual_context"] = visual
-	var music := JsonCoerceScript._copy_dict(environment_data.get("music_profile", {}))
-	var music_modifiers := town_state.music_modifier_profile()
-	music["ambience"] = clampf(float(music.get("ambience", 0.7)) + float(music_modifiers.get("ambience_delta", 0.0)), 0.0, 1.0)
-	music["volume"] = maxf(0.0, float(music.get("volume", 0.26)) * float(music_modifiers.get("volume_multiplier", 1.0)))
-	var texture_override := str(music_modifiers.get("texture_override", "")).strip_edges()
-	if not texture_override.is_empty():
-		music["texture"] = texture_override
-	music["town_modifiers"] = music_modifiers.duplicate(true)
-	environment_data["music_profile"] = music
-	environment_data["town_conditions"] = town_state.public_snapshot()
-	apply_town_living_world_context(environment_data, rng)
+	TownGeneration.apply_modifiers(self, environment_data, rng)
 
 
 func apply_town_living_world_context(environment_data: Dictionary, rng: RngStream = null) -> void:
 	if town_state == null or environment_data.is_empty():
 		return
-	_apply_town_traveler_generation_context(environment_data)
-	_apply_town_reputation_generation_context(environment_data)
-	_apply_town_sweep_generation_context(environment_data)
-	_apply_town_rumor_generation_context(environment_data, rng)
+	TownGeneration.apply_traveler_generation_context(self, environment_data)
+	TownGeneration.apply_reputation_generation_context(self, environment_data)
+	TownGeneration.apply_sweep_generation_context(self, environment_data)
+	TownGeneration.apply_rumor_generation_context(self, environment_data, rng)
 	CharacterChainModelScript.apply_to_environment(self, environment_data)
-
-
-func _apply_town_sweep_generation_context(environment_data: Dictionary) -> void:
-	if town_state == null or environment_data.is_empty():
-		return
-	var node_id := str(environment_data.get("world_node_id", environment_data.get("archetype_id", environment_data.get("id", "")))).strip_edges()
-	if node_id.is_empty():
-		return
-	var security := JsonCoerceScript._copy_dict(environment_data.get("security_profile", {}))
-	var channels := JsonCoerceScript._copy_dict(security.get("security_override_channels", {}))
-	var existing := JsonCoerceScript._copy_dict(channels.get("police_sweep", {}))
-	var window := town_state.swept_window(node_id)
-	if window.is_empty():
-		if not existing.is_empty():
-			_restore_sweep_security_value(security, existing, "strictness_band")
-			_restore_sweep_security_value(security, existing, "cheat_risk_window")
-			_restore_sweep_security_value(security, existing, "machine_alarm_tolerance_band")
-			security.erase("swept_window_remaining_actions")
-			security.erase("cheat_windows_open")
-			security.erase("pusher_alarm_tolerance_band_delta")
-			channels.erase("police_sweep")
-			security["security_override_channels"] = channels
-			environment_data["security_profile"] = security
-		return
-	if existing.is_empty():
-		existing = {
-			"source": "police_sweep",
-			"base_strictness_band": str(security.get("strictness_band", security.get("strictness", "low"))),
-			"base_cheat_risk_window": str(security.get("cheat_risk_window", "normal")),
-			"base_machine_alarm_tolerance_band": str(security.get("machine_alarm_tolerance_band", "normal")),
-		}
-	existing["strictness_band_delta"] = -1
-	existing["cheat_window_open"] = true
-	existing["pusher_alarm_tolerance_band_delta"] = 1
-	existing["remaining_actions"] = int(window.get("remaining_actions", 0))
-	channels["police_sweep"] = existing
-	security["strictness_band"] = _sweep_looser_strictness(str(existing.get("base_strictness_band", "low")))
-	security["cheat_risk_window"] = "open"
-	security["machine_alarm_tolerance_band"] = _sweep_looser_alarm_band(str(existing.get("base_machine_alarm_tolerance_band", "normal")))
-	security["swept_window_remaining_actions"] = int(window.get("remaining_actions", 0))
-	security["cheat_windows_open"] = true
-	security["pusher_alarm_tolerance_band_delta"] = 1
-	security["security_override_channels"] = channels
-	environment_data["security_profile"] = security
-
-
-func _restore_sweep_security_value(security: Dictionary, channel: Dictionary, key: String) -> void:
-	var base_key := "base_%s" % key
-	if channel.has(base_key):
-		security[key] = channel.get(base_key)
-	else:
-		security.erase(key)
-
-
-func _sweep_looser_strictness(value: String) -> String:
-	match value.strip_edges().to_lower():
-		"boss":
-			return "high"
-		"high":
-			return "tight"
-		"tight", "velvet":
-			return "moderate"
-		"moderate", "uneven", "private", "licensed-gray":
-			return "low"
-		"low", "distracted":
-			return "relaxed"
-		_:
-			return "relaxed"
-
-
-func _sweep_looser_alarm_band(value: String) -> String:
-	match value.strip_edges().to_lower():
-		"twitchy", "strict":
-			return "normal"
-		"normal":
-			return "lax"
-		"lax":
-			return "open"
-		_:
-			return "lax"
-
-
-func _apply_town_traveler_generation_context(environment_data: Dictionary) -> void:
-	var node_id := str(environment_data.get("world_node_id", environment_data.get("archetype_id", environment_data.get("id", "")))).strip_edges()
-	if node_id.is_empty():
-		return
-	var presence := travelers_at(node_id)
-	environment_data["traveler_presence_ids"] = presence.duplicate()
-	var patrons := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(environment_data.get("scenario_patron_ids", [])))
-	for character_id in presence:
-		if not patrons.has(character_id):
-			patrons.append(character_id)
-	environment_data["scenario_patron_ids"] = patrons
-	var flags := JsonCoerceScript._copy_dict(environment_data.get("local_narrative_flags", {}))
-	flags.erase("rival_worked_here")
-	flags.erase("rival_worked_here_remaining_actions")
-	var security := JsonCoerceScript._copy_dict(environment_data.get("security_profile", {}))
-	security.erase("rival_table_attention_delta")
-	var cass_modifier := {} if bool(story_flags.get("chain06_cass_ending_truce", false)) else town_state.departed_traveler_modifier(node_id, "cass_rival_counter")
-	if not cass_modifier.is_empty():
-		flags["rival_worked_here"] = true
-		flags["rival_worked_here_remaining_actions"] = int(cass_modifier.get("remaining_actions", 0))
-		security["rival_table_attention_delta"] = int(cass_modifier.get("table_attention_delta", 1))
-	environment_data["local_narrative_flags"] = flags
-	environment_data["security_profile"] = security
-
-
-func _apply_town_reputation_generation_context(environment_data: Dictionary) -> void:
-	var node_id := str(environment_data.get("world_node_id", environment_data.get("archetype_id", environment_data.get("id", "")))).strip_edges()
-	if node_id.is_empty():
-		return
-	var reputation := local_reputation(node_id)
-	environment_data["town_reputation"] = reputation.duplicate(true)
-	var security := JsonCoerceScript._copy_dict(environment_data.get("security_profile", {}))
-	var base_strictness := str(security.get("town_base_strictness", security.get("strictness", "low"))).strip_edges().to_lower()
-	security["town_base_strictness"] = base_strictness
-	var strictness_bands := ["low", "moderate", "high", "boss"]
-	var band_index := 0
-	if ["uneven", "licensed-gray", "private", "moderate"].has(base_strictness):
-		band_index = 1
-	elif ["high", "velvet"].has(base_strictness):
-		band_index = 2
-	elif base_strictness == "boss":
-		band_index = 3
-	var effective_index := clampi(band_index + int(reputation.get("door_strictness_delta", 0)), 0, strictness_bands.size() - 1)
-	security["door_strictness_band"] = str(strictness_bands[effective_index])
-	security["town_door_strictness_delta"] = int(reputation.get("door_strictness_delta", 0))
-	security["town_reputation_attention"] = float(reputation.get("attention", 0.0))
-	environment_data["security_profile"] = security
-	var rare_reaction := JsonCoerceScript._copy_dict(reputation.get("rare_reaction", {}))
-	if not rare_reaction.is_empty():
-		var event_ids := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(environment_data.get("event_ids", [])))
-		if not event_ids.has("town_reputation_reaction"):
-			event_ids.append("town_reputation_reaction")
-		environment_data["event_ids"] = event_ids
-
-
-func _apply_town_rumor_generation_context(environment_data: Dictionary, rng: RngStream) -> void:
-	var node_id := str(environment_data.get("world_node_id", environment_data.get("archetype_id", environment_data.get("id", "")))).strip_edges()
-	if node_id.is_empty():
-		return
-	var rumors := JsonCoerceScript._copy_array(environment_data.get("town_rumors", []))
-	if rumors.is_empty():
-		var speaker_side := _town_speaker_side(str(environment_data.get("archetype_id", node_id)))
-		rumors = rumors_for_venue(node_id, speaker_side, 1, rng, "scenario")
-		if rumors.is_empty():
-			rumors = rumors_for_venue(node_id, speaker_side, 1, rng)
-	environment_data["town_rumors"] = rumors
-	if rumors.is_empty():
-		return
-	var archetype_id := str(environment_data.get("archetype_id", node_id)).strip_edges()
-	if not _town_has_rumor_staff(archetype_id):
-		return
-	var event_ids := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(environment_data.get("event_ids", [])))
-	var resolved := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(environment_data.get("resolved_event_ids", [])))
-	if not event_ids.has("town_rumor_staff") and not resolved.has("town_rumor_staff"):
-		event_ids.append("town_rumor_staff")
-	environment_data["event_ids"] = event_ids
-
-
-func _town_has_rumor_staff(archetype_id: String) -> bool:
-	return [
-		"bar",
-		"corner_store",
-		"delta_queen",
-		"gas_station_casino",
-		"grand_casino",
-		"jazz_club",
-		"kitty_cat_lounge",
-		"motel",
-		"pawn_shop",
-		"small_underground_casino",
-	].has(archetype_id)
-
-
-func _town_speaker_side(archetype_id: String) -> String:
-	if ["corner_store", "back_alley", "motel", "bar", "gas_station_casino", "pawn_shop"].has(archetype_id):
-		return "street"
-	if ["grand_casino", "grand_casino_high_limit", "grand_casino_back_room", "grand_casino_cage", "delta_queen", "kitty_cat_lounge"].has(archetype_id):
-		return "house"
-	if ["small_underground_casino", "jazz_club", "beach"].has(archetype_id):
-		return "seam"
-	return "neutral"
-
-
-func _apply_town_stake_multiplier(profile: Dictionary, key: String, multiplier: float) -> void:
-	if not profile.has(key):
-		return
-	var value := maxi(0, int(profile.get(key, 0)))
-	if value <= 0:
-		return
-	profile[key] = maxi(1, int(round(float(value) * maxf(0.0, multiplier))))
-
-
-func _apply_town_stake_override_multipliers(profile: Dictionary, key: String, multiplier: float) -> void:
-	var overrides := JsonCoerceScript._copy_dict(profile.get(key, {}))
-	if overrides.is_empty():
-		return
-	for game_id_value in overrides.keys():
-		var value := maxi(0, int(overrides.get(game_id_value, 0)))
-		if value > 0:
-			overrides[game_id_value] = maxi(1, int(round(float(value) * maxf(0.0, multiplier))))
-	profile[key] = overrides
-
-
-func _travel_unlock_conditions(route_data: Dictionary, status: Dictionary) -> Array:
-	var conditions: Array = []
-	var condition_text := str(route_data.get("condition_text", "")).strip_edges()
-	if not condition_text.is_empty():
-		conditions.append(condition_text)
-	var required_travel_count := maxi(0, int(route_data.get("requires_travel_count_min", 0)))
-	if required_travel_count > 0:
-		conditions.append("Travel count %d/%d." % [environment_travel_count(), required_travel_count])
-	var lock_remaining := maxi(0, int(status.get("travel_lock_remaining", 0)))
-	if lock_remaining > 0:
-		conditions.append(_travel_lock_disabled_reason(lock_remaining))
-	var window := JsonCoerceScript._copy_dict(route_data.get("availability_window", {}))
-	if not window.is_empty():
-		var period := maxi(1, int(window.get("period", 1)))
-		var open_turns := JsonCoerceScript._int_array(window.get("open_turns", []))
-		if not open_turns.is_empty():
-			conditions.append("Open on schedule turns %s of %d." % [", ".join(_int_text_array(open_turns)), period])
-	var required_flags := JsonCoerceScript._copy_dict(route_data.get("requires_flags", {}))
-	if not required_flags.is_empty() and condition_text.is_empty():
-		conditions.append("Needs route intel.")
-	var blocked_flags := JsonCoerceScript._copy_array(route_data.get("blocked_by_flags", []))
-	if not blocked_flags.is_empty():
-		conditions.append("Can close after story choices.")
-	var cost := maxi(0, int(status.get("cost", route_data.get("cost", 0))))
-	if cost > bankroll:
-		conditions.append("Needs %d bankroll." % cost)
-	return conditions
-
-
-func _travel_item_offer_ids(item_offers: Array) -> Array:
-	var ids: Array = []
-	for offer_value in item_offers:
-		if typeof(offer_value) == TYPE_DICTIONARY:
-			var item_id := str((offer_value as Dictionary).get("id", "")).strip_edges()
-			if not item_id.is_empty() and not ids.has(item_id):
-				ids.append(item_id)
-	return ids
-
-
-func _travel_count_range(value: Variant, fallback_count: int) -> Array:
-	if typeof(value) == TYPE_ARRAY:
-		var values := JsonCoerceScript._int_array(value)
-		if values.is_empty():
-			return [maxi(0, fallback_count), maxi(0, fallback_count)]
-		var min_count: int = int(values[0])
-		var max_count: int = int(values[0])
-		for count_value in values:
-			min_count = mini(min_count, int(count_value))
-			max_count = maxi(max_count, int(count_value))
-		return [maxi(0, min_count), maxi(0, max_count)]
-	var count := maxi(0, int(value))
-	if count <= 0 and fallback_count > 0:
-		count = fallback_count
-	return [count, count]
-
-
-func _travel_count_range_label(noun: String, count_range: Array) -> String:
-	var min_count := int(count_range[0]) if count_range.size() > 0 else 0
-	var max_count := int(count_range[1]) if count_range.size() > 1 else min_count
-	var plural := "%ss" % noun
-	if min_count == max_count:
-		return "%d %s" % [min_count, noun if min_count == 1 else plural]
-	return "%d-%d %s" % [min_count, max_count, plural]
-
-
-func _travel_id_list_text(ids: Array, empty_text: String) -> String:
-	var labels: Array = []
-	for id_value in JsonCoerceScript._string_array(ids):
-		labels.append(str(id_value).replace("_", " "))
-	if labels.is_empty():
-		return empty_text
-	return ", ".join(labels)
 
 
 func _unique_strings(values: Array) -> Array:
@@ -11843,13 +4206,6 @@ func _unique_strings(values: Array) -> Array:
 	for value in JsonCoerceScript._string_array(values):
 		if not result.has(value):
 			result.append(value)
-	return result
-
-
-func _int_text_array(values: Array) -> Array:
-	var result: Array = []
-	for value in values:
-		result.append(str(int(value)))
 	return result
 
 
@@ -11865,91 +4221,11 @@ func travel_risk_decay(route_data: Dictionary) -> int:
 
 
 func begin_travel_suspicion_decay(route_data: Dictionary, destination_archetype_id: String = "") -> Dictionary:
-	_store_current_local_suspicion()
-	var source_location_id := current_suspicion_location_id()
-	var destination_location_id := str(destination_archetype_id).strip_edges()
-	if destination_location_id.is_empty():
-		destination_location_id = str(route_data.get("destination_archetype", "")).strip_edges()
-	if GRAND_CASINO_ARCHETYPE_IDS.has(destination_location_id):
-		destination_location_id = GRAND_CASINO_ARCHETYPE_ID
-	var distance := str(route_data.get("distance", "near")).to_lower()
-	var route_decay_percent := travel_risk_decay(route_data)
-	var same_location := not destination_location_id.is_empty() and destination_location_id == source_location_id
-	var effective_route_decay := 0 if same_location else route_decay_percent
-	var before := suspicion_level()
-	var levels := _local_suspicion_levels()
-	var source_after := before
-	if not source_location_id.is_empty():
-		source_after = before if same_location else _decayed_suspicion_level(before, LOCAL_HEAT_RETURN_DECAY_PERCENT)
-		levels[source_location_id] = source_after
-	suspicion["local_levels"] = levels
-	suspicion["level"] = clampi(source_after, 0, 100)
-	if source_after != before:
-		_record_heat_history(false)
-	var carried_heat := before if same_location else _decayed_suspicion_level(before, effective_route_decay)
-	var result := {
-		"distance": distance,
-		"risk_decay": effective_route_decay,
-		"source_location_id": source_location_id,
-		"destination_location_id": destination_location_id,
-		"before": before,
-		"source_after": clampi(source_after, 0, 100),
-		"carried_heat": clampi(carried_heat, 0, 100),
-		"return_decay": 0 if same_location else LOCAL_HEAT_RETURN_DECAY_PERCENT,
-		"same_location": same_location,
-	}
-	var prestige := grand_casino_prestige_status()
-	if destination_location_id == GRAND_CASINO_ARCHETYPE_ID and not source_location_id.is_empty() \
-			and source_location_id != GRAND_CASINO_ARCHETYPE_ID \
-			and str(narrative_flags.get("grand_casino_entry_environment_id", "")) != GRAND_CASINO_ARCHETYPE_ID \
-			and bool(prestige.get("active", false)) and not bool(prestige.get("recognition_applied", false)) \
-			and int(prestige.get("recognition_heat_delta", 0)) < 0:
-		var destination_before := clampi(int(levels.get(destination_location_id, 0)), 0, 100)
-		levels[destination_location_id] = maxi(destination_before, carried_heat)
-		suspicion["local_levels"] = levels
-		result["grand_prestige_heat_preinstalled"] = true
-		result["destination_before"] = destination_before
-	return result
+	return SecurityPressure.begin_travel_suspicion_decay(self, route_data, destination_archetype_id)
 
 
 func finish_travel_suspicion_decay(travel_heat: Dictionary) -> Dictionary:
-	var source_location_id := str(travel_heat.get("source_location_id", "")).strip_edges()
-	var destination_location_id := current_suspicion_location_id()
-	var expected_destination_id := str(travel_heat.get("destination_location_id", "")).strip_edges()
-	if destination_location_id.is_empty():
-		destination_location_id = expected_destination_id
-	var before := clampi(int(travel_heat.get("before", suspicion_level())), 0, 100)
-	var carried_heat := clampi(int(travel_heat.get("carried_heat", before)), 0, 100)
-	var levels := _local_suspicion_levels()
-	var remembered_destination: int = clampi(int(levels.get(destination_location_id, 0)), 0, 100) if not destination_location_id.is_empty() else 0
-	var same_location := bool(travel_heat.get("same_location", false)) or (not source_location_id.is_empty() and source_location_id == destination_location_id)
-	var prestige_heat_preinstalled := bool(travel_heat.get("grand_prestige_heat_preinstalled", false)) \
-		and not same_location and destination_location_id == GRAND_CASINO_ARCHETYPE_ID \
-		and expected_destination_id == destination_location_id \
-		and not source_location_id.is_empty() and source_location_id != destination_location_id
-	var destination_after: int = remembered_destination if prestige_heat_preinstalled else (carried_heat if same_location else maxi(remembered_destination, carried_heat))
-	destination_after = clampi(destination_after, 0, 100)
-	if not destination_location_id.is_empty():
-		levels[destination_location_id] = destination_after
-	suspicion["local_levels"] = levels
-	suspicion["level"] = destination_after
-	_record_heat_history(false)
-	_evaluate_immediate_terminal_state()
-	var result := travel_heat.duplicate(true)
-	result["destination_location_id"] = destination_location_id
-	result["destination_before"] = clampi(int(travel_heat.get("destination_before", remembered_destination)), 0, 100) if prestige_heat_preinstalled else remembered_destination
-	result["destination_after"] = destination_after
-	result["after"] = destination_after
-	result["cooled"] = maxi(0, before - destination_after)
-	var drunk_before := drunk_level
-	var distance := str(travel_heat.get("distance", "near")).to_lower()
-	var drunk_decay := int(DRUNK_TRAVEL_DECAY_BY_DISTANCE.get(distance, DRUNK_TRAVEL_DECAY_BY_DISTANCE["near"]))
-	if drunk_decay > 0:
-		change_drunk(-drunk_decay)
-	result["drunk_before"] = drunk_before
-	result["drunk_after"] = drunk_level
-	result["drunk_delta"] = drunk_level - drunk_before
-	return result
+	return SecurityPressure.finish_travel_suspicion_decay(self, travel_heat)
 
 
 static func _unavailable_hook(status: Dictionary, reason: String, availability_class: String = AVAILABILITY_CATEGORICAL_UNAVAILABLE) -> Dictionary:
@@ -11992,149 +4268,19 @@ func service_hook_status(service_data: Dictionary, reserved_bankroll_credit: int
 
 
 func lender_hook_status(lender_data: Dictionary) -> Dictionary:
-	var lender_id := str(lender_data.get("id", ""))
-	var lender_type := str(lender_data.get("lender_type", ""))
-	var status := {
-		"available": true,
-		"disabled_reason": "",
-		"active_debt": false,
-		"availability_class": AVAILABILITY_AVAILABLE,
-	}
-	if lender_data.is_empty() or lender_id.is_empty():
-		return _unavailable_hook(status, "Lender is not available here.")
-	var availability := JsonCoerceScript._copy_dict(lender_data.get("availability", {}))
-	var single_use_flag := str(availability.get("single_use_flag", ""))
-	if not single_use_flag.is_empty() and bool(narrative_flags.get(single_use_flag, false)):
-		var paid_count := _lender_paid_count(lender_id)
-		if paid_count <= 0:
-			return _unavailable_hook(status, "That one-time lender has already helped this run.")
-	var tier_min := maxi(0, int(availability.get("tier_min", availability.get("min_tier", 0))))
-	if tier_min > 0 and int(current_environment.get("tier", 1)) < tier_min:
-		return _unavailable_hook(status, "This lender only works higher up the circuit.")
-	var required_flags := JsonCoerceScript._copy_dict(availability.get("requires_flags", {}))
-	for key in required_flags.keys():
-		if narrative_flags.get(str(key), null) != required_flags[key]:
-			return _unavailable_hook(status, str(availability.get("condition_text", "A condition for this lender is not met.")))
-	for flag_id in JsonCoerceScript._copy_array(availability.get("blocked_by_flags", [])):
-		if bool(narrative_flags.get(str(flag_id), false)):
-			return _unavailable_hook(status, "This lender will not answer again.")
-	var current_location_id := _lender_location_key()
-	if lender_id == CREW_LENDER_ID or lender_type == "favor_crew":
-		var crew_status := _crew_lender_repeat_status(current_location_id)
-		if not bool(crew_status.get("available", true)):
-			return crew_status
-		return status
-	else:
-		var paid_environment_id := str(narrative_flags.get(_lender_paid_environment_key(lender_id), ""))
-		if not current_location_id.is_empty() and paid_environment_id == current_location_id:
-			return _unavailable_hook(status, "They will offer more the next time you see them.", AVAILABILITY_TRANSIENT_BLOCKED)
-	for debt_entry in debt:
-		if typeof(debt_entry) != TYPE_DICTIONARY:
-			continue
-		var debt_data := debt_entry as Dictionary
-		if str(debt_data.get("lender_id", "")) != lender_id:
-			continue
-		if lender_type == "pawn":
-			continue
-		var debt_status := str(debt_data.get("status", "active"))
-		if debt_status == "active" or debt_status == "overdue" or debt_status == "favor_due":
-			status["active_debt"] = true
-			return _unavailable_hook(status, "You already owe this lender.", AVAILABILITY_TRANSIENT_BLOCKED)
-	return status
+	return DebtLedger.lender_hook_status(self, lender_data)
 
 
 func lender_repayment_status(lender_id: String) -> Dictionary:
-	var status := {
-		"available": false,
-		"enabled": false,
-		"disabled_reason": "No active loan to repay.",
-		"debt_id": "",
-		"payoff_amount": 0,
-	}
-	for debt_entry in debt:
-		if typeof(debt_entry) != TYPE_DICTIONARY:
-			continue
-		var debt_data := debt_entry as Dictionary
-		if str(debt_data.get("lender_id", "")) != lender_id:
-			continue
-		var debt_status := str(debt_data.get("status", "active"))
-		if debt_status != "active" and debt_status != "overdue":
-			continue
-		var debt_kind := str(debt_data.get("debt_kind", "cash"))
-		if debt_kind == "favor":
-			status["available"] = false
-			status["disabled_reason"] = "The Crew wants favors, not a cash payoff."
-			return status
-		var balance := maxi(0, int(debt_data.get("balance", 0)))
-		status["available"] = true
-		status["debt_id"] = str(debt_data.get("id", ""))
-		status["payoff_amount"] = balance
-		if balance <= 0 or bankroll >= balance:
-			status["enabled"] = true
-			status["disabled_reason"] = ""
-		else:
-			status["disabled_reason"] = "Need $%d to settle this loan." % balance
-		return status
-	return status
+	return DebtLedger.lender_repayment_status(self, lender_id)
 
 
 func resolve_lender_favor(lender_id: String, resolution: String) -> Dictionary:
-	var clean_lender := lender_id.strip_edges()
-	var clean_resolution := resolution.strip_edges().to_lower()
-	if clean_lender.is_empty() or not ["honored", "refused"].has(clean_resolution):
-		return {"ok": false, "message": "That favor cannot be resolved."}
-	for index in range(debt.size() - 1, -1, -1):
-		if typeof(debt[index]) != TYPE_DICTIONARY:
-			continue
-		var debt_data := (debt[index] as Dictionary).duplicate(true)
-		if str(debt_data.get("lender_id", "")) != clean_lender:
-			continue
-		if not ["active", "overdue", "favor_due"].has(str(debt_data.get("status", "active"))):
-			continue
-		if clean_resolution == "honored":
-			debt.remove_at(index)
-			_mark_lender_repaid(clean_lender)
-			narrative_flags["debt_favor_owed"] = false
-			_refresh_economy(true)
-			return {"ok": true, "resolution": clean_resolution, "debt_id": str(debt_data.get("id", "")), "message": "The favor closes the soft note."}
-		debt_data["status"] = "active"
-		debt_data["default_consequence"] = "forced_repayment"
-		debt_data["turns_remaining"] = 2
-		debt_data["deadline_turns"] = 2
-		debt[index] = debt_data
-		narrative_flags["debt_favor_owed"] = false
-		_refresh_economy(true)
-		return {"ok": true, "resolution": clean_resolution, "debt_id": str(debt_data.get("id", "")), "message": "The favor becomes an ordinary note. Two ticks."}
-	return {"ok": false, "message": "No favor from that lender is waiting."}
+	return DebtLedger.resolve_lender_favor(self, lender_id, resolution)
 
 
 func pawn_tickets_for_lender(lender_id: String) -> Array:
-	var result: Array = []
-	for debt_entry in debt:
-		if typeof(debt_entry) != TYPE_DICTIONARY:
-			continue
-		var debt_data := debt_entry as Dictionary
-		if str(debt_data.get("lender_id", "")) != lender_id:
-			continue
-		if str(debt_data.get("debt_kind", "cash")) != "pawn":
-			continue
-		var debt_status := str(debt_data.get("status", "active"))
-		if debt_status != "active" and debt_status != "overdue":
-			continue
-		var balance := maxi(0, int(debt_data.get("balance", 0)))
-		result.append({
-			"debt_id": str(debt_data.get("id", "")),
-			"item_id": str(debt_data.get("collateral_item_id", "")),
-			"item_name": str(debt_data.get("collateral_item_name", debt_data.get("collateral_item_id", ""))),
-			"principal": maxi(0, int(debt_data.get("principal", balance))),
-			"redemption_fee": maxi(0, int(debt_data.get("redemption_fee", 0))),
-			"payoff_amount": balance,
-			"turns_remaining": maxi(0, int(debt_data.get("turns_remaining", debt_data.get("deadline_turns", 0)))),
-			"status": debt_status,
-			"enabled": balance <= 0 or bankroll >= balance,
-			"disabled_reason": "" if balance <= 0 or bankroll >= balance else "Need $%d to buy back this ticket." % balance,
-		})
-	return result
+	return DebtLedger.pawn_tickets_for_lender(self, lender_id)
 
 
 func add_sals_forfeited_item(item_id: String) -> void:
@@ -12317,58 +4463,15 @@ func _remember_story_seen_flags(story_entry: Dictionary) -> void:
 		narrative_flags["%s%s:%s" % [STORY_SEEN_OBJECTIVE_FLAG_PREFIX, entry_type, objective_id]] = true
 
 
-func _scenario_preflight_environment_turn(amount: int) -> Dictionary:
-	var present := scenario_sequence_present()
-	if amount <= 0 or not present:
-		return {"ok": true, "inactive": true, "errors": []}
-	if not _scenario_semantic_ready():
-		return {"ok": false, "inactive": false, "errors": ["Dynamic room sequence semantic records are not finalized."]}
-	var state_value: Variant = current_environment.get("scenario_sequence_state", {})
-	var state: Dictionary = state_value as Dictionary if typeof(state_value) == TYPE_DICTIONARY else {}
-	if state.is_empty():
-		return {"ok": false, "inactive": false, "errors": ["Dynamic room sequence turn preflight requires initialized causal state."]}
-	if str(state.get("status", "")) != ScenarioSequenceRuntimeScript.STATUS_ACTIVE:
-		return {"ok": true, "inactive": true, "errors": []}
-	var required_causes := 1 if _scenario_observes_fact_type("world_boundary") else 0
-	var uses_expiry := _scenario_sequence_uses_expiry_boundary("town_action")
-	if uses_expiry and not bool(state.get("expired", false)):
-		required_causes += 1
-	if ScenarioSequenceRuntimeScript._next_cause_ordinal(state) + JsonCoerceScript._copy_array(state.get("fact_queue", [])).size() + required_causes > ScenarioSequenceRuntimeScript.MAX_RECEIPTS:
-		return {"ok": false, "inactive": false, "errors": ["scenario causal journal lifetime limit reached"]}
-	return {"ok": true, "inactive": false, "errors": []}
-
-
 func advance_environment_turns(amount: int = 1, profile_stages: bool = false) -> Dictionary:
-	if current_environment.is_empty() or is_terminal():
-		return {"ok": true, "applied": false, "errors": []}
-	var profile_started_usec := Time.get_ticks_usec() if profile_stages else 0
-	if _turn_transaction_test_failure_stage.is_empty() and not scenario_sequence_present():
-		var direct_result := _advance_environment_turns_candidate(amount)
-		if profile_stages:
-			direct_result["debug_turn_transaction_usec"] = {"candidate_create": 0, "candidate_advance": Time.get_ticks_usec() - profile_started_usec, "publish": 0, "total": Time.get_ticks_usec() - profile_started_usec}
-		return direct_result
-	var profile_stage_started_usec := profile_started_usec
-	var candidate := _detached_environment_turn_candidate()
-	var candidate_create_usec := Time.get_ticks_usec() - profile_stage_started_usec if profile_stages else 0
-	profile_stage_started_usec = Time.get_ticks_usec() if profile_stages else 0
-	var result := candidate._advance_environment_turns_candidate(amount)
-	var candidate_advance_usec := Time.get_ticks_usec() - profile_stage_started_usec if profile_stages else 0
-	if not bool(result.get("ok", false)):
-		if profile_stages:
-			result["debug_turn_transaction_usec"] = {"candidate_create": candidate_create_usec, "candidate_advance": candidate_advance_usec, "publish": 0, "total": Time.get_ticks_usec() - profile_started_usec}
-		return result
-	profile_stage_started_usec = Time.get_ticks_usec() if profile_stages else 0
-	_publish_environment_turn_candidate(candidate)
-	if profile_stages:
-		result["debug_turn_transaction_usec"] = {"candidate_create": candidate_create_usec, "candidate_advance": candidate_advance_usec, "publish": Time.get_ticks_usec() - profile_stage_started_usec, "total": Time.get_ticks_usec() - profile_started_usec}
-	return result
+	return TurnTransaction.advance_environment_turns(self, amount, profile_stages)
 
 
 func advance_environment_turns_with_external_rollback(amount: int = 1) -> Dictionary:
 	if current_environment.is_empty() or is_terminal():
 		return {"ok": true, "applied": false, "errors": []}
 	_owned_turn_publication_depth += 1
-	var result := _advance_environment_turns_candidate(amount)
+	var result := TurnTransaction.advance_environment_turns_candidate(self, amount)
 	_owned_turn_publication_depth -= 1
 	if _owned_turn_publication_depth == 0 and _owned_turn_publication_pending:
 		_owned_turn_publication_pending = false
@@ -12379,191 +4482,16 @@ func advance_environment_turns_with_external_rollback(amount: int = 1) -> Dictio
 	return result
 
 
-func _advance_environment_turns_candidate(amount: int) -> Dictionary:
-	var safe_amount := maxi(0, amount)
-	var scenario_facts_active := scenario_sequence_present() and str(JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {})).get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_ACTIVE
-	var uses_v2_expiry := safe_amount > 0 and _scenario_sequence_uses_expiry_boundary("town_action")
-	var turn_preflight := _scenario_preflight_environment_turn(safe_amount)
-	if not bool(turn_preflight.get("ok", false)):
-		return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(turn_preflight.get("errors", []))}
-	var forced_failure := _environment_turn_test_failure("preflight")
-	if not forced_failure.is_empty(): return forced_failure
-	if uses_v2_expiry:
-		var expiry_result := scenario_sequence_apply_expiry_boundary("town_action", safe_amount)
-		if not bool(expiry_result.get("ok", false)):
-			return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(expiry_result.get("errors", []))}
-		var post_expiry_state := JsonCoerceScript._copy_dict(current_environment.get("scenario_sequence_state", {}))
-		scenario_facts_active = str(post_expiry_state.get("status", "")) == ScenarioSequenceRuntimeScript.STATUS_ACTIVE
-	forced_failure = _environment_turn_test_failure("expiry")
-	if not forced_failure.is_empty(): return forced_failure
-	var town_before := town_state.public_snapshot() if town_state != null and scenario_facts_active else {}
-	var sweep_before := town_state.sweep_internal_status() if town_state != null and scenario_facts_active else {}
-	_advance_global_boundary_start(safe_amount)
-	forced_failure = _environment_turn_test_failure("global_start")
-	if not forced_failure.is_empty(): return forced_failure
-	var previous_turns := int(current_environment.get("turns", 0))
-	var next_turns := previous_turns + safe_amount
-	current_environment["turns"] = next_turns
-	_advance_published_turn_counter(previous_turns, next_turns)
-	_advance_environment_layer_ambient(next_turns)
-	if ScenarioEngineScript.advance_environment(current_environment, safe_amount):
-		current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(current_environment)
-	_advance_travel_lock(safe_amount)
-	forced_failure = _environment_turn_test_failure("environment")
-	if not forced_failure.is_empty(): return forced_failure
-	_apply_town_sweep_generation_context(current_environment)
-	_check_police_sweep_boundary()
-	forced_failure = _environment_turn_test_failure("town_sweep")
-	if not forced_failure.is_empty(): return forced_failure
-	_advance_global_boundary_after_encounter(safe_amount)
-	_advance_grand_casino_living_floor(safe_amount)
-	forced_failure = _environment_turn_test_failure("encounter_and_rooms")
-	if not forced_failure.is_empty(): return forced_failure
-	_advance_global_boundary_before_local_cooldown(safe_amount)
-	var decay_interval := maxi(1, LOCAL_RISK_TURN_DECAY_INTERVAL + int(challenge_modifiers().get("local_heat_turn_decay_interval_delta", 0)))
-	var previous_decay_step := int(floor(float(previous_turns) / float(decay_interval)))
-	var next_decay_step := int(floor(float(next_turns) / float(decay_interval)))
-	_decrease_current_suspicion(next_decay_step - previous_decay_step)
-	_advance_heat_cooldown(safe_amount)
-	if not _advance_global_boundary_finish(safe_amount):
-		return {"ok": false, "applied": false, "errors": ["crew heist live-table membership reconciliation failed at the action boundary"]}
-	forced_failure = _environment_turn_test_failure("crew_and_world_models")
-	if not forced_failure.is_empty(): return forced_failure
-	if town_state != null:
-		if scenario_facts_active:
-			var town_after := town_state.public_snapshot()
-			if town_after != town_before and ScenarioVenueCycle.window_minutes(_scenario_sequence_definition_readonly()) == 0:
-				var happening_ids: Array = []
-				for happening_value in JsonCoerceScript._copy_array(town_after.get("active_happenings", [])):
-					if typeof(happening_value) != TYPE_DICTIONARY:
-						continue
-					var happening_id := str((happening_value as Dictionary).get("id", "")).strip_edges()
-					if not happening_id.is_empty() and not happening_ids.has(happening_id):
-						happening_ids.append(happening_id)
-				happening_ids.sort()
-				var town_fact := scenario_enqueue_fact("town_transition", "town", {"action_index": _crew_action_index(), "weather": str(town_after.get("weather", "")), "day_type": str(town_after.get("day_type", "")), "happening_ids": happening_ids})
-				if not bool(town_fact.get("ok", false)) and not bool(town_fact.get("inactive", false)):
-					return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(town_fact.get("errors", []))}
-		forced_failure = _environment_turn_test_failure("town_fact")
-		if not forced_failure.is_empty(): return forced_failure
-		if scenario_facts_active:
-			var sweep_after := town_state.sweep_internal_status()
-			if sweep_after != sweep_before:
-				var sweep_fact := scenario_enqueue_fact("sweep_changed", "sweep", {"action_index": _crew_action_index(), "node_id": str(sweep_after.get("current_node_id", "")), "segment_index": int(sweep_after.get("segment_index", -1)), "active": bool(sweep_after.get("active", false))})
-				if not bool(sweep_fact.get("ok", false)) and not bool(sweep_fact.get("inactive", false)):
-					return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(sweep_fact.get("errors", []))}
-		forced_failure = _environment_turn_test_failure("sweep_fact")
-		if not forced_failure.is_empty(): return forced_failure
-	if safe_amount > 0:
-		var world_fact := {}
-		if scenario_facts_active:
-			world_fact = scenario_enqueue_fact("world_boundary", "scenario", {"amount": safe_amount, "action_index": _crew_action_index()})
-			if not bool(world_fact.get("ok", false)) and not bool(world_fact.get("inactive", false)):
-				return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(world_fact.get("errors", []))}
-		forced_failure = _environment_turn_test_failure("world_fact")
-		if not forced_failure.is_empty(): return forced_failure
-		if scenario_facts_active and not bool(world_fact.get("inactive", false)):
-			var flushed := scenario_flush_facts(_crew_action_index())
-			if not bool(flushed.get("ok", false)):
-				return {"ok": false, "applied": false, "errors": JsonCoerceScript._copy_array(flushed.get("errors", []))}
-		forced_failure = _environment_turn_test_failure("fact_flush")
-		if not forced_failure.is_empty(): return forced_failure
-	forced_failure = _environment_turn_test_failure("legacy_expiry")
-	if not forced_failure.is_empty(): return forced_failure
-	if _sync_all_runtime_object_manifest_entries(current_environment):
-		reconcile_current_environment_object_manifest(true)
-	return {"ok": true, "applied": safe_amount > 0, "errors": []}
-
-
-func _advance_published_turn_counter(previous: int, next: int) -> void:
-	if _room_presentation_publication == null:
-		return
-	var advanced: RefCounted = _room_presentation_publication.advanced_turn_counter(current_environment, previous, next)
-	if advanced != null:
-		_room_presentation_publication = advanced
-
-
-func _environment_turn_test_failure(stage: String) -> Dictionary:
-	if OS.is_debug_build() and _turn_transaction_test_failure_stage == stage:
-		return {
-			"ok": false,
-			"applied": false,
-			"failure_stage": stage,
-			"errors": ["Forced environment-turn transaction rejection after %s." % stage],
-		}
-	return {}
-
-
-func _detached_environment_turn_candidate() -> RunState:
-	var candidate := get_script().new() as RunState
-	candidate._world1_host_capability = _world1_host_capability
-	candidate._numbers_host_capability = _numbers_host_capability
-	candidate._crew_job_host_capability = _crew_job_host_capability
-	candidate._crew_recruitment_host_capability = _crew_recruitment_host_capability
-	candidate._crew_heist_host_capability = _crew_heist_host_capability
-	candidate._apply_environment_turn_snapshot(_environment_turn_snapshot(), false)
-	return candidate
-
-
 func capture_runtime_rollback() -> Dictionary:
-	var fields := {}
-	for property: Dictionary in get_property_list():
-		if (int(property.get("usage", 0)) & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
-			continue
-		var field := str(property.get("name", ""))
-		if field.is_empty() or field == "script" or field == "baseline_luck":
-			continue
-		fields[field] = _copy_runtime_rollback_field(field, get(field))
-	var rooms: Dictionary = fields["grand_casino_room_states"]
-	for room_id in grand_casino_room_states:
-		if is_same(grand_casino_room_states[room_id], current_environment):
-			rooms[room_id] = fields["current_environment"]
-	return {
-		"fields": fields,
-		"numbers": numbers_state.snapshot() if numbers_state != null else {},
-		"numbers_config": numbers_state.config.duplicate(true) if numbers_state != null else {},
-		"town": town_state.snapshot(false) if town_state != null else {},
-		"town_conditions": town_state._conditions.duplicate(true) if town_state != null else {},
-	}
+	return TurnTransaction.capture_runtime_rollback(self)
 
 
 func restore_runtime_rollback(snapshot: Dictionary) -> void:
-	if snapshot.is_empty():
-		return
-	var fields: Dictionary = snapshot["fields"]
-	for field in ["_crew_run_facade", "_grand_casino_run_facade", "_delivery_run_facade", "_bankroll"]:
-		set(field, fields[field])
-	_bind_run_facades()
-	_grand_casino_run_facade.chips = int(fields["grand_casino_chips"])
-	var environment: Dictionary = fields["current_environment"].duplicate(true)
-	for field: String in fields:
-		match field:
-			"current_environment":
-				current_environment = environment
-			"grand_casino_room_states":
-				var rooms: Dictionary = fields[field].duplicate(true)
-				for room_id in rooms:
-					if is_same(fields[field][room_id], fields["current_environment"]):
-						rooms[room_id] = environment
-				grand_casino_room_states = rooms
-			_:
-				set(field, _copy_runtime_rollback_field(field, fields[field]))
-	_room_presentation_publication = fields.get("_room_presentation_publication")
-	if numbers_state != null:
-		numbers_state.restore(snapshot["numbers"].duplicate(true), seed_value, snapshot["numbers_config"].duplicate(true))
-	if town_state != null:
-		town_state.restore(snapshot["town"], seed_value, snapshot["town_conditions"].duplicate(true), true)
-
-
-static func _copy_runtime_rollback_field(field: String, value: Variant) -> Variant:
-	if value is Dictionary or value is Array:
-		var immutable_children := field in TURN_TRANSACTION_SHALLOW_CACHE_FIELDS or field in TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS
-		return value.duplicate(not immutable_children)
-	return value
+	TurnTransaction.restore_runtime_rollback(self, snapshot)
 
 
 func detached_world_travel_candidate() -> RunState:
-	var candidate := _detached_environment_turn_candidate()
+	var candidate := TurnTransaction.detached_environment_turn_candidate(self)
 	var source_states: Variant = current_environment.get("game_states")
 	if source_states is Dictionary:
 		candidate.current_environment["game_states"] = (source_states as Dictionary).duplicate(true)
@@ -12573,7 +4501,8 @@ func detached_world_travel_candidate() -> RunState:
 
 
 func publish_world_travel_candidate(candidate: RunState) -> void:
-	_apply_environment_turn_snapshot(candidate._environment_turn_publish_snapshot(), true, true)
+	var snapshot := TurnTransaction.environment_turn_publish_snapshot(candidate)
+	TurnTransaction.apply_environment_turn_snapshot(self, snapshot, true, true)
 	_room_event_membership_pending_context = candidate._room_event_membership_pending_context
 	_inventory_presentation_revision = candidate._inventory_presentation_revision
 	for key in candidate._inactive_storage_projections:
@@ -12586,48 +4515,12 @@ func publish_world_travel_candidate(candidate: RunState) -> void:
 
 
 func detached_host_action_candidate(mutable_game_state_key: String = "") -> RunState:
-	var candidate := _detached_environment_turn_candidate()
-	var game_states_value: Variant = current_environment.get("game_states", {})
-	if typeof(game_states_value) == TYPE_DICTIONARY:
-		var source_states := game_states_value as Dictionary
-		var state_key := mutable_game_state_key.strip_edges()
-		if not state_key.is_empty() and typeof(source_states.get(state_key, null)) == TYPE_DICTIONARY:
-			var detached_states := source_states.duplicate(false)
-			detached_states[state_key] = (source_states.get(state_key, {}) as Dictionary).duplicate(true)
-			candidate.current_environment["game_states"] = detached_states
-		else:
-			candidate.current_environment["game_states"] = source_states.duplicate(true)
-	else:
-		candidate.current_environment["game_states"] = {}
-	if not candidate.current_environment.has("world_node_id") \
-			or not candidate.current_environment.has("visual_context") \
-			or not candidate.current_environment.has("travel_lock_remaining"):
-		var trusted_environment := candidate.current_environment
-		candidate.current_environment = _normalize_environment(candidate.current_environment)
-		candidate.restore_trusted_scenario_semantics(trusted_environment)
-	candidate.current_environment["economic_profile"] = _normalize_economic_profile(
-		JsonCoerceScript._copy_dict(candidate.current_environment.get("economic_profile", {}))
-	)
-	candidate._activate_current_local_suspicion(true)
-	return candidate
-
-
-func _shallow_turn_candidate() -> RunState:
-	var candidate := get_script().new() as RunState
-	for field_name in TURN_TRANSACTION_SCALAR_FIELDS:
-		candidate.set(field_name, get(field_name))
-	for field_name in TURN_TRANSACTION_COLLECTION_FIELDS:
-		var value: Variant = get(field_name)
-		if field_name in TURN_TRANSACTION_SHALLOW_CACHE_FIELDS and typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY]:
-			candidate.set(field_name, value.duplicate(false))
-		else:
-			candidate.set(field_name, value)
-	return candidate
+	return TurnTransaction.detached_host_action_candidate(self, mutable_game_state_key)
 
 
 # Only the bound table can change during resolution.
 func detached_host_resolution_candidate(mutable_game_state_key: String, shallow_machine_detach: bool = false) -> RunState:
-	var candidate := _shallow_turn_candidate()
+	var candidate := TurnTransaction.shallow_turn_candidate(self)
 	var environment := current_environment.duplicate(false)
 	var source_states: Dictionary = current_environment.get("game_states", {}) if typeof(current_environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var detached_states := source_states.duplicate(false)
@@ -12642,7 +4535,7 @@ func detached_host_resolution_candidate(mutable_game_state_key: String, shallow_
 
 
 func detached_travel_preview_candidate() -> RunState:
-	var candidate := _shallow_turn_candidate()
+	var candidate := TurnTransaction.shallow_turn_candidate(self)
 	candidate.scenario_recent_by_archetype = scenario_recent_by_archetype.duplicate(false)
 	candidate.environment_situation_cycles_by_node = environment_situation_cycles_by_node.duplicate(true)
 	candidate.narrative_flags = narrative_flags.duplicate(false)
@@ -12662,204 +4555,16 @@ func host_action_in_place_commit_safe() -> bool:
 func publish_host_action_candidate(candidate: RunState) -> bool:
 	if candidate == null or candidate == self:
 		return false
-	_publish_environment_turn_candidate(candidate)
+	TurnTransaction.publish_environment_turn_candidate(self, candidate)
 	return true
 
 
-func _publish_environment_turn_candidate(candidate: RunState) -> void:
-	var publish_snapshot := candidate._environment_turn_publish_snapshot()
-	_apply_environment_turn_snapshot(publish_snapshot, true)
-
-
-func _environment_turn_publish_snapshot() -> Dictionary:
-	var snapshot: Dictionary = {}
-	for field_name in TURN_TRANSACTION_SCALAR_FIELDS:
-		snapshot[field_name] = get(field_name)
-	for field_name in TURN_TRANSACTION_COLLECTION_FIELDS:
-		snapshot[field_name] = get(field_name)
-	snapshot["town_state_object"] = {
-		"present": town_state != null,
-		"source": town_state,
-	}
-	snapshot["numbers_state_object"] = {
-		"present": numbers_state != null,
-		"source": numbers_state,
-	}
-	return snapshot
-
-
 func _environment_turn_snapshot() -> Dictionary:
-	var snapshot: Dictionary = {}
-	for field_name in TURN_TRANSACTION_SCALAR_FIELDS:
-		snapshot[field_name] = get(field_name)
-	var active_room_alias_ids: Array = []
-	for room_id_value in grand_casino_room_states.keys():
-		var room_value: Variant = grand_casino_room_states.get(room_id_value)
-		if typeof(room_value) == TYPE_DICTIONARY and is_same(room_value, current_environment):
-			active_room_alias_ids.append(room_id_value)
-	# Room turns leave game states untouched.
-	var transaction_environment: Dictionary = {}
-	for environment_key in current_environment.keys():
-		if str(environment_key) != "game_states":
-			transaction_environment[environment_key] = current_environment[environment_key]
-	var transaction_rooms := grand_casino_room_states.duplicate(false)
-	for room_id_value in active_room_alias_ids:
-		transaction_rooms[room_id_value] = transaction_environment
-	var collection_graph: Dictionary = {}
-	var detached_shallow_caches: Dictionary = {}
-	var detached_history_lists: Dictionary = {}
-	for field_name in TURN_TRANSACTION_COLLECTION_FIELDS:
-		if field_name in TURN_TRANSACTION_SHALLOW_CACHE_FIELDS:
-			var cache_value: Variant = get(field_name)
-			detached_shallow_caches[field_name] = cache_value.duplicate(false) if typeof(cache_value) in [TYPE_DICTIONARY, TYPE_ARRAY] else cache_value
-		elif field_name in TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS:
-			var history_value: Variant = get(field_name)
-			detached_history_lists[field_name] = history_value.duplicate(false) if typeof(history_value) == TYPE_ARRAY else []
-		elif field_name == "current_environment":
-			collection_graph[field_name] = transaction_environment
-		elif field_name == "grand_casino_room_states":
-			collection_graph[field_name] = transaction_rooms
-		else:
-			collection_graph[field_name] = get(field_name)
-	var detached_collection_graph := collection_graph.duplicate(true)
-	var detached_rooms: Dictionary = detached_collection_graph.get("grand_casino_room_states", {})
-	var detached_environment: Dictionary = detached_collection_graph.get("current_environment", {})
-	var game_states_value: Variant = current_environment.get("game_states", null)
-	if typeof(game_states_value) == TYPE_DICTIONARY:
-		detached_environment["game_states"] = game_states_value
-	for room_id_value in active_room_alias_ids:
-		detached_rooms[room_id_value] = detached_environment
-	for field_name in TURN_TRANSACTION_COLLECTION_FIELDS:
-		if field_name in TURN_TRANSACTION_SHALLOW_CACHE_FIELDS:
-			snapshot[field_name] = detached_shallow_caches.get(field_name)
-		elif field_name in TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS:
-			snapshot[field_name] = detached_history_lists.get(field_name, [])
-		else:
-			snapshot[field_name] = detached_collection_graph.get(field_name)
-	snapshot["town_state_object"] = {
-		"present": town_state != null,
-		"state": town_state.snapshot(false) if town_state != null else {},
-		"conditions": town_state._conditions.duplicate(true) if town_state != null else {},
-	}
-	snapshot["numbers_state_object"] = {
-		"present": numbers_state != null,
-		"state": numbers_state.snapshot() if numbers_state != null else {},
-		"config": numbers_state.config.duplicate(true) if numbers_state != null else {},
-	}
-	return snapshot
+	return TurnTransaction.environment_turn_snapshot(self)
 
 
 func _apply_environment_turn_snapshot(snapshot: Dictionary, preserve_live_aliases: bool, replace_travel_roots: bool = false) -> void:
-	for field_name in TURN_TRANSACTION_SCALAR_FIELDS:
-		set(field_name, snapshot.get(field_name))
-	for field_name in TURN_TRANSACTION_COLLECTION_FIELDS:
-		var incoming: Variant = snapshot.get(field_name)
-		if not preserve_live_aliases or (replace_travel_roots and field_name in ["current_environment", "world_map", "grand_casino_room_states"]):
-			set(field_name, incoming)
-			continue
-		if field_name in TURN_TRANSACTION_SHALLOW_CACHE_FIELDS:
-			set(field_name, incoming)
-			continue
-		if field_name in TURN_TRANSACTION_APPEND_ONLY_HISTORY_FIELDS:
-			set(field_name, incoming)
-			continue
-		var current: Variant = get(field_name)
-		if field_name == "current_environment" and typeof(current) == TYPE_DICTIONARY and typeof(incoming) == TYPE_DICTIONARY:
-			_publish_environment_dictionary_in_place(current as Dictionary, incoming as Dictionary)
-			continue
-		if preserve_live_aliases and _publish_mutable_variant_in_place(current, incoming):
-			continue
-		set(field_name, incoming.duplicate(true) if typeof(incoming) in [TYPE_DICTIONARY, TYPE_ARRAY] else incoming)
-	var town_record: Dictionary = snapshot.get("town_state_object", {}) if typeof(snapshot.get("town_state_object", {})) == TYPE_DICTIONARY else {}
-	if bool(town_record.get("present", false)):
-		if town_state == null:
-			town_state = TownStateScript.new()
-			town_state.bind_host_capability(_world1_host_capability)
-		var town_source: Variant = town_record.get("source", null)
-		if preserve_live_aliases and typeof(town_source) == TYPE_OBJECT and is_instance_valid(town_source):
-			_publish_refcounted_script_state(town_state, town_source as Object)
-		else:
-			var state_data: Dictionary = town_record.get("state", {}) if typeof(town_record.get("state", {})) == TYPE_DICTIONARY else {}
-			var conditions_data: Dictionary = town_record.get("conditions", {}) if typeof(town_record.get("conditions", {})) == TYPE_DICTIONARY else {}
-			town_state.restore(state_data, seed_value, conditions_data.duplicate(true) if preserve_live_aliases else conditions_data, true)
-	else:
-		town_state = null
-	var numbers_record: Dictionary = snapshot.get("numbers_state_object", {}) if typeof(snapshot.get("numbers_state_object", {})) == TYPE_DICTIONARY else {}
-	if bool(numbers_record.get("present", false)):
-		if numbers_state == null:
-			numbers_state = _new_numbers_model()
-		var numbers_source: Variant = numbers_record.get("source", null)
-		if preserve_live_aliases and typeof(numbers_source) == TYPE_OBJECT and is_instance_valid(numbers_source):
-			_publish_refcounted_script_state(numbers_state, numbers_source as Object)
-		else:
-			var state_data: Dictionary = numbers_record.get("state", {}) if typeof(numbers_record.get("state", {})) == TYPE_DICTIONARY else {}
-			var config_data: Dictionary = numbers_record.get("config", {}) if typeof(numbers_record.get("config", {})) == TYPE_DICTIONARY else {}
-			numbers_state.restore(state_data.duplicate(true) if preserve_live_aliases else state_data, seed_value, config_data.duplicate(true) if preserve_live_aliases else config_data)
-	else:
-		numbers_state = null
-	_room_presentation_publication = snapshot.get("_room_presentation_publication", null)
-
-
-static func _publish_refcounted_script_state(live_object: Object, candidate_object: Object) -> void:
-	for property_record in candidate_object.get_property_list():
-		if typeof(property_record) != TYPE_DICTIONARY:
-			continue
-		var property: Dictionary = property_record
-		var usage := int(property.get("usage", 0))
-		if (usage & PROPERTY_USAGE_STORAGE) == 0 and (usage & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
-			continue
-		var property_name := str(property.get("name", ""))
-		if property_name.is_empty() or property_name == "script":
-			continue
-		live_object.set(property_name, candidate_object.get(property_name))
-
-
-static func _publish_environment_dictionary_in_place(live_environment: Dictionary, candidate_environment: Dictionary) -> void:
-	for key in live_environment.keys():
-		if not candidate_environment.has(key):
-			live_environment.erase(key)
-	for key in candidate_environment.keys():
-		var incoming: Variant = candidate_environment[key]
-		if live_environment.has(key):
-			var current: Variant = live_environment[key]
-			if (typeof(current) in [TYPE_DICTIONARY, TYPE_ARRAY] and is_same(current, incoming)) or current == incoming:
-				continue
-		live_environment[key] = incoming.duplicate(true) if typeof(incoming) in [TYPE_DICTIONARY, TYPE_ARRAY] else incoming
-
-
-static func _publish_mutable_variant_in_place(live_value: Variant, candidate_value: Variant) -> bool:
-	if typeof(live_value) == TYPE_DICTIONARY and typeof(candidate_value) == TYPE_DICTIONARY:
-		if is_same(live_value, candidate_value):
-			return true
-		if live_value == candidate_value:
-			return true
-		var live_dictionary := live_value as Dictionary
-		var candidate_dictionary := candidate_value as Dictionary
-		for key in live_dictionary.keys():
-			if not candidate_dictionary.has(key): live_dictionary.erase(key)
-		for key in candidate_dictionary.keys():
-			var incoming: Variant = candidate_dictionary[key]
-			if live_dictionary.has(key) and _publish_mutable_variant_in_place(live_dictionary[key], incoming):
-				continue
-			live_dictionary[key] = incoming.duplicate(true) if typeof(incoming) in [TYPE_DICTIONARY, TYPE_ARRAY] else incoming
-		return true
-	if typeof(live_value) == TYPE_ARRAY and typeof(candidate_value) == TYPE_ARRAY:
-		if is_same(live_value, candidate_value):
-			return true
-		if live_value == candidate_value:
-			return true
-		var live_array := live_value as Array
-		var candidate_array := candidate_value as Array
-		while live_array.size() > candidate_array.size(): live_array.pop_back()
-		for index in range(candidate_array.size()):
-			var incoming: Variant = candidate_array[index]
-			if index < live_array.size():
-				if _publish_mutable_variant_in_place(live_array[index], incoming): continue
-				live_array[index] = incoming.duplicate(true) if typeof(incoming) in [TYPE_DICTIONARY, TYPE_ARRAY] else incoming
-			else:
-				live_array.append(incoming.duplicate(true) if typeof(incoming) in [TYPE_DICTIONARY, TYPE_ARRAY] else incoming)
-		return true
-	return false
+	TurnTransaction.apply_environment_turn_snapshot(self, snapshot, preserve_live_aliases, replace_travel_roots)
 
 
 func _advance_global_boundary_start(safe_amount: int) -> void:
@@ -12879,21 +4584,17 @@ func _advance_global_boundary_start(safe_amount: int) -> void:
 	event_cadence_advance_actions(safe_amount)
 	if numbers_state != null:
 		if current_world_node_id() == "small_underground_casino":
-			_ensure_scenario_host_public_context()
+			ScenarioSession.ensure_scenario_host_public_context(self)
 			numbers_state.host_mark_draw_presence(
 				_numbers_host_capability,
 				_crew_action_index(),
 				current_world_node_id(),
-				_scenario_host_public_context(),
+				ScenarioSession.host_public_context(self),
 			)
-		_apply_numbers_events(numbers_state.advance_to(_crew_action_index()))
+		NumbersDesk.apply_events(self, numbers_state.advance_to(_crew_action_index()))
 	var alcohol_decay := safe_amount * DRUNK_TURN_DECAY
 	if alcohol_decay > 0:
 		change_drunk(-alcohol_decay)
-
-
-func _advance_global_boundary_after_encounter(safe_amount: int) -> void:
-	_advance_narrative_action_timers(safe_amount)
 
 
 func _advance_global_boundary_before_local_cooldown(safe_amount: int) -> void:
@@ -12901,7 +4602,7 @@ func _advance_global_boundary_before_local_cooldown(safe_amount: int) -> void:
 
 
 func _advance_global_boundary_finish(safe_amount: int) -> bool:
-	_advance_debt_clocks(safe_amount)
+	DebtLedger.advance_debt_clocks(self, safe_amount)
 	_advance_crew_jobs()
 	if safe_amount > 0:
 		CrewPlayModelScript.advance_boundary(self, current_environment, _world1_host_capability)
@@ -12909,16 +4610,6 @@ func _advance_global_boundary_finish(safe_amount: int) -> bool:
 			return false
 	CharacterChainModelScript.advance(self, safe_amount)
 	return true
-
-
-func _advance_environment_layer_ambient(total_turns: int) -> void:
-	var lines := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(current_environment.get("layer_ambient_lines", [])))
-	if lines.is_empty():
-		return
-	var interval := maxi(1, int(current_environment.get("layer_ambient_rotate_actions", 1)))
-	var index := posmod(int(floor(float(maxi(0, total_turns)) / float(interval))), lines.size())
-	current_environment["layer_ambient_index"] = index
-	current_environment["layer_ambient_line"] = str(lines[index])
 
 
 func _advance_crew_jobs() -> void:
@@ -12971,329 +4662,8 @@ func active_heat_cooldown_per_action() -> int:
 	return maxi(0, int(narrative_flags.get(HEAT_COOLDOWN_PER_ACTION_FLAG, 0)))
 
 
-func _advance_heat_cooldown(amount: int) -> void:
-	var remaining_actions := active_heat_cooldown_actions()
-	var per_action := active_heat_cooldown_per_action()
-	if remaining_actions <= 0 or per_action <= 0:
-		narrative_flags.erase(HEAT_COOLDOWN_ACTIONS_FLAG)
-		narrative_flags.erase(HEAT_COOLDOWN_PER_ACTION_FLAG)
-		return
-	var consumed_actions := mini(remaining_actions, maxi(0, amount))
-	if consumed_actions <= 0:
-		return
-	_decrease_current_suspicion(consumed_actions * per_action)
-	remaining_actions -= consumed_actions
-	if remaining_actions > 0:
-		narrative_flags[HEAT_COOLDOWN_ACTIONS_FLAG] = remaining_actions
-	else:
-		narrative_flags.erase(HEAT_COOLDOWN_ACTIONS_FLAG)
-		narrative_flags.erase(HEAT_COOLDOWN_PER_ACTION_FLAG)
-
-
-func _advance_travel_lock(amount: int) -> void:
-	if amount <= 0 or current_environment.is_empty():
-		return
-	var remaining := maxi(0, int(current_environment.get("travel_lock_remaining", 0)))
-	if remaining <= 0:
-		return
-	var next_remaining := maxi(0, remaining - amount)
-	current_environment["travel_lock_remaining"] = next_remaining
-	if next_remaining <= 0:
-		current_environment.erase("travel_lock_source")
-
-
-func _check_police_sweep_boundary() -> Dictionary:
-	if town_state == null or current_environment.is_empty() or is_terminal():
-		return {}
-	var node_id := current_world_node_id()
-	if node_id.is_empty() or node_id.begins_with("grand_casino"):
-		return {}
-	if town_state.sweep_is_at(node_id):
-		var rollback: Dictionary = _environment_turn_snapshot()
-		town_state.record_sweep_sighting("direct", _world1_host_capability)
-		if crew_capability_active("sweep_intel"):
-			report_sweep_intel_at_boundary()
-		var claim := town_state.claim_sweep_encounter(node_id, _world1_host_capability)
-		if claim.is_empty(): return {}
-		var proposal := town_state.police_sweep.encounter_proposal(claim, _sweep_cargo_context(), _sweep_exit_node_ids(node_id), _world1_host_capability, crew_capability_active("sweep_intel"))
-		var result := _resolve_police_sweep_encounter(claim, _world1_host_capability, proposal)
-		if result.is_empty():
-			_apply_environment_turn_snapshot(rollback, false)
-		return result
-	if town_state.sweep_adjacent_sighting_due(node_id):
-		var marker := town_state.record_sweep_sighting("adjacent", _world1_host_capability)
-		enqueue_triggered_event("police_sweep_adjacent_sighting", "police_sweep", {
-			"sweep_marker": marker,
-			"node_id": node_id,
-		}, {"presentation": "talk"})
-		return {"outcome": "adjacent_sighting", "marker": marker}
-	return {}
-
-
 func resolve_current_police_sweep_encounter() -> Dictionary:
-	return _check_police_sweep_boundary()
-
-
-func _resolve_police_sweep_encounter(claim: Dictionary, host_capability: Variant = null, proposal: Dictionary = {}) -> Dictionary:
-	if claim.is_empty() or town_state == null or host_capability == null or host_capability != _world1_host_capability \
-			or PoliceSweepModelScript.normalize_encounter_proposal(proposal).is_empty():
-		return {}
-	var tuning := town_state.sweep_encounter_config()
-	var heat := suspicion_level()
-	var contraband_ids := _carried_contraband_ids()
-	var street_debt_count := _active_street_debt_count()
-	var score := _sweep_heat_points(heat, JsonCoerceScript._copy_array(tuning.get("heat_bands", [])))
-	score += contraband_ids.size() * maxi(0, int(tuning.get("contraband_points_each", 2)))
-	score += street_debt_count * maxi(0, int(tuning.get("street_debt_points_each", 1)))
-	var node_id := str(claim.get("node_id", current_world_node_id()))
-	var archetype_id := str(current_environment.get("archetype_id", node_id))
-	var punchline := node_id == "small_underground_casino" or archetype_id == "small_underground_casino"
-	var punchline_threshold := clampi(int(tuning.get("punchline_l2_heat_threshold", 75)), 0, 100)
-	var outcome := "pass_over"
-	if not punchline:
-		if score <= int(tuning.get("pass_over_max_score", 1)):
-			outcome = "pass_over"
-		elif score <= int(tuning.get("shakedown_max_score", 4)):
-			outcome = "shakedown"
-		elif score <= int(tuning.get("confiscation_max_score", 7)):
-			outcome = "confiscation"
-		else:
-			outcome = "travel_lock"
-	elif heat >= punchline_threshold:
-		outcome = "punchline_l2_near_miss"
-	var result := {
-		"type": "police_sweep_encounter",
-		"outcome": outcome,
-		"score": score,
-		"heat": heat,
-		"contraband_count": contraband_ids.size(),
-		"street_debt_count": street_debt_count,
-		"node_id": node_id,
-		"segment_index": int(claim.get("segment_index", -1)),
-		"run_continues": true,
-		"punchline_layer": 2 if outcome == "punchline_l2_near_miss" else 1 if punchline else 0,
-		"encounter_public_state": PoliceSweepModelScript.encounter_public_state(proposal),
-	}
-	var encounter_rng := RngStream.new()
-	var encounter_seed := maxi(1, int(claim.get("encounter_seed", seed_value)))
-	encounter_rng.configure(encounter_seed, encounter_seed)
-	match outcome:
-		"pass_over":
-			_apply_sweep_fee_or_delay(
-				result,
-				tuning.get("pass_over_fee", [2, 6]),
-				maxi(1, int(tuning.get("pass_over_fallback_lock_actions", 1))),
-				claim,
-				encounter_rng
-			)
-		"shakedown":
-			_apply_sweep_fee_or_delay(
-				result,
-				tuning.get("shakedown_fee", [10, 28]),
-				maxi(1, int(tuning.get("shakedown_fallback_lock_actions", 1))),
-				claim,
-				encounter_rng
-			)
-		"confiscation":
-			if not contraband_ids.is_empty():
-				contraband_ids.sort()
-				var confiscated_id := str(contraband_ids[encounter_rng.randi_range(0, contraband_ids.size() - 1)])
-				if confiscated_id.begins_with("delivery:"):
-					active_delivery_run = DeliveryRunModelScript.confiscate(active_delivery_run, "swept")
-					_apply_delivery_resolution()
-				else:
-					remove_item(confiscated_id)
-				result["confiscated_item_id"] = confiscated_id
-				result["cost_kind"] = "contraband"
-				result["cost_amount"] = 1
-			else:
-				_apply_sweep_fee_or_delay(
-					result,
-					tuning.get("empty_confiscation_fee", [8, 16]),
-					maxi(1, int(tuning.get("empty_confiscation_fallback_lock_actions", 2))),
-					claim,
-					encounter_rng
-				)
-		"travel_lock":
-			if _sweep_foreign_travel_lock_active():
-				_apply_sweep_foreign_lock_cost(result, tuning, encounter_rng, claim)
-			else:
-				var lock_range := _sweep_int_range(tuning.get("travel_lock_actions", [2, 4]), 2, 4)
-				var rolled_lock := encounter_rng.randi_range(int(lock_range[0]), int(lock_range[1]))
-				var lock_actions := _apply_sweep_delay(rolled_lock, claim)
-				result["travel_lock_actions"] = lock_actions
-				result["escape_after_actions"] = lock_actions
-				result["cost_kind"] = "travel_delay"
-				result["cost_amount"] = lock_actions
-		"punchline_l2_near_miss":
-			if _sweep_foreign_travel_lock_active():
-				_apply_sweep_foreign_lock_cost(result, tuning, encounter_rng, claim)
-			else:
-				var near_miss_lock := _apply_sweep_delay(maxi(1, int(tuning.get("punchline_near_miss_lock_actions", 2))), claim)
-				result["travel_lock_actions"] = near_miss_lock
-				result["escape_after_actions"] = near_miss_lock
-				result["cost_kind"] = "travel_delay"
-				result["cost_amount"] = near_miss_lock
-	if numbers_state != null and str(result.get("confiscated_item_id", "")).begins_with("delivery:numbers_slips"):
-		var swept_bag_value := maxi(0, int(numbers_state.collection_state.get("bag_value", 0)))
-		var swept_collection := numbers_state.confiscate_open_slips("collection_sweep")
-		var collection_job_id := str(active_delivery_run.get("job_id", ""))
-		var swept_heat := maxi(0, int(JsonCoerceScript._copy_dict(NumbersModelScript.tuning().get("runner", {})).get("swept_heat", 14)))
-		if swept_heat > 0:
-			add_suspicion("numbers_collection_swept", swept_heat, "contraband", true, {"node_id": node_id}, true)
-		register_rumor_fact("numbers_whisper", "numbers_collection_swept:%d" % _crew_action_index(), {
-			"target_node_id": node_id, "source_id": "numbers_collection_swept", "fact_detail": "the collector lost the whole bag under blue lights",
-		})
-		result["numbers_collection_confiscated"] = swept_collection
-		result["numbers_collection_bag_value_confiscated"] = swept_bag_value
-		enqueue_triggered_event("numbers_lucky_swept_collection", "numbers", {
-			"bag_value": swept_bag_value,
-			"node_id": node_id,
-			"job_id": collection_job_id,
-		}, {"presentation": "talk"})
-	if str(result.get("confiscated_item_id", "")) == "numbers_slips" and numbers_state != null:
-		result["numbers_slips_confiscated"] = numbers_state.confiscate_open_slips("police_sweep")
-	_sync_numbers_inventory_marker()
-	var tombstone := town_state.police_sweep.record_encounter_resolution(_world1_host_capability, claim, outcome, str(result.get("cost_kind", "")), int(result.get("cost_amount", -1)))
-	if tombstone.is_empty():
-		return {}
-	result["encounter_tombstone"] = tombstone
-	var event_id := "police_sweep_%s" % outcome
-	enqueue_triggered_event(event_id, "police_sweep", result, {"presentation": "talk"})
-	log_story(result)
-	return result
-
-
-func _sweep_cargo_context() -> Dictionary:
-	if delivery_has_active_run():
-		var snapshot := delivery_snapshot()
-		var physical := JsonCoerceScript._copy_dict(snapshot.get("physical", {}))
-		if str(physical.get("cargo_state", "")) == "carried":
-			return {"cargo_id": "delivery:%s" % str(active_delivery_run.get("cargo_id", "cargo")), "cargo_label": str(active_delivery_run.get("cargo_label", "Delivery cargo")), "contraband": bool(snapshot.get("carrying_contraband", false))}
-	var contraband := _carried_contraband_ids()
-	if not contraband.is_empty():
-		contraband.sort()
-		return {"cargo_id": str(contraband[0]), "cargo_label": str(contraband[0]).replace("_", " ").capitalize(), "contraband": true}
-	return {}
-
-
-func _sweep_exit_node_ids(node_id: String) -> Array:
-	var result: Array = []
-	for edge_value in JsonCoerceScript._copy_array(world_map.get("edges", [])):
-		var edge := JsonCoerceScript._copy_dict(edge_value)
-		var a := str(edge.get("a", "")); var b := str(edge.get("b", ""))
-		var exit_id := b if a == node_id else a if b == node_id else ""
-		if not exit_id.is_empty() and not result.has(exit_id): result.append(exit_id)
-	result.sort()
-	return result
-
-
-func _sweep_heat_points(heat: int, bands: Array) -> int:
-	for band_value in bands:
-		if typeof(band_value) != TYPE_DICTIONARY:
-			continue
-		var band: Dictionary = band_value
-		if heat <= int(band.get("max", 100)):
-			return maxi(0, int(band.get("points", 0)))
-	return 0
-
-
-func _apply_sweep_fee_or_delay(result: Dictionary, fee_value: Variant, fallback_lock_actions: int, claim: Dictionary, rng: RngStream) -> void:
-	var fee_range := _sweep_int_range(fee_value, 1, 1)
-	var quoted_fee := rng.randi_range(int(fee_range[0]), int(fee_range[1]))
-	var paid := mini(quoted_fee, maxi(0, bankroll - 1))
-	if paid > 0:
-		change_bankroll(-paid)
-		result["fee"] = paid
-		result["cost_kind"] = "cash"
-		result["cost_amount"] = paid
-		return
-	if _sweep_foreign_travel_lock_active():
-		_apply_sweep_foreign_lock_cost(result, town_state.sweep_encounter_config(), rng, claim)
-		return
-	var lock_actions := _apply_sweep_delay(maxi(1, fallback_lock_actions), claim)
-	result["fee"] = 0
-	result["travel_lock_actions"] = lock_actions
-	result["escape_after_actions"] = lock_actions
-	result["cost_kind"] = "travel_delay"
-	result["cost_amount"] = lock_actions
-
-
-func _sweep_foreign_travel_lock_active() -> bool:
-	return maxi(0, int(current_environment.get("travel_lock_remaining", 0))) > 0 \
-		and str(current_environment.get("travel_lock_source", "")) != "police_sweep"
-
-
-func _apply_sweep_foreign_lock_cost(result: Dictionary, tuning: Dictionary, rng: RngStream, claim: Dictionary) -> void:
-	var fine_range := _sweep_int_range(tuning.get("occupied_lock_fine", [6, 12]), 6, 12)
-	var fine := rng.randi_range(int(fine_range[0]), int(fine_range[1]))
-	var paid := mini(fine, maxi(0, bankroll - 1))
-	result["foreign_lock_preserved"] = true
-	if paid > 0:
-		change_bankroll(-paid)
-		result["fee"] = paid
-		result["cost_kind"] = "cash"
-		result["cost_amount"] = paid
-		return
-	var debt_id := "police_sweep_fine_%d_%d" % [int(claim.get("segment_index", 0)), int(claim.get("action_index", town_state.action_index))]
-	add_debt({
-		"id": debt_id,
-		"lender_id": "police_sweep",
-		"debt_kind": "cash",
-		"principal": fine,
-		"balance": fine,
-		"status": "active",
-		"source_location_id": current_world_node_id(),
-	})
-	result["debt_id"] = debt_id
-	result["cost_kind"] = "street_debt"
-	result["cost_amount"] = fine
-
-
-func _apply_sweep_delay(requested_actions: int, claim: Dictionary) -> int:
-	var until_departure := maxi(1, int(claim.get("sweep_departure_action", town_state.action_index + 1)) - int(town_state.action_index))
-	var lock_actions := mini(maxi(1, requested_actions), until_departure)
-	current_environment["travel_locked_actions"] = maxi(int(current_environment.get("travel_locked_actions", 0)), lock_actions)
-	current_environment["travel_lock_remaining"] = maxi(int(current_environment.get("travel_lock_remaining", 0)), lock_actions)
-	current_environment["travel_lock_source"] = "police_sweep"
-	return lock_actions
-
-
-func _sweep_int_range(value: Variant, fallback_min: int, fallback_max: int) -> Array:
-	if typeof(value) == TYPE_ARRAY and (value as Array).size() >= 2:
-		var first := int((value as Array)[0])
-		var second := int((value as Array)[1])
-		return [mini(first, second), maxi(first, second)]
-	return [mini(fallback_min, fallback_max), maxi(fallback_min, fallback_max)]
-
-
-func _carried_contraband_ids() -> Array:
-	var definitions := _item_definition_index()
-	var result: Array = []
-	for inventory_entry in inventory:
-		var item_id := _inventory_item_id(inventory_entry)
-		var definition := JsonCoerceScript._copy_dict(definitions.get(item_id, {}))
-		var risk_flags := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(definition.get("risk_flags", [])))
-		if str(definition.get("class", "")).strip_edges().to_lower() == "contraband" or risk_flags.has("contraband"):
-			result.append(item_id)
-	if delivery_has_active_run() and bool(delivery_snapshot().get("carrying_contraband", false)):
-		var delivery_cargo_id := str(active_delivery_run.get("cargo_id", "cargo"))
-		if not result.has(delivery_cargo_id):
-			result.append("delivery:%s" % delivery_cargo_id)
-	return result
-
-
-func _active_street_debt_count() -> int:
-	var count := 0
-	for debt_value in debt:
-		if typeof(debt_value) != TYPE_DICTIONARY:
-			continue
-		var debt_data: Dictionary = debt_value
-		if str(debt_data.get("debt_kind", "")) == "casino_marker":
-			continue
-		if ["active", "overdue", "favor_due"].has(str(debt_data.get("status", "active"))):
-			count += 1
-	return count
+	return PoliceEncounter.check_police_sweep_boundary(self)
 
 
 func _advance_narrative_action_timers(amount: int) -> void:
@@ -13304,277 +4674,12 @@ func _advance_narrative_action_timers(amount: int) -> void:
 			narrative_flags[key] = maxi(0, int(narrative_flags.get(key, 0)) - amount)
 
 
-func _advance_debt_clocks(amount: int) -> void:
-	if amount <= 0 or debt.is_empty():
-		return
-	var debt_clock_changed := false
-	for index in range(debt.size() - 1, -1, -1):
-		if index >= debt.size() or typeof(debt[index]) != TYPE_DICTIONARY:
-			continue
-		var debt_data := (debt[index] as Dictionary).duplicate(true)
-		if str(debt_data.get("debt_kind", "")) == "casino_marker" or bool(debt_data.get("no_default", false)):
-			continue
-		var status := str(debt_data.get("status", "active"))
-		if status == "active":
-			var remaining := int(debt_data.get("turns_remaining", debt_data.get("deadline_turns", 0)))
-			if remaining <= 0:
-				_apply_debt_default(index, false)
-				debt_clock_changed = true
-				continue
-			remaining = maxi(0, remaining - amount)
-			debt_data["turns_remaining"] = remaining
-			debt[index] = debt_data
-			debt_clock_changed = true
-			if remaining <= 0:
-				_apply_debt_default(index, false)
-		elif status == "overdue" or status == "favor_due":
-			_tick_recurring_debt_pressure(index, debt_data, amount)
-			debt_clock_changed = true
-	if debt_clock_changed:
-		_mark_money_changed()
-
-
-func _tick_recurring_debt_pressure(index: int, debt_data: Dictionary, amount: int) -> void:
-	var next_pressure := int(debt_data.get("next_pressure_turns", debt_data.get("nag_interval_turns", 3)))
-	next_pressure -= amount
-	if next_pressure > 0:
-		debt_data["next_pressure_turns"] = next_pressure
-		debt[index] = debt_data
-		return
-	var consequence := str(debt_data.get("default_consequence", ""))
-	var interval := maxi(1, int(debt_data.get("nag_interval_turns", 3)))
-	debt_data["next_pressure_turns"] = interval
-	debt[index] = debt_data
-	match consequence:
-		"family_nag":
-			narrative_flags["brother_in_law_recurring_nag"] = int(narrative_flags.get("brother_in_law_recurring_nag", 0)) + 1
-			log_story({
-				"type": "debt_default_pressure",
-				"debt_id": str(debt_data.get("id", "")),
-				"lender_id": str(debt_data.get("lender_id", "")),
-				"message": "Your brother-in-law calls again. The family version of interest compounds out loud.",
-			})
-		"crew_favor_due":
-			if delivery_has_active_run():
-				narrative_flags["crew_favor_pending"] = false
-			elif crew_package_solicitation_available():
-				narrative_flags["crew_favor_pending"] = true
-				log_story({
-					"type": "debt_favor_due",
-					"debt_id": str(debt_data.get("id", "")),
-					"lender_id": str(debt_data.get("lender_id", "")),
-					"message": "The Crew's favor is still waiting on their clock.",
-				})
-		_:
-			log_story({
-				"type": "debt_default_pressure",
-				"debt_id": str(debt_data.get("id", "")),
-				"lender_id": str(debt_data.get("lender_id", "")),
-				"message": "%s keeps pressing the debt." % _debt_lender_label(debt_data),
-			})
-
-
-func _apply_debt_item_modifiers_to_new_debt(debt_data: Dictionary) -> void:
-	if str(debt_data.get("debt_kind", "")) == "casino_marker":
-		return
-	if str(debt_data.get("status", "active")) != "active":
-		return
-	var grace_bonus := item_effect_total("debt_grace_turns")
-	if grace_bonus <= 0:
-		return
-	var deadline := maxi(0, int(debt_data.get("deadline_turns", 0)))
-	var remaining := maxi(0, int(debt_data.get("turns_remaining", deadline)))
-	if deadline <= 0 and remaining <= 0:
-		return
-	debt_data["deadline_turns"] = maxi(0, deadline + grace_bonus)
-	debt_data["turns_remaining"] = maxi(0, remaining + grace_bonus)
-
-
-func _apply_debt_default(index: int, manual: bool = false) -> Dictionary:
-	if index < 0 or index >= debt.size() or typeof(debt[index]) != TYPE_DICTIONARY:
-		return {"ok": false, "message": "Debt is not active."}
-	var debt_data := (debt[index] as Dictionary).duplicate(true)
-	var consequence := str(debt_data.get("default_consequence", "favor_owed"))
-	var message := ""
-	match consequence:
-		"collateral_forfeit":
-			var item_name := str(debt_data.get("collateral_item_name", debt_data.get("collateral_item_id", "the collateral")))
-			add_sals_forfeited_item(str(debt_data.get("collateral_item_id", "")))
-			narrative_flags["sals_pawn_defaulted"] = true
-			debt.remove_at(index)
-			message = "Sal keeps %s. The loan is over." % item_name
-			log_story(_debt_story_entry("debt_default", debt_data, message))
-		"crew_favor_due":
-			debt_data["status"] = "favor_due"
-			debt_data["turns_remaining"] = 0
-			debt_data["next_pressure_turns"] = maxi(1, int(debt_data.get("nag_interval_turns", 2)))
-			narrative_flags["crew_favor_pending"] = true
-			debt[index] = debt_data
-			message = "The Crew calls in a favor. Their clock, their terms."
-			log_story(_debt_story_entry("debt_favor_due", debt_data, message))
-		"family_nag":
-			debt_data["status"] = "overdue"
-			debt_data["turns_remaining"] = 0
-			debt_data["next_pressure_turns"] = maxi(1, int(debt_data.get("nag_interval_turns", 3)))
-			narrative_flags["brother_in_law_late"] = true
-			var scar_flag := str(debt_data.get("late_scar_flag", "brother_in_law_story_scar"))
-			if not scar_flag.is_empty():
-				narrative_flags[scar_flag] = true
-			debt[index] = debt_data
-			message = "Your brother-in-law starts calling it family history instead of a loan."
-			log_story(_debt_story_entry("debt_default", debt_data, message))
-		"forced_repayment":
-			var balance := maxi(0, int(debt_data.get("balance", 0)))
-			var forced_payment := mini(balance, maxi(0, int(floor(float(bankroll) / 3.0))))
-			if forced_payment > 0:
-				change_bankroll(-forced_payment, true)
-				balance -= forced_payment
-			var heat_delta := maxi(0, (6 if manual else 4) + item_effect_total("debt_default_heat_delta"))
-			add_suspicion("debt_default:%s" % str(debt_data.get("lender_id", "")), heat_delta, "debt", true, {"environment_id": str(current_environment.get("id", ""))}, true)
-			if balance <= 0:
-				debt.remove_at(index)
-				message = "%s takes a forced payment and clears the note." % _debt_lender_label(debt_data)
-			else:
-				debt_data["balance"] = balance
-				debt_data["status"] = "overdue"
-				debt_data["turns_remaining"] = 0
-				debt_data["next_pressure_turns"] = 2
-				debt[index] = debt_data
-				message = "%s forces a payment and leaves the rest hanging." % _debt_lender_label(debt_data)
-			log_story(_debt_story_entry("debt_default", debt_data, message, -forced_payment, heat_delta))
-		_:
-			debt_data["status"] = "overdue"
-			debt_data["turns_remaining"] = 0
-			narrative_flags["debt_favor_owed"] = true
-			debt[index] = debt_data
-			message = "%s turns the late note into a favor owed." % _debt_lender_label(debt_data)
-			log_story(_debt_story_entry("debt_default", debt_data, message))
-	_refresh_economy(true)
-	return {
-		"ok": true,
-		"message": message,
-		"debt_id": str(debt_data.get("id", "")),
-		"consequence": consequence,
-	}
-
-
-func _settle_paid_debt(index: int, debt_data: Dictionary, payment: int) -> String:
-	var lender_id := str(debt_data.get("lender_id", ""))
-	var message := "Paid off %s." % _debt_lender_label(debt_data)
-	var debt_kind := str(debt_data.get("debt_kind", "cash"))
-	if debt_kind == "pawn":
-		var collateral_item_id := str(debt_data.get("collateral_item_id", ""))
-		var collateral_item_name := str(debt_data.get("collateral_item_name", collateral_item_id))
-		if not collateral_item_id.is_empty():
-			add_item(collateral_item_id)
-		message = "Redeemed %s from Sal's pawn envelope." % collateral_item_name
-	elif lender_id == "brother_in_law" and int(debt_data.get("turns_remaining", 0)) > 0:
-		var goodwill_flag := str(debt_data.get("early_repay_flag", "brother_in_law_goodwill"))
-		if not goodwill_flag.is_empty():
-			narrative_flags[goodwill_flag] = true
-		message = "Paid your brother-in-law early enough to become a story he tells nicely."
-	_mark_lender_repaid(lender_id)
-	var heat_reduction := mini(LENDER_REPAY_HEAT_REDUCTION, suspicion_level())
-	if heat_reduction > 0:
-		_decrease_current_suspicion(heat_reduction)
-	debt.remove_at(index)
-	log_story({
-		"type": "debt_paid",
-		"debt_id": str(debt_data.get("id", "")),
-		"lender_id": lender_id,
-		"bankroll_delta": -payment,
-		"suspicion_delta": -heat_reduction,
-		"collateral_item_id": str(debt_data.get("collateral_item_id", "")),
-		"message": message,
-	})
-	return message
-
-
-func _merge_stackable_debt(debt_entry: Dictionary) -> bool:
-	if str(debt_entry.get("lender_id", "")) != CREW_LENDER_ID:
-		return false
-	if str(debt_entry.get("debt_kind", "")) != "favor":
-		return false
-	for index in range(debt.size()):
-		if typeof(debt[index]) != TYPE_DICTIONARY:
-			continue
-		var existing := (debt[index] as Dictionary).duplicate(true)
-		if str(existing.get("lender_id", "")) != CREW_LENDER_ID:
-			continue
-		if str(existing.get("debt_kind", "")) != "favor":
-			continue
-		var debt_status := str(existing.get("status", "active"))
-		if debt_status != "active" and debt_status != "overdue" and debt_status != "favor_due":
-			continue
-		existing["balance"] = maxi(0, int(existing.get("balance", 0))) + maxi(0, int(debt_entry.get("balance", 0)))
-		existing["status"] = "active"
-		existing["deadline_turns"] = maxi(int(existing.get("deadline_turns", 0)), int(debt_entry.get("deadline_turns", 0)))
-		existing["turns_remaining"] = maxi(int(existing.get("turns_remaining", 0)), int(debt_entry.get("turns_remaining", 0)))
-		existing["loan_count"] = maxi(1, int(existing.get("loan_count", 1))) + maxi(1, int(debt_entry.get("loan_count", 1)))
-		existing["source_location_ids"] = _unique_lender_source_locations(existing, debt_entry)
-		debt[index] = existing
-		return true
-	return false
-
-
 func _crew_job(job_id: String) -> Dictionary:
 	return _crew_run_facade._crew_job(job_id)
 
 
 func _crew_action_index() -> int:
 	return _crew_run_facade._crew_action_index()
-
-
-func _unique_lender_source_locations(first: Dictionary, second: Dictionary) -> Array:
-	var result: Array = []
-	var lookup := {}
-	for source in [first, second]:
-		var source_dict := source as Dictionary
-		for location_value in JsonCoerceScript._copy_array(source_dict.get("source_location_ids", [])):
-			var location_id := str(location_value)
-			if location_id.is_empty() or lookup.has(location_id):
-				continue
-			lookup[location_id] = true
-			result.append(location_id)
-		var single_location_id := str(source_dict.get("source_location_id", ""))
-		if not single_location_id.is_empty() and not lookup.has(single_location_id):
-			lookup[single_location_id] = true
-			result.append(single_location_id)
-	return result
-
-
-func _mark_lender_repaid(lender_id: String) -> void:
-	if lender_id.is_empty():
-		return
-	var count_key := _lender_paid_count_key(lender_id)
-	narrative_flags[count_key] = maxi(0, int(narrative_flags.get(count_key, 0))) + 1
-	var location_id := _lender_location_key()
-	if not location_id.is_empty():
-		narrative_flags[_lender_paid_environment_key(lender_id)] = location_id
-
-
-func _lender_paid_count(lender_id: String) -> int:
-	if lender_id.is_empty():
-		return 0
-	return maxi(0, int(narrative_flags.get(_lender_paid_count_key(lender_id), 0)))
-
-
-func _lender_paid_count_key(lender_id: String) -> String:
-	return "lender_%s_paid_count" % lender_id
-
-
-func _lender_paid_environment_key(lender_id: String) -> String:
-	return "lender_%s_paid_environment_id" % lender_id
-
-
-func _lender_location_key() -> String:
-	var environment_id := str(current_environment.get("id", "")).strip_edges()
-	if not environment_id.is_empty():
-		return environment_id
-	environment_id = str(current_environment.get("world_node_id", "")).strip_edges()
-	if not environment_id.is_empty():
-		return environment_id
-	return str(current_environment.get("archetype_id", "")).strip_edges()
 
 
 func _debt_index(debt_id: String) -> int:
@@ -13588,23 +4693,6 @@ func _debt_index(debt_id: String) -> int:
 		if str(debt_data.get("id", "")) == target_id:
 			return index
 	return -1
-
-
-func _debt_lender_label(debt_data: Dictionary) -> String:
-	return str(debt_data.get("lender_id", debt_data.get("id", "debt"))).replace("_", " ").capitalize()
-
-
-func _debt_story_entry(entry_type: String, debt_data: Dictionary, message: String, bankroll_delta: int = 0, suspicion_delta: int = 0) -> Dictionary:
-	return {
-		"type": entry_type,
-		"debt_id": str(debt_data.get("id", "")),
-		"lender_id": str(debt_data.get("lender_id", "")),
-		"debt_kind": str(debt_data.get("debt_kind", "")),
-		"balance": int(debt_data.get("balance", 0)),
-		"bankroll_delta": bankroll_delta,
-		"suspicion_delta": suspicion_delta,
-		"message": message,
-	}
 
 
 func resolve_event(event_id: String, profile_stages: bool = false, next_archetype_additions: Array = []) -> Dictionary:
@@ -13636,80 +4724,15 @@ func set_story_flag(flag_id: String, value: Variant = true) -> void:
 
 
 func enqueue_triggered_event(event_id: String, source: String = "", context: Dictionary = {}, entry_overrides: Dictionary = {}, event_environment: Variant = null) -> bool:
-	var normalized_id := event_id.strip_edges()
-	if normalized_id == "crew_favor_delivery" and not crew_package_solicitation_available(): return false
-	if normalized_id.is_empty():
-		return false
-	if is_terminal() and str(entry_overrides.get("presentation", "modal")) == "talk":
-		return false
-	if str(active_triggered_event.get("event_id", "")) == normalized_id:
-		return false
-	for entry_value in pending_triggered_events:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = entry_value
-		if str(entry.get("event_id", "")) == normalized_id:
-			return false
-	if pending_triggered_events.size() >= MAX_PENDING_TRIGGERED_EVENTS:
-		return false
-	var manual_talk := source == "event_object" or str(context.get("source", "")) == "event_object"
-	if str(entry_overrides.get("presentation", "modal")) == "talk" and not manual_talk:
-		if neutral_talk_dismissed_at_current_boundary(normalized_id):
-			return false
-	if normalized_id == "crew_favor_delivery" and not _crew_package_hourly_attempt(): return false
-	var entry := {
-		"event_id": normalized_id,
-		"source": source,
-		"context": context,
-		"environment_id": str(current_environment.get("id", "")),
-		"environment_turns": int(current_environment.get("turns", 0)),
-	}
-	for key in entry_overrides.keys():
-		entry[str(key)] = entry_overrides[key]
-	if normalized_id == "crew_favor_delivery":
-		narrative_flags["crew_package_next_offer_clock"] = game_clock_minutes + CREW_PACKAGE_OFFER_COOLDOWN_MINUTES
-	var queued := _normalize_triggered_event_entry(entry)
-	# Snapshot the room once, after admission.
-	if event_environment is Dictionary:
-		queued["context"]["environment_snapshot"] = environment_context_snapshot(event_environment)
-	pending_triggered_events.append(queued)
-	return true
+	return EventQueue.enqueue_triggered_event(self, event_id, source, context, entry_overrides, event_environment)
 
 
 func enqueue_dialogue(dialogue_id: String, event_id: String, speaker: Dictionary, current_node: String, source: String = "dialogue", context: Dictionary = {}) -> bool:
-	var clean_dialogue_id := dialogue_id.strip_edges()
-	var clean_event_id := event_id.strip_edges()
-	if clean_dialogue_id.is_empty():
-		return false
-	if clean_event_id.is_empty():
-		clean_event_id = "dialogue:%s" % clean_dialogue_id
-	var node_id := current_node.strip_edges()
-	var overrides := {
-		"presentation": "talk",
-		"dialogue_id": clean_dialogue_id,
-		"current_node": node_id,
-		"speaker": speaker.duplicate(true),
-	}
-	return enqueue_triggered_event(clean_event_id, source, context, overrides)
+	return EventQueue.enqueue_dialogue(self, dialogue_id, event_id, speaker, current_node, source, context)
 
 
 func update_pending_talk_dialogue_node(event_id: String, node_id: String) -> bool:
-	var expected_id := event_id.strip_edges()
-	var clean_node := node_id.strip_edges()
-	if expected_id.is_empty() or clean_node.is_empty():
-		return false
-	for index in range(pending_triggered_events.size()):
-		var entry := _normalize_triggered_event_entry(pending_triggered_events[index])
-		if str(entry.get("presentation", "modal")) != "talk":
-			continue
-		if str(entry.get("event_id", "")) != expected_id:
-			continue
-		if str(entry.get("dialogue_id", "")).strip_edges().is_empty():
-			return false
-		entry["current_node"] = clean_node
-		pending_triggered_events[index] = entry
-		return true
-	return false
+	return EventQueue.update_pending_talk_dialogue_node(self, event_id, node_id)
 
 
 func next_pending_triggered_event() -> Dictionary:
@@ -13720,7 +4743,7 @@ func next_pending_modal_triggered_event() -> Dictionary:
 	if pending_triggered_events.is_empty():
 		return {}
 	for entry_value in pending_triggered_events:
-		var entry := _normalize_triggered_event_entry(entry_value)
+		var entry := SaveNormalization.normalize_triggered_event_entry(entry_value)
 		if entry.is_empty() or str(entry.get("presentation", "modal")) == "talk":
 			continue
 		return entry
@@ -13728,7 +4751,7 @@ func next_pending_modal_triggered_event() -> Dictionary:
 
 
 func next_pending_talk_event() -> Dictionary:
-	var entry := _next_pending_talk_event()
+	var entry := EventQueue.next_pending_talk_event(self)
 	if not entry.is_empty():
 		entry["context"] = JsonCoerceScript._copy_dict(entry.get("context", {}))
 	return entry
@@ -13736,49 +4759,12 @@ func next_pending_talk_event() -> Dictionary:
 
 func focused_talk_speaker() -> Dictionary:
 	# Normalization owns the speaker. Leave the room snapshot in the queue.
-	return _next_pending_talk_event().get("speaker", {})
+	return EventQueue.next_pending_talk_event(self).get("speaker", {})
 
 
 func focused_talk_event_expires() -> bool:
-	var entry := _next_pending_talk_event()
+	var entry := EventQueue.next_pending_talk_event(self)
 	return bool(entry.get("timing", {}).get("expires", false))
-
-
-func _next_pending_talk_event() -> Dictionary:
-	if is_tutorial_run():
-		for entry_value in pending_triggered_events:
-			var intervention_entry := _normalize_triggered_event_entry(entry_value, false)
-			var intervention_context: Dictionary = intervention_entry.get("context", {}) if typeof(intervention_entry.get("context", {})) == TYPE_DICTIONARY else {}
-			var intervention_source := str(intervention_entry.get("source", intervention_context.get("source", "")))
-			if str(intervention_entry.get("presentation", "modal")) == "talk" and intervention_source == "tutorial_intervention":
-				return intervention_entry
-		var family_loan_entry: Dictionary = {}
-		var family_debt_guide_pending := false
-		for entry_value in pending_triggered_events:
-			var ordered_entry := _normalize_triggered_event_entry(entry_value, false)
-			if str(ordered_entry.get("presentation", "modal")) != "talk":
-				continue
-			var ordered_event_id := str(ordered_entry.get("event_id", ""))
-			if ordered_event_id == "family_loan":
-				family_loan_entry = ordered_entry
-			elif ordered_event_id == "tutorial_guide:tutorial_family_debt":
-				family_debt_guide_pending = true
-		if not family_loan_entry.is_empty() and family_debt_guide_pending:
-			return family_loan_entry
-		for entry_value in pending_triggered_events:
-			var tutorial_entry := _normalize_triggered_event_entry(entry_value, false)
-			var tutorial_context: Dictionary = tutorial_entry.get("context", {}) if typeof(tutorial_entry.get("context", {})) == TYPE_DICTIONARY else {}
-			var is_guide_entry := str(tutorial_entry.get("source", "")) == "tutorial_guide" \
-				or str(tutorial_context.get("source", "")) == "tutorial_guide" \
-				or not str(tutorial_context.get("tutorial_lesson_id", "")).strip_edges().is_empty()
-			if str(tutorial_entry.get("presentation", "modal")) == "talk" and is_guide_entry:
-				return tutorial_entry
-	for entry_value in pending_triggered_events:
-		var entry := _normalize_triggered_event_entry(entry_value, false)
-		if str(entry.get("event_id", "")) == "crew_favor_delivery" and (delivery_has_active_run() or not crew_package_scene_allows_offer()): continue
-		if str(entry.get("presentation", "modal")) == "talk":
-			return entry
-	return {}
 
 
 func pending_talk_event_count() -> int:
@@ -13794,7 +4780,7 @@ func pending_talk_event(event_id: String) -> Dictionary:
 	if target_id.is_empty():
 		return {}
 	for entry_value in pending_triggered_events:
-		var entry := _normalize_triggered_event_entry(entry_value)
+		var entry := SaveNormalization.normalize_triggered_event_entry(entry_value)
 		if str(entry.get("presentation", "modal")) == "talk" and str(entry.get("event_id", "")) == target_id:
 			return entry
 	return {}
@@ -13803,7 +4789,7 @@ func pending_talk_event(event_id: String) -> Dictionary:
 func complete_talk_event_resolution(event_id: String = "") -> void:
 	var expected_id := event_id.strip_edges()
 	for index in range(pending_triggered_events.size()):
-		var entry := _normalize_triggered_event_entry(pending_triggered_events[index])
+		var entry := SaveNormalization.normalize_triggered_event_entry(pending_triggered_events[index])
 		if str(entry.get("presentation", "modal")) != "talk":
 			continue
 		if expected_id.is_empty() or str(entry.get("event_id", "")) == expected_id:
@@ -13811,18 +4797,10 @@ func complete_talk_event_resolution(event_id: String = "") -> void:
 			return
 
 
-func _neutral_dialogue_dismissal_context(event_id: String) -> Dictionary:
-	return {
-		"environment_id": str(current_environment.get("id", "")),
-		"action_index": int(event_cadence.get("action_index", 0)),
-		"crew_hour": int(game_clock_minutes / 60) if event_id == "crew_favor_delivery" else -1,
-	}
-
-
 func neutral_talk_dismissed_at_current_boundary(event_id: String) -> bool:
 	var dismissed := JsonCoerceScript._copy_dict(narrative_flags.get("neutral_dialogue_dismissals", {}))
 	var prior := JsonCoerceScript._copy_dict(dismissed.get(event_id, {}))
-	var current := _neutral_dialogue_dismissal_context(event_id)
+	var current := EventQueue.neutral_dialogue_dismissal_context(self, event_id)
 	return not prior.is_empty() and str(prior.get("environment_id", "")) == str(current.environment_id) \
 			and int(prior.get("action_index", -1)) == int(current.action_index) \
 			and int(prior.get("crew_hour", -2)) == int(current.crew_hour)
@@ -13833,7 +4811,7 @@ func dismiss_talk_event_without_effect(event_id: String) -> bool:
 	if entry.is_empty():
 		return false
 	var dismissed := JsonCoerceScript._copy_dict(narrative_flags.get("neutral_dialogue_dismissals", {}))
-	dismissed[event_id] = _neutral_dialogue_dismissal_context(event_id)
+	dismissed[event_id] = EventQueue.neutral_dialogue_dismissal_context(self, event_id)
 	narrative_flags["neutral_dialogue_dismissals"] = dismissed
 	complete_talk_event_resolution(event_id)
 	return true
@@ -13842,7 +4820,7 @@ func dismiss_talk_event_without_effect(event_id: String) -> bool:
 func retire_pending_talk_events() -> int:
 	var retired_count := 0
 	for index in range(pending_triggered_events.size() - 1, -1, -1):
-		var entry := _normalize_triggered_event_entry(pending_triggered_events[index])
+		var entry := SaveNormalization.normalize_triggered_event_entry(pending_triggered_events[index])
 		if str(entry.get("presentation", "modal")) != "talk":
 			continue
 		pending_triggered_events.remove_at(index)
@@ -13851,45 +4829,11 @@ func retire_pending_talk_events() -> int:
 
 
 func advance_focused_talk_event_actions(amount: int = 1) -> Dictionary:
-	var step_count := maxi(0, amount)
-	if step_count <= 0:
-		return {}
-	for index in range(pending_triggered_events.size()):
-		var entry_value: Variant = pending_triggered_events[index]
-		if not _is_pending_triggered_talk(entry_value):
-			continue
-		# The queue owns the context. Copy only on expiry.
-		var entry := _normalize_triggered_event_entry(entry_value, false)
-		var timing: Dictionary = entry.get("timing", {})
-		if not bool(timing.get("expires", false)):
-			return {}
-		var remaining := maxi(0, int(timing.get("remaining_actions", timing.get("duration_actions", 0))))
-		if remaining <= 0:
-			pending_triggered_events[index] = entry
-			return entry.duplicate(true)
-		remaining = maxi(0, remaining - step_count)
-		timing["remaining_actions"] = remaining
-		entry["timing"] = timing
-		pending_triggered_events[index] = entry
-		if remaining <= 0:
-			return entry.duplicate(true)
-		return {}
-	return {}
+	return EventQueue.advance_focused_talk_event_actions(self, amount)
 
 
 func begin_triggered_event_resolution(entry: Dictionary) -> Dictionary:
-	var normalized := _normalize_triggered_event_entry(entry)
-	if normalized.is_empty():
-		return {}
-	if not pending_triggered_events.is_empty():
-		for index in range(pending_triggered_events.size()):
-			var pending := _normalize_triggered_event_entry(pending_triggered_events[index])
-			if str(pending.get("event_id", "")) == str(normalized.get("event_id", "")):
-				pending_triggered_events.remove_at(index)
-				break
-	normalized["active"] = true
-	active_triggered_event = normalized
-	return active_triggered_event.duplicate(true)
+	return EventQueue.begin_triggered_event_resolution(self, entry)
 
 
 func complete_triggered_event_resolution(event_id: String = "") -> void:
@@ -13918,7 +4862,7 @@ func add_pending_bag_marker(marker: Dictionary) -> Dictionary:
 
 
 func pending_bag_markers() -> Array:
-	pending_bags = _normalize_pending_bag_markers(pending_bags)
+	pending_bags = SaveNormalization.normalize_pending_bag_markers(pending_bags)
 	return pending_bags.duplicate(true)
 
 
@@ -14048,202 +4992,15 @@ func evaluate_immediate_terminal_state(defer_bankroll_zero: bool = false) -> Dic
 
 
 func current_suspicion_location_id() -> String:
-	return _suspicion_location_id_for_environment(current_environment)
-
-
-func _suspicion_location_id_from_context(context: Dictionary) -> String:
-	var archetype_id := str(context.get("environment_archetype_id", "")).strip_edges()
-	if not archetype_id.is_empty():
-		return GRAND_CASINO_ARCHETYPE_ID if GRAND_CASINO_ARCHETYPE_IDS.has(archetype_id) else archetype_id
-	var environment_id := str(context.get("environment_id", "")).strip_edges()
-	if environment_id.is_empty():
-		return current_suspicion_location_id()
-	var current_environment_id := str(current_environment.get("id", "")).strip_edges()
-	if not current_environment_id.is_empty() and environment_id == current_environment_id:
-		return current_suspicion_location_id()
-	var current_location_id := current_suspicion_location_id()
-	if not current_location_id.is_empty() and environment_id.begins_with("%s_" % current_location_id):
-		return current_location_id
-	var generated_location_id := _location_id_from_generated_environment_id(environment_id)
-	if not generated_location_id.is_empty():
-		return generated_location_id
-	return environment_id
-
-
-func _suspicion_location_id_for_environment(environment: Dictionary) -> String:
-	if environment.is_empty():
-		return ""
-	if _is_grand_casino_environment(environment):
-		return GRAND_CASINO_ARCHETYPE_ID
-	var archetype_id := str(environment.get("archetype_id", "")).strip_edges()
-	if not archetype_id.is_empty():
-		return archetype_id
-	var environment_id := str(environment.get("id", "")).strip_edges()
-	var generated_location_id := _location_id_from_generated_environment_id(environment_id)
-	if not generated_location_id.is_empty():
-		return generated_location_id
-	return environment_id
-
-
-func _location_id_from_generated_environment_id(environment_id: String) -> String:
-	var separator := environment_id.rfind("_")
-	if separator <= 0 or separator >= environment_id.length() - 1:
-		return ""
-	var suffix := environment_id.substr(separator + 1)
-	if not suffix.is_valid_int():
-		return ""
-	return environment_id.substr(0, separator)
-
-
-func _local_suspicion_levels() -> Dictionary:
-	return JsonCoerceScript._copy_dict(suspicion.get("local_levels", {}))
-
-
-func _store_current_local_suspicion() -> void:
-	var location_id := current_suspicion_location_id()
-	if location_id.is_empty():
-		return
-	var levels := _local_suspicion_levels()
-	levels[location_id] = suspicion_level()
-	suspicion["local_levels"] = levels
-
-
-func _activate_current_local_suspicion(preserve_active_level: bool) -> void:
-	var location_id := current_suspicion_location_id()
-	if location_id.is_empty():
-		suspicion["level"] = clampi(int(suspicion.get("level", 0)), 0, 100)
-		return
-	var levels := _local_suspicion_levels()
-	if levels.has(location_id):
-		suspicion["level"] = clampi(int(levels.get(location_id, 0)), 0, 100)
-		return
-	if preserve_active_level:
-		var current_level := clampi(int(suspicion.get("level", 0)), 0, 100)
-		levels[location_id] = current_level
-		suspicion["local_levels"] = levels
-		suspicion["level"] = current_level
-		return
-	suspicion["level"] = 0
-
-
-func _decayed_suspicion_level(level: int, decay_percent: int) -> int:
-	level = clampi(level, 0, 100)
-	decay_percent = clampi(decay_percent, 0, 100)
-	if level <= 0 or decay_percent <= 0:
-		return level
-	var cooled := int(round(float(level) * (1.0 - float(decay_percent) / 100.0)))
-	if cooled >= level:
-		cooled = level - 1
-	return clampi(cooled, 0, 100)
-
-
-func _decrease_current_suspicion(amount: int, publish_facts: bool = true) -> void:
-	amount = maxi(0, amount)
-	if amount <= 0:
-		return
-	var location_id := current_suspicion_location_id()
-	var previous_level := suspicion_level()
-	var next_level := clampi(suspicion_level() - amount, 0, 100)
-	suspicion["level"] = next_level
-	if next_level != previous_level:
-		_record_heat_history(false)
-		if publish_facts:
-			_scenario_publish_heat_change(previous_level, next_level - previous_level, "cooldown")
-	if location_id.is_empty():
-		return
-	var levels := _local_suspicion_levels()
-	levels[location_id] = next_level
-	suspicion["local_levels"] = levels
-
-
-func _record_heat_history(environment_transition: bool) -> void:
-	var environment_id := str(current_environment.get("id", current_environment.get("world_node_id", current_environment.get("archetype_id", "")))).strip_edges()
-	var entry := {
-		"action_index": maxi(0, int(event_cadence.get("action_index", 0))),
-		"game_clock_minutes": maxi(0, game_clock_minutes),
-		"heat_value": suspicion_level(),
-		"environment_id": environment_id,
-		"world_node_id": str(current_environment.get("world_node_id", current_environment.get("archetype_id", ""))).strip_edges(),
-		"environment_name": str(current_environment.get("display_name", environment_id.replace("_", " ").capitalize())),
-		"transition": environment_transition,
-	}
-	if not heat_history.is_empty():
-		var last: Dictionary = heat_history[-1] if typeof(heat_history[-1]) == TYPE_DICTIONARY else {}
-		if not environment_transition and int(last.get("action_index", -1)) == int(entry["action_index"]) and int(last.get("heat_value", -1)) == int(entry["heat_value"]) and str(last.get("environment_id", "")) == environment_id:
-			return
-	heat_history.append(entry)
-	_compact_heat_history()
-
-
-func _compact_heat_history() -> void:
-	if heat_history.size() <= MAX_HEAT_HISTORY_ENTRIES:
-		return
-	heat_history = downsample_heat_history(heat_history, HEAT_HISTORY_COMPACT_TARGET)
+	return SecurityPressure.suspicion_location_id_for_environment(self, current_environment)
 
 
 static func normalize_heat_history(entries: Array) -> Array:
-	var result: Array = []
-	for value in entries:
-		if typeof(value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = value
-		result.append({
-			"action_index": maxi(0, int(entry.get("action_index", 0))),
-			"game_clock_minutes": int(entry.get("game_clock_minutes", -1)),
-			"heat_value": clampi(int(entry.get("heat_value", entry.get("heat", 0))), 0, 100),
-			"environment_id": str(entry.get("environment_id", "")),
-			"world_node_id": str(entry.get("world_node_id", "")),
-			"environment_name": str(entry.get("environment_name", entry.get("environment_id", ""))).strip_edges(),
-			"transition": bool(entry.get("transition", false)),
-		})
-	return result
+	return SecurityPressure.normalize_heat_history(entries)
 
 
 static func downsample_heat_history(entries: Array, target_size: int = HEAT_HISTORY_COMPACT_TARGET) -> Array:
-	var normalized := normalize_heat_history(entries)
-	var target := maxi(2, target_size)
-	if normalized.size() <= target:
-		return normalized
-	var keep := {}
-	keep[0] = true
-	keep[normalized.size() - 1] = true
-	for index in range(normalized.size()):
-		var entry: Dictionary = normalized[index]
-		if bool(entry.get("transition", false)):
-			keep[index] = true
-		if index > 0 and index + 1 < normalized.size():
-			var before := int((normalized[index - 1] as Dictionary).get("heat_value", 0))
-			var current := int(entry.get("heat_value", 0))
-			var after := int((normalized[index + 1] as Dictionary).get("heat_value", 0))
-			if (current > before and current >= after) or (current < before and current <= after):
-				keep[index] = true
-	var required: Array = keep.keys()
-	required.sort()
-	if required.size() > target:
-		var reduced: Array = []
-		for slot in range(target):
-			var source_index := int(round(float(slot) * float(required.size() - 1) / float(target - 1)))
-			reduced.append(int(required[source_index]))
-		required = reduced
-	else:
-		var candidates: Array = []
-		for index in range(normalized.size()):
-			if not keep.has(index):
-				candidates.append(index)
-		var remaining := target - required.size()
-		for slot in range(mini(remaining, candidates.size())):
-			var source_index := int(floor(float(slot) * float(candidates.size()) / float(maxi(1, remaining))))
-			required.append(int(candidates[source_index]))
-		required.sort()
-	var result: Array = []
-	var seen := {}
-	for index_value in required:
-		var index := int(index_value)
-		if index < 0 or index >= normalized.size() or seen.has(index):
-			continue
-		seen[index] = true
-		result.append(normalized[index])
-	return result
+	return SecurityPressure.downsample_heat_history(entries, target_size)
 
 
 func _story_log_has_demo_victory(objective_id: String) -> bool:
@@ -14337,90 +5094,13 @@ func to_dict() -> Dictionary:
 
 
 func _run_state_schema_values() -> Dictionary:
-	var result := {
-		"seed_text": seed_text,
-		"seed_value": seed_value,
-		"rng_seed": rng_seed,
-		"rng_state": rng_state,
-		"challenge_config": challenge_config.duplicate(true),
-		"bankroll": bankroll,
-		"grand_casino_chips": grand_casino_chips,
-		"grand_casino_atm_debt": grand_casino_atm_debt(),
-		"economic_state": economic_state,
-		"inventory": inventory.duplicate(true),
-		"portable_ticket_piles": portable_ticket_piles.duplicate(true),
-		"active_item_id": active_item_id,
-		"debt": debt.duplicate(true),
-		"sals_forfeited_item_ids": sals_forfeited_item_ids.duplicate(true),
-		"suspicion": suspicion.duplicate(true),
-		"baseline_luck": _earned_baseline_luck,
-		"drunk_level": drunk_level,
-		"alcoholic_level": alcoholic_level,
-		"pending_drunk_absorption": pending_drunk_absorption.duplicate(true),
-		"drunk_distortion_suppression_turns": drunk_distortion_suppression_turns,
-		"current_environment": _environment_for_persistent_storage(current_environment, true, true),
-		"world_map": _compact_world_map_ticket_storage(WorldMap.normalize(world_map)),
-		"scenario_state_schema_version": ScenarioEngineScript.STATE_SCHEMA_VERSION,
-		"scenario_recent_by_archetype": scenario_recent_by_archetype.duplicate(true),
-		"environment_situation_cycles_by_node": environment_situation_cycles_by_node.duplicate(true),
-		"grand_casino_room_states": _grand_casino_room_states_for_save(),
-		"grand_casino_staffing": grand_casino_staffing.duplicate(true),
-		"rourke_current_room": rourke_current_room,
-		"rourke_current_spot": rourke_current_spot,
-		"rourke_facing": rourke_facing,
-		"rourke_actions_until_move": rourke_actions_until_move,
-		"rourke_off_floor_actions": rourke_off_floor_actions,
-		"rourke_floor_action_index": rourke_floor_action_index,
-		"linda_cage_state": linda_cage_snapshot(),
-		"grand_casino_room_heat_accumulators": grand_casino_room_heat_accumulators.duplicate(true),
-		"rival_cheaters": rival_cheaters.duplicate(true),
-		"rival_cheater_day": rival_cheater_day,
-		"rourke_escort_state": rourke_escort_state.duplicate(true),
-		"pending_triggered_events": pending_triggered_events.duplicate(true),
-		"pending_bags": pending_bags.duplicate(true),
-		"active_triggered_event": active_triggered_event.duplicate(true),
-		"event_cadence": _normalize_event_cadence(event_cadence),
-		"music_arrangement_state": _normalize_music_arrangement_state(music_arrangement_state),
-		"music_tempo_state": _normalize_music_tempo_state(music_tempo_state),
-		"music_choreography_state": _normalize_music_choreography_state(music_choreography_state),
-		"environment_history": environment_history.duplicate(true),
-		"environment_history_archive_count": environment_history_archive_count,
-		"travel_journey_receipt": TravelJourneyReceiptScript.normalize(travel_journey_receipt),
-		"unlocked_travel": unlocked_travel.duplicate(true),
-		"narrative_flags": narrative_flags.duplicate(true),
-		"crystal_ball_memory": crystal_ball_memory.duplicate(true),
-		"story_flags": story_flags.duplicate(true),
-		"story_log": _normalize_story_log(story_log),
-		"story_log_archive_count": story_log_archive_count,
-		"story_money_archive": story_money_archive.duplicate(true),
-		"crew_state": _crew_state_for_save(true, false),
-		"scenario_host_transaction_ledger": scenario_host_transaction_ledger.duplicate(true),
-		"world_sequence_registrations": world_sequence_registrations.duplicate(true),
-		"active_delivery_run": active_delivery_run.duplicate(true),
-		"numbers_state": numbers_state.snapshot() if numbers_state != null else {},
-		"heat_history": normalize_heat_history(heat_history),
-		"town_state": town_state.snapshot() if town_state != null else {},
-		"simulation_msec": simulation_msec,
-		"surface_clock_checkpoint_msec": surface_clock_checkpoint_msec,
-		"game_clock_minutes": game_clock_minutes,
-		"grand_casino_atm_interest_boundary_index": grand_casino_atm_interest_boundary_index,
-		"grand_casino_atm_interest_notifications": grand_casino_atm_interest_notifications.duplicate(true),
-		"closing_time_state": _normalize_closing_time_state(closing_time_state),
-		"act": act_marker(),
-		"act_index": act_marker(),
-		"home_state": _normalize_home_state(home_state),
-		"run_status": run_status,
-		"run_failure_reason": run_failure_reason,
-		"run_failure_message": run_failure_message,
-		"run_spending_score": run_spending_score,
-	}
-	return result
+	return RunPersistence.schema_values(self)
 
 
 func world_sequence_preview_delivery_outcome(token: String, outcome: String = "delivered") -> Dictionary:
 	var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
 	if registration.is_empty(): return {"ok": false, "errors": ["world sequence delivery registration is missing"]}
-	return CrewWorldSequenceAdapterScript.preview_outcome(current_environment, token, _world_sequence_definition(token), outcome, _world_sequence_delivery_owner_cause(token, outcome))
+	return CrewWorldSequenceAdapterScript.preview_outcome(current_environment, token, WorldSequences.registered_definition(self, token), outcome, WorldSequences.delivery_owner_cause(self, token, outcome))
 
 
 func world_sequence_commit_delivery_outcome(token: String, node_id: String = "") -> Dictionary:
@@ -14432,120 +5112,41 @@ func world_sequence_commit_delivery_outcome(token: String, node_id: String = "")
 
 
 func world_sequence_checkpoint_delivery_outcome(token: String, node_id: String = "") -> Dictionary:
-	var preview := world_sequence_preview_delivery_outcome(token, "delivered")
-	if not bool(preview.get("ok", false)): return preview
-	var target_id := node_id.strip_edges()
-	if target_id.is_empty(): target_id = current_world_node_id()
-	var handoff_errors := _world_sequence_delivery_handoff_errors(target_id)
-	if not handoff_errors.is_empty(): return {"ok": false, "errors": handoff_errors}
-	var before := JSON.stringify(delivery_snapshot())
-	active_delivery_run = DeliveryRunModelScript.complete_handoff(
-		active_delivery_run,
-		target_id,
-		str(current_environment.get("archetype_id", "")).strip_edges()
-	)
-	if JSON.stringify(delivery_snapshot()) == before or str(active_delivery_run.get("status", "")) != "resolved":
-		return {"ok": false, "errors": ["delivery owner rejected the terminal handoff"]}
-	var applied := _apply_delivery_resolution(JsonCoerceScript._copy_dict(preview.get("receipt", {})), false)
-	if not bool(applied.get("ok", false)): return applied
-	return {"ok": true, "resolved": true, "message": str(JsonCoerceScript._copy_dict(applied.get("public_result", {})).get("message", "")), "public_result": JsonCoerceScript._copy_dict(applied.get("public_result", {})), "errors": []}
-
-
-func _world_sequence_delivery_handoff_errors(target_id: String) -> Array:
-	if not delivery_has_active_run(): return ["delivery owner is not active at the terminal handoff"]
-	if not CrewDeliveryScheduleScript.handoff_open(active_delivery_run, target_id):
-		return ["Recipient unavailable now. %s" % delivery_timing_text()]
-	if target_id != current_world_node_id() or delivery_arrival_interaction().is_empty():
-		return ["delivery owner is not present at the terminal handoff"]
-	return []
+	return WorldSequences.checkpoint_delivery_outcome(self, token, node_id)
 
 
 func world_sequence_materialize_delivery_checkpoint(token: String) -> Dictionary:
-	var checkpoint := DeliveryRunModelScript.closed_checkpoint(active_delivery_run)
-	if checkpoint.is_empty() or str(checkpoint.get("owner_token", "")) != token:
-		return {"ok": true, "inactive": true, "errors": []}
-	var expected_receipt := {
-		"receipt_id": str(checkpoint.get("outcome_receipt_id", "")),
-		"owner_token": str(checkpoint.get("owner_token", "")),
-		"public_instance_token": str(checkpoint.get("public_instance_token", "")),
-		"channel_id": "delivery_handoff",
-		"outcome": _delivery_checkpoint_outcome(),
-		"cause_fingerprint": str(checkpoint.get("outcome_cause_fingerprint", "")),
-		"receipt_fingerprint": str(checkpoint.get("outcome_receipt_fingerprint", "")),
-	}
-	var checkpoint_errors := DeliveryRunModelScript.closed_checkpoint_errors(active_delivery_run, _world_sequence_delivery_binding(expected_receipt))
-	if not checkpoint_errors.is_empty(): return {"ok": false, "errors": checkpoint_errors}
-	var confirmed := CrewWorldSequenceAdapterScript.confirm_outcome(current_environment, token, _world_sequence_definition(token), expected_receipt, _world_sequence_delivery_owner_cause(token, str(expected_receipt.get("outcome", ""))))
-	if bool(confirmed.get("ok", false)): _refresh_world_sequence_registration(token, false)
-	return confirmed
+	return WorldSequences.materialize_delivery_checkpoint(self, token)
 
 
 func world_sequence_resume_delivery_checkpoint() -> Dictionary:
-	var checkpoint := DeliveryRunModelScript.closed_checkpoint(active_delivery_run)
-	if checkpoint.is_empty():
-		if not delivery_has_active_run():
-			return {"ok": true, "inactive": true, "errors": []}
-		var instance := str(active_delivery_run.get("job_id", ""))
-		if instance.is_empty(): instance = str(active_delivery_run.get("run_id", ""))
-		for token_value in world_sequence_registrations:
-			var pending_token := str(token_value)
-			var pending := JsonCoerceScript._copy_dict(world_sequence_registrations[pending_token])
-			if str(pending.get("public_instance_token", "")) != instance or str(pending.get("node_id", "")) != current_world_node_id(): continue
-			if str(pending.get("lifecycle", "")) != "cleanup_pending" or str(JsonCoerceScript._copy_dict(pending.get("outcome_channels", {})).get("delivered", "")) != "delivery_handoff": continue
-			if not JsonCoerceScript._copy_dict(pending.get("outcome_acknowledgements", {})).is_empty() or not JsonCoerceScript._copy_dict(pending.get("owner_outcome_results", {})).is_empty(): continue
-			if bool(world_sequence_preview_delivery_outcome(pending_token, "delivered").get("ok", false)):
-				if not _world_sequence_delivery_handoff_errors(current_world_node_id()).is_empty():
-					return {"ok": true, "inactive": true, "errors": []}
-				return world_sequence_commit_delivery_outcome(pending_token)
-		return {"ok": true, "inactive": true, "errors": []}
-	var token := str(checkpoint.get("owner_token", ""))
-	var registration := JsonCoerceScript._copy_dict(world_sequence_registrations.get(token, {}))
-	if str(registration.get("lifecycle", "")) == "cleaned" and JsonCoerceScript._copy_dict(registration.get("outcome_acknowledgements", {})).has(str(checkpoint.get("outcome_receipt_id", ""))):
-		return {"ok": true, "inactive": true, "errors": []}
-	return world_sequence_materialize_delivery_checkpoint(token)
+	return WorldSequences.resume_delivery_checkpoint(self)
 
 
 func to_save_snapshot(deep_copy_seeded_scenario_definitions: bool = true) -> Dictionary:
-	return _save_snapshot(deep_copy_seeded_scenario_definitions, false)
+	return RunPersistence.snapshot(self, deep_copy_seeded_scenario_definitions, false)
 
 
 func to_action_snapshot_without_world(use_live_room: bool = false) -> Dictionary:
-	return _save_snapshot(false, false, false, false, use_live_room)
+	return RunPersistence.snapshot(self, false, false, false, false, use_live_room)
 
 
 func to_save_snapshot_for_encoding() -> Dictionary:
-	return _save_snapshot(false, false, true)
+	return RunPersistence.snapshot(self, false, false, true)
 
 
 func capture_autosave_projection() -> Dictionary:
 	# Resolve authored maps before starting the save worker.
-	var snapshot := _detach_save_snapshot(_save_snapshot(false, false, true, true, true, true))
+	var snapshot := _detach_save_snapshot(RunPersistence.snapshot(self, false, false, true, true, true, true))
 	var rooms: Array[Dictionary] = []
-	_queue_autosave_room(rooms, snapshot, "current_environment", true)
+	RunPersistence.queue_autosave_room(rooms, snapshot, "current_environment", true)
 	for node: Variant in snapshot.get("world_map", {}).get("nodes", []):
 		if node is Dictionary:
-			_queue_autosave_room(rooms, node, "environment", false)
+			RunPersistence.queue_autosave_room(rooms, node, "environment", false)
 	var casino_rooms: Dictionary = snapshot["grand_casino_room_states"]
 	for room_id in casino_rooms:
-		_queue_autosave_room(rooms, casino_rooms, room_id, false)
+		RunPersistence.queue_autosave_room(rooms, casino_rooms, room_id, false)
 	return {"snapshot": snapshot, "rooms": rooms, "room_index": 0}
-
-
-static func _queue_autosave_room(rooms: Array[Dictionary], owner: Dictionary, key: Variant, active: bool) -> void:
-	var body: Variant = owner.get(key)
-	if not body is Dictionary or body.is_empty():
-		return
-	var layers := {}
-	for layer_id in body.get("layer_states", {}):
-		var layer: Variant = body["layer_states"][layer_id]
-		if layer is Dictionary:
-			var layer_shell: Dictionary = layer.duplicate(false)
-			layer_shell.erase("layer_states")
-			layers[layer_id] = {"surface_map": EnvironmentPlacementScript.surface_map(layer_shell).duplicate(true)}
-	rooms.append({"owner": owner, "key": key, "active": active, "authority": {
-		"room": {"surface_map": EnvironmentPlacementScript.surface_map(body).duplicate(true)},
-		"layers": layers,
-	}})
 
 
 static func advance_autosave_projection(job: Dictionary, budget_usec: int = 0) -> bool:
@@ -14575,118 +5176,22 @@ func _detach_save_snapshot(snapshot: Dictionary) -> Dictionary:
 
 
 func to_travel_preview_snapshot() -> Dictionary:
-	return _save_snapshot(false, true)
-
-
-func _save_snapshot(deep_copy_seeded_scenario_definitions: bool, travel_preview: bool, for_encoding: bool = false, include_world: bool = true, defer_active_room: bool = false, defer_inactive_rooms: bool = false) -> Dictionary:
-	var preview_heat_history: Array = []
-	if travel_preview:
-		var preview_heat_sample: Dictionary = {}
-		if not heat_history.is_empty() and typeof(heat_history[heat_history.size() - 1]) == TYPE_DICTIONARY:
-			preview_heat_sample = (heat_history[heat_history.size() - 1] as Dictionary).duplicate(false)
-		else:
-			preview_heat_sample = {
-				"action_index": environment_travel_count(),
-				"game_clock_minutes": game_clock_minutes,
-				"heat_value": suspicion_level(),
-				"environment_id": str(current_environment.get("id", "")),
-			}
-		preview_heat_history = [preview_heat_sample]
-	var result := {
-		"seed_text": seed_text,
-		"seed_value": seed_value,
-		"rng_seed": rng_seed,
-		"rng_state": rng_state,
-		"challenge_config": challenge_config.duplicate(false),
-		"bankroll": bankroll,
-		"grand_casino_chips": grand_casino_chips,
-		"grand_casino_atm_debt": grand_casino_atm_debt(),
-		"economic_state": economic_state,
-		"inventory": inventory.duplicate(false),
-		"portable_ticket_piles": {} if travel_preview else portable_ticket_piles.duplicate(false),
-		"active_item_id": active_item_id,
-		"debt": debt.duplicate(false),
-		"sals_forfeited_item_ids": sals_forfeited_item_ids.duplicate(false),
-		"suspicion": suspicion.duplicate(false),
-		"baseline_luck": _earned_baseline_luck,
-		"drunk_level": drunk_level,
-		"alcoholic_level": alcoholic_level,
-		"pending_drunk_absorption": pending_drunk_absorption.duplicate(false),
-		"drunk_distortion_suppression_turns": drunk_distortion_suppression_turns,
-		"current_environment": environment_context_snapshot(current_environment) if travel_preview else current_environment if defer_active_room else _environment_for_persistent_storage(current_environment, false, true),
-		"world_map": {} if not include_world else WorldMap.normalize_topology(world_map) if travel_preview else _owned_world_map_for_save_snapshot(world_map, for_encoding, defer_inactive_rooms),
-		"scenario_state_schema_version": ScenarioEngineScript.STATE_SCHEMA_VERSION,
-		"scenario_recent_by_archetype": scenario_recent_by_archetype.duplicate(false),
-		"environment_situation_cycles_by_node": environment_situation_cycles_by_node.duplicate(true),
-		"grand_casino_room_states": {} if travel_preview or not include_world else _grand_casino_room_states_for_save(false, for_encoding, defer_inactive_rooms),
-		"grand_casino_staffing": grand_casino_staffing.duplicate(false),
-		"rourke_current_room": rourke_current_room,
-		"rourke_current_spot": rourke_current_spot,
-		"rourke_facing": rourke_facing,
-		"rourke_actions_until_move": rourke_actions_until_move,
-		"rourke_off_floor_actions": rourke_off_floor_actions,
-		"rourke_floor_action_index": rourke_floor_action_index,
-		"linda_cage_state": linda_cage_state.duplicate(false),
-		"grand_casino_room_heat_accumulators": grand_casino_room_heat_accumulators.duplicate(false),
-		"rival_cheaters": rival_cheaters.duplicate(false),
-		"rival_cheater_day": rival_cheater_day,
-		"rourke_escort_state": rourke_escort_state.duplicate(false),
-		"pending_triggered_events": [] if travel_preview else pending_triggered_events.duplicate(true),
-		"pending_bags": [] if travel_preview else pending_bags.duplicate(true),
-		"active_triggered_event": {} if travel_preview else active_triggered_event.duplicate(true),
-		"event_cadence": event_cadence.duplicate(false),
-		"music_arrangement_state": music_arrangement_state.duplicate(false),
-		"music_tempo_state": music_tempo_state.duplicate(false),
-		"music_choreography_state": music_choreography_state.duplicate(false),
-		"environment_history": environment_history.duplicate(false),
-		"environment_history_archive_count": environment_history_archive_count,
-		"travel_journey_receipt": {} if travel_preview else TravelJourneyReceiptScript.normalize(travel_journey_receipt),
-		"unlocked_travel": unlocked_travel.duplicate(false),
-		"narrative_flags": CharacterOfferModelScript.snapshot_flags(narrative_flags),
-		"crystal_ball_memory": {} if travel_preview else crystal_ball_memory.duplicate(true),
-		"story_flags": story_flags.duplicate(false),
-		"story_log": [] if travel_preview else story_log.duplicate(false),
-		"story_log_archive_count": story_log_entry_count() if travel_preview else story_log_archive_count,
-		"story_money_archive": RunMoneyFlowArchiveScript.append_evicted_rows(story_money_archive, story_log_archive_count, story_log, _story_money_currency_rules()) if travel_preview else story_money_archive.duplicate(true),
-		"crew_state": _crew_state_for_save(false, true),
-		"scenario_host_transaction_ledger": scenario_host_transaction_ledger.duplicate(true),
-		"active_delivery_run": active_delivery_run.duplicate(false),
-		"numbers_state": numbers_state.snapshot() if numbers_state != null else {},
-		"heat_history": preview_heat_history if travel_preview else heat_history.duplicate(false),
-		"town_state": town_state.snapshot(deep_copy_seeded_scenario_definitions) if include_world and town_state != null else {},
-		"simulation_msec": simulation_msec,
-		"surface_clock_checkpoint_msec": surface_clock_checkpoint_msec,
-		"game_clock_minutes": game_clock_minutes,
-		"grand_casino_atm_interest_boundary_index": grand_casino_atm_interest_boundary_index,
-		"grand_casino_atm_interest_notifications": [] if travel_preview else grand_casino_atm_interest_notifications.duplicate(false),
-		"closing_time_state": closing_time_state.duplicate(false),
-		"act": act_marker(),
-		"act_index": act_marker(),
-		"home_state": home_state.duplicate(false),
-		"run_status": run_status,
-		"run_failure_reason": run_failure_reason,
-		"run_failure_message": run_failure_message,
-		"run_spending_score": run_spending_score,
-	}
-	if scenario_host_transaction_ledger.is_empty():
-		result.erase("scenario_host_transaction_ledger")
-	if not world_sequence_registrations.is_empty(): result["world_sequence_registrations"] = world_sequence_registrations.duplicate(false)
-	return result
+	return RunPersistence.snapshot(self, false, true)
 
 
 func from_dict(data: Dictionary) -> void:
 	_room_event_membership_pending_context = {}
 	RunStateSchemaScript.restore(self, data)
-	_restore_missing_comped_suite_credit()
-	_prime_inactive_storage_projections()
+	RunPersistence.restore_missing_comped_suite_credit(self)
+	RoomStorage.prime_inactive_storage_projections(self)
 
 
 func restore_save_in_steps(data: Dictionary, frame_boundary: Signal) -> void:
 	_room_event_membership_pending_context = {}
 	await RunStateSchemaScript.restore_in_steps(self, data, frame_boundary)
-	_restore_missing_comped_suite_credit()
+	RunPersistence.restore_missing_comped_suite_credit(self)
 	await frame_boundary
-	await _prime_world_room_storage_projections_steps([], frame_boundary)
+	await RoomStorage.prime_projections_in_steps(self, [], frame_boundary)
 	_grand_casino_room_states_for_save(false, true)
 
 
@@ -14697,224 +5202,8 @@ func comped_suite_offer_grant_flags() -> Dictionary:
 	}
 
 
-func _restore_missing_comped_suite_credit() -> void:
-	if not bool(narrative_flags.get("grand_casino_event_comped_suite_offer_take_comp", false)) \
-			or int(narrative_flags.get("grand_casino_comp_suite_offer_grants", 0)) > 0:
-		return
-	narrative_flags.merge(comped_suite_offer_grant_flags(), true)
-
-
 func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal()) -> void:
-	_room_presentation_publication = null
-	_inactive_storage_projections = {}
-	_inactive_storage_projection_bytes = 0
-	_scenario_sequence_definition_cache = {}
-	_world_sequence_definition_cache = {}
-	world_sequence_registrations = _normalize_world_sequence_registrations(data.get("world_sequence_registrations", {}))
-	var saved_crew_state: Dictionary = data.get("crew_state", {}) if typeof(data.get("crew_state", {})) == TYPE_DICTIONARY else {}
-	var legacy_streets_migration := JsonCoerceScript._copy_dict(data.get("active_streets_run", {}))
-	seed_text = str(data.get("seed_text", "FOUNDATION-SEED"))
-	seed_value = int(data.get("seed_value", text_to_seed(seed_text)))
-	rng_seed = int(data.get("rng_seed", seed_value))
-	rng_state = int(data.get("rng_state", rng_seed))
-	challenge_config = normalize_challenge(seed_text, JsonCoerceScript._copy_dict(data.get("challenge_config", standard_challenge(seed_text))))
-	_world1_host_capability = RefCounted.new()
-	_crew_heist_host_capability = RefCounted.new()
-	town_state = TownStateScript.new()
-	town_state.bind_host_capability(_world1_host_capability)
-	var saved_town_value: Variant = data.get("town_state", {})
-	if typeof(saved_town_value) != TYPE_DICTIONARY or (saved_town_value as Dictionary).is_empty():
-		town_state.generate(seed_value)
-		town_state.disable_police_sweep_for_legacy_save()
-		print("RUN_SAVE_MIGRATION town_state regenerated from seed for a pre-0.6 save.")
-	else:
-		town_state.restore(saved_town_value as Dictionary, seed_value)
-	bankroll = int(data.get("bankroll", DEFAULT_BANKROLL))
-	grand_casino_chips = maxi(0, int(data.get("grand_casino_chips", 0)))
-	economic_state = str(data.get("economic_state", "stable"))
-	inventory = _normalize_inventory_entries(data.get("inventory", []))
-	invalidate_inventory_effect_cache()
-	portable_ticket_piles = _normalize_portable_ticket_piles(JsonCoerceScript._copy_dict(data.get("portable_ticket_piles", {})))
-	active_item_id = str(data.get("active_item_id", ""))
-	if not inventory.has(active_item_id):
-		active_item_id = ""
-	debt = _normalize_debt_entries(JsonCoerceScript._copy_array(data.get("debt", [])))
-	if _debt_index(CageEconomyModelScript.ATM_DEBT_ID) < 0 and int(data.get("grand_casino_atm_debt", 0)) > 0:
-		_set_grand_casino_atm_debt(int(data.get("grand_casino_atm_debt", 0)))
-	sals_forfeited_item_ids = JsonCoerceScript._string_array(JsonCoerceScript._copy_array(data.get("sals_forfeited_item_ids", [])))
-	suspicion = _normalize_suspicion(JsonCoerceScript._copy_dict(data.get("suspicion", {"level": 0, "cues": []})))
-	_earned_baseline_luck = clampi(int(data.get("baseline_luck", 0)), BASELINE_LUCK_MIN, BASELINE_LUCK_MAX)
-	drunk_level = clampi(int(data.get("drunk_level", 0)), 0, ALCOHOL_MAX)
-	alcoholic_level = clampi(int(data.get("alcoholic_level", 0)), 0, ALCOHOL_MAX)
-	pending_drunk_absorption = _normalize_pending_drunk_absorption(JsonCoerceScript._copy_array(data.get("pending_drunk_absorption", [])))
-	drunk_distortion_suppression_turns = maxi(0, int(data.get("drunk_distortion_suppression_turns", 0)))
-	if not frame_boundary.is_null():
-		await frame_boundary
-	var saved_environment: Variant = data.get("current_environment", {})
-	current_environment = _normalize_environment(saved_environment as Dictionary if saved_environment is Dictionary else {})
-	_reconcile_blackjack_authority_restore()
-	_mark_scenario_restore_pending_trusted_rebuild(current_environment)
-	scenario_host_transaction_ledger = JsonCoerceScript._copy_dict(data.get("scenario_host_transaction_ledger", {}))
-	capture_portable_ticket_piles_from_environment(current_environment, true)
-	restore_portable_ticket_piles_to_environment(current_environment)
-	_sync_portable_ticket_inventory_markers()
-	_apply_sals_forfeited_shelf_to_current_environment()
-	if not frame_boundary.is_null():
-		await frame_boundary
-	var saved_world_map: Variant = data.get("world_map", {})
-	var normalized_map := WorldMap.normalize(saved_world_map as Dictionary if saved_world_map is Dictionary else {})
-	world_map = await _normalize_world_map_environment_snapshots(normalized_map, frame_boundary)
-	configure_town_world(world_map, false)
-	scenario_recent_by_archetype = _normalize_scenario_recent(JsonCoerceScript._copy_dict(data.get("scenario_recent_by_archetype", {})))
-	environment_situation_cycles_by_node = _normalize_environment_situation_cycles(JsonCoerceScript._copy_dict(data.get("environment_situation_cycles_by_node", {})))
-	grand_casino_room_states = _normalize_grand_casino_room_states(JsonCoerceScript._copy_dict(data.get("grand_casino_room_states", {})))
-	if not frame_boundary.is_null():
-		await frame_boundary
-	if frame_boundary.is_null():
-		migrate_legacy_scenario_sequences()
-	else:
-		await _migrate_legacy_scenario_sequences_steps(frame_boundary)
-	grand_casino_staffing = _normalize_grand_casino_staffing(JsonCoerceScript._copy_dict(data.get("grand_casino_staffing", {})))
-	rourke_current_room = _normalize_grand_casino_room_id(str(data.get("rourke_current_room", "")))
-	rourke_current_spot = str(data.get("rourke_current_spot", "")).strip_edges()
-	rourke_facing = "left" if str(data.get("rourke_facing", "right")) == "left" else "right"
-	rourke_actions_until_move = clampi(int(data.get("rourke_actions_until_move", ROURKE_MOVE_EVALUATION_ACTIONS)), 0, ROURKE_MOVE_EVALUATION_ACTIONS)
-	rourke_off_floor_actions = clampi(int(data.get("rourke_off_floor_actions", 0)), 0, ROURKE_OFF_FLOOR_ACTIONS)
-	rourke_floor_action_index = maxi(0, int(data.get("rourke_floor_action_index", 0)))
-	linda_cage_state = _normalize_linda_cage_state(JsonCoerceScript._copy_dict(data.get("linda_cage_state", {})))
-	grand_casino_room_heat_accumulators = _normalize_grand_casino_room_heat_accumulators(JsonCoerceScript._copy_dict(data.get("grand_casino_room_heat_accumulators", {})))
-	rival_cheaters = _normalize_rival_cheaters(JsonCoerceScript._copy_array(data.get("rival_cheaters", [])))
-	rival_cheater_day = maxi(0, int(data.get("rival_cheater_day", 0)))
-	rourke_escort_state = _normalize_rourke_escort_state(JsonCoerceScript._copy_dict(data.get("rourke_escort_state", {})))
-	if _is_grand_casino_environment(current_environment):
-		store_grand_casino_room_environment(current_environment)
-	pending_triggered_events = _normalize_triggered_event_queue(JsonCoerceScript._copy_array(data.get("pending_triggered_events", [])))
-	var saved_pending_bags: Variant = data.get("pending_bags", data.get("pending_bag", []))
-	if typeof(saved_pending_bags) == TYPE_DICTIONARY:
-		pending_bags = _normalize_pending_bag_markers([saved_pending_bags])
-	else:
-		pending_bags = _normalize_pending_bag_markers(JsonCoerceScript._copy_array(saved_pending_bags))
-	active_triggered_event = _normalize_triggered_event_entry(data.get("active_triggered_event", {}))
-	event_cadence = _normalize_event_cadence(JsonCoerceScript._copy_dict(data.get("event_cadence", {})))
-	music_arrangement_state = _normalize_music_arrangement_state(JsonCoerceScript._copy_dict(data.get("music_arrangement_state", {})))
-	music_tempo_state = _normalize_music_tempo_state(JsonCoerceScript._copy_dict(data.get("music_tempo_state", {})))
-	music_choreography_state = _normalize_music_choreography_state(JsonCoerceScript._copy_dict(data.get("music_choreography_state", {})))
-	environment_history_archive_count = maxi(0, int(data.get("environment_history_archive_count", 0)))
-	travel_journey_receipt = TravelJourneyReceiptScript.normalize(data.get("travel_journey_receipt", {}))
-	environment_history = _normalize_environment_history(JsonCoerceScript._copy_array(data.get("environment_history", [])))
-	_compact_environment_history()
-	unlocked_travel = JsonCoerceScript._copy_array(data.get("unlocked_travel", current_environment.get("travel_hooks", [])))
-	narrative_flags = JsonCoerceScript._copy_dict(data.get("narrative_flags", {}))
-	crystal_ball_memory = JsonCoerceScript._copy_dict(data.get("crystal_ball_memory", {}))
-	story_flags = JsonCoerceScript._copy_dict(data.get("story_flags", {}))
-	_restore_crew_state(saved_crew_state, not data.has("crew_state"))
-	active_delivery_run = DeliveryRunModelScript.bind_legacy_position(
-		DeliveryRunModelScript.normalize_state(data.get("active_delivery_run", {})),
-		current_world_node_id()
-	)
-	_crew_run_facade.reconcile_planning_table_fold()
-	_numbers_host_capability = RefCounted.new()
-	numbers_state = _new_numbers_model()
-	var saved_numbers_value: Variant = data.get("numbers_state", {})
-	if typeof(saved_numbers_value) == TYPE_DICTIONARY and not (saved_numbers_value as Dictionary).is_empty():
-		numbers_state.restore(saved_numbers_value as Dictionary, seed_value)
-	else:
-		numbers_state.reset(seed_value)
-		numbers_state.advance_to(_crew_action_index())
-	_sync_numbers_inventory_marker()
-	for story_flag_key in story_flags.keys():
-		narrative_flags[str(story_flag_key)] = story_flags[story_flag_key]
-	if ScratchTicketWallet.restore(narrative_flags, portable_ticket_piles.get("scratch_tickets", {}), str(narrative_flags.get("scratch_run_token", seed_text))):
-		restore_portable_ticket_piles_to_environment(current_environment)
-		_sync_portable_ticket_inventory_markers()
-	if delivery_has_active_run():
-		narrative_flags["crew_favor_pending"] = false
-		for index in range(pending_triggered_events.size() - 1, -1, -1):
-			if str(JsonCoerceScript._copy_dict(pending_triggered_events[index]).get("event_id", "")) == "crew_favor_delivery":
-				pending_triggered_events.remove_at(index)
-		if str(active_triggered_event.get("event_id", "")) == "crew_favor_delivery": active_triggered_event = {}
-	_reconcile_tier_two_casino_spawn_eligibility()
-	_reconcile_grand_casino_invitation_uniqueness()
-	story_log_archive_count = maxi(0, int(data.get("story_log_archive_count", 0)))
-	story_money_archive = RunMoneyFlowArchiveScript.normalize_archive(data.get("story_money_archive", {}), story_log_archive_count)
-	story_log = _normalize_story_log(JsonCoerceScript._copy_array(data.get("story_log", [])))
-	for story_entry_value in story_log:
-		if typeof(story_entry_value) == TYPE_DICTIONARY:
-			_remember_story_seen_flags(story_entry_value as Dictionary)
-	_compact_story_log()
-	reconcile_health_inspector_venue_scope()
-	if active_delivery_run.is_empty() and not legacy_streets_migration.is_empty():
-		_migrate_legacy_streets_run(legacy_streets_migration)
-	game_clock_minutes = maxi(0, int(data.get("game_clock_minutes", GAME_CLOCK_START_MINUTE)))
-	ticket_exchange_cache = {}
-	broken_wrapper_seals = {}
-	var market_age := maxi(0, game_clock_minutes - GAME_CLOCK_START_MINUTE)
-	var next_auction := (market_age / 15 + 1) * 15
-	if not narrative_flags.has("scratch_premium_market_start"):
-		narrative_flags["scratch_premium_market_start"] = next_auction
-	if not narrative_flags.has("scratch_appreciation_start"):
-		narrative_flags["scratch_appreciation_start"] = next_auction
-	if not narrative_flags.has("scratch_slow_market_start"):
-		narrative_flags["scratch_slow_market_start"] = next_auction
-	if not narrative_flags.has("scratch_intraday_start"):
-		narrative_flags["scratch_intraday_start"] = next_auction
-	if int(narrative_flags.get("scratch_market_version", 1)) < 4 and not narrative_flags.has("scratch_exchange_start"):
-		narrative_flags["scratch_exchange_start"] = next_auction
-	_delivery_run_facade.delivery_migrate_crew_window()
-	_migrate_crew_delivery_obligations()
-	for index in range(debt.size() - 1, -1, -1):
-		if str(JsonCoerceScript._copy_dict(debt[index]).get("id", "")).begins_with("crew_blackjack_backoff:"): debt.remove_at(index)
-	crew_change_reputation(0)
-	if not narrative_flags.has("crew_package_next_offer_clock") and triggered_event_pending("crew_favor_delivery"):
-		narrative_flags["crew_package_next_offer_clock"] = game_clock_minutes + CREW_PACKAGE_OFFER_COOLDOWN_MINUTES
-	heat_history = normalize_heat_history(JsonCoerceScript._copy_array(data.get("heat_history", [])))
-	if heat_history.is_empty():
-		_record_heat_history(not current_environment.is_empty())
-	_compact_heat_history()
-	simulation_msec = maxi(0, int(data.get("simulation_msec", int(JsonCoerceScript._copy_dict(data.get("event_cadence", {})).get("action_index", 0)) * SIMULATION_ACTION_MSEC)))
-	surface_clock_checkpoint_msec = maxi(-1, int(data.get("surface_clock_checkpoint_msec", -1)))
-	if bool(narrative_flags.get("grand_casino_showdown_active", false)) and str(narrative_flags.get("grand_casino_showdown_step", "")) == GRAND_CASINO_SHOWDOWN_STEP_LEGACY_CHECK and not JsonCoerceScript._copy_dict(narrative_flags.get("grand_casino_duel_terms", {})).is_empty():
-		_begin_grand_casino_duel(JsonCoerceScript._copy_dict(narrative_flags.get("grand_casino_duel_terms", {})))
-	grand_casino_atm_interest_boundary_index = int(data.get(
-		"grand_casino_atm_interest_boundary_index",
-		CageEconomyModelScript.boundary_index_at_or_before(game_clock_minutes)
-	))
-	grand_casino_atm_interest_notifications = JsonCoerceScript._copy_array(data.get("grand_casino_atm_interest_notifications", []))
-	if grand_casino_atm_interest_notifications.size() > MAX_ATM_INTEREST_NOTIFICATIONS:
-		grand_casino_atm_interest_notifications = grand_casino_atm_interest_notifications.slice(
-			grand_casino_atm_interest_notifications.size() - MAX_ATM_INTEREST_NOTIFICATIONS,
-			grand_casino_atm_interest_notifications.size()
-		)
-	closing_time_state = _normalize_closing_time_state(JsonCoerceScript._copy_dict(data.get("closing_time_state", {})))
-	act_index = maxi(1, int(data.get("act", data.get("act_index", 1))))
-	home_state = _normalize_home_state(JsonCoerceScript._copy_dict(data.get("home_state", {})))
-	var saved_run_status := str(data.get("run_status", RUN_STATUS_ACTIVE))
-	run_status = saved_run_status
-	run_failure_reason = str(data.get("run_failure_reason", FAILURE_NONE))
-	run_failure_message = str(data.get("run_failure_message", ""))
-	run_spending_score = maxi(0, int(data.get("run_spending_score", 0)))
-	var pending_paid_game := has_pending_paid_game_resolution()
-	_refresh_economy(pending_paid_game)
-	_activate_current_local_suspicion(true)
-	_initialize_grand_casino_objective_runtime()
-	_initialize_grand_casino_staffing()
-	_initialize_grand_casino_living_floor()
-	if not frame_boundary.is_null():
-		await frame_boundary
-	_migrate_first_night_crystal_ball()
-	await _reconcile_current_environment_object_manifest_in_steps(true, frame_boundary)
-	if saved_run_status != RUN_STATUS_ENDED and saved_run_status != RUN_STATUS_FAILED:
-		_evaluate_immediate_terminal_state(pending_paid_game)
-	if saved_run_status == RUN_STATUS_ENDED:
-		run_status = saved_run_status
-	elif saved_run_status == RUN_STATUS_FAILED:
-		run_status = saved_run_status
-		if run_failure_reason.strip_edges().is_empty():
-			run_failure_reason = FAILURE_BANKROLL_ZERO if bankroll <= 0 else FAILURE_STRANDED
-		if run_failure_message.strip_edges().is_empty():
-			run_failure_message = _failure_message_for_reason(run_failure_reason)
-	if run_status == RUN_STATUS_ENDED or run_status == RUN_STATUS_FAILED:
-		retire_pending_talk_events()
+	await RunPersistence.restore_schema(self, data, frame_boundary)
 
 
 static func text_to_seed(text: String) -> int:
@@ -14998,48 +5287,8 @@ static func _mods_text(modifiers: Dictionary) -> String:
 	return ";".join(parts)
 
 
-func _item_effect_index() -> Dictionary:
-	if _item_effects_loaded:
-		return _item_effects_by_id
-	_item_effects_loaded = true
-	_item_effects_by_id = {}
-	if not FileAccess.file_exists(ITEM_DEFINITIONS_PATH):
-		return _item_effects_by_id
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ITEM_DEFINITIONS_PATH))
-	if typeof(parsed) != TYPE_ARRAY:
-		return _item_effects_by_id
-	for item_value in parsed as Array:
-		if typeof(item_value) != TYPE_DICTIONARY:
-			continue
-		var item: Dictionary = item_value
-		var item_id := str(item.get("id", "")).strip_edges()
-		if item_id.is_empty():
-			continue
-		var effect := JsonCoerceScript._copy_dict(item.get("effect", {}))
-		if not effect.is_empty():
-			_item_effects_by_id[item_id] = effect
-	return _item_effects_by_id
-
-
 func _item_definition_index() -> Dictionary:
-	if _item_definitions_loaded:
-		return _item_definitions_by_id
-	_item_definitions_loaded = true
-	_item_definitions_by_id = {}
-	if not FileAccess.file_exists(ITEM_DEFINITIONS_PATH):
-		return _item_definitions_by_id
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ITEM_DEFINITIONS_PATH))
-	if typeof(parsed) != TYPE_ARRAY:
-		return _item_definitions_by_id
-	for item_value in parsed as Array:
-		if typeof(item_value) != TYPE_DICTIONARY:
-			continue
-		var item: Dictionary = item_value
-		var item_id := str(item.get("id", "")).strip_edges()
-		if item_id.is_empty():
-			continue
-		_item_definitions_by_id[item_id] = item.duplicate(true)
-	return _item_definitions_by_id
+	return InventoryEffects.definition_index(self)
 
 
 func _item_definition(item_id: String) -> Dictionary:
@@ -15051,247 +5300,16 @@ func _item_definition(item_id: String) -> Dictionary:
 	return definition.duplicate(true)
 
 
-func _apply_sals_forfeited_shelf_to_current_environment() -> void:
-	if current_environment.is_empty() or sals_forfeited_item_ids.is_empty():
-		return
-	if bool(current_environment.get("meta_session", false)):
-		return
-	var archetype_id := str(current_environment.get("archetype_id", current_environment.get("id", ""))).strip_edges()
-	var kind := str(current_environment.get("kind", "")).strip_edges()
-	if archetype_id != PAWN_SHOP_ARCHETYPE_ID and kind != PAWN_SHOP_ARCHETYPE_ID:
-		return
-	var base_offers: Array = []
-	for offer_value in _normalize_item_offers(JsonCoerceScript._copy_array(current_environment.get("item_offers", []))):
-		if typeof(offer_value) != TYPE_DICTIONARY:
-			continue
-		var offer := offer_value as Dictionary
-		if bool(offer.get("forfeited_pawn_shelf", false)):
-			continue
-		base_offers.append(offer)
-	var displayed := base_offers.duplicate(true)
-	for item_value in sals_forfeited_item_ids:
-		var item_id := str(item_value).strip_edges()
-		if item_id.is_empty():
-			continue
-		var shelf_offer := _sals_forfeited_shelf_offer(item_id)
-		if shelf_offer.is_empty():
-			continue
-		var existing_index := _offer_list_item_index(displayed, item_id)
-		if existing_index >= 0:
-			displayed[existing_index] = shelf_offer
-		else:
-			displayed.append(shelf_offer)
-	current_environment["item_offers"] = displayed
-	if current_environment.has("layout"):
-		current_environment["layout"] = EnvironmentInstance.ensure_generated_layout(current_environment)
-
-
-func _sals_forfeited_shelf_offer(item_id: String) -> Dictionary:
-	var definition := _item_definition(item_id)
-	if definition.is_empty():
-		return {}
-	var retail_price := maxi(1, int(definition.get("price_max", definition.get("price_min", 1))))
-	return {
-		"id": item_id,
-		"display_name": str(definition.get("display_name", item_id)),
-		"price": retail_price,
-		"price_min": retail_price,
-		"price_max": retail_price,
-		"forfeited_pawn_shelf": true,
-	}
-
-
-static func _offer_list_item_index(offers: Array, item_id: String) -> int:
-	for index in range(offers.size()):
-		var offer_value: Variant = offers[index]
-		if typeof(offer_value) == TYPE_DICTIONARY and str((offer_value as Dictionary).get("id", "")) == item_id:
-			return index
-	return -1
-
-
-func _sync_portable_ticket_inventory_markers() -> void:
-	for kind_value in PORTABLE_TICKET_KINDS:
-		var kind := str(kind_value)
-		var item_id := str(PORTABLE_TICKET_ITEM_IDS.get(kind, ""))
-		var count := 0
-		var origins_value: Variant = portable_ticket_piles.get(kind, {})
-		if typeof(origins_value) == TYPE_DICTIONARY:
-			for state_value in (origins_value as Dictionary).values():
-				if typeof(state_value) == TYPE_DICTIONARY:
-					count += _portable_ticket_state_count(kind, state_value as Dictionary)
-		if count > 0:
-			if not inventory.has(item_id):
-				inventory.append(item_id)
-		elif inventory.has(item_id):
-			inventory.erase(item_id)
-			if active_item_id == item_id:
-				active_item_id = ""
-	invalidate_inventory_effect_cache()
-
-
 static func _environment_for_persistent_storage(environment: Dictionary, deep_copy: bool = true, preserve_runtime_projection: bool = false, authority: Dictionary = {}) -> Dictionary:
-	return _environment_for_persistent_storage_in_steps.call(environment, deep_copy, preserve_runtime_projection, authority)
-
-
-static func _environment_for_persistent_storage_in_steps(environment: Dictionary, deep_copy: bool, preserve_runtime_projection: bool, authority: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:
-	if environment.is_empty():
-		return {}
-	var stored: Dictionary = {}
-	for key_value in environment.keys():
-		var key := str(key_value)
-		if key == "game_states" or key == "active_game_id" or key == ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY or key == ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY:
-			continue
-		stored[key] = _persistent_copy_value(environment.get(key_value)) if deep_copy else environment.get(key_value)
-	var states_value: Variant = environment.get("game_states", {})
-	if typeof(states_value) != TYPE_DICTIONARY:
-		await _finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection, authority, frame_boundary)
-		return stored
-	var stored_states: Dictionary = {}
-	for game_key_value in (states_value as Dictionary).keys():
-		var game_key := str(game_key_value)
-		var state_value: Variant = (states_value as Dictionary).get(game_key_value)
-		if PORTABLE_TICKET_KINDS.has(game_key) and typeof(state_value) == TYPE_DICTIONARY:
-			var machine: Dictionary = state_value as Dictionary
-			var stored_machine: Dictionary = {}
-			var player_fields: Array = PORTABLE_TICKET_PLAYER_FIELDS.get(game_key, [])
-			for field_value in machine.keys():
-				var field := str(field_value)
-				if player_fields.has(field):
-					continue
-				stored_machine[field] = _persistent_copy_value(machine.get(field_value)) if deep_copy else machine.get(field_value)
-			stored_states[game_key] = stored_machine
-		else:
-			stored_states[game_key] = _persistent_copy_value(state_value) if deep_copy else state_value
-	stored["game_states"] = stored_states
-	await _finalize_environment_storage_projection(stored, deep_copy, preserve_runtime_projection, authority, frame_boundary)
-	return stored
-
-
-static func _finalize_environment_storage_projection(environment: Dictionary, owns_layers: bool, preserve_current: bool, authority: Dictionary, frame_boundary: Signal) -> void:
-	if not frame_boundary.is_null():
-		await frame_boundary
-	var layers_value: Variant = environment.get("layer_states", {})
-	var layers: Dictionary = layers_value if layers_value is Dictionary else {}
-	if not owns_layers:
-		layers = layers.duplicate(true)
-	var room_authority: Dictionary = authority.get("room", {})
-	var layer_authority: Dictionary = authority.get("layers", {})
-	if _refresh_scenario_object_manifest_for_storage(environment, room_authority) and not frame_boundary.is_null():
-		await frame_boundary
-	for layer_id in layers:
-		var value: Variant = layers[layer_id]
-		var layer: Dictionary = value if value is Dictionary else {}
-		layer.erase("layer_states")
-		if _refresh_scenario_object_manifest_for_storage(layer, layer_authority.get(layer_id, {})) and not frame_boundary.is_null():
-			await frame_boundary
-		_strip_scenario_room_ephemera(layer)
-		layer.erase("active_game_id")
-		layers[layer_id] = layer
-	_strip_scenario_room_ephemera(environment)
-	environment.erase("active_game_id")
-	environment["layer_states"] = layers
-	if not preserve_current:
-		await _remove_inactive_runtime_projection(environment, room_authority, frame_boundary)
-	for layer_id in layers:
-		var layer: Dictionary = layers[layer_id]
-		if not layer.is_empty():
-			if not frame_boundary.is_null():
-				await frame_boundary
-			await _remove_inactive_runtime_projection(layer, layer_authority.get(layer_id, {}), frame_boundary)
-
-
-static func _refresh_scenario_object_manifest_for_storage(environment: Dictionary, placement_context: Dictionary = {}) -> bool:
-	var snapshot_value: Variant = environment.get("scenario_render_snapshot", {})
-	if typeof(snapshot_value) == TYPE_DICTIONARY:
-		var snapshot := snapshot_value as Dictionary
-		if bool(snapshot.get("ok", false)) and typeof(snapshot.get("visual_objects")) == TYPE_ARRAY:
-			EnvironmentInstance.reconcile_object_manifest(environment, null, placement_context)
-			return true
-	return false
-
-
-static func _remove_inactive_runtime_projection(environment: Dictionary, placement_context: Dictionary, frame_boundary: Signal) -> void:
-	environment.erase("runtime_object_manifest_entries")
-	environment["layout"] = await EnvironmentInstance.ensure_generated_layout_in_steps(environment, null, placement_context, frame_boundary)
+	return RoomStorage.project_in_steps.call(environment, deep_copy, preserve_runtime_projection, authority)
 
 
 static func _strip_scenario_semantic_ephemera(environment: Dictionary) -> void:
-	_strip_scenario_room_ephemera(environment)
-	var layer_states := JsonCoerceScript._copy_dict(environment.get("layer_states", {}))
-	if not layer_states.is_empty():
-		for layer_id_value in layer_states.keys():
-			var layer_body := JsonCoerceScript._copy_dict(layer_states.get(layer_id_value, {}))
-			layer_body.erase("layer_states")
-			_strip_scenario_room_ephemera(layer_body)
-			layer_body["layer_states"] = {}
-			layer_states[layer_id_value] = layer_body
-	environment["layer_states"] = layer_states
-
-
-static func _strip_scenario_room_ephemera(environment: Dictionary) -> void:
-	for key in SCENARIO_DERIVED_NONCAUSAL_ENVIRONMENT_FIELDS:
-		environment.erase(key)
-	environment.erase(ScenarioEngineScript.TRUSTED_STATE_REFERENCE_KEY)
-	environment.erase(ScenarioEngineScript.TRUSTED_LAYOUT_INPUT_DIGEST_KEY)
-	var state := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_state", {}))
-	if not state.is_empty():
-		environment["scenario_sequence_state"] = state
-		environment["scenario_restore_contract"] = ENV06_6B_SEMANTIC_RESTORE_EQUIVALENCE_V1
-	if environment.has("scenario_sequence_state"):
-		environment["scenario_sequence_pending_visit_id"] = str(environment.get("environment_visit_id", environment.get("scenario_sequence_pending_visit_id", "")))
-	else:
-		environment.erase("scenario_sequence_pending_visit_id")
-		environment.erase("scenario_restore_contract")
-	if environment.has(CrewWorldSequenceAdapterScript.CONTAINER_KEY):
-		var world_instances := CrewWorldSequenceAdapterScript.durable_container(environment.get(CrewWorldSequenceAdapterScript.CONTAINER_KEY, {}))
-		if world_instances.is_empty(): environment.erase(CrewWorldSequenceAdapterScript.CONTAINER_KEY)
-		else: environment[CrewWorldSequenceAdapterScript.CONTAINER_KEY] = world_instances
-
-
-static func _mark_scenario_restore_pending_trusted_rebuild(environment: Dictionary) -> void:
-	var has_world_state := false
-	var world_instances: Variant = environment.get(CrewWorldSequenceAdapterScript.CONTAINER_KEY, {})
-	if typeof(world_instances) == TYPE_DICTIONARY:
-		for entry in (world_instances as Dictionary).values():
-			if typeof(entry) == TYPE_DICTIONARY and str(entry.get("lifecycle", "")) in ["active", "cleanup_pending", "cleaned"]:
-				has_world_state = true
-				break
-	if not JsonCoerceScript._copy_dict(environment.get("scenario_sequence_state", {})).is_empty() or has_world_state:
-		environment["scenario_restore_pending_trusted_rebuild"] = true
-	var layer_states := JsonCoerceScript._copy_dict(environment.get("layer_states", {}))
-	for layer_id_value in layer_states.keys():
-		var layer_body := JsonCoerceScript._copy_dict(layer_states.get(layer_id_value, {}))
-		_mark_scenario_restore_pending_trusted_rebuild(layer_body)
-		layer_states[layer_id_value] = layer_body
-	if not layer_states.is_empty():
-		environment["layer_states"] = layer_states
+	RoomStorage.strip_scenario_semantic_ephemera(environment)
 
 
 static func scenario_restore_equivalence_snapshot(environment: Dictionary) -> Dictionary:
-	var snapshot := environment.duplicate(true)
-	_strip_scenario_semantic_ephemera(snapshot)
-	var causal_environment: Dictionary = {}
-	for key in [
-		"id", "archetype_id", "world_node_id", "environment_visit_id", "current_layer_id",
-		"scenario_id", "scenario_sequence_definition", "scenario_sequence_migration",
-		"scenario_sequence_state", "scenario_sequence_pending_visit_id",
-		"scenario_restore_contract", "scenario_semantic_ready", "scenario_semantic_inventory",
-		"scenario_semantic_inventory_version", "scenario_semantic_digest",
-		"scenario_base_interactions", "scenario_base_actors", "scenario_base_producer_context", "scenario_sealed_producer_context",
-		"scenario_semantic_action_digest", "scenario_event_choices",
-		"scenario_layout_base_records", "scenario_layout_authority", "scenario_layout_authority_digest",
-		"scenario_sequence_base_game_ids", "scenario_sequence_base_service_ids",
-		"scenario_sequence_base_travel_hooks", "scenario_sequence_base_game_modifiers",
-		"scenario_sequence_base_layout_object_rects",
-	]:
-		if snapshot.has(key):
-			var value: Variant = snapshot.get(key)
-			causal_environment[key] = value.duplicate(true) if typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY] else value
-	return {
-		"contract": ENV06_6B_SEMANTIC_RESTORE_EQUIVALENCE_V1,
-		"causal_environment": causal_environment,
-		"derived_noncausal_fields": SCENARIO_DERIVED_NONCAUSAL_ENVIRONMENT_FIELDS.duplicate(),
-	}
+	return RoomStorage.scenario_restore_equivalence_snapshot(environment)
 
 
 static func scenario_restore_equivalent(before: Dictionary, after: Dictionary) -> bool:
@@ -15299,20 +5317,7 @@ static func scenario_restore_equivalent(before: Dictionary, after: Dictionary) -
 
 
 func restore_trusted_scenario_semantics(trusted_environment: Dictionary) -> bool:
-	if trusted_environment.is_empty() or not bool(trusted_environment.get("scenario_semantic_ready", false)):
-		return false
-	if not scenario_restore_equivalent(trusted_environment, current_environment):
-		return false
-	for field_value in SCENARIO_DERIVED_NONCAUSAL_ENVIRONMENT_FIELDS:
-		var field := str(field_value)
-		if trusted_environment.has(field):
-			var value: Variant = trusted_environment.get(field)
-			current_environment[field] = value.duplicate(true) if typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY] else value
-		else:
-			current_environment.erase(field)
-	current_environment.erase("scenario_restore_pending_trusted_rebuild")
-	reconcile_current_environment_object_manifest()
-	return _scenario_semantic_ready()
+	return RoomStorage.restore_trusted_scenario_semantics(self, trusted_environment)
 
 
 func _matching_inactive_storage_projection(key: String, environment: Dictionary) -> RefCounted:
@@ -15321,106 +5326,19 @@ func _matching_inactive_storage_projection(key: String, environment: Dictionary)
 
 
 func _inactive_storage_projection(key: String, environment: Dictionary, declined_projection: Dictionary = {}) -> RefCounted:
-	declined_projection.clear()
-	var prior: RefCounted = _inactive_storage_projections.get(key)
-	if prior != null and prior.matches(environment):
-		return prior
-	if prior != null:
-		_inactive_storage_projection_bytes -= prior.retained_bytes
-		_inactive_storage_projections.erase(key)
-	var reclaimable := 0
-	for cached in _inactive_storage_projections.values():
-		reclaimable += cached._source_receipt.size()
-	var available := INACTIVE_STORAGE_PROJECTION_BUDGET - _inactive_storage_projection_bytes + reclaimable
-	if available <= 0:
-		return null
-	var projector := func(body: Dictionary) -> Dictionary:
-		return _environment_for_persistent_storage(body, false)
-	var compiled := PersistentEnvironmentProjectionScript.compile(environment, projector, available, declined_projection)
-	if compiled != null:
-		for cached in _inactive_storage_projections.values():
-			if _inactive_storage_projection_bytes + compiled.retained_bytes <= INACTIVE_STORAGE_PROJECTION_BUDGET:
-				break
-			_inactive_storage_projection_bytes -= cached.release_source_receipt()
-		_inactive_storage_projections[key] = compiled
-		_inactive_storage_projection_bytes += compiled.retained_bytes
-	return compiled
+	return RoomStorage.inactive_storage_projection(self, key, environment, declined_projection)
 
 
 func prime_world_room_storage_projections(node_ids: Array[String] = []) -> void:
-	_prime_world_room_storage_projections_steps.call(node_ids)
-
-
-func _prime_world_room_storage_projections_steps(node_ids: Array[String], frame_boundary: Signal = Signal()) -> void:
-	for node_value in world_map.get("nodes", []):
-		if typeof(node_value) != TYPE_DICTIONARY:
-			continue
-		var node_id := str(node_value.get("id", ""))
-		if not node_ids.is_empty() and not node_ids.has(node_id):
-			continue
-		var environment_value: Variant = node_value.get("environment", {})
-		if typeof(environment_value) == TYPE_DICTIONARY and not (environment_value as Dictionary).is_empty():
-			_inactive_storage_projection(node_id, environment_value)
-			if not frame_boundary.is_null():
-				await frame_boundary
-
-
-func _prime_inactive_storage_projections() -> void:
-	prime_world_room_storage_projections()
-	_grand_casino_room_states_for_save(false, true)
+	RoomStorage.prime_projections_in_steps.call(self, node_ids)
 
 
 func _prune_inactive_storage_projections(present: Dictionary, casino_rooms: bool = false) -> void:
-	for key in _inactive_storage_projections.keys():
-		if str(key).begins_with(INACTIVE_CASINO_STORAGE_PREFIX) != casino_rooms or present.has(key):
-			continue
-		_inactive_storage_projection_bytes -= _inactive_storage_projections[key].retained_bytes
-		_inactive_storage_projections.erase(key)
-
-
-func _owned_world_map_for_save_snapshot(map_data: Dictionary, for_encoding: bool = false, defer_projection: bool = false) -> Dictionary:
-	if map_data.is_empty():
-		_prune_inactive_storage_projections({})
-		return {}
-	var snapshot := map_data.duplicate(false)
-	var nodes_value: Variant = map_data.get("nodes", [])
-	if typeof(nodes_value) != TYPE_ARRAY:
-		return snapshot
-	var nodes: Array = []
-	var present: Dictionary = {}
-	for node_value in nodes_value as Array:
-		if typeof(node_value) != TYPE_DICTIONARY:
-			nodes.append(node_value)
-			continue
-		var node := (node_value as Dictionary).duplicate(false)
-		var environment_value: Variant = node.get("environment", {})
-		if typeof(environment_value) == TYPE_DICTIONARY and not (environment_value as Dictionary).is_empty():
-			var key := str(node.get("id", ""))
-			present[key] = true
-			var declined_projection: Dictionary = {}
-			var compiled: RefCounted = _matching_inactive_storage_projection(key, environment_value) if defer_projection else _inactive_storage_projection(key, environment_value, declined_projection)
-			if compiled != null:
-				node["environment"] = compiled if for_encoding else compiled.snapshot()
-			elif for_encoding and declined_projection.has("projection"):
-				node["environment"] = declined_projection["projection"]
-			elif not defer_projection:
-				node["environment"] = _environment_for_persistent_storage(environment_value, false)
-		nodes.append(node)
-	_prune_inactive_storage_projections(present)
-	snapshot["nodes"] = nodes
-	return snapshot
-
-
-func _crew_pack_ledger() -> Array:
-	return _crew_run_facade._crew_pack_ledger()
+	RoomStorage.prune_inactive_storage_projections(self, present, casino_rooms)
 
 
 func _crew_unpack_ledger(value: Variant) -> Array:
 	return _crew_run_facade._crew_unpack_ledger(value)
-
-
-func _crew_jobs_for_save(deep_copy: bool) -> Dictionary:
-	return _crew_run_facade._crew_jobs_for_save(deep_copy)
 
 
 func _crew_jobs_from_save(value: Variant) -> Dictionary:
@@ -15439,10 +5357,6 @@ func _crew_private_save_binding(authority_id: String, public_heist: Dictionary) 
 	return _crew_run_facade._crew_private_save_binding(authority_id, public_heist)
 
 
-func _crew_plays_for_save(normalized_plays: Dictionary, deep_copy: bool) -> Dictionary:
-	return _crew_run_facade._crew_plays_for_save(normalized_plays, deep_copy)
-
-
 func _crew_recruitment_encounters_for_save() -> Dictionary:
 	return _crew_run_facade._crew_recruitment_encounters_for_save()
 
@@ -15459,102 +5373,6 @@ func _crew_private_restore_failed(saved_heist: Dictionary) -> Dictionary:
 	return _crew_run_facade._crew_private_restore_failed(saved_heist)
 
 
-func _restore_crew_state(saved: Dictionary, legacy: bool) -> void:
-	crew_trust_by_member = CrewStateModelScript.normalize_trust(saved.get("trust", {}))
-	crew_jobs = CrewStateModelScript.normalize_jobs(_crew_jobs_from_save(saved.get("jobs", {})))
-	crew_grievance_ledger = []
-	crew_grievance_sequence = 0
-	crew_job_sequence = maxi(int(saved.get("job_sequence", crew_jobs.size())), crew_jobs.size())
-	crew_pattern_memory = CrewPokerModelScript.unpack_observations(saved.get("p", {}))
-	crew_match_marks = {}
-	crew_contraband_stash = _normalize_inventory_entries(saved.get("stash", []))
-	crew_recruitment_encounters = CrewRecruitmentModelScript.encounter_state_from_save(saved.get("encounters", CrewRecruitmentModelScript.new_encounter_state()))
-	if crew_recruitment_encounters.is_empty():
-		crew_recruitment_encounters = CrewRecruitmentModelScript.new_encounter_state()
-	else:
-		crew_recruitment_encounters = _crew_recruitment_encounters_for_save()
-	if _crew_job_host_capability == null:
-		_crew_job_host_capability = RefCounted.new()
-	if _crew_recruitment_host_capability == null:
-		_crew_recruitment_host_capability = RefCounted.new()
-	if _world1_host_capability == null:
-		_world1_host_capability = RefCounted.new()
-	if _crew_heist_host_capability == null:
-		_crew_heist_host_capability = RefCounted.new()
-	crew_play_state = _crew_plays_from_save(saved.get("plays", {}))
-	var saved_heist := JsonCoerceScript._copy_dict(saved.get("crew_heist", {}))
-	_crew_heist_private_capsule = ""
-	_crew_heist_private_fingerprint = ""
-	_crew_private_authority_id = ""
-	var partial_private_authority := saved.has("a") != saved.has("z") \
-			or (not saved_heist.is_empty() and not saved.has("z") and not saved_heist.has("z") and not saved_heist.has("x"))
-	if not saved.has("z") and not saved.has("private_authority_error") and not partial_private_authority:
-		crew_grievance_ledger = _crew_unpack_ledger(saved.get("g", saved.get("grievances", [])))
-		crew_grievance_sequence = maxi(int(saved.get("q", saved.get("grievance_sequence", crew_grievance_ledger.size()))), crew_grievance_ledger.size())
-		_crew_private_authority_id = CrewTurnModelScript.new_authority_id()
-	if saved.has("private_authority_error") or partial_private_authority:
-		saved_heist = _crew_private_restore_failed(saved_heist)
-	elif saved.has("z"):
-		var capsule := str(saved.get("z", ""))
-		var authority_id := str(saved.get("a", ""))
-		var public_heist := saved_heist.duplicate(true)
-		public_heist.erase("x")
-		public_heist.erase("z")
-		var binding := _crew_private_save_binding(authority_id, public_heist)
-		var restored_payload := CrewTurnModelScript.unpack_private_save(capsule, CrewStateModelScript.MEMBER_IDS, CrewStateModelScript.GRIEVANCE_KINDS, binding)
-		var restored_ledger := _crew_unpack_ledger(restored_payload.get("g", [])) if not restored_payload.is_empty() else []
-		if restored_payload.is_empty() or restored_ledger.size() != JsonCoerceScript._copy_array(restored_payload.get("g", [])).size():
-			saved_heist = _crew_private_restore_failed(saved_heist)
-		else:
-			crew_grievance_ledger = restored_ledger
-			crew_grievance_sequence = int(restored_payload.get("q", restored_ledger.size()))
-			if not saved_heist.is_empty(): saved_heist["x"] = JsonCoerceScript._copy_dict(restored_payload.get("x", CrewTurnModelScript.empty_state()))
-			_crew_private_authority_id = authority_id
-			_crew_heist_private_capsule = capsule
-			_crew_heist_private_fingerprint = CrewTurnModelScript.private_save_fingerprint(restored_payload, CrewStateModelScript.MEMBER_IDS, CrewStateModelScript.GRIEVANCE_KINDS, binding)
-	elif saved_heist.has("z") and not saved_heist.has("x"):
-		var capsule := str(saved_heist.get("z", ""))
-		saved_heist.erase("z")
-		var binding := CrewTurnModelScript.legacy_private_save_binding(
-			seed_text, str(saved_heist.get("plan_id", "")), int(saved_heist.get("locked_action", 0))
-		)
-		var restored_private := CrewTurnModelScript.unpack_legacy_private_save(capsule, CrewStateModelScript.MEMBER_IDS, binding)
-		if restored_private.is_empty():
-			saved_heist = _crew_private_restore_failed(saved_heist)
-		else:
-			saved_heist["x"] = restored_private
-	crew_heist_state = CrewHeistModelScript.restore_state(saved_heist)
-	var saved_marks: Dictionary = saved.get("m", {}) if typeof(saved.get("m", {})) == TYPE_DICTIONARY else {}
-	for member_id in CrewStateModelScript.MEMBER_IDS:
-		if saved_marks.has(member_id):
-			crew_match_marks[member_id] = maxi(0, int(saved_marks.get(member_id, 0)))
-	_reconcile_crew_recruitment_perks()
-	if not legacy:
-		return
-	var has_legacy_marker := (
-		bool(narrative_flags.get("crew_favor_pending", false))
-		or bool(narrative_flags.get("crew_marker_converted_to_cash", false))
-		or (bool(narrative_flags.get("crew_marker_open", false)) and not bool(narrative_flags.get("crew_marker_clear", false)))
-	)
-	var legacy_members: Array = ["crew_rook"]
-	for debt_value in debt:
-		if typeof(debt_value) != TYPE_DICTIONARY:
-			continue
-		var debt_data: Dictionary = debt_value
-		if str(debt_data.get("lender_id", "")) != CREW_LENDER_ID:
-			continue
-		if ["active", "overdue", "favor_due"].has(str(debt_data.get("status", "active"))):
-			has_legacy_marker = true
-			legacy_members.append_array(JsonCoerceScript._copy_array(debt_data.get("crew_member_ids", [])))
-	if not has_legacy_marker:
-		return
-	var marker_threshold := CrewStateModelScript.rank_threshold("marker")
-	for member_value in legacy_members:
-		var member_id := str(member_value)
-		if CrewStateModelScript.MEMBER_IDS.has(member_id):
-			crew_trust_by_member[member_id] = maxi(crew_trust(member_id), marker_threshold)
-
-
 static func environment_context_snapshot(environment: Dictionary) -> Dictionary:
 	var snapshot: Dictionary = {}
 	for key_value in environment.keys():
@@ -15565,39 +5383,6 @@ static func environment_context_snapshot(environment: Dictionary) -> Dictionary:
 	return snapshot
 
 
-static func _compact_world_map_ticket_storage(map_data: Dictionary) -> Dictionary:
-	if map_data.is_empty():
-		return {}
-	var nodes_value: Variant = map_data.get("nodes", [])
-	if typeof(nodes_value) != TYPE_ARRAY:
-		return map_data
-	var nodes: Array = nodes_value
-	for index in range(nodes.size()):
-		if typeof(nodes[index]) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = nodes[index]
-		var environment_value: Variant = node.get("environment", {})
-		if typeof(environment_value) == TYPE_DICTIONARY and not (environment_value as Dictionary).is_empty():
-			node["environment"] = _environment_for_persistent_storage(environment_value as Dictionary)
-			nodes[index] = node
-	map_data["nodes"] = nodes
-	return map_data
-
-
-static func _normalize_world_map_environment_snapshots(map_data: Dictionary, frame_boundary: Signal) -> Dictionary:
-	if map_data.is_empty():
-		return {}
-	for node in map_data.get("nodes", []):
-		if node is not Dictionary:
-			continue
-		var environment: Variant = node.get("environment", {})
-		if environment is Dictionary and not environment.is_empty():
-			if not frame_boundary.is_null():
-				await frame_boundary
-			node["environment"] = _normalize_owned_environment(_environment_for_persistent_storage(environment, false))
-	return map_data
-
-
 static func _persistent_copy_value(value: Variant) -> Variant:
 	if typeof(value) == TYPE_DICTIONARY:
 		return (value as Dictionary).duplicate(true)
@@ -15606,84 +5391,14 @@ static func _persistent_copy_value(value: Variant) -> Variant:
 	return value
 
 
-static func _compact_ticket_receipt(ticket: Dictionary, fields: Array, deep_copy: bool) -> Dictionary:
-	var receipt: Dictionary = {}
-	for key_value in fields:
-		var key := str(key_value)
-		if not ticket.has(key):
-			continue
-		var value: Variant = ticket.get(key)
-		receipt[key] = _persistent_copy_value(value) if deep_copy else value
-	return receipt
-
-
-static func _compact_pull_tab_receipt(ticket: Dictionary, deep_copy: bool) -> Dictionary:
-	return _compact_ticket_receipt(ticket, PORTABLE_PULL_TAB_RECEIPT_FIELDS, deep_copy)
-
-
 static func _compact_scratch_ticket_receipt(ticket: Dictionary, deep_copy: bool) -> Dictionary:
-	var receipt := _compact_ticket_receipt(ticket, PORTABLE_SCRATCH_RECEIPT_FIELDS, deep_copy)
+	var receipt := TicketPiles.compact_ticket_receipt(ticket, PORTABLE_SCRATCH_RECEIPT_FIELDS, deep_copy)
 	receipt["mask_compacted"] = true
 	return receipt
 
 
-static func _compact_scratch_ticket_receipt_array(value: Variant, deep_copy: bool) -> Array:
-	var result: Array = []
-	if typeof(value) != TYPE_ARRAY:
-		return result
-	for ticket_value in value as Array:
-		if typeof(ticket_value) == TYPE_DICTIONARY:
-			result.append(_compact_scratch_ticket_receipt(ticket_value as Dictionary, deep_copy))
-	return result
-
-
-static func _compact_pull_tab_receipt_array(value: Variant, deep_copy: bool) -> Array:
-	var result: Array = []
-	if typeof(value) != TYPE_ARRAY:
-		return result
-	for ticket_value in value as Array:
-		if typeof(ticket_value) == TYPE_DICTIONARY:
-			result.append(_compact_pull_tab_receipt(ticket_value as Dictionary, deep_copy))
-	return result
-
-
-static func _bounded_loser_receipts(receipts: Array, existing_archive_count: int, limit: int) -> Dictionary:
-	var archive_count := maxi(0, existing_archive_count)
-	var retained := receipts
-	if retained.size() > limit:
-		var overflow := retained.size() - limit
-		archive_count += overflow
-		retained = retained.slice(overflow, retained.size())
-	for index in range(retained.size()):
-		var value: Variant = retained[index]
-		if typeof(value) == TYPE_DICTIONARY:
-			(value as Dictionary)["pile_depth_index"] = archive_count + index
-	return {"receipts": retained, "archive_count": archive_count}
-
-
 static func compact_portable_ticket_state(kind: String, state: Dictionary, deep_copy: bool = false) -> Dictionary:
-	var stored := state.duplicate(true) if deep_copy else state.duplicate(false)
-	if kind == "pull_tabs":
-		stored["winner_pile"] = _compact_pull_tab_receipt_array(state.get("winner_pile", []), deep_copy)
-		var pull_losers := _compact_pull_tab_receipt_array(state.get("loser_pile", []), deep_copy)
-		var bounded_pull := _bounded_loser_receipts(pull_losers, int(state.get("loser_archive_count", 0)), PORTABLE_PULL_TAB_LOSER_RECEIPT_LIMIT)
-		stored["loser_pile"] = bounded_pull.get("receipts", [])
-		stored["loser_archive_count"] = int(bounded_pull.get("archive_count", 0))
-		return stored
-	if kind != "scratch_tickets":
-		return stored
-	stored["winner_pile"] = _compact_scratch_ticket_receipt_array(state.get("winner_pile", []), deep_copy)
-	var scratch_losers := _compact_scratch_ticket_receipt_array(state.get("loser_pile", []), deep_copy)
-	var bounded_scratch := _bounded_loser_receipts(scratch_losers, int(state.get("loser_archive_count", 0)), PORTABLE_SCRATCH_TICKET_LOSER_RECEIPT_LIMIT)
-	stored["loser_pile"] = bounded_scratch.get("receipts", [])
-	stored["loser_archive_count"] = int(bounded_scratch.get("archive_count", 0))
-	var last_value: Variant = state.get("last_settled_ticket", {})
-	stored["last_settled_ticket"] = _compact_scratch_ticket_receipt(last_value as Dictionary, deep_copy) if typeof(last_value) == TYPE_DICTIONARY and not (last_value as Dictionary).is_empty() else {}
-	return stored
-
-
-static func _portable_ticket_state_for_live_storage(kind: String, state: Dictionary) -> Dictionary:
-	return compact_portable_ticket_state(kind, state, false)
+	return TicketPiles.compact_state(kind, state, deep_copy)
 
 
 static func _portable_ticket_player_state(kind: String, machine: Dictionary) -> Dictionary:
@@ -15708,178 +5423,10 @@ static func _apply_portable_ticket_state_to_machine(kind: String, portable: Dict
 			machine[field] = portable[field]
 
 
-static func _portable_ticket_state_count(kind: String, state: Dictionary, include_history := false) -> int:
-	var count := _portable_ticket_array_size(state.get("winner_pile", []))
-	if kind == "pull_tabs" or include_history:
-		count += _portable_ticket_array_size(state.get("loser_pile", [])) + maxi(0, int(state.get("loser_archive_count", 0)))
-	if kind == "pull_tabs":
-		return count + _portable_ticket_array_size(state.get("tray_stack", [])) + _portable_ticket_array_size(state.get("ticket_stack", []))
-	if kind == "scratch_tickets" and not JsonCoerceScript._copy_dict(state.get("active_ticket", {})).is_empty():
-		count += 1
-	if kind == "scratch_tickets":
-		count += _portable_ticket_array_size(state.get("tray_stack", [])) + _portable_ticket_array_size(state.get("pending_queue", []))
-	return count
-
-
-static func _portable_ticket_array_size(value: Variant) -> int:
-	return (value as Array).size() if typeof(value) == TYPE_ARRAY else 0
-
-
-static func _portable_ticket_dictionary_array(value: Variant) -> Array:
-	var result: Array = []
-	if typeof(value) != TYPE_ARRAY:
-		return result
-	for entry in value as Array:
-		if typeof(entry) == TYPE_DICTIONARY:
-			result.append(entry)
-	return result
-
-
-static func _normalize_portable_ticket_piles(value: Dictionary) -> Dictionary:
-	var result := {}
-	for kind_value in PORTABLE_TICKET_KINDS:
-		var kind := str(kind_value)
-		var origins_value: Variant = value.get(kind, {})
-		var origins := {}
-		if typeof(origins_value) == TYPE_DICTIONARY:
-			for origin_key_value in (origins_value as Dictionary).keys():
-				var origin_key := str(origin_key_value).strip_edges()
-				var state_value: Variant = (origins_value as Dictionary).get(origin_key_value, {})
-				if origin_key.is_empty() or typeof(state_value) != TYPE_DICTIONARY:
-					continue
-				var state := compact_portable_ticket_state(kind, state_value as Dictionary, true)
-				state["origin_key"] = origin_key
-				origins[origin_key] = state
-		if not origins.is_empty() or value.has(kind):
-			result[kind] = origins
-	return result
-
-
 static func _inventory_item_id(entry: Variant) -> String:
 	if typeof(entry) == TYPE_DICTIONARY:
 		return str((entry as Dictionary).get("id", "")).strip_edges()
 	return str(entry).strip_edges()
-
-
-static func _normalize_inventory_entries(value: Variant) -> Array:
-	if typeof(value) != TYPE_ARRAY:
-		return []
-	var result: Array = []
-	var seen_string_ids := {}
-	var seen_instance_ids := {}
-	for entry_value in value as Array:
-		if typeof(entry_value) == TYPE_DICTIONARY:
-			var entry: Dictionary = (entry_value as Dictionary).duplicate(true)
-			var dictionary_item_id := _inventory_item_id(entry)
-			if dictionary_item_id.is_empty():
-				continue
-			var meta: Dictionary = entry.get("meta_collection", {}) if typeof(entry.get("meta_collection", {})) == TYPE_DICTIONARY else {}
-			var instance_id := int(meta.get("instance_id", entry.get("instance_id", 0)))
-			if instance_id > 0:
-				if seen_instance_ids.has(instance_id):
-					continue
-				seen_instance_ids[instance_id] = true
-			result.append(entry)
-			continue
-		var item_id := str(entry_value).strip_edges()
-		if item_id.is_empty() or seen_string_ids.has(item_id):
-			continue
-		seen_string_ids[item_id] = true
-		result.append(item_id)
-	return result
-
-
-static func _numeric_effect_value(effect: Dictionary, key: String) -> int:
-	var value: Variant = effect.get(key, 0)
-	var value_type := typeof(value)
-	if value_type == TYPE_INT or value_type == TYPE_FLOAT:
-		return int(value)
-	return 0
-
-
-static func _normalize_suspicion(data: Dictionary) -> Dictionary:
-	var local_levels := {}
-	var source_levels := JsonCoerceScript._copy_dict(data.get("local_levels", {}))
-	for key in source_levels.keys():
-		var location_id := str(key)
-		if not location_id.is_empty():
-			local_levels[location_id] = clampi(int(source_levels.get(key, 0)), 0, 100)
-	return {
-		"level": clampi(int(data.get("level", 0)), 0, 100),
-		"cues": JsonCoerceScript._copy_array(data.get("cues", [])),
-		"local_levels": local_levels,
-	}
-
-
-static func _normalize_debt_entries(entries: Array) -> Array:
-	var result: Array = []
-	for entry in entries:
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var debt_entry := (entry as Dictionary).duplicate(true)
-		debt_entry["id"] = str(debt_entry.get("id", "debt_%d" % result.size()))
-		debt_entry["lender_id"] = str(debt_entry.get("lender_id", debt_entry.get("id", "")))
-		debt_entry["status"] = str(debt_entry.get("status", "active"))
-		debt_entry["debt_kind"] = str(debt_entry.get("debt_kind", "cash"))
-		if debt_entry.has("balance"):
-			debt_entry["balance"] = int(debt_entry.get("balance", 0))
-		else:
-			debt_entry["balance"] = 0
-		if debt_entry.has("principal"):
-			debt_entry["principal"] = maxi(0, int(debt_entry.get("principal", 0)))
-		elif str(debt_entry.get("debt_kind", "cash")) == "pawn":
-			debt_entry["principal"] = maxi(0, int(debt_entry.get("balance", 0)))
-		if debt_entry.has("redemption_fee"):
-			debt_entry["redemption_fee"] = maxi(0, int(debt_entry.get("redemption_fee", 0)))
-		if debt_entry.has("redemption_fee_rate"):
-			debt_entry["redemption_fee_rate"] = clampf(float(debt_entry.get("redemption_fee_rate", 0.0)), 0.0, 2.0)
-		if str(debt_entry.get("debt_kind", "cash")) == "pawn":
-			debt_entry["collateral_item_id"] = str(debt_entry.get("collateral_item_id", ""))
-			debt_entry["collateral_item_name"] = str(debt_entry.get("collateral_item_name", debt_entry.get("collateral_item_id", "")))
-		if debt_entry.has("loan_count"):
-			debt_entry["loan_count"] = maxi(1, int(debt_entry.get("loan_count", 1)))
-		if debt_entry.has("source_location_id"):
-			debt_entry["source_location_id"] = str(debt_entry.get("source_location_id", ""))
-		var source_location_ids: Array = []
-		var source_lookup := {}
-		for source_value in JsonCoerceScript._copy_array(debt_entry.get("source_location_ids", [])):
-			var source_location_id := str(source_value)
-			if source_location_id.is_empty() or source_lookup.has(source_location_id):
-				continue
-			source_lookup[source_location_id] = true
-			source_location_ids.append(source_location_id)
-		var single_source_location := str(debt_entry.get("source_location_id", ""))
-		if not single_source_location.is_empty() and not source_lookup.has(single_source_location):
-			source_lookup[single_source_location] = true
-			source_location_ids.append(single_source_location)
-		if not source_location_ids.is_empty():
-			debt_entry["source_location_ids"] = source_location_ids
-		debt_entry["deadline_turns"] = maxi(0, int(debt_entry.get("deadline_turns", 0)))
-		if debt_entry.has("turns_remaining"):
-			debt_entry["turns_remaining"] = maxi(0, int(debt_entry.get("turns_remaining", 0)))
-		else:
-			debt_entry["turns_remaining"] = int(debt_entry.get("deadline_turns", 0))
-		if debt_entry.has("next_pressure_turns"):
-			debt_entry["next_pressure_turns"] = maxi(0, int(debt_entry.get("next_pressure_turns", 0)))
-		if debt_entry.has("nag_interval_turns"):
-			debt_entry["nag_interval_turns"] = maxi(1, int(debt_entry.get("nag_interval_turns", 1)))
-		if debt_entry.has("interest_rate"):
-			debt_entry["interest_rate"] = maxf(0.0, float(debt_entry.get("interest_rate", 0.0)))
-		if debt_entry.has("cash_conversion_interest_rate"):
-			debt_entry["cash_conversion_interest_rate"] = maxf(0.0, float(debt_entry.get("cash_conversion_interest_rate", 0.0)))
-		if debt_entry.has("cash_conversion_balance_per_favor"):
-			debt_entry["cash_conversion_balance_per_favor"] = maxi(1, int(debt_entry.get("cash_conversion_balance_per_favor", 1)))
-		debt_entry["default_consequence"] = str(debt_entry.get("default_consequence", "favor_owed"))
-		result.append(debt_entry)
-	return result
-
-
-static func _normalize_environment_history(entries: Array) -> Array:
-	var result: Array = []
-	for entry in entries:
-		if typeof(entry) == TYPE_DICTIONARY:
-			result.append(_environment_history_entry(entry as Dictionary))
-	return result
 
 
 static func _environment_history_entry(environment: Dictionary) -> Dictionary:
@@ -15890,172 +5437,8 @@ static func _environment_history_entry(environment: Dictionary) -> Dictionary:
 	return result
 
 
-static func _normalize_grand_casino_room_states(room_states: Dictionary) -> Dictionary:
-	var result: Dictionary = {}
-	for room_id_value in GRAND_CASINO_ARCHETYPE_IDS:
-		var room_id := str(room_id_value)
-		var room: Variant = room_states.get(room_id, {})
-		if typeof(room) == TYPE_DICTIONARY and not (room as Dictionary).is_empty():
-			result[room_id] = _normalize_environment((room as Dictionary).duplicate(true))
-	return result
-
-
-static func _normalize_grand_casino_staffing(staffing: Dictionary) -> Dictionary:
-	if staffing.is_empty():
-		return {}
-	var assignments: Dictionary = {}
-	var source_assignments: Dictionary = staffing.get("assignments", {}) if typeof(staffing.get("assignments", {})) == TYPE_DICTIONARY else {}
-	for role_value in GRAND_CASINO_STAFF_ROLE_IDS:
-		var role_id := str(role_value)
-		var member_value: Variant = source_assignments.get(role_id, {})
-		if typeof(member_value) != TYPE_DICTIONARY:
-			continue
-		var member := (member_value as Dictionary).duplicate(true)
-		var member_id := str(member.get("id", "")).strip_edges()
-		if member_id.is_empty() or member_id == "rourke" or member_id == "linda":
-			continue
-		member["id"] = member_id
-		member["name"] = str(member.get("name", member_id.capitalize()))
-		member["style_id"] = str(member.get("style_id", "mara"))
-		member["role_id"] = role_id
-		member["day"] = maxi(1, int(member.get("day", staffing.get("day", 1))))
-		assignments[role_id] = member
-	var entry_cue: Dictionary = staffing.get("entry_cue", {}) if typeof(staffing.get("entry_cue", {})) == TYPE_DICTIONARY else {}
-	return {
-		"day": maxi(0, int(staffing.get("day", 0))),
-		"rotation_chance_percent": clampi(int(staffing.get("rotation_chance_percent", GRAND_CASINO_STAFF_ROTATION_CHANCE_PERCENT)), 0, 100),
-		"assignments": assignments,
-		"rotated_roles": JsonCoerceScript._string_array(JsonCoerceScript._copy_array(staffing.get("rotated_roles", []))),
-		"rotation_occurred": bool(staffing.get("rotation_occurred", false)),
-		"constants": {
-			"rourke": {"id": "rourke", "name": "Rourke"},
-			"linda": {"id": "linda", "name": "Linda"},
-		},
-		"entry_cue": entry_cue,
-		"rotation_cue_shown_day": maxi(0, int(staffing.get("rotation_cue_shown_day", 0))),
-	}
-
-
-static func _empty_grand_casino_room_heat_accumulators() -> Dictionary:
-	return {
-		GRAND_CASINO_ARCHETYPE_ID: 0,
-		GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID: 0,
-		GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID: 0,
-		GRAND_CASINO_CAGE_ARCHETYPE_ID: 0,
-	}
-
-
-static func _normalize_grand_casino_room_heat_accumulators(room_heat: Dictionary) -> Dictionary:
-	var result := _empty_grand_casino_room_heat_accumulators()
-	for room_id_value in GRAND_CASINO_ARCHETYPE_IDS:
-		var room_id := str(room_id_value)
-		result[room_id] = maxi(0, int(room_heat.get(room_id, 0)))
-	return result
-
-
-static func _normalize_grand_casino_room_id(room_id: String) -> String:
-	var normalized := room_id.strip_edges()
-	return normalized if GRAND_CASINO_ARCHETYPE_IDS.has(normalized) else ""
-
-
-static func _normalize_rival_cheaters(entries: Array) -> Array:
-	var result: Array = []
-	var seen := {}
-	for entry_value in entries:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry := (entry_value as Dictionary).duplicate(true)
-		var rival_id := str(entry.get("id", "")).strip_edges()
-		var room_id := str(entry.get("room", "")).strip_edges()
-		if rival_id.is_empty() or seen.has(rival_id) or not RIVAL_CHEATER_ROOMS.has(room_id):
-			continue
-		seen[rival_id] = true
-		entry["id"] = rival_id
-		entry["display_name"] = str(entry.get("display_name", "Rival"))
-		entry["room"] = room_id
-		entry["spot"] = clampi(int(entry.get("spot", 0)), 0, 2)
-		entry["tell"] = str(entry.get("tell", "chip_riffle"))
-		entry["idle_phase"] = maxi(0, int(entry.get("idle_phase", 0)))
-		entry["last_heat_gain"] = clampi(int(entry.get("last_heat_gain", 0)), 0, 2)
-		entry["last_heat_action"] = maxi(0, int(entry.get("last_heat_action", 0)))
-		result.append(entry)
-		if result.size() >= RIVAL_CHEATER_MAX_COUNT:
-			break
-	return result
-
-
-static func _normalize_rourke_escort_state(data: Dictionary) -> Dictionary:
-	if data.is_empty() or str(data.get("cheater_id", "")).strip_edges().is_empty():
-		return {}
-	return {
-		"cheater_id": str(data.get("cheater_id", "")),
-		"cheater_name": str(data.get("cheater_name", "Rival")),
-		"tell": str(data.get("tell", "")),
-		"caught_room": _normalize_grand_casino_room_id(str(data.get("caught_room", ""))),
-		"actions_remaining": clampi(int(data.get("actions_remaining", 0)), 0, ROURKE_OFF_FLOOR_ACTIONS),
-	}
-
-
 func _grand_casino_room_states_for_save(deep_copy: bool = true, for_encoding: bool = false, defer_projection: bool = false) -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_room_states_for_save(deep_copy, for_encoding, defer_projection)
-
-
-static func _normalize_story_log(entries: Array) -> Array:
-	var result: Array = []
-	for entry in entries:
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var story_entry := (entry as Dictionary).duplicate(true)
-		_normalize_story_numeric_fields(story_entry)
-		var skill_context := JsonCoerceScript._copy_dict(story_entry.get("skill_story_context", {}))
-		if not skill_context.is_empty():
-			_normalize_story_numeric_fields(skill_context)
-			story_entry["skill_story_context"] = skill_context
-		result.append(story_entry)
-	return result
-
-
-static func _normalize_story_numeric_fields(story_entry: Dictionary) -> void:
-	for key in ["bankroll", "target_bankroll", "bankroll_delta", "suspicion_delta", "payout", "base_payout", "match_count", "security_bankroll_delta", "cost", "stake_cost", "jackpot_current", "bumper_progress", "bonus_total", "alcohol_intake", "drunk_delta", "alcoholic_delta", "baseline_luck_delta", "luck_modifier", "luck_payout_bonus", "item_payout_bonus", "item_loss_reduction", "pit_boss_heat_bonus", "tab_detector_heat", "tab_detector_base_heat", "base_heat", "suspicious_ticket_count", "fake_ticket_count", "loser_ticket_count", "cashout_pattern_heat"]:
-		if story_entry.has(key):
-			story_entry[key] = int(story_entry.get(key, 0))
-
-
-static func _normalize_pending_drunk_absorption(entries: Array) -> Array:
-	var result: Array = []
-	var now_msec := 0
-	for entry_value in entries:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = entry_value as Dictionary
-		var remaining := maxi(0, int(entry.get("remaining", 0)))
-		if remaining <= 0:
-			continue
-		var interval := maxi(1, int(entry.get("interval_msec", DRUNK_ABSORPTION_INTERVAL_MSEC)))
-		var next_msec := int(entry.get("next_msec", now_msec + interval))
-		if next_msec <= 0:
-			next_msec = now_msec + interval
-		var queued_msec := int(entry.get("queued_msec", now_msec))
-		if queued_msec <= 0:
-			queued_msec = maxi(0, next_msec - interval)
-		result.append({
-			"remaining": remaining,
-			"interval_msec": interval,
-			"next_msec": next_msec,
-			"queued_msec": queued_msec,
-		})
-	return result
-
-
-static func _normalize_triggered_event_queue(entries: Array) -> Array:
-	var result: Array = []
-	for entry_value in entries:
-		var entry := _normalize_triggered_event_entry(entry_value)
-		if not entry.is_empty():
-			result.append(entry)
-			if result.size() >= MAX_PENDING_TRIGGERED_EVENTS:
-				break
-	return result
 
 
 static func _is_pending_triggered_talk(value: Variant) -> bool:
@@ -16066,150 +5449,8 @@ static func _is_pending_triggered_talk(value: Variant) -> bool:
 	return not event_id.is_empty() and str(source.get("presentation", "modal")).strip_edges().to_lower() == "talk"
 
 
-static func _normalize_triggered_event_entry(value: Variant, copy_context: bool = true) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
-	var source: Dictionary = value as Dictionary
-	var event_id := str(source.get("event_id", source.get("id", ""))).strip_edges()
-	if event_id.is_empty():
-		return {}
-	var context_value: Variant = source.get("context", {})
-	var context: Dictionary = context_value as Dictionary if not copy_context and typeof(context_value) == TYPE_DICTIONARY else JsonCoerceScript._copy_dict(context_value)
-	var presentation := str(source.get("presentation", "modal")).strip_edges().to_lower()
-	if not ["talk", "modal"].has(presentation):
-		presentation = "modal"
-	return {
-		"event_id": event_id,
-		"source": str(source.get("source", "")),
-		"context": context,
-		"environment_id": str(source.get("environment_id", "")),
-		"environment_turns": maxi(0, int(source.get("environment_turns", source.get("queued_turn", 0)))),
-		"presentation": presentation,
-		"speaker": _normalize_triggered_event_speaker(source.get("speaker", {})),
-		"dialogue_id": str(source.get("dialogue_id", "")).strip_edges(),
-		"current_node": str(source.get("current_node", source.get("dialogue_node", ""))).strip_edges(),
-		"timing": _normalize_triggered_event_timing(source.get("timing", {})),
-		"active": bool(source.get("active", false)),
-	}
-
-
-static func _normalize_triggered_event_speaker(value: Variant) -> Dictionary:
-	var source := JsonCoerceScript._copy_dict(value)
-	var role := str(source.get("role", "stranger")).strip_edges().to_lower()
-	if not ["patron", "staff", "stranger", "lender"].has(role):
-		role = "stranger"
-	var bind := str(source.get("bind", "none")).strip_edges().to_lower()
-	if not ["table_patron", "none"].has(bind):
-		bind = "none"
-	var presentation := str(source.get("presentation", "")).strip_edges().to_lower()
-	if presentation != "faceless_silhouette":
-		presentation = ""
-	return {
-		"role": role,
-		"name": str(source.get("name", "")).strip_edges(),
-		"mood": str(source.get("mood", "")).strip_edges(),
-		"behavior": str(source.get("behavior", "")).strip_edges(),
-		"silhouette": str(source.get("silhouette", "")).strip_edges(),
-		"bind": bind,
-		"patron_index": maxi(-1, int(source.get("patron_index", -1))),
-		"hair_color": str(source.get("hair_color", "")).strip_edges(),
-		"jacket_color": str(source.get("jacket_color", "")).strip_edges(),
-		"tell": str(source.get("tell", "")).strip_edges(),
-		"presentation": presentation,
-		"environment_actor": bool(source.get("environment_actor", true)),
-		"face_layers": JsonCoerceScript._copy_array(source.get("face_layers", [])),
-		"portrait_count": clampi(int(source.get("portrait_count", 1)), 1, 3),
-		"character_id": str(source.get("character_id", "")).strip_edges(),
-		"character_pool_id": str(source.get("character_pool_id", "")).strip_edges(),
-		"character_identity_key": str(source.get("character_identity_key", "")).strip_edges(),
-		"voice_line_key": str(source.get("voice_line_key", "")).strip_edges(),
-		"voice_line": str(source.get("voice_line", "")).strip_edges(),
-		"speaking_character_id": str(source.get("speaking_character_id", "")).strip_edges(),
-		"speaking_character_name": str(source.get("speaking_character_name", "")).strip_edges(),
-		"speaking_character_title": str(source.get("speaking_character_title", "")).strip_edges(),
-		"members": JsonCoerceScript._copy_array(source.get("members", [])),
-		"encounter": JsonCoerceScript._copy_dict(source.get("encounter", {})),
-		"lender_terms": JsonCoerceScript._copy_dict(source.get("lender_terms", {})),
-	}
-
-
-static func _normalize_triggered_event_timing(value: Variant) -> Dictionary:
-	var source := JsonCoerceScript._copy_dict(value)
-	var duration_actions := maxi(0, int(source.get("duration_actions", 0)))
-	var remaining_actions := maxi(0, int(source.get("remaining_actions", duration_actions)))
-	var timeout_choice_id := str(source.get("timeout_choice_id", "")).strip_edges()
-	var expires := bool(source.get("expires", false)) and duration_actions > 0 and not timeout_choice_id.is_empty()
-	if not expires:
-		duration_actions = 0
-		remaining_actions = 0
-		timeout_choice_id = ""
-	return {
-		"expires": expires,
-		"duration_actions": duration_actions,
-		"remaining_actions": mini(remaining_actions, duration_actions) if duration_actions > 0 else 0,
-		"timeout_choice_id": timeout_choice_id,
-	}
-
-
-static func _normalize_pending_bag_markers(entries: Array) -> Array:
-	var result: Array = []
-	for entry_value in entries:
-		var marker := _normalize_pending_bag_marker(entry_value)
-		if marker.is_empty():
-			continue
-		var marker_id := str(marker.get("marker_id", ""))
-		var duplicate_found := false
-		for existing_value in result:
-			var existing := JsonCoerceScript._copy_dict(existing_value)
-			if not marker_id.is_empty() and str(existing.get("marker_id", "")) == marker_id:
-				duplicate_found = true
-				break
-		if not duplicate_found:
-			result.append(marker)
-			if result.size() >= MAX_PENDING_BAG_MARKERS:
-				break
-	return result
-
-
 static func _normalize_pending_bag_marker(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
-	var source := JsonCoerceScript._copy_dict(value)
-	var bagdef_id := int(source.get("bagdef_id", source.get("itemdef_id", -1)))
-	if bagdef_id < 0:
-		return {}
-	var source_id := str(source.get("source_id", source.get("event_id", ""))).strip_edges()
-	var source_type := str(source.get("source", "run_end")).strip_edges()
-	if source_type.is_empty():
-		source_type = "run_end"
-	var rng_seed := str(source.get("rng_seed", "")).strip_edges()
-	if rng_seed.is_empty():
-		rng_seed = "%s|%s|%d" % [source_type, source_id, bagdef_id]
-	var marker_id := str(source.get("marker_id", "")).strip_edges()
-	if marker_id.is_empty():
-		marker_id = "%s:%s:%d:%s" % [source_type, source_id, bagdef_id, rng_seed]
-	var normalized := {
-		"schema_version": int(source.get("schema_version", 1)),
-		"bagdef_id": bagdef_id,
-		"collection_id": str(source.get("collection_id", "")).strip_edges(),
-		"collection_display_name": str(source.get("collection_display_name", "")).strip_edges(),
-		"tier": str(source.get("tier", "")).strip_edges(),
-		"rolled_tier": str(source.get("rolled_tier", source.get("tier", ""))).strip_edges(),
-		"tier_bonus_steps": maxi(0, int(source.get("tier_bonus_steps", 0))),
-		"tier_label": str(source.get("tier_label", "")).strip_edges(),
-		"display_name": str(source.get("display_name", "Collection Bag")).strip_edges(),
-		"icon_key": str(source.get("icon_key", "")).strip_edges(),
-		"source": source_type,
-		"source_id": source_id,
-		"rng_seed": rng_seed,
-		"marker_id": marker_id,
-	}
-	if source.get("product", "") in ["pack", "bundle", "booster"]:
-		if source.has("series"): normalized["series"] = str(source.series)
-		if source.has("collation"): normalized["collation"] = int(source.collation)
-		for key in ["product", "edition", "contents"]:
-			normalized[key] = str(source.get(key, ""))
-	return normalized
+	return SaveNormalization.normalize_pending_bag_marker(value)
 
 
 func _drunk_luck_bonus() -> int:
@@ -16240,478 +5481,6 @@ func _alcohol_dependency_penalty(gap: int) -> int:
 	return 0
 
 
-static func _normalize_environment(data: Dictionary) -> Dictionary:
-	if data.is_empty():
-		return {}
-	return _normalize_owned_environment(data.duplicate(true))
-
-
-static func _normalize_owned_environment(environment: Dictionary) -> Dictionary:
-	environment.erase("_scratch_scalper_legacy_rejection_errors")
-	var legacy_scratch_migration := _migrate_legacy_scratch_scalper_manifest(environment)
-	if not bool(legacy_scratch_migration.get("ok", false)):
-		var rejection := JsonCoerceScript._copy_array(legacy_scratch_migration.get("errors", []))
-		environment["_scratch_scalper_legacy_rejection_errors"] = rejection
-		environment["scenario_sequence_lifecycle_errors"] = rejection.duplicate(true)
-		return environment
-	if environment.has("scenario_semantic_inventory_version"):
-		var inventory_version_value: Variant = environment.get("scenario_semantic_inventory_version")
-		if typeof(inventory_version_value) == TYPE_FLOAT and is_finite(float(inventory_version_value)) and is_equal_approx(float(inventory_version_value), floor(float(inventory_version_value))):
-			environment["scenario_semantic_inventory_version"] = int(inventory_version_value)
-	environment["depth"] = int(environment.get("depth", 0))
-	environment["tier"] = int(environment.get("tier", 1))
-	environment["turns"] = int(environment.get("turns", 0))
-	environment["world_node_id"] = str(environment.get("world_node_id", environment.get("archetype_id", environment.get("id", "")))).strip_edges()
-	environment["travel_locked_actions"] = maxi(0, int(environment.get("travel_locked_actions", 0)))
-	environment["travel_lock_remaining"] = maxi(0, int(environment.get("travel_lock_remaining", environment["travel_locked_actions"])))
-	environment["resolved_event_ids"] = JsonCoerceScript._copy_array(environment.get("resolved_event_ids", []))
-	environment["game_ids"] = JsonCoerceScript._copy_array(environment.get("game_ids", []))
-	environment["event_ids"] = JsonCoerceScript._copy_array(environment.get("event_ids", []))
-	environment["item_offers"] = _normalize_item_offers(JsonCoerceScript._copy_array(environment.get("item_offers", [])))
-	environment["home_profile"] = JsonCoerceScript._copy_dict(environment.get("home_profile", {}))
-	environment["home_containers"] = _normalize_home_containers(JsonCoerceScript._copy_array(environment.get("home_containers", [])))
-	environment["home_container_index"] = maxi(0, int(environment.get("home_container_index", 0)))
-	environment["home_lost"] = bool(environment.get("home_lost", false))
-	environment["parent_archetype"] = str(environment.get("parent_archetype", ""))
-	environment["service_ids"] = JsonCoerceScript._copy_array(environment.get("service_ids", []))
-	environment["lender_hooks"] = JsonCoerceScript._copy_array(environment.get("lender_hooks", []))
-	if str(environment.get("archetype_id", "")) != PAWN_SHOP_ARCHETYPE_ID:
-		while environment["lender_hooks"].has(SALS_PAWN_COUNTER_ID):
-			environment["lender_hooks"].erase(SALS_PAWN_COUNTER_ID)
-	environment["suspicion_cues"] = JsonCoerceScript._copy_array(environment.get("suspicion_cues", []))
-	environment["travel_hooks"] = JsonCoerceScript._copy_array(environment.get("travel_hooks", []))
-	environment["next_archetypes"] = JsonCoerceScript._copy_array(environment.get("next_archetypes", []))
-	environment["object_fixtures"] = JsonCoerceScript._copy_array(environment.get("object_fixtures", []))
-	if environment.has("semantic_anchors"): environment["semantic_anchors"] = JsonCoerceScript._copy_dict(environment.get("semantic_anchors", {}))
-	if environment.has("semantic_zones"): environment["semantic_zones"] = JsonCoerceScript._copy_dict(environment.get("semantic_zones", {}))
-	if environment.has("semantic_actors"): environment["semantic_actors"] = JsonCoerceScript._copy_array(environment.get("semantic_actors", []))
-	environment["local_narrative_flags"] = JsonCoerceScript._copy_dict(environment.get("local_narrative_flags", {}))
-	if environment.has("crew_presence"):
-		environment["crew_presence"] = JsonCoerceScript._copy_array(environment.get("crew_presence", []))
-	if environment.has("crew_switch_intel_uses"):
-		environment["crew_switch_intel_uses"] = maxi(0, int(environment.get("crew_switch_intel_uses", 0)))
-	if environment.has("crew_switch_intel_visit_id"):
-		environment["crew_switch_intel_visit_id"] = str(environment.get("crew_switch_intel_visit_id", ""))
-	var game_states := _normalize_owned_game_states(environment.get("game_states", {}))
-	environment["game_states"] = game_states
-	for game_id in game_states:
-		var blackjack_table: Dictionary = game_states[game_id]
-		blackjack_table.erase("_blackjack_pending_apply_receipt")
-		if blackjack_table.has(BlackjackActionAuthorityScript.LEDGER_KEY):
-			var binding := action_authority_table_binding(game_id, environment)
-			var ledger := BlackjackActionAuthorityScript.validate_persisted_ledger(blackjack_table.get(BlackjackActionAuthorityScript.LEDGER_KEY), binding)
-			if ledger.is_empty():
-				blackjack_table.erase(BlackjackActionAuthorityScript.LEDGER_KEY)
-			else:
-				blackjack_table[BlackjackActionAuthorityScript.LEDGER_KEY] = ledger
-	environment["visual_context"] = JsonCoerceScript._copy_dict(environment.get("visual_context", {}))
-	environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
-	environment["security_profile"] = JsonCoerceScript._copy_dict(environment.get("security_profile", {}))
-	environment["economic_profile"] = _normalize_economic_profile(JsonCoerceScript._copy_dict(environment.get("economic_profile", {})))
-	environment["objective_hint"] = str(environment.get("objective_hint", ""))
-	environment["demo_objective"] = JsonCoerceScript._copy_dict(environment.get("demo_objective", {}))
-	var scenario_state := ScenarioEngineScript.normalize_state(environment.get("scenario_state", {}))
-	if scenario_state.is_empty():
-		for legacy_key in ["scenario_state", "scenario_id", "scenario_phase_index", "scenario_phase_action_counter"]:
-			environment.erase(legacy_key)
-	else:
-		environment["scenario_state"] = scenario_state
-		environment["scenario_id"] = str(scenario_state.get("id", ""))
-		environment["scenario_phase_index"] = int(scenario_state.get("phase_index", 0))
-		environment["scenario_phase_action_counter"] = int(scenario_state.get("phase_action_counter", 0))
-		for scenario_array_key in ["scenario_patron_ids", "scenario_staff_ids"]:
-			environment[scenario_array_key] = JsonCoerceScript._copy_array(environment.get(scenario_array_key, []))
-		for scenario_dict_key in ["scenario_game_modifiers", "scenario_presentation", "scenario_exclusive_opportunity", "scenario_hook_flags"]:
-			environment[scenario_dict_key] = JsonCoerceScript._copy_dict(environment.get(scenario_dict_key, {}))
-	var has_persisted_sequence := environment.has("scenario_sequence_state")
-	var raw_sequence_state: Variant = environment.get("scenario_sequence_state", {})
-	var sequence_state := JsonCoerceScript._copy_dict(raw_sequence_state)
-	if typeof(sequence_state.get("schema_version")) == TYPE_FLOAT and is_finite(float(sequence_state.get("schema_version"))) and is_equal_approx(float(sequence_state.get("schema_version")), floor(float(sequence_state.get("schema_version")))):
-		sequence_state["schema_version"] = int(sequence_state.get("schema_version"))
-	var sequence_state_errors := ScenarioOperationRegistryScript.validate_bounded_variant("persisted scenario sequence state", raw_sequence_state) if has_persisted_sequence else []
-	var sequence_identity_valid := typeof(raw_sequence_state) == TYPE_DICTIONARY and not sequence_state.is_empty() and typeof(sequence_state.get("schema_version")) == TYPE_INT and int(sequence_state.get("schema_version", 0)) == ScenarioSequenceRuntimeScript.STATE_SCHEMA_VERSION and typeof(sequence_state.get("scenario_id")) == TYPE_STRING and not str(sequence_state.get("scenario_id", "")).strip_edges().is_empty() and ScenarioSequenceRuntimeScript._persisted_collections_within_limits(sequence_state)
-	if has_persisted_sequence and (not sequence_state_errors.is_empty() or not sequence_identity_valid):
-		environment.erase("scenario_sequence_state")
-		environment.erase("scenario_sequence_projection")
-		environment.erase("scenario_render_snapshot")
-		environment.erase("scenario_sequence_pending_visit_id")
-		environment["scenario_sequence_migration_error"] = "Persisted dynamic room sequence state is malformed, unsupported, or overbound; explicit migration is required."
-	elif has_persisted_sequence:
-		var sequence_definition := JsonCoerceScript._copy_dict(environment.get("scenario_sequence_definition", {}))
-		var normalized_sequence_state := ScenarioSequenceRuntimeScript.normalize_state(sequence_state, sequence_definition)
-		if normalized_sequence_state.is_empty():
-			environment.erase("scenario_sequence_state")
-			environment.erase("scenario_sequence_projection")
-			environment.erase("scenario_render_snapshot")
-			environment.erase("scenario_sequence_pending_visit_id")
-			environment["scenario_sequence_migration_error"] = "Persisted dynamic room sequence state is malformed, unsupported, or overbound; explicit migration is required."
-		else:
-			environment["scenario_sequence_state"] = normalized_sequence_state
-			environment.erase("scenario_sequence_projection")
-			environment.erase("scenario_render_snapshot")
-			var baseline_sources := {
-				"scenario_sequence_base_game_ids": "game_ids",
-				"scenario_sequence_base_service_ids": "service_ids",
-				"scenario_sequence_base_travel_hooks": "travel_hooks",
-			}
-			for baseline_array_key in baseline_sources.keys():
-				var source_key := str(baseline_sources.get(baseline_array_key, ""))
-				environment[baseline_array_key] = JsonCoerceScript._copy_array(environment.get(baseline_array_key, environment.get(source_key, [])))
-			environment["scenario_sequence_base_game_modifiers"] = JsonCoerceScript._copy_dict(environment.get("scenario_sequence_base_game_modifiers", environment.get("scenario_game_modifiers", {})))
-	if environment.has("scenario_sequence_migration"):
-		environment["scenario_sequence_migration"] = JsonCoerceScript._copy_dict(environment.get("scenario_sequence_migration", {}))
-	if environment.has(CrewWorldSequenceAdapterScript.CONTAINER_KEY):
-		var world_instances := CrewWorldSequenceAdapterScript.durable_container(environment.get(CrewWorldSequenceAdapterScript.CONTAINER_KEY, {}))
-		if world_instances.is_empty(): environment.erase(CrewWorldSequenceAdapterScript.CONTAINER_KEY)
-		else: environment[CrewWorldSequenceAdapterScript.CONTAINER_KEY] = world_instances
-	_normalize_environment_layers(environment)
-	EnvironmentInstance.reconcile_object_manifest(environment)
-	_strip_scenario_semantic_ephemera(environment)
-	return environment
-
-
-static func _normalize_environment_layers(environment: Dictionary) -> void:
-	var archetype_id := str(environment.get("archetype_id", "")).strip_edges()
-	var has_schema := int(environment.get("environment_layer_schema_version", 0)) > 0
-	if not has_schema and archetype_id == TIER_TWO_UNDERGROUND_SOURCE_ID:
-		environment["display_name"] = "The Punchline"
-		environment["environment_layer_schema_version"] = EnvironmentInstance.ENVIRONMENT_LAYER_SCHEMA_VERSION
-		environment["current_layer_id"] = "casino"
-		environment["default_layer_id"] = "club"
-		environment["layer_ids"] = ["club", "casino", "back_room"]
-		environment["layer_display_name"] = "Hidden Casino"
-		environment["layer_discovery"] = {"club": true, "casino": true, "back_room": false}
-		environment["layer_transitions"] = [
-			{"target_layer_id": "club", "label": "Comedy Club", "description": "Take the stairs back to the public room."},
-			{"target_layer_id": "back_room", "label": "Crew Back Room", "description": "A private door behind the tables.", "requires_discovered": true, "access_paths": [{"method": "crew_rank", "min_crew_rank": "made"}, {"method": "rook_escort", "flags_any": ["rook_escort_punchline_back_room"]}], "requires_current_access": true, "locked_reason": "Rook keeps this door for made company or people he escorts."},
-		]
-		environment["layer_ambient_lines"] = []
-		environment["layer_ambient_label"] = ""
-		environment["layer_ambient_prop"] = ""
-		environment["layer_ambient_rotate_actions"] = 1
-		environment["layer_ambient_index"] = 0
-		environment["layer_ambient_line"] = ""
-		var legacy_body := environment.duplicate(true)
-		legacy_body.erase("layer_states")
-		environment["layer_states"] = {"casino": legacy_body}
-		has_schema = true
-	if not has_schema:
-		return
-	environment["environment_layer_schema_version"] = EnvironmentInstance.ENVIRONMENT_LAYER_SCHEMA_VERSION
-	environment["current_layer_id"] = str(environment.get("current_layer_id", environment.get("default_layer_id", ""))).strip_edges()
-	environment["default_layer_id"] = str(environment.get("default_layer_id", environment.get("current_layer_id", ""))).strip_edges()
-	environment["layer_ids"] = JsonCoerceScript._string_array(JsonCoerceScript._copy_array(environment.get("layer_ids", [])))
-	environment["layer_display_name"] = str(environment.get("layer_display_name", "")).strip_edges()
-	environment["layer_transitions"] = JsonCoerceScript._copy_array(environment.get("layer_transitions", []))
-	_normalize_private_layer_access(environment)
-	environment["layer_discovery"] = JsonCoerceScript._copy_dict(environment.get("layer_discovery", {}))
-	var states := JsonCoerceScript._copy_dict(environment.get("layer_states", {}))
-	for state_id_value in states.keys():
-		var body := JsonCoerceScript._copy_dict(states.get(state_id_value, {}))
-		body.erase("layer_states")
-		if body.has("scenario_sequence_state"):
-			var raw_layer_sequence_state: Variant = body.get("scenario_sequence_state", {})
-			var layer_sequence_state := JsonCoerceScript._copy_dict(raw_layer_sequence_state)
-			if typeof(layer_sequence_state.get("schema_version")) == TYPE_FLOAT and is_finite(float(layer_sequence_state.get("schema_version"))) and is_equal_approx(float(layer_sequence_state.get("schema_version")), floor(float(layer_sequence_state.get("schema_version")))):
-				layer_sequence_state["schema_version"] = int(layer_sequence_state.get("schema_version"))
-			var layer_sequence_valid := typeof(raw_layer_sequence_state) == TYPE_DICTIONARY \
-				and not layer_sequence_state.is_empty() \
-				and ScenarioOperationRegistryScript.validate_bounded_variant("persisted layer scenario sequence state", raw_layer_sequence_state).is_empty() \
-				and typeof(layer_sequence_state.get("schema_version")) == TYPE_INT \
-				and int(layer_sequence_state.get("schema_version", 0)) == ScenarioSequenceRuntimeScript.STATE_SCHEMA_VERSION \
-				and typeof(layer_sequence_state.get("scenario_id")) == TYPE_STRING \
-				and not str(layer_sequence_state.get("scenario_id", "")).strip_edges().is_empty() \
-				and ScenarioSequenceRuntimeScript._persisted_collections_within_limits(layer_sequence_state)
-			if not layer_sequence_valid:
-				body.erase("scenario_sequence_state")
-				body["scenario_sequence_migration_error"] = "Persisted dynamic room sequence state is malformed, unsupported, or overbound; explicit migration is required."
-		_normalize_private_layer_access(body)
-		body["layout"] = EnvironmentInstance.ensure_generated_layout(body)
-		states[str(state_id_value)] = body
-	environment["layer_states"] = states
-	environment["layer_ambient_lines"] = JsonCoerceScript._string_array(JsonCoerceScript._copy_array(environment.get("layer_ambient_lines", [])))
-	environment["layer_ambient_label"] = str(environment.get("layer_ambient_label", "")).strip_edges()
-	environment["layer_ambient_prop"] = str(environment.get("layer_ambient_prop", "")).strip_edges()
-	environment["layer_ambient_rotate_actions"] = maxi(1, int(environment.get("layer_ambient_rotate_actions", 1)))
-	environment["layer_ambient_index"] = maxi(0, int(environment.get("layer_ambient_index", 0)))
-	environment["layer_ambient_line"] = str(environment.get("layer_ambient_line", "")).strip_edges()
-
-
-static func _normalize_private_layer_access(environment: Dictionary) -> void:
-	if str(environment.get("archetype_id", "")) != TIER_TWO_UNDERGROUND_SOURCE_ID:
-		return
-	var transitions := JsonCoerceScript._copy_array(environment.get("layer_transitions", []))
-	for value in transitions:
-		if typeof(value) != TYPE_DICTIONARY or str(value.get("target_layer_id", "")) != "back_room":
-			continue
-		value["requires_current_access"] = true
-		value["locked_reason"] = "Rook keeps this door for made company or people he escorts."
-		var configured_rank := CrewStateModelScript.back_room_min_rank()
-		value["access_paths"] = [{"method": "crew_rank", "min_crew_rank": configured_rank}, {"method": "rook_escort", "flags_any": ["rook_escort_punchline_back_room"]}]
-	environment["layer_transitions"] = transitions
-
-
-static func _normalize_scenario_recent(value: Dictionary) -> Dictionary:
-	var result: Dictionary = {}
-	for archetype_value in value.keys():
-		var archetype_id := str(archetype_value).strip_edges()
-		if archetype_id.is_empty():
-			continue
-		var recent := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(value.get(archetype_value, [])))
-		if recent.size() > 3:
-			recent = recent.slice(0, 3)
-		if not recent.is_empty():
-			result[archetype_id] = recent
-	return result
-
-
-static func _normalize_environment_situation_cycles(value: Dictionary) -> Dictionary:
-	var result: Dictionary = {}
-	for node_value in value.keys():
-		var node_id := str(node_value).strip_edges()
-		var record_value: Variant = value.get(node_value, {})
-		if node_id.is_empty() or typeof(record_value) != TYPE_DICTIONARY:
-			continue
-		var record: Dictionary = record_value
-		var cycle_id := str(record.get("cycle_id", "")).strip_edges()
-		if cycle_id.is_empty():
-			continue
-		result[node_id] = {
-			"cycle_id": cycle_id,
-			"scenario_id": str(record.get("scenario_id", "")).strip_edges(),
-		}
-		for key in ["schedule_version", "phase", "opened_at", "closes_at", "scenario_closes_at", "history", "base_profiles"]:
-			if record.has(key):
-				var retained: Variant = record.get(key)
-				result[node_id][key] = retained.duplicate(true) if typeof(retained) in [TYPE_ARRAY, TYPE_DICTIONARY] else retained
-	return result
-
-
-static func _normalize_closing_time_state(data: Dictionary) -> Dictionary:
-	if data.is_empty():
-		return {}
-	var phase := str(data.get("phase", "")).strip_edges()
-	if phase != CLOSING_TIME_PHASE_GRACE and phase != CLOSING_TIME_PHASE_FORCED_TRAVEL:
-		return {}
-	var environment_id := str(data.get("environment_id", "")).strip_edges()
-	var display_name := str(data.get("display_name", environment_id.replace("_", " ").capitalize())).strip_edges()
-	if display_name.is_empty():
-		display_name = "This venue"
-	return {
-		"phase": phase,
-		"environment_id": environment_id,
-		"world_node_id": str(data.get("world_node_id", "")).strip_edges(),
-		"archetype_id": str(data.get("archetype_id", environment_id)).strip_edges(),
-		"display_name": display_name,
-		"started_game_clock_minutes": maxi(0, int(data.get("started_game_clock_minutes", 0))),
-		"started_minute_of_day": clampi(int(data.get("started_minute_of_day", 0)), 0, EnvironmentHours.MINUTES_PER_DAY - 1),
-		"grace_actions_remaining": maxi(0, int(data.get("grace_actions_remaining", 0))),
-		"message": str(data.get("message", "%s is closing." % display_name)),
-	}
-
-
-func _normalize_event_cadence(data: Dictionary) -> Dictionary:
-	if data.is_empty():
-		return _new_event_cadence_state()
-	var normalized := data.duplicate(true)
-	normalized["rng_seed"] = maxi(1, int(normalized.get("rng_seed", seed_value)))
-	normalized["rng_state"] = maxi(1, int(normalized.get("rng_state", normalized.get("rng_seed", seed_value))))
-	normalized["action_index"] = maxi(0, int(normalized.get("action_index", 0)))
-	normalized["last_world_event_action"] = int(normalized.get("last_world_event_action", -9999))
-	normalized["last_modal_closed_action"] = int(normalized.get("last_modal_closed_action", -9999))
-	normalized["visit_key"] = str(normalized.get("visit_key", ""))
-	normalized["visit_should_fire"] = bool(normalized.get("visit_should_fire", false))
-	normalized["visit_min_action"] = maxi(0, int(normalized.get("visit_min_action", 0)))
-	normalized["visit_event_count"] = maxi(0, int(normalized.get("visit_event_count", 0)))
-	normalized["visit_event_ids"] = JsonCoerceScript._copy_array(normalized.get("visit_event_ids", []))
-	normalized["seen_event_counts"] = JsonCoerceScript._copy_dict(normalized.get("seen_event_counts", {}))
-	normalized["visit_count"] = maxi(0, int(normalized.get("visit_count", 0)))
-	normalized["quiet_visit_count"] = maxi(0, int(normalized.get("quiet_visit_count", 0)))
-	return normalized
-
-
-static func _normalize_music_arrangement_state(data: Dictionary) -> Dictionary:
-	if data.is_empty():
-		return {}
-	var history := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(data.get("section_history", [])))
-	while history.size() > 8:
-		history.pop_front()
-	return {
-		"visit_id": str(data.get("visit_id", "")).strip_edges(),
-		"track_id": str(data.get("track_id", "")).strip_edges(),
-		"recipe_id": str(data.get("recipe_id", "")).strip_edges(),
-		"cursor": maxi(0, int(data.get("cursor", 0))),
-		"harmonic_section": str(data.get("harmonic_section", "A")).strip_edges().to_upper(),
-		"last_phrase_event_index": maxi(-1, int(data.get("last_phrase_event_index", -1))),
-		"last_phrase_event_token": str(data.get("last_phrase_event_token", "")).strip_edges(),
-		"phrase_slot": maxi(0, int(data.get("phrase_slot", 0))),
-		"section_history": history,
-		"selected_variant_ids": _normalize_music_variant_ids(data.get("selected_variant_ids", {})),
-		"role_epochs": _normalize_music_role_epochs(data.get("role_epochs", {})),
-		"selected_role_epochs": _normalize_music_role_epochs(data.get("selected_role_epochs", {})),
-	}
-
-
-static func _normalize_music_tempo_state(data: Dictionary) -> Dictionary:
-	if data.is_empty():
-		return {}
-	return {
-		"profile_id": str(data.get("profile_id", "")).strip_edges(),
-		"enabled": bool(data.get("enabled", false)),
-		"current_bpm": clampf(float(data.get("current_bpm", 82.0)), 40.0, 260.0),
-		"target_bpm": clampf(float(data.get("target_bpm", 82.0)), 40.0, 260.0),
-		"source_heat": clampf(float(data.get("source_heat", 0.0)), 0.0, 100.0),
-		"transport_beats": maxf(0.0, float(data.get("transport_beats", 0.0))),
-		"source_position": maxf(0.0, float(data.get("source_position", 0.0))),
-	}
-
-
-static func _normalize_music_choreography_state(data: Dictionary) -> Dictionary:
-	if data.is_empty():
-		return {}
-	return {
-		"profile_id": str(data.get("profile_id", "")).strip_edges(),
-		"visit_bar": maxi(0, int(data.get("visit_bar", 0))),
-		"stage_id": str(data.get("stage_id", "")).strip_edges(),
-		"stage_index": maxi(-1, int(data.get("stage_index", -1))),
-		"next_boundary_bar": maxi(-1, int(data.get("next_boundary_bar", -1))),
-		"last_fill_bar": int(data.get("last_fill_bar", -9999)),
-		"scheduled_transition": JsonCoerceScript._copy_dict(data.get("scheduled_transition", {})),
-		"feature_release_bar": maxi(-1, int(data.get("feature_release_bar", -1))),
-		"role_target": _normalize_music_role_gains(data.get("role_target", {})),
-		"role_live": _normalize_music_role_gains(data.get("role_live", {})),
-	}
-
-
-static func _normalize_music_role_gains(value: Variant) -> Dictionary:
-	var source := JsonCoerceScript._copy_dict(value)
-	var result := {}
-	for key_value in source.keys():
-		var key := str(key_value).strip_edges()
-		if not key.is_empty():
-			result[key] = clampf(float(source.get(key_value, 1.0)), 0.0, 1.0)
-	return result
-
-
-static func _normalize_music_variant_ids(value: Variant) -> Dictionary:
-	var source := JsonCoerceScript._copy_dict(value)
-	var result := {}
-	for key_value in source.keys():
-		var key := str(key_value).strip_edges()
-		if not key.is_empty():
-			result[key] = str(source.get(key_value, "")).strip_edges()
-	return result
-
-
-static func _normalize_music_role_epochs(value: Variant) -> Dictionary:
-	var source := JsonCoerceScript._copy_dict(value)
-	var result := {}
-	for key_value in source.keys():
-		var key := str(key_value).strip_edges()
-		if not key.is_empty():
-			result[key] = maxi(0, int(source.get(key_value, 0)))
-	return result
-
-
-static func _normalize_item_offers(offers: Array) -> Array:
-	var result: Array = []
-	for offer in offers:
-		if typeof(offer) != TYPE_DICTIONARY:
-			continue
-		var item_offer := (offer as Dictionary).duplicate(true)
-		if item_offer.has("price"):
-			item_offer["price"] = int(item_offer.get("price", 0))
-		if item_offer.has("forfeited_pawn_shelf"):
-			item_offer["forfeited_pawn_shelf"] = bool(item_offer.get("forfeited_pawn_shelf", false))
-		result.append(item_offer)
-	return result
-
-
-static func _normalize_home_containers(containers: Array) -> Array:
-	var result: Array = []
-	for container_value in containers:
-		if typeof(container_value) != TYPE_DICTIONARY:
-			continue
-		var container: Dictionary = container_value
-		var container_id := str(container.get("id", "")).strip_edges()
-		var item_id := str(container.get("item_id", "")).strip_edges()
-		if container_id.is_empty():
-			container_id = item_id
-		if container_id.is_empty() or item_id.is_empty():
-			continue
-		var normalized_items: Array = []
-		for item_value in JsonCoerceScript._copy_array(container.get("items", [])):
-			var stored_item_id := str(item_value).strip_edges()
-			if not stored_item_id.is_empty():
-				normalized_items.append(stored_item_id)
-		var capacity := maxi(0, int(container.get("capacity", normalized_items.size())))
-		if normalized_items.size() > capacity and capacity > 0:
-			normalized_items = normalized_items.slice(0, capacity)
-		var normalized_container := {
-			"id": container_id,
-			"item_id": item_id,
-			"display_name": str(container.get("display_name", item_id.replace("_", " ").capitalize())),
-			"capacity": capacity,
-			"items": normalized_items,
-		}
-		if bool(container.get("meta_loadout", false)):
-			normalized_container["meta_loadout"] = true
-			normalized_container["meta_container_instance_id"] = maxi(0, int(container.get("meta_container_instance_id", 0)))
-			var item_definitions := JsonCoerceScript._copy_dict(container.get("item_definitions", {}))
-			var normalized_definitions := {}
-			for stored_item_id in normalized_items:
-				var stored_definition := JsonCoerceScript._copy_dict(item_definitions.get(stored_item_id, {}))
-				if not stored_definition.is_empty():
-					normalized_definitions[stored_item_id] = stored_definition
-			normalized_container["item_definitions"] = normalized_definitions
-		result.append(normalized_container)
-	return result
-
-
-static func _normalize_home_state(data: Dictionary) -> Dictionary:
-	if data.is_empty():
-		return {}
-	var normalized := data.duplicate(true)
-	var lost := bool(normalized.get("lost", false))
-	normalized["active"] = bool(normalized.get("active", not lost)) and not lost
-	normalized["lost"] = lost
-	normalized["act_index"] = maxi(0, int(normalized.get("act_index", 0)))
-	normalized["home_archetype_id"] = str(normalized.get("home_archetype_id", "")).strip_edges()
-	normalized["home_node_id"] = str(normalized.get("home_node_id", normalized.get("home_archetype_id", ""))).strip_edges()
-	normalized["parent_archetype_id"] = str(normalized.get("parent_archetype_id", "")).strip_edges()
-	normalized["display_name"] = str(normalized.get("display_name", normalized.get("home_archetype_id", "Home"))).strip_edges()
-	if normalized["display_name"].is_empty():
-		normalized["display_name"] = "Home"
-	normalized["started_day"] = maxi(1, int(normalized.get("started_day", 1)))
-	normalized["lost_day"] = maxi(0, int(normalized.get("lost_day", 0)))
-	normalized["lost_reason"] = str(normalized.get("lost_reason", ""))
-	var tenure := JsonCoerceScript._copy_dict(normalized.get("tenure", {}))
-	var tenure_type := str(tenure.get("type", "")).strip_edges().to_lower()
-	if tenure_type == HOME_TENURE_STAY:
-		tenure["type"] = HOME_TENURE_STAY
-		tenure["days_remaining"] = maxi(0, int(tenure.get("days_remaining", tenure.get("prepaid_days", 0))))
-		tenure["renewal_cost"] = maxi(0, int(tenure.get("renewal_cost", 0)))
-		tenure["renewal_days"] = maxi(1, int(tenure.get("renewal_days", 1)))
-		tenure["expiry_message"] = str(tenure.get("expiry_message", ""))
-	elif tenure_type == HOME_TENURE_RENT:
-		tenure["type"] = HOME_TENURE_RENT
-		tenure["rent_amount"] = maxi(0, int(tenure.get("rent_amount", 0)))
-		tenure["due_day"] = maxi(1, int(tenure.get("due_day", 1)))
-		tenure["cycle_days"] = maxi(1, int(tenure.get("cycle_days", 1)))
-		tenure["grace_days"] = maxi(0, int(tenure.get("grace_days", 0)))
-		tenure["payment_label"] = str(tenure.get("payment_label", "rent")).strip_edges().to_lower()
-		if str(tenure.get("payment_label", "")).is_empty():
-			tenure["payment_label"] = "rent"
-		tenure["action_label"] = str(tenure.get("action_label", "Pay %s" % str(tenure.get("payment_label", "rent")).capitalize())).strip_edges()
-		if str(tenure.get("action_label", "")).is_empty():
-			tenure["action_label"] = "Pay %s" % str(tenure.get("payment_label", "rent")).capitalize()
-		tenure["eviction_message"] = str(tenure.get("eviction_message", ""))
-	else:
-		tenure = {}
-	normalized["tenure"] = tenure
-	return normalized
-
-
 static func action_authority_table_binding(state_key: String, environment: Dictionary) -> String:
 	var clean_state_key := state_key.strip_edges()
 	var game_id := clean_state_key.get_slice(":", 0)
@@ -16721,47 +5490,6 @@ static func action_authority_table_binding(state_key: String, environment: Dicti
 	if not clean_state_key.is_empty() and clean_state_key != game_id:
 		binding += ":%s" % clean_state_key
 	return binding
-
-
-static func _normalize_owned_game_states(value: Variant) -> Dictionary:
-	if value is not Dictionary:
-		return {}
-	var states: Dictionary = value
-	var result := {}
-	for key in states:
-		var game_id := str(key)
-		if game_id.is_empty():
-			continue
-		var state: Variant = states[key]
-		if state is Dictionary:
-			result[game_id] = state
-	return result
-
-
-static func _normalize_economic_profile(profile: Dictionary) -> Dictionary:
-	var result := profile.duplicate(true)
-	for key in ["stake_floor", "stake_ceiling"]:
-		if result.has(key):
-			result[key] = int(result.get(key, 0))
-	if typeof(result.get("game_stake_floor_overrides", {})) == TYPE_DICTIONARY:
-		var normalized_floor_overrides: Dictionary = {}
-		var floor_overrides: Dictionary = result.get("game_stake_floor_overrides", {})
-		for game_id in floor_overrides.keys():
-			var normalized_id := str(game_id).strip_edges()
-			if normalized_id.is_empty():
-				continue
-			normalized_floor_overrides[normalized_id] = maxi(0, int(floor_overrides.get(game_id, 0)))
-		result["game_stake_floor_overrides"] = normalized_floor_overrides
-	if typeof(result.get("game_stake_ceiling_overrides", {})) == TYPE_DICTIONARY:
-		var normalized_overrides: Dictionary = {}
-		var overrides: Dictionary = result.get("game_stake_ceiling_overrides", {})
-		for game_id in overrides.keys():
-			var normalized_id := str(game_id).strip_edges()
-			if normalized_id.is_empty():
-				continue
-			normalized_overrides[normalized_id] = maxi(0, int(overrides.get(game_id, 0)))
-		result["game_stake_ceiling_overrides"] = normalized_overrides
-	return result
 
 
 func _fractional_bankroll_limit(divisor: int) -> int:

@@ -882,8 +882,10 @@ func surface_add_drag_hit(rect: Rect2, action: String, index: int = -1) -> void:
 	hit_regions.append({"rect": rect, "action": action, "index": index, "drag": true})
 
 
-func surface_add_hold_hit(rect: Rect2, action: String, index: int = -1) -> void:
+func surface_add_hold_hit(rect: Rect2, action: String, index: int = -1, focusable: bool = false) -> void:
 	hit_regions.append({"rect": rect, "action": action, "index": index, "drag": true, "keyboard_hold": true})
+	if focusable:
+		(hit_regions[-1] as Dictionary)["button_focus"] = true
 
 
 func surface_region_hovered(action: String, index: int = -1) -> bool:
@@ -1170,6 +1172,9 @@ func _handle_surface_button_input(event: InputEvent) -> bool:
 	var forwards := event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down")
 	var activate := event.is_action_pressed("ui_accept")
 	if event.is_action_pressed("ui_cancel"):
+		if captured_surface_keyboard:
+			_cancel_captured_surface_pointer()
+			return true
 		var detail := str(state.get("boss_table_detail", ""))
 		if not detail.is_empty():
 			surface_action.emit("blackjack_boss_terms" if detail == "terms" else "blackjack_boss_help", 0, false)
@@ -1197,6 +1202,11 @@ func _handle_surface_button_input(event: InputEvent) -> bool:
 	var button: Dictionary = buttons[selected]
 	surface_button_action = str(button.get("action", ""))
 	surface_button_index = int(button.get("index", 0))
+	if activate and bool(button.get("keyboard_hold", false)):
+		reject_orphan_surface_events = false
+		if captured_surface_action.is_empty():
+			_begin_keyboard_hold(button)
+		return true
 	if activate:
 		var reason := _surface_action_block_reason(surface_button_action)
 		if reason.is_empty():
@@ -1221,8 +1231,11 @@ func _activate_keyboard_hold() -> void:
 			break
 		if selected_region.is_empty():
 			selected_region = region
-	if selected_region.is_empty():
-		return
+	if not selected_region.is_empty():
+		_begin_keyboard_hold(selected_region)
+
+
+func _begin_keyboard_hold(selected_region: Dictionary) -> void:
 	var raw_action := str(selected_region.get("action", ""))
 	var raw_index := int(selected_region.get("index", -1))
 	var resolved := _resolved_surface_action_binding(raw_action, raw_index)

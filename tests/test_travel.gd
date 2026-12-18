@@ -26,8 +26,8 @@ class CabinetEntryHost extends FoundationMain:
 		paths.erase("res://scripts/games/pull_tabs.gd")
 		return paths
 
-	func _request_game_module_script_prewarm() -> void:
-		super._request_game_module_script_prewarm()
+	func _request_game_module_script_prewarm(game_ids: Array = []) -> void:
+		super._request_game_module_script_prewarm(game_ids)
 		game_module_script_prewarm_requests.erase(GameModuleRegistryScript.SLOT_MODULE_PATH)
 		game_module_script_prewarm_requests.erase(SCRATCH_TICKETS_MODULE_PATH)
 		game_module_script_prewarm_requests.erase("res://scripts/games/pull_tabs.gd")
@@ -249,6 +249,21 @@ func _play_and_save(app) -> String:
 	var before := SLOT_STATE.read_machine(run.current_environment, machine_key)
 	var cash_before := run.bankroll
 	app._on_game_surface_action("slot_bet", 0, false)
+	app._on_game_surface_action("slot_auto_toggle", 0, false)
+	var automatic := SLOT_STATE.read_machine(run.current_environment, machine_key)
+	var due := int(automatic.get("slot_autoplay_next_msec", 0))
+	run.bankroll = int(SLOT_STATE.BET_OPTIONS[0]["total_credits"])
+	var command: Dictionary = app.current_game.surface_auto_action_command(
+		{"surface_time_msec": due}, run, run.current_environment)
+	app.table_commands.apply_surface_command(command)
+	if app.pending_wager_confirm_action_id != "spin":
+		return "Autoplay did not ask before risking the last cash."
+	run.bankroll = cash_before
+	app.confirm_pending_wager_action()
+	var declined := SLOT_STATE.read_machine(run.current_environment, machine_key)
+	if not app.pending_wager_confirm_action_id.is_empty() or run.bankroll != cash_before \
+			or int(declined.get("spin_count", 0)) != int(before.get("spin_count", 0)):
+		return "A stale autoplay quote spent money or started a spin."
 	app._on_game_surface_action("slot_spin", 0, false)
 	if not app.pending_wager_confirm_action_id.is_empty():
 		app.confirm_pending_wager_action()
@@ -264,6 +279,12 @@ func _play_and_save(app) -> String:
 	app.back_to_environment()
 	if app.current_game != null:
 		return "The settled Slot round did not return to the venue floor."
+	var settled := _resume_state(run, machine_key).duplicate(true)
+	var settled_minute := run.game_clock_minutes
+	var rejected: Dictionary = app._travel_to("back_alley", "Home", {"enabled": false}, true)
+	if rejected.get("ok", false) or app.run_state != run or app.current_game != null \
+			or run.game_clock_minutes != settled_minute or _resume_state(run, machine_key) != settled:
+		return "A closed return route changed the venue, wallet, time or settled Slot round."
 	var generation: int = app.autosave_completed_generation
 	app.open_run_menu()
 	app.save_run_from_menu()
@@ -1166,8 +1187,12 @@ func _check_rafi_ride(app: FoundationMain) -> String:
 	var clock := run.game_clock_minutes
 	var cash := run.bankroll
 	var rng := run.rng_state
+	# An earlier confirmation must not choose the response to a new offer.
+	app.popup_choices.focus_choice_id = "decline"
 	if not app._review_character_offer(OFFER_ID):
 		return "The offered ride did not quote a reachable destination."
+	if not app.popup_choices.focus_choice_id.is_empty():
+		return "The ride offer inherited a choice from the previous prompt."
 	var popup: Dictionary = app.pending_event_choice_popup_snapshot
 	var preview: Dictionary = popup.get("route_preview", {})
 	var expected_arrival := int(preview.get("arrival_game_clock_minutes", -1))

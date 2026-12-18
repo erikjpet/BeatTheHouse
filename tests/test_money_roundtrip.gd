@@ -297,14 +297,14 @@ func _check_blackjack_cufflinks() -> void:
 		if loadout.is_empty():
 			await _tick()
 			var wallet := app.run_state.grand_casino_chips
-			app._on_game_surface_pointer_action("blackjack_peek", 0, "begin", peek_pos)
+			app.game_surface_canvas.surface_pointer_action.emit("blackjack_peek", 0, "begin", peek_pos)
 			await _tick()
-			app._on_game_surface_pointer_action("blackjack_peek", 0, "cancel", peek_pos)
+			app.game_surface_canvas.surface_pointer_action.emit("blackjack_peek", 0, "cancel", peek_pos)
 			await _tick()
 			if bool(app.game_surface_canvas.state.get("dealer_hole_visible", false)) or wallet != app.run_state.grand_casino_chips or not _incomplete():
 				_fail(GAME, "cancelling a lift revealed the hole card or changed the wager")
 				return
-			app._on_game_surface_pointer_action("blackjack_peek", 0, "begin", peek_pos)
+			app.game_surface_canvas.surface_pointer_action.emit("blackjack_peek", 0, "begin", peek_pos)
 		var watched_peek_available := false
 		var focus: Dictionary = {}
 		for _step in range(8):
@@ -333,7 +333,7 @@ func _check_blackjack_cufflinks() -> void:
 		var history_start := app.run_state.story_log.size()
 		var blocked_start := app.deferred_embedded_refresh_blocked_surface_input_count
 		if loadout.is_empty():
-			app._on_game_surface_pointer_action("blackjack_peek", 0, "end", peek_pos)
+			app.game_surface_canvas.surface_pointer_action.emit("blackjack_peek", 0, "end", peek_pos)
 		else:
 			app._on_game_surface_action("blackjack_peek", 0, true)
 		await _tick()
@@ -563,7 +563,10 @@ func _check_first_gold_blackjack_deal() -> void:
 	if not await _open_gold_fixture_blackjack():
 		return
 	app.set_selected_stake(10, true)
-	await _click(DEAL)
+	app._on_game_surface_action(DEAL, 0)
+	if app.show_game_library_launcher and not await _check_practice_return_during_deal():
+		return
+	await _tick()
 	if not await _finish(GAME, {}):
 		return
 	app.back_to_environment()
@@ -681,6 +684,34 @@ func _check_first_gold_blackjack_deal() -> void:
 	if _account(restored) != settled or restored.story_log.slice(first_event) != run.story_log.slice(first_event) \
 			or int(restored.demo_objective_status().get("players_card_segment_games", -1)) != 1:
 		_fail(GAME, "restoring the settled Gold-stage hand changed money, the journal, or qualification")
+
+
+func _check_practice_return_during_deal() -> bool:
+	var run := app.run_state
+	var game := app.current_game
+	var machine := game.transient_state_key_context()
+	var debited := _account()
+	if not app.deferred_embedded_refresh_pending:
+		_fail("blackjack", "Deal did not schedule the table refresh before practice")
+		return false
+	app.open_game_test_menu()
+	if not app._crt_practice_active():
+		_fail("blackjack", "the game library failed to park the dealt hand")
+		return false
+	# Stay in the selector beyond the original callback's three-frame wait.
+	for _frame in range(5):
+		await process_frame
+	app.close_game_test_menu()
+	if app.run_state != run or app.current_game != game or game.transient_state_key_context() != machine \
+			or not app.surface_refresh.deferred_embedded_action_refresh_identity_is_current():
+		_fail("blackjack", "practice did not rebind the pending refresh to the restored table")
+		return false
+	for _frame in range(5):
+		await process_frame
+	if app.deferred_embedded_refresh_pending or _account() != debited:
+		_fail("blackjack", "resuming after practice blocked input or changed the wager")
+		return false
+	return true
 
 
 func _deal_with_gold_autosave_in_flight(canvas: Control, position: Vector2) -> bool:
@@ -1257,29 +1288,29 @@ func _check_interrupted_roulette_confirmation() -> void:
 		_fail("roulette", "recovered table did not reserve the stake for a live launch")
 		return
 	var reserved := _account()
-	var pointer := app._on_game_surface_pointer_action
-	pointer.call("roulette_nudge", 0, "begin", Vector2.ZERO)
-	pointer.call("roulette_nudge", 0, "cancel", Vector2.ZERO)
-	pointer.call("roulette_nudge", 0, "end", Vector2.ZERO)
+	var pointer: Signal = app.game_surface_canvas.surface_pointer_action
+	pointer.emit("roulette_nudge", 0, "begin", Vector2.ZERO)
+	pointer.emit("roulette_nudge", 0, "cancel", Vector2.ZERO)
+	pointer.emit("roulette_nudge", 0, "end", Vector2.ZERO)
 	if _account() != reserved or app.game_surface_canvas.state.nudge.held:
 		_fail("roulette", "cancelled charge changed the wager or stayed pressed")
 		return
 	var target := int(flight.resolved_at_msec) + int(flight.nudge_plan.target)
 	_set_table_time(target - RouletteGame.Nudge.FULL_CHARGE_MSEC)
-	pointer.call("roulette_nudge", 0, "begin", Vector2.ZERO)
+	pointer.emit("roulette_nudge", 0, "begin", Vector2.ZERO)
 	_set_table_time(target)
 	app.next_game_surface_realtime_refresh_units = 0
 	app._advance_game_surface_realtime_state()
 	var quote: Dictionary = app.game_surface_canvas.state.nudge
-	pointer.call("roulette_nudge", 0, "end", Vector2.ZERO)
+	pointer.emit("roulette_nudge", 0, "end", Vector2.ZERO)
 	var preview: Dictionary = app.game_surface_canvas.state.last_result
 	if not preview.get("nudged", false) or _account() != reserved or not _incomplete() \
 			or quote.power != 1.0 or preview.nudge_result.heat != quote.heat or preview.nudge_result.grade != "perfect":
 		_fail("roulette", "tap failed to redirect the live flight before settlement")
 		return
 	_set_table_time(app.test_time + 100)
-	pointer.call("roulette_nudge", 0, "begin", Vector2.ZERO)
-	pointer.call("roulette_nudge", 0, "end", Vector2.ZERO)
+	pointer.emit("roulette_nudge", 0, "begin", Vector2.ZERO)
+	pointer.emit("roulette_nudge", 0, "end", Vector2.ZERO)
 	app._prepare_foundation_run_save()
 	if not await _restore("roulette", app.run_state.to_dict().duplicate(true), reserved):
 		return

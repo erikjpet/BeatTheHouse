@@ -21,6 +21,7 @@ func _run() -> void:
 	_check_rourke_call_follows_rooms(library, failures)
 	_check_cashless_cage_redemption(library, failures)
 	_check_count_keeps_its_live_table(library, failures)
+	_check_peek_lesson(library, failures)
 	_check_scene_souvenir_luck(library, failures)
 	_check_scenario_dispatch(failures)
 	_check_shelter_signage(library, failures)
@@ -36,6 +37,15 @@ func _run() -> void:
 	for failure in failures:
 		push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_peek_lesson(library: ContentLibrary, failures: Array[String]) -> void:
+	var lesson := library.tutorial_lesson("tutorial_blackjack_peek")
+	if CoachViewModel.completion_matches(lesson, "blackjack_peek") \
+			or CoachViewModel.state_completion_matches(lesson, {"game": {"peek_used": false}}):
+		failures.append("Starting or cancelling a lift dismissed the Peek lesson.")
+	if not CoachViewModel.state_completion_matches(lesson, {"game": {"peek_used": true}}):
+		failures.append("Using Peek left the player waiting for another lift.")
 
 
 func _check_talk_countdown_snapshot(failures: Array[String]) -> void:

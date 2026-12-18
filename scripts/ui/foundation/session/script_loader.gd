@@ -1,0 +1,301 @@
+extends RefCounted
+
+const RUN_UI_STAGE_SCRIPT_FIELDS := {
+	0: ["GameSurfaceCanvasScript", "SfxPlayerScript", "FoundationHudBarScript", "EnvironmentHeaderScript", "RunReportScreenScript", "RunReportViewModelScript", "HeatGainFeedbackOverlayScript", "EnvironmentInteractionViewModelScript", "EnvironmentInteractionControllerScript", "FoundationActionViewModelScript", "TerminalConsequenceViewModelScript", "FoundationHudViewModelScript", "CageCounterViewModelScript", "CageAtmViewModelScript"],
+	1: ["TalkDockScript"],
+	6: ["RunInventoryScreenScript", "RunInventoryViewModelScript"],
+	7: ["MetaItemInteractionScreenScript", "BagOpenReelScript", "MetaItemInteractionViewModelScript", "BagOpenReelViewModelScript"],
+	8: ["RunJournalViewModelScript"],
+	10: ["WorldMapCanvasScript", "WorldMapOverlayControllerScript", "FoundationTravelViewModelScript"],
+	11: ["ItemFoundPopupScript"],
+	12: ["CoachOverlayScript", "CoachViewModelScript"],
+}
+
+var app: FoundationMain
+var script_prewarm_active_path := ""
+var _web_script_prewarm_frame := -1
+var run_ui_script_prewarm_requests: Dictionary = {}
+var _ui_results: Dictionary = {}
+
+
+func _init(scene: FoundationMain) -> void:
+	app = scene
+
+
+func discard_script_prewarm_requests() -> void:
+	if app.script_prewarm_thread != null:
+		if app.script_prewarm_thread.is_started():
+			app.script_prewarm_thread.wait_to_finish()
+		app.script_prewarm_thread = null
+	script_prewarm_active_path = ""
+	run_ui_script_prewarm_requests.clear()
+	app.game_module_script_prewarm_requests.clear()
+	_ui_results.clear()
+	app.script_prewarm_terminal_results.clear()
+
+
+func _queue_script_prewarm_request(requests: Dictionary, script_path: String) -> void:
+	if app.script_prewarm_stopping or script_path.is_empty() or app.script_prewarm_terminal_results.has(script_path):
+		return
+	requests[script_path] = true
+
+
+func _next_script_prewarm_path() -> String:
+	if not run_ui_script_prewarm_requests.is_empty():
+		return str(run_ui_script_prewarm_requests.keys()[0])
+	if not app.game_module_script_prewarm_requests.is_empty():
+		return str(app.game_module_script_prewarm_requests.keys()[0])
+	return ""
+
+
+func _load_script_on_worker(script_path: String) -> Resource:
+	return ResourceLoader.load(script_path)
+
+
+func start_next_script_prewarm_worker() -> void:
+	if app.script_prewarm_stopping or app._crt_launch_waiting_for_prewarm or app.script_prewarm_thread != null:
+		return
+	var script_path := _next_script_prewarm_path()
+	if script_path.is_empty():
+		return
+	script_prewarm_active_path = script_path
+	app.script_prewarm_thread = Thread.new()
+	var start_error := app.script_prewarm_thread.start(
+		_load_script_on_worker.bind(script_path),
+		Thread.PRIORITY_LOW
+	)
+	if start_error == OK:
+		return
+	app.script_prewarm_thread = null
+	script_prewarm_active_path = ""
+	load_and_publish_script_prewarm_path(script_path)
+
+
+func poll_script_prewarm_worker() -> void:
+	if app.script_prewarm_stopping:
+		return
+	if OS.has_feature("web") and OS.has_feature("nothreads"):
+		var frame := Engine.get_process_frames()
+		if _web_script_prewarm_frame == frame:
+			return
+		var path := _next_script_prewarm_path()
+		if not path.is_empty():
+			_web_script_prewarm_frame = frame
+			load_and_publish_script_prewarm_path(path)
+		return
+	if app.script_prewarm_thread == null:
+		start_next_script_prewarm_worker()
+		return
+	if app.script_prewarm_thread.is_alive():
+		return
+	join_active_script_prewarm_worker()
+	start_next_script_prewarm_worker()
+
+
+func join_active_script_prewarm_worker() -> void:
+	if app.script_prewarm_thread == null:
+		return
+	var script_path := script_prewarm_active_path
+	var loaded_resource: Variant = null
+	if app.script_prewarm_thread.is_started():
+		loaded_resource = app.script_prewarm_thread.wait_to_finish()
+	app.script_prewarm_thread = null
+	script_prewarm_active_path = ""
+	_publish_script_prewarm_result(script_path, loaded_resource as Script,
+		run_ui_script_prewarm_requests.has(script_path), app.game_module_script_prewarm_requests.has(script_path))
+
+
+func _publish_script_prewarm_result(script_path: String, loaded_script: Script, publish_run_ui: bool, publish_game_module: bool) -> void:
+	app.script_prewarm_terminal_results[script_path] = loaded_script
+	run_ui_script_prewarm_requests.erase(script_path)
+	app.game_module_script_prewarm_requests.erase(script_path)
+	if publish_run_ui:
+		_ui_results[script_path] = loaded_script
+	if publish_game_module and loaded_script != null:
+		cache_game_module_script(script_path, loaded_script)
+
+
+func load_and_publish_script_prewarm_path(
+	script_path: String,
+	require_run_ui_result: bool = false,
+	require_game_module_result: bool = false
+) -> Script:
+	var publish_run_ui := require_run_ui_result or run_ui_script_prewarm_requests.has(script_path)
+	var publish_game_module := require_game_module_result or app.game_module_script_prewarm_requests.has(script_path)
+	# Join the worker before synchronous loading.
+	if app.script_prewarm_thread != null:
+		join_active_script_prewarm_worker()
+	var loaded_script: Script = _ui_results.get(script_path) as Script
+	if loaded_script == null:
+		loaded_script = app.game_module_script_cache.get(script_path) as Script
+	if loaded_script == null:
+		loaded_script = app.script_prewarm_terminal_results.get(script_path) as Script
+	if loaded_script == null:
+		loaded_script = _installed_run_ui_script_for_path(script_path)
+	if loaded_script == null and app.script_prewarm_terminal_results.has(script_path):
+		run_ui_script_prewarm_requests.erase(script_path)
+		app.game_module_script_prewarm_requests.erase(script_path)
+		return null
+	if loaded_script == null:
+		loaded_script = ResourceLoader.load(script_path) as Script
+	_publish_script_prewarm_result(script_path, loaded_script, publish_run_ui, publish_game_module)
+	return loaded_script
+
+
+func _run_ui_script_path(field_name: String) -> String:
+	if field_name == "WorldMapCanvasScript" and not ClassDB.class_exists(&"Camera3D"):
+		return "res://scripts/ui/world_map_canvas.gd"
+	return str(FoundationMain.RUN_UI_SCRIPT_PATHS.get(field_name, ""))
+
+
+func _installed_run_ui_script_for_path(script_path: String) -> Script:
+	for field_name_value in FoundationMain.RUN_UI_SCRIPT_PATHS.keys():
+		var field_name := str(field_name_value)
+		if _run_ui_script_path(field_name) != script_path:
+			continue
+		var installed_script := app.get(field_name) as Script
+		if installed_script != null:
+			return installed_script
+	return null
+
+
+func settle_script_prewarm_before_runtime() -> void:
+	if app.script_prewarm_thread != null:
+		join_active_script_prewarm_worker()
+	app.game_module_script_prewarm_requests.clear()
+
+
+func publish_cached_game_module_scripts_to_generator(target: RunGenerator = null) -> void:
+	if target == null:
+		target = app.generator
+	if target == null:
+		return
+	for module_path_value in app.game_module_script_cache.keys():
+		var module_path := str(module_path_value)
+		var module_script := app.game_module_script_cache.get(module_path) as Script
+		if not module_path.is_empty() and module_script != null:
+			target.cache_game_module_script(module_path, module_script)
+
+
+func consume_run_ui_script_prewarm_result(script_path: String) -> Variant:
+	if not _ui_results.has(script_path):
+		load_and_publish_script_prewarm_path(script_path, true)
+	var loaded_resource: Variant = _ui_results.get(script_path)
+	_ui_results.erase(script_path)
+	return loaded_resource
+
+
+func request_run_ui_script_prewarm() -> void:
+	if OS.has_feature("web"):
+		return
+	var ordered_fields: Array = []
+	for fields: Array in RUN_UI_STAGE_SCRIPT_FIELDS.values():
+		for field_name_value in fields:
+			if not ordered_fields.has(field_name_value):
+				ordered_fields.append(field_name_value)
+	for field_name_value in FoundationMain.RUN_UI_SCRIPT_PATHS.keys():
+		if not ordered_fields.has(field_name_value):
+			ordered_fields.append(field_name_value)
+	for field_name_value in ordered_fields:
+		var field_name := str(field_name_value)
+		var script_path := _run_ui_script_path(field_name)
+		if script_path.is_empty() \
+				or app.get(field_name) is Script \
+				or _ui_results.has(script_path) \
+				or app.script_prewarm_terminal_results.has(script_path) \
+				or run_ui_script_prewarm_requests.has(script_path):
+			continue
+		_queue_script_prewarm_request(run_ui_script_prewarm_requests, script_path)
+
+
+func queue_current_room_game_scripts() -> void:
+	if app.run_state == null:
+		return
+	var game_ids := FoundationMain.JsonCoerceScript._raw_string_array(app.run_state.current_environment.get("game_ids", []))
+	game_ids.append("scratch_tickets")
+	app._request_game_module_script_prewarm(game_ids)
+
+
+func queue_game_scripts(game_ids: Array = []) -> void:
+	if app.library == null or (OS.has_feature("web") and game_ids.is_empty()):
+		return
+	for definition_value in app.library.games:
+		if typeof(definition_value) != TYPE_DICTIONARY:
+			continue
+		var game_id := str(definition_value.get("id", ""))
+		if not game_ids.is_empty() and game_id not in game_ids:
+			continue
+		var module_path := str((definition_value as Dictionary).get("module_path", "")).strip_edges()
+		if module_path.is_empty() or module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
+			continue
+		if app.game_module_script_cache.has(module_path):
+			if app.generator != null:
+				app.generator.cache_game_module_script(module_path, app.game_module_script_cache.get(module_path) as Script)
+			continue
+		var resolved_ui_script := app.script_prewarm_terminal_results.get(module_path) as Script
+		if resolved_ui_script == null:
+			resolved_ui_script = _ui_results.get(module_path) as Script
+		if resolved_ui_script == null:
+			resolved_ui_script = _installed_run_ui_script_for_path(module_path)
+		if resolved_ui_script != null:
+			cache_game_module_script(module_path, resolved_ui_script)
+			continue
+		if app.script_prewarm_terminal_results.has(module_path) or app.game_module_script_prewarm_requests.has(module_path):
+			continue
+		if OS.has_feature("web"):
+			var order: Array = FoundationMain.WEB_CABINET_LOAD_ORDER.get(game_id, [])
+			for path: String in order:
+				if path != module_path and not ResourceLoader.has_cached(path):
+					_queue_script_prewarm_request(app.game_module_script_prewarm_requests, path)
+		_queue_script_prewarm_request(app.game_module_script_prewarm_requests, module_path)
+
+
+func cache_game_module_script(module_path: String, module_script: Script) -> void:
+	app.game_module_script_cache[module_path] = module_script
+	if app.generator != null:
+		app.generator.cache_game_module_script(module_path, module_script)
+
+
+func run_ui_stage_scripts_ready(stage_index: int) -> bool:
+	poll_script_prewarm_worker()
+	var stage_fields: Array = RUN_UI_STAGE_SCRIPT_FIELDS.get(stage_index, [])
+	for field_name_value in stage_fields:
+		var field_name := str(field_name_value)
+		if app.get(field_name) is Script:
+			continue
+		var script_path := _run_ui_script_path(field_name)
+		if not run_ui_script_prewarm_requests.has(script_path):
+			continue
+		if not _ui_results.has(script_path):
+			return false
+	return true
+
+
+func ensure_run_ui_stage_scripts(stage_index: int) -> bool:
+	var stage_fields: Array = RUN_UI_STAGE_SCRIPT_FIELDS.get(stage_index, [])
+	if stage_fields.is_empty():
+		return true
+	var staged_scripts: Dictionary = {}
+	for field_name_value in stage_fields:
+		var field_name := str(field_name_value)
+		if app.get(field_name) is Script:
+			continue
+		var script_path := _run_ui_script_path(field_name)
+		if script_path.is_empty():
+			record_build_failure(field_name, "an unregistered script path")
+			return false
+		var loaded_script: Variant = consume_run_ui_script_prewarm_result(script_path)
+		if not (loaded_script is Script):
+			record_build_failure(field_name, script_path)
+			return false
+		staged_scripts[field_name] = loaded_script
+	for field_name_value in staged_scripts.keys():
+		app.set(str(field_name_value), staged_scripts.get(field_name_value))
+	return true
+
+
+func record_build_failure(field_name: String, script_path: String) -> void:
+	if app.run_ui_build_failure_reason.is_empty():
+		app.run_ui_build_failure_reason = "Could not load %s from %s." % [field_name, script_path]
+		push_error("Run UI build stopped: %s" % app.run_ui_build_failure_reason)
+	app.run_ui_build_in_progress = false

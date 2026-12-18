@@ -1147,11 +1147,11 @@
         "choices": [{"id": "continue", "label": "I'll watch the Heat", "effects": {}, "end": true}]
       },
       "blackjack_lookaway": {
-        "text": "See that light on the felt? That's where the dealer is looking. Try Drink Pass or Chip Spill to draw it off the face-down card.",
+        "text": "The blue light follows the dealer's eyes. Try Drink Pass or Chip Spill. Watch the eye beside the face-down card.",
         "choices": [{"id": "continue", "label": "Create a lookaway", "effects": {}, "end": true}]
       },
       "blackjack_peek": {
-        "text": "Hold Peek to lift the corner. Release when the whole card is in shadow. If the light comes back, drag off the button to cancel. Getting caught can close the table.",
+        "text": "Hold Peek to lift the corner. Release when the eye closes and the light leaves the card. Drag off to cancel. Get caught and you could lose your seat.",
         "choices": [{"id": "continue", "label": "Take the Peek", "effects": {}, "end": true}]
       },
       "blackjack_peek_finish": {

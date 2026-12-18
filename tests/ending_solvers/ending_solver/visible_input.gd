@@ -4,6 +4,7 @@ const MainScene := preload("res://scenes/main.tscn")
 const Fidelity := preload("res://tests/ending_solvers/ending_solver/visible_host.gd")
 const PublicObservation := preload("res://scripts/core/run_solver/public_observation.gd")
 const POST_INPUT_SETTLE_FRAMES := 4
+const PEEK_HOLD_MSEC := 500
 
 var app: Control
 var committed_start_seed_text := ""
@@ -393,7 +394,9 @@ func _click_action(argument: String) -> Dictionary:
 		var local: Vector2 = surface.call("local_position_for_surface_action", action, index)
 		if not _inside_control(surface, local):
 			return {"ok": false, "reason": "game-surface action has no hittable visible position"}
-		await _push_mouse_click(surface.get_global_rect().position + local, false)
+		# The salon shows HOLD PEEK. The duel uses a button.
+		var hold_peek := action == "blackjack_peek" and not bool(public_game.get("boss_duel_active", false))
+		await _push_mouse_click(surface.get_global_rect().position + local, false, PEEK_HOLD_MSEC if hold_peek else 0)
 		return {"ok": true, "action": action, "index": index, "surface": "game"}
 	return {"ok": false, "reason": "no visible game or selected-room action: %s %d" % [action, index]}
 
@@ -501,11 +504,11 @@ func _type_text(value: String) -> Dictionary:
 	return {"ok": true, "characters": value.length(), "focused_id": str(focus.get_path())}
 
 
-func _push_mouse_click(position: Vector2, double_click: bool) -> void:
-	await _push_mouse_click_in_viewport(app.get_viewport(), position, double_click)
+func _push_mouse_click(position: Vector2, double_click: bool, hold_msec: int = 0) -> void:
+	await _push_mouse_click_in_viewport(app.get_viewport(), position, double_click, hold_msec)
 
 
-func _push_mouse_click_in_viewport(viewport: Viewport, position: Vector2, double_click: bool) -> void:
+func _push_mouse_click_in_viewport(viewport: Viewport, position: Vector2, double_click: bool, hold_msec: int = 0) -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.position = position
 	motion.global_position = position
@@ -519,7 +522,10 @@ func _push_mouse_click_in_viewport(viewport: Viewport, position: Vector2, double
 	press.position = position
 	press.global_position = position
 	viewport.push_input(press, true)
+	var release_at := Time.get_ticks_msec() + hold_msec
 	await process_frame
+	while Time.get_ticks_msec() < release_at:
+		await process_frame
 	var release := press.duplicate() as InputEventMouseButton
 	release.pressed = false
 	release.button_mask = 0

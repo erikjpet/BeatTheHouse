@@ -172,6 +172,35 @@ func _rourke_checkpoints(app) -> void:
 			"interrogation": await _check_ending_step(app, "rourke.prep", ["choose", "rourke_interrogation"])
 	_check(run.grand_casino_duel_active(run.current_environment), "Rourke checkpoint did not reach playable blackjack.")
 	await _check_ending_step(app, "rourke.duel", ["win_duel"], true)
+	_check_duel_peek(app, run)
+
+
+func _check_duel_peek(app, run: RunState) -> void:
+	# Exercise both decisions on the same hand, independent of the
+	# render clock and of where in his sweep Rourke started.
+	var game: BlackjackGame = app.current_game
+	var room := run.current_environment
+	var deal := game.surface_action_command("blackjack_deal", 0, false, {}, run, room)
+	var session: Dictionary = deal.get("ui_state", {})
+	# A natural ends before the player can peek. Give both sides a live hand.
+	session["player_hands"] = [{"cards": [{"rank": 9, "suit": 0}, {"rank": 7, "suit": 1}]}]
+	session["dealer_cards"] = [{"rank": 8, "suit": 2}, {"rank": 6, "suit": 3}]
+	var state := game.surface_state(run, room, session)
+	_check(state.get("peek_available", false), "A playable duel hand must allow a peek.")
+	for clear in [false, true]:
+		var found := false
+		for sample in range(10000, 18000, 50):
+			state["surface_time_msec"] = sample
+			var focus := game._dealer_focus_for_surface_state(null, state)
+			if not focus.spotlight.get("duel", false) or focus.peek_window_open != clear:
+				continue
+			session["surface_time_msec"] = sample
+			var result := game.surface_action_command("blackjack_peek", 0, false, session, run, room)
+			session = result.get("ui_state", {})
+			_check(bool(session.get("dealer_hole_visible", false)) == clear, "Rourke's peek ignored the dealer's sight.")
+			found = true
+			break
+		_check(found, "Rourke needs both a guarded card and an opening.")
 
 
 func _settle_ending_input(app) -> void:

@@ -426,8 +426,8 @@
     "resume_on_surface": true,
     "trigger": {"depends_on": ["tutorial_blackjack_lookaway"], "screen": "GAME", "environment_archetype": "small_underground_casino", "game_id": "blackjack", "state_predicates": [{"path": "game.hands_played", "op": "gte", "value": 1}, {"path": "game.hand_active", "op": "equals", "value": true}, {"path": "game.lookaway_started", "op": "equals", "value": true}]},
     "anchor": {"kind": "surface_action", "id": "blackjack_peek"},
-    "copy": "Hold Peek. Release when the whole card is in shadow. If the hand ends first, Deal again.",
-    "completion": {"type": "anchored_action", "action_id": "blackjack_peek"},
+    "copy": "Hold Peek. Release when the eye beside the card closes. Drag off to cancel. If the hand ends, deal again.",
+    "completion": {"type": "state_predicate", "state_predicates": [{"path": "game.peek_used", "op": "equals", "value": true}]},
     "gating": {"allowed_action_ids": ["blackjack_peek", "blackjack_deal", "blackjack_distraction"]}
   },
   {
