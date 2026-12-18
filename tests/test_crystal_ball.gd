@@ -63,6 +63,7 @@ func _ordinary(app) -> void:
 	var loaded_rows: Array = loaded.get("rows", [])
 	_check(loaded_rows.map(row_progress) == lines.rows.map(row_progress), "Continue changed checklist progress.")
 	app.run_state = run
+	await _check_advice_retry_in_same_room(app, run)
 	run.remove_item("crystal_ball")
 	app._request_crystal_ball_refresh()
 	_check(app._run_status_hud_model().objective_guidance.text != lines.step_hud, "An uncarried ball still owns HUD guidance.")
@@ -85,6 +86,33 @@ func _ordinary(app) -> void:
 		_check(response.get("message") == expected.get("teller"), "Par did not give the service's reading.")
 		_check(app.talk_dock.entry.get("event_id") == app.PAR_READING_EVENT_ID, "The paid reading did not open the talk dock.")
 		app._on_talk_dock_choice_requested(app.PAR_READING_EVENT_ID, "continue")
+
+
+func _check_advice_retry_in_same_room(app, run: RunState) -> void:
+	app._request_crystal_ball_refresh()
+	var prior: Dictionary = app.crystal_ball_service.refresh_now()
+	var location := run.current_world_node_id()
+	var previous_drunk := run.drunk_level
+	var chip: CrystalBallChip = app.structured_hud.crystal_ball_chip
+	app.user_settings.reduce_motion = false
+	app._render_crystal_ball_chip()
+	var pulses: Array[bool] = []
+	var on_tip := func(_lines: Dictionary) -> void:
+		pulses.append(bool(chip.current_snapshot().pulsing))
+	app.crystal_ball_service.tip_changed.connect(on_tip, Object.CONNECT_ONE_SHOT)
+	run.drunk_level = 75
+	app.crystal_ball_service._retry_after_settlement(app)
+	await create_timer(0.5).timeout
+	var next: Dictionary = app.crystal_ball_service.current()
+	_check(run.current_world_node_id() == location and next.get("intent") == "sober_up"
+		and chip.current_snapshot().tip != prior.get("step_hud"), "Deferred Crystal Ball advice did not reach the HUD in the same room.")
+	_check(chip.current_snapshot().tip == next.get("step_hud"), "The chip did not show the refreshed advice.")
+	_check(pulses == [true], "Changed advice did not pulse the Crystal Ball tab once.")
+	if app.crystal_ball_service.tip_changed.is_connected(on_tip):
+		app.crystal_ball_service.tip_changed.disconnect(on_tip)
+	run.drunk_level = previous_drunk
+	app.user_settings.reduce_motion = true
+	app._request_crystal_ball_refresh()
 
 
 func _first_night(app) -> void:

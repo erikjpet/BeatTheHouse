@@ -80,6 +80,7 @@ func set_tip(text: String, pulse: bool) -> void:
 	tooltip_text = "Crystal Ball: %s" % text if not text.is_empty() else "Crystal Ball: tap for your list."
 	if pulse and not _reduce_motion:
 		_pulse_ms = 0.0
+		queue_redraw()
 
 
 func current_snapshot() -> Dictionary:
@@ -105,4 +106,5 @@ func _draw() -> void:
 		return
 	var u := clampf(_pulse_ms / PULSE_MS, 0.0, 1.0)
 	var center := _icon_rect.position + _icon_rect.size * 0.5
+	draw_rect(Rect2(Vector2.ONE, size - Vector2(2, 2)), Color(RING_COLOR, 0.65 * (1.0 - u)), false, 1.5)
 	draw_arc(center, 3.0 + 19.0 * u, 0.0, TAU, 32, Color(RING_COLOR, 0.85 * (1.0 - u)), 2.0)
