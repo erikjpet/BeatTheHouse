@@ -5529,6 +5529,10 @@ func _refresh_economy(defer_bankroll_zero: bool = false) -> void:
 func has_pending_paid_game_resolution() -> bool:
 	var states: Variant = current_environment.get("game_states", {})
 	if states is Dictionary:
+		var claw: Variant = states.get("claw_machine", {})
+		if claw is Dictionary and int(claw.get("attempt", 0)) > 0 \
+				and claw.get("phase") in ["aim", "lift", "choice", "carry"]:
+			return true
 		var hand: Variant = states.get("crew_draw_poker", {})
 		if hand is Dictionary and hand.get("schema") == "crew_draw_table" \
 				and hand.get("phase") in ["preflop", "flop", "turn", "river"] \
