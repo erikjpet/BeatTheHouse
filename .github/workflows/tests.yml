@@ -26,7 +26,14 @@ jobs:
           mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/godot"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Import resources
-        run: godot --headless --path . --import
+        shell: bash
+        run: |
+          # Godot can exit successfully after a script fails to compile.
+          godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/import.log"; then
+            echo "::error::Godot reported a script error during import."
+            exit 1
+          fi
       - name: Run core game tests
         # Each case boots its own process, and travel includes a cold Continue.
         run: timeout --kill-after=10s 8m godot --headless --path . --script res://tests/run_all.gd
