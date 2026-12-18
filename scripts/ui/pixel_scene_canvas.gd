@@ -11,7 +11,7 @@ const PlacementSlots := preload("res://scripts/ui/pixel_scene/placement_slots.gd
 const PlacementEditor := preload("res://scripts/ui/pixel_scene/placement_editor.gd")
 const PlacementPanel := preload("res://scripts/ui/pixel_scene/placement_panel.gd")
 
-const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 const ROOM_UNLOCK_SECONDS := 4.0
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
@@ -21,16 +21,16 @@ signal bar_bottles_dropped(count: int)
 signal bar_pool_round_requested(key: String, phase: String)
 signal bar_pool_bid_requested(key: String, action: String, quote: int)
 signal bar_pool_match_boundary(key: String, phase: String)
-const TicketMarketMonitors := preload("res://scripts/ui/ticket_market_monitors.gd")
+const TicketMarketMonitors := preload("res://scripts/ui/tickets/ticket_market_monitors.gd")
 signal ticket_desk_requested(storage: bool, slot: int)
 var ticket_desk_mode := ""
 var ticket_table_focused := false:
 	set(value):
 		ticket_table_focused = value
 		_sync_room_names_button()
-const WallDisplay := preload("res://scripts/ui/scratch_wall_display.gd")
+const WallDisplay := preload("res://scripts/ui/tickets/scratch_wall_display.gd")
 var ticket_frames: Array = []
-const TicketStorageShelf := preload("res://scripts/ui/scratch_storage_shelf.gd")
+const TicketStorageShelf := preload("res://scripts/ui/tickets/scratch_storage_shelf.gd")
 var ticket_pile := TicketStorageShelf.Pile.new()
 const HOME_TICKET_DISPLAYS := {
 	"back_alley": Rect2(211, 39, 164, 112),
@@ -54,17 +54,17 @@ signal developer_slot_scale_requested(request: Dictionary)
 signal developer_placement_undo_requested(request: Dictionary)
 signal developer_slot_placement_shortcut_toggled(enabled: bool)
 
-const RoomOpportunities := preload("res://scripts/ui/room_opportunities.gd")
-const RoomObjectGuide := preload("res://scripts/ui/room_object_guide.gd")
+const RoomOpportunities := preload("res://scripts/ui/rooms/room_opportunities.gd")
+const RoomObjectGuide := preload("res://scripts/ui/rooms/room_object_guide.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
 const IconSpriteRendererScript := preload("res://scripts/ui/icon_sprite_renderer.gd")
 const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.gd")
 const DrunkDistortionOverlayScript := preload("res://scripts/ui/drunk_distortion_overlay.gd")
-const HeatFeedbackVisualsScript := preload("res://scripts/ui/heat_feedback_visuals.gd")
-const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
-const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slot_binder.gd")
-const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
+const HeatFeedbackVisualsScript := preload("res://scripts/ui/hud/heat_feedback_visuals.gd")
+const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environment_placement.gd")
+const EnvironmentSlotBinderScript := preload("res://scripts/core/rooms/environment_slot_binder.gd")
+const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
 const ScratchTicketRoomPropScript := preload("res://scripts/ui/game_props/scratch_ticket_room_prop.gd")
 const QueenPublicBarriers := preload("res://scripts/ui/scenario_renderers/queen_public_barriers.gd")
 const GRAND_CASINO_FIXED_GAME_VISUAL_SIZES := {
@@ -92,9 +92,9 @@ const C_WHITE := VisualStyleScript.WHITE
 const C_SOFT := VisualStyleScript.SOFT
 const C_SHADOW := VisualStyleScript.SHADOW
 const BOARD_SIZE := VisualStyleScript.ENVIRONMENT_BOARD_SIZE
-const ApartmentInterior := preload("res://scripts/ui/apartment_interior.gd")
+const ApartmentInterior := preload("res://scripts/ui/apartment/apartment_interior.gd")
 const BarInteriorArt := preload("res://scripts/ui/bar_interior_art.gd")
-const BarPoolView := preload("res://scripts/ui/bar_pool_view.gd")
+const BarPoolView := preload("res://scripts/ui/dive_bar/bar_pool_view.gd")
 const BAR_MAX_VISIBLE_WIDTH_FRACTION := 0.84
 const FOCUS_ZOOM := 1.38
 const FOCUS_LERP_SPEED := 9.5
@@ -1827,7 +1827,7 @@ func _draw_ticket_furniture() -> void:
 func _draw_room_observer() -> void:
 	if room_observer.is_empty() or not observer_clock.is_valid(): return
 	var observer_id := str(room_observer.get("id", ""))
-	var observer_model := preload("res://scripts/core/room_observer.gd")
+	var observer_model := preload("res://scripts/core/rooms/room_observer.gd")
 	var now := int(observer_clock.call())
 	var gaze := observer_model.pose(room_observer, now)
 	var anchor := _scene_object(str(room_observer.get("anchor_id", "")))

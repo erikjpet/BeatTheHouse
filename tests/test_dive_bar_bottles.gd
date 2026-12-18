@@ -1,10 +1,10 @@
 extends SceneTree
 
-const Meta := preload("res://scripts/core/meta_collection_service.gd")
-const Durable := preload("res://scripts/core/durable_store.gd")
+const Meta := preload("res://scripts/core/collection/meta_collection_service.gd")
+const Durable := preload("res://scripts/core/persistence/durable_store.gd")
 const BarArt := preload("res://scripts/ui/bar_interior_art.gd")
 const Menu := preload("res://scripts/ui/main_menu_room.gd")
-const Splash := preload("res://scripts/ui/dive_bar_bottle_splash.gd")
+const Splash := preload("res://scripts/ui/dive_bar/dive_bar_bottle_splash.gd")
 const Rng := preload("res://scripts/core/rng_stream.gd")
 
 

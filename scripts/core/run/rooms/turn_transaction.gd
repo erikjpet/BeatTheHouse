@@ -5,12 +5,12 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const PoliceEncounter := preload("res://scripts/core/run/world/police_encounter.gd")
 const RoomMembership := preload("res://scripts/core/run/rooms/room_membership.gd")
 const SaveNormalization := preload("res://scripts/core/run/persistence/save_normalization.gd")
-const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
-const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
+const ScenarioEngineScript := preload("res://scripts/core/scenarios/scenario_engine.gd")
+const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenarios/scenario_sequence_runtime.gd")
 const ScenarioSession := preload("res://scripts/core/run/rooms/scenario_session.gd")
 const SecurityPressure := preload("res://scripts/core/run/player/security_pressure.gd")
 const TownGeneration := preload("res://scripts/core/run/world/town_generation.gd")
-const TownStateScript := preload("res://scripts/core/town_state.gd")
+const TownStateScript := preload("res://scripts/core/town/town_state.gd")
 
 
 static func _scenario_preflight_environment_turn(run: RunState, amount: int) -> Dictionary:

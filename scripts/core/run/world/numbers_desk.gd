@@ -1,8 +1,8 @@
 extends RefCounted
 
-const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
+const CrewStateModelScript := preload("res://scripts/core/crew/crew_state_model.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const NumbersModelScript := preload("res://scripts/core/numbers_model.gd")
+const NumbersModelScript := preload("res://scripts/core/town/numbers_model.gd")
 
 
 static func desk_status(run: RunState) -> Dictionary:

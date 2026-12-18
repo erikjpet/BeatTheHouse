@@ -2,7 +2,7 @@ extends RefCounted
 
 # Completed milestones stay checked. The current decision takes priority among open rows.
 # The checklist and tutorial lessons share the same predicate evaluator.
-const CoachViewModelScript := preload("res://scripts/ui/coach_view_model.gd")
+const CoachViewModelScript := preload("res://scripts/ui/hud/coach_view_model.gd")
 const DONE_SHOWN := 2
 const NEXT_SHOWN := 2
 

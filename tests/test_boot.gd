@@ -2,7 +2,7 @@ extends SceneTree
 
 const MAIN := preload("res://scenes/main.tscn")
 const BarArt := preload("res://scripts/ui/bar_interior_art.gd")
-const PoolArt := preload("res://scripts/ui/bar_pool_table_art.gd")
+const PoolArt := preload("res://scripts/ui/dive_bar/bar_pool_table_art.gd")
 
 
 class NextWebHost extends FoundationMain:

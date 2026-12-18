@@ -1,8 +1,8 @@
 extends SceneTree
 
 const Main := preload("res://scenes/main.tscn")
-const Market := preload("res://scripts/core/scratch_ticket_market.gd")
-const Index := preload("res://scripts/core/ticket_market_index.gd")
+const Market := preload("res://scripts/core/tickets/scratch_ticket_market.gd")
+const Index := preload("res://scripts/core/tickets/ticket_market_index.gd")
 var failures: Array[String] = []
 
 
@@ -152,7 +152,7 @@ func _run() -> void:
 
 func _check_chart_candles() -> void:
 	var quotes := PackedVector2Array([Vector2(0,100.25), Vector2(5,103.5), Vector2(10,98.75), Vector2(20,102), Vector2(35,101)])
-	var chart := preload("res://scripts/ui/ticket_candle_chart.gd").new(quotes, 360, 24)
+	var chart := preload("res://scripts/ui/tickets/ticket_candle_chart.gd").new(quotes, 360, 24)
 	var first: Dictionary = chart.bars[0]
 	check(chart.interval == 15 and first.open == 100.25 and first.high == 103.5 and first.low == 98.75 and first.close == 98.75, "Candles must retain fractional index quotes and intrabar extremes.")
 	check(chart.bars[1].open == first.close and chart.bars[-1].close == quotes[-1].y, "Each candle must open at the prior close and preserve the live quote.")
@@ -161,7 +161,7 @@ func _check_chart_candles() -> void:
 	check(is_equal_approx(chart.trend[-1].y,expected), "The trend must end at the four-candle exponential moving average.")
 	for point in chart.trend:
 		check(point.y >= chart.low and point.y <= chart.high, "The trend introduced a price outside the quoted range.")
-	var long_chart := preload("res://scripts/ui/ticket_candle_chart.gd").new(quotes, 4320, 24)
+	var long_chart := preload("res://scripts/ui/tickets/ticket_candle_chart.gd").new(quotes, 4320, 24)
 	check(long_chart.interval == 180 and long_chart.bars[0].high == first.high and long_chart.bars[0].low == first.low, "Grouping a three-day window must retain the underlying quotes.")
 
 

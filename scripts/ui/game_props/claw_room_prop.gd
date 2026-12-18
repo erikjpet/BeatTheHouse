@@ -1,9 +1,9 @@
 extends RefCounted
 
 const Kit := preload("res://scripts/ui/game_props/game_prop_kit.gd")
-const Cabinet := preload("res://scripts/games/claw_cabinet_geometry.gd")
-const Variants := preload("res://scripts/games/claw_variants.gd")
-const CabinetSkin := preload("res://scripts/games/claw_cabinet_skin.gd")
+const Cabinet := preload("res://scripts/games/claw_machine/claw_cabinet_geometry.gd")
+const Variants := preload("res://scripts/games/claw_machine/claw_variants.gd")
+const CabinetSkin := preload("res://scripts/games/claw_machine/claw_cabinet_skin.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
 
 const DESIGN := Vector2(54, 68)

@@ -1,7 +1,7 @@
 extends RefCounted
 
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
-const Tear := preload("res://scripts/ui/scratch_pack_tear.gd")
+const Tear := preload("res://scripts/ui/tickets/scratch_pack_tear.gd")
 const PEEL_END := 0.35
 const Carton := ItemArt.Carton
 

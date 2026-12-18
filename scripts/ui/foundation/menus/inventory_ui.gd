@@ -1,6 +1,6 @@
 extends RefCounted
 
-const CrystalBallRevealScript := preload("res://scripts/ui/crystal_ball_reveal.gd")
+const CrystalBallRevealScript := preload("res://scripts/ui/hud/crystal_ball_reveal.gd")
 const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
 
 var app: FoundationMain

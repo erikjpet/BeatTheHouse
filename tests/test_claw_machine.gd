@@ -2,10 +2,10 @@ extends SceneTree
 
 const MAIN := preload("res://scenes/main.tscn")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
-const Art := preload("res://scripts/games/claw_machine_art.gd")
-const Motion := preload("res://scripts/games/claw_motion.gd")
-const Variants := preload("res://scripts/games/claw_variants.gd")
-const Observer := preload("res://scripts/core/room_observer.gd")
+const Art := preload("res://scripts/games/claw_machine/claw_machine_art.gd")
+const Motion := preload("res://scripts/games/claw_machine/claw_motion.gd")
+const Variants := preload("res://scripts/games/claw_machine/claw_variants.gd")
+const Observer := preload("res://scripts/core/rooms/room_observer.gd")
 var failures: Array[String] = []
 
 # Exercise the established Gas Station security rules in a Games practice session.

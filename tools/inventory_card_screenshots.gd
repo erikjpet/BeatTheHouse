@@ -3,9 +3,9 @@ extends SceneTree
 const ContentLibraryScript := preload("res://scripts/core/content_library.gd")
 const RunStateScript := preload("res://scripts/core/run_state.gd")
 const RunActionServiceScript := preload("res://scripts/core/run_action_service.gd")
-const RunViewModelScript := preload("res://scripts/ui/run_inventory_view_model.gd")
-const RunScreenScript := preload("res://scripts/ui/run_inventory_screen.gd")
-const MetaScreenScript := preload("res://scripts/ui/meta_item_interaction_screen.gd")
+const RunViewModelScript := preload("res://scripts/ui/collection/run_inventory_view_model.gd")
+const RunScreenScript := preload("res://scripts/ui/collection/run_inventory_screen.gd")
+const MetaScreenScript := preload("res://scripts/ui/collection/meta_item_interaction_screen.gd")
 
 var out_dir := "user://inventory_card_captures"
 

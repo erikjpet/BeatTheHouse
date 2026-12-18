@@ -1,18 +1,18 @@
 extends RefCounted
 
-const CrewDeliveryScheduleScript := preload("res://scripts/core/crew_delivery_schedule.gd")
-const CrewHeistModelScript := preload("res://scripts/core/crew_heist_model.gd")
-const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew_world_sequence_adapter.gd")
-const DeliveryRunModelScript := preload("res://scripts/core/delivery_run_model.gd")
+const CrewDeliveryScheduleScript := preload("res://scripts/core/crew/crew_delivery_schedule.gd")
+const CrewHeistModelScript := preload("res://scripts/core/crew/crew_heist_model.gd")
+const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew/crew_world_sequence_adapter.gd")
+const DeliveryRunModelScript := preload("res://scripts/core/town/delivery_run_model.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const RoomPresentationPublicationScript := preload("res://scripts/core/room_presentation_publication.gd")
-const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
+const RoomPresentationPublicationScript := preload("res://scripts/core/rooms/room_presentation_publication.gd")
+const ScenarioEngineScript := preload("res://scripts/core/scenarios/scenario_engine.gd")
 const ScenarioFinalizer := preload("res://scripts/core/run/rooms/scenario_finalizer.gd")
-const ScenarioOperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
-const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
-const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenario_sequence_schema.gd")
+const ScenarioOperationRegistryScript := preload("res://scripts/core/scenarios/scenario_operation_registry.gd")
+const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenarios/scenario_sequence_runtime.gd")
+const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenarios/scenario_sequence_schema.gd")
 const ScenarioSession := preload("res://scripts/core/run/rooms/scenario_session.gd")
-const WorldSequencePackageCatalogScript := preload("res://scripts/core/world_sequence_package_catalog.gd")
+const WorldSequencePackageCatalogScript := preload("res://scripts/core/town/world_sequence_package_catalog.gd")
 
 
 static func schedule_heist_mount(run: RunState, action: String, host_capability: Variant = null) -> Dictionary:

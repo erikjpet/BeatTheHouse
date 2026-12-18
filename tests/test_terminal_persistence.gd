@@ -1,7 +1,7 @@
 extends SceneTree
 
 const MAIN := preload("res://scripts/ui/foundation_main.gd")
-const REPORT := preload("res://scripts/ui/run_report_view_model.gd")
+const REPORT := preload("res://scripts/ui/reports/run_report_view_model.gd")
 
 
 class CollectionWriteFailure extends MetaCollectionService:
@@ -134,7 +134,7 @@ func _check_home_collection_baseline_luck(app: FoundationMain) -> String:
 
 
 func _check_run_statement() -> String:
-	var report := preload("res://scripts/ui/run_report_screen.gd").new()
+	var report := preload("res://scripts/ui/reports/run_report_screen.gd").new()
 	report.size = Vector2(1180,666)
 	root.add_child(report)
 	report.set_reduce_motion(true)
@@ -221,7 +221,7 @@ func _check_loss_closeout() -> String:
 
 
 func _check_envelope_handoff() -> String:
-	var mat := preload("res://scripts/ui/victory_checkout.gd").new()
+	var mat := preload("res://scripts/ui/reports/victory_checkout.gd").new()
 	root.add_child(mat)
 	var claims: Array = []
 	var reports: Array = []
@@ -462,7 +462,7 @@ func _check_victory_checkout(app: FoundationMain) -> String:
 
 func _check_victory_payout_cues() -> String:
 	var manifest := preload("res://scripts/core/surface_sfx_manifest.gd")
-	var checkout := preload("res://scripts/ui/victory_checkout.gd").new()
+	var checkout := preload("res://scripts/ui/reports/victory_checkout.gd").new()
 	var events: Array[String] = []
 	checkout.payout_sound.connect(func(cue: String, _gain_db: float, profile_id: String):
 		var sound: Dictionary = manifest.select_event(profile_id, cue, 1, 0)

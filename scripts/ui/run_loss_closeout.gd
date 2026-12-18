@@ -1,8 +1,8 @@
-extends "res://scripts/ui/victory_cashout_art.gd"
+extends "res://scripts/ui/reports/victory_cashout_art.gd"
 
 signal reveal_report
 
-const Foley := preload("res://scripts/ui/roadside_material_audio.gd")
+const Foley := preload("res://scripts/ui/audio/roadside_material_audio.gd")
 const STAMP := preload("res://assets/art/victory/stamp.webp")
 const STEEL := Color("#25343b")
 const RIM := Color("#9c8b70")

@@ -1,9 +1,9 @@
 extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
-const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
-const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenario_sequence_schema.gd")
+const ScenarioEngineScript := preload("res://scripts/core/scenarios/scenario_engine.gd")
+const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenarios/scenario_sequence_runtime.gd")
+const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenarios/scenario_sequence_schema.gd")
 
 
 static func for_node(run: RunState, node_id: String) -> Dictionary:

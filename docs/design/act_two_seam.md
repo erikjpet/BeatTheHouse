@@ -1,7 +1,7 @@
 # Act Two Seam Contract
 
 Runtime ownership remains in
-`scripts/core/run_state.gd`, `scripts/core/profile_inventory.gd`, and the
+`scripts/core/run_state.gd`, `scripts/core/collection/profile_inventory.gd`, and the
 terminal/profile handoff path. Act 2 content itself remains deferred.
 
 This is the Act 1 handoff contract. It records a small, versioned payload for a

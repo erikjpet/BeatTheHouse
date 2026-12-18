@@ -2,7 +2,7 @@ class_name ScratchTicketRoomProp
 extends RefCounted
 
 const KitScript := preload("res://scripts/ui/game_props/game_prop_kit.gd")
-const Layout := preload("res://scripts/games/scratch_vending_layout.gd")
+const Layout := preload("res://scripts/games/scratch_tickets/scratch_vending_layout.gd")
 const EMPTY_STATE: Dictionary = {}
 const EMPTY_ROWS: Array = []
 const C_RED := Color("#d62e48")

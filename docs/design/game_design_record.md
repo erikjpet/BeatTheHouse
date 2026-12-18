@@ -50,7 +50,7 @@ story encounters count under their base game.
 | Claw | Last Stop Claw, Lucky Orbit and The Count Room charge $5 per attempt. Aim, drop, carry and settle. Moving prizes and chute rules distinguish cabinets. Rock and Hold can draw an observer’s attention. | Claw is available in seeded rooms and practice in the development version. The 0.6.2 download has eleven games. |
 | Coin Pusher | Quarter Falls, Jackpot Ridge and The Vault Drop use persistent beds, physical drops, nozzles, cups, heavy prizes and distinct goals. The tray establishes what can be collected. | The native implementation and GDScript support share a solver contract. A parity scene exercises that contract. The standalone parity replay lives under `tests/coin_pusher/`. Distribution exports exclude the replay and fixture. |
 
-Numbers betting belongs to the [bookmaker event](../../scripts/core/numbers_model.gd).
+Numbers betting belongs to the [bookmaker event](../../scripts/core/town/numbers_model.gd).
 Mags’ rig is a no-stakes practice interaction. Rourke’s duel, Street Craps and
 slot bonuses reuse existing game families. See [room interactions](../../scripts/ui/foundation/rooms/)
 and [practice entry](../../scripts/ui/foundation/menus/practice.gd).
@@ -71,7 +71,7 @@ unlock state when reporting ordinary play.
 
 ### Luke’s Dive Bar and 8-ball
 
-Pool is a room activity separate from the twelve registered simulations. In ordinary Bar play, select the pool table or a visiting challenger in the panorama. Select again or press the confirm key once the table is focused to open the close-up. Mouse and touch both support shooting gestures. Free play is available at the table with no stake. [Room entry](../../scripts/ui/pixel_scene_canvas.gd) · [Table controls](../../scripts/ui/bar_pool_view.gd)
+Pool is a room activity separate from the twelve registered simulations. In ordinary Bar play, select the pool table or a visiting challenger in the panorama. Select again or press the confirm key once the table is focused to open the close-up. Mouse and touch both support shooting gestures. Free play is available at the table with no stake. [Room entry](../../scripts/ui/pixel_scene_canvas.gd) · [Table controls](../../scripts/ui/dive_bar/bar_pool_view.gd)
 
 | Mode | Rules and stakes |
 | --- | --- |
@@ -79,7 +79,7 @@ Pool is a room activity separate from the twelve registered simulations. In ordi
 | Ordinary cash match | Red or Mae offers a rack on roughly two in five seeded visits outside Pool Night. Opening quotes are $10, $15 or $20. Negotiate in $5 steps, from a $5 minimum up to the regular’s limit. Accepting debits your stake once. A win pays the two-stake pot, a loss consumes your stake, and departing the venue during an active rack forfeits it. A settled match can lead to a rematch. |
 | Pool Night | A weighted Bar scenario brings Mara’s invitation and free sign-up at the table. Beat Dot in the semifinal and then Red or Mae in the final. The bracket is single-elimination and belongs to that venue opening. Winning awards the Champ Trophy once for a run that does not already carry it. Carrying the trophy adds ten percentage points to ticket-machine restock chance from the award onward. |
 
-Paid racks and bracket rounds checkpoint their phase and table state, including a stroke in motion. Reopening the table can restore that checkpoint. The scripted pool check seeds Bar rooms and finishing shots and exercises restored settlement through a serialized RunState. It also checks the free bracket, cash buy-in, pot, rematch, departure forfeiture and trophy restock. The canvas check exercises room focus and pointer/touch gestures. These cases leave fresh-run scenario discovery, an exported browser refresh during pool, and physical touchscreen usability open. [8-ball rules](../../scripts/ui/bar_pool_match.gd) · [Cash matches](../../scripts/core/bar_pool_wager.gd) · [Bracket](../../scripts/core/bar_pool_night.gd) · [Pool checks](../../tests/test_pool_night.gd) · [Canvas and input](../../tests/test_liveness.gd)
+Paid racks and bracket rounds checkpoint their phase and table state, including a stroke in motion. Reopening the table can restore that checkpoint. The scripted pool check seeds Bar rooms and finishing shots and exercises restored settlement through a serialized RunState. It also checks the free bracket, cash buy-in, pot, rematch, departure forfeiture and trophy restock. The canvas check exercises room focus and pointer/touch gestures. These cases leave fresh-run scenario discovery, an exported browser refresh during pool, and physical touchscreen usability open. [8-ball rules](../../scripts/ui/dive_bar/bar_pool_match.gd) · [Cash matches](../../scripts/core/bar_pool_wager.gd) · [Bracket](../../scripts/core/bar_pool_night.gd) · [Pool checks](../../tests/test_pool_night.gd) · [Canvas and input](../../tests/test_liveness.gd)
 
 ### What the game checks establish
 
@@ -117,7 +117,7 @@ When a dealer catches a peek, an ordinary pair of Cooler’s Cufflinks takes pri
 
 ### Item icon art
 
-Settings → Interface → **Alternate item icons** switches to the Art TEST set. Original icons remain the default, and the applied choice persists in local settings. Items without an alternate texture retain their existing image. Applying the settings refreshes the equipped icon and any visible inventory. Final selection of item art for the player build remains an art decision. [Settings](../../scripts/core/user_settings.gd) · [Texture selection](../../scripts/ui/item_icon_art.gd) · [Content checks](../../tests/test_content.gd)
+Settings → Interface → **Alternate item icons** switches to the Art TEST set. Original icons remain the default, and the applied choice persists in local settings. Items without an alternate texture retain their existing image. Applying the settings refreshes the equipped icon and any visible inventory. Final selection of item art for the player build remains an art decision. [Settings](../../scripts/core/user_settings.gd) · [Texture selection](../../scripts/ui/collection/item_icon_art.gd) · [Content checks](../../tests/test_content.gd)
 
 ### December catalog snapshot
 

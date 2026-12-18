@@ -7,10 +7,10 @@ const KeysScript := preload("res://scripts/core/keys.gd")
 
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
-const CharacterRosterScript := preload("res://scripts/core/character_roster.gd")
-const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
+const CharacterRosterScript := preload("res://scripts/core/characters/character_roster.gd")
+const CrewStateModelScript := preload("res://scripts/core/crew/crew_state_model.gd")
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
-const CollectionItemResolverScript := preload("res://scripts/core/collection_item_resolver.gd")
+const CollectionItemResolverScript := preload("res://scripts/core/collection/collection_item_resolver.gd")
 
 const JAZZ_CLUB_ARCHETYPE_ID := "jazz_club"
 const JAZZ_SAX_ROUND_SERVICE_ID := "jazz_sax_round"

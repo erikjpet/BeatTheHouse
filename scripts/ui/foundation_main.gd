@@ -44,23 +44,23 @@ const UiStyle := preload("res://scripts/ui/foundation/presentation/ui_style.gd")
 const ViewSnapshots := preload("res://scripts/ui/foundation/presentation/view_snapshots.gd")
 const WagerGate := preload("res://scripts/ui/foundation/tables/wager_gate.gd")
 
-const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
-const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
+const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const GameModuleRegistryScript := preload("res://scripts/core/game_module_registry.gd")
 const GameRitualRuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
-const MoneyFeedbackViewModelScript := preload("res://scripts/ui/money_feedback_view_model.gd")
+const MoneyFeedbackViewModelScript := preload("res://scripts/ui/hud/money_feedback_view_model.gd")
 const WebSaveDurabilityBridgeScript := preload("res://scripts/ui/web_save_durability_bridge.gd")
 const NightBusSelector := preload("res://scripts/ui/night_bus_selector.gd")
-const TravelJourneyReceiptScript := preload("res://scripts/core/travel_journey_receipt.gd")
+const TravelJourneyReceiptScript := preload("res://scripts/core/town/travel_journey_receipt.gd")
 const CharacterAppearanceSnapshotScript := preload("res://scripts/ui/character_appearance_snapshot.gd")
 
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
-const SupportDiagnosticsScript := preload("res://scripts/ui/support_diagnostics.gd")
+const SupportDiagnosticsScript := preload("res://scripts/ui/diagnostics/support_diagnostics.gd")
 const BuildIdentityScript := preload("res://scripts/core/build_identity.gd")
-const CharacterOfferModelScript := preload("res://scripts/core/character_offer_model.gd")
+const CharacterOfferModelScript := preload("res://scripts/core/characters/character_offer_model.gd")
 
 const DEFAULT_SEED := "FOUNDATION-UI-SEED"
 const AUTOSAVE_SLOT := "foundation_ui_autosave"
@@ -73,13 +73,13 @@ const SCRATCH_TICKETS_MODULE_PATH := "res://scripts/games/scratch_tickets.gd"
 const WEB_CABINET_LOAD_ORDER := {
 	"slot": GameModuleRegistryScript.SLOT_MODULE_LOAD_ORDER,
 	"scratch_tickets": [
-		"res://scripts/games/scratch_ticket_region_model.gd",
-		"res://scripts/games/scratch_ticket_mask.gd",
-		"res://scripts/games/scratch_ticket_background_renderer.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_region_model.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_mask.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_background_renderer.gd",
 		"res://scripts/games/playing_card_renderer.gd",
-		"res://scripts/games/scratch_ticket_icon_renderer.gd",
-		"res://scripts/games/scratch_ticket_foil_renderer.gd",
-		"res://scripts/games/scratch_ticket_machine_renderer.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_icon_renderer.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_foil_renderer.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_machine_renderer.gd",
 		SCRATCH_TICKETS_MODULE_PATH,
 	],
 	"pull_tabs": [
@@ -165,10 +165,10 @@ const SEALED_ACTION_HOST_SKIP_ENVIRONMENT_TURN_ALLOWLIST := {
 	"slot": ["slot_handpay_acknowledge"],
 }
 const UserSettingsScript := preload("res://scripts/core/user_settings.gd")
-const DeveloperPlacementStoreScript := preload("res://scripts/core/developer_placement_store.gd")
+const DeveloperPlacementStoreScript := preload("res://scripts/core/rooms/developer_placement_store.gd")
 const TutorialFlowScript := preload("res://scripts/core/tutorial_flow.gd")
-const MetaCollectionServiceScript := preload("res://scripts/core/meta_collection_service.gd")
-const CollectionDropServiceScript := preload("res://scripts/core/collection_drop_service.gd")
+const MetaCollectionServiceScript := preload("res://scripts/core/collection/meta_collection_service.gd")
+const CollectionDropServiceScript := preload("res://scripts/core/collection/collection_drop_service.gd")
 const ModalFocusScopeScript := preload("res://scripts/ui/modal_focus_scope.gd")
 const FoundationWidgetsScript := preload("res://scripts/ui/foundation_widgets.gd")
 const UIArtScript := preload("res://scripts/ui/ui_art.gd")
@@ -177,42 +177,42 @@ const MobileViewportPolicyScript := preload("res://scripts/ui/mobile_viewport_po
 const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.gd")
 const MainMenuRoomScript := preload("res://scripts/ui/main_menu_room.gd")
 const FoundationScreenBuilderScript := preload("res://scripts/ui/foundation_screen_builder.gd")
-const PERF_TELEMETRY_OVERLAY_PATH := "res://scripts/ui/perf_telemetry_overlay.gd"
-const NullPerfSinkScript := preload("res://scripts/ui/null_perf_sink.gd")
+const PERF_TELEMETRY_OVERLAY_PATH := "res://scripts/ui/diagnostics/perf_telemetry_overlay.gd"
+const NullPerfSinkScript := preload("res://scripts/ui/diagnostics/null_perf_sink.gd")
 const SealedActionHostScript := preload("res://scripts/ui/sealed_action_host.gd")
 const RunActionServiceScript := preload("res://scripts/core/run_action_service.gd")
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const WorldMapScript := preload("res://scripts/core/world_map.gd")
-const CharacterRosterScript := preload("res://scripts/core/character_roster.gd")
+const CharacterRosterScript := preload("res://scripts/core/characters/character_roster.gd")
 
 const RUN_UI_SCRIPT_PATHS := {
 	"GameSurfaceCanvasScript": "res://scripts/ui/game_surface_canvas.gd",
 	"WorldMapCanvasScript": "res://scripts/ui/city/playable_city_map.gd",
-	"RunInventoryScreenScript": "res://scripts/ui/run_inventory_screen.gd",
-	"MetaItemInteractionScreenScript": "res://scripts/ui/meta_item_interaction_screen.gd",
-	"BagOpenReelScript": "res://scripts/ui/bag_open_reel.gd",
-	"RunReportViewModelScript": "res://scripts/ui/run_report_view_model.gd",
-	"RunReportScreenScript": "res://scripts/ui/run_report_screen.gd",
-	"FoundationHudBarScript": "res://scripts/ui/foundation_hud_bar.gd",
-	"HeatGainFeedbackOverlayScript": "res://scripts/ui/heat_gain_feedback_overlay.gd",
-	"EnvironmentHeaderScript": "res://scripts/ui/environment_header.gd",
+	"RunInventoryScreenScript": "res://scripts/ui/collection/run_inventory_screen.gd",
+	"MetaItemInteractionScreenScript": "res://scripts/ui/collection/meta_item_interaction_screen.gd",
+	"BagOpenReelScript": "res://scripts/ui/collection/bag_open_reel.gd",
+	"RunReportViewModelScript": "res://scripts/ui/reports/run_report_view_model.gd",
+	"RunReportScreenScript": "res://scripts/ui/reports/run_report_screen.gd",
+	"FoundationHudBarScript": "res://scripts/ui/hud/foundation_hud_bar.gd",
+	"HeatGainFeedbackOverlayScript": "res://scripts/ui/hud/heat_gain_feedback_overlay.gd",
+	"EnvironmentHeaderScript": "res://scripts/ui/rooms/environment_header.gd",
 	"WorldMapOverlayControllerScript": "res://scripts/ui/world_map_overlay_controller.gd",
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
-	"ItemFoundPopupScript": "res://scripts/ui/item_found_popup.gd",
-	"CoachViewModelScript": "res://scripts/ui/coach_view_model.gd",
-	"CoachOverlayScript": "res://scripts/ui/coach_overlay.gd",
-	"SfxPlayerScript": "res://scripts/ui/sfx_player.gd",
-	"EnvironmentInteractionViewModelScript": "res://scripts/ui/environment_interaction_view_model.gd",
-	"EnvironmentInteractionControllerScript": "res://scripts/ui/environment_interaction_controller.gd",
+	"ItemFoundPopupScript": "res://scripts/ui/collection/item_found_popup.gd",
+	"CoachViewModelScript": "res://scripts/ui/hud/coach_view_model.gd",
+	"CoachOverlayScript": "res://scripts/ui/hud/coach_overlay.gd",
+	"SfxPlayerScript": "res://scripts/ui/audio/sfx_player.gd",
+	"EnvironmentInteractionViewModelScript": "res://scripts/ui/rooms/environment_interaction_view_model.gd",
+	"EnvironmentInteractionControllerScript": "res://scripts/ui/rooms/environment_interaction_controller.gd",
 	"FoundationActionViewModelScript": "res://scripts/ui/foundation_action_view_model.gd",
-	"TerminalConsequenceViewModelScript": "res://scripts/ui/terminal_consequence_view_model.gd",
-	"FoundationHudViewModelScript": "res://scripts/ui/foundation_hud_view_model.gd",
+	"TerminalConsequenceViewModelScript": "res://scripts/ui/reports/terminal_consequence_view_model.gd",
+	"FoundationHudViewModelScript": "res://scripts/ui/hud/foundation_hud_view_model.gd",
 	"CageCounterViewModelScript": "res://scripts/ui/cage_counter_view_model.gd",
 	"CageAtmViewModelScript": "res://scripts/ui/cage_atm_view_model.gd",
-	"RunInventoryViewModelScript": "res://scripts/ui/run_inventory_view_model.gd",
-	"MetaItemInteractionViewModelScript": "res://scripts/ui/meta_item_interaction_view_model.gd",
-	"BagOpenReelViewModelScript": "res://scripts/ui/bag_open_reel_view_model.gd",
-	"RunJournalViewModelScript": "res://scripts/ui/run_journal_view_model.gd",
+	"RunInventoryViewModelScript": "res://scripts/ui/collection/run_inventory_view_model.gd",
+	"MetaItemInteractionViewModelScript": "res://scripts/ui/collection/meta_item_interaction_view_model.gd",
+	"BagOpenReelViewModelScript": "res://scripts/ui/collection/bag_open_reel_view_model.gd",
+	"RunJournalViewModelScript": "res://scripts/ui/reports/run_journal_view_model.gd",
 	"FoundationTravelViewModelScript": "res://scripts/ui/foundation_travel_view_model.gd",
 }
 const RUN_UI_UNAVAILABLE_MESSAGE := "The run interface is unavailable. Restart the game and try again."
@@ -631,7 +631,7 @@ var environment_result_panel: PanelContainer
 var environment_result_title_label: Label
 var environment_result_body_label: Label
 var run_report_screen
-const VictoryCheckoutScript := preload("res://scripts/ui/victory_checkout.gd")
+const VictoryCheckoutScript := preload("res://scripts/ui/reports/victory_checkout.gd")
 var victory_checkout: VictoryCheckoutScript
 var victory_prize_intro_run_id := 0
 const LossCloseoutScript := preload("res://scripts/ui/run_loss_closeout.gd")
@@ -653,7 +653,7 @@ var action_panel_container: PanelContainer
 var action_heading_label: Label
 var action_hint_label: Label
 var actions_list: VBoxContainer
-const RoomFocusStage := preload("res://scripts/ui/room_focus_stage.gd")
+const RoomFocusStage := preload("res://scripts/ui/rooms/room_focus_stage.gd")
 var room_focus_stage: RoomFocusStage
 var environment_canvas: PixelSceneCanvas
 var game_surface_canvas

@@ -1,7 +1,7 @@
 extends SceneTree
 
 const Main := preload("res://scenes/main.tscn")
-const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
+const Stock := preload("res://scripts/core/tickets/scratch_vendor_stock.gd")
 const Trade := Stock.Trade
 var failures := 0
 

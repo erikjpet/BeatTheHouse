@@ -15,7 +15,7 @@ const SLOT_MODULE_LOAD_ORDER := [
 const ROOM_SOURCE_PATHS := {
 	SLOT_MODULE_PATH: SLOT_ROOM_SOURCE_PATH,
 	"res://scripts/games/video_poker.gd": "res://scripts/games/video_poker_room_source.gd",
-	"res://scripts/games/scratch_tickets.gd": "res://scripts/games/scratch_ticket_room_game.gd",
+	"res://scripts/games/scratch_tickets.gd": "res://scripts/games/scratch_tickets/scratch_ticket_room_game.gd",
 	"res://scripts/games/pull_tabs.gd": "res://scripts/games/pull_tab_room_game.gd",
 }
 

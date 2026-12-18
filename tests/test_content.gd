@@ -1,6 +1,6 @@
 extends SceneTree
 
-const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
 
 

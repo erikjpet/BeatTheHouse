@@ -15,9 +15,9 @@ signal view_geometry_changed
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
-const SfxPlayerScript := preload("res://scripts/ui/sfx_player.gd")
+const SfxPlayerScript := preload("res://scripts/ui/audio/sfx_player.gd")
 const DrunkDistortionOverlayScript := preload("res://scripts/ui/drunk_distortion_overlay.gd")
-const HeatFeedbackVisualsScript := preload("res://scripts/ui/heat_feedback_visuals.gd")
+const HeatFeedbackVisualsScript := preload("res://scripts/ui/hud/heat_feedback_visuals.gd")
 
 const C_DARK := VisualStyleScript.DARK
 const C_DARK_2 := VisualStyleScript.DARK_2
@@ -101,7 +101,7 @@ var surface_simulation_clock_msec := 0.0
 var table_clock_sync_frame := -1
 var surface_presentation_clock_msec := 0.0
 var surface_clock_reset_pending := false
-const ScratchAudio := preload("res://scripts/ui/roadside_material_audio.gd")
+const ScratchAudio := preload("res://scripts/ui/audio/roadside_material_audio.gd")
 var scratch_audio: ScratchAudio
 var transient_surface_loop_deadline_msec := 0
 var transient_surface_loop_id := ""

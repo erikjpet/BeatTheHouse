@@ -55,7 +55,7 @@ directs AI coding agents through implementation, review and testing.
 **Where should deliveries happen?** An early courier job sent the player
 to a separate grid. In play, it felt like another menu. Erik
 [cut the grid](docs/design/0.6_living_world_roadmap.md#delivery-runs---courier-work-on-the-real-map-round-5-rework).
-Now [deliveries](scripts/core/delivery_run_facade.gd) use real venues.
+Now [deliveries](scripts/core/town/delivery_run_facade.gd) use real venues.
 The player weighs a deadline against the risk of taking contraband
 through a police sweep.
 

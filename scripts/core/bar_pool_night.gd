@@ -1,6 +1,6 @@
 extends RefCounted
 
-const Pool := preload("res://scripts/ui/bar_pool.gd")
+const Pool := preload("res://scripts/ui/dive_bar/bar_pool.gd")
 const Wager := preload("res://scripts/core/bar_pool_wager.gd")
 const SCENARIO := "bar_pool_night"
 const TROPHY := "champ_trophy"

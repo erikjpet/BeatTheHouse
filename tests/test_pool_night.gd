@@ -3,7 +3,7 @@ extends SceneTree
 const Host := preload("res://scripts/ui/foundation_main.gd")
 const Night := preload("res://scripts/core/bar_pool_night.gd")
 const Pool := Night.Pool
-const Stock := preload("res://scripts/core/scratch_cabinet_stock.gd")
+const Stock := preload("res://scripts/core/tickets/scratch_cabinet_stock.gd")
 var failed := false
 
 
@@ -133,7 +133,7 @@ func _run() -> void:
 
 
 func _check_free_placement(view: Control) -> void:
-	const Art := preload("res://scripts/ui/bar_pool_table_art.gd")
+	const Art := preload("res://scripts/ui/dive_bar/bar_pool_table_art.gd")
 	var pool: Pool = view.pool
 	view._opened_at = -1.0
 	var origin := Art.project(pool.balls[0])

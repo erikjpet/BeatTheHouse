@@ -3,8 +3,8 @@ extends SceneTree
 const MAIN := preload("res://scenes/main.tscn")
 const NightBusSelector := preload("res://scripts/ui/night_bus_selector.gd")
 const SLOT_STATE := preload("res://scripts/games/slots/slot_machine_state.gd")
-const SCENARIO_SCHEMA := preload("res://scripts/core/scenario_sequence_schema.gd")
-const OFFERS := preload("res://scripts/core/character_offer_model.gd")
+const SCENARIO_SCHEMA := preload("res://scripts/core/scenarios/scenario_sequence_schema.gd")
+const OFFERS := preload("res://scripts/core/characters/character_offer_model.gd")
 const DESTINATION := "gas_station_casino"
 const TRAVEL_SAVE_PREFIX := "TRAVEL_SAVE "
 

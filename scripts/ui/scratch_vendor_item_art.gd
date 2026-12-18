@@ -1,11 +1,11 @@
 extends RefCounted
 
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
-const Background := preload("res://scripts/games/scratch_ticket_background_renderer.gd")
+const Background := preload("res://scripts/games/scratch_tickets/scratch_ticket_background_renderer.gd")
 const Regions := Background.RegionModelScript
 const Finish := preload("res://scripts/ui/scratch_foil_finish.gd")
-const Styles := preload("res://scripts/ui/scratch_package_styles.gd")
-const Carton := preload("res://scripts/ui/scratch_carton.gd")
+const Styles := preload("res://scripts/ui/tickets/scratch_package_styles.gd")
+const Carton := preload("res://scripts/ui/tickets/scratch_carton.gd")
 static var sealed_regions := {}
 
 const PACKAGE_LENGTH := {"pack":64.0, "bundle":74.0, "booster":137.0}

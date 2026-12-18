@@ -1,12 +1,12 @@
 extends RefCounted
 
-const CrewDeliveryScheduleScript := preload("res://scripts/core/crew_delivery_schedule.gd")
-const CrewHeistModelScript := preload("res://scripts/core/crew_heist_model.gd")
-const CrewRecruitmentModelScript := preload("res://scripts/core/crew_recruitment_model.gd")
-const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
-const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew_world_sequence_adapter.gd")
+const CrewDeliveryScheduleScript := preload("res://scripts/core/crew/crew_delivery_schedule.gd")
+const CrewHeistModelScript := preload("res://scripts/core/crew/crew_heist_model.gd")
+const CrewRecruitmentModelScript := preload("res://scripts/core/crew/crew_recruitment_model.gd")
+const CrewStateModelScript := preload("res://scripts/core/crew/crew_state_model.gd")
+const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew/crew_world_sequence_adapter.gd")
 const DebtLedger := preload("res://scripts/core/run/player/debt_ledger.gd")
-const DeliveryRunModelScript := preload("res://scripts/core/delivery_run_model.gd")
+const DeliveryRunModelScript := preload("res://scripts/core/town/delivery_run_model.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const WorldSequences := preload("res://scripts/core/run/world/world_sequences.gd")
 

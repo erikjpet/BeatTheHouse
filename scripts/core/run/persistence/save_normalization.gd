@@ -1,13 +1,13 @@
 extends RefCounted
 
 const BlackjackActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
-const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
-const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew_world_sequence_adapter.gd")
+const CrewStateModelScript := preload("res://scripts/core/crew/crew_state_model.gd")
+const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew/crew_world_sequence_adapter.gd")
 const HomeManagement := preload("res://scripts/core/run/player/home_management.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
-const ScenarioOperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
-const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
+const ScenarioEngineScript := preload("res://scripts/core/scenarios/scenario_engine.gd")
+const ScenarioOperationRegistryScript := preload("res://scripts/core/scenarios/scenario_operation_registry.gd")
+const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenarios/scenario_sequence_runtime.gd")
 
 
 static func normalize_inventory_entries(value: Variant) -> Array:

@@ -125,7 +125,7 @@ flavor).
 
 ## 6. Meta persistence (implemented; original proposal corrected)
 
-- New `scripts/core/meta_collection_service.gd` owning
+- New `scripts/core/collection/meta_collection_service.gd` owning
   `user://meta_collection.json`: schema-versioned, atomic write following the
   `UserSettings.load()`/`save()` persistence pattern, with
   corruption-tolerant normalize-on-load behavior (RunState discipline).

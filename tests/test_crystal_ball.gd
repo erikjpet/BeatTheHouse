@@ -4,10 +4,10 @@ const MAIN := preload("res://scenes/main.tscn")
 const Ball := preload("res://scripts/core/crystal_ball/crystal_ball_service.gd")
 const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const Checklist := preload("res://scripts/core/crystal_ball/crystal_ball_checklist.gd")
-const Offer := preload("res://scripts/core/character_offer_model.gd")
+const Offer := preload("res://scripts/core/characters/character_offer_model.gd")
 const PullTabs := preload("res://scripts/games/pull_tabs.gd")
-const Reveal := preload("res://scripts/ui/crystal_ball_reveal.gd")
-const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
+const Reveal := preload("res://scripts/ui/hud/crystal_ball_reveal.gd")
+const Cargo := preload("res://scripts/core/collection/sealed_container_carry.gd")
 const Observer := preload("res://scripts/core/run_solver/runtime_observer.gd")
 
 var failures: Array[String] = []

@@ -6,7 +6,7 @@ const UNVISITED := "vince_unvisited_gas_stock"
 const PERIOD := 180
 const LEAD := 18
 const RETURN := 12
-const Exchange := preload("res://scripts/core/ticket_exchange.gd")
+const Exchange := preload("res://scripts/core/tickets/ticket_exchange.gd")
 const DEALER_PERCENT := 3
 
 

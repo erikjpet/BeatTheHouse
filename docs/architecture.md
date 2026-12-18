@@ -82,7 +82,7 @@ the callback. [Room entry](../scripts/core/run/rooms/room_entry.gd) installs the
 destination. The [travel transition](../scripts/ui/foundation/travel/travel_transition.gd)
 handles what the player sees.
 
-For a ride offered during dialogue, [the offer model](../scripts/core/character_offer_model.gd)
+For a ride offered during dialogue, [the offer model](../scripts/core/characters/character_offer_model.gd)
 checks the fare, route and active home. Both the preview and arrival use these
 rules, since the trip can cross a closing time.
 
@@ -95,12 +95,12 @@ room and keeps a paid spin settled.
 
 For a save during play, start at [autosaves](../scripts/ui/foundation/session/autosaves.gd).
 For Continue, start at [session loading](../scripts/ui/foundation/session/load_session.gd).
-[SaveService](../scripts/core/save_service.gd) asks the run for a snapshot.
+[SaveService](../scripts/core/persistence/save_service.gd) asks the run for a snapshot.
 [Run persistence](../scripts/core/run/persistence/run_persistence.gd) gathers the values
 and applies restored data to the same state owner.
-[RunStateSchema](../scripts/core/run_state_schema.gd) lists persisted fields,
-integer conversions and legacy inputs. [RunSaveCodec](../scripts/core/run_save_codec.gd)
-packs the data. [DurableStore](../scripts/core/durable_store.gd) handles file writes.
+[RunStateSchema](../scripts/core/persistence/run_state_schema.gd) lists persisted fields,
+integer conversions and legacy inputs. [RunSaveCodec](../scripts/core/persistence/run_save_codec.gd)
+packs the data. [DurableStore](../scripts/core/persistence/durable_store.gd) handles file writes.
 
 When adding a run field, decide whether it must survive travel, rollback and
 Continue. Keep display caches out of saves. Check both a missing field from

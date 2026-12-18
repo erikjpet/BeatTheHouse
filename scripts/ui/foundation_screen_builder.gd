@@ -1,7 +1,7 @@
 extends RefCounted
 
 const PixelSceneCanvasScript := preload("res://scripts/ui/pixel_scene_canvas.gd")
-const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
+const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
 
 
 static func build_start_screen(host: Variant) -> void:
@@ -637,7 +637,7 @@ static func build_run_screen(host: Variant) -> void:
 	host.room_focus_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	visual_stack.add_child(host.room_focus_stage)
 	host.environment_canvas.attach_room_header_buttons(compact_environment_row)
-	host.ticket_desk = preload("res://scripts/ui/scratch_ticket_desk.gd").new()
+	host.ticket_desk = preload("res://scripts/ui/tickets/scratch_ticket_desk.gd").new()
 	host.ticket_desk.install(host, compact_environment_row)
 	host.environment_canvas.ticket_desk_requested.connect(host.ticket_desk.open_from_fixture)
 	host.run_report_screen.ticket_shelf_requested.connect(host.ticket_desk.open)

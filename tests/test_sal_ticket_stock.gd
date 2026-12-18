@@ -1,7 +1,7 @@
 extends SceneTree
 
-const Stock := preload("res://scripts/core/sal_ticket_stock.gd")
-const Vendor := preload("res://scripts/core/scratch_vendor_stock.gd")
+const Stock := preload("res://scripts/core/tickets/sal_ticket_stock.gd")
+const Vendor := preload("res://scripts/core/tickets/scratch_vendor_stock.gd")
 const Paper := Stock.Paper
 var failures := 0
 

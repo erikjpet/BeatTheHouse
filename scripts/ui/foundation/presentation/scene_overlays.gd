@@ -1,6 +1,6 @@
 extends RefCounted
 
-const CareerStatsScreenScript := preload("res://scripts/ui/career_stats_screen.gd")
+const CareerStatsScreenScript := preload("res://scripts/ui/reports/career_stats_screen.gd")
 
 var app: FoundationMain
 var run_menu_panel: PanelContainer

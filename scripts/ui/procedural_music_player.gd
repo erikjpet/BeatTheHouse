@@ -8,12 +8,12 @@ signal authored_arrangement_selected(selection: Dictionary)
 signal authored_transition_notice(event: Dictionary)
 signal music_outcome_scheduled(event: Dictionary)
 
-const AudioDeliveryScript := preload("res://scripts/ui/audio_delivery.gd")
-const WebAudioBridgeScript := preload("res://scripts/ui/web_audio_bridge.gd")
-const MusicArrangementSelectorScript := preload("res://scripts/ui/music_arrangement_selector.gd")
+const AudioDeliveryScript := preload("res://scripts/ui/audio/audio_delivery.gd")
+const WebAudioBridgeScript := preload("res://scripts/ui/audio/web_audio_bridge.gd")
+const MusicArrangementSelectorScript := preload("res://scripts/ui/audio/music_arrangement_selector.gd")
 const MusicDeliveryIndexScript := preload("res://scripts/core/music_delivery_index.gd")
-const MusicLayerChoreographyScript := preload("res://scripts/ui/music_layer_choreography.gd")
-const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/music_outcome_director_model.gd")
+const MusicLayerChoreographyScript := preload("res://scripts/ui/audio/music_layer_choreography.gd")
+const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/audio/music_outcome_director_model.gd")
 
 
 const MUSIC_BUS := "Music"

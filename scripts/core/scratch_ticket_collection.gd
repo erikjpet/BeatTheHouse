@@ -1,9 +1,9 @@
 extends RefCounted
 
-const TicketRoll := preload("res://scripts/core/scratch_ticket_roll.gd")
+const TicketRoll := preload("res://scripts/core/tickets/scratch_ticket_roll.gd")
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
-const Edition := preload("res://scripts/core/scratch_print_edition.gd")
+const Edition := preload("res://scripts/core/tickets/scratch_print_edition.gd")
 const INDEPENDENT_DRAWS := 2
 const BUNDLE_FOIL_DRAW := 3
 const COLLATION := BUNDLE_FOIL_DRAW

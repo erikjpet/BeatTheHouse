@@ -1,6 +1,6 @@
 extends RefCounted
 
-const ScenarioSemanticViewModelScript := preload("res://scripts/ui/scenario_semantic_view_model.gd")
+const ScenarioSemanticViewModelScript := preload("res://scripts/ui/rooms/scenario_semantic_view_model.gd")
 
 var app: FoundationMain
 

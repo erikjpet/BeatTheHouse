@@ -1,6 +1,6 @@
 extends RefCounted
 
-const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 const ALL := [
 	{

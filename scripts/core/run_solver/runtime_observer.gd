@@ -2,12 +2,12 @@ extends RefCounted
 
 const Public := preload("res://scripts/core/run_solver/public_observation.gd")
 const Context := preload("res://scripts/core/run_solver/decision_context.gd")
-const Recruitment := preload("res://scripts/core/crew_recruitment_model.gd")
+const Recruitment := preload("res://scripts/core/crew/crew_recruitment_model.gd")
 const PokerRecovery := preload("res://scripts/core/run_solver/gold_video_poker_recovery.gd")
 const DuelPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
-const SealedCargo := preload("res://scripts/core/sealed_container_carry.gd")
+const SealedCargo := preload("res://scripts/core/collection/sealed_container_carry.gd")
 const VendorTerms := preload("res://scripts/core/scratch_vendor_terms.gd")
-const ScratchEdition := preload("res://scripts/core/scratch_print_edition.gd")
+const ScratchEdition := preload("res://scripts/core/tickets/scratch_print_edition.gd")
 const GameFields := [
 	"game_id", "display_name", "family", "phase", "message", "selected_stake", "stake_min", "stake_max",
 	"active_hand_index", "has_recent_outcome", "outcome_message", "round_complete", "can_deal", "can_hit", "can_stand", "can_double", "can_split", "can_surrender",

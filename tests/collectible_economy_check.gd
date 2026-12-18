@@ -1,9 +1,9 @@
 extends SceneTree
 
 const Main := preload("res://scenes/main.tscn")
-const Catalog := preload("res://scripts/core/collectible_catalog.gd")
+const Catalog := preload("res://scripts/core/collection/collectible_catalog.gd")
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
-const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
+const Cargo := preload("res://scripts/core/collection/sealed_container_carry.gd")
 var failures := 0
 
 
@@ -235,7 +235,7 @@ func _test_series() -> void:
 			for ticket: Dictionary in pair:
 				check(Paper.Series.titles(series).has(ticket.type_id) and ticket.series == series,"Out-of-series print")
 				if not seen.has(ticket.type_id):
-					var regions := preload("res://scripts/games/scratch_ticket_region_model.gd").build(ticket)
+					var regions := preload("res://scripts/games/scratch_tickets/scratch_ticket_region_model.gd").build(ticket)
 					check(not regions.is_empty() and regions.size()==ticket.spots.size(),"Print lost its scratch regions")
 					check(not titles.has(ticket.type_id) and Catalog.ticket_definition(ticket)>0,"Title shared across series or missing its item definition")
 					titles[ticket.type_id] = true

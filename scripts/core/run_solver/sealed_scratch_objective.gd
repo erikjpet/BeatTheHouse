@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Decision := preload("res://scripts/core/run_solver/decision.gd")
-const Edition := preload("res://scripts/core/scratch_print_edition.gd")
+const Edition := preload("res://scripts/core/tickets/scratch_print_edition.gd")
 const GAS := "gas_station_casino"
 const VINCE := "small_underground_casino"
 const MILESTONE := "collector.acquire"

@@ -1,6 +1,6 @@
 extends RefCounted
 
-const CageEconomyModelScript := preload("res://scripts/core/cage_economy_model.gd")
+const CageEconomyModelScript := preload("res://scripts/core/casino/cage_economy_model.gd")
 
 
 static func preview_wager_funding(run: RunState, game_id: String, wager_amount: int, environment: Dictionary = {}) -> Dictionary:

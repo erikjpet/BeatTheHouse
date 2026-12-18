@@ -3,7 +3,7 @@ extends SceneTree
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Trade := Paper.Trade
 const Edition := Paper.Edition
-const PrintArt := preload("res://scripts/games/scratch_ticket_background_renderer.gd")
+const PrintArt := preload("res://scripts/games/scratch_tickets/scratch_ticket_background_renderer.gd")
 const WrapperStock := preload("res://data/scratch_openings/after_hours_art.tres")
 var failures := 0
 
@@ -139,7 +139,7 @@ func _run() -> void:
 	app.ticket_desk.open()
 	app.ticket_desk._toggle_binders()
 	var binder = app.ticket_desk.rows.get_child(0)
-	check(binder.get_script() == preload("res://scripts/ui/scratch_master_binder.gd"), "Home frame binder entry")
+	check(binder.get_script() == preload("res://scripts/ui/tickets/scratch_master_binder.gd"), "Home frame binder entry")
 	var foil_key := Paper.slot_key(title, Edition.NORMAL, true)
 	var regular_key := Paper.slot_key(title, Edition.NORMAL, false)
 	check(binder.pockets.size() == 24 and binder.pockets.has(regular_key) and binder.pockets.has(foil_key), "Expected every regular variant on the same set spread")
@@ -347,7 +347,7 @@ func _check_developer_boxes(app, service: MetaCollectionService) -> void:
 
 
 func _check_bundle_foil_draw(service: MetaCollectionService) -> void:
-	const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
+	const Cargo := preload("res://scripts/core/collection/sealed_container_carry.gd")
 	var resolver := CollectionItemResolver.new()
 	var pool := int(resolver.bag_item_definitions("", "blue")[0].itemdef_id)
 	for sample in [5, 25]:

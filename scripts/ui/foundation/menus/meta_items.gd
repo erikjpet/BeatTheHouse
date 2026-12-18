@@ -1,8 +1,8 @@
 extends RefCounted
 
 const TUTORIAL_META_HOME_CHALLENGE_ID := "tutorial_meta_home_handoff"
-const ProfileInventoryScript := preload("res://scripts/core/profile_inventory.gd")
-const CollectionItemResolverScript := preload("res://scripts/core/collection_item_resolver.gd")
+const ProfileInventoryScript := preload("res://scripts/core/collection/profile_inventory.gd")
+const CollectionItemResolverScript := preload("res://scripts/core/collection/collection_item_resolver.gd")
 const STORE_SAVE_PENDING_MESSAGE := "Not saved yet. Keep this game open; saving will retry."
 const META_STORE_RETRY_SECONDS := 3.0
 

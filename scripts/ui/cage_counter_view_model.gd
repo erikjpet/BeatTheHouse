@@ -1,7 +1,7 @@
 class_name CageCounterViewModel
 extends RefCounted
 
-const CageEconomyModelScript := preload("res://scripts/core/cage_economy_model.gd")
+const CageEconomyModelScript := preload("res://scripts/core/casino/cage_economy_model.gd")
 
 
 static func build(run_state: RunState) -> Dictionary:
