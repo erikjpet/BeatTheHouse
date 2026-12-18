@@ -415,7 +415,7 @@ func return_to_main_menu() -> bool:
 func _return_to_main_menu_after_save() -> bool:
 	close_leave_without_saving_confirmation()
 	app.game_audio.clear_run_audio_caches()
-	app.pending_all_in_result_terminal_check = false
+	app.run_ending.clear_pending_all_in_result()
 	app.report_view.finish_conclusion_animation()
 	app.surface_clock.reset_game_surface_runtime_state()
 	app.cabinet_entry.set_active_game_binding()

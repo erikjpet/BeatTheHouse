@@ -581,7 +581,6 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 	var confirmed_all_in_wager := wager_confirmed and app.wager_gate.wager_needs_final_bankroll_confirmation(app.current_game, action_id, stake, wager_cost, action_surface_ui_state)
 	if confirmed_all_in_wager:
 		app.run_state.begin_deferred_bankroll_zero_resolution()
-	var bankroll_before_result := app.run_state.bankroll
 	var rng: RngStream
 	var result: Dictionary
 	if debug_coin_pusher_host:
@@ -599,7 +598,6 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 			return
 		action_surface_ui_state = action_surface_ui_state.duplicate(false)
 		action_surface_ui_state["_host_wager_funding"] = wager_funding.duplicate(false)
-		bankroll_before_result = app.run_state.bankroll
 		rng = app.run_state.create_rng()
 		result = app.current_game.resolve_with_context(action_id, stake, app.run_state, app.run_state.current_environment, rng, action_surface_ui_state)
 	if debug_coin_pusher_host:
@@ -694,7 +692,7 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 		app.conversations.enqueue_craps_table_talk(craps_table_talk_request)
 	var embeds_result_feedback := app._current_game_embeds_result_feedback()
 	if bool(result.get("ok", false)) and embeds_result_feedback:
-		app.status_hud.begin_presented_bankroll_hold(result, bankroll_before_result, wager_cost)
+		app.status_hud.begin_presented_bankroll_hold(result, wager_cost)
 	app.last_game_result = app.FoundationActionViewModelScript.stored_game_result_snapshot(result)
 	app.status_hud.queue_settled_push_feedback(result)
 	if bool(result.get("ok", false)):
@@ -703,10 +701,7 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 			app.last_game_result["music_outcome_schedule"] = outcome_schedule
 	app.game_audio.play_result_surface_audio_cue(result)
 	app.game_audio.play_result_drink_audio_cue(result)
-	if app.run_ending.current_game_has_table_result_presentation() and bool(result.get("ok", false)):
-		app.pending_all_in_result_terminal_check = (confirmed_all_in_wager or app.pending_all_in_result_terminal_check) and app.run_state != null and not app.run_state.has_liquid_run_funds() and not bool(result.get("won", false))
-	elif not app.run_ending.current_game_has_table_result_presentation():
-		app.pending_all_in_result_terminal_check = confirmed_all_in_wager and bool(result.get("ok", false)) and app.run_state != null and not app.run_state.has_liquid_run_funds() and not bool(result.get("won", false))
+	app.run_ending.track_all_in_result(result, confirmed_all_in_wager)
 	if not preserve_surface_ui_state:
 		app.game_surface_ui_state = app._preserved_game_surface_preference_state(app.game_surface_ui_state)
 	app._clear_selected_game_action()

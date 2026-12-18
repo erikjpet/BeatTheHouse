@@ -111,7 +111,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	app.meta_session_active = false
 	app.meta_session_location_id = ""
 	app.meta_last_panel_message = ""
-	app.pending_all_in_result_terminal_check = false
+	app.run_ending.clear_pending_all_in_result()
 	app.status_hud.sync_presented_bankroll_to_actual()
 	app.autosaves.discard_queued_save()
 	app.autosaves.clear_autosave_failure_state()

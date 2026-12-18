@@ -10,6 +10,7 @@ const RunTerminalEvaluatorScript := preload("res://scripts/core/run_terminal_eva
 const TERMINAL_GAME_RESULT_READ_MSEC := 1200
 
 var app: FoundationMain
+var _pending_all_in_result := false
 var tutorial_meta_home_handoff_scheduled := false
 
 
@@ -156,7 +157,7 @@ func evaluate_run_terminal_state(force: bool = false) -> Dictionary:
 			"bankroll_zero_deferred": true,
 		}
 	if force:
-		app.pending_all_in_result_terminal_check = false
+		_pending_all_in_result = false
 	var result := _run_terminal_evaluator_evaluate_and_apply()
 	if app.run_state.is_terminal() and _defer_terminal_game_result_presentation(result):
 		return result
@@ -273,8 +274,23 @@ func _run_terminal_evaluator_evaluate_and_apply() -> Dictionary:
 	return RunTerminalEvaluatorScript.evaluate_terminal_and_apply(app.run_state, app.library)
 
 
+func clear_pending_all_in_result() -> void:
+	_pending_all_in_result = false
+
+
+func track_all_in_result(result: Dictionary, confirmed: bool, background: bool = false) -> void:
+	var accepted := bool(result.get("ok", false))
+	if not background and current_game_has_table_result_presentation():
+		# A rejected follow-up cannot dismiss a loss still playing at the table.
+		if not accepted:
+			return
+		confirmed = confirmed or _pending_all_in_result
+	_pending_all_in_result = confirmed and accepted and app.run_state != null \
+		and not app.run_state.has_liquid_run_funds() and not bool(result.get("won", false))
+
+
 func all_in_result_terminal_check_is_pending() -> bool:
-	return app.pending_all_in_result_terminal_check \
+	return _pending_all_in_result \
 		and app.run_state != null \
 		and app.run_state.run_status != RunState.RUN_STATUS_FAILED \
 		and app.run_state.run_status != RunState.RUN_STATUS_ENDED \
@@ -282,10 +298,10 @@ func all_in_result_terminal_check_is_pending() -> bool:
 
 
 func resolve_pending_all_in_terminal_result() -> bool:
-	if not app.pending_all_in_result_terminal_check:
+	if not _pending_all_in_result:
 		return false
 	if not all_in_result_terminal_check_is_pending():
-		app.pending_all_in_result_terminal_check = false
+		_pending_all_in_result = false
 		return false
 	evaluate_run_terminal_state(true)
 	app._refresh()
@@ -293,7 +309,7 @@ func resolve_pending_all_in_terminal_result() -> bool:
 
 
 func _clear_terminal_interaction_state() -> void:
-	app.pending_all_in_result_terminal_check = false
+	_pending_all_in_result = false
 	if app.run_state != null:
 		app.run_state.retire_pending_talk_events()
 	if app.talk_dock != null:

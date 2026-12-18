@@ -340,7 +340,6 @@ var pending_wager_confirm_stake: int = 0
 var pending_wager_confirm_source_game_id: String = ""
 var pending_wager_confirm_source_game_state_key: String = ""
 var pending_slot_auto_wager_context: Dictionary = {}
-var pending_all_in_result_terminal_check := false
 var terminal_game_result_presentation: Dictionary = {}
 var terminal_game_result_ready_msec := -1
 var deferred_coach_refresh_active_generation := 0

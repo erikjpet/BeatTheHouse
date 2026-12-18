@@ -67,7 +67,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 			app.status_hud.refresh_run_menu()
 		return false
 	app.surface_clock.reset_game_surface_runtime_state()
-	app.pending_all_in_result_terminal_check = false
+	app.run_ending.clear_pending_all_in_result()
 	app.autosaves.discard_queued_save()
 	app.environment_clock_fractional_minutes = 0.0
 	app.run_item_icon_texture_cache.clear()

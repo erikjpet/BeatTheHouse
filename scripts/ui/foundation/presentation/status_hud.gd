@@ -49,7 +49,7 @@ func can_reuse_blackjack_room_presentation() -> bool:
 	)
 
 
-func begin_presented_bankroll_hold(result: Dictionary, _before_bankroll: int, wager_cost: int) -> void:
+func begin_presented_bankroll_hold(result: Dictionary, wager_cost: int) -> void:
 	if not bool(result.get("hold_money_for_presentation", false)) and not app.presented_bankroll_hold_active:
 		return
 	var starting := not app.presented_bankroll_hold_active

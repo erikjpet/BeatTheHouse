@@ -173,7 +173,7 @@ func _resolve_environment_runtime_wager_action(game_id: String, action_id: Strin
 	if app.current_game == null:
 		app.last_game_result = result.duplicate(true)
 		app.status_hud.queue_settled_push_feedback(result)
-	app.pending_all_in_result_terminal_check = confirmed_all_in_wager and bool(result.get("ok", false)) and app.run_state != null and not app.run_state.has_liquid_run_funds() and not bool(result.get("won", false))
+	app.run_ending.track_all_in_result(result, confirmed_all_in_wager, true)
 	var runtime_state := game.environment_runtime_state(app.run_state, app.run_state.current_environment)
 	if bool(runtime_state.get("slot_pending_feature", false)):
 		app.game_audio.play_environment_cue(app.game_audio.slot_runtime_feature_audio_cue(runtime_state), float(runtime_state.get("slot_feature_audio_volume_db", -1.0)))
