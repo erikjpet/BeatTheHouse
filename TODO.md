@@ -2,6 +2,8 @@
 
 ## Now
 
+- [ ] Restore the blackjack dealer spotlight, focus the table within each live venue and clarify wagering, hand controls and peeking.
+
 - [x] Make Dive Bar bottle prizes rare, and add register change that pays out one gold per 100 cents.
 
 - [x] Give blackjack a salon table, animated card and chip handling, synchronized sound and a timed hole-card peek.

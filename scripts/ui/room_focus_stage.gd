@@ -79,8 +79,9 @@ func _redraw_table() -> void:
 	if table.visible: table.queue_redraw()
 
 
-func focus(id: String, reduced_motion: bool) -> void:
-	if id == object_id: return
+func focus(id: String, reduced_motion: bool, tabletop: bool = false) -> void:
+	if id == object_id and tabletop == (not room.table_focus_object.is_empty()): return
+	room.table_focus_object = id if tabletop else ""
 	table_back.reset()
 	object_id = id
 	if room.ticket_table_focused != (id == TABLE):
@@ -153,7 +154,7 @@ func _outside_cabinet_input(event: InputEvent) -> void:
 func _set_progress(value: float) -> void:
 	progress = value
 	soft_focus.visible = value > 0.01 and room.visible
-	soft_focus.material.set_shader_parameter("strength", value)
+	soft_focus.material.set_shader_parameter("strength", value * (0.48 if not room.table_focus_object.is_empty() else 1.0))
 	if not object_id.is_empty(): surface.modulate.a = smoothstep(0.0, 0.72, value)
 	else: surface.modulate.a = 1.0
 	queue_sort()
@@ -175,6 +176,15 @@ func _notification(what: int) -> void:
 	var cabinet := sal_machine if object_id == "sal_ticket_machine" else surface
 	if cabinet == null: return
 	var board := cabinet.surface_board_size()
+	if not room.table_focus_object.is_empty():
+		# Keep the rail level and the controls at one scale while the room
+		# camera glides to the table. The extra headroom belongs to the venue.
+		var fit := minf(size.x * 0.99 / board.x, size.y * 0.94 / board.y)
+		var table_size := board * fit
+		var edge := size.y - table_size.y
+		var top := edge * 0.82 + size.y * 0.045 * (1.0 - progress)
+		fit_child_in_rect(surface, Rect2(Vector2((size.x - table_size.x) * 0.5, top), table_size))
+		return
 	var wide_cabinet := object_id in ["game:scratch_tickets", "sal_ticket_machine"]
 	var width_fraction := 0.98 if wide_cabinet else 0.85
 	var scale_to_fit := minf(size.x * width_fraction / board.x, size.y * 0.995 / board.y)

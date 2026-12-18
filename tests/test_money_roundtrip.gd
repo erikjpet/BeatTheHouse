@@ -242,9 +242,13 @@ func _check_blackjack_cufflinks() -> void:
 			var surface: Dictionary = app.game_surface_canvas.state
 			# The dealer's gaze advances between table refreshes.
 			focus = app.current_game.call("_dealer_focus_for_surface_state", app.game_surface_canvas, surface)
+			var beam: Dictionary = focus.get("spotlight", {})
+			if beam.is_empty() or BlackjackGame.DealerSight.covers(beam, BlackjackGame.DealerSight.HOLE) == bool(focus.get("peek_window_open", false)):
+				_fail(GAME, "dealer sight and the hole-card decision disagree")
+				return
 			watched_peek_available = bool(surface.get("can_stand", false)) \
 				and bool(surface.get("peek_available", false)) \
-				and not bool(focus.get("peek_window_open", true)) \
+				and BlackjackGame.DealerSight.covers(beam, BlackjackGame.DealerSight.HOLE) \
 				and not app.game_surface_canvas.surface_action_is_blocked("blackjack_peek") \
 				and not app._deferred_embedded_refresh_blocks_current_surface_input()
 			if watched_peek_available:
