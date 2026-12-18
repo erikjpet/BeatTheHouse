@@ -1921,6 +1921,10 @@ func _advance_music_fx(delta: float) -> void:
 		var key := str(key_value)
 		var live_value := float(_music_fx_live.get(key, 0.0))
 		var target_value := float(_music_fx_target.get(key, 0.0))
+		# The layered showdown owns drive and pump from the downbeat.
+		# Don't ramp the old parallel returns during the preceding fill.
+		if _requested_layer_state == "showdown" and not _state_layer_streams.is_empty() and key in ["distortion_drive", "compressor_pump"]:
+			target_value = 0.0
 		var time_constant := MUSIC_FX_ATTACK_SECONDS if target_value > live_value else MUSIC_FX_RELEASE_SECONDS
 		var amount := 1.0 if safe_delta <= 0.0 else clampf(safe_delta / maxf(0.001, time_constant), 0.0, 1.0)
 		_music_fx_live[key] = lerpf(live_value, target_value, amount)
@@ -2419,6 +2423,13 @@ func _balance_state_sends(matrix: Dictionary, fx: Dictionary, volumes: Dictionar
 	_state_dry_share.clear()
 	matrix["room_drive"] = _showdown_room_send(volumes)
 	var showdown := float(_state_layer_live.get("state_showdown", 0.0))
+	var layer_drive := float(fx.get("drive", 0.0))
+	if showdown > 0.0 or _requested_layer_state == "showdown":
+		# A lingering send from the previous mix can be much louder than
+		# the new note. Only retain the outgoing layer's share of drive.
+		matrix.distortion.clear()
+		matrix.compressor.clear()
+		layer_drive -= showdown * float(MusicStateLayersScript.fx("showdown").drive)
 	if _state_weight <= 0.0:
 		return
 	for role in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]:
@@ -2428,7 +2439,7 @@ func _balance_state_sends(matrix: Dictionary, fx: Dictionary, volumes: Dictionar
 		# The showdown layer never goes through a second playback head.
 		# Fade the band's other parallel paths as the bus takes over.
 		var parallel := 0.0 if role == "state_showdown" else 1.0 - showdown
-		var grit := maxf(float(matrix.distortion.get(role, 0.0)), float(fx.get("drive", 0.0))) * parallel
+		var grit := maxf(float(matrix.distortion.get(role, 0.0)), layer_drive) * parallel
 		var compression := float(matrix.compressor.get(role, 0.0)) * parallel
 		var share := 1.0 / (1.0 + grit + compression)
 		var blend := 1.0 if layer else _state_weight

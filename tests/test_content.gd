@@ -297,6 +297,13 @@ func _check_music_send_routing(failures: Array[String]) -> void:
 				failures.append("A silent part returned through the %s send." % effect)
 	if not matrix.distortion.has("state_heatmax") or not matrix.distortion.has("pad"):
 		failures.append("Active parts lost their state effect routing.")
+	player._requested_layer_state = "showdown"
+	player._layer_state = "calm"
+	player._blend_state_arrangement()
+	matrix = player._music_send_matrix_from_vector({"heat": 60, "compressor_pump": 0.82, "distortion_drive": 0.42})
+	player._balance_state_sends(matrix, player._state_effects(), volumes)
+	if not matrix.compressor.is_empty() or not matrix.distortion.is_empty() or not matrix.room_drive.is_empty():
+		failures.append("Showdown sent the calm mix through its effects before the downbeat.")
 	player._layer_state = "showdown"
 	player._blend_state_arrangement()
 	volumes = player._music_role_volume_db_map(player._music_mix_vector_from_input({"showdown": true}))
