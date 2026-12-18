@@ -836,7 +836,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_ui_protected_regions": _blackjack_ui_protected_regions(count_challenge),
 		"surface_ui_preference_keys": ["blackjack_side_bets"],
 		"surface_action_blocks": [{
-			"actions": ["blackjack_deal", BLACKJACK_SETTLE_ACTION, "blackjack_hit", "blackjack_stand", "blackjack_double", "blackjack_split", "blackjack_surrender"],
+			"actions": ["blackjack_deal", BLACKJACK_SETTLE_ACTION, "blackjack_hit", "blackjack_stand", "blackjack_double", "blackjack_split", "blackjack_surrender", "blackjack_peek"],
 			"while_animation": DEAL_ANIMATION_CHANNEL,
 			"reason": "Let the cards finish moving before choosing the next play.",
 		}],
@@ -1321,6 +1321,7 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 	var ante := maxi(1, int(duel.get("ante", 20)))
 	spec["boss_variant"] = ROURKE_DUEL_VARIANT
 	spec["boss_duel_active"] = true
+	spec["dealer_name"] = "Rourke"
 	spec["boss_player_stack"] = maxi(0, int(duel.get("player_stack", 0)))
 	spec["boss_rourke_stack"] = maxi(0, int(duel.get("rourke_stack", 0)))
 	spec["boss_hand_number"] = mini(int(duel.get("hand_index", 0)) + 1, int(duel.get("hand_limit", 5)))
@@ -1882,10 +1883,10 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 	next_state.erase("peek_lift_msec")
 	match surface_action:
 		Peek.LIFT:
-			var now := _session_time_msec(next_state)
-			var dealing := not bool(next_state.get("reduce_motion", false)) and _deal_presentation_active(next_state, now)
-			if _has_dealt_hand(next_state) and not bool(next_state.get("dealer_hole_visible", false)) and not dealing:
-				next_state["peek_lift_msec"] = now
+			# The live hold region already follows the visible deal, including
+			# reduced motion. A lift never exposes the card or commits a cheat.
+			if _has_dealt_hand(next_state) and not bool(next_state.get("dealer_hole_visible", false)):
+				next_state["peek_lift_msec"] = _session_time_msec(next_state)
 			return _message_command(next_state, "")
 		Peek.FOLD:
 			return _message_command(next_state, "")
