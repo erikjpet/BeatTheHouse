@@ -40,18 +40,22 @@ const ROULETTE_REALTIME_UI_KEYS := [
 	"surface_time_msec", "drunk_scaled_surface_time_msec", "reduce_motion",
 	"selected_action_id", "selected_action_kind", "selected_index", "focused_talk_speaker",
 ]
-const WHEEL_CENTER := Vector2(160, 192)
-const GRID_RECT := Rect2(368, 156, 360, 108)
+const WHEEL_CENTER := Vector2(205, 192)
+const SPIN_CENTER := Vector2(214, 235)
+const DEALER_TRAY := Vector2(420, 130)
+# The felt has a single position for drawing, hit testing and settlement.
+const GRID_LEFT := 485.0
+const GRID_RECT := Rect2(GRID_LEFT, 156, 360, 108)
 const CELL_W := 30.0
 const CELL_H := 36.0
-const ZERO_RECT := Rect2(316, 210, 52, 54)
-const DOUBLE_ZERO_RECT := Rect2(316, 156, 52, 54)
-const SINGLE_ZERO_RECT := Rect2(316, 156, 52, 108)
+const ZERO_RECT := Rect2(GRID_LEFT - 52, 210, 52, 54)
+const DOUBLE_ZERO_RECT := Rect2(GRID_LEFT - 52, 156, 52, 54)
+const SINGLE_ZERO_RECT := Rect2(GRID_LEFT - 52, 156, 52, 108)
 const LINE_BET_Y := 264.0
 const LINE_BET_H := 8.0
 const OUTSIDE_Y := 272.0
 const RECENT_NUMBERS_RECT := Rect2(250, 6, 436, 28)
-const BET_INFORMATION_RECT := Rect2(352, 43, 356, 17)
+const BET_INFORMATION_RECT := Rect2(660, 127, 233, 21)
 const TABLE_NOTICE_RECT := Rect2(644, 352, 238, 60)
 const HISTORY_LIMIT := 12
 const MAX_VISIBLE_PATRONS := 3
@@ -595,15 +599,15 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 		progress = clampf(float(surface_state.get("spin_elapsed_msec", 0)) / SPIN_ANIMATION_DURATION_MSEC, 0.0, 1.0)
 	elif spinning:
 		zoom = smoothstep(0.01, 0.15, progress) * (1.0 - smoothstep(0.91, 1.0, progress))
-	var felt := Salon.felt_transform(zoom)
-	var shift := Vector2(56 * zoom, 0)
 	_draw_roulette_room(surface, surface_state)
 	_draw_roulette_table(surface, surface_state)
-	_draw_table_patrons(surface, surface_state, shift)
-	_draw_croupier_station(surface, surface_state, shift)
+	# Keep the wheel shadow under the rail, layout and stacks at full zoom.
+	_draw_roulette_wheel(surface, surface_state, motion, zoom)
+	_draw_table_patrons(surface, surface_state)
+	_draw_croupier_station(surface, surface_state)
 	_draw_recent_numbers(surface, surface_state)
-	_draw_betting_layout(surface, surface_state, felt)
-	_draw_bet_chips(surface, surface_state, felt)
+	_draw_betting_layout(surface, surface_state)
+	_draw_bet_chips(surface, surface_state)
 	if spinning:
 		var locked := _array_ref(_dict_ref(surface_state.get("last_result", {})).get("bets", []))
 		Salon.spin_rail(surface, progress, _roulette_surface_amount(surface_state, _total_wager(locked)), locked.size())
@@ -616,7 +620,6 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 		_draw_spin_result(surface, surface_state)
 		_draw_rule_hover_overlay(surface, surface_state)
 		_draw_payout_animation(surface, surface_state)
-	_draw_roulette_wheel(surface, surface_state, motion, zoom)
 	return true
 
 
@@ -1435,7 +1438,7 @@ func _normalize_past_post_target(value: Variant) -> Dictionary:
 		target["id"] = _canonical_bet_id(str(target.get("type", "straight")), _string_array(target.get("numbers", [])))
 	target["stake"] = maxi(1, int(target.get("stake", 1)))
 	if not target.has("placement"):
-		target["placement"] = _vector_to_dict(Vector2(490, 190))
+		target["placement"] = _vector_to_dict(GRID_RECT.get_center())
 	return target
 
 
@@ -1817,14 +1820,14 @@ func _build_roulette_bet_targets(american: bool) -> Array:
 		for col in range(2):
 			var n := row * 3 + col + 1
 			targets.append(_bet_target("corner", [str(n), str(n + 1), str(n + 3), str(n + 4)], 8, "%d/%d/%d/%d" % [n, n + 1, n + 3, n + 4], _corner_rect(n), "inside"))
-	targets.append(_bet_target("trio", ["0", "1", "2"], 11, "0/1/2", Rect2(354, 220, 18, 14), "inside"))
+	targets.append(_bet_target("trio", ["0", "1", "2"], 11, "0/1/2", Rect2(GRID_LEFT - 14, 220, 18, 14), "inside"))
 	if american:
-		targets.append(_bet_target("split", ["0", "00"], 17, "0/00", Rect2(324, 205, 28, 10), "inside"))
-		targets.append(_bet_target("trio", ["0", "00", "2"], 11, "0/00/2", Rect2(354, 203, 18, 14), "inside"))
-		targets.append(_bet_target("trio", ["00", "2", "3"], 11, "00/2/3", Rect2(354, 186, 18, 14), "inside"))
-		targets.append(_bet_target("top_line", ["0", "00", "1", "2", "3"], 6, "0/00/1/2/3", Rect2(322, LINE_BET_Y, 44, LINE_BET_H), "inside"))
+		targets.append(_bet_target("split", ["0", "00"], 17, "0/00", Rect2(GRID_LEFT - 44, 205, 28, 10), "inside"))
+		targets.append(_bet_target("trio", ["0", "00", "2"], 11, "0/00/2", Rect2(GRID_LEFT - 14, 203, 18, 14), "inside"))
+		targets.append(_bet_target("trio", ["00", "2", "3"], 11, "00/2/3", Rect2(GRID_LEFT - 14, 186, 18, 14), "inside"))
+		targets.append(_bet_target("top_line", ["0", "00", "1", "2", "3"], 6, "0/00/1/2/3", Rect2(GRID_LEFT - 46, LINE_BET_Y, 44, LINE_BET_H), "inside"))
 	else:
-		targets.append(_bet_target("first_four", ["0", "1", "2", "3"], 8, "0/1/2/3", Rect2(322, LINE_BET_Y, 44, LINE_BET_H), "inside"))
+		targets.append(_bet_target("first_four", ["0", "1", "2", "3"], 8, "0/1/2/3", Rect2(GRID_LEFT - 46, LINE_BET_Y, 44, LINE_BET_H), "inside"))
 	_add_outside_targets(targets)
 	return targets
 
@@ -1838,18 +1841,18 @@ func _copy_bet_targets(targets: Array) -> Array:
 
 
 func _add_outside_targets(targets: Array) -> void:
-	targets.append(_bet_target("dozen", _range_strings(1, 12), 2, "1st 12", Rect2(368, OUTSIDE_Y, 120, 28), "outside"))
-	targets.append(_bet_target("dozen", _range_strings(13, 24), 2, "2nd 12", Rect2(488, OUTSIDE_Y, 120, 28), "outside"))
-	targets.append(_bet_target("dozen", _range_strings(25, 36), 2, "3rd 12", Rect2(608, OUTSIDE_Y, 120, 28), "outside"))
-	targets.append(_bet_target("low", _range_strings(1, 18), 1, "1-18", Rect2(368, OUTSIDE_Y + 32, 60, 28), "outside"))
-	targets.append(_bet_target("even", _even_numbers(), 1, "EVEN", Rect2(428, OUTSIDE_Y + 32, 60, 28), "outside"))
-	targets.append(_bet_target("red", RED_NUMBERS.duplicate(true), 1, "RED", Rect2(488, OUTSIDE_Y + 32, 60, 28), "outside"))
-	targets.append(_bet_target("black", BLACK_NUMBERS.duplicate(true), 1, "BLACK", Rect2(548, OUTSIDE_Y + 32, 60, 28), "outside"))
-	targets.append(_bet_target("odd", _odd_numbers(), 1, "ODD", Rect2(608, OUTSIDE_Y + 32, 60, 28), "outside"))
-	targets.append(_bet_target("high", _range_strings(19, 36), 1, "19-36", Rect2(668, OUTSIDE_Y + 32, 60, 28), "outside"))
-	targets.append(_bet_target("column", _column_numbers(0), 2, "2 TO 1", Rect2(728, GRID_RECT.end.y - CELL_H, 46, CELL_H), "outside"))
-	targets.append(_bet_target("column", _column_numbers(1), 2, "2 TO 1", Rect2(728, GRID_RECT.position.y + CELL_H, 46, CELL_H), "outside"))
-	targets.append(_bet_target("column", _column_numbers(2), 2, "2 TO 1", Rect2(728, GRID_RECT.position.y, 46, CELL_H), "outside"))
+	targets.append(_bet_target("dozen", _range_strings(1, 12), 2, "1st 12", Rect2(GRID_LEFT, OUTSIDE_Y, 120, 28), "outside"))
+	targets.append(_bet_target("dozen", _range_strings(13, 24), 2, "2nd 12", Rect2(GRID_LEFT + 120, OUTSIDE_Y, 120, 28), "outside"))
+	targets.append(_bet_target("dozen", _range_strings(25, 36), 2, "3rd 12", Rect2(GRID_LEFT + 240, OUTSIDE_Y, 120, 28), "outside"))
+	targets.append(_bet_target("low", _range_strings(1, 18), 1, "1-18", Rect2(GRID_LEFT, OUTSIDE_Y + 32, 60, 28), "outside"))
+	targets.append(_bet_target("even", _even_numbers(), 1, "EVEN", Rect2(GRID_LEFT + 60, OUTSIDE_Y + 32, 60, 28), "outside"))
+	targets.append(_bet_target("red", RED_NUMBERS.duplicate(true), 1, "RED", Rect2(GRID_LEFT + 120, OUTSIDE_Y + 32, 60, 28), "outside"))
+	targets.append(_bet_target("black", BLACK_NUMBERS.duplicate(true), 1, "BLACK", Rect2(GRID_LEFT + 180, OUTSIDE_Y + 32, 60, 28), "outside"))
+	targets.append(_bet_target("odd", _odd_numbers(), 1, "ODD", Rect2(GRID_LEFT + 240, OUTSIDE_Y + 32, 60, 28), "outside"))
+	targets.append(_bet_target("high", _range_strings(19, 36), 1, "19-36", Rect2(GRID_LEFT + 300, OUTSIDE_Y + 32, 60, 28), "outside"))
+	targets.append(_bet_target("column", _column_numbers(0), 2, "2 TO 1", Rect2(GRID_RECT.end.x, GRID_RECT.end.y - CELL_H, 46, CELL_H), "outside"))
+	targets.append(_bet_target("column", _column_numbers(1), 2, "2 TO 1", Rect2(GRID_RECT.end.x, GRID_RECT.position.y + CELL_H, 46, CELL_H), "outside"))
+	targets.append(_bet_target("column", _column_numbers(2), 2, "2 TO 1", Rect2(GRID_RECT.end.x, GRID_RECT.position.y, 46, CELL_H), "outside"))
 
 
 func _bet_target(type: String, numbers: Array, payout: int, label: String, rect: Rect2, family: String) -> Dictionary:
@@ -2750,7 +2753,7 @@ func _draw_roulette_table(surface, _surface_state: Dictionary) -> void:
 
 
 func _draw_roulette_wheel(surface, surface_state: Dictionary, motion: Dictionary, zoom: float) -> void:
-	var center := WHEEL_CENTER.lerp(Vector2(209, 232), zoom)
+	var center := WHEEL_CENTER.lerp(SPIN_CENTER, zoom)
 	var sequence := _array_ref(surface_state.get("wheel_sequence", AMERICAN_SEQUENCE))
 	if sequence.is_empty():
 		return
@@ -2815,7 +2818,7 @@ func _roulette_wheel_motion(surface, surface_state: Dictionary) -> Dictionary:
 		"ball_angle": fposmod(ball_angle, TAU), "ball_radius": radius, "height_m": height}
 
 
-func _draw_table_patrons(surface, surface_state: Dictionary, shift: Vector2) -> void:
+func _draw_table_patrons(surface, surface_state: Dictionary) -> void:
 	var patrons := _array_ref(surface_state.get("patrons", []))
 	var layout := _array_ref(surface_state.get("patron_layout", []))
 	if layout.size() < patrons.size():
@@ -2827,7 +2830,7 @@ func _draw_table_patrons(surface, surface_state: Dictionary, shift: Vector2) -> 
 		var patron: Dictionary = patrons[i]
 		var slot: Dictionary = layout[i]
 		var rect := _rect_from_dict(slot.get("rect", {}))
-		var foot := _vector_from_dict(slot.get("foot", {}), _patron_seat_position(i))
+		var foot := _vector_from_dict(slot.get("foot", {}), Salon.patron_foot(i))
 		var watching := bool(patron.get("watching_player", false))
 		var covered := bool(patron.get("covered", false))
 		var risk := int(patron.get("active_snitch_risk", patron.get("snitch_risk", 0)))
@@ -2857,8 +2860,8 @@ func _draw_table_patrons(surface, surface_state: Dictionary, shift: Vector2) -> 
 		_draw_small_color_chip(surface, foot + Vector2(41, -20), _chip_color_name(str(patron.get("chip_color", "cyan"))), maxi(1, int(patron.get("chip_stack", 0)) / 4))
 		surface.surface_add_exact_hit(rect, "roulette_patron_focus", i)
 		if selected:
-			surface.draw_rect(rect.grow(5), Color(accent.r, accent.g, accent.b, 0.40), false, 2)
-	_draw_focused_patron_panel(surface, surface_state, patrons, focused_index, shift)
+			surface.draw_rect(rect.grow(1), Color(accent.r, accent.g, accent.b, 0.64), false, 2)
+	_draw_focused_patron_panel(surface, surface_state, patrons, focused_index)
 
 
 func _roulette_patron_layout(patrons: Array) -> Array:
@@ -2867,8 +2870,8 @@ func _roulette_patron_layout(patrons: Array) -> Array:
 	if count <= 0:
 		return result
 	for i in range(count):
-		var foot := _patron_seat_position(i)
-		var rect := Rect2(792, foot.y - 56, 99, 83)
+		var foot := Salon.patron_foot(i)
+		var rect := Rect2(foot.x - 45, foot.y - 56, 99, 81)
 		result.append({
 			"index": i,
 			"foot": _vector_to_dict(foot),
@@ -2881,26 +2884,26 @@ func _roulette_surface_amount(surface_state: Dictionary, amount: int) -> String:
 	return PlayerTextScript.format_currency_amount(str(surface_state.get("wager_currency", "cash")), amount, true)
 
 
-func _draw_focused_patron_panel(surface, surface_state: Dictionary, patrons: Array, focused_index: int, shift: Vector2) -> void:
+func _draw_focused_patron_panel(surface, surface_state: Dictionary, patrons: Array, focused_index: int) -> void:
 	if focused_index < 0 or focused_index >= patrons.size():
 		return
 	var patron: Dictionary = patrons[focused_index]
 	var action := str(surface_state.get("patron_wager_action", ""))
 	if action.is_empty():
 		return
-	var box := Rect2(shift + Vector2(551, 62), Vector2(169, 62))
+	var box := Rect2(431, 127, 83, 21)
 	var wager := _dict_ref(patron.get("visible_bet", {}))
 	var wager_text := "%s   %s   %s" % [str(patron.get("name", "Patron")), _roulette_surface_amount(surface_state, int(wager.get("stake", 0))), str(wager.get("label", "bet"))]
 	surface.draw_rect(box, Salon.INK)
 	Salon.rim(surface, box, Salon.BRASS)
-	surface.surface_label_centered_plain(wager_text, Rect2(shift + Vector2(554, 65), Vector2(163, 20)), 10, Salon.IVORY)
+	surface.surface_label_centered_plain(wager_text, box.grow(-1), 9, Salon.IVORY)
 	var quotes := _dict_ref(surface_state.get("patron_wager_quotes", {}))
 	for direction in ["with", "fade"]:
 		var quote := _dict_ref(quotes.get(direction, {}))
 		var enabled := bool(quote.get("ok", false))
 		var label: String = "%s %s" % [str(direction).to_upper(), _roulette_surface_amount(surface_state, int(quote.get("stake", 0)))] if enabled else str(direction).to_upper()
 		var is_fade: bool = direction == "fade"
-		_draw_table_button(surface, Rect2(shift + Vector2(638 if is_fade else 557, 89), Vector2(75, 25)), label, action, focused_index + (100 if is_fade else 0), Salon.ROSE if is_fade else Salon.MINT, enabled)
+		_draw_table_button(surface, Rect2(589 if is_fade else 519, 127, 65, 20), label, action, focused_index + (100 if is_fade else 0), Salon.ROSE if is_fade else Salon.MINT, enabled)
 
 
 func _draw_small_color_chip(surface, center: Vector2, color: Color, value: int) -> void:
@@ -2910,7 +2913,7 @@ func _draw_small_color_chip(surface, center: Vector2, color: Color, value: int) 
 	surface.surface_label_centered_plain("%d" % value, Rect2(center + Vector2(-8, 7), Vector2(16, 8)), 6, color)
 
 
-func _draw_croupier_station(surface, state: Dictionary, shift: Vector2) -> void:
+func _draw_croupier_station(surface, state: Dictionary) -> void:
 	var focus := TableVisualsScript.dealer_focus_for_state(state)
 	var danger := int(focus.peek_danger)
 	var accent := Salon.ROSE if danger >= 65 else Salon.GOLD if danger >= 42 else Salon.MINT
@@ -2919,13 +2922,14 @@ func _draw_croupier_station(surface, state: Dictionary, shift: Vector2) -> void:
 		"formal": true, "role": "dealer", "skin": Color("#d8b18a"), "hair": Color("#261825"), "jacket": Color("#25243a"),
 		"accent": accent, "pose": "lookaway" if bool(focus.peek_window_open) else "watching",
 		"eye_offset": focus.eye_offset, "blink": focus.blink,
-	}, Vector2(373, 127) + shift, 0.80, _surface_clock(surface))
-	surface.draw_rect(Rect2(shift + Vector2(414, 64), Vector2(126, 59)), Salon.INK)
-	surface.surface_label_centered_plain(str(state.get("dealer_name", "Dealer")).to_upper(), Rect2(shift + Vector2(416, 66), Vector2(122, 16)), 11, Salon.IVORY)
-	surface.surface_label_centered_plain(str(focus.gaze_phase).to_upper(), Rect2(shift + Vector2(416, 82), Vector2(122, 14)), 9, accent)
+	}, Vector2(419, 120), 0.80, _surface_clock(surface))
+	surface.draw_rect(Rect2(455, 51, 112, 66), Salon.INK)
+	Salon.rim(surface, Rect2(455, 51, 112, 66), Salon.BRASS)
+	surface.surface_label_centered_plain(str(state.get("dealer_name", "Dealer")).to_upper(), Rect2(458, 54, 106, 17), 11, Salon.IVORY)
+	surface.surface_label_centered_plain(str(focus.gaze_phase).to_upper(), Rect2(458, 72, 106, 14), 9, accent)
 	for i in range(14):
-		surface.draw_rect(Rect2(shift + Vector2(422 + 8 * i, 98), Vector2(6, 4)), accent if i * 100 < danger * 14 else Color("#392831"))
-	surface.surface_label_centered_plain(str(focus.body_language), Rect2(shift + Vector2(416, 105), Vector2(122, 14)), 8, Salon.IVORY)
+		surface.draw_rect(Rect2(463 + 7 * i, 89, 5, 4), accent if i * 100 < danger * 14 else Color("#392831"))
+	surface.surface_label_centered_plain(str(focus.body_language), Rect2(458, 97, 106, 14), 8, Salon.IVORY)
 	if _focused_patron_index(state, _array_ref(state.get("patrons", []))) >= 0:
 		return
 	var rules := _dict_ref(state.get("rules", {}))
@@ -2934,12 +2938,10 @@ func _draw_croupier_station(surface, state: Dictionary, shift: Vector2) -> void:
 	var limits := "Min %s    Max %s" % [_roulette_surface_amount(state, int(rules.get("inside_min_total", 1))), _roulette_surface_amount(state, int(rules.get("table_max", 100)))]
 	if bool(read.get("applied", false)):
 		kind = "GREEN  ×2" if str(read.get("type", "")) == "green_magnet" else "%s   60 / 40" % str(read.get("favored_label", ""))
-	var sign := Rect2(shift + Vector2(551, 62), Vector2(169, 62))
-	surface.draw_rect(sign, Salon.INK)
-	Salon.rim(surface, sign, Salon.BRASS)
-	surface.surface_label_centered_plain(kind, Rect2(shift + Vector2(556, 68), Vector2(159, 19)), 12, Salon.MINT if bool(read.get("applied", false)) else Salon.GOLD)
-	surface.draw_rect(Rect2(shift + Vector2(567, 92), Vector2(137, 1)), Salon.BRASS)
-	surface.surface_label_centered_plain(limits, Rect2(shift + Vector2(556, 97), Vector2(159, 19)), 10, Salon.IVORY)
+	surface.draw_rect(Rect2(431, 127, 224, 21), Salon.INK)
+	surface.surface_label_centered_plain(kind, Rect2(434, 128, 96, 19), 10, Salon.MINT if bool(read.get("applied", false)) else Salon.GOLD)
+	Salon.diamond(surface, Vector2(533, 137), Vector2(2, 4), Salon.BRASS)
+	surface.surface_label_centered_plain(limits, Rect2(537, 128, 114, 19), 9, Salon.IVORY)
 
 
 func _draw_recent_numbers(surface, state: Dictionary) -> void:
@@ -2958,26 +2960,26 @@ func _draw_recent_numbers(surface, state: Dictionary) -> void:
 		surface.surface_label_centered_plain(number, Rect2(center - Vector2(11, 7), Vector2(22, 14)), 10, Salon.IVORY)
 
 
-func _draw_betting_layout(surface, state: Dictionary, felt: Transform2D) -> void:
+func _draw_betting_layout(surface, state: Dictionary) -> void:
 	var american := int(_dict_ref(state.get("rules", {})).get("zero_count", 2)) == 2
-	Salon.rim(surface, felt * Rect2(313, 153, 464, 114), Salon.BRASS)
-	Salon.cell(surface, felt * (ZERO_RECT if american else SINGLE_ZERO_RECT), "0", Color("#067b55"), false)
+	Salon.rim(surface, Rect2(GRID_LEFT - 55, 153, 464, 114), Salon.BRASS)
+	Salon.cell(surface, ZERO_RECT if american else SINGLE_ZERO_RECT, "0", Color("#067b55"), false)
 	if american:
-		Salon.cell(surface, felt * DOUBLE_ZERO_RECT, "00", Color("#067b55"), false)
+		Salon.cell(surface, DOUBLE_ZERO_RECT, "00", Color("#067b55"), false)
 	for n in range(1, 37):
 		var ink := Salon.RED if RED_NUMBERS.has(str(n)) else Salon.INK
-		Salon.cell(surface, felt * _number_cell(n), str(n), ink, true)
+		Salon.cell(surface, _number_cell(n), str(n), ink, true)
 	for i in range(12):
 		var x := GRID_RECT.position.x + CELL_W * (i + 0.5)
-		surface.draw_rect(felt * Rect2(x - 5, 267, 10, 2), Salon.GOLD)
+		surface.draw_rect(Rect2(x - 5, 267, 10, 2), Salon.GOLD)
 		if i > 0:
-			Salon.diamond(surface, felt * Vector2(x - CELL_W * 0.5, 268), Vector2(3, 3), Salon.GOLD)
+			Salon.diamond(surface, Vector2(x - CELL_W * 0.5, 268), Vector2(3, 3), Salon.GOLD)
 	var targets := _array_ref(state.get("bet_targets", []))
 	for target in targets:
 		if target.family != "outside":
 			continue
 		var ink := Salon.RED if target.type == "red" else Salon.INK if target.type == "black" else Color("#104b40")
-		Salon.cell(surface, felt * _rect_from_dict(target.rect), "2:1" if target.type == "column" else str(target.label).to_upper(), ink, false)
+		Salon.cell(surface, _rect_from_dict(target.rect), "2:1" if target.type == "column" else str(target.label).to_upper(), ink, false)
 	if state.get("phase") == "spinning" or surface.surface_animation_active(ROULETTE_SPIN_CHANNEL):
 		return
 	var hovered := int(surface.surface_hovered_index("roulette_bet")) if surface.has_method("surface_hovered_index") else -1
@@ -3005,8 +3007,8 @@ func _roulette_bet_hit_cache_key(surface_state: Dictionary, targets: Array) -> S
 	]
 
 
-func _draw_bet_chips(surface, state: Dictionary, felt: Transform2D) -> void:
-	_draw_patron_roulette_chips(surface, state, felt)
+func _draw_bet_chips(surface, state: Dictionary) -> void:
+	_draw_patron_roulette_chips(surface, state)
 	var phase := str(state.get("phase", "betting"))
 	if phase in ["spinning", "payout"] or surface.surface_animation_active(ROULETTE_SPIN_CHANNEL):
 		var result := _dict_ref(state.get("last_result", {}))
@@ -3014,13 +3016,13 @@ func _draw_bet_chips(surface, state: Dictionary, felt: Transform2D) -> void:
 		if phase == "payout":
 			payout = float(surface.surface_animation_progress(ROULETTE_PAYOUT_CHANNEL)) if surface.surface_animation_active(ROULETTE_PAYOUT_CHANNEL) else 1.0
 		for bet in _array_ref(result.get("bet_results", [])):
-			var pos := felt * _current_placement(state, bet)
+			var pos := _current_placement(state, bet)
 			if phase == "payout" and not bool(bet.get("won", false)):
 				if payout >= 0.36:
 					continue
-				pos = pos.lerp(Vector2(381, 133), smoothstep(0.0, 0.36, payout))
+				pos = pos.lerp(DEALER_TRAY, smoothstep(0.0, 0.36, payout))
 			var stake := int(bet.stake)
-			Salon.chip(surface, pos, stake, 10.0, _chip_color(stake), phase == "payout" and bool(bet.won))
+			Salon.chip(surface, pos, stake, 10.5, _chip_color(stake), phase == "payout" and bool(bet.won))
 		return
 	var bets := _array_ref(state.get("roulette_bets", []))
 	for i in range(bets.size()):
@@ -3035,10 +3037,10 @@ func _current_placement(state: Dictionary, bet: Dictionary) -> Vector2:
 	# Resolve through the live felt so a rebet from an older save follows the
 	# current zero, column and split locations without rewriting its receipt.
 	var target := _roulette_surface_target_by_id(_array_ref(state.get("bet_targets", [])), str(bet.get("id", "")))
-	return _vector_from_dict(target.get("placement", bet.get("placement", {})), Vector2(490, 190))
+	return _vector_from_dict(target.get("placement", bet.get("placement", {})), GRID_RECT.get_center())
 
 
-func _draw_patron_roulette_chips(surface, surface_state: Dictionary, felt: Transform2D) -> void:
+func _draw_patron_roulette_chips(surface, surface_state: Dictionary) -> void:
 	var patrons := _array_ref(surface_state.get("patrons", []))
 	var targets := _array_ref(surface_state.get("bet_targets", []))
 	for i in range(patrons.size()):
@@ -3047,8 +3049,8 @@ func _draw_patron_roulette_chips(surface, surface_state: Dictionary, felt: Trans
 		var target := _roulette_surface_target_by_id(targets, str(wager.get("id", "")))
 		if target.is_empty():
 			continue
-		var placement := _vector_from_dict(target.get("placement", {}), Vector2(490, 190))
-		var center := felt * placement + Vector2((i - 1) * 13, -13)
+		var placement := _vector_from_dict(target.get("placement", {}), GRID_RECT.get_center())
+		var center := placement + Vector2((i - 1) * 13, -13)
 		var color := _chip_color_name(str(patron.get("chip_color", "cyan")))
 		if bool(patron.get("tell_active", false)):
 			surface.draw_circle(center, 8.0, Salon.ROSE, false, 1)
@@ -3211,12 +3213,12 @@ func _draw_spin_result(surface, state: Dictionary) -> void:
 		surface.draw_circle(base, 5, Salon.BRASS)
 		surface.draw_rect(Rect2(base - Vector2(2, 11), Vector2(4, 11)), Salon.GOLD)
 		surface.draw_circle(base - Vector2(0, 11), 4, Salon.IVORY)
-	var box := Rect2(274, 45, 69, 65)
+	var box := Rect2(8, 47, 58, 54)
 	surface.draw_rect(box, Salon.INK)
 	Salon.rim(surface, box, Salon.GOLD)
-	surface.draw_circle(Vector2(308, 69), 19, _pocket_color(number))
-	surface.surface_label_centered(number, Rect2(279, 49, 59, 38), 21, Salon.IVORY)
-	surface.surface_label_centered_plain(str(result.get("winning_color", "")).to_upper(), Rect2(279, 91, 59, 14), 10, Salon.GOLD)
+	surface.draw_circle(Vector2(37, 66), 16, _pocket_color(number))
+	surface.surface_label_centered(number, Rect2(10, 50, 54, 32), 19, Salon.IVORY)
+	surface.surface_label_centered_plain(str(result.get("winning_color", "")).to_upper(), Rect2(10, 84, 54, 14), 9, Salon.GOLD)
 
 
 func _draw_rule_hover_overlay(surface, state: Dictionary) -> void:
@@ -3250,7 +3252,7 @@ func _draw_payout_animation(surface, surface_state: Dictionary) -> void:
 	var progress: float = surface.surface_animation_progress(ROULETTE_PAYOUT_CHANNEL)
 	var result := _dict_ref(surface_state.get("last_result", {}))
 	var wins := _array_ref(result.get("bet_results", []))
-	var start := Vector2(381, 133)
+	var start := DEALER_TRAY
 	var index := 0
 	for win in wins:
 		if not bool(win.get("won", false)):
@@ -4377,10 +4379,6 @@ func _chip_color_name(name: String) -> Color:
 			return C_CYAN
 		_:
 			return C_CYAN
-
-
-func _patron_seat_position(index: int) -> Vector2:
-	return Vector2(836, 106 + 97 * clampi(index, 0, 2))
 
 
 func _patron_hair_color(patron: Dictionary) -> Color:
