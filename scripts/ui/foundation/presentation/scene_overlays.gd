@@ -319,12 +319,16 @@ func apply_accessibility() -> void:
 	app._invalidate_run_screen_layout()
 
 
-func _modal_viewport_size(override_size: Vector2 = Vector2.ZERO) -> Vector2:
-	if override_size.x > 0.0 and override_size.y > 0.0:
-		return override_size
+func _modal_viewport_size(overlay: Control = null) -> Vector2:
+	if overlay != null and overlay.size.x > 0.0 and overlay.size.y > 0.0:
+		return overlay.size
 	if app.world_map_overlay != null and app.world_map_overlay.size.x > 0.0 and app.world_map_overlay.size.y > 0.0:
 		return app.world_map_overlay.size
 	return app.get_viewport_rect().size
+
+
+func _compact_modal(viewport_size: Vector2) -> bool:
+	return app.ui_style.is_small_screen() or viewport_size.x < 960.0 or viewport_size.y < 540.0
 
 
 func _bounded_centered_modal_rect(viewport_size: Vector2, maximum_size: Vector2, margin: Vector2) -> Rect2:
@@ -334,27 +338,22 @@ func _bounded_centered_modal_rect(viewport_size: Vector2, maximum_size: Vector2,
 
 
 func _world_map_panel_rect_for_viewport(viewport_size: Vector2) -> Rect2:
-	var compact := app.ui_style.is_small_screen() or viewport_size.x < 960.0 or viewport_size.y < 540.0
+	var compact := _compact_modal(viewport_size)
 	var margin := Vector2(12.0, 12.0) if compact else Vector2(24.0, 24.0)
-	var preferred := Vector2(860,540) if app._is_meta_session() else Vector2(1220,690)
+	var preferred := Vector2(860, 540) if app._is_meta_session() else Vector2(1220, 690)
 	return _bounded_centered_modal_rect(viewport_size, preferred, margin)
 
 
-func _run_menu_panel_rect_for_viewport(viewport_size: Vector2) -> Rect2:
-	return _bounded_centered_modal_rect(viewport_size, Vector2(540.0, 430.0), Vector2(12.0, 12.0))
-
-
-func _run_journal_panel_rect_for_viewport(viewport_size: Vector2) -> Rect2:
-	return _bounded_centered_modal_rect(viewport_size, Vector2(720.0, 560.0), Vector2(12.0, 12.0))
+func _layout_centered_panel(panel: Control, overlay: Control, maximum_size: Vector2) -> void:
+	if panel == null:
+		return
+	var rect := _bounded_centered_modal_rect(_modal_viewport_size(overlay), maximum_size, Vector2(12.0, 12.0))
+	panel.position = rect.position
+	panel.size = rect.size
 
 
 func layout_run_menu_panel() -> void:
-	if run_menu_panel == null:
-		return
-	var viewport_size := app.run_menu_overlay.size if app.run_menu_overlay != null and app.run_menu_overlay.size.x > 0.0 and app.run_menu_overlay.size.y > 0.0 else _modal_viewport_size()
-	var rect := _run_menu_panel_rect_for_viewport(viewport_size)
-	run_menu_panel.position = rect.position
-	run_menu_panel.size = rect.size
+	_layout_centered_panel(run_menu_panel, app.run_menu_overlay, Vector2(540, 430))
 
 
 func clamp_run_menu_action_visibility(action: Control) -> void:
@@ -372,16 +371,11 @@ func clamp_run_menu_action_visibility(action: Control) -> void:
 
 
 func layout_run_journal_panel() -> void:
-	if app.run_journal_panel == null:
-		return
-	var viewport_size := app.run_journal_overlay.size if app.run_journal_overlay != null and app.run_journal_overlay.size.x > 0.0 and app.run_journal_overlay.size.y > 0.0 else _modal_viewport_size()
-	var rect := _run_journal_panel_rect_for_viewport(viewport_size)
-	app.run_journal_panel.position = rect.position
-	app.run_journal_panel.size = rect.size
+	_layout_centered_panel(app.run_journal_panel, app.run_journal_overlay, Vector2(720, 560))
 
 
 func _settings_panel_rect_for_viewport(viewport_size: Vector2) -> Rect2:
-	var compact := app.ui_style.is_small_screen() or viewport_size.x < 960.0 or viewport_size.y < 540.0
+	var compact := _compact_modal(viewport_size)
 	var horizontal_margin := 72.0 if compact else minf(220.0, maxf(24.0, (viewport_size.x - 480.0) * 0.5))
 	if FoundationMain.MobileViewportPolicyScript.portrait_layout(viewport_size):
 		horizontal_margin = 12.0

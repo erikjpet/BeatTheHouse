@@ -58,16 +58,19 @@ func apply_mobile_viewport_policy() -> void:
 	app._apply_run_screen_layout()
 
 
+func _pointer_cancelled(event: InputEvent, previous: bool) -> bool:
+	if event is InputEventScreenTouch:
+		return event.canceled or (previous and not event.pressed)
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		return event.canceled or (previous and not event.pressed)
+	if (event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed():
+		return false
+	return previous
+
+
 func cancel_portrait_start_pointer(event: InputEvent) -> void:
-	if not portrait_start_pointer_guard_active():
-		return
-	var pointer_press := (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed) or (event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (event as InputEventMouseButton).pressed)
-	if pointer_press or ((event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed()):
-		app.portrait_menu_pointer_cancelled = false
-	var canceled_touch := event is InputEventScreenTouch and (event as InputEventScreenTouch).canceled
-	var canceled_mouse := event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (event as InputEventMouseButton).canceled
-	if canceled_touch or canceled_mouse:
-		app.portrait_menu_pointer_cancelled = true
+	if portrait_start_pointer_guard_active():
+		app.portrait_menu_pointer_cancelled = _pointer_cancelled(event, app.portrait_menu_pointer_cancelled)
 
 
 func portrait_start_pointer_guard_active() -> bool:
@@ -92,13 +95,7 @@ func portrait_hud_pointer_guard_active() -> bool:
 func cancel_portrait_hud_pointer(event: InputEvent) -> void:
 	if not portrait_hud_pointer_guard_active():
 		return
-	var fresh_press := (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed) or (event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (event as InputEventMouseButton).pressed)
-	if fresh_press or ((event is InputEventKey or event is InputEventJoypadButton) and event.is_pressed()):
-		app.portrait_hud_pointer_cancelled = false
-	var canceled_touch := event is InputEventScreenTouch and (event as InputEventScreenTouch).canceled
-	var canceled_mouse := event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and (event as InputEventMouseButton).canceled
-	if canceled_touch or canceled_mouse:
-		app.portrait_hud_pointer_cancelled = true
+	app.portrait_hud_pointer_cancelled = _pointer_cancelled(event, app.portrait_hud_pointer_cancelled)
 	if app.structured_hud != null and app.structured_hud.time_button != null:
 		app.structured_hud.time_button.set_meta("bth31_canceled_gesture", app.portrait_hud_pointer_cancelled)
 
@@ -121,13 +118,9 @@ func surface_durable_load_outcome(store_label: String, outcome: Dictionary) -> v
 
 
 func copy_diagnostics() -> void:
-	_write_support_clipboard(app.support_diagnostics_text())
+	DisplayServer.clipboard_set(app.support_diagnostics_text())
 	if app.settings_menu != null:
 		app.settings_menu.set_support_status("Diagnostics copied.")
-
-
-func _write_support_clipboard(text: String) -> void:
-	DisplayServer.clipboard_set(text)
 
 
 func open_save_folder() -> void:
@@ -138,13 +131,9 @@ func open_save_folder() -> void:
 		if app.settings_menu != null:
 			app.settings_menu.set_support_status("No save folder yet. Start a run and save first.")
 		return
-	var error := _open_support_folder(path)
+	var error := OS.shell_open(path)
 	if app.settings_menu != null:
 		app.settings_menu.set_support_status("Save folder opened." if error == OK else "Could not open the save folder. Try again.")
-
-
-func _open_support_folder(path: String) -> Error:
-	return OS.shell_open(path)
 
 
 func build_settings_overlay() -> void:
