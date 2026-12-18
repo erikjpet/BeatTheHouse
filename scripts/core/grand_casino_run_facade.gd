@@ -454,7 +454,7 @@ func _grand_casino_demo_objective_status(source: Dictionary, objective: Dictiona
 		"current_bankroll": _run.bankroll,
 		"remaining_bankroll": remaining_bankroll,
 		"complete": complete,
-		"victory_message": str(objective.get("victory_message", "Demo Victory: you beat the Grand Casino floor.")),
+		"victory_message": str(objective.get("victory_message", "You beat the Grand Casino floor.")),
 		"finale_required": true,
 		"finale_event_id": showdown_event_id,
 		"finale_pending": showdown_pending,

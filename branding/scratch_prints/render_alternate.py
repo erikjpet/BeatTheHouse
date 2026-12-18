@@ -7,6 +7,7 @@ from PIL import Image
 
 from alternate_pack_art import WRAPPERS
 from render import ART, ROOT, SERIF, Ticket, fitted_text, image_from_svg, read, title_art
+from render_collector_packs import ticket_lid
 
 
 RESAMPLE = Image.Resampling.LANCZOS
@@ -83,7 +84,8 @@ class AlternatePlate(Ticket):
         # Fade the carton art into the title field without distorting its objects.
         top = .094 if self.wide else .084
         width,height = self.point(self.wrapper.art_span,end-top)
-        image = self.wrapper.illustration(self.series,(width,height))
+        with ticket_lid(f"{self.series}/{self.wrapper.variant}") as lid:
+            image = self.wrapper.illustration(lid,(width,height))
         fade_width = max(1, round(width*.20))
         fade = Image.linear_gradient("L").transpose(Image.Transpose.ROTATE_90)
         mask = Image.new("L",(width,height),255)

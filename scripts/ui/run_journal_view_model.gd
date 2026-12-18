@@ -117,7 +117,7 @@ static func _title_for_entry(entry: Dictionary, category: String, callbacks: Dic
 		"demo_finale_result":
 			return "Showdown Outcome" if str(entry.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID else "Terminal Result"
 		"demo_victory":
-			return "Demo Victory"
+			return "Victory"
 		"run_abandoned":
 			return "Run Abandoned"
 		"travel":
@@ -249,7 +249,7 @@ static func _terminal_entry(run_state: RunState, entry_index: int, callbacks: Di
 	var title := "Run Ended"
 	var body := "This run is over."
 	if run_state.run_status == RunState.RUN_STATUS_ENDED:
-		title = "Demo Victory" if bool(run_state.narrative_flags.get("demo_victory", false)) else "Run Ended"
+		title = "Victory" if bool(run_state.narrative_flags.get("demo_victory", false)) else "Run Ended"
 		body = run_state.current_demo_victory_message() if bool(run_state.narrative_flags.get("demo_victory", false)) else "This run is over."
 	elif run_state.run_status == RunState.RUN_STATUS_FAILED:
 		var failure := _call_dict(callbacks, "failure_summary_snapshot", [])

@@ -24,6 +24,8 @@ func _run() -> void:
 	app.continuous_environment_clock_enabled = false
 	app.profile_inventory.tutorial_completed = true
 	app.seed_input.text = "CORE-BOOT"
+	if diagnostics_requested:
+		app.selected_home_type_id = "house"
 	_click_fixture(app.new_run_button)
 	var start_inspected: bool = app.main_menu_background._object_card.is_visible_in_tree() and not app._pending_player_start.is_valid()
 	_click_fixture(app.main_menu_background._object_card.action_button)
@@ -52,6 +54,8 @@ func _run() -> void:
 			passed = false
 		if not passed:
 			push_error("Continue failed to restore the newly saved room and its accounting.")
+	if passed and diagnostics_requested:
+		passed = await _check_distribution_access(app)
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
@@ -67,6 +71,98 @@ func _run() -> void:
 		qa_app.queue_free()
 		await process_frame
 	quit(0 if passed and menu_passed else 1)
+
+
+func _check_distribution_access(app: Node) -> bool:
+	var settings := UserSettings.new()
+	settings.from_dict({"developer_placement_mode": true, "developer_slot_placement_mode": true,
+		"crystal_ball_debug": true, "alternate_item_icons": true})
+	if settings.developer_placement_mode or settings.developer_slot_placement_mode or settings.crystal_ball_debug \
+			or not settings.alternate_item_icons:
+		push_error("Player settings must ignore old developer flags and retain the icon preference.")
+		return false
+	app.open_settings_menu()
+	var menu: SettingsMenu = app.settings_menu
+	if app.game_library_button != null or app.environment_library_button != null or menu.game_library != null \
+			or menu.environment_library != null or menu.add_booster_box != null or menu.crystal_ball_debug != null \
+			or menu.developer_placement_mode != null or menu.developer_slot_placement_mode != null:
+		push_error("Developer controls were available in the player build.")
+		return false
+	if not await _check_distribution_support(app, menu):
+		return false
+	var collection: MetaCollectionService = app.meta_collection_service
+	var before := collection.snapshot()
+	app._on_settings_booster_box_requested("roadside")
+	if collection.grant_developer_booster("roadside").ok or collection.snapshot() != before:
+		push_error("A developer booster request changed the player collection.")
+		return false
+	app.close_settings_menu()
+	var shortcut := InputEventKey.new()
+	shortcut.keycode = KEY_F1
+	shortcut.pressed = true
+	app.environment_canvas._unhandled_key_input(shortcut)
+	app.open_environment_test_menu()
+	app.open_game_test_menu()
+	if app.environment_canvas.developer_slot_placement_mode or app.environment_test_menu != null \
+			or app._crt_practice_active() or app._crt_entry_wait_run != null:
+		push_error("A developer shortcut opened in the player build.")
+		return false
+	var bankroll: int = app.run_state.bankroll
+	if not app.open_practice_console():
+		push_error("The Home TV could not open practice in the player build.")
+		return false
+	var deadline := Time.get_ticks_msec() + 20000
+	while app._crt_entry_wait_run != null and Time.get_ticks_msec() < deadline:
+		await process_frame
+	if not app.start_game_test_session("slot").ok:
+		push_error("The Home TV could not start a practice game.")
+		return false
+	app.back_to_environment()
+	app.close_game_test_menu()
+	if app._crt_practice_active() or app.run_state == null or app.run_state.bankroll != bankroll:
+		push_error("Leaving practice failed to restore the saved run's bankroll.")
+		return false
+	var legacy := ProfileInventory.new()
+	var items := [{"id": "profile_poker_chip", "display_name": "Chip", "description": "",
+		"icon_key": "poker_chip", "quantity": 3}]
+	legacy.from_dict({"items": items})
+	if legacy.to_dict().items != items:
+		push_error("Existing profile items changed during the save round trip.")
+		return false
+	if not app.return_to_main_menu():
+		return false
+	app.open_inventory_page()
+	if not app._is_meta_session() or not app.meta_item_interaction_screen.visible or collection.snapshot() != before:
+		push_error("Lobby Inventory should open Home storage without altering the collection.")
+		return false
+	return true
+
+
+func _check_distribution_support(app: Node, menu: SettingsMenu) -> bool:
+	var original := BuildIdentity.manifest()
+	var commit := "0123456789".repeat(4)
+	var digest := "a".repeat(64)
+	BuildIdentity._manifest_cache = {
+		"schema": "beat_the_house.build_manifest/v1", "build_version": BuildIdentity.release_version(),
+		"source_commit": commit, "source_tree": "f".repeat(40), "platform": "windows",
+		"dirty_state_digest": digest, "engine_sha256": digest,
+		"export_presets_sha256": digest, "native_library_sha256": digest,
+	}
+	var display := BuildIdentity.display_version()
+	var report: Dictionary = JSON.parse_string(app.support_diagnostics_text())
+	BuildIdentity._manifest_cache = original
+	if not display.contains(commit.left(12)) or report.build.source_commit != commit \
+			or report.build.version != BuildIdentity.release_version():
+		push_error("Distribution diagnostics lost the release version or source revision.")
+		return false
+	menu.licenses.button_pressed = true
+	await process_frame
+	if not menu.notices.is_visible_in_tree() or menu.notices.editable or menu.notices.text.is_empty() \
+			or not FileAccess.file_exists(SupportDiagnostics.FONT_LICENSE):
+		push_error("Support could not open the bundled license notices.")
+		return false
+	menu.licenses.button_pressed = false
+	return true
 
 
 func _check_live_bar_menu(app: Node) -> bool:

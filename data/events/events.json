@@ -2398,7 +2398,7 @@
           "id": "high_roller_cashout",
           "label": "Claim Gold card",
           "text": "Linda provides the Gold card through the glass.",
-          "consequence_summary": "Win the demo clean"
+          "consequence_summary": "Win the run clean"
         },
         {
           "id": "wait",

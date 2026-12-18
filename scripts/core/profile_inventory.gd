@@ -20,15 +20,7 @@ const PROFILE_STORAGE_KEYS := [
 	"tutorial_completed", "recorded_run_receipts",
 ]
 const CREW_STANDING_IDS := ["stranger", "marker", "associate", "made", "inner_circle"]
-const REFERENCE_CHIP_ID := "profile_poker_chip"
 const ACTIVE_SCRATCH_TICKET_IDS := ["two_fer", "lucky_7s", "tic_tac_gold", "crossword_corner", "bonus_bingo", "high_roller_holdem", "golden_vault"]
-const REFERENCE_CHIP := {
-	"id": REFERENCE_CHIP_ID,
-	"display_name": "Rain City Poker Chip",
-	"description": "A neon casino chip kept in your profile stash.",
-	"icon_key": "poker_chip",
-	"quantity": 1,
-}
 
 var items: Array = []
 var challenge_completions: Dictionary = {}
@@ -140,15 +132,6 @@ static func store_path() -> String:
 	return PersistencePathsScript.file_path(INVENTORY_PATH, "profile_inventory.json")
 
 
-func reference_chip() -> Dictionary:
-	return REFERENCE_CHIP.duplicate(true)
-
-
-func add_reference_chip(quantity: int = 1) -> void:
-	var chip: Dictionary = reference_chip()
-	add_item(chip, quantity)
-
-
 func has_seen_tip(lesson_id: String) -> bool:
 	return bool(tips_seen.get(lesson_id.strip_edges(), false))
 
@@ -163,20 +146,6 @@ func mark_tip_seen(lesson_id: String) -> bool:
 
 func reset_tips() -> void:
 	tips_seen.clear()
-
-
-func add_item(item: Dictionary, quantity: int = 1) -> void:
-	var item_id: String = str(item.get("id", "")).strip_edges()
-	if item_id.is_empty():
-		return
-	var add_quantity: int = max(1, quantity)
-	for entry in items:
-		if typeof(entry) == TYPE_DICTIONARY and str((entry as Dictionary).get("id", "")) == item_id:
-			entry["quantity"] = int((entry as Dictionary).get("quantity", 1)) + add_quantity
-			return
-	var copy: Dictionary = item.duplicate(true)
-	copy["quantity"] = add_quantity
-	items.append(copy)
 
 
 func discover_scratch_ticket_type(type_id: String) -> bool:

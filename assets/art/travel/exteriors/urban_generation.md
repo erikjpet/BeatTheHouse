@@ -126,3 +126,26 @@ Make only a vertical layout change to this exact transparent SAL'S PAWN SHOP for
 **pawn shop backdrop prompt**
 
 Use case: precise-object-edit. Extract this exact scene's distant neighborhood as a BACKDROP ONLY, keeping the existing purple cloudy night sky, modest mid-rise blocks, weathered commercial brick roofs, warehouse siding, vent equipment, power lines and warm/cyan windows. Remove the complete foreground SAL'S PAWN SHOP building including its roof/parapet, sign, display, door, foreground sidewalk and road. Seamlessly fill their former occlusion with the same dimmer commercial/warehouse neighborhood continuing downward, rooftops, walls and distant alley depth, no new foreground destination. Native1774x887,2:1, opaque full-bleed PNG. No readable signage/text, pawn shop facade, jewelry/guitar display, people, vehicles, UI, blank bands or watermark. Preserve admired original illustration style and colors.
+
+## Retired travel ground atlas
+
+The original asphalt, concrete and gravel strips predate the integrated ground in each exterior. The built-in `image_gen` tool generated the atlas on 2026-11-11 without reference images. Commit `f35ba137b` preserves the exact 1774 × 887 RGB PNG (1,462,221 bytes, SHA-256 `952f8f3bcbd95d48ef27edebda5f56dbcac4309ad6d21ddab3eb6b3993c78df7`) and the sampling notes.
+
+### Original generation prompt
+
+```text
+Use case: stylized-concept.
+Asset type: a clean replaceable ground-material atlas for a low-resolution pixel-art nighttime game cutscene.
+
+Generate exactly one opaque PNG image with native 2:1 width-to-height aspect ratio, ideally 2048 by 1024 pixels. Fill the canvas edge to edge with THREE separate horizontal material strips of EXACTLY EQUAL HEIGHT, stacked directly on each other. Every strip spans the entire image width. Sharp material change at one-third and two-thirds height, with NO borders, padding, labels or separator graphics.
+
+TOP THIRD: dark urban asphalt. Black-purple base with sparse coarse low-contrast pixel grain, a few restrained desaturated cyan and warm-brown microflecks. No road paint or other markings.
+MIDDLE THIRD: muted dusty purple-gray concrete slabs. Even flat concrete, only a FEW broad slab seams in very low contrast. Huge simple rectangular slabs, far larger than paving bricks. No stripes, kerbs or added details.
+BOTTOM THIRD: dark crushed gravel and packed earth. Low-contrast naturally clustered small pebble pixel texture, muted deep violet-black and warm charcoal-brown. No plants or objects.
+
+View is a completely flat straight-on orthographic material swatch, not a landscape or scene. No vanishing point, no perspective convergence, no directional depth, no horizon. Each material stays even in scale, color, texture density and brightness throughout its whole strip. Prefer horizontally seamless left and right edges. Restrained nighttime black-purple, dusty lavender-gray, muted cyan and warm-neon reflected microtones matching a moody pixel-art street game. Crisp deliberate square pixels and small pixel clusters, no smooth photorealistic noise, no blur.
+
+Critical functional requirement: this texture will be sampled across almost its full horizontal width using internal vertical bands y=0.08 to 0.23 for asphalt, y=0.41 to 0.56 for concrete, and y=0.75 to 0.90 for gravel. All those bands MUST contain only the flat ground material, absolutely no drawn objects or markings. Ground is the only subject.
+
+Do NOT draw any objects, people, vehicles, buildings, windows, signs, neon signs, grass, flowers, trees, bushes, stairs, steps, fountains, drains, manholes, railings, lane lines, lane paint, road markings, curbs, cables, litter, silhouettes, footprints, cast shadows of props, text, letters, labels, watermark, frame, panel border or separators. No vertical walls, no 3D raised edges, no scenery. Three plain empty material swatches only.
+```

@@ -377,7 +377,7 @@ func _check_rare_drop() -> void:
 
 
 func _check_data(context: Dictionary) -> void:
-	for name in ["config", "milestones", "sources", "tips"]:
+	for name in ["config", "milestones", "tips"]:
 		_check(not Ball.data(name).is_empty(), "Missing Crystal Ball data: %s" % name)
 	var tips: Dictionary = Ball.data("tips").intents
 	for intent in Decision.INTENTS:

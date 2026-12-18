@@ -9,6 +9,7 @@ const Salon := preload("res://scripts/games/roulette/salon.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
 const RuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
+const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
 const C_DARK := VisualStyleScript.DARK
 const C_PINK := VisualStyleScript.PINK
@@ -855,40 +856,21 @@ func _table_game_compatibility_simulation(action_id: String, stake: int, run_sta
 
 
 func _table_game_resolve_proposal(action_id: String, stake: int, run_snapshot: Dictionary, rng_snapshot: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var proposal_input := {
-		"action_id": action_id,
-		"stake": stake,
-		"run_snapshot": run_snapshot,
-		"rng_snapshot": rng_snapshot,
-		"ui_state": ui_state,
-	}
 	var candidate := RunState.new()
 	candidate.from_dict(run_snapshot)
 	var proposal_rng := RngStream.new()
 	proposal_rng.restore(rng_snapshot)
-	var result := _resolve_roulette_proposal_core(action_id, stake, candidate, candidate.current_environment, proposal_rng, ui_state.duplicate(true))
-	var proposal := {
-		"ok": bool(result.get("ok", false)),
-		"input_fingerprint": RuntimeScript.canonical_fingerprint(proposal_input),
-		"result": result,
-		"run_snapshot": candidate.to_save_snapshot(),
-		"rng_snapshot": proposal_rng.snapshot(),
-	}
-	proposal["output_fingerprint"] = RuntimeScript.canonical_fingerprint(proposal)
-	return proposal
+	var result := _table_game_resolve_candidate(action_id, stake, candidate, proposal_rng, ui_state)
+	var input_fingerprint := ReplayScript.input_fingerprint(action_id, stake, run_snapshot, rng_snapshot, ui_state)
+	return ReplayScript.resolution(input_fingerprint, result, candidate, proposal_rng)
 
 
 func _table_game_wager_cost_proposal(action_id: String, stake: int, run_snapshot: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
-	var environment: Dictionary = run_snapshot.get("current_environment", {}) if typeof(run_snapshot.get("current_environment", {})) == TYPE_DICTIONARY else {}
-	var states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
-	var table: Dictionary = states.get(get_id(), {}) if typeof(states.get(get_id(), {})) == TYPE_DICTIONARY else {}
+	var table := _peek_table_state(_owned_dict(run_snapshot.get("current_environment", {})))
 	var bets := _bet_array(ui_state.get("roulette_bets", []))
 	var sit_out := bool(ui_state.get("roulette_sit_out", false)) and bets.is_empty()
 	var cost := _total_wager(bets) if action_id == "spin_roulette" and not sit_out and not bool(table.get("table_barred", false)) else 0
-	return {
-		"cost": maxi(0, cost),
-		"input_fingerprint": RuntimeScript.canonical_fingerprint({"action_id": action_id, "stake": stake, "run_snapshot": run_snapshot, "ui_state": ui_state}),
-	}
+	return ReplayScript.wager_proposal(cost, action_id, stake, run_snapshot, ui_state)
 
 
 func _table_game_resolve_candidate(action_id: String, stake: int, candidate: RunState, proposal_rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
@@ -910,56 +892,14 @@ func _table_game_wager_cost_candidate(action_id: String, _stake: int, candidate:
 	var table := _table_state_preview(candidate, candidate.current_environment)
 	if bool(table.get("table_barred", false)):
 		return 0
-	var bets := _bet_array(ui_state.get("roulette_bets", []))
-	if bool(ui_state.get("roulette_sit_out", false)) and bets.is_empty():
-		return 0
-	return maxi(0, _total_wager(bets))
+	return maxi(0, _roulette_session_wager(ui_state))
 
 
 func _table_game_authority_evidence(candidate: RunState, action_id: String, stake: int, ui_state: Dictionary = {}) -> Dictionary:
 	if candidate == null:
 		return {}
-	var environment := candidate.current_environment
-	var table := _table_state_preview(candidate, environment).duplicate(false)
-	# Exclude unrelated history from spin replay.
-	table.erase(ActionAuthorityScript.LEDGER_KEY)
-	table.erase(ActionAuthorityScript.PENDING_APPLY_RECEIPT_KEY)
-	var environment_evidence := environment.duplicate(false)
-	environment_evidence.erase("environment_runtime_revision")
-	environment_evidence["game_states"] = {get_id(): table}
-	return {
-		"version": 1,
-		"game_id": get_id(),
-		"action_id": action_id,
-		"stake": maxi(0, stake),
-		"account_checkpoint": candidate.action_authority_checkpoint_fingerprint(),
-		"bankroll": candidate.bankroll,
-		"grand_casino_chips": candidate.grand_casino_chips,
-		"rng_seed": candidate.rng_seed,
-		"rng_state": candidate.rng_state,
-		"simulation_msec": candidate.simulation_msec,
-		"game_clock_minutes": candidate.game_clock_minutes,
-		"seed_text": candidate.seed_text,
-		"seed_value": candidate.seed_value,
-		"run_status": candidate.run_status,
-		"economic_state": candidate.economic_state,
-		"challenge_config": candidate.challenge_config,
-		"inventory": candidate.inventory,
-		"active_item_id": candidate.active_item_id,
-		"suspicion": candidate.suspicion,
-		"baseline_luck": candidate.baseline_luck,
-		"drunk_level": candidate.drunk_level,
-		"alcoholic_level": candidate.alcoholic_level,
-		"narrative_flags": candidate.narrative_flags,
-		"crew_play_state": candidate.crew_play_state,
-		"grand_casino_staffing": candidate.grand_casino_staffing,
-		"rourke_current_room": candidate.rourke_current_room,
-		"rourke_current_spot": candidate.rourke_current_spot,
-		"rourke_facing": candidate.rourke_facing,
-		"rourke_off_floor_actions": candidate.rourke_off_floor_actions,
-		"environment": environment_evidence,
-		"ui_state": ui_state,
-	}
+	var table := _table_state_preview(candidate, candidate.current_environment)
+	return ReplayScript.table_evidence(candidate, get_id(), table, action_id, stake, ui_state)
 
 
 func _resolve_roulette_proposal_core(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
@@ -1580,6 +1520,10 @@ func wager_cost_for_context(action_id: String, stake: int, run_state: RunState, 
 	if bool(table.get("table_barred", false)):
 		return 0
 	var session := _normalized_session(run_state, environment, ui_state, table)
+	return _roulette_session_wager(session)
+
+
+func _roulette_session_wager(session: Dictionary) -> int:
 	var bets := _bet_array(session.get("roulette_bets", []))
 	if bool(session.get("roulette_sit_out", false)) and bets.is_empty():
 		return 0

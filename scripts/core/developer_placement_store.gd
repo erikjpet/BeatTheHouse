@@ -837,8 +837,13 @@ static func _ensure_loaded() -> void:
 	if _loaded:
 		return
 	_loaded = true
-	_project_rooms = _read_rooms(project_path())
-	_user_rooms = _read_rooms(user_path())
+	# Player builds always use the shipped room layouts, even with old local edits.
+	if PersistencePathsScript.distribution_build():
+		_project_rooms = _read_rooms(PROJECT_PATH)
+		_user_rooms = {}
+	else:
+		_project_rooms = _read_rooms(project_path())
+		_user_rooms = _read_rooms(user_path())
 
 
 static func _read_rooms(path: String) -> Dictionary:
@@ -940,6 +945,8 @@ static func _catalog_slot_field(value: Variant, expected_ids: Dictionary, field:
 
 
 static func _write_payload(path: String, rooms: Dictionary, extra_fields: Dictionary = {}) -> Error:
+	if PersistencePathsScript.distribution_build():
+		return ERR_UNAVAILABLE
 	var payload := {"schema_version": SCHEMA_VERSION, "rooms": rooms}
 	payload.merge(extra_fields, true)
 	var result := DurableStoreScript.write_json(
