@@ -6,7 +6,8 @@
 
 - [ ] Replace blackjack sight rays with soft light on the felt and show when the hidden card leaves the dealer’s view at every table.
 
-- [x] Batch Dive Bar bottle saves so a full-row touch swipe avoids repeated collection writes.
+
+- [x] Batch Dive Bar bottle saves, keep the first bottle responsive during a swipe, and save currency finds without rebuilding the collection.
 
 - [x] Restore the blackjack dealer spotlight, focus the table within each live venue and clarify wagering, hand controls and peeking.
 
