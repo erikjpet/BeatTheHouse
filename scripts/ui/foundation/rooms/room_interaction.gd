@@ -15,15 +15,14 @@ func activate_interactable_object(object_id: String, from_room_input: bool = fal
 	var presentation_only := object_id.begins_with("event:") or (from_room_input and object_id.begins_with("game:"))
 	var caller_rollback := app.ui_recovery.coach_boundary_snapshot() if presentation_only else app.ui_recovery.capture()
 	app.ui_recovery.protect_coach_attention(caller_rollback)
-	var action_ok := _activate_interactable_object_with_lifecycle_snapshot(object_id, caller_rollback, from_room_input)
+	var action_ok := _activate_room_object(object_id, caller_rollback, from_room_input)
 	if not action_ok or (app._player_map_travel_thread == null and not app._player_map_travel_staged):
 		app.ui_recovery.commit_coach_attention(caller_rollback)
 	return action_ok
 
 
-func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, caller_rollback: Dictionary, from_room_input: bool = false) -> bool:
-	var visible_event_response := object_id.begins_with("event_response:") and app._event_choice_popup_is_visible()
-	if not visible_event_response and app.input_policy.guard_player_input_route(false, object_id):
+func _activate_room_object(object_id: String, caller_rollback: Dictionary, from_room_input: bool) -> bool:
+	if app.input_policy.guard_player_input_route(false, object_id):
 		return false
 	if object_id == "travel:leave" and app._is_environment_test_session():
 		app.room_catalog.focus_interactable_object(object_id)
@@ -37,96 +36,33 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 	if object_id.begins_with("scenario_action:"):
 		return app.scenario_actions.activate_scenario_action_token(object_id)
 	if object_id == "travel:leave":
-		var direct_room_exit := app._local_parent_home_door_travel_choice(app._parent_home_parent_target_id())
-		if not direct_room_exit.is_empty():
-			if not bool(direct_room_exit.get("enabled", true)):
-				app._show_message(str(direct_room_exit.get("disabled_reason", "That door is not available right now.")))
-				app._refresh()
-				app.ui_recovery.restore(caller_rollback)
-				return false
-			app.room_catalog.focus_interactable_object(object_id)
-			var direct_exit_result := app.travel_arrival.travel_to_with_lifecycle_snapshot(str(direct_room_exit.get("id", "")), str(direct_room_exit.get("label", "Lobby")), direct_room_exit, true, caller_rollback)
-			return bool(direct_exit_result.get("ok", false))
-		var leave_object := app._interactable_object(object_id)
-		if leave_object.is_empty():
-			if not app._travel_choice_view_list().is_empty() and not app._run_failed_without_recovery():
-				app.selected_object_id = object_id
-				app.focus_target_id = object_id
-				app.current_context_mode = FoundationMain.CONTEXT_MODE_TRAVEL
-				var map_opened := app.city_travel.open_world_map()
-				if not map_opened:
-					app.ui_recovery.restore(caller_rollback)
-				return map_opened
-			app.ui_recovery.restore(caller_rollback)
-			return false
-		if not bool(leave_object.get("enabled", true)):
-			var leave_disabled_reason := str(leave_object.get("disabled_reason", "Not available right now."))
-			app._show_message(leave_disabled_reason)
-			app._refresh()
-			app.ui_recovery.restore(caller_rollback)
-			return false
-		app.room_catalog.focus_interactable_object(object_id)
-		var map_opened := app.city_travel.open_world_map()
-		if not map_opened:
-			app.ui_recovery.restore(caller_rollback)
-		return map_opened
-	if object_id.begins_with("event_response:"):
-		var event_action_ok := app.events.activate_event_response_action(object_id, caller_rollback)
-		if not event_action_ok:
-			app.ui_recovery.restore(caller_rollback)
-		return event_action_ok
+		return _leave_room(caller_rollback)
 	if object_id.begins_with("cage_atm_action:"):
 		return app.transactions.activate_cage_atm_action(object_id)
 	if app.service_hook_resolution_locked and object_id.begins_with("service:"):
 		return false
-	if not app.room_catalog.focus_interactable_object(object_id):
-		return false
-	var object_data := app._interactable_object(object_id)
+	var object_data := _focus_available_object(object_id)
 	if object_data.is_empty():
 		return false
-	if not bool(object_data.get("interactive", bool(object_data.get("enabled", true)))):
-		var fixture_reason := str(object_data.get("disabled_reason", "Nothing to do here right now."))
-		if fixture_reason.strip_edges().is_empty():
-			fixture_reason = "Nothing to do here right now."
-		app._show_message(fixture_reason)
-		app._refresh()
-		return false
-	if not bool(object_data.get("enabled", true)):
-		var disabled_reason := str(object_data.get("disabled_reason", "Not available right now."))
-		if disabled_reason.strip_edges().is_empty():
-			disabled_reason = "Not available right now."
-		app._show_message(disabled_reason)
-		app._refresh()
-		return false
-	var attached_pawn_lender_id := app.offers.attached_pawn_lender_id(object_data)
-	if not attached_pawn_lender_id.is_empty():
-		return app.transactions.open_pawn_counter_after_input_guard(attached_pawn_lender_id)
+	var pawn_lender := _attached_pawn_lender_id(object_data)
+	if not pawn_lender.is_empty():
+		return app.transactions.open_pawn_counter_after_input_guard(pawn_lender)
 	if bool(object_data.get("delivery_handoff_direct", false)):
-		var handoff_node_id := str(object_data.get("delivery_handoff_node_id", "")).strip_edges()
-		if handoff_node_id.is_empty():
-			return false
-		return complete_delivery_handoff(handoff_node_id)
+		var node_id := str(object_data.get("delivery_handoff_node_id", "")).strip_edges()
+		return not node_id.is_empty() and complete_delivery_handoff(node_id)
 	var object_type := str(object_data.get("object_type", FoundationMain.CONTEXT_MODE_ROOM))
 	var source_id := str(object_data.get("source_id", ""))
 	match object_type:
 		FoundationMain.CONTEXT_MODE_GAME:
 			var state_key := app.room_catalog.game_state_key_from_object_id(object_id, source_id)
 			return app.cabinet_entry.enter_game_after_input_guard(source_id.strip_edges(), state_key, object_id, from_room_input)
-		FoundationMain.CONTEXT_MODE_EVENT:
-			return app.events.activate_event_object(source_id)
-		FoundationMain.CONTEXT_MODE_ITEM:
-			if app.inventory_ui.select_item_offer_after_input_guard(source_id):
-				return app.inventory_ui.apply_item_offer_after_input_guard(source_id)
-			return false
 		FoundationMain.CONTEXT_MODE_SHOPKEEPER:
 			return app.talk_to_shopkeeper()
-		FoundationMain.CONTEXT_MODE_GAME_HOOK:
-			return app.transactions.use_game_environment_hook(str(object_data.get("parent_id", "")), source_id, str(object_data.get("confirm_action_id", "")))
 		FoundationMain.CONTEXT_MODE_DIALOGUE:
 			return app.conversations.start_dialogue(source_id, object_data, true)
 		FoundationMain.CONTEXT_MODE_CASINO_FIXTURE:
 			var fixture_ok := inspect_casino_fixture(object_data)
-			if not fixture_ok and str(object_data.get("source_id", "")).strip_edges() == "cage":
+			if not fixture_ok and source_id.strip_edges() == "cage":
 				app.ui_recovery.restore(caller_rollback)
 			return fixture_ok
 		FoundationMain.CONTEXT_MODE_NUMBERS:
@@ -149,63 +85,175 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 			return enter_environment_layer(source_id)
 		FoundationMain.CONTEXT_MODE_TRAVEL:
 			if source_id == "leave":
-				var direct_room_exit := app._local_parent_home_door_travel_choice(app._parent_home_parent_target_id())
-				if not direct_room_exit.is_empty():
-					if not bool(direct_room_exit.get("enabled", true)):
-						app._show_message(str(direct_room_exit.get("disabled_reason", "That door is not available right now.")))
-						app._refresh()
-						app.ui_recovery.restore(caller_rollback)
-						return false
-					var direct_exit_result := app.travel_arrival.travel_to_with_lifecycle_snapshot(
-						str(direct_room_exit.get("id", "")), str(direct_room_exit.get("label", "Lobby")),
-						direct_room_exit, true, caller_rollback, from_room_input and app.is_inside_tree())
-					return bool(direct_exit_result.get("ok", false))
-				var map_opened := app.city_travel.open_world_map()
-				if not map_opened:
-					app.ui_recovery.restore(caller_rollback)
-				return map_opened
+				return _leave_room(caller_rollback, true, from_room_input)
 			if app.city_travel.select_travel_option(source_id):
 				return app.city_travel.confirm_selected_travel(not from_room_input, caller_rollback)
 			app.ui_recovery.restore(caller_rollback)
 			return false
-		FoundationMain.CONTEXT_MODE_SERVICE:
-			if app.transactions.select_service_hook(source_id):
-				return app.confirm_selected_service_hook()
-			return false
-		FoundationMain.CONTEXT_MODE_LENDER:
-			if app.transactions.lender_is_pawn_counter(source_id):
-				return app.transactions.open_pawn_counter_after_input_guard(source_id)
-			if str(object_data.get("confirm_action_id", "")) == "repay_lender_debt":
-				return app.transactions.repay_lender_debt(source_id)
-			if app.transactions.select_lender_hook(source_id):
-				return app.transactions.confirm_selected_lender_hook()
-			return false
 		FoundationMain.CONTEXT_MODE_SCENARIO:
-			return app.scenario_actions.activate_scenario_action(
-				str(object_data.get("scenario_owner_namespace", "scenario")),
-				str(object_data.get("scenario_stable_object_id", "")),
-				str(object_data.get("scenario_command_id", object_data.get("confirm_action_id", ""))),
-				str(object_data.get("scenario_idempotency_key", "")),
-				str(object_data.get("action_origin_owner_namespace", "")),
-				str(object_data.get("action_origin_stable_object_id", "")),
-				str(object_data.get("action_origin_receipt_key", "")),
-				str(object_data.get("action_origin_boundary_id", "")),
-				str(object_data.get("action_origin_fingerprint", ""))
-			)
-		FoundationMain.CONTEXT_MODE_SCENARIO_SEQUENCE:
+			var command := str(object_data.get("scenario_command_id", object_data.get("confirm_action_id", "")))
+			return app.scenario_actions.activate_record_command(object_data, command)
+		FoundationMain.CONTEXT_MODE_SCENARIO_SEQUENCE, "scenario_scene_object", "scenario_actor", "character":
 			var actions := FoundationMain.JsonCoerceScript._copy_array(object_data.get("scenario_sequence_actions", []))
-			if actions.is_empty() or typeof(actions[0]) != TYPE_DICTIONARY: return false
-			return app.scenario_actions.activate_scenario_sequence_action(object_data, actions[0] as Dictionary)
-		"scenario_scene_object", "scenario_actor", "character":
-			var actions := FoundationMain.JsonCoerceScript._copy_array(object_data.get("scenario_sequence_actions", []))
-			if not actions.is_empty() and typeof(actions[0]) == TYPE_DICTIONARY:
-				return app.scenario_actions.activate_scenario_sequence_action(object_data, actions[0] as Dictionary)
+			if not actions.is_empty() and actions[0] is Dictionary:
+				return app.scenario_actions.activate_scenario_sequence_action(object_data, actions[0])
+			if object_type == FoundationMain.CONTEXT_MODE_SCENARIO_SEQUENCE:
+				return false
 			app._show_message(str(object_data.get("short_description", "This room detail is here to be read.")))
 			app._refresh()
 			return true
+	return _activate_room_service(object_type, source_id, object_data)
+
+
+func _focus_available_object(object_id: String, meta: bool = false) -> Dictionary:
+	if not app.room_catalog.focus_interactable_object(object_id):
+		return {}
+	var data := app._interactable_object(object_id)
+	if data.is_empty():
+		return {}
+	var enabled := bool(data.get("enabled", true))
+	var interactive := bool(data.get("interactive", enabled))
+	if enabled and interactive:
+		return data
+	var fallback := "Not available right now." if interactive else "Nothing to do here right now."
+	var reason := str(data.get("disabled_reason", fallback))
+	app._show_message(fallback if not meta and reason.strip_edges().is_empty() else reason)
+	app._refresh()
+	return {}
+
+
+func _leave_room(rollback: Dictionary, already_focused: bool = false, from_room_input: bool = false) -> bool:
+	var door := app._local_parent_home_door_travel_choice(app._parent_home_parent_target_id())
+	var exit_object := door
+	if door.is_empty() and not already_focused:
+		exit_object = app._interactable_object("travel:leave")
+	if not bool(exit_object.get("enabled", true)):
+		var reason := "Not available right now." if door.is_empty() else "That door is not available right now."
+		app._show_message(str(exit_object.get("disabled_reason", reason)))
+		app._refresh()
+		app.ui_recovery.restore(rollback)
+		return false
+	if not already_focused:
+		if exit_object.is_empty():
+			if app._travel_choice_view_list().is_empty() or app._run_failed_without_recovery():
+				app.ui_recovery.restore(rollback)
+				return false
+			app.room_catalog.focus_unlisted_exit()
+		else:
+			app.room_catalog.focus_interactable_object("travel:leave")
+	if not door.is_empty():
+		var result := app.travel_arrival.travel_to_with_lifecycle_snapshot(
+			str(door.get("id", "")), str(door.get("label", "Lobby")), door, true, rollback,
+			already_focused and from_room_input and app.is_inside_tree())
+		return bool(result.get("ok", false))
+	if app.city_travel.open_world_map():
+		return true
+	app.ui_recovery.restore(rollback)
+	return false
+
+
+func activate_attached_room_action(target_object_id: String, action_key: String) -> bool:
+	if not app.room_catalog.room_action_authority_available():
+		return false
+	var target := app._interactable_object(target_object_id)
+	if target.is_empty() or action_key.is_empty():
+		return false
+	for descriptor in _attached_room_actions(target):
+		if descriptor is Dictionary and str(descriptor.get("key", "")) == action_key:
+			return bool(descriptor.get("enabled", false)) and _activate_attachment(descriptor)
+	return false
+
+
+func _attached_room_actions(target: Dictionary) -> Array:
+	var actions: Variant = target.get("attached_room_actions")
+	return actions if actions is Array else []
+
+
+func _activate_attachment(descriptor: Dictionary) -> bool:
+	var record := FoundationMain.JsonCoerceScript._copy_dict(descriptor.get("record", {}))
+	var action := FoundationMain.JsonCoerceScript._copy_dict(descriptor.get("action", {}))
+	var object_type := str(record.get("object_type", FoundationMain.CONTEXT_MODE_ROOM)).strip_edges()
+	var source_id := _attached_source_id(record, action)
+	var source := str(action.get("_attached_source", ""))
+	if source == "scenario_sequence_actions" \
+			or object_type in [FoundationMain.CONTEXT_MODE_SCENARIO_SEQUENCE, "scenario_scene_object", "scenario_actor", "character"]:
+		return app.scenario_actions.activate_scenario_sequence_action(record, action)
+	var scenario_command_id := str(action.get("scenario_command_id", record.get("scenario_command_id", ""))).strip_edges()
+	if object_type == FoundationMain.CONTEXT_MODE_SCENARIO or not scenario_command_id.is_empty():
+		if scenario_command_id.is_empty():
+			scenario_command_id = str(action.get("id", ""))
+		return app.scenario_actions.activate_record_command(action, scenario_command_id, record)
+	match object_type:
+		"character_offer":
+			return app.offers.review_character_offer(source_id)
+		FoundationMain.CONTEXT_MODE_DIALOGUE:
+			var dialogue_action_id := str(record.get("object_id", "dialogue:%s" % source_id)).strip_edges()
+			if app.input_policy.guard_player_input_route(false, dialogue_action_id):
+				return false
+			return app.conversations.start_dialogue(source_id, record, true)
+		FoundationMain.CONTEXT_MODE_GAME:
+			return app.cabinet_entry.enter_game(source_id, "", true)
+		FoundationMain.CONTEXT_MODE_SHOPKEEPER:
+			return app.inventory_ui.open_shopkeeper_sale_page()
+		FoundationMain.CONTEXT_MODE_TRAVEL:
+			return app.city_travel.select_travel_option(source_id) and app.city_travel.confirm_selected_travel()
+	return _activate_room_service(object_type, source_id, record, action, true)
+
+
+func _activate_room_service(object_type: String, source_id: String, record: Dictionary, action: Dictionary = {}, attached: bool = false) -> bool:
+	var action_id := str(action.get("id", record.get("confirm_action_id", "")))
+	match object_type:
+		FoundationMain.CONTEXT_MODE_GAME_HOOK:
+			var parent_id := str(action.get("parent_id", record.get("parent_id", "")))
+			return app.transactions.use_game_environment_hook(parent_id, source_id, action_id)
+		FoundationMain.CONTEXT_MODE_EVENT:
+			return app.events.activate_event_object(source_id)
+		FoundationMain.CONTEXT_MODE_ITEM:
+			return app.inventory_ui.select_item_offer_after_input_guard(source_id) and app.inventory_ui.apply_item_offer_after_input_guard(source_id)
+		FoundationMain.CONTEXT_MODE_SERVICE:
+			return app.transactions.select_service_hook(source_id) and app.confirm_selected_service_hook()
+		FoundationMain.CONTEXT_MODE_LENDER:
+			if app.transactions.lender_is_pawn_counter(source_id):
+				return app.open_pawn_counter(source_id) if attached else app.transactions.open_pawn_counter_after_input_guard(source_id)
+			if action_id == "repay_lender_debt":
+				return app.transactions.repay_lender_debt(source_id)
+			return app.transactions.select_lender_hook(source_id) and app.transactions.confirm_selected_lender_hook()
+	if attached:
+		var emit_object_id := str(action.get("emit_object_id", "")).strip_edges()
+		return not emit_object_id.is_empty() and activate_interactable_object(emit_object_id)
 	app._show_message("Inspect this first.")
 	app._refresh()
 	return false
+
+
+func _attached_source_id(record: Dictionary, action: Dictionary) -> String:
+	return str(action.get("source_id", action.get("hook_id", record.get("source_id", "")))).strip_edges()
+
+
+func _attached_pawn_lender_id(object_data: Dictionary) -> String:
+	if str(object_data.get("object_id", "")).strip_edges() != "staff:pawn_counter_sal":
+		return ""
+	for descriptor in _attached_room_actions(object_data):
+		if not descriptor is Dictionary:
+			continue
+		var record: Variant = descriptor.get("record")
+		if not record is Dictionary or str(record.get("object_type", "")).strip_edges() != FoundationMain.CONTEXT_MODE_LENDER:
+			continue
+		var action: Variant = descriptor.get("action")
+		var lender_id := _attached_source_id(record, action if action is Dictionary else {})
+		if not lender_id.is_empty() and app.transactions.lender_is_pawn_counter(lender_id):
+			return lender_id
+	var action_ids: Variant = object_data.get("action_ids", object_data.get("manifest_action_ids", []))
+	if not action_ids is Array:
+		return ""
+	for action_id_value in action_ids:
+		var action_id := str(action_id_value).strip_edges()
+		if not action_id.begins_with("lender:"):
+			continue
+		var lender_id := action_id.trim_prefix("lender:")
+		if app.transactions.lender_is_pawn_counter(lender_id):
+			return lender_id
+	return ""
 
 
 func complete_delivery_handoff(node_id: String) -> bool:
@@ -220,15 +268,7 @@ func complete_delivery_handoff(node_id: String) -> bool:
 			if actions.is_empty() or typeof(actions[0]) != TYPE_DICTIONARY: continue
 			return app.scenario_actions.activate_world_sequence_action(owner_token, object_data, actions[0] as Dictionary)
 	var result := app.run_state.delivery_complete_handoff(node_id, app.library)
-	if not bool(result.get("ok", false)):
-		app._show_message(str(result.get("message", "This is not the marked handoff.")))
-		app._refresh()
-		return false
-	app.room_catalog.clear_interaction_focus()
-	app._show_message(str(result.get("message", "The package changes hands.")))
-	app.autosaves.save_run("Delivery saved.")
-	app._refresh()
-	return true
+	return _finish_delivery(result, "The package changes hands.", "This is not the marked handoff.")
 
 
 func activate_delivery_physical_action(verb: String) -> bool:
@@ -240,12 +280,16 @@ func activate_delivery_physical_action(verb: String) -> bool:
 	var physical := FoundationMain.JsonCoerceScript._copy_dict(delivery.get("physical", {}))
 	var receipt_key := "ui:%s:%s:%d" % [str(delivery.get("run_id", "delivery")), verb, int(physical.get("command_sequence", 0)) + 1]
 	var result := app.run_state.delivery_apply_physical_action(verb, receipt_key)
+	return _finish_delivery(result, "The route changes here.", "That street action is no longer available.")
+
+
+func _finish_delivery(result: Dictionary, success: String, failure: String) -> bool:
 	if not bool(result.get("ok", false)):
-		app._show_message(str(result.get("message", "That street action is no longer available.")))
+		app._show_message(str(result.get("message", failure)))
 		app._refresh()
 		return false
 	app.room_catalog.clear_interaction_focus()
-	app._show_message(str(result.get("message", "The route changes here.")))
+	app._show_message(str(result.get("message", success)))
 	app.autosaves.save_run("Delivery saved.")
 	app._refresh()
 	return true
@@ -282,8 +326,7 @@ func inspect_casino_fixture(object_data: Dictionary) -> bool:
 					true,
 					caller_rollback
 				)
-				var travel_ok := bool(cage_travel.get("ok", false))
-				return travel_ok
+				return bool(cage_travel.get("ok", false))
 			app.ui_recovery.restore(caller_rollback)
 		return app.conversations.start_linda_cage_services(object_data)
 	if fixture_id == "cage_counter":
@@ -316,18 +359,8 @@ func activate_meta_interactable_object(object_id: String) -> bool:
 	if object_id == "travel:leave":
 		app.room_catalog.focus_interactable_object(object_id)
 		return app.city_travel.open_world_map()
-	if not app.room_catalog.focus_interactable_object(object_id):
-		return false
-	var object_data := app._interactable_object(object_id)
+	var object_data := _focus_available_object(object_id, true)
 	if object_data.is_empty():
-		return false
-	if not bool(object_data.get("interactive", bool(object_data.get("enabled", true)))):
-		app._show_message(str(object_data.get("disabled_reason", "Nothing to do here right now.")))
-		app._refresh()
-		return false
-	if not bool(object_data.get("enabled", true)):
-		app._show_message(str(object_data.get("disabled_reason", "Not available right now.")))
-		app._refresh()
 		return false
 	var object_type := str(object_data.get("object_type", ""))
 	var source_id := str(object_data.get("source_id", ""))
@@ -389,7 +422,7 @@ func on_environment_object_activated(object_id: String) -> void:
 	if object_id.begins_with("room_action:"):
 		var parts := object_id.split(":")
 		if parts.size() == 3:
-			app.offers.activate_attached_room_action(parts[1].uri_decode(), parts[2].uri_decode())
+			activate_attached_room_action(parts[1].uri_decode(), parts[2].uri_decode())
 		return
 	activate_interactable_object(object_id, true)
 

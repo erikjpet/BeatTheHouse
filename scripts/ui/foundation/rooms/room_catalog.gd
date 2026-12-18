@@ -447,6 +447,12 @@ func hover_interactable_object(object_id: String) -> bool:
 	return true
 
 
+func focus_unlisted_exit() -> void:
+	app.selected_object_id = "travel:leave"
+	app.focus_target_id = "travel:leave"
+	app.current_context_mode = FoundationMain.CONTEXT_MODE_TRAVEL
+
+
 func focus_interactable_object(object_id: String, refresh_stale_canvas: bool = true) -> bool:
 	if object_id.is_empty():
 		clear_interaction_focus(true)

@@ -9,6 +9,20 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
+func activate_record_command(action: Dictionary, command_id: String, record: Dictionary = {}) -> bool:
+	return activate_scenario_action(
+		str(action.get("scenario_owner_namespace", record.get("scenario_owner_namespace", record.get("owner_namespace", "scenario")))),
+		str(action.get("scenario_stable_object_id", record.get("scenario_stable_object_id", record.get("stable_object_id", "")))),
+		command_id,
+		str(action.get("scenario_idempotency_key", "")),
+		str(action.get("action_origin_owner_namespace", record.get("scenario_owner_namespace", ""))),
+		str(action.get("action_origin_stable_object_id", record.get("scenario_stable_object_id", ""))),
+		str(action.get("action_origin_receipt_key", "")),
+		str(action.get("action_origin_boundary_id", "")),
+		str(action.get("action_origin_fingerprint", ""))
+	)
+
+
 func activate_scenario_action_token(token: String) -> bool:
 	var descriptor := ScenarioSemanticViewModelScript.action_descriptor_for_token(app._interactable_object_view_list(), token)
 	if not descriptor.is_empty():
