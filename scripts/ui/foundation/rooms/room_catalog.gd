@@ -469,7 +469,7 @@ func environment_view_snapshot() -> Dictionary:
 		"drunk_effect_mode": app.settings.drunk_effect_mode(),
 		"reduce_motion": app._reduce_motion_enabled(),
 		"high_contrast": app._high_contrast_enabled(),
-		"accessibility": app.view_snapshots.current_accessibility_snapshot(),
+		"accessibility": app.ui_style.current_accessibility_snapshot(),
 		"travel_choices": app._travel_choice_view_list(),
 		"selected_travel_target_id": app.selected_travel_target_id,
 		"selected_travel_label": app.selected_travel_label,

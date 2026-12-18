@@ -106,7 +106,7 @@ func current_screen_snapshot() -> Dictionary:
 		"world_map_confirm_enabled": app.world_map_confirm_button != null and not app.world_map_confirm_button.disabled,
 		"world_map": app.city_travel.world_map_snapshot() if app.run_state != null else {},
 		"conclusion_animation": app.current_conclusion_animation_snapshot(),
-		"accessibility": current_accessibility_snapshot(),
+		"accessibility": app.ui_style.current_accessibility_snapshot(),
 		"scenario_layout_audit": FoundationMain.JsonCoerceScript._copy_dict(environment.get("scenario_layout_audit", {})),
 		"scenario_layout_authority_digest": str(environment.get("scenario_layout_authority_digest", "")),
 	}
@@ -142,28 +142,6 @@ func current_start_menu_snapshot() -> Dictionary:
 	if app.start_menu_controls != null and app.start_menu_controls.visible:
 		snapshot["start_menu_controls_rect"] = app._rect_to_dict(app.start_menu_controls.get_global_rect())
 	return snapshot
-
-
-func current_accessibility_snapshot() -> Dictionary:
-	if app.user_settings == null:
-		return {
-			"high_contrast": false,
-			"reduce_motion": false,
-			"audio_calm": false,
-			"visual_style": VisualStyle.accessibility_snapshot(),
-			"haptics_supported": false,
-			"haptics_cut_reason": FoundationMain.UserSettingsScript.HAPTICS_CUT_REASON,
-		}
-	var settings_snapshot := app.user_settings.accessibility_snapshot()
-	settings_snapshot["small_screen"] = FoundationMain.SmallScreenPolicyScript.snapshot(app.ui_style.is_small_screen())
-	settings_snapshot["effective_font_scale"] = app.ui_style.accessibility_font_scale()
-	settings_snapshot["control_scale"] = app.ui_style.accessibility_control_scale()
-	settings_snapshot["showdown_motion_enabled"] = not app.user_settings.reduce_motion
-	settings_snapshot["terminal_motion_enabled"] = not app.user_settings.reduce_motion
-	settings_snapshot["visual_style"] = VisualStyle.accessibility_snapshot()
-	if app.settings_menu != null:
-		settings_snapshot["settings_menu"] = app.settings_menu.current_settings_snapshot()
-	return settings_snapshot
 
 
 func current_event_choice_popup_snapshot() -> Dictionary:

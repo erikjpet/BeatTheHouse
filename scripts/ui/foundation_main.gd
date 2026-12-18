@@ -3408,7 +3408,7 @@ func current_start_menu_snapshot() -> Dictionary:
 
 
 func current_accessibility_snapshot() -> Dictionary:
-	return view_snapshots.current_accessibility_snapshot()
+	return ui_style.current_accessibility_snapshot()
 
 
 func current_event_choice_popup_snapshot() -> Dictionary:

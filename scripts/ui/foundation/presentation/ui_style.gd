@@ -41,6 +41,28 @@ func is_small_screen() -> bool:
 	return app.user_settings != null and app.user_settings.play_on_small_screen
 
 
+func current_accessibility_snapshot() -> Dictionary:
+	if app.user_settings == null:
+		return {
+			"high_contrast": false,
+			"reduce_motion": false,
+			"audio_calm": false,
+			"visual_style": VisualStyle.accessibility_snapshot(),
+			"haptics_supported": false,
+			"haptics_cut_reason": FoundationMain.UserSettingsScript.HAPTICS_CUT_REASON,
+		}
+	var settings_snapshot := app.user_settings.accessibility_snapshot()
+	settings_snapshot["small_screen"] = FoundationMain.SmallScreenPolicyScript.snapshot(is_small_screen())
+	settings_snapshot["effective_font_scale"] = accessibility_font_scale()
+	settings_snapshot["control_scale"] = accessibility_control_scale()
+	settings_snapshot["showdown_motion_enabled"] = not app.user_settings.reduce_motion
+	settings_snapshot["terminal_motion_enabled"] = not app.user_settings.reduce_motion
+	settings_snapshot["visual_style"] = VisualStyle.accessibility_snapshot()
+	if app.settings_menu != null:
+		settings_snapshot["settings_menu"] = app.settings_menu.current_settings_snapshot()
+	return settings_snapshot
+
+
 func compact_run_hud_enabled() -> bool:
 	if is_small_screen():
 		return true
@@ -51,9 +73,11 @@ func compact_run_hud_enabled() -> bool:
 
 
 func apply_accessibility() -> void:
-	if app.user_settings != null:
-		VisualStyle.set_high_contrast_enabled(app.user_settings.high_contrast)
 	var small_screen_enabled := is_small_screen()
+	var reduce_motion := app._reduce_motion_enabled()
+	var high_contrast := app._high_contrast_enabled()
+	if app.user_settings != null:
+		VisualStyle.set_high_contrast_enabled(high_contrast)
 	var font_scale := accessibility_font_scale()
 	var control_scale := accessibility_control_scale()
 	if app.settings_margin != null:
@@ -61,42 +85,42 @@ func apply_accessibility() -> void:
 		app.settings_margin.add_theme_constant_override("margin_left", side_margin)
 		app.settings_margin.add_theme_constant_override("margin_right", side_margin)
 	if app.talk_dock != null:
-		app.talk_dock.set_reduce_motion(bool(app.user_settings.reduce_motion) if app.user_settings != null else false)
+		app.talk_dock.set_reduce_motion(reduce_motion)
 		app.talk_dock.set_small_screen_mode(small_screen_enabled)
 	if app.coach_overlay != null:
-		app.coach_overlay.set_reduce_motion(bool(app.user_settings.reduce_motion) if app.user_settings != null else false)
+		app.coach_overlay.set_reduce_motion(reduce_motion)
 		app.coach_overlay.set_small_screen_mode(small_screen_enabled)
 	if app.heat_gain_feedback_overlay != null:
-		app.heat_gain_feedback_overlay.set_reduce_motion(bool(app.user_settings.reduce_motion) if app.user_settings != null else false)
+		app.heat_gain_feedback_overlay.set_reduce_motion(reduce_motion)
 	if app.environment_canvas != null:
 		app.environment_canvas.set_small_screen_mode(small_screen_enabled)
 		app.environment_canvas.set_object_labels_and_borders_enabled(bool(app.user_settings.object_labels_and_borders_enabled) if app.user_settings != null else true)
 		app.environment_canvas.set_developer_placement_mode(bool(app.user_settings.developer_placement_mode) if app.user_settings != null else false)
 		app.environment_canvas.set_developer_slot_placement_mode(bool(app.user_settings.developer_slot_placement_mode) if app.user_settings != null else false)
 	if app.main_menu_background != null:
-		app.main_menu_background.set_accessibility(app._reduce_motion_enabled(), app.user_settings != null and app.user_settings.high_contrast, font_scale)
+		app.main_menu_background.set_accessibility(reduce_motion, high_contrast, font_scale)
 	if app.game_surface_canvas != null:
 		app.game_surface_canvas.set_small_screen_mode(small_screen_enabled)
 	if app.run_inventory_screen != null:
-		app.run_inventory_screen.set_reduced_motion(bool(app.user_settings.reduce_motion) if app.user_settings != null else false)
+		app.run_inventory_screen.set_reduced_motion(reduce_motion)
 		app.run_inventory_screen.set_small_screen_mode(small_screen_enabled)
 	if app.meta_item_interaction_screen != null:
-		app.meta_item_interaction_screen.set_reduced_motion(bool(app.user_settings.reduce_motion) if app.user_settings != null else false)
+		app.meta_item_interaction_screen.set_reduced_motion(reduce_motion)
 		app.meta_item_interaction_screen.set_small_screen_mode(small_screen_enabled)
 	if app.bag_open_reel != null:
-		app.bag_open_reel.set_reduced_motion(bool(app.user_settings.reduce_motion) if app.user_settings != null else false)
+		app.bag_open_reel.set_reduced_motion(reduce_motion)
 		app.bag_open_reel.set_small_screen_mode(small_screen_enabled)
 	if app.run_report_screen != null:
-		app.run_report_screen.set_reduce_motion(bool(app.user_settings.reduce_motion) if app.user_settings != null else false)
+		app.run_report_screen.set_reduce_motion(reduce_motion)
 		app.run_report_screen.set_small_screen_mode(small_screen_enabled)
 	if app.career_stats_screen != null:
-		app.career_stats_screen.set_reduce_motion(bool(app.user_settings.reduce_motion) if app.user_settings != null else false)
+		app.career_stats_screen.set_reduce_motion(reduce_motion)
 		app.career_stats_screen.set_small_screen_mode(small_screen_enabled)
 	if app.WorldMapOverlayControllerScript != null:
 		app.scene_overlays.ensure_world_map_overlay_controller()
 		if app.world_map_overlay_controller != null:
 			app.world_map_overlay_controller.set_small_screen_mode(small_screen_enabled)
-	var transform_active := (app.user_settings != null and app.user_settings.high_contrast) \
+	var transform_active := high_contrast \
 			or not is_equal_approx(font_scale, 1.0) \
 			or not is_equal_approx(control_scale, 1.0)
 	if transform_active or app.accessibility_tree_transform_active:
