@@ -222,7 +222,7 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng_o
 			"initial_removed_count": initial_removed_count,
 			"initial_removed_winner_count": int(removed_summary.get("winner_count", 0)),
 			"initial_removed_payout_total": int(removed_summary.get("payout_total", 0)),
-			"palette": _pt_copy_dict(template.get("palette", {})),
+			"palette": _copy_dict(template.get("palette", {})),
 			"prizes": _prizes_with_remaining_counts(prizes, ticket_sleeve),
 			"ticket_sleeve": ticket_sleeve,
 		}
@@ -326,7 +326,7 @@ func _selected_deal_templates(templates: Array, environment: Dictionary) -> Arra
 func _deal_template_rotation_start(environment: Dictionary, template_count: int) -> int:
 	if template_count <= 0:
 		return 0
-	var scene_type := str(_pt_copy_dict(environment.get("visual_context", {})).get("scene_type", "")).strip_edges()
+	var scene_type := str(_copy_dict(environment.get("visual_context", {})).get("scene_type", "")).strip_edges()
 	var archetype_id := str(environment.get("archetype_id", "")).strip_edges()
 	match scene_type:
 		"bar":
@@ -348,7 +348,7 @@ func _deal_template_rotation_start(environment: Dictionary, template_count: int)
 
 
 func _machine_name_for_environment(environment: Dictionary) -> String:
-	var scene_type := str(_pt_copy_dict(environment.get("visual_context", {})).get("scene_type", "")).strip_edges()
+	var scene_type := str(_copy_dict(environment.get("visual_context", {})).get("scene_type", "")).strip_edges()
 	var archetype_id := str(environment.get("archetype_id", "")).strip_edges()
 	match scene_type:
 		"bar":
@@ -438,7 +438,7 @@ func _initial_pull_tab_item_state(deals: Array, rng: RngStream) -> Dictionary:
 
 
 func _normalize_pull_tab_item_state(machine: Dictionary) -> Dictionary:
-	var source := _pt_copy_dict(machine.get("item_state", {}))
+	var source := _copy_dict(machine.get("item_state", {}))
 	var deals := _array_view(machine.get("deals", []))
 	var xray_targets := _normalize_xray_targets(source, deals)
 	var item_state := {
@@ -502,7 +502,7 @@ func _normalize_xray_targets(source: Dictionary, deals: Array) -> Array:
 		target["consumed"] = consumed
 		targets.append(target)
 	if targets.is_empty():
-		var legacy_target := _pt_copy_dict(source.get("xray_target", {}))
+		var legacy_target := _copy_dict(source.get("xray_target", {}))
 		var legacy_index := int(source.get("xray_deal_index", int(legacy_target.get("deal_index", -1))))
 		if legacy_target.is_empty() and legacy_index >= 0 and legacy_index < deals.size() and typeof(deals[legacy_index]) == TYPE_DICTIONARY:
 			legacy_target = _highest_remaining_winner_target(deals[legacy_index] as Dictionary, legacy_index)
@@ -720,7 +720,7 @@ func _shuffled_int_array(values: Array, rng: RngStream) -> Array:
 
 
 func _ticket_animation_payload(ticket: Dictionary) -> Dictionary:
-	var palette := _pt_copy_dict(ticket.get("palette", {}))
+	var palette := _copy_dict(ticket.get("palette", {}))
 	return {
 		"id": str(ticket.get("id", "")),
 		"ticket_number": str(ticket.get("ticket_number", "")),
@@ -877,7 +877,7 @@ func _redemption_risk_summary(machine: Dictionary, run_state: RunState) -> Strin
 
 
 func _redemption_attention_message(redemption_context: Dictionary) -> String:
-	var reasons := _pt_copy_array(redemption_context.get("risk_reasons", []))
+	var reasons := _copy_array(redemption_context.get("risk_reasons", []))
 	if reasons.has("bent_or_fake_tabs"):
 		return "The cashier studies the tabs for tampering."
 	if reasons.has("bulk_winners_low_loser_trail") and reasons.has("repeated_high_value_winners_low_loser_trail"):
@@ -920,13 +920,13 @@ func _redeemer_label(environment: Dictionary) -> String:
 
 
 func _lottery_counter_config(environment: Dictionary) -> Dictionary:
-	var flags := _pt_copy_dict(environment.get("local_narrative_flags", {}))
-	return _pt_copy_dict(flags.get("lottery_counter", {}))
+	var flags := _copy_dict(environment.get("local_narrative_flags", {}))
+	return _copy_dict(flags.get("lottery_counter", {}))
 
 
 func _counter_host_object_id(environment: Dictionary) -> String:
 	var counter := _lottery_counter_config(environment)
-	if not _pt_copy_array(counter.get("service_game_ids", [])).has(get_id()):
+	if not _copy_array(counter.get("service_game_ids", [])).has(get_id()):
 		return ""
 	return str(counter.get("host_object_id", "")).strip_edges()
 
@@ -1002,7 +1002,7 @@ func _deal_array(value: Variant) -> Array:
 		deal_data["ticket_sleeve"] = sleeve
 		if not sleeve.is_empty() or int(deal_data.get("remaining", 0)) <= 0:
 			deal_data["remaining"] = sleeve.size()
-		deal_data["palette"] = _pt_copy_dict(deal_data.get("palette", {}))
+		deal_data["palette"] = _copy_dict(deal_data.get("palette", {}))
 		result.append(deal_data)
 	return result
 
@@ -1024,8 +1024,8 @@ func _ticket_dict(value: Variant) -> Dictionary:
 	ticket_data["payout"] = maxi(0, int(ticket_data.get("payout", 0)))
 	if ticket_data.has("deal_index"):
 		ticket_data["deal_index"] = clampi(int(ticket_data.get("deal_index", 0)), 0, PULL_TAB_MACHINE_COLUMN_COUNT - 1)
-	ticket_data["rows"] = _pt_copy_array(ticket_data.get("rows", []))
-	ticket_data["palette"] = _pt_copy_dict(ticket_data.get("palette", {}))
+	ticket_data["rows"] = _copy_array(ticket_data.get("rows", []))
+	ticket_data["palette"] = _copy_dict(ticket_data.get("palette", {}))
 	ticket_data["tainted"] = bool(ticket_data.get("tainted", false))
 	ticket_data["fake"] = bool(ticket_data.get("fake", false))
 	ticket_data["sorted"] = bool(ticket_data.get("sorted", false))
@@ -1039,7 +1039,7 @@ func _dispense_event_array(value: Variant) -> Array:
 	for event in _dictionary_array(value):
 		var data: Dictionary = event.duplicate(true)
 		data["ticket_id"] = str(data.get("ticket_id", ""))
-		data["ticket"] = _ticket_animation_payload(_pt_copy_dict(data.get("ticket", {})))
+		data["ticket"] = _ticket_animation_payload(_copy_dict(data.get("ticket", {})))
 		data["deal_index"] = clampi(int(data.get("deal_index", 0)), 0, PULL_TAB_MACHINE_COLUMN_COUNT - 1)
 		data["sequence_index"] = maxi(0, int(data.get("sequence_index", result.size())))
 		data["start_msec"] = maxi(0, int(data.get("start_msec", int(data.get("sequence_index", result.size())) * PULL_TAB_DISPENSE_STAGGER_MSEC)))
@@ -1089,18 +1089,6 @@ func _seeded_rng(stream_key: String) -> RngStream:
 	var rng := RngStream.new()
 	rng.configure(RunState.text_to_seed(stream_key), RunState.text_to_seed(stream_key))
 	return rng
-
-
-func _pt_copy_array(value: Variant) -> Array:
-	if typeof(value) != TYPE_ARRAY:
-		return []
-	return (value as Array).duplicate(true)
-
-
-func _pt_copy_dict(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
-	return (value as Dictionary).duplicate(true)
 
 
 func _array_view(value: Variant) -> Array:

@@ -15,10 +15,6 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	return {"decision": decision, "memory": Memory.capture(working)}
 
 
-static func choose_destination(view: Dictionary, memory: Dictionary) -> Dictionary:
-	return OpeningPolicy.choose_for_run(view, memory.get("opening", {}))
-
-
 static func record_input(view: Dictionary, memory: Dictionary, command: String) -> Dictionary:
 	var working := Working.new()
 	Memory.restore(working, memory)
@@ -90,7 +86,7 @@ class Working extends RefCounted:
 
 
 	func _configure_progression(id: String) -> void:
-		progression.configure(_target_ending(), id)
+		progression.configure("rourke_duel", id)
 
 
 	func _ending_command(view: Dictionary) -> String:
@@ -366,7 +362,3 @@ class Working extends RefCounted:
 			and view.get("spatial", {}).get("selected_object_id") == "game:blackjack"
 			and game.get("game_id") == "blackjack"
 			and not bool(game.get("boss_duel_active", false)))
-
-
-	func _target_ending() -> String:
-		return "rourke_duel"

@@ -3,6 +3,7 @@ extends Node
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
+const AudioDeliveryScript := preload("res://scripts/ui/audio_delivery.gd")
 const WebAudioBridgeScript := preload("res://scripts/ui/web_audio_bridge.gd")
 const SurfaceSfxManifestScript := preload("res://scripts/core/surface_sfx_manifest.gd")
 
@@ -16,7 +17,6 @@ static var _last_money_feedback_msec := -1000
 static var _last_existing_money_cue_msec := -1000
 const SAMPLE_RATE := 22050
 const TELEPHONE_SAMPLE_RATE := 4000
-const WEB_DELIVERY_ROOT := "res://assets/audio/sfx_web"
 const RouletteAudio := preload("res://scripts/games/roulette/table_audio.gd")
 const CRAPS_FELT_STREAMS := {
 	"craps_felt_release": preload("res://assets/audio/craps/release.wav"),
@@ -28,8 +28,7 @@ const CRAPS_FELT_STREAMS := {
 	"craps_felt_payout": preload("res://assets/audio/craps/payout.wav"),
 	"craps_felt_switch": preload("res://assets/audio/craps/switch.wav"),
 }
-const NATIVE_DELIVERY_ROOT := "res://assets/audio/sfx_native"
-const PCM_BYTES_PER_FRAME := 2
+const PCM_BYTES_PER_FRAME := AudioDeliveryScript.PCM_BYTES_PER_FRAME
 const SLOT_CLASSIC_REEL_STOP_TIMES := [1.05, 1.55, 2.15]
 const SLOT_POST_REEL_BONUS_DELAY := 0.40
 const SLOT_BONUS_STEP_TIME := 0.72
@@ -1077,18 +1076,22 @@ func play_baccarat_event(action: String = "") -> void:
 			_play("button", -6.0, 1.0)
 
 
-func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
+func _prepare_dispense_audio(active_id: String, animation_active: bool) -> bool:
 	if not audio_enabled or _running_headless():
-		return
+		return false
 	if active_id.is_empty():
 		_animation_id = ""
 		_played_markers.clear()
-		return
+		return false
 	_ensure_players()
 	if active_id != _animation_id:
 		_animation_id = active_id
 		_played_markers.clear()
-	if not animation_active:
+	return animation_active
+
+
+func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
+	if not _prepare_dispense_audio(active_id, animation_active):
 		return
 	var events := JsonCoerceScript._dictionary_array(surface_state.get("pull_tab_dispense_events", []))
 	for event_value in events:
@@ -1099,17 +1102,7 @@ func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float, animation
 
 
 func sync_scratch_dispense(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
-	if not audio_enabled or _running_headless():
-		return
-	if active_id.is_empty():
-		_animation_id = ""
-		_played_markers.clear()
-		return
-	_ensure_players()
-	if active_id != _animation_id:
-		_animation_id = active_id
-		_played_markers.clear()
-	if not animation_active:
+	if not _prepare_dispense_audio(active_id, animation_active):
 		return
 	var events := JsonCoerceScript._dictionary_array(surface_state.get("scratch_dispense_events", []))
 	for index in range(events.size()):
@@ -1971,56 +1964,11 @@ func _synthesize_event_pcm(event_id: String, seconds: float, sample_rate: int, f
 
 
 func _native_delivery_event_stream(event_id: String) -> AudioStreamWAV:
-	var path := "%s/%s.bthpcm" % [NATIVE_DELIVERY_ROOT, event_id]
-	if not FileAccess.file_exists(path):
-		return null
-	var bytes := FileAccess.get_file_as_bytes(path)
-	if bytes.size() < 18 or bytes.slice(0, 4).get_string_from_ascii() != "BTHP" or int(bytes[4]) != 1 or int(bytes[5]) != 1:
-		return null
-	var sample_rate := bytes.decode_u32(8)
-	var frames := bytes.decode_u32(12)
-	var pcm := bytes.slice(16)
-	if sample_rate <= 0 or frames <= 0 or pcm.size() != frames * PCM_BYTES_PER_FRAME:
-		return null
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = sample_rate
-	stream.data = pcm
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD if (int(bytes[6]) & 1) != 0 else AudioStreamWAV.LOOP_DISABLED
-	stream.loop_begin = 0
-	stream.loop_end = frames
-	return stream
+	return AudioDeliveryScript.load_native(event_id)
 
 
 func _web_delivery_event_stream(event_id: String) -> AudioStreamWAV:
-	var path := "%s/%s.bthsfx" % [WEB_DELIVERY_ROOT, event_id]
-	if not FileAccess.file_exists(path):
-		return null
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		return null
-	var header := file.get_line().split("|")
-	var remaining_bytes := maxi(0, file.get_length() - file.get_position())
-	var encoded := file.get_buffer(remaining_bytes).get_string_from_ascii().strip_edges()
-	file.close()
-	if header.size() != 3 or header[0] != "BTHA64" or header[1] != "1" or encoded.is_empty():
-		return null
-	var data := Marshalls.base64_to_raw(encoded)
-	if data.size() < 19 or data.slice(0, 4).get_string_from_ascii() != "BTHA" or int(data[4]) != 1:
-		return null
-	var sample_rate := data.decode_u32(8)
-	var frames := data.decode_u32(12)
-	if sample_rate <= 0 or frames <= 0:
-		return null
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_IMA_ADPCM
-	stream.mix_rate = sample_rate
-	stream.data = data
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD if header[2] == "1" else AudioStreamWAV.LOOP_DISABLED
-	stream.loop_begin = 0
-	stream.loop_end = frames
-	stream.set_meta(WebAudioBridgeScript.PCM_BASE64_META, encoded)
-	return stream
+	return AudioDeliveryScript.load_web(event_id)
 
 
 func _audio_stream_from_pcm(event_id: String, sample_rate: int, frames: int, data: PackedByteArray) -> AudioStreamWAV:
@@ -2112,19 +2060,7 @@ func _normalized_event_id_uncached(event_id: String) -> String:
 			"jackpot": "jackpot",
 			"loss": "lose",
 		})
-	if family_event.begins_with("pinball_5x3_arcade_"):
-		return _normalized_family_event(family_event, {
-			"spin_start": "lever_digital",
-			"spin_loop": "reel_loop_digital",
-			"reel_stop": "reel_stop_digital",
-			"near_miss": "reel_stop_digital",
-			"returned": "payout_digital",
-			"true_win": "bonus_total_digital",
-			"feature_transition": "bonus_start_digital",
-			"jackpot": "jackpot_digital",
-			"loss": "lose",
-		})
-	if family_event.begins_with("video_pinball_table_"):
+	if family_event.begins_with("pinball_5x3_arcade_") or family_event.begins_with("video_pinball_table_"):
 		return _normalized_family_event(family_event, {
 			"spin_start": "lever_digital",
 			"spin_loop": "reel_loop_digital",

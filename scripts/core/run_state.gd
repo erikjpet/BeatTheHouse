@@ -585,6 +585,17 @@ const ENVIRONMENT_TEST_PLAYER_STATE_FIELDS := [
 ]
 
 
+func _init() -> void:
+	_bind_run_facades()
+
+
+# Each facade holds a weak reference to its owner. Rollback can restore the facade objects.
+func _bind_run_facades() -> void:
+	_crew_run_facade.bind(self)
+	_grand_casino_run_facade.bind(self)
+	_delivery_run_facade.bind(self)
+
+
 func start_new(p_seed_text: String = "FOUNDATION-SEED", p_challenge_config: Dictionary = {}) -> void:
 	_room_event_membership_pending_context = {}
 	challenge_config = normalize_challenge(p_seed_text, p_challenge_config)
@@ -1995,9 +2006,7 @@ func _sync_all_runtime_object_manifest_entries(environment: Dictionary) -> bool:
 	return changed
 
 
-func _sync_contextual_runtime_object_manifest_entries(environment: Dictionary) -> bool:
-	var owned_sources := ["crew_presence", "delivery_physical", "delivery_contact", "home_return_exit"]
-	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
+static func _retain_other_manifest_entries(prior_entries: Array, owned_sources: Array) -> Array:
 	var next_entries: Array = []
 	for entry_value in prior_entries:
 		if typeof(entry_value) != TYPE_DICTIONARY:
@@ -2005,6 +2014,23 @@ func _sync_contextual_runtime_object_manifest_entries(environment: Dictionary) -
 		var entry := entry_value as Dictionary
 		if not owned_sources.has(str(entry.get("runtime_owner", ""))):
 			next_entries.append(entry.duplicate(true))
+	return next_entries
+
+
+static func _publish_runtime_manifest_entries(environment: Dictionary, prior_entries: Array, next_entries: Array) -> bool:
+	if prior_entries == next_entries:
+		return false
+	if next_entries.is_empty():
+		environment.erase("runtime_object_manifest_entries")
+	else:
+		environment["runtime_object_manifest_entries"] = next_entries
+	return true
+
+
+func _sync_contextual_runtime_object_manifest_entries(environment: Dictionary) -> bool:
+	var owned_sources := ["crew_presence", "delivery_physical", "delivery_contact", "home_return_exit"]
+	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
+	var next_entries := _retain_other_manifest_entries(prior_entries, owned_sources)
 
 	var crew_index := 0
 	for presence_value in JsonCoerceScript._copy_array(environment.get("crew_presence", [])):
@@ -2130,24 +2156,12 @@ func _sync_contextual_runtime_object_manifest_entries(environment: Dictionary) -
 			"action_ids": ["enter_room"],
 		})
 
-	if prior_entries == next_entries:
-		return false
-	if next_entries.is_empty():
-		environment.erase("runtime_object_manifest_entries")
-	else:
-		environment["runtime_object_manifest_entries"] = next_entries
-	return true
+	return _publish_runtime_manifest_entries(environment, prior_entries, next_entries)
 
 
 func _sync_numbers_runtime_object_manifest_entries(environment: Dictionary) -> bool:
 	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
-	var next_entries: Array = []
-	for entry_value in prior_entries:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry := entry_value as Dictionary
-		if str(entry.get("runtime_owner", "")) != "numbers_runtime":
-			next_entries.append(entry.duplicate(true))
+	var next_entries := _retain_other_manifest_entries(prior_entries, ["numbers_runtime"])
 
 	var venue_id := str(environment.get("archetype_id", environment.get("world_node_id", ""))).strip_edges()
 	var current_layer := str(environment.get("current_layer_id", environment.get("layer_id", ""))).strip_edges()
@@ -2199,13 +2213,7 @@ func _sync_numbers_runtime_object_manifest_entries(environment: Dictionary) -> b
 			"action_ids": [],
 		})
 
-	if prior_entries == next_entries:
-		return false
-	if next_entries.is_empty():
-		environment.erase("runtime_object_manifest_entries")
-	else:
-		environment["runtime_object_manifest_entries"] = next_entries
-	return true
+	return _publish_runtime_manifest_entries(environment, prior_entries, next_entries)
 
 
 func _sync_crew_heist_runtime_object_manifest_entries(environment: Dictionary) -> bool:
@@ -2213,13 +2221,7 @@ func _sync_crew_heist_runtime_object_manifest_entries(environment: Dictionary) -
 	const EVENT_ID := "heist_live_table"
 	const OBJECT_ID := "event:heist_live_table"
 	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
-	var next_entries: Array = []
-	for entry_value in prior_entries:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry := entry_value as Dictionary
-		if str(entry.get("runtime_owner", "")) != RUNTIME_OWNER:
-			next_entries.append(entry.duplicate(true))
+	var next_entries := _retain_other_manifest_entries(prior_entries, [RUNTIME_OWNER])
 
 	var archetype_id := str(environment.get("archetype_id", environment.get("world_node_id", ""))).strip_edges()
 	var event_ids := JsonCoerceScript._copy_array(environment.get("event_ids", []))
@@ -2246,13 +2248,7 @@ func _sync_crew_heist_runtime_object_manifest_entries(environment: Dictionary) -
 			"metadata": {"role": "staff", "runtime_event_id": EVENT_ID},
 		})
 
-	if prior_entries == next_entries:
-		return false
-	if next_entries.is_empty():
-		environment.erase("runtime_object_manifest_entries")
-	else:
-		environment["runtime_object_manifest_entries"] = next_entries
-	return true
+	return _publish_runtime_manifest_entries(environment, prior_entries, next_entries)
 
 
 func _next_home_container_id(containers: Array, item_id: String) -> String:
@@ -3290,7 +3286,6 @@ func _world_sequence_delivery_owner_cause(token: String, outcome: String) -> Dic
 
 
 func _delivery_checkpoint_outcome() -> String:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade._delivery_checkpoint_outcome()
 
 
@@ -5403,7 +5398,6 @@ func _store_grand_casino_room_environment_reconciled(environment: Dictionary) ->
 
 
 func grand_casino_room_environment(archetype_id: String) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_room_environment(archetype_id)
 
 
@@ -5413,7 +5407,6 @@ func peek_grand_casino_room_environment(archetype_id: String) -> Dictionary:
 
 
 func grand_casino_room_access_status(target_archetype_id: String, high_limit_buy_in: int = 60) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_room_access_status(target_archetype_id, high_limit_buy_in)
 
 
@@ -5522,12 +5515,10 @@ func _end_money_change_batch() -> void:
 
 
 func grand_casino_table_uses_chips(game_id: String, environment: Dictionary = {}) -> bool:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_table_uses_chips(game_id, environment)
 
 
 func grand_casino_game_uses_chips(game_id: String, environment: Dictionary = {}) -> bool:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_game_uses_chips(game_id, environment)
 
 
@@ -5611,7 +5602,6 @@ func fund_grand_casino_wager(game_id: String, wager_amount: int, environment: Di
 
 
 func grand_casino_total_money() -> int:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_total_money()
 
 
@@ -5651,12 +5641,10 @@ func _environment_has_working_craps_wagers(environment: Dictionary) -> bool:
 
 
 func grand_casino_chip_exchange_rate() -> int:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_chip_exchange_rate()
 
 
 func buy_grand_casino_chips(chip_amount: int, cash_rate: int = 1) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.buy_grand_casino_chips(chip_amount, cash_rate)
 
 
@@ -5718,17 +5706,14 @@ func _settle_grand_casino_chip_cashout(chip_amount: int, cash_rate: int) -> Dict
 
 
 func grand_casino_atm_debt() -> int:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_atm_debt()
 
 
 func grand_casino_atm_debt_entry() -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_atm_debt_entry()
 
 
 func grand_casino_atm_status() -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_atm_status()
 
 
@@ -5797,7 +5782,6 @@ func repay_grand_casino_atm_debt(amount: int = -1) -> Dictionary:
 
 
 func grand_casino_atm_pending_interest_notifications() -> Array:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_atm_pending_interest_notifications()
 
 
@@ -5878,7 +5862,6 @@ func _process_grand_casino_atm_interest_boundaries(previous_minutes: int, curren
 
 
 func grand_casino_players_card_comp_result(comp_id: String) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_players_card_comp_result(comp_id)
 
 
@@ -6077,7 +6060,6 @@ func restored_surface_clock_msec() -> int:
 
 
 func _grand_casino_result_wager_funding_amount(result: Dictionary, bankroll_delta: int) -> int:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_result_wager_funding_amount(result, bankroll_delta)
 
 
@@ -6129,7 +6111,6 @@ static func is_night_bus_victory(status: String, flags: Dictionary) -> bool:
 
 
 func grand_casino_prestige_status() -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_prestige_status()
 
 
@@ -6872,7 +6853,6 @@ func apply_blackjack_heat_backoff(result: Dictionary) -> Dictionary:
 
 
 func grand_casino_heat_reroute_available() -> bool:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_heat_reroute_available()
 
 
@@ -6900,7 +6880,6 @@ func handle_grand_casino_heat_reroute(trigger_context: String = "") -> bool:
 
 
 func grand_casino_staff_attention_status(environment: Dictionary = {}, forced_heat_threshold: int = 95) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_staff_attention_status(environment, forced_heat_threshold)
 
 
@@ -7183,7 +7162,6 @@ func _set_environment_event_presence(environment: Dictionary, event_id: String, 
 
 
 func _grand_casino_demo_objective_status(source: Dictionary, objective: Dictionary) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_demo_objective_status(source, objective)
 
 
@@ -7508,22 +7486,18 @@ func _log_grand_casino_heat_reroute(showdown_event_id: String, trigger_reason: S
 
 
 func grand_casino_showdown_status(config: Dictionary = {}, _preview_choice_id: String = "") -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_showdown_status(config, _preview_choice_id)
 
 
 func grand_casino_showdown_walk_status() -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_showdown_walk_status()
 
 
 func grand_casino_showdown_interrogation_status(config: Dictionary = {}) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_showdown_interrogation_status(config)
 
 
 func grand_casino_showdown_interrogation_choices(config: Dictionary = {}) -> Array:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_showdown_interrogation_choices(config)
 
 
@@ -7767,32 +7741,26 @@ func _begin_grand_casino_duel(terms: Dictionary) -> Dictionary:
 
 
 func grand_casino_outward_travel_locked() -> bool:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_outward_travel_locked()
 
 
 func grand_casino_duel_active(environment: Dictionary = {}) -> bool:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_duel_active(environment)
 
 
 func grand_casino_duel_status() -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_duel_status()
 
 
 func grand_casino_duel_terms() -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_duel_terms()
 
 
 func grand_casino_duel_session() -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_duel_session()
 
 
 func grand_casino_duel_session_readonly() -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_duel_session_readonly()
 
 
@@ -7808,17 +7776,14 @@ func persist_grand_casino_duel_session(session: Dictionary) -> void:
 
 
 func grand_casino_duel_action_time_msec() -> int:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_duel_action_time_msec()
 
 
 func grand_casino_duel_current_edge() -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_duel_current_edge()
 
 
 func grand_casino_duel_call_out(edge_id: String) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_duel_call_out(edge_id)
 
 
@@ -7955,7 +7920,6 @@ func _prepare_grand_casino_showdown_interrogation(config: Dictionary) -> void:
 
 
 func _grand_casino_showdown_fact_snapshot() -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_showdown_fact_snapshot()
 
 
@@ -8110,22 +8074,18 @@ func _clear_grand_casino_clean_cashout_ready() -> void:
 
 
 func _grand_casino_showdown_modifier_breakdown(choice_id: String) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_showdown_modifier_breakdown(choice_id)
 
 
 func _grand_casino_showdown_item_modifier(has_cheat_evidence: bool) -> int:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_showdown_item_modifier(has_cheat_evidence)
 
 
 func _grand_casino_showdown_alcohol_debt_penalty() -> int:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_showdown_alcohol_debt_penalty()
 
 
 func _grand_casino_showdown_prior_boss_modifier() -> int:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_showdown_prior_boss_modifier()
 
 
@@ -8302,7 +8262,6 @@ func record_grand_casino_room_heat_gain(room_id: String, amount: int) -> void:
 
 
 func grand_casino_living_floor_snapshot(environment: Dictionary = {}) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_living_floor_snapshot(environment)
 
 
@@ -8422,40 +8381,24 @@ func _grand_casino_runtime_object_manifest_entries(environment: Dictionary) -> A
 
 func _sync_grand_casino_runtime_object_manifest_entries(environment: Dictionary) -> bool:
 	var prior_entries := JsonCoerceScript._copy_array(environment.get("runtime_object_manifest_entries", []))
-	var next_entries: Array = []
-	for entry_value in prior_entries:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry := entry_value as Dictionary
-		if str(entry.get("runtime_owner", "")) != "grand_casino_living_floor":
-			next_entries.append(entry.duplicate(true))
+	var next_entries := _retain_other_manifest_entries(prior_entries, ["grand_casino_living_floor"])
 	next_entries.append_array(_grand_casino_runtime_object_manifest_entries(environment))
-	if prior_entries == next_entries:
-		return false
-	if next_entries.is_empty():
-		environment.erase("runtime_object_manifest_entries")
-	else:
-		environment["runtime_object_manifest_entries"] = next_entries
-	return true
+	return _publish_runtime_manifest_entries(environment, prior_entries, next_entries)
 
 
 func grand_casino_staffing_snapshot(environment: Dictionary = {}) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_staffing_snapshot(environment)
 
 
 func grand_casino_staff_member_for_game(game_id: String, environment: Dictionary = {}) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_staff_member_for_game(game_id, environment)
 
 
 func grand_casino_staff_member_for_game_preview(game_id: String, environment: Dictionary = {}) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_staff_member_for_game_preview(game_id, environment)
 
 
 func grand_casino_staff_profile_rng(role_id: String, assignment_id: String, day_index: int) -> RngStream:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade.grand_casino_staff_profile_rng(role_id, assignment_id, day_index)
 
 
@@ -8489,7 +8432,6 @@ func _initialize_grand_casino_staffing(environment: Dictionary = {}) -> void:
 
 
 func _grand_casino_staffing_projection(environment: Dictionary) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_staffing_projection(environment)
 
 
@@ -8502,27 +8444,22 @@ func _advance_grand_casino_staff_day_rollovers(previous_day: int, next_day: int)
 
 
 func _grand_casino_staffing_for_day(day_index: int, config_override: Dictionary = {}) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_staffing_for_day(day_index, config_override)
 
 
 func _grand_casino_staffing_for_previous_day(day_index: int, config: Dictionary, chance: int) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_staffing_for_previous_day(day_index, config, chance)
 
 
 func _grand_casino_staff_pick(roster: Array, previous: Dictionary, rng: RngStream, rotate: bool) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_staff_pick(roster, previous, rng, rotate)
 
 
 func _grand_casino_staff_config(environment: Dictionary = {}) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_staff_config(environment)
 
 
 func _grand_casino_staff_roster(config: Dictionary, role_id: String) -> Array:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_staff_roster(config, role_id)
 
 
@@ -8558,12 +8495,10 @@ func _queue_grand_casino_entry_cue(previous_was_grand_casino: bool) -> void:
 
 
 func _grand_casino_has_prior_visit() -> bool:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_has_prior_visit()
 
 
 func _grand_casino_dominant_memory_key(config: Dictionary) -> String:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_dominant_memory_key(config)
 
 
@@ -8789,17 +8724,14 @@ func _rourke_spot_for_room(room_id: String, rng: RngStream) -> String:
 
 
 func _grand_casino_room_id_from_context(context: Dictionary) -> String:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_room_id_from_context(context)
 
 
 func _grand_casino_room_id_for_environment(environment: Dictionary) -> String:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_room_id_for_environment(environment)
 
 
 func _grand_casino_room_display_name(room_id: String) -> String:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_room_display_name(room_id)
 
 
@@ -8951,62 +8883,50 @@ func _is_grand_casino_environment(environment: Dictionary) -> bool:
 
 
 func _grand_casino_active_security_event_sources(environment: Dictionary) -> Array:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_active_security_event_sources(environment)
 
 
 func _grand_casino_objective_config(objective: Dictionary) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_objective_config(objective)
 
 
 func _grand_casino_players_card_awarded_tier() -> String:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_players_card_awarded_tier()
 
 
 func _grand_casino_players_card_tier_index(tier_id: String) -> int:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_players_card_tier_index(tier_id)
 
 
 func _grand_casino_players_card_tier_definitions(config: Dictionary) -> Array:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_players_card_tier_definitions(config)
 
 
 func _grand_casino_players_card_tier_definition(config: Dictionary, tier_id: String) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_players_card_tier_definition(config, tier_id)
 
 
 func _grand_casino_players_card_next_definition(config: Dictionary, tier_id: String) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_players_card_next_definition(config, tier_id)
 
 
 func _grand_casino_players_card_benefits(config: Dictionary, tier_id: String) -> Array:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_players_card_benefits(config, tier_id)
 
 
 func _grand_casino_derived_state(source: Dictionary, high_roller_ready: bool, showdown_pending: bool, showdown_active: bool) -> String:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_derived_state(source, high_roller_ready, showdown_pending, showdown_active)
 
 
 func _grand_casino_objective_summary(high_roller_ready: bool, showdown_pending: bool, heat_route_ready: bool, dirty_money_showdown_ready: bool, money_target_met: bool, game_target_met: bool, _target_bankroll: int, required_net: int, remaining_games: int) -> String:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_objective_summary(high_roller_ready, showdown_pending, heat_route_ready, dirty_money_showdown_ready, money_target_met, game_target_met, _target_bankroll, required_net, remaining_games)
 
 
 func _grand_casino_result_has_wager(result: Dictionary) -> bool:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_result_has_wager(result)
 
 
 func _grand_casino_result_pit_boss_heat_bonus(result: Dictionary) -> int:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_result_pit_boss_heat_bonus(result)
 
 
@@ -9582,57 +9502,46 @@ func crew_reward_contact(member_id: String, interaction: String) -> bool:
 
 
 func crew_trust(member_id: String) -> int:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_trust(member_id)
 
 
 func crew_rank(member_id: String) -> String:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_rank(member_id)
 
 
 func crew_add_trust(member_id: String, amount: int, _reason: String = "", reputation_reward: int = -1) -> int:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_add_trust(member_id, amount, _reason, reputation_reward)
 
 
 func crew_recruit_member(member_id: String, host_capability: RefCounted = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_recruit_member(member_id, host_capability)
 
 
 func crew_meet_member(member_id: String, host_capability: RefCounted = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_meet_member(member_id, host_capability)
 
 
 func crew_record_recruitment_event_result(result: Dictionary) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_record_recruitment_event_result(result)
 
 
 func crew_recruitment_public_state(member_id: String) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_recruitment_public_state(member_id)
 
 
 func crew_rank_perks(member_id: String) -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_rank_perks(member_id)
 
 
 func crew_member_job_available(member_id: String) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_member_job_available(member_id)
 
 
 func crew_present_member_ids(environment: Dictionary = {}) -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_present_member_ids(environment)
 
 
 func crew_member_present(member_id: String, environment: Dictionary = {}) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_member_present(member_id, environment)
 
 
@@ -9654,152 +9563,122 @@ func grant_shared_training_progress(progress_flag: String, trained_flag: String,
 
 
 func crew_practice_rig_readout() -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_practice_rig_readout()
 
 
 func crew_practice_rig_choices() -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_practice_rig_choices()
 
 
 func crew_practice_rig_session(window: String) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_practice_rig_session(window)
 
 
 func crew_rook_ride_status() -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_rook_ride_status()
 
 
 func crew_rook_begin_ride() -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_rook_begin_ride()
 
 
 func crew_rook_finish_ride() -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_rook_finish_ride()
 
 
 func crew_mags_bench_status() -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_mags_bench_status()
 
 
 func crew_action_index() -> int:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_action_index()
 
 
 func crew_play_actions(game_id: String, environment: Dictionary = current_environment) -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_play_actions(game_id, environment)
 
 
 func crew_play_activate(play_id: String, game_id: String, environment: Dictionary = current_environment) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_play_activate(play_id, game_id, environment)
 
 
 func crew_play_activate_with_external_rollback(play_id: String, game_id: String) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_play_activate(play_id, game_id, current_environment, true)
 
 
 func crew_play_host_authorizes(host_capability: Variant, environment: Dictionary, game_id: String, require_active_game: bool = true) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_play_host_authorizes(host_capability, environment, game_id, require_active_game)
 
 
 func crew_play_active(play_id: String, environment: Dictionary = current_environment) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_play_active(play_id, environment)
 
 
 func crew_play_active_status(game_id: String = "", environment: Dictionary = current_environment) -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_play_active_status(game_id, environment)
 
 
 func crew_heist_free_play_available() -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_free_play_available()
 
 
 func crew_heist_consume_free_play() -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_consume_free_play()
 
 
 func crew_play_effect_int(play_id: String, effect_key: String, fallback: int, environment: Dictionary = current_environment) -> int:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_play_effect_int(play_id, effect_key, fallback, environment)
 
 
 func crew_play_adjust_suspicion(amount: int, game_id: String, environment: Dictionary = current_environment) -> int:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_play_adjust_suspicion(amount, game_id, environment)
 
 
 func crew_play_adjust_detection_chance(chance: int, environment: Dictionary = current_environment) -> int:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_play_adjust_detection_chance(chance, environment)
 
 
 func crew_job_definition_pending(definition_id: String) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_job_definition_pending(definition_id)
 
 
 func crew_close_rook_leads_event() -> void:
-	_crew_run_facade.bind(self)
 	_crew_run_facade.crew_close_rook_leads_event()
 
 
 func crew_switch_intel_status() -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_switch_intel_status()
 
 
 func crew_switch_reveal_candidates() -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_switch_reveal_candidates()
 
 
 func crew_switch_reveal_node(node_id: String) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_switch_reveal_node(node_id)
 
 
 func crew_rook_escort_available() -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_rook_escort_available()
 
 
 func crew_knuckles_stash_status() -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_knuckles_stash_status()
 
 
 func crew_knuckles_stash_candidates() -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_knuckles_stash_candidates()
 
 
 func crew_knuckles_retrieve_candidates() -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_knuckles_retrieve_candidates()
 
 
 func crew_knuckles_stash_inventory_entry(inventory_index: int, expected_item_id: String) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_knuckles_stash_inventory_entry(inventory_index, expected_item_id)
 
 
 func crew_knuckles_retrieve_stash_entry(stash_index: int, expected_item_id: String) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_knuckles_retrieve_stash_entry(stash_index, expected_item_id)
 
 
@@ -9821,187 +9700,150 @@ func _reconcile_crew_recruitment_perks() -> void:
 
 
 func crew_standing() -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_standing()
 
 
 func crew_heist_planning_status() -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_planning_status()
 
 
 func crew_heist_table_choices() -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_table_choices()
 
 
 func crew_heist_prompt() -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_prompt()
 
 
 func crew_heist_live_table_choices() -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_live_table_choices()
 
 
 func _crew_heist_decision_choices(decision_id: String, values: Array) -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_decision_choices(decision_id, values)
 
 
 func crew_record_heist_event_result(result: Dictionary) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_record_heist_event_result(result)
 
 
 func crew_heist_event_action(hook: Dictionary, host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_event_action(hook, host_capability)
 
 
 func crew_heist_lock(plan_id: String, host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_lock(plan_id, host_capability)
 
 
 func _crew_heist_private_choices() -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_private_choices()
 
 
 func crew_heist_observe_table(host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_observe_table(host_capability)
 
 
 func crew_heist_confront(member_id: String, host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_confront(member_id, host_capability)
 
 
 func crew_heist_hedge(host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_hedge(host_capability)
 
 
 func _crew_heist_met_members() -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_met_members()
 
 
 func _crew_heist_route_contradiction(member_id: String) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_route_contradiction(member_id)
 
 
 func crew_heist_abort(reason: String = "retreated", host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_abort(reason, host_capability)
 
 
 func crew_heist_record_count_session(bet: int, heat_start: int, heat_peak: int, settled: bool = true, session_id: String = "", host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_record_count_session(bet, heat_start, heat_peak, settled, session_id, host_capability)
 
 
 func crew_heist_begin_count_schedule(host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_begin_count_schedule(host_capability)
 
 
 func crew_heist_begin_count_swap_cart(host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_begin_count_swap_cart(host_capability)
 
 
 func crew_heist_record_whale_vouch(session_loss: int, entourage_beat: bool = true, host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_record_whale_vouch(session_loss, entourage_beat, host_capability)
 
 
 func _crew_heist_sync_whale_setup() -> void:
-	_crew_run_facade.bind(self)
 	_crew_run_facade._crew_heist_sync_whale_setup()
 
 
 func _crew_heist_boundary_sync() -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_boundary_sync()
 
 
 func crew_heist_begin_play(host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_begin_play(host_capability)
 
 
 func crew_heist_decide(decision_id: String, choice: String, host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_decide(decision_id, choice, host_capability)
 
 
 func crew_heist_play_round(round_data: Dictionary, host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_play_round(round_data, host_capability)
 
 
 func _crew_heist_finish_whale_exposure(state_value: Dictionary, round_index: int, hidden: Dictionary) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_finish_whale_exposure(state_value, round_index, hidden)
 
 
 func _crew_heist_hidden_partial_payout(state: Dictionary) -> int:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_hidden_partial_payout(state)
 
 
 func crew_heist_begin_interview(host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_begin_interview(host_capability)
 
 
 func crew_heist_resolve_interview(choice: String, host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_resolve_interview(choice, host_capability)
 
 
 func crew_heist_begin_getaway(host_capability: Variant = null) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_heist_begin_getaway(host_capability)
 
 
 func _crew_heist_whale_attention_active() -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_whale_attention_active()
 
 
 func _crew_heist_capture_whale_attention() -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_capture_whale_attention()
 
 
 func _crew_heist_count_decision_due(state: Dictionary) -> String:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_count_decision_due(state)
 
 
 func _crew_heist_live_lifeline_sequence(game_id: String, play: Dictionary) -> int:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_live_lifeline_sequence(game_id, play)
 
 
 func _crew_heist_sync_count_window(state: Dictionary) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_sync_count_window(state)
 
 
 func _crew_heist_at_designated_table(state: Dictionary) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_at_designated_table(state)
 
 
 func _crew_heist_sync_live_table_event(state: Dictionary) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_sync_live_table_event(state)
 
 
@@ -10020,27 +9862,22 @@ func _remove_heist_live_table_event(environment: Dictionary) -> bool:
 
 
 func _crew_heist_world_has_hook(hook_id: String) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_world_has_hook(hook_id)
 
 
 func _crew_heist_begin_setup_delivery(step: String, hold: bool) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_begin_setup_delivery(step, hold)
 
 
 func _crew_heist_node_for_archetype(archetype_id: String) -> String:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_node_for_archetype(archetype_id)
 
 
 func _crew_heist_getaway_target(plan_id: String, exit_choice: String = "") -> String:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_getaway_target(plan_id, exit_choice)
 
 
 func _crew_heist_apply_delivery_resolution(run_id: String, succeeded: bool, resolution: Dictionary) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_apply_delivery_resolution(run_id, succeeded, resolution)
 
 
@@ -10077,7 +9914,6 @@ func grievance_add(entry: Dictionary) -> Dictionary:
 
 
 func crew_grievances(member_id: String = "") -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_grievances(member_id)
 
 
@@ -10086,12 +9922,10 @@ func tell_learned(member_id: String) -> bool:
 
 
 func crew_record_pattern(member_id: String, state_key: String) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_record_pattern(member_id, state_key)
 
 
 func crew_record_poker_session(member_ids: Array, session_swing: int) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_record_poker_session(member_ids, session_swing)
 
 
@@ -10183,77 +10017,62 @@ func job_resolve(job_id: String, outcome: String, host_capability: RefCounted = 
 
 
 func _crew_heist_job_payment(member_id: String, posted_cash: int, job_id: String) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_job_payment(member_id, posted_cash, job_id)
 
 
 func crew_job_board_offers() -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_job_board_offers()
 
 
 func crew_job_board_choices(payload: Dictionary = {}) -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_job_board_choices(payload)
 
 
 func crew_job_accept_definition(definition_id: String, offered_clock: int = -1) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_job_accept_definition(definition_id, offered_clock)
 
 
 func crew_record_game_result(result: Dictionary, deltas: Dictionary) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_record_game_result(result, deltas)
 
 
 func _crew_heist_record_settled_game(game_id: String, venue_id: String, result: Dictionary, deltas: Dictionary) -> void:
-	_crew_run_facade.bind(self)
 	_crew_run_facade._crew_heist_record_settled_game(game_id, venue_id, result, deltas)
 
 
 func _crew_heist_whale_vouch_table_active(venue_id: String) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_whale_vouch_table_active(venue_id)
 
 
 func _crew_heist_whale_expected_game(state: Dictionary) -> String:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_whale_expected_game(state)
 
 
 func _crew_heist_record_whale_pending_fact(game_id: String, facts: Dictionary) -> void:
-	_crew_run_facade.bind(self)
 	_crew_run_facade._crew_heist_record_whale_pending_fact(game_id, facts)
 
 
 func _crew_heist_whale_result_facts(game_id: String, result: Dictionary) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_whale_result_facts(game_id, result)
 
 
 func _crew_heist_game_result_is_settled(game_id: String, result: Dictionary) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_heist_game_result_is_settled(game_id, result)
 
 
 func crew_stake_horse_loss_choices() -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_stake_horse_loss_choices()
 
 
 func crew_resolve_stake_horse_loss(choice_id: String) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_resolve_stake_horse_loss(choice_id)
 
 
 func crew_collection_choices() -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_collection_choices()
 
 
 func crew_resolve_collection(choice_id: String) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_resolve_collection(choice_id)
 
 
@@ -10268,7 +10087,6 @@ func _pending_crew_job(kind: String, payload_flag: String) -> Dictionary:
 
 
 func _crew_add_room_event(event_id: String) -> void:
-	_crew_run_facade.bind(self)
 	_crew_run_facade._crew_add_room_event(event_id)
 
 
@@ -10417,17 +10235,14 @@ func _migrate_crew_delivery_obligations() -> void:
 
 
 func delivery_crew_offer(definition_id: String, offered_clock: int = -1) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_crew_offer(definition_id, offered_clock)
 
 
 func delivery_timing_text() -> String:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_timing_text()
 
 
 func _delivery_event_consumer_payload(consequences: Dictionary) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade._delivery_event_consumer_payload(consequences)
 
 
@@ -10805,122 +10620,98 @@ func _sync_numbers_inventory_marker() -> void:
 
 
 func delivery_begin_package(spec: Dictionary) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_begin_package(spec)
 
 
 func delivery_begin_multi_stop(spec: Dictionary) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_begin_multi_stop(spec)
 
 
 func delivery_begin_hold(spec: Dictionary) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_begin_hold(spec)
 
 
 func delivery_begin_getaway(spec: Dictionary) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_begin_getaway(spec)
 
 
 func _delivery_begin(spec: Dictionary) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade._delivery_begin(spec)
 
 
 func delivery_has_active_run() -> bool:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_has_active_run()
 
 
 func delivery_snapshot() -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_snapshot()
 
 
 func delivery_physical_interactions() -> Array:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_physical_interactions()
 
 
 func delivery_top_actions() -> Array:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_top_actions()
 
 
 func delivery_apply_physical_action(verb: String, idempotency_key: String) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_apply_physical_action(verb, idempotency_key)
 
 
 func _delivery_host_context(node_id: String, destination_node_id: String, target_id: String, place_id: String, cover_id: String, signal_id: String, reason: String) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade._delivery_host_context(node_id, destination_node_id, target_id, place_id, cover_id, signal_id, reason)
 
 
 func _delivery_physical_action_message(verb: String) -> String:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade._delivery_physical_action_message(verb)
 
 
 func delivery_arrival_interaction() -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_arrival_interaction()
 
 
 func delivery_complete_handoff(node_id: String = "", library: ContentLibrary = null) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_complete_handoff(node_id, library)
 
 
 func _delivery_pending_target_at(node_id: String) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade._delivery_pending_target_at(node_id)
 
 
 func delivery_resolve_travel_arrival(route: Dictionary = {}, route_risk: Dictionary = {}) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_resolve_travel_arrival(route, route_risk)
 
 
 func delivery_map_layer() -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade.delivery_map_layer()
 
 
 func _delivery_resolve_targets(spec: Dictionary) -> Dictionary:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade._delivery_resolve_targets(spec)
 
 
 func _delivery_target_is_home(node: Dictionary) -> bool:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade._delivery_target_is_home(node)
 
 
 func _delivery_contact_label(node: Dictionary) -> String:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade._delivery_contact_label(node)
 
 
 func _delivery_add_inventory_cargo() -> void:
-	_delivery_run_facade.bind(self)
 	_delivery_run_facade._delivery_add_inventory_cargo()
 
 
 func _delivery_remove_inventory_cargo() -> void:
-	_delivery_run_facade.bind(self)
 	_delivery_run_facade._delivery_remove_inventory_cargo()
 
 
 func _delivery_scenario_law_pressure(node_ids: Array) -> int:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade._delivery_scenario_law_pressure(node_ids)
 
 
 func _delivery_arrival_security_heat() -> int:
-	_delivery_run_facade.bind(self)
 	return _delivery_run_facade._delivery_arrival_security_heat()
 
 
@@ -11183,7 +10974,6 @@ func travel_route_status(route_data: Dictionary) -> Dictionary:
 			_apply_locked_route_hint(status)
 		return _finalize_travel_route_status(status, route_data)
 	var route_window := _route_availability_status(route_data)
-	_crew_run_facade.bind(self)
 	var active_count_getaway_route: bool = _crew_run_facade.crew_heist_getaway_route_open(current_world_node_id(), route_target_id)
 	status["venue_hours_override"] = active_count_getaway_route
 	if not bool(route_window.get("available", true)) and not active_count_getaway_route:
@@ -11228,7 +11018,6 @@ func _travel_route_cost(route_data: Dictionary) -> int:
 		"target_node_id",
 		route_data.get("destination_archetype", route_data.get("id", ""))
 	)).strip_edges()
-	_crew_run_facade.bind(self)
 	if _crew_run_facade.crew_heist_travel_comped(current_world_node_id(), target_node_id):
 		return 0
 	var free_from_archetypes := JsonCoerceScript._string_array(JsonCoerceScript._copy_array(route_data.get("free_from_archetypes", [])))
@@ -11522,7 +11311,6 @@ func town_snapshot() -> Dictionary:
 
 
 func crew_capability_active(capability_id: String) -> bool:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade.crew_capability_active(capability_id)
 
 
@@ -12164,6 +11952,13 @@ func finish_travel_suspicion_decay(travel_heat: Dictionary) -> Dictionary:
 	return result
 
 
+static func _unavailable_hook(status: Dictionary, reason: String, availability_class: String = AVAILABILITY_CATEGORICAL_UNAVAILABLE) -> Dictionary:
+	status["available"] = false
+	status["disabled_reason"] = reason
+	status["availability_class"] = availability_class
+	return status
+
+
 func service_hook_status(service_data: Dictionary, reserved_bankroll_credit: int = 0) -> Dictionary:
 	var cost := maxi(0, int(round(float(service_data.get("cost", 0)) * challenge_service_cost_multiplier(service_data))))
 	var status := {
@@ -12173,46 +11968,26 @@ func service_hook_status(service_data: Dictionary, reserved_bankroll_credit: int
 		"availability_class": AVAILABILITY_AVAILABLE,
 	}
 	if service_data.is_empty():
-		status["available"] = false
-		status["disabled_reason"] = "Service is not available here."
-		status["availability_class"] = AVAILABILITY_CATEGORICAL_UNAVAILABLE
-		return status
+		return _unavailable_hook(status, "Service is not available here.")
 	if challenge_service_category_blocked(str(service_data.get("category", ""))):
-		status["available"] = false
-		status["disabled_reason"] = "This challenge blocks that service."
-		status["availability_class"] = AVAILABILITY_CATEGORICAL_UNAVAILABLE
-		return status
+		return _unavailable_hook(status, "This challenge blocks that service.")
 	var availability := JsonCoerceScript._copy_dict(service_data.get("availability", {}))
 	var single_use_flag := str(availability.get("single_use_flag", "")).strip_edges()
 	if not single_use_flag.is_empty() and bool(narrative_flags.get(single_use_flag, false)):
-		status["available"] = false
-		status["disabled_reason"] = str(availability.get("blocked_text", "This one-time service is spent."))
-		status["availability_class"] = AVAILABILITY_CATEGORICAL_UNAVAILABLE
-		return status
+		return _unavailable_hook(status, str(availability.get("blocked_text", "This one-time service is spent.")))
 	var required_flags := JsonCoerceScript._copy_dict(availability.get("requires_flags", {}))
 	for key in required_flags.keys():
 		if narrative_flags.get(str(key), null) != required_flags[key]:
-			status["available"] = false
-			status["disabled_reason"] = str(availability.get("condition_text", "A service condition is not met."))
-			status["availability_class"] = AVAILABILITY_CATEGORICAL_UNAVAILABLE
-			return status
+			return _unavailable_hook(status, str(availability.get("condition_text", "A service condition is not met.")))
 	for flag_id in JsonCoerceScript._copy_array(availability.get("blocked_by_flags", [])):
 		if bool(narrative_flags.get(str(flag_id), false)):
-			status["available"] = false
-			status["disabled_reason"] = str(availability.get("blocked_text", "This service is not available now."))
-			status["availability_class"] = AVAILABILITY_CATEGORICAL_UNAVAILABLE
-			return status
+			return _unavailable_hook(status, str(availability.get("blocked_text", "This service is not available now.")))
 	# Reserve the approved quote before advancing time.
 	if cost > bankroll + maxi(0, reserved_bankroll_credit):
-		status["available"] = false
-		status["disabled_reason"] = "Not enough bankroll for this service."
-		status["availability_class"] = AVAILABILITY_TRANSIENT_BLOCKED
-		return status
+		return _unavailable_hook(status, "Not enough bankroll for this service.", AVAILABILITY_TRANSIENT_BLOCKED)
 	var effect := JsonCoerceScript._copy_dict(service_data.get("effect", {}))
 	if int(effect.get("alcohol_intake", 0)) > 0 and drunk_level + pending_drunk_absorption_amount() >= ALCOHOL_MAX:
-		status["available"] = false
-		status["disabled_reason"] = "Too drunk to make another drink help."
-		status["availability_class"] = AVAILABILITY_TRANSIENT_BLOCKED
+		return _unavailable_hook(status, "Too drunk to make another drink help.", AVAILABILITY_TRANSIENT_BLOCKED)
 	return status
 
 
@@ -12226,38 +12001,23 @@ func lender_hook_status(lender_data: Dictionary) -> Dictionary:
 		"availability_class": AVAILABILITY_AVAILABLE,
 	}
 	if lender_data.is_empty() or lender_id.is_empty():
-		status["available"] = false
-		status["disabled_reason"] = "Lender is not available here."
-		status["availability_class"] = AVAILABILITY_CATEGORICAL_UNAVAILABLE
-		return status
+		return _unavailable_hook(status, "Lender is not available here.")
 	var availability := JsonCoerceScript._copy_dict(lender_data.get("availability", {}))
 	var single_use_flag := str(availability.get("single_use_flag", ""))
 	if not single_use_flag.is_empty() and bool(narrative_flags.get(single_use_flag, false)):
 		var paid_count := _lender_paid_count(lender_id)
 		if paid_count <= 0:
-			status["available"] = false
-			status["disabled_reason"] = "That one-time lender has already helped this run."
-			status["availability_class"] = AVAILABILITY_CATEGORICAL_UNAVAILABLE
-			return status
+			return _unavailable_hook(status, "That one-time lender has already helped this run.")
 	var tier_min := maxi(0, int(availability.get("tier_min", availability.get("min_tier", 0))))
 	if tier_min > 0 and int(current_environment.get("tier", 1)) < tier_min:
-		status["available"] = false
-		status["disabled_reason"] = "This lender only works higher up the circuit."
-		status["availability_class"] = AVAILABILITY_CATEGORICAL_UNAVAILABLE
-		return status
+		return _unavailable_hook(status, "This lender only works higher up the circuit.")
 	var required_flags := JsonCoerceScript._copy_dict(availability.get("requires_flags", {}))
 	for key in required_flags.keys():
 		if narrative_flags.get(str(key), null) != required_flags[key]:
-			status["available"] = false
-			status["disabled_reason"] = str(availability.get("condition_text", "A condition for this lender is not met."))
-			status["availability_class"] = AVAILABILITY_CATEGORICAL_UNAVAILABLE
-			return status
+			return _unavailable_hook(status, str(availability.get("condition_text", "A condition for this lender is not met.")))
 	for flag_id in JsonCoerceScript._copy_array(availability.get("blocked_by_flags", [])):
 		if bool(narrative_flags.get(str(flag_id), false)):
-			status["available"] = false
-			status["disabled_reason"] = "This lender will not answer again."
-			status["availability_class"] = AVAILABILITY_CATEGORICAL_UNAVAILABLE
-			return status
+			return _unavailable_hook(status, "This lender will not answer again.")
 	var current_location_id := _lender_location_key()
 	if lender_id == CREW_LENDER_ID or lender_type == "favor_crew":
 		var crew_status := _crew_lender_repeat_status(current_location_id)
@@ -12267,10 +12027,7 @@ func lender_hook_status(lender_data: Dictionary) -> Dictionary:
 	else:
 		var paid_environment_id := str(narrative_flags.get(_lender_paid_environment_key(lender_id), ""))
 		if not current_location_id.is_empty() and paid_environment_id == current_location_id:
-			status["available"] = false
-			status["disabled_reason"] = "They will offer more the next time you see them."
-			status["availability_class"] = AVAILABILITY_TRANSIENT_BLOCKED
-			return status
+			return _unavailable_hook(status, "They will offer more the next time you see them.", AVAILABILITY_TRANSIENT_BLOCKED)
 	for debt_entry in debt:
 		if typeof(debt_entry) != TYPE_DICTIONARY:
 			continue
@@ -12281,11 +12038,8 @@ func lender_hook_status(lender_data: Dictionary) -> Dictionary:
 			continue
 		var debt_status := str(debt_data.get("status", "active"))
 		if debt_status == "active" or debt_status == "overdue" or debt_status == "favor_due":
-			status["available"] = false
-			status["disabled_reason"] = "You already owe this lender."
 			status["active_debt"] = true
-			status["availability_class"] = AVAILABILITY_TRANSIENT_BLOCKED
-			return status
+			return _unavailable_hook(status, "You already owe this lender.", AVAILABILITY_TRANSIENT_BLOCKED)
 	return status
 
 
@@ -12401,7 +12155,6 @@ func remove_sals_forfeited_item(item_id: String) -> void:
 
 
 func _crew_lender_repeat_status(current_location_id: String) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_lender_repeat_status(current_location_id)
 
 
@@ -12780,6 +12533,7 @@ func restore_runtime_rollback(snapshot: Dictionary) -> void:
 	var fields: Dictionary = snapshot["fields"]
 	for field in ["_crew_run_facade", "_grand_casino_run_facade", "_delivery_run_facade", "_bankroll"]:
 		set(field, fields[field])
+	_bind_run_facades()
 	_grand_casino_run_facade.chips = int(fields["grand_casino_chips"])
 	var environment: Dictionary = fields["current_environment"].duplicate(true)
 	for field: String in fields:
@@ -12858,8 +12612,7 @@ func detached_host_action_candidate(mutable_game_state_key: String = "") -> RunS
 	return candidate
 
 
-# Only the bound table can change during resolution.
-func detached_host_resolution_candidate(mutable_game_state_key: String, shallow_machine_detach: bool = false) -> RunState:
+func _shallow_turn_candidate() -> RunState:
 	var candidate := get_script().new() as RunState
 	for field_name in TURN_TRANSACTION_SCALAR_FIELDS:
 		candidate.set(field_name, get(field_name))
@@ -12869,6 +12622,12 @@ func detached_host_resolution_candidate(mutable_game_state_key: String, shallow_
 			candidate.set(field_name, value.duplicate(false))
 		else:
 			candidate.set(field_name, value)
+	return candidate
+
+
+# Only the bound table can change during resolution.
+func detached_host_resolution_candidate(mutable_game_state_key: String, shallow_machine_detach: bool = false) -> RunState:
+	var candidate := _shallow_turn_candidate()
 	var environment := current_environment.duplicate(false)
 	var source_states: Dictionary = current_environment.get("game_states", {}) if typeof(current_environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var detached_states := source_states.duplicate(false)
@@ -12883,15 +12642,7 @@ func detached_host_resolution_candidate(mutable_game_state_key: String, shallow_
 
 
 func detached_travel_preview_candidate() -> RunState:
-	var candidate := get_script().new() as RunState
-	for field_name in TURN_TRANSACTION_SCALAR_FIELDS:
-		candidate.set(field_name, get(field_name))
-	for field_name in TURN_TRANSACTION_COLLECTION_FIELDS:
-		var value: Variant = get(field_name)
-		if field_name in TURN_TRANSACTION_SHALLOW_CACHE_FIELDS and typeof(value) in [TYPE_DICTIONARY, TYPE_ARRAY]:
-			candidate.set(field_name, value.duplicate(false))
-		else:
-			candidate.set(field_name, value)
+	var candidate := _shallow_turn_candidate()
 	candidate.scenario_recent_by_archetype = scenario_recent_by_archetype.duplicate(false)
 	candidate.environment_situation_cycles_by_node = environment_situation_cycles_by_node.duplicate(true)
 	candidate.narrative_flags = narrative_flags.duplicate(false)
@@ -13767,12 +13518,10 @@ func _merge_stackable_debt(debt_entry: Dictionary) -> bool:
 
 
 func _crew_job(job_id: String) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_job(job_id)
 
 
 func _crew_action_index() -> int:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_action_index()
 
 
@@ -15063,7 +14812,6 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 		DeliveryRunModelScript.normalize_state(data.get("active_delivery_run", {})),
 		current_world_node_id()
 	)
-	_crew_run_facade.bind(self)
 	_crew_run_facade.reconcile_planning_table_fold()
 	_numbers_host_capability = RefCounted.new()
 	numbers_state = _new_numbers_model()
@@ -15112,7 +14860,6 @@ func _run_state_schema_restore(data: Dictionary, frame_boundary: Signal = Signal
 		narrative_flags["scratch_intraday_start"] = next_auction
 	if int(narrative_flags.get("scratch_market_version", 1)) < 4 and not narrative_flags.has("scratch_exchange_start"):
 		narrative_flags["scratch_exchange_start"] = next_auction
-	_delivery_run_facade.bind(self)
 	_delivery_run_facade.delivery_migrate_crew_window()
 	_migrate_crew_delivery_obligations()
 	for index in range(debt.size() - 1, -1, -1):
@@ -15665,62 +15412,50 @@ func _owned_world_map_for_save_snapshot(map_data: Dictionary, for_encoding: bool
 
 
 func _crew_pack_ledger() -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_pack_ledger()
 
 
 func _crew_unpack_ledger(value: Variant) -> Array:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_unpack_ledger(value)
 
 
 func _crew_jobs_for_save(deep_copy: bool) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_jobs_for_save(deep_copy)
 
 
 func _crew_jobs_from_save(value: Variant) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_jobs_from_save(value)
 
 
 func _crew_job_public_projection(job_value: Dictionary) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_job_public_projection(job_value)
 
 
 func _crew_state_for_save(deep_copy: bool, _opaque_hidden: bool = true) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_state_for_save(deep_copy, _opaque_hidden)
 
 
 func _crew_private_save_binding(authority_id: String, public_heist: Dictionary) -> String:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_private_save_binding(authority_id, public_heist)
 
 
 func _crew_plays_for_save(normalized_plays: Dictionary, deep_copy: bool) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_plays_for_save(normalized_plays, deep_copy)
 
 
 func _crew_recruitment_encounters_for_save() -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_recruitment_encounters_for_save()
 
 
 func _crew_plays_from_save(value: Variant) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_plays_from_save(value)
 
 
 func _crew_distraction_grievance_source(liability: Dictionary) -> String:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_distraction_grievance_source(liability)
 
 
 func _crew_private_restore_failed(saved_heist: Dictionary) -> Dictionary:
-	_crew_run_facade.bind(self)
 	return _crew_run_facade._crew_private_restore_failed(saved_heist)
 
 
@@ -16262,7 +15997,6 @@ static func _normalize_rourke_escort_state(data: Dictionary) -> Dictionary:
 
 
 func _grand_casino_room_states_for_save(deep_copy: bool = true, for_encoding: bool = false, defer_projection: bool = false) -> Dictionary:
-	_grand_casino_run_facade.bind(self)
 	return _grand_casino_run_facade._grand_casino_room_states_for_save(deep_copy, for_encoding, defer_projection)
 
 

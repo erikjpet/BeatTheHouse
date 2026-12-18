@@ -123,7 +123,7 @@ func sync_node_buttons(snapshot: Dictionary, positions_only := false) -> bool:
 	var layer_size := _layer_size()
 	if node_ids != button_ids or layer_size != button_layout_size:
 		clear_node_buttons()
-		_add_node_buttons(snapshot)
+		_position_node_buttons(snapshot, true, true)
 		button_ids = node_ids.duplicate()
 		button_layout_size = layer_size
 		return true
@@ -571,46 +571,7 @@ func _layer_size() -> Vector2:
 	return layer_size
 
 
-func _add_node_buttons(snapshot: Dictionary) -> void:
-	var pointer_filter := Control.MOUSE_FILTER_IGNORE if _uses_city_navigation() else Control.MOUSE_FILTER_PASS
-	if nodes_layer == null:
-		return
-	_ensure_node_button_pool()
-	var index := 0
-	var nodes: Variant = snapshot.get("nodes", [])
-	for node_value in (nodes as Array if nodes is Array else []):
-		if typeof(node_value) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = node_value
-		var node_id := str(node.get("id", ""))
-		if node_id.is_empty():
-			continue
-		if index >= WORLD_MAP_NODE_BUTTON_POOL_SIZE:
-			break
-		var button := _pool_button(index)
-		if button == null:
-			continue
-		var target_size := SmallScreenPolicyScript.map_node_size(small_screen_mode)
-		button.custom_minimum_size = target_size
-		button.size = target_size
-		button.mouse_filter = pointer_filter
-		button.position = _node_button_position(node_id, node) - button.size * 0.5
-		var in_view := _node_is_in_canvas_view(node_id)
-		button.visible = in_view
-		button.disabled = not in_view
-		var label := _node_label(node, node_id)
-		button.tooltip_text = label if not snapshot.has("city_seed") else ""
-		button.text = ""
-		button.accessibility_name = label
-		button.set_meta("node_id", node_id)
-		button.name = "WorldMapNode_%s" % node_id
-		index += 1
-
-
-func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool) -> bool:
-	if nodes_layer == null:
-		return false
-	_ensure_node_button_pool()
+func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool, bind_nodes := false) -> bool:
 	# The city surface owns pointer gestures even over a pin. Buttons retain
 	# their keyboard focus and activation.
 	var pointer_filter := Control.MOUSE_FILTER_IGNORE if _uses_city_navigation() else Control.MOUSE_FILTER_PASS
@@ -629,18 +590,27 @@ func _position_node_buttons(snapshot: Dictionary, refresh_labels: bool) -> bool:
 		var button := _pool_button(index)
 		if button == null:
 			continue
-		if button.mouse_filter != pointer_filter:
+		if bind_nodes:
+			var target_size := SmallScreenPolicyScript.map_node_size(small_screen_mode)
+			button.custom_minimum_size = target_size
+			button.size = target_size
+		if bind_nodes or button.mouse_filter != pointer_filter:
 			button.mouse_filter = pointer_filter
 		button.position = _node_button_position(node_id, node) - button.size * 0.5
 		var in_view := _node_is_in_canvas_view(node_id)
-		if button.visible != in_view or button.disabled == in_view:
+		if bind_nodes or button.visible != in_view or button.disabled == in_view:
 			focus_changed = true
 			button.visible = in_view
 			button.disabled = not in_view
 		if refresh_labels:
 			var label := _node_label(node, node_id)
 			button.tooltip_text = label if not snapshot.has("city_seed") else ""
+			if bind_nodes:
+				button.text = ""
 			button.accessibility_name = label
+		if bind_nodes:
+			button.set_meta("node_id", node_id)
+			button.name = "WorldMapNode_%s" % node_id
 		index += 1
 	return focus_changed
 

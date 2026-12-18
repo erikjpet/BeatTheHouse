@@ -513,7 +513,7 @@ func _generate_weather_schedule(rng: RngStream) -> void:
 	var cursor := 0
 	while cursor < turn_horizon:
 		var definition: Dictionary = definitions[definition_index]
-		var dwell := _int_range(definition.get("dwell_actions", [8, 12]), 8, 12)
+		var dwell := JsonCoerceScript._int_range(definition.get("dwell_actions", [8, 12]), 8, 12)
 		var duration := rng.randi_range(int(dwell[0]), int(dwell[1]))
 		var end_action := mini(turn_horizon, cursor + maxi(1, duration))
 		weather_schedule.append({
@@ -562,14 +562,14 @@ func _generate_happenings(rng: RngStream) -> void:
 		if spawn_chance <= 0 or (spawn_chance < 100 and rng.randi_range(1, 100) > spawn_chance):
 			continue
 		definitions.append(definition)
-	var count_range := _int_range(happening_config.get("count_range", [0, 2]), 0, 2)
+	var count_range := JsonCoerceScript._int_range(happening_config.get("count_range", [0, 2]), 0, 2)
 	var count := clampi(rng.randi_range(int(count_range[0]), int(count_range[1])), 0, mini(2, definitions.size()))
 	for definition_value in rng.pick_many(definitions, count):
 		var definition: Dictionary = definition_value
-		var duration_range := _int_range(definition.get("duration_actions", [12, 24]), 12, 24)
+		var duration_range := JsonCoerceScript._int_range(definition.get("duration_actions", [12, 24]), 12, 24)
 		var duration := rng.randi_range(int(duration_range[0]), int(duration_range[1]))
 		var latest_start := maxi(0, turn_horizon - duration)
-		var start_range := _int_range(definition.get("start_action_range", [0, latest_start]), 0, latest_start)
+		var start_range := JsonCoerceScript._int_range(definition.get("start_action_range", [0, latest_start]), 0, latest_start)
 		var start_action := rng.randi_range(clampi(int(start_range[0]), 0, latest_start), clampi(int(start_range[1]), 0, latest_start))
 		happenings.append({
 			"id": str(definition.get("id", "")),
@@ -877,11 +877,3 @@ func _display_name(id: String) -> String:
 
 static func _dictionary(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
-
-
-static func _int_range(value: Variant, fallback_min: int, fallback_max: int) -> Array:
-	if typeof(value) == TYPE_ARRAY and (value as Array).size() >= 2:
-		var first := int((value as Array)[0])
-		var second := int((value as Array)[1])
-		return [mini(first, second), maxi(first, second)]
-	return [mini(fallback_min, fallback_max), maxi(fallback_min, fallback_max)]

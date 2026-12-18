@@ -465,7 +465,7 @@ func _generate_itineraries() -> void:
 		var root_rng := RngStream.new()
 		root_rng.configure(seed_value, seed_value)
 		var rng := root_rng.fork("town_itinerary:%s" % character_id)
-		var dwell := _int_range(definition.get("dwell_actions", [4, 8]), 4, 8)
+		var dwell := JsonCoerceScript._int_range(definition.get("dwell_actions", [4, 8]), 4, 8)
 		var horizon := maxi(1, int(definition.get("schedule_actions", DEFAULT_HORIZON)))
 		var schedule: Array = []
 		var current_node := str(rng.pick(allowed_nodes, allowed_nodes[0]))
@@ -713,11 +713,3 @@ static func _load_array(path: String) -> Array:
 
 static func _dictionary(value: Variant) -> Dictionary:
 	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
-
-
-static func _int_range(value: Variant, fallback_min: int, fallback_max: int) -> Array:
-	if typeof(value) == TYPE_ARRAY and (value as Array).size() >= 2:
-		var first := int((value as Array)[0])
-		var second := int((value as Array)[1])
-		return [mini(first, second), maxi(first, second)]
-	return [mini(fallback_min, fallback_max), maxi(fallback_min, fallback_max)]

@@ -269,8 +269,7 @@ static func _card(source: Dictionary) -> Dictionary:
 
 
 static func _consequence(source: Dictionary) -> Dictionary:
-	var rendered_value: Variant = source.get("rendered", false)
-	var rendered := typeof(rendered_value) == TYPE_BOOL and bool(rendered_value)
+	var rendered := _is_true_bool(source.get("rendered", false))
 	return {
 		"rendered": rendered,
 		"rendered_lines": _string_array(source.get("rendered_lines", [])) if rendered else [],
@@ -286,39 +285,32 @@ static func _status_hud(source: Dictionary) -> Dictionary:
 	]:
 		var value_key := str(definition[0])
 		var witness_key := str(definition[1])
-		var witness_value: Variant = source.get(witness_key, false)
-		var rendered := typeof(witness_value) == TYPE_BOOL and bool(witness_value)
+		var rendered := _is_true_bool(source.get(witness_key, false))
 		result[witness_key] = rendered
 		var value: Variant = source.get(value_key, null)
 		if rendered and typeof(value) == TYPE_INT:
 			result[value_key] = value
-	var drunk_rendered_value: Variant = source.get("drunk_rendered", false)
-	var drunk_rendered := typeof(drunk_rendered_value) == TYPE_BOOL and bool(drunk_rendered_value)
-	result["drunk_rendered"] = drunk_rendered
-	if drunk_rendered:
+	result["drunk_rendered"] = _is_true_bool(source.get("drunk_rendered", false))
+	if result["drunk_rendered"]:
 		result["drunk_text"] = str(source.get("drunk_text", ""))
-	var save_visible_value: Variant = source.get("save_text_visible", false)
-	result["save_text_visible"] = typeof(save_visible_value) == TYPE_BOOL and bool(save_visible_value)
-	if bool(result["save_text_visible"]):
+	result["save_text_visible"] = _is_true_bool(source.get("save_text_visible", false))
+	if result["save_text_visible"]:
 		result["save_text"] = str(source.get("save_text", ""))
 	result["debt_indicator"] = _debt_indicator(_dict(source.get("debt_indicator", {})))
 	return result
 
 
 static func _debt_indicator(source: Dictionary) -> Dictionary:
-	var rendered_value: Variant = source.get("rendered", false)
-	var present_value: Variant = source.get("present", false)
-	var rendered := typeof(rendered_value) == TYPE_BOOL and bool(rendered_value)
-	var present := typeof(present_value) == TYPE_BOOL and bool(present_value)
-	var result := {"rendered": rendered, "present": present if rendered else false}
-	if rendered and present:
+	var rendered := _is_true_bool(source.get("rendered", false))
+	var present := rendered and _is_true_bool(source.get("present", false))
+	var result := {"rendered": rendered, "present": present}
+	if present:
 		result["tooltip"] = str(source.get("tooltip", ""))
 	return result
 
 
 static func _feedback(source: Dictionary) -> Dictionary:
-	var visible_value: Variant = source.get("visible", false)
-	if typeof(visible_value) != TYPE_BOOL or not bool(visible_value):
+	if not _is_true_bool(source.get("visible", false)):
 		return {"visible": false}
 	return _scalars(source, [
 		"visible", "title", "text",
@@ -326,11 +318,9 @@ static func _feedback(source: Dictionary) -> Dictionary:
 
 
 static func _event_popup(source: Dictionary) -> Dictionary:
-	var visible_value: Variant = source.get("visible", false)
-	if typeof(visible_value) != TYPE_BOOL or not bool(visible_value):
+	if not _is_true_bool(source.get("visible", false)):
 		return {"visible": false, "render_valid": false}
-	var render_valid_value: Variant = source.get("render_valid", false)
-	var render_valid := typeof(render_valid_value) == TYPE_BOOL and bool(render_valid_value)
+	var render_valid := _is_true_bool(source.get("render_valid", false))
 	var result := {"visible": true, "render_valid": render_valid}
 	if not render_valid:
 		return result
@@ -343,18 +333,14 @@ static func _event_popup(source: Dictionary) -> Dictionary:
 
 
 static func _talk(source: Dictionary) -> Dictionary:
-	var visible_value: Variant = source.get("visible", false)
-	if typeof(visible_value) != TYPE_BOOL or not bool(visible_value):
+	if not _is_true_bool(source.get("visible", false)):
 		return {"visible": false, "expanded": false, "render_valid": false, "body_complete": false}
-	var expanded_value: Variant = source.get("expanded", false)
-	var render_valid_value: Variant = source.get("render_valid", false)
-	var expanded := typeof(expanded_value) == TYPE_BOOL and bool(expanded_value)
-	var render_valid := typeof(render_valid_value) == TYPE_BOOL and bool(render_valid_value)
+	var expanded := _is_true_bool(source.get("expanded", false))
+	var render_valid := _is_true_bool(source.get("render_valid", false))
 	var result := {"visible": true, "expanded": expanded, "render_valid": render_valid}
-	var complete_value: Variant = source.get("body_complete", false)
 	var typewriter_value: Variant = source.get("typewriter_active", true)
 	var typewriter_valid := typeof(typewriter_value) == TYPE_BOOL
-	var complete := render_valid and typeof(complete_value) == TYPE_BOOL and bool(complete_value) and typewriter_valid
+	var complete := render_valid and _is_true_bool(source.get("body_complete", false)) and typewriter_valid
 	var typewriter := bool(typewriter_value) if typewriter_valid else true
 	result["body_complete"] = complete
 	result["typewriter_active"] = typewriter

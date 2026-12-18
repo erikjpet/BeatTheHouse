@@ -295,7 +295,7 @@ static func _held_container_inventory_details(run_state: RunState, run_action_se
 	if run_state == null or run_action_service == null:
 		return result
 	for item_id in JsonCoerceScript._string_array(run_state.inventory):
-		var option := _container_item_option(run_action_service, item_id)
+		var option := RunActionService.container_item_option(run_action_service.library, item_id)
 		if option.is_empty():
 			continue
 		var detail := run_action_service.inventory_item_detail(item_id)
@@ -394,7 +394,7 @@ static func _summary_text(run_state: RunState, run_action_service: RunActionServ
 	if mode == "place_container":
 		return "Select a carried container to place it as home storage."
 	if mode == "home_container":
-		var selected_container := _home_container_by_id(run_state, container_id)
+		var selected_container := RunActionService.home_container_by_id(run_state, container_id)
 		if not selected_container.is_empty():
 			var used := JsonCoerceScript._string_array(selected_container.get("items", [])).size()
 			var capacity := maxi(0, int(selected_container.get("capacity", 0)))
@@ -449,42 +449,9 @@ static func _storable_inventory_item_ids(run_state: RunState, run_action_service
 	for item_id in JsonCoerceScript._string_array(run_state.inventory):
 		if RunState.is_portable_ticket_pile_item(item_id):
 			continue
-		if _container_item_option(run_action_service, item_id).is_empty():
+		if run_action_service == null or RunActionService.container_item_option(run_action_service.library, item_id).is_empty():
 			result.append(item_id)
 	return result
-
-
-static func _container_item_option(run_action_service: RunActionService, item_id: String) -> Dictionary:
-	var clean_id := item_id.strip_edges()
-	if clean_id.is_empty() or run_action_service == null or run_action_service.library == null:
-		return {}
-	var definition := run_action_service.library.item(clean_id)
-	if definition.is_empty():
-		return {}
-	var effect: Dictionary = definition.get("effect", {}) if typeof(definition.get("effect", {})) == TYPE_DICTIONARY else {}
-	var capacity := maxi(0, int(definition.get("container_capacity", 0)))
-	capacity = maxi(capacity, int(effect.get("container_capacity", 0)))
-	var item_class := str(definition.get("class", "")).strip_edges().to_lower()
-	if item_class != "container" and capacity <= 0:
-		return {}
-	return {
-		"id": clean_id,
-		"display_name": str(definition.get("display_name", clean_id.replace("_", " ").capitalize())),
-		"capacity": capacity,
-		"description": str(definition.get("description", "")),
-	}
-
-
-static func _home_container_by_id(run_state: RunState, container_id: String) -> Dictionary:
-	if run_state == null:
-		return {}
-	for container_value in run_state.current_home_containers():
-		if typeof(container_value) != TYPE_DICTIONARY:
-			continue
-		var container: Dictionary = container_value
-		if str(container.get("id", "")) == container_id:
-			return container.duplicate(true)
-	return {}
 
 
 static func _stored_item_counts(containers: Array) -> Dictionary:

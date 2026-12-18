@@ -1,6 +1,5 @@
 extends "res://tests/ending_solvers/ending_solver/player_run_solver.gd"
 
-const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const Context := preload("res://scripts/core/run_solver/decision_context.gd")
 const CrewBrain := preload("res://scripts/core/run_solver/crew_brain.gd")
 const Stage := CrewBrain.Working.Stage

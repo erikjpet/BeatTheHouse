@@ -1,7 +1,6 @@
 extends RefCounted
 
 const Memory := preload("res://scripts/core/run_solver/policy_memory.gd")
-const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const DecisionContext := preload("res://scripts/core/run_solver/decision_context.gd")
 const OpeningPolicy := preload("res://scripts/core/run_solver/opening_policy.gd")
 
@@ -25,10 +24,6 @@ static func advise(view: Dictionary, memory: Dictionary) -> Dictionary:
 	return {"decision": decision, "memory": next}
 
 
-static func choose_destination(view: Dictionary, memory: Dictionary) -> Dictionary:
-	return OpeningPolicy.choose_for_run(view, memory.get("opening", {}))
-
-
 static func record_input(view: Dictionary, memory: Dictionary, command: String) -> Dictionary:
 	var working := Working.new()
 	Memory.restore(working, memory)
@@ -39,14 +34,16 @@ static func record_input(view: Dictionary, memory: Dictionary, command: String) 
 static func configure(memory: Dictionary, route: String) -> Dictionary:
 	var working := Working.new()
 	Memory.restore(working, memory)
-	working._configure_progression(route)
+	working.progression.configure("gold_card", route)
+	if route == Working.RESERVE_RECOVERY:
+		working.active_policy = "baseline"
 	return Memory.capture(working)
 
 
 static func room_recovered(memory: Dictionary) -> Dictionary:
 	var working := Working.new()
 	Memory.restore(working, memory)
-	working._ending_room_recovered()
+	working.route.recheck_after_room_recovery()
 	return Memory.capture(working)
 
 
@@ -95,12 +92,6 @@ class Working extends RefCounted:
 			route = RoutePolicy.new()
 			poker_recovery = PokerRecovery.new()
 			progression = RouteProgression.new()
-
-
-	func _configure_progression(id: String) -> void:
-		progression.configure(_target_ending(), id)
-		if id == RESERVE_RECOVERY:
-			active_policy = "baseline"
 
 
 	func _ending_command(view: Dictionary) -> String:
@@ -236,17 +227,3 @@ class Working extends RefCounted:
 			route.settled_hands += 1
 		route.record_input(command, view)
 		progression.record_input(command, view)
-
-
-	func _ending_room_recovered() -> void:
-		route.recheck_after_room_recovery()
-
-
-	func _ending_stop_reason(view: Dictionary) -> String:
-		if bool(view.get("game", {}).get("boss_duel_active", false)):
-			return "the showdown superseded Gold Players Card eligibility"
-		return route.blocked_reason
-
-
-	func _target_ending() -> String:
-		return "gold_card"

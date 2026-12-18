@@ -1,0 +1,60 @@
+extends RefCounted
+
+const WebAudioBridgeScript := preload("res://scripts/ui/web_audio_bridge.gd")
+const PCM_BYTES_PER_FRAME := 2
+const WEB_DELIVERY_ROOT := "res://assets/audio/sfx_web"
+const NATIVE_DELIVERY_ROOT := "res://assets/audio/sfx_native"
+
+
+# Feature stingers always play once, even when the source effect loops.
+static func load_native(event_id: String, allow_loop := true) -> AudioStreamWAV:
+	var path := "%s/%s.bthpcm" % [NATIVE_DELIVERY_ROOT, event_id]
+	if not FileAccess.file_exists(path):
+		return null
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if bytes.size() < 18 or bytes.slice(0, 4).get_string_from_ascii() != "BTHP" or int(bytes[4]) != 1 or int(bytes[5]) != 1:
+		return null
+	var sample_rate := bytes.decode_u32(8)
+	var frames := bytes.decode_u32(12)
+	var pcm := bytes.slice(16)
+	if sample_rate <= 0 or frames <= 0 or pcm.size() != frames * PCM_BYTES_PER_FRAME:
+		return null
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.data = pcm
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD if allow_loop and (int(bytes[6]) & 1) != 0 else AudioStreamWAV.LOOP_DISABLED
+	stream.loop_begin = 0
+	stream.loop_end = frames
+	return stream
+
+
+static func load_web(event_id: String, allow_loop := true) -> AudioStreamWAV:
+	var path := "%s/%s.bthsfx" % [WEB_DELIVERY_ROOT, event_id]
+	if not FileAccess.file_exists(path):
+		return null
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return null
+	var header := file.get_line().split("|")
+	var remaining_bytes := maxi(0, file.get_length() - file.get_position())
+	var encoded := file.get_buffer(remaining_bytes).get_string_from_ascii().strip_edges()
+	file.close()
+	if header.size() != 3 or header[0] != "BTHA64" or header[1] != "1" or encoded.is_empty():
+		return null
+	var data := Marshalls.base64_to_raw(encoded)
+	if data.size() < 19 or data.slice(0, 4).get_string_from_ascii() != "BTHA" or int(data[4]) != 1:
+		return null
+	var sample_rate := data.decode_u32(8)
+	var frames := data.decode_u32(12)
+	if sample_rate <= 0 or frames <= 0:
+		return null
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_IMA_ADPCM
+	stream.mix_rate = sample_rate
+	stream.data = data
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD if allow_loop and header[2] == "1" else AudioStreamWAV.LOOP_DISABLED
+	stream.loop_begin = 0
+	stream.loop_end = frames
+	stream.set_meta(WebAudioBridgeScript.PCM_BASE64_META, encoded)
+	return stream

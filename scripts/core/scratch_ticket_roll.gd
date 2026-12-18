@@ -2,6 +2,11 @@ extends RefCounted
 
 const Mask := preload("res://scripts/games/scratch_ticket_mask.gd")
 
+const TIC_LINES := [
+	[0, 1, 2], [3, 4, 5], [6, 7, 8],
+	[0, 3, 6], [1, 4, 7], [2, 5, 8],
+	[0, 4, 8], [2, 4, 6],
+]
 const CROSSWORD_LAYOUT_SLOTS := [
 	{"dir": "across", "x": 2, "y": 3, "length": 5},
 	{"dir": "down", "x": 2, "y": 2, "length": 5},
@@ -46,7 +51,8 @@ const CROSSWORD_LETTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 
 static func roll(ticket_type: Dictionary, rng: RngStream, luck_modifier: int, purchase_key: String, initialize_mask: bool = true) -> Dictionary:
-	var prize := _weighted_prize(ticket_type, rng, luck_modifier)
+	var prize_table := JsonCoerce._dictionary_array(ticket_type.get("prize_table", []))
+	var prize := _weighted_prize(prize_table, rng, luck_modifier)
 	var mechanic := JsonCoerce._copy_dict(ticket_type.get("mechanic", {}))
 	var content := _build_mechanic_content(str(mechanic.get("type", "")), mechanic, prize, rng, purchase_key)
 	var ticket_id := "%s:%s:%s" % [str(ticket_type.get("id", "ticket")), purchase_key, str(rng.randi_range(100000, 999999))]
@@ -55,7 +61,7 @@ static func roll(ticket_type: Dictionary, rng: RngStream, luck_modifier: int, pu
 		"type_id": str(ticket_type.get("id", "")),
 		"display_name": str(ticket_type.get("display_name", "Scratch Ticket")),
 		"price": maxi(1, int(ticket_type.get("price", 1))),
-		"top_prize": _definition_top_prize(ticket_type),
+		"top_prize": _definition_top_prize(prize_table),
 		"size_id": str(ticket_type.get("size_id", "medium_square")),
 		"face": JsonCoerce._copy_dict(ticket_type.get("face", {})),
 		"mechanic": mechanic,
@@ -80,14 +86,14 @@ static func roll(ticket_type: Dictionary, rng: RngStream, luck_modifier: int, pu
 	return ticket
 
 
-static func _definition_top_prize(ticket_type: Dictionary) -> int:
+static func _definition_top_prize(prize_table: Array) -> int:
 	var top := 0
-	for prize_value in JsonCoerce._dictionary_array(ticket_type.get("prize_table", [])):
-		top = maxi(top, int((prize_value as Dictionary).get("payout", 0)))
+	for prize: Dictionary in prize_table:
+		top = maxi(top, int(prize.get("payout", 0)))
 	return top
 
 
-static func _build_mechanic_content(mechanic_type: String, mechanic: Dictionary, prize: Dictionary, rng: RngStream, generation_key: String = "") -> Dictionary:
+static func _build_mechanic_content(mechanic_type: String, mechanic: Dictionary, prize: Dictionary, rng: RngStream, generation_key: String) -> Dictionary:
 	match mechanic_type:
 		"match_two_of_three":
 			return _build_two_fer_content(mechanic, prize, rng)
@@ -169,7 +175,7 @@ static func _build_lucky_sevens_content(prize: Dictionary, rng: RngStream) -> Di
 
 static func _build_tic_tac_gold_content(prize: Dictionary, rng: RngStream) -> Dictionary:
 	var requested_lines := clampi(int(prize.get("line_count", 0)), 0, 8)
-	var marks := _tic_marks_for_line_count_with_rng(requested_lines, rng)
+	var marks := _tic_marks_for_line_count(requested_lines, rng)
 	var completed := _tic_completed_lines(marks)
 	var bonus := bool(prize.get("bonus", false))
 	var payout := maxi(0, int(prize.get("payout", 0)))
@@ -187,7 +193,7 @@ static func _build_tic_tac_gold_content(prize: Dictionary, rng: RngStream) -> Di
 	return {"spots": spots, "marks": marks, "completed_lines": completed, "line_prizes": line_prizes, "bonus": bonus, "bonus_prize": bonus_prize, "print_variant": rng.randi_range(1000, 9999)}
 
 
-static func _build_crossword_content(mechanic: Dictionary, prize: Dictionary, rng: RngStream, generation_key: String = "") -> Dictionary:
+static func _build_crossword_content(mechanic: Dictionary, prize: Dictionary, rng: RngStream, generation_key: String) -> Dictionary:
 	var puzzle_index := _crossword_puzzle_index(generation_key, rng)
 	var words := _crossword_layout_words(puzzle_index)
 	var layout := _crossword_layout_entries(words)
@@ -248,7 +254,7 @@ static func _build_crossword_content(mechanic: Dictionary, prize: Dictionary, rn
 
 static func _crossword_puzzle_index(generation_key: String, rng: RngStream) -> int:
 	if generation_key.is_empty():
-		return rng.randi_range(0, CROSSWORD_PUZZLE_CYCLE - 1) if rng != null else 0
+		return rng.randi_range(0, CROSSWORD_PUZZLE_CYCLE - 1)
 	var separator := generation_key.rfind(":")
 	if separator >= 0:
 		var suffix := generation_key.substr(separator + 1)
@@ -403,9 +409,7 @@ static func _build_bingo_content(prize: Dictionary, rng: RngStream) -> Dictionar
 	return {"spots": spots, "caller_numbers": caller_numbers, "cards": cards, "line_count": total_lines, "blackout_cards": blackout_cards}
 
 
-static func _bingo_called_numbers(rng: RngStream = null) -> Array:
-	if rng == null:
-		return [1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 35, 39, 43, 46, 49, 52, 55, 58, 61, 64, 67, 70, 73]
+static func _bingo_called_numbers(rng: RngStream) -> Array:
 	var result: Array = []
 	var counts := [5, 5, 4, 5, 5]
 	for column in range(5):
@@ -599,36 +603,18 @@ static func _shuffle_array(values: Array, rng: RngStream) -> void:
 		values[swap_index] = held
 
 
-static func _tic_line_indices() -> Array:
-	return [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]
-
-
 static func _tic_completed_lines(marks: Array) -> Array:
 	var result: Array = []
 	if marks.size() < 9:
 		return result
-	var lines := _tic_line_indices()
-	for line_index in range(lines.size()):
-		var line: Array = lines[line_index]
+	for line_index in range(TIC_LINES.size()):
+		var line: Array = TIC_LINES[line_index]
 		if bool(marks[int(line[0])]) and bool(marks[int(line[1])]) and bool(marks[int(line[2])]):
 			result.append(line_index)
 	return result
 
 
-static func _tic_marks_for_line_count(line_count: int) -> Array:
-	for bits in range(512):
-		var marks: Array = []
-		for index in range(9):
-			marks.append((bits & (1 << index)) != 0)
-		if _tic_completed_lines(marks).size() == line_count:
-			return marks
-	var full: Array = []
-	full.resize(9)
-	full.fill(line_count >= 8)
-	return full
-
-
-static func _tic_marks_for_line_count_with_rng(line_count: int, rng: RngStream) -> Array:
+static func _tic_marks_for_line_count(line_count: int, rng: RngStream) -> Array:
 	var candidates: Array = []
 	for bits in range(512):
 		var marks: Array = []
@@ -636,14 +622,17 @@ static func _tic_marks_for_line_count_with_rng(line_count: int, rng: RngStream) 
 			marks.append((bits & (1 << index)) != 0)
 		if _tic_completed_lines(marks).size() == line_count:
 			candidates.append(marks)
-	if candidates.is_empty():
-		return _tic_marks_for_line_count(line_count)
-	return candidates[rng.randi_range(0, candidates.size() - 1)]
+	if not candidates.is_empty():
+		return candidates[rng.randi_range(0, candidates.size() - 1)]
+	var fallback: Array = []
+	fallback.resize(9)
+	fallback.fill(line_count >= 8)
+	return fallback
 
 
-static func _poker_hand_for_rank(rank_name: String, pocket_aces: bool, rng: RngStream = null) -> Array:
-	var suit_offset := rng.randi_range(0, 3) if rng != null else 0
-	var rank_offset := rng.randi_range(0, 7) if rng != null else 0
+static func _poker_hand_for_rank(rank_name: String, pocket_aces: bool, rng: RngStream) -> Array:
+	var suit_offset := rng.randi_range(0, 3)
+	var rank_offset := rng.randi_range(0, 7)
 	if pocket_aces:
 		return [_card_code(14, suit_offset), _card_code(14, suit_offset + 1), _card_code(9 + rank_offset % 4, suit_offset + 2), _card_code(5 + rank_offset % 3, suit_offset + 3), _card_code(2 + rank_offset % 2, suit_offset)]
 	match rank_name:
@@ -698,7 +687,7 @@ static func _card_code(rank: int, suit: int) -> String:
 static func _random_split_amount(total: int, count: int, rng: RngStream) -> Array:
 	if count <= 0:
 		return []
-	if rng == null or count == 1:
+	if count == 1:
 		return _split_amount(total, count)
 	var weights: Array = []
 	var weight_total := 0
@@ -722,18 +711,16 @@ static func _random_split_amount(total: int, count: int, rng: RngStream) -> Arra
 	return result
 
 
-static func _weighted_prize(ticket_type: Dictionary, rng: RngStream, luck_modifier: int) -> Dictionary:
-	var table := JsonCoerce._dictionary_array(ticket_type.get("prize_table", []))
+static func _weighted_prize(table: Array, rng: RngStream, luck_modifier: int) -> Dictionary:
 	if table.is_empty():
 		return {"id": "blank", "payout": 0}
 	var total := 0
-	for entry_value in table:
-		total += maxi(0, int((entry_value as Dictionary).get("weight", 0)))
+	for entry: Dictionary in table:
+		total += maxi(0, int(entry.get("weight", 0)))
 	var roll := clampi(rng.randi_range(1, maxi(1, total)) + luck_modifier * 18, 1, maxi(1, total))
 	var cursor := 0
-	for entry_value in table:
-		var entry: Dictionary = entry_value
+	for entry: Dictionary in table:
 		cursor += maxi(0, int(entry.get("weight", 0)))
 		if roll <= cursor:
-			return entry.duplicate(true)
-	return (table[table.size() - 1] as Dictionary).duplicate(true)
+			return entry
+	return table.back()

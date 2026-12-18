@@ -231,13 +231,23 @@ static func _grant_exists(library: ContentLibrary, offer: Dictionary) -> bool:
 
 
 static func view(run_state: RunState, library: ContentLibrary, offer_id: String) -> Dictionary:
+	return _offer_view(run_state, library, offer_id, true)
+
+
+static func prepared_view(run_state: RunState, library: ContentLibrary, offer_id: String) -> Dictionary:
+	return _offer_view(run_state, library, offer_id, false)
+
+
+static func _offer_view(run_state: RunState, library: ContentLibrary, offer_id: String, prepare_offer: bool) -> Dictionary:
 	if not _can_view(run_state, library):
 		return {}
-	synchronize(run_state)
+	if prepare_offer:
+		synchronize(run_state)
 	for offer in _definitions_readonly():
 		if str(offer.get("id", "")) != offer_id:
 			continue
-		_select_for_host(run_state, library, {"manifest_object_id": _host_id(offer, run_state.current_environment)})
+		if prepare_offer:
+			_select_for_host(run_state, library, {"manifest_object_id": _host_id(offer, run_state.current_environment)})
 		var state := _dict(_dict(run_state.narrative_flags.get(STATE_KEY, {})).get(str(offer.get("character_id", "")), {}))
 		if str(state.get("status", "")) != "available" or str(state.get("offer_id", "")) != offer_id or not _eligible(run_state, offer):
 			return {}
@@ -395,29 +405,6 @@ static func prepared_view_for_host(run_state: RunState, library: ContentLibrary,
 			var result := prepared_view(run_state, library, str(offer.get("id", "")))
 			if not result.is_empty():
 				return result
-	return {}
-
-
-static func prepared_view(run_state: RunState, library: ContentLibrary, offer_id: String) -> Dictionary:
-	if not _can_view(run_state, library):
-		return {}
-	for offer in _definitions_readonly():
-		if str(offer.get("id", "")) != offer_id:
-			continue
-		var state := _dict(_dict(run_state.narrative_flags.get(STATE_KEY, {})).get(str(offer.get("character_id", "")), {}))
-		if str(state.get("status", "")) != "available" or str(state.get("offer_id", "")) != offer_id or not _eligible(run_state, offer):
-			return {}
-		if not _grant_exists(library, offer):
-			return {}
-		var result: Dictionary = offer.duplicate(true)
-		result["token"] = {
-			"offer_id": offer_id, "cycle_id": str(state.get("cycle_id", "")),
-			"visit_id": _visit_id(run_state), "game_clock_minutes": run_state.game_clock_minutes,
-			"state_stamp": hash([run_state.bankroll, run_state.suspicion_level(), run_state.drunk_level,
-				run_state.pending_drunk_absorption_amount(), run_state.inventory, run_state.debt, run_state.home_state]),
-		}
-		result["summary"] = _summary(run_state, offer)
-		return result
 	return {}
 
 

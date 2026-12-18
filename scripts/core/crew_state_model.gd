@@ -33,7 +33,7 @@ static var _job_cache: Dictionary = {}
 
 static func config() -> Dictionary:
 	if _config_cache.is_empty():
-		var rows := _load_array(CREW_CONFIG_PATH)
+		var rows := load_catalog_rows(CREW_CONFIG_PATH)
 		if not rows.is_empty() and typeof(rows[0]) == TYPE_DICTIONARY:
 			_config_cache = (rows[0] as Dictionary).duplicate(true)
 	return _config_cache.duplicate(true)
@@ -223,7 +223,7 @@ static func _normalize_job_instance(value: Dictionary, instance_id: String) -> D
 static func _ensure_job_cache() -> void:
 	if not _job_cache.is_empty():
 		return
-	for job_value in _load_array(CREW_JOBS_PATH):
+	for job_value in load_catalog_rows(CREW_JOBS_PATH):
 		if typeof(job_value) != TYPE_DICTIONARY:
 			continue
 		var definition := normalize_job_definition(job_value as Dictionary)
@@ -231,7 +231,7 @@ static func _ensure_job_cache() -> void:
 			_job_cache[str(definition.get("id", ""))] = definition
 
 
-static func _load_array(path: String) -> Array:
+static func load_catalog_rows(path: String) -> Array:
 	if not FileAccess.file_exists(path):
 		return []
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))

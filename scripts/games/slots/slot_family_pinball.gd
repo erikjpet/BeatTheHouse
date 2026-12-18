@@ -4,6 +4,7 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
+const CatalogScript := preload("res://scripts/games/slots/slot_catalog.gd")
 const MathScript := preload("res://scripts/games/slots/slot_rng_math.gd")
 const FeatureScript := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
 
@@ -77,7 +78,7 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 
 func payout_for(entry: Dictionary, stake: int, stake_cost: int, machine: Dictionary, definition: Dictionary) -> int:
 	var classification := str(entry.get("classification", "zero_loss"))
-	var math_variant: Dictionary = _variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
+	var math_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
 	var normal_scale := float(math_variant.get("normal_pay_scale", 1.0))
 	match classification:
 		"ldw":
@@ -105,7 +106,7 @@ func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machin
 			var line_symbols: Array = []
 			for cell_value in cells:
 				var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-				line_symbols.append(_cell_symbol(grid, int(cell.get("reel", 0)), int(cell.get("row", 0))))
+				line_symbols.append(MathScript.cell_symbol(grid, int(cell.get("reel", 0)), int(cell.get("row", 0))))
 			return _line_payout(line_symbols, safe_stake, safe_stake_cost, symbols)
 	return grid_payout(grid, stake, stake_cost, machine, definition)
 
@@ -114,7 +115,7 @@ func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictio
 	var safe_stake := maxi(1, stake)
 	var safe_stake_cost := safe_stake if stake_cost < 0 else maxi(0, stake_cost)
 	var symbols: Dictionary = _symbol_lookup(_pinball_config(definition))
-	var row_count := _grid_row_count(grid)
+	var row_count := MathScript.first_reel_height(grid)
 	var reel_count := grid.size()
 	var best := 0
 	for line_index in range(MathScript.payline_count(row_count)):
@@ -122,7 +123,7 @@ func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictio
 		var line_symbols: Array = []
 		for cell_value in cells:
 			var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-			line_symbols.append(_cell_symbol(grid, int(cell.get("reel", 0)), int(cell.get("row", 0))))
+			line_symbols.append(MathScript.cell_symbol(grid, int(cell.get("reel", 0)), int(cell.get("row", 0))))
 		for start_index in range(line_symbols.size()):
 			var segment: Array = line_symbols.slice(start_index, line_symbols.size())
 			best = maxi(best, _line_payout(segment, safe_stake, safe_stake_cost, symbols))
@@ -134,8 +135,8 @@ func opens_feature(classification: String) -> bool:
 
 
 func open_feature(machine: Dictionary, stake: int, rng: RngStream, definition: Dictionary, item_effects: Dictionary = {}) -> Dictionary:
-	var bonus_variant: Dictionary = _variant_by_id(definition.get("slot_bonus_variants", []), str(machine.get("bonus_variant_id", "plain")))
-	var math_variant: Dictionary = _variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
+	var bonus_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_bonus_variants", []), str(machine.get("bonus_variant_id", "plain")))
+	var math_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
 	var mode := _feature_mode(machine)
 	var step_bonus := maxi(0, int(bonus_variant.get("bonus_step_bonus", 0)))
 	var feature_scale := float(bonus_variant.get("feature_scale", 1.0)) * float(math_variant.get("bonus_scale", 1.0))
@@ -158,21 +159,7 @@ func nudge_entry(_machine: Dictionary, definition: Dictionary) -> Dictionary:
 
 
 func apply_nudge_to_grid(machine: Dictionary, grid: Array) -> Dictionary:
-	var result: Array = MathScript.clone_grid(grid)
-	var row_count := maxi(1, int(machine.get("row_count", 1)))
-	var center_row := clampi(row_count / 2, 0, row_count - 1)
-	var reel_index := mini(2, maxi(0, int(machine.get("reel_count", 3)) - 1))
-	MathScript.set_cell(result, reel_index, center_row, "PINBALL")
-	return {
-		"grid": result,
-		"tease_event": {
-			"type": "nudge_shift",
-			"family": FAMILY_ID,
-			"reel_index": reel_index,
-			"shift": 1,
-			"converted_to": "bonus",
-		},
-	}
+	return MathScript.apply_nudge_to_grid(machine, grid, FAMILY_ID, "PINBALL", "bonus")
 
 
 func step_bonus(machine: Dictionary, action_id: String, rng: RngStream, definition: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
@@ -380,7 +367,7 @@ func _sanitize_pinball_grid(grid: Array, definition: Dictionary, protected_cells
 
 func _first_pinball_win_violation(grid: Array, definition: Dictionary, protected_cells: Dictionary) -> Dictionary:
 	var symbols: Dictionary = _symbol_lookup(_pinball_config(definition))
-	var row_count := _grid_row_count(grid)
+	var row_count := MathScript.first_reel_height(grid)
 	var reel_count := grid.size()
 	for line_index in range(MathScript.payline_count(row_count)):
 		var line_cells: Array = MathScript.payline_cells(reel_count, row_count, line_index)
@@ -388,7 +375,7 @@ func _first_pinball_win_violation(grid: Array, definition: Dictionary, protected
 			var first_non_wild := ""
 			for probe_index in range(start_index, line_cells.size()):
 				var probe_cell: Dictionary = line_cells[probe_index] as Dictionary
-				var probe_symbol := _cell_symbol(grid, int(probe_cell.get("reel", 0)), int(probe_cell.get("row", 0)))
+				var probe_symbol := MathScript.cell_symbol(grid, int(probe_cell.get("reel", 0)), int(probe_cell.get("row", 0)))
 				if not _pinball_wild(probe_symbol):
 					first_non_wild = probe_symbol
 					break
@@ -402,7 +389,7 @@ func _first_pinball_win_violation(grid: Array, definition: Dictionary, protected
 				var cells: Array = []
 				for cell_index in range(start_index, line_cells.size()):
 					var cell: Dictionary = line_cells[cell_index] as Dictionary
-					var symbol := _cell_symbol(grid, int(cell.get("reel", 0)), int(cell.get("row", 0)))
+					var symbol := MathScript.cell_symbol(grid, int(cell.get("reel", 0)), int(cell.get("row", 0)))
 					if symbol == candidate or _pinball_wild(symbol):
 						cells.append(cell)
 					else:
@@ -428,7 +415,7 @@ func _random_payline(reel_count: int, row_count: int, count: int, rng: RngStream
 func _stop_pinball_extension(grid: Array, line_index: int, cells: Array, symbol: String) -> void:
 	if cells.is_empty() or grid.is_empty():
 		return
-	var row_count := _grid_row_count(grid)
+	var row_count := MathScript.first_reel_height(grid)
 	var min_reel := grid.size()
 	var max_reel := -1
 	for cell_value in cells:
@@ -545,29 +532,6 @@ func _symbol_lookup(config: Dictionary) -> Dictionary:
 	return result
 
 
-func _cell_symbol(grid: Array, reel_index: int, row_index: int) -> String:
-	if reel_index < 0 or reel_index >= grid.size() or typeof(grid[reel_index]) != TYPE_ARRAY:
-		return "BLANK"
-	var column: Array = grid[reel_index] as Array
-	if row_index < 0 or row_index >= column.size():
-		return "BLANK"
-	return str(column[row_index])
-
-
-func _grid_row_count(grid: Array) -> int:
-	if grid.is_empty() or typeof(grid[0]) != TYPE_ARRAY:
-		return 1
-	return maxi(1, (grid[0] as Array).size())
-
-
 func _pinball_config(definition: Dictionary) -> Dictionary:
 	var config_value: Variant = definition.get("slot_pinball_config", {})
 	return config_value as Dictionary if typeof(config_value) == TYPE_DICTIONARY else {}
-
-
-func _variant_by_id(entries_value: Variant, variant_id: String) -> Dictionary:
-	for entry_value in JsonCoerceScript._dictionary_array(entries_value):
-		var entry: Dictionary = entry_value
-		if str(entry.get("id", "")) == variant_id:
-			return entry.duplicate(true)
-	return {}

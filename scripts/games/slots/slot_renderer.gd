@@ -145,7 +145,7 @@ func _draw_signature(surface_state: Dictionary, time_msec: int) -> Dictionary:
 		"celebration_tier": tier,
 		"celebration_overlay_visible": reveal_ready and tier != "none" and tier != "tease",
 		"particle_count": _particle_count_for_tier(tier, time_msec, plan),
-		"color_cycle_active": _color_cycle_active(tier, time_msec, plan),
+		"color_cycle_active": _celebration_effects_active(tier, time_msec, plan),
 		"color_cycle_hue": _color_cycle_hue(tier, time_msec, plan),
 	}
 
@@ -239,7 +239,7 @@ func _particle_count_for_tier(tier: String, time_msec: int, plan: Dictionary) ->
 			return 0
 
 
-func _shake_active(tier: String, time_msec: int, plan: Dictionary) -> bool:
+func _celebration_effects_active(tier: String, time_msec: int, plan: Dictionary) -> bool:
 	if tier != "big" and tier != "mega" and tier != "jackpot":
 		return false
 	var start_msec := int(plan.get("celebration_start_msec", 0))
@@ -248,7 +248,7 @@ func _shake_active(tier: String, time_msec: int, plan: Dictionary) -> bool:
 
 
 func _shake_offset(tier: String, time_msec: int, plan: Dictionary) -> Vector2:
-	if not _shake_active(tier, time_msec, plan):
+	if not _celebration_effects_active(tier, time_msec, plan):
 		return Vector2.ZERO
 	var start_msec := int(plan.get("celebration_start_msec", 0))
 	var duration_msec := maxi(1, int(plan.get("celebration_duration_msec", 0)))
@@ -270,16 +270,8 @@ func _shake_offset(tier: String, time_msec: int, plan: Dictionary) -> Vector2:
 const CELEBRATION_COLOR_CYCLE_MSEC := 640
 
 
-func _color_cycle_active(tier: String, time_msec: int, plan: Dictionary) -> bool:
-	if tier != "big" and tier != "mega" and tier != "jackpot":
-		return false
-	var start_msec := int(plan.get("celebration_start_msec", 0))
-	var duration_msec := maxi(1, int(plan.get("celebration_duration_msec", 0)))
-	return time_msec >= start_msec and time_msec <= start_msec + duration_msec
-
-
 func _color_cycle_phase(tier: String, time_msec: int, plan: Dictionary) -> float:
-	if not _color_cycle_active(tier, time_msec, plan):
+	if not _celebration_effects_active(tier, time_msec, plan):
 		return -1.0
 	return fposmod(float(time_msec) / float(CELEBRATION_COLOR_CYCLE_MSEC), 1.0)
 
@@ -582,7 +574,7 @@ func _draw_buffalo_main_board_overlay(surface, definition: Dictionary, reel_rect
 				var key := _cell_key(reel_index, row_index)
 				if bool(coin_lookup.get(key, false)):
 					continue
-				var cell_rect := _main_reel_cell_rect(reel_rect, reel_index, row_index, gap, cell_w, cell_h)
+				var cell_rect := _reel_cell_rect(reel_rect, reel_index, row_index, gap, cell_w, cell_h)
 				var spin_symbol := _buffalo_feature_spin_symbol(reel_index, row_index, time_msec)
 				_draw_symbol(surface, definition, "buffalo", spin_symbol, cell_rect.grow(-5), true)
 				var shimmer := 0.10 + 0.06 * sin(float(time_msec + reel_index * 91 + row_index * 37) * 0.014)
@@ -595,7 +587,7 @@ func _draw_buffalo_main_board_overlay(surface, definition: Dictionary, reel_rect
 		var row := int(coin.get("row", -1))
 		if reel < 0 or reel >= reel_count or row < 0 or row >= row_count:
 			continue
-		var cell_rect := _main_reel_cell_rect(reel_rect, reel, row, gap, cell_w, cell_h)
+		var cell_rect := _reel_cell_rect(reel_rect, reel, row, gap, cell_w, cell_h)
 		surface.draw_rect(cell_rect.grow(1), Color("#130907"))
 		surface.draw_rect(cell_rect.grow(1), Color(glass.r, glass.g, glass.b, 0.22), false, 1)
 		var revealed := bool(coin.get("revealed", true))
@@ -736,7 +728,7 @@ func _buffalo_lock_just_revealed(lock: Dictionary, time_msec: int) -> bool:
 	return time_msec >= start_msec and time_msec <= start_msec + duration_msec
 
 
-func _main_reel_cell_rect(rect: Rect2, reel: int, row: int, gap: float, cell_w: float, cell_h: float) -> Rect2:
+func _reel_cell_rect(rect: Rect2, reel: int, row: int, gap: float, cell_w: float, cell_h: float) -> Rect2:
 	var x := rect.position.x + gap + float(reel) * (cell_w + gap)
 	var y := rect.position.y + gap + float(row) * (cell_h + gap)
 	return Rect2(Vector2(x, y), Vector2(cell_w, cell_h))
@@ -1862,7 +1854,7 @@ func _draw_buffalo_free_games_reel_grid(surface, rect: Rect2, state: Dictionary,
 			fractional = 0.0
 			whole_offset = 0
 		for visual_row in range(0, row_count + 1):
-			var cell := _buffalo_free_game_cell_rect(rect, reel_index, visual_row, reel_count, row_count, gap, cell_w, cell_h)
+			var cell := _reel_cell_rect(rect, reel_index, visual_row, gap, cell_w, cell_h)
 			cell.position.y -= fractional * (cell_h + gap)
 			var visible_cell := _rect_intersection(cell, rect)
 			if visible_cell.size.x <= 0.0 or visible_cell.size.y <= 0.0:
@@ -1886,19 +1878,13 @@ func _draw_buffalo_free_games_reel_grid(surface, rect: Rect2, state: Dictionary,
 		var row := int(coin.get("row", 0))
 		if reel < 0 or reel >= reel_count or row < 0 or row >= row_count:
 			continue
-		var cell_rect := _buffalo_free_game_cell_rect(rect, reel, row, reel_count, row_count, gap, cell_w, cell_h)
+		var cell_rect := _reel_cell_rect(rect, reel, row, gap, cell_w, cell_h)
 		var reveal: Dictionary = _read_dict(reveal_lookup.get(key, {}))
 		var revealed := reveal.is_empty() or bool(reveal.get("revealed", false))
 		if not reveal.is_empty():
 			coin = reveal
 		var slam: bool = recent.has(_cell_key(reel, row)) or (not reveal.is_empty() and reveal.get("just_revealed", false) == true)
 		_draw_buffalo_coin_cell(surface, cell_rect, coin, true, slam, accent, light, trim, revealed)
-
-
-func _buffalo_free_game_cell_rect(rect: Rect2, reel: int, row: int, reel_count: int, row_count: int, gap: float, cell_w: float, cell_h: float) -> Rect2:
-	var x := rect.position.x + gap + float(reel) * (cell_w + gap)
-	var y := rect.position.y + gap + float(row) * (cell_h + gap)
-	return Rect2(Vector2(x, y), Vector2(cell_w, cell_h))
 
 
 func _buffalo_coin_lookup(coins: Array) -> Dictionary:
@@ -2370,15 +2356,6 @@ func _rect_from_dict(value: Variant) -> Rect2:
 		return Rect2()
 	var dict: Dictionary = value
 	return Rect2(Vector2(float(dict.get("x", 0.0)), float(dict.get("y", 0.0))), Vector2(float(dict.get("w", 0.0)), float(dict.get("h", 0.0))))
-
-
-func _rect_payload(rect: Rect2) -> Dictionary:
-	return {
-		"x": snappedf(rect.position.x, 0.001),
-		"y": snappedf(rect.position.y, 0.001),
-		"w": snappedf(rect.size.x, 0.001),
-		"h": snappedf(rect.size.y, 0.001),
-	}
 
 
 func _rect_intersection(a: Rect2, b: Rect2) -> Rect2:

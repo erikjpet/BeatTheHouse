@@ -1,6 +1,5 @@
 extends "res://tests/ending_solvers/ending_solver/player_run_solver.gd"
 
-const Decision := preload("res://scripts/core/run_solver/decision.gd")
 const GoldBrain := preload("res://scripts/core/run_solver/gold_brain.gd")
 const PokerRecovery := preload("res://scripts/core/run_solver/gold_video_poker_recovery.gd")
 const RESERVE_RECOVERY := "reserve_recovery"
@@ -31,12 +30,6 @@ func observe() -> Dictionary:
 	if wager_rail_tap_disabled:
 		game["wager_rail_tap_disabled"] = true
 	return view
-
-
-func _ending_command(view: Dictionary) -> String:
-	var result := SolverEngine.decide_for_goal(view, _brain_memory(), _target_ending())
-	_restore_brain(result["memory"])
-	return Decision.command_of(result["decision"])
 
 
 func _record_ending_input(command: String, view: Dictionary) -> void:
@@ -72,10 +65,6 @@ func _ending_stop_reason(view: Dictionary) -> String:
 
 func _max_actions() -> int:
 	return 1750
-
-
-func _max_iterations() -> int:
-	return _max_actions() * 8
 
 
 func _target_key() -> String:

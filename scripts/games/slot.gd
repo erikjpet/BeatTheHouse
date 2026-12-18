@@ -225,7 +225,7 @@ func embedded_action_view_patch(run_state: RunState, environment: Dictionary, ui
 		"security_risk_bonus": run_state.security_risk_bonus("cheat") if run_state != null else 0,
 		"security_pressure": run_state.security_pressure_label() if run_state != null else "",
 		"pit_boss_watch": run_state.pit_boss_watch_status(environment) if run_state != null else {},
-		"nudge_ready": not _slot_copy_dict(machine.get("last_nudge_offer", {})).is_empty(),
+		"nudge_ready": not _copy_dict(machine.get("last_nudge_offer", {})).is_empty(),
 		"crew_actions": run_state.crew_play_actions(get_id(), environment) if run_state != null else [],
 	})
 	var selected := StateScript.selected_bet(machine)
@@ -466,10 +466,10 @@ func _machine_game_authority_evidence(candidate: RunState, action_id: String, st
 		"kind": str(environment.get("kind", "")),
 		"tier": int(environment.get("tier", 0)),
 		"turns": int(environment.get("turns", 0)),
-		"economic_profile": _slot_copy_dict(environment.get("economic_profile", {})),
-		"security_profile": _slot_copy_dict(environment.get("security_profile", {})),
-		"local_narrative_flags": _slot_copy_dict(environment.get("local_narrative_flags", {})),
-		"scenario_sequence_state": _slot_copy_dict(environment.get("scenario_sequence_state", {})),
+		"economic_profile": _copy_dict(environment.get("economic_profile", {})),
+		"security_profile": _copy_dict(environment.get("security_profile", {})),
+		"local_narrative_flags": _copy_dict(environment.get("local_narrative_flags", {})),
+		"scenario_sequence_state": _copy_dict(environment.get("scenario_sequence_state", {})),
 	}
 	return {
 		"version": 1,
@@ -600,16 +600,16 @@ func _apply_tutorial_first_night_match(resolved: Dictionary, machine: Dictionary
 	if friendly_net <= 0 or maxi(0, int(machine.get("spin_count", 0))) != 1:
 		return resolved
 	var adjusted := resolved.duplicate(true)
-	var result := _slot_copy_dict(adjusted.get("result", {}))
+	var result := _copy_dict(adjusted.get("result", {}))
 	if not bool(result.get("ok", false)):
 		return resolved
 	var stake_cost := maxi(0, int(result.get("slot_stake_cost", result.get("stake", 0))))
 	var payout := stake_cost + friendly_net
-	var deltas := _slot_copy_dict(result.get("deltas", {}))
+	var deltas := _copy_dict(result.get("deltas", {}))
 	deltas["bankroll_delta"] = friendly_net
-	var story_log := _slot_copy_array(deltas.get("story_log", []))
+	var story_log := _copy_array(deltas.get("story_log", []))
 	if not story_log.is_empty() and typeof(story_log[story_log.size() - 1]) == TYPE_DICTIONARY:
-		var story := _slot_copy_dict(story_log[story_log.size() - 1])
+		var story := _copy_dict(story_log[story_log.size() - 1])
 		story["bankroll_delta"] = friendly_net
 		story["currency_delta"] = friendly_net
 		story["payout"] = payout
@@ -645,7 +645,7 @@ func wager_cost_for_context(action_id: String, _stake: int, run_state: RunState,
 		return 0
 	var machine: Dictionary = _query_machine(run_state, environment, "slot_cost")
 	var selected: Dictionary = StateScript.selected_bet(machine)
-	if normalized_action == "nudge" and not _slot_copy_dict(machine.get("last_nudge_offer", {})).is_empty():
+	if normalized_action == "nudge" and not _copy_dict(machine.get("last_nudge_offer", {})).is_empty():
 		return 0
 	if normalized_action == "spin" and int(machine.get("free_spins", 0)) > 0:
 		return 0
@@ -733,7 +733,7 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 				"message": "Spin.",
 			})
 		"nudge", "slot_nudge":
-			var nudge_ready := not _slot_copy_dict(machine.get("last_nudge_offer", {})).is_empty()
+			var nudge_ready := not _copy_dict(machine.get("last_nudge_offer", {})).is_empty()
 			return GameModule.surface_command({
 				"handled": true,
 				"action_id": "nudge",
@@ -1029,7 +1029,7 @@ func _mark_slot_feature_pending(machine: Dictionary, now_msec: int) -> Dictionar
 
 
 func _arm_lucky_reel_grease(machine: Dictionary, environment: Dictionary) -> Dictionary:
-	var item_state: Dictionary = _slot_copy_dict(machine.get("slot_item_state", {}))
+	var item_state: Dictionary = _copy_dict(machine.get("slot_item_state", {}))
 	item_state["lucky_reel_grease_spins"] = 10
 	item_state["lucky_reel_grease_target"] = 3
 	item_state["lucky_reel_grease_near_misses"] = 0
@@ -1047,7 +1047,7 @@ func _arm_lucky_reel_grease(machine: Dictionary, environment: Dictionary) -> Dic
 
 
 func _load_cold_quarters(machine: Dictionary, environment: Dictionary) -> Dictionary:
-	var item_state: Dictionary = _slot_copy_dict(machine.get("slot_item_state", {}))
+	var item_state: Dictionary = _copy_dict(machine.get("slot_item_state", {}))
 	item_state["cold_quarters_charges"] = maxi(6, int(item_state.get("cold_quarters_charges", 0)))
 	item_state["cold_quarter_heat_reduction"] = 6
 	machine["slot_item_state"] = item_state
@@ -1063,7 +1063,7 @@ func _load_cold_quarters(machine: Dictionary, environment: Dictionary) -> Dictio
 
 
 func _arm_split_reel_note(machine: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	var item_state: Dictionary = _slot_copy_dict(machine.get("slot_item_state", {}))
+	var item_state: Dictionary = _copy_dict(machine.get("slot_item_state", {}))
 	item_state["split_reel_note_armed"] = true
 	item_state["split_reel_note_perfect_msec_bonus"] = 55
 	item_state["split_reel_note_close_msec_bonus"] = 90
@@ -1094,7 +1094,7 @@ func _arm_cumquat_sandwich(machine: Dictionary, environment: Dictionary) -> Dict
 			"environment_changed": false,
 			"message": "This cabinet has no bonus to force.",
 		}
-	var item_state: Dictionary = _slot_copy_dict(machine.get("slot_item_state", {}))
+	var item_state: Dictionary = _copy_dict(machine.get("slot_item_state", {}))
 	if bool(item_state.get("cumquat_force_bonus_pending", false)):
 		return {
 			"handled": true,
@@ -1235,7 +1235,7 @@ func _slot_bonus_auto_delay_msec(machine: Dictionary) -> int:
 
 
 func _slot_bonus_watchdog_status(machine: Dictionary, ui_state: Dictionary) -> Dictionary:
-	var active: Dictionary = _slot_copy_dict(machine.get("active_bonus", {}))
+	var active: Dictionary = _copy_dict(machine.get("active_bonus", {}))
 	var status := {
 		"eligible": false,
 		"needs_seed": false,
@@ -1276,7 +1276,7 @@ func _slot_bonus_has_no_live_work(active: Dictionary, ui_state: Dictionary) -> b
 	if family == "buffalo":
 		var mode := str(active.get("mode", ""))
 		if mode == "hold_and_spin":
-			var locks: Array = _slot_copy_array(active.get("locks", []))
+			var locks: Array = _copy_array(active.get("locks", []))
 			var max_cells := maxi(0, int(active.get("max_cells", 0)))
 			return int(active.get("remaining_steps", active.get("respins_remaining", 0))) <= 0 or int(active.get("respins_remaining", active.get("remaining_steps", 0))) <= 0 or (max_cells > 0 and locks.size() >= max_cells)
 		if mode == "free_games":
@@ -1292,14 +1292,14 @@ func _slot_bonus_completion_animation_pending(machine: Dictionary, ui_state: Dic
 	var surface_time := _surface_timing_msec(ui_state)
 	if surface_time <= 0:
 		return false
-	var plan: Dictionary = _slot_copy_dict(machine.get("slot_animation_plan", {}))
+	var plan: Dictionary = _copy_dict(machine.get("slot_animation_plan", {}))
 	var duration := maxi(maxi(0, int(machine.get("slot_animation_duration_msec", 0))), int(plan.get("duration_msec", 0)))
 	duration = maxi(duration, int(plan.get("feature_duration_msec", 0)))
 	return surface_time <= duration
 
 
 func _buffalo_bonus_auto_action(machine: Dictionary) -> String:
-	var active: Dictionary = _slot_copy_dict(machine.get("active_bonus", {}))
+	var active: Dictionary = _copy_dict(machine.get("active_bonus", {}))
 	if active.is_empty() or not bool(active.get("active", false)) or bool(active.get("complete", false)):
 		return ""
 	if str(active.get("family", machine.get("type_id", ""))) != "buffalo":

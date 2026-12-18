@@ -75,24 +75,24 @@ var last_load_outcome: Dictionary = {"ok": false, "outcome": DurableStoreScript.
 
 
 func _init() -> void:
-	_store = _default_store()
+	_replace_store(_default_store())
+
+
+func _replace_store(store: Dictionary) -> void:
+	_store = store
 	_rebuild_owned_instance_index()
-	_state_revision = 1
+	_state_revision += 1
 
 
 func load() -> Dictionary:
 	var path := store_path()
 	last_load_outcome = DurableStoreScript.read_json(path, Callable(self, "_meta_payload_valid"))
 	if not bool(last_load_outcome.get("ok", false)):
-		_store = _default_store()
-		_rebuild_owned_instance_index()
-		_state_revision += 1
+		_replace_store(_default_store())
 		return snapshot()
 	var data: Dictionary = last_load_outcome.get("data", {})
 	var migration := _migrate_fixture_pollution(_normalize_store(data))
-	_store = JsonCoerceScript._copy_dict(migration.get("store", {}))
-	_rebuild_owned_instance_index()
-	_state_revision += 1
+	_replace_store(JsonCoerceScript._copy_dict(migration.get("store", {})))
 	if bool(migration.get("migrated", false)) or str(JsonCoerceScript._copy_dict(data.get("ticket_shelf", {})).get("profile_namespace", "")).is_empty():
 		var migration_error := save()
 		if migration_error != OK:
@@ -101,9 +101,7 @@ func load() -> Dictionary:
 
 
 func save() -> Error:
-	_store = _normalize_store(_store)
-	_rebuild_owned_instance_index()
-	_state_revision += 1
+	_replace_store(_normalize_store(_store))
 	var payload := _store.duplicate(false)
 	payload.ticket_shelf = TicketCollection.for_storage(_store.ticket_shelf)
 	var result := DurableStoreScript.write_json(store_path(), payload, Callable(self, "_meta_payload_valid"))
@@ -173,7 +171,7 @@ func ensure_players_card_carried(instance_id: int) -> Dictionary:
 	var capacity := carry_capacity()
 	if capacity <= 0:
 		return {"ok": false, "carried": false, "message": "The home has no carry container."}
-	var loadout := _filtered_packed_ids(JsonCoerceScript._copy_array(_store.get("loadout", [])))
+	var loadout := _filtered_packed_ids(_store)
 	if loadout.has(instance_id):
 		return {"ok": true, "carried": true, "packed_instance_ids": loadout}
 	# Starter-card priority never deletes another possession.
@@ -271,9 +269,7 @@ func commit_terminal_bag_claim(run_receipt: String, marker: Dictionary, existing
 	var save_error := save()
 	if save_error != OK:
 		# Discard uncommitted staging without restoring older state.
-		_store = before
-		_rebuild_owned_instance_index()
-		_state_revision += 1
+		_replace_store(before)
 		return {"ok": false, "save_error": save_error, "message": "Collection bag could not be saved. Please try again."}
 	return {"ok": true, "bag": bag, "reused": not existing_bag.is_empty()}
 
@@ -415,9 +411,7 @@ func break_wrapper_seal(bag: Dictionary) -> bool:
 	var previous := snapshot()
 	ticket_shelf().broken_seals[key] = true
 	if save() == OK: return true
-	_store = previous
-	_rebuild_owned_instance_index()
-	_state_revision += 1
+	_replace_store(previous)
 	return false
 
 
@@ -512,9 +506,7 @@ func change_binder_slot(series: String, edition: String, foil: bool, title: Stri
 				shelf.claimed_pages[page] = true
 				_store.gold_balance = int(_store.gold_balance) + reward
 	if save() != OK:
-		_store = before
-		_rebuild_owned_instance_index()
-		_state_revision += 1
+		_replace_store(before)
 		return "Could not save the binder. Please try again."
 	if reward > 0:
 		gold_delta_applied.emit(reward)
@@ -593,9 +585,7 @@ func _vend_sal_stock(id: String) -> Dictionary:
 		row.remaining = int(row.remaining) - 1
 		_store.gold_balance = int(_store.gold_balance) - int(offer.gold)
 		if save() != OK:
-			_store = before
-			_rebuild_owned_instance_index()
-			_state_revision += 1
+			_replace_store(before)
 			return {"ok":false, "message":"Could not save your purchase."}
 		gold_delta_applied.emit(-int(offer.gold))
 		return {"ok":true, "item":item, "message":"%s filed in your %s." % [item.display_name, where]}
@@ -635,9 +625,7 @@ func take_sal_print(shop: String, offer_id: String, trade_id := "") -> Dictionar
 	shelf[shop] = ledger
 	TicketCollection.remember(shelf, offer_id, ticket)
 	if save() != OK:
-		_store = before
-		_rebuild_owned_instance_index()
-		_state_revision += 1
+		_replace_store(before)
 		return {"ok": false, "message": "Could not save. Your gold, tickets and Sal's stock are unchanged."}
 	return {"ok": true, "message": "%s is in your home ticket box." % TicketCollection.Trade.label(ticket)}
 
@@ -668,9 +656,7 @@ func grant_developer_booster(series: String) -> Dictionary:
 	if box.is_empty():
 		return {"ok": false, "message": "The booster box catalog is unavailable."}
 	if save() != OK:
-		_store = before
-		_rebuild_owned_instance_index()
-		_state_revision += 1
+		_replace_store(before)
 		return {"ok": false, "message": "Could not save the booster box. Try again."}
 	return {"ok": true, "message": "%s (#%d) added to your home shelf." % [box.display_name, box.instance_id]}
 
@@ -766,9 +752,7 @@ func open_shelf_ticket_product(id: int) -> Dictionary:
 	var result := open_bag(id)
 	if not result.ok: return result
 	if save() != OK:
-		_store = before
-		_rebuild_owned_instance_index()
-		_state_revision += 1
+		_replace_store(before)
 		return {"ok":false,"message":"Could not save the opening. The wrapper is still sealed."}
 	return result
 
@@ -818,7 +802,7 @@ func purchase_housing_upgrade() -> Dictionary:
 	home["current_location"] = "home"
 	home["housing_tier"] = tier
 	_store["meta_home"] = home
-	_store["loadout"] = _filtered_packed_ids(JsonCoerceScript._copy_array(_store.get("loadout", [])))
+	_store["loadout"] = _filtered_packed_ids(_store)
 	return {
 		"ok": true,
 		"message": "Home upgraded to %s." % str(upgrade.get("display_name", tier.capitalize())),
@@ -882,9 +866,7 @@ func commit_terminal_container_claim(run_receipt: String, item_id: String) -> Di
 	var claims: Dictionary = _store["terminal_container_claims"]
 	claims[run_receipt] = container
 	if save() != OK:
-		_store = before
-		_rebuild_owned_instance_index()
-		_state_revision += 1
+		_replace_store(before)
 		return {"ok": false, "message": "Your item could not be saved. Choose it again to retry."}
 	return {"ok": true, "container": container}
 
@@ -909,12 +891,12 @@ func pack_instance(instance_id: int) -> Dictionary:
 	_ensure_store_ready()
 	if housing_tier() == HOUSING_BACK_ALLEY:
 		return {"ok": true, "message": "Homeless runs carry every loadout-eligible item.", "packed_instance_ids": carried_instance_ids()}
-	if instance_id <= 0 or not _owned_instance_ids().has(instance_id):
+	if instance_id <= 0 or not _owned_instance_index.has(instance_id):
 		return {"ok": false, "message": "That item is not owned."}
 	var resolver: Variant = _collection_resolver()
 	if not resolver.is_loadout_eligible(_owned_instance(instance_id)):
 		return {"ok": false, "message": "Grand Casino Chips stay in meta storage until Sal fences them."}
-	var loadout := _filtered_packed_ids(JsonCoerceScript._copy_array(_store.get("loadout", [])))
+	var loadout := _filtered_packed_ids(_store)
 	if loadout.has(instance_id):
 		return {"ok": true, "message": "Item is already packed.", "packed_instance_ids": loadout}
 	if loadout.size() + ticket_shelf().packed.size() + ticket_shelf().container_packed.size() >= carry_capacity():
@@ -928,7 +910,7 @@ func unpack_instance(instance_id: int) -> Dictionary:
 	_ensure_store_ready()
 	if housing_tier() == HOUSING_BACK_ALLEY:
 		return {"ok": false, "message": "Back alley starts carry every owned item."}
-	var loadout := _filtered_packed_ids(JsonCoerceScript._copy_array(_store.get("loadout", [])))
+	var loadout := _filtered_packed_ids(_store)
 	loadout.erase(instance_id)
 	_store["loadout"] = loadout
 	return {"ok": true, "message": "Item unpacked.", "packed_instance_ids": loadout}
@@ -937,18 +919,16 @@ func unpack_instance(instance_id: int) -> Dictionary:
 func carried_instance_ids() -> Array:
 	_ensure_store_ready()
 	if housing_tier() == HOUSING_BACK_ALLEY:
-		return _loadout_eligible_owned_instance_ids()
-	return _filtered_packed_ids(JsonCoerceScript._copy_array(_store.get("loadout", [])))
+		return _eligible_loadout_ids(owned_instances()).keys()
+	return _filtered_packed_ids(_store)
 
 
-func normal_run_start_modifiers() -> Dictionary:
-	var carried_ids := carried_instance_ids()
+func _carried_run_items(carried_ids: Array, prestige_card_ids: Array) -> Array:
 	var carried_lookup := {}
 	for carried_id in carried_ids:
 		carried_lookup[int(carried_id)] = true
 	var resolver: Variant = _collection_resolver()
 	var run_items: Array = []
-	var prestige_card_ids: Array = []
 	for instance_value in owned_instances():
 		var instance := JsonCoerceScript._copy_dict(instance_value)
 		if not carried_lookup.has(int(instance.get("instance_id", 0))):
@@ -958,15 +938,22 @@ func normal_run_start_modifiers() -> Dictionary:
 		var run_item: Dictionary = resolver.resolve_run_item(instance)
 		if not run_item.is_empty():
 			run_items.append(run_item)
+	return run_items
+
+
+func normal_run_start_modifiers() -> Dictionary:
+	var carried_ids := carried_instance_ids()
+	var prestige_card_ids: Array = []
+	var run_items := _carried_run_items(carried_ids, prestige_card_ids)
 	var result := {
 		"home_archetype_id": str(housing_definition().get("archetype_id", HOUSING_BACK_ALLEY)),
 		"meta_collection_enabled": true,
 		"meta_collection_carried_instance_ids": carried_ids,
 		"meta_collection_loadout": run_items,
-		"meta_collection_containers": carried_container_rows(),
+		"meta_collection_containers": _container_rows_for(run_items),
 	}
 	if not prestige_card_ids.is_empty():
-		var prestige: Dictionary = resolver.prestige_config()
+		var prestige := _collection_resolver().prestige_config()
 		result["grand_casino_prestige"] = true
 		result["grand_casino_prestige_card_instance_ids"] = prestige_card_ids
 		result["grand_casino_prestige_recognition_heat_delta"] = mini(0, int(prestige.get("recognition_heat_delta", PRESTIGE_RECOGNITION_HEAT_DELTA)))
@@ -976,20 +963,10 @@ func normal_run_start_modifiers() -> Dictionary:
 
 
 func carried_container_rows() -> Array:
-	_ensure_store_ready()
-	var carried_ids := carried_instance_ids()
-	var carried_lookup := {}
-	for carried_id in carried_ids:
-		carried_lookup[int(carried_id)] = true
-	var resolver: Variant = _collection_resolver()
-	var packed_items: Array = []
-	for instance_value in owned_instances():
-		var instance := JsonCoerceScript._copy_dict(instance_value)
-		if not carried_lookup.has(int(instance.get("instance_id", 0))):
-			continue
-		var run_item: Dictionary = resolver.resolve_run_item(instance)
-		if not run_item.is_empty():
-			packed_items.append(run_item)
+	return _container_rows_for(_carried_run_items(carried_instance_ids(), []))
+
+
+func _container_rows_for(packed_items: Array) -> Array:
 	var rows: Array = []
 	var packed_index := 0
 	var container_index := 0
@@ -1062,7 +1039,7 @@ func apply_failure_decay(carried_ids: Array, rng_seed: String) -> Array:
 	_store["owned_instances"] = next_instances
 	_rebuild_owned_instance_index()
 	if not deleted_ids.is_empty():
-		var loadout := _filtered_packed_ids(JsonCoerceScript._copy_array(_store.get("loadout", [])))
+		var loadout := _filtered_packed_ids(_store)
 		for deleted_id in deleted_ids:
 			loadout.erase(int(deleted_id))
 		_store["loadout"] = loadout
@@ -1212,9 +1189,7 @@ func _commit_terminal_prize(receipt: String, intent_json: String, plan: Dictiona
 	_store["terminal_special_outcomes"] = receipts
 	var save_error := save()
 	if save_error != OK:
-		_store = before
-		_rebuild_owned_instance_index()
-		_state_revision += 1
+		_replace_store(before)
 		return {"ok": false, "save_error": save_error, "message": "Collection changes could not be saved. Choose Save to retry."}
 	return result
 
@@ -1550,7 +1525,7 @@ func resolve_starter_buyback(choice: String) -> Dictionary:
 		return {"ok": false, "message": "Sal's saved offer no longer matches the item."}
 	if not remove_instance(instance_id):
 		return {"ok": false, "message": "The starter item could not be transferred."}
-	var loadout := _filtered_packed_ids(JsonCoerceScript._copy_array(_store.get("loadout", [])))
+	var loadout := _filtered_packed_ids(_store)
 	loadout.erase(instance_id)
 	_store["loadout"] = loadout
 	_set_gold_balance(int(_store.get("gold_balance", 0)) + offer_price)
@@ -1647,7 +1622,7 @@ func confirm_sale(token: String) -> Dictionary:
 		removed = _remove_bag(instance_id)
 	else:
 		removed = remove_instance(instance_id)
-		var loadout := _filtered_packed_ids(JsonCoerceScript._copy_array(_store.get("loadout", [])))
+		var loadout := _filtered_packed_ids(_store)
 		loadout.erase(instance_id)
 		_store["loadout"] = loadout
 	if not removed:
@@ -1826,9 +1801,7 @@ func record_dive_bar_bottles(count: int) -> Dictionary:
 	_store["dive_bar_bottles_dropped"] = first + count
 	_store["gold_balance"] = int(_store.gold_balance) + gold
 	if save() != OK:
-		_store = before
-		_rebuild_owned_instance_index()
-		_state_revision += 1
+		_replace_store(before)
 		return {"ok": false, "count": first, "rewards": []}
 	if gold > 0:
 		gold_delta_applied.emit(gold)
@@ -1905,9 +1878,7 @@ func _take_next_instance_id() -> int:
 
 func _ensure_store_ready() -> void:
 	if int(_store.get("schema_version", 0)) != SCHEMA_VERSION:
-		_store = _normalize_store(_store)
-		_rebuild_owned_instance_index()
-		_state_revision += 1
+		_replace_store(_normalize_store(_store))
 		return
 	var instances_value: Variant = _store.get("owned_instances", [])
 	var source_count := (instances_value as Array).size() if typeof(instances_value) == TYPE_ARRAY else 0
@@ -1918,26 +1889,20 @@ func _ensure_store_ready() -> void:
 
 
 func _rebuild_owned_instance_index() -> void:
-	_owned_instance_index.clear()
-	_unopened_bag_index.clear()
-	var instances_value: Variant = _store.get("owned_instances", [])
-	var instances: Array = instances_value if typeof(instances_value) == TYPE_ARRAY else []
-	for instance_value in instances:
-		if typeof(instance_value) == TYPE_DICTIONARY:
-			var instance: Dictionary = instance_value
-			var instance_id := int(instance.get("instance_id", 0))
-			if instance_id > 0:
-				_owned_instance_index[instance_id] = instance
-	_owned_instance_index_source_count = instances.size()
-	var bags_value: Variant = _store.get("unopened_bags", [])
-	var bags: Array = bags_value if typeof(bags_value) == TYPE_ARRAY else []
-	for bag_value in bags:
-		if typeof(bag_value) == TYPE_DICTIONARY:
-			var bag: Dictionary = bag_value
-			var bag_id := int(bag.get("instance_id", 0))
-			if bag_id > 0:
-				_unopened_bag_index[bag_id] = bag
-	_unopened_bag_index_source_count = bags.size()
+	_owned_instance_index_source_count = _index_instances(_store.get("owned_instances", []), _owned_instance_index)
+	_unopened_bag_index_source_count = _index_instances(_store.get("unopened_bags", []), _unopened_bag_index)
+
+
+func _index_instances(value: Variant, lookup: Dictionary) -> int:
+	lookup.clear()
+	if typeof(value) != TYPE_ARRAY:
+		return 0
+	for entry in value:
+		if typeof(entry) == TYPE_DICTIONARY:
+			var id := int(entry.get("instance_id", 0))
+			if id > 0:
+				lookup[id] = entry
+	return value.size()
 
 
 func _normalize_store(data: Dictionary) -> Dictionary:
@@ -1966,22 +1931,10 @@ func _normalize_store(data: Dictionary) -> Dictionary:
 	normalized["dive_bar_bottles_dropped"] = maxi(0, int(normalized.get("dive_bar_bottles_dropped", 0)))
 	normalized["housing_tier"] = _normalize_housing_tier(str(normalized.get("housing_tier", JsonCoerceScript._copy_dict(normalized.get("meta_home", {})).get("housing_tier", HOUSING_BACK_ALLEY))))
 	normalized["owned_containers"] = _normalized_containers(normalized.get("owned_containers", []))
-	normalized["loadout"] = _filtered_packed_ids_for(
-		JsonCoerceScript._copy_array(normalized.get("loadout", [])),
-		JsonCoerceScript._copy_array(normalized.get("owned_instances", [])),
-		str(normalized.get("housing_tier", HOUSING_BACK_ALLEY)),
-		JsonCoerceScript._copy_array(normalized.get("owned_containers", []))
-	)
-	var starter_card_home_grant_applied := bool(normalized.get("starter_card_home_grant_applied", false))
-	if not starter_card_home_grant_applied and _starter_card_instance_id(JsonCoerceScript._copy_array(normalized.get("owned_instances", []))) > 0:
-		normalized["loadout"] = _starter_card_prioritized_loadout(
-			JsonCoerceScript._copy_array(normalized.get("loadout", [])),
-			JsonCoerceScript._copy_array(normalized.get("owned_instances", [])),
-			str(normalized.get("housing_tier", HOUSING_BACK_ALLEY)),
-			JsonCoerceScript._copy_array(normalized.get("owned_containers", []))
-		)
-		starter_card_home_grant_applied = true
-	normalized["starter_card_home_grant_applied"] = starter_card_home_grant_applied
+	var starter_granted := bool(normalized.get("starter_card_home_grant_applied", false))
+	var starter_card_id := 0 if starter_granted else _starter_card_instance_id(normalized.owned_instances)
+	normalized["loadout"] = _filtered_packed_ids(normalized, starter_card_id)
+	normalized["starter_card_home_grant_applied"] = starter_granted or starter_card_id > 0
 	normalized["meta_home"] = _normalize_meta_home(normalized.get("meta_home", {}), str(normalized.get("housing_tier", HOUSING_BACK_ALLEY)))
 	normalized["trade_up_history"] = _bounded_array(JsonCoerceScript._copy_array(normalized.get("trade_up_history", [])), META_TRANSACTION_HISTORY_LIMIT)
 	normalized["sale_history"] = _bounded_array(JsonCoerceScript._copy_array(normalized.get("sale_history", [])), META_TRANSACTION_HISTORY_LIMIT)
@@ -2395,18 +2348,7 @@ func _housing_order() -> Array:
 	return order
 
 
-func _filtered_packed_ids(values: Array) -> Array:
-	return _filtered_packed_ids_for(
-		values,
-		JsonCoerceScript._copy_array(_store.get("owned_instances", [])),
-		str(_store.get("housing_tier", HOUSING_BACK_ALLEY)),
-		JsonCoerceScript._copy_array(_store.get("owned_containers", []))
-	)
-
-
-func _filtered_packed_ids_for(values: Array, owned_instances: Array, tier: String, containers: Array) -> Array:
-	if values.is_empty():
-		return []
+func _eligible_loadout_ids(owned_instances: Array) -> Dictionary:
 	var owned_lookup := {}
 	var resolver: Variant = _collection_resolver()
 	for instance_value in owned_instances:
@@ -2414,37 +2356,29 @@ func _filtered_packed_ids_for(values: Array, owned_instances: Array, tier: Strin
 		var instance_id := int(instance.get("instance_id", 0))
 		if instance_id > 0 and resolver.is_loadout_eligible(instance):
 			owned_lookup[instance_id] = true
+	return owned_lookup
+
+
+func _filtered_packed_ids(store: Dictionary, starter_card_id := 0) -> Array:
+	var values := JsonCoerceScript._copy_array(store.get("loadout", []))
+	if values.is_empty() and starter_card_id <= 0:
+		return []
+	var remaining := _eligible_loadout_ids(JsonCoerceScript._copy_array(store.get("owned_instances", [])))
 	var result: Array = []
-	var result_lookup := {}
 	for value in values:
 		var id := int(value)
-		if id > 0 and owned_lookup.has(id) and not result_lookup.has(id):
+		if remaining.erase(id):
 			result.append(id)
-			result_lookup[id] = true
+	if str(store.get("housing_tier", HOUSING_BACK_ALLEY)) == HOUSING_BACK_ALLEY:
+		return result
 	var capacity := 0
-	for container_value in containers:
+	for container_value in JsonCoerceScript._copy_array(store.get("owned_containers", [])):
 		var container := JsonCoerceScript._copy_dict(container_value)
 		capacity += maxi(0, int(container.get("capacity", _container_capacity(str(container.get("item_id", ""))))))
-	if tier != HOUSING_BACK_ALLEY and result.size() > capacity:
-		result.resize(capacity)
-	return result
-
-
-func _starter_card_prioritized_loadout(values: Array, owned_instances: Array, tier: String, containers: Array) -> Array:
-	if tier == HOUSING_BACK_ALLEY:
-		return values
-	var starter_card_id := _starter_card_instance_id(owned_instances)
-	if starter_card_id <= 0:
-		return values
-	var capacity := 0
-	for container_value in containers:
-		var container := JsonCoerceScript._copy_dict(container_value)
-		capacity += maxi(0, int(container.get("capacity", _container_capacity(str(container.get("item_id", ""))))))
-	if capacity <= 0:
-		return values
-	var result := values.duplicate()
-	result.erase(starter_card_id)
-	result.push_front(starter_card_id)
+	# On the first home grant the starter card gets a slot before the capacity cut.
+	if starter_card_id > 0 and capacity > 0:
+		result.erase(starter_card_id)
+		result.push_front(starter_card_id)
 	if result.size() > capacity:
 		result.resize(capacity)
 	return result
@@ -2458,31 +2392,6 @@ func _starter_card_instance_id(owned_instances: Array) -> int:
 		if bool(JsonCoerceScript._copy_dict(instance.get("instance_data", {})).get("starter_card", false)):
 			return int(instance.get("instance_id", 0))
 	return 0
-
-
-func _owned_instance_ids() -> Array:
-	var ids: Array = []
-	var seen := {}
-	for instance_value in JsonCoerceScript._copy_array(_store.get("owned_instances", [])):
-		var instance := JsonCoerceScript._copy_dict(instance_value)
-		var id := int(instance.get("instance_id", 0))
-		if id > 0 and not seen.has(id):
-			ids.append(id)
-			seen[id] = true
-	return ids
-
-
-func _loadout_eligible_owned_instance_ids() -> Array:
-	var resolver: Variant = _collection_resolver()
-	var ids: Array = []
-	var seen := {}
-	for instance_value in JsonCoerceScript._copy_array(_store.get("owned_instances", [])):
-		var instance := JsonCoerceScript._copy_dict(instance_value)
-		var id := int(instance.get("instance_id", 0))
-		if id > 0 and resolver.is_loadout_eligible(instance) and not seen.has(id):
-			ids.append(id)
-			seen[id] = true
-	return ids
 
 
 func _owned_instance(instance_id: int) -> Dictionary:

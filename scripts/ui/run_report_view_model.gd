@@ -1104,12 +1104,12 @@ static func build_report_map_snapshot(world_map: Dictionary, timeline: Dictionar
 		if typeof(edge_value) != TYPE_DICTIONARY:
 			continue
 		var edge: Dictionary = edge_value
-		edge_lookup[_edge_id(str(edge.get("a", "")), str(edge.get("b", "")))] = true
+		edge_lookup[WorldMap.edge_id_for_nodes(str(edge.get("a", "")), str(edge.get("b", "")))] = true
 	var route_geometry: Array = []
 	for index in range(path.size() - 1):
 		var a := str(path[index])
 		var b := str(path[index + 1])
-		var edge_id := _edge_id(a, b)
+		var edge_id := WorldMap.edge_id_for_nodes(a, b)
 		if not edge_id.is_empty() and not edge_lookup.has(edge_id):
 			edges.append({"id": edge_id, "a": a, "b": b, "distance": "near", "report_path": true})
 			edge_lookup[edge_id] = true
@@ -1180,16 +1180,6 @@ static func _node_from_array(nodes: Array, node_id: String) -> Dictionary:
 		if str(node.get("id", "")) == node_id:
 			return node
 	return {}
-
-
-static func _edge_id(a: String, b: String) -> String:
-	var left := a.strip_edges()
-	var right := b.strip_edges()
-	if left.is_empty() or right.is_empty() or left == right:
-		return ""
-	if left < right:
-		return "%s--%s" % [left, right]
-	return "%s--%s" % [right, left]
 
 
 static func _last_at(entries: Array, key: String, progress: float) -> int:

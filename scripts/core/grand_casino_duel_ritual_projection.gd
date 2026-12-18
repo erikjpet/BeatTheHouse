@@ -41,10 +41,10 @@ static func normalize_state(value: Variant) -> Dictionary:
 		"schema_version": STATE_VERSION,
 		"ritual_id": RITUAL_ID,
 		"phase_id": phase_id,
-		"phase_entry_receipts": _bounded_strings(source.get("phase_entry_receipts", []), 32),
-		"transition_receipts": _bounded_dictionary(source.get("transition_receipts", {}), 64),
-		"one_shot_receipts": _bounded_dictionary(source.get("one_shot_receipts", {}), 64),
-		"authoritative_duel_ref": _public_authority_ref(_dict(source.get("authoritative_duel_ref", {}))),
+		"phase_entry_receipts": GameRitualRuntime.phase_receipts(source.get("phase_entry_receipts", []), 32),
+		"transition_receipts": GameRitualRuntime.receipt_map(source.get("transition_receipts", {}), 64),
+		"one_shot_receipts": GameRitualRuntime.receipt_map(source.get("one_shot_receipts", {}), 64),
+		"authoritative_duel_ref": _public_authority_ref(JsonCoerce._copy_dict(source.get("authoritative_duel_ref", {}))),
 		"authoritative_result_ref": str(source.get("authoritative_result_ref", "")),
 		"selected_ending": str(source.get("selected_ending", "")),
 		"outcome_receipt": str(source.get("outcome_receipt", "")),
@@ -56,7 +56,7 @@ static func normalize_state(value: Variant) -> Dictionary:
 static func public_projection(duel_state: Dictionary, ritual_state_value: Dictionary, authority: Dictionary, public_crew: Array = []) -> Dictionary:
 	var ritual_state := normalize_state(ritual_state_value)
 	if ritual_state.is_empty(): return {}
-	var public_edge := _public_edge(_dict(authority.get("current_edge", {})))
+	var public_edge := _public_edge(JsonCoerce._copy_dict(authority.get("current_edge", {})))
 	var public_duel := duel_state.duplicate(true)
 	public_duel["current_edge"] = public_edge
 	var outcome := str(duel_state.get("outcome", ""))
@@ -111,7 +111,7 @@ static func sealed_product_projection(duel_state: Dictionary, blackjack_phase: S
 		"route_id": "pit_boss_showdown",
 		"outcome": str(public_duel.get("outcome", "")),
 		"authoritative_result_ref": str(authority.get("authoritative_result_ref", "")),
-		"current_edge": _dict(public_duel.get("current_edge", {})),
+		"current_edge": JsonCoerce._copy_dict(public_duel.get("current_edge", {})),
 	}
 	var projection := public_projection(public_duel, ritual_state, projection_authority, [])
 	if projection.is_empty(): return {}
@@ -158,11 +158,11 @@ static func _rourke_behavior(duel: Dictionary, margin: int, outcome: String) -> 
 	if outcome == "walk_out_clean": return "respect"
 	if outcome == "shown_the_door": return "contempt"
 	if outcome == "taken_out_back": return "confidence"
-	var edge := _dict(duel.get("current_edge", {}))
+	var edge := JsonCoerce._copy_dict(duel.get("current_edge", {}))
 	if bool(edge.get("active", false)) and not bool(edge.get("called", false)): return "suspicion"
 	if margin >= 12: return "realizing_loss"
-	var hands := _array(duel.get("hands", []))
-	if not hands.is_empty() and int(_dict(hands[hands.size() - 1]).get("transfer", 0)) > 0: return "tilt"
+	var hands := JsonCoerce._copy_array(duel.get("hands", []))
+	if not hands.is_empty() and int(JsonCoerce._copy_dict(hands[hands.size() - 1]).get("transfer", 0)) > 0: return "tilt"
 	if margin > 0: return "pressure"
 	if margin < 0: return "confidence"
 	return "arrival" if int(duel.get("hand_index", 0)) == 0 else "pressure"
@@ -197,7 +197,7 @@ static func _controls_for_phase(phase_id: String) -> Array:
 		"reveal":["result.reveal"], "phase_break":["staging.ack_break"], "crowd_change":["staging.ack_crowd"],
 		"outcome_staging":["ending.ack"], "exit":[],
 	}
-	return _array(controls.get(phase_id, []))
+	return JsonCoerce._copy_array(controls.get(phase_id, []))
 
 
 static func _energy_tier(margin: int) -> String:
@@ -220,8 +220,8 @@ static func _public_duel_state(value: Dictionary) -> Dictionary:
 	if not ["active", "complete"].has(status): return {}
 	if not outcome.is_empty() and not DUEL_OUTCOMES.has(outcome): return {}
 	var hands: Array = []
-	for hand_value in _array(value.get("hands", [])):
-		var hand := _dict(hand_value)
+	for hand_value in JsonCoerce._copy_array(value.get("hands", [])):
+		var hand := JsonCoerce._copy_dict(hand_value)
 		hands.append({
 			"hand_index": maxi(0, int(hand.get("hand_index", 0))),
 			"transfer": int(hand.get("transfer", 0)),
@@ -230,9 +230,9 @@ static func _public_duel_state(value: Dictionary) -> Dictionary:
 			"player_cheat_caught": bool(hand.get("player_cheat_caught", false)),
 		})
 	var hand_index := maxi(0, int(value.get("hand_index", 0)))
-	var schedule := _array(value.get("edge_schedule", []))
+	var schedule := JsonCoerce._copy_array(value.get("edge_schedule", []))
 	var current_edge: Dictionary = {}
-	if hand_index < schedule.size(): current_edge = _public_edge(_dict(schedule[hand_index]))
+	if hand_index < schedule.size(): current_edge = _public_edge(JsonCoerce._copy_dict(schedule[hand_index]))
 	return {
 		"version": int(value.get("version", 1)),
 		"status": status,
@@ -311,30 +311,3 @@ static func _canonical(value: Variant) -> Variant:
 		for item in value as Array: result.append(_canonical(item))
 		return result
 	return value
-
-
-static func _bounded_strings(value: Variant, limit: int) -> Array:
-	var result: Array = []
-	for item in _array(value):
-		var text := str(item)
-		if not text.is_empty() and text.length() <= 128 and result.size() < limit: result.append(text)
-	return result
-
-
-static func _bounded_dictionary(value: Variant, limit: int) -> Dictionary:
-	var source := _dict(value)
-	var result: Dictionary = {}
-	var keys: Array = source.keys()
-	keys.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
-	for key in keys:
-		if result.size() >= limit: break
-		result[str(key)] = _dict(source.get(key))
-	return result
-
-
-static func _array(value: Variant) -> Array:
-	return (value as Array).duplicate(true) if typeof(value) == TYPE_ARRAY else []
-
-
-static func _dict(value: Variant) -> Dictionary:
-	return (value as Dictionary).duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}
