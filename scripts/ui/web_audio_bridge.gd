@@ -24,7 +24,7 @@ const WEB_MUSIC_STEM_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", 
 
 const WEB_AUDIO_SCRIPT := """
 (function () {
-	var BRIDGE_VERSION = 17;
+	var BRIDGE_VERSION = 18;
 	var PCM_BUDGET_BYTES = 67108864;
 	if (window.BTHWebAudio && window.BTHWebAudio.version === BRIDGE_VERSION) {
 		return true;
@@ -79,36 +79,35 @@ const WEB_AUDIO_SCRIPT := """
 		}
 		return sum / Math.max(1, count);
 	}
-	// Keep inactive layers compressed. Cue the incoming one silently at
-	// the song's phase so decoding doesn't have to happen on the downbeat.
-	function cueLayer(bridge, group, role, needed) {
-		var src = group.sources[role], ctx = bridge.ctx;
-		if (!!src === needed) return;
-		if (!needed) {
-			delete group.sources[role];
-			src.stop(ctx.currentTime + 0.15);
-			return;
-		}
-		var key = group.layerKeys[role], info = bridge.pcmMeta[key];
-		var buffer = decodeBthImaAdpcm({packed: bridge.pcmBuffers[key]}, ctx);
-		var byteCount = buffer.length * 4;
-		info.bytes += byteCount;
-		bridge.evictPcm([]);
-		src = ctx.createBufferSource();
+	// Each cue owns just one bar and its release. All parts use the
+	// same AudioContext deadline, independent of the room fader updates.
+	function cueLayer(bridge, group, role, bar, when) {
+		var key = group.layerKeys[role];
+		if (!key) return;
+		var info = bridge.pcmMeta[key], ctx = bridge.ctx;
+		var cue = info.cues[bar % info.cues.length];
+		var buffer = decodeBthImaAdpcm({packed: bridge.pcmBuffers[key], cue: cue}, ctx);
+		var src = ctx.createBufferSource();
 		src.buffer = buffer;
-		src.loop = true;
-		// Lock one-bar accents to the exact duration of the full song.
-		var repeats = role === "state_siren" || role.endsWith("_percussion") ? group.bars : 1;
-		var speed = buffer.duration * repeats / group.duration;
-		src.playbackRate.value = speed;
 		src.connect(group.layers[role]);
+		info.bytes += buffer.length * 4;
+		bridge.evictPcm([]);
+		group.notes.set(src, bar);
 		src.onended = function () {
-			info.bytes -= byteCount;
+			if (group.notes.delete(src)) info.bytes -= buffer.length * 4;
 			src.disconnect();
 		};
-		var start = ctx.currentTime + 0.012;
-		src.start(start, (group.position + start - group.startedAt) * speed % buffer.duration);
-		group.sources[role] = src;
+		var start = Math.max(when, ctx.currentTime);
+		src.start(start, start - when);
+	}
+	function cancelNotes(group, bar) {
+		group.notes.forEach(function (index, src) {
+			if (bar === undefined || index === bar) {
+				src.onended();
+				src.onended = null;
+				stopNode(src);
+			}
+		});
 	}
 	// Parallel, phase-aligned paths let a state fade in without rebuilding a
 	// running graph. The dry path is the only audible path in calm play.
@@ -337,6 +336,13 @@ const WEB_AUDIO_SCRIPT := """
 		// Recreate the original held samples before the browser interpolates
 		// the buffer to the device rate. Keep the encoded data compact.
 		var stride = Number(payload.playback_stride || 1);
+		// Index the mono state masters during the existing power scan.
+		// A cue restores the decoder at its first sample, so there is no
+		// full-song decode or second copy of a layer at a transition.
+		var cue = payload.cue, cues = payload.cues;
+		var width = frames / (payload.clips || 1);
+		if (cues && (channels !== 1 || !Number.isInteger(width))) throw new Error("Invalid music bar bank");
+		if (cue) frames = cue.width;
 		var buffer = ctx.createBuffer(channels, frames * stride, sampleRate * stride);
 		var outputs = [];
 		for (var channel = 0; channel < channels; channel += 1) {
@@ -345,10 +351,15 @@ const WEB_AUDIO_SCRIPT := """
 			if (predictor >= 32768) predictor -= 65536;
 			predictors[channel] = predictor;
 			indices[channel] = Math.max(0, Math.min(88, bytes[headerOffset + 2] | 0));
+			if (cue) {
+				predictors[channel] = cue.sample;
+				indices[channel] = cue.index;
+			}
 			outputs[channel] = buffer.getChannelData(channel);
-			outputs[channel].fill(predictor / 32768, 0, stride);
+			outputs[channel].fill(predictors[channel] / 32768, 0, stride);
 		}
-		var nibbleOffset = 0;
+		var nibbleOffset = cue ? cue.frame : 0;
+		if (cues) cues.push({frame: 0, width: width, sample: predictors[0], index: indices[0]});
 		for (var frame = 1; frame < frames; frame += 1) {
 			for (var channel = 0; channel < channels; channel += 1) {
 				var packed = bytes[dataOffset + (nibbleOffset >> 1)] || 0;
@@ -362,6 +373,9 @@ const WEB_AUDIO_SCRIPT := """
 				predictors[channel] += (code & 8) ? -delta : delta;
 				predictors[channel] = clamp(predictors[channel], -32768, 32767);
 				indices[channel] = clamp(indices[channel] + indexTable[code], 0, 88);
+				if (cues && frame % width === 0) {
+					cues.push({frame: frame, width: width, sample: predictors[0], index: indices[0]});
+				}
 				var sample = predictors[channel] / 32768;
 				var offset = frame * stride;
 				for (var repeat = 0; repeat < stride; repeat++) outputs[channel][offset + repeat] = sample;
@@ -560,11 +574,15 @@ const WEB_AUDIO_SCRIPT := """
 			}
 			try {
 				var packed = payload.state_layer ? base64ToBytes(payload.data) : null;
-				var decoded = payload.codec === "bth_ima_adpcm4" ? decodeBthImaAdpcm(packed ? {packed: packed} : payload, this.ctx) : decodePcm16(payload, this.ctx);
+				var cues = packed ? [] : null;
+				var encoded = packed ? {packed: packed, cues: cues, clips: payload.clips} : payload;
+				var decoded = payload.codec === "bth_ima_adpcm4" ? decodeBthImaAdpcm(encoded, this.ctx) : decodePcm16(payload, this.ctx);
 				this.pcmBuffers[key] = packed || decoded;
 				this.pcmMeta[key] = {
 					bytes: packed ? packed.length : decoded.length * decoded.numberOfChannels * 4,
 					lastUsed: ++this.pcmSerial,
+					cues: cues,
+					duration: decoded.duration,
 					power: packed ? bufferPower(decoded) : undefined
 				};
 				var pending = Array.isArray(protectedKeys) ? protectedKeys.slice() : [];
@@ -716,6 +734,7 @@ const WEB_AUDIO_SCRIPT := """
 			};
 			group.layers = {};
 			group.layerKeys = {};
+			group.notes = new Map();
 			group.bars = Number(payload.bars || 1);
 			group.power = {};
 			var hasLayers = stems.some(function (stem) { return stem && stem.state_layer; });
@@ -756,7 +775,8 @@ const WEB_AUDIO_SCRIPT := """
 					var meta = this.pcmMeta[stem.key];
 					if (meta.power === undefined) meta.power = bufferPower(buffer);
 					var parent = role.endsWith("_percussion") ? role.slice(0, -11) : role;
-					group.power[parent] = (group.power[parent] || 0) + meta.power;
+					var factor = stem.state_layer ? meta.duration * group.bars / (meta.cues.length * group.duration) : 1;
+					group.power[parent] = (group.power[parent] || 0) + meta.power * factor;
 				}
 				group.gains[role] = gain;
 				group.keys.push(String(stem.key || ""));
@@ -779,6 +799,18 @@ const WEB_AUDIO_SCRIPT := """
 			}
 			this.musicGroups[groupId] = group;
 			return true;
+		},
+		playMusicBar: function (bar, state) {
+			var group = this.musicGroups.music;
+			if (!group || !group.input) return;
+			cancelNotes(group, bar);
+			if (state === "calm") return;
+			var time = group.startedAt - group.position + bar * group.duration / group.bars;
+			time += Math.round((this.ctx.currentTime - time) / group.duration) * group.duration;
+			var role = "state_" + state;
+			cueLayer(this, group, role, bar, time);
+			cueLayer(this, group, role + "_percussion", bar, time);
+			if (state === "heatmax") cueLayer(this, group, "state_siren", bar, time);
 		},
 		playMusicFill: function (level) {
 			var group = this.musicGroups.music;
@@ -821,7 +853,6 @@ const WEB_AUDIO_SCRIPT := """
 			for (var layer in group.layers) {
 				var db = Number((payload.layer_db || {})[layer]);
 				var level = Number.isFinite(db) && db > -80 ? dbToGain(db) : 0;
-				cueLayer(this, group, layer, level > 0 || layer === payload.pending || layer === payload.pending + "_percussion" || (layer === "state_siren" && payload.pending === "state_heatmax"));
 				group.layers[layer].gain.setTargetAtTime(level, now, 0.025);
 			}
 			if (group.fx) {
@@ -873,6 +904,7 @@ const WEB_AUDIO_SCRIPT := """
 						stopEntry({ source: group.sources[role], gain: group.gains[role] });
 					}
 				}
+				cancelNotes(group);
 				if (group.fill) stopEntry(group.fill);
 				if (group.fx) {
 					for (var mod of group.modulators) stopNode(mod);
@@ -1028,6 +1060,7 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 			payload["playback_stride"] = strides[role]
 		if layers.has(role) and role != "fill":
 			payload["state_layer"] = true
+			payload["clips"] = 1 if role == "state_siren" or role.ends_with("_percussion") else int(stem_set.bars)
 		stem_payloads.append(payload)
 	if stem_payloads.is_empty():
 		return false
@@ -1059,6 +1092,11 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 	return true
 
 
+static func play_music_bar(bar: int, state: String) -> void:
+	if _bridge_ready():
+		_bridge_interface.playMusicBar(bar, state)
+
+
 static func play_music_fill(level: float) -> void:
 	if _bridge_ready():
 		_bridge_interface.playMusicFill(level)
@@ -1075,7 +1113,7 @@ static func music_position() -> float:
 	return float(_bridge_interface.musicPosition()) if _bridge_ready() else -1.0
 
 
-static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db: Dictionary = {}, weights: Dictionary = {}, pending: String = "",
+static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db: Dictionary = {}, weights: Dictionary = {},
 		room_send: Dictionary = {}, room_scale: float = 1.0) -> void:
 	if not available():
 		return
@@ -1089,7 +1127,7 @@ static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db
 	for role_value in WEB_MUSIC_STEM_ROLES:
 		var role := str(role_value)
 		volumes_db[role] = snappedf(float(role_volume_db.get(role, -80.0)), 0.01)
-	var payload_key := JSON.stringify([volumes_db, layer_db, weights, pending, room_send, room_scale])
+	var payload_key := JSON.stringify([volumes_db, layer_db, weights, room_send, room_scale])
 	if str(_last_music_mix_keys.get(safe_group_id, "")) == payload_key:
 		return
 	var now_msec := Time.get_ticks_msec()
@@ -1105,7 +1143,6 @@ static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db
 		"volumes_db": volumes_db,
 		"layer_db": layer_db,
 		"weights": weights,
-		"pending": pending,
 		"room_send": room_send,
 		"room_scale": room_scale,
 	}

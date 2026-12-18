@@ -90,7 +90,9 @@ const MUSIC_FX_LERP_KEYS := [
 const MUSIC_STEM_ROLES := ["pad", "bass", "lead", "drums_low", "drums_high", "tension", "texture"]
 const MUSIC_STEM_PLAYBACK_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", "drums_high", "drums_high_double", "tension", "texture"]
 const MUSIC_STATE_LAYER_ROLES := ["state_heat", "state_heatmax", "state_watched", "state_drunk", "state_showdown", "state_win", "state_broke"]
-const STATE_LAYER_SUFFIX := ":state_layers:v1"
+const STATE_LAYER_SUFFIX := ":state_layers:v2"
+# Start the next native clip in silence, before its downbeat reaches the mixer.
+const STATE_PREROLL := 0.25
 const STATE_SIREN := "state_siren"
 const WEB_PERCUSSION := ["state_heat_percussion", "state_heatmax_percussion", "state_win_percussion"]
 const MUSIC_MIX_LERP_KEYS := ["pad", "bass", "bass_dark", "lead", "drums_low", "drums_high", "drums_high_double", "tension", "texture"]
@@ -216,6 +218,7 @@ var _music_fx_live: Dictionary = {}
 var _music_fx_input_snapshot: Dictionary = {}
 var _stem_players: Dictionary = {}
 var _state_layer_players: Dictionary = {}
+var _state_layer_roles: Dictionary = {}
 var _state_layer_streams: Dictionary = {}
 var _state_layer_from: Dictionary = {}
 var _state_fade := 1.0
@@ -228,6 +231,8 @@ var _music_state_role_live: Dictionary = {}
 var _layer_state := "calm"
 var _requested_layer_state := "calm"
 var _layer_last_bar := -1
+var _layer_cue_bar := -1
+var _layer_cue_state := ""
 var _layer_held_bars := 0
 var _layer_fill_beat := -1.0
 var _layer_fill_state := ""
@@ -1843,17 +1848,16 @@ static func music_send_bus_graph_snapshot() -> Dictionary:
 
 func _ensure_stem_players() -> void:
 	_ensure_music_stem_buses()
-	for role_value in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]:
+	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
 		var role := str(role_value)
-		var players := _state_layer_players if role.begins_with("state_") else _stem_players
-		if players.has(role) and players[role] is AudioStreamPlayer:
+		if _stem_players.has(role) and _stem_players[role] is AudioStreamPlayer:
 			continue
 		var player := AudioStreamPlayer.new()
 		player.name = "MusicStem_%s" % role
-		player.bus = _music_stem_bus_name("state_heatmax" if role == STATE_SIREN else role)
+		player.bus = _music_stem_bus_name(role)
 		player.volume_db = MUSIC_MIN_VOLUME_DB
 		add_child(player)
-		players[role] = player
+		_stem_players[role] = player
 	if _ambient_player == null and _stem_players.has("pad"):
 		_ambient_player = _stem_players["pad"] as AudioStreamPlayer
 
@@ -1942,6 +1946,7 @@ func _reset_state_layers() -> void:
 		player.stop()
 		player.stream = null
 	_state_layer_streams = {}
+	_state_layer_roles.clear()
 	_state_layer_live.clear()
 	_state_layer_from.clear()
 	_state_fade = 1.0
@@ -1952,6 +1957,8 @@ func _reset_state_layers() -> void:
 	_music_state_role_live.clear()
 	_layer_state = "calm"
 	_layer_last_bar = -1
+	_layer_cue_bar = -1
+	_layer_cue_state = ""
 	_layer_held_bars = 0
 	_layer_fill_state = ""
 	_layer_fill_beat = -1.0
@@ -1969,13 +1976,62 @@ func _prepare_state_layers(position: float) -> void:
 		return
 	_touch_pcm_cache_key(key)
 	_layer_last_bar = floori(position / _music_director_bar_seconds())
-	for role in _state_layer_players:
-		var stream: AudioStreamWAV = _state_layer_streams.get(role)
-		if stream == null:
+
+
+static func _state_bar_roles(state: String) -> Array:
+	if state == "calm":
+		return []
+	if state == "heatmax":
+		return ["state_heatmax", STATE_SIREN]
+	return ["state_" + state]
+
+
+# Cue once in the silent lead-in. Only replace a pending bar when the
+# decision changes. The other player finishes the preceding bar's release.
+func _cue_state_bar(bar: int, state: String) -> void:
+	if _layer_cue_bar == bar and _layer_cue_state == state:
+		return
+	_layer_cue_bar = bar
+	_layer_cue_state = state
+	if WebAudioBridgeScript.available():
+		WebAudioBridgeScript.play_music_bar(bar, state)
+		return
+	# Two alternating slots (plus the optional siren) cover every state.
+	var lane := str(bar % 2)
+	for slot: String in _state_layer_players:
+		if slot.ends_with(lane):
+			_state_layer_players[slot].stop()
+			_state_layer_players[slot].stream = null
+			_state_layer_roles.erase(slot)
+	var prepared: Array[AudioStreamPlayer] = []
+	for role: String in _state_bar_roles(state):
+		var clips: Array = _state_layer_streams.get(role, [])
+		if clips.is_empty():
 			continue
-		var player: AudioStreamPlayer = _state_layer_players[role]
-		player.stream = stream
-		player.volume_linear = 0.0
+		var key := ("state_siren_" if role == STATE_SIREN else "state_notes_") + lane
+		var player: AudioStreamPlayer = _state_layer_players.get(key)
+		if player == null:
+			player = AudioStreamPlayer.new()
+			player.name = "MusicStem_" + key
+			add_child(player)
+			_state_layer_players[key] = player
+		_state_layer_roles[key] = role
+		player.bus = _music_stem_bus_name("state_heatmax" if role == STATE_SIREN else role)
+		player.stream = clips[bar % clips.size()]
+		player.volume_linear = _state_layer_gain(role) * float(_state_dry_share.get(role, 1.0))
+		prepared.append(player)
+	if prepared.is_empty():
+		return
+	# The mixer can advance a block while players are being prepared.
+	# Sample the room clock and start both parts under the same lock.
+	var period := _music_director_bar_seconds()
+	var duration := period * maxi(1, int(_current_stem_set.get("bars", 1)))
+	AudioServer.lock()
+	var offset := _director_playback_position() - bar * period
+	offset -= roundf(offset / duration) * duration
+	for player in prepared:
+		_play_audio_player(player, STATE_PREROLL + offset)
+	AudioServer.unlock()
 
 
 func _state_layer_gain(role: String) -> float:
@@ -1984,8 +2040,7 @@ func _state_layer_gain(role: String) -> float:
 			return 0.0
 		role = "state_heatmax"
 	role = role.trim_suffix("_percussion")
-	var weight := float(_state_layer_live.get(role, 0.0))
-	return weight * float(_state_balance.get("trims", {}).get(role, 1.0)) * _state_voice_gain()
+	return float(_state_balance.get("trims", {}).get(role, 1.0)) * _state_voice_gain()
 
 
 func _state_voice_gain() -> float:
@@ -1996,11 +2051,20 @@ func _state_voice_gain() -> float:
 	return gain * (0.6 if audio_calm else 1.0)
 
 
-func _can_switch_layer_state() -> bool:
-	return _requested_layer_state != _layer_state and (
-		_layer_state == "calm" or _requested_layer_state in ["showdown", "watched", "win"]
+func _can_switch_layer_state(requested: String) -> bool:
+	return requested != _layer_state and (
+		_layer_state == "calm" or requested in ["showdown", "watched", "win"]
 		or _layer_held_bars + 1 >= int(MusicStateLayersScript.load_config().min_hold_bars)
 	)
+
+
+func _next_layer_state() -> String:
+	var requested := _requested_layer_state
+	if not _music_event_envelope.is_empty() and not _last_music_state.is_empty():
+		var next_beat := (floorf(_adaptive_tempo_transport_beats / 4.0) + 1.0) * 4.0
+		var input := _music_state_with_event_envelope_at_beat(_last_music_state, next_beat)
+		requested = MusicStateLayersScript.select_state(_normalize_music_mix_input(input))
+	return requested if _can_switch_layer_state(requested) else _layer_state
 
 
 func _poll_layer_fill(beat: float) -> void:
@@ -2009,7 +2073,7 @@ func _poll_layer_fill(beat: float) -> void:
 	if _layer_fill_state != _requested_layer_state:
 		_layer_fill_state = _requested_layer_state
 		_layer_fill_beat = -1.0
-		if _can_switch_layer_state() and MusicStateLayersScript.state_config(_layer_fill_state).get("fill_into", false):
+		if _can_switch_layer_state(_requested_layer_state) and MusicStateLayersScript.state_config(_layer_fill_state).get("fill_into", false):
 			var boundary := MusicOutcomeDirectorModelScript.quantized_boundary(beat, "bar", 4, 4.0)
 			var start := float(boundary.target_transport_beat) - 1.0
 			if start >= beat:
@@ -2044,28 +2108,34 @@ func _sync_state_transport(position: float) -> void:
 	_adaptive_tempo_transport_beats = (completed + (source - bar)) * 4.0
 
 
-func _advance_state_layers(position: float, delta: float) -> void:
+func _advance_state_layers(position: float) -> void:
 	if _state_layer_streams.is_empty():
 		return
 	# Count source bar changes so wraparound and adaptive playback use the song clock.
-	var bar := floori(position / _music_director_bar_seconds())
+	var period := _music_director_bar_seconds()
+	var bar := floori(position / period)
+	var elapsed := position - bar * period
 	if bar != _layer_last_bar:
 		_layer_last_bar = bar
 		_layer_fill_state = ""
 		_layer_fill_beat = -1.0
-		if _can_switch_layer_state():
+		if _can_switch_layer_state(_requested_layer_state):
 			_layer_state = _requested_layer_state
 			_layer_held_bars = 0
 			_state_layer_from = _state_layer_live.duplicate()
 			_state_fade = 0.0
 		else:
 			_layer_held_bars += 1
-	_poll_layer_fill(position * 4.0 / _music_director_bar_seconds())
+		# Catch up by the elapsed part of the bar if a frame missed the cue.
+		_cue_state_bar(bar, _layer_state)
+	_poll_layer_fill(position * 4.0 / period)
+	if period - elapsed <= STATE_PREROLL:
+		var bars := maxi(1, int(_current_stem_set.get("bars", 1)))
+		_cue_state_bar((bar + 1) % bars, _next_layer_state())
 	if _state_fade >= 1.0:
 		return
-	# Use one causal crossfade for the whole arrangement. Independent attack
-	# and release envelopes let two rhythm sections play at full strength.
-	_state_fade = minf(1.0, _state_fade + maxf(delta, 0.0) / MUSIC_MIX_ATTACK_SECONDS)
+	# Only room parts and FX glide. Notes already have their own envelopes.
+	_state_fade = minf(1.0, elapsed / MUSIC_MIX_ATTACK_SECONDS)
 	_blend_state_arrangement()
 
 
@@ -2098,7 +2168,7 @@ func _advance_music_mix(delta: float) -> void:
 	if not _state_layer_streams.is_empty():
 		_sync_state_transport(position)
 		_advance_music_outcome_director()
-	_advance_state_layers(position, delta)
+	_advance_state_layers(position)
 	var safe_delta := maxf(0.0, delta)
 	for key_value in MUSIC_MIX_LERP_KEYS:
 		var key := str(key_value)
@@ -2122,8 +2192,11 @@ func _apply_role_volumes(role_volumes: Dictionary) -> void:
 		if player == null:
 			continue
 		player.volume_db = float(role_volumes.get(role, MUSIC_MIN_VOLUME_DB)) + _gain_to_db(float(_state_dry_share.get(role, 1.0)))
-	for role in _state_layer_players:
-		var layer: AudioStreamPlayer = _state_layer_players[role]
+	for key: String in _state_layer_players:
+		var layer: AudioStreamPlayer = _state_layer_players[key]
+		if not layer.playing:
+			continue
+		var role: String = _state_layer_roles[key]
 		layer.volume_linear = _state_layer_gain(role) * float(_state_dry_share.get(role, 1.0))
 	if WebAudioBridgeScript.available():
 		if _state_layer_streams.is_empty():
@@ -2134,7 +2207,7 @@ func _apply_role_volumes(role_volumes: Dictionary) -> void:
 				if role != "fill":
 					layer_db[role] = _gain_to_db(_state_layer_gain(role))
 			WebAudioBridgeScript.set_music_mix("music", role_volumes, layer_db, _state_layer_live,
-				"state_" + _requested_layer_state, _showdown_room_send(role_volumes), _showdown_room_scale())
+				_showdown_room_send(role_volumes), _showdown_room_scale())
 
 
 func _music_role_volume_db_map(vector: Dictionary) -> Dictionary:
@@ -2434,6 +2507,8 @@ func _balance_state_sends(matrix: Dictionary, fx: Dictionary, volumes: Dictionar
 		return
 	for role in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]:
 		var layer := str(role).begins_with("state_")
+		if layer and not _state_layer_live.has("state_heatmax" if role == STATE_SIREN else role) and role != "state_" + _layer_state:
+			continue
 		var source_db := float(volumes.get(role, MUSIC_MIN_VOLUME_DB))
 		var source := _state_layer_gain(role) if layer else (db_to_linear(source_db) if source_db > MUSIC_MIN_VOLUME_DB else 0.0)
 		# The showdown layer never goes through a second playback head.
@@ -2787,17 +2862,19 @@ func _apply_music_send_matrix(matrix: Dictionary, stem_set: Dictionary, players:
 		return
 	var stems := JsonCoerceScript._copy_dict(stem_set.get("stems", {}))
 	var phase_group := "feature_sends" if feature else "venue_sends"
+	var roles := MUSIC_STEM_PLAYBACK_ROLES if feature else MUSIC_STEM_PLAYBACK_ROLES + _state_layer_players.keys()
 	for effect_value in MUSIC_SEND_EFFECT_ORDER:
 		var effect_key := str(effect_value)
 		var role_sends := JsonCoerceScript._copy_dict(matrix.get(effect_key, {}))
-		var roles := MUSIC_STEM_PLAYBACK_ROLES if feature else MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]
 		for role_value in roles:
-			var role := str(role_value)
-			var key := "%s:%s" % [effect_key, role]
+			var slot := str(role_value)
+			var role: String = _state_layer_roles.get(slot, slot)
+			var key := "%s:%s" % [effect_key, slot]
 			var gain := clampf(float(role_sends.get(role, 0.0)), 0.0, 1.0)
 			var stream: AudioStream = stems.get(role, null)
-			if role.begins_with("state_"):
-				stream = _state_layer_streams.get(role)
+			var layer: AudioStreamPlayer = _state_layer_players.get(slot)
+			if layer != null and layer.playing:
+				stream = layer.stream
 			var player: AudioStreamPlayer = players.get(key, null)
 			if gain <= 0.0001 or stream == null:
 				if player != null:
@@ -2808,17 +2885,19 @@ func _apply_music_send_matrix(matrix: Dictionary, stem_set: Dictionary, players:
 				continue
 			if player == null:
 				player = AudioStreamPlayer.new()
-				player.name = "%sSend_%s_%s" % ["Feature" if feature else "Music", effect_key, role]
+				player.name = "%sSend_%s_%s" % ["Feature" if feature else "Music", effect_key, slot]
 				player.bus = _music_send_bus_name(effect_key)
 				player.volume_db = MUSIC_MIN_VOLUME_DB
 				add_child(player)
 				players[key] = player
 			if player.stream != stream or not player.playing:
 				player.stream = stream
-				var offset := _director_playback_position()
-				if role == STATE_SIREN:
-					offset = fposmod(offset, stream.get_length())
-				_play_audio_player(player, offset, phase_group)
+				if layer != null:
+					AudioServer.lock()
+					_play_audio_player(player, layer.get_playback_position(), phase_group)
+					AudioServer.unlock()
+				else:
+					_play_audio_player(player, _director_playback_position(), phase_group)
 			player.volume_db = _gain_to_db(gain)
 
 
@@ -3460,7 +3539,7 @@ func _generate_ambient_data_thread(profile: Dictionary, cache_key: String, token
 	if stage == AMBIENT_STAGE_FULL and not stem_set.is_empty() and str(profile.get("authored_track_id", "")).is_empty():
 		layers = _state_layer_pcm_data(context, token)
 		if not layers.is_empty() and not _generation_was_cancelled(token):
-			stem_set["state_balance"] = _state_room_balance(stem_set.stems, layers, token)
+			stem_set["state_balance"] = _state_room_balance(stem_set.stems, layers, context, token)
 	if stage == AMBIENT_STAGE_WEB:
 		if not stem_set.is_empty() and str(profile.get("authored_track_id", "")).is_empty():
 			stem_set["state_layers"] = _prebuilt_state_layers(profile)
@@ -3723,7 +3802,7 @@ func _procedural_stem_pcm_contract_from_context(profile: Dictionary, context: Di
 
 # Estimate source power once in the generation worker. Sample across every
 # phrase with a stride coprime to the stem renderer's repeated frame groups.
-func _state_room_balance(stems: Dictionary, layers: Dictionary, token: int) -> Dictionary:
+func _state_room_balance(stems: Dictionary, layers: Dictionary, context: Dictionary, token: int) -> Dictionary:
 	const STRIDE := 97
 	var neutral := _neutral_music_mix_vector()
 	var parts: Array[PackedByteArray] = []
@@ -3746,14 +3825,17 @@ func _state_room_balance(stems: Dictionary, layers: Dictionary, token: int) -> D
 			continue
 		if token > 0 and _generation_was_cancelled(token):
 			return {}
-		var data: PackedByteArray = layers[role].data
+		# Normalize to the song's playing time, excluding the silent cue
+		# and accounting for releases sounding over the following bar.
+		var clips: Array = layers[role]
 		total = 0.0
-		count = 0
-		for offset in range(0, data.size(), STRIDE * 2):
-			var sample := float(data.decode_s16(offset)) / 32768.0
-			total += sample * sample
-			count += 1
-		power[role] = total / maxi(1, count)
+		for clip: AudioStreamWAV in clips:
+			var data := clip.data
+			for offset in range(0, data.size(), STRIDE * 2):
+				var sample := float(data.decode_s16(offset)) / 32768.0
+				total += sample * sample
+		var frames := float(context.beat_period) * 4 * clips.size() * int(clips[0].mix_rate)
+		power[role] = total * STRIDE / frames
 	return MusicStateLayersScript.room_balance(power)
 
 
@@ -3761,22 +3843,23 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 	var song := _state_layer_context(context)
 	var bars := int(song.bars)
 	var beat := float(song.beat_period)
-	var total_bytes := int(song.frames) * 2 * (MUSIC_STEM_PLAYBACK_ROLES.size() + MUSIC_STATE_LAYER_ROLES.size())
-	# Include the repeating siren, transition fill and the existing short beds.
+	# Budget for the lead-in and release of every clip, including late slides.
+	var room_bytes := int(song.frames) * 2 * MUSIC_STEM_PLAYBACK_ROLES.size()
+	var clip_seconds := (beat * 4 + STATE_PREROLL + 0.6) * (bars * MUSIC_STATE_LAYER_ROLES.size() + 1)
+	clip_seconds += bars * 0.7 * beat + beat + 0.6
 	var short_beds := (INSTANT_BED_SECONDS + float(song.step_period) * PRIMER_STEPS) * MUSIC_STEM_PLAYBACK_ROLES.size()
-	var overhead := int((beat * 5 + 0.6 + short_beds) * SAMPLE_RATE * 2)
-	var rate := 22050 if web or total_bytes + overhead > _pcm_cache_budget_bytes else SAMPLE_RATE
-	var frames := int(float(song.duration) * rate)
+	var total_bytes := room_bytes + int((clip_seconds + short_beds) * SAMPLE_RATE * 2)
+	var rate := 22050 if web or total_bytes > _pcm_cache_budget_bytes else SAMPLE_RATE
+	var bar_frames := roundi(beat * 4 * rate)
 	var noise := _state_noise(rate)
 	var full_noise := _state_noise(SAMPLE_RATE) if web else noise
 	var streams := {}
 	var voice_cache := {}
 	var siren := PackedFloat32Array()
-	siren.resize(int(beat * 4 * rate))
+	siren.resize(bar_frames)
 	for role in MUSIC_STATE_LAYER_ROLES:
 		var state := str(role).trim_prefix("state_")
-		var samples := PackedFloat32Array()
-		samples.resize(frames)
+		var clips: Array[PackedFloat32Array] = []
 		# The noise hits repeat the same score every bar. Keep them at
 		# 44.1 kHz without storing another whole song at that rate.
 		var drums := PackedFloat32Array()
@@ -3784,6 +3867,8 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 		if web and drum_role in WEB_PERCUSSION:
 			drums.resize(int(beat * 4 * SAMPLE_RATE))
 		for bar in range(bars):
+			var samples := PackedFloat32Array()
+			samples.resize(bar_frames)
 			for event in MusicStateLayersScript.layer_events(state, song, bar, state):
 				if token > 0 and _generation_was_cancelled(token):
 					return {}
@@ -3795,16 +3880,40 @@ func _state_layer_pcm_data(context: Dictionary, token: int, web: bool = false) -
 					if bar == 0:
 						_render_state_event(siren, event, 0, beat, rate, noise, voice_cache)
 					continue
-				_render_state_event(samples, event, bar * 4, beat, rate, noise, voice_cache)
+				_render_state_event(samples, event, 0, beat, rate, noise, voice_cache, int(bar * 4 * beat * rate))
+			clips.append(samples)
 		if not drums.is_empty():
 			streams[drum_role] = _state_stream(drums, SAMPLE_RATE, token)
 			if streams[drum_role] == null:
 				return {}
-		streams[role] = _state_stream(samples, rate, token)
+		streams[role] = _state_bar_clips(clips, rate, token, web)
 		if streams[role] == null:
 			return {}
-	streams[STATE_SIREN] = _state_stream(siren, rate, token)
+	streams[STATE_SIREN] = _state_bar_clips([siren], rate, token, web)
 	streams["fill"] = _state_fill_stream(beat, SAMPLE_RATE if web else rate, token, full_noise)
+	return streams
+
+
+# Keep the release with the bar that played the note. A late slide can
+# even start on the following downbeat. No note wraps into a new clip.
+func _state_bar_clips(clips: Array[PackedFloat32Array], rate: int, token: int, web: bool) -> Variant:
+	if web:
+		# One packed file per role with equal-size, independently cueable bars.
+		var width := 0
+		for clip in clips:
+			width = maxi(width, clip.size())
+		var packed := PackedFloat32Array()
+		for clip in clips:
+			clip.resize(width)
+			packed.append_array(clip)
+		return _state_stream(packed, rate, token)
+	var streams: Array[AudioStreamWAV] = []
+	for clip in clips:
+		var stream := _state_stream(clip, rate, token, roundi(STATE_PREROLL * rate))
+		if stream == null:
+			return null
+		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
+		streams.append(stream)
 	return streams
 
 
@@ -3829,37 +3938,33 @@ func _state_fill_stream(beat: float, rate: int, token: int, noise: PackedFloat32
 	return stream
 
 
-func _state_stream(samples: PackedFloat32Array, rate: int, token: int) -> AudioStreamWAV:
-	var pcm := _empty_pcm(samples.size())
+func _state_stream(samples: PackedFloat32Array, rate: int, token: int, lead_frames: int = 0) -> AudioStreamWAV:
+	var pcm := _empty_pcm(samples.size() + lead_frames)
 	for i in range(samples.size()):
 		if token > 0 and i % GENERATION_CANCEL_CHECK_FRAMES == 0 and _generation_was_cancelled(token):
 			return null
-		_write_i16(pcm, i * 2, _soft_limit(samples[i]))
-	return _ambient_stream_from_data_with_rate(pcm, samples.size(), rate)
+		_write_i16(pcm, (i + lead_frames) * 2, _soft_limit(samples[i]))
+	return _ambient_stream_from_data_with_rate(pcm, samples.size() + lead_frames, rate)
 
 
-func _render_state_event(samples: PackedFloat32Array, event: Dictionary, beat_offset: int, beat: float, rate: int, noise: PackedFloat32Array, cache: Dictionary) -> void:
+func _render_state_event(samples: PackedFloat32Array, event: Dictionary, beat_offset: int, beat: float, rate: int, noise: PackedFloat32Array, cache: Dictionary, phase_offset: int = 0) -> void:
 	var start := int((beat_offset + float(event.t)) * beat * rate)
 	var voice := str(event.voice)
 	# Render identical notes once. Keep the noise and slide phases tied to their onset.
-	var phase := start if voice in ["slide", "snare", "hat", "clap"] else 0
+	var phase := start + phase_offset if voice in ["slide", "snare", "hat", "clap"] else 0
 	var key := [voice, event.midi, event.d, phase]
 	var wave: PackedFloat32Array
 	if cache.has(key):
 		wave = cache[key]
 	else:
-		wave = _state_voice_samples(event, beat, rate, noise, start)
+		wave = _state_voice_samples(event, beat, rate, noise, start + phase_offset)
 		if phase == 0:
 			cache[key] = wave
-	# Wrap releases, including slides that start exactly on the next downbeat.
 	var gain := float(event.vel) * MusicStateLayersScript.VOICE_SCALE
-	var index := start % samples.size()
-	var size := samples.size()
+	if start + wave.size() > samples.size():
+		samples.resize(start + wave.size())
 	for i in range(wave.size()):
-		samples[index] += wave[i] * gain
-		index += 1
-		if index == size:
-			index = 0
+		samples[start + i] += wave[i] * gain
 
 
 func _state_voice_samples(event: Dictionary, beat: float, rate: int, noise: PackedFloat32Array, start: int) -> PackedFloat32Array:
@@ -4336,8 +4441,8 @@ func _prebuilt_state_layers(profile: Dictionary) -> Dictionary:
 
 # The desktop renderer holds each sample for one stride. Let the Web
 # decoder restore those steps first on the parts that carry most of the
-# upper harmonics. Allow for both sides of a crossfade and a pending cue.
-func _web_playback_strides(stems: Dictionary, layers: Dictionary) -> Dictionary:
+# upper harmonics. Budget for one playing bar and one cue or release.
+func _web_playback_strides(stems: Dictionary, layers: Dictionary, bars: int) -> Dictionary:
 	var available := _pcm_cache_budget_bytes
 	for stream: AudioStreamWAV in stems.values():
 		available -= stream.data.size() + stream.loop_end * 4
@@ -4352,9 +4457,9 @@ func _web_playback_strides(stems: Dictionary, layers: Dictionary) -> Dictionary:
 			continue
 		available -= stream.data.size()
 		if role in MUSIC_STATE_LAYER_ROLES:
-			peak_layer = maxi(peak_layer, stream.loop_end * 4)
+			peak_layer = maxi(peak_layer, int(stream.loop_end / bars) * 4)
 		else:
-			available -= stream.loop_end * 4
+			available -= stream.loop_end * 4 * 2
 	available -= peak_layer * 2
 	var strides := {}
 	for role in ["pad", "lead", "bass", "bass_dark", "drums_high", "drums_high_double", "drums_low", "texture"]:
@@ -4390,7 +4495,7 @@ func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
 	contract["sample_rate"] = rate
 	contract["track_id"] = "web_prebuilt_%s_%s" % [archetype_id, str(profile.get("palette_id", ""))]
 	contract["state_layers"] = _prebuilt_state_layers(profile)
-	contract["playback_strides"] = _web_playback_strides(stems, contract.state_layers)
+	contract["playback_strides"] = _web_playback_strides(stems, contract.state_layers, bars)
 	contract["state_config"] = MusicStateLayersScript.load_config().states
 	contract["room_drive"] = SHOWDOWN_ROOM_DRIVE
 	contract["neutral_mix"] = _neutral_music_mix_vector()
@@ -5451,8 +5556,8 @@ func _play_stem_set(stem_set: Dictionary, resume_position: float, stage: String)
 	if stage == AMBIENT_STAGE_FULL and str(stem_set.get("profile", {}).get("authored_track_id", "")).is_empty():
 		_prepare_state_layers(safe_position)
 	if not web_audio_playback:
-		# Prepare resources first. Submit the room and its layers in one
-		# mixer block, with no file access or synthesis under the lock.
+		# Submit the room stems in one mixer block. The state clips cue
+		# against this transport shortly before their own downbeats.
 		var layered := not _state_layer_streams.is_empty()
 		if layered:
 			AudioServer.lock()
@@ -5460,9 +5565,6 @@ func _play_stem_set(stem_set: Dictionary, resume_position: float, stage: String)
 			if player.stream != null:
 				_play_audio_player(player, safe_position, "venue_stems")
 		if layered:
-			for player: AudioStreamPlayer in _state_layer_players.values():
-				if player.stream != null:
-					_play_audio_player(player, fposmod(safe_position, player.stream.get_length()), "venue_stems")
 			AudioServer.unlock()
 	if _web_audio_stem_set_bridge_allowed(stem_set, "music", stage):
 		_play_web_music_stems_if_needed(_current_cache_key, stem_set, role_volumes, safe_position)
