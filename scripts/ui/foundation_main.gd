@@ -322,7 +322,6 @@ var room_game_source_cache: Dictionary = {}
 var game_module_script_cache: Dictionary = {}
 var _web_game_script_bundle: Script
 var game_module_script_prewarm_requests: Dictionary = {}
-var run_ui_script_prewarm_results: Dictionary = {}
 var script_prewarm_terminal_results: Dictionary = {}
 var script_prewarm_thread: Thread
 var script_prewarm_stopping := false
@@ -330,7 +329,6 @@ var _pending_cabinet_open: Dictionary = {}
 var _scratch_cabinet_entry_art: Array = []
 var _presentation_reading := false
 var _presentation_reads := {}
-var _game_prewarm_context_ids: Array = []
 var current_game_state_key: String = ""
 var pending_event_choice_popup_snapshot: Dictionary:
 	get:
@@ -676,6 +674,7 @@ var input_policy: InputPolicy = InputPolicy.new(self)
 var inventory_ui: InventoryUi = InventoryUi.new(self)
 var load_session: LoadSession = LoadSession.new(self)
 var main_menu: MainMenu = MainMenu.new(self)
+var store_saves := MetaItems.StoreSaves.new(self)
 var meta_items: MetaItems = MetaItems.new(self)
 var numbers_desk: NumbersDesk = NumbersDesk.new(self)
 var object_panel: ObjectPanel = ObjectPanel.new(self)
@@ -745,7 +744,7 @@ func _ready() -> void:
 	_build_ui()
 	_mark_boot_event("ui_built")
 	settings.surface_user_settings_load_outcome()
-	settings.surface_durable_load_outcome("Profile progress", profile_inventory.last_load_result())
+	store_saves.surface_durable_load_outcome("Profile progress", profile_inventory.last_load_result())
 	_refresh()
 	_mark_boot_event("main_menu_interactive", {
 		"screen": current_screen,
@@ -1199,11 +1198,6 @@ func _exit_tree() -> void:
 			push_error("Pending run save failed during scene exit: %s" % error_string(save_error))
 
 
-func _load_script_prewarm_path_on_worker(script_path: String) -> Variant:
-	# Workers receive paths only.
-	return ResourceLoader.load(script_path)
-
-
 func _initialize_perf_telemetry() -> void:
 	if PersistencePathsScript.distribution_build() or perf_telemetry_overlay != null or not _perf_telemetry_requested():
 		return
@@ -1248,11 +1242,11 @@ func _advance_cabinet_open() -> void:
 
 
 func _set_active_game_binding(game_id: String = "") -> void:
-	cabinet_entry.set_active_game_binding(game_id)
+	surface_clock.set_active_game_binding(game_id)
 
 
 func back_to_environment() -> void:
-	cabinet_entry.back_to_environment()
+	table_commands.back_to_environment()
 
 
 func _finish_chunked_game_exit() -> void:
@@ -2251,7 +2245,7 @@ func _refresh_after_atomic_travel(expected_run: RunState, journey_id: String, pr
 
 
 func _travel_destination_preparation_ready_for_acknowledgement() -> bool:
-	return not travel_transition.travel_destination_preparation_is_current() \
+	return not room_catalog.travel_destination_preparation_is_current() \
 		or not bool(travel_destination_preparation.get("requested", false)) \
 		or bool(travel_destination_preparation.get("ready", false))
 
@@ -2418,49 +2412,18 @@ func _prewarm_run_ui_after_web_start() -> void:
 		if not script_loader.run_ui_stage_scripts_ready(run_ui_build_stage):
 			await get_tree().process_frame
 			continue
-		if not script_loader.build_next_run_ui_stage():
+		if not FoundationScreenBuilderScript.build_next_run_ui_stage(self):
 			return
 		if not run_ui_built and script_loader.run_ui_stage_scripts_ready(run_ui_build_stage):
-			if not script_loader.build_next_run_ui_stage():
+			if not FoundationScreenBuilderScript.build_next_run_ui_stage(self):
 				return
 		if not run_ui_built:
 			await get_tree().process_frame
 	run_ui_build_in_progress = false
 
 
-func _request_game_module_script_prewarm() -> void:
-	if library == null or (OS.has_feature("web") and _game_prewarm_context_ids.is_empty()):
-		return
-	for definition_value in library.games:
-		if typeof(definition_value) != TYPE_DICTIONARY:
-			continue
-		if not _game_prewarm_context_ids.is_empty() and not str(definition_value.get("id", "")) in _game_prewarm_context_ids:
-			continue
-		var module_path := str((definition_value as Dictionary).get("module_path", "")).strip_edges()
-		if module_path.is_empty() or module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
-			continue
-		if game_module_script_cache.has(module_path):
-			if generator != null:
-				generator.cache_game_module_script(module_path, game_module_script_cache.get(module_path) as Script)
-			continue
-		var resolved_ui_script := script_prewarm_terminal_results.get(module_path) as Script
-		if resolved_ui_script == null:
-			resolved_ui_script = run_ui_script_prewarm_results.get(module_path) as Script
-		if resolved_ui_script == null:
-			resolved_ui_script = script_loader.installed_run_ui_script_for_path(module_path)
-		if resolved_ui_script != null:
-			script_loader.cache_game_module_script(module_path, resolved_ui_script)
-			continue
-		if script_prewarm_terminal_results.has(module_path):
-			continue
-		if game_module_script_prewarm_requests.has(module_path):
-			continue
-		if OS.has_feature("web"):
-			var order: Array = WEB_CABINET_LOAD_ORDER.get(str(definition_value.get("id", "")), [])
-			for path: String in order:
-				if path != module_path and not ResourceLoader.has_cached(path):
-					script_loader.queue_script_prewarm_request(game_module_script_prewarm_requests, path)
-		script_loader.queue_script_prewarm_request(game_module_script_prewarm_requests, module_path)
+func _request_game_module_script_prewarm(game_ids: Array = []) -> void:
+	script_loader.queue_game_scripts(game_ids)
 
 
 func _prepare_main_menu_bottle_game() -> void:
@@ -2649,15 +2612,6 @@ func _game_test_spin_group(label_text: String, target_id: String) -> VBoxContain
 	return practice.game_test_spin_group(label_text, target_id)
 
 
-func _build_run_screen() -> void:
-	FoundationScreenBuilderScript.build_run_screen(self)
-	heat_gain_feedback_overlay = HeatGainFeedbackOverlayScript.new()
-	heat_gain_feedback_overlay.name = "HeatGainFeedbackOverlay"
-	heat_gain_feedback_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	heat_gain_feedback_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	run_screen.add_child(heat_gain_feedback_overlay)
-
-
 func _bind_run_state_presentation_signals() -> void:
 	status_hud.bind_run_state_presentation_signals()
 
@@ -2765,7 +2719,7 @@ func _refresh_run_boundary() -> bool:
 
 
 func _finish_foundation_refresh(room_prepared: bool = false) -> void:
-	if travel_transition.travel_destination_preparation_is_current():
+	if room_catalog.travel_destination_preparation_is_current():
 		var prepared_signature: PackedByteArray = travel_destination_preparation.get("signature", PackedByteArray())
 		if not prepared_signature.is_empty() and prepared_signature != room_catalog.environment_snapshot_signature():
 			travel_destination_preparation["stage"] = 0
@@ -2774,7 +2728,7 @@ func _finish_foundation_refresh(room_prepared: bool = false) -> void:
 			travel_destination_preparation["signature"] = PackedByteArray()
 		travel_destination_preparation["requested"] = true
 		return
-	if travel_destination_reuse_on_refresh and travel_transition.travel_destination_preparation_matches_room() \
+	if travel_destination_reuse_on_refresh and room_catalog.travel_destination_preparation_matches_room() \
 			and bool(travel_destination_preparation.get("ready", false)) \
 			and travel_destination_preparation.get("signature", PackedByteArray()) == room_catalog.environment_snapshot_signature():
 		status_hud.refresh_financial_hud_if_dirty()
@@ -2854,7 +2808,7 @@ func _render_start_screen() -> void:
 
 
 func _render_environment_screen() -> void:
-	if not script_loader.ensure_run_ui_built():
+	if not FoundationScreenBuilderScript.ensure_run_ui_built(self):
 		return
 	_prepare_room_presentation_at_boundary()
 	_render_prepared_environment_screen()
@@ -3287,18 +3241,18 @@ func current_solver_selection() -> Dictionary:
 
 
 func hover_interactable_object(object_id: String) -> bool:
-	return room_interaction.hover_interactable_object(object_id)
+	return room_catalog.hover_interactable_object(object_id)
 
 
 func focus_interactable_object(object_id: String, refresh_stale_canvas: bool = true) -> bool:
-	return room_interaction.focus_interactable_object(object_id, refresh_stale_canvas)
+	return room_catalog.focus_interactable_object(object_id, refresh_stale_canvas)
 
 
 func focus_interactable_object_from_view(object_data: Dictionary) -> bool:
 	var object_id := str(object_data.get("object_id", ""))
 	if object_id.is_empty():
 		return false
-	return room_interaction.focus_interactable_object_with_data(object_id, object_data, false)
+	return room_catalog.focus_interactable_object_with_data(object_id, object_data, false)
 
 
 func activate_interactable_object(object_id: String, from_room_input: bool = false) -> bool:
@@ -3314,7 +3268,7 @@ func _resolve_character_offer_response(offer_id: String, token: Dictionary, acce
 
 
 func _activate_attached_room_action(target_object_id: String, action_key: String) -> bool:
-	return offers.activate_attached_room_action(target_object_id, action_key)
+	return room_interaction.activate_attached_room_action(target_object_id, action_key)
 
 
 func _finish_deferred_scenario_sequence_action(object_data: Dictionary, action: Dictionary) -> void:
@@ -3375,11 +3329,11 @@ func _show_interactable_event_popup(event_id: String, confirm_walk_choice: Strin
 
 
 func clear_interaction_focus(animate_camera_return: bool = false, refresh_presentation: bool = true) -> void:
-	room_interaction.clear_interaction_focus(animate_camera_return, refresh_presentation)
+	room_catalog.clear_interaction_focus(animate_camera_return, refresh_presentation)
 
 
 func _on_environment_object_hovered(object_id: String) -> void:
-	room_interaction.hover_interactable_object(object_id)
+	room_catalog.hover_interactable_object(object_id)
 
 
 func _on_environment_object_focused(object_id: String) -> void:
@@ -3488,10 +3442,6 @@ func _vector2_to_dict(value: Vector2) -> Dictionary:
 	if EnvironmentInteractionViewModelScript != null:
 		return EnvironmentInteractionViewModelScript.vector2_to_dict(value)
 	return {"x": value.x, "y": value.y}
-
-
-func _vector2_from_dict(value: Variant, fallback: Vector2 = Vector2.ZERO) -> Vector2:
-	return EnvironmentInteractionViewModelScript.vector2_from_dict(value, fallback)
 
 
 func _game_view_snapshot(read_only_render_result: bool = false) -> Dictionary:
@@ -3758,9 +3708,15 @@ func _is_meta_session() -> bool:
 	return meta_session_active and run_state != null and bool(run_state.narrative_flags.get("_meta_home_session", false))
 
 
+func meta_session() -> MetaSessionController:
+	if meta_session_controller == null:
+		meta_session_controller = MetaSessionController.new()
+	meta_session_controller.configure(library, meta_collection_service)
+	return meta_session_controller
+
+
 func _meta_pawn_location_id() -> String:
-	meta_items.ensure_meta_session_controller()
-	return meta_session_controller.pawn_location_id()
+	return meta_session().pawn_location_id()
 
 
 func _apply_meta_environment(location_id: String) -> Dictionary:
@@ -3768,8 +3724,7 @@ func _apply_meta_environment(location_id: String) -> Dictionary:
 
 
 func _meta_interactable_object_view_list() -> Array:
-	meta_items.ensure_meta_session_controller()
-	return meta_session_controller.interactable_object_view_list(meta_session_location_id, run_state, hover_target_id, focus_target_id, selected_object_id)
+	return meta_session().interactable_object_view_list(meta_session_location_id, run_state, hover_target_id, focus_target_id, selected_object_id)
 
 
 func open_meta_container(container_id: String = "") -> void:
@@ -3907,8 +3862,7 @@ func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) 
 
 
 func _collection_reveal_text(result: Dictionary) -> String:
-	meta_items.ensure_meta_session_controller()
-	return meta_session_controller.collection_reveal_text(result)
+	return meta_session().collection_reveal_text(result)
 
 
 func _release_version_text() -> String:
@@ -4146,6 +4100,7 @@ func _selected_stake_for_range(range: Dictionary) -> int:
 
 func _stake_range(action_view: Dictionary = {}) -> Dictionary:
 	if FoundationActionViewModelScript == null and not script_loader.ensure_run_ui_stage_scripts(0):
+		FoundationScreenBuilderScript.present_run_ui_unavailable(self)
 		return {"min": 0, "max": 0, "default": 0, "has_valid": false}
 	if action_view.is_empty():
 		return _presentation_value("stake_range", FoundationActionViewModelScript.stake_range.bind(self))
@@ -4154,6 +4109,7 @@ func _stake_range(action_view: Dictionary = {}) -> Dictionary:
 
 func _stake_range_from_action_view(action_view: Dictionary = {}) -> Dictionary:
 	if FoundationActionViewModelScript == null and not script_loader.ensure_run_ui_stage_scripts(0):
+		FoundationScreenBuilderScript.present_run_ui_unavailable(self)
 		return {"min": 0, "max": 0, "default": 0, "has_valid": false}
 	return FoundationActionViewModelScript.stake_range_from_action_view(self, action_view)
 
@@ -4387,23 +4343,19 @@ func _on_world_map_holder_gui_input(event: InputEvent) -> void:
 
 
 func _meta_travel_target_ids() -> Array:
-	meta_items.ensure_meta_session_controller()
-	return meta_session_controller.travel_target_ids(meta_session_location_id)
+	return meta_session().travel_target_ids(meta_session_location_id)
 
 
 func _meta_travel_choice(target_id: String) -> Dictionary:
-	meta_items.ensure_meta_session_controller()
-	return meta_session_controller.travel_choice(target_id, meta_session_location_id)
+	return meta_session().travel_choice(target_id, meta_session_location_id)
 
 
 func _meta_world_map_snapshot() -> Dictionary:
-	meta_items.ensure_meta_session_controller()
-	return meta_session_controller.world_map_snapshot(meta_session_location_id, selected_world_map_node_id)
+	return meta_session().world_map_snapshot(meta_session_location_id, selected_world_map_node_id)
 
 
 func _meta_archetype_id_for_location(node_id: String) -> String:
-	meta_items.ensure_meta_session_controller()
-	return meta_session_controller.archetype_id_for_location(node_id)
+	return meta_session().archetype_id_for_location(node_id)
 
 
 func _world_route_for_target(target_id: String) -> Dictionary:

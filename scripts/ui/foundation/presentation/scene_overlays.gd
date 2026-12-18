@@ -606,8 +606,7 @@ func _attribute_glyph_legend_panel() -> Control:
 		cell.add_theme_constant_override("separation", 3)
 		cell.tooltip_text = str(entry.get("description", entry.get("label", "")))
 		var badge: Dictionary = entry.get("badge", {}) if typeof(entry.get("badge", {})) == TYPE_DICTIONARY else {}
-		FoundationMain.AttributeBadgeRowScript.warm_cache([badge], 16)
-		cell.add_child(FoundationMain.AttributeBadgeRowScript.control_row([badge], 16))
+		FoundationMain.AttributeBadgeRowScript.add_to(cell, [badge])
 		row.add_child(cell)
 	return panel
 

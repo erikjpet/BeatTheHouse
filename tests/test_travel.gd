@@ -26,8 +26,8 @@ class CabinetEntryHost extends FoundationMain:
 		paths.erase("res://scripts/games/pull_tabs.gd")
 		return paths
 
-	func _request_game_module_script_prewarm() -> void:
-		super._request_game_module_script_prewarm()
+	func _request_game_module_script_prewarm(game_ids: Array = []) -> void:
+		super._request_game_module_script_prewarm(game_ids)
 		game_module_script_prewarm_requests.erase(GameModuleRegistryScript.SLOT_MODULE_PATH)
 		game_module_script_prewarm_requests.erase(SCRATCH_TICKETS_MODULE_PATH)
 		game_module_script_prewarm_requests.erase("res://scripts/games/pull_tabs.gd")
