@@ -49,3 +49,13 @@ jobs:
             Write-Host $text
             throw "The staged game failed to boot."
           }
+      - name: Exercise Coin Pusher with the native solver required
+        env:
+          BTH_FORCE_DISTRIBUTION_NATIVE_REQUIRED: '1'
+        run: |
+          $godot = Get-ChildItem .tools/godot-*/*_console.exe
+          $replay = & $godot.FullName --headless --path . res://tests/coin_pusher/coin_pusher_export_parity_runner.tscn
+          $replay | Write-Host
+          if ($LASTEXITCODE -ne 0 -or !($replay -match '"solver_backend":"native_v3"')) {
+            throw "The Coin Pusher replay did not finish on the native solver."
+          }

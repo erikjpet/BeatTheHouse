@@ -17,6 +17,11 @@ FORBIDDEN_PATHS = {
     "assets/art/ui/source_index.json",
     "data/art/art_manifest.json",
 }
+WINDOWS_IMPORT_SCRIPTS = {
+    "scripts/ui/city/import_city_batches.gd",
+    "scripts/ui/city/city_mesh_batch.gd",
+    "scripts/ui/city/city_surface_tiles.gd",
+}
 FORBIDDEN_PREFIXES = (
     ".tmp/",
     "branding/",
@@ -170,10 +175,11 @@ def verify_depot_paths(paths: set[str]) -> None:
         "build_manifest.json", "addons/coin_pusher_native/coin_pusher_native.gdextension",
         ".godot/extension_list.cfg", ".godot/global_script_class_cache.cfg", ".godot/uid_cache.bin",
     }
+    excluded = FORBIDDEN_PATHS | WINDOWS_IMPORT_SCRIPTS
     for folder in ("assets", "data", "scenes", "scripts"):
         for source in (root / folder).rglob("*"):
             path = source.relative_to(root).as_posix()
-            if path in FORBIDDEN_PATHS or path.startswith(("scripts/tests/", "assets/audio/music_web/", "assets/audio/sfx_web/")):
+            if path in excluded or path.startswith(("scripts/tests/", "assets/audio/music_web/", "assets/audio/sfx_web/")):
                 continue
             if source.suffix == ".gd":
                 expected.update((path + ".remap", path + "c"))
