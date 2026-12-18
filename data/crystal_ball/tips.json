@@ -74,7 +74,7 @@
    "cookie": "Linda is holding something for you."
   },
   "pay_cage_marker": {
-   "hud": "Pay the Cage ATM marker before claiming your card.",
+   "hud": "Pay the Cage ATM marker first.",
    "ball": "Settle your marker.",
    "teller": "Pay the Cage ATM marker before claiming your card.",
    "cookie": "A paid marker clears the way."
@@ -86,7 +86,7 @@
    "cookie": "Someone powerful wants a word."
   },
   "rourke_walk": {
-   "hud": "On the walk, decide what to keep before the search.",
+   "hud": "Decide what to keep before the search.",
    "ball": "Decide what to keep.",
    "teller": "Decide what to keep before Rourke searches you.",
    "cookie": "Think about what is in your pockets."
@@ -98,7 +98,7 @@
    "cookie": "The search is nearly over."
   },
   "rourke_interrogation": {
-   "hud": "Answer Rourke's questions to set the duel terms.",
+   "hud": "Answer Rourke's questions.",
    "ball": "Answer his questions.",
    "teller": "Your answers set the terms of Rourke's duel.",
    "cookie": "Your words set the stakes."
@@ -235,7 +235,7 @@
    "teller": "The curtain rises. Play your part at the live table.",
    "cookie": "Act natural."
   },
-  "crew_live_prompt": {
+  "crew_prompt": {
    "hud": "{label}.",
    "ball": "{label}.",
    "teller": "{label}.",

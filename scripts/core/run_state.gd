@@ -9835,9 +9835,9 @@ func crew_heist_table_choices() -> Array:
 	return _crew_run_facade.crew_heist_table_choices()
 
 
-func crew_heist_live_prompt() -> String:
+func crew_heist_prompt() -> Dictionary:
 	_crew_run_facade.bind(self)
-	return _crew_run_facade.crew_heist_live_prompt()
+	return _crew_run_facade.crew_heist_prompt()
 
 
 func crew_heist_live_table_choices() -> Array:

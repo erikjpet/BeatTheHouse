@@ -96,12 +96,12 @@ static func _objective(view: Dictionary, decision: Dictionary, goal: String, sto
 	var talk: Dictionary = view.get("talk", {})
 	var modal := bool(popup.get("visible", false)) or bool(talk.get("visible", false))
 	var command := Decision.command_of(decision)
-	var crew_prompt := str(view.get("crew_live_prompt", ""))
+	var crew_prompt: Dictionary = view.get("crew_prompt", {})
 	if goal == Picker.CREW and not crew_prompt.is_empty() and not bool(popup.get("visible", false)) \
-			and (not modal or talk.get("event_id") == "heist_live_table"):
-		var step := crew_prompt.left(1).to_upper() + crew_prompt.substr(1)
-		return _remember_objective(memory, Decision.make("", "crew_live_prompt", "", {"label": step}, "crew.live"), goal)
-	if goal == Picker.ROURKE and bool(view.get("run", {}).get("showdown_active", false)):
+			and (not modal or talk.get("event_id") in ["heist_live_table", "crew_planning_table"]):
+		var milestone := "crew." + str(crew_prompt["kind"])
+		return _remember_objective(memory, Decision.make("", "crew_prompt", "", {"label": crew_prompt["label"]}, milestone), goal)
+	if goal == Picker.ROURKE:
 		var showdown := _rourke_step(view, decision)
 		if not showdown.is_empty():
 			return _remember_objective(memory, showdown, goal)
@@ -163,7 +163,8 @@ static func _gold_claim_step(view: Dictionary) -> Dictionary:
 		return {}
 	var milestone := "gold." + str(card.get("players_card_next_tier", ""))
 	var talk: Dictionary = view.get("talk", {})
-	if bool(talk.get("visible", false)) and talk.get("event_id") not in [
+	var choice: Dictionary = view.get("cage_claim_choice", {})
+	if choice.is_empty() and bool(talk.get("visible", false)) and talk.get("event_id") not in [
 		"dialogue:linda_cage_services", "dialogue:linda_gold_review",
 	]:
 		return {}
@@ -174,17 +175,19 @@ static func _gold_claim_step(view: Dictionary) -> Dictionary:
 		return {}
 	if not at_cage:
 		return Decision.make("", "travel_to", "travel:grand_casino_cage", {"place": "Grand Casino Cage"}, milestone)
-	for choice: Dictionary in view.get("clickable", {}).get("talk_choices", []):
-		var id := str(choice.get("id", ""))
-		if id in ["open_card", "cage_claim_card", "accept_gold_card"] and bool(choice.get("enabled", false)):
-			var step := Context.from_command(view, "click_choice " + id)
-			step["milestone"] = milestone
-			return step
+	if not choice.is_empty():
+		var id := str(choice["id"])
+		return Decision.make("click_choice " + id, "choose", id, {"label": choice["label"]}, milestone)
 	return Decision.make("", "claim_card", "casino_fixture:cage_counter", {}, milestone)
 
 
 static func _rourke_step(view: Dictionary, decision: Dictionary) -> Dictionary:
-	var step := str(view.get("run", {}).get("showdown_step", ""))
+	var run: Dictionary = view.get("run", {})
+	if bool(run.get("showdown_pending", false)) and not bool(run.get("showdown_active", false)):
+		return Decision.make("", "answer_rourke", "event:the_house_calls", {}, "rourke.answer")
+	if not bool(run.get("showdown_active", false)):
+		return {}
+	var step := str(run.get("showdown_step", ""))
 	if step == "duel":
 		return Decision.make("", "win_duel", "", {}, "rourke.duel")
 	var intent := str({"walk": "rourke_walk", "pat_down": "rourke_search",

@@ -22,7 +22,7 @@ const INTENTS := [
 	"cool_off", "sober_up", "rest", "raise_cash",
 	"sell_item", "stash_item", "use_item", "buy_item", "take_loan", "pay_debt", "pay_cage_marker", "leave_now",
 	"peek", "lookaway", "count_cards", "meet_crew", "recruit", "crew_audit", "crew_plan",
-	"crew_schedule", "crew_cart", "crew_live", "crew_live_prompt", "crew_getaway", "check_ball", "steady",
+	"crew_schedule", "crew_cart", "crew_live", "crew_prompt", "crew_getaway", "check_ball", "steady",
 ]
 const PARAM_KEYS := ["place", "person", "game", "item", "label"]
 

@@ -142,6 +142,7 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 		_run.crew_heist_state.get("status", ""),
 		crew_play.get("round", 0), hash(crew_play.get("decisions", {})),
 		crew_setup.get("schedule", false), crew_setup.get("swap_cart", false),
+		_run.active_delivery_run.get("run_id", ""),
 	]
 	if stamp == _stamp:
 		return _lines

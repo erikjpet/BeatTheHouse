@@ -713,11 +713,23 @@ func crew_heist_table_choices() -> Array:
 	return choices
 
 
-func crew_heist_live_prompt() -> String:
+func crew_heist_prompt() -> Dictionary:
 	var state: Dictionary = crew_heist_state
+	if state.get("plan_id") != _run.CrewHeistModelScript.PLAN_COUNT:
+		return {}
+	if state.get("status") == _run.CrewHeistModelScript.STATUS_SETUP:
+		var setup: Dictionary = state.get("setup", {})
+		if not bool(setup.get("schedule", false)):
+			var step := "Hold sightline at the Cage" if _crew_heist_setup_delivery_active("schedule") else "Start the schedule watch"
+			return {"kind": "schedule", "label": step}
+		if not bool(setup.get("swap_cart", false)):
+			var step := "Hand off the swap cart on the Main Floor" if _crew_heist_setup_delivery_active("swap_cart") else "Start the swap-cart move"
+			return {"kind": "cart", "label": step}
+		return {"kind": "live", "label": "Begin the play at the planning table"}
 	if not _crew_heist_at_designated_table(state):
-		return ""
-	return str(_crew_heist_count_next_step(state).get("label", "")).trim_prefix("Next: ")
+		return {}
+	var live := str(_crew_heist_count_next_step(state).get("label", "")).trim_prefix("Next: ")
+	return {} if live.is_empty() else {"kind": "live", "label": live.left(1).to_upper() + live.substr(1)}
 
 
 func crew_heist_live_table_choices() -> Array:

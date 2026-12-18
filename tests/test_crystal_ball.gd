@@ -7,6 +7,7 @@ const Checklist := preload("res://scripts/core/crystal_ball/crystal_ball_checkli
 const Offer := preload("res://scripts/core/character_offer_model.gd")
 const PullTabs := preload("res://scripts/games/pull_tabs.gd")
 const Reveal := preload("res://scripts/ui/crystal_ball_reveal.gd")
+const Observer := preload("res://scripts/core/run_solver/runtime_observer.gd")
 
 var failures: Array[String] = []
 
@@ -16,6 +17,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	root.size = Vector2i(1280, 720)
 	var app = MAIN.instantiate()
 	root.add_child(app)
 	app.continuous_environment_clock_enabled = false
@@ -56,9 +58,16 @@ func _crew_checkpoints(app) -> void:
 		return
 	var run: RunState = app.run_state
 	var state: Dictionary = RunState.CrewHeistModelScript.begin("the_count", 0)
-	state["status"] = "play"
-	state["setup"] = {"schedule": true, "swap_cart": true}
 	run.story_flags["crew_heist_count_audit_roster_read"] = true
+	run.crew_heist_state = state.duplicate(true)
+	await _check_ending_step(app, "crew.schedule", ["crew_prompt"], true)
+	state["setup"]["schedule"] = true
+	run.crew_heist_state = state.duplicate(true)
+	await _check_ending_step(app, "crew.cart", ["crew_prompt"], true)
+	state["setup"]["swap_cart"] = true
+	run.crew_heist_state = state.duplicate(true)
+	await _check_ending_step(app, "crew.live", ["crew_prompt"], true)
+	state["status"] = "play"
 	run.story_flags["heist_live_table_active"] = true
 	var decisions := {}
 	var choices := ["go_hold", "distraction_sit", "exit_dock", "begin_getaway"]
@@ -69,22 +78,22 @@ func _crew_checkpoints(app) -> void:
 		if not _check(run._crew_heist_boundary_sync(), "Crew checkpoint could not register the Live Table."):
 			return
 		app._refresh()
-		var before: String = await _check_ending_step(app, "crew.live", ["crew_live_prompt"], true)
-		_check(before.begins_with(run.crew_heist_live_prompt().left(1).to_upper() + run.crew_heist_live_prompt().substr(1)),
+		var before: String = await _check_ending_step(app, "crew.live", ["crew_prompt"], true)
+		_check(before.begins_with(str(run.crew_heist_prompt().get("label", ""))),
 			"Crew guidance did not match the current Live Table decision.")
 		if not _check(app._activate_event_object("heist_live_table"), "Crew checkpoint could not open the Live Table."):
 			return
 		await _settle_ending_input(app)
-		await _check_ending_step(app, "crew.live", ["crew_live_prompt"])
+		await _check_ending_step(app, "crew.live", ["crew_prompt"])
 		app._on_talk_dock_choice_requested("heist_live_table", choices[round_index])
 		await _settle_ending_input(app)
 		if round_index < decision_ids.size():
 			decisions = run.crew_heist_state.get("play", {}).get("decisions", {}).duplicate()
 			_check(decisions.has(decision_ids[round_index]), "Crew checkpoint choice did not advance the live hand.")
-			var after: String = await _check_ending_step(app, "crew.live", ["crew_live_prompt"])
+			var after: String = await _check_ending_step(app, "crew.live", ["crew_prompt"])
 			_check(after != before, "The choice left the same Crew hint instead of advancing to the hand.")
 			app.back_to_environment()
-			await _check_ending_step(app, "crew.live", ["crew_live_prompt"], true)
+			await _check_ending_step(app, "crew.live", ["crew_prompt"], true)
 		else:
 			_check(run.crew_heist_state.get("status") == "getaway", "Crew checkpoint did not start the getaway.")
 			app.back_to_environment()
@@ -204,7 +213,9 @@ func _ordinary(app) -> void:
 	print("Crystal Ball initial compute: ", app.crystal_ball_service.last_compute_usec, " µs")
 	_check(lines.get("scores", {}).size() == 3, "Ordinary advice did not score the three endings.")
 	_check(app._run_status_hud_model().objective_guidance.text == lines.step_hud, "The carried step did not replace objective guidance.")
-	_check_data(app._coach_context_snapshot(false))
+	var context: Dictionary = app._coach_context_snapshot(false)
+	context.run.merge(Observer.build(app, {}, true)["checklist_run"])
+	_check_data(context)
 	_check_checklist(app._coach_context_snapshot(false))
 	_check_reveal_curves(app.crystal_ball_reveal)
 	app._open_crystal_ball()
