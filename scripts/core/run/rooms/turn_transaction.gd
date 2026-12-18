@@ -1,15 +1,15 @@
 extends RefCounted
 
-const CasinoFloor := preload("res://scripts/core/run/casino_floor.gd")
+const CasinoFloor := preload("res://scripts/core/run/casino/casino_floor.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const PoliceEncounter := preload("res://scripts/core/run/police_encounter.gd")
-const RoomMembership := preload("res://scripts/core/run/room_membership.gd")
-const SaveNormalization := preload("res://scripts/core/run/save_normalization.gd")
+const PoliceEncounter := preload("res://scripts/core/run/world/police_encounter.gd")
+const RoomMembership := preload("res://scripts/core/run/rooms/room_membership.gd")
+const SaveNormalization := preload("res://scripts/core/run/persistence/save_normalization.gd")
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
 const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
-const ScenarioSession := preload("res://scripts/core/run/scenario_session.gd")
-const SecurityPressure := preload("res://scripts/core/run/security_pressure.gd")
-const TownGeneration := preload("res://scripts/core/run/town_generation.gd")
+const ScenarioSession := preload("res://scripts/core/run/rooms/scenario_session.gd")
+const SecurityPressure := preload("res://scripts/core/run/player/security_pressure.gd")
+const TownGeneration := preload("res://scripts/core/run/world/town_generation.gd")
 const TownStateScript := preload("res://scripts/core/town_state.gd")
 
 

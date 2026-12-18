@@ -7,11 +7,11 @@ const DeliveryRunModelScript := preload("res://scripts/core/delivery_run_model.g
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const RoomPresentationPublicationScript := preload("res://scripts/core/room_presentation_publication.gd")
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
-const ScenarioFinalizer := preload("res://scripts/core/run/scenario_finalizer.gd")
+const ScenarioFinalizer := preload("res://scripts/core/run/rooms/scenario_finalizer.gd")
 const ScenarioOperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
 const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
 const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenario_sequence_schema.gd")
-const ScenarioSession := preload("res://scripts/core/run/scenario_session.gd")
+const ScenarioSession := preload("res://scripts/core/run/rooms/scenario_session.gd")
 const WorldSequencePackageCatalogScript := preload("res://scripts/core/world_sequence_package_catalog.gd")
 
 

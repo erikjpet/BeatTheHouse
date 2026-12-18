@@ -44,7 +44,7 @@ flowchart TD
 ## Follow a save
 
 [SaveService](../scripts/core/save_service.gd) asks the run for a snapshot.
-[Run persistence](../scripts/core/run/run_persistence.gd) gathers the values
+[Run persistence](../scripts/core/run/persistence/run_persistence.gd) gathers the values
 and applies restored data to the same state owner.
 [RunStateSchema](../scripts/core/run_state_schema.gd) lists persisted fields,
 integer conversions and legacy inputs. [RunSaveCodec](../scripts/core/run_save_codec.gd)

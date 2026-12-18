@@ -4,10 +4,10 @@ const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew_world_s
 const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slot_binder.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const RoomPresentationPublicationScript := preload("res://scripts/core/room_presentation_publication.gd")
-const RoomStorage := preload("res://scripts/core/run/room_storage.gd")
+const RoomStorage := preload("res://scripts/core/run/persistence/room_storage.gd")
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
 const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
-const ScenarioSession := preload("res://scripts/core/run/scenario_session.gd")
+const ScenarioSession := preload("res://scripts/core/run/rooms/scenario_session.gd")
 
 
 static func publish_in_steps(run: RunState, frame_boundary: Signal = Signal()) -> Dictionary:

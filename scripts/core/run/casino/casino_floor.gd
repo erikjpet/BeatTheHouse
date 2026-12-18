@@ -2,8 +2,8 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
-const RoomMembership := preload("res://scripts/core/run/room_membership.gd")
-const SaveNormalization := preload("res://scripts/core/run/save_normalization.gd")
+const RoomMembership := preload("res://scripts/core/run/rooms/room_membership.gd")
+const SaveNormalization := preload("res://scripts/core/run/persistence/save_normalization.gd")
 
 
 static func pit_boss_watch_status(run: RunState, environment: Dictionary = {}) -> Dictionary:

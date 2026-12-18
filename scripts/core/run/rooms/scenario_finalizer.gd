@@ -9,14 +9,14 @@ const EnvironmentPlacementScript := preload("res://scripts/core/environment_plac
 const EnvironmentSemanticInventoryScript := preload("res://scripts/core/environment_semantic_inventory.gd")
 const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slot_binder.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const RoomMembership := preload("res://scripts/core/run/room_membership.gd")
+const RoomMembership := preload("res://scripts/core/run/rooms/room_membership.gd")
 const RoomPresentationPublicationScript := preload("res://scripts/core/room_presentation_publication.gd")
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
 const ScenarioLayoutResolverScript := preload("res://scripts/core/scenario_layout_resolver.gd")
 const ScenarioOperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
 const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
 const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenario_sequence_schema.gd")
-const ScenarioSession := preload("res://scripts/core/run/scenario_session.gd")
+const ScenarioSession := preload("res://scripts/core/run/rooms/scenario_session.gd")
 
 
 static func world_sequence_finalize_base_semantics(run: RunState, interactable_records: Array, library: ContentLibrary, layout_context: Dictionary = {}) -> Dictionary:

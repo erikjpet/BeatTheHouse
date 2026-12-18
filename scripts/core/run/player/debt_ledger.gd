@@ -1,7 +1,7 @@
 extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const SecurityPressure := preload("res://scripts/core/run/security_pressure.gd")
+const SecurityPressure := preload("res://scripts/core/run/player/security_pressure.gd")
 
 
 static func repay_debt(run: RunState, debt_id: String, amount: int = -1) -> Dictionary:

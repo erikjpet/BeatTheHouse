@@ -3,7 +3,7 @@ extends RefCounted
 const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew_world_sequence_adapter.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const PersistentEnvironmentProjectionScript := preload("res://scripts/core/persistent_environment_projection.gd")
-const SaveNormalization := preload("res://scripts/core/run/save_normalization.gd")
+const SaveNormalization := preload("res://scripts/core/run/persistence/save_normalization.gd")
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
 
 

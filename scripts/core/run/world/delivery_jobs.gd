@@ -5,10 +5,10 @@ const CrewHeistModelScript := preload("res://scripts/core/crew_heist_model.gd")
 const CrewRecruitmentModelScript := preload("res://scripts/core/crew_recruitment_model.gd")
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
 const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew_world_sequence_adapter.gd")
-const DebtLedger := preload("res://scripts/core/run/debt_ledger.gd")
+const DebtLedger := preload("res://scripts/core/run/player/debt_ledger.gd")
 const DeliveryRunModelScript := preload("res://scripts/core/delivery_run_model.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const WorldSequences := preload("res://scripts/core/run/world_sequences.gd")
+const WorldSequences := preload("res://scripts/core/run/world/world_sequences.gd")
 
 
 static func resolve_crew_favor_delivery_job(run: RunState, choice_id: String, authored_consequences: Dictionary = {}, offered_clock: int = -1) -> Dictionary:

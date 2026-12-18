@@ -1,21 +1,21 @@
 extends RefCounted
 
 const BarPoolWager := preload("res://scripts/core/bar_pool_wager.gd")
-const CasinoFloor := preload("res://scripts/core/run/casino_floor.gd")
-const CasinoRewards := preload("res://scripts/core/run/casino_rewards.gd")
+const CasinoFloor := preload("res://scripts/core/run/casino/casino_floor.gd")
+const CasinoRewards := preload("res://scripts/core/run/casino/casino_rewards.gd")
 const CharacterChainModelScript := preload("res://scripts/core/character_chain_model.gd")
 const CharacterOfferModelScript := preload("res://scripts/core/character_offer_model.gd")
 const CrewHeistModelScript := preload("res://scripts/core/crew_heist_model.gd")
 const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
 const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew_world_sequence_adapter.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const SaveNormalization := preload("res://scripts/core/run/save_normalization.gd")
+const SaveNormalization := preload("res://scripts/core/run/persistence/save_normalization.gd")
 const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
-const ScenarioFinalizer := preload("res://scripts/core/run/scenario_finalizer.gd")
+const ScenarioFinalizer := preload("res://scripts/core/run/rooms/scenario_finalizer.gd")
 const ScenarioSequenceRuntimeScript := preload("res://scripts/core/scenario_sequence_runtime.gd")
 const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenario_sequence_schema.gd")
-const ScenarioSession := preload("res://scripts/core/run/scenario_session.gd")
-const SecurityPressure := preload("res://scripts/core/run/security_pressure.gd")
+const ScenarioSession := preload("res://scripts/core/run/rooms/scenario_session.gd")
+const SecurityPressure := preload("res://scripts/core/run/player/security_pressure.gd")
 
 
 static func reconcile_health_inspector_venue_scope(run: RunState) -> bool:

@@ -1,8 +1,8 @@
 extends RefCounted
 
-const DeliveryJobs := preload("res://scripts/core/run/delivery_jobs.gd")
+const DeliveryJobs := preload("res://scripts/core/run/world/delivery_jobs.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const SaveNormalization := preload("res://scripts/core/run/save_normalization.gd")
+const SaveNormalization := preload("res://scripts/core/run/persistence/save_normalization.gd")
 
 
 static func event_cadence_begin_visit(run: RunState, environment_data: Dictionary) -> void:

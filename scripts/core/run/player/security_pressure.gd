@@ -2,7 +2,7 @@ extends RefCounted
 
 const CrewPlayModelScript := preload("res://scripts/core/crew_play_model.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const ScenarioSession := preload("res://scripts/core/run/scenario_session.gd")
+const ScenarioSession := preload("res://scripts/core/run/rooms/scenario_session.gd")
 
 
 static func add_suspicion(run: RunState, cue_id: String, amount: int, visibility: String = "behavior", revealed_meter: bool = false, context: Dictionary = {}, defer_bankroll_zero: bool = false) -> int:
