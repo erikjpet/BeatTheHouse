@@ -709,6 +709,9 @@ var wager_gate: WagerGate = WagerGate.new(self)
 func _init() -> void:
 	_sealed_action_host = SealedActionHostScript.new(self)
 	cabinet_entry.practice_exited.connect(practice.return_to_crt_selector)
+	talk_queue.entry_presented.connect(coach_guidance.sync_coach_panel_for_talk_dock)
+	talk_queue.entry_presented.connect(coach_guidance.sync_talk_dock_coach_avoid_rect)
+	room_runtime.views_refreshing.connect(inventory_ui.request_crystal_ball_refresh)
 	financial_hud_refresh_callable = status_hud.refresh_financial_hud_if_dirty
 	_apply_run_screen_layout_callable = Callable(self, "_apply_run_screen_layout")
 	_advance_run_game_clock_callable = Callable(self, "_advance_run_game_clock_for_frame")
