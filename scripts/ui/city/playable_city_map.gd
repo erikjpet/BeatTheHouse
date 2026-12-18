@@ -167,6 +167,11 @@ var pending_pan := Vector2.ZERO
 var trip_elapsed := -1.0
 var trip_duration := 0.0
 var trip_mode := ""
+var ride_angles := Vector2.ZERO
+var arrival_angles := Vector2.ZERO
+var arrival_door := Vector3.ZERO
+var arrival_entrance_uv := Vector2.ZERO
+var arrival_width := 0.0
 var current_street := ""
 var last_selection := ""
 var last_selected_node_id := ""
@@ -1028,6 +1033,8 @@ func _refresh_reveal() -> void:
 
 func _update_camera() -> void:
 	var axes := _view_axes(tilt,bearing)
+	if trip_elapsed >= 0:
+		axes = _view_axes(ride_angles.x, ride_angles.y)
 	var target := ride_camera if trip_elapsed >= 0 else camera
 	var bounds := _render_size()
 	var rendered_span := span
@@ -1433,7 +1440,7 @@ func prepare_ride_view(display_size: Vector2) -> void:
 		ride_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
-func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
+func start_ride(receipt: Dictionary, display_size: Vector2, entrance_uv: Vector2) -> Texture2D:
 	if not can_start_ride(receipt):
 		return null
 	var from := str(receipt.get("origin_archetype_id",""))
@@ -1458,17 +1465,45 @@ func start_ride(receipt: Dictionary, display_size: Vector2) -> Texture2D:
 	start_center = center
 	var previous_height := maxi(1, city_view.size.y)
 	start_span = maxf(1.0, minf(span * ride_view.size.y / previous_height, _span_limit(camera.global_basis)))
-	trip_duration = clampf(2.6+street.path.get_baked_length()*.004,3.2,6.0)
+	var route_length := street.path.get_baked_length()
+	trip_duration = clampf(2.6+route_length*.004,3.2,6.0)
+	arrival_door = survey.pin(to)
+	arrival_entrance_uv = entrance_uv.clamp(Vector2(0.08, 0.18), Vector2(0.92, 0.92))
+	var lot := survey.site(to)
+	var frontage: Array = lot.ref
+	var approach := arrival_door - Vector3(float(frontage[0]), arrival_door.y, float(frontage[1]))
+	if approach.is_zero_approx():
+		approach = street.path.sample_baked(maxf(0.0, route_length - 20.0)) - arrival_door
+	arrival_angles = _frontage_angles(atan2(approach.x, approach.z), survey.venue(to))
+	arrival_width = float(lot.get("width", 42.0))
 	rider.show()
 	advance_ride(0)
 	return ride_surface
+
+
+func _frontage_angles(front_bearing: float, venue: String) -> Vector2:
+	var best := Vector2(34.0, rad_to_deg(front_bearing))
+	var best_score := -INF
+	for pitch: float in [34.0, 49.0, 62.0]:
+		for yaw_offset: float in [0.0, -34.0, 34.0]:
+			var yaw := front_bearing + deg_to_rad(yaw_offset)
+			var axes := _view_axes(pitch, rad_to_deg(yaw))
+			var clearance := buildings.frontage_clearance(arrival_door + Vector3.UP * 2.0, axes.z, venue)
+			var turn := rad_to_deg(angle_difference(deg_to_rad(bearing), yaw))
+			if pitch == 34.0 and yaw_offset == 0.0 and clearance >= 170.0:
+				return Vector2(pitch, bearing + turn)
+			var score := minf(clearance, 170.0) - (pitch - 34.0) - absf(yaw_offset) * 0.4 - absf(turn) * 0.15
+			if score > best_score:
+				best_score = score
+				best = Vector2(pitch, bearing + turn)
+	return best
 
 
 func advance_ride(delta: float) -> bool:
 	if trip_elapsed < 0:
 		return false
 	trip_elapsed += maxf(0,delta)
-	var t := clampf(trip_elapsed/trip_duration,0,1)
+	var t := ride_progress()
 	_light_city(lerpf(trip_departure_minute, trip_arrival_minute, t))
 	var length := street.path.get_baked_length()
 	var d := length*smoothstep(0,1,t)
@@ -1481,14 +1516,29 @@ func advance_ride(delta: float) -> bool:
 	var ease := smoothstep(0.0,1.2,trip_elapsed)
 	center = start_center.lerp(_on_ground(p+Vector3.UP*5),ease)
 	span = lerpf(start_span,81.0 if trip_mode=="walk" else 101.0,ease)
+	var framing := smoothstep(0.48, 1.0, t)
+	ride_angles = Vector2(tilt, bearing).lerp(arrival_angles, framing)
+	if framing > 0.0:
+		var axes := _view_axes(ride_angles.x, ride_angles.y)
+		# Place the surveyed doorway at the same point as the illustrated threshold.
+		var aspect := float(ride_view.size.x) / ride_view.size.y
+		var facade_span := clampf(arrival_width / (aspect * 0.66), 25.0, 46.0)
+		span = lerpf(span, facade_span, framing)
+		var offset := (arrival_entrance_uv - Vector2(0.5, 0.5)) * Vector2(aspect, -1.0) * span
+		var threshold_center := _ground_at(arrival_door - axes.x * offset.x - axes.y * offset.y, axes)
+		center = center.lerp(threshold_center, framing)
 	_update_camera()
 	return t < 1.0
+
+
+func ride_progress() -> float:
+	return clampf(trip_elapsed / trip_duration, 0.0, 1.0)
 
 
 func resize_ride(display_size: Vector2) -> void:
 	if trip_elapsed >= 0 and Vector2i(display_size.round()) != ride_view.size:
 		prepare_ride_view(display_size)
-		_update_camera()
+		advance_ride(0.0)
 
 
 func finish_ride() -> void:

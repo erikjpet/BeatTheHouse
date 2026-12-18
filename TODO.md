@@ -38,6 +38,9 @@ Include the in-game steps and what the player sees.
 - Should we shorten the Count from 389 actions to the planned 150–350?
 - What should the scenario polish pass cover?
 - Should we merge the layered room system from the art branch when the new art arrives?
+- Should the layered room music on `music-state-layers` ship? Listen to the Gas Station
+  Casino mix against main and c06 through heat, showdown and a win. Its Web music adds
+  about 46 MB and would put the Web build over the 150 MB upload limit.
 
 ## Later
 
@@ -82,6 +85,8 @@ Include the in-game steps and what the player sees.
 - Have the artist draw all 20 rooms, then the 12 travel doorways.
 - Finish room placement after the new art arrives. So far, 19 of 75 layouts are saved.
 - Add more object spots per room.
+- Match the 3D venue frontages and curb positions to the illustrated arrivals so the city ride
+  and the walk to the door play as one continuous shot.
 - Review balance across systems before shipping any item changes.
 - Build Act 2 from the handoff saved at Act 1 victory. Only the handoff exists today.
 

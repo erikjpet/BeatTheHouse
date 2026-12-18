@@ -103,6 +103,20 @@ func _blocker_candidates(target: AABB, direction: Vector3) -> Dictionary:
 	return candidates
 
 
+func frontage_clearance(point: Vector3, direction: Vector3, venue: String) -> float:
+	var probe := AABB(point - Vector3(3.0, 0.5, 3.0), Vector3(6.0, 1.0, 6.0))
+	var end := point + direction * REVEAL_LENGTH
+	var closest := REVEAL_LENGTH
+	for index: int in _blocker_candidates(probe, direction):
+		if owners.get(buildings[index], "") == venue:
+			continue
+		var box := bounds[index]
+		var hit: Variant = box.grow(1.5).intersects_segment(point, end)
+		if hit != null:
+			closest = minf(closest, point.distance_to(hit))
+	return closest
+
+
 func set_cutaway_rect(rect: Rect2) -> void:
 	var pixels := Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y)
 	if pixels == cutaway_rect:

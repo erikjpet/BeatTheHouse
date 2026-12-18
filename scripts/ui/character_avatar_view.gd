@@ -65,6 +65,9 @@ static func draw_avatar(surface, appearance: Dictionary, bounds: Vector2, pose: 
 		bob = lerpf(sin(idle_seconds * 1.8) * 0.45, -absf(arm_stride) * 1.6, walk_weight)
 		sway = sin(idle_seconds * 1.8) * (1.0 - walk_weight)
 		walking = walk_weight > 0.0
+	var side_facing := clampf(_motion_number(locomotion, "side_facing", 0.0), -1.0, 1.0)
+	var body_width := 1.0 - 0.22 * absf(side_facing)
+	surface.draw_set_transform(Vector2(foot.x * (1.0 - body_width), 0.0), 0.0, Vector2(body_width, 1.0))
 	var hip := foot + Vector2(sway, -29.0 + bob) * scale_value
 	var jacket := Color(model["jacket_color"])
 	var trouser := jacket.darkened(0.30)
@@ -92,9 +95,11 @@ static func draw_avatar(surface, appearance: Dictionary, bounds: Vector2, pose: 
 		"pattern_color": Color.from_string(str(model.get("pattern_color", "")), Color("#c9973f")),
 		"pose": "walk" if walking else "idle", "walk_stride": arm_stride,
 		"gesture_amount": walk_weight,
+		"head_x": 5.0 * side_facing, "eye_offset": 3.0 * side_facing,
 		"facing_away": pose in ["walk_away", "away_idle"],
 		"sway_amount": 0.0, "show_shadow": false,
 	}, hip, scale_value, clock)
+	surface.draw_set_transform(Vector2.ZERO)
 
 
 static func _motion_number(locomotion: Dictionary, key: String, fallback: float) -> float:
