@@ -23,7 +23,7 @@ const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/music_outcome
 const MUSIC_BUS := "Music"
 const SFX_BUS := "SFX"
 const AMBIENT_VERSION := 11
-const MUSIC_FX_GRAPH_VERSION := 4
+const MUSIC_FX_GRAPH_VERSION := 5
 const MUSIC_STEM_CONTRACT_VERSION := 2
 const SAMPLE_RATE := 44100
 const EMPTY_NOTE := -999.0
@@ -48,7 +48,7 @@ const MUSIC_MIX_ATTACK_SECONDS := 0.25
 const MUSIC_MIX_RELEASE_SECONDS := 2.0
 const MUSIC_FX_RESOURCE_PREFIX := "BTHMusicFx"
 const MUSIC_STEM_BUS_PREFIX := "MusicStem"
-const MUSIC_FX_EFFECT_ORDER := ["pitch_shift", "high_pass", "low_pass", "low_shelf", "high_shelf", "chorus", "limiter"]
+const MUSIC_FX_EFFECT_ORDER := ["pitch_shift", "high_pass", "low_pass", "low_shelf", "high_shelf", "chorus", "state_trim", "limiter"]
 const MUSIC_FX_EFFECT_TYPES := {
 	"pitch_shift": "AudioEffectPitchShift",
 	"high_pass": "AudioEffectHighPassFilter",
@@ -56,6 +56,7 @@ const MUSIC_FX_EFFECT_TYPES := {
 	"low_shelf": "AudioEffectLowShelfFilter",
 	"high_shelf": "AudioEffectHighShelfFilter",
 	"chorus": "AudioEffectChorus",
+	"state_trim": "AudioEffectAmplify",
 	"limiter": "AudioEffectLimiter",
 }
 const ADAPTIVE_TEMPO_BEATS_PER_BAR := 4
@@ -2810,6 +2811,18 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 	chorus_depth = maxf(chorus_depth, float(state_fx.get("chorus", 0.0)))
 	lowpass_cutoff_hz = minf(lowpass_cutoff_hz, float(state_fx.get("low_pass_hz", 18000.0)))
 	_apply_state_filters(bus_index, state_fx)
+	# The reference balances the result of filtering, not the dry signal.
+	# Apply the state's correction after the filters and before the limiter.
+	var trim_index := int(_music_fx_runtime_indices.state_trim)
+	var trim_db := 0.0
+	if not WebAudioBridgeScript.available():
+		for role in _state_layer_live:
+			var state := str(role).trim_prefix("state_")
+			var config := MusicStateLayersScript.state_config(state)
+			trim_db += float(_state_layer_live[role]) * float(config.get("native_trim_db", 0.0))
+	var trim := AudioServer.get_bus_effect(bus_index, trim_index) as AudioEffectAmplify
+	trim.volume_db = trim_db
+	AudioServer.set_bus_effect_enabled(bus_index, trim_index, not is_zero_approx(trim_db))
 	_apply_lead_delay(float(_state_layer_live.get("state_drunk", 0.0)))
 	var lowpass_resonance := 0.18
 	var compressor_threshold_db := snappedf(lerpf(-6.0, -22.0, compressor_pump), 0.001)
@@ -7399,6 +7412,8 @@ static func _new_music_fx_effect(key: String) -> AudioEffect:
 			return AudioEffectDelay.new()
 		"chorus":
 			return AudioEffectChorus.new()
+		"state_trim":
+			return AudioEffectAmplify.new()
 		"distortion":
 			return AudioEffectDistortion.new()
 		"reverb":
