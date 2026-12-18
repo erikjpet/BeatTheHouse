@@ -42,7 +42,7 @@ func sync_main_menu_actions() -> void:
 
 
 func on_start_pressed(player_request: bool = false) -> bool:
-	if not app.script_loader.ensure_run_ui_built():
+	if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
 		return false
 	var seed_text := app.seed_input.text.strip_edges()
 	if app.selected_challenge_id.is_empty() and _fresh_profile_needs_tutorial():
@@ -191,7 +191,7 @@ func confirm_delete_saved_run() -> void:
 
 
 func start_tutorial_run(player_request: bool = false) -> bool:
-	if not app.script_loader.ensure_run_ui_built():
+	if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
 		return false
 	app.run_start.ensure_full_content_library_loaded()
 	var config := FoundationMain.TutorialFlowScript.challenge_config(app.library)
@@ -235,7 +235,7 @@ func confirm_skip_tutorial() -> void:
 
 
 func start_generated_foundation_run_confirmed(player_request: bool = false, attempt: int = 0) -> bool:
-	if attempt >= GENERATED_RUN_START_ATTEMPTS or not app.script_loader.ensure_run_ui_built():
+	if attempt >= GENERATED_RUN_START_ATTEMPTS or not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
 		return false
 	var seed_text := _choose_menu_seed()
 	return app.run_start.begin_foundation_run(seed_text, app.run_configuration.new_run_challenge_for_seed(seed_text), true, player_request, _complete_generated_run_start.bind(player_request, attempt))
@@ -246,7 +246,7 @@ func _complete_generated_run_start(accepted: bool, player_request: bool, attempt
 
 
 func start_meta_quick_run_confirmed() -> bool:
-	if not app.script_loader.ensure_run_ui_built():
+	if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
 		return false
 	for _attempt in range(GENERATED_RUN_START_ATTEMPTS):
 		if app.start_foundation_run(_choose_menu_seed()):
@@ -384,7 +384,7 @@ func return_to_main_menu() -> bool:
 		if app.current_screen == FoundationMain.SCREEN_CRT:
 			app.practice.close_game_test_menu()
 		elif app.current_game != null and not app.run_state.is_terminal():
-			app.cabinet_entry.back_to_environment()
+			app.table_commands.back_to_environment()
 		else:
 			app.practice.return_to_crt_selector()
 		return true
@@ -408,7 +408,7 @@ func _return_to_main_menu_after_save() -> bool:
 	app.run_ending.clear_pending_all_in_result()
 	app.report_view.finish_conclusion_animation()
 	app.surface_clock.reset_game_surface_runtime_state()
-	app.cabinet_entry.set_active_game_binding()
+	app.surface_clock.clear_active_game_binding()
 	app.current_game = null
 	app.game_surface_ui_state = {}
 	app.last_environment_runtime_result = {}
@@ -427,7 +427,7 @@ func _return_to_main_menu_after_save() -> bool:
 		app.item_found_popup.clear_all()
 	app._clear_selected_game_action()
 	app._clear_selected_stake()
-	app.room_interaction.clear_interaction_focus()
+	app.room_catalog.clear_interaction_focus()
 	show_start_screen()
 	if app.career_stats_screen != null:
 		app.career_stats_screen.visible = false
@@ -519,7 +519,7 @@ func _exit_game_after_save() -> void:
 		if save_error != OK:
 			push_error("Pending run save failed during scene exit: %s" % error_string(save_error))
 	app.surface_clock.reset_game_surface_runtime_state()
-	app.cabinet_entry.set_active_game_binding()
+	app.surface_clock.clear_active_game_binding()
 	app.get_tree().quit()
 
 
@@ -605,7 +605,7 @@ func refresh_start_screen() -> void:
 	app.run_configuration.refresh_content_group_controls()
 	app.run_configuration.refresh_challenge_controls()
 	if not app.run_ui_build_failure_reason.is_empty():
-		app.script_loader.present_run_ui_unavailable()
+		FoundationMain.FoundationScreenBuilderScript.present_run_ui_unavailable(app)
 
 
 func _mandatory_tutorial_seed_locked() -> bool:

@@ -136,7 +136,7 @@ func open_save_folder() -> void:
 		app.settings_menu.set_support_status("Save folder opened." if error == OK else "Could not open the save folder. Try again.")
 
 
-func build_settings_overlay() -> void:
+func build_settings_overlay(environment_requested: Callable, booster_requested: Callable) -> void:
 	app.settings_overlay = PanelContainer.new()
 	app.settings_overlay.visible = false
 	app.settings_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -169,8 +169,8 @@ func build_settings_overlay() -> void:
 	app.settings_menu.open_save_folder_requested.connect(open_save_folder)
 	if not FoundationMain.PersistencePathsScript.distribution_build():
 		app.settings_menu.game_library_requested.connect(on_settings_game_library_requested)
-		app.settings_menu.environment_library_requested.connect(app.room_workshop.on_settings_environment_library_requested)
-		app.settings_menu.booster_box_requested.connect(app._on_settings_booster_box_requested)
+		app.settings_menu.environment_library_requested.connect(environment_requested)
+		app.settings_menu.booster_box_requested.connect(booster_requested)
 	settings_panel.add_child(app.settings_menu)
 	app.scene_overlays.layout_settings_overlay()
 
@@ -179,7 +179,7 @@ func open_settings_menu() -> void:
 	if app._web_manual_save_pending:
 		return
 	if app.settings_menu == null or app.settings_overlay == null:
-		if not app.script_loader.ensure_run_ui_built():
+		if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
 			return
 	if app.settings_menu == null or app.settings_overlay == null:
 		return

@@ -189,7 +189,7 @@ func build_meta_item_interaction_overlay() -> void:
 
 
 func enter_meta_location(location_id: String, tutorial_handoff: bool = false) -> Dictionary:
-	if not app.script_loader.ensure_run_ui_built():
+	if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
 		return {"ok": false, "errors": [FoundationMain.RUN_UI_UNAVAILABLE_MESSAGE]}
 	if not app.run_ending.settle_terminal_meta_before_replacement():
 		return {"ok": false, "errors": [app.save_status_message]}
@@ -246,7 +246,7 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 	app._hide_travel_transition()
 	app.travel_transition.cancel_travel_presentation()
 	app.surface_clock.reset_game_surface_runtime_state()
-	app.cabinet_entry.set_active_game_binding()
+	app.surface_clock.clear_active_game_binding()
 	app.current_game = null
 	app.last_game_result = {}
 	app.last_item_result = {}
@@ -264,7 +264,7 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 		app.coach_overlay.suspend()
 	app.coach_guidance.configure_coach_for_run()
 	app._clear_room_selections()
-	app.room_interaction.clear_interaction_focus()
+	app.room_catalog.clear_interaction_focus()
 	app._show_message("Home is ready." if clean_location == FoundationMain.META_LOCATION_HOME else "Sal's Pawn Shop is open.")
 	app._refresh()
 	if tutorial_handoff:
@@ -286,7 +286,7 @@ func exit_meta_session() -> void:
 	app.travel_transition.cancel_travel_presentation()
 	app.report_view.finish_conclusion_animation()
 	app.surface_clock.reset_game_surface_runtime_state()
-	app.cabinet_entry.set_active_game_binding()
+	app.surface_clock.clear_active_game_binding()
 	app.current_game = null
 	app.run_state = null
 	app.coach_guidance.clear_run_guidance_for_start_screen()

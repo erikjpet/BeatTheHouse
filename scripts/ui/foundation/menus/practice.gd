@@ -126,7 +126,7 @@ func open_crt_practice() -> void:
 		return
 	if app._crt_practice_active():
 		if app.current_game != null:
-			app.cabinet_entry.back_to_environment()
+			app.table_commands.back_to_environment()
 		else:
 			return_to_crt_selector()
 		return
@@ -186,7 +186,7 @@ func return_to_crt_selector() -> void:
 	app.surface_clock.reset_game_surface_runtime_state()
 	if app.run_ui_built:
 		app.input_policy.clear_input_guard_modal_state()
-	app.cabinet_entry.set_active_game_binding()
+	app.surface_clock.clear_active_game_binding()
 	app.current_game = null
 	app.run_state = null
 	app.meta_session_active = false
@@ -223,7 +223,7 @@ func close_game_test_menu() -> void:
 			app.game_test_menu.visible = false
 		return
 	if app.current_game != null:
-		app.cabinet_entry.back_to_environment()
+		app.table_commands.back_to_environment()
 		return
 	var origin := app.crt_practice_origin
 	app.game_audio.release_crt_menu_music()
@@ -268,7 +268,7 @@ func start_game_test_session(game_id: String, variant_id: String = "") -> Dictio
 		app.open_game_test_menu()
 	if not app._crt_practice_active():
 		return {"ok": false, "errors": ["The practice console could not be opened."]}
-	if not app.script_loader.ensure_run_ui_built():
+	if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
 		return {"ok": false, "errors": [FoundationMain.RUN_UI_UNAVAILABLE_MESSAGE]}
 	if app.environment_canvas != null:
 		app.environment_canvas.set_process_unhandled_key_input(false)
@@ -318,7 +318,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	app._hide_travel_transition()
 	app.travel_transition.cancel_travel_presentation()
 	app.surface_clock.reset_game_surface_runtime_state()
-	app.cabinet_entry.set_active_game_binding()
+	app.surface_clock.clear_active_game_binding()
 	app._refresh_run_action_service()
 	app.current_game = null
 	app.last_game_result = {}
@@ -332,7 +332,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	app._hide_travel_transition()
 	app.travel_transition.cancel_travel_presentation()
 	app._clear_room_selections()
-	app.room_interaction.clear_interaction_focus()
+	app.room_catalog.clear_interaction_focus()
 	if app.game_test_menu != null:
 		app.game_test_menu.visible = false
 	app.main_menu.set_title_controls_visible(true)

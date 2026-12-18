@@ -21,6 +21,7 @@ func build_crystal_ball_reveal() -> void:
 	app.crystal_ball_reveal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	app.crystal_ball_reveal.configure(FoundationMain.CrystalBallServiceScript.data("config").get("reveal", {}))
 	app.crystal_ball_reveal.closed.connect(on_crystal_ball_closed)
+	app.popup_choices.choices_changed.connect(request_crystal_ball_refresh)
 	app.crystal_ball_reveal.ask_again_requested.connect(on_crystal_ball_ask_again)
 	app.get_window().size_changed.connect(app._render_crystal_ball_chip)
 	app.structured_hud.crystal_ball_chip.pressed.connect(app._on_portrait_hud_button_pressed.bind(app._open_crystal_ball))
@@ -36,7 +37,7 @@ func select_item_offer_after_input_guard(item_id: String) -> bool:
 	app.selected_item_offer_price = int(offer.get("price", 0))
 	app.selected_action_category = FoundationMain.ACTION_CATEGORY_ITEMS
 	app._set_current_screen(FoundationMain.SCREEN_ITEMS)
-	app.room_interaction.focus_interactable_object(str(offer.get("object_id", "item:%s" % app.selected_item_offer_id)))
+	app.room_catalog.focus_interactable_object(str(offer.get("object_id", "item:%s" % app.selected_item_offer_id)))
 	app._show_message("Selected item: %s." % app.selected_item_offer_label)
 	app._refresh_after_environment_selection()
 	return true
@@ -65,7 +66,7 @@ func _present_item_purchase_result(result: Dictionary) -> void:
 	app.last_game_result = {}
 	app.last_hook_result = {}
 	app.transactions.clear_selected_item_offer()
-	app.room_interaction.clear_interaction_focus(false, false)
+	app.room_catalog.clear_interaction_focus(false, false)
 	app.pending_post_purchase_affinity_result = result.duplicate(false)
 	app._set_current_screen(FoundationMain.SCREEN_RESULT)
 	app._show_message(str(result.get("message", "")))
@@ -76,7 +77,7 @@ func focus_post_purchase_affinity(result: Dictionary) -> void:
 	if game_id.is_empty():
 		return
 	var object_id := "game:%s" % game_id
-	if app.room_interaction.focus_interactable_object(object_id):
+	if app.room_catalog.focus_interactable_object(object_id):
 		return
 	var fixture_prefix := "%s:" % object_id
 	for object_value in app._interactable_object_view_list():
@@ -85,7 +86,7 @@ func focus_post_purchase_affinity(result: Dictionary) -> void:
 		var object: Dictionary = object_value
 		var candidate_id := str(object.get("object_id", ""))
 		if candidate_id == object_id or candidate_id.begins_with(fixture_prefix):
-			app.room_interaction.focus_interactable_object(candidate_id)
+			app.room_catalog.focus_interactable_object(candidate_id)
 			return
 
 

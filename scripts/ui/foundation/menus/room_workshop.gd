@@ -114,7 +114,7 @@ func _complete_environment_real_run(accepted: bool, preset: String) -> bool:
 	if preset == RunGenerator.REAL_RUN_ROURKE:
 		return app.cabinet_entry.enter_grand_casino_duel_surface()
 	app._show_message("Linda is ready for your Gold Players Card review. Visit the Cashout Counter.")
-	app.room_interaction.focus_interactable_object("casino_fixture:cage_counter")
+	app.room_catalog.focus_interactable_object("casino_fixture:cage_counter")
 	app._refresh()
 	return true
 
@@ -709,7 +709,7 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 		return {"ok": false, "errors": ["Exit the practice console before opening Environment Library."]}
 	if not app.show_game_library_launcher:
 		return {"ok": false, "errors": ["The environment test launcher is disabled."]}
-	if not app.script_loader.ensure_run_ui_built():
+	if not FoundationMain.FoundationScreenBuilderScript.ensure_run_ui_built(app):
 		return {"ok": false, "errors": [FoundationMain.RUN_UI_UNAVAILABLE_MESSAGE]}
 	app.run_start.ensure_full_content_library_loaded()
 	app.script_loader.settle_script_prewarm_before_runtime()
@@ -775,7 +775,7 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 	app.dev_environment_test_mode = true
 	app.status_hud.bind_run_state_presentation_signals()
 	app.surface_clock.reset_game_surface_runtime_state()
-	app.cabinet_entry.set_active_game_binding()
+	app.surface_clock.clear_active_game_binding()
 	app.current_game = null
 	app.last_game_result = {}
 	app.last_environment_runtime_result = {}
@@ -790,7 +790,7 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 	app._hide_travel_transition()
 	app.travel_transition.cancel_travel_presentation()
 	app._clear_room_selections()
-	app.room_interaction.clear_interaction_focus()
+	app.room_catalog.clear_interaction_focus()
 	if app.environment_test_menu != null:
 		app.environment_test_menu.visible = false
 		if app.modal_focus_scope != null:
