@@ -140,7 +140,7 @@ func route_for_target_prepared(map_data: Dictionary, current_id: String, target_
 		direct_revisit_path = true
 	var route := library.route(destination_id).duplicate(true) if library != null else {}
 	var edge_lookup_value: Variant = path_query.get("edges_by_id", {})
-	var edge_lookup: Dictionary = edge_lookup_value if typeof(edge_lookup_value) == TYPE_DICTIONARY else _edge_lookup(normalized)
+	var edge_lookup: Dictionary = edge_lookup_value if typeof(edge_lookup_value) == TYPE_DICTIONARY else _index_by_id(normalized.get("edges", []))
 	var distance_blocks := _path_distance_blocks_prepared(edge_lookup, path)
 	if direct_revisit_path:
 		var source_position: Dictionary = source_node.get("position", {"x": 0.5, "y": 0.5}) if typeof(source_node.get("position", {})) == TYPE_DICTIONARY else {"x": 0.5, "y": 0.5}
@@ -264,7 +264,8 @@ static func current_node_id(map_data: Dictionary) -> String:
 	return str(map_data.get("current_node_id", map_data.get("start_node_id", ""))).strip_edges()
 
 
-static func node_by_id(map_data: Dictionary, node_id: String) -> Dictionary:
+# Borrow the first matching node. Public readers must return detached data.
+static func _node_reference(map_data: Dictionary, node_id: String) -> Dictionary:
 	var wanted_id := node_id.strip_edges()
 	if wanted_id.is_empty():
 		return {}
@@ -276,31 +277,25 @@ static func node_by_id(map_data: Dictionary, node_id: String) -> Dictionary:
 			continue
 		var node: Dictionary = node_value
 		if str(node.get("id", "")) == wanted_id:
-			return node.duplicate(true)
+			return node
 	return {}
+
+
+static func node_by_id(map_data: Dictionary, node_id: String) -> Dictionary:
+	return _node_reference(map_data, node_id).duplicate(true)
 
 
 # Use the owning node API to mutate room state.
 static func node_metadata_by_id(map_data: Dictionary, node_id: String) -> Dictionary:
-	var wanted_id := node_id.strip_edges()
-	if wanted_id.is_empty():
+	var node := _node_reference(map_data, node_id)
+	if node.is_empty():
 		return {}
-	var nodes_value: Variant = map_data.get("nodes", [])
-	if typeof(nodes_value) != TYPE_ARRAY:
-		return {}
-	for node_value in nodes_value as Array:
-		if typeof(node_value) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = node_value
-		if str(node.get("id", "")) != wanted_id:
-			continue
-		var metadata := node.duplicate(false)
-		metadata.erase("environment")
-		var position_value: Variant = metadata.get("position", {})
-		if typeof(position_value) == TYPE_DICTIONARY:
-			metadata["position"] = (position_value as Dictionary).duplicate(false)
-		return metadata
-	return {}
+	var metadata := node.duplicate(false)
+	metadata.erase("environment")
+	var position_value: Variant = metadata.get("position", {})
+	if typeof(position_value) == TYPE_DICTIONARY:
+		metadata["position"] = (position_value as Dictionary).duplicate(false)
+	return metadata
 
 
 static func node_state(map_data: Dictionary, node_id: String) -> String:
@@ -341,14 +336,16 @@ static func neighbor_ids(map_data: Dictionary, node_id: String) -> Array:
 
 
 static func _neighbor_ids_with_visible_lookup(map_data: Dictionary, node_id: String, visible_only: bool, visible_lookup: Dictionary) -> Array:
-	var result: Array = []
 	var source_id := node_id.strip_edges()
-	if source_id.is_empty():
-		return result
 	var edges_value: Variant = map_data.get("edges", [])
-	if typeof(edges_value) != TYPE_ARRAY:
-		return result
-	for edge_value in edges_value:
+	if source_id.is_empty() or typeof(edges_value) != TYPE_ARRAY:
+		return []
+	return _neighbors_from_edges(edges_value, source_id, visible_only, visible_lookup)
+
+
+static func _neighbors_from_edges(edges: Array, source_id: String, visible_only: bool, visible_lookup: Dictionary) -> Array:
+	var result: Array = []
+	for edge_value in edges:
 		if typeof(edge_value) != TYPE_DICTIONARY:
 			continue
 		var edge: Dictionary = edge_value
@@ -394,33 +391,16 @@ static func _visible_ids_and_lookup(map_data: Dictionary) -> Dictionary:
 	return {"ids": ids, "lookup": lookup}
 
 
-static func _node_lookup(map_data: Dictionary) -> Dictionary:
+static func _index_by_id(entries: Variant) -> Dictionary:
 	var result: Dictionary = {}
-	var nodes_value: Variant = map_data.get("nodes", [])
-	if typeof(nodes_value) != TYPE_ARRAY:
+	if typeof(entries) != TYPE_ARRAY:
 		return result
-	for node_value in nodes_value:
-		if typeof(node_value) != TYPE_DICTIONARY:
+	for entry in entries:
+		if typeof(entry) != TYPE_DICTIONARY:
 			continue
-		var node: Dictionary = node_value
-		var node_id := str(node.get("id", ""))
-		if not node_id.is_empty():
-			result[node_id] = node
-	return result
-
-
-static func _edge_lookup(map_data: Dictionary) -> Dictionary:
-	var result: Dictionary = {}
-	var edges_value: Variant = map_data.get("edges", [])
-	if typeof(edges_value) != TYPE_ARRAY:
-		return result
-	for edge_value in edges_value:
-		if typeof(edge_value) != TYPE_DICTIONARY:
-			continue
-		var edge: Dictionary = edge_value
-		var edge_id := str(edge.get("id", ""))
-		if not edge_id.is_empty():
-			result[edge_id] = edge
+		var entry_id := str(entry.get("id", ""))
+		if not entry_id.is_empty():
+			result[entry_id] = entry
 	return result
 
 
@@ -447,7 +427,7 @@ static func prepare_path_query(map_data: Dictionary, source_node_id: String, vis
 		"source_node_id": source_id,
 		"visible_only": visible_only,
 		"previous_by_node_id": previous_by_node_id,
-		"edges_by_id": _edge_lookup(normalized),
+		"edges_by_id": _index_by_id(normalized.get("edges", [])),
 		"visible_node_ids": visible_lookup,
 	}
 	if source_id.is_empty():
@@ -584,6 +564,16 @@ static func edge_between(map_data: Dictionary, a: String, b: String) -> Dictiona
 	return {}
 
 
+static func _append_travel_targets(result: Array, candidates: Array, limit: int) -> void:
+	for candidate_value in candidates:
+		if result.size() >= limit:
+			break
+		var candidate: Dictionary = candidate_value
+		var target_id := str(candidate.get("id", ""))
+		if not target_id.is_empty() and not result.has(target_id):
+			result.append(target_id)
+
+
 static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_new: int = TRAVEL_NEW_TARGET_LIMIT, max_total: int = TRAVEL_TOTAL_TARGET_LIMIT, enabled_target_ids: Array = []) -> Array:
 	var normalized := normalize_topology(map_data)
 	var source_id := node_id.strip_edges()
@@ -600,8 +590,8 @@ static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_ne
 	var total_limit := maxi(0, max_total)
 	var new_limit := mini(maxi(0, max_new), total_limit)
 	var enabled_lookup := _enabled_target_lookup(enabled_target_ids)
-	var node_lookup := _node_lookup(normalized)
-	var edge_lookup := _edge_lookup(normalized)
+	var node_lookup := _index_by_id(normalized.get("nodes", []))
+	var edge_lookup := _index_by_id(normalized.get("edges", []))
 	var visited_path := JsonCoerceScript._string_array(normalized.get("visited_path", []))
 	var new_candidates := _travel_candidate_entries_prepared(normalized, source_id, false, enabled_lookup, visible_ids, visible_lookup, node_lookup, edge_lookup, visited_path)
 	var old_candidates := _travel_candidate_entries_prepared(normalized, source_id, true, enabled_lookup, visible_ids, visible_lookup, node_lookup, edge_lookup, visited_path)
@@ -612,35 +602,10 @@ static func travel_target_ids(map_data: Dictionary, node_id: String = "", max_ne
 	var visited_path_is_initial := visited_path.size() <= 1 and (visited_path.is_empty() or str(visited_path[0]) == source_id)
 	if source_id == str(normalized.get("start_node_id", "")) and visited_path_is_initial:
 		enabled_new_candidates = _initial_start_candidate_order(enabled_new_candidates)
-	for candidate_value in enabled_new_candidates:
-		if result.size() >= new_limit:
-			break
-		var candidate: Dictionary = candidate_value
-		var target_id := str(candidate.get("id", ""))
-		if not target_id.is_empty() and not result.has(target_id):
-			result.append(target_id)
-	for candidate_value in enabled_old_candidates:
-		if result.size() >= total_limit:
-			break
-		var candidate: Dictionary = candidate_value
-		var target_id := str(candidate.get("id", ""))
-		if target_id.is_empty() or result.has(target_id):
-			continue
-		result.append(target_id)
-	for candidate_value in fallback_new_candidates:
-		if result.size() >= total_limit or result.size() >= maxi(1, new_limit):
-			break
-		var candidate: Dictionary = candidate_value
-		var target_id := str(candidate.get("id", ""))
-		if not target_id.is_empty() and not result.has(target_id):
-			result.append(target_id)
-	for candidate_value in fallback_old_candidates:
-		if result.size() >= total_limit:
-			break
-		var candidate: Dictionary = candidate_value
-		var target_id := str(candidate.get("id", ""))
-		if not target_id.is_empty() and not result.has(target_id):
-			result.append(target_id)
+	_append_travel_targets(result, enabled_new_candidates, new_limit)
+	_append_travel_targets(result, enabled_old_candidates, total_limit)
+	_append_travel_targets(result, fallback_new_candidates, mini(total_limit, maxi(1, new_limit)))
+	_append_travel_targets(result, fallback_old_candidates, total_limit)
 	var enabled_priority_candidates := enabled_new_candidates + enabled_old_candidates
 	var all_priority_candidates := enabled_priority_candidates + fallback_new_candidates + fallback_old_candidates
 	if source_id == BEACH_ID:
@@ -741,22 +706,22 @@ static func _enter_normalized_node(normalized: Dictionary, node_id: String, envi
 	return _bump_revision(_enforce_beach_gateway_access(normalized, target_id))
 
 
+static func _node_for_update(normalized: Dictionary, target_id: String) -> Dictionary:
+	# An empty input still acquires an empty node list and a revision on update.
+	if not normalized.has("nodes"):
+		normalized["nodes"] = []
+	return _node_reference(normalized, target_id)
+
+
 static func mark_scouted(map_data: Dictionary, node_id: String) -> Dictionary:
 	var target_id := node_id.strip_edges()
 	if target_id.is_empty():
 		return normalize(map_data)
 	var normalized := normalize(map_data)
-	var nodes: Array = normalized.get("nodes", [])
-	for index in range(nodes.size()):
-		if typeof(nodes[index]) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = nodes[index]
-		if str(node.get("id", "")) == target_id:
-			node["scouted"] = true
-			node["seen"] = true
-			nodes[index] = node
-			break
-	normalized["nodes"] = nodes
+	var node := _node_for_update(normalized, target_id)
+	if not node.is_empty():
+		node["scouted"] = true
+		node["seen"] = true
 	return _bump_revision(normalized)
 
 
@@ -765,21 +730,13 @@ static func mark_heard(map_data: Dictionary, node_id: String, rumor: Dictionary)
 	if target_id.is_empty() or rumor.is_empty():
 		return normalize(map_data)
 	var normalized := normalize(map_data)
-	var nodes: Array = normalized.get("nodes", [])
-	for index in range(nodes.size()):
-		if typeof(nodes[index]) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = nodes[index]
-		if str(node.get("id", "")) != target_id:
-			continue
+	var node := _node_for_update(normalized, target_id)
+	if not node.is_empty():
 		node["heard"] = rumor.duplicate(true)
 		node["seen"] = true
 		if str(node.get("state", STATE_HIDDEN)) == STATE_HIDDEN:
 			node["state"] = STATE_REVEALED
 			node["discovery_source"] = DISCOVERY_SOURCE_RUMOR
-		nodes[index] = node
-		break
-	normalized["nodes"] = nodes
 	return _bump_revision(normalized)
 
 
@@ -937,19 +894,11 @@ static func mark_home_lost(map_data: Dictionary, node_id: String) -> Dictionary:
 	if target_id.is_empty():
 		return normalize(map_data)
 	var normalized := normalize(map_data)
-	var nodes: Array = normalized.get("nodes", [])
-	for index in range(nodes.size()):
-		if typeof(nodes[index]) != TYPE_DICTIONARY:
-			continue
-		var node: Dictionary = nodes[index]
-		if str(node.get("id", "")) != target_id:
-			continue
+	var node := _node_for_update(normalized, target_id)
+	if not node.is_empty():
 		node["home_lost"] = true
 		node["environment"] = {}
 		node["flavor"] = "Home access is gone; anything stored there was lost."
-		nodes[index] = node
-		break
-	normalized["nodes"] = nodes
 	return _bump_revision(normalized)
 
 
@@ -1288,12 +1237,7 @@ func _nearest_ids(source_id: String, ids: Array, archetypes_by_id: Dictionary, p
 		var tier_gap := absi(int(target.get("tier", 1)) - source_tier)
 		var score := _position_distance_score(source_id, target_id, positions) + float(tier_gap) * 0.35
 		scored.append({"id": target_id, "score": score})
-	scored.sort_custom(Callable(self, "_sort_score_entry"))
-	var result: Array = []
-	for entry_value in scored:
-		var entry: Dictionary = entry_value
-		result.append(str(entry.get("id", "")))
-	return result
+	return _sorted_target_ids(scored)
 
 
 func _ranked_target_ids(source_id: String, target_ids: Array, archetypes_by_id: Dictionary, positions: Dictionary) -> Array:
@@ -1313,6 +1257,10 @@ func _ranked_target_ids(source_id: String, target_ids: Array, archetypes_by_id: 
 		if source_id == GRAND_CASINO_ID or target_id == GRAND_CASINO_ID:
 			score += 0.22 if maxi(source_tier, target_tier) < 2 else 0.0
 		scored.append({"id": target_id, "score": score})
+	return _sorted_target_ids(scored)
+
+
+func _sorted_target_ids(scored: Array) -> Array:
 	scored.sort_custom(Callable(self, "_sort_score_entry"))
 	var result: Array = []
 	for entry_value in scored:
@@ -1566,20 +1514,7 @@ func _route_is_spawn_open(archetype_id: String) -> bool:
 
 
 func _edge_neighbor_ids(edges: Array, source_id: String) -> Array:
-	var result: Array = []
-	for edge_value in edges:
-		if typeof(edge_value) != TYPE_DICTIONARY:
-			continue
-		var edge: Dictionary = edge_value
-		var a := str(edge.get("a", ""))
-		var b := str(edge.get("b", ""))
-		var other := ""
-		if a == source_id:
-			other = b
-		elif b == source_id:
-			other = a
-		if not other.is_empty() and not result.has(other):
-			result.append(other)
+	var result := _neighbors_from_edges(edges, source_id, false, {})
 	result.sort()
 	return result
 

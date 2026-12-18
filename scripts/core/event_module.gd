@@ -1494,23 +1494,7 @@ func _grand_casino_showdown_choices(payload: Dictionary, run_state: RunState, en
 	return []
 
 
-func _resolve_grand_casino_showdown(run_state: RunState, environment: Dictionary, payload: Dictionary, choice_id: String) -> Dictionary:
-	var selected_choice := choice(choice_id, run_state, environment)
-	if selected_choice.is_empty():
-		return _empty_result(choice_id, environment, "Showdown choice is not available.")
-	var config := _grand_casino_showdown_config(payload)
-	var choice_key := str(selected_choice.get("id", choice_id))
-	var outcome := {}
-	if choice_key == "enter_back_room":
-		outcome = run_state.start_grand_casino_showdown(config)
-	elif str(run_state.narrative_flags.get("grand_casino_showdown_step", "")) == RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK:
-		outcome = run_state.resolve_grand_casino_showdown_walk(str(selected_choice.get("showdown_method", "")), str(selected_choice.get("item_id", "")), config)
-	elif str(run_state.narrative_flags.get("grand_casino_showdown_step", "")) == RunState.GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN:
-		outcome = run_state.continue_grand_casino_showdown_pat_down(config)
-	elif str(run_state.narrative_flags.get("grand_casino_showdown_step", "")) == RunState.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION:
-		outcome = run_state.resolve_grand_casino_showdown_interrogation(choice_key, config)
-	else:
-		outcome = {"ok": false, "message": "The showdown cannot advance from here."}
+func _grand_casino_choice_result(run_state: RunState, environment: Dictionary, choice_key: String, selected_choice: Dictionary, outcome: Dictionary) -> Dictionary:
 	var ok := bool(outcome.get("ok", false))
 	var message := str(outcome.get("message", selected_choice.get("text", get_display_name())))
 	var deltas := GameModule.empty_result_deltas()
@@ -1529,6 +1513,27 @@ func _resolve_grand_casino_showdown(run_state: RunState, environment: Dictionary
 	})
 	result["event_id"] = get_id()
 	result["choice_id"] = choice_key
+	return result
+
+
+func _resolve_grand_casino_showdown(run_state: RunState, environment: Dictionary, payload: Dictionary, choice_id: String) -> Dictionary:
+	var selected_choice := choice(choice_id, run_state, environment)
+	if selected_choice.is_empty():
+		return _empty_result(choice_id, environment, "Showdown choice is not available.")
+	var config := _grand_casino_showdown_config(payload)
+	var choice_key := str(selected_choice.get("id", choice_id))
+	var outcome := {}
+	if choice_key == "enter_back_room":
+		outcome = run_state.start_grand_casino_showdown(config)
+	elif str(run_state.narrative_flags.get("grand_casino_showdown_step", "")) == RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK:
+		outcome = run_state.resolve_grand_casino_showdown_walk(str(selected_choice.get("showdown_method", "")), str(selected_choice.get("item_id", "")), config)
+	elif str(run_state.narrative_flags.get("grand_casino_showdown_step", "")) == RunState.GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN:
+		outcome = run_state.continue_grand_casino_showdown_pat_down(config)
+	elif str(run_state.narrative_flags.get("grand_casino_showdown_step", "")) == RunState.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION:
+		outcome = run_state.resolve_grand_casino_showdown_interrogation(choice_key, config)
+	else:
+		outcome = {"ok": false, "message": "The showdown cannot advance from here."}
+	var result := _grand_casino_choice_result(run_state, environment, choice_key, selected_choice, outcome)
 	result["showdown"] = JsonCoerceScript._copy_dict(outcome.get("status", run_state.grand_casino_showdown_status(config)))
 	result["showdown_check"] = JsonCoerceScript._copy_dict(outcome.get("check", {}))
 	result["grand_casino_duel_terms"] = JsonCoerceScript._copy_dict(run_state.narrative_flags.get("grand_casino_duel_terms", {}))
@@ -1681,25 +1686,8 @@ func _resolve_grand_casino_high_roller_cashout(run_state: RunState, environment:
 		"success_message": str(payload.get("success_message", "")),
 	}
 	var outcome := run_state.complete_grand_casino_high_roller_cashout(config)
-	var ok := bool(outcome.get("ok", false))
-	var message := str(outcome.get("message", selected_choice.get("text", get_display_name())))
-	var deltas := GameModule.empty_result_deltas()
-	deltas["messages"] = [] if message.is_empty() else [message]
-	deltas["ended"] = run_state.is_terminal()
 	var choice_key := str(selected_choice.get("id", choice_id))
-	var result := GameModule.build_action_result({
-		"ok": ok,
-		"type": "event",
-		"source_id": get_id(),
-		"action_id": choice_key,
-		"action_kind": "event",
-		"deltas": deltas,
-		"environment_id": environment.get("id", ""),
-		"message": message,
-		"ended": run_state.is_terminal(),
-	})
-	result["event_id"] = get_id()
-	result["choice_id"] = choice_key
+	var result := _grand_casino_choice_result(run_state, environment, choice_key, selected_choice, outcome)
 	result["high_roller_cashout"] = JsonCoerceScript._copy_dict(outcome.get("status", {}))
 	if run_state.is_terminal():
 		result["state"] = GameModule.RESULT_ENDED

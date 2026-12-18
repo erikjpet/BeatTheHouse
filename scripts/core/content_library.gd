@@ -154,6 +154,10 @@ func load(run_validation: bool = true) -> Dictionary:
 		"packs": _load_pack_timings.duplicate(true),
 	}
 	_fully_loaded = true
+	return _content_packs()
+
+
+func _content_packs() -> Dictionary:
 	return {
 		"environment_archetypes": environment_archetypes,
 		"environment_scenarios": environment_scenarios,
@@ -217,53 +221,16 @@ func is_fully_loaded() -> bool:
 
 
 func _validation_source_signature() -> String:
-	return JSON.stringify({
-		"environment_archetypes": environment_archetypes,
-		"environment_scenarios": environment_scenarios,
-		"scenario_sequence_catalog": scenario_sequence_catalog,
-		"games": games,
-		"scratch_ticket_types": scratch_ticket_types,
-		"items": items,
-		"content_groups": content_groups,
-		"events": events,
-		"dialogues": dialogues,
-		"characters": characters,
-		"character_pools": character_pools,
-		"challenges": challenges,
-		"lenders": lenders,
-		"services": services,
-		"travel_routes": travel_routes,
-		"music_tracks": music_tracks,
-		"tutorial_lessons": tutorial_lessons,
-		"town_conditions": town_conditions,
-		"character_chains": character_chains,
-	}).sha256_text()
+	return JSON.stringify(_content_packs()).sha256_text()
 
 
 func _store_validated_load_cache(signature: String) -> void:
-	_validated_load_cache[signature] = {
-		"environment_archetypes": environment_archetypes.duplicate(true),
-		"environment_scenarios": environment_scenarios.duplicate(true),
-		"scenario_sequence_catalog": scenario_sequence_catalog.duplicate(true),
-		"games": games.duplicate(true),
-		"scratch_ticket_types": scratch_ticket_types.duplicate(true),
-		"items": items.duplicate(true),
-		"content_groups": content_groups.duplicate(true),
-		"events": events.duplicate(true),
-		"dialogues": dialogues.duplicate(true),
-		"characters": characters.duplicate(true),
-		"character_pools": character_pools.duplicate(true),
-		"challenges": challenges.duplicate(true),
-		"lenders": lenders.duplicate(true),
-		"services": services.duplicate(true),
-		"travel_routes": travel_routes.duplicate(true),
-		"music_tracks": music_tracks.duplicate(true),
-		"tutorial_lessons": tutorial_lessons.duplicate(true),
-		"town_conditions": town_conditions.duplicate(true),
-		"character_chains": character_chains.duplicate(true),
-		"validation_errors": validation_errors.duplicate(true),
-		"validation_warnings": validation_warnings.duplicate(true),
-	}
+	var cache := _content_packs()
+	for key in cache:
+		cache[key] = cache[key].duplicate(true)
+	cache["validation_errors"] = validation_errors.duplicate(true)
+	cache["validation_warnings"] = validation_warnings.duplicate(true)
+	_validated_load_cache[signature] = cache
 	_validated_load_cache_order.erase(signature)
 	_validated_load_cache_order.append(signature)
 	while _validated_load_cache_order.size() > VALIDATED_LOAD_CACHE_MAX_ENTRIES:
