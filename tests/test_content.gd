@@ -126,8 +126,21 @@ func _check_calm_music_mix(failures: Array[String]) -> void:
 
 func _check_music_arrangement_handoff(failures: Array[String]) -> void:
 	var player := ProceduralMusicPlayer.new()
-	player._state_layer_from = {"state_heatmax": 1.0}
-	player._layer_state = "watched"
+	player._layer_state = "heatmax"
+	player._requested_layer_state = "watched"
+	player._blend_state_arrangement()
+	player._state_layer_from = player._state_layer_live.duplicate()
+	player._layer_state = player._next_layer_state()
+	player._state_fade = 0.0
+	player._blend_state_arrangement()
+	if player._layer_state != "watched" or not player._state_layer_live.has("state_heatmax"):
+		failures.append("Watched must take the next bar while the room finishes its heat mix.")
+	if player._state_bar_roles(player._layer_state) != ["state_watched"] or not player._state_bar_roles("heatmax").has(player.STATE_SIREN):
+		failures.append("Only the bar scored for maximum heat should trigger a new siren.")
+	var clips: Array = player._state_bar_clips([PackedFloat32Array([0.0])], 22050, -1, false)
+	if clips[0].loop_mode != AudioStreamWAV.LOOP_DISABLED:
+		failures.append("A released bar can repeat its downbeat.")
+	player._state_fade = 1.0
 	player._blend_state_arrangement()
 	if player._state_layer_live.keys() != ["state_watched"] or player._state_effects().has("drive"):
 		failures.append("The previous rhythm section or its drive survived the handoff to watched.")
