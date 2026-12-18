@@ -432,7 +432,7 @@ func advance_presentation(delta: float) -> void:
 			return
 	if _city_picture.visible:
 		_end_street_travel()
-		elapsed = ArrivalTimelineScript.WALK_TRANSIT_SECONDS if _mode == "walk" else ArrivalTimelineScript.BUS_STOP_SECONDS
+		elapsed = ArrivalTimelineScript.CITY_WALK_HANDOFF_SECONDS if _mode == "walk" else ArrivalTimelineScript.BUS_STOP_SECONDS
 		_details.text = _journey_detail_text
 	var end_time := ArrivalTimelineScript.DOOR_REACH_SECONDS - 0.05 if _departure_pending else DURATION_SECONDS
 	elapsed = minf(end_time, elapsed + maxf(0.0, delta))

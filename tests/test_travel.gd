@@ -50,6 +50,26 @@ func _check_route_switch_scale() -> String:
 	return ""
 
 
+func _check_walking_arrival() -> String:
+	var timeline := preload("res://scripts/ui/travel_arrival_timeline.gd")
+	var catalog := preload("res://scripts/ui/travel_presentation_catalog.gd")
+	var receipt := {"presentation_key": catalog.STANDARD_KEY, "effective_destination_archetype_id": "motel",
+		"travel_method_kind": "walk"}
+	var scene := catalog.profile(receipt)
+	var handoff := timeline.sample(timeline.CITY_WALK_HANDOFF_SECONDS, "walk", scene.motion)
+	if handoff.phase != "walk_transit" or not handoff.player_moving or not handoff.player_visible or handoff.vehicle_visible:
+		return "The city handoff must show the player already walking in from the curb."
+	for mode in ["walk", "taxi", "bus"]:
+		receipt["travel_method_kind"] = mode
+		scene = catalog.profile(receipt)
+		var at_door := timeline.sample(timeline.DOOR_REACH_SECONDS, mode, scene.motion)
+		var entering := timeline.sample(lerpf(timeline.ENTER_SECONDS, timeline.ENTRY_INSIDE_SECONDS, 0.5), mode, scene.motion)
+		if at_door.phase != "destination_open" or not entering.player_in_entrance or not entering.player_facing_away \
+				or entering.player_scale >= at_door.player_scale or entering.destination_door_open <= 0.0:
+			return "The final walk must open the destination door and carry the player inside it."
+	return ""
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -68,6 +88,8 @@ func _run() -> void:
 	var failure: String
 	if arguments.is_empty():
 		failure = _check_route_switch_scale()
+		if failure.is_empty():
+			failure = _check_walking_arrival()
 		if failure.is_empty():
 			failure = _check_resident_movement(app)
 		if failure.is_empty():
