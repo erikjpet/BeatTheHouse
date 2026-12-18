@@ -234,7 +234,7 @@ func select_world_map_node(node_id: String) -> bool:
 		return false
 	var choice: Dictionary = app.FoundationTravelViewModelScript.travel_choice(app, clean_id)
 	var current_node_id := app.run_state.current_world_node_id() if app.run_state != null else ""
-	var visible_node_ids := _world_map_node_ids(world_map_snapshot())
+	var visible_node_ids := _world_map_node_ids(app.FoundationTravelViewModelScript.world_map_snapshot(app))
 	if not choice.is_empty() and not visible_node_ids.has(clean_id):
 		visible_node_ids.append(clean_id)
 	var result: Dictionary = app.world_map_overlay_controller.select_run_node(clean_id, current_node_id, visible_node_ids, choice)
@@ -454,7 +454,7 @@ func refresh_world_map_overlay(quoted_choice: Dictionary = {}, prepared_snapshot
 	if app.world_map_overlay == null or not app.world_map_overlay.visible:
 		return
 	app.scene_overlays.ensure_world_map_overlay_controller()
-	var snapshot := prepared_snapshot if staged else world_map_snapshot()
+	var snapshot: Dictionary = prepared_snapshot if staged else app.FoundationTravelViewModelScript.world_map_snapshot(app)
 	if app.run_state != null and app.run_state.has_world_map() and not app.selected_world_map_node_id.is_empty() and not _world_map_node_ids(snapshot).has(app.selected_world_map_node_id):
 		app.selected_world_map_node_id = ""
 		app.selected_travel_target_id = ""
@@ -462,7 +462,7 @@ func refresh_world_map_overlay(quoted_choice: Dictionary = {}, prepared_snapshot
 		app.world_map_snapshot_cache_key = ""
 		staged = false
 		app._world_map_detail_pending = false
-		snapshot = world_map_snapshot()
+		snapshot = app.FoundationTravelViewModelScript.world_map_snapshot(app)
 	app.world_map_layout_snapshot = snapshot
 	_sync_city_destinations(snapshot)
 	app.city_view_menu.visible = snapshot.has("city_seed") and app.world_map_nodes_layer.has_method("adjust_view")
@@ -701,15 +701,3 @@ func _set_world_map_confirm_enabled(enabled: bool) -> void:
 		return
 	app.world_map_confirm_button.disabled = not enabled
 	refresh_world_map_focus_scope()
-
-
-func world_map_snapshot() -> Dictionary:
-	return app.FoundationTravelViewModelScript.world_map_snapshot(app)
-
-
-func invalidate_travel_view_cache() -> void:
-	app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
-
-
-func current_environment_archetype() -> Dictionary:
-	return app.FoundationTravelViewModelScript.current_environment_archetype(app)

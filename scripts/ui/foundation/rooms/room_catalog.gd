@@ -323,7 +323,7 @@ func refresh_venue_scenario_cycle_at_boundary() -> bool:
 	if not bool(changed.get("changed", false)): return false
 	app.interactable_object_catalog_cache_valid = false
 	app.interactable_object_view_cache_valid = false
-	app.city_travel.invalidate_travel_view_cache()
+	app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 	return true
 
 
@@ -552,7 +552,7 @@ func environment_view_snapshot() -> Dictionary:
 	if app.run_state == null:
 		return {}
 	var recent_result := app.report_view.recent_result_snapshot()
-	var archetype := app.city_travel.current_environment_archetype()
+	var archetype: Dictionary = app.FoundationTravelViewModelScript.current_environment_archetype(app)
 	var world_map_visible := app.world_map_overlay != null and app.world_map_overlay.visible
 	var snapshot: Dictionary = app.EnvironmentInteractionViewModelScript.environment_snapshot(app.run_state, {
 		"recent_result": recent_result,
@@ -566,7 +566,7 @@ func environment_view_snapshot() -> Dictionary:
 		"venue_open_status": app._environment_open_status(archetype),
 		"venue_open_status_text": FoundationMain.TutorialFlowScript.environment_status_text(app.run_state, archetype, app.run_state.game_minute_of_day()),
 		"world_map_overlay_visible": world_map_visible,
-		"world_map": app.city_travel.world_map_snapshot() if world_map_visible else {},
+		"world_map": app.FoundationTravelViewModelScript.world_map_snapshot(app) if world_map_visible else {},
 		"event_options": app._eligible_event_option_view_list(),
 		"selected_event_id": app.selected_event_id,
 		"selected_event_choice_id": app.selected_event_choice_id,
