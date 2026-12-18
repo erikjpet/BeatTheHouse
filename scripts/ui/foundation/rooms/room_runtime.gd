@@ -47,7 +47,7 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 		return false
 	if app.environment_runtime_scheduler.needs_reconcile(environment_id, now_msec, int(environment_data.get("environment_runtime_revision", 0))):
 		_rebuild_environment_runtime_schedule(environment_data, game_ids_value as Array, now_msec, same_environment)
-	var due := app.environment_runtime_scheduler.take_due(environment_id, now_msec)
+	var due: Dictionary = app.environment_runtime_scheduler.take_due(environment_id, now_msec)
 	if due.is_empty():
 		return false
 	var game_id := str(due.get("game_id", ""))
