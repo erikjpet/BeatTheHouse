@@ -3,6 +3,11 @@ extends SubViewport
 const WheelShader := preload("res://scripts/games/roulette/wheel.gdshader")
 const Dynamics := preload("res://scripts/games/roulette/wheel_dynamics.gd")
 const RESOLUTION := Vector2i(740, 680)
+# Visual radii in board units. The physical race and pocket geometry are unchanged.
+const TABLE_RADIUS := 124.0
+const SPIN_RADIUS := 162.0
+const TABLE_ELEVATION := 0.80
+const SPIN_ELEVATION := 0.73
 const DIGITS := [
 	[14, 17, 19, 21, 25, 17, 14], [4, 12, 4, 4, 4, 4, 14], [14, 17, 1, 6, 8, 16, 31],
 	[30, 1, 1, 14, 1, 1, 30], [2, 6, 10, 18, 31, 2, 2], [31, 16, 30, 1, 1, 17, 14],
@@ -13,11 +18,16 @@ var paint := ShaderMaterial.new()
 var layout_key := ""
 
 
+static func _elevation(zoom: float, progress: float) -> float:
+	var tilt := zoom * (1.0 - smoothstep(0.63, 0.84, progress))
+	return lerpf(TABLE_ELEVATION, SPIN_ELEVATION, tilt)
+
+
 # Canvas-only replay and headless surface tools can draw the same order and
 # pocket locations without a render target.
 static func draw_profile(s, center: Vector2, motion: Dictionary, sequence: Array, red: Array, zoom: float) -> void:
 	var pitch := TAU / sequence.size()
-	var projection := Vector2(1.0, 0.846) * lerpf(1.0, 155.0 / 115.0, zoom)
+	var projection := Vector2(1.0, _elevation(zoom, float(motion.progress))) * lerpf(TABLE_RADIUS, SPIN_RADIUS, zoom) / 115.0
 	for i in range(sequence.size()):
 		var a := float(motion.wheel_angle) + pitch * i
 		var left := Vector2.from_angle(a) * projection
@@ -94,10 +104,9 @@ func present(surface: CanvasItem, state: Dictionary, motion: Dictionary, center:
 	paint.set_shader_parameter("diamond_count", float(profile.diamond_count))
 	paint.set_shader_parameter("diamond_phase", float(profile.diamond_phase))
 	paint.set_shader_parameter("mark", float(motion.mark))
-	var tilt := zoom * (1.0 - smoothstep(0.63, 0.84, float(motion.progress)))
-	paint.set_shader_parameter("elevation", lerpf(0.846, 0.758, tilt))
+	paint.set_shader_parameter("elevation", _elevation(zoom, float(motion.progress)))
 	render_target_update_mode = SubViewport.UPDATE_ONCE
-	var extent := Vector2(2.96, 2.72) * lerpf(115.0, 155.0, zoom)
+	var extent := Vector2(2.96, 2.72) * lerpf(TABLE_RADIUS, SPIN_RADIUS, zoom)
 	var dest := Rect2(center - extent * 0.5, extent)
 	var clipped := dest.intersection(Rect2(0, 0, 900, 430))
 	var scale := Vector2(size) / extent
