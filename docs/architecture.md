@@ -2,39 +2,38 @@
 
 [Play or build](../README.md) · [Game rules](design/game_design_record.md) · [Active work](../TODO.md)
 
-A player can leave a table, spend the evening across town, save, and come back.
-That makes the distinction between a run, a table and a view important. Each game
-defines its rules. The run records the outcome. A view can redraw it as often
-as it needs to.
-
-```mermaid
-flowchart TD
-    Scene["main.tscn"] --> UI["FoundationMain"]
-    Room["PixelSceneCanvas"] -->|room input| UI
-    Table["GameSurfaceCanvas"] -->|table input| UI
-    UI -->|route action| Game["GameModule"]
-    Registry["GameModuleRegistry"] -->|create from game definition| Game
-    Game -->|apply rules| State["RunState"]
-    UI -->|travel and progression| State
-    State -->|snapshot| Save["SaveService"]
-    Save -->|restore| State
-    UI -->|room snapshot| Room
-    UI -->|table presentation| Table
-```
+A player can leave a table, take a cab across town and reload the run.
+The game decides the outcome once. The run keeps the balance. A view
+can redraw it as often as it needs to.
 
 ## Follow a wager
 
-1. [The main scene](../scenes/main.tscn) creates [FoundationMain](../scripts/ui/foundation_main.gd).
-   [GameSurfaceCanvas](../scripts/ui/game_surface_canvas.gd) emits
+[Godot](../project.godot) loads [the main scene](../scenes/main.tscn).
+[FoundationMain](../scripts/ui/foundation_main.gd) connects the active run to
+the [controllers](../scripts/ui/foundation/) that handle player actions.
+The diagram follows a wager that risks the last of the player’s bankroll.
+
+```mermaid
+flowchart TD
+    Table["GameSurfaceCanvas"] -->|button or gesture| Command["TableCommands"]
+    Command -->|quote| Gate["WagerGate"]
+    Gate -->|cancel| Cancel["Keep the stake"]
+    Gate -->|confirm| Game["Game module resolves the action"]
+    Game -->|result| Commit["TableCommands tries to commit the turn"]
+    Commit -->|turn fails| Rollback["Restore prior state"]
+    Commit -->|success| State["RunState retains the outcome"]
+    State -->|present result| View["SurfaceRefresh and HUD"]
+    State -->|save run| Save["Autosaves and SaveService"]
+```
+
+1. [GameSurfaceCanvas](../scripts/ui/game_surface_canvas.gd) emits
    `surface_action` for a button and `surface_pointer_action` for gestures
    such as a Blackjack peek or a roulette nudge.
    [Table commands](../scripts/ui/foundation/tables/table_commands.gd) route
-   the intent. The [wager gate](../scripts/ui/foundation/tables/wager_gate.gd)
-   handles confirmation before a player risks their remaining bankroll. It
-   checks the pending Slot autoplay bet against the current bankroll and
-   stake. [Choice popups](../scripts/ui/foundation/dialogue/popup_choices.gd)
-   display the quoted amount and handle focus and button presses.
-   The gate keeps a single `PendingWager`. Confirmation consumes it before
+   the action. The [wager gate](../scripts/ui/foundation/tables/wager_gate.gd)
+   checks the current bankroll and stake, even during Slot autoplay.
+   The [popup](../scripts/ui/foundation/dialogue/popup_choices.gd) displays
+   the quote. Confirmation consumes the single `PendingWager` before
    dispatch, so a second press cannot charge the player twice.
 2. [Game definitions](../data/games/games.json) name their scripts.
    [GameModuleRegistry](../scripts/core/game_module_registry.gd) creates the
@@ -45,15 +44,15 @@ flowchart TD
    follow [SealedActionHost](../scripts/ui/sealed_action_host.gd) and the
    [action ledger](../scripts/core/blackjack_action_authority.gd).
 4. [RunState](../scripts/core/run_state.gd) holds the bankroll, table state,
-   progression and random state. For a foreground action or a confirmed
-   background wager, `Settlement` in TableCommands keeps the rollback data
-   until the turn commits. A failed turn restores the prior state. A sealed
-   action that already committed skips the second application.
+   progression and random state. Foreground actions and confirmed background
+   wagers share `TableCommands._commit`. A failed turn calls
+   `Settlement.rollback`. An action that the game has already committed
+   skips the second application.
 5. [SurfaceRefresh](../scripts/ui/foundation/tables/surface_refresh.gd) routes
    the result to dialogue, sound and the [HUD](../scripts/ui/foundation/presentation/status_hud.gd).
    The HUD can hold the displayed balance until the reveal finishes.
-   Reopening the table must never apply a payout twice.
-   [Money round-trip tests](../tests/test_money_roundtrip.gd) exercise this boundary.
+   [Money round-trip tests](../tests/test_money_roundtrip.gd) check
+   that reopening the table cannot pay the same wager twice.
 
 If a player opens [Practice](../scripts/ui/foundation/menus/practice.gd)
 immediately after Deal, the original table can miss its scheduled HUD update.
@@ -63,24 +62,36 @@ update for that table. The old callback expires and the original debit stands.
 
 ## Take a trip and continue the run
 
-Start with [the city menu](../scripts/ui/foundation/travel/city_travel.gd)
-for a destination selection and [travel rules](../scripts/core/run/world/travel_routes.gd)
-for eligibility and cost. [Arrival](../scripts/ui/foundation/travel/travel_arrival.gd)
-keeps the destination, fare and rollback snapshot together in a `Trip`.
-The completion callback uses that trip's departure state, even if the player
-has moved on to another screen. [Room entry](../scripts/core/run/rooms/room_entry.gd)
-installs the destination. [The travel transition](../scripts/ui/foundation/travel/travel_transition.gd)
-handles what the player sees during the trip.
+Travel needs a temporary checkpoint for a failed journey and a durable
+save for Continue.
+
+```mermaid
+flowchart TD
+    Trip["Travel request"] --> Check["In-memory checkpoint"]
+    Check -->|trip refused| Restore["Restore run and views"]
+    Check -->|arrival succeeds| Arrive["Enter destination"]
+    Arrive -->|save| Disk["Saved run"]
+    Disk -->|Continue in a fresh process| Load["Restore run and rebuild views"]
+```
+
+The [city menu](../scripts/ui/foundation/travel/city_travel.gd) offers destinations.
+[Travel rules](../scripts/core/run/world/travel_routes.gd) set eligibility and cost.
+[Arrival](../scripts/ui/foundation/travel/travel_arrival.gd) keeps the destination,
+fare and departure state in a `Trip` so a screen change cannot redirect
+the callback. [Room entry](../scripts/core/run/rooms/room_entry.gd) installs the
+destination. The [travel transition](../scripts/ui/foundation/travel/travel_transition.gd)
+handles what the player sees.
 
 For a ride offered during dialogue, [the offer model](../scripts/core/character_offer_model.gd)
 checks the fare, route and active home. Both the preview and arrival use these
 rules, since the trip can cross a closing time.
 
-[UI recovery](../scripts/ui/foundation/session/ui_recovery.gd) takes a
-checkpoint before a transition that can fail. The wager, choice popup, HUD,
-pending refresh and autosave queue each supply their own state. A refused trip
-restores the previous room and keeps a paid spin settled. These checkpoints
-live only for the transition.
+[UI recovery](../scripts/ui/foundation/session/ui_recovery.gd) coordinates
+the checkpoint. The [room](../scripts/ui/pixel_scene_canvas.gd) and
+[table](../scripts/ui/game_surface_canvas.gd) canvases each implement
+`capture_checkpoint` and `restore_checkpoint`. Keep camera state and cache
+rebuilds with the canvas that uses them. A refused trip restores the previous
+room and keeps a paid spin settled.
 
 For a save during play, start at [autosaves](../scripts/ui/foundation/session/autosaves.gd).
 For Continue, start at [session loading](../scripts/ui/foundation/session/load_session.gd).
@@ -91,12 +102,11 @@ and applies restored data to the same state owner.
 integer conversions and legacy inputs. [RunSaveCodec](../scripts/core/run_save_codec.gd)
 packs the data. [DurableStore](../scripts/core/durable_store.gd) handles file writes.
 
-When adding a run field, decide whether it must survive travel, rollback and a
-cold Continue. These are separate paths. Keep display caches out of saves and
-check both a missing field from an older save and a populated field from a new
-one. [Travel](../tests/test_travel.gd) reopens the save in a second process
-through [the suite runner](../tests/run_all.gd). [Terminal persistence](../tests/test_terminal_persistence.gd)
-covers the end of a run.
+When adding a run field, decide whether it must survive travel, rollback and
+Continue. Keep display caches out of saves. Check both a missing field from
+an older save and a populated field from a new one. The [suite runner](../tests/run_all.gd)
+starts [Travel](../tests/test_travel.gd) twice to verify a cold Continue.
+[Terminal persistence](../tests/test_terminal_persistence.gd) covers the end of a run.
 
 ## Where to make a change
 
