@@ -352,7 +352,7 @@ func apply_closing_time_action_boundary(_source: String) -> bool:
 		if closing_matches_current:
 			app.run_state.clear_closing_time_state()
 		return false
-	if current_wager_activity_incomplete():
+	if app.wager_gate.current_wager_activity_incomplete():
 		if not app.run_state.closing_time_active() or not closing_matches_current:
 			var deferred := app.run_state.begin_closing_time(app.run_state.current_environment, app.run_state.game_minute_of_day())
 			app.run_state.log_story({
@@ -413,19 +413,13 @@ func apply_closing_time_clock_boundary() -> bool:
 		"game_clock_minutes": app.run_state.game_clock_minutes,
 		"message": str(started.get("message", "The venue is closing.")),
 	})
-	if current_wager_activity_incomplete():
+	if app.wager_gate.current_wager_activity_incomplete():
 		app._show_message("Closing time. Finish the wager already in progress.")
 	else:
 		app._show_message(str(started.get("message", "The venue is closing.")))
 	app.FoundationTravelViewModelScript.invalidate_travel_view_cache(app)
 	app.autosaves.save_run("Closing time autosaved.")
 	return true
-
-
-func current_wager_activity_incomplete() -> bool:
-	if app.current_game == null or app.run_state == null or app.run_state.current_environment.is_empty():
-		return false
-	return app.current_game.wager_activity_incomplete(app.run_state, app.run_state.current_environment, app._current_game_surface_ui_state())
 
 
 func _acknowledge_closing_time_talk(choice_id: String) -> void:
