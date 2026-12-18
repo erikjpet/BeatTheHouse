@@ -1,5 +1,7 @@
 extends RefCounted
 
+signal choices_changed
+
 const EVENT_CHOICE_TEXT_MIN_HEIGHT := 34.0
 const ROURKE_CALL_POPUP_WIDTH := 620.0
 
@@ -34,6 +36,31 @@ func begin(title: String, summary: String, snapshot: Dictionary, initial_focus: 
 	if app.event_choice_popup_summary_label != null:
 		app.event_choice_popup_summary_label.text = summary
 	clear_event_choice_popup_choices()
+
+
+func show_meta_popup(title: String, summary: String, popup_type: String) -> void:
+	if app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
+		return
+	begin(title, summary, {
+		"visible": true,
+		"blocking": false,
+		"popup_type": popup_type,
+		"interaction_kind": popup_type,
+		"dismissible": true,
+		"summary": summary,
+		"choices": [],
+	})
+	present_event_choice_popup()
+
+
+func add_meta_close_card() -> void:
+	add_meta_action_card("Back", "Return to the room.", hide_event_choice_popup, "Back", false)
+
+
+func add_meta_action_card(title: String, text: String, callback: Callable, button_text: String, primary: bool) -> void:
+	var button := add_card(title, text, callback, primary)
+	if button != null:
+		button.text = button_text
 
 
 func confirm_wager(wager: FoundationMain.WagerGate.PendingWager) -> void:
@@ -179,7 +206,7 @@ func present_event_choice_popup() -> void:
 	app.event_choice_popup_scroll.follow_focus = showdown
 	app.event_choice_popup_summary_label.custom_minimum_size.y = 66.0 if showdown else FoundationMain.EVENT_CHOICE_SUMMARY_MIN_HEIGHT
 	app.event_choice_popup_overlay.visible = true
-	app.inventory_ui.request_crystal_ball_refresh()
+	choices_changed.emit()
 	app.event_choice_popup_overlay.move_to_front()
 	if summons:
 		focus_first_event_choice()
@@ -334,7 +361,7 @@ func hide_event_choice_popup(clear_snapshot: bool = true) -> void:
 	if clear_snapshot:
 		pending_snapshot = {}
 	app.wager_gate.clear_pending_wager_confirmation()
-	app.inventory_ui.request_crystal_ball_refresh()
+	choices_changed.emit()
 	app.call_deferred("_restore_event_choice_popup_focus")
 
 

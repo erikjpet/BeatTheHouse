@@ -120,7 +120,7 @@ func on_reset_coach_tips_requested() -> void:
 	if app.profile_inventory == null:
 		return
 	app.profile_inventory.reset_tips()
-	app.meta_items.persist_or_warn(app.profile_inventory, "Coach tips")
+	app.store_saves.save(app.profile_inventory, "Coach tips")
 	if app.coach_overlay != null:
 		app.coach_overlay.reset_seen()
 
@@ -132,7 +132,7 @@ func on_coach_lesson_seen(lesson_id: String) -> void:
 		return
 	if app.profile_inventory == null or not app.profile_inventory.mark_tip_seen(lesson_id):
 		return
-	app.meta_items.persist_or_warn(app.profile_inventory, "Coach progress")
+	app.store_saves.save(app.profile_inventory, "Coach progress")
 
 
 func on_coach_lesson_completed(lesson_id: String) -> void:
