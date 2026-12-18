@@ -820,6 +820,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			else CardShoeScript.remaining_composition(table.get("shoe", []))
 	var spec := GameModule.surface_spec({
 		"surface_renderer": "blackjack",
+		"surface_button_navigation": true,
 		"room_focus_size": Vector2(VisualStyleScript.GAME_BOARD_SIZE),
 		"venue_name": str(environment.get("display_name", "")),
 		"wager_currency": wager_currency,
