@@ -65,6 +65,10 @@ func _run() -> void:
 		quit(1)
 		return
 
+	if not _check_apartment_visit(environment_canvas):
+		quit(1)
+		return
+
 	var game_canvas: Control = GameSurfaceCanvasScript.new()
 	game_canvas.size = Vector2(VisualStyleScript.GAME_BOARD_SIZE)
 	root.add_child(game_canvas)
@@ -348,6 +352,32 @@ func _check_contextual_room_caption(canvas: Control) -> bool:
 	slot.runtime_state.slot_free_spins = 0
 	if opportunities.action_priority(slot, {"id": "enter_game"}, {"game:slot": -1}) >= 0:
 		push_error("A depleted fixture continued offering an unaffordable play.")
+		return false
+	return true
+
+
+func _check_apartment_visit(canvas: Control) -> bool:
+	var bed := {"object_id": "home_sleep:bed", "object_type": "home_sleep",
+		"confirm_action_id": "home_sleep", "available_actions": [{"id": "home_sleep", "label": "Sleep"}]}
+	var visit := {"id": "apartment", "environment_visit_id": "home-1", "interactable_objects": [bed]}
+	canvas.render_environment_snapshot(visit)
+	var home = canvas.apartment
+	if home == null or not canvas._apartment_bed_hidden(bed.object_id):
+		push_error("The bedroom should start closed on arrival.")
+		return false
+	home.tabs["Bedroom"].pressed.emit()
+	canvas.set_selected_object(bed.object_id)
+	canvas.render_environment_snapshot(visit)
+	if canvas.apartment != home or canvas._apartment_bed_hidden(bed.object_id) or canvas.selected_object_id != bed.object_id:
+		push_error("Refreshing the apartment lost the open bedroom or sleep action.")
+		return false
+	home.tabs["Bathroom"].pressed.emit()
+	if not canvas._apartment_bed_hidden(bed.object_id) or not canvas.selected_object_id.is_empty():
+		push_error("The bathroom retained a sleep action through a closed bedroom wall.")
+		return false
+	canvas.render_environment_snapshot({"id": "corner_store", "environment_visit_id": "away"})
+	if canvas.apartment != null or canvas._panorama_active():
+		push_error("Leaving home kept the apartment controls in the next venue.")
 		return false
 	return true
 

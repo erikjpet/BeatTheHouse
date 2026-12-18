@@ -5,6 +5,7 @@
 - [x] Rebuild roulette with a 3D wheel, simulated ball and divider contacts, a new betting table and spin close-up. Preserve the 60/40 wheel bias, green magnet and cheats.
 
 - [x] Update the Crystal Ball hint in the same room and cue the player when it changes.
+- [ ] Bring Luke's Apartment into the playable home. Keep current home actions and enter rooms without an avatar.
 - [x] Cycle Crystal Ball completion paths with Ask Again and show a recommended playstyle for each path.
 - [x] Crystal Ball: shipped run-solver engine, next-step checklist item, fortune teller and fortune cookie. Verified First Night and the desktop and phone Web reveal.
 - [x] Recheck Gold study seed STUDY-E8A5A07C89DA. The forced target_stakes route won in 533 accepted actions after switching to reserve stakes earlier in a drawdown.

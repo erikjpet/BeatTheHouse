@@ -1054,6 +1054,8 @@ func _advance_run_game_clock(delta: float) -> void:
 		_refresh_talk_dock()
 	if environment_canvas != null and environment_canvas.environment_id == "punchline_back_room":
 		environment_canvas.update_ticket_monitors(run_state)
+	elif environment_canvas != null and environment_canvas.environment_id == "apartment":
+		environment_canvas.update_apartment_clock(run_state.game_clock_minutes)
 	var scenario_cycle_changed := _refresh_venue_scenario_cycle_at_boundary()
 	if scenario_cycle_changed:
 		_autosave_foundation_run("Venue situation changed.")
