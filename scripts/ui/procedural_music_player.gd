@@ -19,7 +19,7 @@ const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/music_outcome
 const MUSIC_BUS := "Music"
 const SFX_BUS := "SFX"
 const AMBIENT_VERSION := 11
-const MUSIC_FX_GRAPH_VERSION := 5
+const MUSIC_FX_GRAPH_VERSION := 6
 const MUSIC_STEM_CONTRACT_VERSION := 2
 const SAMPLE_RATE := 44100
 const EMPTY_NOTE := -999.0
@@ -60,11 +60,13 @@ const ADAPTIVE_TEMPO_BARS_PER_PHRASE := 4
 const ADAPTIVE_TEMPO_EPSILON := 0.0001
 const CHOREOGRAPHY_FILL_HISTORY_LIMIT := 16
 const MUSIC_SEND_BUS_PREFIX := "MusicSend"
-const MUSIC_SEND_EFFECT_ORDER := ["band_pass", "delay", "distortion", "reverb", "compressor"]
+const SHOWDOWN_ROOM_DRIVE := 0.42
+const MUSIC_SEND_EFFECT_ORDER := ["band_pass", "delay", "distortion", "reverb", "compressor", "room_drive"]
 const MUSIC_SEND_EFFECT_TYPES := {
 	"band_pass": "AudioEffectBandPassFilter",
 	"delay": "AudioEffectDelay",
 	"distortion": "AudioEffectDistortion",
+	"room_drive": "AudioEffectDistortion",
 	"reverb": "AudioEffectReverb",
 	"compressor": "AudioEffectCompressor",
 }
@@ -2125,7 +2127,8 @@ func _apply_role_volumes(role_volumes: Dictionary) -> void:
 			for role in _state_layer_streams:
 				if role != "fill":
 					layer_db[role] = _gain_to_db(_state_layer_gain(role))
-			WebAudioBridgeScript.set_music_mix("music", role_volumes, layer_db, _state_layer_live, "state_" + _requested_layer_state)
+			WebAudioBridgeScript.set_music_mix("music", role_volumes, layer_db, _state_layer_live,
+				"state_" + _requested_layer_state, _showdown_room_send(role_volumes), _showdown_room_scale())
 
 
 func _music_role_volume_db_map(vector: Dictionary) -> Dictionary:
@@ -2378,10 +2381,41 @@ func _apply_lead_delay(weight: float) -> void:
 	_lead_delay.tap1_level_db = _gain_to_db(weight)
 
 
+# c06 applies the room clip at four times the normalized signal.
+func _showdown_room_scale() -> float:
+	return maxf(0.002, 0.25 * MusicStateLayersScript.VOICE_SCALE * _state_voice_gain() * _state_song_trim)
+
+
+# In c06 the venue's distortion return is fed before the showdown faders.
+# Use the same room parts on both backends. Cap each tap at the live mix
+# so muted parts stay silent, including during a crossfade.
+func _showdown_room_send(volumes: Dictionary) -> Dictionary:
+	var weight := float(_state_layer_live.get("state_showdown", 0.0))
+	if weight <= 0.0:
+		return {}
+	var clean := _music_mix_vector_from_input({"showdown": true})
+	var pull := MusicStateLayersScript.pull_back("showdown")
+	var send: Dictionary = _music_send_matrix_from_vector({"heat": 60.0, "distortion_drive": SHOWDOWN_ROOM_DRIVE}).distortion
+	# The clip curve raises the input to this power. Compensate the ramp
+	# before it so the return fades linearly with the arrangement.
+	var fade := pow(weight, 1.0 / (1.0001 - SHOWDOWN_ROOM_DRIVE))
+	var taps := {}
+	for role in send:
+		var level := float(volumes.get(role, MUSIC_MIN_VOLUME_DB))
+		if level <= MUSIC_MIN_VOLUME_DB or clean[role] <= 0.0 or send[role] <= 0.0:
+			continue
+		var limit := float(pull.get(role, 1.0)) * _state_song_trim
+		var tap := minf(limit, db_to_linear(level) / float(clean[role]))
+		if tap > 0.0:
+			taps[role] = tap * float(send[role]) * fade
+	return taps
+
+
 # Parallel distortion and compression both contain the source signal. Split
 # each part between the dry path and those returns, after its room fader.
 func _balance_state_sends(matrix: Dictionary, fx: Dictionary, volumes: Dictionary) -> void:
 	_state_dry_share.clear()
+	matrix["room_drive"] = _showdown_room_send(volumes)
 	if _state_weight <= 0.0:
 		return
 	for role in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]:
@@ -2395,6 +2429,8 @@ func _balance_state_sends(matrix: Dictionary, fx: Dictionary, volumes: Dictionar
 		var blend := 1.0 if layer else _state_weight
 		_state_dry_share[role] = lerpf(1.0, share, blend)
 		for key in MUSIC_SEND_EFFECT_ORDER:
+			if key == "room_drive":
+				continue
 			var original := float(matrix[key].get(role, 0.0))
 			var send := original
 			match key:
@@ -2540,6 +2576,11 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 
 func _configure_music_send_effects(vector: Dictionary, state_fx: Dictionary) -> void:
 	ensure_music_send_bus_graph()
+	if _state_layer_live.has("state_showdown") and not WebAudioBridgeScript.available():
+		var room := _music_send_effect("room_drive")
+		var scale := _showdown_room_scale()
+		_set_effect_property(room, "pre_gain", -linear_to_db(scale))
+		_set_effect_property(room, "post_gain", linear_to_db(scale) - 4.0 * SHOWDOWN_ROOM_DRIVE)
 	var watch_tinge := clampf(float(vector.get("watch_tinge", 0.0)), 0.0, 1.0)
 	var bandpass_q := clampf(float(vector.get("bandpass_q", 0.45)), 0.35, 4.0)
 	var band_pass := _music_send_effect("band_pass")
@@ -4254,6 +4295,7 @@ func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
 	contract["track_id"] = "web_prebuilt_%s_%s" % [archetype_id, str(profile.get("palette_id", ""))]
 	contract["state_layers"] = _prebuilt_state_layers(profile)
 	contract["state_config"] = MusicStateLayersScript.load_config().states
+	contract["room_drive"] = SHOWDOWN_ROOM_DRIVE
 	contract["neutral_mix"] = _neutral_music_mix_vector()
 	contract["web_bridge_bed"] = true
 	return contract
@@ -6765,7 +6807,7 @@ static func _new_music_fx_effect(key: String) -> AudioEffect:
 			return AudioEffectChorus.new()
 		"state_trim":
 			return AudioEffectAmplify.new()
-		"distortion":
+		"distortion", "room_drive":
 			return AudioEffectDistortion.new()
 		"reverb":
 			return AudioEffectReverb.new()
@@ -6809,6 +6851,10 @@ static func _configure_music_fx_effect(key: String, effect: AudioEffect) -> void
 			_set_effect_property(effect, "feedback_delay_ms", 750.0)
 			_set_effect_property(effect, "feedback_level_db", -15.0)
 			_set_effect_property(effect, "feedback_lowpass", 7200.0)
+		"room_drive":
+			_set_effect_property(effect, "mode", AudioEffectDistortion.MODE_CLIP)
+			_set_effect_property(effect, "drive", SHOWDOWN_ROOM_DRIVE)
+			_set_effect_property(effect, "keep_hf_hz", 7200.0)
 		"distortion":
 			_set_effect_property(effect, "drive", 0.0)
 			_set_effect_property(effect, "pre_gain", 0.0)

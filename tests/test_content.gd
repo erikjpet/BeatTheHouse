@@ -297,6 +297,12 @@ func _check_music_send_routing(failures: Array[String]) -> void:
 				failures.append("A silent part returned through the %s send." % effect)
 	if not matrix.distortion.has("state_heatmax") or not matrix.distortion.has("pad"):
 		failures.append("Active parts lost their state effect routing.")
+	player._layer_state = "showdown"
+	player._blend_state_arrangement()
+	volumes = player._music_role_volume_db_map(player._music_mix_vector_from_input({"showdown": true}))
+	var room := player._showdown_room_send(volumes)
+	if not room.has_all(["pad", "lead", "drums_low"]) or room.has("drums_high") or room.has("state_showdown"):
+		failures.append("Showdown must color the original band without doubling the riff or returning muted hats.")
 	player.free()
 
 
