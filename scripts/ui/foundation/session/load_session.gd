@@ -83,7 +83,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 	var destination := _loaded_destination()
 	var uses_room := destination == Destination.ROOM or destination == Destination.REPAIRED_ROOM
 	if uses_room:
-		app.cabinet_entry.set_active_game_binding()
+		app.surface_clock.clear_active_game_binding()
 	else:
 		app.current_game = null
 	app.run_start.configure_run_presentation(not staged or not uses_room)
@@ -102,7 +102,7 @@ func apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: bo
 		app.item_found_popup.clear_all()
 	app.input_policy.clear_input_guard_modal_state()
 	app._clear_room_selections()
-	app.room_interaction.clear_interaction_focus(false, not staged)
+	app.room_catalog.clear_interaction_focus(false, not staged)
 	var loaded_from_backup := str(load_result.get("outcome", "")) == SaveService.LOAD_OUTCOME_BACKUP
 	app.autosave_loadable_available = true
 	if destination == Destination.TERMINAL:

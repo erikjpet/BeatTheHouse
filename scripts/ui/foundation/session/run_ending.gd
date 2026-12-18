@@ -317,7 +317,7 @@ func _clear_terminal_interaction_state() -> void:
 	app.item_found_talk_dock_suspended = false
 	var preserve_surface := not app._rourke_resolution.is_empty() and int(app._rourke_resolution.get("step", -1)) <= 6
 	app.surface_clock.reset_game_surface_runtime_state(true, preserve_surface)
-	app.cabinet_entry.set_active_game_binding()
+	app.surface_clock.clear_active_game_binding()
 	app.current_game = null
 	app.game_surface_ui_state = {}
 	app.input_policy.clear_input_guard_modal_state()
@@ -464,7 +464,7 @@ func present_terminal_run_screen() -> void:
 	app.run_screen.visible = true
 	app._invalidate_run_screen_layout()
 	app._apply_focus_layout()
-	app.table_commands.clear_pending_rourke_terminal_surface()
+	app.surface_clock.clear_pending_rourke_terminal_surface()
 	app.report_view.refresh_environment_result_feedback()
 	render_run_report()
 

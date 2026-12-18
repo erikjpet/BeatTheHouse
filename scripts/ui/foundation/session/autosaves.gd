@@ -92,9 +92,22 @@ func _complete_write(generation: int) -> void:
 	clear_autosave_failure_state()
 
 
+func save_status_text() -> String:
+	if app._is_meta_session():
+		return ""
+	if app.run_state != null:
+		return app.FoundationHudViewModelScript.hud_save_text(
+			app.autosave_loadable_available,
+			app.save_status_message,
+			Callable(app, "_player_facing_text"),
+			autosave_save_failed()
+		)
+	return "Saved run available" if app._has_foundation_save() else "No saved run"
+
+
 func _refresh_save_status(warning_cleared: bool = false) -> void:
 	if app.save_status_label != null:
-		app.save_status_label.text = app.status_hud.save_status_text()
+		app.save_status_label.text = save_status_text()
 	if warning_cleared:
 		_publish_autosave_warning_hud()
 
@@ -384,7 +397,7 @@ func _publish_autosave_warning_hud() -> void:
 	if app.structured_hud == null or app.run_state == null:
 		return
 	app.structured_hud.render_save_status(
-		app.FoundationHudViewModelScript.save_status_icon(autosave_save_failed(), app.status_hud.save_status_text()),
+		app.FoundationHudViewModelScript.save_status_icon(autosave_save_failed(), save_status_text()),
 		autosave_save_failed()
 	)
 

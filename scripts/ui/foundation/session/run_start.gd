@@ -236,7 +236,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	if app.item_found_popup != null:
 		app.item_found_popup.clear_all()
 	app._clear_room_selections()
-	app.room_interaction.clear_interaction_focus(false, false)
+	app.room_catalog.clear_interaction_focus(false, false)
 	if app.environment_canvas != null:
 		app.environment_canvas.settle_person_transits()
 		app.environment_canvas.set_selected_object("", true)
