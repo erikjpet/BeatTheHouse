@@ -18,7 +18,9 @@ const EDGE_PAN_MAX_SPEED := 0.5  # Viewport widths per second.
 
 enum FurnitureDepth { BACK, COUNTER, POOL, CARDS }
 const CARD_OFFSET := Vector2(105, 0)
-const COUNTER_FRONT := [Vector2(67,356), Vector2(824,356), Vector2(845,385), Vector2(845,401), Vector2(835,401), Vector2(835,501), Vector2(58,501), Vector2(58,401), Vector2(48,401), Vector2(48,385)]
+const COUNTER_BACK_EDGE := 356.0
+const COUNTER_BASE := 501.0
+const COUNTER_FRONT := [Vector2(67, COUNTER_BACK_EDGE), Vector2(824, COUNTER_BACK_EDGE), Vector2(845,385), Vector2(845,401), Vector2(835,401), Vector2(835, COUNTER_BASE), Vector2(58, COUNTER_BASE), Vector2(58,401), Vector2(48,401), Vector2(48,385)]
 const POOL_FRONT := [Vector2(955,368), Vector2(1275,368), Vector2(1290,446), Vector2(1290,475), Vector2(940,475), Vector2(940,446)]
 const CARD_FRONT := [Vector2(950,508), Vector2(1180,508), Vector2(1210,535), Vector2(1210,566), Vector2(1188,584), Vector2(942,584), Vector2(920,566), Vector2(920,535)]
 
@@ -74,6 +76,7 @@ var bottle_wait: Array[float] = []
 var bottle_label_count := -1
 var bottle_labels: Array[int] = []
 var bottle_spawn_age: Array[float] = []
+var _numbered_falls: Node2D
 var tap_angles: Array[float] = [0.0, 0.0, 0.0]
 var tap_speeds: Array[float] = [0.0, 0.0, 0.0]
 var drawer_open: float = 0.0
@@ -155,6 +158,23 @@ func fit_room(room_rect: Rect2) -> void:
 	position = room_rect.position
 	size = ART_SIZE
 	scale = room_rect.size / ART_SIZE
+
+
+func layer_numbered_bottles_behind_counter() -> void:
+	var clip := Control.new()
+	clip.mouse_filter = MOUSE_FILTER_IGNORE
+	clip.clip_contents = true
+	clip.size = Vector2(ART_SIZE.x, COUNTER_BACK_EDGE)
+	_numbered_falls = Node2D.new()
+	_numbered_falls.draw.connect(_draw_numbered_falls)
+	clip.add_child(_numbered_falls)
+	add_child(clip)
+	move_child(clip, moving_art.get_index())
+
+
+func redraw_menu_art() -> void:
+	moving_art.queue_redraw()
+	_numbered_falls.queue_redraw()
 
 
 static func edge_pan_speed(screen_fraction: float) -> float:
@@ -270,16 +290,28 @@ func _draw_moving_art() -> void:
 			bottle(bottle_x + 8, 295, index + 4, index + 13)
 	paint.draw_texture_rect_region(atlas, Rect2(REGISTER_ORIGIN, REGISTER.size), REGISTER)
 	register_drawer()
-	for index in range(26):
-		if bottle_fall[index] >= 0.0:
-			@warning_ignore("integer_division")
-			var row := index / 13
-			bottle(105.0 + (index % 13) * 51.0 + row * 8.0, 190.0 + row * 105.0, (index % 13) + row * 4, index)
+	if _numbered_falls == null:
+		_draw_falling_bottles()
 	water_station()
 	for i in neon_paths.size():
 		trace_letter(neon_paths[i], neon_colors[i], neon_phases[i])
 	draw_dart(Vector2(1280,220))
 	ceiling_fan()
+
+
+func _draw_numbered_falls() -> void:
+	paint = _numbered_falls
+	paint_transform = Transform2D.IDENTITY
+	art_offset = ART_ORIGIN
+	_draw_falling_bottles()
+
+
+func _draw_falling_bottles() -> void:
+	for index in range(26):
+		if bottle_fall[index] >= 0.0:
+			@warning_ignore("integer_division")
+			var row := index / 13
+			bottle(105.0 + (index % 13) * 51.0 + row * 8.0, 190.0 + row * 105.0, (index % 13) + row * 4, index)
 
 
 func draw_furniture(room: CanvasItem, plane: int) -> void:
@@ -617,8 +649,9 @@ func update_bottles(delta: float) -> void:
 				bottle_drop[i] = floor_drop-maxf(0.0,75.0*bounce_t-490.0*bounce_t*bounce_t)
 				bottle_angles[i] = lerpf(bottle_angles[i],signf(bottle_speeds[i])*PI*0.5,1.0-exp(-9.0*delta))
 				if bottle_label_count >= 0 and previous_fall < t_hit:
-					var landing := Vector2(bottle_center(i).x + clampf(bottle_angles[i] * minf(t_hit, 0.6) * 22.0, -24.0, 24.0), 456.0)
-					numbered_bottle_landed.emit(i, ART_ORIGIN + landing)
+					var skid := clampf(bottle_angles[i] * minf(t_hit, 0.6) * 22.0, -24.0, 24.0)
+					var spill := Vector2(bottle_center(i).x + skid, COUNTER_BASE + 3.0)
+					numbered_bottle_landed.emit(i, ART_ORIGIN + spill)
 			if bottle_fall[i] > 2.2+float(i%4)*0.23:
 				bottle_fall[i] = -1.0
 				bottle_drop[i] = 0.0

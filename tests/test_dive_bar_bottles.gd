@@ -18,6 +18,7 @@ func _run() -> void:
 	var room := BarArt.new()
 	room.bottle_label_count = first
 	root.add_child(room)
+	room.layer_numbered_bottles_behind_counter()
 	var landed: Array[int] = []
 	room.numbered_bottle_landed.connect(func(index: int, _point: Vector2) -> void: landed.append(index))
 	room.numbered_bottles_dropped.connect(func(indices: Array[int]) -> void:
