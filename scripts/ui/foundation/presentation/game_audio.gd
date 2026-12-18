@@ -378,11 +378,11 @@ func _music_win_momentum_snapshot() -> Dictionary:
 	return result
 
 
-func schedule_game_result_music_outcome(result: Dictionary, action_id: String) -> Dictionary:
+func schedule_game_result_music_outcome(result: Dictionary, action_id: String) -> void:
 	if app.procedural_music_player == null or app.run_state == null or result.is_empty() or app.presented_bankroll_hold_active:
-		return {}
+		return
 	if bool(result.get("suppress_music_outcome", false)):
-		return {}
+		return
 	var delta := _music_result_bankroll_delta(result)
 	var outcome_class := "neutral"
 	var result_outcome := str(result.get("outcome", result.get("slot_classification", ""))).strip_edges().to_lower()
@@ -405,7 +405,7 @@ func schedule_game_result_music_outcome(result: Dictionary, action_id: String) -
 		tier = str((attribution_value as Dictionary).get("tier", "")).strip_edges().to_lower()
 	if tier.is_empty():
 		tier = "jackpot" if outcome_class == "big_win" else "standard"
-	return app.procedural_music_player.schedule_music_outcome_event({
+	var schedule: Dictionary = app.procedural_music_player.schedule_music_outcome_event({
 		"event_token": token,
 		"outcome_class": outcome_class,
 		"magnitude": absi(delta),
@@ -414,6 +414,8 @@ func schedule_game_result_music_outcome(result: Dictionary, action_id: String) -
 		"result_time": app.run_state.game_clock_minutes,
 		"requested_quantization": str(result.get("music_quantization", "")),
 	})
+	if not schedule.is_empty():
+		app.last_game_result["music_outcome_schedule"] = schedule
 
 
 func _music_result_bankroll_delta(result: Dictionary) -> int:

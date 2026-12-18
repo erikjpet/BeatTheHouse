@@ -93,6 +93,26 @@ func _meta_store_save_recovered() -> void:
 	app.report_view.refresh_environment_result_feedback()
 
 
+func apply_scratch_discoveries(result: Dictionary) -> void:
+	if result.get("game_id") == "scratch_tickets" and result.get("action_id") == "buy_scratch_ticket":
+		var new_prints := save_new_print_discoveries(result.get("scratch_purchased_tickets", []))
+		if app.ticket_desk != null:
+			app.ticket_desk.announce_discoveries(new_prints)
+	if not result.has("scratch_discovered_type_id"):
+		return
+	var completion := record_scratch_ticket_discovery(str(result["scratch_discovered_type_id"]))
+	var message := str(completion.get("message", "")).strip_edges()
+	if message.is_empty():
+		return
+	var original := str(result.get("message", "")).strip_edges()
+	result["message"] = message if original.is_empty() else "%s %s" % [original, message]
+	var deltas := FoundationMain.JsonCoerceScript._copy_dict(result.get("deltas"))
+	var messages: Array = deltas.get("messages") if typeof(deltas.get("messages")) == TYPE_ARRAY else []
+	messages.append(message)
+	deltas["messages"] = messages
+	result["deltas"] = deltas
+
+
 func save_new_print_discoveries(acquired: Array) -> Array:
 	if app.run_state == null or not app.run_state.meta_collection_enabled_for_run() or app.meta_collection_service == null:
 		return []

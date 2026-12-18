@@ -79,9 +79,7 @@ func sync_presented_bankroll_to_actual() -> void:
 	if reveal_surface_audio:
 		app.game_audio.play_result_surface_audio_cue(app.last_game_result)
 	if reveal_outcome and app.current_game != null:
-		var schedule := app.game_audio.schedule_game_result_music_outcome(app.last_game_result, str(app.last_game_result.get("action_id", "")))
-		if not schedule.is_empty():
-			app.last_game_result["music_outcome_schedule"] = schedule
+		app.game_audio.schedule_game_result_music_outcome(app.last_game_result, str(app.last_game_result.get("action_id", "")))
 
 
 func _clear_presented_bankroll_hold() -> void:

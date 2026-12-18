@@ -618,22 +618,7 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 	if bool(result.get("ok", false)):
 		app.foreground_game_action_runtime_quiet_pending = true
 		app.autosaves.note_web_blackjack_presentation_work()
-	if bool(result.get("ok", false)):
-		if result.get("game_id") == "scratch_tickets" and result.get("action_id") == "buy_scratch_ticket":
-			var new_prints := app.meta_items.save_new_print_discoveries(result.get("scratch_purchased_tickets", []))
-			if app.ticket_desk != null: app.ticket_desk.announce_discoveries(new_prints)
-		var scratch_completion: Dictionary = app.meta_items.record_scratch_ticket_discovery(str(result.get("scratch_discovered_type_id", "")))
-		if not scratch_completion.is_empty():
-			var completion_message := str(scratch_completion.get("message", "")).strip_edges()
-			if not completion_message.is_empty():
-				var original_message := str(result.get("message", "")).strip_edges()
-				result["message"] = completion_message if original_message.is_empty() else "%s %s" % [original_message, completion_message]
-				var deltas: Dictionary = result.get("deltas", {}) if typeof(result.get("deltas", {})) == TYPE_DICTIONARY else {}
-				deltas = deltas.duplicate(true)
-				var messages := FoundationMain.JsonCoerceScript._copy_array(deltas.get("messages", []))
-				messages.append(completion_message)
-				deltas["messages"] = messages
-				result["deltas"] = deltas
+		app.meta_items.apply_scratch_discoveries(result)
 	if confirmed_all_in_wager:
 		result["defer_bankroll_zero_failure"] = true
 	var result_updates_surface_ui := result.has("ui_state") and typeof(result.get("ui_state")) == TYPE_DICTIONARY
@@ -677,9 +662,7 @@ func resolve_game_action(action_id: String, skip_stake_validation: bool = false,
 	app.last_game_result = app.FoundationActionViewModelScript.stored_game_result_snapshot(result)
 	app.status_hud.queue_settled_push_feedback(result)
 	if bool(result.get("ok", false)):
-		var outcome_schedule := app.game_audio.schedule_game_result_music_outcome(result, action_id)
-		if not outcome_schedule.is_empty():
-			app.last_game_result["music_outcome_schedule"] = outcome_schedule
+		app.game_audio.schedule_game_result_music_outcome(result, action_id)
 	app.game_audio.play_result_surface_audio_cue(result)
 	app.game_audio.play_result_drink_audio_cue(result)
 	app.run_ending.track_all_in_result(result, confirmed_all_in_wager)
