@@ -145,9 +145,9 @@ static func build_start_screen(host: Variant) -> void:
 	host.new_run_confirmation.dialog_text = "Your current saved run will be replaced."
 	host.new_run_confirmation.ok_button_text = "Start new run"
 	host.new_run_confirmation.cancel_button_text = "Keep saved run"
-	host.new_run_confirmation.confirmed.connect(host._confirm_new_run_start)
-	host.new_run_confirmation.canceled.connect(host._cancel_new_run_start)
-	host.new_run_confirmation.window_input.connect(host._on_new_run_confirmation_input)
+	host.new_run_confirmation.confirmed.connect(host.main_menu.confirm_new_run_start)
+	host.new_run_confirmation.canceled.connect(host.main_menu.close_new_run_confirmation)
+	host.new_run_confirmation.window_input.connect(host.main_menu.on_start_confirmation_input.bind(host.new_run_confirmation))
 	host._style_confirmation_dialog(host.new_run_confirmation)
 	host.add_child(host.new_run_confirmation)
 
@@ -158,10 +158,10 @@ static func build_start_screen(host: Variant) -> void:
 	host.first_lesson_choice.cancel_button_text = "Back"
 	host.first_lesson_choice.dialog_hide_on_ok = false
 	host.first_lesson_skip_button = host.first_lesson_choice.add_button("Skip Tutorial", true, "skip_tutorial")
-	host.first_lesson_choice.confirmed.connect(host._confirm_first_lesson_start)
-	host.first_lesson_choice.canceled.connect(host._cancel_first_lesson_choice)
-	host.first_lesson_choice.custom_action.connect(host._on_first_lesson_custom_action)
-	host.first_lesson_choice.window_input.connect(host._on_first_lesson_choice_input)
+	host.first_lesson_choice.confirmed.connect(host.main_menu.confirm_first_lesson_start)
+	host.first_lesson_choice.canceled.connect(host.main_menu.close_first_lesson_choice)
+	host.first_lesson_choice.custom_action.connect(host.main_menu.on_first_lesson_custom_action)
+	host.first_lesson_choice.window_input.connect(host.main_menu.on_start_confirmation_input.bind(host.first_lesson_choice))
 	host._style_confirmation_dialog(host.first_lesson_choice)
 	host.add_child(host.first_lesson_choice)
 
@@ -177,7 +177,7 @@ static func build_start_screen(host: Variant) -> void:
 	host.leave_without_saving_confirmation.cancel_button_text = "Keep playing"
 	host.leave_without_saving_confirmation.confirmed.connect(host.confirm_leave_without_saving)
 	host.leave_without_saving_confirmation.canceled.connect(host.cancel_leave_without_saving)
-	host.leave_without_saving_confirmation.window_input.connect(host._on_leave_without_saving_input)
+	host.leave_without_saving_confirmation.window_input.connect(host.main_menu.on_leave_without_saving_input)
 	host._style_confirmation_dialog(host.leave_without_saving_confirmation)
 	host.add_child(host.leave_without_saving_confirmation)
 

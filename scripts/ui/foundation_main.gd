@@ -445,7 +445,6 @@ var delete_saved_run_button: Button
 var new_run_confirmation: ConfirmationDialog
 var first_lesson_choice: ConfirmationDialog
 var first_lesson_skip_button: Button
-var _pending_new_run_start := Callable()
 var _pending_player_start := Callable()
 var _player_start_room_thread: Thread
 var _player_continue_staged := false
@@ -3742,39 +3741,12 @@ func _on_start_pressed(player_request: bool = false) -> bool:
 	return main_menu.on_start_pressed(player_request)
 
 
-func _on_first_lesson_choice_input(event: InputEvent) -> void:
-	main_menu.on_first_lesson_choice_input(event)
-
-
-func _cancel_first_lesson_choice() -> void:
-	main_menu.close_first_lesson_choice()
-
-
-func _confirm_first_lesson_start() -> void:
-	if first_lesson_choice == null or not first_lesson_choice.visible:
-		return
-	main_menu.close_first_lesson_choice()
-	main_menu.start_tutorial_run(true)
-
-
-func _on_first_lesson_custom_action(action: StringName) -> void:
-	if action == &"skip_tutorial":
-		main_menu.confirm_first_lesson_skip()
-
-
-func _on_new_run_confirmation_input(event: InputEvent) -> void:
-	main_menu.on_new_run_confirmation_input(event)
-
-
 func _cancel_new_run_start() -> void:
 	main_menu.close_new_run_confirmation()
 
 
 func _confirm_new_run_start() -> void:
-	var action := _pending_new_run_start
-	main_menu.close_new_run_confirmation()
-	if action.is_valid():
-		action.call()
+	main_menu.confirm_new_run_start()
 
 
 func start_or_continue_primary(player_request: bool = false) -> bool:
@@ -3827,10 +3799,6 @@ func return_to_main_menu() -> bool:
 
 func exit_game() -> void:
 	main_menu.exit_game()
-
-
-func _on_leave_without_saving_input(event: InputEvent) -> void:
-	main_menu.on_leave_without_saving_input(event)
 
 
 func cancel_leave_without_saving() -> void:
