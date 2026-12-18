@@ -112,11 +112,6 @@ func surface_user_settings_load_outcome() -> void:
 		app._show_message("Settings were recovered from the last good backup.")
 
 
-func surface_durable_load_outcome(store_label: String, outcome: Dictionary) -> void:
-	if str(outcome.get("outcome", "")) == "loaded-backup":
-		app._show_message("%s was recovered from the last good backup." % store_label)
-
-
 func copy_diagnostics() -> void:
 	DisplayServer.clipboard_set(app.support_diagnostics_text())
 	if app.settings_menu != null:
@@ -136,7 +131,7 @@ func open_save_folder() -> void:
 		app.settings_menu.set_support_status("Save folder opened." if error == OK else "Could not open the save folder. Try again.")
 
 
-func build_settings_overlay(environment_requested: Callable, booster_requested: Callable) -> void:
+func build_settings_overlay(environment_requested: Callable) -> void:
 	app.settings_overlay = PanelContainer.new()
 	app.settings_overlay.visible = false
 	app.settings_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -170,7 +165,7 @@ func build_settings_overlay(environment_requested: Callable, booster_requested: 
 	if not FoundationMain.PersistencePathsScript.distribution_build():
 		app.settings_menu.game_library_requested.connect(on_settings_game_library_requested)
 		app.settings_menu.environment_library_requested.connect(environment_requested)
-		app.settings_menu.booster_box_requested.connect(booster_requested)
+		app.settings_menu.booster_box_requested.connect(on_settings_booster_box_requested)
 	settings_panel.add_child(app.settings_menu)
 	app.scene_overlays.layout_settings_overlay()
 

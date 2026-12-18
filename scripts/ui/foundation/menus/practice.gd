@@ -259,8 +259,7 @@ func close_game_test_menu() -> void:
 	var old_focus: Variant = origin.get("focus")
 	if old_focus is Control and is_instance_valid(old_focus) and old_focus.is_visible_in_tree():
 		old_focus.grab_focus()
-	if app.meta_items.meta_store_save_pending():
-		app.meta_items.schedule_meta_store_retry()
+	app.store_saves.schedule_collection_retry()
 
 
 func start_game_test_session(game_id: String, variant_id: String = "") -> Dictionary:

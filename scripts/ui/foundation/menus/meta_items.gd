@@ -3,18 +3,69 @@ extends RefCounted
 const TUTORIAL_META_HOME_CHALLENGE_ID := "tutorial_meta_home_handoff"
 const ProfileInventoryScript := preload("res://scripts/core/profile_inventory.gd")
 const CollectionItemResolverScript := preload("res://scripts/core/collection_item_resolver.gd")
-const MetaSessionControllerScript := preload("res://scripts/ui/meta_session_controller.gd")
 const STORE_SAVE_PENDING_MESSAGE := "Not saved yet. Keep this game open; saving will retry."
 const META_STORE_RETRY_SECONDS := 3.0
 
+
+# Failed collection changes retry in the live session. Profile and settings writes
+# retry on their next change and only log once per failure.
+class StoreSaves:
+	signal collection_saved
+
+	var _app: FoundationMain
+	var _pending: Dictionary[Object, String] = {}
+	var _retry_scheduled := false
+
+	func _init(scene: FoundationMain) -> void:
+		_app = scene
+
+	func save(store: Object, context: String, player_warning: bool = false) -> bool:
+		if store == null or (_app._crt_practice_active() and (store == _app.profile_inventory or store == _app.meta_collection_service)):
+			return false
+		var error := int(store.call("save"))
+		if error == OK:
+			if _pending.erase(store) and store == _app.meta_collection_service:
+				collection_saved.emit()
+			return true
+		if not _pending.has(store):
+			print("BTH support: %s save failed (%d); retry pending." % [context, error])
+			if player_warning:
+				_app._show_message(STORE_SAVE_PENDING_MESSAGE)
+		_pending[store] = context
+		if player_warning:
+			schedule_collection_retry()
+		return false
+
+	func collection_pending() -> bool:
+		return _app.meta_collection_service != null and _pending.has(_app.meta_collection_service)
+
+	func schedule_collection_retry() -> void:
+		if _retry_scheduled or not collection_pending() or not _app.is_inside_tree():
+			return
+		_retry_scheduled = true
+		_app.get_tree().create_timer(META_STORE_RETRY_SECONDS, true, false, true).timeout.connect(_retry_collection)
+
+	func _retry_collection() -> void:
+		_retry_scheduled = false
+		if _app._crt_practice_active() or not collection_pending() or _app.is_queued_for_deletion():
+			return
+		if not _app._event_response_transaction.is_empty() or not _app._rourke_resolution.is_empty():
+			schedule_collection_retry()
+			return
+		save(_app.meta_collection_service, _pending[_app.meta_collection_service], true)
+
+	func surface_durable_load_outcome(store_label: String, outcome: Dictionary) -> void:
+		if str(outcome.get("outcome", "")) == "loaded-backup":
+			_app._show_message("%s was recovered from the last good backup." % store_label)
+
+
 var app: FoundationMain
-var _pending_store_saves: Dictionary = {}
-var _meta_store_retry_scheduled := false
 var meta_item_interaction_mode := ""
 
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
+	app.store_saves.collection_saved.connect(_meta_store_save_recovered)
 
 
 func initialize_profile_inventory() -> void:
@@ -26,58 +77,6 @@ func _sync_scratch_ticket_discovery_to_run() -> void:
 	if app.run_state == null or app.profile_inventory == null:
 		return
 	app.run_state.narrative_flags["scratch_ticket_types_discovered"] = app.profile_inventory.scratch_ticket_types_discovered.duplicate()
-
-
-func persist_or_warn(store: Object, context: String, player_warning: bool = false) -> bool:
-	if app._crt_practice_active() and (store == app.profile_inventory or store == app.meta_collection_service):
-		return false
-	if store == null:
-		return false
-	var identity := store.get_instance_id()
-	var error: Error = int(store.call("save"))
-	if error == OK:
-		var was_pending := _pending_store_saves.has(identity)
-		_pending_store_saves.erase(identity)
-		if was_pending and store == app.meta_collection_service:
-			_meta_store_save_recovered()
-		return true
-	var first_failure := not _pending_store_saves.has(identity)
-	_pending_store_saves[identity] = {"store": store, "context": context, "error": error}
-	if first_failure:
-		_log_store_save_failure(context, error)
-	if player_warning:
-		if first_failure:
-			app._show_message(STORE_SAVE_PENDING_MESSAGE)
-		schedule_meta_store_retry()
-	return false
-
-
-func _log_store_save_failure(context: String, error: Error) -> void:
-	print("BTH support: %s save failed (%d); retry pending." % [context, int(error)])
-
-
-func meta_store_save_pending() -> bool:
-	return app.meta_collection_service != null and _pending_store_saves.has(app.meta_collection_service.get_instance_id())
-
-
-func schedule_meta_store_retry() -> void:
-	if _meta_store_retry_scheduled or not app.is_inside_tree():
-		return
-	_meta_store_retry_scheduled = true
-	app.get_tree().create_timer(META_STORE_RETRY_SECONDS, true, false, true).timeout.connect(_retry_pending_meta_store)
-
-
-func _retry_pending_meta_store() -> void:
-	_meta_store_retry_scheduled = false
-	if app._crt_practice_active():
-		return
-	if not meta_store_save_pending() or app.is_queued_for_deletion():
-		return
-	if not app._event_response_transaction.is_empty() or not app._rourke_resolution.is_empty():
-		schedule_meta_store_retry()
-		return
-	var pending: Dictionary = _pending_store_saves[app.meta_collection_service.get_instance_id()]
-	persist_or_warn(app.meta_collection_service, str(pending.get("context", "Collection")), true)
 
 
 func _meta_store_save_recovered() -> void:
@@ -160,7 +159,7 @@ func record_scratch_ticket_discovery(type_id: String) -> Dictionary:
 					"collection_count": int(completion_event.get("collection_count", 0)),
 					"collection_total": int(completion_event.get("collection_total", 0)),
 				})
-		persist_or_warn(app.profile_inventory, "Scratch collection")
+		app.store_saves.save(app.profile_inventory, "Scratch collection")
 	_sync_scratch_ticket_discovery_to_run()
 	return completion_event
 
@@ -169,9 +168,9 @@ func initialize_meta_collection() -> void:
 	app.meta_collection_service = FoundationMain.MetaCollectionServiceScript.new()
 	app.meta_collection_service.load()
 	app.meta_collection_service.gold_delta_applied.connect(app.status_hud.on_meta_gold_delta_applied)
-	app.settings.surface_durable_load_outcome("Collection progress", app.meta_collection_service.last_load_result())
-	app.meta_session_controller = MetaSessionControllerScript.new()
-	app.meta_session_controller.configure(app.library, app.meta_collection_service)
+	app.store_saves.surface_durable_load_outcome("Collection progress", app.meta_collection_service.last_load_result())
+	app.meta_session_controller = MetaSessionController.new()
+	app.meta_session()
 	app.collection_drop_service = FoundationMain.CollectionDropServiceScript.new()
 
 
@@ -305,7 +304,7 @@ func apply_meta_environment(location_id: String) -> Dictionary:
 	if app.run_state == null:
 		return {"ok": false, "errors": ["That location requires an active session."]}
 	var rollback := app.ui_recovery.capture()
-	var built := _meta_environment_result(location_id)
+	var built := app.meta_session().build_environment_result(location_id, app.run_state)
 	var environment: Dictionary = (built.get("environment", {}) as Dictionary).duplicate(true) if typeof(built.get("environment", {})) == TYPE_DICTIONARY else {}
 	if environment.is_empty():
 		app.ui_recovery.restore(rollback)
@@ -326,36 +325,20 @@ func apply_meta_environment(location_id: String) -> Dictionary:
 	return {"ok": true, "errors": [], "environment": app.run_state.current_environment.duplicate(true)}
 
 
-func ensure_meta_session_controller() -> void:
-	if app.meta_session_controller == null:
-		app.meta_session_controller = MetaSessionControllerScript.new()
-	app.meta_session_controller.configure(app.library, app.meta_collection_service)
-
-
-func _meta_environment_result(location_id: String) -> Dictionary:
-	ensure_meta_session_controller()
-	return app.meta_session_controller.build_environment_result(location_id, app.run_state)
-
-
-func meta_home_summary_view() -> Dictionary:
-	ensure_meta_session_controller()
-	return app.meta_session_controller.home_summary_view()
-
-
 func buy_meta_home_upgrade() -> void:
 	var result: Dictionary = app.meta_collection_service.purchase_housing_upgrade()
 	if bool(result.get("ok", false)):
-		persist_or_warn(app.meta_collection_service, "Home upgrade", true)
+		app.store_saves.save(app.meta_collection_service, "Home upgrade", true)
 		if not bool(apply_meta_environment(FoundationMain.META_LOCATION_HOME).get("ok", false)):
 			app._refresh()
 			return
 		app.meta_last_panel_message = str(result.get("message", "Home upgraded."))
 	var message := str(result.get("message", "Upgrade unavailable."))
-	if meta_store_save_pending():
+	if app.store_saves.collection_pending():
 		message += "\n" + STORE_SAVE_PENDING_MESSAGE
 		app.meta_last_panel_message = message
-	show_meta_popup("Upgrade Home", message, "meta_upgrade")
-	add_meta_close_card()
+	app.popup_choices.show_meta_popup("Upgrade Home", message, "meta_upgrade")
+	app.popup_choices.add_meta_close_card()
 	app._refresh()
 
 
@@ -363,16 +346,15 @@ func open_meta_sal_shelf(slot_index: int) -> void:
 	if app.conversations.sal_starter_offer_is_pending():
 		app.conversations.resume_sal_starter_offer()
 		return
-	ensure_meta_session_controller()
-	var rows := app.meta_session_controller.sal_shelf_rows()
+	var rows := app.meta_session().sal_shelf_rows()
 	if slot_index < 0 or slot_index >= rows.size():
-		show_meta_popup("Sal's Shelf", "That shelf spot does not exist.", "meta_sal_shelf")
-		add_meta_close_card()
+		app.popup_choices.show_meta_popup("Sal's Shelf", "That shelf spot does not exist.", "meta_sal_shelf")
+		app.popup_choices.add_meta_close_card()
 		return
 	var row := FoundationMain.JsonCoerceScript._copy_dict(rows[slot_index])
 	if not bool(row.get("occupied", false)):
-		show_meta_popup("Empty Shelf", "This locked shelf spot is empty. A later victory may restock it.", "meta_sal_shelf")
-		add_meta_close_card()
+		app.popup_choices.show_meta_popup("Empty Shelf", "This locked shelf spot is empty. A later victory may restock it.", "meta_sal_shelf")
+		app.popup_choices.add_meta_close_card()
 		return
 	var item := FoundationMain.JsonCoerceScript._copy_dict(row.get("item", {}))
 	var quote := FoundationMain.JsonCoerceScript._copy_dict(row.get("quote_basis", {}))
@@ -402,44 +384,44 @@ func open_meta_sal_shelf(slot_index: int) -> void:
 		int(row.get("asking_price", 0)),
 		int(row.get("gold_balance", 0)),
 	]
-	show_meta_popup("Sal's Shelf · Slot %d" % (slot_index + 1), summary, "meta_sal_shelf")
-	_add_meta_action_card(
+	app.popup_choices.show_meta_popup("Sal's Shelf · Slot %d" % (slot_index + 1), summary, "meta_sal_shelf")
+	app.popup_choices.add_meta_action_card(
 		"Buy exact item",
 		"Transfer instance %d with all four displayed values unchanged." % int(item.get("instance_id", 0)),
 		show_meta_sal_purchase_confirm.bind(slot_index),
 		"Buy",
 		true
 	)
-	add_meta_close_card()
+	app.popup_choices.add_meta_close_card()
 
 
 func show_meta_sal_purchase_confirm(slot_index: int) -> void:
 	var quote: Dictionary = app.meta_collection_service.arm_sal_shelf_purchase(slot_index)
 	if not bool(quote.get("ok", false)):
-		show_meta_popup("Sal's Shelf", str(quote.get("message", "Purchase unavailable.")), "meta_sal_shelf")
-		add_meta_close_card()
+		app.popup_choices.show_meta_popup("Sal's Shelf", str(quote.get("message", "Purchase unavailable.")), "meta_sal_shelf")
+		app.popup_choices.add_meta_close_card()
 		return
-	show_meta_popup(
+	app.popup_choices.show_meta_popup(
 		"Confirm Purchase",
 		"Buy %s for %d gold? The exact saved instance moves to your collection." % [str(quote.get("display_name", "collection item")), int(quote.get("asking_price", 0))],
 		"meta_sal_shelf"
 	)
-	_add_meta_action_card("Confirm Purchase", "The listing leaves Sal's shelf.", confirm_meta_sal_purchase.bind(str(quote.get("token", ""))), "Confirm", true)
-	add_meta_close_card()
+	app.popup_choices.add_meta_action_card("Confirm Purchase", "The listing leaves Sal's shelf.", confirm_meta_sal_purchase.bind(str(quote.get("token", ""))), "Confirm", true)
+	app.popup_choices.add_meta_close_card()
 
 
 func confirm_meta_sal_purchase(token: String) -> void:
 	var result: Dictionary = app.meta_collection_service.confirm_sal_shelf_purchase(token)
 	if not bool(result.get("ok", false)):
-		show_meta_popup("Sal's Shelf", str(result.get("message", "Purchase unavailable.")), "meta_sal_shelf")
-		add_meta_close_card()
+		app.popup_choices.show_meta_popup("Sal's Shelf", str(result.get("message", "Purchase unavailable.")), "meta_sal_shelf")
+		app.popup_choices.add_meta_close_card()
 		app._refresh()
 		return
 	var save_error := app.meta_collection_service.save()
 	if save_error != OK:
 		app.meta_collection_service.load()
-		show_meta_popup("Sal's Shelf", "The purchase could not be saved, so nothing changed.", "meta_sal_shelf")
-		add_meta_close_card()
+		app.popup_choices.show_meta_popup("Sal's Shelf", "The purchase could not be saved, so nothing changed.", "meta_sal_shelf")
+		app.popup_choices.add_meta_close_card()
 		app._refresh()
 		return
 	if not bool(apply_meta_environment(app.meta_session_location_id).get("ok", false)):
@@ -460,12 +442,12 @@ func confirm_meta_sal_purchase(token: String) -> void:
 func _toggle_meta_item_pack(instance_id: int, should_pack: bool) -> void:
 	var result: Dictionary = app.meta_collection_service.pack_instance(instance_id) if should_pack else app.meta_collection_service.unpack_instance(instance_id)
 	if bool(result.get("ok", false)):
-		persist_or_warn(app.meta_collection_service, "Packing", true)
+		app.store_saves.save(app.meta_collection_service, "Packing", true)
 		if not bool(apply_meta_environment(app.meta_session_location_id).get("ok", false)):
 			app._refresh()
 			return
 	app.meta_last_panel_message = str(result.get("message", "Packing unchanged."))
-	if meta_store_save_pending():
+	if app.store_saves.collection_pending():
 		app.meta_last_panel_message += "\n" + STORE_SAVE_PENDING_MESSAGE
 	app.selected_meta_item_key = "meta:item:%d" % instance_id
 	refresh_meta_item_interaction()
@@ -491,7 +473,7 @@ func open_meta_item_interaction(mode: String, focus_key: String = "", container_
 			app.selected_meta_item_key = container_focus
 			model = app.MetaItemInteractionViewModelScript.build(app.meta_collection_service, mode, app.selected_meta_item_key, app.meta_trade_selected_instance_ids)
 			model["focus_explicit"] = true
-	if meta_store_save_pending():
+	if app.store_saves.collection_pending():
 		model["summary"] = str(model.get("summary", "")) + "\n" + STORE_SAVE_PENDING_MESSAGE
 	app.selected_meta_item_key = str(model.get("selected_key", ""))
 	app.meta_trade_selected_instance_ids = FoundationMain.JsonCoerceScript._copy_array(model.get("trade_selected_ids", []))
@@ -502,7 +484,7 @@ func refresh_meta_item_interaction() -> void:
 	if app.meta_item_interaction_screen == null or not app.meta_item_interaction_screen.is_open() or meta_item_interaction_mode.is_empty():
 		return
 	var model: Dictionary = app.MetaItemInteractionViewModelScript.build(app.meta_collection_service, meta_item_interaction_mode, app.selected_meta_item_key, app.meta_trade_selected_instance_ids)
-	if meta_store_save_pending():
+	if app.store_saves.collection_pending():
 		model["summary"] = str(model.get("summary", "")) + "\n" + STORE_SAVE_PENDING_MESSAGE
 	app.selected_meta_item_key = str(model.get("selected_key", ""))
 	app.meta_trade_selected_instance_ids = FoundationMain.JsonCoerceScript._copy_array(model.get("trade_selected_ids", []))
@@ -613,26 +595,26 @@ func _first_meta_selection_in_container(model: Dictionary, container_id: String)
 func _arm_meta_trade_up(instance_ids: Array) -> void:
 	var result: Dictionary = app.meta_collection_service.arm_trade_up(instance_ids)
 	if not bool(result.get("ok", false)):
-		show_meta_popup("Trade-Up Station", str(result.get("message", "Trade-up unavailable.")), "meta_trade_up")
-		add_meta_close_card()
+		app.popup_choices.show_meta_popup("Trade-Up Station", str(result.get("message", "Trade-up unavailable.")), "meta_trade_up")
+		app.popup_choices.add_meta_close_card()
 		return
-	show_meta_popup("Confirm Trade-Up", str(result.get("message", "Confirm trade-up.")), "meta_trade_up")
-	_add_meta_action_card("Confirm", "This consumes the five listed items.", confirm_meta_trade_up.bind(str(result.get("token", ""))), "Confirm", true)
-	add_meta_close_card()
+	app.popup_choices.show_meta_popup("Confirm Trade-Up", str(result.get("message", "Confirm trade-up.")), "meta_trade_up")
+	app.popup_choices.add_meta_action_card("Confirm", "This consumes the five listed items.", confirm_meta_trade_up.bind(str(result.get("token", ""))), "Confirm", true)
+	app.popup_choices.add_meta_close_card()
 
 
 func confirm_meta_trade_up(token: String) -> void:
 	var result: Dictionary = app.meta_collection_service.confirm_trade_up(token)
 	if not bool(result.get("ok", false)):
-		show_meta_popup("Trade-Up Station", str(result.get("message", "Trade-up unavailable.")), "meta_trade_up")
-		add_meta_close_card()
+		app.popup_choices.show_meta_popup("Trade-Up Station", str(result.get("message", "Trade-up unavailable.")), "meta_trade_up")
+		app.popup_choices.add_meta_close_card()
 		app._refresh()
 		return
 	var save_error := app.meta_collection_service.save()
 	if save_error != OK:
 		app.meta_collection_service.load()
-		show_meta_popup("Trade-Up Station", "The trade-up could not be saved, so nothing changed.", "meta_trade_up")
-		add_meta_close_card()
+		app.popup_choices.show_meta_popup("Trade-Up Station", "The trade-up could not be saved, so nothing changed.", "meta_trade_up")
+		app.popup_choices.add_meta_close_card()
 		app._refresh()
 		return
 	var granted := FoundationMain.JsonCoerceScript._copy_dict(result.get("item", {}))
@@ -651,27 +633,27 @@ func confirm_meta_trade_up(token: String) -> void:
 func _show_meta_sale_confirm(kind: String, instance_id: int) -> void:
 	var quote: Dictionary = app.meta_collection_service.arm_sale(kind, instance_id)
 	if not bool(quote.get("ok", false)):
-		show_meta_popup("Sell Counter", str(quote.get("message", "Sale unavailable.")), "meta_pawn_counter")
-		add_meta_close_card()
+		app.popup_choices.show_meta_popup("Sell Counter", str(quote.get("message", "Sale unavailable.")), "meta_pawn_counter")
+		app.popup_choices.add_meta_close_card()
 		return
 	var label := str(quote.get("display_name", "Item"))
-	show_meta_popup("Confirm Sale", "Sell %s for %d gold?" % [label, int(quote.get("price", 0))], "meta_pawn_counter")
-	_add_meta_action_card("Confirm Sale", "The sold item leaves your collection.", confirm_meta_sale.bind(str(quote.get("token", ""))), "Confirm", true)
-	add_meta_close_card()
+	app.popup_choices.show_meta_popup("Confirm Sale", "Sell %s for %d gold?" % [label, int(quote.get("price", 0))], "meta_pawn_counter")
+	app.popup_choices.add_meta_action_card("Confirm Sale", "The sold item leaves your collection.", confirm_meta_sale.bind(str(quote.get("token", ""))), "Confirm", true)
+	app.popup_choices.add_meta_close_card()
 
 
 func confirm_meta_sale(token: String) -> void:
 	var result: Dictionary = app.meta_collection_service.confirm_sale(token)
 	if not bool(result.get("ok", false)):
-		show_meta_popup("Sell Counter", str(result.get("message", "Sale unavailable.")), "meta_pawn_counter")
-		add_meta_close_card()
+		app.popup_choices.show_meta_popup("Sell Counter", str(result.get("message", "Sale unavailable.")), "meta_pawn_counter")
+		app.popup_choices.add_meta_close_card()
 		app._refresh()
 		return
 	var save_error := app.meta_collection_service.save()
 	if save_error != OK:
 		app.meta_collection_service.load()
-		show_meta_popup("Sell Counter", "The sale could not be saved, so nothing changed.", "meta_pawn_counter")
-		add_meta_close_card()
+		app.popup_choices.show_meta_popup("Sell Counter", "The sale could not be saved, so nothing changed.", "meta_pawn_counter")
+		app.popup_choices.add_meta_close_card()
 		app._refresh()
 		return
 	if not bool(apply_meta_environment(app.meta_session_location_id).get("ok", false)):
@@ -682,31 +664,6 @@ func confirm_meta_sale(token: String) -> void:
 	app.popup_choices.hide_event_choice_popup()
 	refresh_meta_item_interaction()
 	app.conversations.start_sal_routine_dialogue("sale")
-
-
-func show_meta_popup(title: String, summary: String, popup_type: String) -> void:
-	if app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
-		return
-	app.popup_choices.begin(title, summary, {
-		"visible": true,
-		"blocking": false,
-		"popup_type": popup_type,
-		"interaction_kind": popup_type,
-		"dismissible": true,
-		"summary": summary,
-		"choices": [],
-	})
-	app.popup_choices.present_event_choice_popup()
-
-
-func _add_meta_action_card(title: String, text: String, callback: Callable, button_text: String, primary: bool) -> void:
-	var button := app.popup_choices.add_card(title, text, callback, primary)
-	if button != null:
-		button.text = button_text
-
-
-func add_meta_close_card() -> void:
-	_add_meta_action_card("Back", "Return to the room.", Callable(app, "_hide_event_choice_popup"), "Back", false)
 
 
 func open_career_stats_screen() -> void:

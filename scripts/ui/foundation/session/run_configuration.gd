@@ -354,7 +354,7 @@ func _on_home_type_selected(index: int) -> void:
 	app.selected_home_type_id = normalize_home_type_id(selected_id)
 	if app.user_settings != null:
 		app.user_settings.selected_home_type_id = app.selected_home_type_id
-		app.meta_items.persist_or_warn(app.user_settings, "Home selection")
+		app.store_saves.save(app.user_settings, "Home selection")
 	_refresh_home_type_controls()
 
 
