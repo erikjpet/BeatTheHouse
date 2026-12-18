@@ -2475,7 +2475,7 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				return
 			_remember_mouse_press(mouse_event.position)
-			if _activate_selected_info_action_at_local_position(mouse_event.position) or _apartment_interaction(mouse_event.position):
+			if _activate_selected_info_action_at_local_position(mouse_event.position) or _apartment_interaction(mouse_event.position, mouse_event.device == InputEvent.DEVICE_ID_EMULATION):
 				accept_event()
 				return
 			if _bar_pool_play_at(mouse_event.position):
@@ -2493,7 +2493,7 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				return
 			_remember_touch_press(touch_event.position)
-			if _activate_selected_info_action_at_local_position(touch_event.position) or _apartment_interaction(touch_event.position):
+			if _activate_selected_info_action_at_local_position(touch_event.position) or _apartment_interaction(touch_event.position, true):
 				accept_event()
 				return
 			if _bar_pool_play_at(touch_event.position):
@@ -4224,12 +4224,13 @@ func _update_apartment_view() -> void:
 	art.reduced_motion = reduce_motion
 	art.ticket_shelf = ticket_desk_mode == "Ticket Shelf"
 	art.pan_x = _visible_board_rect().position.x * ApartmentInterior.ART_SIZE.x / room_board_size.x
-	art.cursor = ApartmentInterior.Art.HIDDEN
+	var pointer := ApartmentInterior.Art.HIDDEN
 	var available := not art.cutaway and not opaque_cover_active and not city_map_backing_only \
 		and focused_game_object.is_empty() and not ticket_table_focused and mouse_filter != Control.MOUSE_FILTER_IGNORE
 	apartment.visible = available and selected_object_id.is_empty()
-	if available and bar_pointer != BarInteriorArt.NO_POINTER:
-		art.cursor = ApartmentInterior.art_point(_local_to_board_position(bar_pointer), room_board_size)
+	if available and bar_edge_mouse_active and bar_pointer != BarInteriorArt.NO_POINTER:
+		pointer = ApartmentInterior.art_point(_local_to_board_position(bar_pointer), room_board_size)
+	apartment.update_pointer(pointer)
 	art.tv_on = selected_object_id == "home_console:tv"
 	art.storage_open = selected_object_id == "home_storage:place"
 	art.exiting = selected_object_id == "travel:leave" or hovered_object_id == "travel:leave"
@@ -4240,12 +4241,12 @@ func _apartment_bed_hidden(id: String) -> bool:
 		and apartment.art.active_space != "Bedroom"
 
 
-func _apartment_interaction(position_in_canvas: Vector2) -> bool:
+func _apartment_interaction(position_in_canvas: Vector2, touch: bool) -> bool:
 	if apartment == null or _developer_placement_mode_active() or ticket_table_focused or not focused_game_object.is_empty() \
 			or not object_id_at_local_position(position_in_canvas).is_empty():
 		return false
 	var point := _local_to_board_position(position_in_canvas)
-	return apartment.interact(ApartmentInterior.art_point(point, room_board_size))
+	return apartment.interact(ApartmentInterior.art_point(point, room_board_size), touch)
 
 
 func _draw_apartment_guides() -> void:
