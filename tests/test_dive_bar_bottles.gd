@@ -102,6 +102,8 @@ func _run() -> void:
 	var after_failure := Meta.new()
 	after_failure.load()
 	valid = valid and after_failure.snapshot() == committed
+	var batch_ok := _check_swipe_save(after_failure)
+	valid = valid and batch_ok
 	room.free()
 	if not valid:
 		push_error("Dive Bar reward check failed. Landings: %s, count: %d, kinds: %s, products: %s, payouts: %d, change: %d, save failure rejected: %s." % [
@@ -170,6 +172,42 @@ func _check_touch_input() -> bool:
 	menu.set_portrait(false, portrait_actions)
 	menu.free()
 	portrait_actions.free()
+	return valid
+
+
+func _check_swipe_save(meta: MetaCollectionService) -> bool:
+	var first := meta.dive_bar_bottles_dropped()
+	var roll := RandomNumberGenerator.new()
+	# Pick a profile that finds change in the first bottle so its impact precedes the save.
+	var seeded := false
+	for candidate in range(2500):
+		var profile := "%032x" % candidate
+		roll.seed = Rng.derive_seed(1, 1, "%s/dive-bar/%d" % [profile, first + 1])
+		var i := roll.randi_range(0, Meta.DIVE_BAR_REWARD_SLOTS - 1)
+		if i >= Meta.DIVE_BAR_RARE_SLOTS and i < Meta.DIVE_BAR_RARE_SLOTS + Meta.DIVE_BAR_CHANGE_SLOTS:
+			meta.ticket_shelf().profile_namespace = profile
+			seeded = true
+			break
+	var menu := Menu.new()
+	root.add_child(menu)
+	menu.configure_bottle_game(meta)
+	menu._bottle_touch = 4
+	menu._on_bottles_dropped([1])
+	var impact := Vector2(312, BarArt.COUNTER_BACK_EDGE)
+	menu._on_bottle_landed(1, impact, 1.0)
+	menu._on_bottles_dropped([2, 3])
+	menu._save_bottle_batch_when_due()
+	var valid := seeded and meta.dive_bar_bottles_dropped() == first and menu._bottle_rewards._queue.is_empty()
+	menu._finish_bottle_batch()
+	menu._finish_bottle_batch()
+	var cold := Meta.new()
+	cold.load()
+	valid = valid and cold.dive_bar_bottles_dropped() == first + 3 and menu.room.bottle_label_count == first + 3
+	var rewards := menu._bottle_rewards._queue
+	valid = valid and not rewards.is_empty() and rewards[0].kind == "change" and rewards[0].get("point") == Menu.ROOM_OFFSET + impact
+	menu.free()
+	if not valid:
+		push_error("A bottle swipe saved mid-gesture, lost a break point, or failed to persist the batch once.")
 	return valid
 
 
