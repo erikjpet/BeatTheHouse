@@ -70,21 +70,28 @@ func _check_damaged_resume_slot() -> String:
 	var service := SaveService.new()
 	var run := RunState.new()
 	run.start_new("RESUME-BACKUP")
+	run.bankroll = 37
 	if service.save_run(run, SLOT) != OK or service.save_run(run, SLOT) != OK:
 		return "Could not prepare two generations of the saved run."
-	var primary := FileAccess.open(service.run_save_path(SLOT), FileAccess.WRITE)
-	if primary == null:
-		return "Could not open the test slot."
-	primary.store_string(JSON.stringify({"schema": SaveService.SAVE_SCHEMA, "version": SaveService.SAVE_VERSION,
-		"run_state": {"bankroll": 1}}))
-	primary.close()
-	var status := service.slot_status(SLOT)
-	if not status.primary_corrupt or not status.backup_loadable:
-		return "The damaged primary did not leave a usable backup."
-	var restored := service.load_run(SLOT) as RunState
-	if restored == null or restored.seed_text != run.seed_text or restored.bankroll != run.bankroll \
-			or service.last_load_result().outcome != SaveService.LOAD_OUTCOME_BACKUP:
-		return "Continue ignored the valid backup and loaded a damaged run."
+	var missing_cash := run.to_dict()
+	missing_cash.erase("bankroll")
+	for payload in [
+		{"schema": SaveService.SAVE_SCHEMA, "version": SaveService.SAVE_VERSION, "run_state": {"bankroll": 1}},
+		{"schema": SaveService.SAVE_SCHEMA, "version": SaveService.SAVE_VERSION, "run_state": missing_cash},
+		missing_cash,
+	]:
+		var primary := FileAccess.open(service.run_save_path(SLOT), FileAccess.WRITE)
+		if primary == null:
+			return "Could not open the test slot."
+		primary.store_string(JSON.stringify(payload))
+		primary.close()
+		var status := service.slot_status(SLOT)
+		if not status.primary_corrupt or not status.backup_loadable:
+			return "The damaged primary did not leave a usable backup."
+		var restored := service.load_run(SLOT) as RunState
+		if restored == null or restored.seed_text != run.seed_text or restored.bankroll != run.bankroll \
+				or service.last_load_result().outcome != SaveService.LOAD_OUTCOME_BACKUP:
+			return "Continue ignored the valid backup and loaded a damaged run."
 	if DirAccess.remove_absolute(ProjectSettings.globalize_path(service.backup_save_path(SLOT))) != OK:
 		return "Could not remove the test backup."
 	if service.load_run(SLOT) != null or service.last_load_result().outcome != SaveService.LOAD_OUTCOME_NONE:

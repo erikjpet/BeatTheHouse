@@ -417,7 +417,7 @@ static func _json_content_roots_valid(json_text: String) -> bool:
 
 
 static func _required_content_roots(value: Dictionary) -> bool:
-	return not value.is_empty() and value.has("seed_text") and value.has("rng_state") and value.has("current_environment")
+	return value.has_all(["seed_text", "rng_state", "current_environment", "challenge_config", "bankroll"])
 
 
 static func _validated_storage_source(stored_state: Dictionary) -> PackedByteArray:
