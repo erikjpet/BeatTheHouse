@@ -1392,99 +1392,9 @@ func _current_game_surface_input_time_msec() -> int:
 	return _environment_simulation_time_msec()
 
 
-func _sealed_action_host_table_binding(environment: Dictionary = {}) -> String:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_table_binding(environment)
-
-
-func _sealed_action_host_state_key() -> String:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_state_key()
-
-
 func _sealed_action_host_ledger(candidate: RunState, create: bool = true, reconcile_checkpoint: bool = true) -> Dictionary:
 	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_ledger(candidate, create, reconcile_checkpoint)
-
-
-func _sealed_action_host_store_ledger(candidate: RunState, ledger: Dictionary) -> void:
-	_sealed_action_host.bind(self)
-	_sealed_action_host._sealed_action_host_store_ledger(candidate, ledger)
-
-
-func _sealed_action_host_compact_evidence_method() -> StringName:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_compact_evidence_method()
-
-
-func _sealed_action_host_compact_evidence_allowed(candidate: RunState, action_id: String, stake: int, session: Dictionary) -> bool:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_compact_evidence_allowed(candidate, action_id, stake, session)
-
-
-func _sealed_action_host_compact_evidence(candidate: RunState, action_id: String, stake: int, session: Dictionary) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_compact_evidence(candidate, action_id, stake, session)
-
-
-func _sealed_action_host_trusted_context(candidate: RunState, stake: int, action_id: String = "") -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_trusted_context(candidate, stake, action_id)
-
-
-func _sealed_action_host_transient_run_snapshot(candidate: RunState) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_transient_run_snapshot(candidate)
-
-
-func _sealed_action_host_detached() -> RunState:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_detached()
-
-
-func _sealed_action_host_can_commit_in_place(action_id: String = "") -> bool:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_can_commit_in_place(action_id)
-
-
-func _sealed_action_host_transaction_candidate(action_id: String = "") -> RunState:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_transaction_candidate(action_id)
-
-
-func _sealed_action_host_delivery_stake(command: Dictionary, session: Dictionary) -> int:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_delivery_stake(command, session)
-
-
-func _sealed_action_host_in_place_session_intent_allowed(surface_action: String) -> bool:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_in_place_session_intent_allowed(surface_action)
-
-
-func _sealed_action_host_in_place_ledger() -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_in_place_ledger()
-
-
-func _sealed_action_host_store_in_place_ledger(ledger: Dictionary) -> bool:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_store_in_place_ledger(ledger)
-
-
-func _sealed_action_host_in_place_session_intent(surface_action: String, index: int, confirm_requested: bool, surface_time_msec: int) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_in_place_session_intent(surface_action, index, confirm_requested, surface_time_msec)
-
-
-func _sealed_action_host_restored_candidate(snapshot: Dictionary, layout_context: Dictionary = {}, trusted_environment: Dictionary = {}) -> RunState:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_restored_candidate(snapshot, layout_context, trusted_environment)
-
-
-func _sealed_action_host_publish(candidate: RunState, action_id: String = "") -> bool:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_publish(candidate, action_id)
 
 
 func _sealed_action_host_rollback_pending_delivery() -> Dictionary:
@@ -1500,11 +1410,6 @@ func _sealed_action_host_rejection(error_code: String, message: String, request_
 func _sealed_action_host_surface_intent(surface_action: String, index: int, confirm_requested: bool = false, surface_time_msec: int = -1) -> Dictionary:
 	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_surface_intent(surface_action, index, confirm_requested, surface_time_msec)
-
-
-func _sealed_action_host_surface_intent_impl(surface_action: String, index: int, confirm_requested: bool = false, surface_time_msec: int = -1) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_surface_intent_impl(surface_action, index, confirm_requested, surface_time_msec)
 
 
 func _sealed_action_host_pointer_intent(surface_action: String, index: int, phase: String, board_position: Vector2, ui_state: Dictionary) -> Dictionary:
@@ -1527,16 +1432,6 @@ func _sealed_action_host_preview_wager_cost(action_id: String, stake: int) -> in
 	return _sealed_action_host._sealed_action_host_preview_wager_cost(action_id, stake)
 
 
-func _sealed_action_host_prepare_delivery(action_id: String, stake: int, delivery_claim: Dictionary = {}) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_prepare_delivery(action_id, stake, delivery_claim)
-
-
-func _sealed_action_host_is_canonical_replay(result: Dictionary) -> bool:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_is_canonical_replay(result)
-
-
 func _sealed_action_host_cached_replay(delivery_claim: Dictionary) -> Dictionary:
 	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_cached_replay(delivery_claim)
@@ -1545,51 +1440,6 @@ func _sealed_action_host_cached_replay(delivery_claim: Dictionary) -> Dictionary
 func _sealed_action_host_present_cached_replay(result: Dictionary) -> bool:
 	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_present_cached_replay(result)
-
-
-func _sealed_action_host_proposal_valid(proposal: Dictionary, proposal_input: Dictionary) -> bool:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_proposal_valid(proposal, proposal_input)
-
-
-func _sealed_action_host_candidate_proposal(resolve_method: StringName, action_id: String, stake: int, base_candidate: RunState, input_ledger: Dictionary, proposal_input: Dictionary, proposal_input_fingerprint: String, session: Dictionary, use_base_candidate: bool = false, compact_evidence: bool = false, fingerprint_output: bool = true) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_candidate_proposal(resolve_method, action_id, stake, base_candidate, input_ledger, proposal_input, proposal_input_fingerprint, session, use_base_candidate, compact_evidence, fingerprint_output)
-
-
-func _sealed_action_host_candidate_proposals_match(first: Dictionary, replay: Dictionary, proposal_input: Dictionary, first_authority_evidence: Dictionary = {}, replay_authority_evidence: Dictionary = {}) -> bool:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_candidate_proposals_match(first, replay, proposal_input, first_authority_evidence, replay_authority_evidence)
-
-
-func _sealed_action_host_snapshot_ledger(snapshot: Dictionary) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_snapshot_ledger(snapshot)
-
-
-func _sealed_action_host_snapshot_with_ledger(snapshot: Dictionary, ledger: Dictionary) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_snapshot_with_ledger(snapshot, ledger)
-
-
-func _sealed_action_host_compact_proposal_ledger(ledger: Dictionary) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_compact_proposal_ledger(ledger)
-
-
-func _sealed_action_host_expand_proposal_ledger(full_input: Dictionary, compact_input: Dictionary, compact_output: Dictionary) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_expand_proposal_ledger(full_input, compact_input, compact_output)
-
-
-func _sealed_action_host_public_run_snapshot(value: Variant) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_public_run_snapshot(value)
-
-
-func _sealed_action_host_proposal_fingerprints(proposal: Dictionary, proposal_input: Dictionary, compact_authority_evidence: Dictionary = {}, compact_component_fingerprints: Dictionary = {}) -> Dictionary:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_proposal_fingerprints(proposal, proposal_input, compact_authority_evidence, compact_component_fingerprints)
 
 
 func _sealed_action_host_advance_environment_turn(candidate: RunState) -> Dictionary:
@@ -1609,16 +1459,6 @@ func _sealed_action_host_resolve_intent(action_id: String, stake: int, delivery_
 		return _sealed_action_host_rejection("stale_boundary", "Rourke result no longer matches its pending action.")
 	_sealed_action_host.bind(self)
 	return _sealed_action_host._sealed_action_host_resolve_intent(action_id, stake, delivery_claim, prepared_claim)
-
-
-func _sealed_action_host_normalize_result_authority(result: Dictionary, provider_contract: Dictionary) -> bool:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_normalize_result_authority(result, provider_contract)
-
-
-func _sealed_action_host_normalize_environment_turn(result: Dictionary, action_id: String) -> bool:
-	_sealed_action_host.bind(self)
-	return _sealed_action_host._sealed_action_host_normalize_environment_turn(result, action_id)
 
 
 func _advance_rourke_resolution(schedule_next: bool = true, generation: int = -1) -> void:
