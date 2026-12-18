@@ -7364,36 +7364,6 @@ static func _ensure_music_stem_buses() -> Dictionary:
 	return result
 
 
-static func music_bus_topology_snapshot() -> Dictionary:
-	var expected_sends := {
-		MUSIC_BUS: "Master",
-		SFX_BUS: "Master",
-	}
-	for effect_value in MUSIC_SEND_EFFECT_ORDER:
-		expected_sends[_music_send_bus_name(str(effect_value))] = MUSIC_BUS
-	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
-		expected_sends[_music_stem_bus_name(str(role_value))] = MUSIC_BUS
-	var missing: Array = []
-	var misrouted := {}
-	for bus_name_value in expected_sends:
-		var bus_name := str(bus_name_value)
-		var bus_index := AudioServer.get_bus_index(bus_name)
-		if bus_index < 0:
-			missing.append(bus_name)
-			continue
-		var actual_send := str(AudioServer.get_bus_send(bus_index))
-		var expected_send := str(expected_sends.get(bus_name, ""))
-		if actual_send != expected_send:
-			misrouted[bus_name] = {"expected": expected_send, "actual": actual_send}
-	return {
-		"bus_count": AudioServer.get_bus_count(),
-		"expected_bus_count": expected_sends.size() + 1,
-		"missing": missing,
-		"misrouted": misrouted,
-		"preconfigured": missing.is_empty() and misrouted.is_empty(),
-	}
-
-
 static func music_stem_bus_graph_snapshot() -> Dictionary:
 	var buses := {}
 	for role_value in MUSIC_STEM_PLAYBACK_ROLES:
