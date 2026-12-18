@@ -1,6 +1,11 @@
 class_name FoundationMain
 extends Control
 
+const CoachGuidance := preload("res://scripts/ui/foundation/coach_guidance.gd")
+const GameAudio := preload("res://scripts/ui/foundation/game_audio.gd")
+const NumbersDesk := preload("res://scripts/ui/foundation/numbers_desk.gd")
+const UiRecovery := preload("res://scripts/ui/foundation/ui_recovery.gd")
+
 const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
 
 const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
@@ -838,6 +843,11 @@ var web_audio_unlock_refresh_count := 0
 const WEB_AUDIO_UNLOCK_REFRESH_ATTEMPTS := 4
 const WEB_AUDIO_UNLOCK_REFRESH_DELAY_SECONDS := 0.20
 
+var coach_guidance: CoachGuidance = CoachGuidance.new(self)
+var game_audio: GameAudio = GameAudio.new(self)
+var numbers_desk: NumbersDesk = NumbersDesk.new(self)
+var ui_recovery: UiRecovery = UiRecovery.new(self)
+
 
 func _init() -> void:
 	_sealed_action_host = SealedActionHostScript.new(self)
@@ -1184,10 +1194,10 @@ func _input(event: InputEvent) -> void:
 	if not _event_response_transaction.is_empty() or not _rourke_resolution.is_empty():
 		get_viewport().set_input_as_handled()
 		return
-	if _is_web_audio_unlock_gesture(event):
+	if game_audio.is_web_audio_unlock_gesture(event):
 		if procedural_music_player != null and procedural_music_player.has_method("web_audio_user_gesture"):
 			procedural_music_player.web_audio_user_gesture()
-		_schedule_web_audio_unlock_refresh()
+		game_audio.schedule_web_audio_unlock_refresh()
 	if _crt_practice_active() and current_screen == SCREEN_CRT:
 		if event.is_action_pressed("ui_cancel"):
 			if game_test_menu == null or not game_test_menu.has_method("consume_back") or not bool(game_test_menu.call("consume_back")):
@@ -1638,7 +1648,7 @@ func _discard_player_start_room() -> void:
 func _finish_foundation_run_start(starting_run: RunState, starting_generator: RunGenerator, staged: bool, include_meta_home_modifiers: bool) -> bool:
 	if not _settle_replaced_ticket_loans(run_state):
 		return false
-	_clear_run_audio_caches()
+	game_audio.clear_run_audio_caches()
 	_finish_conclusion_animation()
 	if structured_hud != null:
 		structured_hud.reset_wallet_delta()
@@ -1675,7 +1685,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	generator = starting_generator
 	_manual_save_error = ""
 	_bind_run_state_presentation_signals()
-	_configure_coach_for_run()
+	coach_guidance.configure_coach_for_run()
 	_sync_presented_bankroll_to_actual()
 	dev_game_test_mode = false
 	dev_environment_test_mode = false
@@ -2173,18 +2183,18 @@ func _set_active_game_binding(game_id: String = "") -> void:
 func _enter_grand_casino_duel_surface() -> bool:
 	if run_state == null or not run_state.grand_casino_duel_active(run_state.current_environment):
 		return false
-	var rollback := _foundation_lifecycle_snapshot()
+	var rollback := ui_recovery.foundation_lifecycle_snapshot()
 	if str(run_state.current_environment.get("archetype_id", "")) != RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID:
 		var room_result := generator.enter_grand_casino_room_result(run_state, RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID)
 		if not bool(room_result.get("ok", false)):
-			_restore_foundation_lifecycle_snapshot(rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
 			var room_errors := JsonCoerceScript._copy_array(room_result.get("errors", []))
 			_show_message(str(room_errors[0]) if not room_errors.is_empty() else "The back room could not be entered safely.")
 			_refresh()
 			return false
 	var prepared_surface := _prepare_grand_casino_duel_surface()
 	if prepared_surface.is_empty():
-		_restore_foundation_lifecycle_snapshot(rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
 		return false
 	_enter_prepared_grand_casino_duel_surface(prepared_surface)
 	return true
@@ -3046,7 +3056,7 @@ func _apply_game_surface_command(command: Dictionary, index: int = -1, confirm_r
 	if typeof(surface_patch_value) == TYPE_DICTIONARY and not (surface_patch_value as Dictionary).is_empty() and game_surface_canvas != null:
 		game_surface_canvas.apply_surface_state_patch(surface_patch_value as Dictionary)
 		if run_state != null and run_state.is_tutorial_run():
-			_defer_coach_boundary_refresh()
+			coach_guidance.defer_coach_boundary_refresh()
 		return true
 	if environment_changed:
 		_autosave_foundation_run("Autosaved.")
@@ -3204,7 +3214,7 @@ func _deferred_embedded_refresh_blocks_current_surface_input() -> bool:
 func _play_surface_command_audio(command: Dictionary, fallback_index: int) -> void:
 	if game_surface_canvas == null:
 		return
-	_bind_game_surface_audio_authority()
+	game_audio.bind_game_surface_audio_authority()
 	if current_game != null and current_game.get_id() == "scratch_tickets":
 		if game_surface_canvas.play_scratch_material(command,_game_surface_audio_authority): return
 	var loop_stop := str(command.get("surface_audio_loop_stop", "")).strip_edges()
@@ -3424,9 +3434,9 @@ func _sync_presented_bankroll_to_actual() -> void:
 	_clear_presented_bankroll_hold()
 	financial_hud_dirty = true
 	if reveal_surface_audio:
-		_play_result_surface_audio_cue(last_game_result)
+		game_audio.play_result_surface_audio_cue(last_game_result)
 	if reveal_outcome and current_game != null:
-		var schedule := _schedule_game_result_music_outcome(last_game_result, str(last_game_result.get("action_id", "")))
+		var schedule := game_audio.schedule_game_result_music_outcome(last_game_result, str(last_game_result.get("action_id", "")))
 		if not schedule.is_empty():
 			last_game_result["music_outcome_schedule"] = schedule
 
@@ -3538,7 +3548,7 @@ func _advance_environment_game_runtime_for_environment(environment_data: Diction
 		return true
 	var audio_cue := str(command.get("audio_cue", ""))
 	if not audio_cue.is_empty():
-		_play_environment_audio_cue(audio_cue, float(command.get("audio_cue_volume_db", -1.0)))
+		game_audio.play_environment_audio_cue(audio_cue, float(command.get("audio_cue_volume_db", -1.0)))
 	var result: Dictionary = command.get("result", {})
 	if not result.is_empty():
 		if bool(result.get("ok", false)):
@@ -3980,7 +3990,7 @@ func _game_surface_realtime_entry_anchor_patch(now_msec: int, current_surface_st
 
 
 func _augment_game_surface_realtime_patch(patch: Dictionary, ui_state: Dictionary) -> void:
-	_sync_surface_feature_music_state(patch)
+	game_audio.sync_surface_feature_music_state(patch)
 	patch["surface_time_msec"] = int(ui_state["surface_time_msec"]) if ui_state.has("surface_time_msec") else _environment_simulation_time_msec()
 	if current_game != null and current_game.surface_realtime_patch_preserves_host_state():
 		return
@@ -4030,7 +4040,7 @@ func _reset_game_surface_runtime_state(checkpoint_source: bool = true, preserve_
 			_rourke_resolution["terminal_surface_cleanup_pending"] = true
 		else:
 			game_surface_canvas.clear_runtime_state()
-	_stop_surface_feature_music()
+	game_audio.stop_surface_feature_music()
 	game_surface_ui_state = {}
 	game_surface_auto_resolving = false
 	next_game_surface_realtime_refresh_units = 0
@@ -4134,11 +4144,11 @@ func select_travel_option(target_id: String) -> bool:
 
 
 func confirm_selected_travel(require_immediate_result: bool = false, prepared_lifecycle_rollback: Dictionary = {}) -> bool:
-	var caller_rollback := prepared_lifecycle_rollback if not prepared_lifecycle_rollback.is_empty() else _foundation_lifecycle_snapshot()
-	_protect_foundation_coach_attention(caller_rollback)
+	var caller_rollback := prepared_lifecycle_rollback if not prepared_lifecycle_rollback.is_empty() else ui_recovery.foundation_lifecycle_snapshot()
+	ui_recovery.protect_foundation_coach_attention(caller_rollback)
 	var result := _confirm_selected_travel_with_lifecycle_snapshot(require_immediate_result, caller_rollback)
 	if not bool(result.get("preparing", false)):
-		_commit_foundation_coach_attention(caller_rollback)
+		ui_recovery.commit_foundation_coach_attention(caller_rollback)
 	return bool(result.get("ok", false))
 
 
@@ -4211,7 +4221,7 @@ func open_world_map(force_closing_allowed: bool = false, emergency_room_recovery
 		world_map_overlay.visible = true
 		world_map_overlay.move_to_front()
 	_layout_world_map_panel()
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 	_request_world_map_button_relayout()
 	if previous_room.is_empty():
 		_refresh()
@@ -4261,7 +4271,7 @@ func close_world_map() -> void:
 		if modal_focus_scope != null:
 			modal_focus_scope.call("pop_scope", world_map_overlay)
 		world_map_overlay.visible = false
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 	if current_screen == SCREEN_TRAVEL:
 		_set_current_screen(SCREEN_ENVIRONMENT)
 		if reuse_room and _settle_read_only_room_return(previous_room):
@@ -4470,7 +4480,7 @@ func confirm_world_map_travel() -> Dictionary:
 
 
 func _confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
-	var caller_rollback := _foundation_lifecycle_snapshot()
+	var caller_rollback := ui_recovery.foundation_lifecycle_snapshot()
 	if _guard_blocking_decision_or_transition():
 		return {"ok": false, "errors": ["Travel is currently blocked."]}
 	_sync_world_map_overlay_controller_from_host()
@@ -4479,12 +4489,12 @@ func _confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 		confirmed_target_id = selected_travel_target_id
 	if confirmed_target_id.is_empty():
 		_show_message("Select a map stop first.")
-		_restore_foundation_lifecycle_snapshot(caller_rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 		return {"ok": false, "errors": ["Select a map stop first."]}
 	if _is_meta_session():
 		var meta_result := _confirm_meta_world_map_travel()
 		if not bool(meta_result.get("ok", false)):
-			_restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 		return meta_result
 	var coach_travel_action := "travel:%s" % confirmed_target_id
 	var choice := _travel_choice(confirmed_target_id)
@@ -4496,18 +4506,18 @@ func _confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 			_show_message(message)
 		if bool(result.get("refresh", false)):
 			_refresh_world_map_overlay()
-		_restore_foundation_lifecycle_snapshot(caller_rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 		return {"ok": false, "errors": [message if not message.is_empty() else "Map travel is not available."]}
 	if world_map_overlay != null:
 		if modal_focus_scope != null:
 			modal_focus_scope.call("pop_scope", world_map_overlay)
 		world_map_overlay.visible = false
-	_sync_coach_focus_visibility()
-	_protect_foundation_coach_attention(caller_rollback)
+	coach_guidance.sync_coach_focus_visibility()
+	ui_recovery.protect_foundation_coach_attention(caller_rollback)
 	if coach_overlay != null:
 		var completed_lesson_id: String = coach_overlay.active_lesson_id()
 		if coach_overlay.notify_action(coach_travel_action) and not completed_lesson_id.is_empty():
-			_advance_completed_tutorial_action_dialogue(completed_lesson_id)
+			coach_guidance.advance_completed_tutorial_action_dialogue(completed_lesson_id)
 	var travel_choice := JsonCoerceScript._copy_dict(result.get("choice", {}))
 	travel_choice["_caller_presents_travel_failure"] = true
 	travel_choice["presentation_from_travel_menu"] = true
@@ -4519,12 +4529,12 @@ func _confirm_world_map_travel(prepare_for_player: bool) -> Dictionary:
 
 func _settle_world_map_travel_confirmation(travel_result: Dictionary, caller_rollback: Dictionary) -> void:
 	if bool(travel_result.get("ok", false)):
-		_commit_foundation_coach_attention(caller_rollback)
+		ui_recovery.commit_foundation_coach_attention(caller_rollback)
 	else:
 		var travel_errors := JsonCoerceScript._copy_array(travel_result.get("errors", []))
 		var rejection := str(travel_errors[0]) if not travel_errors.is_empty() else "The trip could not be completed safely."
 		_show_environment_action_acknowledgement(rejection)
-		_refresh_after_foundation_lifecycle_rollback(caller_rollback)
+		ui_recovery.refresh_after_foundation_lifecycle_rollback(caller_rollback)
 
 
 func _select_meta_world_map_node(node_id: String) -> bool:
@@ -4540,7 +4550,7 @@ func _select_meta_world_map_node(node_id: String) -> bool:
 
 
 func _confirm_meta_world_map_travel() -> Dictionary:
-	var caller_rollback := _foundation_lifecycle_snapshot()
+	var caller_rollback := ui_recovery.foundation_lifecycle_snapshot()
 	var choice := _meta_travel_choice(selected_world_map_node_id)
 	var result: Dictionary = world_map_overlay_controller.confirm_meta_selection(meta_session_location_id, choice)
 	_sync_world_map_overlay_controller_to_host()
@@ -4550,7 +4560,7 @@ func _confirm_meta_world_map_travel() -> Dictionary:
 			_show_message(message)
 		if bool(result.get("refresh", false)):
 			_refresh_world_map_overlay()
-		_restore_foundation_lifecycle_snapshot(caller_rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 		return {"ok": false, "errors": [message if not message.is_empty() else "Meta travel is not available."]}
 	if world_map_overlay != null:
 		if modal_focus_scope != null:
@@ -4562,7 +4572,7 @@ func _confirm_meta_world_map_travel() -> Dictionary:
 		return {"ok": true, "errors": []}
 	var meta_result := _enter_meta_location(target_id)
 	if not bool(meta_result.get("ok", false)):
-		_restore_foundation_lifecycle_snapshot(caller_rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 	return meta_result
 
 
@@ -4618,27 +4628,27 @@ func activate_event_choice_action(event_id: String, choice_id: String) -> bool:
 
 
 func _begin_event_choice_action(event_id: String, choice_id: String, lifecycle_rollback: Dictionary = {}) -> Dictionary:
-	var caller_rollback := lifecycle_rollback if not lifecycle_rollback.is_empty() and lifecycle_rollback.get("run_state_ref") == run_state else _foundation_lifecycle_snapshot()
-	_protect_foundation_coach_attention(caller_rollback)
-	_record_tutorial_action_if_authored("event:%s" % event_id)
+	var caller_rollback := lifecycle_rollback if not lifecycle_rollback.is_empty() and lifecycle_rollback.get("run_state_ref") == run_state else ui_recovery.foundation_lifecycle_snapshot()
+	ui_recovery.protect_foundation_coach_attention(caller_rollback)
+	coach_guidance.record_tutorial_action_if_authored("event:%s" % event_id)
 	if coach_overlay != null:
 		var completed_lesson_id: String = coach_overlay.active_lesson_id()
 		if coach_overlay.notify_action("event:%s" % event_id) and not completed_lesson_id.is_empty():
-			_consume_recorded_tutorial_action("event:%s" % event_id)
-			_advance_completed_tutorial_action_dialogue(completed_lesson_id)
+			coach_guidance.consume_recorded_tutorial_action("event:%s" % event_id)
+			coach_guidance.advance_completed_tutorial_action_dialogue(completed_lesson_id)
 	if not select_event_choice(event_id, choice_id, false):
-		_restore_foundation_lifecycle_snapshot(caller_rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 		return {}
 	return caller_rollback
 
 
 func _finish_event_choice_action(caller_rollback: Dictionary, event_result: Dictionary) -> bool:
 	if not bool(event_result.get("ok", false)):
-		_restore_foundation_lifecycle_snapshot(caller_rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 		_present_event_resolution_failure(event_result)
-		_refresh_after_foundation_lifecycle_rollback(caller_rollback)
+		ui_recovery.refresh_after_foundation_lifecycle_rollback(caller_rollback)
 		return false
-	_commit_foundation_coach_attention(caller_rollback)
+	ui_recovery.commit_foundation_coach_attention(caller_rollback)
 	return true
 
 
@@ -4719,7 +4729,7 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 	var return_to_game_after_event := current_game != null
 	var inventory_before := _run_inventory_id_set()
 	var caller_owns_event_rollback := not lifecycle_rollback.is_empty()
-	var event_rollback := lifecycle_rollback if caller_owns_event_rollback else _foundation_lifecycle_snapshot()
+	var event_rollback := lifecycle_rollback if caller_owns_event_rollback else ui_recovery.foundation_lifecycle_snapshot()
 	return {
 		"event_id": event_id, "choice_id": choice_id, "module": event_module,
 		"environment": event_environment, "context": event_context,
@@ -4746,9 +4756,9 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 	var event_rollback: Dictionary = prepared["rollback"]
 	if not bool(result.get("ok", false)):
 		if not caller_owns_event_rollback:
-			_restore_foundation_lifecycle_snapshot(event_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(event_rollback)
 			_present_event_resolution_failure(result)
-			_refresh_after_foundation_lifecycle_rollback(event_rollback)
+			ui_recovery.refresh_after_foundation_lifecycle_rollback(event_rollback)
 		return result
 	var result_deltas: Dictionary = result.get("deltas", {}) if typeof(result.get("deltas", {})) == TYPE_DICTIONARY else {}
 	var layer_discovery: Dictionary = result_deltas.get("environment_layer_discovery", {}) if typeof(result_deltas.get("environment_layer_discovery", {})) == TYPE_DICTIONARY else {}
@@ -4759,7 +4769,7 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		var layer_entry := generator.enter_environment_layer(run_state, discovered_layer_id, false)
 		if not bool(layer_entry.get("ok", false)):
 			if not caller_owns_event_rollback:
-				_restore_foundation_lifecycle_snapshot(event_rollback)
+				ui_recovery.restore_foundation_lifecycle_snapshot(event_rollback)
 				_show_message(str(layer_entry.get("message", "The event could not enter its destination room safely.")))
 				_refresh()
 			return {"ok": false, "errors": [str(layer_entry.get("message", "The event could not enter its destination room safely."))]}
@@ -4773,7 +4783,7 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 			var room_errors := JsonCoerceScript._copy_array(room_result.get("errors", []))
 			var room_error := str(room_errors[0]) if not room_errors.is_empty() else "The back room could not be entered safely."
 			if not caller_owns_event_rollback:
-				_restore_foundation_lifecycle_snapshot(event_rollback)
+				ui_recovery.restore_foundation_lifecycle_snapshot(event_rollback)
 				_show_message(room_error)
 				_refresh()
 			return {"ok": false, "errors": [room_error]}
@@ -4782,9 +4792,9 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		if prepared_duel_surface.is_empty():
 			var surface_failure := {"ok": false, "errors": ["Rourke's Back Room table could not open."]}
 			if not caller_owns_event_rollback:
-				_restore_foundation_lifecycle_snapshot(event_rollback)
+				ui_recovery.restore_foundation_lifecycle_snapshot(event_rollback)
 				_present_event_resolution_failure(surface_failure)
-				_refresh_after_foundation_lifecycle_rollback(event_rollback)
+				ui_recovery.refresh_after_foundation_lifecycle_rollback(event_rollback)
 			return surface_failure
 	if bool(result.get("ok", false)):
 		if event_id != "eye_in_the_sky" or not return_to_game_after_event:
@@ -4803,8 +4813,8 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		_queue_room_publication_check()
 	_show_item_found_popups(result, inventory_before)
 	_start_conclusion_animation(result, popup_rect)
-	_play_result_environment_audio_cue(result)
-	_play_result_drink_audio_cue(result)
+	game_audio.play_result_environment_audio_cue(result)
+	game_audio.play_result_drink_audio_cue(result)
 	if was_triggered_popup and run_state != null:
 		run_state.complete_triggered_event_resolution(event_id)
 	if resolving_talk and run_state != null and bool(result.get("ok", false)):
@@ -5149,7 +5159,7 @@ func _apply_forced_environment_travel(_source: String) -> Dictionary:
 	var closing_actions := int(run_state.narrative_flags.get("health_inspector_closing_actions", 0))
 	if closing_actions <= 0:
 		return {"ok": true, "applied": false, "errors": []}
-	var rollback := _foundation_lifecycle_snapshot()
+	var rollback := ui_recovery.foundation_lifecycle_snapshot()
 	closing_actions -= 1
 	run_state.narrative_flags["health_inspector_closing_actions"] = closing_actions
 	if closing_actions > 0:
@@ -5714,7 +5724,7 @@ func _refresh_talk_dock() -> void:
 	talk_dock.set_entry(entry, option, run_state.pending_talk_event_count())
 	talk_dock_avoid_sync_active = false
 	_sync_coach_panel_for_talk_dock()
-	_sync_talk_dock_coach_avoid_rect()
+	coach_guidance.sync_talk_dock_coach_avoid_rect()
 	if item_found_popup != null and item_found_popup.is_open():
 		item_found_talk_dock_suspended = true
 		talk_dock.visible = false
@@ -6309,7 +6319,7 @@ func _resolve_dialogue_choice(entry: Dictionary, choice_id: String) -> void:
 	var result := event_module.resolve(run_state, event_environment, choice_id)
 	_show_item_found_popups(result, inventory_before)
 	_start_conclusion_animation(result, _talk_dock_panel_rect())
-	_play_result_drink_audio_cue(result)
+	game_audio.play_result_drink_audio_cue(result)
 	if bool(result.get("ok", false)):
 		var goto_id := str(choice_definition.get("goto", "")).strip_edges()
 		if not goto_id.is_empty():
@@ -6342,7 +6352,7 @@ func _resolve_silas_numbers_dialogue_choice(today_number: bool) -> void:
 	if bool(result.get("ok", false)) and today_number and not str(result.get("number", "")).is_empty():
 		message = "%s Today's handle: %s." % [message, str(result.get("number", ""))]
 	result["message"] = message
-	_publish_numbers_result(result, "buy_today_handle" if today_number else "buy_route_tip", "silas")
+	numbers_desk.publish_numbers_result(result, "buy_today_handle" if today_number else "buy_route_tip", "silas")
 	_refresh_talk_dock()
 	_refresh()
 
@@ -6777,7 +6787,7 @@ func _apply_item_offer_after_input_guard(item_id: String) -> bool:
 
 func _present_item_purchase_result(result: Dictionary) -> void:
 	last_item_result = result.duplicate(true)
-	_play_result_drink_audio_cue(result)
+	game_audio.play_result_drink_audio_cue(result)
 	last_game_result = {}
 	last_hook_result = {}
 	_clear_selected_item_offer()
@@ -6979,12 +6989,12 @@ func open_run_journal() -> void:
 		return
 	_hide_run_inventory_popup()
 	_open_run_journal_popup()
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 
 
 func close_run_journal() -> void:
 	_hide_run_journal_popup()
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 
 
 func use_active_item_slot() -> bool:
@@ -7066,7 +7076,7 @@ func _use_active_item(item_id: String) -> bool:
 				_refresh_runtime_environment_views()
 				return false
 		GameModule.apply_result(run_state, result, run_state.create_rng("active_item_apply:%s" % item_id))
-		_play_result_drink_audio_cue(result)
+		game_audio.play_result_drink_audio_cue(result)
 		last_item_result = result.duplicate(true)
 		last_game_result = {}
 		last_hook_result = {}
@@ -7098,7 +7108,7 @@ func _use_global_active_item(item_id: String, detail: Dictionary) -> bool:
 		"action_id": "use_active_item",
 		"action_kind": "item",
 	}, run_state)
-	_play_result_drink_audio_cue(result)
+	game_audio.play_result_drink_audio_cue(result)
 	last_item_result = result.duplicate(true)
 	last_game_result = {}
 	last_hook_result = {}
@@ -7281,8 +7291,8 @@ func use_service_hook(service_id: String) -> bool:
 		return false
 	var result: Dictionary = resolved.get("result", {})
 	_show_item_found_popups(result, inventory_before)
-	_play_result_environment_audio_cue(result)
-	_play_result_drink_audio_cue(result)
+	game_audio.play_result_environment_audio_cue(result)
+	game_audio.play_result_drink_audio_cue(result)
 	last_hook_result = result.duplicate(true)
 	_clear_selected_service_hook()
 	_set_current_screen(SCREEN_RESULT)
@@ -7521,7 +7531,7 @@ func use_game_environment_hook(game_id: String, hook_id: String, action_id: Stri
 			return false
 		GameModule.apply_result(run_state, result, rng)
 		_enqueue_game_hook_followup_dialogue(result, game_id, hook_id)
-		_play_result_drink_audio_cue(result)
+		game_audio.play_result_drink_audio_cue(result)
 		_advance_alcohol_absorption()
 	last_hook_result = result.duplicate(true)
 	last_game_result = {}
@@ -8023,7 +8033,7 @@ func _apply_loaded_foundation_run(loaded: Variant, return_to_start_on_missing: b
 		_set_active_game_binding()
 	if not staged or loaded_terminal or broken_environment_requires_map:
 		_bind_run_state_presentation_signals()
-	_configure_coach_for_run()
+	coach_guidance.configure_coach_for_run()
 	_sync_presented_bankroll_to_actual()
 	dev_game_test_mode = false
 	dev_environment_test_mode = false
@@ -8133,7 +8143,7 @@ func open_run_menu() -> void:
 		_show_message(_blocking_modal_message())
 		_refresh_modal_contract_owner()
 		return
-	_stop_surface_feature_music()
+	game_audio.stop_surface_feature_music()
 	_refresh_run_menu()
 	run_menu_overlay.visible = true
 	run_menu_overlay.move_to_front()
@@ -8141,7 +8151,7 @@ func open_run_menu() -> void:
 	call_deferred("_settle_run_menu_panel_layout")
 	if modal_focus_scope != null:
 		modal_focus_scope.call("push_scope", run_menu_overlay, run_menu_resume_button)
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 	_refresh_talk_dock()
 
 
@@ -8149,7 +8159,7 @@ func close_run_menu() -> void:
 	if _desktop_manual_save_generation > 0 or _web_manual_save_pending:
 		return
 	_hide_run_menu()
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 	_refresh()
 
 
@@ -8376,796 +8386,13 @@ func abandon_run_from_menu() -> void:
 	_refresh()
 
 
-func _foundation_lifecycle_snapshot(park_run_state: bool = false) -> Dictionary:
-	var snapshot := {
-		"run_state_ref": run_state,
-		"run_state_storage": {} if park_run_state or run_state == null else run_state.capture_runtime_rollback(),
-		"run_state_parked": park_run_state,
-		"fields": {},
-		"visibility": {},
-	}
-	var fields: Dictionary = snapshot["fields"]
-	for field_name in [
-		"presented_bankroll_hold_active", "presented_money_withheld", "presented_money_feedback", "presented_money_push_currency",
-		"presented_bankroll_game_id", "presented_bankroll_action_id",
-		"money_feedback_pending", "money_feedback_push_currency", "money_feedback_run_id",
-		"_room_catalog_owner", "interactable_object_catalog_cache_valid", "interactable_object_catalog_cache_key",
-		"interactable_object_view_cache_valid", "interactable_object_view_cache_key",
-		"meta_session_active", "meta_session_location_id", "meta_last_panel_message", "dev_game_test_mode", "dev_environment_test_mode",
-		"environment_pause_started_msec", "environment_paused_total_msec", "environment_clock_epoch_offset_msec", "talk_dock_avoid_sync_active", "item_found_talk_dock_suspended",
-		"current_game", "current_game_state_key", "game_exit_settle_active", "last_game_exit_final_projection_rendered",
-		"last_game_result", "last_environment_runtime_result", "last_item_result", "last_hook_result", "game_surface_ui_state",
-		"selected_action_category", "current_screen", "selected_action_id", "selected_action_kind", "selected_action_label", "selected_stake",
-		"selected_travel_target_id", "selected_travel_label", "selected_world_map_node_id", "world_map_snapshot_cache_key", "world_map_canvas_snapshot_key",
-		"selected_event_id", "selected_event_choice_id", "selected_event_label", "selected_event_choice_label",
-		"selected_item_offer_id", "selected_item_offer_label", "selected_item_offer_price", "selected_service_hook_id", "selected_service_hook_label", "service_hook_resolution_locked", "selected_lender_hook_id", "selected_lender_hook_label",
-		"hover_target_id", "focus_target_id", "selected_object_id", "camera_focus_rect", "camera_focus_point", "current_context_mode",
-		"action_panel_refresh_scheduled", "action_panel_refresh_active_generation", "pending_action_panel_object",
-		"pending_event_choice_popup_event_id", "pending_event_choice_popup_focus_choice_id", "pending_event_choice_popup_snapshot",
-		"pending_wager_confirm_action_id", "pending_wager_confirm_skip_stake_validation", "pending_wager_confirm_preserve_surface_ui_state", "pending_wager_confirm_stake", "pending_wager_confirm_source_game_id", "pending_wager_confirm_source_game_state_key", "pending_slot_auto_wager_context",
-		"run_inventory_popup_mode", "run_inventory_context_container_id", "selected_run_inventory_item_id", "selected_run_inventory_item_source",
-		"travel_transition_active", "travel_transition_target_id", "travel_transition_target_label", "travel_presentation_active", "travel_presentation_journey_id",
-		"game_surface_session_generation", "deferred_coach_refresh_active_generation", "tutorial_action_resume_active_generation", "deferred_embedded_refresh_generation", "deferred_embedded_refresh_pending", "deferred_embedded_refresh_run_state", "deferred_embedded_refresh_game", "deferred_embedded_refresh_environment", "deferred_embedded_refresh_result", "deferred_embedded_refresh_canvas", "deferred_embedded_refresh_game_state_key", "deferred_embedded_refresh_surface_session_generation",
-		"game_surface_auto_resolving", "next_game_surface_realtime_refresh_units", "surface_feature_music_active", "surface_feature_music_ducking", "drunk_time_anchor_real_msec", "drunk_time_anchor_scaled_msec", "drunk_time_last_scale",
-		"pending_autosave", "pending_autosave_status_text", "pending_autosave_after_frame", "pending_autosave_not_before_msec", "pending_autosave_first_queued_msec",
-		"autosave_dirty_generation", "autosave_inflight_generation", "autosave_completed_generation", "save_status_message", "_manual_save_error",
-		"autosave_failure_generation", "autosave_failure_count", "autosave_last_error", "autosave_last_error_code", "autosave_retry_blocked",
-	]:
-		var value: Variant = get(field_name)
-		fields[field_name] = value.duplicate(true) if typeof(value) == TYPE_DICTIONARY or typeof(value) == TYPE_ARRAY else value
-	fields["_room_catalog_publication"] = _room_catalog_publication
-	fields["interactable_object_catalog_cache"] = interactable_object_catalog_cache
-	fields["interactable_object_view_cache"] = interactable_object_view_cache
-	var visibility: Dictionary = snapshot["visibility"]
-	for control_name in [
-		"run_screen", "start_screen", "start_menu_controls", "start_menu_intro", "game_test_menu", "environment_test_menu",
-		"event_choice_popup_overlay", "run_inventory_overlay", "run_journal_overlay", "run_menu_overlay", "world_map_overlay", "travel_transition_overlay", "travel_cinematic_overlay",
-	]:
-		var control: Variant = get(control_name)
-		if control is CanvasItem:
-			visibility[control_name] = (control as CanvasItem).visible
-	snapshot["world_map_controller_ref"] = world_map_overlay_controller
-	snapshot["world_map_controller"] = world_map_overlay_controller.export_state() if world_map_overlay_controller != null else {}
-	snapshot["coach"] = _coach_lifecycle_snapshot()
-	snapshot["talk_dock"] = _talk_dock_lifecycle_snapshot()
-	snapshot["talk_dock_canvases"] = _talk_dock_canvas_lifecycle_snapshot()
-	snapshot["event_popup_presentation"] = {
-		"title": event_choice_popup_title_label.text if event_choice_popup_title_label != null else "",
-		"summary": event_choice_popup_summary_label.text if event_choice_popup_summary_label != null else "",
-	}
-	snapshot["world_map_popup_presentation"] = {
-		"venue": world_map_detail_popup.venue_name.text if world_map_detail_popup else "",
-		"address": world_map_detail_popup.address.text if world_map_detail_popup else "",
-		"status": world_map_detail_popup.status.text if world_map_detail_popup else "",
-		"fare": world_map_detail_popup.fare.text if world_map_detail_popup else "",
-		"title": world_map_title_label.text if world_map_title_label != null else "",
-		"detail": world_map_detail_label.text if world_map_detail_label != null else "",
-		"detail_visible": world_map_detail_popup.visible if world_map_detail_popup != null else false,
-		"confirm_text": world_map_confirm_button.text if world_map_confirm_button != null else "",
-		"confirm_disabled": world_map_confirm_button.disabled if world_map_confirm_button != null else true,
-	}
-	return snapshot
-
-
-func _restore_foundation_lifecycle_snapshot(snapshot: Dictionary) -> void:
-	var restored_run: Variant = snapshot.get("run_state_ref", null)
-	run_state = restored_run as RunState if restored_run is RunState else null
-	if run_state != null and not bool(snapshot.get("run_state_parked", false)):
-		run_state.restore_runtime_rollback(snapshot.get("run_state_storage", {}))
-	var fields: Dictionary = snapshot.get("fields", {})
-	for field_name_value in fields.keys():
-		var field_name := str(field_name_value)
-		var value: Variant = fields.get(field_name)
-		set(field_name, value.duplicate(true) if typeof(value) == TYPE_DICTIONARY or typeof(value) == TYPE_ARRAY else value)
-	_set_game_exit_settle_active(game_exit_settle_active)
-	var visibility := JsonCoerceScript._copy_dict(snapshot.get("visibility", {}))
-	for control_name_value in visibility.keys():
-		var control_name := str(control_name_value)
-		var control: Variant = get(control_name)
-		if control is CanvasItem:
-			(control as CanvasItem).visible = bool(visibility.get(control_name, false))
-	var restored_world_map_controller: Variant = snapshot.get("world_map_controller_ref", null)
-	world_map_overlay_controller = restored_world_map_controller if restored_world_map_controller is RefCounted and restored_world_map_controller.has_method("sync_from_host") else null
-	if world_map_overlay_controller != null:
-		var controller_state := JsonCoerceScript._copy_dict(snapshot.get("world_map_controller", {}))
-		world_map_overlay_controller.set_small_screen_mode(bool(controller_state.get("small_screen_mode", false)))
-		world_map_overlay_controller.sync_from_host(
-			str(controller_state.get("selected_node_id", "")),
-			str(controller_state.get("selected_travel_target_id", "")),
-			str(controller_state.get("selected_travel_label", "")),
-			str(controller_state.get("snapshot_cache_key", "")),
-			str(controller_state.get("canvas_snapshot_key", ""))
-		)
-	_restore_coach_lifecycle_snapshot(JsonCoerceScript._copy_dict(snapshot.get("coach", {})))
-	var event_popup_presentation := JsonCoerceScript._copy_dict(snapshot.get("event_popup_presentation", {}))
-	if event_choice_popup_title_label != null:
-		event_choice_popup_title_label.text = str(event_popup_presentation.get("title", ""))
-	if event_choice_popup_summary_label != null:
-		event_choice_popup_summary_label.text = str(event_popup_presentation.get("summary", ""))
-	var world_map_popup_presentation := JsonCoerceScript._copy_dict(snapshot.get("world_map_popup_presentation", {}))
-	if world_map_title_label != null:
-		world_map_title_label.text = str(world_map_popup_presentation.get("title", ""))
-	if world_map_detail_label != null:
-		world_map_detail_label.text = str(world_map_popup_presentation.get("detail", ""))
-	if world_map_detail_popup != null:
-		world_map_detail_popup.set_venue(world_map_popup_presentation.get("venue", ""), world_map_popup_presentation.get("address", ""),
-			world_map_popup_presentation.get("status", ""), world_map_popup_presentation.get("fare", ""))
-		world_map_detail_popup.visible = bool(world_map_popup_presentation.get("detail_visible", false))
-	if world_map_confirm_button != null:
-		world_map_confirm_button.text = str(world_map_popup_presentation.get("confirm_text", ""))
-		world_map_confirm_button.disabled = bool(world_map_popup_presentation.get("confirm_disabled", true))
-	var talk_dock_canvas_snapshot := JsonCoerceScript._copy_dict(snapshot.get("talk_dock_canvases", {}))
-	if environment_header != null:
-		var restored_focus_object := _interactable_object(selected_object_id) if not selected_object_id.is_empty() else {}
-		_refresh_world_header(restored_focus_object)
-	var talk_dock_snapshot := JsonCoerceScript._copy_dict(snapshot.get("talk_dock", {}))
-	if talk_dock_snapshot.is_empty():
-		_sync_talk_dock_coach_avoid_rect()
-	else:
-		_restore_talk_dock_lifecycle_snapshot(talk_dock_snapshot)
-	_restore_talk_dock_canvas_lifecycle_snapshot(talk_dock_canvas_snapshot)
-	snapshot["_coach_attention_rolled_back"] = true
-
-
-func _coach_lifecycle_snapshot() -> Dictionary:
-	if coach_overlay == null:
-		return {}
-	var parent: Node = coach_overlay.get_parent()
-	var focus_owner: Control = coach_overlay.get_viewport().gui_get_focus_owner() if coach_overlay.get_viewport() != null else null
-	return {
-		"ref": coach_overlay,
-		"parent_ref": parent,
-		"parent_index": coach_overlay.get_index() if parent != null else -1,
-		"focus_ref": focus_owner,
-		"focus_was_ok": coach_overlay.ok_button != null and focus_owner == coach_overlay.ok_button,
-		"seen": coach_overlay.seen.duplicate(true),
-		"queued_lessons": coach_overlay.queued_lessons.duplicate(true),
-		"queued_ids": coach_overlay.queued_ids.duplicate(true),
-		"active_lesson": coach_overlay.active_lesson.duplicate(true),
-		"active_context": coach_overlay.active_context.duplicate(true),
-		"latest_context": coach_overlay.latest_context.duplicate(true),
-		"prepared_snapshot": coach_overlay.prepared_snapshot.duplicate(true),
-		"active_layout_key": coach_overlay.active_layout_key,
-		"live_anchor_rect": coach_overlay.live_anchor_rect,
-		"live_anchor_rect_valid": coach_overlay.live_anchor_rect_valid,
-		"live_anchor_change_count": coach_overlay.live_anchor_change_count,
-		"active_anchor_kind": coach_overlay.active_anchor_kind_value,
-		"active_anchor_id": coach_overlay.active_anchor_id_value,
-		"active_dialogue_requested": coach_overlay.active_dialogue_requested,
-		"active_dialogue_was_requested": coach_overlay.active_dialogue_was_requested,
-		"active_dialogue_acknowledged": coach_overlay.active_dialogue_acknowledged,
-		"focus_visual_enabled": coach_overlay.focus_visual_enabled,
-		"panel_suppressed": coach_overlay.panel_suppressed,
-		"visible": coach_overlay.visible,
-		"panel_visible": coach_overlay.panel.visible if coach_overlay.panel != null else false,
-		"panel_modulate": coach_overlay.panel.modulate if coach_overlay.panel != null else Color.WHITE,
-		"attention": coach_overlay.attention_tween_lifecycle_snapshot(),
-		"root_control": _talk_dock_control_lifecycle_snapshot(coach_overlay),
-		"panel_control": _talk_dock_control_lifecycle_snapshot(coach_overlay.panel),
-		"eyebrow_control": _talk_dock_control_lifecycle_snapshot(coach_overlay.eyebrow_label),
-		"eyebrow_text": coach_overlay.eyebrow_label.text if coach_overlay.eyebrow_label != null else "",
-		"copy_control": _talk_dock_control_lifecycle_snapshot(coach_overlay.copy_label),
-		"copy_text": coach_overlay.copy_label.text if coach_overlay.copy_label != null else "",
-		"ok_control": _talk_dock_control_lifecycle_snapshot(coach_overlay.ok_button),
-		"ok_text": coach_overlay.ok_button.text if coach_overlay.ok_button != null else "",
-		"ok_disabled": coach_overlay.ok_button.disabled if coach_overlay.ok_button != null else false,
-		"focus_control": _talk_dock_control_lifecycle_snapshot(coach_overlay.focus_layer),
-		"focus_visible": coach_overlay.focus_layer.visible if coach_overlay.focus_layer != null else false,
-		"focus_snapshot": coach_overlay.focus_layer.snapshot.duplicate(true) if coach_overlay.focus_layer != null else {},
-		"focus_live_anchor_rect": coach_overlay.focus_layer.live_anchor_rect if coach_overlay.focus_layer != null else Rect2(),
-		"focus_live_anchor_rect_valid": coach_overlay.focus_layer.live_anchor_rect_valid if coach_overlay.focus_layer != null else false,
-	}
-
-
-func _restore_coach_lifecycle_snapshot(snapshot: Dictionary) -> void:
-	var restored_coach: Variant = snapshot.get("ref", null)
-	if not (restored_coach is Control) or coach_overlay != restored_coach:
-		return
-	var restored_parent: Variant = snapshot.get("parent_ref", null)
-	if restored_parent is Node and coach_overlay.get_parent() == restored_parent:
-		var restored_index := clampi(int(snapshot.get("parent_index", coach_overlay.get_index())), 0, maxi(0, (restored_parent as Node).get_child_count() - 1))
-		(restored_parent as Node).move_child(coach_overlay, restored_index)
-	coach_overlay.seen = JsonCoerceScript._copy_dict(snapshot.get("seen", {}))
-	coach_overlay.queued_lessons = JsonCoerceScript._copy_array(snapshot.get("queued_lessons", []))
-	coach_overlay.queued_ids = JsonCoerceScript._copy_dict(snapshot.get("queued_ids", {}))
-	coach_overlay.active_lesson = JsonCoerceScript._copy_dict(snapshot.get("active_lesson", {}))
-	coach_overlay.active_context = JsonCoerceScript._copy_dict(snapshot.get("active_context", {}))
-	coach_overlay.latest_context = JsonCoerceScript._copy_dict(snapshot.get("latest_context", {}))
-	coach_overlay.prepared_snapshot = JsonCoerceScript._copy_dict(snapshot.get("prepared_snapshot", {}))
-	coach_overlay.active_layout_key = int(snapshot.get("active_layout_key", 0))
-	coach_overlay.live_anchor_rect = snapshot.get("live_anchor_rect", Rect2()) as Rect2
-	coach_overlay.live_anchor_rect_valid = bool(snapshot.get("live_anchor_rect_valid", false))
-	coach_overlay.live_anchor_change_count = int(snapshot.get("live_anchor_change_count", 0))
-	coach_overlay.active_anchor_kind_value = str(snapshot.get("active_anchor_kind", ""))
-	coach_overlay.active_anchor_id_value = str(snapshot.get("active_anchor_id", ""))
-	coach_overlay.active_dialogue_requested = bool(snapshot.get("active_dialogue_requested", false))
-	coach_overlay.active_dialogue_was_requested = bool(snapshot.get("active_dialogue_was_requested", false))
-	coach_overlay.active_dialogue_acknowledged = bool(snapshot.get("active_dialogue_acknowledged", false))
-	coach_overlay.focus_visual_enabled = bool(snapshot.get("focus_visual_enabled", true))
-	coach_overlay.panel_suppressed = bool(snapshot.get("panel_suppressed", false))
-	coach_overlay.visible = bool(snapshot.get("visible", false))
-	if coach_overlay.panel != null:
-		coach_overlay.panel.visible = bool(snapshot.get("panel_visible", false))
-		coach_overlay.panel.modulate = snapshot.get("panel_modulate", Color.WHITE) as Color
-	if coach_overlay.focus_layer != null:
-		coach_overlay.focus_layer.snapshot = JsonCoerceScript._copy_dict(snapshot.get("focus_snapshot", {}))
-		coach_overlay.focus_layer.live_anchor_rect = snapshot.get("focus_live_anchor_rect", Rect2()) as Rect2
-		coach_overlay.focus_layer.live_anchor_rect_valid = bool(snapshot.get("focus_live_anchor_rect_valid", false))
-		coach_overlay.focus_layer.visible = bool(snapshot.get("focus_visible", false))
-		coach_overlay.focus_layer.queue_redraw()
-	if coach_overlay.eyebrow_label != null:
-		coach_overlay.eyebrow_label.text = str(snapshot.get("eyebrow_text", ""))
-	if coach_overlay.copy_label != null:
-		coach_overlay.copy_label.text = str(snapshot.get("copy_text", ""))
-	if coach_overlay.ok_button != null:
-		coach_overlay.ok_button.text = str(snapshot.get("ok_text", ""))
-		coach_overlay.ok_button.disabled = bool(snapshot.get("ok_disabled", false))
-	var container_layout_restorations: Array = []
-	_restore_talk_dock_control_lifecycle_snapshot(coach_overlay, JsonCoerceScript._copy_dict(snapshot.get("root_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(coach_overlay.panel, JsonCoerceScript._copy_dict(snapshot.get("panel_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(coach_overlay.eyebrow_label, JsonCoerceScript._copy_dict(snapshot.get("eyebrow_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(coach_overlay.copy_label, JsonCoerceScript._copy_dict(snapshot.get("copy_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(coach_overlay.ok_button, JsonCoerceScript._copy_dict(snapshot.get("ok_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(coach_overlay.focus_layer, JsonCoerceScript._copy_dict(snapshot.get("focus_control", {})), container_layout_restorations)
-	var restored_focus: Variant = snapshot.get("focus_ref", null)
-	if restored_focus is Control and is_instance_valid(restored_focus) and (restored_focus as Control).is_inside_tree() and not (restored_focus as Control).is_queued_for_deletion():
-		(restored_focus as Control).grab_focus()
-	elif bool(snapshot.get("focus_was_ok", false)) and coach_overlay.ok_button != null:
-		coach_overlay.ok_button.grab_focus()
-	coach_overlay.restore_attention_tween_lifecycle_snapshot(JsonCoerceScript._copy_dict(snapshot.get("attention", {})))
-
-
-func _protect_foundation_coach_attention(snapshot: Dictionary) -> void:
-	var coach_snapshot := JsonCoerceScript._copy_dict(snapshot.get("coach", {}))
-	var restored_coach: Variant = coach_snapshot.get("ref", null)
-	if restored_coach is Control and coach_overlay == restored_coach:
-		var attention_snapshot := JsonCoerceScript._copy_dict(coach_snapshot.get("attention", {}))
-		if int(attention_snapshot.get("checkpoint_token", 0)) <= 0:
-			attention_snapshot = coach_overlay.protect_attention_tween_lifecycle_snapshot(attention_snapshot)
-		coach_snapshot["attention"] = attention_snapshot
-		snapshot["coach"] = coach_snapshot
-		snapshot["_coach_attention_rolled_back"] = false
-
-
-func _foundation_coach_attention_boundary_snapshot() -> Dictionary:
-	if coach_overlay == null:
-		return {}
-	return {
-		"coach": {
-			"ref": coach_overlay,
-			"attention": coach_overlay.attention_tween_lifecycle_snapshot(),
-		},
-	}
-
-
-func _commit_foundation_coach_attention(snapshot: Dictionary) -> void:
-	if bool(snapshot.get("_coach_attention_rolled_back", false)):
-		return
-	var coach_snapshot := JsonCoerceScript._copy_dict(snapshot.get("coach", {}))
-	var restored_coach: Variant = coach_snapshot.get("ref", null)
-	if restored_coach is Control and coach_overlay == restored_coach:
-		coach_overlay.commit_attention_tween_lifecycle_snapshot(JsonCoerceScript._copy_dict(coach_snapshot.get("attention", {})))
-
-
-func _refresh_after_foundation_lifecycle_rollback(snapshot: Dictionary) -> void:
-	_protect_foundation_coach_attention(snapshot)
-	_refresh()
-	_restore_coach_lifecycle_snapshot(JsonCoerceScript._copy_dict(snapshot.get("coach", {})))
-	snapshot["_coach_attention_rolled_back"] = true
-
-
-func _talk_dock_lifecycle_snapshot() -> Dictionary:
-	if talk_dock == null:
-		return {}
-	var focus_owner: Control = talk_dock.get_viewport().gui_get_focus_owner() if talk_dock.is_inside_tree() else null
-	var choice_focus_path: Array = []
-	if focus_owner != null and talk_dock.choice_list != null and talk_dock.choice_list.is_ancestor_of(focus_owner):
-		for response_index in range(talk_dock.choice_list.get_child_count()):
-			var response: Node = talk_dock.choice_list.get_child(response_index)
-			if response == focus_owner:
-				choice_focus_path = [response_index, -1]
-				break
-			if response.is_ancestor_of(focus_owner):
-				choice_focus_path = [response_index, response.get_children().find(focus_owner)]
-				break
-	var parent: Node = talk_dock.get_parent()
-	return {
-		"ref": talk_dock,
-		"parent_ref": parent,
-		"parent_index": talk_dock.get_index() if parent != null else -1,
-		"attention_tweens": talk_dock.attention_tween_lifecycle_snapshot(),
-		"entry": talk_dock.entry.duplicate(true),
-		"option": talk_dock.option.duplicate(true),
-		"queue_count": talk_dock.queue_count,
-		"expanded": talk_dock.expanded,
-		"armed_choice_id": talk_dock.armed_choice_id,
-		"reduce_motion": talk_dock.reduce_motion,
-		"small_screen_mode": talk_dock.small_screen_mode,
-		"conversation_active": talk_dock.conversation_active,
-		"full_body_text": talk_dock.full_body_text,
-		"sell_quote_delta": talk_dock.sell_quote_delta,
-		"reveal_elapsed": talk_dock.reveal_elapsed,
-		"typewriter_active": talk_dock.typewriter_active,
-		"last_occupied_rect": talk_dock.last_occupied_rect,
-		"avoid_global_rect": talk_dock.avoid_global_rect,
-		"reserved_body_line_count": talk_dock.reserved_body_line_count,
-		"locked_layout_side": talk_dock.locked_layout_side,
-		"locked_layout_vertical": talk_dock.locked_layout_vertical,
-		"layout_boundary_key": talk_dock.layout_boundary_key,
-		"layout_side_change_count": talk_dock.layout_side_change_count,
-		"layout_position_change_count": talk_dock.layout_position_change_count,
-		"entry_open_input_frame": talk_dock.entry_open_input_frame,
-		"rendered_response_icon_kinds": talk_dock.rendered_response_icon_kinds.duplicate(),
-		"processing": talk_dock.is_processing(),
-		"dock_control": _talk_dock_control_lifecycle_snapshot(talk_dock),
-		"panel_control": _talk_dock_control_lifecycle_snapshot(talk_dock.panel),
-		"portrait_panel_control": _talk_dock_control_lifecycle_snapshot(talk_dock.portrait_panel),
-		"portrait_model_control": _talk_dock_control_lifecycle_snapshot(talk_dock.portrait_model),
-		"collapsed_button_control": _talk_dock_control_lifecycle_snapshot(talk_dock.collapsed_button),
-		"collapse_button_control": _talk_dock_control_lifecycle_snapshot(talk_dock.collapse_button),
-		"header_control": _talk_dock_control_lifecycle_snapshot(talk_dock.header_row),
-		"speaker_control": _talk_dock_control_lifecycle_snapshot(talk_dock.speaker_label),
-		"summary_control": _talk_dock_control_lifecycle_snapshot(talk_dock.summary_label),
-		"body_control": _talk_dock_control_lifecycle_snapshot(talk_dock.body_label),
-		"package_terms_scroll_control": _talk_dock_control_lifecycle_snapshot(talk_dock.package_terms_scroll),
-		"package_terms_label_control": _talk_dock_control_lifecycle_snapshot(talk_dock.package_terms_label),
-		"package_terms_text": talk_dock.package_terms_label.text if talk_dock.package_terms_label != null else "",
-		"package_terms_scroll_value": talk_dock.package_terms_scroll.scroll_vertical if talk_dock.package_terms_scroll != null else 0,
-		"package_terms_scroll_max": talk_dock.package_terms_scroll.get_v_scroll_bar().max_value if talk_dock.package_terms_scroll != null else 0.0,
-		"package_terms_scroll_page": talk_dock.package_terms_scroll.get_v_scroll_bar().page if talk_dock.package_terms_scroll != null else 0.0,
-		"choice_list_control": _talk_dock_control_lifecycle_snapshot(talk_dock.choice_list),
-		"choice_controls": _talk_dock_choice_lifecycle_snapshot(),
-		"urgency_bar_control": _talk_dock_control_lifecycle_snapshot(talk_dock.urgency_bar),
-		"badge_control": _talk_dock_control_lifecycle_snapshot(talk_dock.badge_label),
-		"urgency_control": _talk_dock_control_lifecycle_snapshot(talk_dock.urgency_label),
-		"collapsed_text": talk_dock.collapsed_button.text if talk_dock.collapsed_button != null else "",
-		"collapse_text": talk_dock.collapse_button.text if talk_dock.collapse_button != null else "",
-		"collapse_disabled": talk_dock.collapse_button.disabled if talk_dock.collapse_button != null else false,
-		"speaker_text": talk_dock.speaker_label.text if talk_dock.speaker_label != null else "",
-		"summary_text": talk_dock.summary_label.text if talk_dock.summary_label != null else "",
-		"body_text": talk_dock.body_label.text if talk_dock.body_label != null else "",
-		"body_visible_characters": talk_dock.body_label.visible_characters if talk_dock.body_label != null else -1,
-		"body_max_lines": talk_dock.body_label.max_lines_visible if talk_dock.body_label != null else 0,
-		"choice_columns": talk_dock.choice_list.columns if talk_dock.choice_list != null else 1,
-		"urgency_value": talk_dock.urgency_bar.value if talk_dock.urgency_bar != null else 0.0,
-		"badge_text": talk_dock.badge_label.text if talk_dock.badge_label != null else "",
-		"urgency_text": talk_dock.urgency_label.text if talk_dock.urgency_label != null else "",
-		"portrait_speaker": talk_dock.portrait_model.speaker.duplicate(true) if talk_dock.portrait_model != null else {},
-		"portrait_speaker_key": talk_dock.portrait_model.speaker_key if talk_dock.portrait_model != null else "",
-		"portrait_animation_clock": talk_dock.portrait_model.animation_clock if talk_dock.portrait_model != null else 0.0,
-		"portrait_animation_redraw_elapsed": talk_dock.portrait_model.animation_redraw_elapsed if talk_dock.portrait_model != null else 0.0,
-		"portrait_animation_redraw_count": talk_dock.portrait_model.animation_redraw_count if talk_dock.portrait_model != null else 0,
-		"portrait_animation_active": talk_dock.portrait_model.animation_active if talk_dock.portrait_model != null else false,
-		"portrait_reduce_motion": talk_dock.portrait_model.reduce_motion if talk_dock.portrait_model != null else false,
-		"portrait_processing": talk_dock.portrait_model.is_processing() if talk_dock.portrait_model != null else false,
-		"focus_ref": focus_owner,
-		"choice_focus_path": choice_focus_path,
-		"public_snapshot": talk_dock.current_snapshot(),
-	}
-
-
-func _restore_talk_dock_lifecycle_snapshot(snapshot: Dictionary) -> void:
-	var restored_dock: Variant = snapshot.get("ref", null)
-	if not (restored_dock is Control) or talk_dock != restored_dock:
-		return
-	var restored_parent: Variant = snapshot.get("parent_ref", null)
-	if restored_parent is Node and talk_dock.get_parent() == restored_parent:
-		var restored_index := clampi(int(snapshot.get("parent_index", talk_dock.get_index())), 0, maxi(0, (restored_parent as Node).get_child_count() - 1))
-		(restored_parent as Node).move_child(talk_dock, restored_index)
-	talk_dock.restore_attention_tween_lifecycle_snapshot(JsonCoerceScript._copy_array(snapshot.get("attention_tweens", [])))
-	talk_dock.entry = JsonCoerceScript._copy_dict(snapshot.get("entry", {}))
-	talk_dock.option = JsonCoerceScript._copy_dict(snapshot.get("option", {}))
-	talk_dock.sell_quote_delta = int(snapshot.get("sell_quote_delta", 0))
-	talk_dock.queue_count = int(snapshot.get("queue_count", 0))
-	talk_dock.expanded = bool(snapshot.get("expanded", false))
-	talk_dock.armed_choice_id = str(snapshot.get("armed_choice_id", ""))
-	talk_dock.reduce_motion = bool(snapshot.get("reduce_motion", false))
-	talk_dock.small_screen_mode = bool(snapshot.get("small_screen_mode", false))
-	talk_dock.conversation_active = bool(snapshot.get("conversation_active", false))
-	talk_dock.full_body_text = str(snapshot.get("full_body_text", ""))
-	talk_dock.reveal_elapsed = float(snapshot.get("reveal_elapsed", 0.0))
-	talk_dock.typewriter_active = bool(snapshot.get("typewriter_active", false))
-	talk_dock.last_occupied_rect = snapshot.get("last_occupied_rect", Rect2()) as Rect2
-	talk_dock.avoid_global_rect = snapshot.get("avoid_global_rect", Rect2()) as Rect2
-	talk_dock.reserved_body_line_count = int(snapshot.get("reserved_body_line_count", 1))
-	talk_dock.locked_layout_side = str(snapshot.get("locked_layout_side", "left"))
-	talk_dock.locked_layout_vertical = str(snapshot.get("locked_layout_vertical", "bottom"))
-	talk_dock.layout_boundary_key = str(snapshot.get("layout_boundary_key", ""))
-	talk_dock.layout_side_change_count = int(snapshot.get("layout_side_change_count", 0))
-	talk_dock.layout_position_change_count = int(snapshot.get("layout_position_change_count", 0))
-	talk_dock.entry_open_input_frame = int(snapshot.get("entry_open_input_frame", -1))
-	if talk_dock.choice_list != null:
-		for child in talk_dock.choice_list.get_children():
-			talk_dock.choice_list.remove_child(child)
-			child.queue_free()
-		talk_dock._render_sell_quote()
-		talk_dock._render_choices()
-	var container_layout_restorations: Array = []
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock, JsonCoerceScript._copy_dict(snapshot.get("dock_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.panel, JsonCoerceScript._copy_dict(snapshot.get("panel_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.portrait_panel, JsonCoerceScript._copy_dict(snapshot.get("portrait_panel_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.portrait_model, JsonCoerceScript._copy_dict(snapshot.get("portrait_model_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.collapsed_button, JsonCoerceScript._copy_dict(snapshot.get("collapsed_button_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.collapse_button, JsonCoerceScript._copy_dict(snapshot.get("collapse_button_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.header_row, JsonCoerceScript._copy_dict(snapshot.get("header_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.speaker_label, JsonCoerceScript._copy_dict(snapshot.get("speaker_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.summary_label, JsonCoerceScript._copy_dict(snapshot.get("summary_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.body_label, JsonCoerceScript._copy_dict(snapshot.get("body_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.package_terms_scroll, JsonCoerceScript._copy_dict(snapshot.get("package_terms_scroll_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.package_terms_label, JsonCoerceScript._copy_dict(snapshot.get("package_terms_label_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.choice_list, JsonCoerceScript._copy_dict(snapshot.get("choice_list_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.urgency_bar, JsonCoerceScript._copy_dict(snapshot.get("urgency_bar_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.badge_label, JsonCoerceScript._copy_dict(snapshot.get("badge_control", {})), container_layout_restorations)
-	_restore_talk_dock_control_lifecycle_snapshot(talk_dock.urgency_label, JsonCoerceScript._copy_dict(snapshot.get("urgency_control", {})), container_layout_restorations)
-	if talk_dock.collapsed_button != null:
-		talk_dock.collapsed_button.text = str(snapshot.get("collapsed_text", ""))
-	if talk_dock.collapse_button != null:
-		talk_dock.collapse_button.text = str(snapshot.get("collapse_text", ""))
-		talk_dock.collapse_button.disabled = bool(snapshot.get("collapse_disabled", false))
-	if talk_dock.speaker_label != null:
-		talk_dock.speaker_label.text = str(snapshot.get("speaker_text", ""))
-	if talk_dock.summary_label != null:
-		talk_dock.summary_label.text = str(snapshot.get("summary_text", ""))
-	if talk_dock.body_label != null:
-		talk_dock.body_label.text = str(snapshot.get("body_text", ""))
-		talk_dock.body_label.visible_characters = int(snapshot.get("body_visible_characters", -1))
-		talk_dock.body_label.max_lines_visible = int(snapshot.get("body_max_lines", 0))
-	if talk_dock.package_terms_label != null:
-		talk_dock.package_terms_label.text = str(snapshot.get("package_terms_text", ""))
-	if talk_dock.package_terms_scroll != null:
-		var terms_scrollbar: VScrollBar = talk_dock.package_terms_scroll.get_v_scroll_bar()
-		terms_scrollbar.max_value = float(snapshot.get("package_terms_scroll_max", 0.0))
-		terms_scrollbar.page = float(snapshot.get("package_terms_scroll_page", 0.0))
-		talk_dock.package_terms_scroll.scroll_vertical = int(snapshot.get("package_terms_scroll_value", 0))
-	if talk_dock.choice_list != null:
-		talk_dock.choice_list.columns = int(snapshot.get("choice_columns", 1))
-		_restore_talk_dock_choice_lifecycle_snapshot(JsonCoerceScript._copy_array(snapshot.get("choice_controls", [])), container_layout_restorations)
-	if talk_dock.urgency_bar != null:
-		talk_dock.urgency_bar.value = float(snapshot.get("urgency_value", 0.0))
-	if talk_dock.badge_label != null:
-		talk_dock.badge_label.text = str(snapshot.get("badge_text", ""))
-	if talk_dock.urgency_label != null:
-		talk_dock.urgency_label.text = str(snapshot.get("urgency_text", ""))
-	talk_dock.rendered_response_icon_kinds.assign(JsonCoerceScript._copy_array(snapshot.get("rendered_response_icon_kinds", [])))
-	if talk_dock.portrait_model != null:
-		talk_dock.portrait_model.speaker = JsonCoerceScript._copy_dict(snapshot.get("portrait_speaker", {}))
-		talk_dock.portrait_model.speaker_key = str(snapshot.get("portrait_speaker_key", ""))
-		talk_dock.portrait_model.animation_clock = float(snapshot.get("portrait_animation_clock", 0.0))
-		talk_dock.portrait_model.animation_redraw_elapsed = float(snapshot.get("portrait_animation_redraw_elapsed", 0.0))
-		talk_dock.portrait_model.animation_redraw_count = int(snapshot.get("portrait_animation_redraw_count", 0))
-		talk_dock.portrait_model.animation_active = bool(snapshot.get("portrait_animation_active", false))
-		talk_dock.portrait_model.reduce_motion = bool(snapshot.get("portrait_reduce_motion", false))
-		talk_dock.portrait_model.set_process(bool(snapshot.get("portrait_processing", false)))
-	_apply_talk_dock_container_layout_restorations(container_layout_restorations)
-	talk_dock.set_process(bool(snapshot.get("processing", false)))
-	var restored_focus: Variant = snapshot.get("focus_ref", null)
-	if restored_focus is Control and is_instance_valid(restored_focus) and (restored_focus as Control).is_inside_tree() and not (restored_focus as Control).is_queued_for_deletion():
-		(restored_focus as Control).grab_focus()
-	else:
-		var choice_focus_path := JsonCoerceScript._copy_array(snapshot.get("choice_focus_path", []))
-		if choice_focus_path.size() == 2 and talk_dock.choice_list != null:
-			var response_index := int(choice_focus_path[0])
-			var child_index := int(choice_focus_path[1])
-			if response_index >= 0 and response_index < talk_dock.choice_list.get_child_count():
-				var response: Node = talk_dock.choice_list.get_child(response_index)
-				var focus_control: Variant = response if child_index < 0 else null
-				if child_index >= 0 and child_index < response.get_child_count():
-					focus_control = response.get_child(child_index)
-				if focus_control is Control:
-					(focus_control as Control).grab_focus()
-	talk_dock.full_body_text = str(snapshot.get("full_body_text", ""))
-	talk_dock.reveal_elapsed = float(snapshot.get("reveal_elapsed", 0.0))
-	talk_dock.typewriter_active = bool(snapshot.get("typewriter_active", false))
-	talk_dock.reserved_body_line_count = int(snapshot.get("reserved_body_line_count", 1))
-	talk_dock.set_process(bool(snapshot.get("processing", false)))
-
-
-func _talk_dock_control_lifecycle_snapshot(control: Control) -> Dictionary:
-	if control == null:
-		return {}
-	return {
-		"position": control.position,
-		"size": control.size,
-		"custom_minimum_size": control.custom_minimum_size,
-		"anchor_left": control.anchor_left,
-		"anchor_top": control.anchor_top,
-		"anchor_right": control.anchor_right,
-		"anchor_bottom": control.anchor_bottom,
-		"offset_left": control.offset_left,
-		"offset_top": control.offset_top,
-		"offset_right": control.offset_right,
-		"offset_bottom": control.offset_bottom,
-		"visible": control.visible,
-		"modulate": control.modulate,
-		"self_modulate": control.self_modulate,
-		"scale": control.scale,
-		"rotation": control.rotation,
-		"pivot_offset": control.pivot_offset,
-		"mouse_filter": control.mouse_filter,
-		"focus_mode": control.focus_mode,
-		"tooltip_text": control.tooltip_text,
-		"z_index": control.z_index,
-	}
-
-
-func _restore_talk_dock_control_lifecycle_snapshot(control: Control, snapshot: Dictionary, container_layout_restorations: Array) -> void:
-	if control == null or snapshot.is_empty():
-		return
-	control.anchor_left = float(snapshot.get("anchor_left", control.anchor_left))
-	control.anchor_top = float(snapshot.get("anchor_top", control.anchor_top))
-	control.anchor_right = float(snapshot.get("anchor_right", control.anchor_right))
-	control.anchor_bottom = float(snapshot.get("anchor_bottom", control.anchor_bottom))
-	control.offset_left = float(snapshot.get("offset_left", control.offset_left))
-	control.offset_top = float(snapshot.get("offset_top", control.offset_top))
-	control.offset_right = float(snapshot.get("offset_right", control.offset_right))
-	control.offset_bottom = float(snapshot.get("offset_bottom", control.offset_bottom))
-	control.custom_minimum_size = snapshot.get("custom_minimum_size", control.custom_minimum_size) as Vector2
-	control.visible = bool(snapshot.get("visible", control.visible))
-	control.modulate = snapshot.get("modulate", control.modulate) as Color
-	control.self_modulate = snapshot.get("self_modulate", control.self_modulate) as Color
-	control.scale = snapshot.get("scale", control.scale) as Vector2
-	control.rotation = float(snapshot.get("rotation", control.rotation))
-	control.pivot_offset = snapshot.get("pivot_offset", control.pivot_offset) as Vector2
-	control.mouse_filter = int(snapshot.get("mouse_filter", control.mouse_filter))
-	control.focus_mode = int(snapshot.get("focus_mode", control.focus_mode))
-	control.tooltip_text = str(snapshot.get("tooltip_text", control.tooltip_text))
-	control.z_index = int(snapshot.get("z_index", control.z_index))
-	var restored_rect := Rect2(
-		snapshot.get("position", control.position) as Vector2,
-		snapshot.get("size", control.size) as Vector2
-	)
-	var parent := control.get_parent()
-	if parent is Container:
-		var already_recorded := false
-		for restoration_value in container_layout_restorations:
-			if not restoration_value is Container:
-				continue
-			var restored_container := restoration_value as Container
-			if restored_container == parent:
-				already_recorded = true
-				break
-		if not already_recorded:
-			container_layout_restorations.append(parent)
-		if not control.visible:
-			var hidden_control_already_recorded := false
-			for restoration_value in container_layout_restorations:
-				if not restoration_value is Dictionary:
-					continue
-				var candidate_control: Variant = (restoration_value as Dictionary).get("control", null)
-				if candidate_control is Control and candidate_control == control:
-					hidden_control_already_recorded = true
-					break
-			if not hidden_control_already_recorded:
-				container_layout_restorations.append({
-					"parent": parent,
-					"control": control,
-					"rect": restored_rect,
-					"anchor_left": control.anchor_left,
-					"anchor_top": control.anchor_top,
-					"anchor_right": control.anchor_right,
-					"anchor_bottom": control.anchor_bottom,
-					"offset_left": control.offset_left,
-					"offset_top": control.offset_top,
-					"offset_right": control.offset_right,
-					"offset_bottom": control.offset_bottom,
-				})
-	elif is_equal_approx(control.anchor_left, control.anchor_right) \
-			and is_equal_approx(control.anchor_top, control.anchor_bottom):
-		control.position = restored_rect.position
-		control.size = restored_rect.size
-
-
-func _apply_talk_dock_container_layout_restorations(container_layout_restorations: Array) -> void:
-	for restoration_value in container_layout_restorations:
-		if not restoration_value is Dictionary:
-			continue
-		var restoration: Dictionary = restoration_value
-		var parent: Variant = restoration.get("parent", null)
-		var control: Variant = restoration.get("control", null)
-		if not parent is Container or not control is Control:
-			continue
-		if not is_instance_valid(parent) or not is_instance_valid(control) or (control as Control).get_parent() != parent:
-			continue
-		(parent as Container).fit_child_in_rect(control as Control, restoration.get("rect", Rect2()) as Rect2)
-		(control as Control).anchor_left = float(restoration.get("anchor_left", (control as Control).anchor_left))
-		(control as Control).anchor_top = float(restoration.get("anchor_top", (control as Control).anchor_top))
-		(control as Control).anchor_right = float(restoration.get("anchor_right", (control as Control).anchor_right))
-		(control as Control).anchor_bottom = float(restoration.get("anchor_bottom", (control as Control).anchor_bottom))
-		(control as Control).offset_left = float(restoration.get("offset_left", (control as Control).offset_left))
-		(control as Control).offset_top = float(restoration.get("offset_top", (control as Control).offset_top))
-		(control as Control).offset_right = float(restoration.get("offset_right", (control as Control).offset_right))
-		(control as Control).offset_bottom = float(restoration.get("offset_bottom", (control as Control).offset_bottom))
-	var ordered_containers: Array = []
-	for container_value in container_layout_restorations:
-		if not container_value is Container or not is_instance_valid(container_value):
-			continue
-		var insert_index := ordered_containers.size()
-		var container_depth := _talk_dock_node_depth(container_value as Node)
-		for candidate_index in range(ordered_containers.size()):
-			if container_depth < _talk_dock_node_depth(ordered_containers[candidate_index] as Node):
-				insert_index = candidate_index
-				break
-		ordered_containers.insert(insert_index, container_value)
-	for container_value in ordered_containers:
-		var container := container_value as Container
-		container.queue_sort()
-		container.notification(Container.NOTIFICATION_SORT_CHILDREN)
-
-
-func _talk_dock_node_depth(node: Node) -> int:
-	var depth := 0
-	var ancestor := node.get_parent()
-	while ancestor != null:
-		depth += 1
-		ancestor = ancestor.get_parent()
-	return depth
-
-
-func _talk_dock_choice_lifecycle_snapshot() -> Array:
-	var result: Array = []
-	if talk_dock == null or talk_dock.choice_list == null:
-		return result
-	for response_value in talk_dock.choice_list.get_children():
-		if not response_value is Control:
-			continue
-		var response := response_value as Control
-		var child_states: Array = []
-		for child_value in response.get_children():
-			if not child_value is Control:
-				continue
-			var child := child_value as Control
-			var child_state := {
-				"control": _talk_dock_control_lifecycle_snapshot(child),
-				"button_text": (child as Button).text if child is Button else "",
-				"button_disabled": (child as Button).disabled if child is Button else false,
-			}
-			child_states.append(child_state)
-		result.append({"control": _talk_dock_control_lifecycle_snapshot(response), "children": child_states})
-	return result
-
-
-func _restore_talk_dock_choice_lifecycle_snapshot(snapshot: Array, container_layout_restorations: Array) -> void:
-	if talk_dock == null or talk_dock.choice_list == null:
-		return
-	for response_index in range(mini(snapshot.size(), talk_dock.choice_list.get_child_count())):
-		var response_state := JsonCoerceScript._copy_dict(snapshot[response_index])
-		var response_value: Node = talk_dock.choice_list.get_child(response_index)
-		if not response_value is Control:
-			continue
-		_restore_talk_dock_control_lifecycle_snapshot(response_value as Control, JsonCoerceScript._copy_dict(response_state.get("control", {})), container_layout_restorations)
-		var child_states := JsonCoerceScript._copy_array(response_state.get("children", []))
-		for child_index in range(mini(child_states.size(), response_value.get_child_count())):
-			var child_state := JsonCoerceScript._copy_dict(child_states[child_index])
-			var child_value: Node = response_value.get_child(child_index)
-			if not child_value is Control:
-				continue
-			_restore_talk_dock_control_lifecycle_snapshot(child_value as Control, JsonCoerceScript._copy_dict(child_state.get("control", {})), container_layout_restorations)
-			if child_value is Button:
-				(child_value as Button).text = str(child_state.get("button_text", ""))
-				(child_value as Button).disabled = bool(child_state.get("button_disabled", false))
-
-
-func _talk_dock_canvas_lifecycle_snapshot() -> Dictionary:
-	return {
-		"environment_ref": environment_canvas,
-		"environment_uses_foundation_snapshot": environment_canvas.uses_foundation_snapshot if environment_canvas != null else false,
-		"environment_foundation_snapshot": environment_canvas.foundation_snapshot.duplicate(true) if environment_canvas != null else {},
-		"environment_foundation_scene_objects": environment_canvas.foundation_scene_objects.duplicate(true) if environment_canvas != null else [],
-		"environment_scene_objects": environment_canvas.scene_objects.duplicate(true) if environment_canvas != null else [],
-		"environment_id": environment_canvas.environment_id if environment_canvas != null else "",
-		"environment_name": environment_canvas.environment_name if environment_canvas != null else "",
-		"environment_scenario_presentation": environment_canvas.scenario_presentation.duplicate(true) if environment_canvas != null else {},
-		"environment_scenario_palette_overlay": environment_canvas.scenario_palette_overlay if environment_canvas != null else Color.TRANSPARENT,
-		"environment_scenario_crowd_count": environment_canvas.scenario_crowd_count if environment_canvas != null else 0,
-		"environment_scenario_signage": environment_canvas.scenario_signage if environment_canvas != null else "",
-		"environment_suspicion_level": environment_canvas.suspicion_level if environment_canvas != null else 0,
-		"environment_drunk_level": environment_canvas.drunk_level if environment_canvas != null else 0,
-		"environment_drunk_time_scale": environment_canvas.drunk_time_scale if environment_canvas != null else 1.0,
-		"environment_drunk_effect_mode": environment_canvas.drunk_effect_mode if environment_canvas != null else "distortion",
-		"environment_reduce_motion": environment_canvas.reduce_motion if environment_canvas != null else false,
-		"environment_small_screen_mode": environment_canvas.small_screen_mode if environment_canvas != null else false,
-		"environment_object_labels_and_borders_enabled": environment_canvas.object_labels_and_borders_enabled if environment_canvas != null else true,
-		"environment_overlay_repositioned_object_ids": environment_canvas.overlay_repositioned_object_ids.duplicate() if environment_canvas != null else [],
-		"environment_selected_object_id": environment_canvas.selected_object_id if environment_canvas != null else "",
-		"environment_hovered_object_id": environment_canvas.hovered_object_id if environment_canvas != null else "",
-		"environment_cursor_shape": environment_canvas.mouse_default_cursor_shape if environment_canvas != null else Control.CURSOR_ARROW,
-		"environment_activity_paused": environment_canvas.environment_activity_paused if environment_canvas != null else false,
-		"environment_redraw_accumulator": environment_canvas.scene_idle_animation_redraw_accumulator if environment_canvas != null else 0.0,
-		"environment_redraw_count": environment_canvas.scene_idle_animation_redraw_count if environment_canvas != null else 0,
-		"environment_flicker": environment_canvas.flicker if environment_canvas != null else 0.0,
-		"environment_reserved_rect": environment_canvas.reserved_overlay_global_rect if environment_canvas != null else Rect2(),
-		"environment_camera_zoom": environment_canvas.camera_zoom if environment_canvas != null else 1.0,
-		"environment_camera_offset": environment_canvas.camera_offset if environment_canvas != null else Vector2.ZERO,
-		"environment_target_camera_zoom": environment_canvas.target_camera_zoom if environment_canvas != null else 1.0,
-		"environment_target_camera_offset": environment_canvas.target_camera_offset if environment_canvas != null else Vector2.ZERO,
-		"environment_camera_focus_point": environment_canvas.camera_focus_point if environment_canvas != null else Vector2(0.5, 0.5),
-		"environment_camera_focus_active": environment_canvas.camera_focus_active if environment_canvas != null else false,
-		"environment_camera_target_dirty": environment_canvas.camera_target_dirty if environment_canvas != null else false,
-		"environment_camera_target_refresh_count": environment_canvas.camera_target_refresh_count if environment_canvas != null else 0,
-		"environment_info_card_rect": environment_canvas.info_card_visual_rect if environment_canvas != null else Rect2(),
-		"environment_info_card_object_id": environment_canvas.info_card_visual_object_id if environment_canvas != null else "",
-		"environment_info_card_animating": environment_canvas.info_card_animating if environment_canvas != null else false,
-		"game_surface_ref": game_surface_canvas,
-		"game_surface_activity_paused": game_surface_canvas.environment_activity_paused if game_surface_canvas != null else false,
-		"game_surface_pointer_pending": game_surface_canvas.captured_pointer_move_pending if game_surface_canvas != null else false,
-		"game_surface_pointer_position": game_surface_canvas.captured_pointer_move_position if game_surface_canvas != null else Vector2.ZERO,
-		"game_surface_redraw_accumulator": game_surface_canvas.surface_animation_redraw_accumulator if game_surface_canvas != null else 0.0,
-		"game_surface_redraw_count": game_surface_canvas.surface_animation_redraw_count if game_surface_canvas != null else 0,
-		"game_surface_continuous_redraw_active": game_surface_canvas.continuous_redraw_was_active if game_surface_canvas != null else false,
-		"game_surface_flicker": game_surface_canvas.flicker if game_surface_canvas != null else 0.0,
-		"game_surface_render_elapsed_sec": game_surface_canvas.surface_render_elapsed_sec if game_surface_canvas != null else 0.0,
-		"game_surface_simulation_clock_msec": game_surface_canvas.surface_simulation_clock_msec if game_surface_canvas != null else 0.0,
-		"game_surface_presentation_clock_msec": game_surface_canvas.surface_presentation_clock_msec if game_surface_canvas != null else 0.0,
-	}
-
-
-func _restore_talk_dock_canvas_lifecycle_snapshot(snapshot: Dictionary) -> void:
-	var restored_environment_canvas: Variant = snapshot.get("environment_ref", null)
-	if restored_environment_canvas != null and environment_canvas == restored_environment_canvas:
-		environment_canvas.uses_foundation_snapshot = bool(snapshot.get("environment_uses_foundation_snapshot", false))
-		environment_canvas.foundation_snapshot = JsonCoerceScript._copy_dict(snapshot.get("environment_foundation_snapshot", {}))
-		environment_canvas.foundation_scene_objects = JsonCoerceScript._copy_array(snapshot.get("environment_foundation_scene_objects", []))
-		environment_canvas.scene_objects = JsonCoerceScript._copy_array(snapshot.get("environment_scene_objects", []))
-		environment_canvas.environment_id = str(snapshot.get("environment_id", environment_canvas.environment_id))
-		environment_canvas.environment_name = str(snapshot.get("environment_name", environment_canvas.environment_name))
-		environment_canvas.scenario_presentation = JsonCoerceScript._copy_dict(snapshot.get("environment_scenario_presentation", {}))
-		environment_canvas.scenario_palette_overlay = snapshot.get("environment_scenario_palette_overlay", Color.TRANSPARENT) as Color
-		environment_canvas.scenario_crowd_count = int(snapshot.get("environment_scenario_crowd_count", 0))
-		environment_canvas.scenario_signage = str(snapshot.get("environment_scenario_signage", ""))
-		environment_canvas.suspicion_level = int(snapshot.get("environment_suspicion_level", 0))
-		environment_canvas.drunk_level = int(snapshot.get("environment_drunk_level", 0))
-		environment_canvas.drunk_time_scale = float(snapshot.get("environment_drunk_time_scale", 1.0))
-		environment_canvas.drunk_effect_mode = str(snapshot.get("environment_drunk_effect_mode", "distortion"))
-		environment_canvas.reduce_motion = bool(snapshot.get("environment_reduce_motion", false))
-		environment_canvas.small_screen_mode = bool(snapshot.get("environment_small_screen_mode", false))
-		environment_canvas.object_labels_and_borders_enabled = bool(snapshot.get("environment_object_labels_and_borders_enabled", true))
-		environment_canvas.overlay_repositioned_object_ids.assign(JsonCoerceScript._copy_array(snapshot.get("environment_overlay_repositioned_object_ids", [])))
-		environment_canvas.call("_cache_scenario_presentation")
-		environment_canvas.call("_rebuild_scene_object_cache")
-		environment_canvas.selected_object_id = str(snapshot.get("environment_selected_object_id", ""))
-		environment_canvas.hovered_object_id = str(snapshot.get("environment_hovered_object_id", ""))
-		environment_canvas.mouse_default_cursor_shape = int(snapshot.get("environment_cursor_shape", Control.CURSOR_ARROW))
-		environment_canvas.environment_activity_paused = bool(snapshot.get("environment_activity_paused", false))
-		environment_canvas.scene_idle_animation_redraw_accumulator = float(snapshot.get("environment_redraw_accumulator", 0.0))
-		environment_canvas.scene_idle_animation_redraw_count = int(snapshot.get("environment_redraw_count", 0))
-		environment_canvas.flicker = float(snapshot.get("environment_flicker", 0.0))
-		environment_canvas.reserved_overlay_global_rect = snapshot.get("environment_reserved_rect", Rect2()) as Rect2
-		environment_canvas.camera_zoom = float(snapshot.get("environment_camera_zoom", 1.0))
-		environment_canvas.camera_offset = snapshot.get("environment_camera_offset", Vector2.ZERO) as Vector2
-		environment_canvas.target_camera_zoom = float(snapshot.get("environment_target_camera_zoom", 1.0))
-		environment_canvas.target_camera_offset = snapshot.get("environment_target_camera_offset", Vector2.ZERO) as Vector2
-		environment_canvas.camera_focus_point = snapshot.get("environment_camera_focus_point", Vector2(0.5, 0.5)) as Vector2
-		environment_canvas.camera_focus_active = bool(snapshot.get("environment_camera_focus_active", false))
-		environment_canvas.camera_target_dirty = bool(snapshot.get("environment_camera_target_dirty", false))
-		environment_canvas.camera_target_refresh_count = int(snapshot.get("environment_camera_target_refresh_count", 0))
-		environment_canvas.info_card_visual_rect = snapshot.get("environment_info_card_rect", Rect2()) as Rect2
-		environment_canvas.info_card_visual_object_id = str(snapshot.get("environment_info_card_object_id", ""))
-		environment_canvas.info_card_animating = bool(snapshot.get("environment_info_card_animating", false))
-	var restored_game_surface_canvas: Variant = snapshot.get("game_surface_ref", null)
-	if restored_game_surface_canvas != null and game_surface_canvas == restored_game_surface_canvas:
-		game_surface_canvas.environment_activity_paused = bool(snapshot.get("game_surface_activity_paused", false))
-		game_surface_canvas.captured_pointer_move_pending = bool(snapshot.get("game_surface_pointer_pending", false))
-		game_surface_canvas.captured_pointer_move_position = snapshot.get("game_surface_pointer_position", Vector2.ZERO) as Vector2
-		game_surface_canvas.surface_animation_redraw_accumulator = float(snapshot.get("game_surface_redraw_accumulator", 0.0))
-		game_surface_canvas.surface_animation_redraw_count = int(snapshot.get("game_surface_redraw_count", 0))
-		game_surface_canvas.continuous_redraw_was_active = bool(snapshot.get("game_surface_continuous_redraw_active", false))
-		game_surface_canvas.flicker = float(snapshot.get("game_surface_flicker", 0.0))
-		game_surface_canvas.surface_render_elapsed_sec = float(snapshot.get("game_surface_render_elapsed_sec", 0.0))
-		game_surface_canvas.surface_simulation_clock_msec = float(snapshot.get("game_surface_simulation_clock_msec", 0.0))
-		game_surface_canvas.surface_presentation_clock_msec = float(snapshot.get("game_surface_presentation_clock_msec", 0.0))
-
-
-func _install_lifecycle_environment(environment: Dictionary) -> Dictionary:
-	return run_state.set_environment(environment) if run_state != null else {"ok": false, "errors": ["Environment installation requires an active run."]}
-
-
 func _travel_to_with_lifecycle_snapshot(target_id: String, target_label: String, choice_data: Dictionary, require_immediate_result: bool, lifecycle_rollback: Dictionary, prepare_for_player: bool = false) -> Dictionary:
 	var previous_rollback := prepared_travel_lifecycle_rollback
 	prepared_travel_lifecycle_rollback = lifecycle_rollback
 	var result := _travel_to(target_id, target_label, choice_data, require_immediate_result, prepare_for_player)
 	prepared_travel_lifecycle_rollback = previous_rollback
 	if not bool(result.get("ok", false)):
-		_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		_cancel_quoted_map_departure()
 	return result
 
@@ -9186,8 +8413,8 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	var perf_corner_store_stage_started_usec := perf_corner_store_total_started_usec
 	var perf_corner_store_stages := {}
 	var caller_owns_lifecycle_rollback := not prepared_travel_lifecycle_rollback.is_empty()
-	var lifecycle_rollback := prepared_travel_lifecycle_rollback if caller_owns_lifecycle_rollback else _foundation_lifecycle_snapshot()
-	_protect_foundation_coach_attention(lifecycle_rollback)
+	var lifecycle_rollback := prepared_travel_lifecycle_rollback if caller_owns_lifecycle_rollback else ui_recovery.foundation_lifecycle_snapshot()
+	ui_recovery.protect_foundation_coach_attention(lifecycle_rollback)
 	_clear_recent_result_feedback()
 	if perf_corner_store_timing:
 		perf_corner_store_stages["lifecycle_snapshot_ms"] = float(Time.get_ticks_usec() - perf_corner_store_stage_started_usec) / 1000.0
@@ -9203,33 +8430,33 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	if not bool(choice_data.get("enabled", true)):
 		var disabled_reason := str(choice_data.get("disabled_reason", "Route closed. Check hours or pick another stop."))
 		if not caller_owns_lifecycle_rollback:
-			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		if present_failure:
 			_show_message(disabled_reason)
-			_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [disabled_reason]}
 	if _is_meta_session():
 		var meta_target_id := target_id.strip_edges()
 		if meta_target_id == META_LOCATION_START_RUN:
 			start_meta_quick_run()
-			_commit_foundation_coach_attention(lifecycle_rollback)
+			ui_recovery.commit_foundation_coach_attention(lifecycle_rollback)
 			return {"ok": true, "errors": []}
 		var meta_result := _enter_meta_location(meta_target_id)
 		if not bool(meta_result.get("ok", false)):
 			if not caller_owns_lifecycle_rollback:
-				_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+				ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 			return meta_result
-		_commit_foundation_coach_attention(lifecycle_rollback)
+		ui_recovery.commit_foundation_coach_attention(lifecycle_rollback)
 		return meta_result
 	var local_casino_room_move := bool(choice_data.get("local_casino_room", false))
 	var raw_presentation_method := str(route.get("travel_method", route.get("method", ""))).strip_edges().to_lower()
 	route["presentation_world_travel"] = not local_casino_room_move and not bool(choice_data.get("local_door", false)) and raw_presentation_method not in ["door", "inside", "begin"]
 	if local_casino_room_move and (not run_state.is_grand_casino_environment() or _environment_archetype(target_id).is_empty()):
 		if not caller_owns_lifecycle_rollback:
-			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		if present_failure:
 			_show_message("That interior casino door is not available.")
-			_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": ["That interior casino door is not available."]}
 	var departure_source_id := str(run_state.current_environment.get("archetype_id", "")).strip_edges() if local_casino_room_move else run_state.current_world_node_id()
 	var departure_kind := "grand_room" if local_casino_room_move else "world"
@@ -9238,10 +8465,10 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		var departure_errors := JsonCoerceScript._copy_array(departure_preflight.get("errors", []))
 		var departure_error := str(departure_errors[0]) if not departure_errors.is_empty() else "Travel could not begin safely."
 		if not caller_owns_lifecycle_rollback:
-			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		if present_failure:
 			_show_message(departure_error)
-			_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [departure_error]}
 	var expected_offer_target_id := str(choice_data.get("expected_offer_target_node_id", "")).strip_edges()
 	var offer_route_fare := maxi(0, int(choice_data.get("offer_route_fare", 0)))
@@ -9249,7 +8476,7 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		var offer_route_status := _character_offer_destination_route_status(run_state, route, target_id, offer_route_fare)
 		if expected_offer_target_id != target_id or not bool(offer_route_status.get("available", false)):
 			if not caller_owns_lifecycle_rollback:
-				_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+				ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 			return {"ok": false, "errors": ["The offered ride route is no longer available."]}
 	_clear_input_guard_modal_state(prepare_for_player)
 	_checkpoint_current_game_surface_ui_state()
@@ -9302,16 +8529,16 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 	var clock_result := {} if defer_midnight_clock else travel_run.advance_game_clock_minutes(travel_minutes)
 	if not defer_midnight_clock and not bool(clock_result.get("ok", false)):
 		if not caller_owns_lifecycle_rollback:
-			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		var clock_errors := JsonCoerceScript._copy_array(clock_result.get("errors", []))
 		var clock_error := str(clock_errors[0]) if not clock_errors.is_empty() else "Travel time could not advance safely."
 		if present_failure:
 			_show_message(clock_error)
-			_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [clock_error]}
 	if not expected_home_node_id.is_empty() and not _character_offer_home_matches(travel_run, expected_home_node_id):
 		if not caller_owns_lifecycle_rollback:
-			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		return {"ok": false, "errors": ["Home access will not last through arrival."]}
 	if not expected_offer_target_id.is_empty():
 		var offer_arrival_status := _character_offer_destination_route_status(travel_run, route, target_id, offer_route_fare)
@@ -9320,7 +8547,7 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		if offer_destination.is_empty() or not bool(offer_arrival_status.get("available", false)) \
 				or not TutorialFlowScript.environment_open_at(travel_run, offer_destination, travel_run.game_minute_of_day()):
 			if not caller_owns_lifecycle_rollback:
-				_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+				ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 			return {"ok": false, "errors": ["The offered destination will not be available on arrival."]}
 	if not defer_midnight_clock:
 		route["arrived_game_clock_minutes"] = maxi(departed_game_clock_minutes, travel_run.game_clock_minutes)
@@ -9367,10 +8594,10 @@ func _travel_to(target_id: String, target_label: String, choice_data: Dictionary
 		var clock_failure: Dictionary = _prepare_detached_travel_clock.call(travel_run, route, staged_clock_minutes)
 		if not clock_failure.is_empty():
 			if not caller_owns_lifecycle_rollback:
-				_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+				ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 			if present_failure:
 				_show_message(str(clock_failure["errors"][0]))
-				_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+				ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 			return clock_failure
 		var fallback := trip_generator.enter_grand_casino_room_result_with_caller_rollback(travel_run, target_id) \
 			if local_casino_room_move else trip_generator.travel_environment_result_with_caller_rollback(travel_run, target_id, true)
@@ -9506,7 +8733,7 @@ func _complete_player_map_travel(install_result: Dictionary, source_run: RunStat
 		run_state.publish_world_travel_candidate(candidate)
 	var result: Dictionary = install_result if bool(install_result.get("clock_failed", false)) else finish.call(install_result)
 	if not bool(result.get("ok", false)):
-		_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		_cancel_quoted_map_departure()
 		if offered_ride:
 			_character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
@@ -9526,12 +8753,12 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	if local_casino_room_move:
 		if not bool(install_result.get("ok", false)):
 			if not caller_owns_lifecycle_rollback:
-				_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+				ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 			var room_errors := JsonCoerceScript._copy_array(install_result.get("errors", []))
 			var room_error := str(room_errors[0]) if not room_errors.is_empty() else "The interior casino room could not be prepared."
 			if present_failure:
 				_show_message(room_error)
-				_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+				ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 			return {"ok": false, "errors": [room_error]}
 		if bool(choice_data.get("high_limit_buy_in", false)):
 			run_state.narrative_flags["grand_casino_high_limit_access"] = true
@@ -9542,12 +8769,12 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 			if not retry_result.is_empty():
 				return retry_result
 			if not caller_owns_lifecycle_rollback:
-				_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+				ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 			var install_errors := JsonCoerceScript._copy_array(install_result.get("errors", []))
 			var install_error := str(install_errors[0]) if not install_errors.is_empty() else "Travel destination could not be installed."
 			if present_failure:
 				_show_message(install_error)
-				_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+				ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 			return {"ok": false, "errors": [install_error]}
 	var destination_finalization := {"ok": true, "inactive": true, "errors": []}
 	if not bool(install_result.get("scenario_finalized", false)):
@@ -9557,12 +8784,12 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 		)
 	if not bool(destination_finalization.get("ok", false)):
 		if not caller_owns_lifecycle_rollback:
-			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		var finalization_errors := JsonCoerceScript._copy_array(destination_finalization.get("errors", []))
 		var finalization_error := str(finalization_errors[0]) if not finalization_errors.is_empty() else "The arrived room could not be finalized safely."
 		if present_failure:
 			_show_message(finalization_error)
-			_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [finalization_error]}
 	if perf_corner_store_timing:
 		perf_corner_store_stages["destination_generation_install_ms"] = float(Time.get_ticks_usec() - perf_corner_store_stage_started_usec) / 1000.0
@@ -9570,21 +8797,21 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	var delivery_arrival := run_state.delivery_resolve_travel_arrival(route, route_risk) if run_state.delivery_has_active_run() else {}
 	if not delivery_arrival.is_empty() and not bool(delivery_arrival.get("ok", false)):
 		if not caller_owns_lifecycle_rollback:
-			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		var delivery_errors := JsonCoerceScript._copy_array(delivery_arrival.get("errors", []))
 		var delivery_error := str(delivery_errors[0]) if not delivery_errors.is_empty() else str(delivery_arrival.get("message", "Delivery arrival could not be resolved safely."))
 		if present_failure:
 			_show_message(delivery_error)
-			_refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
+			ui_recovery.refresh_after_foundation_lifecycle_rollback(lifecycle_rollback)
 		return {"ok": false, "errors": [delivery_error]}
 	if not expected_home_node_id.is_empty() and (not _character_offer_home_matches(run_state, expected_home_node_id) \
 			or run_state.current_world_node_id() != expected_home_node_id or not run_state.is_current_home_environment()):
 		if not caller_owns_lifecycle_rollback:
-			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		return {"ok": false, "errors": ["The active home could not be installed safely."]}
 	if not expected_offer_target_id.is_empty() and run_state.current_world_node_id() != expected_offer_target_id:
 		if not caller_owns_lifecycle_rollback:
-			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		return {"ok": false, "errors": ["The offered destination could not be installed safely."]}
 	_hide_event_choice_popup()
 	_hide_run_inventory_popup()
@@ -9592,7 +8819,7 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	if coach_overlay != null:
 		var completed_travel_lesson_id: String = coach_overlay.active_lesson_id()
 		if coach_overlay.notify_action("travel:%s" % target_id) and not completed_travel_lesson_id.is_empty():
-			_advance_completed_tutorial_action_dialogue(completed_travel_lesson_id)
+			coach_guidance.advance_completed_tutorial_action_dialogue(completed_travel_lesson_id)
 	_reset_game_surface_runtime_state(false)
 	_set_active_game_binding()
 	if not local_casino_room_move:
@@ -9604,7 +8831,7 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 	if _should_use_atomic_web_travel_transition():
 		call_deferred("_update_procedural_music")
 	else:
-		_update_procedural_music()
+		game_audio.update_procedural_music()
 	current_game = null
 	last_game_result = {}
 	last_item_result = {}
@@ -9656,12 +8883,12 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 			or not _character_offer_home_matches(run_state, expected_home_node_id) \
 			or run_state.current_world_node_id() != expected_home_node_id or not run_state.is_current_home_environment()):
 		if not caller_owns_lifecycle_rollback:
-			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		return {"ok": false, "errors": ["The home arrival consequences could not settle safely."]}
 	if not expected_offer_target_id.is_empty() and (not bool(applied_travel_result.get("ok", false)) \
 			or run_state.current_world_node_id() != expected_offer_target_id):
 		if not caller_owns_lifecycle_rollback:
-			_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 		return {"ok": false, "errors": ["The offered arrival consequences could not settle safely."]}
 	run_state.travel_journey_receipt = TravelJourneyReceiptScript.build(run_state, previous_environment, run_state.current_environment, target_id, route, departure_route_status, route_risk, travel_result) if bool(applied_travel_result.get("ok", false)) else {}
 	if perf_corner_store_timing:
@@ -9721,7 +8948,7 @@ func _finish_travel_to(install_result: Dictionary, target_id: String, target_lab
 			"stages": perf_corner_store_stages,
 			"total_ms": float(Time.get_ticks_usec() - perf_corner_store_total_started_usec) / 1000.0,
 		})
-	_commit_foundation_coach_attention(lifecycle_rollback)
+	ui_recovery.commit_foundation_coach_attention(lifecycle_rollback)
 	return {"ok": true, "errors": [], "travel_result": travel_result.duplicate(true)}
 
 
@@ -9736,7 +8963,7 @@ func _retry_travel_without_invalid_scenario(target_id: String, target_label: Str
 	var failure: Dictionary = generator.environment_install_failure_snapshot()
 	if str(failure.get("target_id", "")).strip_edges() != target_id or str(failure.get("scenario_id", "")).strip_edges().is_empty():
 		return {}
-	_restore_foundation_lifecycle_snapshot(lifecycle_rollback)
+	ui_recovery.restore_foundation_lifecycle_snapshot(lifecycle_rollback)
 	if not _suppress_failed_standard_scenario(failure, target_id):
 		return {}
 	generator = RunGenerator.new(library)
@@ -10274,10 +9501,10 @@ func _preload_arrival_room_texture() -> bool:
 func _prepare_destination_web_audio() -> void:
 	if not OS.has_feature("web"):
 		return
-	_ensure_procedural_music_initialized()
-	_ensure_run_music_arrangement_state()
-	procedural_music_player.prepare_travel_music_bed(run_state.current_environment, run_state.suspicion_level(), music_fx_state_snapshot())
-	_ensure_environment_sfx_player()
+	game_audio.ensure_procedural_music_initialized()
+	game_audio.ensure_run_music_arrangement_state()
+	procedural_music_player.prepare_travel_music_bed(run_state.current_environment, run_state.suspicion_level(), game_audio.music_fx_state_snapshot())
+	game_audio.ensure_environment_sfx_player()
 	if environment_sfx_player != null:
 		environment_sfx_player.call("prepare_travel_audio", [], true, _environment_audio_authority)
 	if game_surface_canvas != null:
@@ -10715,23 +9942,6 @@ func _initialize_meta_collection() -> void:
 	meta_session_controller = MetaSessionControllerScript.new()
 	meta_session_controller.configure(library, meta_collection_service)
 	collection_drop_service = CollectionDropServiceScript.new()
-
-
-func _initialize_procedural_music() -> void:
-	if procedural_music_player != null:
-		return
-	procedural_music_player = ProceduralMusicPlayerScript.new()
-	procedural_music_player.audio_calm = user_settings != null and bool(user_settings.audio_calm)
-	procedural_music_player.authored_phrase_event.connect(_on_authored_music_phrase_event)
-	procedural_music_player.authored_arrangement_selected.connect(_on_authored_music_arrangement_selected)
-	procedural_music_player.music_outcome_scheduled.connect(_on_music_outcome_scheduled)
-	add_child(procedural_music_player)
-
-
-func _ensure_procedural_music_initialized() -> void:
-	if procedural_music_player != null:
-		return
-	_initialize_procedural_music()
 
 
 func _build_ui() -> void:
@@ -11565,7 +10775,7 @@ func _build_settings_overlay() -> void:
 	settings_menu.setup(user_settings)
 	settings_menu.cancel_requested.connect(close_settings_menu)
 	settings_menu.settings_applied.connect(_on_settings_applied)
-	settings_menu.reset_tips_requested.connect(_on_reset_coach_tips_requested)
+	settings_menu.reset_tips_requested.connect(coach_guidance.on_reset_coach_tips_requested)
 	settings_menu.copy_diagnostics_requested.connect(_copy_diagnostics)
 	settings_menu.open_save_folder_requested.connect(_open_save_folder)
 	if not PersistencePathsScript.distribution_build():
@@ -11716,7 +10926,7 @@ func _apply_talk_dock_environment_reserve() -> void:
 	if world_map_overlay_controller != null:
 		if _world_map_overlay_is_visible():
 			_position_world_map_detail_popup(_world_map_snapshot())
-			_sync_coach_world_map_anchor_geometry(false)
+			coach_guidance.sync_coach_world_map_anchor_geometry(false)
 
 
 func _current_talk_dock_environment_reserved_rect() -> Rect2:
@@ -11807,7 +11017,7 @@ func _on_crystal_ball_tip_changed(lines: Dictionary) -> void:
 		and structured_hud.crystal_ball_chip.current_snapshot().get("tip", "") != lines.step_hud
 	structured_hud.crystal_ball_chip.set_tip(str(lines.step_hud), cue and bool(hud_config.get("pulse_on_change", true)))
 	if cue:
-		_play_environment_audio_cue("coin_pusher_chirp", -20.0)
+		game_audio.play_environment_audio_cue("coin_pusher_chirp", -20.0)
 	_crystal_ball_presented_tip = carried
 	if objective_label != null and bool(lines.carried) and not str(lines.step_hud).is_empty():
 		# The rest of the objective summary already belongs to this HUD refresh.
@@ -11864,7 +11074,7 @@ func _on_crystal_ball_closed() -> void:
 		coach_overlay.set_presentation_suspended(false)
 	if environment_canvas != null and environment_canvas.is_visible_in_tree():
 		environment_canvas.grab_focus()
-	_refresh_coach_at_boundary()
+	coach_guidance.refresh_coach_at_boundary()
 
 
 func _on_crystal_ball_ask_again() -> void:
@@ -12368,8 +11578,8 @@ func _build_game_test_menu(_parent: Node) -> void:
 	add_child(crt_practice_overlay)
 	var console_menu := CrtPracticeMenuScript.new()
 	console_menu.configure(self)
-	console_menu.user_selection_changed.connect(_on_crt_user_selection_changed)
-	console_menu.launch_accepted.connect(_on_crt_launch_accepted)
+	console_menu.user_selection_changed.connect(game_audio.on_crt_user_selection_changed)
+	console_menu.launch_accepted.connect(game_audio.on_crt_launch_accepted)
 	game_test_menu = console_menu
 	game_test_menu.visible = false
 	crt_practice_overlay.add_child(game_test_menu)
@@ -12385,7 +11595,7 @@ func _build_environment_test_menu() -> void:
 	environment_test_menu = preload("res://scenes/night_bus_station.tscn").instantiate() as NightBusSelector
 	environment_test_menu.hide()
 	add_child(environment_test_menu)
-	environment_test_menu.terminal_cue.connect(_play_environment_audio_cue)
+	environment_test_menu.terminal_cue.connect(game_audio.play_environment_audio_cue)
 	environment_test_menu.boarding_requested.connect(_board_environment_test_bus)
 	environment_test_menu.real_run_requested.connect(_request_environment_real_run)
 	environment_test_back_button = environment_test_menu.exit_sign
@@ -13145,8 +12355,8 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 		"generation_key": generation_key,
 		"depth": 0,
 	}
-	var rollback := _foundation_lifecycle_snapshot()
-	_protect_foundation_coach_attention(rollback)
+	var rollback := ui_recovery.foundation_lifecycle_snapshot()
+	ui_recovery.protect_foundation_coach_attention(rollback)
 	var candidate_generator := RunGenerator.new(library)
 	for module_path_value in game_module_script_cache.keys():
 		var module_script: Variant = game_module_script_cache.get(module_path_value)
@@ -13154,7 +12364,7 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 			candidate_generator.cache_game_module_script(str(module_path_value), module_script as Script)
 	var result := candidate_generator.environment_test_result(candidate, request)
 	if not bool(result.get("ok", false)):
-		_restore_foundation_lifecycle_snapshot(rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
 		var errors := JsonCoerceScript._copy_array(result.get("errors", []))
 		var message := str(errors[0]) if not errors.is_empty() else "The environment could not be generated."
 		if environment_test_status_label != null:
@@ -13191,7 +12401,7 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 		start_screen.visible = false
 	if run_screen != null:
 		run_screen.visible = true
-	_commit_foundation_coach_attention(rollback)
+	ui_recovery.commit_foundation_coach_attention(rollback)
 	_refresh()
 	var warnings := JsonCoerceScript._copy_array(result.get("warnings", []))
 	var practice_message := "Environment practice: %s" % str(run_state.current_environment.get("display_name", archetype_id.replace("_", " ").capitalize()))
@@ -13293,7 +12503,7 @@ func _on_run_state_heat_changed(applied_amount: int, _level: int, cue_id: String
 		heat_gain_feedback_overlay.trigger(applied_amount)
 	if structured_hud != null:
 		structured_hud.present_heat_gain(feedback_amount, from_queue)
-	_ensure_environment_sfx_player()
+	game_audio.ensure_environment_sfx_player()
 	if environment_sfx_player != null and environment_sfx_player.has_method("play_heat_gain"):
 		environment_sfx_player.call("play_heat_gain", 1 if from_queue else applied_amount)
 
@@ -13341,7 +12551,7 @@ func _flush_money_feedback() -> void:
 		if next_sign != 0:
 			audio_sign = next_sign
 	if audio_sign != 0:
-		_ensure_environment_sfx_player()
+		game_audio.ensure_environment_sfx_player()
 		environment_sfx_player.call("play_money_feedback", audio_sign)
 
 
@@ -13558,7 +12768,7 @@ func _build_run_report_screen(parent: BoxContainer) -> void:
 	parent.add_child(victory_checkout)
 	victory_checkout.claim_requested.connect(_checkout_victory_keepsake)
 	victory_checkout.retry_requested.connect(_retry_victory_checkout)
-	victory_checkout.payout_sound.connect(_play_environment_audio_cue)
+	victory_checkout.payout_sound.connect(game_audio.play_environment_audio_cue)
 	victory_checkout.report_requested.connect(func():
 		victory_prize_intro_run_id = 0
 		victory_checkout.reset()
@@ -13719,7 +12929,7 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 	_request_crystal_ball_refresh()
 	var has_run := run_state != null
 	if not has_run or current_screen == SCREEN_START:
-		_clear_run_guidance_for_start_screen()
+		coach_guidance.clear_run_guidance_for_start_screen()
 		_hide_run_menu()
 		_set_current_screen(SCREEN_START)
 		if not _event_response_transaction.is_empty() and int(_event_response_transaction.get("step", -1)) == 3:
@@ -13772,7 +12982,7 @@ func _apply_scratch_queue_update(patch: Dictionary) -> bool:
 	game_surface_canvas.apply_surface_state_patch(patch)
 	if environment_canvas != null:
 		environment_canvas.suspicion_level = heat
-	_update_procedural_music()
+	game_audio.update_procedural_music()
 	return true
 
 
@@ -13808,7 +13018,7 @@ func _finish_foundation_refresh(room_prepared: bool = false) -> void:
 		_refresh_talk_dock()
 		_refresh_room_recovery_map_control()
 		_refresh_crew_room_recovery_control()
-		_refresh_coach_at_boundary()
+		coach_guidance.refresh_coach_at_boundary()
 		return
 	if run_state == null or current_screen == SCREEN_START:
 		_render_start_screen()
@@ -13829,7 +13039,7 @@ func _finish_run_refresh_controls() -> void:
 	_refresh_crew_room_recovery_control()
 	if _run_menu_is_visible():
 		_refresh_run_menu()
-	_refresh_coach_at_boundary()
+	coach_guidance.refresh_coach_at_boundary()
 	if current_screen == SCREEN_GAME and current_game != null:
 		_schedule_game_coach_refresh_after_draw()
 
@@ -13881,7 +13091,7 @@ func _refresh_after_environment_selection() -> void:
 		return
 	_apply_hud_mode_visibility()
 	if run_state.is_tutorial_run():
-		_defer_coach_boundary_refresh()
+		coach_guidance.defer_coach_boundary_refresh()
 
 
 func _refresh_after_game_selection() -> void:
@@ -13984,7 +13194,7 @@ func _refresh_embedded_action_talk_music_coach(suppress_acknowledgement_clear: b
 		suppress_completed_tutorial_acknowledgement_clear = true
 	_refresh_talk_dock()
 	suppress_completed_tutorial_acknowledgement_clear = previous_acknowledgement_suppression
-	_update_procedural_music()
+	game_audio.update_procedural_music()
 	_schedule_game_coach_refresh_after_draw()
 
 
@@ -14141,7 +13351,7 @@ func _advance_game_coach_refresh_after_draw() -> void:
 	if game_coach_refresh_phase == 0:
 		var transition_active: bool = game_surface_canvas != null and game_surface_canvas.surface_transition_animation_active()
 		if not transition_active:
-			_refresh_coach_at_boundary()
+			coach_guidance.refresh_coach_at_boundary()
 			_refresh_talk_dock()
 		else:
 			game_coach_refresh_phase = 1
@@ -14158,7 +13368,7 @@ func _advance_game_coach_refresh_after_draw() -> void:
 	_reset_game_coach_refresh_after_draw()
 	if current_screen != SCREEN_GAME or current_game == null:
 		return
-	_refresh_coach_at_boundary(true)
+	coach_guidance.refresh_coach_at_boundary(true)
 	_refresh_talk_dock()
 
 
@@ -14170,7 +13380,7 @@ func _reset_game_coach_refresh_after_draw() -> void:
 
 
 func _render_start_screen() -> void:
-	_play_main_menu_music()
+	game_audio.play_main_menu_music()
 	if start_screen != null:
 		start_screen.visible = true
 	if run_screen != null:
@@ -14239,7 +13449,7 @@ func _render_prepared_environment_overlays() -> void:
 	_refresh_talk_dock()
 	_schedule_action_panel_refresh()
 	_refresh_world_map_overlay()
-	_update_procedural_music()
+	game_audio.update_procedural_music()
 
 
 func _refresh_world_header(selected_world_object_override: Dictionary = {}) -> void:
@@ -14339,468 +13549,23 @@ func _set_current_screen(screen_id: String) -> void:
 		_invalidate_run_screen_layout()
 	if screen_id == SCREEN_START and previous_screen != SCREEN_START:
 		_refresh_menu_seed_text()
-		_play_main_menu_music()
+		game_audio.play_main_menu_music()
 
 
 func _update_procedural_music() -> void:
-	if _crt_menu_audio_active():
-		_play_crt_menu_music()
-		return
-	_release_crt_menu_music()
-	if current_screen == SCREEN_START:
-		_play_main_menu_music()
-		return
-	if run_state == null:
-		if procedural_music_player != null:
-			procedural_music_player.stop()
-		return
-	_ensure_procedural_music_initialized()
-	_ensure_run_music_arrangement_state()
-	procedural_music_player.play_for_environment_state(run_state.current_environment, run_state.suspicion_level(), music_fx_state_snapshot())
-
-
-func _play_main_menu_music() -> void:
-	if _crt_menu_audio_active():
-		_play_crt_menu_music()
-		return
-	_release_crt_menu_music()
-	_ensure_procedural_music_initialized()
-	if procedural_music_player != null:
-		procedural_music_player.play_main_menu_theme()
-
-
-func _crt_menu_audio_active() -> bool:
-	return _crt_practice_active() and current_screen == SCREEN_CRT
-
-
-func _play_crt_menu_music() -> void:
-	_ensure_procedural_music_initialized()
-	if procedural_music_player == null:
-		return
-	if not crt_music_owner_active:
-		procedural_music_player.stop()
-		crt_music_owner_active = true
-	procedural_music_player.play_crt_practice_theme()
-
-
-func _release_crt_menu_music() -> void:
-	if not crt_music_owner_active:
-		return
-	crt_music_owner_active = false
-	if procedural_music_player != null:
-		procedural_music_player.stop()
-
-
-func _crt_origin_music_state() -> Dictionary:
-	if procedural_music_player == null:
-		return {}
-	return {
-		"tempo": procedural_music_player.adaptive_tempo_save_state(),
-		"choreography": procedural_music_player.music_choreography_save_state(),
-		"arrangement": run_state.music_arrangement_state.duplicate(true) if run_state != null else {},
-	}
-
-
-func _restore_crt_origin_music_state(state: Dictionary) -> void:
-	if procedural_music_player == null or state.is_empty():
-		return
-	procedural_music_player.sync_adaptive_tempo_state(JsonCoerceScript._copy_dict(state.get("tempo", {})))
-	procedural_music_player.sync_music_choreography_state(JsonCoerceScript._copy_dict(state.get("choreography", {})))
-	procedural_music_player.sync_authored_arrangement_state(JsonCoerceScript._copy_dict(state.get("arrangement", {})))
-
-
-func _on_crt_user_selection_changed(game_id: String) -> void:
-	if _crt_menu_audio_active() and _implemented_game_ids().has(game_id):
-		_play_environment_audio_cue("crt_move", -1.0, "crt_practice_console")
-
-
-func _on_crt_launch_accepted(game_id: String) -> void:
-	if _crt_practice_active() and dev_game_test_mode and current_game != null and current_game.get_id() == game_id:
-		_play_environment_audio_cue("crt_select", -1.0, "crt_practice_console")
-
-
-func _is_web_audio_unlock_gesture(event: InputEvent) -> bool:
-	if not OS.has_feature("web"):
-		return false
-	var mouse_event := event as InputEventMouseButton
-	if mouse_event != null:
-		return mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT
-	var touch_event := event as InputEventScreenTouch
-	if touch_event != null:
-		return touch_event.pressed
-	var key_event := event as InputEventKey
-	if key_event != null:
-		return key_event.pressed and not key_event.echo
-	return false
-
-
-func _schedule_web_audio_unlock_refresh() -> void:
-	if web_audio_unlock_refresh_scheduled:
-		return
-	web_audio_unlock_refresh_scheduled = true
-	web_audio_unlock_refresh_count = 0
-	call_deferred("_run_web_audio_unlock_refresh")
+	game_audio.update_procedural_music()
 
 
 func _run_web_audio_unlock_refresh() -> void:
-	if not OS.has_feature("web"):
-		web_audio_unlock_refresh_scheduled = false
-		return
-	if procedural_music_player != null and _crt_menu_audio_active():
-		_play_crt_menu_music()
-		procedural_music_player.refresh_after_web_audio_unlock(procedural_music_player.crt_practice_theme_environment(), 0, {})
-	elif procedural_music_player != null and current_screen == SCREEN_START:
-		procedural_music_player.refresh_after_web_audio_unlock(procedural_music_player.main_menu_theme_environment(), 0, {})
-	elif procedural_music_player != null and run_state != null:
-		procedural_music_player.refresh_after_web_audio_unlock(run_state.current_environment, run_state.suspicion_level(), music_fx_state_snapshot())
-	web_audio_unlock_refresh_count += 1
-	if web_audio_unlock_refresh_count >= WEB_AUDIO_UNLOCK_REFRESH_ATTEMPTS:
-		web_audio_unlock_refresh_scheduled = false
-		return
-	var tree := get_tree()
-	if tree == null:
-		web_audio_unlock_refresh_scheduled = false
-		return
-	var timer := tree.create_timer(WEB_AUDIO_UNLOCK_REFRESH_DELAY_SECONDS)
-	timer.timeout.connect(Callable(self, "_run_web_audio_unlock_refresh"), CONNECT_ONE_SHOT)
+	game_audio.run_web_audio_unlock_refresh()
 
 
 func music_fx_state_snapshot() -> Dictionary:
-	if run_state == null:
-		return {}
-	var environment := run_state.current_environment
-	var visual_context: Dictionary = JsonCoerceScript._copy_dict(environment.get("visual_context", {}))
-	var watch_status: Dictionary = run_state.pit_boss_watch_status(environment)
-	var objective_status: Dictionary = run_state.demo_objective_status(environment)
-	var forced_threshold := clampi(int(objective_status.get("forced_showdown_heat_threshold", 95)), 0, 100)
-	var staff_attention: Dictionary = run_state.grand_casino_staff_attention_status(environment, forced_threshold)
-	var scene_type := str(visual_context.get("scene_type", environment.get("kind", ""))).strip_edges()
-	var boss_floor := str(environment.get("kind", "")).strip_edges() == "boss" or scene_type == "boss"
-	var debt_status := _music_debt_pressure_snapshot()
-	var win_status := _music_win_momentum_snapshot()
-	return {
-		"heat": run_state.suspicion_level(),
-		"suspicion_level": run_state.suspicion_level(),
-		"drunk_level": run_state.drunk_level,
-		"alcoholic_level": run_state.alcoholic_level,
-		"alcohol_tier": _music_alcohol_tier(run_state.drunk_level),
-		"pit_boss_watch": watch_status,
-		"watch_active": bool(watch_status.get("active", false)),
-		"watched": bool(watch_status.get("watched", false)),
-		"staff_attention": staff_attention,
-		"staff_attention_active": bool(staff_attention.get("active", false)),
-		"showdown_pending": bool(objective_status.get("showdown_pending", false)),
-		"showdown_active": bool(objective_status.get("showdown_active", false)),
-		"boss_floor": boss_floor,
-		"environment": _music_environment_payload(environment),
-		"visual_context": visual_context,
-		"scene_type": scene_type,
-		"room_scale": _music_room_scale_for_visual_context(visual_context, environment),
-		"bankroll": _presented_bankroll(),
-		"economy": run_state.economy(),
-		"bankroll_pressure": _music_bankroll_pressure_amount(),
-		"debt": debt_status.get("debt", []),
-		"debt_count": int(debt_status.get("debt_count", 0)),
-		"overdue_debt_count": int(debt_status.get("overdue_debt_count", 0)),
-		"overdue_debt": bool(debt_status.get("overdue_debt", false)),
-		"win_streak": int(win_status.get("win_streak", 0)),
-		"big_win": bool(win_status.get("big_win", false)),
-		"big_win_bars_remaining": int(win_status.get("big_win_bars_remaining", 0)),
-		"big_win_event_token": str(win_status.get("big_win_event_token", "")),
-		"last_bankroll_delta": int(win_status.get("last_bankroll_delta", 0)),
-		"run_seed": run_state.seed_value,
-		"music_visit_id": str(run_state.music_arrangement_state.get("visit_id", "")),
-		"music_arrangement_state": run_state.music_arrangement_state.duplicate(true),
-	}
-
-
-func _ensure_run_music_arrangement_state() -> void:
-	if run_state == null or library == null:
-		return
-	var profile := JsonCoerceScript._copy_dict(run_state.current_environment.get("music_profile", {}))
-	var track_id := str(profile.get("authored_track_id", "")).strip_edges()
-	if track_id.is_empty():
-		return
-	var entry := library.music_track(track_id)
-	var recipes_value: Variant = entry.get("arrangement_recipes", [])
-	if typeof(recipes_value) != TYPE_ARRAY or (recipes_value as Array).is_empty() or typeof((recipes_value as Array)[0]) != TYPE_DICTIONARY:
-		return
-	var recipe: Dictionary = (recipes_value as Array)[0]
-	var sections := JsonCoerceScript._raw_string_array(recipe.get("sections", []))
-	if sections.is_empty():
-		return
-	run_state.ensure_music_arrangement_state(track_id, str(recipe.get("id", "")), str(sections[0]))
-
-
-func _on_authored_music_phrase_event(event: Dictionary) -> void:
-	if run_state == null or library == null:
-		return
-	var track_id := str(event.get("track_id", "")).strip_edges()
-	var recipe_id := str(event.get("recipe_id", "")).strip_edges()
-	var entry := library.music_track(track_id)
-	var recipes_value: Variant = entry.get("arrangement_recipes", [])
-	if typeof(recipes_value) != TYPE_ARRAY:
-		return
-	for recipe_value in recipes_value as Array:
-		if typeof(recipe_value) != TYPE_DICTIONARY:
-			continue
-		var recipe: Dictionary = recipe_value
-		if str(recipe.get("id", "")) != recipe_id:
-			continue
-		var phrase_event := event.duplicate(true)
-		phrase_event["event_token"] = "%s:%s" % [str(run_state.music_arrangement_state.get("visit_id", "")), str(event.get("event_token", ""))]
-		var state := run_state.advance_music_arrangement_phrase(track_id, recipe_id, JsonCoerceScript._copy_array(recipe.get("sections", [])), phrase_event, JsonCoerceScript._copy_dict(recipe.get("role_policies", {})))
-		if bool(state.get("event_accepted", false)):
-			_update_procedural_music()
-		return
-
-
-func _on_authored_music_arrangement_selected(selection: Dictionary) -> void:
-	if run_state == null:
-		return
-	run_state.remember_music_arrangement_selection(str(selection.get("track_id", "")), JsonCoerceScript._copy_dict(selection.get("selected_variant_ids", {})), JsonCoerceScript._copy_dict(selection.get("selected_role_epochs", {})))
-
-
-func _music_environment_payload(environment: Dictionary) -> Dictionary:
-	return {
-		"id": str(environment.get("id", "")),
-		"name": str(environment.get("name", "")),
-		"display_name": str(environment.get("display_name", environment.get("name", ""))),
-		"archetype_id": str(environment.get("archetype_id", "")),
-		"kind": str(environment.get("kind", "")),
-		"tier": str(environment.get("tier", "")),
-		"mood": str(environment.get("mood", "")),
-		"visual_context": JsonCoerceScript._copy_dict(environment.get("visual_context", {})),
-		"music_profile": JsonCoerceScript._copy_dict(environment.get("music_profile", {})),
-		"security_profile": JsonCoerceScript._copy_dict(environment.get("security_profile", {})),
-	}
-
-
-func _music_alcohol_tier(drunk_level: int) -> int:
-	if drunk_level >= 71:
-		return 3
-	if drunk_level >= 46:
-		return 2
-	if drunk_level >= 12:
-		return 1
-	return 0
-
-
-func _music_room_scale_for_visual_context(visual_context: Dictionary, environment: Dictionary) -> float:
-	if visual_context.has("room_scale"):
-		return clampf(float(visual_context.get("room_scale", 0.35)), 0.0, 1.0)
-	if visual_context.has("scale"):
-		return clampf(float(visual_context.get("scale", 0.35)), 0.0, 1.0)
-	var tier := clampi(int(environment.get("tier", 1)), 0, 3)
-	var kind := str(environment.get("kind", "")).strip_edges().to_lower()
-	var room_scale := 0.26 + (float(tier) * 0.14)
-	if kind.find("casino") != -1:
-		room_scale += 0.08
-	if kind.find("club") != -1:
-		room_scale += 0.06
-	if kind.find("shop") != -1:
-		room_scale -= 0.08
-	if kind.find("boss") != -1:
-		room_scale = maxf(room_scale, 0.82)
-	return clampf(room_scale, 0.18, 0.90)
-
-
-func _music_bankroll_pressure_amount() -> float:
-	if run_state == null:
-		return 0.0
-	var bankroll := maxi(0, _presented_bankroll())
-	var cash_pressure := clampf(float(70 - bankroll) / 70.0, 0.0, 1.0)
-	if presented_bankroll_hold_active:
-		return cash_pressure
-	var economy := run_state.economy()
-	if economy == "insolvent":
-		return 1.0
-	if economy == "distressed":
-		return maxf(cash_pressure, 0.78)
-	if economy == "volatile":
-		return maxf(cash_pressure, 0.55)
-	return cash_pressure
-
-
-func _music_debt_pressure_snapshot() -> Dictionary:
-	var active_count := 0
-	var overdue_count := 0
-	var debt_entries: Array = []
-	if run_state == null:
-		return {"debt": debt_entries, "debt_count": active_count, "overdue_debt_count": overdue_count, "overdue_debt": false}
-	for debt_value in JsonCoerceScript._copy_array(run_state.debt):
-		if typeof(debt_value) != TYPE_DICTIONARY:
-			continue
-		var debt_data: Dictionary = debt_value
-		var status := str(debt_data.get("status", "active")).strip_edges().to_lower()
-		if status == "paid":
-			continue
-		active_count += 1
-		if status == "overdue" or status == "favor_due":
-			overdue_count += 1
-		debt_entries.append({
-			"id": str(debt_data.get("id", "")),
-			"lender_id": str(debt_data.get("lender_id", "")),
-			"status": status,
-			"balance": int(debt_data.get("balance", 0)),
-		})
-	return {
-		"debt": debt_entries,
-		"debt_count": active_count,
-		"overdue_debt_count": overdue_count,
-		"overdue_debt": overdue_count > 0,
-	}
-
-
-func _music_win_momentum_snapshot() -> Dictionary:
-	var result := {
-		"win_streak": 0,
-		"big_win": false,
-		"big_win_bars_remaining": 0,
-		"big_win_event_token": "",
-		"last_bankroll_delta": 0,
-	}
-	if run_state == null or presented_bankroll_hold_active:
-		return result
-	var streak := 0
-	var captured_latest := false
-	for index in range(run_state.story_log.size() - 1, -1, -1):
-		var entry_value: Variant = run_state.story_log[index]
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var entry: Dictionary = entry_value
-		if str(entry.get("type", "")) != "game_action":
-			continue
-		var delta := int(entry.get("bankroll_delta", 0))
-		if not captured_latest:
-			result["last_bankroll_delta"] = delta
-			result["big_win"] = delta >= 50
-			result["big_win_event_token"] = "%d:%s:%s:%d" % [index, str(entry.get("game_id", entry.get("source_id", "game"))), str(entry.get("action_id", "action")), delta]
-			captured_latest = true
-		if delta > 0:
-			streak += 1
-			continue
-		break
-	var scheduled_outcome: Dictionary = last_game_result.get("music_outcome_schedule", {}) as Dictionary if typeof(last_game_result.get("music_outcome_schedule", {})) == TYPE_DICTIONARY else {}
-	if str(scheduled_outcome.get("outcome_class", "")) == "big_win" and not str(scheduled_outcome.get("event_token", "")).is_empty():
-		result["big_win"] = true
-		result["big_win_event_token"] = str(scheduled_outcome.get("event_token", ""))
-	result["win_streak"] = streak
-	return result
-
-
-func _schedule_game_result_music_outcome(result: Dictionary, action_id: String) -> Dictionary:
-	if procedural_music_player == null or run_state == null or result.is_empty() or presented_bankroll_hold_active:
-		return {}
-	if bool(result.get("suppress_music_outcome", false)):
-		return {}
-	var delta := _music_result_bankroll_delta(result)
-	var outcome_class := "neutral"
-	var result_outcome := str(result.get("outcome", result.get("slot_classification", ""))).strip_edges().to_lower()
-	if delta >= 50 or result_outcome.find("jackpot") >= 0 or result_outcome.find("grand") >= 0:
-		outcome_class = "big_win"
-	elif delta > 0 or bool(result.get("won", false)):
-		outcome_class = "small_win"
-	elif delta < 0 or result_outcome in ["lose", "loss"]:
-		outcome_class = "loss"
-	elif result_outcome in ["push", "carry", "tie"]:
-		outcome_class = "push"
-	var game_id := str(result.get("game_id", result.get("source_id", current_game.get_id() if current_game != null else "game")))
-	var resolved_action_id := str(result.get("action_id", action_id))
-	var action_index := int(run_state.event_cadence.get("action_index", 0))
-	var explicit_token := str(result.get("music_event_token", result.get("outcome_event_token", ""))).strip_edges()
-	var token := explicit_token if not explicit_token.is_empty() else "%s:%d:%s:%s:%d" % [str(run_state.seed_value), action_index, game_id, resolved_action_id, run_state.story_log.size()]
-	var tier := str(result.get("tier", "")).strip_edges().to_lower()
-	var attribution_value: Variant = result.get("win_attribution", {})
-	if tier.is_empty() and typeof(attribution_value) == TYPE_DICTIONARY:
-		tier = str((attribution_value as Dictionary).get("tier", "")).strip_edges().to_lower()
-	if tier.is_empty():
-		tier = "jackpot" if outcome_class == "big_win" else "standard"
-	return procedural_music_player.schedule_music_outcome_event({
-		"event_token": token,
-		"outcome_class": outcome_class,
-		"magnitude": absi(delta),
-		"tier": tier,
-		"source_game": game_id,
-		"result_time": run_state.game_clock_minutes,
-		"requested_quantization": str(result.get("music_quantization", "")),
-	})
-
-
-func _music_result_bankroll_delta(result: Dictionary) -> int:
-	var deltas: Dictionary = result.get("deltas", {}) as Dictionary if typeof(result.get("deltas", {})) == TYPE_DICTIONARY else {}
-	return int(result.get("bankroll_delta", deltas.get("bankroll_delta", result.get("slot_net", 0))))
-
-
-func _on_music_outcome_scheduled(schedule: Dictionary) -> void:
-	last_music_outcome_schedule = schedule.duplicate(true)
-
-
-func _schedule_surface_music_event(outcome_class: String, cue_id: String, context: Dictionary) -> Dictionary:
-	if procedural_music_player == null:
-		return {}
-	var action_index := int(run_state.event_cadence.get("action_index", 0)) if run_state != null else 0
-	var scene: Dictionary = JsonCoerceScript._copy_dict(context.get("feature_scene", {}))
-	var marker := str(context.get("marker", context.get("normalized_event_id", cue_id))).strip_edges()
-	var scene_id := str(scene.get("scene_id", scene.get("mode", "feature"))).strip_edges()
-	var token := "%d:%s:%s:%s" % [action_index, scene_id, cue_id, marker]
-	return procedural_music_player.schedule_music_outcome_event({
-		"event_token": token,
-		"outcome_class": outcome_class,
-		"magnitude": maxf(0.0, float(context.get("award", context.get("magnitude", 0.0)))),
-		"tier": str(context.get("tier", "feature")),
-		"source_game": current_game.get_id() if current_game != null else str(context.get("source_game", "feature")),
-		"result_time": run_state.game_clock_minutes if run_state != null else 0,
-		"cue_id": cue_id,
-	})
-
-
-func _stop_procedural_music() -> void:
-	if procedural_music_player != null:
-		procedural_music_player.stop()
-	last_music_outcome_schedule = {}
+	return game_audio.music_fx_state_snapshot()
 
 
 func _sync_surface_feature_music_state(surface_state: Dictionary) -> void:
-	var feature_scene: Dictionary = JsonCoerceScript._copy_dict(surface_state.get("slot_feature_scene", {}))
-	var music: Dictionary = JsonCoerceScript._copy_dict(feature_scene.get("feature_music", {}))
-	var feature_music_active := bool(feature_scene.get("active", false)) and not music.is_empty() and bool(music.get("loop", false))
-	var should_duck := feature_music_active and bool(music.get("duck_background_music", false))
-	if procedural_music_player != null:
-		procedural_music_player.update_feature_music_state({
-			"active": feature_music_active,
-			"feature_scene": feature_scene,
-			"feature_music": music,
-			"duck_background_music": should_duck,
-		})
-	_set_surface_feature_music_state(feature_music_active, should_duck)
-
-
-func _set_surface_feature_music_state(active: bool, ducking: bool) -> void:
-	var was_active := surface_feature_music_active
-	var was_ducking := surface_feature_music_ducking
-	if was_active == active and was_ducking == ducking:
-		return
-	surface_feature_music_active = active
-	surface_feature_music_ducking = ducking
-	if procedural_music_player != null and was_active and not active:
-		procedural_music_player.stop_feature_music()
-		_schedule_surface_music_event("feature_end", "feature_end", {"marker": "feature_end"})
-	if was_ducking and not ducking:
-		_update_procedural_music()
-
-
-func _stop_surface_feature_music() -> void:
-	var was_active := surface_feature_music_active
-	var was_ducking := surface_feature_music_ducking
-	surface_feature_music_active = false
-	surface_feature_music_ducking = false
-	if procedural_music_player != null:
-		procedural_music_player.stop_feature_music()
-		if was_active:
-			_schedule_surface_music_event("feature_end", "feature_end", {"marker": "feature_stop"})
-	if was_ducking:
-		_update_procedural_music()
+	game_audio.sync_surface_feature_music_state(surface_state)
 
 
 func _is_game_focus_mode() -> bool:
@@ -15736,11 +14501,11 @@ func _resolve_game_action(action_id: String, skip_stake_validation: bool = false
 	last_game_result = FoundationActionViewModelScript.stored_game_result_snapshot(result)
 	_queue_settled_push_feedback(result)
 	if bool(result.get("ok", false)):
-		var outcome_schedule := _schedule_game_result_music_outcome(result, action_id)
+		var outcome_schedule := game_audio.schedule_game_result_music_outcome(result, action_id)
 		if not outcome_schedule.is_empty():
 			last_game_result["music_outcome_schedule"] = outcome_schedule
-	_play_result_surface_audio_cue(result)
-	_play_result_drink_audio_cue(result)
+	game_audio.play_result_surface_audio_cue(result)
+	game_audio.play_result_drink_audio_cue(result)
 	if _current_game_has_table_result_presentation() and bool(result.get("ok", false)):
 		pending_all_in_result_terminal_check = (confirmed_all_in_wager or pending_all_in_result_terminal_check) and run_state != null and not run_state.has_liquid_run_funds() and not bool(result.get("won", false))
 	elif not _current_game_has_table_result_presentation():
@@ -15887,43 +14652,6 @@ func _clear_deferred_embedded_action_refresh() -> void:
 func _invalidate_deferred_embedded_action_refresh() -> void:
 	deferred_embedded_refresh_generation += 1
 	_clear_deferred_embedded_action_refresh()
-
-
-func _play_result_surface_audio_cue(result: Dictionary) -> void:
-	if game_surface_canvas == null or result.is_empty() or not bool(result.get("ok", false)):
-		return
-	if presented_bankroll_hold_active and bool(result.get("hold_surface_audio_for_presentation", false)):
-		return
-	_bind_game_surface_audio_authority()
-	var cue_id := str(result.get("surface_audio_cue", "")).strip_edges()
-	if cue_id.is_empty():
-		return
-	var context: Dictionary = {}
-	var context_value: Variant = result.get("surface_audio_context", {})
-	if typeof(context_value) == TYPE_DICTIONARY:
-		context = (context_value as Dictionary).duplicate(true)
-	if not context.has("action"):
-		context["action"] = cue_id
-	game_surface_canvas.surface_play_audio_cue(cue_id, context, _game_surface_audio_authority)
-
-
-func _play_result_drink_audio_cue(result: Dictionary) -> void:
-	if not _result_consumed_alcohol(result) or game_surface_canvas == null:
-		return
-	_bind_game_surface_audio_authority()
-	game_surface_canvas.surface_play_audio_cue("drink_consumed", {
-		"action": "drink_consumed",
-		"volume_db": -2.0,
-	}, _game_surface_audio_authority)
-
-
-func _play_result_environment_audio_cue(result: Dictionary) -> void:
-	if result.is_empty() or not bool(result.get("ok", false)):
-		return
-	var cue_id := str(result.get("audio_cue", "")).strip_edges()
-	if cue_id.is_empty():
-		return
-	_play_environment_audio_cue(cue_id, float(result.get("audio_cue_volume_db", -1.0)))
 
 
 func _result_presentation_message(result: Dictionary) -> String:
@@ -16090,7 +14818,7 @@ func _resolve_environment_runtime_wager_action(game_id: String, action_id: Strin
 	pending_all_in_result_terminal_check = confirmed_all_in_wager and bool(result.get("ok", false)) and run_state != null and not run_state.has_liquid_run_funds() and not bool(result.get("won", false))
 	var runtime_state := game.environment_runtime_state(run_state, run_state.current_environment)
 	if bool(runtime_state.get("slot_pending_feature", false)):
-		_play_environment_audio_cue(_slot_runtime_feature_audio_cue(runtime_state), float(runtime_state.get("slot_feature_audio_volume_db", -1.0)))
+		game_audio.play_environment_audio_cue(game_audio.slot_runtime_feature_audio_cue(runtime_state), float(runtime_state.get("slot_feature_audio_volume_db", -1.0)))
 		_show_message("%s feature is ready. Open the machine to play it." % game.get_display_name())
 	else:
 		_show_message(str(result.get("message", "")))
@@ -16287,10 +15015,10 @@ func _guard_player_input_route(force_closing_allowed: bool = false, coach_action
 				_show_message(_closing_time_disabled_reason())
 			return true
 		if notify_coach:
-			_record_tutorial_action_if_authored(coach_action_id)
+			coach_guidance.record_tutorial_action_if_authored(coach_action_id)
 			if coach_overlay != null:
 				if coach_overlay.notify_action(coach_action_id):
-					_consume_recorded_tutorial_action(coach_action_id)
+					coach_guidance.consume_recorded_tutorial_action(coach_action_id)
 		return false
 	_show_message(message)
 	_refresh_modal_contract_owner()
@@ -16464,77 +15192,11 @@ func _wager_confirmation_action_label(action_id: String, source_game_id: String 
 
 
 func _play_environment_audio_cue(cue_id: String, volume_db: float = -1.0, profile_id: String = "crew_world", authority: Dictionary = {}) -> void:
-	var normalized_cue := cue_id.strip_edges()
-	if normalized_cue.is_empty():
-		return
-	_ensure_environment_sfx_player()
-	if environment_sfx_player == null:
-		return
-	if normalized_cue.begins_with("bonus_start") and environment_sfx_player.has_method("play_slot_event"):
-		environment_sfx_player.call("play_slot_event", normalized_cue, volume_db, 1.0)
-	elif environment_sfx_player.has_method("play_surface_cue"):
-		var context := {
-			"action": normalized_cue,
-			"volume_db": volume_db,
-			"profile_id": profile_id,
-			"selection_seed": run_state.seed_value if run_state != null else 1,
-			"authority_token": str(authority.get("receipt_id", authority.get("stable_object_id", normalized_cue))),
-			"boundary": "transition_op" if not authority.is_empty() else "game_fact",
-		}
-		environment_sfx_player.call("play_surface_cue", normalized_cue, context, {
-			"surface_audio": {"profile_id": profile_id, "selection_seed": context["selection_seed"]},
-		}, _environment_audio_authority)
-
-
-func _ensure_environment_sfx_player() -> void:
-	if environment_sfx_player != null:
-		return
-	if SfxPlayerScript == null:
-		SfxPlayerScript = _consume_run_ui_script_prewarm_result(str(RUN_UI_SCRIPT_PATHS["SfxPlayerScript"])) as Script
-	if SfxPlayerScript == null:
-		return
-	environment_sfx_player = SfxPlayerScript.new()
-	if environment_sfx_player.has_method("bind_surface_audio_authority"):
-		environment_sfx_player.call("bind_surface_audio_authority", _environment_audio_authority)
-	if environment_sfx_player.has_method("set_prewarm_events"):
-		environment_sfx_player.call("set_prewarm_events", ["phone_call", "phone_out_of_service", "heat_gain", "crt_move", "crt_select"])
-	if environment_sfx_player.has_signal("audio_status_changed"):
-		environment_sfx_player.audio_status_changed.connect(_on_surface_audio_status_changed)
-	add_child(environment_sfx_player)
-
-
-func _bind_game_surface_audio_authority() -> void:
-	if game_surface_canvas != null and game_surface_canvas.has_method("bind_surface_audio_authority"):
-		game_surface_canvas.call("bind_surface_audio_authority", _game_surface_audio_authority)
+	game_audio.play_environment_audio_cue(cue_id, volume_db, profile_id, authority)
 
 
 func _on_game_surface_music_cue(cue_id: String, context: Dictionary) -> void:
-	if procedural_music_player == null:
-		return
-	var normalized_cue := cue_id.strip_edges()
-	if normalized_cue.is_empty():
-		return
-	if normalized_cue.begins_with("bonus_music"):
-		var feature_scene: Dictionary = JsonCoerceScript._copy_dict(context.get("feature_scene", {}))
-		var feature_music: Dictionary = JsonCoerceScript._copy_dict(context.get("feature_music", feature_scene.get("feature_music", {})))
-		var should_duck := bool(feature_music.get("duck_background_music", false))
-		_schedule_surface_music_event("feature_start", normalized_cue, context)
-		procedural_music_player.update_feature_music_state({
-			"active": true,
-			"feature_scene": feature_scene,
-			"feature_music": feature_music,
-			"cue_id": normalized_cue,
-			"duck_background_music": should_duck,
-		})
-		_set_surface_feature_music_state(true, should_duck)
-		return
-	var outcome_class := "big_win" if normalized_cue.to_lower().find("jackpot") >= 0 or normalized_cue.to_lower().find("grand") >= 0 else "feature_end" if normalized_cue.to_lower().find("feature_end") >= 0 or normalized_cue.to_lower().find("bonus_end") >= 0 else "small_win"
-	_schedule_surface_music_event(outcome_class, normalized_cue, context)
-
-
-func _slot_runtime_feature_audio_cue(runtime_state: Dictionary) -> String:
-	var cue := str(runtime_state.get("slot_feature_audio_cue", ""))
-	return cue if not cue.is_empty() else "bonus_start"
+	game_audio.on_game_surface_music_cue(cue_id, context)
 
 
 func _ensure_wager_confirmation_controller() -> void:
@@ -16669,7 +15331,7 @@ func _present_event_choice_popup() -> void:
 	event_choice_popup_overlay.move_to_front()
 	if summons:
 		_focus_first_event_choice()
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 	_position_event_choice_popup()
 	call_deferred("_position_event_choice_popup")
 	call_deferred("_focus_first_event_choice")
@@ -17256,12 +15918,12 @@ func _focus_interactable_object_with_data(object_id: String, object_data: Dictio
 
 func _acknowledge_interactable_object_focus(object_id: String) -> void:
 	var coach_action_id := "focus:%s" % object_id
-	_record_tutorial_action_if_authored(coach_action_id)
+	coach_guidance.record_tutorial_action_if_authored(coach_action_id)
 	if coach_overlay != null and coach_overlay.notify_action(coach_action_id):
-		_consume_recorded_tutorial_action(coach_action_id)
+		coach_guidance.consume_recorded_tutorial_action(coach_action_id)
 	if coach_overlay != null and run_state != null and not run_state.is_tutorial_run():
-		_defer_coach_boundary_refresh()
-	_sync_talk_dock_coach_avoid_rect()
+		coach_guidance.defer_coach_boundary_refresh()
+	coach_guidance.sync_talk_dock_coach_avoid_rect()
 
 
 func activate_interactable_object(object_id: String, from_room_input: bool = false) -> bool:
@@ -17270,11 +15932,11 @@ func activate_interactable_object(object_id: String, from_room_input: bool = fal
 	if object_id.begins_with("event_response:"):
 		return _activate_event_response_action(object_id)
 	var presentation_only := object_id.begins_with("event:") or (from_room_input and object_id.begins_with("game:"))
-	var caller_rollback := _foundation_coach_attention_boundary_snapshot() if presentation_only else _foundation_lifecycle_snapshot()
-	_protect_foundation_coach_attention(caller_rollback)
+	var caller_rollback := ui_recovery.foundation_coach_attention_boundary_snapshot() if presentation_only else ui_recovery.foundation_lifecycle_snapshot()
+	ui_recovery.protect_foundation_coach_attention(caller_rollback)
 	var action_ok := _activate_interactable_object_with_lifecycle_snapshot(object_id, caller_rollback, from_room_input)
 	if not action_ok or (_player_map_travel_thread == null and not _player_map_travel_staged):
-		_commit_foundation_coach_attention(caller_rollback)
+		ui_recovery.commit_foundation_coach_attention(caller_rollback)
 	return action_ok
 
 
@@ -17507,7 +16169,7 @@ func _resolve_character_offer_response(offer_id: String, token: Dictionary, acce
 			var displayed_preview := JsonCoerceScript._copy_dict(pending_event_choice_popup_snapshot.get("route_preview", {}))
 			if displayed_preview != preview:
 				return _character_offer_response_error("The ride details have changed. Review the current offer before choosing.")
-		var rollback := _foundation_lifecycle_snapshot()
+		var rollback := ui_recovery.foundation_lifecycle_snapshot()
 		var claimed := CharacterOfferModelScript.claim(run_state, library, offer_id, token)
 		if not bool(claimed.get("ok", false)):
 			return _character_offer_response_error("That offer is no longer available.")
@@ -17526,7 +16188,7 @@ func _resolve_character_offer_response(offer_id: String, token: Dictionary, acce
 				or (home_ride and not _character_offer_home_matches(run_state, destination_id)) \
 				or not bool(route_status.get("available", false)) or bool(route_status.get("hidden", false)) \
 				or _travel_clock_minutes_for_route(route) != int(preview.get("travel_minutes", 0)):
-			_restore_foundation_lifecycle_snapshot(rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
 			return _character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
 		var choice := {
 			"id": destination_id, "label": destination_name, "route": route,
@@ -17674,7 +16336,7 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 	if _is_meta_session():
 		var meta_action_ok := _activate_meta_interactable_object(object_id)
 		if not meta_action_ok and object_id == "travel:leave":
-			_restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 		return meta_action_ok
 	if object_id.begins_with("scenario_action:"):
 		return _activate_scenario_action_token(object_id)
@@ -17684,7 +16346,7 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 			if not bool(direct_room_exit.get("enabled", true)):
 				_show_message(str(direct_room_exit.get("disabled_reason", "That door is not available right now.")))
 				_refresh()
-				_restore_foundation_lifecycle_snapshot(caller_rollback)
+				ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 				return false
 			focus_interactable_object(object_id)
 			var direct_exit_result := _travel_to_with_lifecycle_snapshot(str(direct_room_exit.get("id", "")), str(direct_room_exit.get("label", "Lobby")), direct_room_exit, true, caller_rollback)
@@ -17697,25 +16359,25 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 				current_context_mode = CONTEXT_MODE_TRAVEL
 				var map_opened := open_world_map()
 				if not map_opened:
-					_restore_foundation_lifecycle_snapshot(caller_rollback)
+					ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 				return map_opened
-			_restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 			return false
 		if not bool(leave_object.get("enabled", true)):
 			var leave_disabled_reason := str(leave_object.get("disabled_reason", "Not available right now."))
 			_show_message(leave_disabled_reason)
 			_refresh()
-			_restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 			return false
 		focus_interactable_object(object_id)
 		var map_opened := open_world_map()
 		if not map_opened:
-			_restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 		return map_opened
 	if object_id.begins_with("event_response:"):
 		var event_action_ok := _activate_event_response_action(object_id, caller_rollback)
 		if not event_action_ok:
-			_restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 		return event_action_ok
 	if object_id.begins_with("cage_atm_action:"):
 		return _activate_cage_atm_action(object_id)
@@ -17769,10 +16431,10 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 		CONTEXT_MODE_CASINO_FIXTURE:
 			var fixture_ok := _inspect_casino_fixture(object_data)
 			if not fixture_ok and str(object_data.get("source_id", "")).strip_edges() == "cage":
-				_restore_foundation_lifecycle_snapshot(caller_rollback)
+				ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 			return fixture_ok
 		CONTEXT_MODE_NUMBERS:
-			return _open_numbers_surface(source_id)
+			return numbers_desk.open_numbers_surface(source_id)
 		CONTEXT_MODE_DELIVERY:
 			if str(object_data.get("confirm_action_id", "")) == "delivery_physical_action":
 				return _activate_delivery_physical_action(source_id)
@@ -17796,7 +16458,7 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 					if not bool(direct_room_exit.get("enabled", true)):
 						_show_message(str(direct_room_exit.get("disabled_reason", "That door is not available right now.")))
 						_refresh()
-						_restore_foundation_lifecycle_snapshot(caller_rollback)
+						ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 						return false
 					var direct_exit_result := _travel_to_with_lifecycle_snapshot(
 						str(direct_room_exit.get("id", "")), str(direct_room_exit.get("label", "Lobby")),
@@ -17804,11 +16466,11 @@ func _activate_interactable_object_with_lifecycle_snapshot(object_id: String, ca
 					return bool(direct_exit_result.get("ok", false))
 				var map_opened := open_world_map()
 				if not map_opened:
-					_restore_foundation_lifecycle_snapshot(caller_rollback)
+					ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 				return map_opened
 			if select_travel_option(source_id):
 				return confirm_selected_travel(not from_room_input, caller_rollback)
-			_restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 			return false
 		CONTEXT_MODE_SERVICE:
 			if select_service_hook(source_id):
@@ -18151,9 +16813,9 @@ func _consume_scenario_transitions() -> String:
 		var cue_id := str(transition.get("cue_id", "")).strip_edges()
 		if not cue_id.is_empty():
 			if str(transition.get("op", "")) == "music":
-				_on_game_surface_music_cue(cue_id, {"source": "scenario", "transition": transition})
+				game_audio.on_game_surface_music_cue(cue_id, {"source": "scenario", "transition": transition})
 			else:
-				_play_environment_audio_cue(cue_id, -1.0, "scenario_transition", transition)
+				game_audio.play_environment_audio_cue(cue_id, -1.0, "scenario_transition", transition)
 		var message := str(transition.get("message", "")).strip_edges()
 		if not message.is_empty() and not messages.has(message):
 			messages.append(message)
@@ -18257,7 +16919,7 @@ func _enter_environment_layer(layer_id: String) -> bool:
 func _inspect_casino_fixture(object_data: Dictionary) -> bool:
 	var fixture_id := str(object_data.get("source_id", "")).strip_edges()
 	if fixture_id == "cage":
-		var caller_rollback := _foundation_lifecycle_snapshot()
+		var caller_rollback := ui_recovery.foundation_lifecycle_snapshot()
 		if run_state != null and str(run_state.current_environment.get("archetype_id", "")) == RunState.GRAND_CASINO_ARCHETYPE_ID:
 			var cage_choice := _travel_choice(RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)
 			if not cage_choice.is_empty() and select_travel_option(RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID):
@@ -18270,7 +16932,7 @@ func _inspect_casino_fixture(object_data: Dictionary) -> bool:
 				)
 				var travel_ok := bool(cage_travel.get("ok", false))
 				return travel_ok
-			_restore_foundation_lifecycle_snapshot(caller_rollback)
+			ui_recovery.restore_foundation_lifecycle_snapshot(caller_rollback)
 		return _start_linda_cage_services(object_data)
 	if fixture_id == "cage_counter":
 		return _start_linda_cage_services(object_data)
@@ -18578,7 +17240,7 @@ func _use_cage_players_card_comp(comp_id: String) -> void:
 	var result := run_state.grand_casino_players_card_comp_result(comp_id)
 	if bool(result.get("ok", false)):
 		GameModule.apply_result(run_state, result)
-		_play_result_drink_audio_cue(result)
+		game_audio.play_result_drink_audio_cue(result)
 		var duration_minutes := maxi(0, int(result.get("duration_minutes", 0)))
 		if duration_minutes > 0:
 			var clock_result := run_state.advance_game_clock_minutes(duration_minutes)
@@ -19061,7 +17723,7 @@ func clear_interaction_focus(animate_camera_return: bool = false, refresh_presen
 	if refresh_presentation and actions_list != null:
 		_schedule_action_panel_refresh()
 	if refresh_presentation:
-		_sync_talk_dock_coach_avoid_rect()
+		coach_guidance.sync_talk_dock_coach_avoid_rect()
 
 
 func _on_environment_object_hovered(object_id: String) -> void:
@@ -19079,7 +17741,7 @@ func _on_environment_object_focused(object_id: String) -> void:
 	var focused := focus_interactable_object_from_view(rendered_object) if not rendered_object.is_empty() else focus_interactable_object(object_id)
 	if not focused:
 		return
-	_sync_coach_environment_anchor_geometry()
+	coach_guidance.sync_coach_environment_anchor_geometry()
 	if object_id == "travel:leave" and coach_overlay != null and coach_overlay.active_anchor_kind() == "interactable_object" and coach_overlay.active_anchor_id() == object_id:
 		call_deferred("_activate_tutorial_map_object", object_id, coach_overlay.active_lesson_id())
 
@@ -19169,65 +17831,11 @@ func _on_bar_bottles_dropped(count: int) -> void:
 
 
 func _on_environment_view_geometry_changed() -> void:
-	_sync_coach_environment_anchor_geometry()
+	coach_guidance.sync_coach_environment_anchor_geometry()
 
 
 func _on_game_surface_view_geometry_changed() -> void:
-	_sync_coach_game_surface_anchor_geometry()
-
-
-func _sync_coach_game_surface_anchor_geometry() -> void:
-	if coach_overlay == null or game_surface_canvas == null or current_screen != SCREEN_GAME:
-		return
-	var anchor_kind: String = coach_overlay.active_anchor_kind()
-	if anchor_kind != "surface_action":
-		return
-	var anchor_id: String = coach_overlay.active_anchor_id()
-	if anchor_id.is_empty():
-		return
-	var game_coach_state: Dictionary = current_game.coach_state(run_state, run_state.current_environment, _current_game_surface_ui_state()) if current_game != null and run_state != null else {}
-	coach_overlay.update_active_anchor_context(_coach_anchor_rects(game_coach_state), game_coach_state)
-	var rendered_rect := _coach_live_game_surface_anchor_rect(anchor_id)
-	if not rendered_rect.has_area():
-		return
-	coach_overlay.update_active_anchor_rect(anchor_kind, anchor_id, rendered_rect)
-	_sync_coach_focus_visibility()
-	_sync_talk_dock_coach_avoid_rect()
-
-
-func _coach_live_game_surface_anchor_rect(anchor_id: String) -> Rect2:
-	var rendered_rect: Rect2 = game_surface_canvas.global_rect_for_surface_action(anchor_id)
-	if rendered_rect.has_area() or current_game == null or run_state == null:
-		return rendered_rect
-	var game_coach_state: Dictionary = current_game.coach_state(run_state, run_state.current_environment, _current_game_surface_ui_state())
-	for alias_value in game_coach_state.get("surface_action_anchors", []):
-		if typeof(alias_value) != TYPE_DICTIONARY:
-			continue
-		var alias: Dictionary = alias_value
-		if str(alias.get("id", "")).strip_edges() != anchor_id:
-			continue
-		return game_surface_canvas.global_rect_for_surface_action(
-			str(alias.get("action", "")).strip_edges(),
-			int(alias.get("index", -1))
-		)
-	return Rect2()
-
-
-func _sync_coach_environment_anchor_geometry() -> void:
-	if coach_overlay == null or environment_canvas == null:
-		return
-	var anchor_kind: String = coach_overlay.active_anchor_kind()
-	if anchor_kind != "interactable_object":
-		return
-	var anchor_id: String = coach_overlay.active_anchor_id()
-	if anchor_id.is_empty():
-		return
-	var rendered_rect := environment_canvas.global_rect_for_selected_object_action(anchor_id)
-	if not rendered_rect.has_area():
-		rendered_rect = environment_canvas.global_rect_for_object(anchor_id)
-	coach_overlay.update_active_anchor_rect(anchor_kind, anchor_id, rendered_rect)
-	_sync_coach_focus_visibility()
-	_sync_talk_dock_coach_avoid_rect()
+	coach_guidance.sync_coach_game_surface_anchor_geometry()
 
 
 func _render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}, prepared_game_snapshot: Variant = null) -> void:
@@ -20703,7 +19311,7 @@ func return_to_main_menu() -> bool:
 
 func _return_to_main_menu_after_save() -> bool:
 	_close_leave_without_saving_confirmation()
-	_clear_run_audio_caches()
+	game_audio.clear_run_audio_caches()
 	pending_all_in_result_terminal_check = false
 	_finish_conclusion_animation()
 	_reset_game_surface_runtime_state()
@@ -20713,7 +19321,7 @@ func _return_to_main_menu_after_save() -> bool:
 	last_environment_runtime_result = {}
 	run_item_icon_texture_cache.clear()
 	run_state = null
-	_clear_run_guidance_for_start_screen()
+	coach_guidance.clear_run_guidance_for_start_screen()
 	meta_session_active = false
 	meta_session_location_id = ""
 	meta_last_panel_message = ""
@@ -20744,11 +19352,6 @@ func _return_to_main_menu_after_save() -> bool:
 	_restore_main_menu_surface_visibility()
 	_refresh_start_screen()
 	return true
-
-
-func _clear_run_audio_caches() -> void:
-	if procedural_music_player != null and procedural_music_player.has_method("clear_run_scoped_caches"):
-		procedural_music_player.call("clear_run_scoped_caches")
 
 
 func _restore_main_menu_surface_visibility() -> void:
@@ -20929,7 +19532,7 @@ func open_settings_menu() -> void:
 	settings_overlay.visible = true
 	settings_overlay.move_to_front()
 	_layout_settings_overlay()
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 	if modal_focus_scope != null:
 		modal_focus_scope.call("push_scope", settings_overlay)
 	settings_menu.open()
@@ -20947,7 +19550,7 @@ func close_settings_menu() -> void:
 		settings_menu.visible = false
 	if settings_overlay != null:
 		settings_overlay.visible = false
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 	if current_screen == SCREEN_START:
 		if start_menu_intro != null:
 			start_menu_intro.visible = true
@@ -20966,7 +19569,7 @@ func _on_settings_applied() -> void:
 		coach_overlay.set_tips_enabled(user_settings.coach_tips_enabled)
 	if procedural_music_player != null and user_settings != null:
 		procedural_music_player.audio_calm = bool(user_settings.audio_calm)
-		_update_procedural_music()
+		game_audio.update_procedural_music()
 	if run_state != null:
 		_render_foundation_snapshots()
 		_refresh_world_header()
@@ -21334,133 +19937,20 @@ func _refresh_developer_authored_environment() -> Dictionary:
 	return {"ok": true}
 
 
-func _on_reset_coach_tips_requested() -> void:
-	if _crt_practice_active():
-		return
-	if profile_inventory == null:
-		return
-	profile_inventory.reset_tips()
-	_persist_or_warn(profile_inventory, "Coach tips")
-	if coach_overlay != null:
-		coach_overlay.reset_seen()
-
-
 func _on_coach_lesson_seen(lesson_id: String) -> void:
-	if _crt_practice_active():
-		return
-	if library != null and TutorialFlowScript.lesson_is_tutorial(lesson_id, library.tutorial_lessons):
-		return
-	if profile_inventory == null or not profile_inventory.mark_tip_seen(lesson_id):
-		return
-	_persist_or_warn(profile_inventory, "Coach progress")
+	coach_guidance.on_coach_lesson_seen(lesson_id)
 
 
 func _on_coach_lesson_completed(lesson_id: String) -> void:
-	if _crt_practice_active():
-		return
-	if run_state == null or library == null or not TutorialFlowScript.lesson_is_tutorial(lesson_id, library.tutorial_lessons):
-		return
-	var completed: Dictionary = run_state.narrative_flags.get("tutorial_lessons_completed", {}) if typeof(run_state.narrative_flags.get("tutorial_lessons_completed", {})) == TYPE_DICTIONARY else {}
-	completed[lesson_id] = true
-	run_state.narrative_flags["tutorial_lessons_completed"] = completed
-	if lesson_id == "tutorial_buy_remaining_store_item":
-		for action_id_value in TutorialFlowScript.lesson_allowed_action_ids(lesson_id, library.tutorial_lessons):
-			var action_id := str(action_id_value)
-			if action_id.begins_with("item:"):
-				_consume_recorded_tutorial_action(action_id)
-	tutorial_action_resume_generation_counter += 1
-	tutorial_action_resume_active_generation = tutorial_action_resume_generation_counter
-	call_deferred("_resume_after_completed_tutorial_action", lesson_id, tutorial_action_resume_active_generation)
+	coach_guidance.on_coach_lesson_completed(lesson_id)
 
 
 func _resume_after_completed_tutorial_action(lesson_id: String, expected_generation: int) -> void:
-	if expected_generation != tutorial_action_resume_active_generation:
-		return
-	var selected_before_boundary := selected_object_id
-	_advance_completed_tutorial_action_dialogue(lesson_id)
-	if lesson_id == TUTORIAL_META_HOME_CARD_LESSON_ID and _is_meta_session():
-		run_state.narrative_flags["tutorial_meta_home_handoff_completed"] = true
-		run_state.challenge_config["tutorial"] = false
-	_refresh_coach_at_boundary()
-	if expected_generation != tutorial_action_resume_active_generation:
-		return
-	_reconcile_focus_after_dependent_tutorial_target(selected_before_boundary)
-	_sync_coach_environment_anchor_geometry()
-
-
-func _reconcile_focus_after_dependent_tutorial_target(selected_before_boundary: String) -> void:
-	if library == null or coach_overlay == null:
-		return
-	var active_lesson_id: String = coach_overlay.active_lesson_id()
-	if active_lesson_id.is_empty():
-		return
-	var lesson := library.tutorial_lesson(active_lesson_id)
-	var anchor: Dictionary = CoachViewModelScript.resolved_anchor(lesson, _coach_context_snapshot())
-	if str(anchor.get("kind", "")) != "interactable_object":
-		return
-	var target_object_id := str(anchor.get("id", "")).strip_edges()
-	if target_object_id.is_empty():
-		return
-	if target_object_id != selected_before_boundary:
-		if not selected_before_boundary.is_empty() and selected_object_id == selected_before_boundary:
-			clear_interaction_focus(false)
-		return
-	var gating: Dictionary = lesson.get("gating", {}) if typeof(lesson.get("gating", {})) == TYPE_DICTIONARY else {}
-	var allowed_actions := JsonCoerceScript._raw_string_array(gating.get("allowed_action_ids", []))
-	if selected_object_id != target_object_id \
-			and allowed_actions.has(target_object_id) \
-			and not _interactable_object(target_object_id).is_empty():
-		focus_interactable_object(target_object_id)
-
-
-func _advance_completed_tutorial_action_dialogue(lesson_id: String) -> void:
-	if run_state == null or library == null or not run_state.is_tutorial_run():
-		return
-	var clean_lesson_id := lesson_id.strip_edges()
-	if clean_lesson_id.is_empty():
-		return
-	var event_id := "tutorial_guide:%s" % clean_lesson_id
-	var entry := run_state.pending_talk_event(event_id)
-	if entry.is_empty():
-		return
-	var context: Dictionary = entry.get("context", {}) if typeof(entry.get("context", {})) == TYPE_DICTIONARY else {}
-	if str(context.get("tutorial_lesson_id", "")).strip_edges() != clean_lesson_id:
-		return
-	var dialogue := library.dialogue(str(entry.get("dialogue_id", "")).strip_edges())
-	var node_id := str(entry.get("current_node", dialogue.get("start", ""))).strip_edges()
-	var node := _dialogue_node(dialogue, node_id)
-	var choices: Array = node.get("choices", []) if typeof(node.get("choices", [])) == TYPE_ARRAY else []
-	if choices.size() != 1 or typeof(choices[0]) != TYPE_DICTIONARY:
-		return
-	var choice: Dictionary = choices[0]
-	var choice_id := str(choice.get("id", "")).strip_edges()
-	if choice_id.is_empty() or not bool(choice.get("end", false)) or not _dialogue_choice_effects(choice).is_empty():
-		return
-	var option_choice := _event_choice(_dialogue_option_for_entry(entry), choice_id)
-	if option_choice.is_empty() or not bool(option_choice.get("enabled", true)):
-		return
-	_resolve_dialogue_choice(entry, choice_id)
+	coach_guidance.resume_after_completed_tutorial_action(lesson_id, expected_generation)
 
 
 func _on_coach_dialogue_requested(lesson_id: String, dialogue_id: String, dialogue_node: String) -> void:
-	if run_state == null or not run_state.is_tutorial_run() or dialogue_id.is_empty():
-		return
-	var lesson := library.tutorial_lesson(lesson_id) if library != null else {}
-	var anchor: Dictionary = CoachViewModelScript.resolved_anchor(lesson, _coach_context_snapshot())
-	var target_object_id := str(anchor.get("id", "")).strip_edges()
-	if str(anchor.get("kind", "")) == "interactable_object" and not selected_object_id.is_empty() and selected_object_id != target_object_id:
-		clear_interaction_focus(false)
-	var event_id := "tutorial_guide:%s" % lesson_id
-	if not run_state.pending_talk_event(event_id).is_empty():
-		_refresh_talk_dock()
-		return
-	start_dialogue(dialogue_id, {
-		"event_id": event_id,
-		"source": "tutorial_guide",
-		"source_object_id": "guide:%s" % lesson_id,
-		"start_node": dialogue_node,
-		"tutorial_lesson_id": lesson_id,
-	})
+	coach_guidance.on_coach_dialogue_requested(lesson_id, dialogue_id, dialogue_node)
 
 
 func _drunk_effect_mode() -> String:
@@ -21509,7 +19999,7 @@ func _enter_meta_location(location_id: String, tutorial_handoff: bool = false) -
 		_ensure_full_content_library_loaded()
 	if meta_collection_service == null:
 		_initialize_meta_collection()
-	var rollback := _foundation_lifecycle_snapshot()
+	var rollback := ui_recovery.foundation_lifecycle_snapshot()
 	if run_state == null or not _is_meta_session():
 		run_state = RunState.new()
 		var meta_challenge := {
@@ -21539,7 +20029,7 @@ func _enter_meta_location(location_id: String, tutorial_handoff: bool = false) -
 	run_state.run_status = RunState.RUN_STATUS_ACTIVE
 	var applied := _apply_meta_environment(clean_location)
 	if not bool(applied.get("ok", false)):
-		_restore_foundation_lifecycle_snapshot(rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
 		return applied
 	_hide_event_choice_popup()
 	_hide_run_inventory_popup()
@@ -21567,13 +20057,13 @@ func _enter_meta_location(location_id: String, tutorial_handoff: bool = false) -
 		game_test_menu.visible = false
 	if coach_overlay != null:
 		coach_overlay.suspend()
-	_configure_coach_for_run()
+	coach_guidance.configure_coach_for_run()
 	_clear_room_selections()
 	clear_interaction_focus()
 	_show_message("Home is ready." if clean_location == META_LOCATION_HOME else "Sal's Pawn Shop is open.")
 	_refresh()
 	if tutorial_handoff:
-		_defer_coach_boundary_refresh()
+		coach_guidance.defer_coach_boundary_refresh()
 	if clean_location == pawn_location and _sal_starter_offer_is_pending():
 		_resume_sal_starter_offer()
 	return applied
@@ -21594,7 +20084,7 @@ func _exit_meta_session() -> void:
 	_set_active_game_binding()
 	current_game = null
 	run_state = null
-	_clear_run_guidance_for_start_screen()
+	coach_guidance.clear_run_guidance_for_start_screen()
 	meta_session_active = false
 	meta_session_location_id = ""
 	meta_last_panel_message = ""
@@ -21610,7 +20100,7 @@ func _exit_meta_session() -> void:
 	if game_test_menu != null:
 		game_test_menu.visible = false
 	_restore_main_menu_surface_visibility()
-	_stop_procedural_music()
+	game_audio.stop_procedural_music()
 	_refresh_start_screen()
 
 
@@ -21626,17 +20116,17 @@ func _meta_pawn_location_id() -> String:
 func _apply_meta_environment(location_id: String) -> Dictionary:
 	if run_state == null:
 		return {"ok": false, "errors": ["That location requires an active session."]}
-	var rollback := _foundation_lifecycle_snapshot()
+	var rollback := ui_recovery.foundation_lifecycle_snapshot()
 	var built := _meta_environment_result(location_id)
 	var environment: Dictionary = (built.get("environment", {}) as Dictionary).duplicate(true) if typeof(built.get("environment", {})) == TYPE_DICTIONARY else {}
 	if environment.is_empty():
-		_restore_foundation_lifecycle_snapshot(rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
 		var build_error := "That location could not be prepared safely."
 		_show_message(build_error)
 		return {"ok": false, "errors": [build_error]}
-	var installed := _install_lifecycle_environment(environment)
+	var installed := ui_recovery.install_lifecycle_environment(environment)
 	if not bool(installed.get("ok", false)):
-		_restore_foundation_lifecycle_snapshot(rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
 		var install_errors := JsonCoerceScript._copy_array(installed.get("errors", []))
 		var install_error := str(install_errors[0]) if not install_errors.is_empty() else "That location could not be entered safely."
 		_show_message(install_error)
@@ -21670,9 +20160,9 @@ func _meta_home_summary_view() -> Dictionary:
 
 
 func open_meta_container(container_id: String = "") -> void:
-	_record_tutorial_action_if_authored("open_meta_container")
+	coach_guidance.record_tutorial_action_if_authored("open_meta_container")
 	if coach_overlay != null and coach_overlay.notify_action("open_meta_container"):
-		_consume_recorded_tutorial_action("open_meta_container")
+		coach_guidance.consume_recorded_tutorial_action("open_meta_container")
 	_open_meta_item_interaction(MetaItemInteractionViewModelScript.MODE_CONTAINER, selected_meta_item_key, container_id)
 
 
@@ -22189,6 +20679,8 @@ func open_game_test_menu() -> void:
 
 
 # Both the Home TV and the development launcher can enter or resume practice.
+
+
 func _open_crt_practice() -> void:
 	if _web_manual_save_pending or _crt_entry_wait_run != null:
 		return
@@ -22236,8 +20728,8 @@ func _open_crt_practice() -> void:
 			_record_autosave_failure(ERR_UNAVAILABLE, "console_entry_browser_sync_failed", autosave_dirty_generation)
 			_show_message("Finish saving your run before opening the console.")
 			return
-	var origin_lifecycle := _foundation_lifecycle_snapshot(park_run_state)
-	_protect_foundation_coach_attention(origin_lifecycle)
+	var origin_lifecycle := ui_recovery.foundation_lifecycle_snapshot(park_run_state)
+	ui_recovery.protect_foundation_coach_attention(origin_lifecycle)
 	var origin_attention: Dictionary = JsonCoerceScript._copy_dict(JsonCoerceScript._copy_dict(origin_lifecycle.get("coach", {})).get("attention", {}))
 	var retained_tween: Variant = origin_attention.get("tween")
 	var resume_attention: bool = retained_tween is Tween and retained_tween.is_valid() and retained_tween.is_running()
@@ -22246,7 +20738,7 @@ func _open_crt_practice() -> void:
 	crt_practice_origin = {
 		"lifecycle": origin_lifecycle,
 		"room_revision": run_state.room_presentation_revision() if park_run_state else 0,
-		"music": _crt_origin_music_state(),
+		"music": game_audio.crt_origin_music_state(),
 		"attention_tween": retained_tween,
 		"resume_attention": resume_attention,
 		"environment_key_input": environment_canvas.is_processing_unhandled_key_input() if environment_canvas != null else true,
@@ -22300,7 +20792,7 @@ func _return_to_crt_selector() -> void:
 	crt_practice_overlay.move_to_front()
 	game_test_menu.visible = true
 	game_test_menu.call("focus_selected_game")
-	_play_crt_menu_music()
+	game_audio.play_crt_menu_music()
 	if game_test_status_label != null:
 		game_test_status_label.text = "%d games · Practice only · Leave returns here" % _implemented_game_ids().size()
 
@@ -22317,7 +20809,7 @@ func close_game_test_menu() -> void:
 		back_to_environment()
 		return
 	var origin := crt_practice_origin
-	_release_crt_menu_music()
+	game_audio.release_crt_menu_music()
 	_reset_game_surface_runtime_state()
 	if run_ui_built:
 		_clear_input_guard_modal_state()
@@ -22326,8 +20818,8 @@ func close_game_test_menu() -> void:
 	crt_practice_origin = {}
 	generator = origin.get("generator") as RunGenerator
 	environment_runtime_scheduler = origin.get("runtime_scheduler")
-	_restore_foundation_lifecycle_snapshot(origin.get("lifecycle", {}))
-	_restore_crt_origin_music_state(JsonCoerceScript._copy_dict(origin.get("music", {})))
+	ui_recovery.restore_foundation_lifecycle_snapshot(origin.get("lifecycle", {}))
+	game_audio.restore_crt_origin_music_state(JsonCoerceScript._copy_dict(origin.get("music", {})))
 	environment_clock_fractional_minutes = float(origin.get("clock_fraction", 0.0))
 	# Preserve parked room deadlines.
 	environment_clock_epoch_offset_msec += int(origin.get("simulation_msec", 0)) - _environment_simulation_time_msec()
@@ -22336,14 +20828,14 @@ func close_game_test_menu() -> void:
 	_bind_run_state_presentation_signals()
 	if environment_canvas != null:
 		environment_canvas.set_process_unhandled_key_input(bool(origin.get("environment_key_input", true)))
-	var restored_coach := {"coach": _coach_lifecycle_snapshot()}
-	_protect_foundation_coach_attention(restored_coach)
+	var restored_coach := {"coach": ui_recovery.coach_lifecycle_snapshot()}
+	ui_recovery.protect_foundation_coach_attention(restored_coach)
 	var parked_room_revision := int(origin.get("room_revision", 0))
 	if parked_room_revision != 0:
 		_refresh_foundation(parked_room_revision)
 	else:
 		_refresh()
-	_restore_coach_lifecycle_snapshot(JsonCoerceScript._copy_dict(restored_coach.get("coach", {})))
+	ui_recovery.restore_coach_lifecycle_snapshot(JsonCoerceScript._copy_dict(restored_coach.get("coach", {})))
 	var retained_tween: Variant = origin.get("attention_tween")
 	if bool(origin.get("resume_attention", false)) and retained_tween is Tween and retained_tween.is_valid():
 		retained_tween.play()
@@ -22407,15 +20899,15 @@ func start_game_test_session(game_id: String, variant_id: String = "") -> Dictio
 		return {"ok": false, "errors": ["Could not load %s." % game_id]}
 	if not variant_id.is_empty() and not game.practice_variants().has(variant_id):
 		return {"ok":false, "errors":["Unknown practice variant for %s." % game_id]}
-	var rollback := _foundation_lifecycle_snapshot()
-	_protect_foundation_coach_attention(rollback)
+	var rollback := ui_recovery.foundation_lifecycle_snapshot()
+	ui_recovery.protect_foundation_coach_attention(rollback)
 	var result := _start_game_test_session_with_lifecycle_snapshot(game_id, game, rollback, variant_id)
-	_commit_foundation_coach_attention(rollback)
+	ui_recovery.commit_foundation_coach_attention(rollback)
 	return result
 
 
 func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: GameModule, rollback: Dictionary, variant_id: String) -> Dictionary:
-	_release_crt_menu_music()
+	game_audio.release_crt_menu_music()
 	run_state = RunState.new()
 	run_state.start_new(_game_test_seed(game_id))
 	run_state.challenge_config["exclude_profile_stats"] = true
@@ -22431,9 +20923,9 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	var environment := _game_test_environment(game_id, game, variant_id)
 	environment_runtime_scheduler.clear()
 	_prepare_game_test_prerequisites(game_id, environment)
-	var installed := _install_lifecycle_environment(environment)
+	var installed := ui_recovery.install_lifecycle_environment(environment)
 	if not bool(installed.get("ok", false)):
-		_restore_foundation_lifecycle_snapshot(rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
 		var install_errors := JsonCoerceScript._copy_array(installed.get("errors", []))
 		var install_error := str(install_errors[0]) if not install_errors.is_empty() else "Could not enter the test room."
 		_return_to_crt_selector()
@@ -22469,7 +20961,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	var state_key := str(environment.local_narrative_flags.get("practice_start_fixture", game_id))
 	if environment.game_states.has(variant_id): state_key = variant_id
 	if not enter_game(game_id, state_key):
-		_restore_foundation_lifecycle_snapshot(rollback)
+		ui_recovery.restore_foundation_lifecycle_snapshot(rollback)
 		_return_to_crt_selector()
 		return {"ok": false, "errors": ["Could not enter the test game."]}
 	return {"ok": true, "errors": [], "environment": run_state.current_environment.duplicate(true)}
@@ -22579,7 +21071,7 @@ func _hide_run_menu() -> void:
 		if run_menu_overlay.visible and modal_focus_scope != null:
 			modal_focus_scope.call("pop_scope", run_menu_overlay)
 		run_menu_overlay.visible = false
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 
 
 func _refresh_run_menu() -> void:
@@ -22659,14 +21151,7 @@ func _refresh_run_menu() -> void:
 
 
 func _configure_coach_for_run() -> void:
-	if coach_overlay == null:
-		return
-	coach_overlay.set_lessons(library.tutorial_lessons if library != null else [])
-	coach_overlay.restore_seen(profile_inventory.tips_seen if profile_inventory != null else {})
-	coach_overlay.set_tips_enabled(user_settings == null or user_settings.coach_tips_enabled)
-	if run_state != null and run_state.is_tutorial_run():
-		var completed: Dictionary = run_state.narrative_flags.get("tutorial_lessons_completed", {}) if typeof(run_state.narrative_flags.get("tutorial_lessons_completed", {})) == TYPE_DICTIONARY else {}
-		coach_overlay.begin_tutorial_run(completed)
+	coach_guidance.configure_coach_for_run()
 
 
 func current_run_menu_snapshot() -> Dictionary:
@@ -23229,7 +21714,7 @@ func _tutorial_bronze_home_handoff_ready() -> bool:
 		and str(run_state.narrative_flags.get("demo_victory_route", "")) == "tutorial_bronze_card" \
 		and profile_inventory != null \
 		and profile_inventory.tutorial_completed \
-		and _starter_card_count() > 0
+		and coach_guidance.starter_card_count() > 0
 
 
 func _enter_tutorial_meta_home_handoff() -> void:
@@ -24111,304 +22596,33 @@ func _position_event_choice_popup() -> void:
 
 
 func _open_numbers_surface(source_id: String) -> bool:
-	if run_state == null or event_choice_popup_overlay == null or event_choice_popup_choices_list == null:
-		return false
-	numbers_surface_source_id = source_id
-	_render_numbers_surface()
-	return true
-
-
-func _render_numbers_surface(result_message: String = "") -> void:
-	if run_state == null or event_choice_popup_overlay == null or event_choice_popup_choices_list == null:
-		return
-	var source_id := numbers_surface_source_id
-	var status := run_state.numbers_status()
-	var desk := run_state.numbers_desk_status() if source_id == "desk" else {}
-	var silas := run_state.numbers_silas_status() if source_id == "silas" else {}
-	var venue: Dictionary = {}
-	var venue_id := str(run_state.current_environment.get("archetype_id", run_state.current_world_node_id()))
-	for venue_value in JsonCoerceScript._copy_array(status.get("venue_status", [])):
-		if typeof(venue_value) == TYPE_DICTIONARY and str((venue_value as Dictionary).get("id", "")) == venue_id:
-			venue = (venue_value as Dictionary).duplicate(true)
-			break
-	pending_event_choice_popup_event_id = ""
-	pending_event_choice_popup_focus_choice_id = ""
-	pending_event_choice_popup_snapshot = {
-		"visible": true,
-		"popup_type": "numbers_surface",
-		"blocking": true,
-		"dismissible": true,
-		"source_id": source_id,
-		"venue_id": venue_id,
-		"book_open": bool(venue.get("open", false)),
-		"desk": desk.duplicate(true),
-		"silas": silas.duplicate(true),
-		"reduce_motion": user_settings != null and user_settings.reduce_motion,
-	}
-	if event_choice_popup_title_label != null:
-		event_choice_popup_title_label.text = "Silas Crow" if source_id == "silas" else "The Numbers Desk" if source_id == "desk" else "%s Numbers Book" % str(venue.get("label", "Local"))
-	if event_choice_popup_summary_label != null:
-		if not result_message.strip_edges().is_empty():
-			event_choice_popup_summary_label.text = result_message
-		elif source_id == "silas":
-			event_choice_popup_summary_label.text = "Silas keeps the exchange short and the paper out of sight."
-		elif source_id == "desk":
-			event_choice_popup_summary_label.text = "Write a slip, take Lucky's route, or prepare crew paper."
-		elif bool(venue.get("post_source", false)) and not str(status.get("published_number", "")).is_empty():
-			event_choice_popup_summary_label.text = "The posted board reads %s." % str(status.get("published_number", ""))
-		elif not str(status.get("published_number", "")).is_empty():
-			event_choice_popup_summary_label.text = "The handle you carried here is %s. This window is still open." % str(status.get("published_number", "")) if bool(venue.get("open", false)) else "The handle you carried here is %s. This window is closed." % str(status.get("published_number", ""))
-		else:
-			event_choice_popup_summary_label.text = "Today's window is open." if bool(venue.get("open", false)) else "Today's window is closed."
-	_clear_event_choice_popup_choices()
-	numbers_digit_options = []
-	numbers_surface_allocation_inputs = {}
-	numbers_stake_input = null
-	numbers_play_type_option = null
-	numbers_slip_submit_button = null
-	numbers_runner_button = null
-	numbers_fix_button = null
-	numbers_allocation_submit_button = null
-	if source_id == "silas":
-		_build_numbers_silas_controls(silas)
-	else:
-		_build_numbers_slip_history()
-		_build_numbers_slip_controls(venue)
-		if source_id == "desk":
-			_build_numbers_desk_controls(desk)
-	_add_card_button(event_choice_popup_choices_list, "Back", Callable(self, "_hide_event_choice_popup"))
-	_present_event_choice_popup()
-
-
-func _build_numbers_slip_history() -> void:
-	var history := run_state.numbers_recent_slips()
-	if history.is_empty():
-		return
-	var section := VBoxContainer.new()
-	section.name = "NumbersSlipHistory"
-	section.add_theme_constant_override("separation", 4)
-	event_choice_popup_choices_list.add_child(section)
-	section.add_child(_label("Recent slips (last 6)", 14))
-	for slip_value in history:
-		var slip: Dictionary = slip_value
-		var result_text := "Waiting for draw"
-		match str(slip.get("status", "")):
-			"settled":
-				result_text = "Settled: paid $%d" % int(slip.get("payout", 0))
-			"confiscated":
-				result_text = "Confiscated"
-			"unknown":
-				result_text = "Status unavailable"
-		var play_type := "Box" if str(slip.get("play_type", "")) == "box" else "Straight"
-		section.add_child(_muted_label("Draw %d - %s\n%s %s - $%d - %s" % [
-			int(slip.get("draw", 1)), str(slip.get("venue_label", "Local book")),
-			str(slip.get("digits", "")), play_type, int(slip.get("stake", 0)), result_text,
-		], 13))
-
-
-func _build_numbers_slip_controls(venue: Dictionary) -> void:
-	var form := VBoxContainer.new()
-	form.name = "NumbersSlipForm"
-	form.add_theme_constant_override("separation", 6)
-	event_choice_popup_choices_list.add_child(form)
-	form.add_child(_label("Three-digit slip", 14))
-	var digits_row := HBoxContainer.new()
-	digits_row.add_theme_constant_override("separation", 8)
-	form.add_child(digits_row)
-	for digit_index in range(3):
-		var digit_option := OptionButton.new()
-		digit_option.name = "NumbersDigit%d" % (digit_index + 1)
-		digit_option.custom_minimum_size = Vector2(72, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-		for digit in range(10):
-			digit_option.add_item(str(digit), digit)
-		digit_option.select(0)
-		digits_row.add_child(digit_option)
-		numbers_digit_options.append(digit_option)
-	var terms_row := HBoxContainer.new()
-	terms_row.add_theme_constant_override("separation", 8)
-	form.add_child(terms_row)
-	numbers_play_type_option = OptionButton.new()
-	numbers_play_type_option.name = "NumbersPlayType"
-	numbers_play_type_option.add_item("Straight")
-	numbers_play_type_option.add_item("Box")
-	numbers_play_type_option.custom_minimum_size = Vector2(150, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	numbers_play_type_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	terms_row.add_child(numbers_play_type_option)
-	numbers_stake_input = SpinBox.new()
-	numbers_stake_input.name = "NumbersStakeInput"
-	numbers_stake_input.min_value = 1.0
-	numbers_stake_input.max_value = 20.0
-	numbers_stake_input.step = 1.0
-	numbers_stake_input.rounded = true
-	numbers_stake_input.value = 1.0
-	numbers_stake_input.prefix = "$"
-	numbers_stake_input.custom_minimum_size = Vector2(130, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-	terms_row.add_child(numbers_stake_input)
-	var book_open := bool(venue.get("open", false))
-	numbers_slip_submit_button = _add_card_button(form, "Write Slip", Callable(self, "_confirm_numbers_slip"), not book_open, true)
-	numbers_slip_submit_button.name = "NumbersSlipSubmit"
-	if not book_open:
-		form.add_child(_muted_label("This clerk is no longer taking today's paper.", 12))
-
-
-func _build_numbers_silas_controls(silas: Dictionary) -> void:
-	var tip_button := _add_card_button(event_choice_popup_choices_list, "Buy a quiet route tip - $12", Callable(self, "_buy_numbers_silas_tip").bind(false), run_state.bankroll < 12 or not bool(silas.get("tip_available", true)), true)
-	tip_button.name = "NumbersSilasTip"
-	if bool(silas.get("handle_available", false)):
-		var handle_button := _add_card_button(event_choice_popup_choices_list, "Buy today's handle - $24", Callable(self, "_buy_numbers_silas_tip").bind(true), run_state.bankroll < 24)
-		handle_button.name = "NumbersSilasHandle"
-
-
-func _build_numbers_desk_controls(desk: Dictionary) -> void:
-	var runner_rank := str(desk.get("lucky_rank", "outsider")).capitalize()
-	var runner_active := bool(desk.get("runner_active", false))
-	numbers_runner_button = _add_card_button(event_choice_popup_choices_list, "Lucky's Collection Route" if not runner_active else "Lucky's Route Is Moving", Callable(self, "_start_numbers_collection"), not bool(desk.get("runner_available", false)))
-	numbers_runner_button.name = "NumbersRunnerStart"
-	if not bool(desk.get("runner_available", false)):
-		event_choice_popup_choices_list.add_child(_muted_label("Lucky rank: %s. Collection work opens at Associate and only while the streets are clear." % runner_rank, 12))
-	var fix_stage := str(desk.get("fix_stage", "locked"))
-	if fix_stage == "ready":
-		numbers_fix_button = _add_card_button(event_choice_popup_choices_list, "Move the Fix Package", Callable(self, "_start_numbers_fix"), not bool(desk.get("fix_available", false)), true)
-		numbers_fix_button.name = "NumbersFixStart"
-		if not bool(desk.get("fix_available", false)):
-			event_choice_popup_choices_list.add_child(_muted_label("Finish the active streets work before moving the fix package.", 12))
-	elif fix_stage == "camouflage":
-		_build_numbers_allocation_controls(JsonCoerceScript._copy_array(desk.get("venues", [])))
-	elif fix_stage == "bribe_running":
-		event_choice_popup_choices_list.add_child(_muted_label("The fix package is moving through the streets.", 12))
-	elif fix_stage == "payday":
-		event_choice_popup_choices_list.add_child(_muted_label("The crew paper is placed. The desk is waiting on the handle.", 12))
-	else:
-		event_choice_popup_choices_list.add_child(_muted_label("The fix requires Lucky and Mags at Made rank. Lucky: %s. Mags: %s." % [runner_rank, str(desk.get("mags_rank", "outsider")).capitalize()], 12))
-
-
-func _build_numbers_allocation_controls(venues: Array) -> void:
-	var allocation_card := VBoxContainer.new()
-	allocation_card.name = "NumbersAllocationForm"
-	allocation_card.add_theme_constant_override("separation", 5)
-	event_choice_popup_choices_list.add_child(allocation_card)
-	allocation_card.add_child(_label("Camouflage allocation", 14))
-	allocation_card.add_child(_muted_label("Choose up to $20 per book and fund at least three books from your bankroll. Concentrated paper draws heat.", 12))
-	for venue_value in venues:
-		if typeof(venue_value) != TYPE_DICTIONARY:
-			continue
-		var venue: Dictionary = venue_value
-		var venue_id := str(venue.get("id", ""))
-		if venue_id.is_empty():
-			continue
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var venue_label := _label(str(venue.get("label", "Book")), 12)
-		venue_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(venue_label)
-		var input := SpinBox.new()
-		input.name = "NumbersAllocation_%s" % venue_id
-		input.min_value = 0.0
-		input.max_value = 20.0
-		input.step = 1.0
-		input.rounded = true
-		input.value = 0.0
-		input.custom_minimum_size = Vector2(120, MIN_NATIVE_TOUCH_TARGET_HEIGHT)
-		row.add_child(input)
-		allocation_card.add_child(row)
-		numbers_surface_allocation_inputs[venue_id] = input
-	numbers_allocation_submit_button = _add_card_button(allocation_card, "Place the Crew Paper", Callable(self, "_submit_numbers_allocation"), false, true)
-	numbers_allocation_submit_button.name = "NumbersAllocationSubmit"
+	return numbers_desk.open_numbers_surface(source_id)
 
 
 func _confirm_numbers_slip() -> void:
-	if run_state == null or numbers_digit_options.size() != 3 or numbers_stake_input == null or numbers_play_type_option == null:
-		return
-	var digits := ""
-	for option_value in numbers_digit_options:
-		if option_value is OptionButton:
-			digits += str((option_value as OptionButton).get_selected_id())
-	var play_type := numbers_play_type_option.get_item_text(numbers_play_type_option.selected).to_lower()
-	var result := run_state.numbers_buy_slip(digits, int(numbers_stake_input.value), play_type)
-	_publish_numbers_result(result, "buy_slip", "numbers_book")
-	if bool(result.get("ok", false)):
-		_autosave_foundation_run("Numbers slip saved.")
-		_refresh_world_header()
-	_render_numbers_surface(str(result.get("message", "The clerk returns the pencil.")))
+	numbers_desk.confirm_numbers_slip()
 
 
 func _buy_numbers_silas_tip(today_number: bool) -> void:
-	if run_state == null:
-		return
-	var result := run_state.numbers_buy_silas_tip(today_number)
-	_publish_numbers_result(result, "buy_today_handle" if today_number else "buy_route_tip", "silas")
-	if bool(result.get("ok", false)):
-		_autosave_foundation_run("Silas exchange saved.")
-		_refresh_world_header()
-	var message := str(result.get("message", "Silas folds the paper away."))
-	if bool(result.get("ok", false)) and today_number and not str(result.get("number", "")).is_empty():
-		message = "%s Today's handle: %s." % [message, str(result.get("number", ""))]
-	_render_numbers_surface(message)
-
-
-func _publish_numbers_result(result: Dictionary, action_id: String, source_id: String) -> void:
-	var canonical := result.duplicate(true)
-	canonical["type"] = "game_hook"
-	canonical["source_id"] = source_id
-	canonical["action_id"] = action_id
-	var deltas_value: Variant = canonical.get("deltas", {})
-	var deltas: Dictionary = deltas_value as Dictionary if typeof(deltas_value) == TYPE_DICTIONARY else {}
-	canonical["bankroll_delta"] = int(canonical.get("bankroll_delta", deltas.get("bankroll_delta", 0)))
-	canonical["deltas"] = deltas
-	last_game_result = {}
-	last_item_result = {}
-	last_hook_result = canonical
-	_show_message(str(canonical.get("message", "The Numbers exchange is recorded.")))
-	_refresh_environment_result_feedback()
-	_refresh_embedded_action_hud()
+	numbers_desk.buy_numbers_silas_tip(today_number)
 
 
 func _start_numbers_collection() -> void:
-	if run_state == null:
-		return
-	var result := run_state.numbers_begin_collection_route()
-	if not bool(result.get("ok", false)):
-		_render_numbers_surface(str(result.get("message", "Lucky keeps the bag.")))
-		return
-	_hide_event_choice_popup()
-	_autosave_foundation_run("Numbers route saved.")
-	_show_message("Lucky hands over a sealed collection bag.")
-	_refresh()
+	numbers_desk.start_numbers_collection()
 
 
 func _start_numbers_fix() -> void:
-	if run_state == null:
-		return
-	var result := run_state.numbers_begin_fix_bribe()
-	if not bool(result.get("ok", false)):
-		_render_numbers_surface(str(result.get("message", "Lucky leaves the envelope facedown.")))
-		return
-	_hide_event_choice_popup()
-	_autosave_foundation_run("Fix package saved.")
-	_show_message("The bribe package is live. Finish the streets run, then return to this desk.")
-	_refresh()
+	numbers_desk.start_numbers_fix()
 
 
 func _submit_numbers_allocation() -> void:
-	if run_state == null:
-		return
-	var allocations: Dictionary = {}
-	for venue_value in numbers_surface_allocation_inputs.keys():
-		var venue_id := str(venue_value)
-		var input: Variant = numbers_surface_allocation_inputs.get(venue_value)
-		if input is SpinBox and int((input as SpinBox).value) > 0:
-			allocations[venue_id] = int((input as SpinBox).value)
-	var result := run_state.numbers_fix_allocate(allocations)
-	if bool(result.get("ok", false)):
-		_autosave_foundation_run("Numbers allocation saved.")
-		_refresh_world_header()
-	_render_numbers_surface(str(result.get("message", "The crew paper is placed." if bool(result.get("ok", false)) else "The desk rejects that spread.")))
+	numbers_desk.submit_numbers_allocation()
 
 
 func _hide_event_choice_popup(clear_snapshot: bool = true) -> void:
 	if event_choice_popup_overlay != null:
 		event_choice_popup_overlay.visible = false
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 	_clear_event_choice_popup_choices()
 	if event_choice_popup_panel != null:
 		event_choice_popup_panel.position = Vector2.ZERO
@@ -24478,7 +22692,7 @@ func _open_run_inventory_popup(mode: String = "inspect", container_id: String = 
 	run_inventory_popup_mode = mode
 	run_inventory_context_container_id = container_id
 	run_inventory_screen.open(_run_inventory_popup_model(mode, container_id))
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 	_sync_run_inventory_selection_from_screen()
 
 
@@ -24533,7 +22747,7 @@ func _hide_run_inventory_popup() -> void:
 	_inventory_inspection_room_stamp = PackedInt64Array()
 	if run_inventory_screen != null:
 		run_inventory_screen.close()
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 	run_inventory_popup_mode = ""
 	run_inventory_context_container_id = ""
 	selected_run_inventory_item_id = ""
@@ -24552,7 +22766,7 @@ func _open_run_journal_popup() -> void:
 		run_journal_scroll.scroll_vertical = 0
 	run_journal_overlay.visible = true
 	run_journal_overlay.move_to_front()
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 	_position_run_journal_popup()
 	if modal_focus_scope != null:
 		modal_focus_scope.call("push_scope", run_journal_overlay, run_journal_close_button)
@@ -24663,7 +22877,7 @@ func _hide_run_journal_popup() -> void:
 		if run_journal_overlay.visible and modal_focus_scope != null:
 			modal_focus_scope.call("pop_scope", run_journal_overlay)
 		run_journal_overlay.visible = false
-	_sync_coach_focus_visibility()
+	coach_guidance.sync_coach_focus_visibility()
 	if run_journal_list != null:
 		_clear(run_journal_list)
 	if run_journal_scroll != null:
@@ -25051,28 +23265,7 @@ func _refresh_world_map_overlay_after_layout() -> void:
 		_position_world_map_detail_popup(world_map_layout_snapshot, focus_changed)
 	elif focus_changed or modal_focus_scope == null or modal_focus_scope.call("active_root") != world_map_overlay:
 		_refresh_world_map_focus_scope()
-	_sync_coach_world_map_anchor_geometry()
-
-
-func _sync_coach_world_map_anchor_geometry(sync_talk_dock: bool = true) -> void:
-	if coach_overlay == null or world_map_overlay_controller == null or not _world_map_overlay_is_visible():
-		return
-	if coach_overlay.active_anchor_kind() != "hud_element":
-		return
-	var anchor_id: String = coach_overlay.active_anchor_id()
-	if not anchor_id.begins_with("travel:"):
-		return
-	var node_id: String = anchor_id.trim_prefix("travel:")
-	var selected_node_id := selected_world_map_node_id.strip_edges()
-	if not selected_node_id.is_empty():
-		var coach_snapshot: Dictionary = coach_overlay.current_snapshot()
-		var allowed_actions: Array = coach_snapshot.get("allowed_action_ids", []) if typeof(coach_snapshot.get("allowed_action_ids", [])) == TYPE_ARRAY else []
-		if allowed_actions.has("travel:%s" % selected_node_id):
-			node_id = selected_node_id
-	coach_overlay.update_active_anchor_rect("hud_element", anchor_id, world_map_overlay_controller.global_rect_for_node(node_id))
-	_sync_coach_focus_visibility()
-	if sync_talk_dock:
-		_sync_talk_dock_coach_avoid_rect()
+	coach_guidance.sync_coach_world_map_anchor_geometry()
 
 
 func _world_map_node_ids(snapshot: Dictionary) -> Array:
@@ -25505,622 +23698,16 @@ func _compact_run_hud_enabled() -> bool:
 	return width > 0.0 and width <= RUN_HUD_COMPACT_MAX_WIDTH
 
 
-func _defer_coach_boundary_refresh() -> void:
-	deferred_coach_refresh_generation_counter += 1
-	deferred_coach_refresh_active_generation = deferred_coach_refresh_generation_counter
-	call_deferred("_refresh_coach_at_boundary_if_current", deferred_coach_refresh_active_generation)
-
-
 func _refresh_coach_at_boundary_if_current(expected_generation: int) -> void:
-	if expected_generation != deferred_coach_refresh_active_generation:
-		return
-	_refresh_coach_at_boundary()
+	coach_guidance.refresh_coach_at_boundary_if_current(expected_generation)
 
 
 func _refresh_coach_at_boundary(surface_transition_wait_satisfied: bool = false) -> void:
-	if crystal_ball_reveal != null and crystal_ball_reveal.is_open():
-		return
-	if _crt_practice_active():
-		if coach_overlay != null:
-			coach_overlay.suspend()
-		return
-	if coach_overlay == null or run_state == null or current_screen == SCREEN_START:
-		return
-	if travel_presentation_active:
-		coach_overlay.set_presentation_suspended(true)
-		return
-	if TutorialFlowScript.repair_legacy_tutorial_save(run_state):
-		var repaired_completed: Dictionary = run_state.narrative_flags.get("tutorial_lessons_completed", {}) if typeof(run_state.narrative_flags.get("tutorial_lessons_completed", {})) == TYPE_DICTIONARY else {}
-		coach_overlay.begin_tutorial_run(repaired_completed)
-	if _run_inventory_popup_is_visible():
-		return
-	if not surface_transition_wait_satisfied \
-			and run_state.is_tutorial_run() \
-			and current_screen == SCREEN_GAME \
-			and current_game != null \
-			and game_surface_canvas != null \
-			and game_surface_canvas.surface_transition_animation_active():
-		_schedule_game_coach_refresh_after_draw()
-		return
-	coach_overlay.evaluate_at_boundary(_coach_context_snapshot())
-	_reconcile_tutorial_guardrail_dialogue()
-	_focus_grand_casino_tutorial_table_lesson()
-	_focus_tutorial_meta_home_card_lesson()
-	_complete_preperformed_tutorial_actions()
-	_focus_tutorial_corner_store_purchase_lesson()
-	_sync_coach_environment_anchor_geometry()
-	_sync_coach_game_surface_anchor_geometry()
-	_sync_coach_focus_visibility()
-	_sync_talk_dock_coach_avoid_rect()
-	if crystal_ball_service != null:
-		crystal_ball_service.request_refresh()
-
-
-func _reconcile_tutorial_guardrail_dialogue() -> void:
-	if tutorial_guardrail_dialogue_reconcile_active \
-			or coach_overlay == null \
-			or run_state == null \
-			or not run_state.is_tutorial_run():
-		return
-	var lesson_id: String = coach_overlay.active_lesson_id()
-	if lesson_id.is_empty() or lesson_id.begins_with("tutorial_recovery:"):
-		return
-	var event_id := "tutorial_guide:%s" % lesson_id
-	var pending := not run_state.pending_talk_event(event_id).is_empty()
-	tutorial_guardrail_dialogue_reconcile_active = true
-	var requested: bool = coach_overlay.reconcile_active_dialogue(pending)
-	tutorial_guardrail_dialogue_reconcile_active = false
-	if requested:
-		_refresh_talk_dock()
-
-
-func _focus_grand_casino_tutorial_table_lesson() -> void:
-	if coach_overlay == null \
-			or coach_overlay.active_lesson_id() != TUTORIAL_GRAND_TABLE_LESSON_ID \
-			or _coach_visible_surface_screen() != SCREEN_ENVIRONMENT \
-			or selected_object_id == TUTORIAL_GRAND_TABLE_OBJECT_ID:
-		return
-	focus_interactable_object(TUTORIAL_GRAND_TABLE_OBJECT_ID)
-
-
-func _focus_tutorial_meta_home_card_lesson() -> void:
-	if coach_overlay == null \
-			or coach_overlay.active_lesson_id() != TUTORIAL_META_HOME_CARD_LESSON_ID \
-			or not _is_meta_session() \
-			or selected_object_id.begins_with("meta_container:"):
-		return
-	for object_value in _interactable_object_view_list():
-		if typeof(object_value) != TYPE_DICTIONARY:
-			continue
-		var object_id := str((object_value as Dictionary).get("object_id", ""))
-		if object_id.begins_with("meta_container:"):
-			focus_interactable_object(object_id)
-			return
-
-
-func _focus_tutorial_corner_store_purchase_lesson() -> void:
-	if coach_overlay == null \
-			or not TUTORIAL_CORNER_STORE_PURCHASE_LESSON_IDS.has(coach_overlay.active_lesson_id()) \
-			or _coach_visible_surface_screen() != SCREEN_ENVIRONMENT \
-			or _item_purchase_result_owns_room_focus():
-		return
-	var lesson := library.tutorial_lesson(coach_overlay.active_lesson_id()) if library != null else {}
-	var anchor: Dictionary = CoachViewModelScript.resolved_anchor(lesson, _coach_context_snapshot())
-	if str(anchor.get("kind", "")) != "interactable_object":
-		return
-	var target_object_id := str(anchor.get("id", "")).strip_edges()
-	if target_object_id.is_empty() or target_object_id == selected_object_id or _interactable_object(target_object_id).is_empty():
-		return
-	focus_interactable_object(target_object_id)
-
-
-func _item_purchase_result_owns_room_focus() -> bool:
-	return current_screen == SCREEN_RESULT \
-			and not pending_post_purchase_affinity_result.is_empty()
-
-
-func _record_tutorial_action_if_authored(action_id: String) -> void:
-	if run_state == null or library == null or not run_state.is_tutorial_run():
-		return
-	var clean_action_id := action_id.strip_edges()
-	if clean_action_id.is_empty():
-		return
-	var authored := false
-	var completed: Dictionary = run_state.narrative_flags.get("tutorial_lessons_completed", {}) if typeof(run_state.narrative_flags.get("tutorial_lessons_completed", {})) == TYPE_DICTIONARY else {}
-	for lesson_value in library.tutorial_lessons:
-		if typeof(lesson_value) != TYPE_DICTIONARY:
-			continue
-		var lesson: Dictionary = lesson_value
-		if str(lesson.get("scope", "")) != "tutorial_run":
-			continue
-		if bool(completed.get(str(lesson.get("id", "")), false)):
-			continue
-		var completion: Dictionary = lesson.get("completion", {}) if typeof(lesson.get("completion", {})) == TYPE_DICTIONARY else {}
-		match str(completion.get("type", "")):
-			"anchored_action":
-				var expected := str(completion.get("action_id", "")).strip_edges()
-				if expected.is_empty():
-					var anchor: Dictionary = lesson.get("anchor", {}) if typeof(lesson.get("anchor", {})) == TYPE_DICTIONARY else {}
-					expected = str(anchor.get("id", "")).strip_edges()
-				authored = expected == clean_action_id
-			"one_of_actions":
-				authored = JsonCoerceScript._raw_string_array(completion.get("action_ids", [])).has(clean_action_id)
-		if authored:
-			break
-	if not authored:
-		return
-	var performed: Dictionary = run_state.narrative_flags.get("tutorial_actions_performed", {}) if typeof(run_state.narrative_flags.get("tutorial_actions_performed", {})) == TYPE_DICTIONARY else {}
-	performed[clean_action_id] = true
-	run_state.narrative_flags["tutorial_actions_performed"] = performed
-	var contexts: Dictionary = run_state.narrative_flags.get("tutorial_action_contexts", {}) if typeof(run_state.narrative_flags.get("tutorial_action_contexts", {})) == TYPE_DICTIONARY else {}
-	contexts[clean_action_id] = {
-		"environment_archetype": str(run_state.current_environment.get("archetype_id", "")),
-		"screen": current_screen,
-		"game_id": current_game.get_id() if current_game != null else "",
-	}
-	run_state.narrative_flags["tutorial_action_contexts"] = contexts
-
-
-func _consume_recorded_tutorial_action(action_id: String) -> void:
-	if run_state == null or not run_state.is_tutorial_run():
-		return
-	var performed: Dictionary = run_state.narrative_flags.get("tutorial_actions_performed", {}) if typeof(run_state.narrative_flags.get("tutorial_actions_performed", {})) == TYPE_DICTIONARY else {}
-	var clean_action_id := action_id.strip_edges()
-	if clean_action_id.is_empty() or not performed.has(clean_action_id):
-		return
-	performed.erase(clean_action_id)
-	run_state.narrative_flags["tutorial_actions_performed"] = performed
-	var contexts: Dictionary = run_state.narrative_flags.get("tutorial_action_contexts", {}) if typeof(run_state.narrative_flags.get("tutorial_action_contexts", {})) == TYPE_DICTIONARY else {}
-	contexts.erase(clean_action_id)
-	run_state.narrative_flags["tutorial_action_contexts"] = contexts
-
-
-func _complete_preperformed_tutorial_actions() -> void:
-	if coach_overlay == null or run_state == null or library == null or not run_state.is_tutorial_run():
-		return
-	var performed: Dictionary = run_state.narrative_flags.get("tutorial_actions_performed", {}) if typeof(run_state.narrative_flags.get("tutorial_actions_performed", {})) == TYPE_DICTIONARY else {}
-	if performed.is_empty():
-		return
-	var performed_contexts: Dictionary = run_state.narrative_flags.get("tutorial_action_contexts", {}) if typeof(run_state.narrative_flags.get("tutorial_action_contexts", {})) == TYPE_DICTIONARY else {}
-	for _index in range(16):
-		var lesson_id: String = coach_overlay.active_lesson_id()
-		if lesson_id.is_empty():
-			return
-		var lesson := library.tutorial_lesson(lesson_id)
-		var trigger: Dictionary = lesson.get("trigger", {}) if typeof(lesson.get("trigger", {})) == TYPE_DICTIONARY else {}
-		if str(lesson.get("delivery", "coach")) == "dialogue" and not str(trigger.get("game_id", "")).strip_edges().is_empty():
-			return
-		var completion: Dictionary = lesson.get("completion", {}) if typeof(lesson.get("completion", {})) == TYPE_DICTIONARY else {}
-		var action_ids: Array = []
-		match str(completion.get("type", "")):
-			"anchored_action":
-				var action_id := str(completion.get("action_id", "")).strip_edges()
-				if action_id.is_empty():
-					var anchor: Dictionary = lesson.get("anchor", {}) if typeof(lesson.get("anchor", {})) == TYPE_DICTIONARY else {}
-					action_id = str(anchor.get("id", "")).strip_edges()
-				if not action_id.is_empty():
-					action_ids.append(action_id)
-			"one_of_actions":
-				action_ids = JsonCoerceScript._raw_string_array(completion.get("action_ids", []))
-			_:
-				return
-		var matched_action := ""
-		for action_id_value in action_ids:
-			var candidate := str(action_id_value)
-			if bool(performed.get(candidate, false)) and _recorded_tutorial_action_matches_lesson(candidate, lesson, performed_contexts):
-				matched_action = candidate
-				break
-		if matched_action.is_empty() or not coach_overlay.notify_action(matched_action):
-			return
-		_consume_recorded_tutorial_action(matched_action)
-		coach_overlay.evaluate_at_boundary(_coach_context_snapshot())
-
-
-func _recorded_tutorial_action_matches_lesson(action_id: String, lesson: Dictionary, contexts: Dictionary) -> bool:
-	if not action_id.begins_with("game:"):
-		return true
-	var trigger: Dictionary = lesson.get("trigger", {}) if typeof(lesson.get("trigger", {})) == TYPE_DICTIONARY else {}
-	var expected_environment := str(trigger.get("environment_archetype", "")).strip_edges()
-	if expected_environment.is_empty():
-		return true
-	var context_value: Variant = contexts.get(action_id, {})
-	if typeof(context_value) != TYPE_DICTIONARY:
-		return false
-	return str((context_value as Dictionary).get("environment_archetype", "")).strip_edges() == expected_environment
-
-
-func _sync_coach_focus_visibility() -> void:
-	if coach_overlay == null:
-		return
-	var enabled := true
-	if travel_presentation_active or _run_menu_is_visible() or (settings_overlay != null and settings_overlay.visible) or _run_inventory_popup_is_visible() or _run_journal_popup_is_visible() or _event_choice_popup_is_visible():
-		enabled = false
-	elif _world_map_overlay_is_visible():
-		var anchor_kind: String = coach_overlay.active_anchor_kind()
-		var anchor_id: String = coach_overlay.active_anchor_id()
-		enabled = anchor_kind == "hud_element" and (anchor_id == "map" or anchor_id.begins_with("travel:"))
-	coach_overlay.set_focus_visual_enabled(enabled)
-	_sync_coach_panel_for_talk_dock()
-
-
-func _clear_run_guidance_for_start_screen() -> void:
-	if not world_route_cache_map.is_empty():
-		_invalidate_travel_view_cache()
-	if coach_overlay != null:
-		coach_overlay.suspend()
-	if talk_dock != null:
-		talk_dock.clear_entry()
-		talk_dock.set_avoid_global_rect(Rect2())
-	item_found_talk_dock_suspended = false
-
-
-func _sync_talk_dock_coach_avoid_rect() -> void:
-	if talk_dock == null or talk_dock_avoid_sync_active:
-		return
-	if not talk_dock.visible:
-		_apply_talk_dock_environment_reserve()
-		return
-	var anchor_rect := Rect2()
-	var focus_x_hint := -1.0
-	var focus_boundary_id := selected_object_id
-	var environment_focus_visible := current_screen != SCREEN_GAME \
-		and current_game == null \
-		and environment_canvas != null \
-		and environment_canvas.visible
-	var coach_lesson_active: bool = coach_overlay != null and not coach_overlay.active_lesson_id().is_empty()
-	var coach_anchor_kind: String = coach_overlay.active_anchor_kind() if coach_lesson_active else ""
-	var coach_anchor_id: String = coach_overlay.active_anchor_id() if coach_lesson_active else ""
-	var selection_matches_coach: bool = not coach_lesson_active \
-		or coach_anchor_kind != "interactable_object" \
-		or coach_anchor_id == selected_object_id
-	if environment_focus_visible \
-			and not selected_object_id.is_empty() \
-			and selection_matches_coach \
-			and environment_canvas.has_method("global_rect_for_selected_composition"):
-		anchor_rect = environment_canvas.call("global_rect_for_selected_composition")
-		focus_x_hint = anchor_rect.get_center().x
-	elif coach_lesson_active:
-		anchor_rect = coach_overlay.active_anchor_rect()
-		var coach_snapshot: Dictionary = coach_overlay.current_snapshot()
-		for additional_rect_value in coach_snapshot.get("additional_anchor_rects", []):
-			var additional_rect := _rect_from_dict(additional_rect_value)
-			if additional_rect.has_area():
-				anchor_rect = anchor_rect.merge(additional_rect) if anchor_rect.has_area() else additional_rect
-		focus_x_hint = anchor_rect.get_center().x if anchor_rect.has_area() else -1.0
-		focus_boundary_id = "%s:%s" % [coach_anchor_kind, coach_anchor_id]
-	var talk_context: Dictionary = talk_dock.entry.get("context", {}) if typeof(talk_dock.entry.get("context", {})) == TYPE_DICTIONARY else {}
-	var poker_table_talk := current_screen == SCREEN_GAME \
-		and current_game != null \
-		and str(talk_context.get("source", "")) == "crew_poker_table_talk"
-	var craps_table_talk := current_screen == SCREEN_GAME \
-		and current_game != null \
-		and str(talk_context.get("source", "")) == "craps_table_talk"
-	if poker_table_talk and game_surface_canvas != null and game_surface_canvas.visible and game_surface_canvas.has_method("global_rect_for_design_rect"):
-		var poker_seat_count := int(talk_context.get("speaker_seat_count", 3))
-		var poker_seat_index := clampi(int(talk_context.get("speaker_seat_index", 0)), 0, maxi(0, poker_seat_count - 1))
-		var poker_seat_rect := Rect2()
-		if current_game.has_method("seat_focus_rect"):
-			poker_seat_rect = current_game.call("seat_focus_rect", poker_seat_count, poker_seat_index)
-		anchor_rect = game_surface_canvas.call("global_rect_for_design_rect", poker_seat_rect)
-		focus_x_hint = anchor_rect.get_center().x
-		focus_boundary_id = "crew_poker_seat:%d" % poker_seat_index
-	if craps_table_talk and game_surface_canvas != null and game_surface_canvas.visible and game_surface_canvas.has_method("global_rect_for_design_rect"):
-		var craps_is_street := str(talk_context.get("craps_variant_id", "")) == "street_craps"
-		var craps_seat_rects := [
-			Rect2(40, 106, 52, 90), Rect2(132, 54, 52, 90), Rect2(244, 34, 52, 90),
-			Rect2(364, 34, 52, 90), Rect2(480, 54, 52, 90), Rect2(576, 112, 52, 90),
-		] if craps_is_street else [
-			Rect2(68, 52, 52, 90), Rect2(202, 42, 52, 90), Rect2(424, 38, 52, 90),
-			Rect2(604, 42, 52, 90), Rect2(724, 52, 52, 90),
-		]
-		var craps_seat_index := clampi(int(talk_context.get("speaker_seat_index", 0)), 0, craps_seat_rects.size() - 1)
-		anchor_rect = game_surface_canvas.call("global_rect_for_design_rect", craps_seat_rects[craps_seat_index])
-		focus_x_hint = anchor_rect.get_center().x
-		focus_boundary_id = "craps_seat:%d" % craps_seat_index
-	if _world_map_overlay_is_visible() and world_map_overlay_controller != null:
-		var map_focus_id := selected_world_map_node_id.strip_edges()
-		if map_focus_id.is_empty():
-			var map_snapshot := _world_map_snapshot()
-			var enabled_ids: Array = map_snapshot.get("travel_enabled_node_ids", []) if typeof(map_snapshot.get("travel_enabled_node_ids", [])) == TYPE_ARRAY else []
-			for node_value in map_snapshot.get("nodes", []):
-				if typeof(node_value) != TYPE_DICTIONARY:
-					continue
-				var node_data: Dictionary = node_value
-				var node_id := str(node_data.get("id", ""))
-				if enabled_ids.has(node_id) and str(node_data.get("state", "")) != WorldMapScript.STATE_VISITED:
-					map_focus_id = node_id
-					break
-			if map_focus_id.is_empty() and not enabled_ids.is_empty():
-				map_focus_id = str(enabled_ids[0])
-		var map_node_rect: Rect2 = world_map_overlay_controller.global_rect_for_node(map_focus_id)
-		if map_node_rect.has_area():
-			anchor_rect = map_node_rect
-			focus_x_hint = map_node_rect.get_center().x
-			focus_boundary_id = "map:%s" % map_focus_id
-	var event_id := str(talk_dock.entry.get("event_id", ""))
-	if event_id == "vince_swap_offer" and ticket_desk != null and ticket_desk.table_open():
-		anchor_rect = room_focus_stage.price_screen.get_global_rect()
-		focus_x_hint = anchor_rect.get_center().x
-		focus_boundary_id = "vince_price_screen"
-	var boundary_key := "%s|%s|%s" % [event_id, focus_boundary_id if not focus_boundary_id.is_empty() else "none", current_screen]
-	var protected_rects := _scenario_talk_dock_protected_rects()
-	if poker_table_talk or craps_table_talk:
-		protected_rects.append_array(_game_surface_talk_protected_rects())
-	talk_dock_avoid_sync_active = true
-	talk_dock.set_avoid_global_rect(anchor_rect, boundary_key, focus_x_hint, protected_rects)
-	talk_dock_avoid_sync_active = false
-	_apply_talk_dock_environment_reserve()
-
-
-func _scenario_talk_dock_protected_rects() -> Array:
-	var protected: Array = []
-	if environment_canvas == null:
-		return protected
-	var authority: Variant = run_state.current_environment.get("scenario_layout_authority", {}) if run_state != null else {}
-	if authority is Dictionary:
-		for record_value in authority.values():
-			if record_value is not Dictionary:
-				continue
-			var record := record_value as Dictionary
-			var requires_clearance := bool(record.get("semantic_actor_member", false)) \
-				or bool(record.get("semantic_interaction_member", false))
-			if not requires_clearance or not bool(record.get("presentation_visible", true)):
-				continue
-			var sealed_rect := environment_canvas.global_rect_for_normalized_board_rect(record.get("normalized_hit_rect", {}))
-			if sealed_rect.has_area():
-				protected.append(sealed_rect)
-	environment_canvas.append_scenario_talk_protected_rects(protected)
-	return protected
-
-
-func _game_surface_talk_protected_rects() -> Array:
-	var protected: Array = []
-	if game_surface_canvas == null or not game_surface_canvas.has_method("current_view_snapshot"):
-		return protected
-	var snapshot: Dictionary = game_surface_canvas.current_view_snapshot()
-	for hit_value in snapshot.get("surface_hit_actions", []):
-		if typeof(hit_value) != TYPE_DICTIONARY:
-			continue
-		var hit: Dictionary = hit_value
-		var action := str(hit.get("action", ""))
-		if not action.begins_with("poker_"):
-			continue
-		var rect: Rect2 = game_surface_canvas.global_rect_for_surface_action(action, int(hit.get("index", -1)))
-		if rect.has_area():
-			protected.append(rect)
-	return protected
+	coach_guidance.refresh_coach_at_boundary(surface_transition_wait_satisfied)
 
 
 func _coach_context_snapshot(include_anchors := true) -> Dictionary:
-	var environment := run_state.current_environment if run_state != null else {}
-	var archetype_id := str(environment.get("archetype_id", ""))
-	var archetype := library.environment_archetype(archetype_id) if library != null else {}
-	var objective := run_state.demo_objective_status() if run_state != null else {}
-	var starter_card_count := _starter_card_count() if include_anchors else 0
-	var result_type := str(last_item_result.get("type", ""))
-	if result_type.is_empty():
-		result_type = str(last_hook_result.get("type", last_game_result.get("type", "")))
-	var last_action_id := str(last_item_result.get("action_id", ""))
-	if last_action_id.is_empty():
-		last_action_id = str(last_hook_result.get("action_id", last_game_result.get("action_id", "")))
-	var tutorial_flags := run_state.narrative_flags.duplicate(true) if run_state != null else {}
-	var completed := JsonCoerceScript._copy_dict(tutorial_flags.get("tutorial_lessons_completed", {}))
-	for lesson_id in [
-		"tutorial_apartment_xray", "tutorial_crystal_ball_intro", "tutorial_travel_corner",
-		"tutorial_family_debt", "tutorial_gas_redeem", "tutorial_underground_table",
-		"tutorial_blackjack_clean_finish", "tutorial_blackjack_peek_finish", "tutorial_host_entry",
-		"tutorial_buy_cage_chips", "tutorial_earn_bronze", "tutorial_claim_bronze",
-	]:
-		completed.get_or_add(lesson_id, false)
-	tutorial_flags["tutorial_lessons_completed"] = completed
-	tutorial_flags.get_or_add("grand_casino_invite", false)
-	tutorial_flags.get_or_add("grand_casino_entry_environment_id", "")
-	tutorial_flags.get_or_add("grand_casino_showdown_success", false)
-	var game_coach_state: Dictionary = {}
-	if include_anchors and current_game != null and run_state != null:
-		game_coach_state = current_game.coach_state(run_state, run_state.current_environment, _current_game_surface_ui_state())
-	elif include_anchors and run_state != null and run_state.is_tutorial_run() and _coach_visible_surface_screen() == SCREEN_ENVIRONMENT:
-		for game_id in environment.get("game_ids", []):
-			var receipt_game := _game_module_for_id(str(game_id))
-			if receipt_game != null:
-				game_coach_state.merge(receipt_game.environment_coach_state(run_state, environment))
-	return {
-		"screen": _coach_visible_surface_screen(),
-		"environment_kind": str(environment.get("kind", archetype.get("kind", ""))),
-		"environment_archetype": archetype_id,
-		"game_id": current_game.get_id() if current_game != null else "",
-		"run": {
-			"challenge_id": str(run_state.challenge_config.get("id", "")) if run_state != null else "",
-			"tutorial": run_state.is_tutorial_run() if run_state != null else false,
-			"heat": run_state.suspicion_level() if run_state != null else 0,
-			"cash": run_state.bankroll if run_state != null else 0,
-			"drunk": run_state.drunk_level if run_state != null else 0,
-			"crew_heist_status": str(run_state.crew_heist_state.get("status", "locked")) if run_state != null else "locked",
-			"showdown_ready": bool(objective.get("showdown_ready", false)),
-			"objective_complete": bool(objective.get("complete", false)),
-			"inventory_count": run_state.inventory.size() if run_state != null else 0,
-			"has_instant_coffee": _tutorial_inventory_predicate("has_instant_coffee"),
-			"has_ledger_pencil": _tutorial_inventory_predicate("has_ledger_pencil"),
-			"tutorial_friendly_choice_done": bool(run_state.narrative_flags.get("tutorial_friendly_choice_done", false)) if run_state != null else false,
-			"tutorial_invited": TutorialFlowScript.invitation_received(run_state),
-			"heat_gain_count": _coach_heat_gain_count(),
-			"debt_count": run_state.debt.size() if run_state != null else 0,
-			"closing_time_active": run_state.closing_time_active() if run_state != null else false,
-			"grand_casino_chips": run_state.grand_casino_chips if run_state != null else 0,
-			"grand_casino_atm_debt": int(run_state.call("grand_casino_atm_debt")) if run_state != null and run_state.has_method("grand_casino_atm_debt") else 0,
-			"players_card_tier": str(objective.get("players_card_tier", "none")),
-			"players_card_ready_to_claim": bool(objective.get("players_card_ready_to_claim", false)),
-			"players_card_can_claim": bool(objective.get("players_card_can_claim", false)),
-			"high_roller_ready": bool(objective.get("high_roller_ready", false)),
-			"showdown_pending": bool(objective.get("showdown_pending", false)),
-			"showdown_active": bool(objective.get("showdown_active", false)),
-			"available_cheat_actions": _coach_available_cheat_action_count() if include_anchors else 0,
-			"flags": tutorial_flags,
-		},
-		"game": game_coach_state,
-		"ball": crystal_ball_service.checklist_context() if crystal_ball_service != null and crystal_ball_service.owns(run_state) else {},
-		"ui": {
-			"pawn_counter_open": _run_inventory_popup_is_visible() and run_inventory_popup_mode == "pawn_counter",
-			"world_map_open": _world_map_overlay_is_visible(),
-			"cage_counter_talking": not run_state.pending_talk_event("dialogue:linda_cage_services").is_empty() if run_state != null else false,
-		},
-		"meta": {
-			"home": _is_meta_session() and meta_session_location_id == META_LOCATION_HOME,
-			"starter_card_count": starter_card_count,
-		},
-		"action": {"last_result_type": result_type, "last_action_id": last_action_id},
-		"viewport_rect": Rect2(Vector2.ZERO, size),
-		"anchor_rects": _coach_anchor_rects(game_coach_state) if include_anchors else {},
-		"reduce_motion": _reduce_motion_enabled(),
-		"small_screen": _small_screen_enabled(),
-	}
-
-
-func _tutorial_inventory_predicate(predicate_name: String) -> bool:
-	if run_state == null or library == null:
-		return false
-	var item_id := predicate_name.strip_edges().trim_prefix("has_")
-	if item_id.is_empty() or library.item(item_id).is_empty():
-		return false
-	return run_state.inventory.has(item_id)
-
-
-func _coach_visible_surface_screen() -> String:
-	if current_screen == SCREEN_RESULT:
-		return SCREEN_GAME if current_game != null else SCREEN_ENVIRONMENT
-	return current_screen
-
-
-func _coach_available_cheat_action_count() -> int:
-	if current_game == null:
-		return 0
-	return _game_action_view_list("cheat").size()
-
-
-func _starter_card_count() -> int:
-	if meta_collection_service == null:
-		return 0
-	var count := 0
-	for instance_value in JsonCoerceScript._copy_array(meta_collection_service.snapshot().get("owned_instances", [])):
-		var instance := JsonCoerceScript._copy_dict(instance_value)
-		var stamp := JsonCoerceScript._copy_dict(instance.get("instance_data", {}))
-		if bool(stamp.get("starter_card", false)):
-			count += 1
-	return count
-
-
-func _coach_anchor_rects(game_coach_state: Dictionary = {}) -> Dictionary:
-	var hud: Dictionary = {}
-	_coach_store_structured_hud_rect(hud, "heat")
-	_coach_store_structured_hud_rect(hud, "debt")
-	_coach_store_structured_hud_rect(hud, "clock")
-	_coach_store_structured_hud_rect(hud, "crystal_ball")
-	_coach_store_structured_hud_rect(hud, "chips")
-	_coach_store_control_rect(hud, "objective", objective_label)
-	_coach_store_control_rect(hud, "inventory", top_inventory_button)
-	_coach_store_control_rect(hud, "map", world_map_title_label if _world_map_overlay_is_visible() else title_label)
-	if _world_map_overlay_is_visible() and world_map_overlay_controller != null:
-		for node_id_value in world_map_overlay_controller.button_ids:
-			var node_id := str(node_id_value).strip_edges()
-			var node_rect: Rect2 = world_map_overlay_controller.global_rect_for_node(node_id)
-			if not node_id.is_empty() and node_rect.has_area():
-				hud["travel:%s" % node_id] = node_rect
-	var objects: Dictionary = {}
-	if environment_canvas != null:
-		var tutorial_meta_container_rect := Rect2()
-		for object_value in _interactable_object_view_list():
-			if typeof(object_value) != TYPE_DICTIONARY:
-				continue
-			var object_data: Dictionary = object_value
-			var object_id := str(object_data.get("object_id", ""))
-			var rendered_rect := environment_canvas.global_rect_for_selected_object_action(object_id)
-			if not rendered_rect.has_area():
-				rendered_rect = environment_canvas.global_rect_for_object(object_id)
-			if not rendered_rect.has_area():
-				rendered_rect = environment_canvas.global_rect_for_normalized_board_rect(
-					object_data.get("focus_rect", object_data.get("normalized_rect", {}))
-				)
-			if not rendered_rect.has_area():
-				var normalized_rect := _rect_from_dict(object_data.get("focus_rect", object_data.get("normalized_rect", {})))
-				var anchor_surface := environment_canvas.get_global_rect()
-				if not anchor_surface.has_area():
-					anchor_surface = get_viewport().get_visible_rect()
-				if normalized_rect.has_area() and anchor_surface.has_area():
-					rendered_rect = Rect2(
-						anchor_surface.position + normalized_rect.position * anchor_surface.size,
-						normalized_rect.size * anchor_surface.size
-					)
-				elif normalized_rect.has_area():
-					var logical_size := Vector2(VisualStyle.ENVIRONMENT_BOARD_SIZE)
-					rendered_rect = Rect2(normalized_rect.position * logical_size, normalized_rect.size * logical_size)
-			if not rendered_rect.has_area():
-				continue
-			objects[object_id] = rendered_rect
-			if tutorial_meta_container_rect == Rect2() and object_id.begins_with("meta_container:"):
-				tutorial_meta_container_rect = rendered_rect
-		if tutorial_meta_container_rect.has_area():
-			objects[TUTORIAL_META_HOME_CONTAINER_ANCHOR_ID] = tutorial_meta_container_rect
-	var surface_actions: Dictionary = {}
-	if game_surface_canvas != null:
-		for region_value in game_surface_canvas.hit_regions:
-			if typeof(region_value) != TYPE_DICTIONARY:
-				continue
-			var region: Dictionary = region_value
-			var action_id := str(region.get("action", "")).strip_edges()
-			if action_id.is_empty():
-				continue
-			var action_index := int(region.get("index", -1))
-			var indexed_action_id := "%s:%d" % [action_id, action_index] if action_index >= 0 else ""
-			var rendered_rect: Rect2 = game_surface_canvas.global_rect_for_surface_action(action_id, action_index)
-			if not indexed_action_id.is_empty() and not surface_actions.has(indexed_action_id) and rendered_rect.has_area():
-				surface_actions[indexed_action_id] = rendered_rect
-			if not surface_actions.has(action_id) and rendered_rect.has_area():
-				surface_actions[action_id] = rendered_rect
-	for alias_value in game_coach_state.get("surface_action_anchors", []):
-		if typeof(alias_value) != TYPE_DICTIONARY:
-			continue
-		var alias: Dictionary = alias_value
-		var alias_id := str(alias.get("id", "")).strip_edges()
-		var source_action := str(alias.get("action", "")).strip_edges()
-		var source_index := int(alias.get("index", -1))
-		if alias_id.is_empty() or source_action.is_empty():
-			continue
-		var alias_rect: Rect2 = game_surface_canvas.global_rect_for_surface_action(source_action, source_index) if game_surface_canvas != null else Rect2()
-		if alias_rect.has_area():
-			surface_actions[alias_id] = alias_rect
-	return {"hud_elements": hud, "interactable_objects": objects, "surface_actions": surface_actions}
-
-
-func _coach_store_structured_hud_rect(target: Dictionary, key: String) -> void:
-	if structured_hud == null:
-		return
-	var rect: Rect2 = structured_hud.global_rect_for_element(key)
-	if rect.has_area():
-		target[key] = rect
-
-
-func _coach_store_control_rect(target: Dictionary, key: String, control: Control) -> void:
-	if control != null and control.is_visible_in_tree():
-		var rect := control.get_global_rect()
-		if rect.has_area():
-			target[key] = rect
-
-
-func _coach_heat_gain_count() -> int:
-	if run_state == null:
-		return 0
-	var gains := 0
-	var previous := 0
-	var has_previous := false
-	for entry_value in run_state.heat_history:
-		if typeof(entry_value) != TYPE_DICTIONARY:
-			continue
-		var heat := int((entry_value as Dictionary).get("heat_value", 0))
-		if has_previous and heat > previous:
-			gains += 1
-		previous = heat
-		has_previous = true
-	return gains
+	return coach_guidance.coach_context_snapshot(include_anchors)
 
 
 func _apply_accessibility_settings() -> void:
