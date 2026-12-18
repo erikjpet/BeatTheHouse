@@ -8,7 +8,41 @@ const Gold := preload("res://scripts/core/run_solver/gold_brain.gd")
 const Rourke := preload("res://scripts/core/run_solver/rourke_brain.gd")
 const Crew := preload("res://scripts/core/run_solver/crew_brain.gd")
 const FirstNight := preload("res://scripts/core/run_solver/first_night_brain.gd")
+const SealedScratch := preload("res://scripts/core/run_solver/sealed_scratch_objective.gd")
 const SOBER_UP_AT := 33
+
+
+static func advise_path(view: Dictionary, memory: Dictionary, path: Dictionary, load_piece: Callable = Callable()) -> Dictionary:
+	var goal := str(path.get("goal", ""))
+	if path.get("objective") != "sealed_scratch":
+		return advise(view, memory, load_piece, goal)
+	var run: Dictionary = view.get("run", {})
+	var locked := Picker.locked_goal(run)
+	var market: Dictionary = view.get("sealed_scratch", {})
+	var held: Array = market.get("held", [])
+	var acquired := held.any(SealedScratch.qualifies)
+	if bool(run.get("cheat_recorded", false)):
+		goal = str(path.get("fallback_goal", goal))
+	if not locked.is_empty() and (not acquired or locked not in [goal, path.get("fallback_goal")]):
+		return advise(view, memory, load_piece)
+	var result := advise(view, memory, load_piece, goal)
+	result["objective"] = "sealed_scratch"
+	result["objective_complete"] = acquired
+	if bool(run.get("terminal", false)):
+		return result
+	if acquired:
+		if bool(market.get("cabinet_visible", false)) and locked.is_empty():
+			result["decision"] = Decision.make("", "collect_leave_machine", "", {}, "collector.extract")
+	else:
+		var prior: Dictionary = memory.get("sealed_scratch", {}).duplicate()
+		var decision: Dictionary = result["decision"]
+		var immediate := str(decision.get("milestone", "")).begins_with("survive.") \
+			or bool(view.get("event_popup", {}).get("visible", false)) \
+			or (bool(view.get("talk", {}).get("visible", false)) and goal == Picker.ROURKE)
+		if not immediate:
+			result["decision"] = SealedScratch.seek(view, market, prior, path, load_piece)
+		result["memory"]["sealed_scratch"] = prior
+	return result
 
 
 static func advise(view: Dictionary, memory: Dictionary, load_piece: Callable = Callable(), preferred_goal: String = "") -> Dictionary:

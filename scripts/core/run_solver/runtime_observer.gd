@@ -5,6 +5,9 @@ const Context := preload("res://scripts/core/run_solver/decision_context.gd")
 const Recruitment := preload("res://scripts/core/crew_recruitment_model.gd")
 const PokerRecovery := preload("res://scripts/core/run_solver/gold_video_poker_recovery.gd")
 const DuelPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
+const SealedCargo := preload("res://scripts/core/sealed_container_carry.gd")
+const VendorTerms := preload("res://scripts/core/scratch_vendor_terms.gd")
+const ScratchEdition := preload("res://scripts/core/scratch_print_edition.gd")
 const GameFields := [
 	"game_id", "display_name", "family", "phase", "message", "selected_stake", "stake_min", "stake_max",
 	"active_hand_index", "has_recent_outcome", "outcome_message", "round_complete", "can_deal", "can_hit", "can_stand", "can_double", "can_split", "can_surrender",
@@ -170,6 +173,63 @@ static func advice_piece(host: Variant, cache: Dictionary, piece: String) -> Dic
 		return _cached_piece(cache, "equipment", inventory_revision, _equipment.bind(run))
 	var revision := _map_revision(host, host.run_state)
 	return _cached_piece(cache, "advice_stops", revision, _advice_stops.bind(host, revision[1]))
+
+
+static func observe_path_objective(host: Variant, objective: String) -> Dictionary:
+	return _sealed_scratch_market(host) if objective == "sealed_scratch" else {}
+
+
+static func _sealed_scratch_market(host: Variant) -> Dictionary:
+	var run: RunState = host.run_state
+	var cargo: Dictionary = run.narrative_flags.get(SealedCargo.CARGO, {})
+	var held := []
+	for item: Dictionary in cargo.values():
+		if not str(item.get("vendor_key", "")).is_empty():
+			held.append(_sealed_offer(item, "", 0, SealedCargo.seal_broken(run, item)))
+	var desk: Variant = host.ticket_desk
+	var at_vince: bool = VendorTerms.at_table(run) and desk != null and desk.displayed_run == run
+	var offers := []
+	var can_trade := false
+	var can_trade_spare_wrapper := false
+	var lot_types := {}
+	var vince_away := false
+	if at_vince:
+		vince_away = desk.table_view.away
+		var placing: Array = run.narrative_flags.get(SealedCargo.Trade.Layout.KEY, {}).get("placing", [])
+		for row: Dictionary in desk.table_items.values():
+			var id := str(row.get("id", ""))
+			if row.get("side") == "Box" and not placing.has(id):
+				offers.append(_sealed_offer(row, id, int(row.get("price", 0)), bool(row.get("seal_broken", false))))
+				if row.get("product") in ["bundle", "booster"]:
+					lot_types["%s/%s" % [row.get("series"), row.get("product")]] = true
+			elif row.get("side") in ["Vince", "Cargo"] and int(row.get("price", 0)) > 0:
+				can_trade = true
+				can_trade_spare_wrapper = can_trade_spare_wrapper or (row.get("side") == "Cargo" \
+					and cargo.get(id, {}).has("vendor_key") and not bool(row.get("seal_broken", false)))
+	var cabinet_visible: bool = host.current_screen == host.SCREEN_GAME and host.current_game != null \
+		and host.current_game.get_id() == "scratch_tickets" and is_instance_valid(host.game_surface_canvas)
+	var cabinet_busy := false
+	if cabinet_visible:
+		var cabinet: Dictionary = host.game_surface_canvas.realtime_surface_state()
+		for row: Dictionary in cabinet.get("scratch_stock", []):
+			cabinet_busy = cabinet_busy or bool(row.get("blocked", false))
+			if row.has("product") and int(row.get("remaining", 0)) > 0:
+				offers.append(_sealed_offer(row, str(row.get("type_id", "")), int(row.get("price", 0))))
+	return {"location": run.current_world_node_id(), "minute": run.game_clock_minutes,
+		"held": held, "offers": offers, "at_vince": at_vince, "vince_away": vince_away,
+		"can_trade": can_trade, "can_trade_spare_wrapper": can_trade_spare_wrapper,
+		"vince_lots_full": lot_types.size() == SealedCargo.Paper.Series.SETS.size() * 2,
+		"cabinet_visible": cabinet_visible, "cabinet_busy": cabinet_busy}
+
+
+static func _sealed_offer(item: Dictionary, id: String, price: int, broken: bool = false) -> Dictionary:
+	var product := str(item.get("product", ""))
+	var series := str(item.get("series", "")).capitalize()
+	var format := "box" if product == "booster" else product
+	var edition := ScratchEdition.of(item)
+	var label_edition := "First Ed." if edition == ScratchEdition.FIRST else edition
+	return {"id": id, "product": product, "edition": str(item.get("edition", "")),
+		"seal_broken": broken, "price": price, "label": "%s %s %s" % [label_edition, series, format]}
 
 
 static func _advice_stops(host: Variant, topology_key: String) -> Dictionary:

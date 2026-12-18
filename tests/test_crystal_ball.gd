@@ -7,6 +7,7 @@ const Checklist := preload("res://scripts/core/crystal_ball/crystal_ball_checkli
 const Offer := preload("res://scripts/core/character_offer_model.gd")
 const PullTabs := preload("res://scripts/games/pull_tabs.gd")
 const Reveal := preload("res://scripts/ui/crystal_ball_reveal.gd")
+const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
 
 var failures: Array[String] = []
 
@@ -21,7 +22,7 @@ func _run() -> void:
 	app.continuous_environment_clock_enabled = false
 	app.user_settings.reduce_motion = true
 	app.user_settings.coach_tips_enabled = false
-	if _check(app.start_foundation_run("CRYSTAL-BALL", {}, false), "Ordinary start failed."):
+	if _check(app.start_foundation_run("CRYSTAL-BALL", {"modifiers": {"meta_collection_enabled": true}}, false), "Ordinary start failed."):
 		await _ordinary(app)
 	await _first_night(app)
 	await process_frame
@@ -51,14 +52,16 @@ func _ordinary(app) -> void:
 	_check(reveal.open and reveal.phase == "idle" and reveal.rows.size() == lines.rows.size(), "Gaze did not open the reduced-motion checklist.")
 	_check(lines.goal == "gold_card" and reveal.completion_path == "gold_card", "A fresh ball did not start on the Gold Card path.")
 	var playstyles := {str(reveal.playstyle): true}
-	for goal: String in ["rourke_duel", "crew_heist", "gold_card", "rourke_duel"]:
+	for path: String in ["rourke_duel", "crew_heist", "collector", "gold_card", "rourke_duel"]:
 		app.crystal_ball_reveal._ask_button.pressed.emit()
 		lines = app.crystal_ball_service.current()
 		reveal = app.crystal_ball_reveal.current_snapshot()
-		_check(lines.goal == goal and reveal.completion_path == goal and not lines.rows.is_empty(),
-			"Ask Again did not show the engine's %s path and checklist." % goal)
+		_check(reveal.completion_path == path and not lines.rows.is_empty(),
+			"Ask Again did not show the engine's %s path and checklist." % path)
 		playstyles[str(reveal.playstyle)] = true
-	_check(playstyles.size() == 3 and not playstyles.has(""), "The three paths did not have distinct recommended playstyles.")
+		if path == "collector":
+			_check_collector_handoff(app, run)
+	_check(playstyles.size() == 4 and not playstyles.has(""), "The paths did not have distinct recommended playstyles.")
 	app.crystal_ball_reveal.close()
 	await app.crystal_ball_reveal.closed
 	_check(not app.crystal_ball_reveal.current_snapshot().open, "Closing left the reveal open.")
@@ -97,6 +100,29 @@ func _ordinary(app) -> void:
 		_check(response.get("message") == expected.get("teller"), "Par did not give the service's reading.")
 		_check(app.talk_dock.entry.get("event_id") == app.PAR_READING_EVENT_ID, "The paid reading did not open the talk dock.")
 		app._on_talk_dock_choice_requested(app.PAR_READING_EVENT_ID, "continue")
+
+
+func _check_collector_handoff(app, run: RunState) -> void:
+	var service = app.crystal_ball_service
+	_check(service.current().milestone == "collector.acquire" and not service.current().objective_complete,
+		"The Collector path did not start by seeking a rare wrapper.")
+	var bag := Cargo.Paper.stock_wrapper("booster", "collector-test", "First Edition", "sunday", "Vince")
+	var cargo: Dictionary = run.narrative_flags.get(Cargo.CARGO, {})
+	run.narrative_flags[Cargo.CARGO] = cargo
+	cargo[bag.vendor_key] = bag
+	var advice: Dictionary = service.refresh_now()
+	_check(advice.completion_path == "collector" and advice.objective_complete and advice.goal == "gold_card",
+		"A sealed First Edition did not hand Collector advice to Gold Card.")
+	run.narrative_flags["grand_casino_players_card_ineligible"] = true
+	advice = service.refresh_now()
+	_check(advice.completion_path == "collector" and advice.objective_complete and advice.goal == "rourke_duel",
+		"The Collector path did not fall back to Rourke after Gold Card was blocked.")
+	bag.seal_broken = true
+	advice = service.refresh_now()
+	_check(not advice.objective_complete and advice.milestone == "collector.acquire",
+		"Breaking the seal did not restart the collectible search.")
+	cargo.erase(bag.vendor_key)
+	run.narrative_flags.erase("grand_casino_players_card_ineligible")
 
 
 func _check_advice_retry_in_same_room(app, run: RunState) -> void:

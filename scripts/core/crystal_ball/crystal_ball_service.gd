@@ -67,7 +67,7 @@ func cycle_completion_path() -> bool:
 	var lines := refresh_now()
 	if not bool(lines.get("can_cycle", false)):
 		return false
-	var paths: Array = data("config").get("completion_paths", [])
+	var paths := _completion_paths()
 	var current_id := str(lines.get("completion_path", ""))
 	var index := paths.find_custom(func(path: Dictionary) -> bool: return _path_id(path) == current_id)
 	var next_id := _path_id(paths[(index + 1) % paths.size()])
@@ -76,6 +76,18 @@ func cycle_completion_path() -> bool:
 
 static func _path_id(path: Dictionary) -> String:
 	return str(path.get("id", path.get("goal", "")))
+
+
+func _completion_paths() -> Array:
+	var paths: Array = data("config").get("completion_paths", [])
+	if _run.meta_collection_enabled_for_run() or not str(_run.narrative_flags.get("environment_real_run_start", "")).is_empty():
+		return paths
+	return paths.filter(func(path: Dictionary) -> bool: return not bool(path.get("requires_collection", false)))
+
+
+static func _ending_profile(paths: Array, goal: String) -> Dictionary:
+	var index := paths.find_custom(func(path: Dictionary) -> bool: return not path.has("objective") and path.get("goal") == goal)
+	return paths[index] if index >= 0 else {}
 
 
 func checklist_context() -> Dictionary:
@@ -119,12 +131,16 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 		if carried and surface[0] == "GAME":
 			_retry_after_settlement(host)
 		return _lines
-	var paths: Array = data("config").get("completion_paths", [])
+	var paths := _completion_paths()
 	var path := {}
 	if carried and not paths.is_empty():
 		var wanted := requested_path if not requested_path.is_empty() else str(_run.crystal_ball_memory.get("completion_path", ""))
 		var index := paths.find_custom(func(entry: Dictionary) -> bool: return _path_id(entry) == wanted)
 		path = paths[maxi(index, 0)]
+	var path_objective := str(path.get("objective", ""))
+	var objective_view := RuntimeObserverScript.observe_path_objective(host, path_objective)
+	var observed := objective_view.duplicate()
+	observed.erase("minute")
 	var stamp := [
 		_run.bankroll, _run.grand_casino_chips, hash(_run.debt), _run.suspicion_level(),
 		floori(float(_run.drunk_level) / 10.0), _run.inventory_presentation_revision(),
@@ -133,7 +149,11 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 		hash(_run.narrative_flags.get("tutorial_lessons_completed", {})), _path_id(path),
 		_run.narrative_flags.get("grand_casino_showdown_pending", false),
 		_run.narrative_flags.get("grand_casino_showdown_active", false),
+		_run.narrative_flags.get("grand_casino_players_card_ineligible", false),
+		_run.narrative_flags.get("grand_casino_cheat_evidence", false),
+		_run.narrative_flags.get("grand_casino_watched_cheat_evidence", false),
 		_run.crew_heist_state.get("status", ""),
+		hash(observed),
 	]
 	if stamp == _stamp:
 		return _lines
@@ -142,30 +162,53 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 	var started := Time.get_ticks_usec() if OS.is_debug_build() else 0
 	# Read the installed presentation and retain pieces with their own revisions.
 	var view := RuntimeObserverScript.build(host, _observer_cache, true)
+	if not objective_view.is_empty():
+		view[path_objective] = objective_view
 	var load_piece := func(piece: String) -> Dictionary:
 		return RuntimeObserverScript.advice_piece(host, _observer_cache, piece)
 	var preferred_goal := str(path.get("goal", ""))
 	var locked_goal := GoalPickerScript.locked_goal(view.get("run", {}))
-	var advice := EngineScript.advise(view, _run.crystal_ball_memory, load_piece, preferred_goal)
+	var advice := EngineScript.advise_path(view, _run.crystal_ball_memory, path, load_piece)
 	var decision: Dictionary = advice.get("decision", {})
 	var memory: Dictionary = advice.get("memory", {})
 	var goal := str(advice.get("goal", ""))
-	if goal == preferred_goal and locked_goal.is_empty() and not requested_path.is_empty():
+	var objective := str(advice.get("objective", ""))
+	var acquired := bool(advice.get("objective_complete", false))
+	var follows_path := objective == path_objective and (not objective.is_empty() or goal == preferred_goal)
+	if follows_path and locked_goal.is_empty() and not requested_path.is_empty():
 		memory["completion_path"] = _path_id(path)
 	_run.crystal_ball_memory = memory
 	var can_cycle := carried and locked_goal.is_empty() and paths.size() > 1
-	if carried and goal != preferred_goal:
-		var actual_index := paths.find_custom(func(entry: Dictionary) -> bool: return str(entry.get("goal", "")) == goal)
-		path = paths[actual_index] if actual_index >= 0 else {}
+	if carried and not follows_path:
+		path = _ending_profile(paths, goal)
 	var path_id := _path_id(path)
 	var advice_changed := path_id != str(_lines.get("completion_path", "")) or goal != str(_lines.get("goal", ""))
+	advice_changed = advice_changed or acquired != bool(_lines.get("objective_complete", false))
 	if DecisionScript.is_housekeeping(decision) and _lines.has("step_hud") and not advice_changed:
 		_lines["can_cycle"] = can_cycle
 		return _lines
 	var context := {"run": view["checklist_run"], "ball": checklist_context()}
 	var wording := WordingScript.lines_for(decision, data("tips"))
 	var progress: Dictionary = memory.get("crystal_ball", {})
-	var checklist := ChecklistScript.build(data("milestones"), goal, context, decision, wording.hud, progress.get("done", {}), _survival_steps)
+	var latched: Dictionary = progress.get("done", {})
+	var milestones := data("milestones")
+	var checklist_goal := goal
+	var playstyle := str(path.get("playstyle", ""))
+	if not objective.is_empty() and milestones.has(objective):
+		checklist_goal = objective
+		var rows: Array = milestones[objective]
+		var acquisition_id := str(rows[0]["id"])
+		if acquired:
+			latched[acquisition_id] = true
+			var ending_rows: Array = milestones.get(goal, [])
+			var route_rows := rows.slice(0, 1) + ending_rows + rows.slice(1)
+			milestones = milestones.merged({objective: route_rows}, true)
+			var finish_style := str(path.get("finish_playstyle", ""))
+			if not finish_style.is_empty():
+				playstyle = finish_style % str(_ending_profile(paths, goal).get("title", goal))
+		else:
+			latched.erase(acquisition_id)
+	var checklist := ChecklistScript.build(milestones, checklist_goal, context, decision, wording.hud, latched, _survival_steps)
 	progress["done"] = checklist.latched
 	memory["crystal_ball"] = progress
 	var prior_step := str(_lines.get("step_hud", ""))
@@ -175,7 +218,7 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 		"rows": checklist.rows, "carried": _lines.carried,
 		"scores": advice.get("scores", {}), "command": DecisionScript.command_of(decision),
 		"completion_path": path_id, "path_title": str(path.get("title", "")),
-		"playstyle": str(path.get("playstyle", "")), "can_cycle": can_cycle,
+		"playstyle": playstyle, "can_cycle": can_cycle, "objective": objective, "objective_complete": acquired,
 	}
 	if started > 0:
 		last_compute_usec = Time.get_ticks_usec() - started
