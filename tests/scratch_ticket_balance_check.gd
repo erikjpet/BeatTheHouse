@@ -27,6 +27,9 @@ func _measure() -> void:
 	var primed_windows := 0
 	var dry_windows := 0
 	var failures: Array[String] = []
+	var expected_edition := Trade.Edition.of(ticket)
+	if expected_edition != "Normal":
+		failures.append("Legacy Blue tickets must map to the Normal print edition")
 	check_collation(failures)
 	for i in 64:
 		var run := RunState.new()
@@ -36,7 +39,7 @@ func _measure() -> void:
 			run.narrative_flags.scratch_market_version = version
 			for period in 8:
 				var want := Trade._request(run, period)
-				if want.type_id == ticket.type_id and want.edition == ticket.edition and want.digit == 7:
+				if want.type_id == ticket.type_id and want.edition == expected_edition and want.digit == 7:
 					desk_matches[version - 2] += 1
 		run.narrative_flags["scratch_market_favorite"] = "two_fer"
 		run.narrative_flags["scratch_loans"] = [ticket.copy_id]
@@ -108,8 +111,14 @@ func _measure() -> void:
 	var sample := {"scratches":1024,"scratch_total":scratch_total,"blank_pulls":blank_pulls,"scratches_above_vince":pulls_above_bid,"posted_requests":512,"old_matches":desk_matches[0],"new_matches":desk_matches[1],
 		"vince_median":regular_offers[32],"returning_median":guest_offers[32],"delivery_cues":primed_windows,
 		"contested_deliveries":contested_deliveries,"dry_windows":dry_windows,"neutral_lucky_7s":Market.payout_stats(definition)}
-	if blank_pulls == 0 or pulls_above_bid == 0 or desk_matches[0] != 512 or desk_matches[1] < 110 or desk_matches[1] > 240 or dry_windows == 0 or primed_windows == 0 or contested_deliveries == 0:
-		failures.append("Coverage or collector frequency outside intended range")
+	if blank_pulls == 0 or pulls_above_bid == 0:
+		failures.append("Scratch sample must include blanks and payouts above Vince's bid")
+	if desk_matches[0] != 512:
+		failures.append("Market v2 matched %d of 512 requests, expected 512" % desk_matches[0])
+	if desk_matches[1] < 110 or desk_matches[1] > 240:
+		failures.append("Market v3 matched %d of 512 requests, expected 110 to 240" % desk_matches[1])
+	if dry_windows == 0 or primed_windows == 0 or contested_deliveries == 0:
+		failures.append("Delivery sample must include dry, primed and contested windows")
 	print("BALANCE ",JSON.stringify(sample))
 	for message in failures.slice(0,3):push_error(message)
 	if failures.is_empty():print("PASS timed deliveries, sealed demand and one returning-copy premium")
