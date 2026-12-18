@@ -23,7 +23,7 @@ const MusicOutcomeDirectorModelScript := preload("res://scripts/ui/music_outcome
 const MUSIC_BUS := "Music"
 const SFX_BUS := "SFX"
 const AMBIENT_VERSION := 11
-const MUSIC_FX_GRAPH_VERSION := 6
+const MUSIC_FX_GRAPH_VERSION := 7
 const MUSIC_STEM_CONTRACT_VERSION := 2
 const SAMPLE_RATE := 44100
 const EMPTY_NOTE := -999.0
@@ -48,7 +48,7 @@ const MUSIC_MIX_ATTACK_SECONDS := 0.25
 const MUSIC_MIX_RELEASE_SECONDS := 2.0
 const MUSIC_FX_RESOURCE_PREFIX := "BTHMusicFx"
 const MUSIC_STEM_BUS_PREFIX := "MusicStem"
-const MUSIC_FX_EFFECT_ORDER := ["pitch_shift", "high_pass", "low_pass", "low_shelf", "high_shelf", "chorus", "state_trim", "limiter"]
+const MUSIC_FX_EFFECT_ORDER := ["pitch_shift", "high_pass", "low_pass", "low_shelf", "high_shelf", "showdown_drive", "chorus", "state_trim", "limiter"]
 const MUSIC_FX_EFFECT_TYPES := {
 	"pitch_shift": "AudioEffectPitchShift",
 	"high_pass": "AudioEffectHighPassFilter",
@@ -56,6 +56,7 @@ const MUSIC_FX_EFFECT_TYPES := {
 	"low_shelf": "AudioEffectLowShelfFilter",
 	"high_shelf": "AudioEffectHighShelfFilter",
 	"chorus": "AudioEffectChorus",
+	"showdown_drive": "AudioEffectDistortion",
 	"state_trim": "AudioEffectAmplify",
 	"limiter": "AudioEffectLimiter",
 }
@@ -2329,7 +2330,7 @@ func _reset_state_layers() -> void:
 	_layer_fill_beat = -1.0
 
 
-func _start_state_layers(position: float) -> void:
+func _prepare_state_layers(position: float) -> void:
 	_state_balance = _current_stem_set.get("state_balance", {})
 	var key := _current_cache_key + STATE_LAYER_SUFFIX
 	if WebAudioBridgeScript.available():
@@ -2348,7 +2349,6 @@ func _start_state_layers(position: float) -> void:
 		var player: AudioStreamPlayer = _state_layer_players[role]
 		player.stream = stream
 		player.volume_linear = 0.0
-		_play_audio_player(player, fposmod(position, stream.get_length()), "venue_stems")
 
 
 func _state_layer_gain(role: String) -> float:
@@ -2802,15 +2802,18 @@ func _showdown_room_send(volumes: Dictionary) -> Dictionary:
 func _balance_state_sends(matrix: Dictionary, fx: Dictionary, volumes: Dictionary) -> void:
 	_state_dry_share.clear()
 	matrix["room_drive"] = _showdown_room_send(volumes)
+	var showdown := float(_state_layer_live.get("state_showdown", 0.0))
 	if _state_weight <= 0.0:
 		return
 	for role in MUSIC_STEM_PLAYBACK_ROLES + MUSIC_STATE_LAYER_ROLES + [STATE_SIREN]:
 		var layer := str(role).begins_with("state_")
 		var source_db := float(volumes.get(role, MUSIC_MIN_VOLUME_DB))
 		var source := _state_layer_gain(role) if layer else (db_to_linear(source_db) if source_db > MUSIC_MIN_VOLUME_DB else 0.0)
-		var pump := float(fx.get("pump", 0.0)) if role in ["pad", "bass", "bass_dark", "lead", "state_showdown"] else 0.0
-		var grit := maxf(float(matrix.distortion.get(role, 0.0)), float(fx.get("drive", 0.0)))
-		var compression := maxf(float(matrix.compressor.get(role, 0.0)), pump)
+		# The showdown layer never goes through a second playback head.
+		# Fade the band's other parallel paths as the bus takes over.
+		var parallel := 0.0 if role == "state_showdown" else 1.0 - showdown
+		var grit := maxf(float(matrix.distortion.get(role, 0.0)), float(fx.get("drive", 0.0))) * parallel
+		var compression := float(matrix.compressor.get(role, 0.0)) * parallel
 		var share := 1.0 / (1.0 + grit + compression)
 		var blend := 1.0 if layer else _state_weight
 		_state_dry_share[role] = lerpf(1.0, share, blend)
@@ -2827,11 +2830,36 @@ func _balance_state_sends(matrix: Dictionary, fx: Dictionary, volumes: Dictionar
 				"delay":
 					# The existing wet-only delay's first tap is already attenuated.
 					send = maxf(send, float(fx.get("echo_wet", 0.0)) / db_to_linear(-7.0))
-			var amount := lerpf(original, source * send, blend)
+			var amount := 0.0 if role == "state_showdown" else lerpf(original, source * send, blend)
 			if amount > 0.0001:
 				matrix[key][role] = amount
 			else:
 				matrix[key].erase(role)
+
+
+# Process the already mixed band once. Parallel players started on a
+# later audio block change the phase of the riff against its own returns.
+func _apply_showdown_drive(bus: int, weight: float) -> void:
+	var index := int(_music_fx_runtime_indices.showdown_drive)
+	if weight > 0.0:
+		var effect := AudioServer.get_bus_effect(bus, index) as AudioEffectDistortion
+		# Approximate c06's tanh(2.2*x) at the room's own amplitude. Cancel
+		# the built-in atan gain so a soft passage keeps its original level.
+		var shape := effect.drive
+		var factor := pow(10.0, 3.0 * shape * shape) - 1.0 + 0.001
+		var strength := maxf(1.0, 2.2 * weight / maxf(0.02, MusicStateLayersScript.VOICE_SCALE * _state_voice_gain()))
+		effect.pre_gain = linear_to_db(strength / factor)
+		effect.post_gain = linear_to_db(atan(factor) * (1.0 + 8.0 * shape) / strength)
+	AudioServer.set_bus_effect_enabled(bus, index, weight > 0.0)
+
+
+# Same kick and tom recovery as the c06 model and the browser. Derive
+# the envelope from the song clock even when entering mid-phrase.
+func _showdown_pulse_db(depth: float) -> float:
+	var beat := fposmod(_adaptive_tempo_transport_beats, 4.0)
+	var hit := 3.0 if beat >= 3.0 else 1.5 if beat >= 1.5 else 0.0
+	var seconds := (beat - hit) * _music_director_bar_seconds() * 0.25
+	return linear_to_db(1.0 - depth * exp(-seconds / 0.12))
 
 
 func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
@@ -2856,6 +2884,10 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 	var trim_index := int(_music_fx_runtime_indices.state_trim)
 	var trim_db := 0.0
 	if not WebAudioBridgeScript.available():
+		var showdown := float(_state_layer_live.get("state_showdown", 0.0))
+		_apply_showdown_drive(bus_index, showdown)
+		if showdown > 0.0:
+			trim_db = _showdown_pulse_db(float(state_fx.get("pump", 0.0)))
 		for role in _state_layer_live:
 			var state := str(role).trim_prefix("state_")
 			var config := MusicStateLayersScript.state_config(state)
@@ -2941,7 +2973,11 @@ func _apply_music_fx_vector(vector: Dictionary, _force: bool) -> void:
 	var wobble_cents := clampf(float(vector.get("pitch_wobble_cents", 0.0)), 0.0, 18.0)
 	_music_fx_pitch_wobble_scale = 1.0
 	if wobble_cents > 0.001:
-		var wobble := sin(TAU * 0.18 * (float(Time.get_ticks_msec()) / 1000.0))
+		var seconds := float(Time.get_ticks_msec()) / 1000.0
+		if not _state_layer_streams.is_empty():
+			seconds = _adaptive_tempo_transport_beats * _music_director_bar_seconds() * 0.25
+			wobble_cents *= 1.0 - float(_state_layer_live.get("state_showdown", 0.0))
+		var wobble := sin(TAU * 0.18 * seconds)
 		_music_fx_pitch_wobble_scale = pow(2.0, (wobble_cents * wobble) / 1200.0)
 	var pitch_scale := _live_playback_pitch_scale()
 	for player_value in _stem_players.values() + _state_layer_players.values():
@@ -6014,13 +6050,6 @@ func _play_stem_set(stem_set: Dictionary, resume_position: float, stage: String)
 			continue
 		player.stream = stream
 		player.volume_db = float(role_volumes.get(role, MUSIC_MIN_VOLUME_DB))
-	if not web_audio_playback:
-		for role_value in MUSIC_STEM_PLAYBACK_ROLES:
-			var role := str(role_value)
-			var player: AudioStreamPlayer = _stem_players.get(role, null)
-			if player == null or player.stream == null:
-				continue
-			_play_audio_player(player, safe_position, "venue_stems")
 	_current_stem_set = stem_set.duplicate(true)
 	_stop_music_send_players(_music_send_players, true)
 	_current_stem_stage = stage
@@ -6029,7 +6058,21 @@ func _play_stem_set(stem_set: Dictionary, resume_position: float, stage: String)
 	_current_stem_set["started_position"] = safe_position
 	_current_music_context = _context_from_stem_set(stem_set)
 	if stage == AMBIENT_STAGE_FULL and str(stem_set.get("profile", {}).get("authored_track_id", "")).is_empty():
-		_start_state_layers(safe_position)
+		_prepare_state_layers(safe_position)
+	if not web_audio_playback:
+		# Prepare resources first. Submit the room and its layers in one
+		# mixer block, with no file access or synthesis under the lock.
+		var layered := not _state_layer_streams.is_empty()
+		if layered:
+			AudioServer.lock()
+		for player: AudioStreamPlayer in _stem_players.values():
+			if player.stream != null:
+				_play_audio_player(player, safe_position, "venue_stems")
+		if layered:
+			for player: AudioStreamPlayer in _state_layer_players.values():
+				if player.stream != null:
+					_play_audio_player(player, fposmod(safe_position, player.stream.get_length()), "venue_stems")
+			AudioServer.unlock()
 	if _web_audio_stem_set_bridge_allowed(stem_set, "music", stage):
 		_play_web_music_stems_if_needed(_current_cache_key, stem_set, role_volumes, safe_position)
 		if not _state_layer_streams.is_empty():
@@ -7519,7 +7562,7 @@ static func _new_music_fx_effect(key: String) -> AudioEffect:
 			return AudioEffectChorus.new()
 		"state_trim":
 			return AudioEffectAmplify.new()
-		"distortion", "room_drive":
+		"distortion", "room_drive", "showdown_drive":
 			return AudioEffectDistortion.new()
 		"reverb":
 			return AudioEffectReverb.new()
@@ -7563,6 +7606,10 @@ static func _configure_music_fx_effect(key: String, effect: AudioEffect) -> void
 			_set_effect_property(effect, "feedback_delay_ms", 750.0)
 			_set_effect_property(effect, "feedback_level_db", -15.0)
 			_set_effect_property(effect, "feedback_lowpass", 7200.0)
+		"showdown_drive":
+			_set_effect_property(effect, "mode", AudioEffectDistortion.MODE_ATAN)
+			_set_effect_property(effect, "drive", float(MusicStateLayersScript.fx("showdown").drive))
+			_set_effect_property(effect, "keep_hf_hz", 18000.0)
 		"room_drive":
 			_set_effect_property(effect, "mode", AudioEffectDistortion.MODE_CLIP)
 			_set_effect_property(effect, "drive", SHOWDOWN_ROOM_DRIVE)
