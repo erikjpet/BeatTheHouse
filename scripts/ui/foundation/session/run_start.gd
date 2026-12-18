@@ -38,15 +38,14 @@ func begin_foundation_run(seed_text: String, challenge_config: Dictionary, inclu
 	if not real_run_preset.is_empty():
 		generate = starting_generator.prepare_environment_real_run.bind(starting_run, real_run_preset)
 	var staged := player_request and app.current_screen == FoundationMain.SCREEN_START
-	if staged and not OS.has_feature("web"):
-		if start_player_room_worker(
-			generate,
-			_accept_generated_foundation_run.bind(starting_run, starting_generator, true, finished, include_meta_home_modifiers, real_run_preset)
-		):
-			if app.start_status_label != null:
-				app.start_status_label.text = "Preparing the first room..."
-			return true
-	return _accept_generated_foundation_run(generate.call(), starting_run, starting_generator, staged, finished, include_meta_home_modifiers, real_run_preset)
+	var accept := _accept_generated_foundation_run.bind(
+		starting_run, starting_generator, staged, finished, include_meta_home_modifiers, not real_run_preset.is_empty()
+	)
+	if staged and not OS.has_feature("web") and start_player_room_worker(generate, accept):
+		if app.start_status_label != null:
+			app.start_status_label.text = "Preparing the first room..."
+		return true
+	return bool(accept.call(generate.call()))
 
 
 func start_player_room_worker(work: Callable, completed: Callable) -> bool:
@@ -68,8 +67,8 @@ func advance_player_start_room(wait: bool = false) -> void:
 	completed.call(loaded)
 
 
-func _accept_generated_foundation_run(result: Variant, starting_run: RunState, starting_generator: RunGenerator, staged: bool, finished: Callable, include_meta_home_modifiers: bool, real_run_preset: String) -> bool:
-	if not real_run_preset.is_empty():
+func _accept_generated_foundation_run(result: Variant, starting_run: RunState, starting_generator: RunGenerator, staged: bool, finished: Callable, include_meta_home_modifiers: bool, from_selector: bool) -> bool:
+	if from_selector:
 		var setup := FoundationMain.JsonCoerceScript._copy_dict(result)
 		if not bool(setup.get("ok", false)) or not app.room_catalog.environment_is_playable(starting_run):
 			var errors := FoundationMain.JsonCoerceScript._raw_string_array(setup.get("errors", []))
@@ -77,18 +76,13 @@ func _accept_generated_foundation_run(result: Variant, starting_run: RunState, s
 				app.start_status_label.text = ""
 			app.environment_test_menu.set_real_run_status(errors[0] if not errors.is_empty() else "Could not prepare this run.")
 			return false
-	var accepted := _accept_foundation_run_start(starting_run, starting_generator, staged, finished, include_meta_home_modifiers)
-	if not real_run_preset.is_empty() and staged and accepted:
-		app.room_workshop.close_environment_selector_for_real_run()
-	return accepted
-
-
-func _accept_foundation_run_start(starting_run: RunState, starting_generator: RunGenerator, staged: bool, finished: Callable, include_meta_home_modifiers: bool) -> bool:
 	if staged and app.start_status_label != null:
 		app.start_status_label.text = "Preparing the first room..."
 	var accepted := _finish_foundation_run_start(starting_run, starting_generator, staged, include_meta_home_modifiers)
 	if accepted and staged:
 		start_player_presentation(finished)
+		if from_selector:
+			app.environment_test_menu.close_for_real_run(app.modal_focus_scope)
 		return true
 	if staged and app.start_status_label != null:
 		app.start_status_label.text = ""
@@ -165,6 +159,14 @@ func apply_meta_collection_loadout_to_run(target: RunState) -> void:
 	target.invalidate_inventory_effect_cache()
 
 
+func reset_run_runtime() -> void:
+	app.run_ending.clear_pending_all_in_result()
+	app.autosaves.discard_queued_save()
+	app.environment_clock_fractional_minutes = 0.0
+	app.run_item_icon_texture_cache.clear()
+	app.room_runtime.reset_for_run()
+
+
 func install_run(run: RunState, generator: RunGenerator = null) -> void:
 	app.run_state = run
 	if generator != null:
@@ -192,13 +194,10 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	app.meta_session_active = false
 	app.meta_session_location_id = ""
 	app.meta_last_panel_message = ""
-	app.run_ending.clear_pending_all_in_result()
+	reset_run_runtime()
 	app.status_hud.sync_presented_bankroll_to_actual()
-	app.autosaves.discard_queued_save()
 	app.autosaves.clear_autosave_failure_state()
-	app.environment_clock_fractional_minutes = 0.0
 	app.stored_grand_casino_runtime_last_msec = -100000
-	app.room_runtime.reset_for_run()
 	app.last_environment_runtime_result = {}
 	app.run_report_model = {}
 	app.run_report_model_key = ""
@@ -206,7 +205,6 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 		app.run_report_screen.clear_report()
 	if app.loss_closeout != null:
 		app.loss_closeout.reset()
-	app.run_item_icon_texture_cache.clear()
 	app.close_content_group_config()
 	app.close_challenge_selection()
 	app.input_policy.clear_input_guard_modal_state()
@@ -403,16 +401,20 @@ func initialize_foundation() -> void:
 	app._mark_boot_event("content_validation_deferred")
 	app._mark_boot_event("attribute_glyph_warm_deferred")
 	app._mark_boot_event("content_library_load_complete", app.library.load_timing_snapshot())
-	app.game_module_cache.clear()
-	app.room_game_source_cache.clear()
-	app.generator = RunGenerator.new(app.library)
-	app.script_loader.publish_cached_game_module_scripts_to_generator()
-	app._request_game_module_script_prewarm()
+	_rebuild_run_generator()
 	app.save_service = SaveService.new()
 	app.autosave_loadable_available = app.save_service.has_run(app.autosave_slot_id)
 	app.run_action_service = FoundationMain.RunActionServiceScript.new()
 	app._refresh_run_action_service()
 	app._mark_boot_event("foundation_init_complete")
+
+
+func _rebuild_run_generator() -> void:
+	app.game_module_cache.clear()
+	app.room_game_source_cache.clear()
+	app.generator = RunGenerator.new(app.library)
+	app.script_loader.publish_cached_game_module_scripts_to_generator()
+	app._request_game_module_script_prewarm()
 
 
 func uses_web_startup_bundle() -> bool:
@@ -433,12 +435,14 @@ func ensure_full_content_library_loaded() -> void:
 		app.library.load(false)
 	app.talk_queue.rebuild_triggered_event_module_cache()
 	app._surface_content_validation_errors(app.library, true)
-	app.game_module_cache.clear()
-	app.room_game_source_cache.clear()
-	app.generator = RunGenerator.new(app.library)
-	app.script_loader.publish_cached_game_module_scripts_to_generator()
-	app._request_game_module_script_prewarm()
+	_rebuild_run_generator()
 	app._refresh_run_action_service()
+
+
+func _load_player_start_content() -> ContentLibrary:
+	var prepared := ContentLibrary.new()
+	prepared.load(false)
+	return prepared
 
 
 func queue_player_start(action: Callable) -> void:
@@ -450,7 +454,7 @@ func queue_player_start(action: Callable) -> void:
 		app.start_status_label.text = "Preparing the game..."
 	if not OS.has_feature("web") and app.library != null and not app.library.is_fully_loaded() and _player_start_content_thread == null:
 		_player_start_content_thread = Thread.new()
-		if _player_start_content_thread.start(Callable(app, "_load_player_start_content")) != OK:
+		if _player_start_content_thread.start(_load_player_start_content) != OK:
 			_player_start_content_thread = null
 	if not app.run_ui_built and not app.run_ui_build_in_progress:
 		app._prewarm_run_ui_after_web_start()
