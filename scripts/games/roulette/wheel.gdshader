@@ -7,6 +7,7 @@ render_mode unshaded;
 uniform sampler2D numbers : filter_linear, repeat_disable;
 uniform float pockets = 38.0;
 uniform float angle;
+uniform vec4 camera;
 uniform float elevation = 0.84;
 uniform float race = 1.166667;
 uniform float depth = 0.0496;
@@ -106,7 +107,7 @@ vec3 studio(vec3 n, vec3 eye, vec3 tint, float gloss) {
 }
 
 void fragment() {
-	vec2 film = (UV - vec2(0.5)) * vec2(2.96, 2.72) - vec2(0.0, 0.045);
+	vec2 film = UV * camera.xy - camera.zw - vec2(0.0, 0.045);
 	float rise = sqrt(1.0 - elevation * elevation);
 	float dz = rise / elevation;
 	vec3 eye = vec3(0.0, elevation, rise);
@@ -114,6 +115,10 @@ void fragment() {
 	vec3 origin = vec3(o.x, 0.0, o.y);
 	vec2 drift = vec2(0.0,dz);
 	float outer = race + 0.148;
+	// Most of the idle window is outside the case and its soft shadow.
+	if (length(o) > outer + 0.36) {
+		discard;
+	}
 	float pitch = TAU / pockets;
 	float lip = walls.y;
 	float inner = walls.x;

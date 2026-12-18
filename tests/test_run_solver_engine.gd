@@ -30,6 +30,7 @@ func _initialize() -> void:
 		restored is Dictionary and SolverEngine.advise(view, restored)["decision"] == SolverEngine.advise(view, result["memory"])["decision"],
 		result["memory"]["crystal_ball"]["done"]["crew_audit"],
 		_check_goals(run),
+		_check_collectible_market(view),
 		_check_policy_inputs(view),
 		_check_gold_opening_preserves_casino_memory(view),
 		_check_advice_travel_is_lazy(view),
@@ -264,6 +265,36 @@ func _check_goals(run: RunState) -> bool:
 	view["run"]["showdown_pending"] = false
 	view["run"]["crew_heist_status"] = "locked"
 	return SolverEngine.advise(view, {}, Callable(), "gold_card").goal == "crew_heist"
+
+
+func _check_collectible_market(base: Dictionary) -> bool:
+	var view := base.duplicate(true)
+	view.run.cash = 40
+	var market := {"location": "gas_station_casino", "cabinet_visible": true, "minute": 100,
+		"offers": [{"id": "ordinary", "product": "bundle", "edition": "Normal", "price": 1, "label": "ordinary"}]}
+	view["sealed_scratch"] = market
+	var path := {"objective": "sealed_scratch", "goal": "gold_card", "fallback_goal": "rourke_duel"}
+	var result := SolverEngine.advise_path(view, {}, path)
+	if result.decision.intent != "collect_find_tip":
+		return false
+	view["travel"] = {"nodes": [{"id": "small_underground_casino", "label": "The Punchline"}]}
+	if SolverEngine.advise_path(view, {}, path).decision.target != "small_underground_casino":
+		return false
+	market.offers.append({"id": "rare", "product": "bundle", "edition": "Ivory", "price": 20, "label": "rare"})
+	if SolverEngine.advise_path(view, {}, path).decision.target != "rare":
+		return false
+	market["at_vince"] = true
+	market["can_trade"] = true
+	market["location"] = "small_underground_casino"
+	market.offers[1].price = 40
+	if SolverEngine.advise_path(view, result.memory, path).decision.intent != "collect_trade":
+		return false
+	market.offers.pop_back()
+	market["vince_lots_full"] = true
+	if SolverEngine.advise_path(view, result.memory, path).decision.intent != "collect_rotate":
+		return false
+	market["vince_lots_full"] = false
+	return SolverEngine.advise_path(view, result.memory, path).decision.intent == "collect_restock"
 
 
 func _check_first_night(view: Dictionary) -> bool:

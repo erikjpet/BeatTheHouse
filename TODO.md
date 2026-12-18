@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Smooth the roulette launch, close-up and return to payout while keeping the enlarged wheel and fixed bets.
+
 - [x] Make Dive Bar menu bottles break behind the counter, with visible glass, liquid and reward reveals at its base.
 
 - [x] Keep roulette bets, hit areas and patron chips fixed through the spin. Enlarge the wheel and seat patrons along the far rail.
@@ -18,6 +20,7 @@
 
 - [x] Update the Crystal Ball hint in the same room and cue the player when it changes.
 - [x] Cycle Crystal Ball completion paths with Ask Again and show a recommended playstyle for each path.
+- [x] Guide Collector runs to a sealed First Edition scratch bundle or booster box and a winning exit.
 - [x] Crystal Ball: shipped run-solver engine, next-step checklist item, fortune teller and fortune cookie. Verified First Night and the desktop and phone Web reveal.
 - [x] Recheck Gold study seed STUDY-E8A5A07C89DA. The forced target_stakes route won in 533 accepted actions after switching to reserve stakes earlier in a drawdown.
 - [x] Reduce Web Crystal Ball advice work on repeated room updates. Reuse the room geometry, read the rendered game state, and build hidden travel data only when the decision needs it.

@@ -98,6 +98,7 @@ var perf_surface_animation_scheduler_elapsed_sec := 0.0
 var surface_animation_handoff_until_msec := 0
 var surface_render_elapsed_sec := 0.0
 var surface_simulation_clock_msec := 0.0
+var table_clock_sync_frame := -1
 var surface_presentation_clock_msec := 0.0
 var surface_clock_reset_pending := false
 const ScratchAudio := preload("res://scripts/ui/roadside_material_audio.gd")
@@ -217,7 +218,7 @@ func render_game_snapshot(snapshot: Dictionary) -> void:
 	state = view_data
 	var simulation_clock_default := 0.0 if surface_clock_reset_pending else surface_simulation_clock_msec
 	var presentation_clock_default := 0.0 if surface_clock_reset_pending else surface_presentation_clock_msec
-	surface_simulation_clock_msec = float(state.get("surface_time_msec", simulation_clock_default))
+	_sync_simulation_clock(simulation_clock_default)
 	surface_presentation_clock_msec = float(state.get("surface_presentation_time_msec", state.get("surface_time_msec", presentation_clock_default)))
 	surface_clock_reset_pending = false
 	reduce_motion = bool(state.get("reduce_motion", false))
@@ -242,7 +243,7 @@ func apply_surface_state_patch(patch: Dictionary) -> void:
 	surface_state_revision += 1
 	state = view_data
 	if patch.has("surface_time_msec"):
-		surface_simulation_clock_msec = float(state.get("surface_time_msec", surface_simulation_clock_msec))
+		_sync_simulation_clock(surface_simulation_clock_msec)
 	if patch.has("surface_presentation_time_msec"):
 		surface_presentation_clock_msec = float(state.get("surface_presentation_time_msec", surface_presentation_clock_msec))
 	if patch.has("reduce_motion"):
@@ -675,6 +676,20 @@ func surface_flicker() -> float:
 	return flicker
 
 
+func _sync_simulation_clock(fallback: float) -> void:
+	surface_simulation_clock_msec = float(state.get("surface_time_msec", fallback))
+	# A table patch from the parent already includes this frame's delta.
+	table_clock_sync_frame = Engine.get_process_frames() if bool(state.get("surface_table_clock", false)) else -1
+
+
+func _channel_time_scale(channel: Dictionary) -> float:
+	# On these tables the host changes phase and opens input windows on its
+	# own clock. The animation and its audio must reach that same boundary.
+	if bool(state.get("surface_table_clock", false)) and channel.get("clock_source") == "surface":
+		return 1.0
+	return drunk_time_scale
+
+
 func surface_simulation_time_msec() -> int:
 	return maxi(0, int(round(surface_simulation_clock_msec)))
 
@@ -704,7 +719,7 @@ func _surface_elapsed_for_channel(channel: Dictionary, keep_timing_under_reduce_
 		now_msec = surface_presentation_time_msec()
 	var elapsed_msec := maxi(0, now_msec - started_msec)
 	var elapsed_offset_msec := maxi(0, int(channel.get("elapsed_offset_msec", 0)))
-	return (float(elapsed_msec) * drunk_time_scale + float(elapsed_offset_msec)) / 1000.0
+	return (float(elapsed_msec) * _channel_time_scale(channel) + float(elapsed_offset_msec)) / 1000.0
 
 
 func surface_animation_duration(channel_id: String) -> float:
@@ -1292,7 +1307,7 @@ func _process(delta: float) -> void:
 	# Reduced motion still plays settlement audio.
 	_sync_surface_audio()
 	var clamped_delta := maxf(0.0, delta)
-	if not environment_activity_paused:
+	if not environment_activity_paused and table_clock_sync_frame != Engine.get_process_frames():
 		surface_simulation_clock_msec += clamped_delta * 1000.0
 	if reduce_motion:
 		flicker = 0.0
@@ -1860,7 +1875,7 @@ func _surface_animation_status_snapshot() -> Dictionary:
 			"elapsed": surface_elapsed(normalized_id),
 			"progress": surface_animation_progress(normalized_id),
 			"duration": surface_animation_duration(normalized_id),
-			"time_scale": drunk_time_scale,
+			"time_scale": _channel_time_scale(channel),
 			"duration_msec": int(channel.get("duration_msec", 0)),
 			"started_msec": int(channel.get("started_msec", 0)),
 			"elapsed_offset_msec": int(channel.get("elapsed_offset_msec", 0)),

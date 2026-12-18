@@ -3,6 +3,7 @@ extends GameModule
 
 # Settlement runs once. Rendering only samples the stored trajectory.
 const Dynamics := preload("res://scripts/games/roulette/wheel_dynamics.gd")
+const WheelPlayback := preload("res://scripts/games/roulette/wheel_playback.gd")
 const WheelView := preload("res://scripts/games/roulette/wheel_view.gd")
 const Salon := preload("res://scripts/games/roulette/salon.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
@@ -56,6 +57,7 @@ const LINE_BET_H := 8.0
 const OUTSIDE_Y := 272.0
 const RECENT_NUMBERS_RECT := Rect2(250, 6, 436, 28)
 const BET_INFORMATION_RECT := Rect2(660, 127, 233, 21)
+const LATE_CHIP_RECT := Rect2(312, 360, 114, 45)
 const TABLE_NOTICE_RECT := Rect2(644, 352, 238, 60)
 const HISTORY_LIMIT := 12
 const MAX_VISIBLE_PATRONS := 3
@@ -106,6 +108,7 @@ const RED_NUMBERS := ["1", "3", "5", "7", "9", "12", "14", "16", "18", "19", "21
 const BLACK_NUMBERS := ["2", "4", "6", "8", "10", "11", "13", "15", "17", "20", "22", "24", "26", "28", "29", "31", "33", "35"]
 var bet_targets_cache: Dictionary = {}
 var completed_presentation_spin_id := ""
+var playback := WheelPlayback.new()
 
 
 func sealed_action_authority_script() -> Script:
@@ -159,6 +162,7 @@ func checkpoint_surface_ui_state_for_save_requires_ui_state() -> bool:
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var result: Dictionary = super.enter(run_state, environment)
 	var table := _table_state_preview(run_state, environment)
+	playback = WheelPlayback.new()
 	# Show the paid result immediately on re-entry.
 	completed_presentation_spin_id = str(_last_result_source(table).get("spin_id", ""))
 	if bool(table.get("table_barred", false)):
@@ -332,7 +336,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_dynamic_overlay_channels": [ROULETTE_SPIN_CHANNEL, ROULETTE_PAYOUT_CHANNEL],
 		"surface_realtime_state_refresh": roulette_motion_active,
 		"surface_time_msec": now_msec,
-		"roulette_snapshot_msec": now_msec,
+		"surface_table_clock": true,
 		"surface_state_labels": [
 			{"label": "Wager", "value": PlayerTextScript.format_currency_amount(wager_currency, total_wager)},
 			{"label": "Wheel", "value": "00" if int(rules.get("zero_count", 2)) == 2 else "0"},
@@ -587,6 +591,10 @@ func _realtime_session_view(table: Dictionary, ui_state: Dictionary, current_sur
 	return session
 
 
+func prepare_surface_render_state(state: Dictionary) -> void:
+	playback.prepare(state)
+
+
 func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionary = {}) -> bool:
 	if str(surface_state.get("surface_renderer", "")) != "roulette":
 		return false
@@ -594,14 +602,24 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 	var motion := _roulette_wheel_motion(surface, surface_state)
 	var progress := float(motion.progress)
 	var spinning: bool = surface_state.get("phase") == "spinning" or surface.surface_animation_active(ROULETTE_SPIN_CHANNEL)
-	var zoom := 0.0
-	if spinning and bool(surface_state.get("reduce_motion", false)):
+	var reduced := bool(surface_state.get("reduce_motion", false))
+	var zoom := playback.focus(progress if spinning else 1.0, _surface_clock(surface), reduced)
+	if spinning and reduced:
 		progress = clampf(float(surface_state.get("spin_elapsed_msec", 0)) / SPIN_ANIMATION_DURATION_MSEC, 0.0, 1.0)
-	elif spinning:
-		zoom = smoothstep(0.01, 0.15, progress) * (1.0 - smoothstep(0.91, 1.0, progress))
+	if not spinning:
+		playback.previous_pose = motion
 	_draw_roulette_room(surface, surface_state)
 	_draw_roulette_table(surface, surface_state)
-	# Keep the wheel shadow under the rail, layout and stacks at full zoom.
+	_draw_round_timer(surface, surface_state)
+	# Stow only the controls the bowl passes over. Bring them back locked
+	# before the payout so that the late-chip target never moves.
+	var stowed := smoothstep(0.0, 0.28, zoom)
+	if stowed < 1.0:
+		_draw_chip_rack(surface, surface_state, not spinning)
+		if spinning and progress >= Dynamics.DROP_FRACTION:
+			Salon.key(surface, LATE_CHIP_RECT, "LATE CHIP", Salon.ROSE, false, false, false)
+		if stowed > 0.0:
+			Salon.rail_finish(surface, 430, stowed)
 	_draw_roulette_wheel(surface, surface_state, motion, zoom)
 	_draw_table_patrons(surface, surface_state)
 	_draw_croupier_station(surface, surface_state)
@@ -610,12 +628,10 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 	_draw_bet_chips(surface, surface_state)
 	if spinning:
 		var locked := _array_ref(_dict_ref(surface_state.get("last_result", {})).get("bets", []))
-		Salon.spin_rail(surface, progress, _roulette_surface_amount(surface_state, _total_wager(locked)), locked.size())
+		Salon.spin_rail(surface, progress, TABLE_NOTICE_RECT, _roulette_surface_amount(surface_state, _total_wager(locked)), locked.size())
 		surface.surface_label_centered("NO MORE BETS", BET_INFORMATION_RECT, 10, Salon.GOLD)
 	else:
 		_draw_table_notice(surface, surface_state)
-		_draw_round_timer(surface, surface_state)
-		_draw_chip_rack(surface, surface_state)
 		_draw_table_actions(surface, surface_state)
 		_draw_spin_result(surface, surface_state)
 		_draw_rule_hover_overlay(surface, surface_state)
@@ -2765,7 +2781,7 @@ func _draw_roulette_wheel(surface, surface_state: Dictionary, motion: Dictionary
 		view = WheelView.new()
 		surface.add_child(view)
 	var progress := float(motion.progress)
-	if zoom > 0.0:
+	if zoom > 0.0 and progress < 1.0:
 		# A short shutter catches a slice of the actual flight, including reversals.
 		motion.shutter = _trajectory_keyframe(_array_ref(surface_state.get("spin_trajectory", [])), progress - 12.0 / SPIN_ANIMATION_DURATION_MSEC)
 	view.present(surface, surface_state, motion, center, zoom)
@@ -2775,33 +2791,40 @@ func _roulette_wheel_motion(surface, surface_state: Dictionary) -> Dictionary:
 	var trajectory := _array_ref(surface_state.get("spin_trajectory", []))
 	var active := bool(surface.surface_animation_active(ROULETTE_SPIN_CHANNEL))
 	var pending := str(surface_state.get("phase", "")) == "spinning"
-	var progress := float(surface.surface_animation_progress(ROULETTE_SPIN_CHANNEL)) if active else 0.0 if pending and bool(surface_state.get("reduce_motion", false)) else 1.0
+	var result := _dict_ref(surface_state.get("last_result", {}))
+	var now := int(surface_state.get("surface_time_msec", 0))
+	if surface.has_method("surface_simulation_time_msec"):
+		now = int(surface.surface_simulation_time_msec())
+	var elapsed := maxi(0, now - int(result.get("resolved_at_msec", 0)))
+	var progress := 1.0
+	if active:
+		progress = float(surface.surface_animation_progress(ROULETTE_SPIN_CHANNEL))
+	elif pending:
+		# The channel and its phase can arrive on adjacent frames.
+		progress = 0.0 if bool(surface_state.get("reduce_motion", false)) else clampf(float(elapsed) / SPIN_ANIMATION_DURATION_MSEC, 0.0, 1.0)
 	var frame := _trajectory_keyframe(trajectory, progress)
 	var clock := _surface_clock(surface)
-	var result := _dict_ref(surface_state.get("last_result", {}))
 	var dims := Dynamics.geometry(_dict_ref(surface_state.get("physics_profile", {})))
 	var wheel_angle := float(frame.get("wheel_angle", -0.16 * clock))
 	var ball_angle := float(frame.get("ball_angle", -0.72 + 0.22 * clock))
 	var radius := float(frame.get("radius_m", 0.0))
 	var height := float(frame.get("height_m", 0.0))
+	var wheel_speed := -0.16
+	var ball_speed := 0.22
 	var mark := -1
-	if not result.is_empty() and progress >= 1.0:
+	if not result.is_empty() and progress >= 1.0 and not pending:
 		mark = int(result.get("winning_index", -1))
-		var now := int(surface_state.get("surface_time_msec", 0))
-		# Realtime patches advance the simulation clock but don't reset the
-		# canvas render clock. Count time since the last full snapshot once.
-		if surface.has_method("surface_render_elapsed_msec"):
-			var start := int(surface_state.get("roulette_snapshot_msec", now))
-			now = maxi(now, start + int(surface.surface_render_elapsed_msec()))
-		var elapsed := maxi(0, now - int(result.get("resolved_at_msec", 0)) - SPIN_ANIMATION_DURATION_MSEC)
-		var t := elapsed * 0.001 if not bool(surface_state.get("reduce_motion", false)) else 0.0
+		var t := maxf(0.0, (elapsed - SPIN_ANIMATION_DURATION_MSEC) * 0.001) if not bool(surface_state.get("reduce_motion", false)) else 0.0
 		var speed := -1.8
 		if trajectory.size() >= 2:
 			var b: Dictionary = trajectory.back()
 			var a: Dictionary = trajectory[-2]
 			var dt := (float(b.t) - float(a.t)) * SPIN_ANIMATION_DURATION_MSEC * 0.001
 			speed = angle_difference(float(a.wheel_angle), float(b.wheel_angle)) / maxf(0.0001, dt)
-		var drift := -0.18 * t + (speed + 0.18) * (1.0 - exp(-2.5 * t)) / 2.5
+		var decay := exp(-2.5 * t)
+		var drift := -0.18 * t + (speed + 0.18) * (1.0 - decay) / 2.5
+		wheel_speed = -0.18 + (speed + 0.18) * decay
+		ball_speed = wheel_speed
 		wheel_angle += drift
 		ball_angle += drift
 	if radius <= 0.0:
@@ -2815,6 +2838,7 @@ func _roulette_wheel_motion(surface, surface_state: Dictionary) -> Dictionary:
 			radius = dims.y
 			height = Dynamics.race_height(dims)
 	return {"progress": progress, "mark": mark, "wheel_angle": fposmod(wheel_angle, TAU),
+		"wheel_speed": wheel_speed, "ball_speed": ball_speed,
 		"ball_angle": fposmod(ball_angle, TAU), "ball_radius": radius, "height_m": height}
 
 
@@ -3128,7 +3152,7 @@ func _draw_round_timer(surface, state: Dictionary) -> void:
 	surface.draw_rect(Rect2(704, 30, 78 * (1.0 - float(timer.get("progress", 0))), 2), accent)
 
 
-func _draw_chip_rack(surface, state: Dictionary) -> void:
+func _draw_chip_rack(surface, state: Dictionary, interactive: bool) -> void:
 	var rack := Rect2(9, 351, 286, 67)
 	surface.draw_rect(rack, Salon.INK)
 	Salon.rim(surface, rack, Salon.BRASS)
@@ -3142,11 +3166,12 @@ func _draw_chip_rack(surface, state: Dictionary) -> void:
 	for i in range(chips.size()):
 		var center := Vector2(152.0 + (i - (chips.size() - 1) * 0.5) * gap, 394)
 		var selected := int(state.get("selected_chip", 1)) == int(chips[i])
-		var hover := bool(surface.surface_region_hovered("roulette_chip", i))
+		var hover := interactive and bool(surface.surface_region_hovered("roulette_chip", i))
 		if selected or hover:
 			center.y -= 3
 		Salon.chip(surface, center, int(chips[i]), minf(15.5, gap * 0.39), _chip_color(int(chips[i])), selected or hover)
-		surface.surface_add_exact_hit(Rect2(center - Vector2(gap * 0.5, 19), Vector2(gap, 38)), "roulette_chip", i)
+		if interactive:
+			surface.surface_add_exact_hit(Rect2(center - Vector2(gap * 0.5, 19), Vector2(gap, 38)), "roulette_chip", i)
 
 
 func _draw_table_actions(surface, state: Dictionary) -> void:
@@ -3163,7 +3188,7 @@ func _draw_table_actions(surface, state: Dictionary) -> void:
 	if phase == "payout":
 		var armed := selected.has("roulette_past_post")
 		var available := bool(state.get("past_post_available", false))
-		_draw_table_button(surface, Rect2(312, 360, 114, 45), "SLIDE CHIP" if armed else "LATE CHIP", "roulette_past_post", 0, Salon.ROSE, available, armed)
+		_draw_table_button(surface, LATE_CHIP_RECT, "SLIDE CHIP" if armed else "LATE CHIP", "roulette_past_post", 0, Salon.ROSE, available, armed)
 		var window := _dict_ref(state.get("past_post_window", {}))
 		var detail := "%d ms" % int(window.get("remaining_msec", 0)) if available else "LOCKED"
 		surface.surface_label_centered("PAYOUT   %s" % detail, Rect2(433, 360, 186, 45), 12, Salon.IVORY)
