@@ -365,7 +365,12 @@ func _check_apartment_visit(canvas: Control) -> bool:
 	if home == null or not canvas._apartment_bed_hidden(bed.object_id):
 		push_error("The bedroom should start closed on arrival.")
 		return false
-	home.tabs["Bedroom"].pressed.emit()
+	var doorway: Vector2 = home.DOORS["Bedroom"].get_center()
+	home.update_pointer(doorway)
+	if home.art.door_hint != "Bedroom" or not canvas._apartment_bed_hidden(bed.object_id):
+		push_error("Hovering a door should preview it without entering the bedroom.")
+		return false
+	home.interact(doorway, false)
 	canvas.set_selected_object(bed.object_id)
 	canvas.render_environment_snapshot(visit)
 	if canvas.apartment != home or canvas._apartment_bed_hidden(bed.object_id) or canvas.selected_object_id != bed.object_id:

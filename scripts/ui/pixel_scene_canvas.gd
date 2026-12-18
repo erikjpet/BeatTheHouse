@@ -2241,6 +2241,10 @@ func _object_ids_at_local_position(local_position: Vector2, interactive_only: bo
 				readable_mark = id
 		if solid > BarInteriorArt.FurnitureDepth.BACK and _bar_object_plane(object_data, _scene_object_draw_layer(object_data)) < solid:
 			continue
+		if apartment != null and not _developer_placement_mode_active():
+			var cover := _apartment_cover(object_data, _scene_object_draw_layer(object_data))
+			if not cover.is_empty() and Geometry2D.is_point_in_polygon(ApartmentInterior.art_point(board_position, room_board_size), cover):
+				continue
 		if kind == "action":
 			interactive_ids.append(id)
 		elif not interactive_only:
@@ -2463,7 +2467,8 @@ func _gui_input(event: InputEvent) -> void:
 			fixture = bar_interior.pool_hint(_bar_art_point(motion.position), bar_pool_focused)
 		if not fixture.is_empty():
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			tooltip_text = fixture if selected_object_id.is_empty() else ""
+			# The Apartment paints a room caption for these fixtures.
+			tooltip_text = fixture if selected_object_id.is_empty() and apartment == null else ""
 		elif hovered_object_id.is_empty():
 			mouse_default_cursor_shape = Control.CURSOR_ARROW
 			tooltip_text = ""
@@ -4228,7 +4233,7 @@ func _update_apartment_view() -> void:
 	var available := not art.cutaway and not opaque_cover_active and not city_map_backing_only \
 		and focused_game_object.is_empty() and not ticket_table_focused and mouse_filter != Control.MOUSE_FILTER_IGNORE
 	apartment.visible = available and selected_object_id.is_empty()
-	if available and bar_edge_mouse_active and bar_pointer != BarInteriorArt.NO_POINTER:
+	if apartment.visible and bar_edge_mouse_active and bar_pointer != BarInteriorArt.NO_POINTER:
 		pointer = ApartmentInterior.art_point(_local_to_board_position(bar_pointer), room_board_size)
 	apartment.update_pointer(pointer)
 	art.tv_on = selected_object_id == "home_console:tv"
@@ -4251,20 +4256,24 @@ func _apartment_interaction(position_in_canvas: Vector2, touch: bool) -> bool:
 
 func _draw_apartment_guides() -> void:
 	for room: String in ApartmentInterior.DOORS:
-		if apartment.art.active_space != room:
+		if apartment.art.active_space != room and (showing_room_names() or apartment.hovered_fixture == room):
 			_draw_apartment_sign(room, ApartmentInterior.DOORS[room])
 	if apartment.art.active_space == "Bathroom":
 		for fixture: String in ApartmentInterior.BATH:
 			var area: Rect2 = ApartmentInterior.BATH[fixture]
-			if showing_room_names() or area.has_point(apartment.art.cursor):
+			if showing_room_names() or apartment.hovered_fixture == fixture:
 				_draw_apartment_sign(fixture, area)
+	if apartment.hovered_fixture in ApartmentInterior.BEDROOM_PROPS:
+		_draw_apartment_sign(apartment.hovered_fixture, ApartmentInterior.BEDROOM_PROPS[apartment.hovered_fixture])
+	elif apartment.hovered_fixture in ApartmentInterior.PROPS:
+		_draw_apartment_sign(apartment.hovered_fixture, ApartmentInterior.PROPS[apartment.hovered_fixture])
 
 
 func _draw_apartment_sign(label: String, area: Rect2) -> void:
 	var owner := ApartmentInterior.board_rect(area, room_board_size)
 	var hot := area.has_point(apartment.art.cursor)
 	var width := _draw_text_width(label, get_theme_default_font(), 12) + 14
-	var plaque := Rect2(owner.get_center().x - width * 0.5, owner.position.y + 6, width, 20)
+	var plaque := Rect2(owner.get_center().x - width * 0.5, owner.position.y - 23, width, 20)
 	if not _visible_board_rect().encloses(plaque):
 		return
 	RoomObjectGuide.draw_plate(self, plaque, RoomObjectGuide.tint(true, true, VisualStyleScript.high_contrast_enabled), 1.0 if hot else 0.6, 1.0)
@@ -4585,9 +4594,7 @@ func _refresh_room_projection() -> void:
 		room_board_size.x = ApartmentInterior.ART_SIZE.aspect() * BOARD_SIZE.y
 	var fit := 1.0
 	if size.x > 0.0 and size.y > 0.0:
-		if apartment != null and _panorama_active():
-			fit = size.y / room_board_size.y
-		elif _bar_panorama_active():
+		if _panorama_active():
 			fit = maxf(size.y / room_board_size.y, size.x / (room_board_size.x * BAR_MAX_VISIBLE_WIDTH_FRACTION))
 		else:
 			fit = minf(size.x / room_board_size.x, size.y / room_board_size.y)
@@ -5759,6 +5766,8 @@ func _draw_scene_objects() -> void:
 				_: room_standard.append(object_data)
 	if bar_interior != null and bar_interior.visible:
 		_draw_bar_objects(behind_counter, room_standard, room_front)
+	elif apartment != null and not _developer_placement_mode_active():
+		_draw_apartment_objects(behind_counter, room_standard, room_front)
 	else:
 		for object_value in behind_counter:
 			_draw_scene_object_body(object_value as Dictionary)
@@ -5801,6 +5810,35 @@ func _draw_bar_objects(behind: Array, standard: Array, front: Array) -> void:
 			_draw_scene_object_body(object_data)
 
 
+func _apartment_cover(data: Dictionary, layer: int) -> PackedVector2Array:
+	if layer > 0 or _uses_apartment_art(data) or _is_apartment_pickup(data):
+		return PackedVector2Array()
+	return apartment.furniture_cover(_natural_model_rect_for_object(data), room_board_size, layer < 0)
+
+
+func _draw_apartment_objects(behind: Array, standard: Array, front: Array) -> void:
+	var covers: Array[PackedVector2Array] = []
+	var visible_items := []
+	for group: Array in [behind, standard]:
+		var layer := -1 if is_same(group, behind) else 0
+		for data: Dictionary in group:
+			if _uses_apartment_art(data):
+				continue
+			var cover := _apartment_cover(data, layer)
+			if cover.is_empty():
+				visible_items.append(data)
+			else:
+				_draw_scene_object_body(data)
+				if not covers.has(cover):
+					covers.append(cover)
+	_scale_canvas()
+	for cover in covers:
+		apartment.draw_cover(self, cover, room_board_size)
+	visible_items.append_array(front)
+	for data: Dictionary in visible_items:
+		_draw_scene_object_body(data)
+
+
 func _draw_room_fixture_guide(rect: Rect2, title: String, verb: String) -> void:
 	if room_fixture_opacity > 0.015:
 		var caption := "%s · %s" % [title, verb]
@@ -5817,6 +5855,19 @@ func _room_fixture_marker_rect(rect: Rect2) -> Rect2:
 	return Rect2(rect.end - extent - Vector2(3, 3), extent)
 
 
+func _is_apartment_pickup(data: Dictionary) -> bool:
+	if apartment == null or _developer_placement_mode_active():
+		return false
+	return data.get("type") == "home_container" or (data.get("type") == "item" and str(data.get("slot_id", "")).begins_with("fixed.home_item_"))
+
+
+func _apartment_pickup_rect(data: Dictionary, bounds: Rect2) -> Rect2:
+	var extent := 50.0 if data.get("type") == "home_container" else 34.0
+	var icon := _centered_icon_rect(bounds, extent)
+	icon.position.y = bounds.end.y - extent
+	return icon
+
+
 func _draw_scene_object_body(object_data: Dictionary) -> void:
 	if not focused_game_object.is_empty() and object_data.get("id", "") == focused_game_object: return
 	if _uses_illustrated_bar_exit(object_data) or _uses_apartment_art(object_data):
@@ -5825,12 +5876,8 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 	var rect := _natural_model_rect_for_object(object_data)
 	var object_type := str(object_data.get("type", "item"))
 	var active := _developer_placement_mode_active() and object_labels_and_borders_enabled and _scene_object_cues_visible(object_data)
-	if apartment != null and not _developer_placement_mode_active() and (object_type == "home_container" or \
-			(object_type == "item" and str(object_data.get("slot_id", "")).begins_with("fixed.home_item_"))):
-		# Use the couch or floor as the support, without drawing a second stand.
-		var extent := 52.0 if object_type == "home_container" else 37.0
-		var icon := _centered_icon_rect(rect, extent)
-		icon.position.y = rect.end.y - extent
+	if _is_apartment_pickup(object_data):
+		var icon := _apartment_pickup_rect(object_data, rect)
 		_draw_object_shadow(icon, false, "contact")
 		_draw_game_object_icon(object_data, icon, C_TEAL, false, bool(object_data.get("disabled", false)))
 		return
@@ -6008,6 +6055,8 @@ func _scene_object_cues_visible(object_data: Dictionary) -> bool:
 
 
 func _room_guide_bounds(object_data: Dictionary, rect: Rect2, interaction: Rect2) -> Rect2:
+	if _is_apartment_pickup(object_data):
+		return _apartment_pickup_rect(object_data, rect).grow(4)
 	var prop := str(object_data.get("prop", ""))
 	if prop == "machine" and str(object_data.get("source_id", "")) != "pull_tabs":
 		var body: Rect2 = _slot_prop_static_layer(rect, object_data, C_CYAN).get("body", rect)
@@ -6282,7 +6331,7 @@ func _room_caption_visible(id: String, caption: Dictionary, all_names: bool) -> 
 		# Keep the local action legible without carrying the sofa's pickup hints into other rooms.
 		match apartment.art.active_space:
 			"Bedroom": return selected_object_id.is_empty() and id == ApartmentInterior.BED
-			"Kitchen": return selected_object_id.is_empty() and id == "home_tenure:status"
+			"Kitchen": return selected_object_id.is_empty() and id == "home_tenure:status" and caption.actionable
 			"Bathroom": return false
 		if not caption.actionable:
 			return false
@@ -6302,6 +6351,8 @@ func _room_caption_rect(id: String) -> Rect2:
 			anchor = Vector2(door.get_center().x - exit_rect.size.x * 0.5, door.position.y - exit_rect.size.y - 18)
 		exit_rect.position = anchor.clamp(visible.position, (visible.end - exit_rect.size).max(visible.position))
 		return exit_rect
+	if apartment != null and id != hovered_object_id and not showing_room_names() and not room_unlock_time.has(id):
+		return caption.compact
 	if caption.route and caption.actionable:
 		var sign_rect: Rect2 = caption.rect if (id == room_landmark_id or id == room_alternative_id) and selected_object_id.is_empty() else caption.compact
 		if id == "travel:leave" and camera_zoom > 1.0:
