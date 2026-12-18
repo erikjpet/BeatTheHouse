@@ -11812,7 +11812,7 @@ func _on_crystal_ball_tip_changed(lines: Dictionary) -> void:
 		and structured_hud.crystal_ball_chip.current_snapshot().get("tip", "") != lines.step_hud
 	structured_hud.crystal_ball_chip.set_tip(str(lines.step_hud), cue and bool(hud_config.get("pulse_on_change", true)))
 	if cue:
-		_play_environment_audio_cue("coin_pusher_chirp", -20.0)
+		_play_environment_audio_cue("crystal_ball_tip", -20.0)
 	_crystal_ball_presented_tip = carried
 	if objective_label != null and bool(lines.carried) and not str(lines.step_hud).is_empty():
 		# The rest of the objective summary already belongs to this HUD refresh.

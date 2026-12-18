@@ -2,6 +2,8 @@
 
 ## Now
 
+- [x] Register the missing Crystal Ball tip sound triggered by guidance updates during the Back Room duel.
+
 - [ ] Replace blackjack sight rays with soft light on the felt and show when the hidden card leaves the dealer’s view at every table.
 
 - [x] Restore the blackjack dealer spotlight, focus the table within each live venue and clarify wagering, hand controls and peeking.
