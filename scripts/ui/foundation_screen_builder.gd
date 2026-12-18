@@ -433,7 +433,7 @@ static func build_next_run_ui_stage(host: Variant) -> bool:
 		2:
 			host.scene_overlays.build_run_menu_overlay()
 		3:
-			host.settings.build_settings_overlay(host.room_workshop.on_settings_environment_library_requested, host._on_settings_booster_box_requested)
+			host.settings.build_settings_overlay(host.room_workshop.on_settings_environment_library_requested)
 		4:
 			host.scene_overlays.build_event_choice_popup_overlay()
 		5:

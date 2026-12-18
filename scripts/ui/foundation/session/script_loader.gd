@@ -15,6 +15,7 @@ var app: FoundationMain
 var script_prewarm_active_path := ""
 var _web_script_prewarm_frame := -1
 var run_ui_script_prewarm_requests: Dictionary = {}
+var _ui_results: Dictionary = {}
 
 
 func _init(scene: FoundationMain) -> void:
@@ -29,11 +30,11 @@ func discard_script_prewarm_requests() -> void:
 	script_prewarm_active_path = ""
 	run_ui_script_prewarm_requests.clear()
 	app.game_module_script_prewarm_requests.clear()
-	app.run_ui_script_prewarm_results.clear()
+	_ui_results.clear()
 	app.script_prewarm_terminal_results.clear()
 
 
-func queue_script_prewarm_request(requests: Dictionary, script_path: String) -> void:
+func _queue_script_prewarm_request(requests: Dictionary, script_path: String) -> void:
 	if app.script_prewarm_stopping or script_path.is_empty() or app.script_prewarm_terminal_results.has(script_path):
 		return
 	requests[script_path] = true
@@ -47,6 +48,10 @@ func _next_script_prewarm_path() -> String:
 	return ""
 
 
+func _load_script_on_worker(script_path: String) -> Resource:
+	return ResourceLoader.load(script_path)
+
+
 func start_next_script_prewarm_worker() -> void:
 	if app.script_prewarm_stopping or app._crt_launch_waiting_for_prewarm or app.script_prewarm_thread != null:
 		return
@@ -56,7 +61,7 @@ func start_next_script_prewarm_worker() -> void:
 	script_prewarm_active_path = script_path
 	app.script_prewarm_thread = Thread.new()
 	var start_error := app.script_prewarm_thread.start(
-		Callable(app, "_load_script_prewarm_path_on_worker").bind(script_path),
+		_load_script_on_worker.bind(script_path),
 		Thread.PRIORITY_LOW
 	)
 	if start_error == OK:
@@ -105,7 +110,7 @@ func _publish_script_prewarm_result(script_path: String, loaded_script: Script, 
 	run_ui_script_prewarm_requests.erase(script_path)
 	app.game_module_script_prewarm_requests.erase(script_path)
 	if publish_run_ui:
-		app.run_ui_script_prewarm_results[script_path] = loaded_script
+		_ui_results[script_path] = loaded_script
 	if publish_game_module and loaded_script != null:
 		cache_game_module_script(script_path, loaded_script)
 
@@ -120,13 +125,13 @@ func load_and_publish_script_prewarm_path(
 	# Join the worker before synchronous loading.
 	if app.script_prewarm_thread != null:
 		join_active_script_prewarm_worker()
-	var loaded_script: Script = app.run_ui_script_prewarm_results.get(script_path) as Script
+	var loaded_script: Script = _ui_results.get(script_path) as Script
 	if loaded_script == null:
 		loaded_script = app.game_module_script_cache.get(script_path) as Script
 	if loaded_script == null:
 		loaded_script = app.script_prewarm_terminal_results.get(script_path) as Script
 	if loaded_script == null:
-		loaded_script = installed_run_ui_script_for_path(script_path)
+		loaded_script = _installed_run_ui_script_for_path(script_path)
 	if loaded_script == null and app.script_prewarm_terminal_results.has(script_path):
 		run_ui_script_prewarm_requests.erase(script_path)
 		app.game_module_script_prewarm_requests.erase(script_path)
@@ -143,7 +148,7 @@ func _run_ui_script_path(field_name: String) -> String:
 	return str(FoundationMain.RUN_UI_SCRIPT_PATHS.get(field_name, ""))
 
 
-func installed_run_ui_script_for_path(script_path: String) -> Script:
+func _installed_run_ui_script_for_path(script_path: String) -> Script:
 	for field_name_value in FoundationMain.RUN_UI_SCRIPT_PATHS.keys():
 		var field_name := str(field_name_value)
 		if _run_ui_script_path(field_name) != script_path:
@@ -173,10 +178,10 @@ func publish_cached_game_module_scripts_to_generator(target: RunGenerator = null
 
 
 func consume_run_ui_script_prewarm_result(script_path: String) -> Variant:
-	if not app.run_ui_script_prewarm_results.has(script_path):
+	if not _ui_results.has(script_path):
 		load_and_publish_script_prewarm_path(script_path, true)
-	var loaded_resource: Variant = app.run_ui_script_prewarm_results.get(script_path)
-	app.run_ui_script_prewarm_results.erase(script_path)
+	var loaded_resource: Variant = _ui_results.get(script_path)
+	_ui_results.erase(script_path)
 	return loaded_resource
 
 
@@ -196,20 +201,53 @@ func request_run_ui_script_prewarm() -> void:
 		var script_path := _run_ui_script_path(field_name)
 		if script_path.is_empty() \
 				or app.get(field_name) is Script \
-				or app.run_ui_script_prewarm_results.has(script_path) \
+				or _ui_results.has(script_path) \
 				or app.script_prewarm_terminal_results.has(script_path) \
 				or run_ui_script_prewarm_requests.has(script_path):
 			continue
-		queue_script_prewarm_request(run_ui_script_prewarm_requests, script_path)
+		_queue_script_prewarm_request(run_ui_script_prewarm_requests, script_path)
 
 
 func queue_current_room_game_scripts() -> void:
 	if app.run_state == null:
 		return
-	app._game_prewarm_context_ids = FoundationMain.JsonCoerceScript._raw_string_array(app.run_state.current_environment.get("game_ids", []))
-	app._game_prewarm_context_ids.append("scratch_tickets")
-	app._request_game_module_script_prewarm()
-	app._game_prewarm_context_ids = []
+	var game_ids := FoundationMain.JsonCoerceScript._raw_string_array(app.run_state.current_environment.get("game_ids", []))
+	game_ids.append("scratch_tickets")
+	app._request_game_module_script_prewarm(game_ids)
+
+
+func queue_game_scripts(game_ids: Array = []) -> void:
+	if app.library == null or (OS.has_feature("web") and game_ids.is_empty()):
+		return
+	for definition_value in app.library.games:
+		if typeof(definition_value) != TYPE_DICTIONARY:
+			continue
+		var game_id := str(definition_value.get("id", ""))
+		if not game_ids.is_empty() and game_id not in game_ids:
+			continue
+		var module_path := str((definition_value as Dictionary).get("module_path", "")).strip_edges()
+		if module_path.is_empty() or module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
+			continue
+		if app.game_module_script_cache.has(module_path):
+			if app.generator != null:
+				app.generator.cache_game_module_script(module_path, app.game_module_script_cache.get(module_path) as Script)
+			continue
+		var resolved_ui_script := app.script_prewarm_terminal_results.get(module_path) as Script
+		if resolved_ui_script == null:
+			resolved_ui_script = _ui_results.get(module_path) as Script
+		if resolved_ui_script == null:
+			resolved_ui_script = _installed_run_ui_script_for_path(module_path)
+		if resolved_ui_script != null:
+			cache_game_module_script(module_path, resolved_ui_script)
+			continue
+		if app.script_prewarm_terminal_results.has(module_path) or app.game_module_script_prewarm_requests.has(module_path):
+			continue
+		if OS.has_feature("web"):
+			var order: Array = FoundationMain.WEB_CABINET_LOAD_ORDER.get(game_id, [])
+			for path: String in order:
+				if path != module_path and not ResourceLoader.has_cached(path):
+					_queue_script_prewarm_request(app.game_module_script_prewarm_requests, path)
+		_queue_script_prewarm_request(app.game_module_script_prewarm_requests, module_path)
 
 
 func cache_game_module_script(module_path: String, module_script: Script) -> void:
@@ -228,7 +266,7 @@ func run_ui_stage_scripts_ready(stage_index: int) -> bool:
 		var script_path := _run_ui_script_path(field_name)
 		if not run_ui_script_prewarm_requests.has(script_path):
 			continue
-		if not app.run_ui_script_prewarm_results.has(script_path):
+		if not _ui_results.has(script_path):
 			return false
 	return true
 
