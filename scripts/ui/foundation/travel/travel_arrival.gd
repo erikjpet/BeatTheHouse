@@ -134,7 +134,7 @@ func _begin_trip(trip: Trip, prepare_for_player: bool) -> Dictionary:
 	trip.offer_id = str(trip.choice.get("expected_offer_target_node_id", "")).strip_edges()
 	trip.offer_fare = maxi(0, int(trip.choice.get("offer_route_fare", 0)))
 	if not trip.offer_id.is_empty():
-		var offer_route_status := app.offers.character_offer_destination_route_status(app.run_state, trip.route, trip.target_id, trip.offer_fare)
+		var offer_route_status := CharacterOfferModel.ride_route_status(app.run_state, trip.route, trip.target_id, trip.offer_fare)
 		if trip.offer_id != trip.target_id or not bool(offer_route_status.get("available", false)):
 			return _reject(trip, "The offered ride route is no longer available.", false)
 	return _depart(trip, prepare_for_player)
@@ -192,7 +192,7 @@ func _advance_trip_clock(trip: Trip, travel_run: RunState, detached_install: boo
 		trip.route["method"] = str(trip.route.get("travel_method", ""))
 	trip.departure_status = app.run_state.travel_route_status(trip.route)
 	if not trip.offer_id.is_empty():
-		trip.departure_status = app.offers.character_offer_destination_route_status(app.run_state, trip.route, trip.target_id, trip.offer_fare)
+		trip.departure_status = CharacterOfferModel.ride_route_status(app.run_state, trip.route, trip.target_id, trip.offer_fare)
 	trip.minutes = maxi(1, int(trip.choice.get("travel_minutes", app._travel_clock_minutes_for_route(trip.route, force_walk))))
 	var departed_game_clock_minutes := maxi(0, app.run_state.game_clock_minutes)
 	trip.route["travel_minutes"] = trip.minutes
@@ -207,10 +207,10 @@ func _advance_trip_clock(trip: Trip, travel_run: RunState, detached_install: boo
 	var clock_result := {} if defer_midnight_clock else travel_run.advance_game_clock_minutes(trip.minutes)
 	if not defer_midnight_clock and not bool(clock_result.get("ok", false)):
 		return _reject_result(trip, clock_result, "Travel time could not advance safely.")
-	if not trip.home_id.is_empty() and not app.offers.character_offer_home_matches(travel_run, trip.home_id):
+	if not trip.home_id.is_empty() and not CharacterOfferModel.ride_home_matches(travel_run, trip.home_id):
 		return _reject(trip, "Home access will not last through arrival.", false)
 	if not trip.offer_id.is_empty():
-		var offer_arrival_status := app.offers.character_offer_destination_route_status(travel_run, trip.route, trip.target_id, trip.offer_fare)
+		var offer_arrival_status := CharacterOfferModel.ride_route_status(travel_run, trip.route, trip.target_id, trip.offer_fare)
 		var offer_destination_node := FoundationMain.WorldMapScript.node_metadata_by_id(travel_run.world_map, trip.offer_id)
 		var offer_destination := app._environment_archetype(str(offer_destination_node.get("archetype_id", trip.offer_id)))
 		if offer_destination.is_empty() or not bool(offer_arrival_status.get("available", false)) \
@@ -305,7 +305,7 @@ func complete_player_map_travel(install_result: Dictionary, source_run: RunState
 		app.ui_recovery.restore(lifecycle_rollback)
 		app.travel_transition.cancel_quoted_map_departure()
 		if offered_ride:
-			app.offers.character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
+			app.popup_choices.reject_offer()
 			return
 	settle_world_map_travel_confirmation(result, lifecycle_rollback)
 
@@ -369,7 +369,7 @@ func _finish_travel_to(install_result: Dictionary, trip: Trip, deferred: bool = 
 
 
 func _arrived_home(home_id: String) -> bool:
-	return app.offers.character_offer_home_matches(app.run_state, home_id) \
+	return CharacterOfferModel.ride_home_matches(app.run_state, home_id) \
 		and app.run_state.current_world_node_id() == home_id and app.run_state.is_current_home_environment()
 
 

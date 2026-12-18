@@ -347,6 +347,13 @@ func position_event_choice_popup() -> void:
 	app.event_choice_popup_panel.size = popup_size
 
 
+func reject_offer(message: String = "The ride could not reach its destination safely. Nothing was spent.") -> Dictionary:
+	hide_event_choice_popup()
+	app._show_message(message)
+	app._refresh()
+	return {"ok": false, "errors": [message], "messages": [message]}
+
+
 func hide_event_choice_popup(clear_snapshot: bool = true) -> void:
 	if app.event_choice_popup_overlay != null:
 		app.event_choice_popup_overlay.visible = false

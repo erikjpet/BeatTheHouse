@@ -9,37 +9,8 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
-func character_offer_home_matches(state: RunState, home_node_id: String) -> bool:
-	if state == null or home_node_id.is_empty() or not state.home_is_active() or not state.has_world_map():
-		return false
-	if str(state.home_state.get("home_node_id", "")).strip_edges() != home_node_id:
-		return false
-	var home_node := FoundationMain.WorldMapScript.node_metadata_by_id(state.world_map, home_node_id)
-	return not home_node.is_empty() and not bool(home_node.get("home_lost", false))
-
-
-func _character_offer_comped_route(route: Dictionary) -> Dictionary:
-	var result := route.duplicate(true)
-	result["cost"] = 0
-	result["base_cost"] = 0
-	return result
-
-
 func _character_offer_is_ride(offer: Dictionary) -> bool:
 	return bool(offer.get("free_home_ride", false)) or not str(offer.get("ride_target_node_id", "")).strip_edges().is_empty()
-
-
-func character_offer_destination_route_status(state: RunState, route: Dictionary, target_id: String, fare: int) -> Dictionary:
-	if state == null or route.is_empty():
-		return {"available": false}
-	var status := state.travel_route_status(_character_offer_comped_route(route))
-	status["cost"] = maxi(0, fare)
-	if state.is_terminal() or not state.has_world_map() or target_id == state.current_world_node_id() \
-			or not FoundationMain.WorldMapScript.is_node_visible(state.world_map, target_id) \
-			or str(route.get("target_node_id", route.get("destination_archetype", ""))) != target_id \
-			or bool(status.get("hidden", false)) or bool(status.get("locked", false)) or state.bankroll < fare:
-		status["available"] = false
-	return status
 
 
 func _character_offer_destination_preview(offer: Dictionary) -> Dictionary:
@@ -60,7 +31,7 @@ func _character_offer_destination_preview(offer: Dictionary) -> Dictionary:
 	character_offer_ride_preview_cache_key = cache_key
 	character_offer_ride_preview_cache = {}
 	var route := app._world_route_for_target(target_id)
-	var departure_status := character_offer_destination_route_status(app.run_state, route, target_id, fare)
+	var departure_status := CharacterOfferModel.ride_route_status(app.run_state, route, target_id, fare)
 	if not bool(departure_status.get("available", false)):
 		return {}
 	route["cost"] = fare
@@ -68,7 +39,7 @@ func _character_offer_destination_preview(offer: Dictionary) -> Dictionary:
 	var travel_minutes := app._travel_clock_minutes_for_route(route)
 	var candidate := app.run_state.detached_world_travel_candidate()
 	var clock_result := candidate.advance_game_clock_minutes(travel_minutes)
-	var arrival_status := character_offer_destination_route_status(candidate, route, target_id, fare)
+	var arrival_status := CharacterOfferModel.ride_route_status(candidate, route, target_id, fare)
 	if not bool(clock_result.get("ok", false)) or not bool(arrival_status.get("available", false)) \
 			or not FoundationMain.TutorialFlowScript.environment_open_at(candidate, target_archetype, candidate.game_minute_of_day()):
 		return {}
@@ -99,7 +70,7 @@ func character_offer_route_preview(offer: Dictionary) -> Dictionary:
 	if app.run_state == null or app.generator == null or app.library == null or not bool(offer.get("free_home_ride", false)):
 		return {}
 	var home_node_id := str(app.run_state.home_state.get("home_node_id", "")).strip_edges()
-	if not character_offer_home_matches(app.run_state, home_node_id) or app.run_state.is_terminal():
+	if not CharacterOfferModel.ride_home_matches(app.run_state, home_node_id) or app.run_state.is_terminal():
 		return {}
 	var cache_key := "%s|offer:%s|shift:%d|home:%d|delivery:%d|flags:%d|rng:%d|clock:%d|cash:%d" % [
 		app._travel_base_cache_key(), str(offer.get("id", "")), int(offer.get("shift_end_minute", 300)), hash(app.run_state.home_state),
@@ -120,25 +91,25 @@ func character_offer_route_preview(offer: Dictionary) -> Dictionary:
 	var route := app._world_route_for_target(home_node_id)
 	if route.is_empty():
 		return {}
-	route = _character_offer_comped_route(route)
+	route = CharacterOfferModel.ride_route(route)
 	var route_status := app.run_state.travel_route_status(route)
 	if not bool(route_status.get("available", false)) or bool(route_status.get("hidden", false)):
 		return {}
 	var candidate := app.run_state.detached_world_travel_candidate()
 	var wait_result := candidate.advance_game_clock_minutes(wait_minutes)
-	if not bool(wait_result.get("ok", false)) or candidate.is_terminal() or not character_offer_home_matches(candidate, home_node_id):
+	if not bool(wait_result.get("ok", false)) or candidate.is_terminal() or not CharacterOfferModel.ride_home_matches(candidate, home_node_id):
 		return {}
 	var departure_route := app.generator.world_route_for_target(candidate, home_node_id)
 	if departure_route.is_empty():
 		return {}
-	departure_route = _character_offer_comped_route(departure_route)
+	departure_route = CharacterOfferModel.ride_route(departure_route)
 	var departure_status := candidate.travel_route_status(departure_route)
 	if not bool(departure_status.get("available", false)) or bool(departure_status.get("hidden", false)):
 		return {}
 	var travel_minutes := app._travel_clock_minutes_for_route(departure_route)
 	var departure_minutes := candidate.game_clock_minutes
 	var arrival_result := candidate.advance_game_clock_minutes(travel_minutes)
-	if not bool(arrival_result.get("ok", false)) or candidate.is_terminal() or not character_offer_home_matches(candidate, home_node_id):
+	if not bool(arrival_result.get("ok", false)) or candidate.is_terminal() or not CharacterOfferModel.ride_home_matches(candidate, home_node_id):
 		return {}
 	if not FoundationMain.TutorialFlowScript.environment_open_at(candidate, home_archetype, candidate.game_minute_of_day()):
 		return {}
@@ -205,36 +176,29 @@ func review_character_offer(offer_id: String) -> bool:
 	return true
 
 
-func character_offer_response_error(message: String) -> Dictionary:
-	app.popup_choices.hide_event_choice_popup()
-	app._show_message(message)
-	app._refresh()
-	return {"ok": false, "errors": [message], "messages": [message]}
-
-
 func resolve_character_offer_response(offer_id: String, token: Dictionary, accept: bool) -> Dictionary:
 	if app.run_state == null:
-		return character_offer_response_error("There is no active run.")
+		return app.popup_choices.reject_offer("There is no active run.")
 	if str(app.pending_event_choice_popup_snapshot.get("popup_type", "")) != "character_offer" \
 			or str(app.pending_event_choice_popup_snapshot.get("offer_id", "")) != offer_id \
 			or FoundationMain.JsonCoerceScript._copy_dict(app.pending_event_choice_popup_snapshot.get("token", {})) != token:
-		return character_offer_response_error("Review the current offer before choosing.")
+		return app.popup_choices.reject_offer("Review the current offer before choosing.")
 	var offer := FoundationMain.CharacterOfferModelScript.view(app.run_state, app.library, offer_id)
 	if offer.is_empty() or FoundationMain.JsonCoerceScript._copy_dict(offer.get("token", {})) != token:
-		return character_offer_response_error("That offer has changed. Review the current offer before choosing.")
+		return app.popup_choices.reject_offer("That offer has changed. Review the current offer before choosing.")
 	if accept and _character_offer_is_ride(offer):
 		character_offer_ride_preview_cache_key = ""
 		var preview := character_offer_route_preview(offer)
 		if preview.is_empty():
-			return character_offer_response_error("There is no available route for this ride.")
+			return app.popup_choices.reject_offer("There is no available route for this ride.")
 		if str(app.pending_event_choice_popup_snapshot.get("offer_id", "")) == offer_id:
 			var displayed_preview := FoundationMain.JsonCoerceScript._copy_dict(app.pending_event_choice_popup_snapshot.get("route_preview", {}))
 			if displayed_preview != preview:
-				return character_offer_response_error("The ride details have changed. Review the current offer before choosing.")
+				return app.popup_choices.reject_offer("The ride details have changed. Review the current offer before choosing.")
 		var rollback := app.ui_recovery.capture()
 		var claimed := FoundationMain.CharacterOfferModelScript.claim(app.run_state, app.library, offer_id, token)
 		if not bool(claimed.get("ok", false)):
-			return character_offer_response_error("That offer is no longer available.")
+			return app.popup_choices.reject_offer("That offer is no longer available.")
 		var waited := app.run_state.advance_game_clock_minutes(int(preview.get("wait_minutes", 0)))
 		var home_ride := bool(offer.get("free_home_ride", false))
 		var destination_id := str(preview.get("home_node_id", "")) if home_ride else str(preview.get("target_node_id", ""))
@@ -242,16 +206,14 @@ func resolve_character_offer_response(offer_id: String, token: Dictionary, accep
 		var fare := 0 if home_ride else maxi(0, int(preview.get("fare", 0)))
 		var route := app.generator.world_route_for_target(app.run_state, destination_id) if bool(waited.get("ok", false)) else {}
 		if not route.is_empty():
-			route = _character_offer_comped_route(route)
-			route["cost"] = fare
-			route["base_cost"] = fare
-		var route_status := app.run_state.travel_route_status(route) if home_ride and not route.is_empty() else character_offer_destination_route_status(app.run_state, route, destination_id, fare)
+			route = CharacterOfferModel.ride_route(route, fare)
+		var route_status := app.run_state.travel_route_status(route) if home_ride and not route.is_empty() else CharacterOfferModel.ride_route_status(app.run_state, route, destination_id, fare)
 		if not bool(waited.get("ok", false)) or app.run_state.is_terminal() or route.is_empty() \
-				or (home_ride and not character_offer_home_matches(app.run_state, destination_id)) \
+				or (home_ride and not CharacterOfferModel.ride_home_matches(app.run_state, destination_id)) \
 				or not bool(route_status.get("available", false)) or bool(route_status.get("hidden", false)) \
 				or app._travel_clock_minutes_for_route(route) != int(preview.get("travel_minutes", 0)):
 			app.ui_recovery.restore(rollback)
-			return character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
+			return app.popup_choices.reject_offer()
 		var choice := {
 			"id": destination_id, "label": destination_name, "route": route,
 			"enabled": true, "travel_minutes": int(preview.get("travel_minutes", 0)), "_caller_presents_travel_failure": true,
@@ -263,7 +225,7 @@ func resolve_character_offer_response(offer_id: String, token: Dictionary, accep
 			choice["offer_route_fare"] = fare
 		var travel := app.travel_arrival.travel_to_with_lifecycle_snapshot(destination_id, destination_name, choice, true, rollback, true)
 		if not bool(travel.get("ok", false)):
-			return character_offer_response_error("The ride could not reach its destination safely. Nothing was spent.")
+			return app.popup_choices.reject_offer()
 		return travel
 	if bool(offer.get("crystal_reading", false)) and accept:
 		app.inventory_ui.request_crystal_ball_refresh()
