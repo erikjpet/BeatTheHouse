@@ -728,6 +728,7 @@ func _update_scene_views() -> void:
 			"walk_weight": choreography["player_walk_weight"],
 			"walk_phase": choreography["player_walk_phase"],
 			"walk_amplitude": choreography["player_walk_amplitude"],
+			"side_facing": choreography["player_side_facing"],
 			"idle_seconds": choreography["player_idle_seconds"],
 		})
 	_stage_tint.position = _stage.position

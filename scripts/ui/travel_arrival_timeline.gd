@@ -106,10 +106,13 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 	if has_door:
 		walk_weight = maxf(walk_weight, _walk_envelope(t, ENTER_SECONDS, ENTRY_INSIDE_SECONDS))
 	var player_moving := (on_foot and t < walk_start) or (not on_foot and t >= DROPOFF_SECONDS and t < DOOR_CLOSE_SECONDS) or (t >= walk_start and t < DOOR_REACH_SECONDS) or (has_door and t >= ENTER_SECONDS and t < ENTRY_INSIDE_SECONDS) or (not has_door and t >= DOOR_REACH_SECONDS and t < DESTINATION_CLOSE_SECONDS)
-	var facing_away := false
+	var look_direction := Vector2.ZERO
 	if t >= walk_start:
-		var direction: Vector2 = approach_path.direction if t < DOOR_REACH_SECONDS else inside - destination
-		facing_away = direction.y < -maxf(0.001, absf(direction.x) * 0.5)
+		look_direction = approach_path.direction if t < DOOR_REACH_SECONDS else inside - destination
+	elif on_foot:
+		look_direction.x = curb.x - WALK_START_UV.x
+	var facing_away := look_direction.y < -maxf(0.001, absf(look_direction.x) * 0.5)
+	var side_facing := look_direction.x / maxf(0.001, absf(look_direction.x) + 2.0 * absf(look_direction.y))
 	var beat := "walk" if on_foot else "approach"
 	if t >= DESTINATION_CLOSE_SECONDS: beat = "arrival"
 	elif has_door and t >= ENTRY_INSIDE_SECONDS: beat = "close_door"
@@ -169,6 +172,7 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 		"entrance_kind": entrance_kind, "destination_door_open": destination_door,
 		"arrival_progress": progress, "player_approach_start_seconds": walk_start,
 		"entry_progress": entering, "player_facing_away": facing_away, "player_in_entrance": has_door and t >= ENTER_SECONDS,
+		"player_side_facing": side_facing,
 		"player_visible": (on_foot or t >= DROPOFF_SECONDS) and (not has_door or t < DESTINATION_CLOSE_SECONDS),
 		"player_position_uv": player, "player_curb_uv": curb,
 		# Hide the actor only after the door closes.

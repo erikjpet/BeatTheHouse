@@ -57,7 +57,8 @@ func _check_walking_arrival() -> String:
 		"travel_method_kind": "walk"}
 	var scene := catalog.profile(receipt)
 	var handoff := timeline.sample(timeline.CITY_WALK_HANDOFF_SECONDS, "walk", scene.motion)
-	if handoff.phase != "walk_transit" or not handoff.player_moving or not handoff.player_visible or handoff.vehicle_visible:
+	if handoff.phase != "walk_transit" or not handoff.player_moving or not handoff.player_visible \
+			or handoff.vehicle_visible or handoff.player_side_facing <= 0.0:
 		return "The city handoff must show the player already walking in from the curb."
 	for mode in ["walk", "taxi", "bus"]:
 		receipt["travel_method_kind"] = mode
