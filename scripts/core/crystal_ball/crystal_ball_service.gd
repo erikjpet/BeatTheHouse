@@ -214,7 +214,7 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 			milestones = milestones.merged({objective: route_rows}, true)
 			var finish_style := str(path.get("finish_playstyle", ""))
 			if not finish_style.is_empty():
-				playstyle = finish_style % str(_ending_profile(paths, goal).get("title", goal))
+				playstyle = finish_style.replace("{ending}", str(_ending_profile(paths, goal).get("title", goal)))
 		else:
 			latched.erase(acquisition_id)
 	var checklist := ChecklistScript.build(milestones, checklist_goal, context, decision, wording.hud, latched, _survival_steps)

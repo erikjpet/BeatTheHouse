@@ -24,7 +24,9 @@ func _run() -> void:
 	app.continuous_environment_clock_enabled = false
 	app.user_settings.reduce_motion = true
 	app.user_settings.coach_tips_enabled = false
-	if _check(app.start_foundation_run("CRYSTAL-BALL", {"modifiers": {"meta_collection_enabled": true}}, false), "Ordinary start failed."):
+	var standard := RunState.standard_challenge("CRYSTAL-BALL")
+	standard["modifiers"]["meta_collection_enabled"] = true
+	if _check(app.start_foundation_run("CRYSTAL-BALL", standard, false), "Ordinary start failed."):
 		await _ordinary(app)
 	await _first_night(app)
 	await _ending_checkpoints(app)
