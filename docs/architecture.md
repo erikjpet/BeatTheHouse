@@ -110,9 +110,19 @@ starts [Travel](../tests/test_travel.gd) twice to verify a cold Continue.
 
 ## Where to make a change
 
+Follow a feature across folders. For example, the [ticket market](../scripts/core/tickets/)
+sets prices, the [scratch cabinet](../scripts/games/scratch_tickets/) handles
+play and the [ticket views](../scripts/ui/tickets/) display packs and quotes.
+The [game catalog](../data/games/games.json) points to the entry scripts in
+`scripts/games/`. Some artwork and [trailer recipes](../branding/content-packages/)
+also load scripts by path. Check those references before moving a script.
+
 | Player experience | Start here | What stays with the owner |
 | --- | --- | --- |
 | A button opens a menu, starts travel or resumes a table | [Scene controllers](../scripts/ui/foundation/) | `FoundationMain` owns the scene lifetime, controls, active run and transitions. Each controller belongs to one scene. |
+| A new run needs different defaults | [Run configuration](../scripts/ui/foundation/session/run_configuration.gd) | The start screen shows the seed, available save and challenge choices. [Main menu](../scripts/ui/foundation/menus/main_menu.gd) handles player confirmation. |
+| A scenario changes who or what appears | [Scenario rules](../scripts/core/scenarios/) and [room models](../scripts/core/rooms/) | The [room views](../scripts/ui/rooms/) turn the current room into visible actions. |
+| An item carries over between runs | [Collection](../scripts/core/collection/) and [inventory screens](../scripts/ui/collection/) | The collection owns permanent rewards. [Run persistence](../scripts/core/run/persistence/) owns the current run snapshot. |
 | An action changes a room, spends money or advances time | [Run rules](../scripts/core/run/) | `RunState` owns the fields and signals. Its helpers take the current run explicitly, including when the caller is preparing a detached candidate. |
 | A character moves, a cabinet animates or an object displays actions | [Room drawing and interaction](../scripts/ui/pixel_scene/) | [PixelSceneCanvas](../scripts/ui/pixel_scene_canvas.gd) owns frame scheduling, input and layer order. Its helpers draw on the same Control. |
 | A designer places a cabinet or reviews a room | [Placement editor](../scripts/ui/pixel_scene/placement_editor.gd) | The editor handles edits and previews. [Slot selection and filtering](../scripts/ui/pixel_scene/placement_slots.gd) supply the counts and rows shown in the [panel](../scripts/ui/pixel_scene/placement_panel.gd). |

@@ -195,6 +195,9 @@ revision and licenses.
 
 ## Content team
 
+In **Actions → Content packages**, choose **check** to verify every package
+manifest without creating or uploading an archive.
+
 - [Bar artist handoff (ZIP)](branding/artist-handoffs/Beat-the-House-Bar-Artist-Handoff-Final.zip) includes seven PNGs, an HTML preview, palette swatches and a checklist.
 - [Audio delivery contract](docs/design/audio_engineer_delivery_contract.md) specifies how to deliver loops, alternate instruments and one-shot cues.
 - [Content packages](branding/content-packages/) contain promotional media, channel copy and production notes, with instructions for bundling a package.
