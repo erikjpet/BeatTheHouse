@@ -337,7 +337,8 @@ func _check_blackjack_cufflinks() -> void:
 		return
 	var baseline_heat := 0
 	var baseline_stake := 0
-	for loadout in [[], [copy], [copy, ORDINARY]]:
+	for loadout in [[], [copy], [copy, ORDINARY], [ORDINARY]]:
+		var all_in: bool = loadout == [ORDINARY]
 		app.close_game_test_menu()
 		app.test_game = GAME
 		app.test_loadout = loadout
@@ -347,8 +348,17 @@ func _check_blackjack_cufflinks() -> void:
 			_fail(GAME, "could not enter the seeded cufflinks table")
 			return
 		app.game_surface_canvas.set_process(false)
+		if all_in:
+			app.run_state.bankroll = 0
+			app.run_state.grand_casino_chips = 1
+			app._refresh()
 		await _tick()
 		await _click("blackjack_deal")
+		if all_in:
+			app.confirm_pending_wager_action()
+			if app.run_state.grand_casino_chips != 0 or not _incomplete():
+				_fail(GAME, "the last chip was not on the table")
+				return
 		var peek_pos := BlackjackGame.Peek.BUTTON.get_center()
 		if loadout.is_empty():
 			await _tick()
@@ -410,11 +420,13 @@ func _check_blackjack_cufflinks() -> void:
 			baseline_stake = confiscated
 			if baseline_heat <= absorption or baseline_stake <= 0:
 				_fail(GAME, "unprotected peek did not charge Heat and confiscate the bet")
-		elif confiscated != baseline_stake or heat != (0 if ordinary_broke else baseline_heat - absorption):
+		elif confiscated != (0 if all_in else baseline_stake) or heat != (0 if ordinary_broke else baseline_heat - absorption):
 			_fail(GAME, "a pair did not grant its expected peek shielding or changed the confiscated stake")
+		if _incomplete() or run.has_pending_paid_game_resolution():
+			_fail(GAME, "a barred hand was still live after the dealer caught the peek")
 		if run.inventory.has(BROKEN) != ordinary_broke or run.inventory.has(ORDINARY):
 			_fail(GAME, "the caught peek converted the wrong kind of cufflinks")
-		if not loadout.is_empty() and not run.inventory.has(copy):
+		if loadout.has(copy) and not run.inventory.has(copy):
 			_fail(GAME, "the caught peek changed the physical Home copy")
 		var settled := _account(run)
 		var settled_heat := run.suspicion_level()
