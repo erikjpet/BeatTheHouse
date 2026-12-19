@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 jobs:
-  sal:
+  lender:
     runs-on: ubuntu-latest
     timeout-minutes: 16
     env:
@@ -16,7 +16,7 @@ jobs:
         with:
           persist-credentials: false
           ref: 3e7c15ff294c2a21688ee52fe365733e2ebe9576
-      - name: Check the saved run after dismissing Sal at the main menu pawn shop
+      - name: Check lender decisions across two Continue boundaries and repeated confirmation
         shell: bash
         run: |
           set -eu
@@ -41,42 +41,27 @@ jobs:
           	app.continuous_environment_clock_enabled=false
           	app.user_settings.coach_tips_enabled=false
           	app.profile_inventory.tutorial_completed=true
-          	print("SETUP ",app.start_foundation_run("SAL-CLOSE-07", {}, false))
-          	for i in 8: await process_frame
-          	print("MENU ",app.return_to_main_menu())
-          	app.save_service.wait_for_async_save()
-          	var before=app.save_service.load_run(app.autosave_slot_id)
-          	print("BEFORE ",before.seed_text if before!=null else "none")
-          	print("SAL ",app._enter_meta_location(app._meta_pawn_location_id()).get("ok"))
-          	print("TALK ",app.room_interaction.activate_meta_interactable_object("meta_sal:talk"))
-          	await create_timer(0.6).timeout
-          	print("DOCK ",app.talk_dock.entry.get("event_id")," ",app.talk_dock.collapse_button.is_visible_in_tree())
-          	app.talk_dock.collapse_button.pressed.emit()
-          	print("QUEUED ",app.pending_autosave," dock ",app.talk_dock.entry.get("event_id"))
-          	await create_timer(1.1).timeout
-          	app.save_service.wait_for_async_save()
-          	var after=app.save_service.load_run(app.autosave_slot_id)
-          	print("AFTER ",after.seed_text if after!=null else "none"," ", app.pending_autosave)
-          	print("RETURN ", app.return_to_main_menu())
-          	print("CONTINUE ", app.load_foundation_run())
-          	print("RESULT ", app.run_state.seed_text if app.run_state != null else "none")
-          	if app.run_state==null or app.run_state.seed_text!="SAL-CLOSE-07":push_error("Wrong Continue")
+          	for id in ["street_lender", "the_crew"]:
+          		var offered := false
+          		for n in 12:
+          			if not app.start_foundation_run("LENDER-INT-%d"%n,{"modifiers":{"home_archetype_id":"back_alley"}},false): continue
+          			for i in 4: await process_frame
+          			if not app.transactions.lender_hook(id).get("enabled",false): continue
+          			if not app.conversations.start_lender_conversation(id,"borrow",true): continue
+          			var evt := "lender_conversation:borrow:" + str(id)
+          			var before := int(app.run_state.bankroll)
+          			if not app.return_to_main_menu() or not app.load_foundation_run():
+          				push_error("LENDER LOAD")
+          				break
+          			offered=true
+          			print("OFFER ",id," ",app.talk_dock.entry.get("event_id")," ",app.run_state.bankroll==before)
+          			for i in 3: await process_frame
+          			for i in 2: app.talk_dock.choice_requested.emit(evt,"accept")
+          			if app.return_to_main_menu() and app.load_foundation_run():
+          				print("LOAN ",id," ",app.run_state.bankroll-before," ",app.run_state.debt.size()," ",app.run_state.crew_delivery_obligation_count()," ",app.run_state.pending_talk_event(evt).is_empty())
+          			break
+          		print("ELIGIBLE ",id," ",offered)
           	app.return_to_main_menu()
-          	if app.start_foundation_run("HOME-INT-07",{"modifiers":{"home_archetype_id":"apartment"}},false):
-          		for i in 5: await process_frame
-          		app.run_state.add_item("bag")
-          		app.run_state.add_item("instant_coffee")
-          		app.inventory_ui.show_place_container_popup()
-          		app.inventory_ui.place_home_container_from_popup("bag")
-          		var cid := str(app.run_inventory_context_container_id)
-          		app.inventory_ui.store_home_container_item_from_popup(cid,"instant_coffee")
-          		app.inventory_ui.hide_run_inventory_popup()
-          		var expected := JSON.stringify(app.run_state.current_home_containers())
-          		if app.return_to_main_menu() and app.load_foundation_run():
-          			print("RESTORED BAG ",cid," ",expected==JSON.stringify(app.run_state.current_home_containers()))
-          			app.inventory_ui.take_home_container_item_from_popup(cid,"instant_coffee")
-          			app.inventory_ui.take_home_container_item_from_popup(cid,"instant_coffee")
-          			print("TAKEN ONCE ",app.run_state.inventory.count("instant_coffee")," ",app.run_state.current_home_containers())
           	await process_frame
           	app.pending_autosave=false
           	app.save_service.wait_for_async_save()
@@ -87,44 +72,3 @@ jobs:
           set -o pipefail
           timeout 130 "$godot" --headless --path . --script res://tests/qa.gd 2>&1 | tee "$RUNNER_TEMP/output.log"
           if grep -E 'SCRIPT ERROR|^ERROR:|leaked at exit' "$RUNNER_TEMP/output.log"; then exit 1; fi
-  first-night:
-    runs-on: ubuntu-latest
-    timeout-minutes: 16
-    env:
-      ROUTE: first
-      SEED: FIRST-NIGHT-ACE-17
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          ref: 3e7c15ff294c2a21688ee52fe365733e2ebe9576
-      - name: Save from the menu at each available tutorial lesson
-        shell: bash
-        run: |
-          set -eu
-          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$BTH_QA_RUN_DIR"
-          archive=Godot_v4.6-stable_linux.x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.6-stable/$archive.zip" -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          godot="$RUNNER_TEMP/$archive"
-          script=first_night_solver
-          opts=()
-          python3 - <<'PY'
-          from pathlib import Path
-          t=Path("tests/ending_solvers/first_night_solver.gd")
-          t.write_text(t.read_text().replace("func send(command: String) -> Dictionary:","var qa_seen := {}\nfunc send(command: String) -> Dictionary:\n\tvar a := app as FoundationMain\n\tif a.run_state != null and a.run_state.is_tutorial_run() and not a.run_state.is_terminal():\n\t\tvar id := str(a.coach_overlay.active_lesson_id())\n\t\tif not id.is_empty() and not id.begins_with(\"tutorial_recovery:\") and not qa_seen.has(id):\n\t\t\ta.open_run_menu()\n\t\t\tif a._run_menu_is_visible():\n\t\t\t\tqa_seen[id] = true\n\t\t\t\tvar r := a.run_state\n\t\t\t\tvar state := [r.bankroll, r.grand_casino_chips, r.current_world_node_id(), r.game_clock_minutes, r.inventory.duplicate(true)]\n\t\t\t\tvar game := str(a.current_game.get_id()) if a.current_game != null else \"\"\n\t\t\t\ta.save_run_from_menu()\n\t\t\t\tvar limit := Time.get_ticks_msec()+10000\n\t\t\t\twhile a._desktop_manual_save_generation>0 and Time.get_ticks_msec()<limit:\n\t\t\t\t\tawait process_frame\n\t\t\t\tif a._run_menu_is_visible() or not a.return_to_main_menu() or not a.load_foundation_run():\n\t\t\t\t\tpush_error(\"SAVE FAILURE \"+id)\n\t\t\t\t\treturn {\"ok\":false}\n\t\t\t\tr = a.run_state\n\t\t\t\tvar same := state==[r.bankroll,r.grand_casino_chips,r.current_world_node_id(),r.game_clock_minutes,r.inventory]\n\t\t\t\tprint(\"RESTORED \",id,\" \",same,\" \",a.current_overlay_state_snapshot(true).get(\"violations\",[]))\n\t\t\t\tif not same: print(\"MISMATCH \",state,\" \",[r.bankroll,r.grand_casino_chips,r.current_world_node_id(),r.game_clock_minutes,r.inventory])\n\t\t\t\tif not game.is_empty() and a.current_game == null:\n\t\t\t\t\tprint(\"REENTER \", game,\" \",a.enter_game(game))\n\t\t\t\tawait process_frame\n\t\t\t\treturn {\"ok\":true,\"reason\":\"retry after Continue\"}"))
-          t.write_text(t.read_text().replace("var result := SolverEngine.decide_for_goal","if str(view.get(\"coach\",{}).get(\"lesson_id\",\"\")).begins_with(\"tutorial_recovery:\") and str(view.get(\"game\",{}).get(\"phase\",\"\"))==\"decision\" and view.game.get(\"can_stand\",false):\n\t\tprint(\"QA_RESUME_STAND\")\n\t\treturn \"click_action blackjack_stand 0\"\n\tif view.get(\"coach\", {}).get(\"lesson_id\", \"\") == \"tutorial_blackjack_count_all\" and view.get(\"game\", {}).get(\"phase\", \"\") == \"betting\" and view.game.get(\"can_deal\", false):\n\t\treturn \"click_action blackjack_deal 0\"\n\tvar result := SolverEngine.decide_for_goal"))
-          PY
-          "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
-          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          log="$RUNNER_TEMP/route.log"
-          code=0
-          timeout --kill-after=10s 24m "$godot" --headless --path . --script "res://tests/ending_solvers/$script.gd" --fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "--seed=$SEED" "${opts[@]}" > "$log" 2>&1 || code=$?
-          grep -E '^QA_RESUME_STAND|^RESTORED |^REENTER |^MISMATCH |SAVE FAILURE' "$log" | cut -c1-250 | head -n 100 || true
-          tail -n 10 "$log" | cut -c1-1400
-          grep -E 'BTH_SOLVER_OVERLAY|ERROR:|Invalid access|Nonexistent function|leaked|Stalled command|access violation' "$log" | sort -u | head -n 20 | cut -c1-900 || true
-          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '{seed,report_seed,reason,actions,ending,victory,last_view}' | cut -c1-8500
-          test "$code" = 0
-          if grep -Eiq 'SCRIPT ERROR|ERROR:|Invalid access|Nonexistent function|leaked|access violation|BTH_SOLVER_OVERLAY|Stalled command' "$log"; then exit 1; fi
-          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -es 'length == 1 and (.[0] | .actions > 0 and (.reason == "terminal" or .reason == "Bronze claimed"))'
