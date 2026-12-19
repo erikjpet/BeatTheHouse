@@ -1,4 +1,4 @@
-name: First Night Continue by lesson
+name: Between-hand diagnostics
 on:
   push:
     branches: [codex/playtest-070-probes]
@@ -6,50 +6,195 @@ permissions:
   contents: read
 
 jobs:
-  first-night:
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [peek, count]
-    name: ${{ matrix.part }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 16
-    env:
-      SECTION: ${{ matrix.part }}
-      ROUTE: first
-      SEED: FIRST-NIGHT-ACE-17
+  verify-depot:
+    runs-on: windows-latest
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: 73d0306ce8e4b2bee0efec64073655b3137c4394
-      - name: Save from the menu at each available tutorial lesson
-        shell: bash
+      - name: Install Godot and export templates
         run: |
-          set -eu
-          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$BTH_QA_RUN_DIR"
-          archive=Godot_v4.6-stable_linux.x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.6-stable/$archive.zip" -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          godot="$RUNNER_TEMP/$archive"
-          script=first_night_solver
-          opts=()
-          python3 - <<'PY'
-          from pathlib import Path
-          t=Path("tests/ending_solvers/first_night_solver.gd")
-          t.write_text(t.read_text().replace("func send(command: String) -> Dictionary:","var qa_readouts:=0\nvar qa_distracted:=false\nvar qa_last := \"\"\nvar qa_seen := {}\nfunc send(command: String) -> Dictionary:\n\tvar a := app as FoundationMain\n\tif a.run_state != null and a.run_state.is_tutorial_run() and not a.run_state.is_terminal():\n\t\tvar id := str(a.coach_overlay.active_lesson_id())\n\t\tif not qa_last.is_empty() and a.current_game!=null and a.current_game.get_id()==\"blackjack\" and a.game_surface_canvas.state.get(\"phase\")==\"betting\" and qa_readouts<10:\n\t\t\tqa_readouts+=1\n\t\t\tfor k in 110:await process_frame\n\t\t\tvar c:=a.coach_overlay.current_snapshot()\n\t\t\tvar v:Dictionary=a.game_surface_canvas.state\n\t\t\tvar table:Dictionary=a.run_state.current_environment.game_states.blackjack\n\t\t\tvar actions:=_game_surface_actions(a.get(\"game_surface_canvas\"),_public_observation().get(\"game\",{}))\n\t\t\tprint(\"CHECK \",[qa_last,id,command,\"hand\",table.get(\"hands_played\"),\"counted\",table.get(\"tutorial_count_completed\"),v.get(\"can_deal\"),\"blocked\",a.game_surface_canvas.surface_action_is_blocked(\"blackjack_deal\"),c.get(\"visible\"),c.get(\"gating\"),c.get(\"allowed_action_ids\"),a.talk_dock.entry.get(\"event_id\"),\"input\",actions.filter(func(x):return x.get(\"action\") in [\"blackjack_deal\",\"blackjack_count_icon\",\"surface_back\"]).map(func(x):return [x.get(\"action\"),x.get(\"enabled\"),x.get(\"index\")])])\n\t\t\tif id==\"tutorial_blackjack_count_all\" or id.begins_with(\"tutorial_recovery:\"):\n\t\t\t\tvar z:=await super.send(\"click_action blackjack_deal 0\")\n\t\t\t\tprint(\"PRESSED \",z)\n\t\t\t\tfor k in 20:await process_frame\n\t\t\t\treturn z\n\t\tvar section := OS.get_environment(\"SECTION\")\n\t\tvar targeted := id == \"tutorial_blackjack_\"+section or (section==\"count\" and id.begins_with(\"tutorial_blackjack_count\")) or (section==\"peek\" and id in [\"tutorial_blackjack_lookaway\",\"tutorial_blackjack_peek\",\"tutorial_blackjack_peek_finish\"]) or (section==\"leave\" and id.trim_prefix(\"tutorial_\") in [\"heat_warning\",\"leave_blackjack\",\"drink_intro\",\"accept_invitation\",\"pal_goodbye_map\",\"travel_grand\",\"host_entry\",\"rourke_intro\",\"take_comp\"]) or (section==\"cage\" and id.trim_prefix(\"tutorial_\") in [\"enter_cage\",\"open_linda\",\"buy_cage_chips\",\"cage_shop\",\"return_main_floor\",\"enter_grand_table\",\"earn_bronze\",\"leave_grand_table\",\"return_cage\",\"reopen_linda\",\"claim_bronze\",\"meta_home_card\"])\n\t\tif targeted and not id.begins_with(\"tutorial_recovery:\") and not qa_seen.has(id):\n\t\t\ta.open_run_menu()\n\t\t\tif a._run_menu_is_visible():\n\t\t\t\tqa_seen[id] = true\n\t\t\t\tqa_last = id\n\t\t\t\tvar r := a.run_state\n\t\t\t\tvar state := [r.bankroll, r.grand_casino_chips, r.current_world_node_id(), r.game_clock_minutes, r.inventory.duplicate(true)]\n\t\t\t\tvar game := str(a.current_game.get_id()) if a.current_game != null else \"\"\n\t\t\t\ta.save_run_from_menu()\n\t\t\t\tvar limit := Time.get_ticks_msec()+10000\n\t\t\t\twhile a._desktop_manual_save_generation>0 and Time.get_ticks_msec()<limit:\n\t\t\t\t\tawait process_frame\n\t\t\t\tif a._run_menu_is_visible() or not a.return_to_main_menu() or not a.load_foundation_run():\n\t\t\t\t\tpush_error(\"SAVE FAILURE \"+id)\n\t\t\t\t\treturn {\"ok\":false}\n\t\t\t\tr = a.run_state\n\t\t\t\tvar same := state==[r.bankroll,r.grand_casino_chips,r.current_world_node_id(),r.game_clock_minutes,r.inventory]\n\t\t\t\tprint(\"RESTORED \",id,\" \",same,\" \",a.current_overlay_state_snapshot(true).get(\"violations\",[]))\n\t\t\t\tif not same: print(\"MISMATCH \",state,\" \",[r.bankroll,r.grand_casino_chips,r.current_world_node_id(),r.game_clock_minutes,r.inventory])\n\t\t\t\tif not game.is_empty() and a.current_game == null:\n\t\t\t\t\tprint(\"REENTER \", game,\" \",a.activate_interactable_object(\"game:\"+game))\n\t\t\t\tfor k in 64: await process_frame\n\t\t\t\tprint(\"STATE \", a.coach_overlay.active_lesson_id(), \" \",a.current_screen,\" \",a.talk_dock.entry.get(\"event_id\"), \" \",a.run_state.narrative_flags.get(\"tutorial_lessons_completed\",{}).keys())\n\t\t\t\treturn {\"ok\":true,\"reason\":\"retry after Continue\"}"))
-          t.write_text(t.read_text().replace("var result := SolverEngine.decide_for_goal","if view.get(\"coach\",{}).get(\"lesson_id\",\"\")==\"tutorial_blackjack_count_all\" and view.get(\"game\",{}).get(\"phase\",\"\")==\"betting\" and view.game.get(\"can_deal\",false):\n\t\tprint(\"NEW_HAND_REQUESTED\")\n\t\treturn \"click_action blackjack_deal 0\"\n\tvar actual:=str(app.coach_overlay.active_lesson_id())\n\tif actual.begins_with(\"tutorial_recovery:\") and view.get(\"game\",{}).get(\"game_id\",\"\")==\"blackjack\":\n\t\tvar g:Dictionary=view.get(\"game\",{})\n\t\tvar av:Array=[]\n\t\tfor x:Dictionary in _game_surface_actions(app.get(\"game_surface_canvas\"),g):\n\t\t\tif x.get(\"enabled\",false): av.append(str(x.action)+str(x.get(\"index\",0)))\n\t\tprint(\"RECOVERY \",qa_last,\" \",actual,\" \",g.get(\"phase\"), \" \",view.get(\"talk\",{}).get(\"event_id\"),\" \",av)\n\t\tif qa_last.begins_with(\"tutorial_blackjack_count\"):\n\t\t\tfor choice in av:\n\t\t\t\tif choice.begins_with(\"blackjack_count_icon\"):return \"click_action blackjack_count_icon \"+choice.trim_prefix(\"blackjack_count_icon\")\n\t\t\tif \"blackjack_stand0\" in av:return \"click_action blackjack_stand 0\"\n\t\tif qa_last in [\"tutorial_blackjack_lookaway\",\"tutorial_blackjack_peek\",\"tutorial_blackjack_peek_finish\"]:\n\t\t\tif qa_last==\"tutorial_blackjack_lookaway\" and not qa_distracted and \"blackjack_distraction0\" in av:\n\t\t\t\tqa_distracted=true\n\t\t\t\treturn \"click_action blackjack_distraction 0\"\n\t\t\tif \"blackjack_peek0\" in av and qa_last!=\"tutorial_blackjack_peek_finish\":return \"click_action blackjack_peek 0\"\n\t\t\tif \"blackjack_stand0\" in av:return \"click_action blackjack_stand 0\"\n\t\tif \"blackjack_stand0\" in av and qa_last==\"tutorial_blackjack_clean_finish\":\n\t\t\treturn \"click_action blackjack_stand 0\"\n\t\tif qa_last==\"tutorial_blackjack_heat_precheck\":\n\t\t\tfor v in av:\n\t\t\t\tif v.begins_with(\"blackjack_distraction\"):return \"click_action blackjack_distraction \"+v.trim_prefix(\"blackjack_distraction\")\n\tvar result := SolverEngine.decide_for_goal"))
-          PY
-          "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
-          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          log="$RUNNER_TEMP/route.log"
-          code=0
-          timeout --kill-after=10s 24m "$godot" --headless --path . --script "res://tests/ending_solvers/$script.gd" --fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "--seed=$SEED" "${opts[@]}" > "$log" 2>&1 || code=$?
-          grep -E '^CHECK|^PRESSED|^STATE|^RESTORED |^REENTER |^MISMATCH |SAVE FAILURE' "$log" | cut -c1-550 | head -n 65 || true
-          tail -n 10 "$log" | cut -c1-1400
-          grep -E 'BTH_SOLVER_OVERLAY|ERROR:|Invalid access|Nonexistent function|leaked|Stalled command|access violation' "$log" | sort -u | head -n 20 | cut -c1-900 || true
-          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '{seed,report_seed,reason,actions,ending,victory,last_view}' | cut -c1-8500
-          test "$code" = 0
-          if grep -Eiq 'SCRIPT ERROR|ERROR:|Invalid access|Nonexistent function|leaked|access violation|BTH_SOLVER_OVERLAY|Stalled command' "$log"; then exit 1; fi
-          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -es 'length == 1 and (.[0] | .actions > 0 and (.reason == "terminal" or .reason == "Bronze claimed"))'
+          ./tools/install_godot.ps1
+          ./tools/install_export_templates.ps1
+      - name: Export a clean Windows candidate
+        run: |
+          $godot = Get-ChildItem .tools/godot-*/*_console.exe
+          # The headless editor loads the debug binding while exporting the release DLL.
+          ./tools/build_native_solver.ps1 -Platform Windows -Target template_debug -GodotPath $godot.FullName -Jobs 3
+          if (git status --porcelain) { git status --short; throw "The candidate checkout changed before export." }
+          ./tools/export_itch.ps1 -Target windows -NoPackage
+          git status --short
+      - name: Play at the normal Underground table with no artificial clock
+        run: |
+          $ErrorActionPreference='Stop'
+          $bin=Get-ChildItem -Recurse -LiteralPath 'builds/staging' -Filter '*.exe' | Where-Object { $_.Directory.Name -eq 'windows' } | Select-Object -First 1
+          $dir=$bin.DirectoryName
+          $file=Join-Path $dir 'probe.gd'
+          $code=@'
+          extends Node
+          
+          func _ready() -> void:
+          	call_deferred("_run")
+          
+          func _account(app: FoundationMain) -> Dictionary:
+          	return {"entries":app.run_state.story_log.filter(func(entry): return entry.get("type","")=="game_action" and entry.get("game_id","")=="blackjack").size()}
+          
+          func _incomplete(app: FoundationMain) -> bool:
+          	return app.current_game != null and app.current_game.wager_activity_incomplete(app.run_state,app.run_state.current_environment,app._current_game_surface_ui_state())
+          
+          func _run() -> void:
+          	await get_tree().create_timer(4.0).timeout
+          	var app: FoundationMain=get_tree().current_scene
+          	app.user_settings.coach_tips_enabled=false
+          	app.user_settings.reduce_motion=false
+          	app.user_settings.drunk_effect_mode="distortion"
+          	print("MODE ",app.user_settings.drunk_effect_mode)
+          	app.autosave_slot_id="underground"
+          	print("BUILD ",BuildIdentity.display_version())
+          	var venue:="small_underground_casino"
+          	if not app.start_foundation_run("PACK-TOWN-"+venue, {"modifiers":{"home_archetype_id":"back_alley"}}, false):
+          		push_error("No run")
+          		get_tree().quit(1)
+          		return
+          	var run:=app.run_state
+          	run.bankroll=5000
+          	await get_tree().create_timer(2.0).timeout
+          	var arrival:=app.generator.travel_environment_result(run,venue,true)
+          	if not arrival.get("ok",false):
+          		push_error("Cannot reach Underground")
+          		get_tree().quit(1)
+          		return
+          	run.crew_change_reputation(100)
+          	run.story_flags["rook_escort_punchline_back_room"]=true
+          	var entered:=app.generator.enter_environment_layer(run,"casino",false)
+          	app._prepare_room_presentation_at_boundary()
+          	app._refresh()
+          	print("ENTRY ",entered.get("ok",false)," ",run.current_environment.get("game_ids"))
+          	await get_tree().create_timer(3.0).timeout
+          	var message:=await _open_tabs(app,"blackjack")
+          	if not message.is_empty():
+          		push_error(message)
+          		get_tree().quit(1)
+          		return
+          	print("ROOM ",app.run_state.current_environment.get("archetype_id")," ",app.run_state.seed_text, " canvas=",app.game_surface_canvas.is_processing())
+          	await get_tree().create_timer(2.0).timeout
+          	var gaps:=PackedInt32Array()
+          	var started:=Time.get_ticks_msec()
+          	var previous:=started
+          	var origin:="room"
+          	var query_time:=0
+          	for hand in range(36):
+          		if app.run_state == null or app.current_game == null: break
+          		app.run_state.drunk_level=RunState.ALCOHOL_MAX
+          		var before:=_account(app)
+          		var offset:=app.run_state.story_log.size()
+          		var elapsed:=Time.get_ticks_msec()
+          		var gap_start:=gaps.size()
+          		var status:=0
+          		var sent:=0
+          		var settled:=false
+          		var deal_ms:=-1
+          		var stand_ms:=-1
+          		while Time.get_ticks_msec()-elapsed<60000:
+          			await get_tree().process_frame
+          			var now:=Time.get_ticks_msec()
+          			gaps.append(now-previous)
+          			if now-previous>=160: print("GAP ",hand+1," phase ",status," ms ",now-previous," prev ",origin," harness_ms ",query_time," process ",Performance.get_monitor(Performance.TIME_PROCESS)," physics ",Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)," draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," save_pending ",app.pending_autosave," writing ",app.save_service.async_save_in_flight()," app ",app.game_surface_canvas.state.get("phase")," elapsed ",now-elapsed)
+          			origin="frame"
+          			query_time=0
+          			previous=now
+          			if now-sent<160: continue
+          			var view:Dictionary=app.game_surface_canvas.state
+          			var data:=_account(app)
+          			if not _incomplete(app) and data.entries>=before.entries+2:
+          				settled=true
+          				break
+          			var talking:=app.current_talk_dock_snapshot()
+          			var popup:=app.current_event_choice_popup_snapshot()
+          			query_time=Time.get_ticks_msec()-now
+          			origin="poll"
+          			if talking.get("visible",false) and not talking.get("choice_ids",[]).is_empty():
+          				origin="talk:"+str(talking.event_id)+":"+str(talking.choice_ids[0])
+          				app._on_talk_dock_choice_requested(talking.event_id,talking.choice_ids[0])
+          				print("EVENT ",hand+1," ",origin," cost ",Time.get_ticks_msec()-now)
+          				sent=now
+          			elif popup.get("visible",false) and not popup.get("choice_ids",[]).is_empty():
+          				origin="popup:"+str(popup.event_id)
+          				app.select_event_choice(popup.event_id,popup.choice_ids[0])
+          				print("EVENT ",hand+1," ",origin," cost ",Time.get_ticks_msec()-now)
+          				sent=now
+          			elif data.entries==before.entries and view.get("can_deal",false) and not app.game_surface_canvas.surface_action_is_blocked("blackjack_deal"):
+          				app._on_game_surface_action("blackjack_deal",0)
+          				origin="deal"
+          				deal_ms=Time.get_ticks_msec()-now
+          				status=1
+          				sent=now
+          			elif view.get("can_stand",false) and not app.game_surface_canvas.surface_action_is_blocked("blackjack_stand"):
+          				app._on_game_surface_action("blackjack_stand",0)
+          				origin="stand"
+          				stand_ms=Time.get_ticks_msec()-now
+          				status=2
+          				sent=now
+          		origin="settled"
+          		var slice:=gaps.slice(gap_start)
+          		slice.sort()
+          		print("FRAMES ",hand+1," count ",slice.size()," median ",slice[int(slice.size()*0.5)]," p95 ",slice[int(slice.size()*0.95)]," peak ",slice[-1], " mem ",OS.get_static_memory_usage()," objects ", Performance.get_monitor(Performance.OBJECT_COUNT), " draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+          		print("HAND ",hand+1," entries ",before.entries," -> ",_account(app).entries," deal/stand ",deal_ms,"/",stand_ms," ms. Elapsed ",Time.get_ticks_msec()-elapsed,". ",str(app.last_game_result.get("message","")).left(140))
+          		if not settled :
+          			print("STATE ",str(app.current_overlay_state_snapshot(true)).left(700)," view ",app.game_surface_canvas.state.get("phase")," legal ",app.current_screen)
+          			push_error("blackjack no settlement")
+          			break
+          	gaps.sort()
+          	print("TOTAL ",Time.get_ticks_msec()-started," frames ",gaps.size()," p50 ",gaps[int(gaps.size()*0.50)]," p95 ",gaps[int(gaps.size()*0.95)]," maximum ",gaps[-1])
+          	app.save_service.wait_for_async_save()
+          	app.back_to_environment()
+          	app.return_to_main_menu()
+          	for frame in range(30): await get_tree().process_frame
+          	get_tree().quit(0)
+          
+          func _open_tabs(app: FoundationMain, game_id: String) -> String:
+          	var object_id := ""
+          	var action_key := ""
+          	for row: Dictionary in app._interactable_object_view_list():
+          		if row.get("object_type") == "game" and row.get("source_id") == game_id and row.get("enabled", true):
+          			object_id = str(row.get("object_id", ""))
+          			break
+          		# On a full Gas Station floor, Nell's counter sells the required Pull Tabs.
+          		for action: Dictionary in row.get("attached_room_actions", []):
+          			var record: Dictionary = action.get("record", {})
+          			if record.get("object_type") == "game" and record.get("source_id") == game_id and action.get("enabled", false):
+          				object_id = str(row.get("object_id", ""))
+          				action_key = str(action.get("key", ""))
+          				break
+          		if not object_id.is_empty():
+          			break
+          	if object_id.is_empty():
+          		var available := []
+          		for row: Dictionary in app._interactable_object_view_list():
+          			available.append(row.get("object_id", ""))
+          		return "No playable room object in %s" % [available]
+          	var activated := app.activate_interactable_object(object_id) if action_key.is_empty() else app._activate_attached_room_action(object_id, action_key)
+          	if not activated:
+          		return "The room rejected activation of " + object_id
+          	for frame in range(500):
+          		if app._pending_cabinet_open.is_empty():
+          			break
+          		await get_tree().process_frame
+          	await get_tree().process_frame
+          	if not app._pending_cabinet_open.is_empty() or app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null or app.current_game.get_id() != game_id or app.dev_game_test_mode or app.dev_environment_test_mode:
+          		return "The room did not open its normal game module."
+          	if app.current_game.actions(app.run_state, app.run_state.current_environment).is_empty():
+          		return "The opened game offered no actions."
+          	return ""
+          '@
+          Set-Content -LiteralPath $file -Value $code -Encoding utf8NoBOM
+          Set-Content -LiteralPath (Join-Path $dir 'override.cfg') -Value ('[autoload]'+[Environment]::NewLine+'Probe="*'+$file.Replace('\','/')+'"') -Encoding utf8NoBOM
+          $log=Join-Path $env:RUNNER_TEMP "underground.log"
+          $game=Start-Process -FilePath $bin.FullName -WorkingDirectory $dir -WindowStyle Hidden -PassThru -ArgumentList @('--audio-driver','Dummy','--rendering-method','gl_compatibility','--resolution','1280x720','--disable-vsync','--log-file',('"'+$log+'"'))
+          if (!$game.WaitForExit(1550000)) {$game.Kill(); Get-Content $log -Tail 20; throw 'No final result from the runner'}
+          $lines=Get-Content $log
+          $lines
+          if ($game.ExitCode -ne 0 -or !($lines -match '^HAND 36 ') -or $lines -match 'ERROR:|Failed to load') {throw 'Inspect session'}
+
