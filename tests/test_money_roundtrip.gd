@@ -11,6 +11,8 @@ const SEED := "CORE-MONEY"
 class TestHost extends MAIN:
 	var test_time := 100000
 	var test_game := ""
+	var underground_bankroll := 0
+	var dealer_ace := false
 	var simulate_table_interrupt := false
 	var room_preparation_count := 0
 	var test_loadout: Array = []
@@ -29,11 +31,23 @@ class TestHost extends MAIN:
 		return test_time
 
 	func _game_test_archetype() -> Dictionary:
+		if underground_bankroll > 0:
+			return library.environment_archetype("small_underground_casino")
 		var venue := "grand_casino" if test_game in ["blackjack", "baccarat", "craps", "roulette"] else "bar"
 		return library.environment_archetype(venue)
 
 	func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) -> void:
 		super._prepare_game_test_prerequisites(game_id, environment)
+		if underground_bankroll > 0:
+			run_state.bankroll = underground_bankroll
+			if dealer_ace:
+				var shoe: Array = environment.game_states.blackjack.shoe
+				for i in 4:
+					shoe[i] = {"rank": [4, 14, 5, 8][i], "deck": 0, "suit": i}
+			run_state.grand_casino_chips = 0
+			run_state.drunk_level = RunState.ALCOHOL_MAX
+			run_state.crew_change_reputation(50)
+			return
 		if game_id == "bar_dice":
 			# Seed the cups before the table binds, without prescribing any faces.
 			var table: Dictionary = environment.game_states.bar_dice
@@ -45,6 +59,8 @@ class TestHost extends MAIN:
 		run_state.invalidate_inventory_effect_cache()
 
 	func _game_test_seed(game_id: String) -> String:
+		if underground_bankroll > 0:
+			return "UNDERGROUND-DRUNK-36-blackjack"
 		return SEED + "-" + game_id
 
 
@@ -93,6 +109,8 @@ func _run() -> void:
 		elif game_id == "crew_draw_poker":
 			_check_holdem_all_in_continue()
 		elif game_id == "blackjack":
+			await _check_blackjack_all_in_double()
+			await _check_blackjack_insurance()
 			await _check_eye_in_the_sky()
 			await _check_blackjack_redeal_after_payout()
 			await _check_blackjack_cached_history()
@@ -1243,6 +1261,121 @@ func _check_ticket_surface_cash_in(game_id: String, hook_id: String, action_id: 
 		_fail(game_id, "the emptied pile allowed a second cash-in")
 
 
+func _check_blackjack_all_in_double() -> void:
+	const GAME := "blackjack"
+	const DOUBLE := "blackjack_double"
+	app.close_game_test_menu()
+	app.test_game = GAME
+	app.underground_bankroll = 2
+	var opened := app.start_game_test_session(GAME)
+	app.underground_bankroll = 0
+	if not opened.get("ok", false):
+		_fail(GAME, "could not open Underground Blackjack")
+		return
+	await _tick()
+	await _click("blackjack_deal")
+	var dealt := _account()
+	if dealt.cash != 1 or not _incomplete():
+		_fail(GAME, "expected a live hand with one dollar left")
+		return
+	app._prepare_foundation_run_save()
+	if not await _restore(GAME, app.run_state.to_dict().duplicate(true), dealt):
+		return
+	var rep_before := app.run_state.crew_reputation()
+	var heat_cost := app.run_state.alcohol_adjusted_suspicion_delta(1)
+	for attempt in range(2):
+		for _step in range(35):
+			await _tick()
+			app._advance_game_surface_automation()
+			if app.game_surface_canvas.state.get("can_double", false) and not app.game_surface_canvas.surface_action_is_blocked(DOUBLE) \
+					and not app._deferred_embedded_refresh_blocks_current_surface_input():
+				break
+		app._on_game_surface_action(DOUBLE, 0)
+		var quote := app.wager_gate.pending
+		if quote == null or quote.action_id != "blackjack_place_bet" or quote.cost != 1 or not app._event_choice_popup_is_visible() or _account() != dealt:
+			_fail(GAME, "Double must ask before spending the last dollar")
+			return
+		if attempt == 0:
+			app.cancel_pending_wager_confirmation()
+			if app.wager_gate.pending != null or _account() != dealt:
+				_fail(GAME, "canceling Double changed the wager")
+				return
+	app.confirm_pending_wager_action()
+	var doubled := _account()
+	app.confirm_pending_wager_action()
+	if doubled.cash != 0 or int(doubled.entries) != int(dealt.entries) + 1 or _account() != doubled or app.wager_gate.pending != null:
+		_fail(GAME, "confirmed Double must charge the extra dollar once")
+		return
+	for _step in range(30):
+		await _tick()
+		app._advance_game_surface_automation()
+		if not _incomplete():
+			break
+	var settled := _account()
+	if _incomplete() or int(settled.entries) != int(doubled.entries) + 1:
+		_fail(GAME, "Double did not settle after the table refresh")
+		return
+	var cues: Array = app.run_state.suspicion.get("cues", [])
+	if cues.size() != 1 or int(cues[0].base_amount) != 1 or int(cues[0].amount) != heat_cost \
+			or rep_before - app.run_state.crew_reputation() != heat_cost:
+		_fail(GAME, "Double must apply the Drunk penalty to Heat and reputation once")
+	await _tick()
+	app._advance_game_surface_automation()
+	if settled != _account():
+		_fail(GAME, "Double settled more than once")
+
+
+
+func _check_blackjack_insurance() -> void:
+	const GAME := "blackjack"
+	for funds in [1, 2]:
+		app.close_game_test_menu()
+		app.test_game = GAME
+		app.underground_bankroll = funds
+		app.dealer_ace = true
+		var opened := app.start_game_test_session(GAME)
+		app.underground_bankroll = 0
+		app.dealer_ace = false
+		if not opened.get("ok", false):
+			_fail(GAME, "could not open the insurance table")
+			return
+		await _tick()
+		await _click("blackjack_deal")
+		if funds == 1:
+			app.confirm_pending_wager_action()
+		for _step in range(12):
+			await _tick()
+		var offers: Array = app.game_surface_canvas.state.get("side_bets_available", [])
+		var insurance := offers.find_custom(func(bet): return bet.id == "insurance")
+		if insurance < 0 or _account().cash != funds - 1:
+			_fail(GAME, "expected a paid hand against an Ace")
+			return
+		await _click("blackjack_side_bet", insurance)
+		if funds == 2:
+			if app.pending_wager_confirm_action_id != "blackjack_place_bet" or _account().cash != 1:
+				_fail(GAME, "insurance bypassed last-dollar confirmation")
+				return
+			app.confirm_pending_wager_action()
+			app.confirm_pending_wager_action()
+			for _step in range(8):
+				await _tick()
+			await _click("blackjack_side_bet", insurance)
+		var session: Dictionary = app._sealed_action_host_ledger(app.run_state, false, false).session
+		if _account().cash != 0 or session.get("blackjack_side_bets", []).has("insurance") != (funds == 2):
+			_fail(GAME, "unfunded insurance accepted or paid coverage removed")
+			return
+		await _click("blackjack_hit")
+		for _step in range(8):
+			await _tick()
+		await _click("blackjack_stand")
+		for _step in range(10):
+			await _tick()
+			app._advance_game_surface_automation()
+		# The player and dealer push on 19. Only the main wager comes back.
+		if _incomplete() or _account().cash != 1 or _account().entries != funds + 1:
+			_fail(GAME, "insurance prevented or duplicated the payout")
+
+
 func _check_baccarat_all_in_confirmation() -> void:
 	const GAME := "baccarat"
 	const DEAL := "baccarat_deal"
@@ -1307,6 +1440,37 @@ func _check_interrupted_roulette_confirmation() -> void:
 	if app.save_service.save_run(app.run_state, SLOT) != OK:
 		_fail("roulette", "could not save the interrupted confirmation")
 		return
+
+	# Leave the disk checkpoint intact while retrying the same layout all-in.
+	app._refresh()
+	await _click("table_game_cancel_pending")
+	var layout: Array = app.game_surface_canvas.state.roulette_bets.duplicate(true)
+	var cost := int(app.game_surface_canvas.state.total_wager_cost)
+	if cost <= 0 or _account() != before:
+		_fail("roulette", "Cancel lost the layout or moved money")
+		return
+	app.run_state.bankroll = 0
+	app.run_state.grand_casino_chips = cost
+	app._refresh()
+	var all_in := _account()
+	var retry := app._sealed_action_host_surface_intent("roulette_spin", 0, true, app.test_time)
+	var claim: Dictionary = retry.get("_sealed_action_host_delivery", {})
+	app._refresh()
+	await _tick()
+	await _click("roulette_clear")
+	await _click("table_game_retry_pending")
+	var pending := app._sealed_action_host_ledger(app.run_state, false, false)
+	if claim.is_empty() or pending.get("pending_delivery", {}) != claim or _account() != all_in \
+			or app.pending_wager_confirm_action_id != "spin_roulette":
+		_fail("roulette", "Retry must keep the sealed wager and ask before risking the last chips")
+		return
+	app.confirm_pending_wager_action()
+	await _tick()
+	var launch: Dictionary = app.game_surface_canvas.state.last_result
+	if not launch.get("landing_pending", false) or launch.bets != layout or _account() != all_in:
+		_fail("roulette", "Retry changed the locked layout or settled before landing")
+		return
+
 	var restored := SaveService.new().load_run(SLOT) as RunState
 	if restored == null:
 		_fail("roulette", "could not load the interrupted confirmation")
@@ -1367,6 +1531,29 @@ func _check_interrupted_roulette_confirmation() -> void:
 	await _click("roulette_nudge")
 	if paid != _account():
 		_fail("roulette", "a repeated tap settled the layout again")
+		return
+
+	_set_table_time(app.test_time + RouletteGame.ROULETTE_ROUND_DELAY_MSEC)
+	app.run_state.bankroll = 0
+	app.run_state.grand_casino_chips = cost
+	app._advance_game_surface_automation()
+	app._refresh()
+	if not await _stage_table_bet("roulette", offered):
+		return
+	var timed := _account()
+	_set_table_time(app.test_time + RouletteGame.ROULETTE_ROUND_DELAY_MSEC)
+	app._advance_game_surface_automation()
+	if app.pending_wager_confirm_action_id != "spin_roulette" or _account() != timed:
+		_fail("roulette", "the timer bypassed final-chip confirmation")
+		return
+	app.cancel_pending_wager_confirmation()
+	for _step in range(2):
+		await _tick()
+		app._advance_game_surface_automation()
+	if not app.pending_wager_confirm_action_id.is_empty() or _account() != timed or _incomplete() \
+			or app.game_surface_canvas.state.roulette_bets != layout:
+		_fail("roulette", "canceling the timed spin looped, launched, or lost the layout")
+
 
 
 func _restore(game_id: String, snapshot: Dictionary, expected: Dictionary) -> bool:

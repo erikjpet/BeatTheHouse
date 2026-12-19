@@ -110,7 +110,8 @@ func quote(action_id: String, skip_validation: bool, stake_override: int, ui_sta
 	if rendered.has("surface_action_bindings"):
 		wager.ui_state = wager.ui_state.duplicate(false)
 		wager.ui_state["surface_action_bindings"] = rendered["surface_action_bindings"]
-	if not skip_validation or delivery.is_empty() or action_id == "deal_baccarat":
+	# Double and Split reuse the locked stake but still charge an additional wager.
+	if not skip_validation or delivery.is_empty() or action_id in ["blackjack_place_bet", "deal_baccarat", "spin_roulette"]:
 		wager.cost = wager_cost_for_action(action_id, stake, wager.ui_state)
 	return wager
 

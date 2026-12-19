@@ -1412,7 +1412,8 @@ func _advance_game_surface_automation() -> void:
 		return
 	if _current_game_uses_action_authority():
 		var surface_time_msec := _environment_simulation_time_msec()
-		if not _sealed_action_host_needs_auto_tick(surface_time_msec):
+		# Resolve cannot accept a sealed delivery until the surface refresh finishes.
+		if _deferred_embedded_refresh_blocks_current_surface_input() or not _sealed_action_host_needs_auto_tick(surface_time_msec):
 			return
 		var authority_ui_state := surface_clock.current_game_surface_auto_tick_state()
 		var authority_command := _sealed_action_host_auto_intent(surface_time_msec)

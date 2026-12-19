@@ -2636,7 +2636,7 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 		"action_kind": result_action_kind,
 		"stake": table_stake,
 		"bankroll_delta": bankroll_delta,
-		"suspicion_delta": suspicion_delta,
+		"suspicion_delta": raw_suspicion_delta,
 		"won": round_net_delta > 0,
 		"message": message,
 		"ended": bool(security_pressure.get("ended", false)),
@@ -3005,7 +3005,7 @@ func _resolve_cheat_only(action_id: String, run_state: RunState, environment: Di
 		"action_kind": "cheat",
 		"stake": 0,
 		"bankroll_delta": bankroll_delta,
-		"suspicion_delta": suspicion_delta,
+		"suspicion_delta": raw_suspicion_delta,
 		"message": message,
 		"pit_boss_watched": pit_boss_watched,
 		"pit_boss_heat_bonus": pit_boss_heat_bonus,
@@ -7306,16 +7306,29 @@ func _toggle_side_bet_command(index: int, ui_state: Dictionary, table: Dictionar
 	var bet: Dictionary = available[index]
 	if not _side_bet_can_toggle_now(bet, ui_state):
 		return _message_command(ui_state, "That side bet is locked for this hand.")
-	_blackjack_push_wager_edit(ui_state)
 	var bet_id := str(bet.get("id", ""))
 	var active: Array = _string_array(ui_state.get("blackjack_side_bets", []))
 	if active.has(bet_id):
 		active.erase(bet_id)
 	else:
 		active.append(bet_id)
+	var proposed := ui_state.duplicate(false)
+	proposed["blackjack_side_bets"] = active
+	var cost: int = _wager_cost_from_session(_session_stake(int(source_state.get("selected_stake", ui_state.get("selected_stake", 1))), ui_state), proposed, table, run_state)
+	var confirm_insurance := false
+	if bet_id == "insurance" and _has_dealt_hand(ui_state) and _session_debited_wager(ui_state) > 0:
+		var extra := cost - _session_debited_wager(ui_state)
+		var available_funds := run_state.wager_capacity_for_game(get_id())
+		if extra < 0:
+			return _message_command(ui_state, "Insurance has already been paid.")
+		if extra > available_funds:
+			return _message_command(ui_state, "Not enough funds for insurance.")
+		confirm_insurance = extra > 0 and extra == available_funds
+	_blackjack_push_wager_edit(ui_state)
 	ui_state["blackjack_side_bets"] = active
 	ui_state.erase("table_social_alignment")
-	var cost: int = _wager_cost_from_session(_session_stake(int(source_state.get("selected_stake", ui_state.get("selected_stake", 1))), ui_state), ui_state, table, run_state)
+	if confirm_insurance:
+		return _additional_hand_wager_command(ui_state, index, "Insure this hand.")
 	return _message_command(ui_state, "%s %s. Total risk $%d." % [str(bet.get("label", bet_id)), "removed" if not active.has(bet_id) else "added", cost])
 
 

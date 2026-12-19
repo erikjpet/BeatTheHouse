@@ -4,6 +4,10 @@ All notable public release changes for Beat the House are recorded here.
 
 ## 0.7.0 – playtest build
 
+- Keep a Blackjack hand moving through a table refresh. Drunk affects Heat and Crew reputation once per play.
+- Confirm the last dollar on Double, Split and insurance. An unaffordable insurance bet can no longer strand the hand.
+- Keep the original Roulette layout on Retry and ask before a timed spin risks the last chips.
+- Keep your cash, items and pawn ticket if a repair or redemption cannot finish.
 - Continue from the backup when a damaged save is missing run data.
 - Finish an all-in Back-Room Hold’em hand and a final-stake Slot bonus after Continue.
 - Finish a paid Claw drop when you can no longer afford a ride or a penalty takes your last dollar. An arrest still ends the run.
