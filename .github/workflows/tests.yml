@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        type: [returning]
+        type: [compatibility]
     name: ${{ matrix.type }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 12 }}
@@ -20,49 +20,41 @@ jobs:
       GODOT_VERSION: "4.6"
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: 3681a23920556d87b11e18b9083d4900d7535002
+          path: current
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: 83f5d7e5235b8c35927126ce8adf811bdf2118ae
+          path: prior
+          persist-credentials: false
       - name: Install Godot
         shell: bash
         run: |
           archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
-          curl --fail --silent --show-error --location --retry 3 --max-time 90 --connect-timeout 15 \
+          curl --fail --silent --show-error --location --retry 3 --max-time 100 --connect-timeout 15 \
             "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/${archive}.zip" \
             --output "$RUNNER_TEMP/godot.zip"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
           mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/godot"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Import resources
+      - name: Start and save on v0.6.2 then load in 0.7.0
         shell: bash
         run: |
-          # Godot can exit successfully after a script fails to compile.
-          godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
-          if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/import.log"; then
-            echo "::error::Godot reported a script error during import."
-            exit 1
-          fi
-      - name: Check the original game with isolated money traces
-        shell: bash
-        run: |
-          set -eu
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
+          mkdir -p "$BTH_QA_RUN_DIR"
           python3 - <<'PY'
           from pathlib import Path
-          import os
-          s=Path("tests/test_money_roundtrip.gd").read_text()
-          a=s.index('\t_check_cage_chip_purchase()')
-          b=s.index('\tapp.pending_autosave = false',a)
-          s=s[:a]+"\tapp.user_settings.reduce_motion = false\n\tapp.test_time = 200000\n\tif (await _play(\"blackjack\",false)).is_empty():\n\t\t_fail(\"blackjack\",\"no settlement\")\n\telse:\n\t\tawait _clock_check()\n\tapp.return_to_main_menu()\n\tfor k in 12: await process_frame\n"+s[b:]+"\nfunc _clock_check() -> void:\n\tvar key := \"blackjack\"\n\tvar saved:=_account()\n\tvar old_start:=int(app.game_surface_canvas.state.deal_started_msec)\n\tapp._prepare_foundation_run_save()\n\tapp.save_service.wait_for_async_save()\n\tif app.save_service.save_run(app.run_state,\"completed_hand\") != OK:\n\t\t_fail(key,\"save failed\")\n\t\treturn\n\tvar run := app.save_service.load_run(\"completed_hand\") as RunState\n\tif run==null:\n\t\t_fail(key,\"load failed\")\n\t\treturn\n\tapp.user_settings.reduce_motion=false\n\tapp.game_surface_canvas.reduce_motion=false\n\tapp.test_time = 500\n\tapp.game_surface_canvas.surface_simulation_clock_msec=500\n\tapp.game_surface_canvas.surface_presentation_clock_msec=500\n\tif not await _resume_cabinet(key,run,saved): return\n\tfor n in range(10):\n\t\tvar canvas: Control=app.game_surface_canvas\n\t\tvar sf: Dictionary=canvas.state\n\t\tprint(\"COLD \",[n,old_start,run.current_environment.game_states.blackjack.get(\"last_deal_started_msec\"),app.test_time,canvas.surface_presentation_time_msec(),sf.get(\"phase\"),sf.get(\"deal_started_msec\"),sf.get(\"ritual_projection\",{}).get(\"phase_id\"),sf.get(\"surface_refresh_after_animation\"),canvas.surface_action_is_blocked(\"blackjack_deal\"),sf.get(\"can_deal\")])\n\t\tif not canvas.surface_action_is_blocked(\"blackjack_deal\") and canvas.local_position_for_surface_action(\"blackjack_deal\",0).x >= 0.0:\n\t\t\tawait _click(\"blackjack_deal\")\n\t\t\tprint(\"REDEALT \",[_account(),saved,_message().left(135)])\n\t\t\tif int(_account().entries) == int(saved.entries)+1: return\n\t\tawait _tick()\n\t\tapp._advance_game_surface_automation()\n\t_fail(key,\"No usable Deal after cold Continue with a previous paid hand\")\n"
-          Path('tests/x_cold.gd').write_text(s)
+          for target in ["prior","current"]:
+            Path(target+"/verify_legacy.gd").write_text("extends SceneTree\nfunc _initialize() -> void:\n\tcall_deferred(\"_exercise\")\n\nfunc _exercise() -> void:\n\tvar svc := SaveService.new()\n\tvar slot := \"carry062\"\n\tvar valid := false\n\tif \"start\" in OS.get_cmdline_user_args():\n\t\tvar app = load(\"res://scenes/main.tscn\").instantiate()\n\t\troot.add_child(app)\n\t\tawait process_frame\n\t\tapp.autosave_slot_id=\"qa_062\"\n\t\tapp.user_settings.coach_tips_enabled=false\n\t\tif app.start_foundation_run(\"PLAYTEST-062\",{\"modifiers\":{\"home_archetype_id\":\"back_alley\"}},false):\n\t\t\tvar run: RunState = app.run_state\n\t\t\trun.bankroll=137\n\t\t\trun.grand_casino_chips=31\n\t\t\trun.advance_game_clock_minutes(17)\n\t\t\tapp.save_service.wait_for_async_save()\n\t\t\tvalid=svc.save_run(run,slot)==OK\n\t\t\tprint(\"OLD \",[valid,run.seed_text,run.bankroll,run.grand_casino_chips,run.game_clock_minutes,run.current_environment.get(\"archetype_id\"),run.inventory])\n\t\t\tvar record := FileAccess.open(\"user://reference062.txt\",FileAccess.WRITE)\n\t\t\trecord.store_string(JSON.stringify([run.seed_text,run.bankroll,run.grand_casino_chips,run.game_clock_minutes,run.current_environment.get(\"archetype_id\"),run.inventory]))\n\t\t\trecord.close()\n\t\tapp.queue_free()\n\t\tfor k in 12: await process_frame\n\telse:\n\t\tvar run := svc.load_run(slot) as RunState\n\t\tif run!=null:\n\t\t\tvar current:=JSON.stringify([run.seed_text,run.bankroll,run.grand_casino_chips,run.game_clock_minutes,run.current_environment.get(\"archetype_id\"),run.inventory])\n\t\t\tvalid=current==FileAccess.get_file_as_string(\"user://reference062.txt\")\n\t\t\tprint(\"RESTORED \",current,\" match=\",valid)\n\t\telse:\n\t\t\tprint(\"OLD_STATUS \",svc.call(\"last_load_result\"))\n\t\tvar file:=FileAccess.open(svc.run_save_path(\"badfresh\"),FileAccess.WRITE)\n\t\tfile.store_string('{\"partial\":')\n\t\tfile.close()\n\t\tvar corrupt:Variant=svc.load_run(\"badfresh\")\n\t\tvar reported:Dictionary=svc.call(\"last_load_result\")\n\t\tprint(\"CORRUPT \",reported)\n\t\tvalid=valid and corrupt==null and not svc.has_run(\"badfresh\") and not reported.is_empty()\n\tquit(0 if valid else 1)")
           PY
-          failed=0
-          launch() {
-            caseid="$1"; testid="$2"; shift 2
-            export BTH_QA_RUN_DIR="$RUNNER_TEMP/$caseid" BTH_TEST_TMPDIR="$RUNNER_TEMP/$caseid"
-            export XDG_DATA_HOME="$BTH_QA_RUN_DIR/data" XDG_CACHE_HOME="$BTH_QA_RUN_DIR/cache" XDG_CONFIG_HOME="$BTH_QA_RUN_DIR/config"
-            mkdir -p "$BTH_QA_RUN_DIR"
-            log="$BTH_QA_RUN_DIR/$testid$#.log"
-            echo "EXERCISE $caseid $testid"
-            timeout --kill-after=5s 145s godot --headless --path . --script res://tests/x_$testid.gd -- "$@" > "$log" 2>&1 || failed=1
-            grep -v '^TRAVEL_SAVE ' "$log" | cut -c1-1250 || true
-            if grep -Eq 'SCRIPT ERROR|^ERROR:|leaked.*at exit' "$log"; then failed=1; fi
-          }
-          launch cold cold
-          exit "$failed"
+          for dir in prior current; do
+            godot --headless --path "$dir" --import > "$RUNNER_TEMP/$dir.log" 2>&1
+            if grep 'SCRIPT ERROR' "$RUNNER_TEMP/$dir.log" | tail -n 10;then exit 1;fi
+            state=resume
+            if [ "$dir" = prior ];then state=start;fi
+            timeout 125 godot --headless --path "$dir" --script res://verify_legacy.gd -- "$state" 2>&1 |tee "$RUNNER_TEMP/$dir-run.log"
+            if grep -E 'SCRIPT ERROR|^ERROR:|leaked.*at exit' "$RUNNER_TEMP/$dir-run.log";then exit 1;fi
+          done
