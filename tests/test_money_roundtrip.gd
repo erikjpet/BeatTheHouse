@@ -636,6 +636,8 @@ func _check_blackjack_cold_redeal() -> void:
 func _check_blackjack_after_video_poker() -> void:
 	const GAME := "blackjack"
 	const FLOOR := RunState.GRAND_CASINO_ARCHETYPE_ID
+	if app.current_game != null:
+		app.back_to_environment()
 	app.close_game_test_menu()
 	if not app.start_foundation_run("Moon", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
 		_fail(GAME, "could not start the two-table run")
@@ -653,10 +655,15 @@ func _check_blackjack_after_video_poker() -> void:
 		return
 	app.set_selected_stake(10, true)
 	await _click("blackjack_deal")
-	var hand: Dictionary = app._sealed_action_host_ledger(run, false, false).session
+	for frame in range(2):
+		await _tick()
+	var hand: Dictionary = app._sealed_action_host_ledger(app.run_state, false, false).session
+	if hand.get("wager_debited") != 10 or not _incomplete():
+		_fail(GAME, "no open ten-chip hand before leaving: " + _message())
+		return
 	app.back_to_environment()
-	if hand.get("wager_debited") != 10 or not app.activate_interactable_object("game:video_poker", true):
-		_fail(GAME, "could not switch tables with ten chips on the felt")
+	if not app.activate_interactable_object("game:video_poker", true):
+		_fail(GAME, "could not switch tables: " + _message())
 		return
 	for frame in range(120):
 		if app._pending_cabinet_open.is_empty():
