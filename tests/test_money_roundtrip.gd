@@ -113,6 +113,7 @@ func _run() -> void:
 			await _check_blackjack_insurance()
 			await _check_eye_in_the_sky()
 			await _check_blackjack_redeal_after_payout()
+			await _check_blackjack_cold_redeal()
 			await _check_blackjack_cached_history()
 			await _check_blackjack_cufflinks()
 			await _check_first_gold_blackjack_deal()
@@ -588,6 +589,35 @@ func _check_blackjack_redeal_after_payout() -> void:
 	canvas._activate_surface_at_position(position, false)
 	if app.run_state.grand_casino_chips != chips - wager or not _incomplete():
 		_fail(GAME, "the next Deal did not open a live hand with exactly one wager debit")
+
+
+func _check_blackjack_cold_redeal() -> void:
+	const GAME := "blackjack"
+	const SLOT := "blackjack-settled"
+	if (await _play(GAME, false)).is_empty():
+		return
+	var settled := _account()
+	app._prepare_foundation_run_save()
+	app.save_service.wait_for_async_save()
+	if app.save_service.save_run(app.run_state, SLOT) != OK:
+		_fail(GAME, "could not save the completed hand")
+		return
+	var restored := app.save_service.load_run(SLOT) as RunState
+	if restored == null:
+		_fail(GAME, "could not load the completed hand")
+		return
+	app.user_settings.reduce_motion = false
+	app.game_surface_canvas.reduce_motion = false
+	_set_table_time(500)
+	if not await _resume_cabinet(GAME, restored, settled):
+		return
+	var prior: Dictionary = restored.current_environment.game_states.blackjack
+	if int(prior.get("last_deal_started_msec", 0)) <= app.test_time:
+		_fail(GAME, "expected the old deal to be ahead of the restarted clock")
+		return
+	await _click("blackjack_deal")
+	if int(_account().entries) != int(settled.entries) + 1 or not _incomplete():
+		_fail(GAME, "the settled hand blocked the next Deal after Continue")
 
 
 func _check_first_gold_blackjack_deal() -> void:
