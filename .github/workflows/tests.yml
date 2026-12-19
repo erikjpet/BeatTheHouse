@@ -1,132 +1,17 @@
-name: Playtest recovery checks
+name: Game tests
+
 on:
   push:
     branches: [codex/playtest-070-probes]
 permissions:
   contents: read
+
 jobs:
-  disk:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Check the 12 games through disk-backed interruptions and settlement
-        shell: bash
-        run: |
-          set -euo pipefail
-          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$BTH_QA_RUN_DIR"
-          archive=Godot_v4.6-stable_linux.x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.6-stable/$archive.zip" -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          godot="$RUNNER_TEMP/$archive"
-          "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
-          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          failed=0
-          timeout 210 "$godot" --headless --path . --script res://tests/test_full_run.gd 2>&1 | tee "$RUNNER_TEMP/full.log" || failed=1
-          timeout 160 "$godot" --headless --path . --script res://tests/test_terminal_persistence.gd 2>&1 | tee "$RUNNER_TEMP/save.log" || failed=1
-          timeout 160 "$godot" --headless --path . --script res://tests/test_money_roundtrip.gd -- crew_draw_poker 2>&1 | tee "$RUNNER_TEMP/holdem.log" || failed=1
-          python3 - <<'PY'
-          from pathlib import Path
-          f=Path('tests/test_money_roundtrip.gd')
-          s=f.read_text()
-          for old,tag,var in [('var fresh := RunState.new()\n\tfresh.from_dict(snapshot)','checkpoint','fresh'), ('var check := RunState.new()\n\tcheck.from_dict(settled_save)','settled','check')]:
-            assert s.count(old)==1
-            slot='probe-'+tag+'-'
-            s=s.replace(old, f'''var slot := "{slot}" + game_id
-          \tvar status := SaveService.new().save_run(app.run_state, slot)
-          \tvar {var} := SaveService.new().load_run(slot) as RunState
-          \tif status != OK or {var} == null or {var}.game_clock_minutes != app.run_state.game_clock_minutes or {var}.current_environment.get("id") != app.run_state.current_environment.get("id"):
-          \t\t_fail(game_id, "Disk checkpoint lost time or room at {tag}")
-          \t\treturn {'false' if var=='fresh' else '{}'}
-          \tprint("DISK {tag} ", game_id)''')
-          s=s.replace('if _incomplete() or not landed.get("nudged", false)', '''print("NUDGE ", [_incomplete(),landed.get("nudged"),landed.spin_id,flight.spin_id,_account().chips,before.chips,landed.bankroll_delta,landed.suspicion_delta,quote.heat,landed.nudge_result,preview.nudge_result,_account().entries,before.entries,landed.winning_number,preview.winning_number])
-          \tif _incomplete() or not landed.get("nudged", false)''')
-          s=s.replace('landed.nudge_result != preview.nudge_result', 'JSON.parse_string(JSON.stringify(landed.nudge_result)) != JSON.parse_string(JSON.stringify(preview.nudge_result))')
-          f.write_text(s)
-          PY
-          timeout 480 "$godot" --headless --path . --script res://tests/test_money_roundtrip.gd 2>&1 | tee "$RUNNER_TEMP/roll.log" || failed=1
-          if grep -E 'SCRIPT ERROR|^ERROR:|leaked' "$RUNNER_TEMP/"{save,holdem,roll,full}.log; then failed=1; fi
-          exit "$failed"
-  route:
-    runs-on: ubuntu-latest
-    timeout-minutes: 28
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        include:
-          - {route: gold, seed: "EB20EC6683712274"}
-          - {route: gold, seed: "PLAYTEST-GOLD-01"}
-          - {route: gold, seed: "PLAYTEST-GOLD-02"}
-          - {route: first, seed: "PLAYTEST-FIRST-01"}
-          - {route: first, seed: "PLAYTEST-FIRST-02"}
-          - {route: first, seed: "PLAYTEST-FIRST-03"}
-          - {route: crew, seed: "PLAYTEST-CREW-01"}
-          - {route: crew, seed: "PLAYTEST-CREW-02"}
-          - {route: crew, seed: "PLAYTEST-CREW-03"}
-          - {route: rourke, seed: "PLAYTEST-ROURKE-01"}
-          - {route: rourke, seed: "PLAYTEST-ROURKE-02"}
-          - {route: rourke, seed: "PLAYTEST-ROURKE-03"}
-    name: ${{ matrix.route }} ${{ matrix.seed }}
-    env:
-      ROUTE: ${{ matrix.route }}
-      SEED: ${{ matrix.seed }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Play through the visible controls
-        shell: bash
-        run: |
-          set -eu
-          cd "$GITHUB_WORKSPACE"
-          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$BTH_QA_RUN_DIR"
-          archive=Godot_v4.6-stable_linux.x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.6-stable/$archive.zip" -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          godot="$RUNNER_TEMP/$archive"
-          opts=()
-          case "$ROUTE" in
-          gold) script=gold_card_solver/gold_card_solver; opts+=(--route=target_stakes --policy=risk_aware) ;;
-          first) script=first_night_solver
-            if [[ "$SEED" != FIRST-NIGHT-ACE-17 ]]; then
-              echo "QA-only variation of the fixed First Night challenge"
-              if [[ "$SEED" == PLAYTEST-FIRST-02 ]]; then
-              sed -i '/var result := SolverEngine.decide_for_goal/i\\tif view.get("coach", {}).get("lesson_id", "") == "tutorial_blackjack_count_all" and view.get("game", {}).get("phase", "") == "betting" and view.game.get("can_deal", false):\n\t\tprint("QA_DEAL_AFTER_NATURAL")\n\t\treturn "click_action blackjack_deal 0"' tests/ending_solvers/first_night_solver.gd
-              sed -i 's/if bool(exact_object.get("disabled", false)) or not bool(exact_object.get("enabled", true)) or not bool(exact_object.get("interactive", true)):/if exact_id != "cage_gift_item:0" and (bool(exact_object.get("disabled", false)) or not bool(exact_object.get("enabled", true)) or not bool(exact_object.get("interactive", true))):/' tests/ending_solvers/ending_solver/visible_host.gd
-              fi
-              sed -i "s/FIRST-NIGHT-ACE-17/$SEED/g" data/challenges/challenges.json tests/ending_solvers/first_night_solver.gd
-            fi ;;
-          crew) script=crew_heist_solver/crew_heist_solver; opts+=(--route=the_count) ;;
-          rourke) script=rourke_solver/rourke_solver; opts+=(--route=profit_trigger) ;;
-          esac
-          "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
-          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          if [[ "$SEED" == PLAYTEST-CREW-03 ]]; then
-          sed -i 's/(phase == "betting" and bool(game.get("boss_duel_active", false)))/phase == "betting"/' tests/ending_solvers/ending_solver/player_run_solver.gd
-          fi
-          if [[ "$SEED" == PLAYTEST-ROURKE-03 ]]; then
-          sed -i '/func _decide(view: Dictionary) -> String:/a\\tif view.get("talk", {}).get("event_id") == "suspicious_patron" and "talk_down" in view.talk.get("choice_ids", []):\n\t\tprint("QA_CHOOSE_TALK_DOWN")\n\t\treturn "click_choice talk_down"' tests/ending_solvers/ending_solver/player_run_solver.gd
-          fi
-          log="$RUNNER_TEMP/route.log"
-          code=0
-          timeout --kill-after=10s 24m "$godot" --headless --path . --script "res://tests/ending_solvers/$script.gd" --fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "--seed=$SEED" "${opts[@]}" > "$log" 2>&1 || code=$?
-          grep 'QA_CHOOSE' "$log" | head -n 5 || true
-          tail -n 10 "$log" | cut -c1-1400
-          grep -E 'BTH_SOLVER_OVERLAY|ERROR:|Invalid access|Nonexistent function|leaked|Stalled command|access violation' "$log" | sort -u | head -n 20 | cut -c1-900 || true
-          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '{seed,report_seed,reason,actions,ending,victory,last_view}' | cut -c1-8500
-          test "$code" = 0
-          if grep -Eiq 'SCRIPT ERROR|ERROR:|Invalid access|Nonexistent function|leaked|access violation|BTH_SOLVER_OVERLAY|Stalled command' "$log"; then exit 1; fi
-          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -es 'length == 1 and (.[0] | .actions > 0 and (.reason == "terminal" or .reason == "Bronze claimed"))'
-  panels:
+  game-tests:
     strategy:
       fail-fast: false
       matrix:
-        type: [menu_interruption]
+        type: [hold_restore]
     name: ${{ matrix.type }}
     runs-on: ubuntu-latest
     timeout-minutes: 17
@@ -164,10 +49,11 @@ jobs:
           s=Path("tests/test_money_roundtrip.gd").read_text()
           a=s.index('\t_check_cage_chip_purchase()')
           b=s.index('\tapp.pending_autosave = false',a)
-          s=s[:a]+'''\tfor definition in app.library.games:
+          if os.environ['PROBE']!='hold_restore': s=s[:a]+'''\tfor definition in app.library.games:
           \t\tvar key:=str(definition.id)
           \t\tprint("GAME ",key)
-          \t\tvar result:=await _play(key,true)
+          \t\tif key not in ["bar_dice","video_poker"]:continue
+          \t\tvar result:=await _play(key,false)
           \t\tprint("RELOADED ",key," ", not result.is_empty())
           \tif app.current_game != null: app.back_to_environment()
           \tapp.close_game_test_menu()
@@ -178,28 +64,21 @@ jobs:
           s=s.replace('\tvar settled := _account()\n\tvar observed_result','\tawait _panels(game_id,"settled")\n\tvar settled := _account()\n\tvar observed_result',1)
           s+='''
           func _panels(game_id:String,moment:String) -> void:
-          \tvar funds:=_account()
-          \tvar visible:=[]
-          \tvar was_live:=_incomplete()
-          \tvar tr:=game_id in ["bar_dice","video_poker"] and moment=="staked"
-          \tif tr: print("BEFORE ",game_id," ",was_live," ",app.game_surface_canvas.state.get("phase"), " ",app._current_game_surface_ui_state().keys())
-          \tfor menu in ["open_run_menu","open_run_inventory","open_run_journal","open_settings_menu"]:
-          \t\tif tr: print("BEFORE MENU ",menu," ",_incomplete()," ",app.game_surface_canvas.state.get("phase"), " ",app._current_game_surface_ui_state().keys())
-          \t\tapp.call(menu)
-          \t\tawait process_frame
-          \t\tif app._run_menu_is_visible() or app._run_inventory_popup_is_visible() or app.input_policy.run_journal_popup_is_visible() or (app.settings_overlay!=null and app.settings_overlay.visible):
-          \t\t\tvisible.append(menu)
-          \t\t\tfor k in 3:
-          \t\t\t\tapp._route_topmost_modal_cancel()
-          \t\t\t\tawait process_frame
-          \t\t\t\tif not (app._run_menu_is_visible() or app._run_inventory_popup_is_visible() or app.input_policy.run_journal_popup_is_visible() or app.settings_overlay.visible): break
-          \t\tif app._run_menu_is_visible() or app._run_inventory_popup_is_visible() or app.input_policy.run_journal_popup_is_visible() or (app.settings_overlay!=null and app.settings_overlay.visible):
-          \t\t\t_fail(game_id,"Stuck "+menu)
-          \t\t\tbreak
-          \tif tr: print("AFTER ",game_id," ",_incomplete()," ",app.game_surface_canvas.state.get("phase"), " ",app._current_game_surface_ui_state().keys())
-          \tprint("PANELS ",game_id," ",moment," ",visible," ",_account()==funds," ",was_live==_incomplete())
-          \tif _account()!=funds or was_live!=_incomplete():_fail(game_id,"Round changed while looking at menus")
-          '''
+          \tif moment!="staked":return
+          \tvar btn:=app.top_inventory_button
+          \tvar canvas=app.game_surface_canvas
+          \tvar action:="bar_dice_shake" if game_id=="bar_dice" else "video_poker_draw"
+          \tfor i in 3: await _tick()
+          \tprint("OFFER ",game_id," shown=",btn.is_visible_in_tree()," disabled=",btn.disabled," live=",_incomplete()," ",canvas.state.get("phase")," next=",canvas.local_position_for_surface_action(action,0)," ", _account())
+          \tif INSPECT: btn.pressed.emit()
+          \tawait process_frame
+          \tprint("INVENTORY ",app._run_inventory_popup_is_visible())
+          \tif app._run_inventory_popup_is_visible(): app._route_topmost_modal_cancel()
+          \tfor i in 5: await _tick()
+          \tprint("RETURN ",game_id," live=",_incomplete()," ",canvas.state.get("phase")," next=",canvas.local_position_for_surface_action(action,0)," ",_account())
+          \tif not _incomplete(): _fail(game_id,"Active round replaced by the opening controls")
+          '''.replace('if INSPECT:', 'if '+str(os.environ['PROBE']=='inventory').lower()+':')
+          s=s.replace('app.pending_autosave = false\n\tapp.save_service.wait_for_async_save()','if app.current_game!=null: app.back_to_environment()\n\tapp.close_game_test_menu()\n\tapp.return_to_main_menu()\n\tfor k in range(60): await process_frame\n\tapp.pending_autosave = false\n\tapp.save_service.wait_for_async_save()',1)
           Path('tests/x_cold.gd').write_text(s)
           PY
           failed=0
@@ -214,5 +93,5 @@ jobs:
             grep -v '^TRAVEL_SAVE ' "$log" | cut -c1-1250 || true
             if grep -Eq 'SCRIPT ERROR|^ERROR:|leaked.*at exit' "$log"; then failed=1; fi
           }
-          launch cold cold
+          launch cold cold bar_dice video_poker
           exit "$failed"
