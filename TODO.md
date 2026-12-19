@@ -30,6 +30,9 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 
 Include the in-game steps and what the player sees.
 
+- On Windows, the first Gold Blackjack Deal after Linda awards Silver has closed the game.
+  The original crashes have no faulting stack, and the same route has since completed.
+
 ## Decide (Erik)
 
 - What should each item do? Choose new effects for Lucky Penny and Ledger Pencil
