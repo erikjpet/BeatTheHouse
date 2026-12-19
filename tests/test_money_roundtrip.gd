@@ -1297,6 +1297,21 @@ func _check_blackjack_all_in_double() -> void:
 	app.confirm_pending_wager_action()
 	if doubled.cash != 0 or int(doubled.entries) != int(dealt.entries) + 1 or _account() != doubled or app.wager_gate.pending != null:
 		_fail(GAME, "confirmed Double must charge the extra dollar once")
+		return
+	for _step in range(30):
+		await _tick()
+		app._advance_game_surface_automation()
+		if not _incomplete():
+			break
+	var settled := _account()
+	if _incomplete() or int(settled.entries) != int(doubled.entries) + 1:
+		_fail(GAME, "Double did not settle after the table refresh")
+		return
+	await _tick()
+	app._advance_game_surface_automation()
+	if settled != _account():
+		_fail(GAME, "Double settled more than once")
+
 
 
 func _check_baccarat_all_in_confirmation() -> void:
