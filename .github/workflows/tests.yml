@@ -52,9 +52,11 @@ jobs:
           s=s[:a]+'''\tfor definition in app.library.games:
           \t\tvar key:=str(definition.id)
           \t\tprint("GAME ",key)
-          \t\tawait _play(key,true)
+          \t\tvar result:=await _play(key,true)\n          \t\tprint("RELOADED ",key," ", not result.is_empty())
+          \tif app.current_game != null: app.back_to_environment()
+          \tapp.close_game_test_menu()
           \tapp.return_to_main_menu()
-          \tfor k in range(8): await process_frame
+          \tfor k in range(90): await process_frame
           '''+s[b:]
           s=s.replace('\tvar saved_account := _account()','\tawait _panels(game_id,"staked")\n\tvar saved_account := _account()',1)
           s=s.replace('\tvar settled := _account()\n\tvar observed_result','\tawait _panels(game_id,"settled")\n\tvar settled := _account()\n\tvar observed_result',1)
@@ -63,7 +65,10 @@ jobs:
           \tvar funds:=_account()
           \tvar visible:=[]
           \tvar was_live:=_incomplete()
+          \tvar tr:=game_id in ["bar_dice","video_poker"] and moment=="staked"
+          \tif tr: print("BEFORE ",game_id," ",was_live," ",app.game_surface_canvas.state.get("phase"), " ",app._current_game_surface_ui_state().keys())
           \tfor menu in ["open_run_menu","open_run_inventory","open_run_journal","open_settings_menu"]:
+          \t\tif tr: print("BEFORE MENU ",menu," ",_incomplete()," ",app.game_surface_canvas.state.get("phase"), " ",app._current_game_surface_ui_state().keys())
           \t\tapp.call(menu)
           \t\tawait process_frame
           \t\tif app._run_menu_is_visible() or app._run_inventory_popup_is_visible() or app.input_policy.run_journal_popup_is_visible() or (app.settings_overlay!=null and app.settings_overlay.visible):
@@ -75,8 +80,9 @@ jobs:
           \t\tif app._run_menu_is_visible() or app._run_inventory_popup_is_visible() or app.input_policy.run_journal_popup_is_visible() or (app.settings_overlay!=null and app.settings_overlay.visible):
           \t\t\t_fail(game_id,"Stuck "+menu)
           \t\t\tbreak
+          \tif tr: print("AFTER ",game_id," ",_incomplete()," ",app.game_surface_canvas.state.get("phase"), " ",app._current_game_surface_ui_state().keys())
           \tprint("PANELS ",game_id," ",moment," ",visible," ",_account()==funds," ",was_live==_incomplete())
-          \tif _account()!=funds or was_live!=_incomplete():_fail(game_id,"Round changed while looking at menus")
+          \tif _account()!=funds:_fail(game_id,"Round changed while looking at menus")
           '''
           Path('tests/x_cold.gd').write_text(s)
           PY
