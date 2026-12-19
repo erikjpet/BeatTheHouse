@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        type: [same_table, another_game]
+        type: [insurance]
     name: ${{ matrix.type }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 12 }}
@@ -49,155 +49,10 @@ jobs:
           s=Path("tests/test_money_roundtrip.gd").read_text()
           a=s.index('\t_check_cage_chip_purchase()')
           b=s.index('\tapp.pending_autosave = false',a)
-          s=s[:a]+"\tapp.test_time = 200000\n\tawait _check_first_gold_blackjack_deal()\n\tapp.return_to_main_menu()\n\tfor k in range(12): await process_frame\n"+s[b:]
-          a=s.index('\tif app.show_game_library_launcher and not await _check_practice')
-          b=s.index('\nfunc ',a)
-          s=s[:a]+'''\tfor n in range(3): await _tick()
-          \tprint("STARTING ",_account()," live ",_incomplete()," ",_message().left(125))
-          \tif not _incomplete():
-          \t\t_fail(GAME,"No live hand")
-          \t\treturn
-          \tapp.back_to_environment()
-          \tif app.current_game!=null:
-          \t\t_fail(GAME,"No Back "+_message())
-          \t\treturn
-          \tif OTHER:
-          \t\tif not app.activate_interactable_object("game:video_poker",true):
-          \t\t\t_fail(GAME,"Cannot reach video poker. "+_message())
-          \t\t\treturn
-          \t\tfor frame in range(120):
-          \t\t\tif app._pending_cabinet_open.is_empty(): break
-          \t\t\tapp._advance_cabinet_open()
-          \t\t\tawait process_frame
-          \t\tawait _tick()
-          \t\tawait _click("video_poker_deal")
-          \t\tif not await _finish("video_poker",{}): return
-          \t\tprint("POKER ",_account()," ",_message().left(125))
-          \t\tapp.back_to_environment()
-          \tapp._prepare_foundation_run_save()
-          \tapp.save_service.wait_for_async_save()
-          \tif app.save_service.save_run(app.run_state,"test_other")!=OK:
-          \t\t_fail(GAME,"No save")
-          \t\treturn
-          \tvar fresh:=app.save_service.load_run("test_other") as RunState
-          \tfor seat: RunState in [app.run_state,fresh]:
-          \t\tvar ledger:Dictionary=seat.current_environment.game_states.blackjack.get(BlackjackActionAuthority.LEDGER_KEY,{})
-          \t\tprint("ACTIVE ",seat.has_pending_paid_game_resolution()," ",ledger.get("session",{}).get("wager_debited")," ",ledger.get("checkpoint_fingerprint")==seat.action_authority_checkpoint_fingerprint()," ",seat.restored_surface_clock_msec())
-          \tapp.run_state=fresh
-          \tapp._bind_run_state_presentation_signals()
-          \tapp._refresh_run_action_service()
-          \tif not await _open_gold_fixture_blackjack(): return
-          \tprint("RETURNED ",_account()," live ",_incomplete()," ",_message().left(120))
-          \tif not _incomplete(): _fail(GAME,"Paid hand is gone")
-          \telse: await _finish(GAME,{})
-          \tprint("SETTLED ",_account()," ",_message().left(140))
-
-          '''.replace('if OTHER:', 'if '+str(os.environ["PROBE"]=="another_game").lower()+':')+s[b:]
-          Path('tests/x_cold.gd').write_text(s)
-          PY
-          failed=0
-          launch() {
-            caseid="$1"; testid="$2"; shift 2
-            export BTH_QA_RUN_DIR="$RUNNER_TEMP/$caseid" BTH_TEST_TMPDIR="$RUNNER_TEMP/$caseid"
-            export XDG_DATA_HOME="$BTH_QA_RUN_DIR/data" XDG_CACHE_HOME="$BTH_QA_RUN_DIR/cache" XDG_CONFIG_HOME="$BTH_QA_RUN_DIR/config"
-            mkdir -p "$BTH_QA_RUN_DIR"
-            log="$BTH_QA_RUN_DIR/$testid$#.log"
-            echo "EXERCISE $caseid $testid"
-            timeout --kill-after=5s 145s godot --headless --path . --script res://tests/x_$testid.gd -- "$@" > "$log" 2>&1 || failed=1
-            grep -v '^TRAVEL_SAVE ' "$log" | cut -c1-1250 || true
-            if grep -Eq 'SCRIPT ERROR|^ERROR:|leaked.*at exit' "$log"; then failed=1; fi
-          }
-          launch cold cold
-          exit "$failed"
-
-  live:
-    strategy:
-      fail-fast: false
-      matrix:
-        type: [resume_real_clock]
-    name: ${{ matrix.type }}
-    runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 12 }}
-    env:
-      PROBE: ${{ matrix.type }}
-      GODOT_VERSION: "4.6"
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install Godot
-        shell: bash
-        run: |
-          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
-          curl --fail --silent --show-error --location --retry 3 --max-time 90 --connect-timeout 15 \
-            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/${archive}.zip" \
-            --output "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/godot"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Import resources
-        shell: bash
-        run: |
-          # Godot can exit successfully after a script fails to compile.
-          godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
-          if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/import.log"; then
-            echo "::error::Godot reported a script error during import."
-            exit 1
-          fi
-      - name: Check the original game with isolated money traces
-        shell: bash
-        run: |
-          set -eu
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-          s=Path("tests/test_money_roundtrip.gd").read_text()
-          a=s.index('\t_check_cage_chip_purchase()')
-          b=s.index('\tapp.pending_autosave = false',a)
-          s=s[:a]+"\tapp.user_settings.reduce_motion = false\n\tapp.test_time = 200000\n\tawait _check_blackjack_all_in_double()\n\tapp.return_to_main_menu()\n\tfor k in range(12): await process_frame\n"+s[b:]
-          n=s.index('func _check_blackjack_all_in_double()')
-          y=s.index('\tif not await _restore(',n)
-          z=s.index('\tvar rep_before',y)
-          s=s[:y]+'''\tapp.save_service.wait_for_async_save()
-          \tif app.save_service.save_run(app.run_state,"test_hold")!=OK:
-          \t\t_fail(GAME,"No save")
-          \t\treturn
-          \tvar fresh:=app.save_service.load_run("test_hold") as RunState
-          \t_set_table_time(500)
-          \tapp.game_surface_canvas.reduce_motion = false
-          \tif not await _resume_cabinet(GAME,fresh,dealt): return
-          '''+s[z:]
-          s=s.replace('\t\tfor _step in range(35):\n\t\t\tawait _tick()', '''\t\tfor _step in range(14):
-          \t\t\tvar cv=app.game_surface_canvas
-          \t\t\tvar v=cv.state
-          \t\t\tprint("RESTORED ",app.test_time," ",v.get("phase")," ",v.get("deal_started_msec")," ",v.get("can_double")," ",cv.surface_action_is_blocked(DOUBLE)," ",cv.local_position_for_surface_action(DOUBLE,0)," ",app._deferred_embedded_refresh_blocks_current_surface_input())
-          \t\t\tawait _tick()''',1)
-          s=s.replace('\t\tapp._on_game_surface_action(DOUBLE, 0)', '''\t\tif app.game_surface_canvas.surface_action_is_blocked(DOUBLE):
-          \t\t\t_fail(GAME,"Live Double locked")
-          \t\t\treturn
-          \t\tapp._on_game_surface_action(DOUBLE, 0)''',1)
-          if os.environ['PROBE']=='resume_real_clock':
-              s=s[:y]+s[y:].replace('_set_table_time(500)','print("CHECKPOINT ",fresh.restored_surface_clock_msec())\n\t_set_table_time(maxi(500, fresh.restored_surface_clock_msec()))')
-          else:
-              s=Path('tests/test_money_roundtrip.gd').read_text()
-              s=s[:a]+"\tapp.user_settings.reduce_motion = false\n\tapp.test_time = 200000\n\tawait _check_blackjack_cufflinks()\n\tapp.return_to_main_menu()\n\tfor k in range(12): await process_frame\n"+s[b:]
-              cash,stake={'one_chip':(1,1),'two_stake':(3,2),'three_chips':(3,1)}[os.environ['PROBE']]
-              s=s.replace('run_state.grand_casino_chips = 100','run_state.bankroll = 0\n\t\trun_state.grand_casino_chips = '+str(cash),1)
-              p=s.index('func _check_blackjack_cufflinks')
-              q=s.index('\t\tawait _click("blackjack_deal")',p)
-              s=s[:q]+'''\t\tprint("LIMITS ",app._stake_range()," ",_account())
-          \t\tapp.set_selected_stake(STAKE,true)
-          \t\tawait _click("blackjack_deal")
-          \t\tif app.wager_gate.pending!=null: app.confirm_pending_wager_action()
-          \t\tprint("PAID ",_account()," ",_incomplete()," ",_message().left(105))
-          '''.replace('STAKE',str(stake))+s[s.index('\t\tvar peek_pos',q):]
-              n=s.index('\t\tif caught.size()',q)
-              s=s[:n]+'''\t\tprint("WATCHED ",_account()," ",app._stake_range()," ",_message().left(160), " caught=",caught.size()," incomplete=",_incomplete(), " heat=",app.run_state.suspicion_level())
-          \t\tif caught.size()==0:
-          \t\t\tawait _click("blackjack_stand")
-          \t\t\tfor i in range(16):
-          \t\t\t\tawait _tick()
-          \t\t\t\tapp._advance_game_surface_automation()
-          \t\t\tprint("STOOD ",_account()," ",_message().left(140)," incomplete=",_incomplete()," heat=",app.run_state.suspicion_level())
-          '''+s[n:]
+          s=s[:a]+"\tapp.test_time=200000\n\tawait _check_blackjack_insurance()\n\tapp.return_to_main_menu()\n\tfor k in range(12): await process_frame\n"+s[b:]
+          n=s.index('func _check_blackjack_insurance()')
+          t=s[n:].replace('for funds in [1, 2]:','for funds in [3]:',1).replace('await _click("blackjack_deal")','app.set_selected_stake(2,true)\n\t\tawait _click("blackjack_deal")\n\t\tprint("DEAL ",_account()," ",app.selected_stake," ",_message().left(140))',1).replace('funds - 1:', 'funds - 2:',1).replace('funds == 2','funds == 3',2).replace('or _account().cash != 1:', 'or _account().cash != 1:',1).replace('app.confirm_pending_wager_action()\n\t\t\tapp.confirm_pending_wager_action()', 'print("QUOTE ",app.pending_wager_confirm_action_id," ",app.wager_gate.pending.stake," ",app.wager_gate.pending.cost," ",app._stake_range())\n\t\t\tapp.confirm_pending_wager_action()\n\t\t\tprint("CONFIRMED ",_account()," ",_message().left(195))\n\t\t\tapp.confirm_pending_wager_action()',1).replace('_account().cash != 1 or _account().entries != funds + 1:', '_account().cash != 2 or _account().entries != 3:',1)
+          s=s[:n]+t
           Path('tests/x_cold.gd').write_text(s)
           PY
           failed=0
