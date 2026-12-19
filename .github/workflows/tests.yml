@@ -1,25 +1,22 @@
-name: Verify room prompts and follow-up actions
+name: Extra title and disk checks
 on:
   push:
     branches: [codex/playtest-070-probes]
 permissions:
   contents: read
 jobs:
-  roulette:
+  disk:
     runs-on: ubuntu-latest
-    timeout-minutes: 16
-    env:
-      ROUTE: first
-      SEED: FIRST-NIGHT-ACE-17
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: 73d0306ce8e4b2bee0efec64073655b3137c4394
-      - name: Exercise the table again after a closing notice or event
+      - name: Replay the remaining interrupted decisions
         shell: bash
         run: |
-          set -eu
+          set -euo pipefail
           export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
           mkdir -p "$BTH_QA_RUN_DIR"
           archive=Godot_v4.6-stable_linux.x86_64
@@ -28,237 +25,43 @@ jobs:
           godot="$RUNNER_TEMP/$archive"
           "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
           if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          printf '[autoload]\nVerify="*res://tests/qa.gd"\n' > override.cfg
-          cat > tests/qa.gd <<'END'
-          extends Node
-          const TARGETS:=["roulette","slot","blackjack"]
+          failed=0
+          python3 - <<'PY'
+          from pathlib import Path
+          def edit(name,changes):
+              f=Path('tests/test_'+name+'.gd')
+              s=f.read_text()
+              for prev,new in changes:
+                  assert prev in s, prev
+                  s=s.replace(prev,new)
+              f.write_text(s)
           
-          const MAIN := preload("res://scenes/main.tscn")
-          const ROOMS := [
-          	["gas_station_casino", "", ["scratch_tickets", "pull_tabs"]],
-          	["kitty_cat_lounge", "", ["bar_dice", "roulette"]],
-          	["grand_casino", "", ["slot", "video_poker", "coin_pusher", "blackjack", "craps"]],
-          	["grand_casino_high_limit", "", ["baccarat"]],
-          	["small_underground_casino", "back_room", ["crew_draw_poker"]],
-          	["corner_store", "", ["claw_machine"]],
-          ]
-          
-          
-          func _ready() -> void:
-          	call_deferred("_run")
-          
-          
-          func _run() -> void:
-          	await get_tree().process_frame
-          	await get_tree().process_frame
-          	var app: FoundationMain = get_tree().current_scene
-          	print("CANDIDATE ",OS.get_name()," ",OS.has_feature("editor"), " ", FileAccess.file_exists("res://tests/run_all.gd")," ",BuildIdentity.display_version())
-          	app.continuous_environment_clock_enabled = true
-          	app.user_settings.coach_tips_enabled = false
-          	app.user_settings.reduce_motion = false
-          	app.autosave_slot_id = "test_room_games"
-          	await get_tree().process_frame
-          
-          	for row:Array in ROOMS:
-          		for game_id:String in row[2]:
-          			if game_id not in TARGETS: continue
-          			var venue:=str(row[0])
-          			if not app.start_foundation_run("ROOM-GAMES-"+venue,{"modifiers":{"home_archetype_id":"back_alley"}},false):
-          				print("NO RUN ",game_id)
-          				continue
-          			app.run_state.game_clock_minutes=900
-          			app.run_state.bankroll=5000
-          			app.run_state.grand_casino_chips=5000
-          			if not _install_room(app,venue,str(row[1])):
-          				print("NO LOCATION ",game_id)
-          				continue
-          			app._refresh()
-          			var opened:=await _open_and_leave(app,game_id)
-          			if not opened.is_empty():
-          				print("NO GAME ",game_id," ",opened)
-          				continue
-          			await _sample(app,game_id,4500,false)
-          			await _sample(app,game_id,27500,true)
-          			app.back_to_environment()
-          			for k in 36: await get_tree().process_frame
-          			app.pending_autosave=false
-          			app.save_service.wait_for_async_save()
-          			if not app.return_to_main_menu():print("EXIT ",game_id)
-          			for k in 22: await get_tree().process_frame
-          	print("OBSERVATIONS_COMPLETE")
-          	get_tree().quit()
-          
-          func _sample(app:FoundationMain,id:String,duration:int,active:bool)->void:
-          	var gaps:=PackedInt32Array()
-          	var r:=app.run_state
-          	var before:=[r.bankroll,r.grand_casino_chips,r.story_log_entry_count()]
-          	var hits:={}
-          	var started:=Time.get_ticks_msec()
-          	var now:=started
-          	var next:=started
-          	var peak:=0
-          	var worst:=""
-          	var recent:=""
-          	while now-started<duration and app.current_game!=null and app.run_state==r and not r.is_terminal():
-          		await get_tree().process_frame
-          		var clock:=Time.get_ticks_msec()
-          		var gap:=clock-now
-          		gaps.append(gap)
-          		if gap>peak:
-          			peak=gap
-          			worst=recent
-          		now=clock
-          		if not active or now<next or app.current_game==null:continue
-          		next=now+1100
-          		if hits.get("wait",0) in [16,32,64] and recent=="wait":
-          			var s:Dictionary=app.game_surface_canvas.state
-          			var v:=app.current_overlay_state_snapshot(true)
-          			print("WATCH ",s.get("table_game_host_retry_available")," ",id," ",s.get("phase")," ",s.get("roulette_motion_active")," ",app.input_policy.simulation_progression_paused()," ",str(app.current_talk_dock_snapshot()).left(180)," ",str(v).left(400))
-          		recent=_act(app,id,hits)
-          		print("INPUT ",id," ",recent," ",app.current_screen," ",app.input_policy.simulation_progression_paused()," ",app._event_choice_popup_is_visible()," ",r.bankroll," ",r.grand_casino_chips," ",r.story_log_entry_count()," ",app.current_talk_dock_snapshot().get("event_id"))
-          		hits[recent]=int(hits.get(recent,0))+1
-          	gaps.sort()
-          	if gaps.is_empty():
-          		print("EMPTY ",id)
-          		return
-          	print("SAMPLE ",id," ",active," ms ",now-started," n ",gaps.size()," median ",gaps[int(gaps.size()*0.5)]," p95 ",gaps[int(gaps.size()*0.95)]," max ",peak," after ",worst," deltas ",[r.bankroll-before[0],r.grand_casino_chips-before[1],r.story_log_entry_count()-before[2]]," inputs ",hits)
-          
-          func _act(app:FoundationMain,id:String,hits:Dictionary)->String:
-          	var talk:=app.current_talk_dock_snapshot()
-          	var popup:=app.current_event_choice_popup_snapshot()
-          	if talk.get("visible",false) and not talk.get("choice_ids",[]).is_empty():
-          		app._on_talk_dock_choice_requested(talk.event_id,talk.choice_ids[0])
-          		return "talk"
-          	if app._event_choice_popup_is_visible():
-          		for child in app.event_choice_popup_choices_list.find_children("*","Button",true,false):
-          			var b:=child as Button
-          			if b!=null and b.is_visible_in_tree() and not b.disabled:
-          				print("CHOOSE ",id," ",popup.get("event_id")," ",b.text)
-          				b.pressed.emit()
-          				return "popup"
-          		return "hold"
-          	var r:=app.run_state
-          	var game:=app.current_game
-          	var canvas=app.game_surface_canvas
-          	var view:Dictionary=canvas.state
-          	var ui:=app._current_game_surface_ui_state()
-          	var controls:={}
-          	for item in canvas.hit_regions:
-          		if not controls.has(item.action):controls[item.action]=maxi(int(item.get("index",0)),0)
-          	var action:=""
-          	var idx:=0
-          	match id:
-          		"blackjack":
-          			action="blackjack_stand" if view.get("can_stand",false) else "blackjack_deal"
-          		"video_poker":
-          			action="video_poker_draw" if view.get("phase","")=="hold" else "video_poker_deal"
-          		"craps":
-          			var stake:=int(view.get("table_minimum",5))
-          			ui["craps_pending_bets"]={"pass_line":stake} if int(view.get("point",0))==0 else {}
-          			if not canvas.surface_action_is_blocked("craps_roll"):
-          				app._resolve_game_action("roll_craps",true,true,false,ui,false,stake)
-          				return "roll"
-          			return "wait"
-          		"roulette","baccarat":
-          			var target:="red" if id=="roulette" else "banker"
-          			var names:Array=view.get("bet_targets",[])
-          			idx=4 if target=="banker" else 0
-          			for i in names.size():
-          				if target in [str(names[i].get("id","")),str(names[i].get("type",""))]:
-          					idx=i
-          					break
-          			var step:=int(hits.get(id+"_bet",0))+int(hits.get(id+"_spin",0))+int(hits.get(id+"_deal",0))
-          			if step%2==0:
-          				if canvas.surface_action_is_blocked(id+"_bet"):return "wait"
-          				var chips:Array=view.get("chip_denominations",[])
-          				var pick:=chips.find(int(view.get("table_minimum",view.get("rules",{}).get("outside_min_each",1))))
-          				if pick>=0:app._on_game_surface_action(id+"_chip",pick)
-          				action=id+"_bet"
-          			else:
-          				action=id+("_spin" if id=="roulette" else "_deal")
-          				idx=0
-          		"crew_draw_poker":
-          			var ids:Array=game.legal_actions(r,r.current_environment).map(func(row):return row.get("id",""))
-          			for command in ["call","fold","check","draw","deal","observe"]:
-          				if command in ids:
-          					app._resolve_game_action(command,true,true)
-          					return command
-          			return "wait"
-          		"bar_dice":
-          			if not game.wager_activity_incomplete(r,r.current_environment,ui):
-          				app._on_game_surface_action("bar_dice_stake",0)
-          				action="bar_dice_roll"
-          			else:
-          				action="bar_dice_resolve" if controls.has("bar_dice_resolve") else "bar_dice_shake"
-          		"coin_pusher":
-          			action="coin_pusher_drop"
-          		"slot":
-          			action="slot_spin"
-          		_:
-          			var commands:Array={"claw_machine":["claw_confirm","claw_carry","claw_drop","claw_play"],"pull_tabs":["pull_tab_file_ticket","pull_tab_auto_open","pull_tab_collect_tray","pull_tab_buy"],"scratch_tickets":["scratch_file_ticket","scratch_all","scratch_collect_tray","scratch_buy"]}.get(id,[])
-          			for candidate in commands:
-          				if controls.has(candidate):
-          					action=candidate
-          					idx=int(controls[candidate])
-          					break
-          			if action.is_empty() and not hits.has("unknown"):print("NO ACTION ",id," ",controls.keys())
-          	if action.is_empty():return "unknown"
-          	if canvas.surface_action_is_blocked(action):return "wait"
-          	app._on_game_surface_action(action,idx)
-          	return action
-          
-          func _install_room(app: FoundationMain, venue: String, layer: String) -> bool:
-          	var run := app.run_state
-          	var archetype := app.library.environment_archetype(venue)
-          	var room := EnvironmentInstance.from_archetype_layer(archetype, layer, 1, run.create_rng("fixtures"), app.library)
-          	if venue == "corner_store":
-          		# This store can roll four different cabinets.
-          		for index in range(24):
-          			if "claw_machine" in room.game_ids:
-          				break
-          			room = EnvironmentInstance.from_archetype(archetype, 1, run.create_rng("store-%d" % index), app.library)
-          	if not run.set_environment(room.to_dict()).get("ok", false):
-          		return false
-          	app._prepare_room_presentation_at_boundary()
-          	return true
-          
-          
-          func _open_and_leave(app: FoundationMain, game_id: String) -> String:
-          	var object_id := ""
-          	var action_key := ""
-          	for row: Dictionary in app._interactable_object_view_list():
-          		if row.get("object_type") == "game" and row.get("source_id") == game_id and row.get("enabled", true):
-          			object_id = str(row.get("object_id", ""))
-          			break
-          		# On a full Gas Station floor, Nell's counter sells the required Pull Tabs.
-          		for action: Dictionary in row.get("attached_room_actions", []):
-          			var record: Dictionary = action.get("record", {})
-          			if record.get("object_type") == "game" and record.get("source_id") == game_id and action.get("enabled", false):
-          				object_id = str(row.get("object_id", ""))
-          				action_key = str(action.get("key", ""))
-          				break
-          		if not object_id.is_empty():
-          			break
-          	if object_id.is_empty():
-          		var available := []
-          		for row: Dictionary in app._interactable_object_view_list():
-          			available.append(row.get("object_id", ""))
-          		return "No playable room object in %s" % [available]
-          	var activated := app.activate_interactable_object(object_id) if action_key.is_empty() else app._activate_attached_room_action(object_id, action_key)
-          	if not activated:
-          		return "The room rejected activation of " + object_id
-          	for frame in range(500):
-          		if app._pending_cabinet_open.is_empty():
-          			break
-          		await get_tree().process_frame
-          	await get_tree().process_frame
-          	if not app._pending_cabinet_open.is_empty() or app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null or app.current_game.get_id() != game_id or app.dev_game_test_mode or app.dev_environment_test_mode:
-          		return "The room did not open its normal game module."
-          	if app.current_game.actions(app.run_state, app.run_state.current_environment).is_empty():
-          		return "The opened game offered no actions."
-          	return ""
-          
-          END
-          set -o pipefail
-          timeout 220 "$godot" --headless --path . --max-fps 60 2>&1 | tee "$RUNNER_TEMP/output.log"
-          if grep -E 'SCRIPT ERROR|^ERROR:|leaked at exit' "$RUNNER_TEMP/output.log"; then exit 1; fi
+          edit("pool_night",[("var restored := RunState.new()\n\trestored.from_dict(run.to_dict())","var slot:=\"pool-\"+run.seed_text\n\tif not check(SaveService.new().save_run(run,slot)==OK,\"Pool save failed\"):return\n\tvar restored:=SaveService.new().load_run(slot) as RunState\n\tif not check(restored!=null and restored.bankroll==run.bankroll and restored.game_clock_minutes==run.game_clock_minutes,\"Pool reload changed funds/time\"):return\n\tprint(\"POOL RELOAD \", run.seed_text,\" \",run.bankroll)")])
+          old='return "The Resume Slot did not retain the Rourke start."'
+          edit("travel",[(old,old+"\n\tif not app.return_to_main_menu() or not app.start_or_continue_primary() or app.current_game==null or not app.run_state.grand_casino_duel_active() or app.run_state.bankroll!=100 or app.run_state.grand_casino_duel_status().get(\"hand_index\",-1)!=0:return \"Night Bus Continue lost duel\"\n\trun=app.run_state\n\tprint(\"NIGHT BUS CONTINUE \",run.bankroll)"),('if not app.load_foundation_run() or not checkout.visible','if not app.return_to_main_menu() or not app.start_or_continue_primary() or not checkout.visible'),('if not app.load_foundation_run() or not app.run_report_screen.visible or checkout.visible:', 'if not app.return_to_main_menu() or not app.start_or_continue_primary() or not app.run_report_screen.visible or checkout.visible:')])
+          f=Path('tests/test_full_run.gd')
+          s=f.read_text()
+          i=s.rindex('\treturn ""',0,s.index('func _check_last_spin_bonus_continue'))
+          f.write_text(s[:i]+"\tfor k in 500:\n\t\tif app._is_failure_screen(): break\n\t\tawait process_frame\n\tif not app._is_failure_screen():return \"loss closeout pending\"\n\tapp.store_saves.ensure_meta_collection()\n\tvar history: Array=app.profile_inventory.run_history.duplicate(true)\n\tvar meta: Dictionary=app.meta_collection_service.snapshot()\n\tfor k in 2:\n\t\tif not app.return_to_main_menu() or not app.start_or_continue_primary():return \"loss Continue refused\"\n\t\tvar fresh: RunState=app.run_state\n\t\tprint(\"RESUME loss \",fresh.seed_text,\" \",fresh.bankroll,\" \",fresh.run_failure_reason,\" \",app.current_screen)\n\t\tif not app._is_failure_screen() or not app.run_report_screen.visible or app.loss_closeout.visible or fresh.bankroll!=0 or fresh.seed_text!=run.seed_text or fresh.run_failure_reason!=RunState.FAILURE_BANKROLL_ZERO or fresh.game_clock_minutes!=run.game_clock_minutes or fresh.inventory!=run.inventory:return \"loss not restored\"\n\t\tif history!=app.profile_inventory.run_history or meta!=app.meta_collection_service.snapshot():return \"loss rewards/history repeated\"\n\tprint(\"LOSS_REOPEN twice\")\n"+s[i:])
+          f=Path('tests/test_money_roundtrip.gd')
+          s=f.read_text()
+          s=s[:s.index('\t_check_cage_chip_purchase()')]+"\tif \"auto\" in OS.get_cmdline_user_args():await _auto_check()\n\telse:await _check_interrupted_roulette_confirmation()\n"+s[s.index('\tapp.pending_autosave = false\n\tapp.save_service.wait_for_async_save()'):]
+          s=s[:s.index('\t_set_table_time(target)\n',s.index('func _check_interrupted_roulette_confirmation'))]+"\tapp.next_game_surface_realtime_refresh_units=0\n\tapp._advance_game_surface_realtime_state()\n\tif not app.game_surface_canvas.state.nudge.held:\n\t\t_fail(\"roulette\",\"hold not armed\")\n\t\treturn\n\tapp._prepare_foundation_run_save()\n\tif not await _restore(\"roulette\",app.run_state.to_dict().duplicate(true),reserved):return\n\tif app.game_surface_canvas.state.nudge.get(\"held\",false):_fail(\"roulette\",\"continued with ghost charge\")\n\tif not await _finish(\"roulette\",{\"spin_id\":flight.spin_id}):return\n\tvar landed:Dictionary=app.run_state.current_environment.game_states.roulette.last_result\n\tprint(\"HELD \",landed.get(\"nudged\"),\" \",landed.spin_id,\" \",_account())\n\tif _incomplete() or landed.get(\"nudged\",false) or landed.spin_id!=flight.spin_id or _account().entries!=before.entries+1 or _account().chips!=before.chips+landed.bankroll_delta:_fail(\"roulette\",\"unfinished tap consumed or paid twice\")\n\nfunc _auto_check()->void:\n\tapp.close_game_test_menu()\n\tapp.test_game=\"slot\"\n\tif not app.start_game_test_session(\"slot\").get(\"ok\",false):\n\t\t_fail(\"slot\",\"open\")\n\t\treturn\n\tapp.game_surface_canvas.set_process(false)\n\tawait _tick()\n\tawait _click(\"slot_bet\")\n\tapp._on_game_surface_action(\"slot_auto_toggle\",0)\n\tvar key:=app.current_game_state_key\n\tvar before:=_account()\n\tvar m:=SLOT_STATE.read_machine(app.run_state.current_environment,key)\n\tapp._prepare_foundation_run_save()\n\tif not await _restore(\"slot\",app.run_state.to_dict().duplicate(true),before):return\n\tvar live:=SLOT_STATE.read_machine(app.run_state.current_environment,key)\n\tprint(\"SLOT ARMED \",m.get(\"slot_autoplay_active\"),\" \",live.get(\"slot_autoplay_active\"),\" \",live.get(\"slot_autoplay_next_msec\"))\n\tif not live.get(\"slot_autoplay_active\",false) or live.spin_count!=m.spin_count:\n\t\t_fail(\"slot\",\"auto checkpoint\")\n\t\treturn\n\t_set_table_time(maxi(app.test_time,int(live.slot_autoplay_next_msec)))\n\tfor n in 2:app._advance_game_surface_automation()\n\tvar paid:=SLOT_STATE.read_machine(app.run_state.current_environment,key)\n\tprint(\"AUTO REVEAL \",app.game_surface_canvas.surface_animation_active(\"slot_spin\"))\n\tprint(\"PAID \",paid.coin_in-m.coin_in,\" \",_account().cash-before.cash,\" \",paid.coin_out-m.coin_out)\n\tif paid.spin_count!=m.spin_count+1 or paid.coin_in!=m.coin_in+2 or _account().cash!=before.cash-2+paid.coin_out-m.coin_out:_fail(\"slot\",\"due duplicate or missing\")\n\tapp._prepare_foundation_run_save()\n\tif not await _restore(\"slot\",app.run_state.to_dict().duplicate(true),_account()):return\n\tvar resumed:=SLOT_STATE.read_machine(app.run_state.current_environment,key)\n\tfor k in [\"spin_count\",\"coin_in\",\"coin_out\"]:\n\t\tif resumed[k]!=paid[k]:_fail(\"slot\",\"replayed \"+k)\n\tif resumed.get(\"slot_autoplay_active\",false):app._on_game_surface_action(\"slot_auto_toggle\",0)\n\tprint(\"AUTO RESTORED \",m.spin_count,\" \",paid.spin_count,\" \",resumed.spin_count)\n\n"+s[s.index('func _restore('):]
+          s=s.replace('var fresh := RunState.new()\n\tfresh.from_dict(snapshot)',"var slot:=\"interrupt-\"+game_id\n\tvar status:=SaveService.new().save_run(app.run_state,slot)\n\tvar fresh:=SaveService.new().load_run(slot) as RunState\n\tif status!=OK or fresh==null or fresh.game_clock_minutes!=app.run_state.game_clock_minutes or fresh.current_environment.get(\"id\")!=app.run_state.current_environment.get(\"id\"):\n\t\t_fail(game_id,\"disk\")\n\t\treturn false")
+          f.write_text(s)
+          Path('tests/probe_mat.gd').write_text("extends SceneTree\nconst Trade:=preload(\"res://scripts/core/scratch_ticket_trade.gd\")\nfunc _initialize()->void:\n\tcall_deferred(\"_run\")\nfunc _run()->void:\n\tvar app:FoundationMain=load(\"res://scenes/main.tscn\").instantiate()\n\troot.add_child(app)\n\tapp.script_prewarm_stopping=true\n\tapp.user_settings.coach_tips_enabled=false\n\tapp.continuous_environment_clock_enabled=false\n\tapp.user_settings.reduce_motion=true\n\tapp.autosave_slot_id=\"probe-mat\"\n\tif not app.start_foundation_run(\"MAT-REOPEN\",{},false):\n\t\tquit(1)\n\t\treturn\n\tvar r:RunState=app.run_state\n\tvar g=app._game_module_for_id(\"scratch_tickets\")\n\tvar t:Dictionary=g._roll_ticket(g._ticket_type(\"two_fer\"),r.create_rng(\"probe\"),0,\"probe\")\n\tTrade.pocket(r,t)\n\tvar id:=str(t.copy_id)\n\tapp.open_run_inventory()\n\tapp.run_inventory_screen.scratch_requested.emit(false)\n\tvar m=app.ticket_desk.mat\n\tm.content_scale_size=Vector2i(1228,691)\n\tm.content_scale_mode=Window.CONTENT_SCALE_MODE_CANVAS_ITEMS\n\tm.size=m.content_scale_size\n\tm.select_copy(id)\n\tawait process_frame\n\tt=m.mat.game_states.scratch_tickets.active_ticket\n\tvar box:Rect2=g.call(\"_ticket_scratch_rect\",t)\n\tvar c:=int(t.latex_mask.find(255))\n\tvar n:=int(t.scratch.mask_columns)\n\tvar p:=box.position+(Vector2(c%n,floori(float(c)/n))+Vector2(0.5,0.5))/Vector2(n,t.scratch.mask_rows)*box.size\n\tfor step in [\"begin\",\"move\",\"end\"]:m._pointer(\"scratch_scrub\",0,step,p if step==\"begin\" else p+Vector2(8,2))\n\tm._put_away()\n\tvar before:=Trade.wallet_tickets(r)\n\tprint(\"MAT BEFORE \",before.keys(),\" \",Trade.condition(before[id]))\n\tif app._run_inventory_popup_is_visible():app.close_run_inventory()\n\tvar original:=[r.bankroll,r.game_clock_minutes,r.current_world_node_id()]\n\tapp.open_run_menu()\n\tif not app._run_menu_is_visible():\n\t\tprint(\"SAVE MENU UNAVAILABLE\")\n\t\tquit(1)\n\t\treturn\n\tawait app.save_run_from_menu()\n\tfor k in 600:\n\t\tawait process_frame\n\t\tif app._desktop_manual_save_generation<=0:break\n\tprint(\"MAT SAVE \",app.save_status_message)\n\tif not app.return_to_main_menu() or not app.start_or_continue_primary():\n\t\tprint(\"RESUME FAILED\")\n\t\tquit(1)\n\t\treturn\n\tvar after:=Trade.wallet_tickets(app.run_state)\n\tprint(\"MAT AFTER \",after.keys(),\" \",Trade.condition(after[id]))\n\tvar ok:=after.size()==before.size() and Trade.condition(after[id])==Trade.condition(before[id]) and original==[app.run_state.bankroll,app.run_state.game_clock_minutes,app.run_state.current_world_node_id()]\n\tapp.open_run_inventory()\n\tapp.run_inventory_screen.scratch_requested.emit(false)\n\tm=app.ticket_desk.mat\n\tm.select_copy(id)\n\tprint(\"RESUMED \",m._active_id(),\" \",m.visible)\n\tm._action(\"scratch_all\",0,false)\n\tprint(\"FILE \",m.mat.game_states.scratch_tickets.last_settled_ticket.get(\"copy_id\"))\n\tok=ok and m.mat.game_states.scratch_tickets.last_settled_ticket.get(\"copy_id\")==id\n\tm._put_away()\n\tapp.pending_autosave=false\n\tapp.save_service.wait_for_async_save()\n\tapp.queue_free()\n\tfor k in 5:await process_frame\n\tquit(0 if ok else 1)\n")
+          PY
+          echo "Checking test_money_roundtrip held"
+          timeout 150 "$godot" --headless --path . --script res://tests/test_money_roundtrip.gd -- held 2>&1 | tee "$RUNNER_TEMP/test_money_roundtripheld.log" || failed=1
+          echo "Checking test_money_roundtrip auto"
+          timeout 150 "$godot" --headless --path . --script res://tests/test_money_roundtrip.gd -- auto 2>&1 | tee "$RUNNER_TEMP/test_money_roundtripauto.log" || failed=1
+          echo "Checking test_pool_night "
+          timeout 150 "$godot" --headless --path . --script res://tests/test_pool_night.gd 2>&1 | tee "$RUNNER_TEMP/test_pool_night.log" || failed=1
+          echo "Checking test_full_run "
+          timeout 150 "$godot" --headless --path . --script res://tests/test_full_run.gd 2>&1 | tee "$RUNNER_TEMP/test_full_run.log" || failed=1
+          echo "Checking test_travel "
+          timeout 150 "$godot" --headless --path . --script res://tests/test_travel.gd 2>&1 | tee "$RUNNER_TEMP/test_travel.log" || failed=1
+          echo "Checking probe_mat "
+          timeout 150 "$godot" --headless --path . --script res://tests/probe_mat.gd 2>&1 | tee "$RUNNER_TEMP/probe_mat.log" || failed=1
+          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP"/*.log; then failed=1; fi
+          exit "$failed"
