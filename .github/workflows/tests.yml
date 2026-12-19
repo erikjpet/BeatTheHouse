@@ -1,4 +1,4 @@
-name: First Night Continue by lesson
+name: Web travel profiling
 on:
   push:
     branches: [codex/playtest-070-probes]
@@ -6,50 +6,156 @@ permissions:
   contents: read
 
 jobs:
-  first-night:
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [peek, count]
-    name: ${{ matrix.part }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 16
+  web-memory:
+    runs-on: windows-latest
+    timeout-minutes: 55
     env:
-      SECTION: ${{ matrix.part }}
-      ROUTE: first
-      SEED: FIRST-NIGHT-ACE-17
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
           ref: 73d0306ce8e4b2bee0efec64073655b3137c4394
-      - name: Save from the menu at each available tutorial lesson
-        shell: bash
+      - name: Install Godot and export templates
         run: |
-          set -eu
-          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$BTH_QA_RUN_DIR"
-          archive=Godot_v4.6-stable_linux.x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.6-stable/$archive.zip" -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          godot="$RUNNER_TEMP/$archive"
-          script=first_night_solver
-          opts=()
-          python3 - <<'PY'
+          ./tools/install_godot.ps1
+          ./tools/install_export_templates.ps1
+      - name: Build and verify the pinned release template
+        run: |
+          $ErrorActionPreference='Stop'
+          $source = Join-Path $PWD '.tools/native_solver/godot-source'
+          $rev = (Get-Content native/coin_pusher/toolchain.lock.json -Raw | ConvertFrom-Json).godot.commit
+          git init -q $source
+          git -C $source fetch --no-tags --depth=1 https://github.com/godotengine/godot.git $rev
+          if($LASTEXITCODE){ throw 'Missing engine' }
+          git -C $source checkout --detach FETCH_HEAD
+          if($LASTEXITCODE){ throw 'Engine checkout failed' }
+          $build = Join-Path $PWD 'tools/ci_web_template.ps1'
+          if(Test-Path -LiteralPath $build){throw 'Unexpected script'}
+          ./tools/bootstrap_native_solver.ps1 -Target Web
+          $job = (Get-Content tools/build_godot_web_release_template.ps1 -Raw).Replace('"-j", "1"', '"-j", "3"')
+          try {
+            Set-Content -LiteralPath $build -Value $job -Encoding utf8BOM
+            & powershell.exe -NoProfile -NonInteractive -File $build
+            if ($LASTEXITCODE -ne 0) {
+              $template=Join-Path $PWD ('.tools/native_solver/artifacts/' + (Get-Content native/coin_pusher/toolchain.lock.json -Raw | ConvertFrom-Json).web.template)
+              if (Test-Path -LiteralPath $template) {
+                Add-Type -AssemblyName System.IO.Compression
+                Add-Type -AssemblyName System.IO.Compression.FileSystem
+                $sourceZip = [System.IO.Compression.ZipFile]::OpenRead($template)
+                try {
+                    $ms=[System.IO.MemoryStream]::new()
+                    $z=[System.IO.Compression.ZipArchive]::new($ms,[System.IO.Compression.ZipArchiveMode]::Create,$true)
+                    foreach($e in @($sourceZip.Entries | Sort-Object FullName)){
+                        $i=$e.Open()
+                        $data=[System.IO.MemoryStream]::new()
+                        $i.CopyTo($data)
+                        $i.Dispose()
+                        $data.Position=0
+                        Write-Output "$($e.Name) $($e.Length) $($e.CompressedLength) $((Get-FileHash -InputStream $data -Algorithm SHA256).Hash.Substring(0,18))"
+                        $a=$z.CreateEntry($e.FullName,[System.IO.Compression.CompressionLevel]::Optimal)
+                        $a.LastWriteTime=[DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
+                        $o=$a.Open()
+                        $data.Position=0
+                        $data.CopyTo($o)
+                        $o.Dispose()
+                        $data.Dispose()
+                    }
+                    $z.Dispose()
+                    $ms.Position=0
+                    Write-Output "$($PSVersionTable.PSVersion) $((Get-FileHash -InputStream $ms -Algorithm SHA256).Hash)"
+                    $ms.Dispose()
+                }finally{$sourceZip.Dispose()}
+              }
+              throw 'Locked Web verification failed'
+            }
+          } finally {
+            Remove-Item -LiteralPath $build -Force
+          }
+      - name: Export the Web game
+        run: |
+          $godot=Get-ChildItem .tools/godot-*/*_console.exe
+          ./tools/build_native_solver.ps1 -Platform Windows -Target template_debug -GodotPath $godot.FullName -Jobs 3
+          if(git status --porcelain){ git status --short; throw 'Dirty checkout' }
+          ./tools/export_itch.ps1 -Target web -NoPackage
+      - name: Observe Skip Tutorial and a two-way journey at normal and 4x CPU throttling
+        timeout-minutes: 22
+        shell: python
+        run: |
           from pathlib import Path
-          t=Path("tests/ending_solvers/first_night_solver.gd")
-          t.write_text(t.read_text().replace("func send(command: String) -> Dictionary:","var qa_readouts:=0\nvar qa_distracted:=false\nvar qa_last := \"\"\nvar qa_seen := {}\nfunc send(command: String) -> Dictionary:\n\tvar a := app as FoundationMain\n\tif a.run_state != null and a.run_state.is_tutorial_run() and not a.run_state.is_terminal():\n\t\tvar id := str(a.coach_overlay.active_lesson_id())\n\t\tif not qa_last.is_empty() and a.current_game!=null and a.current_game.get_id()==\"blackjack\" and a.game_surface_canvas.state.get(\"phase\")==\"betting\" and qa_readouts<10:\n\t\t\tqa_readouts+=1\n\t\t\tvar limit2:=Time.get_ticks_msec()+15000\n\t\t\twhile a.game_surface_canvas.surface_action_is_blocked(\"blackjack_deal\") and Time.get_ticks_msec()<limit2:await process_frame\n\t\t\tfor k in 5:await process_frame\n\t\t\tvar c:Dictionary=a.coach_overlay.current_snapshot()\n\t\t\tvar v:Dictionary=a.game_surface_canvas.state\n\t\t\tvar table:Dictionary=a.run_state.current_environment.game_states.blackjack\n\t\t\tvar actions:Array=_game_surface_actions(a.get(\"game_surface_canvas\"),_public_observation().get(\"game\",{}))\n\t\t\tprint(\"CHECK \",[qa_last,id,command,\"hand\",table.get(\"hands_played\"),\"counted\",table.get(\"tutorial_count_completed\"),v.get(\"can_deal\"),\"blocked\",a.game_surface_canvas.surface_action_is_blocked(\"blackjack_deal\"),c.get(\"visible\"),c.get(\"gating\"),c.get(\"allowed_action_ids\"),a.talk_dock.entry.get(\"event_id\"),\"input\",actions.filter(func(x):return x.get(\"action\") in [\"blackjack_deal\",\"blackjack_count_icon\",\"surface_back\"]).map(func(x):return [x.get(\"action\"),x.get(\"enabled\"),x.get(\"index\")])])\n\t\t\tif id==\"tutorial_blackjack_count_all\" or id.begins_with(\"tutorial_recovery:\"):\n\t\t\t\tvar z:Dictionary=await super.send(\"click_action blackjack_deal 0\")\n\t\t\t\tprint(\"PRESSED \",z)\n\t\t\t\tfor k in 20:await process_frame\n\t\t\t\treturn z\n\t\tvar section := OS.get_environment(\"SECTION\")\n\t\tvar targeted := id == \"tutorial_blackjack_\"+section or (section==\"count\" and id.begins_with(\"tutorial_blackjack_count\")) or (section==\"peek\" and id in [\"tutorial_blackjack_lookaway\",\"tutorial_blackjack_peek\",\"tutorial_blackjack_peek_finish\"]) or (section==\"leave\" and id.trim_prefix(\"tutorial_\") in [\"heat_warning\",\"leave_blackjack\",\"drink_intro\",\"accept_invitation\",\"pal_goodbye_map\",\"travel_grand\",\"host_entry\",\"rourke_intro\",\"take_comp\"]) or (section==\"cage\" and id.trim_prefix(\"tutorial_\") in [\"enter_cage\",\"open_linda\",\"buy_cage_chips\",\"cage_shop\",\"return_main_floor\",\"enter_grand_table\",\"earn_bronze\",\"leave_grand_table\",\"return_cage\",\"reopen_linda\",\"claim_bronze\",\"meta_home_card\"])\n\t\tif targeted and not id.begins_with(\"tutorial_recovery:\") and not qa_seen.has(id):\n\t\t\ta.open_run_menu()\n\t\t\tif a._run_menu_is_visible():\n\t\t\t\tqa_seen[id] = true\n\t\t\t\tqa_last = id\n\t\t\t\tvar r := a.run_state\n\t\t\t\tvar state := [r.bankroll, r.grand_casino_chips, r.current_world_node_id(), r.game_clock_minutes, r.inventory.duplicate(true)]\n\t\t\t\tvar game := str(a.current_game.get_id()) if a.current_game != null else \"\"\n\t\t\t\ta.save_run_from_menu()\n\t\t\t\tvar limit := Time.get_ticks_msec()+10000\n\t\t\t\twhile a._desktop_manual_save_generation>0 and Time.get_ticks_msec()<limit:\n\t\t\t\t\tawait process_frame\n\t\t\t\tif a._run_menu_is_visible() or not a.return_to_main_menu() or not a.load_foundation_run():\n\t\t\t\t\tpush_error(\"SAVE FAILURE \"+id)\n\t\t\t\t\treturn {\"ok\":false}\n\t\t\t\tr = a.run_state\n\t\t\t\tvar same := state==[r.bankroll,r.grand_casino_chips,r.current_world_node_id(),r.game_clock_minutes,r.inventory]\n\t\t\t\tprint(\"RESTORED \",id,\" \",same,\" \",a.current_overlay_state_snapshot(true).get(\"violations\",[]))\n\t\t\t\tif not same: print(\"MISMATCH \",state,\" \",[r.bankroll,r.grand_casino_chips,r.current_world_node_id(),r.game_clock_minutes,r.inventory])\n\t\t\t\tif not game.is_empty() and a.current_game == null:\n\t\t\t\t\tprint(\"REENTER \", game,\" \",a.activate_interactable_object(\"game:\"+game))\n\t\t\t\tfor k in 64: await process_frame\n\t\t\t\tprint(\"STATE \", a.coach_overlay.active_lesson_id(), \" \",a.current_screen,\" \",a.talk_dock.entry.get(\"event_id\"), \" \",a.run_state.narrative_flags.get(\"tutorial_lessons_completed\",{}).keys())\n\t\t\t\treturn {\"ok\":true,\"reason\":\"retry after Continue\"}"))
-          t.write_text(t.read_text().replace("var result := SolverEngine.decide_for_goal","if view.get(\"coach\",{}).get(\"lesson_id\",\"\")==\"tutorial_blackjack_count_all\" and view.get(\"game\",{}).get(\"phase\",\"\")==\"betting\" and view.game.get(\"can_deal\",false):\n\t\tprint(\"NEW_HAND_REQUESTED\")\n\t\treturn \"click_action blackjack_deal 0\"\n\tvar actual:=str(app.coach_overlay.active_lesson_id())\n\tif actual.begins_with(\"tutorial_recovery:\") and view.get(\"game\",{}).get(\"game_id\",\"\")==\"blackjack\":\n\t\tvar g:Dictionary=view.get(\"game\",{})\n\t\tvar av:Array=[]\n\t\tfor x:Dictionary in _game_surface_actions(app.get(\"game_surface_canvas\"),g):\n\t\t\tif x.get(\"enabled\",false): av.append(str(x.action)+str(x.get(\"index\",0)))\n\t\tprint(\"RECOVERY \",qa_last,\" \",actual,\" \",g.get(\"phase\"), \" \",view.get(\"talk\",{}).get(\"event_id\"),\" \",av)\n\t\tif qa_last.begins_with(\"tutorial_blackjack_count\"):\n\t\t\tif \"blackjack_stand0\" in av and av.filter(func(x):return str(x).begins_with(\"blackjack_count_icon\")).is_empty() and not solver_memory.get(\"let_icons_arrive\",false):\n\t\t\t\tsolver_memory.let_icons_arrive=true\n\t\t\t\treturn \"wait 1600\"\n\t\t\tfor choice in av:\n\t\t\t\tif choice.begins_with(\"blackjack_count_icon\"):return \"click_action blackjack_count_icon \"+choice.trim_prefix(\"blackjack_count_icon\")\n\t\t\tif \"blackjack_stand0\" in av:return \"click_action blackjack_stand 0\"\n\t\tif qa_last in [\"tutorial_blackjack_lookaway\",\"tutorial_blackjack_peek\",\"tutorial_blackjack_peek_finish\"]:\n\t\t\tif qa_last==\"tutorial_blackjack_lookaway\" and not qa_distracted and \"blackjack_distraction0\" in av:\n\t\t\t\tqa_distracted=true\n\t\t\t\treturn \"click_action blackjack_distraction 0\"\n\t\t\tif \"blackjack_peek0\" in av and qa_last!=\"tutorial_blackjack_peek_finish\":return \"click_action blackjack_peek 0\"\n\t\t\tif \"blackjack_stand0\" in av:return \"click_action blackjack_stand 0\"\n\t\tif \"blackjack_stand0\" in av and qa_last==\"tutorial_blackjack_clean_finish\":\n\t\t\treturn \"click_action blackjack_stand 0\"\n\t\tif qa_last==\"tutorial_blackjack_heat_precheck\":\n\t\t\tfor v in av:\n\t\t\t\tif v.begins_with(\"blackjack_distraction\"):return \"click_action blackjack_distraction \"+v.trim_prefix(\"blackjack_distraction\")\n\tvar result := SolverEngine.decide_for_goal"))
-          PY
-          "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
-          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          log="$RUNNER_TEMP/route.log"
-          code=0
-          timeout --kill-after=10s 24m "$godot" --headless --path . --script "res://tests/ending_solvers/$script.gd" --fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "--seed=$SEED" "${opts[@]}" > "$log" 2>&1 || code=$?
-          grep -E '^CHECK|^PRESSED|^STATE|^RESTORED |^REENTER |^MISMATCH |SAVE FAILURE' "$log" | cut -c1-550 | head -n 65 || true
-          tail -n 10 "$log" | cut -c1-1400
-          grep -E 'BTH_SOLVER_OVERLAY|ERROR:|Invalid access|Nonexistent function|leaked|Stalled command|access violation' "$log" | sort -u | head -n 20 | cut -c1-900 || true
-          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '{seed,report_seed,reason,actions,ending,victory,last_view}' | cut -c1-8500
-          test "$code" = 0
-          if grep -Eiq 'SCRIPT ERROR|ERROR:|Invalid access|Nonexistent function|leaked|access violation|BTH_SOLVER_OVERLAY|Stalled command' "$log"; then exit 1; fi
-          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -es 'length == 1 and (.[0] | .actions > 0 and (.reason == "terminal" or .reason == "Bronze claimed"))'
+          import os,sys,time,threading,functools,http.server,subprocess,json
+          sys.path.insert(0,str(Path('tools').resolve()))
+          from serve_web_server import IsolatedHandler
+          web=next(Path('builds/staging').glob('*/web/index.html')).parent
+          script="extends Node\nvar stage:=\"boot\"\nvar prior:=-1\nvar intervals:={}\nfunc _process(_dt:float)->void:\n\tvar now:=Time.get_ticks_msec()\n\tif not intervals.has(stage):intervals[stage]=[]\n\tif prior>=0:intervals[stage].append(now-prior)\n\tprior=now\nfunc _ready()->void:\n\tcall_deferred(\"_run\")\nfunc _run()->void:\n\tfor k in 10: await get_tree().process_frame\n\tvar app:FoundationMain=get_tree().current_scene\n\tprint(\"CANDIDATE \",BuildIdentity.display_version(),\" startup \",Time.get_ticks_msec())\n\tapp.autosave_slot_id=\"map_performance\"\n\tapp.user_settings.reduce_motion=false\n\tstage=\"First Night\"\n\tvar ok:=app.start_tutorial_run()\n\tprint(\"BEGIN \",ok)\n\tfor k in 35:await get_tree().process_frame\n\tstage=\"Skip Tutorial\"\n\tapp.request_skip_tutorial()\n\tawait get_tree().process_frame\n\tapp.tutorial_skip_dialog.hide()\n\tapp.tutorial_skip_dialog.confirmed.emit()\n\tfor k in 26:await get_tree().process_frame\n\tprint(\"SKIP \",app.run_state==null,\" \",app.profile_inventory.tutorial_completed)\n\tstage=\"Apartment\"\n\tapp.user_settings.coach_tips_enabled=false\n\tvar started:=app.start_foundation_run(\"ROOM-GAMES-gas_station_casino\",{\"modifiers\":{\"home_archetype_id\":\"apartment\"}},false)\n\tprint(\"NEW \",started)\n\tif not started:\n\t\tget_tree().quit(1)\n\t\treturn\n\tapp.run_state.bankroll=200\n\tfor k in 32: await get_tree().process_frame\n\tfor target in [\"gas_station_casino\",\"apartment\"]:\n\t\tstage=\"Inspect \"+str(target)\n\t\tprint(\"MAP \",app.open_world_map())\n\t\tfor k in 16:await get_tree().process_frame\n\t\tprint(\"CHOOSE \",target,\" \",app.select_world_map_node(target))\n\t\tfor k in 14:await get_tree().process_frame\n\t\tstage=\"Ride \"+str(target)\n\t\tvar trip:=app.confirm_world_map_travel()\n\t\tprint(\"GO \",trip.get(\"ok\",false),\" \",trip.get(\"errors\",[]))\n\t\tif not trip.get(\"ok\",false):\n\t\t\tapp.close_world_map()\n\t\t\tprint(\"ALTERNATE \",app.select_travel_option(target) and app.confirm_selected_travel(true))\n\t\tfor k in 1400:\n\t\t\tawait get_tree().process_frame\n\t\t\tif app.travel_presentation_active and app.travel_cinematic_overlay.phase==\"receipt\":app.travel_cinematic_overlay.acknowledge()\n\t\t\tif k>12 and not app._player_map_travel_staged and not app.travel_presentation_active and not app.travel_transition_active:break\n\t\tstage=\"Arrival \"+str(target)\n\t\tfor k in 30:await get_tree().process_frame\n\t\tprint(\"ARRIVAL \",target,\" \",app.run_state.current_environment.get(\"archetype_id\"),\" \",app.run_state.bankroll,\" \",app.current_overlay_state_snapshot(true).get(\"violations\",[]))\n\t\tif app.run_state.current_environment.get(\"archetype_id\")!=target:break\n\t\tapp.back_to_environment()\n\tstage=\"Manual Save\"\n\tvar original:=[app.run_state.bankroll,app.run_state.current_world_node_id(),app.run_state.inventory.duplicate(true)]\n\tapp.open_run_menu()\n\tif app._run_menu_is_visible():\n\t\tawait app.save_run_from_menu()\n\t\tfor k in 400:\n\t\t\tawait get_tree().process_frame\n\t\t\tif app._desktop_manual_save_generation<=0 and not app._web_manual_save_pending:break\n\t\tif app.return_to_main_menu() and app.load_foundation_run():\n\t\t\tprint(\"RESTORE \",original==[app.run_state.bankroll,app.run_state.current_world_node_id(),app.run_state.inventory])\n\tfor k in 15:await get_tree().process_frame\n\tfor key in intervals:\n\t\tvar a:Array=intervals[key]\n\t\tif a.is_empty():continue\n\t\ta.sort()\n\t\tprint(\"SAMPLE \",key,\" frames \",a.size(),\" p50 \",a[int(a.size()*0.50)],\" p95 \",a[int(a.size()*0.95)],\" max \",a[-1])\n\tapp.save_service.wait_for_async_save()\n\tapp.return_to_main_menu()\n\tfor k in 65:await get_tree().process_frame\n\tapp.script_prewarm_stopping=true\n\tvar prewarm:Thread=app.script_prewarm_thread\n\twhile prewarm!=null and prewarm.is_alive():await get_tree().process_frame\n\tapp.queue_free()\n\tfor k in 8:await get_tree().process_frame\n\tget_tree().quit(0)\n"
+          preload="""const say=(...items)=>{let row=items.join(' '); console.log(row);fetch('/measure',{method:'POST',body:row})};
+          engine.preloadFile(new TextEncoder().encode('[autoload]\\nWatch="*/watch.gd"\\n'),'/override.cfg');
+          engine.preloadFile(new TextEncoder().encode(QA_SCRIPT),'/watch.gd');
+          engine.startGame({
+          onPrint:say,
+          onPrintError:(...items)=>say('STDERR',...items),
+          onExit:code=>say('QA_TERMINATED',code),"""
+          markup=(web/'index.html').read_text('utf8').replace('engine.startGame({',preload.replace('QA_SCRIPT',json.dumps(script))).encode()
+          assert b'watch.gd' in markup
+          # The headless runner keeps only this test page and a disposable Chrome profile.
+          node="""const fs=require('node:fs'),path=require('node:path');
+          async function run(){
+           const dir=process.argv[1],rate=Number(process.argv[2]),root=process.argv[3];
+           const info=path.join(dir,'DevToolsActivePort');
+           for(let i=0;i<150&&!fs.existsSync(info);i++)await new Promise(ok=>setTimeout(ok,100));
+           const port=parseInt(fs.readFileSync(info,'utf8'),10);
+           const tabs=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+           const pages=tabs.filter(t=>t.type==='page');
+           if(pages.length!==1)throw Error('Expected one test page');
+           const ws=new WebSocket(pages[0].webSocketDebuggerUrl);
+           ws.onopen=()=>ws.send(JSON.stringify({id:1,method:'Emulation.setCPUThrottlingRate',params:{rate}}));
+           ws.onmessage=async e=>{const m=JSON.parse(e.data);if(m.id!==1)return;if(m.error)throw Error(JSON.stringify(m.error)); console.log('CPU',rate,'verified'); await fetch(root+'throttled')};
+           ws.onclose=()=>process.exit(0);
+          }
+          run().catch(e=>{console.error(e);process.exit(1)})"""
+          class Page(IsolatedHandler):
+              def log_message(self,*args):pass
+              def do_POST(self):
+                  rec=self.rfile.read(int(self.headers['Content-Length'])).decode('utf8','replace')
+                  notes.append(rec)
+                  print(rec[:300],flush=True)
+                  if 'QA_TERMINATED' in rec or 'SCRIPT ERROR' in rec or 'Failed to load script' in rec:end.set()
+                  self.send_response(204);self.end_headers()
+              def page(self,html):
+                  self.send_response(200);self.send_header('Content-Type','text/html');self.send_header('Content-Length',str(len(html)));self.end_headers();self.wfile.write(html)
+              def do_GET(self):
+                  if self.path=='/':
+                      self.page(b'<!doctype html><img src="/wait"><iframe width="1280" height="720" src="/web/index.html"></iframe>')
+                  elif self.path=='/throttled':
+                      self.send_response(204);self.end_headers()
+                      gated.set()
+                  elif self.path=='/wait':
+                      if gated.wait(30):end.wait(520)
+                      time.sleep(2)
+                      self.send_response(204);self.end_headers()
+                  elif self.path=='/web/index.html':
+                      if gated.wait(30):self.page(markup)
+                      else:self.send_error(503)
+                  elif self.path.startswith('/web/') and self.path=='/web/'+Path(self.path).name:super().do_GET()
+                  else:self.send_error(404)
+          for rate in [4,1]:
+              notes=[]
+              end,gated=threading.Event(),threading.Event()
+              host=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Page,directory=str(web.parent)))
+              threading.Thread(target=host.serve_forever,daemon=True).start()
+              root='http://127.0.0.1:%d/'%host.server_port
+              user=Path(os.environ['RUNNER_TEMP'])/('web-road-'+str(rate))
+              assert not user.exists()
+              chrome=Path(os.environ['ProgramFiles'])/'Google/Chrome/Application/chrome.exe'
+              cmd=[str(chrome),'--no-first-run','--no-default-browser-check','--headless','--use-angle=swiftshader','--disable-background-networking','--window-size=1320,800','--autoplay-policy=no-user-gesture-required','--mute-audio','--user-data-dir='+str(user),'--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--dump-dom',root]
+              with subprocess.Popen(cmd,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL) as browser:
+                  try:
+                      subprocess.run(['node','-e',node,str(user),str(rate),root],timeout=565,check=True)
+                      if not end.wait(12):raise RuntimeError("No engine completion signal")
+                      if browser.poll()==None:browser.terminate()
+                  finally:
+                      if browser.poll()==None: browser.terminate()
+              host.shutdown()
+              assert gated.is_set() and 'RESTORE true' in notes and 'QA_TERMINATED 0' in notes and any('SAMPLE' in r for r in notes) and not any('ERROR:' in r for r in notes)
