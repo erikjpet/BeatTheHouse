@@ -1416,7 +1416,8 @@ func _check_blackjack_all_in_double() -> void:
 
 func _check_blackjack_insurance() -> void:
 	const GAME := "blackjack"
-	for funds in [1, 2]:
+	for funds in [1, 2, 3]:
+		var stake := maxi(1, funds - 1)
 		app.close_game_test_menu()
 		app.test_game = GAME
 		app.underground_bankroll = funds
@@ -1428,6 +1429,7 @@ func _check_blackjack_insurance() -> void:
 			_fail(GAME, "could not open the insurance table")
 			return
 		await _tick()
+		app.set_selected_stake(stake, true)
 		await _click("blackjack_deal")
 		if funds == 1:
 			app.confirm_pending_wager_action()
@@ -1435,11 +1437,11 @@ func _check_blackjack_insurance() -> void:
 			await _tick()
 		var offers: Array = app.game_surface_canvas.state.get("side_bets_available", [])
 		var insurance := offers.find_custom(func(bet): return bet.id == "insurance")
-		if insurance < 0 or _account().cash != funds - 1:
+		if insurance < 0 or _account().cash != funds - stake:
 			_fail(GAME, "expected a paid hand against an Ace")
 			return
 		await _click("blackjack_side_bet", insurance)
-		if funds == 2:
+		if funds > stake:
 			if app.pending_wager_confirm_action_id != "blackjack_place_bet" or _account().cash != 1:
 				_fail(GAME, "insurance bypassed last-dollar confirmation")
 				return
@@ -1449,7 +1451,7 @@ func _check_blackjack_insurance() -> void:
 				await _tick()
 			await _click("blackjack_side_bet", insurance)
 		var session: Dictionary = app._sealed_action_host_ledger(app.run_state, false, false).session
-		if _account().cash != 0 or session.get("blackjack_side_bets", []).has("insurance") != (funds == 2):
+		if _account().cash != 0 or session.get("blackjack_side_bets", []).has("insurance") != (funds > stake):
 			_fail(GAME, "unfunded insurance accepted or paid coverage removed")
 			return
 		await _click("blackjack_hit")
@@ -1460,7 +1462,7 @@ func _check_blackjack_insurance() -> void:
 			await _tick()
 			app._advance_game_surface_automation()
 		# The player and dealer push on 19. Only the main wager comes back.
-		if _incomplete() or _account().cash != 1 or _account().entries != funds + 1:
+		if _incomplete() or _account().cash != stake or _account().entries != 2 + int(funds > stake):
 			_fail(GAME, "insurance prevented or duplicated the payout")
 
 

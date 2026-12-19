@@ -514,7 +514,8 @@ func confirm_pending_wager_action() -> void:
 	if not wager.source_game_id.is_empty() and not _is_foreground_game(wager.source_game_id, wager.source_game_state_key):
 		_resolve_environment_runtime_wager_action(wager.source_game_id, wager.action_id, wager.source_game_state_key)
 		return
-	var stake := wager.stake if not wager.autoplay.is_empty() else 0
+	# Insurance can cost less than the stake locked at Deal.
+	var stake := wager.stake if wager.action_id == "blackjack_place_bet" or not wager.autoplay.is_empty() else 0
 	resolve_game_action(wager.action_id, wager.skip_stake_validation, wager.preserve_surface_ui_state, true, {}, false, stake)
 
 
