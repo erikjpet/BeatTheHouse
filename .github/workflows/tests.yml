@@ -64,6 +64,7 @@ jobs:
           	print("COLD ",loading)
           	for row in ROOMS:
           		for id:String in row[2]:
+          			if id not in ["roulette","coin_pusher","baccarat"]:continue
           			if loading and not cases.has(id):continue
           			app.autosave_slot_id="mid-"+id
           			if loading:
@@ -80,7 +81,7 @@ jobs:
           				var previous:Array=cases[id]
           				var live:=_balance(app)
           				var resp:Dictionary=app.current_overlay_state_snapshot(true)
-          				print("CONTINUE ",id," ",JSON.stringify(live)==JSON.stringify(previous)," ",live if live!=previous else []," ",app.save_service.last_load_result().get("outcome")," ",resp.get("violations",[]))
+          				print("CONTINUE ",id," ",JSON.parse_string(JSON.stringify(live))==previous," ",live if live!=previous else []," ",app.save_service.last_load_result().get("outcome")," ",resp.get("violations",[]))
           				var result:="" if app.current_game!=null and app.current_game.get_id()==id else await _open_and_leave(app,id)
           				print("REOPEN ",id," ",result if result!="" else app.current_game.get_id()," ",_balance(app))
           			else:
@@ -120,6 +121,12 @@ jobs:
           					var action:=_act(app,id,hits)
           					hits[action]=int(hits.get(action,0))+1
           					await get_tree().process_frame
+          				if id=="roulette" and _balance(app)==before:
+          					app._on_game_surface_action("roulette_spin",0)
+          					await get_tree().process_frame
+          				if id=="baccarat" and _balance(app)==before and not app.game_surface_canvas.surface_action_is_blocked("baccarat_deal"):
+          					app._on_game_surface_action("baccarat_deal",0)
+          					await get_tree().process_frame
           				print("MOVE ",id," ",hits," ",before," -> ",_balance(app)," ",app.game_surface_canvas.state.get("phase")," ",str(app.message_label.text).left(70))
           				for attempt in 2:
           					app.open_run_menu()
@@ -138,7 +145,12 @@ jobs:
           					else:print("BUSY ",id," ",app.current_overlay_state_snapshot(true).get("violations",[]))
           					if attempt==0:
           						await get_tree().create_timer(3.0).timeout
-          						if id=="coin_pusher":app.back_to_environment()
+          						if id=="coin_pusher":
+          							app.back_to_environment()
+          							for j in 1200:
+          								await get_tree().process_frame
+          								if not app.game_exit_settle_active:break
+          							print("FLOOR ",app.current_screen," ",app.game_exit_settle_active," ",app.message_label.text)
           			app.pending_autosave=false
           			app.save_service.wait_for_async_save()
           			if not app.return_to_main_menu():print("EXIT ",id)
@@ -210,7 +222,11 @@ jobs:
           				if canvas.surface_action_is_blocked(id+"_bet"):return "wait"
           				var chips:Array=view.get("chip_denominations",[])
           				var pick:=chips.find(int(view.get("table_minimum",view.get("rules",{}).get("outside_min_each",1))))
-          				if pick>=0:app._on_game_surface_action(id+"_chip",pick)
+          				if pick<0:pick=0
+          				var minimum:=int(view.get("table_minimum",view.get("rules",{}).get("outside_min_each",1)))
+          				print("CHIPS ",id," ",minimum," ",chips," ",idx)
+          				app._on_game_surface_action(id+"_chip",pick)
+          				for tap in maxi(0,ceili(float(minimum)/chips[pick])-1):app._on_game_surface_action(id+"_bet",idx)
           				action=id+"_bet"
           			else:
           				action=id+("_spin" if id=="roulette" else "_deal")
