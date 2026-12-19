@@ -990,8 +990,8 @@ func _hand_timeline(
 	var duration := maxi(_deal_animation_duration_msec(deal_events), _patron_action_animation_duration_msec(patron_events))
 	var ordinary := _ordinary_blackjack_presentation(run_state, environment)
 	var scale := run_state.drunk_time_scale() if ordinary and motion else 1.0
-	# A new hand may reach the canvas before its clock catches up.
-	var deal_clock := presentation_msec if live_patch else maxi(presentation_msec, deal_started_msec)
+	# Only a live hand can start ahead of the canvas. Continue resets the clock.
+	var deal_clock := maxi(presentation_msec, deal_started_msec) if dealt and not live_patch else presentation_msec
 	var deal_active := not deal_id.is_empty() and _blackjack_animation_active(deal_clock, deal_started_msec, duration, scale)
 	var payout_id := "" if ordinary and dealt else str(last_result.get("payout_animation_id", ""))
 	var payout_start := 0 if ordinary and dealt else _blackjack_payout_started_msec(last_result, deal_started_msec, duration, scale)
