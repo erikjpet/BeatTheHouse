@@ -1531,6 +1531,29 @@ func _check_interrupted_roulette_confirmation() -> void:
 	await _click("roulette_nudge")
 	if paid != _account():
 		_fail("roulette", "a repeated tap settled the layout again")
+		return
+
+	_set_table_time(app.test_time + RouletteGame.ROULETTE_ROUND_DELAY_MSEC)
+	app.run_state.bankroll = 0
+	app.run_state.grand_casino_chips = cost
+	app._advance_game_surface_automation()
+	app._refresh()
+	if not await _stage_table_bet("roulette", offered):
+		return
+	var timed := _account()
+	_set_table_time(app.test_time + RouletteGame.ROULETTE_ROUND_DELAY_MSEC)
+	app._advance_game_surface_automation()
+	if app.pending_wager_confirm_action_id != "spin_roulette" or _account() != timed:
+		_fail("roulette", "the timer bypassed final-chip confirmation")
+		return
+	app.cancel_pending_wager_confirmation()
+	for _step in range(2):
+		await _tick()
+		app._advance_game_surface_automation()
+	if not app.pending_wager_confirm_action_id.is_empty() or _account() != timed or _incomplete() \
+			or app.game_surface_canvas.state.roulette_bets != layout:
+		_fail("roulette", "canceling the timed spin looped, launched, or lost the layout")
+
 
 
 func _restore(game_id: String, snapshot: Dictionary, expected: Dictionary) -> bool:
