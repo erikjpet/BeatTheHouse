@@ -407,14 +407,15 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 	_sealed_action_host_store_ledger(candidate, ledger)
 	var pending: Dictionary = ledger.get("pending_delivery", {})
 	if not pending.is_empty():
-		if _sealed_action_host_automatic_pending_recovery_enabled():
+		# Live Retry owns the wager. Re-entry can still roll it back.
+		var retry_surface_actions: Array = _foundation.action_authority_contract.get("retry_surface_actions", [])
+		if retry_surface_actions.is_empty() and _sealed_action_host_automatic_pending_recovery_enabled():
 			var recovery := _sealed_action_host_rollback_pending_candidate(candidate, ledger)
 			if not bool(recovery.get("ok", false)):
 				return _sealed_action_host_rejection(str(recovery.get("error_code", "receipt_content_conflict")), "The prior table state did not match the pending action.", str(pending.get("request_key", "")))
 			ledger = recovery.get("ledger", ledger)
 			pending = {}
 		else:
-			var retry_surface_actions: Array = _foundation.action_authority_contract.get("retry_surface_actions", [])
 			var cancel_surface_actions: Array = _foundation.action_authority_contract.get("cancel_surface_actions", [])
 			if surface_action in retry_surface_actions:
 				var retry_message_params := _sealed_action_host_player_text_params()
@@ -534,7 +535,7 @@ func _sealed_action_host_auto_intent(surface_time_msec: int) -> Dictionary:
 		return _sealed_action_host_rejection("invalid_intent", "Blackjack auto action intent is unavailable.")
 	var ledger := _sealed_action_host_ledger(candidate, true)
 	if not (ledger.get("pending_delivery", {}) as Dictionary).is_empty():
-		if not _sealed_action_host_automatic_pending_recovery_enabled():
+		if not _sealed_action_host_automatic_pending_recovery_enabled() or not _foundation.action_authority_contract.get("retry_surface_actions", []).is_empty():
 			return {}
 		var recovery := _sealed_action_host_rollback_pending_candidate(candidate, ledger)
 		if not bool(recovery.get("ok", false)):
