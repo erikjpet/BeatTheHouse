@@ -379,7 +379,7 @@ func queue_environment_runtime_autosave() -> void:
 
 
 func queue_save(status_text: String, defer_frames: int, debounce_override_msec: int = -1, max_defer_override_msec: int = -1) -> void:
-	if app._crt_practice_active():
+	if app._crt_practice_active() or app._is_meta_session():
 		return
 	var now_msec := Time.get_ticks_msec()
 	if not app.pending_autosave or _first_queued_msec <= 0:
