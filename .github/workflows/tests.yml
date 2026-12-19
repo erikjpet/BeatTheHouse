@@ -52,7 +52,8 @@ jobs:
           s=s[:a]+'''\tfor definition in app.library.games:
           \t\tvar key:=str(definition.id)
           \t\tprint("GAME ",key)
-          \t\tvar result:=await _play(key,true)\n          \t\tprint("RELOADED ",key," ", not result.is_empty())
+          \t\tvar result:=await _play(key,true)
+          \t\tprint("RELOADED ",key," ", not result.is_empty())
           \tif app.current_game != null: app.back_to_environment()
           \tapp.close_game_test_menu()
           \tapp.return_to_main_menu()
