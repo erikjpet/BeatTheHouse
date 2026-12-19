@@ -116,6 +116,7 @@ func _run() -> void:
 			await _check_blackjack_cold_redeal()
 			await _check_blackjack_cached_history()
 			await _check_blackjack_cufflinks()
+			await _check_blackjack_after_video_poker()
 			await _check_first_gold_blackjack_deal()
 			app.return_to_main_menu()
 		elif game_id == "slot":
@@ -630,6 +631,51 @@ func _check_blackjack_cold_redeal() -> void:
 	await _click("blackjack_deal")
 	if int(_account().entries) != int(settled.entries) + 1 or not _incomplete():
 		_fail(GAME, "the settled hand blocked the next Deal after Continue")
+
+
+func _check_blackjack_after_video_poker() -> void:
+	const GAME := "blackjack"
+	const FLOOR := RunState.GRAND_CASINO_ARCHETYPE_ID
+	app.close_game_test_menu()
+	if not app.start_foundation_run("Moon", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
+		_fail(GAME, "could not start the two-table run")
+		return
+	var run := app.run_state
+	run.bankroll = 1500
+	run.narrative_flags[RunState.GRAND_CASINO_INVITATION_EVENT_ID] = true
+	run.world_map = WorldMap.unlock_runtime_nodes(run.world_map, [FLOOR])
+	if not app.generator.travel_environment_result(run, FLOOR, true).get("ok", false) \
+			or not run.buy_grand_casino_chips(100).get("ok", false) \
+			or not run._grant_grand_casino_players_card_tier(RunState.GRAND_CASINO_PLAYERS_CARD_TIER_BRONZE, false):
+		_fail(GAME, "could not fund the two-table run")
+		return
+	if not await _open_gold_fixture_blackjack():
+		return
+	app.set_selected_stake(10, true)
+	await _click("blackjack_deal")
+	var hand: Dictionary = app._sealed_action_host_ledger(run, false, false).session
+	app.back_to_environment()
+	if hand.get("wager_debited") != 10 or not app.activate_interactable_object("game:video_poker", true):
+		_fail(GAME, "could not switch tables with ten chips on the felt")
+		return
+	for frame in range(120):
+		if app._pending_cabinet_open.is_empty():
+			break
+		app._advance_cabinet_open()
+		await process_frame
+	await _tick()
+	await _click("video_poker_deal")
+	if not await _finish("video_poker", {}):
+		return
+	app.back_to_environment()
+	app._prepare_foundation_run_save()
+	var restored := RunState.new()
+	restored.from_dict(app.run_state.to_dict())
+	var table: Dictionary = restored.current_environment.game_states.blackjack
+	var ledger: Dictionary = table.get(BlackjackActionAuthority.LEDGER_KEY, {})
+	if not restored.has_pending_paid_game_resolution() or ledger.get("session") != hand or _account(restored) != _account():
+		_fail(GAME, "Continue after Video Poker lost the paid hand or changed the wallet")
+	app.return_to_main_menu()
 
 
 func _check_first_gold_blackjack_deal() -> void:

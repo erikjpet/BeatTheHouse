@@ -13,6 +13,7 @@ class Settlement:
 	var all_in: bool
 	var rng: RngStream
 	var result: Dictionary
+	var blackjack_checkpoint := ""
 	var _compact: Dictionary
 	var _fallback: Dictionary
 	var _deferred_failure: bool
@@ -28,6 +29,8 @@ class Settlement:
 		_deferred_failure = run.defer_next_bankroll_zero_failure
 
 	func begin(risks_last_cash: bool) -> void:
+		if game.get_id() != "blackjack" and run._blackjack_authority_has_unsettled_wager():
+			blackjack_checkpoint = run._blackjack_checkpoint_before_external_event()
 		all_in = risks_last_cash
 		if all_in:
 			run.begin_deferred_bankroll_zero_resolution()
@@ -703,6 +706,8 @@ func _commit(settlement: Settlement, background: bool, timing: Dictionary = {}) 
 			var applying := Time.get_ticks_usec() if started != 0 else 0
 			GameModule.apply_result(settlement.run, result, settlement.rng)
 			_record_stage(timing, "host_apply_result", applying)
+	if accepted and not settlement.blackjack_checkpoint.is_empty():
+		settlement.run._rebind_blackjack_checkpoint_after_external_event(settlement.blackjack_checkpoint)
 	settlement.finish()
 	return true
 
