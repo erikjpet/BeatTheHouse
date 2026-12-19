@@ -5,6 +5,8 @@ All notable public release changes for Beat the House are recorded here.
 ## 0.7.0 – playtest build
 
 - Deal again after Continue without waiting for the previous session’s clock to catch up.
+- Keep a paid Blackjack hand through Continue after playing another game on the same floor.
+- Resolve a caught Peek and apply the Cufflinks once, even with the last chip on the table.
 - Keep a Blackjack hand moving through a table refresh. Drunk affects Heat and Crew reputation once per play.
 - Confirm the last dollar on Double, Split and insurance. An unaffordable insurance bet can no longer strand the hand.
 - Keep the original Roulette layout on Retry and ask before a timed spin risks the last chips.

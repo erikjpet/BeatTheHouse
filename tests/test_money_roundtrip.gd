@@ -92,6 +92,8 @@ func _run() -> void:
 	app.user_settings.coach_tips_enabled = false
 	app._ensure_full_content_library_loaded()
 	_check_cage_chip_purchase()
+	if OS.get_cmdline_user_args().is_empty() or "blackjack" in OS.get_cmdline_user_args():
+		await _check_blackjack_after_video_poker()
 	for definition in app.library.games:
 		var game_id := str(definition["id"])
 		if not OS.get_cmdline_user_args().is_empty() and not game_id in OS.get_cmdline_user_args():
@@ -337,7 +339,8 @@ func _check_blackjack_cufflinks() -> void:
 		return
 	var baseline_heat := 0
 	var baseline_stake := 0
-	for loadout in [[], [copy], [copy, ORDINARY]]:
+	for loadout in [[], [copy], [copy, ORDINARY], [ORDINARY]]:
+		var all_in: bool = loadout == [ORDINARY]
 		app.close_game_test_menu()
 		app.test_game = GAME
 		app.test_loadout = loadout
@@ -347,8 +350,17 @@ func _check_blackjack_cufflinks() -> void:
 			_fail(GAME, "could not enter the seeded cufflinks table")
 			return
 		app.game_surface_canvas.set_process(false)
+		if all_in:
+			app.run_state.bankroll = 0
+			app.run_state.grand_casino_chips = 1
+			app._refresh()
 		await _tick()
 		await _click("blackjack_deal")
+		if all_in:
+			app.confirm_pending_wager_action()
+			if app.run_state.grand_casino_chips != 0 or not _incomplete():
+				_fail(GAME, "the last chip was not on the table")
+				return
 		var peek_pos := BlackjackGame.Peek.BUTTON.get_center()
 		if loadout.is_empty():
 			await _tick()
@@ -410,11 +422,13 @@ func _check_blackjack_cufflinks() -> void:
 			baseline_stake = confiscated
 			if baseline_heat <= absorption or baseline_stake <= 0:
 				_fail(GAME, "unprotected peek did not charge Heat and confiscate the bet")
-		elif confiscated != baseline_stake or heat != (0 if ordinary_broke else baseline_heat - absorption):
+		elif confiscated != (0 if all_in else baseline_stake) or heat != (0 if ordinary_broke else baseline_heat - absorption):
 			_fail(GAME, "a pair did not grant its expected peek shielding or changed the confiscated stake")
+		if _incomplete() or run.has_pending_paid_game_resolution():
+			_fail(GAME, "a barred hand was still live after the dealer caught the peek")
 		if run.inventory.has(BROKEN) != ordinary_broke or run.inventory.has(ORDINARY):
 			_fail(GAME, "the caught peek converted the wrong kind of cufflinks")
-		if not loadout.is_empty() and not run.inventory.has(copy):
+		if loadout.has(copy) and not run.inventory.has(copy):
 			_fail(GAME, "the caught peek changed the physical Home copy")
 		var settled := _account(run)
 		var settled_heat := run.suspicion_level()
@@ -427,6 +441,8 @@ func _check_blackjack_cufflinks() -> void:
 		restored.from_dict(run.to_dict())
 		if _account(restored) != settled or restored.suspicion_level() != settled_heat:
 			_fail(GAME, "restoring the caught peek changed Heat, money or cufflinks custody")
+		if all_in:
+			app.return_to_main_menu()
 
 
 func _check_eye_in_the_sky() -> void:
@@ -618,6 +634,56 @@ func _check_blackjack_cold_redeal() -> void:
 	await _click("blackjack_deal")
 	if int(_account().entries) != int(settled.entries) + 1 or not _incomplete():
 		_fail(GAME, "the settled hand blocked the next Deal after Continue")
+
+
+func _check_blackjack_after_video_poker() -> void:
+	const GAME := "blackjack"
+	const FLOOR := RunState.GRAND_CASINO_ARCHETYPE_ID
+	if not app.start_foundation_run("Moon", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
+		_fail(GAME, "could not start the two-table run")
+		return
+	var run := app.run_state
+	run.bankroll = 1500
+	run.narrative_flags[RunState.GRAND_CASINO_INVITATION_EVENT_ID] = true
+	run.world_map = WorldMap.unlock_runtime_nodes(run.world_map, [FLOOR])
+	if not app.generator.travel_environment_result(run, FLOOR, true).get("ok", false) \
+			or not run.buy_grand_casino_chips(100).get("ok", false) \
+			or not run._grant_grand_casino_players_card_tier(RunState.GRAND_CASINO_PLAYERS_CARD_TIER_BRONZE, false):
+		_fail(GAME, "could not fund the two-table run")
+		return
+	if not await _open_gold_fixture_blackjack():
+		return
+	app.set_selected_stake(10, true)
+	await _click("blackjack_deal")
+	for frame in range(2):
+		await _tick()
+	var hand: Dictionary = app._sealed_action_host_ledger(app.run_state, false, false).session
+	if hand.get("wager_debited") != 10 or not _incomplete():
+		_fail(GAME, "no open ten-chip hand before leaving: " + _message())
+		return
+	app.back_to_environment()
+	app._refresh()
+	if not app.activate_interactable_object("game:video_poker", true):
+		_fail(GAME, "could not switch tables: " + _message())
+		return
+	for frame in range(120):
+		if app._pending_cabinet_open.is_empty():
+			break
+		app._advance_cabinet_open()
+		await process_frame
+	await _tick()
+	await _click("video_poker_deal")
+	if not await _finish("video_poker", {}):
+		return
+	app.back_to_environment()
+	app._prepare_foundation_run_save()
+	var restored := RunState.new()
+	restored.from_dict(app.run_state.to_dict())
+	var table: Dictionary = restored.current_environment.game_states.blackjack
+	var ledger: Dictionary = table.get(BlackjackActionAuthority.LEDGER_KEY, {})
+	if not restored.has_pending_paid_game_resolution() or ledger.get("session") != hand or _account(restored) != _account():
+		_fail(GAME, "Continue after Video Poker lost the paid hand or changed the wallet")
+	app.return_to_main_menu()
 
 
 func _check_first_gold_blackjack_deal() -> void:
@@ -1358,7 +1424,8 @@ func _check_blackjack_all_in_double() -> void:
 
 func _check_blackjack_insurance() -> void:
 	const GAME := "blackjack"
-	for funds in [1, 2]:
+	for funds in [1, 2, 3]:
+		var stake := maxi(1, funds - 1)
 		app.close_game_test_menu()
 		app.test_game = GAME
 		app.underground_bankroll = funds
@@ -1370,6 +1437,7 @@ func _check_blackjack_insurance() -> void:
 			_fail(GAME, "could not open the insurance table")
 			return
 		await _tick()
+		app.set_selected_stake(stake, true)
 		await _click("blackjack_deal")
 		if funds == 1:
 			app.confirm_pending_wager_action()
@@ -1377,11 +1445,11 @@ func _check_blackjack_insurance() -> void:
 			await _tick()
 		var offers: Array = app.game_surface_canvas.state.get("side_bets_available", [])
 		var insurance := offers.find_custom(func(bet): return bet.id == "insurance")
-		if insurance < 0 or _account().cash != funds - 1:
+		if insurance < 0 or _account().cash != funds - stake:
 			_fail(GAME, "expected a paid hand against an Ace")
 			return
 		await _click("blackjack_side_bet", insurance)
-		if funds == 2:
+		if funds > stake:
 			if app.pending_wager_confirm_action_id != "blackjack_place_bet" or _account().cash != 1:
 				_fail(GAME, "insurance bypassed last-dollar confirmation")
 				return
@@ -1391,7 +1459,7 @@ func _check_blackjack_insurance() -> void:
 				await _tick()
 			await _click("blackjack_side_bet", insurance)
 		var session: Dictionary = app._sealed_action_host_ledger(app.run_state, false, false).session
-		if _account().cash != 0 or session.get("blackjack_side_bets", []).has("insurance") != (funds == 2):
+		if _account().cash != 0 or session.get("blackjack_side_bets", []).has("insurance") != (funds > stake):
 			_fail(GAME, "unfunded insurance accepted or paid coverage removed")
 			return
 		await _click("blackjack_hit")
@@ -1402,7 +1470,7 @@ func _check_blackjack_insurance() -> void:
 			await _tick()
 			app._advance_game_surface_automation()
 		# The player and dealer push on 19. Only the main wager comes back.
-		if _incomplete() or _account().cash != 1 or _account().entries != funds + 1:
+		if _incomplete() or _account().cash != stake or _account().entries != 2 + int(funds > stake):
 			_fail(GAME, "insurance prevented or duplicated the payout")
 
 

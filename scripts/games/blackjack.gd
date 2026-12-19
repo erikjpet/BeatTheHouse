@@ -2074,7 +2074,10 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			if not peek_window_open:
 				next_state["peek_caught_watching"] = true
 				next_state["dealer_hole_visible"] = false
-				return _action_command("peek_hole_card", "cheat", true, next_state, index, "The hole card was in the light. The dealer caught you peeking.", true, run_state != null and run_state.is_tutorial_run(), true)
+				var caught := _action_command("peek_hole_card", "cheat", true, next_state, index, "The hole card was in the light. The dealer caught you peeking.", true, run_state != null and run_state.is_tutorial_run(), true)
+				# The stake is already on the table. A penalty is not a new wager.
+				caught["skip_stake_validation"] = true
+				return caught
 			next_state["dealer_hole_visible"] = true
 			next_state["peek_turned_msec"] = now
 			_sync_count_challenge_icons(next_state, run_state)
@@ -3032,6 +3035,8 @@ func _resolve_watched_peek_confrontation(table: Dictionary, session: Dictionary,
 	var first_tutorial_warning := tutorial_practice_protected \
 		and not bool(run_state.narrative_flags.get("tutorial_blackjack_peek_reprieve_used", false))
 	var confiscated_bet := 0 if tutorial_practice_protected else maxi(1, _wager_cost_from_session(table_stake, session, table, run_state))
+	if run_state != null and not run_state.grand_casino_game_uses_chips(get_id(), environment):
+		confiscated_bet = mini(confiscated_bet, maxi(0, run_state.bankroll))
 	var current_heat := run_state.suspicion_level_for_environment_id(str(environment.get("id", ""))) if run_state != null else 0
 	var raw_heat := rng.randi_range(60, 80) if rng != null else 70
 	var desired_applied_heat := maxi(0, mini(raw_heat, RunState.BLACKJACK_BACKOFF_HEAT - current_heat))
@@ -3139,6 +3144,8 @@ func _resolve_watched_peek_confrontation(table: Dictionary, session: Dictionary,
 	if tutorial_practice_protected:
 		result["preserve_surface_ui_state"] = true
 		result["blackjack_surface_ui_state"] = session.duplicate(true)
+	else:
+		result["blackjack_surface_ui_state"] = {}
 	_apply_blackjack_authority_result(run_state, result, rng)
 	return result
 
