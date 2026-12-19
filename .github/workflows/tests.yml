@@ -1,5 +1,4 @@
-name: Game tests
-
+name: Web stability
 on:
   push:
     branches: [codex/playtest-070-probes]
@@ -7,54 +6,142 @@ permissions:
   contents: read
 
 jobs:
-  game-tests:
-    strategy:
-      fail-fast: false
-      matrix:
-        type: [compatibility]
-    name: ${{ matrix.type }}
-    runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 12 }}
+  web-memory:
+    runs-on: windows-latest
+    timeout-minutes: 180
     env:
-      PROBE: ${{ matrix.type }}
-      GODOT_VERSION: "4.6"
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
     steps:
       - uses: actions/checkout@v7
         with:
+          persist-credentials: false
           ref: 3681a23920556d87b11e18b9083d4900d7535002
-          path: current
-          persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          ref: 83f5d7e5235b8c35927126ce8adf811bdf2118ae
-          path: prior
-          persist-credentials: false
-      - name: Install Godot
-        shell: bash
+      - name: Install Godot and export templates
         run: |
-          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
-          curl --fail --silent --show-error --location --retry 3 --max-time 100 --connect-timeout 15 \
-            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/${archive}.zip" \
-            --output "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/godot"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Start and save on v0.6.2 then load in 0.7.0
-        shell: bash
+          ./tools/install_godot.ps1
+          ./tools/install_export_templates.ps1
+      - name: Build and verify the pinned release template
         run: |
-          set -euo pipefail
-          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$BTH_QA_RUN_DIR"
-          python3 - <<'PY'
+          $ErrorActionPreference='Stop'
+          $source = Join-Path $PWD '.tools/native_solver/godot-source'
+          $rev = (Get-Content native/coin_pusher/toolchain.lock.json -Raw | ConvertFrom-Json).godot.commit
+          git init -q $source
+          git -C $source fetch --no-tags --depth=1 https://github.com/godotengine/godot.git $rev
+          if($LASTEXITCODE){ throw 'Missing engine' }
+          git -C $source checkout --detach FETCH_HEAD
+          if($LASTEXITCODE){ throw 'Engine checkout failed' }
+          $build = Join-Path $PWD 'tools/ci_web_template.ps1'
+          if(Test-Path -LiteralPath $build){throw 'Unexpected script'}
+          ./tools/bootstrap_native_solver.ps1 -Target Web
+          $job = (Get-Content tools/build_godot_web_release_template.ps1 -Raw).Replace('"-j", "1"', '"-j", "3"')
+          try {
+            Set-Content -LiteralPath $build -Value $job -Encoding utf8BOM
+            & powershell.exe -NoProfile -NonInteractive -File $build
+            if ($LASTEXITCODE -ne 0) {
+              $template=Join-Path $PWD ('.tools/native_solver/artifacts/' + (Get-Content native/coin_pusher/toolchain.lock.json -Raw | ConvertFrom-Json).web.template)
+              if (Test-Path -LiteralPath $template) {
+                Add-Type -AssemblyName System.IO.Compression
+                Add-Type -AssemblyName System.IO.Compression.FileSystem
+                $sourceZip = [System.IO.Compression.ZipFile]::OpenRead($template)
+                try {
+                    $ms=[System.IO.MemoryStream]::new()
+                    $z=[System.IO.Compression.ZipArchive]::new($ms,[System.IO.Compression.ZipArchiveMode]::Create,$true)
+                    foreach($e in @($sourceZip.Entries | Sort-Object FullName)){
+                        $i=$e.Open()
+                        $data=[System.IO.MemoryStream]::new()
+                        $i.CopyTo($data)
+                        $i.Dispose()
+                        $data.Position=0
+                        Write-Output "$($e.Name) $($e.Length) $($e.CompressedLength) $((Get-FileHash -InputStream $data -Algorithm SHA256).Hash.Substring(0,18))"
+                        $a=$z.CreateEntry($e.FullName,[System.IO.Compression.CompressionLevel]::Optimal)
+                        $a.LastWriteTime=[DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
+                        $o=$a.Open()
+                        $data.Position=0
+                        $data.CopyTo($o)
+                        $o.Dispose()
+                        $data.Dispose()
+                    }
+                    $z.Dispose()
+                    $ms.Position=0
+                    Write-Output "$($PSVersionTable.PSVersion) $((Get-FileHash -InputStream $ms -Algorithm SHA256).Hash)"
+                    $ms.Dispose()
+                }finally{$sourceZip.Dispose()}
+              }
+              throw 'Locked Web verification failed'
+            }
+          } finally {
+            Remove-Item -LiteralPath $build -Force
+          }
+      - name: Export the Web game
+        run: |
+          $godot=Get-ChildItem .tools/godot-*/*_console.exe
+          ./tools/build_native_solver.ps1 -Platform Windows -Target template_debug -GodotPath $godot.FullName -Jobs 3
+          if(git status --porcelain){ git status --short; throw 'Dirty checkout' }
+          ./tools/export_itch.ps1 -Target web -NoPackage
+      - name: Observe an uninterrupted session in an isolated browser
+        timeout-minutes: 53
+        shell: python
+        run: |
           from pathlib import Path
-          for target in ["prior","current"]:
-            Path(target+"/verify_legacy.gd").write_text("extends SceneTree\nfunc _initialize() -> void:\n\tcall_deferred(\"_exercise\")\n\nfunc _exercise() -> void:\n\tvar svc := SaveService.new()\n\tvar slot := \"carry062\"\n\tvar valid := false\n\tif \"start\" in OS.get_cmdline_user_args():\n\t\tvar app = load(\"res://scenes/main.tscn\").instantiate()\n\t\troot.add_child(app)\n\t\tawait process_frame\n\t\tapp.autosave_slot_id=\"qa_062\"\n\t\tapp.user_settings.coach_tips_enabled=false\n\t\tif app.start_foundation_run(\"PLAYTEST-062\",{\"modifiers\":{\"home_archetype_id\":\"back_alley\"}},false):\n\t\t\tvar run: RunState = app.run_state\n\t\t\trun.bankroll=137\n\t\t\trun.grand_casino_chips=31\n\t\t\trun.advance_game_clock_minutes(17)\n\t\t\tapp.save_service.wait_for_async_save()\n\t\t\tvalid=svc.save_run(run,slot)==OK\n\t\t\tprint(\"OLD \",[valid,run.seed_text,run.bankroll,run.grand_casino_chips,run.game_clock_minutes,run.current_environment.get(\"archetype_id\"),run.inventory])\n\t\t\tvar record := FileAccess.open(\"user://reference062.txt\",FileAccess.WRITE)\n\t\t\trecord.store_string(JSON.stringify([run.seed_text,run.bankroll,run.grand_casino_chips,run.game_clock_minutes,run.current_environment.get(\"archetype_id\"),run.inventory]))\n\t\t\trecord.close()\n\t\tapp.queue_free()\n\t\tfor k in 12: await process_frame\n\telse:\n\t\tvar run := svc.load_run(slot) as RunState\n\t\tif run!=null:\n\t\t\tvar current:=JSON.stringify([run.seed_text,run.bankroll,run.grand_casino_chips,run.game_clock_minutes,run.current_environment.get(\"archetype_id\"),run.inventory])\n\t\t\tvalid=current==FileAccess.get_file_as_string(\"user://reference062.txt\")\n\t\t\tprint(\"RESTORED \",current,\" match=\",valid)\n\t\telse:\n\t\t\tprint(\"OLD_STATUS \",svc.call(\"last_load_result\"))\n\t\tvar file:=FileAccess.open(svc.run_save_path(\"badfresh\"),FileAccess.WRITE)\n\t\tfile.store_string('{\"partial\":')\n\t\tfile.close()\n\t\tvar corrupt:Variant=svc.load_run(\"badfresh\")\n\t\tvar reported:Dictionary=svc.call(\"last_load_result\")\n\t\tprint(\"CORRUPT \",reported)\n\t\tvalid=valid and corrupt==null and not svc.has_run(\"badfresh\") and not reported.is_empty()\n\tquit(0 if valid else 1)")
-          PY
-          for dir in prior current; do
-            godot --headless --path "$dir" --import > "$RUNNER_TEMP/$dir.log" 2>&1
-            if grep 'SCRIPT ERROR' "$RUNNER_TEMP/$dir.log" | tail -n 10;then exit 1;fi
-            state=resume
-            if [ "$dir" = prior ];then state=start;fi
-            timeout 125 godot --headless --path "$dir" --script res://verify_legacy.gd -- "$state" 2>&1 |tee "$RUNNER_TEMP/$dir-run.log"
-            if grep -E 'SCRIPT ERROR|^ERROR:|leaked.*at exit' "$RUNNER_TEMP/$dir-run.log";then exit 1;fi
-          done
+          import os,sys,threading,time,functools,http.server,subprocess,hashlib
+          sys.path.insert(0,str(Path('tools').resolve()))
+          from serve_web_server import IsolatedHandler
+          web=next(Path('builds/staging').glob('*/web/index.html')).parent
+          print('RELEASE', (web/'build_manifest.json').read_text(encoding='utf-8-sig')[:360],flush=True)
+          print('PCK',hashlib.sha256((web/'index.pck').read_bytes()).hexdigest(),flush=True)
+          end=threading.Event()
+          notes=[]
+          html=b"""<!doctype html><html><body><iframe allow='autoplay' width='1280' height='720' src='/web/index.html'></iframe><img src='/wait'><script>
+          const c=document.querySelector('iframe');
+          function send(s){return fetch('/measure',{method:'POST',body:s});}
+          let zero=0,prev=-65,frames=0,seen=false;
+          const timer=setInterval(()=>{
+            const win=c.contentWindow,d=c.contentDocument;
+            if(!d||!d.querySelector('canvas')||d.querySelector('#status'))return;
+            if(!zero){
+              zero=performance.now();
+              const tick=()=>{frames++;win.requestAnimationFrame(tick)};
+              win.requestAnimationFrame(tick);
+              send('LOADED isolated='+win.crossOriginIsolated+' wasm='+win.performance.getEntriesByType('resource').some(x=>x.name.endsWith('.wasm')));
+            }
+            const elapsed=(performance.now()-zero)/1000;
+            if(elapsed-prev<60 && elapsed<2700)return;
+            prev=elapsed;
+            send('HEAP '+elapsed+' bytes='+win.performance.memory.usedJSHeapSize+' frames='+frames);
+            if(performance.measureUserAgentSpecificMemory&&!seen){
+              seen=true;
+              performance.measureUserAgentSpecificMemory().then(m=>send('TOTAL '+elapsed+' bytes='+m.bytes)).catch(()=>{}).finally(()=>seen=false);
+            }
+            if(elapsed>=2700){clearInterval(timer);send('COMPLETE '+elapsed)}
+          },500);
+          </script></body></html>"""
+          class Page(IsolatedHandler):
+              def log_message(self,*a): pass
+              def do_POST(self):
+                  if self.path!='/measure':self.send_error(404);return
+                  rec=self.rfile.read(int(self.headers['Content-Length'])).decode()
+                  notes.append(rec)
+                  print(rec,flush=True)
+                  if rec.startswith('COMPLETE '):end.set()
+                  self.send_response(204);self.end_headers()
+              def do_GET(self):
+                  if self.path=='/':
+                      self.send_response(200);self.send_header('Content-Type','text/html');self.send_header('Content-Length',str(len(html)));self.end_headers();self.wfile.write(html)
+                  elif self.path=='/wait':
+                      if not end.wait(145) and notes:end.wait(2700)
+                      time.sleep(3)
+                      self.send_response(204);self.end_headers()
+                  elif self.path.startswith('/web/') and self.path=='/web/'+Path(self.path).name:super().do_GET()
+                  else:self.send_error(404)
+          host=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Page,directory=str(web.parent)))
+          threading.Thread(target=host.serve_forever,daemon=True).start()
+          user=Path(os.environ['RUNNER_TEMP'])/'WebSoak'
+          chrome=Path(os.environ['ProgramFiles'])/'Google/Chrome/Application/chrome.exe'
+          cmd=[str(chrome),'--no-first-run','--no-default-browser-check','--headless','--use-angle=swiftshader','--disable-background-networking','--enable-logging=stderr','--enable-precise-memory-info','--window-size=1320,800','--autoplay-policy=no-user-gesture-required','--mute-audio','--user-data-dir='+str(user),'--dump-dom','http://127.0.0.1:%d/'%host.server_port]
+          r=subprocess.run(cmd,capture_output=True,timeout=2970)
+          lines=r.stderr.decode('utf8','replace').splitlines()
+          print('\n'.join(l for l in lines if 'CONSOLE' in l)[-1800:])
+          assert r.returncode==0 and end.is_set() and 'LOADED isolated=true wasm=true' in notes and sum(l.startswith('HEAP ') for l in notes)>=44
+          assert not any('CONSOLE' in l and ('ERROR:' in l or 'Invalid access' in l) for l in lines)
