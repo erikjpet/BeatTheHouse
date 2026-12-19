@@ -1,331 +1,122 @@
-name: Cold table recovery
+name: Game tests
+
 on:
   push:
-    branches: [codex/playtest-070-probes]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Exercise main with the same test scripts for comparison
+        type: boolean
+        default: false
+      selection:
+        description: Extended checks to run
+        type: choice
+        options: [all, standalone, scratch_vendor_check, craps_practice_table_check, first_night_solver, gold_card_solver, crew_heist_solver, rourke_solver]
+        default: all
+
 permissions:
   contents: read
 
 jobs:
-  verify-depot:
-    runs-on: windows-latest
-    timeout-minutes: 55
+  game-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 12 }}
+    env:
+      GODOT_VERSION: "4.6"
     steps:
       - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          ref: 73d0306ce8e4b2bee0efec64073655b3137c4394
-      - name: Install Godot and export templates
+      - name: Load the main game with this revision's tests
+        if: inputs.baseline
         run: |
-          ./tools/install_godot.ps1
-          ./tools/install_export_templates.ps1
-      - name: Export a clean Windows candidate
+          git fetch --no-tags --depth=1 origin main
+          git log -1 --oneline FETCH_HEAD
+          git restore --source=FETCH_HEAD --worktree -- . ':(exclude)tests/*_check.gd' \
+            ':(exclude)tests/ending_solvers' ':(exclude)tests/test_scratch_mat_audio.gd'
+      - name: Check Web reload and resource cleanup
+        run: node --test tests/web_game_boot.test.mjs
+      - name: Install Godot
+        shell: bash
         run: |
-          $godot = Get-ChildItem .tools/godot-*/*_console.exe
-          # The headless editor loads the debug binding while exporting the release DLL.
-          ./tools/build_native_solver.ps1 -Platform Windows -Target template_debug -GodotPath $godot.FullName -Jobs 3
-          if (git status --porcelain) { git status --short; throw "The candidate checkout changed before export." }
-          ./tools/export_itch.ps1 -Target windows -NoPackage
-          git status --short
-      - name: Save in a normal room and exit before a separate process chooses Continue
+          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/${archive}.zip" \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import resources
+        shell: bash
         run: |
-          $ErrorActionPreference='Stop'
-          $bin=Get-ChildItem -Recurse -LiteralPath 'builds/staging' -Filter '*.exe' | Where-Object { $_.Directory.Name -eq 'windows' } | Select-Object -First 1
-          $dir=$bin.DirectoryName
-          $file=Join-Path $dir 'probe.gd'
-          $code=@'
-          extends Node
-          
-          const MAIN := preload("res://scenes/main.tscn")
-          const ROOMS := [
-          	["gas_station_casino", "", ["scratch_tickets", "pull_tabs"]],
-          	["kitty_cat_lounge", "", ["bar_dice", "roulette"]],
-          	["grand_casino", "", ["slot", "video_poker", "coin_pusher", "blackjack", "craps"]],
-          	["grand_casino_high_limit", "", ["baccarat"]],
-          	["small_underground_casino", "back_room", ["crew_draw_poker"]],
-          	["corner_store", "", ["claw_machine"]],
-          ]
-          
-          
-          func _ready() -> void:
-          	call_deferred("_run")
-          
-          
-          func _run() -> void:
-          	await get_tree().process_frame
-          	await get_tree().process_frame
-          	var app: FoundationMain = get_tree().current_scene
-          	print("CANDIDATE ",OS.get_name()," ",OS.has_feature("editor"), " ", FileAccess.file_exists("res://tests/run_all.gd")," ",BuildIdentity.display_version())
-          	app.continuous_environment_clock_enabled=false
-          	app.user_settings.coach_tips_enabled=false
-          	app.user_settings.reduce_motion=false
-          	var file:="user://interrupts.json"
-          	var loading:=FileAccess.file_exists(file)
-          	var cases:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(file)) if loading else {}
-          	print("COLD ",loading)
-          	for row in ROOMS:
-          		for id:String in row[2]:
-          			if id not in ["roulette","coin_pusher","baccarat"]:continue
-          			if loading and not cases.has(id):continue
-          			app.autosave_slot_id="mid-"+id
-          			if loading:
-          				app.autosave_loadable_available=app.save_service.has_run(app.autosave_slot_id)
-          				if not app.autosave_loadable_available or not app.start_or_continue_primary(true):
-          					print("NO RESTART ",id)
-          					continue
-          				for k in 1800:
-          					await get_tree().process_frame
-          					if app.run_state!=null and not app._player_continue_staged and app._player_start_presentation_stage<0 and app._player_start_room_thread==null:break
-          				if app.run_state==null:
-          					print("EMPTY RUN ",id)
-          					continue
-          				var previous:Array=cases[id]
-          				var live:=_balance(app)
-          				var resp:Dictionary=app.current_overlay_state_snapshot(true)
-          				print("CONTINUE ",id," ",JSON.parse_string(JSON.stringify(live))==previous," ",live if live!=previous else []," ",app.save_service.last_load_result().get("outcome")," ",resp.get("violations",[]))
-          				var result:="" if app.current_game!=null and app.current_game.get_id()==id else await _open_and_leave(app,id)
-          				print("REOPEN ",id," ",result if result!="" else app.current_game.get_id()," ",_balance(app))
-          			else:
-          				var venue:=str(row[0])
-          				var destination:="grand_casino" if venue=="grand_casino_high_limit" else venue
-          				var seed:="PACK-TOWN-"+destination
-          				if venue=="gas_station_casino":seed="ROOM-GAMES-"+venue
-          				if not app.start_foundation_run(seed,{"modifiers":{"home_archetype_id":"back_alley"}},false):
-          					print("NO RUN ",id)
-          					continue
-          				var run:=app.run_state
-          				run.bankroll=5000
-          				run.grand_casino_chips=5000
-          				run.game_clock_minutes=900
-          				if destination=="grand_casino":run.narrative_flags[RunState.GRAND_CASINO_INVITATION_EVENT_ID]=true
-          				var arrived:Dictionary=app.generator.travel_environment_result(run,destination,true)
-          				if venue=="grand_casino_high_limit":
-          					app.generator.enter_grand_casino_room_result(run,"grand_casino_cage")
-          					arrived=app.generator.enter_grand_casino_room_result(run,venue)
-          				if venue=="small_underground_casino":
-          					run.crew_change_reputation(100)
-          					run.story_flags["rook_escort_punchline_back_room"]=true
-          					for layer in ["casino","back_room"]:arrived=app.generator.enter_environment_layer(run,layer,false)
-          					for member in run.current_environment.game_states.crew_draw_poker.members:run.crew_add_trust(member,999,"table_access")
-          				if not arrived.get("ok",false):
-          					print("NO ARRIVAL ",id)
-          					continue
-          				app._prepare_room_presentation_at_boundary()
-          				app._refresh()
-          				var error:=await _open_and_leave(app,id)
-          				if not error.is_empty():
-          					print("NO GAME ",id," ",error)
-          					continue
-          				var before:=_balance(app)
-          				var hits:={}
-          				for k in range(2 if id in ["roulette","baccarat"] else 1):
-          					var action:=_act(app,id,hits)
-          					hits[action]=int(hits.get(action,0))+1
-          					await get_tree().process_frame
-          				if id=="roulette" and _balance(app)==before:
-          					app._on_game_surface_action("roulette_spin",0)
-          					await get_tree().process_frame
-          				if id=="baccarat" and _balance(app)==before and not app.game_surface_canvas.surface_action_is_blocked("baccarat_deal"):
-          					app._on_game_surface_action("baccarat_deal",0)
-          					await get_tree().process_frame
-          				print("MOVE ",id," ",hits," ",before," -> ",_balance(app)," ",app.game_surface_canvas.state.get("phase")," ",str(app.message_label.text).left(70))
-          				for attempt in 2:
-          					app.open_run_menu()
-          					if app._run_menu_is_visible():
-          						var gen:=app.autosave_completed_generation
-          						await app.save_run_from_menu()
-          						for i in 1000:
-          							await get_tree().process_frame
-          							if app._desktop_manual_save_generation<=0 and not app._web_manual_save_pending:break
-          						if app._manual_save_error.is_empty() and app.autosave_completed_generation>gen and app.save_service.last_save_outcome.get("ok",false):
-          							cases[id]=_balance(app)
-          							print("SAVED ",id," ",cases[id]," ",attempt)
-          							break
-          						print("REFUSED ",id," ",app._manual_save_error)
-          						app.close_run_menu()
-          					else:print("BUSY ",id," ",app.current_overlay_state_snapshot(true).get("violations",[]))
-          					if attempt==0:
-          						await get_tree().create_timer(3.0).timeout
-          						if id=="coin_pusher":
-          							app.back_to_environment()
-          							for j in 1200:
-          								await get_tree().process_frame
-          								if not app.game_exit_settle_active:break
-          							print("FLOOR ",app.current_screen," ",app.game_exit_settle_active," ",app.message_label.text)
-          			app.pending_autosave=false
-          			app.save_service.wait_for_async_save()
-          			if not app.return_to_main_menu():print("EXIT ",id)
-          			for i in 12:await get_tree().process_frame
-          	if not loading:
-          		var handle:=FileAccess.open(file,FileAccess.WRITE)
-          		handle.store_string(JSON.stringify(cases))
-          		handle.close()
-          	print("CASES ",cases.keys())
-          	app.pending_autosave=false
-          	app.save_service.wait_for_async_save()
-          	app.script_prewarm_stopping=true
-          	var worker:Thread=app.script_prewarm_thread
-          	while worker!=null and worker.is_alive():await get_tree().process_frame
-          	app.queue_free()
-          	for k in 20:await get_tree().process_frame
-          	print("OBSERVATIONS_COMPLETE")
-          	get_tree().quit(0)
-          
-          func _balance(app:FoundationMain)->Array:
-          	var r:=app.run_state
-          	return [r.bankroll,r.grand_casino_chips,r.inventory.size(),r.current_environment.get("archetype_id"),r.game_clock_minutes,r.story_log_entry_count()]
-          func _act(app:FoundationMain,id:String,hits:Dictionary)->String:
-          	var talk:=app.current_talk_dock_snapshot()
-          	var popup:=app.current_event_choice_popup_snapshot()
-          	if talk.get("visible",false) and not talk.get("choice_ids",[]).is_empty():
-          		app._on_talk_dock_choice_requested(talk.event_id,talk.choice_ids[0])
-          		return "talk"
-          	if app._event_choice_popup_is_visible():
-          		for child in app.event_choice_popup_choices_list.find_children("*","Button",true,false):
-          			var b:=child as Button
-          			if b!=null and b.is_visible_in_tree() and not b.disabled:
-          				print("CHOOSE ",id," ",popup.get("event_id")," ",b.text)
-          				b.pressed.emit()
-          				return "popup"
-          		return "hold"
-          	var r:=app.run_state
-          	var game:=app.current_game
-          	var canvas=app.game_surface_canvas
-          	var view:Dictionary=canvas.state
-          	var ui:=app._current_game_surface_ui_state()
-          	var controls:={}
-          	for item in canvas.hit_regions:
-          		if not controls.has(item.action):controls[item.action]=maxi(int(item.get("index",0)),0)
-          	var action:=""
-          	var idx:=0
-          	match id:
-          		"blackjack":
-          			action="blackjack_stand" if view.get("can_stand",false) else "blackjack_deal"
-          		"video_poker":
-          			action="video_poker_draw" if view.get("phase","")=="hold" else "video_poker_deal"
-          		"craps":
-          			var stake:=int(view.get("table_minimum",5))
-          			ui["craps_pending_bets"]={"pass_line":stake} if int(view.get("point",0))==0 else {}
-          			if not canvas.surface_action_is_blocked("craps_roll"):
-          				app._resolve_game_action("roll_craps",true,true,false,ui,false,stake)
-          				return "roll"
-          			return "wait"
-          		"roulette","baccarat":
-          			var target:="red" if id=="roulette" else "banker"
-          			var names:Array=view.get("bet_targets",[])
-          			idx=4 if target=="banker" else 0
-          			for i in names.size():
-          				if target in [str(names[i].get("id","")),str(names[i].get("type",""))]:
-          					idx=i
-          					break
-          			var step:=int(hits.get(id+"_bet",0))+int(hits.get(id+"_spin",0))+int(hits.get(id+"_deal",0))
-          			if step%2==0:
-          				if canvas.surface_action_is_blocked(id+"_bet"):return "wait"
-          				var chips:Array=view.get("chip_denominations",[])
-          				var pick:=chips.find(int(view.get("table_minimum",view.get("rules",{}).get("outside_min_each",1))))
-          				if pick<0:pick=0
-          				var minimum:=int(view.get("table_minimum",view.get("rules",{}).get("outside_min_each",1)))
-          				print("CHIPS ",id," ",minimum," ",chips," ",idx)
-          				app._on_game_surface_action(id+"_chip",pick)
-          				for tap in maxi(0,ceili(float(minimum)/chips[pick])-1):app._on_game_surface_action(id+"_bet",idx)
-          				action=id+"_bet"
-          			else:
-          				action=id+("_spin" if id=="roulette" else "_deal")
-          				idx=0
-          		"crew_draw_poker":
-          			var ids:Array=game.legal_actions(r,r.current_environment).map(func(row):return row.get("id",""))
-          			for command in ["call","fold","check","draw","deal","observe","new_session","answer_duty","choose_company","hide_table"]+ids:
-          				if command in ids:
-          					app._on_game_surface_action("poker_"+command,0)
-          					return command
-          			return "wait"
-          		"bar_dice":
-          			if not game.wager_activity_incomplete(r,r.current_environment,ui):
-          				app._on_game_surface_action("bar_dice_stake",0)
-          				action="bar_dice_roll"
-          			else:
-          				action="bar_dice_resolve" if controls.has("bar_dice_resolve") else "bar_dice_shake"
-          		"scratch_tickets","pull_tabs":
-          			var cycle:Array=["scratch_buy","scratch_collect_tray","scratch_all","scratch_file_ticket"] if id=="scratch_tickets" else ["pull_tab_buy","pull_tab_collect_tray","pull_tab_auto_open","pull_tab_reveal_next","pull_tab_file_ticket"]
-          			var turn:=0
-          			for item in cycle:turn+=int(hits.get(item,0))
-          			action=str(cycle[turn%cycle.size()])
-          			idx=int(controls.get(action,0))
-          		"coin_pusher":
-          			action="coin_pusher_drop"
-          		"slot":
-          			action="slot_spin"
-          		_:
-          			var commands:Array=["claw_confirm","claw_carry","claw_drop","claw_play"]
-          			for candidate in commands:
-          				if controls.has(candidate):
-          					action=candidate
-          					idx=int(controls[candidate])
-          					break
-          			if action.is_empty() and not hits.has("unknown"):print("NO ACTION ",id," ",controls.keys())
-          	if action.is_empty():return "unknown"
-          	if canvas.surface_action_is_blocked(action):return "wait"
-          	app._on_game_surface_action(action,idx)
-          	return action
-          
-          func _install_room(app: FoundationMain, venue: String, layer: String) -> bool:
-          	var run := app.run_state
-          	var archetype := app.library.environment_archetype(venue)
-          	var room := EnvironmentInstance.from_archetype_layer(archetype, layer, 1, run.create_rng("fixtures"), app.library)
-          	if venue == "corner_store":
-          		# This store can roll four different cabinets.
-          		for index in range(24):
-          			if "claw_machine" in room.game_ids:
-          				break
-          			room = EnvironmentInstance.from_archetype(archetype, 1, run.create_rng("store-%d" % index), app.library)
-          	if not run.set_environment(room.to_dict()).get("ok", false):
-          		return false
-          	app._prepare_room_presentation_at_boundary()
-          	return true
-          
-          
-          func _open_and_leave(app: FoundationMain, game_id: String) -> String:
-          	var object_id := ""
-          	var action_key := ""
-          	for row: Dictionary in app._interactable_object_view_list():
-          		if row.get("object_type") == "game" and row.get("source_id") == game_id and row.get("enabled", true):
-          			object_id = str(row.get("object_id", ""))
-          			break
-          		# On a full Gas Station floor, Nell's counter sells the required Pull Tabs.
-          		for action: Dictionary in row.get("attached_room_actions", []):
-          			var record: Dictionary = action.get("record", {})
-          			if record.get("object_type") == "game" and record.get("source_id") == game_id and action.get("enabled", false):
-          				object_id = str(row.get("object_id", ""))
-          				action_key = str(action.get("key", ""))
-          				break
-          		if not object_id.is_empty():
-          			break
-          	if object_id.is_empty():
-          		var available := []
-          		for row: Dictionary in app._interactable_object_view_list():
-          			available.append(row.get("object_id", ""))
-          		return "No playable room object in %s" % [available]
-          	var activated := app.activate_interactable_object(object_id) if action_key.is_empty() else app._activate_attached_room_action(object_id, action_key)
-          	if not activated:
-          		return "The room rejected activation of " + object_id
-          	for frame in range(500):
-          		if app._pending_cabinet_open.is_empty():
-          			break
-          		await get_tree().process_frame
-          	await get_tree().process_frame
-          	if not app._pending_cabinet_open.is_empty() or app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null or app.current_game.get_id() != game_id or app.dev_game_test_mode or app.dev_environment_test_mode:
-          		return "The room did not open its normal game module."
-          	if app.current_game.actions(app.run_state, app.run_state.current_environment).is_empty():
-          		return "The opened game offered no actions."
-          	return ""
-          
-          '@
-          Set-Content -LiteralPath $file -Value $code -Encoding utf8NoBOM
-          Set-Content -LiteralPath (Join-Path $dir 'override.cfg') -Value ('[autoload]'+[Environment]::NewLine+'Probe="*'+$file.Replace('\','/')+'"') -Encoding utf8NoBOM
-          foreach ($session in 1,2){
-          $log=Join-Path $env:RUNNER_TEMP "windows-extracted-$session.log"
-          $game=Start-Process -FilePath $bin.FullName -WorkingDirectory $dir -WindowStyle Hidden -PassThru -ArgumentList @('--headless','--audio-driver','Dummy','--rendering-method','gl_compatibility','--resolution','640x360','--disable-vsync','--quit-after','18000','--log-file',('"'+$log+'"'))
-          if (!$game.WaitForExit(420000)) {$game.Kill(); throw 'Native test timeout'}
-          $lines=Get-Content $log
-          $lines | Select-Object -Last 100
-          if ($game.ExitCode -ne 0 -or !($lines -match 'OBSERVATIONS_COMPLETE') -or $lines -match 'ERROR:|Failed to load') {throw 'Incomplete cold process'}
+          # Godot can exit successfully after a script fails to compile.
+          godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/import.log"; then
+            echo "::error::Godot reported a script error during import."
+            exit 1
+          fi
+      - name: Run core game tests
+        if: github.event_name != 'workflow_dispatch'
+        # Each case boots its own process, and travel includes a cold Continue.
+        run: timeout --kill-after=10s 8m godot --headless --path . --script res://tests/run_all.gd
+      - name: Check no-input room and game animation
+        if: github.event_name != 'workflow_dispatch'
+        run: godot --headless --path . --script res://scripts/tests/animation_liveness_without_pointer_check.gd
+      - name: Run standalone checks and play the four routes
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          SELECTION: ${{ inputs.selection }}
+        run: |
+          failed=0
+          selected=0
+          check() {
+            local script="$1" name="${1##*/}" log="$RUNNER_TEMP/${1##*/}.log"
+            if [[ "$SELECTION" != all && "$SELECTION" != "$name" ]]; then
+              [[ "$SELECTION" == standalone && "$script" != ending_solvers/* ]] || return 0
+            fi
+            selected=$((selected + 1))
+            shift
+            export BTH_QA_RUN_DIR="$RUNNER_TEMP/$name"
+            export XDG_DATA_HOME="$BTH_QA_RUN_DIR/data" XDG_CONFIG_HOME="$BTH_QA_RUN_DIR/config"
+            export XDG_CACHE_HOME="$BTH_QA_RUN_DIR/cache"
+            local engine=(godot --headless)
+            local args=(--path . --script "res://tests/$script.gd")
+            local limit=5m
+            if [[ "$name" == scratch_vendor_check || "$name" == craps_practice_table_check ]]; then
+              # The wallet needs window hit testing. Headless mode disables the payout cue.
+              engine=(xvfb-run -a godot --audio-driver Dummy --rendering-method gl_compatibility)
+            elif [[ "$script" == ending_solvers/* ]]; then
+              limit=18m
+              args+=(--fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "$@")
+            fi
+            echo "::group::$name"
+            if ! timeout --kill-after=10s "$limit" "${engine[@]}" "${args[@]}" > "$log" 2>&1 ||
+               grep -q 'SCRIPT ERROR:' "$log"; then
+              grep -m 10 -A 3 'ERROR:' "$log" || true
+              tail -n 15 "$log"
+              echo "::error::$name failed"
+              failed=1
+            elif [[ "$script" == ending_solvers/* ]]; then
+              if ! sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '
+                {seed,reason,actions,ending,victory},
+                (.actions > 0 and (.reason == "terminal" or .reason == "Bronze claimed"))'; then
+                tail -n 10 "$log"
+                echo "::error::$name stopped before reaching an ending"
+                failed=1
+              fi
+            else
+              tail -n 5 "$log"
+            fi
+            echo "::endgroup::"
           }
+          for test in collectible_economy_check craps_practice_table_check scratch_ticket_balance_check \
+              scratch_ticket_depth_check scratch_vendor_check scratch_vendor_price_screen_check \
+              test_scratch_mat_audio ticket_market_monitors_check; do
+            check "$test"
+          done
+          check ending_solvers/first_night_solver --seed=FIRST-NIGHT-ACE-17
+          check ending_solvers/gold_card_solver/gold_card_solver --seed=MOON-TALLY-169 --route=target_stakes --policy=risk_aware
+          check ending_solvers/crew_heist_solver/crew_heist_solver --seed=RW06-HEIST-AUDIT-0013 --route=the_count
+          check ending_solvers/rourke_solver/rourke_solver --seed=RW06-CLEAN-ROUTE-01 --route=profit_trigger
+          test "$selected" -gt 0
+          exit "$failed"
