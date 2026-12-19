@@ -1,85 +1,64 @@
-name: Playtest recovery checks
+name: Game tests
+
 on:
   push:
     branches: [codex/playtest-070-probes]
 permissions:
   contents: read
+
 jobs:
-  route:
-    runs-on: ubuntu-latest
-    timeout-minutes: 28
+  game-tests:
     strategy:
       fail-fast: false
-      max-parallel: 6
       matrix:
-        include:
-          - {route: gold, seed: "PLAYTEST-GOLD-01", ref: "ad6fecb20fc758ca591845de0342baddec2fd2d1"}
-          - {route: gold, seed: "EB20EC6683712274", ref: "ad6fecb20fc758ca591845de0342baddec2fd2d1"}
-          - {route: gold, seed: "PLAYTEST-GOLD-02", ref: "ad6fecb20fc758ca591845de0342baddec2fd2d1"}
-          - {route: first, seed: "PLAYTEST-FIRST-03", ref: "ad6fecb20fc758ca591845de0342baddec2fd2d1"}
-    name: ${{ matrix.route }} ${{ matrix.seed }} ${{ matrix.ref }}
+        type: [boundaries]
+    name: ${{ matrix.type }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 12 }}
     env:
-      ROUTE: ${{ matrix.route }}
-      SEED: ${{ matrix.seed }}
+      PROBE: ${{ matrix.type }}
+      GODOT_VERSION: "4.6"
     steps:
       - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          ref: ${{ matrix.ref }}
-      - name: Play through the visible controls
+      - name: Install Godot
+        shell: bash
+        run: |
+          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/${archive}.zip" \
+            --output "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import resources
+        shell: bash
+        run: |
+          # Godot can exit successfully after a script fails to compile.
+          godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/import.log"; then
+            echo "::error::Godot reported a script error during import."
+            exit 1
+          fi
+      - name: Check the original game with isolated money traces
         shell: bash
         run: |
           set -eu
-          cd "$GITHUB_WORKSPACE"
-          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$BTH_QA_RUN_DIR"
-          archive=Godot_v4.6-stable_linux.x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.6-stable/$archive.zip" -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          godot="$RUNNER_TEMP/$archive"
-          opts=()
-          case "$ROUTE" in
-          gold) script=gold_card_solver/gold_card_solver; opts+=(--route=target_stakes --policy=risk_aware) ;;
-          first) script=first_night_solver
-            if [[ "$SEED" != FIRST-NIGHT-ACE-17 ]]; then
-              echo "QA-only variation of the fixed First Night challenge"
-              if [[ "$SEED" == PLAYTEST-FIRST-02 ]]; then
-              sed -i '/var result := SolverEngine.decide_for_goal/i\\tif view.get("coach", {}).get("lesson_id", "") == "tutorial_blackjack_count_all" and view.get("game", {}).get("phase", "") == "betting" and view.game.get("can_deal", false):\n\t\tprint("QA_DEAL_AFTER_NATURAL")\n\t\treturn "click_action blackjack_deal 0"' tests/ending_solvers/first_night_solver.gd
-              sed -i 's/if bool(exact_object.get("disabled", false)) or not bool(exact_object.get("enabled", true)) or not bool(exact_object.get("interactive", true)):/if exact_id != "cage_gift_item:0" and (bool(exact_object.get("disabled", false)) or not bool(exact_object.get("enabled", true)) or not bool(exact_object.get("interactive", true))):/' tests/ending_solvers/ending_solver/visible_host.gd
-              fi
-              sed -i "s/FIRST-NIGHT-ACE-17/$SEED/g" data/challenges/challenges.json tests/ending_solvers/first_night_solver.gd
-            fi ;;
-          crew) script=crew_heist_solver/crew_heist_solver; opts+=(--route=the_count) ;;
-          rourke) script=rourke_solver/rourke_solver; opts+=(--route=profit_trigger) ;;
-          esac
-          "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
-          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          if [[ "$SEED" == PLAYTEST-CREW-03 ]]; then
-          sed -i 's/(phase == "betting" and bool(game.get("boss_duel_active", false)))/phase == "betting"/' tests/ending_solvers/ending_solver/player_run_solver.gd
-          fi
-          if [[ "$SEED" == PLAYTEST-ROURKE-03 ]]; then
-          sed -i '/func _decide(view: Dictionary) -> String:/a\\tif view.get("talk", {}).get("event_id") == "suspicious_patron" and "talk_down" in view.talk.get("choice_ids", []):\n\t\tprint("QA_CHOOSE_TALK_DOWN")\n\t\treturn "click_choice talk_down"' tests/ending_solvers/ending_solver/player_run_solver.gd
-          fi
           python3 - <<'PY'
           from pathlib import Path
-          p=Path('tests/ending_solvers/ending_solver/player_run_solver.gd')
-          s=p.read_text()
-          h='\tvar rail: Array ='
-          assert s.count(h)==1
-          p.write_text(s.replace(h,'''	var sf: Dictionary = canvas.call("realtime_surface_state")
-          	var st: Dictionary = app.run_state.current_environment.game_states.get("blackjack",{})
-          	var block: bool = app._deferred_embedded_refresh_blocks_current_surface_input()
-          	print("BJ_CLOCK ",[Engine.get_process_frames(), sf.get("surface_refresh_after_animation"),sf.get("deal_started_msec"),sf.get("deal_animation_duration_msec"),sf.get("surface_presentation_time_msec"),canvas.call("surface_presentation_time_msec"),canvas.call("surface_animation_active","blackjack_deal"),block,app.input_policy.simulation_progression_paused(),sf.get("can_deal"),sf.get("ritual_projection",{}).get("phase_id"),st.get("last_deal_started_msec"), st.get("last_deal_animation_id"),app.run_state.bankroll,app.run_state.grand_casino_chips,app._sealed_action_host_ledger(app.run_state,false,false).get("pending_delivery",{}).get("action_id"),sf.get("deal_animation_id")])
-          '''+h))
+          import os
+          Path("tests/x_boundaries.gd").write_text("extends SceneTree\n\nconst MAIN := preload(\"res://scenes/main.tscn\")\nconst ROOMS := [\n\t[\"gas_station_casino\", \"\", [\"scratch_tickets\", \"pull_tabs\"]],\n\t[\"kitty_cat_lounge\", \"\", [\"bar_dice\", \"roulette\"]],\n\t[\"grand_casino\", \"\", [\"slot\", \"video_poker\", \"coin_pusher\", \"blackjack\", \"craps\"]],\n\t[\"grand_casino_high_limit\", \"\", [\"baccarat\"]],\n\t[\"small_underground_casino\", \"back_room\", [\"crew_draw_poker\"]],\n\t[\"corner_store\", \"\", [\"claw_machine\"]],\n]\n\n\nfunc _initialize() -> void:\n\tcall_deferred(\"_run\")\n\n\nfunc _run() -> void:\n\tvar app: FoundationMain = MAIN.instantiate()\n\troot.add_child(app)\n\tapp.continuous_environment_clock_enabled = false\n\tapp.user_settings.coach_tips_enabled = false\n\tapp.user_settings.reduce_motion = true\n\tapp.autosave_slot_id = \"test_room_games\"\n\tawait process_frame\n\tvar opened := {}\n\tvar places := {}\n\tprint(\"PACK START \",OS.get_name(),\" \",ProjectSettings.get_setting(\"application/config/version\"),\" build=\",BuildIdentity.display_version())\n\tvar failures: Array[String] = []\n\tif not app.start_foundation_run(\"CLOSING-ROOM\", {\"modifiers\":{\"home_archetype_id\":\"back_alley\"}},false):\n\t\tfailures.append(\"failed start\")\n\telse:\n\t\tapp.run_state.bankroll = 200\n\t\tawait _present(app,\"gas_station_casino\",app.generator.travel_environment_result(app.run_state,\"gas_station_casino\",true),places,failures)\n\tawait _voyage(app, places, failures)\n\tfor entry: Dictionary in app.library.environment_archetypes:\n\t\tif not places.has(entry.id):\n\t\t\tfailures.append(\"No arrival for \" + str(entry.id))\n\tapp.pending_autosave = false\n\tapp.save_service.wait_for_async_save()\n\tapp.queue_free()\n\tfor frame in range(6):\n\t\tawait process_frame\n\tfor failure in failures:\n\t\tpush_error(failure)\n\tprint(\"BTH_VENUE_COMPLETE \", JSON.stringify({\"ok\":failures.is_empty(),\"games\":opened,\"venues\":places.keys(),\"failures\":failures}))\n\tquit(0 if failures.is_empty() else 1)\n\n\nfunc _present(app: FoundationMain, id: String, status: Dictionary, places: Dictionary, failures: Array[String]) -> bool:\n\tvar room := app.run_state.current_environment\n\tif not status.get(\"ok\", false) or room.get(\"archetype_id\", \"\") != id:\n\t\tfailures.append(\"Trip %s reached %s: %s\" % [id, room.get(\"archetype_id\"), status.get(\"errors\", status.get(\"message\", \"\"))])\n\t\treturn false\n\tapp._prepare_room_presentation_at_boundary()\n\tapp._refresh()\n\tawait process_frame\n\tawait process_frame\n\tif app.dev_game_test_mode or app.dev_environment_test_mode or app.run_state.current_environment.get(\"archetype_id\") != id:\n\t\tfailures.append(\"Room not active after travel: \" + id)\n\t\treturn false\n\tplaces[id] = true\n\t_try_edges(app, id, failures)\n\tprint(\"PACK VENUE \", id, \" \", room.get(\"current_layer_id\", \"\"), \" seed=\", app.run_state.seed_text)\n\treturn true\n\n\nfunc _voyage(app: FoundationMain, places: Dictionary, failures: Array[String]) -> void:\n\tfor home: String in [\"apartment\", \"motel_room\", \"house\"]:\n\t\tif not app.start_foundation_run(\"PACK-HOME-\" + home, {\"modifiers\":{\"home_archetype_id\":home}}, false):\n\t\t\tfailures.append(\"Cannot start at \" + home)\n\t\t\tcontinue\n\t\tvar state := app.run_state\n\t\tstate.bankroll = 200\n\t\tif not await _present(app, \"corner_store\", app.generator.travel_environment_result(state, \"corner_store\", true), places, failures):\n\t\t\tcontinue\n\t\tawait _present(app, home, app.generator.travel_environment_result(state, home, true), places, failures)\n\tfor id: String in [\"back_alley\", \"motel\", \"bar\", \"jazz_club\", \"delta_queen\", \"beach\", \"pawn_shop\", \"kitty_cat_lounge\", \"small_underground_casino\", \"grand_casino\"]:\n\t\tvar origin := \"apartment\" if id == \"back_alley\" else \"back_alley\"\n\t\tif not app.start_foundation_run(\"PACK-TOWN-\" + id, {\"modifiers\":{\"home_archetype_id\":origin}}, false):\n\t\t\tfailures.append(\"Cannot start for \" + id)\n\t\t\tcontinue\n\t\tvar run := app.run_state\n\t\trun.bankroll = 200\n\t\tif id == \"grand_casino\":\n\t\t\trun.narrative_flags[RunState.GRAND_CASINO_INVITATION_EVENT_ID] = true\n\t\tif not await _present(app, id, app.generator.travel_environment_result(run, id, true), places, failures):\n\t\t\tcontinue\n\t\tif id == \"small_underground_casino\":\n\t\t\trun.crew_change_reputation(100)\n\t\t\trun.story_flags[\"rook_escort_punchline_back_room\"] = true\n\t\t\tfor layer: String in [\"casino\", \"back_room\"]:\n\t\t\t\tif layer != run.current_environment.get(\"current_layer_id\"):\n\t\t\t\t\tif not await _present(app, id, app.generator.enter_environment_layer(run, layer, false), places, failures):\n\t\t\t\t\t\tbreak\n\t\tif id == \"grand_casino\":\n\t\t\tif not await _present(app, \"grand_casino_cage\", app.generator.enter_grand_casino_room_result(run, \"grand_casino_cage\"), places, failures):\n\t\t\t\tcontinue\n\t\t\tif not await _present(app, \"grand_casino_high_limit\", app.generator.enter_grand_casino_room_result(run, \"grand_casino_high_limit\"), places, failures):\n\t\t\t\tcontinue\n\t\t\trun.add_suspicion(\"rourke_summons_fixture\", 95)\n\t\t\tif not run.evaluate_environment_objective_state().get(\"showdown_pending\", false):\n\t\t\t\tfailures.append(\"Could not trigger the Rourke summons\")\n\t\t\t\tcontinue\n\t\t\tvar event := EventModule.new()\n\t\t\tevent.setup(app.library.event(RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID), app.library)\n\t\t\tfor choice: String in [\"enter_back_room\", \"keep_everything\", \"face_rourke\"]:\n\t\t\t\tvar action := event.resolve(run, run.current_environment, choice)\n\t\t\t\tif not action.get(\"ok\", false):\n\t\t\t\t\tfailures.append(\"Rourke \" + choice + \" \" + str(action.get(\"messages\", [])))\n\t\t\t\t\tbreak\n\t\t\tawait _present(app, \"grand_casino_back_room\", app.generator.enter_grand_casino_room_result(run, \"grand_casino_back_room\"), places, failures)\n\nfunc _try_edges(app: FoundationMain, id: String, failures: Array[String]) -> void:\n\tfor trial in [\"zero\", \"one\", \"midnight\", \"closing\"]:\n\t\tvar run := app.run_state.detached_host_action_candidate()\n\t\trun.bankroll = 0 if trial==\"zero\" else 1\n\t\trun.grand_casino_chips = 0\n\t\tif trial == \"midnight\":\n\t\t\trun.advance_game_clock_minutes(posmod(1439 - run.game_minute_of_day(), 1440))\n\t\t\trun.advance_game_clock_minutes(2)\n\t\tif trial == \"closing\":\n\t\t\trun.begin_closing_time(run.current_environment,run.game_minute_of_day(),1)\n\t\t\trun.spend_closing_time_grace_action()\n\t\t\tif not run.closing_time_forced_travel_required(): failures.append(id+\" lost closing time\")\n\t\tvar status := RunTerminalEvaluator.evaluate(run,app.library)\n\t\tvar live := RunTerminalEvaluator.evaluate_terminal(run,app.library)\n\t\tvar reasons: Array = []\n\t\tfor k: String in status:\n\t\t\tif k.ends_with(\"_available\") and k!=\"recovery_available\" and status[k]:\n\t\t\t\treasons.append(k)\n\t\tprint(\"END_CHECK \", [id,trial,run.bankroll,status.get(\"reason\"),status.get(\"terminal\"),reasons,run.closing_time_forced_travel_required()])\n\t\tif status.terminal!=live.terminal or (status.failed and str(status.message).is_empty()) or (not status.terminal and not status.recovery_available and not status.wager_available):\n\t\t\tfailures.append(id+\" \"+trial+\" stranded \"+str(status))\n")
           PY
-          log="$RUNNER_TEMP/route.log"
-          code=0
-          timeout --kill-after=10s 24m "$godot" --headless --path . --script "res://tests/ending_solvers/$script.gd" --max-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "--seed=$SEED" "${opts[@]}" > "$log" 2>&1 || code=$?
-          grep 'QA_CHOOSE' "$log" | head -n 5 || true
-          grep 'BJ_CLOCK' "$log" | tail -n 10 | cut -c1-440 || true
-          tail -n 10 "$log" | cut -c1-1400
-          grep -E 'BTH_SOLVER_OVERLAY|ERROR:|Invalid access|Nonexistent function|leaked|Stalled command|access violation' "$log" | sort -u | head -n 20 | cut -c1-900 || true
-          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '{seed,report_seed,reason,actions,ending,victory,last_view}' | cut -c1-8500
-          test "$code" = 0
-          if grep -Eiq 'SCRIPT ERROR|ERROR:|Invalid access|Nonexistent function|leaked|access violation|BTH_SOLVER_OVERLAY|Stalled command' "$log"; then exit 1; fi
-          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -es 'length == 1 and (.[0] | .actions > 0 and (.reason == "terminal" or .reason == "Bronze claimed"))'
+          failed=0
+          launch() {
+            caseid="$1"; testid="$2"; shift 2
+            export BTH_QA_RUN_DIR="$RUNNER_TEMP/$caseid" BTH_TEST_TMPDIR="$RUNNER_TEMP/$caseid"
+            export XDG_DATA_HOME="$BTH_QA_RUN_DIR/data" XDG_CACHE_HOME="$BTH_QA_RUN_DIR/cache" XDG_CONFIG_HOME="$BTH_QA_RUN_DIR/config"
+            mkdir -p "$BTH_QA_RUN_DIR"
+            log="$BTH_QA_RUN_DIR/$testid$#.log"
+            echo "EXERCISE $caseid $testid"
+            timeout --kill-after=5s 145s godot --headless --path . --script res://tests/x_$testid.gd -- "$@" > "$log" 2>&1 || failed=1
+            grep -v '^TRAVEL_SAVE ' "$log" | cut -c1-1250 || true
+            if grep -Eq 'SCRIPT ERROR|^ERROR:|leaked.*at exit' "$log"; then failed=1; fi
+          }
+          launch close boundaries
+          exit "$failed"
