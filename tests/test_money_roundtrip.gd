@@ -92,6 +92,8 @@ func _run() -> void:
 	app.user_settings.coach_tips_enabled = false
 	app._ensure_full_content_library_loaded()
 	_check_cage_chip_purchase()
+	if OS.get_cmdline_user_args().is_empty() or "blackjack" in OS.get_cmdline_user_args():
+		await _check_blackjack_after_video_poker()
 	for definition in app.library.games:
 		var game_id := str(definition["id"])
 		if not OS.get_cmdline_user_args().is_empty() and not game_id in OS.get_cmdline_user_args():
@@ -116,7 +118,6 @@ func _run() -> void:
 			await _check_blackjack_cold_redeal()
 			await _check_blackjack_cached_history()
 			await _check_blackjack_cufflinks()
-			await _check_blackjack_after_video_poker()
 			await _check_first_gold_blackjack_deal()
 			app.return_to_main_menu()
 		elif game_id == "slot":
@@ -440,6 +441,8 @@ func _check_blackjack_cufflinks() -> void:
 		restored.from_dict(run.to_dict())
 		if _account(restored) != settled or restored.suspicion_level() != settled_heat:
 			_fail(GAME, "restoring the caught peek changed Heat, money or cufflinks custody")
+		if all_in:
+			app.return_to_main_menu()
 
 
 func _check_eye_in_the_sky() -> void:
@@ -636,9 +639,6 @@ func _check_blackjack_cold_redeal() -> void:
 func _check_blackjack_after_video_poker() -> void:
 	const GAME := "blackjack"
 	const FLOOR := RunState.GRAND_CASINO_ARCHETYPE_ID
-	if app.current_game != null:
-		app.back_to_environment()
-	app.close_game_test_menu()
 	if not app.start_foundation_run("Moon", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
 		_fail(GAME, "could not start the two-table run")
 		return
@@ -662,6 +662,7 @@ func _check_blackjack_after_video_poker() -> void:
 		_fail(GAME, "no open ten-chip hand before leaving: " + _message())
 		return
 	app.back_to_environment()
+	app._refresh()
 	if not app.activate_interactable_object("game:video_poker", true):
 		_fail(GAME, "could not switch tables: " + _message())
 		return
