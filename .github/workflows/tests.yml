@@ -1,4 +1,4 @@
-name: Web travel profiling
+name: Underground frame breakdown
 on:
   push:
     branches: [codex/playtest-070-probes]
@@ -6,13 +6,9 @@ permissions:
   contents: read
 
 jobs:
-  web-memory:
+  verify-depot:
     runs-on: windows-latest
     timeout-minutes: 55
-    env:
-      GIT_CONFIG_COUNT: '1'
-      GIT_CONFIG_KEY_0: core.autocrlf
-      GIT_CONFIG_VALUE_0: 'false'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -22,140 +18,216 @@ jobs:
         run: |
           ./tools/install_godot.ps1
           ./tools/install_export_templates.ps1
-      - name: Build and verify the pinned release template
+      - name: Export a clean Windows candidate
+        run: |
+          $godot = Get-ChildItem .tools/godot-*/*_console.exe
+          # The headless editor loads the debug binding while exporting the release DLL.
+          ./tools/build_native_solver.ps1 -Platform Windows -Target template_debug -GodotPath $godot.FullName -Jobs 3
+          if (git status --porcelain) { git status --short; throw "The candidate checkout changed before export." }
+          ./tools/export_itch.ps1 -Target windows -NoPackage
+          git status --short
+      - name: Play at the normal Underground table with no artificial clock
         run: |
           $ErrorActionPreference='Stop'
-          $source = Join-Path $PWD '.tools/native_solver/godot-source'
-          $rev = (Get-Content native/coin_pusher/toolchain.lock.json -Raw | ConvertFrom-Json).godot.commit
-          git init -q $source
-          git -C $source fetch --no-tags --depth=1 https://github.com/godotengine/godot.git $rev
-          if($LASTEXITCODE){ throw 'Missing engine' }
-          git -C $source checkout --detach FETCH_HEAD
-          if($LASTEXITCODE){ throw 'Engine checkout failed' }
-          $build = Join-Path $PWD 'tools/ci_web_template.ps1'
-          if(Test-Path -LiteralPath $build){throw 'Unexpected script'}
-          ./tools/bootstrap_native_solver.ps1 -Target Web
-          $job = (Get-Content tools/build_godot_web_release_template.ps1 -Raw).Replace('"-j", "1"', '"-j", "3"')
-          try {
-            Set-Content -LiteralPath $build -Value $job -Encoding utf8BOM
-            & powershell.exe -NoProfile -NonInteractive -File $build
-            if ($LASTEXITCODE -ne 0) {
-              $template=Join-Path $PWD ('.tools/native_solver/artifacts/' + (Get-Content native/coin_pusher/toolchain.lock.json -Raw | ConvertFrom-Json).web.template)
-              if (Test-Path -LiteralPath $template) {
-                Add-Type -AssemblyName System.IO.Compression
-                Add-Type -AssemblyName System.IO.Compression.FileSystem
-                $sourceZip = [System.IO.Compression.ZipFile]::OpenRead($template)
-                try {
-                    $ms=[System.IO.MemoryStream]::new()
-                    $z=[System.IO.Compression.ZipArchive]::new($ms,[System.IO.Compression.ZipArchiveMode]::Create,$true)
-                    foreach($e in @($sourceZip.Entries | Sort-Object FullName)){
-                        $i=$e.Open()
-                        $data=[System.IO.MemoryStream]::new()
-                        $i.CopyTo($data)
-                        $i.Dispose()
-                        $data.Position=0
-                        Write-Output "$($e.Name) $($e.Length) $($e.CompressedLength) $((Get-FileHash -InputStream $data -Algorithm SHA256).Hash.Substring(0,18))"
-                        $a=$z.CreateEntry($e.FullName,[System.IO.Compression.CompressionLevel]::Optimal)
-                        $a.LastWriteTime=[DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
-                        $o=$a.Open()
-                        $data.Position=0
-                        $data.CopyTo($o)
-                        $o.Dispose()
-                        $data.Dispose()
-                    }
-                    $z.Dispose()
-                    $ms.Position=0
-                    Write-Output "$($PSVersionTable.PSVersion) $((Get-FileHash -InputStream $ms -Algorithm SHA256).Hash)"
-                    $ms.Dispose()
-                }finally{$sourceZip.Dispose()}
-              }
-              throw 'Locked Web verification failed'
-            }
-          } finally {
-            Remove-Item -LiteralPath $build -Force
-          }
-      - name: Export the Web game
-        run: |
-          $godot=Get-ChildItem .tools/godot-*/*_console.exe
-          ./tools/build_native_solver.ps1 -Platform Windows -Target template_debug -GodotPath $godot.FullName -Jobs 3
-          if(git status --porcelain){ git status --short; throw 'Dirty checkout' }
-          ./tools/export_itch.ps1 -Target web -NoPackage
-      - name: Observe Skip Tutorial and a two-way journey at normal and 4x CPU throttling
-        timeout-minutes: 22
-        shell: python
-        run: |
-          from pathlib import Path
-          import os,sys,time,threading,functools,http.server,subprocess,json
-          sys.path.insert(0,str(Path('tools').resolve()))
-          from serve_web_server import IsolatedHandler
-          web=next(Path('builds/staging').glob('*/web/index.html')).parent
-          script="extends Node\nvar stage:=\"boot\"\nvar prior:=-1\nvar intervals:={}\nfunc _process(_dt:float)->void:\n\tvar now:=Time.get_ticks_msec()\n\tif not intervals.has(stage):intervals[stage]=[]\n\tif prior>=0:intervals[stage].append(now-prior)\n\tprior=now\nfunc _ready()->void:\n\tcall_deferred(\"_run\")\nfunc _run()->void:\n\tfor k in 10: await get_tree().process_frame\n\tvar app:FoundationMain=get_tree().current_scene\n\tprint(\"CANDIDATE \",BuildIdentity.display_version(),\" startup \",Time.get_ticks_msec())\n\tapp.autosave_slot_id=\"map_performance\"\n\tapp.user_settings.reduce_motion=false\n\tstage=\"First Night\"\n\tvar ok:=app.start_tutorial_run()\n\tprint(\"BEGIN \",ok)\n\tfor k in 35:await get_tree().process_frame\n\tstage=\"Skip Tutorial\"\n\tapp.request_skip_tutorial()\n\tawait get_tree().process_frame\n\tapp.tutorial_skip_dialog.hide()\n\tapp.tutorial_skip_dialog.confirmed.emit()\n\tfor k in 26:await get_tree().process_frame\n\tprint(\"SKIP \",app.run_state==null,\" \",app.profile_inventory.tutorial_completed)\n\tstage=\"Apartment\"\n\tapp.user_settings.coach_tips_enabled=false\n\tvar started:=app.start_foundation_run(\"ROOM-GAMES-gas_station_casino\",{\"modifiers\":{\"home_archetype_id\":\"apartment\"}},false)\n\tprint(\"NEW \",started)\n\tif not started:\n\t\tget_tree().quit(1)\n\t\treturn\n\tapp.run_state.bankroll=200\n\tfor k in 32: await get_tree().process_frame\n\tfor target in [\"gas_station_casino\",\"apartment\"]:\n\t\tstage=\"Inspect \"+str(target)\n\t\tprint(\"MAP \",app.open_world_map())\n\t\tfor k in 16:await get_tree().process_frame\n\t\tprint(\"CHOOSE \",target,\" \",app.select_world_map_node(target))\n\t\tfor k in 14:await get_tree().process_frame\n\t\tstage=\"Ride \"+str(target)\n\t\tvar trip:=app.confirm_world_map_travel()\n\t\tprint(\"GO \",trip.get(\"ok\",false),\" \",trip.get(\"errors\",[]))\n\t\tif not trip.get(\"ok\",false):\n\t\t\tapp.close_world_map()\n\t\t\tprint(\"ALTERNATE \",app.select_travel_option(target) and app.confirm_selected_travel(true))\n\t\tfor k in 1400:\n\t\t\tawait get_tree().process_frame\n\t\t\tif app.travel_presentation_active and app.travel_cinematic_overlay.phase==\"receipt\":app.travel_cinematic_overlay.acknowledge()\n\t\t\tif k>12 and not app._player_map_travel_staged and not app.travel_presentation_active and not app.travel_transition_active:break\n\t\tstage=\"Arrival \"+str(target)\n\t\tfor k in 30:await get_tree().process_frame\n\t\tprint(\"ARRIVAL \",target,\" \",app.run_state.current_environment.get(\"archetype_id\"),\" \",app.run_state.bankroll,\" \",app.current_overlay_state_snapshot(true).get(\"violations\",[]))\n\t\tif app.run_state.current_environment.get(\"archetype_id\")!=target:break\n\t\tapp.back_to_environment()\n\tstage=\"Manual Save\"\n\tvar original:=[app.run_state.bankroll,app.run_state.current_world_node_id(),app.run_state.inventory.duplicate(true)]\n\tapp.open_run_menu()\n\tif app._run_menu_is_visible():\n\t\tawait app.save_run_from_menu()\n\t\tfor k in 400:\n\t\t\tawait get_tree().process_frame\n\t\t\tif app._desktop_manual_save_generation<=0 and not app._web_manual_save_pending:break\n\t\tif app.return_to_main_menu() and app.load_foundation_run():\n\t\t\tprint(\"RESTORE \",original==[app.run_state.bankroll,app.run_state.current_world_node_id(),app.run_state.inventory])\n\tfor k in 15:await get_tree().process_frame\n\tfor key in intervals:\n\t\tvar a:Array=intervals[key]\n\t\tif a.is_empty():continue\n\t\ta.sort()\n\t\tprint(\"SAMPLE \",key,\" frames \",a.size(),\" p50 \",a[int(a.size()*0.50)],\" p95 \",a[int(a.size()*0.95)],\" max \",a[-1])\n\tapp.save_service.wait_for_async_save()\n\tapp.return_to_main_menu()\n\tfor k in 65:await get_tree().process_frame\n\tapp.script_prewarm_stopping=true\n\tvar prewarm:Thread=app.script_prewarm_thread\n\twhile prewarm!=null and prewarm.is_alive():await get_tree().process_frame\n\tapp.queue_free()\n\tfor k in 8:await get_tree().process_frame\n\tget_tree().quit(0)\n"
-          preload="""const say=(...items)=>{let row=items.join(' '); console.log(row);fetch('/measure',{method:'POST',body:row})};
-          engine.preloadFile(new TextEncoder().encode('[autoload]\\nWatch="*/watch.gd"\\n'),'/override.cfg');
-          engine.preloadFile(new TextEncoder().encode(QA_SCRIPT),'/watch.gd');
-          engine.startGame({
-          onPrint:say,
-          onPrintError:(...items)=>say('STDERR',...items),
-          onExit:code=>say('QA_TERMINATED',code),"""
-          markup=(web/'index.html').read_text('utf8').replace('engine.startGame({',preload.replace('QA_SCRIPT',json.dumps(script))).encode()
-          assert b'watch.gd' in markup
-          # The headless runner keeps only this test page and a disposable Chrome profile.
-          node="""const fs=require('node:fs'),path=require('node:path');
-          async function run(){
-           const dir=process.argv[1],rate=Number(process.argv[2]),root=process.argv[3];
-           const info=path.join(dir,'DevToolsActivePort');
-           for(let i=0;i<150&&!fs.existsSync(info);i++)await new Promise(ok=>setTimeout(ok,100));
-           const port=parseInt(fs.readFileSync(info,'utf8'),10);
-           const tabs=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
-           const pages=tabs.filter(t=>t.type==='page');
-           if(pages.length!==1)throw Error('Expected one test page');
-           const ws=new WebSocket(pages[0].webSocketDebuggerUrl);
-           ws.onopen=()=>ws.send(JSON.stringify({id:1,method:'Emulation.setCPUThrottlingRate',params:{rate}}));
-           ws.onmessage=async e=>{const m=JSON.parse(e.data);if(m.id!==1)return;if(m.error)throw Error(JSON.stringify(m.error)); console.log('CPU',rate,'verified'); await fetch(root+'throttled')};
-           ws.onclose=()=>process.exit(0);
-          }
-          run().catch(e=>{console.error(e);process.exit(1)})"""
-          class Page(IsolatedHandler):
-              def log_message(self,*args):pass
-              def do_POST(self):
-                  rec=self.rfile.read(int(self.headers['Content-Length'])).decode('utf8','replace')
-                  notes.append(rec)
-                  print(rec[:300],flush=True)
-                  if 'QA_TERMINATED' in rec or 'SCRIPT ERROR' in rec or 'Failed to load script' in rec:end.set()
-                  self.send_response(204);self.end_headers()
-              def page(self,html):
-                  self.send_response(200);self.send_header('Content-Type','text/html');self.send_header('Content-Length',str(len(html)));self.end_headers();self.wfile.write(html)
-              def do_GET(self):
-                  if self.path=='/':
-                      self.page(b'<!doctype html><img src="/wait"><iframe width="1280" height="720" src="/web/index.html"></iframe>')
-                  elif self.path=='/throttled':
-                      self.send_response(204);self.end_headers()
-                      gated.set()
-                  elif self.path=='/wait':
-                      if gated.wait(30):end.wait(520)
-                      time.sleep(2)
-                      self.send_response(204);self.end_headers()
-                  elif self.path=='/web/index.html':
-                      if gated.wait(30):self.page(markup)
-                      else:self.send_error(503)
-                  elif self.path.startswith('/web/') and self.path=='/web/'+Path(self.path).name:super().do_GET()
-                  else:self.send_error(404)
-          for rate in [4,1]:
-              notes=[]
-              end,gated=threading.Event(),threading.Event()
-              host=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Page,directory=str(web.parent)))
-              threading.Thread(target=host.serve_forever,daemon=True).start()
-              root='http://127.0.0.1:%d/'%host.server_port
-              user=Path(os.environ['RUNNER_TEMP'])/('web-road-'+str(rate))
-              assert not user.exists()
-              chrome=Path(os.environ['ProgramFiles'])/'Google/Chrome/Application/chrome.exe'
-              cmd=[str(chrome),'--no-first-run','--no-default-browser-check','--headless','--use-angle=swiftshader','--disable-background-networking','--window-size=1320,800','--autoplay-policy=no-user-gesture-required','--mute-audio','--user-data-dir='+str(user),'--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--dump-dom',root]
-              with subprocess.Popen(cmd,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL) as browser:
-                  try:
-                      subprocess.run(['node','-e',node,str(user),str(rate),root],timeout=565,check=True)
-                      if not end.wait(12):raise RuntimeError("No engine completion signal")
-                      if browser.poll()==None:browser.terminate()
-                  finally:
-                      if browser.poll()==None: browser.terminate()
-              host.shutdown()
-              assert gated.is_set() and 'RESTORE true' in notes and 'QA_TERMINATED 0' in notes and any('SAMPLE' in r for r in notes) and not any('ERROR:' in r for r in notes)
+          $bin=Get-ChildItem -Recurse -LiteralPath 'builds/staging' -Filter '*.exe' | Where-Object { $_.Directory.Name -eq 'windows' } | Select-Object -First 1
+          $dir=$bin.DirectoryName
+          $file=Join-Path $dir 'probe.gd'
+          $code=@'
+          extends Node
+          
+          var timings:={}
+          var frame_start:=0
+          var prev_end:=0
+          var draw_end:=0
+          var frame_of_hand:=0
+          
+          func is_live()->bool:
+          	return true
+          
+          func begin_foundation_frame()->void:
+          	timings.clear()
+          	frame_start=Time.get_ticks_usec()
+          	prev_end=0
+          	draw_end=0
+          
+          func record_foundation_subsystem_usec(label:String,duration:int)->void:
+          	timings[label]=int(timings.get(label,0))+duration
+          
+          func before_draw()->void:
+          	prev_end=Time.get_ticks_usec()
+          
+          func after_draw()->void:
+          	draw_end=Time.get_ticks_usec()
+          
+          func _ready() -> void:
+          	call_deferred("_run")
+          
+          func _account(app: FoundationMain) -> Dictionary:
+          	return {"entries":app.run_state.story_log.filter(func(entry): return entry.get("type","")=="game_action" and entry.get("game_id","")=="blackjack").size()}
+          
+          func _incomplete(app: FoundationMain) -> bool:
+          	return app.current_game != null and app.current_game.wager_activity_incomplete(app.run_state,app.run_state.current_environment,app._current_game_surface_ui_state())
+          
+          func _run() -> void:
+          	await get_tree().create_timer(4.0).timeout
+          	var app: FoundationMain=get_tree().current_scene
+          	app.user_settings.coach_tips_enabled=false
+          	app.user_settings.reduce_motion=false
+          	app.user_settings.drunk_effect_mode="distortion"
+          	print("MODE ",app.user_settings.drunk_effect_mode)
+          	app.autosave_slot_id="underground"
+          	print("BUILD ",BuildIdentity.display_version())
+          	var venue:="small_underground_casino"
+          	if not app.start_foundation_run("PACK-TOWN-"+venue, {"modifiers":{"home_archetype_id":"back_alley"}}, false):
+          		push_error("No run")
+          		get_tree().quit(1)
+          		return
+          	var run:=app.run_state
+          	run.bankroll=5000
+          	await get_tree().create_timer(2.0).timeout
+          	var arrival:=app.generator.travel_environment_result(run,venue,true)
+          	if not arrival.get("ok",false):
+          		push_error("Cannot reach Underground")
+          		get_tree().quit(1)
+          		return
+          	run.crew_change_reputation(100)
+          	run.story_flags["rook_escort_punchline_back_room"]=true
+          	var entered:=app.generator.enter_environment_layer(run,"casino",false)
+          	app._prepare_room_presentation_at_boundary()
+          	app._refresh()
+          	print("ENTRY ",entered.get("ok",false)," ",run.current_environment.get("game_ids"))
+          	await get_tree().create_timer(3.0).timeout
+          	var message:=await _open_tabs(app,"blackjack")
+          	if not message.is_empty():
+          		push_error(message)
+          		get_tree().quit(1)
+          		return
+          	print("ROOM ",app.run_state.current_environment.get("archetype_id")," ",app.run_state.seed_text, " canvas=",app.game_surface_canvas.is_processing())
+          	await get_tree().create_timer(2.0).timeout
+          	var original=app._foundation_perf_sink
+          	app._foundation_perf_sink=self
+          	RenderingServer.frame_pre_draw.connect(before_draw)
+          	RenderingServer.frame_post_draw.connect(after_draw)
+          	var gaps:=PackedInt32Array()
+          	var started:=Time.get_ticks_msec()
+          	var previous:=started
+          	var origin:="room"
+          	var query_time:=0
+          	for hand in range(36):
+          		if app.run_state == null or app.current_game == null: break
+          		app.run_state.drunk_level=RunState.ALCOHOL_MAX
+          		var before:=_account(app)
+          		var offset:=app.run_state.story_log.size()
+          		var elapsed:=Time.get_ticks_msec()
+          		var gap_start:=gaps.size()
+          		var status:=0
+          		var sent:=0
+          		var settled:=false
+          		var deal_ms:=-1
+          		var stand_ms:=-1
+          		while Time.get_ticks_msec()-elapsed<60000:
+          			await get_tree().process_frame
+          			var now:=Time.get_ticks_msec()
+          			gaps.append(now-previous)
+          			if now-previous>=210 and frame_start>0:
+          				print("WHERE ",hand+1," ",status," gap ",now-previous," main_us ",prev_end-frame_start," draw_us ",draw_end-prev_end," after_us ",Time.get_ticks_usec()-draw_end," time ",app.run_state.game_clock_minutes," ",JSON.stringify(timings))
+          			if now-previous>=160: print("GAP ",hand+1," phase ",status," ms ",now-previous," prev ",origin," harness_ms ",query_time," process ",Performance.get_monitor(Performance.TIME_PROCESS)," physics ",Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)," draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," save_pending ",app.pending_autosave," writing ",app.save_service.async_save_in_flight()," app ",app.game_surface_canvas.state.get("phase")," elapsed ",now-elapsed)
+          			origin="frame"
+          			query_time=0
+          			previous=now
+          			if now-sent<160: continue
+          			var view:Dictionary=app.game_surface_canvas.state
+          			var data:=_account(app)
+          			if not _incomplete(app) and data.entries>=before.entries+2:
+          				settled=true
+          				break
+          			var talking:=app.current_talk_dock_snapshot()
+          			var popup:=app.current_event_choice_popup_snapshot()
+          			query_time=Time.get_ticks_msec()-now
+          			origin="poll"
+          			if talking.get("visible",false) and not talking.get("choice_ids",[]).is_empty():
+          				origin="talk:"+str(talking.event_id)+":"+str(talking.choice_ids[0])
+          				app._on_talk_dock_choice_requested(talking.event_id,talking.choice_ids[0])
+          				print("EVENT ",hand+1," ",origin," cost ",Time.get_ticks_msec()-now)
+          				sent=now
+          			elif popup.get("visible",false) and not popup.get("choice_ids",[]).is_empty():
+          				origin="popup:"+str(popup.event_id)
+          				app.select_event_choice(popup.event_id,popup.choice_ids[0])
+          				print("EVENT ",hand+1," ",origin," cost ",Time.get_ticks_msec()-now)
+          				sent=now
+          			elif data.entries==before.entries and view.get("can_deal",false) and not app.game_surface_canvas.surface_action_is_blocked("blackjack_deal"):
+          				app._on_game_surface_action("blackjack_deal",0)
+          				origin="deal"
+          				deal_ms=Time.get_ticks_msec()-now
+          				status=1
+          				sent=now
+          			elif view.get("can_stand",false) and not app.game_surface_canvas.surface_action_is_blocked("blackjack_stand"):
+          				app._on_game_surface_action("blackjack_stand",0)
+          				origin="stand"
+          				stand_ms=Time.get_ticks_msec()-now
+          				status=2
+          				sent=now
+          		origin="settled"
+          		var slice:=gaps.slice(gap_start)
+          		slice.sort()
+          		print("FRAMES ",hand+1," count ",slice.size()," median ",slice[int(slice.size()*0.5)]," p95 ",slice[int(slice.size()*0.95)]," peak ",slice[-1], " mem ",OS.get_static_memory_usage()," objects ", Performance.get_monitor(Performance.OBJECT_COUNT), " draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+          		print("HAND ",hand+1," entries ",before.entries," -> ",_account(app).entries," deal/stand ",deal_ms,"/",stand_ms," ms. Elapsed ",Time.get_ticks_msec()-elapsed,". ",str(app.last_game_result.get("message","")).left(140))
+          		if not settled :
+          			print("STATE ",str(app.current_overlay_state_snapshot(true)).left(700)," view ",app.game_surface_canvas.state.get("phase")," legal ",app.current_screen)
+          			push_error("blackjack no settlement")
+          			break
+          	app._foundation_perf_sink=original
+          	RenderingServer.frame_pre_draw.disconnect(before_draw)
+          	RenderingServer.frame_post_draw.disconnect(after_draw)
+          	gaps.sort()
+          	print("TOTAL ",Time.get_ticks_msec()-started," frames ",gaps.size()," p50 ",gaps[int(gaps.size()*0.50)]," p95 ",gaps[int(gaps.size()*0.95)]," maximum ",gaps[-1])
+          	app.save_service.wait_for_async_save()
+          	app.back_to_environment()
+          	app.return_to_main_menu()
+          	for frame in range(30): await get_tree().process_frame
+          	get_tree().quit(0)
+          
+          func _open_tabs(app: FoundationMain, game_id: String) -> String:
+          	var object_id := ""
+          	var action_key := ""
+          	for row: Dictionary in app._interactable_object_view_list():
+          		if row.get("object_type") == "game" and row.get("source_id") == game_id and row.get("enabled", true):
+          			object_id = str(row.get("object_id", ""))
+          			break
+          		# On a full Gas Station floor, Nell's counter sells the required Pull Tabs.
+          		for action: Dictionary in row.get("attached_room_actions", []):
+          			var record: Dictionary = action.get("record", {})
+          			if record.get("object_type") == "game" and record.get("source_id") == game_id and action.get("enabled", false):
+          				object_id = str(row.get("object_id", ""))
+          				action_key = str(action.get("key", ""))
+          				break
+          		if not object_id.is_empty():
+          			break
+          	if object_id.is_empty():
+          		var available := []
+          		for row: Dictionary in app._interactable_object_view_list():
+          			available.append(row.get("object_id", ""))
+          		return "No playable room object in %s" % [available]
+          	var activated := app.activate_interactable_object(object_id) if action_key.is_empty() else app._activate_attached_room_action(object_id, action_key)
+          	if not activated:
+          		return "The room rejected activation of " + object_id
+          	for frame in range(500):
+          		if app._pending_cabinet_open.is_empty():
+          			break
+          		await get_tree().process_frame
+          	await get_tree().process_frame
+          	if not app._pending_cabinet_open.is_empty() or app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null or app.current_game.get_id() != game_id or app.dev_game_test_mode or app.dev_environment_test_mode:
+          		return "The room did not open its normal game module."
+          	if app.current_game.actions(app.run_state, app.run_state.current_environment).is_empty():
+          		return "The opened game offered no actions."
+          	return ""
+          '@
+          Set-Content -LiteralPath $file -Value $code -Encoding utf8NoBOM
+          Set-Content -LiteralPath (Join-Path $dir 'override.cfg') -Value ('[autoload]'+[Environment]::NewLine+'Probe="*'+$file.Replace('\','/')+'"') -Encoding utf8NoBOM
+          $log=Join-Path $env:RUNNER_TEMP "underground.log"
+          $game=Start-Process -FilePath $bin.FullName -WorkingDirectory $dir -WindowStyle Hidden -PassThru -ArgumentList @('--audio-driver','Dummy','--rendering-method','gl_compatibility','--resolution','1280x720','--disable-vsync','--log-file',('"'+$log+'"'))
+          if (!$game.WaitForExit(1550000)) {$game.Kill(); Get-Content $log -Tail 20; throw 'No final result from the runner'}
+          $lines=Get-Content $log
+          $lines
+          if ($game.ExitCode -ne 0 -or !($lines -match '^HAND 36 ') -or $lines -match 'ERROR:|Failed to load') {throw 'Inspect session'}
+
