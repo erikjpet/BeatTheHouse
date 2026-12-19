@@ -212,7 +212,11 @@ func open_run_inventory() -> void:
 		return
 	if app.scene_overlays.guard_player_input_route(false, "inventory"):
 		return
-	app.surface_clock.reset_game_surface_runtime_state()
+	# Keep the current roll or draw playable when the bag closes.
+	if app.current_game != null and app.current_game.get_id() in ["bar_dice", "video_poker"] and app.wager_gate.current_wager_activity_incomplete():
+		app.surface_clock.checkpoint_current_game_surface_ui_state()
+	else:
+		app.surface_clock.reset_game_surface_runtime_state()
 	hide_run_journal_popup()
 	open_run_inventory_popup("inspect")
 	app.talk_queue.refresh_talk_dock()
