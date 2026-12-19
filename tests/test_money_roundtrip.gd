@@ -1275,6 +1275,8 @@ func _check_blackjack_all_in_double() -> void:
 	app._prepare_foundation_run_save()
 	if not await _restore(GAME, app.run_state.to_dict().duplicate(true), dealt):
 		return
+	var rep_before := app.run_state.crew_reputation()
+	var heat_cost := app.run_state.alcohol_adjusted_suspicion_delta(1)
 	for attempt in range(2):
 		for _step in range(35):
 			await _tick()
@@ -1307,6 +1309,10 @@ func _check_blackjack_all_in_double() -> void:
 	if _incomplete() or int(settled.entries) != int(doubled.entries) + 1:
 		_fail(GAME, "Double did not settle after the table refresh")
 		return
+	var cues: Array = app.run_state.suspicion.get("cues", [])
+	if cues.size() != 1 or int(cues[0].base_amount) != 1 or int(cues[0].amount) != heat_cost \
+			or rep_before - app.run_state.crew_reputation() != heat_cost:
+		_fail(GAME, "Double must apply the Drunk penalty to Heat and reputation once")
 	await _tick()
 	app._advance_game_surface_automation()
 	if settled != _account():
