@@ -2,7 +2,21 @@
 
 All notable public release changes for Beat the House are recorded here.
 
-## Unreleased
+## 0.7.0 – playtest build
+
+- Deal again after Continue without waiting for the previous session’s clock to catch up.
+- Keep a paid Blackjack hand through Continue after playing another game on the same floor.
+- Resolve a caught Peek and apply the Cufflinks once, even with the last chip on the table.
+- Keep a Blackjack hand moving through a table refresh. Drunk affects Heat and Crew reputation once per play.
+- Confirm the last dollar on Double, Split and insurance. An unaffordable insurance bet can no longer strand the hand.
+- Keep the original Roulette layout on Retry and ask before a timed spin risks the last chips.
+- Keep your cash, items and pawn ticket if a repair or redemption cannot finish.
+- Continue from the backup when a damaged save is missing run data.
+- Finish an all-in Back-Room Hold’em hand and a final-stake Slot bonus after Continue.
+- Finish a paid Claw drop when you can no longer afford a ride or a penalty takes your last dollar. An arrest still ends the run.
+- Reach the Cage with a single chip and no cash.
+- Check the build version and commit in Settings under Support.
+- Leave for the next room as the street ride begins and walk inside from the curb.
 
 - Face one Bar Dice regular at a time. Take double your bet after the first win, or risk the prize for 4x and then 8x. Ties keep your place. A different regular opens the next game.
 - Follow the blackjack dealer’s gaze across the felt. Hold Peek and release when the eye beside the card closes, including at Rourke’s table. Keyboard and controller players can now focus Peek and cancel a lift.
@@ -13,7 +27,7 @@ All notable public release changes for Beat the House are recorded here.
 - Apply the Heat protection on packed Cooler’s Cufflinks when a Blackjack dealer catches a peek. An ordinary pair still breaks first and absorbs all the peek Heat.
 - Reduce work during Blackjack Deal and Stand, especially when a patron approaches the table.
 - Keep the Blackjack Ritual display in sync with the available controls as cards and payouts finish, including with reduced motion.
-- Reduce the Web game pack to 146.75 MB using the existing travel-art compression for doorway scenes, distant backdrops and vehicle interiors.
+- Reduce the Web game pack using the existing travel-art compression for doorway scenes, distant backdrops and vehicle interiors.
 - Include the Young Serif font notice in Windows and Web downloads and leave the artist provenance files in the project sources.
 - Use the scratch-ticket machine in its casino room. The cabinet holds the queue controls, scratch mat, payout button, ticket tray and delivery display.
 - Keep the Punchline’s room interactions and exit usable when midnight passes at Vince’s Swap Table.
