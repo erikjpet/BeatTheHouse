@@ -1,235 +1,21 @@
-name: Playtest recovery checks
+name: First Night Continue by lesson
 on:
   push:
     branches: [codex/playtest-070-probes]
 permissions:
   contents: read
-jobs:
-  disk:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          ref: 73d0306ce8e4b2bee0efec64073655b3137c4394
-      - name: Check the 12 games through disk-backed interruptions and settlement
-        shell: bash
-        run: |
-          set -euo pipefail
-          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$BTH_QA_RUN_DIR"
-          archive=Godot_v4.6-stable_linux.x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.6-stable/$archive.zip" -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          godot="$RUNNER_TEMP/$archive"
-          "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
-          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          failed=0
-          timeout 210 "$godot" --headless --path . --script res://tests/test_full_run.gd 2>&1 | tee "$RUNNER_TEMP/full.log" || failed=1
-          timeout 160 "$godot" --headless --path . --script res://tests/test_terminal_persistence.gd 2>&1 | tee "$RUNNER_TEMP/save.log" || failed=1
-          timeout 160 "$godot" --headless --path . --script res://tests/test_money_roundtrip.gd -- crew_draw_poker 2>&1 | tee "$RUNNER_TEMP/holdem.log" || failed=1
-          python3 - <<'PY'
-          from pathlib import Path
-          f=Path('tests/test_money_roundtrip.gd')
-          s=f.read_text()
-          for old,tag,var in [('var fresh := RunState.new()\n\tfresh.from_dict(snapshot)','checkpoint','fresh'), ('var check := RunState.new()\n\tcheck.from_dict(settled_save)','settled','check')]:
-            assert s.count(old)==1
-            slot='probe-'+tag+'-'
-            s=s.replace(old, f'''var slot := "{slot}" + game_id
-          \tvar status := SaveService.new().save_run(app.run_state, slot)
-          \tvar {var} := SaveService.new().load_run(slot) as RunState
-          \tif status != OK or {var} == null or {var}.game_clock_minutes != app.run_state.game_clock_minutes or {var}.current_environment.get("id") != app.run_state.current_environment.get("id"):
-          \t\t_fail(game_id, "Disk checkpoint lost time or room at {tag}")
-          \t\treturn {'false' if var=='fresh' else '{}'}
-          \tprint("DISK {tag} ", game_id)''')
-          s=s.replace('if _incomplete() or not landed.get("nudged", false)', '''print("NUDGE ", [_incomplete(),landed.get("nudged"),landed.spin_id,flight.spin_id,_account().chips,before.chips,landed.bankroll_delta,landed.suspicion_delta,quote.heat,landed.nudge_result,preview.nudge_result,_account().entries,before.entries,landed.winning_number,preview.winning_number])
-          \tif _incomplete() or not landed.get("nudged", false)''')
-          s=s.replace('landed.nudge_result != preview.nudge_result', 'JSON.parse_string(JSON.stringify(landed.nudge_result)) != JSON.parse_string(JSON.stringify(preview.nudge_result))')
-          f.write_text(s)
-          PY
-          timeout 480 "$godot" --headless --path . --script res://tests/test_money_roundtrip.gd 2>&1 | tee "$RUNNER_TEMP/roll.log" || failed=1
-          if grep -E 'SCRIPT ERROR|^ERROR:|leaked' "$RUNNER_TEMP/"{save,holdem,roll,full}.log; then failed=1; fi
-          exit "$failed"
-  route:
-    runs-on: ubuntu-latest
-    timeout-minutes: 28
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        include:
-          - {route: gold, seed: "EB20EC6683712274"}
-          - {route: gold, seed: "PLAYTEST-GOLD-01"}
-          - {route: gold, seed: "PLAYTEST-GOLD-02"}
-          - {route: first, seed: "PLAYTEST-FIRST-01"}
-          - {route: first, seed: "PLAYTEST-FIRST-02"}
-          - {route: first, seed: "PLAYTEST-FIRST-03"}
-          - {route: first, seed: "PLAYTEST-FIRST-04"}
-          - {route: crew, seed: "PLAYTEST-CREW-01"}
-          - {route: crew, seed: "PLAYTEST-CREW-02"}
-          - {route: crew, seed: "PLAYTEST-CREW-03"}
-          - {route: rourke, seed: "PLAYTEST-ROURKE-01"}
-          - {route: rourke, seed: "PLAYTEST-ROURKE-02"}
-          - {route: rourke, seed: "PLAYTEST-ROURKE-03"}
-    name: ${{ matrix.route }} ${{ matrix.seed }}
-    env:
-      ROUTE: ${{ matrix.route }}
-      SEED: ${{ matrix.seed }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          ref: 73d0306ce8e4b2bee0efec64073655b3137c4394
-      - name: Play through the visible controls
-        shell: bash
-        run: |
-          set -eu
-          cd "$GITHUB_WORKSPACE"
-          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_CACHE_HOME="$RUNNER_TEMP/cache" BTH_QA_RUN_DIR="$RUNNER_TEMP/session" BTH_TEST_TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$BTH_QA_RUN_DIR"
-          archive=Godot_v4.6-stable_linux.x86_64
-          curl -fsSL --retry 3 "https://github.com/godotengine/godot-builds/releases/download/4.6-stable/$archive.zip" -o "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          godot="$RUNNER_TEMP/$archive"
-          opts=()
-          case "$ROUTE" in
-          gold) script=gold_card_solver/gold_card_solver; opts+=(--route=target_stakes --policy=risk_aware) ;;
-          first) script=first_night_solver
-            if [[ "$SEED" != FIRST-NIGHT-ACE-17 ]]; then
-              echo "QA-only variation of the fixed First Night challenge"
-              if [[ "$SEED" == PLAYTEST-FIRST-02 || "$SEED" == PLAYTEST-FIRST-04 ]]; then
-              sed -i '/var result := SolverEngine.decide_for_goal/i\\tif view.get("coach", {}).get("lesson_id", "") == "tutorial_blackjack_count_all" and view.get("game", {}).get("phase", "") == "betting" and view.game.get("can_deal", false):\n\t\tprint("QA_DEAL_AFTER_NATURAL")\n\t\treturn "click_action blackjack_deal 0"' tests/ending_solvers/first_night_solver.gd
-              sed -i 's/if bool(exact_object.get("disabled", false)) or not bool(exact_object.get("enabled", true)) or not bool(exact_object.get("interactive", true)):/if exact_id != "cage_gift_item:0" and (bool(exact_object.get("disabled", false)) or not bool(exact_object.get("enabled", true)) or not bool(exact_object.get("interactive", true))):/' tests/ending_solvers/ending_solver/visible_host.gd
-              fi
-              sed -i "s/FIRST-NIGHT-ACE-17/$SEED/g" data/challenges/challenges.json tests/ending_solvers/first_night_solver.gd
-            fi ;;
-          crew) script=crew_heist_solver/crew_heist_solver; opts+=(--route=the_count) ;;
-          rourke) script=rourke_solver/rourke_solver; opts+=(--route=profit_trigger) ;;
-          esac
-          "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
-          if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
-          if [[ "$SEED" == PLAYTEST-FIRST-03 ]]; then
-            sed -i '/var result := SolverEngine.decide_for_goal/i\\tif view.get("coach",{}).get("lesson_id","")=="tutorial_blackjack_count_start" and not solver_memory.get("count_wait",false):\n\t\tsolver_memory.count_wait=true\n\t\treturn "wait 1000"' tests/ending_solvers/first_night_solver.gd
-          fi
-          if [[ "$SEED" == PLAYTEST-CREW-03 ]]; then
-          sed -i 's/(phase == "betting" and bool(game.get("boss_duel_active", false)))/phase == "betting"/' tests/ending_solvers/ending_solver/player_run_solver.gd
-          fi
-          if [[ "$SEED" == PLAYTEST-ROURKE-03 ]]; then
-          sed -i '/func _decide(view: Dictionary) -> String:/a\\tif view.get("talk", {}).get("event_id") == "suspicious_patron" and "talk_down" in view.talk.get("choice_ids", []):\n\t\tprint("QA_CHOOSE_TALK_DOWN")\n\t\treturn "click_choice talk_down"' tests/ending_solvers/ending_solver/player_run_solver.gd
-          fi
-          log="$RUNNER_TEMP/route.log"
-          code=0
-          timeout --kill-after=10s 24m "$godot" --headless --path . --script "res://tests/ending_solvers/$script.gd" --fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "--seed=$SEED" "${opts[@]}" > "$log" 2>&1 || code=$?
-          grep 'QA_CHOOSE' "$log" | head -n 5 || true
-          tail -n 10 "$log" | cut -c1-1400
-          grep -E 'BTH_SOLVER_OVERLAY|ERROR:|Invalid access|Nonexistent function|leaked|Stalled command|access violation' "$log" | sort -u | head -n 20 | cut -c1-900 || true
-          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '{seed,report_seed,reason,actions,ending,victory,last_view}' | cut -c1-8500
-          test "$code" = 0
-          if grep -Eiq 'SCRIPT ERROR|ERROR:|Invalid access|Nonexistent function|leaked|access violation|BTH_SOLVER_OVERLAY|Stalled command' "$log"; then exit 1; fi
-          sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -es 'length == 1 and (.[0] | .actions > 0 and (.reason == "terminal" or .reason == "Bronze claimed"))'
-  panels:
-    strategy:
-      fail-fast: false
-      matrix:
-        type: [menu_interruption]
-    name: ${{ matrix.type }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 17
-    env:
-      PROBE: ${{ matrix.type }}
-      GODOT_VERSION: "4.6"
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          ref: 73d0306ce8e4b2bee0efec64073655b3137c4394
-      - name: Install Godot
-        shell: bash
-        run: |
-          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
-          curl --fail --silent --show-error --location --retry 3 --max-time 90 --connect-timeout 15 \
-            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/${archive}.zip" \
-            --output "$RUNNER_TEMP/godot.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
-          mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/godot"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Import resources
-        shell: bash
-        run: |
-          # Godot can exit successfully after a script fails to compile.
-          godot --headless --path . --import 2>&1 | tee "$RUNNER_TEMP/import.log"
-          if grep -q 'SCRIPT ERROR:' "$RUNNER_TEMP/import.log"; then
-            echo "::error::Godot reported a script error during import."
-            exit 1
-          fi
-      - name: Check the original game with isolated money traces
-        shell: bash
-        run: |
-          set -eu
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-          s=Path("tests/test_money_roundtrip.gd").read_text()
-          a=s.index('\t_check_cage_chip_purchase()')
-          b=s.index('\tapp.pending_autosave = false',a)
-          s=s[:a]+'''\tfor definition in app.library.games:
-          \t\tvar key:=str(definition.id)
-          \t\tprint("GAME ",key)
-          \t\tvar result:=await _play(key,true)
-          \t\tprint("RELOADED ",key," ", not result.is_empty())
-          \tif app.current_game != null: app.back_to_environment()
-          \tapp.close_game_test_menu()
-          \tapp.return_to_main_menu()
-          \tfor k in range(90): await process_frame
-          '''+s[b:]
-          s=s.replace('\tvar saved_account := _account()','\tawait _panels(game_id,"staked")\n\tvar saved_account := _account()',1)
-          s=s.replace('\tvar settled := _account()\n\tvar observed_result','\tawait _panels(game_id,"settled")\n\tvar settled := _account()\n\tvar observed_result',1)
-          s+='''
-          func _panels(game_id:String,moment:String) -> void:
-          \tvar funds:=_account()
-          \tvar visible:=[]
-          \tvar was_live:=_incomplete()
-          \tvar tr:=game_id in ["bar_dice","video_poker"] and moment=="staked"
-          \tif tr: print("BEFORE ",game_id," ",was_live," ",app.game_surface_canvas.state.get("phase"), " ",app._current_game_surface_ui_state().keys())
-          \tfor menu in ["open_run_menu","open_run_inventory","open_run_journal","open_settings_menu"]:
-          \t\tif tr: print("BEFORE MENU ",menu," ",_incomplete()," ",app.game_surface_canvas.state.get("phase"), " ",app._current_game_surface_ui_state().keys())
-          \t\tapp.call(menu)
-          \t\tawait process_frame
-          \t\tif app._run_menu_is_visible() or app._run_inventory_popup_is_visible() or app.input_policy.run_journal_popup_is_visible() or (app.settings_overlay!=null and app.settings_overlay.visible):
-          \t\t\tvisible.append(menu)
-          \t\t\tfor k in 3:
-          \t\t\t\tapp._route_topmost_modal_cancel()
-          \t\t\t\tawait process_frame
-          \t\t\t\tif not (app._run_menu_is_visible() or app._run_inventory_popup_is_visible() or app.input_policy.run_journal_popup_is_visible() or app.settings_overlay.visible): break
-          \t\tif app._run_menu_is_visible() or app._run_inventory_popup_is_visible() or app.input_policy.run_journal_popup_is_visible() or (app.settings_overlay!=null and app.settings_overlay.visible):
-          \t\t\t_fail(game_id,"Stuck "+menu)
-          \t\t\tbreak
-          \tif tr: print("AFTER ",game_id," ",_incomplete()," ",app.game_surface_canvas.state.get("phase"), " ",app._current_game_surface_ui_state().keys())
-          \tprint("PANELS ",game_id," ",moment," ",visible," ",_account()==funds," ",was_live==_incomplete())
-          \tif _account()!=funds or was_live!=_incomplete():_fail(game_id,"Round changed while looking at menus")
-          '''
-          Path('tests/x_cold.gd').write_text(s)
-          PY
-          failed=0
-          launch() {
-            caseid="$1"; testid="$2"; shift 2
-            export BTH_QA_RUN_DIR="$RUNNER_TEMP/$caseid" BTH_TEST_TMPDIR="$RUNNER_TEMP/$caseid"
-            export XDG_DATA_HOME="$BTH_QA_RUN_DIR/data" XDG_CACHE_HOME="$BTH_QA_RUN_DIR/cache" XDG_CONFIG_HOME="$BTH_QA_RUN_DIR/config"
-            mkdir -p "$BTH_QA_RUN_DIR"
-            log="$BTH_QA_RUN_DIR/$testid$#.log"
-            echo "EXERCISE $caseid $testid"
-            timeout --kill-after=5s 785s godot --headless --path . --script res://tests/x_$testid.gd -- "$@" > "$log" 2>&1 || failed=1
-            grep -v '^TRAVEL_SAVE ' "$log" | cut -c1-1250 || true
-            if grep -Eq 'SCRIPT ERROR|^ERROR:|leaked.*at exit' "$log"; then failed=1; fi
-          }
-          launch cold cold
-          exit "$failed"
 
+jobs:
   first-night:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [clean_finish, heat_precheck, peek, count, leave, cage]
+    name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 16
     env:
+      SECTION: ${{ matrix.part }}
       ROUTE: first
       SEED: FIRST-NIGHT-ACE-17
     steps:
@@ -252,15 +38,15 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           t=Path("tests/ending_solvers/first_night_solver.gd")
-          t.write_text(t.read_text().replace("func send(command: String) -> Dictionary:","var qa_last := \"\"\nvar qa_seen := {}\nfunc send(command: String) -> Dictionary:\n\tvar a := app as FoundationMain\n\tif a.run_state != null and a.run_state.is_tutorial_run() and not a.run_state.is_terminal():\n\t\tvar id := str(a.coach_overlay.active_lesson_id())\n\t\tif not id.is_empty() and not id.begins_with(\"tutorial_recovery:\") and not qa_seen.has(id):\n\t\t\ta.open_run_menu()\n\t\t\tif a._run_menu_is_visible():\n\t\t\t\tqa_seen[id] = true\n\t\t\t\tqa_last = id\n\t\t\t\tvar r := a.run_state\n\t\t\t\tvar state := [r.bankroll, r.grand_casino_chips, r.current_world_node_id(), r.game_clock_minutes, r.inventory.duplicate(true)]\n\t\t\t\tvar game := str(a.current_game.get_id()) if a.current_game != null else \"\"\n\t\t\t\ta.save_run_from_menu()\n\t\t\t\tvar limit := Time.get_ticks_msec()+10000\n\t\t\t\twhile a._desktop_manual_save_generation>0 and Time.get_ticks_msec()<limit:\n\t\t\t\t\tawait process_frame\n\t\t\t\tif a._run_menu_is_visible() or not a.return_to_main_menu() or not a.load_foundation_run():\n\t\t\t\t\tpush_error(\"SAVE FAILURE \"+id)\n\t\t\t\t\treturn {\"ok\":false}\n\t\t\t\tr = a.run_state\n\t\t\t\tvar same := state==[r.bankroll,r.grand_casino_chips,r.current_world_node_id(),r.game_clock_minutes,r.inventory]\n\t\t\t\tprint(\"RESTORED \",id,\" \",same,\" \",a.current_overlay_state_snapshot(true).get(\"violations\",[]))\n\t\t\t\tif not same: print(\"MISMATCH \",state,\" \",[r.bankroll,r.grand_casino_chips,r.current_world_node_id(),r.game_clock_minutes,r.inventory])\n\t\t\t\tif not game.is_empty() and a.current_game == null:\n\t\t\t\t\tprint(\"REENTER \", game,\" \",a.enter_game(game))\n\t\t\t\tfor k in 32: await process_frame\n\t\t\t\treturn {\"ok\":true,\"reason\":\"retry after Continue\"}"))
-          t.write_text(t.read_text().replace("var result := SolverEngine.decide_for_goal","if str(view.get(\"coach\",{}).get(\"lesson_id\",\"\")).begins_with(\"tutorial_recovery:\") and view.get(\"game\",{}).get(\"game_id\",\"\")==\"blackjack\":\n\t\tprint(\"RECOVERY \",qa_last,\" \",view.get(\"coach\",{}).get(\"lesson_id\"),\" \",view.get(\"game\",{}).get(\"phase\"), \" \",view.get(\"talk\",{}).get(\"event_id\"))\n\t\tif qa_last.begins_with(\"tutorial_blackjack_\"):\n\t\t\tview.coach.lesson_id=qa_last\n\tvar result := SolverEngine.decide_for_goal"))
+          t.write_text(t.read_text().replace("func send(command: String) -> Dictionary:","var qa_last := \"\"\nvar qa_seen := {}\nfunc send(command: String) -> Dictionary:\n\tvar a := app as FoundationMain\n\tif a.run_state != null and a.run_state.is_tutorial_run() and not a.run_state.is_terminal():\n\t\tvar id := str(a.coach_overlay.active_lesson_id())\n\t\tvar section := OS.get_environment(\"SECTION\")\n\t\tvar targeted := id == \"tutorial_blackjack_\"+section or (section==\"count\" and id.begins_with(\"tutorial_blackjack_count\")) or (section==\"peek\" and id in [\"tutorial_blackjack_lookaway\",\"tutorial_blackjack_peek\",\"tutorial_blackjack_peek_finish\"]) or (section==\"leave\" and id.trim_prefix(\"tutorial_\") in [\"heat_warning\",\"leave_blackjack\",\"drink_intro\",\"accept_invitation\",\"pal_goodbye_map\",\"travel_grand\",\"host_entry\",\"rourke_intro\",\"take_comp\"]) or (section==\"cage\" and id.trim_prefix(\"tutorial_\") in [\"enter_cage\",\"open_linda\",\"buy_cage_chips\",\"cage_shop\",\"return_main_floor\",\"enter_grand_table\",\"earn_bronze\",\"leave_grand_table\",\"return_cage\",\"reopen_linda\",\"claim_bronze\",\"meta_home_card\"])\n\t\tif targeted and not id.begins_with(\"tutorial_recovery:\") and not qa_seen.has(id):\n\t\t\ta.open_run_menu()\n\t\t\tif a._run_menu_is_visible():\n\t\t\t\tqa_seen[id] = true\n\t\t\t\tqa_last = id\n\t\t\t\tvar r := a.run_state\n\t\t\t\tvar state := [r.bankroll, r.grand_casino_chips, r.current_world_node_id(), r.game_clock_minutes, r.inventory.duplicate(true)]\n\t\t\t\tvar game := str(a.current_game.get_id()) if a.current_game != null else \"\"\n\t\t\t\ta.save_run_from_menu()\n\t\t\t\tvar limit := Time.get_ticks_msec()+10000\n\t\t\t\twhile a._desktop_manual_save_generation>0 and Time.get_ticks_msec()<limit:\n\t\t\t\t\tawait process_frame\n\t\t\t\tif a._run_menu_is_visible() or not a.return_to_main_menu() or not a.load_foundation_run():\n\t\t\t\t\tpush_error(\"SAVE FAILURE \"+id)\n\t\t\t\t\treturn {\"ok\":false}\n\t\t\t\tr = a.run_state\n\t\t\t\tvar same := state==[r.bankroll,r.grand_casino_chips,r.current_world_node_id(),r.game_clock_minutes,r.inventory]\n\t\t\t\tprint(\"RESTORED \",id,\" \",same,\" \",a.current_overlay_state_snapshot(true).get(\"violations\",[]))\n\t\t\t\tif not same: print(\"MISMATCH \",state,\" \",[r.bankroll,r.grand_casino_chips,r.current_world_node_id(),r.game_clock_minutes,r.inventory])\n\t\t\t\tif not game.is_empty() and a.current_game == null:\n\t\t\t\t\tprint(\"REENTER \", game,\" \",a.activate_interactable_object(\"game:\"+game))\n\t\t\t\tfor k in 64: await process_frame\n\t\t\t\tprint(\"STATE \", a.coach_overlay.active_lesson_id(), \" \",a.current_screen,\" \",a.talk_dock.entry.get(\"event_id\"), \" \",a.run_state.narrative_flags.get(\"tutorial_lessons_completed\",{}).keys())\n\t\t\t\treturn {\"ok\":true,\"reason\":\"retry after Continue\"}"))
+          t.write_text(t.read_text().replace("var result := SolverEngine.decide_for_goal","var actual:=str(app.coach_overlay.active_lesson_id())\n\tif actual.begins_with(\"tutorial_recovery:\") and view.get(\"game\",{}).get(\"game_id\",\"\")==\"blackjack\":\n\t\tvar g:Dictionary=view.get(\"game\",{})\n\t\tvar av:Array=[]\n\t\tfor x:Dictionary in _game_surface_actions(app.get(\"game_surface_canvas\"),g):\n\t\t\tif x.get(\"enabled\",false): av.append(str(x.action)+str(x.get(\"index\",0)))\n\t\tprint(\"RECOVERY \",qa_last,\" \",actual,\" \",g.get(\"phase\"), \" \",view.get(\"talk\",{}).get(\"event_id\"),\" \",av)\n\t\tif \"blackjack_stand0\" in av and qa_last==\"tutorial_blackjack_clean_finish\":\n\t\t\treturn \"click_action blackjack_stand 0\"\n\t\tif qa_last==\"tutorial_blackjack_heat_precheck\":\n\t\t\tfor v in av:\n\t\t\t\tif v.begins_with(\"blackjack_distraction\"):return \"click_action blackjack_distraction \"+v.trim_prefix(\"blackjack_distraction\")\n\tvar result := SolverEngine.decide_for_goal"))
           PY
           "$godot" --headless --path . --import > "$RUNNER_TEMP/import.log" 2>&1
           if grep -E 'SCRIPT ERROR|^ERROR:' "$RUNNER_TEMP/import.log"; then exit 1; fi
           log="$RUNNER_TEMP/route.log"
           code=0
           timeout --kill-after=10s 24m "$godot" --headless --path . --script "res://tests/ending_solvers/$script.gd" --fixed-fps 60 -- "--expected-user-data=$XDG_DATA_HOME/godot/app_userdata/Beat the House" "--seed=$SEED" "${opts[@]}" > "$log" 2>&1 || code=$?
-          grep -E '^RECOVERY|^RESTORED |^REENTER |^MISMATCH |SAVE FAILURE' "$log" | cut -c1-250 | head -n 100 || true
+          grep -E '^STATE|^RECOVERY|^RESTORED |^REENTER |^MISMATCH |SAVE FAILURE' "$log" | cut -c1-250 | head -n 100 || true
           tail -n 10 "$log" | cut -c1-1400
           grep -E 'BTH_SOLVER_OVERLAY|ERROR:|Invalid access|Nonexistent function|leaked|Stalled command|access violation' "$log" | sort -u | head -n 20 | cut -c1-900 || true
           sed -n 's/^BTH_SOLVER_RESULT //p' "$log" | jq -ce '{seed,report_seed,reason,actions,ending,victory,last_view}' | cut -c1-8500
