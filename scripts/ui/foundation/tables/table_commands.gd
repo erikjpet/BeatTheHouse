@@ -13,6 +13,7 @@ class Settlement:
 	var all_in: bool
 	var rng: RngStream
 	var result: Dictionary
+	var blackjack_checkpoint := ""
 	var _compact: Dictionary
 	var _fallback: Dictionary
 	var _deferred_failure: bool
@@ -28,6 +29,8 @@ class Settlement:
 		_deferred_failure = run.defer_next_bankroll_zero_failure
 
 	func begin(risks_last_cash: bool) -> void:
+		if game.get_id() != "blackjack" and run._blackjack_authority_has_unsettled_wager():
+			blackjack_checkpoint = run._blackjack_checkpoint_before_external_event()
 		all_in = risks_last_cash
 		if all_in:
 			run.begin_deferred_bankroll_zero_resolution()
@@ -511,7 +514,8 @@ func confirm_pending_wager_action() -> void:
 	if not wager.source_game_id.is_empty() and not _is_foreground_game(wager.source_game_id, wager.source_game_state_key):
 		_resolve_environment_runtime_wager_action(wager.source_game_id, wager.action_id, wager.source_game_state_key)
 		return
-	var stake := wager.stake if not wager.autoplay.is_empty() else 0
+	# Insurance can cost less than the stake locked at Deal.
+	var stake := wager.stake if wager.action_id == "blackjack_place_bet" or not wager.autoplay.is_empty() else 0
 	resolve_game_action(wager.action_id, wager.skip_stake_validation, wager.preserve_surface_ui_state, true, {}, false, stake)
 
 
@@ -703,6 +707,8 @@ func _commit(settlement: Settlement, background: bool, timing: Dictionary = {}) 
 			var applying := Time.get_ticks_usec() if started != 0 else 0
 			GameModule.apply_result(settlement.run, result, settlement.rng)
 			_record_stage(timing, "host_apply_result", applying)
+	if accepted and not settlement.blackjack_checkpoint.is_empty():
+		settlement.run._rebind_blackjack_checkpoint_after_external_event(settlement.blackjack_checkpoint)
 	settlement.finish()
 	return true
 
