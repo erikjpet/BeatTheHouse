@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        type: [inventory, plain]
+        type: [inventory, plain, hold_restore]
     name: ${{ matrix.type }}
     runs-on: ubuntu-latest
     timeout-minutes: 17
@@ -49,7 +49,7 @@ jobs:
           s=Path("tests/test_money_roundtrip.gd").read_text()
           a=s.index('\t_check_cage_chip_purchase()')
           b=s.index('\tapp.pending_autosave = false',a)
-          s=s[:a]+'''\tfor definition in app.library.games:
+          if os.environ['PROBE']!='hold_restore': s=s[:a]+'''\tfor definition in app.library.games:
           \t\tvar key:=str(definition.id)
           \t\tprint("GAME ",key)
           \t\tif key not in ["bar_dice","video_poker"]:continue
@@ -92,5 +92,5 @@ jobs:
             grep -v '^TRAVEL_SAVE ' "$log" | cut -c1-1250 || true
             if grep -Eq 'SCRIPT ERROR|^ERROR:|leaked.*at exit' "$log"; then failed=1; fi
           }
-          launch cold cold
+          launch cold cold bar_dice video_poker
           exit "$failed"

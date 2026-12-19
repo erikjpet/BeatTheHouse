@@ -228,6 +228,23 @@ func _play(game_id: String, reload: bool) -> Dictionary:
 	if not reload and game_id in ["scratch_tickets", "pull_tabs"]:
 		_check_ticket_room_source(game_id, run, game)
 	var saved_account := _account()
+	if reload and game_id in ["bar_dice", "video_poker"]:
+		app.top_inventory_button.pressed.emit()
+		await process_frame
+		if not app._run_inventory_popup_is_visible() or not app._route_topmost_modal_cancel():
+			_fail(game_id, "could not open and dismiss Inventory")
+			return {}
+		await _tick()
+		if app._run_inventory_popup_is_visible() or not _incomplete() or _account() != saved_account:
+			_fail(game_id, "Inventory interrupted the active wager")
+			return {}
+		var view: Dictionary = app.game_surface_canvas.state
+		if game_id == "bar_dice" and (view.player != boundary.player or view.house != boundary.rival or view.reroll != boundary.moving):
+			_fail(game_id, "Inventory replaced the dice or the reroll selection")
+			return {}
+		if game_id == "video_poker" and (view.hand != boundary.hand or view.holds != [0]):
+			_fail(game_id, "Inventory cleared the dealt cards or the hold")
+			return {}
 	# Checkpoint transient table state through the host's normal save path.
 	app._prepare_foundation_run_save()
 	var snapshot := app.run_state.to_dict().duplicate(true)
@@ -1734,7 +1751,8 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 		return {"paid": true}
 	if game_id == "video_poker":
 		await _click("video_poker_deal")
-		return {"paid_on_finish": true}
+		await _click("video_poker_hold", 0)
+		return {"paid_on_finish": true, "hand": app.game_surface_canvas.state.hand}
 	if game_id == "crew_draw_poker":
 		# The player's starting seat may owe no blind.
 		app._resolve_game_action("deal", true, true)
