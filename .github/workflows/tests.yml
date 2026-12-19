@@ -13,9 +13,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          ref: 0a96ee3279edbd7859b42cf3711129b4e7ac0d34
       - name: Install Godot and export templates
         run: |
-          git checkout --detach 0a96ee3279edbd7859b42cf3711129b4e7ac0d34
           ./tools/install_godot.ps1
           ./tools/install_export_templates.ps1
       - name: Export a clean Windows candidate

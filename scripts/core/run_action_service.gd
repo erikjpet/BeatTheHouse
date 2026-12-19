@@ -866,8 +866,6 @@ func repair_inventory_item(item_id: String) -> Dictionary:
 		return _service_error("Repair target is missing.")
 	var display_name := str(item.get("display_name", item_id))
 	var repaired_name := str(repaired_definition.get("display_name", repaired_id))
-	if run_state.inventory.has(repaired_id):
-		return _service_error("You already carry %s. Sell or store it before repairing another." % repaired_name)
 	var message := "Paid %d to repair %s into %s." % [repair_cost, display_name, repaired_name]
 	var deltas := GameModule.empty_result_deltas()
 	deltas["bankroll_delta"] = -repair_cost
@@ -898,15 +896,7 @@ func repair_inventory_item(item_id: String) -> Dictionary:
 	result["repair_cost"] = repair_cost
 	result["item_id"] = item_id
 	result["repaired_item_id"] = repaired_id
-	var candidate := run_state.detached_host_action_candidate()
-	var applied := GameModule.apply_result(candidate, result)
-	if candidate.is_terminal():
-		return _service_error("That repair would leave you broke.")
-	if not applied.get("ok", false) or candidate.inventory.has(item_id) or not candidate.inventory.has(repaired_id):
-		return _service_error("The repair could not be completed.")
-	if not run_state.publish_host_action_candidate(candidate):
-		return _service_error("The repair could not be completed.")
-	run_state.invalidate_inventory_effect_cache()
+	GameModule.apply_result(run_state, result)
 	return _service_success(result)
 
 

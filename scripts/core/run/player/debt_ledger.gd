@@ -2,11 +2,6 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const SecurityPressure := preload("res://scripts/core/run/player/security_pressure.gd")
-const PAWN_RETURN_BLOCKED := "Sell or store the matching item before redeeming this ticket."
-
-
-static func _pawn_return_blocked(run: RunState, debt_data: Dictionary) -> bool:
-	return debt_data.get("debt_kind") == "pawn" and run.inventory.has(str(debt_data.get("collateral_item_id", "")))
 
 
 static func repay_debt(run: RunState, debt_id: String, amount: int = -1) -> Dictionary:
@@ -22,8 +17,6 @@ static func repay_debt(run: RunState, debt_id: String, amount: int = -1) -> Dict
 	var payment := balance if amount < 0 else clampi(amount, 1, balance)
 	if payment > run.bankroll:
 		return {"ok": false, "message": "Not enough bankroll to repay this debt.", "debt_id": debt_id}
-	if payment == balance and _pawn_return_blocked(run, debt_data):
-		return {"ok": false, "message": PAWN_RETURN_BLOCKED, "debt_id": debt_id}
 	run.change_bankroll(-payment)
 	balance -= payment
 	debt_data["balance"] = balance
@@ -62,7 +55,7 @@ static func discounted_debt_settlement_preview(run: RunState, discount_percent: 
 			continue
 		if not ["active", "overdue"].has(str(debt_data.get("status", "active"))):
 			continue
-		if str(debt_data.get("debt_kind", "cash")) == "favor" or _pawn_return_blocked(run, debt_data):
+		if str(debt_data.get("debt_kind", "cash")) == "favor":
 			continue
 		var balance := maxi(0, int(debt_data.get("balance", 0)))
 		if balance <= 0:
@@ -90,8 +83,6 @@ static func apply_discounted_debt_settlement(run: RunState, preview: Dictionary)
 	var payment := maxi(0, int(preview.get("payment", 0)))
 	if balance != int(preview.get("balance", -1)) or payment <= 0 or run.bankroll < payment:
 		return {"ok": false, "message": "That marker no longer matches the quoted settlement."}
-	if _pawn_return_blocked(run, debt_data):
-		return {"ok": false, "message": PAWN_RETURN_BLOCKED}
 	var message := _settle_paid_debt(run, index, debt_data, payment)
 	run.narrative_flags["debt_court_last_debt_id"] = debt_id
 	run.narrative_flags["debt_court_last_discount_percent"] = clampi(int(preview.get("discount_percent", 0)), 0, 90)
@@ -184,9 +175,7 @@ static func lender_repayment_status(run: RunState, lender_id: String) -> Diction
 		status["available"] = true
 		status["debt_id"] = str(debt_data.get("id", ""))
 		status["payoff_amount"] = balance
-		if _pawn_return_blocked(run, debt_data):
-			status["disabled_reason"] = PAWN_RETURN_BLOCKED
-		elif balance <= 0 or run.bankroll >= balance:
+		if balance <= 0 or run.bankroll >= balance:
 			status["enabled"] = true
 			status["disabled_reason"] = ""
 		else:
@@ -239,9 +228,6 @@ static func pawn_tickets_for_lender(run: RunState, lender_id: String) -> Array:
 		if debt_status != "active" and debt_status != "overdue":
 			continue
 		var balance := maxi(0, int(debt_data.get("balance", 0)))
-		var reason := "" if run.bankroll >= balance else "Need $%d to buy back this ticket." % balance
-		if _pawn_return_blocked(run, debt_data):
-			reason = PAWN_RETURN_BLOCKED
 		result.append({
 			"debt_id": str(debt_data.get("id", "")),
 			"item_id": str(debt_data.get("collateral_item_id", "")),
@@ -251,8 +237,8 @@ static func pawn_tickets_for_lender(run: RunState, lender_id: String) -> Array:
 			"payoff_amount": balance,
 			"turns_remaining": maxi(0, int(debt_data.get("turns_remaining", debt_data.get("deadline_turns", 0)))),
 			"status": debt_status,
-			"enabled": reason.is_empty(),
-			"disabled_reason": reason,
+			"enabled": balance <= 0 or run.bankroll >= balance,
+			"disabled_reason": "" if balance <= 0 or run.bankroll >= balance else "Need $%d to buy back this ticket." % balance,
 		})
 	return result
 
