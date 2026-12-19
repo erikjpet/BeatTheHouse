@@ -4,6 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## 0.7.0 – playtest build
 
+- Keep your saved run when you close a conversation with Sal in the lobby pawn shop.
 - Deal again after Continue without waiting for the previous session’s clock to catch up.
 - Keep a paid Blackjack hand through Continue after playing another game on the same floor.
 - Resolve a caught Peek and apply the Cufflinks once, even with the last chip on the table.
