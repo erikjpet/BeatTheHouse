@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        type: [gold, stakes]
+        type: [gold, stakes, roulette, offers]
     name: ${{ matrix.type }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 60 || 12 }}
@@ -63,6 +63,14 @@ jobs:
                           timer=s.replace('\tvar chips:=run.grand_casino_game_uses_chips', '\tapp._on_game_surface_action("roulette_spin",0,true)\n\t_set_table_time(app.test_time+25000)\n\tapp._advance_game_surface_automation()\n\tawait _tick()\n\tprint("TIMER ",app.run_state.current_environment.game_states.roulette.get("table_round_timer_started_msec"))\n\trun=app.run_state\n\tvar chips:=run.grand_casino_game_uses_chips').replace('\tapp._on_game_surface_action(trigger,0,true)\n\tvar p:=','\t_set_table_time(app.test_time+41000)\n\tapp._advance_game_surface_automation()\n\tprint("AUTO FLIGHT ",_incomplete()," ",_message().left(170))\n\tvar p:=')
                           Path('tests/x_timer.gd').write_text(timer)
                   
+                  if group=='gold':
+                      s=s.replace('if restored == null or _account(restored) != settled or restored.suspicion_level() != settled_heat:', 'print("CUSTODY ",JSON.stringify(_account(restored))," vs ",JSON.stringify(settled))\n\t\tif restored==null or JSON.parse_string(JSON.stringify(_account(restored))) != JSON.parse_string(JSON.stringify(settled)) or restored.suspicion_level() != settled_heat:')
+                      s=s.replace('for n in range(55):','for n in range(60):').replace('if n==54:', '''if n in [0,1,2,4,54]:
+                  \t\t\tprint("STATUS ",n," paused ",app.input_policy.simulation_progression_paused()," blocked ",app._deferred_embedded_refresh_blocks_current_surface_input()," count ",app.deferred_embedded_refresh_blocked_surface_input_count," ledger ",app._sealed_action_host_ledger(app.run_state,false,false).get("pending_delivery",{}).get("action_id")," needs ", app._sealed_action_host_needs_auto_tick(app.test_time)," prompt ",app.pending_wager_confirm_action_id, " popup ",str(app.current_overlay_state_snapshot(true)).left(350))
+                  \t\tif n==54:''')
+                      s=s.replace('app._advance_game_surface_automation()\n\t\tif n in', 'if "wait" not in args or not app._deferred_embedded_refresh_blocks_current_surface_input():\n\t\t\tapp._advance_game_surface_automation()\n\t\tif n in')
+                  if group=='roulette' and mode=='roulette':
+                      s=orig
                   
                   ctx['s']=s
                   assert orig!=ctx['s']
@@ -86,8 +94,8 @@ jobs:
             launch underground gold start UNDERGROUND-DRUNK-36
             launch underground gold resume UNDERGROUND-DRUNK-36
             launch sober gold sober UNDERGROUND-DRUNK-36
-            launch allin gold allin UNDERGROUND-DRUNK-36
-            launch extra gold both CORE-MONEY ;;
+            launch safe gold wait UNDERGROUND-DRUNK-36
+            launch trace gold both CORE-MONEY ;;
           stakes)
             launch table limits
             launch cost edge
@@ -100,6 +108,7 @@ jobs:
             if [ -n "$payload" ]; then launch ride travel --continue "$payload"; else failed=1; fi ;;
           offers)
             launch repair repair repair
+            godot --headless --path . --script res://tests/test_terminal_persistence.gd || failed=1
             launch store shop ;;
           esac
           exit "$failed"

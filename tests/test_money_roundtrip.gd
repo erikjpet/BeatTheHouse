@@ -1307,6 +1307,37 @@ func _check_interrupted_roulette_confirmation() -> void:
 	if app.save_service.save_run(app.run_state, SLOT) != OK:
 		_fail("roulette", "could not save the interrupted confirmation")
 		return
+
+	# Leave the disk checkpoint intact while retrying the same layout all-in.
+	app._refresh()
+	await _click("table_game_cancel_pending")
+	var layout: Array = app.game_surface_canvas.state.roulette_bets.duplicate(true)
+	var cost := int(app.game_surface_canvas.state.total_wager_cost)
+	if cost <= 0 or _account() != before:
+		_fail("roulette", "Cancel lost the layout or moved money")
+		return
+	app.run_state.bankroll = 0
+	app.run_state.grand_casino_chips = cost
+	app._refresh()
+	var all_in := _account()
+	var retry := app._sealed_action_host_surface_intent("roulette_spin", 0, true, app.test_time)
+	var claim: Dictionary = retry.get("_sealed_action_host_delivery", {})
+	app._refresh()
+	await _tick()
+	await _click("roulette_clear")
+	await _click("table_game_retry_pending")
+	var pending := app._sealed_action_host_ledger(app.run_state, false, false)
+	if claim.is_empty() or pending.get("pending_delivery", {}) != claim or _account() != all_in \
+			or app.pending_wager_confirm_action_id != "spin_roulette":
+		_fail("roulette", "Retry must keep the sealed wager and ask before risking the last chips")
+		return
+	app.confirm_pending_wager_action()
+	await _tick()
+	var launch: Dictionary = app.game_surface_canvas.state.last_result
+	if not launch.get("landing_pending", false) or launch.bets != layout or _account() != all_in:
+		_fail("roulette", "Retry changed the locked layout or settled before landing")
+		return
+
 	var restored := SaveService.new().load_run(SLOT) as RunState
 	if restored == null:
 		_fail("roulette", "could not load the interrupted confirmation")
