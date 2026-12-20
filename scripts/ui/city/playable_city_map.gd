@@ -28,6 +28,7 @@ const DEFAULT_TILT := 42.0
 const DEFAULT_BEARING := 10.0
 const MIN_TILT := 22.0
 const MAX_TILT := 78.0
+const MAX_ARRIVAL_TURN := 30.0
 
 class CompatibilityWarmup extends SubViewport:
 	var sample := MeshInstance3D.new()
@@ -170,7 +171,7 @@ var trip_mode := ""
 var ride_angles := Vector2.ZERO
 var arrival_angles := Vector2.ZERO
 var arrival_door := Vector3.ZERO
-var arrival_entrance_uv := Vector2.ZERO
+var arrival_focus_uv := Vector2.ZERO
 var arrival_width := 0.0
 var current_street := ""
 var last_selection := ""
@@ -1440,7 +1441,7 @@ func prepare_ride_view(display_size: Vector2) -> void:
 		ride_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
-func start_ride(receipt: Dictionary, display_size: Vector2, entrance_uv: Vector2) -> Texture2D:
+func start_ride(receipt: Dictionary, display_size: Vector2, focus_uv: Vector2) -> Texture2D:
 	if not can_start_ride(receipt):
 		return null
 	var from := str(receipt.get("origin_archetype_id",""))
@@ -1468,7 +1469,7 @@ func start_ride(receipt: Dictionary, display_size: Vector2, entrance_uv: Vector2
 	var route_length := street.path.get_baked_length()
 	trip_duration = clampf(2.6+route_length*.004,3.2,6.0)
 	arrival_door = survey.pin(to)
-	arrival_entrance_uv = entrance_uv.clamp(Vector2(0.08, 0.18), Vector2(0.92, 0.92))
+	arrival_focus_uv = focus_uv.clamp(Vector2(0.44, 0.55), Vector2(0.56, 0.78))
 	var lot := survey.site(to)
 	var frontage: Array = lot.ref
 	var approach := arrival_door - Vector3(float(frontage[0]), arrival_door.y, float(frontage[1]))
@@ -1482,20 +1483,20 @@ func start_ride(receipt: Dictionary, display_size: Vector2, entrance_uv: Vector2
 
 
 func _frontage_angles(front_bearing: float, venue: String) -> Vector2:
-	var best := Vector2(34.0, rad_to_deg(front_bearing))
+	var best := Vector2(34.0, bearing)
 	var best_score := -INF
+	var turn := rad_to_deg(angle_difference(deg_to_rad(bearing), front_bearing))
+	var front := clampf(turn, -MAX_ARRIVAL_TURN, MAX_ARRIVAL_TURN)
 	for pitch: float in [34.0, 49.0, 62.0]:
-		for yaw_offset: float in [0.0, -34.0, 34.0]:
-			var yaw := front_bearing + deg_to_rad(yaw_offset)
-			var axes := _view_axes(pitch, rad_to_deg(yaw))
+		for offset: float in [front, 0.0, -MAX_ARRIVAL_TURN, MAX_ARRIVAL_TURN]:
+			var axes := _view_axes(pitch, bearing + offset)
 			var clearance := buildings.frontage_clearance(arrival_door + Vector3.UP * 2.0, axes.z, venue)
-			var turn := rad_to_deg(angle_difference(deg_to_rad(bearing), yaw))
-			if pitch == 34.0 and yaw_offset == 0.0 and clearance >= 170.0:
-				return Vector2(pitch, bearing + turn)
-			var score := minf(clearance, 170.0) - (pitch - 34.0) - absf(yaw_offset) * 0.4 - absf(turn) * 0.15
+			if pitch == 34.0 and offset == front and clearance >= 170.0:
+				return Vector2(pitch, bearing + offset)
+			var score := minf(clearance, 170.0) - (pitch - 34.0) - absf(offset - front) * 0.4 - absf(offset) * 0.25
 			if score > best_score:
 				best_score = score
-				best = Vector2(pitch, bearing + turn)
+				best = Vector2(pitch, bearing + offset)
 	return best
 
 
@@ -1513,20 +1514,24 @@ func advance_ride(delta: float) -> bool:
 	current_street = street.streets[leg]
 	var mode := "night_cab" if trip_mode=="night_cab" and street.modes[leg]=="taxi" else street.modes[leg]
 	rider.move_to(p,ahead,mode,d)
-	var ease := smoothstep(0.0,1.2,trip_elapsed)
-	center = start_center.lerp(_on_ground(p+Vector3.UP*5),ease)
-	span = lerpf(start_span,81.0 if trip_mode=="walk" else 101.0,ease)
-	var framing := smoothstep(0.48, 1.0, t)
-	ride_angles = Vector2(tilt, bearing).lerp(arrival_angles, framing)
-	if framing > 0.0:
-		var axes := _view_axes(ride_angles.x, ride_angles.y)
-		# Place the surveyed doorway at the same point as the illustrated threshold.
-		var aspect := float(ride_view.size.x) / ride_view.size.y
-		var facade_span := clampf(arrival_width / (aspect * 0.66), 25.0, 46.0)
-		span = lerpf(span, facade_span, framing)
-		var offset := (arrival_entrance_uv - Vector2(0.5, 0.5)) * Vector2(aspect, -1.0) * span
-		var threshold_center := _ground_at(arrival_door - axes.x * offset.x - axes.y * offset.y, axes)
-		center = center.lerp(threshold_center, framing)
+	var departure := smoothstep(0.0, 1.2, trip_elapsed)
+	var approach := smoothstep(0.60, 1.0, t)
+	ride_angles = Vector2(tilt, bearing).lerp(arrival_angles, smoothstep(0.38, 0.84, t))
+	var axes := _view_axes(ride_angles.x, ride_angles.y)
+	var aspect := float(ride_view.size.x) / ride_view.size.y
+	var cruising_span := 81.0 if trip_mode == "walk" else 101.0
+	var facade_span := clampf(arrival_width / (aspect * 0.66), 25.0, 46.0)
+	span = lerpf(lerpf(start_span, cruising_span, departure), facade_span, approach)
+
+	# Round the camera path at intersections while the rider follows the street
+	# exactly. Taper the sample window to land on the actual end of the route.
+	var radius := minf(span * 0.12, minf(d, length - d))
+	var neighbors := street.path.sample_baked(d - radius) + street.path.sample_baked(d + radius)
+	var track := p.lerp(neighbors * 0.5, 0.5)
+	var offset := (arrival_focus_uv - Vector2(0.5, 0.5)) * Vector2(aspect, -1.0) * span
+	var focus := track + Vector3.UP * lerpf(5.0, 1.1, approach)
+	focus -= (axes.x * offset.x + axes.y * offset.y) * approach
+	center = start_center.lerp(_ground_at(focus, axes), departure)
 	_update_camera()
 	return t < 1.0
 
