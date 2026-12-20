@@ -698,6 +698,9 @@ func rourke_call_captures_room_input() -> bool:
 
 
 func maybe_present_rourke_call() -> bool:
+	# An automatic hand can trigger the summons before the next dock refresh.
+	if app.talk_dock != null and app.talk_dock.conversation_active and app.run_state != null and app.run_state.rourke_showdown_pending_or_active():
+		app.talk_queue.refresh_talk_dock()
 	return app.input_policy.can_present_rourke_call() and app.events.activate_event_object(RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID)
 
 
