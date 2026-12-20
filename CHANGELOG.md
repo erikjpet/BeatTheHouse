@@ -4,6 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- The camera now moves to the Craps table and keeps the room visible behind the players.
 - The Crystal Ball can point out a free pickup, useful conversation or hidden route before you leave a room. Open it to see the optional tip alongside your travel goal.
 
 ## 0.7.0 – playtest build

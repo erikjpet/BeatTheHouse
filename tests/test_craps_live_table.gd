@@ -46,6 +46,7 @@ func _check_table(venue: String) -> void:
 	if not _check(app.enter_game("craps"), "Open generated Craps through the normal game host: " + venue):
 		return
 	await _frames(4)
+	_check(app.environment_canvas.visible and app.environment_canvas.table_focus_object == "game:" + app.current_game_state_key, "The Craps table keeps its venue in focus at " + venue)
 	var initial := _state()
 	if not _check(bool(initial.get("craps_use_tabletop", false)) and initial.get("currency") == currency, "The live tabletop uses " + currency + " at " + venue):
 		return
