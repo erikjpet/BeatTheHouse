@@ -30,6 +30,8 @@ func _run() -> void:
 	for choice in ["finish_one", "pay_again", "refuse"]:
 		await _inspector(choice)
 	_rare_events()
+	_crew_drop()
+	_bank_shot()
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
@@ -306,3 +308,46 @@ func _exit_choice(choice: String) -> void:
 	if choice == "slip_out":
 		_expect(run.active_heat_cooldown_actions() == 3 and run.active_heat_cooldown_per_action() == 7, "Stairs lost the cooling period")
 	host.free()
+
+
+func _crew_drop() -> void:
+	const Walk := preload("res://scripts/ui/rourke/blind_spots.gd")
+	var walk := Walk.new()
+	var outcomes: Array[bool] = []
+	walk.finished.connect(func(won: bool) -> void: outcomes.append(won))
+	for matched in [false, true]:
+		walk.configure_seed(47)
+		walk.set_parcel("marked_cards", "Marked Cards")
+		walk.start(false, true)
+		# Fix the corridor so both a matching pass and a wrong pass are possible.
+		walk._open = [Walk.FORK, Walk.TOP, Walk.MIDDLE]
+		walk.play(0)
+		walk.play(0)
+		walk.play(1)
+		if not _expect(walk._at_desk() and not walk.choices().is_empty(), "The walk settled before handing off to the Crew"):
+			break
+		walk.play(walk._runner if matched else (walk._runner + 1) % 3)
+		walk.play(0)
+	_expect(outcomes == [false, true], "Only the matching runner should earn the walk bonus, once")
+	walk.free()
+
+
+func _bank_shot() -> void:
+	const Bank := preload("res://scripts/ui/rourke/bank_shot.gd")
+	var board := Bank.new()
+	var outcomes: Array[bool] = []
+	board.finished.connect(func(won: bool) -> void: outcomes.append(won))
+	board.configure_seed(24)
+	board.start(true, true)
+	board._aim(board.origin.x)
+	board.play(2)
+	_expect(board.shots_left == 2 and board.sunk == 0 and outcomes.is_empty(), "A bank miss should spend one attempt")
+	for shot in 2:
+		# Aim at the reflection of the target in the rail.
+		var image := Vector2(board.pocket.x, 2 * Bank.RAIL - board.pocket.y)
+		var hit := board.origin.lerp(image, (board.origin.y - Bank.RAIL) / (board.origin.y - image.y))
+		board._aim(hit.x)
+		board.play(2)
+	board.play(2)
+	_expect(outcomes == [true] and board.sunk == 2 and board.shots_left == 0, "Both banks must count, with one award for the game")
+	board.free()
