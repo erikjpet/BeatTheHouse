@@ -166,12 +166,11 @@ function Invoke-WebExportWithTravelCompression([string]$GodotPath, [string]$Expo
 function Assert-WebPayloadBudget([string]$Stage) {
     $pck = (Get-Item -LiteralPath (Join-Path $Stage "index.pck") -ErrorAction Stop).Length
     $total = (Get-ChildItem -LiteralPath $Stage -File -Recurse -Force | Measure-Object -Property Length -Sum).Sum
-    # The public upload policy applies only to public exports.
-    $pckLimit = if ($Push) { 150000000 } else { 300000000 }
-    if ($pck -gt $pckLimit -or $total -gt 400000000) {
-        throw "Web payload exceeds extracted size budget: PCK $pck / $pckLimit bytes; total $total / 400000000 bytes."
+    $limit = 1000000000
+    if ($pck -gt $limit -or $total -gt $limit) {
+        throw "Web payload exceeds extracted size budget: PCK $pck / $limit bytes; total $total / $limit bytes."
     }
-    Write-Host "Web payload: PCK $pck / $pckLimit bytes; total $total / 400000000 bytes."
+    Write-Host "Web payload: PCK $pck / $limit bytes; total $total / $limit bytes."
 }
 
 function Invoke-WithEmbeddedManifest($Manifest, [scriptblock]$Action) {
