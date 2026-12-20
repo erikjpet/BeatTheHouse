@@ -337,11 +337,18 @@ func open_mat() -> void:
 	selected_wrapper = ""
 	if host.current_game!=null and host.current_game.get_id()=="scratch_tickets" and host.current_screen==host.SCREEN_GAME:
 		var machine: Dictionary = run.current_environment.get("game_states",{}).get("scratch_tickets",{})
-		if not machine.get("tray_stack",[]).is_empty():
-			machine["deliver_to_wallet"] = true
-			waiting_for_tray = true
-		host.back_to_environment()
-		if host.current_screen==host.SCREEN_GAME: return
+		if host._crt_practice_active():
+			# Leaving a practice cabinet ends its session. Keep the same run
+			# behind the mat and use the cabinet's normal pickup for a ready tray.
+			if not machine.get("tray_stack",[]).is_empty():
+				if float(machine.get("checkout_seconds",0.0)) > 0.001:
+					host._show_message("Let the lift finish, then open the scratch mat.")
+					return
+				host._on_game_surface_action("scratch_collect_tray",0)
+		else:
+			if not machine.get("tray_stack",[]).is_empty(): machine["deliver_to_wallet"] = true
+			host.back_to_environment()
+			if host.current_screen==host.SCREEN_GAME: return
 	host.close_run_inventory()
 	if host.meta_session_active:
 		host._ensure_full_content_library_loaded()
@@ -1197,6 +1204,8 @@ func _visibility() -> void:
 		_save("Scratch mat put away.")
 		surface.stop_surface_audio()
 		surface.clear_runtime_state()
+		if host._crt_practice_active() and host.current_game == game:
+			host._refresh()
 
 
 func _save(message: String) -> bool:
