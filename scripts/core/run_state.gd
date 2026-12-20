@@ -271,6 +271,7 @@ const AVAILABILITY_CATEGORICAL_UNAVAILABLE := "categorically_unavailable"
 const EVENT_CADENCE_GLOBAL_GAP_ACTIONS := 6
 const EVENT_CADENCE_BREATHER_ACTIONS := 1
 const EVENT_CADENCE_VISIT_EVENT_CHANCE_PERCENT := 45
+const MINOR_EVENT_VISIT_CHANCE_PERCENT := 1
 const MAX_ENVIRONMENT_HISTORY_ENTRIES := 256
 const MAX_STORY_LOG_ENTRIES := 240
 const MAX_HEAT_HISTORY_ENTRIES := 480
@@ -1164,8 +1165,8 @@ func event_cadence_advance_actions(amount: int = 1) -> void:
 	event_cadence["action_index"] = maxi(0, int(event_cadence.get("action_index", 0)) + maxi(0, amount))
 
 
-func event_cadence_allows_world_event(event_id: String, trigger_type: String, source: String, event_definition: Dictionary = {}) -> bool:
-	return EventQueue.event_cadence_allows_world_event(self, event_id, trigger_type, source, event_definition)
+func event_cadence_allows_world_event(event_id: String, trigger_type: String, source: String, event_definition: Dictionary = {}, departure_cadence: Dictionary = {}) -> bool:
+	return EventQueue.event_cadence_allows_world_event(self, event_id, trigger_type, source, event_definition, departure_cadence)
 
 
 func event_cadence_event_bypasses_budget(event_id: String, trigger_type: String, source: String, event_definition: Dictionary = {}) -> bool:
@@ -1179,8 +1180,8 @@ func event_cadence_weight_for_event(event_id: String) -> int:
 	return 25 if int(seen_counts.get(event_id, 0)) > 0 else 100
 
 
-func event_cadence_note_event_enqueued(event_id: String, world_budgeted: bool = true) -> void:
-	EventQueue.event_cadence_note_event_enqueued(self, event_id, world_budgeted)
+func event_cadence_note_event_enqueued(event_id: String, world_budgeted: bool = true, departure_cadence: Dictionary = {}) -> void:
+	EventQueue.event_cadence_note_event_enqueued(self, event_id, world_budgeted, departure_cadence)
 
 
 func event_cadence_can_open_modal() -> bool:
@@ -1950,17 +1951,17 @@ func action_authority_checkpoint_fingerprint() -> String:
 	return blackjack_authority_checkpoint_fingerprint()
 
 
-func _blackjack_checkpoint_before_external_event() -> String:
+func _blackjack_checkpoint_before_external_event(include_other_tables: bool = false) -> String:
 	var value: Variant = current_environment.get("game_states", {})
 	if typeof(value) != TYPE_DICTIONARY: return ""
 	var states: Dictionary = value
 	for key in states:
-		if (str(key) == "blackjack" or str(key).begins_with("blackjack:")) and typeof(states[key]) == TYPE_DICTIONARY and (states[key] as Dictionary).has(BlackjackActionAuthorityScript.LEDGER_KEY):
+		if (include_other_tables or str(key) == "blackjack" or str(key).begins_with("blackjack:")) and typeof(states[key]) == TYPE_DICTIONARY and (states[key] as Dictionary).has(BlackjackActionAuthorityScript.LEDGER_KEY):
 			return action_authority_checkpoint_fingerprint()
 	return ""
 
 
-func _rebind_blackjack_checkpoint_after_external_event(previous_checkpoint: String) -> void:
+func _rebind_blackjack_checkpoint_after_external_event(previous_checkpoint: String, include_other_tables: bool = false) -> void:
 	if previous_checkpoint.is_empty(): return
 	var checkpoint := action_authority_checkpoint_fingerprint()
 	if checkpoint == previous_checkpoint: return
@@ -1968,11 +1969,15 @@ func _rebind_blackjack_checkpoint_after_external_event(previous_checkpoint: Stri
 	if typeof(value) != TYPE_DICTIONARY: return
 	var states: Dictionary = (value as Dictionary).duplicate(false)
 	for key in states:
-		if str(key) != "blackjack" and not str(key).begins_with("blackjack:"): continue
+		var blackjack := str(key) == "blackjack" or str(key).begins_with("blackjack:")
+		if not blackjack and not include_other_tables: continue
 		if typeof(states[key]) != TYPE_DICTIONARY: continue
 		var table: Dictionary = states[key]
 		var ledger := BlackjackActionAuthorityScript.validate_persisted_ledger(table.get(BlackjackActionAuthorityScript.LEDGER_KEY), action_authority_table_binding(str(key), current_environment), previous_checkpoint)
 		if ledger.is_empty(): continue
+		# Never change a pending delivery. Only already validated sessions
+		# with the exact pre-interruption wallet and room binding can follow it.
+		if not blackjack and not (ledger.get("pending_delivery", {}) as Dictionary).is_empty(): continue
 		ledger["checkpoint_fingerprint"] = checkpoint
 		var next_table := table.duplicate(false)
 		next_table[BlackjackActionAuthorityScript.LEDGER_KEY] = ledger
@@ -4434,7 +4439,7 @@ func recovery_pressure_status(recovery_available: bool = false, bankroll_zero_de
 func log_story(event_data: Dictionary) -> void:
 	var story_entry := event_data.duplicate(true)
 	story_log.append(story_entry)
-	if str(story_entry.get("type", "")) == "event" and str(story_entry.get("event_id", "")) == "health_inspector" and str(story_entry.get("choice_id", "")) == "finish_one":
+	if RoomEntry.is_inspector_closing_notice(story_entry):
 		var inspector_origin := str(story_entry.get("environment_id", "")).strip_edges()
 		if not inspector_origin.is_empty():
 			narrative_flags["health_inspector_origin_environment_id"] = inspector_origin

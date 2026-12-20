@@ -599,6 +599,9 @@ func route_topmost_modal_cancel() -> bool:
 		app.structured_hud.close_details()
 		return true
 	if app._event_choice_popup_is_visible():
+		if app.pending_event_choice_popup_snapshot.get("choosing_table", false):
+			app.popup_choices.choose_table_destination("back")
+			return true
 		if app.popup_choices.rourke_call_notice_visible():
 			app.popup_choices.focus_first_event_choice()
 			return true

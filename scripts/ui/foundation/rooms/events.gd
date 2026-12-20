@@ -138,6 +138,22 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 			app.run_state.complete_talk_event_resolution(event_id)
 			app.talk_queue.refresh_talk_dock()
 		return {"terminal_result": {"ok": false, "errors": ["Event cannot trigger right now."]}}
+	var destination := {}
+	var picking_table := bool(app.pending_event_choice_popup_snapshot.get("choosing_table", false))
+	if event_id == "eye_in_the_sky" and app.current_game != null \
+			and (choice_id == "change_table" or (picking_table and choice_id.begins_with("game:"))):
+		# Revalidate before applying Heat or retiring the event. Direct callers
+		# take the first alternative. A stale picker must never switch seats.
+		var targets := app._table_change_targets()
+		var requested := choice_id
+		if choice_id == "change_table" and not targets.is_empty():
+			requested = str(targets.keys()[0])
+		if not targets.has(requested):
+			if app.run_state.active_triggered_event.get("event_id") == event_id:
+				app.talk_queue._show_triggered_event_popup(app.run_state.active_triggered_event)
+			return {"terminal_result": {"ok": false, "errors": ["That game is unavailable."]}}
+		destination = targets[requested]
+		choice_id = "change_table"
 	var popup_rect := app.talk_queue.talk_dock_panel_rect() if resolving_talk else app.popup_choices.popup_rect()
 	var had_event_popup := bool(app.pending_event_choice_popup_snapshot.get("visible", false))
 	var popup_type := str(app.pending_event_choice_popup_snapshot.get("popup_type", ""))
@@ -148,6 +164,7 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 	var event_rollback := lifecycle_rollback if caller_owns_event_rollback else app.ui_recovery.capture()
 	return {
 		"event_id": event_id, "choice_id": choice_id, "module": event_module,
+		"table_destination": destination,
 		"environment": event_environment, "context": event_context,
 		"popup_rect": popup_rect, "had_event_popup": had_event_popup,
 		"was_triggered_popup": was_triggered_popup, "return_to_game": return_to_game_after_event,
@@ -213,10 +230,9 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 				app.ui_recovery.refresh_after_rollback(event_rollback)
 			return surface_failure
 	if bool(result.get("ok", false)):
-		if event_id != "eye_in_the_sky" or not return_to_game_after_event:
+		if not was_triggered_popup or not return_to_game_after_event:
 			app.last_game_result = {}
 		app.last_item_result = {}
-		app.last_hook_result = result.duplicate(true)
 		app.immediate_environment_acknowledgement = ""
 	var showdown_continues := (
 		event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
@@ -228,6 +244,9 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 			and not showdown_continues and not return_to_game_after_event:
 		app.room_catalog.queue_room_publication_check()
 	app.inventory_ui.show_item_found_popups(result, inventory_before)
+	var destination: Dictionary = prepared["table_destination"]
+	if was_triggered_popup:
+		app._animate_decision_exit(str(destination.get("id", prepared["choice_id"])))
 	app.report_view.start_conclusion_animation(result, popup_rect)
 	app.game_audio.play_result_environment_audio_cue(result)
 	app.game_audio.play_result_drink_audio_cue(result)
@@ -239,16 +258,39 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 	var resolved_event_flags: Dictionary = resolved_event_deltas.get("flags_set", {}) if typeof(resolved_event_deltas.get("flags_set", {})) == TYPE_DICTIONARY else {}
 	if app.run_state != null and app.run_state.is_tutorial_run() and bool(result.get("ok", false)) and bool(resolved_event_flags.get("brother_in_law_loan_used", false)):
 		app.run_state.narrative_flags["tutorial_family_loan_dialogue_resolved"] = true
-	if had_event_popup and app.run_state != null:
-		app.run_state.event_cadence_note_modal_closed()
-	if not showdown_continues or duel_ready:
-		app.popup_choices.hide_event_choice_popup()
+	var blackout_continues := was_triggered_popup and _continue_blackout_decision(result, prepared["context"])
+	if not blackout_continues:
+		if had_event_popup and app.run_state != null:
+			app.run_state.event_cadence_note_modal_closed()
+		if not showdown_continues or duel_ready:
+			app.popup_choices.hide_event_choice_popup()
 	app._clear_selected_event_choice()
+	# Normal entry checkpoints the old game, binds the new fixture and clears
+	# prior feedback. Publish the event receipt and save after that handoff.
+	if not destination.is_empty() and not app.run_state.is_terminal():
+		if not app.cabinet_entry.enter_game_after_input_guard(destination["game_id"], destination["state_key"], destination["id"]):
+			app.ui_recovery.restore(event_rollback)
+			if was_triggered_popup:
+				app.talk_queue._show_triggered_event_popup(app.run_state.active_triggered_event)
+			app.ui_recovery.refresh_after_rollback(event_rollback)
+			return {"ok": false, "errors": ["That game could not be opened."]}
+		result["table_destination_id"] = destination["id"]
+		result["table_destination_label"] = destination["label"]
+	var leave_game := event_id == "lights_out_move" and str(result.get("choice_id", "")) == "slip_away" \
+		and can_leave_event_seat() and not app.run_state.is_terminal()
+	if leave_game:
+		app.cabinet_entry.complete_back_to_environment()
+	app.last_hook_result = result.duplicate(true)
 	if not showdown_continues or duel_ready:
 		app._show_message(_result_presentation_message(result))
 	app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")
 	app.talk_queue.refresh_talk_dock()
+	if blackout_continues:
+		app._refresh()
+		return result
+	if was_triggered_popup:
+		app._show_event_receipt(result)
 	if bool(result.get("duel_ready", false)):
 		app.cabinet_entry.enter_prepared_grand_casino_duel_surface(prepared_duel_surface)
 		return result
@@ -270,7 +312,7 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 	if bool(result.get("ok", false)) and app._apply_post_action_environment_interrupt("event", forced_travel_just_armed):
 		app._refresh()
 		return result
-	if resolving_talk:
+	if resolving_talk or leave_game or not destination.is_empty():
 		app._refresh()
 		return result
 	app.inventory_ui.hide_run_inventory_popup()
@@ -281,6 +323,31 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		app._set_current_screen(FoundationMain.SCREEN_RESULT)
 	app._refresh()
 	return result
+
+
+func can_leave_event_seat() -> bool:
+	return app.current_game != null and not app.game_exit_settle_active \
+		and not app.run_state.grand_casino_duel_active(app.run_state.current_environment) \
+		and not app.current_game.requires_chunked_exit_settle(app.run_state, app.run_state.current_environment) \
+		and not app.wager_gate.current_wager_activity_incomplete()
+
+
+func _continue_blackout_decision(result: Dictionary, context: Dictionary) -> bool:
+	# Keep the overlay and save the next active choice before any other
+	# event can take the turn. A Continue must never replay the chip credit.
+	var next_id := ""
+	if result.get("event_id") == "lights_out" and result.get("choice_id") == "move":
+		next_id = "lights_out_move"
+	elif result.get("event_id") == "lights_out_move" and result.get("choice_id") == "pocket_chips":
+		next_id = "lights_out_return"
+	if next_id.is_empty() or app.run_state.is_terminal():
+		return false
+	var entry := app.run_state.begin_triggered_event_resolution({
+		"event_id": next_id, "source": "event_chain", "context": context,
+		"environment_id": app.run_state.current_environment.get("id", ""),
+		"environment_turns": app.run_state.current_environment.get("turns", 0),
+	})
+	return app.talk_queue._show_triggered_event_popup(entry)
 
 
 func on_talk_dock_choice_requested(event_id: String, choice_id: String) -> void:
@@ -474,36 +541,40 @@ func enqueue_talk_events_for_action_boundary(source: String) -> bool:
 	return enqueued
 
 
+func inspector_exit_route() -> Dictionary:
+	for choice: Dictionary in app._travel_choice_view_list():
+		if bool(choice.get("enabled", false)):
+			return choice
+	return {}
+
+
 func apply_forced_environment_travel(_source: String) -> Dictionary:
 	if app.run_state == null:
 		return {"ok": false, "applied": false, "errors": ["Forced travel requires an active run."]}
 	if not app.run_state.reconcile_health_inspector_venue_scope():
 		return {"ok": true, "applied": false, "errors": []}
 	var closing_actions := int(app.run_state.narrative_flags.get("health_inspector_closing_actions", 0))
-	if closing_actions <= 0:
+	# Finish the paid hand before the inspector closes the venue.
+	if closing_actions <= 0 or app.wager_gate.current_wager_activity_incomplete():
 		return {"ok": true, "applied": false, "errors": []}
 	var rollback := app.ui_recovery.capture()
 	closing_actions -= 1
 	app.run_state.narrative_flags["health_inspector_closing_actions"] = closing_actions
 	if closing_actions > 0:
 		return {"ok": true, "applied": false, "errors": []}
-	var choices := app._travel_choice_view_list()
-	for choice_value in choices:
-		if typeof(choice_value) != TYPE_DICTIONARY:
-			continue
-		var choice: Dictionary = choice_value
-		if bool(choice.get("enabled", false)):
-			app.run_state.narrative_flags["health_inspector_forced_travel"] = true
-			app._show_message("The Health Inspector shuts the room down. You have to move.")
-			var travel_result := app.travel_arrival.travel_to_with_lifecycle_snapshot(str(choice.get("id", "")), str(choice.get("label", choice.get("id", ""))), choice, true, rollback)
-			if not bool(travel_result.get("ok", false)):
-				var travel_errors := FoundationMain.JsonCoerceScript._copy_array(travel_result.get("errors", []))
-				var travel_error := str(travel_errors[0]) if not travel_errors.is_empty() else "Forced travel could not be completed safely."
-				app._show_message(travel_error)
-				return {"ok": false, "applied": false, "errors": [travel_error]}
-			return {"ok": true, "applied": true, "errors": []}
-	app.run_state.narrative_flags["health_inspector_closing_actions"] = 1
-	return {"ok": true, "applied": false, "errors": []}
+	var choice := inspector_exit_route()
+	if choice.is_empty():
+		app.run_state.narrative_flags["health_inspector_closing_actions"] = 1
+		return {"ok": true, "applied": false, "errors": []}
+	app.run_state.narrative_flags["health_inspector_forced_travel"] = true
+	app._show_message("The Health Inspector shuts the room down. You have to move.")
+	var travel_result := app.travel_arrival.travel_to_with_lifecycle_snapshot(str(choice.get("id", "")), str(choice.get("label", choice.get("id", ""))), choice, true, rollback)
+	if not bool(travel_result.get("ok", false)):
+		var travel_errors := FoundationMain.JsonCoerceScript._copy_array(travel_result.get("errors", []))
+		var travel_error := str(travel_errors[0]) if not travel_errors.is_empty() else "Forced travel could not be completed safely."
+		app._show_message(travel_error)
+		return {"ok": false, "applied": false, "errors": [travel_error]}
+	return {"ok": true, "applied": true, "errors": []}
 
 
 func _pending_event_trigger_context(event_id: String) -> Dictionary:

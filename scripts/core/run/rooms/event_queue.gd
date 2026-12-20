@@ -24,7 +24,7 @@ static func event_cadence_begin_visit(run: RunState, environment_data: Dictionar
 	run.save_event_cadence_rng(rng)
 
 
-static func event_cadence_allows_world_event(run: RunState, event_id: String, trigger_type: String, source: String, event_definition: Dictionary = {}) -> bool:
+static func event_cadence_allows_world_event(run: RunState, event_id: String, trigger_type: String, source: String, event_definition: Dictionary = {}, departure_cadence: Dictionary = {}) -> bool:
 	if event_id == "crew_favor_delivery": return run.crew_package_solicitation_available()
 	ensure_event_cadence(run)
 	var cadence_value: Variant = event_definition.get("cadence", {})
@@ -33,16 +33,25 @@ static func event_cadence_allows_world_event(run: RunState, event_id: String, tr
 		return false
 	if event_cadence_event_bypasses_budget(event_id, trigger_type, source, event_definition):
 		return true
+	# Travel checks run after arrival. The old room owns its exit event,
+	# while the global action gap and modal breather remain live.
+	var visit := departure_cadence if not departure_cadence.is_empty() else run.event_cadence
 	var action_index := int(run.event_cadence.get("action_index", 0))
-	if not bool(run.event_cadence.get("visit_should_fire", false)):
+	if not bool(visit.get("visit_should_fire", false)):
 		return false
-	if int(run.event_cadence.get("visit_event_count", 0)) >= 1:
+	if int(visit.get("visit_event_count", 0)) >= 1:
 		return false
-	if action_index < int(run.event_cadence.get("visit_min_action", 0)):
+	if action_index < int(visit.get("visit_min_action", 0)):
 		return false
 	if action_index - int(run.event_cadence.get("last_world_event_action", -9999)) < RunState.EVENT_CADENCE_GLOBAL_GAP_ACTIONS:
 		return false
-	var visit_event_ids_value: Variant = run.event_cadence.get("visit_event_ids", [])
+	if bool(cadence.get("minor", false)):
+		# All small interruptions share one roll per eligible visit. Saved visit
+		# identity keeps the roll stable across more actions and Continue.
+		var roll := RngStream.derive_seed(run.seed_value, int(visit.get("visit_count", 0)), "minor_events|%s" % visit.get("visit_key", ""))
+		if roll % 100 >= RunState.MINOR_EVENT_VISIT_CHANCE_PERCENT:
+			return false
+	var visit_event_ids_value: Variant = visit.get("visit_event_ids", [])
 	var visit_event_ids: Array = visit_event_ids_value if typeof(visit_event_ids_value) == TYPE_ARRAY else []
 	if visit_event_ids.has(event_id):
 		return false
@@ -66,7 +75,7 @@ static func event_cadence_event_bypasses_budget(event_id: String, trigger_type: 
 	return trigger_type == "manual" and source == "event"
 
 
-static func event_cadence_note_event_enqueued(run: RunState, event_id: String, world_budgeted: bool = true) -> void:
+static func event_cadence_note_event_enqueued(run: RunState, event_id: String, world_budgeted: bool = true, departure_cadence: Dictionary = {}) -> void:
 	var normalized_id := event_id.strip_edges()
 	if normalized_id.is_empty():
 		return
@@ -77,11 +86,12 @@ static func event_cadence_note_event_enqueued(run: RunState, event_id: String, w
 	run.event_cadence["seen_event_counts"] = seen_counts
 	if not world_budgeted:
 		return
-	var visit_event_ids := JsonCoerceScript._copy_array(run.event_cadence.get("visit_event_ids", []))
+	var visit := departure_cadence if not departure_cadence.is_empty() else run.event_cadence
+	var visit_event_ids := JsonCoerceScript._copy_array(visit.get("visit_event_ids", []))
 	if not visit_event_ids.has(normalized_id):
 		visit_event_ids.append(normalized_id)
-	run.event_cadence["visit_event_ids"] = visit_event_ids
-	run.event_cadence["visit_event_count"] = int(run.event_cadence.get("visit_event_count", 0)) + 1
+	visit["visit_event_ids"] = visit_event_ids
+	visit["visit_event_count"] = int(visit.get("visit_event_count", 0)) + 1
 	run.event_cadence["last_world_event_action"] = action_index
 
 

@@ -721,6 +721,7 @@
   },
   {
     "id": "machine_jam",
+    "cadence": {"minor": true},
     "display_name": "Machine Jam",
     "type": "security",
     "interaction_mode": "triggered",
@@ -733,24 +734,25 @@
       "turns": 2
     },
     "payload": {
-      "summary": "The machine stops. The room doesn't.",
+      "summary": "The controls are stuck.",
       "choices": [
         {
           "id": "wait",
-          "label": "Wait it out",
-          "text": "Play stops. Attention moves on.",
+          "label": "Wait for a repair",
+          "text": "A technician frees the controls after half an hour. The crowd drifts off.",
           "consequences": {
-            "bankroll_delta": -3,
-            "suspicion_delta": -3,
+            "duration_minutes": 30,
+            "heat_cooldown_actions": 3,
+            "heat_cooldown_per_action": 6,
             "resolve_event": true
           }
         },
         {
           "id": "push",
-          "label": "Push through",
-          "text": "You keep playing. The room turns your way.",
+          "label": "Force the controls",
+          "text": "The button snaps free. Security heard the bang.",
           "consequences": {
-            "suspicion_delta": 6,
+            "suspicion_delta": 18,
             "resolve_event": true
           }
         }
@@ -928,6 +930,7 @@
   },
   {
     "id": "heat_at_exit",
+    "cadence": {"minor": true},
     "display_name": "Heat at the Exit",
     "type": "security",
     "interaction_mode": "triggered",
@@ -939,24 +942,24 @@
       "type": "travel"
     },
     "payload": {
-      "summary": "The exit draws eyes tonight.",
+      "summary": "A guard is watching the exit.",
       "choices": [
         {
           "id": "slip_out",
-          "label": "Slip out",
-          "text": "You leave carefully and keep your shape.",
+          "label": "Take the stairs",
+          "text": "You spend twenty minutes finding a quiet way out. Nobody follows.",
           "consequences": {
-            "suspicion_delta": -2,
-            "resolve_event": true
+            "duration_minutes": 20,
+            "heat_cooldown_actions": 3,
+            "heat_cooldown_per_action": 7
           }
         },
         {
           "id": "rush",
-          "label": "Bolt",
-          "text": "You hurry out. Guilt follows in plain view.",
+          "label": "Run past him",
+          "text": "You make it out. The guard radios your description to the floor.",
           "consequences": {
-            "suspicion_delta": 5,
-            "resolve_event": true
+            "suspicion_delta": 20
           }
         }
       ]
@@ -972,19 +975,23 @@
     ],
     "asset_path": "res://assets/art/events/pit_boss_sweep.png",
     "trigger": {
-      "type": "manual"
+      "type": "random",
+      "turns": 1,
+      "chance_percent": 38,
+      "unavoidable": true
     },
+    "conditions": {"min_suspicion": 25},
     "payload": {
-      "summary": "The pit boss is making his rounds.",
+      "summary": "The pit boss offers you a stack of house chips.",
       "choices": [
         {
           "id": "lay_low",
-          "label": "Lay low",
-          "text": "You sit out while the attention passes.",
-          "consequence_summary": "Lose $8, heat -6",
+          "label": "Sit out the sweep",
+          "text": "Half an hour later, the pit boss moves on.",
+          "consequence_summary": "30 minutes, Heat -20",
           "consequences": {
-            "bankroll_delta": -8,
-            "suspicion_delta": -6,
+            "duration_minutes": 30,
+            "suspicion_delta": -20,
             "flags": {
               "grand_casino_event_pit_boss_sweep_lay_low": true,
               "grand_casino_attention_pit_boss_sweep": false
@@ -994,11 +1001,12 @@
         },
         {
           "id": "act_natural",
-          "label": "Act natural",
-          "text": "You move chips like innocence has manners.",
-          "consequence_summary": "Heat +4",
+          "label": "Take the stack",
+          "text": "You take the stack. He writes down your name.",
+          "consequence_summary": "35 Grand chips, Heat +20",
           "consequences": {
-            "suspicion_delta": 4,
+            "chips_delta": 35,
+            "suspicion_delta": 20,
             "flags": {
               "grand_casino_event_pit_boss_sweep_act_natural": true,
               "grand_casino_attention_pit_boss_sweep": true
@@ -1074,16 +1082,15 @@
       "turns": 2
     },
     "payload": {
-      "summary": "The ceiling has taken an interest.",
+      "summary": "A camera swings your way for a casino promo.",
       "choices": [
         {
           "id": "change_table",
           "label": "Change tables",
-          "text": "You buy a quiet drift to another table.",
-          "consequence_summary": "Lose $5, heat -8",
+          "text": "The camera loses you in the crowd.",
+          "consequence_summary": "Heat -18",
           "consequences": {
-            "bankroll_delta": -5,
-            "suspicion_delta": -8,
+            "suspicion_delta": -18,
             "flags": {
               "grand_casino_event_eye_in_the_sky_change_table": true,
               "grand_casino_attention_eye_in_the_sky": false
@@ -1093,12 +1100,12 @@
         },
         {
           "id": "press_anyway",
-          "label": "Press on",
-          "text": "You ride the streak. The ceiling attends.",
-          "consequence_summary": "Bankroll +15, heat +14",
+          "label": "Keep playing",
+          "text": "The host pays you. Security gets a clear shot of your face.",
+          "consequence_summary": "Bankroll +30, Heat +20",
           "consequences": {
-            "bankroll_delta": 15,
-            "suspicion_delta": 14,
+            "bankroll_delta": 30,
+            "suspicion_delta": 20,
             "flags": {
               "grand_casino_event_eye_in_the_sky_press_anyway": true,
               "grand_casino_attention_eye_in_the_sky": true
@@ -1133,12 +1140,12 @@
       ]
     },
     "payload": {
-      "summary": "The inspector arrives at a useful time.",
+      "summary": "The inspector orders the bar to close.",
       "choices": [
         {
           "id": "finish_one",
-          "label": "One last move",
-          "text": "One last move. Then it closes.",
+          "label": "Ask for one last move",
+          "text": "The inspector gives you one more move.",
           "consequence_summary": "Next action forces travel",
           "consequences": {
             "flags": {
@@ -1150,12 +1157,13 @@
         },
         {
           "id": "slip_twenty",
-          "label": "Slip a bribe",
-          "text": "The inspector pockets the bill, then your face.",
-          "consequence_summary": "Lose $20, later extortion",
+          "label": "Slip him $20",
+          "conditions": {"min_bankroll": 21},
+          "text": "He pockets your bill and pulls the notice off the door.",
+          "consequence_summary": "Lose $20, Heat +10, later extortion",
           "consequences": {
             "bankroll_delta": -20,
-            "suspicion_delta": 1,
+            "suspicion_delta": 10,
             "flags": {
               "health_inspector_bribed": true,
               "health_inspector_cleared": true
@@ -1193,15 +1201,17 @@
       ]
     },
     "payload": {
-      "summary": "The inspector returns with an open palm.",
+      "summary": "The inspector wants another payment.",
       "choices": [
         {
           "id": "pay_again",
-          "label": "Pay again",
-          "text": "The second payment buys a little quiet.",
-          "consequence_summary": "Lose $35",
+          "label": "Pay him $35",
+          "conditions": {"min_bankroll": 36},
+          "text": "He takes the money and tears up your file.",
+          "consequence_summary": "Lose $35, Heat -15",
           "consequences": {
             "bankroll_delta": -35,
+            "suspicion_delta": -15,
             "flags": {
               "inspector_return_paid": true
             },
@@ -1211,10 +1221,10 @@
         {
           "id": "refuse",
           "label": "Refuse",
-          "text": "You refuse. The room closes after one move.",
-          "consequence_summary": "Next action forces travel",
+          "text": "He radios in your name. One last move before you have to leave.",
+          "consequence_summary": "Heat +15, next action forces travel",
           "consequences": {
-            "suspicion_delta": 4,
+            "suspicion_delta": 15,
             "flags": {
               "health_inspector_closing_actions": 1,
               "inspector_return_paid": true
@@ -1897,17 +1907,16 @@
       ]
     },
     "payload": {
-      "summary": "The room goes dark.",
+      "summary": "The floor goes dark. Nobody can see you.",
       "choices": [
         {
           "id": "move",
-          "label": "Use the dark",
-          "text": "One unwatched move slips through.",
-          "consequence_summary": "Next action unwatched, later count",
+          "label": "Make a move",
+          "text": "You reach for the rail in the dark.",
           "consequences": {
             "flags": {
               "lights_out_resolved": true,
-              "lights_out_moved": true,
+              "lights_out_move_pending": true,
               "lights_out_unwatched_actions": 1
             },
             "resolve_event": true
@@ -1916,12 +1925,56 @@
         {
           "id": "freeze",
           "label": "Stay still",
-          "text": "You look boring enough to survive it.",
-          "consequence_summary": "Heat -2",
+          "text": "The lights come back. The commotion helps you cool off.",
           "consequences": {
-            "suspicion_delta": -2,
+            "heat_cooldown_actions": 4,
+            "heat_cooldown_per_action": 3,
             "flags": {
               "lights_out_resolved": true
+            },
+            "resolve_event": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "lights_out_move",
+    "display_name": "In the Dark",
+    "type": "security",
+    "interaction_mode": "triggered",
+    "scopes": ["casino", "boss"],
+    "asset_path": "res://assets/art/events/eye_in_the_sky.png",
+    "trigger": {"type": "manual"},
+    "conditions": {
+      "requires_flags": {"lights_out_move_pending": true}
+    },
+    "payload": {
+      "summary": "Your hand brushes a stack of chips. The aisle is clear.",
+      "choices": [
+        {
+          "id": "pocket_chips",
+          "label": "Pocket the chips",
+          "text": "You pocket the stack as the lights come back.",
+          "consequences": {
+            "chips_delta": 40,
+            "flags": {
+              "lights_out_move_pending": false,
+              "lights_out_moved": true,
+              "lights_out_took_chips": true
+            },
+            "resolve_event": true
+          }
+        },
+        {
+          "id": "slip_away",
+          "label": "Slip away",
+          "text": "The lights come back. You disappear into the crowd.",
+          "consequences": {
+            "suspicion_delta": -20,
+            "flags": {
+              "lights_out_move_pending": false,
+              "grand_casino_attention_eye_in_the_sky": false
             },
             "resolve_event": true
           }
@@ -1954,15 +2007,14 @@
       ]
     },
     "payload": {
-      "summary": "The lights return with the arithmetic.",
+      "summary": "The staff are counting chips again.",
       "choices": [
         {
           "id": "stand_still",
-          "label": "Stand still",
-          "text": "You stand through the recount.",
-          "consequence_summary": "Heat +10",
+          "label": "Wait for the count",
+          "text": "The count comes up short. Security takes your description.",
           "consequences": {
-            "suspicion_delta": 10,
+            "suspicion_delta": 24,
             "flags": {
               "lights_out_return_counted": true
             },
@@ -1971,12 +2023,27 @@
         },
         {
           "id": "buy_confusion",
-          "label": "Tip a runner",
-          "text": "A runner makes the arithmetic wobble.",
-          "consequence_summary": "Lose $25, heat +2",
+          "label": "Tip a runner $30",
+          "text": "The runner takes your tip and waves the count through.",
+          "conditions": {"min_bankroll": 31},
           "consequences": {
-            "bankroll_delta": -25,
-            "suspicion_delta": 2,
+            "bankroll_delta": -30,
+            "flags": {
+              "lights_out_return_counted": true
+            },
+            "resolve_event": true
+          }
+        },
+        {
+          "id": "give_back",
+          "label": "Put the chips back",
+          "text": "You slide the stack back. The count checks out.",
+          "conditions": {
+            "max_bankroll": 30,
+            "requires_flags": {"lights_out_took_chips": true}
+          },
+          "consequences": {
+            "chips_delta": -40,
             "flags": {
               "lights_out_return_counted": true
             },
@@ -2101,6 +2168,7 @@
   },
   {
     "id": "lay_low_booth",
+    "cadence": {"minor": true},
     "display_name": "Lay-Low Booth",
     "type": "heat",
     "interaction_mode": "triggered",
@@ -2119,26 +2187,27 @@
       "min_suspicion": 15
     },
     "payload": {
-      "summary": "The booth rents quiet by the minute.",
+      "summary": "The host calls your name for a cash prize.",
       "choices": [
         {
           "id": "sit_out",
-          "label": "Lay low",
-          "text": "Time passes. The heat exhales.",
-          "consequence_summary": "Lose $10, heat -8",
+          "label": "Have coffee in back",
+          "text": "You spend 45 minutes over coffee in a quiet booth. The host picks another name.",
           "consequences": {
-            "bankroll_delta": -10,
-            "suspicion_delta": -8,
+            "duration_minutes": 45,
+            "drunk_delta": -35,
+            "pending_drunk_absorption_delta": -20,
+            "suspicion_delta": -25,
             "resolve_event": true
           }
         },
         {
           "id": "keep_moving",
-          "label": "Keep moving",
-          "text": "You keep momentum. And the looks.",
-          "consequence_summary": "Heat +3",
+          "label": "Claim the prize",
+          "text": "You collect the prize under the spotlight. Everyone gets a good look.",
           "consequences": {
-            "suspicion_delta": 3,
+            "bankroll_delta": 35,
+            "suspicion_delta": 18,
             "resolve_event": true
           }
         }
@@ -2147,6 +2216,7 @@
   },
   {
     "id": "door_bribe",
+    "cadence": {"minor": true},
     "display_name": "Door Bribe",
     "type": "heat",
     "interaction_mode": "triggered",
@@ -2162,29 +2232,29 @@
       "unavoidable": true
     },
     "conditions": {
-      "min_suspicion": 20
+      "min_suspicion": 20,
+      "min_bankroll": 31
     },
     "payload": {
-      "summary": "The door has its own toll.",
+      "summary": "The doorman asks for $30.",
       "choices": [
         {
           "id": "pay",
-          "label": "Pay the door",
-          "text": "The floor forgets a detail or two.",
-          "consequence_summary": "Lose $15, heat -10",
+          "label": "Pay the doorman",
+          "text": "He pockets the cash and waves security away.",
+          "conditions": {"min_bankroll": 31},
           "consequences": {
-            "bankroll_delta": -15,
-            "suspicion_delta": -10,
+            "bankroll_delta": -30,
+            "suspicion_delta": -25,
             "resolve_event": true
           }
         },
         {
           "id": "walk_past",
-          "label": "Walk past",
-          "text": "You keep the cash and the profile.",
-          "consequence_summary": "Heat +5",
+          "label": "Walk past him",
+          "text": "The doorman points you out to security.",
           "consequences": {
-            "suspicion_delta": 5,
+            "suspicion_delta": 18,
             "resolve_event": true
           }
         }
@@ -2193,6 +2263,7 @@
   },
   {
     "id": "lucky_streak_temptation",
+    "cadence": {"minor": true},
     "display_name": "Lucky Streak",
     "type": "temptation",
     "interaction_mode": "triggered",
@@ -2211,26 +2282,33 @@
       "min_luck": 1
     },
     "payload": {
-      "summary": "The streak gets loud and hungry.",
+      "summary": "The house offers a $25 win bonus.",
       "choices": [
         {
           "id": "press",
-          "label": "Press your luck",
-          "text": "It gets louder and hungrier.",
-          "consequence_summary": "Bankroll +18, heat +5",
+          "label": "Flip for double",
+          "text": "You flip a coin for the bonus.",
           "consequences": {
-            "bankroll_delta": 18,
-            "suspicion_delta": 5,
+            "check": {
+              "chance_percent": 50,
+              "success_consequences": {
+                "bankroll_delta": 50,
+                "result_message": "Heads. The house doubles your bonus."
+              },
+              "failure_consequences": {
+                "bankroll_delta": 0,
+                "result_message": "Tails. The house keeps the bonus."
+              }
+            },
             "resolve_event": true
           }
         },
         {
           "id": "pocket",
-          "label": "Cash out",
-          "text": "You leave before luck charges rent.",
-          "consequence_summary": "Heat -3",
+          "label": "Take the bonus",
+          "text": "You pocket the bonus.",
           "consequences": {
-            "suspicion_delta": -3,
+            "bankroll_delta": 25,
             "resolve_event": true
           }
         }

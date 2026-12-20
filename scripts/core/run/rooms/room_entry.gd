@@ -19,6 +19,13 @@ const ScenarioSession := preload("res://scripts/core/run/rooms/scenario_session.
 const SecurityPressure := preload("res://scripts/core/run/player/security_pressure.gd")
 
 
+static func is_inspector_closing_notice(entry: Dictionary) -> bool:
+	if entry.get("type") != "event":
+		return false
+	return (entry.get("event_id") == "health_inspector" and entry.get("choice_id") == "finish_one") \
+		or (entry.get("event_id") == "inspector_return" and entry.get("choice_id") == "refuse")
+
+
 static func reconcile_health_inspector_venue_scope(run: RunState) -> bool:
 	if int(run.narrative_flags.get("health_inspector_closing_actions", 0)) <= 0:
 		return false
@@ -26,10 +33,9 @@ static func reconcile_health_inspector_venue_scope(run: RunState) -> bool:
 	if origin.is_empty():
 		for index in range(run.story_log.size() - 1, -1, -1):
 			var entry: Dictionary = run.story_log[index]
-			if str(entry.get("type", "")) != "event" or str(entry.get("event_id", "")) != "health_inspector":
+			if not is_inspector_closing_notice(entry):
 				continue
-			if str(entry.get("choice_id", "")) == "finish_one":
-				origin = str(entry.get("environment_id", "")).strip_edges()
+			origin = str(entry.get("environment_id", "")).strip_edges()
 			break
 		if not origin.is_empty():
 			run.narrative_flags["health_inspector_origin_environment_id"] = origin

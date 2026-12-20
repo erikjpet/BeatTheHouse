@@ -1163,11 +1163,15 @@ static func apply_result(run_state: RunState, result: Dictionary, rng: RngStream
 	if alcohol_intake != 0:
 		run_state.drink_alcohol(alcohol_intake)
 	var pending_drunk_absorption_delta := int(deltas.get("pending_drunk_absorption_delta", 0))
-	if pending_drunk_absorption_delta != 0:
-		run_state.change_pending_drunk_absorption(pending_drunk_absorption_delta)
 	var drunk_delta := int(deltas.get("drunk_delta", 0))
-	if drunk_delta != 0:
-		run_state.change_drunk(drunk_delta)
+	if result.get("event_id") == "lay_low_booth" and drunk_delta < 0:
+		# Coffee works even if more than one drink is still being absorbed.
+		run_state.recover_alcohol(-drunk_delta, -pending_drunk_absorption_delta)
+	else:
+		if pending_drunk_absorption_delta != 0:
+			run_state.change_pending_drunk_absorption(pending_drunk_absorption_delta)
+		if drunk_delta != 0:
+			run_state.change_drunk(drunk_delta)
 	var drunk_distortion_suppression_turns := int(deltas.get("drunk_distortion_suppression_turns", 0))
 	if drunk_distortion_suppression_turns > 0:
 		run_state.suppress_drunk_distortion(drunk_distortion_suppression_turns)
