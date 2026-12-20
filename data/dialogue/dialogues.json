@@ -1249,6 +1249,14 @@
       "tip07_grand_cheat_closes_card": {
         "text": "Cheat evidence at the Grand closes Linda's Players Card for the run. Earn each tier at 30 Heat or less.",
         "choices": [{"id": "continue", "label": "Got it", "effects": {}, "end": true}]
+      },
+      "tip07_rourke_challenges": {
+        "text": "Watch Rourke's hands after the Deal. Challenge only when you see a tell. No tell? Keep playing.",
+        "choices": [{"id": "continue", "label": "Got it", "effects": {}, "end": true}]
+      },
+      "tip07_rourke_first_tell": {
+        "text": "That's a tell. Squared cards mean the shoe; a thumb under the card means the hidden card.",
+        "choices": [{"id": "continue", "label": "Got it", "effects": {}, "end": true}]
       }
     }
   },

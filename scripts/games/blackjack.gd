@@ -1340,7 +1340,7 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 	spec["boss_hand_limit"] = int(duel.get("hand_limit", 5))
 	spec["boss_bark"] = str(duel.get("last_bark", "Rourke waits for the cut."))
 	var window_open := _rourke_challenge_window(session)
-	var tell_id := str(edge.get("id", "")) if window_open and bool(edge.get("active", false)) and not bool(edge.get("stripped", false)) else ""
+	var tell_id := _rourke_visible_tell_id(run_state, environment, session, edge)
 	var visible_tell := _draw_dict_view(ROURKE_TELLS.get(tell_id, {}))
 	spec["boss_tell"] = str(visible_tell.get("caption", edge.get("tell", "") if not tell_id.is_empty() else ""))
 	spec["boss_tell_id"] = tell_id
@@ -1403,6 +1403,16 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 		spec["ritual_actors"] = [showdown_projection.get("rourke_actor", {})]
 		spec["ritual_scene_objects"] = _showdown_duel_scene_objects(showdown_projection)
 	return spec
+
+
+func _rourke_visible_tell_id(run_state: RunState, environment: Dictionary, session: Dictionary, edge: Dictionary = {}) -> String:
+	if not _rourke_challenge_window(session) or not _is_rourke_duel(run_state, environment):
+		return ""
+	if edge.is_empty():
+		edge = run_state.grand_casino_duel_current_edge()
+	if not bool(edge.get("active", false)) or bool(edge.get("stripped", false)):
+		return ""
+	return str(edge.get("id", ""))
 
 
 func _rourke_challenge_window(session: Dictionary) -> bool:
@@ -1864,6 +1874,8 @@ func coach_state(run_state: RunState, environment: Dictionary, ui_state: Diction
 	return {
 		"hands_played": hands_played,
 		"hand_active": hand_active,
+		"boss_duel_active": _is_rourke_duel(run_state, environment),
+		"boss_tell_visible": not _rourke_visible_tell_id(run_state, environment, ui_state).is_empty(),
 		"between_hands": not hand_active and not _copy_dict(table.get("last_result", {})).is_empty(),
 		"wager_raised": not hand_active and previous_wager > 0 and pending_wager > previous_wager,
 		"counting_enabled": bool(ui_state.get("counting_enabled", table.get("counting_enabled", false))),
@@ -3801,11 +3813,11 @@ func _draw_rourke_duel_actions(surface, surface_state: Dictionary, panel: Rect2,
 	if not feedback.is_empty():
 		surface.surface_label(feedback, Vector2(30, 392), 16, C_YELLOW)
 	elif bool(surface_state.get("boss_can_challenge", false)) and ready:
-		surface.surface_label("Challenge Rourke", Vector2(30, 365), 11, C_YELLOW)
+		surface.surface_label_centered("Saw something? You can challenge once this hand.", Rect2(28, 351, 272, 21), 11, C_YELLOW)
 		var rules := _draw_dict_view(surface_state.get("boss_challenge_rules", {}))
 		var gain := mini(int(rules.get("correct_call_swing", 8)), int(surface_state.get("boss_rourke_stack", 0)))
 		var cost := mini(int(rules.get("false_call_cost", 6)), int(surface_state.get("boss_player_stack", 0)))
-		surface.surface_label("One challenge  ·  Correct +%d  ·  Miss −%d chips" % [gain, cost], Vector2(152, 365), 10, C_WHITE)
+		surface.surface_label_centered("One challenge  ·  Correct +%d  ·  Miss −%d chips" % [gain, cost], Rect2(304, 351, 256, 21), 10, C_WHITE)
 		var callouts := _draw_array_view(surface_state.get("boss_callouts", []))
 		for i in range(mini(callouts.size(), 2)):
 			var callout := _draw_dict_view(callouts[i])

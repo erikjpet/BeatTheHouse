@@ -649,8 +649,12 @@ func _check_rourke_showdown(app) -> String:
 	var help: Dictionary = blackjack.surface_action_command("blackjack_boss_help", 0, false, {}, run, env)
 	if help.get("ui_state", {}).get("boss_table_detail") != "challenges" or run.grand_casino_duel_status() != duel:
 		return "Inspecting challenge help changed the authoritative duel."
-	blackjack.surface_action_command("blackjack_deal", 0, false, {}, run, env)
+	var before_coach := blackjack.coach_state(run, env)
+	var deal := blackjack.surface_action_command("blackjack_deal", 0, false, {}, run, env)
 	var dealt: Dictionary = blackjack.surface_state(run, env)
+	var coach := blackjack.coach_state(run, env, deal.ui_state)
+	if before_coach.boss_tell_visible or not coach.boss_duel_active or not coach.boss_tell_visible:
+		return "The coach did not follow the dealt tell at Rourke's table."
 	if dealt.get("boss_tell_id") != "deck_stack" or not dealt.get("boss_can_challenge", false):
 		return "The dealt stacked shoe did not expose the expected challenge window."
 	var player_before := int(duel.get("player_stack", 0))

@@ -861,5 +861,32 @@
     "anchor": {"kind": "hud_element", "id": "heat"},
     "copy": "Cheat evidence at the Grand closes Linda's Players Card for the run. Earn each tier at 30 Heat or less.",
     "completion": {"type": "any_action"}
+  },
+  {
+    "id": "tip07_rourke_challenges",
+    "scope": "normal_run",
+    "delivery": "coach",
+    "dialogue_id": "tutorial_pal_guidance",
+    "dialogue_node": "tip07_rourke_challenges",
+    "trigger": {"screen": "GAME", "game_id": "blackjack", "state_predicates": [
+      {"path": "game.boss_duel_active", "op": "equals", "value": true},
+      {"path": "game.hand_active", "op": "equals", "value": true}
+    ]},
+    "anchor": {"kind": "surface_action", "id": "blackjack_boss_help"},
+    "copy": "Watch Rourke's hands after the Deal. Challenge only when you see a tell. No tell? Keep playing.",
+    "completion": {"type": "any_action"}
+  },
+  {
+    "id": "tip07_rourke_first_tell",
+    "scope": "normal_run",
+    "delivery": "coach",
+    "dialogue_id": "tutorial_pal_guidance",
+    "dialogue_node": "tip07_rourke_first_tell",
+    "trigger": {"screen": "GAME", "game_id": "blackjack", "state_predicates": [
+      {"path": "game.boss_tell_visible", "op": "equals", "value": true}
+    ]},
+    "anchor": {"kind": "surface_action", "id": "blackjack_boss_help"},
+    "copy": "That's a tell. Squared cards mean the shoe; a thumb under the card means the hidden card.",
+    "completion": {"type": "any_action"}
   }
 ]
