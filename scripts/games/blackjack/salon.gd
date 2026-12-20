@@ -13,8 +13,7 @@ static func room(s, clock: float) -> void:
 	# The stage underneath is the live room. Keep its landmarks and moving
 	# people visible all the way down to the back edge of the rail.
 	var room: Rect2 = s.surface_table_band(0, 163)
-	var path := rail_path(room, 109, 46, 22.5, 2.4)
-	room.size.y = maxf(room.size.y, path[0].y)
+	var path := rail_path(room, 109, 22, 40)
 	wash(s, room, Color(INK, 0.0), Color(INK, 0.42))
 	for i in range(1, 4):
 		s.draw_polyline(path, Color(0.05, 0.02, 0.04, 0.085), 38 + 6 * i)
@@ -28,6 +27,7 @@ static func room(s, clock: float) -> void:
 	s.draw_polygon(field, colors)
 	s.draw_polyline(path, Color("#23161b"), 8)
 	s.draw_polyline(path, GOLD, 3)
+	var far_y := path[0].y
 	for i in path.size():
 		var glint := pow(maxf(0, cos(path[i].x / 22.5 * 0.37 - clock * 0.64)), 8)
 		var pin := path[i] - Vector2(0, 9)
@@ -35,6 +35,7 @@ static func room(s, clock: float) -> void:
 		diamond(s, pin, Vector2(2.5, 2), BRASS.lerp(IVORY, 0.24 + glint * 0.66))
 		path[i] += Vector2(0, 26)
 	s.draw_polyline(path, ETCH, 1)
+	rail_ends(s, far_y, 317, Color("#4d1f1d"))
 	for side in [-1, 1]:
 		for i in range(3):
 			var p := Vector2(450 + side * (87 + 12 * i), 200)

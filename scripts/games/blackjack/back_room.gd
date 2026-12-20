@@ -55,8 +55,22 @@ static func _cornice(s, span: Rect2) -> void:
 
 
 static func walls(s, console_y: float) -> void:
-	_cornice(s, s.surface_table_canopy())
-	office_wall(s, s.surface_table_band(0, s.surface_board_size().y), console_y)
+	var stage: Rect2 = s.surface_table_stage()
+	_cornice(s, Rect2(stage.position, Vector2(stage.size.x, -stage.position.y)))
+	office_wall(s, Rect2(stage.position.x, 0, stage.size.x, stage.end.y), console_y)
+	# Tall lacquered side panels frame the fitted table without widening it.
+	for side: int in [-1, 1]:
+		var x := 450 + side * 472
+		while absf(x - 450) < stage.size.x * 0.5 + 22:
+			var section := Rect2(x - 21, 174, 42, 256)
+			wash(s, section, CARVING, NIGHT)
+			s.draw_rect(section.grow(-5), WALNUT, false, 2)
+			s.draw_rect(section.grow(-9), CARVING, false, 1)
+			for y in [207, 392]:
+				diamond(s, Vector2(x, y), Vector2(10, 17), COPPER)
+				diamond(s, Vector2(x, y), Vector2(8, 14), NIGHT)
+				diamond(s, Vector2(x, y), Vector2(3, 5), GOLD)
+			x += side * 44
 
 
 static func office_wall(s, room: Rect2, console_y: float) -> void:

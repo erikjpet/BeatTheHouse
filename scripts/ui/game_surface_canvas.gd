@@ -640,17 +640,16 @@ func surface_board_size() -> Vector2:
 	return _active_board_size()
 
 
-# Room tables keep their fixed betting coordinates. Only the backdrop, felt
-# and rail paint into the extra space on either side of the centered board.
+# Felt, rails and controls share the board's design width, including in practice.
 func surface_table_band(y: float, height: float) -> Rect2:
-	var board := _active_board_size()
-	var width := maxf(board.x, size.x / _board_scale()) if state.has("room_focus_size") else board.x
-	return Rect2((board.x - width) * 0.5, y, width, height)
+	return Rect2(0, y, _active_board_size().x, height)
 
 
-func surface_table_canopy() -> Rect2:
-	var height := ceilf(maxf(0.0, position.y) / _board_scale())
-	return surface_table_band(-height, height)
+# Only the office walls extend past the fitted table. The board and all
+# interaction regions remain at the same scale as the other seated games.
+func surface_table_stage() -> Rect2:
+	var margin := (position.max(Vector2.ZERO) / _board_scale()).ceil()
+	return Rect2(-margin, _active_board_size() + Vector2(margin.x * 2, margin.y))
 
 
 func surface_begin_design_space(design_size: Vector2) -> void:
@@ -2088,7 +2087,7 @@ func _draw_pressure_overlay() -> void:
 	var level := clampi(int(state.get("suspicion_level", 0)), 0, 100)
 	var elapsed := 0.0 if reduce_motion else flicker
 	if state.get("surface_extends_to_stage", false):
-		var stage := surface_table_canopy().merge(surface_table_band(0, _active_board_size().y))
+		var stage := surface_table_stage()
 		var scale := _board_scale()
 		draw_set_transform(_board_offset(scale) + stage.position * scale, 0.0, Vector2.ONE * scale)
 		HeatFeedbackVisualsScript.draw_police_pressure(self, stage.size, level, elapsed)

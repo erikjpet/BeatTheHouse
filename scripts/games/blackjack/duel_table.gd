@@ -14,7 +14,8 @@ const NOTICE := Rect2(188, 316, 524, 24)
 
 static func furniture(s, clock: float) -> void:
 	var band: Rect2 = s.surface_table_band(0, 430)
-	var rail := rail_path(band, 147, 51, 25, 2.1)
+	var rail := rail_path(band, 147, 31, 36)
+	var far_y := rail[0].y
 	for layer in [[42, INK], [38, BRASS], [34, WALNUT], [30, Color("#8f4531")], [26, WALNUT]]:
 		s.draw_polyline(rail, layer[1], layer[0])
 	# Shade the felt in strips to keep the pool of light under his hands
@@ -41,11 +42,12 @@ static func furniture(s, clock: float) -> void:
 		diamond(s, p, Vector2(3, 2.5), BRASS.lerp(IVORY, 0.28 + 0.72 * glint))
 		rail[i].y += 12
 	s.draw_polyline(rail, ETCH, 1)
-	var trim := rail_path(band, 306, -9, 25, 2.0)
+	var trim := rail_path(band, 306, -9, 36)
 	s.draw_polyline(trim, ETCH, 1)
 	for i in trim.size():
 		trim[i].y += 5
 	s.draw_polyline(trim, Color(ETCH, 0.25), 2)
+	rail_ends(s, far_y, 313, WALNUT)
 	for side in [-1, 1]:
 		_fan(s, Vector2(450 + side * 332, 252))
 	_seal(s, Vector2(450, 225))
@@ -60,15 +62,6 @@ static func _wood(s, band: Rect2, y: float, height: float) -> void:
 	wash(s, wood, Color("#703022"), Color("#2b1019"))
 	for offset in [0, 2, height - 3, height - 1]:
 		s.draw_rect(Rect2(wood.position.x, y + offset, wood.size.x, 1), INK if offset in [0, height - 1] else BRASS)
-	for side in [-1, 1]:
-		var x: float = 450 + side * 470
-		while x > band.position.x - 28 and x < band.end.x + 28:
-			var center := Vector2(x, wood.get_center().y + (14 if y > 0 else 0))
-			diamond(s, center, Vector2(21, 16), Color("#38131b"))
-			diamond(s, center, Vector2(14, 11), BRASS)
-			diamond(s, center, Vector2(12, 9), WALNUT)
-			diamond(s, center, Vector2(4, 4), GOLD)
-			x += side * 44
 
 
 static func _fan(s, center: Vector2) -> void:

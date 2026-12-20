@@ -30,15 +30,8 @@ func draw(s, state: Dictionary) -> void:
 
 func _table(s, state: Dictionary, time: float) -> void:
 	var room: Rect2 = s.surface_table_band(0, 174)
-	# Keep the far rail under the crew. Let both sides run level past the
-	# outer seats so wider windows reveal more felt without pinching the ends.
-	var far := PackedVector2Array()
-	var lip := PackedVector2Array()
-	for i in range(floori(room.position.x / 18) - 1, ceili(room.end.x / 18) + 2):
-		var x := i * 18.0
-		var distance := absf(x - 450.0)
-		far.append(Vector2(x, 78 + 62 * smoothstep(68, 450, distance)))
-		lip.append(Vector2(x, 345 - 20 * smoothstep(0, 510, distance)))
+	var far := rail_path(room, 78, 62, 50)
+	var lip := rail_path(room, 345, -20, 50)
 	wash(s, room, Color(INK, 0.11), Color(INK, 0.67))
 	# The night changes the shade and the pool of light, never the seat positions.
 	var lamp := str(state.night_scene.lamp)
@@ -79,6 +72,7 @@ func _table(s, state: Dictionary, time: float) -> void:
 		[Color(light, level), Color(light, level), Color(light, 0), Color(light, 0)])
 	_lamp(s, light)
 	# The player leans over a padded rail with a narrow brass seam.
+	rail_ends(s, far[0].y, lip[0].y, LEATHER)
 	for layer in [[39, INK], [36, BRASS], [32, LEATHER], [25, Color("#803835")], [15, Color("#9d4938")]]:
 		s.draw_polyline(lip, layer[1], layer[0], true)
 	var seam := Transform2D(0.0, Vector2(0, -11)) * lip

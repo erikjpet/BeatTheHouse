@@ -20,35 +20,6 @@ var table_back := preload("res://scripts/ui/table_click.gd").new()
 var object_id := ""
 var progress := 0.0
 var motion: Tween
-var _expanded_table := false
-
-
-func _ready() -> void:
-	var window := get_viewport() as Window
-	if window != null:
-		window.size_changed.connect(_fit_table_window, CONNECT_DEFERRED)
-		visibility_changed.connect(_fit_table_window)
-
-
-func _fit_table_window() -> void:
-	# A fixed-aspect window would still letterbox the entire room outside the
-	# canvas. Only expand a seated landscape table, never an embedded TV.
-	var window := get_viewport() as Window
-	if window == null:
-		return
-	var seated := is_visible_in_tree() and room != null and not room.table_focus_object.is_empty()
-	if seated and window.size.x > window.size.y:
-		if window.content_scale_aspect == Window.CONTENT_SCALE_ASPECT_KEEP:
-			_expanded_table = true
-			window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
-	elif _expanded_table:
-		_expanded_table = false
-		window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-
-
-func _exit_tree() -> void:
-	if _expanded_table:
-		get_window().content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 
 
 func install(room_canvas: PixelSceneCanvas, game_canvas: GameSurfaceCanvas) -> void:
@@ -114,8 +85,8 @@ func focus(id: String, reduced_motion: bool, tabletop: bool = false) -> void:
 	# Retain the seated blur strength for the glide back into the room.
 	if not id.is_empty():
 		blur_strength = 0.48 if tabletop else 1.0
+		soft_focus.material.set_shader_parameter("seated", tabletop)
 	room.table_focus_object = id if tabletop else ""
-	_fit_table_window()
 	table_back.reset()
 	object_id = id
 	if room.ticket_table_focused != (id == TABLE):
@@ -211,11 +182,11 @@ func _notification(what: int) -> void:
 	if cabinet == null: return
 	var board := cabinet.surface_board_size()
 	if not room.table_focus_object.is_empty():
-		# Fit the playable layout uniformly, then give the scenery the full width.
-		# The canvas centers the original board and maps input through that same fit.
-		var height := minf(size.x / board.x * board.y, size.y * 0.94)
-		var top := size.y - height + size.y * 0.045 * (1.0 - progress)
-		fit_child_in_rect(surface, Rect2(0, top, size.x, height))
+		# Seat the whole table at one scale without changing the window's aspect policy.
+		var fit := minf(size.x / board.x, size.y * 0.94 / board.y)
+		var table_size := board * fit
+		var top := size.y - table_size.y + size.y * 0.045 * (1.0 - progress)
+		fit_child_in_rect(surface, Rect2(Vector2((size.x - table_size.x) * 0.5, top), table_size))
 		return
 	var wide_cabinet := object_id in ["game:scratch_tickets", "sal_ticket_machine"]
 	var width_fraction := 0.98 if wide_cabinet else 0.85
