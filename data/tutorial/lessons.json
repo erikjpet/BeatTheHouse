@@ -221,7 +221,7 @@
     "dialogue_node": "gas_peek",
     "trigger": {"depends_on": ["tutorial_gas_machine"], "screen": "GAME", "environment_archetype": "gas_station_casino", "game_id": "pull_tabs", "state_predicates": []},
     "anchor": {"kind": "surface_action", "id": "pull_tab_detector_scan"},
-    "copy": "Peek four times. Each try is 50/50 and adds Heat: 8%, 9%, 10%, then 11%.",
+    "copy": "Confirm four Peeks. Each try has a 50/50 chance to find a winner and adds more Heat.",
     "completion": {"type": "state_predicate", "state_predicates": [{"path": "game.peek_count", "op": "gte", "value": 4}]},
     "gating": {"allowed_action_ids": ["pull_tab_detector_scan"]}
   },
@@ -250,7 +250,7 @@
         "anchor": {"kind": "surface_action", "id": "pull_tab_collect_tray"}
       }
     ],
-    "copy": "Buy tickets, then collect each one from the tray.",
+    "copy": "Follow the gold mark to the winning ticket. Collect the tray to open your tickets on the mat.",
     "completion": {"type": "state_predicate", "state_predicates": [{"path": "game.scripted_target_consumed", "op": "equals", "value": true}]},
     "gating": {"allowed_action_ids": ["pull_tab_buy", "pull_tab_collect_tray"]}
   },

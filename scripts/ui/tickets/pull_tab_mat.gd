@@ -5,6 +5,7 @@ extends "res://scripts/ui/tickets/portable_scratch_mat.gd"
 const Spec := preload("res://scripts/games/pull_tab_machine_spec.gd")
 const Cabinet := preload("res://scripts/games/pull_tab_renderer.gd")
 const PAGE_SIZE := 10
+enum Filter { ALL, SEALED, OPENED, MARKED }
 var filter := OptionButton.new()
 var pages := OptionButton.new()
 var previous := Button.new()
@@ -21,7 +22,7 @@ func install(app) -> void:
 	title = "Pull tabs"
 	hand.quote_for_item = Callable()
 	surface.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	for label in ["All tickets", "Sealed", "Opened"]:
+	for label in ["All tickets", "Sealed", "Opened", "Marked"]:
 		filter.add_item(label)
 	filter.item_selected.connect(func(_index): _page(0))
 	pages.item_selected.connect(_page)
@@ -129,12 +130,22 @@ func _page(requested: int) -> void:
 	var tickets: Array = (game as PullTabsGame).mat_tickets(host.run_state, mat, ui if source == surface else host.game_surface_ui_state)
 	matches.clear()
 	var selected := 0
+	var marked := 0
 	for i in tickets.size():
 		var ticket: Dictionary = tickets[i]
-		if filter.selected == 1 and ticket.opened or filter.selected == 2 and not ticket.opened:
-			continue
+		var has_mark := not str(ticket.read_mark).is_empty()
+		if has_mark: marked += 1
+		match filter.selected:
+			Filter.SEALED:
+				if ticket.opened: continue
+			Filter.OPENED:
+				if not ticket.opened: continue
+			Filter.MARKED:
+				if not has_mark: continue
 		if ticket.id == selected_copy: selected = matches.size()
 		matches.append(i)
+	filter.set_item_text(Filter.MARKED, "Marked (%d)" % marked)
+	filter.set_item_disabled(Filter.MARKED, marked == 0)
 	pages.clear()
 	for first in range(0, matches.size(), PAGE_SIZE):
 		pages.add_item("%d–%d of %d" % [first + 1, mini(first + PAGE_SIZE, matches.size()), matches.size()])
@@ -255,6 +266,8 @@ func _render() -> void:
 		primary_button.disabled = hand.items.is_empty()
 		primary_action = "inspect"
 		status.text = "Oldest first. Swipe or use the arrow keys to browse. Choose a ticket to inspect."
+		if filter.selected == Filter.ALL and not filter.is_item_disabled(Filter.MARKED):
+			status.text = "Choose Marked in the ticket list to find your winning pulls."
 		if hand.items.is_empty(): status.text = "No tickets in this filter. Choose All tickets to see your hand."
 		return
 	selected_copy = str(state.pull_tab_active_ticket_id)

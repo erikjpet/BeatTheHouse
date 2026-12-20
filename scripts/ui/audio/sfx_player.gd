@@ -1139,14 +1139,17 @@ func _prepare_dispense_audio(active_id: String, animation_active: bool) -> bool:
 
 
 func sync_pull_tab_dispense(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:
+	const Spec := preload("res://scripts/games/pull_tab_machine_spec.gd")
 	if not _prepare_dispense_audio(active_id, animation_active):
 		return
 	var events := JsonCoerceScript._dictionary_array(surface_state.get("pull_tab_dispense_events", []))
 	for event_value in events:
 		var event: Dictionary = event_value
 		var marker := "pull_tab_thud_%s" % str(event.get("ticket_id", event.get("sequence_index", events.find(event_value))))
-		var thud_time := float(maxi(0, int(event.get("start_msec", 0)) + int(event.get("drop_start_msec", 240)))) / 1000.0
-		_trigger(marker, elapsed >= thud_time, "pull_tab_thump", -3.5, 0.96 + float(int(event.get("deal_index", 0))) * 0.035)
+		var start := int(event.start_msec)
+		var pitch := 0.96 + float(event.deal_index) * 0.035
+		_trigger("feed_" + marker, elapsed >= start / 1000.0, "paper_peek", -12.0, pitch)
+		_trigger(marker, elapsed >= (start + Spec.dispense_impact_msec(event)) / 1000.0, "pull_tab_thump", -3.5, pitch)
 
 
 func sync_scratch_dispense(surface_state: Dictionary, elapsed: float, animation_active: bool, active_id: String) -> void:

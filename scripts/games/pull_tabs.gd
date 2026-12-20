@@ -10,7 +10,6 @@ const ACTIVE_DISPENSE_EVENT_LIMIT := 48
 const SORT_TICKET_ACTION := "sort_tab_ticket"
 const RendererScript := preload("res://scripts/games/pull_tab_renderer.gd")
 const PULL_TAB_DISPENSE_CHANNEL := MachineSpecScript.PULL_TAB_DISPENSE_CHANNEL
-const PULL_TAB_DISPENSE_EVENT_DURATION_MSEC := MachineSpecScript.PULL_TAB_DISPENSE_EVENT_DURATION_MSEC
 const PULL_TAB_REVEAL_CHANNEL := MachineSpecScript.PULL_TAB_REVEAL_CHANNEL
 const PULL_TAB_REVEAL_TOTAL_MSEC := MachineSpecScript.PULL_TAB_REVEAL_TOTAL_MSEC
 const PULL_TAB_FILE_CHANNEL := MachineSpecScript.PULL_TAB_FILE_CHANNEL
@@ -93,8 +92,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var file_animation_id := str(ui_state.get("pull_tab_file_animation_id", ""))
 	var file_ticket := _copy_dict(ui_state.get("pull_tab_file_animation_ticket", {}))
 	var file_pile := str(ui_state.get("pull_tab_file_animation_pile", ""))
-	var item_surface := _pull_tab_item_surface_state(machine, run_state)
+	var item_surface := _pull_tab_item_surface_state(machine, run_state, environment)
 	var presentation_time_msec := _pull_tab_presentation_time_msec(ui_state, run_state)
+	var sweep_start := int(machine.get("scan_started_msec", 0))
+	var sweeping := sweep_start > 0 and presentation_time_msec >= sweep_start and presentation_time_msec - sweep_start < MachineSpecScript.PULL_TAB_SCAN_MSEC
 	# Build each visible receipt once.
 	var winner_pile_views := _ticket_pile_view_list(machine, "winner_pile")
 	var loser_pile_views := _ticket_pile_view_list(machine, "loser_pile")
@@ -170,6 +171,11 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		},
 		"surface_animation_channels": [
 			GameModule.surface_animation_channel(
+				MachineSpecScript.PULL_TAB_SCAN_CHANNEL,
+				"scan:%d" % sweep_start if sweeping else "",
+				MachineSpecScript.PULL_TAB_SCAN_MSEC, sweep_start, {"clock_source": "presentation"}
+			),
+			GameModule.surface_animation_channel(
 				PULL_TAB_DISPENSE_CHANNEL,
 				last_dispense_id,
 				dispense_duration_msec,
@@ -199,6 +205,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			),
 		],
 		"surface_action_blocks": [
+			{"actions": ["pull_tab_detector_scan", "pull_tab_buy", "pull_tab_buy_all"], "while_animation": MachineSpecScript.PULL_TAB_SCAN_CHANNEL, "reason": "Reading the columns…"},
 			{"action": PULL_TAB_COLLECT_TRAY_ACTION, "while_animation": PULL_TAB_DISPENSE_CHANNEL},
 			{"actions": ["pull_tab_reveal_next", "pull_tab_next_unopened", PULL_TAB_FILE_TICKET_ACTION, "pull_tab_prev", "pull_tab_next", "pull_tab_select", "pull_tab_latest"], "while_animation": PULL_TAB_REVEAL_CHANNEL},
 			{"actions": ["pull_tab_reveal_next", "pull_tab_next_unopened", PULL_TAB_FILE_TICKET_ACTION, "pull_tab_prev", "pull_tab_next", "pull_tab_select", "pull_tab_latest"], "while_animation": PULL_TAB_FILE_CHANNEL},
@@ -252,7 +259,7 @@ func active_item_command(item_id: String, run_state: RunState, environment: Dict
 	return {"handled": false}
 
 
-func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
+func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, true)
 	var item_state := _pull_tab_item_state(machine)
 	var has_detector := _run_has_item(run_state, TAB_DETECTOR_ITEM_ID)
@@ -262,19 +269,21 @@ func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rn
 	var peek_highlight_index := -1
 	var base_heat := 0
 	if has_detector:
-		next_active = not bool(item_state.get("tab_detector_active", false))
-		item_state["tab_detector_active"] = next_active
-		item_state["tab_detector_peek_highlight_index"] = -1
+		next_active = _switch_detector(item_state)
 	else:
 		base_heat = TAB_PEEK_BASE_HEAT + peek_count
 		peek_succeeded = _tab_peek_succeeds(run_state, peek_count, rng)
 		peek_count += 1
-		peek_highlight_index = _tab_detector_highlight_deal_index(machine) if peek_succeeded else -1
+		if peek_succeeded:
+			var previous := int(item_state.get("tab_detector_peek_highlight_index", -1))
+			peek_highlight_index = _nearest_winner_column(machine, previous)
+			peek_succeeded = peek_highlight_index >= 0
 		item_state["tab_detector_peek_count"] = peek_count
 		item_state["tab_detector_peek_success_count"] = maxi(0, int(item_state.get("tab_detector_peek_success_count", 0))) + (1 if peek_succeeded else 0)
 		item_state["tab_detector_peek_last_succeeded"] = peek_succeeded
 		item_state["tab_detector_peek_highlight_index"] = peek_highlight_index
 	machine["item_state"] = item_state
+	machine["scan_started_msec"] = _pull_tab_presentation_time_msec(ui_state, run_state) if not has_detector or next_active else 0
 	_write_machine_state(environment, machine, run_state)
 	var heat: Dictionary = _pull_tab_peek_heat(base_heat, run_state, environment) if not has_detector else _pull_tab_cheat_heat(0, 1, run_state, environment)
 	var suspicion_delta := int(heat.get("suspicion_delta", 0))
@@ -282,11 +291,11 @@ func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rn
 	var security_message := str(heat.get("security_message", ""))
 	var message := ""
 	if has_detector:
-		message = "Tab Detector switched on. The nearest live column is highlighted." if next_active else "Tab Detector switched off."
+		message = _detector_message(next_active)
 	elif peek_succeeded:
-		message = "You peek through the flare case and catch a useful pulse on column %d." % (peek_highlight_index + 1)
+		message = "Follow the green light on column %d. The counter includes the winning pull." % (peek_highlight_index + 1)
 	else:
-		message = "You peek through the flare case, but the ticket stacks give you nothing."
+		message = "No read. You can still buy any ticket."
 	if suspicion_delta > 0:
 		message += " Heat rises +%d." % suspicion_delta
 	if not security_message.is_empty():
@@ -511,15 +520,25 @@ func _ticket_is_consumed_xray_target(machine: Dictionary, ticket: Dictionary) ->
 	return false
 
 
+func _switch_detector(item_state: Dictionary) -> bool:
+	item_state["tab_detector_active"] = not bool(item_state.get("tab_detector_active", false))
+	item_state["tab_detector_peek_highlight_index"] = -1
+	return item_state.tab_detector_active
+
+
+func _detector_message(active: bool) -> String:
+	return "Detector on. Follow the green light. Each winning purchase adds Heat." if active else "Detector off."
+
+
 func _toggle_tab_detector_active_item(machine: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
-	if run_state == null or not run_state.inventory.has(TAB_DETECTOR_ITEM_ID):
+	if not _run_has_item(run_state, TAB_DETECTOR_ITEM_ID):
 		return {"handled": true, "message": "You do not have the Tab Detector."}
 	var item_state := _pull_tab_item_state(machine)
-	var next_active := not bool(item_state.get("tab_detector_active", false))
-	item_state["tab_detector_active"] = next_active
+	var next_active := _switch_detector(item_state)
+	machine["scan_started_msec"] = 0
 	machine["item_state"] = item_state
 	_write_machine_state(environment, machine, run_state)
-	var message := "Tab Detector switched on. Winning buys will draw rising heat." if next_active else "Tab Detector switched off."
+	var message := _detector_message(next_active)
 	return _pull_tab_active_item_result(TAB_DETECTOR_ITEM_ID, "toggle_tab_detector", next_active, message, environment, [])
 
 
@@ -625,13 +644,15 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			}
 		"pull_tab_detector_scan":
 			var detector_owned := _run_has_item(run_state, TAB_DETECTOR_ITEM_ID)
+			if not detector_owned and not deals.any(func(deal): return deal.remaining > 0):
+				return GameModule.surface_command({"message": "Sold out. No tickets to peek at."})
 			var command := {
 				"handled": true,
 				"action_id": "tab_detector_scan",
 				"action_kind": "cheat",
 				"skip_stake_validation": true,
 				"selected_index": 0,
-				"message": "Tab Detector toggled." if detector_owned else "Peek selected. Press PEEK again to risk drawing attention.",
+				"message": "Tab Detector toggled." if detector_owned else "Confirm to risk Heat for a 50/50 chance at a winning column.",
 			}
 			if detector_owned:
 				command["resolve"] = true
@@ -980,7 +1001,7 @@ func wager_cost_for_context(action_id: String, stake: int, run_state: RunState, 
 
 func resolve_with_context(action_id: String, _stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
 	if action_id == "tab_detector_scan":
-		return _resolve_tab_detector_scan(run_state, environment, rng)
+		return _resolve_tab_detector_scan(run_state, environment, rng, ui_state)
 	if action_id == SORT_TICKET_ACTION:
 		return _resolve_ticket_sort(run_state, environment, rng, ui_state)
 	if action_id == PULL_TAB_BUY_SET_ACTION:
@@ -1008,7 +1029,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	ticket["purchase_order"] = int(machine.get("tickets_sold", 0)) + 1
 	_stamp_ticket_origin(ticket, environment)
 	var item_effects := _apply_pull_tab_item_purchase_effects(machine, deal, ticket, deal_index, run_state)
-	_clear_tab_peek_hint(machine)
+	machine["scan_started_msec"] = 0
 	deals[deal_index] = deal
 	machine["deals"] = deals
 	var tray_stack: Array = machine.get("tray_stack", []) if typeof(machine.get("tray_stack", [])) == TYPE_ARRAY else []
@@ -1152,7 +1173,7 @@ func _resolve_ticket_set_purchase(run_state: RunState, environment: Dictionary, 
 		total_price += price
 	if tickets.is_empty():
 		return _empty_result(PULL_TAB_BUY_SET_ACTION, 0, environment, "No four-column pull is affordable right now.")
-	_clear_tab_peek_hint(machine)
+	machine["scan_started_msec"] = 0
 	var tray_stack := _ticket_array(machine.get("tray_stack", []))
 	for ticket in tickets:
 		tray_stack.append((ticket as Dictionary).duplicate(true))
@@ -1266,6 +1287,7 @@ func _collect_tray_surface_command(machine: Dictionary, ui_state: Dictionary, ru
 	play_stack.append_array(tray_stack)
 	machine["ticket_stack"] = play_stack
 	machine["tray_stack"] = []
+	machine["last_dispense_events"] = []
 	_write_machine_state(environment, machine, run_state)
 	var next_state := ui_state.duplicate(true)
 	next_state["pull_tab_stack_cursor"] = 0
@@ -1786,24 +1808,32 @@ func _pull_tab_item_state(machine: Dictionary) -> Dictionary:
 	return item_state
 
 
-func _pull_tab_item_surface_state(machine: Dictionary, run_state: RunState) -> Dictionary:
+func _pull_tab_item_surface_state(machine: Dictionary, run_state: RunState, environment: Dictionary = {}) -> Dictionary:
 	var item_state := _pull_tab_item_state(machine)
 	var tutorial_reveal_item := run_state.tutorial_pull_tab_reveal_item() if run_state != null else ""
 	var tutorial_reveal_available := run_state != null and run_state.carries_item(tutorial_reveal_item)
 	var xray_available := _run_has_item(run_state, XRAY_GLASSES_ITEM_ID) or tutorial_reveal_available
 	var detector_available := _run_has_item(run_state, TAB_DETECTOR_ITEM_ID)
 	var peek_highlight_index := int(item_state.get("tab_detector_peek_highlight_index", -1)) if not detector_available else -1
+	var detector_active := detector_available and bool(item_state.get("tab_detector_active", false))
+	var column := _nearest_winner_column(machine) if detector_active else peek_highlight_index
+	var target := _public_signal(machine, column)
+	var next_heat := TAB_DETECTOR_BASE_HEAT + maxi(0, int(item_state.get("tab_detector_heat_triggers", 0)))
+	if detector_available:
+		next_heat = int(_pull_tab_cheat_heat(next_heat, 1, run_state, environment).suspicion_delta)
 	var xray_targets := _visible_xray_targets(machine) if xray_available else []
 	var xray_target := (xray_targets[0] as Dictionary).duplicate(true) if not xray_targets.is_empty() else {}
 	return {
 		"xray_available": xray_available,
-		"winner_marker_label": "BALL MARK" if tutorial_reveal_available and tutorial_reveal_item == "crystal_ball" else "XRAY TARGET",
+		"winner_marker_label": "BALL MARK" if tutorial_reveal_available and tutorial_reveal_item == "crystal_ball" else "X-RAY",
 		"xray_target": xray_target,
 		"xray_targets": xray_targets,
 		"tab_detector_available": detector_available,
-		"tab_detector_active": detector_available and bool(item_state.get("tab_detector_active", false)),
-		"tab_detector_highlight_index": _tab_detector_highlight_deal_index(machine) if detector_available and bool(item_state.get("tab_detector_active", false)) else peek_highlight_index,
-		"tab_detector_next_heat": TAB_DETECTOR_BASE_HEAT + maxi(0, int(item_state.get("tab_detector_heat_triggers", 0))),
+		"tab_detector_active": detector_active,
+		"tab_detector_highlight_index": int(target.get("deal_index", -1)),
+		"tab_detector_target": target,
+		"tab_detector_next_heat": next_heat,
+		"peek_missed": not detector_available and int(machine.get("scan_started_msec", 0)) > 0 and not item_state.tab_detector_peek_last_succeeded,
 		"peek_heat": TAB_PEEK_BASE_HEAT + maxi(0, int(item_state.get("tab_detector_peek_count", 0))),
 		"tab_detector_peek_count": maxi(0, int(item_state.get("tab_detector_peek_count", 0))),
 		"tab_detector_peek_success_count": maxi(0, int(item_state.get("tab_detector_peek_success_count", 0))),
@@ -1813,17 +1843,18 @@ func _pull_tab_item_surface_state(machine: Dictionary, run_state: RunState) -> D
 
 
 func _run_has_item(run_state: RunState, item_id: String) -> bool:
-	return run_state != null and run_state.inventory.has(item_id)
+	return run_state != null and run_state.carries_item(item_id)
 
 
-func _xray_target_for_deal(machine: Dictionary, deal_index: int) -> Dictionary:
-	var item_state := _pull_tab_item_state(machine)
-	for target_value in _dictionary_array(item_state.get("xray_targets", [])):
-		var target: Dictionary = target_value
-		if bool(target.get("consumed", false)) or int(target.get("deal_index", -1)) != deal_index:
-			continue
-		return _current_xray_target_for_deal(machine, deal_index, target)
-	return {}
+# A read reveals distance and the cost of reaching the winner, never its prize.
+func _public_signal(machine: Dictionary, column: int) -> Dictionary:
+	var deals: Array = machine.get("deals", [])
+	if column < 0 or column >= deals.size(): return {}
+	var deal: Dictionary = deals[column]
+	var hit := _closest_winner_target(deal, column)
+	if hit.is_empty(): return {}
+	var pulls := int(hit.tickets_until)
+	return {"deal_index": column, "tickets_until": pulls, "total_cost": pulls * int(deal.price)}
 
 
 func _visible_xray_targets(machine: Dictionary) -> Array:
@@ -1851,9 +1882,14 @@ func _current_xray_target_for_deal(machine: Dictionary, deal_index: int, source_
 		return {}
 	if offset >= int(deal.get("remaining", 0)):
 		return {}
-	var target := source_target.duplicate(true)
-	target["offset"] = offset
-	target["tickets_until"] = offset + 1
+	# Retain the original ticket number across purchases and saves, but quote
+	# the actual prize and cost from the remaining sleeve.
+	var sleeve: Array = deal.get("ticket_sleeve", [])
+	if offset >= sleeve.size(): return {}
+	var target := _winner_target_payload(deal, deal_index, int(sleeve[offset]), offset)
+	if int(target.get("payout", 0)) <= 0: return {}
+	target["consumed"] = false
+	target["total_cost"] = (offset + 1) * int(deal.price)
 	return target
 
 
@@ -1863,29 +1899,22 @@ func _tab_detector_active(machine: Dictionary, run_state: RunState) -> bool:
 	return bool(_pull_tab_item_state(machine).get("tab_detector_active", false))
 
 
-func _clear_tab_peek_hint(machine: Dictionary) -> void:
-	var item_state := _pull_tab_item_state(machine)
-	if int(item_state.get("tab_detector_peek_highlight_index", -1)) < 0:
-		return
-	item_state["tab_detector_peek_highlight_index"] = -1
-	machine["item_state"] = item_state
-
-
-func _tab_detector_highlight_deal_index(machine: Dictionary) -> int:
+func _nearest_winner_column(machine: Dictionary, skip := -1) -> int:
 	var deals := _array_view(machine.get("deals", []))
-	var best_index := -1
+	var best := -1
 	var best_offset := 999999
-	for deal_index in range(deals.size()):
-		if typeof(deals[deal_index]) != TYPE_DICTIONARY:
-			continue
-		var target := _closest_winner_target(deals[deal_index] as Dictionary, deal_index)
-		if target.is_empty():
-			continue
-		var offset := int(target.get("offset", 999999))
-		if offset < best_offset:
+	var best_price := 999999
+	for i in deals.size():
+		if i == skip or typeof(deals[i]) != TYPE_DICTIONARY: continue
+		var target := _closest_winner_target(deals[i], i)
+		if target.is_empty(): continue
+		var price := int(deals[i].price)
+		var offset := int(target.offset)
+		if offset < best_offset or (offset == best_offset and price < best_price):
 			best_offset = offset
-			best_index = deal_index
-	return best_index
+			best_price = price
+			best = i
+	return best
 
 
 func _closest_winner_target(deal: Dictionary, deal_index: int) -> Dictionary:
@@ -1913,9 +1942,24 @@ func _tab_detector_purchase_heat(machine: Dictionary, ticket: Dictionary, run_st
 
 
 func _apply_pull_tab_item_purchase_effects(machine: Dictionary, deal: Dictionary, ticket: Dictionary, deal_index: int, run_state: RunState) -> Dictionary:
+	# At this point the machine still contains the pre-purchase sleeves.
+	# A successful Peek stays on its column until that exact winning pull.
+	var item := _pull_tab_item_state(machine)
+	var peek_hit := int(item.tab_detector_peek_highlight_index) == deal_index and int(ticket.payout) > 0
+	var scan_hit := int(ticket.payout) > 0 and _tab_detector_active(machine, run_state) and _nearest_winner_column(machine) == deal_index
+	if peek_hit:
+		item.tab_detector_peek_highlight_index = -1
+		machine.item_state = item
 	var tarot_applied := _apply_tarot_if_armed(machine, deal, ticket, deal_index)
 	var xray_consumed := _mark_xray_target_if_consumed(machine, deal_index, ticket)
 	var detector_heat := _tab_detector_purchase_heat(machine, ticket, run_state)
+	if not tarot_applied:
+		if xray_consumed and _run_has_item(run_state, XRAY_GLASSES_ITEM_ID):
+			ticket["read_mark"] = "X-RAY"
+		elif xray_consumed and run_state.carries_item(run_state.tutorial_pull_tab_reveal_item()):
+			ticket["read_mark"] = "BALL"
+		elif scan_hit or peek_hit:
+			ticket["read_mark"] = "SCAN" if scan_hit else "PEEK"
 	ticket["tarot_applied"] = tarot_applied
 	ticket["xray_target_consumed"] = xray_consumed
 	ticket["tab_detector_heat"] = detector_heat
@@ -2127,11 +2171,12 @@ func _add_ticket_result_fields(result: Dictionary, ticket: Dictionary, deal: Dic
 	result["payout"] = payout
 
 
-func _deal_view_list(machine: Dictionary, run_state: RunState, item_surface: Dictionary = {}) -> Array:
+func _deal_view_list(machine: Dictionary, run_state: RunState, item_surface: Dictionary) -> Array:
 	var result: Array = []
 	var deals := _array_view(machine.get("deals", []))
-	if item_surface.is_empty():
-		item_surface = _pull_tab_item_surface_state(machine, run_state)
+	var marks := {}
+	for mark: Dictionary in item_surface.xray_targets:
+		marks[int(mark.deal_index)] = mark
 	var detector_highlight_index := int(item_surface.get("tab_detector_highlight_index", -1))
 	for index in range(deals.size()):
 		if typeof(deals[index]) != TYPE_DICTIONARY:
@@ -2142,9 +2187,7 @@ func _deal_view_list(machine: Dictionary, run_state: RunState, item_surface: Dic
 		var prizes := _dictionary_array(deal.get("prizes", []))
 		var top_prize := _deal_top_prize_summary(deal)
 		var tension := _deal_tension_state(deal)
-		var xray_target := _xray_target_for_deal(machine, index) if bool(item_surface.get("xray_available", false)) else {}
-		if not xray_target.is_empty():
-			xray_target["total_cost"] = maxi(0, int(xray_target.get("tickets_until", 0))) * price
+		var xray_target: Dictionary = marks.get(index, {})
 		var view: Dictionary = {
 			"id": str(deal.get("id", "")),
 			"index": index,
@@ -2269,7 +2312,8 @@ func mat_tickets(run: RunState, environment: Dictionary, ui_state: Dictionary) -
 			"collection": "Purchase %03d" % order,
 			"attributes": "%s   /   %s   /   %s" % [PlayerTextScript.format_currency_amount(currency, ticket.price), ticket.serial, ticket.ticket_number],
 			"opened": opened, "won": won, "rows": ticket.rows if opened else [],
-			"note": "Won " + value if won else "No match" if opened else "Sealed",
+			"read_mark": str(ticket.get("read_mark", "")),
+			"note": "Won " + value if won else "No match" if opened else str(ticket.read_mark) + " mark" if ticket.has("read_mark") else "Sealed",
 		})
 	return cards
 
@@ -2381,6 +2425,10 @@ func _queue_dispense_events(machine: Dictionary, tickets: Array, deal_indices: A
 		started_msec = now_msec
 		active_events = []
 	var start_offset_msec := maxi(0, now_msec - started_msec)
+	# Overlap adjacent columns but keep rapid purchases in the same order as
+	# the paper in the tray. A second press must not overtake a four-pack.
+	if not active_events.is_empty():
+		start_offset_msec = maxi(start_offset_msec, int(active_events.back().start_msec) + PULL_TAB_DISPENSE_STAGGER_MSEC)
 	var new_events := _dispense_events_for_tickets(tickets, deal_indices, start_offset_msec, active_events.size())
 	active_events.append_array(new_events)
 	if active_events.size() > ACTIVE_DISPENSE_EVENT_LIMIT:
@@ -2434,7 +2482,7 @@ func _active_dispense_events(machine: Dictionary, now_msec: int) -> Array:
 	var result: Array = []
 	for event_value in _dispense_event_array(machine.get("last_dispense_events", [])):
 		var event: Dictionary = event_value
-		var event_end_msec := int(event.get("start_msec", 0)) + PULL_TAB_DISPENSE_EVENT_DURATION_MSEC
+		var event_end_msec := _dispense_end(event)
 		if elapsed_msec <= event_end_msec:
 			result.append(event)
 	if result.size() > ACTIVE_DISPENSE_EVENT_LIMIT:
@@ -2442,14 +2490,15 @@ func _active_dispense_events(machine: Dictionary, now_msec: int) -> Array:
 	return result
 
 
+func _dispense_end(event: Dictionary) -> int:
+	return int(event.start_msec) + int(event.drop_start_msec) + int(event.drop_duration_msec)
+
+
 func _dispense_animation_duration_msec(events: Array) -> int:
-	if events.is_empty():
-		return 0
-	var last_start := 0
-	for event_value in events:
-		if typeof(event_value) == TYPE_DICTIONARY:
-			last_start = maxi(last_start, int((event_value as Dictionary).get("start_msec", 0)))
-	return last_start + PULL_TAB_DISPENSE_EVENT_DURATION_MSEC
+	var end := 0
+	for event in events:
+		end = maxi(end, _dispense_end(event))
+	return end
 
 
 func _ticket_pile_view_list(machine: Dictionary, pile_name: String) -> Array:

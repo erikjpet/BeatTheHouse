@@ -1713,7 +1713,7 @@
     "environment_prop": "glasses",
     "surface": "counter_case",
     "description": "Sees through the gray. Permanently.",
-    "effect_description": "Reveals up to 3 covered scratch symbols; surveillance Heat +6 when applied.",
+    "effect_description": "On Pull Tabs, gold marks show the prize and the cost to reach it in up to two columns. On scratch tickets, reveal up to 3 symbols for +6 Heat.",
     "effect": {
       "scratch_peek_cells": 3,
       "scratch_peek_heat": 6
@@ -1736,6 +1736,7 @@
     "environment_prop": "scanner",
     "surface": "counter_case",
     "description": "Finds the paper with a pulse.",
+    "effect_description": "Switch on at The Master to track the closest winning ticket. Scanning is free. Buying a winner while scanning adds Heat.",
     "effect": {
       "active_item": true,
       "active_mode": "toggle",

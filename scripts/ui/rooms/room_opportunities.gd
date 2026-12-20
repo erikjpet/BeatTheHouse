@@ -221,7 +221,7 @@ static func _value_of_changes(needs: Dictionary, delta: Dictionary) -> int:
 
 
 static func _gear_score(run: RunState, game: String) -> int:
-	if game == "pull_tabs" and (run.inventory.has("xray_glasses") or run.inventory.has("tab_detector") or run.carries_item(run.tutorial_pull_tab_reveal_item())):
+	if game == "pull_tabs" and (run.carries_item("xray_glasses") or run.carries_item("tab_detector") or run.carries_item(run.tutorial_pull_tab_reveal_item())):
 		return GEAR
 	if not GAME_EFFECTS.has(game):
 		return 0

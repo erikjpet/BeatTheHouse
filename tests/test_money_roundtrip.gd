@@ -130,6 +130,7 @@ func _run() -> void:
 		elif game_id == "pull_tabs":
 			_check_pull_tab_set_price()
 			_check_pull_tab_hand_order()
+			_check_pull_tab_reads()
 			await _check_ticket_surface_cash_in(game_id, "ticket_redeemer", "redeem_pull_tab_winners")
 	if OS.get_cmdline_user_args().is_empty() or "scratch_tickets" in OS.get_cmdline_user_args():
 		await _check_home_ticket_gold()
@@ -1386,6 +1387,73 @@ func _check_pull_tab_set_price() -> void:
 	var sale := game.resolve_with_context(command.action_id, command.set_stake, run, room, run.create_rng(), command.ui_state)
 	if sale.get("bankroll_delta") != -offer.cost or sale.get("pull_tab_ticket_count") != offer.indices.size():
 		_fail(GAME, "set price or ticket count changed at purchase")
+
+
+func _check_pull_tab_reads() -> void:
+	const GAME := "pull_tabs"
+	var run := RunState.new()
+	run.from_dict(app.run_state.to_dict())
+	var game := app.current_game
+	var room := run.current_environment
+	run.portable_ticket_piles.erase(GAME)
+	run.bankroll = 200
+	var machine := game.generate_environment_state(run, room, run.create_rng("tab-reads"))
+	# Place a single winning ticket behind a known number of blanks per column.
+	for i in machine.deals.size():
+		var deal: Dictionary = machine.deals[i]
+		var sleeve := []
+		sleeve.resize(i + 2)
+		sleeve.fill(-1)
+		sleeve.append(0)
+		deal.ticket_sleeve = sleeve
+		deal.remaining = sleeve.size()
+	machine.item_state.xray_targets = game.call("_xray_targets_for_deal_indices", machine.deals, [0, 1])
+	room.game_states[GAME] = machine
+	var rng := RngStream.new()
+	rng.configure(1)
+	var miss := game.resolve("tab_detector_scan", 0, run, room, rng)
+	var view := game.surface_state(run, room).pull_tab_item_state as Dictionary
+	if miss.suspicion_delta != 8 or not view.tab_detector_target.is_empty():
+		_fail(GAME, "a missed Peek must charge Heat without giving a tip")
+	rng.configure(2)
+	var hit := game.resolve("tab_detector_scan", 0, run, room, rng)
+	view = game.surface_state(run, room).pull_tab_item_state
+	if hit.suspicion_delta != 9 or view.tab_detector_target.get("tickets_until") != 3 or view.tab_detector_target.has("payout"):
+		_fail(GAME, "a successful Peek must reveal distance without leaking the prize")
+		return
+	run.add_item("xray_glasses")
+	var buy := func(i: int) -> Dictionary:
+		return game.resolve_with_context("buy_tab", machine.deals[i].price, run, room, rng, {"pull_tab_deal_index": i})
+	buy.call(1)
+	buy.call(0)
+	view = game.surface_state(run, room).pull_tab_item_state
+	if view.tab_detector_target.get("tickets_until") != 2 or view.xray_targets.size() != 2:
+		_fail(GAME, "buying blanks lost the tip or an X-Ray mark")
+		return
+	var gold: Dictionary = view.xray_targets[0]
+	if gold.total_cost != 2 * machine.deals[0].price or gold.total_cost != view.tab_detector_target.total_cost:
+		_fail(GAME, "the quoted cost did not include the winning pull")
+	buy.call(0)
+	buy.call(0)
+	view = game.surface_state(run, room).pull_tab_item_state
+	var winner: Dictionary = room.game_states[GAME].tray_stack.back()
+	if winner.payout != gold.payout or winner.get("read_mark") != "X-RAY" or view.xray_targets.size() != 1 or not view.tab_detector_target.is_empty():
+		_fail(GAME, "the paid ticket did not match and retire both reads")
+	run.add_item("tab_detector")
+	var scan := game.resolve("tab_detector_scan", 0, run, room, rng)
+	view = game.surface_state(run, room).pull_tab_item_state
+	if scan.suspicion_delta != 0 or not view.tab_detector_active or view.tab_detector_target.get("deal_index") != 1:
+		_fail(GAME, "the Detector should turn on for free and track the nearest winner")
+		return
+	if buy.call(1).suspicion_delta != 0 or buy.call(1).suspicion_delta != 0:
+		_fail(GAME, "the Detector charged for a blank")
+	var result: Dictionary = buy.call(1)
+	var next := game.surface_state(run, room).pull_tab_item_state as Dictionary
+	if result.suspicion_delta != view.tab_detector_next_heat or result.suspicion_delta <= 0 or next.tab_detector_target.get("deal_index") != 2:
+		_fail(GAME, "the Detector must charge the quoted Heat on a win and find the next one")
+	game.active_item_command("tab_detector", run, room, rng)
+	if game.surface_state(run, room).pull_tab_item_state.tab_detector_active:
+		_fail(GAME, "the item and the machine toggles disagreed")
 
 
 func _check_pull_tab_hand_order() -> void:

@@ -566,7 +566,7 @@
       {
         "id": "tab_detector_scan",
         "label": "Peek / Scan",
-        "summary": "Peek without a detector for a risky 50/50 read, or toggle an owned detector safely.",
+        "summary": "Peek for a 50/50 chance to locate a winner. Every try adds Heat. With a Tab Detector, track winners and take Heat only when you buy one.",
         "suspicion_delta": 8
       }
     ]

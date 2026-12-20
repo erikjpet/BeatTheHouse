@@ -1087,31 +1087,31 @@
         "choices": [{"id": "continue", "label": "Open Pull Tabs", "effects": {}, "end": true}]
       },
       "gas_peek": {
-        "text": "Without a Tab Detector, this says PEEK. Each try has a 50% chance to highlight the nearest winner, but always adds Heat: 8%, then 9%, 10%, and 11%. Peek four times and watch the meter.",
+        "text": "Tap PEEK, then confirm. You've got a 50/50 shot at a tip. Green lights point to a column, and the counter tells you how many to buy. Try four Peeks and watch your Heat.",
         "choices": [{"id": "continue", "label": "Try four Peeks", "effects": {}, "end": true}]
       },
       "gas_peek_again_3": {
-        "text": "That was one Peek. Keep going: 3 attempts remain. A miss is normal; the next try still has its own 50% chance and adds more Heat.",
+        "text": "See the green lights? Normally you'd follow them to a winner. Peeking again trades that tip for another 50/50 shot. Try it. Three Peeks left.",
         "choices": [{"id": "continue", "label": "Peek three more times", "effects": {}, "end": true}]
       },
       "gas_peek_again_2": {
-        "text": "Two Peeks down; 2 remain. Try again and watch the Heat cost climb whether the highlight appears or not.",
+        "text": "A miss. You still took Heat. Two Peeks left. Check the price under the button before you confirm.",
         "choices": [{"id": "continue", "label": "Peek two more times", "effects": {}, "end": true}]
       },
       "gas_peek_again_1": {
-        "text": "Only 1 Peek remains. Watch the machine, then compare this fourth Heat increase with the first.",
+        "text": "One Peek left. See how much Heat that last try will cost you?",
         "choices": [{"id": "continue", "label": "Take the final Peek", "effects": {}, "end": true}]
       },
       "gas_peek_heat": {
-        "text": "Even a failed Peek adds real Heat. Repeated cheats get harder to hide. A Tab Detector changes PEEK to SCAN, reliably toggles the highlight, and adds no Heat.",
+        "text": "Every Peek adds Heat. Get a Tab Detector and PEEK becomes SCAN. It tracks the nearest winner for free, but buying a winner while it's on adds Heat. Tap STOP to switch it off.",
         "choices": [{"id": "continue", "label": "Watch the Heat", "effects": {}, "end": true}]
       },
       "gas_xray": {
-        "text": "Read the yellow marker: it shows tickets left and total cost. Buy that column, then Collect each dropped ticket until the marked winner is purchased.",
+        "text": "Your Crystal Ball marked a winner in gold. X-Ray Glasses do this too. Check the prize and total cost. Buy from that column until you reach the winner, then collect the tray.",
         "choices": [{"id": "continue", "label": "Buy and collect", "effects": {}, "end": true}]
       },
       "gas_peel": {
-        "text": "Select the marked ticket and Peel all three windows. When the result is showing, click the completed ticket itself to file it into the winner pile. Leave only after the winner is filed.",
+        "text": "Collect the tray and select the marked ticket on your mat. Peel all three windows, then tap the open ticket to file it with your winners.",
         "choices": [{"id": "continue", "label": "Collect and peel", "effects": {}, "end": true}]
       },
       "gas_clerk": {

@@ -133,7 +133,9 @@ static func _column(s, state: Dictionary, deal: Dictionary, i: int, in_set: bool
 	var accent := Color(str(deal.palette.get("accent", "#ff4fb3"))).lerp(Trim.IVORY, 0.20)
 	var paper := Color(str(deal.palette.get("paper", "#fff0d8")))
 	var hot := in_set or bool(s.surface_region_hovered("pull_tab_buy", i))
-	var hint := bool(deal.tab_detector_highlight)
+	var sweep := _sweep_column(s)
+	var hint := bool(deal.tab_detector_highlight) and sweep < 0
+	var moving := sweep == i
 	var mark: Dictionary = deal.xray_target
 	var glass := Rect2(x + 20, 96, 40, 102)
 	s.draw_rect(glass.grow(4), Trim.INK)
@@ -147,16 +149,31 @@ static func _column(s, state: Dictionary, deal: Dictionary, i: int, in_set: bool
 	var stock := str(deal.tension_label)
 	var top := "TOP " + Money.format_currency_amount(state.wager_currency, deal.top_prize_payout) if deal.top_prize_available else "TOP GONE"
 	if not mark.is_empty():
-		stock = "%d TO MARK" % int(mark.tickets_until)
+		stock = "NEXT PULL" if mark.tickets_until == 1 else "%d PULLS" % int(mark.tickets_until)
 		top = "COST " + Money.format_currency_amount(state.wager_currency, mark.total_cost)
-	elif hint:
-		stock = "NEAREST"
-	var color := Trim.GOLD if hint or not mark.is_empty() else Trim.ROSE if deal.last_tickets else ENAMEL
+	var color := Trim.GOLD if not mark.is_empty() else Trim.ROSE if deal.last_tickets else ENAMEL
 	s.surface_label_centered_plain(stock, Rect2(x + 1, 205, 78, 16), 10, color)
 	s.surface_label_centered_plain(top if deal.remaining else "", Rect2(x + 1, 221, 78, 16), 10, Trim.GOLD if deal.top_prize_available or not mark.is_empty() else Trim.ROSE)
-	if hint or not mark.is_empty() or hot:
-		s.draw_rect(Rect2(x + 2, 86, 76, 154), Trim.GOLD if hint or not mark.is_empty() else ENAMEL, false, 2)
-	_price_key(s, Rect2(x + 7, 256, 66, 31), "pull_tab_buy", i, str(i + 1), price, accent, deal.enabled, hot)
+	if not mark.is_empty() or hot:
+		s.draw_rect(Rect2(x + 2, 86, 76, 154), Trim.GOLD if not mark.is_empty() else ENAMEL, false, 2)
+	if hint or moving:
+		var pulse := 0.8 + 0.18 * sin(float(s.surface_flicker()) * 6.0)
+		for side in [-1, 1]:
+			var light := Vector2(x + 40 + side * 30, 147)
+			s.draw_rect(Rect2(light - Vector2(2, 49), Vector2(4, 98)), Color(Trim.MINT, 0.45 * pulse))
+			for j in range(3):
+				var p := light + Vector2(0, (j - 1) * 13)
+				s.draw_polyline([p + Vector2(-4, -3), p + Vector2(0, 2), p + Vector2(4, -3)], Color(Trim.MINT, pulse), 2)
+		if moving:
+			s.draw_rect(glass.grow(3), Color(Trim.MINT, 0.38))
+	var key := Rect2(x + 7, 256, 66, 31)
+	var press := _key_press(s, state, i)
+	key.position.y += 2.5 * press
+	var face := Trim.MINT if hint or moving else accent
+	_price_key(s, key, "pull_tab_buy", i, str(i + 1), price, face, deal.enabled, hot or hint or press > 0.0)
+	if hint:
+		s.draw_rect(key.grow(3), Trim.MINT, false, 2)
+		Trim.diamond(s, Vector2(x + 40, 249), Vector2(5, 4), Trim.MINT)
 	if deal.enabled:
 		s.surface_add_exact_invisible_hit(Rect2(x + 2, 86, 76, 154), "pull_tab_buy", i)
 
@@ -178,20 +195,38 @@ static func _stock(s, state: Dictionary, glass: Rect2, deal: Dictionary, paper: 
 	var offset := int(mark.offset) if marked else int(glimmer.offset)
 	var depth := (offset + 0.5) / float(deal.remaining)
 	var center := Vector2(glass.get_center().x, clampf(glass.end.y - height * depth, glass.position.y + 4, glass.end.y - 4))
-	var glow := Rect2(center - Vector2(35, 7), Vector2(70, 14))
+	var glow := Rect2(center - Vector2(25, 7), Vector2(50, 14))
 	var pulse := 0.75 + 0.24 * sin(float(s.surface_flicker()) * 5.0)
 	s.draw_rect(glow.grow(3), Color(Trim.GOLD, pulse * 0.36))
 	s.draw_rect(glow, Trim.GOLD if marked else Color(Trim.IVORY, pulse), false, 2)
 	if marked:
 		s.draw_rect(glow, Trim.GOLD)
-		s.surface_label_centered_plain(Money.format_currency_amount(state.wager_currency, mark.payout), glow, 11, Trim.INK)
+		s.surface_label_centered_plain(Money.format_currency_amount(state.wager_currency, mark.payout), glow, 12, Trim.INK)
+
+
+static func _sweep_column(s) -> int:
+	if not s.surface_animation_active(Spec.PULL_TAB_SCAN_CHANNEL): return -1
+	var t := float(s.surface_animation_progress(Spec.PULL_TAB_SCAN_CHANNEL))
+	return mini(3, int(t * 4.0))
+
+
+static func _key_press(s, state: Dictionary, column: int) -> float:
+	if not s.surface_animation_active(Spec.PULL_TAB_DISPENSE_CHANNEL): return 0.0
+	var now := float(s.surface_elapsed(Spec.PULL_TAB_DISPENSE_CHANNEL)) * 1000.0
+	for event in state.pull_tab_dispense_events:
+		if event.deal_index != column: continue
+		var phase := (now - float(event.start_msec)) / maxf(1.0, float(event.drop_start_msec))
+		if phase >= 0 and phase < 1: return sin(phase * PI)
+	return 0.0
 
 
 static func _scanner(s, state: Dictionary) -> void:
 	var item: Dictionary = state.pull_tab_item_state
 	var scan := bool(item.tab_detector_available)
 	var active := bool(item.tab_detector_active)
+	var sweep := _sweep_column(s)
 	var armed := bool(s.surface_native_action_selected("pull_tab_detector_scan")) and not scan
+	var target: Dictionary = item.tab_detector_target
 	var panel := Rect2(564, 82, 92, 163)
 	s.draw_rect(panel.grow(3), Trim.INK)
 	Trim.wash(s, panel, ENAMEL, Color("#d6c5a7"))
@@ -199,49 +234,99 @@ static func _scanner(s, state: Dictionary) -> void:
 	s.draw_circle(Vector2(610, 96), 7, METAL)
 	s.draw_circle(Vector2(610, 96), 5, GLASS)
 	s.draw_line(Vector2(610, 94), Vector2(610, 99), Color.BLACK, 2)
-	var led := Rect2(577, 109, 66, 12)
-	var light := Color("#fc6267") if armed else Color("#3de881")
-	var glow := 0.18 + 0.09 * sin(float(s.surface_flicker()) * 3.0)
+	var led := Rect2(575, 109, 70, 13)
 	s.draw_rect(led.grow(2), GLASS)
-	s.draw_rect(led.grow(5), Color(light, glow))
-	Trim.wash(s, led, light, light.darkened(0.30))
-	s.draw_rect(Rect2(578, 110, 64, 2), Color(1, 1, 1, 0.45))
-	s.surface_label_centered_plain("PLAY", Rect2(567, 129, 86, 17), 13, PRINT)
-	s.surface_label_centered_plain("THE", Rect2(567, 146, 86, 17), 13, PRINT)
-	s.surface_label_centered_plain("MASTER", Rect2(566, 163, 88, 25), 18, PRINT)
-	var label := "SCAN ON" if active else "SCAN" if scan else "CONFIRM" if armed else "PEEK"
-	_key(s, Rect2(576, 194, 68, 26), "pull_tab_detector_scan", label, Trim.MINT if scan else Trim.ROSE, true, armed or active)
-	var warning := "DETECTOR" if scan else "+%d HEAT" % int(item.peek_heat)
-	s.surface_label_centered_plain(warning, Rect2(566, 223, 88, 17), 10, GLASS)
-	var line := "Choose a price or buy one from each column"
-	var hover := int(s.surface_hovered_index("pull_tab_buy"))
-	if armed or (not scan and s.surface_region_hovered("pull_tab_detector_scan")):
-		line = "50% chance to spot the nearest winner. Heat every time."
-	elif s.surface_region_hovered("cash_in_tickets") and state.pull_tab_cashout_heat > 0:
-		line = "Cash in   /   +%d Heat" % state.pull_tab_cashout_heat
-	elif s.surface_region_hovered("pull_tab_buy_all"):
-		line = "One ticket per lit column, from left to right"
-	elif item.tarot_armed:
-		line = "TAROT   /   Next ticket reveals the next five"
+	var pulse := 0.20 + 0.09 * sin(float(s.surface_flicker()) * 4.0)
+	for i in range(4):
+		var lit := sweep == i if sweep >= 0 else target.is_empty() or int(target.deal_index) == i
+		var lamp := Rect2(led.position + Vector2(i * 18, 0), Vector2(16, 13))
+		var light := Trim.MINT if sweep >= 0 else Trim.ROSE if armed or item.peek_missed else Color("#41e89c")
+		if lit:
+			s.draw_rect(lamp.grow(3), Color(light, pulse))
+			Trim.wash(s, lamp, light, light.darkened(0.26))
+		if sweep >= 0 or not target.is_empty():
+			s.surface_label_centered_plain(str(i + 1), lamp, 10, GLASS if lit else METAL)
+	var label := "STOP" if active else "SCAN" if scan else "CONFIRM" if armed else "PEEK"
+	var warning := "+%d HEAT" % int(item.peek_heat)
+	if scan:
+		warning = "DETECTOR" if not active else "+%d HEAT/WIN" % int(item.tab_detector_next_heat)
+	var readout := Rect2(571, 128, 78, 59)
+	if sweep >= 0:
+		_readout(s, readout, "READING", str(sweep + 1), "•  •  •", Trim.MINT)
+	elif armed:
+		_readout(s, readout, "REPLACE TIP" if not target.is_empty() else "FIND A WIN", "50/50", "CHANCE", Trim.ROSE)
+	elif not target.is_empty():
+		var cost := Money.format_currency_amount(state.wager_currency, target.total_cost)
+		var count := int(target.tickets_until)
+		var distance := "NEXT" if count == 1 else "%d PULLS" % count
+		_readout(s, readout, "COLUMN %d" % (int(target.deal_index) + 1), distance, cost + " TOTAL", Trim.MINT)
 	elif active:
-		line = "Nearest winner marked   /   +%d Heat on a winning buy" % item.tab_detector_next_heat
-	elif hover >= 0 and hover < state.pull_tab_deals.size():
-		var deal: Dictionary = state.pull_tab_deals[hover]
-		line = "%s   /   %d left   /   Match three in a row" % [deal.display_name, deal.remaining]
-	elif item.tab_detector_highlight_index >= 0:
-		line = "Nearest winner in column %d" % (int(item.tab_detector_highlight_index) + 1)
-	elif item.xray_available and not item.xray_targets.is_empty():
-		line = str(item.winner_marker_label) + "   /   Yellow shows tickets and total cost"
-	elif not scan and item.tab_detector_peek_count > 0 and not item.tab_detector_peek_last_succeeded:
-		line = "No winner spotted on the last peek"
-	elif state.pull_tab_tray_count > 0:
-		line = "Keep buying or collect the tray to open your tickets"
-	elif state.pull_tab_stack_count > 0:
-		line = "Open the scratch mat to play your tickets"
-	elif state.pull_tab_set.indices.is_empty():
-		var stocked: bool = state.pull_tab_deals.any(func(row): return row.remaining > 0)
-		line = "Not enough for a ticket" if stocked else "Sold out"
+		_readout(s, readout, "DETECTOR", "NO WINS", "LEFT", Trim.GOLD)
+	elif item.peek_missed:
+		_readout(s, readout, "PEEK", "MISS", "NO TIP", Trim.ROSE)
+	else:
+		s.surface_label_centered_plain("PLAY", Rect2(567, 129, 86, 17), 13, PRINT)
+		s.surface_label_centered_plain("THE", Rect2(567, 146, 86, 17), 13, PRINT)
+		s.surface_label_centered_plain("MASTER", Rect2(566, 163, 88, 25), 18, PRINT)
+	var stock: bool = state.pull_tab_deals.any(func(row): return row.remaining > 0)
+	_key(s, Rect2(573, 194, 74, 26), "pull_tab_detector_scan", label, Trim.MINT if scan else Trim.ROSE, stock or active, armed or active)
+	s.surface_label_centered_plain(warning if stock or active else "EMPTY", Rect2(566, 223, 88, 17), 10, GLASS)
+	var line := _guidance(s, state, item, target, armed, sweep, stock)
 	s.surface_label_centered_plain(line, Rect2(230, 296, 426, 22), 12, Trim.ROSE if armed else Trim.IVORY)
+
+
+static func _readout(s, box: Rect2, top: String, main: String, bottom: String, ink: Color) -> void:
+	s.draw_rect(box.grow(1), METAL)
+	s.draw_rect(box, GLASS)
+	s.surface_label_centered_plain(top, Rect2(box.position, Vector2(78, 17)), 10, ink)
+	s.surface_label_centered_plain(main, Rect2(box.position + Vector2(2, 16), Vector2(74, 26)), 17, ink)
+	s.surface_label_centered_plain(bottom, Rect2(box.position + Vector2(0, 41), Vector2(78, 17)), 10, ENAMEL)
+
+
+static func _guidance(s, state: Dictionary, item: Dictionary, target: Dictionary, armed: bool, sweep: int, stock: bool) -> String:
+	if sweep >= 0: return "Looking for a winning ticket…"
+	if armed:
+		var risk := "Replace the tip" if not target.is_empty() else "Find a winner"
+		return "%s?  50/50 chance.  +%d Heat either way." % [risk, item.peek_heat]
+	if s.surface_region_hovered("cash_in_tickets") and state.pull_tab_cashout_heat > 0:
+		return "Cash in   /   +%d Heat" % state.pull_tab_cashout_heat
+	if item.tarot_armed:
+		return "TAROT   /   Next ticket burns, even a winner. Read the next five."
+	if not stock: return "Sold out"
+	if s.surface_region_hovered("pull_tab_detector_scan") and item.tab_detector_available and not item.tab_detector_active:
+		return "Free scan. Buying a winner adds +%d Heat." % item.tab_detector_next_heat
+	if not target.is_empty():
+		var col := int(target.deal_index) + 1
+		var pulls := int(target.tickets_until)
+		var gold: Dictionary = state.pull_tab_deals[col - 1].xray_target
+		if not gold.is_empty():
+			var prize := Money.format_currency_amount(state.wager_currency, gold.payout)
+			var next := "next" if pulls == 1 else "in %d pulls" % pulls
+			if int(gold.tickets_until) == pulls:
+				return "Column %d wins %s %s. Both lights point to it." % [col, prize, next]
+			return "Column %d wins %s. Gold %s is %d pulls away." % [col, next, prize, gold.tickets_until]
+		if pulls == 1: return "Buy column %d next for a winning ticket." % col
+		return "Buy %d tickets from column %d. The last one wins." % [pulls, col]
+	if s.surface_region_hovered("pull_tab_buy_all"):
+		return "One ticket per lit column, from left to right"
+	if item.peek_missed: return "No tip this time. Buy any ticket or risk another Peek."
+	if item.tab_detector_active: return "No more winning tickets in these stacks."
+	if s.surface_region_hovered("pull_tab_detector_scan"):
+		return "50/50 to find a winner. Every Peek adds Heat."
+	var hover := int(s.surface_hovered_index("pull_tab_buy"))
+	if hover >= 0 and hover < state.pull_tab_deals.size():
+		var deal: Dictionary = state.pull_tab_deals[hover]
+		var mark: Dictionary = deal.xray_target
+		if not mark.is_empty():
+			return "Column %d   /   %s wins %s   /   %s to reach it" % [hover + 1, mark.ticket_label,
+				Money.format_currency_amount(state.wager_currency, mark.payout), Money.format_currency_amount(state.wager_currency, mark.total_cost)]
+		return "%s   /   %d left   /   Match three in a row" % [deal.display_name, deal.remaining]
+	if item.xray_available and not item.xray_targets.is_empty():
+		return str(item.winner_marker_label) + "   /   Gold shows the prize. Cost includes the winning pull."
+	if state.pull_tab_tray_count > 0: return "Keep buying or collect the tray to open your tickets"
+	if state.pull_tab_stack_count > 0: return "Open the scratch mat to play your tickets"
+	if state.pull_tab_set.indices.is_empty(): return "Not enough for a ticket"
+	return "Choose a price or buy one from each column"
 
 
 static func _slot(i: int) -> Rect2:
@@ -277,13 +362,18 @@ static func _tray(s, state: Dictionary) -> void:
 		for j in range(mini(n - 1, 3), 0, -1):
 			s.draw_rect(Rect2(slot.position + Vector2(-j, -j * 2), slot.size), Trim.IVORY.darkened(j * 0.17))
 		Paper.stub(s, tops[i], slot)
+		if tops[i].has("read_mark"):
+			var tint := Trim.MINT if tops[i].read_mark in ["PEEK", "SCAN"] else Trim.GOLD
+			s.draw_rect(slot.grow(2), tint, false, 2)
+			Trim.diamond(s, slot.position, Vector2(5, 5), tint)
 		if n > 1:
 			var badge := Rect2(slot.position + Vector2(-3, 11), Vector2(25, 16))
 			s.draw_rect(badge, WINE)
 			s.surface_label_centered_plain("x%d" % n, badge, 10, Trim.IVORY)
 	var label := Rect2(237, 372, 313, 25)
 	if busy:
-		s.surface_label_centered_plain("DISPENSING...", label, 12, Trim.GOLD)
+		var delivered := maxi(0, count - hidden.size())
+		s.surface_label_centered_plain("IN TRAY   %d / %d" % [delivered, count], label, 12, Trim.GOLD)
 		for event in state.pull_tab_dispense_events:
 			_dispense(s, event, elapsed - int(event.start_msec))
 	elif count > 0:
@@ -299,19 +389,31 @@ static func _tray(s, state: Dictionary) -> void:
 static func _dispense(s, event: Dictionary, elapsed: int) -> void:
 	var start := int(event.drop_start_msec)
 	var duration := int(event.drop_duration_msec)
-	if elapsed < 0 or elapsed >= start + duration:
-		return
+	if elapsed < 0 or elapsed >= start + duration: return
 	var slot := _slot(event.deal_index)
-	var t := clampf(float(elapsed - start) / duration, 0.0, 1.0)
-	var latch := clampf(float(elapsed) / start, 0.0, 1.0)
-	# Feed from the lip of the slot so the ticket never crosses the buy keys.
-	var height := maxf(2.0, slot.size.y * (0.4 * latch + 0.6 * t))
-	var p := slot.position - Vector2(0, 6 * (1.0 - t))
-	p.y += sin(t * PI) * 3.0
-	if height < 13:
-		s.draw_rect(Rect2(p, Vector2(slot.size.x, height)), Trim.IVORY)
-	else:
-		Paper.stub(s, event.ticket, Rect2(p, Vector2(slot.size.x, height)))
+	var latch := smoothstep(0.0, maxf(1.0, start), elapsed)
+	var impact := Spec.dispense_impact_msec(event)
+	var fall := clampf(float(elapsed - start) / maxi(1, impact - start), 0.0, 1.0)
+	var settle := clampf(float(elapsed - impact) / maxi(1, start + duration - impact), 0.0, 1.0)
+	var side := -1.0 if int(event.deal_index) % 2 == 0 else 1.0
+	# A folded edge emerges from the bottom of the magazine, falls under
+	# gravity, then springs once. End at the exact resting pose of the stub.
+	var center := Vector2(slot.get_center().x, lerpf(190.0, 204.0, latch))
+	var drift := sin(fall * PI)
+	center.x += side * drift * 7.0
+	center.y = lerpf(center.y, slot.get_center().y, fall * fall)
+	center.y -= 4.0 * sin(settle * PI) * (1.0 - settle)
+	var extent := Vector2(40, 6).lerp(Vector2(52, 18), latch)
+	extent = extent.lerp(slot.size, smoothstep(0.0, 0.82, fall))
+	var tilt := side * (0.14 * sin(fall * TAU) - 0.04 * sin(settle * PI))
+	var transform: Dictionary = s.debug_design_space_transform(DESIGN)
+	var scale: Vector2 = transform.scale
+	var origin: Vector2 = transform.position
+	s.draw_set_transform(origin + center * scale, tilt, scale)
+	var box := Rect2(-extent * 0.5, extent)
+	s.draw_rect(Rect2(box.position + Vector2(2, 4) * drift, box.size), Color(Trim.INK, drift * 0.36))
+	Paper.stub(s, event.ticket, box)
+	s.surface_begin_design_space(DESIGN)
 
 
 static func _on_mat(s, state: Dictionary) -> void:

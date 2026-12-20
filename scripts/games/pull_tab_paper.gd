@@ -66,6 +66,7 @@ static func stub(s, ticket: Dictionary, rect: Rect2) -> void:
 	s.draw_rect(Rect2(rect.position + Vector2(w * 0.05, h * 0.11), Vector2(w * 0.9, h * 0.21)), stripe)
 	for i in range(3):
 		s.draw_rect(Rect2(rect.position + Vector2(w * (0.06 + 0.15 * i), h * 0.48), Vector2(w * 0.11, h * 0.35)), INK)
+	if h < 14: return
 	s.surface_label_centered_plain(str(ticket.get("ticket_number", "")),
 		Rect2(rect.position + Vector2(w * 0.5, h * 0.35), Vector2(w * 0.46, h * 0.57)), int(clampf(h * 0.37, 7, 15)), INK)
 
@@ -94,9 +95,14 @@ static func hand_print(s: CanvasItem, box: Rect2, item: Dictionary) -> void:
 	s.draw_rect(box.grow(-edge * 2), accent, false, edge)
 	var header := Rect2(p + box.size * Vector2(0.065, 0.045), box.size * Vector2(0.87, 0.29))
 	Trim.wash(s, header, ink, Trim.INK)
+	var read_mark := str(item.get("read_mark", ""))
+	var marked := not read_mark.is_empty() and not bool(item.opened)
+	var tint := Trim.MINT if read_mark in ["PEEK", "SCAN"] else Trim.GOLD
+	if marked:
+		s.draw_rect(header, tint, false, edge)
 	# Either edge can be exposed as the selected ticket moves across the fan.
 	for side in [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT]:
-		_stamp_text(s, header, 0.28, "%03d" % item.order, 0.15, PAPER, side)
+		_stamp_text(s, header, 0.28, "%03d" % item.order, 0.15, tint if marked else PAPER, side)
 	Trim.diamond(s, header.position + header.size * Vector2(0.5, 0.28), Vector2(0.033, 0.044) * w, Trim.GOLD)
 	_stamp_text(s, header, 0.77, item.name.to_upper(), 0.105, PAPER)
 	for i in range(3):
@@ -120,8 +126,8 @@ static func hand_print(s: CanvasItem, box: Rect2, item: Dictionary) -> void:
 			else:
 				_stamp_text(s, Rect2(center - Vector2.ONE * r, Vector2.ONE * r * 2), 0.5, mark, 0.64, PAPER)
 	var foot := Rect2(p + box.size * Vector2(0.065, 0.84), box.size * Vector2(0.87, 0.11))
-	s.draw_rect(foot, FELT if item.won else ink)
-	_stamp_text(s, foot, 0.5, item.note.to_upper(), 0.105, PAPER)
+	s.draw_rect(foot, tint if marked else FELT if item.won else ink)
+	_stamp_text(s, foot, 0.5, item.note.to_upper(), 0.105, Trim.INK if marked else PAPER)
 
 
 static func _stamp_text(s: CanvasItem, box: Rect2, line: float, text: String, ratio: float, tint: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
