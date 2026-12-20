@@ -720,7 +720,7 @@
     "dialogue_node": "return_linda",
     "trigger": {"depends_on": ["tutorial_reopen_linda"], "screen": "ENVIRONMENT", "environment_archetype": "grand_casino_cage", "state_predicates": [{"path": "run.players_card_ready_to_claim", "op": "equals", "value": true}]},
     "anchor": {"kind": "hud_element", "id": "objective"},
-    "copy": "Claim Bronze; Linda will explain the Golden Card goal.",
+    "copy": "Claim Bronze; Linda names the road to Gold and the other two endings.",
     "completion": {"type": "anchored_action", "action_id": "cage:review"},
     "gating": {"allowed_action_ids": ["ui:any", "cage:review"]}
   },
