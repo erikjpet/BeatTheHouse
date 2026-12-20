@@ -5,6 +5,7 @@ extends GameModule
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const CardShoeScript := preload("res://scripts/core/card_shoe.gd")
 const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
+const Read := preload("res://scripts/games/baccarat/shoe_read.gd")
 const Salon := preload("res://scripts/games/baccarat/salon.gd")
 const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
@@ -32,11 +33,11 @@ const BACCARAT_SQUEEZE_REGION := Salon.SQUEEZE
 const BACCARAT_SURFACE_BACK_RECT := Rect2(800, 12, 86, 34)
 
 const BET_TARGETS := [
-	{"id": "player_pair", "label": "PLAYER PAIR", "short": "P PAIR", "type": "pair", "family": "side", "payout_key": "player_pair_payout", "rect": Rect2(172, 222, 185, 28)},
-	{"id": "banker_pair", "label": "BANKER PAIR", "short": "B PAIR", "type": "pair", "family": "side", "payout_key": "banker_pair_payout", "rect": Rect2(481, 222, 185, 28)},
-	{"id": "player", "label": "PLAYER", "short": "PLAYER", "type": "main", "family": "main", "payout_key": "player_payout", "rect": Rect2(172, 256, 185, 56)},
-	{"id": "tie", "label": "TIE", "short": "TIE", "type": "main", "family": "main", "payout_key": "tie_payout", "rect": Rect2(365, 256, 108, 56)},
-	{"id": "banker", "label": "BANKER", "short": "BANKER", "type": "main", "family": "main", "payout_key": "banker_payout", "rect": Rect2(481, 256, 185, 56)},
+	{"id": "player_pair", "label": "PLAYER PAIR", "short": "P PAIR", "type": "pair", "family": "side", "payout_key": "player_pair_payout", "rect": Rect2(170, 218, 68, 68)},
+	{"id": "banker_pair", "label": "BANKER PAIR", "short": "B PAIR", "type": "pair", "family": "side", "payout_key": "banker_pair_payout", "rect": Rect2(612, 218, 68, 68)},
+	{"id": "player", "label": "PLAYER", "short": "PLAYER", "type": "main", "family": "main", "payout_key": "player_payout", "rect": Rect2(243, 224, 123, 73)},
+	{"id": "tie", "label": "TIE", "short": "TIE", "type": "main", "family": "main", "payout_key": "tie_payout", "rect": Rect2(374, 227, 102, 78)},
+	{"id": "banker", "label": "BANKER", "short": "BANKER", "type": "main", "family": "main", "payout_key": "banker_payout", "rect": Rect2(484, 224, 123, 73)},
 ]
 
 const EDGE_SORT_ACTION_ID := "edge_sort"
@@ -212,6 +213,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var edge_challenge := _normalized_edge_sort_challenge(table.get("edge_sort_challenge", {}))
 	var edge := _normalized_edge_sort_edge(table.get("edge_sort_edge", {}), table)
 	var edge_status := _edge_sort_surface_status(table, edge_challenge, edge, session)
+	var shoe_advice := _shoe_advice(table, session, rules)
 	var edge_sort_item_modifiers := skill_item_modifier_badges(run_state, EDGE_SORT_ITEM_EFFECT_KEYS)
 	var shoe_read_challenge := _normalized_shoe_read_challenge(session.get("shoe_read_challenge", {}))
 	var shoe_read_status := _shoe_read_status(shoe_read_challenge, now_msec)
@@ -235,6 +237,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"reduce_motion": bool(ui_state.get("reduce_motion", false)),
 		"hands_played": int(table.get("hands_played", 0)),
 		"cheat_guide": str(session.get("cheat_guide", "")),
+		"guest_seat": int(session.get("guest_seat", -1)),
+		"shoe_advice": shoe_advice,
+		"shuffle_next": _needs_new_shoe(table),
 		"cheat_feedback": session.get("cheat_feedback", {}),
 		"edge_sort_answers": session.get("edge_sort_answers", []),
 		"edge_sort_length": int(edge_challenge.get("required_cue_count", _edge_sort_required_cue_count(run_state))),
@@ -352,6 +357,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				"baccarat_undo": "baccarat_chip",
 				"baccarat_rebet": "baccarat_chip",
 				"baccarat_deal": "baccarat_deal",
+				"baccarat_guest": "baccarat_chip",
 				"baccarat_guide": "baccarat_chip",
 				"baccarat_edge_undo": "baccarat_chip",
 				"baccarat_read_shoe": "baccarat_read_shoe",
@@ -580,7 +586,14 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 		return _squeeze_command(session, table, run_state, confirm_requested)
 	if _surface_locked(table, session, run_state):
 		return _message_command(session, "No more bets while the hand is being dealt.")
+	if surface_action != "baccarat_guest":
+		session.erase("guest_seat")
 	match surface_action:
+		"baccarat_guest":
+			if index >= -1 and index < table.patrons.size():
+				session["guest_seat"] = -1 if session.get("guest_seat", -1) == index else index
+				session.erase("cheat_guide")
+			return GameModule.surface_command({"handled": true, "ui_state": session})
 		"baccarat_chip":
 			return _chip_command(index, session, table, GameModule.presentation_currency_for_game(run_state, get_id(), environment))
 		"baccarat_bet":
@@ -612,6 +625,9 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 				var funding := run_state.preview_grand_casino_wager_funding(get_id(), total, environment)
 				if not bool(funding.get("ok", false)):
 					return _message_command(session, str(funding["message"]))
+			session.erase("shoe_read")
+			session.erase("shoe_read_challenge")
+			session.erase("cheat_feedback")
 			if total > 0:
 				session.erase("baccarat_sit_out")
 				session["baccarat_rebet"] = session.baccarat_bets.duplicate()
@@ -625,10 +641,13 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 				"preserve_surface_ui_state": false,
 			})
 		"baccarat_guide":
+			if index != 2 and _needs_new_shoe(table):
+				return _message_command(session, "The dealer is changing shoes. Wait for the next hand.")
 			var shoe := _shoe_read_status(session.get("shoe_read_challenge", {}), GameModule.deterministic_time_msec(run_state, session))
 			if index != 2 and (not table.get("edge_sort_challenge", {}).is_empty() or shoe.get("active", false)):
 				return _message_command(session, "Finish the current read first.")
-			session["cheat_guide"] = "shoe" if index == 0 else "edge" if index == 1 else ""
+			var guide := "shoe" if index == 0 else "edge" if index == 1 else ""
+			session["cheat_guide"] = "" if session.get("cheat_guide", "") == guide else guide
 			return GameModule.surface_command({"handled": true, "ui_state": session})
 		"baccarat_edge_undo":
 			if _edge_sort_challenge_ready(table.get("edge_sort_challenge", {})):
@@ -944,9 +963,7 @@ func _resolve_read_shoe(action_id: String, stake: int, run_state: RunState, envi
 	var bankroll_delta := int(security_pressure.get("bankroll_delta", 0))
 	var security_message := str(security_pressure.get("message", ""))
 	var pit_boss_summary := str(pit_boss_status.get("summary", "")) if bool(pit_boss_status.get("active", false)) else ""
-	var read := _copy_dict(ui_state.get("shoe_read", {}))
-	if read.is_empty():
-		read = _shoe_read_context_for_grade(table, challenge)
+	var read := _shoe_read_context_for_grade(table, challenge)
 	var message := "%s Heat +%d." % [str(read.get("message", "Your shoe read breaks down.")), suspicion_delta]
 	if not pit_boss_summary.is_empty():
 		message = "%s %s" % [message, pit_boss_summary]
@@ -1022,8 +1039,9 @@ func _resolve_read_shoe(action_id: String, stake: int, run_state: RunState, envi
 		},
 	})
 	var next := ui_state.duplicate(false)
+	next["shoe_read"] = read
 	next["cheat_feedback"] = {"kind": "shoe", "grade": grade, "heat": suspicion_delta,
-		"answer": challenge.hidden_answer, "lean": read.get("lean", ""), "hand": table.hands_played}
+		"answer": challenge.hidden_answer, "hand": table.hands_played}
 	result["ui_state"] = next
 	result["baccarat_shoe_read"] = read
 	result["baccarat_shoe_read_challenge"] = challenge
@@ -1059,13 +1077,13 @@ func _resolve_baccarat_hand(table: Dictionary, rng: RngStream, result_msec: int 
 	var player_drew := false
 	var banker_drew := false
 	if not natural:
-		if _player_should_draw(player_initial):
+		if Read.player_draws(player_initial):
 			player_third_card = _draw_one(shoe)
 			player.append(player_third_card)
 			player_third_value = _baccarat_card_value(player_third_card)
 			player_drew = true
 		var banker_total_after_player := _hand_total(banker)
-		if _banker_should_draw(banker_total_after_player, player_third_value, not player_drew):
+		if Read.banker_draws(banker_total_after_player, player_third_value):
 			banker_third_card = _draw_one(shoe)
 			banker.append(banker_third_card)
 			banker_drew = true
@@ -1514,12 +1532,7 @@ func _baccarat_card_value(card_value: Variant) -> int:
 	if typeof(card_value) != TYPE_DICTIONARY:
 		return 0
 	var card: Dictionary = card_value
-	var rank := int(card.get("rank", 2))
-	if rank == 14:
-		return 1
-	if rank >= 2 and rank <= 9:
-		return rank
-	return 0
+	return Read.points(int(card.get("rank", 2)))
 
 
 func _baccarat_burn_value(card_value: Variant) -> int:
@@ -1539,28 +1552,6 @@ func _hand_total(cards: Array) -> int:
 	for card in cards:
 		total += _baccarat_card_value(card)
 	return total % 10
-
-
-func _player_should_draw(player_total: int) -> bool:
-	return player_total <= 5
-
-
-func _banker_should_draw(banker_total: int, player_third_value: int, player_stood: bool) -> bool:
-	if player_stood:
-		return banker_total <= 5
-	match banker_total:
-		0, 1, 2:
-			return true
-		3:
-			return player_third_value != 8
-		4:
-			return player_third_value >= 2 and player_third_value <= 7
-		5:
-			return player_third_value >= 4 and player_third_value <= 7
-		6:
-			return player_third_value == 6 or player_third_value == 7
-		_:
-			return false
 
 
 func _banker_commission(stake: int, rules: Dictionary) -> int:
@@ -1725,6 +1716,7 @@ func _baccarat_patron_wager(patron: Dictionary) -> Dictionary:
 	return {
 		"id": bet_id,
 		"label": _target_label(bet_id),
+		"opposite": _opposing_baccarat_bet(bet_id),
 		"stake": maxi(1, int(patron.get("cosmetic_bet", patron.get("chip_stack", 25)))),
 	}
 
@@ -1815,26 +1807,21 @@ func _max_bet_command(session: Dictionary, run_state: RunState, table: Dictionar
 	return GameModule.surface_command({"handled": true, "ui_state": session, "message": "%s selected." % PlayerTextScript.format_currency_amount(GameModule.presentation_currency_for_game(run_state, get_id()), allowed)})
 
 
-func _shoe_read_context(table: Dictionary) -> Dictionary:
-	_refresh_shoe_cached_metadata(table)
-	var composition := _copy_dict(table.get("shoe_composition", {}))
-	var bias := int(composition.get("hi_lo_remaining_bias", 0))
-	var remaining := int(table.get("shoe_remaining", 0))
-	var lean := "neutral"
-	if bias > 20:
-		lean = "low cards heavy"
-	elif bias < -20:
-		lean = "zero-value cards heavy"
-	return {
-		"remaining": remaining,
-		"bias": bias,
-		"lean": lean,
-		"message": "You clock %d cards left; the shoe feels %s." % [remaining, lean],
-	}
+func _shoe_advice(table: Dictionary, session: Dictionary, rules: Dictionary) -> Dictionary:
+	var read: Dictionary = session.get("shoe_read", {})
+	if read.get("hand", -1) != table.hands_played or read.get("shoe_id", "") != table.shoe_id or _needs_new_shoe(table):
+		return {}
+	var bets: Dictionary = session.baccarat_bets
+	var main := maxi(int(bets.get("player", 0)), int(bets.get("banker", 0)))
+	var minimum := int(table.table_minimum) - _total_wager(bets)
+	var stake := main if main > 0 else maxi(int(session.selected_chip), minimum)
+	return Read.compare(read.get("chances", {}), stake, _banker_commission(stake, rules), rules)
 
 
 func _shoe_read_command(index: int, session: Dictionary, run_state: RunState, environment: Dictionary, table: Dictionary, _confirm_requested: bool) -> Dictionary:
 	var challenge := _normalized_shoe_read_challenge(session.get("shoe_read_challenge", {}))
+	if _needs_new_shoe(table):
+		return _message_command(session, "The dealer is about to shuffle. Read the new shoe after the deal.")
 	if challenge.is_empty() or not str(challenge.get("skill_grade", "")).is_empty():
 		challenge = _start_shoe_read_challenge(session, run_state, environment, table)
 		session["shoe_read_challenge"] = challenge
@@ -1876,7 +1863,6 @@ func _shoe_read_finalize_command(session: Dictionary, run_state: RunState, table
 	challenge["input_msec"] = GameModule.deterministic_time_msec(run_state, session)
 	challenge = _grade_shoe_read_challenge(challenge)
 	session["shoe_read_challenge"] = challenge
-	session["shoe_read"] = _shoe_read_context_for_grade(table, challenge)
 	var grade := str(challenge.get("skill_grade", "miss"))
 	var message := _shoe_read_grade_message(grade)
 	return GameModule.surface_command({
@@ -2008,14 +1994,13 @@ func _shoe_read_status(challenge: Dictionary, now_msec: int) -> Dictionary:
 
 func _shoe_read_context_for_grade(table: Dictionary, challenge: Dictionary) -> Dictionary:
 	var grade := str(challenge.get("skill_grade", "miss"))
-	var read := _shoe_read_context(table)
 	match grade:
 		"perfect":
-			read["quality"] = "exact"
-			read["message"] = "Perfect shoe recall. %s" % str(read.get("message", "You read the shoe."))
-			return read
+			return {"remaining": table.shoe_remaining, "quality": "exact", "hand": table.hands_played,
+				"shoe_id": table.shoe_id, "chances": Read.chances(table.shoe),
+				"message": "Shoe read. The note compares average winnings and losses for the next deal."}
 		"partial":
-			return {"remaining": int(read.get("remaining", 0)), "bias": 0, "lean": "uncertain", "quality": "vague", "message": "Your gear saved the read, but the mix is uncertain."}
+			return {"remaining": table.shoe_remaining, "quality": "vague", "message": "Your gear saved a partial count. No reliable pick."}
 		"blown":
 			return {"quality": "blown", "message": "Wrong mark. The dealer saw you studying the cards."}
 		_:
@@ -2044,7 +2029,7 @@ func _shoe_read_grade_heat_modifier(grade: String) -> int:
 func _shoe_read_grade_message(grade: String) -> String:
 	match grade:
 		"perfect":
-			return "Correct. You can see the mix of cards left in the shoe."
+			return "Correct. Compare the two bets after the Banker fee."
 		"partial":
 			return "Wrong mark. Your gear saves part of the read."
 		"blown":
@@ -2739,7 +2724,7 @@ func _table_animation_channels(last_result: Dictionary, deal_active: bool, payou
 
 
 func _surface_action_blocks() -> Array:
-	var actions := ["baccarat_guide", "baccarat_edge_undo", "baccarat_bet", "baccarat_patron_bet", "baccarat_chip", "baccarat_clear", "baccarat_undo", "baccarat_rebet", "baccarat_deal", "baccarat_read_shoe", "baccarat_shoe_read_answer", "baccarat_edge_sort", "baccarat_edge_sort_answer", "baccarat_max_bet"]
+	var actions := ["baccarat_guest", "baccarat_guide", "baccarat_edge_undo", "baccarat_bet", "baccarat_patron_bet", "baccarat_chip", "baccarat_clear", "baccarat_undo", "baccarat_rebet", "baccarat_deal", "baccarat_read_shoe", "baccarat_shoe_read_answer", "baccarat_edge_sort", "baccarat_edge_sort_answer", "baccarat_max_bet"]
 	return [
 		{"actions": actions, "while_animation": BACCARAT_DEAL_CHANNEL, "reason": "No more bets while the hand is being dealt."},
 		{"actions": actions, "while_animation": BACCARAT_PAYOUT_CHANNEL, "reason": "The croupier is settling the hand."},

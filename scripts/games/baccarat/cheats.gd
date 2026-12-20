@@ -2,6 +2,7 @@ extends "res://scripts/games/salon_cards.gd"
 
 # The same shapes travel from the marked backs to the answer keys.
 const NAMES := {"high": "High", "neutral": "Mid", "low": "Low", "zero": "Zero"}
+const SHAPES := {"low": "Arrow", "neutral": "Dash", "zero": "Ring"}
 const PAINT := {"high": GOLD, "neutral": Color("#b9b4ff"), "low": MINT, "zero": ROSE}
 const CENTER := 784.0
 const PAPER := Color("#332231")
@@ -59,50 +60,53 @@ static func live_marks(state: Dictionary) -> Dictionary:
 	return current
 
 
+static func has_note(state: Dictionary) -> bool:
+	if state.edge_sort_status.active:
+		return true
+	return state.phase == "betting" and (state.guest_seat >= 0 or state.shoe_read_active or state.cheat_guide != "" or not state.edge_sort_edge.is_empty() or not state.shoe_advice.is_empty() or state.cheat_feedback.get("hand", -1) == state.hands_played)
+
+
 static func draw(s, state: Dictionary, marks: Dictionary, enabled: bool) -> void:
-	panel(s, Rect2(678, 126, 212, 215))
-	var risk: Dictionary = state.cheat_risk
-	var edge: Dictionary = state.edge_sort_edge
-	var feedback: Dictionary = state.cheat_feedback
-	var status: Dictionary = state.edge_sort_status
+	if not has_note(state):
+		return
+	if enabled and state.guest_seat >= 0 and state.guest_seat < state.patrons.size() and not state.shoe_read_active and not state.edge_sort_ready:
+		guest(s, state)
+		return
 	var guide: String = state.cheat_guide
-	var watching := bool(risk.watched)
-	var heading := "TABLE CHEATS"
-	if guide == "shoe" or state.shoe_read_active:
-		heading = "READ SHOE"
-	elif guide == "edge" or status.active:
-		heading = "EDGE SORT"
-	s.surface_label_centered(heading, Rect2(684, 130, 121, 19), 12, GOLD)
+	if not state.shoe_read_active and guide == "" and not state.edge_sort_status.active:
+		result(s, state)
+		return
+	panel(s, Rect2(685, 126, 200, 213))
+	var watching := bool(state.cheat_risk.watched)
+	var reading: bool = guide == "shoe" or state.shoe_read_active
+	s.surface_label_centered("READ SHOE" if reading else "EDGE SORT", Rect2(689, 130, 111, 19), 12, GOLD)
 	s.surface_label_centered("WATCHED" if watching else "HEAT %d" % state.suspicion_level,
-		Rect2(804, 130, 79, 19), 10, ROSE if watching else IVORY)
+		Rect2(800, 130, 79, 19), 10, ROSE if watching else IVORY)
 	s.draw_line(Vector2(690, 151), Vector2(878, 151), BRASS)
 	if state.shoe_read_active:
 		shoe(s, state, enabled)
 	elif guide != "":
-		lesson(s, state, enabled, guide == "shoe")
-	elif status.active:
-		sequence(s, state, marks, enabled)
+		lesson(s, state, enabled, reading)
 	else:
-		if feedback.get("hand", -1) == state.hands_played:
-			result(s, feedback)
-		else:
-			line_text(s, 157, "Spot the most common mark.")
-			line_text(s, 173, "Learn what's left in the shoe.", MINT)
-		button(s, Rect2(690, 197, 188, 30), "READ SHOE", "baccarat_guide", 0, MINT, enabled)
-		s.draw_line(Vector2(697, 238), Vector2(871, 238), Color(BRASS, 0.6))
-		if not edge.is_empty() and enabled:
-			prediction(s, edge, 244)
-			var hint := str(edge.get("side_bet_hint", ""))
-			line_text(s, 280, "Also watch %s" % hint.replace("_", " ").capitalize() if hint != "" else "Look for the gold marker.", GOLD)
-		else:
-			line_text(s, 247, "Recall the marks in order.")
-			line_text(s, 264, "Get three winner predictions.", GOLD)
-		button(s, Rect2(690, 297, 188, 32), "EDGE SORT" if edge.is_empty() else "NEW EDGE SORT", "baccarat_guide", 1, GOLD, enabled)
+		sequence(s, state, marks, enabled)
 
 
-static func prediction(s, edge: Dictionary, y: int) -> void:
-	line_text(s, y, "Next bet   %s" % str(edge.predicted_bet).to_upper(), GOLD, 13)
-	line_text(s, y + 17, "%d%% confidence    %d left" % [edge.confidence, edge.hands_remaining])
+static func guest(s, state: Dictionary) -> void:
+	var index := int(state.guest_seat)
+	var patron: Dictionary = state.patrons[index]
+	var bet: Dictionary = patron.visible_bet
+	panel(s, Rect2(685, 134, 200, 168))
+	line_text(s, 145, patron.name, GOLD, 15)
+	line_text(s, 166, "%d on %s" % [bet.stake, bet.label], IVORY, 12)
+	var alert: bool = patron.watching_player
+	line_text(s, 185, "%s    Rapport %d" % ["Watching you" if alert else "Looking away", patron.rapport], ROSE if alert else MINT)
+	for i in 2:
+		var target: String = bet.id if i == 0 else bet.opposite
+		var room := int(state.table_maximum) - int(state.baccarat_bets.get(target, 0))
+		var amount := maxi(0, mini(bet.stake, mini(room, state.available_funds)))
+		var label := "%s   %d on %s" % ["With" if i == 0 else "Against", amount, target.capitalize()]
+		button(s, Rect2(695, 208 + 30 * i, 180, 26), label, "baccarat_patron_bet", index + i * 100, MINT if i == 0 else ROSE, amount > 0)
+	button(s, Rect2(737, 270, 94, 23), "CLOSE", "baccarat_guest", -1, IVORY, true)
 
 
 static func lesson(s, state: Dictionary, enabled: bool, is_shoe: bool) -> void:
@@ -114,9 +118,9 @@ static func lesson(s, state: Dictionary, enabled: bool, is_shoe: bool) -> void:
 		# An example only, before starting the real, timed challenge.
 		for i in range(5):
 			badge(s, ["low", "zero", "low", "neutral", "low"][i], Vector2(CENTER + 30 * (i - 2), 205))
-		line_text(s, 220, "Example    Low appears 3 times", MINT, 10)
-		line_text(s, 239, "Learn if low or zero cards")
-		line_text(s, 254, "are more common in the shoe.")
+		line_text(s, 220, "Example    Arrow appears 3 times", MINT, 10)
+		line_text(s, 239, "Compare Player and Banker")
+		line_text(s, 254, "after the fee for this deal.")
 	else:
 		line_text(s, 156, "Track %d marks over %d hands." % [n, ceili(n / 2.0)])
 		line_text(s, 173, "Bet or sit out to watch.", GOLD)
@@ -134,18 +138,79 @@ static func lesson(s, state: Dictionary, enabled: bool, is_shoe: bool) -> void:
 		"baccarat_read_shoe" if is_shoe else "baccarat_edge_sort", 0, MINT if is_shoe else GOLD, enabled, true)
 
 
-static func result(s, feedback: Dictionary) -> void:
-	var detail := ""
-	if feedback.kind == "shoe":
-		match feedback.grade:
-			"perfect":
-				detail = "Even mix" if feedback.lean == "neutral" else "More low cards" if feedback.lean == "low cards heavy" else "More 10s and face cards"
-			"partial": detail = "Gear saved an uncertain read"
-			_: detail = "%s was most common" % NAMES[feedback.answer]
+static func note(s, y: int, text: String, size := 11, ink := PAPER) -> void:
+	s.surface_label_centered_plain(text, Rect2(694, y, 180, 19), size, ink)
+
+
+static func net(value: float) -> String:
+	return ("+" if value >= 0.005 else "") + "%.2f" % (0.0 if absf(value) < 0.005 else value)
+
+
+static func result(s, state: Dictionary) -> void:
+	var feedback: Dictionary = state.cheat_feedback
+	var quote: Dictionary = state.shoe_advice
+	var edge: Dictionary = state.edge_sort_edge
+	var fresh: bool = feedback.get("hand", -1) == state.hands_played
+	var heading := "NEXT DEAL"
+	if fresh:
+		heading = "%s   •   Heat +%d" % [str(feedback.grade).capitalize(), feedback.heat]
+	docket(s, Rect2(687, 129, 194, 181))
+	note(s, 136, heading, 11, PLUM)
+	s.draw_line(Vector2(701, 157), Vector2(867, 157), BRASS)
+	if not edge.is_empty():
+		note(s, 163, "EDGE SORT", 11)
+		note(s, 184, str(edge.predicted_bet).to_upper(), 18, PLUM)
+		note(s, 208, "%d%% confidence   •   %d left" % [edge.confidence, edge.hands_remaining])
+		var hint := str(edge.get("side_bet_hint", ""))
+		if hint != "":
+			note(s, 229, "Also watch %s" % hint.capitalize())
+		if not quote.is_empty():
+			note(s, 254, "Shoe average on %d" % quote.stake)
+			note(s, 273, "Player %s    Banker %s" % [net(quote.player), net(quote.banker)])
+		elif fresh and feedback.kind == "edge":
+			note(s, 260, "%d of %d marks right" % [feedback.correct, feedback.count])
+		elif fresh:
+			note(s, 260, "Shoe read inconclusive")
+	elif not quote.is_empty():
+		comparison(s, state, quote)
+	elif fresh:
+		if feedback.kind == "shoe":
+			note(s, 179, "%s was most common" % SHAPES[feedback.answer], 12)
+			if feedback.grade == "partial":
+				note(s, 204, "Your gear saved part of the read.")
+		else:
+			note(s, 179, "%d of %d marks right" % [feedback.correct, feedback.count], 12)
+		note(s, 238, "No reliable pick", 14, PLUM)
+
+
+static func comparison(s, state: Dictionary, quote: Dictionary) -> void:
+	var pick := str(quote.pick)
+	var loss := maxf(quote.player, quote.banker) < 0
+	var title := "Too close to call"
+	if not pick.is_empty():
+		title = pick.capitalize() + (" loses less" if loss else " pays more")
+	note(s, 162, title, 15, PLUM)
+	var fee := "%d-chip fee" % quote.fee if state.wager_currency == "chips" else "$%d fee" % quote.fee
+	if quote.banker_win > quote.player_win and quote.fee > 0:
+		note(s, 186, "Banker wins more often.")
+		if pick == "banker":
+			note(s, 201, "Still better after its %s." % fee)
+		else:
+			note(s, 201, "Its %s eats up that lead." % fee)
 	else:
-		detail = "%d of %d marks right" % [feedback.correct, feedback.count]
-	line_text(s, 157, "%s    Heat +%d" % [str(feedback.grade).capitalize(), feedback.heat], ROSE if feedback.grade in ["miss", "blown"] else GOLD, 12)
-	line_text(s, 174, detail)
+		note(s, 186, "Player wins %.1f%% of deals." % (quote.player_win * 100))
+		note(s, 201, "Banker wins %.1f%%." % (quote.banker_win * 100))
+	var stake := "%d chips" % quote.stake if state.wager_currency == "chips" else "$%d" % quote.stake
+	note(s, 224, "Average net on %s" % stake, 11)
+	for i in 2:
+		var side: String = ["player", "banker"][i]
+		var x := 695 + 89 * i
+		var area := Rect2(x, 244, 89, 35)
+		if side == pick:
+			s.draw_rect(area, Color("#adc59f"))
+		s.surface_label_centered_plain(side.capitalize(), Rect2(x, 244, 89, 16), 11, PAPER)
+		s.surface_label_centered_plain(net(quote[side]), Rect2(x, 259, 89, 19), 13, PAPER)
+	note(s, 283, "Both lose on average. Sit Out costs 0." if loss else "One deal can go either way.", 10, PLUM)
 
 
 static func shoe(s, state: Dictionary, enabled: bool) -> void:
@@ -218,6 +283,7 @@ static func answers(s, choices: Array, action: String, enabled: bool) -> void:
 		s.draw_rect(box, PAPER if hot else INK)
 		s.draw_rect(box, IVORY if hot else PAINT[cue] if enabled else BRASS, false, 2 if hot else 1)
 		mark(s, cue, box.get_center() - Vector2(0, 8))
-		s.surface_label_centered(NAMES[cue], Rect2(box.position + Vector2(0, 23), Vector2(60, 19)), 12, PAINT[cue])
+		var labels := SHAPES if action == "baccarat_shoe_read_answer" else NAMES
+		s.surface_label_centered(labels[cue], Rect2(box.position + Vector2(0, 23), Vector2(60, 19)), 12, PAINT[cue])
 		if enabled:
 			s.surface_add_focusable_hit(box, action, i)

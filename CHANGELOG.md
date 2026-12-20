@@ -4,8 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
-- Play Baccarat in the room you entered. Follow the running totals, see why a third card comes out, and use Rebet to restore a cleared wager.
-- Preview the Heat cost of both Baccarat cheats. Pick the most common mark to read the shoe, or remember the marks on Player cards in order for three betting tips.
+- Play Baccarat on open felt in the room you entered. Select a guest to follow or oppose their wager, and use Rebet to restore a cleared bet.
+- Read Shoe compares average wins and losses on Player and Banker at your stake, including the rounded Banker fee. Edge Sort tracks marks on the Player cards for three predictions.
 - The Crystal Ball can point out a free pickup, useful conversation or hidden route before you leave a room. Open it to see the optional tip alongside your travel goal.
 
 ## 0.7.0 – playtest build

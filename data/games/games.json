@@ -3015,7 +3015,7 @@
       {
         "id": "read_baccarat_shoe",
         "label": "Read Shoe",
-        "summary": "Pick the most common mark to learn which cards are plentiful in the shoe. A wrong call adds extra Heat.",
+        "summary": "Pick the most common mark to compare Player and Banker after commission for the next deal. Mistakes cost extra Heat.",
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 8,
