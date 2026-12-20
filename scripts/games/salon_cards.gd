@@ -7,18 +7,35 @@ const CARD := Vector2(42, 60)
 const GLASS := Color("#b8e0f3")
 
 
-# Keep the original curve and inlay spacing over the playable area. Ease
-# the ends toward horizontal so opposite rails never cross on a wide display.
-static func rail_path(span: Rect2, y: float, depth: float, step: float, exponent: float) -> PackedVector2Array:
+# The back rail follows the seats. The armrest rises more gradually and
+# the slope of both rails eases out toward the sides of the table.
+static func rail_path(span: Rect2, y: float, depth: float, segments: int) -> PackedVector2Array:
 	var path := PackedVector2Array()
-	for i in range(floori(span.position.x / step) - 1, ceili(span.end.x / step) + 2):
-		var x := i * step
-		var distance := absf(x - 450.0) / 450.0
-		if distance > 1.0:
-			var beyond := distance - 1.0
-			distance = 1.0 + beyond / (1.0 + 2.0 * beyond)
-		path.append(Vector2(x, y + depth * pow(distance, exponent)))
+	for i in range(segments + 1):
+		var t := float(i) / segments
+		var distance := absf(2.0 * t - 1.0)
+		var bend := smoothstep(0.15, 1.0, distance) if depth > 0 else smoothstep(0.0, 1.13, distance)
+		path.append(Vector2(span.position.x + span.size.x * t, y + depth * bend))
 	return path
+
+
+# Close the exposed sides between the two rails, inside the felt's bounds.
+static func rail_ends(s, far_y: float, near_y: float, leather: Color) -> void:
+	var width: float = s.surface_board_size().x
+	for left in [true, false]:
+		var x := 0.0 if left else width - 12.0
+		var edge := Rect2(x, far_y, 12, near_y - far_y)
+		wash(s, edge, leather.lightened(0.18), leather.darkened(0.28))
+		var inside := edge.end.x if left else edge.position.x
+		var offset := 1.0 if left else -1.0
+		var top := Vector2(inside, far_y)
+		var bottom := Vector2(inside, near_y)
+		var corner := Vector2(8 * offset, 0)
+		var trim := PackedVector2Array([top + corner, top + Vector2(0, 8), bottom - Vector2(0, 8), bottom + corner])
+		s.draw_polyline(trim, INK, 4, true)
+		s.draw_polyline(trim, GOLD, 1.5, true)
+		for t in [0.25, 0.5, 0.75]:
+			diamond(s, Vector2(x + 6, lerpf(far_y, near_y, t)), Vector2(2, 3), BRASS)
 
 
 static func back(s, box: Rect2) -> void:
