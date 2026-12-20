@@ -386,7 +386,8 @@ static func surface_cast_for_renderer(host: Variant, renderer: String) -> String
 
 static func game_test_environment(host: Variant, game_id: String, game: GameModule, variant_id: String = "") -> Dictionary:
 	var definition = host.library.game(game_id)
-	var archetype = host._game_test_archetype()
+	var duel := game_id == "blackjack" and variant_id == "rourke_duel"
+	var archetype = host.library.environment_archetype(RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID) if duel else host._game_test_archetype()
 	var visual_context = JsonCoerceScript._copy_dict(archetype.get("visual_context", {}))
 	if visual_context.is_empty():
 		visual_context = {"art_key": str(archetype.get("id", "test_lab"))}
@@ -426,10 +427,16 @@ static func game_test_environment(host: Variant, game_id: String, game: GameModu
 		"turns": 0,
 		"resolved_event_ids": [],
 	}
-	var overrides = host.practice.game_test_generation_overrides()
+	var overrides = {} if duel else host.practice.game_test_generation_overrides()
 	var environment_overrides = JsonCoerceScript._copy_dict(overrides.get("environment", {}))
 	if not environment_overrides.is_empty():
 		host.practice.deep_merge_dict(environment, environment_overrides)
+	if duel:
+		# Blackjack builds its shoe on entry, once the practice duel has terms.
+		environment.local_narrative_flags.blackjack_boss_variant = variant_id
+		environment.local_narrative_flags.showdown_game_id = game_id
+		environment["layout"] = EnvironmentInstance.ensure_generated_layout(environment)
+		return environment
 	if game_id == "craps" and variant_id.is_empty():
 		environment.local_narrative_flags.craps_table_practice = true
 	if game_id == "slot":

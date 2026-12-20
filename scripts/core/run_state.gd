@@ -2651,6 +2651,13 @@ func grand_casino_duel_active(environment: Dictionary = {}) -> bool:
 	return _grand_casino_run_facade.grand_casino_duel_active(environment)
 
 
+func is_rourke_practice() -> bool:
+	return bool(narrative_flags.get("practice_duel", false)) \
+		and bool(challenge_config.get("exclude_profile_stats", false)) \
+		and current_environment.get("id") == "practice_blackjack" \
+		and bool(current_environment.get("local_narrative_flags", {}).get("practice_session", false))
+
+
 func grand_casino_duel_status() -> Dictionary:
 	return _grand_casino_run_facade.grand_casino_duel_status()
 

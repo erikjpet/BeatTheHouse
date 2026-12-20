@@ -149,6 +149,10 @@ func uses_room_focus() -> bool:
 	return true
 
 
+func practice_variants() -> Dictionary:
+	return {ROURKE_DUEL_VARIANT: "Rourke's Duel · Read the tells"}
+
+
 func sealed_action_authority_script() -> Script:
 	return ActionAuthorityScript
 
@@ -691,7 +695,8 @@ func _is_rourke_duel(run_state: RunState, environment: Dictionary) -> bool:
 	if run_state == null:
 		return false
 	var flags: Dictionary = environment.get("local_narrative_flags", {}) if typeof(environment.get("local_narrative_flags", {})) == TYPE_DICTIONARY else {}
-	return str(flags.get("blackjack_boss_variant", "")) == ROURKE_DUEL_VARIANT and run_state.grand_casino_duel_active(environment)
+	return str(flags.get("blackjack_boss_variant", "")) == ROURKE_DUEL_VARIANT \
+		and (run_state.grand_casino_duel_active(environment) or run_state.is_rourke_practice())
 
 
 func _show_rourke_table(run_state: RunState, environment: Dictionary) -> bool:
@@ -1351,8 +1356,10 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 	var ante := maxi(1, int(duel.get("ante", 20)))
 	spec["boss_variant"] = ROURKE_DUEL_VARIANT
 	spec["boss_duel_active"] = true
+	var practice_over: bool = duel.get("status") == "complete" and run_state.is_rourke_practice()
+	spec["boss_practice_over"] = practice_over
 	if duel.get("status") == "complete":
-		spec["can_deal"] = false
+		spec["can_deal"] = practice_over
 	spec["dealer_name"] = "Rourke"
 	spec["boss_character"] = library.character("rourke_pit_boss").get("model", {}) if library != null else {}
 	spec["boss_player_stack"] = maxi(0, int(duel.get("player_stack", 0)))
@@ -1360,7 +1367,7 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 	spec["boss_hand_number"] = mini(int(duel.get("hand_index", 0)) + 1, int(duel.get("hand_limit", 5)))
 	spec["boss_hand_limit"] = int(duel.get("hand_limit", 5))
 	spec["boss_bark"] = str(duel.get("last_bark", "Rourke waits for the cut."))
-	var window_open := _rourke_challenge_window(session)
+	var window_open := not practice_over and _rourke_challenge_window(session)
 	var tell_id := _rourke_visible_tell_id(run_state, environment, session, edge)
 	var visible_tell := _draw_dict_view(ROURKE_TELLS.get(tell_id, {}))
 	spec["boss_tell"] = str(visible_tell.get("caption", edge.get("tell", "") if not tell_id.is_empty() else ""))
@@ -1412,6 +1419,12 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 	var notice := str(session.get("table_notice", ""))
 	# Older saved hands can still have a spoken line in the message slot.
 	spec["table_notice"] = "" if terms.get("barks", {}).values().has(notice) else notice
+	if practice_over:
+		spec["table_notice"] = _practice_result(duel)
+		spec["table_round_timer"] = {}
+		spec["settle_available"] = false
+		spec["boss_primary_action"] = "blackjack_deal"
+		spec["boss_call_result"] = ""
 	spec["surface_ui_protected_regions"] = _rourke_duel_ui_protected_regions()
 	var blackjack_projection := _blackjack_ritual_projection(run_state, environment, table, session, spec, deal_animation_active, payout_animation_active)
 	var duel_fingerprint: String = ShowdownDuelProjectionScript.public_duel_fingerprint(duel)
@@ -1436,6 +1449,10 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 		spec["ritual_actors"] = [showdown_projection.get("rourke_actor", {})]
 		spec["ritual_scene_objects"] = _showdown_duel_scene_objects(showdown_projection)
 	return spec
+
+
+func _practice_result(duel: Dictionary) -> String:
+	return "Practice over · %s. Deal to play again." % str(duel.outcome).capitalize()
 
 
 func _rourke_evidence(session: Dictionary, edge_id: String) -> Array:
@@ -1579,8 +1596,12 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 		var door := _door_hand_amount(surface, surface_state)
 		var closing := surface_state.has("boss_outcome_started_msec")
 		var selected := str(surface_state.get("showdown_duel_projection", {}).get("selected_ending", ""))
-		var ending := selected if closing else ""
+		var practice_over := bool(surface_state.get("boss_practice_over", false))
+		var ending := selected if closing or practice_over else ""
 		var progress := _rourke_outcome_progress(surface, surface_state) if closing else 0.0
+		if practice_over:
+			var elapsed := float(surface.surface_presentation_time_msec()) - float(surface_state.get("payout_started_msec", 0))
+			progress = 1.0 if surface.reduce_motion else clampf(minf(elapsed, _rourke_miss_elapsed(surface, surface_state)) / 2000.0, 0.0, 1.0)
 		BackRoom.walls(surface, BJ_CONSOLE_Y)
 		_draw_blackjack_table(surface)
 		_draw_showdown_duel_room_staging(surface, surface_state, door, ending, progress)
@@ -1588,15 +1609,16 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 		_draw_player_station(surface, surface_state)
 		_draw_rourke_duel_hud(surface, surface_state)
 		_draw_rourke_bark(surface, str(BackRoom.OUTRO.get(ending, surface_state.get("boss_bark", ""))))
-		if closing:
+		if closing or practice_over:
 			_draw_rourke_outcome(surface, ending, progress)
+		if closing:
 			return true
 		_draw_blackjack_table_notice(surface, surface_state)
 		_draw_blackjack_round_timer(surface, surface_state)
 		if door > 0.0:
 			BackRoom.door_card(surface, door)
 		_draw_challenge_result(surface, surface_state)
-		if selected.is_empty():
+		if selected.is_empty() or practice_over:
 			var panel := Rect2(586, BJ_CONSOLE_Y + 8.0, 292, BJ_CONSOLE_H - 16.0)
 			TableVisualsScript._draw_neon_panel(surface, panel, C_CYAN, 0.10)
 			_draw_rourke_duel_actions(surface, surface_state, panel, focus)
@@ -1752,7 +1774,7 @@ func _blackjack_auto_tick_predicate(session: Dictionary, run_state: RunState, en
 		return true
 	if dealt or bool(table.get("barred", false)):
 		return false
-	if run_state != null and run_state.is_tutorial_run():
+	if run_state != null and (run_state.is_tutorial_run() or run_state.is_rourke_practice()):
 		return false
 	var presentation_msec := _blackjack_presentation_time_msec(session, now_msec) if follow_visual_timing else now_msec
 	if _blackjack_table_motion_active(table, presentation_msec, animation_scale):
@@ -1802,7 +1824,7 @@ func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, envi
 		return _settle_completed_round_command(next_state, int(next_state.get("active_hand_index", 0)), _terminal_round_message(next_state), table, run_state)
 	if _has_dealt_hand(next_state) or bool(table.get("barred", false)):
 		return {"handled": false}
-	if run_state != null and run_state.is_tutorial_run():
+	if run_state != null and (run_state.is_tutorial_run() or run_state.is_rourke_practice()):
 		return {"handled": false}
 	var now_msec := int(ui_state.get("surface_time_msec", Time.get_ticks_msec()))
 	var presentation_msec := _blackjack_presentation_time_msec(next_state, now_msec) if follow_visual_timing else now_msec
@@ -2292,9 +2314,16 @@ func _rourke_duel_surface_action_command(surface_action: String, index: int, con
 		var presented := ui_state.duplicate()
 		presented["boss_table_detail"] = "" if str(ui_state.get("boss_table_detail", "")) == detail else detail
 		return _message_command(presented, "")
+	var duel := run_state.grand_casino_duel_status()
+	if run_state.is_rourke_practice() and duel.status == "complete":
+		if surface_action != "blackjack_deal":
+			return _message_command({}, _practice_result(duel))
+		RunState.CasinoShowdown.begin_practice_duel(run_state)
+		duel = run_state.grand_casino_duel_status()
+		_update_environment_table(environment, _fallback_state(run_state, environment))
+		ui_state = {"surface_time_msec": ui_state.get("surface_time_msec", run_state.simulation_time_msec())}
 	var table := _table_state(run_state, environment)
 	var next_state := _normalized_session(run_state, environment, ui_state, table)
-	var duel := run_state.grand_casino_duel_status()
 	var ante := maxi(1, int(duel.get("ante", 20)))
 	next_state["boss_duel_session"] = true
 	next_state["selected_stake"] = ante
@@ -2329,6 +2358,8 @@ func _rourke_duel_surface_action_command(surface_action: String, index: int, con
 					var call := run_state.grand_casino_duel_call_out(str((catalog[index] as Dictionary).get("id", "")))
 					if call.get("ok", false) and not call.get("correct", false):
 						rourke_miss_started_msec = int(next_state.get("surface_time_msec", -1))
+					if run_state.is_rourke_practice() and call.get("state", {}).get("status") == "complete":
+						return _message_command({}, _practice_result(call.state))
 					if bool(call.get("correct", false)):
 						_restore_rourke_edge_session(next_state)
 						if bool(next_state.get("counting_enabled", false)):
@@ -2845,6 +2876,8 @@ func _resolve_rourke_duel_hand(action_id: String, run_state: RunState, environme
 		"message": message,
 	})
 	var next_duel := _copy_dict(applied.get("state", run_state.grand_casino_duel_status()))
+	if run_state.is_rourke_practice() and next_duel.get("status") == "complete":
+		message = _practice_result(next_duel)
 	var result_deltas := GameModule.empty_result_deltas()
 	result_deltas["ended"] = run_state.is_terminal()
 	result_deltas["messages"] = [message]
@@ -2871,7 +2904,8 @@ func _resolve_rourke_duel_hand(action_id: String, run_state: RunState, environme
 	result["blackjack_hand_results"] = hand_results
 	result["blackjack_cheat_caught"] = caught
 	result["grand_casino_duel_status"] = next_duel
-	result["grand_casino_duel_outcome"] = str(next_duel.get("outcome", ""))
+	if not run_state.is_rourke_practice():
+		result["grand_casino_duel_outcome"] = str(next_duel.get("outcome", ""))
 	result["preserve_surface_ui_state"] = false
 	if run_state.is_terminal():
 		result["state"] = GameModule.RESULT_ENDED
@@ -3778,7 +3812,7 @@ func _draw_table_actions(s, state: Dictionary, focus: Dictionary) -> void:
 
 
 func _door_hand_amount(surface, state: Dictionary) -> float:
-	if state.boss_hand_number != state.boss_hand_limit or state.get("boss_outcome_started_msec") != null:
+	if state.boss_hand_number != state.boss_hand_limit or state.get("boss_outcome_started_msec") != null or state.get("boss_practice_over", false):
 		return 0.0
 	if state.get("can_deal", false):
 		if surface.reduce_motion:
@@ -3962,7 +3996,8 @@ func _draw_rourke_duel_actions(surface, surface_state: Dictionary, panel: Rect2,
 	var can_deal := bool(surface_state.get("can_deal", false))
 	var can_settle := bool(surface_state.get("settle_available", false))
 	var counting_label := "Count on" if counting else "Count off"
-	_draw_table_button(surface, Rect2(791, 351, 79, 20), counting_label, "blackjack_count_toggle", 0, C_SOFT, true, false, true)
+	if not surface_state.get("boss_practice_over", false):
+		_draw_table_button(surface, Rect2(791, 351, 79, 20), counting_label, "blackjack_count_toggle", 0, C_SOFT, true, false, true)
 	if not can_deal:
 		Salon.peek_controls(surface, surface_state, focus, ready)
 	var fixed_bet := int(surface_state.get("boss_ante", 0))

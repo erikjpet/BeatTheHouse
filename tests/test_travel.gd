@@ -96,6 +96,8 @@ func _run() -> void:
 		if failure.is_empty():
 			failure = await _check_practice_exit(app)
 		if failure.is_empty():
+			failure = await _check_rourke_practice(app)
+		if failure.is_empty():
 			failure = _check_expired_scenario_reentry(app)
 		if failure.is_empty():
 			failure = await _check_roadside_map_scout(app)
@@ -252,6 +254,47 @@ func _check_practice_exit(app) -> String:
 	if not app.run_screen.is_visible_in_tree():
 		return "Resuming from the station should restore the practice room."
 	app.return_to_main_menu()
+	return ""
+
+
+func _check_rourke_practice(app: FoundationMain) -> String:
+	var profile := app.profile_inventory.to_dict().duplicate(true)
+	if not app.start_game_test_session("blackjack", "rourke_duel").get("ok", false):
+		return "Could not start Rourke practice at the console."
+	var run := app.run_state
+	var status := run.run_status
+	var wallet := [run.bankroll, run.grand_casino_chips]
+	var tells := ["deck_stack", "", "hole_swap", ""]
+	for hand in range(5):
+		app._on_game_surface_action("blackjack_deal", 0)
+		var dealt := app.current_game.surface_state(run, run.current_environment)
+		if not dealt.get("boss_duel_active", false) or (hand < tells.size() and dealt.get("boss_tell_id") != tells[hand]):
+			return "Rourke practice lost the expected tell on hand %d." % (hand + 1)
+		# Advance past the deal before standing, including on natural blackjacks.
+		app.game_surface_canvas.surface_presentation_clock_msec += 10000
+		app._on_game_surface_action("blackjack_stand", 0)
+		for _frame in range(24):
+			if app._rourke_resolution.is_empty() and not app.deferred_embedded_refresh_pending:
+				break
+			await process_frame
+		if run.grand_casino_duel_status().get("hand_index") != hand + 1:
+			return "Rourke practice failed to settle hand %d." % (hand + 1)
+	var duel := run.grand_casino_duel_status()
+	if duel.get("status") != "complete" or str(duel.get("outcome", "")).is_empty():
+		return "Five practice hands did not produce a duel outcome."
+	if run.run_status != status or run.narrative_flags.has("grand_casino_duel_outcome") \
+			or not app.terminal_game_result_presentation.is_empty() or app.current_screen != FoundationMain.SCREEN_GAME:
+		return "Rourke practice reached a run ending."
+	if [run.bankroll, run.grand_casino_chips] != wallet or app.profile_inventory.to_dict() != profile:
+		return "Rourke practice changed the wallet, profile or run history."
+	app._on_game_surface_action("blackjack_deal", 0)
+	if not run.grand_casino_duel_active() or run.grand_casino_duel_status().get("hand_index") != 0 \
+			or app.current_game.surface_state(run, run.current_environment).get("boss_tell_id") != tells[0]:
+		return "Deal did not restart practice with a fresh stacked shoe."
+	app.back_to_environment()
+	if app.current_game != null or app.current_screen != FoundationMain.SCREEN_CRT:
+		return "Leaving Rourke practice during a hand failed to return to the console."
+	app.close_game_test_menu()
 	return ""
 
 

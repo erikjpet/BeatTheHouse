@@ -277,6 +277,21 @@ static func begin_duel(run: RunState, terms: Dictionary) -> Dictionary:
 	return duel
 
 
+static func begin_practice_duel(run: RunState) -> void:
+	var terms := run.grand_casino_duel_terms()
+	var duel := begin_duel(run, terms)
+	# Leave the fifth hand just as the seeded showdown dealt it.
+	var lesson := ["deck_stack", "", "hole_swap", ""]
+	for i in range(lesson.size()):
+		var edge := {"hand_index": i, "active": not lesson[i].is_empty(), "called": false, "stripped": false}
+		for entry: Dictionary in terms.edge_catalog:
+			if entry.id == lesson[i]:
+				edge.merge(entry)
+				break
+		duel.edge_schedule[i] = edge
+	run.narrative_flags["grand_casino_duel_state"] = duel
+
+
 static func apply_duel_hand(run: RunState, hand_result: Dictionary) -> Dictionary:
 	var terms := run.grand_casino_duel_terms()
 	var outcome := GrandCasinoDuelModelScript.apply_hand(run.grand_casino_duel_status(), hand_result, terms)
@@ -303,6 +318,11 @@ static func apply_duel_hand(run: RunState, hand_result: Dictionary) -> Dictionar
 
 static func finalize_duel_if_complete(run: RunState, state: Dictionary) -> void:
 	if run.is_terminal() or str(state.get("status", "")) != "complete":
+		return
+	# Both settlement and a stack-emptying challenge arrive here. Keep the
+	# completed practice result on the table until the player deals again.
+	if run.is_rourke_practice():
+		state["blackjack_session"] = {}
 		return
 	var outcome := str(state.get("outcome", ""))
 	var margin := int(state.get("margin", int(state.get("player_stack", 0)) - int(state.get("rourke_stack", 0))))
