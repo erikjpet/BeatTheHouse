@@ -42,6 +42,7 @@ Include the in-game steps and what the player sees.
   A polygon can fail to draw during the roll. The dice still resolve.
 - On Windows, open Bar Dice on the Home TV and win the first hand. The room can announce
   closing time and leave Double on screen without letting you risk the prize.
+- Open Blackjack at the Grand Casino. The Leave button covers part of Snitch Risk before the first deal.
 
 ## Decide (Erik)
 

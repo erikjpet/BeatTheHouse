@@ -34,29 +34,13 @@ static func _amount(state: Dictionary, value: int) -> String:
 
 
 static func _room(s, state: Dictionary, clock: float, progress: float, result: bool) -> void:
-	wash(s, Rect2(0, 0, 900, 430), Color("#110e1c"), WOOD)
-	# Backlit liquor shelves behind the banquette.
-	for row in 2:
-		var bottom := 78 + row * 35
-		wash(s, Rect2(0, bottom - 35, 900, 35), Color("#211127"), Color("#7b3731"))
-		for i in 50:
-			var x := 5 + i * 18
-			if x > 212 and x < 687:
-				continue
-			var h := 10 + posmod(i * 19 + row * 7, 12)
-			var glass: Color = [Color("#287069"), Color("#904525"), Color("#514067"), Color("#54202c")][(i + row) % 4]
-			s.draw_rect(Rect2(x + 3, bottom - h - 8, 5, 9), glass)
-			s.draw_rect(Rect2(x + 3, bottom - h - 9, 5, 3), BRASS)
-			s.draw_rect(Rect2(x, bottom - h, 11, h), glass)
-			s.draw_rect(Rect2(x, bottom - h * 0.7, 11, 6), Color(GOLD, 0.40))
-			s.draw_rect(Rect2(x + 1, bottom - h + 1, 1, h - 2), Color(IVORY, 0.42))
-		s.draw_rect(Rect2(0, bottom, 900, 4), INK)
-		s.draw_rect(Rect2(0, bottom, 900, 1), BRASS)
+	# Keep the booth and pendant lights in the room where the game opened.
+	wash(s, s.surface_table_band(37, 74), Color(INK, 0.12), Color(INK, 0.46))
 	for i in 3:
 		var x := float(SEATS[i])
-		wash(s, Rect2(x - 82, 37, 164, 81), Color("#241220"), Color("#771e35"))
+		wash(s, Rect2(x - 82, 37, 164, 81), Color("#24122033"), Color("#771e35eb"))
 		for k in range(-4, 5):
-			diamond(s, Vector2(x + k * 18, 75), Vector2(9, 34), Color("#44182b"))
+			diamond(s, Vector2(x + k * 18, 75), Vector2(9, 34), Color("#44182b66"))
 		s.draw_rect(Rect2(x - 82, 37, 3, 82), BRASS)
 		var playing: bool = i == state.seat
 		var patron: Dictionary = state.patrons[i]
@@ -102,8 +86,8 @@ static func _room(s, state: Dictionary, clock: float, progress: float, result: b
 	s.surface_label_centered_plain(state.opponent_name.to_upper(), Rect2(727, 57, 152, 14), 10, WOOD)
 	s.surface_label_centered_plain(state.patrons[state.seat].lines[line], Rect2(727, 70, 152, 21), 12, INK)
 	# Leave the right edge clear for the game's shared Leave control.
-	wash(s, Rect2(0, 0, 900, 37), Color("#302033"), INK)
-	s.draw_rect(Rect2(0, 36, 900, 2), BRASS)
+	wash(s, s.surface_table_band(0, 37), Color("#302033"), INK)
+	s.draw_rect(s.surface_table_band(36, 2), BRASS)
 	diamond(s, Vector2(25, 18), Vector2(12, 15), GOLD)
 	diamond(s, Vector2(25, 18), Vector2(9, 11), INK)
 	for pip in [Vector2.ZERO, Vector2(-3, -4), Vector2(3, -4), Vector2(-3, 4), Vector2(3, 4)]:
@@ -129,9 +113,10 @@ static func _person(s, who: Dictionary, at: Vector2, i: int, clock: float, pose:
 
 
 static func _table(s) -> void:
-	wash(s, Rect2(0, 111, 900, 232), Color("#74322b"), Color("#2b131c"))
+	var wood: Rect2 = s.surface_table_band(111, 232)
+	wash(s, wood, Color("#74322b"), Color("#2b131c"))
 	for y in range(118, 340, 8):
-		s.draw_line(Vector2(0, y), Vector2(900, y), Color(INK, 0.20))
+		s.draw_line(Vector2(wood.position.x, y), Vector2(wood.end.x, y), Color(INK, 0.20))
 	var field := Rect2(143, 133, 570, 179)
 	s.draw_rect(field.grow(6), INK)
 	s.draw_rect(field.grow(4), BRASS)
@@ -145,9 +130,9 @@ static func _table(s) -> void:
 
 
 static func _rail(s, state: Dictionary, result: bool) -> void:
-	wash(s, Rect2(0, 109, 900, 18), Color("#7c3432"), Color("#331620"))
+	wash(s, s.surface_table_band(109, 18), Color("#7c3432"), Color("#331620"))
 	for y in [109, 126]:
-		s.draw_rect(Rect2(0, y, 900, 1), GOLD)
+		s.draw_rect(s.surface_table_band(y, 1), GOLD)
 	for i in 3:
 		var x := float(SEATS[i])
 		var active: bool = i == state.seat
@@ -378,9 +363,9 @@ static func _offer(s, state: Dictionary) -> void:
 
 
 static func _controls(s, state: Dictionary, rolling: bool) -> void:
-	wash(s, Rect2(0, 318, 900, 112), Color("#391e25"), INK)
-	s.draw_rect(Rect2(0, 318, 900, 1), BRASS)
-	s.draw_rect(Rect2(0, 343, 900, 1), GOLD)
+	wash(s, s.surface_table_band(318, 112), Color("#391e25"), INK)
+	s.draw_rect(s.surface_table_band(318, 1), BRASS)
+	s.draw_rect(s.surface_table_band(343, 1), GOLD)
 	var guide: String = "Highest total wins. Ties return your bet." if rolling else state.info_text
 	s.surface_label_centered(guide, Rect2(20, 319, 860, 23), 13, IVORY)
 	s.surface_set_button_focus_default(state.primary_action)

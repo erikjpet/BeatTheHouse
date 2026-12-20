@@ -108,6 +108,7 @@ func _run() -> void:
 			await _check_bar_prizes()
 		elif game_id == "baccarat":
 			await _check_baccarat_all_in_confirmation()
+			await _check_baccarat_reads()
 		elif game_id == "crew_draw_poker":
 			_check_holdem_all_in_continue()
 		elif game_id == "blackjack":
@@ -1489,6 +1490,124 @@ func _check_blackjack_insurance() -> void:
 		# The player and dealer push on 19. Only the main wager comes back.
 		if _incomplete() or _account().cash != stake or _account().entries != 2 + int(funds > stake):
 			_fail(GAME, "insurance prevented or duplicated the payout")
+
+
+func _check_baccarat_reads() -> void:
+	const GAME := "baccarat"
+	app.close_game_test_menu()
+	app.test_game = GAME
+	if not app.start_game_test_session(GAME).get("ok", false):
+		_fail(GAME, "could not enter seeded table for the reads")
+		return
+	var canvas: Control = app.game_surface_canvas
+	await _tick()
+	var chips := app.run_state.grand_casino_chips
+	var heat := app.run_state.suspicion_level()
+	var guest: Dictionary = canvas.state.patrons[0].visible_bet
+	await _click("baccarat_guest", 0)
+	if canvas.state.guest_seat != 0 or not canvas.state.baccarat_bets.is_empty():
+		_fail(GAME, "viewing the first guest should only show their wager")
+		return
+	await _click("baccarat_patron_bet", 0)
+	if canvas.state.baccarat_bets.get(guest.id) != guest.stake or canvas.state.guest_seat != -1:
+		_fail(GAME, "following a guest should stage their stake and close the choice")
+		return
+	await _click("baccarat_clear")
+	await _click("baccarat_guide", 0)
+	await _click("baccarat_guide", 2)
+	if canvas.state.shoe_read_active or app.run_state.suspicion_level() != heat:
+		_fail(GAME, "reading the instructions started a challenge or charged Heat")
+		return
+	await _click("baccarat_read_shoe")
+	var cues: Array = canvas.state.shoe_read_challenge.get("cue_sequence", [])
+	if cues.is_empty():
+		_fail(GAME, "shoe read offered no marks")
+		return
+	var answer := 0
+	var choices := ["low", "neutral", "zero"]
+	for i in choices.size():
+		if cues.count(choices[i]) > cues.count(choices[answer]):
+			answer = i
+	await _click("baccarat_shoe_read_answer", answer)
+	if not app.last_game_result.get("baccarat_shoe_read_applied", false) or app.run_state.suspicion_level() <= heat:
+		_fail(GAME, "recalling the common mark must earn a shoe read and cost Heat")
+		return
+	# A complete eight-deck shoe gives a known distribution including pushes.
+	var full: Array = []
+	for rank in range(2, 15):
+		for copy in 32:
+			full.append({"rank": rank})
+	var odds := BaccaratGame.Read.chances(full)
+	if absf(odds.player - 0.4462466093) > 0.0000001 or absf(odds.banker - 0.4585974226) > 0.0000001 or absf(odds.tie - 0.0951559680) > 0.0000001:
+		_fail(GAME, "the shoe count disagrees with the eight-deck draw rules")
+		return
+	var after := _account()
+	await _click("baccarat_shoe_read_answer", answer)
+	if _account() != after:
+		_fail(GAME, "a repeated answer billed the shoe read twice")
+		return
+	await _click("baccarat_chip", 2)
+	var twenty: Dictionary = canvas.state.shoe_advice
+	await _click("baccarat_chip", 0)
+	await _click("baccarat_bet", 2)
+	if canvas.state.shoe_advice != twenty:
+		_fail(GAME, "a partial stake should still quote the playable table minimum")
+		return
+	await _click("baccarat_clear")
+	await _click("baccarat_chip", 3)
+	var quarter: Dictionary = canvas.state.shoe_advice
+	if twenty.get("fee") != 1 or twenty.get("pick") != "banker" or quarter.get("fee") != 2 or quarter.get("pick") != "player":
+		_fail(GAME, "the rounded Banker fee should change the better bet in this shoe")
+		return
+	await _click("baccarat_bet", 2)
+	await _click("baccarat_chip", 2)
+	if canvas.state.shoe_advice != quarter or _account() != after:
+		_fail(GAME, "the read should price the placed bet without charging for it")
+		return
+	await _click("baccarat_clear")
+	await _click("baccarat_guide", 1)
+	await _click("baccarat_edge_sort")
+	var calls: Array[int] = []
+	for hand in 2:
+		await _click("baccarat_deal")
+		if not app.last_game_result.get("baccarat_sat_out", false):
+			_fail(GAME, "watching a hand required a bet")
+			return
+		for card in app.last_game_result.baccarat_hand.player_cards.slice(0, 2):
+			calls.append(0 if card.rank >= 10 else 1 if card.rank <= 6 else 2)
+		await _tick()
+		await _tick()
+	if not canvas.state.shoe_advice.is_empty():
+		_fail(GAME, "a shoe read carried into another hand")
+		return
+	if not canvas.state.edge_sort_ready:
+		_fail(GAME, "watching the Player hands did not unlock recall")
+		return
+	await _click("baccarat_edge_sort_answer", (calls[0] + 1) % 3)
+	await _click("baccarat_edge_undo")
+	for call in calls:
+		await _click("baccarat_edge_sort_answer", call)
+	await _click("baccarat_edge_sort")
+	var edge: Dictionary = canvas.state.edge_sort_edge
+	if edge.get("hands_remaining", 0) != 3 or edge.get("skill_grade", "") != "perfect" or app.run_state.grand_casino_chips != chips:
+		_fail(GAME, "corrected sequence should earn three predictions without wagering")
+		return
+	if not await _stage_table_bet(GAME, app.current_game.actions(app.run_state, app.run_state.current_environment)):
+		return
+	var wager: Dictionary = canvas.state.baccarat_bets.duplicate()
+	await _click("baccarat_deal")
+	if app.last_game_result.get("baccarat_edge_sort_edge_remaining", -1) != 2:
+		_fail(GAME, "a prediction must expire each hand")
+		return
+	await _tick()
+	await _tick()
+	var settled := _account()
+	await _click("baccarat_clear")
+	if not canvas.state.baccarat_bets.is_empty():
+		_fail(GAME, "Clear did not lift the working chips")
+	await _click("baccarat_rebet")
+	if canvas.state.baccarat_bets != wager or _account() != settled:
+		_fail(GAME, "Rebet must restore the layout without charging for another hand")
 
 
 func _check_baccarat_all_in_confirmation() -> void:

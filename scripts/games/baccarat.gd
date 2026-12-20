@@ -5,20 +5,10 @@ extends GameModule
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const CardShoeScript := preload("res://scripts/core/card_shoe.gd")
 const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
-const PlayingCardRendererScript := preload("res://scripts/games/playing_card_renderer.gd")
+const Read := preload("res://scripts/games/baccarat/shoe_read.gd")
+const Salon := preload("res://scripts/games/baccarat/salon.gd")
 const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
-
-const C_DARK := VisualStyleScript.DARK
-const C_PINK := VisualStyleScript.PINK
-const C_PINK_2 := VisualStyleScript.PINK_2
-const C_CYAN := VisualStyleScript.CYAN
-const C_TEAL := VisualStyleScript.TEAL
-const C_YELLOW := VisualStyleScript.YELLOW
-const C_AMBER := VisualStyleScript.AMBER
-const C_ORANGE := VisualStyleScript.ORANGE
-const C_WHITE := VisualStyleScript.WHITE
-const C_SOFT := VisualStyleScript.SOFT
 
 const BACCARAT_DEAL_CHANNEL := "baccarat_deal"
 const BACCARAT_PAYOUT_CHANNEL := "baccarat_payout"
@@ -38,22 +28,16 @@ const TABLE_GAME_HOST_TRANSIENT_UI_KEYS := [
 const HISTORY_LIMIT := 72
 const BACCARAT_ROAD_ROWS := 6
 const BACCARAT_ROAD_COLUMNS := 12
-const CARD_SHOE_POS := Vector2(748, 104)
-const PLAYER_CARD_BASE := Vector2(304, 230)
-const BANKER_CARD_BASE := Vector2(526, 166)
-const CARD_SIZE := Vector2(42, 60)
-const CONSOLE_Y := 344.0
-const BACCARAT_SQUEEZE_REGION := Rect2(382, 190, 136, 34)
-const BACCARAT_EXPLAINER_RECT := Rect2(684, 14, 192, 58)
-const BACCARAT_SURFACE_BACK_RECT := Rect2(590, 22, 86, 34)
-const DRAW_CHIP_STACK_CACHE_LIMIT := 128
+const CARD_SHOE_POS := Salon.SHOE_POS
+const BACCARAT_SQUEEZE_REGION := Salon.SQUEEZE
+const BACCARAT_SURFACE_BACK_RECT := Rect2(800, 12, 86, 34)
 
 const BET_TARGETS := [
-	{"id": "player_pair", "label": "PLAYER PAIR", "short": "P PAIR", "type": "pair", "family": "side", "payout_key": "player_pair_payout", "rect": Rect2(262, 168, 126, 48)},
-	{"id": "banker_pair", "label": "BANKER PAIR", "short": "B PAIR", "type": "pair", "family": "side", "payout_key": "banker_pair_payout", "rect": Rect2(512, 168, 126, 48)},
-	{"id": "player", "label": "PLAYER", "short": "PLAYER", "type": "main", "family": "main", "payout_key": "player_payout", "rect": Rect2(226, 248, 178, 76)},
-	{"id": "tie", "label": "TIE", "short": "TIE", "type": "main", "family": "main", "payout_key": "tie_payout", "rect": Rect2(418, 236, 64, 88)},
-	{"id": "banker", "label": "BANKER", "short": "BANKER", "type": "main", "family": "main", "payout_key": "banker_payout", "rect": Rect2(496, 248, 178, 76)},
+	{"id": "player_pair", "label": "PLAYER PAIR", "short": "P PAIR", "type": "pair", "family": "side", "payout_key": "player_pair_payout", "rect": Rect2(170, 218, 68, 68)},
+	{"id": "banker_pair", "label": "BANKER PAIR", "short": "B PAIR", "type": "pair", "family": "side", "payout_key": "banker_pair_payout", "rect": Rect2(612, 218, 68, 68)},
+	{"id": "player", "label": "PLAYER", "short": "PLAYER", "type": "main", "family": "main", "payout_key": "player_payout", "rect": Rect2(243, 224, 123, 73)},
+	{"id": "tie", "label": "TIE", "short": "TIE", "type": "main", "family": "main", "payout_key": "tie_payout", "rect": Rect2(374, 227, 102, 78)},
+	{"id": "banker", "label": "BANKER", "short": "BANKER", "type": "main", "family": "main", "payout_key": "banker_payout", "rect": Rect2(484, 224, 123, 73)},
 ]
 
 const EDGE_SORT_ACTION_ID := "edge_sort"
@@ -80,8 +64,11 @@ const SHOE_READ_ITEM_EFFECT_KEYS := [
 	"skill_cheat_drunk_memory_offset",
 ]
 
-var draw_chip_stack_cache: Dictionary = {}
 var completed_presentation_hand_id := ""
+
+
+func uses_room_focus() -> bool:
+	return true
 
 
 func sealed_action_authority_script() -> Script:
@@ -226,6 +213,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var edge_challenge := _normalized_edge_sort_challenge(table.get("edge_sort_challenge", {}))
 	var edge := _normalized_edge_sort_edge(table.get("edge_sort_edge", {}), table)
 	var edge_status := _edge_sort_surface_status(table, edge_challenge, edge, session)
+	var shoe_advice := _shoe_advice(table, session, rules)
 	var edge_sort_item_modifiers := skill_item_modifier_badges(run_state, EDGE_SORT_ITEM_EFFECT_KEYS)
 	var shoe_read_challenge := _normalized_shoe_read_challenge(session.get("shoe_read_challenge", {}))
 	var shoe_read_status := _shoe_read_status(shoe_read_challenge, now_msec)
@@ -244,6 +232,18 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var pending_delivery: Dictionary = authority_ledger.get("pending_delivery", {}) if typeof(authority_ledger.get("pending_delivery", {})) == TYPE_DICTIONARY else {}
 	var spec := GameModule.surface_spec({
 		"surface_renderer": "baccarat",
+		"room_focus_size": Vector2(VisualStyleScript.GAME_BOARD_SIZE),
+		"surface_button_navigation": true,
+		"reduce_motion": bool(ui_state.get("reduce_motion", false)),
+		"hands_played": int(table.get("hands_played", 0)),
+		"cheat_guide": str(session.get("cheat_guide", "")),
+		"guest_seat": int(session.get("guest_seat", -1)),
+		"shoe_advice": shoe_advice,
+		"shuffle_next": _needs_new_shoe(table),
+		"cheat_feedback": session.get("cheat_feedback", {}),
+		"edge_sort_answers": session.get("edge_sort_answers", []),
+		"edge_sort_length": int(edge_challenge.get("required_cue_count", _edge_sort_required_cue_count(run_state))),
+		"cheat_risk": _cheat_risk(run_state, environment, shoe_read_challenge),
 		"wager_currency": wager_currency,
 		"surface_renderer_opaque": true,
 		"surface_life": "immersive_table",
@@ -256,6 +256,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_dynamic_overlay_channels": [BACCARAT_DEAL_CHANNEL, BACCARAT_PAYOUT_CHANNEL],
 		"surface_realtime_state_refresh": deal_active or payout_active or shoe_read_active,
 		"money_presentation_pending": deal_active,
+		"hand_elapsed_msec": elapsed_msec,
 		"surface_state_labels": [
 			{"label": "Wager", "value": PlayerTextScript.format_currency_amount(wager_currency, total_wager, true)},
 			{"label": "Shoe", "value": str(table.get("shoe_label", "8-deck shoe"))},
@@ -340,7 +341,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"native_selected_surface_actions": _selected_surface_actions(bets, session),
 		"surface_action_bindings": {
 			"legal": {"action": "baccarat_deal", "index": 0},
-			"cheat": {"action": "baccarat_edge_sort", "index": 0},
+			"cheat": {"action": "baccarat_guide", "index": 1},
 			"surface_stake_down": {"action": "baccarat_clear", "index": 0},
 			"surface_stake_up": {"action": "baccarat_chip", "index": 0},
 			"surface_stake_max": {"action": "baccarat_max_bet", "index": 0},
@@ -356,6 +357,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				"baccarat_undo": "baccarat_chip",
 				"baccarat_rebet": "baccarat_chip",
 				"baccarat_deal": "baccarat_deal",
+				"baccarat_guest": "baccarat_chip",
+				"baccarat_guide": "baccarat_chip",
+				"baccarat_edge_undo": "baccarat_chip",
 				"baccarat_read_shoe": "baccarat_read_shoe",
 				"baccarat_shoe_read_answer": "baccarat_chip",
 				"baccarat_edge_sort": "baccarat_edge_sort",
@@ -420,6 +424,7 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 	var patch := {
 		"surface_realtime_state_refresh": deal_active or payout_active or shoe_read_active,
 		"money_presentation_pending": deal_active,
+		"hand_elapsed_msec": elapsed_msec,
 		"wager_currency": wager_currency,
 		"surface_time_msec": now_msec,
 		"surface_animation_channels": _table_animation_channels(last_result, deal_active, payout_active),
@@ -463,7 +468,9 @@ func _baccarat_presented_history(table: Dictionary, last_result: Dictionary, dea
 
 
 func _baccarat_elapsed_msec(last_result: Dictionary, now_msec: int) -> int:
-	var elapsed := now_msec - int(last_result.get("resolved_at_msec", 0))
+	# The input frame may be ahead of the next world tick. Keep the new
+	# hand face down until that tick catches up instead of showing the result.
+	var elapsed := maxi(0, now_msec - int(last_result.get("resolved_at_msec", 0)))
 	if not completed_presentation_hand_id.is_empty() and str(last_result.get("hand_id", "")) == completed_presentation_hand_id:
 		return maxi(elapsed, DEAL_ANIMATION_DURATION_MSEC + PAYOUT_ANIMATION_DURATION_MSEC)
 	return elapsed
@@ -484,22 +491,7 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 	if str(surface_state.get("surface_renderer", "")) != "baccarat":
 		return false
 	surface.surface_begin_design_space(surface.surface_board_size())
-	_draw_baccarat_room(surface, surface_state)
-	_draw_hand_explainer(surface, surface_state)
-	_draw_baccarat_table(surface, surface_state)
-	_draw_table_patrons(surface, surface_state)
-	_draw_croupier_station(surface, surface_state)
-	_draw_bet_zones(surface, surface_state)
-	_draw_card_areas(surface, surface_state)
-	_draw_bet_chips(surface, surface_state)
-	_draw_shoe_and_discard(surface, surface_state)
-	_draw_baccarat_road(surface, surface_state)
-	_draw_edge_sort_panel(surface, surface_state)
-	_draw_table_notice(surface, surface_state)
-	_draw_round_timer(surface, surface_state)
-	_draw_chip_rack(surface, surface_state)
-	_draw_action_console(surface, surface_state)
-	_draw_crew_play_status(surface, surface_state)
+	Salon.draw(surface, surface_state)
 	surface.surface_end_design_space()
 	return true
 
@@ -594,7 +586,14 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 		return _squeeze_command(session, table, run_state, confirm_requested)
 	if _surface_locked(table, session, run_state):
 		return _message_command(session, "No more bets while the hand is being dealt.")
+	if surface_action != "baccarat_guest":
+		session.erase("guest_seat")
 	match surface_action:
+		"baccarat_guest":
+			if index >= -1 and index < table.patrons.size():
+				session["guest_seat"] = -1 if session.get("guest_seat", -1) == index else index
+				session.erase("cheat_guide")
+			return GameModule.surface_command({"handled": true, "ui_state": session})
 		"baccarat_chip":
 			return _chip_command(index, session, table, GameModule.presentation_currency_for_game(run_state, get_id(), environment))
 		"baccarat_bet":
@@ -614,6 +613,9 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 		"baccarat_max_bet":
 			return _max_bet_command(session, run_state, table)
 		"baccarat_deal":
+			session.erase("baccarat_squeeze_origin")
+			session.erase("baccarat_squeeze_progress")
+			session.erase("cheat_guide")
 			var total := _total_wager(_bet_dict(session.get("baccarat_bets", {})))
 			if total <= 0:
 				session["baccarat_sit_out"] = true
@@ -623,6 +625,12 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 				var funding := run_state.preview_grand_casino_wager_funding(get_id(), total, environment)
 				if not bool(funding.get("ok", false)):
 					return _message_command(session, str(funding["message"]))
+			session.erase("shoe_read")
+			session.erase("shoe_read_challenge")
+			session.erase("cheat_feedback")
+			if total > 0:
+				session.erase("baccarat_sit_out")
+				session["baccarat_rebet"] = session.baccarat_bets.duplicate()
 			return GameModule.surface_command({
 				"handled": true,
 				"ui_state": session,
@@ -632,6 +640,19 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 				"skip_stake_validation": true,
 				"preserve_surface_ui_state": false,
 			})
+		"baccarat_guide":
+			if index != 2 and _needs_new_shoe(table):
+				return _message_command(session, "The dealer is changing shoes. Wait for the next hand.")
+			var shoe := _shoe_read_status(session.get("shoe_read_challenge", {}), GameModule.deterministic_time_msec(run_state, session))
+			if index != 2 and (not table.get("edge_sort_challenge", {}).is_empty() or shoe.get("active", false)):
+				return _message_command(session, "Finish the current read first.")
+			var guide := "shoe" if index == 0 else "edge" if index == 1 else ""
+			session["cheat_guide"] = "" if session.get("cheat_guide", "") == guide else guide
+			return GameModule.surface_command({"handled": true, "ui_state": session})
+		"baccarat_edge_undo":
+			if _edge_sort_challenge_ready(table.get("edge_sort_challenge", {})):
+				session.edge_sort_answers.pop_back()
+			return GameModule.surface_command({"handled": true, "ui_state": session})
 		"baccarat_read_shoe":
 			return _shoe_read_command(index, session, run_state, environment, table, confirm_requested)
 		"baccarat_shoe_read_answer":
@@ -676,7 +697,7 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 		session["baccarat_squeeze_progress"] = next_progress
 		if phase == "end":
 			session.erase("baccarat_squeeze_origin")
-		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true, "message": "Card revealed; the authored card and hand remain unchanged." if next_progress >= 1.0 else "The partial squeeze holds; continue from the raised edge." if phase == "end" else ""}, true)
+		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true, "message": "Card revealed." if next_progress >= 1.0 else "Drag again to finish the turn." if phase == "end" else ""}, true)
 	return _message_command(session, "The croupier squares the incomplete squeeze; nothing changes.")
 
 
@@ -900,6 +921,32 @@ func environment_object_state(_run_state: RunState, environment: Dictionary) -> 
 	}
 
 
+# Price the preview and the final call the same way. Security and alcohol
+# can change between observing the first mark and submitting a sequence.
+func _cheat_heat(run_state: RunState, base: int, modifier: int, pit_bonus: int, shoe: bool) -> Dictionary:
+	var cost := maxi(1, base + _item_effect_total("cheat_suspicion_delta", run_state) + modifier)
+	var raw := cost + (run_state.security_risk_bonus("cheat") + pit_bonus if run_state != null else 0)
+	if shoe:
+		raw = maxi(1, raw)
+	return {"base": cost, "heat": run_state.alcohol_adjusted_suspicion_delta(raw) if run_state != null and raw > 0 else raw}
+
+
+func _cheat_risk(run_state: RunState, environment: Dictionary, challenge: Dictionary) -> Dictionary:
+	var pit := run_state.pit_boss_watch_status(environment) if run_state != null else {}
+	var bonus := int(pit.get("cheat_heat_bonus", 0)) if pit.get("active", false) else 0
+	var pending := challenge if str(challenge.get("skill_grade", "")).is_empty() else {}
+	var shoe := int(pending.get("base_heat", _shoe_read_base_heat(run_state)))
+	var edge := int(_action(EDGE_SORT_ACTION_ID).get("suspicion_delta", EDGE_SORT_BASE_HEAT))
+	var recall := int(pending.get("memory_tolerance", _edge_sort_memory_tolerance(run_state)))
+	return {
+		"watched": bool(pit.get("watched", false)),
+		"shoe_hit": _cheat_heat(run_state, shoe, _shoe_read_grade_heat_modifier("perfect"), bonus, true).heat,
+		"shoe_miss": _cheat_heat(run_state, shoe, _shoe_read_grade_heat_modifier("partial" if recall > 0 else "blown"), bonus, true).heat,
+		"edge_hit": _cheat_heat(run_state, edge, _edge_sort_grade_heat_modifier("perfect"), bonus, false).heat,
+		"edge_miss": _cheat_heat(run_state, edge, _edge_sort_grade_heat_modifier("blown"), bonus, false).heat,
+	}
+
+
 func _resolve_read_shoe(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary) -> Dictionary:
 	var table := _table_state(run_state, environment)
 	var challenge := _normalized_shoe_read_challenge(ui_state.get("shoe_read_challenge", {}))
@@ -909,16 +956,14 @@ func _resolve_read_shoe(action_id: String, stake: int, run_state: RunState, envi
 	var grade := str(challenge.get("skill_grade", "miss"))
 	var pit_boss_status := run_state.pit_boss_watch_status(environment) if run_state != null else {}
 	var pit_bonus := int(pit_boss_status.get("cheat_heat_bonus", 0)) if bool(pit_boss_status.get("active", false)) else 0
-	var base_suspicion_delta := maxi(1, int(challenge.get("base_heat", _shoe_read_base_heat(run_state))) + _item_effect_total("cheat_suspicion_delta", run_state) + _shoe_read_grade_heat_modifier(grade))
-	var raw_heat := maxi(1, base_suspicion_delta + (run_state.security_risk_bonus("cheat") if run_state != null else 0) + pit_bonus)
-	var suspicion_delta := run_state.alcohol_adjusted_suspicion_delta(raw_heat) if run_state != null and raw_heat > 0 else raw_heat
+	var cost := _cheat_heat(run_state, int(challenge.get("base_heat", _shoe_read_base_heat(run_state))), _shoe_read_grade_heat_modifier(grade), pit_bonus, true)
+	var base_suspicion_delta := int(cost.base)
+	var suspicion_delta := int(cost.heat)
 	var security_pressure: Dictionary = run_state.security_action_pressure("cheat", maxi(1, stake), run_state.suspicion_level() + suspicion_delta) if run_state != null else {}
 	var bankroll_delta := int(security_pressure.get("bankroll_delta", 0))
 	var security_message := str(security_pressure.get("message", ""))
 	var pit_boss_summary := str(pit_boss_status.get("summary", "")) if bool(pit_boss_status.get("active", false)) else ""
-	var read := _copy_dict(ui_state.get("shoe_read", {}))
-	if read.is_empty():
-		read = _shoe_read_context_for_grade(table, challenge)
+	var read := _shoe_read_context_for_grade(table, challenge)
 	var message := "%s Heat +%d." % [str(read.get("message", "Your shoe read breaks down.")), suspicion_delta]
 	if not pit_boss_summary.is_empty():
 		message = "%s %s" % [message, pit_boss_summary]
@@ -993,6 +1038,11 @@ func _resolve_read_shoe(action_id: String, stake: int, run_state: RunState, envi
 			"security_pressure_checked": true,
 		},
 	})
+	var next := ui_state.duplicate(false)
+	next["shoe_read"] = read
+	next["cheat_feedback"] = {"kind": "shoe", "grade": grade, "heat": suspicion_delta,
+		"answer": challenge.hidden_answer, "hand": table.hands_played}
+	result["ui_state"] = next
 	result["baccarat_shoe_read"] = read
 	result["baccarat_shoe_read_challenge"] = challenge
 	result["baccarat_shoe_read_grade"] = grade
@@ -1027,13 +1077,13 @@ func _resolve_baccarat_hand(table: Dictionary, rng: RngStream, result_msec: int 
 	var player_drew := false
 	var banker_drew := false
 	if not natural:
-		if _player_should_draw(player_initial):
+		if Read.player_draws(player_initial):
 			player_third_card = _draw_one(shoe)
 			player.append(player_third_card)
 			player_third_value = _baccarat_card_value(player_third_card)
 			player_drew = true
 		var banker_total_after_player := _hand_total(banker)
-		if _banker_should_draw(banker_total_after_player, player_third_value, not player_drew):
+		if Read.banker_draws(banker_total_after_player, player_third_value):
 			banker_third_card = _draw_one(shoe)
 			banker.append(banker_third_card)
 			banker_drew = true
@@ -1284,7 +1334,7 @@ func _squeeze_command(session: Dictionary, table: Dictionary, run_state: RunStat
 	return GameModule.surface_command({
 		"ui_state": session,
 		"preserve_surface_ui_state": true,
-		"message": "Card edge revealed %d%%. The authored card is unchanged." % int(round(progress * 100.0)),
+		"message": "Card turned %d%%." % int(round(progress * 100.0)),
 		"surface_audio_cue": "baccarat_chip",
 	})
 
@@ -1427,11 +1477,11 @@ func _baccarat_shoe_penetration(table: Dictionary) -> Dictionary:
 
 
 func _player_card_target(index: int) -> Vector2:
-	return PLAYER_CARD_BASE + Vector2(float(index) * 50.0, 0)
+	return Salon.seat("player", index)
 
 
 func _banker_card_target(index: int) -> Vector2:
-	return BANKER_CARD_BASE + Vector2(float(index) * 50.0, 0)
+	return Salon.seat("banker", index)
 
 
 func _fresh_shoe_state(deck_count: int, rules: Dictionary, rng: RngStream) -> Dictionary:
@@ -1482,12 +1532,7 @@ func _baccarat_card_value(card_value: Variant) -> int:
 	if typeof(card_value) != TYPE_DICTIONARY:
 		return 0
 	var card: Dictionary = card_value
-	var rank := int(card.get("rank", 2))
-	if rank == 14:
-		return 1
-	if rank >= 2 and rank <= 9:
-		return rank
-	return 0
+	return Read.points(int(card.get("rank", 2)))
 
 
 func _baccarat_burn_value(card_value: Variant) -> int:
@@ -1507,28 +1552,6 @@ func _hand_total(cards: Array) -> int:
 	for card in cards:
 		total += _baccarat_card_value(card)
 	return total % 10
-
-
-func _player_should_draw(player_total: int) -> bool:
-	return player_total <= 5
-
-
-func _banker_should_draw(banker_total: int, player_third_value: int, player_stood: bool) -> bool:
-	if player_stood:
-		return banker_total <= 5
-	match banker_total:
-		0, 1, 2:
-			return true
-		3:
-			return player_third_value != 8
-		4:
-			return player_third_value >= 2 and player_third_value <= 7
-		5:
-			return player_third_value >= 4 and player_third_value <= 7
-		6:
-			return player_third_value == 6 or player_third_value == 7
-		_:
-			return false
 
 
 func _banker_commission(stake: int, rules: Dictionary) -> int:
@@ -1693,6 +1716,7 @@ func _baccarat_patron_wager(patron: Dictionary) -> Dictionary:
 	return {
 		"id": bet_id,
 		"label": _target_label(bet_id),
+		"opposite": _opposing_baccarat_bet(bet_id),
 		"stake": maxi(1, int(patron.get("cosmetic_bet", patron.get("chip_stack", 25)))),
 	}
 
@@ -1783,31 +1807,28 @@ func _max_bet_command(session: Dictionary, run_state: RunState, table: Dictionar
 	return GameModule.surface_command({"handled": true, "ui_state": session, "message": "%s selected." % PlayerTextScript.format_currency_amount(GameModule.presentation_currency_for_game(run_state, get_id()), allowed)})
 
 
-func _shoe_read_context(table: Dictionary) -> Dictionary:
-	_refresh_shoe_cached_metadata(table)
-	var composition := _copy_dict(table.get("shoe_composition", {}))
-	var bias := int(composition.get("hi_lo_remaining_bias", 0))
-	var remaining := int(table.get("shoe_remaining", 0))
-	var lean := "neutral"
-	if bias > 20:
-		lean = "low cards heavy"
-	elif bias < -20:
-		lean = "zero-value cards heavy"
-	return {
-		"remaining": remaining,
-		"bias": bias,
-		"lean": lean,
-		"message": "You clock %d cards left; the shoe feels %s." % [remaining, lean],
-	}
+func _shoe_advice(table: Dictionary, session: Dictionary, rules: Dictionary) -> Dictionary:
+	var read: Dictionary = session.get("shoe_read", {})
+	if read.get("hand", -1) != table.hands_played or read.get("shoe_id", "") != table.shoe_id or _needs_new_shoe(table):
+		return {}
+	var bets: Dictionary = session.baccarat_bets
+	var main := maxi(int(bets.get("player", 0)), int(bets.get("banker", 0)))
+	# Price the smallest legal main bet until the table minimum is met.
+	var minimum := int(table.table_minimum) - (_total_wager(bets) - main)
+	var stake := maxi(main if main > 0 else int(session.selected_chip), minimum)
+	return Read.compare(read.get("chances", {}), stake, _banker_commission(stake, rules), rules)
 
 
-func _shoe_read_command(index: int, session: Dictionary, run_state: RunState, environment: Dictionary, table: Dictionary, confirm_requested: bool) -> Dictionary:
+func _shoe_read_command(index: int, session: Dictionary, run_state: RunState, environment: Dictionary, table: Dictionary, _confirm_requested: bool) -> Dictionary:
 	var challenge := _normalized_shoe_read_challenge(session.get("shoe_read_challenge", {}))
-	var selected := str(session.get("selected_action_id", "")) == SHOE_READ_ACTION_ID and str(session.get("selected_action_kind", "")) == "cheat"
+	if _needs_new_shoe(table):
+		return _message_command(session, "The dealer is about to shuffle. Read the new shoe after the deal.")
 	if challenge.is_empty() or not str(challenge.get("skill_grade", "")).is_empty():
 		challenge = _start_shoe_read_challenge(session, run_state, environment, table)
 		session["shoe_read_challenge"] = challenge
 		session.erase("shoe_read")
+		session.erase("cheat_guide")
+		session.erase("cheat_feedback")
 		return GameModule.surface_command({
 			"handled": true,
 			"ui_state": session,
@@ -1817,35 +1838,32 @@ func _shoe_read_command(index: int, session: Dictionary, run_state: RunState, en
 			"skip_stake_validation": true,
 			"preserve_surface_ui_state": true,
 			"selected_index": index,
-			"message": _shoe_read_risk_message(challenge, run_state, environment, "Memorize the brief L / N / Z shoe cues, then choose the one that repeats most."),
+			"message": _shoe_read_risk_message(challenge, run_state, environment, "Watch for the most common mark."),
 		})
-	if confirm_requested or selected:
-		return _shoe_read_finalize_command(session, run_state, table, "")
-	return _message_command(session, "The shoe cue is armed. Wait for the cards to hide, then choose L, N, or Z.")
+	return _message_command(session, "Pick the mark you saw most often once the cards turn over.")
 
 
 func _shoe_read_answer_command(index: int, session: Dictionary, run_state: RunState, table: Dictionary) -> Dictionary:
 	var challenge := _normalized_shoe_read_challenge(session.get("shoe_read_challenge", {}))
-	if challenge.is_empty():
-		return _message_command(session, "Start a shoe read before calling a cue.")
+	if challenge.is_empty() or not str(challenge.get("skill_grade", "")).is_empty():
+		return _message_command(session, "Start a shoe read first.")
 	var now_msec := GameModule.deterministic_time_msec(run_state, session)
 	var status := _shoe_read_status(challenge, now_msec)
 	if bool(status.get("revealing", false)):
-		return _message_command(session, "Hold the cue in memory until the card backs turn down.")
+		return _message_command(session, "Wait for the marks to disappear, then choose the most common one.")
 	if index < 0 or index >= SHOE_READ_CUES.size():
-		return _message_command(session, "That shoe cue is not available.")
+		return _message_command(session, "Pick Low, Mid or Zero.")
 	return _shoe_read_finalize_command(session, run_state, table, str(SHOE_READ_CUES[index]))
 
 
 func _shoe_read_finalize_command(session: Dictionary, run_state: RunState, table: Dictionary, answer: String) -> Dictionary:
 	var challenge := _normalized_shoe_read_challenge(session.get("shoe_read_challenge", {}))
 	if challenge.is_empty():
-		return _message_command(session, "There is no shoe cue to resolve.")
+		return _message_command(session, "Start a shoe read first.")
 	challenge["answer"] = answer
 	challenge["input_msec"] = GameModule.deterministic_time_msec(run_state, session)
 	challenge = _grade_shoe_read_challenge(challenge)
 	session["shoe_read_challenge"] = challenge
-	session["shoe_read"] = _shoe_read_context_for_grade(table, challenge)
 	var grade := str(challenge.get("skill_grade", "miss"))
 	var message := _shoe_read_grade_message(grade)
 	return GameModule.surface_command({
@@ -1977,18 +1995,17 @@ func _shoe_read_status(challenge: Dictionary, now_msec: int) -> Dictionary:
 
 func _shoe_read_context_for_grade(table: Dictionary, challenge: Dictionary) -> Dictionary:
 	var grade := str(challenge.get("skill_grade", "miss"))
-	var read := _shoe_read_context(table)
 	match grade:
 		"perfect":
-			read["quality"] = "exact"
-			read["message"] = "Perfect shoe recall. %s" % str(read.get("message", "You read the shoe."))
-			return read
+			return {"remaining": table.shoe_remaining, "quality": "exact", "hand": table.hands_played,
+				"shoe_id": table.shoe_id, "chances": Read.chances(table.shoe),
+				"message": "Shoe read. The note compares average winnings and losses for the next deal."}
 		"partial":
-			return {"remaining": int(read.get("remaining", 0)), "bias": 0, "lean": "uncertain", "quality": "vague", "message": "A support item saves a vague shoe lean, but the exact cue is gone."}
+			return {"remaining": table.shoe_remaining, "quality": "vague", "message": "Your gear saved a partial count. No reliable pick."}
 		"blown":
-			return {"quality": "blown", "message": "You call the wrong card-back cue and the dealer catches the prolonged stare."}
+			return {"quality": "blown", "message": "Wrong mark. The dealer saw you studying the cards."}
 		_:
-			return {"quality": "miss", "message": "The shoe cues fade before you commit a read."}
+			return {"quality": "miss", "message": "You missed the marks."}
 
 
 func _shoe_read_base_heat(run_state: RunState) -> int:
@@ -2013,13 +2030,13 @@ func _shoe_read_grade_heat_modifier(grade: String) -> int:
 func _shoe_read_grade_message(grade: String) -> String:
 	match grade:
 		"perfect":
-			return "Perfect shoe cue recalled. The real composition read is yours."
+			return "Correct. Compare the two bets after the Banker fee."
 		"partial":
-			return "Your gear rescues a vague lean from the wrong cue."
+			return "Wrong mark. Your gear saves part of the read."
 		"blown":
-			return "Wrong cue. The dealer notices exactly how long you studied the card backs."
+			return "Wrong mark. The dealer noticed."
 		_:
-			return "The shoe cue slips away before you can use it."
+			return "You missed the marks."
 
 
 func _shoe_read_risk_message(challenge: Dictionary, run_state: RunState, environment: Dictionary, prefix: String) -> String:
@@ -2037,33 +2054,35 @@ func _edge_sort_command(session: Dictionary, run_state: RunState, environment: D
 		_update_environment_table(environment, table)
 		session["edge_sort_challenge"] = challenge.duplicate(true)
 		session["edge_sort_answers"] = []
-		session["table_notice"] = "Edge-sort read started; watch the next two hands."
+		session.erase("cheat_guide")
+		session.erase("cheat_feedback")
+		session["table_notice"] = "Watch the marks on the Player cards."
 		return GameModule.surface_command({
 			"handled": true,
 			"ui_state": session,
 			"preserve_surface_ui_state": true,
-			"message": "You start tracking tiny card-back tells from the shoe.",
+			"message": "Watch Player’s first two cards. Remember the marks in order.",
 		})
 	session["edge_sort_challenge"] = challenge.duplicate(true)
 	if not _edge_sort_challenge_ready(challenge):
 		var observed := _dictionary_array(challenge.get("observed_cues", [])).size()
 		var required := int(challenge.get("required_cue_count", EDGE_SORT_CUE_COUNT))
-		session["table_notice"] = "Edge-sort read: %d/%d backs logged." % [observed, required]
+		session["table_notice"] = "Edge Sort   %d of %d marks seen." % [observed, required]
 		return GameModule.surface_command({
 			"handled": true,
 			"ui_state": session,
 			"preserve_surface_ui_state": true,
-			"message": "Keep watching the shoe; the pattern is not settled yet.",
+			"message": "Watch the first two Player cards on the next deal.",
 		})
 	var answers := _string_array(session.get("edge_sort_answers", []))
 	var expected := _string_array(challenge.get("hidden_answer", []))
 	if answers.size() < expected.size() and not session.has("edge_sort_answer_mode"):
-		session["table_notice"] = "Set the edge-sort memory sequence before committing."
+		session["table_notice"] = "Enter the marks in order, then submit."
 		return GameModule.surface_command({
 			"handled": true,
 			"ui_state": session,
 			"preserve_surface_ui_state": true,
-			"message": "You still need to lock in the remembered back sequence.",
+			"message": "Enter the marks in order, then submit.",
 		})
 	return GameModule.surface_command({
 		"handled": true,
@@ -2073,29 +2092,31 @@ func _edge_sort_command(session: Dictionary, run_state: RunState, environment: D
 		"resolve": true,
 		"skip_stake_validation": true,
 		"preserve_surface_ui_state": true,
-		"message": "You commit the edge-sort read.",
+		"message": "Sequence submitted.",
 	})
 
 
 func _edge_sort_answer_command(index: int, session: Dictionary, table: Dictionary) -> Dictionary:
 	var challenge := _normalized_edge_sort_challenge(table.get("edge_sort_challenge", session.get("edge_sort_challenge", {})))
 	if challenge.is_empty() or not _edge_sort_challenge_ready(challenge):
-		return _message_command(session, "No edge-sort memory prompt is ready.")
+		return _message_command(session, "Watch the marks on the Player cards first.")
 	var answer_options := ["high", "low", "neutral"]
-	var cue_index := clampi(index, 0, answer_options.size() - 1)
+	if index < 0 or index >= answer_options.size():
+		return _message_command(session, "Choose High, Low or Mid.")
+	var cue_index := index
 	var answers := _string_array(session.get("edge_sort_answers", []))
 	var expected := _string_array(challenge.get("hidden_answer", []))
 	if answers.size() >= expected.size():
-		answers.clear()
+		return _message_command(session, "Undo a mark or submit the sequence.")
 	answers.append(str(answer_options[cue_index]))
 	session["edge_sort_answers"] = answers
 	session["edge_sort_challenge"] = challenge.duplicate(true)
-	var label := _edge_sort_cue_icon(str(answer_options[cue_index]))
+	var label := "Mid" if cue_index == 2 else str(answer_options[cue_index]).capitalize()
 	return GameModule.surface_command({
 		"handled": true,
 		"ui_state": session,
 		"preserve_surface_ui_state": true,
-		"message": "Edge-sort cue %s logged (%d/%d)." % [label, answers.size(), expected.size()],
+		"message": "%s added   %d of %d marks." % [label, answers.size(), expected.size()],
 	})
 
 
@@ -2120,11 +2141,9 @@ func _resolve_edge_sort(action_id: String, run_state: RunState, environment: Dic
 	var pit_bonus := int(pit_boss_status.get("cheat_heat_bonus", 0)) if pit_boss_active else 0
 	var action := _action(action_id)
 	var action_heat := int(action.get("suspicion_delta", EDGE_SORT_BASE_HEAT))
-	var base_suspicion_delta := maxi(1, action_heat + _item_effect_total("cheat_suspicion_delta", run_state) + _edge_sort_grade_heat_modifier(grade))
-	var raw_heat := base_suspicion_delta
-	if run_state != null:
-		raw_heat += run_state.security_risk_bonus("cheat") + pit_bonus
-	var suspicion_delta := run_state.alcohol_adjusted_suspicion_delta(raw_heat) if run_state != null and raw_heat > 0 else raw_heat
+	var cost := _cheat_heat(run_state, action_heat, _edge_sort_grade_heat_modifier(grade), pit_bonus, false)
+	var base_suspicion_delta := int(cost.base)
+	var suspicion_delta := int(cost.heat)
 	var security_pressure: Dictionary = run_state.security_action_pressure("cheat", int(table.get("table_minimum", 20)), run_state.suspicion_level() + suspicion_delta) if run_state != null and suspicion_delta > 0 else {}
 	var bankroll_delta := int(security_pressure.get("bankroll_delta", 0))
 	var security_message := str(security_pressure.get("message", ""))
@@ -2202,6 +2221,12 @@ func _resolve_edge_sort(action_id: String, run_state: RunState, environment: Dic
 		"security_message": security_message,
 		"skill_story_context": skill_context,
 	})
+	var next := ui_state.duplicate(false)
+	next.erase("edge_sort_answers")
+	next.erase("edge_sort_challenge")
+	next["cheat_feedback"] = {"kind": "edge", "grade": grade, "heat": suspicion_delta,
+		"correct": challenge.correct_count, "count": challenge.required_cue_count, "hand": table.hands_played}
+	result["ui_state"] = next
 	result["baccarat_edge_sort"] = true
 	result["baccarat_edge_sort_applied"] = applied
 	result["baccarat_edge_sort_challenge"] = challenge.duplicate(true)
@@ -2243,7 +2268,7 @@ func _start_edge_sort_challenge(table: Dictionary, run_state: RunState, environm
 		"cue_icons": [],
 		"observed_hand_indexes": [],
 		"hidden_answer": [],
-		"memory_prompt": "Watch two hands, then recall the card-back cues.",
+		"memory_prompt": "Remember the marks from the first two Player cards in order.",
 		"answers": [],
 		"correct_count": 0,
 		"miss_count": 0,
@@ -2304,7 +2329,7 @@ func _update_edge_sort_after_hand(table: Dictionary, hand: Dictionary) -> void:
 	challenge["cue_icons"] = icons
 	challenge["hidden_answer"] = hidden
 	challenge["observed_hand_indexes"] = observed_hands
-	challenge["memory_prompt"] = "Recall %d card-back cues from %d hands." % [required, int(challenge.get("min_hands", EDGE_SORT_MIN_HANDS))]
+	challenge["memory_prompt"] = "Repeat %d marks from %d hands in order." % [required, maxi(EDGE_SORT_MIN_HANDS, ceili(required / 2.0))]
 	challenge["ready"] = _edge_sort_challenge_ready(challenge)
 	table["edge_sort_challenge"] = challenge
 
@@ -2418,7 +2443,7 @@ func _normalized_edge_sort_edge(value: Variant, table: Dictionary) -> Dictionary
 func _edge_sort_surface_status(table: Dictionary, challenge: Dictionary, edge: Dictionary, session: Dictionary) -> Dictionary:
 	var answers := _string_array(session.get("edge_sort_answers", []))
 	var observed := _dictionary_array(challenge.get("observed_cues", []))
-	var required := int(challenge.get("required_cue_count", EDGE_SORT_CUE_COUNT)) if not challenge.is_empty() else EDGE_SORT_CUE_COUNT
+	var required := int(challenge.get("required_cue_count", EDGE_SORT_CUE_COUNT))
 	return {
 		"active": not challenge.is_empty(),
 		"ready": _edge_sort_challenge_ready(challenge),
@@ -2426,7 +2451,7 @@ func _edge_sort_surface_status(table: Dictionary, challenge: Dictionary, edge: D
 		"cue_count": observed.size(),
 		"required_cue_count": required,
 		"observed_hands": _int_array(challenge.get("observed_hand_indexes", [])).size(),
-		"required_hands": int(challenge.get("min_hands", EDGE_SORT_MIN_HANDS)) if not challenge.is_empty() else EDGE_SORT_MIN_HANDS,
+		"required_hands": maxi(int(challenge.get("min_hands", EDGE_SORT_MIN_HANDS)), ceili(required / 2.0)),
 		"answer_count": answers.size(),
 		"memory_prompt": str(challenge.get("memory_prompt", "")),
 		"edge_active": not edge.is_empty(),
@@ -2644,13 +2669,13 @@ func _edge_sort_pressure_message(table: Dictionary, pit_boss_status: Dictionary)
 func _edge_sort_message(grade: String, edge: Dictionary, suspicion_delta: int, table_pressure: String, security_message: String) -> String:
 	var summary := "Your edge-sort read slips."
 	if grade == "perfect":
-		summary = "The card backs line up cleanly: lean %s at %d%% confidence for %d hands." % [
+		summary = "Next prediction is %s at %d%% confidence. You get %d predictions." % [
 			_winner_display(str(edge.get("predicted_bet", ""))),
 			int(edge.get("confidence", 0)),
 			int(edge.get("hands_remaining", 0)),
 		]
 	elif grade == "good":
-		summary = "The edge-sort read is usable: lean %s at %d%% confidence." % [
+		summary = "Next prediction is %s at %d%% confidence." % [
 			_winner_display(str(edge.get("predicted_bet", ""))),
 			int(edge.get("confidence", 0)),
 		]
@@ -2700,7 +2725,7 @@ func _table_animation_channels(last_result: Dictionary, deal_active: bool, payou
 
 
 func _surface_action_blocks() -> Array:
-	var actions := ["baccarat_bet", "baccarat_patron_bet", "baccarat_chip", "baccarat_clear", "baccarat_undo", "baccarat_rebet", "baccarat_deal", "baccarat_read_shoe", "baccarat_shoe_read_answer", "baccarat_edge_sort", "baccarat_edge_sort_answer", "baccarat_max_bet"]
+	var actions := ["baccarat_guest", "baccarat_guide", "baccarat_edge_undo", "baccarat_bet", "baccarat_patron_bet", "baccarat_chip", "baccarat_clear", "baccarat_undo", "baccarat_rebet", "baccarat_deal", "baccarat_read_shoe", "baccarat_shoe_read_answer", "baccarat_edge_sort", "baccarat_edge_sort_answer", "baccarat_max_bet"]
 	return [
 		{"actions": actions, "while_animation": BACCARAT_DEAL_CHANNEL, "reason": "No more bets while the hand is being dealt."},
 		{"actions": actions, "while_animation": BACCARAT_PAYOUT_CHANNEL, "reason": "The croupier is settling the hand."},
@@ -2734,12 +2759,12 @@ func _table_notice(table: Dictionary, session: Dictionary, last_result: Dictiona
 		return _stored_table_notice_for_currency(str(session.get("table_notice", "")), wager_currency)
 	var edge := _normalized_edge_sort_edge(table.get("edge_sort_edge", {}), table)
 	if not edge.is_empty():
-		return "Edge-sort lean: %s at %d%% for %d hands." % [_winner_display(str(edge.get("predicted_bet", ""))), int(edge.get("confidence", 0)), int(edge.get("hands_remaining", 0))]
+		return "%s at %d%% confidence. Predictions left   %d." % [_winner_display(str(edge.get("predicted_bet", ""))), int(edge.get("confidence", 0)), int(edge.get("hands_remaining", 0))]
 	var challenge := _normalized_edge_sort_challenge(table.get("edge_sort_challenge", {}))
 	if not challenge.is_empty():
 		var observed := _dictionary_array(challenge.get("observed_cues", [])).size()
 		var required := int(challenge.get("required_cue_count", EDGE_SORT_CUE_COUNT))
-		return "Edge-sort read: %d/%d backs logged." % [observed, required] if not _edge_sort_challenge_ready(challenge) else "Edge-sort sequence ready."
+		return "Edge Sort   %d of %d marks seen." % [observed, required] if not _edge_sort_challenge_ready(challenge) else "Enter the marks in order."
 	var bets := _bet_dict(session.get("baccarat_bets", {}))
 	if bets.is_empty():
 		if bool(table.get("reshuffle_pending", false)):
@@ -3322,15 +3347,6 @@ func _patron_snitch_pressure(patrons: Array) -> int:
 	return total
 
 
-func _baccarat_room_info(state: Dictionary) -> String:
-	var wager_currency := str(state.get("wager_currency", "cash"))
-	return "%s | %d left | comm %s" % [
-		str(state.get("shoe_label", "8-deck shoe")),
-		int(state.get("shoe_remaining", 0)),
-		PlayerTextScript.format_currency_amount(wager_currency, int(state.get("commission_owed", 0))),
-	]
-
-
 func _color_name(name: Variant) -> Dictionary:
 	return {"name": str(name)}
 
@@ -3339,448 +3355,6 @@ func _default_table_rng(table: Dictionary, suffix: String) -> RngStream:
 	var rng := RngStream.new()
 	rng.configure(_stable_hash("%s:%s:%s" % [get_id(), str(table.get("table_name", "baccarat")), suffix]))
 	return rng
-
-
-func _draw_baccarat_room(surface, state: Dictionary) -> void:
-	TableVisualsScript.draw_room(surface, state, str(state.get("table_name", "Baccarat")), _baccarat_room_info(state))
-
-
-func _draw_baccarat_table(surface, _state: Dictionary) -> void:
-	TableVisualsScript.draw_table(surface)
-	surface.draw_line(Vector2(450, 154), Vector2(450, 324), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.20), 1)
-	surface.draw_line(Vector2(188, 224), Vector2(712, 224), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.18), 1)
-
-
-func _draw_croupier_station(surface, state: Dictionary) -> void:
-	TableVisualsScript.draw_dealer_station(surface, state)
-
-
-func _draw_hand_explainer(surface, state: Dictionary) -> void:
-	var explainer := _draw_dict_view(state.get("baccarat_explainer", {}))
-	if explainer.is_empty():
-		return
-	var rect := BACCARAT_EXPLAINER_RECT
-	var winner := str(explainer.get("winner", ""))
-	var accent := _target_color(winner) if not winner.is_empty() else C_YELLOW
-	TableVisualsScript.draw_flat_neon_panel(surface, rect, accent, 0.15)
-	surface.draw_rect(rect, Color(accent.r, accent.g, accent.b, 0.52), false, 1)
-	surface.surface_label_centered(str(explainer.get("title", "BACCARAT")).left(24), Rect2(rect.position + Vector2(8, 5), Vector2(rect.size.x - 16, 13)), 11, accent)
-	surface.surface_label_centered(str(explainer.get("primary", "")).left(38), Rect2(rect.position + Vector2(8, 22), Vector2(rect.size.x - 16, 12)), 8, C_WHITE)
-	surface.surface_label_centered(str(explainer.get("secondary", "")).left(44), Rect2(rect.position + Vector2(8, 36), Vector2(rect.size.x - 16, 10)), 7, C_SOFT)
-	surface.surface_label_centered(str(explainer.get("bet_summary", "")).left(44), Rect2(rect.position + Vector2(8, 47), Vector2(rect.size.x - 16, 8)), 6, C_YELLOW)
-
-
-func _draw_table_patrons(surface, state: Dictionary) -> void:
-	TableVisualsScript.draw_table_patrons(surface, state)
-
-
-func _draw_bet_zones(surface, state: Dictionary) -> void:
-	var targets := _draw_array_view(state.get("bet_targets", []))
-	var bets := _draw_dict_view(state.get("baccarat_bets", {}))
-	for i in range(targets.size()):
-		var target: Dictionary = targets[i]
-		var rect: Rect2 = target.get("rect", Rect2())
-		var bet_id := str(target.get("id", ""))
-		var hovered: bool = bool(surface.surface_region_hovered("baccarat_bet", i))
-		var active := int(bets.get(bet_id, 0)) > 0
-		var accent := _target_color(bet_id)
-		var fill_alpha := 0.24 if active else 0.18 if hovered else 0.10
-		surface.draw_rect(rect, Color(accent.r, accent.g, accent.b, fill_alpha))
-		surface.draw_rect(rect, C_WHITE if hovered else accent, false, 2 if hovered else 1)
-		surface.surface_label_centered(str(target.get("label", bet_id)).left(14), rect.grow(-4), 12 if rect.size.y >= 60 else 9, C_WHITE)
-		var payout := int(target.get("payout", 1))
-		var payout_text := "PUSH TIE" if bet_id == "player" or bet_id == "banker" else "PAYS %d:1" % payout
-		if bet_id == "banker":
-			payout_text = "5% COMM"
-		surface.surface_label_centered(payout_text, Rect2(rect.position + Vector2(4, rect.size.y - 18), Vector2(rect.size.x - 8, 14)), 8, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.82))
-		surface.surface_add_exact_hit(rect, "baccarat_bet", i)
-
-
-func _draw_card_areas(surface, state: Dictionary) -> void:
-	var last_hand := _draw_dict_view(state.get("last_hand", {}))
-	var player_cards := _draw_array_view(last_hand.get("player_cards", []))
-	var banker_cards := _draw_array_view(last_hand.get("banker_cards", []))
-	var deal_active := bool(surface.surface_animation_active(BACCARAT_DEAL_CHANNEL))
-	var visible_cards := _visible_animation_cards(surface, state) if deal_active else []
-	if deal_active:
-		var squeeze_event := _active_squeeze_event(surface, state)
-		var authored_squeeze := _authored_squeeze_event(state)
-		var deal_elapsed_msec := int(round(float(surface.surface_elapsed(BACCARAT_DEAL_CHANNEL)) * 1000.0))
-		var squeeze_pending := not authored_squeeze.is_empty() and deal_elapsed_msec <= int(authored_squeeze.get("delay_msec", 0)) + int(authored_squeeze.get("duration_msec", 0))
-		for event in visible_cards:
-			var card_event: Dictionary = event
-			var is_squeeze_card := squeeze_pending and str(card_event.get("zone", "")) == str(authored_squeeze.get("target_zone", "")) and int(card_event.get("zone_card_slot", -1)) == int(authored_squeeze.get("card_slot", -2))
-			if is_squeeze_card:
-				_draw_squeezed_card(surface, card_event.get("card", {}), card_event.get("position", Vector2.ZERO), float(state.get("baccarat_squeeze_progress", 0.0)))
-			else:
-				_draw_card(surface, card_event.get("card", {}), card_event.get("position", Vector2.ZERO), 1.0)
-		if not squeeze_event.is_empty():
-			_draw_squeeze_badge(surface, squeeze_event, state)
-	else:
-		for i in range(player_cards.size()):
-			_draw_card(surface, player_cards[i], _player_card_target(i), 1.0)
-		for i in range(banker_cards.size()):
-			_draw_card(surface, banker_cards[i], _banker_card_target(i), 1.0)
-	surface.surface_label("PLAYER", Vector2(220, 236), 14, C_CYAN)
-	surface.surface_label("BANKER", Vector2(604, 228), 14, C_PINK_2)
-	if not last_hand.is_empty() and not deal_active:
-		_draw_total_badge(surface, Rect2(282, 297, 132, 22), "PLAYER TOTAL", int(last_hand.get("player_total", 0)), C_CYAN)
-		var banker_total_x := _banker_card_target(banker_cards.size()).x + 8.0
-		_draw_total_badge(surface, Rect2(banker_total_x, 202, 132, 22), "BANKER TOTAL", int(last_hand.get("banker_total", 0)), C_PINK_2)
-		var winner := str(last_hand.get("winner", ""))
-		var marker := Rect2(382, 194, 136, 30)
-		surface.draw_rect(marker, Color(0.0, 0.0, 0.0, 0.64))
-		surface.draw_rect(marker, _target_color(winner), false, 2)
-		surface.surface_label_centered(_winner_title(winner).left(16), marker, 14, C_WHITE)
-		surface.surface_label_centered(_baccarat_winner_reason(winner, int(last_hand.get("player_total", 0)), int(last_hand.get("banker_total", 0)), bool(last_hand.get("natural", false))).left(38), Rect2(314, 224, 272, 14), 9, C_YELLOW)
-
-
-func _active_squeeze_event(surface, state: Dictionary) -> Dictionary:
-	var progress_elapsed: float = float(surface.surface_elapsed(BACCARAT_DEAL_CHANNEL))
-	for event_value in _draw_array_view(state.get("deal_animation_events", [])):
-		var event: Dictionary = event_value
-		if str(event.get("type", "")) != "squeeze":
-			continue
-		var delay := float(int(event.get("delay_msec", 0))) / 1000.0
-		var duration := maxf(0.001, float(int(event.get("duration_msec", 520))) / 1000.0)
-		if progress_elapsed >= delay and progress_elapsed <= delay + duration + 0.8:
-			return event
-	return {}
-
-
-func _authored_squeeze_event(state: Dictionary) -> Dictionary:
-	for event_value in _draw_array_view(state.get("deal_animation_events", [])):
-		var event: Dictionary = event_value
-		if str(event.get("type", "")) == "squeeze":
-			return event
-	return {}
-
-
-func _draw_squeeze_badge(surface, event: Dictionary, state: Dictionary) -> void:
-	var rect := BACCARAT_SQUEEZE_REGION
-	var accent := C_AMBER
-	var progress := clampf(float(state.get("baccarat_squeeze_progress", 0.0)), 0.0, 1.0)
-	TableVisualsScript.draw_flat_neon_panel(surface, rect, accent, 0.24)
-	surface.draw_rect(Rect2(rect.position + Vector2(2, rect.size.y - 5), Vector2((rect.size.x - 4) * progress, 3)), C_YELLOW)
-	surface.surface_label_centered("SQUEEZE %d%%" % int(round(progress * 100.0)), Rect2(rect.position + Vector2(6, 4), Vector2(rect.size.x - 12, 12)), 12, C_WHITE)
-	surface.surface_label_centered("%s CARD - VALUE FIXED" % str(event.get("target_zone", "player")).to_upper(), Rect2(rect.position + Vector2(6, 18), Vector2(rect.size.x - 12, 10)), 7, C_YELLOW)
-	if bool(state.get("baccarat_squeeze_available", false)):
-		surface.surface_add_hold_hit(rect, BACCARAT_SQUEEZE_ACTION, 0)
-
-
-func _draw_squeezed_card(surface, card_value: Variant, pos: Vector2, progress_value: float) -> void:
-	var progress := clampf(progress_value, 0.0, 1.0)
-	if progress >= 1.0:
-		_draw_card(surface, card_value, pos, 1.0)
-		return
-	_draw_card_back(surface, pos, 1.0)
-	var card := _draw_dict_view(card_value)
-	var peel_height := maxf(2.0, CARD_SIZE.y * progress)
-	var reveal := Rect2(pos, Vector2(CARD_SIZE.x, peel_height))
-	surface.draw_rect(reveal, Color(0.96, 0.94, 0.84, 1.0))
-	surface.draw_rect(reveal, C_DARK, false, 1)
-	if progress >= 0.24:
-		var rank := PlayerTextScript.whole_number(card.get("rank", "?"))
-		var suit := str(card.get("suit", "?")).left(1).to_upper()
-		surface.surface_label_centered_plain("%s%s" % [rank, suit], Rect2(pos + Vector2(2, 2), Vector2(CARD_SIZE.x - 4, minf(18.0, peel_height - 2.0))), 9, C_DARK)
-
-
-func _draw_total_badge(surface, rect: Rect2, label: String, total: int, accent: Color) -> void:
-	surface.draw_rect(rect, Color(0.0, 0.0, 0.0, 0.58))
-	surface.draw_rect(rect, Color(accent.r, accent.g, accent.b, 0.64), false, 1)
-	surface.surface_label_centered("%s: %d" % [label, total], rect.grow(-2.0), 10, accent)
-
-
-func _visible_animation_cards(surface, state: Dictionary) -> Array:
-	var progress_elapsed: float = float(surface.surface_elapsed(BACCARAT_DEAL_CHANNEL))
-	var events := _draw_array_view(state.get("deal_animation_events", []))
-	var visible: Array = []
-	for event_value in events:
-		var event: Dictionary = event_value
-		if str(event.get("type", "card")) != "card":
-			continue
-		var delay := float(int(event.get("delay_msec", 0))) / 1000.0
-		if progress_elapsed < delay:
-			continue
-		var duration := maxf(0.001, float(int(event.get("duration_msec", 520))) / 1000.0)
-		var t := clampf((progress_elapsed - delay) / duration, 0.0, 1.0)
-		var eased := 1.0 - pow(1.0 - t, 3.0)
-		var from_pos := TableVisualsScript.event_vector(event.get("from", []), CARD_SHOE_POS)
-		var to_pos := TableVisualsScript.event_vector(event.get("to", []), CARD_SHOE_POS)
-		visible.append({"card": _draw_dict_view(event.get("card", {})), "position": from_pos.lerp(to_pos, eased), "zone": str(event.get("zone", "")), "zone_card_slot": int(event.get("zone_card_slot", -1))})
-	return visible
-
-
-func _draw_bet_chips(surface, state: Dictionary) -> void:
-	var bets := _draw_dict_view(state.get("baccarat_bets", {}))
-	var targets := _draw_array_view(state.get("bet_targets", []))
-	var denoms := _draw_array_view(state.get("chip_denominations", [5, 10, 20, 25, 50, 100]))
-	_draw_patron_bet_chips(surface, state, targets)
-	for target_value in targets:
-		var target: Dictionary = target_value
-		var bet_id := str(target.get("id", ""))
-		var stake := int(bets.get(bet_id, 0))
-		if stake <= 0:
-			continue
-		var rect: Rect2 = target.get("rect", Rect2())
-		var center := rect.get_center() + Vector2(0, 10)
-		_draw_chip_stack(surface, center, _draw_chip_stack_for_stake(stake, denoms), 0.86)
-		surface.draw_rect(Rect2(center - Vector2(21, 21), Vector2(42, 44)), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.70), false, 1)
-		surface.surface_label_centered("YOU", Rect2(center + Vector2(-18, 21), Vector2(36, 10)), 7, C_CYAN)
-
-
-func _draw_patron_bet_chips(surface, state: Dictionary, targets: Array) -> void:
-	var patrons := _draw_array_view(state.get("patrons", []))
-	for i in range(patrons.size()):
-		var patron: Dictionary = patrons[i]
-		var wager := _draw_dict_view(patron.get("visible_bet", {}))
-		var target := _baccarat_target_by_id(targets, str(wager.get("id", "")))
-		if target.is_empty():
-			continue
-		var rect: Rect2 = target.get("rect", Rect2())
-		var center := rect.get_center() + Vector2(-34 + float(i % 4) * 18.0, -18 - float(i / 4) * 10.0)
-		var color := TableVisualsScript._chip_color_name(str(patron.get("chip_color", "cyan")))
-		surface.draw_circle(center, 8.0, Color(C_DARK.r, C_DARK.g, C_DARK.b, 0.90))
-		surface.draw_circle(center, 6.4, color)
-		surface.draw_circle(center, 2.7, Color("#f8f4dc"))
-		surface.surface_label_centered("THEM", Rect2(center + Vector2(-16, 7), Vector2(32, 8)), 6, color)
-
-
-func _baccarat_target_by_id(targets: Array, target_id: String) -> Dictionary:
-	for target_value in targets:
-		var target: Dictionary = target_value
-		if str(target.get("id", "")) == target_id:
-			return target
-	return {}
-
-
-func _draw_shoe_and_discard(surface, state: Dictionary) -> void:
-	var shoe := Rect2(728, 82, 68, 54)
-	surface.draw_rect(shoe, Color("#21111b"))
-	surface.draw_rect(Rect2(shoe.position + Vector2(8, 9), Vector2(48, 34)), Color("#f3edda"))
-	for i in range(5):
-		surface.draw_rect(Rect2(shoe.position + Vector2(12 + i * 7, 12 - i), Vector2(30, 24)), Color(0.94, 0.90, 0.78, 0.85))
-	surface.draw_rect(shoe, C_YELLOW, false, 1)
-	surface.surface_label_centered("%d LEFT" % int(state.get("shoe_remaining", 0)), Rect2(716, 140, 90, 14), 8, C_YELLOW)
-	var penetration := _draw_dict_view(state.get("shoe_penetration", {}))
-	if not penetration.is_empty():
-		surface.surface_label_centered("%d%% USED" % int(penetration.get("penetration_percent", 0)), Rect2(716, 154, 90, 12), 7, C_SOFT)
-	var discard := Rect2(102, 86, 78, 42)
-	surface.draw_rect(discard, Color("#0d111a"))
-	surface.draw_rect(discard, C_CYAN, false, 1)
-	for i in range(3):
-		_draw_card_back(surface, discard.position + Vector2(12 + i * 13, 8 - i * 2), 0.45)
-	surface.surface_label_centered("DISCARD", Rect2(100, 132, 82, 12), 8, C_SOFT)
-	if bool(state.get("reshuffle_pending", false)):
-		surface.surface_label_centered("CUT CARD OUT", Rect2(640, 68, 116, 14), 9, C_ORANGE)
-
-
-func _draw_baccarat_road(surface, state: Dictionary) -> void:
-	var road := _draw_dict_view(state.get("baccarat_road", {}))
-	if road.is_empty():
-		return
-	var rect := Rect2(18, 150, 146, 94)
-	TableVisualsScript.draw_flat_neon_panel(surface, rect, C_CYAN, 0.10)
-	surface.surface_label("BEAD PLATE", rect.position + Vector2(8, 10), 9, C_CYAN)
-	surface.surface_label_centered(str(road.get("summary", "")).left(18), Rect2(rect.position + Vector2(70, 5), Vector2(66, 12)), 7, C_SOFT)
-	var rows := maxi(1, int(road.get("rows", BACCARAT_ROAD_ROWS)))
-	var columns := maxi(1, int(road.get("columns", BACCARAT_ROAD_COLUMNS)))
-	var beads := _draw_array_view(road.get("beads", []))
-	var cell := 9.6
-	var origin := rect.position + Vector2(10, 26)
-	for column_index in range(columns):
-		for row_index in range(rows):
-			var dot_center := origin + Vector2(float(column_index) * cell + 4.8, float(row_index) * cell + 4.8)
-			surface.draw_circle(dot_center, 3.8, Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.14))
-	for bead_value in beads:
-		var bead: Dictionary = bead_value
-		var bead_column := int(bead.get("column", 0))
-		var bead_row := int(bead.get("row", 0))
-		if bead_column < 0 or bead_column >= columns or bead_row < 0 or bead_row >= rows:
-			continue
-		var winner := str(bead.get("winner", ""))
-		var center := origin + Vector2(float(bead_column) * cell + 4.8, float(bead_row) * cell + 4.8)
-		var accent := _target_color(winner)
-		surface.draw_circle(center, 4.1, Color(accent.r, accent.g, accent.b, 0.96))
-		surface.surface_label_centered(_road_winner_mark(winner), Rect2(center - Vector2(4.0, 4.6), Vector2(8, 9)), 6, C_DARK)
-	if int(road.get("visible_count", 0)) <= 0:
-		surface.surface_label_centered("NO HANDS", Rect2(rect.position + Vector2(8, 62), Vector2(rect.size.x - 16, 10)), 7, C_SOFT)
-
-
-func _road_winner_mark(winner: String) -> String:
-	match winner:
-		"player":
-			return "P"
-		"banker":
-			return "B"
-		"tie":
-			return "T"
-		_:
-			return ""
-
-
-func _draw_edge_sort_panel(surface, state: Dictionary) -> void:
-	if bool(state.get("shoe_read_active", false)):
-		_draw_shoe_read_panel(surface, state)
-		return
-	var status := _draw_dict_view(state.get("edge_sort_status", state.get("baccarat_edge_sort_status", {})))
-	var challenge := _draw_dict_view(state.get("edge_sort_challenge", state.get("baccarat_edge_sort_challenge", {})))
-	var edge := _draw_dict_view(state.get("edge_sort_edge", state.get("baccarat_edge_sort_edge", {})))
-	if challenge.is_empty() and edge.is_empty():
-		return
-	var rect := Rect2(202, 72, 492, 28)
-	var accent := C_PINK_2 if bool(status.get("ready", false)) else C_TEAL
-	if not edge.is_empty():
-		accent = C_YELLOW
-	TableVisualsScript.draw_flat_neon_panel(surface, rect, accent, 0.14)
-	var detail := ""
-	if not edge.is_empty():
-		detail = "%s %d%%  %d HANDS" % [_winner_display(str(edge.get("predicted_bet", ""))).to_upper(), int(edge.get("confidence", 0)), int(edge.get("hands_remaining", 0))]
-	elif bool(status.get("ready", false)):
-		detail = "SEQUENCE READY"
-	else:
-		detail = "%d/%d CUES  %d/%d HANDS" % [
-			int(status.get("cue_count", 0)),
-			int(status.get("required_cue_count", EDGE_SORT_CUE_COUNT)),
-			int(status.get("observed_hands", 0)),
-			int(status.get("required_hands", EDGE_SORT_MIN_HANDS)),
-		]
-	surface.surface_label("EDGE", rect.position + Vector2(8, 8), 10, accent)
-	surface.surface_label_centered(detail.left(44), Rect2(rect.position + Vector2(50, 6), Vector2(238, 14)), 9, C_WHITE)
-	if bool(status.get("ready", false)):
-		var labels := ["H", "L", "N"]
-		for i in range(labels.size()):
-			var cue_rect := Rect2(rect.position + Vector2(302 + i * 34, 5), Vector2(28, 18))
-			_draw_table_button(surface, cue_rect, str(labels[i]), "baccarat_edge_sort_answer", i, accent, true)
-		_draw_table_button(surface, Rect2(rect.position + Vector2(408, 5), Vector2(70, 18)), "COMMIT", "baccarat_edge_sort", 0, C_YELLOW, true)
-	else:
-		_draw_table_button(surface, Rect2(rect.position + Vector2(396, 5), Vector2(82, 18)), "EDGE", "baccarat_edge_sort", 0, accent, true)
-
-
-func _draw_shoe_read_panel(surface, state: Dictionary) -> void:
-	var challenge := _draw_dict_view(state.get("shoe_read_challenge", {}))
-	var status := _draw_dict_view(state.get("shoe_read_status", {}))
-	if challenge.is_empty():
-		return
-	var rect := Rect2(202, 72, 492, 28)
-	TableVisualsScript.draw_flat_neon_panel(surface, rect, C_PINK_2, 0.18)
-	surface.surface_label("SHOE", rect.position + Vector2(8, 8), 10, C_PINK_2)
-	if bool(status.get("revealing", false)):
-		var cue_texts: Array = []
-		for cue_value in _string_array(challenge.get("cue_sequence", [])):
-			cue_texts.append(_shoe_read_cue_label(str(cue_value)))
-		var detail := "  ".join(cue_texts)
-		surface.surface_label_centered(detail.left(34), Rect2(rect.position + Vector2(54, 5), Vector2(280, 18)), 11, C_WHITE)
-		surface.surface_label("MEMORIZE", rect.position + Vector2(390, 9), 8, C_YELLOW)
-		return
-	surface.surface_label("Which cue repeated most?", rect.position + Vector2(58, 10), 9, C_WHITE)
-	for index in range(SHOE_READ_CUES.size()):
-		var cue_rect := Rect2(rect.position + Vector2(302 + index * 42, 5), Vector2(36, 18))
-		_draw_table_button(surface, cue_rect, _shoe_read_cue_label(str(SHOE_READ_CUES[index])), "baccarat_shoe_read_answer", index, C_PINK_2, true)
-	surface.surface_label("HEAT +%d" % int(state.get("shoe_read_heat_preview", 0)), rect.position + Vector2(432, 10), 7, C_PINK_2)
-
-
-func _shoe_read_cue_label(cue: String) -> String:
-	match cue:
-		"low":
-			return "L"
-		"zero":
-			return "Z"
-		_:
-			return "N"
-
-
-func _draw_table_notice(surface, state: Dictionary) -> void:
-	var notice := str(state.get("table_notice", "")).strip_edges()
-	if notice.is_empty():
-		return
-	var rect := Rect2(238, 314, 424, 26)
-	TableVisualsScript.draw_flat_neon_panel(surface, rect, C_TEAL, 0.18)
-	surface.surface_label_centered(notice.left(78), Rect2(rect.position + Vector2(8, 5), rect.size - Vector2(16, 8)), 11, C_TEAL)
-
-
-func _draw_crew_play_status(surface, state: Dictionary) -> void:
-	var statuses := _dictionary_array(state.get("crew_play_status", []))
-	if statuses.is_empty():
-		return
-	var labels: Array = []
-	for status in statuses:
-		labels.append("%s · %d" % [str(status.get("display_name", "PLAY")).to_upper(), int(status.get("remaining_boundaries", 0))])
-	var rect := Rect2(620, 4, 268, 18)
-	surface.draw_rect(rect, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.16))
-	surface.draw_rect(rect, C_CYAN, false, 1)
-	surface.surface_label_centered("  ".join(labels), rect.grow(-2), 8, C_CYAN)
-
-
-func _draw_round_timer(surface, state: Dictionary) -> void:
-	TableVisualsScript.draw_round_timer_panel(surface, state.get("table_round_timer", {}), Rect2(664, 314, 116, 26), C_CYAN)
-
-
-func _draw_chip_rack(surface, state: Dictionary) -> void:
-	var denoms := _draw_array_view(state.get("chip_denominations", [5, 10, 20, 25, 50, 100]))
-	var selected := int(state.get("selected_chip", denoms[0]))
-	surface.surface_label("CHIPS", Vector2(28, CONSOLE_Y + 19), 12, C_YELLOW)
-	for i in range(denoms.size()):
-		var center := Vector2(92 + i * 40, CONSOLE_Y + 36)
-		_draw_chip_button(surface, center, int(denoms[i]), "baccarat_chip", i, int(denoms[i]) == selected)
-
-
-func _draw_action_console(surface, state: Dictionary) -> void:
-	var panel := Rect2(0, CONSOLE_Y, 900, 86)
-	surface.draw_rect(panel, Color(0.02, 0.02, 0.05, 0.84))
-	surface.draw_rect(panel, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.18), false, 1)
-	if bool(state.get("table_game_host_retry_available", false)):
-		surface.surface_label("SEALED ACTION", Vector2(342, CONSOLE_Y + 24), 12, C_YELLOW)
-		surface.surface_label("Retry or restore the pre-delivery ceremony.", Vector2(342, CONSOLE_Y + 48), 10, C_SOFT)
-		_draw_table_button(surface, Rect2(650, CONSOLE_Y + 15, 104, 42), "RETRY", "table_game_retry_pending", 0, C_YELLOW, true, true)
-		_draw_table_button(surface, Rect2(762, CONSOLE_Y + 15, 112, 42), "CANCEL", "table_game_cancel_pending", 0, C_SOFT, bool(state.get("table_game_host_cancel_available", false)))
-		return
-	var wager_currency := str(state.get("wager_currency", "cash"))
-	surface.surface_label("MIN %s  MAX %s" % [
-		PlayerTextScript.format_currency_amount(wager_currency, int(state.get("table_minimum", 20)), true),
-		PlayerTextScript.format_currency_amount(wager_currency, int(state.get("table_maximum", 500)), true),
-	], Vector2(342, CONSOLE_Y + 22), 12, C_SOFT)
-	surface.surface_label("WAGER %s" % PlayerTextScript.format_currency_amount(wager_currency, int(state.get("total_wager_cost", 0)), true), Vector2(342, CONSOLE_Y + 42), 14, C_YELLOW)
-	surface.surface_label("COMM %s" % PlayerTextScript.format_currency_amount(wager_currency, int(state.get("commission_owed", 0)), true), Vector2(342, CONSOLE_Y + 62), 12, C_PINK_2)
-	_draw_table_button(surface, Rect2(520, CONSOLE_Y + 15, 62, 42), "CLEAR", "baccarat_clear", 0, C_ORANGE, bool(state.get("can_clear", false)))
-	_draw_table_button(surface, Rect2(590, CONSOLE_Y + 15, 62, 42), "UNDO", "baccarat_undo", 0, C_CYAN, bool(state.get("can_undo", false)))
-	_draw_table_button(surface, Rect2(660, CONSOLE_Y + 15, 70, 42), "REBET", "baccarat_rebet", 0, C_TEAL, bool(state.get("can_rebet", false)))
-	_draw_table_button(surface, Rect2(738, CONSOLE_Y + 15, 64, 42), "DEAL", "baccarat_deal", 0, C_YELLOW, bool(state.get("can_deal", false)), bool(state.get("can_deal", false)))
-	_draw_table_button(surface, Rect2(810, CONSOLE_Y + 15, 38, 42), "CUES" if bool(state.get("shoe_read_active", false)) else "READ", "baccarat_read_shoe", 0, C_PINK_2, true, bool(state.get("shoe_read_active", false)))
-	_draw_table_button(surface, Rect2(856, CONSOLE_Y + 15, 38, 42), "EDGE", "baccarat_edge_sort", 0, C_TEAL, true)
-
-
-func _draw_card(surface, card_value: Variant, pos: Vector2, scale: float = 1.0) -> void:
-	PlayingCardRendererScript.draw_card(surface, card_value, Rect2(pos, CARD_SIZE * scale))
-
-
-func _draw_card_back(surface, pos: Vector2, scale: float = 1.0) -> void:
-	PlayingCardRendererScript.draw_card_back(surface, Rect2(pos, CARD_SIZE * scale))
-
-
-func _draw_table_button(surface, rect: Rect2, label: String, action: String, index: int, accent: Color, enabled: bool = true, selected: bool = false) -> void:
-	var hovered: bool = bool(surface.surface_region_hovered(action, index))
-	var color := accent if enabled else Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.30)
-	surface.draw_rect(rect, Color(color.r, color.g, color.b, 0.22 if selected or hovered else 0.10))
-	surface.draw_rect(rect, color, false, 1)
-	surface.surface_label_centered(label.left(13), rect.grow(-2), 8 if rect.size.y < 24 else 10, color)
-	if enabled:
-		surface.surface_add_hit(rect, action, index)
-
-
-func _draw_chip_button(surface, center: Vector2, value: int, action: String, index: int, selected: bool = false) -> void:
-	_draw_casino_chip(surface, center, value, 15.0, 1.0, selected)
-	surface.surface_add_hit(Rect2(center - Vector2(18, 18), Vector2(36, 36)), action, index)
-
-
-func _draw_chip_stack(surface, pos: Vector2, stack_value: Variant, scale: float = 1.0) -> void:
-	var stacks := _draw_array_view(stack_value)
-	var y := 0.0
-	for stack in stacks:
-		var count := clampi(int(stack.get("count", 1)), 1, 8)
-		for i in range(count):
-			_draw_casino_chip(surface, pos + Vector2(0, y - float(i) * 3.0 * scale), int(stack.get("value", 1)), 12.0 * scale, 0.94, false)
-		y -= float(count + 1) * 3.0 * scale
 
 
 static func _draw_dict_view(value: Variant) -> Dictionary:
@@ -3792,66 +3366,12 @@ static func _draw_array_view(value: Variant) -> Array:
 	return value as Array if typeof(value) == TYPE_ARRAY else []
 
 
-func _draw_casino_chip(surface, center: Vector2, value: int, radius: float, alpha: float = 1.0, selected: bool = false) -> void:
-	var color := _chip_color(value)
-	surface.draw_circle(center, radius + (2.0 if selected else 0.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.58 if selected else 0.20))
-	surface.draw_circle(center, radius, Color(color.r, color.g, color.b, alpha))
-	surface.draw_circle(center, radius * 0.55, Color("#f8f4dc"))
-	surface.surface_label_centered("%d" % value, Rect2(center - Vector2(radius, 5), Vector2(radius * 2.0, 10)), 7, C_DARK)
-
-
-func _chip_color(value: int) -> Color:
-	if value >= 100:
-		return C_ORANGE
-	if value >= 50:
-		return C_PINK_2
-	if value >= 25:
-		return C_PINK
-	if value >= 10:
-		return C_YELLOW
-	if value >= 5:
-		return C_CYAN
-	return C_TEAL
-
-
-func _target_color(target_id: String) -> Color:
-	match target_id:
-		"player":
-			return C_CYAN
-		"banker":
-			return C_PINK_2
-		"tie":
-			return C_YELLOW
-		"player_pair", "banker_pair":
-			return C_TEAL
-		_:
-			return C_SOFT
-
-
 func _target_label(target_id: String) -> String:
 	for target_value in BET_TARGETS:
 		var target: Dictionary = target_value
 		if str(target.get("id", "")) == target_id:
 			return str(target.get("label", target_id))
 	return target_id.capitalize()
-
-
-func _draw_chip_stack_for_stake(stake: int, chip_values: Array) -> Array:
-	# Cache presentation values separately from gameplay.
-	var cache_key := Vector2i(stake, int(hash(chip_values)))
-	var cached_value: Variant = draw_chip_stack_cache.get(cache_key)
-	if typeof(cached_value) == TYPE_DICTIONARY:
-		var cached: Dictionary = cached_value
-		if cached.get("denominations", []) == chip_values:
-			return _draw_array_view(cached.get("stack", []))
-	var stack := TableVisualsScript.chip_stack_for_stake(stake, chip_values)
-	if draw_chip_stack_cache.size() >= DRAW_CHIP_STACK_CACHE_LIMIT:
-		draw_chip_stack_cache.clear()
-	draw_chip_stack_cache[cache_key] = {
-		"denominations": chip_values,
-		"stack": stack,
-	}
-	return stack
 
 
 func _vector_to_dict(value: Vector2) -> Dictionary:

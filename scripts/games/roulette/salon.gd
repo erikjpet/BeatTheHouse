@@ -8,11 +8,8 @@ static func patron_foot(index: int) -> Vector2:
 
 
 static func room(s, state: Dictionary, clock: float) -> void:
-	wash(s, Rect2(0, 0, 900, 430), Color("#371827"), Color("#090a19"))
-	# Fluted walnut, two warm sconces and a quilted banquette behind the dealer.
-	for x in range(0, 576, 12):
-		s.draw_rect(Rect2(x, 41, 5, 106), Color("#241622"))
-		s.draw_rect(Rect2(x, 41, 1, 102), Color("#4a2530"))
+	# Keep the sconces and seating in front of the focused venue.
+	wash(s, s.surface_table_band(41, 83), Color(INK, 0.12), Color(INK, 0.48))
 	for x in [37, 362]:
 		var power := 0.095 + 0.008 * cos(clock * 2.0 + x)
 		for i in range(4):
@@ -24,9 +21,9 @@ static func room(s, state: Dictionary, clock: float) -> void:
 	# Keep every seat and its chip stack above the playing field.
 	for j in range(3):
 		var x := patron_foot(j).x - 49
-		wash(s, Rect2(x, 42, 108, 83), Color("#652b3f"), Color("#2e1625"))
+		wash(s, Rect2(x, 42, 108, 83), Color("#652b3f33"), Color("#2e1625eb"))
 		for k in range(6):
-			s.draw_line(Vector2(x + k * 17, 44), Vector2(x + 20 + k * 17, 123), Color("#472033"), 2)
+			s.draw_line(Vector2(x + k * 17, 44), Vector2(x + 20 + k * 17, 123), Color("#47203377"), 2)
 		if j >= state.get("patrons", []).size():
 			var center := Vector2(x + 54, 83)
 			diamond(s, center, Vector2(23, 32), Color("#281724"))
@@ -36,9 +33,9 @@ static func room(s, state: Dictionary, clock: float) -> void:
 		s.draw_rect(Rect2(x, 42, 3, 83), BRASS)
 		s.draw_rect(Rect2(x + 1, 42, 1, 83), GOLD)
 	# The fascia leaves the host's Leave control and the history strip clear.
-	wash(s, Rect2(0, 0, 900, 41), Color("#211c2a"), Color("#0b0d17"))
-	s.draw_rect(Rect2(0, 39, 900, 2), BRASS)
-	s.draw_rect(Rect2(0, 41, 900, 1), GOLD)
+	wash(s, s.surface_table_band(0, 41), Color("#211c2a"), Color("#0b0d17"))
+	s.draw_rect(s.surface_table_band(39, 2), BRASS)
+	s.draw_rect(s.surface_table_band(41, 1), GOLD)
 	diamond(s, Vector2(22, 20), Vector2(11, 15), GOLD)
 	diamond(s, Vector2(22, 20), Vector2(7, 11), INK)
 	diamond(s, Vector2(22, 20), Vector2(3, 6), MINT)
@@ -47,18 +44,21 @@ static func room(s, state: Dictionary, clock: float) -> void:
 
 static func table(s) -> void:
 	# The brass lip runs across the full width behind the fixed layout.
-	s.draw_polygon([Vector2(0, 67), Vector2(240, 67), Vector2(388, 121), Vector2(900, 121),
-		Vector2(900, 344), Vector2(0, 344)], [Color("#240e1d")])
-	s.draw_polygon([Vector2(0, 71), Vector2(238, 71), Vector2(386, 124), Vector2(900, 124),
-		Vector2(900, 344), Vector2(0, 344)], [Color("#7d3942")])
-	s.draw_polygon([Vector2(0, 83), Vector2(236, 83), Vector2(380, 149), Vector2(900, 149),
-		Vector2(900, 344), Vector2(0, 344)], [FELT])
-	wash(s, Rect2(0, 150, 900, 190), FELT, Color("#07352f"))
+	var cloth: Rect2 = s.surface_table_band(150, 190)
+	var left := cloth.position.x
+	var right := cloth.end.x
+	s.draw_polygon([Vector2(left, 67), Vector2(240, 67), Vector2(388, 121), Vector2(right, 121),
+		Vector2(right, 344), Vector2(left, 344)], [Color("#240e1d")])
+	s.draw_polygon([Vector2(left, 71), Vector2(238, 71), Vector2(386, 124), Vector2(right, 124),
+		Vector2(right, 344), Vector2(left, 344)], [Color("#7d3942")])
+	s.draw_polygon([Vector2(left, 83), Vector2(236, 83), Vector2(380, 149), Vector2(right, 149),
+		Vector2(right, 344), Vector2(left, 344)], [FELT])
+	wash(s, cloth, FELT, Color("#07352f"))
 	s.draw_line(Vector2(236, 82), Vector2(380, 149), GOLD, 1)
-	s.draw_rect(Rect2(380, 149, 520, 1), GOLD)
-	s.draw_rect(Rect2(386, 124, 514, 1), BRASS)
+	s.draw_rect(Rect2(380, 149, right - 380, 1), GOLD)
+	s.draw_rect(Rect2(386, 124, right - 386, 1), BRASS)
 	for y in range(153, 340, 5):
-		s.draw_line(Vector2(0, y), Vector2(900, y), Color(0.87, 1, 0.76, 0.021), 1)
+		s.draw_line(Vector2(left, y), Vector2(right, y), Color(0.87, 1, 0.76, 0.021), 1)
 	# Inlay between the wheel and zero. The close-up passes over it.
 	for y in [166, 295]:
 		s.draw_rect(Rect2(402, y, 1, 27), BRASS)
@@ -66,13 +66,13 @@ static func table(s) -> void:
 	diamond(s, Vector2(402, 244), Vector2(10, 34), BRASS)
 	diamond(s, Vector2(402, 244), Vector2(9, 30), FELT)
 	diamond(s, Vector2(402, 244), Vector2(4, 10), GOLD)
-	rail_finish(s, 900, 1.0)
+	rail_finish(s, s.surface_table_band(340, 90), 1.0)
 
 
-static func rail_finish(s, width: float, opacity: float) -> void:
-	wash(s, Rect2(0, 340, width, 90), Color(Color("#47212b"), opacity), Color(Color("#170f1a"), opacity))
+static func rail_finish(s, span: Rect2, opacity: float) -> void:
+	wash(s, span, Color(Color("#47212b"), opacity), Color(Color("#170f1a"), opacity))
 	for y in [340, 343, 426]:
-		s.draw_rect(Rect2(0, y, width, 1), Color(GOLD if y == 340 else BRASS, opacity))
+		s.draw_rect(Rect2(span.position.x, y, span.size.x, 1), Color(GOLD if y == 340 else BRASS, opacity))
 
 
 static func cell(s, rect: Rect2, label: String, ink: Color, straight: bool) -> void:

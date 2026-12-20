@@ -119,6 +119,10 @@ func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> 
 	return restored
 
 
+func uses_room_focus() -> bool:
+	return true
+
+
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var result: Dictionary = super.enter(run_state, environment)
 	result["message"] = "Beat one player to double your bet. Cash out or risk the prize again."
@@ -262,6 +266,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	if settled and not str(last.get("skill_grade", "")).is_empty():
 		guide = "%s   +%d heat    /    " % [str(last.skill_grade).capitalize(), last.suspicion_delta] + guide
 	return GameModule.surface_spec({
+		"room_focus_size": Vector2(VisualStyle.GAME_BOARD_SIZE),
 		"surface_renderer": "dice_table", "surface_renderer_opaque": true,
 		"surface_life": "bar_dice_table", "surface_cast": "dealer_table",
 		"surface_button_navigation": true,

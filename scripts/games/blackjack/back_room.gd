@@ -10,16 +10,16 @@ const OUTRO := {
 
 static func walls(s, console_y: float) -> void:
 	# The salon's transparent wash lets the room outside the duel show through.
-	var size: Vector2 = s.surface_board_size()
-	wash(s, Rect2(Vector2.ZERO, size), Color("#180f1e"), Color("#482127"))
+	var room: Rect2 = s.surface_table_band(0, s.surface_board_size().y)
+	wash(s, room, Color("#180f1e"), Color("#482127"))
 	for side: int in [-1, 1]:
 		for i in range(4):
 			var x := 450.0 + side * (344 + i * 30)
 			s.draw_rect(Rect2(x - 10, 85, 20, 244), Color("#281420"))
 			s.draw_rect(Rect2(x - 12, 85, 2, 244), Color("#633332"))
-	s.draw_rect(Rect2(0, 75, size.x, 2), BRASS)
-	s.draw_rect(Rect2(0, console_y, size.x, size.y - console_y), INK)
-	s.draw_rect(Rect2(0, console_y, size.x, 2), BRASS)
+	s.draw_rect(s.surface_table_band(75, 2), BRASS)
+	s.draw_rect(s.surface_table_band(console_y, room.size.y - console_y), INK)
+	s.draw_rect(s.surface_table_band(console_y, 2), BRASS)
 
 
 static func monitors(s, crowd: String, clock: float) -> void:
