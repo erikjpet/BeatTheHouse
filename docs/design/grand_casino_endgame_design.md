@@ -217,10 +217,12 @@ The showdown is saveable at every phase. Every random choice uses a named
 
 ### Phase 1: Walk
 
-The player gets exactly one choice: keep everything, trash one run-inventory
-item, or hand one item to the Crew when the run established Crew ties.
-Winning Blind Spots hides a discard. Otherwise the guards have a seeded 15%
-chance to spot it and add four Heat. The Crew returns a handed-off item
+The player can keep everything, trash one item, or hand one item to the
+Crew if they established Crew ties earlier in the run.
+Blind Spots ends with a numbered handoff to a Crew runner. If the player
+chose to stash an item, show that item. Otherwise the runner takes a note.
+Only the pocket choice transfers inventory. Winning hides a discard.
+Otherwise the guards have a seeded 15% chance to spot it and add four Heat. The Crew returns a handed-off item
 after either successful duel ending. Failure loses it.
 
 ### Phase 2: Pat-Down
@@ -288,17 +290,18 @@ opening bonuses. The player chooses a stake separately for each game.
 
 | Game | Standard | High stakes |
 | --- | --- | --- |
-| Blind Spots | Plan four steps through the unlit lanes. | Navigate six steps with a second fork. |
+| Blind Spots | Take three steps past the cameras and pass to the runner with the matching number. | Take five steps through a second fork before the pass. |
 | Under Cover | Follow the lucky seven through two swaps. | Follow four faster swaps. |
-| The Bell Code | Repeat three rings in order. | Remember five rings. |
+| Bank Shot | Bank a chip off the brass rail into the gold pocket in two shots. | Sink two pockets in three shots. Switch sides after the first hit. |
 | Two Hands | Place three cards to make two totals of 21. | Split five cards between the hands. |
 | Read the Deal | Recognize one deal from the shoe or thumb tell, or call it clean. | Read two different deals correctly. |
 
 Standard awards four chips to the player for a win or three to Rourke for a
 miss. High stakes doubles both amounts. Passing pays Rourke one chip. Neither
 side loses chips from its existing stack. There is no deadline to answer.
-The cups, bells and deal can be replayed. Reduced motion gives the player
-control of each swap and ring and shows the tell as a static clue.
+The cups and deal can be replayed. Reduced motion gives the player control
+of each swap, resolves the same bank path instantly and shows the tell as a
+static clue.
 
 Settle each game once with the underlying decision. Add the bonuses after
 the normal stack calculation and minimum. **Table terms** shows both totals

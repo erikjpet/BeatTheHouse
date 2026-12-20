@@ -7,22 +7,23 @@ const Art := preload("res://scripts/ui/rourke/escort_art.gd")
 const Ledger := preload("res://scripts/ui/rourke/ledger_copy.gd")
 const Model := preload("res://scripts/core/casino/grand_casino_showdown_model.gd")
 const EVENT := RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
+const BlindSpots := preload("res://scripts/ui/rourke/blind_spots.gd")
 const GAMES := [
-	preload("res://scripts/ui/rourke/blind_spots.gd"),
+	BlindSpots,
 	preload("res://scripts/ui/rourke/search_shuffle.gd"),
-	preload("res://scripts/ui/rourke/desk_knock.gd"),
+	preload("res://scripts/ui/rourke/bank_shot.gd"),
 	preload("res://scripts/ui/rourke/split_twenty_one.gd"),
 	preload("res://scripts/ui/rourke/read_deal.gd"),
 ]
-const TITLES := ["Blind Spots", "Under Cover", "The Bell Code", "Two Hands", "Read the Deal"]
+const TITLES := ["Blind Spots", "Under Cover", "Bank Shot", "Two Hands", "Read the Deal"]
 const RULES := [
-	"Find a path past the cameras.",
+	"Dodge the cameras. Deliver a note to the Crew.",
 	"Follow the hidden chip through the shuffle.",
-	"Play back the order of Rourke’s bells.",
+	"Bank a chip off the brass rail into the gold pocket.",
 	"Split the cards to make two hands of 21.",
 	"Spot a clean deal, a rigged shoe or a hidden card.",
 ]
-const LENGTHS := ["4 or 6 steps", "2 or 4 swaps", "3 or 5 rings", "3 or 5 cards", "1 or 2 deals"]
+const LENGTHS := ["3 or 5 steps and a handoff", "2 or 4 swaps", "1 or 2 pockets", "3 or 5 cards", "1 or 2 deals"]
 const FRAME := Vector2(840, 528)
 const VIEW := Vector2(720, 200)
 const SOUNDS := ["blackjack_chip", "blackjack_deal", "blackjack_stand"]
@@ -253,9 +254,9 @@ func _review(choice: Dictionary, can_change: bool) -> void:
 	prompt_label.text = RULES[0]
 	match method:
 		"crew":
-			prompt_label.text = "Pass %s to the Crew. Win the duel to get it back." % _names([item])
+			prompt_label.text = "Get %s to the Crew. Survive to get it back." % _names([item])
 		"trash":
-			prompt_label.text = "Ditch %s for good. Beat the cameras to avoid Heat." % _names([item])
+			prompt_label.text = "Ditch %s for good. Pass the Crew a note unseen to avoid Heat." % _names([item])
 	hint.text = _cost(search)
 	if search.tier == "blatant":
 		if can_change:
@@ -303,6 +304,8 @@ func _start(raised: bool) -> void:
 	var attempt := int(app.run_state.narrative_flags.get("grand_casino_showdown_attempt", 1))
 	var rng := app.run_state.create_rng("rourke_side_games").fork("%d:%d:%s" % [attempt, challenge, high])
 	game.configure_seed(rng.seed_value)
+	if game is BlindSpots and method == "crew":
+		game.set_parcel(item, _names([item]))
 	if game.has_signal("sounded"):
 		game.connect("sounded", _sound)
 	game.start(high, reduced)

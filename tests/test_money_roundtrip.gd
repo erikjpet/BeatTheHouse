@@ -132,6 +132,7 @@ func _run() -> void:
 		elif game_id == "scratch_tickets":
 			await _check_ticket_surface_cash_in(game_id, "scratch_ticket_clerk", "redeem_scratch_winners")
 			_check_scratched_wallet()
+			await _check_practice_scratch_mat()
 			await _check_queue_heat_feedback()
 		elif game_id == "pull_tabs":
 			_check_pull_tab_set_price()
@@ -1338,6 +1339,34 @@ func _check_ticket_room_source(game_id: String, run: RunState, cabinet: GameModu
 		_fail(game_id, "room source differs from the cabinet for a pending paid ticket")
 	if run.to_dict() != saved:
 		_fail(game_id, "room projection changed the saved run")
+
+
+func _check_practice_scratch_mat() -> void:
+	const GAME := "scratch_tickets"
+	app.close_game_test_menu()
+	app.test_game = GAME
+	if not app.start_game_test_session(GAME).get("ok", false):
+		_fail(GAME, "could not open the practice scratch machine")
+		return
+	var run := app.run_state
+	var cabinet := app.current_game
+	await _tick()
+	await _click("scratch_buy", 200)
+	cabinet.call("advance_line", run, run.current_environment, 10.0, true, app.test_time)
+	await _click("scratch_collect_tray")
+	await _click("open_inventory_scratch")
+	var mat = app.ticket_desk.mat
+	if app.run_state != run or app.current_game != cabinet or mat == null or not mat.visible or mat.ids.size() != 3:
+		_fail(GAME, "opening the mat must keep all three practice purchases in the same session")
+		return
+	var cash := run.bankroll
+	mat._select(0)
+	mat.primary_button.pressed.emit()
+	mat._put_away()
+	await _click("open_inventory_scratch")
+	if not mat.visible or mat.ids.size() != 2 or run.bankroll != cash:
+		_fail(GAME, "closing mid-scratch should file exactly one practice ticket without cashing out")
+	mat._put_away()
 
 
 func _check_queue_heat_feedback() -> void:

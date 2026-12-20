@@ -5,13 +5,17 @@ extends "res://scripts/ui/rourke/side_game.gd"
 const Table := preload("res://scripts/games/blackjack/duel_table.gd")
 const Room := preload("res://scripts/games/blackjack/back_room.gd")
 const Art := preload("res://scripts/ui/rourke/escort_art.gd")
-const Wardrobe := preload("res://scripts/ui/character_wardrobe.gd")
 const Display := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
 const PACK := Vector2(569, 87)
 const UP := Vector2(278, 99)
 const HOLE := Vector2(363, 99)
-const REST := Vector2(468, 20)
-const DRAW := Vector2(588, 34)
+const REST := Vector2(465, 21)
+const DRAW := Vector2(617, 10)
+const OUTLINE := Color("#271427")
+const SHADE := Color("#623537")
+const SKIN := Color("#a8664d")
+const LIGHT := Color("#ce8961")
+const NAIL := Color("#e4ae86")
 const DEAL_TIME := 3.45
 const SCALE := 1.6
 
@@ -135,44 +139,48 @@ func advance(delta: float) -> void:
 
 
 func _draw() -> void:
-	var t := _elapsed if _phase == Phase.DEALING else DEAL_TIME
+	var t := _elapsed if _phase in [Phase.READY, Phase.DEALING] else DEAL_TIME
 	var freeze := _phase in [Phase.REVIEW, Phase.DONE] or (_reduced and _phase == Phase.CALL)
 	var tap := 0.0
+	var reach := 0.0
 	var hold := 0.0
 	if _tell() == Tell.SHOE:
 		var distance := minf(absf(t - 0.32), absf(t - 0.75))
 		tap = 1.0 if freeze else 1.0 - smoothstep(0.04, 0.19, distance)
 	elif _tell() == Tell.HIDDEN:
-		hold = 1.0 if freeze else smoothstep(2.18, 2.49, t) * (1.0 - smoothstep(3.04, 3.41, t))
+		# Clear the right edge before the thumb slides under the corner.
+		reach = 1.0 if freeze else smoothstep(2.28, 2.47, t) * (1.0 - smoothstep(3.23, 3.44, t))
+		hold = 1.0 if freeze else smoothstep(2.47, 2.67, t) * (1.0 - smoothstep(3.04, 3.23, t))
 	var first := smoothstep(0.97, 1.53, t)
 	var second := smoothstep(1.85, 2.35, t)
-	var palm := REST.lerp(DRAW, smoothstep(0.0, 0.19, t))
-	palm = palm.lerp(UP + Vector2(22, -55), first)
-	palm = palm.lerp(DRAW, smoothstep(1.54, 1.84, t))
-	palm = palm.lerp(HOLE + Vector2(22, -55), second)
-	palm = palm.lerp(REST, smoothstep(2.36, 2.65, t))
-	palm = palm.lerp(DRAW + Vector2(-12, 25), tap)
-	palm = palm.lerp(HOLE + Vector2(68, 5), hold).round()
+	var deal := smoothstep(0.0, 0.21, t) * (1.0 - smoothstep(2.35, 2.65, t))
+	var wrist := DRAW
+	var reset := smoothstep(1.48, 1.84, t)
+	var pitch := first * (1.0 - reset)
+	wrist = wrist.lerp(UP + Vector2(69, -84), pitch)
+	wrist = wrist.lerp(HOLE + Vector2(63, -78), second)
+	wrist.y -= 20 * sin(PI * reset) + 8 * sin(PI * first) + 5 * sin(PI * second)
+	wrist = REST.lerp(wrist, deal)
+	wrist = wrist.lerp(Vector2(598, 34), tap)
+	wrist = wrist.lerp(Vector2(466, 52), reach).lerp(Vector2(448, 76), hold).round()
+	var tilt := lerpf(0.17, 0.33 + 0.20 * pitch + 0.09 * second, deal) - 0.16 * tap
+	tilt = lerpf(tilt, 0.07, reach)
+	var grip := lerpf(0.12, 0.49, deal) + 0.34 * tap
+	grip = lerpf(grip, 0.65, reach)
 	_felt()
 	_shoe(tap)
-	var other := Vector2(180, 21 + roundf(sin(_clock * 2.1) * 1.5))
-	_hand(other, -1)
-	_thumb(other, -1, 0)
+	var other := Vector2(173, 22 + roundf(sin(_clock * 2.1)))
+	_hand(other, -1, -0.14, 0.24, 0)
 	if first > 0:
 		_card(UP, first, true, 0.0)
-	# At the swap the corner rides on the thumb. Otherwise the dealer
-	# pushes the back of the card and withdraws his whole hand together.
-	if hold > 0:
-		_thumb(palm, 1, hold)
-	if second > 0:
+	# During the lift the packet covers the thumb, but never the fingers.
+	if second > 0 and hold <= 0:
 		_card(HOLE, second, false, hold)
-	_hand(palm, 1)
-	if hold <= 0:
-		_thumb(palm, 1, 0)
+	_hand(wrist, 1, tilt, grip, hold)
 	if tap > 0.4:
 		_impact(tap, freeze or t > 0.55)
 	if hold > 0.5:
-		Art._glint(self, HOLE + Vector2(39, 36), 8, Table.GOLD)
+		Art._glint(self, HOLE + Vector2(37, 24), 7, Table.GOLD)
 
 
 func _felt() -> void:
@@ -225,46 +233,113 @@ func _card(target: Vector2, amount: float, face_up: bool, hold: float) -> void:
 	var turn := smoothstep(0.32, 0.83, amount) if face_up else 0.0
 	var width := maxf(0.035, absf(cos(turn * PI)))
 	var half := Table.CARD * SCALE * 0.5
-	var center := base - Vector2(0, 18 * lift + 7 * hold)
-	draw_rect(Rect2(base - half + Vector2(3, 5), half * 2.0), Table.SHADOW)
-	draw_set_transform(center, -0.13 * lift - 0.09 * hold, Vector2(width, 1))
+	var center := base - Vector2(0, (12 if face_up else 6) * lift + 9 * hold)
+	var shadow_size := Vector2(half.x * width, half.y)
+	draw_rect(Rect2(base - shadow_size + Vector2(3, 5), shadow_size * 2.0), Table.SHADOW)
+	draw_set_transform(center, -0.13 * lift - 0.07 * hold, Vector2(width, 1))
 	if turn < 0.5:
 		Table.back(self, Rect2(-half, half * 2.0))
+		if hold > 0:
+			var corner := 19.0 * hold
+			draw_colored_polygon([half, half - Vector2(corner, 0), half - Vector2(0, corner)], Table.IVORY)
+			draw_line(half - Vector2(corner, 0), half - Vector2(0, corner), Table.GOLD, 2)
 	else:
 		var face := {"rank": 9, "suit": 1} if _round == 0 else {"rank": 12, "suit": 0}
 		Table.card(self, face, -half, SCALE)
 	draw_set_transform(Vector2.ZERO, 0.0)
 
 
-func _hand(p: Vector2, side: int) -> void:
-	Room._pool(self, p + Vector2(3, 17), Vector2(48, 53), Table.SHADOW)
-	Wardrobe.draw_sleeve(self, Vector2(360 + side * 84, -97), p - Vector2(0, 14), side, 5.4, Art.SUIT, Table.IVORY)
-	Art._box(self, p, -21, -32, 42, 10, Table.IVORY)
-	Art._box(self, p, -22, -32, 44, 3, Table.GOLD)
-	Art._box(self, p, -24, -22, 48, 48, Art.INK)
-	Art._box(self, p, -22, -22, 44, 46, Art.SKIN)
-	Art._box(self, p, -20, -18, 36, 6, Art.BLUSH)
-	for i in 4:
-		var finger := p + Vector2((i * 11 - 16) * side, 10)
-		var length: int = [28, 32, 29, 21][i]
-		Art._box(self, finger, -6, 5, 12, length, Art.INK)
-		Art._box(self, finger, -5, 0, 10, length + 2, Art.SKIN)
-		Art._box(self, finger, -4, 0, 8, 4, Art.BLUSH)
-		Art._box(self, finger, -3, length - 6, 6, 6, Art.BLUSH)
+func _facet(ink: Color, xy: Array) -> void:
+	var path := PackedVector2Array()
+	for i in range(0, xy.size(), 2):
+		path.append(Vector2(xy[i], xy[i + 1]))
+	draw_colored_polygon(path, ink)
+
+
+# Both hands share a wrist origin with their sleeves. Mirror the resting
+# pose so the thumbs face one another across the two cards.
+func _hand(wrist: Vector2, side: int, tilt: float, grip: float, hold: float) -> void:
+	var mirror := Vector2(side, 1)
+	var shadow := wrist + Vector2(3, 48).rotated(tilt)
+	Room._pool(self, shadow, Vector2(53, 64), Table.SHADOW)
+	draw_set_transform(wrist, tilt, mirror)
+	_thumb(hold)
+	if hold > 0:
+		draw_set_transform(Vector2.ZERO, 0)
+		_card(HOLE, 1.0, false, hold)
+		draw_set_transform(wrist, tilt, mirror)
+	_facet(OUTLINE, [-19,-3, 19,-3, 20,7, 28,24, 28,40, 23,47, -24,49, -29,41, -29,25, -20,7])
+	_facet(SHADE, [-17,-1, 17,-1, 18,8, 26,24, 26,40, 23,44, -23,47, -27,40, -27,26, -18,8])
+	_facet(SKIN, [-17,3, 14,3, 15,10, 23,25, 22,37, 15,43, -22,45, -26,38, -26,26, -18,11])
+	_facet(LIGHT, [-17,8, -12,8, -15,21, -22,34, -25,33, -25,26])
+	_facet(LIGHT, [-8,12, -4,9, -3,26, -8,35, -10,34])
+	_facet(Color("#b37454"), [2,10, 5,10, 12,28, 11,34, 7,33])
+	# The pinky and ring finger fold first. Index and middle stay on the stock.
+	_digit(Vector2(21, 35), 30, 5, 6, grip, 14)
+	_digit(Vector2(9, 39), 39, 6, 3, grip, 16)
+	_digit(Vector2(-5, 41), 44, 7, -1, grip, 9)
+	_digit(Vector2(-19, 40), 39, 7, -5, grip, 5)
 	if side == 1:
-		Art._box(self, p, 0, 14, 12, 9, Table.GOLD)
-		Room.diamond(self, p + Vector2(6, 18), Vector2(5, 6), Art.SILK)
-		Art._box(self, p, 3, 15, 3, 3, Table.IVORY)
+		_signet()
+	_cuff()
+	draw_set_transform(Vector2.ZERO, 0)
 
 
-func _thumb(p: Vector2, side: int, hold: float) -> void:
-	var joint := p + Vector2(-32 * side, 15 + 13 * hold)
-	var tip := joint + Vector2(-side * (5 + 14 * hold), 12)
-	var path := PackedVector2Array([p - Vector2(15 * side, 6), joint, tip])
-	draw_polyline(path, Art.INK, 18)
-	draw_polyline(path, Art.SKIN, 14)
-	draw_line(joint + Vector2(-3 * side, -1), tip, Art.BLUSH, 6)
-	draw_circle(tip, 7, Art.BLUSH)
+func _digit(root: Vector2, length: int, width: int, splay: int, grip: float, curl: int) -> void:
+	var h := length - roundi(grip * curl)
+	var bend := roundi(splay * (1.0 - grip) - 3 * grip)
+	var tip := root + Vector2(bend, h)
+	var joint := root + Vector2(roundi(bend * 0.4), roundi(h * 0.55))
+	var r := Vector2(width, 0)
+	var narrow := Vector2(width - 1, 0)
+	var pad := tip - Vector2(0, 4)
+	var contour := PackedVector2Array([root - r, joint - r, pad - narrow,
+		tip - Vector2(2, 0), tip + Vector2(2, 0), pad + narrow, joint + r, root + r])
+	draw_colored_polygon(contour, SKIN)
+	draw_colored_polygon([root + r, joint + r, pad + narrow, tip + Vector2(2, 0),
+		tip - Vector2(2, 0), pad + narrow - Vector2(3, 1), joint + r - Vector2(3, 1)], SHADE)
+	draw_polyline(contour, OUTLINE, 2)
+	draw_rect(Rect2(root - Vector2(width - 2, 3), Vector2(width + 1, 5)), LIGHT)
+	draw_line(root - r + Vector2(3, 4), joint - r + Vector2(3, -2), LIGHT, 2)
+	draw_rect(Rect2(joint - Vector2(3, 1), Vector2(6, 2)), SHADE)
+	if h >= 23:
+		draw_rect(Rect2(tip - Vector2(3, 10), Vector2(6, 6)), LIGHT)
+		draw_rect(Rect2(tip - Vector2(3, 9), Vector2(5, 3)), NAIL)
+
+
+func _thumb(hold: float) -> void:
+	var x := -39 - roundi(19 * hold)
+	var y := 58 - roundi(11 * hold)
+	_facet(OUTLINE, [-17,8, -30,19, -37,30, x-7,y-10, x-7,y-4, x-3,y, x+4,y,
+		x+8,y-5, -24,39, -14,32])
+	_facet(SKIN, [-17,10, -29,21, -35,31, x-5,y-9, x-5,y-5, x-2,y-2, x+3,y-2,
+		x+6,y-6, -23,37, -14,32])
+	_facet(LIGHT, [-20,16, -32,31, x-4,y-9, x-1,y-8, -28,32])
+	draw_line(Vector2(-37, 35), Vector2(-32, 38), SHADE, 2)
+	draw_rect(Rect2(x-3, y-11, 6, 6), NAIL)
+
+
+func _signet() -> void:
+	draw_rect(Rect2(2, 43, 14, 10), Table.INK)
+	draw_rect(Rect2(2, 44, 14, 7), Table.BRASS)
+	draw_rect(Rect2(2, 44, 11, 4), Table.GOLD)
+	Room.diamond(self, Vector2(9, 47), Vector2(7, 7), Table.GOLD)
+	Room.diamond(self, Vector2(9, 47), Vector2(5, 5), Table.WINE)
+	Room.diamond(self, Vector2(9, 46), Vector2(4, 3), Art.SILK)
+	draw_rect(Rect2(6, 44, 3, 2), Table.IVORY)
+
+
+func _cuff() -> void:
+	_facet(Art.INK, [-34,-110, 34,-110, 28,-10, 22,-8, 22,2, -23,2, -23,-8, -28,-8])
+	_facet(Art.SUIT, [-31,-110, 31,-110, 25,-13, -26,-13])
+	_facet(Color("#323550"), [-25,-105, -17,-105, -13,-25, -22,-15])
+	_facet(Color("#252b42"), [22,-61, 25,-18, 5,-18])
+	draw_rect(Rect2(-25, -17, 50, 3), Art.GUARD)
+	draw_rect(Rect2(-21, -10, 41, 10), Color("#cfad90"))
+	draw_rect(Rect2(-21, -10, 34, 7), Table.IVORY)
+	draw_rect(Rect2(-20, -10, 4, 9), Color.WHITE)
+	draw_rect(Rect2(10, -9, 8, 8), Table.BRASS)
+	Room.diamond(self, Vector2(14, -6), Vector2(4, 4), Table.GOLD)
 
 
 func _impact(amount: float, twice: bool) -> void:
