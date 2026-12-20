@@ -79,6 +79,7 @@ func build_event_choice_popup_overlay() -> void:
 	app.event_choice_popup_choices_list.custom_minimum_size.x = FoundationMain.EVENT_CHOICE_POPUP_BASE_SIZE.x - float(VisualStyle.SPACE_6 * 2)
 	app.event_choice_popup_choices_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	app.event_choice_popup_content_stack.add_child(app.event_choice_popup_choices_list)
+	app.popup_choices.build_decision_panel()
 
 
 func build_talk_dock() -> void:
@@ -599,6 +600,9 @@ func route_topmost_modal_cancel() -> bool:
 		app.structured_hud.close_details()
 		return true
 	if app._event_choice_popup_is_visible():
+		if app.pending_event_choice_popup_snapshot.get("choosing_table", false):
+			app.popup_choices.choose_table_destination("back")
+			return true
 		if app.popup_choices.rourke_call_notice_visible():
 			app.popup_choices.focus_first_event_choice()
 			return true

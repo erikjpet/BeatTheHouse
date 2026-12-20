@@ -104,6 +104,7 @@ const SCREEN_EVENT := "EVENT"
 const SCREEN_ITEMS := "ITEMS"
 const SCREEN_TRAVEL := "TRAVEL"
 const CONTEXT_MODE_ROOM := "room"
+const MACHINE_GAME_IDS := ["slot", "pull_tabs", "scratch_tickets", "coin_pusher", "video_poker"]
 const CONTEXT_MODE_GAME := "game"
 const CONTEXT_MODE_EVENT := "event"
 const CONTEXT_MODE_ITEM := "item"
@@ -539,11 +540,19 @@ var boot_start_msec := 0
 var event_choice_popup_overlay: Control
 var rourke_call_scrim: ColorRect
 var event_choice_popup_panel: PanelContainer
-var event_choice_popup_title_label: Label
-var event_choice_popup_summary_label: Label
-var event_choice_popup_scroll: ScrollContainer
+var event_choice_popup_title_label: Label:
+	get:
+		return popup_choices.decision.ticket.title if popup_choices.decision_active() else event_choice_popup_title_label
+var event_choice_popup_summary_label: Label:
+	get:
+		return popup_choices.decision.ticket.summary if popup_choices.decision_active() else event_choice_popup_summary_label
+var event_choice_popup_scroll: ScrollContainer:
+	get:
+		return popup_choices.decision.scroll if popup_choices.decision_active() else event_choice_popup_scroll
 var event_choice_popup_content_stack: VBoxContainer
-var event_choice_popup_choices_list: VBoxContainer
+var event_choice_popup_choices_list: Container:
+	get:
+		return popup_choices.decision.actions if popup_choices.decision_active() else event_choice_popup_choices_list
 var event_choice_popup_previous_focus_owner: Control
 var talk_dock
 var talk_dock_avoid_sync_active := false
@@ -2936,6 +2945,7 @@ func _set_current_screen(screen_id: String) -> void:
 		inventory_ui.request_crystal_ball_refresh()
 		_invalidate_run_screen_layout()
 	if screen_id == SCREEN_START and previous_screen != SCREEN_START:
+		popup_choices.clear_receipt()
 		run_configuration.refresh_menu_seed_text()
 		game_audio.play_main_menu_music()
 
@@ -4141,6 +4151,22 @@ func _tutorial_forced_event_choice(event_id: String) -> String:
 		return ""
 	var choices: Dictionary = run_state.challenge_modifiers().get("tutorial_forced_event_choices", {}) if typeof(run_state.challenge_modifiers().get("tutorial_forced_event_choices", {})) == TYPE_DICTIONARY else {}
 	return str(choices.get(event_id.strip_edges(), "")).strip_edges()
+
+
+func _show_event_decision(entry: Dictionary) -> void:
+	popup_choices.show_event_decision(entry)
+
+
+func _show_event_receipt(result: Dictionary) -> void:
+	popup_choices.show_receipt(result)
+
+
+func _animate_decision_exit(choice_id: String) -> void:
+	popup_choices.animate_decision_exit(choice_id)
+
+
+func _table_change_targets() -> Dictionary:
+	return cabinet_entry.table_change_targets()
 
 
 func _position_event_choice_popup() -> void:

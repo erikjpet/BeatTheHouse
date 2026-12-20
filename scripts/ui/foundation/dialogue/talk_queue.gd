@@ -105,7 +105,44 @@ func _source_allows_action_triggered_events(source: String) -> bool:
 	return normalized != "lender"
 
 
-func enqueue_triggered_events_for_context(source: String, context: Dictionary, environment: Dictionary) -> bool:
+func _winning_wager_for_event(context: Dictionary) -> bool:
+	if context.get("source") not in ["game_action", "game_hook", "environment_game"] or str(context.get("game_id", "")).is_empty():
+		return false
+	var result := app.report_view.recent_result_readonly()
+	var deltas: Dictionary = result.get("deltas", {})
+	# A returned stake can increase the wallet on a push. Prefer the round net.
+	var net := int(result.get("outcome_bankroll_delta", result.get("round_net_delta", deltas.get("round_net_delta",
+		result.get("currency_delta", result.get("chips_delta", result.get("bankroll_delta", 0)))))))
+	return net > 0 and bool(result.get("won", true)) and not app.wager_gate.current_wager_activity_incomplete()
+
+
+# Gate new interruptions at the action that caused them. Already queued events
+# from earlier saves can still be answered, even if restored on the floor.
+func _world_choice_available(event_id: String, context: Dictionary, environment: Dictionary) -> bool:
+	match event_id:
+		"machine_jam":
+			return app.current_game != null and app.current_screen == FoundationMain.SCREEN_GAME \
+				and app.current_game.get_id() in FoundationMain.MACHINE_GAME_IDS and context.get("game_id") == app.current_game.get_id()
+		"lucky_streak_temptation":
+			return _winning_wager_for_event(context)
+		"health_inspector", "inspector_return":
+			return app.run_state.bankroll > (20 if event_id == "health_inspector" else 35) \
+				and not app.wager_gate.current_wager_activity_incomplete() and not app.events.inspector_exit_route().is_empty()
+		"pit_boss_sweep":
+			return not app.run_state.grand_casino_duel_active(environment) and not app.wager_gate.current_wager_activity_incomplete() \
+				and bool(app.run_state.pit_boss_watch_status(environment).get("active", false))
+		"lights_out", "eye_in_the_sky":
+			if app.current_screen != FoundationMain.SCREEN_GAME or not app.events.blackout_can_leave_game():
+				return false
+			if event_id == "lights_out":
+				return bool(app.run_state.pit_boss_watch_status(environment).get("active", false))
+			return not app._table_change_targets().is_empty()
+		"heat_at_exit":
+			return not app.run_state.is_terminal()
+	return true
+
+
+func enqueue_triggered_events_for_context(source: String, context: Dictionary, environment: Dictionary, departure_cadence: Dictionary = {}) -> bool:
 	if app.run_state == null or app.library == null:
 		return false
 	var local_flags_value: Variant = environment.get("local_narrative_flags", {})
@@ -136,19 +173,24 @@ func enqueue_triggered_events_for_context(source: String, context: Dictionary, e
 		var event_id := str(event_definition.get("id", ""))
 		var trigger: Dictionary = event_definition.get("trigger", {}) if typeof(event_definition.get("trigger", {})) == TYPE_DICTIONARY else {}
 		var trigger_type := str(trigger.get("type", "manual"))
-		if not app.run_state.event_cadence_allows_world_event(event_id, trigger_type, source, event_definition):
+		var exit_visit := departure_cadence if trigger_type == "travel" else {}
+		if not app.run_state.event_cadence_allows_world_event(event_id, trigger_type, source, event_definition, exit_visit):
 			continue
 		var event_module := _cached_triggered_event_module(event_definition)
 		if event_module == null:
 			continue
 		if not event_module.can_trigger(app.run_state, environment, context):
 			continue
+		if not _world_choice_available(event_id, context, environment):
+			continue
 		if event_id == "crew_favor_delivery":
 			if app.run_state.enqueue_triggered_event(event_id, source, context, triggered_entry_overrides(event_definition), environment):
 				enqueued = true
 				break
 			continue
-		if trigger_type == "random":
+		# In a monitored room the timed camera competes for the same visit
+		# slot as a blackout or sweep instead of preempting both every time.
+		if trigger_type == "random" or (event_id == "eye_in_the_sky" and bool(app.run_state.pit_boss_watch_status(environment).get("active", false))):
 			candidates.append({"id": event_id, "trigger": trigger, "event": event_definition})
 		elif ["timed", "travel"].has(trigger_type):
 			if trigger_type == "travel":
@@ -158,7 +200,7 @@ func enqueue_triggered_events_for_context(source: String, context: Dictionary, e
 				if travel_chance < 100 and cadence_rng.randi_range(1, 100) > travel_chance:
 					continue
 			if app.run_state.enqueue_triggered_event(event_id, source, context, triggered_entry_overrides(event_definition), environment):
-				app.run_state.event_cadence_note_event_enqueued(event_id, not app.run_state.event_cadence_event_bypasses_budget(event_id, trigger_type, source, event_definition))
+				app.run_state.event_cadence_note_event_enqueued(event_id, not app.run_state.event_cadence_event_bypasses_budget(event_id, trigger_type, source, event_definition), exit_visit)
 				enqueued = true
 				break
 	if enqueued:
@@ -523,34 +565,9 @@ func _show_triggered_event_popup(entry: Dictionary) -> bool:
 	if event_option.is_empty():
 		app.run_state.complete_triggered_event_resolution(event_id)
 		return false
-	var choices := FoundationMain.JsonCoerceScript._copy_array(event_option.get("choices", []))
-	var title := str(event_option.get("display_name", event_id))
-	var summary := str(event_option.get("summary", "Something interrupts the room."))
-	app.popup_choices.begin(title, summary, {
-		"visible": true,
-		"blocking": true,
-		"popup_type": "triggered_event",
-		"interaction_kind": "event",
-		"dismissible": false,
-		"event_id": event_id,
-		"trigger_context": context,
-		"summary": str(event_option.get("summary", "")),
-		"choices": choices,
-	})
-	for choice_value in choices:
-		if typeof(choice_value) != TYPE_DICTIONARY:
-			continue
-		var choice: Dictionary = choice_value
-		app.popup_choices.add_card(
-			str(choice.get("label", choice.get("id", ""))),
-			str(choice.get("text", "")),
-			Callable(app, "resolve_event_choice").bind(event_id, str(choice.get("id", ""))),
-			false,
-			choice.get("attribute_badges", []),
-			event_id,
-			str(choice.get("id", ""))
-		)
-	app.popup_choices.present_event_choice_popup()
+	event_option["event_id"] = event_id
+	event_option["trigger_context"] = context
+	app._show_event_decision(event_option)
 	return true
 
 

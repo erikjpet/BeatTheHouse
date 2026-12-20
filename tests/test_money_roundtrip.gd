@@ -506,21 +506,22 @@ func _check_blackjack_cufflinks() -> void:
 
 func _check_eye_in_the_sky() -> void:
 	const EVENT := "eye_in_the_sky"
-	for choice in ["press_anyway", "change_table"]:
-		if (await _play("blackjack", false)).is_empty():
-			return
-		var game := app.current_game
-		var run := app.run_state
-		var settled := app.last_game_result.duplicate(true)
-		var chips := run.grand_casino_chips
-		if not run.enqueue_triggered_event(EVENT, "event", {}, app._triggered_entry_overrides(app.library.event(EVENT))) \
-				or not app._show_next_pending_triggered_event() \
-				or not app.activate_event_choice_action(EVENT, choice):
-			_fail("blackjack", "could not resolve Eye in the Sky at the settled table")
-			return
-		if app.current_screen != app.SCREEN_GAME or app.current_game != game \
-				or run.grand_casino_chips != chips or app.last_game_result != settled:
-			_fail("blackjack", "Eye in the Sky lost the active table or its settlement")
+	# This practice room only has one table. The switch is covered on the Grand floor.
+	if (await _play("blackjack", false)).is_empty():
+		return
+	var game := app.current_game
+	var run := app.run_state
+	var settled := app.last_game_result.duplicate(true)
+	var chips := run.grand_casino_chips
+	var cash := run.bankroll
+	if not run.enqueue_triggered_event(EVENT, "event", {}, app._triggered_entry_overrides(app.library.event(EVENT))) \
+			or not app._show_next_pending_triggered_event() \
+			or not app.activate_event_choice_action(EVENT, "press_anyway"):
+		_fail("blackjack", "could not resolve Eye in the Sky at the settled table")
+		return
+	if app.current_screen != app.SCREEN_GAME or app.current_game != game or app.last_game_result != settled \
+			or run.grand_casino_chips != chips or run.bankroll != cash + 30 or app.last_hook_result.get("suspicion_delta") != 20:
+		_fail("blackjack", "keeping the table changed its settlement or lost the promotion payout and Heat")
 
 
 func _check_blackjack_cached_history() -> void:

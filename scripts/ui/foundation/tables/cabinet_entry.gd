@@ -13,6 +13,64 @@ func _init(scene: FoundationMain) -> void:
 	app = scene
 
 
+func table_change_targets() -> Dictionary:
+	if app.current_game == null or app.run_state == null or app.game_exit_settle_active or app.run_state.is_terminal() \
+			or app.run_state.grand_casino_duel_active(app.run_state.current_environment) or app._closing_time_blocks_environment_actions() \
+			or app.current_game.requires_chunked_exit_settle(app.run_state, app.run_state.current_environment):
+		return {}
+	var environment := app.run_state.current_environment
+	var states: Dictionary = environment.get("game_states", {})
+	var tables := {}
+	var machines := {}
+	# Use the same physical objects as the room. A barred table can still
+	# be inspected on the floor, so check playability independently of focus.
+	for object: Dictionary in app._interactable_object_view_list():
+		if object.get("object_type") != FoundationMain.CONTEXT_MODE_GAME or not object.get("enabled", false) \
+				or not object.get("interactive", true) or object.get("confirm_action_id") != "enter_game":
+			continue
+		var game_id := str(object["source_id"])
+		var object_id := str(object["object_id"])
+		var target_key := app.room_catalog.game_state_key_from_object_id(object_id, game_id)
+		# Several cabinets can share one game module. Exclude the occupied
+		# seat by its physical key, not every machine in the bank.
+		if target_key == app.current_game_state_key or game_id not in environment.get("game_ids", []):
+			continue
+		var state: Dictionary = states.get(target_key, {})
+		if not _table_can_take_wager(game_id, state):
+			continue
+		var targets := machines if game_id in FoundationMain.MACHINE_GAME_IDS else tables
+		targets[object_id] = {"id": object_id, "game_id": game_id, "state_key": target_key, "label": str(object["label"]), "enabled": true}
+	# Prefer another table for a direct, single-step response.
+	tables.merge(machines)
+	return tables
+
+
+func _table_can_take_wager(game_id: String, state: Dictionary) -> bool:
+	var game := app._game_module_for_id(game_id)
+	if game == null or state.get("barred", false) or state.get("table_barred", false) \
+			or state.get("street_dispersed", false) or state.get("locked_down", false):
+		return false
+	var environment := app.run_state.current_environment
+	# Fixed-price machines can cost more than their generic one-credit floor.
+	if game_id == "pull_tabs" and state.has("deals"):
+		for deal: Dictionary in state["deals"]:
+			var price := maxi(1, int(deal.get("price", 1)))
+			if int(deal.get("remaining", 0)) > 0 and app.run_state.preview_grand_casino_wager_funding(game_id, price, environment).get("ok", false):
+				return true
+		return false
+	if game_id == "video_poker" and state.has("coin_denominations"):
+		var hands := maxi(1, int(state.get("multi_hand_count", 1)))
+		for coin: Dictionary in state["coin_denominations"]:
+			var bet := hands * maxi(1, int(coin.get("credits", 1)))
+			if app.run_state.preview_grand_casino_wager_funding(game_id, bet, environment).get("ok", false):
+				return true
+		return false
+	# Avoid slot.actions() here. It initializes a cabinet even on Back.
+	var minimum := 2 if game_id == "slot" else int(game.actions(app.run_state, environment).get("stake_floor", 1))
+	minimum = maxi(minimum, int(state.get("table_minimum", 1)))
+	return bool(app.run_state.preview_grand_casino_wager_funding(game_id, minimum, environment).get("ok", false))
+
+
 func enter_first_available_game() -> void:
 	if app.run_state == null:
 		return

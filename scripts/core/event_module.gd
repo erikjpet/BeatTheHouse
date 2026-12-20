@@ -267,6 +267,17 @@ func _short_conversation_summary(value: String) -> String:
 
 func _contextualized_choice(choice_data: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var resolved := _rumor_delivery_choice(choice_data, run_state, environment)
+	# Older saves can still have a blackout queued at a cash-only venue.
+	if get_id() == "lights_out_move" and resolved.get("id") == "pocket_chips" and run_state != null and not run_state.is_grand_casino_environment():
+		resolved = resolved.duplicate(true)
+		var effects: Dictionary = resolved["consequences"]
+		effects["bankroll_delta"] = effects["chips_delta"]
+		effects.erase("chips_delta")
+		resolved["label"] = "Pocket the cash"
+		resolved["text"] = "You pocket the roll as the lights come back."
+		resolved["scene_summary"] = "Your hand brushes a roll of bills. The aisle is clear."
+	if get_id() == "lights_out_return" and run_state != null and bool(run_state.narrative_flags.get("lights_out_took_chips", false)):
+		resolved["scene_summary"] = "You pocketed 40 chips. Staff are counting the rack." if run_state.is_grand_casino_environment() else "You pocketed $40. Staff are checking the tray."
 	if get_id() == "crew_favor_delivery" and str(resolved.get("id", "")) in ["run_package", "run_package_after_miss"] and run_state != null:
 		if _crew_offer_clock < 0: _crew_offer_clock = run_state.game_clock_minutes
 		var preview := run_state.delivery_crew_offer("crew_favor_delivery", _crew_offer_clock)
@@ -433,6 +444,10 @@ func can_trigger(run_state: RunState, environment: Dictionary, context: Dictiona
 		return false
 	# Crew eligibility follows its persisted hourly policy.
 	if get_id() == "crew_favor_delivery": return true
+	# A pre-rework blackout granted a free move without a stack to return.
+	# Defer that legacy count until the runner is an affordable alternative.
+	if get_id() == "lights_out_return" and choices(run_state, environment).size() < 2:
+		return false
 	return _trigger_allows(environment, context)
 
 
@@ -501,6 +516,9 @@ func _resolve_event_choice(
 		consequences["bankroll_delta"] = int(consequences.get("bankroll_delta", 0)) - int(debt_settlement.get("payment", 0))
 		consequences["discounted_debt_settlement"] = debt_settlement.duplicate(true)
 	var bankroll_delta := int(consequences.get("bankroll_delta", 0))
+	var chips_delta := int(consequences.get("chips_delta", 0))
+	if chips_delta < -run_state.grand_casino_chips:
+		return _empty_result(choice_id, environment, "You no longer have those chips.")
 	var suspicion_delta := int(consequences.get("suspicion_delta", 0))
 	var alcohol_intake := int(consequences.get("alcohol_intake", 0))
 	var drunk_delta := int(consequences.get("drunk_delta", 0))
@@ -516,7 +534,8 @@ func _resolve_event_choice(
 		if baseline_luck_delta != 0:
 			consequences["baseline_luck_delta"] = baseline_luck_delta
 	var choice_key := str(selected_choice.get("id", choice_id))
-	var message := _message(selected_choice)
+	var duration_minutes := maxi(0, int(consequences.get("duration_minutes", 0)))
+	var message := str(consequences.get("result_message", _message(selected_choice)))
 	var story_entry := {
 		"type": "event",
 		"event_id": get_id(),
@@ -534,6 +553,10 @@ func _resolve_event_choice(
 		"alcoholic_delta": alcoholic_delta,
 		"baseline_luck_delta": baseline_luck_delta,
 	}
+	if chips_delta != 0:
+		story_entry["chips_delta"] = chips_delta
+	if duration_minutes > 0:
+		story_entry["duration_minutes"] = duration_minutes
 	var deltas := _consequence_deltas(consequences, story_entry, message)
 	var result := GameModule.build_action_result({
 		"ok": true,
@@ -550,6 +573,15 @@ func _resolve_event_choice(
 	result["event_id"] = get_id()
 	result["choice_id"] = choice_key
 	result["interaction_mode"] = get_interaction_mode()
+	if get_id() == "heat_at_exit":
+		# The arrival room is already active when the guard radios back.
+		result["environment_archetype_id"] = str(environment.get("archetype_id", ""))
+	if duration_minutes > 0:
+		result["duration_minutes"] = duration_minutes
+	if chips_delta != 0:
+		# Authored cash and chips are already separate. Let the shared wallet
+		# settlement publish both without routing them through a table wager.
+		result["currency_deltas_final"] = true
 	var audio_cue := str(selected_choice.get("audio_cue", consequences.get("audio_cue", ""))).strip_edges()
 	if not audio_cue.is_empty():
 		result["audio_cue"] = audio_cue
@@ -739,6 +771,11 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 						return {}
 	var advance_result := run_state.advance_environment_turns_with_external_rollback(1) \
 		if external_rollback_owner else run_state.advance_environment_turns(1)
+	# Waiting is one decision. Move the clock through any deadlines inside
+	# the same rollback boundary, without simulating extra player actions.
+	var duration_minutes := int(result.get("duration_minutes", 0))
+	if duration_minutes > 0 and bool(advance_result.get("ok", false)):
+		advance_result = run_state.advance_game_clock_minutes(duration_minutes)
 	if profile_stages:
 		profile_timing["pre_hooks"] = profile_stage_started_usec - profile_started_usec - int(profile_timing.get("rollback", 0))
 		profile_timing["advance_turn"] = Time.get_ticks_usec() - profile_stage_started_usec
@@ -770,7 +807,14 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 			and str(run_state.current_environment.get("archetype_id", "")) == "delta_queen" \
 			and str(run_state.current_environment.get("travel_lock_source", "")) != "police_sweep":
 		run_state.current_environment["travel_lock_remaining"] = 0
-	GameModule.apply_result(run_state, result)
+	var drunk_before := run_state.drunk_level
+	var applied := GameModule.apply_result(run_state, result)
+	if get_interaction_mode() == "triggered" and definition.get("presentation", "modal") == "modal":
+		if not bool(applied.get("ok", false)):
+			result["ok"] = false
+			result["message"] = str(applied.get("message", "The choice could not be settled."))
+			return
+		result["post_resolution_message"] = _decision_receipt(run_state, result, run_state.drunk_level - drunk_before)
 	if profile_stages:
 		profile_timing["apply_shared_result"] = Time.get_ticks_usec() - profile_stage_started_usec
 		profile_stage_started_usec = Time.get_ticks_usec()
@@ -816,6 +860,46 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 		result["debug_event_resolve_usec"] = profile_timing
 
 
+# Use the applied values, including Heat caps and alcohol modifiers. The
+# original prose stays in the story log. The last step closes a whole chain.
+func _decision_receipt(run_state: RunState, result: Dictionary, drunk_change: int) -> String:
+	var parts: Array[String] = []
+	var choice_id := str(result.get("choice_id", ""))
+	var deltas: Dictionary = result["deltas"]
+	var cash := int(deltas.get("bankroll_delta", 0))
+	var chips := int(deltas.get("chips_delta", 0))
+	var heat := int(deltas.get("suspicion_delta", 0))
+	var minutes := int(result.get("duration_minutes", 0))
+	if get_id() == "lights_out_return":
+		if choice_id == "give_back":
+			return "Stack returned"
+		if run_state.narrative_flags.get("lights_out_took_chips", false):
+			parts.append("+40 chips" if run_state.is_grand_casino_environment() else "+$40")
+	if get_id() == "lucky_streak_temptation" and choice_id == "press":
+		parts.append("Heads" if cash > 0 else "Tails, no bonus")
+	if choice_id == "slip_away":
+		parts.append("Back on the floor")
+	if choice_id == "change_table":
+		parts.append("Out of camera view")
+	if minutes > 0:
+		parts.append("%d min" % minutes)
+	if cash != 0:
+		parts.append("+$%d" % cash if cash > 0 else "-$%d" % -cash)
+	if chips != 0:
+		parts.append("%+d chips" % chips)
+	if heat != 0:
+		parts.append("%+d Heat at the old venue" % heat if get_id() == "heat_at_exit" else "%+d Heat" % heat)
+	if drunk_change != 0:
+		parts.append("%+d Drunk" % drunk_change)
+	if int(deltas.get("heat_cooldown_actions", 0)) > 0:
+		parts.append("-%d Heat per move for %d moves" % [run_state.active_heat_cooldown_per_action(), run_state.active_heat_cooldown_actions()])
+	if int(deltas["flags_set"].get("health_inspector_closing_actions", 0)) > 0:
+		parts.append("One move before closing")
+	elif choice_id == "slip_twenty":
+		parts.append("Bar stays open")
+	return "  ·  ".join(parts) if not parts.is_empty() else str(result.get("message", ""))
+
+
 func _empty_result(choice_id: String, environment: Dictionary, text: String) -> Dictionary:
 	var result := GameModule.build_action_result({
 		"ok": false,
@@ -834,6 +918,7 @@ func _empty_result(choice_id: String, environment: Dictionary, text: String) -> 
 func _consequence_deltas(consequences: Dictionary, story_entry: Dictionary, message: String) -> Dictionary:
 	var deltas := GameModule.empty_result_deltas()
 	deltas["bankroll_delta"] = int(consequences.get("bankroll_delta", 0))
+	deltas["chips_delta"] = int(consequences.get("chips_delta", 0))
 	deltas["suspicion_delta"] = int(consequences.get("suspicion_delta", 0))
 	deltas["alcohol_intake"] = int(consequences.get("alcohol_intake", 0))
 	deltas["drunk_delta"] = int(consequences.get("drunk_delta", 0))

@@ -19,6 +19,7 @@ class Trip:
 	var offer_fare: int
 	var home_id: String
 	var origin: Dictionary
+	var departure_cadence: Dictionary
 	var ignored_entries: Array
 	var route: Dictionary
 	var heat: Dictionary
@@ -147,6 +148,7 @@ func _show_departure(trip: Trip) -> void:
 func _depart(trip: Trip, prepare_for_player: bool) -> Dictionary:
 	app.scene_overlays.clear_input_guard_modal_state(prepare_for_player)
 	app.surface_clock.checkpoint_current_game_surface_ui_state()
+	trip.departure_cadence = app.run_state.event_cadence.duplicate(true)
 	trip.origin = RunState.environment_context_snapshot(app.run_state.current_environment)
 	trip.ignored_entries = app.talk_queue.talk_entries_abandoned_on_travel(app.talk_queue.pending_talk_entries(), trip.target_id)
 	if app.world_map_overlay != null:
@@ -467,7 +469,7 @@ func _present_arrival(trip: Trip, travel_result: Dictionary, destination_name: S
 		"travel_method": FoundationMain.WorldMapScript.travel_method_label(trip.method_kind),
 		"turns": int(trip.origin.get("turns", 0)),
 	}
-	var queued_events := app.talk_queue.enqueue_triggered_events_for_context("travel", travel_context, trip.origin)
+	var queued_events := app.talk_queue.enqueue_triggered_events_for_context("travel", travel_context, trip.origin, trip.departure_cadence)
 	if queued_events:
 		app.autosaves.save_run("Autosaved.")
 		if not app.talk_queue.show_next_pending_triggered_event():
