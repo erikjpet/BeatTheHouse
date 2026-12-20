@@ -198,7 +198,8 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 	if carried and not follows_path:
 		path = _ending_profile(paths, goal)
 	var path_id := _path_id(path)
-	var advice_changed := path_id != str(_lines.get("completion_path", "")) or goal != str(_lines.get("goal", ""))
+	var prior_goal := str(_lines.get("goal", ""))
+	var advice_changed := path_id != str(_lines.get("completion_path", "")) or goal != prior_goal
 	var chase_slot := str(chase.get("slot", "")) if objective == "scratch_chase" else ""
 	advice_changed = advice_changed or acquired != bool(_lines.get("objective_complete", false)) \
 		or paused != bool(_lines.get("objective_paused", false)) or chase_slot != str(_lines.get("chase_slot", ""))
@@ -231,6 +232,14 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 		var variant := "%s · %s %s" % [name, chase["edition"], "foil" if chase["foil"] else "standard"]
 		playstyle = playstyle.replace("{target}", variant)
 	var checklist := ChecklistScript.build(milestones, checklist_goal, context, decision, wording.hud, latched, _survival_steps)
+	var just_done: Array[String] = []
+	for row: Dictionary in milestones.get(checklist_goal, []):
+		if row.id in checklist.newly_done:
+			just_done.append(row.label)
+	var path_title := str(path.get("title", ""))
+	var route_change := {}
+	if not prior_goal.is_empty() and prior_goal != goal:
+		route_change = {"title": path_title, "reason": _route_change_reason(view)}
 	progress["done"] = checklist.latched
 	memory["crystal_ball"] = progress
 	var prior_step := str(_lines.get("step_hud", ""))
@@ -240,7 +249,8 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 		"step_hud": wording.hud, "ball": wording.ball, "teller": wording.teller, "cookie": wording.cookie,
 		"rows": checklist.rows, "carried": _lines.carried,
 		"scores": advice.get("scores", {}), "command": DecisionScript.command_of(decision),
-		"completion_path": path_id, "path_title": str(path.get("title", "")),
+		"completion_path": path_id, "path_title": path_title,
+		"just_done": just_done, "route_change": route_change,
 		"playstyle": playstyle, "can_cycle": can_cycle, "objective": objective, "objective_complete": acquired,
 		"objective_paused": paused, "chase_slot": chase_slot,
 	}
@@ -249,3 +259,14 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 	if advice_changed or rows_changed or _lines.step_hud != prior_step:
 		tip_changed.emit(_lines)
 	return _lines
+
+
+func _route_change_reason(view: Dictionary) -> String:
+	if bool(_run.narrative_flags.get("grand_casino_players_card_ineligible", false)):
+		return "Linda closed your card after the cheat evidence."
+	match GoalPickerScript.locked_goal(view.run):
+		GoalPickerScript.ROURKE:
+			return "Rourke has noticed you."
+		GoalPickerScript.CREW:
+			return "The Crew job is set."
+	return ""

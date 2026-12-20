@@ -509,6 +509,12 @@ func _check_checklist(context: Dictionary) -> void:
 	context.run.grand_casino_chips = 0
 	var later := Checklist.build(milestones, "gold_card", context, Decision.make("", "steady"), "step", first.latched)
 	_check(later.latched.has("gold.chips"), "Checklist dropped a completed milestone.")
+	var invited := {"run": {"flags": {"grand_casino_invite": true}}}
+	var earned := Checklist.build(milestones, "gold_card", invited, {}, "", {})
+	var again := Checklist.build(milestones, "gold_card", invited, {}, "", earned.latched)
+	var restored := Checklist.build(milestones, "gold_card", invited, {}, "", {"gold.invite": true})
+	_check(earned.newly_done == ["gold.invite"] and again.newly_done.is_empty() and restored.newly_done.is_empty(),
+		"An invitation should be announced only when first earned.")
 
 
 func _check_reveal_curves(reveal) -> void:

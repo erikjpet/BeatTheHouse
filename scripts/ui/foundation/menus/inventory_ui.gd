@@ -545,6 +545,13 @@ func _on_crystal_ball_tip_changed(lines: Dictionary) -> void:
 	app.structured_hud.crystal_ball_chip.set_tip(str(lines.step_hud), cue and bool(hud_config.get("pulse_on_change", true)))
 	if cue:
 		app.game_audio.play_environment_cue("crystal_ball_tip", -20.0)
+		if not app.run_state.is_tutorial_run():
+			var change: Dictionary = lines.route_change
+			if not change.is_empty():
+				var reason: String = change.reason if not change.reason.is_empty() else lines.playstyle
+				app._show_message("Crystal Ball · New road: %s. %s" % [change.title, reason])
+			elif not lines.just_done.is_empty():
+				app._show_message("Crystal Ball · Done: %s. Next: %s" % [lines.just_done.back(), lines.step_hud])
 	_crystal_ball_presented_tip = carried
 	if app.objective_label != null and bool(lines.carried) and not str(lines.step_hud).is_empty():
 		# The rest of the objective summary already belongs to this HUD refresh.
