@@ -1344,8 +1344,11 @@ func _travel(app) -> String:
 				city.advance_ride(city.trip_duration)
 				continue
 			if app.travel_cinematic_overlay.phase == "arrival_handoff":
-				if not app.travel_cinematic_overlay.street_ride_in_motion() or not app.travel_cinematic_overlay.snapshot().has_art:
+				var scene: Dictionary = app.travel_cinematic_overlay.snapshot()
+				if not app.travel_cinematic_overlay.street_ride_in_motion() or not scene.has_art:
 					return "The arrival handoff did not show the prepared exterior under the street shot."
+				if not scene.choreography.vehicle_visible or scene.choreography.player_visible:
+					return "The passenger stepped out before the street shot cleared."
 				saw_arrival_handoff = true
 				continue
 			if not saw_arrival_handoff:

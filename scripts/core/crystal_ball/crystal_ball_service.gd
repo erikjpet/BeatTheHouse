@@ -19,6 +19,7 @@ static var _survival_steps: Dictionary = {}
 var _host: WeakRef
 var _run: RunState
 var _lines: Dictionary = {}
+var _route_lines: Dictionary = {}
 var _queued := false
 var _settlement_retry_queued := false
 var _stamp: Array = []
@@ -149,11 +150,16 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 	observed.erase("minute")
 	var crew_play: Dictionary = _run.crew_heist_state.get("play", {})
 	var crew_setup: Dictionary = _run.crew_heist_state.get("setup", {})
+	var in_room: bool = carried and surface[0] in ["ENVIRONMENT", "RESULT"] and not surface[3] \
+		and not surface[4] and surface[5] == "" and surface[6].is_empty()
+	var awaiting_layout: bool = in_room and not host.environment_canvas.get_rect().has_area()
+	var room_tips: Dictionary = host.environment_canvas.room_free_tips if in_room and not awaiting_layout else {}
 	var stamp := [
 		_run.bankroll, _run.grand_casino_chips, hash(_run.debt), _run.suspicion_level(),
 		floori(float(_run.drunk_level) / 10.0), _run.inventory_presentation_revision(),
 		str(_run.current_environment.get("id", "")), _run.current_world_node_id(),
-		clock_bucket(_run.game_clock_minutes), surface,
+		clock_bucket(_run.game_clock_minutes), surface, awaiting_layout, room_tips,
+		_run.narrative_flags.get("grand_casino_invite", false),
 		hash(_run.narrative_flags.get("tutorial_lessons_completed", {})), _path_id(path),
 		_run.narrative_flags.get("grand_casino_showdown_pending", false),
 		_run.narrative_flags.get("grand_casino_showdown_active", false),
@@ -173,6 +179,9 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 	if stamp == _stamp:
 		return _lines
 	_stamp = stamp
+	# The first synchronous read can precede layout, when no objects are clickable yet.
+	if awaiting_layout:
+		_retry_after_settlement(host)
 	_lines["carried"] = carried
 	var started := Time.get_ticks_usec() if OS.is_debug_build() else 0
 	# Read the installed presentation and retain pieces with their own revisions.
@@ -203,6 +212,12 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 	advice_changed = advice_changed or acquired != bool(_lines.get("objective_complete", false)) \
 		or paused != bool(_lines.get("objective_paused", false)) or chase_slot != str(_lines.get("chase_slot", ""))
 	if DecisionScript.is_housekeeping(decision) and _lines.has("step_hud") and not advice_changed:
+		if _lines.has("room_tip") and not room_tips.values().has(_lines.room_tip):
+			_lines = _route_lines
+			_lines["carried"] = carried
+			_lines["can_cycle"] = can_cycle
+			tip_changed.emit(_lines)
+			return _lines
 		_lines["can_cycle"] = can_cycle
 		return _lines
 	var context := {"run": view["checklist_run"], "ball": checklist_context()}
@@ -233,9 +248,8 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 	var checklist := ChecklistScript.build(milestones, checklist_goal, context, decision, wording.hud, latched, _survival_steps)
 	progress["done"] = checklist.latched
 	memory["crystal_ball"] = progress
-	var prior_step := str(_lines.get("step_hud", ""))
-	var rows_changed: bool = _lines.get("rows", []) != checklist.rows
-	_lines = {
+	var prior := _lines
+	_route_lines = {
 		"goal": goal, "intent": wording.intent, "milestone": str(decision.get("milestone", "")),
 		"step_hud": wording.hud, "ball": wording.ball, "teller": wording.teller, "cookie": wording.cookie,
 		"rows": checklist.rows, "carried": _lines.carried,
@@ -244,8 +258,32 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 		"playstyle": playstyle, "can_cycle": can_cycle, "objective": objective, "objective_complete": acquired,
 		"objective_paused": paused, "chase_slot": chase_slot,
 	}
+	_lines = _route_lines
+	if wording.intent == "travel_to" and locked_goal.is_empty() and not room_tips.is_empty() \
+			and not checklist.now_id.is_empty() and checklist.rows[0].state != "warn":
+		_lines = _with_room_tip(_route_lines, room_tips, view.clickable.canvas_objects, goal)
 	if started > 0:
 		last_compute_usec = Time.get_ticks_usec() - started
-	if advice_changed or rows_changed or _lines.step_hud != prior_step:
+	if advice_changed or _lines.rows != prior.get("rows", []) or _lines.step_hud != prior.get("step_hud", ""):
 		tip_changed.emit(_lines)
 	return _lines
+
+
+# Only the HUD gets the detour. Keep the destination in the orb, active row
+# and solver memory so leaving immediately remains a valid way forward.
+static func _with_room_tip(route: Dictionary, tips: Dictionary, objects: Array, goal: String) -> Dictionary:
+	var best := {}
+	for object: Dictionary in objects:
+		var tip: Dictionary = tips.get(object.semantic_id, {})
+		if tip.is_empty() or not object.enabled or not object.rendered:
+			continue
+		if goal == GoalPickerScript.ROURKE and tip.get("cools_heat", false):
+			continue
+		if int(tip.score) > int(best.get("score", 0)):
+			best = tip
+	if best.is_empty():
+		return route
+	var rows: Array = route.rows.duplicate()
+	var active := rows.find_custom(func(row: Dictionary) -> bool: return row.state == "now")
+	rows.insert(active + 1, {"id": best.id, "state": "optional", "label": "Optional · " + str(best.hud).trim_suffix("."), "step": best.reason})
+	return route.merged({"step_hud": best.hud, "room_tip": best, "rows": rows}, true)

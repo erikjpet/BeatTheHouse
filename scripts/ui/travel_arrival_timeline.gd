@@ -69,7 +69,13 @@ static func sample(seconds: float, mode: String = "bus", profile: Dictionary = {
 	var camera_end := clampf(_profile_number(profile, "camera_end_uv", CAMERA_END_UV), 0.001, 0.25)
 	var camera_approach := minf(0.07, camera_end * 0.32)
 	var camera := camera_approach * approach + (camera_end - camera_approach) * t / DURATION_SECONDS
-	if on_foot:
+	if profile.has("city_camera_start_uv"):
+		# Hold the curb framing through the handoff and start tracking only
+		# when the walker advances or the vehicle pulls away.
+		var follow_start := CITY_WALK_HANDOFF_SECONDS if on_foot else BUS_DEPARTURE_SECONDS
+		var follow := _smooth(_range(t, follow_start, DOOR_REACH_SECONDS))
+		camera = lerpf(float(profile["city_camera_start_uv"]), camera_end, follow)
+	elif on_foot:
 		camera = camera_end * _smooth(_range(t, 0.0, DOOR_REACH_SECONDS))
 	elif t >= walk_start:
 		var curb_camera := lerpf(camera_approach, camera_end, walk_start / DURATION_SECONDS)
