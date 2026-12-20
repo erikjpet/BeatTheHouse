@@ -6,7 +6,7 @@ const LIFT := "blackjack_peek_lift"
 const RELEASE := "blackjack_peek_release"
 const FOLD := "blackjack_peek_fold"
 const BUTTON := Rect2(686, 391, 110, 29)
-const DUEL_BUTTON := Rect2(706, 349, 78, 23)
+const DUEL_BUTTON := Rect2(690, 350, 95, 26)
 const LIFT_MSEC := 380
 const STEADY_MSEC := 1200
 const TURN_MSEC := 340
@@ -38,3 +38,11 @@ static func view(session: Dictionary) -> Dictionary:
 static func held(state: Dictionary, now: int) -> int:
 	var start := int(state.get("peek", {}).get("started", -1))
 	return maxi(0, now - start) if start >= 0 else -1
+
+
+static func turn_progress(state: Dictionary, now: int, reduced_motion: bool) -> float:
+	# The face and its total must agree on the first static frame as well.
+	var turned := int(state.get("peek", {}).get("turned", -1))
+	if reduced_motion or turned < 0 or now < turned:
+		return 1.0
+	return smoothstep(0, TURN_MSEC, now - turned)

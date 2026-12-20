@@ -1,6 +1,7 @@
 extends RefCounted
 ## Venue backgrounds and animated lighting.
 
+const BackRoom := preload("res://scripts/games/blackjack/back_room.gd")
 const SCENE_SPARKLES_CORNER_STORE := [Vector2(384, 220), Vector2(478, 224), Vector2(668, 138), Vector2(746, 144)]
 const SCENE_PUDDLES_BACK_ALLEY := [Vector2(180, 304), Vector2(420, 292), Vector2(710, 312)]
 const SCENE_SPARKLES_BACK_ALLEY := [Vector2(112, 172), Vector2(792, 174)]
@@ -57,7 +58,7 @@ func draw_venue() -> void:
 		"grand_casino_high_limit":
 			_draw_grand_casino_private_room("HIGH LIMIT", "PRIVATE TABLES", VisualStyle.CYAN)
 		"grand_casino_back_room":
-			_draw_grand_casino_private_room("BACK ROOM", "ROURKE'S TABLES", VisualStyle.PINK)
+			_draw_rourke_office()
 		"grand_casino_cage":
 			_draw_grand_casino_cage()
 		_:
@@ -639,6 +640,63 @@ func _draw_grand_casino_private_room(title: String, subtitle: String, accent: Co
 	_floor_reflections()
 
 
+func _draw_rourke_office() -> void:
+	BackRoom.office_wall(canvas, Rect2(0, 0, 900, 430), 342.0)
+	BackRoom._cabinet(canvas, 178, 1)
+	var font := canvas.get_theme_default_font()
+	var plaque := Rect2(331, 10, 238, 62)
+	BackRoom.wash(canvas, plaque, BackRoom.WALNUT, BackRoom.NIGHT)
+	BackRoom.rim(canvas, plaque, BackRoom.BRASS)
+	canvas.draw_string(font, Vector2(331, 39), "BACK ROOM", HORIZONTAL_ALIGNMENT_CENTER, 238, 24, BackRoom.IVORY)
+	canvas.draw_string(font, Vector2(331, 59), "ROURKE'S TABLES", HORIZONTAL_ALIGNMENT_CENTER, 238, 12, BackRoom.GOLD)
+	# A woven runner narrows toward the wall. Leave the aisle open for the
+	# Ledger encounter and the two existing game positions on either side.
+	BackRoom.wash(canvas, Rect2(0, 160, 900, 270), Color("#170f20"), Color("#472035"))
+	canvas.draw_polygon([Vector2(394, 160), Vector2(506, 160), Vector2(610, 430), Vector2(290, 430)],
+		[Color("#2d1326"), Color("#2d1326"), Color("#671e33"), Color("#671e33")])
+	for side: int in [-1, 1]:
+		for edge in [54, 60]:
+			canvas.draw_line(Vector2(450 + side * edge, 160), Vector2(450 + side * (edge + 101), 430), BackRoom.COPPER, 1)
+		for i in range(4):
+			var knot := Vector2(450 + side * (202 + i * 48), 354)
+			BackRoom.diamond(canvas, knot, Vector2(18, 11), Color("#693044"))
+			BackRoom.diamond(canvas, knot, Vector2(10, 6), Color("#321629"))
+			BackRoom.diamond(canvas, knot, Vector2(4, 2), BackRoom.BRASS)
+		var foot := Vector2(450 + side * 86, 393)
+		canvas.draw_line(Vector2(450 + side * 80, 364), foot, BackRoom.CARVING, 9)
+		canvas.draw_rect(Rect2(foot - Vector2(6, 2), Vector2(12, 5)), BackRoom.BRASS)
+	var desk := Rect2(344, 318, 212, 48)
+	BackRoom.wash(canvas, desk, BackRoom.WALNUT, BackRoom.CARVING)
+	BackRoom.rim(canvas, desk, BackRoom.BRASS)
+	canvas.draw_rect(desk.grow(-7), BackRoom.NIGHT)
+	canvas.draw_string(font, Vector2(344, 348), "OFFICE", HORIZONTAL_ALIGNMENT_CENTER, 212, 15, BackRoom.GOLD)
+	for x in [379, 521]:
+		BackRoom.diamond(canvas, Vector2(x, 342), Vector2(5, 9), BackRoom.BRASS)
+
+
+func _draw_rourke_tables() -> void:
+	# This pass follows the shared Grand counter fronts and precedes room actors.
+	var clock := 0.0 if canvas.reduce_motion else canvas.flicker
+	for x: int in [82, 546]:
+		var table := Rect2(x, 206, 272, 88)
+		canvas.draw_rect(Rect2(x + 2, 287, 272, 14), BackRoom.SHADOW)
+		BackRoom.wash(canvas, table, BackRoom.WALNUT, BackRoom.CARVING)
+		BackRoom.rim(canvas, table, BackRoom.BRASS)
+		var felt := Rect2(x + 7, 213, 258, 43)
+		BackRoom.wash(canvas, felt, Color("#84283e"), Color("#51172b"))
+		canvas.draw_rect(felt.grow(-5), Color("#eeac6778"), false, 1)
+		canvas.draw_rect(Rect2(x, 256, 272, 5), BackRoom.INK)
+		canvas.draw_rect(Rect2(x, 257, 272, 2), BackRoom.GOLD)
+		canvas.draw_rect(Rect2(x + 8, 266, 256, 21), BackRoom.NIGHT)
+		for i in range(7):
+			var pin := Vector2(x + 28 + i * 36, 276)
+			BackRoom.diamond(canvas, pin, Vector2(11, 8), BackRoom.WALNUT)
+			BackRoom.diamond(canvas, pin, Vector2(5, 4), BackRoom.BRASS)
+	BackRoom.monitors(canvas, "full", clock)
+	BackRoom.doorway(canvas, "low", clock, 0.0, "", 0.0)
+	BackRoom.lamp(canvas, clock, 0.0, true)
+
+
 func _draw_grand_casino_cage() -> void:
 	canvas.draw_rect(Rect2(0, 0, 900, 420), Color("#080914"))
 	for x in range(0, 900, 72):
@@ -696,6 +754,9 @@ func _draw_grand_casino_cage() -> void:
 
 
 func draw_ambient_effects() -> void:
+	if canvas.environment_id == "grand_casino_back_room":
+		_draw_rourke_tables()
+		return
 	_draw_floor_sheen()
 	match canvas.environment_id:
 		"corner_store":
@@ -792,7 +853,7 @@ func draw_ambient_effects() -> void:
 			_draw_smoke_bands(24, 840, 92, VisualStyle.PINK, 0.05)
 			_draw_string_lights()
 			_draw_sparkles(SCENE_SPARKLES_UNDERGROUND, VisualStyle.TEAL, 0.16)
-		"grand_casino", "grand_casino_high_limit", "grand_casino_back_room":
+		"grand_casino", "grand_casino_high_limit":
 			var low_detail := canvas._grand_casino_web_low_detail()
 			var light_count := 3 if low_detail else 5
 			for i in range(light_count):

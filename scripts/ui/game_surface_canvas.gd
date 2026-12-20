@@ -202,6 +202,7 @@ func clear_runtime_state() -> void:
 	set_game_module(null)
 	game_id = ""
 	state = {}
+	clip_contents = true
 	view_data = {}
 	selected_view_index = -1
 	uses_foundation_snapshot = false
@@ -297,6 +298,9 @@ func apply_surface_state_patch(patch: Dictionary) -> void:
 func _prepare_surface_render_state() -> void:
 	if not surface_render_state_dirty:
 		return
+	# A private room can extend its scenery into the space above the table.
+	# The enclosing room stage clips the artwork. Input stays on the board.
+	clip_contents = not bool(state.get("surface_extends_to_stage", false))
 	if surface_game_module != null and surface_game_module.has_method("prepare_surface_render_state"):
 		surface_game_module.call("prepare_surface_render_state", state)
 	surface_render_state_dirty = false
@@ -641,6 +645,13 @@ func surface_table_band(y: float, height: float) -> Rect2:
 	return Rect2(0, y, _active_board_size().x, height)
 
 
+# Only the office walls extend past the fitted table. The board and all
+# interaction regions remain at the same scale as the other seated games.
+func surface_table_stage() -> Rect2:
+	var margin := (position.max(Vector2.ZERO) / _board_scale()).ceil()
+	return Rect2(-margin, _active_board_size() + Vector2(margin.x * 2, margin.y))
+
+
 func surface_begin_design_space(design_size: Vector2) -> void:
 	surface_begin_design_space_inset(design_size, Vector2.ZERO)
 
@@ -876,12 +887,12 @@ func surface_add_table_pointer_hit(rect: Rect2, action: String, index: int = -1)
 	(hit_regions[-1] as Dictionary)["drag"] = true
 
 
-func surface_set_button_focus_default(action: String) -> void:
+func surface_set_button_focus_default(action: String, index: int = 0) -> void:
 	if action == surface_button_default:
 		return
 	surface_button_default = action
 	surface_button_action = action
-	surface_button_index = 0
+	surface_button_index = index
 
 
 func surface_has_button_focus(action: String, index: int) -> bool:
@@ -2074,7 +2085,15 @@ func _draw_foundation_result_burst() -> void:
 
 func _draw_pressure_overlay() -> void:
 	var level := clampi(int(state.get("suspicion_level", 0)), 0, 100)
-	HeatFeedbackVisualsScript.draw_police_pressure(self, _active_board_size(), level, 0.0 if reduce_motion else flicker)
+	var elapsed := 0.0 if reduce_motion else flicker
+	if state.get("surface_extends_to_stage", false):
+		var stage := surface_table_stage()
+		var scale := _board_scale()
+		draw_set_transform(_board_offset(scale) + stage.position * scale, 0.0, Vector2.ONE * scale)
+		HeatFeedbackVisualsScript.draw_police_pressure(self, stage.size, level, elapsed)
+		_scale_canvas()
+		return
+	HeatFeedbackVisualsScript.draw_police_pressure(self, _active_board_size(), level, elapsed)
 
 
 func _draw_drunk_overlay() -> void:

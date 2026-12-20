@@ -4,6 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Face Rourke at his own claret table in the Grand Casino Back Room or in Home practice. Follow his hand from the shoe to the hidden card, watch both chip racks and open either stack to see how the final margin decides the duel.
 - Blackjack keeps Snitch Risk and hand results clear of the Leave button.
 - Buy Pull Tabs from The Master and collect the tray onto the scratch mat. Browse in purchase order, jump between batches of ten, or filter by sealed and opened tickets.
 - Back-Room Hold'em keeps the crew and room in view. Select a player to read their style, preview the cost of a raise and use Fake Tell to encourage a fold or a call. Showdown highlights the winning five.
