@@ -923,6 +923,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	})
 	var spec := GameModule.surface_spec(fields)
 	if not _show_rourke_table(run_state, environment):
+		spec["surface_back_rect"] = {"x": 802, "y": 14, "w": 86, "h": 34}
 		spec["surface_action_blocks"].append({
 			"actions": ["blackjack_deal", BLACKJACK_CUT_GESTURE],
 			"while_animation": PAYOUT_ANIMATION_CHANNEL,
@@ -4414,24 +4415,25 @@ func _draw_salon_header(s, state: Dictionary, focus: Dictionary) -> void:
 	var policy := "hits" if rules.get("dealer_hits_soft_17", false) else "stands on"
 	var payout := str(rules.get("blackjack_payout", BLACKJACK_PAYOUT_LABEL))
 	s.surface_label("Pays %s    Dealer %s soft 17" % [payout, policy], Vector2(22, 45), 10, Salon.IVORY)
-	Salon.panel(s, Rect2(625, 7, 263, 48))
+	var status := Vector2(525, 7)
+	Salon.panel(s, Rect2(status, Vector2(263, 48)))
 	var heat := int(state.get("suspicion_level", 0))
 	if settled and not reveal:
 		var delta := int(result.get("round_net_delta", result.get("bankroll_delta", 0)))
 		var accent := Salon.MINT if delta > 0 else Salon.ROSE if delta < 0 else Salon.GOLD
 		var title := str(result.get("headline", "Result")).to_upper().left(18)
-		s.surface_label(title, Vector2(636, 26), 13, accent)
-		s.surface_label(_blackjack_signed_currency_amount(currency, delta), Vector2(807, 26), 13, accent)
+		s.surface_label(title, status + Vector2(11, 19), 13, accent)
+		s.surface_label(_blackjack_signed_currency_amount(currency, delta), status + Vector2(182, 19), 13, accent)
 		var detail := _side_bet_result_line(result.get("side_bet_results", []))
 		if detail.is_empty():
 			detail = "Return %s" % PlayerTextScript.format_currency_amount(currency, int(result.get("bankroll_delta", 0)), true)
-		s.surface_label(detail.left(29), Vector2(636, 44), 10, Salon.IVORY)
-		s.surface_label("Heat %+d" % int(result.get("suspicion_delta", 0)), Vector2(817, 44), 10, Salon.GOLD)
+		s.surface_label(detail.left(29), status + Vector2(11, 37), 10, Salon.IVORY)
+		s.surface_label("Heat %+d" % int(result.get("suspicion_delta", 0)), status + Vector2(192, 37), 10, Salon.GOLD)
 	else:
-		s.surface_label(_blackjack_shoe_status_text(state).to_upper(), Vector2(636, 26), 12, Salon.IVORY)
-		s.surface_label("HEAT  %d" % heat, Vector2(636, 44), 10, Salon.ROSE if heat > 40 else Salon.GOLD)
+		s.surface_label(_blackjack_shoe_status_text(state).to_upper(), status + Vector2(11, 19), 12, Salon.IVORY)
+		s.surface_label("HEAT  %d" % heat, status + Vector2(11, 37), 10, Salon.ROSE if heat > 40 else Salon.GOLD)
 		var snitch := int(focus.get("snitch_pressure", state.get("snitch_pressure", 0)))
-		s.surface_label("SNITCH RISK  %d" % snitch, Vector2(740, 44), 10, Salon.ROSE if snitch > 0 else Salon.MINT)
+		s.surface_label("SNITCH RISK  %d" % snitch, status + Vector2(115, 37), 10, Salon.ROSE if snitch > 0 else Salon.MINT)
 	var advice: Dictionary = state.get("basic_strategy_advice", {})
 	var event := _ambient_table_event_for_surface(s, state)
 	if not advice.is_empty() and not dealing:
