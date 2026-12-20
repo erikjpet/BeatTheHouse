@@ -10,12 +10,15 @@ const Crew := preload("res://scripts/core/run_solver/crew_brain.gd")
 const FirstNight := preload("res://scripts/core/run_solver/first_night_brain.gd")
 const SealedScratch := preload("res://scripts/core/run_solver/sealed_scratch_objective.gd")
 const ScratchChase := preload("res://scripts/core/run_solver/scratch_chase_objective.gd")
+const AfterTheDraw := preload("res://scripts/core/run_solver/after_the_draw_objective.gd")
 const SOBER_UP_AT := 33
 
 
 static func advise_path(view: Dictionary, memory: Dictionary, path: Dictionary, load_piece: Callable = Callable()) -> Dictionary:
 	var goal := str(path.get("goal", ""))
 	var objective := str(path.get("objective", ""))
+	if objective == AfterTheDraw.ID:
+		return _advise_after_the_draw(view, memory, path, load_piece)
 	if objective not in ["sealed_scratch", "scratch_chase"]:
 		return advise(view, memory, load_piece, goal)
 	var chasing := objective == "scratch_chase"
@@ -54,6 +57,29 @@ static func advise_path(view: Dictionary, memory: Dictionary, path: Dictionary, 
 			result["decision"] = ScratchChase.seek(view, market, prior, path, load_piece) if chasing \
 				else SealedScratch.seek(view, market, prior, path, load_piece)
 		result["memory"][objective] = prior
+	return result
+
+
+static func _advise_after_the_draw(view: Dictionary, memory: Dictionary, path: Dictionary, load_piece: Callable) -> Dictionary:
+	var result := advise(view, memory, load_piece)
+	var numbers: Dictionary = view.get(AfterTheDraw.ID, {})
+	if numbers.is_empty() or not Picker.locked_goal(view.get("run", {})).is_empty():
+		return result
+	var paid := bool(numbers.get("paid", false))
+	var pending := bool(numbers.get("pending", false))
+	result["objective"] = AfterTheDraw.ID
+	result["objective_complete"] = paid
+	result["objective_progress"] = {
+		"draw.rumors": bool(numbers.get("rumors", false)), "draw.tip": bool(numbers.get("tip", false)),
+		"draw.handle": paid or pending or not str(numbers.get("number", "")).is_empty(),
+		"draw.slip": paid or pending, "draw.paid": paid,
+	}
+	var decision: Dictionary = result["decision"]
+	var popup: Dictionary = view.get("event_popup", {})
+	var overlay: Dictionary = view.get("screen", {}).get("overlay_state", {})
+	var unrelated_event: bool = bool(popup.get("visible", false)) and overlay.get("event_choice_popup_type") != "numbers_surface"
+	if paid or (not unrelated_event and not str(decision.get("milestone", "")).begins_with("survive.")):
+		result["decision"] = AfterTheDraw.decide(view, path)
 	return result
 
 

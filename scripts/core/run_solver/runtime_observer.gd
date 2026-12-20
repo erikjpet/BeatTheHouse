@@ -181,6 +181,8 @@ static func advice_piece(host: Variant, cache: Dictionary, piece: String) -> Dic
 
 
 static func observe_path_objective(host: Variant, objective: String, chase: Dictionary = {}) -> Dictionary:
+	if objective == "after_the_draw":
+		return _after_the_draw(host)
 	if objective == "sealed_scratch":
 		return _sealed_scratch_market(host)
 	if objective == "scratch_chase" and not chase.is_empty():
@@ -193,6 +195,70 @@ static func observe_path_objective(host: Variant, objective: String, chase: Dict
 		market["target"] = chase
 		return market
 	return {}
+
+
+static func _after_the_draw(host: Variant) -> Dictionary:
+	var run: RunState = host.run_state
+	var model = run.numbers_state
+	if model == null:
+		return {}
+	var status := run.numbers_status()
+	var knowledge: Dictionary = model.knowledge
+	var rules: Dictionary = RunState.NumbersModelScript.tuning()
+	var terms: Dictionary = rules.get("past_posting", {})
+	var post := int(status.get("post_action", 0))
+	var now := int(status.get("action_index", 0))
+	var posted := bool(status.get("posted", false))
+	var here := run.current_world_node_id()
+	var silas_here := run.numbers_silas_is_here()
+	var silas_node := str(run.traveler_state("silas_snitch").get("node_id", ""))
+	var silas_stop := {}
+	if not silas_here and not silas_node.is_empty() and status.get("published_number", "") == "":
+		silas_stop = _numbers_travel_quote(host, silas_node)
+	var books: Array[Dictionary] = []
+	var window_open := false
+	for venue: Dictionary in status.get("venue_status", []):
+		var close := int(venue.get("close_action", 0))
+		if close <= post or not bool(venue.get("open", false)):
+			continue
+		window_open = true
+		if not posted:
+			continue
+		var id := str(venue["id"])
+		var choice := {"id": id, "label": str(venue["label"]), "cost": 0, "travel_actions": 0, "current": true} \
+			if id == here else _numbers_travel_quote(host, id)
+		if not choice.is_empty():
+			choice["close_action"] = close
+			books.append(choice)
+	var day := int(status.get("day", 0))
+	var paid := false
+	var pending := false
+	var tried := false
+	for slip: Dictionary in model.slips:
+		if not bool(slip.get("past_post", false)):
+			continue
+		var slip_status := str(slip.get("status", ""))
+		paid = paid or (slip_status == "settled" and int(slip.get("payout", 0)) > 0)
+		pending = pending or slip_status == "open"
+		tried = tried or int(slip.get("day", -1)) == day
+	return {
+		"action": now, "posted": posted, "number": str(status.get("published_number", "")),
+		"rumors": knowledge.get("staggered_close_rumor_ids", []).size() >= int(terms.get("required_distinct_staggered_close_rumors", 2)),
+		"tip": bool(knowledge.get("silas_tip", false)), "tip_price": int(terms.get("silas_tip_price", 12)),
+		"handle_price": int(terms.get("silas_today_number_price", 24)), "stake": int(rules.get("slips", {}).get("stake_min", 1)),
+		"window_open": window_open, "silas_here": silas_here, "silas_stop": silas_stop,
+		"handle_available": silas_here and bool(run.numbers_silas_status().get("handle_available", false)),
+		"books": books, "paid": paid, "pending": pending, "tried": tried,
+	}
+
+
+static func _numbers_travel_quote(host: Variant, id: String) -> Dictionary:
+	var choice: Dictionary = host._travel_choice(id)
+	if not bool(choice.get("enabled", false)):
+		return {}
+	var minutes := int(choice.get("travel_minutes", 0))
+	return {"id": id, "label": str(choice.get("label", id.replace("_", " ").capitalize())),
+		"cost": int(choice.get("cost", 0)), "travel_actions": maxi(1, ceili(float(minutes) / RunState.ACTION_CLOCK_MINUTES))}
 
 
 static func _sealed_scratch_market(host: Variant, include_home_loadout := false) -> Dictionary:

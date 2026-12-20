@@ -10,6 +10,15 @@ const DuelPolicy := preload("res://scripts/core/run_solver/duel_policy.gd")
 const RourkeBrain := preload("res://scripts/core/run_solver/rourke_brain.gd")
 const GoldBrain := preload("res://scripts/core/run_solver/gold_brain.gd")
 const RouteProgression := preload("res://scripts/core/run_solver/route_progression.gd")
+const NumbersDesk := preload("res://scripts/core/run/world/numbers_desk.gd")
+const AfterTheDraw := preload("res://scripts/core/run_solver/after_the_draw_objective.gd")
+
+
+class NumbersHost extends RefCounted:
+	var run_state: RunState
+
+	func _travel_choice(_id: String) -> Dictionary:
+		return {"enabled": true, "cost": 2, "travel_minutes": RunState.ACTION_CLOCK_MINUTES * 3}
 
 
 func _initialize() -> void:
@@ -31,6 +40,7 @@ func _initialize() -> void:
 		result["memory"]["crystal_ball"]["done"]["crew_audit"],
 		_check_goals(run),
 		_check_collectible_market(view),
+		_check_after_the_draw(),
 		_check_policy_inputs(view),
 		_check_gold_opening_preserves_casino_memory(view),
 		_check_advice_travel_is_lazy(view),
@@ -62,6 +72,59 @@ func _view(run: RunState) -> Dictionary:
 			"heat": run.suspicion_level(), "crew_reputation": run.crew_reputation(),
 		},
 	})
+
+
+func _check_after_the_draw() -> bool:
+	var host := NumbersHost.new()
+	var run := RunState.new()
+	run.start_new("AFTER-THE-DRAW")
+	run.bankroll = 100
+	host.run_state = run
+	var path := {"objective": AfterTheDraw.ID, "cash_reserve": 10}
+	var advice := func() -> Dictionary:
+		var view := _view(run)
+		view[AfterTheDraw.ID] = RuntimeObserver.observe_path_objective(host, AfterTheDraw.ID)
+		return SolverEngine.advise_path(view, {}, path)
+	var model = run.numbers_state
+	if advice.call().decision.intent != "draw_rumor":
+		return false
+	model.hear_staggered_close_rumor("numbers_stagger:gas_late")
+	model.hear_staggered_close_rumor("numbers_stagger:gas_late")
+	if not AfterTheDraw.available(run) or advice.call().decision.intent != "draw_rumor":
+		return false
+	model.hear_staggered_close_rumor("numbers_stagger:corner_late")
+	if advice.call().decision.milestone != "draw.tip":
+		return false
+	model.buy_silas_tip()
+	var post: int = model.post_action(0)
+	model.advance_to(post)
+	var handle: String = model.buy_silas_tip(true)["number"]
+	var travel: Dictionary = advice.call().decision
+	if travel.intent != "travel_to" or travel.target != "corner_store":
+		return false  # The Gas Station closes before this trip could arrive.
+	model.advance_to(post + 1)
+	if advice.call().decision.intent != "draw_wait":
+		return false  # The Corner Store window can now be missed too.
+	run.current_environment = {"world_node_id": "corner_store", "archetype_id": "corner_store"}
+	if advice.call().decision.intent != "draw_slip":
+		return false
+	# Keep the seeded settlement check independent of a particular detection roll.
+	var issued := {}
+	for seed_value in range(16):
+		model.reset(seed_value)
+		model.hear_staggered_close_rumor("numbers_stagger:gas_late")
+		model.hear_staggered_close_rumor("numbers_stagger:corner_late")
+		model.buy_silas_tip()
+		model.advance_to(post + 1)
+		handle = model.buy_silas_tip(true)["number"]
+		issued = run.numbers_buy_slip(handle, 1, "straight")
+		if bool(issued.get("ok", false)) and not bool(issued.slip.detected):
+			break
+	if issued.is_empty() or advice.call().decision.intent != "draw_settle" or advice.call().objective_complete:
+		return false
+	var cash := run.bankroll
+	NumbersDesk.apply_events(run, model.advance_to(model.settlement_action(0)))
+	return run.bankroll > cash and advice.call().objective_complete and advice.call().decision.intent == "draw_paid"
 
 
 func _check_policy_inputs(base: Dictionary) -> bool:

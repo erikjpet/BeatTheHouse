@@ -1,5 +1,12 @@
 {
  "_comment": "Checklist rows per goal. done_when / skip_when / show_when are lessons.json predicates (all must match), evaluated by CoachViewModel over _coach_context_snapshot() plus the ball section (see contract.md). Done rows latch in memory (crystal_ball.done) so they never un-tick; survival rows never latch. Rows marked new_context need the context fields listed in contract.md. Labels max 32 chars, sentence case, no ending names, no numbers.",
+ "after_the_draw": [
+  {"id": "draw.rumors", "label": "Learn which books close late"},
+  {"id": "draw.tip", "label": "Get Silas's route tip"},
+  {"id": "draw.handle", "label": "Learn today's posted number"},
+  {"id": "draw.slip", "label": "Write a slip at a late book"},
+  {"id": "draw.paid", "label": "Collect the Numbers payout"}
+ ],
  "sealed_scratch": [
   {"id": "collector.acquire", "label": "Find a First Edition sealed lot"},
   {"id": "collector.extract", "label": "Bring it home unopened"}

@@ -25,6 +25,7 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 - Sustain 30 fps on the Web city map on a physical integrated GPU at 1280×720
   with 4× antialiasing and normal motion during browsing, travel and arrival.
 - Review the 16 remaining room briefs, then send the package to the artist.
+- Guide players through a late Numbers slip and payout with After the Draw.
 
 ## Bugs
 
