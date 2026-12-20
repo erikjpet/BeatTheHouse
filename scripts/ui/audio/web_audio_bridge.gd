@@ -24,7 +24,7 @@ const WEB_MUSIC_STEM_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", 
 
 const WEB_AUDIO_SCRIPT := """
 (function () {
-	var BRIDGE_VERSION = 12;
+	var BRIDGE_VERSION = 18;
 	var PCM_BUDGET_BYTES = 67108864;
 	if (window.BTHWebAudio && window.BTHWebAudio.version === BRIDGE_VERSION) {
 		return true;
@@ -70,6 +70,205 @@ const WEB_AUDIO_SCRIPT := """
 			bytes[index] = binary.charCodeAt(index) & 255;
 		}
 		return bytes;
+	}
+	function bufferPower(buffer) {
+		var samples = buffer.getChannelData(0), sum = 0, count = 0;
+		for (var i = 0; i < samples.length; i += 97) {
+			sum += samples[i] * samples[i];
+			count++;
+		}
+		return sum / Math.max(1, count);
+	}
+	// Each cue owns just one bar and its release. All parts use the
+	// same AudioContext deadline, independent of the room fader updates.
+	function cueLayer(bridge, group, role, bar, when) {
+		var key = group.layerKeys[role];
+		if (!key) return;
+		var info = bridge.pcmMeta[key], ctx = bridge.ctx;
+		var cue = info.cues[bar % info.cues.length];
+		var buffer = decodeBthImaAdpcm({packed: bridge.pcmBuffers[key], cue: cue}, ctx);
+		var src = ctx.createBufferSource();
+		src.buffer = buffer;
+		src.connect(group.layers[role]);
+		info.bytes += buffer.length * 4;
+		bridge.evictPcm([]);
+		group.notes.set(src, bar);
+		src.onended = function () {
+			if (group.notes.delete(src)) info.bytes -= buffer.length * 4;
+			src.disconnect();
+		};
+		var start = Math.max(when, ctx.currentTime);
+		src.start(start, start - when);
+	}
+	function cancelNotes(group, bar) {
+		group.notes.forEach(function (index, src) {
+			if (bar === undefined || index === bar) {
+				src.onended();
+				src.onended = null;
+				stopNode(src);
+			}
+		});
+	}
+	// Parallel, phase-aligned paths let a state fade in without rebuilding a
+	// running graph. The dry path is the only audible path in calm play.
+	function connectArrangement(ctx, group, output, states, neutral, roomDrive) {
+		var input = group.input, gains = group.gains;
+		var beat = group.duration / (group.bars * 4);
+		var parts = Object.keys(neutral).filter(function (role) { return group.sources[role]; });
+		var data = parts.map(function (role) { return group.sources[role].buffer.getChannelData(0); });
+		var power = 0, count = 0;
+		// Measure all roles at the same song position even with mixed rates.
+		var frames = Math.min.apply(null, data.map(function (samples) { return samples.length; }));
+		var steps = data.map(function (samples) { return samples.length / frames; });
+		for (var i = 0; i < frames; i += 97) {
+			var sample = 0;
+			for (var j = 0; j < parts.length; j++) sample += data[j][i * steps[j]] * neutral[parts[j]];
+			power += sample * sample;
+			count++;
+		}
+		group.power.calm = power / Math.max(1, count);
+		group.fx = {};
+		group.trim = {};
+		group.modulators = [];
+		// The browser smooths the 44.1 kHz waveform when converting it
+		// to the device rate. Correct the measured roll-off above 10 kHz
+		// only for the restored room mix, never for SFX or authored tracks.
+		if (group.sources.pad.buffer.sampleRate === 44100 && ctx.sampleRate > 44100) {
+			var shelf = ctx.createBiquadFilter();
+			shelf.type = "highshelf";
+			shelf.frequency.value = 10000;
+			shelf.gain.value = 3.3;
+			shelf.connect(output);
+			group.resampleShelf = shelf;
+			output = shelf;
+		}
+		function gain(from, value) {
+			var node = ctx.createGain();
+			node.gain.value = value;
+			from.connect(node);
+			return node;
+		}
+		function filter(from, type, hz) {
+			var node = ctx.createBiquadFilter();
+			node.type = type;
+			node.frequency.value = hz;
+			node.Q.value = -3.0103;
+			from.connect(node);
+			return node;
+		}
+		function delay(from, seconds) {
+			var node = ctx.createDelay(4);
+			node.delayTime.value = seconds;
+			from.connect(node);
+			return node;
+		}
+		function send(state, signal) {
+			var fader = gain(signal, state === "calm" ? 1 : 0);
+			fader.connect(output);
+			group.fx[state] = fader;
+			group.trim[state] = Math.pow(10, Number(states[state].web_trim_db || 0) / 20);
+		}
+		function drive(strength) {
+			var node = ctx.createWaveShaper();
+			var curve = new Float32Array(8193);
+			var scale = Math.max(0.001, Math.sqrt(group.power.calm) / 0.11);
+			for (var i = 0; i < curve.length; i++) {
+				var x = (i / (curve.length - 1) * 2 - 1) / scale;
+				// Keep the small-signal gain at unity. Balance follows the effect.
+				curve[i] = Math.tanh(x * strength) * scale / strength;
+			}
+			node.curve = curve;
+			input.connect(node);
+			return node;
+		}
+		function echo(signal, fx, taps) {
+			var sum = gain(signal, 1);
+			for (var n = 0; n < taps; n++) {
+				var tap = delay(signal, beat * fx.echo_beats * (n + 1));
+				gain(tap, fx.echo_wet * Math.pow(fx.echo_feedback, n)).connect(sum);
+			}
+			return sum;
+		}
+		// Add the room return before the state drive and pump. Reuse the
+		// running sources, so the room and dry mix cannot drift apart.
+		var clip = ctx.createWaveShaper();
+		var curve = new Float32Array(8193);
+		for (var i = 0; i < curve.length; i++) {
+			var sample = 2 * i / (curve.length - 1) - 1;
+			curve[i] = Math.sign(sample) * Math.pow(Math.abs(sample), 1.0001 - roomDrive);
+		}
+		clip.curve = curve;
+		group.roomIn = ctx.createGain();
+		group.roomIn.connect(clip);
+		group.roomOut = gain(clip, 0);
+		group.roomOut.connect(input);
+		group.roomPost = dbToGain(-4 * roomDrive);
+		group.roomTaps = {};
+		for (var role of parts) {
+			var tap = gain(group.sources[role], 0);
+			tap.connect(group.roomIn);
+			group.roomTaps[role] = tap;
+		}
+
+		send("calm", input);
+		send("heat", drive(1.6));
+		send("heatmax", drive(2.6));
+		var watch = states.watched.fx;
+		send("watched", filter(filter(input, "highpass", watch.high_pass_hz), "lowpass", watch.low_pass_hz));
+
+		var drunk = states.drunk.fx;
+		gains.lead.disconnect();
+		group.leadDry = gain(gains.lead, 1);
+		group.leadLate = gain(delay(gains.lead, beat * drunk.lead_late_beats), 0);
+		group.leadDry.connect(input);
+		group.leadLate.connect(input);
+		var muffled = filter(input, "lowpass", drunk.low_pass_hz);
+		var chorus = delay(muffled, 0.010);
+		var lfo = ctx.createOscillator();
+		lfo.frequency.value = 0.6;
+		gain(lfo, 0.004).connect(chorus.delayTime);
+		group.modulators.push(lfo);
+		var wash = ctx.createGain();
+		gain(muffled, 0.7).connect(wash);
+		gain(chorus, 0.5).connect(wash);
+		send("drunk", echo(wash, drunk, 3));
+
+		// The kick and two off-beat toms retrigger the c06 recovery curve.
+		var pump = ctx.createBufferSource();
+		pump.buffer = ctx.createBuffer(1, Math.round(beat * 4 * ctx.sampleRate), ctx.sampleRate);
+		var envelope = pump.buffer.getChannelData(0);
+		for (var k = 0; k < envelope.length; k++) {
+			var t = k * 4 / envelope.length;
+			var elapsed = (t - (t >= 3 ? 3 : t >= 1.5 ? 1.5 : 0)) * beat;
+			envelope[k] = 1 - states.showdown.fx.pump * Math.exp(-elapsed / 0.12);
+		}
+		pump.loop = true;
+		pump.playbackRate.value = pump.buffer.duration / (beat * 4);
+		var showdown = gain(drive(2.2), 0);
+		pump.connect(showdown.gain);
+		group.modulators.push(pump);
+		send("showdown", showdown);
+
+		var bright = gain(input, 1);
+		gain(filter(input, "highpass", 2500), 0.12).connect(bright);
+		send("win", echo(bright, states.win.fx, 2));
+		var dark = gain(filter(input, "lowpass", states.broke.fx.low_pass_hz), 1);
+		gain(filter(input, "lowpass", 140), 0.5).connect(dark);
+		send("broke", dark);
+	}
+	function blendArrangement(group, weights, now) {
+		var dry = 1;
+		for (var state in group.fx) {
+			if (state === "calm") continue;
+			var weight = Number(weights["state_" + state] || 0);
+			// Keep the dry crossfade independent of the filtered signal trim.
+			group.fx[state].gain.setTargetAtTime(weight * group.trim[state], now, 0.018);
+			dry -= weight;
+		}
+		group.fx.calm.gain.setTargetAtTime(Math.max(0, dry), now, 0.018);
+		var drag = Number(weights.state_drunk || 0);
+		group.leadDry.gain.setTargetAtTime(1 - drag, now, 0.035);
+		group.leadLate.gain.setTargetAtTime(drag, now, 0.035);
 	}
 	function parsePayload(payload, fallback) {
 		if (typeof payload === "string") {
@@ -119,7 +318,7 @@ const WEB_AUDIO_SCRIPT := """
 		return buffer;
 	}
 	function decodeBthImaAdpcm(payload, ctx) {
-		var bytes = base64ToBytes(payload.data);
+		var bytes = payload.packed || base64ToBytes(payload.data);
 		if (bytes.length < 19 || bytes[0] !== 66 || bytes[1] !== 84 || bytes[2] !== 72 || bytes[3] !== 65 || bytes[4] !== 1) {
 			throw new Error("Invalid BTH IMA ADPCM stream");
 		}
@@ -134,7 +333,17 @@ const WEB_AUDIO_SCRIPT := """
 		var stepTable = [7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767];
 		var predictors = [];
 		var indices = [];
-		var buffer = ctx.createBuffer(channels, frames, sampleRate);
+		// Recreate the original held samples before the browser interpolates
+		// the buffer to the device rate. Keep the encoded data compact.
+		var stride = Number(payload.playback_stride || 1);
+		// Index the mono state masters during the existing power scan.
+		// A cue restores the decoder at its first sample, so there is no
+		// full-song decode or second copy of a layer at a transition.
+		var cue = payload.cue, cues = payload.cues;
+		var width = frames / (payload.clips || 1);
+		if (cues && (channels !== 1 || !Number.isInteger(width))) throw new Error("Invalid music bar bank");
+		if (cue) frames = cue.width;
+		var buffer = ctx.createBuffer(channels, frames * stride, sampleRate * stride);
 		var outputs = [];
 		for (var channel = 0; channel < channels; channel += 1) {
 			var headerOffset = 16 + channel * 3;
@@ -142,10 +351,15 @@ const WEB_AUDIO_SCRIPT := """
 			if (predictor >= 32768) predictor -= 65536;
 			predictors[channel] = predictor;
 			indices[channel] = Math.max(0, Math.min(88, bytes[headerOffset + 2] | 0));
+			if (cue) {
+				predictors[channel] = cue.sample;
+				indices[channel] = cue.index;
+			}
 			outputs[channel] = buffer.getChannelData(channel);
-			outputs[channel][0] = predictor / 32768;
+			outputs[channel].fill(predictors[channel] / 32768, 0, stride);
 		}
-		var nibbleOffset = 0;
+		var nibbleOffset = cue ? cue.frame : 0;
+		if (cues) cues.push({frame: 0, width: width, sample: predictors[0], index: indices[0]});
 		for (var frame = 1; frame < frames; frame += 1) {
 			for (var channel = 0; channel < channels; channel += 1) {
 				var packed = bytes[dataOffset + (nibbleOffset >> 1)] || 0;
@@ -159,7 +373,12 @@ const WEB_AUDIO_SCRIPT := """
 				predictors[channel] += (code & 8) ? -delta : delta;
 				predictors[channel] = clamp(predictors[channel], -32768, 32767);
 				indices[channel] = clamp(indices[channel] + indexTable[code], 0, 88);
-				outputs[channel][frame] = predictors[channel] / 32768;
+				if (cues && frame % width === 0) {
+					cues.push({frame: frame, width: width, sample: predictors[0], index: indices[0]});
+				}
+				var sample = predictors[channel] / 32768;
+				var offset = frame * stride;
+				for (var repeat = 0; repeat < stride; repeat++) outputs[channel][offset + repeat] = sample;
 			}
 		}
 		return buffer;
@@ -354,10 +573,18 @@ const WEB_AUDIO_SCRIPT := """
 				return false;
 			}
 			try {
-				this.pcmBuffers[key] = payload.codec === "bth_ima_adpcm4" ? decodeBthImaAdpcm(payload, this.ctx) : decodePcm16(payload, this.ctx);
-				this.pcmSerial += 1;
-				var decoded = this.pcmBuffers[key];
-				this.pcmMeta[key] = { bytes: decoded.length * decoded.numberOfChannels * 4, lastUsed: this.pcmSerial };
+				var packed = payload.state_layer ? base64ToBytes(payload.data) : null;
+				var cues = packed ? [] : null;
+				var encoded = packed ? {packed: packed, cues: cues, clips: payload.clips} : payload;
+				var decoded = payload.codec === "bth_ima_adpcm4" ? decodeBthImaAdpcm(encoded, this.ctx) : decodePcm16(payload, this.ctx);
+				this.pcmBuffers[key] = packed || decoded;
+				this.pcmMeta[key] = {
+					bytes: packed ? packed.length : decoded.length * decoded.numberOfChannels * 4,
+					lastUsed: ++this.pcmSerial,
+					cues: cues,
+					duration: decoded.duration,
+					power: packed ? bufferPower(decoded) : undefined
+				};
 				var pending = Array.isArray(protectedKeys) ? protectedKeys.slice() : [];
 				pending.push(key);
 				this.evictPcm(pending);
@@ -505,6 +732,13 @@ const WEB_AUDIO_SCRIPT := """
 				position: Math.max(0, Number(payload.position || 0)),
 				keys: []
 			};
+			group.layers = {};
+			group.layerKeys = {};
+			group.notes = new Map();
+			group.bars = Number(payload.bars || 1);
+			group.power = {};
+			var hasLayers = stems.some(function (stem) { return stem && stem.state_layer; });
+			if (hasLayers) group.input = ctx.createGain();
 			var pendingKeys = stems.map(function (stem) { return String((stem || {}).key || ""); });
 			for (var index = 0; index < stems.length; index += 1) {
 				var stem = stems[index] || {};
@@ -516,27 +750,93 @@ const WEB_AUDIO_SCRIPT := """
 				if (!buffer) {
 					continue;
 				}
-				var source = ctx.createBufferSource();
+				if (role === "fill") {
+					group.fillBuffer = buffer;
+					group.keys.push(stem.key);
+					continue;
+				}
 				var gain = ctx.createGain();
-				source.buffer = buffer;
-				source.loop = true;
-				source.loopStart = 0;
-				source.loopEnd = buffer.duration;
-				source.playbackRate.value = 1.0;
-				gain.gain.value = clamp(dbToGain(stem.volume_db), 0, 1.25);
-				source.connect(gain);
-				gain.connect(this.musicBus);
-				var offset = buffer.duration > 0 ? group.position % buffer.duration : 0;
-				group.sources[role] = source;
+				gain.connect(group.input || this.musicBus);
+				if (stem.state_layer) {
+					group.layerKeys[role] = stem.key;
+					group.layers[role] = gain;
+					gain.gain.value = 0;
+				} else {
+					var source = ctx.createBufferSource();
+					source.buffer = buffer;
+					source.loop = true;
+					source.loopEnd = buffer.duration;
+					source.connect(gain);
+					group.duration = buffer.duration;
+					gain.gain.value = clamp(dbToGain(stem.volume_db), 0, 1.25);
+					group.sources[role] = source;
+				}
+				if (hasLayers) {
+					var meta = this.pcmMeta[stem.key];
+					if (meta.power === undefined) meta.power = bufferPower(buffer);
+					var parent = role.endsWith("_percussion") ? role.slice(0, -11) : role;
+					var factor = stem.state_layer ? meta.duration * group.bars / (meta.cues.length * group.duration) : 1;
+					group.power[parent] = (group.power[parent] || 0) + meta.power * factor;
+				}
 				group.gains[role] = gain;
 				group.keys.push(String(stem.key || ""));
-				source.start(0, offset);
 			}
 			if (!Object.keys(group.sources).length) {
 				return false;
 			}
+			if (hasLayers) connectArrangement(ctx, group, this.musicBus, payload.states, payload.neutral, payload.room_drive);
+			// Decode first, then start the whole group at one AudioContext timestamp.
+			group.startedAt = ctx.currentTime;
+			for (var name in group.sources) {
+				var node = group.sources[name];
+				node.start(group.startedAt, group.position % node.loopEnd);
+			}
+			if (hasLayers) {
+				for (var mod of group.modulators) {
+					if (mod.buffer) mod.start(group.startedAt, group.position * mod.playbackRate.value % mod.buffer.duration);
+					else mod.start(group.startedAt);
+				}
+			}
 			this.musicGroups[groupId] = group;
 			return true;
+		},
+		playMusicBar: function (bar, state) {
+			var group = this.musicGroups.music;
+			if (!group || !group.input) return;
+			cancelNotes(group, bar);
+			if (state === "calm") return;
+			var time = group.startedAt - group.position + bar * group.duration / group.bars;
+			time += Math.round((this.ctx.currentTime - time) / group.duration) * group.duration;
+			var role = "state_" + state;
+			cueLayer(this, group, role, bar, time);
+			cueLayer(this, group, role + "_percussion", bar, time);
+			if (state === "heatmax") cueLayer(this, group, "state_siren", bar, time);
+		},
+		playMusicFill: function (level) {
+			var group = this.musicGroups.music;
+			if (!group || !group.fillBuffer || !group.input || group.fill || !this.unlocked) return;
+			var source = this.ctx.createBufferSource();
+			var gain = this.ctx.createGain();
+			source.buffer = group.fillBuffer;
+			gain.gain.value = clamp(level, 0, 1);
+			source.connect(gain);
+			gain.connect(group.input);
+			group.fill = { source: source, gain: gain };
+			source.onended = function () {
+				gain.disconnect();
+				source.disconnect();
+				group.fill = null;
+			};
+			source.start();
+		},
+		musicSourcePower: function () {
+			var group = this.musicGroups.music;
+			return JSON.stringify(group ? group.power : {});
+		},
+		musicPosition: function () {
+			var group = this.musicGroups.music;
+			if (!group || !group.duration) return -1;
+			return (group.position + this.ctx.currentTime - group.startedAt) % group.duration;
 		},
 		setMusicMix: function (payload) {
 			payload = parsePayload(payload, {});
@@ -550,11 +850,27 @@ const WEB_AUDIO_SCRIPT := """
 			}
 			var volumes = payload.volumes_db || {};
 			var now = this.ctx.currentTime;
+			for (var layer in group.layers) {
+				var db = Number((payload.layer_db || {})[layer]);
+				var level = Number.isFinite(db) && db > -80 ? dbToGain(db) : 0;
+				group.layers[layer].gain.setTargetAtTime(level, now, 0.025);
+			}
+			if (group.fx) {
+				var taps = payload.room_send || {};
+				var scale = Number(payload.room_scale || 1);
+				for (var role in group.roomTaps) {
+					group.roomTaps[role].gain.setTargetAtTime(Number(taps[role] || 0), now, 0.018);
+				}
+				group.roomIn.gain.setTargetAtTime(1 / scale, now, 0.018);
+				group.roomOut.gain.setTargetAtTime(scale * group.roomPost, now, 0.018);
+				blendArrangement(group, payload.weights || {}, now);
+			}
 			for (var role in volumes) {
 				if (!Object.prototype.hasOwnProperty.call(volumes, role) || !group.gains[role]) {
 					continue;
 				}
-				group.gains[role].gain.setTargetAtTime(clamp(dbToGain(volumes[role]), 0, 1.25), now, 0.08);
+				var level = volumes[role] <= -80 ? 0 : clamp(dbToGain(volumes[role]), 0, 1.25);
+				group.gains[role].gain.setTargetAtTime(level, now, group.fx ? 0.018 : 0.08);
 			}
 			return true;
 		},
@@ -587,6 +903,14 @@ const WEB_AUDIO_SCRIPT := """
 					if (Object.prototype.hasOwnProperty.call(group.sources, role)) {
 						stopEntry({ source: group.sources[role], gain: group.gains[role] });
 					}
+				}
+				cancelNotes(group);
+				if (group.fill) stopEntry(group.fill);
+				if (group.fx) {
+					for (var mod of group.modulators) stopNode(mod);
+					for (var state in group.fx) group.fx[state].disconnect();
+					group.input.disconnect();
+					if (group.resampleShelf) group.resampleShelf.disconnect();
 				}
 				delete this.musicGroups[groupId];
 				return true;
@@ -718,24 +1042,35 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 	if _last_music_payload_key == payload_identity and bool(_active_music_groups.get(safe_group_id, false)):
 		return true
 	var stem_payloads: Array = []
-	for role_value in WEB_MUSIC_STEM_ROLES:
+	var layers: Dictionary = stem_set.get("state_layers", {})
+	var strides: Dictionary = stem_set.get("playback_strides", {})
+	for role_value in WEB_MUSIC_STEM_ROLES + layers.keys():
 		var role := str(role_value)
-		var stream_value: Variant = stems.get(role, null)
+		var stream_value: Variant = layers.get(role, stems.get(role))
 		if not (stream_value is AudioStream):
 			continue
 		var stream := stream_value as AudioStream
 		if stream is AudioStreamWAV and not wav_has_signal(stream as AudioStreamWAV):
 			continue
-		var payload := _stream_payload(stream, "%s:%s:%s" % [safe_group_id, safe_stem_key, role], float(role_volume_db.get(role, -80.0)), 1.0, "", true)
+		var payload := _stream_payload(stream, "%s:%s:%s" % [safe_group_id, safe_stem_key, role], float(role_volume_db.get(role, -80.0)), 1.0, "", role != "fill")
 		if payload.is_empty():
 			continue
 		payload["role"] = role
+		if strides.has(role):
+			payload["playback_stride"] = strides[role]
+		if layers.has(role) and role != "fill":
+			payload["state_layer"] = true
+			payload["clips"] = 1 if role == "state_siren" or role.ends_with("_percussion") else int(stem_set.bars)
 		stem_payloads.append(payload)
 	if stem_payloads.is_empty():
 		return false
 	var payload := {
 		"group_id": safe_group_id,
 		"stem_set_key": safe_stem_key,
+		"bars": int(stem_set.get("bars", 1)),
+		"states": stem_set.get("state_config", {}),
+		"room_drive": float(stem_set.get("room_drive", 0.0)),
+		"neutral": stem_set.get("neutral_mix", {}),
 		"position": maxf(0.0, resume_position),
 		"stems": stem_payloads,
 	}
@@ -746,6 +1081,10 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 	for stem_payload_value in stem_payloads:
 		if typeof(stem_payload_value) == TYPE_DICTIONARY:
 			_mark_pcm_registered(stem_payload_value as Dictionary)
+	if not layers.is_empty():
+		for part in stems.values() + layers.values():
+			if part is AudioStreamWAV and part.has_meta(PCM_BASE64_META):
+				part.remove_meta(PCM_BASE64_META)
 	_last_music_payload_key = payload_identity
 	_active_music_groups[safe_group_id] = true
 	_last_music_mix_keys.erase(safe_group_id)
@@ -753,7 +1092,29 @@ static func play_music_stems(group_id: String, stem_set_key: String, stem_set: D
 	return true
 
 
-static func set_music_mix(group_id: String, role_volume_db: Dictionary) -> void:
+static func play_music_bar(bar: int, state: String) -> void:
+	if _bridge_ready():
+		_bridge_interface.playMusicBar(bar, state)
+
+
+static func play_music_fill(level: float) -> void:
+	if _bridge_ready():
+		_bridge_interface.playMusicFill(level)
+
+
+static func music_source_power() -> Dictionary:
+	if not _bridge_ready():
+		return {}
+	var result: Variant = JSON.parse_string(str(_bridge_interface.musicSourcePower()))
+	return result if result is Dictionary else {}
+
+
+static func music_position() -> float:
+	return float(_bridge_interface.musicPosition()) if _bridge_ready() else -1.0
+
+
+static func set_music_mix(group_id: String, role_volume_db: Dictionary, layer_db: Dictionary = {}, weights: Dictionary = {},
+		room_send: Dictionary = {}, room_scale: float = 1.0) -> void:
 	if not available():
 		return
 	if not _bridge_ready():
@@ -766,18 +1127,24 @@ static func set_music_mix(group_id: String, role_volume_db: Dictionary) -> void:
 	for role_value in WEB_MUSIC_STEM_ROLES:
 		var role := str(role_value)
 		volumes_db[role] = snappedf(float(role_volume_db.get(role, -80.0)), 0.01)
-	var payload_key := JSON.stringify(volumes_db)
+	var payload_key := JSON.stringify([volumes_db, layer_db, weights, room_send, room_scale])
 	if str(_last_music_mix_keys.get(safe_group_id, "")) == payload_key:
 		return
 	var now_msec := Time.get_ticks_msec()
 	var last_msec := int(_last_music_mix_msec.get(safe_group_id, 0))
-	if last_msec > 0 and now_msec - last_msec < WEB_MUSIC_MIX_MIN_INTERVAL_MSEC:
+	# The 250 ms arrangement glide needs more than one intermediate update.
+	var interval := 16 if not layer_db.is_empty() else WEB_MUSIC_MIX_MIN_INTERVAL_MSEC
+	if last_msec > 0 and now_msec - last_msec < interval:
 		return
 	_last_music_mix_keys[safe_group_id] = payload_key
 	_last_music_mix_msec[safe_group_id] = now_msec
 	var payload := {
 		"group_id": safe_group_id,
 		"volumes_db": volumes_db,
+		"layer_db": layer_db,
+		"weights": weights,
+		"room_send": room_send,
+		"room_scale": room_scale,
 	}
 	var payload_json := JSON.stringify(payload)
 	_record_bridge_call("set_music_mix", payload_json.length())

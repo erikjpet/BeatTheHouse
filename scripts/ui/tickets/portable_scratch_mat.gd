@@ -41,6 +41,10 @@ var ids: Array[String] = []
 var wrappers := {}
 var selected_wrapper := ""
 var wrapper_generation := 0
+var auto_scratch := Button.new()
+var auto_queue: Array[String] = []
+var auto_index := 0
+var stopping := false
 var primary_button := Button.new()
 var next_button := Button.new()
 var opening_speed := Button.new()
@@ -207,7 +211,14 @@ func install(app) -> void:
 	next_button.hide()
 	next_button.pressed.connect(_advance_opening)
 	footer.add_child(next_button)
-	for action: Button in [cash,primary_button,opening_speed,next_button]:
+	# Keep Stop at the right edge, including during the win pause.
+	MatStyle.button(auto_scratch)
+	MatStyle.tint(auto_scratch,Trim.MINT,false)
+	auto_scratch.custom_minimum_size.x = 196
+	auto_scratch.hide()
+	auto_scratch.pressed.connect(_toggle_auto_scratch)
+	footer.add_child(auto_scratch)
+	for action: Button in [cash,primary_button,opening_speed,next_button,auto_scratch]:
 		footer.custom_minimum_size.y = maxf(footer.custom_minimum_size.y,action.get_combined_minimum_size().y)
 	discard_changes.title = "Put away without saving?"
 	discard_changes.dialog_text = "Your last scratch could not be saved. Keep the mat open to retry, or discard the unsaved changes."
@@ -234,7 +245,8 @@ func _window_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		if seal.visible and seal.has_focus(): return  # The focused seal handles this input.
 		set_input_as_handled()
-		if seal.visible: _return_to_hand()
+		if not auto_queue.is_empty(): _toggle_auto_scratch()
+		elif seal.visible: _return_to_hand()
 		elif opening_scroll.visible and opening.review>=0: opening.close_review()
 		elif opening_scroll.visible and not opening.complete: opening.finish()
 		elif browsing_hand: _put_away()
@@ -253,6 +265,7 @@ func _fit_window() -> void:
 
 
 func _primary_pressed() -> void:
+	if not auto_queue.is_empty(): return
 	if sweep and filing:
 		filing.custom_step(sweep.duration()+0.1)
 		return
@@ -324,6 +337,7 @@ func _open_tab_order(index: int) -> void:
 
 
 func open_mat() -> void:
+	_clear_auto_scratch()
 	pack_followups.clear()
 	_reset_lift()
 	travel.clear()
@@ -411,6 +425,7 @@ func _return_to_hand() -> void:
 
 
 func _browse(message: String) -> void:
+	_clear_auto_scratch()
 	materials.silence()
 	for id: String in pack_followups:
 		_announce_pull(id)
@@ -454,6 +469,15 @@ func _active_id() -> String:
 	return "" if active.is_empty() else Trade.copy_key(host.run_state,active)
 
 
+func _purchase_order(ticket: Dictionary, index: int) -> Vector3i:
+	if ticket.has("purchase_order"): return Vector3i(1,int(ticket.purchase_order),index)
+	# Older machines encoded the sale number just before the random suffix.
+	# Legacy copies come first, with hand order breaking ties across machines.
+	var parts := str(ticket.get("id","")).split(":")
+	var sale := int(parts[-2]) if parts.size() >= 4 and parts[-2].is_valid_int() else 0
+	return Vector3i(0,sale,index)
+
+
 func _list() -> void:
 	var run: RunState = host.run_state
 	var cards: Array[Dictionary] = []
@@ -464,10 +488,11 @@ func _list() -> void:
 		for print_copy: Dictionary in pile.get("tray_stack",[]): in_tray[Trade.copy_key(run,print_copy)] = true
 	var ordered_ids: Array = host.meta_collection_service.ticket_shelf().hand_tickets.keys() if home else held.keys()
 	if home: ordered_ids = ordered_ids.filter(func(id): return held.has(id))
-	ordered_ids.sort_custom(func(a,b):
-		var left := str(held[a].get("type_id",""))
-		var right := str(held[b].get("type_id",""))
-		return str(a).naturalnocasecmp_to(str(b)) < 0 if left == right else left < right)
+	var orders := {}
+	for index in ordered_ids.size():
+		var key: String = ordered_ids[index]
+		orders[key] = _purchase_order(held[key],index)
+	ordered_ids.sort_custom(func(a,b): return orders[a] < orders[b])
 	for id: String in ordered_ids:
 		if home:
 			var shelf: Dictionary = host.meta_collection_service.ticket_shelf()
@@ -809,6 +834,7 @@ func _announce_pull(id: String) -> void:
 
 
 func _render_opening() -> void:
+	auto_scratch.hide()
 	add_to_binder.hide()
 	return_to_storage.hide()
 	for index in mini(opening.current + 1, opening.rewards.size()):
@@ -936,17 +962,23 @@ func _render() -> void:
 		_set_next_step("" if wrappers.is_empty() else "Show hand")
 		primary_action = "scratch_all"
 		primary_button.custom_minimum_size.x = 152
-		primary_button.text = "Auto scratch"
+		primary_button.text = "Scratch one" if ids.size() > 1 else "Auto scratch"
 		heading.text = Trade.label(ticket)
-		tip = "Drag across the foil or auto scratch this ticket. Finished tickets file automatically."
+		tip = "Rub the foil or scratch this ticket. Auto scratch all starts with the oldest ticket." if ids.size() > 1 else "Drag across the foil or auto scratch this ticket. Finished tickets file automatically."
 		if home:
 			tip = "Rub the foil. Sal pays up to %d gold per winner at the pawn shop." % Cargo.Paper.MAX_GOLD_PER_TICKET
 	else:
 		_set_next_step("")
 		if ids.is_empty() and wrappers.is_empty():
 			tip = "Tickets and sealed packs you collect appear here."
+	if auto_queue.is_empty():
+		auto_scratch.visible = selected_wrapper.is_empty() and (ids.size() > 1 or (browsing_hand and not ids.is_empty()))
+		auto_scratch.text = "Auto scratch all (%d)" % ids.size() if ids.size() > 1 else "Auto scratch"
+		auto_scratch.tooltip_text = "Scratch loose tickets oldest first. Pause on wins and leave packs sealed."
+		if browsing_hand and ids.size() > 1:
+			tip = "Choose a ticket or auto scratch the hand, oldest first. Packs stay sealed."
 	_update_binder_action()
-	primary_button.visible = not primary_action.is_empty()
+	primary_button.visible = not primary_action.is_empty() and auto_queue.is_empty()
 	primary_button.tooltip_text = "Scratch the remaining foil on this ticket and file it" if primary_action == "scratch_all" else ""
 	_cash_offer(state)
 	if home and browsing_hand and not Cargo.Paper.gold_claims(host.meta_collection_service.ticket_shelf()).is_empty():
@@ -961,13 +993,54 @@ func _cash_offer(state: Dictionary) -> void:
 	cash.visible = not home and selected_wrapper.is_empty()
 	if not cash.visible: return
 	var amount := int(state.scratch_pending_payout)
-	cash.disabled = amount <= 0
+	cash.disabled = amount <= 0 or not auto_queue.is_empty()
 	cash.text = "Cash out $%d" % amount if amount > 0 else "Cash out"
 	var heat := 0
 	for ticket: Dictionary in state.scratch_winner_pile:
 		if int(ticket.payout) >= Trade.BIG_WIN_THRESHOLD: heat += 4
 	if heat: cash.text += "  +%d Heat" % heat
 	cash.tooltip_text = "Redeem all filed winners at a shop or ticket counter" if amount else "File a winning ticket to cash out"
+
+
+func _clear_auto_scratch() -> void:
+	if auto_queue.is_empty(): return
+	auto_queue.clear()
+	auto_index = 0
+	stopping = false
+	auto_scratch.disabled = false
+	MatStyle.tint(auto_scratch,Trim.MINT,false)
+
+
+func _toggle_auto_scratch() -> void:
+	if not auto_queue.is_empty():
+		# This ticket has already settled. Never start another one after Stop.
+		stopping = true
+		auto_scratch.disabled = true
+		auto_scratch.text = "Stopping…"
+		return
+	if filing or ids.is_empty() or not selected_wrapper.is_empty() or opening_scroll.visible: return
+	if not browsing_hand and not _save("Scratch progress saved."): return
+	for id: String in pack_followups: _announce_pull(id)
+	pack_followups.clear()
+	# Only the loose copies in hand at the click belong to this batch.
+	auto_queue.assign(ids)
+	auto_scratch.text = "Stop auto"
+	auto_scratch.tooltip_text = "Finish this ticket and stop. The rest stay in your hand."
+	MatStyle.tint(auto_scratch,Trim.ROSE,true)
+	_auto_scratch_next()
+
+
+func _auto_scratch_next() -> void:
+	var id := auto_queue[auto_index]
+	auto_index += 1
+	select_copy(id)
+	if auto_queue.is_empty(): return # Selection failed and returned to the hand.
+	if not filing: _action("scratch_all",0,false)
+	if not filing:
+		_clear_auto_scratch()
+		_render()
+		return
+	auto_scratch.grab_focus()
 
 
 func _action(action: String,index: int,confirm: bool) -> void:
@@ -1050,12 +1123,15 @@ func _stop_filing() -> void:
 
 
 func _after_file(face: Dictionary) -> void:
+	auto_scratch.visible = not auto_queue.is_empty()
 	add_to_binder.hide()
 	return_to_storage.hide()
 	var receipt: Dictionary = mat.game_states.scratch_tickets.last_settled_ticket
 	var payout := int(receipt.payout)
 	var result := "%s · $%d won · Filed" % [receipt.display_name,payout] if payout > 0 else "%s · No prize · Discarded" % receipt.display_name
 	if not _save("Finished ticket filed."):
+		_clear_auto_scratch()
+		auto_scratch.hide()
 		sweep = null
 		if home_copy.is_empty():
 			_browse(status.text)
@@ -1069,17 +1145,19 @@ func _after_file(face: Dictionary) -> void:
 	# Update pack returns at settlement, even if the player closes the mat
 	# mid-stroke. The prize sound waits for the visible reveal.
 	materials.filed(selected_copy,face,0 if receipt.get("discarded_unfinished",false) else payout, sweep == null)
+	if not auto_queue.is_empty():
+		heading.text = _auto_heading(receipt)
 	if sweep:
 		primary_button.text = "Show result"
 		primary_button.tooltip_text = "Skip the scratch animation"
-		status.text = "Scratching this ticket…"
+		status.text = "Scratching this ticket…" if auto_queue.is_empty() else "Oldest first  ·  Pauses on wins"
 		cash.disabled = true
 		_set_next_step("")
 		show_hand.hide()
 		surface.apply_surface_state_patch({"scratch_ticket":sweep.face,"scratch_sweeping":true,
 			"scratch_drag_active":false,"scratch_last_pointer":sweep.point,"scratch_discard_drag_progress":0.0})
 		filing = create_tween()
-		filing.tween_method(_sweep_step,0.0,1.0,sweep.duration())
+		filing.tween_method(_sweep_step,0.0,1.0,sweep.duration() * (1.0 if auto_queue.is_empty() else 0.70))
 		filing.finished.connect(_present_file.bind(face,receipt,result),CONNECT_ONE_SHOT)
 		return
 	_present_file(face,receipt,result)
@@ -1094,6 +1172,10 @@ func _sweep_step(progress: float) -> void:
 	else:
 		materials.lift()
 	surface.apply_surface_state_patch({"scratch_ticket":sweep.face,"scratch_last_pointer":sweep.point,"scratch_spray":spray})
+
+
+func _auto_heading(receipt: Dictionary) -> String:
+	return "Auto scratch  ·  %d of %d  ·  %s" % [auto_index,auto_queue.size(),receipt.display_name]
 
 
 func _present_file(face: Dictionary, receipt: Dictionary, result: String) -> void:
@@ -1121,16 +1203,17 @@ func _present_file(face: Dictionary, receipt: Dictionary, result: String) -> voi
 		# Reserve the right-hand action so a fast second click on Show result
 		# cannot accidentally redeem the player's entire pile.
 		show_hand.hide()
-		primary_button.visible = true
+		var automated := not auto_queue.is_empty()
+		primary_button.visible = not automated
 		primary_button.text = "Show hand" if pack_followups.is_empty() else "Next ticket"
 		primary_button.tooltip_text = ""
 		primary_action = "finish_scratch"
 		_set_next_step("")
 		surface.show()
-		heading.text = receipt.display_name
+		heading.text = _auto_heading(receipt) if automated else receipt.display_name
 		status.text = result
 		filing = create_tween()
-		var hold := 1.65 if payout > 0 else 0.78
+		var hold := 1.65 if payout > 0 else (0.28 if automated else 0.78)
 		if payout > 0 and not host.user_settings.reduce_motion:
 			filing.tween_method(_celebrate,0.0,1.0,0.88)
 			hold -= 0.88
@@ -1138,13 +1221,20 @@ func _present_file(face: Dictionary, receipt: Dictionary, result: String) -> voi
 		if host.user_settings.reduce_motion:
 			filing.tween_callback(_file_progress.bind(1.0))
 		else:
-			filing.tween_method(_file_progress,0.0,1.0,0.72).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		filing.tween_interval(0.30)
+			filing.tween_method(_file_progress,0.0,1.0,0.40 if automated else 0.72).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		filing.tween_interval(0.12 if automated else 0.30)
 		filing.finished.connect(_finish_filing.bind(result),CONNECT_ONE_SHOT)
 	host._refresh()
 
 
 func _finish_filing(result: String) -> void:
+	if not auto_queue.is_empty():
+		if not stopping and auto_index < auto_queue.size():
+			_stop_filing()
+			_auto_scratch_next()
+			return
+		_browse("Stopped after %d of %d  ·  %s" % [auto_index,auto_queue.size(),result] if stopping else result)
+		return
 	if not pack_followups.is_empty():
 		var id: String = pack_followups.pop_front()
 		_list()
@@ -1196,6 +1286,7 @@ func _put_away() -> void:
 func _visibility() -> void:
 	if not visible: materials.silence()
 	if not visible and game!=null and not mat.is_empty():
+		_clear_auto_scratch()
 		pack_followups.clear()
 		_stop_filing()
 		_reset_lift()

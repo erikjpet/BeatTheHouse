@@ -257,6 +257,7 @@ func publish_numbers_result(result: Dictionary, action_id: String, source_id: St
 	app._show_message(str(canonical.get("message", "The Numbers exchange is recorded.")))
 	app.report_view.refresh_environment_result_feedback()
 	app.surface_refresh.refresh_embedded_action_hud()
+	app._request_crystal_ball_refresh()
 
 
 func _start_numbers_collection() -> void:
