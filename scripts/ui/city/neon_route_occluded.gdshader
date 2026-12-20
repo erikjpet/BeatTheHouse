@@ -14,5 +14,5 @@ void fragment() {
 	float core = 1.0 - smoothstep(0.22, 0.52, edge);
 	float halo = 1.0 - smoothstep(0.36, 1.0, edge);
 	ALBEDO = line_color.rgb;
-	ALPHA = (0.71 * core + 0.29 * halo) * pulse * strength;
+	ALPHA = (0.71 * core + 0.29 * halo) * pulse * strength * guidance_opacity;
 }

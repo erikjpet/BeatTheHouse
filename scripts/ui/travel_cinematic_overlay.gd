@@ -11,7 +11,7 @@ const CatalogScript := preload("res://scripts/ui/travel_presentation_catalog.gd"
 const EntranceViewScript := preload("res://scripts/ui/travel_entrance_view.gd")
 const CutoutShader := preload("res://scripts/ui/travel_scene_cutout.gdshader")
 const SOURCE_WIDTH_UV := 0.80
-const ARRIVAL_HANDOFF_SECONDS := 0.55
+const ARRIVAL_HANDOFF_SECONDS := 0.16
 const STREET_PROGRESS_SHARE := 0.62
 const INK := Color("#060912")
 const CYAN := Color("#58e9df")
@@ -412,7 +412,7 @@ func advance_presentation(delta: float) -> void:
 			return
 		_city_ride_start_frame = -1
 		if is_instance_valid(city_map):
-			_city_picture.texture = city_map.start_ride(_receipt, _stage.size, _arrival_entrance_in_stage())
+			_city_picture.texture = _start_city_ride()
 			if _city_picture.texture != null:
 				_city_picture.show()
 				phase = "street_travel"
@@ -431,8 +431,6 @@ func advance_presentation(delta: float) -> void:
 			return
 		_city_ride_finished = true
 		queue_redraw()
-		# Let the final street pose reach the viewport before revealing the exterior.
-		return
 	if not _arrival_art_loaded:
 		if not poll_departure_art():
 			return
@@ -459,10 +457,23 @@ func _arrival_cue() -> float:
 	return ArrivalTimelineScript.CITY_WALK_HANDOFF_SECONDS if _mode == "walk" else ArrivalTimelineScript.BUS_STOP_SECONDS
 
 
-func _arrival_entrance_in_stage() -> Vector2:
+func _start_city_ride() -> Texture2D:
+	# Match the traveler across the cut. The door is usually near the far right
+	# of the illustration, well beyond the point where the vehicle stops.
 	var arrival := _choreography(_arrival_cue())
-	var threshold: Vector2 = arrival["destination_anchor_uv"]
-	return _stage_uv(threshold, arrival)
+	var subject: Vector2 = arrival["player_position_uv"]
+	if _mode != "walk":
+		subject.x = float(arrival["vehicle_left_uv"]) + float(arrival["vehicle_width_uv"]) * 0.5
+		subject.y = float(arrival["vehicle_road_y_uv"])
+	var motion: Dictionary = _scene["motion"]
+	var camera_start := clampf(subject.x - _source_width_uv() * 0.5, 0.0, float(motion["camera_end_uv"]))
+	arrival["camera_x_uv"] = camera_start
+	var entrance: Vector2 = arrival["destination_anchor_uv"]
+	var focus := _stage_uv(Vector2(subject.x, lerpf(entrance.y, subject.y, 0.25)), arrival)
+	var texture: Texture2D = city_map.start_ride(_receipt, _stage.size, focus)
+	if texture != null:
+		motion["city_camera_start_uv"] = camera_start
+	return texture
 
 
 func _advance_arrival_handoff(delta: float) -> void:
@@ -472,10 +483,11 @@ func _advance_arrival_handoff(delta: float) -> void:
 		_arrival_handoff_elapsed = 0.0
 		_details.text = _journey_detail_text
 	else:
-		var step := clampf(delta, 0.0, 0.05)
+		var step := clampf(delta, 0.0, ARRIVAL_HANDOFF_SECONDS - _arrival_handoff_elapsed)
 		_arrival_handoff_elapsed += step
 		elapsed += step
-		_city_picture.self_modulate.a = 1.0 - smoothstep(0.0, ARRIVAL_HANDOFF_SECONDS, _arrival_handoff_elapsed)
+		var blend := smoothstep(0.0, ARRIVAL_HANDOFF_SECONDS, _arrival_handoff_elapsed)
+		_city_picture.self_modulate.a = 1.0 - smoothstep(0.0, 1.0, blend)
 	if _arrival_handoff_elapsed >= ARRIVAL_HANDOFF_SECONDS:
 		_end_street_travel()
 		phase = str(_choreography()["phase"])
