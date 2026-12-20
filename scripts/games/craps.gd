@@ -27,6 +27,10 @@ static func is_table_practice(environment: Dictionary) -> bool:
 		and bool(flags.get("craps_table_practice", false))
 
 
+func uses_room_focus() -> bool:
+	return true
+
+
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var result := super.enter(run_state, environment)
 	var table := _table_state_preview(run_state, environment)

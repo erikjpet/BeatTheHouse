@@ -180,6 +180,7 @@ var icon_sprite_texture_cache: Dictionary = {}
 var room_marker_rects: Dictionary = {}
 var room_captions: Dictionary = {}
 var room_landmark_id := ""
+var room_free_tips := {}
 var room_alternative_id := ""
 var room_inspect_id := ""
 var room_guide_visit := ""
@@ -2678,6 +2679,7 @@ func _ordered_scene_objects() -> Array:
 
 func _rebuild_scene_object_cache() -> void:
 	scene_object_cache_rebuild_count += 1
+	room_free_tips = {}
 	active_scene_objects_cache = _ordered_scene_objects()
 	behind_counter_scene_objects_cache = []
 	room_front_scene_objects_cache = []
@@ -2698,6 +2700,8 @@ func _rebuild_scene_object_cache() -> void:
 		var object_id := str(object_data.get("id", ""))
 		if not object_id.is_empty():
 			var guide := _room_guide(object_data)
+			if guide.has("free_tip"):
+				room_free_tips[object_id] = guide.free_tip
 			object_data["guide_action"] = guide.hint
 			object_data["opportunity_priority"] = guide.priority
 			object_data["opportunity_key"] = guide.key
@@ -3177,11 +3181,15 @@ func _room_guide(object_data: Dictionary) -> Dictionary:
 
 func _consider_room_opportunity(guide: Dictionary, record: Dictionary, action: Dictionary, priorities: Dictionary, label: String) -> void:
 	var rank := RoomOpportunities.action_priority(record, action, priorities)
+	var id := str(record.get("object_id", record.get("id", "")))
+	if priorities.has("free_tips"):
+		var tip: Dictionary = priorities.free_tips.get(id, {})
+		if tip.get("verb") == action.get("id") and int(tip.get("score", 0)) > int(guide.get("free_tip", {}).get("score", 0)):
+			guide["free_tip"] = tip
 	if rank < 0 and int(guide.priority) == 0:
 		guide.priority = rank
 	if rank > 0 and rank > int(guide.priority):
 		guide.priority = rank
-		var id := str(record.get("object_id", record.get("id", "")))
 		guide.key = "game:" + str(record.get("source_id", "")) if str(action.get("id", "")) == "enter_game" else id
 		var verb := label.trim_prefix("Double-click to ").strip_edges()
 		guide.opportunity_hint = verb.left(1).to_upper() + verb.substr(1)

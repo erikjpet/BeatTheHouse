@@ -19,6 +19,7 @@ const GAME_EFFECTS := {
 
 static func for_run(run: RunState, objective: Dictionary, offers: Dictionary = {}) -> Dictionary:
 	var scores := {"cash": run.bankroll, "chips": run.grand_casino_chips}
+	var free_tips := {}
 	var routes: Array = offers.get("travel_choices", [])
 	var fare := -1
 	for route: Dictionary in routes:
@@ -66,6 +67,8 @@ static func for_run(run: RunState, objective: Dictionary, offers: Dictionary = {
 				continue
 			var changes: Dictionary = choice.get("consequences", {})
 			var value := _value_of_changes(needs, changes)
+			if value > 0 and event.id != "grand_casino_invite" and not bool(choice.get("requires_confirm", false)):
+				_consider_free_tip(free_tips, run, "event:" + str(event.id), event, changes, value, choice)
 			var recruit := str(changes.get("crew_recruit_member", ""))
 			if not recruit.is_empty() and run.crew_recruitment_public_state(recruit).get("meeting_state", "") != "accepted":
 				value += 20
@@ -75,6 +78,8 @@ static func for_run(run: RunState, objective: Dictionary, offers: Dictionary = {
 	for service: Dictionary in offers.get("service_options", []):
 		if bool(service.get("enabled", false)) and not bool(service.get("hidden", false)):
 			var value := _value_of_changes(needs, service.get("deltas", {}))
+			if value > 0:
+				_consider_free_tip(free_tips, run, "service:" + str(service.id), service, service.deltas, value)
 			if value >= MIN_SUGGESTION:
 				scores["service:" + str(service.id)] = value
 	for item: Dictionary in offers.get("item_offers", []):
@@ -91,7 +96,13 @@ static func for_run(run: RunState, objective: Dictionary, offers: Dictionary = {
 		else:
 			value += _cash_value(needs, -price)
 		if value >= MIN_SUGGESTION:
-			scores[str(item.get("object_id", "item:" + str(item.id)))] = value
+			var id := str(item.get("object_id", "item:" + str(item.id)))
+			scores[id] = value
+			if bool(item.get("pickup", false)) and price == 0 and not bool(item.get("hidden", false)) and _safe_item(run, str(item.id)):
+				free_tips[id] = {"id": id, "verb": "buy_item", "score": value,
+					"hud": "Pick up %s." % item.get("display_name", str(item.id).capitalize()),
+					"reason": str(item.get("purpose_summary", "")),
+					"cools_heat": int(item.get("effect", {}).get("cheat_suspicion_delta", 0)) < 0}
 
 	for debt: Dictionary in run.debt:
 		var lender := str(debt.get("lender_id", ""))
@@ -111,7 +122,69 @@ static func for_run(run: RunState, objective: Dictionary, offers: Dictionary = {
 			scores["casino_fixture:cage_atm"] = CLAIM
 			scores["travel:grand_casino_cage"] = CLAIM
 	_score_routes(scores, run, routes, local_edges, needs)
+	if not free_tips.is_empty():
+		scores["free_tips"] = free_tips
 	return scores
+
+
+static func _safe_item(run: RunState, id: String) -> bool:
+	var definition: Dictionary = RunState.InventoryEffects.definition_index(run).get(id, {})
+	var effect: Dictionary = definition.get("effect", {})
+	return not effect.is_empty() and definition.get("class") != "contraband" and definition.get("risk_flags", []).is_empty() \
+		and int(effect.get("cheat_suspicion_delta", 0)) <= 0
+
+
+# A good trade can score highly in the room guide. The Ball only suggests a
+# guaranteed benefit before leaving, so unknown side effects disqualify it.
+static func _consider_free_tip(tips: Dictionary, run: RunState, id: String, offer: Dictionary, delta: Dictionary, score: int, choice: Dictionary = {}) -> void:
+	if score <= int(tips.get(id, {}).get("score", 0)) or bool(offer.get("hidden", false)) or not bool(offer.get("enabled", true)):
+		return
+	for source: Dictionary in [offer, choice]:
+		if int(source.get("cost", 0)) != 0 or int(source.get("duration_minutes", 0)) != 0:
+			return
+	for key: String in delta:
+		if not delta[key]:
+			continue
+		match key:
+			"bankroll_delta", "baseline_luck_delta":
+				if int(delta[key]) < 0:
+					return
+			"suspicion_delta", "drunk_delta":
+				if int(delta[key]) > 0:
+					return
+			"inventory_add":
+				for item_id: String in delta[key]:
+					if run.carries_item(item_id) or not _safe_item(run, item_id):
+						return
+			"add_next_archetypes", "resolve_event", "messages", "flags", "flags_set", "story_flags_set", "set_story_flag":
+				continue
+			_:
+				return
+	var reason := ""
+	if not delta.get("add_next_archetypes", []).is_empty():
+		var route := str(delta.add_next_archetypes[0])
+		var node := WorldMap.node_metadata_by_id(run.world_map, route)
+		if bool(node.get("unlocked", false)) or node.get("state") == WorldMap.STATE_VISITED:
+			return
+		reason = "Open a route to %s." % node.get("label", route.capitalize())
+	elif int(delta.get("bankroll_delta", 0)) > 0:
+		reason = "Gain $%d." % int(delta.bankroll_delta)
+	elif not delta.get("inventory_add", []).is_empty():
+		reason = "Find %s." % str(delta.inventory_add[0]).capitalize()
+	elif int(delta.get("suspicion_delta", 0)) < 0 and run.suspicion_level() > 0:
+		reason = "Lower your Heat."
+	elif int(delta.get("drunk_delta", 0)) < 0 and run.drunk_level > 0:
+		reason = "Sober up."
+	elif int(delta.get("baseline_luck_delta", 0)) > 0:
+		reason = "Boost your luck."
+	else:
+		return
+	var action := "Read the" if id == "event:parking_lot_tip" else "Check"
+	if not choice.is_empty():
+		reason = "%s · %s" % [choice.get("label", "Inspect"), reason]
+	tips[id] = {"id": id, "verb": "use_service_hook" if choice.is_empty() else "inspect_event_choices",
+		"score": score, "hud": "%s %s." % [action, offer.get("display_name", str(offer.id).capitalize())], "reason": reason,
+		"cools_heat": int(delta.get("suspicion_delta", 0)) < 0}
 
 
 static func _cash_value(needs: Dictionary, change: int) -> int:

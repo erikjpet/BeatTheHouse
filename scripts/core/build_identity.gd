@@ -64,13 +64,9 @@ static func is_next_playtest_page(page_path: String) -> bool:
 
 
 static func display_version() -> String:
-	var version := release_version()
-	if not _distribution_build():
-		return version
-	var value := manifest()
-	if manifest_is_valid(value):
-		return "%s (%s)" % [version, str(value.get("source_commit", "")).left(12)]
-	return "UNBOUND-DISTRIBUTION-BUILD"
+	if _distribution_build() and not manifest_is_valid():
+		return "UNBOUND-DISTRIBUTION-BUILD"
+	return release_version()
 
 
 static func telemetry_identity(runtime_options: Dictionary = {}) -> Dictionary:

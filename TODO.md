@@ -38,8 +38,10 @@ Include the in-game steps and what the player sees.
   Deal and Stand can feel slow even between room changes.
 - Inspect a destination on the Web city map with software graphics. The map can pause for seconds.
 - Resolve a table encounter on Web, then resume play. The first frame after the choice can stall.
-- Roll Bar Dice repeatedly at the Kitty Cat Lounge on Web. A polygon can fail to draw
-  during the roll. The dice still resolve and the next roll remains available.
+- Roll Bar Dice repeatedly at the Kitty Cat Lounge on Web or in Home practice on Windows.
+  A polygon can fail to draw during the roll. The dice still resolve.
+- On Windows, open Bar Dice on the Home TV and win the first hand. The room can announce
+  closing time and leave Double on screen without letting you risk the prize.
 
 ## Decide (Erik)
 

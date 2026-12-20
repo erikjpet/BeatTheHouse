@@ -67,7 +67,6 @@ static func draw(surface, state: Dictionary) -> void:
 	var grip: Array = roll.get("release_point", [])
 	var released_from := Vector2(float(grip[0]), float(grip[1])) if grip.size() == 2 else Vector2.INF
 	var shot := Motion.build(shooter, practice.actors.size(), lateral, int(state.ritual_sequence), released_from)
-	surface.draw_rect(Rect2(Vector2.ZERO, BOARD), Color("#111918"))
 	_draw_room(surface, state, progress, shooter)
 	if practice.practice:
 		_draw_patron_control(surface, state)
@@ -139,7 +138,10 @@ static func _draw_payout_popup(surface, result: Dictionary, page: int) -> void:
 
 
 static func _draw_room(surface, state: Dictionary, progress: float, shooter: Dictionary) -> void:
-	surface.draw_rect(Rect2(0, 0, 900, 53), Color("#1a2421"))
+	# Reveal the focused room behind the players, keeping the felt and controls opaque.
+	surface.draw_rect(Rect2(0, 0, BOARD.x, 53), Color("#1a2421ea"))
+	surface.draw_rect(Rect2(0, 53, BOARD.x, 63), Color("#11191866"))
+	surface.draw_rect(Rect2(0, 116, BOARD.x, BOARD.y - 116), Color("#111918"))
 	surface.draw_line(Vector2(24, 53), Vector2(876, 53), Color("#675c42"))
 	if bool(state.craps_table_practice.practice):
 		surface.surface_label_plain("Craps", Vector2(25, 37), 30, INK)

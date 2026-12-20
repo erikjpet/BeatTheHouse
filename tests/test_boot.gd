@@ -204,9 +204,9 @@ func _check_distribution_support(app: Node, menu: SettingsMenu) -> bool:
 	var display := BuildIdentity.display_version()
 	var report: Dictionary = JSON.parse_string(app.support_diagnostics_text())
 	BuildIdentity._manifest_cache = original
-	if not display.contains(commit.left(12)) or report.build.source_commit != commit \
-			or report.build.version != BuildIdentity.release_version():
-		push_error("Distribution diagnostics lost the release version or source revision.")
+	if display != BuildIdentity.release_version() or report.build.version != display \
+			or report.build.source_commit != commit:
+		push_error("Show the release version alone and keep the source revision in diagnostics.")
 		return false
 	menu.licenses.button_pressed = true
 	await process_frame

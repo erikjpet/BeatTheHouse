@@ -2,8 +2,14 @@
 
 All notable public release changes for Beat the House are recorded here.
 
+## Unreleased
+
+- The camera now moves to the Craps table and keeps the room visible behind the players.
+- The Crystal Ball can point out a free pickup, useful conversation or hidden route before you leave a room. Open it to see the optional tip alongside your travel goal.
+
 ## 0.7.0 – playtest build
 
+- Show only the release version on the main menu and in Settings. Copy diagnostics still includes the full commit.
 - Keep your saved run when you close a conversation with Sal in the lobby pawn shop.
 - Deal again after Continue without waiting for the previous session’s clock to catch up.
 - Keep a paid Blackjack hand through Continue after playing another game on the same floor.
