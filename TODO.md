@@ -30,6 +30,17 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 
 Include the in-game steps and what the player sees.
 
+- On Windows, the first Gold Blackjack Deal after Linda awards Silver has closed the game.
+  The original crashes have no faulting stack, and the same route has since completed.
+- Stay at Underground Blackjack through 2:30 a.m. or 4 a.m. on the game clock.
+  The table pauses while all three rooms change scenarios. Paid hands survive the change.
+- Play Underground Blackjack at maximum Drunk on Windows with software graphics.
+  Deal and Stand can feel slow even between room changes.
+- Inspect a destination on the Web city map with software graphics. The map can pause for seconds.
+- Resolve a table encounter on Web, then resume play. The first frame after the choice can stall.
+- Roll Bar Dice repeatedly at the Kitty Cat Lounge on Web. A polygon can fail to draw
+  during the roll. The dice still resolve and the next roll remains available.
+
 ## Decide (Erik)
 
 - What should each item do? Choose new effects for Lucky Penny and Ledger Pencil
@@ -58,7 +69,9 @@ Include the in-game steps and what the player sees.
 - Bring Windows return-trip spikes below about 50 ms and check Compatibility
   startup on lower-end GPUs.
 - Reduce first city draw and travel spikes in the pinned single-thread Web export.
+  Forced shutdown can log a worker cleanup error after travel and Continue have finished.
 - Smooth out Windows pauses on Craps throws and payouts.
+  The profiler requests a missing roll sound. Playable Practice throws use separate cues.
 - Fix Gold Card solver routes that stall on Linda’s final tier with small recovery wagers.
 
 ### Player sessions
