@@ -653,6 +653,8 @@ func _check_rourke_showdown(app) -> String:
 	var deal := blackjack.surface_action_command("blackjack_deal", 0, false, {}, run, env)
 	var dealt: Dictionary = blackjack.surface_state(run, env)
 	var coach := blackjack.coach_state(run, env, deal.ui_state)
+	if dealt.get("boss_character") != app.library.character("rourke_pit_boss").model:
+		return "The Back Room lost Rourke's character model."
 	if before_coach.boss_tell_visible or not coach.boss_duel_active or not coach.boss_tell_visible:
 		return "The coach did not follow the dealt tell at Rourke's table."
 	if dealt.get("boss_tell_id") != "deck_stack" or not dealt.get("boss_can_challenge", false):

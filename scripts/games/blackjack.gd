@@ -1334,6 +1334,7 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 	spec["boss_variant"] = ROURKE_DUEL_VARIANT
 	spec["boss_duel_active"] = true
 	spec["dealer_name"] = "Rourke"
+	spec["boss_character"] = library.character("rourke_pit_boss").get("model", {}) if library != null else {}
 	spec["boss_player_stack"] = maxi(0, int(duel.get("player_stack", 0)))
 	spec["boss_rourke_stack"] = maxi(0, int(duel.get("rourke_stack", 0)))
 	spec["boss_hand_number"] = mini(int(duel.get("hand_index", 0)) + 1, int(duel.get("hand_limit", 5)))
@@ -3249,12 +3250,21 @@ func _draw_dealer_station(surface, surface_state: Dictionary, focus: Dictionary)
 		surface.draw_rect(Rect2(352, 54, 196, 104), Color("#0b0d16"))
 	Salon.spotlight(surface, focus, live)
 	draw_dealer_character_style.clear()
-	draw_dealer_character_style["name"] = str(surface_state.get("dealer_name", "Dealer"))
-	draw_dealer_character_style["skin"] = Color("#d8b18a")
-	draw_dealer_character_style["hair"] = Color("#2a1a25")
-	draw_dealer_character_style["jacket"] = Color("#1b2230")
-	draw_dealer_character_style["accent"] = Salon.GOLD.lerp(Salon.MINT, smoothstep(0.95, 1.65, absf(eye_offset)))
-	draw_dealer_character_style["role"] = "dealer"
+	var dealer_scale := 1.06
+	if boss:
+		var model := _draw_dict_view(surface_state.get("boss_character", {}))
+		_apply_duel_model(draw_dealer_character_style, model)
+		draw_dealer_character_style["identity"] = "rourke_pit_boss"
+		draw_dealer_character_style["role"] = "pit_boss"
+		# Keep his hair below the stack strip and his hands above the cards.
+		dealer_scale = minf(dealer_scale * float(model.get("scale", 1.0)), 1.03)
+	else:
+		draw_dealer_character_style["name"] = str(surface_state.get("dealer_name", "Dealer"))
+		draw_dealer_character_style["skin"] = Color("#d8b18a")
+		draw_dealer_character_style["hair"] = Color("#2a1a25")
+		draw_dealer_character_style["jacket"] = Color("#1b2230")
+		draw_dealer_character_style["accent"] = Salon.GOLD.lerp(Salon.MINT, smoothstep(0.95, 1.65, absf(eye_offset)))
+		draw_dealer_character_style["role"] = "dealer"
 	var dealer_pose := "watching"
 	if _blackjack_between_hand_cast_active(surface_state):
 		var dealer_motion := _blackjack_between_hand_character_motion(idle, float(int(profile.get("blink_offset", 0))) / 3700.0)
@@ -3267,13 +3277,13 @@ func _draw_dealer_station(surface, surface_state: Dictionary, focus: Dictionary)
 	draw_dealer_character_style["pose"] = dealer_pose
 	draw_dealer_character_style["eye_offset"] = eye_offset
 	draw_dealer_character_style["blink"] = blink
-	draw_dealer_character_style["holding_card"] = dealing
+	draw_dealer_character_style["holding_card"] = dealing and not boss
 	draw_dealer_character_style["uniform_accent"] = str(profile.get("uniform_accent", ""))
 	draw_dealer_character_style["formal"] = not boss
 	draw_dealer_character_style["head_x"] = float(draw_dealer_character_style.get("head_x", 0.0)) + eye_offset
 	draw_dealer_character_style["sway_amount"] = 0.8
 	var foot := Vector2(450 + eye_offset, 156 if boss else 120)
-	TableVisualsScript._draw_table_character(surface, draw_dealer_character_style, foot, 1.06, idle)
+	TableVisualsScript._draw_table_character(surface, draw_dealer_character_style, foot, dealer_scale, idle)
 	var cards := _draw_array_view(surface_state.get("dealer", []))
 	if boss:
 		_draw_card_row_for_table(surface, surface_state, cards, DealerSight.DUEL_ROW, "dealer", 0, DEALER_CARD_SCALE, focus)
@@ -3286,6 +3296,13 @@ func _draw_dealer_station(surface, surface_state: Dictionary, focus: Dictionary)
 		_draw_salon_row(surface, surface_state, "dealer", 0, cards, focus)
 	if live:
 		Salon.hole_sight(surface, surface_state, focus)
+
+
+func _apply_duel_model(style: Dictionary, model: Dictionary) -> void:
+	for key in ["skin", "hair", "jacket", "accent"]:
+		if model.has(key + "_color"):
+			style[key] = Color(model[key + "_color"])
+	style["silhouette"] = model.get("silhouette", "coat")
 
 
 func _draw_table_patrons(surface, surface_state: Dictionary) -> void:
