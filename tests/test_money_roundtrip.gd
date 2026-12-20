@@ -1898,15 +1898,21 @@ func _check_video_poker_guide() -> void:
 	await _click("video_poker_guide", 1)
 	await _click("video_poker_suggest")
 	await _click("video_poker_draw")
+	# Draw settles before the cabinet publishes its next view.
+	for frame in 5:
+		if not app.deferred_embedded_refresh_pending:
+			break
+		await _tick()
 	if canvas.state.phase != "settled" or not canvas.state.easy_mode or _account().entries != before.entries + 1:
-		_fail(GAME, "a guided draw must settle once and keep the guide open")
+		_fail(GAME, "a guided draw must settle once and keep the guide open (%s, guided %s, entries %d)" % [
+			canvas.state.phase, canvas.state.easy_mode, _account().entries - before.entries])
 		return
 	for index in picks:
 		if canvas.state.hand[index] != opening[index]:
 			_fail(GAME, "a guided draw changed a held card")
 	await _click("video_poker_guide", 0)
 	await _click("video_poker_deal")
-	if canvas.state.easy_mode or canvas.state.assisted_hand:
+	if canvas.state.phase != "hold" or canvas.state.easy_mode or canvas.state.assisted_hand:
 		_fail(GAME, "a new unaided deal should restore normal play")
 
 
