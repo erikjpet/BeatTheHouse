@@ -30,8 +30,15 @@ func draw(s, state: Dictionary) -> void:
 
 func _table(s, state: Dictionary, time: float) -> void:
 	var room: Rect2 = s.surface_table_band(0, 174)
-	var far := rail_path(room, 78, 91, 18, 2.05)
-	room.size.y = maxf(174, far[0].y)
+	# Keep the far rail under the crew. Let both sides run level past the
+	# outer seats so wider windows reveal more felt without pinching the ends.
+	var far := PackedVector2Array()
+	var lip := PackedVector2Array()
+	for i in range(floori(room.position.x / 18) - 1, ceili(room.end.x / 18) + 2):
+		var x := i * 18.0
+		var distance := absf(x - 450.0)
+		far.append(Vector2(x, 78 + 62 * smoothstep(68, 450, distance)))
+		lip.append(Vector2(x, 345 - 20 * smoothstep(0, 510, distance)))
 	wash(s, room, Color(INK, 0.11), Color(INK, 0.67))
 	# The night changes the shade and the pool of light, never the seat positions.
 	var lamp := str(state.night_scene.lamp)
@@ -57,7 +64,7 @@ func _table(s, state: Dictionary, time: float) -> void:
 	s.draw_polygon(field, dye)
 	s.draw_polyline(far, INK, 6, true)
 	s.draw_polyline(far, GOLD, 1.5, true)
-	s.draw_polyline(rail_path(room, 94, 91, 18, 2.05), THREAD, 1, true)
+	s.draw_polyline(Transform2D(0.0, Vector2(0, 29)) * far, THREAD, 1, true)
 	for p in far:
 		if roundi(p.x / 18) % 3 == 0:
 			diamond(s, p - Vector2(0, 9), Vector2(4, 2.5), BRASS)
@@ -72,13 +79,12 @@ func _table(s, state: Dictionary, time: float) -> void:
 		[Color(light, level), Color(light, level), Color(light, 0), Color(light, 0)])
 	_lamp(s, light)
 	# The player leans over a padded rail with a narrow brass seam.
-	var lip := rail_path(room, 345, -63, 18, 2.2)
 	for layer in [[39, INK], [36, BRASS], [32, LEATHER], [25, Color("#803835")], [15, Color("#9d4938")]]:
 		s.draw_polyline(lip, layer[1], layer[0], true)
-	var seam := rail_path(room, 334, -63, 18, 2.2)
+	var seam := Transform2D(0.0, Vector2(0, -11)) * lip
 	for i in range(1, seam.size()):
 		s.draw_line(seam[i - 1], seam[i - 1].lerp(seam[i], 0.8), THREAD, 1)
-	var wood := rail_path(room, 349, -63, 18, 2.2)
+	var wood := Transform2D(0.0, Vector2(0, 4)) * lip
 	var fascia := wood.duplicate()
 	fascia.append_array([Vector2(wood[-1].x, 430), Vector2(wood[0].x, 430)])
 	s.draw_polygon(fascia, [Color("#321b20")])
