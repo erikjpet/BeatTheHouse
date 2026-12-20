@@ -1,5 +1,7 @@
 extends Window
 
+const Sweep := preload("res://scripts/ui/tickets/scratch_mat_sweep.gd")
+const Trim := preload("res://scripts/games/salon_trim.gd")
 const MasterBinder := preload("res://scripts/ui/tickets/scratch_master_binder.gd")
 const WRAPPER_ORDER := {"booster":0,"bundle":1,"pack":2}
 const MatStyle := preload("res://scripts/ui/tickets/scratch_mat_style.gd")
@@ -28,6 +30,8 @@ var tab_orders := MenuButton.new()
 var show_hand := Button.new()
 var browsing_hand := true
 var filing: Tween
+var sweep: Sweep
+var spray: Array = []
 var selected_copy := ""
 var filed := Label.new()
 var status := Label.new()
@@ -181,10 +185,13 @@ func install(app) -> void:
 	add_to_binder.pressed.connect(_request_binder_slot)
 	footer.add_child(add_to_binder)
 	MatStyle.button(cash)
-	cash.text = "Cash in winners"
+	MatStyle.tint(cash,Trim.GOLD,true)
+	cash.custom_minimum_size.x = 136
+	cash.text = "Cash out"
 	cash.pressed.connect(func(): _action("cash_in_tickets",0,false))
 	footer.add_child(cash)
 	MatStyle.button(primary_button,true)
+	MatStyle.tint(primary_button,Trim.MINT,false)
 	primary_button.pressed.connect(_primary_pressed)
 	footer.add_child(primary_button)
 	MatStyle.button(opening_speed)
@@ -246,7 +253,13 @@ func _fit_window() -> void:
 
 
 func _primary_pressed() -> void:
+	if sweep and filing:
+		filing.custom_step(sweep.duration()+0.1)
+		return
 	if seal.visible or opening_scroll.visible: return
+	if filing and primary_action == "finish_scratch":
+		_finish_filing(status.text)
+		return
 	if primary_action == "open_scratch_wrapper":
 		_open_wrapper(wrapper_generation)
 	elif not primary_action.is_empty():
@@ -373,7 +386,12 @@ func resume_after_binder(id: String, message: String) -> void:
 
 
 func _process(_delta: float) -> void:
-	if not visible or not waiting_for_tray: return
+	if not visible: return
+	if not spray.is_empty():
+		if Time.get_ticks_msec()-int(spray.back().born) >= ScratchTicketFoilRenderer.FLAKE_MSEC:
+			spray.clear()
+		surface.queue_redraw()
+	if not waiting_for_tray: return
 	if _pending_delivery(host.run_state): return
 	waiting_for_tray = false
 	_list()
@@ -874,6 +892,7 @@ func _render() -> void:
 	state.surface_renderer_opaque = true
 	state.surface_parent_background = true
 	state.scratch_single_focus = true
+	state.scratch_spray = spray
 	state.scratch_mat_print_count = ids.size()
 	state.scratch_mat_sealed_count = wrappers.size()
 	var ticket: Dictionary = state.get("scratch_ticket",{})
@@ -886,7 +905,7 @@ func _render() -> void:
 	show_hand.visible = not browsing_hand
 	filed.visible = browsing_hand and host.get_viewport_rect().size.x*0.96 >= 530
 	var winners := int(state.scratch_winner_count)
-	filed.text = "%d unpaid %s" % [winners, "winner" if winners == 1 else "winners"]
+	filed.text = "%d unpaid %s" % [winners, "winner" if winners == 1 else "winners"] if winners > 0 else ""
 	if home:
 		filed.text = "%d gold" % int(host.meta_collection_service.presentation_snapshot().gold_balance)
 	if browsing_hand:
@@ -909,9 +928,10 @@ func _render() -> void:
 	elif not ticket.is_empty():
 		_set_next_step("" if wrappers.is_empty() else "Show hand")
 		primary_action = "scratch_all"
-		primary_button.text = "Clear all"
+		primary_button.custom_minimum_size.x = 152
+		primary_button.text = "Auto scratch"
 		heading.text = Trade.label(ticket)
-		tip = "Rub the foil to scratch. Finished tickets file automatically."
+		tip = "Drag across the foil or auto scratch this ticket. Finished tickets file automatically."
 		if home:
 			tip = "Rub the foil. Sal pays up to %d gold per winner at the pawn shop." % Cargo.Paper.MAX_GOLD_PER_TICKET
 	else:
@@ -920,8 +940,8 @@ func _render() -> void:
 			tip = "Tickets and sealed packs you collect appear here."
 	_update_binder_action()
 	primary_button.visible = not primary_action.is_empty()
-	cash.visible = not home and browsing_hand and winners > 0
-	cash.text = "Cash in winners"
+	primary_button.tooltip_text = "Scratch the remaining foil on this ticket and file it" if primary_action == "scratch_all" else ""
+	_cash_offer(state)
 	if home and browsing_hand and not Cargo.Paper.gold_claims(host.meta_collection_service.ticket_shelf()).is_empty():
 		tip = "Sal pays gold for home winners, including those in master sets. File or discard scratched tickets at the shelf."
 	if status.text.is_empty() or status.text == last_hint:
@@ -930,8 +950,24 @@ func _render() -> void:
 	if not browsing_hand: surface.render_game_snapshot(state)
 
 
+func _cash_offer(state: Dictionary) -> void:
+	cash.visible = not home and selected_wrapper.is_empty()
+	if not cash.visible: return
+	var amount := int(state.scratch_pending_payout)
+	cash.disabled = amount <= 0
+	cash.text = "Cash out $%d" % amount if amount > 0 else "Cash out"
+	var heat := 0
+	for ticket: Dictionary in state.scratch_winner_pile:
+		if int(ticket.payout) >= Trade.BIG_WIN_THRESHOLD: heat += 4
+	if heat: cash.text += "  +%d Heat" % heat
+	cash.tooltip_text = "Redeem all filed winners at a shop or ticket counter" if amount else "File a winning ticket to cash out"
+
+
 func _action(action: String,index: int,confirm: bool) -> void:
-	if filing or seal.visible or opening_scroll.visible: return
+	if sweep or seal.visible or opening_scroll.visible: return
+	if filing:
+		if action != "cash_in_tickets" or home or cash.disabled: return
+		_browse("")
 	if action=="unfocus_scratch_item":
 		if not browsing_hand: _return_to_hand()
 		return
@@ -953,7 +989,12 @@ func _action(action: String,index: int,confirm: bool) -> void:
 		if result.get("ok",false): GameModule.apply_result(run,result,rng)
 		status.text = str(result.get("message",""))
 	else:
+		if action == "scratch_all" and not host.user_settings.reduce_motion:
+			var face: Dictionary = mat.game_states.scratch_tickets.active_ticket
+			if not face.is_empty() and not face.get("result_ready",false):
+				sweep = Sweep.new(face,game.call("_ticket_scratch_rect",face))
 		if _apply(game.surface_action_command(action,index,confirm,ui,run,mat)) or _file_ready(): return
+		sweep = null
 	_save("Ticket wallet saved.")
 	_list()
 	_render()
@@ -965,7 +1006,10 @@ func _pointer(action: String,index: int,phase: String,position: Vector2) -> void
 	ui["surface_time_msec"] = Time.get_ticks_msec()
 	var cmd := game.surface_pointer_command(action,index,phase,position,ui,host.run_state,mat)
 	if _apply(cmd) or _file_ready(): return
-	if cmd.has("surface_state_patch"): surface.apply_surface_state_patch(cmd.surface_state_patch)
+	if cmd.has("surface_state_patch"):
+		if cmd.has("scratch_stroke_distance"): _scatter(ui.get("scratch_crumbs",[]))
+		cmd.surface_state_patch.scratch_spray = spray
+		surface.apply_surface_state_patch(cmd.surface_state_patch)
 	else: _render()
 	if phase=="end":
 		var state: Dictionary = mat.game_states.scratch_tickets
@@ -985,7 +1029,14 @@ func _file_ready() -> bool:
 	return _apply(cmd)
 
 
+func _scatter(chips: Array) -> void:
+	spray.append_array(chips)
+	while spray.size() > 36: spray.pop_front()
+
+
 func _stop_filing() -> void:
+	sweep = null
+	spray.clear()
 	if filing:
 		filing.kill()
 		filing = null
@@ -998,6 +1049,7 @@ func _after_file(face: Dictionary) -> void:
 	var payout := int(receipt.payout)
 	var result := "%s · $%d won · Filed" % [receipt.display_name,payout] if payout > 0 else "%s · No prize · Discarded" % receipt.display_name
 	if not _save("Finished ticket filed."):
+		sweep = null
 		if home_copy.is_empty():
 			_browse(status.text)
 		else:
@@ -1007,7 +1059,43 @@ func _after_file(face: Dictionary) -> void:
 		return
 	if home:
 		result = "%s · %s · File or discard at the Ticket Shelf" % [receipt.display_name, "Blank" if payout == 0 else "Sal pays %d gold" % Cargo.Paper.gold_for_prize(payout)]
-	materials.filed(selected_copy,face,0 if receipt.get("discarded_unfinished",false) else payout)
+	# Update pack returns at settlement, even if the player closes the mat
+	# mid-stroke. The prize sound waits for the visible reveal.
+	materials.filed(selected_copy,face,0 if receipt.get("discarded_unfinished",false) else payout, sweep == null)
+	if sweep:
+		primary_button.text = "Show result"
+		primary_button.tooltip_text = "Skip the scratch animation"
+		status.text = "Scratching this ticket…"
+		cash.disabled = true
+		_set_next_step("")
+		show_hand.hide()
+		surface.apply_surface_state_patch({"scratch_ticket":sweep.face,"scratch_sweeping":true,
+			"scratch_drag_active":false,"scratch_last_pointer":sweep.point,"scratch_discard_drag_progress":0.0})
+		filing = create_tween()
+		filing.tween_method(_sweep_step,0.0,1.0,sweep.duration())
+		filing.finished.connect(_present_file.bind(face,receipt,result),CONNECT_ONE_SHOT)
+		return
+	_present_file(face,receipt,result)
+
+
+func _sweep_step(progress: float) -> void:
+	var previous := sweep.point
+	var erased := sweep.advance(progress)
+	if erased > 0:
+		_scatter(ScratchTicketsGame._crumbs_for_segment(previous,sweep.point,erased))
+		materials.stroke(materials.SCRATCH,0.86,minf(1.0,erased/80.0))
+	else:
+		materials.lift()
+	surface.apply_surface_state_patch({"scratch_ticket":sweep.face,"scratch_last_pointer":sweep.point,"scratch_spray":spray})
+
+
+func _present_file(face: Dictionary, receipt: Dictionary, result: String) -> void:
+	var payout := int(receipt.payout)
+	if sweep:
+		sweep = null
+		materials.lift()
+		materials.scratch_command({"surface_audio_cue":"ticket_win" if payout > 0 else "scratch_box_pop"},false)
+		materials.sound_filed()
 	var balance := materials.return_text()
 	if not balance.is_empty(): result += "  ·  "+balance
 	if receipt.get("discarded_unfinished",false):
@@ -1016,16 +1104,29 @@ func _after_file(face: Dictionary) -> void:
 		var state := game.surface_state(host.run_state,mat,ui)
 		state.merge({"game_id":"scratch_tickets","surface_controls_native":false,"surface_renderer_opaque":true,"surface_parent_background":true,
 			"scratch_single_focus":true,"scratch_reduce_motion":host.user_settings.reduce_motion,"scratch_filing_face":face,"scratch_filing_progress":0.0},true)
+		state.scratch_reason = game.call("_ticket_win_reason",face)
+		state.scratch_winning_marks = ScratchTicketsGame.MatRenderer.winning_marks(face)
+		state.scratch_celebration = 1.0 if host.user_settings.reduce_motion else 0.0
 		surface.surface_stop_audio_loop("scratch_paper_foley_loop")
 		surface.render_game_snapshot(state)
+		_cash_offer(state)
+		# Reserve the right-hand action so a fast second click on Show result
+		# cannot accidentally redeem the player's entire pile.
 		show_hand.hide()
-		primary_button.hide()
+		primary_button.visible = true
+		primary_button.text = "Show hand" if pack_followups.is_empty() else "Next ticket"
+		primary_button.tooltip_text = ""
+		primary_action = "finish_scratch"
 		_set_next_step("")
 		surface.show()
 		heading.text = receipt.display_name
 		status.text = result
 		filing = create_tween()
-		filing.tween_interval(1.25)
+		var hold := 1.65 if payout > 0 else 0.78
+		if payout > 0 and not host.user_settings.reduce_motion:
+			filing.tween_method(_celebrate,0.0,1.0,0.88)
+			hold -= 0.88
+		filing.tween_interval(hold)
 		if host.user_settings.reduce_motion:
 			filing.tween_callback(_file_progress.bind(1.0))
 		else:
@@ -1047,6 +1148,10 @@ func _finish_filing(result: String) -> void:
 	_browse(result)
 
 
+func _celebrate(progress: float) -> void:
+	surface.apply_surface_state_patch({"scratch_celebration":progress})
+
+
 func _file_progress(progress: float) -> void:
 	surface.apply_surface_state_patch({"scratch_filing_progress":progress})
 
@@ -1054,7 +1159,7 @@ func _file_progress(progress: float) -> void:
 func _apply(cmd: Dictionary) -> bool:
 	ui = cmd.get("ui_state",ui)
 	if cmd.has("scratch_stroke_distance"): materials.scratch_started(selected_copy)
-	if not materials.scratch_command(cmd,false) and cmd.has("surface_audio_cue"):
+	if not sweep and not materials.scratch_command(cmd,false) and cmd.has("surface_audio_cue"):
 		host._play_environment_audio_cue(cmd.surface_audio_cue,-10.0,"scratch_ticket_machine",cmd.get("surface_audio_context",{}))
 	if cmd.has("message"): status.text = str(cmd.message)
 	if cmd.get("direct_resolve",false):

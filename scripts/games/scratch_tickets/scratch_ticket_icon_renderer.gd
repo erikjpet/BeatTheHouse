@@ -157,18 +157,20 @@ static func _paint_two_fer_symbol(surface, symbol: String, rect: Rect2) -> void:
 	_paint_symbol_texture(surface, texture_id, rect)
 
 
-static func _paint_lucky_number(surface, spot: Dictionary, rect: Rect2, ink: Color, accent: Color) -> void:
+static func _paint_lucky_number(surface, spot: Dictionary, rect: Rect2, _ink: Color, _accent: Color) -> void:
 	var number := int(spot.get("number", 0))
 	var seven := number == 7
 	var role := str(spot.get("role", ""))
-	var color := Color("#fff4a0") if role == "winning_number" else ink
+	var color := Color("#311c14")
 	_paint_symbol_texture(surface, "lucky_seven" if seven else "number_coin", rect)
 	var number_rect := _content_rect(rect, spot, "number")
 	if not seven:
-		surface.surface_label_centered(str(number), number_rect, clampi(int(rect.size.y * 0.52), 10, 24), color)
-	if spot.has("prize") and str(spot.get("role", "")) != "winning_number":
-		var prize := int(spot.get("prize", 0))
-		surface.surface_label_centered("$%d" % prize if prize > 0 else "NO PRIZE", _content_rect(rect, spot, "prize"), clampi(int(rect.size.y * 0.16), 5, 8), accent if prize > 0 else ink)
+		if role != "your_number": number_rect = rect
+		surface.surface_label_centered_plain(str(number), number_rect, clampi(int(rect.size.y * 0.41), 10, 21), color)
+	if role == "your_number" and int(spot.get("prize",0)) > 0:
+		var amount := _content_rect(rect,spot,"prize")
+		surface.draw_rect(amount,Color("#073e33"))
+		surface.surface_label_centered_plain("$%d" % int(spot.prize),amount,10,Color("#fff3ba"))
 
 
 static func _paint_tic_mark(surface, spot: Dictionary, rect: Rect2, ink: Color) -> void:

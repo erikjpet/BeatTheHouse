@@ -3,6 +3,8 @@ extends RefCounted
 
 
 const EMPTY_PALETTE := {}
+const Trim := preload("res://scripts/games/salon_trim.gd")
+const FLAKE_MSEC := 290
 
 var _batch: MultiMesh
 var _white_texture: ImageTexture
@@ -47,16 +49,44 @@ func draw(surface, ticket: Dictionary, art_frame: Rect2, state: Dictionary) -> v
 		_build_batch()
 	if _batch.instance_count > 0:
 		surface.draw_multimesh(_batch, _white_texture)
-	if bool(state.get("scratch_drag_active", false)):
-		var crumbs: Array = state.get("scratch_crumbs", []) if typeof(state.get("scratch_crumbs", [])) == TYPE_ARRAY else []
-		for crumb_value in crumbs:
-			if typeof(crumb_value) != TYPE_DICTIONARY:
-				continue
-			var crumb: Dictionary = crumb_value
-			surface.draw_circle(Vector2(float(crumb.get("x", 0.0)), float(crumb.get("y", 0.0))), float(crumb.get("r", 1.5)), Color(_base.r, _base.g, _base.b, 0.72))
-		var point: Vector2 = state.get("scratch_last_pointer", Vector2.ZERO)
-		var radius := maxf(8.0, float(state.get("scratch_brush_radius", 15.0)))
-		surface.draw_circle(point, radius, Color(_glint.r, _glint.g, _glint.b, 0.18), false, 1)
+	if state.get("scratch_drag_active",false) or state.get("scratch_sweeping",false):
+		if state.get("scratch_discard_drag_progress",0.0) > 0.0: return
+		var point: Vector2 = state.scratch_last_pointer
+		var radius := float(scratch.get("brush_radius",15.0))
+		if art_frame.grow(radius).has_point(point):
+			_coin(surface,point,radius)
+	if not state.get("scratch_reduce_motion",false):
+		_flecks(surface,state.get("scratch_spray",[]))
+
+
+# Keep the contact edge at the pointer so you can see the fresh print below it.
+static func _coin(surface, point: Vector2, radius: float) -> void:
+	var center := point + Vector2(radius*0.24,-radius*0.78)
+	var brass := Color("#a9612e")
+	surface.draw_arc(point,radius*0.82,0.15,PI-0.15,14,Color(Trim.IVORY,0.68),1.0)
+	surface.draw_circle(center+Vector2(2,4),radius+1,Trim.SHADOW)
+	surface.draw_circle(center+Vector2(0,2),radius,brass)
+	surface.draw_circle(center,radius,Trim.GOLD)
+	surface.draw_arc(center,radius-1,PI,TAU,16,Trim.IVORY,2)
+	for i in 16:
+		var dir := Vector2.from_angle(i*TAU/16)
+		surface.draw_line(center+dir*radius*0.78,center+dir*radius*0.91,brass,1)
+	surface.draw_circle(center,radius*0.68,brass,false,1)
+	Trim.diamond(surface,center,Vector2(0.36,0.52)*radius,brass)
+	Trim.diamond(surface,center-Vector2(0,1),Vector2(0.22,0.33)*radius,Trim.IVORY)
+
+
+func _flecks(surface, flakes: Array) -> void:
+	var now := Time.get_ticks_msec()
+	for chip: Dictionary in flakes:
+		var t := float(now-chip.born)/FLAKE_MSEC
+		if t >= 1.0: continue
+		var offset := Vector2(chip.vx*t, chip.vy*t+36*t*t)
+		var p := Vector2(chip.x,chip.y)+offset
+		var v := Vector2.from_angle(chip.vx+6*t)*float(chip.r)*(1.0-t)
+		var color := _base.lerp(Color.WHITE,0.78) if chip.vx > 0.0 else _glint
+		surface.draw_line(p-v+Vector2.DOWN,p+v+Vector2.DOWN,Trim.SHADOW,2)
+		surface.draw_line(p-v,p+v,Color(color,1.0-t*t),1.5)
 
 
 static func style_id(ticket: Dictionary) -> String:
@@ -72,7 +102,7 @@ func clear() -> void:
 
 
 func _build_batch() -> void:
-	var colors := _foil_colors(_type_id, _palette)
+	var colors := _foil_colors(_palette)
 	_base = colors[0]
 	var dark: Color = colors[1]
 	_glint = colors[2]
@@ -150,13 +180,20 @@ func _append_region(buffer: PackedFloat32Array, region: Dictionary, dark: Color)
 
 func _append_run(buffer: PackedFloat32Array, rect: Rect2, row: int, alpha: float, dark: Color) -> void:
 	# Material variation is anchored to the ticket row, never to the start of a run.
-	var phase := posmod(row, 12)
-	var coat := _base
-	if phase <= 1:
-		coat = _base.lerp(_glint, 0.055)
-	elif phase >= 10:
-		coat = _base.lerp(dark, 0.045)
+	var phase := posmod(row,12)
+	var grain := float(posmod(row*19,13))/12.0
+	var shine := 0.5+0.5*sin(float(row)*0.32)
+	var coat := _base.lerp(dark,0.21*grain).lerp(_glint,0.34*shine)
 	_append_quad(buffer, rect, Color(coat.r, coat.g, coat.b, alpha))
+	# Clip the diagonal reflection to each surviving run of foil.
+	var glint_start := _art_frame.position.x+fposmod(row*1.6,76.0)-76.0
+	var x := glint_start+floorf((rect.position.x-glint_start)/76.0)*76.0
+	while x < rect.end.x:
+		var left := maxf(x,rect.position.x)
+		var width := minf(x+13.0,rect.end.x)-left
+		if width > 0.0:
+			_append_quad(buffer,Rect2(left,rect.position.y,width,rect.size.y),Color(_glint,0.22*alpha))
+		x += 76.0
 	if phase == 0 or phase == 6:
 		var line_color := _glint if phase == 0 else dark
 		line_color.a = (0.20 if phase == 0 else 0.14) * alpha
@@ -179,31 +216,12 @@ static func _append_quad(buffer: PackedFloat32Array, rect: Rect2, color: Color) 
 	buffer.append(color.a)
 
 
-static func _foil_colors(type_id: String, palette: Dictionary) -> Array:
-	var latex := Color(str(palette.get("latex", "#aeb3bd")))
-	var paper := Color(str(palette.get("paper", "#f3ead4")))
-	var ink := Color(str(palette.get("ink", "#34323a")))
-	var accent := Color(str(palette.get("accent", "#b44961")))
-	var trim := Color(str(palette.get("trim", "#e7c85c")))
-	var base := latex.lerp(paper, 0.78)
-	match type_id:
-		"two_fer":
-			base = Color("#ead8a4").lerp(trim, 0.08)
-		"lucky_7s":
-			base = Color("#11284a").lerp(accent, 0.07)
-		"tic_tac_gold":
-			base = Color("#ead59c").lerp(trim, 0.08)
-		"crossword_corner":
-			base = Color("#ddd3bc").lerp(paper, 0.28)
-		"bonus_bingo":
-			base = Color("#e4e6cc").lerp(paper, 0.26)
-		"high_roller_holdem":
-			base = Color("#e2cf9f").lerp(trim, 0.07)
-		"golden_vault":
-			base = Color("#9b793f").lerp(trim, 0.10)
-	var dark := ink.lerp(accent, 0.22)
-	var glint := trim.lerp(Color.WHITE, 0.34)
-	return [base, dark, glint]
+static func _foil_colors(palette: Dictionary) -> Array:
+	# Keep unbroken latex distinct from both cream paper and dark printed art.
+	var latex := Color(str(palette.get("latex","#aeb3bd")))
+	var accent := Color(str(palette.get("accent","#b44961")))
+	var base := Color("#a6b4c3").lerp(latex,0.17)
+	return [base,Color("#39485c").lerp(accent,0.13),Color("#f4fcff")]
 
 
 static func _alpha_bucket(alpha: int) -> int:

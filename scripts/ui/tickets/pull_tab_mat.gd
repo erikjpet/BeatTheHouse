@@ -41,8 +41,8 @@ func install(app) -> void:
 	previous.pressed.connect(_step.bind(-1))
 	following.pressed.connect(_step.bind(1))
 	MatStyle.button(auto_open)
-	_button_tint(cash, Cabinet.Trim.GOLD, true)
-	_button_tint(auto_open, Cabinet.Trim.MINT, false)
+	MatStyle.button(primary_button,true)
+	MatStyle.tint(auto_open, Cabinet.Trim.MINT, false)
 	primary_button.custom_minimum_size.x = 132
 	auto_open.custom_minimum_size.x = 166
 	cash.custom_minimum_size.x = 136
@@ -251,21 +251,6 @@ func _paper_sounds() -> void:
 	last_peel = time
 
 
-func _button_tint(button: Button, tint: Color, filled: bool) -> void:
-	var ink := Color("#11131f")
-	for mode: String in ["normal", "hover", "pressed"]:
-		var light: bool = filled or mode != "normal"
-		var fill := tint.darkened(0.12) if mode == "pressed" else tint.lightened(0.15) if mode == "hover" else tint if filled else ink.lerp(tint, 0.14)
-		var style := VisualStyle.pixel_box(fill, tint, 2)
-		style.content_margin_left = 14
-		style.content_margin_right = 14
-		style.content_margin_top = 4
-		style.content_margin_bottom = 4
-		button.add_theme_stylebox_override(mode, style)
-		button.add_theme_color_override("font_color" if mode == "normal" else "font_" + mode + "_color", ink if light else tint)
-	button.add_theme_color_override("font_focus_color", ink if filled else tint)
-
-
 func _action(action: String, index: int, confirm: bool) -> void:
 	if not visible or (source != surface and host.current_game != game): return
 	if action == "done":
@@ -354,7 +339,7 @@ func _render() -> void:
 	auto_open.tooltip_text = "Finish this step and stop" if auto else "Peel and file every ticket, oldest first. Cash out separately."
 	if auto != showing_stop:
 		showing_stop = auto
-		_button_tint(auto_open, Cabinet.Trim.ROSE if auto else Cabinet.Trim.MINT, auto)
+		MatStyle.tint(auto_open, Cabinet.Trim.ROSE if auto else Cabinet.Trim.MINT, auto)
 	# Keep Stop in the same position as Auto Open while the hand runs.
 	primary_button.visible = true
 	primary_button.disabled = locked
