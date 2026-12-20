@@ -4,6 +4,7 @@ const NEON := preload("res://scripts/ui/city/neon_route.gdshader")
 const OCCLUDED := preload("res://scripts/ui/city/neon_route_occluded.gdshader")
 const OPTION_HALF_WIDTH := 8.5
 const ROUTE_CACHE_LIMIT := 16
+const STREET_LABEL_LAYER := 1 << 18
 
 class TripVisual extends RefCounted:
 	var path := Curve3D.new()
@@ -248,6 +249,7 @@ func _street_label_positions(visual: TripVisual) -> Dictionary:
 
 static func create_street_label() -> Label3D:
 	var label := Label3D.new()
+	label.layers = STREET_LABEL_LAYER
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.pixel_size = 0.105
 	label.font_size = 21

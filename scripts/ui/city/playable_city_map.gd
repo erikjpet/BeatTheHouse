@@ -29,6 +29,7 @@ const DEFAULT_BEARING := 10.0
 const MIN_TILT := 22.0
 const MAX_TILT := 78.0
 const MAX_ARRIVAL_TURN := 30.0
+const GUIDANCE_FADE_SECONDS := 0.2
 
 class CompatibilityWarmup extends SubViewport:
 	var sample := MeshInstance3D.new()
@@ -1425,6 +1426,8 @@ func prepare_ride_view(display_size: Vector2) -> void:
 		add_child(ride_view)
 		ride_camera = Camera3D.new()
 		ride_camera.projection = camera.projection
+		# The ride header already shows the current street.
+		ride_camera.cull_mask &= ~StreetRoute.STREET_LABEL_LAYER
 		ride_camera.near = camera.near
 		ride_view.add_child(ride_camera)
 		ride_camera.current = true
@@ -1514,6 +1517,9 @@ func advance_ride(delta: float) -> bool:
 	current_street = street.streets[leg]
 	var mode := "night_cab" if trip_mode=="night_cab" and street.modes[leg]=="taxi" else street.modes[leg]
 	rider.move_to(p,ahead,mode,d)
+	var remaining := trip_duration - trip_elapsed
+	if remaining < GUIDANCE_FADE_SECONDS:
+		_set_guidance_opacity(smoothstep(0.0, GUIDANCE_FADE_SECONDS, remaining))
 	var departure := smoothstep(0.0, 1.2, trip_elapsed)
 	var approach := smoothstep(0.60, 1.0, t)
 	ride_angles = Vector2(tilt, bearing).lerp(arrival_angles, smoothstep(0.38, 0.84, t))
@@ -1536,6 +1542,12 @@ func advance_ride(delta: float) -> bool:
 	return t < 1.0
 
 
+func _set_guidance_opacity(opacity: float) -> void:
+	street.neon.set_shader_parameter("guidance_opacity", opacity)
+	street.occluded.set_shader_parameter("guidance_opacity", opacity)
+	rider.locator_material.set_shader_parameter("guidance_opacity", opacity)
+
+
 func ride_progress() -> float:
 	return clampf(trip_elapsed / trip_duration, 0.0, 1.0)
 
@@ -1550,6 +1562,7 @@ func finish_ride() -> void:
 	if trip_elapsed < 0:
 		return
 	trip_elapsed = -1
+	_set_guidance_opacity(1.0)
 	ride_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	rider.hide()
 	center = browse_center
