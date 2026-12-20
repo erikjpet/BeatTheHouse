@@ -192,7 +192,8 @@ func _notification(what: int) -> void:
 	var width_fraction := 0.98 if wide_cabinet else 0.85
 	var scale_to_fit := minf(size.x * width_fraction / board.x, size.y * 0.995 / board.y)
 	var extent := board * scale_to_fit
-	var center := size * Vector2(0.50 if wide_cabinet else 0.44, 0.50)
+	var centered: bool = wide_cabinet or cabinet.state.get("surface_renderer") == "card_machine"
+	var center := size * Vector2(0.50 if centered else 0.44, 0.50)
 	var target := Rect2(center - extent * 0.5, extent)
 	var source := room.global_rect_for_object(object_id)
 	if source.has_area():

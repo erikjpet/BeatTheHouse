@@ -825,7 +825,10 @@ func _draw_slot_prop_runtime_marker(body: Rect2, deck: Rect2, runtime: Dictionar
 		canvas.draw_string(font, label_rect.position + Vector2(2.0, label_rect.size.y - 2.0), canvas._fit_draw_text(caption.left(8), font, 7, label_rect.size.x - 4.0), HORIZONTAL_ALIGNMENT_CENTER, label_rect.size.x - 4.0, 7, trim_color if preview_phase == "win" else light_color)
 
 
-func _draw_video_poker_machine_prop(rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool = false) -> void:
+func _draw_video_poker_machine_prop(rect: Rect2, object_data: Dictionary, _accent: Color, selected: bool, disabled: bool = false) -> void:
+	var visual: Dictionary = object_data.get("visual_state", {})
+	var accent := Color(visual.get("primary", "#19d6ff"))
+	var contrast := Color(visual.get("secondary", "#ff4fd8"))
 	var phase := float(abs(hash(str(object_data.get("id", object_data.get("label", "video_poker"))))) % 1000) / 1000.0
 	var pulse := 0.34 + absf(sin(canvas.flicker * (3.2 if selected else 1.8) + phase * TAU)) * (0.30 if selected else 0.13)
 	var safe := Rect2(
@@ -844,19 +847,19 @@ func _draw_video_poker_machine_prop(rect: Rect2, object_data: Dictionary, accent
 	var cabinet_glow := Color(accent.r, accent.g, accent.b, 0.08 + pulse * 0.06)
 	canvas.draw_rect(Rect2(safe.position + Vector2(safe.size.x * 0.20, safe.size.y * 0.94), Vector2(safe.size.x * 0.60, safe.size.y * 0.035)), Color(accent.r, accent.g, accent.b, 0.22))
 	canvas.draw_rect(base, Color("#06070d"))
-	canvas.draw_rect(base, Color(VisualStyle.CYAN.r, VisualStyle.CYAN.g, VisualStyle.CYAN.b, 0.10 + pulse * 0.08))
-	canvas.draw_rect(cabinet, Color("#0a0d18"))
+	canvas.draw_rect(base, Color(accent.r, accent.g, accent.b, 0.10 + pulse * 0.08))
+	canvas.draw_rect(cabinet, Color(visual.get("body", "#111a2b")))
 	canvas.draw_rect(cabinet, cabinet_glow, false, 2)
-	canvas.draw_rect(Rect2(cabinet.position + Vector2(-safe.size.x * 0.035, cabinet.size.y * 0.12), Vector2(safe.size.x * 0.05, cabinet.size.y * 0.70)), Color(VisualStyle.CYAN.r, VisualStyle.CYAN.g, VisualStyle.CYAN.b, 0.24 + pulse * 0.20))
-	canvas.draw_rect(Rect2(cabinet.position + Vector2(cabinet.size.x - safe.size.x * 0.015, cabinet.size.y * 0.12), Vector2(safe.size.x * 0.05, cabinet.size.y * 0.70)), Color(VisualStyle.PINK.r, VisualStyle.PINK.g, VisualStyle.PINK.b, 0.22 + pulse * 0.18))
-	canvas.draw_rect(marquee, Color("#18111e"))
+	canvas.draw_rect(Rect2(cabinet.position + Vector2(-safe.size.x * 0.035, cabinet.size.y * 0.12), Vector2(safe.size.x * 0.05, cabinet.size.y * 0.70)), Color(accent.r, accent.g, accent.b, 0.24 + pulse * 0.20))
+	canvas.draw_rect(Rect2(cabinet.position + Vector2(cabinet.size.x - safe.size.x * 0.015, cabinet.size.y * 0.12), Vector2(safe.size.x * 0.05, cabinet.size.y * 0.70)), Color(contrast.r, contrast.g, contrast.b, 0.22 + pulse * 0.18))
+	canvas.draw_rect(marquee, Color(visual.get("body", "#111a2b")))
 	canvas.draw_rect(marquee, Color(VisualStyle.YELLOW.r, VisualStyle.YELLOW.g, VisualStyle.YELLOW.b, 0.14 + pulse * 0.12), false, 2)
 	var font := canvas.get_theme_default_font()
 	var title_size := clampi(int(marquee.size.y * 0.40), 7, 12)
-	canvas.draw_string(font, marquee.position + Vector2(4.0, marquee.size.y * 0.66), canvas._fit_draw_text("VIDEO POKER", font, title_size, marquee.size.x - 8.0), HORIZONTAL_ALIGNMENT_CENTER, marquee.size.x - 8.0, title_size, VisualStyle.YELLOW)
+	canvas.draw_string(font, marquee.position + Vector2(4.0, marquee.size.y * 0.66), canvas._fit_draw_text(str(visual.get("machine", "Video Poker")).to_upper(), font, title_size, marquee.size.x - 8.0), HORIZONTAL_ALIGNMENT_CENTER, marquee.size.x - 8.0, title_size, accent)
 	canvas.draw_rect(screen, VisualStyle.SHADOW)
-	canvas.draw_rect(Rect2(screen.position + Vector2(2, 2), screen.size - Vector2(4, 4)), Color("#041016"))
-	canvas.draw_rect(screen, Color(VisualStyle.CYAN.r, VisualStyle.CYAN.g, VisualStyle.CYAN.b, 0.22 + pulse * 0.14), false, 1)
+	canvas.draw_rect(Rect2(screen.position + Vector2(2, 2), screen.size - Vector2(4, 4)), Color(visual.get("glass", "#071323")))
+	canvas.draw_rect(screen, Color(accent.r, accent.g, accent.b, 0.22 + pulse * 0.14), false, 1)
 	canvas.draw_rect(paytable, Color(VisualStyle.YELLOW.r, VisualStyle.YELLOW.g, VisualStyle.YELLOW.b, 0.18 + pulse * 0.10))
 	for row in range(2):
 		var row_y := paytable.position.y + 2.0 + float(row) * maxf(3.0, paytable.size.y * 0.34)
@@ -868,17 +871,17 @@ func _draw_video_poker_machine_prop(rect: Rect2, object_data: Dictionary, accent
 		var card := Rect2(screen.position + Vector2(card_gap + float(i) * (card_w + card_gap), screen.size.y * 0.46), Vector2(card_w, card_h))
 		canvas.draw_rect(card, Color("#f5f1df"))
 		canvas.draw_rect(card, Color("#111423"), false, 1)
-		var pip_color := VisualStyle.PINK if i % 2 == 0 else VisualStyle.SHADOW
+		var pip_color := contrast if i % 2 == 0 else VisualStyle.SHADOW
 		canvas.draw_rect(Rect2(card.position + Vector2(card.size.x * 0.24, card.size.y * 0.22), Vector2(maxf(2.0, card.size.x * 0.32), maxf(2.0, card.size.y * 0.22))), pip_color)
-		canvas.draw_rect(Rect2(card.position + Vector2(card.size.x * 0.46, card.size.y * 0.56), Vector2(maxf(2.0, card.size.x * 0.28), maxf(2.0, card.size.y * 0.20))), VisualStyle.CYAN)
+		canvas.draw_rect(Rect2(card.position + Vector2(card.size.x * 0.46, card.size.y * 0.56), Vector2(maxf(2.0, card.size.x * 0.28), maxf(2.0, card.size.y * 0.20))), accent)
 	canvas.draw_rect(deck, Color("#170911"))
 	canvas.draw_rect(deck, Color(VisualStyle.YELLOW.r, VisualStyle.YELLOW.g, VisualStyle.YELLOW.b, 0.20 + pulse * 0.08), false, 1)
 	for i in range(5):
 		var hold_button := deck.position + Vector2(deck.size.x * (0.14 + float(i) * 0.18), deck.size.y * 0.36)
-		canvas.draw_rect(Rect2(hold_button - Vector2(3.0, 2.0), Vector2(6.0, 4.0)), VisualStyle.AMBER if i % 2 == 0 else VisualStyle.CYAN)
+		canvas.draw_rect(Rect2(hold_button - Vector2(3.0, 2.0), Vector2(6.0, 4.0)), VisualStyle.AMBER if i % 2 == 0 else accent)
 	for i in range(3):
 		var button_pos := deck.position + Vector2(deck.size.x * (0.28 + float(i) * 0.22), deck.size.y * 0.74)
-		canvas.draw_circle(button_pos, maxf(2.0, minf(deck.size.x, deck.size.y) * 0.11), canvas._cycle_color(i * 37 + int(phase * 100.0)).lightened(0.08))
+		canvas.draw_circle(button_pos, maxf(2.0, minf(deck.size.x, deck.size.y) * 0.11), [accent, contrast, VisualStyle.YELLOW][i])
 	var bill_slot := Rect2(cabinet.position + Vector2(cabinet.size.x * 0.66, cabinet.size.y * 0.84), Vector2(cabinet.size.x * 0.18, maxf(3.0, cabinet.size.y * 0.035)))
 	canvas.draw_rect(bill_slot, VisualStyle.SHADOW)
 	canvas.draw_rect(Rect2(bill_slot.position + Vector2(2, 1), bill_slot.size - Vector2(4, 2)), VisualStyle.AMBER)
@@ -886,7 +889,10 @@ func _draw_video_poker_machine_prop(rect: Rect2, object_data: Dictionary, accent
 	for i in range(light_count):
 		var t := 0.0 if light_count <= 1 else float(i) / float(light_count - 1)
 		var pos := marquee.position + Vector2(marquee.size.x * t, -1.0)
-		canvas.draw_circle(pos, 1.4 + pulse * 1.0, Color(accent.r, accent.g, accent.b, 0.26 + pulse * 0.28))
+		var glow := 0.55 + 0.44 * sin(canvas.flicker * 5 + i)
+		var lamp := accent if i%2 == 0 else contrast
+		canvas.draw_circle(pos, 3.0, Color(lamp, glow*0.34))
+		canvas.draw_circle(pos, 1.4, lamp.darkened(0.65*(1.0-glow)))
 	if selected:
 		canvas.draw_rect(safe.grow(2.0), Color(VisualStyle.WHITE.r, VisualStyle.WHITE.g, VisualStyle.WHITE.b, 0.70), false, 2)
 	if disabled:

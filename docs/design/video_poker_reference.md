@@ -112,11 +112,16 @@ The cheat is an in-draw holdout: during the draw, the player times a cabinet-fla
 - Give blunt feedback naming the swapped card and resulting hand.
 - Offer a reduce-motion single-input fallback.
 
-The holdout is not a second poker game. It overlays the live draw glass,
-preserves the cards and controls beneath it, and resolves through the same
-DRAW action. The feedback contract is literal: it names the palmed card, the
-slot replaced, and the resulting evaluated hand. Quality still maps to the
-existing heat/evidence tiers and item/alcohol modifiers.
+Cheat previews a single unheld card change on hand 1. Back is free before
+the first input. If no change pays more, the player can change holds or draw.
+Palm commits the attempt. Time the highlighted card on the second sweep.
+The worse input sets the grade. Reduced motion offers a single untimed swap.
+
+On success, hand 1 keeps its other four opening cards and gets the exact
+previewed payout. A miss draws hand 1 from the player's holds. All other
+hands always draw independently from those same holds. Draw settles the
+wager and heat once. Cheated hands cannot Double Up. Older saved attempts
+finish with the replacement rules they were issued under.
 
 ## Paytable audit
 

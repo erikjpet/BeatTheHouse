@@ -106,6 +106,9 @@ func _run() -> void:
 			await _check_interrupted_roulette_confirmation()
 		elif game_id == "bar_dice":
 			await _check_bar_prizes()
+		elif game_id == "video_poker":
+			await _check_video_poker_swap()
+			app.return_to_main_menu()
 		elif game_id == "baccarat":
 			await _check_baccarat_all_in_confirmation()
 			await _check_interrupted_baccarat_deal()
@@ -1785,6 +1788,53 @@ func _check_baccarat_reads() -> void:
 	await _click("baccarat_rebet")
 	if canvas.state.baccarat_bets != wager or _account() != settled:
 		_fail(GAME, "Rebet must restore the layout without charging for another hand")
+
+
+func _check_video_poker_swap() -> void:
+	const GAME := "video_poker"
+	app.close_game_test_menu()
+	app.test_game = GAME
+	if not app.start_game_test_session(GAME, "triple_double_bonus").ok:
+		_fail(GAME, "could not open the bonus cabinet")
+		return
+	await _tick()
+	var before := _account()
+	var canvas: GameSurfaceCanvas = app.game_surface_canvas
+	await _click("video_poker_deal")
+	var opening: Array = canvas.state.hand.duplicate(true)
+	await _click("video_poker_hold", 2)
+	await _click("video_poker_mark")
+	var swap: Dictionary = canvas.state.swap
+	if swap.is_empty() or swap.slot == 2 or canvas.state.holds != [2]:
+		_fail(GAME, "the preview must leave the chosen hold alone")
+		return
+	await _click("video_poker_unmark")
+	if canvas.state.holds != [2] or canvas.state.hand != opening or not canvas.state.swap.is_empty() or _account() != before:
+		_fail(GAME, "backing out of a preview must restore the original choice for free")
+		return
+	await _click("video_poker_mark")
+	for i in 2:
+		var meter: Dictionary = canvas.state.holdout_meter
+		if meter.chain_complete:
+			break
+		_set_table_time(meter.beat_results[i].target_msec)
+		await _click("video_poker_palm", swap.slot)
+	var locked: Dictionary = canvas.state.swap
+	if not locked.applied or _account() != before:
+		_fail(GAME, "a successful swap must wait for Draw to settle")
+		return
+	await _click("video_poker_draw")
+	var result := app.last_game_result
+	var lanes: Array = result.get("video_poker_hand_results", [])
+	var expected := opening.duplicate(true)
+	expected[swap.slot] = swap.after
+	if lanes.size() != 3 or lanes[0].hand != expected or lanes[0].total != swap.pay or lanes[0].drawn_indices != [swap.slot] \
+			or result.suspicion_delta != locked.heat or _account().entries != before.entries + 1:
+		_fail(GAME, "Draw must honor the exact first hand, payout and heat shown before committing")
+		return
+	for i in [1, 2]:
+		if lanes[i].hand[2] != opening[2] or lanes[i].drawn_indices != [0, 1, 3, 4]:
+			_fail(GAME, "the other lanes must use the original holds and draw independently")
 
 
 func _check_baccarat_all_in_confirmation() -> void:

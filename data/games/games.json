@@ -3789,12 +3789,12 @@
     "asset_path": "res://assets/art/games/video_poker.png",
     "environment_prop": "video_poker_machine",
     "intro": "A candy-lit cabinet hums for decisions.",
-    "description": "Hold, draw, and bet your nerve.",
+    "description": "Deal five cards. Tap the ones to keep, then draw once. Each winning hand pays automatically.",
     "legal_actions": [
       {
         "id": "draw",
         "label": "Draw",
-        "summary": "Hold what you want, draw the rest. Jacks or better pays.",
+        "summary": "Keep your held cards and replace the rest. Each machine lists its winning hands.",
         "win_chance": 31,
         "payout_mult": 3
       }
@@ -3802,8 +3802,8 @@
     "cheat_actions": [
       {
         "id": "mark_holds",
-        "label": "Mark Holds",
-        "summary": "Palm one ideal card into the draw. It draws heat.",
+        "label": "Card Swap",
+        "summary": "Preview one change to hand 1. Time the swap to keep the other four cards. Even a miss adds heat.",
         "win_chance": 46,
         "payout_mult": 3,
         "suspicion_delta": 14

@@ -457,6 +457,8 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 		var selected_stake: int = int(_foundation._current_selected_stake())
 		if selected_stake > 0:
 			session["selected_stake"] = selected_stake
+	if surface_action == "video_poker_mark":
+		session["reduce_motion"] = _foundation._reduce_motion_enabled()
 	ledger = _foundation.ActionAuthorityScript.stage_session_cow(ledger, session)
 	_sealed_action_host_store_ledger(candidate, ledger)
 	var command: Dictionary = _foundation.current_game.surface_action_command(surface_action, index, confirm_requested, session, candidate, candidate.current_environment)

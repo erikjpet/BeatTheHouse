@@ -41,7 +41,7 @@ const CABINETS := {
 		"trim": "#f7ef75",
 		"cheat_name": "Neon Slip",
 		"cheat_verb": "slipped in",
-		"cheat_prompt": "Stop the neon sweep, then tap the highlighted card slot.",
+		"cheat_prompt": "Time the neon sweep to slip a card into hand 1.",
 		"cheat_commit_label": "SLIP CARD",
 		"sfx_family": "jacks",
 	},
@@ -61,7 +61,7 @@ const CABINETS := {
 		"trim": "#9dfcff",
 		"cheat_name": "Wild Deuce Flash",
 		"cheat_verb": "flashed in",
-		"cheat_prompt": "Catch the wild pulse, then tap the card slot to receive the deuce-powered swap.",
+		"cheat_prompt": "Time the pulse to change hand 1. Hand 2 draws from your holds.",
 		"cheat_commit_label": "FLASH WILD",
 		"sfx_family": "deuces",
 	},
@@ -81,7 +81,7 @@ const CABINETS := {
 		"trim": "#fff0a4",
 		"cheat_name": "High-Roller Hold",
 		"cheat_verb": "locked in",
-		"cheat_prompt": "Hit the gold timing lane, then tap the bonus-card slot.",
+		"cheat_prompt": "Time the gold sweep to change hand 1. Hands 2 and 3 draw from your holds.",
 		"cheat_commit_label": "LOCK BONUS",
 		"sfx_family": "triple",
 	},
@@ -278,6 +278,7 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 		return {}
 	var variant: Dictionary = _variant(state)
 	var last_result: Dictionary = _copy_dict(state.get("last_result", {}))
+	var skin := _cabinet_spec(str(state.cabinet_id))
 	var hands := int(state.get("hands_played", 0))
 	var badge := str(variant.get("label", "DRAW")).to_upper().left(8)
 	if not last_result.is_empty():
@@ -291,6 +292,8 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 		},
 		"visual_state": {
 			"machine": str(state.get("machine_name", "Video Poker")),
+			"primary": skin.primary, "secondary": skin.secondary,
+			"body": skin.body, "glass": skin.glass,
 			"variant": str(variant.get("label", "")),
 			"tier": str(_paytable_tier(state).get("label", "Standard")),
 			"denomination": _coin_label(state, int(state.get("denomination_index", 0))),
