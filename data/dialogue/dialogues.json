@@ -1245,6 +1245,10 @@
       "tip06_police_sweep": {
         "text": "The Police Sweep moves on action boundaries, not a clock. Read its public map marker before traveling; waiting spends an action, while contraband and Heat make an encounter worse.",
         "choices": [{"id": "continue", "label": "Read the sweep", "effects": {}, "end": true}]
+      },
+      "tip07_grand_cheat_closes_card": {
+        "text": "Cheat evidence at the Grand closes Linda's Players Card for the run. Earn each tier at 30 Heat or less.",
+        "choices": [{"id": "continue", "label": "Got it", "effects": {}, "end": true}]
       }
     }
   },

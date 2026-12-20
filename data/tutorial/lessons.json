@@ -847,5 +847,19 @@
     "anchor": {"kind": "hud_element", "id": "objective"},
     "copy": "The Police Sweep moves on action boundaries. Read its public marker; wait spends one action. Heat and contraband hurt.",
     "completion": {"type": "any_action"}
+  },
+  {
+    "id": "tip07_grand_cheat_closes_card",
+    "scope": "normal_run",
+    "delivery": "coach",
+    "dialogue_id": "tutorial_pal_guidance",
+    "dialogue_node": "tip07_grand_cheat_closes_card",
+    "trigger": {"screen": "GAME", "environment_archetype": "grand_casino", "state_predicates": [
+      {"path": "run.players_card_tier", "op": "not_equals", "value": "gold"},
+      {"path": "run.flags.grand_casino_players_card_ineligible", "op": "not_equals", "value": true}
+    ]},
+    "anchor": {"kind": "hud_element", "id": "heat"},
+    "copy": "Cheat evidence at the Grand closes Linda's Players Card for the run. Earn each tier at 30 Heat or less.",
+    "completion": {"type": "any_action"}
   }
 ]
