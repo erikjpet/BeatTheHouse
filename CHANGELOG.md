@@ -6,6 +6,7 @@ All notable public release changes for Beat the House are recorded here.
 
 - Play Baccarat on open felt in the room you entered. Select a guest to follow or oppose their wager, and use Rebet to restore a cleared bet.
 - Read Shoe compares average wins and losses on Player and Banker at your stake, including the rounded Banker fee. Edge Sort tracks marks on the Player cards for three predictions.
+- The camera now moves to the Craps table and keeps the room visible behind the players.
 - The Crystal Ball can point out a free pickup, useful conversation or hidden route before you leave a room. Open it to see the optional tip alongside your travel goal.
 
 ## 0.7.0 – playtest build
