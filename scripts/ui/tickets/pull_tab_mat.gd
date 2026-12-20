@@ -95,7 +95,13 @@ func _show_order() -> void:
 	else:
 		_render()
 	_fit_window()
+	# An embedded Window taking keyboard focus sends WM_FOCUS_OUT to the
+	# cabinet. Balance only that transfer, so its Auto Open clock keeps
+	# running. An existing pause or a later app focus loss still wins.
+	var running: bool = source != surface and not host.input_policy.simulation_progression_paused()
 	popup_centered(size)
+	if running and is_embedded() and has_focus():
+		host.set_application_pause_owner("focus_out", false)
 	if browsing_hand:
 		hand.grab_focus()
 		hand.fan_out(host.user_settings.reduce_motion)

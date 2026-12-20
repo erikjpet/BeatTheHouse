@@ -2298,6 +2298,13 @@ func _finish(game_id: String, boundary: Dictionary) -> bool:
 		app._advance_game_surface_automation()
 		if not _incomplete() and game_id not in ["scratch_tickets", "pull_tabs"]:
 			break
+	if game_id == "pull_tabs":
+		var mat = app.ticket_desk.pull_tab_mat
+		var view: Dictionary = app.game_surface_canvas.state
+		if mat == null or not mat.visible or view.pull_tab_auto_open_active or view.pull_tab_stack_count != 0:
+			_fail(game_id, "Auto Open must finish filing the hand while the counter mat has focus")
+			return false
+		mat._put_away()
 	if _incomplete():
 		_fail(game_id, "round remained open: " + _message())
 		return false
