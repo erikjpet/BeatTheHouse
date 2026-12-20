@@ -110,6 +110,8 @@ func _run() -> void:
 		if failure.is_empty():
 			failure = await _check_grand_casino_door_travel(app)
 		if failure.is_empty():
+			failure = _check_rourke_warning(app)
+		if failure.is_empty():
 			failure = await _check_rourke_summons(app)
 		if failure.is_empty():
 			failure = await _check_environment_real_run_starts(app)
@@ -554,6 +556,35 @@ func _check_grand_casino_door_travel(app) -> String:
 			or run.current_environment.get("id") != source_id or run.bankroll != source_cash \
 			or run.game_clock_minutes != source_clock or run.rng_state != source_rng:
 		return "A rejected casino door changed the live room, money, clock, or RNG."
+	return ""
+
+
+func _check_rourke_warning(app: FoundationMain) -> String:
+	if not app.start_foundation_run("ROURKE-WARNING", {}, false):
+		return "Could not start the Rourke warning run."
+	var run := app.run_state
+	var warning := app.library.event("pit_boss_heat_warning")
+	var context := {"trigger": "heat_threshold", "threshold": warning.trigger.level}
+	for room in [RunState.GRAND_CASINO_ARCHETYPE_ID, "corner_store"]:
+		if not app.generator.travel_environment_result(run, room, true).get("ok", false):
+			return "Could not visit %s for the warning." % room
+		run.rourke_current_room = RunState.GRAND_CASINO_ARCHETYPE_ID
+		if not run.enqueue_triggered_event(warning.id, "heat_threshold", context, app._triggered_entry_overrides(warning)):
+			return "Could not queue the warning."
+		if room == RunState.GRAND_CASINO_ARCHETYPE_ID:
+			app._refresh_talk_dock()
+			var speaker: Dictionary = app.talk_dock.entry.get("speaker", {})
+			if not speaker.get("environment_actor", false) or speaker.get("voice_line_key") != "heat_warning" \
+					or speaker.get("presentation") != "animated_character_model":
+				return "Rourke did not give the warning in person on his own floor."
+			run.rourke_current_room = RunState.GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID
+		app._refresh_talk_dock()
+		var note: Dictionary = app.talk_dock.entry.get("speaker", {})
+		if note.get("environment_actor", true) or note.get("role") != "pit_boss" or note.get("voice_line_key") != "matchbook_heat" \
+				or str(note.get("behavior", "")).is_empty() or str(note.get("voice_line", "")).is_empty():
+			return "Rourke did not send a signed matchbook to %s." % room
+		run.complete_talk_event_resolution(warning.id)
+		app._refresh_talk_dock()
 	return ""
 
 

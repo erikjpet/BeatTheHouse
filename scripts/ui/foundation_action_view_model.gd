@@ -775,11 +775,7 @@ static func eligible_event_option_with_context(host: Variant, event_id: String, 
 	var presentation := str(event_definition.get("presentation", "modal")).strip_edges()
 	var speaker: Dictionary = event_definition.get("speaker", {}) if typeof(event_definition.get("speaker", {})) == TYPE_DICTIONARY else {}
 	if presentation == "talk" and not speaker.is_empty():
-		speaker = host._resolve_character_speaker(
-			host.talk_queue.normalized_talk_speaker(speaker),
-			event_id,
-			str(speaker.get("voice_line_key", ""))
-		)
+		speaker = host.talk_queue.event_talk_speaker(speaker, event_id)
 	return {
 		"id": event_id,
 		"display_name": event_module.get_display_name(),

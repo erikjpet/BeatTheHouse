@@ -206,7 +206,8 @@
       "role": "pit_boss",
       "name": "Rourke",
       "character_id": "rourke_pit_boss",
-      "voice_line_key": "scouting",
+      "voice_line_key": "matchbook_scouting",
+      "environment_actor": false,
       "silhouette": "vest",
       "bind": "none"
     },
@@ -3311,10 +3312,11 @@
     "interaction_mode": "triggered",
     "presentation": "talk",
     "speaker": {
-      "role": "staff",
-      "name": "Pit Boss",
+      "role": "pit_boss",
+      "name": "Rourke",
       "character_id": "rourke_pit_boss",
-      "voice_line_key": "heat_warning",
+      "voice_line_key": "matchbook_heat",
+      "environment_actor": false,
       "silhouette": "suit",
       "bind": "none"
     },

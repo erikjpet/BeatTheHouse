@@ -185,13 +185,15 @@ static func normalize_triggered_event_entry(value: Variant, copy_context: bool =
 static func _normalize_triggered_event_speaker(value: Variant) -> Dictionary:
 	var source := JsonCoerceScript._copy_dict(value)
 	var role := str(source.get("role", "stranger")).strip_edges().to_lower()
-	if not ["patron", "staff", "stranger", "lender"].has(role):
+	if role not in ContentLibrary.TALK_SPEAKER_ROLES:
 		role = "stranger"
 	var bind := str(source.get("bind", "none")).strip_edges().to_lower()
 	if not ["table_patron", "none"].has(bind):
 		bind = "none"
 	var presentation := str(source.get("presentation", "")).strip_edges().to_lower()
-	if presentation != "faceless_silhouette":
+	if role == "pit_boss":
+		presentation = "animated_character_model"
+	elif presentation != "faceless_silhouette":
 		presentation = ""
 	return {
 		"role": role,
