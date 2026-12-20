@@ -976,6 +976,11 @@ func _advance_environment_turns_checked(amount: int = 1, debug_timing: Dictionar
 
 
 func _input(event: InputEvent) -> void:
+	if terminal_game_result_presentation.has("boss_outcome_started_msec"):
+		get_viewport().set_input_as_handled()
+		if event.is_pressed() and not event.is_echo():
+			terminal_game_result_ready_msec = 0
+		return
 	if crystal_ball_reveal != null and crystal_ball_reveal.is_open():
 		if event.is_action_pressed("ui_cancel"):
 			crystal_ball_reveal.close()
@@ -3812,6 +3817,13 @@ func start_game_test_session(game_id: String, variant_id: String = "") -> Dictio
 
 func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) -> void:
 	if run_state == null:
+		return
+	if game_id == "blackjack" and run_state.narrative_flags.get("practice_duel", false):
+		var showdown := library.event(RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID)
+		var config: Dictionary = showdown.payload.duel_terms
+		run_state.narrative_flags["grand_casino_showdown_active"] = true
+		run_state.narrative_flags["grand_casino_duel_terms"] = RunState.GrandCasinoShowdownModelScript.build_duel_terms({}, {}, [], [], config)
+		RunState.CasinoShowdown.begin_practice_duel(run_state)
 		return
 	if game_id == "craps" and CrapsGame.is_table_practice(environment):
 		run_state.inventory.append_array(["dice_calipers", "false_bottom_cup", "mags_loaded_dice"])

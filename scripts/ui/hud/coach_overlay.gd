@@ -187,7 +187,7 @@ func evaluate_at_boundary(context: Dictionary) -> void:
 			active_context = observed_context.duplicate(true)
 			_render_active(false)
 	_complete_satisfied_frontier_lessons(observed_context)
-	# Offer at most one contextual tip per action.
+	# The first deal can also be the first tell. Recheck it on dismissal in _show_next.
 	var normal_tip_admitted := _normal_tip_pending()
 	for lesson_value in lessons:
 		if typeof(lesson_value) != TYPE_DICTIONARY:
@@ -198,7 +198,8 @@ func evaluate_at_boundary(context: Dictionary) -> void:
 			continue
 		var tutorial_lesson := str(lesson.get("scope", "")).strip_edges() == "tutorial_run"
 		if not tutorial_lesson and normal_tip_admitted:
-			continue
+			if lesson_id != "tip07_rourke_first_tell" or _path_value(observed_context, "game.boss_duel_active") != true:
+				continue
 		if CoachViewModelScript.trigger_matches(lesson, observed_context, seen, tips_enabled):
 			queued_lessons.append({"lesson": lesson.duplicate(true), "context": observed_context.duplicate(true)})
 			queued_ids[lesson_id] = true

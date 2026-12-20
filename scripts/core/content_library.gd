@@ -43,6 +43,7 @@ const AUTHORED_MUSIC_SAMPLE_RATE := 44100
 const AUTHORED_MUSIC_ALLOWED_BITS_PER_SAMPLE := [16, 24]
 const AUTHORED_MUSIC_BEATS_PER_BAR := 4
 const MUSIC_WAV_INFO_CACHE_MAX_ENTRIES := 128
+const TALK_SPEAKER_ROLES := ["patron", "staff", "stranger", "lender", "pit_boss"]
 const TUTORIAL_HUD_ANCHOR_KEYS := ["heat", "debt", "clock", "chips", "objective", "inventory", "map", "crystal_ball"]
 
 static var _music_wav_info_cache: Dictionary = {}
@@ -1287,7 +1288,7 @@ static func _normalize_dialogue_definition(dialogue_def: Dictionary) -> Dictiona
 static func _normalize_event_speaker(value: Variant, environment_actor_default: bool = true) -> Dictionary:
 	var source := _as_dict(value)
 	var role := str(source.get("role", "stranger")).strip_edges().to_lower()
-	if not ["patron", "staff", "stranger", "lender"].has(role):
+	if role not in TALK_SPEAKER_ROLES:
 		role = "stranger"
 	var bind := str(source.get("bind", "none")).strip_edges().to_lower()
 	if not ["table_patron", "none"].has(bind):
@@ -2065,7 +2066,7 @@ func _validate_event_definitions() -> void:
 		if not ["talk", "modal"].has(presentation):
 			validation_errors.append("events %s has unknown presentation: %s" % [event_id, presentation])
 		var speaker: Dictionary = _as_dict(event_def.get("speaker", {}))
-		if not ["patron", "staff", "stranger", "lender"].has(str(speaker.get("role", "stranger"))):
+		if str(speaker.get("role", "stranger")) not in TALK_SPEAKER_ROLES:
 			validation_errors.append("events %s speaker role is invalid." % event_id)
 		if not ["table_patron", "none"].has(str(speaker.get("bind", "none"))):
 			validation_errors.append("events %s speaker bind is invalid." % event_id)
@@ -2208,7 +2209,7 @@ func _validate_dialogue_definitions() -> void:
 		var dialogue: Dictionary = dialogue_value
 		var dialogue_id := str(dialogue.get("id", "")).strip_edges()
 		var speaker: Dictionary = _as_dict(dialogue.get("speaker", {}))
-		if not ["patron", "staff", "stranger", "lender"].has(str(speaker.get("role", "stranger"))):
+		if str(speaker.get("role", "stranger")) not in TALK_SPEAKER_ROLES:
 			validation_errors.append("dialogues %s speaker role is invalid." % dialogue_id)
 		var start_id := str(dialogue.get("start", "")).strip_edges()
 		var nodes: Dictionary = _dialogue_nodes_map(dialogue.get("nodes", {}))

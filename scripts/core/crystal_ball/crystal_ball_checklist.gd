@@ -11,6 +11,7 @@ static func build(milestones: Dictionary, goal: String, context: Dictionary, dec
 	var new_latched := latched.duplicate()
 	var rows_def: Array = milestones.get(goal, [])
 	var done_ids: Array = []
+	var newly_done: Array = []
 	var open_ids: Array = []
 	var labels := {}
 	for row_value in rows_def:
@@ -18,6 +19,8 @@ static func build(milestones: Dictionary, goal: String, context: Dictionary, dec
 		var id := str(row.get("id", ""))
 		labels[id] = str(row.get("label", ""))
 		if bool(new_latched.get(id, false)) or _all_match(row.get("done_when", []), context):
+			if not bool(new_latched.get(id, false)):
+				newly_done.append(id)
 			new_latched[id] = true
 			done_ids.append(id)
 		elif not _all_match(row.get("skip_when", []), context):
@@ -44,7 +47,7 @@ static func build(milestones: Dictionary, goal: String, context: Dictionary, dec
 			continue
 		rows.append({"id": id, "state": "next", "label": labels[id], "step": ""})
 		shown_next += 1
-	return {"rows": rows, "latched": new_latched, "now_id": now_id}
+	return {"rows": rows, "latched": new_latched, "now_id": now_id, "newly_done": newly_done}
 
 
 static func _all_match(predicates: Variant, context: Dictionary) -> bool:

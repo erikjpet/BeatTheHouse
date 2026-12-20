@@ -490,7 +490,8 @@ func back_to_environment() -> void:
 		cancel_pending_wager_confirmation()
 	if app.run_ending.resolve_pending_all_in_terminal_result():
 		return
-	if app.run_state != null and app.current_game != null and app.run_state.grand_casino_duel_active(app.run_state.current_environment):
+	if app.run_state != null and app.current_game != null and app.run_state.grand_casino_duel_active(app.run_state.current_environment) \
+			and not app.run_state.is_rourke_practice():
 		app._show_message("Rourke keeps the Back Room door shut until the duel ends.")
 		app._refresh()
 		return

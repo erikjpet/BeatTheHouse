@@ -416,7 +416,7 @@
     "start": "review",
     "nodes": {
       "review": {
-        "text": "You won clean, sugar. Carry the card. Lose the run and you lose it.",
+        "text": "Won clean, sugar. Lose the run, lose the card. Gold takes 5 settled games, 30 chips ahead, Heat 30 or less. Tap Ask again on the ball for Rourke or the Crew.",
         "choices": [
           {
             "id": "accept_first_card",
@@ -1039,7 +1039,7 @@
       },
       "crystal_ball_intro": {"text": "That ball reads the night ahead. The top bar shows your next move. Tap it for the list: what's done, what's now, what's next. Lost? Ask the ball.", "choices": [{"id": "continue", "label": "Check the ball", "end": true}]},
       "map_corner": {
-        "text": "Travel spends time and may cost cash; open hours matter. Buy gear, gamble, manage Debt, and earn Bronze toward Gold. Open the map; the corner store is your only stop.",
+        "text": "Earn Linda's Gold card, beat Rourke, or pull a Crew job. Tonight, the card. Travel costs time and cash. Doors close. Open the map. Corner store only.",
         "choices": [{"id": "continue", "label": "Open the map", "effects": {}, "end": true}]
       },
       "map_destination": {
@@ -1143,7 +1143,7 @@
         "choices": [{"id": "continue", "label": "Deal the Peek hand", "effects": {}, "end": true}]
       },
       "heat_before_cheat": {
-        "text": "See the Heat meter up top? That is how much attention you have drawn. Fill it and the run is over, so every cheat needs to earn its risk.",
+        "text": "Heat up top shows how much attention you've drawn. Fill it and you're out. On a normal night, Linda's card only moves at 30 Heat or less. Make every cheat count.",
         "choices": [{"id": "continue", "label": "I'll watch the Heat", "effects": {}, "end": true}]
       },
       "blackjack_lookaway": {
@@ -1199,7 +1199,7 @@
         "choices": [{"id": "continue", "label": "Mind the Drunk meter", "effects": {}, "end": true}]
       },
       "grand_depart": {
-        "text": "I'm banned from the Grand. Play clean around Rourke. Good luck.",
+        "text": "I'm banned from the Grand. Play clean around Rourke. One caught cheat there closes Linda's card for the run. Your invite cuts the $70 cab fare to $5.",
         "choices": [{"id": "continue", "label": "Head to the Grand", "effects": {}, "end": true}]
       },
       "meta_home_card": {
@@ -1245,6 +1245,18 @@
       "tip06_police_sweep": {
         "text": "The Police Sweep moves on action boundaries, not a clock. Read its public map marker before traveling; waiting spends an action, while contraband and Heat make an encounter worse.",
         "choices": [{"id": "continue", "label": "Read the sweep", "effects": {}, "end": true}]
+      },
+      "tip07_grand_cheat_closes_card": {
+        "text": "Cheat evidence at the Grand closes Linda's Players Card for the run. Earn each tier at 30 Heat or less.",
+        "choices": [{"id": "continue", "label": "Got it", "effects": {}, "end": true}]
+      },
+      "tip07_rourke_challenges": {
+        "text": "Watch Rourke's hands after the Deal. Challenge only when you see a tell. No tell? Keep playing.",
+        "choices": [{"id": "continue", "label": "Got it", "effects": {}, "end": true}]
+      },
+      "tip07_rourke_first_tell": {
+        "text": "That's a tell. Squared cards mean the shoe; a thumb under the card means the hidden card.",
+        "choices": [{"id": "continue", "label": "Got it", "effects": {}, "end": true}]
       }
     }
   },
@@ -1287,7 +1299,7 @@
     "start": "grand_entry",
     "nodes": {
       "grand_entry": {
-        "text": "Welcome. I'm Vivienne Vale. Table play earns Players Card standing.",
+        "text": "Welcome. I'm Vivienne Vale. Table play earns standing. Normally you need Heat at 30 or below. Any cheat evidence closes the card. Tonight Linda's generous.",
         "choices": [{"id": "continue", "label": "Meet the Host", "effects": {}, "end": true}]
       },
       "comp": {
@@ -1402,7 +1414,7 @@
     "start": "goal",
     "nodes": {
       "goal": {
-        "text": "Bronze Players Card, sugar. You learned items, travel, debt, pull-tabs, blackjack, cheating, Heat, chips, comps, and card progress. Gold is the next tier.",
+        "text": "Bronze, sugar. You won clean. Carry the card. Lose the run and you lose it. Gold takes 5 settled games, 30 chips ahead and Heat at 30 or under.",
         "choices": [{
           "id": "review_persistence",
           "label": "What carries forward?",
@@ -1424,7 +1436,7 @@
         }]
       },
       "next_goal": {
-        "text": "Start a normal run, build Bankroll without filling Heat, improve your collection, and return to Linda after enough Grand Casino table play to earn the Gold Players Card.",
+        "text": "Rather not wait on me? Rourke deals to folks he notices, and the Crew has plans of its own. Next run, tap Ask again on the ball to switch roads.",
         "choices": [
           {
             "id": "finish_tutorial",

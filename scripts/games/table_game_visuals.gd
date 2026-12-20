@@ -559,7 +559,7 @@ static func _draw_table_character(surface, style: Dictionary, foot: Vector2, sca
 			if pose == ("stock_left" if left else "stock_right"):
 				continue
 			_draw_character_arm(surface, pos, scale_value, pose, left, skin, sleeve, cuff,
-				gesture_amount, gesture_side, walk_stride, walk_enabled)
+				gesture_amount, gesture_side, walk_stride, walk_enabled, style.get("gesture_target"))
 	surface.draw_rect(head, hair if bool(style.get("facing_away", false)) else skin)
 	surface.draw_rect(Rect2(head.position, Vector2(head.size.x, 8 * scale_value)), hair)
 	if not faceless and not bool(style.get("facing_away", false)):
@@ -595,7 +595,7 @@ static func _draw_character_accessories(surface, style: Dictionary, pos: Vector2
 
 static func _draw_character_arm(surface, pos: Vector2, scale_value: float, pose: String, left: bool,
 		hand_color: Color, sleeve: Color, cuff_color: Color, gesture_amount: float, gesture_side: int,
-		walk_stride: float, walk_enabled: bool) -> void:
+		walk_stride: float, walk_enabled: bool, gesture_target: Variant = null) -> void:
 	var side := -1.0 if left else 1.0
 	var active_side := (left and gesture_side < 0) or (not left and gesture_side >= 0)
 	if gesture_side == 0:
@@ -639,7 +639,9 @@ static func _draw_character_arm(surface, pos: Vector2, scale_value: float, pose:
 		hand = pos + Vector2(side * 5, -29) * scale_value
 	elif pose == "walk" and walk_enabled:
 		hand = pos + Vector2(side * 32 + walk_stride * side * 6, -22 - walk_stride * side * 10) * scale_value
-	if pose not in ["snitch", "covered", "lookaway", "watching"]:
+	if active_side and gesture_target is Vector2:
+		hand = resting_hand.lerp(gesture_target, gesture_amount)
+	elif pose not in ["snitch", "covered", "lookaway", "watching"]:
 		hand = resting_hand.lerp(hand, gesture_amount)
 	Wardrobe.draw_sleeve(surface, shoulder, hand, side, scale_value, sleeve, cuff_color)
 	surface.draw_rect(Rect2(hand + Vector2(-3, -2) * scale_value, Vector2(6, 6) * scale_value), hand_color)

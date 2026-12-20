@@ -96,6 +96,8 @@ func _run() -> void:
 		if failure.is_empty():
 			failure = await _check_practice_exit(app)
 		if failure.is_empty():
+			failure = await _check_rourke_practice(app)
+		if failure.is_empty():
 			failure = _check_expired_scenario_reentry(app)
 		if failure.is_empty():
 			failure = await _check_roadside_map_scout(app)
@@ -106,7 +108,11 @@ func _run() -> void:
 		if failure.is_empty():
 			failure = await _check_rafi_ride(app)
 		if failure.is_empty():
+			failure = _check_first_night_fare(app)
+		if failure.is_empty():
 			failure = await _check_grand_casino_door_travel(app)
+		if failure.is_empty():
+			failure = _check_rourke_warning(app)
 		if failure.is_empty():
 			failure = await _check_rourke_summons(app)
 		if failure.is_empty():
@@ -248,6 +254,47 @@ func _check_practice_exit(app) -> String:
 	if not app.run_screen.is_visible_in_tree():
 		return "Resuming from the station should restore the practice room."
 	app.return_to_main_menu()
+	return ""
+
+
+func _check_rourke_practice(app: FoundationMain) -> String:
+	var profile := app.profile_inventory.to_dict().duplicate(true)
+	if not app.start_game_test_session("blackjack", "rourke_duel").get("ok", false):
+		return "Could not start Rourke practice at the console."
+	var run := app.run_state
+	var status := run.run_status
+	var wallet := [run.bankroll, run.grand_casino_chips]
+	var tells := ["deck_stack", "", "hole_swap", ""]
+	for hand in range(5):
+		app._on_game_surface_action("blackjack_deal", 0)
+		var dealt := app.current_game.surface_state(run, run.current_environment)
+		if not dealt.get("boss_duel_active", false) or (hand < tells.size() and dealt.get("boss_tell_id") != tells[hand]):
+			return "Rourke practice lost the expected tell on hand %d." % (hand + 1)
+		# Advance past the deal before standing, including on natural blackjacks.
+		app.game_surface_canvas.surface_presentation_clock_msec += 10000
+		app._on_game_surface_action("blackjack_stand", 0)
+		for _frame in range(24):
+			if app._rourke_resolution.is_empty() and not app.deferred_embedded_refresh_pending:
+				break
+			await process_frame
+		if run.grand_casino_duel_status().get("hand_index") != hand + 1:
+			return "Rourke practice failed to settle hand %d." % (hand + 1)
+	var duel := run.grand_casino_duel_status()
+	if duel.get("status") != "complete" or str(duel.get("outcome", "")).is_empty():
+		return "Five practice hands did not produce a duel outcome."
+	if run.run_status != status or run.narrative_flags.has("grand_casino_duel_outcome") \
+			or not app.terminal_game_result_presentation.is_empty() or app.current_screen != FoundationMain.SCREEN_GAME:
+		return "Rourke practice reached a run ending."
+	if [run.bankroll, run.grand_casino_chips] != wallet or app.profile_inventory.to_dict() != profile:
+		return "Rourke practice changed the wallet, profile or run history."
+	app._on_game_surface_action("blackjack_deal", 0)
+	if not run.grand_casino_duel_active() or run.grand_casino_duel_status().get("hand_index") != 0 \
+			or app.current_game.surface_state(run, run.current_environment).get("boss_tell_id") != tells[0]:
+		return "Deal did not restart practice with a fresh stacked shoe."
+	app.back_to_environment()
+	if app.current_game != null or app.current_screen != FoundationMain.SCREEN_CRT:
+		return "Leaving Rourke practice during a hand failed to return to the console."
+	app.close_game_test_menu()
 	return ""
 
 
@@ -475,6 +522,26 @@ func _check_expired_scenario_reentry(app) -> String:
 	return ""
 
 
+func _check_first_night_fare(app) -> String:
+	var seed := "FIRST-NIGHT-ACE-17"
+	var config: Dictionary = app.library.challenge_config_for(TutorialFlow.CHALLENGE_ID, seed)
+	if not app.start_foundation_run(seed, config, false):
+		return "Could not start First Night for the Grand fare."
+	var run: RunState = app.run_state
+	if not app.generator.travel_environment_result(run, TutorialFlow.UNDERGROUND_CASINO_ID, true).get("ok", false):
+		return "Could not prepare the Underground for the invitation."
+	run.narrative_flags[TutorialFlow.INVITATION_FLAG] = true
+	run.add_next_archetypes([TutorialFlow.GRAND_CASINO_ID])
+	var route: Dictionary = app.generator.world_route_for_target(run, TutorialFlow.GRAND_CASINO_ID)
+	var status := run.travel_route_status(route)
+	if status.cost != 5 or status.get("regular_cost", 0) <= status.cost \
+			or status.regular_cost != RunState.TravelRoutes._regular_route_cost(run, route):
+		return "The Grand invitation lost its discount or the usual fare."
+	if not app.start_foundation_run("ORDINARY-FARE", {}, false) or app.run_state.travel_route_status(route).has("regular_cost"):
+		return "An ordinary trip displayed a tutorial discount."
+	return ""
+
+
 func _check_grand_casino_door_travel(app) -> String:
 	if not app.start_foundation_run("AGENCY-CASINO-DOOR", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
 		return "Could not start the Grand Casino door run."
@@ -532,6 +599,35 @@ func _check_grand_casino_door_travel(app) -> String:
 			or run.current_environment.get("id") != source_id or run.bankroll != source_cash \
 			or run.game_clock_minutes != source_clock or run.rng_state != source_rng:
 		return "A rejected casino door changed the live room, money, clock, or RNG."
+	return ""
+
+
+func _check_rourke_warning(app: FoundationMain) -> String:
+	if not app.start_foundation_run("ROURKE-WARNING", {}, false):
+		return "Could not start the Rourke warning run."
+	var run := app.run_state
+	var warning := app.library.event("pit_boss_heat_warning")
+	var context := {"trigger": "heat_threshold", "threshold": warning.trigger.level}
+	for room in [RunState.GRAND_CASINO_ARCHETYPE_ID, "corner_store"]:
+		if not app.generator.travel_environment_result(run, room, true).get("ok", false):
+			return "Could not visit %s for the warning." % room
+		run.rourke_current_room = RunState.GRAND_CASINO_ARCHETYPE_ID
+		if not run.enqueue_triggered_event(warning.id, "heat_threshold", context, app._triggered_entry_overrides(warning)):
+			return "Could not queue the warning."
+		if room == RunState.GRAND_CASINO_ARCHETYPE_ID:
+			app._refresh_talk_dock()
+			var speaker: Dictionary = app.talk_dock.entry.get("speaker", {})
+			if not speaker.get("environment_actor", false) or speaker.get("voice_line_key") != "heat_warning" \
+					or speaker.get("presentation") != "animated_character_model":
+				return "Rourke did not give the warning in person on his own floor."
+			run.rourke_current_room = RunState.GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID
+		app._refresh_talk_dock()
+		var note: Dictionary = app.talk_dock.entry.get("speaker", {})
+		if note.get("environment_actor", true) or note.get("role") != "pit_boss" or note.get("voice_line_key") != "matchbook_heat" \
+				or str(note.get("behavior", "")).is_empty() or str(note.get("voice_line", "")).is_empty():
+			return "Rourke did not send a signed matchbook to %s." % room
+		run.complete_talk_event_resolution(warning.id)
+		app._refresh_talk_dock()
 	return ""
 
 
@@ -618,6 +714,11 @@ func _check_rourke_showdown(app) -> String:
 	var duel := run.grand_casino_duel_status()
 	var schedule: Array = duel.get("edge_schedule", [])
 	var catalog: Array = terms.get("edge_catalog", [])
+	var last_hand := duel
+	for _hand in range(int(duel.hand_limit) - 1):
+		last_hand = GrandCasinoDuelModel.apply_hand(last_hand, {"transfer": 0}, terms).state
+	if last_hand.last_bark != terms.barks.final_hand:
+		return "Rourke did not announce the final hand at the table."
 	# Read the authored tell to make this fixture deterministic.
 	schedule[0] = (catalog[0] as Dictionary).merged({"active": true})
 	run.narrative_flags["grand_casino_duel_state"] = duel
@@ -627,8 +728,20 @@ func _check_rourke_showdown(app) -> String:
 	var help: Dictionary = blackjack.surface_action_command("blackjack_boss_help", 0, false, {}, run, env)
 	if help.get("ui_state", {}).get("boss_table_detail") != "challenges" or run.grand_casino_duel_status() != duel:
 		return "Inspecting challenge help changed the authoritative duel."
-	blackjack.surface_action_command("blackjack_deal", 0, false, {}, run, env)
+	var before_coach := blackjack.coach_state(run, env)
+	var deal := blackjack.surface_action_command("blackjack_deal", 0, false, {}, run, env)
 	var dealt: Dictionary = blackjack.surface_state(run, env)
+	var coach := blackjack.coach_state(run, env, deal.ui_state)
+	if dealt.get("boss_character") != app.library.character("rourke_pit_boss").model:
+		return "The Back Room lost Rourke's character model."
+	var events: Array = dealt.get("deal_animation_events", [])
+	if events.size() != 4:
+		return "Rourke did not deal both opening hands."
+	for event: Dictionary in events:
+		if event.from != BlackjackGame.TableVisualsScript.event_point(BlackjackGame.DUEL_SHOE_POS):
+			return "A duel card did not start at Rourke's shoe."
+	if before_coach.boss_tell_visible or not coach.boss_duel_active or not coach.boss_tell_visible:
+		return "The coach did not follow the dealt tell at Rourke's table."
 	if dealt.get("boss_tell_id") != "deck_stack" or not dealt.get("boss_can_challenge", false):
 		return "The dealt stacked shoe did not expose the expected challenge window."
 	var player_before := int(duel.get("player_stack", 0))

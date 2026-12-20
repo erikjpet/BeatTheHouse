@@ -1012,7 +1012,7 @@ func _choice_layout_panel_width(choice_count: int) -> float:
 	var compact_layout := _compact_layout_enabled()
 	var portrait_width := SMALL_SCREEN_PORTRAIT_SIZE.x if compact_layout else minf(EXPANDED_PORTRAIT_SIZE.x, maxf(150.0, size.x * 0.18))
 	var desired_width := SMALL_SCREEN_PANEL_WIDTH if compact_layout else (EXPANDED_PANEL_WIDTH if choice_count > 1 else SINGLE_CHOICE_PANEL_WIDTH)
-	if not _package_offer_terms().is_empty():
+	if not _package_offer_terms().is_empty() or _is_matchbook():
 		desired_width = EXPANDED_PANEL_WIDTH
 	var minimum_panel_width := 160.0 if compact_layout else 280.0
 	var panel_available_width := maxf(minimum_panel_width, size.x - portrait_width - VIEWPORT_MARGIN.x * 2.0 + 12.0)
@@ -1289,6 +1289,8 @@ func _speaker_name() -> String:
 
 func _speaker_display_name() -> String:
 	var speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
+	if speaker.get("role") == "pit_boss":
+		return _speaker_name()
 	var character_name := str(speaker.get("speaking_character_name", "")).strip_edges()
 	var character_title := str(speaker.get("speaking_character_title", "")).strip_edges()
 	if not character_name.is_empty():
@@ -1297,12 +1299,16 @@ func _speaker_display_name() -> String:
 	return speaker_name if not speaker_name.is_empty() else "Unknown"
 
 
+func _is_matchbook() -> bool:
+	return str(entry.get("speaker", {}).get("voice_line_key", "")).begins_with("matchbook_")
+
+
 func _position_panel() -> void:
 	if panel == null:
 		return
 	locked_layout_vertical = "bottom"
 	if body_label != null:
-		body_label.max_lines_visible = 10 if _compact_layout_enabled() else 4
+		body_label.max_lines_visible = 10 if _compact_layout_enabled() or _is_matchbook() else 4
 	var previous_panel_rect := Rect2(panel.position, panel.size)
 	var previous_portrait_rect := Rect2(portrait_panel.position, portrait_panel.size) if portrait_panel != null else Rect2()
 	var available_size := Vector2(
@@ -1351,7 +1357,7 @@ func _expanded_layout_rects_for(side: String, _vertical: String, reserve_maximum
 	var choice_count := MAX_CHOICES if reserve_maximum_capacity else _choices().size()
 	var desired_width := SMALL_SCREEN_PANEL_WIDTH if compact_layout else (EXPANDED_PANEL_WIDTH if reserve_maximum_capacity or choice_count > 1 else SINGLE_CHOICE_PANEL_WIDTH)
 	var has_package_terms := not _package_offer_terms().is_empty()
-	if has_package_terms:
+	if has_package_terms or _is_matchbook():
 		desired_width = EXPANDED_PANEL_WIDTH
 	var portrait_x := VIEWPORT_MARGIN.x + 12.0
 	if side == "right":

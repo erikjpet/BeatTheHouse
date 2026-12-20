@@ -8,6 +8,12 @@ const TUTORIAL_DRUNK_COFFEE_REPEAT_DIALOGUE_NODE := "drunk_coffee_repeat"
 const TUTORIAL_DRUNK_COFFEE_USED_DIALOGUE_NODE := "drunk_coffee_used"
 const RunTerminalEvaluatorScript := preload("res://scripts/core/run_terminal_evaluator.gd")
 const TERMINAL_GAME_RESULT_READ_MSEC := 1200
+const ROURKE_OUTCOME_MSEC := 2000
+const ROURKE_OUTCOME_CUES := {
+	"walk_out_clean": "blackjack_chip",
+	"shown_the_door": "clear",
+	"taken_out_back": "blackjack_stand",
+}
 
 var app: FoundationMain
 var _pending_all_in_result := false
@@ -183,9 +189,13 @@ func current_game_has_table_result_presentation() -> bool:
 
 func _defer_terminal_game_result_presentation(result: Dictionary) -> bool:
 	if app.current_screen != FoundationMain.SCREEN_GAME or app.current_game == null or app.game_surface_canvas == null \
-			or not current_game_has_table_result_presentation() or not app._current_game_embeds_result_feedback() \
-			or not bool(app.last_game_result.get("ok", false)) or str(app.last_game_result.get("type", "")) != "game_action":
+			or not current_game_has_table_result_presentation() or not app._current_game_embeds_result_feedback():
 		return false
+	if not bool(app.last_game_result.get("ok", false)) or str(app.last_game_result.get("type", "")) != "game_action":
+		# A challenge can empty a stack before the hand settles.
+		if app.current_game.get_id() != "blackjack" or not app.run_state.narrative_flags.has("grand_casino_duel_outcome") \
+				or app.run_state.grand_casino_duel_session_readonly().is_empty():
+			return false
 	if app.terminal_game_result_presentation.is_empty():
 		app.terminal_game_result_presentation = {"result": result.duplicate(true)}
 		app.terminal_game_result_ready_msec = -1
@@ -201,15 +211,29 @@ func advance_terminal_game_result_presentation() -> void:
 		app.terminal_game_result_presentation = {}
 		app.terminal_game_result_ready_msec = -1
 		return
-	if app.game_surface_canvas != null and (app.game_surface_canvas.surface_finite_result_presentation_active() \
-			or bool(app.game_surface_canvas.state.get("money_presentation_pending", false))):
+	var canvas = app.game_surface_canvas
+	var presentation := app.terminal_game_result_presentation
+	if not presentation.has("boss_outcome_started_msec") and canvas != null and (canvas.surface_finite_result_presentation_active() \
+			or bool(canvas.state.get("money_presentation_pending", false))):
 		app.terminal_game_result_ready_msec = -1
 		return
-	var now_msec := app._environment_simulation_time_msec()
 	if app.terminal_game_result_ready_msec < 0:
-		app.terminal_game_result_ready_msec = now_msec + TERMINAL_GAME_RESULT_READ_MSEC
-		return
-	if now_msec < app.terminal_game_result_ready_msec:
+		var projection: Dictionary = canvas.state.get("showdown_duel_projection", {}) if canvas != null else {}
+		var cue := str(ROURKE_OUTCOME_CUES.get(projection.get("selected_ending", ""), ""))
+		if cue.is_empty():
+			app.terminal_game_result_ready_msec = app._environment_simulation_time_msec() + TERMINAL_GAME_RESULT_READ_MSEC
+			return
+		var started_msec: int = canvas.surface_simulation_time_msec()
+		presentation["boss_outcome_started_msec"] = started_msec
+		app.terminal_game_result_ready_msec = started_msec + ROURKE_OUTCOME_MSEC
+		canvas.surface_play_audio_cue(cue, {}, app._game_surface_audio_authority)
+	if presentation.has("boss_outcome_started_msec") and canvas != null:
+		# Keep the start across new snapshots, including a resize during the beat.
+		if not canvas.state.has("boss_outcome_started_msec"):
+			canvas.apply_surface_state_patch({"boss_outcome_started_msec": presentation.boss_outcome_started_msec})
+		if canvas.surface_simulation_time_msec() < app.terminal_game_result_ready_msec:
+			return
+	elif app._environment_simulation_time_msec() < app.terminal_game_result_ready_msec:
 		return
 	var result: Dictionary = app.terminal_game_result_presentation.get("result", {})
 	app.terminal_game_result_presentation = {}

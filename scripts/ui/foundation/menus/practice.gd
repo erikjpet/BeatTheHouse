@@ -302,6 +302,8 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	if app.structured_hud != null:
 		app.structured_hud.reset_wallet_delta()
 	app.dev_game_test_mode = true
+	if game_id == "blackjack" and variant_id == "rourke_duel":
+		app.run_state.narrative_flags["practice_duel"] = true
 	var environment := app._game_test_environment(game_id, game, variant_id)
 	app.room_runtime.scheduler.clear()
 	app._prepare_game_test_prerequisites(game_id, environment)

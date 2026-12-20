@@ -4,6 +4,8 @@ signal entry_presented
 
 const TALK_IGNORE_HEAT_DELTA := 5
 const CLOSING_TIME_DIALOGUE_ID := "venue_closing_notice"
+const ROURKE_TALK_EVENTS := ["pit_boss_heat_warning", "rourke_scouting_cameo"]
+const ROURKE_MATCHBOOK := "A red matchbook from the Grand is in your coat pocket. Inside, in neat pen:"
 
 var app: FoundationMain
 var _crew_delivery_event_modules: Dictionary = {}
@@ -359,16 +361,23 @@ func enqueue_table_approach_talk_events(source: String) -> bool:
 func triggered_entry_overrides(event_definition: Dictionary, speaker_override: Dictionary = {}) -> Dictionary:
 	var payload: Dictionary = event_definition.get("payload", {}) if typeof(event_definition.get("payload", {})) == TYPE_DICTIONARY else {}
 	var speaker := speaker_override.duplicate(true) if not speaker_override.is_empty() else FoundationMain.JsonCoerceScript._copy_dict(event_definition.get("speaker", {}))
-	speaker = app._resolve_character_speaker(
-		normalized_talk_speaker(speaker),
-		str(event_definition.get("id", "")),
-		str(speaker.get("voice_line_key", ""))
-	)
 	return {
 		"presentation": str(event_definition.get("presentation", "modal")),
-		"speaker": speaker,
+		"speaker": event_talk_speaker(speaker, str(event_definition.get("id", ""))),
 		"timing": _triggered_entry_timing(payload),
 	}
+
+
+func event_talk_speaker(speaker: Dictionary, event_id: String) -> Dictionary:
+	var normalized := normalized_talk_speaker(speaker)
+	if event_id in ROURKE_TALK_EVENTS:
+		# Active means present in this room, even during an unwatched turn.
+		if event_id == "pit_boss_heat_warning" and app.run_state != null and app.run_state.pit_boss_watch_status().get("active", false):
+			normalized["environment_actor"] = true
+			normalized["voice_line_key"] = "heat_warning"
+		else:
+			normalized["behavior"] = ROURKE_MATCHBOOK
+	return app._resolve_character_speaker(normalized, event_id)
 
 
 func _triggered_entry_timing(payload: Dictionary) -> Dictionary:
@@ -413,13 +422,15 @@ func _talk_speaker_from_patron(patron: Dictionary, patron_index: int, event_defi
 
 func normalized_talk_speaker(speaker: Dictionary) -> Dictionary:
 	var role := str(speaker.get("role", "stranger")).strip_edges().to_lower()
-	if not ["patron", "staff", "stranger", "lender"].has(role):
+	if role not in ContentLibrary.TALK_SPEAKER_ROLES:
 		role = "stranger"
 	var bind := str(speaker.get("bind", "none")).strip_edges().to_lower()
 	if not ["table_patron", "none"].has(bind):
 		bind = "none"
 	var presentation := str(speaker.get("presentation", "")).strip_edges().to_lower()
-	if presentation != "faceless_silhouette":
+	if role == "pit_boss":
+		presentation = "animated_character_model"
+	elif presentation != "faceless_silhouette":
 		presentation = ""
 	return {
 		"role": role,
@@ -596,6 +607,9 @@ func refresh_talk_dock() -> void:
 		app.run_state.complete_talk_event_resolution(event_id)
 		app.talk_dock.clear_entry()
 		return
+	if event_id in ROURKE_TALK_EVENTS:
+		# Rourke can move while the warning waits behind another conversation.
+		entry["speaker"] = option["speaker"]
 	var entry_speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
 	var entry_context: Dictionary = entry.get("context", {}) if typeof(entry.get("context", {})) == TYPE_DICTIONARY else {}
 	var summary_override := str(entry_context.get("summary_override", "")).strip_edges()
@@ -612,6 +626,8 @@ func refresh_talk_dock() -> void:
 		option = option.duplicate(true)
 		var voice_name := str(entry_speaker.get("speaking_character_name", "")).strip_edges()
 		var spoken_summary := "%s: \"%s\"" % [voice_name, voice_line] if not voice_name.is_empty() else voice_line
+		if event_id in ROURKE_TALK_EVENTS and not entry_speaker.environment_actor:
+			spoken_summary = "%s\n%s" % [entry_speaker.behavior, voice_line]
 		var precise_summary := str(option.get("summary", "")).strip_edges()
 		var obligation_summary := _talk_option_obligation_summary(option)
 		if not obligation_summary.is_empty() and not precise_summary.contains(obligation_summary):

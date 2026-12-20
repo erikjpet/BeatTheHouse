@@ -130,6 +130,7 @@ var _game_order: Array[String] = []
 var _variant_selectors: HBoxContainer
 var _variant_pages: VBoxContainer
 var _variant_choices := {}
+var _duel_button: Button
 var _launch_waiting := false
 var _generation_panel: PanelContainer
 var _seed_input: LineEdit
@@ -284,6 +285,11 @@ func _build_game_select() -> void:
 	cartridge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cartridge.max_lines_visible = 2
 	grid.add_child(cartridge)
+	var duel_label: String = _host.game_test_variants("blackjack")["rourke_duel"]
+	_duel_button = _screen_button(duel_label, "Launch_rourke_duel", _launch_game.bind("blackjack", "rourke_duel"))
+	_duel_button.position = Vector2(218, 403)
+	_duel_button.size = Vector2(503, 46)
+	_display_root.add_child(_duel_button)
 	var seed_caption := _label("SEED", 13, VisualStyle.CYAN_2)
 	seed_caption.position = Vector2(50, 488)
 	seed_caption.size = Vector2(54, 28)
@@ -656,6 +662,7 @@ func _toggle_generation() -> void:
 		if _variant_pages.has_node(NodePath(selected_game_id)):
 			_show_variant_page(selected_game_id)
 		_generation_panel.visible = true
+		_duel_button.hide()
 		for button in _game_buttons.values():
 			button.focus_mode = Control.FOCUS_NONE
 			button.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -717,6 +724,7 @@ func _close_generation(restore_focus := true) -> void:
 	if _security != null:
 		_security.get_popup().hide()
 	_generation_panel.visible = false
+	_duel_button.show()
 	generation_button.set_pressed_no_signal(false)
 	for button in _game_buttons.values():
 		button.focus_mode = Control.FOCUS_ALL
@@ -758,11 +766,12 @@ func _on_game_hovered(game_id: String) -> void:
 		button.grab_focus()
 
 
-func _launch_game(game_id: String) -> void:
+func _launch_game(game_id: String, variant_id: String = "") -> void:
 	var button: Button = _game_buttons.get(game_id)
 	if button == null or button.disabled or _generation_panel.visible or _launch_waiting:
 		return
-	var variant_id := str(_variant_choices.get(game_id, ""))
+	if variant_id.is_empty():
+		variant_id = str(_variant_choices.get(game_id, ""))
 	_launch_waiting = true
 	var ready: bool = await _host.await_crt_game_launch()
 	_launch_waiting = false
@@ -790,18 +799,22 @@ func _wire_game_navigation() -> void:
 	for index in range(_game_order.size()):
 		var button: Button = _game_buttons[_game_order[index]]
 		var previous: Control = _game_buttons[_game_order[index - 1]] if index > 0 else exit_button
-		var following: Control = _game_buttons[_game_order[index + 1]] if index + 1 < _game_order.size() else _seed_input
+		var following: Control = _game_buttons[_game_order[index + 1]] if index + 1 < _game_order.size() else _duel_button
 		var above: Control = _game_buttons[_game_order[index - 4]] if index >= 4 else generation_button
-		var below: Control = _game_buttons[_game_order[index + 4]] if index + 4 < _game_order.size() else _seed_input
+		var below: Control = _game_buttons[_game_order[index + 4]] if index + 4 < _game_order.size() else _duel_button
 		button.focus_previous = button.get_path_to(previous)
 		button.focus_next = button.get_path_to(following)
 		button.focus_neighbor_left = button.get_path_to(previous)
 		button.focus_neighbor_right = button.get_path_to(following)
 		button.focus_neighbor_top = button.get_path_to(above)
 		button.focus_neighbor_bottom = button.get_path_to(below)
+	_duel_button.focus_previous = _duel_button.get_path_to(_game_buttons[_game_order.back()])
+	_duel_button.focus_neighbor_top = _duel_button.focus_previous
+	_duel_button.focus_next = _duel_button.get_path_to(_seed_input)
+	_duel_button.focus_neighbor_bottom = _duel_button.focus_next
 	_seed_input.focus_next = _seed_input.get_path_to(generation_button)
 	generation_button.focus_next = generation_button.get_path_to(exit_button)
 	exit_button.focus_next = exit_button.get_path_to(_game_buttons[_game_order[0]])
-	_seed_input.focus_previous = _seed_input.get_path_to(_game_buttons[_game_order.back()])
+	_seed_input.focus_previous = _seed_input.get_path_to(_duel_button)
 	generation_button.focus_previous = generation_button.get_path_to(_seed_input)
 	exit_button.focus_previous = exit_button.get_path_to(generation_button)

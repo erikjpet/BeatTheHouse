@@ -714,6 +714,16 @@
           "I'm not angry. Angry's for amateurs. I'm certain.",
           "Sit. This won't take long, one way or the other.",
           "Your luck is making paperwork. I dislike paperwork."
+        ],
+        "matchbook_heat": [
+          "Your luck is making paperwork. I'd like to meet whoever is doing the writing. — R.",
+          "Heat suits you. It suits you better from my side of the table. — R.",
+          "Everybody has a system. Bring yours to the Grand and we'll compare. — R."
+        ],
+        "matchbook_scouting": [
+          "You've been busy. I like to know who's busy. — R.",
+          "I keep a chair warm for people who get noticed. — R.",
+          "The cameras like you. So do I. Come see the back room sometime. — R."
         ]
       }
     },
