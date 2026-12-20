@@ -14,9 +14,8 @@ func _init(scene: FoundationMain) -> void:
 
 
 func table_change_targets() -> Dictionary:
-	if app.current_game == null or app.run_state == null or app.game_exit_settle_active or app.run_state.is_terminal() \
-			or app.run_state.grand_casino_duel_active(app.run_state.current_environment) or app._closing_time_blocks_environment_actions() \
-			or app.current_game.requires_chunked_exit_settle(app.run_state, app.run_state.current_environment):
+	if app.run_state == null or app.run_state.is_terminal() or app._closing_time_blocks_environment_actions() \
+			or not app.events.can_leave_event_seat():
 		return {}
 	var environment := app.run_state.current_environment
 	var states: Dictionary = environment.get("game_states", {})

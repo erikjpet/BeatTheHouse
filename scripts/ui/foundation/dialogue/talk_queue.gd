@@ -132,10 +132,10 @@ func _world_choice_available(event_id: String, context: Dictionary, environment:
 			return not app.run_state.grand_casino_duel_active(environment) and not app.wager_gate.current_wager_activity_incomplete() \
 				and bool(app.run_state.pit_boss_watch_status(environment).get("active", false))
 		"lights_out", "eye_in_the_sky":
-			if app.current_screen != FoundationMain.SCREEN_GAME or not app.events.blackout_can_leave_game():
+			if app.current_screen != FoundationMain.SCREEN_GAME:
 				return false
 			if event_id == "lights_out":
-				return bool(app.run_state.pit_boss_watch_status(environment).get("active", false))
+				return app.events.can_leave_event_seat() and bool(app.run_state.pit_boss_watch_status(environment).get("active", false))
 			return not app._table_change_targets().is_empty()
 		"heat_at_exit":
 			return not app.run_state.is_terminal()
@@ -543,7 +543,7 @@ func show_next_pending_triggered_event() -> bool:
 		return false
 	# Resume a paid blackout choice before a pending summons, but never
 	# start a new interruption while Rourke has the floor.
-	var continuing := app.run_state.active_triggered_event.get("event_id") in ["lights_out_move", "lights_out_return"]
+	var continuing: bool = app.run_state.active_triggered_event.get("event_id") in ["lights_out_move", "lights_out_return"]
 	if not continuing and (app.run_state.rourke_showdown_pending_or_active() or not app.run_state.event_cadence_can_open_modal()):
 		return false
 	var entry := app.run_state.active_triggered_event.duplicate(true)

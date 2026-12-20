@@ -363,6 +363,10 @@ func _grand_casino_demo_objective_status(source: Dictionary, objective: Dictiona
 	var config := _grand_casino_objective_config(objective)
 	var target_bankroll := int(config.get("high_roller_target_bankroll", 0))
 	var total_money := grand_casino_total_money()
+	# The player may still put the stack back during the recount. Wait for
+	# that decision before granting a card or calling Rourke over winnings.
+	if not bool(_run.narrative_flags.get("lights_out_return_counted", false)):
+		total_money -= int(_run.narrative_flags.get("lights_out_stack_amount", 0))
 	var entry_bankroll := int(_run.narrative_flags.get("grand_casino_entry_bankroll", total_money))
 	var net_winnings := total_money - entry_bankroll
 	var required_net := int(config.get("high_roller_net_winnings", 0))

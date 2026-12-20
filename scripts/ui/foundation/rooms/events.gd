@@ -265,8 +265,6 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		if not showdown_continues or duel_ready:
 			app.popup_choices.hide_event_choice_popup()
 	app._clear_selected_event_choice()
-	if was_triggered_popup and app._current_game_uses_action_authority() and app.wager_gate.current_wager_activity_incomplete():
-		_preserve_interrupted_wager()
 	# Normal entry checkpoints the old game, binds the new fixture and clears
 	# prior feedback. Publish the event receipt and save after that handoff.
 	if not destination.is_empty() and not app.run_state.is_terminal():
@@ -279,7 +277,7 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		result["table_destination_id"] = destination["id"]
 		result["table_destination_label"] = destination["label"]
 	var leave_game := event_id == "lights_out_move" and str(result.get("choice_id", "")) == "slip_away" \
-		and blackout_can_leave_game() and not app.run_state.is_terminal()
+		and can_leave_event_seat() and not app.run_state.is_terminal()
 	if leave_game:
 		app.cabinet_entry.complete_back_to_environment()
 	app.last_hook_result = result.duplicate(true)
@@ -327,7 +325,7 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 	return result
 
 
-func blackout_can_leave_game() -> bool:
+func can_leave_event_seat() -> bool:
 	return app.current_game != null and not app.game_exit_settle_active \
 		and not app.run_state.grand_casino_duel_active(app.run_state.current_environment) \
 		and not app.current_game.requires_chunked_exit_settle(app.run_state, app.run_state.current_environment) \
@@ -350,16 +348,6 @@ func _continue_blackout_decision(result: Dictionary, context: Dictionary) -> boo
 		"environment_turns": app.run_state.current_environment.get("turns", 0),
 	})
 	return app.talk_queue._show_triggered_event_popup(entry)
-
-
-func _preserve_interrupted_wager() -> void:
-	# Older saves can have a paid hand under a queued interruption. Reconcile
-	# only an already-validated session after an event changes the wallet.
-	var ledger := app._sealed_action_host_ledger(app.run_state, false, false)
-	if ledger.is_empty() or not (ledger.get("pending_delivery", {}) as Dictionary).is_empty():
-		return
-	if str(ledger.get("checkpoint_fingerprint", "")) != app.run_state.action_authority_checkpoint_fingerprint():
-		app._sealed_action_host._sealed_action_host_store_ledger(app.run_state, app._sealed_action_host_ledger(app.run_state))
 
 
 func on_talk_dock_choice_requested(event_id: String, choice_id: String) -> void:

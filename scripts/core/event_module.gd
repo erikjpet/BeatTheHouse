@@ -267,17 +267,19 @@ func _short_conversation_summary(value: String) -> String:
 
 func _contextualized_choice(choice_data: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var resolved := _rumor_delivery_choice(choice_data, run_state, environment)
-	# Older saves can still have a blackout queued at a cash-only venue.
-	if get_id() == "lights_out_move" and resolved.get("id") == "pocket_chips" and run_state != null and not run_state.is_grand_casino_environment():
-		resolved = resolved.duplicate(true)
+	if get_id() == "lights_out_move" and resolved.get("id") == "pocket_chips" and run_state != null:
 		var effects: Dictionary = resolved["consequences"]
-		effects["bankroll_delta"] = effects["chips_delta"]
-		effects.erase("chips_delta")
-		resolved["label"] = "Pocket the cash"
-		resolved["text"] = "You pocket the roll as the lights come back."
-		resolved["scene_summary"] = "Your hand brushes a roll of bills. The aisle is clear."
+		effects["flags"]["lights_out_stack_amount"] = int(effects["chips_delta"])
+		# Older saves can still have a blackout queued at a cash-only venue.
+		if not run_state.is_grand_casino_environment():
+			effects["bankroll_delta"] = effects["chips_delta"]
+			effects.erase("chips_delta")
+			resolved["label"] = "Pocket the cash"
+			resolved["text"] = "You pocket the roll as the lights come back."
+			resolved["scene_summary"] = "Your hand brushes a roll of bills. The aisle is clear."
 	if get_id() == "lights_out_return" and run_state != null and bool(run_state.narrative_flags.get("lights_out_took_chips", false)):
-		resolved["scene_summary"] = "You pocketed 40 chips. Staff are counting the rack." if run_state.is_grand_casino_environment() else "You pocketed $40. Staff are checking the tray."
+		var stack := int(run_state.narrative_flags.get("lights_out_stack_amount", 40))
+		resolved["scene_summary"] = "You pocketed %d chips. Staff are counting the rack." % stack if run_state.is_grand_casino_environment() else "You pocketed $%d. Staff are checking the tray." % stack
 	if get_id() == "crew_favor_delivery" and str(resolved.get("id", "")) in ["run_package", "run_package_after_miss"] and run_state != null:
 		if _crew_offer_clock < 0: _crew_offer_clock = run_state.game_clock_minutes
 		var preview := run_state.delivery_crew_offer("crew_favor_delivery", _crew_offer_clock)
@@ -696,7 +698,8 @@ func apply_event_result(run_state: RunState, result: Dictionary, external_rollba
 func _begin_event_result_application(run_state: RunState, result: Dictionary, external_rollback_owner: bool = false, profile_stages: bool = false) -> Dictionary:
 	if run_state == null or not bool(result.get("ok", false)):
 		return {}
-	var blackjack_checkpoint_before := run_state._blackjack_checkpoint_before_external_event()
+	var interruption: bool = get_interaction_mode() == "triggered" and definition.get("presentation", "modal") == "modal"
+	var blackjack_checkpoint_before := run_state._blackjack_checkpoint_before_external_event(interruption)
 	var profile_started_usec := Time.get_ticks_usec() if profile_stages else 0
 	var profile_stage_started_usec := profile_started_usec
 	var profile_timing: Dictionary = {}
@@ -794,7 +797,7 @@ func _begin_event_result_application(run_state: RunState, result: Dictionary, ex
 		result["message"] = str(advance_errors[0]) if not advance_errors.is_empty() else "The event boundary could not advance safely."
 		result["errors"] = advance_errors.duplicate(true)
 		return {}
-	return {"deltas": deltas, "profile_stages": profile_stages, "profile_started_usec": profile_started_usec, "profile_stage_started_usec": profile_stage_started_usec, "profile_timing": profile_timing, "blackjack_checkpoint_before": blackjack_checkpoint_before}
+	return {"deltas": deltas, "interruption": interruption, "profile_stages": profile_stages, "profile_started_usec": profile_started_usec, "profile_stage_started_usec": profile_stage_started_usec, "profile_timing": profile_timing, "blackjack_checkpoint_before": blackjack_checkpoint_before}
 
 
 func _finish_event_result_application(run_state: RunState, result: Dictionary, context: Dictionary) -> void:
@@ -812,7 +815,7 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 		run_state.current_environment["travel_lock_remaining"] = 0
 	var drunk_before := run_state.drunk_level
 	var applied := GameModule.apply_result(run_state, result)
-	if get_interaction_mode() == "triggered" and definition.get("presentation", "modal") == "modal":
+	if context["interruption"]:
 		if not bool(applied.get("ok", false)):
 			result["ok"] = false
 			result["message"] = str(applied.get("message", "The choice could not be settled."))
@@ -856,7 +859,7 @@ func _finish_event_result_application(run_state: RunState, result: Dictionary, c
 	run_state.scenario_publish_event_result(result)
 	# Consume the correlated scenario fact with the accepted choice.
 	run_state.scenario_flush_facts()
-	run_state._rebind_blackjack_checkpoint_after_external_event(str(context.get("blackjack_checkpoint_before", "")))
+	run_state._rebind_blackjack_checkpoint_after_external_event(str(context.get("blackjack_checkpoint_before", "")), context["interruption"])
 	if profile_stages:
 		profile_timing["scenario_publish"] = Time.get_ticks_usec() - profile_stage_started_usec
 		profile_timing["apply_measured_total"] = Time.get_ticks_usec() - profile_started_usec
@@ -877,11 +880,12 @@ func _decision_receipt(run_state: RunState, result: Dictionary, drunk_change: in
 		if choice_id == "give_back":
 			return "Stack returned"
 		if run_state.narrative_flags.get("lights_out_took_chips", false):
-			parts.append("+40 chips" if run_state.is_grand_casino_environment() else "+$40")
+			var stack := int(run_state.narrative_flags.get("lights_out_stack_amount", 40))
+			parts.append("+%d chips" % stack if run_state.is_grand_casino_environment() else "+$%d" % stack)
 	if get_id() == "lucky_streak_temptation" and choice_id == "press":
 		parts.append("Heads" if cash > 0 else "Tails, no bonus")
 	if choice_id == "slip_away":
-		parts.append("Back on the floor")
+		parts.append("Out of sight")
 	if choice_id == "change_table":
 		parts.append("Out of camera view")
 	if minutes > 0:

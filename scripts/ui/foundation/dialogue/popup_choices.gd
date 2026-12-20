@@ -267,7 +267,7 @@ func show_event_decision(entry: Dictionary) -> void:
 					label = "Switch games"
 				enabled = enabled and not app._table_change_targets().is_empty()
 				callback = choose_table_destination.bind(id)
-		if event_id == "lights_out_move" and id == "slip_away" and not app.events.blackout_can_leave_game():
+		if event_id == "lights_out_move" and id == "slip_away" and not app.events.can_leave_event_seat():
 			label = "Blend into the crowd" if app.current_game == null else "Duck out of sight"
 		actions.append({"id": id, "label": label, "enabled": enabled})
 		_add_tab(event_id, id, label, callback, enabled)
