@@ -40,6 +40,7 @@ const DEAL_OPENING_FIRST_DELAY_MSEC := 120
 const DEAL_HOLE_REVEAL_DELAY_MSEC := 180
 const DEAL_HOLE_REVEAL_DURATION_MSEC := 520
 const DEAL_CARD_SHOE_POS := Vector2(736, 126)
+const DUEL_SHOE_POS := Vector2(505, 98)
 const PAYOUT_ANIMATION_DURATION_MSEC := 1800
 const COUNT_ICON_DURATION_MSEC := 3000
 const COUNT_ICON_STAGGER_MSEC := 520
@@ -979,7 +980,10 @@ func _hand_timeline(
 	var replay := {} if live_patch else table
 	var deal_id := str(session.get("deal_animation_id", replay.get("last_deal_animation_id", "")))
 	var deal_started_msec := int(session.get("deal_started_msec", replay.get("last_deal_started_msec", 0)))
-	var deal_events := _deal_animation_event_array(session.get("deal_animation_events", replay.get("last_deal_animation_events", [])))
+	# The Back Room can be generated before the duel starts. Its stored table
+	# may still have ordinary seats, but only these two hands are on the felt.
+	var duel := _is_rourke_duel(run_state, environment)
+	var deal_events := _deal_animation_event_array(session.get("deal_animation_events", replay.get("last_deal_animation_events", [])), duel)
 	var replay_patrons := not live_patch and not dealt
 	var patron_events := _patron_action_event_array(table.get("last_patron_action_events", []) if replay_patrons else session.get("patron_action_events", []))
 	if replay_patrons and patron_events.is_empty() and not last_result.is_empty():
@@ -3248,6 +3252,7 @@ func _draw_dealer_station(surface, surface_state: Dictionary, focus: Dictionary)
 	var live := bool(surface_state.get("peek_available", false)) and not dealing
 	if boss:
 		surface.draw_rect(Rect2(352, 54, 196, 104), Color("#0b0d16"))
+		_draw_shoe(surface, DUEL_SHOE_POS, int(surface_state.get("shoe_remaining", 0)))
 	Salon.spotlight(surface, focus, live)
 	draw_dealer_character_style.clear()
 	var dealer_scale := 1.06
@@ -3266,7 +3271,7 @@ func _draw_dealer_station(surface, surface_state: Dictionary, focus: Dictionary)
 		draw_dealer_character_style["accent"] = Salon.GOLD.lerp(Salon.MINT, smoothstep(0.95, 1.65, absf(eye_offset)))
 		draw_dealer_character_style["role"] = "dealer"
 	var dealer_pose := "watching"
-	if _blackjack_between_hand_cast_active(surface_state):
+	if _blackjack_between_hand_cast_active(surface_state) and not (boss and dealing):
 		var dealer_motion := _blackjack_between_hand_character_motion(idle, float(int(profile.get("blink_offset", 0))) / 3700.0)
 		dealer_pose = ["counter_tap", "card_check", "wrist_check"][int(dealer_motion.get("gesture_index", 0))]
 		draw_dealer_character_style["body_bob"] = float(dealer_motion.get("body_bob", 0.0))
@@ -3282,12 +3287,13 @@ func _draw_dealer_station(surface, surface_state: Dictionary, focus: Dictionary)
 	draw_dealer_character_style["formal"] = not boss
 	draw_dealer_character_style["head_x"] = float(draw_dealer_character_style.get("head_x", 0.0)) + eye_offset
 	draw_dealer_character_style["sway_amount"] = 0.8
+	if boss:
+		_rourke_reach(surface, surface_state, dealing, draw_dealer_character_style)
 	var foot := Vector2(450 + eye_offset, 156 if boss else 120)
 	TableVisualsScript._draw_table_character(surface, draw_dealer_character_style, foot, dealer_scale, idle)
 	var cards := _draw_array_view(surface_state.get("dealer", []))
 	if boss:
 		_draw_card_row_for_table(surface, surface_state, cards, DealerSight.DUEL_ROW, "dealer", 0, DEALER_CARD_SCALE, focus)
-		_draw_shoe(surface, Vector2(706, 112), int(surface_state.get("shoe_remaining", 0)))
 		if not dealing:
 			_draw_rourke_tell(surface, surface_state)
 	else:
@@ -3751,26 +3757,54 @@ func _draw_rourke_stack(surface, rect: Rect2, label: String, chips: int, index: 
 	surface.surface_add_focusable_hit(rect, ROURKE_TERMS_ACTION, index)
 
 
+func _rourke_reach(surface, state: Dictionary, dealing: bool, style: Dictionary) -> void:
+	var packet := DUEL_SHOE_POS + Vector2(15, 13)
+	var corner := DealerSight.DUEL_HOLE.end - Vector2(1, 7)
+	var amount := 1.0
+	var target := packet
+	if dealing:
+		var elapsed := float(surface.surface_elapsed(DEAL_ANIMATION_CHANNEL)) * 1000.0
+		amount = 0.0
+		for event: Dictionary in _surface_deal_animation_events(state):
+			var age := elapsed - float(event.delay_msec)
+			var flip: bool = event.label == "hole reveal"
+			var release := float(event.duration_msec) * (0.65 if flip else 0.05)
+			var reach := smoothstep(-125.0, 0.0, age) * (1.0 - smoothstep(release, float(event.duration_msec), age))
+			if reach > amount or surface.reduce_motion:
+				amount = 1.0 if surface.reduce_motion else reach
+				target = corner if flip else packet
+				if surface.reduce_motion:
+					break
+	elif state.get("boss_tell_id") == "deck_stack":
+		var beat := fmod(TableVisualsScript._surface_clock(surface), 2.6)
+		var press := maxf(0.0, 1.0 - absf(beat - 0.30) * 10.0) + maxf(0.0, 1.0 - absf(beat - 0.66) * 10.0)
+		target.y += 5.0 if surface.reduce_motion else press * 6.0
+	elif state.get("boss_tell_id") == "hole_swap":
+		target = corner
+	else:
+		return
+	style["gesture_amount"] = amount
+	style["gesture_side"] = 1
+	style["gesture_target"] = target
+
+
 func _draw_rourke_tell(surface, state: Dictionary) -> void:
 	var caption := str(state.get("boss_tell", ""))
 	if caption.is_empty():
 		return
-	var suit := Color("#282033")
-	var skin := Color("#deab82")
-	var still: bool = surface.reduce_motion
 	match str(state.get("boss_tell_id", "")):
 		"deck_stack":
-			var beat := fmod(TableVisualsScript._surface_clock(surface), 2.6)
-			var press := maxf(0.0, 1.0 - absf(beat - 0.30) * 10.0) + maxf(0.0, 1.0 - absf(beat - 0.66) * 10.0)
-			var hand := Vector2(747, 125.0 + press * 6.0 if not still else 129.0)
-			surface.draw_line(hand + Vector2(37, -13), hand + Vector2(10, 0), suit, 13)
-			surface.draw_rect(Rect2(hand - Vector2(10, 2), Vector2(28, 8)), skin)
+			var hand: Vector2 = draw_dealer_character_style.gesture_target
+			surface.draw_rect(Rect2(hand - Vector2(2, 2), Vector2(15, 5)), draw_dealer_character_style.skin)
 			_draw_rourke_tell_caption(surface, caption, Rect2(648, 181, 226, 23))
 		"hole_swap":
-			var card_edge := DealerSight.DUEL_HOLE.position + Vector2(23, 40)
-			surface.draw_line(card_edge + Vector2(35, 8), card_edge + Vector2(9, 2), suit, 12)
-			surface.draw_rect(Rect2(card_edge - Vector2(6, 3), Vector2(18, 7)), skin)
-			_draw_rourke_tell_caption(surface, caption, Rect2(338, 211, 234, 23))
+			var ring := DealerSight.DUEL_HOLE.end - Vector2(3, 2)
+			surface.draw_rect(Rect2(ring - Vector2(10, 4), Vector2(15, 6)), draw_dealer_character_style.skin)
+			surface.draw_rect(Rect2(ring - Vector2(2, 4), Vector2(4, 7)), C_YELLOW)
+			var glint := Color("#ff466d")
+			surface.draw_line(ring - Vector2(5, 0), ring + Vector2(5, 0), glint, 2)
+			surface.draw_line(ring - Vector2(0, 4), ring + Vector2(0, 4), glint, 2)
+			_draw_rourke_tell_caption(surface, caption, Rect2(338, 209, 234, 23))
 
 
 func _draw_rourke_tell_caption(surface, caption: String, rect: Rect2) -> void:
@@ -4008,12 +4042,17 @@ func _draw_deal_animation(surface, surface_state: Dictionary) -> void:
 		return
 	var events: Array = _surface_deal_animation_events(surface_state)
 	if events.is_empty():
-		events.append(_deal_animation_event({"rank": 2, "suit": 0, "hidden": true}, "player", 0, 0, DEAL_CARD_SHOE_POS, _player_hand_card_target(0, 0), 0, PLAYER_CARD_SCALE, "card"))
+		var shoe := DUEL_SHOE_POS if surface_state.get("boss_duel_active", false) else DEAL_CARD_SHOE_POS
+		events.append(_deal_animation_event({"rank": 2, "suit": 0, "hidden": true}, "player", 0, 0, shoe, _player_hand_card_target(0, 0), 0, PLAYER_CARD_SCALE, "card"))
 	var elapsed_msec := float(surface.surface_elapsed(DEAL_ANIMATION_CHANNEL)) * 1000.0
 	for event_value in events:
 		var event: Dictionary = event_value
 		var delay := float(event.get("delay_msec", 0))
 		var duration := maxf(1.0, float(event.get("duration_msec", DEAL_CARD_DURATION_MSEC)))
+		if surface_state.get("boss_duel_active", false) and event.label == "hole reveal":
+			if elapsed_msec < delay + duration:
+				Salon.flight(surface, event, DealerSight.DUEL_HOLE.position, DealerSight.DUEL_HOLE.position, maxf(0.0, (elapsed_msec - delay) / duration), DEALER_CARD_SCALE)
+			continue
 		if elapsed_msec < delay or elapsed_msec > delay + duration:
 			continue
 		var t := clampf((elapsed_msec - delay) / duration, 0.0, 1.0)
@@ -5250,18 +5289,24 @@ func _build_shoe(deck_count: int, rng: RngStream) -> Array:
 	return CardShoeScript.build_shoe(deck_count, rng)
 
 
-func _deal_animation_event_array(value: Variant) -> Array:
+func _deal_animation_event_array(value: Variant, duel: bool = false) -> Array:
 	var events: Array = []
 	for event_value in _dictionary_array(value):
 		var event: Dictionary = event_value
 		event["zone"] = str(event.get("zone", "player"))
+		if duel and event.zone == "patron":
+			continue
 		event["hand_index"] = int(event.get("hand_index", 0))
 		event["card_index"] = int(event.get("card_index", 0))
 		event["delay_msec"] = maxi(0, int(event.get("delay_msec", 0)))
 		event["duration_msec"] = maxi(80, int(event.get("duration_msec", DEAL_CARD_DURATION_MSEC)))
 		event["scale"] = maxf(0.35, float(event.get("scale", 0.62)))
 		event["card"] = _copy_dict(event.get("card", {}))
-		event["from"] = TableVisualsScript.event_point(TableVisualsScript.event_vector(event.get("from", []), DEAL_CARD_SHOE_POS))
+		# Rebase only the presentation copy, including replays from older saves.
+		var origin := TableVisualsScript.event_vector(event.get("from", []), DEAL_CARD_SHOE_POS)
+		if duel and event.get("label") != "hole reveal":
+			origin = DUEL_SHOE_POS
+		event["from"] = TableVisualsScript.event_point(origin)
 		event["to"] = TableVisualsScript.event_point(TableVisualsScript.event_vector(event.get("to", []), Vector2(454, 224)))
 		event["label"] = str(event.get("label", "card"))
 		events.append(event)

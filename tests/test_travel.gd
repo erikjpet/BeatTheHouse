@@ -655,6 +655,12 @@ func _check_rourke_showdown(app) -> String:
 	var coach := blackjack.coach_state(run, env, deal.ui_state)
 	if dealt.get("boss_character") != app.library.character("rourke_pit_boss").model:
 		return "The Back Room lost Rourke's character model."
+	var events: Array = dealt.get("deal_animation_events", [])
+	if events.size() != 4:
+		return "Rourke did not deal both opening hands."
+	for event: Dictionary in events:
+		if event.from != BlackjackGame.TableVisualsScript.event_point(BlackjackGame.DUEL_SHOE_POS):
+			return "A duel card did not start at Rourke's shoe."
 	if before_coach.boss_tell_visible or not coach.boss_duel_active or not coach.boss_tell_visible:
 		return "The coach did not follow the dealt tell at Rourke's table."
 	if dealt.get("boss_tell_id") != "deck_stack" or not dealt.get("boss_can_challenge", false):
