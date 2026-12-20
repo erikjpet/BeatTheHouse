@@ -108,6 +108,7 @@ func _run() -> void:
 			await _check_bar_prizes()
 		elif game_id == "baccarat":
 			await _check_baccarat_all_in_confirmation()
+			await _check_interrupted_baccarat_deal()
 			await _check_baccarat_reads()
 		elif game_id == "crew_draw_poker":
 			_check_holdem_all_in_continue()
@@ -1813,20 +1814,59 @@ func _check_baccarat_all_in_confirmation() -> void:
 	if not app.pending_wager_confirm_action_id.is_empty() or _account() != before:
 		_fail(GAME, "canceling the warning must preserve the wallet")
 		return
+	# Selecting a larger denomination doesn't change the wager already on the felt.
+	var denoms: Array = app.game_surface_canvas.state.chip_denominations
+	await _click("baccarat_chip", denoms.size() - 1)
 	await _click(DEAL)
-	if app.pending_wager_confirm_action_id != RESOLVE or _account() != before:
+	if app.pending_wager_confirm_action_id != RESOLVE or app.wager_gate.pending.cost != before.chips or _account() != before:
 		_fail(GAME, "canceling must keep the wager available for an explicit retry")
 		return
 	app.confirm_pending_wager_action()
 	await _tick()
 	var settled := _account()
-	if str(app.last_game_result.get("action_id", "")) != RESOLVE or not bool(app.last_game_result.get("ok", false)) or settled == before:
+	if str(app.last_game_result.get("action_id", "")) != RESOLVE or not bool(app.last_game_result.get("ok", false)) \
+			or app.last_game_result.get("baccarat_total_wager") != before.chips or settled.entries != before.entries + 1 \
+			or settled.cash != before.cash or settled.chips != before.chips + app.last_game_result.bankroll_delta:
 		_fail(GAME, "confirming must settle the staged wager")
 		return
 	app.confirm_pending_wager_action()
 	await _tick()
 	if _account() != settled:
 		_fail(GAME, "a second confirmation must not charge the wager again")
+
+
+func _check_interrupted_baccarat_deal() -> void:
+	const GAME := "baccarat"
+	const SLOT := "baccarat-interrupted"
+	app.close_game_test_menu()
+	app.test_game = GAME
+	if not app.start_game_test_session(GAME).ok:
+		_fail(GAME, "could not open the table for an interrupted deal")
+		return
+	await _tick()
+	if not await _stage_table_bet(GAME, app.current_game.actions(app.run_state, app.run_state.current_environment)):
+		return
+	var before := _account()
+	var bets: Dictionary = app.game_surface_canvas.state.baccarat_bets.duplicate()
+	# Interrupt between pressing Deal and committing the result.
+	var command := app._sealed_action_host_surface_intent("baccarat_deal", 0, false, app.test_time)
+	app._prepare_foundation_run_save()
+	if not command.has("_sealed_action_host_delivery") or app.save_service.save_run(app.run_state, SLOT) != OK:
+		_fail(GAME, "could not save the interrupted deal")
+		return
+	var restored := SaveService.new().load_run(SLOT) as RunState
+	if restored == null:
+		_fail(GAME, "could not load the interrupted deal")
+		return
+	if not await _resume_cabinet(GAME, restored, before):
+		return
+	var ledger := app._sealed_action_host_ledger(app.run_state, false, false)
+	if ledger.is_empty() or not ledger.pending_delivery.is_empty() or app.game_surface_canvas.state.baccarat_bets != bets or _account() != before:
+		_fail(GAME, "Continue must restore the bets without dealing or moving money")
+		return
+	await _click("baccarat_deal")
+	if app.last_game_result.get("baccarat_bets") != bets or _account().entries != before.entries + 1:
+		_fail(GAME, "Deal after Continue must settle the restored bets once")
 
 
 func _check_interrupted_roulette_confirmation() -> void:

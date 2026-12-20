@@ -69,8 +69,9 @@ func confirm_wager(wager: FoundationMain.WagerGate.PendingWager) -> void:
 		return
 	var action_label := _wager_confirmation_action_label(wager.action_id, wager.source_game_id)
 	app.wager_gate.pending = wager
-	var stake := wager.stake
 	var wager_cost := wager.cost
+	# Baccarat can have multiple bets and a different chip selected on the rack.
+	var stake := wager_cost if wager.action_id == "deal_baccarat" else wager.stake
 	var summary := "Betting $%d risks your last cash. If this play loses, the run ends after the result finishes resolving." % wager_cost
 	var choices := [
 		{"id": "confirm", "label": "Confirm Bet", "text": "Resolve %s at stake %d." % [action_label, stake], "consequence_summary": "Loss can end the run."},

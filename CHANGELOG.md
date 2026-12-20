@@ -10,6 +10,7 @@ All notable public release changes for Beat the House are recorded here.
 - Buy Pull Tabs from The Master and collect the tray onto the scratch mat. Browse in purchase order, jump between batches of ten, or filter by sealed and opened tickets.
 - Back-Room Hold'em keeps the crew and room in view. Select a player to read their style, preview the cost of a raise and use Fake Tell to encourage a fold or a call. Showdown highlights the winning five.
 - Play Baccarat on open felt in the room you entered. Select a guest to follow or oppose their wager, and use Rebet to restore a cleared bet.
+- Baccarat keeps the original wager when you confirm an all-in deal. Returning to an interrupted hand restores your bets without charging you.
 - Read Shoe compares average wins and losses on Player and Banker at your stake, including the rounded Banker fee. Edge Sort tracks marks on the Player cards for three predictions.
 - Seated games keep their original proportions on wide screens. Table artwork reaches both edges of the game frame while bets and controls stay centered. Blackjack, Baccarat and Back-Room Hold'em have gentler curves along the table edges.
 - Roulette, Bar Dice and Craps keep the room in view like Blackjack.

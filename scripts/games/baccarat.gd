@@ -86,6 +86,8 @@ func sealed_action_authority_contract() -> Dictionary:
 		"compact_authority_evidence_method": &"_table_game_authority_evidence",
 		"trusted_candidate_structural_replay_match": true,
 		"host_auto_tick_method": &"_table_game_host_needs_auto_tick",
+		"automatic_pending_recovery": true,
+		"restore_recovery_session_method": &"_restore_baccarat_betting",
 		"surface_intent_key": "",
 		"surface_intent_index_key": "",
 		"retry_surface_actions": ["table_game_retry_pending", "baccarat_retry_pending"],
@@ -95,6 +97,12 @@ func sealed_action_authority_contract() -> Dictionary:
 		"place_bet_action": "",
 		"host_pointer_intent": true,
 	}
+
+
+func _restore_baccarat_betting(candidate: RunState, _session: Dictionary) -> void:
+	# Give the player time to change restored bets even if the old countdown expired.
+	var table := _table_state(candidate, candidate.current_environment)
+	GameModule.reset_table_round_timer(table)
 
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:

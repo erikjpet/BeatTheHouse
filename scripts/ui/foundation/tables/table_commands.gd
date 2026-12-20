@@ -306,8 +306,9 @@ func apply_surface_command(command: Dictionary, index: int = -1, confirm_request
 		if not already_selected:
 			var selection_patch: Variant = command.get("surface_state_patch", {})
 			var has_selection_patch := typeof(selection_patch) == TYPE_DICTIONARY and not (selection_patch as Dictionary).is_empty()
+			# A prepared deal still has a pending delivery. Present the result after settlement.
 			var prepared_settlement := resolves_now and skip_stake_validation \
-				and action_id != "deal_baccarat" and not authority_prepared.is_empty() and not authority_delivery.is_empty() \
+				and not authority_prepared.is_empty() and not authority_delivery.is_empty() \
 				and app.run_state != null and not app.run_state.is_tutorial_run()
 			select_game_action(action_id, action_kind, true, not has_selection_patch and not prepared_settlement)
 	elif not resolves_now and command.has("message"):
@@ -520,8 +521,9 @@ func confirm_pending_wager_action() -> void:
 	if not wager.source_game_id.is_empty() and not _is_foreground_game(wager.source_game_id, wager.source_game_state_key):
 		_resolve_environment_runtime_wager_action(wager.source_game_id, wager.action_id, wager.source_game_state_key)
 		return
-	# Insurance can cost less than the stake locked at Deal.
-	var stake := wager.stake if wager.action_id == "blackjack_place_bet" or not wager.autoplay.is_empty() else 0
+	# Confirmation must match the original deal. The stake selector can clamp a
+	# Baccarat chip to the remaining balance even though the bets haven't changed.
+	var stake := wager.stake if wager.action_id in ["blackjack_place_bet", "deal_baccarat"] or not wager.autoplay.is_empty() else 0
 	resolve_game_action(wager.action_id, wager.skip_stake_validation, wager.preserve_surface_ui_state, true, {}, false, stake)
 
 
