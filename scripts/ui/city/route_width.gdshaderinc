@@ -1,5 +1,6 @@
 // UV.x selects the side. UV2 holds street bearings.
 uniform float half_width_px = 12.0;
+uniform float guidance_opacity = 1.0;
 #ifdef CITY_ROUTE_OCCLUDED
 uniform float route_depth_bias = 0.000012;
 #endif

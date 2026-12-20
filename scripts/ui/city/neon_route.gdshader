@@ -17,5 +17,5 @@ void fragment() {
 	vec3 ink = mix(line_color.rgb, casing.rgb, border);
 	ALBEDO = mix(ink, mix(line_color.rgb, core_color.rgb, core), body);
 	float halo = (1.0 - smoothstep(0.58, 1.0, edge)) * (0.43 + 0.17 * pulse);
-	ALPHA = max(halo, border * 0.98);
+	ALPHA = max(halo, border * 0.98) * guidance_opacity;
 }

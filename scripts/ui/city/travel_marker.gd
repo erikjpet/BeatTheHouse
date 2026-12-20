@@ -2,15 +2,15 @@ extends Node3D
 
 var bodies := {}
 var mode := ""
+var locator_material := ShaderMaterial.new()
 
 
 func _ready() -> void:
 	var locator := MeshInstance3D.new()
-	var light := ShaderMaterial.new()
-	light.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")
-	light.render_priority = 5
+	locator_material.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")
+	locator_material.render_priority = 5
 	locator.mesh = QuadMesh.new()
-	locator.material_override = light
+	locator.material_override = locator_material
 	locator.extra_cull_margin = 20.0
 	locator.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	locator.position.y = 1.1
