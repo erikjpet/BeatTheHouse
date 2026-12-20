@@ -94,8 +94,21 @@ static func register_surviving_copies(run: RunState) -> void:
 		Market.register_copy(run, ticket, condition(ticket) != "Untouched")
 
 
+# Machine counters restart at each location. Stamp the physical copy before
+# it enters the tray so collecting, inspecting and saving cannot reorder it.
+static func record_purchase(run: RunState, ticket: Dictionary) -> void:
+	var order := int(run.narrative_flags.get("scratch_purchase_order", 0)) + 1
+	run.narrative_flags["scratch_purchase_order"] = order
+	ticket.purchase_order = order
+
+
 static func pocket(run: RunState, ticket: Dictionary) -> void:
 	identify(run, ticket)
+	if ticket.has("purchase_order"):
+		# A print brought from Home can predate this run.
+		run.narrative_flags["scratch_purchase_order"] = maxi(int(run.narrative_flags.get("scratch_purchase_order", 0)), int(ticket.purchase_order))
+	elif not ticket.has("purchase_cash") and not Wallet.finished(ticket):
+		record_purchase(run, ticket)
 	discover(run, ticket)
 	Market.register_copy(run, ticket, condition(ticket) != "Untouched")
 	Wallet.put(run.narrative_flags, ticket.copy_id, ticket)
@@ -371,6 +384,7 @@ static func transact(run: RunState, id: String, buyer: String, displayed: int, p
 		ticket.erase("binder_sticker")
 		ticket.erase("stand_stock")
 		ticket.purchase_cash = price
+		record_purchase(run, ticket)
 		pocket(run, ticket)
 		Terms.fill_cash_offer(run,id,buyer,period)
 		run.change_bankroll(-price)
