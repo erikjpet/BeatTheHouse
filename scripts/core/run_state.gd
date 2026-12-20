@@ -2593,6 +2593,12 @@ func _trigger_grand_casino_showdown(status: Dictionary, trigger_reason: String) 
 	CasinoShowdown.trigger(self, status, trigger_reason)
 
 
+func rourke_showdown_pending_or_active() -> bool:
+	return (bool(narrative_flags.get("grand_casino_showdown_active", false)) \
+		or bool(narrative_flags.get("grand_casino_showdown_pending", false)) \
+		or bool(narrative_flags.get("the_house_calls_pending", false))) and is_grand_casino_environment()
+
+
 func grand_casino_showdown_status(config: Dictionary = {}, _preview_choice_id: String = "") -> Dictionary:
 	return _grand_casino_run_facade.grand_casino_showdown_status(config, _preview_choice_id)
 
@@ -4747,7 +4753,7 @@ func next_pending_triggered_event() -> Dictionary:
 
 
 func next_pending_modal_triggered_event() -> Dictionary:
-	if pending_triggered_events.is_empty():
+	if pending_triggered_events.is_empty() or rourke_showdown_pending_or_active():
 		return {}
 	for entry_value in pending_triggered_events:
 		var entry := SaveNormalization.normalize_triggered_event_entry(entry_value)

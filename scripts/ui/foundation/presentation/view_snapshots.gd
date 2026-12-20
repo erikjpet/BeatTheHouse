@@ -155,7 +155,7 @@ func current_event_choice_popup_snapshot() -> Dictionary:
 		snapshot["interaction_kind"] = str(snapshot.get("interaction_kind", "blocking_decision"))
 		snapshot["dismissible"] = bool(snapshot.get("dismissible", false))
 		if app.event_choice_popup_panel != null:
-			snapshot["popup_rect"] = app._rect_to_dict(app.event_choice_popup_panel.get_global_rect())
+			snapshot["popup_rect"] = app._rect_to_dict(app.popup_choices.popup_rect())
 		if app.event_choice_popup_overlay != null:
 			snapshot["screen_rect"] = app._rect_to_dict(app.event_choice_popup_overlay.get_global_rect())
 		if app.environment_canvas != null:

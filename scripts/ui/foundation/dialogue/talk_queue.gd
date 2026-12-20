@@ -106,7 +106,7 @@ func _source_allows_action_triggered_events(source: String) -> bool:
 
 
 func enqueue_triggered_events_for_context(source: String, context: Dictionary, environment: Dictionary) -> bool:
-	if app.run_state == null or app.library == null:
+	if app.run_state == null or app.library == null or app.run_state.rourke_showdown_pending_or_active():
 		return false
 	var local_flags_value: Variant = environment.get("local_narrative_flags", {})
 	var local_flags: Dictionary = local_flags_value if typeof(local_flags_value) == TYPE_DICTIONARY else {}
@@ -260,6 +260,8 @@ func crew_delivery_event_module(definition: Dictionary) -> EventModule:
 
 
 func enqueue_heat_threshold_talk_events(source: String) -> bool:
+	if app.run_state.rourke_showdown_pending_or_active():
+		return false
 	var result := app.report_view.recent_result_readonly()
 	var deltas_value: Variant = result.get("deltas", {})
 	var deltas: Dictionary = deltas_value if typeof(deltas_value) == TYPE_DICTIONARY else {}
@@ -303,6 +305,8 @@ func enqueue_heat_threshold_talk_events(source: String) -> bool:
 
 func enqueue_table_approach_talk_events(source: String) -> bool:
 	if app.current_game == null or not ["game_action", "game_hook", "environment_game"].has(source):
+		return false
+	if app.run_state.rourke_showdown_pending_or_active():
 		return false
 	var game_id := app.current_game.get_id()
 	if game_id.is_empty():
@@ -495,7 +499,7 @@ func event_environment_for_context(context: Dictionary, copy_snapshot: bool = tr
 func show_next_pending_triggered_event() -> bool:
 	if app.travel_presentation_active or app._event_choice_popup_is_visible() or app.run_state == null or app.library == null:
 		return false
-	if not app.run_state.event_cadence_can_open_modal():
+	if app.run_state.rourke_showdown_pending_or_active() or not app.run_state.event_cadence_can_open_modal():
 		return false
 	var entry := app.run_state.active_triggered_event.duplicate(true)
 	if entry.is_empty():
@@ -537,6 +541,8 @@ func _show_triggered_event_popup(entry: Dictionary) -> bool:
 		"summary": str(event_option.get("summary", "")),
 		"choices": choices,
 	})
+	if app.popup_choices.present_triggered_ticket(event_id, title, summary, choices):
+		return true
 	for choice_value in choices:
 		if typeof(choice_value) != TYPE_DICTIONARY:
 			continue
@@ -560,7 +566,7 @@ func refresh_talk_dock() -> void:
 	if app.run_state == null or app.library == null:
 		app.talk_dock.clear_entry()
 		return
-	if app.run_state.is_terminal():
+	if app.run_state.is_terminal() or app.run_state.rourke_showdown_pending_or_active():
 		app.talk_dock.clear_entry()
 		app.item_found_talk_dock_suspended = false
 		return

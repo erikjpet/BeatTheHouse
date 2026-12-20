@@ -138,7 +138,7 @@ func _prepare_event_choice_resolution(event_id: String, choice_id: String, lifec
 			app.run_state.complete_talk_event_resolution(event_id)
 			app.talk_queue.refresh_talk_dock()
 		return {"terminal_result": {"ok": false, "errors": ["Event cannot trigger right now."]}}
-	var popup_rect := app.talk_queue.talk_dock_panel_rect() if resolving_talk else app.event_choice_popup_panel.get_global_rect() if app.event_choice_popup_panel != null else Rect2()
+	var popup_rect := app.talk_queue.talk_dock_panel_rect() if resolving_talk else app.popup_choices.popup_rect()
 	var had_event_popup := bool(app.pending_event_choice_popup_snapshot.get("visible", false))
 	var popup_type := str(app.pending_event_choice_popup_snapshot.get("popup_type", ""))
 	var was_triggered_popup := popup_type == "triggered_event"
@@ -241,9 +241,11 @@ func _complete_event_choice_resolution(prepared: Dictionary, result: Dictionary)
 		app.run_state.narrative_flags["tutorial_family_loan_dialogue_resolved"] = true
 	if had_event_popup and app.run_state != null:
 		app.run_state.event_cadence_note_modal_closed()
-	app.popup_choices.hide_event_choice_popup()
+	if not showdown_continues or duel_ready:
+		app.popup_choices.hide_event_choice_popup()
 	app._clear_selected_event_choice()
-	app._show_message(_result_presentation_message(result))
+	if not showdown_continues or duel_ready:
+		app._show_message(_result_presentation_message(result))
 	app.room_runtime.advance_alcohol_absorption()
 	app.autosaves.save_run("Autosaved.")
 	app.talk_queue.refresh_talk_dock()
@@ -515,7 +517,7 @@ func _pending_event_trigger_context(event_id: String) -> Dictionary:
 	return {}
 
 
-func activate_event_response_action(action_object_id: String, lifecycle_rollback: Dictionary = {}) -> bool:
+func activate_event_response_action(action_object_id: String, lifecycle_rollback: Dictionary = {}, rourke_score: int = 0) -> bool:
 	if app.event_choice_resolution_pending:
 		return false
 	var payload := action_object_id.trim_prefix("event_response:")
@@ -545,6 +547,8 @@ func activate_event_response_action(action_object_id: String, lifecycle_rollback
 	if _can_stage_room_event_response(event_id):
 		_event_response_generation += 1
 		app._event_response_transaction = {"step": 0, "generation": _event_response_generation, "event_id": event_id, "choice_id": choice_id, "caller_rollback": lifecycle_rollback}
+		if event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID:
+			app._event_response_transaction["rourke_score"] = rourke_score
 		app.call_deferred("_advance_event_response_transaction", true, _event_response_generation)
 	else:
 		app.call_deferred("_finish_deferred_event_response_action", event_id, choice_id, lifecycle_rollback)
@@ -562,6 +566,8 @@ func finish_deferred_event_response_action(event_id: String, choice_id: String, 
 
 
 func _can_stage_room_event_response(event_id: String) -> bool:
+	if event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID and app.popup_choices.escort_visible():
+		return app.input_policy.event_choice_popup_allows_event_resolution(event_id)
 	if app.run_state == null or app.run_state.is_tutorial_run() or app.current_game != null \
 			or (app.talk_dock != null and app.talk_dock.conversation_active):
 		return false
@@ -580,7 +586,9 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 	if expected_generation >= 0 and expected_generation != int(app._event_response_transaction.get("generation", -1)):
 		return
 	var transaction := app._event_response_transaction
-	if schedule_next and int(transaction.get("last_step_frame", -1)) == Engine.get_process_frames():
+	# A normal frame lets the shot finish. Draining on exit still commits immediately.
+	var playing := transaction.has("rourke_score") and app.popup_choices.escort_visible() and app.popup_choices.escort.playing_outcome()
+	if schedule_next and (playing or int(transaction.get("last_step_frame", -1)) == Engine.get_process_frames()):
 		app.get_tree().process_frame.connect(Callable(app, "_advance_event_response_transaction").bind(true, int(transaction["generation"])), CONNECT_ONE_SHOT)
 		return
 	transaction["last_step_frame"] = Engine.get_process_frames()
@@ -597,6 +605,9 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 				_finish_event_choice_action(rollback, prepared["terminal_result"])
 				_end_event_response_transaction()
 				return
+			if transaction.has("rourke_score"):
+				var showdown: EventModule = prepared["module"]
+				showdown.rourke_score = int(transaction["rourke_score"])
 			transaction["prepared"] = prepared
 			transaction["step"] = 1
 		1:
@@ -685,36 +696,22 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 	var event_option := app._eligible_event_option(event_id)
 	if event_option.is_empty() or app.event_choice_popup_overlay == null or app.event_choice_popup_choices_list == null:
 		return false
-	var rourke_event := event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
-	var summons := rourke_event and app.input_policy.rourke_call_pending()
-	var phase := str(app.run_state.narrative_flags.get("grand_casino_showdown_step", "")) if rourke_event else ""
+	if event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID:
+		return app.popup_choices.show_escort(event_option, confirm_walk_choice)
 	var title := str(event_option.get("display_name", event_id))
-	var phase_titles := {
-		RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK: "The Walk",
-		RunState.GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN: "The Search",
-		RunState.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION: "Rourke's Ledger",
-	}
-	if not summons:
-		title = str(phase_titles.get(phase, title))
-	var walk_choice := app._event_choice(event_option, confirm_walk_choice) if phase == RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK else {}
-	var confirming_walk := str(walk_choice.get("showdown_method", "")) in ["crew", "trash"]
-	var choices: Array = [walk_choice] if confirming_walk else FoundationMain.JsonCoerceScript._copy_array(event_option.get("choices", []))
+	var choices: Array = FoundationMain.JsonCoerceScript._copy_array(event_option.get("choices", []))
 	var summary := str(event_option.get("summary", "Something is available here."))
-	if confirming_walk:
-		title = "Confirm handoff" if str(walk_choice.get("showdown_method", "")) == "crew" else "Confirm discard"
-		summary = "You can move one item. Rourke searches you after this choice."
 	app.popup_choices.begin(title, summary, {
 		"visible": true,
-		"blocking": rourke_event,
+		"blocking": false,
 		"popup_type": "interactable_event",
 		"interaction_kind": "event",
-		"dismissible": not rourke_event,
-		"rourke_call": summons,
+		"dismissible": true,
 		"event_id": event_id,
 		"trigger_context": {},
 		"summary": summary,
 		"choices": choices,
-	}, confirm_walk_choice if confirming_walk else "")
+	})
 	var has_explicit_dismissal := false
 	for choice_value in choices:
 		if typeof(choice_value) != TYPE_DICTIONARY:
@@ -722,30 +719,19 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 		var choice: Dictionary = choice_value
 		has_explicit_dismissal = has_explicit_dismissal or bool(choice.get("dismissal", false))
 		var choice_callback := dismiss_interactable_event_popup if bool(choice.get("dismissal", false)) else activate_event_response_action.bind("event_response:%s:%s" % [event_id, str(choice.get("id", ""))])
-		if phase == RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK and not confirming_walk and str(choice.get("showdown_method", "")) in ["crew", "trash"]:
-			choice_callback = Callable(app, "_show_interactable_event_popup").bind(event_id, str(choice.get("id", "")))
-		if summons:
-			var button := app.popup_choices.choice_button(str(choice.get("label", "")), choice_callback, event_id, str(choice.get("id", "")))
-			button.custom_minimum_size.y = maxf(56.0, button.custom_minimum_size.y)
-			app._set_control_font_size(button, 18)
-			app.event_choice_popup_choices_list.add_child(button)
-			continue
 		var choice_button := app.popup_choices.add_card(
 			str(choice.get("label", choice.get("id", ""))),
 			app.popup_choices.event_choice_action_detail(choice) if event_id == "crew_planning_table" else str(choice.get("text", "")),
 			choice_callback,
-			confirming_walk or phase == RunState.GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN,
+			false,
 			[],
 			event_id,
 			str(choice.get("id", "")),
-			event_id == "crew_planning_table" or rourke_event
+			event_id == "crew_planning_table"
 		)
 		if event_id == "crew_planning_table" and choice_button != null and choice_button.has_meta("choice_id"):
 			choice_button.disabled = bool(choice.get("disabled", false)) or not bool(choice.get("enabled", true))
-	if confirming_walk:
-		app.popup_choices.add_card("Choose another item", "Return to your inventory choices.",
-			Callable(app, "_show_interactable_event_popup").bind(event_id), false, [], event_id, "change_walk_choice", true)
-	if not has_explicit_dismissal and not rourke_event:
+	if not has_explicit_dismissal:
 		app.popup_choices.add_card(
 			"Leave It",
 			"Walk away without changing the run.",
@@ -760,7 +746,7 @@ func show_interactable_event_popup(event_id: String, confirm_walk_choice: String
 
 
 func dismiss_interactable_event_popup() -> void:
-	if app.popup_choices.rourke_call_notice_visible():
+	if app.popup_choices.escort_visible():
 		app.popup_choices.focus_first_event_choice()
 		return
 	if str(app.pending_event_choice_popup_snapshot.get("popup_type", "")) != "interactable_event":

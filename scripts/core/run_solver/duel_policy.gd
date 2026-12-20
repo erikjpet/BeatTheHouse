@@ -149,11 +149,18 @@ static func _visible_choice(surface: Dictionary, choices: Array, route_context: 
 	if surface.has("body_complete") and not bool(surface["body_complete"]):
 		return WAIT if route_context else ""
 	if event_id == "the_house_calls":
-		for choice in ["enter_back_room", "face_rourke"]:
+		# This policy conserves the stack and takes the disclosed one-chip
+		# pass. It has no access to hidden answers on the skill boards.
+		for choice in ["enter_back_room", "pass_challenge", "face_rourke"]:
 			if _enabled_choice(choices, choice):
 				return "click_choice %s" % choice
 		if _enabled_choice(choices, "take_the_edge"):
 			return "click_choice " + _interrogation_answer(choices, edge_answers, heat)
+		if _enabled_choice(choices, "change_walk_choice"):
+			for review: Dictionary in choices:
+				var id := str(review.get("id", ""))
+				if bool(review.get("enabled", false)) and (id.begins_with("hand_to_crew__") or id.begins_with("trash_item__")):
+					return "click_choice " + id
 		if _enabled_choice(choices, "keep_everything"):
 			for item_id in CLASSIFIED_ITEMS:
 				for prefix in ["hand_to_crew__", "trash_item__"]:
@@ -161,6 +168,8 @@ static func _visible_choice(surface: Dictionary, choices: Array, route_context: 
 					if _enabled_choice(choices, choice):
 						return "click_choice %s" % choice
 			return "click_choice keep_everything"
+		# The escort keeps the scene visible while the previous answer plays out.
+		return WAIT
 	var warning := str(WARNING_CHOICES.get(event_id, ""))
 	if heat >= 80 and event_id == "floor_staff_heat_warning" and _enabled_choice(choices, "play_cool"):
 		warning = "play_cool"
@@ -177,14 +186,15 @@ static func _interrogation_answer(choices: Array, edge_answers: int, heat: int) 
 		if not bool(choice.get("enabled", false)):
 			continue
 		var text := str(choice.get("text", ""))
+		if text.contains("no leverage"):
+			scores[choice.get("id")] = 0
+			continue
 		var close := text.rfind(" leverage)")
 		if close > 0:
 			var start := text.rfind("(", close)
 			var signed := text.substr(start + 1, close - start - 1)
 			if signed.is_valid_int():
 				scores[choice.get("id")] = int(signed)
-		elif text.contains("no leverage"):
-			scores[choice.get("id")] = 0
 	if not scores.has("take_the_edge"):
 		return "take_the_edge"
 	var edge := int(scores["take_the_edge"])

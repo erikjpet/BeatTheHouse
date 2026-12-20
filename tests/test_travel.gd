@@ -640,6 +640,15 @@ func _check_rourke_summons(app) -> String:
 	var room := EnvironmentInstance.from_archetype(high_limit, 2, run.create_rng("summons_room"), library)
 	if not run.set_environment(room.to_dict()).get("ok", false):
 		return "Could not set up the Grand Casino High-Limit room."
+	# Leave Mina speaking and a floor interruption waiting when Rourke calls.
+	var probe := library.event("blackjack_counter_probe")
+	var context := {"trigger": "table_approach", "game_id": "blackjack", "hands_played": 4}
+	if not run.enqueue_triggered_event(probe.id, "table_approach", context, app._triggered_entry_overrides(probe), run.current_environment) \
+			or not run.enqueue_triggered_event("eye_in_the_sky", "event", {"turns": 4}):
+		return "Could not queue the public table conversations."
+	app._refresh_talk_dock()
+	if not app.talk_dock.conversation_active or app.talk_dock.entry.event_id != probe.id:
+		return "Mina could not approach a public blackjack table."
 	run.add_item("marked_cards")
 	run.add_item("xray_glasses")
 	run.add_suspicion("rourke_summons_fixture", 95)
@@ -709,6 +718,18 @@ func _check_rourke_showdown(app) -> String:
 	var blackjack: GameModule = app.current_game
 	if blackjack == null or not run.grand_casino_duel_active():
 		return "The interrogation did not open the blackjack table."
+	if run.grand_casino_duel_terms().get("rourke_bonus") != 5:
+		return "The five passes did not reach the house stack across Continue."
+	var heat := run.suspicion_level()
+	var waiting := run.pending_talk_event("blackjack_counter_probe")
+	if waiting.is_empty() or not run.triggered_event_pending("eye_in_the_sky"):
+		return "The saved showdown discarded a waiting floor conversation."
+	for _hand in range(4):
+		app._apply_post_action_environment_interrupt("game_action")
+	app._refresh_talk_dock()
+	if app.talk_dock.conversation_active or app._event_choice_popup_is_visible() or not run.focused_talk_speaker().is_empty() \
+			or run.pending_talk_event("blackjack_counter_probe") != waiting or run.suspicion_level() != heat:
+		return "A floor conversation interrupted Rourke or expired during his duel."
 	var env := run.current_environment
 	var terms := run.grand_casino_duel_terms()
 	var duel := run.grand_casino_duel_status()
@@ -956,12 +977,17 @@ func _press_rourke_choice(app, choice_id: String) -> bool:
 	var choice := _rourke_choice_button(app, choice_id)
 	if choice == null:
 		return false
-	choice.pressed.emit()
-	for frame in range(90):
-		if not app.event_choice_resolution_pending:
-			return true
-		await process_frame
-	return false
+	var skip := _rourke_choice_button(app, "pass_challenge")
+	if skip == null:
+		choice.pressed.emit()
+		skip = _rourke_choice_button(app, "pass_challenge")
+	if skip == null:
+		return false
+	skip.pressed.emit()
+	# Finish the accepted action independently of presentation time.
+	app.events.drain_event_response_before_exit()
+	await process_frame
+	return not app.event_choice_resolution_pending
 
 
 func _rourke_choice_button(app, choice_id: String) -> Button:
