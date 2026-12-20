@@ -22,7 +22,7 @@ extends Control
 #
 # model = {
 #   "ball_text": "Buy chips.",                        # tips.json "ball" field, filled
-#   "rows": [{"state": "done" | "now" | "next" | "warn", "label": "...", "step": "..."}],
+#   "rows": [{"state": "done" | "now" | "next" | "warn" | "optional", "label": "...", "step": "..."}],
 #   "title": "What the glass shows",                  # optional
 #   "playstyle": "Play clean and protect your bankroll.", # optional
 # }
@@ -584,7 +584,7 @@ func _rebuild_rows() -> void:
 		FoundationWidgets.set_control_font_color(label, _row_color(state))
 		text_stack.add_child(label)
 		var step := str(row.get("step", ""))
-		if not step.is_empty() and state in ["now", "warn"]:
+		if not step.is_empty() and state in ["now", "warn", "optional"]:
 			var step_label := FoundationWidgets.label(step, VisualStyle.TYPE_BODY)
 			step_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			text_stack.add_child(step_label)
@@ -601,6 +601,8 @@ static func _row_color(state: String) -> Color:
 			return Color("#5f7a86")
 		"now":
 			return VisualStyle.TEAL
+		"optional":
+			return Color("#e7cc91")
 		"warn":
 			return VisualStyle.AMBER
 		_:
@@ -666,7 +668,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-# Row marker: check box (done), glowing dot (now), ring (next), amber triangle (warn).
+# Row marker: check box (done), glowing dot (now), ring (next), diamond (optional), amber triangle (warn).
 class RowMarker:
 	extends Control
 
@@ -684,5 +686,7 @@ class RowMarker:
 				draw_circle(c, 6.0, Color("#00ffd5"))
 			"warn":
 				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(7, 6), c + Vector2(-7, 6)]), Color("#ffb32d"))
+			"optional":
+				draw_colored_polygon(PackedVector2Array([c + Vector2.UP * 6, c + Vector2.RIGHT * 5, c + Vector2.DOWN * 6, c + Vector2.LEFT * 5]), Color("#e7cc91"))
 			_:
 				draw_arc(c, 6.0, 0.0, TAU, 24, Color("#4a5677"), 1.5)
