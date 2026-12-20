@@ -1826,7 +1826,7 @@ func _check_baccarat_all_in_confirmation() -> void:
 	var settled := _account()
 	if str(app.last_game_result.get("action_id", "")) != RESOLVE or not bool(app.last_game_result.get("ok", false)) \
 			or app.last_game_result.get("baccarat_total_wager") != before.chips or settled.entries != before.entries + 1 \
-			or settled.cash != before.cash or settled.chips != before.chips + app.last_game_result.bankroll_delta:
+			or settled.cash != before.cash or settled.chips != before.chips + app.last_game_result.chips_delta:
 		_fail(GAME, "confirming must settle the staged wager")
 		return
 	app.confirm_pending_wager_action()
