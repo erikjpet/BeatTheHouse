@@ -976,11 +976,10 @@ func _press_rourke_choice(app, choice_id: String) -> bool:
 	if choice == null:
 		return false
 	choice.pressed.emit()
-	for frame in range(90):
-		if not app.event_choice_resolution_pending:
-			return true
-		await process_frame
-	return false
+	# Finish the accepted action independently of presentation time.
+	app.events.drain_event_response_before_exit()
+	await process_frame
+	return not app.event_choice_resolution_pending
 
 
 func _rourke_choice_button(app, choice_id: String) -> Button:

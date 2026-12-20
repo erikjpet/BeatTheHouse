@@ -223,11 +223,9 @@ func _click_choice(choice_id: String) -> Dictionary:
 				or str(live_popup.get("summary", "")) != str(event_popup.get("summary", "")) \
 				or JSON.stringify(live_popup.get("choices", [])) != JSON.stringify(choices):
 			return {"ok": false, "reason": "visible event choices changed before click"}
-		var choice_list := app.get("event_choice_popup_choices_list") as Control
 		var matched_cards: Array[Control] = []
-		for child in choice_list.get_children():
-			var card := child as Control
-			if card != null and str(card.get_meta("event_id", "")) == str(event_popup.get("event_id", "")) \
+		for card in _rendered_event_cards(_visible_escort()):
+			if str(card.get_meta("event_id", "")) == str(event_popup.get("event_id", "")) \
 					and str(card.get_meta("choice_id", "")) == cleaned:
 				matched_cards.append(card)
 		if matched_cards.size() != 1:
@@ -818,7 +816,7 @@ func _rendered_event_choice_card_snapshot(card: Control) -> Dictionary:
 			"event_id": event_id,
 			"id": choice_id,
 			"label": action.text.strip_edges(),
-			"text": "",
+			"text": action.text.strip_edges() if event_id == "the_house_calls" else "",
 			"enabled": not action.disabled,
 		}
 	if card.get_child_count() != 1:
@@ -847,27 +845,45 @@ func _rendered_event_choice_card_snapshot(card: Control) -> Dictionary:
 	}
 
 
+func _visible_escort() -> Control:
+	var popups := app.get("popup_choices") as RefCounted
+	var escort := popups.get("escort") as Control if popups != null else null
+	return escort if _control_is_rendered(escort) else null
+
+
+func _rendered_event_cards(escort: Control) -> Array[Control]:
+	var cards: Array[Control] = []
+	var choices_list := escort.get("actions") as Control if escort != null else app.get("event_choice_popup_choices_list") as Control
+	if not _control_is_rendered(choices_list) or (escort == null and not _control_is_fully_rendered(choices_list)):
+		return cards
+	for child in choices_list.get_children():
+		var card := child as Control
+		if not _control_is_fully_rendered(card):
+			if escort != null:
+				continue
+			return []
+		if escort == null or card is Button:
+			cards.append(card)
+	return cards
+
+
 func _public_rendered_event_popup() -> Dictionary:
-	var panel := app.get("event_choice_popup_panel") as Control
+	var escort := _visible_escort()
+	var panel := escort if escort != null else app.get("event_choice_popup_panel") as Control
 	if not _control_is_rendered(panel):
 		return {"visible": false, "render_valid": false}
 	var result := {"visible": true, "render_valid": false, "choices": [], "choice_ids": []}
 	if not _control_is_fully_rendered(panel):
 		return result
-	var title_label := app.get("event_choice_popup_title_label") as Label
-	var summary_label := app.get("event_choice_popup_summary_label") as Label
-	var choices_list := app.get("event_choice_popup_choices_list") as Control
-	if not _label_text_is_fully_rendered(title_label) or not _label_text_is_fully_rendered(summary_label) \
-			or not _control_is_fully_rendered(choices_list):
+	var title_label := escort.get("title_label") as Label if escort != null else app.get("event_choice_popup_title_label") as Label
+	var summary_label := escort.get("prompt_label") as Label if escort != null else app.get("event_choice_popup_summary_label") as Label
+	if not _label_text_is_fully_rendered(title_label) or not _label_text_is_fully_rendered(summary_label):
+		return result
+	if escort != null and (title_label.visible_ratio < 1.0 or summary_label.visible_ratio < 1.0):
 		return result
 	result["title"] = title_label.text.strip_edges()
 	result["summary"] = summary_label.text.strip_edges()
-	var cards: Array[Control] = []
-	for child in choices_list.get_children():
-		var card := child as Control
-		if card == null or not _control_is_fully_rendered(card):
-			return result
-		cards.append(card)
+	var cards := _rendered_event_cards(escort)
 	if cards.is_empty():
 		return result
 	var choices: Array = []

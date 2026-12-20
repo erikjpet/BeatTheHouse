@@ -218,10 +218,10 @@ The showdown is saveable at every phase. Every random choice uses a named
 ### Phase 1: Walk
 
 The player gets exactly one choice: keep everything, trash one run-inventory
-item, or hand one item to the Crew when the run established Crew ties. Trash
-uses a 15% deterministic seen chance and adds four heat when seen. A Crew
-handoff is removed during the encounter and returned on either successful
-duel ending; failure loses it.
+item, or hand one item to the Crew when the run established Crew ties. A
+well-timed discard goes unseen. Otherwise the guards have a seeded 15%
+chance to spot it and add four Heat. The Crew returns a handed-off item
+after either successful duel ending. Failure loses it.
 
 ### Phase 2: Pat-Down
 
@@ -278,10 +278,20 @@ uncashed rack's face value in score and mints the full rack as a meta item.
 
 ### Encounter presentation
 
-The player should be able to sit down, play blackjack, and understand each
-consequence as it happens. Rourke's edge is an optional chance to improve
-their position. Keep the existing terms and outcome thresholds for this pass
-so the playtest measures whether players understand the encounter.
+Rourke has the floor from his summons through the last hand. Pause waiting
+conversations, including their Heat timers, and block new floor encounters.
+Rourke speaks through the sequence and his table dialogue.
+
+One animated panel follows the player through the escort. The walk, scanner
+and each of three answers offer a repeating **NOW** cue. Press the chosen
+action inside the cue for four opening chips. A miss commits the same choice
+without that bonus. Wait as long as needed. Reduced motion replaces the moving
+marker with a longer, stationary cue. The cue works with audio muted.
+
+Save each resolved cue once. Add the total, up to 20 chips, after calculating
+the normal starting stack and its minimum. Show it under **Table terms**
+alongside any search costs. Timing cannot prevent confiscation, override a
+failed search or change the ending thresholds.
 
 | Beat | What the player sees and does |
 | --- | --- |
@@ -379,7 +389,8 @@ outcome state is serialized through typed `RunState` fields or
   `grand_casino_staff_attention_sources` plus the concrete attention flags.
 - Showdown: `grand_casino_showdown_pending`,
   `grand_casino_showdown_active`, `grand_casino_showdown_step`, walk/pat-down/
-  interrogation state, `grand_casino_duel_terms`, `grand_casino_duel_state`,
+  interrogation state, `grand_casino_showdown_timing`, `grand_casino_duel_terms`,
+  `grand_casino_duel_state`,
   `grand_casino_duel_outcome`, and `grand_casino_showdown_margin`.
 - Compatibility: `demo_finale_ready`, `demo_finale_pending`,
   `demo_finale_event_id`, `demo_finale_completed`, and

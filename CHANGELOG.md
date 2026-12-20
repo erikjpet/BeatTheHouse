@@ -4,6 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Follow Rourke through the casino, slip past the cameras and face his questions across the ledger. Each of five timed actions can earn four opening chips. Floor conversations wait outside the Back Room.
 - The Master deals tickets in purchase order with a smoother drop. Peek now counts down to a winning pull, X-Ray Glasses show prize and cost in gold, and the Tab Detector follows the next winner with its Heat cost in view.
 - Face Rourke at his own claret table in the Grand Casino Back Room or in Home practice. Follow his hand from the shoe to the hidden card, watch both chip racks and open either stack to see how the final margin decides the duel.
 - Blackjack keeps Snitch Risk and hand results clear of the Leave button.

@@ -3,7 +3,9 @@ extends RefCounted
 signal choices_changed
 
 const EVENT_CHOICE_TEXT_MIN_HEIGHT := 34.0
-const ROURKE_CALL_POPUP_WIDTH := 620.0
+const Escort := preload("res://scripts/ui/rourke/escort.gd")
+
+var escort: Escort
 
 var app: FoundationMain
 var focus_choice_id := ""
@@ -189,6 +191,23 @@ func capture_event_choice_popup_button_press(button: Button, callback: Callable)
 	event_choice_popup_press_activation_serial = _activation_serial
 
 
+func show_escort(option: Dictionary, review: String) -> bool:
+	if escort == null:
+		escort = Escort.new(app)
+		app.event_choice_popup_overlay.add_child(escort)
+	return escort.present(option, review)
+
+
+func escort_visible() -> bool:
+	return escort != null and escort.is_visible_in_tree()
+
+
+func popup_rect() -> Rect2:
+	if escort_visible():
+		return escort.get_global_rect()
+	return app.event_choice_popup_panel.get_global_rect() if app.event_choice_popup_panel != null else Rect2()
+
+
 func present_event_choice_popup() -> void:
 	if app.structured_hud != null:
 		app.structured_hud.close_details()
@@ -197,19 +216,15 @@ func present_event_choice_popup() -> void:
 	if not app.event_choice_popup_overlay.visible:
 		var popup_viewport := app.get_viewport()
 		app.event_choice_popup_previous_focus_owner = popup_viewport.gui_get_focus_owner() if popup_viewport != null else null
-	var summons := bool(pending_snapshot.get("rourke_call", false))
 	var showdown := str(pending_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
-	app.rourke_call_scrim.visible = summons
-	app._set_control_font_size(app.event_choice_popup_title_label, 26 if showdown else VisualStyle.TYPE_HEADING)
-	app._set_control_font_size(app.event_choice_popup_summary_label, 16 if showdown else 12)
-	app.event_choice_popup_summary_label.max_lines_visible = -1 if showdown else FoundationMain.EVENT_CHOICE_SUMMARY_MAX_LINES
-	app.event_choice_popup_summary_label.clip_text = not showdown
-	app.event_choice_popup_scroll.follow_focus = showdown
-	app.event_choice_popup_summary_label.custom_minimum_size.y = 66.0 if showdown else FoundationMain.EVENT_CHOICE_SUMMARY_MIN_HEIGHT
+	app.rourke_call_scrim.visible = showdown
+	app.event_choice_popup_panel.visible = not showdown
+	if escort != null:
+		escort.visible = showdown
 	app.event_choice_popup_overlay.visible = true
 	choices_changed.emit()
 	app.event_choice_popup_overlay.move_to_front()
-	if summons:
+	if showdown:
 		focus_first_event_choice()
 	app.coach_guidance.sync_coach_focus_visibility()
 	position_event_choice_popup()
@@ -221,7 +236,8 @@ func event_choice_focus_controls() -> Array[Control]:
 	var controls: Array[Control] = []
 	if app.event_choice_popup_choices_list == null:
 		return controls
-	for node in app.event_choice_popup_choices_list.find_children("*", "Control", true, false):
+	var container: Control = escort if escort_visible() else app.event_choice_popup_choices_list
+	for node in container.find_children("*", "Control", true, false):
 		var control := node as Control
 		if control == null or not control.is_visible_in_tree() or control.focus_mode == Control.FOCUS_NONE:
 			continue
@@ -308,6 +324,9 @@ func clear_event_choice_popup_button_press() -> void:
 
 
 func position_event_choice_popup() -> void:
+	if escort_visible():
+		escort.fit()
+		return
 	if app.event_choice_popup_overlay == null or app.event_choice_popup_panel == null or app.event_choice_popup_scroll == null or app.event_choice_popup_content_stack == null:
 		return
 	var overlay_rect := app.event_choice_popup_overlay.get_global_rect()
@@ -316,8 +335,7 @@ func position_event_choice_popup() -> void:
 	var margin := float(VisualStyle.SPACE_5)
 	var available_width := maxf(1.0, overlay_rect.size.x - margin * 2.0)
 	var available_height := maxf(1.0, overlay_rect.size.y - margin * 2.0)
-	var showdown := str(pending_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
-	var preferred_width := minf(ROURKE_CALL_POPUP_WIDTH if showdown else FoundationMain.EVENT_CHOICE_POPUP_BASE_SIZE.x, available_width)
+	var preferred_width := minf(FoundationMain.EVENT_CHOICE_POPUP_BASE_SIZE.x, available_width)
 	app.event_choice_popup_panel.custom_minimum_size = Vector2(preferred_width, VisualStyle.FLEXIBLE_SIZE)
 	if app.event_choice_popup_choices_list != null:
 		app.event_choice_popup_choices_list.custom_minimum_size.x = maxf(
@@ -356,6 +374,8 @@ func reject_offer(message: String = "The ride could not reach its destination sa
 
 
 func hide_event_choice_popup(clear_snapshot: bool = true) -> void:
+	if escort != null:
+		escort.hide()
 	if app.event_choice_popup_overlay != null:
 		app.event_choice_popup_overlay.visible = false
 	app.coach_guidance.sync_coach_focus_visibility()
