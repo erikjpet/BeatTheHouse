@@ -12,6 +12,7 @@ const CharacterRosterScript := preload("res://scripts/core/characters/character_
 
 var definition: Dictionary = {}
 var content_library: ContentLibrary = null
+var rourke_timing_hit := false
 var _owned_resolution: Dictionary = {}
 var _crew_offer_clock: int = -1
 
@@ -48,8 +49,6 @@ func can_resolve_ordinary_atomically(run_state: RunState, choice_id: String) -> 
 
 
 func begin_owned_resolution(run_state: RunState, environment: Dictionary, choice_id: String) -> Dictionary:
-	if not _owned_resolution.is_empty():
-		return {"complete": true, "result": _empty_result(choice_id, environment, "An owned event response is already completing.")}
 	var owner: Dictionary = {}
 	var result := _resolve_event_choice(run_state, environment, choice_id, true, false, owner)
 	if owner.is_empty(): return {"complete": true, "result": result}
@@ -105,6 +104,7 @@ static func is_person_conversation_definition(event_definition: Dictionary) -> b
 func setup(p_definition: Dictionary, p_library: ContentLibrary = null) -> void:
 	definition = p_definition.duplicate(true)
 	content_library = p_library
+	rourke_timing_hit = false
 	_crew_offer_clock = -1
 
 
@@ -443,8 +443,6 @@ func resolve(
 	external_rollback_owner: bool = false,
 	profile_stages: bool = false
 ) -> Dictionary:
-	if not _owned_resolution.is_empty():
-		return _empty_result(choice_id, environment, "An owned event response is already completing.")
 	return _resolve_event_choice(run_state, environment, choice_id, external_rollback_owner, profile_stages)
 
 
@@ -456,6 +454,11 @@ func _resolve_event_choice(
 	profile_stages: bool = false,
 	application_owner: Variant = null
 ) -> Dictionary:
+	# Both direct and staged attempts consume the input, even on rejection.
+	var timing_hit := rourke_timing_hit
+	rourke_timing_hit = false
+	if not _owned_resolution.is_empty():
+		return _empty_result(choice_id, environment, "An owned event response is already completing.")
 	var profile_started_usec := Time.get_ticks_usec() if profile_stages else 0
 	if run_state != null:
 		var room_authority := run_state.validate_room_action_authority(not bool(run_state.current_environment.get("scenario_restore_pending_trusted_rebuild", false)))
@@ -479,7 +482,7 @@ func _resolve_event_choice(
 		return _empty_result(choice_id, environment, "The Crew cannot make that package request here now.")
 	var payload := JsonCoerceScript._copy_dict(definition.get("payload", {}))
 	if str(payload.get("kind", "")) == "grand_casino_showdown":
-		return _resolve_grand_casino_showdown(run_state, environment, payload, choice_id)
+		return _resolve_grand_casino_showdown(run_state, environment, payload, choice_id, timing_hit)
 	if str(payload.get("kind", "")) == "grand_casino_high_roller_cashout":
 		return _resolve_grand_casino_high_roller_cashout(run_state, environment, payload, choice_id)
 	var selected_choice := choice(choice_id, run_state, environment)
@@ -1516,11 +1519,12 @@ func _grand_casino_choice_result(run_state: RunState, environment: Dictionary, c
 	return result
 
 
-func _resolve_grand_casino_showdown(run_state: RunState, environment: Dictionary, payload: Dictionary, choice_id: String) -> Dictionary:
+func _resolve_grand_casino_showdown(run_state: RunState, environment: Dictionary, payload: Dictionary, choice_id: String, timing_hit: bool) -> Dictionary:
 	var selected_choice := choice(choice_id, run_state, environment)
 	if selected_choice.is_empty():
 		return _empty_result(choice_id, environment, "Showdown choice is not available.")
 	var config := _grand_casino_showdown_config(payload)
+	config["timing_hit"] = timing_hit
 	var choice_key := str(selected_choice.get("id", choice_id))
 	var outcome := {}
 	if choice_key == "enter_back_room":

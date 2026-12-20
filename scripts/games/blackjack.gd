@@ -1384,6 +1384,7 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 	}
 	spec["boss_finish_bands"] = _copy_dict(terms.get("margin_thresholds", {}))
 	spec["boss_search_penalties"] = _copy_dict(terms.get("handicaps", {}))
+	spec["boss_timing_bonus"] = int(terms.get("timing_bonus", 0))
 	spec["boss_challenge_rules"] = _copy_dict(terms.get("rules", {}))
 	spec["wager_currency"] = "chips"
 	spec["boss_primary_action"] = BLACKJACK_SETTLE_ACTION if bool(spec.get("settle_available", false)) else "blackjack_deal" if bool(spec.get("can_deal", false)) else "blackjack_stand"
@@ -3956,8 +3957,12 @@ func _draw_rourke_table_detail(s, state: Dictionary) -> void:
 		]
 		if search_chips > 0 or search_ante > 0:
 			lines.append("Search · −%d starting chips and +%d per bet" % [search_chips, search_ante])
+		var timing_bonus := int(state.get("boss_timing_bonus", 0))
+		if timing_bonus > 0:
+			lines.append("Timing bonus · +%d starting chips" % timing_bonus)
+	var line_height := 15 if lines.size() > 8 else 17
 	for i in lines.size():
-		var line := Rect2(card.position + Vector2(10, 34 + (22 if help else 17) * i), Vector2(283, 17))
+		var line := Rect2(card.position + Vector2(10, 34 + (22 if help else line_height) * i), Vector2(283, line_height))
 		s.surface_label_centered(lines[i], line, 12, Salon.GOLD if not help and i in [3, 4, 5] else Salon.IVORY)
 
 
