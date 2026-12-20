@@ -15,6 +15,12 @@ var matches: Array[int] = []
 var source: GameSurfaceCanvas
 var revision := -1
 var animating := false
+var showing_stop := false
+var grip_ticket := ""
+var grip_start := 0.0
+var peel_lead := 0.0
+var sounding := ""
+var last_peel := -1.0
 
 
 func install(app) -> void:
@@ -35,6 +41,11 @@ func install(app) -> void:
 	previous.pressed.connect(_step.bind(-1))
 	following.pressed.connect(_step.bind(1))
 	MatStyle.button(auto_open)
+	_button_tint(cash, Cabinet.Trim.GOLD, true)
+	_button_tint(auto_open, Cabinet.Trim.MINT, false)
+	primary_button.custom_minimum_size.x = 132
+	auto_open.custom_minimum_size.x = 166
+	cash.custom_minimum_size.x = 136
 	footer.add_child(auto_open)
 	footer.move_child(auto_open, primary_button.get_index())
 	auto_open.pressed.connect(func(): _action(Spec.PULL_TAB_AUTO_OPEN_ACTION, 0, false))
@@ -72,6 +83,8 @@ func _show_order() -> void:
 		return
 	if source != surface: surface.set_game_module(game)
 	revision = -1
+	sounding = state.pull_tab_reveal_animation_id
+	last_peel = Spec.PULL_TAB_REVEAL_TOTAL_MSEC
 	_reset_lift()
 	travel.clear()
 	selected_copy = state.pull_tab_active_ticket_id
@@ -96,6 +109,7 @@ func _process(_delta: float) -> void:
 	if left_machine or host.run_state == null or host.run_state.is_terminal():
 		hide()
 		return
+	_paper_sounds()
 	if source == surface and ui.get("pull_tab_auto_open_active", false) and not _busy():
 		if Time.get_ticks_msec() >= int(ui.get("pull_tab_auto_open_next_msec", 0)):
 			_apply(game.surface_auto_action_command(ui, host.run_state, mat))
@@ -179,6 +193,73 @@ func _select(index: int, origins := {}) -> void:
 	primary_button.grab_focus()
 
 
+# Commit through the same reveal action as a tap. Movement can only advance
+# that ticket's animation. It never exposes a row on an uncommitted ticket.
+func _pointer(action: String, _index: int, phase: String, position: Vector2) -> void:
+	if action != "pull_tab_reveal_next" or browsing_hand or not visible: return
+	if phase == "begin":
+		if _busy() or source.state.pull_tab_auto_open_active: return
+		grip_ticket = source.state.pull_tab_active_ticket_id
+		grip_start = position.x
+		return
+	if grip_ticket.is_empty() or source.state.pull_tab_stack_count == 0: return
+	if phase == "cancel" or grip_ticket != source.state.pull_tab_active_ticket_id:
+		grip_ticket = ""
+		return
+	var distance := maxf(0.0, position.x - grip_start)
+	if not source.state.pull_tab_stack.front().fully_revealed and (distance > 6 or phase == "end"):
+		_action(action, 0, false)
+	if phase == "end": grip_ticket = ""
+	if distance <= 6 or not surface.surface_animation_active(Spec.PULL_TAB_REVEAL_CHANNEL): return
+	var pulled := minf(1.0, distance / 240.0) * Spec.PULL_TAB_REVEAL_TOTAL_MSEC
+	var advance := pulled - Spec.peel_time(surface, surface.state)
+	if advance > 0:
+		peel_lead += advance
+		surface.apply_surface_state_patch({"pull_tab_peel_lead": peel_lead})
+
+
+func _paper_sounds() -> void:
+	var view := surface.state
+	if browsing_hand or view.is_empty() or view.get("pull_tab_stack_count", 0) == 0: return
+	var id := str(view.pull_tab_reveal_animation_id)
+	if id.is_empty() or id != sounding or last_peel >= Spec.PULL_TAB_REVEAL_TOTAL_MSEC: return
+	var ticket: Dictionary = view.pull_tab_stack.front()
+	if ticket.id != view.pull_tab_reveal_animation_ticket_id: return
+	var time := Spec.peel_time(surface, view)
+	var tearing := false
+	for row in range(3):
+		var start := row * Spec.ROW_STEP_MSEC
+		if last_peel < start and time >= start and time < start + Spec.PEEL_MSEC:
+			materials.tap(materials.TOOTH, -13.0)
+		var progress := Spec.row_progress(time, row)
+		if progress > 0.03 and progress < 0.97: tearing = true
+	if tearing:
+		materials.stroke(materials.TEAR, clampf((time - last_peel) / 40.0, 0, 1), 1.0, -13.0)
+	else:
+		materials.lift()
+	if int(ticket.payout) > 0 and last_peel < Spec.win_time(ticket) and time >= Spec.win_time(ticket):
+		materials.tap(materials.FOIL_PRINT, -8.0)
+		if ticket.payout > ticket.price: materials.play_return(ticket.payout - ticket.price, 0.08)
+	elif last_peel < Spec.PULL_TAB_REVEAL_TOTAL_MSEC and time >= Spec.PULL_TAB_REVEAL_TOTAL_MSEC:
+		materials.tap(materials.TAB_FREE, -12.0)
+	last_peel = time
+
+
+func _button_tint(button: Button, tint: Color, filled: bool) -> void:
+	var ink := Color("#11131f")
+	for mode: String in ["normal", "hover", "pressed"]:
+		var light: bool = filled or mode != "normal"
+		var fill := tint.darkened(0.12) if mode == "pressed" else tint.lightened(0.15) if mode == "hover" else tint if filled else ink.lerp(tint, 0.14)
+		var style := VisualStyle.pixel_box(fill, tint, 2)
+		style.content_margin_left = 14
+		style.content_margin_right = 14
+		style.content_margin_top = 4
+		style.content_margin_bottom = 4
+		button.add_theme_stylebox_override(mode, style)
+		button.add_theme_color_override("font_color" if mode == "normal" else "font_" + mode + "_color", ink if light else tint)
+	button.add_theme_color_override("font_focus_color", ink if filled else tint)
+
+
 func _action(action: String, index: int, confirm: bool) -> void:
 	if not visible or (source != surface and host.current_game != game): return
 	if action == "done":
@@ -210,6 +291,9 @@ func _put_away() -> void:
 
 func _visibility() -> void:
 	if visible: return
+	materials.silence()
+	grip_ticket = ""
+	peel_lead = 0.0
 	_reset_lift()
 	travel.clear()
 	surface.stop_surface_audio()
@@ -249,23 +333,31 @@ func _render() -> void:
 	following.disabled = locked or (pages.selected >= pages.item_count - 1 if browsing_hand else cursor >= count - 1)
 	previous.tooltip_text = "Previous batch" if browsing_hand else "Previous ticket"
 	following.tooltip_text = "Next batch" if browsing_hand else "Next ticket"
-	filed.text = "%d won  ·  %d missed" % [winners, state.pull_tab_loser_count]
-	filed.visible = host.get_viewport_rect().size.x > 850 and not animating
-	cash.visible = winners > 0 and source != surface
-	cash.disabled = locked
-	cash.text = "Cash in " + str(state.pull_tab_pending_payout_text) + ("  +%d Heat" % heat if heat else "")
+	var filed_count := winners + int(state.pull_tab_loser_count)
+	filed.text = "%d ticket%s filed" % [filed_count, "" if filed_count == 1 else "s"]
+	if winners > 0: filed.text += "  ·  %s ready" % state.pull_tab_pending_payout_text
+	filed.visible = host.get_viewport_rect().size.x > 850
+	cash.visible = source != surface and (winners > 0 or not host.run_state.is_tutorial_run())
+	cash.disabled = locked or winners == 0
+	cash.text = "Cash out " + str(state.pull_tab_pending_payout_text) if winners else "Cash out"
+	if heat > 0: cash.text += "  +%d Heat" % heat
+	cash.tooltip_text = "Redeem all filed winners at the counter" if winners else "File a winning ticket to cash out"
 	auto_open.visible = (count > 1 or auto) and not host.run_state.is_tutorial_run()
 	auto_open.disabled = animating and not auto
-	auto_open.text = "Stop auto" if auto else "Auto open all"
-	auto_open.tooltip_text = "Stop after this step" if auto else "Peel and file every ticket, oldest first"
-	primary_button.visible = not auto
-	primary_button.disabled = animating
+	auto_open.text = "Stop auto" if auto else "Auto open all (%d)" % count
+	auto_open.tooltip_text = "Finish this step and stop" if auto else "Peel and file every ticket, oldest first. Cash out separately."
+	if auto != showing_stop:
+		showing_stop = auto
+		_button_tint(auto_open, Cabinet.Trim.ROSE if auto else Cabinet.Trim.MINT, auto)
+	# Keep Stop in the same position as Auto Open while the hand runs.
+	primary_button.visible = true
+	primary_button.disabled = locked
 	if browsing_hand:
 		heading.text = "Pull tabs  ·  %d" % count
 		primary_button.text = "Inspect"
 		primary_button.disabled = hand.items.is_empty()
 		primary_action = "inspect"
-		status.text = "Oldest first. Swipe or use the arrow keys to browse. Choose a ticket to inspect."
+		status.text = "Choose a ticket or auto open the whole hand, oldest first." if auto_open.visible else "Choose a ticket to inspect."
 		if filter.selected == Filter.ALL and not filter.is_item_disabled(Filter.MARKED):
 			status.text = "Choose Marked in the ticket list to find your winning pulls."
 		if hand.items.is_empty(): status.text = "No tickets in this filter. Choose All tickets to see your hand."
@@ -276,28 +368,45 @@ func _render() -> void:
 		# Reopening the mat must not restart a previous peel or filing animation.
 		view.surface_animation_channels = source.surface_animation_channels.values()
 		_display(view)
+	var filing_now := source.surface_animation_active(Spec.PULL_TAB_FILE_CHANNEL)
 	if count == 0:
 		heading.text = "Pull tabs"
-		status.text = "Filing…" if animating else "Cash in here or at the counter." if winners else "All tickets filed."
+		status.text = "Cash out now or keep your winners for later." if winners else "No winners in the pile."
+		if source == surface and winners: status.text = "Cash out at %s." % mat.display_name
+		if locked: status.text = "Filing last ticket…"
 		primary_action = "done"
 		primary_button.text = "Done" if source == surface else "Back to machine"
-		if source == surface and winners: status.text = "Redeem winners at %s." % mat.display_name
 		return
 	var ticket: Dictionary = state.pull_tab_stack.front()
 	var opened := bool(ticket.fully_revealed)
 	heading.text = "Ticket %d of %d" % [cursor + 1, count]
-	primary_action = Spec.PULL_TAB_FILE_TICKET_ACTION if opened else "pull_tab_reveal_next"
-	primary_button.text = "File ticket" if opened else "Peel ticket"
 	if auto:
-		status.text = "Opening every ticket in purchase order."
-	elif animating:
-		status.text = "Filing…" if source.surface_animation_active(Spec.PULL_TAB_FILE_CHANNEL) else "Peeling…"
+		var total := maxi(count, int(state.pull_tab_auto_open_total))
+		var current := total - count + (0 if filing_now else 1)
+		heading.text = "Auto open  ·  %d of %d" % [current, total]
+	primary_action = Spec.PULL_TAB_FILE_TICKET_ACTION if opened else "pull_tab_reveal_next"
+	if animating:
+		primary_button.text = "Filing…" if filing_now else "Peeling…"
+		status.text = "Opening oldest first. Cash out separately." if auto else "Filing ticket…" if filing_now else "Match three symbols in one row."
+	elif opened:
+		var won := int(ticket.payout) > 0
+		primary_button.text = "File " + Cabinet.Money.format_currency_amount(state.wager_currency, ticket.payout) + " win" if won else "File ticket"
+		status.text = "File this winner to add it to your cash-out total." if won else "Tap the ticket to file it."
+		if source == surface and won: status.text = "File this winner to redeem at %s." % mat.display_name
+		if auto:
+			primary_button.text = "Filing…"
+			status.text = "Winner! Adding to your filed tickets…" if won else "Filing ticket…"
 	else:
-		status.text = "Tap the ticket to file it and move on." if opened else "Tap the ticket to peel all three rows."
-		if opened and int(ticket.payout) > 0: primary_button.text = "File winner"
+		primary_button.text = "Opening…" if auto else "Peel ticket"
+		status.text = "Opening oldest first. Cash out separately." if auto else "Tap the ticket or drag right to peel all three rows."
 
 
 func _display(view: Dictionary) -> void:
+	if str(view.pull_tab_reveal_animation_id) != sounding:
+		sounding = str(view.pull_tab_reveal_animation_id)
+		last_peel = -1.0
+		peel_lead = 0.0
+	view.pull_tab_peel_lead = peel_lead
 	view.pull_tab_mat = true
 	view.room_focus_size = Cabinet.MAT_DESIGN
 	view.surface_controls_native = false

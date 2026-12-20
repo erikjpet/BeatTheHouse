@@ -7,8 +7,6 @@ const RED := Color("#9e213d")
 const PAPER := Color("#fff2ce")
 const INK := Color("#35182b")
 const FELT := Color("#0b3d39")
-const PEEL_MSEC := 260
-const ROW_GAP_MSEC := 310
 
 
 # The flare and the open windows use the same printed marks.
@@ -146,8 +144,8 @@ static func receipt(s, box: Rect2, amount: String, count: int, paid: bool) -> vo
 	var face := Rect2(p + Vector2(10, 10), Vector2(258, 144))
 	Trim.wash(s, face, Color("#14504e"), Color("#10212c"))
 	Trim.rim(s, face.grow(-4), Trim.GOLD)
-	symbol(s, "CROWN", p + Vector2(139, 37), 14)
-	s.surface_label_centered_plain("LAST PAYOUT" if paid else "TICKET VALUE",
+	if count > 0: symbol(s, "CROWN", p + Vector2(139, 37), 14)
+	s.surface_label_centered_plain("LAST PAYOUT" if paid else "WINNINGS" if count else "NO WINNING TICKETS",
 		Rect2(p + Vector2(18, 55), Vector2(242, 22)), 13, Trim.GOLD)
 	s.surface_label_centered(amount, Rect2(p + Vector2(18, 77), Vector2(242, 51)), 35, Trim.IVORY)
 	var stamp := Rect2(p + Vector2(283, 36), Vector2(108, 86))
@@ -161,7 +159,7 @@ static func receipt(s, box: Rect2, amount: String, count: int, paid: bool) -> vo
 static func _chart(s, box: Rect2, ticket: Dictionary, currency: String, open: bool) -> void:
 	var tarot := bool(ticket.get("tarot_converted", false))
 	var entries: Array = ticket.get("tarot_reading" if tarot else "prize_rows", [])
-	var title := "NEXT 5" if tarot else "3 ALIKE"
+	var title := "NEXT 5" if tarot else "PRIZE TABLE"
 	if not ticket.has("ticket_number"):
 		title = str(ticket.get("display_name", "")).to_upper()
 	s.draw_rect(box, Color("#251b30") if tarot else Trim.INK)
@@ -171,9 +169,11 @@ static func _chart(s, box: Rect2, ticket: Dictionary, currency: String, open: bo
 		var marks: Array = entry.get("symbols", [])
 		var payout := int(entry.get("payout", 0))
 		var amount := Money.format_currency_amount(currency, payout)
-		var hit := open and not tarot and payout > 0 and payout == int(ticket.get("payout", 0))
+		var hit := open and not tarot and payout > 0 and payout == int(ticket.get("payout", 0)) and str(entry.get("label", "")) == str(ticket.get("prize_label", ""))
 		var row := Rect2(box.position + Vector2(3, 21 + i * 20), Vector2(box.size.x - 6, 19))
 		s.draw_rect(row, Color("#116052") if hit else Color(1, 1, 1, 0.08 if i % 2 == 0 else 0.035))
+		if hit:
+			Trim.rim(s, row.grow(-1), Trim.GOLD)
 		if tarot:
 			s.surface_label_centered_plain(str(i + 1), Rect2(row.position, Vector2(18, 19)), 10, Trim.GOLD)
 		if not marks.is_empty() and marks[0] != "MISS":
@@ -186,7 +186,7 @@ static func _chart(s, box: Rect2, ticket: Dictionary, currency: String, open: bo
 		s.surface_label_centered_plain(footer, Rect2(box.position + Vector2(0, 121), Vector2(box.size.x, 21)), 10, Trim.ROSE)
 
 
-static func ticket_face(s, box: Rect2, ticket: Dictionary, currency: String, peeling: bool) -> void:
+static func ticket_face(s, box: Rect2, ticket: Dictionary, currency: String, time: float) -> void:
 	var palette: Dictionary = ticket.get("palette", {})
 	var paper := Color(str(palette.get("paper", "#fff0d8")))
 	var accent := Color(str(palette.get("accent", "#ff4fb3")))
@@ -200,50 +200,98 @@ static func ticket_face(s, box: Rect2, ticket: Dictionary, currency: String, pee
 		Rect2(p + Vector2(198, 9), Vector2(68, 24)), 13, Trim.GOLD)
 	var line := "%s   /   %s   /   %s" % [ticket.get("form", ""), ticket.get("serial", ""), Money.format_currency_amount(currency, int(ticket.get("price", 0)))]
 	s.surface_label_centered_plain(line, Rect2(p + Vector2(10, 33), Vector2(258, 18)), 10, ink)
-	var elapsed := int(s.surface_elapsed(Spec.PULL_TAB_REVEAL_CHANNEL) * 1000.0)
 	var rows: Array = ticket.get("rows", [])
+	var paid_row := int(ticket.get("winning_row_index", -1))
+	var matched := time >= Spec.win_time(ticket) and int(ticket.get("payout", 0)) > 0
 	for i in range(mini(rows.size(), 3)):
-		var t := 1.0 if i < int(ticket.get("revealed_count", 0)) else 0.0
-		if peeling:
-			t = clampf(float(elapsed - ROW_GAP_MSEC * i) / PEEL_MSEC, 0.0, 1.0)
 		var row := Rect2(p + Vector2(11, 51 + i * 36), Vector2(256, 31))
-		_window(s, row, rows[i], i, accent, ink, paper, smoothstep(0.0, 1.0, t))
-	_chart(s, Rect2(p + Vector2(277, 10), Vector2(121, 144)), ticket, currency, bool(ticket.get("fully_revealed", false)) and not peeling)
+		_window(s, row, rows[i], i, accent, ink, paper, time, matched and i == paid_row)
+	_chart(s, Rect2(p + Vector2(277, 10), Vector2(121, 144)), ticket, currency, matched)
 
 
-static func _window(s, box: Rect2, marks: Array, index: int, accent: Color, ink: Color, paper: Color, t: float) -> void:
+static func _window(s, box: Rect2, marks: Array, index: int, accent: Color, ink: Color, paper: Color, time: float, hit: bool) -> void:
 	var p := box.position
-	var hit: bool = t >= 1.0 and marks.size() == 3 and marks[0] == marks[1] and marks[1] == marks[2]
-	s.draw_rect(box, Color("#076054") if hit else Trim.INK)
+	var t := Spec.row_progress(time, index)
+	var age := (time - index * Spec.ROW_STEP_MSEC - Spec.PEEL_MSEC) / 1000.0
+	var bounce := sin(PI * clampf(age / 0.31, 0.0, 1.0)) if hit else 0.0
+	s.draw_rect(box.grow(1), ink)
+	Trim.wash(s, box, Color("#0b624d") if hit else Color("#0b0711"), Color("#09332f") if hit else Color("#282330"))
 	if t > 0.0:
 		for i in range(mini(marks.size(), 3)):
-			symbol(s, marks[i], p + Vector2(57 + i * 71, 15.5), 12)
+			var center := p + Vector2(57 + i * 71, 15.5)
+			if hit:
+				s.draw_circle(center, 14, Color(Trim.MINT, 0.12 + bounce * 0.19))
+			symbol(s, marks[i], center, 11.8 + bounce * 1.8)
 			if i < 2:
-				s.draw_rect(Rect2(p + Vector2(92 + i * 71, 4), Vector2(1, 23)), Color("#655555"))
+				s.draw_rect(Rect2(p + Vector2(92 + i * 71, 4), Vector2(1, 23)), Color(Trim.IVORY, 0.22))
 		if hit:
 			Trim.rim(s, box.grow(-1), Trim.GOLD)
 			for x in [15, 241]:
 				Trim.diamond(s, p + Vector2(x, 15), Vector2(5, 9), Trim.GOLD)
-	if t >= 1.0:
+	# The broken perforations stay on the ticket. Only the flap moves.
+	var edge := box.size.x * smoothstep(0.0, 1.0, t)
+	for x in range(3, int(edge) - 2, 8):
+		for side in [0, 1]:
+			var y := 0.0 if side == 0 else box.size.y
+			s.draw_rect(Rect2(p + Vector2(x, y - 0.8), Vector2(3, 1.6)), paper)
+	if box.size.x - edge < 0.1: return
+	var cover := Rect2(p + Vector2(edge, 0), Vector2(box.size.x - edge, box.size.y))
+	Trim.wash(s, cover, paper.lerp(accent, 0.15), paper.lerp(accent, 0.42))
+	for x in range(3, int(box.size.x) - 4, 8):
+		if x < edge: continue
+		for y in [2, 28]:
+			s.draw_rect(Rect2(p + Vector2(x, y), Vector2(5, 1)), Color(ink, 0.52))
+	if edge < 97:
+		s.surface_label_centered_plain("PULL  %d" % (index + 1), box, 13, ink)
+	if edge < 204:
+		for x in [211, 222, 233]:
+			s.draw_polyline([p + Vector2(x, 10), p + Vector2(x + 5, 15.5), p + Vector2(x, 21)], Color(ink, 0.6), 2)
+	if edge < 0.1:
+		# A lifted half-moon grip, with two ridges to catch a thumb.
+		s.draw_arc(p + Vector2(0, 15.5), 4, -PI * 0.5, PI * 0.5, 14, ink, 8)
+		for x in [16, 20, 24]:
+			s.draw_line(p + Vector2(x, 9), p + Vector2(x, 22), ink, 1.5)
+			s.draw_line(p + Vector2(x + 1, 9), p + Vector2(x + 1, 22), Trim.IVORY, 0.8)
 		return
-	# Opaque paper recedes ahead of a double-sided fold. A symbol is never
-	# visible through the seal before the moving edge passes it.
-	var edge := p.x + t * box.size.x
-	var flap := Rect2(edge, p.y, box.end.x - edge, box.size.y)
-	Trim.wash(s, flap, paper.lerp(accent, 0.34), paper.lerp(accent, 0.62))
-	s.draw_rect(flap, ink, false, 1)
-	for x in range(ceili(edge) + 3, int(box.end.x) - 3, 8):
-		s.draw_rect(Rect2(x, p.y + 3, 4, 1), Color(ink, 0.45))
-		s.draw_rect(Rect2(x, box.end.y - 4, 4, 1), Color(ink, 0.45))
-	if t == 0.0:
-		s.surface_label_centered_plain("PULL   %d" % (index + 1), box, 13, ink)
-		for x in [22, 36, 211, 225]:
-			s.draw_polyline([p + Vector2(x, 10), p + Vector2(x + 6, 15), p + Vector2(x, 21)], ink, 2)
-		return
-	var curl := sin(t * PI)
-	var left := edge - minf(t * box.size.x, 36 * curl)
-	var a := Vector2(left, p.y - 4 * curl)
-	var b := Vector2(left, box.end.y + 2 * curl)
-	s.draw_rect(Rect2(left - 4, p.y, edge - left, box.size.y), Trim.SHADOW)
-	s.draw_polygon([a, flap.position, Vector2(edge, box.end.y), b], [paper, Trim.BRASS, Trim.BRASS, paper])
-	s.draw_line(a, b, Trim.IVORY, 2)
+	_fold(s, cover, t, paper, accent, index)
+
+
+# Sample the curve across the back of the strip. The trailing edge lifts
+# away from the slot while its shadow stays on the face of the ticket.
+static func _fold(s, cover: Rect2, t: float, paper: Color, accent: Color, row: int) -> void:
+	# Foreshorten the lifted end as the last perforations break. Keep
+	# its free edge in the window, clear of the printed prize table.
+	var lift := sin(t * PI)
+	var width := 106.0 * lift * minf(1.0, 2.0 * (1.0 - t))
+	if width < 0.6: return
+	var base := cover.position
+	var h := Vector2(0, cover.size.y)
+	var cast := Vector2(5, 6) * lift
+	var tip := base + Vector2(width, -lift * (12 + row * 2))
+	s.draw_polygon([base, tip + cast, tip + h + cast, base + h], [Trim.SHADOW])
+	var previous := base
+	var bottom := base + h
+	var color := paper.darkened(0.46)
+	var back := paper.lerp(Trim.IVORY, 0.58)
+	for i in range(1, 15):
+		var u := i / 14.0
+		var rise := (13.0 * sin(PI * u) + (12 + row * 2) * u) * lift
+		var next := base + Vector2(width * u, -rise)
+		var end := next + h + Vector2(5, -2) * u * lift
+		var shade := back.darkened(0.32 * pow(1.0 - u, 10) + 0.18 * u * u)
+		shade = shade.lightened(0.45 * exp(-pow((u - 0.25) * 8.0, 2.0)))
+		s.draw_polygon([previous, next, end, bottom], [color, shade, shade, color])
+		s.draw_line(previous, next, Trim.IVORY, 1)
+		s.draw_line(bottom, end, paper.darkened(0.28), 1)
+		if i == 12: s.draw_line(next, end, Color(accent, 0.52), maxf(1, width * 0.045))
+		color = shade
+		previous = next
+		bottom = end
+	s.draw_line(previous, bottom, Trim.IVORY, 1.5)
+	# Bits of the broken seal spring away on alternate sides of the tear.
+	if lift < 0.18: return
+	for j in range(5):
+		var f := fposmod(t * 5.0 + j * 0.2, 1.0)
+		var from_top := (row + j) % 2 == 0
+		var chip := base + Vector2(-20.0 * f, -6 * sin(f * PI) if from_top else h.y + 5 * sin(f * PI))
+		Trim.diamond(s, chip, Vector2(2.0, 1.0) * lift, Color(paper, 1.0 - f))

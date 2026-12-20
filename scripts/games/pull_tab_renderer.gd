@@ -90,7 +90,10 @@ static func _cabinet(s, state: Dictionary) -> void:
 	else:
 		s.surface_label_centered_plain("PULL TABS", Rect2(567, 323, 86, 31), 11, Trim.GOLD)
 	if pending > 0:
-		_key(s, Rect2(568, 364, 84, 36), "cash_in_tickets", "CASH " + str(state.pull_tab_pending_payout_text), Trim.MINT, true, true)
+		var cash := Rect2(568, 364, 84, 36)
+		_key(s, cash, "cash_in_tickets", "", Trim.GOLD, true, true)
+		s.surface_label_centered_plain("CASH OUT", Rect2(cash.position, Vector2(84, 17)), 10, Trim.INK)
+		s.surface_label_centered_plain(str(state.pull_tab_pending_payout_text), Rect2(cash.position + Vector2(0, 15), Vector2(84, 19)), 14, Trim.INK)
 	elif held == 0:
 		for i in range(4):
 			s.draw_rect(Rect2(582, 361 + i * 7, 56, 3), Color("#3b3945"))
@@ -417,37 +420,105 @@ static func _dispense(s, event: Dictionary, elapsed: int) -> void:
 
 
 static func _on_mat(s, state: Dictionary) -> void:
-	var filing := bool(s.surface_animation_active(Spec.PULL_TAB_FILE_CHANNEL))
-	var ticket: Dictionary = state.pull_tab_stack.front() if state.pull_tab_stack_count else {}
-	if filing:
-		var flying: Dictionary = state.pull_tab_file_animation_ticket
-		var won := int(flying.payout) > 0
-		var t := float(s.surface_animation_progress(Spec.PULL_TAB_FILE_CHANNEL))
-		var destination := Rect2(383 if won else 62, 205, 73, 29)
-		var box := Rect2(TICKET.position.lerp(destination.position, t), TICKET.size.lerp(destination.size, t))
-		box.position.y -= sin(t * PI) * 34
-		s.draw_rect(Rect2(box.position + Vector2(3, 5), box.size), Trim.SHADOW)
-		Paper.stub(s, flying, box)
-		_caption(s, "WINNER   /   " + Money.format_currency_amount(state.wager_currency, flying.payout) if won else "NO MATCH", Trim.MINT if won else Trim.IVORY)
-	elif ticket.is_empty():
+	if s.surface_animation_active(Spec.PULL_TAB_FILE_CHANNEL):
+		_file_slip(s, state)
+		return
+	if state.pull_tab_stack_count == 0:
 		Paper.receipt(s, TICKET, state.pull_tab_pending_payout_text, state.pull_tab_winner_count, false)
 		_caption(s, "ALL TICKETS FILED", Trim.IVORY)
+		return
+	var ticket: Dictionary = state.pull_tab_stack.front()
+	var sealed := not bool(ticket.fully_revealed)
+	var current := str(ticket.id) == str(state.pull_tab_reveal_animation_ticket_id)
+	var peeling := current and bool(s.surface_animation_active(Spec.PULL_TAB_REVEAL_CHANNEL))
+	var time := float(ticket.revealed_count) * Spec.ROW_STEP_MSEC if sealed else 999999.0
+	if current and not sealed:
+		time = Spec.peel_time(s, state)
+	var won := not sealed and int(ticket.payout) > 0 and time >= Spec.win_time(ticket)
+	Paper.ticket_face(s, TICKET, ticket, state.wager_currency, time)
+	if won:
+		_win_banner(s, ticket, state.wager_currency, (time - Spec.win_time(ticket)) / 1000.0)
+	elif sealed or peeling:
+		_caption(s, "Match three symbols in a row", Trim.GOLD)
 	else:
-		var peeling := bool(s.surface_animation_active(Spec.PULL_TAB_REVEAL_CHANNEL)) and str(ticket.id) == str(state.pull_tab_reveal_animation_ticket_id)
-		var sealed := not bool(ticket.fully_revealed)
-		var won := not sealed and int(ticket.payout) > 0
-		var action := "pull_tab_reveal_next" if sealed else Spec.PULL_TAB_FILE_TICKET_ACTION
-		var color := Trim.GOLD if sealed or peeling else Trim.MINT if won else Trim.IVORY
-		var label := "Match three symbols on one row"
-		if not sealed and not peeling:
-			label = "WON   " + Money.format_currency_amount(state.wager_currency, ticket.payout) if won else "NO MATCH"
-		_caption(s, label, color)
-		s.draw_rect(Rect2(TICKET.position + Vector2(2, 5), TICKET.size), Trim.SHADOW)
-		Paper.ticket_face(s, TICKET, ticket, state.wager_currency, peeling)
-		if not peeling and not state.pull_tab_auto_open_active:
-			s.surface_add_exact_invisible_hit(TICKET, action, 0)
-			if s.surface_region_hovered(action):
-				s.draw_rect(TICKET.grow(3), color, false, 2)
+		_caption(s, "NO MATCH", Trim.IVORY)
+	if peeling or state.pull_tab_auto_open_active: return
+	var action := "pull_tab_reveal_next" if sealed else Spec.PULL_TAB_FILE_TICKET_ACTION
+	if sealed:
+		s.surface_add_drag_hit(TICKET, action, 0)
+	else:
+		s.surface_add_exact_invisible_hit(TICKET, action, 0)
+	if s.surface_region_hovered(action):
+		s.draw_rect(TICKET.grow(3), Trim.GOLD if sealed else Trim.MINT if won else Trim.IVORY, false, 1)
+
+
+static func _file_slip(s, state: Dictionary) -> void:
+	var ticket: Dictionary = state.pull_tab_file_animation_ticket
+	var won := int(ticket.payout) > 0
+	var t := float(s.surface_animation_progress(Spec.PULL_TAB_FILE_CHANNEL))
+	var slide := smoothstep(0.0, 1.0, t)
+	var destination := Rect2(383 if won else 62, 205, 73, 29)
+	var box := Rect2(TICKET.position.lerp(destination.position, slide), TICKET.size.lerp(destination.size, slide))
+	box.position.y -= sin(t * PI) * 23
+	var label := Money.format_currency_amount(state.wager_currency, ticket.payout) + " FILED" if won else "NO MATCH"
+	_caption(s, label, Trim.MINT if won else Trim.IVORY)
+	# Flip off the printed face before the back of the ticket slides away.
+	var transform: Dictionary = s.debug_design_space_transform(MAT_DESIGN)
+	var scale: Vector2 = transform.scale
+	var origin: Vector2 = transform.position
+	var turn := clampf(t * 1.85, 0.0, 1.0)
+	var squash := maxf(0.025, absf(cos(turn * PI)))
+	var tilt := (0.12 if won else -0.12) * sin(PI * t)
+	s.draw_set_transform(origin + box.get_center() * scale, tilt, scale * box.size / TICKET.size * Vector2(1, squash))
+	var face := Rect2(-TICKET.size * 0.5, TICKET.size)
+	if turn < 0.5:
+		Paper.ticket_face(s, face, ticket, state.wager_currency, 999999.0)
+	else:
+		Paper.stub(s, ticket, face)
+		if won: Trim.rim(s, face.grow(3), Trim.GOLD)
+	s.surface_begin_design_space(MAT_DESIGN)
+
+
+static func _win_banner(s, ticket: Dictionary, currency: String, age: float) -> void:
+	var bounce := sin(PI * clampf(age / 0.38, 0.0, 1.0))
+	var amount := Money.format_currency_amount(currency, ticket.payout)
+	var plate := Rect2(131, 198 - 4 * bounce, 256, 39)
+	var big := int(ticket.payout) >= maxi(1, int(ticket.price)) * 10
+	var gold := Trim.GOLD.lightened(0.3 * bounce)
+	var row := int(ticket.get("winning_row_index", -1))
+	if age < 1.0:
+		_sparks(s, age, big, row)
+		s.draw_rect(TICKET.grow(4), Color(gold, bounce * 0.25), false, 5)
+	Trim.rim(s, TICKET.grow(2), gold)
+	s.draw_rect(Rect2(plate.position + Vector2(1, 3), plate.size), Trim.SHADOW)
+	Trim.wash(s, plate, Color("#14524d"), Color("#09252b"))
+	Trim.rim(s, plate, gold)
+	var left := Rect2(plate.position + Vector2(4, 4), Vector2(82, 31))
+	Trim.wash(s, left, Trim.IVORY, gold)
+	s.surface_label_centered_plain("BIG WIN" if big else "WINNER", left, 14, Trim.INK)
+	s.surface_label_centered_plain(amount, Rect2(plate.position + Vector2(89, 1), Vector2(110, 37)), 26 + roundi(3 * bounce), Trim.IVORY)
+	if row >= 0:
+		s.draw_line(plate.position + Vector2(201, 7), plate.position + Vector2(201, 32), gold, 1)
+		s.surface_label_centered_plain("ROW %d" % (row + 1), Rect2(plate.position + Vector2(203, 1), Vector2(50, 37)), 11, Trim.MINT)
+
+
+static func _sparks(s, age: float, big: bool, row: int) -> void:
+	# Keep the amount, winning symbols and prize table readable throughout.
+	for side in [-1, 1]:
+		for i in range(18 if big else 11):
+			var t := clampf((age - 0.025 * (i % 4)) / (0.68 + 0.1 * (i % 3)), 0.0, 1.0)
+			var radius := (3.0 + i % 4) * sin(t * PI)
+			if radius < 0.45: continue
+			var x := 208 + (13 + i * 23 % 35) * (1.0 - pow(1.0 - t, 3))
+			var y := 90 + 36 * row - (62 + i * 41 % 162) * t + 173 * t * t
+			var center := Vector2(259 + side * x, y)
+			var color := [Trim.GOLD, Trim.MINT, Trim.IVORY][i % 3] as Color
+			if i % 2 == 0:
+				Trim.diamond(s, center, Vector2(radius * 0.35, radius), color)
+				Trim.diamond(s, center, Vector2(radius, radius * 0.35), color)
+			else:
+				var spin := Vector2.from_angle(i + t * TAU) * radius * 0.65
+				s.draw_line(center - spin, center + spin, color, 2)
 
 
 static func _caption(s, label: String, color: Color) -> void:
