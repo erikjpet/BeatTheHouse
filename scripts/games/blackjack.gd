@@ -3346,11 +3346,12 @@ func _draw_dealer_station(surface, surface_state: Dictionary, focus: Dictionary,
 		_draw_card_row_for_table(surface, surface_state, cards, DealerSight.DUEL_ROW, "dealer", 0, DEALER_CARD_SCALE, focus)
 		if not dealing:
 			_draw_rourke_tell(surface, surface_state)
-			if cards.size() >= 2 and not cards.any(func(c): return c.get("hidden", false)):
+			var turn := Peek.turn_progress(surface_state, int(surface.surface_simulation_time_msec()), surface.reduce_motion)
+			if turn >= 1.0 and cards.size() >= 2 and not cards.any(func(c): return c.get("hidden", false)):
 				var total := _hand_total(cards)
 				var score := "BUST  %d" % total if total > 21 else "ROURKE  %d" % total
 				# After a Peek the original tell can still be held on the right.
-				var slot := Rect2(469, 167, 102, 24) if cards.size() == 2 else Rect2(603, 185, 112, 24)
+				var slot := Rect2(465, 167, 82, 24) if cards.size() == 2 else Rect2(603, 185, 112, 24)
 				surface.surface_label_centered(score, slot, 13, Salon.IVORY)
 	else:
 		Salon.tray(surface)
@@ -4060,8 +4061,7 @@ func _draw_salon_row(s, state: Dictionary, zone: String, hand: int, cards: Array
 		Salon.card(s, cards[i], at, scale)
 	if zone == "dealer" and _hand_cards_revealed_for_deal(s, state, zone, hand, cards):
 		var hidden := cards.size() > 1 and bool(cards[1].get("hidden", false))
-		var turned := int(state.get("peek", {}).get("turned", -1))
-		if turned >= 0 and now - turned < Peek.TURN_MSEC:
+		if Peek.turn_progress(state, now, s.reduce_motion) < 1.0:
 			return
 		var total := _hand_total([cards[0]] if hidden else cards)
 		s.surface_label_centered("%d + ?" % total if hidden else str(total), Rect2(328, 165, 70, 22), 14, Salon.GOLD)

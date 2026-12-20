@@ -122,13 +122,12 @@ static func hole_card(s, state: Dictionary, focus: Dictionary, data: Dictionary)
 	var scale := Sight.DUEL_SCALE if beam.get("duel", false) else Sight.DEALER_SCALE
 	var now := int(s.surface_simulation_time_msec())
 	var held := Peek.held(state, now)
-	var turned := int(state.get("peek", {}).get("turned", -1))
+	var t := Peek.turn_progress(state, now, s.reduce_motion)
 	if data.get("hidden", false):
 		var lift := smoothstep(0, Peek.LIFT_MSEC, held)
 		var light := Sight.lit_strip(beam, hole) - Vector2.ONE * hole.position.x
 		card(s, data, hole.position, scale, 7 * lift, 0.24 * lift, -0.13 * lift, light)
-	elif turned >= 0 and now >= turned and now - turned < Peek.TURN_MSEC:
-		var t := smoothstep(0, Peek.TURN_MSEC, now - turned)
+	elif t < 1.0:
 		card(s, data, hole.position, scale, 7 * (1 - t) + 5 * sin(t * PI), 0.24 + 0.76 * t, -0.13 * (1 - t))
 	else:
 		card(s, data, hole.position, scale)

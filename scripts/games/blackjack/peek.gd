@@ -38,3 +38,11 @@ static func view(session: Dictionary) -> Dictionary:
 static func held(state: Dictionary, now: int) -> int:
 	var start := int(state.get("peek", {}).get("started", -1))
 	return maxi(0, now - start) if start >= 0 else -1
+
+
+static func turn_progress(state: Dictionary, now: int, reduced_motion: bool) -> float:
+	# The face and its total must agree on the first static frame as well.
+	var turned := int(state.get("peek", {}).get("turned", -1))
+	if reduced_motion or turned < 0 or now < turned:
+		return 1.0
+	return smoothstep(0, TURN_MSEC, now - turned)
