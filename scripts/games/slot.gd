@@ -198,6 +198,10 @@ func surface_realtime_ui_state_keys() -> Array:
 	return ["surface_runtime_status", "slot_tease_input_msec", "slot_nudge_chain_input_msec"]
 
 
+func uses_room_focus() -> bool:
+	return true
+
+
 func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
 	var machine: Dictionary = _read_machine(environment)
 	if machine.is_empty():
@@ -206,6 +210,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var surface: Dictionary = presentation.surface_state(presentation_machine, run_state, definition, ui_state)
 	if bool(surface.get("slot_bonus_trigger_revealed", false)):
 		_commit_bonus_trigger_reveal(environment, machine)
+	surface["wager_currency"] = GameModule.presentation_currency_for_game(run_state,get_id(),environment)
+	surface["slot_handle_distance"] = float(ui_state.get("slot_handle_distance",0.0))
 	surface["ritual_contract"] = SLOT_RITUAL_CONTRACT
 	surface["ritual_id"] = SLOT_RITUAL_ID
 	surface["ritual_projection"] = _slot_live_ritual_projection(machine, surface, run_state)

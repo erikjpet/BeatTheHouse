@@ -42,7 +42,7 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 				var cell: Dictionary = cells[index]
 				MathScript.set_cell(result, int(cell.get("reel", 0)), int(cell.get("row", 0)), "PINBALL" if index < 2 else _safe_pinball_fill_symbol(int(cell.get("reel", 0)), int(cell.get("row", 0)), "PINBALL"))
 			placement = {"kind": "tease", "symbol": "PINBALL", "cells": cells.slice(0, mini(2, cells.size())), "line_index": int(line_info.get("line_index", center_row))}
-		"ldw":
+		"replay", "ldw":
 			var line_info := _random_payline(reel_count, row_count, mini(3, reel_count), rng)
 			var cells: Array = JsonCoerceScript._copy_array(line_info.get("cells", []))
 			for cell in cells:
@@ -81,6 +81,8 @@ func payout_for(entry: Dictionary, stake: int, stake_cost: int, machine: Diction
 	var math_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
 	var normal_scale := float(math_variant.get("normal_pay_scale", 1.0))
 	match classification:
+		"replay":
+			return stake + 1
 		"ldw":
 			if stake_cost <= 1:
 				return 0
@@ -97,7 +99,7 @@ func payout_for(entry: Dictionary, stake: int, stake_cost: int, machine: Diction
 func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machine: Dictionary = {}, definition: Dictionary = {}, entry: Dictionary = {}) -> int:
 	var classification := str(entry.get("classification", ""))
 	var forced_placement: Dictionary = JsonCoerceScript._copy_dict(entry.get("forced_placement", {}))
-	if (classification == "true_win" or classification == "ldw") and str(forced_placement.get("kind", "")) == "line":
+	if classification in ["true_win", "replay", "ldw"] and str(forced_placement.get("kind", "")) == "line":
 		var cells: Array = JsonCoerceScript._copy_array(forced_placement.get("cells", []))
 		if cells.size() >= mini(3, maxi(1, grid.size())):
 			var safe_stake := maxi(1, stake)
@@ -234,7 +236,7 @@ func _adjusted_table(table: Array, math_id: String) -> Array:
 		var id := str(entry.get("id", ""))
 		var weight := int(entry.get("weight", 0))
 		if math_id == "steady":
-			if id == "ldw":
+			if id == "replay":
 				weight = int(round(float(weight) * 1.08))
 			elif id == "true_win":
 				weight = int(round(float(weight) * 0.96))
@@ -243,7 +245,7 @@ func _adjusted_table(table: Array, math_id: String) -> Array:
 		elif math_id == "volatile":
 			if id == "zero_loss":
 				weight = int(round(float(weight) * 1.04))
-			elif id == "ldw":
+			elif id == "replay":
 				weight = int(round(float(weight) * 0.88))
 			elif id == "bonus":
 				weight = int(round(float(weight) * 1.20))
@@ -498,7 +500,7 @@ func _line_payout(line_symbols: Array, stake: int, stake_cost: int, symbols: Dic
 		if consecutive < 3:
 			continue
 		if candidate == "CHERRY" and consecutive == 3 and stake_cost > 1:
-			best = maxi(best, maxi(1, stake_cost - 1))
+			best = maxi(best, stake + 1)
 			continue
 		var symbol_value: Variant = symbols.get(candidate, {})
 		var symbol_def: Dictionary = symbol_value as Dictionary if typeof(symbol_value) == TYPE_DICTIONARY else {}

@@ -790,13 +790,13 @@
         "rtp_tolerance": 0.035,
         "hit_frequency_min": 0.28,
         "hit_frequency_max": 0.42,
-        "true_win_min": 0.1,
-        "true_win_max": 0.2,
-        "ldw_min": 0.1,
-        "ldw_max": 0.25,
+        "true_win_min": 0.26,
+        "true_win_max": 0.4,
+        "ldw_min": 0.0,
+        "ldw_max": 0.04,
         "near_miss": 0.08,
         "near_miss_tolerance": 0.015,
-        "feature_frequency": 0.02,
+        "feature_frequency": 0.026,
         "feature_tolerance": 0.012
       },
       "symbols": [
@@ -1107,7 +1107,7 @@
       "outcome_table": [
         {
           "id": "zero_loss",
-          "weight": 512,
+          "weight": 537,
           "classification": "zero_loss",
           "payout": 0
         },
@@ -1118,20 +1118,20 @@
           "payout": 0
         },
         {
-          "id": "ldw",
-          "weight": 200,
-          "classification": "ldw",
-          "payout": -1
+          "id": "replay",
+          "weight": 225,
+          "classification": "replay",
+          "payout": 1
         },
         {
           "id": "true_win",
-          "weight": 188,
+          "weight": 132,
           "classification": "true_win",
           "payout_multiplier": 3.0
         },
         {
           "id": "bonus",
-          "weight": 20,
+          "weight": 26,
           "classification": "bonus",
           "payout_multiplier": 0.0
         }
@@ -1682,13 +1682,13 @@
         "rtp_tolerance": 0.04,
         "hit_frequency_min": 0.28,
         "hit_frequency_max": 0.42,
-        "true_win_min": 0.1,
-        "true_win_max": 0.2,
-        "ldw_min": 0.1,
-        "ldw_max": 0.25,
+        "true_win_min": 0.26,
+        "true_win_max": 0.4,
+        "ldw_min": 0.0,
+        "ldw_max": 0.04,
         "near_miss": 0.08,
         "near_miss_tolerance": 0.015,
-        "feature_frequency": 0.018,
+        "feature_frequency": 0.01,
         "feature_tolerance": 0.012
       },
       "true_win_payout_percent_by_format": {
@@ -2046,7 +2046,7 @@
         "base": [
           {
             "id": "zero_loss",
-            "weight": 5940,
+            "weight": 5900,
             "classification": "zero_loss",
             "payout": 0
           },
@@ -2057,32 +2057,32 @@
             "payout": 0
           },
           {
-            "id": "ldw",
-            "weight": 2000,
-            "classification": "ldw",
-            "payout": -1
+            "id": "replay",
+            "weight": 2200,
+            "classification": "replay",
+            "payout": 1
           },
           {
             "id": "true_win",
-            "weight": 1300,
+            "weight": 1000,
             "classification": "true_win",
             "payout_multiplier": 2.4
           },
           {
             "id": "free_games",
-            "weight": 45,
+            "weight": 60,
             "classification": "free_games",
             "payout_multiplier": 0.0
           },
           {
             "id": "hold_and_spin",
-            "weight": 25,
+            "weight": 33,
             "classification": "hold_and_spin",
             "payout_multiplier": 0.0
           },
           {
             "id": "monster_feature",
-            "weight": 5,
+            "weight": 7,
             "classification": "monster_feature",
             "payout_multiplier": 0.0
           }
@@ -2090,7 +2090,7 @@
         "video_feature": [
           {
             "id": "zero_loss",
-            "weight": 6290,
+            "weight": 6150,
             "classification": "zero_loss",
             "payout": 0
           },
@@ -2101,32 +2101,32 @@
             "payout": 0
           },
           {
-            "id": "ldw",
-            "weight": 1800,
-            "classification": "ldw",
-            "payout": -1
+            "id": "replay",
+            "weight": 2200,
+            "classification": "replay",
+            "payout": 1
           },
           {
             "id": "true_win",
-            "weight": 1030,
+            "weight": 760,
             "classification": "true_win",
             "payout_multiplier": 1.9
           },
           {
             "id": "free_games",
-            "weight": 30,
+            "weight": 40,
             "classification": "free_games",
             "payout_multiplier": 0.0
           },
           {
             "id": "monster_feature",
-            "weight": 12,
+            "weight": 16,
             "classification": "monster_feature",
             "payout_multiplier": 0.0
           },
           {
             "id": "hold_and_spin",
-            "weight": 28,
+            "weight": 34,
             "classification": "hold_and_spin",
             "payout_multiplier": 0.0
           }

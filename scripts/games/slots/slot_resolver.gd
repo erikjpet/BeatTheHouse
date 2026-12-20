@@ -558,7 +558,7 @@ func _slot_item_adjusted_outcome_table(machine: Dictionary, family, definition: 
 		if family != null and bool(family.opens_feature(classification)):
 			entry["weight"] = maxi(1, int(round(float(base_weight) * float(100 + feature_bonus_percent) / 100.0)))
 			entry["slot_item_weight_adjusted"] = true
-		elif classification == "ldw" or classification == "true_win":
+		elif classification in ["replay", "ldw", "true_win"]:
 			entry["weight"] = maxi(1, int(round(float(base_weight) * float(reel_win_percent) / 100.0)))
 			entry["slot_item_weight_adjusted"] = true
 		result.append(entry)

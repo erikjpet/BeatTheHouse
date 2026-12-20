@@ -127,6 +127,7 @@ func _run() -> void:
 			await _check_first_gold_blackjack_deal()
 			app.return_to_main_menu()
 		elif game_id == "slot":
+			_check_pinball_contacts()
 			await _check_pinball_sealed_controls()
 		elif game_id == "scratch_tickets":
 			await _check_ticket_surface_cash_in(game_id, "scratch_ticket_clerk", "redeem_scratch_winners")
@@ -2437,6 +2438,25 @@ func _accounted(game_id: String, before: Dictionary, start: int, after: Dictiona
 		_fail(game_id, "wallet totals differ from per-action net: %s + %s/%s != %s" % [before, cash_delta, chips_delta, after])
 		return false
 	return true
+
+
+func _check_pinball_contacts() -> void:
+	var sim := PinballSim.new()
+	sim.configure(PinballBoard.new().compile(PinballBoards.bumper_alley()), 42)
+	var a := sim.launch_ball({"position":Vector2(0.45,0.105)})
+	var b := sim.launch_ball({"position":Vector2(0.49,0.105)})
+	sim.velocities[a] = Vector2.RIGHT
+	sim.velocities[b] = Vector2.LEFT
+	sim.set_controls(0.0,0.0,true,false)
+	sim.step_tick()
+	if sim.velocities[a].x >= 0 or sim.velocities[b].x <= 0 or sim.flipper_rescue_count != 0:
+		_fail("slot", "Multiball did not exchange momentum independently of a distant flip")
+	var pivot := sim.flipper_positions[0]
+	sim.positions[a] = pivot + sim.flipper_arm(0,sim.tick+1)*0.65 + Vector2.UP*sim.ball_radius*1.8
+	sim.velocities[a] = Vector2.DOWN*0.3
+	sim.step_tick()
+	if sim.flipper_rescue_count != 1 or sim.velocities[a].y >= 0:
+		_fail("slot", "A timed flip did not lift the ball at the point of contact")
 
 
 func _check_pinball_sealed_controls() -> void:

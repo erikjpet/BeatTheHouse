@@ -123,6 +123,11 @@ func _check_slot_weights(game) -> String:
 		var ordinary: Dictionary = game._slot_cross_game_item_effects(carried, machine, false)
 		if base.is_empty() or game.resolver._slot_item_adjusted_outcome_table(machine, family, game.definition, false, ordinary) != base:
 			return "%s did not use its authored reel weights without Slot gear." % family_id
+		var symbol := "CHERRY" if family_id == "pinball" else "10"
+		var line := [[symbol],[symbol],[symbol]]
+		for stake in [2,10,50]:
+			if family.grid_payout(line,stake,stake,{"format_id":"classic_3_reel"},game.definition) != stake+1:
+				return "%s replay did not return the bet plus one." % family_id
 		for sleeve in ["foil_sleeve", "mags_lined_sleeve"]:
 			carried.add_item(sleeve)
 			var effects: Dictionary = game._slot_cross_game_item_effects(carried, machine, false)
@@ -130,7 +135,7 @@ func _check_slot_weights(game) -> String:
 			var percent := 106 if sleeve == "foil_sleeve" else 107
 			for index in base.size():
 				var weight := int(base[index].weight)
-				if base[index].classification in ["ldw", "true_win"]:
+				if base[index].classification in ["replay", "ldw", "true_win"]:
 					weight = roundi(weight * percent / 100.0)
 				if int(paid[index].weight) != weight:
 					return "%s applied the wrong %s weight with %s." % [family_id, base[index].id, sleeve]

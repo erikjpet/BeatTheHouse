@@ -124,6 +124,8 @@ func _apply_jackpot_works(active: Dictionary, sim, state: Dictionary, event_type
 			_award(active, sim, state, "video_multiball", "VIDEO MULTIBALL", _stake(active) * 2, sequence_events)
 	if bool(state.get("super_lit", false)) and (event_type == "pocket" or event_type == "jackpot" or event_type == "super_jackpot"):
 		state["super_lit"] = false
+		state["target_bank"] = 0
+		state["targets"] = {}
 		active["video_super_jackpots"] = int(active.get("video_super_jackpots", 0)) + 1
 		active["video_jackpots"] = int(active.get("video_jackpots", 0)) + 1
 		_award(active, sim, state, "super_jackpot", "SUPER JACKPOT", _stake(active) * 3, sequence_events)
@@ -149,7 +151,18 @@ func _apply_video_auto_multiball(active: Dictionary, sim, state: Dictionary, seq
 
 func _award(active: Dictionary, sim, state: Dictionary, sequence_id: String, label: String, amount: int, sequence_events: Array) -> void:
 	var hits: Dictionary = _dict(state.get("sequence_hits", {}))
-	var award := maxi(1, amount * maxi(1, int(state.get("multiplier", 1))))
+	# Sequence prizes pay once at face value. Table multipliers apply to
+	# physical contacts only, avoiding exponential payouts on repeated gates.
+	var award := amount
+	match sequence_id:
+		"portal_combo", "qualify_super", "cascade":
+			award = maxi(1,_stake(active)/4)
+		"video_multiball","locks_multiball","jackpot_works":
+			award = _stake(active)
+		"jackpot","super_jackpot":
+			award = _stake(active)*2 if int(hits.get(sequence_id,0))==0 else _stake(active)
+		"alley_loop","bumper_streak":
+			award = _stake(active)
 	sim.gross_awarded += award
 	var cap := maxi(1, int(active.get("session_cap", sim.session_cap)))
 	var room := maxi(0, cap - int(sim.total_awarded))

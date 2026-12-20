@@ -88,7 +88,7 @@ func force_outcome_symbols(machine: Dictionary, grid: Array, entry: Dictionary, 
 				var cell: Dictionary = cells_near[index]
 				MathScript.set_cell(result, int(cell.get("reel", 0)), int(cell.get("row", 0)), "GOLD_TOKEN" if index < tease_coin_count else _buffalo_fill_symbol(int(cell.get("reel", 0)), int(cell.get("row", 0)), _grid_seed(result)))
 			placement = {"kind": "tease", "symbol": "GOLD_TOKEN", "cells": cells_near.slice(0, tease_coin_count), "skill_line_cells": cells_near, "side_effect_gold_token_count": mini(2, cells_near.size()), "line_index": int((cells_near[0] as Dictionary).get("row", center_row)) if not cells_near.is_empty() else center_row}
-		"ldw":
+		"replay", "ldw":
 			var ldw_plan: Dictionary = _full_payline_plan(reel_count, row_count, rng)
 			var cells_ldw: Array = JsonCoerceScript._copy_array(ldw_plan.get("cells", []))
 			for cell in cells_ldw:
@@ -176,6 +176,8 @@ func payout_for(entry: Dictionary, stake: int, stake_cost: int, machine: Diction
 	var math_variant: Dictionary = CatalogScript.variant_by_id(definition.get("slot_math_variants", []), str(machine.get("math_variant_id", "standard")))
 	var normal_scale := float(math_variant.get("normal_pay_scale", 1.0))
 	match classification:
+		"replay":
+			return stake + 1
 		"ldw":
 			if stake_cost <= 1:
 				return 0
@@ -343,9 +345,9 @@ func grid_payout_for_entry(grid: Array, stake: int, stake_cost: int = -1, machin
 	var classification := str(entry.get("classification", ""))
 	var forced_placement: Dictionary = JsonCoerceScript._copy_dict(entry.get("forced_placement", {}))
 	var payout := -1
-	if (classification == "true_win" or classification == "ldw") and str(forced_placement.get("kind", "")) == "line":
+	if classification in ["true_win", "replay", "ldw"] and str(forced_placement.get("kind", "")) == "line":
 		payout = _forced_line_payout(grid, stake, stake_cost, definition, forced_placement)
-	if (classification == "true_win" or classification == "ldw") and str(forced_placement.get("kind", "")) == "ways":
+	if classification in ["true_win", "replay", "ldw"] and str(forced_placement.get("kind", "")) == "ways":
 		payout = _forced_ways_payout(grid, stake, stake_cost, definition, forced_placement)
 	if payout < 0:
 		payout = grid_payout(grid, stake, stake_cost, machine, definition)
@@ -410,7 +412,7 @@ func _forced_ways_payout(grid: Array, stake: int, stake_cost: int, definition: D
 	var safe_stake_cost := safe_stake if stake_cost < 0 else maxi(0, stake_cost)
 	var consecutive := reel_lookup.size()
 	if symbol_id == "10" and consecutive == 3 and safe_stake_cost > 1:
-		return maxi(1, safe_stake_cost - 1)
+		return safe_stake + 1
 	var symbol_def: Dictionary = JsonCoerceScript._copy_dict(symbols.get(symbol_id, {}))
 	var pay_key := "pay%d" % mini(consecutive, 6)
 	var pay := int(symbol_def.get(pay_key, 0))
@@ -432,7 +434,7 @@ func grid_payout(grid: Array, stake: int, stake_cost: int = -1, _machine: Dictio
 		if candidate.is_empty() or not symbols.has(candidate):
 			continue
 		if candidate == "10" and safe_stake_cost > 1:
-			best = maxi(best, maxi(1, safe_stake_cost - 1))
+			best = maxi(best, safe_stake + 1)
 			continue
 		var symbol_def: Dictionary = JsonCoerceScript._copy_dict(symbols.get(candidate, {}))
 		var pay_key := "pay%d" % mini(cells.size(), 6)
@@ -478,7 +480,7 @@ func _line_payout_for_cells(grid: Array, cells: Array, candidate: String, stake:
 			continue
 		return 0
 	if candidate == "10" and stake_cost > 1:
-		return maxi(1, stake_cost - 1)
+		return stake + 1
 	var symbol_def: Dictionary = JsonCoerceScript._copy_dict(symbols.get(candidate, {}))
 	var pay_key := "pay%d" % mini(cells.size(), 6)
 	var pay := int(symbol_def.get(pay_key, 0))
@@ -1485,7 +1487,7 @@ func _adjusted_table(table: Array, math_id: String) -> Array:
 		var id := str(entry.get("id", ""))
 		var weight := int(entry.get("weight", 0))
 		if math_id == "steady":
-			if id == "ldw":
+			if id == "replay":
 				weight = int(round(float(weight) * 1.08))
 			elif id == "true_win":
 				weight = int(round(float(weight) * 0.96))
@@ -1494,7 +1496,7 @@ func _adjusted_table(table: Array, math_id: String) -> Array:
 		elif math_id == "volatile":
 			if id == "zero_loss":
 				weight = int(round(float(weight) * 1.03))
-			elif id == "ldw":
+			elif id == "replay":
 				weight = int(round(float(weight) * 0.90))
 			elif id == "monster_feature" or id == "hold_and_spin":
 				weight = int(round(float(weight) * 1.25))

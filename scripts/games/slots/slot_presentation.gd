@@ -1125,7 +1125,7 @@ func _surface_machine_view(machine: Dictionary) -> Dictionary:
 func _slot_surface_spec(payload: Dictionary = {}) -> Dictionary:
 	var spec := payload.duplicate(false)
 	spec["surface_renderer"] = str(spec.get("surface_renderer", spec.get("renderer", "result")))
-	# SlotRenderer always paints the complete 960x540 design surface before any cabinet layer.
+	spec["room_focus_size"] = Vector2(960, 540)
 	spec["surface_renderer_opaque"] = bool(spec.get("surface_renderer_opaque", true))
 	spec["surface_life"] = str(spec.get("surface_life", spec.get("surface_renderer", "result")))
 	spec["surface_cast"] = str(spec.get("surface_cast", "none"))

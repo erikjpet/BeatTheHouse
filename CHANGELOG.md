@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Six Slot cabinets now play on the casino floor. Look for the bet-plus-one symbols, pull the classic handles, collect Buffalo gold or play three new Pinball tables with moving flippers, multiball and live jackpots.
+
 - Minor interruptions are rare. Choose a new seat when the camera turns your way, make a move during a blackout or bargain for one last play. Each interruption has its own animated ticket and shows the result after you choose.
 - Rub away foil with a coin or use Auto Scratch on the current ticket. Winning spots light up beside the prize and its explanation. Cash Out shows the value of filed winners.
 - Follow Rourke to the Back Room on the same illustrated tickets as the casino interruptions. Dodge cameras, track a hidden chip, repeat the bells, split two hands and spot his tell. Pick the stakes each time. Wins build your opening stack and misses build his. Only Rourke speaks during the duel.

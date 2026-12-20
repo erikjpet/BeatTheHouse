@@ -126,6 +126,11 @@ var rng_state := 1
 var total_awarded := 0
 var gross_awarded := 0
 var session_cap := 500
+var points_per_bet := 1
+var stake := 1
+var point_carry := 0
+var sequence_progress: Dictionary = {}
+var sequence_count := 0
 var session_multiplier := 1
 var balls_launched := 0
 var drain_count := 0
@@ -178,6 +183,8 @@ func configure(compiled_board: Dictionary, seed_value: int, params: Dictionary =
 	launch_spread = float(compiled_board.get("launch_spread", launch_spread))
 	skill_power = float(compiled_board.get("skill_power", skill_power))
 	skill_width = float(compiled_board.get("skill_width", skill_width))
+	points_per_bet = maxi(1,int(params.get("points_per_bet",1)))
+	stake = maxi(1,int(params.get("stake",1)))
 	session_cap = maxi(1, int(params.get("cap", compiled_board.get("cap", 500))))
 	peg_positions = compiled_board.get("peg_positions", PackedVector2Array())
 	peg_radii = compiled_board.get("peg_radii", PackedFloat32Array())
@@ -224,6 +231,9 @@ func reset_round() -> void:
 	tick = 0
 	total_awarded = 0
 	gross_awarded = 0
+	point_carry = 0
+	sequence_progress = {}
+	sequence_count = 0
 	session_multiplier = 1
 	balls_launched = 0
 	drain_count = 0
@@ -285,7 +295,7 @@ func launch_ball(params: Dictionary = {}) -> int:
 	spawn_count += 1
 	if absf(power - skill_power) <= skill_width:
 		_register_event(EVENT_SKILL, 2000, index, 8, start)
-		velocities[index] = velocities[index] + Vector2(0.70, -0.30)
+		velocities[index] *= 1.08
 	_update_max_active()
 	return index
 
@@ -321,10 +331,41 @@ func step_tick() -> void:
 	events_this_tick = 0
 	_decay_tilt()
 	_apply_nudge()
-	for ball_index in range(max_balls):
-		if active_flags[ball_index] == 0:
+	_step_flippers()
+	# Keep every ball on the same substep clock so a pair meets at the
+	# same instant, including fast crossings on multiball releases.
+	var substeps := 1
+	var count := 0
+	for i in max_balls:
+		if not active_flags[i]:
 			continue
-		_step_ball(ball_index)
+		count += 1
+		previous_positions[i] = positions[i]
+		velocities[i] = _clamped_velocity((velocities[i] + Vector2.DOWN*gravity*FIXED_DT)*linear_damping)
+		_try_return_spring(i)
+		substeps = maxi(substeps, ceili(velocities[i].length()*FIXED_DT/ball_radius))
+	if count > 1:
+		substeps = maxi(3,substeps)
+	substeps = clampi(substeps,1,6)
+	max_substeps_seen = maxi(max_substeps_seen,substeps)
+	for step in substeps:
+		var fraction := float(step+1)/substeps
+		for i in max_balls:
+			if not active_flags[i]:
+				continue
+			_step_ball(i, FIXED_DT/substeps, fraction)
+			if count>1 and active_flags[i]:
+				for j in i:
+					if active_flags[j]:
+						_resolve_pair(i,j)
+	for i in max_balls:
+		if active_flags[i]:
+			_try_return_spring(i)
+			_prevent_stuck_loop(i)
+			age_ticks[i] += 1
+			if age_ticks[i] >= max_ticks and active_flags[i]:
+				timeout_count += 1
+				_drain_ball(i, EVENT_TIMEOUT, 3999, positions[i])
 	_update_max_active()
 	var elapsed := Time.get_ticks_usec() - before_usec
 	accumulated_tick_usec += elapsed
@@ -370,6 +411,8 @@ func active_position_log(local_time: float = -1.0) -> Array:
 			"time": time_value,
 			"ball_index": ball_index,
 			"position": _point_payload(positions[ball_index]),
+			"velocity": _point_payload(velocities[ball_index]),
+			"spin": float(spins[ball_index]),
 		})
 	return result
 
@@ -379,6 +422,7 @@ func compact_snapshot() -> Dictionary:
 		"tick": tick,
 		"total_awarded": total_awarded,
 		"gross_awarded": gross_awarded,
+		"point_carry": point_carry,
 		"balls_launched": balls_launched,
 		"active_ball_count": active_ball_count(),
 		"drain_count": drain_count,
@@ -405,6 +449,8 @@ func compact_snapshot() -> Dictionary:
 # Run only at an action boundary.
 func transaction_snapshot() -> Dictionary:
 	return {
+		"sequence_progress": sequence_progress.duplicate(true),
+		"sequence_count": sequence_count,
 		"bumper_ready_tick": bumper_ready_tick.duplicate(),
 		"sensor_ready_tick": sensor_ready_tick.duplicate(),
 		"flipper_ready_tick": flipper_ready_tick.duplicate(),
@@ -431,6 +477,7 @@ func transaction_snapshot() -> Dictionary:
 		"rng_state": rng_state,
 		"total_awarded": total_awarded,
 		"gross_awarded": gross_awarded,
+		"point_carry": point_carry,
 		"session_multiplier": session_multiplier,
 		"balls_launched": balls_launched,
 		"drain_count": drain_count,
@@ -464,6 +511,9 @@ func complete_transaction_snapshot_valid(snapshot: Dictionary) -> bool:
 	var prototype := transaction_snapshot()
 	# Require exact types for current fields. Leave future fields opaque.
 	for key in prototype:
+		# Older saves predate fractional scoring and live target progress.
+		if key in ["sequence_progress","sequence_count","point_carry"] and not snapshot.has(key):
+			continue
 		var expected: Variant = prototype[key]
 		var value: Variant = snapshot.get(key, null)
 		if typeof(value) != typeof(expected):
@@ -511,6 +561,8 @@ func restore_transaction_snapshot(snapshot: Dictionary) -> bool:
 	for key in required:
 		if not snapshot.has(key):
 			return false
+	sequence_progress = snapshot.get("sequence_progress",{}).duplicate(true)
+	sequence_count = int(snapshot.get("sequence_count",0))
 	bumper_ready_tick = snapshot["bumper_ready_tick"].duplicate()
 	sensor_ready_tick = snapshot["sensor_ready_tick"].duplicate()
 	flipper_ready_tick = snapshot["flipper_ready_tick"].duplicate()
@@ -537,6 +589,7 @@ func restore_transaction_snapshot(snapshot: Dictionary) -> bool:
 	rng_state = int(snapshot.get("rng_state", rng_state))
 	total_awarded = int(snapshot.get("total_awarded", 0))
 	gross_awarded = int(snapshot.get("gross_awarded", 0))
+	point_carry = clampi(int(snapshot.get("point_carry",0)),0,points_per_bet-1)
 	session_multiplier = int(snapshot.get("session_multiplier", 1))
 	balls_launched = int(snapshot.get("balls_launched", 0))
 	drain_count = int(snapshot.get("drain_count", 0))
@@ -587,49 +640,43 @@ func _resize_runtime_arrays() -> void:
 	event_positions.resize(event_ring_size)
 
 
-func _step_ball(ball_index: int) -> void:
-	var pos := positions[ball_index]
-	var vel := velocities[ball_index]
-	previous_positions[ball_index] = pos
-	vel.y += gravity * FIXED_DT
-	vel *= linear_damping
-	vel = _clamped_velocity(vel)
-	positions[ball_index] = pos
-	velocities[ball_index] = vel
-	_try_return_spring(ball_index)
-	pos = positions[ball_index]
-	vel = velocities[ball_index]
-	var substeps := clampi(int(ceil(vel.length() / 3.15)), 1, 3)
-	max_substeps_seen = maxi(max_substeps_seen, substeps)
-	var sub_dt := FIXED_DT / float(substeps)
-	for _substep in range(substeps):
-		pos += vel * sub_dt
-		_resolve_walls(ball_index, pos, vel)
-		pos = positions[ball_index]
-		vel = velocities[ball_index]
-		_resolve_pegs(ball_index, pos, vel)
-		pos = positions[ball_index]
-		vel = velocities[ball_index]
-		_resolve_bumpers(ball_index, pos, vel)
-		pos = positions[ball_index]
-		vel = velocities[ball_index]
-		_resolve_sensors(ball_index, pos, vel)
-		pos = positions[ball_index]
-		vel = velocities[ball_index]
-		_resolve_flippers(ball_index, pos, vel)
-		pos = positions[ball_index]
-		vel = velocities[ball_index]
-		_resolve_rects(ball_index, pos)
-		if active_flags[ball_index] == 0:
-			return
-		pos = positions[ball_index]
-		vel = velocities[ball_index]
-	_try_return_spring(ball_index)
-	_prevent_stuck_loop(ball_index)
-	age_ticks[ball_index] = age_ticks[ball_index] + 1
-	if age_ticks[ball_index] >= max_ticks:
-		timeout_count += 1
-		_drain_ball(ball_index, EVENT_TIMEOUT, 3999, positions[ball_index])
+func _step_ball(i: int, dt: float, fraction: float) -> void:
+	_resolve_walls(i, positions[i]+velocities[i]*dt, velocities[i])
+	if not active_flags[i]:
+		return
+	_resolve_pegs(i, positions[i], velocities[i])
+	_resolve_bumpers(i, positions[i], velocities[i])
+	_resolve_sensors(i, positions[i], velocities[i])
+	if positions[i].y > 0.62:
+		_resolve_flippers(i, fraction)
+		_resolve_rects(i, positions[i])
+
+
+# Equal mass steel balls. Separate around the midpoint, then exchange
+# normal momentum and a bounded tangential impulse at the contact patch.
+func _resolve_pair(i: int, j: int) -> void:
+	var delta := positions[j]-positions[i]
+	var diameter := 2.0*ball_radius
+	if delta.length_squared()>=diameter*diameter:
+		return
+	var distance := delta.length()
+	var normal := delta/distance if distance>EPSILON else Vector2.RIGHT
+	var separation := normal*((diameter-distance)*0.5+0.00001)
+	positions[i] -= separation
+	positions[j] += separation
+	var relative := velocities[j]-velocities[i]
+	var closing := -relative.dot(normal)
+	if closing<=0.0:
+		return
+	var tangent := Vector2(-normal.y,normal.x)
+	var slide := relative.dot(tangent)-spins[i]-spins[j]
+	var friction := clampf(-slide/7.0,-0.06*closing,0.06*closing)
+	var impulse := normal*(0.965*closing)+tangent*friction
+	velocities[i] = _clamped_velocity(velocities[i]-impulse)
+	velocities[j] = _clamped_velocity(velocities[j]+impulse)
+	spins[i] -= 2.5*friction
+	spins[j] -= 2.5*friction
+	collision_count += 1
 
 
 func _resolve_walls(ball_index: int, pos: Vector2, vel: Vector2) -> void:
@@ -680,13 +727,13 @@ func _prevent_stuck_loop(ball_index: int) -> void:
 		return
 	var pos := positions[ball_index]
 	var vel := velocities[ball_index]
-	if pos.y > float(progress_y[ball_index]) + 0.006:
+	# A shot travelling back up the table is still in play. Only a sustained
+	# standstill on a post should trip the mechanical ball search.
+	if vel.length_squared()>0.09*0.09 or absf(pos.y-progress_y[ball_index])>0.006:
 		progress_y[ball_index] = pos.y
 		stuck_ticks[ball_index] = 0
 		return
 	if age_ticks[ball_index] < 90:
-		return
-	if vel.length() > 0.42 and vel.y > -0.22:
 		return
 	stuck_ticks[ball_index] = int(stuck_ticks[ball_index]) + 1
 	if int(stuck_ticks[ball_index]) < 72:
@@ -694,9 +741,7 @@ func _prevent_stuck_loop(ball_index: int) -> void:
 	if pos.y >= 0.880:
 		_drain_ball(ball_index, EVENT_TIMEOUT, 3999, pos)
 		return
-	var shove := Vector2(_rand_signed() * 0.22, 1.45 + _rand_unit() * 0.35)
-	positions[ball_index] = Vector2(clampf(pos.x + _rand_signed() * 0.010, ball_radius, 1.0 - ball_radius), minf(0.900, pos.y + 0.020))
-	velocities[ball_index] = _clamped_velocity(vel * 0.25 + shove)
+	velocities[ball_index] = _clamped_velocity(vel + Vector2(0.19 if pos.x<0.5 else -0.19,-0.22))
 	progress_y[ball_index] = positions[ball_index].y
 	stuck_ticks[ball_index] = 0
 	ball_save_count += 1
@@ -734,11 +779,14 @@ func _resolve_bumpers(ball_index: int, pos: Vector2, vel: Vector2) -> void:
 		pos = bumper_pos + normal * (min_dist + 0.0003)
 		var kick := bumper_kicks[index]
 		var award := int(bumper_awards[index])
-		if bumper_battery_hits_remaining > 0:
+		if bumper_battery_hits_remaining > 0 and tick >= int(bumper_ready_tick[index]):
 			kick *= maxf(1.0, float(bumper_battery_kick_percent) / 100.0)
 			award += maxi(1, int(round(float(maxi(1, award) * bumper_battery_award_percent) / 100.0)))
 			bumper_battery_hits_remaining -= 1
-		vel = _bounce_velocity(ball_index, vel, normal, float(bumper_restitution[index]), 0.0) + kick
+		vel = _bounce_velocity(ball_index, vel, normal, float(bumper_restitution[index]), 0.0)
+		if tick >= int(bumper_ready_tick[index]):
+			# A pop bumper fires away from the point of contact.
+			vel += normal*kick.length()*0.69+kick*0.22
 		positions[ball_index] = pos
 		velocities[ball_index] = _clamped_velocity(vel)
 		collision_count += 1
@@ -805,54 +853,50 @@ func _resolve_rects(ball_index: int, pos: Vector2) -> void:
 			return
 
 
-func _resolve_flippers(ball_index: int, pos: Vector2, vel: Vector2) -> void:
-	_update_flipper_windows(pos, vel)
-	if not flipper_left_pressed and not flipper_right_pressed:
-		return
-	for index in range(flipper_positions.size()):
-		var side := int(flipper_sides[index])
-		if side < 0 and not flipper_left_pressed:
-			continue
-		if side > 0 and not flipper_right_pressed:
-			continue
-		if tick < int(flipper_ready_tick[index]):
-			continue
-		var delta := pos - flipper_positions[index]
-		var min_dist := ball_radius + float(flipper_radii[index])
-		var within_window := tick <= int(flipper_window_until_tick[index]) and _in_flipper_approach(pos, vel, side)
-		if delta.length_squared() >= min_dist * min_dist and not within_window:
-			continue
-		if within_window and delta.length_squared() >= min_dist * min_dist:
-			pos = flipper_positions[index] + Vector2(float(-side) * 0.035, -0.020)
-		vel = flipper_kicks[index] + Vector2(float(-side) * 0.15, 0.0)
-		flipper_ready_tick[index] = tick + 18
-		positions[ball_index] = pos
-		velocities[ball_index] = _clamped_velocity(vel)
-		flipper_rescue_count += 1
-		collision_count += 1
-		_register_event(EVENT_FLIPPER, 4000 + index, ball_index, 0, pos)
+const STROKE_TICKS := 30
+const BAT_LENGTH := 0.238
 
 
-func _update_flipper_windows(pos: Vector2, vel: Vector2) -> void:
-	if vel.y < 0.12:
-		return
-	for index in range(flipper_positions.size()):
-		var side := int(flipper_sides[index])
-		if not _in_flipper_approach(pos, vel, side):
-			continue
-		if tick > int(flipper_window_until_tick[index]):
+func _step_flippers() -> void:
+	for i in flipper_positions.size():
+		var pressed := flipper_left_pressed if flipper_sides[i]<0 else flipper_right_pressed
+		if pressed and tick>=flipper_ready_tick[i] and not tilted:
+			flipper_ready_tick[i] = tick+STROKE_TICKS
 			flipper_window_count += 1
-		flipper_window_until_tick[index] = maxi(int(flipper_window_until_tick[index]), tick + 18)
 
 
-func _in_flipper_approach(pos: Vector2, _vel: Vector2, side: int) -> bool:
-	if pos.y < 0.760 or pos.y > 0.965:
-		return false
-	if side < 0:
-		return pos.x <= 0.300
-	if side > 0:
-		return pos.x >= 0.700
-	return false
+# Derive the blade position from the saved cooldown. Rendering, collisions
+# and a resumed bonus all use the same arc around the rubber's pivot.
+func flipper_arm(i: int, when: float) -> Vector2:
+	var age := when - flipper_ready_tick[i] + STROKE_TICKS
+	var lift := smoothstep(0.0,9.0,age)*(1.0-smoothstep(13.0,STROKE_TICKS,age))
+	var angle := lerpf(0.295,-0.48,lift)
+	return Vector2(-flipper_sides[i]*cos(angle),sin(angle))*BAT_LENGTH
+
+
+func _resolve_flippers(ball: int, fraction: float) -> void:
+	for i in flipper_positions.size():
+		var pivot := flipper_positions[i]
+		var arm := flipper_arm(i,tick+fraction)
+		var offset := positions[ball]-pivot
+		var along := clampf(offset.dot(arm)/arm.length_squared(),0.0,1.0)
+		var delta := offset-arm*along
+		var radius := ball_radius+flipper_radii[i]*(1.0-0.37*along)
+		if delta.length_squared()>=radius*radius:
+			continue
+		var normal := delta.normalized() if delta.length_squared()>EPSILON else Vector2.UP
+		positions[ball] = pivot+arm*along+normal*(radius+0.0001)
+		var contact_velocity := (flipper_arm(i,tick+1)-flipper_arm(i,tick))*along/FIXED_DT
+		var relative := velocities[ball]-contact_velocity
+		if relative.dot(normal)>=0:
+			continue
+		var bounced := _bounce_velocity(ball,relative,normal,0.53,0.0)+contact_velocity
+		velocities[ball] = bounced.limit_length(flipper_kicks[i].length())
+		collision_count += 1
+		if contact_velocity.y < -0.08 and normal.y<0 and tick>=flipper_window_until_tick[i]:
+			flipper_window_until_tick[i] = tick+9
+			flipper_rescue_count += 1
+			_register_event(EVENT_FLIPPER,4000+i,ball,0,positions[ball])
 
 
 func _apply_nudge() -> void:
@@ -884,17 +928,14 @@ func _decay_tilt() -> void:
 
 func _bounce_velocity(ball_index: int, vel: Vector2, normal: Vector2, restitution: float, side_bias: float) -> Vector2:
 	var vn := vel.dot(normal)
-	if vn < 0.0:
-		vel -= normal * ((1.0 + restitution) * vn)
-	else:
-		vel += normal * (0.08 * restitution)
-	var tangent := Vector2(-normal.y, normal.x)
-	var spin := float(spins[ball_index])
-	var tangential := vel.dot(tangent)
-	spin = clampf(spin * 0.76 + tangential * 0.018 + side_bias, -0.45, 0.45)
-	spins[ball_index] = spin
-	vel += tangent * (spin * 0.070 + side_bias)
-	return vel
+	if vn>=0.0:
+		return vel
+	var tangent := Vector2(-normal.y,normal.x)
+	var normal_impulse := -(1.0+restitution)*vn
+	var slip := vel.dot(tangent)-spins[ball_index]
+	var friction := clampf(-slip/3.5, -normal_impulse*0.12, normal_impulse*0.12)
+	spins[ball_index] = clampf(spins[ball_index]-friction*2.5,-1.5,1.5)
+	return vel+normal*normal_impulse+tangent*(friction+side_bias)
 
 
 func _drain_ball(ball_index: int, event_type: int, element_index: int, pos: Vector2) -> void:
@@ -908,14 +949,13 @@ func _drain_ball(ball_index: int, event_type: int, element_index: int, pos: Vect
 func _register_event(event_type: int, element_index: int, ball_index: int, award: int, pos: Vector2) -> void:
 	if events_this_tick >= max_events_per_tick:
 		return
-	var effective_award := 0
-	var gross_award := 0
-	if award > 0 and total_awarded < session_cap:
-		gross_award = maxi(0, award * session_multiplier)
-		effective_award = mini(session_cap - total_awarded, gross_award)
-		total_awarded += effective_award
-	elif award > 0:
-		gross_award = maxi(0, award * session_multiplier)
+	# Keep fractional credit between contacts and through saves. A 2-credit
+	# launch has the same scoring opportunities as a max-bet launch.
+	point_carry += maxi(0,award)*session_multiplier*stake
+	var gross_award := point_carry / points_per_bet
+	point_carry %= points_per_bet
+	var effective_award := mini(session_cap-total_awarded,gross_award)
+	total_awarded += effective_award
 	gross_awarded += gross_award
 	event_ticks[event_write_index] = tick
 	event_types[event_write_index] = event_type

@@ -22,7 +22,7 @@ const LAUNCH_METER_DEFAULT_SWEET_POWER := 82
 const LAUNCH_METER_SWEET_WIDTH := 3
 const LAUNCH_METER_GOOD_WIDTH := 8
 const LAUNCH_METER_WILD_WIDTH := 22
-const LIVE_SPEED_MULTIPLIER := 2.0
+const LIVE_SPEED_MULTIPLIER := 1.0
 const LIVE_FIXED_TICK_MSEC := SimScript.FIXED_DT * 1000.0
 const MAX_LIVE_TICKS_PER_REFRESH := 16
 
@@ -61,6 +61,11 @@ class RuntimeSession:
 	var cached_view: Dictionary = {}
 
 
+static func _scoring(mode: String, stake: int, cap: int) -> Dictionary:
+	var points := 84 if mode == "em_bumper_drop" else 210 if mode == "lane_multiball" else 280
+	return {"cap":cap, "stake":stake, "points_per_bet":points}
+
+
 func open(machine: Dictionary, mode: String, stake: int, rng: RngStream, params: Dictionary = {}) -> Dictionary:
 	var session_seed := rng.randi_range(1, 2140000000)
 	var session_id := "pinball:%s:%s:%d" % [str(machine.get("format_id", "")), mode, session_seed]
@@ -70,7 +75,7 @@ func open(machine: Dictionary, mode: String, stake: int, rng: RngStream, params:
 	var compiled: Dictionary = template.get("compiled", {})
 	var sim := SimScript.new()
 	var cap := maxi(1, int(params.get("cap", stake * 12)))
-	sim.configure(compiled, session_seed, {"cap": cap})
+	sim.configure(compiled, session_seed, _scoring(mode,stake,cap))
 	_store_session(session_id, sim, layout, compiled, template.get("layout_view", {}))
 	var total_balls := maxi(1, int(params.get("ball_budget", _ball_budget_for_mode(mode, stake))) + ItemsScript.ball_budget_bonus(item_effects))
 	var skill_width := maxi(LAUNCH_METER_SWEET_WIDTH, int(round(float(compiled.get("skill_width", 0.03)) * 100.0)))
@@ -91,6 +96,7 @@ func open(machine: Dictionary, mode: String, stake: int, rng: RngStream, params:
 		"feature_total": 0,
 		"feature_score": 0,
 		"awarded": 0,
+		"launches_used": 0,
 		"remaining_steps": total_balls,
 		"total_steps": total_balls,
 		"balls_remaining": total_balls,
@@ -183,29 +189,34 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 	var launched_now := false
 	if action_id == "slot_bonus_left":
 		if live_before:
-			sim.set_controls(-0.55, 0.0, true, false)
+			sim.set_controls(0.0, 0.0, true, sim.flipper_right_pressed)
 			_log_input(active, action_id)
-			message = "Left nudge."
+			message = "Left flipper."
 		else:
 			_adjust_aim(active, mode, -AIM_STEP)
 			machine["active_bonus"] = active
 			return _bonus_step_result(false, 0, "Aim left.", active)
 	elif action_id == "slot_bonus_right":
 		if live_before:
-			sim.set_controls(0.55, 0.0, false, true)
+			sim.set_controls(0.0, 0.0, sim.flipper_left_pressed, true)
 			_log_input(active, action_id)
-			message = "Right nudge."
+			message = "Right flipper."
 		else:
 			_adjust_aim(active, mode, AIM_STEP)
 			machine["active_bonus"] = active
 			return _bonus_step_result(false, 0, "Aim right.", active)
 	elif action_id == "slot_bonus_tilt":
-		sim.set_controls(1.0, 1.0, true, true)
+		sim.set_controls(-0.68 if sim.nudge_count%2==0 else 0.68, 0.85, sim.flipper_left_pressed, sim.flipper_right_pressed)
 		_log_input(active, action_id)
 		message = "Tilt nudge."
 	elif action_id == "slot_bonus_launch":
 		if not live_before and int(active.get("balls_remaining", 0)) > 0:
 			_refresh_launch_state(active, mode, true, ui_state)
+			if sim.tilted:
+				sim.tilted = false
+				sim.tilt_meter = 0.0
+				sim.nudge_pending = false
+			active["launches_used"] = int(active.get("launches_used",sim.balls_launched))+1
 			sim.launch_ball(_launch_params(active, mode))
 			launched_now = true
 			if mode == "video_feature" and int(_dict(sim.compact_snapshot()).get("balls_launched", 0)) == 1:
@@ -220,10 +231,11 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 	else:
 		message = "Pinball physics."
 	var live_display := _live_display(ui_state)
+	_sync_sequences(active,sim)
 	var ticks_to_run := _ticks_for_step(active, sim, live_display)
 	if ticks_to_run > 0 and sim.active_ball_count() > 0:
 		active["physics_tick_budget"] = ticks_to_run
-		_run_ticks_with_trajectory(sim, ticks_to_run, local_trajectory, live_display)
+		_run_ticks_with_trajectory(active, sim, ticks_to_run, local_trajectory)
 	if live_display and launched_now:
 		# Establish the wall-clock origin when the ball launches.
 		var live_msec := maxi(0, int(ui_state.get("drunk_scaled_surface_time_msec", ui_state.get("surface_time_msec", ui_state.get("slot_visual_time_msec", 0)))))
@@ -236,10 +248,11 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 	if not live_display and bool(active.get("headless", false)):
 		var drain_deadline_tick := int(sim.tick) + int(sim.max_ticks)
 		while sim.active_ball_count() > 0 and int(sim.tick) < drain_deadline_tick:
-			_run_ticks_with_trajectory(sim, 6, local_trajectory, false)
+			_run_ticks_with_trajectory(active, sim, 6, local_trajectory)
 	var base_events: Array = sim.event_log_since(before_events)
-	active["sequence_events"] = []
-	_apply_mode_progress(active, sim, mode, base_events)
+	_publish_progress(active,sim)
+	sim.sequence_progress = {}
+	ItemsScript.apply_event_hooks(active,sim,mode,base_events)
 	local_events = base_events + _sequence_events_to_log(_array(active.get("sequence_events", [])), base_events, sim)
 	local_events.append_array(_hook_events_to_log(_array(active.get("pinball_item_hooks", [])).slice(before_hooks), base_events, sim))
 	var step_award := maxi(0, int(sim.total_awarded) - before_total)
@@ -296,25 +309,28 @@ static func surface_refresh(active: Dictionary, surface_time_msec: int) -> Dicti
 				result["pinball_replay_query"] = false
 		for _i in range(ticks_to_run):
 			sim.step_tick()
+			_sync_sequences(result,sim)
+		_publish_progress(result,sim)
 		if ticks_to_run > 0:
 			if runtime != null:
 				runtime.cached_view_tick = -1
 		result["physics_tick_budget"] = ticks_to_run
 		var snapshot: Dictionary = sim.compact_snapshot()
 		var total_steps: int = maxi(1, int(result.get("total_steps", 1)))
-		var launched: int = clampi(int(snapshot.get("balls_launched", 0)), 0, total_steps)
+		var launched: int = clampi(int(active.get("launches_used",snapshot.get("balls_launched",0))), 0, total_steps)
 		var live_count: int = int(sim.active_ball_count())
 		var balls_remaining: int = maxi(0, total_steps - launched)
 		result["balls_remaining"] = balls_remaining
 		result["remaining_steps"] = balls_remaining + live_count
 		result["active_ball_count"] = live_count
 		result["launch_in_progress"] = live_count > 0
+		result["feature_total"] = snapshot.total_awarded
 		result["pinball_live_speed_multiplier"] = LIVE_SPEED_MULTIPLIER
 		result["pinball_view"] = _cached_live_view(runtime, result, sim)
 		result["event_log"] = _tail_array_shallow(result.get("event_log", []), 24)
 		var live_positions: Array = sim.active_position_log() if ticks_to_run > 0 else []
 		result["trajectory"] = _sampled_array_shallow(_array_static(result.get("trajectory", [])) + live_positions, 32)
-		result["display_event_log"] = _tail_array_shallow(result.get("display_event_log", []), 8)
+		result["display_event_log"] = _tail_array_shallow(result.pinball_view.events, 8)
 		result["display_trajectory"] = _sampled_array_shallow(_array_static(result.get("display_trajectory", [])) + live_positions, 12)
 		result["history"] = []
 	elif sim == null and bool(result.get("active", false)):
@@ -337,7 +353,7 @@ static func live_status(active: Dictionary) -> Dictionary:
 	if sim != null:
 		active_count = sim.active_ball_count()
 		var total_steps := maxi(1, int(active.get("total_steps", 1)))
-		var launched := clampi(int(sim.balls_launched), 0, total_steps)
+		var launched := clampi(int(active.get("launches_used",sim.balls_launched)), 0, total_steps)
 		balls_remaining = maxi(0, total_steps - launched)
 		remaining_steps = balls_remaining + active_count
 		runtime_tick = int(sim.tick)
@@ -359,7 +375,7 @@ func _refresh_active(active: Dictionary, sim, local_events: Array, local_traject
 	active.erase(DURABLE_RUNTIME_KEY)
 	var snapshot: Dictionary = sim.compact_snapshot()
 	var total_steps := maxi(1, int(active.get("total_steps", 1)))
-	var launched := clampi(int(snapshot.get("balls_launched", 0)), 0, total_steps)
+	var launched := clampi(int(active.get("launches_used",snapshot.get("balls_launched",0))), 0, total_steps)
 	var live_count := int(snapshot.get("active_ball_count", 0))
 	var balls_remaining := maxi(0, total_steps - launched)
 	active["feature_total"] = int(snapshot.get("total_awarded", 0))
@@ -568,7 +584,7 @@ static func _session_for(active: Dictionary):
 	var layout: Dictionary = template.get("layout", {})
 	var compiled: Dictionary = template.get("compiled", {})
 	var sim := SimScript.new()
-	sim.configure(compiled, int(active.get("runtime_seed", 1)), {"cap": int(active.get("session_cap", 500))})
+	sim.configure(compiled, int(active.get("runtime_seed", 1)), _scoring(active.mode, active.stake, active.session_cap))
 	_restore_session_progress(active, sim)
 	_store_session(session_id, sim, layout, compiled, template.get("layout_view", {}))
 	return sim
@@ -664,7 +680,7 @@ static func complete_durable_runtime_checkpoint_valid(active: Dictionary, checkp
 	var modifiers: Dictionary = ItemsScript.compile_modifiers(active["pinball_item_effects"] as Dictionary)
 	var template := _compile_board_template(mode, modifiers)
 	var sim := SimScript.new()
-	sim.configure(template.get("compiled", {}), int(active.get("runtime_seed", 0)), {"cap": int(active.get("session_cap", 0))})
+	sim.configure(template.get("compiled", {}), int(active.get("runtime_seed", 0)), _scoring(active.mode, active.stake, active.session_cap))
 	# V1 shape matching cannot authenticate board provenance.
 	return sim.complete_transaction_snapshot_valid(decoded as Dictionary)
 
@@ -705,7 +721,7 @@ static func restore_runtime_transaction_checkpoint(active: Dictionary, checkpoin
 	var layout: Dictionary = template.get("layout", {})
 	var compiled: Dictionary = template.get("compiled", {})
 	var sim := SimScript.new()
-	sim.configure(compiled, int(active.get("runtime_seed", 1)), {"cap": int(active.get("session_cap", 500))})
+	sim.configure(compiled, int(active.get("runtime_seed", 1)), _scoring(active.mode, active.stake, active.session_cap))
 	var sim_snapshot: Dictionary = checkpoint.get("sim", {}) if typeof(checkpoint.get("sim", {})) == TYPE_DICTIONARY else {}
 	if not sim.restore_transaction_snapshot(sim_snapshot):
 		return false
@@ -773,19 +789,52 @@ static func _restore_session_progress(active: Dictionary, sim) -> void:
 	sim.max_active_seen = maxi(int(active.get("max_active_count", 0)), int(debug.get("max_active_seen", 0)))
 
 
-func _run_ticks_with_trajectory(sim, ticks_to_run: int, trajectory: Array, _local_time: bool) -> void:
+func _run_ticks_with_trajectory(active: Dictionary, sim, ticks_to_run: int, trajectory: Array) -> void:
 	for index in range(maxi(0, ticks_to_run)):
 		sim.step_tick()
+		_sync_sequences(active,sim)
 		if index % 3 == 0 or sim.active_ball_count() == 0:
 			trajectory.append_array(sim.active_position_log())
 
 
-func _apply_mode_progress(active: Dictionary, sim, mode: String, events: Array) -> void:
-	if events.is_empty():
+# Score at the tick of contact, even if the player never taps a flipper.
+# Keep the uncommitted changes in the same checkpoint as the live balls.
+const PROGRESS_FIELDS := [
+	"sequencer_state", "lane_locks", "lit_jackpots", "multiball_started", "video_super_jackpot_lit",
+	"video_multiball_ready", "video_targets", "combo_state", "lit", "sequence_events",
+	"video_completed_banks", "video_super_jackpots", "video_jackpots", "video_auto_multiball_armed",
+]
+
+
+static func _sync_sequences(active: Dictionary, sim) -> void:
+	var cursor := maxi(int(sim.sequence_count),int(active.get("last_event_count",0)))
+	if cursor>=sim.event_total_count:
 		return
-	var sequencer: Object = _sequencer()
-	sequencer.apply(active, sim, mode, events)
-	ItemsScript.apply_event_hooks(active, sim, mode, events)
+	var events: Array = sim.event_log_since(cursor)
+	sim.sequence_count = sim.event_total_count
+	var progress: Dictionary = sim.sequence_progress
+	if progress.is_empty():
+		for key in PROGRESS_FIELDS:
+			if active.has(key):
+				progress[key] = active[key]
+		progress["sequencer_state"] = _dict_static(active.get("sequencer_state",{})).duplicate(true)
+		progress["sequence_events"] = []
+		for key in ["board_id","stake","session_cap","pinball_item_effects"]:
+			if active.has(key):
+				progress[key] = active[key]
+	var awards: Array = progress.sequence_events
+	_sequencer().apply(progress,sim,str(active.mode),events)
+	awards.append_array(progress.sequence_events)
+	progress["sequence_events"] = awards.slice(-24) if awards.size()>24 else awards
+
+
+static func _publish_progress(active: Dictionary, sim) -> void:
+	if sim.sequence_progress.is_empty():
+		active["sequence_events"] = []
+		return
+	for key in PROGRESS_FIELDS:
+		if sim.sequence_progress.has(key):
+			active[key] = sim.sequence_progress[key]
 
 
 func _view_for(active: Dictionary, sim, local_events: Array, local_trajectory: Array) -> Dictionary:
@@ -796,7 +845,8 @@ static func _cached_live_view(runtime: RuntimeSession, active: Dictionary, sim) 
 	if runtime != null and runtime.cached_view_tick == int(sim.tick) and not runtime.cached_view.is_empty():
 		return runtime.cached_view
 	var balls: Array = sim.active_position_log()
-	var view: Dictionary = _view_for_static(active, sim, [], balls, balls, runtime.layout_view if runtime != null else {})
+	var events: Array = sim.event_log_since(maxi(0,sim.event_total_count-16))
+	var view: Dictionary = _view_for_static(active, sim, events, balls, balls, runtime.layout_view if runtime != null else {})
 	if runtime != null:
 		runtime.cached_view_tick = int(sim.tick)
 		runtime.cached_view = view
@@ -814,6 +864,11 @@ static func _view_for_static(active: Dictionary, sim, local_events: Array, local
 	return {
 		"layout": layout,
 		"balls": balls,
+		"flipper_arms": [sim.flipper_arm(0,sim.tick+1),sim.flipper_arm(1,sim.tick+1)],
+		"tilt": clampf(sim.tilt_meter/sim.tilt_threshold,0.0,1.0),
+		"tilted": sim.tilted,
+		"multiplier": sim.session_multiplier,
+		"points_per_bet": sim.points_per_bet,
 		"events": local_events,
 		"trajectory": local_trajectory,
 		"time": float(sim.tick) * SimScript.FIXED_DT,
@@ -865,10 +920,11 @@ static func _layout_view(layout: Dictionary) -> Dictionary:
 		var flipper: Dictionary = _dict_static(flipper_value)
 		var pos: Vector2 = flipper.get("position", Vector2.ZERO)
 		var side := int(flipper.get("side", 0))
-		elements.append({"id": str(flipper.get("id", "")), "type": "flipper", "shape": "segment", "a": pos + Vector2(float(side) * 0.08, 0.02), "b": pos + Vector2(float(-side) * 0.08, -0.02), "pivot": pos, "rest_tip": pos + Vector2(float(-side) * 0.08, -0.02), "active_tip": pos + Vector2(float(-side) * 0.11, -0.07)})
+		elements.append({"id": str(flipper.get("id", "")), "type":"flipper", "side":side, "pivot":pos, "radius":flipper.radius})
 	return {
 		"id": str(layout.get("id", "")),
-		"board_style": "plinko",
+		"board_style": "pinball",
+		"ball_radius": layout.ball_radius,
 		"archetype": str(layout.get("mode", "")),
 		"board_title": str(layout.get("title", "")),
 		"gravity": Vector2(0.0, float(layout.get("gravity", 3.15))),
@@ -881,7 +937,7 @@ static func _layout_view(layout: Dictionary) -> Dictionary:
 
 
 func _refresh_launch_state(active: Dictionary, mode: String, sampled: bool, ui_state: Dictionary) -> void:
-	var skill := _launch_skill_snapshot(active, mode, int(ui_state.get("surface_time_msec", 0)), int(active.get("launch_power", 70)), sampled)
+	var skill := _launch_skill_snapshot(active, mode, int(ui_state.get("drunk_scaled_surface_time_msec", ui_state.get("surface_time_msec", 0))), int(active.get("launch_power", 70)), sampled)
 	active["launch_skill"] = skill
 	if sampled:
 		active["last_launch_skill"] = skill.duplicate(true)

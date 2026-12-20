@@ -5,17 +5,20 @@ extends RefCounted
 
 static func bumper_alley() -> Dictionary:
 	var pegs: Array = []
-	_add_peg_pyramid(pegs, "alley_peg", 6, 5, 8, 0.18, 0.098, 0.18, 0.82, 1, 0.013)
+	_add_posts(pegs,"alley",[
+		Vector2(.19,.17), Vector2(.36,.18), Vector2(.5,.21), Vector2(.26,.29),
+		Vector2(.42,.32), Vector2(.11,.38), Vector2(.21,.44), Vector2(.47,.47),
+		Vector2(.16,.59), Vector2(.5,.61), Vector2(.08,.72)])
 	return {
 		"id": "bumper_alley",
 		"mode": "em_bumper_drop",
 		"title": "Bumper Alley",
 		"summary": "Fast EM-style peg pyramid with twin pop bumpers, slingshots, a skill saucer, and pocket-row returns.",
-		"gravity": 6.20,
-		"ball_radius": 0.013,
+		"gravity": 2.65,
+		"ball_radius": 0.017,
 		"peg_restitution": 0.56,
 		"wall_restitution": 0.40,
-		"linear_damping": 0.996,
+		"linear_damping": 0.997,
 		"max_speed": 10.0,
 		"max_ticks": 660,
 		"max_balls": 12,
@@ -40,7 +43,7 @@ static func bumper_alley() -> Dictionary:
 			_sensor("skill_saucer", "skill", Vector2(0.84, 0.225), 0.056, 18, {"kick": Vector2(-0.80, 1.10), "cooldown_ticks": 24, "label": "SKILL"}),
 			_sensor("left_sling", "slingshot", Vector2(0.24, 0.74), 0.056, 4, {"kick": Vector2(1.70, -1.55), "cooldown_ticks": 10, "label": "SLING"}),
 			_sensor("right_sling", "slingshot", Vector2(0.76, 0.74), 0.056, 4, {"kick": Vector2(-1.70, -1.55), "cooldown_ticks": 10, "label": "SLING"}),
-			_sensor("return_launcher", "launcher", Vector2(0.50, 0.805), 0.054, 6, {"kick": Vector2(0.25, -2.35), "cooldown_ticks": 18, "label": "UP"}),
+			_sensor("return_launcher", "launcher", Vector2(0.50, 0.760), 0.045, 6, {"kick": Vector2(0.25, -2.35), "cooldown_ticks": 18, "label": "UP"}),
 			_sensor("double_left", "gate", Vector2(0.36, 0.645), 0.044, 3, {"cooldown_ticks": 24, "label": "2X"}),
 			_sensor("double_right", "gate", Vector2(0.64, 0.645), 0.044, 3, {"cooldown_ticks": 24, "label": "2X"}),
 		],
@@ -54,8 +57,8 @@ static func bumper_alley() -> Dictionary:
 			_rect("right_outlane", "drain", Rect2(Vector2(0.925, 0.915), Vector2(0.075, 0.110)), 0),
 		],
 		"flippers": [
-			{"id": "left_flipper", "side": -1, "position": Vector2(0.14, 0.845), "radius": 0.095, "kick": Vector2(1.45, -3.25)},
-			{"id": "right_flipper", "side": 1, "position": Vector2(0.86, 0.845), "radius": 0.095, "kick": Vector2(-1.45, -3.25)},
+			{"id": "left_flipper", "side": -1, "position": Vector2(0.17, 0.817), "radius": 0.017, "kick": Vector2(1.45, -3.25)},
+			{"id": "right_flipper", "side": 1, "position": Vector2(0.83, 0.817), "radius": 0.017, "kick": Vector2(-1.45, -3.25)},
 		],
 		"sequences": ["skill_shot", "bumper_streak", "alley_loop"],
 	}
@@ -63,17 +66,20 @@ static func bumper_alley() -> Dictionary:
 
 static func lock_cascade() -> Dictionary:
 	var pegs: Array = []
-	_add_peg_pyramid(pegs, "cascade_peg", 7, 6, 10, 0.145, 0.088, 0.13, 0.87, 1, 0.0125)
+	_add_posts(pegs,"lock",[
+		Vector2(.29,.16), Vector2(.42,.17), Vector2(.14,.24), Vector2(.32,.29),
+		Vector2(.09,.38), Vector2(.183,.43), Vector2(.44,.49),
+		Vector2(.13,.53), Vector2(.36,.595), Vector2(.33,.706)])
 	return {
 		"id": "lock_cascade",
 		"mode": "lane_multiball",
 		"title": "Lock & Cascade",
 		"summary": "Dense modern board with two lock gates, a splitter, multiplier gate, portal re-entry, and jackpot cup.",
-		"gravity": 6.45,
-		"ball_radius": 0.013,
+		"gravity": 2.88,
+		"ball_radius": 0.017,
 		"peg_restitution": 0.60,
 		"wall_restitution": 0.44,
-		"linear_damping": 0.996,
+		"linear_damping": 0.997,
 		"max_speed": 10.4,
 		"max_ticks": 760,
 		"max_balls": 12,
@@ -100,9 +106,9 @@ static func lock_cascade() -> Dictionary:
 			_sensor("right_lock", "launcher", Vector2(0.78, 0.59), 0.062, 10, {"kick": Vector2(-0.95, -2.05), "cooldown_ticks": 18, "label": "LOCK"}),
 			_sensor("splitter", "skill", Vector2(0.50, 0.245), 0.058, 14, {"kick": Vector2(0.0, 1.30), "cooldown_ticks": 18, "label": "SPLIT"}),
 			_sensor("multiplier_gate", "gate", Vector2(0.50, 0.705), 0.052, 6, {"kick": Vector2(0.0, -1.25), "cooldown_ticks": 20, "label": "GATE"}),
-			_sensor("portal_return", "launcher", Vector2(0.86, 0.785), 0.052, 8, {"kick": Vector2(-1.25, -2.50), "cooldown_ticks": 24, "label": "PORT"}),
-			_sensor("left_sling", "slingshot", Vector2(0.25, 0.78), 0.056, 4, {"kick": Vector2(1.70, -1.45), "cooldown_ticks": 10, "label": "SLING"}),
-			_sensor("right_sling", "slingshot", Vector2(0.75, 0.78), 0.056, 4, {"kick": Vector2(-1.70, -1.45), "cooldown_ticks": 10, "label": "SLING"}),
+			_sensor("portal_return", "launcher", Vector2(0.9, 0.716), 0.052, 8, {"kick": Vector2(-1.25, -2.50), "cooldown_ticks": 24, "label": "PORT"}),
+			_sensor("left_sling", "slingshot", Vector2(0.25, 0.726), 0.056, 4, {"kick": Vector2(1.70, -1.45), "cooldown_ticks": 10, "label": "SLING"}),
+			_sensor("right_sling", "slingshot", Vector2(0.75, 0.726), 0.056, 4, {"kick": Vector2(-1.70, -1.45), "cooldown_ticks": 10, "label": "SLING"}),
 		],
 		"rects": [
 			_rect("left_outlane", "drain", Rect2(Vector2(0.00, 0.915), Vector2(0.070, 0.110)), 0),
@@ -114,8 +120,8 @@ static func lock_cascade() -> Dictionary:
 			_rect("right_outlane", "drain", Rect2(Vector2(0.930, 0.915), Vector2(0.070, 0.110)), 0),
 		],
 		"flippers": [
-			{"id": "left_flipper", "side": -1, "position": Vector2(0.15, 0.850), "radius": 0.098, "kick": Vector2(1.55, -3.35)},
-			{"id": "right_flipper", "side": 1, "position": Vector2(0.85, 0.850), "radius": 0.098, "kick": Vector2(-1.55, -3.35)},
+			{"id": "left_flipper", "side": -1, "position": Vector2(0.17, 0.817), "radius": 0.017, "kick": Vector2(1.55, -3.35)},
+			{"id": "right_flipper", "side": 1, "position": Vector2(0.83, 0.817), "radius": 0.017, "kick": Vector2(-1.55, -3.35)},
 		],
 		"sequences": ["locks_multiball", "cascade", "jackpot", "portal_combo"],
 	}
@@ -123,17 +129,20 @@ static func lock_cascade() -> Dictionary:
 
 static func jackpot_works() -> Dictionary:
 	var pegs: Array = []
-	_add_peg_pyramid(pegs, "works_peg", 8, 7, 11, 0.130, 0.078, 0.12, 0.88, 1, 0.012)
+	_add_posts(pegs,"works",[
+		Vector2(.32,.16), Vector2(.5,.195), Vector2(.115,.25), Vector2(.38,.27),
+		Vector2(.16,.355), Vector2(.083,.52), Vector2(.27,.54), Vector2(.42,.666),
+		Vector2(.09,.71)])
 	return {
 		"id": "jackpot_works",
 		"mode": "video_feature",
 		"title": "Jackpot Works",
 		"summary": "High-volatility lab board with A-B-C target bank, launchers, spinner lane, super lane, and risk cup.",
-		"gravity": 6.80,
-		"ball_radius": 0.013,
+		"gravity": 3.05,
+		"ball_radius": 0.017,
 		"peg_restitution": 0.58,
 		"wall_restitution": 0.46,
-		"linear_damping": 0.996,
+		"linear_damping": 0.997,
 		"max_speed": 10.8,
 		"max_ticks": 840,
 		"max_balls": 12,
@@ -175,8 +184,8 @@ static func jackpot_works() -> Dictionary:
 			_rect("right_outlane", "drain", Rect2(Vector2(0.930, 0.915), Vector2(0.070, 0.110)), 0),
 		],
 		"flippers": [
-			{"id": "left_flipper", "side": -1, "position": Vector2(0.15, 0.850), "radius": 0.100, "kick": Vector2(1.65, -3.45)},
-			{"id": "right_flipper", "side": 1, "position": Vector2(0.85, 0.850), "radius": 0.100, "kick": Vector2(-1.65, -3.45)},
+			{"id": "left_flipper", "side": -1, "position": Vector2(0.17, 0.817), "radius": 0.017, "kick": Vector2(1.65, -3.45)},
+			{"id": "right_flipper", "side": 1, "position": Vector2(0.83, 0.817), "radius": 0.017, "kick": Vector2(-1.65, -3.45)},
 		],
 		"sequences": ["qualify_super", "super_jackpot", "video_multiball", "jackpot_works"],
 	}
@@ -194,24 +203,12 @@ static func by_id(board_id: String) -> Dictionary:
 			return bumper_alley()
 
 
-static func _add_peg_pyramid(elements: Array, prefix: String, rows: int, min_columns: int, max_columns: int, y_start: float, y_step: float, x_min: float, x_max: float, award: int, radius: float) -> void:
-	for row in range(maxi(1, rows)):
-		var columns := clampi(min_columns + row, min_columns, max_columns)
-		var row_width := x_max - x_min
-		var inset := 0.0 if row % 2 == 0 else row_width / float(maxi(2, columns)) * 0.5
-		for column in range(columns):
-			var ratio := float(column) / float(maxi(1, columns - 1))
-			var x := lerpf(x_min + inset, x_max - inset, ratio)
-			var y := y_start + float(row) * y_step
-			var id := "%s_%02d_%02d" % [prefix, row, column]
-			elements.append({
-				"id": id,
-				"position": Vector2(x, y),
-				"radius": radius,
-				"award": award,
-				"bias": _hash_signed(id) * 0.030,
-				"restitution": 0.56,
-			})
+static func _add_posts(elements: Array, prefix: String, positions: Array) -> void:
+	for p: Vector2 in positions:
+		for side in (1 if p.x==0.5 else 2):
+			var id := "%s_post_%d" % [prefix,elements.size()]
+			elements.append(_circle(id, Vector2(p.x if side==0 else 1.0-p.x,p.y), 0.013, 1,
+				{"bias": _hash_signed(id)*0.01, "restitution": 0.69}))
 
 
 static func _circle(id: String, position: Vector2, radius: float, award: int, extras: Dictionary = {}) -> Dictionary:
