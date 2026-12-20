@@ -2,6 +2,11 @@
 
 All notable public release changes for Beat the House are recorded here.
 
+## Unreleased
+
+- Play Baccarat in the room you entered. Follow the running totals, see why a third card comes out, and use Rebet to restore a cleared wager.
+- Preview the Heat cost of both Baccarat cheats. Pick the most common mark to read the shoe, or remember the marks on Player cards in order for three betting tips.
+
 ## 0.7.0 – playtest build
 
 - Show only the release version on the main menu and in Settings. Copy diagnostics still includes the full commit.

@@ -4,7 +4,7 @@ extends RefCounted
 # player can judge the same footprint before and during a lift.
 const EYES := Vector2(449, 50)
 const HALF_BRIDGE := 6.0
-const CARD_SIZE := Vector2(42, 60)
+const CARD_SIZE := preload("res://scripts/games/salon_cards.gd").CARD
 const DEALER_SCALE := 0.86
 const HOLE := Rect2(Vector2(450, 136), CARD_SIZE * DEALER_SCALE)
 const DUEL_EYES := Vector2(449, 86)

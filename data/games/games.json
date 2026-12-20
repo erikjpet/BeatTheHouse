@@ -3001,7 +3001,7 @@
     "asset_path": "res://assets/art/games/baccarat.png",
     "environment_prop": "baccarat_table",
     "intro": "The shoe waits with expensive patience.",
-    "description": "Bet banker, player, or bad instinct.",
+    "description": "Back Player or Banker to finish closest to nine, or bet on a tie or pair.",
     "legal_actions": [
       {
         "id": "deal_baccarat",
@@ -3015,7 +3015,7 @@
       {
         "id": "read_baccarat_shoe",
         "label": "Read Shoe",
-        "summary": "Memorize the dealer's shoe cues to earn a read. Mistakes draw heat.",
+        "summary": "Pick the most common mark to learn which cards are plentiful in the shoe. A wrong call adds extra Heat.",
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 8,
@@ -3029,7 +3029,7 @@
       {
         "id": "edge_sort",
         "label": "Edge Sort",
-        "summary": "Track card-back cues across hands for a short edge. Getting caught draws heat.",
+        "summary": "Remember the marks on the first two Player cards each hand. Repeat them in order for three winner predictions. Mistakes cost extra Heat.",
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 8

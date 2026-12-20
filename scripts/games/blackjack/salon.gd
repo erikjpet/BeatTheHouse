@@ -1,16 +1,11 @@
-extends "res://scripts/games/salon_trim.gd"
+extends "res://scripts/games/salon_cards.gd"
 
 const Sight := preload("res://scripts/games/blackjack/dealer_sight.gd")
 const Peek := preload("res://scripts/games/blackjack/peek.gd")
-const Card := preload("res://scripts/games/playing_card_renderer.gd")
-const Shoe := preload("res://scripts/core/card_shoe.gd")
-const PLUM := Color("#501c31")
 const CLOTH := Color("#09493f")
 const ETCH := Color(1, 0.89, 0.56, 0.34)
-const CARD := Sight.CARD_SIZE
 const WAGER := Sight.WAGER
 const BANK := Vector2(350, 143)
-const GLASS := Color("#b8e0f3")
 static var gaze_falloff: GradientTexture2D
 
 
@@ -82,59 +77,6 @@ static func shoe(s, state: Dictionary, ready: bool) -> void:
 	wash(s, Rect2(700, 151, 63, 20), Color("#41212a"), INK)
 	s.surface_label_centered("CUT" if ready else "SHOE", Rect2(701, 151, 61, 20), 10, GOLD)
 	s.surface_label_centered("%d LEFT" % int(state.get("shoe_remaining", 0)), Rect2(692, 174, 80, 16), 9, IVORY)
-
-
-static func back(s, box: Rect2) -> void:
-	s.draw_rect(box, IVORY)
-	var inside := box.grow(-2.0)
-	wash(s, inside, Color("#8b2442"), PLUM)
-	s.draw_rect(inside.grow(-2), GOLD, false, 1)
-	var c := box.get_center()
-	diamond(s, c, box.size * Vector2(0.34, 0.39), GOLD)
-	diamond(s, c, box.size * Vector2(0.29, 0.34), PLUM)
-	diamond(s, c, box.size * Vector2(0.16, 0.20), GOLD)
-	diamond(s, c, box.size * Vector2(0.09, 0.13), PLUM)
-
-
-static func card(s, data: Dictionary, at: Vector2, scale: float, height: float = 0.0, turn: float = 1.0, angle: float = 0.0, light: Vector2 = Vector2.ZERO) -> void:
-	var size := CARD * scale
-	var shadow := Rect2(at + Vector2(1.5 + height * 0.23, 2 + height * 0.12), size)
-	s.draw_rect(shadow.grow(height * 0.09), Color(0.015, 0.007, 0.025, 0.47 - minf(0.3, height * 0.011)))
-	var center := at + size * 0.5 - Vector2(0, height)
-	var width := maxf(0.038, absf(cos(PI * turn)))
-	var transformed := not is_zero_approx(angle) or width < 0.999
-	if transformed:
-		var transform: Dictionary = s.debug_design_space_transform(s.surface_board_size())
-		var factor: Vector2 = transform.scale
-		s.draw_set_transform(Vector2(transform.position) + center * factor, angle, factor * Vector2(width, 1))
-		center = Vector2.ZERO
-	var box := Rect2(center - size * 0.5, size)
-	s.draw_rect(box.grow(0.8), Color("#302029"))
-	if turn < 0.5 or bool(data.get("hidden", false)):
-		back(s, box)
-		if light.y > light.x:
-			# Paint inside the card transform, so the reflection lifts with it.
-			var sheen := Rect2(box.position + Vector2(light.x, 0), Vector2(light.y - light.x, size.y))
-			wash(s, sheen, Color(GLASS, 0.29), Color(GLASS, 0.07))
-	else:
-		var rank := int(data.get("rank", 2))
-		var suit := int(data.get("suit", 0))
-		var ink := Color("#bd1735") if suit in [1, 3] else Color("#161727")
-		wash(s, box, Color("#fffef6"), Color("#f4e6ce"))
-		s.draw_line(box.position, box.position + Vector2(size.x, 0), Color.WHITE)
-		var label_size := maxi(8, roundi(17 * scale))
-		s.surface_label_centered_plain(Shoe.rank_label(rank), Rect2(box.position + Vector2(1, 1), Vector2(21, 21) * scale), label_size, ink)
-		Card.draw_suit(s, box.position + size * Vector2(0.57, 0.62), suit, ink, scale)
-		if scale > 0.6:
-			Card.draw_suit(s, box.position + size * Vector2(0.78, 0.17), suit, ink, scale * 0.50)
-			Card.draw_suit(s, box.position + size * Vector2(0.20, 0.84), suit, ink, scale * 0.44)
-	if transformed:
-		s.surface_begin_design_space(s.surface_board_size())
-
-
-static func panel(s, box: Rect2) -> void:
-	wash(s, box, Color("#25222a"), Color("#100f19"))
-	rim(s, box, BRASS)
 
 
 # A single soft pool on the baize. Map the radial falloff onto horizontal
