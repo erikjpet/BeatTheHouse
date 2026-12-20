@@ -5,7 +5,16 @@ signal choices_changed
 const EVENT_CHOICE_TEXT_MIN_HEIGHT := 34.0
 const Escort := preload("res://scripts/ui/rourke/escort.gd")
 
+const DecisionPanel := preload("res://scripts/ui/event_decision_panel.gd")
+const ILLUSTRATED_EVENTS := [
+	"eye_in_the_sky", "pit_boss_sweep", "health_inspector", "inspector_return",
+	"lights_out", "lights_out_move", "lights_out_return", "machine_jam",
+	"door_bribe", "heat_at_exit", "lay_low_booth", "lucky_streak_temptation",
+]
+
 var escort: Escort
+var decision: DecisionPanel
+var selected_tab := ""
 
 var app: FoundationMain
 var focus_choice_id := ""
@@ -114,12 +123,21 @@ func _wager_confirmation_action_label(action_id: String, source_game_id: String 
 
 func choice_button(label: String, callback: Callable, event_id: String, choice_id: String) -> Button:
 	var button := app._button(label, _activate_choice.bind(callback))
+	_bind_choice(button, callback, event_id, choice_id)
+	return button
+
+
+func connect_choice(button: Button, callback: Callable, event_id: String, choice_id: String) -> void:
+	button.pressed.connect(_activate_choice.bind(callback))
+	_bind_choice(button, callback, event_id, choice_id)
+
+
+func _bind_choice(button: Button, callback: Callable, event_id: String, choice_id: String) -> void:
 	if not event_id.is_empty() and not choice_id.is_empty():
 		button.set_meta("event_id", event_id)
 		button.set_meta("choice_id", choice_id)
 	button.button_down.connect(capture_event_choice_popup_button_press.bind(button, callback))
 	button.button_up.connect(_defer_press_recovery)
-	return button
 
 
 func _activate_choice(callback: Callable) -> void:
@@ -195,7 +213,32 @@ func show_escort(option: Dictionary, review: String) -> bool:
 	if escort == null:
 		escort = Escort.new(app)
 		app.event_choice_popup_overlay.add_child(escort)
+		decision = escort.panel
 	return escort.present(option, review)
+
+
+func present_triggered_ticket(event_id: String, title: String, summary: String, choices: Array) -> bool:
+	if event_id not in ILLUSTRATED_EVENTS or choices.is_empty():
+		return false
+	decision = DecisionPanel.new()
+	app.event_choice_popup_overlay.add_child(decision)
+	decision.present(event_id, title, summary)
+	for choice: Dictionary in choices:
+		var id := str(choice.id)
+		var tab := decision.add_tab(str(choice.get("label", id)))
+		connect_choice(tab, _resolve_ticket.bind(event_id, id), event_id, id)
+		tab.disabled = not bool(choice.get("enabled", true))
+		tab.tooltip_text = str(choice.get("text", ""))
+		tab.accessibility_description = tab.tooltip_text
+		app._set_control_font_size(tab, 18)
+	present_event_choice_popup()
+	decision.play_in(app._reduce_motion_enabled())
+	return true
+
+
+func _resolve_ticket(event_id: String, id: String) -> void:
+	selected_tab = id
+	app.resolve_event_choice(event_id, id)
 
 
 func escort_visible() -> bool:
@@ -205,6 +248,8 @@ func escort_visible() -> bool:
 func popup_rect() -> Rect2:
 	if escort_visible():
 		return escort.get_global_rect()
+	if decision != null:
+		return decision.get_global_rect()
 	return app.event_choice_popup_panel.get_global_rect() if app.event_choice_popup_panel != null else Rect2()
 
 
@@ -217,8 +262,8 @@ func present_event_choice_popup() -> void:
 		var popup_viewport := app.get_viewport()
 		app.event_choice_popup_previous_focus_owner = popup_viewport.gui_get_focus_owner() if popup_viewport != null else null
 	var showdown := str(pending_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
-	app.rourke_call_scrim.visible = showdown
-	app.event_choice_popup_panel.visible = not showdown
+	app.rourke_call_scrim.visible = decision != null
+	app.event_choice_popup_panel.visible = decision == null
 	if escort != null:
 		escort.visible = showdown
 	app.event_choice_popup_overlay.visible = true
@@ -236,7 +281,7 @@ func event_choice_focus_controls() -> Array[Control]:
 	var controls: Array[Control] = []
 	if app.event_choice_popup_choices_list == null:
 		return controls
-	var container: Control = escort if escort_visible() else app.event_choice_popup_choices_list
+	var container: Control = decision.actions if decision != null else app.event_choice_popup_choices_list
 	for node in container.find_children("*", "Control", true, false):
 		var control := node as Control
 		if control == null or not control.is_visible_in_tree() or control.focus_mode == Control.FOCUS_NONE:
@@ -327,6 +372,11 @@ func position_event_choice_popup() -> void:
 	if escort_visible():
 		escort.fit()
 		return
+	if decision != null:
+		var available := app.event_choice_popup_overlay.size
+		decision.fit(available - Vector2(24, 24), app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+		decision.place(((available - decision.size) * 0.5).floor())
+		return
 	if app.event_choice_popup_overlay == null or app.event_choice_popup_panel == null or app.event_choice_popup_scroll == null or app.event_choice_popup_content_stack == null:
 		return
 	var overlay_rect := app.event_choice_popup_overlay.get_global_rect()
@@ -375,7 +425,16 @@ func reject_offer(message: String = "The ride could not reach its destination sa
 
 func hide_event_choice_popup(clear_snapshot: bool = true) -> void:
 	if escort != null:
-		escort.hide()
+		escort.close()
+		escort = null
+	elif decision != null:
+		if selected_tab.is_empty():
+			decision.queue_free()
+		else:
+			decision.reparent(app)
+			decision.play_out(selected_tab, app._reduce_motion_enabled())
+	selected_tab = ""
+	decision = null
 	if app.event_choice_popup_overlay != null:
 		app.event_choice_popup_overlay.visible = false
 	app.coach_guidance.sync_coach_focus_visibility()

@@ -218,8 +218,8 @@ The showdown is saveable at every phase. Every random choice uses a named
 ### Phase 1: Walk
 
 The player gets exactly one choice: keep everything, trash one run-inventory
-item, or hand one item to the Crew when the run established Crew ties. A
-well-timed discard goes unseen. Otherwise the guards have a seeded 15%
+item, or hand one item to the Crew when the run established Crew ties.
+Winning Blind Spots hides a discard. Otherwise the guards have a seeded 15%
 chance to spot it and add four Heat. The Crew returns a handed-off item
 after either successful duel ending. Failure loses it.
 
@@ -282,16 +282,29 @@ Rourke has the floor from his summons through the last hand. Pause waiting
 conversations, including their Heat timers, and block new floor encounters.
 Rourke speaks through the sequence and his table dialogue.
 
-One animated panel follows the player through the escort. The walk, scanner
-and each of three answers offer a repeating **NOW** cue. Press the chosen
-action inside the cue for four opening chips. A miss commits the same choice
-without that bonus. Wait as long as needed. Reduced motion replaces the moving
-marker with a longer, stationary cue. The cue works with audio muted.
+The escort uses the same felt counter, paper ticket, animated seal and
+cloth choice tabs as the floor interruptions. The ticket tracks both sides'
+opening bonuses. The player chooses a stake separately for each game.
 
-Save each resolved cue once. Add the total, up to 20 chips, after calculating
-the normal starting stack and its minimum. Show it under **Table terms**
-alongside any search costs. Timing cannot prevent confiscation, override a
-failed search or change the ending thresholds.
+| Game | Standard | High stakes |
+| --- | --- | --- |
+| Blind Spots | Plan four steps through the unlit lanes. | Navigate six steps with a second fork. |
+| Under Cover | Follow the lucky seven through two swaps. | Follow four faster swaps. |
+| The Bell Code | Repeat three rings in order. | Remember five rings. |
+| Two Hands | Place three cards to make two totals of 21. | Split five cards between the hands. |
+| Read the Deal | Recognize one deal from the shoe or thumb tell, or call it clean. | Read two different deals correctly. |
+
+Standard awards four chips to the player for a win or three to Rourke for a
+miss. High stakes doubles both amounts. Passing pays Rourke one chip. Neither
+side loses chips from its existing stack. There is no deadline to answer.
+The cups, bells and deal can be replayed. Reduced motion gives the player
+control of each swap and ring and shows the tell as a static clue.
+
+Settle each game once with the underlying decision. Add the bonuses after
+the normal stack calculation and minimum. **Table terms** shows both totals
+and any search costs. The games cannot prevent confiscation, override a failed
+search or change the ending thresholds. Existing saves retain four chips per
+successful timing cue and no penalty for a past miss.
 
 | Beat | What the player sees and does |
 | --- | --- |

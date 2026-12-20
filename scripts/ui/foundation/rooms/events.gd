@@ -517,7 +517,7 @@ func _pending_event_trigger_context(event_id: String) -> Dictionary:
 	return {}
 
 
-func activate_event_response_action(action_object_id: String, lifecycle_rollback: Dictionary = {}, timing_hit: bool = false) -> bool:
+func activate_event_response_action(action_object_id: String, lifecycle_rollback: Dictionary = {}, rourke_score: int = 0) -> bool:
 	if app.event_choice_resolution_pending:
 		return false
 	var payload := action_object_id.trim_prefix("event_response:")
@@ -548,7 +548,7 @@ func activate_event_response_action(action_object_id: String, lifecycle_rollback
 		_event_response_generation += 1
 		app._event_response_transaction = {"step": 0, "generation": _event_response_generation, "event_id": event_id, "choice_id": choice_id, "caller_rollback": lifecycle_rollback}
 		if event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID:
-			app._event_response_transaction["timing_hit"] = timing_hit
+			app._event_response_transaction["rourke_score"] = rourke_score
 		app.call_deferred("_advance_event_response_transaction", true, _event_response_generation)
 	else:
 		app.call_deferred("_finish_deferred_event_response_action", event_id, choice_id, lifecycle_rollback)
@@ -587,7 +587,7 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 		return
 	var transaction := app._event_response_transaction
 	# A normal frame lets the shot finish. Draining on exit still commits immediately.
-	var playing := transaction.has("timing_hit") and app.popup_choices.escort_visible() and app.popup_choices.escort.playing_outcome()
+	var playing := transaction.has("rourke_score") and app.popup_choices.escort_visible() and app.popup_choices.escort.playing_outcome()
 	if schedule_next and (playing or int(transaction.get("last_step_frame", -1)) == Engine.get_process_frames()):
 		app.get_tree().process_frame.connect(Callable(app, "_advance_event_response_transaction").bind(true, int(transaction["generation"])), CONNECT_ONE_SHOT)
 		return
@@ -605,9 +605,9 @@ func advance_event_response_transaction(schedule_next: bool = true, expected_gen
 				_finish_event_choice_action(rollback, prepared["terminal_result"])
 				_end_event_response_transaction()
 				return
-			if transaction.has("timing_hit"):
+			if transaction.has("rourke_score"):
 				var showdown: EventModule = prepared["module"]
-				showdown.rourke_timing_hit = bool(transaction["timing_hit"])
+				showdown.rourke_score = int(transaction["rourke_score"])
 			transaction["prepared"] = prepared
 			transaction["step"] = 1
 		1:

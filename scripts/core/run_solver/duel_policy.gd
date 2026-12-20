@@ -149,7 +149,9 @@ static func _visible_choice(surface: Dictionary, choices: Array, route_context: 
 	if surface.has("body_complete") and not bool(surface["body_complete"]):
 		return WAIT if route_context else ""
 	if event_id == "the_house_calls":
-		for choice in ["enter_back_room", "face_rourke"]:
+		# This policy conserves the stack and takes the disclosed one-chip
+		# pass. It has no access to hidden answers on the skill boards.
+		for choice in ["enter_back_room", "pass_challenge", "face_rourke"]:
 			if _enabled_choice(choices, choice):
 				return "click_choice %s" % choice
 		if _enabled_choice(choices, "take_the_edge"):

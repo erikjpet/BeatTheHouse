@@ -718,6 +718,8 @@ func _check_rourke_showdown(app) -> String:
 	var blackjack: GameModule = app.current_game
 	if blackjack == null or not run.grand_casino_duel_active():
 		return "The interrogation did not open the blackjack table."
+	if run.grand_casino_duel_terms().get("rourke_bonus") != 5:
+		return "The five passes did not reach the house stack across Continue."
 	var heat := run.suspicion_level()
 	var waiting := run.pending_talk_event("blackjack_counter_probe")
 	if waiting.is_empty() or not run.triggered_event_pending("eye_in_the_sky"):
@@ -975,7 +977,13 @@ func _press_rourke_choice(app, choice_id: String) -> bool:
 	var choice := _rourke_choice_button(app, choice_id)
 	if choice == null:
 		return false
-	choice.pressed.emit()
+	var skip := _rourke_choice_button(app, "pass_challenge")
+	if skip == null:
+		choice.pressed.emit()
+		skip = _rourke_choice_button(app, "pass_challenge")
+	if skip == null:
+		return false
+	skip.pressed.emit()
 	# Finish the accepted action independently of presentation time.
 	app.events.drain_event_response_before_exit()
 	await process_frame

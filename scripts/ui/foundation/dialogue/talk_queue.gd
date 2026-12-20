@@ -541,6 +541,8 @@ func _show_triggered_event_popup(entry: Dictionary) -> bool:
 		"summary": str(event_option.get("summary", "")),
 		"choices": choices,
 	})
+	if app.popup_choices.present_triggered_ticket(event_id, title, summary, choices):
+		return true
 	for choice_value in choices:
 		if typeof(choice_value) != TYPE_DICTIONARY:
 			continue
