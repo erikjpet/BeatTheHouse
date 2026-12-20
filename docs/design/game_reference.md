@@ -79,7 +79,8 @@ links to its separate export verification scene.
 | Path | Responsibility |
 | --- | --- |
 | `scripts/games/pull_tab_machine_spec.gd` | Cabinet timings, action IDs, and stock dimensions shared with presentation. |
-| `scripts/games/pull_tab_renderer.gd` | Pull Tab cabinet, controls, and ticket presentation. |
+| `scripts/games/pull_tab_renderer.gd` | Room counter, four-column dispenser, tray, stack and cash-in controls. |
+| `scripts/games/pull_tab_paper.gd` | Printed ticket art, prize chart, peeling windows and payment slips. |
 | `scripts/games/pull_tab_room_game.gd` | Room-only Pull Tab cabinet state and readouts. |
 | `scripts/games/video_poker_room_source.gd` | Room-only Video Poker cabinet state and readouts without loading playable poker. |
 | `scripts/games/video_poker_renderer.gd` | Three-cabinet video-poker glass, paytable, cards, holds, controls, ritual state, and result presentation. |

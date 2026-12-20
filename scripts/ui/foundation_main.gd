@@ -2971,11 +2971,16 @@ func _apply_focus_layout() -> void:
 	if room_focus_stage != null:
 		room_focus_stage.visible = not terminal_report
 		var target := "game:" + current_game_state_key if room_focus else ""
+		if room_focus and current_game.get_id() == "pull_tabs":
+			# The sale belongs to the staff member, with no separate room fixture.
+			var counter: Dictionary = run_state.current_environment.get("local_narrative_flags", {}).get("lottery_counter", {})
+			if "pull_tabs" in counter.get("sale_game_ids", []):
+				target = str(counter.get("host_object_id", target))
 		if ticket_desk != null and ticket_desk.table_open():
 			target = RoomFocusStage.TABLE
 		elif ticket_desk != null and ticket_desk.sal_machine != null and ticket_desk.sal_machine.visible:
 			target = "sal_ticket_machine"
-		room_focus_stage.focus(target, _reduce_motion_enabled(), room_focus and current_game.get_id() in ["blackjack", "craps", "baccarat", "roulette", "bar_dice", "crew_draw_poker"])
+		room_focus_stage.focus(target, _reduce_motion_enabled(), room_focus and current_game.get_id() in ["blackjack", "craps", "baccarat", "roulette", "bar_dice", "crew_draw_poker", "pull_tabs"])
 	if environment_canvas != null:
 		environment_canvas.visible = (not game_mode or room_focus) and not terminal_report
 		environment_canvas.custom_minimum_size = ENVIRONMENT_CANVAS_MIN_SIZE

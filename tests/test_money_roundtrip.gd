@@ -128,6 +128,7 @@ func _run() -> void:
 			_check_scratched_wallet()
 			await _check_queue_heat_feedback()
 		elif game_id == "pull_tabs":
+			_check_pull_tab_set_price()
 			await _check_ticket_surface_cash_in(game_id, "ticket_redeemer", "redeem_pull_tab_winners")
 	if OS.get_cmdline_user_args().is_empty() or "scratch_tickets" in OS.get_cmdline_user_args():
 		await _check_home_ticket_gold()
@@ -1360,6 +1361,30 @@ func _check_queue_heat_feedback() -> void:
 	app.current_game.surface_action_command("scratch_wait", 0, false, {}, run, run.current_environment)
 	if app.current_game.call("queue_heat_glow", false) > 0.0:
 		_fail(GAME, "rejoining the line replayed the previous glow")
+
+
+func _check_pull_tab_set_price() -> void:
+	const GAME := "pull_tabs"
+	var run := RunState.new()
+	run.from_dict(app.run_state.to_dict())
+	var game := app.current_game
+	var room := run.current_environment
+	var deals: Array = room.game_states[GAME].deals
+	# An expensive column and a sold-out column should not mask a cheaper one.
+	run.bankroll = 3
+	deals[0].price = 1
+	deals[1].price = 3
+	deals[2].remaining = 0
+	deals[2].ticket_sleeve = []
+	deals[3].price = 2
+	var offer: Dictionary = game.surface_state(run, room).pull_tab_set
+	var command := game.surface_action_command("pull_tab_buy_all", 0, false, {}, run, room)
+	if offer.indices != [0, 3] or offer.cost != 3 or not command.get("resolve", false):
+		_fail(GAME, "the affordable set did not skip unavailable columns")
+		return
+	var sale := game.resolve_with_context(command.action_id, command.set_stake, run, room, run.create_rng(), command.ui_state)
+	if sale.get("bankroll_delta") != -offer.cost or sale.get("pull_tab_ticket_count") != offer.indices.size():
+		_fail(GAME, "set price or ticket count changed at purchase")
 
 
 func _check_ticket_surface_cash_in(game_id: String, hook_id: String, action_id: String) -> void:

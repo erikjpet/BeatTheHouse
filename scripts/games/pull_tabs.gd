@@ -57,6 +57,10 @@ var _pull_tab_glimmer_target: Dictionary = {}
 var _pull_tab_glimmer_target_machine_fingerprint := ""
 
 
+func uses_room_focus() -> bool:
+	return true
+
+
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	_pull_tab_glimmer_session_ordinal += 1
 	_pull_tab_glimmer_target = {}
@@ -95,8 +99,18 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var loser_pile_views := _ticket_pile_view_list(machine, "loser_pile")
 	var counter_ritual := _pull_tab_counter_ritual(machine, run_state, environment)
 	var glimmer_projection := _pull_tab_glimmer_public_projection(machine, environment, ui_state)
+	var capacity := run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else 0
+	var deals := _deal_view_list(machine, run_state, item_surface)
+	var cashout_heat := 0
+	if winner_count > 0 and run_state != null:
+		var winners := _array_view(machine.get("winner_pile", []))
+		var risk := _redemption_context(machine, winners, run_state, environment, maxi(1, _ticket_cost_total(winners)))
+		cashout_heat = int(risk.heat)
 	return GameModule.surface_spec({
 		"surface_renderer": "pull_tab_machine",
+		"room_focus_size": RendererScript.DESIGN,
+		"surface_renderer_opaque": true,
+		"surface_back_rect": {"x": 791, "y": 8, "w": 86, "h": 34},
 		"surface_life": "counter_merchandise",
 		"surface_cast": "counter_staff_and_stock",
 		"counter_ritual": counter_ritual,
@@ -118,7 +132,11 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"pull_tab_rules": "Buy a ticket, then peel its three windows top to bottom. Match three symbols on a row to win.",
 		"pull_tab_format": "Deal flare: game, form, serial, ticket count, price, prize chart. Ticket: same form/serial plus three sealed windows.",
 		"pull_tab_item_state": item_surface,
-		"pull_tab_deals": _deal_view_list(machine, run_state, item_surface),
+		"pull_tab_deals": deals,
+		"pull_tab_set": _ticket_set_offer(deals, capacity),
+		"pull_tab_staff": _counter_staff_label(environment),
+		"pull_tab_cashout_heat": cashout_heat,
+		"pull_tab_collect_column": int(ui_state.get("pull_tab_collect_column", 0)),
 		"pull_tab_stack": _ticket_stack_view(machine, ui_state),
 		"pull_tab_tray_stack": _tray_ticket_view_list(machine),
 		"pull_tab_tray_column_counts": _tray_column_counts(machine),
@@ -161,6 +179,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				}
 			),
 			GameModule.surface_animation_channel(
+				MachineSpecScript.PULL_TAB_COLLECT_CHANNEL,
+				str(ui_state.get("pull_tab_collected_id", "")), 320
+			),
+			GameModule.surface_animation_channel(
 				PULL_TAB_REVEAL_CHANNEL,
 				reveal_animation_id,
 				PULL_TAB_REVEAL_TOTAL_MSEC,
@@ -181,8 +203,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			{"actions": ["pull_tab_reveal_next", "pull_tab_next_unopened", PULL_TAB_FILE_TICKET_ACTION, "pull_tab_prev", "pull_tab_next"], "while_animation": PULL_TAB_FILE_CHANNEL},
 		],
 		"surface_ui_protected_regions": [
-			{"x": 20, "y": 8, "w": 392, "h": 414},
-			{"x": 430, "y": 18, "w": 448, "h": 394},
+			{"x": 20, "y": 8, "w": 390, "h": 410},
+			{"x": 424, "y": 88, "w": 456, "h": 330},
 		],
 		"surface_audio": GameModule.surface_audio_spec({
 			"profile_id": "pull_tab_dispenser",
@@ -540,6 +562,20 @@ func _pull_tab_active_item_result(item_id: String, action_id: String, active: bo
 	return {"handled": true, "environment_changed": true, "result": result, "message": message}
 
 
+# The master key takes one affordable ticket per live column, left to right.
+# Quote and charge from the same selection, including partial sets.
+func _ticket_set_offer(deals: Array, capacity: int) -> Dictionary:
+	var indices: Array[int] = []
+	var cost := 0
+	for i in range(mini(PULL_TAB_MACHINE_COLUMN_COUNT, deals.size())):
+		var deal: Dictionary = deals[i]
+		var price := maxi(1, int(deal.get("price", 1)))
+		if int(deal.get("remaining", 0)) > 0 and cost + price <= capacity:
+			indices.append(i)
+			cost += price
+	return {"indices": indices, "cost": cost}
+
+
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var deals := _deal_array(machine.get("deals", []))
@@ -565,15 +601,9 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 				"message": "%s takes payment and slides over a %s pull tab." % [_counter_staff_label(environment), str(deal.get("display_name", "pull-tab"))],
 			}
 		"pull_tab_buy_all":
-			var available_indices: Array = []
-			var total_price := 0
-			for deal_index in range(mini(PULL_TAB_MACHINE_COLUMN_COUNT, deals.size())):
-				var deal: Dictionary = deals[deal_index]
-				var price := maxi(1, int(deal.get("price", 1)))
-				if int(deal.get("remaining", 0)) <= 0 or run_state.wager_capacity_for_game(get_id(), environment) < total_price + price:
-					continue
-				available_indices.append(deal_index)
-				total_price += price
+			var offer := _ticket_set_offer(deals, run_state.wager_capacity_for_game(get_id(), environment))
+			var available_indices: Array = offer.indices
+			var total_price := int(offer.cost)
 			if available_indices.is_empty():
 				return {"handled": true, "message": "No full-row pull is affordable right now."}
 			var next_state := ui_state.duplicate(true)
@@ -584,10 +614,11 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 				"ui_state": next_state,
 				"action_id": PULL_TAB_BUY_SET_ACTION,
 				"action_kind": "legal",
+				"direct_resolve": true,
 				"resolve": true,
 				"set_stake": total_price,
 				"selected_index": available_indices[0],
-				"message": "The master button starts a four-column dispense cycle.",
+				"message": "The machine drops %d ticket%s into the tray." % [available_indices.size(), "" if available_indices.size() == 1 else "s"],
 			}
 		"pull_tab_detector_scan":
 			var detector_owned := _run_has_item(run_state, TAB_DETECTOR_ITEM_ID)
@@ -1230,6 +1261,8 @@ func _collect_tray_surface_command(machine: Dictionary, ui_state: Dictionary, ru
 	_write_machine_state(environment, machine, run_state)
 	var next_state := ui_state.duplicate(true)
 	next_state["pull_tab_stack_cursor"] = 0
+	next_state["pull_tab_collected_id"] = str(play_stack[0].get("id", ""))
+	next_state["pull_tab_collect_column"] = _deal_index_for_ticket(machine, play_stack[0])
 	return GameModule.surface_command({
 		"ui_state": next_state,
 		"selected_index": 0,
@@ -1739,6 +1772,7 @@ func _pull_tab_item_surface_state(machine: Dictionary, run_state: RunState) -> D
 		"tab_detector_active": detector_available and bool(item_state.get("tab_detector_active", false)),
 		"tab_detector_highlight_index": _tab_detector_highlight_deal_index(machine) if detector_available and bool(item_state.get("tab_detector_active", false)) else peek_highlight_index,
 		"tab_detector_next_heat": TAB_DETECTOR_BASE_HEAT + maxi(0, int(item_state.get("tab_detector_heat_triggers", 0))),
+		"peek_heat": TAB_PEEK_BASE_HEAT + maxi(0, int(item_state.get("tab_detector_peek_count", 0))),
 		"tab_detector_peek_count": maxi(0, int(item_state.get("tab_detector_peek_count", 0))),
 		"tab_detector_peek_success_count": maxi(0, int(item_state.get("tab_detector_peek_success_count", 0))),
 		"tab_detector_peek_last_succeeded": bool(item_state.get("tab_detector_peek_last_succeeded", false)),
