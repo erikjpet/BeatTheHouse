@@ -168,6 +168,40 @@ func _check_cage_chip_purchase() -> void:
 		_fail("cage", "accepted chip purchase did not publish one cash debit before one chip credit")
 
 
+func _check_holdem_decision() -> void:
+	const GAME := "crew_draw_poker"
+	var canvas: Control = app.game_surface_canvas
+	var before := _account()
+	var pot := int(canvas.state.pot)
+	await _click("poker_study", 0)
+	if canvas.state.studied_seat != 0 or _account() != before or canvas.state.turn_owner != "player":
+		_fail(GAME, "reading a crew member changed the betting decision")
+	for seat in canvas.state.seats:
+		for card in seat.cards:
+			if not card.get("hidden", false) or card.has("rank"):
+				_fail(GAME, "an opponent exposed a private card before showdown")
+				return
+	if "raise" in _legal_ids():
+		await _click("poker_raise_open")
+		await _click("poker_raise_plus_five")
+		var cost: int = app.current_game.wager_cost_for_context("raise", 1, app.run_state,
+			app.run_state.current_environment, app._current_game_surface_ui_state())
+		if not canvas.state.raise_panel_open or canvas.state.raise_cost != cost:
+			_fail(GAME, "the raise preview did not match the actual extra cost")
+		await _click("poker_raise_cancel")
+	await _click("poker_tell_open")
+	await _click("poker_tell_style", 1)
+	await _click("poker_tell_cancel")
+	if not canvas.state.player_signal.is_empty() or canvas.state.tell_panel_open or _account() != before:
+		_fail(GAME, "previewing and cancelling a tell changed the hand")
+		return
+	await _click("poker_tell_open")
+	await _click("poker_tell_style", 1)
+	await _click("poker_fake_tell")
+	if canvas.state.player_signal.get("style") != "weak" or canvas.state.turn_owner != "player" or "fake_tell" in _legal_ids() or canvas.state.pot != pot or app.run_state.bankroll != before.cash:
+		_fail(GAME, "showing weakness should spend one tell and leave the betting turn open")
+
+
 func _check_holdem_all_in_continue() -> void:
 	const GAME := "crew_draw_poker"
 	var run := RunState.new()
@@ -1879,6 +1913,7 @@ func _begin(game_id: String, offered: Dictionary) -> Dictionary:
 		for _step in range(8):
 			var poker_ids := _legal_ids()
 			if "call" in poker_ids or "fold" in poker_ids:
+				await _check_holdem_decision()
 				var run := app.run_state
 				var game := app.current_game
 				for action in ["call", "raise"]:

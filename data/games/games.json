@@ -3765,7 +3765,7 @@
     "asset_path": "res://assets/art/games/poker.png",
     "environment_prop": "card_table",
     "intro": "The crew circles a live hold'em table under one low lamp.",
-    "description": "Texas Hold'em with live tells and visible chips.",
+    "description": "Make the best five-card hand. Read the crew and use Fake Tell to influence their calls.",
     "legal_actions": [
       {
         "id": "deal",

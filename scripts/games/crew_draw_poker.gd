@@ -6,97 +6,18 @@ extends GameModule
 const CardShoeScript := preload("res://scripts/core/card_shoe.gd")
 const CrewStateModelScript := preload("res://scripts/core/crew/crew_state_model.gd")
 const CrewPokerModelScript := preload("res://scripts/core/crew/crew_poker_model.gd")
-const PlayingCardRendererScript := preload("res://scripts/games/playing_card_renderer.gd")
-const TableGameVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
+const Salon := preload("res://scripts/games/holdem/salon.gd")
+const Deal := preload("res://scripts/games/holdem/deal.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 
 const STATE_SCHEMA := "crew_draw_table"
 const STATE_VERSION := 5
 const PLAYER_ID := "player"
-const C_DARK := VisualStyleScript.DARK
-const C_PINK := VisualStyleScript.PINK
-const C_CYAN := VisualStyleScript.CYAN
-const C_TEAL := VisualStyleScript.TEAL
-const C_YELLOW := VisualStyleScript.YELLOW
-const C_WHITE := VisualStyleScript.WHITE
-const C_SOFT := VisualStyleScript.SOFT
-const SEAT_LAYOUT := [
-	{
-		"block_origin": Vector2(18, 176),
-		"character_foot": Vector2(60, 229),
-		"hole_card_origin": Vector2(109, 190),
-		"action_label_rect": Rect2(18, 245, 142, 16),
-		"action_font_size": 10,
-		"action_carries_name": false,
-		"dealer_button_center": Vector2(174, 214),
-		"bet_chip_center": Vector2(232, 256),
-		"focus_rect": Rect2(18, 155, 166, 110),
-	},
-	{
-		"block_origin": Vector2(150, 96),
-		"character_foot": Vector2(192, 149),
-		"hole_card_origin": Vector2(241, 110),
-		"action_label_rect": Rect2(150, 165, 80, 16),
-		"action_font_size": 10,
-		"action_carries_name": false,
-		"dealer_button_center": Vector2(310, 130),
-		"bet_chip_center": Vector2(272, 188),
-		"focus_rect": Rect2(145, 82, 174, 114),
-	},
-	{
-		"block_origin": Vector2(408, 95),
-		"character_foot": Vector2(450, 148),
-		"hole_card_origin": Vector2(499, 106),
-		"action_label_rect": Rect2(502, 142, 96, 16),
-		"action_font_size": 8,
-		"action_carries_name": true,
-		"dealer_button_center": Vector2(590, 130),
-		"bet_chip_center": Vector2(390, 145),
-		"focus_rect": Rect2(404, 82, 196, 78),
-	},
-	{
-		"block_origin": Vector2(604, 96),
-		"character_foot": Vector2(646, 149),
-		"hole_card_origin": Vector2(695, 110),
-		"action_label_rect": Rect2(666, 165, 70, 16),
-		"action_font_size": 10,
-		"action_carries_name": false,
-		"dealer_button_center": Vector2(758, 130),
-		"bet_chip_center": Vector2(630, 188),
-		"focus_rect": Rect2(599, 82, 174, 114),
-	},
-	{
-		"block_origin": Vector2(736, 176),
-		"character_foot": Vector2(778, 229),
-		"hole_card_origin": Vector2(827, 190),
-		"action_label_rect": Rect2(736, 245, 142, 16),
-		"action_font_size": 10,
-		"action_carries_name": false,
-		"dealer_button_center": Vector2(726, 214),
-		"bet_chip_center": Vector2(700, 256),
-		"focus_rect": Rect2(716, 155, 166, 110),
-	},
-]
 const MAX_OPPONENT_SEATS := 5
-const SEAT_LAYOUT_INDICES := {
-	1: [2],
-	2: [0, 4],
-	3: [0, 2, 4],
-	4: [0, 1, 3, 4],
-	5: [0, 1, 2, 3, 4],
-}
-const DEALER_STATION_LAYOUT := {
-	"character_foot": Vector2(690, 330),
-	"character_scale": 0.64,
-	"deck_card_rect": Rect2(638, 292, 24, 35),
-	"muck_rect": Rect2(718, 302, 28, 18),
-	"pot_center": Vector2(590, 270),
-	"name_label_rect": Rect2(720, 325, 58, 11),
-	"station_bounds": Rect2(544, 238, 234, 99),
-}
-const CARD_ANIMATION_CHANNEL := "crew_poker_cards"
-const CHIP_ANIMATION_CHANNEL := "crew_poker_chips"
-const PAYOUT_ANIMATION_CHANNEL := "crew_poker_payout"
+const DEALER_STATION_LAYOUT := Deal.STATION
+const CARD_ANIMATION_CHANNEL := Deal.CARDS
+const CHIP_ANIMATION_CHANNEL := Deal.CHIPS
+const PAYOUT_ANIMATION_CHANNEL := Deal.PAYOUT
 const HIDDEN_CARD := {"hidden": true}
 const MEMBER_NAMES := {
 	"crew_rook": "Rook", "crew_velvet": "Velvet", "crew_knuckles": "Knuckles",
@@ -107,10 +28,11 @@ const OBSERVATION_DURATION_ACTIONS := 3
 const ORDERED_ENGINE := "ordered_v1"
 const TELL_EMOTIONS := ["confidence", "worry", "scared", "neutral", "pushy"]
 
-var draw_card_events_cache_id := ""
-var draw_card_events_cache: Array = []
-var draw_chip_events_cache_id := ""
-var draw_chip_events_cache: Array = []
+var table_view := Salon.new()
+
+
+func uses_room_focus() -> bool:
+	return true
 
 
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
@@ -129,7 +51,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	elif bool(state.get("session_settled", false)):
 		result["message"] = "The last night is settled. A fresh visit can open a newly seeded table."
 	else:
-		result["message"] = "The crew is seated for Texas Hold'em: blinds, four betting streets, a shared board, and honest cards. Watch what they show-and choose what you show back."
+		result["message"] = "Make your best five cards from your two and the board. Watch the crew for tells."
 	return result
 
 
@@ -393,16 +315,23 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var held := _index_array(ui_state.get("poker_held", []))
 	var members := _string_array(state.get("members", []))
 	var focused_speaker: Variant = ui_state.get("focused_talk_speaker", {})
+	var board := _card_array(state.get("community_cards", []))
 	var seats: Array = []
+	var checked: Array = state.get("hand_lines", {}).get("checked_by_street", {}).get(phase, [])
 	for seat_value in _dict_array(state.get("seats", [])):
 		var seat := (seat_value as Dictionary).duplicate(true)
 		var member_id := str(seat.get("member_id", ""))
+		# Leave the history intact, but only call out a bet or check on this street.
+		if phase in ["flop", "turn", "river"] and seat.get("round_contribution", 0) == 0 and member_id not in checked:
+			seat["last_action"] = ""
 		seat["name"] = str(MEMBER_NAMES.get(member_id, member_id))
 		seat["style_summary"] = str(CrewPokerModelScript.policy(member_id).get("style_summary", ""))
 		seat["character_model"] = _crew_character_model(member_id)
 		seat["conversation_active"] = _speaker_matches_member(focused_speaker, member_id)
-		if phase != "showdown" and not bool(seat.get("revealed", false)):
+		if not bool(seat.get("revealed", false)) or not bool(seat.get("active", true)):
 			seat["cards"] = _hidden_cards(2 if str(state.get("turn_engine", "legacy_v1")) == ORDERED_ENGINE else 5)
+		elif phase == "idle" and board.size() == 5:
+			seat["showdown_hand"] = _visible_hand(_card_array(seat.cards), board)
 		seat.erase("policy")
 		seat.erase("starting_stack")
 		seat.erase("decision_intent")
@@ -462,13 +391,44 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var minimum_raise_to := _minimum_raise_to(state)
 	var maximum_raise_to := _maximum_raise_to(state)
 	var selected_raise_to := clampi(int(ui_state.get("poker_raise_to", minimum_raise_to)), minimum_raise_to, maxi(minimum_raise_to, maximum_raise_to))
-	var raise_panel_open := bool(ui_state.get("poker_raise_panel_open", false)) and maximum_raise_to >= minimum_raise_to
+	var legal_ids: Array = actions_now.map(func(action): return action.id)
+	var raise_panel_open := bool(ui_state.get("poker_raise_panel_open", false)) and "raise" in legal_ids and maximum_raise_to >= minimum_raise_to
+	var tell_panel_open := bool(ui_state.get("poker_tell_panel_open", false)) and "fake_tell" in legal_ids
+	var hole := _card_array(state.get("player_cards", [])) if state.get("player_active", true) else []
+	var ordered := str(state.get("turn_engine", "")) == ORDERED_ENGINE
+	var hand := _visible_hand(hole, board) if ordered else {}
+	# During play outline your best five. At showdown only outline an undisputed winner.
+	var highlighted: Array = hand.get("cards", [])
+	if phase == "idle":
+		highlighted = []
+		if last.get("winners", []).size() == 1 and board.size() == 5:
+			var winner: String = last.winners[0]
+			for seat in seats:
+				if seat.has("showdown_hand"):
+					if winner == PLAYER_ID:
+						highlighted = hand.get("cards", [])
+					elif seat.member_id == winner:
+						highlighted = seat.showdown_hand.get("cards", [])
+	var posted := _actor_round_contribution(state, PLAYER_ID)
+	var tuning := CrewPokerModelScript.config()
+
 	var animation: Dictionary = ui_state.get("poker_animation", {}) if typeof(ui_state.get("poker_animation", {})) == TYPE_DICTIONARY else {}
 	var presentation_msec := int(ui_state.get("surface_presentation_time_msec", ui_state.get("surface_time_msec", 0)))
 	var reduce_motion := bool(ui_state.get("reduce_motion", false))
 	var animation_channels := _surface_animation_channels(animation)
 	return GameModule.surface_spec({
 		"surface_renderer": "crew_draw_poker",
+		"room_focus_size": Vector2(VisualStyleScript.GAME_BOARD_SIZE),
+		"surface_button_navigation": true,
+		"surface_back_rect": {"x": 801, "y": 10, "w": 87, "h": 32},
+		"player_hand": hand,
+		"highlighted_cards": highlighted,
+		"studied_seat": int(ui_state.get("poker_study", -1)),
+		"tell_panel_open": tell_panel_open,
+		"raise_cost": maxi(0, selected_raise_to - posted),
+		"next_blind": _player_forced_blind(state) if ordered and phase == "idle" else 0,
+		"blinds": [int(tuning.small_blind), int(tuning.big_blind)],
+		"seat_indices": _seat_layout_indices(seats.size()),
 		"surface_renderer_opaque": true,
 		"surface_life": "crew_table",
 		"surface_cast": "crew",
@@ -500,8 +460,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"payout_animation_id": str(animation.get("payout_id", "")),
 		"payout_animation_events": animation.get("payout_events", []),
 		"seats": seats,
-		"player_cards": _card_array(state.get("player_cards", [])),
-		"community_cards": _card_array(state.get("community_cards", [])),
+		"player_cards": hole,
+		"community_cards": board,
 		"held": held,
 		"pot": int(state.get("pot", 0)),
 		"to_call": int(state.get("to_call", 0)),
@@ -549,8 +509,22 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"legal_actions": actions_now,
 		"cheat_actions": [],
 		"native_selected_surface_actions": [],
-		"surface_audio": GameModule.surface_audio_spec({"profile_id": "crew_cards", "selection_seed": run_state.seed_value if run_state != null else 1, "action_cues": {"poker_deal": "card_deal", "poker_call": "chips_place", "poker_raise": "chips_place", "poker_all_in": "chips_place", "poker_fake_tell": "card_check", "poker_fold": "card_fold"}}),
+		"surface_audio": GameModule.surface_audio_spec({"profile_id": "crew_cards", "selection_seed": run_state.seed_value if run_state != null else 1, "action_cues": {"poker_deal": "card_deal", "poker_call": "chips_place", "poker_raise": "chips_place", "poker_all_in": "chips_place", "poker_fake_tell": "public_tell_beat", "poker_fold": "card_fold"}}),
 	})
+
+
+# Score only the two cards the player still holds and the exposed board.
+# Keep this out of the draw loop and use the same evaluator as settlement.
+func _visible_hand(hole: Array, board: Array) -> Dictionary:
+	if hole.size() != 2:
+		return {}
+	if board.size() >= 3:
+		return CrewPokerModelScript.evaluate_best_hand(hole + board)
+	var a := int(hole[0].rank)
+	var b := int(hole[1].rank)
+	var pair := a == b
+	return {"category": 1 if pair else 0, "high": maxi(a, b),
+		"label": "Pocket pair" if pair else "High card", "cards": []}
 
 
 func _surface_animation_channels(animation: Dictionary) -> Array:
@@ -578,10 +552,20 @@ func _animation_bundle_live(animation: Dictionary, now_msec: int, reduce_motion:
 
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, _run_state: RunState, environment: Dictionary) -> Dictionary:
 	var next := ui_state.duplicate(true)
+	if surface_action == "poker_study":
+		next["poker_study"] = -1 if index == next.get("poker_study", -1) else index
+		return GameModule.surface_command({"handled": true, "ui_state": next, "preserve_surface_ui_state": true})
+	next.erase("poker_study")
 	next.erase("poker_animation")
 	var table := _table_state(environment)
 	var minimum_raise_to := _minimum_raise_to(table)
 	var maximum_raise_to := _maximum_raise_to(table)
+	if surface_action == "poker_tell_open" or surface_action == "poker_tell_cancel":
+		next["poker_tell_panel_open"] = surface_action == "poker_tell_open"
+		next.erase("poker_raise_panel_open")
+		return GameModule.surface_command({"handled": true, "ui_state": next, "preserve_surface_ui_state": true})
+	if surface_action != "poker_tell_style":
+		next.erase("poker_tell_panel_open")
 	if surface_action == "poker_raise_open":
 		if maximum_raise_to < minimum_raise_to:
 			return GameModule.surface_command({"handled": true, "ui_state": next, "preserve_surface_ui_state": true, "message": "Your stack cannot make a legal raise."})
@@ -786,6 +770,9 @@ func _resolve_ordered(action_id: String, run_state: RunState, environment: Dicti
 	_update_environment_state(environment, state)
 	var result := _result(action_id, environment, int(outcome.get("delta", 0)), str(outcome.get("message", "The table acts.")), true)
 	var next_ui := ui_state.duplicate(true)
+	next_ui.erase("poker_tell_panel_open")
+	next_ui.erase("poker_raise_panel_open")
+	next_ui.erase("poker_raise_to")
 	if action_id == "draw":
 		next_ui["poker_held"] = []
 	if animation.is_empty():
@@ -1782,16 +1769,16 @@ func _build_presentation_animation(before: Dictionary, after: Dictionary, action
 		_append_fold_events(cards, before, after, muck_rect.position, timing)
 		for card_event in cards:
 			card_end = maxi(card_end, int((card_event as Dictionary).get("delay_msec", 0)) + int((card_event as Dictionary).get("duration_msec", 0)))
-		_append_placed_chip_events(chips, before, after, timing)
-		for chip_event in chips:
-			chip_end = maxi(chip_end, int((chip_event as Dictionary).get("delay_msec", 0)) + int((chip_event as Dictionary).get("duration_msec", 0)))
 		var street_changed := before_phase in ["preflop", "flop", "turn", "river"] and after_phase != before_phase
 		var board_delay := 0
 		if street_changed:
 			var sweep_duration := int(timing.get("pot_sweep_msec", 360))
-			_append_sweep_events(chips, before, sweep_duration)
-			chip_end = maxi(chip_end, sweep_duration)
+			_append_sweep_events(chips, before, after, sweep_duration)
 			board_delay = mini(sweep_duration, 150)
+		else:
+			_append_placed_chip_events(chips, before, after, timing)
+		for chip_event in chips:
+			chip_end = maxi(chip_end, int(chip_event.delay_msec) + int(chip_event.duration_msec))
 		var before_board := _card_array(before.get("community_cards", []))
 		var after_board := _card_array(after.get("community_cards", []))
 		for board_index in range(before_board.size(), after_board.size()):
@@ -1820,7 +1807,7 @@ func _build_presentation_animation(before: Dictionary, after: Dictionary, action
 					flip_delay += showdown_stagger
 			card_end = maxi(card_end, flip_delay + flip_duration)
 			var awards: Dictionary = last.get("awards", {}) if typeof(last.get("awards", {})) == TYPE_DICTIONARY else {}
-			var payout_delay := card_end
+			var payout_delay := maxi(chip_end, card_end)
 			for winner_value in _string_array(last.get("winners", [])):
 				var winner := str(winner_value)
 				var amount := int(awards.get(winner, int(last.get("table_payout", 0)) if winner == PLAYER_ID else 0))
@@ -1876,6 +1863,7 @@ func _presentation_state_snapshot(state: Dictionary) -> Dictionary:
 		"big_blind_actor": str(state.get("big_blind_actor", "")),
 		"player_active": bool(state.get("player_active", true)),
 		"player_cards": _card_array(state.get("player_cards", [])),
+		"player_contribution": int(state.get("player_contribution", 0)),
 		"community_cards": _card_array(state.get("community_cards", [])),
 		"round_contributions": _poker_dict(state.get("round_contributions", {})),
 		"seats": seats,
@@ -1888,17 +1876,19 @@ func _animation_tuning() -> Dictionary:
 
 
 func _append_collection_events(events: Array, state: Dictionary, deck_position: Vector2, duration_msec: int) -> void:
-	var player_cards := _card_array(state.get("player_cards", []))
+	var player_cards := _card_array(state.get("player_cards", [])) if state.get("player_active", true) else []
 	for index in range(player_cards.size()):
 		var source := _actor_card_rect(state, PLAYER_ID, index)
 		events.append(_card_flight_event("collect", PLAYER_ID, index, player_cards[index], source.position, deck_position, source.size, Vector2(24, 35), 0, duration_msec, false))
 	for seat_value in _dict_array(state.get("seats", [])):
 		var seat: Dictionary = seat_value
+		if not seat.get("active", false):
+			continue
 		var actor := str(seat.get("member_id", ""))
 		var hole := _card_array(seat.get("cards", []))
 		for index in range(mini(2, hole.size())):
 			var source := _actor_card_rect(state, actor, index)
-			events.append(_card_flight_event("collect", actor, index, HIDDEN_CARD, source.position, deck_position, source.size, Vector2(24, 35), 0, duration_msec, false))
+			events.append(_card_flight_event("collect", actor, index, hole[index] if seat.get("revealed", false) else HIDDEN_CARD, source.position, deck_position, source.size, Vector2(24, 35), 0, duration_msec, false))
 	var board := _card_array(state.get("community_cards", []))
 	for index in range(board.size()):
 		var source := _board_card_rect(index)
@@ -1932,12 +1922,23 @@ func _append_placed_chip_events(events: Array, before: Dictionary, after: Dictio
 			events.append(_chip_flight_event("place", actor, delta, _actor_chip_source(after, actor), _actor_bet_center(after, actor), 0, duration))
 
 
-func _append_sweep_events(events: Array, before: Dictionary, duration_msec: int) -> void:
-	for actor_value in _all_actor_ids(before):
-		var actor := str(actor_value)
+func _hand_contribution(state: Dictionary, actor: String) -> int:
+	if actor == PLAYER_ID:
+		return int(state.get("player_contribution", 0))
+	var i := _seat_index(state, actor)
+	return int(state.seats[i].get("contribution", 0)) if i >= 0 else 0
+
+
+func _append_sweep_events(events: Array, before: Dictionary, after: Dictionary, duration_msec: int) -> void:
+	var pot: Vector2 = DEALER_STATION_LAYOUT.pot_center
+	for actor in _all_actor_ids(before):
 		var amount := _actor_round_contribution(before, actor)
 		if amount > 0:
-			events.append(_chip_flight_event("sweep", actor, amount, _actor_bet_center(before, actor), DEALER_STATION_LAYOUT.get("pot_center", Vector2.ZERO), 0, duration_msec))
+			events.append(_chip_flight_event("sweep", actor, amount, _actor_bet_center(before, actor), pot, 0, duration_msec))
+		# The closing call skips its betting spot as the street ledger has already reset.
+		var extra := _hand_contribution(after, actor) - _hand_contribution(before, actor)
+		if extra > 0:
+			events.append(_chip_flight_event("sweep", actor, extra, _actor_chip_source(before, actor), pot, 0, duration_msec))
 
 
 func _card_flight_event(kind: String, actor: String, card_index: int, card_value: Variant, from_position: Vector2, to_position: Vector2, from_size: Vector2, to_size: Vector2, delay_msec: int, duration_msec: int, reveal_on_land: bool) -> Dictionary:
@@ -1949,58 +1950,33 @@ func _chip_flight_event(kind: String, actor: String, amount: int, from_position:
 	return {"kind": kind, "actor": actor, "amount": maxi(0, amount), "from": [from_position.x, from_position.y], "to": [to_position.x, to_position.y], "delay_msec": maxi(0, delay_msec), "duration_msec": maxi(1, duration_msec)}
 
 
+func _actor_place(state: Dictionary, actor: String) -> int:
+	var count := maxi((state.get("seats", []) as Array).size(), (state.get("members", []) as Array).size())
+	var places := _seat_layout_indices(count)
+	return int(places[clampi(_seat_index(state, actor), 0, places.size() - 1)])
+
+
 func _actor_card_rect(state: Dictionary, actor: String, card_index: int) -> Rect2:
-	if actor == PLAYER_ID:
-		return Rect2(Vector2(385, 245) + Vector2(card_index * 68, 0), Vector2(58, 81))
-	var seat_index := _seat_index(state, actor)
-	var count := mini(MAX_OPPONENT_SEATS, maxi(_dict_array(state.get("seats", [])).size(), _string_array(state.get("members", [])).size()))
-	var indices := _seat_layout_indices(maxi(1, count))
-	var layout: Dictionary = SEAT_LAYOUT[int(indices[clampi(seat_index, 0, indices.size() - 1)])]
-	return Rect2((layout.get("hole_card_origin", Vector2.ZERO) as Vector2) + Vector2(card_index * 27, 0), Vector2(24, 35))
+	return Deal.hole_rect(-1 if actor == PLAYER_ID else _actor_place(state, actor), card_index)
 
 
 func _board_card_rect(card_index: int) -> Rect2:
-	return Rect2(Vector2(305, 158) + Vector2(card_index * 59, 0), Vector2(50, 70))
+	return Deal.board_rect(card_index)
 
 
 func _actor_bet_center(state: Dictionary, actor: String) -> Vector2:
-	if actor == PLAYER_ID:
-		return Vector2(350, 280)
-	var seat_index := _seat_index(state, actor)
-	var indices := _seat_layout_indices(maxi(1, mini(MAX_OPPONENT_SEATS, _dict_array(state.get("seats", [])).size())))
-	return SEAT_LAYOUT[int(indices[clampi(seat_index, 0, indices.size() - 1)])].get("bet_chip_center", Vector2.ZERO)
+	return Deal.PLAYER_BET if actor == PLAYER_ID else Deal.BETS[_actor_place(state, actor)]
 
 
 func _actor_chip_source(state: Dictionary, actor: String) -> Vector2:
-	if actor == PLAYER_ID:
-		return Vector2(326, 318)
-	var seat_index := _seat_index(state, actor)
-	var indices := _seat_layout_indices(maxi(1, mini(MAX_OPPONENT_SEATS, _dict_array(state.get("seats", [])).size())))
-	return SEAT_LAYOUT[int(indices[clampi(seat_index, 0, indices.size() - 1)])].get("character_foot", Vector2.ZERO)
-
-
-func _event_vector(value: Variant, fallback: Vector2 = Vector2.ZERO) -> Vector2:
-	if typeof(value) == TYPE_ARRAY and (value as Array).size() >= 2:
-		return Vector2(float((value as Array)[0]), float((value as Array)[1]))
-	return fallback
+	return Deal.STACK if actor == PLAYER_ID else Deal.SEATS[_actor_place(state, actor)]
 
 
 func draw_surface(surface, state: Dictionary, _render_context: Dictionary = {}) -> bool:
 	if str(state.get("surface_renderer", "")) != "crew_draw_poker":
 		return false
 	surface.surface_begin_design_space(surface.surface_board_size())
-	_prepare_animation_draw_cache(state)
-	_draw_room(surface, state)
-	_draw_dealer_station(surface, state)
-	_draw_seats(surface, state)
-	_draw_shared_board(surface, state)
-	_draw_betting_chips(surface, state)
-	_draw_player(surface, state)
-	_draw_card_flights(surface, state)
-	_draw_chip_flights(surface, state)
-	if not bool(state.get("raise_panel_open", false)):
-		_draw_observation(surface, state)
-	_draw_controls(surface, state)
+	table_view.draw(surface, state)
 	surface.surface_end_design_space()
 	return true
 
@@ -2013,21 +1989,6 @@ func surface_motion_signature(surface, state: Dictionary) -> Dictionary:
 		"lamp_alpha_milli": int(round((0.50 + sin(phase * 1.7) * 0.08) * 1000.0)),
 		"dealer_shuffle_milli": int(round(dealer_phase * 1000.0)),
 	}
-
-
-func _prepare_animation_draw_cache(state: Dictionary) -> void:
-	var card_id := str(state.get("card_animation_id", ""))
-	if card_id != draw_card_events_cache_id:
-		draw_card_events_cache_id = card_id
-		draw_card_events_cache = state.get("card_animation_events", []) if typeof(state.get("card_animation_events", [])) == TYPE_ARRAY else []
-	var chip_identity := "%s|%s" % [str(state.get("chip_animation_id", "")), str(state.get("payout_animation_id", ""))]
-	if chip_identity != draw_chip_events_cache_id:
-		draw_chip_events_cache_id = chip_identity
-		draw_chip_events_cache = []
-		if typeof(state.get("chip_animation_events", [])) == TYPE_ARRAY:
-			draw_chip_events_cache.append_array(state.get("chip_animation_events", []))
-		if typeof(state.get("payout_animation_events", [])) == TYPE_ARRAY:
-			draw_chip_events_cache.append_array(state.get("payout_animation_events", []))
 
 
 func environment_object_state(_run_state: RunState, _environment: Dictionary) -> Dictionary:
@@ -2636,7 +2597,7 @@ func _update_environment_state(environment: Dictionary, state: Dictionary) -> vo
 func _result(action_id: String, environment: Dictionary, delta: int, message: String, ok: bool) -> Dictionary:
 	var result := GameModule.build_action_result({"ok": ok, "source_id": get_id(), "game_id": get_id(), "action_id": action_id, "action_kind": "legal", "environment_id": str(environment.get("id", "")), "environment_archetype_id": str(environment.get("archetype_id", "")), "bankroll_delta": delta, "won": delta > 0, "message": message})
 	result["host_apply_result"] = ok
-	result["surface_audio_cue"] = "card_deal" if action_id == "deal" else "card_fold" if action_id == "fold" else "card_check" if action_id == "fake_tell" else "chips_place" if action_id in ["call", "raise", "all_in"] else ""
+	result["surface_audio_cue"] = "card_deal" if action_id == "deal" else "card_fold" if action_id == "fold" else "public_tell_beat" if action_id == "fake_tell" else "chips_place" if action_id in ["call", "raise", "all_in"] else ""
 	return result
 
 
@@ -2725,8 +2686,8 @@ func _ordered_ritual_actors(state: Dictionary) -> Array:
 	var layout_indices := _seat_layout_indices(seat_count)
 	for index in range(seat_count):
 		var seat: Dictionary = seats[index]
-		var layout: Dictionary = SEAT_LAYOUT[int(layout_indices[index])]
-		actors.append({"id": str(seat.get("member_id", "")), "anchor": "seat_%d" % index, "behavior": str(seat.get("last_action", "watching")), "bounds": layout.get("focus_rect", Rect2()), "attention": str(state.get("turn_owner", "")), "present": true, "in_hand": bool(seat.get("active", false))})
+		var bounds := Deal.focus_rect(int(layout_indices[index]))
+		actors.append({"id": str(seat.get("member_id", "")), "anchor": "seat_%d" % index, "behavior": str(seat.get("last_action", "watching")), "bounds": bounds, "attention": str(state.get("turn_owner", "")), "present": true, "in_hand": bool(seat.get("active", false))})
 	return actors
 
 
@@ -2734,9 +2695,9 @@ func _ordered_ritual_objects(state: Dictionary) -> Array:
 	var scene := _night_scene_state(state)
 	return [
 		{"id": "poker_table", "state": str(state.get("phase", "idle")), "bounds": Rect2(118, 104, 664, 224), "functional_state": "live" if str(state.get("phase", "idle")) != "idle" else "ready", "z_order": 3},
-		{"id": "pot", "state": "occupied" if int(state.get("pot", 0)) > 0 else "clear", "bounds": Rect2(410, 158, 80, 48), "amount": int(state.get("pot", 0)), "z_order": 7},
-		{"id": "community_board", "state": str(state.get("phase", "idle")), "bounds": Rect2(305, 158, 286, 70), "card_count": _card_array(state.get("community_cards", [])).size(), "z_order": 6},
-		{"id": "room_lamp", "state": str(scene.get("lamp", "warm_table")), "bounds": Rect2(424, 42, 52, 52), "functional_state": "lit", "z_order": 9},
+		{"id": "pot", "state": "occupied" if int(state.get("pot", 0)) > 0 else "clear", "bounds": Rect2(180, 195, 110, 60), "amount": int(state.get("pot", 0)), "z_order": 7},
+		{"id": "community_board", "state": str(state.get("phase", "idle")), "bounds": Deal.board_rect(0).merge(Deal.board_rect(4)), "card_count": _card_array(state.get("community_cards", [])).size(), "z_order": 6},
+		{"id": "room_lamp", "state": str(scene.get("lamp", "warm_table")), "bounds": Rect2(404, 0, 92, 28), "functional_state": "lit", "z_order": 9},
 		{"id": "private_door", "state": str(scene.get("door", "private_open")), "bounds": Rect2(802, 84, 56, 176), "functional_state": "available" if str(scene.get("door", "")) != "barred" else "blocked", "z_order": 2},
 	]
 
@@ -2808,193 +2769,10 @@ func _speaker_matches_member(speaker_value: Variant, member_id: String) -> bool:
 	return str(speaker.get("speaking_character_id", speaker.get("character_id", ""))) == member_id
 
 
-func _draw_room(surface, state: Dictionary) -> void:
-	var room_note := "STACK $%d | HAND %d/%d" % [int(state.get("player_stack", 0)), int(state.get("hand_number", 0)) + 1, int(state.get("hand_cap", 5))] if str(state.get("phase", "idle")) == "idle" else "%s | STK $%d | CALL $%d" % [str(state.get("phase", "idle")).to_upper(), int(state.get("player_stack", 0)), int(state.get("amount_to_call", 0))]
-	TableGameVisualsScript.draw_room(surface, state, "Back-Room", "NO-LIMIT HOLD'EM | $1 / $2", room_note)
-	TableGameVisualsScript.draw_table(surface)
-
-
-func _draw_dealer_station(surface, state: Dictionary) -> void:
-	var dealer_id := str(state.get("dealer_member_id", ""))
-	if dealer_id.is_empty():
-		return
-	var model := _draw_dict_view(state.get("dealer_character_model", {}))
-	var foot: Vector2 = DEALER_STATION_LAYOUT.get("character_foot", Vector2.ZERO)
-	var scale := float(DEALER_STATION_LAYOUT.get("character_scale", 0.64))
-	var clock: float = float(surface.surface_flicker()) + float(absi(dealer_id.hash()) % 1900) / 1000.0
-	var dealing: bool = bool(surface.surface_animation_active(CARD_ANIMATION_CHANNEL))
-	var accent := Color(str(model.get("accent_color", "#d5d8e6")))
-	TableGameVisualsScript._draw_table_character(surface, {
-		"name": "", "identity": dealer_id, "role": "crew",
-		"skin": Color(str(model.get("skin_color", "#c49371"))),
-		"hair": Color(str(model.get("hair_color", "#171022"))),
-		"jacket": Color(str(model.get("jacket_color", "#1d2030"))),
-		"accent": accent,
-		"pose": "snitch" if dealing else "idle",
-		"eye_offset": 1.0,
-		"blink": fposmod(clock, 3.2) > 3.02,
-		"holding_card": dealing,
-		"silhouette": str(model.get("silhouette", "coat")),
-	}, foot, scale, clock)
-	surface.draw_rect(Rect2(foot + Vector2(-10, -51) * scale, Vector2(20, 4) * scale), accent)
-	surface.draw_rect(Rect2(foot + Vector2(-20, -34) * scale, Vector2(40, 24) * scale), Color(accent.r, accent.g, accent.b, 0.24))
-	surface.draw_line(foot + Vector2(-27, -34) * scale, foot + Vector2(-34, -18) * scale, accent, 2.0)
-	surface.draw_line(foot + Vector2(27, -34) * scale, foot + Vector2(34, -18) * scale, accent, 2.0)
-	var deck_rect: Rect2 = DEALER_STATION_LAYOUT.get("deck_card_rect", Rect2())
-	if not dealing:
-		deck_rect.position += Vector2(sin(clock * 1.6) * 1.5, 0)
-	for offset in range(3):
-		PlayingCardRendererScript.draw_card_back(surface, Rect2(deck_rect.position + Vector2(offset * 2, -offset), deck_rect.size))
-	var muck_rect: Rect2 = DEALER_STATION_LAYOUT.get("muck_rect", Rect2())
-	for offset in range(2):
-		PlayingCardRendererScript.draw_card_back(surface, Rect2(muck_rect.position + Vector2(offset * 3, -offset), muck_rect.size))
-	surface.surface_label_centered("%s · DEALER" % str(state.get("dealer_name", "Crew")), DEALER_STATION_LAYOUT.get("name_label_rect", Rect2()), 8, accent)
-	surface.surface_label_centered("POT", Rect2(Vector2(565, 282), Vector2(50, 10)), 8, C_SOFT)
-
-
-func _draw_seats(surface, state: Dictionary) -> void:
-	var seats: Array = state.get("seats", []) if typeof(state.get("seats", [])) == TYPE_ARRAY else []
-	var members: Array = state.get("members", []) if typeof(state.get("members", [])) == TYPE_ARRAY else []
-	var seat_count := mini(MAX_OPPONENT_SEATS, maxi(seats.size(), members.size()))
-	var layout_indices := _seat_layout_indices(seat_count)
-	for index in range(seat_count):
-		var seat: Dictionary = seats[index] if index < seats.size() else {"member_id": members[index], "cards": _hidden_cards(2), "active": true}
-		var layout: Dictionary = SEAT_LAYOUT[int(layout_indices[index])]
-		var name := str(MEMBER_NAMES.get(str(seat.get("member_id", "")), "Crew"))
-		var color := C_SOFT if bool(seat.get("active", true)) else Color(C_SOFT.r, C_SOFT.g, C_SOFT.b, 0.4)
-		var model := _poker_dict(seat.get("character_model", {}))
-		if model.is_empty():
-			model = _crew_character_model(str(seat.get("member_id", "")))
-		var active := bool(seat.get("active", true)) or _fold_landing_waiting(surface, str(seat.get("member_id", "")))
-		var talking := bool(seat.get("conversation_active", false))
-		var last_action := str(seat.get("last_action", "waiting"))
-		var tell_emotion := str(seat.get("tell_emotion", ""))
-		var pose := "covered" if not active else "snitch" if talking or last_action in ["raise", "all_in"] else _tell_pose(tell_emotion) if not tell_emotion.is_empty() else "watching" if str(state.get("turn_owner", "")) == str(seat.get("member_id", "")) else "idle"
-		var portrait_variant := str(seat.get("portrait_variant", ""))
-		if not portrait_variant.is_empty() and active and not talking:
-			pose = _portrait_variant_pose(portrait_variant)
-		var accent := Color(str(model.get("accent_color", "#d5d8e6"))) if active else color
-		if active and TELL_EMOTIONS.has(tell_emotion):
-			accent = accent.lerp(_tell_color(tell_emotion), 0.62)
-		var animation_offset := float(absi(str(seat.get("member_id", "")).hash()) % 2200) / 1000.0
-		var portrait_scale := 1.0 + float((absi(portrait_variant.hash()) % 5) - 2) * 0.012 if not portrait_variant.is_empty() else 1.0
-		TableGameVisualsScript._draw_table_character(surface, {
-			"name": "" if bool(layout.get("action_carries_name", false)) else name,
-			"identity": str(seat.get("member_id", "")),
-			"skin": Color(str(model.get("skin_color", "#c49371"))),
-			"hair": Color(str(model.get("hair_color", "#171022"))),
-			"jacket": Color(str(model.get("jacket_color", "#1d2030"))),
-			"accent": accent,
-			"role": "crew",
-			"pose": pose,
-			"eye_offset": _portrait_variant_eye_offset(portrait_variant) if not portrait_variant.is_empty() else _tell_eye_offset(tell_emotion) if not tell_emotion.is_empty() else 2.0 if talking or pose == "watching" else 0.0,
-			"blink": fposmod(surface.surface_flicker() + animation_offset, 3.1) > 2.94,
-			"holding_card": active and not str(state.get("phase", "idle")) in ["idle", "showdown"],
-			"silhouette": str(model.get("silhouette", "coat")),
-		}, layout.get("character_foot", Vector2.ZERO), clampf(float(model.get("scale", 1.0)) * 0.72 * portrait_scale, 0.66, 0.84), surface.surface_flicker() + animation_offset)
-		if _resting_hole_cards_visible(state, str(seat.get("member_id", ""))):
-			var cards := _draw_array_view(seat.get("cards", []))
-			for card_index in range(mini(2, cards.size())):
-				if not _card_landing_waiting(surface, str(seat.get("member_id", "")), card_index):
-					PlayingCardRendererScript.draw_card(surface, cards[card_index], Rect2((layout.get("hole_card_origin", Vector2.ZERO) as Vector2) + Vector2(card_index * 27, 0), Vector2(24, 35)))
-		var action_text := str(seat.get("last_action", "")).replace("_", " ").capitalize()
-		if bool(seat.get("all_in", false)):
-			action_text = "ALL IN"
-		var presented_action := "%s: %s" % [name, action_text] if bool(layout.get("action_carries_name", false)) and not action_text.is_empty() else action_text
-		if TELL_EMOTIONS.has(tell_emotion):
-			var compact_tell := "%s?" % _tell_compact_name(tell_emotion)
-			if bool(layout.get("action_carries_name", false)):
-				presented_action = "%s · %s" % [name.to_upper(), compact_tell]
-			else:
-				var visible_action := "THINK" if bool(seat.get("thinking", false)) else action_text.to_upper()
-				presented_action = "%s · %s" % [visible_action, compact_tell]
-		var action_color := _tell_color(tell_emotion) if TELL_EMOTIONS.has(tell_emotion) else C_YELLOW
-		surface.surface_label_centered(presented_action, layout.get("action_label_rect", Rect2()), mini(int(layout.get("action_font_size", 10)), 9) if TELL_EMOTIONS.has(tell_emotion) else int(layout.get("action_font_size", 10)), action_color)
-		if str(state.get("dealer_actor", "")) == str(seat.get("member_id", "")):
-			_draw_button_marker(surface, layout.get("dealer_button_center", Vector2.ZERO))
-
-
-func _tell_pose(emotion: String) -> String:
-	match emotion:
-		"confidence": return "covered"
-		"worry", "scared": return "watching"
-		"pushy": return "snitch"
-		_: return "idle"
-
-
-func _tell_eye_offset(emotion: String) -> float:
-	match emotion:
-		"worry": return -1.5
-		"scared": return -3.0
-		"pushy": return 2.5
-		_: return 0.0
-
-
-func _tell_display_name(emotion: String) -> String:
-	match emotion:
-		"confidence": return "CONFIDENT"
-		"worry": return "WORRIED"
-		"scared": return "SCARED"
-		"pushy": return "PUSHY"
-		_: return "NEUTRAL"
-
-
-func _tell_compact_name(emotion: String) -> String:
-	match emotion:
-		"confidence": return "CONF"
-		"worry": return "WORRY"
-		"scared": return "SCARED"
-		"pushy": return "PUSHY"
-		_: return "NEUTRAL"
-
-
-func _tell_color(emotion: String) -> Color:
-	match emotion:
-		"confidence": return C_TEAL
-		"worry": return C_YELLOW
-		"scared": return C_PINK
-		"pushy": return C_CYAN
-		_: return C_SOFT
-
-
-func _portrait_variant_pose(variant: String) -> String:
-	var normalized := variant.to_lower()
-	if normalized.contains("eyes") or normalized.contains("glasses") or normalized.contains("brow"):
-		return "watching"
-	if normalized.contains("still") or normalized.contains("flat") or normalized.contains("down") or normalized.contains("settled"):
-		return "covered"
-	return "snitch"
-
-
-func _portrait_variant_eye_offset(variant: String) -> float:
-	var normalized := variant.to_lower()
-	if normalized.contains("left") or normalized.contains("door"):
-		return -3.0
-	if normalized.contains("glasses") or normalized.contains("brow") or normalized.contains("chin"):
-		return 1.0
-	return 2.0
-
-
-func _draw_button_marker(surface, center: Vector2) -> void:
-	surface.draw_circle(center, 9.0, C_WHITE)
-	surface.surface_label_centered("B", Rect2(center - Vector2(8, 8), Vector2(16, 16)), 9, C_DARK)
-
-
-func _draw_shared_board(surface, state: Dictionary) -> void:
-	var board := _draw_array_view(state.get("community_cards", []))
-	var start := Vector2(305, 158)
-	for index in range(5):
-		var rect := Rect2(start + Vector2(index * 59, 0), Vector2(50, 70))
-		if index < board.size():
-			if not _card_landing_waiting(surface, "board", index):
-				PlayingCardRendererScript.draw_card(surface, board[index], rect)
-		else:
-			surface.draw_rect(rect, Color(0.02, 0.08, 0.07, 0.55))
-			surface.draw_rect(rect, Color(C_TEAL.r, C_TEAL.g, C_TEAL.b, 0.32), false, 1.0)
-
-
 func _chip_layout(state: Dictionary) -> Array:
 	var layout: Array = []
+	if state.get("phase", "") == "idle":
+		return layout
 	var rounds := _poker_dict(state.get("round_contributions", {}))
 	var player_amount := maxi(0, int(rounds.get(PLAYER_ID, 0)))
 	var current_round_total := player_amount
@@ -3007,10 +2785,9 @@ func _chip_layout(state: Dictionary) -> Array:
 		var amount := maxi(0, int(seat.get("round_contribution", 0)))
 		current_round_total += amount
 		if amount > 0:
-			var seat_layout: Dictionary = SEAT_LAYOUT[int(layout_indices[index])]
-			layout.append(_chip_layout_entry(member_id, amount, seat_layout.get("bet_chip_center", Vector2.ZERO), 2))
+			layout.append(_chip_layout_entry(member_id, amount, Deal.BETS[int(layout_indices[index])], 2))
 	if player_amount > 0:
-		layout.append(_chip_layout_entry(PLAYER_ID, player_amount, Vector2(350, 280), 2))
+		layout.append(_chip_layout_entry(PLAYER_ID, player_amount, Deal.PLAYER_BET, 2))
 	var swept_pot := maxi(0, int(state.get("pot", 0)) - current_round_total)
 	if swept_pot > 0:
 		layout.push_front(_chip_layout_entry("pot", swept_pot, DEALER_STATION_LAYOUT.get("pot_center", Vector2.ZERO), 6))
@@ -3021,12 +2798,11 @@ func seat_focus_rect(opponent_count: int, seat_index: int) -> Rect2:
 	var count := clampi(opponent_count, 1, MAX_OPPONENT_SEATS)
 	var layout_indices := _seat_layout_indices(count)
 	var clamped_index := clampi(seat_index, 0, count - 1)
-	var layout: Dictionary = SEAT_LAYOUT[int(layout_indices[clamped_index])]
-	return layout.get("focus_rect", Rect2())
+	return Deal.focus_rect(int(layout_indices[clamped_index]))
 
 
 func _seat_layout_indices(opponent_count: int) -> Array:
-	return SEAT_LAYOUT_INDICES.get(clampi(opponent_count, 1, MAX_OPPONENT_SEATS), SEAT_LAYOUT_INDICES[MAX_OPPONENT_SEATS])
+	return Deal.SEAT_ORDER[clampi(opponent_count, 1, MAX_OPPONENT_SEATS)]
 
 
 func _chip_layout_entry(owner_id: String, amount: int, center: Vector2, max_stacks: int) -> Dictionary:
@@ -3049,273 +2825,6 @@ func _chip_cluster_bounds(amount: int, center: Vector2, max_stacks: int) -> Rect
 	var minimum := Vector2(center.x - half_span - 7.0, center.y - float(tallest_stack - 1) * 3.0 - 7.0)
 	var maximum := Vector2(center.x + half_span + 7.0, center.y + 7.0)
 	return Rect2(minimum, maximum - minimum)
-
-
-func _draw_betting_chips(surface, state: Dictionary) -> void:
-	var layout := _draw_array_view(state.get("chip_layout", []))
-	for entry_value in layout:
-		var entry: Dictionary = entry_value
-		_draw_chip_cluster(surface, _resting_chip_amount(surface, entry), entry.get("center", Vector2.ZERO), int(entry.get("max_stacks", 1)))
-
-
-func _draw_chip_cluster(surface, amount: int, center: Vector2, max_stacks: int) -> void:
-	if amount <= 0 or max_stacks <= 0:
-		return
-	var visible_chips := clampi(amount, 1, 42)
-	var stack_count := mini(max_stacks, ceili(float(visible_chips) / 8.0))
-	var colors := [C_PINK, C_CYAN, C_YELLOW, C_WHITE]
-	for stack_index in range(stack_count):
-		var in_stack := mini(8, maxi(1, visible_chips - stack_index * 8))
-		var x := center.x + (float(stack_index) - float(stack_count - 1) * 0.5) * 18.0
-		var chip_color: Color = colors[stack_index % colors.size()]
-		for chip_index in range(in_stack):
-			var y := center.y - float(chip_index) * 3.0
-			surface.draw_circle(Vector2(x, y), 7.0, Color("#090b10"))
-			surface.draw_circle(Vector2(x, y - 1), 5.5, chip_color)
-
-
-func _draw_player(surface, state: Dictionary) -> void:
-	var cards := _draw_array_view(state.get("player_cards", []))
-	if str(state.get("turn_engine", "legacy_v1")) != ORDERED_ENGINE:
-		var held := _draw_array_view(state.get("held", []))
-		var legacy_start := Vector2(294, 232)
-		for legacy_index in range(cards.size()):
-			var legacy_rect := Rect2(legacy_start + Vector2(legacy_index * 64, 0), Vector2(52, 74))
-			PlayingCardRendererScript.draw_card(surface, cards[legacy_index], legacy_rect, {"held": held.has(legacy_index)})
-			if str(state.get("phase", "")) == "draw":
-				surface.surface_add_hit(legacy_rect.grow(4), "poker_card", legacy_index)
-				surface.surface_label("KEEP" if held.has(legacy_index) else "DRAW", legacy_rect.position + Vector2(7, 88), 10, C_TEAL if held.has(legacy_index) else C_PINK)
-		return
-	var start := Vector2(385, 245)
-	if _resting_hole_cards_visible(state, PLAYER_ID):
-		for index in range(mini(2, cards.size())):
-			var rect := Rect2(start + Vector2(index * 68, 0), Vector2(58, 81))
-			if not _card_landing_waiting(surface, PLAYER_ID, index):
-				PlayingCardRendererScript.draw_card(surface, cards[index], rect)
-	if str(state.get("dealer_actor", "")) == PLAYER_ID:
-		_draw_button_marker(surface, Vector2(522, 292))
-	if bool(state.get("player_all_in", false)):
-		surface.surface_label("ALL IN", Vector2(535, 286), 11, C_YELLOW)
-
-
-func _resting_hole_cards_visible(state: Dictionary, actor: String) -> bool:
-	if actor == PLAYER_ID:
-		return bool(state.get("player_active", true))
-	var seat_index := _seat_index(state, actor)
-	if seat_index < 0:
-		return false
-	var seats := _dict_array(state.get("seats", []))
-	return seat_index < seats.size() and bool((seats[seat_index] as Dictionary).get("active", false))
-
-
-func _draw_card_flights(surface, _state: Dictionary) -> void:
-	if not surface.surface_animation_active(CARD_ANIMATION_CHANNEL):
-		return
-	var elapsed_msec := float(surface.surface_elapsed(CARD_ANIMATION_CHANNEL)) * 1000.0
-	for event_value in draw_card_events_cache:
-		var event: Dictionary = event_value
-		var delay := float(event.get("delay_msec", 0))
-		var duration := maxf(1.0, float(event.get("duration_msec", 1)))
-		if elapsed_msec < delay or elapsed_msec > delay + duration:
-			continue
-		var progress := TableGameVisualsScript.flight_progress(elapsed_msec, delay, duration)
-		var from_position := _event_vector(event.get("from", []))
-		var to_position := _event_vector(event.get("to", []))
-		var from_size := _event_vector(event.get("from_size", []), Vector2(24, 35))
-		var to_size := _event_vector(event.get("to_size", []), Vector2(24, 35))
-		var size := from_size.lerp(to_size, progress)
-		var position := TableGameVisualsScript.flight_position(from_position, to_position, progress, 16.0 if str(event.get("kind", "")) != "collect" else 9.0)
-		var reveal := bool(event.get("reveal_on_land", false))
-		var width_scale := TableGameVisualsScript.card_flip_width_scale(progress) if reveal else 1.0
-		var draw_size := Vector2(size.x * width_scale, size.y)
-		var rect := Rect2(position + Vector2((size.x - draw_size.x) * 0.5, 0), draw_size)
-		surface.draw_rect(Rect2(rect.position + Vector2(4, 5), rect.size), Color(0, 0, 0, 0.24))
-		var card: Variant = event.get("card", HIDDEN_CARD)
-		if reveal and progress < 0.82:
-			card = HIDDEN_CARD
-		PlayingCardRendererScript.draw_card(surface, card, rect)
-
-
-func _draw_chip_flights(surface, _state: Dictionary) -> void:
-	for event_value in draw_chip_events_cache:
-		var event: Dictionary = event_value
-		var channel := PAYOUT_ANIMATION_CHANNEL if str(event.get("kind", "")) == "payout" else CHIP_ANIMATION_CHANNEL
-		if not surface.surface_animation_active(channel):
-			continue
-		var elapsed_msec := float(surface.surface_elapsed(channel)) * 1000.0
-		var delay := float(event.get("delay_msec", 0))
-		var duration := maxf(1.0, float(event.get("duration_msec", 1)))
-		if elapsed_msec < delay or elapsed_msec > delay + duration:
-			continue
-		var progress := TableGameVisualsScript.flight_progress(elapsed_msec, delay, duration)
-		var center := TableGameVisualsScript.flight_position(_event_vector(event.get("from", [])), _event_vector(event.get("to", [])), progress, 10.0)
-		_draw_chip_cluster(surface, mini(8, maxi(1, int(event.get("amount", 1)))), center, 1)
-
-
-func _card_landing_waiting(surface, actor: String, card_index: int) -> bool:
-	if not surface.surface_animation_active(CARD_ANIMATION_CHANNEL):
-		return false
-	var elapsed_msec := float(surface.surface_elapsed(CARD_ANIMATION_CHANNEL)) * 1000.0
-	var latest_end := 0.0
-	for event_value in draw_card_events_cache:
-		var event: Dictionary = event_value
-		if str(event.get("actor", "")) == actor and int(event.get("card_index", -1)) == card_index and str(event.get("kind", "")) in ["deal", "board", "fold", "showdown_flip"]:
-			latest_end = maxf(latest_end, float(event.get("delay_msec", 0)) + float(event.get("duration_msec", 0)))
-	return latest_end > 0.0 and elapsed_msec < latest_end
-
-
-func _fold_landing_waiting(surface, actor: String) -> bool:
-	if not surface.surface_animation_active(CARD_ANIMATION_CHANNEL):
-		return false
-	var elapsed_msec := float(surface.surface_elapsed(CARD_ANIMATION_CHANNEL)) * 1000.0
-	for event_value in draw_card_events_cache:
-		var event: Dictionary = event_value
-		if str(event.get("kind", "")) == "fold" and str(event.get("actor", "")) == actor and elapsed_msec < float(event.get("delay_msec", 0)) + float(event.get("duration_msec", 0)):
-			return true
-	return false
-
-
-func _resting_chip_amount(surface, entry: Dictionary) -> int:
-	var amount := int(entry.get("amount", 0))
-	if not surface.surface_animation_active(CHIP_ANIMATION_CHANNEL):
-		return amount
-	var owner := str(entry.get("owner_id", ""))
-	var elapsed_msec := float(surface.surface_elapsed(CHIP_ANIMATION_CHANNEL)) * 1000.0
-	for event_value in draw_chip_events_cache:
-		var event: Dictionary = event_value
-		if str(event.get("kind", "")) == "payout":
-			continue
-		var end := float(event.get("delay_msec", 0)) + float(event.get("duration_msec", 0))
-		if elapsed_msec >= end:
-			continue
-		if str(event.get("kind", "")) == "place" and str(event.get("actor", "")) == owner:
-			amount -= int(event.get("amount", 0))
-		elif str(event.get("kind", "")) == "sweep" and owner == "pot":
-			amount -= int(event.get("amount", 0))
-	return maxi(0, amount)
-
-
-func _draw_observation(surface, state: Dictionary) -> void:
-	var active_tell := _draw_dict_view(state.get("active_tell", {}))
-	if not active_tell.is_empty():
-		var emotion := str(active_tell.get("emotion", "neutral"))
-		var name := str(active_tell.get("name", "Crew"))
-		var cue := str(active_tell.get("cue", "keeps an unreadable rhythm"))
-		surface.draw_rect(Rect2(138, 337, 548, 35), Color(0.03, 0.03, 0.05, 0.92))
-		surface.surface_label("%s  /  %s?" % [name.to_upper(), _tell_display_name(emotion)], Vector2(152, 349), 8, _tell_color(emotion))
-		surface.surface_label(cue.left(76), Vector2(152, 365), 10, C_SOFT)
-		return
-	var observation := _draw_dict_view(state.get("observation", {}))
-	var channel := str(observation.get("channel", ""))
-	var text := ""
-	match channel:
-		"line":
-			text = str(observation.get("line", ""))
-		"portrait":
-			text = str(observation.get("quirk", ""))
-		"timing":
-			# Reduced motion preserves ordered cues and legacy timing.
-			if str(observation.get("observation_id", "")).is_empty():
-				var elapsed_msec := int(surface.surface_render_elapsed_msec()) if surface != null and surface.has_method("surface_render_elapsed_msec") else int(observation.get("timing_msec", 0))
-				text = str(observation.get("line", "")) if elapsed_msec >= int(observation.get("timing_msec", 0)) else "The room holds one quiet beat."
-			else:
-				text = str(observation.get("line", "The room holds one quiet beat."))
-		_:
-			text = str(observation.get("quirk", observation.get("line", "")))
-	if text.is_empty():
-		text = str(state.get("banter", "The room keeps its own time."))
-	surface.draw_rect(Rect2(138, 337, 548, 35), Color(0.03, 0.03, 0.05, 0.92))
-	surface.surface_label(text.left(76), Vector2(152, 359), 11, C_SOFT)
-
-
-func _draw_controls(surface, state: Dictionary) -> void:
-	if bool(state.get("table_talk_active", false)):
-		surface.surface_label("ANSWER THE TABLE TO CONTINUE", Vector2(226, 405), 11, C_CYAN)
-		return
-	var actions := _draw_array_view(state.get("legal_actions", []))
-	if actions.is_empty() and not _draw_dict_view(state.get("active_tell", {})).is_empty():
-		surface.surface_label_centered("WATCH THE TABLE - THE ACTION WILL CONTINUE", Rect2(240, 382, 420, 34), 10, C_SOFT)
-		return
-	var has_fake_tell := false
-	var has_raise := false
-	for action_value in actions:
-		var action_id := str((action_value as Dictionary).get("id", ""))
-		if action_id == "fake_tell":
-			has_fake_tell = true
-		elif action_id == "raise":
-			has_raise = true
-	if has_raise and bool(state.get("raise_panel_open", false)):
-		_draw_raise_selector(surface, state)
-		return
-	if has_fake_tell:
-		var tell_style := str(state.get("tell_style", "strong"))
-		surface.surface_label("YOUR SIGNAL", Vector2(700, 346), 9, C_SOFT)
-		for style_index in range(2):
-			var style := "strong" if style_index == 0 else "weak"
-			var style_rect := Rect2(697 + style_index * 78, 353, 72, 20)
-			surface.draw_rect(style_rect, Color("#38233d") if tell_style == style else Color("#16131d"))
-			surface.draw_rect(style_rect, C_PINK if tell_style == style else C_SOFT, false, 1.0)
-			surface.surface_label_centered(style.to_upper(), style_rect, 9, C_WHITE)
-			surface.surface_add_hit(style_rect, "poker_tell_style", style_index)
-	var count := maxi(1, actions.size())
-	var gap := 10.0
-	var width := minf(150.0, (760.0 - gap * float(count - 1)) / float(count))
-	var total := width * float(count) + gap * float(count - 1)
-	var x := 450.0 - total * 0.5
-	for index in range(actions.size()):
-		var action: Dictionary = actions[index]
-		var rect := Rect2(x, 382, width, 34)
-		surface.draw_rect(rect, Color("#241b32"))
-		var border := C_PINK if str(action.get("id", "")) == "fake_tell" else C_CYAN
-		surface.draw_rect(rect, border, false, 1)
-		surface.surface_label_centered(str(action.get("label", "ACT")).to_upper(), rect, 10 if actions.size() >= 5 else 12, C_WHITE)
-		var action_id := str(action.get("id", ""))
-		surface.surface_add_hit(rect, "poker_raise_open" if action_id == "raise" else "poker_%s" % action_id, index)
-		x += width + gap
-	if not bool(state.get("buy_in_open", false)):
-		surface.surface_label_centered("ASSOCIATE VOUCH REQUIRED", Rect2(240, 372, 420, 34), 14, C_PINK)
-
-
-func _draw_raise_selector(surface, state: Dictionary) -> void:
-	var selected := int(state.get("selected_raise_to", state.get("minimum_raise_to", 0)))
-	var minimum := int(state.get("minimum_raise_to", selected))
-	var maximum := int(state.get("maximum_raise_to", selected))
-	var raise_decrement_enabled := selected > minimum
-	var raise_increment_enabled := selected < maximum
-	surface.draw_rect(Rect2(120, 334, 660, 43), Color("#080a12"))
-	surface.draw_rect(Rect2(120, 334, 660, 43), C_PINK, false, 1.0)
-	surface.surface_label("CHOOSE ANY WHOLE-DOLLAR TOTAL", Vector2(134, 348), 9, C_SOFT)
-	var selector_buttons := [
-		{"action": "poker_raise_min", "label": "MIN $%d" % minimum, "rect": Rect2(310, 342, 76, 26), "enabled": raise_decrement_enabled},
-		{"action": "poker_raise_minus_five", "label": "-5", "rect": Rect2(392, 342, 45, 26), "enabled": raise_decrement_enabled},
-		{"action": "poker_raise_minus_one", "label": "-1", "rect": Rect2(443, 342, 45, 26), "enabled": raise_decrement_enabled},
-		{"action": "", "label": "$%d" % selected, "rect": Rect2(494, 342, 62, 26)},
-		{"action": "poker_raise_plus_one", "label": "+1", "rect": Rect2(562, 342, 45, 26), "enabled": raise_increment_enabled},
-		{"action": "poker_raise_plus_five", "label": "+5", "rect": Rect2(613, 342, 45, 26), "enabled": raise_increment_enabled},
-		{"action": "poker_raise_max", "label": "MAX $%d" % maximum, "rect": Rect2(664, 342, 102, 26), "enabled": raise_increment_enabled},
-	]
-	for button_value in selector_buttons:
-		var button: Dictionary = button_value
-		var rect: Rect2 = button.get("rect", Rect2())
-		var action := str(button.get("action", ""))
-		var enabled := bool(button.get("enabled", true))
-		surface.draw_rect(rect, Color("#241b32") if not action.is_empty() and enabled else Color("#101826"))
-		surface.draw_rect(rect, C_CYAN if not action.is_empty() and enabled else C_SOFT, false, 1.0)
-		surface.surface_label_centered(str(button.get("label", "")), rect, 8, C_WHITE if enabled else C_SOFT)
-		if not action.is_empty() and enabled:
-			surface.surface_add_hit(rect, action)
-	var confirm_rect := Rect2(246, 382, 270, 34)
-	var cancel_rect := Rect2(526, 382, 128, 34)
-	for control in [
-		{"action": "poker_raise_confirm", "label": "RAISE TO $%d" % selected, "rect": confirm_rect, "color": C_PINK},
-		{"action": "poker_raise_cancel", "label": "CANCEL", "rect": cancel_rect, "color": C_SOFT},
-	]:
-		var rect: Rect2 = control.get("rect", Rect2())
-		var color: Color = control.get("color", C_SOFT)
-		surface.draw_rect(rect, Color("#241b32"))
-		surface.draw_rect(rect, color, false, 1.0)
-		surface.surface_label_centered(str(control.get("label", "")), rect, 11, C_WHITE)
-		surface.surface_add_hit(rect, str(control.get("action", "")))
 
 
 func _hidden_cards(count: int) -> Array:
@@ -3356,11 +2865,3 @@ func _dict_array(value: Variant) -> Array:
 
 func _poker_dict(value: Variant) -> Dictionary:
 	return (value as Dictionary).duplicate(true) if typeof(value) == TYPE_DICTIONARY else {}
-
-
-static func _draw_dict_view(value: Variant) -> Dictionary:
-	return value as Dictionary if typeof(value) == TYPE_DICTIONARY else {}
-
-
-static func _draw_array_view(value: Variant) -> Array:
-	return value as Array if typeof(value) == TYPE_ARRAY else []

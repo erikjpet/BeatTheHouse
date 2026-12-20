@@ -113,7 +113,7 @@ func _open_and_leave(app: FoundationMain, game_id: String) -> String:
 		return "The room rejected activation of " + object_id
 	if app.current_game == null or app.current_game.get_id() != game_id or app.dev_game_test_mode:
 		return "The room did not open its normal game module."
-	if game_id in ["bar_dice", "roulette", "blackjack", "baccarat"]:
+	if game_id in ["bar_dice", "roulette", "blackjack", "baccarat", "crew_draw_poker"]:
 		if not app.environment_canvas.visible or app.environment_canvas.table_focus_object != "game:" + app.current_game_state_key:
 			return "The table opened without focusing its room."
 	if app.current_game.actions(app.run_state, app.run_state.current_environment).is_empty():
