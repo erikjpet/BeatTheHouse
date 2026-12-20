@@ -4,6 +4,10 @@ const Wrapper := preload("res://scripts/ui/scratch_wrapper_animation.gd")
 const MatStyle := preload("res://scripts/ui/tickets/scratch_mat_style.gd")
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const Trade := preload("res://scripts/core/scratch_ticket_trade.gd")
+const Trim := preload("res://scripts/games/salon_trim.gd")
+const Model := preload("res://scripts/games/scratch_tickets/scratch_ticket_region_model.gd")
+const Roll := preload("res://scripts/core/tickets/scratch_ticket_roll.gd")
+const DOCKET := Rect2(26,82,176,194)
 const GOLD := Color("#ecd096")
 const SEAM := Color("#ae9975")
 const MUTED := Color("#685446")
@@ -53,22 +57,41 @@ static func wrapper(surface, state: Dictionary) -> void:
 	surface.surface_add_hit(frame, "open_scratch_wrapper", int(state.wrapper_generation))
 
 
-static func focus_ticket(surface: Control, frame: Rect2, ticket: Dictionary, board: Vector2) -> void:
+static func _receipt(surface, heading: String, ink: Color, detail: String) -> void:
+	var paper := DOCKET
+	surface.draw_rect(Rect2(paper.position+Vector2(3,5),paper.size),Trim.SHADOW)
+	surface.draw_rect(paper,MatStyle.PAPER)
+	for i in 22:
+		var p := paper.position+Vector2(i*8,paper.size.y)
+		surface.draw_colored_polygon(PackedVector2Array([p,p+Vector2(8,0),p+Vector2(4,4)]),MatStyle.PAPER)
+	var title := Rect2(paper.position,Vector2(paper.size.x,34))
+	surface.draw_rect(title,ink)
+	surface.surface_label_centered_plain(heading,title,16,Trim.IVORY)
+	for side in [-1,1]:
+		Trim.diamond(surface,title.get_center()+Vector2(side*72,0),Vector2(3,4),Trim.GOLD)
+	surface.draw_dashed_line(Vector2(37,195),Vector2(191,195),SEAM,1,4)
+	surface.draw_multiline_string(surface.get_theme_default_font(),Vector2(34,217),detail,HORIZONTAL_ALIGNMENT_CENTER,160,13,3,MatStyle.INK)
+
+
+static func focus_ticket(surface, frame: Rect2, ticket: Dictionary, rules: String) -> void:
 	VisualStyle.draw_object_focus(surface,frame.grow(5))
-	var width := minf(178,frame.position.x-24)
-	if width < 90: return
-	var card := Rect2(frame.position.x-width-12,clampf(frame.position.y+10,8,board.y-94),width,82)
-	surface.draw_rect(card,Color(VisualStyle.DARK_2,0.96))
-	surface.draw_rect(card,Color(VisualStyle.CYAN,0.82),false,1)
-	var font := surface.get_theme_default_font()
-	var pos := card.position+Vector2(8,17)
-	surface.draw_string(font,pos,str(ticket.display_name),HORIZONTAL_ALIGNMENT_LEFT,width-15,13,VisualStyle.WHITE)
-	surface.draw_line(card.position+Vector2(0,24),card.position+Vector2(width,24),Color(VisualStyle.CYAN,0.34))
-	var finish := "Foil" if ticket.get("foil",false) else "Standard"
-	var detail := "%s · %s" % [Trade.Edition.of(ticket),finish]
-	surface.draw_string(font,pos+Vector2(0,24),detail,HORIZONTAL_ALIGNMENT_LEFT,width-15,11,VisualStyle.SOFT)
-	surface.draw_string(font,pos+Vector2(0,40),"#%03d  ·  $%d face" % [ticket.get("serial",0),ticket.price],HORIZONTAL_ALIGNMENT_LEFT,width-15,11,VisualStyle.YELLOW)
-	surface.draw_string(font,pos+Vector2(0,56),"Press felt to put back",HORIZONTAL_ALIGNMENT_LEFT,width-15,10,VisualStyle.SOFT)
+	var regions: Array = ticket.get("scratch_regions",[])
+	var cleared := 0
+	var progress := 0.0
+	for region: Dictionary in regions:
+		progress += float(region.get("coverage",0.0))
+		if region.get("revealed",false): cleared += 1
+	var detail := "%s · #%03d" % [Trade.Edition.of(ticket),int(ticket.get("serial",0))]
+	var finish := "Foil · 2× prize" if ticket.get("foil",false) else "Standard"
+	_receipt(surface,"HOW TO WIN",MatStyle.WINE,"%s\n%s · $%d" % [detail,finish,ticket.price])
+	surface.draw_multiline_string(surface.get_theme_default_font(),Vector2(35,139),rules,HORIZONTAL_ALIGNMENT_CENTER,158,14,3,MatStyle.INK)
+	surface.surface_label_centered_plain("%d / %d spots clear" % [cleared,regions.size()],Rect2(29,238,170,20),12,Trim.FELT)
+	surface.draw_rect(Rect2(39,260,150,6),Color("#c5b392"))
+	surface.draw_rect(Rect2(39,260,150*progress/maxi(1,regions.size()),6),Trim.FELT)
+	if cleared > 0 and regions.size()-cleared <= 3:
+		for region: Dictionary in regions:
+			if not region.revealed:
+				Trim.rim(surface,Model.rect_for(region,frame).grow(1),Trim.MINT)
 
 
 static func ticket_slip(surface: Control, state: Dictionary, rules: String) -> void:
@@ -87,19 +110,86 @@ static func ticket_slip(surface: Control, state: Dictionary, rules: String) -> v
 	paragraph(surface, Vector2(48, 210), state.scratch_result_reason if ticket.get("result_ready", false) else rules, 13)
 
 
-static func prize_slip(surface, payout: int) -> void:
-	var paper := Rect2(25,83,181,148)
-	surface.draw_rect(Rect2(paper.position+Vector2(3,5),paper.size),Color("#182a24"))
-	surface.draw_rect(paper,MatStyle.PAPER)
-	for i in 18:
-		var edge := paper.position + Vector2(i*10,paper.size.y)
-		surface.draw_colored_polygon(PackedVector2Array([edge,edge+Vector2(10,0),edge+Vector2(5,4)]),MatStyle.PAPER)
-	var ink := Color("#25543f") if payout>0 else MatStyle.INK
-	surface.draw_rect(Rect2(paper.position,Vector2(paper.size.x,5)),ink)
-	surface.surface_label_centered_plain("PRINTED PRIZE",Rect2(25,96,181,25),16,MatStyle.INK)
-	surface.surface_label_centered_plain("$%d" % payout,Rect2(25,120,181,65),48,ink)
-	surface.draw_dashed_line(Vector2(37,189),Vector2(194,189),SEAM,1,4)
-	surface.surface_label_centered_plain("Winning ticket" if payout>0 else "No prize",Rect2(25,196,181,23),16,ink)
+static func prize_slip(surface, ticket: Dictionary, reason: String, beat: float) -> void:
+	var payout := int(ticket.payout)
+	var won := payout > 0
+	var ink := Trim.FELT if won else MatStyle.WINE
+	var title := "WINNER" if won else "NO PRIZE"
+	if won and payout >= int(ticket.get("top_prize",payout+1)): title = "TOP PRIZE"
+	_receipt(surface,title,ink,reason)
+	var amount := "$%d" % payout
+	var pop := sin(PI*minf(1.0,beat*2.5)) if won else 0.0
+	var size := mini(46,228/amount.length()) + roundi(5*pop)
+	surface.surface_label_centered_plain(amount,Rect2(27,116,174,75),size,ink)
+	if won and ticket.has("foil_base_prize"):
+		surface.surface_label_centered_plain("Foil   $%d × 2" % int(ticket.foil_base_prize),Rect2(27,250,174,20),13,ink)
+	if won and beat < 1.0:
+		for i in 18:
+			var dir := Vector2.from_angle(TAU*i/18)
+			var center := Vector2(114,149) + dir*Vector2(96,52)*(0.82+0.27*beat)
+			center.y += 39*beat*beat
+			var scale := sin(PI*beat)*(1.0+0.3*(i%3))
+			Trim.diamond(surface,center,Vector2(1.7,3.6)*scale,Trim.GOLD if i%2 else Trim.MINT)
+
+
+# Only mark spots from the finished print. The game already decided the
+# outcome at purchase, including bonuses and prize multipliers.
+static func winning_marks(ticket: Dictionary) -> Array[Dictionary]:
+	var marks: Array[Dictionary] = []
+	if not ticket.get("result_ready",false) or int(ticket.get("payout",0)) <= 0: return marks
+	var result: Dictionary = ticket.get("mechanic_result",{})
+	var spots: Array = ticket.get("spots",[])
+	var line_cells := []
+	for line in result.get("completed_lines",[]): line_cells.append_array(Roll.TIC_LINES[int(line)])
+	for region: Dictionary in ticket.get("scratch_regions",[]):
+		var index := int(region.spot_index)
+		if index < 0 or index >= spots.size(): continue
+		var spot: Dictionary = spots[index]
+		var lit := false
+		match str(spot.role):
+			"pair_spot": lit = result.symbols.count(spot.symbol) >= 2
+			"winning_number":
+				lit = spot.number == 7 or result.your_numbers.any(func(number): return number.number == spot.number)
+			"your_number", "bonus_number": lit = spot.winner
+			"board_mark": lit = index in line_cells
+			"bonus": lit = spot.mark == "GOLD"
+			"crossword_cell": lit = spot.complete
+			"bingo_cell":
+				var card := int(str(spot.section_id).get_slice("_",1))-1
+				lit = spot.daubed and int(result.cards[card].payout) > 0
+			"your_card": lit = true
+			"wild": lit = result.wild
+			"ladder", "vault": lit = int(spot.payout) > 0
+			"gold_bar": lit = spot.win_all
+		if lit: marks.append(region)
+	return marks
+
+
+static func light_wins(surface, frame: Rect2, marks: Array, beat: float, alpha: float) -> void:
+	var flare := sin(PI*beat)
+	if beat < 1.0:
+		# Throw a few sparks past the print without covering the prize or the play area.
+		for i in 22:
+			var side := 1 if i%2 else -1
+			var t := float(i/2)/10.0
+			var start := Vector2(frame.end.x if side > 0 else frame.position.x,frame.position.y+t*frame.size.y)
+			var velocity := Vector2(side*(28+(i*17)%51),-56-(i*13)%48)
+			var pos := start+velocity*beat+Vector2(0,105*beat*beat)
+			var tint := Trim.MINT if i%3 == 1 else Trim.GOLD
+			Trim.diamond(surface,pos,Vector2(3,6)*flare,tint)
+			surface.draw_line(pos-Vector2(6,0)*flare,pos+Vector2(6,0)*flare,Color(Trim.IVORY,flare),1.5)
+	for i in marks.size():
+		var box := Model.rect_for(marks[i],frame)
+		var pulse := sin(PI*clampf((beat-0.18*i/marks.size())*1.4,0.0,1.0))
+		var small := minf(box.size.x,box.size.y) < 20.0
+		var width := 1.0 if small else 2.0
+		surface.draw_rect(box,Color(Trim.GOLD,alpha*(0.06+0.20*pulse)))
+		surface.draw_rect(box,Color(Trim.FELT,alpha),false,width+(1.5 if small else 4.0))
+		surface.draw_rect(box,Color(Trim.MINT.lerp(Trim.IVORY,pulse),alpha),false,width)
+		if small: continue
+		for corner in [box.position,box.end]:
+			var size := 2.0 + 4.0*pulse
+			Trim.diamond(surface,corner,Vector2(size,size*1.45),Color(Trim.IVORY,alpha))
 
 
 static func pocket_slot(rect: Rect2, depth: int) -> Rect2:

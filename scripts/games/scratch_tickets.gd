@@ -424,9 +424,10 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 	if phase != "move" or not bool(next_state.get("scratch_drag_active", false)):
 		return _scratch_pointer_surface_command(machine, next_state)
 	var previous: Vector2 = next_state.get("scratch_last_pointer", board_position)
-	next_state["scratch_last_pointer"] = board_position
+	# Accumulate slow one-pixel moves instead of dropping every sample.
 	if previous.distance_squared_to(board_position) < 2.25:
 		return _scratch_pointer_surface_command(machine, next_state)
+	next_state["scratch_last_pointer"] = board_position
 	next_state["scratch_drag_moved"] = true
 	var drag_origin: Vector2 = next_state.get("scratch_drag_origin", previous)
 	var active_ticket := _dict_ref(machine.get("active_ticket", {}))
@@ -1188,8 +1189,9 @@ func _draw_ticket(surface, state: Dictionary, render_context: Dictionary = {}) -
 		IconRendererScript.draw(surface, ticket, art_frame)
 	if layer_count >= 3:
 		_foil_renderer.draw(surface, ticket, art_frame, state)
-	if state.get("scratch_single_focus",false) and not state.get("scratch_drag_active",false):
-		MatRenderer.focus_ticket(surface,art_frame,ticket,SURFACE_DESIGN_SIZE)
+	if state.get("scratch_single_focus",false) and render_rect == active_ticket_rect:
+		MatRenderer.focus_ticket(surface,art_frame,ticket,_ticket_play_label(str(ticket.type_id)))
+	if state.get("scratch_sweeping",false): return
 	if bool(ticket.get("result_ready", false)):
 		surface.surface_add_exact_invisible_hit(art_frame, FILE_TICKET_ACTION, 0)
 	else:
@@ -1257,14 +1259,14 @@ func _draw_mat_filing(surface, state: Dictionary) -> void:
 	var progress := float(state.scratch_filing_progress)
 	var winning: bool = state.scratch_last_settled_pile == "winner_pile"
 	var target := WIN_PILE_RECT if winning else LOSS_PILE_RECT
-	MatRenderer.prize_slip(surface,int(ticket.payout))
+	var burst := float(state.get("scratch_celebration",1.0))
+	MatRenderer.prize_slip(surface,ticket,str(state.get("scratch_reason","")),burst)
 	for winner: bool in [true,false]:
 		var rect := WIN_PILE_RECT if winner else LOSS_PILE_RECT
 		var pile: Array = state.scratch_winner_pile if winner else state.scratch_loser_pile
 		var count := int(state.scratch_winner_count if winner else state.scratch_loser_count)
 		if winner == winning and progress < 1.0:
 			pile = pile.slice(0,maxi(0,pile.size()-1))
-			count -= 1
 		MatRenderer.pocket(surface,rect,maxi(0,count),winner,pile,state.get("scratch_reduce_motion",false))
 	if progress >= 1.0: return
 	var full := _ticket_art_frame(ticket,_ticket_rect_for_size(ticket.get("size_id","medium_square")))
@@ -1275,9 +1277,11 @@ func _draw_mat_filing(surface, state: Dictionary) -> void:
 	BackgroundRendererScript.draw(surface,ticket,frame)
 	MatRenderer.ItemArt.Finish.ticket(surface,ticket,frame,state.get("scratch_reduce_motion",false))
 	IconRendererScript.draw(surface,ticket,frame)
+	if winning and progress < 0.15:
+		MatRenderer.light_wins(surface,frame,state.get("scratch_winning_marks",[]),burst,1.0-progress/0.15)
 	if progress > 0.84:
 		var count := int(state.scratch_winner_count if winning else state.scratch_loser_count)
-		MatRenderer.pocket_front(surface,target,maxi(0,count-1),winning)
+		MatRenderer.pocket_front(surface,target,count,winning)
 
 
 func _draw_file_animation(surface, state: Dictionary) -> void:
@@ -1639,11 +1643,11 @@ static func _ticket_is_unscratched(ticket: Dictionary) -> bool:
 func _ticket_play_label(type_id: String) -> String:
 	match RegionModelScript.Series.layout(type_id):
 		"two_fer": return "Match any two symbols."
-		"lucky_7s": return "Match a winning number; every 7 has power."
+		"lucky_7s": return "Match a winning number or uncover a 7."
 		"tic_tac_gold": return "Complete win lines and check the bonus."
 		"crossword_corner": return "Reveal 18 letters and complete at least three words."
 		"bonus_bingo": return "Call 24 numbers and complete lines or a blackout."
-		"high_roller_holdem": return "Beat the dealer with the better five-card hand."
+		"high_roller_holdem": return "Beat the dealer’s hand or find pocket aces."
 		"golden_vault": return "Match ladder rungs, multiply, and open the vault."
 	return "Scratch every printed result area."
 
@@ -1714,7 +1718,8 @@ func _ticket_win_reason(ticket: Dictionary) -> String:
 			var symbols: Array = result.get("symbols", []) if typeof(result.get("symbols", [])) == TYPE_ARRAY else []
 			for symbol_value in symbols:
 				if symbols.count(symbol_value) >= 2:
-					return "Matched two %s symbols." % str(symbol_value).capitalize()
+					if RegionModelScript.Series.PRINTS.has(str(ticket.type_id)): return "Two symbols matched."
+					return "Two %s symbols matched." % ("2FER" if symbol_value == "2FER" else str(symbol_value).to_lower())
 			return "No two symbols matched."
 		"lucky_7s":
 			if bool(result.get("bonus", false)) and int(result.get("bonus_number", 0)) == 7:
@@ -1745,7 +1750,7 @@ func _ticket_win_reason(ticket: Dictionary) -> String:
 				return "Pocket aces paid the full prize."
 			if payout > 0:
 				return "Your %s beat the dealer's %s." % [str(result.get("your_rank", "hand")).capitalize(), str(result.get("dealer_rank", "hand")).capitalize()]
-			return "Dealer's %s beat your %s." % [str(result.get("dealer_rank", "hand")).capitalize(), str(result.get("your_rank", "hand")).capitalize()]
+			return "The dealer won with %s." % str(result.get("dealer_rank", "hand")).capitalize()
 		"golden_vault":
 			if bool(result.get("vault_win", false)) and bool(result.get("gold_bar", false)):
 				return "Gold bar and final vault both opened."
@@ -1888,13 +1893,16 @@ func _scratch_dispense_duration_msec(events: Array) -> int:
 	return duration
 
 
-func _crumbs_for_segment(from: Vector2, to: Vector2, erased_samples: int) -> Array:
+static func _crumbs_for_segment(from: Vector2, to: Vector2, erased_samples: int) -> Array:
 	var result: Array = []
-	var count := mini(8, maxi(2, erased_samples / 3))
-	for index in range(count):
-		var t := float(index + 1) / float(count + 1)
-		var point := from.lerp(to, t)
-		result.append({"x": point.x + float((index % 3) - 1) * 4.0, "y": point.y + float((index % 2) * 2 - 1) * 5.0, "r": 1.5 + float(index % 2)})
+	var now := Time.get_ticks_msec()
+	var count := clampi(erased_samples / 8,2,7)
+	for index in count:
+		var point := from.lerp(to,float(index+1)/(count+1))
+		var seed := posmod(roundi(point.x + point.y) + index*13,31)
+		var side := 1 if index%2 else -1
+		result.append({"born":now, "x":point.x+side*6, "y":point.y+3,
+			"vx":side*(8+seed*0.64), "vy":-16-seed, "r":1.1+(seed%4)*0.52})
 	return result
 
 

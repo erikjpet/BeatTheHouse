@@ -138,11 +138,15 @@ func scratch_started(key: String) -> void:
 	if value == current: cancel_return()
 
 
-func filed(key: String, ticket: Dictionary, prize: int) -> void:
+func filed(key: String, ticket: Dictionary, prize: int, play_sound := true) -> void:
 	current = _value_for(key,ticket)
 	current.pending.erase(key)
 	current.held[key] = Stock.Paper.gold_for_prize(prize) if home else prize
 	groups.erase(key)
+	if play_sound: sound_filed()
+
+
+func sound_filed() -> void:
 	_sound_return(0.35)
 
 

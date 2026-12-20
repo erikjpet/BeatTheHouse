@@ -375,12 +375,13 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 
 static func _draw_cash_button(surface, state: Dictionary, cash: Rect2) -> void:
 	var amount := int(state.get("cabinet_cashout", 0))
-	surface.draw_rect(cash, Color("#215640") if amount > 0 else Color("#212b30"))
-	var label := "CASH WINNERS" if amount <= 0 else "CASH %d GOLD" % amount if state.has("sal_gold") else "CASH $%d" % amount
-	surface.surface_label_centered(label, cash, 11, C_WHITE if amount > 0 else C_SOFT)
+	var focused: bool = amount > 0 and surface.surface_region_hovered("cash_in_tickets", 0)
+	var gold := Color("#f2c378").lightened(0.16 if focused else 0.0)
+	surface.draw_rect(cash, gold if amount > 0 else Color("#212b30"))
+	var label := "CASH OUT" if amount <= 0 else "CASH OUT %d GOLD" % amount if state.has("sal_gold") else "CASH OUT $%d" % amount
+	surface.surface_label_centered_plain(label, cash, 10 if label.length() > 13 else 11, Color("#11131f") if amount > 0 else C_SOFT)
 	if amount > 0:
-		var focused: bool = surface.surface_region_hovered("cash_in_tickets", 0)
-		surface.draw_rect(cash, C_TEAL, false, 2 if focused else 1)
+		surface.draw_rect(cash, C_WHITE if focused else gold, false, 2 if focused else 1)
 		surface.surface_add_hit(cash, "cash_in_tickets", 0)
 
 

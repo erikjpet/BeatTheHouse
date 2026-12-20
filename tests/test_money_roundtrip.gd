@@ -1035,7 +1035,9 @@ func _check_home_ticket_gold() -> void:
 			var frame: Rect2 = mat.game.call("_ticket_scratch_rect", face)
 			var spot := ScratchTicketRegionModel.rect_for(face.scratch_regions[0], frame).get_center()
 			mat._pointer("scratch_scrub", 0, "begin", spot)
-			mat._pointer("scratch_scrub", 0, "move", spot + Vector2(6, 1))
+			# Slow, single-pixel input must still take foil off the print.
+			for step in range(1, 7):
+				mat._pointer("scratch_scrub", 0, "move", spot + Vector2(step, 0))
 			DurableStore.set_debug_force_write_failure(true)
 			mat._pointer("scratch_scrub", 0, "end", spot + Vector2(6, 1))
 			mat.put_away.pressed.emit()
@@ -1052,7 +1054,19 @@ func _check_home_ticket_gold() -> void:
 			mat_desk.open_inventory(false)
 			mat._select(mat.ids.find(id))
 		if print_copy.copy_id == id:
+			var partial: Dictionary = mat.mat.game_states.scratch_tickets.active_ticket
+			if not ScratchTicketsGame.MatRenderer.winning_marks(partial).is_empty():
+				_fail(GAME, "a partially scratched print gave away the winning spots")
+			app.user_settings.reduce_motion = false
 			mat.primary_button.pressed.emit()
+			# Skip the remaining scratch strokes. This must show the same result
+			# as the stored print and never allow Home prizes to cash out here.
+			mat.primary_button.pressed.emit()
+			var revealed: Dictionary = mat.surface.state.get("scratch_filing_face", {})
+			if revealed.get("payout", 0) != winner.payout or mat.surface.state.get("scratch_winning_marks", []).is_empty() \
+					or mat.cash.visible or app.run_state.bankroll != cash_before:
+				_fail(GAME, "finishing Auto Scratch lost the winning spots, changed the prize or paid it early")
+			app.user_settings.reduce_motion = true
 		else:
 			DurableStore.set_debug_force_write_failure(true)
 			mat.primary_button.pressed.emit()
