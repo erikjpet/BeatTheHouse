@@ -72,10 +72,9 @@ static func stage(s, clock: float) -> void:
 	s.draw_polyline(far, GOLD, 2)
 	s.draw_polyline(Transform2D(0.0, Vector2(0, 7)) * far, Color(INK, 0.3), 6)
 	for i in range(1, far.size()):
-		var segment := roundi(far[i].x / 18.75)
-		var v := pow(maxf(0, cos(segment * 0.24 - clock * 0.6)), 9.0)
+		var v := pow(maxf(0, cos(i * 0.24 - clock * 0.6)), 9.0)
 		s.draw_line(far[i - 1], far[i], Color(IVORY, v * 0.74), 2)
-		if segment % 3 == 0:
+		if i % 3 == 0:
 			diamond(s, far[i] - Vector2(0, 8), Vector2(4, 3), GOLD)
 	# One continuous leather armrest, with a stitched inner edge and a wood fascia.
 	var near := rail_path(room, 349, -15, 48)

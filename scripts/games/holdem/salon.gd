@@ -58,9 +58,8 @@ func _table(s, state: Dictionary, time: float) -> void:
 	s.draw_polyline(far, INK, 6, true)
 	s.draw_polyline(far, GOLD, 1.5, true)
 	s.draw_polyline(Transform2D(0.0, Vector2(0, 29)) * far, THREAD, 1, true)
-	for p in far:
-		if roundi(p.x / 18) % 3 == 0:
-			diamond(s, p - Vector2(0, 9), Vector2(4, 2.5), BRASS)
+	for i in range(1, far.size(), 3):
+		diamond(s, far[i] - Vector2(0, 9), Vector2(4, 2.5), BRASS)
 	# Two nested contours follow the betting line around the board.
 	for radius in [0, 5]:
 		var loop := PackedVector2Array()

@@ -182,11 +182,11 @@ func _notification(what: int) -> void:
 	if cabinet == null: return
 	var board := cabinet.surface_board_size()
 	if not room.table_focus_object.is_empty():
-		# Seat the whole table at one scale without changing the window's aspect policy.
-		var fit := minf(size.x / board.x, size.y * 0.94 / board.y)
-		var table_size := board * fit
-		var top := size.y - table_size.y + size.y * 0.045 * (1.0 - progress)
-		fit_child_in_rect(surface, Rect2(Vector2((size.x - table_size.x) * 0.5, top), table_size))
+		# The canvas spans the game frame. Its centered board keeps a single scale
+		# for play and input while the table art fills the space beside it.
+		var height := minf(size.x * board.y / board.x, size.y * 0.94)
+		var top := size.y - height + size.y * 0.045 * (1.0 - progress)
+		fit_child_in_rect(surface, Rect2(0, top, size.x, height))
 		return
 	var wide_cabinet := object_id in ["game:scratch_tickets", "sal_ticket_machine"]
 	var width_fraction := 0.98 if wide_cabinet else 0.85

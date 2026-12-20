@@ -640,16 +640,17 @@ func surface_board_size() -> Vector2:
 	return _active_board_size()
 
 
-# Felt, rails and controls share the board's design width, including in practice.
+# Only the table art continues past the centered board, up to the game frame.
 func surface_table_band(y: float, height: float) -> Rect2:
-	return Rect2(0, y, _active_board_size().x, height)
+	var board := _active_board_size()
+	var width := maxf(board.x, size.x / _board_scale()) if state.has("room_focus_size") else board.x
+	return Rect2((board.x - width) * 0.5, y, width, height)
 
 
-# Only the office walls extend past the fitted table. The board and all
-# interaction regions remain at the same scale as the other seated games.
+# Rourke's walls also fill the space above the table during the camera glide.
 func surface_table_stage() -> Rect2:
-	var margin := (position.max(Vector2.ZERO) / _board_scale()).ceil()
-	return Rect2(-margin, _active_board_size() + Vector2(margin.x * 2, margin.y))
+	var top := ceilf(maxf(0.0, position.y) / _board_scale())
+	return surface_table_band(-top, _active_board_size().y + top)
 
 
 func surface_begin_design_space(design_size: Vector2) -> void:

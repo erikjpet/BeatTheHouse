@@ -21,9 +21,9 @@ static func rail_path(span: Rect2, y: float, depth: float, segments: int) -> Pac
 
 # Close the exposed sides between the two rails, inside the felt's bounds.
 static func rail_ends(s, far_y: float, near_y: float, leather: Color) -> void:
-	var width: float = s.surface_board_size().x
+	var band: Rect2 = s.surface_table_band(far_y, near_y - far_y)
 	for left in [true, false]:
-		var x := 0.0 if left else width - 12.0
+		var x := band.position.x if left else band.end.x - 12.0
 		var edge := Rect2(x, far_y, 12, near_y - far_y)
 		wash(s, edge, leather.lightened(0.18), leather.darkened(0.28))
 		var inside := edge.end.x if left else edge.position.x
