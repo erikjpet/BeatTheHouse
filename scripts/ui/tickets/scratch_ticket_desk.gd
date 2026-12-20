@@ -23,6 +23,7 @@ const Pile := preload("res://scripts/core/tickets/scratch_trade_pile.gd")
 const Stock := preload("res://scripts/core/tickets/scratch_vendor_stock.gd")
 const Display := preload("res://scripts/ui/tickets/scratch_vendor_display.gd")
 var mat
+var pull_tab_mat
 const Inspection := preload("res://scripts/ui/tickets/scratch_vendor_inspection.gd")
 var inspection: Inspection
 var table_view: Display
@@ -754,6 +755,19 @@ func _open_product(id: int) -> void:
 	if location() == "Ticket Shelf":
 		hide()
 		host._open_selected_meta_bag(id)
+
+
+func open_pull_tabs(origin := "") -> void:
+	var at_machine: bool = host.current_game != null and host.current_game.get_id() == "pull_tabs" and host.current_screen == host.SCREEN_GAME
+	if not at_machine and origin.is_empty(): return
+	if pull_tab_mat == null:
+		# The mat depends on the playable cabinet. Room inspection only loads the stock model.
+		pull_tab_mat = load("res://scripts/ui/tickets/pull_tab_mat.gd").new()
+		pull_tab_mat.install(host)
+	if at_machine:
+		pull_tab_mat.open_mat()
+	else:
+		pull_tab_mat.open_wallet(origin)
 
 
 func open_inventory(merchant: bool) -> void:

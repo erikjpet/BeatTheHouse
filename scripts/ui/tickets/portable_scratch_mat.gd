@@ -24,6 +24,7 @@ var opening := preload("res://scripts/ui/tickets/scratch_product_opening.gd").ne
 var pending_print_discoveries := {}
 var pack_followups: Array[String] = []
 var scratch_pull := Button.new()
+var tab_orders := MenuButton.new()
 var show_hand := Button.new()
 var browsing_hand := true
 var filing: Tween
@@ -46,6 +47,8 @@ var home_copy := ""
 
 var cash := Button.new()
 var heading := Label.new()
+var picker := HBoxContainer.new()
+var footer := HBoxContainer.new()
 var put_away := Button.new()
 var return_to_storage := Button.new()
 var add_to_binder := Button.new()
@@ -75,7 +78,6 @@ func install(app) -> void:
 	var body := VBoxContainer.new()
 	body.add_theme_constant_override("separation",8)
 	panel.add_child(body)
-	var picker := HBoxContainer.new()
 	picker.add_theme_constant_override("separation",10)
 	body.add_child(picker)
 	var emblem := TextureRect.new()
@@ -92,6 +94,11 @@ func install(app) -> void:
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	filed.add_theme_color_override("font_color",VisualStyle.SOFT)
 	picker.add_child(filed)
+	MatStyle.button(tab_orders)
+	tab_orders.text = "Pull tabs"
+	tab_orders.hide()
+	tab_orders.get_popup().index_pressed.connect(_open_tab_order)
+	picker.add_child(tab_orders)
 	MatStyle.button(scratch_pull)
 	scratch_pull.text = "Scratch ticket"
 	scratch_pull.hide()
@@ -156,7 +163,6 @@ func install(app) -> void:
 	opening.pack_gripped.connect(_grip_reward_pack)
 	surface.surface_action.connect(_action)
 	surface.surface_pointer_action.connect(_pointer)
-	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation",10)
 	body.add_child(footer)
 	var status_scroll := ScrollContainer.new()
@@ -282,6 +288,28 @@ func _set_next_step(description: String) -> void:
 	opening_speed.visible = next_button.visible
 
 
+func _list_tab_orders() -> void:
+	var orders := tab_orders.get_popup()
+	orders.clear()
+	if home or host.run_state.is_tutorial_run(): return
+	var local := RunState.portable_ticket_origin_key(host.run_state.current_environment)
+	var piles: Dictionary = host.run_state.portable_ticket_piles.get("pull_tabs", {})
+	for key in piles:
+		if host.current_screen == host.SCREEN_GAME and (host.current_game == null or host.current_game.get_id() != "pull_tabs" or key != local):
+			continue
+		var pile: Dictionary = piles[key]
+		var count := int(pile.get("ticket_stack", []).size())
+		if count == 0: continue
+		orders.add_item("%s  ·  %d" % [pile.origin_name, count])
+		orders.set_item_metadata(orders.item_count - 1, key)
+
+
+func _open_tab_order(index: int) -> void:
+	var origin := str(tab_orders.get_popup().get_item_metadata(index))
+	_put_away()
+	host.ticket_desk.call_deferred("open_pull_tabs", origin)
+
+
 func open_mat() -> void:
 	pack_followups.clear()
 	_reset_lift()
@@ -322,6 +350,7 @@ func open_mat() -> void:
 			if not filed.has(id) and receipt.get("settled",false) and not receipt.get("paid",false) and int(receipt.get("payout",0))>0:
 				local.winner_pile.append(Trade.take(run,id))
 		game.call("_write_machine_state",mat,local,run,false)
+	_list_tab_orders()
 	waiting_for_tray = not home and _pending_delivery(run)
 	browsing_hand = true
 	selected_copy = ""
@@ -834,6 +863,7 @@ func _clear_opening() -> void:
 
 
 func _render() -> void:
+	tab_orders.visible = browsing_hand and tab_orders.get_popup().item_count > 0
 	if filing or seal.visible: return
 	if opening_scroll.visible:
 		_render_opening()
@@ -862,7 +892,8 @@ func _render() -> void:
 	if browsing_hand:
 		heading.text = "Your hand  ·  %d" % hand.items.size()
 		_set_next_step("" if wrappers.is_empty() else "Select the next sealed item")
-		if hand.items.is_empty(): tip = "Choose Move to hand at the storage shelf or ticket box." if home else "Collect tickets or open packs to fill your hand."
+		if tab_orders.visible: tip = "Choose Pull tabs to open a hand from The Master."
+		elif hand.items.is_empty(): tip = "Choose Move to hand at the storage shelf or ticket box." if home else "Collect tickets or open packs to fill your hand."
 	elif wrappers.has(selected_wrapper):
 		_set_next_step("Open this wrapper")
 		var wrapper: Dictionary = wrappers[selected_wrapper]

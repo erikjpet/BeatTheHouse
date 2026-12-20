@@ -125,6 +125,9 @@ func on_game_surface_action(action: String, index: int, confirm_requested: bool 
 		return
 	if app.scene_overlays.guard_player_input_route(false, action):
 		return
+	if action == "open_pull_tab_mat" and app.current_game.get_id() == "pull_tabs":
+		app.ticket_desk.open_pull_tabs()
+		return
 	if action == "surface_back":
 		back_to_environment()
 		return
@@ -144,6 +147,8 @@ func on_game_surface_action(action: String, index: int, confirm_requested: bool 
 		app._refresh()
 		return
 	if handle_module_surface_action(action, index, confirm_requested, true):
+		if action == "pull_tab_collect_tray":
+			app.ticket_desk.call_deferred("open_pull_tabs")
 		return
 	if table_action:
 		var kind := "legal" if action == "surface_legal" else "cheat"

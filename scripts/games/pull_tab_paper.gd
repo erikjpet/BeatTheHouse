@@ -79,32 +79,59 @@ static func _stock(s, box: Rect2, paper: Color, ink: Color) -> void:
 			s.draw_circle(Vector2(x, box.position.y + 12 + 23 * i), 2.6, FELT)
 
 
-static func sample(s, box: Rect2, deal: Dictionary, currency: String) -> void:
-	_stock(s, box, PAPER, RED)
+# The hand uses only public details until a ticket has actually been peeled.
+static func hand_print(s: CanvasItem, box: Rect2, item: Dictionary) -> void:
+	var paper := Color(str(item.palette.get("paper", "#fff0d8")))
+	var accent := Color(str(item.palette.get("accent", "#ff4fb3")))
+	var ink := INK.lerp(accent, 0.26)
+	var w := box.size.x
+	var h := box.size.y
 	var p := box.position
-	var face := Rect2(p + Vector2(10, 10), Vector2(258, 144))
-	Trim.wash(s, face, Color("#ac2c45"), Color("#631830"))
-	Trim.rim(s, face.grow(-4), Trim.GOLD)
-	s.surface_label_centered("MATCH THREE", Rect2(p + Vector2(18, 16), Vector2(242, 32)), 22, PAPER)
+	var edge := maxf(1.0, w * 0.018)
+	s.draw_rect(Rect2(p + Vector2(edge, edge * 2), box.size), Trim.SHADOW)
+	Trim.wash(s, box, paper.lightened(0.18), paper.darkened(0.12))
+	s.draw_rect(box, ink, false, edge)
+	s.draw_rect(box.grow(-edge * 2), accent, false, edge)
+	var header := Rect2(p + box.size * Vector2(0.065, 0.045), box.size * Vector2(0.87, 0.29))
+	Trim.wash(s, header, ink, Trim.INK)
+	# Either edge can be exposed as the selected ticket moves across the fan.
+	for side in [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT]:
+		_stamp_text(s, header, 0.28, "%03d" % item.order, 0.15, PAPER, side)
+	Trim.diamond(s, header.position + header.size * Vector2(0.5, 0.28), Vector2(0.033, 0.044) * w, Trim.GOLD)
+	_stamp_text(s, header, 0.77, item.name.to_upper(), 0.105, PAPER)
 	for i in range(3):
-		var tile := Rect2(p + Vector2(47 + 64 * i, 52), Vector2(56, 42))
-		s.draw_rect(tile, Trim.INK)
-		s.draw_rect(tile, Trim.GOLD, false, 1)
-		symbol(s, "CHERRY", tile.get_center(), 15)
-	for x in [31, 247]:
-		Trim.diamond(s, p + Vector2(x, 73), Vector2(6, 10), Trim.GOLD)
-	s.surface_label_centered_plain("Peel all three windows.", Rect2(p + Vector2(15, 100), Vector2(248, 21)), 13, PAPER)
-	s.surface_label_centered_plain("Three alike on one row win.", Rect2(p + Vector2(15, 121), Vector2(248, 21)), 13, PAPER)
-	var side := Rect2(p + Vector2(277, 10), Vector2(121, 144))
-	if not deal.is_empty():
-		_chart(s, side, deal, currency, false)
-		return
-	for i in range(3):
-		var step := side.position + Vector2(0, 48 * i)
-		s.surface_label_centered_plain(["01   BUY", "02   PEEL", "03   FILE"][i], Rect2(step + Vector2(0, 3), Vector2(121, 20)), 13, RED)
-		s.surface_label_centered_plain(["Collect the tray", "Check each row", "Redeem wins"][i], Rect2(step + Vector2(0, 22), Vector2(121, 19)), 11, INK)
-		if i < 2:
-			s.draw_rect(Rect2(step + Vector2(8, 47), Vector2(105, 1)), Trim.BRASS)
+		var strip := Rect2(p + box.size * Vector2(0.09, 0.39 + i * 0.145), box.size * Vector2(0.82, 0.118))
+		var opened := bool(item.opened)
+		s.draw_rect(strip, ink if opened else paper.lightened(0.35))
+		s.draw_rect(strip, ink, false, edge * 0.55)
+		if not opened:
+			_stamp_text(s, strip, 0.5, "PULL  %d" % (i + 1), 0.115, ink)
+			for x in [0.12, 0.88]:
+				var arrow := strip.position + strip.size * Vector2(x, 0.5)
+				var r := w * 0.036
+				s.draw_polyline([arrow - Vector2(r, r), arrow, arrow + Vector2(-r, r)], ink, edge)
+			continue
+		for j in range(3):
+			var center := strip.position + strip.size * Vector2(0.24 + j * 0.26, 0.5)
+			var r := w * 0.062
+			var mark := str(item.rows[i][j])
+			if mark in ["BELL", "CHERRY", "CROWN", "LEMON", "7"]:
+				symbol(s, mark, center, r)
+			else:
+				_stamp_text(s, Rect2(center - Vector2.ONE * r, Vector2.ONE * r * 2), 0.5, mark, 0.64, PAPER)
+	var foot := Rect2(p + box.size * Vector2(0.065, 0.84), box.size * Vector2(0.87, 0.11))
+	s.draw_rect(foot, FELT if item.won else ink)
+	_stamp_text(s, foot, 0.5, item.note.to_upper(), 0.105, PAPER)
+
+
+static func _stamp_text(s: CanvasItem, box: Rect2, line: float, text: String, ratio: float, tint: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+	var font := ThemeDB.fallback_font
+	var point := maxi(1, roundi(ratio * box.size.x))
+	var width := box.size.x * 0.91
+	var measured := font.get_string_size(text, align, -1, point).x
+	point = maxi(1, floori(point * minf(1.0, width / maxf(measured, 1.0))))
+	var at := box.position + Vector2(box.size.x * 0.045, line * box.size.y + point * 0.35)
+	s.draw_string(font, at, text, align, width, point, tint)
 
 
 static func receipt(s, box: Rect2, amount: String, count: int, paid: bool) -> void:

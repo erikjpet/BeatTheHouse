@@ -360,7 +360,7 @@ func _render() -> void:
 	var mode := _mode()
 	scratch_button.visible = mode in ["inspect","merchant_sale"]
 	scratch_button.text = "Sell untouched tickets" if mode == "merchant_sale" else "Scratch mat"
-	scratch_button.tooltip_text = "Sell untouched tickets for face value." if mode == "merchant_sale" else "Open packs, bundles and boxes, or scratch a ticket."
+	scratch_button.tooltip_text = "Sell untouched tickets for face value." if mode == "merchant_sale" else "Scratch a ticket, peel collected pull tabs or open sealed packs."
 	var merchant_mode := mode == "merchant_sale" or mode == "pawn_counter"
 	if _title_label != null:
 		_title_label.text = str(_model.get("title", "Inventory"))
@@ -744,12 +744,12 @@ func _add_collection_float_rows(item: Dictionary) -> void:
 
 
 func _render_ticket_pile_summary(item: Dictionary) -> void:
-	_add_section_header("Ticket State", "This inventory entry is a carried summary, not a playable ticket menu.")
+	_add_section_header("Ticket State", "Collected tickets travel with you.")
 	var ticket_count := maxi(0, int(item.get("ticket_count", 0)))
 	var unplayed_count := maxi(0, int(item.get("ticket_unplayed_count", 0)))
 	var winner_count := maxi(0, int(item.get("ticket_winner_count", 0)))
 	FoundationWidgets.add_detail_row(_detail_box, "Held", "%d ticket%s" % [ticket_count, "" if ticket_count == 1 else "s"])
-	FoundationWidgets.add_detail_row(_detail_box, "Unplayed", "%d still waiting at their original machine state" % unplayed_count)
+	FoundationWidgets.add_detail_row(_detail_box, "Unplayed", "%d unopened" % unplayed_count)
 	FoundationWidgets.add_detail_row(_detail_box, "Revealed winners", "%d worth $%d face value" % [winner_count, maxi(0, int(item.get("ticket_face_value", 0)))])
 	var origins := JsonCoerceScript._copy_array(item.get("ticket_origin_names", []))
 	var origin_text := "Unknown purchase location"
@@ -762,7 +762,10 @@ func _render_ticket_pile_summary(item: Dictionary) -> void:
 		if not labels.is_empty():
 			origin_text = ", ".join(labels)
 	FoundationWidgets.add_detail_row(_detail_box, "Return to", origin_text)
-	FoundationWidgets.add_detail_row(_detail_box, "Action", "Go back to the purchase machine to continue opening these. Revealed winners can still be cashed at Sal's counter.", true)
+	var action := "Open collected tickets on the scratch mat. You can cash winners at Sal's counter."
+	if item.get("id") == "pile_of_pull_tabs":
+		action = "Collect the tray at The Master. Choose Pull tabs on the scratch mat to keep playing. Cash winners at the original counter or sell them to Sal."
+	FoundationWidgets.add_detail_row(_detail_box, "Action", action, true)
 
 
 func _item_is_portable_ticket_pile(item: Dictionary) -> bool:

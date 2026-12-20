@@ -612,7 +612,7 @@ func _inventory_item_detail(item_id: String, selected_id_override: String, runti
 			status += "; %d still unopened" % unplayed_count
 		if winner_count > 0:
 			status += "; %d revealed winner%s worth $%d" % [winner_count, "" if winner_count == 1 else "s", face_value]
-		detail["description"] = status + ". This is a stateful summary item only; return to the purchase machine to continue opening those exact tickets."
+		detail["description"] = status + ". Open collected tickets on the scratch mat."
 		detail["sellable"] = false
 		detail["active_item"] = false
 		detail["active_mode"] = ""

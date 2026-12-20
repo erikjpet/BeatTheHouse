@@ -75,6 +75,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 # Provides display/input state for the pull-tab cabinet without mutating state.
 func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
 	var machine := _read_machine_state(run_state, environment)
+	_restore_purchase_order(machine)
 	var wager_currency := GameModule.presentation_currency_for_game(run_state, get_id(), environment)
 	var pending_payout := _pending_winner_payout(machine)
 	var stack_count := _array_size(machine.get("ticket_stack", []))
@@ -199,13 +200,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		],
 		"surface_action_blocks": [
 			{"action": PULL_TAB_COLLECT_TRAY_ACTION, "while_animation": PULL_TAB_DISPENSE_CHANNEL},
-			{"actions": ["pull_tab_reveal_next", "pull_tab_next_unopened", PULL_TAB_FILE_TICKET_ACTION, "pull_tab_prev", "pull_tab_next"], "while_animation": PULL_TAB_REVEAL_CHANNEL},
-			{"actions": ["pull_tab_reveal_next", "pull_tab_next_unopened", PULL_TAB_FILE_TICKET_ACTION, "pull_tab_prev", "pull_tab_next"], "while_animation": PULL_TAB_FILE_CHANNEL},
+			{"actions": ["pull_tab_reveal_next", "pull_tab_next_unopened", PULL_TAB_FILE_TICKET_ACTION, "pull_tab_prev", "pull_tab_next", "pull_tab_select", "pull_tab_latest"], "while_animation": PULL_TAB_REVEAL_CHANNEL},
+			{"actions": ["pull_tab_reveal_next", "pull_tab_next_unopened", PULL_TAB_FILE_TICKET_ACTION, "pull_tab_prev", "pull_tab_next", "pull_tab_select", "pull_tab_latest"], "while_animation": PULL_TAB_FILE_CHANNEL},
 		],
-		"surface_ui_protected_regions": [
-			{"x": 20, "y": 8, "w": 390, "h": 410},
-			{"x": 424, "y": 88, "w": 456, "h": 330},
-		],
+		"surface_ui_protected_regions": [{"x": 203, "y": 6, "w": 500, "h": 418}],
 		"surface_audio": GameModule.surface_audio_spec({
 			"profile_id": "pull_tab_dispenser",
 			"selection_seed": run_state.seed_value if run_state != null else 1,
@@ -219,6 +217,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				"pull_tab_prev": "ticket_navigation",
 				"pull_tab_next": "ticket_navigation",
 				"pull_tab_latest": "ticket_navigation",
+				"pull_tab_select": "ticket_navigation",
 				"pull_tab_next_unopened": "ticket_navigation",
 				"pull_tab_detector_scan": "machine_button",
 			},
@@ -388,6 +387,10 @@ func coach_state(run_state: RunState, environment: Dictionary, ui_state: Diction
 			target_consumed = true
 			break
 	return {
+		"surface_action_anchors": [
+			{"id": "pull_tab_reveal_next", "action": "open_pull_tab_mat", "index": 0},
+			{"id": "pull_tab_file_ticket", "action": "open_pull_tab_mat", "index": 0},
+		],
 		"scripted_target_consumed": target_consumed,
 		"scripted_target_filed": _scripted_xray_target_filed(machine),
 		"scripted_target_ready_to_file": _scripted_xray_target_ready_to_file(machine, ui_state),
@@ -644,8 +647,10 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			return _stack_navigation_command(machine, ui_state, -1)
 		"pull_tab_next":
 			return _stack_navigation_command(machine, ui_state, 1)
+		"pull_tab_select":
+			return _stack_cursor_command(machine, ui_state, index)
 		"pull_tab_latest":
-			return _stack_cursor_command(machine, ui_state, 0)
+			return _stack_cursor_command(machine, ui_state, _array_size(machine.ticket_stack) - 1)
 		"pull_tab_next_unopened":
 			return _next_unopened_command(machine, ui_state)
 		PULL_TAB_AUTO_OPEN_ACTION:
@@ -714,12 +719,14 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 	var auto_open_surface_time := _pull_tab_surface_time_msec(ui_state)
 	var glimmer_surface_time := _pull_tab_glimmer_surface_time_msec(ui_state)
 	var machine := _read_machine_state(_run_state, environment)
+	_restore_purchase_order(machine)
 	var auto_open_active := bool(ui_state.get("pull_tab_auto_open_active", false))
 	var auto_open_next_msec := int(ui_state.get("pull_tab_auto_open_next_msec", 0))
 	var auto_open_due := auto_open_active and (auto_open_next_msec <= 0 or auto_open_surface_time >= auto_open_next_msec)
-	var glimmer_command := _pull_tab_glimmer_auto_command(ui_state, _run_state, environment, machine, glimmer_surface_time)
-	if bool(glimmer_command.get("handled", false)):
-		return glimmer_command
+	if not environment.get("inventory_mat", false):
+		var glimmer_command := _pull_tab_glimmer_auto_command(ui_state, _run_state, environment, machine, glimmer_surface_time)
+		if bool(glimmer_command.get("handled", false)):
+			return glimmer_command
 	if not auto_open_due:
 		return {"handled": false}
 	var tickets := _array_view(machine.get("ticket_stack", []))
@@ -998,6 +1005,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	if ticket.is_empty():
 		return _empty_result(action_id, price, environment, "%s is sold out." % str(deal.get("display_name", "That deal")))
 	ticket["deal_index"] = deal_index
+	ticket["purchase_order"] = int(machine.get("tickets_sold", 0)) + 1
 	_stamp_ticket_origin(ticket, environment)
 	var item_effects := _apply_pull_tab_item_purchase_effects(machine, deal, ticket, deal_index, run_state)
 	_clear_tab_peek_hint(machine)
@@ -1130,6 +1138,7 @@ func _resolve_ticket_set_purchase(run_state: RunState, environment: Dictionary, 
 		if ticket.is_empty():
 			continue
 		ticket["deal_index"] = deal_index
+		ticket["purchase_order"] = int(machine.get("tickets_sold", 0)) + tickets.size() + 1
 		_stamp_ticket_origin(ticket, environment)
 		var item_effects := _apply_pull_tab_item_purchase_effects(machine, deal, ticket, deal_index, run_state)
 		if bool(item_effects.get("tarot_applied", false)):
@@ -1254,8 +1263,7 @@ func _collect_tray_surface_command(machine: Dictionary, ui_state: Dictionary, ru
 			"message": "No purchased pull tabs are waiting at the counter.",
 		})
 	var play_stack := _ticket_array(machine.get("ticket_stack", []))
-	for i in range(tray_stack.size()):
-		play_stack.push_front((tray_stack[i] as Dictionary).duplicate(true))
+	play_stack.append_array(tray_stack)
 	machine["ticket_stack"] = play_stack
 	machine["tray_stack"] = []
 	_write_machine_state(environment, machine, run_state)
@@ -1266,7 +1274,7 @@ func _collect_tray_surface_command(machine: Dictionary, ui_state: Dictionary, ru
 	return GameModule.surface_command({
 		"ui_state": next_state,
 		"selected_index": 0,
-		"message": "You sweep %d ticket%s from the tray into your play pile." % [tray_stack.size(), "" if tray_stack.size() == 1 else "s"],
+		"message": "You sweep %d ticket%s from the tray onto the scratch mat." % [tray_stack.size(), "" if tray_stack.size() == 1 else "s"],
 		"environment_changed": true,
 	})
 
@@ -1308,7 +1316,7 @@ func _resolve_ticket_sort(run_state: RunState, environment: Dictionary, rng: Rng
 		var deal := _deal_for_ticket(machine, ticket)
 		var message := "%s %s is a dead pull. It drops into the loser pile." % [str(ticket.get("display_name", "Pull-tab")), str(ticket.get("ticket_number", ""))]
 		if payout > 0:
-			message = "%s %s wins $%d. Cash it in beside the winners pile or at the counter." % [str(ticket.get("display_name", "Pull-tab")), str(ticket.get("ticket_number", "")), payout]
+			message = "%s %s wins $%d. Cash it in on the scratch mat or at the counter." % [str(ticket.get("display_name", "Pull-tab")), str(ticket.get("ticket_number", "")), payout]
 		var story_entry := {
 			"type": "pull_tab_sort",
 			"game_id": get_id(),
@@ -1478,6 +1486,8 @@ func _toggle_auto_open_command(machine: Dictionary, ui_state: Dictionary) -> Dic
 	var next_active := not bool(next_state.get("pull_tab_auto_open_active", false))
 	if next_active and _array_size(machine.get("ticket_stack", [])) <= 0:
 		return _stop_auto_open_command(next_state, "Collect purchased tickets before starting Auto Open.")
+	if next_active:
+		next_state["pull_tab_stack_cursor"] = 0
 	next_state["pull_tab_auto_open_active"] = next_active
 	next_state["pull_tab_auto_open_next_msec"] = _pull_tab_surface_time_msec(ui_state) + PULL_TAB_AUTO_OPEN_INITIAL_DELAY_MSEC if next_active else 0
 	return GameModule.surface_command({
@@ -1655,6 +1665,7 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 			_sync_portable_ticket_state(run_state, environment, existing)
 		else:
 			_merge_portable_ticket_state_readonly(run_state, environment, existing)
+		_restore_purchase_order(existing)
 		return existing
 	var generated := _generate_machine_state(run_state, environment)
 	if persist:
@@ -1665,7 +1676,28 @@ func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist
 		var writable_states := game_states.duplicate(false)
 		writable_states[get_id()] = generated
 		environment["game_states"] = writable_states
+	_restore_purchase_order(generated)
 	return generated
+
+
+# Saves from the old counter pushed every collected ticket onto the front.
+# Work on copies so a read-only surface projection cannot mutate the wallet.
+func _restore_purchase_order(machine: Dictionary) -> void:
+	var stack: Array = machine.get("ticket_stack", [])
+	var tray: Array = machine.get("tray_stack", [])
+	if (stack.is_empty() or stack.front().has("purchase_order")) and (tray.is_empty() or tray.front().has("purchase_order")):
+		return
+	stack = stack.duplicate(true)
+	tray = tray.duplicate(true)
+	if not stack.is_empty() and not stack.front().has("purchase_order"):
+		stack.reverse()
+	var order := maxi(0, int(machine.get("tickets_sold", 0)) - stack.size() - tray.size())
+	for ticket in stack + tray:
+		order += 1
+		ticket["purchase_order"] = order
+	machine.ticket_stack = stack
+	machine.tray_stack = tray
+	machine.tickets_sold = order
 
 
 func _game_states_for_write(environment: Dictionary) -> Dictionary:
@@ -2202,6 +2234,44 @@ func _deal_tension_state(deal: Dictionary) -> Dictionary:
 		"last_tickets": false,
 		"remaining_percent": remaining_percent,
 	}
+
+
+# A carried hand still belongs to its original counter. No stock is generated
+# and no redemption is offered while the player is away from the machine.
+func wallet_environment(run: RunState, key: String) -> Dictionary:
+	var pile: Dictionary = run.portable_ticket_piles.get(get_id(), {}).get(key, {})
+	if pile.get("ticket_stack", []).is_empty(): return {}
+	var origin := {
+		"id": pile.get("origin_environment_id", ""), "world_node_id": pile.get("origin_world_node_id", ""),
+		"archetype_id": pile.get("origin_archetype_id", ""), "display_name": pile.get("origin_name", ""),
+		"inventory_mat": true, "game_states": {get_id(): {"deals": [], "item_state": {}}},
+	}
+	if RunState.portable_ticket_origin_key(origin) != key: return {}
+	return origin
+
+
+func mat_tickets(run: RunState, environment: Dictionary, ui_state: Dictionary) -> Array[Dictionary]:
+	var machine := _read_machine_state(run, environment)
+	_restore_purchase_order(machine)
+	var tickets: Array = machine.ticket_stack
+	var reveals: Dictionary = ui_state.get("pull_tab_reveals", {})
+	var currency := GameModule.presentation_currency_for_game(run, get_id(), environment)
+	var cards: Array[Dictionary] = []
+	for i in tickets.size():
+		var ticket: Dictionary = tickets[i]
+		var opened: bool = maxi(int(ticket.get("revealed_count", 0)), int(reveals.get(ticket.id, 0))) >= ticket.rows.size()
+		var won := opened and int(ticket.payout) > 0
+		var value := PlayerTextScript.format_currency_amount(currency, ticket.payout) if won else ""
+		var order := int(ticket.purchase_order)
+		cards.append({
+			"pull_tab": true, "id": ticket.id, "name": ticket.display_name, "palette": ticket.palette,
+			"stack_index": i, "order": order,
+			"collection": "Purchase %03d" % order,
+			"attributes": "%s   /   %s   /   %s" % [PlayerTextScript.format_currency_amount(currency, ticket.price), ticket.serial, ticket.ticket_number],
+			"opened": opened, "won": won, "rows": ticket.rows if opened else [],
+			"note": "Won " + value if won else "No match" if opened else "Sealed",
+		})
+	return cards
 
 
 func _ticket_stack_view(machine: Dictionary, ui_state: Dictionary) -> Array:

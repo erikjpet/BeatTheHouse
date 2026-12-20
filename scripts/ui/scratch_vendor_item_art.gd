@@ -36,6 +36,8 @@ static func shelf_package_frame(area: Rect2, style: Styles.Profile, approach := 
 
 
 static func physical_size(item: Dictionary) -> Vector2:
+	if item.get("pull_tab", false):
+		return Vector2(48, 77)
 	if item.get("box", false):
 		var style := Styles.resolve(str(item.get("product","pack")),str(item.get("series","")))
 		return package_size(style)
@@ -46,6 +48,9 @@ static func physical_size(item: Dictionary) -> Vector2:
 
 
 static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table: bool, still: bool, cast_shadow := true) -> Rect2:
+	if item.get("pull_tab", false):
+		preload("res://scripts/games/pull_tab_paper.gd").hand_print(surface, bounds, item)
+		return bounds
 	var boxed := bool(item.get("box", false))
 	var dimensions := physical_size(item)
 	if not boxed and not on_table: dimensions = Regions.art_size(str(item.get("type_id", "")))

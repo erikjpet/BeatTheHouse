@@ -5,7 +5,7 @@ All notable public release changes for Beat the House are recorded here.
 ## Unreleased
 
 - Blackjack keeps Snitch Risk and hand results clear of the Leave button.
-- Play Pull Tabs at the room counter. Check stock and the exact set price, watch the paper peel, and cash in filed winners beside your stack.
+- Buy Pull Tabs from The Master and collect the tray onto the scratch mat. Browse in purchase order, jump between batches of ten, or filter by sealed and opened tickets.
 - Back-Room Hold'em keeps the crew and room in view. Select a player to read their style, preview the cost of a raise and use Fake Tell to encourage a fold or a call. Showdown highlights the winning five.
 - Play Baccarat on open felt in the room you entered. Select a guest to follow or oppose their wager, and use Rebet to restore a cleared bet.
 - Read Shoe compares average wins and losses on Player and Banker at your stake, including the rounded Banker fee. Edge Sort tracks marks on the Player cards for three predictions.

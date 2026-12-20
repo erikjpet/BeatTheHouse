@@ -129,6 +129,7 @@ func _run() -> void:
 			await _check_queue_heat_feedback()
 		elif game_id == "pull_tabs":
 			_check_pull_tab_set_price()
+			_check_pull_tab_hand_order()
 			await _check_ticket_surface_cash_in(game_id, "ticket_redeemer", "redeem_pull_tab_winners")
 	if OS.get_cmdline_user_args().is_empty() or "scratch_tickets" in OS.get_cmdline_user_args():
 		await _check_home_ticket_gold()
@@ -1385,6 +1386,54 @@ func _check_pull_tab_set_price() -> void:
 	var sale := game.resolve_with_context(command.action_id, command.set_stake, run, room, run.create_rng(), command.ui_state)
 	if sale.get("bankroll_delta") != -offer.cost or sale.get("pull_tab_ticket_count") != offer.indices.size():
 		_fail(GAME, "set price or ticket count changed at purchase")
+
+
+func _check_pull_tab_hand_order() -> void:
+	const GAME := "pull_tabs"
+	var run := RunState.new()
+	run.from_dict(app.run_state.to_dict())
+	var game := app.current_game
+	var room := run.current_environment
+	# Keep the preceding money roundtrip's partially opened ticket out of this hand.
+	run.portable_ticket_piles.erase(GAME)
+	room.game_states[GAME] = game.generate_environment_state(run, room, run.create_rng("hand-order"))
+	run.bankroll = 200
+	var expected: Array = []
+	# Two collections, including a second batch larger than a hand page.
+	for sets in [1, 3]:
+		for _purchase in sets:
+			var command := game.surface_action_command("pull_tab_buy_all", 0, false, {}, run, room)
+			game.resolve_with_context(command.action_id, command.set_stake, run, room, run.create_rng(), command.ui_state)
+		for ticket in room.game_states[GAME].tray_stack:
+			expected.append(ticket.id)
+		game.surface_action_command("pull_tab_collect_tray", 0, false, {}, run, room)
+	if expected.size() <= 10:
+		_fail(GAME, "could not buy enough tickets for a second hand page")
+		return
+	if room.game_states[GAME].ticket_stack.map(func(ticket): return ticket.id) != expected:
+		_fail(GAME, "collecting a second batch reordered purchases")
+		return
+	var saved := RunState.new()
+	saved.from_dict(run.to_dict())
+	room = saved.current_environment
+	var cards: Array = game.call("mat_tickets", saved, room, {})
+	if cards.map(func(card): return card.id) != expected:
+		_fail(GAME, "restoring the hand changed purchase order")
+		return
+	if cards.any(func(card): return card.opened or not card.rows.is_empty()):
+		_fail(GAME, "the hand exposed sealed rows")
+		return
+	var select := game.surface_action_command("pull_tab_select", 10, false, {}, saved, room)
+	var peel := game.surface_action_command("pull_tab_reveal_next", 0, false, select.ui_state, saved, room)
+	var file := game.surface_action_command("pull_tab_file_ticket", 0, false, peel.ui_state, saved, room)
+	if file.ui_state.pull_tab_sort_ticket_id != expected[10]:
+		_fail(GAME, "selecting a ticket on the second page opened a different purchase")
+		return
+	game.resolve_with_context(file.action_id, 0, saved, room, saved.create_rng(), file.ui_state)
+	expected.remove_at(10)
+	cards = game.call("mat_tickets", saved, room, file.ui_state)
+	if cards.map(func(card): return card.id) != expected:
+		_fail(GAME, "filing a selected pull tab changed the order of other purchases")
 
 
 func _check_ticket_surface_cash_in(game_id: String, hook_id: String, action_id: String) -> void:
