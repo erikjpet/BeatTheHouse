@@ -130,15 +130,15 @@ static func start(run: RunState, config: Dictionary = {}) -> Dictionary:
 	}
 
 
-static func _record_timing(run: RunState, step: String, config: Dictionary) -> bool:
+static func _record_score(run: RunState, step: String, config: Dictionary) -> int:
 	var key := GrandCasinoShowdownModelScript.TIMING_FLAG
 	var outcomes := JsonCoerceScript._copy_dict(run.narrative_flags.get(key, {}))
 	if outcomes.has(step) or step not in GrandCasinoShowdownModelScript.TIMING_STEPS:
-		return false
-	var hit := bool(config.get("timing_hit", false))
-	outcomes[step] = hit
+		return 0
+	var score := GrandCasinoShowdownModelScript.valid_score(config.get("rourke_score", 0))
+	outcomes[step] = score
 	run.narrative_flags[key] = outcomes
-	return hit
+	return score
 
 
 static func resolve_walk(run: RunState, method: String, item_id: String, config: Dictionary = {}) -> Dictionary:
@@ -157,7 +157,7 @@ static func resolve_walk(run: RunState, method: String, item_id: String, config:
 		return {"ok": false, "message": "That item is no longer in your pocket."}
 	if clean_method == "crew" and not GrandCasinoShowdownModelScript.crew_interacted(run.narrative_flags, run.debt):
 		return {"ok": false, "message": "The Crew has no reason to take your handoff."}
-	var timing_hit := _record_timing(run, "walk", config)
+	var walk_score := _record_score(run, "walk", config)
 	run.narrative_flags["grand_casino_showdown_ditch_used"] = true
 	run.narrative_flags["grand_casino_showdown_ditch_method"] = clean_method
 	run.narrative_flags["grand_casino_showdown_ditch_item_id"] = clean_item_id
@@ -179,7 +179,7 @@ static func resolve_walk(run: RunState, method: String, item_id: String, config:
 		var flavor: Dictionary = (trash_rng.pick(flavors, {}) as Dictionary).duplicate(true) if not flavors.is_empty() else {}
 		var flavor_id := str(flavor.get("id", "discard"))
 		var seen_chance := clampi(int(walk_config.get("trash_seen_chance_percent", 15)), 0, 100)
-		var seen := not timing_hit and trash_rng.randi_range(1, 100) <= seen_chance
+		var seen := walk_score <= 0 and trash_rng.randi_range(1, 100) <= seen_chance
 		run.narrative_flags["grand_casino_showdown_trash_flavor"] = flavor_id
 		run.narrative_flags["grand_casino_showdown_trash_seen"] = seen
 		message = str(flavor.get("message", "The item disappears before the search."))
@@ -216,7 +216,7 @@ static func resolve_interrogation(run: RunState, choice_id: String, config: Dict
 		return {"ok": false, "message": "That answer is not available."}
 	var interrogation := run.grand_casino_showdown_interrogation_status(config)
 	var beat_index := maxi(0, int(interrogation.get("beat_index", 0)))
-	_record_timing(run, "answer_%d" % (beat_index + 1), config)
+	_record_score(run, "answer_%d" % (beat_index + 1), config)
 	var answer := {
 		"beat": beat_index + 1,
 		"evidence_id": str(interrogation.get("evidence_id", "")),
@@ -423,7 +423,7 @@ static func _apply_pat_down(run: RunState, config: Dictionary) -> Dictionary:
 
 
 static func prepare_interrogation(run: RunState, config: Dictionary) -> void:
-	_record_timing(run, "pat_down", config)
+	_record_score(run, "pat_down", config)
 	var interrogation_config := JsonCoerceScript._copy_dict(config.get("interrogation", {}))
 	var beat_count := maxi(1, int(interrogation_config.get("beat_count", 3)))
 	var attempt := maxi(1, int(run.narrative_flags.get("grand_casino_showdown_attempt", 1)))
@@ -446,7 +446,8 @@ static func prepare_interrogation(run: RunState, config: Dictionary) -> void:
 
 static func _build_duel_terms(run: RunState, config: Dictionary) -> Dictionary:
 	var snapshot := run._grand_casino_showdown_fact_snapshot()
-	snapshot["timing_bonus"] = GrandCasinoShowdownModelScript.timing_bonus(run.narrative_flags)
+	var key := GrandCasinoShowdownModelScript.TIMING_FLAG
+	snapshot[key] = run.narrative_flags.get(key, {})
 	return GrandCasinoShowdownModelScript.build_duel_terms(
 		snapshot,
 		JsonCoerceScript._copy_dict(run.narrative_flags.get("grand_casino_showdown_pat_down", {})),

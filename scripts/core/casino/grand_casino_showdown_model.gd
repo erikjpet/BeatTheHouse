@@ -5,17 +5,44 @@ const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
 const CREW_LENDER_ID := "the_crew"
-const TIMING_CHIPS := 4
+const WIN_SCORE := 4
+const LOSS_SCORE := -3
+const PASS_SCORE := -1
 const TIMING_FLAG := "grand_casino_showdown_timing"
 const TIMING_STEPS := ["walk", "pat_down", "answer_1", "answer_2", "answer_3"]
 
 
-static func timing_bonus(flags: Dictionary) -> int:
+static func stakes(high: bool, won: bool) -> int:
+	return (WIN_SCORE if won else LOSS_SCORE) * (2 if high else 1)
+
+
+static func valid_score(value: Variant) -> int:
+	# JSON numbers may come back as floats. Require an exact stake before converting.
+	if typeof(value) in [TYPE_INT, TYPE_FLOAT]:
+		for score in [WIN_SCORE, LOSS_SCORE, WIN_SCORE * 2, LOSS_SCORE * 2, PASS_SCORE]:
+			if value == score:
+				return score
+	return 0
+
+
+static func player_bonus(flags: Dictionary) -> int:
+	return _bonus(flags, true)
+
+
+static func rourke_bonus(flags: Dictionary) -> int:
+	return _bonus(flags, false)
+
+
+static func _bonus(flags: Dictionary, for_player: bool) -> int:
 	var outcomes := JsonCoerceScript._copy_dict(flags.get(TIMING_FLAG, {}))
 	var bonus := 0
 	for step in TIMING_STEPS:
-		if outcomes.get(step, false):
-			bonus += TIMING_CHIPS
+		var saved: Variant = outcomes.get(step, 0)
+		var score := valid_score(saved)
+		if typeof(saved) == TYPE_BOOL:
+			# Older saves only awarded a normal win for a successful press.
+			score = WIN_SCORE if saved else 0
+		bonus += maxi(0, score if for_player else -score)
 	return bonus
 
 
@@ -151,8 +178,9 @@ static func build_duel_terms(snapshot: Dictionary, pat_down_data: Dictionary, an
 		- pat_down_handicap
 	)
 	var base_stack := maxi(25, int(config.get("base_stack", 100)))
-	var bonus := int(snapshot.get("timing_bonus", 0))
-	var player_stack := maxi(25, base_stack + leverage) + bonus
+	var player_chips := player_bonus(snapshot)
+	var rourke_chips := rourke_bonus(snapshot)
+	var player_stack := maxi(25, base_stack + leverage) + player_chips
 	var aggression := clampi(
 		1
 		+ int(floor(float(int(modifiers.get("heat_penalty", 0))) / 8.0))
@@ -174,10 +202,11 @@ static func build_duel_terms(snapshot: Dictionary, pat_down_data: Dictionary, an
 		margin_thresholds = {"walk_out_clean_min": 12, "shown_the_door_min": -8}
 	return {
 		"version": 1,
-		"timing_bonus": bonus,
+		"player_bonus": player_chips,
+		"rourke_bonus": rourke_chips,
 		"starting_stacks": {
 			"player": player_stack,
-			"rourke": base_stack + aggression * maxi(1, int(config.get("rourke_stack_per_aggression", 5))),
+			"rourke": base_stack + aggression * maxi(1, int(config.get("rourke_stack_per_aggression", 5))) + rourke_chips,
 		},
 		"handicaps": {
 			"player": pat_down_handicap,

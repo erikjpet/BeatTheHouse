@@ -19,7 +19,7 @@ func _run() -> void:
 	_check_crew_escort(library, failures)
 	_check_practice_back_room(library, failures)
 	_check_rourke_call_follows_rooms(library, failures)
-	_check_rourke_timing_bonus(library, failures)
+	_check_rourke_stakes(library, failures)
 	_check_cashless_cage_redemption(library, failures)
 	_check_count_keeps_its_live_table(library, failures)
 	_check_peek_lesson(library, failures)
@@ -366,17 +366,23 @@ func _check_rourke_call_follows_rooms(library: ContentLibrary, failures: Array[S
 			return
 
 
-func _check_rourke_timing_bonus(library: ContentLibrary, failures: Array[String]) -> void:
+func _check_rourke_stakes(library: ContentLibrary, failures: Array[String]) -> void:
+	var old_flags := {GrandCasinoShowdownModel.TIMING_FLAG: {
+		"walk": true, "pat_down": false, "answer_1": 8.0, "answer_2": -99, "answer_3": 4.5, "extra": 4,
+	}}
+	if GrandCasinoShowdownModel.player_bonus(old_flags) != 12 or GrandCasinoShowdownModel.rourke_bonus(old_flags) != 0:
+		failures.append("Only completed wins and valid stakes should count when restoring the walk.")
+		return
 	var run := RunState.new()
-	run.start_new("ROURKE-TIMING")
+	run.start_new("ROURKE-STAKES")
 	var archetype := library.environment_archetype(RunState.GRAND_CASINO_ARCHETYPE_ID)
 	var floor_room := EnvironmentInstance.from_archetype(archetype, 2, run.create_rng("room"), library)
 	if not run.set_environment(floor_room.to_dict()).get("ok", false):
-		failures.append("Could not set up Rourke's timing check.")
+		failures.append("Could not set up Rourke's stakes check.")
 		return
 	run.add_item("marked_cards")
 	run.add_item("xray_glasses")
-	run.add_suspicion("rourke_timing", 95)
+	run.add_suspicion("rourke_stakes", 95)
 	run.evaluate_environment_objective_state()
 	run.reconcile_current_environment_object_manifest()
 	var event := EventModule.new()
@@ -388,24 +394,34 @@ func _check_rourke_timing_bonus(library: ContentLibrary, failures: Array[String]
 		failures.append("Could not start Rourke's walk.")
 		return
 	var saved_walk := run.to_dict()
-	event.rourke_timing_hit = true
-	if event.resolve(run, run.current_environment, "face_rourke").get("ok", false) or event.rourke_timing_hit:
-		failures.append("A rejected choice kept a timing hit for another step.")
+	event.rourke_score = 8
+	if event.resolve(run, run.current_environment, "face_rourke").get("ok", false) or event.rourke_score != 0:
+		failures.append("A rejected choice kept its score for another step.")
 		return
 	var discard := "trash_item__marked_cards"
 	if not event.resolve(run, run.current_environment, discard).get("ok", false) \
 			or not run.grand_casino_showdown_walk_status().trash_seen \
-			or GrandCasinoShowdownModel.timing_bonus(run.narrative_flags) != 0:
-		failures.append("An untimed discard bypassed the witness or earned chips.")
+			or GrandCasinoShowdownModel.player_bonus(run.narrative_flags) != 0 \
+			or GrandCasinoShowdownModel.rourke_bonus(run.narrative_flags) != 0:
+		failures.append("A direct discard bypassed the witness or awarded chips.")
 		return
 	run = RunState.new()
 	run.from_dict(saved_walk)
 	run.reconcile_current_environment_object_manifest()
-	for choice in [discard, "face_rourke", "hold_steady", "hold_steady", "hold_steady"]:
-		event.rourke_timing_hit = true
+	var choices := [discard, "face_rourke", "hold_steady", "hold_steady", "hold_steady"]
+	var scores := [
+		GrandCasinoShowdownModel.stakes(false, true),
+		GrandCasinoShowdownModel.stakes(false, false),
+		GrandCasinoShowdownModel.stakes(true, true),
+		GrandCasinoShowdownModel.stakes(true, false),
+		GrandCasinoShowdownModel.PASS_SCORE,
+	]
+	for i in choices.size():
+		var choice: String = choices[i]
+		event.rourke_score = scores[i]
 		var response := event.begin_owned_resolution(run, run.current_environment, choice)
-		if not response.get("result", {}).get("ok", false) or event.rourke_timing_hit:
-			failures.append("Rourke did not consume the timing hit on %s." % choice)
+		if not response.get("result", {}).get("ok", false) or event.rourke_score != 0:
+			failures.append("Rourke did not consume the score on %s." % choice)
 			return
 		if choice == "face_rourke":
 			var saved := run.to_dict()
@@ -414,9 +430,11 @@ func _check_rourke_timing_bonus(library: ContentLibrary, failures: Array[String]
 			run.reconcile_current_environment_object_manifest()
 	var terms := run.grand_casino_duel_terms()
 	var duel := run.grand_casino_duel_status()
-	if run.grand_casino_showdown_walk_status().trash_seen or terms.get("timing_bonus") != 20 \
-			or duel.get("player_stack") != 45 or duel.get("ante") != 25:
-		failures.append("Five timing hits must hide the discard and add 20 chips after the stack minimum while keeping the search ante.")
+	var house_base := 25 + int(terms.get("rourke_aggression", 0)) * 5
+	if run.grand_casino_showdown_walk_status().trash_seen or duel.get("ante") != 25 \
+			or terms.get("player_bonus") != 12 or duel.get("player_stack") != 37 \
+			or terms.get("rourke_bonus") != 10 or duel.get("rourke_stack") != house_base + 10:
+		failures.append("Winning the discard must hide it. Both stacks must include their own bonuses after the minimum and keep the search ante.")
 
 
 func _check_count_keeps_its_live_table(library: ContentLibrary, failures: Array[String]) -> void:
