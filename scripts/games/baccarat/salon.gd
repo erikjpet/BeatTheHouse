@@ -135,9 +135,11 @@ static func company(s, state: Dictionary, clock: float, open: bool) -> void:
 		var box := Rect2(p - Vector2(48, 66), Vector2(96, 96))
 		var hot: bool = open and (state.guest_seat == i or s.surface_region_hovered("baccarat_guest", i) or s.surface_has_button_focus("baccarat_guest", i))
 		var center := p + Vector2(0, 20)
+		if i < 2:
+			center = p + Vector2(-31 if p.x < 425 else 31, 13)
 		var side: String = stake.id
 		var paint := tone(side)
-		s.draw_arc(center, 20, 0.14, PI - 0.14, 20, IVORY if hot else ETCH, 2 if hot else 1, true)
+		s.draw_arc(center, 17, 0.14, PI - 0.14, 20, IVORY if hot else ETCH, 2 if hot else 1, true)
 		var pos := center - Vector2(0, 4 if hot else 1)
 		s.draw_circle(center + Vector2(0, 4), 13, SHADOW)
 		for j in 3:
@@ -191,9 +193,14 @@ static func shoe(s, state: Dictionary) -> void:
 	s.draw_polyline(corners, SHADOW, 19, true)
 	s.draw_polygon(corners, [GRAPE])
 	s.draw_polyline(corners, BRASS, 3, true)
-	for i in range(roundi(20 * fraction), 0, -1):
-		var p := SHOE_POS + right * (i / 20.0)
-		s.draw_rect(Rect2(p, size), IVORY if i % 2 else Color("#c6aa8c"))
+	var cut := roundi(40.0 * state.cut_card_remaining / float(state.shoe_penetration.total_cards))
+	for i in range(roundi(40 * fraction), 0, -1):
+		var p := SHOE_POS + right * (i / 40.0)
+		var stock := IVORY if i % 2 else Color("#ddc9a5")
+		s.draw_rect(Rect2(p, size), RED if i == cut or i == cut + 1 else stock)
+	var lip := SHOE_POS + Vector2(size.x, 0)
+	s.draw_polygon([lip, lip + right, lip + right + Vector2(0, 60), lip + Vector2(0, 60)], [Color(PLUM, 0.42)])
+	s.draw_line(lip, lip + right, BRASS, 2)
 	back(s, Rect2(SHOE_POS, size))
 	s.draw_line(stack.end, stack.end + right, LACQUER, 15)
 	s.draw_line(stack.end - Vector2(0, 6), stack.end + right - Vector2(0, 6), GOLD, 2)
@@ -390,15 +397,15 @@ static func cards(s, state: Dictionary, marks: Dictionary) -> void:
 		if side == "player" and marks.has(slot):
 			Cheats.badge(s, marks[slot], pos + Vector2(41, 54 - lift))
 	for side in ["player", "banker"]:
-		var p := Vector2(204 if side == "player" else 486, 114)
+		var p := Vector2(204 if side == "player" else 486, 118)
 		var ink := tone(side)
 		var win: bool = winner == side
 		var total := str(totals[side]) if seen[side] else "–"
 		var name := str(side).to_upper() + ("   WINS" if win else "")
 		s.surface_label_centered(name, Rect2(p, Vector2(139, 22)), 14, GOLD if win else ink)
 		var medallion := p + Vector2(155, 10)
-		s.draw_circle(medallion, 13, GOLD if win else ink)
-		s.draw_circle(medallion, 11, INK)
+		s.draw_circle(medallion, 12, GOLD if win else ink)
+		s.draw_circle(medallion, 10, INK)
 		s.surface_label_centered(total, Rect2(medallion - Vector2(10, 11), Vector2(20, 22)), 16, IVORY)
 	centerpiece(s, state, winner)
 
@@ -498,6 +505,10 @@ static func tip(s, state: Dictionary) -> String:
 	if state.shuffle_next:
 		return "The dealer will shuffle before the next hand."
 	if not state.shoe_advice.is_empty() and state.edge_sort_edge.is_empty() and not state.edge_sort_status.active:
+		if state.total_wager_cost > 0 and not state.can_deal:
+			return "Add %s to reach the minimum shown in the read." % money(state, state.table_minimum - state.total_wager_cost)
+		if state.total_wager_cost == 0 and state.selected_chip < state.table_minimum:
+			return "Comparing the table minimum. Choose a larger chip to see its fee."
 		return "Change the stake to compare returns. The Banker fee rounds up."
 	if state.total_wager_cost == 0:
 		return "Place a chip on the felt or select a guest to follow their bet."

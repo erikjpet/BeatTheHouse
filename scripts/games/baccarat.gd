@@ -1813,8 +1813,9 @@ func _shoe_advice(table: Dictionary, session: Dictionary, rules: Dictionary) -> 
 		return {}
 	var bets: Dictionary = session.baccarat_bets
 	var main := maxi(int(bets.get("player", 0)), int(bets.get("banker", 0)))
-	var minimum := int(table.table_minimum) - _total_wager(bets)
-	var stake := main if main > 0 else maxi(int(session.selected_chip), minimum)
+	# Price the smallest legal main bet until the table minimum is met.
+	var minimum := int(table.table_minimum) - (_total_wager(bets) - main)
+	var stake := maxi(main if main > 0 else int(session.selected_chip), minimum)
 	return Read.compare(read.get("chances", {}), stake, _banker_commission(stake, rules), rules)
 
 

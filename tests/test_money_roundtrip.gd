@@ -1548,6 +1548,12 @@ func _check_baccarat_reads() -> void:
 		return
 	await _click("baccarat_chip", 2)
 	var twenty: Dictionary = canvas.state.shoe_advice
+	await _click("baccarat_chip", 0)
+	await _click("baccarat_bet", 2)
+	if canvas.state.shoe_advice != twenty:
+		_fail(GAME, "a partial stake should still quote the playable table minimum")
+		return
+	await _click("baccarat_clear")
 	await _click("baccarat_chip", 3)
 	var quarter: Dictionary = canvas.state.shoe_advice
 	if twenty.get("fee") != 1 or twenty.get("pick") != "banker" or quarter.get("fee") != 2 or quarter.get("pick") != "player":
