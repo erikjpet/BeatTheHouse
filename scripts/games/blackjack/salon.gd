@@ -12,26 +12,24 @@ static var gaze_falloff: GradientTexture2D
 static func room(s, clock: float) -> void:
 	# The stage underneath is the live room. Keep its landmarks and moving
 	# people visible all the way down to the back edge of the rail.
-	wash(s, Rect2(0, 0, 900, 163), Color(INK, 0.0), Color(INK, 0.42))
-	# Layers follow one continuous rail, with the front lip casting on the baize.
-	var path := PackedVector2Array()
-	for i in range(41):
-		var x := float(i) * 22.5
-		path.append(Vector2(x, 109 + 46 * pow(absf(x - 450) / 450, 2.4)))
+	var room: Rect2 = s.surface_table_band(0, 163)
+	var path := rail_path(room, 109, 46, 22.5, 2.4)
+	room.size.y = maxf(room.size.y, path[0].y)
+	wash(s, room, Color(INK, 0.0), Color(INK, 0.42))
 	for i in range(1, 4):
 		s.draw_polyline(path, Color(0.05, 0.02, 0.04, 0.085), 38 + 6 * i)
 	for layer in [[38, Color("#1f0b12")], [32, BRASS], [27, Color("#4d1f1d")], [19, Color("#863f2b")], [12, Color("#60231d")]]:
 		s.draw_polyline(path, layer[1], layer[0])
 	var field := path.duplicate()
-	field.append_array(PackedVector2Array([Vector2(900, 342), Vector2(0, 342)]))
+	field.append_array(PackedVector2Array([Vector2(path[-1].x, 342), Vector2(path[0].x, 342)]))
 	var colors := PackedColorArray()
 	for point in field:
 		colors.append(Color("#086354").lerp(Color("#062a2b"), clampf(absf(point.x - 450) / 690 + (point.y - 109) * 0.0016, 0, 1)))
 	s.draw_polygon(field, colors)
 	s.draw_polyline(path, Color("#23161b"), 8)
 	s.draw_polyline(path, GOLD, 3)
-	for i in range(1, 40):
-		var glint := pow(maxf(0, cos(i * 0.37 - clock * 0.64)), 8)
+	for i in path.size():
+		var glint := pow(maxf(0, cos(path[i].x / 22.5 * 0.37 - clock * 0.64)), 8)
 		var pin := path[i] - Vector2(0, 9)
 		diamond(s, pin, Vector2(3.5, 3), Color("#3f1a15"))
 		diamond(s, pin, Vector2(2.5, 2), BRASS.lerp(IVORY, 0.24 + glint * 0.66))
@@ -43,10 +41,10 @@ static func room(s, clock: float) -> void:
 			diamond(s, p, Vector2(4, 5), ETCH)
 		s.draw_line(Vector2(450 + side * 119, 200), Vector2(450 + side * 139, 200), ETCH)
 	s.surface_label_centered("B L A C K J A C K", Rect2(370, 190, 160, 19), 12, GOLD)
-	wash(s, Rect2(0, 317, 900, 25), Color("#361b1e"), Color("#1a121a"))
-	wash(s, Rect2(0, 342, 900, 88), Color("#5b2a22"), Color("#210e16"))
+	wash(s, s.surface_table_band(317, 25), Color("#361b1e"), Color("#1a121a"))
+	wash(s, s.surface_table_band(342, 88), Color("#5b2a22"), Color("#210e16"))
 	for y in [317, 340, 343, 426]:
-		s.draw_line(Vector2(0, y), Vector2(900, y), GOLD if y == 340 else BRASS)
+		s.draw_line(Vector2(room.position.x, y), Vector2(room.end.x, y), GOLD if y == 340 else BRASS)
 	for box in [Rect2(10, 348, 279, 74), Rect2(296, 348, 271, 74), Rect2(574, 348, 316, 74)]:
 		wash(s, box, Color("#231c26"), INK)
 		rim(s, box, BRASS)

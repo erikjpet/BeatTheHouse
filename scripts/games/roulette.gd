@@ -190,6 +190,10 @@ func checkpoint_surface_ui_state_for_save_requires_ui_state() -> bool:
 	return false
 
 
+func uses_room_focus() -> bool:
+	return true
+
+
 func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var result: Dictionary = super.enter(run_state, environment)
 	var table := _table_state_preview(run_state, environment)
@@ -318,6 +322,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var authority_ledger: Dictionary = table.get("_blackjack_action_authority", {}) if typeof(table.get("_blackjack_action_authority", {})) == TYPE_DICTIONARY else {}
 	var pending_delivery: Dictionary = authority_ledger.get("pending_delivery", {}) if typeof(authority_ledger.get("pending_delivery", {})) == TYPE_DICTIONARY else {}
 	view.merge({
+		"room_focus_size": Vector2(VisualStyle.GAME_BOARD_SIZE),
 		"surface_renderer": "roulette",
 		"surface_renderer_opaque": true,
 		"surface_life": "immersive_table",
@@ -569,7 +574,7 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 		if spinning and progress * duration >= Dynamics.DROP_MSEC:
 			Salon.key(surface, LATE_CHIP_RECT, "LATE CHIP", Salon.ROSE, false, false, false)
 		if stowed > 0.0:
-			Salon.rail_finish(surface, 430, stowed)
+			Salon.rail_finish(surface, Rect2(0, 340, 430, 90), stowed)
 	_draw_roulette_wheel(surface, surface_state, motion, zoom)
 	_draw_table_patrons(surface, surface_state)
 	_draw_croupier_station(surface, surface_state)

@@ -2322,7 +2322,7 @@ func _selected_surface_actions(setting: Dictionary, switching: Dictionary) -> Ar
 func _draw_street_surface(surface, state: Dictionary) -> bool:
 	var board := Vector2(900, 474)
 	surface.surface_begin_design_space(board)
-	surface.draw_rect(Rect2(Vector2.ZERO, board), Color("#121416"))
+	surface.draw_rect(surface.surface_table_band(0, board.y), Color("#121416"))
 	for y in range(42, 432, 42):
 		surface.draw_line(Vector2(24, y), Vector2(876, y), Color(0.24, 0.20, 0.19, 0.44), 2.0)
 		var offset := 22.0 if int(y / 42) % 2 == 0 else 62.0

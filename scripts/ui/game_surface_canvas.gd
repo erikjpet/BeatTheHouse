@@ -636,6 +636,14 @@ func surface_board_size() -> Vector2:
 	return _active_board_size()
 
 
+# Room tables keep their fixed betting coordinates. Only the backdrop, felt
+# and rail paint into the extra space on either side of the centered board.
+func surface_table_band(y: float, height: float) -> Rect2:
+	var board := _active_board_size()
+	var width := maxf(board.x, size.x / _board_scale()) if state.has("room_focus_size") else board.x
+	return Rect2((board.x - width) * 0.5, y, width, height)
+
+
 func surface_begin_design_space(design_size: Vector2) -> void:
 	surface_begin_design_space_inset(design_size, Vector2.ZERO)
 

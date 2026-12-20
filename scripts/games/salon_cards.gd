@@ -7,6 +7,20 @@ const CARD := Vector2(42, 60)
 const GLASS := Color("#b8e0f3")
 
 
+# Keep the original curve and inlay spacing over the playable area. Ease
+# the ends toward horizontal so opposite rails never cross on a wide display.
+static func rail_path(span: Rect2, y: float, depth: float, step: float, exponent: float) -> PackedVector2Array:
+	var path := PackedVector2Array()
+	for i in range(floori(span.position.x / step) - 1, ceili(span.end.x / step) + 2):
+		var x := i * step
+		var distance := absf(x - 450.0) / 450.0
+		if distance > 1.0:
+			var beyond := distance - 1.0
+			distance = 1.0 + beyond / (1.0 + 2.0 * beyond)
+		path.append(Vector2(x, y + depth * pow(distance, exponent)))
+	return path
+
+
 static func back(s, box: Rect2) -> void:
 	s.draw_rect(box, IVORY)
 	var inside := box.grow(-2.0)

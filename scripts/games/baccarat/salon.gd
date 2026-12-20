@@ -55,48 +55,47 @@ static func seat(zone: String, slot: int) -> Vector2:
 	return Vector2(206 if zone == "player" else 488, 142) + Vector2(55 * slot, 0)
 
 
-static func arc_path(y: float, curve: float) -> PackedVector2Array:
-	var path := PackedVector2Array()
-	for i in 49:
-		var x := i * 18.75
-		path.append(Vector2(x, y + curve * pow(absf(x - 450) / 450, 2.15)))
-	return path
+static func arc_path(span: Rect2, y: float, curve: float) -> PackedVector2Array:
+	return rail_path(span, y, curve, 18.75, 2.15)
 
 
 static func stage(s, clock: float) -> void:
-	wash(s, Rect2(0, 0, 900, 138), Color(INK, 0.03), Color(INK, 0.54))
-	var far := arc_path(89, 49)
+	var room: Rect2 = s.surface_table_band(0, 138)
+	var far := arc_path(room, 89, 49)
+	room.size.y = maxf(room.size.y, far[0].y)
+	wash(s, room, Color(INK, 0.03), Color(INK, 0.54))
 	for layer in [[38, INK], [34, BRASS], [31, GRAPE], [26, LACQUER], [19, Color("#93394b")], [11, LACQUER]]:
 		s.draw_polyline(far, layer[1], layer[0], true)
 	var field := far.duplicate()
 	var dye := PackedColorArray()
 	for p in far:
-		dye.append(Color("#19715c").lerp(Color("#0b403d"), (p.y - 89) / 49))
-	field.append_array([Vector2(900, 370), Vector2(0, 370)])
+		dye.append(Color("#19715c").lerp(Color("#0b403d"), minf(1.0, (p.y - 89) / 49)))
+	field.append_array([Vector2(far[-1].x, 370), Vector2(far[0].x, 370)])
 	dye.append_array([Color("#073232"), Color("#052d30")])
 	s.draw_polygon(field, dye)
 	s.draw_polyline(far, GRAPE, 7)
 	s.draw_polyline(far, GOLD, 2)
-	s.draw_polyline(arc_path(96, 49), Color(INK, 0.3), 6)
+	s.draw_polyline(arc_path(room, 96, 49), Color(INK, 0.3), 6)
 	for i in range(1, far.size()):
-		var v := pow(maxf(0, cos(i * 0.24 - clock * 0.6)), 9.0)
+		var segment := roundi(far[i].x / 18.75)
+		var v := pow(maxf(0, cos(segment * 0.24 - clock * 0.6)), 9.0)
 		s.draw_line(far[i - 1], far[i], Color(IVORY, v * 0.74), 2)
-		if i % 3 == 0:
+		if segment % 3 == 0:
 			diamond(s, far[i] - Vector2(0, 8), Vector2(4, 3), GOLD)
 	# One continuous leather armrest, with a stitched inner edge and a wood fascia.
-	var near := arc_path(349, -38)
+	var near := arc_path(room, 349, -38)
 	for layer in [[44, INK], [40, BRASS], [36, GRAPE], [31, LACQUER], [22, Color("#813141")], [13, Color("#983d48")]]:
 		s.draw_polyline(near, layer[1], layer[0], true)
-	var seam := arc_path(337, -38)
+	var seam := arc_path(room, 337, -38)
 	for i in range(1, seam.size()):
 		s.draw_line(seam[i - 1], seam[i - 1].lerp(seam[i], 0.8), Color(GOLD, 0.6), 1)
-	var wood := arc_path(358, -38)
+	var wood := arc_path(room, 358, -38)
 	var apron := wood.duplicate()
-	apron.append_array([Vector2(900, 430), Vector2(0, 430)])
+	apron.append_array([Vector2(wood[-1].x, 430), Vector2(wood[0].x, 430)])
 	s.draw_polygon(apron, [Color("#321820")])
 	s.draw_polyline(wood, BRASS, 2)
-	wash(s, Rect2(0, 358, 900, 72), Color("#321820"), GRAPE)
-	s.draw_line(Vector2(0, 426), Vector2(900, 426), BRASS, 1)
+	wash(s, s.surface_table_band(358, 72), Color("#321820"), GRAPE)
+	s.draw_line(Vector2(room.position.x, 426), Vector2(room.end.x, 426), BRASS, 1)
 
 
 static func company(s, state: Dictionary, clock: float, open: bool) -> void:

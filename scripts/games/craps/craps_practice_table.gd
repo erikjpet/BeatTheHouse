@@ -139,10 +139,10 @@ static func _draw_payout_popup(surface, result: Dictionary, page: int) -> void:
 
 static func _draw_room(surface, state: Dictionary, progress: float, shooter: Dictionary) -> void:
 	# Reveal the focused room behind the players, keeping the felt and controls opaque.
-	surface.draw_rect(Rect2(0, 0, BOARD.x, 53), Color("#1a2421ea"))
-	surface.draw_rect(Rect2(0, 53, BOARD.x, 63), Color("#11191866"))
-	surface.draw_rect(Rect2(0, 116, BOARD.x, BOARD.y - 116), Color("#111918"))
-	surface.draw_line(Vector2(24, 53), Vector2(876, 53), Color("#675c42"))
+	surface.draw_rect(surface.surface_table_band(0, 53), Color("#1a2421ea"))
+	surface.draw_rect(surface.surface_table_band(53, 63), Color("#11191866"))
+	surface.draw_rect(surface.surface_table_band(116, BOARD.y - 116), Color("#111918"))
+	surface.draw_rect(surface.surface_table_band(53, 1), Color("#675c42"))
 	if bool(state.craps_table_practice.practice):
 		surface.surface_label_plain("Craps", Vector2(25, 37), 30, INK)
 		surface.surface_label_plain("Practice", Vector2(119, 33), 15, MUTED)

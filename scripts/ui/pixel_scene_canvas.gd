@@ -3356,7 +3356,9 @@ func _update_camera_target() -> void:
 			target.y -= 0.08
 		camera_focus_active = true
 		camera_focus_point = target.clamp(Vector2.ZERO, Vector2.ONE)
-		target_camera_zoom = FOCUS_ZOOM
+		# Cover wide and tall stages even when the room's normal fit leaves margins.
+		var room_size := room_board_size * board_base_axes
+		target_camera_zoom = maxf(FOCUS_ZOOM, maxf(size.x / room_size.x, size.y / room_size.y))
 		target_camera_offset = _camera_offset_for_focus(camera_focus_point, target_camera_zoom)
 		return
 	if ticket_table_focused:
