@@ -2642,7 +2642,11 @@
           "rourke_win": "That is what the room does to a story.",
           "push": "Nothing moves. Deal again.",
           "caught_edge": "Good eye. The hand plays straight.",
-          "false_call": "Wrong tell. Pay for the noise."
+          "false_call": "Wrong tell. Pay for the noise.",
+          "final_hand": "Last hand. The door is listening.",
+          "player_ahead": "You count like someone with somewhere to be.",
+          "player_behind": "Keep going. The room likes a slow story.",
+          "second_strip": "Twice. Fine. I'll deal it straight and still win."
         },
         "margin_thresholds": {
           "walk_out_clean_min": 12,

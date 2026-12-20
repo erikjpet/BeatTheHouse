@@ -91,6 +91,13 @@ static func call_out(state: Dictionary, edge_id: String, terms: Dictionary) -> D
 	next_state["edge_schedule"] = schedule
 	var barks := JsonCoerceScript._copy_dict(terms.get("barks", {}))
 	next_state["last_bark"] = str(barks.get("caught_edge", "Good eye. The hand plays straight.")) if correct else str(barks.get("false_call", "Wrong tell. Pay for the noise."))
+	if correct:
+		var strips := 0
+		for dealt_edge in schedule:
+			if dealt_edge is Dictionary and dealt_edge.get("correct_call", false):
+				strips += 1
+		if strips == 2:
+			next_state["last_bark"] = barks.get("second_strip", next_state.last_bark)
 	_evaluate_terminal(next_state, terms)
 	return {
 		"ok": true,
@@ -130,6 +137,19 @@ static func apply_hand(state: Dictionary, hand_result: Dictionary, terms: Dictio
 	else:
 		next_state["last_bark"] = str(barks.get("push", "Nothing moves. Deal again."))
 	_evaluate_terminal(next_state, terms)
+	if next_state.status == "active" and next_state.hand_index + 1 == next_state.get("hand_limit", 5):
+		next_state["last_bark"] = barks.get("final_hand", next_state.last_bark)
+	elif absi(next_state.margin) >= 12:
+		# Opening stacks and completed hands already record every prior margin.
+		var direction := signi(next_state.margin)
+		var opening := int(state.get("starting_player_stack", 0)) - int(state.get("starting_rourke_stack", 0))
+		var first := opening * direction < 12
+		for previous in state.get("hands", []):
+			if (int(previous.get("player_stack", 0)) - int(previous.get("rourke_stack", 0))) * direction >= 12:
+				first = false
+				break
+		if first:
+			next_state["last_bark"] = barks.get("player_ahead" if direction > 0 else "player_behind", next_state.last_bark)
 	return {
 		"ok": true,
 		"transfer": transfer,

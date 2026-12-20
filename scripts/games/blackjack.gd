@@ -508,8 +508,7 @@ func enter(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var result: Dictionary = super.enter(run_state, environment)
 	var table: Dictionary = _table_state_preview(run_state, environment)
 	if _is_rourke_duel(run_state, environment):
-		var duel := run_state.grand_casino_duel_status()
-		result["message"] = str(duel.get("last_bark", "Sit down. Five hands. Then the door decides."))
+		result["message"] = ""
 		return result
 	if bool(table.get("barred", false)):
 		result["message"] = str(table.get("barred_reason", "The dealer refuses to let you play this table after the cheating confrontation."))
@@ -1385,7 +1384,9 @@ func _rourke_duel_surface_state(spec: Dictionary, run_state: RunState, environme
 	spec["can_surrender"] = false
 	spec["can_double"] = _can_double(session, table, ante, run_state)
 	spec["table_rules_text"] = "Up to %d hands. Tap either stack for the finish bands." % int(spec["boss_hand_limit"])
-	spec["table_notice"] = str(session.get("table_notice", duel.get("last_bark", "Rourke cuts the cards.")))
+	var notice := str(session.get("table_notice", ""))
+	# Older saved hands can still have a spoken line in the message slot.
+	spec["table_notice"] = "" if terms.get("barks", {}).values().has(notice) else notice
 	spec["surface_ui_protected_regions"] = _rourke_duel_ui_protected_regions()
 	var blackjack_projection := _blackjack_ritual_projection(run_state, environment, table, session, spec, deal_animation_active, payout_animation_active)
 	var duel_fingerprint: String = ShowdownDuelProjectionScript.public_duel_fingerprint(duel)
@@ -1539,6 +1540,7 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 		_draw_blackjack_table_notice(surface, surface_state)
 		_draw_blackjack_round_timer(surface, surface_state)
 		_draw_rourke_duel_hud(surface, surface_state)
+		_draw_rourke_bark(surface, str(surface_state.get("boss_bark", "")))
 		var panel := Rect2(586, BJ_CONSOLE_Y + 8.0, 292, BJ_CONSOLE_H - 16.0)
 		TableVisualsScript._draw_neon_panel(surface, panel, C_CYAN, 0.10)
 		_draw_rourke_duel_actions(surface, surface_state, panel, focus)
@@ -2251,7 +2253,8 @@ func _rourke_duel_surface_action_command(surface_action: String, index: int, con
 			else:
 				var deal_time_msec := int(next_state.get("surface_time_msec", run_state.grand_casino_duel_action_time_msec()))
 				_start_initial_hand(next_state, table, ante, run_state, deal_time_msec)
-				command = _opening_deal_command(next_state, index, str(run_state.grand_casino_duel_status().get("last_bark", "Rourke deals.")))
+				next_state.erase("table_notice")
+				command = _opening_deal_command(next_state, index, "")
 		BLACKJACK_SETTLE_ACTION:
 			if not _has_dealt_hand(next_state):
 				command = _message_command(next_state, "There is no active hand to settle.")
@@ -3705,6 +3708,24 @@ func _draw_table_actions(s, state: Dictionary, focus: Dictionary) -> void:
 		_salon_key(s, Rect2(803, 391, 79, 29), "SETTLE", BLACKJACK_SETTLE_ACTION, ready, Salon.GOLD)
 	else:
 		_salon_key(s, Rect2(803, 391, 79, 29), "SURRENDER", "blackjack_surrender", ready and state.get("can_surrender", false), Salon.ROSE)
+
+
+func _draw_rourke_bark(surface, line: String) -> void:
+	if line.is_empty():
+		return
+	var bubble := Rect2(186, 79, 226, 54)
+	var ink := Color("#161323")
+	var trim := Color("#deac73")
+	surface.draw_rect(bubble, ink)
+	surface.draw_rect(bubble, trim, false, 1)
+	surface.draw_colored_polygon(PackedVector2Array([Vector2(411, 90), Vector2(432, 94), Vector2(411, 102)]), trim)
+	surface.surface_label("ROURKE", Vector2(196, 94), 10, trim)
+	var split := line.rfind(" ", line.length() >> 1)
+	if line.length() <= 31 or split <= 0:
+		surface.surface_label_centered(line, Rect2(194, 96, 210, 31), 13, C_WHITE)
+	else:
+		surface.surface_label_centered(line.left(split), Rect2(194, 96, 210, 16), 12, C_WHITE)
+		surface.surface_label_centered(line.substr(split + 1), Rect2(194, 112, 210, 16), 12, C_WHITE)
 
 
 func _draw_rourke_duel_hud(surface, surface_state: Dictionary) -> void:

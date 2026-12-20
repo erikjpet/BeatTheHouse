@@ -640,6 +640,11 @@ func _check_rourke_showdown(app) -> String:
 	var duel := run.grand_casino_duel_status()
 	var schedule: Array = duel.get("edge_schedule", [])
 	var catalog: Array = terms.get("edge_catalog", [])
+	var last_hand := duel
+	for _hand in range(int(duel.hand_limit) - 1):
+		last_hand = GrandCasinoDuelModel.apply_hand(last_hand, {"transfer": 0}, terms).state
+	if last_hand.last_bark != terms.barks.final_hand:
+		return "Rourke did not announce the final hand at the table."
 	# Read the authored tell to make this fixture deterministic.
 	schedule[0] = (catalog[0] as Dictionary).merged({"active": true})
 	run.narrative_flags["grand_casino_duel_state"] = duel

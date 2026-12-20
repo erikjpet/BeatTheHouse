@@ -253,7 +253,7 @@ static func resolve_interrogation(run: RunState, choice_id: String, config: Dict
 	return {
 		"ok": true,
 		"duel_ready": true,
-		"message": str(duel.get("last_bark", "Rourke cuts the cards in the Back Room.")),
+		"message": "The questions set the chips and Rourke's edge.",
 		"duel": duel,
 		"status": run.grand_casino_showdown_status(config),
 	}
