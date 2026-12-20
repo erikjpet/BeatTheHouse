@@ -2,7 +2,7 @@ extends RefCounted
 ## Object and slot editing, preview validation and undo.
 
 const PlacementSlots := preload("res://scripts/ui/pixel_scene/placement_slots.gd")
-const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
+const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environment_placement.gd")
 const PLACEMENT_UNDO_LIMIT := 64
 const DRAG_REDRAW_INTERVAL_MSEC := 33
 

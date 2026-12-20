@@ -230,10 +230,7 @@ func refresh_financial_hud_if_dirty() -> void:
 	if app.run_state == null or app.current_screen == FoundationMain.SCREEN_START or app.meta_session_active:
 		return
 	var hud_model := run_status_hud_model()
-	if app.status_label != null:
-		var next_status_text := str(hud_model.get("status_text", ""))
-		if app.status_label.text != next_status_text:
-			app.status_label.text = next_status_text
+	update_label(app.status_label, hud_model, "status_text")
 	if app.structured_hud != null:
 		app.structured_hud.render(hud_model)
 	if app.current_screen == FoundationMain.SCREEN_GAME and app.game_surface_canvas != null and app.current_game != null:
@@ -241,6 +238,36 @@ func refresh_financial_hud_if_dirty() -> void:
 			"bankroll": app._presented_game_funds(),
 			"money_revision": app.run_state.money_revision(),
 		})
+
+
+func render_header() -> Dictionary:
+	var model := run_status_hud_model()
+	update_label(app.status_label, model, "status_text")
+	update_label(app.objective_label, model, "objective_text")
+	if app.structured_hud != null:
+		configure_structured_hud()
+		app.structured_hud.render(model)
+	return model
+
+
+func update_label(label: Label, model: Dictionary, key: String) -> void:
+	if label != null:
+		var text := str(model.get(key, ""))
+		if label.text != text:
+			label.text = text
+
+
+func configure_structured_hud() -> void:
+	app.structured_hud.set_reduce_motion(app._reduce_motion_enabled())
+	app.structured_hud.set_compact_mode(app.ui_style.compact_run_hud_enabled())
+
+
+func finish_header(model: Dictionary, refresh_item: bool = true) -> void:
+	app._style_hud_for_recent_consequence()
+	update_label(app.save_status_label, model, "save_text")
+	apply_hud_mode_visibility()
+	if refresh_item:
+		app.inventory_ui.refresh_active_item_slot()
 
 
 func hide_run_menu() -> void:
@@ -369,15 +396,16 @@ func run_status_hud_model() -> Dictionary:
 	if app.FoundationHudViewModelScript == null:
 		return {}
 	var pressure := app._run_pressure_view()
-	var objective := _demo_objective_status()
+	var objective := app.run_state.demo_objective_status()
 	var recent_result := {} if hold_active else app.report_view.recent_result_readonly()
 	var deltas: Dictionary = recent_result.get("deltas", {})
 	var state: String = app.FoundationHudViewModelScript.objective_presentation_state(pressure, objective)
+	var next_for_state := _next_objective_option_for_state(state, objective)
 	return app.FoundationHudViewModelScript.run_status_model(app.run_state, {
 		"pressure": pressure,
 		"demo_objective": objective,
-		"pit_boss_watch": _pit_boss_watch_status(),
-		"next_for_state": _next_objective_option_for_state(state, objective),
+		"pit_boss_watch": app.run_state.pit_boss_watch_status(app.run_state.current_environment),
+		"next_for_state": next_for_state,
 		"crystal_ball_step": app.inventory_ui.crystal_ball_step(),
 		"recent_result": recent_result,
 		"bankroll_delta": app._visible_recent_bankroll_delta(int(recent_result.get("bankroll_delta", deltas.get("bankroll_delta", 0)))),
@@ -390,7 +418,7 @@ func run_status_hud_model() -> Dictionary:
 		"save_status_message": app.save_status_message,
 		"save_failed": app.autosaves.autosave_save_failed(),
 		"economy_text": app.report_view.economy_cue_text(),
-		"next_objective": _next_objective_option(pressure, objective),
+		"next_objective": _next_objective_option(pressure, objective, next_for_state),
 		"label_from_id": Callable(app, "_label_from_id"),
 		"player_facing_text": Callable(app, "_player_facing_text"),
 	})
@@ -474,58 +502,24 @@ func show_delivery_actions_popup(model: Dictionary = {}) -> void:
 	app.call_deferred("_position_event_choice_popup")
 
 
-func _objective_presentation_state(pressure: Dictionary, demo_objective: Dictionary) -> String:
-	return app.FoundationHudViewModelScript.objective_presentation_state(pressure, demo_objective)
-
-
-func _demo_objective_status() -> Dictionary:
-	if app.run_state == null:
-		return {}
-	return app.run_state.demo_objective_status()
-
-
-func _pit_boss_watch_status() -> Dictionary:
-	if app.run_state == null:
-		return {}
-	return app.run_state.pit_boss_watch_status(app.run_state.current_environment)
-
-
-func _active_demo_objective_needs_play(objective: Dictionary = {}) -> bool:
-	if objective.is_empty():
-		objective = _demo_objective_status()
-	return bool(objective.get("active", false)) and not bool(objective.get("complete", false))
-
-
-func _next_objective_option(prebuilt_pressure: Dictionary = {}, prebuilt_demo_objective: Dictionary = {}) -> Dictionary:
-	if app.run_state == null:
-		return {}
-	var pressure := prebuilt_pressure if not prebuilt_pressure.is_empty() else app._run_pressure_view()
+func _next_objective_option(pressure: Dictionary, objective: Dictionary, next_for_state: Dictionary) -> Dictionary:
 	var pressure_state := str(pressure.get("state", ""))
 	if pressure_state == "victory":
 		return _objective_for_object("menu", "main_menu", "return to the menu or start fresh", true)
 	if pressure_state == "failed":
 		return _objective_for_object("menu", "main_menu", "return to the menu to continue or start over", true)
 
-	var demo_objective := prebuilt_demo_objective if not prebuilt_demo_objective.is_empty() else _demo_objective_status()
-	var objective_state := _objective_presentation_state(pressure, demo_objective)
-	var state_objective := _next_objective_option_for_state(objective_state, demo_objective)
-	if not state_objective.is_empty():
-		return state_objective
+	if not next_for_state.is_empty():
+		return next_for_state.duplicate()
+	var needs_play := bool(objective.get("active", false)) and not bool(objective.get("complete", false))
 	if app.current_game != null:
-		if _active_demo_objective_needs_play(demo_objective):
-			return {
-				"hint": "choose stake and press for the objective",
-				"object_type": "game_surface",
-				"object_id": "",
-				"enabled": true,
-			}
 		return {
-			"hint": "choose stake and click a game-surface action",
+			"hint": "choose stake and press for the objective" if needs_play else "choose stake and click a game-surface action",
 			"object_type": "game_surface",
 			"object_id": "",
 			"enabled": true,
 		}
-	if _active_demo_objective_needs_play(demo_objective) and _has_enabled_game_object():
+	if needs_play and _has_enabled_game_object():
 		return _objective_for_object(FoundationMain.CONTEXT_MODE_GAME, "", "play for the boss-floor target", true)
 
 	var event_option := _first_objective_option(app._eligible_event_option_view_list())

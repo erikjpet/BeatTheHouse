@@ -226,7 +226,7 @@ func queue_game_scripts(game_ids: Array = []) -> void:
 		if not game_ids.is_empty() and game_id not in game_ids:
 			continue
 		var module_path := str((definition_value as Dictionary).get("module_path", "")).strip_edges()
-		if module_path.is_empty() or module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
+		if not GameModuleRegistry.is_game_script_path(module_path):
 			continue
 		if app.game_module_script_cache.has(module_path):
 			if app.generator != null:

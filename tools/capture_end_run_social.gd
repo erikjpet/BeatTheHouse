@@ -2,8 +2,8 @@ extends SceneTree
 
 # Capture windowed with --out=<absolute PNG path>.
 
-const RunReportScreenScript := preload("res://scripts/ui/run_report_screen.gd")
-const RunReportViewModelScript := preload("res://scripts/ui/run_report_view_model.gd")
+const RunReportScreenScript := preload("res://scripts/ui/reports/run_report_screen.gd")
+const RunReportViewModelScript := preload("res://scripts/ui/reports/run_report_view_model.gd")
 
 var out_path := "res://branding/screenshots/19_end_of_run_report.png"
 

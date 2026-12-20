@@ -5,9 +5,9 @@ const BarArt := preload("res://scripts/ui/bar_interior_art.gd")
 const GameSurfaceCanvasScript := preload("res://scripts/ui/game_surface_canvas.gd")
 const BlackjackGameScript := preload("res://scripts/games/blackjack.gd")
 const RouletteGameScript := preload("res://scripts/games/roulette.gd")
-const Pool := preload("res://scripts/ui/bar_pool.gd")
-const PoolView := preload("res://scripts/ui/bar_pool_view.gd")
-const PoolMatch := preload("res://scripts/ui/bar_pool_match.gd")
+const Pool := preload("res://scripts/ui/dive_bar/bar_pool.gd")
+const PoolView := preload("res://scripts/ui/dive_bar/bar_pool_view.gd")
+const PoolMatch := preload("res://scripts/ui/dive_bar/bar_pool_match.gd")
 const TalkDockScript := preload("res://scripts/ui/talk_dock.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 
@@ -284,7 +284,7 @@ func _check_contextual_room_caption(canvas: Control) -> bool:
 		push_error("An ordinary machine displaced the existing room landmark.")
 		return false
 	run.add_item("xray_glasses")
-	var view_model := preload("res://scripts/ui/environment_interaction_view_model.gd")
+	var view_model := preload("res://scripts/ui/rooms/environment_interaction_view_model.gd")
 	snapshot = view_model.environment_snapshot(run, {"interactable_objects": records})
 	canvas.call("render_environment_snapshot", snapshot)
 	if canvas.room_landmark_id != game.object_id or not canvas.selected_object_id.is_empty():
@@ -307,7 +307,7 @@ func _check_contextual_room_caption(canvas: Control) -> bool:
 	if canvas.room_landmark_id != shop.object_id:
 		push_error("The room continued promoting gear that had left the inventory.")
 		return false
-	var opportunities := preload("res://scripts/ui/room_opportunities.gd")
+	var opportunities := preload("res://scripts/ui/rooms/room_opportunities.gd")
 	var ready := {"players_card_ready_to_claim": true, "players_card_can_claim": true}
 	var claim: Dictionary = opportunities.for_run(run, ready)
 	if not claim.has("travel:grand_casino_cage") or not claim.has("casino_fixture:cage_counter"):

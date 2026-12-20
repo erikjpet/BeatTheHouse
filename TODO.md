@@ -19,6 +19,7 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 
 ## Now
 
+- Ship a stable 0.7.0 playtest build for outside testers.
 - Keep Web city frames within 33 ms at 4× Chromium CPU throttling during map pans,
   inspection, the Motel–Bar–Motel switch and the full 3D ride on an idle host.
 - Sustain 30 fps on the Web city map on a physical integrated GPU at 1280×720
@@ -29,6 +30,17 @@ tests and documentation. Start a new feature only when Erik puts it in **Now**.
 
 Include the in-game steps and what the player sees.
 
+- On Windows, the first Gold Blackjack Deal after Linda awards Silver has closed the game.
+  The original crashes have no faulting stack, and the same route has since completed.
+- Stay at Underground Blackjack through 2:30 a.m. or 4 a.m. on the game clock.
+  The table pauses while all three rooms change scenarios. Paid hands survive the change.
+- Play Underground Blackjack at maximum Drunk on Windows with software graphics.
+  Deal and Stand can feel slow even between room changes.
+- Inspect a destination on the Web city map with software graphics. The map can pause for seconds.
+- Resolve a table encounter on Web, then resume play. The first frame after the choice can stall.
+- Roll Bar Dice repeatedly at the Kitty Cat Lounge on Web. A polygon can fail to draw
+  during the roll. The dice still resolve and the next roll remains available.
+
 ## Decide (Erik)
 
 - What should each item do? Choose new effects for Lucky Penny and Ledger Pencil
@@ -37,22 +49,29 @@ Include the in-game steps and what the player sees.
   remains unfinished in normal play.
 - Should we shorten the Count from 389 actions to the planned 150–350?
 - What should the scenario polish pass cover?
-- Should we merge the layered room system from the art branch when the new art arrives?
-- Should the layered room music on `music-state-layers` ship? Listen to the Gas Station
-  Casino mix against main and c06 through heat, showdown and a win. Its Web music adds
-  about 46 MB and would put the Web build over the 150 MB upload limit.
+- Should the layered room music on `test` ship? Compare the Gas Station Casino mix
+  with main and c06 through heat, showdown and a win. The Web music adds about 46 MB.
 
 ## Later
+
+### 1.0 (Act 1)
+
+- Refine Home so first-time players understand how to leave the House, inspect or use
+  an object, place bags, set loadouts, pawn items and use the binder.
+- Build a Steam demo of the first night that ends at the Grand Casino door with a wishlist card.
 
 ### Performance and reliability
 
 - Shorten the Web pause after Skip Tutorial while a new Apartment run loads.
 - Clear the browser console error when the Crystal Ball changes its tip and plays the chirp.
-- Make the travel and Continue test exit reliably so it can catch save and arrival regressions.
+- After the playtest, review the 16 UI controller pairs that call each other so changes to one screen
+  are less likely to affect another.
 - Bring Windows return-trip spikes below about 50 ms and check Compatibility
   startup on lower-end GPUs.
 - Reduce first city draw and travel spikes in the pinned single-thread Web export.
+  Forced shutdown can log a worker cleanup error after travel and Continue have finished.
 - Smooth out Windows pauses on Craps throws and payouts.
+  The profiler requests a missing roll sound. Playable Practice throws use separate cues.
 - Fix Gold Card solver routes that stall on Linda’s final tier with small recovery wagers.
 
 ### Player sessions
@@ -76,20 +95,22 @@ Include the in-game steps and what the player sees.
 
 ### Rooms, progression and content
 
-- Add an in-game Daily Challenge leaderboard with no online service.
-- Build heist C “The Jackpot Job” and heist D “Lights Out” from their designs.
-  The long-term goal is one heist per Crew member.
-- Build the Grand Casino “High-Limit Invitational” scenario from its design.
 - Have characters walk between spots in all 45 scenarios. Include the Delta Queen
   captain, guard and wedding party as well.
 - Have the artist draw all 20 rooms, then the 12 travel doorways.
 - Finish room placement after the new art arrives. So far, 19 of 75 layouts are saved.
 - Add more object spots per room.
+- Match the 3D venue frontages and curb positions to the illustrated arrivals so the city ride
+  and the walk to the door play as one continuous shot.
 - Review balance across systems before shipping any item changes.
-- Build Act 2 from the handoff saved at Act 1 victory. Only the handoff exists today.
 
 ## Not now
 
+- After 1.0: Build Act 2 from the handoff saved at Act 1 victory.
+- After 1.0: Build heist C “The Jackpot Job” and heist D “Lights Out” from their designs.
+  The long-term goal is one heist per Crew member.
+- After 1.0: Build the Grand Casino “High-Limit Invitational” scenario from its design.
+- After 1.0: Add an in-game Daily Challenge leaderboard with no online service.
 - Android and iOS builds need signing accounts.
 - Before enabling Steam inventory, validate the private App ID catalog, authoritative grants
   and exchanges, listing eligibility and cross-device ownership against the economy audit.

@@ -1,6 +1,6 @@
 extends SceneTree
 
-const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
 
 
@@ -622,6 +622,10 @@ func _check_cashless_cage_redemption(library: ContentLibrary, failures: Array[St
 		failures.append("Could not create Grand Main for the cashless Cage check.")
 		return
 	run.bankroll = 0
+	run.grand_casino_chips = 1
+	var recovery := RunTerminalEvaluator.evaluate(run, library)
+	if recovery.terminal or not recovery.local_room_travel_available:
+		failures.append("A player below the minimum wager lost the free door to redeem their last chip.")
 	run.grand_casino_chips = 187
 	var arrival := generator.enter_grand_casino_room_result(run, RunState.GRAND_CASINO_CAGE_ARCHETYPE_ID)
 	var terminal := RunTerminalEvaluator.evaluate_terminal_and_apply(run, library)

@@ -1,6 +1,6 @@
 extends RefCounted
 
-const CrewPlayModelScript := preload("res://scripts/core/crew_play_model.gd")
+const CrewPlayModelScript := preload("res://scripts/core/crew/crew_play_model.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const ScenarioSession := preload("res://scripts/core/run/rooms/scenario_session.gd")
 

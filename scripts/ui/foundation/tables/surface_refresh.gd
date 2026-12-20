@@ -167,37 +167,8 @@ func refresh_after_embedded_game_action(embeds_result_feedback: bool = false, ac
 
 
 func refresh_embedded_action_hud() -> void:
-	var hud_model := app.status_hud.run_status_hud_model()
-	_render_embedded_action_hud_model(hud_model)
-	app.inventory_ui.refresh_active_item_slot()
-
-
-func _render_embedded_action_hud_model(model: Dictionary) -> void:
-	_update_label(app.status_label, model, "status_text")
-	_update_label(app.objective_label, model, "objective_text")
-	if app.structured_hud != null:
-		_configure_structured_hud()
-		app.structured_hud.render(model)
-	_finish_hud(model)
-
-
-func _update_label(label: Label, model: Dictionary, key: String) -> void:
-	if label == null:
-		return
-	var text := str(model.get(key, ""))
-	if label.text != text:
-		label.text = text
-
-
-func _configure_structured_hud() -> void:
-	app.structured_hud.set_reduce_motion(app._reduce_motion_enabled())
-	app.structured_hud.set_compact_mode(app.ui_style.compact_run_hud_enabled())
-
-
-func _finish_hud(model: Dictionary) -> void:
-	app._style_hud_for_recent_consequence()
-	_update_label(app.save_status_label, model, "save_text")
-	app.status_hud.apply_hud_mode_visibility()
+	var model := app.status_hud.render_header()
+	app.status_hud.finish_header(model)
 
 
 func refresh_embedded_action_talk_music_coach(suppress_acknowledgement_clear: bool) -> void:
@@ -233,14 +204,14 @@ func apply_hud_stage(refresh: HudRefresh) -> void:
 			refresh.model = app.status_hud.run_status_hud_model()
 			timing_key = "refresh_deferred_hud_model"
 		HudRefresh.Stage.STATUS:
-			_update_label(app.status_label, refresh.model, "status_text")
+			app.status_hud.update_label(app.status_label, refresh.model, "status_text")
 			timing_key = "refresh_deferred_hud_status"
 		HudRefresh.Stage.OBJECTIVE:
-			_update_label(app.objective_label, refresh.model, "objective_text")
+			app.status_hud.update_label(app.objective_label, refresh.model, "objective_text")
 			timing_key = "refresh_deferred_hud_objective"
 		HudRefresh.Stage.BANKROLL:
 			if app.structured_hud != null:
-				_configure_structured_hud()
+				app.status_hud.configure_structured_hud()
 				app.structured_hud.render_bankroll(int(refresh.model.get("bankroll", 0)))
 			timing_key = "refresh_deferred_hud_bankroll"
 		HudRefresh.Stage.STRUCTURED:
@@ -248,7 +219,7 @@ func apply_hud_stage(refresh: HudRefresh) -> void:
 				app.structured_hud.render(refresh.model)
 			timing_key = "refresh_deferred_hud_structured_rest"
 		HudRefresh.Stage.FINISH:
-			_finish_hud(refresh.model)
+			app.status_hud.finish_header(refresh.model, false)
 			timing_key = "refresh_deferred_hud_finish"
 		HudRefresh.Stage.TALK:
 			refresh_embedded_action_talk_music_coach(true)

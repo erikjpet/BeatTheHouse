@@ -3,7 +3,7 @@ extends RefCounted
 
 const RoomObjects := preload("res://scripts/ui/pixel_scene/room_objects.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
-const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
+const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environment_placement.gd")
 const SLOT_COLLECTION_FIELDS := ["fixed_slots", "event_slots", "scenario_slots", "exit_slots"]
 const SLOT_FAMILIES := ["fixed", "event", "scenario", "exit"]
 const SLOT_FILTER_OPTIONS := ["fixed", "event", "scenario", "exit", "all"]

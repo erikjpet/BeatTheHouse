@@ -2,8 +2,8 @@ extends RefCounted
 
 const CasinoFinance := preload("res://scripts/core/run/casino/casino_finance.gd")
 const CasinoRewards := preload("res://scripts/core/run/casino/casino_rewards.gd")
-const GrandCasinoDuelModelScript := preload("res://scripts/core/grand_casino_duel_model.gd")
-const GrandCasinoShowdownModelScript := preload("res://scripts/core/grand_casino_showdown_model.gd")
+const GrandCasinoDuelModelScript := preload("res://scripts/core/casino/grand_casino_duel_model.gd")
+const GrandCasinoShowdownModelScript := preload("res://scripts/core/casino/grand_casino_showdown_model.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 

@@ -6,13 +6,13 @@ const ItemEffectScript := preload("res://scripts/core/item_effect.gd")
 
 
 const MusicDeliveryIndexScript := preload("res://scripts/core/music_delivery_index.gd")
-const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
-const ScenarioSequenceCatalogScript := preload("res://scripts/core/scenario_sequence_catalog.gd")
-const ScenarioOperationRegistryScript := preload("res://scripts/core/scenario_operation_registry.gd")
-const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenario_sequence_schema.gd")
-const ScenarioSequenceRolloutManifestScript := preload("res://scripts/core/scenario_sequence_rollout_manifest.gd")
-const EnvironmentSemanticInventoryScript := preload("res://scripts/core/environment_semantic_inventory.gd")
-const TownStateScript := preload("res://scripts/core/town_state.gd")
+const ScenarioEngineScript := preload("res://scripts/core/scenarios/scenario_engine.gd")
+const ScenarioSequenceCatalogScript := preload("res://scripts/core/scenarios/scenario_sequence_catalog.gd")
+const ScenarioOperationRegistryScript := preload("res://scripts/core/scenarios/scenario_operation_registry.gd")
+const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenarios/scenario_sequence_schema.gd")
+const ScenarioSequenceRolloutManifestScript := preload("res://scripts/core/scenarios/scenario_sequence_rollout_manifest.gd")
+const EnvironmentSemanticInventoryScript := preload("res://scripts/core/rooms/environment_semantic_inventory.gd")
+const TownStateScript := preload("res://scripts/core/town/town_state.gd")
 
 const ENVIRONMENT_ARCHETYPES_PATH := "res://data/environments/archetypes.json"
 const ENVIRONMENT_SCENARIOS_PATH := "res://data/environments/scenarios.json"

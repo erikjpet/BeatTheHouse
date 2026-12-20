@@ -3,6 +3,8 @@ extends RefCounted
 signal panels_built
 
 var app: FoundationMain
+var main_menu_seed_counter: int = 0
+var generated_menu_seed_text := ""
 var home_type_option: OptionButton
 var content_group_list: GridContainer
 var content_group_toggles: Dictionary = {}
@@ -13,6 +15,150 @@ var challenge_buttons: Dictionary = {}
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
+
+
+func sync_main_menu_actions() -> void:
+	if app.main_menu_background == null or app.run_config_panel == null:
+		return
+	var in_lobby := app.start_menu_controls.is_visible_in_tree() and not app.run_config_panel.visible and not app.main_menu_background.pool_practice_open()
+	var portrait := bool(app.portrait_start_layout.get("active", false))
+	app.main_menu_background.navigation.visible = in_lobby and not portrait
+	app.portrait_start_actions.visible = in_lobby and portrait
+	if in_lobby:
+		app.main_menu_background.restore_focus.call_deferred()
+
+
+func show_start_screen() -> void:
+	app._set_current_screen(FoundationMain.SCREEN_START)
+	if app.run_screen != null:
+		app.run_screen.visible = false
+	if app.start_screen != null:
+		app.start_screen.visible = true
+	set_title_controls_visible(true)
+
+
+func set_title_controls_visible(enabled: bool) -> void:
+	if app.start_menu_controls != null:
+		app.start_menu_controls.visible = enabled
+	if app.start_menu_intro != null:
+		app.start_menu_intro.visible = enabled
+
+
+func hide_title_for_overlay() -> void:
+	for panel in [app.settings_menu, app.career_stats_screen, app.game_test_menu]:
+		if panel != null:
+			panel.visible = false
+	set_title_controls_visible(false)
+
+
+func restore_after_overlay() -> void:
+	set_title_controls_visible(true)
+	refresh_start_screen()
+
+
+func restore_main_menu_surface_visibility() -> void:
+	if app.start_screen != null:
+		app.start_screen.visible = true
+	if app.main_menu_panel != null:
+		app.main_menu_panel.visible = true
+	if app.start_menu_stack != null:
+		app.start_menu_stack.visible = true
+	set_title_controls_visible(true)
+	if app.main_menu_background != null:
+		app.main_menu_background.reset_room_focus()
+	sync_main_menu_actions()
+	for utility_button in [app.environment_library_button, app.game_library_button, app.inventory_button, app.career_button, app.settings_button, app.exit_game_button]:
+		if utility_button is Button and is_instance_valid(utility_button):
+			utility_button.visible = true
+			utility_button.disabled = false
+
+
+func refresh_start_screen() -> void:
+	if app.release_version_label != null:
+		app.release_version_label.text = app._release_version_text()
+	var has_save := app._has_foundation_save()
+	var save_slot_status := app.save_service.slot_status(app.autosave_slot_id) if app.save_service != null else {}
+	if app.start_status_label != null:
+		if not app.content_validation_status_message.is_empty():
+			app.start_status_label.text = app.content_validation_status_message
+		elif not app.run_ui_build_failure_reason.is_empty():
+			app.start_status_label.text = FoundationMain.RUN_UI_UNAVAILABLE_MESSAGE
+		elif has_save:
+			if bool(save_slot_status.get("primary_corrupt", false)) and bool(save_slot_status.get("backup_loadable", false)):
+				app.start_status_label.text = "Backup save available. Continue will recover the last good run."
+			else:
+				app.start_status_label.text = "Saved run ready"
+		elif bool(save_slot_status.get("primary_corrupt", false)) or bool(save_slot_status.get("backup_corrupt", false)):
+			app.start_status_label.text = "Saved run is corrupt and no backup can be loaded."
+		elif app.start_status_label.text.begins_with("Saved run") or app.start_status_label.text.begins_with("Backup save"):
+			app.start_status_label.text = ""
+	if app.new_run_button != null:
+		app.new_run_button.disabled = false
+	if app.delete_saved_run_button != null:
+		app.delete_saved_run_button.disabled = not bool(save_slot_status.get("primary_exists", false)) and not bool(save_slot_status.get("backup_exists", false))
+	var tutorial_seed_locked := mandatory_tutorial_seed_locked()
+	if app.main_menu_background != null:
+		var destination := "Resume your saved run" if has_save else ("Choose lesson or new run" if tutorial_seed_locked else "Begin a new run")
+		app.main_menu_background.set_primary_destination("Continue" if has_save else "Play", destination)
+	if app.seed_input != null:
+		app.seed_input.editable = not tutorial_seed_locked
+		app.seed_input.tooltip_text = "Start Lesson uses a fixed teaching seed; Skip Tutorial starts an ordinary generated run." if tutorial_seed_locked else "Set a deterministic seed for the next new run."
+	if app.seed_status_label != null:
+		app.seed_status_label.visible = tutorial_seed_locked
+		app.seed_status_label.text = "Start Lesson uses a fixed seed. Skip Tutorial starts an ordinary run." if tutorial_seed_locked else ""
+	if tutorial_seed_locked and app.start_status_label != null and not has_save \
+			and app.content_validation_status_message.is_empty() and app.run_ui_build_failure_reason.is_empty():
+		app.start_status_label.text = "Choose Start Lesson or Skip Tutorial for your first run."
+	refresh_content_group_controls()
+	refresh_challenge_controls()
+	if not app.run_ui_build_failure_reason.is_empty():
+		FoundationMain.FoundationScreenBuilderScript.present_run_ui_unavailable(app)
+
+
+func mandatory_tutorial_seed_locked() -> bool:
+	if not app.selected_challenge_id.is_empty():
+		return false
+	app.store_saves.ensure_profile_inventory()
+	app.store_saves.ensure_meta_collection()
+	return FoundationMain.TutorialFlowScript.should_auto_start(app.profile_inventory, app.meta_collection_service.snapshot())
+
+
+func generate_menu_seed_text() -> String:
+	main_menu_seed_counter = posmod(main_menu_seed_counter + 1, 1000000)
+	var now: Dictionary = Time.get_datetime_dict_from_system()
+	var year := int(now.get("year", 0))
+	var month := maxi(1, int(now.get("month", 1)))
+	var day := maxi(1, int(now.get("day", 1)))
+	var tick_fragment := posmod(Time.get_ticks_usec(), 1000000)
+	return "RUN-%04d%02d%02d-%06d-%03d" % [year, month, day, tick_fragment, main_menu_seed_counter]
+
+
+func choose_menu_seed() -> String:
+	generated_menu_seed_text = generate_menu_seed_text()
+	if app.seed_input != null:
+		app.seed_input.text = generated_menu_seed_text
+	return generated_menu_seed_text
+
+
+func refresh_menu_seed_text() -> void:
+	if app.seed_input != null:
+		choose_menu_seed()
+
+
+func challenge_with_meta_home_for_run(seed_text: String, config: Dictionary) -> Dictionary:
+	var normalized := RunState.normalize_challenge(seed_text, config)
+	var mode := str(normalized.get("mode", "standard")).strip_edges().to_lower()
+	if mode != "standard" or not str(normalized.get("completion_flag", "")).strip_edges().is_empty():
+		return normalized
+	app.store_saves.ensure_meta_collection()
+	var modifiers := FoundationMain.JsonCoerceScript._copy_dict(normalized.get("modifiers", {}))
+	var meta_modifiers: Dictionary = app.meta_collection_service.normal_run_start_modifiers()
+	for key in meta_modifiers.keys():
+		if str(key) == "home_archetype_id" and not str(modifiers.get("home_archetype_id", "")).strip_edges().is_empty():
+			continue
+		modifiers[str(key)] = meta_modifiers[key]
+	normalized["modifiers"] = modifiers
+	return normalized
 
 
 func _ensure_start_menu_config_panels_built() -> void:

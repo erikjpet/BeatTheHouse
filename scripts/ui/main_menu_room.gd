@@ -3,9 +3,9 @@ extends Control
 signal pool_practice_visibility_changed
 
 const BarArt := preload("res://scripts/ui/bar_interior_art.gd")
-const PoolView := preload("res://scripts/ui/bar_pool_view.gd")
-const RoomGuide := preload("res://scripts/ui/room_object_guide.gd")
-const BottleRewards := preload("res://scripts/ui/dive_bar_rewards.gd")
+const PoolView := preload("res://scripts/ui/dive_bar/bar_pool_view.gd")
+const RoomGuide := preload("res://scripts/ui/rooms/room_object_guide.gd")
+const BottleRewards := preload("res://scripts/ui/dive_bar/dive_bar_rewards.gd")
 const Logo := preload("res://assets/art/ui/beat_the_house_logo.png")
 
 const ENVIRONMENT_ID := "bar"

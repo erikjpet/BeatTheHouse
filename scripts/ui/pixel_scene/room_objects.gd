@@ -1,10 +1,10 @@
 extends RefCounted
 ## Compose room objects from snapshot records before animation or drawing.
 
-const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
-const EnvironmentObjectManifestScript := preload("res://scripts/core/environment_object_manifest.gd")
+const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environment_placement.gd")
+const EnvironmentObjectManifestScript := preload("res://scripts/core/rooms/environment_object_manifest.gd")
 const BOARD_SIZE := VisualStyle.ENVIRONMENT_BOARD_SIZE
 const DEFAULT_OBJECT_VISUAL_MIN_SIZE := Vector2(72.0, 48.0)
 const SAL_SHELF_VISUAL_MIN_SIZE := Vector2(44.0, 44.0)

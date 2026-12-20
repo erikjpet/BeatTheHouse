@@ -27,6 +27,7 @@ func _initialize() -> void:
 		errors.append("Spin must show the pre-settlement guests and their wagers")
 
 	_check_relaunch(game, spin, next_spin, errors)
+	_check_pending_delivery(table, errors)
 
 	var sounds := Audio.new()
 	var contacts := game._contact_times(spin)
@@ -64,6 +65,24 @@ func _initialize() -> void:
 	for error in errors:
 		push_error(error)
 	quit(0 if errors.is_empty() else 1)
+
+
+func _check_pending_delivery(table: Dictionary, errors: Array[String]) -> void:
+	var game := Game.new()
+	game.setup({"id": "roulette"})
+	var pending := table.duplicate(true)
+	pending["_blackjack_action_authority"] = {"pending_delivery": {"request_key": "retry-spin"}}
+	var room := {"game_states": {"roulette": pending}}
+	var initial := game.surface_state(null, room)
+	var refreshed := initial.merged(game.surface_realtime_state_patch(null, room, {}, initial), true)
+	if not initial.get("table_game_host_retry_available", false) or refreshed.surface_action_bindings != initial.surface_action_bindings:
+		errors.append("A pending spin lost its recovery controls during refresh")
+	for key in ["can_spin", "can_clear", "can_undo", "can_rebet", "can_remove"]:
+		if initial.get(key, true) or refreshed.get(key, true):
+			errors.append("A pending spin enabled a betting action during recovery")
+	pending.erase("_blackjack_action_authority")
+	if not game.surface_state(null, room).get("can_spin", false):
+		errors.append("The table stayed locked after cancelling a pending spin")
 
 
 func _check_relaunch(game: RouletteGame, paid: Dictionary, spin: Dictionary, errors: Array[String]) -> void:

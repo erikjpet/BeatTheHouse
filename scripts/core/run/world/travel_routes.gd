@@ -1,7 +1,7 @@
 extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const TownStateScript := preload("res://scripts/core/town_state.gd")
+const TownStateScript := preload("res://scripts/core/town/town_state.gd")
 
 
 static func route_status(run: RunState, route_data: Dictionary) -> Dictionary:

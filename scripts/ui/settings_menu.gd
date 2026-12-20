@@ -12,8 +12,8 @@ signal environment_library_requested
 signal booster_box_requested(series: String)
 
 const TicketSeries := preload("res://scripts/core/scratch_pack_series.gd")
-const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
-const SupportDiagnosticsScript := preload("res://scripts/ui/support_diagnostics.gd")
+const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
+const SupportDiagnosticsScript := preload("res://scripts/ui/diagnostics/support_diagnostics.gd")
 const UserSettingsScript := preload("res://scripts/core/user_settings.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
@@ -170,7 +170,7 @@ func _build() -> void:
 	_note(box, UserSettingsScript.HAPTICS_CUT_REASON)
 
 	_section(box, "Support")
-	_note(box, "Build and save status for support.")
+	_note(box, "Version %s" % BuildIdentity.display_version())
 	copy_diagnostics = _button("Copy diagnostics")
 	copy_diagnostics.pressed.connect(copy_diagnostics_requested.emit)
 	box.add_child(copy_diagnostics)

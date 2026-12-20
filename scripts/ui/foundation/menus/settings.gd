@@ -211,7 +211,7 @@ func close_settings_menu() -> void:
 		app.settings_overlay.visible = false
 	app.coach_guidance.sync_coach_focus_visibility()
 	if app.current_screen == FoundationMain.SCREEN_START:
-		app.main_menu.restore_after_overlay()
+		app.run_configuration.restore_after_overlay()
 	else:
 		app.status_hud.refresh_run_menu()
 	app.talk_queue.refresh_talk_dock()

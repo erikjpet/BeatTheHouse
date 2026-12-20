@@ -1,5 +1,7 @@
 extends RefCounted
 
+signal practice_exited
+
 var app: FoundationMain
 var _blackjack_surface_opened := false
 var _abandoned_cabinet_art_paths: Array[String] = []
@@ -415,7 +417,7 @@ func complete_back_to_environment() -> void:
 			machine["deliver_to_wallet"] = true
 	var glide_back := app.current_game != null and app.current_game.uses_room_focus()
 	if app._crt_practice_active():
-		app.practice.return_to_crt_selector()
+		practice_exited.emit()
 		return
 	app.status_hud.sync_presented_bankroll_to_actual()
 	app.surface_clock.release_game_surface()

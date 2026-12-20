@@ -63,16 +63,16 @@ links to its separate export verification scene.
 | --- | --- |
 | `scripts/games/playing_card_renderer.gd` | Shared card face, back, rank, and suit drawing used by card games and ticket art. |
 | `scripts/games/table_game_visuals.gd` | Shared room/table/dealer/patron/chip presentation and autonomous character poses for table games. |
-| `scripts/games/scratch_ticket_background_renderer.gd` | Ticket paper, panel, and authored-region backgrounds. |
-| `scripts/games/scratch_ticket_icon_renderer.gd` | Ticket symbols, numbers, cards, and mechanic-specific iconography. |
-| `scripts/games/scratch_ticket_foil_renderer.gd` | Latex/foil layer rendering. |
-| `scripts/games/scratch_ticket_mask.gd` | Scratch-mask mutation, interpolation, completion, and data coercion. |
-| `scripts/games/scratch_ticket_region_model.gd` | Authored ticket-region normalization and geometry. |
-| `scripts/games/scratch_ticket_machine_renderer.gd` | Detailed lottery/trading-card-style cabinet, lift shelf, stock glass, console, tray, waste basket, lights, and 1.5-second dispense animation. |
-| `scripts/games/scratch_ticket_mask_schema.gd` | Persisted scratch-mask format and normalization. |
-| `scripts/games/scratch_ticket_room_game.gd` | Room-only scratch cabinet state and readouts without the interactive game. |
-| `scripts/games/scratch_vending_layout.gd` | Shared slot addresses and layout for the cabinet and its touchscreen. |
-| `scripts/games/scratch_mat_renderer.gd` | Scratch mat, ticket sleeves, slips, pockets, and discard presentation. |
+| `scripts/games/scratch_tickets/scratch_ticket_background_renderer.gd` | Ticket paper, panel, and authored-region backgrounds. |
+| `scripts/games/scratch_tickets/scratch_ticket_icon_renderer.gd` | Ticket symbols, numbers, cards, and mechanic-specific iconography. |
+| `scripts/games/scratch_tickets/scratch_ticket_foil_renderer.gd` | Latex/foil layer rendering. |
+| `scripts/games/scratch_tickets/scratch_ticket_mask.gd` | Scratch-mask mutation, interpolation, completion, and data coercion. |
+| `scripts/games/scratch_tickets/scratch_ticket_region_model.gd` | Authored ticket-region normalization and geometry. |
+| `scripts/games/scratch_tickets/scratch_ticket_machine_renderer.gd` | Detailed lottery/trading-card-style cabinet, lift shelf, stock glass, console, tray, waste basket, lights, and 1.5-second dispense animation. |
+| `scripts/games/scratch_tickets/scratch_ticket_mask_schema.gd` | Persisted scratch-mask format and normalization. |
+| `scripts/games/scratch_tickets/scratch_ticket_room_game.gd` | Room-only scratch cabinet state and readouts without the interactive game. |
+| `scripts/games/scratch_tickets/scratch_vending_layout.gd` | Shared slot addresses and layout for the cabinet and its touchscreen. |
+| `scripts/games/scratch_tickets/scratch_mat_renderer.gd` | Scratch mat, ticket sleeves, slips, pockets, and discard presentation. |
 
 ### Pull Tab and Video Poker cabinet support
 
@@ -123,12 +123,12 @@ links to its separate export verification scene.
 
 | Path | Responsibility |
 | --- | --- |
-| `scripts/games/claw_variants.gd` | Cabinet variants, seeded prize placement, rotating stock, and variant layouts. |
+| `scripts/games/claw_machine/claw_variants.gd` | Cabinet variants, seeded prize placement, rotating stock, and variant layouts. |
 | `scripts/games/claw_prizes.gd` | Stable saved prize IDs and inventory artwork preparation. |
-| `scripts/games/claw_motion.gd` | Suspended claw and prize movement. |
-| `scripts/games/claw_cabinet_geometry.gd` | Cabinet projection and depth geometry. |
-| `scripts/games/claw_cabinet_skin.gd` | Materials, lighting, trim, and physical control appearance. |
-| `scripts/games/claw_machine_art.gd` | Cabinet, playfield, and control drawing and hit regions. |
+| `scripts/games/claw_machine/claw_motion.gd` | Suspended claw and prize movement. |
+| `scripts/games/claw_machine/claw_cabinet_geometry.gd` | Cabinet projection and depth geometry. |
+| `scripts/games/claw_machine/claw_cabinet_skin.gd` | Materials, lighting, trim, and physical control appearance. |
+| `scripts/games/claw_machine/claw_machine_art.gd` | Cabinet, playfield, and control drawing and hit regions. |
 
 ### Coin Pusher support
 
@@ -168,7 +168,7 @@ targets. The Web page also exposes the result as `window.BTHCoinPusherParity`.
 | `data/games/scratch_print_catalog.json` | Collectible scratch print definitions and set membership. |
 
 The [Bar Dice](../../scripts/core/bar_dice_ritual_projection.gd) and
-[Rourke duel](../../scripts/core/grand_casino_duel_ritual_projection.gd)
+[Rourke duel](../../scripts/core/casino/grand_casino_duel_ritual_projection.gd)
 displays derive their phases from the live game state.
 
 ## Release boundary

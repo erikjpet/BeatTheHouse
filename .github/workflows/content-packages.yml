@@ -12,15 +12,16 @@ on:
   workflow_dispatch:
     inputs:
       package:
-        description: Package folder ID (for example, c01-ticket-shelf)
-        required: true
+        description: Package folder ID for review or pack (for example, c01-ticket-shelf)
+        required: false
         type: string
       format:
-        description: Review bundle with a download button, or full package ZIP
+        description: Check all manifests, build a review bundle or pack a full ZIP
         required: true
         type: choice
         default: review
         options:
+          - check
           - review
           - pack
 
@@ -40,15 +41,19 @@ jobs:
         with:
           python-version: '3.12'
       - name: Verify package manifests
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' || inputs.format == 'check'
         run: python branding/content-packages/content_packages.py check
       - name: Build the requested ZIP
         id: bundle
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.format != 'check'
         env:
           PACKAGE_ID: ${{ inputs.package }}
           FORMAT: ${{ inputs.format }}
         run: |
+          if [[ -z "$PACKAGE_ID" ]]; then
+            echo "::error::Choose a package folder for review or pack."
+            exit 1
+          fi
           case "$FORMAT" in
             review) output="$RUNNER_TEMP/$PACKAGE_ID-review.zip" ;;
             pack) output="$RUNNER_TEMP/$PACKAGE_ID.zip" ;;
@@ -58,7 +63,7 @@ jobs:
           sha256sum "$output"
           echo "path=$output" >> "$GITHUB_OUTPUT"
       - name: Upload the ZIP
-        if: github.event_name == 'workflow_dispatch'
+        if: steps.bundle.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.bundle.outputs.path }}

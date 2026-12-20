@@ -1,8 +1,8 @@
 extends SceneTree
 
-const Market := preload("res://scripts/core/scratch_ticket_market.gd")
-const Index := preload("res://scripts/core/ticket_market_index.gd")
-const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
+const Market := preload("res://scripts/core/tickets/scratch_ticket_market.gd")
+const Index := preload("res://scripts/core/tickets/ticket_market_index.gd")
+const Cargo := preload("res://scripts/core/collection/sealed_container_carry.gd")
 const MainScene := preload("res://scenes/main.tscn")
 var failures := 0
 
@@ -215,7 +215,7 @@ func _check_factors(run: RunState, restored: RunState, ticket: Dictionary) -> vo
 
 
 func _check_daily_appreciation() -> void:
-	const Stock := preload("res://scripts/core/scratch_vendor_stock.gd")
+	const Stock := preload("res://scripts/core/tickets/scratch_vendor_stock.gd")
 	const DAY := EnvironmentHours.MINUTES_PER_DAY
 	var resolver := CollectionItemResolver.new()
 	var pool := int(resolver.bag_item_definitions("","blue")[0].itemdef_id)

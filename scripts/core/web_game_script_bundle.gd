@@ -2,7 +2,7 @@ extends RefCounted
 
 # Compile cabinet scripts before Web title input.
 const SCRIPTS := [
-	preload("res://scripts/games/scratch_ticket_room_game.gd"),
+	preload("res://scripts/games/scratch_tickets/scratch_ticket_room_game.gd"),
 	preload("res://scripts/games/pull_tab_room_game.gd"),
 	preload("res://scripts/games/slots/slot_room_game.gd"),
 	preload("res://scripts/games/video_poker_room_source.gd"),

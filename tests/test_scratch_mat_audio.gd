@@ -9,7 +9,7 @@ func _run() -> void:
 
 
 func _try_wallet() -> bool:
-	const Cargo := preload("res://scripts/core/sealed_container_carry.gd")
+	const Cargo := preload("res://scripts/core/collection/sealed_container_carry.gd")
 	var app = preload("res://scenes/main.tscn").instantiate()
 	root.add_child(app)
 	app.start_foundation_run("PAID-PACK-FOLEY")

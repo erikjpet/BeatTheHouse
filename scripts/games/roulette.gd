@@ -28,6 +28,14 @@ const NUDGE_ACTION := "roulette_nudge"
 const PRESS := "roulette_charge"
 const RELEASE := "roulette_release"
 const CANCEL := "roulette_cancel_charge"
+const PENDING_DELIVERY_VIEW := {
+	"table_notice": "A sealed action is waiting. Retry it or cancel back to the prior table ceremony.",
+	"can_spin": false,
+	"can_clear": false,
+	"can_undo": false,
+	"can_rebet": false,
+	"can_remove": false,
+}
 # Leave room for the sealed payout during the final coast, after all impacts.
 const SETTLE_LEAD_MSEC := 180
 const ROULETTE_SPIN_CHANNEL := "roulette_spin"
@@ -293,63 +301,23 @@ func _roulette_room_ceiling(environment: Dictionary, fallback_ceiling: int) -> i
 func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
 	var table := _table_state_preview(run_state, environment)
 	var session := _normalized_session(run_state, environment, ui_state, table)
-	var bets: Array = _bet_array(session.get("roulette_bets", []))
 	var bet_targets := _roulette_bet_targets(table)
-	var rebet_layout := _roulette_rebet_layout(session, table)
-	var selected_chip := int(session.get("selected_chip", _chip_denominations(table)[0]))
+	var view := _table_view(run_state, environment, ui_state, table, session, false)
+	var bets: Array = view.roulette_bets
+	var wager_currency: String = view.wager_currency
+	var surface_patrons: Array = view.patrons
+	var ritual_projection: Dictionary = view.ritual_projection
 	var chip_denoms := _chip_denominations(table)
+	var selected_chip := int(session.get("selected_chip", chip_denoms[0]))
 	var total_wager := _total_wager(bets)
-	var inside_total := _wager_total_for_family(bets, "inside")
-	var outside_total := _wager_total_for_family(bets, "outside")
-	var wager_currency := GameModule.presentation_currency_for_game(run_state, get_id(), environment)
-	var last_result_source := _visible_flight(table, session)
-	var last_result := _surface_last_result(last_result_source)
-	var now_msec := _surface_time_msec_for_result(ui_state, last_result_source)
-	var phase_status := _roulette_phase_status_for_result(last_result_source, now_msec)
-	var spin_elapsed_msec := int(phase_status.get("elapsed_msec", -1))
-	var spin_active := bool(phase_status.get("spin_active", false))
-	var nudge := _nudge_view(last_result_source, now_msec)
-	var payout_active := bool(phase_status.get("payout_active", false))
-	var result_reveal_active := bool(phase_status.get("result_reveal_active", false))
-	var roulette_wheel_locked := bool(phase_status.get("motion_active", false))
-	var result_settled_for_display := _roulette_result_settled_for_surface(last_result_source, phase_status)
-	var past_post_window := _past_post_window_status(table, session, last_result, now_msec, run_state)
-	var past_post_challenge := _normalized_past_post_challenge(session.get("past_post_challenge", {}))
-	var past_post_available := bool(past_post_window.get("available", false))
-	var wheel_read_challenge := _normalized_wheel_read_challenge(session.get("wheel_read_challenge", {}))
-	var wheel_read_active := not wheel_read_challenge.is_empty() and str(wheel_read_challenge.get("skill_grade", "")).is_empty()
-	var roulette_motion_active := roulette_wheel_locked or past_post_available or wheel_read_active
 	var rules := _table_rules(table)
-	var barred := bool(table.get("table_barred", false))
-	var visible_last_results := _roulette_visible_last_results(table, last_result_source, result_settled_for_display)
-	var recent_numbers := _roulette_recent_numbers_from_history(visible_last_results)
-	var visible_bankroll := _roulette_visible_bankroll(run_state, environment, last_result_source, result_settled_for_display)
-	var surface_patrons := _patron_view(table, last_result, now_msec, ui_state, nudge)
-	var ritual_phase := _roulette_ritual_phase(phase_status, barred)
-	var ritual_projection := _roulette_ritual_projection(
-		ritual_phase,
-		bets,
-		last_result_source,
-		phase_status,
-		visible_bankroll,
-		surface_patrons,
-		run_state.suspicion_level() if run_state != null else 0
-	)
-	var timer_active := not barred and not roulette_wheel_locked
-	var round_timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next spin", ROULETTE_ROUND_DELAY_MSEC) if timer_active else {}
-	var table_notice := _table_notice(table, session, last_result, spin_active, payout_active or result_reveal_active or not result_settled_for_display, round_timer)
-	if past_post_available:
-		table_notice = "The payout lock is open. A late chip could still slide."
-	elif wheel_read_active:
-		table_notice = "Track the cyan tick and lock it over the timing marker."
-	if barred:
-		table_notice = str(table.get("barred_reason", "The roulette wheel is closed to you."))
+	var past_post_challenge := _normalized_past_post_challenge(session.get("past_post_challenge", {}))
 	var patron_layout := _roulette_patron_layout(surface_patrons)
 	var past_post_item_modifiers := skill_item_modifier_badges(run_state, PAST_POST_ITEM_EFFECT_KEYS)
 	var wheel_read_item_modifiers := skill_item_modifier_badges(run_state, WHEEL_READ_ITEM_EFFECT_KEYS)
 	var authority_ledger: Dictionary = table.get("_blackjack_action_authority", {}) if typeof(table.get("_blackjack_action_authority", {})) == TYPE_DICTIONARY else {}
 	var pending_delivery: Dictionary = authority_ledger.get("pending_delivery", {}) if typeof(authority_ledger.get("pending_delivery", {})) == TYPE_DICTIONARY else {}
-	var spec := GameModule.surface_spec({
+	view.merge({
 		"surface_renderer": "roulette",
 		"surface_renderer_opaque": true,
 		"surface_life": "immersive_table",
@@ -360,24 +328,14 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_suppresses_game_result_burst": true,
 		"surface_animates_idle": true,
 		"surface_dynamic_overlay_channels": [ROULETTE_SPIN_CHANNEL, ROULETTE_PAYOUT_CHANNEL],
-		"surface_realtime_state_refresh": roulette_motion_active,
-		"surface_time_msec": now_msec,
 		"surface_table_clock": true,
 		"surface_state_labels": [
 			{"label": "Wager", "value": PlayerTextScript.format_currency_amount(wager_currency, total_wager)},
 			{"label": "Wheel", "value": "00" if int(rules.get("zero_count", 2)) == 2 else "0"},
 		],
-		"surface_animation_channels": _table_animation_channels(last_result, spin_active, payout_active),
-		"surface_action_blocks": _surface_action_blocks(roulette_wheel_locked, bool(nudge.get("available", false))),
-		"nudge": nudge,
-		"nudge_open": _nudge_open(last_result_source, now_msec),
-		"phase": "barred" if barred else "spinning" if spin_active else "payout" if payout_active or result_reveal_active else "betting",
-		"wager_currency": wager_currency,
 		"ritual_contract": "game_ritual/1",
 		"ritual_id": "roulette.table.v1",
-		"ritual_phase": ritual_phase,
 		"ritual_phase_sequence": ROULETTE_RITUAL_PHASES.duplicate(),
-		"ritual_projection": ritual_projection,
 		"available_funds": int(ritual_projection.get("available_funds", 0)),
 		"total_new_stake": int(ritual_projection.get("total_new_stake", 0)),
 		"at_risk_stake": int(ritual_projection.get("at_risk_stake", 0)),
@@ -385,72 +343,36 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"ritual_actors": _dictionary_array(ritual_projection.get("actors", [])),
 		"ritual_scene_objects": _dictionary_array(ritual_projection.get("scene_objects", [])),
 		"ritual_energy": _copy_dict(ritual_projection.get("energy", {})),
-		"table_barred": barred,
 		"barred_reason": str(table.get("barred_reason", "")),
 		"table_name": str(table.get("table_name", "Roulette")),
 		"dealer_name": str(table.get("dealer_name", "Croupier")),
 		"dealer_profile": _copy_dict(table.get("dealer_profile", {})),
-		"patrons": surface_patrons,
 		"patron_layout": patron_layout,
 		"focused_patron_index": _focused_patron_index(session, surface_patrons),
 		"patron_wager_action": "roulette_patron_bet",
-		"patron_wager_quotes": _patron_wager_quotes(session, table, run_state, environment) if not barred and not roulette_motion_active and result_settled_for_display else {},
 		"snitch_pressure": _patron_snitch_pressure(surface_patrons),
 		"suspicion_level": run_state.suspicion_level() if run_state != null else 0,
-		"dealer_attention_pressure": 12 if spin_active else 8 if payout_active else 0,
 		"rules": rules,
 		"variant": str(table.get("variant", "american_double_zero")),
 		"wheel_sequence": _string_array(table.get("wheel_sequence", [])),
 		"red_numbers": _string_array(table.get("red_numbers", RED_NUMBERS)),
 		"black_numbers": _string_array(table.get("black_numbers", BLACK_NUMBERS)),
-		"physics_profile": _copy_dict(_dict_ref(last_result_source.get("physics", {})).get("profile", table.get("physics_profile", {}))),
 		"physics_profile_summary": _physics_summary(table),
 		"bet_targets": bet_targets,
-		"roulette_bets": bets,
 		"roulette_focused_stack_id": str(session.get("roulette_focused_stack_id", "")),
-		"roulette_rebet": rebet_layout,
 		"selected_chip": selected_chip,
 		"selected_stake": selected_chip,
 		"chip_denominations": chip_denoms,
 		"chip_stack": TableVisualsScript.chip_stack_for_stake(total_wager, chip_denoms),
 		"total_wager_cost": total_wager,
-		"inside_wager_total": inside_total,
-		"outside_wager_total": outside_total,
-		"can_spin": not barred and not roulette_wheel_locked,
-		"can_undo": not barred and not roulette_wheel_locked and not (_copy_array(session.get("roulette_undo_stack", [])).is_empty()),
-		"can_clear": not barred and not roulette_wheel_locked and not bets.is_empty(),
-		"can_remove": not barred and not roulette_wheel_locked and not bets.is_empty(),
-		"can_rebet": not barred and not roulette_wheel_locked and not rebet_layout.is_empty(),
-		"bankroll": visible_bankroll,
-		"last_result": last_result,
-		"last_results": visible_last_results,
-		"recent_numbers": recent_numbers,
-		"roulette_recent_numbers": recent_numbers,
-		"past_post_available": past_post_available,
-		"past_post_window": past_post_window,
+		"inside_wager_total": _wager_total_for_family(bets, "inside"),
+		"outside_wager_total": _wager_total_for_family(bets, "outside"),
 		"past_post_challenge": past_post_challenge,
 		"past_post_item_modifiers": past_post_item_modifiers,
-		"wheel_read_challenge": wheel_read_challenge,
-		"wheel_read_meter": _wheel_read_meter(wheel_read_challenge, session),
-		"wheel_read_active": wheel_read_active,
 		"wheel_read_heat_preview": _read_wheel_heat(table, run_state),
 		"wheel_read_item_modifiers": wheel_read_item_modifiers,
 		"bias_read": _copy_dict(table.get("bias_read", {})),
-		"result_reveal_active": result_reveal_active,
-		"roulette_result_settled": result_settled_for_display,
-		"money_presentation_pending": not result_settled_for_display,
-		"roulette_motion_active": roulette_motion_active,
-		"result_message": str(last_result.get("summary", "")) if result_settled_for_display else "",
 		"surface_back_rect": {"x": 801, "y": 3, "w": 88, "h": 33},
-		"table_notice": table_notice,
-		"table_round_timer": round_timer,
-		"spin_trajectory": _dictionary_array(last_result_source.get("trajectory", [])),
-		"spin_contacts": _contact_times(last_result_source),
-		"spin_duration_msec": _spin_duration(last_result_source),
-		"spin_lock": float(last_result_source.get("physics", {}).get("lock_fraction", Dynamics.LOCK_FRACTION)),
-		"spin_elapsed_msec": spin_elapsed_msec,
-		"native_selected_surface_actions": _selected_surface_actions(session),
-		"surface_action_bindings": _roulette_bindings(spin_active, past_post_available),
 		"surface_audio": GameModule.surface_audio_spec({
 			"profile_id": "roulette_table",
 			"selection_seed": run_state.seed_value if run_state != null else 1,
@@ -478,15 +400,12 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			},
 		}),
 	})
+	var spec := GameModule.surface_spec(view)
 	if not pending_delivery.is_empty():
 		spec["table_game_host_pending_delivery"] = pending_delivery.duplicate(true)
 		spec["table_game_host_retry_available"] = true
 		spec["table_game_host_cancel_available"] = true
-		spec["table_notice"] = "A sealed action is waiting. Retry it or cancel back to the prior table ceremony."
-		spec["can_spin"] = false
-		spec["can_clear"] = false
-		spec["can_undo"] = false
-		spec["can_rebet"] = false
+		spec.merge(PENDING_DELIVERY_VIEW, true)
 		spec["surface_action_bindings"] = {
 			"legal": {"action": "table_game_retry_pending", "index": 0},
 			"cheat": {"action": "table_game_cancel_pending", "index": 0},
@@ -497,22 +416,16 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	return spec
 
 
-func _roulette_bindings(spin_active: bool, past_post_available: bool) -> Dictionary:
-	var cheat_binding_action := NUDGE_ACTION if spin_active else "roulette_past_post" if past_post_available else "roulette_read_wheel"
-	return {
-		"legal": {"action": "roulette_spin", "index": 0},
-		"cheat": {"action": cheat_binding_action, "index": 0},
-		"surface_stake_down": {"action": "roulette_remove", "index": -1},
-		"surface_stake_up": {"action": "roulette_chip", "index": 0},
-		"surface_stake_max": {"action": "roulette_max_bet", "index": 0},
-	}
-
-
 func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, ui_state: Dictionary, current_surface_state: Dictionary = {}) -> Dictionary:
 	var table := _peek_table_state(environment)
 	if table.is_empty():
 		return {}
 	var session := _realtime_session_view(table, ui_state, current_surface_state)
+	return _table_view(run_state, environment, ui_state, table, session, true, current_surface_state)
+
+
+func _table_view(run_state: RunState, environment: Dictionary, ui_state: Dictionary, table: Dictionary, session: Dictionary, realtime: bool, current_surface_state: Dictionary = {}) -> Dictionary:
+	# Build one set of live fields for opening a table and refreshing an existing one.
 	var bets: Array = _bet_array(session.get("roulette_bets", current_surface_state.get("roulette_bets", [])))
 	var last_result_source := _visible_flight(table, session)
 	var last_result := _surface_last_result(last_result_source)
@@ -533,8 +446,8 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 	var ritual_phase := _roulette_ritual_phase(phase_status, barred)
 	var visible_last_results := _roulette_visible_last_results(table, last_result_source, result_settled_for_display)
 	var recent_numbers := _roulette_recent_numbers_from_history(visible_last_results)
-	var timer_active := not barred and not roulette_wheel_locked
-	var round_timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next spin", ROULETTE_ROUND_DELAY_MSEC) if timer_active else {}
+	var editable := not barred and not roulette_wheel_locked
+	var round_timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next spin", ROULETTE_ROUND_DELAY_MSEC) if editable else {}
 	var table_notice := _table_notice(table, session, last_result, spin_active, payout_active or result_reveal_active or not result_settled_for_display, round_timer)
 	if past_post_available:
 		table_notice = "The payout lock is open. A late chip could still slide."
@@ -542,7 +455,8 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 		table_notice = "Track the cyan tick and lock it over the timing marker."
 	if barred:
 		table_notice = str(table.get("barred_reason", "The roulette wheel is closed to you."))
-	var patch := {
+	var rebet_layout := _roulette_rebet_layout(session, table) if (editable or not realtime) else []
+	var view := {
 		"surface_realtime_state_refresh": roulette_motion_active,
 		"surface_time_msec": now_msec,
 		"surface_animation_channels": _table_animation_channels(last_result, spin_active, payout_active),
@@ -554,11 +468,11 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 		"patrons": _patron_view(table, last_result, now_msec, ui_state, nudge),
 		"patron_wager_quotes": _patron_wager_quotes(session, table, run_state, environment) if not barred and not roulette_motion_active and result_settled_for_display else {},
 		"dealer_attention_pressure": 12 if spin_active else 8 if payout_active else 0,
-		"can_spin": not barred and not roulette_wheel_locked,
-		"can_undo": not barred and not roulette_wheel_locked and not (_copy_array(session.get("roulette_undo_stack", [])).is_empty()),
-		"can_clear": not barred and not roulette_wheel_locked and not bets.is_empty(),
-		"can_remove": not barred and not roulette_wheel_locked and not bets.is_empty(),
-		"can_rebet": not barred and not roulette_wheel_locked and not _roulette_rebet_layout(session, table).is_empty(),
+		"can_spin": editable,
+		"can_undo": editable and not (_copy_array(session.get("roulette_undo_stack", [])).is_empty()),
+		"can_clear": editable and not bets.is_empty(),
+		"can_remove": editable and not bets.is_empty(),
+		"can_rebet": editable and not rebet_layout.is_empty(),
 		"bankroll": _roulette_visible_bankroll(run_state, environment, last_result_source, result_settled_for_display),
 		"last_result": last_result,
 		"last_results": visible_last_results,
@@ -579,13 +493,40 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 		"spin_elapsed_msec": int(phase_status.get("elapsed_msec", -1)),
 		"native_selected_surface_actions": _selected_surface_actions(session),
 	}
-	# The same shortcut follows the ticket through landing, late chip and
-	# betting. An interrupted delivery keeps its retry/cancel controls.
-	if not current_surface_state.get("table_game_host_retry_available", false) and (
-			spin_active != (current_surface_state.get("phase") == "spinning")
-			or past_post_available != bool(current_surface_state.get("past_post_available", false))):
-		patch["surface_action_bindings"] = _roulette_bindings(spin_active, past_post_available)
-	return patch
+	if realtime:
+		if current_surface_state.get("table_game_host_retry_available", false):
+			view.merge(PENDING_DELIVERY_VIEW, true)
+		elif (spin_active != (current_surface_state.get("phase") == "spinning")
+				or past_post_available != bool(current_surface_state.get("past_post_available", false))):
+			view["surface_action_bindings"] = _roulette_bindings(spin_active, past_post_available)
+		return view
+
+	view["surface_action_bindings"] = _roulette_bindings(spin_active, past_post_available)
+	view["ritual_projection"] = _roulette_ritual_projection(
+		ritual_phase, bets, last_result_source, phase_status, view.bankroll, view.patrons,
+		run_state.suspicion_level() if run_state != null else 0
+	)
+	view["wager_currency"] = GameModule.presentation_currency_for_game(run_state, get_id(), environment)
+	view["roulette_bets"] = bets
+	view["roulette_rebet"] = rebet_layout
+	view["table_barred"] = barred
+	view["physics_profile"] = _copy_dict(_dict_ref(last_result_source.get("physics", {})).get("profile", table.get("physics_profile", {})))
+	view["spin_trajectory"] = _dictionary_array(last_result_source.get("trajectory", []))
+	view["spin_contacts"] = _contact_times(last_result_source)
+	view["spin_duration_msec"] = _spin_duration(last_result_source)
+	view["spin_lock"] = float(last_result_source.get("physics", {}).get("lock_fraction", Dynamics.LOCK_FRACTION))
+	return view
+
+
+func _roulette_bindings(spin_active: bool, past_post_available: bool) -> Dictionary:
+	var cheat_binding_action := NUDGE_ACTION if spin_active else "roulette_past_post" if past_post_available else "roulette_read_wheel"
+	return {
+		"legal": {"action": "roulette_spin", "index": 0},
+		"cheat": {"action": cheat_binding_action, "index": 0},
+		"surface_stake_down": {"action": "roulette_remove", "index": -1},
+		"surface_stake_up": {"action": "roulette_chip", "index": 0},
+		"surface_stake_max": {"action": "roulette_max_bet", "index": 0},
+	}
 
 
 func _realtime_session_view(table: Dictionary, ui_state: Dictionary, current_surface_state: Dictionary) -> Dictionary:
@@ -873,7 +814,7 @@ func _roulette_in_place_session_surface_patch(session: Dictionary, run_state: Ru
 		"can_rebet": not barred and not _roulette_rebet_layout(session, table).is_empty(),
 		"focused_patron_index": _focused_patron_index(session, _dictionary_array(table.get("patrons", []))),
 		"patron_wager_quotes": _patron_wager_quotes(session, table, run_state, environment) if not barred and not roulette_motion_active and result_settled_for_display else {},
-		"wheel_read_challenge": _normalized_wheel_read_challenge(session.get("wheel_read_challenge", {})),
+		"wheel_read_challenge": wheel_read_challenge,
 		"past_post_challenge": _normalized_past_post_challenge(session.get("past_post_challenge", {})),
 		"native_selected_surface_actions": _selected_surface_actions(session),
 		"available_funds": maxi(0, visible_bankroll - total_wager),
@@ -2240,6 +2181,17 @@ func _select_chip_command(index: int, state: Dictionary, table: Dictionary) -> D
 	})
 
 
+func _add_chip_to_layout(bets: Array, target: Dictionary, chip: int) -> void:
+	var target_id := str(target.get("id", ""))
+	for bet: Dictionary in bets:
+		if str(bet.get("id", "")) == target_id:
+			bet["stake"] = int(bet.get("stake", 0)) + chip
+			return
+	var next_bet := target.duplicate(true)
+	next_bet["stake"] = chip
+	bets.append(next_bet)
+
+
 func _place_bet_command(index: int, state: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var targets := _roulette_bet_targets_cached(table)
 	if index < 0 or index >= targets.size():
@@ -2262,18 +2214,7 @@ func _place_bet_command(index: int, state: Dictionary, table: Dictionary, run_st
 				chip = outside_min
 			else:
 				return _message_command(state, "That outside bet cannot meet the table minimum.")
-	var placed := false
-	for i in range(bets.size()):
-		var bet: Dictionary = bets[i]
-		if str(bet.get("id", "")) == str(target.get("id", "")):
-			bet["stake"] = int(bet.get("stake", 0)) + chip
-			bets[i] = bet
-			placed = true
-			break
-	if not placed:
-		var next_bet := target.duplicate(true)
-		next_bet["stake"] = chip
-		bets.append(next_bet)
+	_add_chip_to_layout(bets, target, chip)
 	var validation := _validate_roulette_bets(bets, table, run_state, environment)
 	if not bool(validation.get("ok", false)):
 		return _message_command(state, str(validation.get("message", "Those chips cannot stay on the layout.")))
@@ -2347,8 +2288,9 @@ func _patron_bet_proposal(index: int, state: Dictionary, table: Dictionary, run_
 	var bets := _bet_array(state.get("roulette_bets", []))
 	var rules := _table_rules(table)
 	var wager := maxi(1, int(source_target.get("patron_stake", source_target.get("stake", 1))))
-	var bankroll_room := maxi(0, (run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else wager) - _total_wager(bets))
-	var table_room := maxi(0, int(rules.get("table_max", 100)) - _total_wager(bets))
+	var current_total := _total_wager(bets)
+	var bankroll_room := maxi(0, (run_state.wager_capacity_for_game(get_id(), environment) if run_state != null else wager) - current_total)
+	var table_room := maxi(0, int(rules.get("table_max", 100)) - current_total)
 	var chip := mini(wager, mini(bankroll_room, table_room))
 	if chip <= 0:
 		return {"ok": false, "message": "No bankroll left to take that social roulette action."}
@@ -2359,18 +2301,7 @@ func _patron_bet_proposal(index: int, state: Dictionary, table: Dictionary, run_
 				chip = outside_min
 			else:
 				return {"ok": false, "message": "That outside bet cannot meet the table minimum."}
-	var placed := false
-	for i in range(bets.size()):
-		var bet: Dictionary = bets[i]
-		if str(bet.get("id", "")) == str(target.get("id", "")):
-			bet["stake"] = int(bet.get("stake", 0)) + chip
-			bets[i] = bet
-			placed = true
-			break
-	if not placed:
-		var next_bet := target.duplicate(true)
-		next_bet["stake"] = chip
-		bets.append(next_bet)
+	_add_chip_to_layout(bets, target, chip)
 	var validation := _validate_roulette_bets(bets, table, run_state, environment)
 	if not bool(validation.get("ok", false)):
 		return {"ok": false, "message": str(validation.get("message", "Those social roulette chips cannot stay on the layout."))}
@@ -4125,13 +4056,14 @@ func _bet_array(value: Variant) -> Array:
 			continue
 		var bet: Dictionary = (bet_value as Dictionary).duplicate(true)
 		bet["type"] = str(bet.get("type", "straight"))
-		bet["numbers"] = _string_array(bet.get("numbers", []))
+		var numbers := _string_array(bet.get("numbers", []))
+		bet["numbers"] = numbers
 		bet["stake"] = maxi(0, int(bet.get("stake", 0)))
 		bet["payout"] = maxi(0, int(bet.get("payout", 0)))
-		bet["label"] = str(bet.get("label", ",".join(_string_array(bet.get("numbers", [])))))
+		bet["label"] = str(bet["label"]) if bet.has("label") else ",".join(numbers)
 		bet["family"] = str(bet.get("family", "inside"))
 		if not bet.has("id"):
-			bet["id"] = _canonical_bet_id(str(bet.get("type", "straight")), _string_array(bet.get("numbers", [])))
+			bet["id"] = _canonical_bet_id(bet["type"], numbers)
 		if not bet.has("placement"):
 			bet["placement"] = _vector_to_dict(Vector2(480, 190))
 		result.append(bet)

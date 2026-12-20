@@ -316,7 +316,7 @@ func _start_game_test_session_with_lifecycle_snapshot(game_id: String, game: Gam
 	activate_practice_environment()
 	if app.game_test_menu != null:
 		app.game_test_menu.visible = false
-	app.main_menu.set_title_controls_visible(true)
+	app.run_configuration.set_title_controls_visible(true)
 	if crt_practice_overlay != null:
 		crt_practice_overlay.visible = false
 	var state_key := str(environment.local_narrative_flags.get("practice_start_fixture", game_id))

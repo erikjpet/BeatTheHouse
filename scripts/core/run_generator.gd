@@ -1,16 +1,16 @@
 class_name RunGenerator
 extends RefCounted
 
-const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slot_binder.gd")
+const EnvironmentSlotBinderScript := preload("res://scripts/core/rooms/environment_slot_binder.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const GameModuleRegistryScript := preload("res://scripts/core/game_module_registry.gd")
 
-const GrandCasinoShowdownModelScript := preload("res://scripts/core/grand_casino_showdown_model.gd")
-const CrewRecruitmentModelScript := preload("res://scripts/core/crew_recruitment_model.gd")
-const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
-const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenario_sequence_schema.gd")
+const GrandCasinoShowdownModelScript := preload("res://scripts/core/casino/grand_casino_showdown_model.gd")
+const CrewRecruitmentModelScript := preload("res://scripts/core/crew/crew_recruitment_model.gd")
+const ScenarioEngineScript := preload("res://scripts/core/scenarios/scenario_engine.gd")
+const ScenarioSequenceSchemaScript := preload("res://scripts/core/scenarios/scenario_sequence_schema.gd")
 const TutorialFlowScript := preload("res://scripts/core/tutorial_flow.gd")
-const ScenarioVenueCycleScript := preload("res://scripts/core/scenario_venue_cycle.gd")
+const ScenarioVenueCycleScript := preload("res://scripts/core/scenarios/scenario_venue_cycle.gd")
 const ENVIRONMENT_SITUATION_NONE_PERCENT := 25
 const ENVIRONMENT_SITUATION_CYCLE_KEY := "environment_situation_cycle_id"
 const REAL_RUN_ROURKE := "rourke_table"

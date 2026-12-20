@@ -7,9 +7,9 @@ end of this document.
 
 The implementation sources are `data/environments/archetypes.json`,
 `data/events/events.json`, `data/collections/collections.json`,
-`scripts/core/run_state.gd`, `scripts/core/grand_casino_showdown_model.gd`,
-`scripts/core/grand_casino_duel_model.gd`, and
-`scripts/core/meta_collection_service.gd`.
+`scripts/core/run_state.gd`, `scripts/core/casino/grand_casino_showdown_model.gd`,
+`scripts/core/casino/grand_casino_duel_model.gd`, and
+`scripts/core/collection/meta_collection_service.gd`.
 
 ## Narrative Contract
 

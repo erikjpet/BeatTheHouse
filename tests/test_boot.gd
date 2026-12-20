@@ -2,7 +2,7 @@ extends SceneTree
 
 const MAIN := preload("res://scenes/main.tscn")
 const BarArt := preload("res://scripts/ui/bar_interior_art.gd")
-const PoolArt := preload("res://scripts/ui/bar_pool_table_art.gd")
+const PoolArt := preload("res://scripts/ui/dive_bar/bar_pool_table_art.gd")
 
 
 class NextWebHost extends FoundationMain:
@@ -177,6 +177,22 @@ func _check_distribution_access(app: Node) -> bool:
 	app.open_inventory_page()
 	if not app._is_meta_session() or not app.meta_item_interaction_screen.visible or collection.snapshot() != before:
 		push_error("Lobby Inventory should open Home storage without altering the collection.")
+		return false
+	app.close_meta_item_interaction()
+	if not app._enter_meta_location(app._meta_pawn_location_id()).ok \
+			or not app.room_interaction.activate_meta_interactable_object("meta_sal:talk"):
+		push_error("Could not speak to Sal from the lobby pawn shop.")
+		return false
+	await process_frame
+	await process_frame
+	if not app.talk_dock.collapse_button.is_visible_in_tree():
+		push_error("Sal's conversation could not be dismissed.")
+		return false
+	app.talk_dock.collapse_button.pressed.emit()
+	if not app.talk_dock.entry.is_empty() or app.pending_autosave \
+			or not app.return_to_main_menu() or not app.load_foundation_run() \
+			or app.run_state.seed_text != "CORE-BOOT" or app.run_state.bankroll != bankroll:
+		push_error("Closing Sal's conversation in the lobby must preserve the active run.")
 		return false
 	return true
 

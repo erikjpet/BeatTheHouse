@@ -2,8 +2,8 @@ extends SceneTree
 
 # Capture windowed with --out=<absolute directory>.
 
-const CatalogScript := preload("res://scripts/ui/inventory_container_catalog.gd")
-const SurfaceScript := preload("res://scripts/ui/inventory_container_surface.gd")
+const CatalogScript := preload("res://scripts/ui/collection/inventory_container_catalog.gd")
+const SurfaceScript := preload("res://scripts/ui/collection/inventory_container_surface.gd")
 
 var out_dir := "user://inventory_art_captures"
 

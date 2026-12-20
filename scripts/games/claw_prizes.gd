@@ -1,6 +1,6 @@
 extends RefCounted
 
-const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 const ALL := [
 	{
@@ -40,7 +40,7 @@ const ALL := [
 		"sprite_size":Vector2(30, 26), "ink":Rect2(1, 1, 30, 31),
 	},
 	{
-		"id":"lucky_penny", "name":"Lucky Penny", "guide":"Small rim · shields a scratch penalty",
+		"id":"lucky_penny", "name":"Lucky Penny", "guide":"Small rim · new tickets auto-clear sooner",
 		"start":Vector2i(7,5), "lift":67, "carry":78,
 		"texture":preload("res://assets/art/items/lucky_penny.png"),
 		"sprite_size":Vector2(23, 22), "ink":Rect2(1, 1, 31, 31),

@@ -15,9 +15,9 @@ signal view_geometry_changed
 
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
-const SfxPlayerScript := preload("res://scripts/ui/sfx_player.gd")
+const SfxPlayerScript := preload("res://scripts/ui/audio/sfx_player.gd")
 const DrunkDistortionOverlayScript := preload("res://scripts/ui/drunk_distortion_overlay.gd")
-const HeatFeedbackVisualsScript := preload("res://scripts/ui/heat_feedback_visuals.gd")
+const HeatFeedbackVisualsScript := preload("res://scripts/ui/hud/heat_feedback_visuals.gd")
 
 const C_DARK := VisualStyleScript.DARK
 const C_DARK_2 := VisualStyleScript.DARK_2
@@ -101,7 +101,7 @@ var surface_simulation_clock_msec := 0.0
 var table_clock_sync_frame := -1
 var surface_presentation_clock_msec := 0.0
 var surface_clock_reset_pending := false
-const ScratchAudio := preload("res://scripts/ui/roadside_material_audio.gd")
+const ScratchAudio := preload("res://scripts/ui/audio/roadside_material_audio.gd")
 var scratch_audio: ScratchAudio
 var transient_surface_loop_deadline_msec := 0
 var transient_surface_loop_id := ""
@@ -162,6 +162,37 @@ func set_surface_exit_pending(pending: bool) -> void:
 		return
 	surface_exit_pending = pending
 	queue_redraw()
+
+
+func capture_checkpoint() -> Dictionary:
+	return {
+		"ref": self,
+		"environment_activity_paused": environment_activity_paused,
+		"captured_pointer_move_pending": captured_pointer_move_pending,
+		"captured_pointer_move_position": captured_pointer_move_position,
+		"surface_animation_redraw_accumulator": surface_animation_redraw_accumulator,
+		"surface_animation_redraw_count": surface_animation_redraw_count,
+		"continuous_redraw_was_active": continuous_redraw_was_active,
+		"flicker": flicker,
+		"surface_render_elapsed_sec": surface_render_elapsed_sec,
+		"surface_simulation_clock_msec": surface_simulation_clock_msec,
+		"surface_presentation_clock_msec": surface_presentation_clock_msec,
+	}
+
+
+func restore_checkpoint(checkpoint: Dictionary) -> void:
+	if self != checkpoint.get("ref"):
+		return
+	environment_activity_paused = checkpoint["environment_activity_paused"]
+	captured_pointer_move_pending = checkpoint["captured_pointer_move_pending"]
+	captured_pointer_move_position = checkpoint["captured_pointer_move_position"]
+	surface_animation_redraw_accumulator = checkpoint["surface_animation_redraw_accumulator"]
+	surface_animation_redraw_count = checkpoint["surface_animation_redraw_count"]
+	continuous_redraw_was_active = checkpoint["continuous_redraw_was_active"]
+	flicker = checkpoint["flicker"]
+	surface_render_elapsed_sec = checkpoint["surface_render_elapsed_sec"]
+	surface_simulation_clock_msec = checkpoint["surface_simulation_clock_msec"]
+	surface_presentation_clock_msec = checkpoint["surface_presentation_clock_msec"]
 
 
 func clear_runtime_state() -> void:

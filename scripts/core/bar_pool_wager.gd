@@ -1,6 +1,6 @@
 extends RefCounted
 
-const Pool := preload("res://scripts/ui/bar_pool.gd")
+const Pool := preload("res://scripts/ui/dive_bar/bar_pool.gd")
 const RECORD := "bar_pool_cash_match"
 const STEP := 5
 const REGULARS := ["Red", "Mae"]

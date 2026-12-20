@@ -4,8 +4,8 @@ extends GameModule
 # Use injected RNG and hide other players’ cards.
 
 const CardShoeScript := preload("res://scripts/core/card_shoe.gd")
-const CrewStateModelScript := preload("res://scripts/core/crew_state_model.gd")
-const CrewPokerModelScript := preload("res://scripts/core/crew_poker_model.gd")
+const CrewStateModelScript := preload("res://scripts/core/crew/crew_state_model.gd")
+const CrewPokerModelScript := preload("res://scripts/core/crew/crew_poker_model.gd")
 const PlayingCardRendererScript := preload("res://scripts/games/playing_card_renderer.gd")
 const TableGameVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")

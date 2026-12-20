@@ -10,7 +10,7 @@ const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
 const PlayingCardRendererScript := preload("res://scripts/games/playing_card_renderer.gd")
 const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
-const ShowdownDuelProjectionScript := preload("res://scripts/core/grand_casino_duel_ritual_projection.gd")
+const ShowdownDuelProjectionScript := preload("res://scripts/core/casino/grand_casino_duel_ritual_projection.gd")
 const C_DARK := VisualStyleScript.DARK
 const C_PINK := VisualStyleScript.PINK
 const C_PINK_2 := VisualStyleScript.PINK_2
@@ -700,10 +700,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	session["surface_time_msec"] = now_msec
 	var presentation_msec := _blackjack_presentation_time_msec(session, now_msec)
 	session["surface_presentation_time_msec"] = presentation_msec
-	var hands: Array = _hand_array(session.get("player_hands", []))
-	var active_index: int = clampi(int(session.get("active_hand_index", 0)), 0, maxi(0, hands.size() - 1))
-	var active_hand: Dictionary = hands[active_index] if active_index >= 0 and active_index < hands.size() else {}
-	var active_cards: Array = _card_array(active_hand.get("cards", []))
 	var dealer_cards: Array = _card_array(session.get("dealer_cards", []))
 	var last_result: Dictionary = _copy_dict(table.get("last_result", {}))
 	var dealt := _has_dealt_hand(session)
@@ -712,13 +708,11 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		var result_patron_hands: Array = _hand_array(last_result.get("patron_hands", []))
 		if not result_patron_hands.is_empty():
 			session["patron_hands"] = result_patron_hands
-	var patron_hands: Array = _hand_array(session.get("patron_hands", []))
 	var showdown_dealer_cards: Array = _card_array(last_result.get("dealer_cards", []))
 	var display_dealer_cards: Array = dealer_cards
 	if display_dealer_cards.is_empty() and not showdown_dealer_cards.is_empty():
 		display_dealer_cards = showdown_dealer_cards
 	var dealer_view: Array = _dealer_view(display_dealer_cards, bool(session.get("dealer_hole_visible", false)) or dealer_cards.is_empty())
-	var total_info: Dictionary = _hand_total_info(active_cards)
 	var selected_stake: int = _effective_table_stake(_session_stake(int(ui_state.get("selected_stake", session.get("selected_stake", 1))), session), session, run_state, environment)
 	var available_side_bets: Array = _available_side_bets_for_session(table, session)
 	for i in range(available_side_bets.size()):
@@ -737,48 +731,11 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var dealer_focus: Dictionary = _dealer_focus_state(table, session, run_state, snitch_pressure)
 	var distraction_active: bool = bool(dealer_focus.get("peek_window_open", bool(dealer_focus.get("lookaway_active", false))))
 	var ambient_event: Dictionary = _ambient_table_event(table, session)
-	var deal_active_id := str(session.get("deal_animation_id", table.get("last_deal_animation_id", "")))
-	var deal_started_msec := int(session.get("deal_started_msec", table.get("last_deal_started_msec", 0)))
-	var deal_events: Array = _deal_animation_event_array(session.get("deal_animation_events", table.get("last_deal_animation_events", [])))
-	var patron_action_source: Variant = session.get("patron_action_events", []) if dealt else table.get("last_patron_action_events", [])
-	var patron_action_events: Array = _patron_action_event_array(patron_action_source)
-	if not dealt and not last_result.is_empty() and patron_action_events.is_empty():
-		patron_action_events = _patron_action_event_array(last_result.get("patron_action_events", []))
-	var deal_duration_msec := maxi(_deal_animation_duration_msec(deal_events), _patron_action_animation_duration_msec(patron_action_events))
-	if deal_events.is_empty() and patron_action_events.is_empty():
-		deal_active_id = ""
-		deal_started_msec = 0
-	var attention_active_id := str(session.get("dealer_lookaway_id", ""))
-	var attention_started_msec := int(session.get("dealer_lookaway_started_msec", 0))
-	var attention_duration_msec := int(session.get("dealer_lookaway_duration_msec", 0))
-	var count_challenge: Dictionary = _copy_dict(session.get("count_challenge", {}))
-	var count_active := not count_challenge.is_empty() and not bool(session.get("count_answered", false))
-	var round_complete := dealt and _all_hands_complete(session)
-	var dealer_blackjack_pending := dealt and _dealer_has_blackjack(dealer_cards)
-	var dealer_focus_runtime: Dictionary = {
-		"boss_duel_session": bool(session.get("boss_duel_session", false)),
-		"base_attention": int(table.get("dealer_catch_base", 10)) + 12,
-		"dealer_lookaway_started_msec": attention_started_msec,
-		"dealer_lookaway_duration_msec": attention_duration_msec,
-		"dealer_turn_from": session.get("dealer_turn_from", {}),
-		"patron_cover": session.get("patron_cover", {}),
-		"dealer_distraction_id": str(session.get("dealer_distraction_id", "")),
-		"dealer_distraction_noise": int(session.get("dealer_distraction_noise", 0)),
-		"dealer_distraction_cover": int(session.get("dealer_distraction_cover", 0)),
-		"count_active": count_active,
-		"count_attention_risk": int(count_challenge.get("dealer_attention_risk", 0)),
-		"strategy_attention_boost": int(session.get("strategy_attention_boost", 0)),
-	}
+	var motion := not bool(ui_state.get("reduce_motion", false))
+	var timeline := _hand_timeline(session, table, last_result, run_state, environment, presentation_msec, motion, false)
+	var deal_animation_active: bool = timeline.deal_active
+	var payout_animation_active: bool = timeline.payout_active
 	var table_notice := _table_notice_for_session(session)
-	var ordinary_presentation := _ordinary_blackjack_presentation(run_state, environment)
-	var animation_scale := run_state.drunk_time_scale() if ordinary_presentation and not bool(ui_state.get("reduce_motion", false)) else 1.0
-	var payout_active_id := "" if ordinary_presentation and dealt else str(last_result.get("payout_animation_id", ""))
-	var payout_started_msec := 0 if ordinary_presentation and dealt else _blackjack_payout_started_msec(last_result, deal_started_msec, deal_duration_msec, animation_scale)
-	# A new hand can be published just ahead of the canvas clock. Start at
-	# elapsed zero so the first frame never offers Peek before the deal.
-	var deal_clock := maxi(presentation_msec, deal_started_msec)
-	var deal_animation_active := not deal_active_id.is_empty() and _blackjack_animation_active(deal_clock, deal_started_msec, deal_duration_msec, animation_scale)
-	var payout_animation_active := not payout_active_id.is_empty() and _blackjack_animation_active(presentation_msec, payout_started_msec, PAYOUT_ANIMATION_DURATION_MSEC, animation_scale)
 	var timer_active := not dealt and not barred and not deal_animation_active and not payout_animation_active and (run_state == null or not run_state.is_tutorial_run())
 	var round_timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next hand") if timer_active else {}
 	if timer_active and bool(round_timer.get("active", false)) and table_notice == "Choose your bet, then press Deal. Side bets are optional.":
@@ -788,16 +745,11 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		else:
 			table_notice = "Choose your bet and press Deal, or watch the next hand."
 	var chip_denominations: Array = _chip_denominations(table)
-	if table_notice.is_empty():
-		table_notice = _table_notice_for_session(session)
 	if barred:
 		table_notice = str(table.get("barred_reason", "The dealer has barred you from this blackjack table."))
-	if not dealt and not last_result.is_empty():
-		table_notice = str(last_result.get("summary", ""))
-	elif table_notice.is_empty() and not last_result.is_empty():
+	if not last_result.is_empty() and (not dealt or table_notice.is_empty()):
 		table_notice = str(last_result.get("summary", ""))
 	var persisted_recorded_count := int(table.get("recorded_running_count", 0))
-	var hand_count_delta := int(session.get("count_delta", 0))
 	var live_recorded_count := _recorded_count_for_surface(table, session)
 	var live_true_count := _true_count_for_surface(table, session)
 	var between_hands := not dealt and not last_result.is_empty()
@@ -818,7 +770,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var shoe_label_value := str(table.get("shoe_label", CardShoeScript.shoe_label(int(table.get("deck_count", 6)))))
 	var shoe_composition: Variant = table["shoe_composition"] if table.has("shoe_composition") \
 			else CardShoeScript.remaining_composition(table.get("shoe", []))
-	var spec := GameModule.surface_spec({
+	var fields := _hand_surface_fields(session, table, run_state, selected_stake, dealer_cards)
+	fields.merge(timeline.fields)
+	fields.merge({
 		"surface_renderer": "blackjack",
 		"surface_button_navigation": true,
 		"room_focus_size": Vector2(VisualStyleScript.GAME_BOARD_SIZE),
@@ -826,7 +780,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"wager_currency": wager_currency,
 		"surface_renderer_opaque": true,
 		"surface_time_msec": now_msec,
-		"surface_presentation_time_msec": presentation_msec,
 		"surface_life": "immersive_table",
 		"surface_cast": "dealer_table",
 		"surface_controls_native": true,
@@ -836,8 +789,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_native_low_detail_idle": true,
 		"surface_dynamic_overlay_channels": [DEAL_ANIMATION_CHANNEL, ATTENTION_ANIMATION_CHANNEL, COUNT_ANIMATION_CHANNEL, PAYOUT_ANIMATION_CHANNEL],
 		"surface_realtime_state_refresh": false,
-		"money_presentation_animation_channel": DEAL_ANIMATION_CHANNEL,
-		"surface_ui_protected_regions": _blackjack_ui_protected_regions(count_challenge),
 		"surface_ui_preference_keys": ["blackjack_side_bets"],
 		"surface_action_blocks": [{
 			"actions": ["blackjack_deal", BLACKJACK_SETTLE_ACTION, "blackjack_hit", "blackjack_stand", "blackjack_double", "blackjack_split", "blackjack_surrender", "blackjack_peek"],
@@ -848,71 +799,25 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			_blackjack_ui_rect(236, 202, 428, 108, "blackjack_side_bet"),
 		],
 		"surface_state_labels": _surface_state_labels(table, session),
-		"surface_animation_channels": [
-			GameModule.surface_animation_channel(
-				DEAL_ANIMATION_CHANNEL,
-				deal_active_id,
-				deal_duration_msec,
-				deal_started_msec,
-				{
-					"active": deal_animation_active,
-					"clock_source": "presentation",
-					"metadata": {"event_count": deal_events.size()},
-				}
-			),
-			GameModule.surface_animation_channel(
-				ATTENTION_ANIMATION_CHANNEL,
-				attention_active_id,
-				attention_duration_msec,
-				attention_started_msec,
-				{"clock_source": "surface"}
-			),
-			GameModule.surface_animation_channel(
-				COUNT_ANIMATION_CHANNEL,
-				str(count_challenge.get("challenge_id", "")),
-				0 if count_active else 2600,
-				int(count_challenge.get("started_msec", 0)),
-				{"clock_source": "surface"}
-			),
-			_payout_channel(payout_active_id, payout_started_msec, payout_animation_active, ordinary_presentation and deal_animation_active),
-		],
-		"phase": "barred" if barred else "settling" if round_complete else "decision" if dealt else "betting",
-		"table_barred": barred,
-		"barred_reason": str(table.get("barred_reason", "")),
 		"table_name": str(table.get("table_name", "Blackjack")),
 		"dealer_name": str(table.get("dealer_name", "Dealer")),
 		"dealer_profile": _copy_dict(table.get("dealer_profile", {})),
 		"dealer_focus": dealer_focus,
-		"dealer_focus_runtime": dealer_focus_runtime,
 		"ambient_table_event": ambient_event,
 		"hands_played": int(table.get("hands_played", 0)),
 		"patrons": patrons,
 		"patron_wager_action": "blackjack_patron_bet",
-		"patron_hands": patron_hands,
-		"patron_action_events": patron_action_events,
-		"deal_animation_id": deal_active_id,
-		"deal_started_msec": deal_started_msec,
-		"deal_animation_events": deal_events,
-		"deal_animation_duration_msec": deal_duration_msec,
-		"payout_animation_id": payout_active_id,
-		"payout_started_msec": payout_started_msec,
 		"last_result": last_result,
 		"showdown_active": between_hands,
 		"between_hands": between_hands,
 		"between_hands_count_visible": between_hands_count_visible,
-		"between_hands_recorded_running_count": persisted_recorded_count,
 		"showdown_player_hands": _hand_array(last_result.get("player_hands", [])),
 		"showdown_dealer_cards": showdown_dealer_cards,
 		"result_message": str(last_result.get("summary", "")),
 		"table_notice": table_notice,
 		"table_round_timer": round_timer,
-		"active_hand_status": _active_hand_status_text(session),
-		"round_complete": round_complete,
-		"settle_available": round_complete or dealer_blackjack_pending,
-		"dealer_blackjack_pending": dealer_blackjack_pending,
 		"distractions": _dictionary_array(table.get("distractions", [])),
 		"chip_denominations": chip_denominations,
-		"selected_stake": selected_stake,
 		"minimum_wager": effective_floor,
 		"wager_blocked": wager_blocked,
 		"wager_blocked_reason": wager_blocked_reason,
@@ -921,16 +826,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"chip_stack": _chip_stack_for_stake(selected_stake, chip_denominations),
 		"rules": rules_for_surface,
 		"table_rules_text": _table_rules_text_from_values(rules_for_surface, total_wager_cost, shoe_label_value, shoe_remaining_value),
-		"player_hands": hands,
 		"dealer": dealer_view,
 		"dealer_cards": display_dealer_cards,
-		"dealer_hole_visible": bool(session.get("dealer_hole_visible", false)),
-		"peek": Peek.view(session),
-		"active_hand_index": active_index,
-		"blackjack_total": int(total_info.get("total", 0)),
-		"blackjack_soft": bool(total_info.get("soft", false)),
-		"basic_strategy_advice": _basic_strategy_advice(session, table, run_state),
-		"count_hint": _count_hint(run_state, table, session),
 		"crew_play_status": run_state.crew_play_active_status(get_id(), environment) if run_state != null else [],
 		"counting_enabled": bool(table.get("counting_enabled", false)),
 		"table_modifier": _table_summary(table),
@@ -940,27 +837,12 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"main_wager_cost": main_wager_cost,
 		"total_wager_cost": total_wager_cost,
 		"can_deal": not dealt and not barred and not wager_blocked,
-		"can_hit": _can_hit(session) and not barred,
-		"can_stand": _can_stand(session) and not barred,
-		"can_double": _can_double(session, table, selected_stake, run_state) and not barred,
-		"can_split": _can_split(session, table, selected_stake, run_state) and not barred,
-		"can_surrender": _can_surrender(session, table) and not barred,
-		"can_change_side_bets": _can_change_side_bets(session) and not barred,
 		"peek_window_open": distraction_active,
-		"peek_available": dealt and not round_complete and not dealer_blackjack_pending and not bool(session.get("dealer_hole_visible", false)) and not barred,
-		"peek_dangerous": dealt and not round_complete and not dealer_blackjack_pending and not distraction_active and not bool(session.get("dealer_hole_visible", false)) and not barred,
+		"peek_dangerous": bool(fields.peek_available) and not distraction_active,
 		"snitch_pressure": snitch_pressure,
-		"suspicion_level": run_state.suspicion_level() if run_state != null else 0,
 		"strategy_watch_pressure": int(table.get("strategy_watch_pressure", 0)),
 		"strategy_deviation_score": int(session.get("strategy_deviation_score", 0)),
 		"strategy_confronted": bool(session.get("strategy_confronted", false)),
-		"count_challenge": count_challenge,
-		"count_answered": bool(session.get("count_answered", false)),
-		"count_correct": bool(session.get("count_correct", false)),
-		"count_delta": int(session.get("count_delta", 0)),
-		"count_hand_delta": hand_count_delta,
-		"count_declared_delta": int(session.get("count_declared_delta", 0)),
-		"count_perfect": bool(session.get("count_perfect", false)),
 		"persisted_recorded_running_count": persisted_recorded_count,
 		"recorded_running_count": live_recorded_count,
 		"persisted_running_count": int(table.get("running_count", 0)),
@@ -1023,6 +905,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			},
 		}),
 	})
+	var spec := GameModule.surface_spec(fields)
 	if not _is_rourke_duel(run_state, environment):
 		spec["surface_action_blocks"].append({
 			"actions": ["blackjack_deal", BLACKJACK_CUT_GESTURE],
@@ -1032,7 +915,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		spec["ritual_contract"] = BLACKJACK_RITUAL_CONTRACT
 		spec["ritual_id"] = BLACKJACK_RITUAL_ID
 		# Rebuild the projection once when the live controls unlock.
-		var motion := not bool(ui_state.get("reduce_motion", false))
 		spec["surface_refresh_after_animation"] = _ritual_refresh_channel(motion and deal_animation_active, motion and payout_animation_active)
 		spec["ritual_projection"] = _blackjack_ritual_projection(
 			run_state,
@@ -1044,6 +926,134 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			motion and payout_animation_active
 		)
 	return _rourke_duel_surface_state(spec, run_state, environment, session, table, deal_animation_active, payout_animation_active)
+
+
+# Live actions patch the same hand fields used to open or restore a table.
+func _hand_surface_fields(session: Dictionary, table: Dictionary, run_state: RunState, selected_stake: int, dealer_cards: Array) -> Dictionary:
+	var hands := _hand_array(session.get("player_hands", []))
+	var active_index := clampi(int(session.get("active_hand_index", 0)), 0, maxi(0, hands.size() - 1))
+	var active_hand: Dictionary = hands[active_index] if active_index < hands.size() else {}
+	var total_info := _hand_total_info(active_hand.get("cards", []))
+	var dealt := _has_dealt_hand(session)
+	var barred := bool(table.get("barred", false))
+	var round_complete := dealt and _all_hands_complete(session)
+	var dealer_blackjack_pending := dealt and _dealer_has_blackjack(dealer_cards)
+	var hole_visible := bool(session.get("dealer_hole_visible", false))
+	var peek_available := dealt and not round_complete and not dealer_blackjack_pending and not hole_visible and not barred
+	return {
+		"phase": "barred" if barred else "settling" if round_complete else "decision" if dealt else "betting",
+		"table_barred": barred,
+		"barred_reason": str(table.get("barred_reason", "")),
+		"player_hands": hands,
+		"peek": Peek.view(session),
+		"active_hand_index": active_index,
+		"blackjack_total": int(total_info.get("total", 0)),
+		"blackjack_soft": bool(total_info.get("soft", false)),
+		"basic_strategy_advice": _basic_strategy_advice(session, table, run_state),
+		"count_hint": _count_hint(run_state, table, session),
+		"active_hand_status": _active_hand_status_text(session),
+		"round_complete": round_complete,
+		"settle_available": round_complete or dealer_blackjack_pending,
+		"dealer_blackjack_pending": dealer_blackjack_pending,
+		"selected_stake": selected_stake,
+		"can_hit": _can_hit(session) and not barred,
+		"can_stand": _can_stand(session) and not barred,
+		"can_double": _can_double(session, table, selected_stake, run_state) and not barred,
+		"can_split": _can_split(session, table, selected_stake, run_state) and not barred,
+		"can_surrender": _can_surrender(session, table) and not barred,
+		"can_change_side_bets": _can_change_side_bets(session) and not barred,
+		"dealer_hole_visible": hole_visible,
+		"peek_available": peek_available,
+		"patron_hands": _hand_array(session.get("patron_hands", [])),
+		"between_hands_recorded_running_count": int(table.get("recorded_running_count", 0)),
+		"suspicion_level": run_state.suspicion_level() if run_state != null else 0,
+	}
+
+
+func _hand_timeline(
+		session: Dictionary, table: Dictionary, last_result: Dictionary,
+		run_state: RunState, environment: Dictionary, presentation_msec: int,
+		motion: bool, live_patch: bool) -> Dictionary:
+	# A full refresh can replay the last hand. A live patch uses only current events.
+	var dealt := _has_dealt_hand(session)
+	var replay := {} if live_patch else table
+	var deal_id := str(session.get("deal_animation_id", replay.get("last_deal_animation_id", "")))
+	var deal_started_msec := int(session.get("deal_started_msec", replay.get("last_deal_started_msec", 0)))
+	var deal_events := _deal_animation_event_array(session.get("deal_animation_events", replay.get("last_deal_animation_events", [])))
+	var replay_patrons := not live_patch and not dealt
+	var patron_events := _patron_action_event_array(table.get("last_patron_action_events", []) if replay_patrons else session.get("patron_action_events", []))
+	if replay_patrons and patron_events.is_empty() and not last_result.is_empty():
+		patron_events = _patron_action_event_array(last_result.get("patron_action_events", []))
+	if not live_patch and deal_events.is_empty() and patron_events.is_empty():
+		deal_id = ""
+		deal_started_msec = 0
+	var duration := maxi(_deal_animation_duration_msec(deal_events), _patron_action_animation_duration_msec(patron_events))
+	var ordinary := _ordinary_blackjack_presentation(run_state, environment)
+	var scale := run_state.drunk_time_scale() if ordinary and motion else 1.0
+	# Only a live hand can start ahead of the canvas. Continue resets the clock.
+	var deal_clock := maxi(presentation_msec, deal_started_msec) if dealt and not live_patch else presentation_msec
+	var deal_active := not deal_id.is_empty() and _blackjack_animation_active(deal_clock, deal_started_msec, duration, scale)
+	var payout_id := "" if ordinary and dealt else str(last_result.get("payout_animation_id", ""))
+	var payout_start := 0 if ordinary and dealt else _blackjack_payout_started_msec(last_result, deal_started_msec, duration, scale)
+	var payout_active := not payout_id.is_empty() and _blackjack_animation_active(presentation_msec, payout_start, PAYOUT_ANIMATION_DURATION_MSEC, scale)
+	var attention_active_id := str(session.get("dealer_lookaway_id", ""))
+	var attention_started_msec := int(session.get("dealer_lookaway_started_msec", 0))
+	var attention_duration_msec := int(session.get("dealer_lookaway_duration_msec", 0))
+	var count_challenge: Dictionary = _copy_dict(session.get("count_challenge", {}))
+	var count_active := not count_challenge.is_empty() and not bool(session.get("count_answered", false))
+	var dealer_focus_runtime: Dictionary = {
+		"base_attention": int(table.get("dealer_catch_base", 10)) + 12,
+		"dealer_lookaway_started_msec": attention_started_msec,
+		"dealer_lookaway_duration_msec": attention_duration_msec,
+		"dealer_turn_from": session.get("dealer_turn_from", {}),
+		"patron_cover": session.get("patron_cover", {}),
+		"dealer_distraction_id": str(session.get("dealer_distraction_id", "")),
+		"dealer_distraction_noise": int(session.get("dealer_distraction_noise", 0)),
+		"dealer_distraction_cover": int(session.get("dealer_distraction_cover", 0)),
+		"count_active": count_active,
+		"count_attention_risk": int(count_challenge.get("dealer_attention_risk", 0)),
+		"strategy_attention_boost": int(session.get("strategy_attention_boost", 0)),
+	}
+	if not live_patch:
+		dealer_focus_runtime["boss_duel_session"] = bool(session.get("boss_duel_session", false))
+	var channels := [
+		GameModule.surface_animation_channel(DEAL_ANIMATION_CHANNEL, deal_id, duration, deal_started_msec, {
+			"active": deal_active,
+			"clock_source": "presentation",
+			"metadata": {"event_count": deal_events.size()},
+		}),
+		GameModule.surface_animation_channel(
+			ATTENTION_ANIMATION_CHANNEL, attention_active_id, attention_duration_msec,
+			attention_started_msec, {"clock_source": "surface"}
+		),
+		GameModule.surface_animation_channel(
+			COUNT_ANIMATION_CHANNEL, str(count_challenge.get("challenge_id", "")),
+			0 if count_active else 2600, int(count_challenge.get("started_msec", 0)), {"clock_source": "surface"}
+		),
+		_payout_channel(payout_id, payout_start, payout_active, ordinary and deal_active),
+	]
+	var fields := {
+		"surface_presentation_time_msec": presentation_msec,
+		"money_presentation_animation_channel": DEAL_ANIMATION_CHANNEL,
+		"surface_ui_protected_regions": _blackjack_ui_protected_regions(count_challenge),
+		"surface_animation_channels": channels,
+		"dealer_focus_runtime": dealer_focus_runtime,
+		"patron_action_events": patron_events,
+		"deal_animation_id": deal_id,
+		"deal_started_msec": deal_started_msec,
+		"deal_animation_events": deal_events,
+		"deal_animation_duration_msec": duration,
+		"payout_animation_id": payout_id,
+		"payout_started_msec": payout_start,
+		"count_challenge": count_challenge,
+		"count_answered": bool(session.get("count_answered", false)),
+		"count_correct": bool(session.get("count_correct", false)),
+		"count_delta": int(session.get("count_delta", 0)),
+		"count_hand_delta": int(session.get("count_delta", 0)),
+		"count_declared_delta": int(session.get("count_declared_delta", 0)),
+		"count_perfect": bool(session.get("count_perfect", false)),
+	}
+	return {"deal_active": deal_active, "payout_active": payout_active, "fields": fields}
 
 
 func _payout_channel(payout_id: String, start: int, active: bool, after_deal: bool) -> Dictionary:
@@ -1062,12 +1072,10 @@ func _ritual_refresh_channel(deal_active: bool, payout_active: bool) -> String:
 
 func _blackjack_ritual_projection(run_state: RunState, environment: Dictionary, table: Dictionary, session: Dictionary, spec: Dictionary, deal_animation_active: bool, payout_animation_active: bool) -> Dictionary:
 	var dealt := _has_dealt_hand(session)
-	var round_complete := dealt and _all_hands_complete(session)
-	var dealer_blackjack_pending := dealt and _dealer_has_blackjack(_card_array(session.get("dealer_cards", [])))
 	var phase_id := "wagering"
 	if deal_animation_active:
 		phase_id = "initial_deal"
-	elif dealt and (round_complete or dealer_blackjack_pending):
+	elif bool(spec.settle_available):
 		phase_id = "dealer_procedure"
 	elif dealt:
 		phase_id = "player_turn"
@@ -1085,7 +1093,7 @@ func _blackjack_ritual_projection(run_state: RunState, environment: Dictionary, 
 				pending_items.append(_blackjack_commitment_item("wager.side.%s" % side_id, "wager.side.%s" % side_id, side_amount, str(side_id).replace("_", " ").capitalize(), "selected_side_wager", int(session.get("wager_edit_ordinal", 0)), true, ""))
 	var working_items: Array = []
 	if dealt:
-		var hands := _hand_array(session.get("player_hands", []))
+		var hands: Array = spec.player_hands
 		for hand_index in range(hands.size()):
 			var hand: Dictionary = hands[hand_index]
 			var hand_amount := selected_stake * maxi(1, int(hand.get("wager_multiplier", 1)))
@@ -1094,7 +1102,7 @@ func _blackjack_ritual_projection(run_state: RunState, environment: Dictionary, 
 			var side_definition := _side_bet_definition(side_id)
 			var side_amount := _side_bet_stake(selected_stake, side_definition, run_state)
 			working_items.append(_blackjack_commitment_item("wager.side.%s" % side_id, "wager.side.%s" % side_id, side_amount, str(side_definition.get("label", side_id)), "accepted_side_wager", 0, false, "Resolves with this hand"))
-	var last_result := _copy_dict(table.get("last_result", {}))
+	var last_result: Dictionary = spec.last_result
 	var item_resolutions := _blackjack_item_resolutions(last_result)
 	var settlement_totals := _blackjack_settlement_totals(item_resolutions, last_result)
 	var heat := run_state.suspicion_level_for_environment_id(str(environment.get("id", ""))) if run_state != null else 0
@@ -2066,7 +2074,10 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			if not peek_window_open:
 				next_state["peek_caught_watching"] = true
 				next_state["dealer_hole_visible"] = false
-				return _action_command("peek_hole_card", "cheat", true, next_state, index, "The hole card was in the light. The dealer caught you peeking.", true, run_state != null and run_state.is_tutorial_run(), true)
+				var caught := _action_command("peek_hole_card", "cheat", true, next_state, index, "The hole card was in the light. The dealer caught you peeking.", true, run_state != null and run_state.is_tutorial_run(), true)
+				# The stake is already on the table. A penalty is not a new wager.
+				caught["skip_stake_validation"] = true
+				return caught
 			next_state["dealer_hole_visible"] = true
 			next_state["peek_turned_msec"] = now
 			_sync_count_challenge_icons(next_state, run_state)
@@ -2106,117 +2117,30 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 		return {}
 	var now_msec := int(session.get("surface_time_msec", Time.get_ticks_msec()))
 	var presentation_msec := _blackjack_presentation_time_msec(session, now_msec)
-	var hands := _hand_array(session.get("player_hands", []))
-	var active_index := clampi(int(session.get("active_hand_index", 0)), 0, maxi(0, hands.size() - 1))
-	var active_hand: Dictionary = hands[active_index] if active_index < hands.size() else {}
-	var active_cards := _card_array(active_hand.get("cards", []))
 	var dealer_cards := _card_array(session.get("dealer_cards", []))
-	var deal_id := str(session.get("deal_animation_id", ""))
-	var deal_started_msec := int(session.get("deal_started_msec", 0))
-	var deal_events := _deal_animation_event_array(session.get("deal_animation_events", []))
-	var patron_hands := _hand_array(session.get("patron_hands", []))
-	var patron_action_events := _patron_action_event_array(session.get("patron_action_events", []))
-	var deal_duration_msec := maxi(_deal_animation_duration_msec(deal_events), _patron_action_animation_duration_msec(patron_action_events))
-	var ordinary_presentation := _ordinary_blackjack_presentation(run_state, environment)
-	var motion := not bool(session.get("reduce_motion", false))
-	var animation_scale := run_state.drunk_time_scale() if ordinary_presentation and motion else 1.0
-	var deal_active := not deal_id.is_empty() and _blackjack_animation_active(presentation_msec, deal_started_msec, deal_duration_msec, animation_scale)
-	var challenge := _copy_dict(session.get("count_challenge", {}))
-	var count_active := not challenge.is_empty() and not bool(session.get("count_answered", false))
 	var dealt := _has_dealt_hand(session)
-	var barred := bool(table.get("barred", false))
-	var round_complete := dealt and _all_hands_complete(session)
-	var dealer_blackjack_pending := dealt and _dealer_has_blackjack(dealer_cards)
-	var attention_id := str(session.get("dealer_lookaway_id", ""))
-	var attention_started_msec := int(session.get("dealer_lookaway_started_msec", 0))
-	var attention_duration_msec := int(session.get("dealer_lookaway_duration_msec", 0))
 	var last_result := _copy_dict(table.get("last_result", {}))
 	var between_hands := not dealt and not last_result.is_empty()
 	var counting_enabled := bool(session.get("counting_enabled", table.get("counting_enabled", false)))
-	var payout_id := "" if ordinary_presentation and dealt else str(last_result.get("payout_animation_id", ""))
-	var payout_started_msec := 0 if ordinary_presentation and dealt else _blackjack_payout_started_msec(last_result, deal_started_msec, deal_duration_msec, animation_scale)
-	var payout_active := not payout_id.is_empty() and _blackjack_animation_active(presentation_msec, payout_started_msec, PAYOUT_ANIMATION_DURATION_MSEC, animation_scale)
-	var total_info := _hand_total_info(active_cards)
+	var motion := not bool(session.get("reduce_motion", false))
+	var timeline := _hand_timeline(session, table, last_result, run_state, environment, presentation_msec, motion, true)
 	var selected_stake := _effective_table_stake(_session_stake(int(session.get("selected_stake", 1)), session), session, run_state, environment)
-	return {
+	var patch := _hand_surface_fields(session, table, run_state, selected_stake, dealer_cards)
+	patch.merge(timeline.fields)
+	patch.merge({
 		"snitch_pressure": _patron_snitch_risk(table, session),
-		"suspicion_level": run_state.suspicion_level(),
-		"dealer_focus_runtime": {
-			"base_attention": int(table.get("dealer_catch_base", 10)) + 12,
-			"dealer_lookaway_started_msec": attention_started_msec,
-			"dealer_lookaway_duration_msec": attention_duration_msec,
-			"dealer_turn_from": session.get("dealer_turn_from", {}),
-			"patron_cover": session.get("patron_cover", {}),
-			"dealer_distraction_id": str(session.get("dealer_distraction_id", "")),
-			"dealer_distraction_noise": int(session.get("dealer_distraction_noise", 0)),
-			"dealer_distraction_cover": int(session.get("dealer_distraction_cover", 0)),
-			"count_active": count_active,
-			"count_attention_risk": int(challenge.get("dealer_attention_risk", 0)),
-			"strategy_attention_boost": int(session.get("strategy_attention_boost", 0)),
-		},
 		"surface_time_msec": now_msec,
-		"surface_presentation_time_msec": presentation_msec,
-		"surface_ui_protected_regions": _blackjack_ui_protected_regions(challenge),
-		"money_presentation_animation_channel": DEAL_ANIMATION_CHANNEL,
-		"surface_refresh_after_animation": _ritual_refresh_channel(motion and deal_active, motion and payout_active),
-		"surface_animation_channels": [
-			GameModule.surface_animation_channel(DEAL_ANIMATION_CHANNEL, deal_id, deal_duration_msec, deal_started_msec, {
-				"active": deal_active,
-				"clock_source": "presentation",
-				"metadata": {"event_count": deal_events.size()},
-			}),
-			GameModule.surface_animation_channel(ATTENTION_ANIMATION_CHANNEL, attention_id, attention_duration_msec, attention_started_msec, {"clock_source": "surface"}),
-			GameModule.surface_animation_channel(COUNT_ANIMATION_CHANNEL, str(challenge.get("challenge_id", "")), 0 if count_active else 2600, int(challenge.get("started_msec", 0)), {"clock_source": "surface"}),
-			_payout_channel(payout_id, payout_started_msec, payout_active, ordinary_presentation and deal_active),
-		],
-		"phase": "barred" if barred else "settling" if round_complete else "decision" if dealt else "betting",
+		"surface_refresh_after_animation": _ritual_refresh_channel(motion and timeline.deal_active, motion and timeline.payout_active),
 		"between_hands": between_hands,
 		"between_hands_count_visible": between_hands and counting_enabled,
-		"between_hands_recorded_running_count": int(table.get("recorded_running_count", 0)),
-		"table_barred": barred,
-		"barred_reason": str(table.get("barred_reason", "")),
-		"player_hands": hands,
-		"patron_hands": patron_hands,
-		"patron_action_events": patron_action_events,
-		"peek_available": dealt and not round_complete and not dealer_blackjack_pending and not bool(session.get("dealer_hole_visible", false)) and not barred,
 		"dealer": _dealer_view(dealer_cards, bool(session.get("dealer_hole_visible", false))),
 		"dealer_cards": dealer_cards,
-		"dealer_hole_visible": bool(session.get("dealer_hole_visible", false)),
-		"peek": Peek.view(session),
-		"active_hand_index": active_index,
-		"blackjack_total": int(total_info.get("total", 0)),
-		"blackjack_soft": bool(total_info.get("soft", false)),
-		"deal_animation_id": deal_id,
-		"deal_started_msec": deal_started_msec,
-		"deal_animation_events": deal_events,
-		"deal_animation_duration_msec": deal_duration_msec,
-		"payout_animation_id": payout_id,
-		"payout_started_msec": payout_started_msec,
 		"table_notice": _table_notice_for_session(session),
-		"active_hand_status": _active_hand_status_text(session),
-		"round_complete": round_complete,
-		"settle_available": round_complete or dealer_blackjack_pending,
-		"dealer_blackjack_pending": dealer_blackjack_pending,
-		"selected_stake": selected_stake,
-		"can_deal": not dealt and not barred,
-		"can_hit": _can_hit(session) and not barred,
-		"can_stand": _can_stand(session) and not barred,
-		"can_double": _can_double(session, table, selected_stake, run_state) and not barred,
-		"can_split": _can_split(session, table, selected_stake, run_state) and not barred,
-		"can_surrender": _can_surrender(session, table) and not barred,
-		"can_change_side_bets": _can_change_side_bets(session) and not barred,
-		"basic_strategy_advice": _basic_strategy_advice(session, table, run_state),
-		"count_hint": _count_hint(run_state, table, session),
+		"can_deal": not dealt and not bool(patch.table_barred),
 		"counting_enabled": counting_enabled,
-		"count_challenge": challenge,
-		"count_answered": bool(session.get("count_answered", false)),
-		"count_correct": bool(session.get("count_correct", false)),
-		"count_perfect": bool(session.get("count_perfect", false)),
-		"count_delta": int(session.get("count_delta", 0)),
-		"count_hand_delta": int(session.get("count_delta", 0)),
-		"count_declared_delta": int(session.get("count_declared_delta", 0)),
 		"native_selected_surface_actions": _selected_surface_actions(session, session),
-	}
+	})
+	return patch
 
 
 func _blackjack_in_place_session_intent_allowed(surface_action: String, run_state: RunState, environment: Dictionary) -> bool:
@@ -2611,23 +2535,10 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 	var dealer_cards: Array = _dealer_final_cards(session, table)
 	var patron_hands: Array = _hand_array(session.get("patron_hands", []))
 	var hands: Array = _hand_array(session.get("player_hands", []))
-	var hand_results: Array = []
-	var main_delta := 0
-	for hand_value in hands:
-		var hand: Dictionary = hand_value
-		var settled: Dictionary = _settle_hand(hand, dealer_cards, maxi(1, table_stake))
-		if sit_out:
-			settled["bankroll_delta"] = 0
-			settled["wager"] = 0
-			settled["sat_out"] = true
-		hand_results.append(settled)
-		main_delta += int(settled.get("bankroll_delta", 0))
-
+	var hand_results := _settle_player_hands(hands, dealer_cards, table_stake, sit_out)
+	var main_delta := _net_result(hand_results)
 	var side_results: Array = [] if sit_out else _settle_side_bets(session, table, dealer_cards, table_stake, run_state)
-	var side_delta := 0
-	for side_result_value in side_results:
-		if typeof(side_result_value) == TYPE_DICTIONARY:
-			side_delta += int((side_result_value as Dictionary).get("bankroll_delta", 0))
+	var side_delta := _net_result(side_results)
 
 	if not bool(session.get("count_answered", false)) and not _copy_dict(session.get("count_challenge", {})).is_empty():
 		_sync_count_challenge_icons(session, run_state, result_msec)
@@ -2723,31 +2634,16 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 		"pit_boss_heat_bonus": int(cheat.get("pit_boss_heat_bonus", 0)),
 		"security_message": security_message,
 	}
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = bankroll_delta
-	deltas["suspicion_delta"] = suspicion_delta
-	if cufflinks_broke:
-		deltas["inventory_remove"] = [COOLERS_CUFFLINKS_ITEM_ID]
-		deltas["inventory_add"] = [BROKEN_CUFFLINKS_ITEM_ID]
-	deltas["story_log"] = [story_entry]
-	deltas["messages"] = [message]
-	deltas["ended"] = bool(security_pressure.get("ended", false))
-	var result := GameModule.build_action_result({
-		"ok": true,
-		"type": "game_action",
-		"source_id": get_id(),
-		"game_id": get_id(),
+	var result := _table_action_result(environment, story_entry, {
 		"action_id": action_id,
 		"action_kind": result_action_kind,
 		"stake": table_stake,
 		"bankroll_delta": bankroll_delta,
-		"suspicion_delta": suspicion_delta,
-		"deltas": deltas,
+		"suspicion_delta": raw_suspicion_delta,
 		"won": round_net_delta > 0,
-		"environment_id": environment.get("id", ""),
-		"environment_archetype_id": environment.get("archetype_id", ""),
 		"message": message,
-	})
+		"ended": bool(security_pressure.get("ended", false)),
+	}, cufflinks_broke)
 	result["hold_money_for_presentation"] = true
 	result["blackjack_player_hands"] = hands
 	result["blackjack_dealer"] = dealer_cards
@@ -2791,12 +2687,8 @@ func _resolve_rourke_duel_hand(action_id: String, run_state: RunState, environme
 	var duel := run_state.grand_casino_duel_status()
 	var terms := run_state.grand_casino_duel_terms()
 	var ante := maxi(1, int(duel.get("ante", 20)))
-	var hand_results: Array = []
-	var transfer := 0
-	for hand_value in hands:
-		var settled := _settle_hand(hand_value as Dictionary, dealer_cards, ante)
-		hand_results.append(settled)
-		transfer += int(settled.get("bankroll_delta", 0))
+	var hand_results := _settle_player_hands(hands, dealer_cards, ante)
+	var transfer := _net_result(hand_results)
 	if not bool(session.get("count_answered", false)) and not _copy_dict(session.get("count_challenge", {})).is_empty():
 		var action_msec := run_state.grand_casino_duel_action_time_msec()
 		_sync_count_challenge_icons(session, run_state, action_msec)
@@ -2950,11 +2842,27 @@ func _resolve_place_bet(stake: int, run_state: RunState, environment: Dictionary
 	return _place_bet_result(run_state, environment, rng, session, -debit, message, incremental)
 
 
-func _place_bet_result(run_state: RunState, environment: Dictionary, rng: RngStream, session: Dictionary, bankroll_delta: int, message: String, incremental: bool = false) -> Dictionary:
+# Cash actions share one set of deltas. Rourke settles against duel stacks separately.
+func _table_action_result(environment: Dictionary, story_entry: Dictionary, action: Dictionary, cufflinks_broke: bool = false) -> Dictionary:
 	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = bankroll_delta
-	deltas["messages"] = [message]
-	deltas["story_log"] = [{
+	deltas["bankroll_delta"] = action.bankroll_delta
+	deltas["suspicion_delta"] = int(action.get("suspicion_delta", 0))
+	deltas["messages"] = [action.message]
+	deltas["story_log"] = [story_entry]
+	deltas["ended"] = bool(action.get("ended", false))
+	if cufflinks_broke:
+		deltas["inventory_remove"] = [COOLERS_CUFFLINKS_ITEM_ID]
+		deltas["inventory_add"] = [BROKEN_CUFFLINKS_ITEM_ID]
+	action["source_id"] = get_id()
+	action["game_id"] = get_id()
+	action["environment_id"] = environment.get("id", "")
+	action["environment_archetype_id"] = environment.get("archetype_id", "")
+	action["deltas"] = deltas
+	return GameModule.build_action_result(action)
+
+
+func _place_bet_result(run_state: RunState, environment: Dictionary, rng: RngStream, session: Dictionary, bankroll_delta: int, message: String, incremental: bool = false) -> Dictionary:
+	var story_entry := {
 		"type": "game_action",
 		"game_id": get_id(),
 		"action_id": "blackjack_place_bet",
@@ -2966,20 +2874,12 @@ func _place_bet_result(run_state: RunState, environment: Dictionary, rng: RngStr
 		"currency_delta": bankroll_delta,
 		"environment_id": environment.get("id", ""),
 		"environment_archetype_id": environment.get("archetype_id", ""),
-	}]
-	var result := GameModule.build_action_result({
-		"ok": true,
-		"type": "game_action",
-		"source_id": get_id(),
-		"game_id": get_id(),
+	}
+	var result := _table_action_result(environment, story_entry, {
 		"action_id": "blackjack_place_bet",
 		"action_kind": "legal",
 		"stake": int(session.get("locked_stake", session.get("selected_stake", 0))),
 		"bankroll_delta": bankroll_delta,
-		"deltas": deltas,
-		"won": false,
-		"environment_id": environment.get("id", ""),
-		"environment_archetype_id": environment.get("archetype_id", ""),
 		"message": message,
 	})
 	result["blackjack_incremental_hand_wager"] = incremental
@@ -3085,14 +2985,7 @@ func _resolve_cheat_only(action_id: String, run_state: RunState, environment: Di
 		message = "%s Your packed Cooler's Cufflinks absorb some of the peek Heat." % message
 	if not security_message.is_empty():
 		message = "%s %s" % [message, security_message]
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = bankroll_delta
-	deltas["suspicion_delta"] = suspicion_delta
-	if cufflinks_broke:
-		deltas["inventory_remove"] = [COOLERS_CUFFLINKS_ITEM_ID]
-		deltas["inventory_add"] = [BROKEN_CUFFLINKS_ITEM_ID]
-	deltas["messages"] = [message]
-	deltas["story_log"] = [{
+	var story_entry := {
 		"type": "game_action",
 		"game_id": get_id(),
 		"action_id": action_id,
@@ -3109,33 +3002,23 @@ func _resolve_cheat_only(action_id: String, run_state: RunState, environment: Di
 		"pit_boss_heat_bonus": pit_boss_heat_bonus,
 		"coolers_cufflinks_broke": cufflinks_broke,
 		"security_message": security_message,
-	}]
-	deltas["ended"] = bool(security_pressure.get("ended", false))
-	var result := GameModule.build_action_result({
-		"ok": true,
-		"type": "game_action",
-		"source_id": get_id(),
-		"game_id": get_id(),
+	}
+	var result := _table_action_result(environment, story_entry, {
 		"action_id": action_id,
 		"action_kind": "cheat",
 		"stake": 0,
 		"bankroll_delta": bankroll_delta,
-		"suspicion_delta": suspicion_delta,
-		"deltas": deltas,
-		"won": false,
-		"environment_id": environment.get("id", ""),
-		"environment_archetype_id": environment.get("archetype_id", ""),
+		"suspicion_delta": raw_suspicion_delta,
 		"message": message,
 		"pit_boss_watched": pit_boss_watched,
 		"pit_boss_heat_bonus": pit_boss_heat_bonus,
 		"base_suspicion_delta": raw_suspicion_delta,
-	})
+		"ended": bool(security_pressure.get("ended", false)),
+	}, cufflinks_broke)
 	if action_id == "count_cards":
 		result["blackjack_count_answered"] = bool(session.get("count_answered", false))
 		result["blackjack_count_delta"] = int(session.get("count_delta", 0))
-		result["preserve_surface_ui_state"] = true
-		result["blackjack_surface_ui_state"] = session.duplicate(true)
-	elif action_id == "peek_hole_card":
+	if action_id in ["count_cards", "peek_hole_card"]:
 		result["preserve_surface_ui_state"] = true
 		result["blackjack_surface_ui_state"] = session.duplicate(true)
 	result["blackjack_pit_boss_watched"] = pit_boss_watched
@@ -3152,6 +3035,8 @@ func _resolve_watched_peek_confrontation(table: Dictionary, session: Dictionary,
 	var first_tutorial_warning := tutorial_practice_protected \
 		and not bool(run_state.narrative_flags.get("tutorial_blackjack_peek_reprieve_used", false))
 	var confiscated_bet := 0 if tutorial_practice_protected else maxi(1, _wager_cost_from_session(table_stake, session, table, run_state))
+	if run_state != null and not run_state.grand_casino_game_uses_chips(get_id(), environment):
+		confiscated_bet = mini(confiscated_bet, maxi(0, run_state.bankroll))
 	var current_heat := run_state.suspicion_level_for_environment_id(str(environment.get("id", ""))) if run_state != null else 0
 	var raw_heat := rng.randi_range(60, 80) if rng != null else 70
 	var desired_applied_heat := maxi(0, mini(raw_heat, RunState.BLACKJACK_BACKOFF_HEAT - current_heat))
@@ -3227,33 +3112,17 @@ func _resolve_watched_peek_confrontation(table: Dictionary, session: Dictionary,
 		"environment_id": environment.get("id", ""),
 		"environment_archetype_id": environment.get("archetype_id", ""),
 	}
-	var deltas := GameModule.empty_result_deltas()
-	deltas["bankroll_delta"] = -confiscated_bet
-	deltas["suspicion_delta"] = heat_delta
-	if cufflinks_broke:
-		deltas["inventory_remove"] = [COOLERS_CUFFLINKS_ITEM_ID]
-		deltas["inventory_add"] = [BROKEN_CUFFLINKS_ITEM_ID]
-	deltas["story_log"] = [story_entry]
-	deltas["messages"] = [message]
-	var result := GameModule.build_action_result({
-		"ok": true,
-		"type": "game_action",
-		"source_id": get_id(),
-		"game_id": get_id(),
+	var result := _table_action_result(environment, story_entry, {
 		"action_id": "peek_hole_card",
 		"action_kind": "cheat",
 		"stake": table_stake,
 		"bankroll_delta": -confiscated_bet,
 		"suspicion_delta": heat_delta,
-		"deltas": deltas,
-		"won": false,
-		"environment_id": environment.get("id", ""),
-		"environment_archetype_id": environment.get("archetype_id", ""),
 		"message": message,
 		"pit_boss_watched": pit_boss_watched,
 		"pit_boss_heat_bonus": pit_boss_heat_bonus,
 		"base_suspicion_delta": heat_delta,
-	})
+	}, cufflinks_broke)
 	result["blackjack_table_barred"] = not tutorial_practice_protected
 	result["blackjack_tutorial_peek_reprieve"] = tutorial_practice_protected
 	result["blackjack_dealer_name"] = dealer_name
@@ -3275,6 +3144,8 @@ func _resolve_watched_peek_confrontation(table: Dictionary, session: Dictionary,
 	if tutorial_practice_protected:
 		result["preserve_surface_ui_state"] = true
 		result["blackjack_surface_ui_state"] = session.duplicate(true)
+	else:
+		result["blackjack_surface_ui_state"] = {}
 	_apply_blackjack_authority_result(run_state, result, rng)
 	return result
 
@@ -5968,13 +5839,32 @@ func _blackjack_natural_profit(wager: int) -> int:
 	return maxi(1, int(floor(float(wager) * 1.5)))
 
 
-func _settle_hand(hand: Dictionary, dealer_cards: Array, base_stake: int) -> Dictionary:
+func _settle_player_hands(hands: Array, dealer_cards: Array, stake: int, sit_out: bool = false) -> Array:
+	var results: Array = []
+	var dealer_total := _hand_total(dealer_cards)
+	var dealer_blackjack := _dealer_has_blackjack(dealer_cards)
+	for hand: Dictionary in hands:
+		var settled := _settle_hand(hand, dealer_total, dealer_blackjack, stake)
+		if sit_out:
+			settled["bankroll_delta"] = 0
+			settled["wager"] = 0
+			settled["sat_out"] = true
+		results.append(settled)
+	return results
+
+
+func _net_result(results: Array) -> int:
+	var delta := 0
+	for result: Dictionary in results:
+		delta += int(result.get("bankroll_delta", 0))
+	return delta
+
+
+func _settle_hand(hand: Dictionary, dealer_total: int, dealer_blackjack: bool, base_stake: int) -> Dictionary:
 	var cards: Array = _card_array(hand.get("cards", []))
 	var wager: int = maxi(1, base_stake) * maxi(1, int(hand.get("wager_multiplier", 1)))
 	var player_total: int = _hand_total(cards)
-	var dealer_total: int = _hand_total(dealer_cards)
 	var player_blackjack: bool = _is_natural_blackjack(hand)
-	var dealer_blackjack: bool = _dealer_has_blackjack(dealer_cards)
 	var dealer_bust: bool = dealer_total > 21
 	var outcome := "push"
 	var delta := 0
@@ -7423,16 +7313,29 @@ func _toggle_side_bet_command(index: int, ui_state: Dictionary, table: Dictionar
 	var bet: Dictionary = available[index]
 	if not _side_bet_can_toggle_now(bet, ui_state):
 		return _message_command(ui_state, "That side bet is locked for this hand.")
-	_blackjack_push_wager_edit(ui_state)
 	var bet_id := str(bet.get("id", ""))
 	var active: Array = _string_array(ui_state.get("blackjack_side_bets", []))
 	if active.has(bet_id):
 		active.erase(bet_id)
 	else:
 		active.append(bet_id)
+	var proposed := ui_state.duplicate(false)
+	proposed["blackjack_side_bets"] = active
+	var cost: int = _wager_cost_from_session(_session_stake(int(source_state.get("selected_stake", ui_state.get("selected_stake", 1))), ui_state), proposed, table, run_state)
+	var confirm_insurance := false
+	if bet_id == "insurance" and _has_dealt_hand(ui_state) and _session_debited_wager(ui_state) > 0:
+		var extra := cost - _session_debited_wager(ui_state)
+		var available_funds := run_state.wager_capacity_for_game(get_id())
+		if extra < 0:
+			return _message_command(ui_state, "Insurance has already been paid.")
+		if extra > available_funds:
+			return _message_command(ui_state, "Not enough funds for insurance.")
+		confirm_insurance = extra > 0 and extra == available_funds
+	_blackjack_push_wager_edit(ui_state)
 	ui_state["blackjack_side_bets"] = active
 	ui_state.erase("table_social_alignment")
-	var cost: int = _wager_cost_from_session(_session_stake(int(source_state.get("selected_stake", ui_state.get("selected_stake", 1))), ui_state), ui_state, table, run_state)
+	if confirm_insurance:
+		return _additional_hand_wager_command(ui_state, index, "Insure this hand.")
 	return _message_command(ui_state, "%s %s. Total risk $%d." % [str(bet.get("label", bet_id)), "removed" if not active.has(bet_id) else "added", cost])
 
 

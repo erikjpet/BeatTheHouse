@@ -1,10 +1,10 @@
 extends RefCounted
 
-const Market := preload("res://scripts/core/scratch_ticket_market.gd")
+const Market := preload("res://scripts/core/tickets/scratch_ticket_market.gd")
 const Terms := preload("res://scripts/core/scratch_vendor_terms.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
-const Wallet := preload("res://scripts/core/scratch_ticket_wallet.gd")
-const Edition := preload("res://scripts/core/scratch_print_edition.gd")
+const Wallet := preload("res://scripts/core/tickets/scratch_ticket_wallet.gd")
+const Edition := preload("res://scripts/core/tickets/scratch_print_edition.gd")
 const EDITIONS := Edition.CURRENT
 const TITLES := ["two_fer", "lucky_7s"]
 const VINCE_REDEMPTION_FEE := 5

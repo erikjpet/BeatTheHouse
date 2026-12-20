@@ -1,10 +1,10 @@
 extends GameModule
 
-const Observer := preload("res://scripts/core/room_observer.gd")
-const Variants := preload("res://scripts/games/claw_variants.gd")
-const Motion := preload("res://scripts/games/claw_motion.gd")
+const Observer := preload("res://scripts/core/rooms/room_observer.gd")
+const Variants := preload("res://scripts/games/claw_machine/claw_variants.gd")
+const Motion := preload("res://scripts/games/claw_machine/claw_motion.gd")
 const CLERK := "cabinet_clerk"
-const Art := preload("res://scripts/games/claw_machine_art.gd")
+const Art := preload("res://scripts/games/claw_machine/claw_machine_art.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
 const STOCK_ADDITIONS := {1:3, 2:7, 3:14}
 const STOCK_VERSION := 5

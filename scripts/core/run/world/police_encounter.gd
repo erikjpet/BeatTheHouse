@@ -1,10 +1,10 @@
 extends RefCounted
 
-const DeliveryRunModelScript := preload("res://scripts/core/delivery_run_model.gd")
+const DeliveryRunModelScript := preload("res://scripts/core/town/delivery_run_model.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const NumbersDesk := preload("res://scripts/core/run/world/numbers_desk.gd")
-const NumbersModelScript := preload("res://scripts/core/numbers_model.gd")
-const PoliceSweepModelScript := preload("res://scripts/core/police_sweep_model.gd")
+const NumbersModelScript := preload("res://scripts/core/town/numbers_model.gd")
+const PoliceSweepModelScript := preload("res://scripts/core/town/police_sweep_model.gd")
 
 
 static func check_police_sweep_boundary(run: RunState) -> Dictionary:

@@ -3,8 +3,8 @@ extends SceneTree
 const MAIN := preload("res://scenes/main.tscn")
 const NightBusSelector := preload("res://scripts/ui/night_bus_selector.gd")
 const SLOT_STATE := preload("res://scripts/games/slots/slot_machine_state.gd")
-const SCENARIO_SCHEMA := preload("res://scripts/core/scenario_sequence_schema.gd")
-const OFFERS := preload("res://scripts/core/character_offer_model.gd")
+const SCENARIO_SCHEMA := preload("res://scripts/core/scenarios/scenario_sequence_schema.gd")
+const OFFERS := preload("res://scripts/core/characters/character_offer_model.gd")
 const DESTINATION := "gas_station_casino"
 const TRAVEL_SAVE_PREFIX := "TRAVEL_SAVE "
 
@@ -50,6 +50,27 @@ func _check_route_switch_scale() -> String:
 	return ""
 
 
+func _check_walking_arrival() -> String:
+	var timeline := preload("res://scripts/ui/travel_arrival_timeline.gd")
+	var catalog := preload("res://scripts/ui/travel_presentation_catalog.gd")
+	var receipt := {"presentation_key": catalog.STANDARD_KEY, "effective_destination_archetype_id": "motel",
+		"travel_method_kind": "walk"}
+	var scene := catalog.profile(receipt)
+	var handoff := timeline.sample(timeline.CITY_WALK_HANDOFF_SECONDS, "walk", scene.motion)
+	if handoff.phase != "walk_transit" or not handoff.player_moving or not handoff.player_visible \
+			or handoff.vehicle_visible or handoff.player_side_facing <= 0.0:
+		return "The city handoff must show the player already walking in from the curb."
+	for mode in ["walk", "taxi", "bus"]:
+		receipt["travel_method_kind"] = mode
+		scene = catalog.profile(receipt)
+		var at_door := timeline.sample(timeline.DOOR_REACH_SECONDS, mode, scene.motion)
+		var entering := timeline.sample(lerpf(timeline.ENTER_SECONDS, timeline.ENTRY_INSIDE_SECONDS, 0.5), mode, scene.motion)
+		if at_door.phase != "destination_open" or not entering.player_in_entrance or not entering.player_facing_away \
+				or entering.player_scale >= at_door.player_scale or entering.destination_door_open <= 0.0:
+			return "The final walk must open the destination door and carry the player inside it."
+	return ""
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -68,6 +89,8 @@ func _run() -> void:
 	var failure: String
 	if arguments.is_empty():
 		failure = _check_route_switch_scale()
+		if failure.is_empty():
+			failure = _check_walking_arrival()
 		if failure.is_empty():
 			failure = _check_resident_movement(app)
 		if failure.is_empty():
@@ -98,9 +121,21 @@ func _run() -> void:
 		failure = await _continue(app, Marshalls.base64_to_utf8(arguments[1]))
 	else:
 		failure = "Expected the travel writer or its cold Continue phase."
+	var city_path := ""
+	if failure.is_empty() and ClassDB.class_exists(&"Camera3D"):
+		city_path = app.world_map_nodes_layer.MODEL
+	# Let the loader finish before scene deletion joins its thread.
+	app.script_prewarm_stopping = true
+	var prewarm: Thread = app.script_prewarm_thread
+	while prewarm != null and prewarm.is_alive():
+		await process_frame
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
-	app.free()
+	app.queue_free()
+	await process_frame
+	await process_frame
+	if not city_path.is_empty() and ResourceLoader.load_threaded_get_status(city_path) != ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		failure = "Leaving the restored room left the city model request unclaimed."
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
@@ -1263,6 +1298,8 @@ func _travel(app) -> String:
 	var destination_pin: Vector3 = city.survey.pin(DESTINATION)
 	if city.street.path.get_point_position(0).distance_to(origin_pin)>4 or city.street.path.get_point_position(city.street.path.point_count-1).distance_to(destination_pin)>4:
 		return "The route does not meet the entrance of each seeded tenant."
+	await process_frame
+	await process_frame
 	# Keep the queued write pending until the simulated lifecycle flush.
 	app._queue_pending_autosave("Autosaved.", 0, 60000, 60000)
 	var room_modulate: Color = app.run_screen.modulate
@@ -1273,9 +1310,13 @@ func _travel(app) -> String:
 	var deadline := Time.get_ticks_msec() + 20000
 	var skipped_departure := false
 	var staged_departure := false
+	var played_before_preparation := false
 	var covered_room_animation_time := -1.0
+	var saw_arrival_handoff := false
 	while not app._pending_player_map_travel.is_empty() and Time.get_ticks_msec() < deadline:
 		await process_frame
+		if city.trip_elapsed >= 0 and not app._player_map_travel_staged:
+			played_before_preparation = true
 		if app._player_map_travel_staged:
 			if not staged_departure:
 				var completed_generation: int = app.autosave_completed_generation
@@ -1299,10 +1340,26 @@ func _travel(app) -> String:
 				continue
 			if app.environment_canvas.actor_route_time <= covered_room_animation_time:
 				return "The covered room stopped animating during departure."
+			if app.travel_cinematic_overlay.phase == "street_travel":
+				city.advance_ride(city.trip_duration)
+				continue
+			if app.travel_cinematic_overlay.phase == "arrival_handoff":
+				if not app.travel_cinematic_overlay.street_ride_in_motion() or not app.travel_cinematic_overlay.snapshot().has_art:
+					return "The arrival handoff did not show the prepared exterior under the street shot."
+				saw_arrival_handoff = true
+				continue
+			if not saw_arrival_handoff:
+				continue
+			if app.travel_cinematic_overlay.street_ride_in_motion() or city.trip_elapsed >= 0.0:
+				return "The city ride kept running after the facade took over."
 			app.travel_cinematic_overlay.skip_to_receipt()
 			if not app.travel_cinematic_overlay.departure_pending() or app.travel_cinematic_overlay.phase == "receipt":
 				return "Skipping a pending departure displayed a receipt before settlement."
 			skipped_departure = true
+	if not played_before_preparation:
+		return "The city ride did not begin before destination preparation."
+	if not saw_arrival_handoff:
+		return "The city ride skipped the handoff to the facade."
 	if not staged_departure:
 		return "The browser route did not prepare the destination across frames."
 	if not skipped_departure:

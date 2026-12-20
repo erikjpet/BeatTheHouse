@@ -11,7 +11,7 @@ const PlacementSlots := preload("res://scripts/ui/pixel_scene/placement_slots.gd
 const PlacementEditor := preload("res://scripts/ui/pixel_scene/placement_editor.gd")
 const PlacementPanel := preload("res://scripts/ui/pixel_scene/placement_panel.gd")
 
-const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 const ROOM_UNLOCK_SECONDS := 4.0
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
@@ -21,16 +21,16 @@ signal bar_bottles_dropped(count: int)
 signal bar_pool_round_requested(key: String, phase: String)
 signal bar_pool_bid_requested(key: String, action: String, quote: int)
 signal bar_pool_match_boundary(key: String, phase: String)
-const TicketMarketMonitors := preload("res://scripts/ui/ticket_market_monitors.gd")
+const TicketMarketMonitors := preload("res://scripts/ui/tickets/ticket_market_monitors.gd")
 signal ticket_desk_requested(storage: bool, slot: int)
 var ticket_desk_mode := ""
 var ticket_table_focused := false:
 	set(value):
 		ticket_table_focused = value
 		_sync_room_names_button()
-const WallDisplay := preload("res://scripts/ui/scratch_wall_display.gd")
+const WallDisplay := preload("res://scripts/ui/tickets/scratch_wall_display.gd")
 var ticket_frames: Array = []
-const TicketStorageShelf := preload("res://scripts/ui/scratch_storage_shelf.gd")
+const TicketStorageShelf := preload("res://scripts/ui/tickets/scratch_storage_shelf.gd")
 var ticket_pile := TicketStorageShelf.Pile.new()
 const HOME_TICKET_DISPLAYS := {
 	"back_alley": Rect2(211, 39, 164, 112),
@@ -54,17 +54,17 @@ signal developer_slot_scale_requested(request: Dictionary)
 signal developer_placement_undo_requested(request: Dictionary)
 signal developer_slot_placement_shortcut_toggled(enabled: bool)
 
-const RoomOpportunities := preload("res://scripts/ui/room_opportunities.gd")
-const RoomObjectGuide := preload("res://scripts/ui/room_object_guide.gd")
+const RoomOpportunities := preload("res://scripts/ui/rooms/room_opportunities.gd")
+const RoomObjectGuide := preload("res://scripts/ui/rooms/room_object_guide.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")
 const IconSpriteRendererScript := preload("res://scripts/ui/icon_sprite_renderer.gd")
 const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.gd")
 const DrunkDistortionOverlayScript := preload("res://scripts/ui/drunk_distortion_overlay.gd")
-const HeatFeedbackVisualsScript := preload("res://scripts/ui/heat_feedback_visuals.gd")
-const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
-const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slot_binder.gd")
-const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
+const HeatFeedbackVisualsScript := preload("res://scripts/ui/hud/heat_feedback_visuals.gd")
+const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environment_placement.gd")
+const EnvironmentSlotBinderScript := preload("res://scripts/core/rooms/environment_slot_binder.gd")
+const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
 const ScratchTicketRoomPropScript := preload("res://scripts/ui/game_props/scratch_ticket_room_prop.gd")
 const QueenPublicBarriers := preload("res://scripts/ui/scenario_renderers/queen_public_barriers.gd")
 const GRAND_CASINO_FIXED_GAME_VISUAL_SIZES := {
@@ -92,9 +92,9 @@ const C_WHITE := VisualStyleScript.WHITE
 const C_SOFT := VisualStyleScript.SOFT
 const C_SHADOW := VisualStyleScript.SHADOW
 const BOARD_SIZE := VisualStyleScript.ENVIRONMENT_BOARD_SIZE
-const ApartmentInterior := preload("res://scripts/ui/apartment_interior.gd")
+const ApartmentInterior := preload("res://scripts/ui/apartment/apartment_interior.gd")
 const BarInteriorArt := preload("res://scripts/ui/bar_interior_art.gd")
-const BarPoolView := preload("res://scripts/ui/bar_pool_view.gd")
+const BarPoolView := preload("res://scripts/ui/dive_bar/bar_pool_view.gd")
 const BAR_MAX_VISIBLE_WIDTH_FRACTION := 0.84
 const FOCUS_ZOOM := 1.38
 const FOCUS_LERP_SPEED := 9.5
@@ -463,15 +463,86 @@ func _notification(what: int) -> void:
 		_arm_animation_heartbeat()
 
 
-func render_environment_snapshot(snapshot: Dictionary) -> void:
-	_render_owned_environment_snapshot(snapshot.duplicate(true))
+func capture_checkpoint() -> Dictionary:
+	return {
+		"ref": self,
+		"uses_foundation_snapshot": uses_foundation_snapshot,
+		"foundation_snapshot": foundation_snapshot.duplicate(true),
+		"foundation_scene_objects": foundation_scene_objects.duplicate(true),
+		"scene_objects": scene_objects.duplicate(true),
+		"environment_id": environment_id,
+		"environment_name": environment_name,
+		"scenario_presentation": scenario_presentation.duplicate(true),
+		"suspicion_level": suspicion_level,
+		"drunk_level": drunk_level,
+		"drunk_time_scale": drunk_time_scale,
+		"drunk_effect_mode": drunk_effect_mode,
+		"reduce_motion": reduce_motion,
+		"small_screen_mode": small_screen_mode,
+		"object_labels_and_borders_enabled": object_labels_and_borders_enabled,
+		"overlay_repositioned_object_ids": overlay_repositioned_object_ids.duplicate(),
+		"selected_object_id": selected_object_id,
+		"hovered_object_id": hovered_object_id,
+		"mouse_default_cursor_shape": mouse_default_cursor_shape,
+		"environment_activity_paused": environment_activity_paused,
+		"scene_idle_animation_redraw_accumulator": scene_idle_animation_redraw_accumulator,
+		"scene_idle_animation_redraw_count": scene_idle_animation_redraw_count,
+		"flicker": flicker,
+		"reserved_overlay_global_rect": reserved_overlay_global_rect,
+		"camera_zoom": camera_zoom,
+		"camera_offset": camera_offset,
+		"target_camera_zoom": target_camera_zoom,
+		"target_camera_offset": target_camera_offset,
+		"camera_focus_point": camera_focus_point,
+		"camera_focus_active": camera_focus_active,
+		"camera_target_dirty": camera_target_dirty,
+		"camera_target_refresh_count": camera_target_refresh_count,
+		"info_card_visual_rect": info_card_visual_rect,
+		"info_card_visual_object_id": info_card_visual_object_id,
+		"info_card_animating": info_card_animating,
+	}
 
 
-# Transfer ownership of the new snapshot.
-
-
-func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
-	_render_owned_environment_snapshot(snapshot)
+func restore_checkpoint(checkpoint: Dictionary) -> void:
+	if self != checkpoint.get("ref"):
+		return
+	uses_foundation_snapshot = checkpoint["uses_foundation_snapshot"]
+	foundation_snapshot = checkpoint["foundation_snapshot"].duplicate(true)
+	foundation_scene_objects = checkpoint["foundation_scene_objects"].duplicate(true)
+	scene_objects = checkpoint["scene_objects"].duplicate(true)
+	environment_id = checkpoint["environment_id"]
+	environment_name = checkpoint["environment_name"]
+	scenario_presentation = checkpoint["scenario_presentation"].duplicate(true)
+	suspicion_level = checkpoint["suspicion_level"]
+	drunk_level = checkpoint["drunk_level"]
+	drunk_time_scale = checkpoint["drunk_time_scale"]
+	drunk_effect_mode = checkpoint["drunk_effect_mode"]
+	reduce_motion = checkpoint["reduce_motion"]
+	small_screen_mode = checkpoint["small_screen_mode"]
+	object_labels_and_borders_enabled = checkpoint["object_labels_and_borders_enabled"]
+	overlay_repositioned_object_ids.assign(checkpoint["overlay_repositioned_object_ids"])
+	_cache_scenario_presentation()
+	_rebuild_scene_object_cache()
+	# Rebuilding the cache changes the cursor.
+	selected_object_id = checkpoint["selected_object_id"]
+	hovered_object_id = checkpoint["hovered_object_id"]
+	mouse_default_cursor_shape = checkpoint["mouse_default_cursor_shape"]
+	environment_activity_paused = checkpoint["environment_activity_paused"]
+	scene_idle_animation_redraw_accumulator = checkpoint["scene_idle_animation_redraw_accumulator"]
+	scene_idle_animation_redraw_count = checkpoint["scene_idle_animation_redraw_count"]
+	flicker = checkpoint["flicker"]
+	reserved_overlay_global_rect = checkpoint["reserved_overlay_global_rect"]
+	camera_zoom = checkpoint["camera_zoom"]
+	camera_offset = checkpoint["camera_offset"]
+	target_camera_zoom = checkpoint["target_camera_zoom"]
+	target_camera_offset = checkpoint["target_camera_offset"]
+	camera_focus_point = checkpoint["camera_focus_point"]
+	camera_focus_active = checkpoint["camera_focus_active"]
+	camera_target_dirty = checkpoint["camera_target_dirty"]
+	camera_target_refresh_count = checkpoint["camera_target_refresh_count"]
+	info_card_visual_rect = checkpoint["info_card_visual_rect"]
+	info_card_visual_object_id = checkpoint["info_card_visual_object_id"]
+	info_card_animating = checkpoint["info_card_animating"]
 
 
 func clear_world_map_snapshot() -> void:
@@ -552,7 +623,12 @@ func _toggle_ticket_monitors() -> void:
 		_monitor_button.text = "Back to room" if ticket_monitors.visible else "Ticket monitors"
 
 
-func _render_owned_environment_snapshot(snapshot: Dictionary) -> void:
+func render_environment_snapshot(snapshot: Dictionary) -> void:
+	render_owned_environment_snapshot(snapshot.duplicate(true))
+
+
+# The canvas takes ownership of the caller's snapshot.
+func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	_arm_animation_heartbeat()
 	environment_snapshot_render_generation += 1
 	var previous_camera_focus_source := _camera_focus_source()
@@ -1751,7 +1827,7 @@ func _draw_ticket_furniture() -> void:
 func _draw_room_observer() -> void:
 	if room_observer.is_empty() or not observer_clock.is_valid(): return
 	var observer_id := str(room_observer.get("id", ""))
-	var observer_model := preload("res://scripts/core/room_observer.gd")
+	var observer_model := preload("res://scripts/core/rooms/room_observer.gd")
 	var now := int(observer_clock.call())
 	var gaze := observer_model.pose(room_observer, now)
 	var anchor := _scene_object(str(room_observer.get("anchor_id", "")))

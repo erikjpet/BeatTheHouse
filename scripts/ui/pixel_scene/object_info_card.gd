@@ -2,7 +2,7 @@ extends RefCounted
 ## Selected object information, actions and card layout.
 
 const RoomObjects := preload("res://scripts/ui/pixel_scene/room_objects.gd")
-const RoomObjectGuide := preload("res://scripts/ui/room_object_guide.gd")
+const RoomObjectGuide := preload("res://scripts/ui/rooms/room_object_guide.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.gd")
 const SmallScreenPolicyScript := preload("res://scripts/ui/small_screen_policy.gd")

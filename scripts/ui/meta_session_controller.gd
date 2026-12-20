@@ -9,7 +9,7 @@ const CONTEXT_MODE_HOME_CONTAINER := "home_container"
 const CONTEXT_MODE_META_BAG := "meta_bag"
 const CONTEXT_MODE_META_UPGRADE := "meta_upgrade"
 const CONTEXT_MODE_META_TRADE_UP := "meta_trade_up"
-const SalPrints := preload("res://scripts/core/sal_ticket_stock.gd")
+const SalPrints := preload("res://scripts/core/tickets/sal_ticket_stock.gd")
 const CONTEXT_MODE_META_PAWN_COUNTER := "meta_pawn_counter"
 const CONTEXT_MODE_META_SAL_SHELF := "meta_sal_shelf"
 const CONTEXT_MODE_META_SAL_TALK := "meta_sal_talk"
@@ -17,10 +17,10 @@ const MAX_VISIBLE_HOME_BAG_OBJECTS := 3
 const META_LOCATION_HOME := "home"
 const META_LOCATION_START_RUN := "start_run"
 
-const MetaCollectionServiceScript := preload("res://scripts/core/meta_collection_service.gd")
-const CollectionItemResolverScript := preload("res://scripts/core/collection_item_resolver.gd")
-const EnvironmentSlotBinderScript := preload("res://scripts/core/environment_slot_binder.gd")
-const EnvironmentPlacementScript := preload("res://scripts/core/environment_placement.gd")
+const MetaCollectionServiceScript := preload("res://scripts/core/collection/meta_collection_service.gd")
+const CollectionItemResolverScript := preload("res://scripts/core/collection/collection_item_resolver.gd")
+const EnvironmentSlotBinderScript := preload("res://scripts/core/rooms/environment_slot_binder.gd")
+const EnvironmentPlacementScript := preload("res://scripts/core/rooms/environment_placement.gd")
 const WorldMapScript := preload("res://scripts/core/world_map.gd")
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 

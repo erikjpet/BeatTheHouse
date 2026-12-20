@@ -44,23 +44,23 @@ const UiStyle := preload("res://scripts/ui/foundation/presentation/ui_style.gd")
 const ViewSnapshots := preload("res://scripts/ui/foundation/presentation/view_snapshots.gd")
 const WagerGate := preload("res://scripts/ui/foundation/tables/wager_gate.gd")
 
-const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
-const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
+const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const GameModuleRegistryScript := preload("res://scripts/core/game_module_registry.gd")
 const GameRitualRuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
-const MoneyFeedbackViewModelScript := preload("res://scripts/ui/money_feedback_view_model.gd")
+const MoneyFeedbackViewModelScript := preload("res://scripts/ui/hud/money_feedback_view_model.gd")
 const WebSaveDurabilityBridgeScript := preload("res://scripts/ui/web_save_durability_bridge.gd")
 const NightBusSelector := preload("res://scripts/ui/night_bus_selector.gd")
-const TravelJourneyReceiptScript := preload("res://scripts/core/travel_journey_receipt.gd")
+const TravelJourneyReceiptScript := preload("res://scripts/core/town/travel_journey_receipt.gd")
 const CharacterAppearanceSnapshotScript := preload("res://scripts/ui/character_appearance_snapshot.gd")
 
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
-const SupportDiagnosticsScript := preload("res://scripts/ui/support_diagnostics.gd")
+const SupportDiagnosticsScript := preload("res://scripts/ui/diagnostics/support_diagnostics.gd")
 const BuildIdentityScript := preload("res://scripts/core/build_identity.gd")
-const CharacterOfferModelScript := preload("res://scripts/core/character_offer_model.gd")
+const CharacterOfferModelScript := preload("res://scripts/core/characters/character_offer_model.gd")
 
 const DEFAULT_SEED := "FOUNDATION-UI-SEED"
 const AUTOSAVE_SLOT := "foundation_ui_autosave"
@@ -73,13 +73,13 @@ const SCRATCH_TICKETS_MODULE_PATH := "res://scripts/games/scratch_tickets.gd"
 const WEB_CABINET_LOAD_ORDER := {
 	"slot": GameModuleRegistryScript.SLOT_MODULE_LOAD_ORDER,
 	"scratch_tickets": [
-		"res://scripts/games/scratch_ticket_region_model.gd",
-		"res://scripts/games/scratch_ticket_mask.gd",
-		"res://scripts/games/scratch_ticket_background_renderer.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_region_model.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_mask.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_background_renderer.gd",
 		"res://scripts/games/playing_card_renderer.gd",
-		"res://scripts/games/scratch_ticket_icon_renderer.gd",
-		"res://scripts/games/scratch_ticket_foil_renderer.gd",
-		"res://scripts/games/scratch_ticket_machine_renderer.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_icon_renderer.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_foil_renderer.gd",
+		"res://scripts/games/scratch_tickets/scratch_ticket_machine_renderer.gd",
 		SCRATCH_TICKETS_MODULE_PATH,
 	],
 	"pull_tabs": [
@@ -165,10 +165,10 @@ const SEALED_ACTION_HOST_SKIP_ENVIRONMENT_TURN_ALLOWLIST := {
 	"slot": ["slot_handpay_acknowledge"],
 }
 const UserSettingsScript := preload("res://scripts/core/user_settings.gd")
-const DeveloperPlacementStoreScript := preload("res://scripts/core/developer_placement_store.gd")
+const DeveloperPlacementStoreScript := preload("res://scripts/core/rooms/developer_placement_store.gd")
 const TutorialFlowScript := preload("res://scripts/core/tutorial_flow.gd")
-const MetaCollectionServiceScript := preload("res://scripts/core/meta_collection_service.gd")
-const CollectionDropServiceScript := preload("res://scripts/core/collection_drop_service.gd")
+const MetaCollectionServiceScript := preload("res://scripts/core/collection/meta_collection_service.gd")
+const CollectionDropServiceScript := preload("res://scripts/core/collection/collection_drop_service.gd")
 const ModalFocusScopeScript := preload("res://scripts/ui/modal_focus_scope.gd")
 const FoundationWidgetsScript := preload("res://scripts/ui/foundation_widgets.gd")
 const UIArtScript := preload("res://scripts/ui/ui_art.gd")
@@ -177,42 +177,42 @@ const MobileViewportPolicyScript := preload("res://scripts/ui/mobile_viewport_po
 const AttributeBadgeRowScript := preload("res://scripts/ui/attribute_badge_row.gd")
 const MainMenuRoomScript := preload("res://scripts/ui/main_menu_room.gd")
 const FoundationScreenBuilderScript := preload("res://scripts/ui/foundation_screen_builder.gd")
-const PERF_TELEMETRY_OVERLAY_PATH := "res://scripts/ui/perf_telemetry_overlay.gd"
-const NullPerfSinkScript := preload("res://scripts/ui/null_perf_sink.gd")
+const PERF_TELEMETRY_OVERLAY_PATH := "res://scripts/ui/diagnostics/perf_telemetry_overlay.gd"
+const NullPerfSinkScript := preload("res://scripts/ui/diagnostics/null_perf_sink.gd")
 const SealedActionHostScript := preload("res://scripts/ui/sealed_action_host.gd")
 const RunActionServiceScript := preload("res://scripts/core/run_action_service.gd")
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 const WorldMapScript := preload("res://scripts/core/world_map.gd")
-const CharacterRosterScript := preload("res://scripts/core/character_roster.gd")
+const CharacterRosterScript := preload("res://scripts/core/characters/character_roster.gd")
 
 const RUN_UI_SCRIPT_PATHS := {
 	"GameSurfaceCanvasScript": "res://scripts/ui/game_surface_canvas.gd",
 	"WorldMapCanvasScript": "res://scripts/ui/city/playable_city_map.gd",
-	"RunInventoryScreenScript": "res://scripts/ui/run_inventory_screen.gd",
-	"MetaItemInteractionScreenScript": "res://scripts/ui/meta_item_interaction_screen.gd",
-	"BagOpenReelScript": "res://scripts/ui/bag_open_reel.gd",
-	"RunReportViewModelScript": "res://scripts/ui/run_report_view_model.gd",
-	"RunReportScreenScript": "res://scripts/ui/run_report_screen.gd",
-	"FoundationHudBarScript": "res://scripts/ui/foundation_hud_bar.gd",
-	"HeatGainFeedbackOverlayScript": "res://scripts/ui/heat_gain_feedback_overlay.gd",
-	"EnvironmentHeaderScript": "res://scripts/ui/environment_header.gd",
+	"RunInventoryScreenScript": "res://scripts/ui/collection/run_inventory_screen.gd",
+	"MetaItemInteractionScreenScript": "res://scripts/ui/collection/meta_item_interaction_screen.gd",
+	"BagOpenReelScript": "res://scripts/ui/collection/bag_open_reel.gd",
+	"RunReportViewModelScript": "res://scripts/ui/reports/run_report_view_model.gd",
+	"RunReportScreenScript": "res://scripts/ui/reports/run_report_screen.gd",
+	"FoundationHudBarScript": "res://scripts/ui/hud/foundation_hud_bar.gd",
+	"HeatGainFeedbackOverlayScript": "res://scripts/ui/hud/heat_gain_feedback_overlay.gd",
+	"EnvironmentHeaderScript": "res://scripts/ui/rooms/environment_header.gd",
 	"WorldMapOverlayControllerScript": "res://scripts/ui/world_map_overlay_controller.gd",
 	"TalkDockScript": "res://scripts/ui/talk_dock.gd",
-	"ItemFoundPopupScript": "res://scripts/ui/item_found_popup.gd",
-	"CoachViewModelScript": "res://scripts/ui/coach_view_model.gd",
-	"CoachOverlayScript": "res://scripts/ui/coach_overlay.gd",
-	"SfxPlayerScript": "res://scripts/ui/sfx_player.gd",
-	"EnvironmentInteractionViewModelScript": "res://scripts/ui/environment_interaction_view_model.gd",
-	"EnvironmentInteractionControllerScript": "res://scripts/ui/environment_interaction_controller.gd",
+	"ItemFoundPopupScript": "res://scripts/ui/collection/item_found_popup.gd",
+	"CoachViewModelScript": "res://scripts/ui/hud/coach_view_model.gd",
+	"CoachOverlayScript": "res://scripts/ui/hud/coach_overlay.gd",
+	"SfxPlayerScript": "res://scripts/ui/audio/sfx_player.gd",
+	"EnvironmentInteractionViewModelScript": "res://scripts/ui/rooms/environment_interaction_view_model.gd",
+	"EnvironmentInteractionControllerScript": "res://scripts/ui/rooms/environment_interaction_controller.gd",
 	"FoundationActionViewModelScript": "res://scripts/ui/foundation_action_view_model.gd",
-	"TerminalConsequenceViewModelScript": "res://scripts/ui/terminal_consequence_view_model.gd",
-	"FoundationHudViewModelScript": "res://scripts/ui/foundation_hud_view_model.gd",
+	"TerminalConsequenceViewModelScript": "res://scripts/ui/reports/terminal_consequence_view_model.gd",
+	"FoundationHudViewModelScript": "res://scripts/ui/hud/foundation_hud_view_model.gd",
 	"CageCounterViewModelScript": "res://scripts/ui/cage_counter_view_model.gd",
 	"CageAtmViewModelScript": "res://scripts/ui/cage_atm_view_model.gd",
-	"RunInventoryViewModelScript": "res://scripts/ui/run_inventory_view_model.gd",
-	"MetaItemInteractionViewModelScript": "res://scripts/ui/meta_item_interaction_view_model.gd",
-	"BagOpenReelViewModelScript": "res://scripts/ui/bag_open_reel_view_model.gd",
-	"RunJournalViewModelScript": "res://scripts/ui/run_journal_view_model.gd",
+	"RunInventoryViewModelScript": "res://scripts/ui/collection/run_inventory_view_model.gd",
+	"MetaItemInteractionViewModelScript": "res://scripts/ui/collection/meta_item_interaction_view_model.gd",
+	"BagOpenReelViewModelScript": "res://scripts/ui/collection/bag_open_reel_view_model.gd",
+	"RunJournalViewModelScript": "res://scripts/ui/reports/run_journal_view_model.gd",
 	"FoundationTravelViewModelScript": "res://scripts/ui/foundation_travel_view_model.gd",
 }
 const RUN_UI_UNAVAILABLE_MESSAGE := "The run interface is unavailable. Restart the game and try again."
@@ -631,7 +631,7 @@ var environment_result_panel: PanelContainer
 var environment_result_title_label: Label
 var environment_result_body_label: Label
 var run_report_screen
-const VictoryCheckoutScript := preload("res://scripts/ui/victory_checkout.gd")
+const VictoryCheckoutScript := preload("res://scripts/ui/reports/victory_checkout.gd")
 var victory_checkout: VictoryCheckoutScript
 var victory_prize_intro_run_id := 0
 const LossCloseoutScript := preload("res://scripts/ui/run_loss_closeout.gd")
@@ -653,7 +653,7 @@ var action_panel_container: PanelContainer
 var action_heading_label: Label
 var action_hint_label: Label
 var actions_list: VBoxContainer
-const RoomFocusStage := preload("res://scripts/ui/room_focus_stage.gd")
+const RoomFocusStage := preload("res://scripts/ui/rooms/room_focus_stage.gd")
 var room_focus_stage: RoomFocusStage
 var environment_canvas: PixelSceneCanvas
 var game_surface_canvas
@@ -708,6 +708,10 @@ var wager_gate: WagerGate = WagerGate.new(self)
 
 func _init() -> void:
 	_sealed_action_host = SealedActionHostScript.new(self)
+	cabinet_entry.practice_exited.connect(practice.return_to_crt_selector)
+	talk_queue.entry_presented.connect(coach_guidance.sync_coach_panel_for_talk_dock)
+	talk_queue.entry_presented.connect(coach_guidance.sync_talk_dock_coach_avoid_rect)
+	room_runtime.views_refreshing.connect(inventory_ui.request_crystal_ball_refresh)
 	financial_hud_refresh_callable = status_hud.refresh_financial_hud_if_dirty
 	_apply_run_screen_layout_callable = Callable(self, "_apply_run_screen_layout")
 	_advance_run_game_clock_callable = Callable(self, "_advance_run_game_clock_for_frame")
@@ -735,7 +739,7 @@ func _ready() -> void:
 	settings.initialize_mobile_viewport_policy()
 	_mark_boot_event("user_settings_ready")
 	_mark_boot_event("music_deferred")
-	meta_items.initialize_profile_inventory()
+	store_saves.initialize_profile_inventory()
 	_mark_boot_event("profile_inventory_ready")
 	collection_drop_service = CollectionDropServiceScript.new()
 	_mark_boot_event("meta_collection_deferred")
@@ -778,6 +782,11 @@ func _process(delta: float) -> void:
 	cabinet_entry.poll_abandoned_cabinet_art()
 	if not _pending_cabinet_open.is_empty():
 		cabinet_entry.advance_cabinet_open()
+		return
+	if not _pending_player_map_travel.is_empty() and travel_transition.should_use_atomic_web_travel_transition() \
+			and is_instance_valid(travel_cinematic_overlay) and travel_cinematic_overlay.street_ride_in_motion():
+		# The 2D arrival can cover room setup. Keep Web's single thread
+		# available for rendering the moving street shot.
 		return
 	script_loader.poll_script_prewarm_worker()
 	if _pending_player_start.is_valid():
@@ -1403,7 +1412,8 @@ func _advance_game_surface_automation() -> void:
 		return
 	if _current_game_uses_action_authority():
 		var surface_time_msec := _environment_simulation_time_msec()
-		if not _sealed_action_host_needs_auto_tick(surface_time_msec):
+		# Resolve cannot accept a sealed delivery until the surface refresh finishes.
+		if _deferred_embedded_refresh_blocks_current_surface_input() or not _sealed_action_host_needs_auto_tick(surface_time_msec):
 			return
 		var authority_ui_state := surface_clock.current_game_surface_auto_tick_state()
 		var authority_command := _sealed_action_host_auto_intent(surface_time_msec)
@@ -2144,7 +2154,7 @@ func _travel_prewarm_module_paths(environment: Dictionary) -> Array[String]:
 	var paths: Array[String] = []
 	for id in JsonCoerceScript._raw_string_array(environment.get("game_ids", [])):
 		var path := str(library.game(id).get("module_path", ""))
-		if not path.is_empty() and not path.ends_with("_ui.gd") and not path.begins_with("res://data/runtime/") and not paths.has(path):
+		if GameModuleRegistryScript.is_game_script_path(path) and not paths.has(path):
 			paths.append(path)
 	return paths
 
@@ -2290,10 +2300,11 @@ func _project_autoload_count() -> int:
 	return count
 
 
-func _refresh_run_action_service() -> void:
+func _refresh_run_action_service() -> RunActionService:
 	if run_action_service == null:
 		run_action_service = RunActionServiceScript.new()
 	run_action_service.setup(library, run_state)
+	return run_action_service
 
 
 func _apply_mobile_viewport_policy() -> void:
@@ -2397,13 +2408,8 @@ func _request_game_module_script_prewarm(game_ids: Array = []) -> void:
 
 func _prepare_main_menu_bottle_game() -> void:
 	await get_tree().process_frame
-	if meta_collection_service == null:
-		meta_items.initialize_meta_collection()
+	store_saves.ensure_meta_collection()
 	main_menu_background.configure_bottle_game(meta_collection_service)
-
-
-func _sync_main_menu_actions() -> void:
-	main_menu.sync_main_menu_actions()
 
 
 func toggle_content_group_config() -> void:
@@ -2773,7 +2779,7 @@ func _render_start_screen() -> void:
 		start_screen.visible = true
 	if run_screen != null:
 		run_screen.visible = false
-	main_menu.refresh_start_screen()
+	run_configuration.refresh_start_screen()
 
 
 func _render_environment_screen() -> void:
@@ -2804,14 +2810,7 @@ func _render_prepared_environment_header(show_run: bool = true) -> void:
 		action_heading_label.text = "Game surface" if game_focus_mode else "Room objects"
 	if action_hint_label != null:
 		action_hint_label.text = "Use the visible surface controls. Click the selected action again to resolve." if game_focus_mode else "Click room objects to inspect. Double-click glowing objects to act."
-	var hud_model := status_hud.run_status_hud_model()
-	status_label.text = str(hud_model.get("status_text", ""))
-	if objective_label != null:
-		objective_label.text = str(hud_model.get("objective_text", ""))
-	if structured_hud != null:
-		structured_hud.set_reduce_motion(_reduce_motion_enabled())
-		structured_hud.set_compact_mode(ui_style.compact_run_hud_enabled())
-		structured_hud.render(hud_model)
+	var hud_model := status_hud.render_header()
 	if environment_header != null:
 		var scenario_presentation := ScenarioEngine.active_presentation(run_state.current_environment)
 		environment_header.render(
@@ -2819,11 +2818,7 @@ func _render_prepared_environment_header(show_run: bool = true) -> void:
 			str(hud_model.get("goal_text", "")),
 			str(scenario_presentation.get("signage_line", ""))
 		)
-	_style_hud_for_recent_consequence()
-	if save_status_label != null:
-		save_status_label.text = str(hud_model.get("save_text", ""))
-	status_hud.apply_hud_mode_visibility()
-	inventory_ui.refresh_active_item_slot()
+	status_hud.finish_header(hud_model)
 	_apply_focus_layout()
 
 
@@ -2936,7 +2931,7 @@ func _set_current_screen(screen_id: String) -> void:
 		inventory_ui.request_crystal_ball_refresh()
 		_invalidate_run_screen_layout()
 	if screen_id == SCREEN_START and previous_screen != SCREEN_START:
-		main_menu.refresh_menu_seed_text()
+		run_configuration.refresh_menu_seed_text()
 		game_audio.play_main_menu_music()
 
 
@@ -3935,17 +3930,10 @@ func _game_display_name(game_id: String) -> String:
 
 func _create_game_module(definition: Dictionary) -> GameModule:
 	var module_path := str(definition.get("module_path", ""))
-	if module_path.is_empty() or module_path.ends_with("_ui.gd") or module_path.begins_with("res://data/runtime/"):
+	if not GameModuleRegistryScript.is_game_script_path(module_path):
 		return null
 	var module_script := script_loader.load_and_publish_script_prewarm_path(module_path, false, true)
-	if module_script == null:
-		return null
-	var module_instance: Variant = module_script.new()
-	if not module_instance is GameModule:
-		return null
-	var game: GameModule = module_instance
-	game.setup(definition, library)
-	return game
+	return GameModuleRegistryScript.create_from_script(module_script, definition, library)
 
 
 func _room_game_source_for_id(game_id: String) -> GameModule:
@@ -4211,8 +4199,7 @@ func _refresh_active_item_slot() -> void:
 
 
 func _shopkeeper_available() -> bool:
-	_refresh_run_action_service()
-	return run_action_service.shopkeeper_available()
+	return _refresh_run_action_service().shopkeeper_available()
 
 
 func _object_fixture_declared(object_id: String) -> bool:
@@ -4220,13 +4207,11 @@ func _object_fixture_declared(object_id: String) -> bool:
 
 
 func _shopkeeper_label() -> String:
-	_refresh_run_action_service()
-	return run_action_service.shopkeeper_label()
+	return _refresh_run_action_service().shopkeeper_label()
 
 
 func _shop_description() -> String:
-	_refresh_run_action_service()
-	return run_action_service.shop_description()
+	return _refresh_run_action_service().shop_description()
 
 
 func _clear_selected_event_choice() -> void:
@@ -4237,30 +4222,23 @@ func _clear_selected_event_choice() -> void:
 
 
 func _item_offer_view_list() -> Array:
-	_refresh_run_action_service()
-	return run_action_service.item_offer_view_list(selected_item_offer_id)
+	return _refresh_run_action_service().item_offer_view_list(selected_item_offer_id)
 
 
 func _item_offer(item_id: String) -> Dictionary:
-	_refresh_run_action_service()
-	return run_action_service.item_offer(item_id, selected_item_offer_id)
+	return _refresh_run_action_service().item_offer(item_id, selected_item_offer_id)
 
 
 func _label_from_id(id: String) -> String:
-	_refresh_run_action_service()
-	if run_action_service != null:
-		return run_action_service.label_from_id(id)
-	return id.replace("_", " ").capitalize()
+	return _refresh_run_action_service().label_from_id(id)
 
 
 func _service_hook_view_list() -> Array:
-	_refresh_run_action_service()
-	return run_action_service.service_hook_view_list(selected_service_hook_id)
+	return _refresh_run_action_service().service_hook_view_list(selected_service_hook_id)
 
 
 func _lender_hook_view_list() -> Array:
-	_refresh_run_action_service()
-	return run_action_service.lender_hook_view_list(selected_lender_hook_id)
+	return _refresh_run_action_service().lender_hook_view_list(selected_lender_hook_id)
 
 
 func _present_web_city_selection(quoted_choice: Dictionary) -> void:

@@ -22,7 +22,7 @@ func begin_foundation_run(seed_text: String, challenge_config: Dictionary, inclu
 	var resolved_seed := seed_text.strip_edges()
 	if resolved_seed.is_empty():
 		resolved_seed = FoundationMain.DEFAULT_SEED
-	var resolved_challenge_config := app.main_menu.challenge_with_meta_home_for_run(resolved_seed, challenge_config) if include_meta_home_modifiers else RunState.normalize_challenge(resolved_seed, challenge_config)
+	var resolved_challenge_config := app.run_configuration.challenge_with_meta_home_for_run(resolved_seed, challenge_config) if include_meta_home_modifiers else RunState.normalize_challenge(resolved_seed, challenge_config)
 	var starting_run := RunState.new()
 	starting_run.start_new(resolved_seed, resolved_challenge_config)
 	starting_run.narrative_flags["scratch_run_token"] = Crypto.new().generate_random_bytes(16).hex_encode()
@@ -86,7 +86,7 @@ func _accept_generated_foundation_run(result: Variant, starting_run: RunState, s
 		return true
 	if staged and app.start_status_label != null:
 		app.start_status_label.text = ""
-		app.main_menu.refresh_start_screen()
+		app.run_configuration.refresh_start_screen()
 	return bool(finished.call(accepted)) if finished.is_valid() else accepted
 
 
@@ -216,7 +216,7 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 		app.run_state = null
 		app._set_current_screen(FoundationMain.SCREEN_START)
 		app._show_message("Could not create a playable first room for seed %s. Choose another seed and try again." % failed_seed)
-		app.main_menu.refresh_start_screen()
+		app.run_configuration.refresh_start_screen()
 		return false
 	app._refresh_run_action_service()
 	app.current_game = null

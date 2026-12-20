@@ -1,6 +1,6 @@
 extends SceneTree
 
-const SfxPlayerScript := preload("res://scripts/ui/sfx_player.gd")
+const SfxPlayerScript := preload("res://scripts/ui/audio/sfx_player.gd")
 
 
 func _init() -> void:

@@ -6,9 +6,9 @@ const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
-const CrewRecruitmentModelScript := preload("res://scripts/core/crew_recruitment_model.gd")
-const CharacterChainModelScript := preload("res://scripts/core/character_chain_model.gd")
-const CharacterRosterScript := preload("res://scripts/core/character_roster.gd")
+const CrewRecruitmentModelScript := preload("res://scripts/core/crew/crew_recruitment_model.gd")
+const CharacterChainModelScript := preload("res://scripts/core/characters/character_chain_model.gd")
+const CharacterRosterScript := preload("res://scripts/core/characters/character_roster.gd")
 
 var definition: Dictionary = {}
 var content_library: ContentLibrary = null

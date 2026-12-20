@@ -1,10 +1,10 @@
 extends RefCounted
 
-const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew_world_sequence_adapter.gd")
+const CrewWorldSequenceAdapterScript := preload("res://scripts/core/crew/crew_world_sequence_adapter.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
-const PersistentEnvironmentProjectionScript := preload("res://scripts/core/persistent_environment_projection.gd")
+const PersistentEnvironmentProjectionScript := preload("res://scripts/core/rooms/persistent_environment_projection.gd")
 const SaveNormalization := preload("res://scripts/core/run/persistence/save_normalization.gd")
-const ScenarioEngineScript := preload("res://scripts/core/scenario_engine.gd")
+const ScenarioEngineScript := preload("res://scripts/core/scenarios/scenario_engine.gd")
 
 
 static func project_in_steps(environment: Dictionary, deep_copy: bool, preserve_runtime_projection: bool, authority: Dictionary, frame_boundary: Signal = Signal()) -> Dictionary:

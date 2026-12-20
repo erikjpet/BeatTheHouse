@@ -1,5 +1,7 @@
 extends RefCounted
 
+signal entry_presented
+
 const TALK_IGNORE_HEAT_DELTA := 5
 const CLOSING_TIME_DIALOGUE_ID := "venue_closing_notice"
 
@@ -636,8 +638,7 @@ func refresh_talk_dock() -> void:
 		option["choices"]=cass_choices
 	app.talk_dock.set_entry(entry, option, app.run_state.pending_talk_event_count())
 	app.talk_dock_avoid_sync_active = false
-	app.coach_guidance.sync_coach_panel_for_talk_dock()
-	app.coach_guidance.sync_talk_dock_coach_avoid_rect()
+	entry_presented.emit()
 	if app.item_found_popup != null and app.item_found_popup.is_open():
 		app.item_found_talk_dock_suspended = true
 		app.talk_dock.visible = false

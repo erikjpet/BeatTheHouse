@@ -1,5 +1,7 @@
 extends RefCounted
 
+signal views_refreshing
+
 const ScratchVendorTermsScript := preload("res://scripts/core/scratch_vendor_terms.gd")
 const WEB_STORED_GRAND_CASINO_RUNTIME_INTERVAL_MSEC := 1500
 const ENVIRONMENT_RUNTIME_STATE_KEY_CACHE_LIMIT := 64
@@ -476,7 +478,7 @@ func advance_alcohol_absorption() -> void:
 
 
 func refresh_runtime_environment_views() -> void:
-	app.inventory_ui.request_crystal_ball_refresh()
+	views_refreshing.emit()
 	app.run_ending.evaluate_run_terminal_state()
 	app._prepare_room_presentation_at_boundary()
 	app._refresh_world_header()

@@ -487,7 +487,7 @@ func open_environment_test_menu() -> void:
 	if app.environment_test_menu == null:
 		return
 	var menu_seed := app.seed_input.text.strip_edges() if app.seed_input != null else ""
-	app.environment_test_seed_input.placeholder_text = menu_seed if not menu_seed.is_empty() else app.main_menu.generate_menu_seed_text()
+	app.environment_test_seed_input.placeholder_text = menu_seed if not menu_seed.is_empty() else app.run_configuration.generate_menu_seed_text()
 	app.close_content_group_config()
 	app.close_challenge_selection()
 	var in_run := app.current_screen != FoundationMain.SCREEN_START and app.run_state != null
@@ -500,7 +500,7 @@ func open_environment_test_menu() -> void:
 	if in_run:
 		app.environment_test_back_button.text = "Resume room"
 	else:
-		app.main_menu.hide_title_for_overlay()
+		app.run_configuration.hide_title_for_overlay()
 		app.environment_test_back_button.text = "Back to title"
 	if reopening:
 		_refresh_environment_test_identity_options()
@@ -525,7 +525,7 @@ func close_environment_test_menu() -> void:
 		if resume_run:
 			app._refresh()
 			return
-	app.main_menu.restore_after_overlay()
+	app.run_configuration.restore_after_overlay()
 
 
 func _environment_test_condition_overrides(candidate: RunState, generation_key: String) -> Dictionary:
@@ -706,7 +706,7 @@ func start_environment_test_session(room_reading_trial: bool = false) -> Diction
 	if visible_seed.is_empty():
 		visible_seed = app.environment_test_seed_input.placeholder_text if app.environment_test_seed_input != null else ""
 	if visible_seed.is_empty():
-		visible_seed = app.main_menu.generate_menu_seed_text()
+		visible_seed = app.run_configuration.generate_menu_seed_text()
 	var scenario_id := app._environment_test_selected_id(
 		app.environment_test_scenario_option,
 		"__none" if _environment_test_placement_pass_active() else "__default"

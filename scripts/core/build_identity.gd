@@ -2,7 +2,7 @@ class_name BuildIdentity
 extends RefCounted
 
 
-const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
+const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
 const MANIFEST_PATH := "res://build_manifest.json"
 const NEXT_WEB_PATH := "/p/beat-the-house/play/dev/"
 const REQUIRED_FIELDS := [

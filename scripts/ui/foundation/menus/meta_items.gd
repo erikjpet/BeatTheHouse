@@ -1,8 +1,8 @@
 extends RefCounted
 
 const TUTORIAL_META_HOME_CHALLENGE_ID := "tutorial_meta_home_handoff"
-const ProfileInventoryScript := preload("res://scripts/core/profile_inventory.gd")
-const CollectionItemResolverScript := preload("res://scripts/core/collection_item_resolver.gd")
+const ProfileInventoryScript := preload("res://scripts/core/collection/profile_inventory.gd")
+const CollectionItemResolverScript := preload("res://scripts/core/collection/collection_item_resolver.gd")
 const STORE_SAVE_PENDING_MESSAGE := "Not saved yet. Keep this game open; saving will retry."
 const META_STORE_RETRY_SECONDS := 3.0
 
@@ -18,6 +18,25 @@ class StoreSaves:
 
 	func _init(scene: FoundationMain) -> void:
 		_app = scene
+
+	func ensure_profile_inventory() -> void:
+		if _app.profile_inventory == null:
+			initialize_profile_inventory()
+
+	func initialize_profile_inventory() -> void:
+		_app.profile_inventory = ProfileInventoryScript.new()
+		_app.profile_inventory.load()
+
+	func ensure_meta_collection(require_drop_service := false) -> void:
+		if _app.meta_collection_service != null and (not require_drop_service or _app.collection_drop_service != null):
+			return
+		_app.meta_collection_service = FoundationMain.MetaCollectionServiceScript.new()
+		_app.meta_collection_service.load()
+		_app.meta_collection_service.gold_delta_applied.connect(_app.status_hud.on_meta_gold_delta_applied)
+		surface_durable_load_outcome("Collection progress", _app.meta_collection_service.last_load_result())
+		_app.meta_session_controller = MetaSessionController.new()
+		_app.meta_session()
+		_app.collection_drop_service = FoundationMain.CollectionDropServiceScript.new()
 
 	func save(store: Object, context: String, player_warning: bool = false) -> bool:
 		if store == null or (_app._crt_practice_active() and (store == _app.profile_inventory or store == _app.meta_collection_service)):
@@ -72,11 +91,6 @@ var meta_item_interaction_mode := ""
 func _init(scene: FoundationMain) -> void:
 	app = scene
 	app.store_saves.collection_saved.connect(_meta_store_save_recovered)
-
-
-func initialize_profile_inventory() -> void:
-	app.profile_inventory = ProfileInventoryScript.new()
-	app.profile_inventory.load()
 
 
 func _sync_scratch_ticket_discovery_to_run() -> void:
@@ -169,24 +183,13 @@ func record_scratch_ticket_discovery(type_id: String) -> Dictionary:
 	return completion_event
 
 
-func initialize_meta_collection() -> void:
-	app.meta_collection_service = FoundationMain.MetaCollectionServiceScript.new()
-	app.meta_collection_service.load()
-	app.meta_collection_service.gold_delta_applied.connect(app.status_hud.on_meta_gold_delta_applied)
-	app.store_saves.surface_durable_load_outcome("Collection progress", app.meta_collection_service.last_load_result())
-	app.meta_session_controller = MetaSessionController.new()
-	app.meta_session()
-	app.collection_drop_service = FoundationMain.CollectionDropServiceScript.new()
-
-
 func on_settings_booster_box_requested(series: String) -> void:
 	if FoundationMain.PersistencePathsScript.distribution_build():
 		return
 	if app._crt_practice_active():
 		app.settings_menu.set_support_status("Leave practice to add a box to your home shelf.")
 		return
-	if app.meta_collection_service == null:
-		initialize_meta_collection()
+	app.store_saves.ensure_meta_collection()
 	var result := app.meta_collection_service.grant_developer_booster(series)
 	app.settings_menu.set_support_status(str(result.message))
 	if result.ok and app._is_meta_session():
@@ -224,8 +227,7 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 		app.run_start.initialize_foundation()
 	if clean_location == pawn_location:
 		app.run_start.ensure_full_content_library_loaded()
-	if app.meta_collection_service == null:
-		initialize_meta_collection()
+	app.store_saves.ensure_meta_collection()
 	var rollback := app.ui_recovery.capture()
 	if app.run_state == null or not app._is_meta_session():
 		app.run_state = RunState.new()
@@ -273,7 +275,7 @@ func enter_meta_location(location_id: String, tutorial_handoff: bool = false) ->
 	app.close_content_group_config()
 	app.close_challenge_selection()
 	app.settings.close_settings_menu()
-	app.main_menu.set_title_controls_visible(false)
+	app.run_configuration.set_title_controls_visible(false)
 	if app.game_test_menu != null:
 		app.game_test_menu.visible = false
 	if app.coach_overlay != null:
@@ -307,12 +309,12 @@ func exit_meta_session() -> void:
 	app.meta_session_active = false
 	app.meta_session_location_id = ""
 	app.meta_last_panel_message = ""
-	app.main_menu.show_start_screen()
+	app.run_configuration.show_start_screen()
 	if app.game_test_menu != null:
 		app.game_test_menu.visible = false
-	app.main_menu.restore_main_menu_surface_visibility()
+	app.run_configuration.restore_main_menu_surface_visibility()
 	app.game_audio.stop_procedural_music()
-	app.main_menu.refresh_start_screen()
+	app.run_configuration.refresh_start_screen()
 
 
 func apply_meta_environment(location_id: String) -> Dictionary:
@@ -659,7 +661,7 @@ func open_career_stats_screen() -> void:
 		return
 	app.close_content_group_config()
 	app.close_challenge_selection()
-	app.main_menu.hide_title_for_overlay()
+	app.run_configuration.hide_title_for_overlay()
 	_refresh_career_stats_screen()
 	app.career_stats_screen.visible = true
 
@@ -667,14 +669,13 @@ func open_career_stats_screen() -> void:
 func close_career_stats_screen() -> void:
 	if app.career_stats_screen != null:
 		app.career_stats_screen.visible = false
-	app.main_menu.restore_after_overlay()
+	app.run_configuration.restore_after_overlay()
 
 
 func _refresh_career_stats_screen() -> void:
 	if app.career_stats_screen == null:
 		return
-	if app.profile_inventory == null:
-		initialize_profile_inventory()
+	app.store_saves.ensure_profile_inventory()
 	app.career_stats_screen.set_small_screen_mode(app.ui_style.is_small_screen())
 	app.career_stats_screen.set_reduce_motion(app._reduce_motion_enabled())
 	app.career_stats_screen.set_profile(app.profile_inventory)

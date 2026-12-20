@@ -1,13 +1,13 @@
 class_name UserSettings
 extends RefCounted
 
-const ItemIconArt := preload("res://scripts/ui/item_icon_art.gd")
+const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 
 const SETTINGS_PATH := "user://settings.json"
 const SETTINGS_PATH_ENV := "BTH_USER_SETTINGS_PATH"
-const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
-const DurableStoreScript := preload("res://scripts/core/durable_store.gd")
+const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
+const DurableStoreScript := preload("res://scripts/core/persistence/durable_store.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const IoResultScript := preload("res://scripts/core/io_result.gd")
 const KeysScript := preload("res://scripts/core/keys.gd")

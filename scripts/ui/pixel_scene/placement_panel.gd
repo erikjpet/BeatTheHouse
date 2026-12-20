@@ -3,7 +3,7 @@ extends RefCounted
 
 const PlacementSlots := preload("res://scripts/ui/pixel_scene/placement_slots.gd")
 const PlacementEditor := preload("res://scripts/ui/pixel_scene/placement_editor.gd")
-const PersistencePathsScript := preload("res://scripts/core/persistence_paths.gd")
+const PersistencePathsScript := preload("res://scripts/core/persistence/persistence_paths.gd")
 const UIArtScript := preload("res://scripts/ui/ui_art.gd")
 const PANEL_MARGIN := 8.0
 const PANEL_MIN_WIDTH := 320.0

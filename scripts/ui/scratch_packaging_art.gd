@@ -1,7 +1,7 @@
 extends "res://scripts/ui/scratch_packaging_print.gd"
 
 const PrintSet := preload("res://scripts/ui/scratch_packaging_print.gd")
-const Edition := preload("res://scripts/core/scratch_print_edition.gd")
+const Edition := preload("res://scripts/core/tickets/scratch_print_edition.gd")
 const COUNTER_MARK := preload("res://assets/art/scratch_tickets/counter_mark.svg")
 const UV := [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]
 

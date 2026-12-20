@@ -277,6 +277,8 @@ func finish_player_map_travel(wait: bool = false) -> void:
 		return
 	if not wait and app._player_map_travel_thread.is_alive():
 		return
+	if not wait and is_instance_valid(app.travel_cinematic_overlay) and app.travel_cinematic_overlay.street_ride_in_motion():
+		return
 	var worker_result: Variant = app._player_map_travel_thread.wait_to_finish()
 	app._player_map_travel_thread = null
 	app._pending_player_map_travel = {}

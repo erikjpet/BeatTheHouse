@@ -1,8 +1,14 @@
 # Beat the House · Game design record
 
-**December 15, 2026 · Product owner: Erik**
+**Product owner · Erik** · [Architecture](../architecture.md) · [Release history](../../CHANGELOG.md) · [Backlog](../../TODO.md)
 
-This record describes the game a player can reach in the Windows and Web source for version 0.6.2. It began with [the original audit revision](https://github.com/erikjpet/BeatTheHouse/tree/25096717e312e9e30b39914c4f792748b38a829f) and includes subsequent changes to room entry, live Craps, Luke’s Dive Bar and alternate item icons through [main at 6c56a9245](https://github.com/erikjpet/BeatTheHouse/commit/6c56a924510955f5e3a4c84458c8908b7e6346a9). The [feature assessment](feature_completeness.md) records which player paths have been exercised and which still need work. Update the affected rule here when it changes.
+These are the design rules for the Windows and Web **source in this checkout**.
+The [changelog](../../CHANGELOG.md) distinguishes development changes from the
+[0.6.2 download](https://github.com/erikjpet/BeatTheHouse/releases/tag/v0.6.2).
+The [December feature assessment](feature_completeness.md) records evidence
+from the [original audit](https://github.com/erikjpet/BeatTheHouse/tree/25096717e312e9e30b39914c4f792748b38a829f)
+through [6c56a9245](https://github.com/erikjpet/BeatTheHouse/commit/6c56a924510955f5e3a4c84458c8908b7e6346a9).
+Keep that historical scope separate from later rule changes here.
 
 ## The run
 
@@ -10,18 +16,24 @@ The player is a gambler moving through a pixel-art casino town. They choose wher
 
 | Decision | Current rule and its consequence | Implementation authority |
 | --- | --- | --- |
-| Starting a run | A regular run uses a seed and starting conditions. Home and challenge choices can affect funds, inventory and opportunities. The Daily Challenge derives its seed from the full local date. The tutorial guides a real run. Practice creates its own run and excludes profile statistics. | `run_generator.gd`, `rng_stream.gd`, `tutorial_flow.gd`, `foundation_main.gd` daily and practice entry points |
+| Starting a run | A regular run uses a seed and starting conditions. Home and challenge choices can affect funds, inventory and opportunities. The Daily Challenge derives its seed from the full local date. The tutorial guides a real run. Practice creates its own run and excludes profile statistics. | `run_generator.gd`, `rng_stream.gd`, `tutorial_flow.gd`, [daily start](../../scripts/ui/foundation/session/run_start.gd), [practice](../../scripts/ui/foundation/menus/practice.gd) |
 | Choosing a goal | Act 1 has three recorded victory routes. Earn Linda’s Gold Players Card cashout, survive Rourke’s showdown, or finish the Crew heist. The player can lose through exhausted funds with no recovery, being stranded, police capture, being taken out back or abandonment. Paid rounds and redeemable assets matter to terminal evaluation. | `RunState.TERMINAL_VICTORY_ROUTE_DEFINITIONS`, `run_terminal_evaluator.gd`, `profile_inventory.gd` |
 | Money and risk | Cash bankroll, the Grand’s chip rack and persistent Home gold serve different purposes. Preserve the currency on quotes, wagers, receipts and repayments. Loans buy time at a cost. Optional cheats and advantages change information or outcomes in game-specific ways. Heat, observers, evidence and consequences make their risks legible. | `run_action_service.gd`, `cage_economy_model.gd`, `room_observer.gd`, `item_effect.gd`, `data/debt/lenders.json` |
 | Time and state | Travel, actions, services, debt and opening hours have distinct clocks and consequences. A venue can close, a commitment can expire, and a paid table can still owe the player settlement. Traveling across midnight or continuing a run must apply each consequence once. | `environment_hours.gd`, `scenario_venue_cycle.gd`, `crew_delivery_schedule.gd`, `run_state.gd` |
 | Learning and control | The menu offers normal play, challenges, guided play and practice. Room objects support use, inspection and blocked states. Reduced motion, audio calm, contrast, text and UI size, small-screen mode, object guides and coach preferences persist. The base canvas is 1280 × 720 with pointer/touch support. | `foundation_screen_builder.gd`, `pixel_scene_canvas.gd`, `talk_dock.gd`, `user_settings.gd`, `project.godot` |
 | Saving and finishing | Continue restores the run, including committed purchases, paid games and travel handoffs. Run saves, player settings, career history and the Home collection have different owners. A victory can grant rewards and write a versioned Act 2 handoff with route, bankroll band and story flags. The Crew route has its own payload. Act 2 itself remains deferred. | `save_service.gd`, `run_save_codec.gd`, `meta_collection_service.gd`, `RunState.act_two_seam_payload` |
 
-Source paths in these tables use the file name when it identifies one module in the named baseline. Runtime ownership is visible in the [core modules](https://github.com/erikjpet/BeatTheHouse/tree/25096717e/scripts/core) and the [player interface](https://github.com/erikjpet/BeatTheHouse/tree/25096717e/scripts/ui).
+Find the named modules under [core](../../scripts/core/), [games](../../scripts/games/)
+and [UI](../../scripts/ui/). The [architecture guide](../architecture.md#where-to-make-a-change)
+identifies which component owns each kind of change.
 
 ## The twelve games
 
-Each row has a registered full simulation. Ordinary rooms create fixtures through the game registry. Venue, seed, challenge, invitation and scenario can determine availability. The Games practice menu can supply gear, opponents or currency that a normal player must obtain. Base modules, cabinet variations, slot bonuses and storyline encounters therefore have different counts. [Registered modules and authored configurations](https://github.com/erikjpet/BeatTheHouse/blob/25096717e/data/games/games.json) · [Game source](https://github.com/erikjpet/BeatTheHouse/tree/25096717e/scripts/games)
+The [catalog](../../data/games/games.json) names the [module](../../scripts/games/)
+for each simulation. Venue, seed, challenge, invitation and scenario can
+determine availability. Practice can supply gear, opponents or currency the
+player would otherwise have to earn. Cabinet variants, slot bonuses and
+story encounters count under their base game.
 
 | Game | What the player decides and what the game preserves | Qualification or polish |
 | --- | --- | --- |
@@ -29,16 +41,19 @@ Each row has a registered full simulation. Ordinary rooms create fixtures throug
 | Pull Tabs | Buy from a finite deal, peel the windows, sort tickets and redeem winners. A detector or rare glimmer can inform a decision without changing the ticket. | Keep the remaining deal, paid ticket and redemption state consistent when leaving the dispenser mid-action. |
 | Slots | Choose a wager on a Pinball or Buffalo cabinet. Three formats per family shape play. Autoplay and nudge share the wager rules. Pinball has a timed board. Buffalo includes ways, free games and Hold & Spin. | Ordinary paid spins use 100% of the authored reel weights. Foil Sleeve adds 6 and Mags’ Lined Sleeve adds 7 percentage points to the weight multiplier for regular wins and smaller returns. Feature Magnet starts that multiplier at 35%. Free spins and feature odds keep their own rules. |
 | Bar Dice | In High Five, roll five dice against one regular. You can keep or release any die. After three throws, the higher total wins. Stand lets the rival finish. | Beat one regular for twice the bet. Cash out or risk that prize for 4x, then 8x. A tie returns the stake and keeps the same opponent. The opener rotates after a loss or cash-out. |
-| Blackjack | Play a finite shoe with hit, stand, eligible double, split and surrender, a 3:2 natural and configured side bets. Counting and peeking interact with surveillance. | The first Gold-tier Deal on Windows and a long Underground session at high Drunk have open reports. Preserve committed bets across reveals and Continue. |
+| Blackjack | Play a finite shoe with hit, stand, eligible double, split and surrender, a 3:2 natural and configured side bets. Counting and peeking interact with surveillance. | Hold Peek and release when the eye beside the card closes. Drag off to cancel. The [lesson](../../data/tutorial/lessons.json) checks that the player used the [peek](../../scripts/games/blackjack/peek.gd). Committed bets survive reveals and Continue. |
 | Baccarat | Bet Player, Banker, Tie or a pair. Mandatory third-card rules settle the hand. Banker commission, squeeze, shoe reading and edge sorting affect what the player sees or earns. | Some optional side-wager hooks lack an ordinary venue that enables them. Keep them out of advertised features until that entry is identified. |
 | Craps | Casino and Back Alley street play support come-out and point play, line/odds/proposition bets, working stakes, take-down and interruption handling. The normal tables now open on the guided felt. The full wager controls remain accessible. The venue determines chips or bankroll. | Patron controls and Auto throw belong to practice. The Windows throw/payout timing issue remains open. See the [feature completeness report](feature_completeness.md) for verification. |
 | Roulette | Place inside or outside bets on generated double-zero tables, read the wheel and risk timed past posting. Reveal, settlement and recent history refer to the same spin. | The resolver supports single zero and la partage. An authored ordinary table offering them still needs evidence. |
 | Back-Room Hold’em | Enter the invitation/trust-gated game. Six-handed no-limit Hold’em uses blinds, four betting streets, side pots, autonomous opponents and fallible tells across five night setups. | The internal ID `crew_draw_poker` and an older turn engine have compatibility consumers. Keep hidden cards private and conserve the pots. |
 | Video Poker | Three cabinets offer single-hand Jacks or Better, two-hand Double Deuces and three-hand Triple Double Bonus. Set coins, deal, hold and draw, with recommendation support, bounded double-up and a timed holdout. | Preserve max-coin paytables, funding and the ordering of replacement cards and payout. |
-| Claw | Last Stop Claw, Lucky Orbit and The Count Room charge $5 per attempt. Aim, drop, carry and settle. Moving prizes and chute rules distinguish cabinets. Rock and Hold can draw an observer’s attention. | Seeded rooms and explicit practice cabinets both exist. Claw accounts for the twelfth game omitted by the older eleven-game reference. |
+| Claw | Last Stop Claw, Lucky Orbit and The Count Room charge $5 per attempt. Aim, drop, carry and settle. Moving prizes and chute rules distinguish cabinets. Rock and Hold can draw an observer’s attention. | Claw is available in seeded rooms and practice in the development version. The 0.6.2 download has eleven games. |
 | Coin Pusher | Quarter Falls, Jackpot Ridge and The Vault Drop use persistent beds, physical drops, nozzles, cups, heavy prizes and distinct goals. The tray establishes what can be collected. | The native implementation and GDScript support share a solver contract. A parity scene exercises that contract. The standalone parity replay lives under `tests/coin_pusher/`. Distribution exports exclude the replay and fixture. |
 
-Numbers betting belongs to the bookmaker event. Mags’ rig is a no-stakes practice interaction. Rourke’s duel, Street Craps and the slot bonus games reuse existing game families. Each can deserve separate playtesting while retaining its current identity. [Numbers settlement](https://github.com/erikjpet/BeatTheHouse/blob/25096717e/scripts/core/numbers_model.gd) · [Room and practice entry points](https://github.com/erikjpet/BeatTheHouse/blob/25096717e/scripts/ui/foundation_main.gd)
+Numbers betting belongs to the [bookmaker event](../../scripts/core/town/numbers_model.gd).
+Mags’ rig is a no-stakes practice interaction. Rourke’s duel, Street Craps and
+slot bonuses reuse existing game families. See [room interactions](../../scripts/ui/foundation/rooms/)
+and [practice entry](../../scripts/ui/foundation/menus/practice.gd).
 
 ### Finding the games in an ordinary run
 
@@ -50,11 +65,13 @@ Numbers betting belongs to the bookmaker event. Mags’ rig is a no-stakes pract
 | Corner Store, Beach, Sal’s Pawn Shop | Each has one seeded cabinet slot that can draw Slots, Video Poker, Coin Pusher or Claw. A QA visit to one seed cannot establish all four cabinets. |
 | The Punchline, Back Alley | The Crew Back Room requires Back-Room Hold’em. The hidden casino door requires current Made standing or a Rook escort. Street Craps belongs to an alley scenario. The default alley game pool is empty. |
 
-The venue catalog distinguishes required games from candidates for a seeded slot. Use the venue, seed, challenge and unlock state when recording a normal-play observation. [Room and layer definitions](https://github.com/erikjpet/BeatTheHouse/blob/25096717e/data/environments/archetypes.json)
+The [venue catalog](../../data/environments/archetypes.json) distinguishes required
+games from candidates for a seeded slot. Record the venue, seed, challenge and
+unlock state when reporting ordinary play.
 
 ### Luke’s Dive Bar and 8-ball
 
-Pool is a room activity separate from the twelve registered simulations. In ordinary Bar play, select the pool table or a visiting challenger in the panorama. Select again or press the confirm key once the table is focused to open the close-up. Mouse and touch both support shooting gestures. Free play is available at the table with no stake. [Room entry](../../scripts/ui/pixel_scene_canvas.gd) · [Table controls](../../scripts/ui/bar_pool_view.gd)
+Pool is a room activity separate from the twelve registered simulations. In ordinary Bar play, select the pool table or a visiting challenger in the panorama. Select again or press the confirm key once the table is focused to open the close-up. Mouse and touch both support shooting gestures. Free play is available at the table with no stake. [Room entry](../../scripts/ui/pixel_scene_canvas.gd) · [Table controls](../../scripts/ui/dive_bar/bar_pool_view.gd)
 
 | Mode | Rules and stakes |
 | --- | --- |
@@ -62,7 +79,7 @@ Pool is a room activity separate from the twelve registered simulations. In ordi
 | Ordinary cash match | Red or Mae offers a rack on roughly two in five seeded visits outside Pool Night. Opening quotes are $10, $15 or $20. Negotiate in $5 steps, from a $5 minimum up to the regular’s limit. Accepting debits your stake once. A win pays the two-stake pot, a loss consumes your stake, and departing the venue during an active rack forfeits it. A settled match can lead to a rematch. |
 | Pool Night | A weighted Bar scenario brings Mara’s invitation and free sign-up at the table. Beat Dot in the semifinal and then Red or Mae in the final. The bracket is single-elimination and belongs to that venue opening. Winning awards the Champ Trophy once for a run that does not already carry it. Carrying the trophy adds ten percentage points to ticket-machine restock chance from the award onward. |
 
-Paid racks and bracket rounds checkpoint their phase and table state, including a stroke in motion. Reopening the table can restore that checkpoint. The scripted pool check seeds Bar rooms and finishing shots and exercises restored settlement through a serialized RunState. It also checks the free bracket, cash buy-in, pot, rematch, departure forfeiture and trophy restock. The canvas check exercises room focus and pointer/touch gestures. These cases leave fresh-run scenario discovery, an exported browser refresh during pool, and physical touchscreen usability open. [8-ball rules](../../scripts/ui/bar_pool_match.gd) · [Cash matches](../../scripts/core/bar_pool_wager.gd) · [Bracket](../../scripts/core/bar_pool_night.gd) · [Pool checks](../../tests/test_pool_night.gd) · [Canvas and input](../../tests/test_liveness.gd)
+Paid racks and bracket rounds checkpoint their phase and table state, including a stroke in motion. Reopening the table can restore that checkpoint. The scripted pool check seeds Bar rooms and finishing shots and exercises restored settlement through a serialized RunState. It also checks the free bracket, cash buy-in, pot, rematch, departure forfeiture and trophy restock. The canvas check exercises room focus and pointer/touch gestures. These cases leave fresh-run scenario discovery, an exported browser refresh during pool, and physical touchscreen usability open. [8-ball rules](../../scripts/ui/dive_bar/bar_pool_match.gd) · [Cash matches](../../scripts/core/bar_pool_wager.gd) · [Bracket](../../scripts/core/bar_pool_night.gd) · [Pool checks](../../tests/test_pool_night.gd) · [Canvas and input](../../tests/test_liveness.gd)
 
 ### What the game checks establish
 
@@ -74,7 +91,7 @@ The twelve-game room check uses real fixture activation, including Nell’s atta
 | Slots, Video Poker and Coin Pusher | The Main Floor supplies all three fixtures. The travel test saves a paid Slot spin after a real journey and verifies the checkpoint in a fresh process. The money suite compares uninterrupted play and restored settlement and waits for a durable Coin Pusher bed checkpoint. A solver replay exercises the native/fallback contract independently of floor access. |
 | Bar Dice and Roulette | The Lounge offers both at normal fixtures. The money suite checks their restored settlement. A seeded Lounge fixture does not establish a full city route or the reachability of optional Roulette house rules. |
 | Blackjack, Craps and Baccarat | Blackjack and Craps open from Main Floor fixtures. The Baccarat fixture uses the High-Limit Room. Separate checks exercise the High-Limit door after a Cage visit and a restored paid Craps roll. The Grand routes Blackjack, Baccarat, Roulette, Craps, Video Poker, Pull Tabs and Bar Dice through chips when used there. |
-| Back-Room Hold’em and Claw | Hold’em opens from the Crew Back Room fixture. This test supplies the room rather than earning the door. The real Crew solver provides a different witness through public inputs. A seeded ordinary Corner Store fixture opens Claw. The room check pays for an attempt, continues the saved room and activates the same cabinet again to compare variant, attempt, phase and bankroll. |
+| Back-Room Hold’em and Claw | Hold’em opens from the Crew Back Room fixture. The room test supplies access. The [Crew player](../../tests/ending_solvers/crew_heist_solver/) earns access through public controls. A seeded ordinary Corner Store fixture opens Claw. The room check pays for an attempt, continues the saved room and activates the same cabinet again to compare variant, attempt, phase and bankroll. |
 
 [Room entry and paid Claw check](../../tests/test_room_games.gd) · [Money and custody cases](../../tests/test_money_roundtrip.gd) · [Paid Craps fixture](../../tests/test_craps_live_table.gd) · [Scratch binder](../../tests/test_scratch_master_binder.gd)
 
@@ -100,11 +117,19 @@ When a dealer catches a peek, an ordinary pair of Cooler’s Cufflinks takes pri
 
 ### Item icon art
 
-Settings → Interface → **Alternate item icons** switches to the Art TEST set. Original icons remain the default, and the applied choice persists in local settings. Items without an alternate texture retain their existing image. Applying the settings refreshes the equipped icon and any visible inventory. Final selection of item art for the player build remains an art decision. [Settings](../../scripts/core/user_settings.gd) · [Texture selection](../../scripts/ui/item_icon_art.gd) · [Content checks](../../tests/test_content.gd)
+Settings → Interface → **Alternate item icons** switches to the Art TEST set. Original icons remain the default, and the applied choice persists in local settings. Items without an alternate texture retain their existing image. Applying the settings refreshes the equipped icon and any visible inventory. Final selection of item art for the player build remains an art decision. [Settings](../../scripts/core/user_settings.gd) · [Texture selection](../../scripts/ui/collection/item_icon_art.gd) · [Content checks](../../tests/test_content.gd)
 
-### Content covered by this edition
+### December catalog snapshot
 
-The original pinned catalogs contain 18 environment archetypes, 12 games, 89 items, 17 content groups, 159 events, 18 services, five lenders, 12 route templates, eight challenge definitions, 32 dialogue definitions, 45 character identities, three character pools and 66 lessons. Pool Night adds a fixture-driven scenario, Mara’s invitation and the Champ Trophy, bringing those catalogs to 56 scenarios across 12 venue keys, 33 dialogues and 90 items. The sequence rollout retains 55 sequence-driven scenarios. A venue can have multiple rooms or placement contexts. An authored row establishes the inventory to review. Normal-play reachability, complete dialogue, effective item modifiers and platform behavior each need their own evidence. [Production data](https://github.com/erikjpet/BeatTheHouse/tree/25096717e/data)
+The [audit revision](https://github.com/erikjpet/BeatTheHouse/tree/25096717e/data)
+contained 18 environment archetypes, 12 games, 89 items, 17 content groups,
+159 events, 18 services, five lenders, 12 route templates, eight challenges,
+32 dialogues, 45 character identities, three character pools and 66 lessons.
+Pool Night added a fixture-driven scenario, Mara’s invitation and the Champ
+Trophy, bringing the totals to 56 scenarios across 12 venue keys, 33 dialogues
+and 90 items. The other 55 scenarios used sequences. For current definitions,
+consult [game data](../../data/). A catalog entry alone cannot establish
+that a player can reach it.
 
 ### Room briefs and human review
 
@@ -119,7 +144,11 @@ The archived artist package contains 20 individual briefs. The branch that creat
 | Grand Main, High-Limit, Back Room, Cage | Keep the Main Floor’s fixed machines and delegation carts including their cleared lane. High-Limit needs table positions for its five games. The Back Room needs clear interrogation and duel staging. Leave the Cage gift case, ATM, card review and return door readable in the same room. |
 | Private Motel Room, Apartment, House | Ground furniture, keep storage and ticket surfaces usable, and make the House exit identifiable while a close-up is open. |
 
-The current TODO records 16 awaiting review without naming them individually. The November room briefs target 900 × 430 backgrounds. The December Bar handoff uses 1800 × 860 and a separate counter. Luke’s 1935 × 720 layered Dive Bar is integrated as the playable Bar panorama and also accompanies a reusable template. Artists should use the dimensions and layer contract attached to their assigned handoff. This audit checked the 20 archived briefs against gameplay constraints. Approval of individual art revisions, artist delivery and testing with unfamiliar people on physical touch and integrated-GPU hardware remain separate tasks.
+The November briefs target 900 × 430 backgrounds. The December Bar handoff
+uses 1800 × 860 and a separate counter. Luke’s playable Dive Bar uses a
+1935 × 720 layered panorama. Use the dimensions and layer contract in each
+room’s assigned handoff. The [backlog](../../TODO.md#now) tracks approval
+separately from the review of gameplay constraints above.
 
 ## Decisions still open
 
@@ -135,13 +164,17 @@ Erik deferred the five-player House study, first-time Rourke touch session and l
 
 ## Where the detailed decisions live
 
-The [design library at the baseline](https://github.com/erikjpet/BeatTheHouse/tree/25096717e/docs/design) contains the following specifications. Their dated proposals need to be read alongside the current entry point, data and owner disposition.
+The design briefs preserve earlier proposals. Check the current game rule,
+implementation and [owner decisions](../../TODO.md) before expanding scope.
 
 | Domain | Design files under `docs/design/` | How to use them |
 | --- | --- | --- |
-| Product and writing | `0.6_living_world_roadmap.md`, `0.6_voice_bible_world_register.md`, `content_style_guide.md` | Preserve owner choices and world voice. Compare historical release scope against the current heist allowlist and local meta progression. |
-| World and encounters | `world_map_design.md`, `SCENARIO-VENUE-LIFECYCLE.md`, `character_authoring.md`, `character_offers.md`, `room-reading-playtest.md` | Define graph and turnover behavior, authorship, repeat offers and how players read a room. The live 3D overlay and report have separate contracts. |
-| Games and endings | `game_reference.md`, `video_poker_reference.md`, `pinball_feel_reference.md`, `grand_casino_endgame_design.md`, `act_two_seam.md` | Detailed table rules, feel and terminal outcomes. The updated [game reference](game_reference.md) includes Claw and the [Act 2 seam](act_two_seam.md) records the Crew route alongside the other two endings. |
-| Collection and presentation | `item_collection_meta_system_plan.md`, `scratch_openings.md`, `punchline_packaging.md`, `audio_engineer_delivery_contract.md`, `audio_engineer_handoff.md` | Cover item identity, custody, opening gestures, material design and audio delivery. Pricing and balance reports represent their tested revision. |
+| Product and writing | [Roadmap](0.6_living_world_roadmap.md), [voice](0.6_voice_bible_world_register.md), [style](content_style_guide.md) | Check the original scope against the [current heist list](../../data/crew/heist.json) and local progression. |
+| World and encounters | [Map](world_map_design.md), [venue lifecycle](SCENARIO-VENUE-LIFECYCLE.md), [characters](character_authoring.md), [offers](character_offers.md), [room playtest](room-reading-playtest.md) | Trace how the town changes and what players can discover in a room. |
+| Games and endings | [Game reference](game_reference.md), [Video Poker](video_poker_reference.md), [Pinball](pinball_feel_reference.md), [the Grand](grand_casino_endgame_design.md), [Act 2 handoff](act_two_seam.md) | Check table rules and the data a victory carries forward for each Act 1 route. |
+| Collection and presentation | [Collection](item_collection_meta_system_plan.md), [ticket openings](scratch_openings.md), [packaging](punchline_packaging.md), [audio contract](audio_engineer_delivery_contract.md), [handoff](audio_engineer_handoff.md) | Trace item ownership, opening gestures, material design and music delivery. |
 
-For each new or revised decision, record the player situation, exact rule, scope, rationale when known, owner or decision source, implementation location and how a player can observe it. Mark unresolved intent as an owner question. Preserve the earlier decision and reason when superseding it in Git. The data packs remain authoritative for individual prices, probabilities, dialogue and content identities.
+When a decision changes, document the player situation, rule, scope,
+rationale when known, owner, implementation and how a player can observe
+the result. Preserve the earlier decision and reason in Git. The data packs
+own individual prices, probabilities, dialogue and content identities.

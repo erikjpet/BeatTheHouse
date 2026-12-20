@@ -8,6 +8,8 @@ The game is close to feature-complete. Improve existing features, fix bugs,
 keep tests and docs current. Do not start new features unless Erik has put
 them in the Now section of TODO.md.
 
+The goal is 1.0: Act 1 in the city and the Grand Casino, with Home as the focus. Nothing beyond that is built before 1.0; see docs/design/1.0_scope.md.
+
 ## Done
 A change is done when it is committed, the game runs, and tests/run_all.gd
 passes (locally or in GitHub Actions). If you change behavior on purpose,

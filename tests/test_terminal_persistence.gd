@@ -1,7 +1,7 @@
 extends SceneTree
 
 const MAIN := preload("res://scripts/ui/foundation_main.gd")
-const REPORT := preload("res://scripts/ui/run_report_view_model.gd")
+const REPORT := preload("res://scripts/ui/reports/run_report_view_model.gd")
 
 
 class CollectionWriteFailure extends MetaCollectionService:
@@ -40,6 +40,10 @@ func _run() -> void:
 	if failure.is_empty():
 		failure = _check_container_recovery(app)
 	if failure.is_empty():
+		failure = _check_merchant_repair(app.library)
+	if failure.is_empty():
+		failure = _check_pawn_redemption(app.library)
+	if failure.is_empty():
 		failure = _check_victory_checkout(app)
 	if failure.is_empty():
 		failure = _check_victory_payout_cues()
@@ -55,12 +59,108 @@ func _run() -> void:
 		failure = _check_blackjack_autosave_frame_spacing(app)
 	app.free()
 	if failure.is_empty():
+		failure = _check_damaged_resume_slot()
+	if failure.is_empty():
 		failure = _check_autosave_generation()
 	if failure.is_empty():
 		failure = await _check_frame_staged_autosave()
 	if not failure.is_empty():
 		push_error(failure)
 	quit(0 if failure.is_empty() else 1)
+
+
+func _check_merchant_repair(library: ContentLibrary) -> String:
+	var run := RunState.new()
+	run.start_new("CUFF-REPAIR")
+	var room := EnvironmentInstance.from_archetype(library.environment_archetype("corner_store"), 0, run.create_rng(), library)
+	var merchant := RunActionService.new()
+	merchant.setup(library, run)
+	if not run.set_environment(room.to_dict()).get("ok", false) or not merchant.shopkeeper_available():
+		return "The repair fixture needs a merchant."
+	run.add_item("broken_cufflinks")
+	var history := run.story_log.size()
+	run.bankroll = 50
+	if merchant.repair_inventory_item("broken_cufflinks").ok or run.is_terminal() or run.bankroll != 50 \
+			or not run.inventory.has("broken_cufflinks") or run.inventory.has("coolers_cufflinks") or run.story_log.size() != history:
+		return "An unaffordable repair consumed the last dollar or changed the run."
+	run.bankroll = 200
+	run.add_item("coolers_cufflinks")
+	if merchant.repair_inventory_item("broken_cufflinks").ok or run.bankroll != 200 or run.story_log.size() != history \
+			or not run.inventory.has("broken_cufflinks") or run.inventory.count("coolers_cufflinks") != 1:
+		return "Repairing into an owned pair charged cash or destroyed gear."
+	run.remove_item("coolers_cufflinks")
+	run.bankroll = 51
+	if not merchant.repair_inventory_item("broken_cufflinks").ok or merchant.repair_inventory_item("broken_cufflinks").ok \
+			or run.bankroll != 1 or run.inventory.has("broken_cufflinks") or run.inventory.count("coolers_cufflinks") != 1:
+		return "A valid repair did not charge and convert gear exactly once."
+	return ""
+
+
+func _check_pawn_redemption(library: ContentLibrary) -> String:
+	var run := RunState.new()
+	run.start_new("SAL-REBUY")
+	var room := EnvironmentInstance.from_archetype(library.environment_archetype("pawn_shop"), 0, run.create_rng(), library)
+	var counter := RunActionService.new()
+	counter.setup(library, run)
+	if not run.set_environment(room.to_dict()).get("ok", false) or counter.item_offer_view_list().is_empty():
+		return "The pawn fixture needs Sal's shelf."
+	run.bankroll = 150
+	var item: String = counter.item_offer_view_list()[0].id
+	run.add_item(item)
+	if not counter.pawn_inventory_item(item).ok or run.debt.is_empty() or run.carries_item(item):
+		return "Sal did not take collateral in exchange for a ticket."
+	var ticket: String = run.debt[0].id
+	var due: int = run.debt[0].balance
+	var quote := run.discounted_debt_settlement_preview(20)
+	if not quote.ok or not counter.buy_item_offer(item).ok:
+		return "Could not quote Sal's ticket and buy a replacement."
+	var cash := run.bankroll
+	var outstanding := run.debt.duplicate(true)
+	var tickets := run.pawn_tickets_for_lender(RunActionService.SALS_PAWN_COUNTER_ID)
+	if tickets.size() != 1 or tickets[0].enabled or run.repay_debt(ticket).ok or run.discounted_debt_settlement_preview(20).ok \
+			or run.apply_discounted_debt_settlement(quote).ok or run.bankroll != cash or run.debt != outstanding or run.inventory.count(item) != 1:
+		return "Sal or the Collector accepted a ticket without room to return the item."
+	if not counter.sell_inventory_item(item).ok:
+		return "Could not sell the replacement to make room for redemption."
+	cash = run.bankroll
+	if not run.repay_debt(ticket).ok or run.repay_debt(ticket).ok or run.bankroll != cash - due \
+			or not run.debt.is_empty() or run.inventory.count(item) != 1:
+		return "Sal did not charge and return the collateral exactly once."
+	return ""
+
+
+func _check_damaged_resume_slot() -> String:
+	const SLOT := "damaged-resume"
+	var service := SaveService.new()
+	var run := RunState.new()
+	run.start_new("RESUME-BACKUP")
+	run.bankroll = 37
+	if service.save_run(run, SLOT) != OK or service.save_run(run, SLOT) != OK:
+		return "Could not prepare two generations of the saved run."
+	var missing_cash := run.to_dict()
+	missing_cash.erase("bankroll")
+	for payload in [
+		{"schema": SaveService.SAVE_SCHEMA, "version": SaveService.SAVE_VERSION, "run_state": {"bankroll": 1}},
+		{"schema": SaveService.SAVE_SCHEMA, "version": SaveService.SAVE_VERSION, "run_state": missing_cash},
+		missing_cash,
+	]:
+		var primary := FileAccess.open(service.run_save_path(SLOT), FileAccess.WRITE)
+		if primary == null:
+			return "Could not open the test slot."
+		primary.store_string(JSON.stringify(payload))
+		primary.close()
+		var status := service.slot_status(SLOT)
+		if not status.primary_corrupt or not status.backup_loadable:
+			return "The damaged primary did not leave a usable backup."
+		var restored := service.load_run(SLOT) as RunState
+		if restored == null or restored.seed_text != run.seed_text or restored.bankroll != run.bankroll \
+				or service.last_load_result().outcome != SaveService.LOAD_OUTCOME_BACKUP:
+			return "Continue ignored the valid backup and loaded a damaged run."
+	if DirAccess.remove_absolute(ProjectSettings.globalize_path(service.backup_save_path(SLOT))) != OK:
+		return "Could not remove the test backup."
+	if service.load_run(SLOT) != null or service.last_load_result().outcome != SaveService.LOAD_OUTCOME_NONE:
+		return "Continue accepted a damaged run without a backup."
+	return ""
 
 
 func _check_home_collection_baseline_luck(app: FoundationMain) -> String:
@@ -134,7 +234,7 @@ func _check_home_collection_baseline_luck(app: FoundationMain) -> String:
 
 
 func _check_run_statement() -> String:
-	var report := preload("res://scripts/ui/run_report_screen.gd").new()
+	var report := preload("res://scripts/ui/reports/run_report_screen.gd").new()
 	report.size = Vector2(1180,666)
 	root.add_child(report)
 	report.set_reduce_motion(true)
@@ -221,7 +321,7 @@ func _check_loss_closeout() -> String:
 
 
 func _check_envelope_handoff() -> String:
-	var mat := preload("res://scripts/ui/victory_checkout.gd").new()
+	var mat := preload("res://scripts/ui/reports/victory_checkout.gd").new()
 	root.add_child(mat)
 	var claims: Array = []
 	var reports: Array = []
@@ -462,7 +562,7 @@ func _check_victory_checkout(app: FoundationMain) -> String:
 
 func _check_victory_payout_cues() -> String:
 	var manifest := preload("res://scripts/core/surface_sfx_manifest.gd")
-	var checkout := preload("res://scripts/ui/victory_checkout.gd").new()
+	var checkout := preload("res://scripts/ui/reports/victory_checkout.gd").new()
 	var events: Array[String] = []
 	checkout.payout_sound.connect(func(cue: String, _gain_db: float, profile_id: String):
 		var sound: Dictionary = manifest.select_event(profile_id, cue, 1, 0)

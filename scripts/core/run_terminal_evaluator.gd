@@ -86,6 +86,9 @@ static func _evaluate(run_state: RunState, library: ContentLibrary, include_reco
 		or bool(result.get("game_hook_recovery_available", false))
 	result["recovery_available"] = recovery_available
 	if not bool(result.get("wager_available", false)) and not recovery_available:
+		if run_state.has_pending_paid_game_resolution():
+			result["recovery_available"] = true
+			return result
 		result["failed"] = true
 		result["terminal"] = true
 		result["reason"] = RunState.FAILURE_STRANDED
@@ -187,7 +190,8 @@ static func _has_available_local_room_travel(run_state: RunState) -> bool:
 			continue
 		var access := run_state.grand_casino_room_access_status(target_id)
 		var cost := maxi(0, int(access.get("cost", 0)))
-		if bool(access.get("available", false)) and _route_is_affordable(run_state.bankroll, cost):
+		var free_with_chips := cost == 0 and run_state.grand_casino_chips > 0
+		if bool(access.get("available", false)) and (free_with_chips or _route_is_affordable(run_state.bankroll, cost)):
 			return true
 	return false
 
