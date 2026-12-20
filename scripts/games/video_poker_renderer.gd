@@ -15,12 +15,11 @@ const DIM := Color("#bdcce1")
 const PAY := Rect2(55,129,324,257)
 const PLAY := Rect2(389,129,492,257)
 const MASKED := {"hidden":true}
-const GOALS := [
-	"JACKS OR BETTER    /    A pair of Jacks, Queens, Kings or Aces pays your bet back.",
-	"DEUCES WILD    /    Every 2 can stand for any card. Three of a kind or better pays.",
-	"DOUBLE BONUS    /    High pairs pay. Four Aces pay extra with a 2, 3 or 4 beside them."
-]
 var cab := Cabinet.new()
+var pay_font: Font
+var pay_rows: Array
+var pay_lines: Array[TextLine] = []
+var pay_positions := PackedVector2Array()
 
 
 func draw(s, state: Dictionary, _context: Dictionary = {}) -> bool:
@@ -28,19 +27,19 @@ func draw(s, state: Dictionary, _context: Dictionary = {}) -> bool:
 		return false
 	var flipping: bool = s.surface_animation_active("video_poker_flip")
 	cab.draw_shell(s, state, flipping)
-	if state.guide_page:
-		_guide(s, state)
+	_banner(s, state, flipping)
+	if state.easy_mode:
+		_guide(s, state, flipping)
 	else:
-		_banner(s, state, flipping)
 		_pays(s, state, flipping)
-		if state.phase in ["double_up", "double_result"]:
-			_double(s, state, flipping)
-		else:
-			_hands(s, state, flipping)
-		if state.holdout_ready and not state.holdout_meter.chain_complete:
-			_sweep(s, state)
-		else:
-			_meters(s, state, flipping)
+	if state.phase in ["double_up", "double_result"]:
+		_double(s, state, flipping)
+	else:
+		_hands(s, state, flipping)
+	if state.holdout_ready and not state.holdout_meter.chain_complete:
+		_sweep(s, state)
+	else:
+		_meters(s, state, flipping)
 	_keys(s, state, flipping)
 	return true
 
@@ -50,7 +49,7 @@ func _money(state: Dictionary, value: int) -> String:
 
 
 func _banner(s, state: Dictionary, flipping: bool) -> void:
-	var msg: String = GOALS[state.hand_count-1]
+	var msg := ""
 	var c := cab.main
 	if state.holdout_ready:
 		msg = "%s   /   On success, hand 1 keeps its other four cards." % state.cabinet_cheat_name.to_upper()
@@ -87,7 +86,75 @@ func _banner(s, state: Dictionary, flipping: bool) -> void:
 		s.draw_rect(Rect2(752,94,129,29),Color("#702033"))
 		s.surface_label_centered("BOSS WATCHING",Rect2(753,95,127,27),13,WHITE)
 		r.size.x -= 135
-	s.surface_label_centered(msg, r.grow(-3),15,c)
+	if msg.is_empty():
+		_rule_strip(s,state,r,flipping)
+	else:
+		s.surface_label_centered(msg, r.grow(-3),15,c)
+
+
+# Recessed glass strip above the screen. Show the actual ranks, not a rules paragraph.
+func _rank_tile(s, x: float, y: float, rank: String, suit: int, lit: bool = false) -> void:
+	var r := Rect2(x,y,27,21)
+	var ink := Color("#ae1438") if suit%2 == 1 else Color("#132039")
+	if lit:
+		s.draw_rect(r.grow(2),GOLD)
+	s.draw_rect(r,Color("#fff6e5"))
+	s.surface_label_centered_plain(rank,Rect2(x,y,16,21),15,ink)
+	Cards.draw_suit(s,Vector2(x+20,y+10),suit,ink,0.37)
+
+
+func _rule_strip(s, state: Dictionary, r: Rect2, flipping: bool) -> void:
+	var mid := r.get_center()
+	Cabinet.panel(s,r,cab.rim.darkened(0.23),cab.rim.darkened(0.65))
+	s.draw_rect(r.grow(-2),DARK)
+	for side in [-1,1]:
+		var x: float = mid.x + side*(r.size.x*0.5-13)
+		cab.lamp(s,Vector2(x,mid.y),3.5,cab.main,0.8)
+		for dy in [-2,2]:
+			s.draw_rect(Rect2(minf(x,mid.x+side*238)+9,mid.y+dy,absf(x-mid.x)-256,1), Color(cab.main,0.55))
+	var left := "HIGH PAIRS"
+	var right := "BET BACK"
+	var y := mid.y-10.5
+	if cab.theme == "deuces":
+		left = "TWOS WILD"
+		right = "THREE OF A KIND"
+		for i in 3:
+			_rank_tile(s,mid.x-122+31*i,y,"2" if i==2 else "K",i,i==2)
+			_rank_tile(s,mid.x+10+31*i,y,"K",i)
+		s.surface_label_centered_plain("=",Rect2(mid.x-31,y,41,21),19,cab.main)
+	elif cab.theme == "gold":
+		left = "ACE BONUS"
+		for row in state.paytable_rows:
+			if row.key=="four_aces_kicker":
+				right = "%dx / HAND" % row.mult
+				break
+		for i in 4:
+			_rank_tile(s,mid.x-121+30*i,y,"A",i)
+		s.surface_label_centered_plain("+",Rect2(mid.x,y,25,21),20,cab.main)
+		s.surface_label_centered_plain("2 / 3 / 4",Rect2(mid.x+25,y,88,21),17,GOLD)
+	else:
+		var pair := 0
+		if not flipping and state.phase=="hold" and state.opening_pay.key=="jacks_or_better" and not state.paying_cards.is_empty():
+			pair = state.hand[state.paying_cards[0]].rank
+		for i in 4:
+			var x := mid.x-130+68*i
+			var rank := Shoe.rank_label(11+i)
+			_rank_tile(s,x,y,rank,0,pair==11+i)
+			_rank_tile(s,x+29,y,rank,1,pair==11+i)
+	s.surface_label_centered_plain(left,Rect2(mid.x-241,y,110,21),16,cab.main)
+	s.surface_label_centered_plain(right,Rect2(mid.x+132,y,110,21),16,GOLD)
+
+
+# Shape the fixed pay glass once. The column and winning colors stay live.
+func _pay_line(label: String, rect: Rect2, size: int) -> void:
+	var line := TextLine.new()
+	line.add_string(label,pay_font,size)
+	while size>6 and (line.get_size().x>rect.size.x or line.get_size().y>rect.size.y):
+		size -= 1
+		line.clear()
+		line.add_string(label,pay_font,size)
+	pay_lines.append(line)
+	pay_positions.append((rect.get_center()-line.get_size()*0.5).round())
 
 
 func _pays(s, state: Dictionary, flipping: bool) -> void:
@@ -98,6 +165,20 @@ func _pays(s, state: Dictionary, flipping: bool) -> void:
 	var cell := 37.0
 	var step := 229.0/rows.size()
 	var x := 192.0
+	if rows != pay_rows or pay_font != s.surface_label_font:
+		pay_rows = rows
+		pay_font = s.surface_label_font
+		pay_lines.clear()
+		pay_positions.clear()
+		for i in rows.size():
+			var row: Dictionary = rows[i]
+			var y := 153.0+i*step
+			_pay_line("High Pair" if row.key=="jacks_or_better" else row.label,Rect2(59,y,131,step),14)
+			for j in 5:
+				var pay := int(row.get("max_mult",row.mult) if j==4 else row.mult)*(j+1)
+				_pay_line(str(pay),Rect2(x+j*cell,y,cell,step),13)
+	s.surface_register_text_protected_rect(PAY)
+	var canvas: RID = s.get_canvas_item()
 	var active := int(state.bet_level)
 	var column := Rect2(x+cell*active,131,cell,253)
 	s.draw_rect(column, Color(cab.main,0.17))
@@ -124,10 +205,9 @@ func _pays(s, state: Dictionary, flipping: bool) -> void:
 		elif i%2 == 0:
 			s.draw_rect(r,Color(WHITE,0.048))
 		var c := GOLD if win or preview or i==0 else WHITE
-		s.surface_label_centered(row.label, Rect2(59,y,131,step),14,c)
-		for j in 5:
-			var pay := int(row.get("max_mult",row.mult) if j==4 else row.mult)*(j+1)
-			s.surface_label_centered(str(pay),Rect2(x+j*cell,y,cell,step),13,c if j==active or win or preview else DIM)
+		for j in 6:
+			var k := 6*i+j
+			pay_lines[k].draw(canvas,pay_positions[k],c if j==0 or j==active+1 or win or preview else DIM)
 	s.draw_rect(column,cab.main,false,1.5)
 
 
@@ -162,6 +242,8 @@ func _hands(s, state: Dictionary, flipping: bool) -> void:
 	if count > 1:
 		top = "ONE DEAL   /   %d HANDS" % count
 		hint = "Hold once. Each hand draws and pays separately."
+	if state.easy_mode and phase=="idle":
+		hint = "Gold marks suggested holds."
 	if flipping:
 		top = "DEALING" if phase=="hold" else "DRAWING"
 		hint = ""
@@ -180,7 +262,7 @@ func _hands(s, state: Dictionary, flipping: bool) -> void:
 		var made: Dictionary = state.opening_pay
 		top = "%d HELD    /    DRAW REPLACES %d" % [state.holds.size(), 5-state.holds.size()]
 		if made.mult > 0:
-			top = "Showing %s   /   %d held" % [made.label,state.holds.size()]
+			top = "Showing %s   /   %d held" % ["High Pair" if made.key=="jacks_or_better" else made.label,state.holds.size()]
 		hint = "Tap a card to hold it. Tap again to release."
 		if count > 1:
 			hint = "Tap to hold in all %d hands. Draw replaces the rest." % count
@@ -190,7 +272,16 @@ func _hands(s, state: Dictionary, flipping: bool) -> void:
 				if not state.holds.has(i):
 					hint = "Tap the gold cards to keep this paying hand."
 					break
-		if state.poker_hat_strategy_active:
+		if state.easy_mode:
+			if state.holds == state.suggested_holds:
+				hint = "Tap any card to change your picks."
+			elif state.suggested_holds.is_empty():
+				hint = "Release All lets you draw five new cards."
+			elif state.holds.any(func(i): return not i in state.suggested_holds):
+				hint = "Tap extra holds to release them or press Hold Picks."
+			else:
+				hint = "Tap gold or press Hold Picks."
+		elif state.poker_hat_strategy_active:
 			hint = "Poker Hat   /   " + state.recommended_hold_text
 		if not str(state.swap_notice).is_empty():
 			hint = state.swap_notice
@@ -228,7 +319,7 @@ func _lane(s, state: Dictionary, h: int, lane: Rect2, flipping: bool, progress: 
 	s.draw_rect(lane,Color(line,0.78 if paying or selected else 0.24),false,1)
 	var title := "HAND %d" % (h+1)
 	if state.phase == "settled" and not flipping:
-		title += "   %s" % result.get("pay_label","No Pay")
+		title += "   %s" % ("High Pair" if result.get("pay_key")=="jacks_or_better" else result.get("pay_label","No Pay"))
 		if paying:
 			title += "   " + _money(state,result.total)
 	elif state.holdout_ready:
@@ -236,9 +327,13 @@ func _lane(s, state: Dictionary, h: int, lane: Rect2, flipping: bool, progress: 
 	elif count > 1:
 		title += "   SHARED HOLDS"
 	else:
-		title = "JACKS OR BETTER" if state.phase=="idle" else "HOLD YOUR CARDS"
+		title = ""
 	var title_h := 19.0 if count == 3 else 27.0
-	s.surface_label_centered(title,Rect2(lane.position,Vector2(lane.size.x,title_h)),14,line)
+	if not title.is_empty():
+		s.surface_label_centered(title,Rect2(lane.position,Vector2(lane.size.x,title_h)),14,line)
+	elif state.phase=="idle":
+		for i in 4:
+			Cards.draw_suit(s,Vector2(lane.get_center().x-39+i*26,lane.position.y+15),i,cab.main if i%2==0 else cab.second,0.5)
 	var gap := 9.0 if count==1 else 5.0
 	var w := 82.0 if count==1 else 41.0
 	var height := 116.0 if count==1 else 58.0 if count==2 else 51.0
@@ -252,7 +347,9 @@ func _lane(s, state: Dictionary, h: int, lane: Rect2, flipping: bool, progress: 
 		var action := "video_poker_hold"
 		var target: bool = selected and state.swap.slot==i
 		var advised: bool = not flipping and not state.holdout_ready and not held and i in state.paying_cards
-		if state.poker_hat_strategy_active:
+		if state.easy_mode:
+			advised = not flipping and not held and i in state.suggested_holds
+		elif state.poker_hat_strategy_active:
 			advised = not flipping and not state.holdout_ready and not held and not state.strategy_hint_pending and i in state.recommended_holds
 		if state.holdout_ready:
 			tap = tap and h==0 and state.holdout_meter.beat_kind=="target" and not state.holdout_meter.chain_complete
@@ -267,7 +364,7 @@ func _lane(s, state: Dictionary, h: int, lane: Rect2, flipping: bool, progress: 
 			badge = "HELD" if held else "TAP"
 			color = MINT if held else DIM
 			if advised:
-				badge = "HOLD?" if state.poker_hat_strategy_active else "TAP"
+				badge = "HOLD" if state.easy_mode else "HOLD?" if state.poker_hat_strategy_active else "TAP"
 				color = GOLD
 			if state.holdout_ready:
 				badge = "HELD" if held else ""
@@ -427,13 +524,13 @@ func _meters(s, state: Dictionary, flipping: bool) -> void:
 
 
 func _keys(s, state: Dictionary, flipping: bool) -> void:
-	var guide: bool = state.guide_page>0
-	var betting: bool = not flipping and state.phase in ["idle","settled"] and not guide
-	var holding: bool = not flipping and state.phase=="hold" and not guide
+	var guide: bool = state.easy_mode
+	var betting: bool = not flipping and state.phase in ["idle","settled"]
+	var holding: bool = not flipping and state.phase=="hold"
 	var armed: bool = state.holdout_ready
 	var meter: Dictionary = state.holdout_meter
 	var can_draw: bool = holding and (not armed or meter.chain_complete)
-	cab.key(s,Rect2(43,455,103,56),"BACK" if guide else "HOW TO","PLAY" if not guide else "TO GAME","video_poker_guide",0 if guide else 1,DIM,not flipping)
+	cab.key(s,Rect2(43,455,103,56),"EASY ON" if guide else "HOW TO","TAP TO EXIT" if guide else "PLAY","video_poker_guide",0 if guide else 1,MINT if guide else DIM,not flipping and not armed)
 	cab.key(s,Rect2(153,455,97,56),_money(state,state.coin_value),"PER COIN","video_poker_denom",0,cab.main,betting and state.can_change_coin)
 	cab.key(s,Rect2(256,455,73,56),"BET -","","video_poker_bet_down",0,cab.main,betting and state.coin_count>1)
 	cab.key(s,Rect2(335,455,73,56),"BET +","","video_poker_bet_one",0,cab.main,betting and state.can_increase)
@@ -442,6 +539,12 @@ func _keys(s, state: Dictionary, flipping: bool) -> void:
 	var main := Rect2(703,452,188,62)
 	if state.double_up_available:
 		cab.key(s,aux,"DOUBLE UP","RISK "+_money(state,state.pending_double_credits),"video_poker_double",0,cab.second,betting)
+	elif guide:
+		var matched: bool = state.holds == state.suggested_holds
+		var picks := "RELEASE ALL" if state.suggested_holds.is_empty() else "HOLD PICKS"
+		cab.key(s,aux,picks if holding and not matched else "PICKS SET" if holding else "HOLD PICKS","EASY MODE","video_poker_suggest",0,GOLD,holding and not matched)
+	elif state.assisted_hand:
+		cab.key(s,aux,"CHEAT OFF","GUIDED HAND","",0,DIM,false)
 	elif armed:
 		var free := not bool(state.swap.get("committed",false))
 		cab.key(s,aux,"BACK" if free else "COMMITTED","NO HEAT" if free else "ONE ATTEMPT","video_poker_unmark",0,DIM,holding and free)
@@ -459,77 +562,96 @@ func _keys(s, state: Dictionary, flipping: bool) -> void:
 		cab.key(s,main,"DEAL","","video_poker_deal",0,GOLD,betting and state.bankroll>=state.bet_credits,true)
 
 
-const EXAMPLES := {
-	"royal_flush":"10 J Q K A, one suit", "natural_royal":"10 J Q K A, one suit, no 2",
-	"straight_flush":"Five in order, one suit", "four_kind":"Four of one rank",
-	"full_house":"Three of one rank plus a pair", "flush":"All five in the same suit",
-	"straight":"Five in order, like 4 5 6 7 8", "three_kind":"Three equal ranks",
-	"two_pair":"Two pairs, like 5 5 K K", "jacks_or_better":"J J, Q Q, K K or A A",
-	"four_deuces":"All four 2s", "wild_royal":"Royal using at least one 2",
-	"five_kind":"Five equal ranks using 2s", "four_aces_kicker":"A A A A and a 2, 3 or 4",
-	"four_2_4_kicker":"Four 2s, 3s or 4s plus A, 2, 3 or 4",
-	"four_aces":"A A A A", "four_2_4":"Four equal 2s, 3s or 4s", "four_5_k":"Four equal ranks from 5 to K",
-}
+func _reason(state: Dictionary) -> String:
+	var picks: Array = state.suggested_holds
+	if picks.is_empty():
+		return "Try five fresh cards."
+	if state.opening_pay.mult > 0:
+		return "These cards already pay."
+	if cab.theme == "deuces" and picks.any(func(i): return state.hand[i].rank == 2):
+		return "A 2 can be any missing card."
+	if picks.size() == 2 and state.hand[picks[0]].rank == state.hand[picks[1]].rank:
+		return "Try for three of a kind."
+	if picks.size() == 4:
+		var suit: int = state.hand[picks[0]].suit
+		if picks.all(func(i): return state.hand[i].suit == suit):
+			return "One more of that suit makes a flush."
+		return "Five in a row make a straight."
+	return "Try to pair a high card."
 
 
-func _guide(s, state: Dictionary) -> void:
-	var page := int(state.guide_page)
+func _guide(s, state: Dictionary, flipping: bool) -> void:
+	# Use just the pay glass. All wager controls and live cards stay in place.
+	s.draw_rect(PAY,DARK)
+	s.draw_rect(PAY,cab.main,false,1)
+	s.draw_rect(Rect2(56,130,322,38),Color(cab.main,0.15))
+	cab.lamp(s,Vector2(73,149),4,MINT,1.0)
+	s.surface_label("EASY MODE",Vector2(86,155),17,MINT)
+	s.surface_label_centered_plain("CHEATS OFF",Rect2(207,131,116,36),13,DIM)
+	var close := Rect2(339,130,38,38)
+	if not flipping:
+		s.surface_add_exact_hit(close,"video_poker_guide",0)
+		if s.surface_region_hovered("video_poker_guide",0):
+			s.draw_rect(close,Color(cab.main,0.35))
+	for dy in [-7,7]:
+		s.draw_line(close.get_center()+Vector2(-7,dy),close.get_center()+Vector2(7,-dy),WHITE,2)
+	var step := 0
+	var prompt := "Choose your bet"
+	var detail := "Press Deal for five cards."
+	var foot := "Keep any cards and draw once."
+	var middle: String = state.bet_amount_text + " TOTAL"
+	if flipping:
+		step = 1 if state.phase=="hold" else 2
+		prompt = "Dealing..." if step==1 else "Drawing..."
+		detail = ""
+		foot = ""
+		middle = ""
+	elif state.phase=="hold":
+		var ready: bool = state.holds == state.suggested_holds
+		step = 2 if ready else 1
+		prompt = "Keep this card" if state.suggested_holds.size()==1 else "Keep these cards"
+		if ready:
+			prompt = "Press Draw"
+		elif state.suggested_holds.is_empty():
+			prompt = "Release all cards"
+		middle = ""
+		detail = _reason(state)
+		foot = "One draw per hand." if state.hand_count==1 else "Picks apply to all %d hands." % state.hand_count
+	elif state.phase in ["double_up","double_result"]:
+		step = 2
+		prompt = "Pick one card" if state.phase=="double_up" else "Double Up"
+		middle = "ACE HIGH"
+		detail = "Higher wins. A tie keeps your pay."
+		foot = "Lower loses the amount at risk."
+	elif state.phase=="settled":
+		prompt = "Next hand"
+		detail = "Press Deal to play again."
+		foot = "Double Up risks your pay." if state.double_up_available else "Close Easy Mode to see payouts."
+	elif state.bet_credits > state.bankroll:
+		prompt = "Not enough funds"
+		detail = "Check the minimum bet."
+		foot = ""
+	elif state.coin_count==5:
+		foot = "A natural royal also wins the pot."
+	elif state.hand_count>1:
+		foot = "Each hand draws and pays separately."
 	for i in 3:
-		var r := Rect2(64+i*272,100,264,40)
-		var selected: bool = page==i+1
-		var hover: bool = s.surface_region_hovered("video_poker_guide",i+1)
-		s.draw_rect(r,cab.main if selected else cab.tint if hover else DARK)
-		s.draw_rect(r,cab.main,false,1)
-		s.surface_label_centered_plain(["HOW TO PLAY","WINNING HANDS","CHEAT & HEAT"][i],r,17,DARK if selected else WHITE)
-		s.surface_add_exact_hit(r,"video_poker_guide",i+1)
-	if page == 2:
-		var rows: Array = state.paytable_rows
-		for i in rows.size():
-			var row: Dictionary = rows[i]
-			var line := i%7
-			var x := 63+int(i/7)*410
-			var y := 154+line*33
-			s.draw_rect(Rect2(x,y,403,31),Color(DARK,0.72))
-			s.surface_label_centered(row.label,Rect2(x+2,y,154,31),15,cab.main)
-			s.surface_label_centered(EXAMPLES.get(row.key,row.label),Rect2(x+159,y,239,31),14,WHITE)
-		s.surface_label_centered("Rank is the number or letter. Suit is the symbol. Ace can be low in A 2 3 4 5.",Rect2(60,390,816,30),15,GOLD)
-		return
-	var count := int(state.hand_count)
-	var rule := [
-		"Match two Jacks, Queens, Kings or Aces. A single lower pair pays nothing.",
-		"Each 2 fills a missing card. A pair and a 2 make three of a kind.",
-		"Four Aces pay more with a 2, 3 or 4. Four equal 2s to 4s get a bonus with A to 4."
-	][count-1] as String
-	var lines := [
-		["1   Set bet","Bet + adds one coin per hand. Each coin costs %s. Total bet is %s." % [_money(state,state.coin_value),state.bet_amount_text]],
-		["2   Deal","You get five cards. Tap a card to keep it. Tap again to release it."],
-		["3   Draw","Replace the rest once. You may keep all five or none." if count==1 else "Holds copy to all %d hands. Each draws separately and can redraw discards." % count],
-		["This machine",rule],
-		["Pay","The lit column shows coins returned per hand. All wins pay automatically."],
-		["5 coins","A royal without wilds adds the pot. In 10 J Q K A order, add %s more." % _money(state,state.sequential_bonus)],
-		["Double Up","After a clean win, risk the pay. Higher doubles it, lower loses it, ties keep it."],
-	]
-	if page == 3:
-		var w: Dictionary = state.holdout_windows
-		var info := "Perfect within %d ms. Good within %d ms. Partial within %d ms." % [w.perfect,w.good,w.close]
-		var modifiers: Array[String] = []
-		for item in state.holdout_item_modifiers:
-			modifiers.append(item.label)
-		if state.hat_heat > 0:
-			modifiers.append("Poker Hat adds %d heat on a payout" % state.hat_heat)
-		lines = [
-			["Preview","Tap Cheat after Deal. It finds a better hand by changing one unheld card."],
-			["Your choice","Back is free before Palm. Change your holds to protect specific cards."],
-			["On success","Only hand 1 gets the swap. Its other four cards stay. Other hands use your holds."],
-			["Commit","Tap Swap once. No timing required." if state.reduce_motion else "Press Palm in the gold center. Then tap the lit card in hand 1 on the next pass."],
-			["Heat","Gold adds least heat. Green or amber works. Red misses. The worse tap counts."],
-			["Risk","A miss draws normally and adds heat. One try per deal. No Double Up after cheating."],
-			["Your timing",info if not state.reduce_motion else "Reduced motion gives one untimed swap at perfect grade."],
-		]
-		if not modifiers.is_empty():
-			lines.append(["Active items",", ".join(modifiers)])
-	for i in lines.size():
-		var y := 151 + i*34
-		s.draw_rect(Rect2(63,y,810,32),Color(DARK,0.68 if i%2==0 else 0.32))
-		s.surface_label_centered(lines[i][0],Rect2(65,y,142,32),16,cab.main)
-		s.surface_label_centered(lines[i][1],Rect2(212,y,650,32),15,WHITE)
+		var cell := Rect2(65+i*102,178,99,25)
+		s.draw_rect(cell,cab.main if step==i else Color(cab.main,0.1))
+		s.surface_label_centered_plain(["1  DEAL","2  HOLD","3  DRAW"][i],cell,14,DARK if step==i else DIM)
+	s.surface_label_centered(prompt,Rect2(62,214,310,36),22,WHITE)
+	if state.phase=="hold" and not flipping:
+		for i in 5:
+			var card: Dictionary = state.hand[i]
+			var x := 109+i*47
+			var kept: bool = i in state.suggested_holds
+			if kept:
+				_rank_tile(s,x,269,Shoe.rank_label(card.rank),card.suit,true)
+			else:
+				s.draw_rect(Rect2(x,269,27,21),Color(DIM,0.15))
+				s.draw_rect(Rect2(x+8,279,11,2),DIM)
+	else:
+		s.surface_label_centered(middle,Rect2(63,256,308,43),21,GOLD)
+	s.surface_label_centered(detail,Rect2(62,305,310,30),16,WHITE)
+	s.draw_rect(Rect2(78,344,278,1),Color(cab.main,0.4))
+	s.surface_label_centered_plain(foot,Rect2(62,349,310,31),15,DIM)

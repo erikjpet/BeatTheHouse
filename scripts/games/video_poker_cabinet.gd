@@ -18,6 +18,10 @@ var clock: float
 var marquee: Texture2D
 var winning: bool
 var alarm: bool
+var lamps: Texture2D
+var lamp_rows: Dictionary = {}
+const BULB := 20
+const LEVELS := 16
 
 # Each cabinet marquee is rasterized once from its own lamp lettering.
 const LETTERS := {
@@ -53,13 +57,41 @@ static func panel(s, r: Rect2, top: Color, bottom: Color) -> void:
 		PackedColorArray([top, top, bottom, bottom]))
 
 
-static func lamp(s, p: Vector2, radius: float, c: Color, power: float) -> void:
-	s.draw_circle(p, radius + 1.6, DARK)
-	s.draw_circle(p, radius * 2.5, Color(c, power * 0.08))
-	s.draw_circle(p, radius * 1.55, Color(c, power * 0.24))
-	s.draw_circle(p, radius, c.darkened(0.72 * (1.0 - power)))
-	if power > 0.55:
-		s.draw_circle(p - Vector2.ONE * 0.5, radius * 0.58, Color(WHITE, power))
+# One shared sprite sheet for the rail, marquee and alert lights. Keep the
+# individual chase phases, but submit one textured quad per bulb.
+func _build_lamps() -> Texture2D:
+	var palette := [main, second, GOLD, RED, Color("#81ffca")]
+	lamp_rows.clear()
+	var sheet := Image.create(BULB*LEVELS, BULB*palette.size(), false, Image.FORMAT_RGBA8)
+	for y in BULB:
+		for x in BULB:
+			var offset := Vector2(x+0.5,y+0.5)-Vector2.ONE*(BULB*0.5)
+			var dist := offset.length()
+			if dist>9.5:
+				continue
+			var glint := (offset+Vector2(0.5,0.5)).length()<2.3
+			for level in LEVELS:
+				var power := float(level)/(LEVELS-1)
+				for row in palette.size():
+					var ink: Color = palette[row]
+					if dist<=4.1:
+						ink = ink.darkened(0.72*(1.0-power))
+						if glint:
+							ink = ink.lerp(WHITE,smoothstep(0.35,1.0,power))
+					elif dist<=5.5:
+						ink = DARK.lerp(ink,0.25*power)
+					else:
+						ink.a = power*(0.23 if dist<6.5 else 0.08)
+					sheet.set_pixel(x+level*BULB,y+row*BULB,ink)
+	for row in palette.size():
+		lamp_rows[palette[row]] = row*BULB
+	return ImageTexture.create_from_image(sheet)
+
+
+func lamp(s, p: Vector2, radius: float, c: Color, power: float) -> void:
+	var size := Vector2.ONE*radius*5
+	var src := Rect2(roundi(power*(LEVELS-1))*BULB,lamp_rows[c],BULB,BULB)
+	s.draw_texture_rect_region(lamps,Rect2(p-size*0.5,size),src)
 
 
 func draw_shell(s, state: Dictionary, flipping: bool) -> void:
@@ -71,6 +103,7 @@ func draw_shell(s, state: Dictionary, flipping: bool) -> void:
 		rim = Color("#deb566") if theme == "gold" else Color("#95abba")
 		tint = Color("#311422") if theme == "gold" else Color("#063631") if theme == "deuces" else Color("#142750")
 		marquee = _logo(str(state.machine_name).to_upper())
+		lamps = _build_lamps()
 	clock = 0.0 if state.reduce_motion else s.surface_presentation_time_msec() * 0.001
 	winning = state.win_credits > 0 and not flipping
 	alarm = state.pit_boss_watched

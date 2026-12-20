@@ -108,6 +108,7 @@ func _run() -> void:
 			await _check_bar_prizes()
 		elif game_id == "video_poker":
 			await _check_video_poker_swap()
+			await _check_video_poker_guide()
 			app.return_to_main_menu()
 		elif game_id == "baccarat":
 			await _check_baccarat_all_in_confirmation()
@@ -1861,6 +1862,51 @@ func _check_video_poker_swap() -> void:
 	for i in [1, 2]:
 		if lanes[i].hand[2] != opening[2] or lanes[i].drawn_indices != [0, 1, 3, 4]:
 			_fail(GAME, "the other lanes must use the original holds and draw independently")
+
+
+func _check_video_poker_guide() -> void:
+	const GAME := "video_poker"
+	app.close_game_test_menu()
+	app.test_game = GAME
+	if not app.start_game_test_session(GAME, "jacks_or_better").ok:
+		_fail(GAME, "could not open the guided cabinet")
+		return
+	await _tick()
+	var canvas: GameSurfaceCanvas = app.game_surface_canvas
+	var before := _account()
+	await _click("video_poker_guide", 1)
+	await _click("video_poker_bet_one")
+	await _click("video_poker_deal")
+	var opening: Array = canvas.state.hand.duplicate(true)
+	var picks: Array = canvas.state.suggested_holds.duplicate()
+	await _click("video_poker_suggest")
+	if not canvas.state.easy_mode or canvas.state.holds != picks or canvas.state.coin_count != 2:
+		_fail(GAME, "guidance must allow betting and apply only the suggested holds")
+		return
+	await _click("video_poker_hold", 0)
+	await _click("video_poker_mark")
+	if canvas.state.marked or canvas.state.holds == picks:
+		_fail(GAME, "guided holds should stay editable without arming the cheat")
+		return
+	await _click("video_poker_guide", 0)
+	await _click("video_poker_mark")
+	await _click("video_poker_palm")
+	if canvas.state.marked or not canvas.state.swap.is_empty() or canvas.state.hand != opening or _account() != before:
+		_fail(GAME, "checking the paytable must not unlock a swap or change the guided deal")
+		return
+	await _click("video_poker_guide", 1)
+	await _click("video_poker_suggest")
+	await _click("video_poker_draw")
+	if canvas.state.phase != "settled" or not canvas.state.easy_mode or _account().entries != before.entries + 1:
+		_fail(GAME, "a guided draw must settle once and keep the guide open")
+		return
+	for index in picks:
+		if canvas.state.hand[index] != opening[index]:
+			_fail(GAME, "a guided draw changed a held card")
+	await _click("video_poker_guide", 0)
+	await _click("video_poker_deal")
+	if canvas.state.easy_mode or canvas.state.assisted_hand:
+		_fail(GAME, "a new unaided deal should restore normal play")
 
 
 func _check_baccarat_all_in_confirmation() -> void:

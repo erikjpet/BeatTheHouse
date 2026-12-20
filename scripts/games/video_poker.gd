@@ -164,11 +164,10 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	if hand.size() != HAND_SIZE:
 		hand = _presentation_cards(HAND_SIZE) if phase == "idle" else _opening_hand(run_state, state)
 
-	var suggested: Array = _suggested_holds(hand, variant) if phase == "hold" else []
-	var opening_pay := _pay_for(_evaluate(hand, _wild_ranks(variant)), variant) if phase == "hold" else {}
+	var opening := _evaluate(hand, _wild_ranks(variant)) if phase == "hold" else {}
+	var opening_pay := _pay_for(opening, variant) if phase == "hold" else {}
+	var suggested := _suggested_holds(hand, variant, opening, opening_pay) if phase == "hold" else []
 	var paying_cards := suggested if int(opening_pay.get("mult", 0)) > 0 else []
-	if str(opening_pay.get("key", "")).ends_with("_kicker"):
-		paying_cards = hand_all_indices(hand)
 	var poker_hat_strategy_active := phase == "hold" and _item_bonus("video_poker_strategy_hint", run_state, false) > 0
 	var recommended_holds: Array = []
 	var strategy_hint_pending := false
@@ -233,9 +232,11 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 
 	var spec: Dictionary = GameModule.surface_spec({
 		"surface_renderer": "card_machine",
+		"surface_ui_preference_keys": ["easy_mode"],
 		"room_focus_size": VideoPokerRendererScript.DESIGN_SIZE,
 		"surface_back_rect": {"x": 796, "y": 29, "w": 86, "h": 34},
-		"guide_page": int(ui.get("guide_page", 0)),
+		"easy_mode": ui.easy_mode,
+		"assisted_hand": ui.assisted_hand,
 		"swap_notice": str(ui.get("swap_notice", "")),
 		"opening_pay": opening_pay,
 		"paying_cards": paying_cards,
@@ -312,7 +313,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"holdout_challenge": holdout_challenge,
 		"holdout_meter": holdout_meter,
 		"swap": _swap_view(holdout_challenge, last_result, phase, state, variant, coin_count, coin_value, run_state, pit_boss),
-		"holdout_windows": _holdout_windows(run_state) if int(ui.get("guide_page", 0)) == 3 else {},
 		"holdout_grade": str(holdout_challenge.get("skill_grade", "")),
 		"holdout_ready": marked and not holdout_challenge.is_empty(),
 		"holdout_item_modifiers": holdout_item_modifiers,
@@ -327,7 +327,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"payout_mult": pay_mult,
 		"outcome_headline": outcome_headline,
 		"result_detail": result_detail,
-		"info_text": _info_text(phase, hand, holds, last_result, marked, variant, holdout_challenge),
+		"info_text": _info_text(phase, opening_pay, holds, last_result, marked, holdout_challenge),
 		"result_message": str(last_result.get("summary", "")) if showing_result or double_phase else "",
 		"result_bankroll_delta": int(last_result.get("bankroll_delta", 0)) if phase == "settled" else 0,
 		"result_suspicion_delta": int(last_result.get("suspicion_delta", 0)) if phase == "settled" else 0,
@@ -355,7 +355,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			),
 		],
 		"surface_action_blocks": [{
-			"actions": ["video_poker_deal", "video_poker_draw", "video_poker_double", "video_poker_double_pick", "video_poker_bet_down", "video_poker_bet_one", "video_poker_bet_max", "video_poker_denom", "video_poker_hold", "video_poker_mark", "video_poker_palm"],
+			"actions": ["video_poker_deal", "video_poker_draw", "video_poker_double", "video_poker_double_pick", "video_poker_bet_down", "video_poker_bet_one", "video_poker_bet_max", "video_poker_denom", "video_poker_hold", "video_poker_suggest", "video_poker_mark", "video_poker_palm"],
 			"while_animation": FLIP_CHANNEL,
 			"reason": "Let the cards finish revealing before the next play.",
 		}],
@@ -365,6 +365,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			"selection_seed": run_state.seed_value if run_state != null else 1,
 			"action_cues": {
 				"video_poker_hold": "video_poker_hold",
+				"video_poker_suggest": "video_poker_hold",
 				"video_poker_draw": "video_poker_draw",
 				"video_poker_mark": "video_poker_cheat",
 				"video_poker_palm": "video_poker_cheat_beat",
@@ -496,6 +497,8 @@ func checkpoint_surface_ui_state(ui_state: Dictionary, run_state: RunState, envi
 		"bet_level": _bet_level(ui),
 		"denomination_index": _denomination_index(ui, machine),
 		"marked": bool(ui.get("marked", false)),
+		"easy_mode": ui.easy_mode,
+		"assisted_hand": ui.assisted_hand,
 		"deal_id": str(ui.get("deal_id", "")),
 		"deal_started_msec": int(ui.get("deal_started_msec", 0)),
 	}
@@ -536,6 +539,7 @@ func _restored_settled_wager_ui_state(run_state: RunState, environment: Dictiona
 	return {
 		"bet_level": _bet_level(session),
 		"denomination_index": maxi(0, int(session.get("denomination_index", 0))),
+		"easy_mode": bool(session.get("easy_mode", false)),
 	}
 
 
@@ -553,10 +557,16 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 	var armed: Dictionary = next.get("holdout_challenge", {}) if next.marked else {}
 	var committed := _swap_committed(armed)
 	if surface_action == "video_poker_guide":
-		next["guide_page"] = clampi(index, 0, 3)
+		if not armed.is_empty():
+			return _message_command(next, "Finish or cancel the swap first.")
+		next.easy_mode = index > 0
+		# Viewing the paytable again must not unlock a swap after seeing advice.
+		if active and next.easy_mode:
+			next.assisted_hand = true
+		next.erase("swap_notice")
 		return _message_command(next, "")
-	if int(next.get("guide_page", 0)) != 0:
-		return _message_command(next, "Close How to Play to return to the cabinet.")
+	if (next.easy_mode or next.assisted_hand) and surface_action in ["video_poker_mark", "video_poker_palm"]:
+		return _message_command(next, "Cheats are off for this guided hand.")
 	if (active or bool(next.get("double_active", false))) and surface_action in ["video_poker_bet_down", "video_poker_bet_one", "video_poker_bet_max", "video_poker_denom", "video_poker_deal", "video_poker_double"]:
 		return _message_command(next, "Finish this hand first.")
 	if not armed.is_empty() and surface_action not in ["video_poker_palm", "video_poker_draw", "video_poker_unmark"]:
@@ -589,7 +599,8 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 			var reduced2 := bool(next.get("reduce_motion", false))
 			# Surface-clock animation starts must be positive.
 			var deal_started_msec := GameModule.deterministic_time_msec(run_state, ui_state)
-			next = {"hand_active": true, "holds": [], "marked": false, "bet_level": level2, "denomination_index": denom2}
+			next = {"hand_active": true, "holds": [], "marked": false, "bet_level": level2,
+				"denomination_index": denom2, "easy_mode": next.easy_mode, "assisted_hand": next.easy_mode}
 			if reduced2:
 				next["reduce_motion"] = true
 			next["deal_id"] = "deal_%d" % deal_started_msec
@@ -602,6 +613,12 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 				"set_stake": _wager_for(state, next),
 				"message": "Dealt. Hold what pays, then draw.",
 			})
+		"video_poker_suggest":
+			if not active or not next.easy_mode:
+				return _message_command(next, "Open How to Play during a hand for suggestions.")
+			var hand := _opening_hand(run_state, state)
+			next.holds = _suggested_holds(hand, variant)
+			return _message_command(next, "Held: %s." % _hold_summary(next.holds))
 		"video_poker_hold":
 			if not bool(next.get("hand_active", false)):
 				return _message_command(next, "Deal a hand first.")
@@ -751,6 +768,8 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 
 func _resolve_draw(action_id: String, run_state: RunState, environment: Dictionary, rng: RngStream, ui: Dictionary) -> Dictionary:
 	var is_cheat := action_id == "mark_holds"
+	if is_cheat and (ui.easy_mode or ui.assisted_hand):
+		return _empty_result(action_id, 0, environment, "Cheats are off for this guided hand.")
 	var state: Dictionary = _machine_state(run_state, environment)
 	var variant: Dictionary = _variant(state)
 	ui["denomination_index"] = _next_playable_denomination_index(state, _denomination_index(ui, state) - 1, run_state, environment)
@@ -1017,7 +1036,7 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 		}
 	var result := _build_result(action_id, "cheat" if is_cheat else "legal", bet_credits, bankroll_delta, suspicion_delta, ended, message, story_entry, environment)
 	# The host otherwise retains the active Draw input after this hand has settled.
-	result["ui_state"] = {"bet_level": bet_level, "denomination_index": denomination_index}
+	result["ui_state"] = {"bet_level": bet_level, "denomination_index": denomination_index, "easy_mode": ui.easy_mode}
 	result["preserve_surface_ui_state"] = false
 	result["hold_money_for_presentation"] = true
 	result["hold_surface_audio_for_presentation"] = true
@@ -1130,7 +1149,7 @@ func _resolve_double_up(run_state: RunState, environment: Dictionary, rng: RngSt
 		"environment_id": environment.get("id", ""),
 	}
 	var result := _build_result("double_up", "legal", at_risk, bankroll_delta, 0, false, message, story_entry, environment)
-	result["ui_state"] = {"bet_level": _bet_level(ui), "denomination_index": _denomination_index(ui, state)}
+	result["ui_state"] = {"bet_level": _bet_level(ui), "denomination_index": _denomination_index(ui, state), "easy_mode": ui.easy_mode}
 	result["preserve_surface_ui_state"] = false
 	result["video_poker_double_outcome"] = outcome
 	result["video_poker_double_at_risk"] = at_risk
@@ -1166,7 +1185,9 @@ func _normalized_ui_state(ui_state: Dictionary) -> Dictionary:
 	var next: Dictionary = ui_state.duplicate(false)
 	next["holds"] = _index_array(next.get("holds", []))
 	next["hand_active"] = bool(next.get("hand_active", false))
-	next["marked"] = bool(next.get("marked", false))
+	next["easy_mode"] = bool(next.get("easy_mode", false))
+	next["assisted_hand"] = next.hand_active and (next.easy_mode or bool(next.get("assisted_hand", false)))
+	next["marked"] = bool(next.get("marked", false)) and not next.assisted_hand
 	next["bet_level"] = clampi(int(next.get("bet_level", 0)), 0, MAX_BET_LEVEL)
 	next["denomination_index"] = maxi(0, int(next.get("denomination_index", 0)))
 	var holdout_challenge: Dictionary = _normalized_holdout_challenge(next.get("holdout_challenge", {}))
@@ -1845,6 +1866,7 @@ func _same_card(a: Dictionary, b: Dictionary) -> bool:
 func _apply_holdout(hand: Array, holds: Array, variant: Dictionary) -> Array:
 	var wild_ranks: Array = _wild_ranks(variant)
 	var best_hand: Array = hand.duplicate(true)
+	var trial := hand.duplicate()
 	var best_value := _descriptor_value(_evaluate(hand, wild_ranks), variant)
 	for i in range(HAND_SIZE):
 		if holds.has(i):
@@ -1853,12 +1875,12 @@ func _apply_holdout(hand: Array, holds: Array, variant: Dictionary) -> Array:
 			for rank in range(CardShoeScript.RANK_MIN, CardShoeScript.RANK_MAX + 1):
 				if _hand_contains(hand, rank, suit, i):
 					continue
-				var trial: Array = hand.duplicate(true)
 				trial[i] = {"rank": rank, "suit": suit, "deck": 0}
 				var value := _descriptor_value(_evaluate(trial, wild_ranks), variant)
 				if value > best_value:
 					best_value = value
 					best_hand = trial.duplicate(true)
+		trial[i] = hand[i]
 	return best_hand
 
 
@@ -2291,7 +2313,18 @@ func set_transient_state_key_context(state_key: String) -> void:
 	super.set_transient_state_key_context(state_key)
 
 
-func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, ui_state: Dictionary, _current_surface_state: Dictionary = {}) -> Dictionary:
+func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, ui_state: Dictionary, current: Dictionary = {}) -> Dictionary:
+	# Between inputs the sweep moves, but the deal, swap and timing windows are fixed.
+	# Actions and changes to the watcher still rebuild the complete projection.
+	if current.get("holdout_ready", false) and ui_state.get("marked", false) and not current.get("strategy_hint_pending", false):
+		var attempt: Dictionary = ui_state.get("holdout_challenge", {})
+		var shown: Dictionary = current.holdout_challenge
+		var pit := run_state.pit_boss_watch_status(environment)
+		if not current.holdout_meter.chain_complete and not attempt.has("skill_grade") \
+				and attempt.get("challenge_id") == shown.challenge_id and attempt.get("started_msec") == shown.started_msec \
+				and attempt.get("current_beat") == shown.get("current_beat") and attempt.get("beats") == shown.get("beats") \
+				and current.pit_boss_watched == bool(pit.get("watched", false)) and current.reduce_motion == ui_state.get("reduce_motion", false):
+			return {"surface_time_msec": _surface_time_msec(ui_state), "holdout_meter": _holdout_meter(shown, ui_state)}
 	var projection := surface_state(run_state, environment, ui_state)
 	if bool(projection.get("strategy_hint_pending", false)) and Engine.get_process_frames() > int(_strategy_hint_job.get("created_frame", -1)):
 		_advance_strategy_hint_job(STRATEGY_HINT_SLICE_USEC)
@@ -2788,12 +2821,15 @@ func _recommended_hold_text(holds: Array) -> String:
 	return "HOLD CARDS %s" % ", ".join(positions)
 
 
-func _suggested_holds(hand: Array, variant: Dictionary) -> Array:
+func _suggested_holds(hand: Array, variant: Dictionary, descriptor: Dictionary = {}, pay_row: Dictionary = {}) -> Array:
 	var wild_ranks: Array = _wild_ranks(variant)
+	if descriptor.is_empty():
+		descriptor = _evaluate(hand, wild_ranks)
+		pay_row = _pay_for(descriptor, variant)
 	if not wild_ranks.is_empty():
-		return _suggested_holds_wild(hand, wild_ranks, variant)
-	var descriptor: Dictionary = _evaluate_natural(hand)
-	var pay_row: Dictionary = _pay_for(descriptor, variant)
+		return _suggested_holds_wild(hand, wild_ranks, pay_row)
+	if str(pay_row.get("key", "")).ends_with("_kicker"):
+		return hand_all_indices(hand)
 	if int(pay_row.get("mult", 0)) > 0:
 		return _index_array(descriptor.get("scoring_indices", []))
 	var flush_draw: Array = _flush_draw_indices(hand, 4)
@@ -2812,7 +2848,7 @@ func _suggested_holds(hand: Array, variant: Dictionary) -> Array:
 
 
 # Hold all wilds, then a paying hand or the strongest draw.
-func _suggested_holds_wild(hand: Array, wild_ranks: Array, variant: Dictionary) -> Array:
+func _suggested_holds_wild(hand: Array, wild_ranks: Array, pay_row: Dictionary) -> Array:
 	var wild_indices: Array = []
 	var natural_indices: Array = []
 	for i in range(hand.size()):
@@ -2821,8 +2857,6 @@ func _suggested_holds_wild(hand: Array, wild_ranks: Array, variant: Dictionary) 
 			wild_indices.append(i)
 		else:
 			natural_indices.append(i)
-	var descriptor: Dictionary = _evaluate_wild(hand, wild_ranks)
-	var pay_row: Dictionary = _pay_for(descriptor, variant)
 	if int(pay_row.get("mult", 0)) > 0:
 		return _wild_made_holds(hand, wild_indices, natural_indices, str(pay_row.get("key", "")))
 	var holds: Array = wild_indices.duplicate()
@@ -3097,7 +3131,7 @@ func _outcome_message(options: FunctionOptions.VideoPokerOutcomeOptions) -> Stri
 	return message
 
 
-func _info_text(phase: String, hand: Array, holds: Array, last_result: Dictionary, marked: bool, variant: Dictionary, holdout_challenge: Dictionary = {}) -> String:
+func _info_text(phase: String, pay_row: Dictionary, holds: Array, last_result: Dictionary, marked: bool, holdout_challenge: Dictionary = {}) -> String:
 	if phase == "idle":
 		return "Deal ready."
 	if phase == "double_up":
@@ -3119,8 +3153,6 @@ func _info_text(phase: String, hand: Array, holds: Array, last_result: Dictionar
 		var beat_index := _holdout_current_beat_index(beats, int(holdout_challenge.get("current_beat", 0))) if not beats.is_empty() else 0
 		var beat: Dictionary = beats[beat_index] if beat_index < beats.size() and typeof(beats[beat_index]) == TYPE_DICTIONARY else {}
 		return "Holdout armed. Complete %s (%d/%d), then draw." % [str(beat.get("label", "LINE UP")).to_upper(), beat_index + 1, maxi(1, beats.size())]
-	var descriptor: Dictionary = _evaluate(hand, _wild_ranks(variant))
-	var pay_row: Dictionary = _pay_for(descriptor, variant)
 	var holding := str(pay_row.get("label", "No Pay")) if int(pay_row.get("mult", 0)) > 0 else "no pay yet"
 	return "Holding %d. Best so far: %s." % [holds.size(), holding]
 

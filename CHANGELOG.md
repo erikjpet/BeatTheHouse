@@ -5,7 +5,8 @@ All notable public release changes for Beat the House are recorded here.
 ## Unreleased
 
 - Follow Rourke to the Back Room on the same illustrated tickets as the casino interruptions. Dodge cameras, track a hidden chip, repeat the bells, split two hands and spot his tell. Pick the stakes each time. Wins build your opening stack and misses build his. Only Rourke speaks during the duel.
-- Play Video Poker at three animated cabinets in the room you entered. See each bet, hold, pay and bonus in context, with examples under How to Play. Preview the exact swap and heat before cheating. A successful swap keeps the other four cards in hand 1, while the remaining hands follow your holds.
+- Video Poker runs more smoothly and shows winning card combinations on the cabinet. How to Play opens Easy Mode over the paytable. Use Hold Picks or choose cards yourself. Guided hands have cheats disabled.
+- Play Video Poker at three animated cabinets in the room you entered. Preview the exact swap and heat before cheating. A successful swap keeps the other four cards in hand 1, while the remaining hands follow your holds.
 - Tap a Pull Tab or drag right to peel it. Winning rows light up beside their prize, Auto Open pauses on wins, and Cash Out shows the value of your filed tickets.
 - The Master deals tickets in purchase order with a smoother drop. Peek now counts down to a winning pull, X-Ray Glasses show prize and cost in gold, and the Tab Detector follows the next winner with its Heat cost in view.
 - Face Rourke at his own claret table in the Grand Casino Back Room or in Home practice. Follow his hand from the shoe to the hidden card, watch both chip racks and open either stack to see how the final margin decides the duel.
