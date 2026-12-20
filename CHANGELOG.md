@@ -5,7 +5,7 @@ All notable public release changes for Beat the House are recorded here.
 ## Unreleased
 
 - Play Video Poker at three animated cabinets in the room you entered. See each bet, hold, pay and bonus in context, with examples under How to Play. Preview the exact swap and heat before cheating. A successful swap keeps the other four cards in hand 1, while the remaining hands follow your holds.
-
+- Tap a Pull Tab or drag right to peel it. Winning rows light up beside their prize, Auto Open pauses on wins, and Cash Out shows the value of your filed tickets.
 - The Master deals tickets in purchase order with a smoother drop. Peek now counts down to a winning pull, X-Ray Glasses show prize and cost in gold, and the Tab Detector follows the next winner with its Heat cost in view.
 - Face Rourke at his own claret table in the Grand Casino Back Room or in Home practice. Follow his hand from the shoe to the hidden card, watch both chip racks and open either stack to see how the final margin decides the duel.
 - Blackjack keeps Snitch Risk and hand results clear of the Leave button.

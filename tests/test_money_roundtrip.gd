@@ -1506,6 +1506,32 @@ func _check_pull_tab_hand_order() -> void:
 	cards = game.call("mat_tickets", saved, room, file.ui_state)
 	if cards.map(func(card): return card.id) != expected:
 		_fail(GAME, "filing a selected pull tab changed the order of other purchases")
+		return
+
+	# Stop between peeling and filing. A resume should file the oldest
+	# purchase once, leaving the reward with the cashier until redemption.
+	var cash := saved.bankroll
+	var start := game.surface_action_command("pull_tab_auto_open", 0, false, file.ui_state, saved, room)
+	var wallet := room.duplicate(false)
+	wallet.inventory_mat = true
+	start.ui_state.pull_tab_auto_open_next_msec = 0
+	var first := game.surface_auto_action_command(start.ui_state, saved, wallet)
+	var stop := game.surface_action_command("pull_tab_auto_open", 0, false, first.ui_state, saved, wallet)
+	var stopped := game.surface_state(saved, wallet, stop.ui_state)
+	if stopped.pull_tab_auto_open_active or stopped.pull_tab_stack_count != expected.size() \
+			or stopped.pull_tab_active_ticket_id != expected.front() or not stopped.pull_tab_stack.front().fully_revealed:
+		_fail(GAME, "stopping Auto Open lost the current pull or skipped the oldest ticket")
+		return
+	var resume := game.surface_action_command("pull_tab_auto_open", 0, false, stop.ui_state, saved, wallet)
+	resume.ui_state.pull_tab_auto_open_next_msec = 0
+	var next := game.surface_auto_action_command(resume.ui_state, saved, wallet)
+	if next.get("action_id") != "sort_tab_ticket" or next.ui_state.pull_tab_sort_ticket_id != expected.front():
+		_fail(GAME, "resuming Auto Open did not file the already peeled ticket")
+		return
+	game.resolve_with_context(next.action_id, 0, saved, wallet, saved.create_rng(), next.ui_state)
+	cards = game.call("mat_tickets", saved, wallet, next.ui_state)
+	if saved.bankroll != cash or cards.map(func(card): return card.id) != expected.slice(1):
+		_fail(GAME, "Auto Open cashed out early or removed the wrong ticket")
 
 
 func _check_ticket_surface_cash_in(game_id: String, hook_id: String, action_id: String) -> void:

@@ -13,7 +13,7 @@ const PULL_TAB_DISPENSE_CHANNEL := MachineSpecScript.PULL_TAB_DISPENSE_CHANNEL
 const PULL_TAB_REVEAL_CHANNEL := MachineSpecScript.PULL_TAB_REVEAL_CHANNEL
 const PULL_TAB_REVEAL_TOTAL_MSEC := MachineSpecScript.PULL_TAB_REVEAL_TOTAL_MSEC
 const PULL_TAB_FILE_CHANNEL := MachineSpecScript.PULL_TAB_FILE_CHANNEL
-const PULL_TAB_FILE_DURATION_MSEC := 560
+const PULL_TAB_FILE_DURATION_MSEC := 400
 const PULL_TAB_BUY_SET_ACTION := "buy_tab_set"
 const PULL_TAB_COLLECT_TRAY_ACTION := MachineSpecScript.PULL_TAB_COLLECT_TRAY_ACTION
 const PULL_TAB_FILE_TICKET_ACTION := MachineSpecScript.PULL_TAB_FILE_TICKET_ACTION
@@ -163,6 +163,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"pull_tab_file_animation_ticket": file_ticket,
 		"pull_tab_file_animation_pile": file_pile,
 		"pull_tab_auto_open_active": bool(ui_state.get("pull_tab_auto_open_active", false)),
+		"pull_tab_auto_open_total": int(ui_state.get("pull_tab_auto_open_total", 0)),
 		"pull_tab_glimmer": glimmer_projection,
 		"native_selected_surface_actions": _selected_surface_actions(ui_state),
 		"surface_action_bindings": {
@@ -192,7 +193,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			GameModule.surface_animation_channel(
 				PULL_TAB_REVEAL_CHANNEL,
 				reveal_animation_id,
-				PULL_TAB_REVEAL_TOTAL_MSEC,
+				int(ui_state.get("pull_tab_peel_duration_msec", PULL_TAB_REVEAL_TOTAL_MSEC)),
 				0,
 				{"metadata": {"ticket_id": reveal_ticket_id}}
 			),
@@ -218,7 +219,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				"pull_tab_buy": "ticket_dispenser",
 				"pull_tab_buy_all": "ticket_dispenser",
 				PULL_TAB_COLLECT_TRAY_ACTION: "ticket_navigation",
-				"pull_tab_reveal_next": "ticket_peel",
 				PULL_TAB_AUTO_OPEN_ACTION: "ticket_navigation",
 				PULL_TAB_FILE_TICKET_ACTION: "ticket_navigation",
 				"pull_tab_prev": "ticket_navigation",
@@ -764,16 +764,15 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 	var command := _file_ticket_command(machine, ui_state) if not ticket_id.is_empty() and revealed_count >= rows.size() else _reveal_next_command(machine, ui_state)
 	var command_state: Dictionary = command.get("ui_state", {}) if typeof(command.get("ui_state", {})) == TYPE_DICTIONARY else ui_state.duplicate(true)
 	command_state["pull_tab_auto_open_active"] = true
-	var action_delay := PULL_TAB_FILE_DURATION_MSEC if str(command.get("action_id", "")) == SORT_TICKET_ACTION else PULL_TAB_REVEAL_TOTAL_MSEC
+	var filing := str(command.get("action_id", "")) == SORT_TICKET_ACTION
+	var action_delay := PULL_TAB_FILE_DURATION_MSEC if filing else MachineSpecScript.AUTO_PEEL_MSEC
+	if not filing and int(ticket.get("payout", 0)) > 0:
+		action_delay += MachineSpecScript.AUTO_WIN_HOLD_MSEC
 	command_state["pull_tab_auto_open_next_msec"] = auto_open_surface_time + action_delay + PULL_TAB_AUTO_OPEN_STEP_GAP_MSEC
 	command["ui_state"] = command_state
-	if str(command.get("action_id", "")) == SORT_TICKET_ACTION:
+	if filing:
 		command["surface_audio_cue"] = "ticket_navigation"
 		command["surface_audio_action"] = PULL_TAB_FILE_TICKET_ACTION
-	elif command.has("ui_state"):
-		if str(command.get("surface_audio_cue", "")).is_empty():
-			command["surface_audio_cue"] = "ticket_peel"
-		command["surface_audio_action"] = "pull_tab_reveal_next"
 	return GameModule.surface_command(command)
 
 
@@ -1510,6 +1509,7 @@ func _toggle_auto_open_command(machine: Dictionary, ui_state: Dictionary) -> Dic
 		return _stop_auto_open_command(next_state, "Collect purchased tickets before starting Auto Open.")
 	if next_active:
 		next_state["pull_tab_stack_cursor"] = 0
+		next_state["pull_tab_auto_open_total"] = _array_size(machine.get("ticket_stack", []))
 	next_state["pull_tab_auto_open_active"] = next_active
 	next_state["pull_tab_auto_open_next_msec"] = _pull_tab_surface_time_msec(ui_state) + PULL_TAB_AUTO_OPEN_INITIAL_DELAY_MSEC if next_active else 0
 	return GameModule.surface_command({
@@ -1555,19 +1555,16 @@ func _reveal_next_command(machine: Dictionary, ui_state: Dictionary) -> Dictiona
 	next_state["pull_tab_stack_cursor"] = ticket_index
 	var animation_id := "reveal:%s:%d" % [ticket_id, Time.get_ticks_msec()]
 	next_state["pull_tab_reveal_animation_id"] = animation_id
+	# Keep the speed of the in-flight strip when the player stops Auto Open.
+	next_state["pull_tab_peel_duration_msec"] = MachineSpecScript.AUTO_PEEL_MSEC if ui_state.get("pull_tab_auto_open_active", false) else PULL_TAB_REVEAL_TOTAL_MSEC
 	next_state["pull_tab_reveal_animation_ticket_id"] = ticket_id
 	next_state.erase("pull_tab_sort_ticket_id")
-	var message := "You catch the paper lip. Three windows peel open one after another."
-	var command := {
+	return {
 		"handled": true,
 		"ui_state": next_state,
 		"selected_index": ticket_index,
-		"message": message,
+		"message": "You catch the paper lip. Three windows peel open one after another.",
 	}
-	if int(ticket.get("payout", 0)) > 0:
-		command["surface_audio_cue"] = "ticket_win"
-		command["surface_audio_action"] = "pull_tab_reveal_next"
-	return command
 
 
 func _file_ticket_command(machine: Dictionary, ui_state: Dictionary) -> Dictionary:
