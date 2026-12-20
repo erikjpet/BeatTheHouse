@@ -1055,7 +1055,7 @@ func _check_home_ticket_gold() -> void:
 			mat._select(mat.ids.find(id))
 		if print_copy.copy_id == id:
 			var partial: Dictionary = mat.mat.game_states.scratch_tickets.active_ticket
-			if not ScratchTicketsGame.MatRenderer.winning_marks(partial).is_empty():
+			if not mat.game.call("scratch_result_details",partial).is_empty():
 				_fail(GAME, "a partially scratched print gave away the winning spots")
 			app.user_settings.reduce_motion = false
 			mat.primary_button.pressed.emit()

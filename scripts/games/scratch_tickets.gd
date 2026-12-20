@@ -440,7 +440,7 @@ func surface_pointer_command(surface_action: String, _index: int, phase: String,
 		return _scratch_pointer_surface_command(machine, next_state, {"surface_audio_loop_stop": SCRATCH_AUDIO_LOOP})
 	TicketMarket.register_copy(run_state, TicketTrade.identify(run_state, active_ticket), true)
 	var reduce_motion := _reduce_motion_enabled(next_state)
-	next_state["scratch_crumbs"] = [] if reduce_motion else _crumbs_for_segment(previous, board_position, int(scratch_result.get("erased_samples", 0)))
+	next_state["scratch_crumbs"] = [] if reduce_motion else scratch_crumbs_for_segment(previous, board_position, int(scratch_result.get("erased_samples", 0)))
 	var swept_sections: Array = scratch_result.get("swept_sections", []) if typeof(scratch_result.get("swept_sections", [])) == TYPE_ARRAY else []
 	if not swept_sections.is_empty():
 		machine["sweep_started_msec"] = GameModule.deterministic_time_msec(run_state, next_state)
@@ -1254,6 +1254,11 @@ func _draw_mini_scratch_ticket(surface, ticket: Dictionary, rect: Rect2, alpha: 
 		surface.draw_circle(rect.position + Vector2(rect.size.x * (0.35 + mark * 0.20), rect.size.y * 0.72), maxf(2.0, rect.size.y * 0.08), Color(accent.r, accent.g, accent.b, 0.45 * alpha))
 
 
+func scratch_result_details(ticket: Dictionary) -> Dictionary:
+	if not ticket.get("result_ready",false): return {}
+	return {"scratch_reason":_ticket_win_reason(ticket), "scratch_winning_marks":MatRenderer.winning_marks(ticket)}
+
+
 func _draw_mat_filing(surface, state: Dictionary) -> void:
 	var ticket: Dictionary = state.scratch_filing_face
 	var progress := float(state.scratch_filing_progress)
@@ -1893,7 +1898,7 @@ func _scratch_dispense_duration_msec(events: Array) -> int:
 	return duration
 
 
-static func _crumbs_for_segment(from: Vector2, to: Vector2, erased_samples: int) -> Array:
+func scratch_crumbs_for_segment(from: Vector2, to: Vector2, erased_samples: int) -> Array:
 	var result: Array = []
 	var now := Time.get_ticks_msec()
 	var count := clampi(erased_samples / 8,2,7)

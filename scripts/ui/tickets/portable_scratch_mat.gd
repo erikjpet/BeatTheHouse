@@ -1082,7 +1082,7 @@ func _sweep_step(progress: float) -> void:
 	var previous := sweep.point
 	var erased := sweep.advance(progress)
 	if erased > 0:
-		_scatter(ScratchTicketsGame._crumbs_for_segment(previous,sweep.point,erased))
+		_scatter(game.call("scratch_crumbs_for_segment",previous,sweep.point,erased))
 		materials.stroke(materials.SCRATCH,0.86,minf(1.0,erased/80.0))
 	else:
 		materials.lift()
@@ -1104,8 +1104,9 @@ func _present_file(face: Dictionary, receipt: Dictionary, result: String) -> voi
 		var state := game.surface_state(host.run_state,mat,ui)
 		state.merge({"game_id":"scratch_tickets","surface_controls_native":false,"surface_renderer_opaque":true,"surface_parent_background":true,
 			"scratch_single_focus":true,"scratch_reduce_motion":host.user_settings.reduce_motion,"scratch_filing_face":face,"scratch_filing_progress":0.0},true)
-		state.scratch_reason = game.call("_ticket_win_reason",face)
-		state.scratch_winning_marks = ScratchTicketsGame.MatRenderer.winning_marks(face)
+		# Obtain render details from the open cabinet. Static references to
+		# its script here would load the playable game during room inspection.
+		state.merge(game.call("scratch_result_details",face),true)
 		state.scratch_celebration = 1.0 if host.user_settings.reduce_motion else 0.0
 		surface.surface_stop_audio_loop("scratch_paper_foley_loop")
 		surface.render_game_snapshot(state)
