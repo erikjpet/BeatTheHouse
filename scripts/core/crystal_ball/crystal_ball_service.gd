@@ -10,6 +10,7 @@ const ChecklistScript := preload("res://scripts/core/crystal_ball/crystal_ball_c
 const WordingScript := preload("res://scripts/core/crystal_ball/crystal_ball_wording.gd")
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const TicketCollection := preload("res://scripts/core/scratch_ticket_collection.gd")
+const AfterTheDraw := preload("res://scripts/core/run_solver/after_the_draw_objective.gd")
 const DATA_PATH := "res://data/crystal_ball/"
 const SETTLEMENT_RETRY_SECONDS := 0.15
 
@@ -83,8 +84,11 @@ static func _path_id(path: Dictionary) -> String:
 func _completion_paths(chase: Dictionary) -> Array:
 	var paths: Array = data("config").get("completion_paths", [])
 	var can_collect := _run.meta_collection_enabled_for_run() or not str(_run.narrative_flags.get("environment_real_run_start", "")).is_empty()
+	var can_play_after_draw := AfterTheDraw.available(_run)
 	return paths.filter(func(path: Dictionary) -> bool:
-		return (can_collect or not bool(path.get("requires_collection", false))) and (not chase.is_empty() or not bool(path.get("requires_chase_print", false))))
+		return (can_collect or not bool(path.get("requires_collection", false))) \
+			and (not chase.is_empty() or not bool(path.get("requires_chase_print", false))) \
+			and (_path_id(path) != AfterTheDraw.ID or can_play_after_draw))
 
 
 static func _marked_chase(host: Variant) -> Dictionary:
@@ -231,7 +235,16 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 	var milestones := data("milestones")
 	var checklist_goal := goal
 	var playstyle := str(path.get("playstyle", ""))
-	if not objective.is_empty() and milestones.has(objective):
+	if advice.has("objective_progress"):
+		checklist_goal = objective
+		for id: String in advice["objective_progress"]:
+			if bool(advice["objective_progress"][id]):
+				latched[id] = true
+			else:
+				latched.erase(id)
+		if acquired:
+			playstyle = str(path.get("finish_playstyle", playstyle))
+	elif not objective.is_empty() and milestones.has(objective):
 		checklist_goal = objective
 		var rows: Array = milestones[objective]
 		var acquisition_id := str(rows[0]["id"])

@@ -1351,22 +1351,48 @@ func _check_practice_scratch_mat() -> void:
 	var run := app.run_state
 	var cabinet := app.current_game
 	await _tick()
-	await _click("scratch_buy", 200)
-	cabinet.call("advance_line", run, run.current_environment, 10.0, true, app.test_time)
-	await _click("scratch_collect_tray")
+	var bought: Array[String] = []
+	for selection in [200, 101]:
+		await _click("scratch_buy", selection)
+		for ticket in run.current_environment.game_states.scratch_tickets.tray_stack:
+			bought.append(ticket.copy_id)
+		cabinet.call("advance_line", run, run.current_environment, 10.0, true, app.test_time)
+		await _click("scratch_collect_tray")
 	await _click("open_inventory_scratch")
 	var mat = app.ticket_desk.mat
-	if app.run_state != run or app.current_game != cabinet or mat == null or not mat.visible or mat.ids.size() != 3:
-		_fail(GAME, "opening the mat must keep all three practice purchases in the same session")
+	if app.run_state != run or app.current_game != cabinet or mat == null or not mat.visible or bought.size() != 5 or mat.ids != bought:
+		_fail(GAME, "the practice hand must keep both purchases in sale order")
 		return
 	var cash := run.bankroll
 	mat._select(0)
 	mat.primary_button.pressed.emit()
 	mat._put_away()
 	await _click("open_inventory_scratch")
-	if not mat.visible or mat.ids.size() != 2 or run.bankroll != cash:
+	if not mat.visible or mat.ids != bought.slice(1) or run.bankroll != cash:
 		_fail(GAME, "closing mid-scratch should file exactly one practice ticket without cashing out")
+		return
+	# Looking at the newest print must not move it to the front of Auto Scratch.
+	mat.select_copy(bought.back())
+	mat.auto_scratch.pressed.emit()
+	mat.auto_scratch.pressed.emit()
+	_finish_mat_ticket(mat)
+	if mat.filing or mat.ids != bought.slice(2) or run.bankroll != cash:
+		_fail(GAME, "Stop should finish the oldest ticket and leave the rest untouched")
+		return
+	mat.auto_scratch.pressed.emit()
+	for expected in bought.slice(2):
+		if not mat.filing or mat.mat.game_states.scratch_tickets.last_settled_ticket.copy_id != expected:
+			_fail(GAME, "resuming Auto Scratch must file each remaining copy once, oldest first")
+			return
+		_finish_mat_ticket(mat)
+	if mat.filing or not mat.ids.is_empty() or run.bankroll != cash:
+		_fail(GAME, "finishing the hand must stop without cashing out")
 	mat._put_away()
+
+
+func _finish_mat_ticket(mat) -> void:
+	if mat.sweep and mat.filing: mat.filing.custom_step(INF)
+	if mat.filing: mat.filing.custom_step(INF)
 
 
 func _check_queue_heat_feedback() -> void:

@@ -6,8 +6,10 @@ All notable public release changes for Beat the House are recorded here.
 
 - Six Slot cabinets now play on the casino floor. Look for the bet-plus-one symbols, pull the classic handles, collect Buffalo gold or play three new Pinball tables with moving flippers, multiball and live jackpots.
 
+- Follow the Crystal Ball’s After the Draw guide from the first closing-time rumor to collecting a Numbers payout.
+- Room music now responds to heat, wins and showdowns as you play.
 - Minor interruptions are rare. Choose a new seat when the camera turns your way, make a move during a blackout or bargain for one last play. Each interruption has its own animated ticket and shows the result after you choose.
-- Rub away foil with a coin or use Auto Scratch on the current ticket. Winning spots light up beside the prize and its explanation. Cash Out shows the value of filed winners.
+- Rub away foil with a coin, scratch one ticket or use Auto Scratch on the whole hand. It goes oldest first, pauses on wins and stops after the current ticket when you choose Stop. Winning spots light up beside the prize and its explanation. Cash Out shows the value of filed winners.
 - Follow Rourke to the Back Room on the same illustrated tickets as the casino interruptions. Slip past cameras to make a Crew handoff, track a hidden chip, bank a shot off the brass rail, split two hands and watch Rourke’s fingers for a tell. Pick the stakes each time. Wins build your opening stack and misses build his. Only Rourke speaks during the duel.
 - Video Poker runs more smoothly and shows winning card combinations on the cabinet. How to Play opens Easy Mode over the paytable. Use Hold Picks or choose cards yourself. Guided hands have cheats disabled.
 - Play Video Poker at three animated cabinets in the room you entered. Preview the exact swap and heat before cheating. A successful swap keeps the other four cards in hand 1, while the remaining hands follow your holds.
