@@ -540,19 +540,11 @@ var boot_start_msec := 0
 var event_choice_popup_overlay: Control
 var rourke_call_scrim: ColorRect
 var event_choice_popup_panel: PanelContainer
-var event_choice_popup_title_label: Label:
-	get:
-		return popup_choices.decision.ticket.title if popup_choices.decision_active() else event_choice_popup_title_label
-var event_choice_popup_summary_label: Label:
-	get:
-		return popup_choices.decision.ticket.summary if popup_choices.decision_active() else event_choice_popup_summary_label
-var event_choice_popup_scroll: ScrollContainer:
-	get:
-		return popup_choices.decision.scroll if popup_choices.decision_active() else event_choice_popup_scroll
+var event_choice_popup_title_label: Label
+var event_choice_popup_summary_label: Label
+var event_choice_popup_scroll: ScrollContainer
 var event_choice_popup_content_stack: VBoxContainer
-var event_choice_popup_choices_list: Container:
-	get:
-		return popup_choices.decision.actions if popup_choices.decision_active() else event_choice_popup_choices_list
+var event_choice_popup_choices_list: VBoxContainer
 var event_choice_popup_previous_focus_owner: Control
 var talk_dock
 var talk_dock_avoid_sync_active := false

@@ -148,6 +148,9 @@ static func event_cadence_visit_key(run: RunState, environment_data: Dictionary)
 
 
 static func enqueue_triggered_event(run: RunState, event_id: String, source: String = "", context: Dictionary = {}, entry_overrides: Dictionary = {}, event_environment: Variant = null) -> bool:
+	# Rourke's summons, questions and table lines run outside the room queue.
+	if run.rourke_showdown_pending_or_active():
+		return false
 	var normalized_id := event_id.strip_edges()
 	if normalized_id == "crew_favor_delivery" and not run.crew_package_solicitation_available(): return false
 	if normalized_id.is_empty():
@@ -225,6 +228,8 @@ static func update_pending_talk_dialogue_node(run: RunState, event_id: String, n
 
 
 static func next_pending_talk_event(run: RunState) -> Dictionary:
+	if run.rourke_showdown_pending_or_active():
+		return {}
 	if run.is_tutorial_run():
 		for entry_value in run.pending_triggered_events:
 			var intervention_entry := SaveNormalization.normalize_triggered_event_entry(entry_value, false)
@@ -271,7 +276,8 @@ static func neutral_dialogue_dismissal_context(run: RunState, event_id: String) 
 
 static func advance_focused_talk_event_actions(run: RunState, amount: int = 1) -> Dictionary:
 	var step_count := maxi(0, amount)
-	if step_count <= 0:
+	# A conversation left on the floor cannot time out and charge Heat here.
+	if step_count <= 0 or run.rourke_showdown_pending_or_active():
 		return {}
 	for index in range(run.pending_triggered_events.size()):
 		var entry_value: Variant = run.pending_triggered_events[index]

@@ -3,15 +3,15 @@ extends RefCounted
 signal choices_changed
 
 const EVENT_CHOICE_TEXT_MIN_HEIGHT := 34.0
-const ROURKE_CALL_POPUP_WIDTH := 620.0
+const Escort := preload("res://scripts/ui/rourke/escort.gd")
 
 const DecisionPanel := preload("res://scripts/ui/event_decision_panel.gd")
 
-var offer: PanelContainer
+var escort: Escort
 var decision: DecisionPanel
-var shade: ColorRect
 var retiring: DecisionPanel
 var receipt: Label
+
 var app: FoundationMain
 var focus_choice_id := ""
 var pending_snapshot: Dictionary = {}
@@ -24,181 +24,6 @@ var event_choice_popup_press_activation_serial := 0
 
 func _init(scene: FoundationMain) -> void:
 	app = scene
-
-
-func build_decision_panel() -> void:
-	offer = app.event_choice_popup_panel
-	shade = ColorRect.new()
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	app.event_choice_popup_overlay.add_child(shade)
-	shade.hide()
-	_add_fresh_panel()
-
-
-func _add_fresh_panel() -> void:
-	decision = DecisionPanel.new()
-	decision.hide()
-	app.event_choice_popup_overlay.add_child(decision)
-	app.ui_style.apply_accessibility_to_node(decision, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
-
-
-func decision_active() -> bool:
-	return decision != null and decision.visible
-
-
-func _select_panel(illustrated: bool) -> void:
-	offer.visible = not illustrated
-	shade.visible = illustrated
-	decision.visible = illustrated
-	app.event_choice_popup_panel = decision if illustrated else offer
-
-
-func animate_decision_exit(choice_id: String) -> void:
-	if not decision_active() or app._reduce_motion_enabled() or not app.is_inside_tree():
-		return
-	# Retire the actual ticket with its selection. Its buttons become inert
-	# immediately so the next decision can own input during the transition.
-	clear_event_choice_popup_button_press()
-	if is_instance_valid(retiring):
-		retiring.queue_free()
-	retiring = decision
-	_select_panel(false)
-	retiring.reparent(app, false)
-	retiring.show()
-	retiring.play_out(choice_id, false)
-	_add_fresh_panel()
-
-
-func show_event_decision(entry: Dictionary) -> void:
-	var event_id := str(entry["event_id"])
-	var prompt := str(entry.get("summary", ""))
-	var actions: Array = []
-	clear_event_choice_popup_choices()
-	_select_panel(true)
-	focus_choice_id = ""
-	pending_snapshot = {
-		"visible": true, "blocking": true, "dismissible": false,
-		"popup_type": "triggered_event", "interaction_kind": "event",
-		"event_id": event_id, "trigger_context": entry.get("trigger_context", {}),
-		"summary": prompt, "choices": actions,
-	}
-	decision.present(event_id, str(entry.get("display_name", event_id)), prompt)
-	# Only actions go on the ticket. The actual consequences belong in the result.
-	for choice: Dictionary in entry.get("choices", []):
-		var id := str(choice["id"])
-		var label := str(choice.get("label", id))
-		var callback := app.resolve_event_choice.bind(event_id, id)
-		var enabled := bool(choice.get("enabled", true)) and not bool(choice.get("disabled", false))
-		if event_id == "eye_in_the_sky":
-			if app.current_game == null:
-				label = "Step out of view" if id == "change_table" else "Stay put"
-			elif id == "change_table":
-				if app.current_game.get_id() in FoundationMain.MACHINE_GAME_IDS:
-					label = "Switch games"
-				enabled = enabled and not app._table_change_targets().is_empty()
-				callback = choose_table_destination.bind(id)
-		if event_id == "lights_out_move" and id == "slip_away" and not app.events.blackout_can_leave_game():
-			label = "Blend into the crowd" if app.current_game == null else "Duck out of sight"
-		actions.append({"id": id, "label": label, "enabled": enabled})
-		_add_tab(event_id, id, label, callback, enabled)
-	present_event_choice_popup()
-
-
-func choose_table_destination(choice_id: String) -> void:
-	if not app._event_choice_popup_is_visible() or pending_snapshot.get("event_id") != "eye_in_the_sky" or app.current_game == null:
-		return
-	if pending_snapshot.get("choosing_table", false):
-		if choice_id == "back":
-			animate_decision_exit("back")
-			app.talk_queue._show_triggered_event_popup(app.run_state.active_triggered_event)
-		elif choice_id.begins_with("game:"):
-			app.resolve_event_choice("eye_in_the_sky", choice_id)
-		return
-	if choice_id != "change_table":
-		return
-	var targets := app._table_change_targets()
-	if targets.size() <= 1:
-		app.resolve_event_choice("eye_in_the_sky", choice_id)
-		return
-	animate_decision_exit("change_table")
-	clear_event_choice_popup_choices()
-	_select_panel(true)
-	var title := "Switch games" if app.current_game.get_id() in FoundationMain.MACHINE_GAME_IDS else "Change tables"
-	var prompt := "Where do you want to play?"
-	decision.present("eye_in_the_sky_destination", title, prompt)
-	var actions := targets.values()
-	actions.append({"id": "back", "label": "Back", "enabled": true})
-	for action: Dictionary in actions:
-		var id := str(action["id"])
-		_add_tab("eye_in_the_sky", id, str(action["label"]), choose_table_destination.bind(id), true)
-	focus_choice_id = ""
-	pending_snapshot["choosing_table"] = true
-	pending_snapshot["summary"] = prompt
-	pending_snapshot["choices"] = actions
-	present_event_choice_popup()
-
-
-func _add_tab(event_id: String, choice_id: String, label: String, callback: Callable, enabled: bool) -> void:
-	var button := decision.add_tab(label)
-	button.disabled = not enabled
-	button.pressed.connect(_activate_choice.bind(callback))
-	_bind_button(button, callback, event_id, choice_id)
-	app.ui_style.apply_accessibility_to_node(button, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
-
-
-func clear_receipt() -> void:
-	if is_instance_valid(receipt):
-		receipt.queue_free()
-	receipt = null
-
-
-# Embedded games own the normal result panel. Show what actually changed
-# without pausing the next hand or swallowing the player's next click.
-func show_receipt(result: Dictionary) -> void:
-	clear_receipt()
-	var line := str(result.get("post_resolution_message", "")).strip_edges()
-	if line.is_empty() or app.run_state == null or app.run_state.is_terminal():
-		return
-	var destination := str(result.get("table_destination_label", ""))
-	if not destination.is_empty():
-		line = destination + "   /   " + line
-	receipt = Label.new()
-	receipt.name = "EventReceipt"
-	receipt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	receipt.text = app._player_facing_text(line)
-	receipt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	receipt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var paper := StyleBoxFlat.new()
-	paper.bg_color = Color("#f3dfb5")
-	paper.border_color = Color("#876131")
-	paper.set_border_width_all(2)
-	paper.shadow_color = Color("#130d0c", 0.38)
-	paper.shadow_size = 4
-	paper.shadow_offset = Vector2(0, 3)
-	paper.content_margin_top = 7
-	paper.content_margin_bottom = 7
-	paper.content_margin_left = 14
-	paper.content_margin_right = 14
-	receipt.add_theme_stylebox_override("normal", paper)
-	receipt.add_theme_font_override("font", DecisionPanel.Ticket.DISPLAY)
-	receipt.add_theme_font_size_override("font_size", app.ui_style.accessible_font_size(16))
-	receipt.add_theme_color_override("font_color", DecisionPanel.Ticket.INK)
-	receipt.add_theme_constant_override("outline_size", 0)
-	app.add_child(receipt)
-	receipt.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	var width := minf(app.size.x - 24, 600 * app.ui_style.accessibility_font_scale())
-	receipt.offset_left = -width * 0.5
-	receipt.offset_right = width * 0.5
-	receipt.offset_top = minf(88, app.size.y * 0.17)
-	receipt.offset_bottom = receipt.offset_top
-	var tween := receipt.create_tween()
-	if not app._reduce_motion_enabled():
-		tween.tween_property(receipt, "modulate:a", 1.0, 0.14).from(0.0)
-	tween.tween_interval(3.6)
-	if not app._reduce_motion_enabled():
-		tween.tween_property(receipt, "modulate:a", 0.0, 0.25)
-	tween.tween_callback(receipt.queue_free)
 
 
 func capture_pending() -> Dictionary:
@@ -294,11 +119,16 @@ func _wager_confirmation_action_label(action_id: String, source_game_id: String 
 
 func choice_button(label: String, callback: Callable, event_id: String, choice_id: String) -> Button:
 	var button := app._button(label, _activate_choice.bind(callback))
-	_bind_button(button, callback, event_id, choice_id)
+	_bind_choice(button, callback, event_id, choice_id)
 	return button
 
 
-func _bind_button(button: Button, callback: Callable, event_id: String, choice_id: String) -> void:
+func connect_choice(button: Button, callback: Callable, event_id: String, choice_id: String) -> void:
+	button.pressed.connect(_activate_choice.bind(callback))
+	_bind_choice(button, callback, event_id, choice_id)
+
+
+func _bind_choice(button: Button, callback: Callable, event_id: String, choice_id: String) -> void:
 	if not event_id.is_empty() and not choice_id.is_empty():
 		button.set_meta("event_id", event_id)
 		button.set_meta("choice_id", choice_id)
@@ -375,6 +205,181 @@ func capture_event_choice_popup_button_press(button: Button, callback: Callable)
 	event_choice_popup_press_activation_serial = _activation_serial
 
 
+func show_escort(option: Dictionary, review: String) -> bool:
+	if escort == null:
+		escort = Escort.new(app)
+		app.event_choice_popup_overlay.add_child(escort)
+		decision = escort.panel
+	return escort.present(option, review)
+
+
+func _new_ticket() -> void:
+	clear_event_choice_popup_choices()
+	if decision != null:
+		decision.hide()
+		decision.queue_free()
+	decision = DecisionPanel.new()
+	app.event_choice_popup_overlay.add_child(decision)
+	app.ui_style.apply_accessibility_to_node(decision, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+
+
+func animate_decision_exit(choice_id: String) -> void:
+	if decision == null or escort != null:
+		return
+	clear_event_choice_popup_button_press()
+	if is_instance_valid(retiring):
+		retiring.queue_free()
+	retiring = decision
+	decision = null
+	if app._reduce_motion_enabled():
+		retiring.hide()
+		retiring.queue_free()
+		return
+	# The next prompt owns input as soon as this ticket starts to leave.
+	retiring.reparent(app, false)
+	retiring.play_out(choice_id, false)
+
+
+func show_event_decision(entry: Dictionary) -> void:
+	var event_id := str(entry["event_id"])
+	var prompt := str(entry.get("summary", ""))
+	var actions: Array = []
+	_new_ticket()
+	focus_choice_id = ""
+	pending_snapshot = {
+		"visible": true, "blocking": true, "dismissible": false,
+		"popup_type": "triggered_event", "interaction_kind": "event",
+		"event_id": event_id, "trigger_context": entry.get("trigger_context", {}),
+		"summary": prompt, "choices": actions,
+	}
+	decision.present(event_id, str(entry.get("display_name", event_id)), prompt)
+	# Only actions go on the ticket. The actual consequences belong in the result.
+	for choice: Dictionary in entry.get("choices", []):
+		var id := str(choice["id"])
+		var label := str(choice.get("label", id))
+		var callback := app.resolve_event_choice.bind(event_id, id)
+		var enabled := bool(choice.get("enabled", true)) and not bool(choice.get("disabled", false))
+		if event_id == "eye_in_the_sky":
+			if app.current_game == null:
+				label = "Step out of view" if id == "change_table" else "Stay put"
+			elif id == "change_table":
+				if app.current_game.get_id() in FoundationMain.MACHINE_GAME_IDS:
+					label = "Switch games"
+				enabled = enabled and not app._table_change_targets().is_empty()
+				callback = choose_table_destination.bind(id)
+		if event_id == "lights_out_move" and id == "slip_away" and not app.events.blackout_can_leave_game():
+			label = "Blend into the crowd" if app.current_game == null else "Duck out of sight"
+		actions.append({"id": id, "label": label, "enabled": enabled})
+		_add_tab(event_id, id, label, callback, enabled)
+	present_event_choice_popup()
+
+
+func choose_table_destination(choice_id: String) -> void:
+	if not app._event_choice_popup_is_visible() or pending_snapshot.get("event_id") != "eye_in_the_sky" or app.current_game == null:
+		return
+	if pending_snapshot.get("choosing_table", false):
+		if choice_id == "back":
+			animate_decision_exit("back")
+			app.talk_queue._show_triggered_event_popup(app.run_state.active_triggered_event)
+		elif choice_id.begins_with("game:"):
+			app.resolve_event_choice("eye_in_the_sky", choice_id)
+		return
+	if choice_id != "change_table":
+		return
+	var targets := app._table_change_targets()
+	if targets.size() <= 1:
+		app.resolve_event_choice("eye_in_the_sky", choice_id)
+		return
+	animate_decision_exit("change_table")
+	_new_ticket()
+	var title := "Switch games" if app.current_game.get_id() in FoundationMain.MACHINE_GAME_IDS else "Change tables"
+	var prompt := "Where do you want to play?"
+	decision.present("eye_in_the_sky_destination", title, prompt)
+	var actions := targets.values()
+	actions.append({"id": "back", "label": "Back", "enabled": true})
+	for action: Dictionary in actions:
+		var id := str(action["id"])
+		_add_tab("eye_in_the_sky", id, str(action["label"]), choose_table_destination.bind(id), true)
+	focus_choice_id = ""
+	pending_snapshot["choosing_table"] = true
+	pending_snapshot["summary"] = prompt
+	pending_snapshot["choices"] = actions
+	present_event_choice_popup()
+
+
+func _add_tab(event_id: String, choice_id: String, label: String, callback: Callable, enabled: bool) -> void:
+	var button := decision.add_tab(label)
+	button.disabled = not enabled
+	connect_choice(button, callback, event_id, choice_id)
+	app.ui_style.apply_accessibility_to_node(button, app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+
+
+func clear_receipt() -> void:
+	if is_instance_valid(receipt):
+		receipt.queue_free()
+	receipt = null
+
+
+# Embedded games own the normal result panel. Show what actually changed
+# without pausing the next hand or swallowing the player's next click.
+func show_receipt(result: Dictionary) -> void:
+	clear_receipt()
+	var line := str(result.get("post_resolution_message", "")).strip_edges()
+	if line.is_empty() or app.run_state == null or app.run_state.is_terminal():
+		return
+	var destination := str(result.get("table_destination_label", ""))
+	if not destination.is_empty():
+		line = destination + "   /   " + line
+	receipt = Label.new()
+	receipt.name = "EventReceipt"
+	receipt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	receipt.text = app._player_facing_text(line)
+	receipt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	receipt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Color("#f3dfb5")
+	paper.border_color = Color("#876131")
+	paper.set_border_width_all(2)
+	paper.shadow_color = Color("#130d0c", 0.38)
+	paper.shadow_size = 4
+	paper.shadow_offset = Vector2(0, 3)
+	paper.content_margin_top = 7
+	paper.content_margin_bottom = 7
+	paper.content_margin_left = 14
+	paper.content_margin_right = 14
+	receipt.add_theme_stylebox_override("normal", paper)
+	receipt.add_theme_font_override("font", DecisionPanel.Ticket.DISPLAY)
+	receipt.add_theme_font_size_override("font_size", app.ui_style.accessible_font_size(16))
+	receipt.add_theme_color_override("font_color", DecisionPanel.Ticket.INK)
+	receipt.add_theme_constant_override("outline_size", 0)
+	app.add_child(receipt)
+	receipt.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	var width := minf(app.size.x - 24, 600 * app.ui_style.accessibility_font_scale())
+	receipt.offset_left = -width * 0.5
+	receipt.offset_right = width * 0.5
+	receipt.offset_top = minf(88, app.size.y * 0.17)
+	receipt.offset_bottom = receipt.offset_top
+	var tween := receipt.create_tween()
+	if not app._reduce_motion_enabled():
+		tween.tween_property(receipt, "modulate:a", 1.0, 0.14).from(0.0)
+	tween.tween_interval(3.6)
+	if not app._reduce_motion_enabled():
+		tween.tween_property(receipt, "modulate:a", 0.0, 0.25)
+	tween.tween_callback(receipt.queue_free)
+
+
+func escort_visible() -> bool:
+	return escort != null and escort.is_visible_in_tree()
+
+
+func popup_rect() -> Rect2:
+	if escort_visible():
+		return escort.get_global_rect()
+	if decision != null:
+		return decision.get_global_rect()
+	return app.event_choice_popup_panel.get_global_rect() if app.event_choice_popup_panel != null else Rect2()
+
+
 func present_event_choice_popup() -> void:
 	clear_receipt()
 	if app.structured_hud != null:
@@ -384,27 +389,21 @@ func present_event_choice_popup() -> void:
 	if not app.event_choice_popup_overlay.visible:
 		var popup_viewport := app.get_viewport()
 		app.event_choice_popup_previous_focus_owner = popup_viewport.gui_get_focus_owner() if popup_viewport != null else null
-	var summons := bool(pending_snapshot.get("rourke_call", false))
 	var showdown := str(pending_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
-	app.rourke_call_scrim.visible = summons
-	if decision_active():
-		var dark := decision.event_id in ["lights_out", "lights_out_move"]
-		shade.color = Color("#040718", 0.96) if dark else Color("#100e12", 0.70)
-	else:
-		app._set_control_font_size(app.event_choice_popup_title_label, 26 if showdown else VisualStyle.TYPE_HEADING)
-		app._set_control_font_size(app.event_choice_popup_summary_label, 16 if showdown else 12)
-		app.event_choice_popup_summary_label.max_lines_visible = -1 if showdown else FoundationMain.EVENT_CHOICE_SUMMARY_MAX_LINES
-		app.event_choice_popup_summary_label.clip_text = not showdown
-		app.event_choice_popup_scroll.follow_focus = showdown
-		app.event_choice_popup_summary_label.custom_minimum_size.y = 66.0 if showdown else FoundationMain.EVENT_CHOICE_SUMMARY_MIN_HEIGHT
+	app.rourke_call_scrim.visible = decision != null
+	var dark := decision != null and decision.event_id in ["lights_out", "lights_out_move"]
+	app.rourke_call_scrim.color = Color("#040718", 0.96) if dark else Color("#050511", 0.78) if showdown else Color("#100e12", 0.70)
+	app.event_choice_popup_panel.visible = decision == null
+	if escort != null:
+		escort.visible = showdown
 	app.event_choice_popup_overlay.visible = true
 	choices_changed.emit()
 	app.event_choice_popup_overlay.move_to_front()
-	if summons:
+	if showdown:
 		focus_first_event_choice()
 	app.coach_guidance.sync_coach_focus_visibility()
 	position_event_choice_popup()
-	if decision_active():
+	if decision != null and not showdown:
 		decision.play_in(app._reduce_motion_enabled())
 	app.call_deferred("_position_event_choice_popup")
 	app.call_deferred("_focus_first_event_choice")
@@ -414,7 +413,8 @@ func event_choice_focus_controls() -> Array[Control]:
 	var controls: Array[Control] = []
 	if app.event_choice_popup_choices_list == null:
 		return controls
-	for node in app.event_choice_popup_choices_list.find_children("*", "Control", true, false):
+	var container: Control = decision.actions if decision != null else app.event_choice_popup_choices_list
+	for node in container.find_children("*", "Control", true, false):
 		var control := node as Control
 		if control == null or not control.is_visible_in_tree() or control.focus_mode == Control.FOCUS_NONE:
 			continue
@@ -441,7 +441,7 @@ func focus_first_event_choice() -> void:
 func trap_event_choice_popup_focus(event: InputEvent) -> bool:
 	var forward := event.is_action_pressed("ui_focus_next")
 	var backward := event.is_action_pressed("ui_focus_prev")
-	if decision_active() or str(pending_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID:
+	if decision != null:
 		forward = forward or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down")
 		backward = backward or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up")
 	if not forward and not backward:
@@ -452,7 +452,7 @@ func trap_event_choice_popup_focus(event: InputEvent) -> bool:
 	var current := app.get_viewport().gui_get_focus_owner()
 	var index := controls.find(current)
 	var direction := -1 if backward else 1
-	if decision_active() and decision.columns == 2 and controls.size() > 3 \
+	if decision != null and escort == null and decision.columns == 2 and controls.size() > 3 \
 			and (event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down")):
 		var next := index + direction * 2
 		if next >= controls.size() and index < controls.size() - 1 or next < 0:
@@ -508,6 +508,14 @@ func clear_event_choice_popup_button_press() -> void:
 
 
 func position_event_choice_popup() -> void:
+	if escort_visible():
+		escort.fit()
+		return
+	if decision != null:
+		var available := app.event_choice_popup_overlay.size
+		decision.fit(available - Vector2(24, 24), app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
+		decision.place(((available - decision.size) * 0.5).floor())
+		return
 	if app.event_choice_popup_overlay == null or app.event_choice_popup_panel == null or app.event_choice_popup_scroll == null or app.event_choice_popup_content_stack == null:
 		return
 	var overlay_rect := app.event_choice_popup_overlay.get_global_rect()
@@ -516,12 +524,7 @@ func position_event_choice_popup() -> void:
 	var margin := float(VisualStyle.SPACE_5)
 	var available_width := maxf(1.0, overlay_rect.size.x - margin * 2.0)
 	var available_height := maxf(1.0, overlay_rect.size.y - margin * 2.0)
-	var showdown := str(pending_snapshot.get("event_id", "")) == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
-	if decision_active():
-		decision.fit(Vector2(available_width, available_height), app.ui_style.accessibility_font_scale(), app.ui_style.accessibility_control_scale())
-		decision.place(((overlay_rect.size - decision.size) * 0.5).floor())
-		return
-	var preferred_width := minf(ROURKE_CALL_POPUP_WIDTH if showdown else FoundationMain.EVENT_CHOICE_POPUP_BASE_SIZE.x, available_width)
+	var preferred_width := minf(FoundationMain.EVENT_CHOICE_POPUP_BASE_SIZE.x, available_width)
 	app.event_choice_popup_panel.custom_minimum_size = Vector2(preferred_width, VisualStyle.FLEXIBLE_SIZE)
 	if app.event_choice_popup_choices_list != null:
 		app.event_choice_popup_choices_list.custom_minimum_size.x = maxf(
@@ -560,12 +563,17 @@ func reject_offer(message: String = "The ride could not reach its destination sa
 
 
 func hide_event_choice_popup(clear_snapshot: bool = true) -> void:
+	if escort != null:
+		escort.close()
+		escort = null
+	elif decision != null:
+		decision.hide()
+		decision.queue_free()
+	decision = null
 	if app.event_choice_popup_overlay != null:
 		app.event_choice_popup_overlay.visible = false
 	app.coach_guidance.sync_coach_focus_visibility()
 	clear_event_choice_popup_choices()
-	if decision_active():
-		_select_panel(false)
 	if app.event_choice_popup_panel != null:
 		app.event_choice_popup_panel.position = Vector2.ZERO
 		app.event_choice_popup_panel.size = app.event_choice_popup_panel.custom_minimum_size
