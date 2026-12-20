@@ -234,7 +234,7 @@ func on_settings_applied() -> void:
 
 
 func on_developer_slot_placement_shortcut_toggled(enabled: bool) -> void:
-	if app.user_settings == null or FoundationMain.PersistencePathsScript.distribution_build():
+	if app.user_settings == null or not BuildIdentity.developer_placement_tools_available():
 		return
 	app.user_settings.developer_slot_placement_mode = enabled
 	if enabled:

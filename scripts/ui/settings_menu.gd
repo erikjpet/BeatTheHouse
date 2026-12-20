@@ -196,7 +196,7 @@ func _build() -> void:
 				notices.text = SupportDiagnosticsScript.license_notices()
 			notices.call_deferred("grab_focus"))
 
-	if not PersistencePathsScript.distribution_build():
+	if BuildIdentity.developer_placement_tools_available():
 		_build_developer_controls(box)
 
 	status = Label.new()
@@ -235,6 +235,8 @@ func _build_developer_controls(box: VBoxContainer) -> void:
 	developer_slot_placement_mode = _check(box, "Environment slot placement mode")
 	developer_slot_placement_mode.tooltip_text = "Show, filter, and move fixed, event, scenario, and exit slots, including empty slots."
 	developer_slot_placement_mode.toggled.connect(_on_developer_slot_placement_mode)
+	if PersistencePathsScript.distribution_build():
+		return
 	crystal_ball_debug = _check(box, "Crystal Ball debug")
 	crystal_ball_debug.toggled.connect(func(enabled: bool): draft.crystal_ball_debug = enabled)
 	game_library = _button("Game Library (Debug)")

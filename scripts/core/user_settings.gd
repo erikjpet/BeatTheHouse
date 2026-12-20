@@ -169,9 +169,10 @@ func to_dict() -> Dictionary:
 		"selected_home_type_id": selected_home_type_id,
 		"alternate_item_icons": alternate_item_icons,
 	}
-	if not PersistencePathsScript.distribution_build():
+	if BuildIdentity.developer_placement_tools_available():
 		data["developer_placement_mode"] = developer_placement_mode
 		data["developer_slot_placement_mode"] = developer_slot_placement_mode
+	if not PersistencePathsScript.distribution_build():
 		data["crystal_ball_debug"] = crystal_ball_debug
 	return data
 
@@ -246,10 +247,10 @@ func from_dict(data: Dictionary) -> void:
 	coach_tips_enabled = bool(data.get("coach_tips_enabled", coach_tips_enabled))
 	object_labels_and_borders_enabled = bool(data.get("object_labels_and_borders_enabled", object_labels_and_borders_enabled))
 	selected_home_type_id = str(data.get("selected_home_type_id", selected_home_type_id)).strip_edges()
-	var developer_tools := not PersistencePathsScript.distribution_build()
+	var developer_tools := BuildIdentity.developer_placement_tools_available()
 	developer_placement_mode = developer_tools and bool(data.get("developer_placement_mode", developer_placement_mode))
 	developer_slot_placement_mode = developer_tools and bool(data.get("developer_slot_placement_mode", developer_slot_placement_mode))
-	crystal_ball_debug = developer_tools and bool(data.get("crystal_ball_debug", crystal_ball_debug))
+	crystal_ball_debug = not PersistencePathsScript.distribution_build() and bool(data.get("crystal_ball_debug", crystal_ball_debug))
 	alternate_item_icons = bool(data.get("alternate_item_icons", false))
 	if developer_slot_placement_mode:
 		developer_placement_mode = false

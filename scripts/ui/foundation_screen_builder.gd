@@ -621,7 +621,7 @@ static func build_run_screen(host: Variant) -> void:
 	host.environment_canvas.bar_pool_bid_requested.connect(host.room_interaction.on_bar_pool_bid_requested)
 	host.environment_canvas.bar_pool_match_boundary.connect(host.room_interaction.on_bar_pool_match_boundary)
 	host.environment_canvas.view_geometry_changed.connect(host.coach_guidance.sync_coach_environment_anchor_geometry)
-	if not PersistencePathsScript.distribution_build():
+	if BuildIdentity.developer_placement_tools_available():
 		host.environment_canvas.set_developer_slot_placement_shortcut_enabled(true)
 		host.environment_canvas.developer_placement_lock_requested.connect(host.room_workshop.on_developer_placement_lock_requested)
 		host.environment_canvas.developer_placement_reset_requested.connect(host.room_workshop.on_developer_placement_reset_requested)

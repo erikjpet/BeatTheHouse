@@ -94,6 +94,11 @@ func _check_next_practice() -> bool:
 	app.page_path = BuildIdentity.NEXT_WEB_PATH + "f".repeat(40) + "/"
 	var mismatched_source_gated := not app.show_game_library_launcher
 	app.page_path = BuildIdentity.NEXT_WEB_PATH + commit + "/index.html"
+	var lan_tools_correct := BuildIdentity.is_lan_next_developer_page("https:", "192.168.0.10", "8443", app.page_path) \
+		and not BuildIdentity.is_lan_next_developer_page("https:", "play.example.com", "8443", app.page_path) \
+		and not BuildIdentity.is_lan_next_developer_page("https:", "192.168.0.10", "8443", "/p/beat-the-house/play/latest/") \
+		and not BuildIdentity.is_lan_next_developer_page("http:", "192.168.0.10", "8443", app.page_path) \
+		and not BuildIdentity.is_lan_next_developer_page("https:", "192.168.0.10", "", app.page_path)
 	root.add_child(app)
 	await process_frame
 	var launched := false
@@ -110,6 +115,9 @@ func _check_next_practice() -> bool:
 	app.queue_free()
 	await process_frame
 	BuildIdentity._manifest_cache = original
+	if not lan_tools_correct:
+		push_error("Placement tools must be restricted to the secure private LAN NEXT origin and matching build path.")
+		return false
 	if not (archive_gated and mismatched_source_gated and launched):
 		push_error("NEXT must expose both practice fixtures only at the matching Web build path.")
 		return false

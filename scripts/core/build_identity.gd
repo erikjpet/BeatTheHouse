@@ -63,6 +63,39 @@ static func is_next_playtest_page(page_path: String) -> bool:
 	return page_path == directory or page_path == directory + "index.html"
 
 
+# Keep the distribution save namespace and every non-placement debug gate intact.
+static func developer_placement_tools_available() -> bool:
+	if not PersistencePathsScript.distribution_build():
+		return true
+	if not OS.has_feature("web"):
+		return false
+	if JavaScriptBridge.eval("window.isSecureContext && window.top === window", true) != true:
+		return false
+	return is_lan_next_developer_page(
+		str(JavaScriptBridge.eval("window.location.protocol", true)),
+		str(JavaScriptBridge.eval("window.location.hostname", true)),
+		str(JavaScriptBridge.eval("window.location.port", true)),
+		str(JavaScriptBridge.eval("window.location.pathname", true))
+	)
+
+
+static func is_lan_next_developer_page(protocol: String, host: String, port: String, path: String) -> bool:
+	# The LAN NEXT preview uses HTTPS on 8443. A mirrored build has the same
+	# path and manifest, but its public origin is not a private IPv4 address.
+	if protocol != "https:" or port != "8443":
+		return false
+	var octets := host.split(".")
+	if octets.size() != 4:
+		return false
+	for octet in octets:
+		if not octet.is_valid_int() or str(octet.to_int()) != octet or octet.to_int() < 0 or octet.to_int() > 255:
+			return false
+	var first := octets[0].to_int()
+	var second := octets[1].to_int()
+	var private_host := first == 10 or (first == 172 and second >= 16 and second <= 31) or (first == 192 and second == 168)
+	return private_host and is_next_playtest_page(path)
+
+
 static func display_version() -> String:
 	if _distribution_build() and not manifest_is_valid():
 		return "UNBOUND-DISTRIBUTION-BUILD"

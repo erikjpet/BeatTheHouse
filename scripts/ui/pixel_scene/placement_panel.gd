@@ -101,7 +101,7 @@ func sync_slot_visibility() -> void:
 
 
 func ensure_controls() -> void:
-	if _container != null or PersistencePathsScript.distribution_build():
+	if _container != null or not BuildIdentity.developer_placement_tools_available():
 		return
 	_container = PanelContainer.new()
 	_container.name = "DeveloperPlacementPanel"

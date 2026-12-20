@@ -271,7 +271,7 @@ func _ready() -> void:
 
 
 func set_developer_placement_mode(enabled: bool) -> void:
-	if developer_placement_mode == enabled or (enabled and PersistencePathsScript.distribution_build()):
+	if developer_placement_mode == enabled or (enabled and not BuildIdentity.developer_placement_tools_available()):
 		return
 	if enabled and developer_slot_placement_mode:
 		_placement.finish_slot_placement_edit()
@@ -297,7 +297,7 @@ func set_developer_placement_mode(enabled: bool) -> void:
 
 
 func set_developer_slot_placement_mode(enabled: bool) -> void:
-	if developer_slot_placement_mode == enabled or (enabled and PersistencePathsScript.distribution_build()):
+	if developer_slot_placement_mode == enabled or (enabled and not BuildIdentity.developer_placement_tools_available()):
 		return
 	if enabled and developer_placement_mode:
 		clear_developer_placement_preview()
@@ -332,7 +332,7 @@ func set_developer_slot_placement_mode(enabled: bool) -> void:
 
 
 func set_developer_slot_placement_shortcut_enabled(enabled: bool) -> void:
-	developer_slot_placement_shortcut_enabled = enabled and not PersistencePathsScript.distribution_build()
+	developer_slot_placement_shortcut_enabled = enabled and BuildIdentity.developer_placement_tools_available()
 
 
 func developer_placement_snapshot() -> Dictionary:
