@@ -17,8 +17,9 @@ const RELEASE_REPORTING_COUNTER_KEYS := [
 
 
 static func environment_open_status(run_state: RunState, archetype: Dictionary, minute_of_day: int) -> Dictionary:
+	var regular := EnvironmentHours.status_at(archetype, minute_of_day)
 	if run_state == null or not run_state.is_tutorial_run():
-		return EnvironmentHours.status_at(archetype, minute_of_day)
+		return regular
 	return {
 		"open": true,
 		"always_open": true,
@@ -30,6 +31,9 @@ static func environment_open_status(run_state: RunState, archetype: Dictionary, 
 		"minutes_until_open": 0,
 		"minutes_until_close": EnvironmentHours.MINUTES_PER_DAY,
 		"tutorial_override": true,
+		"regular_opens_at": regular.opens_at,
+		"regular_closes_at": regular.closes_at,
+		"regular_always_open": regular.always_open,
 	}
 
 

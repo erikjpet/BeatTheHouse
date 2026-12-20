@@ -672,12 +672,20 @@ func _world_map_travel_summary_line(choice: Dictionary) -> String:
 	var method_kind: String = app.FoundationTravelViewModelScript.choice_method_kind(choice)
 	var method := FoundationMain.WorldMapScript.travel_method_label(method_kind)
 	var cost := 0 if method_kind == FoundationMain.WorldMapScript.TRAVEL_METHOD_WALK else maxi(0, int(choice.get("cost", 0)))
-	return "%s  ·  %d min  ·  $%d" % [method, maxi(0, int(choice.get("travel_minutes", 0))), cost]
+	var summary := "%s  ·  %d min  ·  $%d" % [method, maxi(0, int(choice.get("travel_minutes", 0))), cost]
+	var regular_cost := int(choice.get("regular_cost", cost))
+	if method_kind != FoundationMain.WorldMapScript.TRAVEL_METHOD_WALK and regular_cost != cost:
+		return "%s tonight (usually $%d)" % [summary, regular_cost]
+	return summary
 
 
 func _world_map_hours_line(open_status: Dictionary) -> String:
 	if bool(open_status.get("tutorial_override", false)):
-		return "Open for lessons"
+		var opens := str(open_status.get("regular_opens_at", "")).strip_edges()
+		var closes := str(open_status.get("regular_closes_at", "")).strip_edges()
+		if open_status.get("regular_always_open", false) or opens.is_empty() or closes.is_empty():
+			return "Open for lessons · usually open 24 hours"
+		return "Open for lessons · usually %s – %s" % [opens, closes]
 	var opens_at := str(open_status.get("opens_at", "")).strip_edges()
 	var closes_at := str(open_status.get("closes_at", "")).strip_edges()
 	if open_status.get("always_open", false) or opens_at.is_empty() or closes_at.is_empty():

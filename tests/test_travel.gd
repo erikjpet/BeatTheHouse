@@ -106,6 +106,8 @@ func _run() -> void:
 		if failure.is_empty():
 			failure = await _check_rafi_ride(app)
 		if failure.is_empty():
+			failure = _check_first_night_fare(app)
+		if failure.is_empty():
 			failure = await _check_grand_casino_door_travel(app)
 		if failure.is_empty():
 			failure = await _check_rourke_summons(app)
@@ -472,6 +474,26 @@ func _check_expired_scenario_reentry(app) -> String:
 		return "A completed motel scenario blocked the return trip: %s." % str(reentry.get("errors", []))
 	if run.current_environment.get("scenario_sequence_state", {}).get("status") != "cleaned":
 		return "Motel reentry did not preserve the completed scenario."
+	return ""
+
+
+func _check_first_night_fare(app) -> String:
+	var seed := "FIRST-NIGHT-ACE-17"
+	var config: Dictionary = app.library.challenge_config_for(TutorialFlow.CHALLENGE_ID, seed)
+	if not app.start_foundation_run(seed, config, false):
+		return "Could not start First Night for the Grand fare."
+	var run: RunState = app.run_state
+	if not app.generator.travel_environment_result(run, TutorialFlow.UNDERGROUND_CASINO_ID, true).get("ok", false):
+		return "Could not prepare the Underground for the invitation."
+	run.narrative_flags[TutorialFlow.INVITATION_FLAG] = true
+	run.add_next_archetypes([TutorialFlow.GRAND_CASINO_ID])
+	var route: Dictionary = app.generator.world_route_for_target(run, TutorialFlow.GRAND_CASINO_ID)
+	var status := run.travel_route_status(route)
+	if status.cost != 5 or status.get("regular_cost", 0) <= status.cost \
+			or status.regular_cost != RunState.TravelRoutes._regular_route_cost(run, route):
+		return "The Grand invitation lost its discount or the usual fare."
+	if not app.start_foundation_run("ORDINARY-FARE", {}, false) or app.run_state.travel_route_status(route).has("regular_cost"):
+		return "An ordinary trip displayed a tutorial discount."
 	return ""
 
 

@@ -529,13 +529,15 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 	choice["force_walk_fallback"] = forced_walk
 	if bool(status.get("hidden", false)):
 		return {}
+	choice["cost"] = int(status.get("cost", choice.get("cost", route.get("cost", 0))))
+	if status.has("regular_cost"):
+		choice["regular_cost"] = int(status.regular_cost)
 	if bool(status.get("locked", false)):
 		var locked_reason = str(status.get("disabled_reason", route.get("condition_text", "This route is locked for now."))).strip_edges()
 		if locked_reason.is_empty():
 			locked_reason = "This route is locked for now."
 		choice["distance"] = str(status.get("distance", choice.get("distance", route.get("distance", "near"))))
 		choice["distance_blocks"] = int(route.get("distance_blocks", choice.get("distance_blocks", 0)))
-		choice["cost"] = int(status.get("cost", choice.get("cost", route.get("cost", 0))))
 		choice["risk_decay"] = int(status.get("risk_decay", route.get("risk_decay", 0)))
 		choice["risk_event"] = JsonCoerceScript._copy_dict(status.get("risk_event", {}))
 		choice["condition_text"] = locked_reason
@@ -546,7 +548,6 @@ static func _build_travel_choice(host: Variant, target_id: String, known_target_
 		choice["attribute_badges"] = []
 		return choice
 	choice["distance"] = str(status.get("distance", choice.get("distance", "")))
-	choice["cost"] = int(status.get("cost", choice.get("cost", route.get("cost", 0))))
 	choice["risk_decay"] = int(status.get("risk_decay", choice.get("risk_decay", 0)))
 	choice["risk_text"] = str(status.get("risk_text", ""))
 	choice["risk_event"] = JsonCoerceScript._copy_dict(status.get("risk_event", {}))
