@@ -28,6 +28,7 @@ func _run() -> void:
 	standard["modifiers"]["meta_collection_enabled"] = true
 	if _check(app.start_foundation_run("CRYSTAL-BALL", standard, false), "Ordinary start failed."):
 		await _ordinary(app)
+	await _optional_room_tip(app)
 	await _first_night(app)
 	await _ending_checkpoints(app)
 	await process_frame
@@ -37,6 +38,45 @@ func _run() -> void:
 	for failure in failures:
 		push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+
+func _optional_room_tip(app) -> void:
+	if not _check(app.start_foundation_run("CRYSTAL-BALL", {}, false), "Room tip start failed."):
+		return
+	var run: RunState = app.run_state
+	run.bankroll = 150
+	run.narrative_flags["grand_casino_invite"] = true
+	run.world_map = WorldMap.unlock_nodes(run.world_map, ["grand_casino"])
+	var trip: Dictionary = await app.generator.travel_environment_result(run, "corner_store", true)
+	if not _check(trip.get("ok", false), "Could not reach the Corner Store."):
+		return
+	app._refresh()
+	await process_frame
+	app._open_crystal_ball()
+	var lines: Dictionary = app.crystal_ball_service.current()
+	var reveal: Dictionary = app.crystal_ball_reveal.current_snapshot()
+	var active: Array = reveal.rows.filter(func(row: Dictionary) -> bool: return row.state == "now")
+	var optional: Array = reveal.rows.filter(func(row: Dictionary) -> bool: return row.state == "optional")
+	var tip: Dictionary = lines.get("room_tip", {})
+	_check(tip.get("id") == "event:parking_lot_tip" and app.structured_hud.crystal_ball_chip.current_snapshot().tip == tip.get("hud"),
+		"The HUD skipped the free parking lot note before leaving.")
+	_check(lines.get("milestone") == "gold.grand" and run.crystal_ball_memory.last_objective.decision.target == "grand_casino"
+		and active.size() == 1 and active[0].step != lines.step_hud and optional.size() == 1 and not optional[0].step.is_empty(),
+		"The optional note displaced the Grand Casino route or lost its explanation.")
+	if reveal.open:
+		app.crystal_ball_reveal.close()
+		await app.crystal_ball_reveal.closed
+	if not _check(app._activate_event_object("parking_lot_tip"), "The suggested note was not actionable."):
+		return
+	await _settle_ending_input(app)
+	if not _check(app.activate_event_choice_action("parking_lot_tip", "ignore_tip"), "Could not skip the optional note."):
+		return
+	await _settle_ending_input(app)
+	app.back_to_environment()
+	await process_frame
+	var resumed: Dictionary = app.crystal_ball_service.refresh_now()
+	_check(not resumed.has("room_tip") and resumed.ball == reveal.ball_text and active.size() == 1 and resumed.step_hud == active[0].step,
+		"Skipping the note did not restore travel advice in the same room.")
 
 
 func _ending_checkpoints(app) -> void:
