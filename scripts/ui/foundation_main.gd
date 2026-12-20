@@ -976,6 +976,11 @@ func _advance_environment_turns_checked(amount: int = 1, debug_timing: Dictionar
 
 
 func _input(event: InputEvent) -> void:
+	if terminal_game_result_presentation.has("boss_outcome_started_msec"):
+		get_viewport().set_input_as_handled()
+		if event.is_pressed() and not event.is_echo():
+			terminal_game_result_ready_msec = 0
+		return
 	if crystal_ball_reveal != null and crystal_ball_reveal.is_open():
 		if event.is_action_pressed("ui_cancel"):
 			crystal_ball_reveal.close()

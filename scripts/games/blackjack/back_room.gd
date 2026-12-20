@@ -1,6 +1,11 @@
 extends "res://scripts/games/salon_trim.gd"
 
 const TableVisuals := preload("res://scripts/games/table_game_visuals.gd")
+const OUTRO := {
+	"walk_out_clean": "Go on. The door's yours tonight.",
+	"shown_the_door": "Half stays. Call it rent.",
+	"taken_out_back": "Take the long way out.",
+}
 
 
 static func walls(s, console_y: float) -> void:
@@ -114,3 +119,80 @@ static func ashtray(s, clock: float) -> void:
 		var curl := sin(i * 0.73 - clock * 1.8) * i * 0.42
 		smoke.append(Vector2(349 + curl + i * 0.8, 169 - i * 2.4))
 	s.draw_polyline(smoke, Color(IVORY, 0.42), 1.5, true)
+
+
+static func door_card(s, amount: float) -> void:
+	var rect := Rect2(321, 210, 258, 34)
+	s.draw_rect(rect, Color(INK, amount))
+	s.draw_rect(rect.grow(-2), Color(BRASS, amount), false, 1)
+	s.surface_label_centered_plain("LAST HAND · THE DOOR DECIDES", rect.grow(-5), 14, Color(GOLD, amount))
+
+
+static func habit_pose(style: Dictionary, motion: Dictionary, foot: Vector2, scale_value: float) -> void:
+	var amount := smoothstep(0.16, 0.96, float(motion.gesture_amount))
+	var rest := foot + Vector2(-42, -22) * scale_value
+	var target := foot + Vector2(-5, -57) * scale_value
+	match int(motion.gesture_index):
+		0:
+			style["head_x"] -= amount * 2.0
+		1:
+			target = foot + Vector2(-13, -36) * scale_value
+		2:
+			target = foot + Vector2(-25, -46) * scale_value
+			style["head_y"] = 3.0 * amount
+	style["habit"] = motion.gesture_index
+	style["habit_amount"] = amount
+	style["gesture_side"] = -1
+	style["gesture_amount"] = 1.0
+	style["gesture_target"] = rest.lerp(target, amount)
+
+
+static func habit_prop(s, style: Dictionary) -> void:
+	if not style.has("habit"):
+		return
+	var hand: Vector2 = style.gesture_target
+	var amount := float(style.habit_amount)
+	match int(style.habit):
+		0:
+			var rim_pos := hand + Vector2(4 * amount, -11)
+			var tint := Color(IVORY, 0.6)
+			s.draw_line(hand, rim_pos, Color("#6c321a"), 10)
+			s.draw_line(hand, hand.lerp(rim_pos, 0.6), GOLD, 8)
+			s.draw_line(rim_pos - Vector2(7, 0), rim_pos + Vector2(7, 0), tint, 2)
+			s.draw_rect(Rect2(hand - Vector2(5, 1), Vector2(11, 2)), IVORY)
+		1:
+			s.draw_circle(hand, 4.0, BRASS)
+			s.draw_rect(Rect2(hand + Vector2(4 * amount - 4, -2), Vector2(4, 4)), ROSE)
+			s.draw_line(hand + Vector2(0, -5), hand + Vector2(0, -2), IVORY, 1)
+		2:
+			if amount <= 0.02:
+				return
+			var watch := hand + Vector2(0, -3)
+			s.draw_line(watch, Vector2(436, 137), Color(BRASS, amount), 1)
+			s.draw_circle(watch, 8 * amount, BRASS)
+			s.draw_circle(watch, 6 * amount, IVORY)
+			s.draw_line(watch, watch + Vector2(0, -5 * amount), INK, 1)
+			s.draw_line(watch, watch + Vector2(3 * amount, 1), INK, 1)
+
+
+static func closing_pose(style: Dictionary, ending: String, progress: float) -> void:
+	if ending == "walk_out_clean":
+		style["gesture_target"] = Vector2(372, 159)
+		style["gesture_amount"] = smoothstep(0.15, 0.60, progress) * (1.0 - smoothstep(0.60, 0.90, progress))
+	elif ending == "shown_the_door":
+		var pull := smoothstep(0.18, 0.78, progress)
+		style["gesture_target"] = Vector2(350, 201).lerp(Vector2(375, 155), pull)
+		style["gesture_amount"] = smoothstep(0.0, 0.18, progress) * (1.0 - smoothstep(0.78, 1.0, progress))
+	else:
+		return
+	style["gesture_side"] = -1
+
+
+static func brass_key(s, progress: float) -> void:
+	var key := Vector2(410, 135).lerp(Vector2(372, 159), smoothstep(0.15, 0.60, progress))
+	key = key.lerp(Vector2(337, 201), smoothstep(0.55, 0.82, progress))
+	s.draw_circle(key, 8, GOLD)
+	s.draw_circle(key, 4, INK)
+	s.draw_line(key + Vector2(6, 0), key + Vector2(31, 0), GOLD, 5)
+	for x in [22, 29]:
+		s.draw_rect(Rect2(key + Vector2(x, 2), Vector2(4, 6)), BRASS)
