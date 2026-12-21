@@ -79,9 +79,16 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	if is_cheat:
 		var dial := Token.dial(machine, resolved_item_effects)
 		token_event = Token.grade(dial, token_time)
+		if token_event.skill_outcome == "perfect":
+			# Gold guarantees entry. The cabinet still chooses and runs its own bonus.
+			entry = _feature_entry_for_family(machine, family, definition, false, rng)
+			if entry.is_empty():
+				return _blocked_result(machine, normalized_action, stake, environment, "This machine has no bonus.")
+		else:
+			entry = {"classification": "zero_loss"}
+		entry["id"] = "token_" + str(token_event.skill_outcome)
 		machine.erase("token_armed")
 		machine["token_cooldown"] = Token.RELOAD
-		entry = {"id": "token_" + str(token_event.skill_outcome), "classification": "zero_loss"}
 	else:
 		entry = _select_entry(machine, family, definition, rng, free_spin, resolved_item_effects)
 		entry = _apply_lucky_reel_grease_entry(machine, family, definition, rng, entry, normalized_action, stake_cost)
@@ -99,8 +106,6 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 			int(machine.get("row_count", 1))
 		)
 	grid = family.force_outcome_symbols(machine, grid, entry, rng, definition)
-	if is_cheat and token_event.skill_outcome == "perfect":
-		entry["forced_placement"] = Token.stamp(machine, grid)
 	if not is_cheat and stake_cost > 0:
 		machine["token_cooldown"] = maxi(0, int(machine.get("token_cooldown", 0)) - 1)
 		if bool(entry.get("lucky_reel_grease_forced", false)):
@@ -111,12 +116,11 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	grid = side_grid as Array if audit_metrics_mode and typeof(side_grid) == TYPE_ARRAY else JsonCoerceScript._copy_array(side_grid)
 	var feature_triggered: bool = family.opens_feature(classification)
 	var active_bonus: Dictionary = {}
-	var headline_payout: int = 0 if feature_triggered else _grid_payout_for_family(family, grid, stake, stake_cost, machine, definition, entry)
+	var headline_payout := 0
 	if is_cheat:
-		match token_event.skill_outcome:
-			"perfect": headline_payout = stake * Token.JACKPOT
-			"close": headline_payout = stake
-			_: headline_payout = 0
+		headline_payout = stake if token_event.skill_outcome == "close" else 0
+	elif not feature_triggered:
+		headline_payout = _grid_payout_for_family(family, grid, stake, stake_cost, machine, definition, entry)
 	var immediate_payout := 0
 	machine["last_grid"] = grid
 	if family_id == "buffalo" and normalized_action == SPIN_ACTION and stake_cost > 0:
@@ -581,18 +585,22 @@ func _apply_cumquat_sandwich_entry(machine: Dictionary, family, definition: Dict
 	return forced_entry
 
 
-func _feature_entry_for_family(machine: Dictionary, family, definition: Dictionary, free_spin: bool) -> Dictionary:
+func _feature_entry_for_family(machine: Dictionary, family, definition: Dictionary, free_spin: bool, rng: RngStream = null) -> Dictionary:
 	if family == null:
 		return {}
 	var table: Array = family.outcome_table(machine, definition, free_spin)
+	var features := []
 	for entry_value in table:
 		if typeof(entry_value) != TYPE_DICTIONARY:
 			continue
 		var entry: Dictionary = entry_value
 		var classification := str(entry.get("classification", ""))
 		if bool(family.opens_feature(classification)):
-			return entry.duplicate(true)
-	return {}
+			if rng == null:
+				return entry.duplicate(true)
+			if int(entry.get("weight", 0)) > 0:
+				features.append(entry)
+	return MathScript.weighted_pick(features, rng) if not features.is_empty() else {}
 
 
 func _apply_lucky_reel_grease_entry(machine: Dictionary, family, definition: Dictionary, rng: RngStream, entry: Dictionary, action_id: String, stake_cost: int) -> Dictionary:
@@ -1057,7 +1065,7 @@ func _spin_result(options: FunctionOptions.SlotSpinResultOptions) -> Dictionary:
 	result["slot_net"] = bankroll_delta
 	result["slot_free_spin"] = free_spin
 	result["slot_token_grade"] = grade
-	result["slot_jackpot_won"] = grade == "perfect"
+	result["slot_jackpot_won"] = machine.get("slot_celebration_tier", "") in ["jackpot", "grand"]
 	result["slot_feature_triggered"] = feature_triggered
 	result["slot_forced_bonus_item"] = bool(entry.get("forced_by_cumquat_sandwich", false))
 	result["slot_animation_id"] = str(animation_plan.get("id", ""))
@@ -1092,9 +1100,14 @@ func _spin_result(options: FunctionOptions.SlotSpinResultOptions) -> Dictionary:
 func _message_for_spin(classification: String, payout: int, stake_cost: int, feature_triggered: bool, active_bonus: Dictionary, grade: String) -> String:
 	if feature_triggered:
 		var mode := str(active_bonus.get("mode", "bonus")).replace("_", " ")
+		if grade == "perfect":
+			if active_bonus.get("family") == "pinball":
+				return "Fake Token hit gold! Launch the ball."
+			if mode == "wheel":
+				return "Fake Token hit gold! Pick a trophy."
+			return "Fake Token hit gold! %s started." % mode.capitalize()
 		return "%s started." % mode.capitalize()
 	match grade:
-		"perfect": return "Fake Token hit gold! Jackpot pays $%d." % payout
 		"close": return "Blue returns your bet."
 		"miss": return "Token rejected. Extra heat."
 	if classification == "near_miss":
@@ -1124,15 +1137,6 @@ func _win_attribution(machine: Dictionary, grid: Array, family_id: String, class
 		"tier": "none",
 	}
 	match str(entry.get("id", "")):
-		"token_perfect":
-			result["kind"] = "jackpot"
-			result["symbol"] = forced_placement.symbol
-			result["cells"] = forced_placement.cells
-			result["count"] = reel_count
-			result["multiplier"] = Token.JACKPOT
-			result["tier"] = "jackpot"
-			result["reason"] = "Fake Token jackpot"
-			return result
 		"token_close", "token_miss":
 			result["reason"] = "Bet returned" if entry.id == "token_close" else "Token rejected"
 			return result

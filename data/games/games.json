@@ -2892,7 +2892,7 @@
       {
         "id": "counterfeit",
         "label": "Fake Token",
-        "summary": "Drop the token on gold for a 25x jackpot. Blue returns your bet. Red loses it and adds heat.",
+        "summary": "Drop on gold to play this machine's bonus. Blue returns your bet. Red loses it and adds extra heat.",
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 18

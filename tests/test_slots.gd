@@ -45,11 +45,23 @@ func _check_token(machine: Dictionary) -> void:
 	var armed := machine.duplicate(true)
 	armed["token_armed"] = true
 	var hit := _spin(armed, Token.ACTION, gold)
-	_require(hit.result.slot_jackpot_won and hit.result.slot_payout == 2 * Token.JACKPOT and hit.result.slot_stake_cost == 2, "Gold missed the paid jackpot.")
-	_require(hit.machine.slot_celebration_tier == "jackpot" and not _spin(hit.machine, Token.ACTION, gold).result.ok, "Jackpot can be collected twice.")
+	var bonus: Dictionary = hit.machine.active_bonus
+	_require(hit.result.slot_feature_triggered and bonus.active and not bonus.complete and bonus.family == machine.type_id, "Gold did not open the cabinet bonus.")
+	_require(not hit.result.slot_jackpot_won and hit.result.slot_payout == 0 and hit.result.slot_net == -2 and bonus.stake == 2, "Gold must charge one wager and leave winnings to the bonus.")
+	_require(hit.machine.slot_win_kind == "feature" and hit.machine.slot_win_count >= 3, "Gold did not land the bonus symbols.")
+	_require(hit.machine.token_cooldown == Token.RELOAD and not _spin(hit.machine, Token.ACTION, gold).result.ok, "Token could be reused during a bonus.")
+	if machine.type_id == "pinball":
+		var boards := {"classic_3_reel": "em_bumper_drop", "line_5x3": "lane_multiball", "video_feature": "video_feature"}
+		_require(bonus.mode == boards[machine.format_id] and not bonus.launch_in_progress, "Wrong board or ball already launched.")
+	else:
+		var modes := ["free_games"] if machine.format_id == "classic_3_reel" else ["free_games", "hold_and_spin", "wheel"]
+		_require(bonus.mode in modes, "Buffalo opened an unsupported bonus.")
+	var play := resolver.resolve_bonus_action_owned(hit.machine, "slot_bonus_launch", rng, game)
+	_require(play.result.ok and play.result.stake == 0 and play.result.slot_bonus_family == machine.type_id, "The unlocked bonus could not be played for free.")
 	var blue := _spin(armed, Token.ACTION, {"slot_token_time_msec": centre + int(dial.gold) + 1})
 	var red := _spin(armed, Token.ACTION, {"slot_token_time_msec": centre + int(dial.period) / 2})
 	_require(blue.result.slot_net == 0 and red.result.slot_net == -2, "Blue or red paid the wrong amount.")
+	_require(not blue.result.slot_feature_triggered and not red.result.slot_feature_triggered, "A missed token started a bonus.")
 	_require(red.result.deltas.suspicion_delta > hit.result.deltas.suspicion_delta and hit.result.deltas.suspicion_delta > 0, "Token heat did not reflect risk.")
 	_require(not _spin(machine, "nudge").result.ok, "Retired nudge still playable.")
 

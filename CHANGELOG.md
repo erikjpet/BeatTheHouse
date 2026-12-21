@@ -5,7 +5,7 @@ All notable public release changes for Beat the House are recorded here.
 ## Unreleased
 
 - Pinball now has gentler launches, slower rolls and a Flip Both button. Buffalo gives more frequent bonuses and guarantees one within 45 paid spins at the same bet on the same cabinet.
-- Fake Token replaces the slot nudge. Drop on gold for a 25× jackpot, blue for your bet back, or red for a loss and extra heat. Slot cabinets now use their own reel sounds.
+- Fake Token replaces the slot nudge. Drop on gold to play the cabinet's Pinball or Buffalo bonus, blue for your bet back, or red for a loss and extra heat. Slot cabinets now use their own reel sounds.
 
 - Six Slot cabinets now play on the casino floor. Look for the bet-plus-one symbols, pull the classic handles, collect Buffalo gold or play three new Pinball tables with moving flippers, multiball and live jackpots.
 
