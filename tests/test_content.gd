@@ -205,6 +205,21 @@ func _check_web_music_arrangement(library: ContentLibrary, failures: Array[Strin
 		failures.append("Web music lost the original sample holds on the pad and melody.")
 	elif not song.state_layers.has_all(player.MUSIC_STATE_LAYER_ROLES + player.WEB_PERCUSSION + [player.STATE_SIREN, "fill"]):
 		failures.append("Web music is missing a state or transition part.")
+	if not player.needs_web_music_start():
+		failures.append("A first gesture must be able to start a missing song.")
+	player._pending_cache_key = "bar"
+	if player.needs_web_music_start():
+		failures.append("A delayed gesture must not start a second load during travel.")
+	player._pending_cache_key = ""
+	player._web_travel_prepared_key = "bar"
+	if player.needs_web_music_start():
+		failures.append("Only arrival may start the prepared destination.")
+	player._web_travel_prepared_key = ""
+	player._current_web_music_bed_cache_key = "bar"
+	if player.needs_web_music_start():
+		failures.append("A click with no selection must leave the playing arrangement alone.")
+	if player._play_web_music_stems_if_needed("empty", {}, {}, 0.0) or player._current_web_music_bed_cache_key != "bar":
+		failures.append("An unavailable destination must not replace the playing room.")
 	player.free()
 
 

@@ -845,29 +845,15 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 	_request_ambient_generation(profile, cache_key, token)
 
 
-# Web browsers resume the audio graph from a user gesture. If streams were
-# started during the same frame as that gesture, replay them once the graph is
-# running so the worklet receives live samples instead of persistent silence.
+# A gesture resumes the browser's audio context. Only bootstrap a missing
+# song. The running room owns its layers and travel owns the pending bed.
+func needs_web_music_start() -> bool:
+	return audio_enabled and _current_web_music_bed_cache_key.is_empty() \
+			and _pending_cache_key.is_empty() and _web_travel_prepared_key.is_empty()
+
+
 func refresh_after_web_audio_unlock(environment: Dictionary, heat_level: int, music_state: Dictionary) -> void:
-	if not audio_enabled or environment.is_empty() or _running_headless():
-		return
-	if WebAudioBridgeScript.available():
-		WebAudioBridgeScript.unlock()
-	var snapshot := _music_fx_state_from_environment(environment, heat_level, music_state)
-	update_music_state(snapshot)
-	_ensure_stem_players()
-	if not _current_stem_set.is_empty() and _stem_set_contract_valid(_current_stem_set):
-		var resume_position := _director_playback_position()
-		var stem_set := _current_stem_set.duplicate(true)
-		var stage := _current_stem_stage
-		if stage.is_empty():
-			stage = str(stem_set.get("stage", AMBIENT_STAGE_FULL))
-		_play_stem_set(stem_set, resume_position, stage)
-		if WebAudioBridgeScript.available() and stage == AMBIENT_STAGE_FULL:
-			var refresh_profile := _music_profile_from_environment(environment, heat_level)
-			var refresh_cache_key := _ambient_cache_key(refresh_profile)
-			_remember_profile(refresh_cache_key, refresh_profile)
-			_play_web_music_bed_for_cache(refresh_cache_key, resume_position, stem_set)
+	if not needs_web_music_start() or environment.is_empty() or _running_headless():
 		return
 	play_for_environment_state(environment, heat_level, music_state)
 
@@ -4995,6 +4981,11 @@ func _play_web_full_bed(profile: Dictionary, cache_key: String) -> void:
 	var stem_set: Dictionary = _web_music_bed_cache.get(cache_key, {}) as Dictionary
 	if not _stem_set_contract_valid(stem_set):
 		return
+	# Keep the previous room's transport and cues if Web Audio cannot
+	# register the complete replacement. Arrival can retry the cached bed.
+	var volumes := _music_role_volume_db_map(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector())
+	if not _play_web_music_stems_if_needed(cache_key, stem_set, volumes, 0.0):
+		return
 	_current_cache_key = cache_key
 	_current_stream_is_primer = false
 	_remember_current_music_context(cache_key)
@@ -6197,15 +6188,17 @@ func _play_stem_set(stem_set: Dictionary, resume_position: float, stage: String)
 	_apply_music_mix_vector(_music_mix_live if not _music_mix_live.is_empty() else _neutral_music_mix_vector(), true)
 
 
-func _play_web_music_stems_if_needed(cache_key: String, stem_set: Dictionary, role_volumes: Dictionary, resume_position: float) -> void:
-	if not _web_audio_stem_set_bridge_allowed(stem_set, "music", AMBIENT_STAGE_PRIMER):
-		return
+func _play_web_music_stems_if_needed(cache_key: String, stem_set: Dictionary, role_volumes: Dictionary, resume_position: float) -> bool:
 	var stem_key := _web_stem_set_key(stem_set, AMBIENT_STAGE_PRIMER, "music")
 	if _current_web_music_bed_cache_key == cache_key and _current_web_music_bed_stem_key == stem_key:
-		return
-	if WebAudioBridgeScript.play_music_stems("music", stem_key, stem_set, role_volumes, resume_position):
-		_current_web_music_bed_cache_key = cache_key
-		_current_web_music_bed_stem_key = stem_key
+		return true
+	if not _web_audio_stem_set_bridge_allowed(stem_set, "music", AMBIENT_STAGE_PRIMER):
+		return false
+	if not WebAudioBridgeScript.play_music_stems("music", stem_key, stem_set, role_volumes, resume_position):
+		return false
+	_current_web_music_bed_cache_key = cache_key
+	_current_web_music_bed_stem_key = stem_key
+	return true
 
 
 func _web_audio_stem_set_bridge_allowed(stem_set: Dictionary, group_id: String, stage: String) -> bool:
