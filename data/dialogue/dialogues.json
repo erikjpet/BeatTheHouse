@@ -1227,7 +1227,7 @@
         "choices": [{"id": "continue", "label": "Aim for the feature", "effects": {}, "end": true}]
       },
       "tip06_craps_pass_line": {
-        "text": "Pick a quick bet or place chips on the felt. Read what each bet needs, then roll.",
+        "text": "Pick a bet, then press Roll.",
         "choices": [{"id": "continue", "label": "Got it", "effects": {}, "end": true}]
       },
       "tip06_venue_depth": {

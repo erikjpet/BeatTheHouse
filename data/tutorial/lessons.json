@@ -801,7 +801,7 @@
     "dialogue_node": "tip06_craps_pass_line",
     "trigger": {"screen": "GAME", "game_id": "craps", "state_predicates": []},
     "anchor": {"kind": "surface_action", "id": "craps_quick_bet:0"},
-    "copy": "Pick a quick bet or place chips on the felt. Read what each bet needs, then roll.",
+    "copy": "Pick a bet, then press Roll.",
     "completion": {"type": "any_action"}
   },
   {

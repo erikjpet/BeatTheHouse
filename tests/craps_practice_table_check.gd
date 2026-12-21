@@ -241,7 +241,8 @@ func _run() -> void:
 	await _frames(25)
 	await _click("craps_chip", chip)
 	var funds := _funds(app.run_state)
-	await _click("craps_line_roll")
+	await _click("craps_quick_bet", 0)
+	await _click("craps_throw")
 	if not await _settled():
 		return
 	state = _state()

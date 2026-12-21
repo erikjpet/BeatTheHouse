@@ -461,7 +461,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			return _message_command(session, "Wait for the dice to settle.")
 		session[AUTO_THROW_ROLL] = 0
 		return _practice_action(surface_action, index, session, run_state, table, pending)
-	if roll_active and surface_action in ["craps_quick_bet", "craps_line_roll", "craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"]:
+	if roll_active and surface_action in ["craps_quick_bet", "craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"]:
 		return _message_command(session, "The dice are in motion; the stickperson returns that input without charge.")
 	if practice:
 		session[AUTO_THROW_ROLL] = 0
@@ -552,12 +552,9 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			session["craps_pending_bets"] = pending
 			session["craps_last_pending_id"] = offer.id
 			return GameModule.surface_command({"ui_state": session, "surface_audio_cue": "chip_place"})
-		"craps_line_roll", "craps_pass_line", "craps_bet":
-			# Only the first bet on an empty table gets a one-click roll.
-			if surface_action == "craps_line_roll" and (int(table.point) != 0 or not pending.is_empty() or _working_wager_total(table.working_bets) > 0):
-				return {"handled": false}
+		"craps_pass_line", "craps_bet":
 			var targets := _street_bet_targets(table, _dict(table.get("rules", {}))) if street else CrapsSurfaceViewModelScript.bet_targets(table, _dict(table.get("rules", {})))
-			if surface_action in ["craps_pass_line", "craps_line_roll"]:
+			if surface_action == "craps_pass_line":
 				if pending.has("pass_line") or pending.has("dont_pass"):
 					return {"handled": false}
 				index = targets.find_custom(func(bet: Dictionary) -> bool: return bet.id == "pass_line")
@@ -576,8 +573,6 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 				return _message_command(session, str(validation.get("message", "The wager is not available.")))
 			if CrapsRulesScript.pending_wager_total(pending) + chip > _wager_capacity(run_state, environment):
 				return _message_command(session, "That wager exceeds the funds available for this table.")
-			if surface_action == "craps_line_roll":
-				return _clean_throw(session, {"pass_line": chip}, practice)
 			_push_pending_history(session, pending)
 			pending[bet_id] = int(pending.get(bet_id, 0)) + chip
 			session["craps_pending_bets"] = pending
@@ -2286,7 +2281,7 @@ func _message_command(ui_state: Dictionary, message: String) -> Dictionary:
 
 func _surface_action_blocks() -> Array:
 	return [{
-		"actions": ["craps_quick_bet", "craps_line_roll", "craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"],
+		"actions": ["craps_quick_bet", "craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"],
 		"while_animation": ROLL_CHANNEL,
 		"reason": "The dice are in motion; no more bets, please.",
 	}]

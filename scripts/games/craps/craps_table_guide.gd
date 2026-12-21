@@ -32,9 +32,9 @@ static func quick_bet(index: int, table: Dictionary, pending: Dictionary, needs_
 		for total: String in rules.get("field_payouts", {}):
 			totals.append(int(total))
 		totals.sort()
-		goal = "Win on " + ", ".join(PackedStringArray(totals))
+		goal = "  ".join(PackedStringArray(totals))
 	elif bet_id == "any_seven":
-		goal = "Only 7 wins  ·  Pays 4:1"
+		goal = "Roll a 7"
 	for id: String in additions:
 		if not targets.any(func(target: Dictionary) -> bool: return target.id == id):
 			reason = "Unavailable at this table"
@@ -61,20 +61,20 @@ static func quick_bet_result(bet: Dictionary, receipt_data: Dictionary, projecte
 				"win":
 					if not row.has("profit"):
 						return {"kind": "win", "text": row.text}
-					return {"kind": "win", "text": "Won +" + amount(int(row.profit), currency) + " + stake back"}
+					return {"kind": "win", "text": "+" + amount(int(row.profit), currency)}
 				"loss":
-					return {"kind": "loss", "text": "Lost " + amount(int(row.stake), currency) if row.has("stake") else row.text}
+					return {"kind": "loss", "text": "−" + amount(int(row.stake), currency) if row.has("stake") else row.text}
 				"push", "refund":
 					return {"kind": "return", "text": "Stake returned"}
 				"working":
-					return {"kind": "working", "text": amount(int(row.stake), currency) + " still in play" if row.has("stake") else "Still in play"}
+					return {"kind": "working", "text": "Still in play"}
 			break
 	var preview: Dictionary = projected.get(label, {})
 	match str(preview.get("outcome", "")):
 		"win":
-			return {"kind": "win", "text": "Would win +" + amount(int(preview.profit), currency)}
+			return {"kind": "win", "text": "Would win"}
 		"loss":
-			return {"kind": "loss", "text": "Would lose " + amount(int(preview.stake), currency)}
+			return {"kind": "loss", "text": "Would lose"}
 		"working":
 			return {"kind": "working", "text": "Would stay in play"}
 	return {}
@@ -87,11 +87,6 @@ static func offer_pass(state: Dictionary) -> bool:
 	if state.player_is_shooter:
 		return not pending.has("pass_line") and not pending.has("dont_pass")
 	return pending.is_empty() and int(state.at_risk_working_stake) == 0
-
-
-static func quick_open(state: Dictionary) -> bool:
-	return (offer_pass(state) and state.craps_pending_bets.is_empty()
-		and int(state.at_risk_working_stake) == 0 and str(state.craps_table_practice.gear).is_empty())
 
 
 static func stake_warning(state: Dictionary) -> String:
@@ -123,7 +118,7 @@ static func pass_line(state: Dictionary, point: int, in_flight := false) -> Dict
 	if offer_pass(state) and not in_flight:
 		var first: bool = state.last_roll.is_empty()
 		var next := "Pick a quick bet or place chips on the felt."
-		if not quick_open(state):
+		if not pending.is_empty():
 			next = "Add Pass Line or Don't Pass to shoot."
 		elif not state.player_is_shooter:
 			next = "Pick a quick bet or watch the shooter."

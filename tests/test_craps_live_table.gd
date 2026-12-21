@@ -63,14 +63,12 @@ func _check_table(venue: String) -> void:
 		return
 	var before := _account()
 	await _check_quick_bets(initial)
-	var opening := app.current_game.surface_action_command("craps_line_roll", -1, false, {}, app.run_state, app.run_state.current_environment)
-	_check(_hit("craps_line_roll") and opening.get("resolve", false) and opening.ui_state.craps_pending_bets == {"pass_line": initial.selected_chip} and opening.set_stake == initial.selected_chip,
-		"Quick play throws once with only the selected Pass Line stake")
+	_check(_hit("craps_quick_bet", 0) and not _hit("craps_throw"), "Pick a wager before rolling as the shooter")
 	await _key("craps_bet", bet_index)
-	_check(_state().craps_pending_bets == {"pass_line": initial.selected_chip} and _hit("craps_throw") and not _hit("craps_line_roll") and _account() == before,
+	_check(_state().craps_pending_bets == {"pass_line": initial.selected_chip} and _hit("craps_throw") and _account() == before,
 		"The felt stages the selected amount and lets the player review the wager before rolling")
 	await _key("craps_undo")
-	_check(_state().craps_pending_bets.is_empty() and _hit("craps_line_roll"), "Undo restores the line offer without spending anything")
+	_check(_state().craps_pending_bets.is_empty() and not _hit("craps_throw"), "Undo restores the line offer without spending anything")
 	var denomination := (initial.chip_denominations as Array).find(initial.selected_chip)
 	await _touch_drag(denomination, bet_index)
 	await _key("craps_bet", field_index)
