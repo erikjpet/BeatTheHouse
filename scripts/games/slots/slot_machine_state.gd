@@ -133,7 +133,6 @@ static func normalize_owned(machine: Dictionary) -> Dictionary:
 	machine["last_tease_events"] = JsonCoerceScript._copy_array(machine.get("last_tease_events", []))
 	# Retired reel-shift offers cannot survive a save migration.
 	machine.erase("last_nudge_offer")
-	machine["token_cooldown"] = maxi(0, int(machine.get("token_cooldown", 0)))
 	machine["slot_animation_id"] = str(machine.get("slot_animation_id", ""))
 	machine["slot_animation_duration_msec"] = maxi(0, int(machine.get("slot_animation_duration_msec", 0)))
 	machine["slot_animation_started_msec"] = maxi(0, int(machine.get("slot_animation_started_msec", 0)))

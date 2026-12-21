@@ -54,20 +54,17 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	var family = _family_hook(family_id)
 	var stake := maxi(1, int(selected_bet.get("total_credits", 2)))
 	var bet_id := str(selected_bet.get("id", "bet_2"))
-	var is_cheat := normalized_action == Token.ACTION
-	if not is_cheat and normalized_action != SPIN_ACTION:
+	if normalized_action == Token.ACTION:
+		return _resolve_nudge(machine, ui_state, family, rng, definition, environment, run_state, resolved_item_effects)
+	if normalized_action != SPIN_ACTION:
 		return _blocked_result(machine, normalized_action, stake, environment, "Unknown slot action.")
 	if StateScript.active_bonus_incomplete(machine):
 		return _blocked_result(machine, normalized_action, stake, environment, "Finish the active bonus first.")
 	var free_spin := int(machine.get("free_spins", 0)) > 0 and normalized_action == SPIN_ACTION
 	var stake_cost := 0 if free_spin else stake
-	var token_time := int(ui_state.get("slot_token_time_msec", -1))
-	if is_cheat:
-		if not Token.available(machine) or not bool(machine.get("token_armed", false)) or token_time < 0 \
-				or (run_state != null and run_state.challenge_cheat_actions_disabled()):
-			return _blocked_result(machine, normalized_action, stake, environment, "Select Reel Nudge first.")
-	elif bool(machine.get("token_armed", false)):
-		return _blocked_result(machine, normalized_action, stake, environment, "Nudge the reel or go back.")
+	machine.erase("token_armed")
+	machine.erase("nudge_armed_msec")
+	machine.erase("token_cooldown")
 	if free_spin:
 		machine["free_spins"] = maxi(0, int(machine.get("free_spins", 0)) - 1)
 
@@ -75,23 +72,9 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	var grid: Array = []
 	var stops: Array = []
 	var previous_grid: Array = [] if audit_metrics_mode or not include_presentation_payload else JsonCoerceScript._copy_array(machine.get("last_grid", []))
-	var token_event: Dictionary = {}
-	if is_cheat:
-		token_event = Token.grade(Token.timing(machine, resolved_item_effects), token_time)
-		if token_event.skill_outcome == "perfect":
-			# Gold guarantees entry. The cabinet still chooses and runs its own bonus.
-			entry = _feature_entry_for_family(machine, family, definition, false, rng)
-			if entry.is_empty():
-				return _blocked_result(machine, normalized_action, stake, environment, "This machine has no bonus.")
-		else:
-			entry = {"classification": "zero_loss"}
-		entry["id"] = "token_" + str(token_event.skill_outcome)
-		Token.disarm(machine)
-		machine["token_cooldown"] = Token.RELOAD
-	else:
-		entry = _select_entry(machine, family, definition, rng, free_spin, resolved_item_effects)
-		entry = _apply_lucky_reel_grease_entry(machine, family, definition, rng, entry, normalized_action, stake_cost)
-		entry = _apply_cumquat_sandwich_entry(machine, family, definition, entry, normalized_action, stake_cost, free_spin)
+	entry = _select_entry(machine, family, definition, rng, free_spin, resolved_item_effects)
+	entry = _apply_lucky_reel_grease_entry(machine, family, definition, rng, entry, normalized_action, stake_cost)
+	entry = _apply_cumquat_sandwich_entry(machine, family, definition, entry, normalized_action, stake_cost, free_spin)
 	if audit_metrics_mode and family_id == "pinball":
 		grid = StateScript.blank_grid(int(machine.get("reel_count", 3)), int(machine.get("row_count", 1)))
 	else:
@@ -105,21 +88,23 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 			int(machine.get("row_count", 1))
 		)
 	grid = family.force_outcome_symbols(machine, grid, entry, rng, definition)
-	if not is_cheat and stake_cost > 0:
-		machine["token_cooldown"] = maxi(0, int(machine.get("token_cooldown", 0)) - 1)
-		if bool(entry.get("lucky_reel_grease_forced", false)):
-			machine["token_cooldown"] = 0
 	var classification := str(entry.get("classification", "zero_loss"))
-	var side_effects: Dictionary = {} if is_cheat else _derive_grid_side_effects(machine, grid, family_id, stake, entry, definition)
+	var side_effects: Dictionary = _derive_grid_side_effects(machine, grid, family_id, stake, entry, definition)
 	var side_grid: Variant = side_effects.get("grid", grid)
 	grid = side_grid as Array if audit_metrics_mode and typeof(side_grid) == TYPE_ARRAY else JsonCoerceScript._copy_array(side_grid)
 	var feature_triggered: bool = family.opens_feature(classification)
 	var active_bonus: Dictionary = {}
 	var headline_payout := 0
-	if is_cheat:
-		headline_payout = stake if token_event.skill_outcome == "close" else 0
-	elif not feature_triggered:
+	if not feature_triggered:
 		headline_payout = _grid_payout_for_family(family, grid, stake, stake_cost, machine, definition, entry)
+	var spring := {}
+	if (classification == "near_miss" or feature_triggered) and headline_payout == 0 and not free_spin \
+			and include_presentation_payload and not audit_metrics_mode and not entry.has("preserve_active_bonus") \
+			and (run_state == null or not run_state.challenge_cheat_actions_disabled()):
+		spring = Token.offer(machine, entry, resolved_item_effects, stops)
+		if not spring.is_empty():
+			Token.set_symbols(grid, entry, family_id == "buffalo", feature_triggered)
+			machine["slot_bonus_trigger_revealed"] = false
 	var immediate_payout := 0
 	machine["last_grid"] = grid
 	if family_id == "buffalo" and normalized_action == SPIN_ACTION and stake_cost > 0:
@@ -145,9 +130,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 		machine["last_bonus_complete"] = false
 
 	var base_bankroll_delta := immediate_payout - stake_cost
-	if is_cheat:
-		HeatScript.apply_token_heat(machine, resolved_item_effects, token_event)
-	var cross_effects: Dictionary = _slot_resolve_cross_effects(immediate_payout, stake, stake_cost, base_bankroll_delta, is_cheat, normalized_action, run_state, definition, environment, machine, resolved_item_effects)
+	var cross_effects: Dictionary = _slot_resolve_cross_effects(immediate_payout, stake, stake_cost, base_bankroll_delta, false, normalized_action, run_state, definition, environment, machine, resolved_item_effects)
 	var luck_payout_bonus := int(cross_effects.get("luck_payout_bonus", 0))
 	var item_payout_bonus := int(cross_effects.get("item_payout_bonus", 0))
 	var item_loss_reduction := int(cross_effects.get("item_loss_reduction", 0))
@@ -217,19 +200,13 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 			"machine": machine,
 			"result": _offscreen_spin_result(machine, entry, stake, stake_cost, immediate_payout, bankroll_delta, feature_triggered, environment, cross_effects),
 		}
-	machine["last_tease_events"] = [token_event] if is_cheat else ([{"type": "near_miss", "banner": "SO CLOSE"}] if classification == "near_miss" else [])
-	var animation_plan := _animation_plan(machine, finalized_classification, active_bonus, win_attribution, token_event)
+	machine["last_tease_events"] = [{"type": "near_miss", "banner": "SO CLOSE"}] if classification == "near_miss" else []
+	var animation_plan := _animation_plan(machine, finalized_classification, active_bonus, win_attribution, {}, spring)
 	if feature_triggered:
 		active_bonus["animation_duration_msec"] = int(animation_plan.get("feature_duration_msec", 0))
 		machine["active_bonus"] = active_bonus
 		machine["slot_bonus_trigger_revealed"] = false
-	machine["slot_animation_id"] = str(animation_plan.get("id", ""))
-	machine["slot_animation_duration_msec"] = int(animation_plan.get("duration_msec", 0))
-	machine["slot_animation_started_msec"] = 0
-	machine["slot_animation_plan"] = animation_plan.duplicate(true)
-	machine["slot_reel_stop_times"] = JsonCoerceScript._copy_array(animation_plan.get("reel_stop_times", []))
-	machine["slot_reel_timeline"] = JsonCoerceScript._copy_array(animation_plan.get("reel_timeline", []))
-	machine["slot_bonus_start_time"] = float(animation_plan.get("bonus_start_time", 0.0))
+	_apply_animation_plan_to_machine(machine, animation_plan)
 	var result: Dictionary = _spin_result(FunctionOptions.SlotSpinResultOptions.from({
 		"machine": machine,
 		"entry": entry,
@@ -245,11 +222,76 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 		"active_bonus": active_bonus,
 		"side_effects": side_effects,
 		"free_spin": free_spin,
-		"token_event": token_event,
 		"cross_effects": cross_effects,
 		"include_presentation_payload": include_presentation_payload,
 	}))
 	return {"machine": StateScript.normalize(machine) if normalize_machine else machine, "result": result}
+
+
+# The paid spin already owns the stake, stops, item effects and natural
+# result. Only its unplayed bonus can change. Ignoring the spring costs
+# nothing and never invokes this path.
+func _resolve_nudge(machine: Dictionary, ui: Dictionary, family, rng: RngStream, definition: Dictionary, environment: Dictionary, run_state: RunState, effects: Dictionary) -> Dictionary:
+	var stake := int(machine.get("last_stake_cost", 0))
+	if stake <= 0 or not Token.can_press(machine, ui) or (run_state != null and run_state.challenge_cheat_actions_disabled()):
+		return _blocked_result(machine, Token.ACTION, 0, environment, "Wait for a spring coin.")
+	var hit := Token.sample(machine.slot_animation_plan.spring, int(ui.nudge_ms))
+	var caught: bool = hit.skill_outcome == "perfect"
+	var natural := StateScript.active_bonus_incomplete(machine)
+	hit["busted"] = natural and not caught
+	var buffalo_game: bool = machine.type_id == "buffalo"
+	var entry := {"id":"nudge_miss", "classification":"zero_loss"}
+	var grid: Array = machine.last_grid.duplicate(true)
+	var bonus := {}
+	if caught:
+		if natural:
+			entry = {"id":machine.last_outcome_id, "classification":machine.last_classification}
+			bonus = machine.active_bonus
+		else:
+			entry = _feature_entry_for_family(machine, family, definition, false, rng)
+			if entry.is_empty():
+				return _blocked_result(machine, Token.ACTION, 0, environment, "No bonus on this reel.")
+			if buffalo_game:
+				# Reset the streak without advancing the Grand or paying another spin.
+				buffalo.record_paid_spin(machine, str(StateScript.selected_bet(machine).id), true)
+			Token.set_symbols(grid, entry, buffalo_game, true)
+			machine["last_grid"] = grid
+			bonus = family.open_feature(machine, entry, stake, rng, definition) if buffalo_game else family.open_feature(machine, stake, rng, definition, effects)
+		entry["id"] = "nudge_hit"
+	else:
+		Token.set_symbols(grid, entry, buffalo_game, false)
+		machine.erase("slot_pending_feature_alert")
+		machine.erase("slot_pending_feature_alert_msec")
+		machine.erase("slot_bonus_watchdog_since_msec")
+	machine["active_bonus"] = bonus if caught else {"active": false, "complete": true}
+	machine["last_bonus_mode"] = str(bonus.get("mode", ""))
+	machine["last_bonus_total"] = int(bonus.get("feature_total", 0))
+	machine["last_bonus_complete"] = false
+	machine["last_grid"] = grid
+	machine["last_outcome_id"] = entry.id
+	machine["last_classification"] = entry.classification
+	machine["last_tease_events"] = [hit]
+	machine["slot_bonus_trigger_revealed"] = false
+	machine.erase("slot_animation_resume_elapsed_msec")
+	var win := _win_attribution(machine, grid, machine.type_id, entry.classification, 0, stake, 0, caught, bonus, {}, entry)
+	_apply_win_attribution(machine, win)
+	var plan := _animation_plan(machine, entry.classification, bonus, win, hit)
+	if caught:
+		bonus["animation_duration_msec"] = int(plan.feature_duration_msec)
+	HeatScript.apply_token_heat(machine, effects, hit)
+	var costs := _slot_resolve_cross_effects(0, stake, 0, 0, true, Token.ACTION, run_state, definition, environment, machine, effects)
+	var delta := int(costs.security_bankroll_delta)
+	hit["heat"] = int(costs.suspicion_delta)
+	hit["security_cost"] = delta
+	_apply_animation_plan_to_machine(machine, plan)
+	machine["last_net"] = int(machine.last_net) + delta
+	var result := _spin_result(FunctionOptions.SlotSpinResultOptions.from({
+		"machine": machine, "entry": entry, "action_id": Token.ACTION, "stake": stake, "stake_cost": 0,
+		"payout": 0, "bankroll_delta": delta, "suspicion_delta": costs.suspicion_delta,
+		"environment": environment, "animation_plan": plan, "feature_triggered": caught,
+		"active_bonus": bonus, "token_event": hit, "cross_effects": costs,
+	}))
+	return {"machine": machine, "result": result}
 
 
 func _offscreen_spin_result(machine: Dictionary, entry: Dictionary, stake: int, stake_cost: int, payout: int, bankroll_delta: int, feature_triggered: bool, environment: Dictionary, cross_effects: Dictionary) -> Dictionary:
@@ -716,7 +758,7 @@ func _cells_sorted_by_reel(cells: Array) -> Array:
 	return result
 
 
-func _animation_plan(machine: Dictionary, classification: String, active_bonus: Dictionary, win_attribution: Dictionary, nudge: Dictionary = {}) -> Dictionary:
+func _animation_plan(machine: Dictionary, classification: String, active_bonus: Dictionary, win_attribution: Dictionary, nudge: Dictionary = {}, spring: Dictionary = {}) -> Dictionary:
 	var format_id := str(machine.get("format_id", "classic_3_reel"))
 	var reel_count := maxi(1, int(machine.get("reel_count", 3)))
 	var base := 0.86
@@ -733,27 +775,22 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 	var stop_times: Array = []
 	var timeline: Array = []
 	var tease_reel := reel_count - 1
-	var gold_tease: Dictionary = _gold_tease_profile(machine, classification, win_attribution) if nudge.is_empty() else {}
-	if not nudge.is_empty():
-		# Hold the exact strike, release the spring, then seat each reel in order.
-		base = Token.RELEASE_SEC + 0.26
-		step = 0.055
-		settle = 0.14
+	var gold_tease: Dictionary = _gold_tease_profile(machine, classification, win_attribution) if nudge.is_empty() and spring.is_empty() else {}
 	var gold_tease_reels: Array = JsonCoerceScript._copy_array(gold_tease.get("tease_reels", []))
 	var gold_tease_lookup: Dictionary = {}
 	for reel_value in gold_tease_reels:
 		gold_tease_lookup[int(reel_value)] = true
 	for reel_index in range(reel_count):
 		var stop_time := base + step * float(reel_index)
-		var tease := classification == "near_miss" and reel_index == tease_reel
+		var tease := spring.is_empty() and classification == "near_miss" and reel_index == tease_reel
 		if not gold_tease.is_empty():
 			tease = bool(gold_tease_lookup.get(reel_index, false))
 		if tease:
 			stop_time += 0.34 + 0.12 * float(int(gold_tease.get("coin_count", 1))) + 0.08 * float(reel_index)
 		stop_times.append(stop_time)
 		if not nudge.is_empty():
-			timeline.append({"reel": reel_index, "nudge_rows": int(machine.row_count),
-				"stop_time": stop_time, "settle_end": stop_time + settle})
+			stop_times[reel_index] = Token.SNAP_SEC
+			timeline.append({"reel": reel_index, "seated": true, "stop_time": Token.SNAP_SEC, "settle_end": Token.HOLD_SEC})
 			continue
 		var spin_up_end := 0.16 + 0.025 * float(reel_index)
 		var decel_start := maxf(spin_up_end + 0.10, stop_time - (0.68 if tease else 0.32))
@@ -772,6 +809,14 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 	var last_stop := float(stop_times[stop_times.size() - 1]) if not stop_times.is_empty() else base
 	var bonus_steps := maxi(0, int(active_bonus.get("total_steps", 0))) if not active_bonus.is_empty() else 0
 	var total := last_stop + settle
+	if not spring.is_empty():
+		spring["start"] = roundi(total * 1000.0)
+		spring["end"] = int(spring.start) + int(spring.pull) + int(spring.half) + 230
+		total = float(spring.end)*0.001 + Token.HOLD_SEC
+		timeline[-1]["drum_settle_end"] = timeline[-1].settle_end
+		timeline[-1]["settle_end"] = total
+	elif not nudge.is_empty():
+		total = Token.HOLD_SEC
 	var tier := str(win_attribution.get("tier", "none"))
 	var celebration_duration := _celebration_duration_msec(tier)
 	var celebration_start := total + WIN_REVEAL_BEAT_SEC
@@ -804,6 +849,11 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 	}
 	if not nudge.is_empty():
 		plan["nudge"] = nudge
+		plan["id"] = "nudge:" + id
+	elif not spring.is_empty():
+		plan["spring"] = spring
+		plan["bonus_start_time"] = celebration_start
+		plan["duration_msec"] = maxi(int(plan.duration_msec), ceili(celebration_start * 1000.0) + 100)
 	return _cap_buffalo_animation_plan(machine, plan)
 
 
@@ -1111,10 +1161,10 @@ func _message_for_spin(classification: String, payout: int, stake_cost: int, fea
 		var mode := str(active_bonus.get("mode", "bonus")).replace("_", " ")
 		if not nudge.is_empty():
 			if active_bonus.get("family") == "pinball":
-				return "Bullseye! Launch the ball."
+				return "Coin caught! Launch the ball."
 			if mode == "wheel":
-				return "Bullseye! Pick a trophy."
-			return "Bullseye! %s started." % mode.capitalize()
+				return "Coin caught! Pick a trophy."
+			return "Coin caught! %s started." % mode.capitalize()
 		return "%s started." % mode.capitalize()
 	if not nudge.is_empty():
 		return Token.feedback(nudge)
@@ -1145,8 +1195,8 @@ func _win_attribution(machine: Dictionary, grid: Array, family_id: String, class
 		"tier": "none",
 	}
 	match str(entry.get("id", "")):
-		"token_close", "token_miss":
-			result["reason"] = "Bet returned" if entry.id == "token_close" else "Nudge missed"
+		"nudge_miss":
+			result["reason"] = "Nudge missed"
 			return result
 	if feature_triggered:
 		var scatter_cells: Array = _placement_cells(forced_placement, trigger_symbol)

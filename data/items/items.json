@@ -967,7 +967,7 @@
     "icon_key": "lucky_reel_grease",
     "environment_prop": "token",
     "surface": "counter_case",
-    "description": "Widens the gold center for ten paid spins. Special near misses recharge Reel Nudge. Missing draws more heat.",
+    "description": "For ten paid spins, more spring coins appear and stay fully visible longer. Missing a nudge draws more heat.",
     "effect": {
       "active_item": true,
       "active_mode": "consumable",
@@ -1120,7 +1120,7 @@
     "icon_key": "split_reel_note",
     "environment_prop": "notepad",
     "surface": "counter_case",
-    "description": "Widens the gold center and blue rim on the nudge coin.",
+    "description": "Keeps the whole spring coin visible longer for a nudge.",
     "effect": {
       "active_item": true,
       "active_mode": "consumable",

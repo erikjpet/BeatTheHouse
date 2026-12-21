@@ -87,21 +87,18 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"surface_suppresses_game_result_burst": true,
 		"surface_action_bindings": {
 			"legal": {"action": "slot_spin", "index": 0},
-			"cheat": {"action": "slot_counterfeit", "index": 0},
 		},
 		"native_selected_surface_actions": _selected_actions(ui_state),
 		"surface_animation_channels": [spin_channel, feature_channel],
 		"surface_action_blocks": [
-			{"actions": ["slot_spin", "slot_counterfeit", "slot_token_drop"], "while_animation": "slot_spin"},
+			{"actions": ["slot_spin", "slot_bet", "slot_auto_toggle"], "while_animation": "slot_spin"},
 		],
 		"surface_audio": GameModule.surface_audio_spec({
 			"profile_id": "slot_machine:%s" % str(machine.get("machine_key", "")),
 			"selection_seed": run_state.seed_value if run_state != null else 1,
 			"action_cues": {
 				"slot_spin": "machine_button",
-				"slot_counterfeit": "machine_button",
-				"slot_token_drop": "machine_button",
-				"slot_token_cancel": "machine_button",
+				"slot_nudge": "machine_button",
 				"slot_auto_toggle": "machine_button",
 				"slot_bonus_left": "machine_button",
 				"slot_bonus_launch": "machine_button",
@@ -176,7 +173,6 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_win_reason": str(machine.get("slot_win_reason", "")),
 		"slot_celebration_tier": str(machine.get("slot_celebration_tier", "none")),
 		"slot_tease_events": JsonCoerceScript._copy_array(machine.get("last_tease_events", [])),
-		"slot_token_cooldown": int(machine.get("token_cooldown", 0)),
 		"slot_bonus_limit": SlotFamilyBuffalo.spins_left(machine) if machine.type_id == "buffalo" else 0,
 		"slot_jackpot_won": str(machine.get("slot_celebration_tier", "")) in ["jackpot", "grand"],
 		"slot_autoplay_active": bool(machine.get("slot_autoplay_active", false)),
@@ -536,7 +532,7 @@ func _selected_actions(ui_state: Dictionary) -> Array:
 	if action_id == "spin":
 		return ["slot_spin"]
 	if action_id == "counterfeit":
-		return ["slot_counterfeit"]
+		return ["slot_nudge"]
 	return []
 
 
@@ -689,12 +685,10 @@ func _audio_cues(machine: Dictionary) -> Array:
 	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
 	var hit: Dictionary = plan.get("nudge", {})
 	if not hit.is_empty():
-		var center: bool = hit.skill_outcome == "perfect"
-		var contact := "double_gold_coin_tease" if center else "gold_coin_tease" if hit.skill_outcome == "close" else "lose"
 		return [
-			{"phase":"spin_start", "cue_id":"lever_" + family if family != "pinball" else "lever", "marker":"pin"},
-			{"phase":"contact", "cue_id":contact, "time_sec":Token.CONTACT_SEC, "marker":"contact"},
-			{"phase":"reel_stop", "cue_id":"reel_stop_" + family, "time_sec":stops.back(), "marker":"catch"},
+			{"phase":"spin_start", "cue_id":"nudge", "marker":"release"},
+			{"phase":"contact", "cue_id":"double_gold_coin_tease" if hit.skill_outcome=="perfect" else "lose", "time_sec":0.10, "marker":"snap"},
+			{"phase":"reel_stop", "cue_id":"reel_stop_" + family, "time_sec":Token.SNAP_SEC, "marker":"catch"},
 		]
 	var cues: Array = [
 		{"phase": "spin_start", "cue_id": "lever" if family == "pinball" else "lever_" + family, "time_sec": 0.0, "marker": "spin_start"},
@@ -702,6 +696,13 @@ func _audio_cues(machine: Dictionary) -> Array:
 	]
 	for index in range(stops.size()):
 		cues.append({"phase": "reel_stop", "cue_id": "reel_stop_" + family, "time_sec": float(stops[index]), "reel_index": index, "marker": "reel_stop_%d" % index})
+	var spring: Dictionary = plan.get("spring", {})
+	if not spring.is_empty():
+		var start := float(spring.start)*0.001
+		cues.append({"phase":"spring", "cue_id":"slot_tease_slow_roll", "time_sec":start, "marker":"spring"})
+		cues.append({"phase":"crest", "cue_id":"gold_coin_tease", "time_sec":start+(int(spring.pull)-int(spring.half))*0.001, "marker":"crest"})
+		cues.append({"phase":"release", "cue_id":"slot_tease_resolve", "time_sec":float(spring.end)*0.001, "marker":"release"})
+		return cues
 	var tease_coin_count := int(plan.get("tease_coin_count", 0))
 	if tease_coin_count > 0:
 		var first_reel := clampi(int(plan.get("tease_first_coin_reel", 0)), 0, maxi(0, stops.size() - 1))

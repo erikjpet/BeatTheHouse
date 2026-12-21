@@ -87,15 +87,15 @@ links to its separate export verification scene.
 
 ### Slot support
 
-Reel Nudge moves a coin past a spring pin on the middle reel. Wait for the gold center to cross the pin, then tap the reels or press Nudge. Either direction counts. Watching the coin and backing out are free. Pressing costs the selected stake and freezes the contact point. The pin strikes, then the reels snap back to show the result. A center hit starts the cabinet's bonus at that stake. Pinball opens its own board. Buffalo Heritage grants free games. Ways and Link Arena draw from their usual mix of free games, Hold and Spin and the trophy pick. Winnings come from playing the bonus. The blue rim returns the bet. A miss loses it. Every press raises Heat before modifiers. A miss adds another 10 Heat. Reel Nudge recharges after eight paid spins. A forced near miss from Lucky Reel Grease recharges it early. Free games, autoplay and an outstanding jackpot handpay block the cheat.
+Reel Nudge appears during paid manual spins that roll a near miss or a natural bonus. The last coin tugs against a spring. Let it ride to keep the original result with no Heat. Press Nudge once while the entire coin is above the lip to lock in the cabinet bonus. An early or late press busts even a natural bonus. Pressing adds Heat and a miss adds another 10 before modifiers. There is no second wager. Play the actual Pinball board or Buffalo feature for winnings. Guaranteed awards, free spins, autoplay and challenges that disable cheats skip the spring.
 
 Buffalo counts paid spins separately for each cabinet and bet. A feature starts within 45 paid spins. A Grand still requires the cabinet’s jackpot rules.
 
 | Path | Responsibility |
 | --- | --- |
 | `scripts/games/slots/slot_room_game.gd` | Slot room state and previews before the playable cabinet loads. |
-| `scripts/games/slots/slot_token.gd` | Coin motion, contact grading and cooldown. |
-| `scripts/games/slots/slot_nudge_renderer.gd` | Spring pin, timing sights and contact feedback. |
+| `scripts/games/slots/slot_token.gd` | Spring motion, visible coin timing and reel placement. |
+| `scripts/games/slots/slot_nudge_renderer.gd` | Spring coin, reel socket, catch and recoil. |
 | `scripts/games/slots/slot_heat.gd` | Shared nudge Heat rules for previews and settlement. |
 | `scripts/games/slots/slot_bonus_recovery.gd` | Read-only compatibility projection for persisted bonus state. |
 | `scripts/games/slots/slot_catalog.gd` | Formats, families, math/cabinet/bonus variants, symbols, and content lookup. |

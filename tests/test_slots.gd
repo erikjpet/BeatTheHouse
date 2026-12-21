@@ -16,7 +16,7 @@ func _initialize() -> void:
 	for format_id in ["classic_3_reel", "line_5x3", "video_feature"]:
 		for family in ["buffalo", "pinball"]:
 			var machine := SlotMachineGenerator.new().build_machine_from_ids(game, {"type_id": family, "format_id": format_id}, rng)
-			_check_token(machine)
+			_check_nudge(machine)
 			if family == "buffalo":
 				_check_feature_limit(machine)
 	for layout in [PinballBoards.bumper_alley(), PinballBoards.lock_cascade(), PinballBoards.jackpot_works()]:
@@ -37,39 +37,39 @@ func _spin(machine: Dictionary, action := "spin", ui := {}) -> Dictionary:
 	}))
 
 
-func _check_token(machine: Dictionary) -> void:
-	var timing := Token.timing(machine, {})
-	var centre := int(timing.period) - int(timing.offset)
-	var gold := {"slot_token_time_msec": centre}
-	_require(not _spin(machine, Token.ACTION, gold).result.ok, "Unarmed token paid.")
-	var armed := machine.duplicate(true)
-	armed["token_armed"] = true
-	var hit := _spin(armed, Token.ACTION, gold)
-	var bonus: Dictionary = hit.machine.active_bonus
-	_require(hit.result.slot_feature_triggered and bonus.active and not bonus.complete and bonus.family == machine.type_id, "Gold did not open the cabinet bonus.")
-	_require(not hit.result.slot_jackpot_won and hit.result.slot_payout == 0 and hit.result.slot_net == -2 and bonus.stake == 2, "Gold must charge one wager and leave winnings to the bonus.")
-	_require(hit.machine.slot_win_kind == "feature" and hit.machine.slot_win_count >= 3, "Gold did not land the bonus symbols.")
-	_require(hit.machine.token_cooldown == Token.RELOAD and not _spin(hit.machine, Token.ACTION, gold).result.ok, "Token could be reused during a bonus.")
-	if machine.type_id == "pinball":
-		var boards := {"classic_3_reel": "em_bumper_drop", "line_5x3": "lane_multiball", "video_feature": "video_feature"}
-		_require(bonus.mode == boards[machine.format_id] and not bonus.launch_in_progress, "Wrong board or ball already launched.")
-	else:
-		var modes := ["free_games"] if machine.format_id == "classic_3_reel" else ["free_games", "hold_and_spin", "wheel"]
-		_require(bonus.mode in modes, "Buffalo opened an unsupported bonus.")
-	var play := resolver.resolve_bonus_action_owned(hit.machine, "slot_bonus_launch", rng, game)
-	_require(play.result.ok and play.result.stake == 0 and play.result.slot_bonus_family == machine.type_id, "The unlocked bonus could not be played for free.")
-	var blue := _spin(armed, Token.ACTION, {"slot_token_time_msec": centre + int(timing.gold) + 1})
-	var red := _spin(armed, Token.ACTION, {"slot_token_time_msec": centre - int(timing.period) / 2})
-	var rim: Dictionary = blue.machine.slot_animation_plan.nudge
-	var miss: Dictionary = red.machine.slot_animation_plan.nudge
-	_require(not rim.early and miss.early and rim.skill_outcome == "close" and miss.skill_outcome == "miss", "Nudge lost its timing feedback.")
-	_require(absf(rim.position) > rim.center and absf(rim.position) <= rim.rim and absf(miss.position) > miss.rim, "Pin contact disagrees with the awarded outcome.")
-	var reverse := Token.grade(timing,centre+int(timing.period))
-	_require(reverse.skill_outcome == "perfect" and is_zero_approx(reverse.position), "Return pass could not score a center hit.")
-	_require(blue.result.slot_net == 0 and red.result.slot_net == -2, "Blue or red paid the wrong amount.")
-	_require(not blue.result.slot_feature_triggered and not red.result.slot_feature_triggered, "A missed token started a bonus.")
-	_require(red.result.deltas.suspicion_delta > hit.result.deltas.suspicion_delta and hit.result.deltas.suspicion_delta > 0, "Token heat did not reflect risk.")
-	_require(not _spin(machine, "nudge").result.ok, "Legacy nudge bypassed the pin.")
+func _check_nudge(machine: Dictionary) -> void:
+	_require(not _spin(machine, Token.ACTION).result.ok, "Idle nudge placed a wager.")
+	var pinball: bool = machine.type_id == "pinball"
+	var tables: Dictionary = game.slot_buffalo_config.outcome_tables
+	var key := "video_feature" if machine.format_id == "video_feature" else "base"
+	var table: Array = game.slot_pinball_config.outcome_table if pinball else tables[key]
+	var original := table.duplicate(true)
+	for natural in [false,true]:
+		var id := ("bonus" if pinball else "free_games") if natural else "near_miss"
+		table.assign(original.filter(func(item): return item.id == id))
+		var paid := _spin(machine)
+		table.assign(original)
+		var rolled: Dictionary = paid.machine
+		var spring: Dictionary = rolled.slot_animation_plan.get("spring", {})
+		_require(not spring.is_empty() and paid.result.slot_feature_triggered == natural, "Untouched tease changed the natural result.")
+		if spring.is_empty():
+			continue
+		var crest := int(spring.start)+int(spring.pull)
+		var press := {"nudge_spin": rolled.slot_animation_id, "nudge_ms": crest}
+		_require(not _spin(rolled,Token.ACTION,{"nudge_spin": "old", "nudge_ms": crest}).result.ok, "Stale press changed another spin.")
+		var hit := _spin(rolled,Token.ACTION,press)
+		var bonus: Dictionary = hit.machine.active_bonus
+		_require(hit.result.slot_feature_triggered and bonus.active and bonus.family == machine.type_id and bonus.stake == 2, "Catch did not start the cabinet bonus.")
+		if natural:
+			_require(bonus.mode == rolled.active_bonus.mode, "A catch rerolled a natural bonus.")
+		_require(hit.machine.slot_win_count >= 3 and hit.machine.slot_win_kind == "feature", "Catch did not land the winning symbols.")
+		_require(hit.result.slot_stake_cost == 0 and hit.result.slot_net == 0 and hit.machine.spin_count == rolled.spin_count and hit.machine.coin_in == rolled.coin_in, "Nudge charged a second spin.")
+		_require(not _spin(hit.machine, Token.ACTION, press).result.ok, "Nudge could be repeated.")
+		var miss := _spin(rolled,Token.ACTION,{"nudge_spin": rolled.slot_animation_id, "nudge_ms": spring.start})
+		_require(not miss.machine.active_bonus.active and not miss.result.slot_feature_triggered and miss.machine.last_net == -2 and miss.result.slot_net == 0, "Miss failed to bust the original stake.")
+		_require(miss.machine.slot_animation_plan.nudge.busted == natural, "Lost natural bonus not identified.")
+		_require(miss.result.deltas.suspicion_delta > hit.result.deltas.suspicion_delta and hit.result.deltas.suspicion_delta > 0, "Nudge Heat did not reflect risk.")
+		_require(not _spin(rolled,Token.ACTION,{"nudge_spin": rolled.slot_animation_id, "nudge_ms": spring.end}).result.ok, "A finished spin could be changed.")
 
 
 func _check_feature_limit(machine: Dictionary) -> void:

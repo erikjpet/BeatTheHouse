@@ -916,9 +916,9 @@ func play_slot_button(action: String = "", slot_state: Dictionary = {}) -> void:
 		return
 	_ensure_players()
 	var profile := _slot_audio_profile(slot_state)
-	var event_id := str(profile.get("nudge_button_event", "nudge")) if action == "slot_token_drop" else str(profile.get("button_event", "button"))
+	var event_id := str(profile.get("nudge_button_event", "nudge")) if action == "slot_nudge" else str(profile.get("button_event", "button"))
 	var pitch := float(profile.get("button_pitch", 1.0))
-	if action == "slot_token_drop":
+	if action == "slot_nudge":
 		pitch = float(profile.get("nudge_button_pitch", 0.86))
 	_play(event_id, -5.0, pitch)
 

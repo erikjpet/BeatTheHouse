@@ -143,19 +143,13 @@ func _check_reel_nudge(app: FoundationMain) -> String:
 	var before := run.bankroll
 	var chips := run.grand_casino_chips
 	var count := int(slot._read_machine(env).get("spin_count", 0))
-	app._on_game_surface_action("slot_counterfeit", 0)
-	if slot.surface_state(run, env).get("slot_token", {}).is_empty():
-		return "Reel Nudge did not arm at the cabinet."
-	app._on_game_surface_action("slot_token_cancel", 0)
-	if run.bankroll != before or run.grand_casino_chips != chips or slot._read_machine(env).get("token_armed", false):
-		return "Backing out of Reel Nudge consumed a wager or left the slot armed."
-	app._on_game_surface_action("slot_counterfeit", 0)
-	app._on_game_surface_action("slot_token_drop", 0)
+	app._on_game_surface_action("slot_nudge", 0)
+	if run.bankroll != before or run.grand_casino_chips != chips or int(slot._read_machine(env).spin_count) != count:
+		return "Idle nudge started a wager."
+	app._on_game_surface_action("slot_spin", 0)
 	var machine := slot._read_machine(env)
-	if int(machine.spin_count) != count + 1 or int(machine.get("token_cooldown", 0)) <= 0:
-		return "A paid nudge did not settle exactly one spin and start the cooldown."
-	if machine.get("token_armed", false) or run.bankroll != before + int(machine.last_net) or run.grand_casino_chips != chips:
-		return "Reel Nudge did not settle in the current cabinet currency."
+	if int(machine.spin_count) != count + 1 or run.bankroll != before + int(machine.last_net) or run.grand_casino_chips != chips:
+		return "Paid spin did not settle once in the current cabinet currency."
 	return ""
 
 

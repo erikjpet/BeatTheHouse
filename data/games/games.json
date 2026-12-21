@@ -2892,7 +2892,7 @@
       {
         "id": "counterfeit",
         "label": "Reel Nudge",
-        "summary": "Press Nudge when the pin lines up with the coin's gold center to play the bonus. The blue rim returns your bet. A miss loses it and adds extra heat.",
+        "summary": "Let the spring coin ride to keep your spin. Nudge only when the entire coin is visible to lock in the bonus. Mistime it and even a winning spin busts. Nudging adds Heat.",
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 18

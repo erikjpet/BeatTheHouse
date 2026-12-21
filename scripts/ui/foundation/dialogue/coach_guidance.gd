@@ -649,6 +649,13 @@ func sync_talk_dock_coach_avoid_rect() -> void:
 		anchor_rect = app.room_focus_stage.price_screen.get_global_rect()
 		focus_x_hint = anchor_rect.get_center().x
 		focus_boundary_id = "vince_price_screen"
+	# A visitor can arrive mid-spin. Keep the cabinet's right-hand control
+	# reachable throughout the spin, including the short spring-coin catch.
+	if app.current_screen == FoundationMain.SCREEN_GAME and app.current_game is SlotGame \
+			and app.game_surface_canvas != null and app.game_surface_canvas.visible:
+		anchor_rect = app.game_surface_canvas.global_rect_for_design_rect(Rect2(510,451,355,70))
+		focus_x_hint = anchor_rect.get_center().x
+		focus_boundary_id = "slot_controls"
 	var boundary_key := "%s|%s|%s" % [event_id, focus_boundary_id if not focus_boundary_id.is_empty() else "none", app.current_screen]
 	var protected_rects := _scenario_talk_dock_protected_rects()
 	if poker_table_talk or craps_table_talk:

@@ -459,6 +459,11 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 			session["selected_stake"] = selected_stake
 	if surface_action == "video_poker_mark":
 		session["reduce_motion"] = _foundation._reduce_motion_enabled()
+	if surface_action == "slot_nudge" and _foundation.game_surface_canvas != null:
+		# Seal the displayed spin and sample before the wager host does any work.
+		var displayed: Dictionary = _foundation.game_surface_canvas.state
+		session["nudge_spin"] = str(displayed.get("slot_animation_id", ""))
+		session["nudge_ms"] = int(displayed.get("slot_spin_elapsed_msec", -1))
 	ledger = _foundation.ActionAuthorityScript.stage_session_cow(ledger, session)
 	_sealed_action_host_store_ledger(candidate, ledger)
 	var command: Dictionary = _foundation.current_game.surface_action_command(surface_action, index, confirm_requested, session, candidate, candidate.current_environment)

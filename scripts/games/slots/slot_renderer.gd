@@ -39,12 +39,19 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 	elif pin:
 		playfield.draw(s,cab,state.slot_active_bonus)
 	else:
-		var armed := not _read_dict(state.get("slot_token", {})).is_empty()
-		var strike: Dictionary = state.get("slot_animation_plan", {}).get("nudge", {})
-		if armed or (not strike.is_empty() and not sig.result_reveal_ready):
-			sig.result_reveal_ready = false
+		var plan: Dictionary = state.get("slot_animation_plan", {})
+		var spring: Dictionary = plan.get("spring", {})
+		var hit: Dictionary = plan.get("nudge", {})
+		if not sig.result_reveal_ready and (not spring.is_empty() or not hit.is_empty()):
+			var frame := int(state.get("slot_spin_elapsed_msec", ms)) if not spring.is_empty() else ms
+			var release := frame - int(spring.get("end", 0))
+			sig["hide_coin"] = release < int(Token.SNAP_SEC*1000)
 			_drums(s,state,definition,ms,sig)
-			Nudge.draw(s,cab,state,reels,{} if armed else strike,ms)
+			if not hit.is_empty() or frame >= int(spring.start):
+				Nudge.draw(s,cab,state,reels,spring,hit,frame)
+			else:
+				_lightbox(s,state,{},sig)
+				_console(s,state,{},sig)
 			return true
 		var active: Dictionary = state.get("slot_active_bonus",{}) if state.get("slot_active_bonus_active",false) else {}
 		var wheel: bool = active.get("mode","")=="wheel"
@@ -93,7 +100,8 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 			hint = "8 gold = Coin Link"
 		if cab.buffalo:
 			var left := int(state.get("slot_bonus_limit",45))
-			hint = "BONUS NEXT SPIN" if left==1 else "Bonus within %d spins"%left
+			if ready or not state.get("slot_animation_plan",{}).has("spring"):
+				hint = "BONUS NEXT SPIN" if left==1 else "Bonus within %d spins"%left
 		s.surface_label_centered_plain(hint,Rect2(x+4,303,170,24),13,WHITE)
 		s.surface_label_centered_plain("Center line pays" if classic else "Fill for Grand" if cab.buffalo else "Wilds substitute",Rect2(x+4,328,170,23),13,cab.second)
 	else:
@@ -131,11 +139,9 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 		color = GOLD
 	elif int(state.get("slot_free_spins",0))>0:
 		msg = "%d free spins left"%int(state.slot_free_spins)
-	elif state.get("slot_outcome_id","") in ["token_miss","token_close"]:
-		var hit: Dictionary = state.get("slot_animation_plan",{}).get("nudge",{})
-		var missed: bool = state.slot_outcome_id == "token_miss"
-		msg = Token.feedback(hit) if not hit.is_empty() else ("Missed" if missed else "Bet returned")
-		color = Cabinet.RED if missed else Nudge.BLUE
+	elif state.get("slot_outcome_id","") == "nudge_miss":
+		msg = Token.feedback(state.slot_animation_plan.nudge) if state.get("slot_animation_plan",{}).has("nudge") else "Nudge missed"
+		color = Cabinet.RED
 	elif payout>0:
 		msg = "BET BACK  +1" if state.get("slot_outcome_id","")=="replay" and net==1 else "WIN  "+_amount(payout)
 		if str(state.get("slot_celebration_tier","")).contains("jackpot"):
@@ -174,7 +180,6 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 		return
 	var options: Array = state.get("slot_bet_options",[])
 	var auto := bool(state.get("slot_autoplay_active",false))
-	var reload := int(state.get("slot_token_cooldown",0))
 	var span := 411.0/maxi(1,options.size())
 	for i in options.size():
 		var item: Dictionary = options[i]
@@ -183,9 +188,7 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 	cab.key(s,Rect2(496,456,111,60),"STOP" if auto else "AUTO","","slot_auto_toggle",0,Cabinet.RED if auto else cab.main,ready or auto)
 	var free := int(state.get("slot_free_spins",0))>0
 	var can_spin := ready and not auto and (free or int(state.bankroll)>=int(state.slot_selected_bet))
-	var label := "NUDGE" if reload==0 else "%d SPINS"%reload
-	cab.key(s,Rect2(613,456,110,60),label,"CHEAT" if reload==0 else "TO NUDGE","slot_counterfeit",0,Cabinet.RED,can_spin and bool(state.get("slot_token_enabled",false)),true)
-	cab.key(s,Rect2(729,456,152,60),"FREE SPIN" if free else "SPIN","","slot_spin",0,GOLD,can_spin,true)
+	cab.key(s,Rect2(613,456,268,60),"FREE SPIN" if free else "SPIN","","slot_spin",0,GOLD,can_spin,true)
 	if cab.edition==0:
 		cab.handle(s,float(state.get("slot_handle_distance",0)),can_spin)
 
@@ -247,6 +250,10 @@ func _drums(s, state: Dictionary, definition: Dictionary, ms: int, sig: Dictiona
 			var index := prior_row if old else src
 			var symbol := _visible_symbol(strips,stops,source,col,index,rows,true)
 			symbol = _buffalo_display_symbol(family,symbol,source,col,index,true,ms,phase!="settled")
+			if sig.get("hide_coin",false) and not old and index >= 0 and index < rows:
+				var goal := cols/2 + 1
+				if (col == goal and index == rows/2) or (symbol in ["PINBALL","GOLD_TOKEN"] and index != rows/2):
+					symbol = "BLANK" if not cab.buffalo or col == goal else "J"
 			var hit := show and wins.has(_cell_key(col,row))
 			# Roll the whole face around the lip. At rest each cell has
 			# exactly its full height, with no adjacent row peeking in.
@@ -328,19 +335,12 @@ func _celebrate(s, ms: int, state: Dictionary, sig: Dictionary) -> void:
 func _reel_motion(entry: Dictionary, time_msec: int) -> Dictionary:
 	var t := float(maxi(0, time_msec)) / 1000.0
 	var reel_index := int(entry.get("reel", 0))
-	if entry.has("nudge_rows"):
-		# Keep the previous faces under the pin. A short spring return then
-		# exchanges just one window of symbols and catches on the detent.
-		var rows := int(entry.nudge_rows)
-		var p := smoothstep(Token.RELEASE_SEC, float(entry.stop_time), t)
-		var q := clampf(inverse_lerp(float(entry.stop_time), float(entry.settle_end), t),0.0,1.0)
-		var kick := sin(q*TAU)*(1.0-q)*0.15
-		return {"reel":reel_index, "phase":"settled" if q>=1 else "nudge", "travel":rows,
-			"scroll_cells":-rows*(1.0-p)+kick, "blur":0.42*sin(PI*p)}
+	if entry.get("seated",false):
+		return {"reel":reel_index, "phase":"settled", "travel":0, "scroll_cells":0.0, "blur":0.0}
 	var spin_up_end := maxf(0.01, float(entry.get("spin_up_end", 0.16)))
 	var decel_start := maxf(spin_up_end, float(entry.get("decel_start", spin_up_end + 0.2)))
 	var stop_time := maxf(decel_start + 0.01, float(entry.get("stop_time", decel_start + 0.3)))
-	var settle_end := maxf(stop_time + 0.01, float(entry.get("settle_end", stop_time + 0.2)))
+	var settle_end := maxf(stop_time + 0.01, float(entry.get("drum_settle_end", entry.get("settle_end", stop_time + 0.2))))
 	var tease := bool(entry.get("tease", false))
 	var power := 3.3 if tease else 2.0
 	var coast := stop_time-decel_start
