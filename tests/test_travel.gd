@@ -1176,6 +1176,33 @@ func _check_map_route_gestures(app) -> String:
 	if selected_pin == null or selected_pin.mouse_filter != Control.MOUSE_FILTER_IGNORE \
 			or selected_pin.focus_mode != Control.FOCUS_ALL:
 		return "The venue pin must pass pointer gestures to the map and keep keyboard focus."
+	var before_pinch: float = city.camera.size
+	var anchor: Vector2 = city.size * 0.75
+	if controller._detail_popup_contains_local_position(anchor):
+		anchor.x = city.size.x * 0.25
+	var first := InputEventScreenTouch.new()
+	first.index = 2
+	first.position = anchor
+	first.pressed = true
+	var second := first.duplicate() as InputEventScreenTouch
+	second.position += Vector2(40,0)
+	second.index = 5
+	for finger in [first,second]:
+		app._on_world_map_holder_gui_input(finger)
+	var pinch := InputEventScreenDrag.new()
+	pinch.index = second.index
+	pinch.position = anchor + Vector2(80,0)
+	app._on_world_map_holder_gui_input(pinch)
+	city.finish_pinch()
+	if city.camera.size >= before_pinch:
+		return "Spreading fingers did not zoom in."
+	pinch.position = second.position
+	app._on_world_map_holder_gui_input(pinch)
+	for finger in [first,second]:
+		finger.pressed = false
+		app._on_world_map_holder_gui_input(finger)
+	if not is_equal_approx(city.camera.size, before_pinch) or city.city_drag or app.selected_world_map_node_id != destination:
+		return "Pinching back or lifting fingers triggered a selection or left a drag active."
 	var alternate := ""
 	for id: String in city.route_options:
 		if id != destination:
@@ -1205,13 +1232,20 @@ func _check_roadside_map_scout(app) -> String:
 	app.run_state.add_item("roadside_map")
 	if not app.open_world_map():
 		return "Could not open the city to choose a destination."
-	var menu: PopupMenu = app.city_destinations_menu.get_popup()
+	var controls = app.city_map_controls
 	var listed: Array = []
-	for i in menu.item_count:
-		listed.append(menu.get_item_metadata(i))
-	if listed != app.world_map_nodes_layer.snapshot.travel_enabled_node_ids or not listed.has(SCOUT_STOP):
-		return "The destinations menu must offer the currently reachable stops."
-	menu.index_pressed.emit(listed.find(SCOUT_STOP))
+	for button: Button in controls.destinations:
+		if not button.visible:
+			continue
+		var id: String = button.get_meta("node_id")
+		listed.append(id)
+		var choice: Dictionary = app._travel_choice(id)
+		var option: Dictionary = controls.options[listed.size() - 1]
+		if option.cost != choice.cost or option.travel_minutes != choice.travel_minutes:
+			return "The destination button quote disagrees with the travel decision."
+	if listed != app.world_map_nodes_layer.snapshot.travel_enabled_node_ids.slice(0, 3) or not listed.has(SCOUT_STOP):
+		return "The destination buttons must offer the currently reachable stops."
+	controls.destinations[listed.find(SCOUT_STOP)].pressed.emit()
 	if app.selected_world_map_node_id != SCOUT_STOP or not app.world_map_detail_label.is_visible_in_tree() or not app._pending_player_map_travel.is_empty():
 		return "Choosing a destination must preview it and wait for Travel confirmation."
 	var scout: Dictionary = app._travel_choice(SCOUT_STOP).get("preview", {})
@@ -1228,12 +1262,11 @@ func _check_roadside_map_scout(app) -> String:
 	if not city._active_city():
 		return "The motel scout requires the playable city."
 	# Switch routes before the camera reaches its requested angle.
-	var angles: PopupMenu = app.city_view_menu.get_popup()
-	angles.id_pressed.emit(5)
-	angles.id_pressed.emit(3)
-	angles.id_pressed.emit(1)
+	controls.orbit.pressed.emit()
+	city.orbit_from(city.view_angles(), Vector2(-30,20))
+	city.finish_orbit()
 	var chosen: Vector2 = city.view_angles()
-	if chosen != Vector2(city.DEFAULT_TILT + 8, city.DEFAULT_BEARING + 15):
+	if chosen.x <= city.DEFAULT_TILT or chosen.y <= city.DEFAULT_BEARING:
 		return "The map angle controls did not apply the requested tilt and bearing."
 	app._clear_world_map_selection()
 	if not city.buildings.faded.is_empty():
@@ -1245,7 +1278,7 @@ func _check_roadside_map_scout(app) -> String:
 		return "The route preview changed the player's chosen viewing angle."
 	if not _faded_buildings_block_only_selection(city, SCOUT_STOP):
 		return "The motel preview did not limit the cutaway to its selected silhouette and blockers."
-	angles.id_pressed.emit(5)
+	controls.orbit.pressed.emit()
 	city.fit_selection(false)
 	# Each pump site needs a working entrance whichever tenant the seed assigns.
 	var streets: Dictionary = city.survey.data
@@ -1294,7 +1327,7 @@ func _check_roadside_map_scout(app) -> String:
 	# Further outward zoom must preserve the stop being inspected.
 	var controller = app.world_map_overlay_controller
 	var layout_size: Vector2 = controller.button_layout_size
-	var menu_items: int = app.city_destinations_menu.get_popup().item_count
+	var route_count: int = controls.options.size()
 	city.begin_navigation_drag(city.size * 0.5)
 	var drag := InputEventMouseMotion.new()
 	drag.position = city.size * 0.45
@@ -1302,7 +1335,7 @@ func _check_roadside_map_scout(app) -> String:
 	app._on_world_map_holder_gui_input(drag)
 	city.end_navigation_drag()
 	await process_frame
-	if controller.button_layout_size != layout_size or app.city_destinations_menu.get_popup().item_count != menu_items:
+	if controller.button_layout_size != layout_size or controls.options.size() != route_count:
 		return "Panning the map changed the destination controls."
 	var inspected: Vector3 = city.center
 	city.zoom_map(-1)
@@ -1323,8 +1356,19 @@ func _check_roadside_map_scout(app) -> String:
 		var option: Dictionary = city.nodes_by_id_cache[id]
 		if city.route_options.has(id) != (id != app.run_state.current_world_node_id() and bool(option.get("travel_enabled",false))):
 			return "Route previews do not match the available travel choices."
-		if not city.overview_points.has(city.survey.pin(city._archetype(id))):
-			return "The overview omitted a revealed stop: %s." % id
+		if (option.current or option.travel_enabled) and not city.overview_points.has(city.survey.pin(city._archetype(id))):
+			return "The route view omitted a reachable stop: %s." % id
+	controls.full.pressed.emit()
+	city._settle_camera()
+	if not city.whole_city_active:
+		return "The full city button did not change framing."
+	for site: Dictionary in city.survey.data.sites.values():
+		if not city.camera.is_position_in_frustum(Vector3(site.door[0], 3, site.door[1])):
+			return "The city overview missed a possible venue."
+	controls.routes.pressed.emit()
+	city._settle_camera()
+	if not city.overview_active or not app.selected_world_map_node_id.is_empty():
+		return "Routes did not restore the current travel choices."
 	var gesture_failure := _check_map_route_gestures(app)
 	if not gesture_failure.is_empty():
 		return gesture_failure

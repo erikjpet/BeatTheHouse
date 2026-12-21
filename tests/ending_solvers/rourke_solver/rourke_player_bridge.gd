@@ -111,13 +111,10 @@ func _visible_map(screen: Dictionary, buttons: Array) -> void:
 	var map := _dict(screen.get("world_map", {}))
 	var selected := str(map.get("selected_node_id", ""))
 	var detail_visible := bool(screen.get("world_map_detail_popup_visible", false))
-	var menu := _destination_popup()
 	var listed := {}
-	if menu != null:
-		for index in menu.item_count:
-			if not menu.is_item_disabled(index):
-				listed[str(menu.get_item_metadata(index))] = menu.get_item_text(index)
-		map["destination_menu_visible"] = true
+	for button: Button in app.city_map_controls.destinations:
+		if _control_is_rendered(button) and not button.disabled:
+			listed[button.get_meta("node_id")] = button.accessibility_name
 	var live_markers := {}
 	for button in buttons:
 		var button_name := str(button.get("id", "")).get_file()
@@ -148,29 +145,16 @@ func _visible_map(screen: Dictionary, buttons: Array) -> void:
 		screen.erase("world_map_detail_text")
 
 
-func _destination_popup() -> PopupMenu:
-	var button := app.get("city_destinations_menu") as MenuButton
-	if not _control_is_rendered(button):
-		return null
-	var menu := button.get_popup()
-	return menu if menu.visible and menu.size.x > 0 and menu.size.y > 0 else null
-
-
 func _choose_destination(node_id: String) -> Dictionary:
-	var popup := _destination_popup()
-	if popup == null:
-		return {"ok": false, "reason": "The Destinations list is closed."}
-	for index in popup.item_count:
-		if popup.is_item_disabled(index) or str(popup.get_item_metadata(index)) != node_id:
+	for button: Button in app.city_map_controls.destinations:
+		if not _control_is_rendered(button) or button.disabled or button.get_meta("node_id") != node_id:
 			continue
-		# Popup windows miss synthetic keyboard events sent to the root viewport.
-		popup.hide()
-		popup.index_pressed.emit(index)
+		await _push_mouse_click(button.get_global_rect().get_center(), false)
 		await _wait_frames(POST_INPUT_SETTLE_FRAMES)
 		var screen := _dict(_public_observation().get("screen", {}))
 		var selected := str(_dict(screen.get("world_map", {})).get("selected_node_id", ""))
 		return {"ok": selected == node_id, "reason": "" if selected == node_id else "The listed route did not open."}
-	return {"ok": false, "reason": "The destination is unavailable in the open list."}
+	return {"ok": false, "reason": "No visible destination button for that stop."}
 
 
 func _visible_game(source: Dictionary, game_actions: Array) -> Dictionary:
