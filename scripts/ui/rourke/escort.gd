@@ -169,7 +169,9 @@ func present(option: Dictionary, review: String) -> bool:
 		"search", "final":
 			round_index = Model.trick_index(run.narrative_flags)
 			selected_id = str(choices[0].id)
-			if choices[0].get("already_scored", false):
+			# Room popups can omit choice metadata. The saved counter also
+			# covers older completed games and direct starts at the table.
+			if round_index >= ROUNDS:
 				passing = false
 				title_label.text = "Your seat is ready"
 				prompt_label.text = "Your earlier results are saved."
