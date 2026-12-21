@@ -204,6 +204,7 @@ var _native_stem_decode_result: Dictionary = {}
 var _native_stem_decode_cancelled := false
 var _pending_native_music: Dictionary = {}
 var _web_travel_prepared_key := ""
+var _web_score_profiles: Dictionary = {}
 var _crt_title_master_thread: Thread
 var _crt_title_preparation_cancelled := false
 var _thread_cache_key: String = ""
@@ -3408,6 +3409,10 @@ func _music_profile_from_environment(environment: Dictionary, heat_level: int) -
 
 func _ambient_cache_key(profile: Dictionary) -> String:
 	var authored_track_id := str(profile.get("authored_track_id", ""))
+	# All generated variants use the same packaged Web score. A change
+	# of scenario must not restart it or load a second copy.
+	if authored_track_id.is_empty() and WebAudioBridgeScript.available():
+		return "web:%d:%s" % [AMBIENT_VERSION, str(profile.get("archetype_id", ""))]
 	return "stem:%d:%s:%s:%s" % [
 		AMBIENT_VERSION,
 		str(profile.get("archetype_id", "")),
@@ -4482,11 +4487,24 @@ func _web_playback_strides(stems: Dictionary, layers: Dictionary, bars: int) -> 
 	return strides
 
 
+# The Web renderer bakes the archetype before the run rolls scenarios
+# or a jazz variant. Use that score for stem validation and bar cues.
+# The live room still supplies volume, ambience, state and effects.
+func _web_score_profile(profile: Dictionary) -> Dictionary:
+	if _web_score_profiles.is_empty():
+		var rooms: Variant = JSON.parse_string(FileAccess.get_file_as_string(ContentLibrary.ENVIRONMENT_ARCHETYPES_PATH))
+		if rooms is Array:
+			for room: Dictionary in rooms:
+				room["archetype_id"] = room.id
+				_web_score_profiles[room.id] = _music_profile_from_environment(room, 0)
+	return _web_score_profiles.get(profile.archetype_id, profile)
+
+
 func _prebuilt_web_procedural_stem_set(profile: Dictionary) -> Dictionary:
 	var archetype_id := str(profile.get("archetype_id", "")).strip_edges()
 	if archetype_id.is_empty() or archetype_id != archetype_id.validate_filename():
 		return {}
-	var context := _ambient_generation_context(profile)
+	var context := _ambient_generation_context(_web_score_profile(profile))
 	var rate := int(SAMPLE_RATE / AMBIENT_RENDER_STRIDE_FRAMES)
 	var frames := int(context.frames / AMBIENT_RENDER_STRIDE_FRAMES)
 	var stems := {}
