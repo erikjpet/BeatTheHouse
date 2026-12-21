@@ -799,7 +799,7 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 			# A press continues the moving drum. The other reels remain latched.
 			stop_times.append(Token.SNAP_SEC if reel_index == tease_reel else 0.0)
 			timeline.append({"reel": reel_index, "seated": true, "stop_time": stop_times.back(),
-				"settle_end": Token.SNAP_SEC + Token.SETTLE_SEC if reel_index == tease_reel else 0.0})
+				"settle_end": Token.SNAP_SEC + Token.SETTLE_SEC + Token.RESULT_HOLD_SEC if reel_index == tease_reel else 0.0})
 			continue
 		if peek:
 			var previous := float(timeline[-1].settle_end) if not timeline.is_empty() else 0.0
@@ -857,10 +857,10 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 	}
 	if not nudge.is_empty():
 		plan["nudge"] = nudge
-		plan["bonus_start_time"] = celebration_start
 		plan["id"] = "nudge:" + id
 	elif not spring.is_empty():
 		plan["spring"] = spring
+	if not spring.is_empty() or not nudge.is_empty():
 		plan["bonus_start_time"] = celebration_start
 		plan["duration_msec"] = maxi(int(plan.duration_msec), ceili(celebration_start * 1000.0) + 100)
 	return _cap_buffalo_animation_plan(machine, plan)

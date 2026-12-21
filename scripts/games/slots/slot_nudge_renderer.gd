@@ -4,6 +4,7 @@ extends RefCounted
 
 const Token := preload("res://scripts/games/slots/slot_token.gd")
 const Cabinet := preload("res://scripts/games/slots/slot_cabinet.gd")
+const MINT := Color("#81ffca")
 
 
 static func apply(sig: Dictionary, state: Dictionary, plan: Dictionary, ms: int) -> void:
@@ -24,7 +25,12 @@ static func apply(sig: Dictionary, state: Dictionary, plan: Dictionary, ms: int)
 	sig["nudge_live"] = live
 	sig["cue"] = live and frame >= int(spring.bell) and sample.skill_outcome == "perfect"
 	sig["listen"] = not pressed and frame >= int(spring.start)-350 and release < 0
+	if sig.listen:
+		var bell := int(spring.bell)
+		sig["wind"] = smoothstep(float(spring.start)-200.0, float(bell), float(frame))
+		sig["flash"] = clampf(float(frame-bell)/float(int(spring.end)-Token.SLIP_MSEC-bell),0.0,1.0)
 	sig["nudge_result"] = hit
+	sig["strike_sec"] = release*0.001
 	sig["hide_locks"] = release < roundi(Token.SNAP_SEC*1000)
 	if release >= 0:
 		var target := float(rows - rows/2) if win else 0.0
@@ -53,3 +59,110 @@ static func draw_coin(s, cab: Cabinet, face: Rect2, clip: Rect2, symbol: String,
 		s.draw_arc(c,r-1,-PI*0.5-arc,-PI*0.5+arc,48,Cabinet.GOLD if lit else Color("#b77823"),4)
 		s.draw_arc(c,r-3,-PI*0.5-arc,-PI*0.5+arc,48,Cabinet.WHITE if lit else Cabinet.GOLD,2)
 	cab.art.draw(s,symbol,stamp,clip)
+
+
+# Track the actual incoming cell. On the five-reel machines the coin peeks
+# into the bottom row, then travels another row to lock on the line.
+static func drum_lights(s, cab: Cabinet, sig: Dictionary, drum: Rect2, cell_h: float, last: int) -> void:
+	var center := drum.get_center()
+	if sig.get("listen",false):
+		if last != 0:
+			s.draw_rect(drum,Color(Cabinet.DARK,0.27 if sig.cue else 0.12*sig.wind))
+			return
+		var gap := drum.size.x*0.5
+		center.y = drum.end.y-cell_h*0.5
+		var bright: bool = sig.cue
+		var color := Cabinet.WHITE if bright else Cabinet.GOLD
+		var power := 1.0-float(sig.flash) if bright else 0.45*float(sig.wind)
+		s.draw_rect(drum.grow(-2),Color(Cabinet.GOLD,power*0.4),false,10)
+		s.draw_rect(drum,color,false,4)
+		for side in [-1,1]:
+			var x: float = center.x + side*(gap-4)
+			# Chase lights meet at the coin, then flare out at the strike.
+			var y := lerpf(drum.position.y+7,center.y,float(sig.wind))
+			cab.lamp(s,Vector2(x,y),5.0+power*3.0,Cabinet.GOLD,0.8)
+			if bright:
+				var tip := center + Vector2(side*(gap-17-6*sin(PI*sig.flash)),0)
+				_chevron(s,tip,side,14,Cabinet.GOLD)
+				cab.lamp(s,Vector2(x,drum.end.y-7),7,Cabinet.GOLD,1.0)
+		return
+	var result: Dictionary = sig.get("nudge_result",{})
+	if result.is_empty():
+		return
+	var caught: bool = result.skill_outcome=="perfect"
+	if last > (2 if caught else 0):
+		return
+	var age := float(sig.strike_sec)-last*0.065
+	if age < 0.0:
+		return
+	var light := MINT if caught else Cabinet.RED
+	var fade := 1.0-smoothstep(0.36,0.86,age)
+	var face := Rect2(drum.position.x,center.y-cell_h*0.5,drum.size.x,cell_h) if caught else drum
+	s.draw_rect(face,Color(light,0.34*exp(-age*10.0)))
+	s.draw_rect(face.grow(-3),Color(Cabinet.DARK,fade*0.8),false,7)
+	s.draw_rect(face.grow(-3),Color(light,fade),false,4)
+	for side in [-1,1]:
+		for edge in [-1,1]:
+			var corner := center + Vector2(side,edge)*(face.size*0.5-Vector2(6,6))
+			cab.lamp(s,corner,6,light,fade)
+	if caught:
+		_sparks(s,face,age)
+	else:
+		var fall := minf(1.0,age/0.32)
+		for side in [-1,1]:
+			for i in 3:
+				var q := Vector2(center.x+(face.size.x*0.5-9)*side,lerpf(center.y,face.end.y-10,fall)-i*13)
+				s.draw_rect(Rect2(q-Vector2(3,4),Vector2(6,8)),Color(light,(1.0-fall)*(1.0-i*0.24)))
+
+
+static func _sparks(s, face: Rect2, age: float) -> void:
+	for i in 10:
+		var p := clampf((age-0.055*(i%3))/0.51,0.0,1.0)
+		if p <= 0 or p >= 1:
+			continue
+		var angle := i*TAU/10+0.21
+		var pos := face.get_center()+Vector2.from_angle(angle)*face.size*(0.26+0.31*(1.0-pow(1-p,3)))
+		var size := sin(p*PI)*(6 if i%2 else 10)
+		s.draw_circle(pos,size*0.85,Color(Cabinet.GOLD,0.39))
+		s.draw_line(pos-Vector2.UP*size,pos+Vector2.UP*size,Cabinet.WHITE,3)
+		s.draw_line(pos-Vector2.RIGHT*size*0.62,pos+Vector2.RIGHT*size*0.62,Cabinet.WHITE,2)
+
+
+static func _chevron(s, tip: Vector2, side: int, size: float, color: Color) -> void:
+	var path := PackedVector2Array([tip+Vector2(side,-1)*size,tip,tip+Vector2(side,1)*size])
+	s.draw_polyline(path,Cabinet.DARK,9)
+	s.draw_polyline(path,color,5)
+
+
+static func draw_key(s, cab: Cabinet, sig: Dictionary, key: Rect2) -> void:
+	if sig.listen:
+		var lit: bool = sig.cue
+		cab.key(s,key,"NUDGE NOW" if lit else "NUDGE","" if lit else "Press on the bell","slot_nudge",0,
+			Cabinet.GOLD if lit else Cabinet.STEEL.lightened(0.27),sig.nudge_live,true)
+		if lit:
+			s.draw_rect(key.grow(2),Cabinet.WHITE,false,3)
+			for side in [-1,1]:
+				for i in 2:
+					var dx: float = side*(90+16*i-9*sin(PI*sig.flash))
+					_chevron(s,key.get_center()+Vector2(dx,-2),side,10,Cabinet.WHITE)
+		return
+	# Keep the result in the pressed key without registering a second action.
+	var caught: bool = sig.nudge_result.skill_outcome=="perfect"
+	var light := MINT if caught else Cabinet.RED
+	var t := float(sig.strike_sec)
+	var r := key.grow(-4)
+	r.position.y += 3.0*exp(-t*16.0)
+	s.draw_rect(key,Cabinet.DARK)
+	cab.panel(s,r,light.darkened(0.75),Cabinet.DARK)
+	s.draw_rect(r,light,false,3)
+	var center := r.get_center()
+	var mark := center - Vector2(78,0)
+	var radius := 14.0+4.0*sin(minf(t*16.0,PI))
+	s.draw_circle(mark,radius,light)
+	if caught:
+		s.draw_polyline(PackedVector2Array([mark+Vector2(-8,0),mark+Vector2(-2,6),mark+Vector2(8,-6)]),Cabinet.DARK,4)
+	else:
+		for side in [-1,1]:
+			var d := Vector2(6,6*side)
+			s.draw_line(mark-d,mark+d,Cabinet.DARK,4)
+	s.surface_label_centered_plain("CAUGHT!" if caught else "MISSED",Rect2(r.position+Vector2(18,0),r.size),23,light)

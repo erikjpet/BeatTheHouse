@@ -7,7 +7,7 @@ All notable public release changes for Beat the House are recorded here.
 - The city map shows fares and travel times on destination buttons. Switch between the whole city and current routes, drag the cube to rotate or tilt, tap it to reset, or pinch to zoom.
 
 - Pinball now has gentler launches, slower rolls and a Flip Both button. Buffalo gives more frequent bonuses and guarantees one within 45 paid spins at the same bet on the same cabinet.
-- A bonus coin can peek into the last reel as it slows. Nudge on the bell to catch it or let the reel stop on its own. Missing can bust a natural win. Slot cabinets now use their own reel sounds.
+- A bonus coin can peek into the last reel as it slows. Nudge when the gold arrows flash and the bell rings, or let the reel stop on its own. A bright chime and green check confirm a catch. A miss sounds a falling tone, shows whether you were early or late and can cost you a natural win.
 
 - Six Slot cabinets now play on the casino floor. Look for the bet-plus-one symbols, pull the classic handles, collect Buffalo gold or play three new Pinball tables with moving flippers, multiball and live jackpots.
 

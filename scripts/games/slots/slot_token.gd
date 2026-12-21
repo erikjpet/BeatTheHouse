@@ -6,6 +6,7 @@ const ACTION := "counterfeit"
 const MISS_HEAT := 10
 const SNAP_SEC := 0.25
 const SETTLE_SEC := 0.16
+const RESULT_HOLD_SEC := 0.31
 const EARLY_MSEC := 35
 const REACTION_MSEC := 245
 const SLIP_MSEC := 90

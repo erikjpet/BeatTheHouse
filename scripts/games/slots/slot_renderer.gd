@@ -123,11 +123,22 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 		msg = "Pick a trophy" if active.mode=="wheel" else "No bet needed"
 		color = GOLD
 	elif sig.get("listen",false):
-		msg = "NOW!" if sig.cue else "A miss can bust a win"
-		color = GOLD if sig.cue else WHITE
+		if sig.cue:
+			var center := Vector2(516,402)
+			for side in [-1,1]:
+				for i in 5:
+					cab.lamp(s,center+Vector2(side*(61+i*19),0),6,GOLD,clampf(1.0-sig.flash+i*0.14,0.0,1.0))
+			s.surface_label_centered_plain("NOW!",Rect2(348,380,336,44),27,GOLD)
+			return
+		msg = "A miss can bust a win"
 	elif not sig.get("nudge_result",{}).is_empty():
-		msg = Token.feedback(sig.nudge_result)
-		color = GOLD if sig.nudge_result.skill_outcome=="perfect" else Cabinet.RED
+		var hit: Dictionary = sig.nudge_result
+		if hit.skill_outcome=="perfect":
+			msg = "BONUS UNLOCKED" if cab.buffalo else "PINBALL UNLOCKED"
+			color = Nudge.MINT
+		else:
+			msg = Token.feedback(hit)
+			color = Cabinet.RED
 	elif not ready:
 		msg = "Reels spinning"
 	elif state.get("slot_bonus_trigger_reveal_pending",false):
@@ -185,10 +196,8 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 	var free := int(state.get("slot_free_spins",0))>0
 	var can_spin := ready and not auto and (free or int(state.bankroll)>=int(state.slot_selected_bet))
 	var key := Rect2(613,456,268,60)
-	if sig.get("listen",false):
-		var lit: bool = sig.cue
-		cab.key(s,key,"NUDGE NOW" if lit else "NUDGE","" if lit else "Press on the bell","slot_nudge",0,
-			GOLD if lit else Cabinet.STEEL.lightened(0.27),sig.nudge_live,true)
+	if sig.get("listen",false) or not sig.get("nudge_result",{}).is_empty():
+		Nudge.draw_key(s,cab,sig,key)
 		if sig.nudge_live:
 			var pitch := (reels.size.x-4.0)/int(state.slot_reel_count)
 			s.surface_add_exact_hit(Rect2(reels.end.x-pitch,reels.position.y,pitch,reels.size.y),"slot_nudge",0)
@@ -281,13 +290,12 @@ func _drums(s, state: Dictionary, definition: Dictionary, ms: int, sig: Dictiona
 			var depth := 9 if single else 4
 			var film := Rect2(x,drum.position.y if side<0 else drum.end.y-depth,w,depth)
 			cab.panel(s,film,shade if side<0 else Color(DARK,0.0),shade if side>0 else Color(DARK,0.0))
-		if phase=="tease_slow_roll":
-			var lit: bool = sig.get("cue",false) and col==cols-1
-			s.draw_rect(drum,WHITE if lit else GOLD,false,5 if lit else 3)
-			if lit:
-				s.draw_rect(drum.grow(-5),GOLD,false,3)
+		if sig.get("listen",false) or not sig.get("nudge_result",{}).is_empty():
+			Nudge.drum_lights(s,cab,sig,drum,h,cols-1-col)
+		elif phase=="tease_slow_roll":
+			s.draw_rect(drum,GOLD,false,3)
 		s.draw_rect(Rect2(x+1,drum.position.y+2,2,drum.size.y-4),Color(WHITE,0.22))
-	if single:
+	if single and not sig.get("cue",false) and sig.get("nudge_result",{}).is_empty():
 		for d in [-1,1]:
 			var p := reels.get_center()+Vector2(d*277,0)
 			s.draw_colored_polygon(PackedVector2Array([p+Vector2(0,-13),p+Vector2(-18*d,0),p+Vector2(0,13)]),Cabinet.RED)

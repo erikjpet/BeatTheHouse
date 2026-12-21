@@ -20,6 +20,8 @@ const TELEPHONE_SAMPLE_RATE := 4000
 const RouletteAudio := preload("res://scripts/games/roulette/table_audio.gd")
 const PRELOADED_STREAMS := {
 	"slot_nudge_bell": preload("res://assets/audio/slot_nudge_bell.wav"),
+	"slot_nudge_catch": preload("res://assets/audio/slot_nudge_catch.wav"),
+	"slot_nudge_miss": preload("res://assets/audio/slot_nudge_miss.wav"),
 	"craps_felt_release": preload("res://assets/audio/craps/release.wav"),
 	"craps_felt_rail": preload("res://assets/audio/craps/rail.wav"),
 	"craps_felt_felt": preload("res://assets/audio/craps/felt.wav"),
@@ -105,6 +107,7 @@ const NATIVE_PREWARM_BUDGET_USEC := 500
 const NATIVE_PREWARM_TIME_CHECK_INTERVAL := 8
 const WEB_CRITICAL_PREWARM_EVENTS := [
 	"slot_nudge_bell",
+	"slot_nudge_catch", "slot_nudge_miss",
 	"blackjack_card",
 	"blackjack_chip",
 	"roulette_chip_select",
@@ -916,15 +919,12 @@ func sync_slot_state(slot_state: Dictionary, elapsed: float, animation_active: b
 
 
 func play_slot_button(action: String = "", slot_state: Dictionary = {}) -> void:
-	if not audio_enabled or _running_headless():
+	# The nudge result already includes a physical strike on the first frame.
+	if not audio_enabled or _running_headless() or action == "slot_nudge":
 		return
 	_ensure_players()
 	var profile := _slot_audio_profile(slot_state)
-	var event_id := str(profile.get("nudge_button_event", "nudge")) if action == "slot_nudge" else str(profile.get("button_event", "button"))
-	var pitch := float(profile.get("button_pitch", 1.0))
-	if action == "slot_nudge":
-		pitch = float(profile.get("nudge_button_pitch", 0.86))
-	_play(event_id, -5.0, pitch)
+	_play(str(profile.get("button_event", "button")), -5.0, float(profile.get("button_pitch", 1.0)))
 
 
 func play_slot_event(event_id: String, volume_db: float = -3.0, pitch: float = 1.0) -> void:

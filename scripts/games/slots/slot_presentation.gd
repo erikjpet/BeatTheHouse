@@ -685,10 +685,10 @@ func _audio_cues(machine: Dictionary) -> Array:
 	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
 	var hit: Dictionary = plan.get("nudge", {})
 	if not hit.is_empty():
+		var strike := "slot_nudge_catch" if hit.skill_outcome=="perfect" else "slot_nudge_miss"
 		return [
-			{"phase":"spin_start", "cue_id":"nudge", "marker":"release"},
-			{"phase":"contact", "cue_id":"double_gold_coin_tease" if hit.skill_outcome=="perfect" else "lose", "time_sec":0.10, "marker":"snap"},
-			{"phase":"reel_stop", "cue_id":"reel_stop_" + family, "time_sec":Token.SNAP_SEC, "marker":"catch"},
+			{"phase":"spin_start", "cue_id":strike, "marker":"strike", "volume_db":-2.0, "pitch":1.0},
+			{"phase":"reel_stop", "cue_id":"reel_stop_" + family, "time_sec":Token.SNAP_SEC, "marker":"stop", "volume_db":-7.5},
 		]
 	var cues: Array = [
 		{"phase": "spin_start", "cue_id": "lever" if family == "pinball" else "lever_" + family, "time_sec": 0.0, "marker": "spin_start"},
