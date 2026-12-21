@@ -570,7 +570,7 @@ func _check_rourke_call_follows_rooms(library: ContentLibrary, failures: Array[S
 	# The separate duel stack has yet to be dealt. Floor wagering is unaffordable.
 	restored.bankroll = 18
 	restored.grand_casino_chips = 4
-	for choice in ["keep_everything", "face_rourke", "hold_steady"]:
+	for choice in ["keep_everything", "face_rourke", "finish_escort"]:
 		var action := event.resolve(restored, restored.current_environment, choice)
 		if action.get("ok", false) and choice == "face_rourke":
 			var room := generator.enter_grand_casino_room_result(restored, RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID)
@@ -614,11 +614,22 @@ func _check_rourke_stakes(library: ContentLibrary, failures: Array[String]) -> v
 	# Force a witness and a minimum stack so both effects are observable.
 	event.definition.payload.walk.trash_seen_chance_percent = 100
 	event.definition.payload.duel_terms.base_stack = 25
-	if not event.resolve(run, run.current_environment, "enter_back_room").get("ok", false):
+	var skip := RunState.new()
+	skip.from_dict(run.to_dict())
+	skip.reconcile_current_environment_object_manifest()
+	event.rourke_score = GrandCasinoShowdownModel.PASS_SCORE
+	if not event.resolve(skip, skip.current_environment, "enter_back_room").get("ok", false) \
+			or not skip.narrative_flags.get("grand_casino_skip_cheats", false) \
+			or GrandCasinoShowdownModel.rourke_bonus(skip.narrative_flags) != 0:
+		failures.append("Skipping at the summons must remember the choice without scoring an extra game.")
+		return
+	run.narrative_flags["grand_casino_skip_cheats"] = true
+	if not event.resolve(run, run.current_environment, "enter_back_room").get("ok", false) \
+			or run.narrative_flags.get("grand_casino_skip_cheats", false):
 		failures.append("Could not start Rourke's walk.")
 		return
 	var saved_walk := run.to_dict()
-	event.rourke_score = 8
+	event.rourke_score = GrandCasinoShowdownModel.WIN_SCORE
 	if event.resolve(run, run.current_environment, "face_rourke").get("ok", false) or event.rourke_score != 0:
 		failures.append("A rejected choice kept its score for another step.")
 		return
@@ -629,35 +640,42 @@ func _check_rourke_stakes(library: ContentLibrary, failures: Array[String]) -> v
 			or GrandCasinoShowdownModel.rourke_bonus(run.narrative_flags) != 0:
 		failures.append("A direct discard bypassed the witness or awarded chips.")
 		return
+	skip.from_dict(saved_walk)
+	skip.reconcile_current_environment_object_manifest()
+	event.rourke_score = GrandCasinoShowdownModel.PASS_SCORE
+	if not event.resolve(skip, skip.current_environment, discard).get("ok", false) \
+			or not skip.narrative_flags.get("grand_casino_skip_cheats", false) or skip.carries_item("marked_cards") \
+			or GrandCasinoShowdownModel.rourke_bonus(skip.narrative_flags) != 1:
+		failures.append("Skipping the walk must commit the inventory choice and pass exactly one chip to Rourke.")
+		return
 	run = RunState.new()
 	run.from_dict(saved_walk)
 	run.reconcile_current_environment_object_manifest()
-	var choices := [discard, "face_rourke", "hold_steady", "hold_steady", "hold_steady"]
-	var scores := [
-		GrandCasinoShowdownModel.stakes(false, true),
-		GrandCasinoShowdownModel.stakes(false, false),
-		GrandCasinoShowdownModel.stakes(true, true),
-		GrandCasinoShowdownModel.stakes(true, false),
-		GrandCasinoShowdownModel.PASS_SCORE,
-	]
+	var choices := [discard, "face_rourke", "finish_escort"]
+	var scores := [GrandCasinoShowdownModel.WIN_SCORE, GrandCasinoShowdownModel.LOSS_SCORE, GrandCasinoShowdownModel.PASS_SCORE]
 	for i in choices.size():
 		var choice: String = choices[i]
-		if i == choices.size() - 1:
-			# Resolve a copy without a final side game. Keep the stack above the floor
-			# so the new watched-cheat penalty is visible in the preview.
-			var trial := RunState.new()
-			trial.from_dict(run.to_dict())
-			var config: Dictionary = event.definition.payload.duplicate(true)
-			config.duel_terms.base_stack = 100
-			var edge := event.choice("take_the_edge", trial, trial.current_environment)
-			var before := trial.narrative_flags.duplicate(true)
-			var preview := RunState.CasinoShowdown.preview_answer(trial, edge, config)
-			if trial.narrative_flags != before:
-				failures.append("Previewing the edge committed changes to the run.")
+		if choice == "finish_escort":
+			var remaining := event.choices(run, run.current_environment)
+			if remaining.size() != 1 or remaining[0].id != choice or remaining[0].already_scored \
+					or event.resolve(run, run.current_environment, "take_the_edge").get("ok", false):
+				failures.append("The last game offered or accepted an old interrogation answer.")
 				return
-			var result := trial.resolve_grand_casino_showdown_interrogation("take_the_edge", config)
-			if not result.get("duel_ready", false) or preview != trial.grand_casino_duel_terms():
-				failures.append("The edge preview did not match the actual opening stacks and terms.")
+			# Before the three-game escort, the first reply also settled game three.
+			var legacy := RunState.new()
+			legacy.from_dict(run.to_dict())
+			legacy.reconcile_current_environment_object_manifest()
+			legacy.narrative_flags["grand_casino_showdown_interrogation_answers"] = [{"choice_id": "hold_steady", "strength": 12}]
+			legacy.narrative_flags["grand_casino_showdown_interrogation_beat"] = 1
+			legacy.narrative_flags[GrandCasinoShowdownModel.TIMING_FLAG]["answer_1"] = 8.0
+			var finish := event.choice(choice, legacy, legacy.current_environment)
+			event.rourke_score = GrandCasinoShowdownModel.PASS_SCORE
+			var result := event.resolve(legacy, legacy.current_environment, choice)
+			var legacy_terms := legacy.grand_casino_duel_terms()
+			if not finish.get("already_scored", false) or not result.get("duel_ready", false) \
+					or legacy_terms.get("player_bonus") != 12 or legacy_terms.get("rourke_bonus") != 3 \
+					or legacy_terms.interrogation.response_modifier != 12:
+				failures.append("Resuming an answered question lost its result or counted the final game twice.")
 				return
 		event.rourke_score = scores[i]
 		var response := event.begin_owned_resolution(run, run.current_environment, choice)
@@ -673,8 +691,10 @@ func _check_rourke_stakes(library: ContentLibrary, failures: Array[String]) -> v
 	var duel := run.grand_casino_duel_status()
 	var house_base := 25 + int(terms.get("rourke_aggression", 0)) * 5
 	if run.grand_casino_showdown_walk_status().trash_seen or duel.get("ante") != 25 \
-			or terms.get("player_bonus") != 12 or duel.get("player_stack") != 37 \
-			or terms.get("rourke_bonus") != 10 or duel.get("rourke_stack") != house_base + 10:
+			or terms.get("player_bonus") != 4 or duel.get("player_stack") != 29 \
+			or terms.get("rourke_bonus") != 4 or duel.get("rourke_stack") != house_base + 4 \
+			or not terms.interrogation.answers.is_empty() or not terms.interrogation.evidence_ids.is_empty() \
+			or run.narrative_flags.get("grand_casino_watched_cheat_evidence", false):
 		failures.append("Winning the discard must hide it. Both stacks must include their own bonuses after the minimum and keep the search ante.")
 
 

@@ -85,11 +85,9 @@ func _prepare_rourke_table_start(run: RunState) -> Dictionary:
 	var arrival := enter_grand_casino_room_result(run, RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID)
 	if not bool(arrival.get("ok", false)):
 		return arrival
-	var beats := JsonCoerceScript._raw_string_array(run.narrative_flags.get("grand_casino_showdown_interrogation_evidence", []))
-	for _beat in beats:
-		var response := showdown.resolve(run, run.current_environment, "hold_steady")
-		if not bool(response.get("ok", false)):
-			return {"ok": false, "errors": [str(response.get("message", "Rourke's ledger could not be prepared."))]}
+	var finish := showdown.resolve(run, run.current_environment, "finish_escort")
+	if not bool(finish.get("ok", false)):
+		return {"ok": false, "errors": [str(finish.get("message", "Rourke's table could not be prepared."))]}
 	if not run.grand_casino_duel_active():
 		return {"ok": false, "errors": ["Rourke's blackjack table could not open."]}
 	return {"ok": true}

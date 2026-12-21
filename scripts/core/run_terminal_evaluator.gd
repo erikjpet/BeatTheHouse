@@ -39,7 +39,7 @@ static func _evaluate(run_state: RunState, library: ContentLibrary, include_reco
 		result["reason"] = RunState.FAILURE_POLICE_CAPTURE
 		result["message"] = RunState.POLICE_CAPTURE_FAILURE_MESSAGE
 		return result
-	# Rourke's interrogation leads directly to a duel with its own starting chips.
+	# Rourke's duel has its own starting chips.
 	if run_state.has_active_back_room_showdown():
 		result["event_recovery_available"] = true
 		result["recovery_available"] = true

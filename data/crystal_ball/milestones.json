@@ -284,7 +284,7 @@
   },
   {
    "id": "rourke.prep",
-   "label": "Get through the search and questions",
+   "label": "Get ready for blackjack",
    "done_when": [
     {
      "path": "run.showdown_step",

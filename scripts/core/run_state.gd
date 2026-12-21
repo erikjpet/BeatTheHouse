@@ -2612,10 +2612,6 @@ func grand_casino_showdown_walk_status() -> Dictionary:
 	return _grand_casino_run_facade.grand_casino_showdown_walk_status()
 
 
-func grand_casino_showdown_interrogation_status(config: Dictionary = {}) -> Dictionary:
-	return _grand_casino_run_facade.grand_casino_showdown_interrogation_status(config)
-
-
 func grand_casino_showdown_interrogation_choices(config: Dictionary = {}) -> Array:
 	return _grand_casino_run_facade.grand_casino_showdown_interrogation_choices(config)
 
@@ -2637,11 +2633,10 @@ func resolve_grand_casino_showdown_walk(method: String, item_id: String, config:
 func continue_grand_casino_showdown_pat_down(config: Dictionary = {}) -> Dictionary:
 	if not bool(narrative_flags.get("grand_casino_showdown_active", false)) or str(narrative_flags.get("grand_casino_showdown_step", "")) != GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN:
 		return {"ok": false, "message": "The search is not waiting."}
-	CasinoShowdown.prepare_interrogation(self, config)
-	var status := grand_casino_showdown_interrogation_status(config)
+	CasinoShowdown.prepare_final_game(self, config)
 	return {
 		"ok": true,
-		"message": str(status.get("evidence_text", "Rourke opens the run ledger.")),
+		"message": "Rourke takes a seat at the table.",
 		"status": grand_casino_showdown_status(config),
 	}
 
@@ -2718,17 +2713,6 @@ func _finalize_grand_casino_duel_if_complete(state: Dictionary) -> void:
 
 func _grand_casino_showdown_fact_snapshot() -> Dictionary:
 	return _grand_casino_run_facade._grand_casino_showdown_fact_snapshot()
-
-
-func _showdown_evidence_definition(definitions: Array, evidence_id: String) -> Dictionary:
-	for definition_value in definitions:
-		if typeof(definition_value) == TYPE_DICTIONARY and str((definition_value as Dictionary).get("id", "")) == evidence_id:
-			return (definition_value as Dictionary).duplicate(true)
-	return {}
-
-
-func _signed_showdown_value(value: int) -> String:
-	return "+%d" % value if value > 0 else str(value)
 
 
 func apply_demo_finale_result(finale_data: Dictionary) -> Dictionary:

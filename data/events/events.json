@@ -2499,7 +2499,7 @@
     "asset_path": "res://assets/art/events/pit_boss_sweep.png",
     "icon_key": "pit_boss_call",
     "environment_prop": "pit_boss",
-    "start_summary": "Rourke is waiting in the Back Room. Follow him to continue.",
+    "start_summary": "Rourke challenges you to blackjack. Try three cheats for extra starting chips.",
     "trigger": {
       "type": "manual"
     },
@@ -2510,7 +2510,7 @@
     },
     "payload": {
       "kind": "grand_casino_showdown",
-      "summary": "Rourke is waiting in the Back Room. Follow him to continue.",
+      "summary": "Rourke challenges you to blackjack. Try three cheats for extra starting chips.",
       "success_message": "Rourke can't prove enough to hold you. The casino lets you walk with your winnings. Rourke lets the elevator close; the house will remember your face.",
       "failure_message": "The story falls apart in the back room. The casino takes you out back and the run ends.",
       "showdown_tuning": {
@@ -2590,100 +2590,18 @@
         "continue_choice": {
           "id": "face_rourke",
           "label": "Take the Chair",
-          "text": "Rourke opens the run ledger.",
-          "consequence_summary": "Three questions follow"
+          "text": "Rourke takes you to the blackjack table.",
+          "consequence_summary": "Enter the Back Room"
         },
         "blatant_failure_message": "Rourke finds a loaded cheating kit. The back door opens before the game begins."
       },
       "interrogation": {
-        "beat_count": 3,
-        "evidence": [
-          {
-            "id": "watched_cheat",
-            "condition": "watched_cheat",
-            "text": "I watched that move under my own lights."
-          },
-          {
-            "id": "cheat_evidence",
-            "condition": "cheat_evidence",
-            "text": "The floor logged an edge in your hands."
-          },
-          {
-            "id": "attention",
-            "condition": "attention",
-            "text": "My floor kept writing your name down."
-          },
-          {
-            "id": "open_debt",
-            "condition": "open_debt",
-            "text": "Your {open_debt_count} open markers explain the pressure."
-          },
-          {
-            "id": "drunk",
-            "condition": "drunk",
-            "text": "Your hands put the drinks at {drunk_level}."
-          },
-          {
-            "id": "prior_cameo",
-            "condition": "prior_cameo",
-            "text": "We met before you reached my floor."
-          },
-          {
-            "id": "card_ineligible",
-            "condition": "card_ineligible",
-            "text": "Linda closed her ledger when your edge showed."
-          },
-          {
-            "id": "clean_record",
-            "condition": "clean_play",
-            "text": "The ledger shows {games_played} settled clean games."
-          },
-          {
-            "id": "linda_standing",
-            "condition": "linda_standing",
-            "text": "Linda still put her name beside yours."
-          },
-          {
-            "id": "crew_ties",
-            "condition": "crew_ties",
-            "text": "The Crew already carried part of your story."
-          },
-          {
-            "id": "heat_ledger",
-            "condition": "always",
-            "text": "Your heat reached {heat} before this door."
-          },
-          {
-            "id": "winnings_ledger",
-            "condition": "always",
-            "text": "The cage has your run at {net_winnings} net."
-          },
-          {
-            "id": "table_ledger",
-            "condition": "always",
-            "text": "Every one of your {games_played} games is logged."
-          }
-        ],
-        "choices": [
-          {
-            "id": "hold_steady",
-            "label": "Hold Steady",
-            "text": "Point to your clean play and the gear you kept. Cheating evidence weakens your answer.",
-            "consequence_summary": "Record strength {strength}"
-          },
-          {
-            "id": "talk_down",
-            "label": "Name Your People",
-            "text": "Lean on your standing with Linda and the Crew. Drink and debt weaken your case.",
-            "consequence_summary": "Social strength {strength}"
-          },
-          {
-            "id": "take_the_edge",
-            "label": "Take the Edge",
-            "text": "Press for better terms with your tools. Rourke records this as a watched cheat.",
-            "consequence_summary": "Edge strength {strength}; watched"
-          }
-        ]
+        "continue_choice": {
+          "id": "finish_escort",
+          "label": "Go to blackjack",
+          "text": "Rourke sets out the starting chips.",
+          "consequence_summary": "Start the duel"
+        }
       },
       "duel_terms": {
         "base_stack": 100,
@@ -2736,8 +2654,8 @@
         {
           "id": "enter_back_room",
           "label": "Follow Rourke",
-          "text": "Rourke walks you past where applause reaches.",
-          "consequence_summary": "The walk begins"
+          "text": "Get ready for blackjack in the Back Room.",
+          "consequence_summary": "Prepare for blackjack"
         }
       ]
     }

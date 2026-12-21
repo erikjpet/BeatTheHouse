@@ -326,11 +326,9 @@ func _capture_rourke(enter_duel: bool) -> bool:
 	app.call("resolve_event_choice", RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID, "face_rourke")
 	await _hold_seconds(0.72)
 	if enter_duel:
-		for _beat in range(3):
-			app.call("resolve_event_choice", RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID, "hold_steady")
-			await _hold_seconds(0.42)
+		app.call("resolve_event_choice", RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID, "finish_escort")
+		await _hold_seconds(0.42)
 		_mark("duel_ready")
-	if enter_duel:
 		for _hand_index in range(2):
 			if not await _try_surface_actions(["blackjack_deal"]):
 				break

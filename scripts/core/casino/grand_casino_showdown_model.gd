@@ -9,20 +9,28 @@ const WIN_SCORE := 4
 const LOSS_SCORE := -3
 const PASS_SCORE := -1
 const TIMING_FLAG := "grand_casino_showdown_timing"
-const TIMING_STEPS := ["walk", "pat_down", "answer_1", "answer_2", "answer_3"]
-
-
-static func stakes(high: bool, won: bool) -> int:
-	return (WIN_SCORE if won else LOSS_SCORE) * (2 if high else 1)
+const TIMING_STEPS := ["walk", "pat_down", "finish_escort"]
+const LEGACY_STEPS := ["answer_1", "answer_2", "answer_3"]
 
 
 static func valid_score(value: Variant) -> int:
 	# JSON numbers may come back as floats. Require an exact stake before converting.
 	if typeof(value) in [TYPE_INT, TYPE_FLOAT]:
-		for score in [WIN_SCORE, LOSS_SCORE, WIN_SCORE * 2, LOSS_SCORE * 2, PASS_SCORE]:
+		for score in [WIN_SCORE, LOSS_SCORE, PASS_SCORE]:
 			if value == score:
 				return score
 	return 0
+
+
+static func final_game_scored(flags: Dictionary) -> bool:
+	# A save made after any answer has already played at least three games.
+	var saved := JsonCoerceScript._copy_dict(flags.get(TIMING_FLAG, {}))
+	for step in LEGACY_STEPS:
+		if saved.has(step):
+			return true
+	return saved.has("finish_escort") \
+		or int(flags.get("grand_casino_showdown_interrogation_beat", 0)) > 0 \
+		or not JsonCoerceScript._copy_array(flags.get("grand_casino_showdown_interrogation_answers", [])).is_empty()
 
 
 static func player_bonus(flags: Dictionary) -> int:
@@ -36,12 +44,15 @@ static func rourke_bonus(flags: Dictionary) -> int:
 static func _bonus(flags: Dictionary, for_player: bool) -> int:
 	var outcomes := JsonCoerceScript._copy_dict(flags.get(TIMING_FLAG, {}))
 	var bonus := 0
-	for step in TIMING_STEPS:
+	for step in TIMING_STEPS + LEGACY_STEPS:
 		var saved: Variant = outcomes.get(step, 0)
 		var score := valid_score(saved)
 		if typeof(saved) == TYPE_BOOL:
 			# Older saves only awarded a normal win for a successful press.
 			score = WIN_SCORE if saved else 0
+		elif typeof(saved) in [TYPE_INT, TYPE_FLOAT] and (saved == WIN_SCORE * 2 or saved == LOSS_SCORE * 2):
+			# Preserve completed high-stakes games from the five-game escort.
+			score = int(saved)
 		bonus += maxi(0, score if for_player else -score)
 	return bonus
 
@@ -98,60 +109,8 @@ static func pat_down(inventory: Array, config: Dictionary, watched_cheat: bool) 
 	}
 
 
-static func select_evidence(snapshot: Dictionary, definitions: Array, count: int, rng: RngStream) -> Array:
-	var matching: Array = []
-	for definition_value in definitions:
-		if typeof(definition_value) != TYPE_DICTIONARY:
-			continue
-		var definition := definition_value as Dictionary
-		if _evidence_matches(str(definition.get("condition", "always")), snapshot):
-			matching.append(definition.duplicate(true))
-	if rng == null:
-		return matching.slice(0, mini(matching.size(), maxi(0, count)))
-	return rng.pick_many(matching, mini(matching.size(), maxi(0, count)))
-
-
-static func evidence_text(definition: Dictionary, snapshot: Dictionary) -> String:
-	var text := str(definition.get("text", "Rourke studies the run ledger."))
-	for key in ["heat", "open_debt_count", "drunk_level", "games_played", "net_winnings"]:
-		text = text.replace("{%s}" % key, str(snapshot.get(key, 0)))
-	return text
-
-
-static func response_strength(choice_id: String, snapshot: Dictionary) -> Dictionary:
-	var modifiers := JsonCoerceScript._copy_dict(snapshot.get("modifiers", {}))
-	var social_support := social_support_modifier(snapshot)
-	var pressure_modifier := 0
-	var fact_modifier := 0
-	var fact_label := "the run record"
-	match choice_id:
-		"hold_steady":
-			pressure_modifier = -4 if bool(snapshot.get("cheat_evidence", false)) or bool(snapshot.get("watched_cheat", false)) else 8
-			fact_modifier = int(modifiers.get("clean_play_modifier", 0)) + maxi(0, int(modifiers.get("item_modifier", 0)))
-			fact_label = "clean play and held items"
-		"talk_down":
-			pressure_modifier = 4
-			fact_modifier = social_support - mini(6, int(floor(float(int(modifiers.get("alcohol_debt_penalty", 0))) / 3.0)))
-			fact_label = "Linda, Crew, drink, and debt"
-		"take_the_edge":
-			pressure_modifier = 16
-			fact_modifier = mini(4, maxi(0, int(modifiers.get("item_modifier", 0)))) - (4 if bool(snapshot.get("watched_cheat", false)) else 0)
-			fact_label = "held tools against Rourke's watch"
-	return {
-		"strength": clampi(pressure_modifier + fact_modifier, -16, 20),
-		"pressure_modifier": pressure_modifier,
-		"fact_modifier": fact_modifier,
-		"fact_label": fact_label,
-	}
-
-
-static func social_support_modifier(snapshot: Dictionary) -> int:
-	var linda_standing := clampi(int(snapshot.get("linda_standing", 0)), 0, 6)
-	var crew_support := 3 if bool(snapshot.get("crew_ties", false)) else 0
-	return clampi(linda_standing + crew_support, 0, 8)
-
-
 static func build_duel_terms(snapshot: Dictionary, pat_down_data: Dictionary, answers: Array, evidence_ids: Array, config: Dictionary) -> Dictionary:
+	# Only legacy saves carry answers. Keep the benefits and penalties already earned.
 	var response_total := 0
 	var edge_count := 0
 	var answer_ids: Array = []
@@ -166,8 +125,6 @@ static func build_duel_terms(snapshot: Dictionary, pat_down_data: Dictionary, an
 			edge_count += 1
 	var response_modifier := int(round(float(response_total) / float(maxi(1, answer_ids.size()))))
 	var modifiers := JsonCoerceScript._copy_dict(snapshot.get("modifiers", {}))
-	modifiers["pressure_choice_modifier"] = response_modifier
-	var social_support := social_support_modifier(snapshot)
 	var pat_down_handicap := maxi(0, int(pat_down_data.get("handicap", 0)))
 	var leverage := (
 		response_modifier
@@ -225,7 +182,6 @@ static func build_duel_terms(snapshot: Dictionary, pat_down_data: Dictionary, an
 			"answers": answers.duplicate(true),
 			"response_modifier": response_modifier,
 			"leverage": leverage,
-			"social_support": social_support,
 		},
 	}
 
@@ -245,29 +201,3 @@ static func item_classification_id(item_id: String, config: Dictionary) -> Strin
 
 static func item_forbidden_by_pat_down(item_id: String, config: Dictionary) -> bool:
 	return ["contraband", "surveillance"].has(item_classification_id(item_id, config))
-
-
-static func _evidence_matches(condition: String, snapshot: Dictionary) -> bool:
-	match condition:
-		"watched_cheat":
-			return bool(snapshot.get("watched_cheat", false))
-		"cheat_evidence":
-			return bool(snapshot.get("cheat_evidence", false))
-		"attention":
-			return not JsonCoerceScript._copy_array(snapshot.get("attention_sources", [])).is_empty()
-		"open_debt":
-			return int(snapshot.get("open_debt_count", 0)) > 0
-		"drunk":
-			return int(snapshot.get("drunk_level", 0)) > 10
-		"prior_cameo":
-			return bool(snapshot.get("prior_cameo", false))
-		"card_ineligible":
-			return bool(snapshot.get("card_ineligible", false))
-		"clean_play":
-			return not bool(snapshot.get("cheat_evidence", false)) and not bool(snapshot.get("watched_cheat", false)) and int(snapshot.get("games_played", 0)) > 0
-		"linda_standing":
-			return int(snapshot.get("linda_standing", 0)) > 0
-		"crew_ties":
-			return bool(snapshot.get("crew_ties", false))
-		_:
-			return true

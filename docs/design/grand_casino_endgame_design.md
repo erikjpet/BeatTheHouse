@@ -215,22 +215,19 @@ converted into a generic police-capture result.
 The showdown is saveable at every phase. Every random choice uses a named
 `RngStream` fork keyed by attempt, hand, or action boundary.
 
-### Phase 1: Walk
+### The summons and the search
 
-The player can keep everything, trash one item, or hand one item to the
-Crew if they established Crew ties earlier in the run. When the guards would
-take something, show one item at a time, starting with the one that best
-reduces the search penalty. Show what the guards would still take before
-the player chooses. If the pockets are clear, go straight to the first game
-with an option to review any carried items.
+Let the current wager settle before Rourke takes focus. Players with clear
+pockets choose **Try 3 cheats** or **Skip to blackjack** immediately.
 
-Blind Spots ends with a numbered handoff to a Crew runner. If the player
-chose to stash an item, show that item. Otherwise the runner takes a note.
-Only the pocket choice transfers inventory. Winning hides a discard.
-Otherwise the guards have a seeded 15% chance to spot it and add four Heat. The Crew returns a handed-off item
-after either successful duel ending. Failure loses it.
-
-### Phase 2: Pat-Down
+If the guards would confiscate something, show **Check my pockets** first.
+Lead with the item whose removal most reduces the penalty. Players can
+review the risks, keep everything, throw away one item, or leave one item
+with the Crew if they have ties. Show the remaining cost on the same ticket
+as the offer. A fatal search requires an explicit **End my run** choice.
+Winning the first trick hides a discard. Otherwise the guards have a seeded
+15% chance to see it and add four Heat. The Crew returns a stashed item on
+either successful ending.
 
 The search classifies actual carried ids:
 
@@ -244,28 +241,34 @@ The search classifies actual carried ids:
 | Serious | Surveillance present or at least two contraband items. | Confiscation, 18-stack handicap, and +5 forced ante. |
 | Blatant | At least three contraband items, or watched cheat plus contraband. | Immediate `casino_taken_out_back` failure. |
 
-### Phase 3: Interrogation
+### Three quick cheats
 
-Three evidence beats are selected from the real run ledger: watched/ordinary
-cheats, attention, debt, drink, cameos, card status, clean games, Linda
-standing, Crew ties, heat, winnings, and games played. Each game offer shows
-Rourke’s question and suggests the strongest reply that avoids cheating.
-**Change reply** compares starting chips for each answer using the facts
-so far, including any new evidence from cheating. Future games and answers
-can change those amounts. Previewing a reply spends nothing and records no
-evidence. Playing to a result or skipping saves the displayed reply.
+Shuffle Hold Peek and Count Cards with one randomly selected third cheat.
+Use the run seed and showdown attempt for both the lineup and its practice
+hands. Entering the Back Room and loading a save preserve the lineup. The
+practice cards never touch the real shoe or add watched-cheat evidence.
 
-- `hold_steady` leans on clean play and held-item support.
-- `talk_down` leans on Linda/Crew support and is weakened by drink/debt.
-- `take_the_edge` offers the largest pressure modifier but creates watched
-  cheat evidence.
+| Cheat | Player action | Where to use it next run |
+| --- | --- | --- |
+| Hold Peek | Hold one button to lift the card. Release when Rourke looks away and the eye closes. A tap lets the player retry. | Blackjack |
+| Count Cards | Tap the three +1 and −1 markers. The first waits for input. The others use the blackjack count window. | Blackjack |
+| Swap a card | Replace the odd card with the spare to make three matching numbers. | Video Poker Holdout |
+| Coin Nudge | Press Nudge when the coin fits inside the ring. It returns until the player acts. | Slots |
 
-The averaged answers, prior events, heat, evidence, debt/drink state, social
-support, and pat-down tier produce explicit starting stacks, forced ante,
-Rourke aggression, and Rourke cheat level. The duel is not a hidden success
-roll.
+Show the current action, the running chip bonuses and the trick number on
+the felt ticket. After each result, show where to try the cheat next run,
+then go straight to the next trick or to the table. Reduced motion removes
+the count deadline, holds the coin in place, shows the eye state without a
+sweep and swaps the card immediately.
 
-### Phase 4: Heads-Up Blackjack Duel
+A win adds four starting chips for the player. A miss adds three for Rourke.
+Skipping all three gives Rourke three chips total. Settle each trick once
+through the existing event response. The save steps `walk`, `pat_down` and
+`interrogation` represent the three slots. Keep any answers and bonuses
+already earned in older saves. A player who already answered a question
+can go straight to the table.
+
+### Heads-up blackjack duel
 
 The duel is a boss-configured use of the existing blackjack module. It lasts
 at most five hands with a base ante of 20. The base stack is 100; Rourke gains
@@ -294,40 +297,12 @@ Rourke has the floor from his summons through the last hand. Pause waiting
 conversations, including their Heat timers, and block new floor encounters.
 Rourke speaks through the sequence and his table dialogue.
 
-The escort uses the same felt counter, paper ticket, animated seal and
-cloth choice tabs as the floor interruptions. The ticket tracks both sides'
-opening bonuses. Each of the five offers leads with a goal, then shows
-Normal, Hard and Skip together. Each button shows who gets the chips.
-The result shows the winner and the running bonuses.
-
-| Game | Normal | Hard |
-| --- | --- | --- |
-| Blind Spots | Take three steps past the cameras and pass to the runner with the matching number. | Take five steps through a second fork before the pass. |
-| Under Cover | Follow the lucky seven through two swaps. | Follow four faster swaps. |
-| Bank Shot | Bank a chip off the brass rail into the gold pocket in two shots. | Sink two pockets in three shots. Switch sides after the first hit. |
-| Two Hands | Place three cards to make two totals of 21. | Split five cards between the hands. |
-| Read the Deal | Watch for two taps, a thumb held under a card, or neither. | Read two different deals correctly. |
-
-Normal awards four chips to the player for a win or three to Rourke for a
-miss. Hard doubles both amounts. Skipping pays Rourke one chip. Neither
-side loses chips from its existing stack. There is no deadline to answer.
-The cups and deal can be replayed. Reduced motion gives the player control
-of each swap, resolves the same bank path instantly and shows the tell as a
-static clue.
-
-Settle each game once with the underlying decision. Add the bonuses after
-the normal stack calculation and minimum. **Table terms** shows both totals
-and any search costs. The games cannot prevent confiscation, override a failed
-search or change the ending thresholds. Existing saves retain four chips per
-successful timing cue and no penalty for a past miss.
-
-| Beat | What the player sees and does |
-| --- | --- |
-| Summons | **The House Calls** takes focus in the current room. **Follow Rourke** is the single action. Let an open wager or settlement finish first. |
-| Walk | Rourke signals that he will search the player. Show their carried items in the existing inventory language, with **Keep everything**, **Ditch one item**, and **Hand off one item** when the Crew is available. Mark items that draw attention. Say whether the chosen item is lost or held and show the final choice before committing it. |
-| Pat-down | Show the item Rourke finds, what he confiscates, and what it costs. Carry any starting stack or ante penalty onto the felt with the same wording. A failed search explains which evidence ended the run. |
-| Interrogation | Open each exchange with one short line about something the player actually did. Give each response a plain-language tradeoff grounded in the run. When the questioning ends, put the final starting stacks and ante next to the table before the first Deal. |
-| Table | Show both stacks, stake, hand count, and the next blackjack action in their usual places. Use one short line under the available actions, such as “Hit for another card or Stand to keep this total.” Show the settlement on the felt with chips moving to the recipient. Hand the player the existing ending receipt with the reason, final margin, and what they take home. |
+Use the floor interruption ticket and its native controls. Show both stacks,
+stake, hand count and the next action at the table. **Table terms** explains
+both bonuses and any search costs. Add each bonus after the stack minimum.
+The cheats cannot prevent confiscation, reverse a fatal search or change
+the ending thresholds. Return the existing ending receipt with the reason,
+final margin and what the player takes home.
 
 #### Read Rourke at the table
 
@@ -416,8 +391,8 @@ outcome state is serialized through typed `RunState` fields or
   `grand_casino_watched_cheat_evidence`, `grand_casino_staff_attention`, and
   `grand_casino_staff_attention_sources` plus the concrete attention flags.
 - Showdown: `grand_casino_showdown_pending`,
-  `grand_casino_showdown_active`, `grand_casino_showdown_step`, walk/pat-down/
-  interrogation state, `grand_casino_showdown_timing`, `grand_casino_duel_terms`,
+  `grand_casino_showdown_active`, `grand_casino_showdown_step`, search results,
+  `grand_casino_skip_cheats`, `grand_casino_showdown_timing`, `grand_casino_duel_terms`,
   `grand_casino_duel_state`,
   `grand_casino_duel_outcome`, and `grand_casino_showdown_margin`.
 - Compatibility: `demo_finale_ready`, `demo_finale_pending`,
@@ -440,8 +415,8 @@ reintroduced:
   `showdown_success_chance`.
 - A binary pass/fail showdown without `walk_out_clean`, `shown_the_door`, and
   `taken_out_back`.
-- Silent item/evidence modifier math in place of the visible walk, pat-down,
-  interrogation, and duel terms.
+- Silent item/evidence modifier math in place of the visible search, chip
+  bonuses and duel terms.
 - Treating Players Cards as transient flags with no meta item, fragility, or
   prestige carry-in.
 

@@ -10,7 +10,7 @@ var _pressed_target := -1
 
 
 @abstract func configure_seed(value: int) -> void
-@abstract func start(high: bool, reduced: bool) -> void
+@abstract func start(reduced: bool) -> void
 @abstract func prompt() -> String
 @abstract func hint() -> String
 @abstract func choices() -> Array[String]
@@ -21,11 +21,6 @@ var _pressed_target := -1
 func _process(delta: float) -> void:
 	if not paused and is_visible_in_tree():
 		advance(delta)
-
-
-# Flag only dangers already visible on the board.
-func is_hazard(_index: int) -> bool:
-	return false
 
 
 func target_at(_point: Vector2) -> int:

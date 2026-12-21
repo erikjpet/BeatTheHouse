@@ -664,7 +664,7 @@ func _check_rourke_summons(app) -> String:
 		return "The pending Rourke summons did not open as a mandatory notice."
 	var controls: Array[Control] = app._event_choice_focus_controls()
 	if controls.size() != 1 or not controls[0] is Button or controls[0].get_meta("choice_id", "") != "enter_back_room" or not controls[0].has_focus():
-		return "The Rourke summons did not focus its sole Follow Rourke button."
+		return "The Rourke summons did not focus the inventory check."
 	var follow := controls[0] as Button
 	var cash := run.bankroll
 	follow.release_focus()
@@ -680,7 +680,7 @@ func _check_rourke_summons(app) -> String:
 		await process_frame
 	var showdown: Dictionary = app.run_state.grand_casino_showdown_status()
 	if app.event_choice_resolution_pending or showdown.get("step") != RunState.GRAND_CASINO_SHOWDOWN_STEP_WALK or run.bankroll != cash:
-		return "Follow Rourke failed to start the Back Room walk without moving cash."
+		return "The summons failed to open the inventory check without moving cash."
 	return await _check_rourke_showdown(app)
 
 
@@ -702,44 +702,35 @@ func _check_rourke_showdown(app) -> String:
 		return "Choosing an item changed the inventory before confirming."
 	if _rourke_choice_button(app, "change_walk_choice") == null:
 		return "Selecting the discard skipped the review controls."
-	if not await _skip_rourke_game(app):
-		return "Could not confirm the walk choice."
+	var start := _rourke_choice_button(app, "play_challenge")
+	if start == null or _rourke_choice_button(app, "pass_challenge") == null:
+		return "The search did not let the player play or skip the cheats."
+	start.pressed.emit()
+	if not await _win_rourke_trick(app, 0):
+		return "Could not win the first trick."
 	var search: Dictionary = run.narrative_flags.get("grand_casino_showdown_pat_down", {})
 	if run.carries_item("marked_cards") or run.carries_item("xray_glasses") or search.get("tier") != "serious":
 		return "The search did not confiscate the surveillance gear after the discard."
-	if not await _skip_rourke_game(app):
-		return "Could not take the chair after the search."
+	if not await _win_rourke_trick(app, 1):
+		return "The second trick did not follow the first."
 	if run.current_environment.get("archetype_id") != RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID:
-		return "Rourke did not question the player in the Back Room."
+		return "Rourke did not bring the player into the Back Room."
+	var last_trick: String = app.popup_choices.escort.trick
 	var travel_slot: String = app.autosave_slot_id
 	app.autosave_slot_id = "test_rourke_showdown"
 	app.save_service.wait_for_async_save()
 	var resumed: bool = app.save_service.save_run(run, app.autosave_slot_id) == OK and app.load_foundation_run()
 	app.autosave_slot_id = travel_slot
-	if not resumed or _rourke_choice_button(app, "pass_challenge") == null:
-		return "Continue did not reopen the saved interrogation with a playable offer."
+	if not resumed or not app.popup_choices.escort_visible() or app.popup_choices.escort.trick != last_trick:
+		return "Continue did not reopen the same third trick."
 	run = app.run_state
-	var edit := _rourke_choice_button(app, "change_answer")
-	if edit == null:
-		return "The suggested reply could not be changed."
-	edit.pressed.emit()
-	var different_reply := _rourke_choice_button(app, "talk_down")
-	if different_reply == null:
-		return "Rourke did not offer alternate answers."
-	different_reply.pressed.emit()
-	if not run.narrative_flags.grand_casino_showdown_interrogation_answers.is_empty():
-		return "Previewing a reply counted as answering before the game."
-	for i in range(3):
-		if not await _skip_rourke_game(app):
-			return "Rourke stopped before recording all three answers."
-	var answers: Array = run.narrative_flags.grand_casino_showdown_interrogation_answers
-	if answers.size() != 3 or answers[0].choice_id != "talk_down" or answers[1].choice_id != "hold_steady" or answers[2].choice_id != "hold_steady":
-		return "Skipping failed to commit the chosen reply or restore the safe suggestion on the next question."
+	if not await _win_rourke_trick(app, 2):
+		return "Could not finish the last trick."
 	var blackjack: GameModule = app.current_game
 	if blackjack == null or not run.grand_casino_duel_active():
-		return "The interrogation did not open the blackjack table."
-	if run.grand_casino_duel_terms().get("rourke_bonus") != 5:
-		return "The five passes did not reach the house stack across Continue."
+		return "The third trick did not open the blackjack table."
+	if run.grand_casino_duel_terms().get("player_bonus") != 12 or run.grand_casino_duel_terms().get("rourke_bonus") != 0:
+		return "The three wins did not reach the player's stack across Continue."
 	var heat := run.suspicion_level()
 	var waiting := run.pending_talk_event("blackjack_counter_probe")
 	if waiting.is_empty() or not run.triggered_event_pending("eye_in_the_sky"):
@@ -993,11 +984,35 @@ func _check_rourke_late_challenge(blackjack: GameModule) -> bool:
 	return session["player_hands"][0]["cards"] == [three, four, six] and session["shoe"] == [two] and session["cards_consumed"] == 5
 
 
-func _skip_rourke_game(app) -> bool:
-	var skip := _rourke_choice_button(app, "pass_challenge")
-	if skip == null or _rourke_choice_button(app, "play_challenge") == null or _rourke_choice_button(app, "raise_stakes") == null:
+func _win_rourke_trick(app, index: int) -> bool:
+	await process_frame
+	if not app.popup_choices.escort_visible():
 		return false
-	skip.pressed.emit()
+	var escort = app.popup_choices.escort
+	var board = escort.game
+	if board == null or escort.round_index != index or _rourke_choice_button(app, "pass_challenge") != null:
+		return false
+	match escort.trick:
+		"peek":
+			var peek := _rourke_choice_button(app, "move_0")
+			if peek == null:
+				return false
+			peek.button_down.emit()
+			board.advance(1.2)
+			peek.button_up.emit()
+			peek.pressed.emit()
+		"count":
+			for i in 3:
+				board.play(0)
+		"swap":
+			board.play(board.odd)
+			board.advance(1.0)
+		"nudge":
+			if not board.can_nudge():
+				board.advance(1.0)
+			board.play(0)
+	if not app.event_choice_resolution_pending:
+		return false
 	# Finish the accepted action independently of presentation time.
 	app.events.drain_event_response_before_exit()
 	await process_frame

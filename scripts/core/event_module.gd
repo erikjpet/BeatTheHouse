@@ -1573,16 +1573,7 @@ func _grand_casino_showdown_choices(payload: Dictionary, run_state: RunState, en
 			continue_choice["presentation_consequence_summary"] = str(continue_choice.get("consequence_summary", ""))
 			return [continue_choice]
 		RunState.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION:
-			var choices := run_state.grand_casino_showdown_interrogation_choices(config)
-			var scene_summary := _grand_casino_interrogation_scene_summary(run_state.grand_casino_showdown_interrogation_status(config))
-			for index in range(choices.size()):
-				if typeof(choices[index]) == TYPE_DICTIONARY:
-					var choice_data := (choices[index] as Dictionary).duplicate(true)
-					choice_data["scene_summary"] = scene_summary
-					choice_data["text"] = "%s %s" % [str(choice_data.get("text", "")), _grand_casino_answer_effect(choice_data)]
-					choice_data["presentation_consequence_summary"] = str(choice_data.get("consequence_summary", ""))
-					choices[index] = choice_data
-			return choices
+			return _grand_casino_showdown_presented_choices(run_state.grand_casino_showdown_interrogation_choices(config))
 	return []
 
 
@@ -1736,21 +1727,6 @@ func _grand_casino_pat_down_summary(payload: Dictionary, search: Dictionary, tie
 			int(search.get("handicap", 0)), maxi(0, int(terms.get("serious_forced_ante", 5))),
 		]
 	return summary
-
-
-func _grand_casino_interrogation_scene_summary(status: Dictionary) -> String:
-	return "Question %d of %d\n%s" % [
-		int(status.get("beat_number", 0)), int(status.get("beat_count", 0)),
-		str(status.get("evidence_text", "Rourke opens the ledger.")),
-	]
-
-
-func _grand_casino_answer_effect(choice: Dictionary) -> String:
-	var strength := int(choice.get("strength", 0))
-	if strength == 0:
-		return "This answer gives you no leverage with the opening stack."
-	var direction := "helps" if strength > 0 else "hurts"
-	return "This answer %s your case for the opening stack (%+d leverage)." % [direction, strength]
 
 
 func _grand_casino_high_roller_choices(payload: Dictionary, run_state: RunState) -> Array:

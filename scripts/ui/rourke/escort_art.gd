@@ -1,5 +1,5 @@
 extends RefCounted
-## Four shots in the same 720 × 200 aperture. The host owns the clock, framing
+## The summons and inventory tray. The host owns the clock, framing
 ## and input. Nothing here advances the encounter or reads the run.
 
 const Room := preload("res://scripts/games/blackjack/back_room.gd")
@@ -18,21 +18,11 @@ const WINE := Color("#571c35")
 static var pocket_art: Dictionary = {}
 
 
-static func draw(s: Control, phase: String, clock: float, progress: float, outcome: String, beat: int, item: String, method: String = "") -> void:
-	var away := 1.0 - smoothstep(0.09, 0.29, absf(progress - 0.5))
-	var result := 0.0
-	if not outcome.is_empty():
-		away = 1.0 if outcome == "hit" else 0.0
-		result = smoothstep(0.0, 0.82, progress)
-	match phase:
-		"call":
-			_call(s, clock)
-		"walk":
-			_walk(s, clock, away, result, item, method)
-		"search":
-			_search(s, clock, away, result, item)
-		"ledger":
-			_ledger(s, clock, away, result, beat)
+static func draw(s: Control, clock: float, search: bool, item: String) -> void:
+	if search:
+		_search(s, clock, 0.5 + 0.45 * cos(clock * 1.3), item)
+	else:
+		_call(s, clock)
 	for side: int in [-1, 1]:
 		var x := 360 + 360 * side
 		s.draw_polygon([Vector2(x, 0), Vector2(x - side * 84, 0), Vector2(x - side * 84, 200), Vector2(x, 200)],
@@ -167,119 +157,7 @@ static func _beam(s: Control, origin: Vector2, end: Vector2, tint: Color) -> voi
 	Room._pool(s, end, Vector2(74, 18), Color(tint, 0.53))
 
 
-static func _walk(s: Control, clock: float, away: float, result: float, item: String, method: String) -> void:
-	_hall(s)
-	var tint := SILK.lerp(ICE, away)
-	for x in range(40, 720, 80):
-		Room.diamond(s, Vector2(x, 163), Vector2(22, 5), Color("#812f43"))
-		Room.diamond(s, Vector2(x, 163), Vector2(14, 3), Color("#521629"))
-	for side: int in [-1, 1]:
-		var lens := Vector2(334 + side * 171, 30)
-		var sweep := sin(clock * 1.45 + side) * (1.0 - away)
-		var focus := lerpf(311 + side * 34, 339 + side * 259, away) + 21 * sweep
-		_beam(s, lens, Vector2(focus, 180), tint)
-		_box(s, lens, -6, -30, 12, 14, STEEL)
-		_box(s, lens, -24, -20, 48, 16, GUARD)
-		_box(s, lens, -22, -20, 44, 5, STEEL)
-		_box(s, lens, 11, -13, 6, 4, SILK)
-		s.draw_circle(lens, 13, INK)
-		s.draw_circle(lens, 9, STEEL)
-		s.draw_circle(lens, 7, INK)
-		s.draw_circle(lens + Vector2(side * lerpf(-3, 3, away) + sweep, 1), 4, tint)
-		_box(s, lens, -3, -4, 3, 3, Room.IVORY)
-	# The guard follows a beat behind. The camera holds as they stop at the door.
-	var carrying := method in ["crew", "trash"]
-	var advance := 52.0 * result if method == "keep" else 0.0
-	_walker(s, Vector2(110, 172), _travel(clock - 0.24) + advance, Wardrobe.Cut.PATROL, GUARD, away, clock)
-	_walker(s, Vector2(424, 176), _travel(clock) + advance, Wardrobe.Cut.DOUBLE_BREASTED, SUIT, 0.0, clock)
-	var pocket := _walker(s, Vector2(240, 183), _travel(clock - 0.14) + advance,
-		Wardrobe.Cut.HOODIE, Color("#28626c"), 0.0, clock, carrying)
-	if method == "crew":
-		# A cuff and glove rise from the foreground, then take the item left.
-		var take := smoothstep(0.37, 1.0, result)
-		var cargo := pocket.lerp(Vector2(99, 179), take).round()
-		var palm := Vector2(242, 184).lerp(cargo + Vector2(-12, 9), smoothstep(0.0, 0.34, result)).round()
-		s.draw_polygon([Vector2(palm.x - 66, 200), Vector2(palm.x - 22, 200),
-			palm + Vector2(10, 6), palm + Vector2(-9, -4)], [WINE])
-		_box(s, palm, -16, 4, 21, 6, Room.GOLD)
-		_box(s, palm, -11, -9, 25, 19, INK)
-		_box(s, palm, -9, -10, 22, 17, GUARD)
-		_item(s, item, cargo, 32)
-		_box(s, palm, -10, -12, 7, 14, STEEL)
-		_box(s, palm, -6, -2, 16, 6, GUARD)
-		return
-	if method != "trash":
-		return
-	# The drop arcs behind the brass lip.
-	var drop := pocket.lerp(Vector2(252, 180), result)
-	drop.y -= 45 * sin(PI * result)
-	_item(s, item, drop, 32)
-	s.draw_rect(Rect2(223, 158, 60, 42), INK)
-	s.draw_rect(Rect2(218, 158, 70, 6), Room.BRASS)
-	s.draw_rect(Rect2(222, 158, 62, 2), Room.GOLD)
-	Room.wash(s, Rect2(226, 164, 54, 36), Room.WALNUT, INK)
-	for x in range(231, 280, 8):
-		s.draw_rect(Rect2(x, 168, 3, 32), Room.CARVING)
-
-
-# Two full strides. Feet use distance, so slowing to a stop never slides a shoe.
-static func _travel(seconds: float) -> float:
-	return 104.0 * smoothstep(0.0, 2.45, seconds)
-
-
-static func _walker(s: Control, start: Vector2, distance: float, cut: Wardrobe.Cut,
-		jacket: Color, glance: float, clock: float, carrying: bool = false) -> Vector2:
-	var boss := cut == Wardrobe.Cut.DOUBLE_BREASTED
-	var guard := cut == Wardrobe.Cut.PATROL
-	var skin := SKIN if boss else BLUSH
-	var accent := SILK if boss else Room.GOLD if guard else ICE
-	var floor_at := start + Vector2(roundf(distance), 0)
-	var phase := distance / 52.0
-	var rise := roundf(2.0 * absf(sin(phase * TAU)))
-	var waist := floor_at - Vector2(0, 53 + rise)
-	Room._pool(s, floor_at, Vector2(45, 9), Color(INK, 0.86))
-	for near in [false, true]:
-		# The supporting shoe is fixed in world space. Only the trailing foot
-		# swings forward, clearing the carpet by four pixels at mid-stride.
-		var step := phase + (0.5 if near else 0.0)
-		var swing := clampf(2.0 * fposmod(step, 1.0) - 1.0, 0.0, 1.0)
-		var plant := start.x + (floorf(step) + smoothstep(0.0, 1.0, swing)) * 52.0
-		var lift := roundf(4 * sin(PI * swing))
-		var foot := Vector2(roundf(plant) + (-17 if near else 17), start.y - (6 if near else 9) - lift)
-		var hip := waist + Vector2(-6 if near else 5, -8)
-		var knee := hip.lerp(foot, 0.5).round() + Vector2(2 + lift, 0)
-		var leg := PackedVector2Array([hip, knee, foot])
-		s.draw_polyline(leg, INK, 17)
-		s.draw_polyline(leg, Color("#343449") if near else SUIT, 12)
-		_box(s, foot, -8, -4, 22, 10, INK)
-		_box(s, foot, 7, -3, 6, 2, STEEL)
-	var swing_x := roundf(6 * cos(phase * TAU) * (1.0 - smoothstep(85, 104, distance)))
-	var far_hand := waist + Vector2(26 - swing_x, -12)
-	Wardrobe.draw_sleeve(s, waist + Vector2(17, -48), far_hand, 1, 1.12, jacket.darkened(0.2), jacket)
-	_box(s, far_hand, -4, -3, 9, 10, skin)
-	var style := {"identity": "rourke_pit_boss" if boss else ""}
-	Wardrobe.draw(s, style, waist, 1.12, jacket, accent, cut)
-	var hand := waist + Vector2(-19 + swing_x, -8)
-	if carrying:
-		hand = waist + Vector2(-48, -19)
-	var cuff := Wardrobe.LINEN if boss else jacket.lightened(0.14)
-	Wardrobe.draw_sleeve(s, waist + Vector2(-18, -49), hand, -1, 1.12, jacket, cuff)
-	_box(s, hand, -5, -3, 10, 10, skin)
-	var head := Rect2(waist + Vector2(-8 - roundf(4 * glance), -87), Vector2(27, 27))
-	var hair := HAIR if boss else INK
-	s.draw_rect(head, skin)
-	_box(s, head.position, 0, 0, 27, 9, hair)
-	_box(s, head.position, 0, 8, 6, 13, hair)
-	var blink := fposmod(clock + start.x * 0.01, 4.7) < 0.11
-	Cast._draw_character_face(s, head, 1.12, 2.0 - 3 * glance, blink, "watching")
-	if guard:
-		_box(s, head.position, -1, -3, 29, 9, GUARD)
-		_box(s, head.position, 1, 4, 26, 2, Room.GOLD)
-		_box(s, head.position, 13, 6, 20, 3, INK)
-	return hand
-
-
-static func _search(s: Control, clock: float, away: float, result: float, item: String) -> void:
+static func _search(s: Control, clock: float, away: float, item: String) -> void:
 	_hall(s)
 	var tint := SILK.lerp(ICE, away)
 	var grip := Vector2(292 + 56 * away, 89 + 3 * sin(clock * 4)).round()
@@ -299,7 +177,7 @@ static func _search(s: Control, clock: float, away: float, result: float, item: 
 		var coin := Vector2(430 + i * 15, 151 + 12 * (i % 2))
 		s.draw_circle(coin, 9, Room.BRASS)
 		s.draw_circle(coin - Vector2(0, 2), 7, Room.GOLD)
-	_item(s, item, Vector2(365 + result * 27, 161), 42)
+	_item(s, item, Vector2(365, 161), 42)
 	var detector := grip + Vector2(69 + away * 34, 0)
 	_beam(s, detector, Vector2(365 + 147 * away, 178), tint)
 	s.draw_line(grip, detector, INK, 14)
@@ -344,59 +222,3 @@ static func _lamp(s: Control, clock: float) -> void:
 	_box(s, p, -20, -9, 5, 6, Color("#49d89c"))
 	_box(s, p, -27, 0, 54, 4, Room.BRASS)
 	_box(s, p, -23, 2, 46, 3, Room.IVORY)
-
-
-static func _ledger(s: Control, clock: float, away: float, result: float, beat: int) -> void:
-	Room.wash(s, Rect2(0, 0, 720, 200), INK, Color("#59243a"))
-	for x in [9, 181, 288, 432, 540, 711]:
-		Room._fluted_post(s, x)
-	for x in [233, 487]:
-		Room._sconce(s, x, 61)
-	_monitors(s, clock)
-	Room._pool(s, Vector2(360, 98), Vector2(118, 98), Color(Room.AMBER, 0.36))
-	_rourke(s, clock, away)
-	Room.wash(s, Rect2(0, 123, 720, 77), Room.WALNUT, Room.CARVING)
-	s.draw_rect(Rect2(0, 124, 720, 2), Room.BRASS)
-	s.draw_rect(Rect2(113, 130, 480, 67), WINE)
-	s.draw_rect(Rect2(117, 133, 472, 61), Room.BRASS, false, 1)
-	_lamp(s, clock)
-	# The stamp rests beside the page after each impression.
-	var stamp := Vector2(174, 160)
-	_box(s, stamp, -20, 7, 40, 8, INK)
-	_box(s, stamp, -17, 2, 34, 8, Room.BRASS)
-	_box(s, stamp, -6, -13, 12, 16, Room.WALNUT)
-	_box(s, stamp, -12, -20, 24, 11, Room.CARVING)
-	_box(s, stamp, -10, -20, 16, 3, Room.COPPER)
-	# Leather boards, page block, ruled columns and ribbon bookmark.
-	s.draw_rect(Rect2(239, 124, 238, 69), INK)
-	for side: int in [-1, 1]:
-		var page := Rect2(302 + 56 * side, 122, 112, 64)
-		s.draw_rect(Rect2(page.position + Vector2(0, 4), page.size), Room.BRASS)
-		Room.wash(s, page, Room.IVORY, Color("#d7ae79"))
-		s.draw_rect(Rect2(page.position.x + 26, 124, 2, 60), Color("#b26a57"))
-		for i in range(7):
-			s.draw_rect(Rect2(page.position.x + 5, 130 + i * 8, 102, 1), Color("#aa8161"))
-			s.draw_rect(Rect2(page.position.x + 32, 127 + i * 8, 18 + (i * 17) % 43, 2), Color("#71483a"))
-	s.draw_rect(Rect2(356, 122, 5, 78), Room.CARVING)
-	s.draw_rect(Rect2(358, 123, 2, 77), SILK)
-	var tip := Vector2(293 + roundf(18 * sin(clock * 5)), 136 + beat * 16 - roundf(14 * away))
-	var hand := tip - Vector2(28, 20)
-	Wardrobe.draw_sleeve(s, Vector2(310, 90), hand, -1, 2.4, SUIT, Room.IVORY)
-	_hand(s, hand)
-	s.draw_line(tip - Vector2(48, 38), tip, INK, 5)
-	s.draw_line(tip - Vector2(48, 39), tip - Vector2(4, 4), Room.GOLD, 4)
-	for i in range(beat + 1):
-		var seal := Vector2(450, 134 + i * 17)
-		var ink := Color(Color("#ad2347"), result if i == beat else 0.76)
-		s.draw_circle(seal, 8, ink, false, 2)
-		Room.diamond(s, seal, Vector2(3, 5), ink)
-	var stack := Vector2(507, 150).lerp(Vector2(536, 181) if away > 0.5 else Vector2(478, 129), result).round()
-	var palm := stack - Vector2(17, 9)
-	Wardrobe.draw_sleeve(s, Vector2(410, 90), palm, 1, 2.4, SUIT, Room.IVORY)
-	_hand(s, palm)
-	for i in range(beat + 3):
-		var base := stack - Vector2(0, 4 * i)
-		_box(s, base, -15, -3, 30, 5, INK)
-		_box(s, base, -14, -3, 28, 3, ICE if away > 0.5 else SILK)
-		_box(s, base, -8, -3, 6, 3, Room.IVORY)
-	_glint(s, stack + Vector2(9, -14 - 4 * beat), 5 + roundi(2 * sin(clock * 4)), Room.IVORY)

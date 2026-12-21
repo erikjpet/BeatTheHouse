@@ -109,22 +109,22 @@
    "cookie": "Someone powerful wants a word."
   },
   "rourke_walk": {
-   "hud": "Decide what to keep before the search.",
-   "ball": "Decide what to keep.",
-   "teller": "Decide what to keep before Rourke searches you.",
+   "hud": "Get ready for the first trick.",
+   "ball": "Prepare for blackjack.",
+   "teller": "If the guards want an item, check your pockets before the first trick.",
    "cookie": "Think about what is in your pockets."
   },
   "rourke_search": {
-   "hud": "Finish the search and face Rourke.",
-   "ball": "Face Rourke.",
-   "teller": "Finish the search and face Rourke.",
-   "cookie": "The search is nearly over."
+   "hud": "Try the second trick for extra chips.",
+   "ball": "Try the second trick.",
+   "teller": "Try the second trick for extra chips.",
+   "cookie": "One more trick after this one."
   },
   "rourke_interrogation": {
-   "hud": "Answer Rourke's questions.",
-   "ball": "Answer his questions.",
-   "teller": "Your answers set the terms of Rourke's duel.",
-   "cookie": "Your words set the stakes."
+   "hud": "Finish the last trick before blackjack.",
+   "ball": "Finish the last trick.",
+   "teller": "Your extra chips count toward your starting stack at Rourke's table.",
+   "cookie": "The table is waiting."
   },
   "win_duel": {
    "hud": "Read Rourke. Win the duel.",

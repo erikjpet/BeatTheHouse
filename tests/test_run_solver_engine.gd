@@ -52,7 +52,7 @@ func _initialize() -> void:
 		_check_duel_final_wager(),
 		_check_duel_visible_card_odds(),
 		_check_duel_floor_payout(),
-		_check_showdown_replies(),
+		_check_showdown_choices(),
 		_check_cabinet_confirmation(),
 		_check_count_pressure(),
 		_check_wording(),
@@ -251,27 +251,26 @@ func _check_duel_floor_payout() -> bool:
 	return brain._ending_command(view) == "click_choice fade"
 
 
-func _check_showdown_replies() -> bool:
+func _check_showdown_choices() -> bool:
 	var brain := RourkeBrain.Working.new()
 	var popup := {"visible": true, "render_valid": true, "event_id": "the_house_calls"}
 	var view := {"event_popup": popup, "environment": {"archetype_id": "grand_casino"}}
+	for action in ["enter_back_room", "play_challenge", "face_rourke", "finish_escort"]:
+		popup["choices"] = [{"id": action, "enabled": true}, {"id": "pass_challenge", "enabled": true}]
+		if brain._ending_command(view) != "click_choice pass_challenge":
+			return false
 	popup["choices"] = [
-		{"id": "play_challenge", "enabled": true},
-		{"id": "raise_stakes", "enabled": true},
-		{"id": "change_answer", "enabled": true},
-		{"id": "pass_challenge", "enabled": true},
+		{"id": "keep_everything", "enabled": true},
+		{"id": "trash_item__xray_glasses", "enabled": true},
+		{"id": "hand_to_crew__xray_glasses", "enabled": true},
 	]
-	if brain._ending_command(view) != "click_choice pass_challenge":
+	if brain._ending_command(view) != "click_choice hand_to_crew__xray_glasses":
 		return false
-	popup["choices"] = [
-		{"id": "talk_down", "enabled": true},
-		{"id": "hold_steady", "enabled": true},
-		{"id": "take_the_edge", "enabled": true},
-	]
-	if brain._ending_command(view) != "click_choice talk_down":
+	popup["choices"].pop_back()
+	if brain._ending_command(view) != "click_choice trash_item__xray_glasses":
 		return false
-	popup["choices"].reverse()
-	return brain._ending_command(view) == "click_choice hold_steady"
+	popup["choices"] = [{"id": "finish_escort", "enabled": true}]
+	return brain._ending_command(view) == "click_choice finish_escort"
 
 
 func _check_cabinet_confirmation() -> bool:

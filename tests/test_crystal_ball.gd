@@ -202,7 +202,7 @@ func _rourke_checkpoints(app) -> void:
 	if not app._event_choice_popup_is_visible():
 		_check(app._show_interactable_event_popup(event), "Rourke checkpoint could not present the summons.")
 	await _check_ending_step(app, "rourke.answer", ["answer_rourke"])
-	for choice in ["enter_back_room", "keep_everything", "face_rourke", "hold_steady", "hold_steady", "hold_steady"]:
+	for choice in ["enter_back_room", "keep_everything", "face_rourke", "finish_escort"]:
 		if not _check(app.activate_event_choice_action(event, choice), "Rourke checkpoint could not advance " + choice):
 			return
 		await _settle_ending_input(app)

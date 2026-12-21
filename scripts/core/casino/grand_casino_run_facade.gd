@@ -549,7 +549,7 @@ func _grand_casino_demo_objective_status(source: Dictionary, objective: Dictiona
 	}
 
 
-func grand_casino_showdown_status(config: Dictionary = {}, _preview_choice_id: String = "") -> Dictionary:
+func grand_casino_showdown_status(_config: Dictionary = {}, _preview_choice_id: String = "") -> Dictionary:
 	var duel_terms := JsonCoerceScript._copy_dict(_run.narrative_flags.get("grand_casino_duel_terms", {}))
 	return {
 		"event_id": _run.GRAND_CASINO_SHOWDOWN_EVENT_ID,
@@ -561,7 +561,7 @@ func grand_casino_showdown_status(config: Dictionary = {}, _preview_choice_id: S
 		"pressure_choice": str(_run.narrative_flags.get("grand_casino_showdown_pressure_choice", "")),
 		"walk": grand_casino_showdown_walk_status(),
 		"pat_down": JsonCoerceScript._copy_dict(_run.narrative_flags.get("grand_casino_showdown_pat_down", {})),
-		"interrogation": grand_casino_showdown_interrogation_status(config),
+		"final_game_scored": _run.GrandCasinoShowdownModelScript.final_game_scored(_run.narrative_flags),
 		"duel_terms": duel_terms,
 		"duel": JsonCoerceScript._copy_dict(_run.narrative_flags.get("grand_casino_duel_state", {})),
 	}
@@ -579,45 +579,15 @@ func grand_casino_showdown_walk_status() -> Dictionary:
 	}
 
 
-func grand_casino_showdown_interrogation_status(config: Dictionary = {}) -> Dictionary:
-	var evidence_ids := JsonCoerceScript._copy_array(_run.narrative_flags.get("grand_casino_showdown_interrogation_evidence", []))
-	var beat_index := maxi(0, int(_run.narrative_flags.get("grand_casino_showdown_interrogation_beat", 0)))
-	var interrogation_config := JsonCoerceScript._copy_dict(config.get("interrogation", {}))
-	var definitions := JsonCoerceScript._copy_array(interrogation_config.get("evidence", []))
-	var evidence_definition = _run._showdown_evidence_definition(definitions, str(evidence_ids[beat_index]) if beat_index < evidence_ids.size() else "")
-	var snapshot := _grand_casino_showdown_fact_snapshot()
-	return {
-		"beat_index": beat_index,
-		"beat_number": mini(evidence_ids.size(), beat_index + 1) if not evidence_ids.is_empty() else 0,
-		"beat_count": evidence_ids.size(),
-		"evidence_ids": evidence_ids,
-		"evidence_id": str(evidence_definition.get("id", "")),
-		"evidence_text": _run.GrandCasinoShowdownModelScript.evidence_text(evidence_definition, snapshot) if not evidence_definition.is_empty() else "",
-		"answers": JsonCoerceScript._copy_array(_run.narrative_flags.get("grand_casino_showdown_interrogation_answers", [])),
-		"stakes": JsonCoerceScript._copy_dict(snapshot.get("modifiers", {})),
-	}
-
-
 func grand_casino_showdown_interrogation_choices(config: Dictionary = {}) -> Array:
 	if str(_run.narrative_flags.get("grand_casino_showdown_step", "")) != _run.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION:
 		return []
-	var interrogation_config := JsonCoerceScript._copy_dict(config.get("interrogation", {}))
-	var snapshot := _grand_casino_showdown_fact_snapshot()
-	var choices: Array = []
-	for choice_value in JsonCoerceScript._copy_array(interrogation_config.get("choices", [])):
-		if typeof(choice_value) != TYPE_DICTIONARY:
-			continue
-		var choice := (choice_value as Dictionary).duplicate(true)
-		var choice_id := str(choice.get("id", ""))
-		var strength = _run.GrandCasinoShowdownModelScript.response_strength(choice_id, snapshot)
-		choice["strength"] = int(strength.get("strength", 0))
-		choice["pressure_modifier"] = int(strength.get("pressure_modifier", 0))
-		choice["fact_modifier"] = int(strength.get("fact_modifier", 0))
-		choice["fact_label"] = str(strength.get("fact_label", "the run record"))
-		choice["text"] = str(choice.get("text", "")).replace("{strength}", _run._signed_showdown_value(int(choice["strength"])))
-		choice["consequence_summary"] = str(choice.get("consequence_summary", "")).replace("{strength}", _run._signed_showdown_value(int(choice["strength"])))
-		choices.append(choice)
-	return choices
+	var final_game := JsonCoerceScript._copy_dict(config.get("interrogation", {}))
+	var choice := JsonCoerceScript._copy_dict(final_game.get("continue_choice", {}))
+	if choice.get("id") != "finish_escort":
+		return []
+	choice["already_scored"] = _run.GrandCasinoShowdownModelScript.final_game_scored(_run.narrative_flags)
+	return [choice]
 
 
 func grand_casino_outward_travel_locked() -> bool:
@@ -699,109 +669,23 @@ func grand_casino_duel_call_out(edge_id: String) -> Dictionary:
 
 
 func _grand_casino_showdown_fact_snapshot() -> Dictionary:
-	var open_debt_count := 0
-	for debt_value in _run.debt:
-		if typeof(debt_value) != TYPE_DICTIONARY:
-			continue
-		var debt_data: Dictionary = debt_value
-		if ["active", "overdue", "favor_due"].has(str(debt_data.get("status", "active"))):
-			open_debt_count += 1
-	var tier := str(_run.narrative_flags.get("grand_casino_players_card_highest_tier", _run.narrative_flags.get("grand_casino_players_card_tier", _run.GRAND_CASINO_PLAYERS_CARD_TIER_NONE)))
-	var linda_standing := clampi(_grand_casino_players_card_tier_index(tier) * 2, 0, 6)
-	for story_value in _run.story_log:
-		if typeof(story_value) != TYPE_DICTIONARY:
-			continue
-		var story: Dictionary = story_value
-		if str(story.get("type", "")) == "service_hook" and str(story.get("id", "")).begins_with("players_card_"):
-			linda_standing = mini(6, linda_standing + 1)
-	var prior_cameo = _run._story_log_has_type("event", "rourke_scouting_cameo")
-	prior_cameo = prior_cameo or bool(_run.narrative_flags.get("grand_casino_event_pit_boss_sweep_lay_low", false)) or bool(_run.narrative_flags.get("grand_casino_event_eye_in_the_sky_press_anyway", false))
-	var used_surveillance := false
-	for item_id in ["xray_glasses", "tab_detector", "tarot_card"]:
-		if bool(_run.narrative_flags.get("grand_casino_used_%s" % item_id, false)):
-			used_surveillance = true
-			break
-	return {
-		"heat": _run.suspicion_level(),
-		"watched_cheat": bool(_run.narrative_flags.get("grand_casino_watched_cheat_evidence", false)),
-		"cheat_evidence": bool(_run.narrative_flags.get("grand_casino_cheat_evidence", false)),
-		"card_ineligible": bool(_run.narrative_flags.get("grand_casino_players_card_ineligible", false)),
-		"attention_sources": JsonCoerceScript._copy_array(_run.narrative_flags.get("grand_casino_showdown_attention_sources", _run.narrative_flags.get("grand_casino_staff_attention_sources", []))),
-		"open_debt_count": open_debt_count,
-		"drunk_level": _run.drunk_level,
-		"games_played": maxi(0, int(_run.narrative_flags.get("grand_casino_games_played", 0))),
-		"net_winnings": int(_run.narrative_flags.get("grand_casino_net_winnings", 0)),
-		"prior_cameo": prior_cameo,
-		"linda_standing": linda_standing,
-		"crew_ties": _run.GrandCasinoShowdownModelScript.crew_interacted(_run.narrative_flags, _run.debt),
-		"used_surveillance": used_surveillance,
-		"modifiers": _grand_casino_showdown_modifier_breakdown("hold_steady"),
-	}
-
-
-func _grand_casino_showdown_modifier_breakdown(choice_id: String) -> Dictionary:
-	var pressure_choice := choice_id.strip_edges()
-	var effective_cheat_evidence := bool(_run.narrative_flags.get("grand_casino_cheat_evidence", false))
-	var effective_watched_evidence := bool(_run.narrative_flags.get("grand_casino_watched_cheat_evidence", false))
-	if pressure_choice == "take_the_edge":
-		effective_cheat_evidence = true
-		effective_watched_evidence = true
-	var pressure_modifier := 0
-	match pressure_choice:
-		"hold_steady":
-			pressure_modifier = -4 if effective_cheat_evidence or effective_watched_evidence else 8
-		"talk_down":
-			pressure_modifier = 4
-		"take_the_edge":
-			pressure_modifier = 16
-		_:
-			pressure_modifier = 0
+	var cheat_evidence := bool(_run.narrative_flags.get("grand_casino_cheat_evidence", false))
+	var watched_cheat := bool(_run.narrative_flags.get("grand_casino_watched_cheat_evidence", false))
 	var max_heat := 100
 	var status = _run.demo_objective_status()
 	if bool(status.get("grand_casino_objective", false)):
 		max_heat = int(status.get("high_roller_max_heat", 100))
 	var heat_penalty := clampi(int(floor(float(maxi(0, _run.suspicion_level() - max_heat)) / 5.0)) * 2, 0, 28)
-	var evidence_penalty := 20 if effective_watched_evidence else 10 if effective_cheat_evidence else 0
-	var clean_play_modifier := 0
-	if not effective_cheat_evidence and not effective_watched_evidence:
-		clean_play_modifier = 10 if _run.suspicion_level() <= max_heat else 4
-	var item_modifier := _grand_casino_showdown_item_modifier(effective_cheat_evidence or effective_watched_evidence)
-	var alcohol_debt_penalty := _grand_casino_showdown_alcohol_debt_penalty()
-	var prior_modifier := _grand_casino_showdown_prior_boss_modifier()
 	return {
-		"pressure_choice_modifier": pressure_modifier,
-		"clean_play_modifier": clean_play_modifier,
-		"item_modifier": item_modifier,
-		"prior_boss_event_modifier": prior_modifier,
-		"heat_penalty": heat_penalty,
-		"evidence_penalty": evidence_penalty,
-		"alcohol_debt_penalty": alcohol_debt_penalty,
+		"watched_cheat": watched_cheat,
+		"cheat_evidence": cheat_evidence,
+		"modifiers": {
+			"prior_boss_event_modifier": _grand_casino_showdown_prior_boss_modifier(),
+			"heat_penalty": heat_penalty,
+			"evidence_penalty": 20 if watched_cheat else 10 if cheat_evidence else 0,
+			"alcohol_debt_penalty": _grand_casino_showdown_alcohol_debt_penalty(),
+		},
 	}
-
-
-func _grand_casino_showdown_item_modifier(has_cheat_evidence: bool) -> int:
-	var raw_modifier := 0
-	if _run.inventory.has("cheap_sunglasses"):
-		raw_modifier += 4
-	if _run.inventory.has("card_counters_notes") and not has_cheat_evidence:
-		raw_modifier += 4
-	if _run.inventory.has("scratch_pad") and not has_cheat_evidence:
-		raw_modifier += 2
-	if _run.inventory.has("creased_luck_card"):
-		raw_modifier += 2
-	if _run.inventory.has("lucky_keychain"):
-		raw_modifier += 2
-	var contraband_count := 0
-	for item_id in ["marked_cards", "foil_sleeve", "weighted_keyring"]:
-		if _run.inventory.has(item_id):
-			contraband_count += 1
-	raw_modifier -= mini(18, contraband_count * 6)
-	var surveillance_count := 0
-	for item_id in ["xray_glasses", "tab_detector", "tarot_card"]:
-		if _run.inventory.has(item_id) or bool(_run.narrative_flags.get("grand_casino_used_%s" % item_id, false)):
-			surveillance_count += 1
-	raw_modifier -= mini(16, surveillance_count * 8)
-	return clampi(raw_modifier, -24, 10)
 
 
 func _grand_casino_showdown_alcohol_debt_penalty() -> int:

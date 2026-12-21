@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MAIN := preload("res://scenes/main.tscn")
+const SideGame := preload("res://scripts/ui/rourke/side_game.gd")
 const GRAND := RunState.GRAND_CASINO_ARCHETYPE_ID
 const CAMERA := "eye_in_the_sky"
 const EXIT := "heat_at_exit"
@@ -30,8 +31,11 @@ func _run() -> void:
 	for choice in ["finish_one", "pay_again", "refuse"]:
 		await _inspector(choice)
 	_rare_events()
-	_crew_drop()
-	_bank_shot()
+	_rourke_lineup()
+	_hold_peek()
+	_count_cards()
+	_holdout()
+	_coin_nudge()
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
@@ -310,46 +314,110 @@ func _exit_choice(choice: String) -> void:
 	host.free()
 
 
-func _crew_drop() -> void:
-	const Walk := preload("res://scripts/ui/rourke/blind_spots.gd")
-	var walk := Walk.new()
-	var outcomes: Array[bool] = []
-	walk.finished.connect(func(won: bool) -> void: outcomes.append(won))
-	for matched in [false, true]:
-		walk.configure_seed(47)
-		walk.set_parcel("marked_cards", "Marked Cards")
-		walk.start(false, true)
-		# Fix the corridor so both a matching pass and a wrong pass are possible.
-		walk._open = [Walk.FORK, Walk.TOP, Walk.MIDDLE]
-		walk.play(0)
-		walk.play(0)
-		walk.play(1)
-		if not _expect(walk._at_desk() and not walk.choices().is_empty(), "The walk settled before handing off to the Crew"):
-			break
-		walk.play(walk._runner if matched else (walk._runner + 1) % 3)
-		walk.play(0)
-	_expect(outcomes == [false, true], "Only the matching runner should earn the walk bonus, once")
-	walk.free()
+func _rourke_lineup() -> void:
+	const Escort := preload("res://scripts/ui/rourke/escort.gd")
+	var run := _side_run()
+	run.narrative_flags["grand_casino_showdown_attempt"] = 1
+	var saved := run.to_dict()
+	var before := run.rng_state
+	var games := Escort.lineup(run)
+	_expect(games.size() == 3 and "peek" in games and "count" in games and ("swap" in games or "nudge" in games),
+		"Rourke needs Peek, Count and one distinct third game")
+	var restored := RunState.new()
+	restored.from_dict(saved)
+	_expect(run.rng_state == before and Escort.lineup(restored) == games, "Rourke's games changed after loading or spent run randomness")
+	# Generating the Back Room between games two and three advances this stream.
+	var rng := restored.create_rng()
+	rng.randi_range(0, 9)
+	restored.save_rng(rng)
+	_expect(Escort.lineup(restored) == games, "A later run draw reshuffled the remaining game")
 
 
-func _bank_shot() -> void:
-	const Bank := preload("res://scripts/ui/rourke/bank_shot.gd")
-	var board := Bank.new()
+func _board_results(board: SideGame) -> Array[bool]:
 	var outcomes: Array[bool] = []
+	board.configure_seed(47)
 	board.finished.connect(func(won: bool) -> void: outcomes.append(won))
-	board.configure_seed(24)
-	board.start(true, true)
-	board._aim(board.origin.x)
-	board.play(1)
-	_expect(board.shots_left == 2 and board.sunk == 0 and outcomes.is_empty(), "A bank miss should spend one attempt")
-	for shot in 2:
-		# The nearest button position must work even in the smaller pockets.
-		var image := Vector2(board.pocket.x, 2 * Bank.RAIL - board.pocket.y)
-		var hit := board.origin.lerp(image, (board.origin.y - Bank.RAIL) / (board.origin.y - image.y))
-		var steps := roundi((hit.x - board.aim_x) / Bank.AIM_STEP)
-		for step in absi(steps):
-			board.play(0 if steps < 0 else 2)
-		board.play(1)
-	board.play(1)
-	_expect(outcomes == [true] and board.sunk == 2 and board.shots_left == 0, "Both banks must count, with one award for the game")
+	return outcomes
+
+
+# Act on the game's cues regardless of the length of an animation.
+func _advance_until(board: SideGame, cue: Callable) -> void:
+	for _frame in 600:
+		if cue.call():
+			return
+		board.advance(1.0 / 30.0)
+	_expect(false, "No playable cue in " + board.get_script().resource_path)
+
+
+func _hold_peek() -> void:
+	const Peek := preload("res://scripts/ui/rourke/hold_peek.gd")
+	var board := Peek.new()
+	var outcomes := _board_results(board)
+	board.start(false)
+	board.begin_peek()
+	board.end_peek()
+	board.begin_peek()
+	_advance_until(board, func(): return board.safe)
+	board.cancel_peek()
+	board.end_peek()
+	_expect(outcomes.is_empty() and not board.holding and not board.peek_ready and not board.safe,
+		"A tap or cancelled peek spent the attempt or left the card raised")
+	for safe in [false, true]:
+		if safe:
+			board.start(true)
+		board.begin_peek()
+		_advance_until(board, func(): return board.peek_ready and board.safe == safe)
+		board.end_peek()
+		board.end_peek()
+	_expect(outcomes == [false, true], "A peek should settle once and win only when Rourke looks away")
+	board.free()
+
+
+func _count_cards() -> void:
+	const Count := preload("res://scripts/ui/rourke/count_cards.gd")
+	var board := Count.new()
+	var outcomes := _board_results(board)
+	board.start(false)
+	board.play(0)
+	_advance_until(board, func(): return board.done)
+	board.play(0)
+	_expect(board.hits == 1 and outcomes == [false], "Missing the next marker should end the count once")
+	board.start(true)
+	var blackjack := BlackjackGame.new()
+	var running := 0
+	for card in board.cards:
+		var value := blackjack._count_value_for_card(card)
+		if value != 0:
+			running += value
+			board.play(0)
+			_expect(board.count == running, "The marker disagreed with Blackjack's running count")
+	board.play(0)
+	_expect(board.cards.size() == 4 and board.hits == 3 and outcomes == [false, true],
+		"Count should skip the neutral card and pay only once for three markers")
+	board.free()
+
+
+func _holdout() -> void:
+	const Holdout := preload("res://scripts/ui/rourke/holdout.gd")
+	var board := Holdout.new()
+	var outcomes := _board_results(board)
+	for replace_pair in [true, false]:
+		board.start(true)
+		var index := board.hand.find_custom(func(card): return (card.rank == board.spare.rank) == replace_pair)
+		board.play(index)
+		board.play(0)
+	_expect(outcomes == [false, true], "Only swapping out the unmatched card should win Holdout, once")
+	board.free()
+
+
+func _coin_nudge() -> void:
+	const Nudge := preload("res://scripts/ui/rourke/coin_nudge.gd")
+	var board := Nudge.new()
+	var outcomes := _board_results(board)
+	for inside in [false, true]:
+		board.start(false)
+		_advance_until(board, func(): return board.can_nudge() == inside)
+		board.play(0)
+		board.play(0)
+	_expect(outcomes == [false, true], "Only nudging inside the ring should win, once")
 	board.free()

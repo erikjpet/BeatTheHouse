@@ -147,27 +147,22 @@ static func _visible_choice(surface: Dictionary, choices: Array, route_context: 
 	if surface.has("body_complete") and not bool(surface["body_complete"]):
 		return WAIT if route_context else ""
 	if event_id == "the_house_calls":
-		# Passing a game also commits the reply shown on the offer.
-		for choice in ["pass_challenge", "enter_back_room", "face_rourke"]:
+		# The pass still stops for an inventory choice when a search is risky.
+		for choice in ["pass_challenge", "enter_back_room", "face_rourke", "finish_escort"]:
 			if _enabled_choice(choices, choice):
 				return "click_choice %s" % choice
-		# The reply picker lists the strongest safe answer first.
-		for reply: Dictionary in choices:
-			if reply.get("id") in ["hold_steady", "talk_down"] and bool(reply.get("enabled", false)):
-				return "click_choice " + str(reply.id)
-		if _enabled_choice(choices, "change_walk_choice"):
-			for review: Dictionary in choices:
-				var id := str(review.get("id", ""))
-				if bool(review.get("enabled", false)) and (id.begins_with("hand_to_crew__") or id.begins_with("trash_item__")):
-					return "click_choice " + id
+		# The escort shows the item that avoids the worst search outcome first.
+		for option: Dictionary in choices:
+			var id := str(option.get("id", ""))
+			if not bool(option.get("enabled", false)) or id.get_slice("__", 0) not in ["hand_to_crew", "trash_item"]:
+				continue
+			var item := id.get_slice("__", 1)
+			if item in CLASSIFIED_ITEMS:
+				var handoff := "hand_to_crew__" + item
+				return "click_choice " + (handoff if _enabled_choice(choices, handoff) else id)
 		if _enabled_choice(choices, "keep_everything"):
-			for item_id in CLASSIFIED_ITEMS:
-				for prefix in ["hand_to_crew__", "trash_item__"]:
-					var choice: String = prefix + item_id
-					if _enabled_choice(choices, choice):
-						return "click_choice %s" % choice
 			return "click_choice keep_everything"
-		# The escort keeps the scene visible while the previous answer plays out.
+		# A game result may still be playing out.
 		return WAIT
 	var warning := str(WARNING_CHOICES.get(event_id, ""))
 	if heat >= 80 and event_id == "floor_staff_heat_warning" and _enabled_choice(choices, "play_cool"):
