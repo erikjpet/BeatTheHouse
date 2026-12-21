@@ -24,7 +24,7 @@ const WEB_MUSIC_STEM_ROLES := ["pad", "bass", "bass_dark", "lead", "drums_low", 
 
 const WEB_AUDIO_SCRIPT := """
 (function () {
-	var BRIDGE_VERSION = 18;
+	var BRIDGE_VERSION = 19;
 	var PCM_BUDGET_BYTES = 67108864;
 	if (window.BTHWebAudio && window.BTHWebAudio.version === BRIDGE_VERSION) {
 		return true;
@@ -409,6 +409,42 @@ const WEB_AUDIO_SCRIPT := """
 		entry.source = null;
 		entry.gain = null;
 	}
+	function releaseMusic(group) {
+		if (!group) return;
+		for (var role in group.sources) {
+			stopEntry({source: group.sources[role], gain: group.gains[role]});
+		}
+		cancelNotes(group);
+		if (group.fill) stopEntry(group.fill);
+		if (group.fx) {
+			for (var mod of group.modulators) stopNode(mod);
+			for (var state in group.fx) group.fx[state].disconnect();
+			group.input.disconnect();
+			if (group.resampleShelf) group.resampleShelf.disconnect();
+		}
+		group.output.disconnect();
+	}
+	// Keep the old room audible during decoding. The audio clock owns the
+	// overlap, including cleanup if the game thread stalls on arrival.
+	function fadeRoom(bridge, previous, next) {
+		releaseMusic(bridge.departingRoom);
+		bridge.departingRoom = previous;
+		var start = next.startedAt, end = start + 0.20;
+		next.output.gain.setValueAtTime(0, start);
+		next.output.gain.linearRampToValueAtTime(1, end);
+		var level = previous.output.gain;
+		var current = level.value;
+		level.cancelScheduledValues(start);
+		level.setValueAtTime(current, start);
+		level.linearRampToValueAtTime(0, end);
+		var sources = Object.values(previous.sources);
+		sources[0].onended = function () {
+			if (bridge.departingRoom !== previous) return;
+			bridge.departingRoom = null;
+			releaseMusic(previous);
+		};
+		for (var source of sources) source.stop(end);
+	}
 	window.BTHWebAudio = {
 		version: BRIDGE_VERSION,
 		ctx: null,
@@ -425,6 +461,7 @@ const WEB_AUDIO_SCRIPT := """
 		sfxLoops: {},
 		sfxOneShots: [],
 		musicGroups: {},
+		departingRoom: null,
 		unlocked: false,
 		pruneEndedOneShots: function () {
 			var retained = [];
@@ -722,16 +759,25 @@ const WEB_AUDIO_SCRIPT := """
 			if (!stems.length) {
 				return false;
 			}
-			this.stopMusic({ group_id: groupId });
+			var previous = this.musicGroups[groupId];
+			var pendingKeys = stems.map(function (stem) { return String((stem || {}).key || ""); });
+			for (var part of stems) {
+				if (!part || !part.role || !this.registerPcm(part, pendingKeys)) {
+					this.evictPcm([]);
+					return false;
+				}
+			}
 			var ctx = this.ctx;
 			var group = {
 				key: String(payload.stem_set_key || ""),
 				sources: {},
+				output: ctx.createGain(),
 				gains: {},
 				startedAt: ctx.currentTime,
 				position: Math.max(0, Number(payload.position || 0)),
 				keys: []
 			};
+			group.output.connect(this.musicBus);
 			group.layers = {};
 			group.layerKeys = {};
 			group.notes = new Map();
@@ -739,24 +785,16 @@ const WEB_AUDIO_SCRIPT := """
 			group.power = {};
 			var hasLayers = stems.some(function (stem) { return stem && stem.state_layer; });
 			if (hasLayers) group.input = ctx.createGain();
-			var pendingKeys = stems.map(function (stem) { return String((stem || {}).key || ""); });
-			for (var index = 0; index < stems.length; index += 1) {
-				var stem = stems[index] || {};
-				var role = String(stem.role || "");
-				if (!role || !this.registerPcm(stem, pendingKeys)) {
-					continue;
-				}
-				var buffer = this.pcmBuffers[String(stem.key || "")];
-				if (!buffer) {
-					continue;
-				}
+			for (var stem of stems) {
+				var role = stem.role;
+				var buffer = this.pcmBuffers[stem.key];
 				if (role === "fill") {
 					group.fillBuffer = buffer;
 					group.keys.push(stem.key);
 					continue;
 				}
 				var gain = ctx.createGain();
-				gain.connect(group.input || this.musicBus);
+				gain.connect(group.input || group.output);
 				if (stem.state_layer) {
 					group.layerKeys[role] = stem.key;
 					group.layers[role] = gain;
@@ -782,11 +820,17 @@ const WEB_AUDIO_SCRIPT := """
 				group.keys.push(String(stem.key || ""));
 			}
 			if (!Object.keys(group.sources).length) {
+				releaseMusic(group);
 				return false;
 			}
-			if (hasLayers) connectArrangement(ctx, group, this.musicBus, payload.states, payload.neutral, payload.room_drive);
+			if (hasLayers) connectArrangement(ctx, group, group.output, payload.states, payload.neutral, payload.room_drive);
 			// Decode first, then start the whole group at one AudioContext timestamp.
 			group.startedAt = ctx.currentTime;
+			if (previous && groupId === "music" && ctx.state === "running") {
+				fadeRoom(this, previous, group);
+			} else {
+				releaseMusic(previous);
+			}
 			for (var name in group.sources) {
 				var node = group.sources[name];
 				node.start(group.startedAt, group.position % node.loopEnd);
@@ -798,6 +842,9 @@ const WEB_AUDIO_SCRIPT := """
 				}
 			}
 			this.musicGroups[groupId] = group;
+			// Retired sources own their buffers until the fade ends. Allow
+			// the cache to drop those keys as soon as the new room takes over.
+			if (previous) this.evictPcm([]);
 			return true;
 		},
 		playMusicBar: function (bar, state) {
@@ -895,23 +942,11 @@ const WEB_AUDIO_SCRIPT := """
 				groupId = String(payload.group_id || "");
 			}
 			if (groupId) {
-				var group = this.musicGroups[groupId];
-				if (!group) {
-					return true;
+				if (groupId === "music") {
+					releaseMusic(this.departingRoom);
+					this.departingRoom = null;
 				}
-				for (var role in group.sources) {
-					if (Object.prototype.hasOwnProperty.call(group.sources, role)) {
-						stopEntry({ source: group.sources[role], gain: group.gains[role] });
-					}
-				}
-				cancelNotes(group);
-				if (group.fill) stopEntry(group.fill);
-				if (group.fx) {
-					for (var mod of group.modulators) stopNode(mod);
-					for (var state in group.fx) group.fx[state].disconnect();
-					group.input.disconnect();
-					if (group.resampleShelf) group.resampleShelf.disconnect();
-				}
+				releaseMusic(this.musicGroups[groupId]);
 				delete this.musicGroups[groupId];
 				return true;
 			}

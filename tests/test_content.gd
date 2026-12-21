@@ -381,6 +381,8 @@ func _check_web_music_arrangement(library: ContentLibrary, failures: Array[Strin
 	player._current_web_music_bed_cache_key = "bar"
 	if player.needs_web_music_start():
 		failures.append("A click with no selection must leave the playing arrangement alone.")
+	if player._play_web_music_stems_if_needed("empty", {}, {}, 0.0) or player._current_web_music_bed_cache_key != "bar":
+		failures.append("An unavailable destination must not replace the playing room.")
 	player.free()
 
 
