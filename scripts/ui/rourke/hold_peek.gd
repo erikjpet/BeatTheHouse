@@ -8,6 +8,7 @@ const Salon := preload("res://scripts/games/blackjack/salon.gd")
 const Peek := preload("res://scripts/games/blackjack/peek.gd")
 const Display := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
 const CARD := Vector2(360, 168)
+const LIFT_AREA := Rect2(CARD - Salon.CARD, Salon.CARD * 2)
 const BLUE := Color("#88ddff")
 
 var holding: bool = false
@@ -60,7 +61,32 @@ func prompt() -> String:
 		return "Peeked unseen!" if won else "Rourke caught you!"
 	if holding:
 		return "Let go!" if safe else "Keep holding…"
-	return "Hold longer!" if _retry else "Hold to peek!"
+	return "Hold longer!" if _retry else "Hold the card!"
+
+
+func instruction() -> String:
+	return "Let go when Rourke looks away."
+
+
+func target_at(point: Vector2) -> int:
+	return 0 if not done and LIFT_AREA.grow(14).has_point(point) else -1
+
+
+func _gui_input(event: InputEvent) -> void:
+	if paused or done:
+		return
+	if event is InputEventMouseMotion:
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND if holding or target_at(event.position) == 0 else CURSOR_ARROW
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		accept_event()
+		# Capture the lift on the card. A thumb may drift while the card rises.
+		if event.canceled:
+			cancel_peek()
+		elif event.pressed:
+			if target_at(event.position) == 0:
+				begin_peek()
+		else:
+			end_peek()
 
 
 func choices() -> Array[String]:
@@ -99,6 +125,10 @@ func end_peek() -> void:
 	_turn = 1.0 if _still else 0.0
 	queue_redraw()
 	finished.emit(won)
+
+
+func release_key() -> void:
+	end_peek()
 
 
 func cancel_peek() -> void:
@@ -166,6 +196,30 @@ func _draw() -> void:
 	_down_card(lift * (1.0 - finish), finish)
 	_beam(look)
 	_eye(look)
+	if not done and not expired:
+		_lift_cue(lift)
+
+
+func _lift_cue(lift: float) -> void:
+	var ink := Salon.MINT if safe else BLUE if holding else Table.GOLD
+	var center := CARD - Vector2(0, 12 * lift)
+	var breath := 0.0 if _still else 1.0 + sin(_clock * 6)
+	for side in [-1, 1]:
+		var tip := center + Vector2(side * (53 + 3 * breath), 0)
+		var wing := Vector2(side * 12, 0)
+		if safe:
+			wing = -wing
+		var arrow := PackedVector2Array([tip + wing - Vector2(0, 12), tip, tip + wing + Vector2(0, 12)])
+		draw_polyline(arrow, Table.INK, 8)
+		draw_polyline(arrow, ink, 4)
+	if not holding:
+		draw_rect(LIFT_AREA.grow(4), ink, false, 2 + breath)
+	else:
+		var angle := TAU if peek_ready else TAU * lift
+		draw_arc(center, 24, -PI * 0.5, TAU - PI * 0.5, 44, Table.INK, 7)
+		draw_arc(center, 24, -PI * 0.5, angle - PI * 0.5, 44, ink, 4)
+		if safe:
+			draw_polyline([center + Vector2(-12, 0), center + Vector2(-4, 8), center + Vector2(13, -10)], ink, 5)
 
 
 func _office(look: float) -> void:

@@ -21,6 +21,10 @@ var selected := -1
 var elapsed := 0.0
 var motionless := false
 var done := false
+var _dragging := false
+var _drag_box := SPARE
+var _hover := -1
+var _clock := 0.0
 
 
 func configure_seed(value: int) -> void:
@@ -33,6 +37,10 @@ func start(reduced: bool) -> void:
 	elapsed = 0.0
 	done = false
 	_pressed_target = -1
+	_dragging = false
+	_drag_box = SPARE
+	_hover = -1
+	_clock = 0.0
 	odd = rng.randi_range(0, 2)
 	run_low = 0
 	var ranks := rng.pick_many(range(2, 11), 4)
@@ -69,6 +77,10 @@ func prompt() -> String:
 	return "Make three %ds!" % spare.rank
 
 
+func instruction() -> String:
+	return "Drag the spare or tap the card to replace."
+
+
 func choices() -> Array[String]:
 	var moves: Array[String] = []
 	if selected < 0:
@@ -90,10 +102,51 @@ func target_at(point: Vector2) -> int:
 	return -1
 
 
+func _gui_input(event: InputEvent) -> void:
+	if paused or selected >= 0:
+		return
+	if event is InputEventMouseMotion:
+		if _dragging and not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			_dragging = false
+			_drag_box = SPARE
+		_hover = target_at(event.position)
+		if _dragging:
+			accept_event()
+			_drag_box = _carry(event.position)
+			mouse_default_cursor_shape = CURSOR_DRAG
+		elif SPARE.grow(8).has_point(event.position) or _hover >= 0:
+			mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		else:
+			mouse_default_cursor_shape = CURSOR_ARROW
+		queue_redraw()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		accept_event()
+		var target := target_at(event.position)
+		if event.pressed and not event.canceled:
+			_pressed_target = target
+			_dragging = SPARE.grow(8).has_point(event.position)
+		else:
+			var swap: bool = not event.canceled and target >= 0 and (_dragging or target == _pressed_target)
+			_drag_box = _carry(event.position) if _dragging and swap else SPARE
+			_dragging = false
+			_pressed_target = -1
+			mouse_default_cursor_shape = CURSOR_ARROW
+			if swap:
+				play(target)
+		queue_redraw()
+
+
+func _carry(point: Vector2) -> Rect2:
+	var small := SPARE.size * 0.7
+	var pos := point - small * Vector2(0.5, 0.75)
+	return Rect2(pos.clamp(Vector2.ZERO, size - small).round(), small)
+
+
 func play(index: int) -> void:
 	if paused or selected >= 0 or index < 0 or index >= hand.size():
 		return
 	selected = index
+	_dragging = false
 	if motionless:
 		advance(DURATION)
 	else:
@@ -101,7 +154,12 @@ func play(index: int) -> void:
 
 
 func advance(delta: float) -> void:
-	if paused or selected < 0 or done:
+	if paused or done:
+		return
+	if selected < 0:
+		if not motionless:
+			_clock += delta
+			queue_redraw()
 		return
 	elapsed += delta
 	queue_redraw()
@@ -134,22 +192,31 @@ func _draw() -> void:
 		var slot := _slot(i)
 		draw_rect(slot.grow(6), Color(BLUE, 0.12))
 		if i != selected:
-			poker._card(self, slot, hand[i], 1.0, BLUE, false)
+			var hot := selected < 0 and _hover == i and not expired
+			if hot:
+				draw_rect(slot.grow(8), Color(PINK, 0.5))
+			poker._card(self, slot, hand[i], 1.0, PINK if hot else BLUE, false)
 	if selected < 0:
 		if not assist.is_empty():
 			var marked := _slot(odd)
 			var x := marked.get_center().x
 			draw_rect(marked.grow(4), gold, false, 4)
 			draw_colored_polygon([Vector2(x, 211), Vector2(x + 13, 225), Vector2(x - 13, 225)], gold)
-		for x in [200, 219]:
+		for i in 2:
+			var x := 199 + i * 19 + 4 * sin(_clock * 5 - i)
 			draw_polyline([Vector2(x, 119), Vector2(x + 13, 132), Vector2(x, 145)], gold, 5)
-		poker._card(self, SPARE, spare, 1.0, gold, false)
+		if _dragging and not expired:
+			draw_rect(SPARE, Color(BLUE, 0.1))
+			poker._card(self, _drag_box, spare, 1.0, gold, false)
+		else:
+			poker._card(self, SPARE, spare, 1.0, gold, false)
 		return
 	var t := smoothstep(0.0, DURATION, elapsed)
 	var arc := Vector2(0, 27 * sin(PI * t))
 	var dest := _slot(selected)
 	var out := Rect2((dest.position.lerp(SPARE.position, t) + arc).round(), dest.size)
-	var incoming := Rect2((SPARE.position.lerp(dest.position, t) - arc).round(), dest.size)
+	var lift := arc if _drag_box == SPARE else Vector2.ZERO
+	var incoming := Rect2((_drag_box.position.lerp(dest.position, t) - lift).round(), _drag_box.size.lerp(dest.size, t))
 	var edge := Poker.MINT if selected == odd else Cabinet.RED
 	poker._card(self, out, hand[selected], 1.0, Color.TRANSPARENT, false)
 	poker._card(self, incoming, spare, 1.0, edge if done else gold, false)

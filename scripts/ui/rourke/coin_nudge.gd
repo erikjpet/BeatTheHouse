@@ -66,6 +66,10 @@ func prompt() -> String:
 	return "Catch the coin!" if required == 1 else "Catch the coins!  %d/%d" % [hits, required]
 
 
+func instruction() -> String:
+	return "Tap the ring when the whole coin fits."
+
+
 func choices() -> Array[String]:
 	if done:
 		return []

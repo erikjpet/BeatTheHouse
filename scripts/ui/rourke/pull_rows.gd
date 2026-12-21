@@ -62,6 +62,10 @@ func prompt() -> String:
 	return "Pull the biggest prize!" if selecting else "Spot the biggest prize!"
 
 
+func instruction() -> String:
+	return "Tap the row with the biggest prize." if selecting else "Remember where the biggest prize is."
+
+
 func choices() -> Array[String]:
 	var labels: Array[String] = []
 	if selecting:
