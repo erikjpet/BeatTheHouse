@@ -1,24 +1,112 @@
 extends RefCounted
 
 const Rules := preload("res://scripts/games/craps/craps_rules.gd")
+const PASS_OPENING := ["7 or 11 wins", "2, 3 or 12 loses", "Other totals set a target.", "Match it before a 7 to win."]
+const DONT_OPENING := ["2 or 3 wins", "7 or 11 loses. 12 ties.", "If a point is set, you win", "with a 7 before the point."]
+
+
+static func amount(value: int, currency: String) -> String:
+	return "$%d" % value if currency == "cash" else "%d chip%s" % [value, "" if value == 1 else "s"]
+
+
+static func offer_pass(state: Dictionary) -> bool:
+	if int(state.point) != 0:
+		return false
+	var pending: Dictionary = state.craps_pending_bets
+	if state.player_is_shooter:
+		return not pending.has("pass_line") and not pending.has("dont_pass")
+	return pending.is_empty() and int(state.at_risk_working_stake) == 0
+
+
+static func stake_warning(state: Dictionary) -> String:
+	var left := int(state.available_funds) - int(state.total_wager_cost)
+	var minimum := int(state.table_minimum)
+	if left < minimum:
+		if not state.craps_pending_bets.is_empty() and int(state.available_funds) >= minimum:
+			return "Undo a bet to free funds"
+		return "Need " + amount(minimum, state.currency) + " to bet"
+	if int(state.selected_chip) < minimum:
+		return "Minimum is " + amount(minimum, state.currency)
+	if int(state.selected_chip) > mini(left, int(state.table_maximum)):
+		return "Choose a smaller stake"
+	return ""
 
 
 static func pass_line(state: Dictionary, point: int) -> Dictionary:
-	var currency := str(state.get("currency", "chips"))
-	var pending := int(state.craps_pending_bets.get("pass_line", 0))
-	var live := int(state.working_bets.get("pass_line", 0))
+	var currency := str(state.currency)
+	var pending: Dictionary = state.craps_pending_bets
+	var live := int(state.at_risk_working_stake)
+	var total := live + int(state.total_wager_cost)
+	var with_line := int(pending.get("pass_line", 0)) + int(state.working_bets.get("pass_line", 0))
+	var against := int(pending.get("dont_pass", 0)) + int(state.working_bets.get("dont_pass", 0))
+	var balance := amount(total, currency) + " in play"
+	if int(state.total_wager_cost) > 0:
+		balance = amount(int(state.total_wager_cost), currency) + " ready"
+		if live > 0:
+			balance += "  +  " + amount(live, currency) + " in play"
+	if offer_pass(state):
+		var first: bool = state.last_roll.is_empty()
+		var next := "Pick a different amount on the left or press Bet to start."
+		if not pending.is_empty():
+			next = balance + "  /  Add a line bet to shoot."
+		elif not state.player_is_shooter:
+			next = "Bet on the shooter or watch without betting."
+		var warning := stake_warning(state)
+		if not warning.is_empty():
+			next = warning
+		return _lesson("FIRST HAND" if first else "NEXT HAND   /   FIRST ROLL", "Bet on Pass Line", PASS_OPENING, next, true)
+	if with_line > 0 and against > 0:
+		return _lesson("BOTH LINES", "Point is %d" % point if point > 0 else "First roll", [
+			"Pass Line   " + amount(with_line, currency), "Don't Pass   " + amount(against, currency),
+			"Each bet settles separately.",
+		], balance)
+	if with_line + against == 0:
+		if total == 0:
+			return _lesson("NO BET", "Watching the roll", [
+				"The point is %d." % point, "Watch the shooter or tap", "a side bet on the felt.",
+			], "No stake on this roll.")
+		return _lesson("YOUR BETS", "Point is %d" % point if point > 0 else "First roll", [
+			amount(total, currency) + " on the table", "Each bet has its own goal.", "See results after the roll.",
+		], balance)
+	var opposite := against > 0
+	var line := "Don't Pass" if opposite else "Pass Line"
+	var stake := amount(with_line + against, currency)
 	if point > 0:
-		var context := "%d %s stay on Pass Line." % [live, currency] if live > 0 else "The shooter needs another %d." % point
-		return _lesson("POINT IS ON", "Roll %d before 7" % point, [
-			"A %d wins Pass Line. A 7 loses." % point, "Other totals keep the hand going.", context,
-		], "Throw again" if state.player_is_shooter else "Call the shooter's roll")
-	if pending > 0:
-		return _lesson("COME-OUT ROLL", "Roll to open", [
-			"7 or 11 wins. 2, 3 or 12 loses.", "Any other total becomes the", "point you need to roll again.",
-		], "%d %s ready on Pass Line" % [pending, currency])
-	return _lesson("FIRST HAND", "Start on Pass Line", [
-		"Choose a cash amount." if currency == "cash" else "Choose a chip from the rack.", "Place it on the Pass Line, then", "throw the dice to start a hand.",
-	], "Choose a stake and bet" if currency == "cash" else "Choose a chip and bet")
+		var win := 7 if opposite else point
+		var lose := point if opposite else 7
+		var title := "Roll %d before %d" % [win, lose]
+		return _lesson(line.to_upper() + "   /   " + stake, title, [
+			"%d wins" % win, "%d loses" % lose, "Other rolls keep your", "line bet in play.",
+		], balance if not pending.is_empty() else balance + "  /  No new bet needed.", true)
+	var lines := DONT_OPENING if opposite else PASS_OPENING
+	return _lesson("COME-OUT ROLL", line + " ready", lines, balance + "  /  Undo to change your bet.", true)
+
+
+# A stake moving onto the felt or coming back is neither profit nor loss.
+static func net(receipt_data: Dictionary) -> int:
+	return int(receipt_data.get("won", 0)) - int(receipt_data.get("lost", 0)) + int(receipt_data.get("adjustment", 0))
+
+
+static func outcome(data: Dictionary) -> Dictionary:
+	var change := net(data)
+	var value := amount(absi(change), str(data.get("currency", "chips")))
+	if not data.get("known_wagers", true):
+		return {"kind": "unknown", "text": "Last roll"}
+	if change > 0:
+		return {"kind": "win", "text": "You won +" + value}
+	if change < 0:
+		return {"kind": "loss", "text": "You lost " + value}
+	if int(data.won) > 0 or int(data.lost) > 0:
+		return {"kind": "even", "text": "You broke even"}
+	if int(data.returned) > 0:
+		return {"kind": "return", "text": "Stake returned"}
+	if int(data.working) > 0:
+		return {"kind": "working", "text": "Still in play"}
+	return {"kind": "watch", "text": "No bet"}
+
+
+static func roll_message(data: Dictionary) -> String:
+	return "Rolled %d. %s. %s." % [data.total, outcome(data).text, str(data.call).trim_suffix(".")]
 
 
 static func result(state: Dictionary) -> Dictionary:
@@ -52,11 +140,11 @@ static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, s
 	var total := int(roll.get("total", 0))
 	var point_before := int(roll.get("point_before", 0))
 	var point_after := int(roll.get("point_after", 0))
-	var headline := "Point %d stays on" % point_after if point_before > 0 else "Come-out roll"
+	var headline := "Point %d stays on" % point_after if point_before > 0 else "First roll of the hand"
 	if point_before > 0 and total == point_before:
-		headline = "%d made the point" % total
+		headline = "%d came before 7" % total
 	elif point_before > 0 and total == 7:
-		headline = "Seven out. Dice pass."
+		headline = "7 came before %d" % point_before
 	elif point_before == 0 and point_after > 0:
 		headline = "%d sets the point" % point_after
 	var bets: Array = last_result.get("bet_results", [])
@@ -142,5 +230,5 @@ static func _wager_label(label: String) -> String:
 	return label.to_lower().replace("hardways ", "hard ")
 
 
-static func _lesson(tag: String, title: String, lines: Array, next: String) -> Dictionary:
-	return {"tag": tag, "title": title, "lines": lines, "next": next}
+static func _lesson(tag: String, title: String, lines: Array, next: String, show_line_odds := false) -> Dictionary:
+	return {"tag": tag, "title": title, "lines": lines, "next": next, "show_line_odds": show_line_odds}
