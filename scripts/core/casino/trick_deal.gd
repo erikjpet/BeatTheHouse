@@ -12,7 +12,10 @@ const TOOLS := {
 	"ace": ["marked_cards", "edge_sort_loupe", "mags_tuned_loupe", "shoe_cut_marker"],
 	"sweep": ["chip_slide_wax"],
 	"tabs": ["xray_glasses", "tab_detector", "tarot_card"],
+	"edge": ["edge_sort_loupe", "mags_tuned_loupe", "shoe_cut_marker"],
+	"post": ["sleeve_rig", "chip_slide_wax"],
 }
+const ORIGINAL_DRAW := ["peek", "count", "swap", "nudge", "die", "ace", "sweep"]
 
 
 static func stream(run: RunState, key: String) -> RngStream:
@@ -29,7 +32,8 @@ static func preview(run: RunState) -> Dictionary:
 	# order. A second tool for the same trick stays in the player's pocket.
 	for trick: String in rng.shuffled(TOOLS.keys()):
 		for id: String in TOOLS[trick]:
-			if run.grand_casino_showdown_walk_item_index(id) >= 0:
+			# A loupe, sleeve or wax can help two different tricks, but is spent only once.
+			if id not in available.values() and run.grand_casino_showdown_walk_item_index(id) >= 0:
 				available[trick] = id
 				break
 		if not available.has(trick):
@@ -53,9 +57,7 @@ static func lineup(run: RunState) -> Array:
 	# Players who already went through the old search keep their original
 	# seven-game draw. They cannot be charged for tools a second time.
 	if run.narrative_flags.get("grand_casino_showdown_ditch_used", false):
-		var old := TOOLS.keys()
-		old.erase("tabs")
-		return stream(run, "lineup").shuffled(old).slice(0, Model.ROUNDS)
+		return stream(run, "lineup").shuffled(ORIGINAL_DRAW).slice(0, Model.ROUNDS)
 	return preview(run).games
 
 

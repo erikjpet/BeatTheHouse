@@ -14,6 +14,8 @@ const TRICKS := {
 	"ace": [preload("res://scripts/ui/rourke/marked_ace.gd"), "Marked ace", [4.0, 3.0, 2.0], "Ace marked"],
 	"sweep": [preload("res://scripts/ui/rourke/chip_sweep.gd"), "Chip sweep", [4.4, 3.7, 3.1], "Path shown"],
 	"tabs": [preload("res://scripts/ui/rourke/pull_rows.gd"), "Pull Tabs", [2.8, 2.1, 1.6], "Best row lit"],
+	"edge": [preload("res://scripts/ui/rourke/edge_sort.gd"), "Baccarat   ·   Edge Sort", [4.2, 3.7, 3.2], "Marks stay lit"],
+	"post": [preload("res://scripts/ui/rourke/past_post.gd"), "Roulette   ·   Past Post", [2.9, 2.0, 1.35], "Number lit"],
 }
 const PRIMARY := Color("#20604e")
 const WAIT := Color("#314e72")

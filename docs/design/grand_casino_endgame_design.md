@@ -244,10 +244,11 @@ The search classifies the items still in the player's pocket.
 
 ### Five quick cheats
 
-Deal five distinct games from eight. Give Cooler's Cufflinks and X-Ray
+Deal five distinct games from ten. Give Cooler's Cufflinks and X-Ray
 Glasses their matching games first. Fill the remaining slots with other
 matches, then random tricks, and shuffle the five. Use only one available
-tool per trick. Locked or reserved items are ineligible. Save the deal
+tool per trick. A tool that fits two tricks helps only one. Locked or
+reserved items are ineligible. Save the deal
 before any tool is spent. Entering the Back Room and loading a save preserve
 the lineup, the practice hands and the difficulty order.
 
@@ -260,13 +261,15 @@ throughout memory games. Practice hands leave the real shoe and Heat alone.
 | Trick | Action | Example gear |
 | --- | --- | --- |
 | Hold Peek | Hold to lift the card and release when the eye closes. Watch for false glances. | Cooler's Cufflinks give one retry after a miss or timeout. |
-| Count Cards | Choose +1 for 2 through 6, zero for 7 through 9 and −1 for 10 through ace. Count three to five cards. | Counter's Notes show the sign. |
+| Count Cards | Drag each card to its chip or tap the chip. Count +1 for 2 through 6, zero for 7 through 9 and −1 for 10 through ace. | Counter's Notes show the sign. |
 | Holdout | Swap one card to make three of a kind, one suit or the specified run. | Foil Sleeve marks the card to replace. |
 | Coin Nudge | Catch one to three coins inside the ring. | Coin-Return Shim doubles the catch window. |
 | Marked Ace | Follow the ace through one to three swaps. | Marked Cards keep the crown visible. |
 | Loaded Die | Match the gold die or roll higher or lower for up to three rolls. | Weighted Keyring marks the winning side. |
 | Chip Sweep | Drag through the gold chips or pick top and bottom, avoiding the red traps. | Chip-Slide Wax traces the route. |
 | Pull Tabs | Spot the highest of four prizes before the rows seal. On Wild, similar amounts flash by quickly. Pick once. | X-Ray Glasses reveal the prizes and mark the best one until the pick. |
+| Edge Sort | Remember the lit symbol on each of two to four cards. When the cards turn over, tap the same marks. Baccarat marks 10 through ace high, 7 through 9 in the middle and 2 through 6 low. | Edge Sort Loupe keeps the marks visible. |
+| Past Post | Wait for the roulette ball to settle. Slide a chip onto the winning number or tap its square before the payout closes. | Chip-Slide Wax lights the winning number. |
 
 A win adds four starting chips for the player. A miss adds three for Rourke.
 The existing score action settles the tool and the chips together. A retry
@@ -277,9 +280,9 @@ earned bonuses. A recorded legacy answer leads straight to the table.
 
 ### Endless Rush
 
-On the Home practice console, Endless Rush uses the same eight games and
+On the Home practice console, Endless Rush uses the same ten games and
 controls. No items, attempts, chips or results carry between practice and the
-story. The first round is Easy. Shuffle each group of eight without repeats
+story. The first round is Easy. Shuffle each group of ten without repeats
 across the boundary and increase the share of Wild games in later groups.
 The first miss or timeout ends play. Show the streak and the best streak
 for this session, with controls to play again or return to the console.

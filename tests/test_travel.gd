@@ -1078,7 +1078,8 @@ func _play_rourke_board(host: TrickStage, popup: FoundationMain = null) -> bool:
 		match trick:
 			"count": move = 1 - counter._count_value_for_card(board.cards[board.hits])
 			"sweep": move = board.rows[board.hits]
-			"die", "ace", "tabs": move = board.correct
+			"die", "ace", "tabs", "post": move = board.correct
+			"edge": move = board.marks[board.picked.find(-1)]
 			"swap": move = board.odd
 		if popup == null:
 			board.play(move)
