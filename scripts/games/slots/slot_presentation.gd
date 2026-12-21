@@ -697,11 +697,11 @@ func _audio_cues(machine: Dictionary) -> Array:
 	for index in range(stops.size()):
 		cues.append({"phase": "reel_stop", "cue_id": "reel_stop_" + family, "time_sec": float(stops[index]), "reel_index": index, "marker": "reel_stop_%d" % index})
 	var spring: Dictionary = plan.get("spring", {})
-	if not spring.is_empty():
-		var start := float(spring.start)*0.001
-		cues.append({"phase":"spring", "cue_id":"slot_tease_slow_roll", "time_sec":start, "marker":"spring"})
-		cues.append({"phase":"crest", "cue_id":"gold_coin_tease", "time_sec":start+(int(spring.pull)-int(spring.half))*0.001, "marker":"crest"})
-		cues.append({"phase":"release", "cue_id":"slot_tease_resolve", "time_sec":float(spring.end)*0.001, "marker":"release"})
+	if spring.has("bell"):
+		# The final drum is still moving. Leave room for one distinct strike.
+		cues.append({"phase":"tease_slow_roll", "cue_id":"slot_tease_slow_roll", "time_sec":float(spring.start)*0.001, "marker":"tease", "volume_db":-7.0})
+		cues.append({"phase":"nudge_bell", "cue_id":"slot_nudge_bell", "time_sec":float(spring.bell)*0.001,
+			"expires_sec":(int(spring.end)-Token.SLIP_MSEC)*0.001, "marker":"nudge_bell", "volume_db":0.0, "pitch":1.0})
 		return cues
 	var tease_coin_count := int(plan.get("tease_coin_count", 0))
 	if tease_coin_count > 0:

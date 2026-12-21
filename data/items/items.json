@@ -967,7 +967,7 @@
     "icon_key": "lucky_reel_grease",
     "environment_prop": "token",
     "surface": "counter_case",
-    "description": "For ten paid spins, more spring coins appear and stay fully visible longer. Missing a nudge draws more heat.",
+    "description": "For ten paid spins, more reel teases appear and you have longer to nudge after the bell. A miss draws more heat.",
     "effect": {
       "active_item": true,
       "active_mode": "consumable",
@@ -1120,7 +1120,7 @@
     "icon_key": "split_reel_note",
     "environment_prop": "notepad",
     "surface": "counter_case",
-    "description": "Keeps the whole spring coin visible longer for a nudge.",
+    "description": "Gives you longer to nudge after the reel bell.",
     "effect": {
       "active_item": true,
       "active_mode": "consumable",

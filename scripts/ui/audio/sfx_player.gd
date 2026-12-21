@@ -18,7 +18,8 @@ static var _last_existing_money_cue_msec := -1000
 const SAMPLE_RATE := 22050
 const TELEPHONE_SAMPLE_RATE := 4000
 const RouletteAudio := preload("res://scripts/games/roulette/table_audio.gd")
-const CRAPS_FELT_STREAMS := {
+const PRELOADED_STREAMS := {
+	"slot_nudge_bell": preload("res://assets/audio/slot_nudge_bell.wav"),
 	"craps_felt_release": preload("res://assets/audio/craps/release.wav"),
 	"craps_felt_rail": preload("res://assets/audio/craps/rail.wav"),
 	"craps_felt_felt": preload("res://assets/audio/craps/felt.wav"),
@@ -103,6 +104,7 @@ const WEB_PREWARM_SAMPLES_PER_FRAME := 32
 const NATIVE_PREWARM_BUDGET_USEC := 500
 const NATIVE_PREWARM_TIME_CHECK_INTERVAL := 8
 const WEB_CRITICAL_PREWARM_EVENTS := [
+	"slot_nudge_bell",
 	"blackjack_card",
 	"blackjack_chip",
 	"roulette_chip_select",
@@ -881,7 +883,9 @@ func sync_slot_state(slot_state: Dictionary, elapsed: float, animation_active: b
 			var pitch := float(profile.get("stop_pitch", 1.0)) + float(index) * float(profile.get("stop_pitch_step", -0.035))
 			var volume := float(profile.get("stop_volume_db", -2.5)) + minf(0.9, float(index) * 0.12)
 			_trigger("reel_stop_%d" % index, elapsed >= stop_time, str(profile.get("stop_event", "reel_stop")), volume, pitch)
-	if elapsed >= last_stop_time or not animation_active:
+	var peek: Dictionary = slot_state.get("slot_animation_plan", {}).get("spring", {})
+	var hold := not peek.is_empty() and elapsed >= float(peek.get("start",0))*0.001
+	if elapsed >= last_stop_time or hold or not animation_active:
 		_stop_reel_loop()
 
 	if not cue_stream.is_empty():
@@ -1381,6 +1385,8 @@ func _active_slot_audio_id(slot_state: Dictionary, feature_scene: Dictionary, ti
 func _sync_slot_audio_cues(active_id: String, cues: Array, elapsed: float, profile: Dictionary) -> void:
 	for cue in cues:
 		var phase := str(cue.get("phase", cue.get("id", "")))
+		if phase=="nudge_bell" and elapsed > float(cue.expires_sec):
+			continue
 		if phase in ["spin_start", "spin_loop", "reel_stop"]:
 			continue
 		var default_pitch := float(profile.get("bonus_pitch", profile.get("final_pitch", 1.0)))
@@ -1879,8 +1885,8 @@ func _process_prewarm_chunk() -> void:
 			var delivery_event_id := str(_prewarm_queue.pop_front())
 			if _stream_cache.has(delivery_event_id):
 				continue
-			if CRAPS_FELT_STREAMS.has(delivery_event_id):
-				WebAudioBridgeScript.prepare_pcm_stream_for_bridge(CRAPS_FELT_STREAMS[delivery_event_id])
+			if PRELOADED_STREAMS.has(delivery_event_id):
+				WebAudioBridgeScript.prepare_pcm_stream_for_bridge(PRELOADED_STREAMS[delivery_event_id])
 				return
 			var delivery_stream := _web_delivery_event_stream(delivery_event_id)
 			if delivery_stream != null:
@@ -1986,8 +1992,8 @@ func _has_native_event_master(event_id: String) -> bool:
 
 
 func _event_stream(event_id: String) -> AudioStreamWAV:
-	if CRAPS_FELT_STREAMS.has(event_id):
-		var felt: AudioStreamWAV = CRAPS_FELT_STREAMS[event_id]
+	if PRELOADED_STREAMS.has(event_id):
+		var felt: AudioStreamWAV = PRELOADED_STREAMS[event_id]
 		if OS.has_feature("web"):
 			WebAudioBridgeScript.prepare_pcm_stream_for_bridge(felt)
 		return felt
@@ -2125,7 +2131,7 @@ func _normalized_event_id_uncached(event_id: String) -> String:
 		return _normalized_family_event(family_event, "buffalo", "buffalo", "payout_digital")
 	if family_event.begins_with("video_buffalo_hold_spin_wheel_"):
 		return _normalized_family_event(family_event, "digital", "buffalo", "payout_digital")
-	if CRT_PREWARM_EVENTS.has(family_event):
+	if PRELOADED_STREAMS.has(family_event) or CRT_PREWARM_EVENTS.has(family_event):
 		return family_event
 	if family_event == "drink_consumed" or family_event in ["phone_call", "phone_out_of_service"] or family_event == "heat_gain":
 		return family_event

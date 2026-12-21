@@ -2892,7 +2892,7 @@
       {
         "id": "counterfeit",
         "label": "Reel Nudge",
-        "summary": "Let the spring coin ride to keep your spin. Nudge only when the entire coin is visible to lock in the bonus. Mistime it and even a winning spin busts. Nudging adds Heat.",
+        "summary": "Watch the last reel. Nudge on the bell to lock in the bonus. Miss and even a winning spin busts. Let it ride to keep your roll without Heat.",
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 18

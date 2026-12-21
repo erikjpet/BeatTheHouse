@@ -87,15 +87,15 @@ links to its separate export verification scene.
 
 ### Slot support
 
-Reel Nudge appears during paid manual spins that roll a near miss or a natural bonus. The last coin tugs against a spring. Let it ride to keep the original result with no Heat. Press Nudge once while the entire coin is above the lip to lock in the cabinet bonus. An early or late press busts even a natural bonus. Pressing adds Heat and a miss adds another 10 before modifiers. There is no second wager. Play the actual Pinball board or Buffalo feature for winnings. Guaranteed awards, free spins, autoplay and challenges that disable cheats skip the spring.
+Reel Nudge appears during paid manual spins that roll a near miss or a natural bonus. The bonus coin peeks into the last reel during the slow roll. Let it ride to keep the original result with no Heat. Press Nudge or tap the last reel at the bell to lock in the cabinet bonus. The button lights at the same cue. An early or late press busts even a natural bonus. Pressing adds Heat and a miss adds another 10 before modifiers. There is no second wager. Play the actual Pinball board or Buffalo feature for winnings. Guaranteed awards, free spins, autoplay and challenges that disable cheats skip the nudge.
 
 Buffalo counts paid spins separately for each cabinet and bet. A feature starts within 45 paid spins. A Grand still requires the cabinet’s jackpot rules.
 
 | Path | Responsibility |
 | --- | --- |
 | `scripts/games/slots/slot_room_game.gd` | Slot room state and previews before the playable cabinet loads. |
-| `scripts/games/slots/slot_token.gd` | Spring motion, visible coin timing and reel placement. |
-| `scripts/games/slots/slot_nudge_renderer.gd` | Spring coin, reel socket, catch and recoil. |
+| `scripts/games/slots/slot_token.gd` | Bell timing, input tolerance and bonus placement. |
+| `scripts/games/slots/slot_nudge_renderer.gd` | Bonus coin and final reel travel during a tease. |
 | `scripts/games/slots/slot_heat.gd` | Shared nudge Heat rules for previews and settlement. |
 | `scripts/games/slots/slot_bonus_recovery.gd` | Read-only compatibility projection for persisted bonus state. |
 | `scripts/games/slots/slot_catalog.gd` | Formats, families, math/cabinet/bonus variants, symbols, and content lookup. |

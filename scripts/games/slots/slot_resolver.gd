@@ -234,7 +234,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 func _resolve_nudge(machine: Dictionary, ui: Dictionary, family, rng: RngStream, definition: Dictionary, environment: Dictionary, run_state: RunState, effects: Dictionary) -> Dictionary:
 	var stake := int(machine.get("last_stake_cost", 0))
 	if stake <= 0 or not Token.can_press(machine, ui) or (run_state != null and run_state.challenge_cheat_actions_disabled()):
-		return _blocked_result(machine, Token.ACTION, 0, environment, "Wait for a spring coin.")
+		return _blocked_result(machine, Token.ACTION, 0, environment, "Wait for the reel tease.")
 	var hit := Token.sample(machine.slot_animation_plan.spring, int(ui.nudge_ms))
 	var caught: bool = hit.skill_outcome == "perfect"
 	var natural := StateScript.active_bonus_incomplete(machine)
@@ -775,30 +775,46 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 	var stop_times: Array = []
 	var timeline: Array = []
 	var tease_reel := reel_count - 1
-	var gold_tease: Dictionary = _gold_tease_profile(machine, classification, win_attribution) if nudge.is_empty() and spring.is_empty() else {}
+	var shown := win_attribution
+	if not spring.is_empty() and machine.type_id == "buffalo":
+		# Only the two visible coins may influence the lead-in to the catch.
+		shown = {"symbol":"GOLD_TOKEN", "cells":[{"reel":tease_reel-2,"row":int(machine.row_count)/2},
+			{"reel":tease_reel-1,"row":int(machine.row_count)/2}]}
+	var gold_tease: Dictionary = _gold_tease_profile(machine, classification, shown) if nudge.is_empty() else {}
 	var gold_tease_reels: Array = JsonCoerceScript._copy_array(gold_tease.get("tease_reels", []))
 	var gold_tease_lookup: Dictionary = {}
 	for reel_value in gold_tease_reels:
 		gold_tease_lookup[int(reel_value)] = true
 	for reel_index in range(reel_count):
 		var stop_time := base + step * float(reel_index)
-		var tease := spring.is_empty() and classification == "near_miss" and reel_index == tease_reel
+		var tease := classification == "near_miss" and reel_index == tease_reel
 		if not gold_tease.is_empty():
 			tease = bool(gold_tease_lookup.get(reel_index, false))
+		var peek := not spring.is_empty() and reel_index == tease_reel
+		if peek:
+			tease = true
 		if tease:
 			stop_time += 0.34 + 0.12 * float(int(gold_tease.get("coin_count", 1))) + 0.08 * float(reel_index)
-		stop_times.append(stop_time)
 		if not nudge.is_empty():
-			stop_times[reel_index] = Token.SNAP_SEC
-			timeline.append({"reel": reel_index, "seated": true, "stop_time": Token.SNAP_SEC, "settle_end": Token.HOLD_SEC})
+			# A press continues the moving drum. The other reels remain latched.
+			stop_times.append(Token.SNAP_SEC if reel_index == tease_reel else 0.0)
+			timeline.append({"reel": reel_index, "seated": true, "stop_time": stop_times.back(),
+				"settle_end": Token.SNAP_SEC + Token.SETTLE_SEC if reel_index == tease_reel else 0.0})
 			continue
+		if peek:
+			var previous := float(timeline[-1].settle_end) if not timeline.is_empty() else 0.0
+			Token.schedule(spring, maxf(previous, stop_time-0.55))
+			stop_time = int(spring.end)*0.001 + Token.SNAP_SEC
+		stop_times.append(stop_time)
 		var spin_up_end := 0.16 + 0.025 * float(reel_index)
-		var decel_start := maxf(spin_up_end + 0.10, stop_time - (0.68 if tease else 0.32))
+		var coast_end := int(spring.start)*0.001+0.17 if peek else stop_time
+		var decel_start := maxf(spin_up_end + 0.10, coast_end - (0.68 if tease else 0.32))
 		timeline.append({
 			"reel": reel_index,
 			"spin_up_start": 0.0,
 			"spin_up_end": spin_up_end,
 			"decel_start": decel_start,
+			"coast_end": coast_end,
 			"stop_time": stop_time,
 			"settle_end": stop_time + settle,
 			"tease": tease,
@@ -808,15 +824,7 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 		})
 	var last_stop := float(stop_times[stop_times.size() - 1]) if not stop_times.is_empty() else base
 	var bonus_steps := maxi(0, int(active_bonus.get("total_steps", 0))) if not active_bonus.is_empty() else 0
-	var total := last_stop + settle
-	if not spring.is_empty():
-		spring["start"] = roundi(total * 1000.0)
-		spring["end"] = int(spring.start) + int(spring.pull) + int(spring.half) + 230
-		total = float(spring.end)*0.001 + Token.HOLD_SEC
-		timeline[-1]["drum_settle_end"] = timeline[-1].settle_end
-		timeline[-1]["settle_end"] = total
-	elif not nudge.is_empty():
-		total = Token.HOLD_SEC
+	var total := float(timeline[-1].settle_end)
 	var tier := str(win_attribution.get("tier", "none"))
 	var celebration_duration := _celebration_duration_msec(tier)
 	var celebration_start := total + WIN_REVEAL_BEAT_SEC
@@ -834,8 +842,8 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 		"reel_timeline": timeline,
 		"bonus_start_time": last_stop + 0.40,
 		"feature_duration_msec": feature_duration,
-		"tease_active": classification == "near_miss" or not gold_tease.is_empty(),
-		"tease_reel": tease_reel if classification == "near_miss" and gold_tease.is_empty() else int(gold_tease.get("first_coin_reel", -1)),
+		"tease_active": not spring.is_empty() or classification == "near_miss" or not gold_tease.is_empty(),
+		"tease_reel": tease_reel if not spring.is_empty() or classification == "near_miss" else int(gold_tease.get("first_coin_reel", -1)),
 		"tease_reels": gold_tease_reels,
 		"tease_coin_count": int(gold_tease.get("coin_count", 0)),
 		"tease_first_coin_reel": int(gold_tease.get("first_coin_reel", -1)),
@@ -849,6 +857,7 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 	}
 	if not nudge.is_empty():
 		plan["nudge"] = nudge
+		plan["bonus_start_time"] = celebration_start
 		plan["id"] = "nudge:" + id
 	elif not spring.is_empty():
 		plan["spring"] = spring

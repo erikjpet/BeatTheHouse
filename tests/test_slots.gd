@@ -54,7 +54,10 @@ func _check_nudge(machine: Dictionary) -> void:
 		_require(not spring.is_empty() and paid.result.slot_feature_triggered == natural, "Untouched tease changed the natural result.")
 		if spring.is_empty():
 			continue
-		var crest := int(spring.start)+int(spring.pull)
+		var crest := int(spring.bell)
+		_require(rolled.slot_animation_plan.tease_active and rolled.slot_reel_timeline.back().tease, "Nudge needs a live slow roll.")
+		var reaction := Token.sample(spring, crest + Token.REACTION_MSEC/2)
+		_require(reaction.skill_outcome=="perfect", "The bell left no opportunity to react.")
 		var press := {"nudge_spin": rolled.slot_animation_id, "nudge_ms": crest}
 		_require(not _spin(rolled,Token.ACTION,{"nudge_spin": "old", "nudge_ms": crest}).result.ok, "Stale press changed another spin.")
 		var hit := _spin(rolled,Token.ACTION,press)

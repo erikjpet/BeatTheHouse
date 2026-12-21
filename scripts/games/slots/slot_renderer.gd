@@ -40,19 +40,7 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 		playfield.draw(s,cab,state.slot_active_bonus)
 	else:
 		var plan: Dictionary = state.get("slot_animation_plan", {})
-		var spring: Dictionary = plan.get("spring", {})
-		var hit: Dictionary = plan.get("nudge", {})
-		if not sig.result_reveal_ready and (not spring.is_empty() or not hit.is_empty()):
-			var frame := int(state.get("slot_spin_elapsed_msec", ms)) if not spring.is_empty() else ms
-			var release := frame - int(spring.get("end", 0))
-			sig["hide_coin"] = release < int(Token.SNAP_SEC*1000)
-			_drums(s,state,definition,ms,sig)
-			if not hit.is_empty() or frame >= int(spring.start):
-				Nudge.draw(s,cab,state,reels,spring,hit,frame)
-			else:
-				_lightbox(s,state,{},sig)
-				_console(s,state,{},sig)
-			return true
+		Nudge.apply(sig,state,plan,ms)
 		var active: Dictionary = state.get("slot_active_bonus",{}) if state.get("slot_active_bonus_active",false) else {}
 		var wheel: bool = active.get("mode","")=="wheel"
 		if wheel:
@@ -102,6 +90,8 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 			var left := int(state.get("slot_bonus_limit",45))
 			if ready or not state.get("slot_animation_plan",{}).has("spring"):
 				hint = "BONUS NEXT SPIN" if left==1 else "Bonus within %d spins"%left
+		if sig.get("listen",false):
+			hint = "Nudge +%d Heat" % int(state.get("slot_nudge_heat",0))
 		s.surface_label_centered_plain(hint,Rect2(x+4,303,170,24),13,WHITE)
 		s.surface_label_centered_plain("Center line pays" if classic else "Fill for Grand" if cab.buffalo else "Wilds substitute",Rect2(x+4,328,170,23),13,cab.second)
 	else:
@@ -132,8 +122,14 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 	if not active.is_empty():
 		msg = "Pick a trophy" if active.mode=="wheel" else "No bet needed"
 		color = GOLD
+	elif sig.get("listen",false):
+		msg = "NOW!" if sig.cue else "A miss can bust a win"
+		color = GOLD if sig.cue else WHITE
+	elif not sig.get("nudge_result",{}).is_empty():
+		msg = Token.feedback(sig.nudge_result)
+		color = GOLD if sig.nudge_result.skill_outcome=="perfect" else Cabinet.RED
 	elif not ready:
-		msg = "Bonus complete" if state.get("slot_outcome_id","")=="token_perfect" else "Reels spinning"
+		msg = "Reels spinning"
 	elif state.get("slot_bonus_trigger_reveal_pending",false):
 		msg = bonus+"  BONUS"
 		color = GOLD
@@ -188,7 +184,16 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 	cab.key(s,Rect2(496,456,111,60),"STOP" if auto else "AUTO","","slot_auto_toggle",0,Cabinet.RED if auto else cab.main,ready or auto)
 	var free := int(state.get("slot_free_spins",0))>0
 	var can_spin := ready and not auto and (free or int(state.bankroll)>=int(state.slot_selected_bet))
-	cab.key(s,Rect2(613,456,268,60),"FREE SPIN" if free else "SPIN","","slot_spin",0,GOLD,can_spin,true)
+	var key := Rect2(613,456,268,60)
+	if sig.get("listen",false):
+		var lit: bool = sig.cue
+		cab.key(s,key,"NUDGE NOW" if lit else "NUDGE","" if lit else "Press on the bell","slot_nudge",0,
+			GOLD if lit else Cabinet.STEEL.lightened(0.27),sig.nudge_live,true)
+		if sig.nudge_live:
+			var pitch := (reels.size.x-4.0)/int(state.slot_reel_count)
+			s.surface_add_exact_hit(Rect2(reels.end.x-pitch,reels.position.y,pitch,reels.size.y),"slot_nudge",0)
+	else:
+		cab.key(s,key,"FREE SPIN" if free else "SPIN","","slot_spin",0,GOLD,can_spin,true)
 	if cab.edition==0:
 		cab.handle(s,float(state.get("slot_handle_distance",0)),can_spin)
 
@@ -250,16 +255,22 @@ func _drums(s, state: Dictionary, definition: Dictionary, ms: int, sig: Dictiona
 			var index := prior_row if old else src
 			var symbol := _visible_symbol(strips,stops,source,col,index,rows,true)
 			symbol = _buffalo_display_symbol(family,symbol,source,col,index,true,ms,phase!="settled")
-			if sig.get("hide_coin",false) and not old and index >= 0 and index < rows:
-				var goal := cols/2 + 1
-				if (col == goal and index == rows/2) or (symbol in ["PINBALL","GOLD_TOKEN"] and index != rows/2):
-					symbol = "BLANK" if not cab.buffalo or col == goal else "J"
+			var on_strip: bool = sig.get("peek",false) and col==cols-1 and not old and index>=0
+			var coin := on_strip and index==rows and (offset < float(rows-rows/2)-0.01 or phase!="settled")
+			if on_strip:
+				symbol = Token.reel_symbol(index,rows,cab.buffalo)
+			elif sig.get("hide_locks",false) and not old and index!=rows/2 and symbol in ["PINBALL","GOLD_TOKEN"]:
+				symbol = "J" if cab.buffalo else "BLANK"
 			var hit := show and wins.has(_cell_key(col,row))
 			# Roll the whole face around the lip. At rest each cell has
 			# exactly its full height, with no adjacent row peeking in.
 			var blur := float(motion.get("blur",0.0))
 			var pulse := 0.5+0.48*sin(cab.clock*6+col*0.8)
-			cab.art.draw_tile(s,symbol,clip,blur,pulse)
+			if coin:
+				cab.art.draw_tile(s,"",clip,1.0,pulse)
+				Nudge.draw_coin(s,cab,r,clip,symbol,sig.cue)
+			else:
+				cab.art.draw_tile(s,symbol,clip,blur,pulse)
 			if hit:
 				s.draw_rect(clip.grow(-1),GOLD,false,3)
 				s.draw_rect(clip.grow(-4),Color(WHITE,0.5+0.48*sin(cab.clock*6)),false,1)
@@ -271,7 +282,10 @@ func _drums(s, state: Dictionary, definition: Dictionary, ms: int, sig: Dictiona
 			var film := Rect2(x,drum.position.y if side<0 else drum.end.y-depth,w,depth)
 			cab.panel(s,film,shade if side<0 else Color(DARK,0.0),shade if side>0 else Color(DARK,0.0))
 		if phase=="tease_slow_roll":
-			s.draw_rect(drum,GOLD,false,4)
+			var lit: bool = sig.get("cue",false) and col==cols-1
+			s.draw_rect(drum,WHITE if lit else GOLD,false,5 if lit else 3)
+			if lit:
+				s.draw_rect(drum.grow(-5),GOLD,false,3)
 		s.draw_rect(Rect2(x+1,drum.position.y+2,2,drum.size.y-4),Color(WHITE,0.22))
 	if single:
 		for d in [-1,1]:
@@ -339,7 +353,8 @@ func _reel_motion(entry: Dictionary, time_msec: int) -> Dictionary:
 		return {"reel":reel_index, "phase":"settled", "travel":0, "scroll_cells":0.0, "blur":0.0}
 	var spin_up_end := maxf(0.01, float(entry.get("spin_up_end", 0.16)))
 	var decel_start := maxf(spin_up_end, float(entry.get("decel_start", spin_up_end + 0.2)))
-	var stop_time := maxf(decel_start + 0.01, float(entry.get("stop_time", decel_start + 0.3)))
+	var landing := float(entry.get("stop_time", decel_start + 0.3))
+	var stop_time := maxf(decel_start + 0.01, float(entry.get("coast_end", landing)))
 	var settle_end := maxf(stop_time + 0.01, float(entry.get("drum_settle_end", entry.get("settle_end", stop_time + 0.2))))
 	var tease := bool(entry.get("tease", false))
 	var power := 3.3 if tease else 2.0
@@ -364,6 +379,8 @@ func _reel_motion(entry: Dictionary, time_msec: int) -> Dictionary:
 		var remaining := (stop_time-t)/coast
 		scroll_cells = -speed*coast/power*pow(remaining,power)
 		blur = 0.73*pow(remaining,power-1.0)
+	elif t < landing:
+		phase = "tease_slow_roll"
 	elif t < settle_end:
 		phase = "settle"
 		var p := (t-stop_time)/(settle_end-stop_time)

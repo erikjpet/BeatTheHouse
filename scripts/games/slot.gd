@@ -214,7 +214,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	surface["wager_currency"] = GameModule.presentation_currency_for_game(run_state,get_id(),environment)
 	surface["slot_handle_distance"] = float(ui_state.get("slot_handle_distance",0.0))
 	var allowed := run_state == null or not run_state.challenge_cheat_actions_disabled()
-	if allowed and machine.get("slot_animation_plan", {}).has("spring"):
+	if allowed and machine.get("slot_animation_plan", {}).get("spring", {}).has("bell"):
 		var effects := _slot_cross_game_item_effects(run_state, machine, true)
 		surface["slot_nudge_heat"] = HeatScript.preview_token_heat(machine, run_state, definition, environment, effects, false).suspicion_delta
 		surface["slot_nudge_miss_heat"] = HeatScript.preview_token_heat(machine, run_state, definition, environment, effects).suspicion_delta
@@ -717,7 +717,7 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 	var machine: Dictionary = _ensure_machine_state(run_state, environment, run_state.create_rng("slot_surface_action") if run_state != null else null)
 	if surface_action == "slot_nudge":
 		if not Token.can_press(machine, ui_state) or (run_state != null and run_state.challenge_cheat_actions_disabled()):
-			return GameModule.surface_command({"handled": true, "message": "Wait for a spring coin."})
+			return GameModule.surface_command({"handled": true, "message": "Wait for the reel tease."})
 		return GameModule.surface_command({
 			"handled": true, "action_id": Token.ACTION, "action_kind": "cheat",
 			"direct_resolve": true, "skip_stake_validation": true, "ui_state": ui_state,
@@ -1054,7 +1054,7 @@ func _arm_lucky_reel_grease(machine: Dictionary, environment: Dictionary) -> Dic
 	return _slot_active_item_result(
 		LUCKY_REEL_GREASE_ITEM_ID,
 		"arm_lucky_reel_grease",
-		"For ten spins, grease keeps the whole coin in view longer and special near misses bring out a spring coin. Misses draw extra heat.",
+		"For ten spins, grease brings more reel teases and gives you longer to nudge after the bell. Misses draw extra heat.",
 		environment,
 		[LUCKY_REEL_GREASE_ITEM_ID],
 		0
@@ -1089,7 +1089,7 @@ func _arm_split_reel_note(machine: Dictionary, run_state: RunState, environment:
 		var watch_status: Dictionary = run_state.pit_boss_watch_status(environment)
 		if bool(watch_status.get("watched", false)):
 			heat_delta = 6
-	var message := "Split-Reel Note holds the spring coin in view longer."
+	var message := "Split-Reel Note gives you longer to nudge after the bell."
 	if heat_delta > 0:
 		message += " Staff catch the move."
 	return _slot_active_item_result(

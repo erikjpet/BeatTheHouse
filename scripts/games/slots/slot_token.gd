@@ -4,24 +4,33 @@ extends RefCounted
 
 const ACTION := "counterfeit"
 const MISS_HEAT := 10
-const SNAP_SEC := 0.42
-const HOLD_SEC := 0.77
+const SNAP_SEC := 0.25
+const SETTLE_SEC := 0.16
+const EARLY_MSEC := 35
+const REACTION_MSEC := 245
+const SLIP_MSEC := 90
 
 
 static func offer(machine: Dictionary, entry: Dictionary, effects: Dictionary, stops: Array) -> Dictionary:
 	if machine.get("slot_autoplay_active", false) or entry.get("forced_by_meter", false) or entry.get("forced_by_cumquat_sandwich", false):
 		return {}
 	var greased: bool = int(machine.get("slot_item_state", {}).get("lucky_reel_grease_spins", 0)) > 0 or entry.get("lucky_reel_grease_forced", false)
-	var half := 58 + (42 if greased else 0)
+	var extra := 42 if greased else 0
 	for key in ["slot_nudge_perfect_msec_bonus", "slot_split_reel_note_perfect_msec_bonus"]:
-		half += int(effects.get(key, 0))
-	# Vary the windup using the reel stops without drawing another outcome.
-	var pull := 1280 + posmod(hash(stops), 6) * 60
-	return {"pull": pull, "half": clampi(half, 45, 165), "greased": greased}
+		extra += int(effects.get(key, 0))
+	# Time the bell off this spin's stops without drawing another outcome.
+	return {"pull": 400 + posmod(hash(stops), 5)*55, "grace": clampi(extra,0,110), "greased": greased}
+
+
+static func schedule(spec: Dictionary, start_sec: float) -> void:
+	spec["start"] = roundi(start_sec*1000)
+	spec["bell"] = int(spec.start) + int(spec.pull)
+	spec["end"] = int(spec.bell) + REACTION_MSEC + int(spec.grace) + SLIP_MSEC
 
 
 static func open_at(spec: Dictionary, ms: int) -> bool:
-	return spec.has("start") and ms >= int(spec.start) and ms < int(spec.end)
+	# Pre-bell saves can finish their original spin, but cannot be nudged.
+	return spec.has("bell") and ms >= int(spec.start) and ms < int(spec.end)
 
 
 static func can_press(machine: Dictionary, ui: Dictionary) -> bool:
@@ -34,24 +43,16 @@ static func can_press(machine: Dictionary, ui: Dictionary) -> bool:
 
 
 static func sample(spec: Dictionary, ms: int) -> Dictionary:
-	# Height is measured in coin radii above the brass lip. Only a complete
-	# coin clears it. Two short tugs precede one catchable rise and recoil.
-	var elapsed := ms - int(spec.start)
-	var delta := elapsed - int(spec.pull)
-	var half := int(spec.half)
-	var before := float(-delta - half)
-	var height := -0.6
-	if before > 270:
-		var u := clampf(elapsed / float(int(spec.pull) - half - 270), 0.0, 1.0)
-		height = -0.65 + 0.7 * u + (0.65 + 0.16*u) * pow(sin(u*TAU), 2)
-	elif before > 0:
-		height = lerpf(0.05, 1.0, 1.0 - before/270.0)
-	elif delta <= half:
-		height = 1.0 + 0.12 * (1.0 - pow(float(delta)/half, 2))
-	else:
-		height = 1.0 - 1.4 * clampf(float(delta-half)/230.0, 0.0, 1.0)
-	return {"type": "counterfeit", "skill_outcome": "perfect" if height >= 1.0 else "miss",
-		"height": height, "early": delta < 0, "margin_msec": half - absi(delta),
+	var delta := ms - int(spec.bell)
+	var tail := REACTION_MSEC + int(spec.grace)
+	var margin := mini(delta + EARLY_MSEC, tail - delta)
+	# Fraction of one cell rolled up into the glass. The coin creeps in
+	# as the drum slows, rocks at the bell, then starts slipping away.
+	var rise := smoothstep(float(spec.start)-85.0,float(spec.bell)+55.0,float(ms))
+	var lift := 0.89*rise + 0.045*sin(clampf(float(delta)/tail,0.0,1.0)*PI)
+	lift -= 0.18*smoothstep(float(tail-25),float(tail+110),float(delta))
+	return {"type": "counterfeit", "skill_outcome": "perfect" if margin >= 0 else "miss",
+		"height": lift, "early": delta < 0, "margin_msec": margin,
 		"lucky_reel_grease_active": spec.greased}
 
 
@@ -63,11 +64,11 @@ static func feedback(hit: Dictionary) -> String:
 
 
 static func set_symbols(grid: Array, entry: Dictionary, buffalo: bool, won: bool) -> void:
-	# Every tease shows the same two locked symbols and the same empty
-	# socket. Preserve the extra locks needed for Buffalo's larger features.
+	# Continue the last reel up to the payline for a win or ease it
+	# back down to the preceding stop for a miss.
 	var symbol := "GOLD_TOKEN" if buffalo else "PINBALL"
 	var row := int(grid[0].size()) / 2
-	var target := int(grid.size()) / 2 + 1
+	var target := grid.size() - 1
 	var cells: Array = []
 	for x in grid.size():
 		for y in grid[x].size():
@@ -77,13 +78,23 @@ static func set_symbols(grid: Array, entry: Dictionary, buffalo: bool, won: bool
 		grid[x][row] = "BLANK"
 		if x < target or won:
 			cells.append({"reel": x, "row": row})
+	for y in grid[target].size():
+		var index: int = y + (int(grid[target].size())-row if won else 0)
+		grid[target][y] = reel_symbol(index, grid[target].size(), buffalo)
 	var count := 3
 	if won and entry.classification in ["monster_feature", "hold_and_spin"]:
 		count = 6 if entry.classification == "monster_feature" else 8
 		for y in range(grid[0].size()):
-			for x in range(grid.size()):
+			for x in range(target):
 				if y != row and cells.size() < count:
 					cells.append({"reel": x, "row": y})
 	for cell: Dictionary in cells:
 		grid[cell.reel][cell.row] = symbol
 	entry["forced_placement"] = {"symbol": symbol, "cells": cells, "line_index": -1, "kind": "feature" if won else "tease"}
+
+
+static func reel_symbol(index: int, rows: int, buffalo: bool) -> String:
+	if index == rows:
+		return "GOLD_TOKEN" if buffalo else "PINBALL"
+	var faces := ["EAGLE","WOLF","K","HORSE","J"] if buffalo else ["BUMPER","BAR","SPINNER","BALL","CHERRY"]
+	return faces[posmod(index,faces.size())]

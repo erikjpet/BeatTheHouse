@@ -52,7 +52,7 @@ const ALL := [
 		"sprite_size":Vector2(26, 30), "ink":Rect2(3, 1, 26, 31),
 	},
 	{
-		"id":"timing_bracelet", "name":"Timing Bracelet", "guide":"Open band · keeps the spring coin in view longer",
+		"id":"timing_bracelet", "name":"Timing Bracelet", "guide":"Open band · gives you longer to nudge after the bell",
 		"start":Vector2i(6,2), "lift":81, "carry":77,
 		"texture":preload("res://assets/art/items/timing_bracelet.png"),
 		"sprite_size":Vector2(29, 25), "ink":Rect2(2, 1, 28, 31),
