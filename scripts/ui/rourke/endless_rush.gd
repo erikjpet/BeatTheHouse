@@ -65,13 +65,15 @@ func _next() -> void:
 		if _bag.back() == trick:
 			_bag.push_front(_bag.pop_back())
 		# Ease in, then mix a few breathers into the faster circuits.
-		if streak == 0:
-			_levels = _rng.shuffled([0, 1, 1, 1, 2, 2, 2])
+		var levels := [0, 1, 1, 1] if streak < 2 * _bag.size() else [1, 1]
+		var opener := streak == 0
+		if opener:
+			levels.append(1)
+		while levels.size() < _bag.size() - int(opener):
+			levels.append(2)
+		_levels = _rng.shuffled(levels)
+		if opener:
 			_levels.append(0)
-		elif streak < 16:
-			_levels = _rng.shuffled([0, 1, 1, 1, 2, 2, 2, 2])
-		else:
-			_levels = _rng.shuffled([1, 1, 2, 2, 2, 2, 2, 2])
 	_play_board(_bag.pop_back(), _levels.pop_back(), "", _rng.randi_range(1, 2147483646))
 
 

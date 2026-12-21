@@ -76,6 +76,10 @@ func prompt() -> String:
 	return "Watch the ace!"
 
 
+func instruction() -> String:
+	return "Tap the card hiding the ace." if selecting else "Follow the ace through the shuffle."
+
+
 func choices() -> Array[String]:
 	if selecting:
 		return ["Left", "Middle", "Right"]

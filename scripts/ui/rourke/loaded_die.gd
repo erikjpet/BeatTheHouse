@@ -1,11 +1,13 @@
 extends "res://scripts/ui/rourke/side_game.gd"
-## Pick one of the two faces a quarter turn can bring to the front.
+## Flick the ivory die toward either preview or tap that face directly.
 signal sounded(index: int)
 
 enum Rule { MATCH, HIGHER, LOWER }
 const Trim := preload("res://scripts/games/blackjack/back_room.gd")
 const CENTER := Vector2(360, 169)
 const TARGET := Vector2(360, 62)
+const GRIP := Rect2(305, 111, 110, 116)
+const FLICK := 27.0
 const DURATION := 0.36
 const INK := Color("#170f1d")
 const JADE := Color("#78ffdb")
@@ -27,6 +29,9 @@ var _sides: Array = []
 var _still := false
 var _clock := 0.0
 var _elapsed := 0.0
+var _gripped := false
+var _anchor := 0.0
+var _drag := 0.0
 
 
 func _init() -> void:
@@ -62,7 +67,7 @@ func start(reduced: bool) -> void:
 func _next_roll() -> void:
 	_clock = 0.0
 	_elapsed = 0.0
-	_pressed_target = -1
+	_drop_grip()
 	selected = -1
 	correct = _sides[_roll_index]
 	# Opposite faces add to seven. A comparison needs room between them
@@ -101,16 +106,71 @@ func choices() -> Array[String]:
 	return ["Left", "Right"]
 
 
+func instruction() -> String:
+	return "Flick the white die toward a face, or tap the face."
+
+
 func target_at(point: Vector2) -> int:
-	if selected < 0 and Rect2(90, 110, 540, 116).has_point(point):
+	if selected < 0 and Rect2(90, 110, 540, 116).has_point(point) and not GRIP.has_point(point):
 		return 0 if point.x < CENTER.x else 1
 	return -1
+
+
+func _drop_grip() -> void:
+	_gripped = false
+	_pressed_target = -1
+	_drag = 0.0
+	mouse_default_cursor_shape = CURSOR_ARROW
+	queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event.device == InputEvent.DEVICE_ID_EMULATION or selected >= 0:
+		return
+	if paused:
+		_drop_grip()
+		return
+	if event is InputEventMouseMotion or (event is InputEventScreenDrag and event.index == 0):
+		if event is InputEventMouseMotion and not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			_drop_grip()
+		if _gripped:
+			_drag = event.position.x - _anchor
+			queue_redraw()
+			accept_event()
+		elif GRIP.has_point(event.position):
+			mouse_default_cursor_shape = CURSOR_DRAG
+		else:
+			mouse_default_cursor_shape = CURSOR_POINTING_HAND if target_at(event.position) >= 0 else CURSOR_ARROW
+	elif (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT) \
+			or (event is InputEventScreenTouch and event.index == 0):
+		accept_event()
+		if event.canceled:
+			_drop_grip()
+		elif event.pressed:
+			_anchor = event.position.x
+			_gripped = GRIP.has_point(event.position)
+			_pressed_target = target_at(event.position)
+			queue_redraw()
+		else:
+			var face := target_at(event.position)
+			if _gripped:
+				_drag = event.position.x - _anchor
+				if absf(_drag) >= FLICK:
+					play(1 if _drag > 0 else 0)
+					return
+			elif face >= 0 and face == _pressed_target:
+				play(face)
+				return
+			_drop_grip()
 
 
 func play(index: int) -> void:
 	if paused or selected >= 0 or index not in [0, 1]:
 		return
 	selected = index
+	_gripped = false
+	_pressed_target = -1
+	mouse_default_cursor_shape = CURSOR_ARROW
 	if _still:
 		advance(DURATION)
 	else:
@@ -156,6 +216,9 @@ func _draw() -> void:
 				color = Color("#93858a")
 			elif landed:
 				color = Trim.GOLD if selected == correct else Trim.ROSE
+		var aimed := _pressed_target == i or (_gripped and _drag * side >= FLICK)
+		if aimed:
+			draw_circle(point, 49, CREAM, false, 3, true)
 		if not assist.is_empty() and selected < 0 and i == correct:
 			draw_circle(point, 56, Color(Trim.GOLD, 0.32), false, 11, true)
 			draw_circle(point, 56, Trim.GOLD, false, 4, true)
@@ -231,22 +294,24 @@ func _verdict(at: Vector2, tint: Color) -> void:
 
 func _roll() -> void:
 	var t := clampf(_elapsed / DURATION, 0.0, 1.0)
-	var tilt := smoothstep(0.0, 0.78, t)
+	var side := selected if selected >= 0 else int(_drag > 0)
+	var pull := 0.0 if _still else clampf(_drag * (2 * side - 1) / 145.0, 0.0, 0.68)
+	var tilt := lerpf(pull, 1.0, smoothstep(0.0, 0.78, t))
 	var hop := 9.0 * sin(PI * tilt) + 2.5 * sin(PI * smoothstep(0.78, 1.0, t))
-	var p := CENTER - Vector2(0, roundf(hop))
-	Trim._pool(self, CENTER + Vector2(0, 49), Vector2(92 - hop, 15), Color(INK, 0.9))
-	if selected < 0 or done:
+	var p := CENTER + Vector2(roundf((2 * side - 1) * 36 * sin(PI * tilt)), -roundf(hop))
+	Trim._pool(self, Vector2(p.x, CENTER.y + 49), Vector2(92 - hop, 15), Color(INK, 0.9))
+	if (selected < 0 and pull == 0.0) or done:
 		_face(p, 46, _front if selected < 0 else _faces[selected], CREAM)
 		return
 	# Orthographic projection of a cube rotating around its vertical axis.
 	# Both faces meet along the same moving edge, including the inset pips.
 	var a := cos(tilt * PI * 0.5)
 	var b := sin(tilt * PI * 0.5)
-	var offset := Vector2((2 * selected - 1) * 46, 0)
+	var offset := Vector2((1 - 2 * side) * 46, 0)
 	if a > 0.01:
 		_face(p - offset * b, 46, _front, CREAM.darkened(0.38 * b), a)
 	if b > 0.01:
-		_face(p + offset * a, 46, _faces[selected], CREAM.darkened(0.38 * a), b)
+		_face(p + offset * a, 46, _faces[side], CREAM.darkened(0.38 * a), b)
 
 
 # Chamfered edges catch a little light around the lacquer.

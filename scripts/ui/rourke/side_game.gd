@@ -1,6 +1,6 @@
 @abstract
 extends Control
-## The same move can come from the illustrated object or the matching ticket tab.
+## Play directly on the surface. The same moves remain available from the keyboard.
 ## No elapsed time or input from the parent scene changes a resolved score.
 signal changed
 signal finished(won: bool)
@@ -14,6 +14,8 @@ var expired := false
 var _live := false
 var _accepting := false
 var _pressed_target := -1
+var _key_target := -1
+var _accept_down := false
 
 
 @abstract func configure_seed(value: int) -> void
@@ -61,6 +63,56 @@ func tick(delta: float) -> void:
 func _process(delta: float) -> void:
 	if is_visible_in_tree():
 		tick(delta)
+
+
+func instruction() -> String:
+	return ""
+
+
+func guide() -> String:
+	var moves := choices()
+	if _key_target >= 0 and _key_target < moves.size():
+		return "‹   %s   ›     ·     Space" % moves[_key_target].replace("\n", "  ")
+	return instruction()
+
+
+func _input(event: InputEvent) -> void:
+	if not _live or not is_visible_in_tree() or not has_focus() or paused or event.is_echo():
+		return
+	var moves := choices()
+	if moves.is_empty():
+		return
+	if event is InputEventMouseButton and _key_target >= 0:
+		_key_target = -1
+		changed.emit()
+		return
+	if event is InputEventKey and event.keycode >= KEY_1 and event.keycode < KEY_1 + moves.size():
+		_key_target = event.keycode - KEY_1
+	elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up"):
+		_key_target = moves.size() - 1 if _key_target < 0 else posmod(_key_target - 1, moves.size())
+		changed.emit()
+		get_viewport().set_input_as_handled()
+		return
+	elif event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down"):
+		_key_target = posmod(_key_target + 1, moves.size())
+		changed.emit()
+		get_viewport().set_input_as_handled()
+		return
+	elif event.is_action("ui_accept"):
+		_key_target = clampi(_key_target, 0, moves.size() - 1)
+	else:
+		return
+	get_viewport().set_input_as_handled()
+	if event.is_pressed():
+		_accept_down = true
+		play(_key_target)
+	elif _accept_down:
+		_accept_down = false
+		release_key()
+
+
+func release_key() -> void:
+	pass
 
 
 func target_at(_point: Vector2) -> int:

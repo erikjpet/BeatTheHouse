@@ -41,6 +41,8 @@ func _run() -> void:
 		_marked_ace(level)
 		_pull_rows(level)
 		_chip_sweep(level)
+		_edge_sort(level)
+		_past_post(level)
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
@@ -321,7 +323,7 @@ func _exit_choice(choice: String) -> void:
 
 func _rourke_lineup() -> void:
 	const Escort := preload("res://scripts/ui/rourke/escort.gd")
-	const POOL := ["peek", "count", "nudge", "swap", "ace", "die", "sweep", "tabs"]
+	const POOL := ["peek", "count", "nudge", "swap", "ace", "die", "sweep", "tabs", "edge", "post"]
 	var run := _side_run()
 	run.narrative_flags["grand_casino_showdown_attempt"] = 1
 	var saved := run.to_dict()
@@ -575,4 +577,43 @@ func _chip_sweep(level: int) -> void:
 	board.play(0)
 	_expect(board.hits == board.rows.size() and board.won and outcomes == [false, false, true],
 		"A complete untimed sweep should win exactly once")
+	board.free()
+
+
+func _edge_sort(level: int) -> void:
+	const Edge := preload("res://scripts/ui/rourke/edge_sort.gd")
+	var board := Edge.new()
+	var table := BaccaratGame.new()
+	var outcomes := _board_results(board, level)
+	for reduced in [false, true]:
+		board.start(reduced)
+		if not reduced:
+			board.play(0)
+			_expect(not board.picked.has(0), "A tap before the flip marked a card")
+		_advance_until(board, func(): return board.selecting)
+		for card in board.cards:
+			var slot := ["high", "neutral", "low"].find(table._edge_sort_card_cue(card))
+			board.play(slot if reduced else (slot + 1) % 3)
+		board.play(0)
+	_expect(outcomes == [false, true], "Edge Sort should score the first mistake or a complete Baccarat sequence once")
+	board.free()
+
+
+func _past_post(level: int) -> void:
+	const Post := preload("res://scripts/ui/rourke/past_post.gd")
+	var board := Post.new()
+	var outcomes := _board_results(board, level)
+	for reduced in [false, true]:
+		board.start(reduced)
+		board.arm(0.0 if reduced else 2.0)
+		if not reduced:
+			board.play(0)
+			board.tick(10.0)
+			_expect(board.selecting and not board.expired, "The wheel accepted a chip or spent the clock before settling")
+		var winner: String = RouletteGame.EUROPEAN_SEQUENCE[board._spin.physics.capture.index]
+		var slot := board.numbers.find(winner)
+		_expect(board.numbers.count(winner) == 1, "Past Post should offer the pocket where the ball actually landed")
+		board.play(slot if reduced else (slot + 1) % board.numbers.size())
+		board.play(slot)
+	_expect(outcomes == [false, true], "Only the first late chip on the settled number should win Past Post")
 	board.free()

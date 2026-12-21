@@ -1062,7 +1062,7 @@ func _win_rourke_trick(app, index: int, trick: String) -> bool:
 	return not app.event_choice_resolution_pending and not app.run_state.carries_item(item)
 
 
-# Follow the same cues on the practice board and through the duel's popup controls.
+# Play the same board directly in practice and through the duel's keyboard controls.
 func _play_rourke_board(host: TrickStage, popup: FoundationMain = null) -> bool:
 	var board = host.game
 	var trick: String = host.trick
@@ -1078,20 +1078,18 @@ func _play_rourke_board(host: TrickStage, popup: FoundationMain = null) -> bool:
 		match trick:
 			"count": move = 1 - counter._count_value_for_card(board.cards[board.hits])
 			"sweep": move = board.rows[board.hits]
-			"die", "ace", "tabs": move = board.correct
+			"die", "ace", "tabs", "post": move = board.correct
+			"edge": move = board.marks[board.picked.find(-1)]
 			"swap": move = board.odd
 		if popup == null:
 			board.play(move)
 			continue
-		var button := _rourke_choice_button(popup, "move_%d" % move)
-		if button == null:
+		if not board.has_focus() or host.actions.get_child_count() != 0:
 			return false
-		if trick == "peek":
-			if not board.holding:
-				button.button_down.emit()
-				continue
-			button.button_up.emit()
-		button.pressed.emit()
+		var key := InputEventKey.new()
+		key.keycode = KEY_1 + move
+		key.pressed = trick != "peek" or not board.holding
+		board._input(key)
 	return false
 
 

@@ -14,6 +14,8 @@ const TRICKS := {
 	"ace": [preload("res://scripts/ui/rourke/marked_ace.gd"), "Marked ace", [4.0, 3.0, 2.0], "Ace marked"],
 	"sweep": [preload("res://scripts/ui/rourke/chip_sweep.gd"), "Chip sweep", [4.4, 3.7, 3.1], "Path shown"],
 	"tabs": [preload("res://scripts/ui/rourke/pull_rows.gd"), "Pull Tabs", [2.8, 2.1, 1.6], "Best row lit"],
+	"edge": [preload("res://scripts/ui/rourke/edge_sort.gd"), "Baccarat   ·   Edge Sort", [4.2, 3.7, 3.2], "Marks stay lit"],
+	"post": [preload("res://scripts/ui/rourke/past_post.gd"), "Roulette   ·   Past Post", [2.9, 2.0, 1.35], "Number lit"],
 }
 const PRIMARY := Color("#20604e")
 const WAIT := Color("#314e72")
@@ -122,6 +124,7 @@ func _play_board(key: String, level: int, tool: String, board_seed: int) -> void
 	game.size = Vector2(720, 240)
 	game.scale = stage.custom_minimum_size / game.size
 	game.mouse_filter = MOUSE_FILTER_STOP
+	game.focus_mode = FOCUS_ALL
 	game.paused = app.event_choice_resolution_pending
 	stage.add_child(game)
 	game.difficulty = level
@@ -157,32 +160,11 @@ func _game_changed() -> void:
 		return
 	title_label.text = game.prompt()
 	prompt_label.text = TRICKS[trick][1]
-	hint.text = ""
-	var moves := game.choices()
-	if moves.is_empty():
-		hint.text = prompt_label.text
-	if game is HoldPeek and not moves.is_empty():
-		# Keep the native press alive while the gaze and caption change.
-		var button := actions.get_child(0) as PanelUI.Tab if actions.get_child_count() else null
-		if button != null:
-			button.text = moves[0]
-			button.accessibility_name = moves[0]
-			button.dye = WAIT if game.holding and not game.safe else PRIMARY
-			button.queue_redraw()
-			_update_header()
-			return
-		button = _tab("move_0", moves[0], game.end_peek)
-		button.button_down.connect(game.begin_peek)
-		button.button_up.connect(game.cancel_peek, CONNECT_DEFERRED)
-	elif trick == "count" and not moves.is_empty() and actions.get_child_count() == moves.size():
-		# Keep keyboard focus on the last sign between consecutive cards.
-		_update_header()
-		return
-	else:
-		_clear_buttons()
-		for i in moves.size():
-			_tab("move_%d" % i, moves[i], game.play.bind(i))
+	hint.text = game.guide()
+	game.accessibility_name = title_label.text + " " + hint.text
 	_refresh()
+	if game.is_visible_in_tree() and not game.has_focus():
+		game.grab_focus()
 
 
 func _render() -> void:

@@ -1,6 +1,6 @@
 extends "res://scripts/ui/rourke/side_game.gd"
 ## Each pair hides one bad chip. Swipe a route, tap the gold chips in any
-## order, or choose a row in the outlined pair with the native buttons.
+## order, or choose a row in the outlined pair with the keyboard.
 signal sounded(index: int)
 
 const Table := preload("res://scripts/games/blackjack/duel_table.gd")
@@ -64,6 +64,10 @@ func prompt() -> String:
 	if done:
 		return "Pocketed!" if won else "Red chip!"
 	return "Gold only!"
+
+
+func instruction() -> String:
+	return "Swipe through the gold chips. Avoid red."
 
 
 func choices() -> Array[String]:
