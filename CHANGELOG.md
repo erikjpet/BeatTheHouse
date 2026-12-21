@@ -4,10 +4,9 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
-- Craps offers a one-tap Pass Line bet, shows what to roll next and separates wins and losses from bets still in play. Tap a patron when you want to chat.
-
 - Six Slot cabinets now play on the casino floor. Look for the bet-plus-one symbols, pull the classic handles, collect Buffalo gold or play three new Pinball tables with moving flippers, multiball and live jackpots.
 
+- Craps offers a one-tap Pass Line bet, shows what to roll next and separates wins and losses from bets still in play. Tap a patron when you want to chat.
 - Follow the Crystal Ball’s After the Draw guide from the first closing-time rumor to collecting a Numbers payout.
 - Room music now responds to heat, wins and showdowns as you play.
 - Minor interruptions are rare. Choose a new seat when the camera turns your way, make a move during a blackout or bargain for one last play. Each interruption has its own animated ticket and shows the result after you choose.
