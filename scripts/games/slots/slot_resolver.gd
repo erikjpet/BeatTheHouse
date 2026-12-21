@@ -65,9 +65,9 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	if is_cheat:
 		if not Token.available(machine) or not bool(machine.get("token_armed", false)) or token_time < 0 \
 				or (run_state != null and run_state.challenge_cheat_actions_disabled()):
-			return _blocked_result(machine, normalized_action, stake, environment, "Select Fake Token first.")
+			return _blocked_result(machine, normalized_action, stake, environment, "Select Reel Nudge first.")
 	elif bool(machine.get("token_armed", false)):
-		return _blocked_result(machine, normalized_action, stake, environment, "Drop the token or go back.")
+		return _blocked_result(machine, normalized_action, stake, environment, "Nudge the reel or go back.")
 	if free_spin:
 		machine["free_spins"] = maxi(0, int(machine.get("free_spins", 0)) - 1)
 
@@ -77,8 +77,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	var previous_grid: Array = [] if audit_metrics_mode or not include_presentation_payload else JsonCoerceScript._copy_array(machine.get("last_grid", []))
 	var token_event: Dictionary = {}
 	if is_cheat:
-		var dial := Token.dial(machine, resolved_item_effects)
-		token_event = Token.grade(dial, token_time)
+		token_event = Token.grade(Token.timing(machine, resolved_item_effects), token_time)
 		if token_event.skill_outcome == "perfect":
 			# Gold guarantees entry. The cabinet still chooses and runs its own bonus.
 			entry = _feature_entry_for_family(machine, family, definition, false, rng)
@@ -87,7 +86,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 		else:
 			entry = {"classification": "zero_loss"}
 		entry["id"] = "token_" + str(token_event.skill_outcome)
-		machine.erase("token_armed")
+		Token.disarm(machine)
 		machine["token_cooldown"] = Token.RELOAD
 	else:
 		entry = _select_entry(machine, family, definition, rng, free_spin, resolved_item_effects)
@@ -219,8 +218,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 			"result": _offscreen_spin_result(machine, entry, stake, stake_cost, immediate_payout, bankroll_delta, feature_triggered, environment, cross_effects),
 		}
 	machine["last_tease_events"] = [token_event] if is_cheat else ([{"type": "near_miss", "banner": "SO CLOSE"}] if classification == "near_miss" else [])
-	var animation_plan: Dictionary = {}
-	animation_plan = _animation_plan(machine, finalized_classification, active_bonus, win_attribution)
+	var animation_plan := _animation_plan(machine, finalized_classification, active_bonus, win_attribution, token_event)
 	if feature_triggered:
 		active_bonus["animation_duration_msec"] = int(animation_plan.get("feature_duration_msec", 0))
 		machine["active_bonus"] = active_bonus
@@ -718,7 +716,7 @@ func _cells_sorted_by_reel(cells: Array) -> Array:
 	return result
 
 
-func _animation_plan(machine: Dictionary, classification: String, active_bonus: Dictionary, win_attribution: Dictionary) -> Dictionary:
+func _animation_plan(machine: Dictionary, classification: String, active_bonus: Dictionary, win_attribution: Dictionary, nudge: Dictionary = {}) -> Dictionary:
 	var format_id := str(machine.get("format_id", "classic_3_reel"))
 	var reel_count := maxi(1, int(machine.get("reel_count", 3)))
 	var base := 0.86
@@ -735,7 +733,12 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 	var stop_times: Array = []
 	var timeline: Array = []
 	var tease_reel := reel_count - 1
-	var gold_tease: Dictionary = _gold_tease_profile(machine, classification, win_attribution)
+	var gold_tease: Dictionary = _gold_tease_profile(machine, classification, win_attribution) if nudge.is_empty() else {}
+	if not nudge.is_empty():
+		# Hold the exact strike, release the spring, then seat each reel in order.
+		base = Token.RELEASE_SEC + 0.26
+		step = 0.055
+		settle = 0.14
 	var gold_tease_reels: Array = JsonCoerceScript._copy_array(gold_tease.get("tease_reels", []))
 	var gold_tease_lookup: Dictionary = {}
 	for reel_value in gold_tease_reels:
@@ -748,6 +751,10 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 		if tease:
 			stop_time += 0.34 + 0.12 * float(int(gold_tease.get("coin_count", 1))) + 0.08 * float(reel_index)
 		stop_times.append(stop_time)
+		if not nudge.is_empty():
+			timeline.append({"reel": reel_index, "nudge_rows": int(machine.row_count),
+				"stop_time": stop_time, "settle_end": stop_time + settle})
+			continue
 		var spin_up_end := 0.16 + 0.025 * float(reel_index)
 		var decel_start := maxf(spin_up_end + 0.10, stop_time - (0.68 if tease else 0.32))
 		timeline.append({
@@ -795,6 +802,8 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 		"count_up_start_msec": int(round(celebration_start * 1000.0)),
 		"count_up_end_msec": int(round(celebration_start * 1000.0)) + celebration_duration,
 	}
+	if not nudge.is_empty():
+		plan["nudge"] = nudge
 	return _cap_buffalo_animation_plan(machine, plan)
 
 
@@ -942,7 +951,7 @@ func _slot_resolve_cross_effects(payout: int, stake: int, stake_cost: int, bankr
 		"pit_boss_heat_bonus": 0,
 	}
 	var stake_basis := maxi(1, stake_cost if stake_cost > 0 else stake)
-	# Token prizes match the quoted sectors exactly.
+	# A nudge pays only the displayed result. Bonus winnings settle during play.
 	if not is_cheat and payout > 0:
 		if run_state != null:
 			effects["luck_payout_bonus"] = run_state.luck_payout_bonus(stake_basis, true)
@@ -988,7 +997,7 @@ func _spin_result(options: FunctionOptions.SlotSpinResultOptions) -> Dictionary:
 	var accuracy := 100 if grade == "perfect" else 50 if grade == "close" else 0
 	var margin := int(token_event.get("margin_msec", 0))
 	var base_suspicion_delta := maxi(0, int(cross_effects.get("base_suspicion_delta", suspicion_delta)))
-	var message := _message_for_spin(classification, payout, stake_cost, feature_triggered, active_bonus, grade)
+	var message := _message_for_spin(classification, payout, stake_cost, feature_triggered, active_bonus, token_event)
 	var slot_loss_refund := int(cross_effects.get("slot_loss_refund", 0))
 	if slot_loss_refund > 0:
 		message = "%s Coin-Return Shim kicks back $%d." % [message, slot_loss_refund]
@@ -996,7 +1005,7 @@ func _spin_result(options: FunctionOptions.SlotSpinResultOptions) -> Dictionary:
 		message = "%s A Cold Quarter chills the heat." % message
 	var grease_heat_bonus := int(cross_effects.get("slot_grease_failed_nudge_heat_bonus_applied", 0))
 	if grease_heat_bonus > 0:
-		message = "%s Grease makes a rejected token draw extra heat." % message
+		message = "%s Grease adds heat on a miss." % message
 	var security_message := str(cross_effects.get("security_message", ""))
 	if not security_message.is_empty():
 		message = "%s %s" % [message, security_message]
@@ -1097,19 +1106,18 @@ func _spin_result(options: FunctionOptions.SlotSpinResultOptions) -> Dictionary:
 	return result
 
 
-func _message_for_spin(classification: String, payout: int, stake_cost: int, feature_triggered: bool, active_bonus: Dictionary, grade: String) -> String:
+func _message_for_spin(classification: String, payout: int, stake_cost: int, feature_triggered: bool, active_bonus: Dictionary, nudge: Dictionary) -> String:
 	if feature_triggered:
 		var mode := str(active_bonus.get("mode", "bonus")).replace("_", " ")
-		if grade == "perfect":
+		if not nudge.is_empty():
 			if active_bonus.get("family") == "pinball":
-				return "Fake Token hit gold! Launch the ball."
+				return "Bullseye! Launch the ball."
 			if mode == "wheel":
-				return "Fake Token hit gold! Pick a trophy."
-			return "Fake Token hit gold! %s started." % mode.capitalize()
+				return "Bullseye! Pick a trophy."
+			return "Bullseye! %s started." % mode.capitalize()
 		return "%s started." % mode.capitalize()
-	match grade:
-		"close": return "Blue returns your bet."
-		"miss": return "Token rejected. Extra heat."
+	if not nudge.is_empty():
+		return Token.feedback(nudge)
 	if classification == "near_miss":
 		return "Near miss."
 	if payout > stake_cost:
@@ -1138,7 +1146,7 @@ func _win_attribution(machine: Dictionary, grid: Array, family_id: String, class
 	}
 	match str(entry.get("id", "")):
 		"token_close", "token_miss":
-			result["reason"] = "Bet returned" if entry.id == "token_close" else "Token rejected"
+			result["reason"] = "Bet returned" if entry.id == "token_close" else "Nudge missed"
 			return result
 	if feature_triggered:
 		var scatter_cells: Array = _placement_cells(forced_placement, trigger_symbol)

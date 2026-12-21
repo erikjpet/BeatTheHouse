@@ -865,7 +865,8 @@ func sync_slot_state(slot_state: Dictionary, elapsed: float, animation_active: b
 				_play(start_event, float(profile.get("start_volume_db", 0.0)), float(profile.get("start_pitch", 1.0)))
 			var loop_cue := _cue_by_phase(cue_stream, "spin_loop")
 			var loop_event := _cue_id(loop_cue, str(profile.get("loop_event", "reel_loop"))) if not loop_cue.is_empty() else str(profile.get("loop_event", "reel_loop"))
-			_start_reel_loop(loop_event, float(profile.get("loop_volume_db", -13.0)), float(profile.get("loop_pitch", 1.0)))
+			if not slot_state.get("slot_animation_plan", {}).has("nudge"):
+				_start_reel_loop(loop_event, float(profile.get("loop_volume_db", -13.0)), float(profile.get("loop_pitch", 1.0)))
 
 	var stop_cues := _cues_by_phase(cue_stream, "reel_stop")
 	if not stop_cues.is_empty():

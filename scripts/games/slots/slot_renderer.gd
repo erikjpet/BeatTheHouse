@@ -5,6 +5,7 @@ extends RefCounted
 
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 const Token := preload("res://scripts/games/slots/slot_token.gd")
+const Nudge := preload("res://scripts/games/slots/slot_nudge_renderer.gd")
 const Cabinet := preload("res://scripts/games/slots/slot_cabinet.gd")
 const Playfield := preload("res://scripts/games/slots/pinball/pinball_renderer.gd")
 const BUFFALO_FEATURE_SPIN_SYMBOLS := ["BUFFALO", "EAGLE", "WOLF", "HORSE", "ELK", "SUNSET", "A", "K", "Q", "J", "10"]
@@ -35,11 +36,16 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 	if state.get("slot_bonus_recovery_required",false):
 		s.surface_label_centered("SAVED BONUS",Rect2(135,168,690,48),24,GOLD)
 		s.surface_label_centered(str(state.get("slot_bonus_recovery_message","")),Rect2(135,226,690,84),16,WHITE)
-	elif not _read_dict(state.get("slot_token", {})).is_empty():
-		_token_panel(s,state)
 	elif pin:
 		playfield.draw(s,cab,state.slot_active_bonus)
 	else:
+		var armed := not _read_dict(state.get("slot_token", {})).is_empty()
+		var strike: Dictionary = state.get("slot_animation_plan", {}).get("nudge", {})
+		if armed or (not strike.is_empty() and not sig.result_reveal_ready):
+			sig.result_reveal_ready = false
+			_drums(s,state,definition,ms,sig)
+			Nudge.draw(s,cab,state,reels,{} if armed else strike,ms)
+			return true
 		var active: Dictionary = state.get("slot_active_bonus",{}) if state.get("slot_active_bonus_active",false) else {}
 		var wheel: bool = active.get("mode","")=="wheel"
 		if wheel:
@@ -119,30 +125,17 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 		msg = "Pick a trophy" if active.mode=="wheel" else "No bet needed"
 		color = GOLD
 	elif not ready:
-		match str(state.get("slot_outcome_id","")):
-			"token_perfect":
-				# Pinball retains the trigger grid when the ball drains.
-				msg = "GOLD   /   Bonus unlocked" if state.get("slot_bonus_trigger_reveal_pending",false) else "Bonus complete"
-				color = GOLD
-			"token_close":
-				msg = "BLUE   /   Bet returned"
-				color = cab.second
-			"token_miss":
-				msg = "RED   /   Token rejected"
-				color = cab.main
-			_:
-				msg = "Reels spinning"
+		msg = "Bonus complete" if state.get("slot_outcome_id","")=="token_perfect" else "Reels spinning"
 	elif state.get("slot_bonus_trigger_reveal_pending",false):
 		msg = bonus+"  BONUS"
 		color = GOLD
 	elif int(state.get("slot_free_spins",0))>0:
 		msg = "%d free spins left"%int(state.slot_free_spins)
-	elif state.get("slot_outcome_id","")=="token_miss":
-		msg = "REJECTED   /   Extra heat"
-		color = cab.main
-	elif state.get("slot_outcome_id","")=="token_close":
-		msg = "BLUE   /   Bet returned"
-		color = cab.second
+	elif state.get("slot_outcome_id","") in ["token_miss","token_close"]:
+		var hit: Dictionary = state.get("slot_animation_plan",{}).get("nudge",{})
+		var missed: bool = state.slot_outcome_id == "token_miss"
+		msg = Token.feedback(hit) if not hit.is_empty() else ("Missed" if missed else "Bet returned")
+		color = Cabinet.RED if missed else Nudge.BLUE
 	elif payout>0:
 		msg = "BET BACK  +1" if state.get("slot_outcome_id","")=="replay" and net==1 else "WIN  "+_amount(payout)
 		if str(state.get("slot_celebration_tier","")).contains("jackpot"):
@@ -190,8 +183,8 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 	cab.key(s,Rect2(496,456,111,60),"STOP" if auto else "AUTO","","slot_auto_toggle",0,Cabinet.RED if auto else cab.main,ready or auto)
 	var free := int(state.get("slot_free_spins",0))>0
 	var can_spin := ready and not auto and (free or int(state.bankroll)>=int(state.slot_selected_bet))
-	var label := "FAKE" if reload==0 else "%d SPINS"%reload
-	cab.key(s,Rect2(613,456,110,60),label,"TOKEN" if reload==0 else "REFILL","slot_counterfeit",0,Cabinet.RED,can_spin and bool(state.get("slot_token_enabled",false)),true)
+	var label := "NUDGE" if reload==0 else "%d SPINS"%reload
+	cab.key(s,Rect2(613,456,110,60),label,"CHEAT" if reload==0 else "TO NUDGE","slot_counterfeit",0,Cabinet.RED,can_spin and bool(state.get("slot_token_enabled",false)),true)
 	cab.key(s,Rect2(729,456,152,60),"FREE SPIN" if free else "SPIN","","slot_spin",0,GOLD,can_spin,true)
 	if cab.edition==0:
 		cab.handle(s,float(state.get("slot_handle_distance",0)),can_spin)
@@ -335,6 +328,15 @@ func _celebrate(s, ms: int, state: Dictionary, sig: Dictionary) -> void:
 func _reel_motion(entry: Dictionary, time_msec: int) -> Dictionary:
 	var t := float(maxi(0, time_msec)) / 1000.0
 	var reel_index := int(entry.get("reel", 0))
+	if entry.has("nudge_rows"):
+		# Keep the previous faces under the pin. A short spring return then
+		# exchanges just one window of symbols and catches on the detent.
+		var rows := int(entry.nudge_rows)
+		var p := smoothstep(Token.RELEASE_SEC, float(entry.stop_time), t)
+		var q := clampf(inverse_lerp(float(entry.stop_time), float(entry.settle_end), t),0.0,1.0)
+		var kick := sin(q*TAU)*(1.0-q)*0.15
+		return {"reel":reel_index, "phase":"settled" if q>=1 else "nudge", "travel":rows,
+			"scroll_cells":-rows*(1.0-p)+kick, "blur":0.42*sin(PI*p)}
 	var spin_up_end := maxf(0.01, float(entry.get("spin_up_end", 0.16)))
 	var decel_start := maxf(spin_up_end, float(entry.get("decel_start", spin_up_end + 0.2)))
 	var stop_time := maxf(decel_start + 0.01, float(entry.get("stop_time", decel_start + 0.3)))
@@ -390,55 +392,6 @@ func _draw_signature(surface_state: Dictionary, time_msec: int) -> Dictionary:
 		"particle_count": _particle_count_for_tier(tier, time_msec, plan),
 		"visible_payout": int(surface_state.get("slot_payout" if reveal_ready else "slot_previous_payout",0)),
 	}
-
-
-func _token_panel(s, state: Dictionary) -> void:
-	var spec: Dictionary = state.slot_token
-	var stake := int(state.slot_selected_bet)
-	var delta := Token.distance_msec(spec, int(state.slot_visual_time_msec))
-	var angle := TAU * delta / float(spec.period)
-	var gold := TAU * float(spec.gold) / float(spec.period)
-	var blue := gold + TAU * float(spec.blue) / float(spec.period)
-	var cyan := Color("#5bd4ff")
-	var red := Color("#ed5752")
-	var tint := GOLD if absf(angle)<=gold else cyan if absf(angle)<=blue else red
-	cab.inset(s, Rect2(105,101,750,262))
-	var hub := Vector2(253,233)
-	# Fixed brass rim with a rotating token and a luminous timing mark.
-	for ring in [[119,cab.rim],[115,DARK],[109,red.darkened(0.45)],[92,DARK],[82,cab.rim],[79,Color("#653316")],[74,GOLD],[70,Color("#b56624")]]:
-		s.draw_circle(hub,ring[0],ring[1])
-	for k in 48:
-		var ray := Vector2.UP.rotated(TAU*k/48.0)
-		s.draw_line(hub+ray*94,hub+ray*(107 if k%4==0 else 101),red,2)
-	for arc in [[blue,cyan],[gold,GOLD]]:
-		s.draw_arc(hub,101,-PI*0.5-float(arc[0]),-PI*0.5+float(arc[0]),44,arc[1],16)
-	for k in 16:
-		var ray := Vector2.UP.rotated(angle+TAU*k/16.0)
-		s.draw_line(hub+ray*60,hub+ray*68,GOLD,4)
-	var mark := Vector2.UP.rotated(angle)
-	var across := mark.orthogonal()
-	s.draw_colored_polygon(PackedVector2Array([hub+mark*114,hub+mark*80+across*11,hub+mark*80-across*11]),WHITE)
-	var indicator := hub + mark * 101
-	s.draw_circle(indicator, 6, DARK)
-	s.draw_circle(indicator, 4, tint)
-	var emblem := Rect2(216,183,74,74)
-	cab.art.draw(s,"BUFFALO" if cab.buffalo else "PINBALL",emblem,emblem)
-	s.surface_label_centered_plain("BONUS",Rect2(209,255,88,24),16,WHITE)
-	s.surface_label_centered_plain("DROP ON GOLD",Rect2(396,119,438,42),27,GOLD)
-	s.surface_label_centered_plain("Watch the white pointer",Rect2(396,160,438,26),17,WHITE)
-	var prize := "Play Pinball" if not cab.buffalo else "Free spins" if cab.edition == 0 else "Buffalo bonus"
-	var labels := [prize,"Bet returned","Lose  "+_amount(stake)]
-	for i in 3:
-		var color: Color = [GOLD,cyan,red][i]
-		var y := 202+i*48
-		s.draw_rect(Rect2(409,y,402,40),Color(color,0.20 if tint==color else 0.075))
-		s.draw_rect(Rect2(409,y,6,40),color)
-		s.surface_label_centered_plain(["GOLD","BLUE","RED"][i],Rect2(418,y,73,40),15,color)
-		s.surface_label_centered_plain(labels[i],Rect2(495,y,195,40),17,WHITE)
-		s.surface_label_centered_plain("+%d HEAT"%int(spec.miss_heat if i==2 else spec.heat),Rect2(691,y,112,40),15,color)
-	s.surface_label_centered_plain("One drop costs "+_amount(stake)+"    /    Refill after %d paid spins"%Token.RELOAD,Rect2(126,380,708,44),18,WHITE)
-	cab.key(s,Rect2(104,456,222,60),"BACK","","slot_token_cancel",0,cab.rim,true)
-	cab.key(s,Rect2(338,456,518,60),"DROP TOKEN","","slot_token_drop",0,GOLD,int(state.bankroll)>=stake,true)
 
 
 func _draw_buffalo_main_board_overlay(surface, definition: Dictionary, reel_rect: Rect2,

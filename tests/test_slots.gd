@@ -38,8 +38,8 @@ func _spin(machine: Dictionary, action := "spin", ui := {}) -> Dictionary:
 
 
 func _check_token(machine: Dictionary) -> void:
-	var dial := Token.dial(machine, {})
-	var centre := int(dial.period) - int(dial.offset)
+	var timing := Token.timing(machine, {})
+	var centre := int(timing.period) - int(timing.offset)
 	var gold := {"slot_token_time_msec": centre}
 	_require(not _spin(machine, Token.ACTION, gold).result.ok, "Unarmed token paid.")
 	var armed := machine.duplicate(true)
@@ -58,12 +58,18 @@ func _check_token(machine: Dictionary) -> void:
 		_require(bonus.mode in modes, "Buffalo opened an unsupported bonus.")
 	var play := resolver.resolve_bonus_action_owned(hit.machine, "slot_bonus_launch", rng, game)
 	_require(play.result.ok and play.result.stake == 0 and play.result.slot_bonus_family == machine.type_id, "The unlocked bonus could not be played for free.")
-	var blue := _spin(armed, Token.ACTION, {"slot_token_time_msec": centre + int(dial.gold) + 1})
-	var red := _spin(armed, Token.ACTION, {"slot_token_time_msec": centre + int(dial.period) / 2})
+	var blue := _spin(armed, Token.ACTION, {"slot_token_time_msec": centre + int(timing.gold) + 1})
+	var red := _spin(armed, Token.ACTION, {"slot_token_time_msec": centre - int(timing.period) / 2})
+	var rim: Dictionary = blue.machine.slot_animation_plan.nudge
+	var miss: Dictionary = red.machine.slot_animation_plan.nudge
+	_require(not rim.early and miss.early and rim.skill_outcome == "close" and miss.skill_outcome == "miss", "Nudge lost its timing feedback.")
+	_require(absf(rim.position) > rim.center and absf(rim.position) <= rim.rim and absf(miss.position) > miss.rim, "Pin contact disagrees with the awarded outcome.")
+	var reverse := Token.grade(timing,centre+int(timing.period))
+	_require(reverse.skill_outcome == "perfect" and is_zero_approx(reverse.position), "Return pass could not score a center hit.")
 	_require(blue.result.slot_net == 0 and red.result.slot_net == -2, "Blue or red paid the wrong amount.")
 	_require(not blue.result.slot_feature_triggered and not red.result.slot_feature_triggered, "A missed token started a bonus.")
 	_require(red.result.deltas.suspicion_delta > hit.result.deltas.suspicion_delta and hit.result.deltas.suspicion_delta > 0, "Token heat did not reflect risk.")
-	_require(not _spin(machine, "nudge").result.ok, "Retired nudge still playable.")
+	_require(not _spin(machine, "nudge").result.ok, "Legacy nudge bypassed the pin.")
 
 
 func _check_feature_limit(machine: Dictionary) -> void:

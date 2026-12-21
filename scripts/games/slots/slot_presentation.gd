@@ -8,6 +8,7 @@ const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
 const BonusRecoveryScript := preload("res://scripts/games/slots/slot_bonus_recovery.gd")
 const CatalogScript := preload("res://scripts/games/slots/slot_catalog.gd")
 const PinballFeatureScript := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
+const Token := preload("res://scripts/games/slots/slot_token.gd")
 const BUFFALO_GRAND_BASE_MULTIPLIER := 50
 const BUFFALO_BONUS_MAX_ANIMATION_MSEC := 10000
 const PINBALL_BONUS_ALERT_DURATION_MSEC := 2000
@@ -685,13 +686,22 @@ func _audio_cues(machine: Dictionary) -> Array:
 	var stops: Array = _reel_stop_times(machine)
 	var digital: bool = machine.get("format_id", "") == "video_feature"
 	var family := "digital" if digital else str(machine.get("type_id", "pinball"))
+	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
+	var hit: Dictionary = plan.get("nudge", {})
+	if not hit.is_empty():
+		var center: bool = hit.skill_outcome == "perfect"
+		var contact := "double_gold_coin_tease" if center else "gold_coin_tease" if hit.skill_outcome == "close" else "lose"
+		return [
+			{"phase":"spin_start", "cue_id":"lever_" + family if family != "pinball" else "lever", "marker":"pin"},
+			{"phase":"contact", "cue_id":contact, "time_sec":Token.CONTACT_SEC, "marker":"contact"},
+			{"phase":"reel_stop", "cue_id":"reel_stop_" + family, "time_sec":stops.back(), "marker":"catch"},
+		]
 	var cues: Array = [
 		{"phase": "spin_start", "cue_id": "lever" if family == "pinball" else "lever_" + family, "time_sec": 0.0, "marker": "spin_start"},
 		{"phase": "spin_loop", "cue_id": "reel_loop_" + family, "time_sec": 0.0, "marker": "spin_loop"},
 	]
 	for index in range(stops.size()):
 		cues.append({"phase": "reel_stop", "cue_id": "reel_stop_" + family, "time_sec": float(stops[index]), "reel_index": index, "marker": "reel_stop_%d" % index})
-	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
 	var tease_coin_count := int(plan.get("tease_coin_count", 0))
 	if tease_coin_count > 0:
 		var first_reel := clampi(int(plan.get("tease_first_coin_reel", 0)), 0, maxi(0, stops.size() - 1))

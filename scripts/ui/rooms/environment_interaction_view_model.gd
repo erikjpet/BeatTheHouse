@@ -433,7 +433,7 @@ static func game_risk_summary(definition: Dictionary, token_heat_preview: Dictio
 	if str(definition.get("id", "")) == "slot":
 		if not token_heat_preview.is_empty():
 			var heat := maxi(0, int(token_heat_preview.get("suspicion_delta", highest_heat)))
-			return "%s Heat can rise by as much as %d per token drop with current modifiers." % [result, heat] if heat > 0 else "%s Fake Token adds no Heat with current modifiers." % result
+			return "%s Heat can rise by as much as %d per nudge with current modifiers." % [result, heat] if heat > 0 else "%s Reel Nudge adds no Heat with current modifiers." % result
 		return "%s Base Heat can rise by as much as %d before modifiers." % [result, highest_heat]
 	if highest_heat > 0:
 		result = "%s Heat can rise by as much as %d." % [result, highest_heat]

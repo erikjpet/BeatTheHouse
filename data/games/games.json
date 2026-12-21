@@ -2891,8 +2891,8 @@
     "cheat_actions": [
       {
         "id": "counterfeit",
-        "label": "Fake Token",
-        "summary": "Drop on gold to play this machine's bonus. Blue returns your bet. Red loses it and adds extra heat.",
+        "label": "Reel Nudge",
+        "summary": "Press Nudge when the pin lines up with the coin's gold center to play the bonus. The blue rim returns your bet. A miss loses it and adds extra heat.",
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 18

@@ -15,7 +15,7 @@ animations continue on their scheduled presentation ticks.
 | --- | --- | --- | --- |
 | `scratch_tickets` | Scratch Tickets | `scripts/games/scratch_tickets.gd` | Seven ticket identities with fixed-at-purchase outcomes, free-form scratching, win/dud filing, discard, collection discovery, counter redemption, and a physical vending cabinet. Each purchased ticket uses a 1.5-second lift/pick/lower dispense with machine audio, lands in the output tray, and enters the play area when the tray is selected. |
 | `pull_tabs` | Pull Tabs | `scripts/games/pull_tabs.gd` | Counter-sold finite deals with persistent ticket rows/windows, fixed contents, redemption through venue staff, detector and item interactions, suspicious-cashout follow-up, and a rare eligible-ticket glimmer that never changes odds or outcomes. |
-| `slot` | Slots | `scripts/games/slot.gd` | Deterministically generated Pinball and Buffalo machines across three formats, fixed `$2/$5/$10/$15/$20` bets, autoplay, timed Fake Token drops, family features, jackpots, persisted bonus state, and stuck-state recovery coverage. |
+| `slot` | Slots | `scripts/games/slot.gd` | Deterministically generated Pinball and Buffalo machines across three formats, fixed `$2/$5/$10/$15/$20` bets, autoplay, timed Reel Nudges, family features, jackpots, persisted bonus state, and stuck-state recovery coverage. |
 | `bar_dice` | Bar Dice | `scripts/games/bar_dice.gd` | High Five. Roll five dice up to three times against one regular. Tap to change holds. Stand keeps your score while the other player finishes. Higher total wins. Cash out after each win or risk the prize against the next player for double. Payouts include the original bet (2x, 4x, 8x). Ties return the stake. Load a five or palm a six to change your lowest die and stand. Both tricks draw heat. |
 | `blackjack` | Blackjack | `scripts/games/blackjack.gd` | Finite-shoe blackjack with hit, stand, split, double, surrender, insurance/side bets, patrons and dealer automation, count challenge, hole-card peek, surveillance response, and the five-hand Rourke duel host. |
 | `baccarat` | Baccarat | `scripts/games/baccarat.gd` | Mini-baccarat/Punto Banco with Player, Banker, Tie, and pair bets; mandatory third-card rules; commission; finite shoe state; squeeze reveal; shoe reading; and edge sorting. |
@@ -87,21 +87,22 @@ links to its separate export verification scene.
 
 ### Slot support
 
-Fake Token costs the selected stake on drop. Gold starts the cabinet's bonus at that stake. Pinball opens its own board. Buffalo Heritage grants free games. Ways and Link Arena draw from their usual mix of free games, Hold and Spin and the trophy pick. Winnings come from playing the bonus. Blue returns the bet and red loses it. Every drop raises Heat before modifiers. Red adds another 10 Heat. The token refills after eight paid spins. A forced near miss from Lucky Reel Grease refills it early. Free games, autoplay and an outstanding jackpot handpay block the cheat.
+Reel Nudge moves a coin past a spring pin on the middle reel. Wait for the gold center to cross the pin, then tap the reels or press Nudge. Either direction counts. Watching the coin and backing out are free. Pressing costs the selected stake and freezes the contact point. The pin strikes, then the reels snap back to show the result. A center hit starts the cabinet's bonus at that stake. Pinball opens its own board. Buffalo Heritage grants free games. Ways and Link Arena draw from their usual mix of free games, Hold and Spin and the trophy pick. Winnings come from playing the bonus. The blue rim returns the bet. A miss loses it. Every press raises Heat before modifiers. A miss adds another 10 Heat. Reel Nudge recharges after eight paid spins. A forced near miss from Lucky Reel Grease recharges it early. Free games, autoplay and an outstanding jackpot handpay block the cheat.
 
 Buffalo counts paid spins separately for each cabinet and bet. A feature starts within 45 paid spins. A Grand still requires the cabinet’s jackpot rules.
 
 | Path | Responsibility |
 | --- | --- |
 | `scripts/games/slots/slot_room_game.gd` | Slot room state and previews before the playable cabinet loads. |
-| `scripts/games/slots/slot_token.gd` | Shared target sectors, drop grading and cooldown. |
-| `scripts/games/slots/slot_heat.gd` | Shared token Heat rules for previews and settlement. |
+| `scripts/games/slots/slot_token.gd` | Coin motion, contact grading and cooldown. |
+| `scripts/games/slots/slot_nudge_renderer.gd` | Spring pin, timing sights and contact feedback. |
+| `scripts/games/slots/slot_heat.gd` | Shared nudge Heat rules for previews and settlement. |
 | `scripts/games/slots/slot_bonus_recovery.gd` | Read-only compatibility projection for persisted bonus state. |
 | `scripts/games/slots/slot_catalog.gd` | Formats, families, math/cabinet/bonus variants, symbols, and content lookup. |
 | `scripts/games/slots/slot_definition_cache.gd` | Immutable content-derived definitions shared by matching cabinets. |
 | `scripts/games/slots/slot_machine_generator.gd` | Deterministic cabinet generation from run and environment RNG. |
 | `scripts/games/slots/slot_machine_state.gd` | Canonical persistent machine schema, fixed bet ladder, selected bet, and active bonus state. |
-| `scripts/games/slots/slot_resolver.gd` | Spin and token resolution, payout attribution, economy changes, feature opening/steps, and animation plans. |
+| `scripts/games/slots/slot_resolver.gd` | Spin and nudge resolution, payout attribution, economy changes, feature opening/steps, and animation plans. |
 | `scripts/games/slots/slot_family_pinball.gd` | Pinball reel rules, payouts, and feature-runtime adapter. |
 | `scripts/games/slots/slot_family_buffalo.gd` | Buffalo ways, free games, Hold and Spin, wheel/monster paths, Gold Buffalo conversion, meters, and jackpots. |
 | `scripts/games/slots/slot_presentation.gd` | Normalized surface-state projection. |

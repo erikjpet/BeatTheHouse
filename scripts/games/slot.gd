@@ -217,10 +217,12 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	surface["slot_token_enabled"] = allowed and Token.available(machine)
 	if bool(machine.get("token_armed", false)) and bool(surface.slot_token_enabled):
 		var effects := _slot_cross_game_item_effects(run_state, machine, true)
-		var dial := Token.dial(machine, effects)
-		dial["heat"] = HeatScript.preview_token_heat(machine, run_state, definition, environment, effects, false).suspicion_delta
-		dial["miss_heat"] = HeatScript.preview_token_heat(machine, run_state, definition, environment, effects).suspicion_delta
-		surface["slot_token"] = dial
+		var timing := Token.timing(machine, effects)
+		timing["heat"] = HeatScript.preview_token_heat(machine, run_state, definition, environment, effects, false).suspicion_delta
+		timing["miss_heat"] = HeatScript.preview_token_heat(machine, run_state, definition, environment, effects).suspicion_delta
+		surface["slot_token"] = timing
+		# The rendered coin and the press use the same frame's clock.
+		surface["surface_table_clock"] = true
 		surface["surface_action_bindings"] = {"cheat": {"action": "slot_token_drop", "index": 0}}
 	else:
 		surface["slot_token"] = {}
@@ -717,10 +719,10 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 	if surface_action in ["slot_counterfeit", "counterfeit", "slot_token_cancel", "slot_token_drop"]:
 		return _token_command(surface_action, machine, ui_state, run_state, environment)
 	if bool(machine.get("token_armed", false)) and (not Token.available(machine) or (run_state != null and run_state.challenge_cheat_actions_disabled())):
-		machine.erase("token_armed")
+		Token.disarm(machine)
 		_write_machine(environment, machine)
 	if bool(machine.get("token_armed", false)):
-		return GameModule.surface_command({"handled": true, "message": "Drop the token or go back."})
+		return GameModule.surface_command({"handled": true, "message": "Nudge the reel or go back."})
 	if surface_action.begins_with(SELECT_BET_PREFIX):
 		var bet_id := surface_action.substr(SELECT_BET_PREFIX.length())
 		machine = StateScript.set_selected_bet(machine, bet_id)
@@ -785,12 +787,12 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 func _token_command(action: String, machine: Dictionary, ui: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var armed := bool(machine.get("token_armed", false))
 	if action == "slot_token_cancel":
-		machine.erase("token_armed")
+		Token.disarm(machine)
 		_write_machine(environment, machine)
 		return GameModule.surface_command({"handled": true, "environment_changed": true})
 	var pending := str(machine.get("slot_celebration_tier", "")) in ["grand", "jackpot"] and _slot_handpay_result_id(machine) != str(machine.get("ritual_acknowledged_result_id", ""))
 	if pending or not Token.available(machine) or (run_state != null and run_state.challenge_cheat_actions_disabled()):
-		return GameModule.surface_command({"handled": true, "message": "Fake Token is unavailable."})
+		return GameModule.surface_command({"handled": true, "message": "Reel Nudge is unavailable."})
 	if action == "slot_token_drop":
 		if not armed:
 			return GameModule.surface_command({"handled": true})
@@ -802,8 +804,9 @@ func _token_command(action: String, machine: Dictionary, ui: Dictionary, run_sta
 			"set_stake": int(StateScript.selected_bet(machine).total_credits),
 		})
 	machine["token_armed"] = true
+	machine["nudge_armed_msec"] = _surface_timing_msec(ui)
 	_write_machine(environment, machine)
-	return GameModule.surface_command({"handled": true, "environment_changed": true, "message": "Drop on gold for the jackpot."})
+	return GameModule.surface_command({"handled": true, "environment_changed": true, "message": "Press Nudge when the pin lines up with the coin's gold center."})
 
 
 func _surface_bonus_input_command(action_id: String, index: int, ui_state: Dictionary, machine: Dictionary) -> Dictionary:
@@ -1074,7 +1077,7 @@ func _arm_lucky_reel_grease(machine: Dictionary, environment: Dictionary) -> Dic
 	return _slot_active_item_result(
 		LUCKY_REEL_GREASE_ITEM_ID,
 		"arm_lucky_reel_grease",
-		"For ten spins, grease widens the gold target and special near misses refill Fake Token. Misses draw extra heat.",
+		"For ten spins, grease widens the gold center and special near misses recharge Reel Nudge. Misses draw extra heat.",
 		environment,
 		[LUCKY_REEL_GREASE_ITEM_ID],
 		0
@@ -1090,7 +1093,7 @@ func _load_cold_quarters(machine: Dictionary, environment: Dictionary) -> Dictio
 	return _slot_active_item_result(
 		COLD_QUARTERS_ITEM_ID,
 		"load_cold_quarters",
-		"Six Cold Quarters are ready for token drops on this cabinet.",
+		"Six Cold Quarters are ready for nudges on this cabinet.",
 		environment,
 		[COLD_QUARTERS_ITEM_ID],
 		0
@@ -1109,7 +1112,7 @@ func _arm_split_reel_note(machine: Dictionary, run_state: RunState, environment:
 		var watch_status: Dictionary = run_state.pit_boss_watch_status(environment)
 		if bool(watch_status.get("watched", false)):
 			heat_delta = 6
-	var message := "Split-Reel Note is tucked by the controls to widen the token target."
+	var message := "Split-Reel Note widens the target on the nudge coin."
 	if heat_delta > 0:
 		message += " Staff catch the move."
 	return _slot_active_item_result(
