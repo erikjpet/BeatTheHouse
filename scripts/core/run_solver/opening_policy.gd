@@ -224,7 +224,7 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 		)
 		if not route_visible:
 			if not accepted_grand_invitation and map_overview_rejections != map_rejections.size():
-				var overview := button(view, ["All stops"])
+				var overview := button(view, ["Routes", "All stops"])
 				if not overview.is_empty():
 					map_overview_rejections = map_rejections.size()
 					return overview
@@ -237,13 +237,13 @@ func _map_command(view: Dictionary, cash: int, archetype: String) -> String:
 			return "key Escape"
 		# Refit once when rejected routes change.
 		if map_overview_rejections != map_rejections.size():
-			var overview := button(view, ["All stops"])
+			var overview := button(view, ["Routes", "All stops"])
 			if not overview.is_empty():
 				map_overview_rejections = map_rejections.size()
 				return overview
 		return open_destinations(view)
 	var target := str(best.get("id", ""))
-	if menu_open:
+	if menu_open or (target != selected and bool(best.get("listed", false))):
 		pending_map_marker = target
 		retried_map_marker = true
 		return "choose_destination " + target
@@ -333,7 +333,7 @@ static func _rank_destinations(nodes: Array, cash: int, menu_open: bool, memory:
 			score += 1000
 		if destination == "small_underground_casino" and underground is bool and underground:
 			score += 90
-		if menu_open and cash >= 0 and cash < CASH_BUFFER and str(node.get("listed_label", "")).contains("Walk"):
+		if bool(node.get("listed", false)) and cash >= 0 and cash < CASH_BUFFER and str(node.get("listed_label", "")).contains("Walk"):
 			score += 100
 		if score > best_score:
 			best = node

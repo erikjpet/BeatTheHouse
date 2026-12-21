@@ -570,9 +570,8 @@ var world_map_holder: Control
 var world_map_nodes_layer: Control
 const MapVenueCard := preload("res://scripts/ui/city/map_venue_card.gd")
 
-var city_destinations_menu: MenuButton
-var city_view_menu: MenuButton
-var city_overview_button: Button
+const MapControls := preload("res://scripts/ui/city/map_controls.gd")
+var city_map_controls: MapControls
 var world_map_title_label: Label
 var world_map_detail_popup: MapVenueCard
 var world_map_detail_label: Label
@@ -1570,7 +1569,10 @@ func _focus_world_map_entry() -> void:
 	if not input_policy.world_map_overlay_is_visible():
 		return
 	scene_overlays.ensure_world_map_overlay_controller()
-	world_map_overlay_controller.focus_first_available(world_map_close_button)
+	if city_map_controls.is_visible_in_tree() and city_map_controls.destinations[0].visible:
+		city_map_controls.destinations[0].grab_focus()
+	else:
+		world_map_overlay_controller.focus_first_available(world_map_close_button)
 	city_travel.refresh_world_map_focus_scope()
 
 

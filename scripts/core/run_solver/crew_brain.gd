@@ -714,7 +714,7 @@ class Working extends RefCounted:
 					return "zoom_map_out"
 			return _travel_detour(view, destination)
 		var target := str(candidate.get("id", ""))
-		if menu_open:
+		if menu_open or (target != selected and bool(candidate.get("listed", false))):
 			pending_map_destination = target
 			map_destination_retries = 2
 			return "choose_destination " + target
@@ -723,7 +723,7 @@ class Working extends RefCounted:
 				pending_map_destination = target
 				map_destination_retries = 0
 				return "click_map " + target
-			var overview := OpeningPolicy.button(view, ["All stops"])
+			var overview := OpeningPolicy.button(view, ["Routes", "All stops"])
 			if map_destination_retries == 0 and not overview.is_empty():
 				map_destination_retries += 1
 				return overview
@@ -833,7 +833,7 @@ class Working extends RefCounted:
 			return _travel(view, best)
 		if menu_open:
 			return "key Escape"
-		var overview := OpeningPolicy.button(view, ["All stops"])
+		var overview := OpeningPolicy.button(view, ["Routes", "All stops"])
 		if not overview.is_empty() and opening.map_overview_rejections != destination_rejections.size():
 			opening.map_overview_rejections = destination_rejections.size()
 			return overview

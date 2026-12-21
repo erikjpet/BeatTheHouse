@@ -156,66 +156,31 @@ func build_world_map_overlay() -> void:
 	header.add_theme_constant_override("separation", 10)
 	root.add_child(header)
 
-	var map_name := app._label("City map", 22)
-	map_name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var title := VBoxContainer.new()
+	title.custom_minimum_size.x = 166
+	title.alignment = BoxContainer.ALIGNMENT_CENTER
+	title.add_theme_constant_override("separation", 0)
+	header.add_child(title)
+	var map_name := app._label("City map", 21)
 	map_name.add_theme_font_override("font", FoundationMain.MapVenueCard.DISPLAY)
 	app._set_control_font_color(map_name, FoundationMain.MapVenueCard.PAPER)
-	header.add_child(map_name)
+	title.add_child(map_name)
 	app.world_map_title_label = app._label("", 13)
 	app.world_map_title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	app.world_map_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	app.world_map_title_label.max_lines_visible = 1
 	app.world_map_title_label.clip_text = true
 	app.world_map_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	app._set_control_font_color(app.world_map_title_label, FoundationMain.MapVenueCard.MUTED)
-	header.add_child(app.world_map_title_label)
-	app.city_destinations_menu = MenuButton.new()
-	app.city_destinations_menu.flat = false
-	app.city_destinations_menu.focus_mode = Control.FOCUS_ALL
-	app.city_destinations_menu.add_theme_color_override("font_color", Color("#ffcf81"))
-	app.city_destinations_menu.tooltip_text = "Select a reachable stop to preview its route"
-	header.add_child(app.city_destinations_menu)
-	app.city_destinations_menu.get_popup().index_pressed.connect(func(index: int):
-		app.city_travel.select_world_map_node(str(app.city_destinations_menu.get_popup().get_item_metadata(index))))
-	app.city_overview_button = app._button("All stops", func():
-		app._clear_world_map_selection()
-		app.world_map_nodes_layer.show_all_stops())
-	app.city_overview_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	header.add_child(app.city_overview_button)
-	app.city_view_menu = MenuButton.new()
-	app.city_view_menu.text = "View angle  ▾"
-	app.city_view_menu.tooltip_text = "Adjust tilt or bearing. Right-drag the map to orbit."
-	app.city_view_menu.focus_mode = Control.FOCUS_ALL
-	header.add_child(app.city_view_menu)
-	var angle_menu := app.city_view_menu.get_popup()
-	angle_menu.hide_on_item_selection = false
-	angle_menu.add_item("Current angle", 6)
-	angle_menu.set_item_disabled(0, true)
-	angle_menu.add_separator()
-	var commands := ["More street-level  −8°", "More top-down  +8°", "Rotate left  15°", "Rotate right  15°", "Fit route or city", "Reset angle"]
-	for command in commands.size():
-		angle_menu.add_item(commands[command], command)
-	angle_menu.add_separator()
-	angle_menu.add_item("Zoom in", 7)
-	angle_menu.add_item("Zoom out", 8)
-	var show_angles := func():
-		var angles: Vector2 = app.world_map_nodes_layer.view_angles()
-		angle_menu.set_item_text(0, "%d° tilt   ·   %d° bearing" % [roundi(angles.x), roundi(fposmod(angles.y, 360.0)) % 360])
-	angle_menu.about_to_popup.connect(show_angles)
-	angle_menu.id_pressed.connect(func(command: int):
-		app.world_map_nodes_layer.adjust_view(command)
-		show_angles.call()
-		if command == 4:
-			angle_menu.hide())
-
-
-	app.world_map_close_button = app._button("Close", Callable(app, "close_world_map"))
+	title.add_child(app.world_map_title_label)
+	app.city_map_controls = FoundationMain.MapControls.new()
+	header.add_child(app.city_map_controls)
+	app.city_map_controls.destination_requested.connect(app.city_travel.preview_destination)
+	app.city_map_controls.overview_requested.connect(app.city_travel.show_overview)
+	app.city_map_controls.page_changed.connect(app.city_travel.refresh_world_map_focus_scope)
+	app.world_map_close_button = app._button("×  Close", Callable(app, "close_world_map"))
 	app.world_map_close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-	app.world_map_close_button.text = "×  Close"
 	app.world_map_close_button.custom_minimum_size = Vector2(76, FoundationMain.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	header.add_child(app.world_map_close_button)
-	for control: Button in [app.city_destinations_menu, app.city_overview_button, app.city_view_menu, app.world_map_close_button]:
-		FoundationMain.MapVenueCard.style_button(control)
+	FoundationMain.MapVenueCard.style_button(app.world_map_close_button)
 
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -239,6 +204,8 @@ func build_world_map_overlay() -> void:
 	if app.world_map_nodes_layer.has_signal("layout_changed"):
 		app.world_map_nodes_layer.connect("layout_changed", Callable(app, "_on_world_map_canvas_layout_changed"))
 	app.world_map_holder.add_child(app.world_map_nodes_layer)
+	app.city_map_controls.bind_map(app.world_map_nodes_layer)
+	app.world_map_overlay.hidden.connect(app.world_map_overlay_controller.cancel_navigation_gesture)
 
 	app.world_map_detail_popup = FoundationMain.MapVenueCard.new()
 	app.world_map_detail_popup.name = "WorldMapDetailPopup"
