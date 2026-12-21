@@ -109,20 +109,20 @@
    "cookie": "Someone powerful wants a word."
   },
   "rourke_walk": {
-   "hud": "Get ready for the first trick.",
+   "hud": "Check your pockets.",
    "ball": "Prepare for blackjack.",
-   "teller": "If the guards want an item, check your pockets before the first trick.",
+   "teller": "You can drop off one item before the guards search you.",
    "cookie": "Think about what is in your pockets."
   },
   "rourke_search": {
-   "hud": "Try the second trick for extra chips.",
-   "ball": "Try the second trick.",
-   "teller": "Try the second trick for extra chips.",
-   "cookie": "One more trick after this one."
+   "hud": "Try the first trick for extra chips.",
+   "ball": "Try the first trick.",
+   "teller": "Try the first trick for extra chips.",
+   "cookie": "Five tricks before the first hand."
   },
   "rourke_interrogation": {
-   "hud": "Finish the last trick before blackjack.",
-   "ball": "Finish the last trick.",
+   "hud": "Finish the tricks before blackjack.",
+   "ball": "Finish the tricks.",
    "teller": "Your extra chips count toward your starting stack at Rourke's table.",
    "cookie": "The table is waiting."
   },

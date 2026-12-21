@@ -46,15 +46,7 @@ func prompt() -> String:
 		if selected == odd:
 			return "Three %ds! You swapped out the %d." % [spare.rank, hand[odd].rank]
 		return "The %d needed to go. Only two %ds match." % [hand[odd].rank, spare.rank]
-	return "Tap the card with a number other than %d." % spare.rank
-
-
-func hint() -> String:
-	if done:
-		return prompt()
-	if selected >= 0:
-		return "Sliding in your spare %d…" % spare.rank
-	return "Your spare %d takes its place. Make all three numbers match." % spare.rank
+	return "Make three %ds!" % spare.rank
 
 
 func choices() -> Array[String]:

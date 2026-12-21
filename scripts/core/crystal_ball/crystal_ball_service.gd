@@ -172,7 +172,7 @@ func refresh_now(requested_path: String = "") -> Dictionary:
 		_run.narrative_flags.get("grand_casino_watched_cheat_evidence", false),
 		hash(observed),
 		_run.narrative_flags.get("grand_casino_showdown_step", ""),
-		_run.narrative_flags.get("grand_casino_showdown_interrogation_beat", 0),
+		hash(_run.narrative_flags.get(RunState.GrandCasinoShowdownModelScript.TIMING_FLAG, {})),
 		_run.narrative_flags.get("grand_casino_players_card_awarded_tier", ""),
 		_run.narrative_flags.get("grand_casino_players_card_ready_to_claim", false),
 		_run.crew_heist_state.get("status", ""),

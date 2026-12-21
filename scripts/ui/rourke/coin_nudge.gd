@@ -42,15 +42,7 @@ func start(reduced: bool) -> void:
 func prompt() -> String:
 	if done:
 		return "You caught the coin!" if won else "The coin was outside the ring."
-	return "Press Nudge when the coin is inside the glowing ring."
-
-
-func hint() -> String:
-	if done:
-		return "Right in the ring." if won else "Wait for NOW before you nudge."
-	if _still:
-		return "The coin is in place. Press Nudge or tap the coin."
-	return "Look for NOW. The coin keeps coming back until you press."
+	return "Nudge on NOW!"
 
 
 func choices() -> Array[String]:

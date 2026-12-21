@@ -9,8 +9,9 @@ const WIN_SCORE := 4
 const LOSS_SCORE := -3
 const PASS_SCORE := -1
 const TIMING_FLAG := "grand_casino_showdown_timing"
-const TIMING_STEPS := ["walk", "pat_down", "finish_escort"]
-const LEGACY_STEPS := ["answer_1", "answer_2", "answer_3"]
+const TIMING_STEPS := ["face_rourke", "trick_2", "trick_3", "trick_4", "finish_escort"]
+const ROUNDS := 5
+const LEGACY_STEPS := ["walk", "pat_down", "answer_1", "answer_2", "answer_3"]
 
 
 static func valid_score(value: Variant) -> int:
@@ -22,15 +23,28 @@ static func valid_score(value: Variant) -> int:
 	return 0
 
 
-static func final_game_scored(flags: Dictionary) -> bool:
-	# A save made after any answer has already played at least three games.
+static func trick_index(flags: Dictionary) -> int:
 	var saved := JsonCoerceScript._copy_dict(flags.get(TIMING_FLAG, {}))
-	for step in LEGACY_STEPS:
-		if saved.has(step):
-			return true
-	return saved.has("finish_escort") \
-		or int(flags.get("grand_casino_showdown_interrogation_beat", 0)) > 0 \
-		or not JsonCoerceScript._copy_array(flags.get("grand_casino_showdown_interrogation_answers", [])).is_empty()
+	# A direct start at the table (Night Bus) takes the chair without a game.
+	# Saves with an old reply have already earned their final game bonus.
+	if saved.get("face_rourke", -1) == 0 or saved.has("finish_escort") \
+			or saved.has("answer_1") or saved.has("answer_2") or saved.has("answer_3") \
+			or int(flags.get("grand_casino_showdown_interrogation_beat", 0)) > 0 \
+			or not JsonCoerceScript._copy_array(flags.get("grand_casino_showdown_interrogation_answers", [])).is_empty():
+		return ROUNDS
+	# In older escorts the walk and search each included a scored game.
+	var played := int(saved.has("walk")) + int(saved.has("pat_down")) + int(saved.has("face_rourke"))
+	# Older saves can lack the timing dictionary even after entering the room.
+	if flags.get("grand_casino_showdown_step") == "interrogation":
+		played = maxi(1, played)
+	for i in range(1, ROUNDS):
+		if saved.has(TIMING_STEPS[i]):
+			played = maxi(played, i + 1)
+	return played
+
+
+static func next_trick_id(flags: Dictionary) -> String:
+	return TIMING_STEPS[mini(trick_index(flags), ROUNDS - 1)]
 
 
 static func player_bonus(flags: Dictionary) -> int:

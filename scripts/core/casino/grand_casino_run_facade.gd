@@ -561,7 +561,7 @@ func grand_casino_showdown_status(_config: Dictionary = {}, _preview_choice_id: 
 		"pressure_choice": str(_run.narrative_flags.get("grand_casino_showdown_pressure_choice", "")),
 		"walk": grand_casino_showdown_walk_status(),
 		"pat_down": JsonCoerceScript._copy_dict(_run.narrative_flags.get("grand_casino_showdown_pat_down", {})),
-		"final_game_scored": _run.GrandCasinoShowdownModelScript.final_game_scored(_run.narrative_flags),
+		"trick_index": _run.GrandCasinoShowdownModelScript.trick_index(_run.narrative_flags),
 		"duel_terms": duel_terms,
 		"duel": JsonCoerceScript._copy_dict(_run.narrative_flags.get("grand_casino_duel_state", {})),
 	}
@@ -582,11 +582,11 @@ func grand_casino_showdown_walk_status() -> Dictionary:
 func grand_casino_showdown_interrogation_choices(config: Dictionary = {}) -> Array:
 	if str(_run.narrative_flags.get("grand_casino_showdown_step", "")) != _run.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION:
 		return []
-	var final_game := JsonCoerceScript._copy_dict(config.get("interrogation", {}))
-	var choice := JsonCoerceScript._copy_dict(final_game.get("continue_choice", {}))
-	if choice.get("id") != "finish_escort":
-		return []
-	choice["already_scored"] = _run.GrandCasinoShowdownModelScript.final_game_scored(_run.narrative_flags)
+	var games := JsonCoerceScript._copy_dict(config.get("interrogation", {}))
+	var id := GrandCasinoShowdownModel.next_trick_id(_run.narrative_flags)
+	var choice := JsonCoerceScript._copy_dict(games.get("continue_choice" if id == "finish_escort" else "next_choice", {}))
+	choice["id"] = id
+	choice["already_scored"] = GrandCasinoShowdownModel.trick_index(_run.narrative_flags) == GrandCasinoShowdownModel.ROUNDS
 	return [choice]
 
 

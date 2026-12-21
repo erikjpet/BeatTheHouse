@@ -2633,7 +2633,8 @@ func resolve_grand_casino_showdown_walk(method: String, item_id: String, config:
 func continue_grand_casino_showdown_pat_down(config: Dictionary = {}) -> Dictionary:
 	if not bool(narrative_flags.get("grand_casino_showdown_active", false)) or str(narrative_flags.get("grand_casino_showdown_step", "")) != GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN:
 		return {"ok": false, "message": "The search is not waiting."}
-	CasinoShowdown.prepare_final_game(self, config)
+	if not CasinoShowdown.take_chair(self, config):
+		return {"ok": false, "message": "That result is not available."}
 	return {
 		"ok": true,
 		"message": "Rourke takes a seat at the table.",

@@ -8,12 +8,15 @@ const Model := preload("res://scripts/core/casino/grand_casino_showdown_model.gd
 const HoldPeek := preload("res://scripts/ui/rourke/hold_peek.gd")
 const EVENT := RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID
 const TRICKS := {
-	"peek": [HoldPeek, "Hold Peek", "Blackjack", "Hold Peek and let go when the eye closes."],
-	"count": [preload("res://scripts/ui/rourke/count_cards.gd"), "Count Cards", "Blackjack", "Turn on Count and tap the +1 and −1 markers."],
-	"swap": [preload("res://scripts/ui/rourke/holdout.gd"), "Swap a card", "Video Poker", "Use Holdout to slip a spare card into your hand."],
-	"nudge": [preload("res://scripts/ui/rourke/coin_nudge.gd"), "Coin Nudge", "Slots", "Use Nudge when a coin lines up."],
+	"peek": [HoldPeek, "Blackjack   ·   Hold Peek"],
+	"count": [preload("res://scripts/ui/rourke/count_cards.gd"), "Blackjack   ·   Card counting"],
+	"swap": [preload("res://scripts/ui/rourke/holdout.gd"), "Video Poker   ·   Holdout"],
+	"nudge": [preload("res://scripts/ui/rourke/coin_nudge.gd"), "Slots   ·   Coin nudge"],
+	"die": [preload("res://scripts/ui/rourke/loaded_die.gd"), "Loaded die"],
+	"ace": [preload("res://scripts/ui/rourke/marked_ace.gd"), "Marked ace"],
+	"sweep": [preload("res://scripts/ui/rourke/chip_sweep.gd"), "Chip sweep"],
 }
-const ROUNDS := 3
+const ROUNDS := Model.ROUNDS
 const PRIMARY := Color("#20604e")
 const WAIT := Color("#314e72")
 const QUIET := Color("#3e414b")
@@ -21,13 +24,14 @@ const DANGER := Color("#793747")
 const FRAME := Vector2(840, 528)
 const VIEW := Vector2(720, 200)
 const SOUNDS := ["blackjack_chip", "blackjack_deal", "blackjack_stand"]
-const FINISH := 1.85
+const FINISH := 1.15
 
 var app: FoundationMain
 var panel := PanelUI.new()
 var actions := panel.actions
 var title_label := panel.ticket.title
 var prompt_label := panel.ticket.summary
+var header := preload("res://scripts/ui/rourke/trick_header.gd").new()
 var stage := Control.new()
 var shot := Control.new()
 var context := HBoxContainer.new()
@@ -84,6 +88,9 @@ func _init(host: FoundationMain) -> void:
 	hint.add_theme_color_override("font_shadow_color", Color("#091715"))
 	hint.add_theme_constant_override("shadow_offset_y", 2)
 	context.add_child(hint)
+	header.hide()
+	panel.stack.add_child(header)
+	panel.stack.move_child(header, 1)
 	panel.custom_minimum_size = FRAME
 	panel.minimum_size_changed.connect(_fit_contents)
 	panel.place(Vector2.ZERO)
@@ -105,10 +112,10 @@ func fit() -> void:
 
 
 # A named fork reconstructs the same deal after Continue without touching
-# the blackjack shoe. Include both core cheats and sample a third game.
+# the blackjack shoe.
 static func lineup(run: RunState) -> Array:
 	var rng := _stream(run, "lineup")
-	return rng.shuffled(["peek", "count", rng.pick(["swap", "nudge"])])
+	return rng.shuffled(TRICKS.keys()).slice(0, ROUNDS)
 
 
 static func _stream(run: RunState, key: String) -> RngStream:
@@ -142,47 +149,38 @@ func present(option: Dictionary, review: String) -> bool:
 	result = ""
 	item = ""
 	selected_id = ""
-	passing = phase != "call" and bool(run.narrative_flags.get("grand_casino_skip_cheats", false))
+	passing = phase in ["search", "final"] and bool(run.narrative_flags.get("grand_casino_skip_cheats", false))
 	panel.present(EVENT, "", "")
 	title_label.add_theme_font_size_override("font_size", app.ui_style.accessible_font_size(26))
 	prompt_label.add_theme_font_size_override("font_size", app.ui_style.accessible_font_size(17))
 	match phase:
 		"call":
 			selected_id = "enter_back_room"
-			title_label.text = "Rourke challenges you to blackjack"
-			prompt_label.text = "Try three quick cheats to earn extra starting chips."
-			if _preview("").confiscated_items.is_empty():
-				hint.text = _stakes()
-				_offer()
-			else:
-				hint.text = "The guards are about to search you. Check your pockets first."
-				_tab("enter_back_room", "Check my pockets", _commit.bind(0))
+			title_label.text = "Rourke wants a game"
+			prompt_label.text = "Five quick cheats. Then blackjack."
+			hint.text = "The guards will search you first."
+			_tab(selected_id, "Check my pockets", _commit.bind(0))
 		"walk":
-			round_index = 0
-			if _preview("").confiscated_items.is_empty():
-				selected_id = "keep_everything"
-				_next_trick()
+			var choice := app._event_choice(option, review)
+			if choice.is_empty() and choices.size() > 1:
+				_inventory(choices)
 			else:
-				var choice := app._event_choice(option, review)
-				if choice.is_empty() and choices.size() > 1:
-					_inventory(choices)
-				else:
-					_review(choices[0] if choice.is_empty() else choice, choices.size() > 1)
-		"search":
-			round_index = 1
-			selected_id = "face_rourke"
-			_next_trick()
-		"final":
-			round_index = 2
-			selected_id = "finish_escort"
+				_review(choices[0] if choice.is_empty() else choice, choices.size() > 1)
+		"search", "final":
+			round_index = Model.trick_index(run.narrative_flags)
+			selected_id = str(choices[0].id)
 			if choices[0].get("already_scored", false):
 				passing = false
 				title_label.text = "Your seat is ready"
 				prompt_label.text = "Your earlier results are saved."
 				hint.text = "Rourke is waiting at the blackjack table."
 				_tab(selected_id, "Play blackjack", _commit.bind(0))
+			elif passing:
+				title_label.text = "Taking your seat"
+				prompt_label.text = "Rourke is dealing blackjack."
+				hint.text = "You skipped the cheats."
 			else:
-				_next_trick()
+				_start()
 	_render()
 	app.popup_choices.begin(title_label.text, prompt_label.text, {
 		"visible": true, "blocking": true, "popup_type": "interactable_event",
@@ -235,38 +233,43 @@ func _inventory(choices: Array) -> void:
 	var previews := {}
 	for choice: Dictionary in choices:
 		var id := str(choice.item_id)
-		if id not in keep.confiscated_items or previews.has(id):
+		if id.is_empty() or previews.has(id):
 			continue
 		previews[id] = _preview(id)
 		items.append(id)
 	# Lead with the item that avoids the worst search outcome. The player
-	# can still review each risky item or keep everything.
+	# can still review every eligible item, even a safe one.
 	if items.is_empty():
 		_review(choices[0], false)
 		return
 	var tiers := ["clean", "minor", "serious", "blatant"]
 	items.sort_custom(func(a, b):
+		if (a in keep.confiscated_items) != (b in keep.confiscated_items):
+			return a in keep.confiscated_items
 		return tiers.find(previews[a].tier) < tiers.find(previews[b].tier))
 	page = clampi(page, 0, items.size() - 1)
 	item = str(items[page])
-	title_label.text = "What will you do with %s?" % _names([item])
-	prompt_label.text = "Guards will take %s. You can remove one item." % _names(keep.confiscated_items)
-	hint.text = "Without it    ·    " + _search_summary(previews[item])
+	title_label.text = _names([item])
+	prompt_label.text = "The guards will take this." if item in keep.confiscated_items else "Safe to keep."
+	hint.text = "You can leave one item behind." if keep.confiscated_items.is_empty() else "Without it    ·    " + _search_summary(previews[item])
 	if items.size() > 1:
 		_link("next_items", "Next item  %d/%d" % [page + 1, items.size()], _next_page.bind(items.size()))
-	for choice: Dictionary in choices:
-		if choice.item_id != item:
-			continue
-		if choice.showdown_method == "crew":
-			_tab(choice.id, "Give to the Crew\nGet it back if you survive", _show.bind(choice.id))
-		else:
-			_tab(choice.id, "Throw it away\nGone forever. Risk +%d Heat." % config.walk.get("trash_seen_heat", 4), _show.bind(choice.id), DANGER)
-	var consequence := "Keep all your items"
+	var consequence := ""
 	match keep.tier:
 		"blatant": consequence = "Your run will end"
 		"serious": consequence = "Lose items and %d chips" % keep.handicap
 		"minor": consequence = "Lose " + _names(keep.confiscated_items)
-	_tab("keep_everything", "Do nothing\n" + consequence, _show.bind("keep_everything"), QUIET if keep.tier != "blatant" else DANGER)
+	if keep.tier == "clean":
+		_tab("keep_everything", "Keep everything", _show.bind("keep_everything"))
+	for choice: Dictionary in choices:
+		if choice.item_id != item:
+			continue
+		if choice.showdown_method == "crew":
+			_tab(choice.id, "Give to Crew\nBack if you survive", _show.bind(choice.id))
+		else:
+			_tab(choice.id, "Throw away\nGone for good", _show.bind(choice.id), DANGER)
+	if keep.tier != "clean":
+		_tab("keep_everything", "Do nothing\n" + consequence, _show.bind("keep_everything"), QUIET if keep.tier != "blatant" else DANGER)
 
 
 func _next_page(pages: int) -> void:
@@ -293,35 +296,18 @@ func _review(choice: Dictionary, can_change: bool) -> void:
 		return
 	if can_change:
 		_link("change_walk_choice", "Change item" if method != "keep" else "Review items", _show.bind("items"))
+	title_label.text = "Play for extra chips?"
 	match method:
 		"crew":
-			hint.text = "The Crew will hold %s even if you skip.\n" % _names([item]) + hint.text
+			hint.text = "The Crew will hold %s. " % _names([item]) + hint.text
 		"trash":
-			hint.text = "%s will be gone for good. Win the first trick to avoid Heat.\n" % _names([item]) + hint.text
-	title_label.text = "Earn extra chips for blackjack"
-	prompt_label.text = _stakes()
-	_offer()
-
-
-func _stakes() -> String:
-	return "Each win gives you %d chips. Each miss gives Rourke %d." % [Model.WIN_SCORE, -Model.LOSS_SCORE]
-
-
-func _offer() -> void:
-	if phase == "call":
-		_tab(selected_id, "Try 3 cheats", _commit.bind(0))
-	else:
-		_tab("play_challenge", "Try 3 cheats", _start)
+			hint.text = "Lose %s for good. Risk +%d Heat. " % [_names([item]), config.walk.get("trash_seen_heat", 4)] + hint.text
+		_:
+			if not can_change:
+				hint.text = "Nothing to drop off. " + hint.text
+	prompt_label.text = "Win    +%d chips for you       ·       Miss    +%d for Rourke" % [Model.WIN_SCORE, -Model.LOSS_SCORE]
+	_tab("play_challenge", "Play %d tricks" % ROUNDS, _commit.bind(0))
 	_tab("pass_challenge", "Skip to blackjack\nRourke gets %d chips" % (-Model.PASS_SCORE * ROUNDS), _commit.bind(Model.PASS_SCORE), QUIET)
-
-
-func _next_trick() -> void:
-	if passing:
-		title_label.text = "Taking your seat"
-		prompt_label.text = "Rourke is dealing blackjack."
-		hint.text = "You skipped the cheats. Rourke gets %d extra chips." % (-Model.PASS_SCORE * ROUNDS)
-	else:
-		_start()
 
 
 func _start() -> void:
@@ -330,6 +316,8 @@ func _start() -> void:
 	_clear_buttons()
 	shot.hide()
 	trick = lineup(app.run_state)[round_index]
+	header.show()
+	panel.ticket.hide()
 	game = TRICKS[trick][0].new()
 	stage.custom_minimum_size.y = 267
 	game.size = Vector2(720, 240)
@@ -353,9 +341,9 @@ func _sound(index: int) -> void:
 func _game_changed() -> void:
 	if game == null or not result.is_empty():
 		return
-	title_label.text = TRICKS[trick][1]
-	prompt_label.text = game.prompt()
-	hint.text = game.hint()
+	title_label.text = game.prompt()
+	prompt_label.text = TRICKS[trick][1]
+	hint.text = ""
 	var moves := game.choices()
 	if game is HoldPeek and not moves.is_empty():
 		# Keep the native press alive while the gaze and caption change.
@@ -365,6 +353,7 @@ func _game_changed() -> void:
 			button.accessibility_name = moves[0]
 			button.dye = WAIT if game.holding and not game.safe else PRIMARY
 			button.queue_redraw()
+			_update_header()
 			return
 		button = _tab("move_0", moves[0], game.end_peek)
 		button.button_down.connect(game.begin_peek)
@@ -392,9 +381,9 @@ func _commit(points: int) -> void:
 	score = points
 	result = "hit" if score > 0 else "miss"
 	_clear_buttons()
-	title_label.text = "You won %d extra chips" % score if score > 0 else "Rourke gets %d extra chips" % -score
+	title_label.text = "You +%d!" % score if score > 0 else "Rourke +%d" % -score
 	prompt_label.text = game.prompt()
-	hint.text = "Try it in %s    ·    %s" % [TRICKS[trick][2], TRICKS[trick][3]]
+	hint.text = TRICKS[trick][1]
 	_sound(0 if score > 0 else 2)
 	_refresh()
 
@@ -416,16 +405,20 @@ func _refresh() -> void:
 	app.popup_choices.focus_first_event_choice()
 
 
+func _update_header() -> void:
+	var flags := app.run_state.narrative_flags
+	header.show_command(title_label.text, app.ui_style.accessible_font_size(41), round_index,
+		Model.player_bonus(flags) + maxi(score, 0), Model.rourke_bonus(flags) + maxi(-score, 0), score, reduced)
+
+
 func _render() -> void:
-	var section := "THE BACK ROOM     /     BEFORE BLACKJACK"
-	if not trick.is_empty():
-		var flags := app.run_state.narrative_flags
-		section = "TRICK %d OF %d     /     %s      /      EXTRA CHIPS     YOU  %d     ROURKE  %d" % [
-			round_index + 1, ROUNDS, str(TRICKS[trick][2]).to_upper(),
-			Model.player_bonus(flags) + maxi(score, 0), Model.rourke_bonus(flags) + maxi(-score, 0),
-		]
-	panel.ticket.section = section
-	panel.ticket.measure(800, true)
+	if game == null:
+		panel.ticket.section = "ITEM DROP-OFF" if phase == "walk" else "THE BACK ROOM     /     BEFORE BLACKJACK"
+		panel.ticket.measure(800, true)
+	else:
+		_update_header()
+	context.visible = game == null or not result.is_empty()
+	actions.visible = result.is_empty()
 	var width := (800.0 + PanelUI.GAP) / maxi(1, actions.get_child_count()) - PanelUI.GAP
 	var action_height := 78.0 if result.is_empty() else 0.0
 	for button: PanelUI.Tab in actions.get_children():
@@ -444,7 +437,7 @@ func _render() -> void:
 	var points := app.ui_style.accessible_font_size(17)
 	if not result.is_empty():
 		points = app.ui_style.accessible_font_size(19)
-		row_height = 108
+		row_height = 78
 	hint.add_theme_font_size_override("font_size", points)
 	context.custom_minimum_size.y = row_height
 	_fit_contents()
@@ -454,7 +447,7 @@ func _render() -> void:
 func _tab(id: String, text: String, callback: Callable, color := PRIMARY) -> PanelUI.Tab:
 	var button := panel.add_tab(text) as PanelUI.Tab
 	button.dye = color
-	button.add_theme_font_size_override("font_size", app.ui_style.accessible_font_size(19))
+	button.add_theme_font_size_override("font_size", app.ui_style.accessible_font_size(23 if game != null else 19))
 	if text.contains("\n"):
 		button.autowrap_mode = TextServer.AUTOWRAP_OFF
 		button.detail_size = app.ui_style.accessible_font_size(16)
@@ -492,6 +485,8 @@ func _clear_game() -> void:
 		game = null
 	stage.custom_minimum_size.y = 222
 	shot.show()
+	header.hide()
+	panel.ticket.show()
 
 
 func _process(delta: float) -> void:
@@ -512,8 +507,6 @@ func _process(delta: float) -> void:
 	clock += delta
 	if not result.is_empty():
 		elapsed += delta
-		if not reduced and elapsed <= 0.65:
-			panel.ticket.animate(minf(elapsed / 0.58, 1.0), "result")
 		if not app.event_choice_resolution_pending:
 			# The room rolled the action back. Reopen from the authoritative run.
 			_show("")

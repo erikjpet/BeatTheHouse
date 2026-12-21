@@ -131,15 +131,18 @@ static func start(run: RunState, config: Dictionary = {}) -> Dictionary:
 	}
 
 
-static func _record_score(run: RunState, step: String, config: Dictionary) -> int:
+static func _record_score(run: RunState, step: String, config: Dictionary) -> bool:
 	var key := GrandCasinoShowdownModelScript.TIMING_FLAG
 	var outcomes := JsonCoerceScript._copy_dict(run.narrative_flags.get(key, {}))
 	if outcomes.has(step) or step not in GrandCasinoShowdownModelScript.TIMING_STEPS:
-		return 0
-	var score := GrandCasinoShowdownModelScript.valid_score(config.get("rourke_score", 0))
+		return false
+	var raw_score: Variant = config.get("rourke_score", 0)
+	var score := GrandCasinoShowdownModelScript.valid_score(raw_score)
+	if score == 0 and (step != "face_rourke" or raw_score != 0):
+		return false
 	outcomes[step] = score
 	run.narrative_flags[key] = outcomes
-	return score
+	return true
 
 
 static func resolve_walk(run: RunState, method: String, item_id: String, config: Dictionary = {}) -> Dictionary:
@@ -158,8 +161,8 @@ static func resolve_walk(run: RunState, method: String, item_id: String, config:
 		return {"ok": false, "message": "That item is no longer in your pocket."}
 	if clean_method == "crew" and not GrandCasinoShowdownModelScript.crew_interacted(run.narrative_flags, run.debt):
 		return {"ok": false, "message": "The Crew has no reason to take your handoff."}
-	var walk_score := _record_score(run, "walk", config)
-	if walk_score == GrandCasinoShowdownModelScript.PASS_SCORE:
+	# The drop-off only settles inventory. The five games begin after the search.
+	if GrandCasinoShowdownModelScript.valid_score(config.get("rourke_score", 0)) == GrandCasinoShowdownModelScript.PASS_SCORE:
 		run.narrative_flags["grand_casino_skip_cheats"] = true
 	run.narrative_flags["grand_casino_showdown_ditch_used"] = true
 	run.narrative_flags["grand_casino_showdown_ditch_method"] = clean_method
@@ -182,7 +185,7 @@ static func resolve_walk(run: RunState, method: String, item_id: String, config:
 		var flavor: Dictionary = (trash_rng.pick(flavors, {}) as Dictionary).duplicate(true) if not flavors.is_empty() else {}
 		var flavor_id := str(flavor.get("id", "discard"))
 		var seen_chance := clampi(int(walk_config.get("trash_seen_chance_percent", 15)), 0, 100)
-		var seen := walk_score <= 0 and trash_rng.randi_range(1, 100) <= seen_chance
+		var seen := trash_rng.randi_range(1, 100) <= seen_chance
 		run.narrative_flags["grand_casino_showdown_trash_flavor"] = flavor_id
 		run.narrative_flags["grand_casino_showdown_trash_seen"] = seen
 		message = str(flavor.get("message", "The item disappears before the search."))
@@ -208,11 +211,14 @@ static func resolve_walk(run: RunState, method: String, item_id: String, config:
 
 
 static func resolve_interrogation(run: RunState, choice_id: String, config: Dictionary = {}) -> Dictionary:
-	if choice_id != "finish_escort" or not bool(run.narrative_flags.get("grand_casino_showdown_active", false)) \
+	if choice_id != GrandCasinoShowdownModelScript.next_trick_id(run.narrative_flags) or not bool(run.narrative_flags.get("grand_casino_showdown_active", false)) \
 			or str(run.narrative_flags.get("grand_casino_showdown_step", "")) != RunState.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION:
-		return {"ok": false, "message": "The final game is not available."}
-	if not GrandCasinoShowdownModelScript.final_game_scored(run.narrative_flags):
-		_record_score(run, choice_id, config)
+		return {"ok": false, "message": "That game is not available."}
+	if GrandCasinoShowdownModelScript.trick_index(run.narrative_flags) < GrandCasinoShowdownModelScript.ROUNDS:
+		if not _record_score(run, choice_id, config):
+			return {"ok": false, "message": "The game needs a result."}
+		if choice_id != "finish_escort":
+			return {"ok": true, "message": "Rourke counts the chips.", "status": run.grand_casino_showdown_status(config)}
 	var terms := _build_duel_terms(run, config)
 	run.narrative_flags["grand_casino_duel_terms"] = terms
 	var duel := begin_duel(run, terms)
@@ -383,10 +389,12 @@ static func _apply_pat_down(run: RunState, config: Dictionary) -> Dictionary:
 	return {"tier": tier, "message": message, "pat_down": pat_down}
 
 
-static func prepare_final_game(run: RunState, config: Dictionary) -> void:
-	_record_score(run, "pat_down", config)
+static func take_chair(run: RunState, config: Dictionary) -> bool:
+	if not _record_score(run, "face_rourke", config):
+		return false
 	# Keep the saved step name so existing Back Room saves resume here.
 	run.narrative_flags["grand_casino_showdown_step"] = RunState.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION
+	return true
 
 
 static func _build_duel_terms(run: RunState, config: Dictionary) -> Dictionary:

@@ -61,15 +61,7 @@ func prompt() -> String:
 		if hits == _markers.size():
 			return "All three counted. Your count is %+d." % count
 		return "The %+d marker faded before you tapped it." % _values[_markers[hits]]
-	return "Tap each +1 or -1 marker." if _reduced else "Tap each +1 or -1 before its ring runs out."
-
-
-func hint() -> String:
-	if done:
-		return "%d of 3 markers counted." % hits
-	if hits == 0 and not _reduced:
-		return "The first marker waits for you."
-	return "2 through 6 add one. 10 through Ace take one away."
+	return "Tap +1 and −1!"
 
 
 func choices() -> Array[String]:

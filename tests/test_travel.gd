@@ -706,13 +706,15 @@ func _check_rourke_showdown(app) -> String:
 	if start == null or _rourke_choice_button(app, "pass_challenge") == null:
 		return "The search did not let the player play or skip the cheats."
 	start.pressed.emit()
-	if not await _win_rourke_trick(app, 0):
-		return "Could not win the first trick."
+	app.events.drain_event_response_before_exit()
 	var search: Dictionary = run.narrative_flags.get("grand_casino_showdown_pat_down", {})
 	if run.carries_item("marked_cards") or run.carries_item("xray_glasses") or search.get("tier") != "serious":
 		return "The search did not confiscate the surveillance gear after the discard."
-	if not await _win_rourke_trick(app, 1):
-		return "The second trick did not follow the first."
+	if not run.narrative_flags.get("grand_casino_showdown_timing", {}).is_empty():
+		return "The drop-off spent a trick."
+	for i in 4:
+		if not await _win_rourke_trick(app, i):
+			return "Could not complete trick %d after the drop-off." % (i + 1)
 	if run.current_environment.get("archetype_id") != RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID:
 		return "Rourke did not bring the player into the Back Room."
 	var last_trick: String = app.popup_choices.escort.trick
@@ -722,15 +724,15 @@ func _check_rourke_showdown(app) -> String:
 	var resumed: bool = app.save_service.save_run(run, app.autosave_slot_id) == OK and app.load_foundation_run()
 	app.autosave_slot_id = travel_slot
 	if not resumed or not app.popup_choices.escort_visible() or app.popup_choices.escort.trick != last_trick:
-		return "Continue did not reopen the same third trick."
+		return "Continue did not reopen the same fifth trick."
 	run = app.run_state
-	if not await _win_rourke_trick(app, 2):
+	if not await _win_rourke_trick(app, 4):
 		return "Could not finish the last trick."
 	var blackjack: GameModule = app.current_game
 	if blackjack == null or not run.grand_casino_duel_active():
-		return "The third trick did not open the blackjack table."
-	if run.grand_casino_duel_terms().get("player_bonus") != 12 or run.grand_casino_duel_terms().get("rourke_bonus") != 0:
-		return "The three wins did not reach the player's stack across Continue."
+		return "The fifth trick did not open the blackjack table."
+	if run.grand_casino_duel_terms().get("player_bonus") != 20 or run.grand_casino_duel_terms().get("rourke_bonus") != 0:
+		return "The five wins did not reach the player's stack across Continue."
 	var heat := run.suspicion_level()
 	var waiting := run.pending_talk_event("blackjack_counter_probe")
 	if waiting.is_empty() or not run.triggered_event_pending("eye_in_the_sky"):
@@ -1004,6 +1006,14 @@ func _win_rourke_trick(app, index: int) -> bool:
 		"count":
 			for i in 3:
 				board.play(0)
+		"sweep":
+			for i in 3:
+				board.play(0)
+		"die", "ace":
+			if escort.trick == "ace":
+				board.advance(3.0)
+			board.play(board.correct)
+			board.advance(1.0)
 		"swap":
 			board.play(board.odd)
 			board.advance(1.0)

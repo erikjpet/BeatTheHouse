@@ -217,17 +217,16 @@ The showdown is saveable at every phase. Every random choice uses a named
 
 ### The summons and the search
 
-Let the current wager settle before Rourke takes focus. Players with clear
-pockets choose **Try 3 cheats** or **Skip to blackjack** immediately.
+Let the current wager settle before Rourke takes focus. Everyone visits the
+drop-off before the games, even with safe items or empty pockets. Lead with
+the item whose removal most reduces the penalty. Offer every eligible item.
+Players can keep everything, throw away one item or leave one with the Crew
+if they have ties. The Crew returns it on either successful ending.
 
-If the guards would confiscate something, show **Check my pockets** first.
-Lead with the item whose removal most reduces the penalty. Players can
-review the risks, keep everything, throw away one item, or leave one item
-with the Crew if they have ties. Show the remaining cost on the same ticket
-as the offer. A fatal search requires an explicit **End my run** choice.
-Winning the first trick hides a discard. Otherwise the guards have a seeded
-15% chance to see it and add four Heat. The Crew returns a stashed item on
-either successful ending.
+Preview the search cost and the selected action before committing. A fatal
+search requires an explicit **End my run** choice. A discard has a seeded
+15% chance to add four Heat. Settle the item and the search before the first
+trick. The drop-off never counts as a game or earns chips.
 
 The search classifies actual carried ids:
 
@@ -241,32 +240,35 @@ The search classifies actual carried ids:
 | Serious | Surveillance present or at least two contraband items. | Confiscation, 18-stack handicap, and +5 forced ante. |
 | Blatant | At least three contraband items, or watched cheat plus contraband. | Immediate `casino_taken_out_back` failure. |
 
-### Three quick cheats
+### Five quick cheats
 
-Shuffle Hold Peek and Count Cards with one randomly selected third cheat.
+Shuffle seven games and draw five without replacement.
 Use the run seed and showdown attempt for both the lineup and its practice
 hands. Entering the Back Room and loading a save preserve the lineup. The
 practice cards never touch the real shoe or add watched-cheat evidence.
 
-| Cheat | Player action | Where to use it next run |
+| Cheat | Player action | Mechanic |
 | --- | --- | --- |
 | Hold Peek | Hold one button to lift the card. Release when Rourke looks away and the eye closes. A tap lets the player retry. | Blackjack |
 | Count Cards | Tap the three +1 and −1 markers. The first waits for input. The others use the blackjack count window. | Blackjack |
 | Swap a card | Replace the odd card with the spare to make three matching numbers. | Video Poker Holdout |
 | Coin Nudge | Press Nudge when the coin fits inside the ring. It returns until the player acts. | Slots |
+| Marked ace | Follow the crown through the shuffle and tap it. | Marked cards |
+| Loaded die | Roll left or right to match the gold die. | Dice manipulation |
+| Chip sweep | Swipe across three chips or collect them individually. | Sleight of hand |
 
-Show the current action, the running chip bonuses and the trick number on
-the felt ticket. After each result, show where to try the cheat next run,
-then go straight to the next trick or to the table. Reduced motion removes
-the count deadline, holds the coin in place, shows the eye state without a
-sweep and swaps the card immediately.
+A single command, five diamonds and the two chip totals sit above the board.
+Each result briefly shows the cheat name, the source game where applicable
+and the bonus. No menus interrupt the five tricks. Reduced motion removes
+the count and swipe deadlines, holds the coin in place, shows the eye state
+without a sweep and resolves rolls, swaps and shuffles immediately.
 
 A win adds four starting chips for the player. A miss adds three for Rourke.
-Skipping all three gives Rourke three chips total. Settle each trick once
-through the existing event response. The save steps `walk`, `pat_down` and
-`interrogation` represent the three slots. Keep any answers and bonuses
-already earned in older saves. A player who already answered a question
-can go straight to the table.
+Skipping the set gives Rourke five chips. Settle each trick once through the
+existing event response. The save step `walk` holds the drop-off. The first
+trick uses `pat_down` and the next four use distinct actions in the old
+`interrogation` step. Preserve earned bonuses and any answers in older saves.
+An older save with a recorded answer can go straight to the table.
 
 ### Heads-up blackjack duel
 

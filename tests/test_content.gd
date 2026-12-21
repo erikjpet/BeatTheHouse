@@ -645,32 +645,48 @@ func _check_rourke_stakes(library: ContentLibrary, failures: Array[String]) -> v
 	event.rourke_score = GrandCasinoShowdownModel.PASS_SCORE
 	if not event.resolve(skip, skip.current_environment, discard).get("ok", false) \
 			or not skip.narrative_flags.get("grand_casino_skip_cheats", false) or skip.carries_item("marked_cards") \
-			or GrandCasinoShowdownModel.rourke_bonus(skip.narrative_flags) != 1:
-		failures.append("Skipping the walk must commit the inventory choice and pass exactly one chip to Rourke.")
+			or GrandCasinoShowdownModel.rourke_bonus(skip.narrative_flags) != 0:
+		failures.append("Skipping the walk must settle the item before the five games without scoring the drop-off.")
 		return
-	run = RunState.new()
-	run.from_dict(saved_walk)
-	run.reconcile_current_environment_object_manifest()
-	var choices := [discard, "face_rourke", "finish_escort"]
-	var scores := [GrandCasinoShowdownModel.WIN_SCORE, GrandCasinoShowdownModel.LOSS_SCORE, GrandCasinoShowdownModel.PASS_SCORE]
-	for i in choices.size():
-		var choice: String = choices[i]
-		if choice == "finish_escort":
-			var remaining := event.choices(run, run.current_environment)
-			if remaining.size() != 1 or remaining[0].id != choice or remaining[0].already_scored \
-					or event.resolve(run, run.current_environment, "take_the_edge").get("ok", false):
-				failures.append("The last game offered or accepted an old interrogation answer.")
+	var games := ["face_rourke", "trick_2", "trick_3", "trick_4", "finish_escort"]
+	for id in games:
+		event.rourke_score = GrandCasinoShowdownModel.PASS_SCORE
+		if not event.resolve(skip, skip.current_environment, id).get("ok", false):
+			failures.append("Skipping all five games stopped at %s." % id)
+			return
+	if not skip.grand_casino_duel_active() or skip.grand_casino_duel_terms().get("rourke_bonus") != 5:
+		failures.append("Skipping all five games must give Rourke exactly five chips.")
+		return
+	var scores := [4, -3, 4, -3, 4]
+	for i in games.size():
+		var choice: String = games[i]
+		var remaining := event.choices(run, run.current_environment)
+		if remaining.size() != 1 or remaining[0].id != choice or remaining[0].get("already_scored", false) \
+				or GrandCasinoShowdownModel.trick_index(run.narrative_flags) != i:
+			failures.append("The escort did not offer game %d as the only next step." % (i + 1))
+			return
+		if i == 2:
+			# Replaying the previous transaction must not score the next game after Continue.
+			var saved := run.to_dict()
+			run = RunState.new()
+			run.from_dict(saved)
+			run.reconcile_current_environment_object_manifest()
+			event.rourke_score = GrandCasinoShowdownModel.WIN_SCORE
+			if event.resolve(run, run.current_environment, games[i - 1]).get("ok", false) or event.rourke_score != 0 \
+					or event.resolve(run, run.current_environment, "take_the_edge").get("ok", false) \
+					or GrandCasinoShowdownModel.trick_index(run.narrative_flags) != i:
+				failures.append("The restored escort accepted a repeated game or an old reply.")
 				return
-			# Before the three-game escort, the first reply also settled game three.
+			# Older saves with a reply have already settled their last game.
 			var legacy := RunState.new()
-			legacy.from_dict(run.to_dict())
+			legacy.from_dict(saved)
 			legacy.reconcile_current_environment_object_manifest()
 			legacy.narrative_flags["grand_casino_showdown_interrogation_answers"] = [{"choice_id": "hold_steady", "strength": 12}]
 			legacy.narrative_flags["grand_casino_showdown_interrogation_beat"] = 1
-			legacy.narrative_flags[GrandCasinoShowdownModel.TIMING_FLAG]["answer_1"] = 8.0
-			var finish := event.choice(choice, legacy, legacy.current_environment)
+			legacy.narrative_flags[GrandCasinoShowdownModel.TIMING_FLAG] = {"walk": 4, "pat_down": -3, "answer_1": 8.0}
+			var finish := event.choice("finish_escort", legacy, legacy.current_environment)
 			event.rourke_score = GrandCasinoShowdownModel.PASS_SCORE
-			var result := event.resolve(legacy, legacy.current_environment, choice)
+			var result := event.resolve(legacy, legacy.current_environment, "finish_escort")
 			var legacy_terms := legacy.grand_casino_duel_terms()
 			if not finish.get("already_scored", false) or not result.get("duel_ready", false) \
 					or legacy_terms.get("player_bonus") != 12 or legacy_terms.get("rourke_bonus") != 3 \
@@ -679,23 +695,19 @@ func _check_rourke_stakes(library: ContentLibrary, failures: Array[String]) -> v
 				return
 		event.rourke_score = scores[i]
 		var response := event.begin_owned_resolution(run, run.current_environment, choice)
-		if not response.get("result", {}).get("ok", false) or event.rourke_score != 0:
-			failures.append("Rourke did not consume the score on %s." % choice)
+		if not response.get("result", {}).get("ok", false) or event.rourke_score != 0 \
+				or run.grand_casino_duel_active() != (i == games.size() - 1):
+			failures.append("Rourke did not consume the score on %s or dealt at the wrong time." % choice)
 			return
-		if choice == "face_rourke":
-			var saved := run.to_dict()
-			run = RunState.new()
-			run.from_dict(saved)
-			run.reconcile_current_environment_object_manifest()
 	var terms := run.grand_casino_duel_terms()
 	var duel := run.grand_casino_duel_status()
 	var house_base := 25 + int(terms.get("rourke_aggression", 0)) * 5
-	if run.grand_casino_showdown_walk_status().trash_seen or duel.get("ante") != 25 \
-			or terms.get("player_bonus") != 4 or duel.get("player_stack") != 29 \
-			or terms.get("rourke_bonus") != 4 or duel.get("rourke_stack") != house_base + 4 \
+	if not run.grand_casino_showdown_walk_status().trash_seen or duel.get("ante") != 25 \
+			or terms.get("player_bonus") != 12 or duel.get("player_stack") != 37 \
+			or terms.get("rourke_bonus") != 6 or duel.get("rourke_stack") != house_base + 6 \
 			or not terms.interrogation.answers.is_empty() or not terms.interrogation.evidence_ids.is_empty() \
 			or run.narrative_flags.get("grand_casino_watched_cheat_evidence", false):
-		failures.append("Winning the discard must hide it. Both stacks must include their own bonuses after the minimum and keep the search ante.")
+		failures.append("The five games must keep the search consequences and award each side its own opening bonuses.")
 
 
 func _check_count_keeps_its_live_table(library: ContentLibrary, failures: Array[String]) -> void:

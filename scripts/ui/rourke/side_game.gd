@@ -12,7 +12,6 @@ var _pressed_target := -1
 @abstract func configure_seed(value: int) -> void
 @abstract func start(reduced: bool) -> void
 @abstract func prompt() -> String
-@abstract func hint() -> String
 @abstract func choices() -> Array[String]
 @abstract func play(index: int) -> void
 @abstract func advance(delta: float) -> void

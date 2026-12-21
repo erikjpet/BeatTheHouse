@@ -49,19 +49,9 @@ func start(reduced: bool) -> void:
 func prompt() -> String:
 	if done:
 		return "You saw the card. Rourke missed it." if won else "Rourke caught you lifting the card."
-	return "Hold the button. Let go when the eye closes."
-
-
-func hint() -> String:
-	if done:
-		return "You released while he looked away." if won else "Wait for the blue light to leave the card."
-	if _retry:
-		return "Keep the button down until you see “Release now!”"
-	if safe:
-		return "He’s looking away. Let go now!"
 	if holding:
-		return "Keep holding while the blue light is on the card."
-	return "Press and hold Peek to lift the card."
+		return "Let go!" if safe else "Keep holding…"
+	return "Hold longer!" if _retry else "Hold to peek!"
 
 
 func choices() -> Array[String]:
