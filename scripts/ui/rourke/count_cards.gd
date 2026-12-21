@@ -5,7 +5,6 @@ signal sounded(index: int)
 const Table := preload("res://scripts/games/blackjack/duel_table.gd")
 const Room := preload("res://scripts/games/blackjack/back_room.gd")
 const Display := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
-const WINDOW := BlackjackGame.COUNT_ICON_DURATION_MSEC / 1000.0
 const SCALE := 2.15
 const FIELD := Rect2(0, 0, 720, 240)
 
@@ -14,7 +13,6 @@ var count := 0
 var hits := 0
 var done := true
 var _rng := RngStream.new()
-var _markers: Array[int] = []
 var _values: Array[int] = []
 var _reduced := false
 var _clock := 0.0
@@ -38,16 +36,15 @@ func start(reduced: bool) -> void:
 	done = false
 	cards.clear()
 	_values.clear()
-	_markers.clear()
-	# Show both signs and one card with no pulse, in deal order.
-	var wanted := [1, -1, 0, _rng.pick([1, -1])]
+	# Include all three Hi-Lo decisions, in a different order every deal.
+	var wanted := [1, -1, 0]
+	for extra in difficulty:
+		wanted.append(_rng.pick([1, -1, 0]))
 	for card: Dictionary in CardShoe.build_shoe(1, _rng):
 		var value := int(CardShoe.remaining_composition([card]).hi_lo_remaining_bias)
 		if value not in wanted:
 			continue
 		wanted.erase(value)
-		if value != 0:
-			_markers.append(cards.size())
 		cards.append(card)
 		_values.append(value)
 		if wanted.is_empty():
@@ -57,38 +54,29 @@ func start(reduced: bool) -> void:
 
 
 func prompt() -> String:
-	if done:
-		if hits == _markers.size():
-			return "All three counted. Your count is %+d." % count
-		return "The %+d marker faded before you tapped it." % _values[_markers[hits]]
-	return "Tap +1 and −1!"
+	return "Count the card!"
 
 
 func choices() -> Array[String]:
 	if done:
 		return []
-	return ["Count %+d" % _values[_markers[hits]]]
-
-
-func target_at(point: Vector2) -> int:
-	if done:
-		return -1
-	var target := Rect2(_spot(_markers[hits]) - Vector2(57, 154), Vector2(114, 196))
-	return 0 if target.has_point(point) else -1
+	return ["+1\n2 to 6", "0\n7 to 9", "−1\n10 to Ace"]
 
 
 func play(index: int) -> void:
-	if paused or done or index != 0:
+	if paused or done or index not in [0, 1, 2]:
 		return
-	count += _values[_markers[hits]]
-	hits += 1
+	var correct := index == 1 - _values[hits]
+	if correct:
+		count += _values[hits]
+		hits += 1
+		sounded.emit(0)
 	_elapsed = 0.0
-	done = hits == _markers.size()
-	sounded.emit(0)
+	done = not correct or hits == cards.size()
 	queue_redraw()
 	changed.emit()
 	if done:
-		finished.emit(true)
+		finished.emit(correct)
 
 
 func advance(delta: float) -> void:
@@ -97,14 +85,10 @@ func advance(delta: float) -> void:
 	_clock += delta
 	_elapsed += delta
 	queue_redraw()
-	if not done and hits > 0 and _elapsed > WINDOW:
-		done = true
-		changed.emit()
-		finished.emit(false)
 
 
 func _spot(i: int) -> Vector2:
-	return Vector2(82 + 127 * i, 177)
+	return Vector2(276 + minf(135.0, 520.0 / cards.size()) * (i - (cards.size() - 1) * 0.5), 177)
 
 
 func _draw() -> void:
@@ -119,8 +103,7 @@ func _draw() -> void:
 		draw_polyline(Table.rail_path(FIELD, y, 11 if y == 22 else -11, 32), Table.ETCH, 1.5)
 	for i in cards.size():
 		var p := _spot(i)
-		var step := _markers.find(i)
-		var active := step == hits and not done
+		var active := i == hits and not done and not expired
 		var box := Rect2(p - Vector2(45, 140), Table.CARD * SCALE)
 		var lift := 0.0
 		if not _reduced:
@@ -133,9 +116,9 @@ func _draw() -> void:
 		Table.card(self, cards[i], box.position, SCALE, lift)
 		if active:
 			_pulse(p, _values[i])
-		elif step >= 0 and step < hits:
-			_locked(p, _values[i], step == hits - 1)
-		elif done and step == hits:
+		elif i < hits:
+			_locked(p, _values[i], i == hits - 1)
+		elif i == hits:
 			draw_circle(p, 27, Table.INK)
 			for side in [-1, 1]:
 				var v := Vector2(11, side * 11)
@@ -144,15 +127,18 @@ func _draw() -> void:
 
 
 func _pulse(p: Vector2, value: int) -> void:
-	var color := Table.MINT if value > 0 else Table.ROSE
+	var show_value := difficulty == 0 or not assist.is_empty()
+	var color := Table.GOLD
+	if show_value:
+		color = Table.MINT if value > 0 else Table.ROSE if value < 0 else Table.IVORY
 	var radius := 31.0 if _reduced else 31 + 1.6 * sin(_clock * 6)
-	var remaining := 1.0 if hits == 0 or _reduced else clampf(1 - _elapsed / WINDOW, 0, 1)
 	Room._pool(self, p, Vector2(63, 56), Color(color, 0.55))
 	draw_circle(p + Vector2(2, 4), radius + 5, Table.SHADOW)
 	draw_circle(p, radius + 5, Table.INK)
 	draw_circle(p, radius - 5, Table.INK.lerp(color, 0.21))
-	draw_arc(p, radius, -PI / 2, TAU * remaining - PI / 2, 72, color, 5, true)
-	surface_label_centered_plain("%+d" % value, Rect2(p - Vector2(28, 22), Vector2(56, 44)), 30, Table.IVORY)
+	draw_arc(p, radius, -PI / 2, TAU - PI / 2, 72, color, 5, true)
+	var label := "%+d" % value if value != 0 else "0"
+	surface_label_centered_plain(label if show_value else "?", Rect2(p - Vector2(28, 22), Vector2(56, 44)), 30, Table.IVORY)
 
 
 func _locked(p: Vector2, value: int, latest: bool) -> void:
@@ -165,7 +151,7 @@ func _locked(p: Vector2, value: int, latest: bool) -> void:
 	Table.wash(self, seal, Color("#175b4f"), Table.INK)
 	Table.rim(self, seal, Table.GOLD)
 	draw_polyline([p + Vector2(-26, 0), p + Vector2(-20, 6), p + Vector2(-11, -6)], Table.MINT, 3, true)
-	surface_label_centered_plain("%+d" % value, Rect2(p - Vector2(7, 16), Vector2(37, 32)), 21, Table.IVORY)
+	surface_label_centered_plain("%+d" % value if value != 0 else "0", Rect2(p - Vector2(7, 16), Vector2(37, 32)), 21, Table.IVORY)
 
 
 func _tally() -> void:
@@ -181,8 +167,8 @@ func _tally() -> void:
 	var ink := Table.MINT if count > 0 else Table.ROSE if count < 0 else Table.IVORY
 	var label := "%+d" % count if count != 0 else "0"
 	surface_label_centered_plain(label, Rect2(548, 77, 145, 79), roundi(54 + 7 * pop), ink)
-	for i in 3:
-		var p := Vector2(590 + i * 31, 172)
+	for i in cards.size():
+		var p := Vector2(620 + (i - (cards.size() - 1) * 0.5) * 24, 172)
 		Table.diamond(self, p, Vector2(11, 13), Table.GOLD if i < hits else Table.BRASS)
 		Table.diamond(self, p, Vector2(8, 10), Table.MINT if i < hits else Table.INK)
 

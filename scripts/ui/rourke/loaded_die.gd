@@ -1,10 +1,12 @@
 extends "res://scripts/ui/rourke/side_game.gd"
 ## Pick one of the two faces a quarter turn can bring to the front.
+signal sounded(index: int)
 
+enum Rule { MATCH, HIGHER, LOWER }
 const Trim := preload("res://scripts/games/blackjack/back_room.gd")
 const CENTER := Vector2(360, 169)
 const TARGET := Vector2(360, 62)
-const DURATION := 0.60
+const DURATION := 0.36
 const INK := Color("#170f1d")
 const JADE := Color("#78ffdb")
 const CREAM := Color("#fff9dd")
@@ -18,6 +20,10 @@ var done := false
 var _rng := RngStream.new()
 var _faces := [1, 6]
 var _front := 3
+var _target := 0
+var _roll_index := 0
+var _rules: Array = []
+var _sides: Array = []
 var _still := false
 var _clock := 0.0
 var _elapsed := 0.0
@@ -34,28 +40,59 @@ func configure_seed(value: int) -> void:
 
 func start(reduced: bool) -> void:
 	_still = reduced
+	done = false
+	_roll_index = 0
+	_front = 0
+	_target = 0
+	# A run of rolls always needs both sides. The third roll can repeat
+	# either side, at any point in the sequence.
+	match difficulty:
+		0:
+			_rules = [Rule.MATCH]
+			_sides = [_rng.randi_range(0, 1)]
+		1:
+			_rules = [Rule.MATCH, _rng.pick([Rule.HIGHER, Rule.LOWER])]
+			_sides = _rng.shuffled([0, 1])
+		_:
+			_rules = _rng.shuffled([Rule.MATCH, Rule.HIGHER, Rule.LOWER])
+			_sides = _rng.shuffled([0, 1, _rng.randi_range(0, 1)])
+	_next_roll()
+
+
+func _next_roll() -> void:
 	_clock = 0.0
 	_elapsed = 0.0
 	_pressed_target = -1
-	done = false
 	selected = -1
-	correct = _rng.randi_range(0, 1)
-	# Opposite faces add to seven. Neither can already face the player.
-	var left := _rng.randi_range(1, 6)
-	_faces = [left, 7 - left]
-	for face in _rng.shuffled([1, 2, 3, 4, 5, 6]):
-		if not _faces.has(face):
-			_front = face
-			break
+	correct = _sides[_roll_index]
+	# Opposite faces add to seven. A comparison needs room between them
+	# for the gold die. Keep the previous roll showing on the front.
+	var rule: int = _rules[_roll_index]
+	var pairs := [1, 2, 3] if rule == Rule.MATCH else [1, 2]
+	pairs.erase(mini(_front, 7 - _front))
+	var low: int = _rng.pick(pairs)
+	var high := 7 - low
+	var targets := [low, high] if rule == Rule.MATCH else range(low + 1, high)
+	targets.erase(_target)
+	_target = _rng.pick(targets)
+	match rule:
+		Rule.MATCH: _faces[correct] = _target
+		Rule.HIGHER: _faces[correct] = high
+		Rule.LOWER: _faces[correct] = low
+	_faces[1 - correct] = 7 - _faces[correct]
+	if _front == 0:
+		_front = _rng.pick([1, 2, 3, 4, 5, 6].filter(func(face): return face not in _faces))
 	queue_redraw()
+	changed.emit()
 
 
 func prompt() -> String:
-	if not done:
-		return "Match the gold die!"
-	if selected == correct:
-		return "Both dice show %d!" % _faces[correct]
-	return "You rolled %d. The gold die shows %d." % [_faces[selected], _faces[correct]]
+	if done:
+		return "Perfect roll!" if selected == correct else "Wrong face!"
+	var cue: String = ["Match the gold die!", "Roll higher!", "Roll lower!"][_rules[_roll_index]]
+	if _rules.size() > 1:
+		cue += "   %d/%d" % [_roll_index + 1, _rules.size()]
+	return cue
 
 
 func choices() -> Array[String]:
@@ -91,20 +128,25 @@ func advance(delta: float) -> void:
 	if selected >= 0:
 		_elapsed += delta
 		if _elapsed >= DURATION:
-			done = true
-			finished.emit(selected == correct)
+			if selected != correct or _roll_index + 1 == _rules.size():
+				done = true
+				finished.emit(selected == correct)
+			else:
+				_front = _faces[selected]
+				_roll_index += 1
+				sounded.emit(0)
+				_next_roll()
 
 
 func _draw() -> void:
+	if _rules.is_empty():
+		return
 	_felt()
-	var gold := Color("#ffdf7d")
 	Trim._pool(self, TARGET, Vector2(151, 62), Color(Trim.AMBER, 0.42))
 	for side: int in [-1, 1]:
-		var shine := TARGET + Vector2(66 * side, -13 * side)
-		var radius := 5 + roundi(2 * sin(_clock * 3.7 + side))
-		Trim.diamond(self, shine, Vector2(radius, 2), CREAM)
-		Trim.diamond(self, shine, Vector2(2, radius + 4), CREAM)
-	_face(TARGET, 43, _faces[correct], gold)
+		_rule_sign(TARGET + Vector2(76 * side, 0))
+	_face(TARGET, 43, _target, Color("#ffdf7d"))
+	var landed := selected >= 0 and _elapsed >= DURATION * 0.72
 	for i in 2:
 		var side := 2 * i - 1
 		var point := Vector2(360 + side * 200, 166)
@@ -112,15 +154,34 @@ func _draw() -> void:
 		if selected >= 0:
 			if selected != i:
 				color = Color("#93858a")
-			elif done:
+			elif landed:
 				color = Trim.GOLD if selected == correct else Trim.ROSE
+		if not assist.is_empty() and selected < 0 and i == correct:
+			draw_circle(point, 56, Color(Trim.GOLD, 0.32), false, 11, true)
+			draw_circle(point, 56, Trim.GOLD, false, 4, true)
 		_preview(point, _faces[i], color)
 		if selected < 0 or selected == i:
-			if done:
+			if landed:
 				_verdict(Vector2(360 + side * 100, 167), color)
 			else:
 				_arrow(side, color)
 	_roll()
+
+
+func _rule_sign(at: Vector2) -> void:
+	var rule: int = _rules[_roll_index]
+	var pulse := 2 * sin(_clock * 11)
+	if rule == Rule.MATCH:
+		for y: int in [-7, 7]:
+			var center := at + Vector2(0, y)
+			var length := Vector2(14 + pulse, 0)
+			draw_line(center - length, center + length, Trim.GOLD, 6)
+		return
+	var dir := -1 if rule == Rule.HIGHER else 1
+	var tint := JADE if rule == Rule.HIGHER else Trim.ROSE
+	var tip := at + Vector2(0, (19 + pulse) * dir)
+	draw_line(at - Vector2(0, 18 * dir), at + Vector2(0, 7 * dir), tint, 9)
+	draw_colored_polygon([tip, tip + Vector2(-17, -17 * dir), tip + Vector2(17, -17 * dir)], tint)
 
 
 func _felt() -> void:

@@ -217,21 +217,23 @@ The showdown is saveable at every phase. Every random choice uses a named
 
 ### The summons and the search
 
-Let the current wager settle before Rourke takes focus. Everyone visits the
-drop-off before the games, even with safe items or empty pockets. Lead with
-the item whose removal most reduces the penalty. Offer every eligible item.
-Players can keep everything, throw away one item or leave one with the Crew
-if they have ties. The Crew returns it on either successful ending.
+Let the current wager settle before Rourke takes focus. The gear tray shows
+the tools that will help, their effects, the chip stakes and any search cost
+after using them. The player chooses to play five tricks or skip to the search.
+Playing carries the tools into the games. Each matching tool leaves the run
+only when its trick scores, win or lose. An unassisted trick costs no item.
+The guards search what remains after the fifth result.
 
-Preview the search cost and the selected action before committing. A fatal
-search requires an explicit **End my run** choice. A discard has a seeded
-15% chance to add four Heat. Settle the item and the search before the first
-trick. The drop-off never counts as a game or earns chips.
+Skipping gives Rourke five chips and opens the original drop-off. Preview the
+cost of keeping everything, throwing away one item or handing one to the Crew
+if the player has ties. The Crew returns the item on either successful ending.
+Throwing something away here has a seeded 15% chance to add four Heat. Using
+a tool in a trick does not carry that risk.
 
-The search classifies actual carried ids:
+The search classifies the items still in the player's pocket.
 
-- Contraband: `marked_cards`, `foil_sleeve`, `weighted_keyring`.
-- Surveillance: `xray_glasses`, `tab_detector`, `tarot_card`.
+- Contraband includes `marked_cards`, `foil_sleeve` and `weighted_keyring`.
+- Surveillance includes `xray_glasses`, `tab_detector` and `tarot_card`.
 
 | Tier | Rule | Result |
 | --- | --- | --- |
@@ -242,33 +244,36 @@ The search classifies actual carried ids:
 
 ### Five quick cheats
 
-Shuffle seven games and draw five without replacement.
-Use the run seed and showdown attempt for both the lineup and its practice
-hands. Entering the Back Room and loading a save preserve the lineup. The
-practice cards never touch the real shoe or add watched-cheat evidence.
+Deal five distinct games from eight. Give Cooler's Cufflinks and X-Ray
+Glasses their matching games first. Fill the remaining slots with other
+matches, then random tricks, and shuffle the five. Use only one available
+tool per trick. Locked or reserved items are ineligible. Save the deal
+before any tool is spent. Entering the Back Room and loading a save preserve
+the lineup, the practice hands and the difficulty order.
 
-| Cheat | Player action | Mechanic |
+Each set mixes Easy, Fast and Wild. The fuse burns only while the player
+can act. It pauses during rolls, shuffles and previews. Assisted games get
+one extra second except for Peek, which gets a full second attempt instead.
+Reduced motion removes deadlines, holds the coin still and shows the targets
+throughout memory games. Practice hands leave the real shoe and Heat alone.
+
+| Trick | Action | Example gear |
 | --- | --- | --- |
-| Hold Peek | Hold one button to lift the card. Release when Rourke looks away and the eye closes. A tap lets the player retry. | Blackjack |
-| Count Cards | Tap the three +1 and −1 markers. The first waits for input. The others use the blackjack count window. | Blackjack |
-| Swap a card | Replace the odd card with the spare to make three matching numbers. | Video Poker Holdout |
-| Coin Nudge | Press Nudge when the coin fits inside the ring. It returns until the player acts. | Slots |
-| Marked ace | Follow the crown through the shuffle and tap it. | Marked cards |
-| Loaded die | Roll left or right to match the gold die. | Dice manipulation |
-| Chip sweep | Swipe across three chips or collect them individually. | Sleight of hand |
-
-A single command, five diamonds and the two chip totals sit above the board.
-Each result briefly shows the cheat name, the source game where applicable
-and the bonus. No menus interrupt the five tricks. Reduced motion removes
-the count and swipe deadlines, holds the coin in place, shows the eye state
-without a sweep and resolves rolls, swaps and shuffles immediately.
+| Hold Peek | Hold to lift the card and release when the eye closes. Watch for false glances. | Cooler's Cufflinks give one retry after a miss or timeout. |
+| Count Cards | Choose +1 for 2 through 6, zero for 7 through 9 and −1 for 10 through ace. Count three to five cards. | Counter's Notes show the sign. |
+| Holdout | Swap one card to make three of a kind, one suit or the specified run. | Foil Sleeve marks the card to replace. |
+| Coin Nudge | Catch one to three coins inside the ring. | Coin-Return Shim doubles the catch window. |
+| Marked Ace | Follow the ace through one to three swaps. | Marked Cards keep the crown visible. |
+| Loaded Die | Match the gold die or roll higher or lower for up to three rolls. | Weighted Keyring marks the winning side. |
+| Chip Sweep | Drag through the gold chips or pick top and bottom, avoiding the red traps. | Chip-Slide Wax traces the route. |
+| Pull Tabs | Spot the highest of four prizes before the rows seal. On Wild, similar amounts flash by quickly. Pick once. | X-Ray Glasses reveal the prizes and mark the best one until the pick. |
 
 A win adds four starting chips for the player. A miss adds three for Rourke.
-Skipping the set gives Rourke five chips. Settle each trick once through the
-existing event response. The save step `walk` holds the drop-off. The first
-trick uses `pat_down` and the next four use distinct actions in the old
-`interrogation` step. Preserve earned bonuses and any answers in older saves.
-An older save with a recorded answer can go straight to the table.
+The existing score action settles the tool and the chips together. A retry
+spends neither until it resolves. The saved walk step holds the gear offer,
+the pat-down step hosts the first trick and the interrogation step hosts
+the other four. Older saves keep the original draw, any search costs and
+earned bonuses. A recorded legacy answer leads straight to the table.
 
 ### Heads-up blackjack duel
 
@@ -302,7 +307,7 @@ Rourke speaks through the sequence and his table dialogue.
 Use the floor interruption ticket and its native controls. Show both stacks,
 stake, hand count and the next action at the table. **Table terms** explains
 both bonuses and any search costs. Add each bonus after the stack minimum.
-The cheats cannot prevent confiscation, reverse a fatal search or change
+The guards can confiscate unused tools. The five results do not change
 the ending thresholds. Return the existing ending receipt with the reason,
 final margin and what the player takes home.
 
@@ -394,7 +399,7 @@ outcome state is serialized through typed `RunState` fields or
   `grand_casino_staff_attention_sources` plus the concrete attention flags.
 - Showdown: `grand_casino_showdown_pending`,
   `grand_casino_showdown_active`, `grand_casino_showdown_step`, search results,
-  `grand_casino_skip_cheats`, `grand_casino_showdown_timing`, `grand_casino_duel_terms`,
+  `grand_casino_trick_deal`, `grand_casino_skip_cheats`, `grand_casino_showdown_timing`, `grand_casino_duel_terms`,
   `grand_casino_duel_state`,
   `grand_casino_duel_outcome`, and `grand_casino_showdown_margin`.
 - Compatibility: `demo_finale_ready`, `demo_finale_pending`,

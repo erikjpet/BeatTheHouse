@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Deal := preload("res://scripts/core/casino/trick_deal.gd")
 const CasinoFinance := preload("res://scripts/core/run/casino/casino_finance.gd")
 const CasinoRewards := preload("res://scripts/core/run/casino/casino_rewards.gd")
 const GrandCasinoDuelModelScript := preload("res://scripts/core/casino/grand_casino_duel_model.gd")
@@ -96,6 +97,7 @@ static func start(run: RunState, config: Dictionary = {}) -> Dictionary:
 	run.narrative_flags.erase("grand_casino_showdown_success")
 	run.narrative_flags["grand_casino_showdown_ditch_used"] = false
 	run.narrative_flags.erase(GrandCasinoShowdownModelScript.TIMING_FLAG)
+	run.narrative_flags.erase(Deal.KEY)
 	run.narrative_flags.erase("grand_casino_showdown_ditch_method")
 	run.narrative_flags.erase("grand_casino_showdown_ditch_item_id")
 	run.narrative_flags.erase("grand_casino_showdown_crew_handoff_item_id")
@@ -126,7 +128,7 @@ static func start(run: RunState, config: Dictionary = {}) -> Dictionary:
 	})
 	return {
 		"ok": true,
-		"message": "Rourke walks you past the floor. One pocket gets one last lie.",
+		"message": "Rourke walks you past the floor. Five tricks before blackjack.",
 		"status": run.grand_casino_showdown_status(config),
 	}
 
@@ -138,10 +140,13 @@ static func _record_score(run: RunState, step: String, config: Dictionary) -> bo
 		return false
 	var raw_score: Variant = config.get("rourke_score", 0)
 	var score := GrandCasinoShowdownModelScript.valid_score(raw_score)
+	if run.narrative_flags.has(Deal.KEY) and score not in [GrandCasinoShowdownModelScript.WIN_SCORE, GrandCasinoShowdownModelScript.LOSS_SCORE]:
+		return false
 	if score == 0 and (step != "face_rourke" or raw_score != 0):
 		return false
 	outcomes[step] = score
 	run.narrative_flags[key] = outcomes
+	Deal.spend(run, step)
 	return true
 
 
@@ -154,6 +159,15 @@ static func resolve_walk(run: RunState, method: String, item_id: String, config:
 		return {"ok": false, "message": "Only one pocket changes on this walk."}
 	var clean_method := method.strip_edges().to_lower()
 	var clean_item_id := item_id.strip_edges()
+	if clean_method == "tricks":
+		# Keep the existing event IDs for the five score transactions. The
+		# search runs only after the last assisted game has spent its tool.
+		run.narrative_flags[Deal.KEY] = Deal.preview(run)
+		run.narrative_flags["grand_casino_skip_cheats"] = false
+		run.narrative_flags["grand_casino_showdown_ditch_used"] = true
+		run.narrative_flags["grand_casino_showdown_ditch_method"] = clean_method
+		run.narrative_flags["grand_casino_showdown_step"] = RunState.GRAND_CASINO_SHOWDOWN_STEP_PAT_DOWN
+		return {"ok": true, "message": "Five tricks before the search.", "status": run.grand_casino_showdown_status(config)}
 	if not ["crew", "trash", "keep"].has(clean_method):
 		return {"ok": false, "message": "That walk choice is not available."}
 	var item_index := run.grand_casino_showdown_walk_item_index(clean_item_id) if clean_method != "keep" else -1
@@ -161,7 +175,7 @@ static func resolve_walk(run: RunState, method: String, item_id: String, config:
 		return {"ok": false, "message": "That item is no longer in your pocket."}
 	if clean_method == "crew" and not GrandCasinoShowdownModelScript.crew_interacted(run.narrative_flags, run.debt):
 		return {"ok": false, "message": "The Crew has no reason to take your handoff."}
-	# The drop-off only settles inventory. The five games begin after the search.
+	# Skipping and older saves still use the original handoff and search.
 	if GrandCasinoShowdownModelScript.valid_score(config.get("rourke_score", 0)) == GrandCasinoShowdownModelScript.PASS_SCORE:
 		run.narrative_flags["grand_casino_skip_cheats"] = true
 	run.narrative_flags["grand_casino_showdown_ditch_used"] = true
@@ -219,6 +233,10 @@ static func resolve_interrogation(run: RunState, choice_id: String, config: Dict
 			return {"ok": false, "message": "The game needs a result."}
 		if choice_id != "finish_escort":
 			return {"ok": true, "message": "Rourke counts the chips.", "status": run.grand_casino_showdown_status(config)}
+	if run.narrative_flags.has(Deal.KEY):
+		var search := _apply_pat_down(run, config)
+		if run.is_terminal():
+			return {"ok": true, "success": false, "message": search.message, "status": run.grand_casino_showdown_status(config)}
 	var terms := _build_duel_terms(run, config)
 	run.narrative_flags["grand_casino_duel_terms"] = terms
 	var duel := begin_duel(run, terms)

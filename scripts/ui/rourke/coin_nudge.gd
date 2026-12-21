@@ -1,19 +1,25 @@
 extends "res://scripts/ui/rourke/side_game.gd"
-## One coin from the Slots nudge chain. The peek repeats until the player nudges.
+## Catch a run of passing gold tokens from the Slots nudge chain.
+signal sounded(index: int)
 
 const Symbols := preload("res://scripts/games/slots/slot_symbols.gd")
 const Trim := preload("res://scripts/games/salon_trim.gd")
 const Display := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
-const CYCLE := 3.0
 const RING := 54.0
 const COIN := 36.0
 const JADE := Color("#65ffd1")
 
 var done := false
 var won := false
+var hits := 0
+var required := 1
 var _art := Symbols.new()
+var _rng := RngStream.new()
+var _seed := 1
 var _side := -1
 var _phase := 0.0
+var _delay := 1.0
+var _window := 1.0
 var _still := false
 
 
@@ -23,7 +29,7 @@ func _init() -> void:
 
 
 func configure_seed(value: int) -> void:
-	_side = -1 if value % 2 == 0 else 1
+	_seed = value
 
 
 func start(reduced: bool) -> void:
@@ -31,7 +37,10 @@ func start(reduced: bool) -> void:
 		{"id": "GOLD_TOKEN", "colors": ["#f5bd35", "#fff2a7", "#ffd16a"]},
 	]}}, 0)
 	_still = reduced
-	_phase = 0.5 if reduced else 0.0
+	_rng.configure(_seed)
+	hits = 0
+	required = 1 + difficulty
+	_launch()
 	done = false
 	won = false
 	_pressed_target = -1
@@ -39,10 +48,22 @@ func start(reduced: bool) -> void:
 	changed.emit()
 
 
+func _launch() -> void:
+	_phase = 0.0
+	_side = _rng.pick([-1, 1])
+	if hits == 0:
+		_delay = _rng.randi_range([44, 48, 42][difficulty], [136, 100, 77][difficulty]) * 0.01
+	else:
+		_delay = _rng.randi_range(36, 79) * 0.01 if difficulty == 1 else _rng.randi_range(33, 60) * 0.01
+	_window = _rng.randi_range([75, 45, 31][difficulty], [104, 62, 40][difficulty]) * 0.01
+	if not assist.is_empty():
+		_window *= 2.0
+
+
 func prompt() -> String:
 	if done:
-		return "You caught the coin!" if won else "The coin was outside the ring."
-	return "Nudge on NOW!"
+		return "Caught!" if won else "Outside the ring!"
+	return "Catch the coin!" if required == 1 else "Catch the coins!  %d/%d" % [hits, required]
 
 
 func choices() -> Array[String]:
@@ -53,22 +74,35 @@ func choices() -> Array[String]:
 
 func advance(delta: float) -> void:
 	if not paused and not done and not _still:
-		_phase = fposmod(_phase + delta / CYCLE, 1.0)
+		_phase += delta
+		# An untouched token returns from the far side if time allows.
+		var pass_time := 2.0 * _delay + _window
+		if _phase >= pass_time:
+			if floori(_phase / pass_time) % 2 == 1:
+				_side *= -1
+			_phase = fposmod(_phase, pass_time)
 		queue_redraw()
 
 
 func _center() -> Vector2:
-	return Vector2(360, roundf(size.y * 0.5) - 13)
+	return Vector2(360, roundf(size.y * 0.5) - 20)
 
 
 func _offset() -> float:
-	# Ease into the apex of the same sine peek as the reels.
-	var gap := 1.0 - sin(_phase * PI)
-	return roundf(136.0 * gap * gap)
+	if _still:
+		return 0.0
+	# The lit interval is the exact stretch where the whole token fits.
+	var edge := RING - COIN
+	var t := _phase - _delay
+	if t < 0.0:
+		return lerpf(edge, 136.0, -t / _delay)
+	if t > _window:
+		return lerpf(-edge, -136.0, (t - _window) / _delay)
+	return lerpf(edge, -edge, t / _window)
 
 
 func can_nudge() -> bool:
-	return not done and _offset() + COIN <= RING
+	return not done and absf(_offset()) + COIN <= RING
 
 
 func target_at(point: Vector2) -> int:
@@ -82,7 +116,15 @@ func target_at(point: Vector2) -> int:
 func play(index: int) -> void:
 	if paused or done or index != 0:
 		return
-	won = can_nudge()
+	if can_nudge():
+		hits += 1
+		if hits < required:
+			_launch()
+			queue_redraw()
+			sounded.emit(0)
+			changed.emit()
+			return
+	won = hits == required
 	done = true
 	queue_redraw()
 	finished.emit(won)
@@ -116,7 +158,16 @@ func _draw() -> void:
 	var cue := ("CAUGHT" if won else "MISS") if done else ("NOW" if lit else "WAIT")
 	draw_rect(label, ink)
 	draw_string(Display, label.position + Vector2(0, 20), cue, HORIZONTAL_ALIGNMENT_CENTER, label.size.x, 19, Trim.INK)
+	for i in required:
+		var pip := p + Vector2(26 * (i - (required - 1) * 0.5), 96)
+		draw_circle(pip, 8, JADE if i < hits else Trim.BRASS, false, 2)
+		if i < hits:
+			draw_circle(pip, 5, JADE)
 	var coin := p + Vector2(0.0 if won else _side * _offset(), 0)
+	if not lit and not _still and not done:
+		for row in [-1, 0, 1]:
+			var trail := coin + Vector2(42 * _side, 11 * row)
+			draw_line(trail, trail + Vector2((32 - 10 * absi(row)) * _side, 0), Trim.GOLD, 3)
 	draw_circle(coin + Vector2(2, 4), COIN + 1, Trim.SHADOW)
 	_art.draw(self, "GOLD_TOKEN", Rect2(coin - Vector2(40, 39), Vector2(80, 80)), box)
 

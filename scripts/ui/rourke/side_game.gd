@@ -6,6 +6,13 @@ signal changed
 signal finished(won: bool)
 
 var paused := false
+var difficulty := 0
+var assist := ""
+var duration := 0.0
+var remaining := 0.0
+var expired := false
+var _live := false
+var _accepting := false
 var _pressed_target := -1
 
 
@@ -17,9 +24,43 @@ var _pressed_target := -1
 @abstract func advance(delta: float) -> void
 
 
+# Only spend time when a move is possible. A shuffle or a die in flight
+# must never use up the player's next move.
+func arm(seconds: float) -> void:
+	duration = maxf(0.0, seconds)
+	remaining = duration
+	expired = false
+	_live = true
+	if not changed.is_connected(_check_moves):
+		changed.connect(_check_moves)
+		finished.connect(_settled)
+	_check_moves()
+
+
+func _check_moves() -> void:
+	_accepting = not choices().is_empty()
+
+
+func _settled(_won: bool) -> void:
+	_live = false
+
+
+func tick(delta: float) -> void:
+	if paused or expired:
+		return
+	if _live and duration > 0 and _accepting:
+		remaining = maxf(0.0, remaining - delta)
+		if remaining <= 0:
+			expired = true
+			paused = true
+			finished.emit(false)
+			return
+	advance(delta)
+
+
 func _process(delta: float) -> void:
-	if not paused and is_visible_in_tree():
-		advance(delta)
+	if is_visible_in_tree():
+		tick(delta)
 
 
 func target_at(_point: Vector2) -> int:

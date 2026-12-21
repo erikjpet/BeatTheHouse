@@ -7,10 +7,7 @@ const Table := preload("res://scripts/games/blackjack/duel_table.gd")
 const Salon := preload("res://scripts/games/blackjack/salon.gd")
 const Peek := preload("res://scripts/games/blackjack/peek.gd")
 const Display := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
-const PERIOD := 3.6
-const CLEAR := 0.9
 const CARD := Vector2(360, 168)
-const EYE := Vector2(539, 157)
 const BLUE := Color("#88ddff")
 
 var holding: bool = false
@@ -26,6 +23,11 @@ var _held := 0.0
 var _clock := 0.0
 var _turn := 0.0
 var _card := {"rank": 14, "suit": 1}
+var _side := -1
+var _eye_pos := Vector2(539, 157)
+var _delay := 0.9
+var _window := 1.0
+var _feint := false
 
 
 func _init() -> void:
@@ -34,7 +36,14 @@ func _init() -> void:
 
 
 func configure_seed(value: int) -> void:
-	_card = {"rank": 10 + posmod(value, 5), "suit": posmod(value, 4)}
+	var rng := RngStream.new()
+	rng.configure(value)
+	_card = {"rank": rng.randi_range(10, 14), "suit": rng.randi_range(0, 3)}
+	_side = rng.pick([-1, 1])
+	_eye_pos.x = 360 - 179 * _side
+	_delay = rng.randi_range(58, 148) * 0.01
+	_window = rng.randi_range([85, 50, 31][difficulty], [108, 69, 42][difficulty]) * 0.01
+	_feint = difficulty > 0 and _delay >= 0.95 and rng.randi_range(0, 2) < difficulty
 
 
 func start(reduced: bool) -> void:
@@ -48,7 +57,7 @@ func start(reduced: bool) -> void:
 
 func prompt() -> String:
 	if done:
-		return "You saw the card. Rourke missed it." if won else "Rourke caught you lifting the card."
+		return "Peeked unseen!" if won else "Rourke caught you!"
 	if holding:
 		return "Let go!" if safe else "Keep holding…"
 	return "Hold longer!" if _retry else "Hold to peek!"
@@ -107,9 +116,20 @@ func _reset_hold(retry: bool) -> void:
 	changed.emit()
 
 
-# The first sweep starts with the press. Further sweeps repeat until release.
+# The press starts the first glance. Missing one costs time on the shared clock.
 func _sweep_time() -> float:
-	return PERIOD * 0.5 - absf(fposmod(_held, PERIOD) - PERIOD * 0.5)
+	return _held if _still else fposmod(_held, _delay + _window + 0.32)
+
+
+func _glance() -> float:
+	if _still:
+		return 1.0 if safe else 0.0
+	var t := _sweep_time() - _delay
+	# A twitch never clears the card. The real turn crosses halfway exactly
+	# when the eye closes and returns as the release window ends.
+	if _feint and t < -0.2:
+		return 0.21 * (1.0 - smoothstep(0.0, 0.19, absf(t + 0.44)))
+	return smoothstep(-0.14, 0.14, minf(t, _window - t))
 
 
 func advance(delta: float) -> void:
@@ -127,7 +147,8 @@ func advance(delta: float) -> void:
 	if holding:
 		_held += delta
 		var lifted := surface_simulation_time_msec() >= Peek.LIFT_MSEC
-		var clear := lifted and _sweep_time() >= CLEAR
+		var t := _sweep_time()
+		var clear := lifted and t >= _delay and (_still or t <= _delay + _window)
 		if peek_ready != lifted or safe != clear:
 			peek_ready = lifted
 			safe = clear
@@ -136,10 +157,9 @@ func advance(delta: float) -> void:
 
 
 func _draw() -> void:
-	var look := smoothstep(CLEAR - 0.34, CLEAR + 0.16, _sweep_time())
+	var look := _glance()
 	var lift := smoothstep(0, Peek.LIFT_MSEC, surface_simulation_time_msec())
 	if _still:
-		look = 1.0 if safe else 0.0
 		lift = 1.0 if peek_ready else 0.0
 	var finish := smoothstep(0.0, 1.0, _turn)
 	_office(look)
@@ -157,7 +177,7 @@ func _office(look: float) -> void:
 	Art._monitors(self, _clock)
 	Art._lamp(self, _clock)
 	Art.Room._pool(self, Vector2(360, 83), Vector2(134, 83), Color(Art.Room.AMBER, 0.44))
-	Art._rourke(self, _clock if not holding or safe else 0.0, -1.55 * look)
+	Art._rourke(self, _clock if not holding or safe else 0.0, _side * 1.55 * look)
 	var rail := Table.rail_path(Rect2(0, 0, 720, 240), 104, 26, 36)
 	draw_polyline(rail, Table.INK, 23)
 	draw_polyline(rail, Table.WALNUT, 18)
@@ -175,10 +195,12 @@ func _office(look: float) -> void:
 		var palm := Vector2(360 + 89 * side, 128)
 		Art.Wardrobe.draw_sleeve(self, Vector2(360 + 50 * side, 88), palm, side, 2.4, Art.SUIT, Table.IVORY)
 		Art._hand(self, palm)
-	# The rack on Rourke's right draws his attention.
-	draw_set_transform(Vector2(-491, -45), 0.0, Vector2(1.8, 1.5))
+	# The gleam from the rack draws Rourke's attention.
+	draw_set_transform(Vector2(-265 + 226 * _side, -45), 0.0, Vector2(1.8, 1.5))
 	Salon.tray(self)
 	draw_set_transform(Vector2.ZERO, 0.0)
+	if look > 0.22:
+		Art._glint(self, Vector2(360 + 226 * _side, 154), roundi(12 * look), Table.IVORY)
 
 
 func _down_card(lift: float, finish: float) -> void:
@@ -215,9 +237,8 @@ func _finger(tip: Vector2, patch: Rect2, color: Color) -> void:
 
 
 func _beam(look: float) -> void:
-	# The right edge clears the raised corner as the eye closes.
-	var eyes := Vector2(360 - 9 * look, 46)
-	var aim := Vector2(360 - 252 * look, 211)
+	var eyes := Vector2(360 + 9 * _side * look, 46)
+	var aim := Vector2(360 + 226 * _side * look, 211)
 	var left := aim - Vector2(66, 0)
 	var right := aim + Vector2(66, 0)
 	var start := Color(BLUE, 0.07)
@@ -232,15 +253,15 @@ func _beam(look: float) -> void:
 
 func _eye(look: float) -> void:
 	var tint := Salon.MINT if safe else Salon.GLASS
-	Art.Room._pool(self, EYE + Vector2(0, 14), Vector2(100, 65), Color(tint, 0.24))
-	var plate := Rect2(EYE - Vector2(71, 30), Vector2(142, 88))
+	Art.Room._pool(self, _eye_pos + Vector2(0, 14), Vector2(100, 65), Color(tint, 0.24))
+	var plate := Rect2(_eye_pos - Vector2(71, 30), Vector2(142, 88))
 	Salon.wash(self, plate, Table.VELVET, Table.INK)
 	Table.rim(self, plate, tint)
 	# Magnify the actual table indicator, including its moving pupil and lid.
 	var hole := Salon.Sight.HOLE
 	var eye := Vector2(hole.end.x + 36, hole.get_center().y - 6)
-	var focus := {"spotlight": {}, "peek_window_open": safe, "eye_offset": -1.6 * look}
-	draw_set_transform(EYE - eye * 2.6, 0.0, Vector2.ONE * 2.6)
+	var focus := {"spotlight": {}, "peek_window_open": safe, "eye_offset": 1.6 * _side * look}
+	draw_set_transform(_eye_pos - eye * 2.6, 0.0, Vector2.ONE * 2.6)
 	Salon.hole_sight(self, {"peek": {"started": 0}}, focus)
 	draw_set_transform(Vector2.ZERO, 0.0)
 
@@ -254,7 +275,7 @@ func surface_label_centered(text: String, _box: Rect2, _points: int, color: Colo
 	var caption := text
 	if done:
 		caption = "UNSEEN" if won else "CAUGHT"
-	draw_string(Display, EYE + Vector2(-70, 46), caption, HORIZONTAL_ALIGNMENT_CENTER, 140, 19, color)
+	draw_string(Display, _eye_pos + Vector2(-70, 46), caption, HORIZONTAL_ALIGNMENT_CENTER, 140, 19, color)
 
 
 func surface_label_centered_plain(text: String, box: Rect2, points: int, color: Color) -> void:

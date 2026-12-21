@@ -5,12 +5,19 @@ const Display := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf"
 const ROUNDS := GrandCasinoShowdownModel.ROUNDS
 const PLAYER := Color("#65f0cb")
 const HOUSE := Color("#ff8a95")
+const LEVELS := ["EASY", "FAST", "WILD"]
+const TINTS := [PLAYER, Trim.GOLD, HOUSE]
 
 var command := Label.new()
-var current := 0
+var current := -1
 var player := 0
 var rourke := 0
 var points := 0
+var meter := 1.0
+var _level := 0
+var _boost := ""
+var _boost_size := 17
+var _detail_size := 18
 var _clock := 0.0
 var _still := false
 
@@ -24,25 +31,40 @@ func _init() -> void:
 	command.add_theme_font_override("font", Display)
 	command.add_theme_color_override("font_shadow_color", Trim.INK)
 	command.add_theme_constant_override("shadow_offset_y", 3)
+	command.add_theme_color_override("font_outline_color", Trim.INK)
+	command.add_theme_constant_override("outline_size", 2)
 	add_child(command)
+	resized.connect(_animate)
 
 
-func show_command(text: String, font_size: int, index: int, total_player: int, total_house: int, score: int, reduced: bool) -> void:
+func show_command(text: String, font_size: int, index: int, total_player: int, total_house: int,
+		score: int, reduced: bool, difficulty: int, boost: String) -> void:
+	if index != current or (points != 0 and score == 0):
+		meter = 1.0
+	if index != current or score != points or command.text != text:
+		_clock = 0.0
 	current = index
 	player = total_player
 	rourke = total_house
 	points = score
 	_still = reduced
-	var width := 470
-	var length := Display.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size).x
-	var fitted := mini(font_size, floori(font_size * width / maxf(1, length)))
-	command.add_theme_font_size_override("font_size", fitted)
+	_level = difficulty
+	_boost = boost
+	_detail_size = clampi(roundi(font_size * 0.44), 17, 21)
+	_boost_size = _fit(boost, _detail_size, 155)
+	command.add_theme_font_size_override("font_size", _fit(text, mini(53, font_size + 7), 445))
 	command.add_theme_color_override("font_color", PLAYER if points > 0 else HOUSE if points < 0 else Trim.IVORY)
 	command.text = text
-	command.size = Vector2(width, 81)
+	command.accessibility_name = "%s  %s. %d of %d. You +%d. Rourke +%d. %s" % [
+		text, LEVELS[_level], current + 1, ROUNDS, player, rourke, boost]
+	command.size = Vector2(450, 62)
 	command.pivot_offset = command.size * 0.5
-	_clock = 0.0
 	_animate()
+
+
+func _fit(text: String, font_size: int, width: int) -> int:
+	var length := Display.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size).x
+	return clampi(floori(font_size * width / maxf(1, length)), 1, font_size)
 
 
 func _process(delta: float) -> void:
@@ -52,9 +74,10 @@ func _process(delta: float) -> void:
 
 
 func _animate() -> void:
-	var bounce := 0.0 if _still else sin(PI * minf(1, _clock / 0.26))
-	command.scale = Vector2.ONE * (1.0 + 0.045 * bounce)
-	command.position = Vector2((size.x - command.size.x) / 2, 3 - 3 * bounce).round()
+	var t := 1.0 if _still else minf(1.0, _clock / 0.22)
+	var punch := sin(TAU * t) * (1.0 - t)
+	command.scale = Vector2(1.0 + 0.09 * punch, 1.0 - 0.08 * punch)
+	command.position = (Vector2(size.x * 0.5, 32 + 4 * punch) - command.pivot_offset).round()
 	queue_redraw()
 
 
@@ -63,33 +86,76 @@ func _draw() -> void:
 	var center := size.x * 0.5
 	Trim.wash(self, frame, Color("#342037"), Color("#12111f"))
 	Trim.rim(self, frame.grow(-3), Trim.BRASS)
-	for side: int in [-1, 1]:
-		var x := center + side * 113
-		draw_line(Vector2(x, 95), Vector2(x + side * 81, 95), Trim.BRASS, 2)
-		Trim.diamond(self, Vector2(x + side * 85, 95), Vector2(5, 5), Trim.GOLD)
-	for i in ROUNDS:
-		var p := Vector2(center + 43.0 * (i - (ROUNDS - 1) * 0.5), 95)
-		var active := i == current
-		var lit := i < current or active and points != 0
-		var pulse := 0.0 if _still else 1.5 * sin(6.0 * _clock)
-		var radius := 14 + pulse if active else 9.0
-		Trim.diamond(self, p, Vector2.ONE * (radius + 2), Trim.IVORY if active else Trim.BRASS)
-		Trim.diamond(self, p, Vector2.ONE * radius, Trim.GOLD if lit or active else Trim.INK)
-		if active:
-			Trim.diamond(self, p, Vector2.ONE * (radius - 4), Trim.INK)
-			Trim.diamond(self, p, Vector2.ONE * (radius - 7), Trim.GOLD)
 	_stack(15, "YOU", player, PLAYER, points > 0)
 	_stack(size.x - 152, "ROURKE", rourke, HOUSE, points < 0)
+	_badges(center)
+	_fuse()
+
+
+func _badges(center: float) -> void:
+	var tint: Color = TINTS[_level]
+	var x := center - 220
+	draw_polygon([Vector2(x, 66), Vector2(x + 104, 66), Vector2(x + 94, 94), Vector2(x - 10, 94)], [tint])
+	draw_string(Display, Vector2(x, 87), LEVELS[_level], HORIZONTAL_ALIGNMENT_CENTER, 94, _detail_size, Trim.INK)
+	for i in 3:
+		var start := Vector2(x + 111 + 10 * i, 66)
+		draw_line(start, start + Vector2(-10, 28), tint if i <= _level else Trim.BRASS.darkened(0.45), 5)
+	if _boost.is_empty():
+		draw_line(Vector2(center + 97, 80), Vector2(center + 221, 80), Trim.BRASS, 2)
+		for side in [-1, 1]:
+			Trim.diamond(self, Vector2(center + 159 + 62 * side, 80), Vector2(5, 5), Trim.GOLD)
+		draw_rect(Rect2(center + 120, 66, 78, 28), Trim.INK)
+		draw_string(Display, Vector2(center + 120, 87), "%d / %d" % [current + 1, ROUNDS],
+			HORIZONTAL_ALIGNMENT_CENTER, 78, _detail_size, Trim.IVORY)
+	else:
+		draw_string(Display, Vector2(center + 86, 86), _boost, HORIZONTAL_ALIGNMENT_CENTER, 155, _boost_size, Trim.GOLD)
+	for i in ROUNDS:
+		var p := Vector2(center + 31.0 * (i - (ROUNDS - 1) * 0.5), 80)
+		var active := i == current
+		var pulse := 0.0 if _still else 1.0 * sin(8.0 * _clock)
+		var radius := 12.0 + pulse if active else 8.0
+		Trim.diamond(self, p, Vector2.ONE * (radius + 2), Trim.IVORY if active else Trim.BRASS)
+		Trim.diamond(self, p, Vector2.ONE * radius, Trim.GOLD if i <= current else Trim.INK)
+		if active:
+			Trim.diamond(self, p, Vector2.ONE * (radius - 4), Trim.INK)
+			var core := PLAYER if points > 0 else HOUSE if points < 0 else Trim.GOLD
+			Trim.diamond(self, p, Vector2.ONE * (radius - 7), core)
+
+
+func _fuse() -> void:
+	var start := Vector2(17, 109)
+	var end := Vector2(size.x - 17, 109)
+	if _still or points != 0:
+		var accent := PLAYER if points > 0 else HOUSE if points < 0 else Trim.BRASS
+		draw_line(start, end, accent, 3)
+		return
+	var tip := start.lerp(end, clampf(meter, 0, 1))
+	var flame := HOUSE if meter < 0.25 else Trim.GOLD
+	draw_line(start, end, Trim.INK, 11)
+	draw_line(start, end, Color(Trim.BRASS, 0.35), 3)
+	draw_line(start, tip, flame, 8)
+	for x in range(20, int(tip.x) - 5, 12):
+		draw_line(Vector2(x, 112), Vector2(x + 5, 106), flame.darkened(0.35), 2)
+	if meter >= 1.0:
+		return
+	var spark := 1.5 * sin(22.0 * _clock)
+	Trim.diamond(self, tip, Vector2(11 + spark, 10 - spark), flame)
+	Trim.diamond(self, tip, Vector2(6, 8), Trim.IVORY)
+	for i in 3:
+		var t := fposmod(_clock * 3.5 + i / 3.0, 1.0)
+		var ember := tip + Vector2(8 + 19 * t, (i - 1) * (4 + 6 * t))
+		if ember.x < size.x - 7:
+			Trim.diamond(self, ember, Vector2(3, 2), Color(Trim.IVORY, 1.0 - t))
 
 
 func _stack(x: float, heading: String, bonus: int, tint: Color, won: bool) -> void:
-	var box := Rect2(x, 15, 137, 94)
+	var box := Rect2(x, 10, 137, 86)
 	Trim.wash(self, box, Trim.INK.lerp(tint, 0.23 if won else 0.13), Trim.INK)
 	Trim.rim(self, box, tint if won else Trim.BRASS)
-	draw_string(Display, box.position + Vector2(0, 27), heading, HORIZONTAL_ALIGNMENT_CENTER, 137, 17, Trim.IVORY)
-	var p := box.position + Vector2(34, 62)
+	draw_string(Display, box.position + Vector2(0, 25), heading, HORIZONTAL_ALIGNMENT_CENTER, 137, _detail_size, Trim.IVORY)
+	var p := box.position + Vector2(34, 59)
 	if won and not _still:
-		p.y -= 9.0 * sin(PI * minf(_clock / 0.35, 1.0))
+		p.y -= 5.0 * sin(PI * minf(_clock / 0.3, 1.0))
 	for layer in mini(3, 1 + floori(bonus / 4.0)):
 		var at := p - Vector2(0, 4 * layer)
 		draw_circle(at + Vector2(0, 3), 16, tint.darkened(0.7))
@@ -99,4 +165,4 @@ func _stack(x: float, heading: String, bonus: int, tint: Color, won: bool) -> vo
 			draw_line(at + 12 * v, at + 16 * v, Trim.IVORY, 4)
 		draw_circle(at, 11, Trim.INK)
 		Trim.diamond(self, at, Vector2(6, 8), tint)
-	draw_string(Display, box.position + Vector2(54, 74), "+%d" % bonus, HORIZONTAL_ALIGNMENT_CENTER, 74, 32, tint)
+	draw_string(Display, box.position + Vector2(54, 70), "+%d" % bonus, HORIZONTAL_ALIGNMENT_CENTER, 74, 32, tint)

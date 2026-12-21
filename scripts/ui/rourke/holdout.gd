@@ -7,6 +7,7 @@ const Display := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf"
 const BLUE := Color("#19d6ff")
 const PINK := Color("#ff4fd8")
 const SPARE := Rect2(57, 60, 112, 144)
+const SUITS := ["Spades", "Hearts", "Clubs", "Diamonds"]
 const POSITIONS := ["Left", "Middle", "Right"]
 const DURATION := 0.42
 
@@ -15,6 +16,7 @@ var poker := Poker.new()
 var hand: Array[Dictionary] = []
 var spare: Dictionary
 var odd := -1
+var run_low := 0
 var selected := -1
 var elapsed := 0.0
 var motionless := false
@@ -30,22 +32,40 @@ func start(reduced: bool) -> void:
 	selected = -1
 	elapsed = 0.0
 	done = false
-	# Number cards only. No need to know the names of the face cards.
-	var ranks := rng.pick_many(range(2, 11), 2)
-	var suits := rng.shuffled([0, 1, 2, 3])
+	_pressed_target = -1
 	odd = rng.randi_range(0, 2)
-	spare = {"rank": ranks[0], "suit": suits[3]}
+	run_low = 0
+	var ranks := rng.pick_many(range(2, 11), 4)
+	var suits := rng.shuffled([0, 1, 2, 3])
+	# Build the goal hand first, then displace one card into the sleeve.
+	match difficulty:
+		0:
+			ranks[1] = ranks[0]
+			ranks[2] = ranks[0]
+		1:
+			suits[1] = suits[0]
+			suits[2] = suits[0]
+		2:
+			# Four consecutive ranks can make two runs. Only one matches the target.
+			run_low = rng.randi_range(3, 7)
+			ranks = rng.shuffled([run_low, run_low + 1, run_low + 2])
+			ranks.append(run_low - 1 if rng.randi_range(0, 1) == 0 else run_low + 3)
+	spare = {"rank": ranks[odd], "suit": suits[odd]}
+	ranks[odd] = ranks[3]
+	suits[odd] = suits[3]
 	hand.clear()
 	for i in 3:
-		hand.append({"rank": ranks[1] if i == odd else ranks[0], "suit": suits[i]})
+		hand.append({"rank": ranks[i], "suit": suits[i]})
 	queue_redraw()
 
 
 func prompt() -> String:
 	if done:
-		if selected == odd:
-			return "Three %ds! You swapped out the %d." % [spare.rank, hand[odd].rank]
-		return "The %d needed to go. Only two %ds match." % [hand[odd].rank, spare.rank]
+		return "Nice swap!" if selected == odd else "Wrong card!"
+	if difficulty == 2:
+		return "Make %d-%d-%d!" % [run_low, run_low + 1, run_low + 2]
+	if difficulty == 1:
+		return "All %s!" % SUITS[spare.suit]
 	return "Make three %ds!" % spare.rank
 
 
@@ -53,7 +73,8 @@ func choices() -> Array[String]:
 	var moves: Array[String] = []
 	if selected < 0:
 		for i in hand.size():
-			moves.append("%s  ·  %d" % [POSITIONS[i], hand[i].rank])
+			var label: String = SUITS[hand[i].suit] if difficulty == 1 else str(hand[i].rank)
+			moves.append("%s  ·  %s" % [POSITIONS[i], label])
 	return moves
 
 
@@ -108,13 +129,18 @@ func _draw() -> void:
 	draw_rect(SPARE.grow(8), Cabinet.DARK)
 	draw_rect(SPARE.grow(8), gold, false, 1)
 	surface_label_centered_plain("OUT" if done else "SPARE", Rect2(38, 18, 150, 30), 19, gold)
-	surface_label_centered_plain("YOUR CARDS", Rect2(266, 18, 404, 30), 19, Cabinet.WHITE)
+	_draw_goal()
 	for i in 3:
 		var slot := _slot(i)
 		draw_rect(slot.grow(6), Color(BLUE, 0.12))
 		if i != selected:
 			poker._card(self, slot, hand[i], 1.0, BLUE, false)
 	if selected < 0:
+		if not assist.is_empty():
+			var marked := _slot(odd)
+			var x := marked.get_center().x
+			draw_rect(marked.grow(4), gold, false, 4)
+			draw_colored_polygon([Vector2(x, 211), Vector2(x + 13, 225), Vector2(x - 13, 225)], gold)
 		for x in [200, 219]:
 			draw_polyline([Vector2(x, 119), Vector2(x + 13, 132), Vector2(x, 145)], gold, 5)
 		poker._card(self, SPARE, spare, 1.0, gold, false)
@@ -127,6 +153,19 @@ func _draw() -> void:
 	var edge := Poker.MINT if selected == odd else Cabinet.RED
 	poker._card(self, out, hand[selected], 1.0, Color.TRANSPARENT, false)
 	poker._card(self, incoming, spare, 1.0, edge if done else gold, false)
+
+
+func _draw_goal() -> void:
+	surface_label_centered_plain("GOAL", Rect2(366, 18, 78, 30), 19, Cabinet.WHITE)
+	for i in 3:
+		var box := Rect2(452 + i * 40, 18, 34, 29)
+		draw_rect(box, Cabinet.GOLD)
+		if difficulty == 1:
+			var ink := Color("#b61944") if spare.suit % 2 == 1 else Cabinet.DARK
+			Cabinet.Cards.draw_suit(self, box.get_center(), spare.suit, ink, 0.82)
+		else:
+			var rank: int = run_low + i if difficulty == 2 else spare.rank
+			surface_label_centered_plain(str(rank), box, 19, Cabinet.DARK)
 
 
 # Video Poker prints both corner numbers through its drawing surface.

@@ -5,8 +5,13 @@ const NightBusSelector := preload("res://scripts/ui/night_bus_selector.gd")
 const SLOT_STATE := preload("res://scripts/games/slots/slot_machine_state.gd")
 const SCENARIO_SCHEMA := preload("res://scripts/core/scenarios/scenario_sequence_schema.gd")
 const OFFERS := preload("res://scripts/core/characters/character_offer_model.gd")
+const Escort := preload("res://scripts/ui/rourke/escort.gd")
 const DESTINATION := "gas_station_casino"
 const TRAVEL_SAVE_PREFIX := "TRAVEL_SAVE "
+const ROURKE_ASSISTS := {
+	"ace": "marked_cards", "tabs": "xray_glasses", "peek": "coolers_cufflinks",
+	"die": "weighted_keyring", "swap": "foil_sleeve",
+}
 
 
 class CabinetEntryHost extends FoundationMain:
@@ -632,6 +637,7 @@ func _check_rourke_warning(app: FoundationMain) -> String:
 
 
 func _check_rourke_summons(app) -> String:
+	app.user_settings.reduce_motion = false
 	if not app.start_foundation_run("ROURKE-SUMMONS", {}, false):
 		return "Could not start the Rourke summons run."
 	var run: RunState = app.run_state
@@ -649,8 +655,8 @@ func _check_rourke_summons(app) -> String:
 	app._refresh_talk_dock()
 	if not app.talk_dock.conversation_active or app.talk_dock.entry.event_id != probe.id:
 		return "Mina could not approach a public blackjack table."
-	run.add_item("marked_cards")
-	run.add_item("xray_glasses")
+	for item in ROURKE_ASSISTS.values():
+		run.add_item(item)
 	run.add_suspicion("rourke_summons_fixture", 95)
 	if not run.evaluate_environment_objective_state().get("showdown_pending", false):
 		return "Could not trigger the Rourke summons."
@@ -685,36 +691,21 @@ func _check_rourke_summons(app) -> String:
 
 
 func _check_rourke_showdown(app) -> String:
-	const TRASH := "trash_item__marked_cards"
 	var run: RunState = app.run_state
-	var choice := _rourke_choice_button(app, "trash_item__xray_glasses")
-	if choice == null:
-		return "The walk did not offer to remove the surveillance gear first."
-	var next := _rourke_choice_button(app, "next_items")
-	if next == null:
-		return "The walk lost the remaining inventory choices."
-	next.pressed.emit()
-	choice = _rourke_choice_button(app, TRASH)
-	if choice == null:
-		return "The walk did not show the carried Marked Cards."
-	choice.pressed.emit()
-	if not run.carries_item("marked_cards"):
-		return "Choosing an item changed the inventory before confirming."
-	if _rourke_choice_button(app, "change_walk_choice") == null:
-		return "Selecting the discard skipped the review controls."
 	var start := _rourke_choice_button(app, "play_challenge")
 	if start == null or _rourke_choice_button(app, "pass_challenge") == null:
-		return "The search did not let the player play or skip the cheats."
+		return "The walk did not offer the games or let the player skip them."
 	start.pressed.emit()
 	app.events.drain_event_response_before_exit()
-	var search: Dictionary = run.narrative_flags.get("grand_casino_showdown_pat_down", {})
-	if run.carries_item("marked_cards") or run.carries_item("xray_glasses") or search.get("tier") != "serious":
-		return "The search did not confiscate the surveillance gear after the discard."
+	var lineup := Escort.lineup(run)
+	for trick in ROURKE_ASSISTS:
+		if trick not in lineup or not run.carries_item(ROURKE_ASSISTS[trick]):
+			return "The walk lost the item or matching game for %s." % trick
 	if not run.narrative_flags.get("grand_casino_showdown_timing", {}).is_empty():
 		return "The drop-off spent a trick."
 	for i in 4:
-		if not await _win_rourke_trick(app, i):
-			return "Could not complete trick %d after the drop-off." % (i + 1)
+		if not await _win_rourke_trick(app, i, lineup[i]):
+			return "Could not complete trick %d (%s) after the drop-off." % [i + 1, lineup[i]]
 	if run.current_environment.get("archetype_id") != RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID:
 		return "Rourke did not bring the player into the Back Room."
 	var last_trick: String = app.popup_choices.escort.trick
@@ -726,11 +717,13 @@ func _check_rourke_showdown(app) -> String:
 	if not resumed or not app.popup_choices.escort_visible() or app.popup_choices.escort.trick != last_trick:
 		return "Continue did not reopen the same fifth trick."
 	run = app.run_state
-	if not await _win_rourke_trick(app, 4):
+	if not await _win_rourke_trick(app, 4, lineup[4]):
 		return "Could not finish the last trick."
 	var blackjack: GameModule = app.current_game
 	if blackjack == null or not run.grand_casino_duel_active():
 		return "The fifth trick did not open the blackjack table."
+	if run.grand_casino_duel_terms().pat_down.tier != "clean":
+		return "The guards counted tools that were already spent."
 	if run.grand_casino_duel_terms().get("player_bonus") != 20 or run.grand_casino_duel_terms().get("rourke_bonus") != 0:
 		return "The five wins did not reach the player's stack across Continue."
 	var heat := run.suspicion_level()
@@ -986,7 +979,7 @@ func _check_rourke_late_challenge(blackjack: GameModule) -> bool:
 	return session["player_hands"][0]["cards"] == [three, four, six] and session["shoe"] == [two] and session["cards_consumed"] == 5
 
 
-func _win_rourke_trick(app, index: int) -> bool:
+func _win_rourke_trick(app, index: int, trick: String) -> bool:
 	await process_frame
 	if not app.popup_choices.escort_visible():
 		return false
@@ -994,39 +987,52 @@ func _win_rourke_trick(app, index: int) -> bool:
 	var board = escort.game
 	if board == null or escort.round_index != index or _rourke_choice_button(app, "pass_challenge") != null:
 		return false
-	match escort.trick:
-		"peek":
-			var peek := _rourke_choice_button(app, "move_0")
-			if peek == null:
-				return false
-			peek.button_down.emit()
-			board.advance(1.2)
-			peek.button_up.emit()
-			peek.pressed.emit()
-		"count":
-			for i in 3:
-				board.play(0)
-		"sweep":
-			for i in 3:
-				board.play(0)
-		"die", "ace":
-			if escort.trick == "ace":
-				board.advance(3.0)
-			board.play(board.correct)
-			board.advance(1.0)
-		"swap":
-			board.play(board.odd)
-			board.advance(1.0)
-		"nudge":
-			if not board.can_nudge():
-				board.advance(1.0)
-			board.play(0)
+	if escort.trick != trick or board.difficulty != Escort.levels(app.run_state)[index]:
+		return false
+	var item: String = ROURKE_ASSISTS.get(trick, "")
+	if board.assist != item or not app.run_state.carries_item(item):
+		return false
+	if trick == "peek":
+		# Let the deadline pass. The cufflinks should replay this reveal for full credit.
+		board.tick(board.duration + 1.0)
+		if not escort.retrying or app.event_choice_resolution_pending:
+			return false
+		for _step in 600:
+			if not escort.retrying:
+				break
+			escort._process(1.0 / 30.0)
+		if escort.retrying or escort.round_index != index or escort.game != board:
+			return false
+	# Follow each cue through the popup controls, including extra rolls and catches.
+	var counter := BlackjackGame.new() if trick == "count" else null
+	for _frame in 600:
+		if app.event_choice_resolution_pending:
+			break
+		if board.choices().is_empty() or (trick == "nudge" and not board.can_nudge()) \
+				or (trick == "peek" and board.holding and not board.safe):
+			board.advance(1.0 / 30.0)
+			continue
+		var move := 0
+		match trick:
+			"count": move = 1 - counter._count_value_for_card(board.cards[board.hits])
+			"sweep": move = board.rows[board.hits]
+			"die", "ace", "tabs": move = board.correct
+			"swap": move = board.odd
+		var button := _rourke_choice_button(app, "move_%d" % move)
+		if button == null:
+			return false
+		if trick == "peek":
+			if not board.holding:
+				button.button_down.emit()
+				continue
+			button.button_up.emit()
+		button.pressed.emit()
 	if not app.event_choice_resolution_pending:
 		return false
 	# Finish the accepted action independently of presentation time.
 	app.events.drain_event_response_before_exit()
 	await process_frame
-	return not app.event_choice_resolution_pending
+	return not app.event_choice_resolution_pending and not app.run_state.carries_item(item)
 
 
 func _rourke_choice_button(app, choice_id: String) -> Button:

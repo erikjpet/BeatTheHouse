@@ -2499,7 +2499,7 @@
     "asset_path": "res://assets/art/events/pit_boss_sweep.png",
     "icon_key": "pit_boss_call",
     "environment_prop": "pit_boss",
-    "start_summary": "Rourke challenges you to blackjack. Check your pockets, then try five cheats for extra starting chips.",
+    "start_summary": "Rourke challenges you to blackjack. Use your gear in five quick tricks for extra starting chips.",
     "trigger": {
       "type": "manual"
     },
@@ -2510,7 +2510,7 @@
     },
     "payload": {
       "kind": "grand_casino_showdown",
-      "summary": "Rourke challenges you to blackjack. Check your pockets, then try five cheats for extra starting chips.",
+      "summary": "Rourke challenges you to blackjack. Use your gear in five quick tricks for extra starting chips.",
       "success_message": "Rourke can't prove enough to hold you. The casino lets you walk with your winnings. Rourke lets the elevator close; the house will remember your face.",
       "failure_message": "The story falls apart in the back room. The casino takes you out back and the run ends.",
       "showdown_tuning": {
@@ -2552,6 +2552,13 @@
             "consequence_summary": "Lost; small heat risk"
           },
           {
+            "id": "play_challenge",
+            "method": "tricks",
+            "label": "Play five tricks",
+            "text": "Use matching tools before the search.",
+            "consequence_summary": "Discard each tool after its trick"
+          },
+          {
             "id": "keep_everything",
             "method": "keep",
             "label": "Keep everything",
@@ -2585,7 +2592,7 @@
           "clean": "The pat-down finds nothing worth Rourke's time.",
           "minor": "One crooked tool lands on Rourke's desk.",
           "serious": "The search strips your kit and the terms harden.",
-          "blatant": "The search finds a loaded cheating kit. Rourke ends the meeting before the game begins."
+          "blatant": "The search finds a loaded cheating kit. Rourke calls off the duel."
         },
         "continue_choice": {
           "id": "face_rourke",
@@ -2593,7 +2600,7 @@
           "text": "Rourke takes you to the blackjack table.",
           "consequence_summary": "Enter the Back Room"
         },
-        "blatant_failure_message": "Rourke finds a loaded cheating kit. The back door opens before the game begins."
+        "blatant_failure_message": "Rourke finds a loaded cheating kit. The back door opens before the first hand."
       },
       "interrogation": {
         "next_choice": {

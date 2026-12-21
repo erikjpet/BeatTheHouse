@@ -32,13 +32,15 @@ func _run() -> void:
 		await _inspector(choice)
 	_rare_events()
 	_rourke_lineup()
-	_hold_peek()
-	_count_cards()
-	_holdout()
-	_coin_nudge()
-	_loaded_die()
-	_marked_ace()
-	_chip_sweep()
+	for level in 3:
+		_hold_peek(level)
+		_count_cards(level)
+		_holdout(level)
+		_coin_nudge(level)
+		_loaded_die(level)
+		_marked_ace(level)
+		_pull_rows(level)
+		_chip_sweep(level)
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()
@@ -319,24 +321,34 @@ func _exit_choice(choice: String) -> void:
 
 func _rourke_lineup() -> void:
 	const Escort := preload("res://scripts/ui/rourke/escort.gd")
-	const POOL := ["peek", "count", "nudge", "swap", "ace", "die", "sweep"]
+	const POOL := ["peek", "count", "nudge", "swap", "ace", "die", "sweep", "tabs"]
 	var run := _side_run()
 	run.narrative_flags["grand_casino_showdown_attempt"] = 1
 	var saved := run.to_dict()
 	var before := run.rng_state
 	var games := Escort.lineup(run)
+	var levels := Escort.levels(run)
 	var restored := RunState.new()
 	restored.from_dict(saved)
-	_expect(run.rng_state == before and Escort.lineup(restored) == games, "Rourke's games changed after loading or spent run randomness")
+	_expect(run.rng_state == before and Escort.lineup(restored) == games and Escort.levels(restored) == levels,
+		"Rourke's games or difficulties changed after loading or spent run randomness")
 	# Generating the Back Room advances this stream during the escort.
 	var rng := restored.create_rng()
 	rng.randi_range(0, 9)
 	restored.save_rng(rng)
-	_expect(Escort.lineup(restored) == games, "A later run draw reshuffled the remaining games")
+	_expect(Escort.lineup(restored) == games and Escort.levels(restored) == levels,
+		"A later run draw reshuffled the remaining games or difficulties")
 	var unseen := POOL.duplicate()
 	var guaranteed := POOL.duplicate()
+	var varied := false
 	for i in 32:
-		var deal := games if i == 0 else Escort.lineup(_side_run("ROURKE-%d" % i))
+		var sample := run if i == 0 else _side_run("ROURKE-%d" % i)
+		var deal := Escort.lineup(sample)
+		var mix := Escort.levels(sample)
+		if not _expect(mix.size() == 5 and 0 in mix and 1 in mix and 2 in mix and mix.all(func(level): return level in [0, 1, 2]),
+				"Every five-game deal should mix easy, medium and hard games"):
+			return
+		varied = varied or mix != levels
 		if not _expect(deal.size() == 5 and deal.all(func(id): return id in POOL and deal.count(id) == 1),
 				"Rourke must deal five distinct games from the pool"):
 			return
@@ -345,13 +357,16 @@ func _rourke_lineup() -> void:
 				unseen.erase(id)
 			else:
 				guaranteed.erase(id)
-		if unseen.is_empty() and guaranteed.is_empty():
-			return
-	_expect(false, "Every game should be possible and optional. Missing %s, always present %s" % [unseen, guaranteed])
+		if varied and unseen.is_empty() and guaranteed.is_empty():
+			break
+	_expect(varied, "Different run seeds always produced the same difficulties")
+	_expect(unseen.is_empty() and guaranteed.is_empty(),
+		"Every game should be possible and optional. Missing %s, always present %s" % [unseen, guaranteed])
 
 
-func _board_results(board: SideGame) -> Array[bool]:
+func _board_results(board: SideGame, level: int) -> Array[bool]:
 	var outcomes: Array[bool] = []
+	board.difficulty = level
 	board.configure_seed(47)
 	board.finished.connect(func(won: bool) -> void: outcomes.append(won))
 	return outcomes
@@ -366,10 +381,10 @@ func _advance_until(board: SideGame, cue: Callable) -> void:
 	_expect(false, "No playable cue in " + board.get_script().resource_path)
 
 
-func _hold_peek() -> void:
+func _hold_peek(level: int) -> void:
 	const Peek := preload("res://scripts/ui/rourke/hold_peek.gd")
 	var board := Peek.new()
-	var outcomes := _board_results(board)
+	var outcomes := _board_results(board, level)
 	board.start(false)
 	board.begin_peek()
 	board.end_peek()
@@ -379,95 +394,129 @@ func _hold_peek() -> void:
 	board.end_peek()
 	_expect(outcomes.is_empty() and not board.holding and not board.peek_ready and not board.safe,
 		"A tap or cancelled peek spent the attempt or left the card raised")
-	for safe in [false, true]:
-		if safe:
-			board.start(true)
+	board.begin_peek()
+	_advance_until(board, func(): return board.peek_ready)
+	board.end_peek()
+	for reduced in [false, true]:
+		board.start(reduced)
 		board.begin_peek()
-		_advance_until(board, func(): return board.peek_ready and board.safe == safe)
+		_advance_until(board, func(): return board.safe)
 		board.end_peek()
 		board.end_peek()
-	_expect(outcomes == [false, true], "A peek should settle once and win only when Rourke looks away")
+	_expect(outcomes == [false, true, true], "A peek should settle once and win only when Rourke looks away")
 	board.free()
 
 
-func _count_cards() -> void:
+func _count_cards(level: int) -> void:
 	const Count := preload("res://scripts/ui/rourke/count_cards.gd")
 	var board := Count.new()
-	var outcomes := _board_results(board)
-	board.start(false)
-	board.play(0)
-	_advance_until(board, func(): return board.done)
-	board.play(0)
-	_expect(board.hits == 1 and outcomes == [false], "Missing the next marker should end the count once")
-	board.start(true)
+	var outcomes := _board_results(board, level)
 	var blackjack := BlackjackGame.new()
+	board.start(false)
+	board.play(1 - blackjack._count_value_for_card(board.cards[0]))
+	board.play((2 - blackjack._count_value_for_card(board.cards[1])) % 3)
+	board.play(0)
+	_expect(board.hits == 1 and outcomes == [false], "One wrong count should end the streak once")
+	board.start(true)
 	var running := 0
 	for card in board.cards:
 		var value := blackjack._count_value_for_card(card)
-		if value != 0:
-			running += value
-			board.play(0)
-			_expect(board.count == running, "The marker disagreed with Blackjack's running count")
+		running += value
+		board.play(1 - value)
+		_expect(board.count == running, "A call disagreed with Blackjack's running count")
 	board.play(0)
-	_expect(board.cards.size() == 4 and board.hits == 3 and outcomes == [false, true],
-		"Count should skip the neutral card and pay only once for three markers")
+	_expect(board.cards.size() == 3 + level and board.hits == board.cards.size() and outcomes == [false, true],
+		"Count should require one call per card, including neutral cards, and pay once")
 	board.free()
 
 
-func _holdout() -> void:
+func _holdout(level: int) -> void:
 	const Holdout := preload("res://scripts/ui/rourke/holdout.gd")
 	var board := Holdout.new()
-	var outcomes := _board_results(board)
-	for replace_pair in [true, false]:
-		board.start(true)
-		var index := board.hand.find_custom(func(card): return (card.rank == board.spare.rank) == replace_pair)
-		board.play(index)
-		board.play(0)
-	_expect(outcomes == [false, true], "Only swapping out the unmatched card should win Holdout, once")
+	var outcomes := _board_results(board, level)
+	for win in [false, true]:
+		board.start(win)
+		var odd := -1
+		match level:
+			0: odd = board.hand.find_custom(func(card): return card.rank != board.spare.rank)
+			1: odd = board.hand.find_custom(func(card): return card.suit != board.spare.suit)
+			2: odd = board.hand.find_custom(func(card): return card.rank < board.run_low or card.rank > board.run_low + 2)
+		board.play(odd if win else (odd + 1) % 3)
+		board.play(odd)
+		_advance_until(board, func(): return board.done)
+	_expect(outcomes == [false, true], "Only replacing the card outside the target hand should win Holdout, once")
 	board.free()
 
 
-func _coin_nudge() -> void:
+func _coin_nudge(level: int) -> void:
 	const Nudge := preload("res://scripts/ui/rourke/coin_nudge.gd")
 	var board := Nudge.new()
-	var outcomes := _board_results(board)
-	for inside in [false, true]:
-		board.start(false)
-		_advance_until(board, func(): return board.can_nudge() == inside)
-		board.play(0)
-		board.play(0)
-	_expect(outcomes == [false, true], "Only nudging inside the ring should win, once")
-	board.free()
-
-
-func _loaded_die() -> void:
-	const Die := preload("res://scripts/ui/rourke/loaded_die.gd")
-	var board := Die.new()
-	var outcomes := _board_results(board)
-	for match_target in [false, true]:
-		board.start(false)
-		var index := board.correct if match_target else 1 - board.correct
-		board.play(index)
-		board.play(1 - index)
-		_advance_until(board, func(): return board.done)
-		_expect(board.selected == index, "A second press changed the die during the roll")
-		board.play(1 - index)
-		board.advance(1.5)
-	_expect(outcomes == [false, true], "Only matching the gold die should win, once")
-	board.free()
-
-
-func _marked_ace() -> void:
-	const Ace := preload("res://scripts/ui/rourke/marked_ace.gd")
-	var board := Ace.new()
-	var outcomes := _board_results(board)
+	var outcomes := _board_results(board, level)
+	board.start(false)
+	board.play(0)
+	board.play(0)
+	_expect(outcomes == [false], "A nudge outside the ring should lose once")
 	for reduced in [false, true]:
 		board.start(reduced)
+		for i in range(level + 1):
+			_advance_until(board, func(): return board.can_nudge())
+			board.play(0)
+			_expect(board.hits == i + 1 and board.done == (i == level), "Nudge should require a fresh catch for every coin")
+		board.play(0)
+	_expect(outcomes == [false, true, true], "Finishing a nudge chain should pay once")
+	board.free()
+
+
+func _loaded_die(level: int) -> void:
+	const Die := preload("res://scripts/ui/rourke/loaded_die.gd")
+	var board := Die.new()
+	var outcomes := _board_results(board, level)
+	board.start(false)
+	board.play(1 - board.correct)
+	board.play(board.correct)
+	_advance_until(board, func(): return board.done)
+	_expect(outcomes == [false], "A second press changed the die during the roll")
+	board.start(false)
+	board.arm(4.0)
+	var sides: Array[int] = []
+	for roll in range(level + 1):
+		var index := board.correct
+		var face: int = board._faces[index]
+		match board._rules[roll]:
+			Die.Rule.MATCH: _expect(face == board._target, "The matching die was not playable")
+			Die.Rule.HIGHER: _expect(face > board._target, "The higher die was not playable")
+			Die.Rule.LOWER: _expect(face < board._target, "The lower die was not playable")
+		sides.append(index)
+		board.play(index)
+		board.tick(10.0)
+		_expect(not board.expired and board.done == (roll == level), "Rolling the die consumed a choice or ended the sequence early")
+	board.play(0)
+	_expect(level == 0 or (0 in sides and 1 in sides), "A multi-roll sequence could be won by repeating one side")
+	_expect(outcomes == [false, true], "Only completing every roll should win, once")
+	board.free()
+
+
+func _marked_ace(level: int) -> void:
+	const Ace := preload("res://scripts/ui/rourke/marked_ace.gd")
+	var board := Ace.new()
+	var outcomes := _board_results(board, level)
+	for reduced in [false, true]:
+		board.start(reduced)
+		# Track the initial ace through the swaps instead of reading the answer.
+		var ace := board._layouts[0].find(0)
+		for pair in board._cuts:
+			if ace == pair.x:
+				ace = pair.y
+			elif ace == pair.y:
+				ace = pair.x
+		_expect(board._cuts.size() == level + 1 and board.correct == ace, "The playable ace did not follow the announced cuts")
 		if not board.selecting:
 			# An early tap during the cut must leave the choice open.
-			board.play(board.correct)
-			_advance_until(board, func(): return board.selecting)
-		var index := board.correct if reduced else (board.correct + 1) % 3
+			board.play(ace)
+			board.arm(4.0)
+			board.tick(10.0)
+			_expect(board.selecting and not board.expired, "The cut accepted an early guess or used up the player's turn")
+		var index := ace if reduced else (ace + 1) % 3
 		board.play(index)
 		board.play((index + 2) % 3)
 		_advance_until(board, func(): return board.done)
@@ -477,19 +526,53 @@ func _marked_ace() -> void:
 	board.free()
 
 
-func _chip_sweep() -> void:
+func _pull_rows(level: int) -> void:
+	const Tabs := preload("res://scripts/ui/rourke/pull_rows.gd")
+	var board := Tabs.new()
+	var outcomes := _board_results(board, level)
+	for reduced in [false, true]:
+		board.start(reduced)
+		_expect(board.prizes.size() == 4, "Pull Tabs should always offer four deal rows")
+		var best := board.prizes.find(board.prizes.max())
+		_expect(board.prizes.count(board.prizes[best]) == 1, "Pull Tabs should offer one highest prize")
+		if not reduced:
+			board.play(best)
+			_advance_until(board, func(): return board.selecting)
+		board.play(best if reduced else (best + 1) % board.prizes.size())
+		board.play(best)
+		_advance_until(board, func(): return board.done)
+	_expect(outcomes == [false, true], "Only the first choice after the preview should decide Pull Tabs")
+	board.free()
+
+
+func _chip_sweep(level: int) -> void:
 	const Sweep := preload("res://scripts/ui/rourke/chip_sweep.gd")
 	var board := Sweep.new()
-	var outcomes := _board_results(board)
+	var outcomes := _board_results(board, level)
 	board.start(false)
-	board.play(0)
-	_advance_until(board, func(): return board.done)
-	board.play(0)
-	_expect(board.hits == 1 and not board.won and outcomes == [false], "An expired sweep should lose once and reject further grabs")
+	board.arm(4.0)
+	board.paused = true
+	board.tick(10.0)
+	board.play(board.rows[0])
+	_expect(board.hits == 0 and outcomes.is_empty(), "Pausing allowed a grab or expired the sweep")
+	board.paused = false
+	board.tick(10.0)
+	board.tick(10.0)
+	board.play(board.rows[0])
+	_expect(board.expired and board.hits == 0 and outcomes == [false], "An expired sweep should lose once and reject further grabs")
+	board.paused = false
+	board.start(false)
+	board.arm(4.0)
+	board.play(1 - board.rows[0])
+	board.tick(10.0)
+	_expect(board.done and not board.expired and outcomes == [false, false], "A decoy should settle the sweep before the clock expires")
 	board.start(true)
-	for chip in 3:
-		board.play(0)
-		_expect(board.hits == chip + 1 and board.done == (chip == 2), "A sweep should collect one chip per press and finish on the third")
+	board.arm(0.0)
+	board.tick(10.0)
+	_expect(board.rows.size() == 3 + level and 0 in board.rows and 1 in board.rows, "A sweep should require both rows")
+	for row in board.rows:
+		board.play(row)
 	board.play(0)
-	_expect(board.hits == 3 and board.won and outcomes == [false, true], "A complete sweep should win exactly once")
+	_expect(board.hits == board.rows.size() and board.won and outcomes == [false, false, true],
+		"A complete untimed sweep should win exactly once")
 	board.free()

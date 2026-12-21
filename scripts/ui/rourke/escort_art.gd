@@ -2,6 +2,7 @@ extends RefCounted
 ## The summons and inventory tray. The host owns the clock, framing
 ## and input. Nothing here advances the encounter or reads the run.
 
+const Display := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
 const Room := preload("res://scripts/games/blackjack/back_room.gd")
 const Cast := preload("res://scripts/games/table_game_visuals.gd")
 const Wardrobe := preload("res://scripts/ui/character_wardrobe.gd")
@@ -29,6 +30,32 @@ static func draw(s: Control, clock: float, search: bool, item: String) -> void:
 			[Room.SHADOW, Color(INK, 0), Color(INK, 0), Room.SHADOW])
 
 
+static func gear(s: Control, clock: float, labels: Dictionary) -> void:
+	_hall(s)
+	Room.wash(s, Rect2(0, 0, 720, 200), Color("#28162bc9"), INK)
+	var spacing := minf(194.0, 698.0 / labels.size())
+	var i := 0
+	for id: String in labels:
+		var x := roundf(360.0 + (i - (labels.size() - 1) * 0.5) * spacing)
+		var card := Rect2(x - spacing * 0.5 + 4, 13, spacing - 8, 174)
+		Room.wash(s, card, Room.BRASS, Room.WALNUT)
+		Room.wash(s, card.grow(-3), GUARD, INK)
+		s.draw_rect(card.grow(-7), Room.BRASS, false)
+		var p := Vector2(x, 76)
+		s.draw_circle(p, 47, Color("#131226"))
+		s.draw_arc(p, 47, 0, TAU, 60, Room.BRASS, 2, true)
+		_item(s, id, p + Vector2(0, 2 * sin(clock * 3 + i)), 78, labels[id][2])
+		_glint(s, p + Vector2(34, -33), 4 + roundi(2 * sin(clock * 4 + i)), Room.GOLD)
+		for line in 2:
+			var text: String = labels[id][line]
+			var width := card.size.x - 18
+			var length := Display.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, 19).x
+			var points := mini(19, floori(19 * width / maxf(1.0, length)))
+			s.draw_string(Display, Vector2(x - width / 2, 144 + 24 * line), text,
+				HORIZONTAL_ALIGNMENT_CENTER, width, points, Room.GOLD if line == 0 else ICE)
+		i += 1
+
+
 static func _box(s: Control, p: Vector2, x: int, y: int, w: int, h: int, color: Color) -> void:
 	s.draw_rect(Rect2(p + Vector2(x, y), Vector2(w, h)), color)
 
@@ -38,11 +65,11 @@ static func _glint(s: Control, p: Vector2, size: int, color: Color) -> void:
 	_box(s, p, -1, -size, 2, size * 2, color)
 
 
-static func _item(s: Control, id: String, center: Vector2, width: float) -> void:
+static func _item(s: Control, id: String, center: Vector2, width: float, asset: String = "") -> void:
 	if id.is_empty():
 		return
 	if not pocket_art.has(id):
-		var path := "res://assets/art/items/%s.png" % id
+		var path := asset if not asset.is_empty() else "res://assets/art/items/%s.png" % id
 		pocket_art[id] = load(path) if ResourceLoader.exists(path) else null
 	var texture := pocket_art[id] as Texture2D
 	if texture:

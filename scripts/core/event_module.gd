@@ -1657,14 +1657,14 @@ func _grand_casino_showdown_walk_choices(payload: Dictionary, run_state: RunStat
 		return []
 	var inventory_items := JsonCoerceScript._copy_array(status.get("inventory", []))
 	var pat_down_config := JsonCoerceScript._copy_dict(payload.get("pat_down", {}))
-	var summary := "Rourke will search you at the door. You can move one item before he does."
+	var summary := "Use your tools in five tricks or skip to the search."
 	var result: Array = []
 	for option_value in JsonCoerceScript._copy_array(walk_config.get("choices", [])):
 		if typeof(option_value) != TYPE_DICTIONARY:
 			continue
 		var option: Dictionary = option_value
 		var method := str(option.get("method", ""))
-		if method == "keep":
+		if method in ["keep", "tricks"]:
 			var keep_choice := option.duplicate(true)
 			keep_choice["showdown_method"] = method
 			keep_choice["item_id"] = ""
