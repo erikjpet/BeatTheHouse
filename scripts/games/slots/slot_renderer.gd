@@ -121,7 +121,8 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 	elif not ready:
 		match str(state.get("slot_outcome_id","")):
 			"token_perfect":
-				msg = "GOLD   /   Bonus unlocked"
+				# Pinball retains the trigger grid when the ball drains.
+				msg = "GOLD   /   Bonus unlocked" if state.get("slot_bonus_trigger_reveal_pending",false) else "Bonus complete"
 				color = GOLD
 			"token_close":
 				msg = "BLUE   /   Bet returned"
