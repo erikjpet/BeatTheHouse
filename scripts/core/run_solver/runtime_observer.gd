@@ -489,12 +489,10 @@ static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary,
 			var position := canvas_bounds.position + Vector2(float(center.get("x", 0)), float(center.get("y", 0)))
 			if bounds.encloses(Rect2(position - target_size * 0.5, target_size)):
 				visible_ids[str(marker.get("id", ""))] = true
-	var menu: Variant = host.city_destinations_menu.get_popup() if host.city_destinations_menu != null else null
 	var listed := {}
-	if menu != null and menu.visible and menu.size.x > 0 and menu.size.y > 0:
-		for index in int(menu.item_count):
-			if not menu.is_item_disabled(index):
-				listed[str(menu.get_item_metadata(index))] = str(menu.get_item_text(index))
+	for button: Button in host.city_map_controls.destinations:
+		if button.is_visible_in_tree() and not button.disabled:
+			listed[button.get_meta("node_id")] = button.accessibility_name
 	var selected := str(map.get("selected_node_id", ""))
 	var preview: bool = host.world_map_detail_popup != null and host.world_map_detail_popup.visible
 	var nodes := []
@@ -524,7 +522,7 @@ static func _visible_map(host: Variant, map: Dictionary, navigation: Dictionary,
 			row["travel_enabled"] = host.world_map_confirm_button != null and not host.world_map_confirm_button.disabled
 		nodes.append(row)
 	return {"current_node_id": map.get("current_node_id", ""), "selected_node_id": selected,
-		"destination_menu_visible": menu != null and menu.visible, "nodes": nodes}
+		"nodes": nodes}
 
 
 static func _run(host: Variant, objective: Dictionary) -> Dictionary:
@@ -797,9 +795,12 @@ static func _buttons(host: Variant, view: Dictionary, room: Dictionary, popup: D
 		if close != null and close.is_visible_in_tree() and not close.disabled:
 			rows.append(_button(str(close.get_path()), str(close.text)))
 	if bool(screen.get("world_map_overlay_visible", false)):
-		for button in [host.world_map_confirm_button, host.city_destinations_menu, host.city_overview_button, host.world_map_close_button]:
-			if button != null and button.visible and not button.disabled:
+		for button in [host.world_map_confirm_button, host.city_map_controls.routes, host.city_map_controls.full, host.world_map_close_button]:
+			if button != null and button.is_visible_in_tree() and not button.disabled:
 				rows.append(_button(str(button.get_path()), str(button.text)))
+		for button: Button in host.city_map_controls.destinations:
+			if button.is_visible_in_tree():
+				rows.append(_button(str(button.get_path()), button.accessibility_name))
 	var choices: Array = view.get("event_popup", {}).get("choices", [])
 	if screen.get("screen") == "EVENT" and popup.get("event_id") == "crew_planning_table":
 		# This planning prompt can show a usable response while other cards scroll.

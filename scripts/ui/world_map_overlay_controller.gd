@@ -40,7 +40,8 @@ var node_activation_serial := 0
 var pressed_node_id: String = ""
 var pressed_node_activation_serial := 0
 var confirm_button_press_active := false
-var navigation_touch_index := -1
+var navigation_touches := {}
+var navigation_pinched := false
 var navigation_pin_id := ""
 
 
@@ -367,6 +368,10 @@ func detail_badges() -> Array:
 
 
 func handle_holder_gui_input(event: InputEvent) -> bool:
+	# Both directions of mouse/touch emulation are enabled for the game.
+	# Only the physical stream owns a city gesture, including its final release.
+	if event.device == InputEvent.DEVICE_ID_EMULATION and _uses_city_navigation():
+		return true
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
 		if mouse_event.pressed and [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN].has(mouse_event.button_index):
@@ -374,7 +379,7 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 			if nodes_layer != null and nodes_layer.has_method("zoom_map"):
 				return bool(nodes_layer.call("zoom_map", zoom_step, mouse_event.position))
 		if mouse_event.button_index == MOUSE_BUTTON_LEFT:
-			if navigation_touch_index >= 0:
+			if not navigation_touches.is_empty():
 				return true
 			if mouse_event.pressed:
 				return _begin_map_gesture(mouse_event.position)
@@ -385,7 +390,7 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 				call_deferred("_finish_pressed_node")
 				return true
 	if event is InputEventMouseMotion and _navigation_drag_in_progress():
-		if navigation_touch_index < 0:
+		if navigation_touches.is_empty():
 			if (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 				_move_map_gesture(event.position)
 			else:
@@ -393,23 +398,41 @@ func handle_holder_gui_input(event: InputEvent) -> bool:
 		return true
 	if event is InputEventScreenTouch:
 		if event.pressed:
-			if navigation_touch_index >= 0 or _navigation_drag_in_progress():
+			if not navigation_touches.is_empty():
+				if navigation_touches.size() == 1 and _uses_city_navigation() and not navigation_touches.has(event.index):
+					_end_map_gesture(event.position, true)
+					navigation_pinched = true
+					navigation_touches[event.index] = event.position
+				return true
+			if _navigation_drag_in_progress():
 				return true
 			if _begin_map_gesture(event.position):
-				navigation_touch_index = event.index
+				navigation_touches[event.index] = event.position
 				return true
-		elif event.index == navigation_touch_index:
-			navigation_touch_index = -1
-			_end_map_gesture(event.position, event.canceled)
+		elif navigation_touches.has(event.index):
+			navigation_touches.erase(event.index)
+			if navigation_touches.is_empty():
+				_end_map_gesture(event.position, event.canceled or navigation_pinched)
+				navigation_pinched = false
+			else:
+				# Continue as a fresh one-finger pan. Neither release can tap a pin.
+				nodes_layer.finish_pinch()
+				nodes_layer.begin_navigation_drag(navigation_touches.values()[0])
 			return true
 		elif not pressed_node_id.is_empty():
 			call_deferred("_finish_pressed_node")
 			return true
-	if event is InputEventScreenDrag and _navigation_drag_in_progress():
-		if event.index == navigation_touch_index:
+	if event is InputEventScreenDrag and navigation_touches.has(event.index):
+		var previous: Vector2 = navigation_touches[event.index]
+		navigation_touches[event.index] = event.position
+		if navigation_touches.size() == 2:
+			var keys := navigation_touches.keys()
+			var other: Vector2 = navigation_touches[keys[1] if keys[0] == event.index else keys[0]]
+			nodes_layer.pinch_map(previous, event.position, other)
+		else:
 			_move_map_gesture(event.position)
 		return true
-	if event is InputEventMagnifyGesture and nodes_layer != null and nodes_layer.has_method("zoom_city"):
+	if event is InputEventMagnifyGesture and navigation_touches.is_empty() and nodes_layer != null and nodes_layer.has_method("zoom_city"):
 		return nodes_layer.zoom_city(1.0 / event.factor, event.position) if event.factor > 0.0 else false
 	return false
 
@@ -464,7 +487,12 @@ func _end_map_gesture(at: Vector2, canceled := false) -> void:
 func cancel_navigation_gesture() -> void:
 	if _navigation_drag_in_progress():
 		_end_map_gesture(Vector2.ZERO, true)
-	navigation_touch_index = -1
+	if navigation_touches.size() == 2:
+		nodes_layer.finish_pinch()
+	if nodes_layer != null and nodes_layer.has_method("finish_orbit"):
+		nodes_layer.finish_orbit()
+	navigation_touches.clear()
+	navigation_pinched = false
 	navigation_pin_id = ""
 
 

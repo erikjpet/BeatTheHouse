@@ -3,7 +3,6 @@ extends RefCounted
 var app: FoundationMain
 var _world_map_room_stamp := PackedInt64Array()
 var world_map_button_relayout_deferred := false
-var _city_destination_rows: Array[String] = []
 
 
 func _init(scene: FoundationMain) -> void:
@@ -178,11 +177,7 @@ func _world_map_focus_controls() -> Array[Control]:
 	var controls: Array[Control] = []
 	if app.world_map_overlay_controller == null or not app.world_map_overlay_controller.has_method("focus_controls"):
 		return controls
-	if is_instance_valid(app.city_destinations_menu) and app.city_destinations_menu.is_visible_in_tree() and not app.city_destinations_menu.disabled:
-		controls.append(app.city_destinations_menu)
-	if is_instance_valid(app.city_view_menu) and app.city_view_menu.is_visible_in_tree():
-		controls.append(app.city_overview_button)
-		controls.append(app.city_view_menu)
+	controls.append_array(app.city_map_controls.focus_controls())
 	for value in app.world_map_overlay_controller.call("focus_controls"):
 		var control := value as Control
 		if control != null:
@@ -413,39 +408,21 @@ func _confirm_meta_world_map_travel() -> Dictionary:
 	return meta_result
 
 
-func _sync_city_destinations(snapshot: Dictionary) -> void:
-	app.city_destinations_menu.visible = snapshot.has("city_seed")
-	if not app.city_destinations_menu.visible:
-		return
-	var menu := app.city_destinations_menu.get_popup()
-	var rows: Array[String] = []
-	var destinations: Array[String] = []
-	for node: Dictionary in snapshot.get("nodes", []):
-		if node.get("id", "") == snapshot.get("current_node_id", "") or not node.get("travel_enabled", false):
-			continue
-		var label := str(node.get("label", node.get("display_name", node.id)))
-		var method := str(node.get("travel_method", ""))
-		destinations.append(node.id)
-		rows.append(label if method.is_empty() else "%s   ·   %s" % [label, method])
-	var rebuild := rows != _city_destination_rows or menu.item_count != destinations.size()
-	if not rebuild:
-		for index in destinations.size():
-			if menu.get_item_metadata(index) != destinations[index]:
-				rebuild = true
-				break
-	if rebuild:
-		_city_destination_rows = rows
-		menu.clear()
-		for index in destinations.size():
-			menu.add_radio_check_item(rows[index])
-			menu.set_item_metadata(index, destinations[index])
-	var selected: String = snapshot.get("selected_node_id", "")
-	for index in destinations.size():
-		var checked := destinations[index] == selected
-		if menu.is_item_checked(index) != checked:
-			menu.set_item_checked(index, checked)
-	app.city_destinations_menu.text = "Destinations (%d)  ▾" % menu.item_count
-	app.city_destinations_menu.disabled = menu.item_count == 0
+func preview_destination(id: String) -> void:
+	if id == app.selected_world_map_node_id and not app._world_map_detail_pending:
+		app.world_map_nodes_layer.fit_selection()
+	else:
+		select_world_map_node(id)
+
+
+func show_overview(whole_city: bool) -> void:
+	app.world_map_overlay_controller.cancel_navigation_gesture()
+	if not app.selected_world_map_node_id.is_empty():
+		app._clear_world_map_selection()
+	if whole_city:
+		app.world_map_nodes_layer.show_whole_city()
+	else:
+		app.world_map_nodes_layer.show_all_stops()
 
 
 func refresh_world_map_overlay(quoted_choice: Dictionary = {}, prepared_snapshot: Dictionary = {}) -> void:
@@ -466,10 +443,8 @@ func refresh_world_map_overlay(quoted_choice: Dictionary = {}, prepared_snapshot
 		app._world_map_detail_pending = false
 		snapshot = app.FoundationTravelViewModelScript.world_map_snapshot(app)
 	app.world_map_layout_snapshot = snapshot
-	_sync_city_destinations(snapshot)
-	app.city_view_menu.visible = snapshot.has("city_seed") and app.world_map_nodes_layer.has_method("adjust_view")
-	app.city_overview_button.visible = app.city_view_menu.visible
 	app.world_map_overlay_controller.sync_canvas_snapshot(snapshot, app.world_map_snapshot_cache_key)
+	app.city_map_controls.refresh(snapshot)
 	app.scene_overlays.sync_world_map_overlay_controller_to_host()
 	app.world_map_overlay_controller.sync_node_buttons(snapshot)
 	var current_label := str(app.run_state.current_environment.get("display_name", "Current room")) if app.run_state != null else "Current room"
@@ -510,13 +485,13 @@ func _world_map_node_ids(snapshot: Dictionary) -> Array:
 func _world_map_title_text(current_label: String) -> String:
 	if app.run_state == null:
 		return ""
-	var title := "Day %d   ·   %s   ·   %s" % [
+	var title := "Day %d  ·  %s\n%s" % [
 		app.run_state.game_day(),
 		app.run_state.clock_display_text(false),
 		current_label,
 	]
 	if app.run_state.delivery_has_active_run():
-		title += " | Courier: %s" % app.run_state.delivery_timing_text()
+		title += "\nCourier  ·  %s" % app.run_state.delivery_timing_text()
 	return title
 
 
