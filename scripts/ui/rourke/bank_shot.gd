@@ -9,7 +9,7 @@ const LIGHT := Color("#fff3cf")
 const JADE := Color("#75ffcd")
 const INK := Color("#100e19")
 const RED := Color("#d2394e")
-const STEPS := [-32, -8, 0, 8, 32]
+const AIM_STEP := 16.0
 
 var rng := RngStream.new()
 var origin := Vector2.ZERO
@@ -54,7 +54,13 @@ func _set_table() -> void:
 	var right := rng.randi_range(492, 648)
 	origin = Vector2(720 - left if _reverse else left, 152)
 	pocket = Vector2(720 - right if _reverse else right, rng.randi_range(107, 148))
-	aim_x = origin.x + (-128 if _reverse else 128)
+	# Start a few presses to either side of the ideal bounce. The closest
+	# button position is at most 8 away on the rail, hence less than 16
+	# away at pocket height, even for the smallest pocket.
+	var fraction := (origin.y - RAIL) / (origin.y + pocket.y - 2 * RAIL)
+	var center := lerpf(origin.x, pocket.x, fraction)
+	var offset := rng.randi_range(56, 80)
+	aim_x = roundf(center) + (offset if rng.randi_range(0, 1) == 1 else -offset)
 	_end = Vector2.ZERO
 	queue_redraw()
 
@@ -62,21 +68,21 @@ func _set_table() -> void:
 func prompt() -> String:
 	if done:
 		return "Both pockets filled." if sunk == 2 else "Chip sunk." if sunk == goal else "Out of shots."
-	return "Bank the chip off the top rail into the gold pocket."
+	return "Point the green arrow at the pocket, then press Shoot."
 
 
 func hint() -> String:
 	if done:
 		return "%d of %d sunk. %s" % [sunk, goal, _message]
-	var cue := "Click or drag to aim, then Shoot." if _message.is_empty() else _message
-	return "%d/%d sunk   ·   %d %s left   ·   %s" % [sunk, goal, shots_left,
+	var cue := "Tap the top rail or use the aim buttons." if _message.is_empty() else _message
+	return "%d of %d in   ·   %d %s left   ·   %s" % [sunk, goal, shots_left,
 		"shot" if shots_left == 1 else "shots", cue]
 
 
 func choices() -> Array[String]:
 	var options: Array[String] = []
 	if not flying and not done:
-		options.assign(["Left 4 ticks", "Left 1 tick", "Shoot", "Right 1 tick", "Right 4 ticks"])
+		options.assign(["Aim left", "Shoot", "Aim right"])
 	return options
 
 
@@ -101,10 +107,10 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func play(index: int) -> void:
-	if paused or flying or done or index < 0 or index >= STEPS.size():
+	if paused or flying or done or index < 0 or index > 2:
 		return
-	if index != 2:
-		_aim(aim_x + STEPS[index])
+	if index != 1:
+		_aim(aim_x + (index - 1) * AIM_STEP)
 		return
 	_dragging = false
 	_bank = Vector2(aim_x, RAIL)
@@ -157,7 +163,7 @@ func _land() -> void:
 	shots_left -= 1
 	if _hit:
 		sunk += 1
-		_message = "Clean bank." if sunk == goal else "Sunk! Line up the next pocket."
+		_message = "Clean bank." if sunk == goal else "One in! Aim the arrow at the next pocket."
 	else:
 		var left := (pocket - _bank).cross(_end - _bank) > 0
 		_message = "Missed left." if left else "Missed right."
@@ -195,12 +201,12 @@ func _draw() -> void:
 		if _end != Vector2.ZERO:
 			draw_dashed_line(_bank, _end, Color("#d58371"), 1, 5)
 			draw_circle(_end, 7, Room.ROSE, false, 2)
-		var guide := bank.move_toward(_endpoint(bank), 72.0)
+		var guide := bank.move_toward(_endpoint(bank), 130.0)
 		draw_dashed_line(origin, bank, LIGHT, 2, 7)
 		draw_dashed_line(bank, guide, JADE, 2, 6)
 		var direction := bank.direction_to(guide)
-		var wing := direction.orthogonal() * 5
-		draw_colored_polygon([guide, guide - direction * 10 + wing, guide - direction * 10 - wing], JADE)
+		var wing := direction.orthogonal() * 7
+		draw_colored_polygon([guide, guide - direction * 14 + wing, guide - direction * 14 - wing], JADE)
 		Room.diamond(self, bank, Vector2(7, 7), LIGHT)
 		Room.diamond(self, bank, Vector2(4, 4), INK)
 		Room.diamond(self, Vector2(aim_x, 13), Vector2(10, 10), INK)
@@ -229,16 +235,12 @@ func _table() -> void:
 	Room.diamond(self, crest, Vector2(51, 32), Color("#185244"))
 	for i in range(-1, 2):
 		Room.diamond(self, crest + Vector2(i * 18, 0), Vector2(6, 17 - 7 * absi(i)), Color("#39735c"))
-	# The warm brass top cushion is the only legal bank. Its small marks are
-	# one fine step apart, with a dark diamond at each large step.
+	# One diamond per press of either aim button.
 	draw_rect(Rect2(20, 4, 680, 20), INK)
 	Room.wash(self, Rect2(22, 6, 676, 15), LIGHT, Room.BRASS)
 	draw_rect(Rect2(23, 19, 674, 2), GOLD)
-	for x in range(32, 696, 8):
-		if x % 32 == 0:
-			Room.diamond(self, Vector2(x, 13), Vector2(4, 5), Room.CARVING)
-		else:
-			draw_rect(Rect2(x, 14, 1, 4), Room.WALNUT)
+	for x in range(32, 696, int(AIM_STEP)):
+		Room.diamond(self, Vector2(x, 13), Vector2(3, 4), Room.CARVING)
 	draw_rect(Rect2(21, 181, 678, 2), Room.BRASS)
 	for i in goal + 1:
 		var x := 360 + (2 * i - goal) * 14

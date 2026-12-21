@@ -80,18 +80,18 @@ func prompt() -> String:
 		return _result
 	var cargo := "the note" if _cargo.is_empty() else _label
 	if _at_desk():
-		return "Hand %s to Crew runner #%d." % [cargo, _tags[_runner]]
-	return "Get %s to Crew runner #%d. Avoid the cameras." % [cargo, _tags[_runner]]
+		return "Give %s to the person wearing #%d." % [cargo, _tags[_runner]]
+	return "Take %s to #%d. Avoid the squares marked X." % [cargo, _tags[_runner]]
 
 
 func hint() -> String:
 	if not _result.is_empty():
 		return "The Crew has your item." if not _cargo.is_empty() else ""
 	if _at_desk():
-		return "Match the number on your parcel to the runner’s badge."
+		return "Pick the person with the same number as your delivery."
 	if _trail.size() == _open.size():
-		return "Last step   ·   Finish in the runner’s lane or one lane away."
-	return "Step %d of %d   ·   Move one tile right, straight or diagonally." % [_trail.size(), _open.size()]
+		return "Last move. Stay within one row of #%d." % _tags[_runner]
+	return "Step %d of %d   ·   Pick a diamond one step to the right. You can move diagonally." % [_trail.size(), _open.size()]
 
 
 func _reachable(lane: int) -> bool:
@@ -108,10 +108,16 @@ func choices() -> Array[String]:
 		for lane in 3:
 			if _reachable(lane):
 				if _at_desk():
-					labels.append("Hand off   #%d" % _tags[lane])
+					labels.append("Give to #%d" % _tags[lane])
+				elif _clear(_trail.size(), lane):
+					labels.append("Move to " + LANES[lane].to_lower())
 				else:
-					labels.append(LANES[lane] + ("" if _clear(_trail.size(), lane) else " · LIT"))
+					labels.append(LANES[lane] + "  ·  Camera")
 	return labels
+
+
+func is_hazard(index: int) -> bool:
+	return not _at_desk() and not _clear(_trail.size(), index + maxi(0, _trail.back() - 1))
 
 
 func play(index: int) -> void:

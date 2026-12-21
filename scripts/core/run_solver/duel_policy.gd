@@ -76,11 +76,9 @@ static func _decide_command(observation: Dictionary, policy: String = "balanced"
 		var overlay: Dictionary = screen.get("overlay_state", {})
 		if grand and str(overlay.get("event_choice_popup_type", "")) == "wager_confirmation":
 			return _confirm_wager(clickable)
-		return _visible_choice(popup, popup.get("choices", []), grand or blackjack, heat,
-			int(public.get("duel_edge_answers", 0)), can_take_floor_payout)
+		return _visible_choice(popup, popup.get("choices", []), grand or blackjack, heat, can_take_floor_payout)
 	if bool(talk.get("visible", false)) and bool(talk.get("expanded", false)):
-		return _visible_choice(talk, clickable.get("talk_choices", []), grand or blackjack, heat,
-			int(public.get("duel_edge_answers", 0)), can_take_floor_payout)
+		return _visible_choice(talk, clickable.get("talk_choices", []), grand or blackjack, heat, can_take_floor_payout)
 	if not blackjack or not (grand or duel):
 		return ""
 	var actions: Array = clickable.get("game_surface_actions", [])
@@ -134,7 +132,7 @@ static func _decide_command(observation: Dictionary, policy: String = "balanced"
 	return _choose_hand(game, policy, hit, stand, double, peek)
 
 
-static func _visible_choice(surface: Dictionary, choices: Array, route_context: bool, heat: int, edge_answers: int, can_take_floor_payout: bool = false) -> String:
+static func _visible_choice(surface: Dictionary, choices: Array, route_context: bool, heat: int, can_take_floor_payout: bool = false) -> String:
 	if not bool(surface.get("render_valid", false)):
 		return WAIT if route_context else ""
 	var event_id := str(surface.get("event_id", ""))
@@ -149,13 +147,14 @@ static func _visible_choice(surface: Dictionary, choices: Array, route_context: 
 	if surface.has("body_complete") and not bool(surface["body_complete"]):
 		return WAIT if route_context else ""
 	if event_id == "the_house_calls":
-		# This policy conserves the stack and takes the disclosed one-chip
-		# pass. It has no access to hidden answers on the skill boards.
-		for choice in ["enter_back_room", "pass_challenge", "face_rourke"]:
+		# Passing a game also commits the reply shown on the offer.
+		for choice in ["pass_challenge", "enter_back_room", "face_rourke"]:
 			if _enabled_choice(choices, choice):
 				return "click_choice %s" % choice
-		if _enabled_choice(choices, "take_the_edge"):
-			return "click_choice " + _interrogation_answer(choices, edge_answers, heat)
+		# The reply picker lists the strongest safe answer first.
+		for reply: Dictionary in choices:
+			if reply.get("id") in ["hold_steady", "talk_down"] and bool(reply.get("enabled", false)):
+				return "click_choice " + str(reply.id)
 		if _enabled_choice(choices, "change_walk_choice"):
 			for review: Dictionary in choices:
 				var id := str(review.get("id", ""))
@@ -178,45 +177,6 @@ static func _visible_choice(surface: Dictionary, choices: Array, route_context: 
 	if route_context and not warning.is_empty() and _enabled_choice(choices, warning):
 		return "click_choice %s" % warning
 	return ""
-
-
-static func _interrogation_answer(choices: Array, edge_answers: int, heat: int) -> String:
-	var scores := {}
-	for choice: Dictionary in choices:
-		if not bool(choice.get("enabled", false)):
-			continue
-		var text := str(choice.get("text", ""))
-		if text.contains("no leverage"):
-			scores[choice.get("id")] = 0
-			continue
-		var close := text.rfind(" leverage)")
-		if close > 0:
-			var start := text.rfind("(", close)
-			var signed := text.substr(start + 1, close - start - 1)
-			if signed.is_valid_int():
-				scores[choice.get("id")] = int(signed)
-	if not scores.has("take_the_edge"):
-		return "take_the_edge"
-	var edge := int(scores["take_the_edge"])
-	var clean := int(scores.get("hold_steady", 0))
-	var social := int(scores.get("talk_down", -99))
-	var safer := "hold_steady" if clean >= social else "talk_down"
-	var safer_score := maxi(clean, social)
-	if not scores.has(safer):
-		return "take_the_edge"
-	# One edge answer already unlocks the extra tells. At low Heat, further
-	# edge answers can grow Rourke's stack more than they add in leverage.
-	if heat >= 0 and heat <= 30 and edge_answers > 0 and safer_score >= edge - 15:
-		return safer
-	# A weakened record at high Heat already gives Rourke harsher terms. Stronger leverage also draws more readable tricks.
-	var compromised := scores.has("hold_steady") and (clean < 0 or (heat >= 60 and clean < 8))
-	if compromised and edge > safer_score:
-		return "take_the_edge"
-	# Raise the threshold after a watched answer.
-	if (edge_answers == 0 and safer_score >= edge - 9) \
-			or (edge_answers > 0 and safer_score >= edge - 12):
-		return safer
-	return "take_the_edge"
 
 
 static func _enabled_choice(choices: Array, expected_id: String) -> bool:

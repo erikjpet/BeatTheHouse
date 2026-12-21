@@ -70,7 +70,6 @@ class Working extends RefCounted:
 	var duel_hands_seen: Dictionary = {}
 	var duel_double_attempted := 0
 	var duel_peeked := 0
-	var duel_edge_answers := 0
 	var duel_reopened_for_hand := 0
 	var duel_exit_waits := 0
 	var ordinary_round_in_progress := false
@@ -133,7 +132,6 @@ class Working extends RefCounted:
 		var alternate := Decision.command_of(progression.decide_rourke(view))
 		if not alternate.is_empty():
 			return alternate
-		view["duel_edge_answers"] = duel_edge_answers
 		var duel := Decision.command_of(DuelPolicy.decide(view, active_policy))
 		if not duel.is_empty():
 			return duel
@@ -184,8 +182,6 @@ class Working extends RefCounted:
 		progression.record_input(command, view)
 		if _at_main_floor_blackjack(view) and command.begins_with("click_action blackjack_deal "):
 			ordinary_round_in_progress = true
-		if command == "click_choice take_the_edge":
-			duel_edge_answers += 1
 		var game: Dictionary = view.get("game", {})
 		if command.begins_with("click_action blackjack_settle "):
 			next_settlement_frame = int(game.get("settlement_frame", 0)) + 48

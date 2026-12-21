@@ -47,21 +47,27 @@ func start(high: bool, reduced: bool) -> void:
 
 
 func prompt() -> String:
-	return "Place the gold card. Get both hands to exactly 21."
+	return "Use the cards in order. Either hand over 21 loses the game."
 
 
 func hint() -> String:
 	if done:
 		return "Two perfect hands." if row.is_empty() and totals == [21, 21] else "Over 21. That hand busts."
-	return "Work left to right. All remaining cards are face up."
+	return "Moving the %d…" % row[0].rank if playing >= 0 else "Which hand should get the highlighted %d?" % row[0].rank
 
 
 func choices() -> Array[String]:
 	var list: Array[String] = []
 	if playing < 0 and not done:
-		list.append("Left   +%d" % row[0].rank)
-		list.append("Right   +%d" % row[0].rank)
+		for side in 2:
+			var total := int(totals[side]) + int(row[0].rank)
+			var outcome := "Over 21" if total > 21 else "Exactly 21" if total == 21 else "New total %d" % total
+			list.append("%s\n%s" % ["Add to left" if side == 0 else "Add to right", outcome])
 	return list
+
+
+func is_hazard(index: int) -> bool:
+	return int(totals[index]) + int(row[0].rank) > 21
 
 
 func play(index: int) -> void:
@@ -125,7 +131,7 @@ func _draw() -> void:
 			offset += 21
 		var tag := "BUST" if total > 21 else "21!" if total == 21 else "Needs %d" % (21 - total)
 		draw_string(Display, Vector2(x, 167), tag, HORIZONTAL_ALIGNMENT_CENTER, 160, 17, GOLD)
-	draw_string(Display, Vector2(180, 42), "Split the deal", HORIZONTAL_ALIGNMENT_CENTER, 360, 21, GOLD)
+	draw_string(Display, Vector2(180, 42), "Cards to place", HORIZONTAL_ALIGNMENT_CENTER, 360, 21, GOLD)
 	var first := Vector2(336 - 32 * (row.size() - 1), 65)
 	for i in row.size():
 		if i > 0 or playing < 0:

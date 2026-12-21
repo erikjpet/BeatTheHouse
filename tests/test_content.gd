@@ -642,6 +642,23 @@ func _check_rourke_stakes(library: ContentLibrary, failures: Array[String]) -> v
 	]
 	for i in choices.size():
 		var choice: String = choices[i]
+		if i == choices.size() - 1:
+			# Resolve a copy without a final side game. Keep the stack above the floor
+			# so the new watched-cheat penalty is visible in the preview.
+			var trial := RunState.new()
+			trial.from_dict(run.to_dict())
+			var config: Dictionary = event.definition.payload.duplicate(true)
+			config.duel_terms.base_stack = 100
+			var edge := event.choice("take_the_edge", trial, trial.current_environment)
+			var before := trial.narrative_flags.duplicate(true)
+			var preview := RunState.CasinoShowdown.preview_answer(trial, edge, config)
+			if trial.narrative_flags != before:
+				failures.append("Previewing the edge committed changes to the run.")
+				return
+			var result := trial.resolve_grand_casino_showdown_interrogation("take_the_edge", config)
+			if not result.get("duel_ready", false) or preview != trial.grand_casino_duel_terms():
+				failures.append("The edge preview did not match the actual opening stacks and terms.")
+				return
 		event.rourke_score = scores[i]
 		var response := event.begin_owned_resolution(run, run.current_environment, choice)
 		if not response.get("result", {}).get("ok", false) or event.rourke_score != 0:

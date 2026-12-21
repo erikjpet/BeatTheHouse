@@ -340,14 +340,16 @@ func _bank_shot() -> void:
 	board.configure_seed(24)
 	board.start(true, true)
 	board._aim(board.origin.x)
-	board.play(2)
+	board.play(1)
 	_expect(board.shots_left == 2 and board.sunk == 0 and outcomes.is_empty(), "A bank miss should spend one attempt")
 	for shot in 2:
-		# Aim at the reflection of the target in the rail.
+		# The nearest button position must work even in the smaller pockets.
 		var image := Vector2(board.pocket.x, 2 * Bank.RAIL - board.pocket.y)
 		var hit := board.origin.lerp(image, (board.origin.y - Bank.RAIL) / (board.origin.y - image.y))
-		board._aim(hit.x)
-		board.play(2)
-	board.play(2)
+		var steps := roundi((hit.x - board.aim_x) / Bank.AIM_STEP)
+		for step in absi(steps):
+			board.play(0 if steps < 0 else 2)
+		board.play(1)
+	board.play(1)
 	_expect(outcomes == [true] and board.sunk == 2 and board.shots_left == 0, "Both banks must count, with one award for the game")
 	board.free()

@@ -4,7 +4,7 @@ extends "res://scripts/ui/rourke/side_game.gd"
 
 const Room := preload("res://scripts/games/blackjack/back_room.gd")
 const DISPLAY := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
-const LABELS := ["Left", "Center", "Right"]
+const LABELS := ["Left", "Middle", "Right"]
 const PAIRS := [Vector2i(0, 1), Vector2i(1, 2), Vector2i(0, 2)]
 const CLARET := Color("#731f36")
 const FLUTING := [Room.GOLD, Room.IVORY, Room.BRASS]
@@ -65,7 +65,7 @@ func _enter(next: Phase) -> void:
 func prompt() -> String:
 	match _phase:
 		Phase.READY:
-			return "Keep your eye on the lucky seven."
+			return "Watch the chip. Follow the cup that covers it."
 		Phase.COVER:
 			return "Rourke covers the chip."
 		Phase.SWAP:
@@ -74,7 +74,7 @@ func prompt() -> String:
 				return "%s and %s will trade places." % [LABELS[pair.x], LABELS[pair.y]]
 			return "Follow the cup hiding the chip."
 		Phase.PICK:
-			return "Which cup hides the lucky seven?"
+			return "Which cup is the chip under?"
 		_:
 			return "You found it!" if _chip == _guess else "The chip was under the %s cup." % LABELS[_chip].to_lower()
 
@@ -88,7 +88,7 @@ func hint() -> String:
 				return "Picture where the chip will land."
 			return "Swap %d of %d" % [_step + 1, _moves.size()]
 		Phase.PICK:
-			return "Replay shows the same moves."
+			return "Pick a cup or watch the same shuffle again for free."
 		_:
 			return "You chose the %s cup." % LABELS[_guess].to_lower()
 
@@ -96,12 +96,12 @@ func hint() -> String:
 func choices() -> Array[String]:
 	match _phase:
 		Phase.READY:
-			return ["Shuffle"]
+			return ["Start shuffle"]
 		Phase.SWAP:
 			if _reduced:
 				return ["Swap %d of %d" % [_step + 1, _moves.size()]]
 		Phase.PICK:
-			return ["Left", "Center", "Right", "Replay"]
+			return ["Left cup", "Middle cup", "Right cup", "Watch again"]
 	return []
 
 

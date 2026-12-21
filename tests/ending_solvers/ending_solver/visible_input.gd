@@ -1,5 +1,6 @@
 extends SceneTree
 
+const DecisionTab := preload("res://scripts/ui/event_decision_tab.gd")
 const MainScene := preload("res://scenes/main.tscn")
 const Fidelity := preload("res://tests/ending_solvers/ending_solver/visible_host.gd")
 const PublicObservation := preload("res://scripts/core/run_solver/public_observation.gd")
@@ -631,6 +632,10 @@ func _button_text_is_fully_rendered(button: Button) -> bool:
 	)
 	if available.x <= 0.0 or available.y <= 0.0:
 		return false
+	if button is DecisionTab and button.detail_size > 0:
+		# The tab draws a wrapped action and a smaller consequence together.
+		var caption := (button as DecisionTab).caption_size(available.x)
+		return caption.x <= available.x + 0.75 and caption.y <= available.y + 0.75
 	var wrap_width := available.x if button.autowrap_mode != TextServer.AUTOWRAP_OFF else -1.0
 	var text_size := font.get_multiline_string_size(
 		button.text,
@@ -853,17 +858,23 @@ func _visible_decision() -> Control:
 
 func _rendered_event_cards(decision: Control) -> Array[Control]:
 	var cards: Array[Control] = []
-	var choices_list := decision.get("actions") as Control if decision != null else app.get("event_choice_popup_choices_list") as Control
-	if not _control_is_rendered(choices_list) or (decision == null and not _control_is_fully_rendered(choices_list)):
+	if decision != null:
+		# Include secondary controls such as Change reply, wherever the
+		# ticket groups them. Only visible buttons are available for input.
+		var buttons: Array[Button] = []
+		_collect_descendant_buttons(decision, buttons)
+		for button in buttons:
+			if _control_is_fully_rendered(button):
+				cards.append(button)
+		return cards
+	var choices_list := app.get("event_choice_popup_choices_list") as Control
+	if not _control_is_fully_rendered(choices_list):
 		return cards
 	for child in choices_list.get_children():
 		var card := child as Control
 		if not _control_is_fully_rendered(card):
-			if decision != null:
-				continue
 			return []
-		if decision == null or card is Button:
-			cards.append(card)
+		cards.append(card)
 	return cards
 
 

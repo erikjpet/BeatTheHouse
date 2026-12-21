@@ -9,6 +9,9 @@ const GOLD := Color("#dfb875")
 const INSET := 18
 var dye: Color
 var confirm := 0.0
+# A ticket can give an action a smaller second line while retaining the
+# full native button caption for assistive technology and input readers.
+var detail_size := 0
 
 
 func _init(caption: String, index: int) -> void:
@@ -40,9 +43,18 @@ func unwrapped_width() -> float:
 
 
 func fit_height(width: float, touch_height: float) -> void:
+	custom_minimum_size.y = ceilf(maxf(touch_height, caption_size(width - 2 * INSET).y + 16))
+
+
+func caption_size(width: float) -> Vector2:
 	var points := get_theme_font_size("font_size")
-	var lines := DISPLAY.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, maxf(1, width - 2 * INSET), points)
-	custom_minimum_size.y = ceilf(maxf(touch_height, lines.y + 16))
+	var heading := text.get_slice("\n", 0) if detail_size > 0 else text
+	var extent := DISPLAY.get_multiline_string_size(heading, HORIZONTAL_ALIGNMENT_CENTER, maxf(1, width), points)
+	if detail_size > 0:
+		var note := text.substr(heading.length() + 1)
+		var detail := ThemeDB.fallback_font.get_multiline_string_size(note, HORIZONTAL_ALIGNMENT_CENTER, maxf(1, width), detail_size)
+		extent = Vector2(maxf(extent.x, detail.x), extent.y + 3 + detail.y)
+	return extent
 
 
 func _draw() -> void:
@@ -69,8 +81,13 @@ func _draw() -> void:
 		draw_circle(stud - Vector2(0.6, 0.6), 1, CREAM)
 	var points := get_theme_font_size("font_size")
 	var width := size.x - 2 * INSET
-	var extent := DISPLAY.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, width, points)
-	var baseline := roundf(r.get_center().y - extent.y * 0.5 + DISPLAY.get_ascent(points))
-	draw_multiline_string(DISPLAY, Vector2(INSET, baseline), text, HORIZONTAL_ALIGNMENT_CENTER, width, points, -1, ink)
+	var top := roundf(r.get_center().y - caption_size(width).y * 0.5)
+	var heading := text.get_slice("\n", 0) if detail_size > 0 else text
+	draw_multiline_string(DISPLAY, Vector2(INSET, roundf(top + DISPLAY.get_ascent(points))), heading, HORIZONTAL_ALIGNMENT_CENTER, width, points, -1, ink)
+	if detail_size > 0:
+		var note := text.substr(heading.length() + 1)
+		var font := ThemeDB.fallback_font
+		top += DISPLAY.get_multiline_string_size(heading, HORIZONTAL_ALIGNMENT_CENTER, width, points).y + 3
+		draw_multiline_string(font, Vector2(INSET, roundf(top + font.get_ascent(detail_size))), note, HORIZONTAL_ALIGNMENT_CENTER, width, detail_size, -1, ink)
 	if confirm > 0.0 or (has_focus() and get_viewport().gui_get_focus_owner() == self):
 		draw_rect(r.grow(-1), CREAM, false, 2)

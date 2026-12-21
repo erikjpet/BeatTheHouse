@@ -687,7 +687,14 @@ func _check_rourke_summons(app) -> String:
 func _check_rourke_showdown(app) -> String:
 	const TRASH := "trash_item__marked_cards"
 	var run: RunState = app.run_state
-	var choice := _rourke_choice_button(app, TRASH)
+	var choice := _rourke_choice_button(app, "trash_item__xray_glasses")
+	if choice == null:
+		return "The walk did not offer to remove the surveillance gear first."
+	var next := _rourke_choice_button(app, "next_items")
+	if next == null:
+		return "The walk lost the remaining inventory choices."
+	next.pressed.emit()
+	choice = _rourke_choice_button(app, TRASH)
 	if choice == null:
 		return "The walk did not show the carried Marked Cards."
 	choice.pressed.emit()
@@ -695,12 +702,12 @@ func _check_rourke_showdown(app) -> String:
 		return "Choosing an item changed the inventory before confirming."
 	if _rourke_choice_button(app, "change_walk_choice") == null:
 		return "Selecting the discard skipped the review controls."
-	if not await _press_rourke_choice(app, TRASH):
+	if not await _skip_rourke_game(app):
 		return "Could not confirm the walk choice."
 	var search: Dictionary = run.narrative_flags.get("grand_casino_showdown_pat_down", {})
 	if run.carries_item("marked_cards") or run.carries_item("xray_glasses") or search.get("tier") != "serious":
 		return "The search did not confiscate the surveillance gear after the discard."
-	if not await _press_rourke_choice(app, "face_rourke"):
+	if not await _skip_rourke_game(app):
 		return "Could not take the chair after the search."
 	if run.current_environment.get("archetype_id") != RunState.GRAND_CASINO_BACK_ROOM_ARCHETYPE_ID:
 		return "Rourke did not question the player in the Back Room."
@@ -709,12 +716,25 @@ func _check_rourke_showdown(app) -> String:
 	app.save_service.wait_for_async_save()
 	var resumed: bool = app.save_service.save_run(run, app.autosave_slot_id) == OK and app.load_foundation_run()
 	app.autosave_slot_id = travel_slot
-	if not resumed or _rourke_choice_button(app, "hold_steady") == null:
-		return "Continue did not reopen the saved interrogation."
-	for i in range(3):
-		if not await _press_rourke_choice(app, "hold_steady"):
-			return "Rourke stopped before recording all three answers."
+	if not resumed or _rourke_choice_button(app, "pass_challenge") == null:
+		return "Continue did not reopen the saved interrogation with a playable offer."
 	run = app.run_state
+	var edit := _rourke_choice_button(app, "change_answer")
+	if edit == null:
+		return "The suggested reply could not be changed."
+	edit.pressed.emit()
+	var different_reply := _rourke_choice_button(app, "talk_down")
+	if different_reply == null:
+		return "Rourke did not offer alternate answers."
+	different_reply.pressed.emit()
+	if not run.narrative_flags.grand_casino_showdown_interrogation_answers.is_empty():
+		return "Previewing a reply counted as answering before the game."
+	for i in range(3):
+		if not await _skip_rourke_game(app):
+			return "Rourke stopped before recording all three answers."
+	var answers: Array = run.narrative_flags.grand_casino_showdown_interrogation_answers
+	if answers.size() != 3 or answers[0].choice_id != "talk_down" or answers[1].choice_id != "hold_steady" or answers[2].choice_id != "hold_steady":
+		return "Skipping failed to commit the chosen reply or restore the safe suggestion on the next question."
 	var blackjack: GameModule = app.current_game
 	if blackjack == null or not run.grand_casino_duel_active():
 		return "The interrogation did not open the blackjack table."
@@ -973,15 +993,9 @@ func _check_rourke_late_challenge(blackjack: GameModule) -> bool:
 	return session["player_hands"][0]["cards"] == [three, four, six] and session["shoe"] == [two] and session["cards_consumed"] == 5
 
 
-func _press_rourke_choice(app, choice_id: String) -> bool:
-	var choice := _rourke_choice_button(app, choice_id)
-	if choice == null:
-		return false
+func _skip_rourke_game(app) -> bool:
 	var skip := _rourke_choice_button(app, "pass_challenge")
-	if skip == null:
-		choice.pressed.emit()
-		skip = _rourke_choice_button(app, "pass_challenge")
-	if skip == null:
+	if skip == null or _rourke_choice_button(app, "play_challenge") == null or _rourke_choice_button(app, "raise_stakes") == null:
 		return false
 	skip.pressed.emit()
 	# Finish the accepted action independently of presentation time.

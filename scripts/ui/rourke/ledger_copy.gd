@@ -15,21 +15,21 @@ static func question(run: RunState, status: Dictionary) -> String:
 		"cheat_evidence":
 			return "“My report says cheating. What would you call it?”"
 		"attention":
-			return "“My people keep asking about you. What do I tell them?”"
+			return "“What should I tell my guards about you?”"
 		"open_debt":
 			return "“You owe somebody. Is that why you’re here?”"
 		"drunk":
 			return "“You’ve been drinking. Still trust your count?”"
 		"prior_cameo":
-			return "“Your name’s crossed my desk before. Recognize mine?”"
+			return "“Remember the last time we met?”"
 		"card_ineligible":
-			return "“Linda closed your Players Card file. Care to tell me why?”"
+			return "“Why did Linda close your Players Card file?”"
 		"clean_record":
 			return "“One clean game. What am I missing?”" if games == 1 else "“%d clean games. What am I missing?”" % games
 		"linda_standing":
 			return "“Linda knows your name. Would she put money on you?”"
 		"crew_ties":
-			return "“Who in the Crew would put up their own chips for you?”"
+			return "“Would the Crew bet on you?”"
 		"heat_ledger":
 			return "“Your Heat hit %d. Did you think I’d let it pass?”" % run.suspicion_level()
 		"winnings_ledger":
@@ -48,15 +48,26 @@ static func question(run: RunState, status: Dictionary) -> String:
 	return "“What should I put down for the record?”"
 
 
-static func answer(choice: Dictionary) -> String:
-	var label := str(choice.get("label", ""))
-	match str(choice.get("id", "")):
-		"hold_steady":
-			label = "Hold steady"
-		"talk_down":
-			label = "Name your people"
-		"take_the_edge":
-			label = "Cheat for an edge"
-	var strength := int(choice["strength"])
-	var effect := "no leverage" if strength == 0 else "%+d leverage" % strength
-	return "%s\n(%s)" % [label, effect]
+# The dialogue is a draft until the player plays or skips the game.
+static func reply(evidence: String, id: String) -> String:
+	if id == "take_the_edge":
+		return "Try to cheat"
+	if id == "talk_down":
+		match evidence:
+			"crew_ties": return "“Go ask the Crew.”"
+			"linda_standing", "card_ineligible": return "“Ask Linda yourself.”"
+			"open_debt": return "“My friends have my back.”"
+		return "“Ask around. People know me.”"
+	match evidence:
+		"watched_cheat", "cheat_evidence": return "“Check the footage.”"
+		"attention": return "“I’m here to play.”"
+		"open_debt": return "“I pay my own debts.”"
+		"drunk": return "“I can still count.”"
+		"prior_cameo": return "“I remember.”"
+		"card_ineligible": return "“Check my file.”"
+		"clean_record": return "“Nothing. I play fair.”"
+		"linda_standing", "crew_ties": return "“I bet on myself.”"
+		"heat_ledger": return "“I knew you’d notice.”"
+		"winnings_ledger": return "“I came to beat you.”"
+		"table_ledger": return "“Let’s play one here.”"
+	return "“My record speaks for itself.”"

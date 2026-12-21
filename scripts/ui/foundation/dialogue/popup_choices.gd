@@ -414,6 +414,9 @@ func event_choice_focus_controls() -> Array[Control]:
 	if app.event_choice_popup_choices_list == null:
 		return controls
 	var container: Control = decision.actions if decision != null else app.event_choice_popup_choices_list
+	if escort != null:
+		# Include the secondary item / reply control above the game buttons.
+		container = escort.panel.stack
 	for node in container.find_children("*", "Control", true, false):
 		var control := node as Control
 		if control == null or not control.is_visible_in_tree() or control.focus_mode == Control.FOCUS_NONE:

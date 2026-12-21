@@ -52,7 +52,7 @@ func _initialize() -> void:
 		_check_duel_final_wager(),
 		_check_duel_visible_card_odds(),
 		_check_duel_floor_payout(),
-		_check_showdown_leverage(),
+		_check_showdown_replies(),
 		_check_cabinet_confirmation(),
 		_check_count_pressure(),
 		_check_wording(),
@@ -233,8 +233,8 @@ func _check_duel_visible_card_odds() -> bool:
 func _check_duel_floor_payout() -> bool:
 	var popup := {"render_valid": true, "event_id": "whale_sighting"}
 	var choices := [{"id": "tail", "enabled": true}, {"id": "fade", "enabled": true}]
-	if DuelPolicy._visible_choice(popup, choices, true, 20, 0, true) != "click_choice fade" \
-		or DuelPolicy._visible_choice(popup, choices, true, 5, 0) != "click_choice fade":
+	if DuelPolicy._visible_choice(popup, choices, true, 20, true) != "click_choice fade" \
+		or DuelPolicy._visible_choice(popup, choices, true, 5) != "click_choice fade":
 		return false
 	popup["visible"] = true
 	popup["choices"] = choices
@@ -251,14 +251,27 @@ func _check_duel_floor_payout() -> bool:
 	return brain._ending_command(view) == "click_choice fade"
 
 
-func _check_showdown_leverage() -> bool:
-	var choices := [
-		{"id": "hold_steady", "enabled": true, "text": "Hold steady (-3 leverage)"},
-		{"id": "talk_down", "enabled": true, "text": "Name your people (+8 leverage)"},
-		{"id": "take_the_edge", "enabled": true, "text": "Take the edge (+13 leverage)"},
+func _check_showdown_replies() -> bool:
+	var brain := RourkeBrain.Working.new()
+	var popup := {"visible": true, "render_valid": true, "event_id": "the_house_calls"}
+	var view := {"event_popup": popup, "environment": {"archetype_id": "grand_casino"}}
+	popup["choices"] = [
+		{"id": "play_challenge", "enabled": true},
+		{"id": "raise_stakes", "enabled": true},
+		{"id": "change_answer", "enabled": true},
+		{"id": "pass_challenge", "enabled": true},
 	]
-	return DuelPolicy._interrogation_answer(choices, 0, 62) == "take_the_edge" \
-		and DuelPolicy._interrogation_answer(choices, 1, 4) == "talk_down"
+	if brain._ending_command(view) != "click_choice pass_challenge":
+		return false
+	popup["choices"] = [
+		{"id": "talk_down", "enabled": true},
+		{"id": "hold_steady", "enabled": true},
+		{"id": "take_the_edge", "enabled": true},
+	]
+	if brain._ending_command(view) != "click_choice talk_down":
+		return false
+	popup["choices"].reverse()
+	return brain._ending_command(view) == "click_choice hold_steady"
 
 
 func _check_cabinet_confirmation() -> bool:

@@ -62,33 +62,32 @@ func _tell() -> int:
 func prompt() -> String:
 	match _phase:
 		Phase.READY:
-			return "Two taps? Shoe. Thumb stays under? Hidden card."
+			return "Look to the right. After he deals, pick what you saw."
 		Phase.DEALING:
-			return "Watch the shoe, then his thumb."
+			return "Watch the stack on the right, then the card in the middle."
 		Phase.CALL:
 			if _reduced:
 				return ["Both cards slid out. He let go right away.",
-					"He tapped the stack into line twice.",
+					"He tapped the stack twice.",
 					"His thumb stayed under the face-down card."][_tell()]
-			return "What did Rourke do?"
-	var result := "Right. " if _correct else "Missed it. "
-	return result + ["Clean deal. He let go of both cards.",
-		"Shoe. He squared the stack twice.",
-		"Hidden card. His thumb stayed underneath."][_tell()]
+			return "What did you see?"
+	if _high and _correct and not _won:
+		return "You got the second deal right but missed the first."
+	var result := "Correct. " if _correct else "Missed it. "
+	return result + ["He did neither.", "He tapped twice.",
+		"His thumb stayed under the card."][_tell()]
 
 
 func hint() -> String:
 	match _phase:
 		Phase.READY:
-			return "Neither? Clean deal. Get both reads right." if _high else "Neither? Clean deal. Replay any time."
+			return "Look for two taps or a thumb under a card. " + ("Get both deals right." if _high else "You can replay.")
 		Phase.DEALING, Phase.CALL:
-			return ("Deal %d of 2   ·   " % (_round + 1) if _high else "") + "Replay is free."
+			return ("Deal %d of 2   ·   " % (_round + 1) if _high else "") + "Two taps on the stack, a thumb under a card, or neither?"
 		Phase.REVIEW:
-			return "Ready to read his second deal?"
-	if _high and _correct and not _won:
-		return "You caught the second deal but missed the first."
-	return ["Play on when there’s no tell.", "Challenge the shoe to stop a stacked deck.",
-		"Challenge the hidden card to stop a swap."][_tell()]
+			return "Watch the second deal when you’re ready."
+	return ["He dealt both cards and let go.", "Two taps can mean he picked which cards come next.",
+		"He can swap a card while his thumb is under it."][_tell()]
 
 
 func choices() -> Array[String]:
@@ -97,7 +96,7 @@ func choices() -> Array[String]:
 		Phase.READY:
 			options.append("Watch deal")
 		Phase.CALL:
-			options.assign(["Clean deal", "Shoe", "Hidden card", "Replay"])
+			options.assign(["Neither", "Two taps", "Thumb under card", "Watch again"])
 		Phase.REVIEW:
 			options.append("Watch deal 2")
 	return options

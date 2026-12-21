@@ -218,7 +218,12 @@ The showdown is saveable at every phase. Every random choice uses a named
 ### Phase 1: Walk
 
 The player can keep everything, trash one item, or hand one item to the
-Crew if they established Crew ties earlier in the run.
+Crew if they established Crew ties earlier in the run. When the guards would
+take something, show one item at a time, starting with the one that best
+reduces the search penalty. Show what the guards would still take before
+the player chooses. If the pockets are clear, go straight to the first game
+with an option to review any carried items.
+
 Blind Spots ends with a numbered handoff to a Crew runner. If the player
 chose to stash an item, show that item. Otherwise the runner takes a note.
 Only the pocket choice transfers inventory. Winning hides a discard.
@@ -243,7 +248,12 @@ The search classifies actual carried ids:
 
 Three evidence beats are selected from the real run ledger: watched/ordinary
 cheats, attention, debt, drink, cameos, card status, clean games, Linda
-standing, Crew ties, heat, winnings, and games played. Each answer is saved.
+standing, Crew ties, heat, winnings, and games played. Each game offer shows
+Rourke’s question and suggests the strongest reply that avoids cheating.
+**Change reply** compares starting chips for each answer using the facts
+so far, including any new evidence from cheating. Future games and answers
+can change those amounts. Previewing a reply spends nothing and records no
+evidence. Playing to a result or skipping saves the displayed reply.
 
 - `hold_steady` leans on clean play and held-item support.
 - `talk_down` leans on Linda/Crew support and is weakened by drink/debt.
@@ -286,18 +296,20 @@ Rourke speaks through the sequence and his table dialogue.
 
 The escort uses the same felt counter, paper ticket, animated seal and
 cloth choice tabs as the floor interruptions. The ticket tracks both sides'
-opening bonuses. The player chooses a stake separately for each game.
+opening bonuses. Each of the five offers leads with a goal, then shows
+Normal, Hard and Skip together. Each button shows who gets the chips.
+The result shows the winner and the running bonuses.
 
-| Game | Standard | High stakes |
+| Game | Normal | Hard |
 | --- | --- | --- |
 | Blind Spots | Take three steps past the cameras and pass to the runner with the matching number. | Take five steps through a second fork before the pass. |
 | Under Cover | Follow the lucky seven through two swaps. | Follow four faster swaps. |
 | Bank Shot | Bank a chip off the brass rail into the gold pocket in two shots. | Sink two pockets in three shots. Switch sides after the first hit. |
 | Two Hands | Place three cards to make two totals of 21. | Split five cards between the hands. |
-| Read the Deal | Recognize one deal from the shoe or thumb tell, or call it clean. | Read two different deals correctly. |
+| Read the Deal | Watch for two taps, a thumb held under a card, or neither. | Read two different deals correctly. |
 
-Standard awards four chips to the player for a win or three to Rourke for a
-miss. High stakes doubles both amounts. Passing pays Rourke one chip. Neither
+Normal awards four chips to the player for a win or three to Rourke for a
+miss. Hard doubles both amounts. Skipping pays Rourke one chip. Neither
 side loses chips from its existing stack. There is no deadline to answer.
 The cups and deal can be replayed. Reduced motion gives the player control
 of each swap, resolves the same bank path instantly and shows the tell as a

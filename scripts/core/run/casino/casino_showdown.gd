@@ -204,31 +204,44 @@ static func resolve_walk(run: RunState, method: String, item_id: String, config:
 	return {"ok": true, "message": "%s %s" % [message, str(pat_down.get("message", ""))], "status": run.grand_casino_showdown_status(config)}
 
 
+static func _answer(run: RunState, choice_id: String, config: Dictionary) -> Dictionary:
+	var choice: Dictionary = {}
+	for option in run.grand_casino_showdown_interrogation_choices(config):
+		if option is Dictionary and option.get("id") == choice_id:
+			choice = option
+			break
+	if choice.is_empty():
+		return {}
+	var interrogation := run.grand_casino_showdown_interrogation_status(config)
+	return {
+		"beat": int(interrogation.get("beat_index", 0)) + 1,
+		"evidence_id": str(interrogation.get("evidence_id", "")),
+		"choice_id": choice_id,
+		"strength": int(choice.get("strength", 0)),
+		"pressure_modifier": int(choice.get("pressure_modifier", 0)),
+		"fact_modifier": int(choice.get("fact_modifier", 0)),
+	}
+
+
+static func preview_answer(run: RunState, choice: Dictionary, config: Dictionary) -> Dictionary:
+	if not run.narrative_flags.get("grand_casino_showdown_active", false):
+		return {}
+	var candidate := _answer(run, str(choice.get("id", "")), config)
+	return {} if candidate.is_empty() else _build_duel_terms(run, config, candidate)
+
+
 static func resolve_interrogation(run: RunState, choice_id: String, config: Dictionary = {}) -> Dictionary:
 	if not bool(run.narrative_flags.get("grand_casino_showdown_active", false)) or str(run.narrative_flags.get("grand_casino_showdown_step", "")) != RunState.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION:
 		return {"ok": false, "message": "Rourke is not waiting on that answer."}
-	var selected_choice: Dictionary = {}
-	for choice_value in run.grand_casino_showdown_interrogation_choices(config):
-		if typeof(choice_value) == TYPE_DICTIONARY and str((choice_value as Dictionary).get("id", "")) == choice_id:
-			selected_choice = (choice_value as Dictionary).duplicate(true)
-			break
-	if selected_choice.is_empty():
+	var answer := _answer(run, choice_id, config)
+	if answer.is_empty():
 		return {"ok": false, "message": "That answer is not available."}
-	var interrogation := run.grand_casino_showdown_interrogation_status(config)
-	var beat_index := maxi(0, int(interrogation.get("beat_index", 0)))
-	_record_score(run, "answer_%d" % (beat_index + 1), config)
-	var answer := {
-		"beat": beat_index + 1,
-		"evidence_id": str(interrogation.get("evidence_id", "")),
-		"choice_id": choice_id,
-		"strength": int(selected_choice.get("strength", 0)),
-		"pressure_modifier": int(selected_choice.get("pressure_modifier", 0)),
-		"fact_modifier": int(selected_choice.get("fact_modifier", 0)),
-	}
+	var beat := int(answer.beat)
+	_record_score(run, "answer_%d" % beat, config)
 	var answers := JsonCoerceScript._copy_array(run.narrative_flags.get("grand_casino_showdown_interrogation_answers", []))
 	answers.append(answer)
 	run.narrative_flags["grand_casino_showdown_interrogation_answers"] = answers
-	run.narrative_flags["grand_casino_showdown_interrogation_beat"] = beat_index + 1
+	run.narrative_flags["grand_casino_showdown_interrogation_beat"] = beat
 	run.narrative_flags["grand_casino_showdown_pressure_choice"] = choice_id
 	if choice_id == "take_the_edge":
 		run.narrative_flags["grand_casino_showdown_edge_taken"] = true
@@ -238,14 +251,14 @@ static func resolve_interrogation(run: RunState, choice_id: String, config: Dict
 	run.log_story({
 		"type": "grand_casino_showdown_interrogation",
 		"event_id": RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID,
-		"beat": beat_index + 1,
+		"beat": beat,
 		"evidence_id": str(answer.get("evidence_id", "")),
 		"choice_id": choice_id,
 		"strength": int(answer.get("strength", 0)),
 		"message": "Rourke records the answer like it was always evidence.",
 	})
 	var evidence_ids := JsonCoerceScript._copy_array(run.narrative_flags.get("grand_casino_showdown_interrogation_evidence", []))
-	if beat_index + 1 < evidence_ids.size():
+	if beat < evidence_ids.size():
 		var next_status := run.grand_casino_showdown_interrogation_status(config)
 		return {
 			"ok": true,
@@ -444,15 +457,25 @@ static func prepare_interrogation(run: RunState, config: Dictionary) -> void:
 	run.narrative_flags["grand_casino_showdown_step"] = RunState.GRAND_CASINO_SHOWDOWN_STEP_INTERROGATION
 
 
-static func _build_duel_terms(run: RunState, config: Dictionary) -> Dictionary:
+static func _build_duel_terms(run: RunState, config: Dictionary, candidate: Dictionary = {}) -> Dictionary:
 	var snapshot := run._grand_casino_showdown_fact_snapshot()
 	var key := GrandCasinoShowdownModelScript.TIMING_FLAG
 	snapshot[key] = run.narrative_flags.get(key, {})
+	var answers := JsonCoerceScript._copy_array(run.narrative_flags.get("grand_casino_showdown_interrogation_answers", []))
+	var evidence := JsonCoerceScript._copy_array(run.narrative_flags.get("grand_casino_showdown_interrogation_evidence", []))
+	if not candidate.is_empty():
+		answers.append(candidate)
+		evidence = evidence.slice(0, answers.size())
+		# The answer uses the current facts. Rourke sets the terms after seeing the edge.
+		if candidate.choice_id == "take_the_edge":
+			snapshot["watched_cheat"] = true
+			snapshot["cheat_evidence"] = true
+			snapshot["modifiers"] = run._grand_casino_run_facade._grand_casino_showdown_modifier_breakdown("take_the_edge")
 	return GrandCasinoShowdownModelScript.build_duel_terms(
 		snapshot,
 		JsonCoerceScript._copy_dict(run.narrative_flags.get("grand_casino_showdown_pat_down", {})),
-		JsonCoerceScript._copy_array(run.narrative_flags.get("grand_casino_showdown_interrogation_answers", [])),
-		JsonCoerceScript._copy_array(run.narrative_flags.get("grand_casino_showdown_interrogation_evidence", [])),
+		answers,
+		evidence,
 		JsonCoerceScript._copy_dict(config.get("duel_terms", {}))
 	)
 

@@ -23,6 +23,11 @@ func _process(delta: float) -> void:
 		advance(delta)
 
 
+# Flag only dangers already visible on the board.
+func is_hazard(_index: int) -> bool:
+	return false
+
+
 func target_at(_point: Vector2) -> int:
 	return -1
 
