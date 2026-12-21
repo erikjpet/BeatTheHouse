@@ -275,6 +275,16 @@ the pat-down step hosts the first trick and the interrogation step hosts
 the other four. Older saves keep the original draw, any search costs and
 earned bonuses. A recorded legacy answer leads straight to the table.
 
+### Endless Rush
+
+On the Home practice console, Endless Rush uses the same eight games and
+controls. No items, attempts, chips or results carry between practice and the
+story. The first round is Easy. Shuffle each group of eight without repeats
+across the boundary and increase the share of Wild games in later groups.
+The first miss or timeout ends play. Show the streak and the best streak
+for this session, with controls to play again or return to the console.
+Entering a custom console seed makes the starting sequence repeatable.
+
 ### Heads-up blackjack duel
 
 The duel is a boss-configured use of the existing blackjack module. It lasts

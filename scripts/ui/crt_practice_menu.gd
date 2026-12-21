@@ -131,6 +131,7 @@ var _variant_selectors: HBoxContainer
 var _variant_pages: VBoxContainer
 var _variant_choices := {}
 var _duel_button: Button
+var _rush_button: Button
 var _launch_waiting := false
 var _generation_panel: PanelContainer
 var _seed_input: LineEdit
@@ -226,11 +227,12 @@ func _build_game_select() -> void:
 	_display_root.add_child(heading)
 	var grid := GridContainer.new()
 	grid.name = "GameSelectGrid"
-	grid.position = Vector2(46, 154)
-	grid.size = Vector2(676, 304)
+	# Keep the three rows of cabinets clear of the two practice modes.
+	grid.position = Vector2(46, 152)
+	grid.size = Vector2(676, 248)
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.add_theme_constant_override("v_separation", 7)
 	_display_root.add_child(grid)
 	for game_id_value in _host._implemented_game_ids():
 		var game_id := str(game_id_value)
@@ -245,6 +247,7 @@ func _build_game_select() -> void:
 		button.custom_minimum_size = Vector2(163, 0)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		button.clip_text = true
 		_host._set_control_font_size(button, 8)
 		button.icon = _host._texture_for_image_asset_path(str(definition.get("asset_path", "")))
 		button.expand_icon = true
@@ -262,34 +265,33 @@ func _build_game_select() -> void:
 		icon.texture = button.icon
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.position = Vector2(57, 9)
-		icon.size = Vector2(46, 40)
+		icon.position = Vector2(59, 7)
+		icon.size = Vector2(42, 32)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		button.add_child(icon)
 		var caption := _label(button.text, 15, VisualStyle.SOFT)
 		caption.name = "NameLabel"
-		caption.position = Vector2(7, 50)
-		caption.size = Vector2(146, 40)
-		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		caption.max_lines_visible = 2
-		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		button.add_child(caption)
+		_fit_cartridge_label(caption, Rect2(7, 39, 146, 34))
 		_game_buttons[game_id] = button
 		_game_order.append(game_id)
-	var cartridge := _label("1 PLAYER\nPRACTICE ONLY", 17, VisualStyle.CYAN_2)
+	var cartridge := _label("1 PLAYER\nPRACTICE ONLY", 14, VisualStyle.CYAN_2)
 	cartridge.name = "PracticeCartridgeStamp"
-	cartridge.custom_minimum_size = Vector2(163, 0)
-	cartridge.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cartridge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cartridge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cartridge.max_lines_visible = 2
-	grid.add_child(cartridge)
+	_display_root.add_child(cartridge)
+	_fit_cartridge_label(cartridge, Rect2(46, 407, 163, 52))
 	var duel_label: String = _host.game_test_variants("blackjack")["rourke_duel"]
-	_duel_button = _screen_button(duel_label, "Launch_rourke_duel", _launch_game.bind("blackjack", "rourke_duel"))
-	_duel_button.position = Vector2(218, 403)
-	_duel_button.size = Vector2(503, 46)
+	_duel_button = _screen_button(duel_label.get_slice(" · ", 0), "Launch_rourke_duel", _launch_game.bind("blackjack", "rourke_duel"))
+	_duel_button.tooltip_text = duel_label
+	_duel_button.accessibility_name = duel_label
+	_duel_button.position = Vector2(217, 407)
+	_duel_button.size = Vector2(248, 52)
 	_display_root.add_child(_duel_button)
+	_rush_button = _screen_button("Endless Rush", "Launch_endless_rush", _launch_rush)
+	_rush_button.position = Vector2(473, 407)
+	_rush_button.size = Vector2(249, 52)
+	_rush_button.add_theme_stylebox_override("normal", VisualStyle.pixel_box(Color("#203445"), VisualStyle.TEAL, 2))
+	_display_root.add_child(_rush_button)
 	var seed_caption := _label("SEED", 13, VisualStyle.CYAN_2)
 	seed_caption.position = Vector2(50, 488)
 	seed_caption.size = Vector2(54, 28)
@@ -320,6 +322,20 @@ func _build_game_select() -> void:
 	status.clip_text = true
 	_display_root.add_child(status)
 	_host.game_test_status_label = status
+
+
+func _fit_cartridge_label(label: Label, bounds: Rect2) -> void:
+	# This is a fixed-resolution screen. Fit long names after font scaling
+	# without letting a caption spill into the controls in the next row.
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var fit := func() -> void:
+		var extent := label.get_combined_minimum_size().max(Vector2.ONE)
+		var factor := minf(1.0, minf(bounds.size.x / extent.x, bounds.size.y / extent.y))
+		label.size = extent
+		label.scale = Vector2.ONE * factor
+		label.position = (bounds.get_center() - extent * factor * 0.5).round()
+	label.minimum_size_changed.connect(fit)
+	fit.call()
 
 
 func _build_generation_panel() -> void:
@@ -415,6 +431,8 @@ func _screen_button(text_value: String, node_name: String, action: Callable) -> 
 	button.add_theme_stylebox_override("pressed", VisualStyle.pixel_box(Color("#473355"), VisualStyle.YELLOW, 2))
 	button.add_theme_stylebox_override("focus", VisualStyle.pixel_box(Color("#473355"), VisualStyle.YELLOW, 3))
 	_host._set_control_font_size(button, 16)
+	# The tree-wide accessibility pass scales this base again after setup.
+	button.set_meta(FoundationWidgets.ACCESSIBILITY_BASE_FONT_META, 16)
 	_host._set_control_font_color(button, VisualStyle.SOFT)
 	return button
 
@@ -663,6 +681,7 @@ func _toggle_generation() -> void:
 			_show_variant_page(selected_game_id)
 		_generation_panel.visible = true
 		_duel_button.hide()
+		_rush_button.hide()
 		for button in _game_buttons.values():
 			button.focus_mode = Control.FOCUS_NONE
 			button.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -725,6 +744,7 @@ func _close_generation(restore_focus := true) -> void:
 		_security.get_popup().hide()
 	_generation_panel.visible = false
 	_duel_button.show()
+	_rush_button.show()
 	generation_button.set_pressed_no_signal(false)
 	for button in _game_buttons.values():
 		button.focus_mode = Control.FOCUS_ALL
@@ -766,21 +786,36 @@ func _on_game_hovered(game_id: String) -> void:
 		button.grab_focus()
 
 
-func _launch_game(game_id: String, variant_id: String = "") -> void:
-	var button: Button = _game_buttons.get(game_id)
-	if button == null or button.disabled or _generation_panel.visible or _launch_waiting:
-		return
-	if variant_id.is_empty():
-		variant_id = str(_variant_choices.get(game_id, ""))
+func _prepare_launch(button: Button) -> bool:
+	if button == null or button.disabled or not is_visible_in_tree() or _generation_panel.visible or _launch_waiting:
+		return false
 	_launch_waiting = true
 	var ready: bool = await _host.await_crt_game_launch()
 	_launch_waiting = false
-	if not ready or not is_visible_in_tree():
+	return ready and is_visible_in_tree() and not _generation_panel.visible and not button.disabled
+
+
+func _launch_rush() -> void:
+	if not await _prepare_launch(_rush_button):
 		return
+	if _host.practice.start_endless_rush():
+		launch_accepted.emit("endless_rush")
+
+
+func _launch_game(game_id: String, variant_id: String = "") -> void:
+	if not await _prepare_launch(_game_buttons.get(game_id)):
+		return
+	if variant_id.is_empty():
+		variant_id = str(_variant_choices.get(game_id, ""))
 	_remember_selection(game_id)
 	var result: Dictionary = _host.start_game_test_session(game_id, variant_id)
 	if result.get("ok", false):
 		launch_accepted.emit(game_id)
+
+
+func focus_rush() -> void:
+	_close_generation(false)
+	_rush_button.grab_focus()
 
 
 func focus_selected_game() -> void:
@@ -801,7 +836,9 @@ func _wire_game_navigation() -> void:
 		var previous: Control = _game_buttons[_game_order[index - 1]] if index > 0 else exit_button
 		var following: Control = _game_buttons[_game_order[index + 1]] if index + 1 < _game_order.size() else _duel_button
 		var above: Control = _game_buttons[_game_order[index - 4]] if index >= 4 else generation_button
-		var below: Control = _game_buttons[_game_order[index + 4]] if index + 4 < _game_order.size() else _duel_button
+		var below: Control = _duel_button if index % 4 < 2 else _rush_button
+		if index + 4 < _game_order.size():
+			below = _game_buttons[_game_order[index + 4]]
 		button.focus_previous = button.get_path_to(previous)
 		button.focus_next = button.get_path_to(following)
 		button.focus_neighbor_left = button.get_path_to(previous)
@@ -809,12 +846,20 @@ func _wire_game_navigation() -> void:
 		button.focus_neighbor_top = button.get_path_to(above)
 		button.focus_neighbor_bottom = button.get_path_to(below)
 	_duel_button.focus_previous = _duel_button.get_path_to(_game_buttons[_game_order.back()])
-	_duel_button.focus_neighbor_top = _duel_button.focus_previous
-	_duel_button.focus_next = _duel_button.get_path_to(_seed_input)
-	_duel_button.focus_neighbor_bottom = _duel_button.focus_next
+	_duel_button.focus_next = _duel_button.get_path_to(_rush_button)
+	_duel_button.focus_neighbor_left = _duel_button.focus_previous
+	_duel_button.focus_neighbor_right = _duel_button.focus_next
+	_duel_button.focus_neighbor_top = _duel_button.get_path_to(_game_buttons[_game_order[maxi(0, _game_order.size() - 3)]])
+	_duel_button.focus_neighbor_bottom = _duel_button.get_path_to(_seed_input)
+	_rush_button.focus_previous = _rush_button.get_path_to(_duel_button)
+	_rush_button.focus_next = _rush_button.get_path_to(_seed_input)
+	_rush_button.focus_neighbor_left = _rush_button.focus_previous
+	_rush_button.focus_neighbor_right = _rush_button.focus_next
+	_rush_button.focus_neighbor_top = _rush_button.get_path_to(_game_buttons[_game_order.back()])
+	_rush_button.focus_neighbor_bottom = _rush_button.get_path_to(exit_button)
 	_seed_input.focus_next = _seed_input.get_path_to(generation_button)
 	generation_button.focus_next = generation_button.get_path_to(exit_button)
 	exit_button.focus_next = exit_button.get_path_to(_game_buttons[_game_order[0]])
-	_seed_input.focus_previous = _seed_input.get_path_to(_duel_button)
+	_seed_input.focus_previous = _seed_input.get_path_to(_rush_button)
 	generation_button.focus_previous = generation_button.get_path_to(_seed_input)
 	exit_button.focus_previous = exit_button.get_path_to(generation_button)

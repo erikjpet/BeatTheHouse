@@ -8,6 +8,7 @@ const HOUSE := Color("#ff8a95")
 const LEVELS := ["EASY", "FAST", "WILD"]
 const TINTS := [PLAYER, Trim.GOLD, HOUSE]
 
+var endless := false
 var command := Label.new()
 var current := -1
 var player := 0
@@ -57,6 +58,8 @@ func show_command(text: String, font_size: int, index: int, total_player: int, t
 	command.text = text
 	command.accessibility_name = "%s  %s. %d of %d. You +%d. Rourke +%d. %s" % [
 		text, LEVELS[_level], current + 1, ROUNDS, player, rourke, boost]
+	if endless:
+		command.accessibility_name = "%s  %s. Streak %d. Best %d." % [text, LEVELS[_level], player, rourke]
 	command.size = Vector2(450, 62)
 	command.pivot_offset = command.size * 0.5
 	_animate()
@@ -86,8 +89,8 @@ func _draw() -> void:
 	var center := size.x * 0.5
 	Trim.wash(self, frame, Color("#342037"), Color("#12111f"))
 	Trim.rim(self, frame.grow(-3), Trim.BRASS)
-	_stack(15, "YOU", player, PLAYER, points > 0)
-	_stack(size.x - 152, "ROURKE", rourke, HOUSE, points < 0)
+	_stack(15, "STREAK" if endless else "YOU", player, PLAYER, points > 0)
+	_stack(size.x - 152, "BEST" if endless else "ROURKE", rourke, Trim.GOLD if endless else HOUSE, points < 0 and not endless)
 	_badges(center)
 	_fuse()
 
@@ -100,6 +103,11 @@ func _badges(center: float) -> void:
 	for i in 3:
 		var start := Vector2(x + 111 + 10 * i, 66)
 		draw_line(start, start + Vector2(-10, 28), tint if i <= _level else Trim.BRASS.darkened(0.45), 5)
+	if endless:
+		draw_string(Display, Vector2(center - 63, 87), "ENDLESS RUSH", HORIZONTAL_ALIGNMENT_CENTER, 176, _detail_size, Trim.GOLD)
+		for i in 4:
+			Trim.diamond(self, Vector2(center + 140 + 23 * i, 80), Vector2(7, 9), tint if i <= current % 4 else Trim.BRASS)
+		return
 	if _boost.is_empty():
 		draw_line(Vector2(center + 97, 80), Vector2(center + 221, 80), Trim.BRASS, 2)
 		for side in [-1, 1]:
@@ -165,4 +173,5 @@ func _stack(x: float, heading: String, bonus: int, tint: Color, won: bool) -> vo
 			draw_line(at + 12 * v, at + 16 * v, Trim.IVORY, 4)
 		draw_circle(at, 11, Trim.INK)
 		Trim.diamond(self, at, Vector2(6, 8), tint)
-	draw_string(Display, box.position + Vector2(54, 70), "+%d" % bonus, HORIZONTAL_ALIGNMENT_CENTER, 74, 32, tint)
+	var text := str(bonus) if endless else "+%d" % bonus
+	draw_string(Display, box.position + Vector2(54, 70), text, HORIZONTAL_ALIGNMENT_CENTER, 74, _fit(text, 32, 74), tint)

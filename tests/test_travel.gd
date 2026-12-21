@@ -6,6 +6,7 @@ const SLOT_STATE := preload("res://scripts/games/slots/slot_machine_state.gd")
 const SCENARIO_SCHEMA := preload("res://scripts/core/scenarios/scenario_sequence_schema.gd")
 const OFFERS := preload("res://scripts/core/characters/character_offer_model.gd")
 const Escort := preload("res://scripts/ui/rourke/escort.gd")
+const TrickStage := preload("res://scripts/ui/rourke/trick_stage.gd")
 const DESTINATION := "gas_station_casino"
 const TRAVEL_SAVE_PREFIX := "TRAVEL_SAVE "
 const ROURKE_ASSISTS := {
@@ -299,7 +300,57 @@ func _check_rourke_practice(app: FoundationMain) -> String:
 	app.back_to_environment()
 	if app.current_game != null or app.current_screen != FoundationMain.SCREEN_CRT:
 		return "Leaving Rourke practice during a hand failed to return to the console."
+	var failure := _check_endless_rush(app)
+	if not failure.is_empty():
+		return failure
+	if app.run_state != null or app.profile_inventory.to_dict() != profile:
+		return "Endless Rush started a run or changed the profile."
 	app.close_game_test_menu()
+	return ""
+
+
+func _check_endless_rush(app: FoundationMain) -> String:
+	var previous_seed := app.game_test_seed_input.text
+	app.game_test_seed_input.text = "RUSH-PRACTICE"
+	var started := app.practice.start_endless_rush()
+	app.game_test_seed_input.text = previous_seed
+	if not started or app.practice.rush == null:
+		return "The console could not start Endless Rush."
+	var rush = app.practice.rush
+	var unseen := TrickStage.TRICKS.keys()
+	var previous := ""
+	# Win a full pack and the opening game of the next one.
+	var wins := unseen.size() + 1
+	for i in wins:
+		if app.run_state != null:
+			return "Endless Rush created a run during practice."
+		if rush.game == null or not rush.result.is_empty() or rush.trick == previous:
+			return "Endless Rush stopped or repeated a game after %d wins." % i
+		if i < wins - 1:
+			if rush.trick not in unseen:
+				return "Endless Rush repeated %s before dealing every game." % rush.trick
+			unseen.erase(rush.trick)
+		previous = rush.trick
+		if not _play_rourke_board(rush) or rush.streak != i + 1:
+			return "Endless Rush did not count a win on %s." % previous
+		rush._process(2.0)
+	# Wait for a playable decision before letting the clock run out.
+	if rush.game == null or not rush.result.is_empty():
+		return "Endless Rush stopped after the second pack began."
+	for _step in 600:
+		if not rush.game.choices().is_empty():
+			break
+		rush.game.advance(1.0 / 30.0)
+	rush.game.tick(50.0)
+	rush._process(2.0)
+	if rush.result != "miss" or rush.streak != wins or rush.best != wins:
+		return "One miss should end Endless Rush and keep the completed streak."
+	rush.restart()
+	if rush.game == null or not rush.result.is_empty() or rush.streak != 0 or rush.best != wins:
+		return "Restarting Endless Rush should clear the streak and keep the session best."
+	app.close_game_test_menu()
+	if app.practice.rush != null or app.current_screen != FoundationMain.SCREEN_CRT:
+		return "Leaving Endless Rush failed to return to the console."
 	return ""
 
 
@@ -1003,11 +1054,22 @@ func _win_rourke_trick(app, index: int, trick: String) -> bool:
 			escort._process(1.0 / 30.0)
 		if escort.retrying or escort.round_index != index or escort.game != board:
 			return false
-	# Follow each cue through the popup controls, including extra rolls and catches.
+	if not _play_rourke_board(escort, app) or not app.event_choice_resolution_pending:
+		return false
+	# Finish the accepted action independently of presentation time.
+	app.events.drain_event_response_before_exit()
+	await process_frame
+	return not app.event_choice_resolution_pending and not app.run_state.carries_item(item)
+
+
+# Follow the same cues on the practice board and through the duel's popup controls.
+func _play_rourke_board(host: TrickStage, popup: FoundationMain = null) -> bool:
+	var board = host.game
+	var trick: String = host.trick
 	var counter := BlackjackGame.new() if trick == "count" else null
 	for _frame in 600:
-		if app.event_choice_resolution_pending:
-			break
+		if not host.result.is_empty():
+			return host.result == "hit"
 		if board.choices().is_empty() or (trick == "nudge" and not board.can_nudge()) \
 				or (trick == "peek" and board.holding and not board.safe):
 			board.advance(1.0 / 30.0)
@@ -1018,7 +1080,10 @@ func _win_rourke_trick(app, index: int, trick: String) -> bool:
 			"sweep": move = board.rows[board.hits]
 			"die", "ace", "tabs": move = board.correct
 			"swap": move = board.odd
-		var button := _rourke_choice_button(app, "move_%d" % move)
+		if popup == null:
+			board.play(move)
+			continue
+		var button := _rourke_choice_button(popup, "move_%d" % move)
 		if button == null:
 			return false
 		if trick == "peek":
@@ -1027,12 +1092,7 @@ func _win_rourke_trick(app, index: int, trick: String) -> bool:
 				continue
 			button.button_up.emit()
 		button.pressed.emit()
-	if not app.event_choice_resolution_pending:
-		return false
-	# Finish the accepted action independently of presentation time.
-	app.events.drain_event_response_before_exit()
-	await process_frame
-	return not app.event_choice_resolution_pending and not app.run_state.carries_item(item)
+	return false
 
 
 func _rourke_choice_button(app, choice_id: String) -> Button:

@@ -2,6 +2,10 @@ extends RefCounted
 
 const CrtPracticeMenuScript := preload("res://scripts/ui/crt_practice_menu.gd")
 
+const EndlessRush := preload("res://scripts/ui/rourke/endless_rush.gd")
+
+var rush: EndlessRush
+var _rush_best := 0
 var app: FoundationMain
 var crt_practice_overlay: MarginContainer
 var _crt_entry_wait_simulation_msec := 0
@@ -180,7 +184,41 @@ func open_crt_practice() -> void:
 	return_to_crt_selector()
 
 
+func start_endless_rush() -> bool:
+	if not app._crt_practice_active() or app.current_screen != FoundationMain.SCREEN_CRT \
+			or not app.game_test_menu.visible or rush != null or app.run_state != null:
+		return false
+	var backdrop := ColorRect.new()
+	backdrop.color = Color("#101922")
+	backdrop.name = "RushCartridge"
+	crt_practice_overlay.add_child(backdrop)
+	app.game_test_menu.hide()
+	rush = EndlessRush.new(app)
+	backdrop.add_child(rush)
+	rush.leave.connect(_leave_rush)
+	app.game_audio.play_environment_cue("crt_select", -1.0, "crt_practice_console")
+	var seed_text := app.game_test_seed_input.text.strip_edges()
+	var seed_value := Time.get_ticks_usec() if seed_text in ["", "PRACTICE"] else app._game_test_seed("rush").hash()
+	rush.begin(seed_value, _rush_best)
+	return true
+
+
+func _leave_rush() -> void:
+	if rush == null:
+		return
+	_rush_best = rush.best
+	var backdrop := rush.get_parent() as Control
+	rush = null
+	backdrop.hide()
+	backdrop.queue_free()
+	app.game_test_menu.show()
+	app.game_test_menu.call("focus_rush")
+
+
 func return_to_crt_selector() -> void:
+	if rush != null:
+		_leave_rush()
+		return
 	if not app._crt_practice_active():
 		return
 	app.surface_clock.reset_game_surface_runtime_state()
@@ -215,6 +253,9 @@ func return_to_crt_selector() -> void:
 
 
 func close_game_test_menu() -> void:
+	if rush != null:
+		_leave_rush()
+		return
 	if app._crt_entry_wait_run != null:
 		finish_crt_entry_wait()
 		return
@@ -263,6 +304,8 @@ func close_game_test_menu() -> void:
 
 
 func start_game_test_session(game_id: String, variant_id: String = "") -> Dictionary:
+	if rush != null:
+		_leave_rush()
 	if not app._crt_practice_active():
 		app.open_game_test_menu()
 	if not app._crt_practice_active():
