@@ -3,7 +3,6 @@ extends RefCounted
 ## clock sample. No second throw of the dice decides a successful drop.
 
 const ACTION := "counterfeit"
-const JACKPOT := 25
 const RELOAD := 8
 const MISS_HEAT := 10
 
@@ -40,13 +39,3 @@ static func grade(spec: Dictionary, clock_msec: int) -> Dictionary:
 	var outcome := "perfect" if margin >= 0 else "close" if margin >= -int(spec.blue) else "miss"
 	return {"type": "counterfeit", "skill_outcome": outcome, "margin_msec": margin,
 		"lucky_reel_grease_active": spec.greased}
-
-
-static func stamp(machine: Dictionary, grid: Array) -> Dictionary:
-	var symbol := "BUFFALO" if machine.type_id == "buffalo" else "DOUBLE_7"
-	var row := int(machine.row_count) / 2
-	var cells := []
-	for col in grid.size():
-		grid[col][row] = symbol
-		cells.append({"reel": col, "row": row, "symbol": symbol})
-	return {"kind": "jackpot", "symbol": symbol, "cells": cells}

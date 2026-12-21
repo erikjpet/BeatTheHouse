@@ -87,14 +87,14 @@ links to its separate export verification scene.
 
 ### Slot support
 
-Fake Token costs the selected stake on drop. Gold pays a 25× jackpot, blue returns the bet, and red loses it. Every drop raises Heat before modifiers. Red adds another 10 Heat. The token refills after eight paid spins. A forced near miss from Lucky Reel Grease refills it early. Free games, autoplay and an outstanding jackpot handpay block the cheat.
+Fake Token costs the selected stake on drop. Gold starts the cabinet's bonus at that stake. Pinball opens its own board. Buffalo Heritage grants free games. Ways and Link Arena draw from their usual mix of free games, Hold and Spin and the trophy pick. Winnings come from playing the bonus. Blue returns the bet and red loses it. Every drop raises Heat before modifiers. Red adds another 10 Heat. The token refills after eight paid spins. A forced near miss from Lucky Reel Grease refills it early. Free games, autoplay and an outstanding jackpot handpay block the cheat.
 
 Buffalo counts paid spins separately for each cabinet and bet. A feature starts within 45 paid spins. A Grand still requires the cabinet’s jackpot rules.
 
 | Path | Responsibility |
 | --- | --- |
 | `scripts/games/slots/slot_room_game.gd` | Slot room state and previews before the playable cabinet loads. |
-| `scripts/games/slots/slot_token.gd` | Shared target sectors, drop grading, cooldown and jackpot symbol placement. |
+| `scripts/games/slots/slot_token.gd` | Shared target sectors, drop grading and cooldown. |
 | `scripts/games/slots/slot_heat.gd` | Shared token Heat rules for previews and settlement. |
 | `scripts/games/slots/slot_bonus_recovery.gd` | Read-only compatibility projection for persisted bonus state. |
 | `scripts/games/slots/slot_catalog.gd` | Formats, families, math/cabinet/bonus variants, symbols, and content lookup. |

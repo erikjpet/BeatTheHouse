@@ -156,8 +156,6 @@ func _check_fake_token(app: FoundationMain) -> String:
 		return "A paid token drop did not settle exactly one spin and start a refill."
 	if machine.get("token_armed", false) or run.bankroll != before + int(machine.last_net) or run.grand_casino_chips != chips:
 		return "Fake Token did not settle in the current cabinet currency."
-	if machine.slot_celebration_tier == "jackpot":
-		app._on_game_surface_action("slot_handpay_acknowledge", 0)
 	return ""
 
 

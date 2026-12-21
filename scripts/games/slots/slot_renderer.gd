@@ -121,7 +121,7 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 	elif not ready:
 		match str(state.get("slot_outcome_id","")):
 			"token_perfect":
-				msg = "GOLD   /   Jackpot locked"
+				msg = "GOLD   /   Bonus unlocked"
 				color = GOLD
 			"token_close":
 				msg = "BLUE   /   Bet returned"
@@ -420,11 +420,13 @@ func _token_panel(s, state: Dictionary) -> void:
 	var indicator := hub + mark * 101
 	s.draw_circle(indicator, 6, DARK)
 	s.draw_circle(indicator, 4, tint)
-	s.surface_label_centered_plain("25x",Rect2(197,200,112,56),37,WHITE)
-	s.surface_label_centered_plain("FAKE",Rect2(209,249,88,24),16,GOLD)
+	var emblem := Rect2(216,183,74,74)
+	cab.art.draw(s,"BUFFALO" if cab.buffalo else "PINBALL",emblem,emblem)
+	s.surface_label_centered_plain("BONUS",Rect2(209,255,88,24),16,WHITE)
 	s.surface_label_centered_plain("DROP ON GOLD",Rect2(396,119,438,42),27,GOLD)
 	s.surface_label_centered_plain("Watch the white pointer",Rect2(396,160,438,26),17,WHITE)
-	var labels := ["JACKPOT  "+_amount(stake*Token.JACKPOT),"Bet returned","Lose  "+_amount(stake)]
+	var prize := "Play Pinball" if not cab.buffalo else "Free spins" if cab.edition == 0 else "Buffalo bonus"
+	var labels := [prize,"Bet returned","Lose  "+_amount(stake)]
 	for i in 3:
 		var color: Color = [GOLD,cyan,red][i]
 		var y := 202+i*48
