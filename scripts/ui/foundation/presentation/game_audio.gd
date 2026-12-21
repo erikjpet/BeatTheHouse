@@ -118,15 +118,19 @@ func is_web_audio_unlock_gesture(event: InputEvent) -> bool:
 
 
 func schedule_web_audio_unlock_refresh() -> void:
-	if web_audio_unlock_refresh_scheduled:
+	if web_audio_unlock_refresh_scheduled or not _needs_web_music_start():
 		return
 	web_audio_unlock_refresh_scheduled = true
 	web_audio_unlock_refresh_count = 0
 	app.call_deferred("_run_web_audio_unlock_refresh")
 
 
+func _needs_web_music_start() -> bool:
+	return app.procedural_music_player == null or app.procedural_music_player.needs_web_music_start()
+
+
 func run_web_audio_unlock_refresh() -> void:
-	if not OS.has_feature("web"):
+	if not OS.has_feature("web") or not _needs_web_music_start():
 		web_audio_unlock_refresh_scheduled = false
 		return
 	if app.procedural_music_player != null and _crt_menu_audio_active():

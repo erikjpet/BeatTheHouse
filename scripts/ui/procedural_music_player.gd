@@ -789,26 +789,15 @@ func play_for_environment_state(environment: Dictionary, heat_level: int, music_
 	_request_ambient_generation(profile, cache_key, token)
 
 
+# A gesture resumes the browser's audio context. Only bootstrap a missing
+# song. The running room owns its layers and travel owns the pending bed.
+func needs_web_music_start() -> bool:
+	return audio_enabled and _current_web_music_bed_cache_key.is_empty() \
+			and _pending_cache_key.is_empty() and _web_travel_prepared_key.is_empty()
+
+
 func refresh_after_web_audio_unlock(environment: Dictionary, heat_level: int, music_state: Dictionary) -> void:
-	if not audio_enabled or environment.is_empty() or _running_headless():
-		return
-	if WebAudioBridgeScript.available():
-		WebAudioBridgeScript.unlock()
-	var snapshot := _music_fx_state_from_environment(environment, heat_level, music_state)
-	update_music_state(snapshot)
-	_ensure_stem_players()
-	if not _current_stem_set.is_empty() and _stem_set_contract_valid(_current_stem_set):
-		var resume_position := _director_playback_position()
-		var stem_set := _current_stem_set.duplicate(true)
-		var stage := _current_stem_stage
-		if stage.is_empty():
-			stage = str(stem_set.get("stage", AMBIENT_STAGE_FULL))
-		_play_stem_set(stem_set, resume_position, stage)
-		if WebAudioBridgeScript.available() and stage == AMBIENT_STAGE_FULL:
-			var refresh_profile := _music_profile_from_environment(environment, heat_level)
-			var refresh_cache_key := _ambient_cache_key(refresh_profile)
-			_remember_profile(refresh_cache_key, refresh_profile)
-			_play_web_music_bed_for_cache(refresh_cache_key, resume_position, stem_set)
+	if not needs_web_music_start() or environment.is_empty() or _running_headless():
 		return
 	play_for_environment_state(environment, heat_level, music_state)
 

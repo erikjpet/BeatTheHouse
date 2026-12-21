@@ -975,7 +975,6 @@ static func unlock() -> void:
 	ensure()
 	if _bridge_interface == null:
 		return
-	_last_music_payload_key = ""
 	_record_bridge_call("unlock", 0)
 	_bridge_interface.unlock()
 	_sync_output_levels()
