@@ -413,6 +413,9 @@ func schedule_game_result_music_outcome(result: Dictionary, action_id: String) -
 
 
 func _music_result_bankroll_delta(result: Dictionary) -> int:
+	# A Craps point can move a stake onto the felt without losing it.
+	if result.get("game_id") == "craps" and result.has("outcome_bankroll_delta"):
+		return int(result.outcome_bankroll_delta)
 	var deltas: Dictionary = result.get("deltas", {}) as Dictionary if typeof(result.get("deltas", {})) == TYPE_DICTIONARY else {}
 	return int(result.get("bankroll_delta", deltas.get("bankroll_delta", result.get("slot_net", 0))))
 

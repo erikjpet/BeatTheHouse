@@ -3269,8 +3269,6 @@
         "street_names": ["June", "Lowell", "Teeth", "Mina", "Patch", "Cal"],
         "patron_count": 5,
         "street_patron_count": 6,
-        "chatter_cooldown_rolls": 2,
-        "chatter_history_limit": 12,
         "bet_ladder": [5, 10, 15, 25, 50],
         "street_bet_ladder": [2, 4, 5, 10, 20]
       },

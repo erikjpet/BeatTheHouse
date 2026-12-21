@@ -93,9 +93,6 @@ func generate_environment_state(_run_state: RunState, environment: Dictionary, r
 		"shooter_index": 0,
 		"shooter_rotation_count": 0,
 		"npc_bets": [],
-		"last_table_chatter": {},
-		"table_chatter_history": [],
-		"last_chatter_roll": -99,
 		"normalized_version": int(config.get("state_version", 1)),
 	}
 	if street:
@@ -204,6 +201,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_controls_native": true,
 		"surface_stake_controls_required": true,
 		"surface_embeds_outcomes": true,
+		"money_presentation_animation_channel": ROLL_CHANNEL,
 		"surface_suppresses_game_result_burst": true,
 		"interaction_locked": roll_active or table_talk_active,
 		"surface_animates_idle": true,
@@ -254,13 +252,13 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"craps_total_wager": total_wager,
 		"available_cash": available_cash,
 		"available_chips": available_chips,
+		"chip_rate": run_state.grand_casino_chip_exchange_rate() if run_state != null and currency == "chips" else 1,
 		"available_funds": _wager_capacity(run_state, environment),
 		"currency": currency,
 		"at_risk_working_stake": _working_wager_total(table.get("working_bets", {})),
 		"last_returned_stake": int(accounting.get("returned_stake", 0)),
 		"last_payout": int(accounting.get("payout", 0)),
 		"last_lost_stake": int(accounting.get("lost", 0)),
-		"last_net": int(last_result.get("bankroll_delta", 0)),
 		"table_minimum": int(table.get("table_minimum", 0)),
 		"table_maximum": int(table.get("table_maximum", 0)),
 		"can_roll": (warning or _can_roll(table, pending)) and not roll_active and not table_talk_active and not dispersed,
@@ -281,7 +279,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"shooter_name": str(shooter.get("name", "You")),
 		"player_is_shooter": str(shooter.get("id", "player")) == "player",
 		"shooter_rotation_count": int(table.get("shooter_rotation_count", 0)),
-		"last_table_chatter": _dict(table.get("last_table_chatter", {})).duplicate(true),
 		"table_talk_active": table_talk_active,
 		"working_on_come_out": bool(ui_state.get("craps_working_on_come_out", _dict(table.get("working_bets", {})).get("working_on_come_out", false))),
 		"ritual_actors": _ritual_actors(table, street, warning),
@@ -315,6 +312,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var prior_shooter := _dict(last_roll.get("shooter", table.get("last_shooter", shooter)))
 	spec["craps_last_shooter"] = prior_shooter
 	spec["craps_roll_receipt"] = _dict(table.get("practice_roll_receipt" if practice else "craps_roll_receipt", {})).duplicate(true)
+	spec["last_net"] = PracticeGuide.net(spec.craps_roll_receipt)
 	spec["craps_prior_receipt"] = _dict(table.get("practice_prior_receipt" if practice else "craps_prior_receipt", {})).duplicate(true)
 	spec["craps_payout_open"] = practice and not roll_active and _practice_payout_pending(table, ui_state)
 	spec["craps_patron_count"] = table.patrons.size()
@@ -456,7 +454,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			return _message_command(session, "Wait for the dice to settle.")
 		session[AUTO_THROW_ROLL] = 0
 		return _practice_action(surface_action, index, session, run_state, table, pending)
-	if roll_active and surface_action in ["craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"]:
+	if roll_active and surface_action in ["craps_line_roll", "craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"]:
 		return _message_command(session, "The dice are in motion; the stickperson returns that input without charge.")
 	if practice:
 		session[AUTO_THROW_ROLL] = 0
@@ -533,8 +531,18 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 				"preserve_surface_ui_state": true,
 				"surface_audio_cue": "dice_shake",
 			})
-		"craps_bet":
+		"craps_line_roll", "craps_pass_line", "craps_bet":
+			# Only the first bet on an empty table gets a one-click roll.
+			if surface_action == "craps_line_roll" and (int(table.point) != 0 or not pending.is_empty() or _working_wager_total(table.working_bets) > 0):
+				return {"handled": false}
 			var targets := _street_bet_targets(table, _dict(table.get("rules", {}))) if street else CrapsSurfaceViewModelScript.bet_targets(table, _dict(table.get("rules", {})))
+			if surface_action in ["craps_pass_line", "craps_line_roll"]:
+				if pending.has("pass_line") or pending.has("dont_pass"):
+					return {"handled": false}
+				index = targets.find_custom(func(bet: Dictionary) -> bool: return bet.id == "pass_line")
+				session["craps_practice_actor"] = ""
+				session["craps_practice_quick"] = false
+				session["craps_practice_receipt_open"] = false
 			if index < 0 or index >= targets.size():
 				return _message_command(session, "That wager is not available.")
 			var target: Dictionary = targets[index]
@@ -547,6 +555,8 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 				return _message_command(session, str(validation.get("message", "The wager is not available.")))
 			if CrapsRulesScript.pending_wager_total(pending) + chip > _wager_capacity(run_state, environment):
 				return _message_command(session, "That wager exceeds the funds available for this table.")
+			if surface_action == "craps_line_roll":
+				return _clean_throw(session, {"pass_line": chip}, practice)
 			_push_pending_history(session, pending)
 			pending[bet_id] = int(pending.get(bet_id, 0)) + chip
 			session["craps_pending_bets"] = pending
@@ -617,11 +627,14 @@ func _practice_action(action: String, index: int, session: Dictionary, run: RunS
 			var actors := Practice.actors(table, _current_shooter(table))
 			if index >= 0 and index < actors.size():
 				session["craps_practice_actor"] = actors[index].id
+				session["craps_practice_quick"] = false
+				session["craps_practice_receipt_open"] = false
 				session["craps_practice_gear"] = ""
 		"craps_practice_close":
 			session["craps_practice_actor"] = ""
 			session["craps_practice_gear"] = ""
 		"craps_practice_bets":
+			session["craps_practice_receipt_open"] = false
 			session["craps_practice_quick"] = not bool(session.get("craps_practice_quick", false))
 			session["craps_bet_page"] = "line"
 			session["craps_practice_actor"] = ""
@@ -896,9 +909,14 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	table["last_shooter"] = shooter_before.duplicate(true)
 	var roll := CrapsRulesScript.roll_dice(rng, _dict(table.get("rules", {})), int(cheat.get("bias_permille", 0)))
 	var funding_by_pending := _pending_wager_funding(run_state, environment, pending, street, _dict(ui_state.get("_host_wager_funding", {})))
+	# Keep the original bets visible while the dice are in flight, including
+	# one-roll wagers and bets that will travel to a number.
+	var at_release := pending.duplicate()
+	for row: Dictionary in CrapsSurfaceViewModelScript.working_rows(table):
+		at_release[row.id] = int(at_release.get(row.id, 0)) + int(row.stake)
 	var settlement := CrapsRulesScript.settle_roll(table, pending, roll, _dict(table.get("rules", {})))
 	_reconcile_working_bet_funding(table, pending, funding_by_pending, int(roll.get("total", 0)))
-	var chatter_request := _react_table_to_roll(table, roll, settlement, shooter_before)
+	_react_table_to_roll(table, roll, settlement, shooter_before)
 	table["last_committed_bets"] = pending.duplicate(true)
 	table["last_resolved_bets"] = _resolved_rebet_set(pending, settlement)
 	table["ritual_sequence"] = int(table.get("ritual_sequence", 0)) + 1
@@ -921,18 +939,8 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		_mark_street_dispersed(table, post_disperse_reason)
 	var now_msec := GameModule.deterministic_time_msec(run_state, ui_state)
 	var dice := _int_array(roll.get("dice", []))
-	var message := _roll_message(roll, settlement, bankroll_delta, table, currency)
 	var training := _street_training_delta(run_state, settlement) if street else {}
-	if not training.is_empty() and not str(training.get("message", "")).is_empty():
-		message = "%s %s" % [message, str(training.get("message", ""))]
-	if not post_disperse_reason.is_empty():
-		message = "%s %s" % [message, str(_dict(_street_config().get("disperse", {})).get("message", "The circle breaks and unresolved stakes come back."))]
-	var patron_line := str(room_energy.get("patron_line", ""))
-	if not patron_line.is_empty():
-		message = "%s %s" % [message, patron_line]
 	var security_message := str(cheat.get("security_message", ""))
-	if not security_message.is_empty():
-		message = "%s %s" % [message, security_message]
 	var last_roll := {
 		"dice": dice,
 		"total": int(roll.get("total", 0)),
@@ -956,7 +964,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		history.pop_front()
 	table["roll_history"] = history
 	table["last_result"] = {
-		"message": message,
+		"wagers_at_release": at_release,
 		"bankroll_delta": bankroll_delta,
 		"bet_results": _dictionary_array(settlement.get("bet_results", [])),
 		"action_id": action_id,
@@ -969,6 +977,15 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	table[receipt_key] = PracticeGuide.receipt(
 		last_roll, table.last_result, CrapsSurfaceViewModelScript.working_rows(table),
 		total_wager, luck_payout_bonus, int(cheat.get("bankroll_delta", 0)), currency)
+	var roll_net := PracticeGuide.net(table[receipt_key])
+	var message := PracticeGuide.roll_message(table[receipt_key])
+	if not str(training.get("message", "")).is_empty():
+		message += " " + str(training.message)
+	if not post_disperse_reason.is_empty():
+		message += " " + str(_dict(_street_config().get("disperse", {})).get("message", "The circle breaks and unresolved stakes come back."))
+	if not security_message.is_empty():
+		message += " " + security_message
+	table.last_result["message"] = message
 	_update_environment_table(environment, table)
 
 	var action_kind := "legal" if action_id == "roll_craps" else "cheat"
@@ -1025,7 +1042,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		"bankroll_delta": bankroll_delta,
 		"suspicion_delta": suspicion_delta,
 		"deltas": deltas,
-		"won": bankroll_delta > 0,
+		"won": roll_net > 0,
 		"environment_id": environment.get("id", ""),
 		"environment_archetype_id": environment.get("archetype_id", ""),
 		"message": message,
@@ -1046,6 +1063,8 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		"skill_security_pressure_checked": action_kind == "cheat",
 		"security_message": security_message,
 	})
+	result["hold_money_for_presentation"] = true
+	result["outcome_bankroll_delta"] = roll_net
 	result["craps_total_wager"] = total_wager
 	result["luck_payout_bonus"] = luck_payout_bonus
 	result["craps_roll"] = last_roll.duplicate(true)
@@ -1057,9 +1076,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	result["craps_hot_shooter_streak"] = int(table.get("hot_shooter_streak", 0))
 	result["craps_shooter"] = _current_shooter(table)
 	result["craps_npc_bets"] = _dictionary_array(table.get("npc_bets", []))
-	if not chatter_request.is_empty() and not is_table_practice(environment):
-		result["craps_table_talk_request"] = chatter_request.duplicate(true)
-	result["craps_public_facts"] = _public_craps_facts(table, settlement, bankroll_delta, action_id, post_disperse_reason)
+	result["craps_public_facts"] = _public_craps_facts(table, settlement, roll_net, action_id, post_disperse_reason)
 	result["craps_ritual_receipt"] = "craps.ritual.%d" % int(table.get("ritual_sequence", 0))
 	if street:
 		result["craps_variant"] = "street_craps"
@@ -1073,6 +1090,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	# Paid or settled chips must stay out of a new draft wager.
 	var next_ui_state := ui_state.duplicate(true)
 	next_ui_state["craps_pending_bets"] = {}
+	next_ui_state["craps_practice_receipt_open"] = false
 	next_ui_state["craps_pending_history"] = []
 	next_ui_state.erase("craps_last_pending_id")
 	for key in ["craps_throw_vector", "craps_throw_origin", "craps_throw_position", "craps_release_point"]:
@@ -1500,19 +1518,6 @@ func _table_notice(table: Dictionary, pending: Dictionary, street: bool, currenc
 	return "Point %d. %s keeps the dice; all number and proposition bets are open." % [point, str(_current_shooter(table).get("name", "The shooter"))]
 
 
-func _roll_message(roll: Dictionary, settlement: Dictionary, bankroll_delta: int, table: Dictionary, currency: String) -> String:
-	var total := int(roll.get("total", 0))
-	var roll_shooter := _dict(table.get("last_shooter", _current_shooter(table)))
-	var prefix := "%d. %s calls it for %s." % [total, str(table.get("dealer_name", "The stickperson")), str(roll_shooter.get("name", "the shooter"))]
-	if bool(settlement.get("point_made", false)):
-		prefix = "%d, point made. The table receives it warmly." % total
-	elif bool(settlement.get("seven_out", false)):
-		prefix = "Seven out. The house clears the layout."
-	elif int(settlement.get("point_before", 0)) == 0 and int(settlement.get("point_after", 0)) != 0:
-		prefix = "%d is the point. The puck turns ON." % total
-	return "%s Net %s%d %s." % [prefix, "+" if bankroll_delta >= 0 else "", bankroll_delta, currency]
-
-
 func _table_state(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var table := _normalize_table_state(states.get(get_id(), {}), environment)
@@ -1558,9 +1563,6 @@ func _normalize_table_state(value: Variant, environment: Dictionary) -> Dictiona
 	table["shooter_index"] = clampi(int(table.get("shooter_index", 0)), 0, table["patrons"].size())
 	table["shooter_rotation_count"] = maxi(0, int(table.get("shooter_rotation_count", 0)))
 	table["npc_bets"] = _dictionary_array(table.get("npc_bets", []))
-	table["last_table_chatter"] = _dict(table.get("last_table_chatter", {})).duplicate(true)
-	table["table_chatter_history"] = _dictionary_array(table.get("table_chatter_history", []))
-	table["last_chatter_roll"] = int(table.get("last_chatter_roll", -99))
 	table["rules"] = _dict(table.get("rules", _dict(_config().get("rules", {})))).duplicate(true)
 	table["chip_denominations"] = _int_array(table.get("chip_denominations", _config().get("chip_denominations", [])))
 	table["table_minimum"] = maxi(1, int(table.get("table_minimum", GameModule.stake_floor_for_game(environment, get_id(), 1))))
@@ -1829,7 +1831,9 @@ func _energy_tier(table: Dictionary) -> String:
 func _ritual_actors(table: Dictionary, street: bool, warning: bool = false) -> Array:
 	var point := int(table.get("point", 0))
 	var last_result := _dict(table.get("last_result", {}))
-	var call_state := "idle" if last_result.is_empty() else "seven_out" if str(last_result.get("message", "")).begins_with("Seven out") else "point_on" if point != 0 else "come_out"
+	var last_roll := _dict(table.get("last_roll", {}))
+	var seven_out := int(last_roll.get("point_before", 0)) > 0 and int(last_roll.get("total", 0)) == 7
+	var call_state := "idle" if last_result.is_empty() else "seven_out" if seven_out else "point_on" if point != 0 else "come_out"
 	var actors: Array = []
 	if street:
 		actors = [
@@ -1874,7 +1878,7 @@ func _ritual_scene_objects(table: Dictionary, street: bool, phase: String) -> Ar
 	]
 
 
-func _public_craps_facts(table: Dictionary, settlement: Dictionary, bankroll_delta: int, action_id: String, disperse_reason: String) -> Array:
+func _public_craps_facts(table: Dictionary, settlement: Dictionary, roll_net: int, action_id: String, disperse_reason: String) -> Array:
 	var sequence := int(table.get("ritual_sequence", 0))
 	var boundary := "craps.roll.%d" % sequence
 	var facts: Array = [_craps_fact("roll_resolved", sequence, boundary, {"point_before": int(settlement.get("point_before", 0)), "point_after": int(settlement.get("point_after", 0)), "energy_tier": _energy_tier(table)})]
@@ -1888,8 +1892,8 @@ func _public_craps_facts(table: Dictionary, settlement: Dictionary, bankroll_del
 		facts.append(_craps_fact("seven_out", sequence, boundary, {"energy_tier": _energy_tier(table)}))
 		facts.append(_craps_fact("table_cooled", sequence, boundary, {"reason": "seven_out", "energy_tier": _energy_tier(table)}))
 	facts.append(_craps_fact("streak_tier", sequence, boundary, {"streak": int(table.get("hot_shooter_streak", 0)), "energy_tier": _energy_tier(table)}))
-	if absi(bankroll_delta) >= maxi(1, int(table.get("table_maximum", 1))):
-		facts.append(_craps_fact("large_swing", sequence, boundary, {"direction": "win" if bankroll_delta > 0 else "loss", "tier": 1}))
+	if absi(roll_net) >= maxi(1, int(table.get("table_maximum", 1))):
+		facts.append(_craps_fact("large_swing", sequence, boundary, {"direction": "win" if roll_net > 0 else "loss", "tier": 1}))
 	if action_id != "roll_craps":
 		facts.append(_craps_fact("cheat_attempt", sequence, boundary, {"method": action_id}))
 		facts.append(_craps_fact("cheat_result", sequence, boundary, {"revealed": true}))
@@ -2075,12 +2079,12 @@ func _visible_npc_bet(table: Dictionary, patron_id: String) -> Dictionary:
 	return {}
 
 
-func _react_table_to_roll(table: Dictionary, roll: Dictionary, settlement: Dictionary, shooter: Dictionary) -> Dictionary:
+func _react_table_to_roll(table: Dictionary, roll: Dictionary, settlement: Dictionary, shooter: Dictionary) -> void:
 	var total := int(roll.get("total", 0))
 	var dice := _int_array(roll.get("dice", []))
 	var patrons := _dictionary_array(table.get("patrons", []))
 	if patrons.is_empty():
-		return {}
+		return
 	var kind := "number"
 	if bool(settlement.get("seven_out", false)):
 		kind = "seven_out_player" if str(shooter.get("id", "")) == "player" else "seven_out_table"
@@ -2094,16 +2098,7 @@ func _react_table_to_roll(table: Dictionary, roll: Dictionary, settlement: Dicti
 		kind = "point_set"
 	elif dice.size() == 2 and int(dice[0]) == int(dice[1]) and total in [4, 6, 8, 10]:
 		kind = "hardway"
-	var lines := {
-		"seven_out_player": ["Seven out-those dice turned cold in your hand.", "You sent the seven. Pass them left and let us rebuild."],
-		"seven_out_table": ["Seven out. Good run; pass the dice and make room.", "That seven cleared half the rail. New shooter, new noise."],
-		"point_made": ["Point hit! Keep the dice moving-this table is awake.", "That is the point. Press it or pocket it, but stay with us."],
-		"natural": ["Winner on the come-out! The whole line eats.", "Seven or eleven-front line gets paid."],
-		"craps": ["Craps on the come-out. Shake it off; the dice stay up.", "Short roll for the line. Same shooter, fresh chance."],
-		"point_set": ["Point is %d. Now give us that number again." % total, "%d is home. Everybody find a number." % total],
-		"hardway": ["Hard %d! Center action finally earns the shouting." % total, "Pair on the felt-hard %d for the rail." % total],
-		"number": ["%d. Mark it and keep the rhythm." % total, "%d rolls; the table shifts its chips." % total],
-	}
+	# Reactions stay on the rail. Players can talk to a patron between rolls.
 	var speaker_index := _stable_hash("%s:%d:%s" % [str(table.get("table_name", "craps")), int(table.get("roll_count", 0)), kind]) % patrons.size()
 	for index in range(patrons.size()):
 		var patron: Dictionary = patrons[index]
@@ -2112,40 +2107,6 @@ func _react_table_to_roll(table: Dictionary, roll: Dictionary, settlement: Dicti
 	table["patrons"] = patrons
 	if bool(settlement.get("seven_out", false)):
 		_rotate_shooter(table)
-	var roll_count := int(table.get("roll_count", 0))
-	var cooldown := maxi(1, int(_dict(_config().get("table_group", {})).get("chatter_cooldown_rolls", 2)))
-	if kind == "number" and roll_count - int(table.get("last_chatter_roll", -cooldown)) < cooldown:
-		return {}
-	var options: Array = lines.get(kind, lines["number"])
-	var line := str(options[roll_count % options.size()])
-	var speaker: Dictionary = patrons[speaker_index]
-	var request := {
-		"event_id": "craps-talk:%s:%d:%s" % [str(table.get("table_name", "table")).to_lower().replace(" ", "-"), int(table.get("roll_count", 0)), kind],
-		"game_id": get_id(),
-		"patron_id": str(speaker.get("id", "")),
-		"patron_name": str(speaker.get("name", "Player")),
-		"seat_index": speaker_index,
-		"variant_id": str(table.get("variant_id", "casino_craps")),
-		"mood": str(speaker.get("mood", "animated")),
-		"silhouette": str(speaker.get("silhouette", "coat")),
-		"tell": str(speaker.get("tell", "watches the dice")),
-		"node_id": kind,
-		"reaction": kind,
-		"voice_line": line,
-		"roll_total": total,
-		"shooter_id": str(shooter.get("id", "")),
-		"shooter_name": str(shooter.get("name", "Shooter")),
-		"address": "player" if kind == "seven_out_player" else "table",
-	}
-	table["last_table_chatter"] = request.duplicate(true)
-	table["last_chatter_roll"] = roll_count
-	var history := _dictionary_array(table.get("table_chatter_history", []))
-	history.append(request.duplicate(true))
-	var history_limit := maxi(1, int(_dict(_config().get("table_group", {})).get("chatter_history_limit", 12)))
-	while history.size() > history_limit:
-		history.pop_front()
-	table["table_chatter_history"] = history
-	return request
 
 
 func _config() -> Dictionary:
@@ -2304,7 +2265,7 @@ func _message_command(ui_state: Dictionary, message: String) -> Dictionary:
 
 func _surface_action_blocks() -> Array:
 	return [{
-		"actions": ["craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"],
+		"actions": ["craps_line_roll", "craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"],
 		"while_animation": ROLL_CHANNEL,
 		"reason": "The dice are in motion; no more bets, please.",
 	}]

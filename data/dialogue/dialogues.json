@@ -1227,8 +1227,8 @@
         "choices": [{"id": "continue", "label": "Aim for the feature", "effects": {}, "end": true}]
       },
       "tip06_craps_pass_line": {
-        "text": "Put one stake on Pass. Seven or eleven wins the come-out; otherwise make the point before seven. Grab the dice, drag through the throw lane, and release to roll.",
-        "choices": [{"id": "continue", "label": "Bet Pass", "effects": {}, "end": true}]
+        "text": "Press Bet & Roll to try Pass Line, or place chips on the felt. Once a point is set, roll it again before 7.",
+        "choices": [{"id": "continue", "label": "Got it", "effects": {}, "end": true}]
       },
       "tip06_venue_depth": {
         "text": "Some venues have more room behind them. Watch the room itself for a way through; a usable door appears when the time is right.",

@@ -11,6 +11,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	_check_roll_results()
 	for venue in ["grand_casino", "back_alley"]:
 		app = MAIN.instantiate()
 		root.add_child(app)
@@ -61,6 +62,14 @@ func _check_table(venue: String) -> void:
 	if not _check(bet_index >= 0 and field_index >= 0, "The normal tabletop exposes line and optional wagers"):
 		return
 	var before := _account()
+	var opening := app.current_game.surface_action_command("craps_line_roll", -1, false, {}, app.run_state, app.run_state.current_environment)
+	_check(_hit("craps_line_roll") and opening.get("resolve", false) and opening.ui_state.craps_pending_bets == {"pass_line": initial.selected_chip} and opening.set_stake == initial.selected_chip,
+		"Quick play throws once with only the selected Pass Line stake")
+	await _key("craps_bet", bet_index)
+	_check(_state().craps_pending_bets == {"pass_line": initial.selected_chip} and _hit("craps_throw") and not _hit("craps_line_roll") and _account() == before,
+		"The felt stages the selected amount and lets the player review the wager before rolling")
+	await _key("craps_undo")
+	_check(_state().craps_pending_bets.is_empty() and _hit("craps_line_roll"), "Undo restores the line offer without spending anything")
 	var denomination := (initial.chip_denominations as Array).find(initial.selected_chip)
 	await _touch_drag(denomination, bet_index)
 	await _key("craps_bet", field_index)
@@ -74,6 +83,8 @@ func _check_table(venue: String) -> void:
 	var roll: Dictionary = state.get("last_roll", {})
 	if not _check(int(roll.get("total", 0)) > 0 and int(receipt.get("staged", 0)) == 2 * stake and receipt.get("currency") == currency, "The live host settles one throw and publishes the actual wager currency"):
 		return
+	_check(not state.table_talk_active and not app.run_state.pending_triggered_events.any(func(entry: Dictionary) -> bool:
+		return str(entry.get("event_id", "")).begins_with("craps-talk:")), "A roll never queues a mandatory patron reply")
 	var after := _account()
 	var wallet_index := 0 if street else 1
 	_check(after[1 - wallet_index] == before[1 - wallet_index] and after[wallet_index] - before[wallet_index] == int(state.last_result.bankroll_delta), "Settlement uses only the correct funded wallet")
@@ -91,6 +102,21 @@ func _check_table(venue: String) -> void:
 	await _frames(4)
 	var restored := _state()
 	_check(_account() == after and restored.working_bets == state.working_bets and GUIDE.result(restored) == receipt, "Restoring the paid roll preserves funds, working bets, and receipt")
+
+
+func _check_roll_results() -> void:
+	var roll := {"dice": [4, 2], "total": 6, "point_after": 6}
+	var live := GUIDE.receipt(roll, {}, [{"label": "Pass Line", "stake": 5}], 5)
+	_check(GUIDE.outcome(live).kind == "working" and GUIDE.net(live) == 0, "Moving a stake to the point is not a loss")
+	var paid := GUIDE.receipt(roll, {"bet_results": [{"label": "Pass Line", "stake": 5, "profit": 5, "outcome": "win"}]}, [])
+	_check(GUIDE.outcome(paid).kind == "win" and GUIDE.net(paid) == 5 and paid.paid == 10, "A returned stake is separate from profit")
+	var mixed := GUIDE.receipt(roll, {"bet_results": [
+		{"label": "Place 6", "stake": 6, "profit": 7, "outcome": "win_working"},
+		{"label": "Field", "stake": 10, "outcome": "loss"},
+	]}, [{"label": "Place 6", "stake": 6}], 0, 1, -2, "cash")
+	_check(GUIDE.outcome(mixed).kind == "loss" and GUIDE.net(mixed) == -4, "Wins, losses, bonuses and adjustments yield a single net result")
+	var tied := GUIDE.receipt({"total": 12}, {"bet_results": [{"label": "Don't Pass", "stake": 5, "outcome": "push"}]}, [])
+	_check(GUIDE.outcome(tied).kind == "return" and GUIDE.net(tied) == 0, "A push returns the bet without a win")
 
 
 func _state() -> Dictionary:
