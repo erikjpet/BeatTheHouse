@@ -3,10 +3,81 @@ extends RefCounted
 const Rules := preload("res://scripts/games/craps/craps_rules.gd")
 const PASS_OPENING := ["7 or 11 wins", "2, 3 or 12 loses", "Other totals set the point.", "Roll it again before 7."]
 const DONT_OPENING := ["2 or 3 wins. 12 ties.", "7 or 11 loses.", "12 ties. After a point,", "you want 7 first."]
+const QUICK_BETS := [
+	{"id": "pass_line", "label": "Pass Line", "risk": "LOW", "multiple": 1},
+	{"id": "field", "label": "Field", "risk": "MEDIUM", "multiple": 2},
+	{"id": "any_seven", "label": "Any Seven", "risk": "HIGH", "multiple": 5},
+]
 
 
 static func amount(value: int, currency: String) -> String:
 	return "$%d" % value if currency == "cash" else "%d chip%s" % [value, "" if value == 1 else "s"]
+
+
+# Quick bets use the posted minimum as a base and the same validation as the felt.
+static func quick_bet(index: int, table: Dictionary, pending: Dictionary, needs_line: bool, available: int, targets: Array) -> Dictionary:
+	var preset: Dictionary = QUICK_BETS[index]
+	var bet_id: String = preset.id
+	var minimum := int(table.table_minimum)
+	var amount := mini(minimum * int(preset.multiple), int(table.table_maximum))
+	var pass_amount := minimum if needs_line and bet_id != "pass_line" else 0
+	var additions := {bet_id: amount}
+	if pass_amount > 0:
+		additions["pass_line"] = pass_amount
+	var rules: Dictionary = table.rules
+	var reason := ""
+	var goal := ""
+	if bet_id == "field":
+		var totals: Array[int] = []
+		for total: String in rules.get("field_payouts", {}):
+			totals.append(int(total))
+		totals.sort()
+		goal = "Win on " + ", ".join(PackedStringArray(totals))
+	elif bet_id == "any_seven":
+		goal = "Only 7 wins  ·  Pays 4:1"
+	for id: String in additions:
+		if not targets.any(func(target: Dictionary) -> bool: return target.id == id):
+			reason = "Unavailable at this table"
+			break
+		var validation := Rules.can_place_bet(id, int(additions[id]), table, pending, rules)
+		if not bool(validation.ok):
+			reason = "Next hand" if id == "pass_line" and int(table.point) > 0 else str(validation.message)
+			break
+	if reason.is_empty() and Rules.pending_wager_total(pending) + amount + pass_amount > available:
+		reason = "Not enough funds"
+	return {"id": bet_id, "label": preset.label, "risk": preset.risk, "amount": amount,
+		"pass_amount": pass_amount, "goal": goal, "additions": additions, "reason": reason}
+
+
+static func quick_bet_result(bet: Dictionary, receipt_data: Dictionary, projected: Dictionary, currency: String) -> Dictionary:
+	if receipt_data.is_empty():
+		return {}
+	var label: String = bet.label
+	if receipt_data.get("known_wagers", true):
+		for row: Dictionary in receipt_data.rows:
+			if row.label != label:
+				continue
+			match str(row.outcome):
+				"win":
+					if not row.has("profit"):
+						return {"kind": "win", "text": row.text}
+					return {"kind": "win", "text": "Won +" + amount(int(row.profit), currency) + " + stake back"}
+				"loss":
+					return {"kind": "loss", "text": "Lost " + amount(int(row.stake), currency) if row.has("stake") else row.text}
+				"push", "refund":
+					return {"kind": "return", "text": "Stake returned"}
+				"working":
+					return {"kind": "working", "text": amount(int(row.stake), currency) + " still in play" if row.has("stake") else "Still in play"}
+			break
+	var preview: Dictionary = projected.get(label, {})
+	match str(preview.get("outcome", "")):
+		"win":
+			return {"kind": "win", "text": "Would win +" + amount(int(preview.profit), currency)}
+		"loss":
+			return {"kind": "loss", "text": "Would lose " + amount(int(preview.stake), currency)}
+		"working":
+			return {"kind": "working", "text": "Would stay in play"}
+	return {}
 
 
 static func offer_pass(state: Dictionary) -> bool:
@@ -51,11 +122,11 @@ static func pass_line(state: Dictionary, point: int, in_flight := false) -> Dict
 			balance += "  +  " + amount(live, currency) + " in play"
 	if offer_pass(state) and not in_flight:
 		var first: bool = state.last_roll.is_empty()
-		var next := "Press Bet & Roll to play Pass Line, or place chips on the felt."
+		var next := "Pick a quick bet or place chips on the felt."
 		if not quick_open(state):
 			next = "Add Pass Line or Don't Pass to shoot."
 		elif not state.player_is_shooter:
-			next = "Bet & Roll backs the shooter. Watch Roll skips the bet."
+			next = "Pick a quick bet or watch the shooter."
 		var warning := stake_warning(state)
 		if not warning.is_empty():
 			next = warning
@@ -183,7 +254,7 @@ static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, s
 					text = "%d %s moved to %s" % [stake, currency, number]
 					described[_wager_label(label + " " + number)] = true
 		if not text.is_empty():
-			rows.append({"label": label, "text": text, "outcome": outcome,
+			rows.append({"label": label, "text": text, "outcome": outcome, "stake": stake, "profit": profit,
 				"reason": _payout_reason(label, outcome, total, point_before)})
 	var live := 0
 	for wager: Dictionary in working:
@@ -191,7 +262,7 @@ static func receipt(roll: Dictionary, last_result: Dictionary, working: Array, s
 		var label := str(wager.get("label", "Wager"))
 		live += stake
 		if not described.has(_wager_label(label)):
-			rows.append({"label": label, "text": "%d %s stay on felt" % [stake, currency], "outcome": "working"})
+			rows.append({"label": label, "text": "%d %s stay on felt" % [stake, currency], "outcome": "working", "stake": stake})
 	if bonus != 0:
 		rows.append({"label": "Win bonus", "text": (("+" if bonus > 0 else "") + "%d %s") % [bonus, currency], "outcome": "win", "reason": "Your win bonus applied to this payout."})
 	if adjustment != 0:

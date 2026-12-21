@@ -62,6 +62,7 @@ func _check_table(venue: String) -> void:
 	if not _check(bet_index >= 0 and field_index >= 0, "The normal tabletop exposes line and optional wagers"):
 		return
 	var before := _account()
+	await _check_quick_bets(initial)
 	var opening := app.current_game.surface_action_command("craps_line_roll", -1, false, {}, app.run_state, app.run_state.current_environment)
 	_check(_hit("craps_line_roll") and opening.get("resolve", false) and opening.ui_state.craps_pending_bets == {"pass_line": initial.selected_chip} and opening.set_stake == initial.selected_chip,
 		"Quick play throws once with only the selected Pass Line stake")
@@ -104,6 +105,28 @@ func _check_table(venue: String) -> void:
 	_check(_account() == after and restored.working_bets == state.working_bets and GUIDE.result(restored) == receipt, "Restoring the paid roll preserves funds, working bets, and receipt")
 
 
+func _check_quick_bets(initial: Dictionary) -> void:
+	var offers: Array = initial.craps_quick_bets
+	if not _check(offers.size() == 3 and int(offers[0].amount) < int(offers[1].amount) and int(offers[1].amount) < int(offers[2].amount),
+			"The quick bets offer increasing stakes in both currencies"):
+		return
+	var before := _account()
+	for index in offers.size():
+		var offer: Dictionary = offers[index]
+		await _key("craps_quick_bet", index)
+		_check(_state().craps_pending_bets == offer.additions and _state().can_roll and _account() == before,
+			"The preset stages exactly the advertised amount and the needed Pass Line wager")
+		await _key("craps_undo")
+		_check(_state().craps_pending_bets.is_empty() and _account() == before, "Undo removes the complete preset without charging")
+	var bet_index := _bet_index("dont_pass")
+	await _key("craps_bet", bet_index)
+	await _key("craps_quick_bet", 1)
+	var expected := {"dont_pass": initial.selected_chip, "field": offers[1].amount}
+	_check(_state().craps_pending_bets == expected, "A quick side bet preserves a manually placed Don't Pass wager")
+	await _key("craps_undo")
+	await _key("craps_undo")
+
+
 func _check_roll_results() -> void:
 	var roll := {"dice": [4, 2], "total": 6, "point_after": 6}
 	var live := GUIDE.receipt(roll, {}, [{"label": "Pass Line", "stake": 5}], 5)
@@ -117,6 +140,24 @@ func _check_roll_results() -> void:
 	_check(GUIDE.outcome(mixed).kind == "loss" and GUIDE.net(mixed) == -4, "Wins, losses, bonuses and adjustments yield a single net result")
 	var tied := GUIDE.receipt({"total": 12}, {"bet_results": [{"label": "Don't Pass", "stake": 5, "outcome": "push"}]}, [])
 	_check(GUIDE.outcome(tied).kind == "return" and GUIDE.net(tied) == 0, "A push returns the bet without a win")
+
+	var rules := {
+		"come_out_naturals": [7, 11], "come_out_craps": [2, 3, 12],
+		"field_payouts": {"12": {"numerator": 3, "denominator": 1}},
+	}
+	var field := {"id": "field", "label": "Field", "amount": 10}
+	var seven := {"id": "any_seven", "label": "Any Seven", "amount": 25}
+	var pass_line := {"id": "pass_line", "label": "Pass Line", "amount": 5}
+	var outcomes := GUIDE.Rules.quick_bet_outcomes({"total": 12}, rules, [pass_line, field, seven])
+	var no_bet := {"known_wagers": true, "rows": []}
+	var actual := {"rows": [{"label": "Field", "outcome": "win", "profit": 24}]}
+	_check(outcomes["Field"].profit == 30 and GUIDE.quick_bet_result(field, no_bet, outcomes, "chips").kind == "win"
+		and GUIDE.quick_bet_result(seven, no_bet, outcomes, "chips").kind == "loss"
+		and GUIDE.quick_bet_result(pass_line, no_bet, outcomes, "chips").kind == "loss"
+		and GUIDE.quick_bet_result(field, actual, outcomes, "chips").kind == "win", "Quick bets use normal Field odds and show real or hypothetical outcomes")
+	var live_point := GUIDE.Rules.quick_bet_outcomes({"total": 7, "point_before": 6}, rules, [pass_line, field, seven])
+	_check(live_point["Pass Line"].outcome == "loss" and live_point["Any Seven"].profit == 100,
+		"A seven-out pays Any Seven and takes the Pass Line")
 
 
 func _state() -> Dictionary:
