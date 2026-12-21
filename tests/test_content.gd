@@ -220,6 +220,18 @@ func _check_web_music_arrangement(library: ContentLibrary, failures: Array[Strin
 		failures.append("A click with no selection must leave the playing arrangement alone.")
 	if player._play_web_music_stems_if_needed("empty", {}, {}, 0.0) or player._current_web_music_bed_cache_key != "bar":
 		failures.append("An unavailable destination must not replace the playing room.")
+	# Street Craps overrides the Back Alley tempo. Generated Jazz Club
+	# arrangements can also have a different number of phrases.
+	for id in ["back_alley", "jazz_club"]:
+		var venue := library.environment_archetype(id).duplicate(true)
+		venue.archetype_id = id
+		var score := player._ambient_generation_context(player._music_profile_from_environment(venue, 0))
+		venue.music_profile.bpm = 82
+		if id == "jazz_club":
+			venue.music_profile.arrangement_phrases = 6
+		var rolled := player._prebuilt_web_procedural_stem_set(player._music_profile_from_environment(venue, 0))
+		if rolled.is_empty() or rolled.bars != score.bars or not rolled.stems.has_all(player.MUSIC_STEM_PLAYBACK_ROLES):
+			failures.append("Generated %s lost the packaged song or its bar layout." % id)
 	player.free()
 
 
