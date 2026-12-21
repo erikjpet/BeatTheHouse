@@ -650,8 +650,9 @@ func sync_talk_dock_coach_avoid_rect() -> void:
 		focus_x_hint = anchor_rect.get_center().x
 		focus_boundary_id = "vince_price_screen"
 	# A visitor can arrive mid-spin. Keep the cabinet's right-hand control
-	# reachable throughout the spin, including the nudge on the bell.
-	if app.current_screen == FoundationMain.SCREEN_GAME and app.current_game is SlotGame \
+	# reachable at the bell. Check the ID so idle rooms don't load the cabinet.
+	if app.current_screen == FoundationMain.SCREEN_GAME and app.current_game != null \
+			and app.current_game.get_id() == "slot" \
 			and app.game_surface_canvas != null and app.game_surface_canvas.visible:
 		anchor_rect = app.game_surface_canvas.global_rect_for_design_rect(Rect2(510,451,355,70))
 		focus_x_hint = anchor_rect.get_center().x
