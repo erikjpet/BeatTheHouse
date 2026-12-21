@@ -99,6 +99,15 @@ func _present_event_resolution_failure(result: Dictionary) -> void:
 func resolve_event_choice(event_id: String, choice_id: String, lifecycle_rollback: Dictionary = {}) -> Dictionary:
 	if not app._event_response_transaction.is_empty():
 		return {"ok": false, "errors": ["An event response is already completing."]}
+	# Old recordings send three hold_steady replies after taking the chair.
+	# Only translate them once the saved games are over. A reply must never
+	# settle a live trick, or deal a second table on the following beat.
+	if event_id == RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID and choice_id == "hold_steady" and app.run_state != null:
+		var flags := app.run_state.narrative_flags
+		if GrandCasinoShowdownModel.trick_index(flags) == GrandCasinoShowdownModel.ROUNDS:
+			if app.run_state.grand_casino_duel_active():
+				return {"ok": true, "duel_ready": true}
+			choice_id = "finish_escort"
 	var prepared := _prepare_event_choice_resolution(event_id, choice_id, lifecycle_rollback)
 	if prepared.has("terminal_result"):
 		return prepared["terminal_result"]
