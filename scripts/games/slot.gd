@@ -3,6 +3,7 @@ extends "res://scripts/games/slots/slot_room_game.gd"
 
 
 const BonusRecoveryScript := preload("res://scripts/games/slots/slot_bonus_recovery.gd")
+const Token := preload("res://scripts/games/slots/slot_token.gd")
 const ResolverScript := preload("res://scripts/games/slots/slot_resolver.gd")
 const PresentationScript := preload("res://scripts/games/slots/slot_presentation.gd")
 const RendererScript := preload("res://scripts/games/slots/slot_renderer.gd")
@@ -60,7 +61,7 @@ func sealed_action_authority_contract() -> Dictionary:
 		"authoritative_result_marker": "sealed_action_authoritative",
 		"place_bet_action": "",
 		# Player clicks must reject an unfunded Spin before staging a delivery.
-		"player_wager_preflight_actions": {"slot_spin": "spin", "spin": "spin"},
+		"player_wager_preflight_actions": {"slot_spin": "spin", "spin": "spin", "slot_token_drop": Token.ACTION},
 		"host_pointer_intent": true,
 	}
 
@@ -195,7 +196,7 @@ func surface_realtime_uses_lightweight_ui_state() -> bool:
 
 
 func surface_realtime_ui_state_keys() -> Array:
-	return ["surface_runtime_status", "slot_tease_input_msec", "slot_nudge_chain_input_msec"]
+	return ["surface_runtime_status"]
 
 
 func uses_room_focus() -> bool:
@@ -212,6 +213,17 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		_commit_bonus_trigger_reveal(environment, machine)
 	surface["wager_currency"] = GameModule.presentation_currency_for_game(run_state,get_id(),environment)
 	surface["slot_handle_distance"] = float(ui_state.get("slot_handle_distance",0.0))
+	var allowed := run_state == null or not run_state.challenge_cheat_actions_disabled()
+	surface["slot_token_enabled"] = allowed and Token.available(machine)
+	if bool(machine.get("token_armed", false)) and bool(surface.slot_token_enabled):
+		var effects := _slot_cross_game_item_effects(run_state, machine, true)
+		var dial := Token.dial(machine, effects)
+		dial["heat"] = HeatScript.preview_token_heat(machine, run_state, definition, environment, effects, false).suspicion_delta
+		dial["miss_heat"] = HeatScript.preview_token_heat(machine, run_state, definition, environment, effects).suspicion_delta
+		surface["slot_token"] = dial
+		surface["surface_action_bindings"] = {"cheat": {"action": "slot_token_drop", "index": 0}}
+	else:
+		surface["slot_token"] = {}
 	surface["ritual_contract"] = SLOT_RITUAL_CONTRACT
 	surface["ritual_id"] = SLOT_RITUAL_ID
 	surface["ritual_projection"] = _slot_live_ritual_projection(machine, surface, run_state)
@@ -231,7 +243,7 @@ func embedded_action_view_patch(run_state: RunState, environment: Dictionary, ui
 		"security_risk_bonus": run_state.security_risk_bonus("cheat") if run_state != null else 0,
 		"security_pressure": run_state.security_pressure_label() if run_state != null else "",
 		"pit_boss_watch": run_state.pit_boss_watch_status(environment) if run_state != null else {},
-		"nudge_ready": not _copy_dict(machine.get("last_nudge_offer", {})).is_empty(),
+		"token_cooldown": int(machine.get("token_cooldown", 0)),
 		"crew_actions": run_state.crew_play_actions(get_id(), environment) if run_state != null else [],
 	})
 	var selected := StateScript.selected_bet(machine)
@@ -500,7 +512,7 @@ func _machine_game_authority_evidence(candidate: RunState, action_id: String, st
 		"baseline_luck": candidate.baseline_luck,
 		"effective_luck": candidate.effective_luck(),
 		"active_item_id": candidate.active_item_id,
-		"item_effects": _slot_cross_game_item_effects(candidate, machine, action_id == "nudge"),
+		"item_effects": _slot_cross_game_item_effects(candidate, machine, action_id == Token.ACTION),
 		"security_risk_bonus": candidate.security_risk_bonus("cheat"),
 		"pit_boss_watch": candidate.pit_boss_watch_status(environment),
 		"environment": environment_evidence,
@@ -563,7 +575,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		_write_owned_machine(environment, bonus_machine)
 		var bonus_result_value: Variant = bonus_resolved.get("result", {})
 		return bonus_result_value as Dictionary if typeof(bonus_result_value) == TYPE_DICTIONARY else {}
-	if normalized_action != "spin" and normalized_action != "nudge":
+	if normalized_action != "spin" and normalized_action != Token.ACTION:
 		return _empty_slot_result(normalized_action, environment, "That slot action is not available.")
 	var selected_bet: Dictionary = StateScript.selected_bet(machine)
 	# Normalize once at the final machine write.
@@ -577,7 +589,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		"normalize_machine": false,
 		"audit_metrics_mode": false,
 		"run_state": run_state,
-		"item_effects": _slot_cross_game_item_effects(run_state, machine, normalized_action == "nudge"),
+		"item_effects": _slot_cross_game_item_effects(run_state, machine, normalized_action == Token.ACTION),
 		"ui_state": _ui_state,
 	}))
 	var resolved_machine_value: Variant = resolved.get("machine", machine)
@@ -651,8 +663,6 @@ func wager_cost_for_context(action_id: String, _stake: int, run_state: RunState,
 		return 0
 	var machine: Dictionary = _query_machine(run_state, environment, "slot_cost")
 	var selected: Dictionary = StateScript.selected_bet(machine)
-	if normalized_action == "nudge" and not _copy_dict(machine.get("last_nudge_offer", {})).is_empty():
-		return 0
 	if normalized_action == "spin" and int(machine.get("free_spins", 0)) > 0:
 		return 0
 	return maxi(0, int(selected.get("total_credits", 2)))
@@ -704,6 +714,13 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 	if _bonus_recovery_required(_peek_machine(environment)):
 		return GameModule.surface_command({"handled": true, "message": BonusRecoveryScript.recovery_message()})
 	var machine: Dictionary = _ensure_machine_state(run_state, environment, run_state.create_rng("slot_surface_action") if run_state != null else null)
+	if surface_action in ["slot_counterfeit", "counterfeit", "slot_token_cancel", "slot_token_drop"]:
+		return _token_command(surface_action, machine, ui_state, run_state, environment)
+	if bool(machine.get("token_armed", false)) and (not Token.available(machine) or (run_state != null and run_state.challenge_cheat_actions_disabled())):
+		machine.erase("token_armed")
+		_write_machine(environment, machine)
+	if bool(machine.get("token_armed", false)):
+		return GameModule.surface_command({"handled": true, "message": "Drop the token or go back."})
 	if surface_action.begins_with(SELECT_BET_PREFIX):
 		var bet_id := surface_action.substr(SELECT_BET_PREFIX.length())
 		machine = StateScript.set_selected_bet(machine, bet_id)
@@ -738,18 +755,6 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 				"set_stake": int(StateScript.selected_bet(machine).get("total_credits", 2)),
 				"message": "Spin.",
 			})
-		"nudge", "slot_nudge":
-			var nudge_ready := not _copy_dict(machine.get("last_nudge_offer", {})).is_empty()
-			return GameModule.surface_command({
-				"handled": true,
-				"action_id": "nudge",
-				"action_kind": "cheat",
-				"direct_resolve": nudge_ready,
-				"resolve": nudge_ready or confirm_requested or str(ui_state.get("selected_action_id", "")) == "nudge",
-				"selected_index": index,
-				"set_stake": int(StateScript.selected_bet(machine).get("total_credits", 2)),
-				"message": "Coin-chain nudge selected." if nudge_ready else "Nudge selected.",
-			})
 		"slot_bet":
 			machine = StateScript.set_selected_bet_by_index(machine, index)
 			_write_machine(environment, machine)
@@ -772,9 +777,33 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 				"environment_changed": true,
 				"message": "Autoplay on." if bool(machine.get("slot_autoplay_active", false)) else "Autoplay off.",
 			})
-		"launch", "left", "right", "soft", "hard", "power_down", "power_up", "tilt", "slot_bonus_launch", "slot_bonus_left", "slot_bonus_right", "slot_bonus_power_down", "slot_bonus_power_up", "slot_bonus_soft", "slot_bonus_hard", "slot_bonus_tilt":
+		"launch", "left", "right", "soft", "hard", "power_down", "power_up", "both", "slot_bonus_launch", "slot_bonus_left", "slot_bonus_right", "slot_bonus_power_down", "slot_bonus_power_up", "slot_bonus_soft", "slot_bonus_hard", "slot_bonus_both":
 			return _surface_bonus_input_command(_normalize_bonus_action(surface_action), index, ui_state, machine)
 	return {"handled": false}
+
+
+func _token_command(action: String, machine: Dictionary, ui: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
+	var armed := bool(machine.get("token_armed", false))
+	if action == "slot_token_cancel":
+		machine.erase("token_armed")
+		_write_machine(environment, machine)
+		return GameModule.surface_command({"handled": true, "environment_changed": true})
+	var pending := str(machine.get("slot_celebration_tier", "")) in ["grand", "jackpot"] and _slot_handpay_result_id(machine) != str(machine.get("ritual_acknowledged_result_id", ""))
+	if pending or not Token.available(machine) or (run_state != null and run_state.challenge_cheat_actions_disabled()):
+		return GameModule.surface_command({"handled": true, "message": "Fake Token is unavailable."})
+	if action == "slot_token_drop":
+		if not armed:
+			return GameModule.surface_command({"handled": true})
+		var input := ui.duplicate(false)
+		input["slot_token_time_msec"] = _surface_timing_msec(ui)
+		return GameModule.surface_command({
+			"handled": true, "action_id": Token.ACTION, "action_kind": "cheat",
+			"direct_resolve": true, "resolve": true, "ui_state": input,
+			"set_stake": int(StateScript.selected_bet(machine).total_credits),
+		})
+	machine["token_armed"] = true
+	_write_machine(environment, machine)
+	return GameModule.surface_command({"handled": true, "environment_changed": true, "message": "Drop on gold for the jackpot."})
 
 
 func _surface_bonus_input_command(action_id: String, index: int, ui_state: Dictionary, machine: Dictionary) -> Dictionary:
@@ -1045,7 +1074,7 @@ func _arm_lucky_reel_grease(machine: Dictionary, environment: Dictionary) -> Dic
 	return _slot_active_item_result(
 		LUCKY_REEL_GREASE_ITEM_ID,
 		"arm_lucky_reel_grease",
-		"Lucky Reel Grease slicks this cabinet for ten spins. Bonuses now need a clean nudge.",
+		"For ten spins, grease widens the gold target and special near misses refill Fake Token. Misses draw extra heat.",
 		environment,
 		[LUCKY_REEL_GREASE_ITEM_ID],
 		0
@@ -1061,7 +1090,7 @@ func _load_cold_quarters(machine: Dictionary, environment: Dictionary) -> Dictio
 	return _slot_active_item_result(
 		COLD_QUARTERS_ITEM_ID,
 		"load_cold_quarters",
-		"Six Cold Quarters are ready for nudge attempts on this cabinet.",
+		"Six Cold Quarters are ready for token drops on this cabinet.",
 		environment,
 		[COLD_QUARTERS_ITEM_ID],
 		0
@@ -1080,7 +1109,7 @@ func _arm_split_reel_note(machine: Dictionary, run_state: RunState, environment:
 		var watch_status: Dictionary = run_state.pit_boss_watch_status(environment)
 		if bool(watch_status.get("watched", false)):
 			heat_delta = 6
-	var message := "Split-Reel Note is tucked by the Buffalo controls for the next tease."
+	var message := "Split-Reel Note is tucked by the controls to widen the token target."
 	if heat_delta > 0:
 		message += " Staff catch the move."
 	return _slot_active_item_result(
@@ -1194,8 +1223,8 @@ func _normalize_action(action_id: String) -> String:
 	match action_id:
 		"slot_spin", "spin":
 			return "spin"
-		"slot_nudge", "nudge":
-			return "nudge"
+		"slot_counterfeit", "counterfeit":
+			return Token.ACTION
 		_:
 			return action_id
 
@@ -1212,8 +1241,8 @@ func _normalize_bonus_action(action_id: String) -> String:
 			return "slot_bonus_power_down"
 		"power_up", "hard", "slot_bonus_hard":
 			return "slot_bonus_power_up"
-		"tilt":
-			return "slot_bonus_tilt"
+		"both":
+			return "slot_bonus_both"
 		_:
 			return action_id
 

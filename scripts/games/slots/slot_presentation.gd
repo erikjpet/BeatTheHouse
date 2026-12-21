@@ -65,20 +65,6 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 	)
 	var skin: Dictionary = catalog.skin_for_machine(machine, definition)
 	var timeline: Array = _reel_timeline(machine)
-	var nudge_offer: Dictionary = JsonCoerceScript._copy_dict(machine.get("last_nudge_offer", {}))
-	var nudge_timing: Dictionary = _nudge_chain_timing_state(nudge_offer, ui_state)
-	var nudge_available := not nudge_offer.is_empty() and bool(nudge_timing.get("available", false))
-	var nudge_chain_id := str(nudge_offer.get("event_id", "")) if str(nudge_offer.get("type", "")) == "coin_chain" else ""
-	var nudge_chain_channel := GameModule.surface_animation_channel(
-		"slot_nudge_chain",
-		nudge_chain_id,
-		int(nudge_offer.get("duration_msec", 0)),
-		0,
-		{"metadata": {
-			"active_index": int(nudge_offer.get("active_index", 0)),
-			"collected_count": int(nudge_offer.get("collected_count", 0)),
-		}}
-	)
 	var result_message := _surface_message(machine, active_bonus)
 	if str(active_bonus.get("family", "")) == "pinball" and bool(active_bonus.get("active", false)):
 		active_bonus["pinball_launch_meter"] = _pinball_launch_meter(active_bonus, surface_time_msec)
@@ -100,32 +86,33 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"surface_suppresses_game_result_burst": true,
 		"surface_action_bindings": {
 			"legal": {"action": "slot_spin", "index": 0},
-			"cheat": {"action": "slot_nudge", "index": 0},
+			"cheat": {"action": "slot_counterfeit", "index": 0},
 		},
 		"native_selected_surface_actions": _selected_actions(ui_state),
-		"surface_animation_channels": [spin_channel, feature_channel, nudge_chain_channel],
+		"surface_animation_channels": [spin_channel, feature_channel],
 		"surface_action_blocks": [
-			{"actions": ["slot_spin"], "while_animation": "slot_spin"},
+			{"actions": ["slot_spin", "slot_counterfeit", "slot_token_drop"], "while_animation": "slot_spin"},
 		],
 		"surface_audio": GameModule.surface_audio_spec({
 			"profile_id": "slot_machine:%s" % str(machine.get("machine_key", "")),
 			"selection_seed": run_state.seed_value if run_state != null else 1,
 			"action_cues": {
 				"slot_spin": "machine_button",
-				"slot_nudge": "machine_button",
+				"slot_counterfeit": "machine_button",
+				"slot_token_drop": "machine_button",
+				"slot_token_cancel": "machine_button",
 				"slot_auto_toggle": "machine_button",
 				"slot_bonus_left": "machine_button",
 				"slot_bonus_launch": "machine_button",
 				"slot_bonus_right": "machine_button",
 				"slot_bonus_power_down": "machine_button",
 				"slot_bonus_power_up": "machine_button",
-				"slot_bonus_tilt": "machine_button",
+				"slot_bonus_both": "machine_button",
 			},
 			"state_sync": {
 				"method": "reel_machine_state",
 				"animation_channel": "slot_spin",
 				"feature_animation_channel": "slot_feature",
-				"nudge_chain_channel": "slot_nudge_chain",
 			},
 		}),
 		"machine_key": str(machine.get("machine_key", "")),
@@ -188,24 +175,9 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_win_reason": str(machine.get("slot_win_reason", "")),
 		"slot_celebration_tier": str(machine.get("slot_celebration_tier", "none")),
 		"slot_tease_events": JsonCoerceScript._copy_array(machine.get("last_tease_events", [])),
-		"slot_nudge_available": nudge_available,
-		"slot_nudge_tease_window_active": bool(nudge_timing.get("window_active", false)),
-		"slot_nudge_tease_window_msec": JsonCoerceScript._copy_dict(nudge_timing.get("window_msec", {})),
-		"slot_nudge_tease_input_msec": int(nudge_timing.get("input_msec", -1)),
-		"slot_nudge_tease_level": int(nudge_offer.get("coin_count", nudge_offer.get("visible_coin_count", 0))),
-		"slot_nudge_tease_outcome_hint": str(nudge_timing.get("hint", "")),
-		"slot_nudge_applied": _last_tease_was_nudge(machine),
-		"slot_nudge_chain": JsonCoerceScript._copy_dict(nudge_timing.get("chain", {})),
-		"slot_nudge_chain_active": nudge_available and str(nudge_offer.get("type", "")) == "coin_chain",
-		"slot_nudge_chain_event_id": nudge_chain_id,
-		"slot_nudge_chain_elapsed_msec": int(nudge_timing.get("input_msec", -1)),
-		"slot_nudge_chain_active_index": int(nudge_offer.get("active_index", 0)),
-		"slot_nudge_chain_collected_count": int(nudge_offer.get("collected_count", 0)),
-		"slot_nudge_chain_banked_payout": int(nudge_offer.get("banked_payout", 0)),
-		"slot_nudge_chain_coins": JsonCoerceScript._copy_array(nudge_offer.get("coins", [])),
-		"slot_nudge_chain_last_grade": str(nudge_offer.get("last_grade", "")),
-		"slot_nudge_chain_last_award": int(nudge_offer.get("last_award", 0)),
-		"slot_nudge_chain_last_spawned": bool(nudge_offer.get("last_spawned", false)),
+		"slot_token_cooldown": int(machine.get("token_cooldown", 0)),
+		"slot_bonus_limit": SlotFamilyBuffalo.spins_left(machine) if machine.type_id == "buffalo" else 0,
+		"slot_jackpot_won": str(machine.get("slot_celebration_tier", "")) in ["jackpot", "grand"],
 		"slot_autoplay_active": bool(machine.get("slot_autoplay_active", false)),
 		"slot_free_spins": int(machine.get("free_spins", 0)),
 		"slot_active_bonus": active_bonus.duplicate(true),
@@ -245,9 +217,6 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 	if str(active_bonus.get("family", "")) == "pinball" and bool(active_bonus.get("active", false)):
 		active_bonus["pinball_launch_meter"] = _pinball_launch_meter(active_bonus, surface_time_msec)
 	var feature_active := _bonus_visible_on_surface(active_bonus)
-	var nudge_offer: Dictionary = machine.get("last_nudge_offer", {}) if typeof(machine.get("last_nudge_offer", {})) == TYPE_DICTIONARY else {}
-	var nudge_timing := _nudge_chain_timing_state(nudge_offer, ui_state)
-	var nudge_available := not nudge_offer.is_empty() and bool(nudge_timing.get("available", false))
 	var skin: Dictionary = current_surface_state.get("slot_skin", {}) if typeof(current_surface_state.get("slot_skin", {})) == TYPE_DICTIONARY else {}
 	return {
 		"surface_realtime_state_refresh": true,
@@ -261,13 +230,6 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 		"slot_spin_elapsed_msec": spin_elapsed_msec,
 		"slot_feature_scene": _feature_scene(active_bonus),
 		"slot_bonus_total": int(active_bonus.get("feature_total", active_bonus.get("pending_award", machine.get("last_bonus_total", 0)))),
-		"slot_nudge_available": nudge_available,
-		"slot_nudge_tease_window_active": bool(nudge_timing.get("window_active", false)),
-		"slot_nudge_tease_window_msec": _copy_dict_shallow(nudge_timing.get("window_msec", {})),
-		"slot_nudge_tease_input_msec": int(nudge_timing.get("input_msec", -1)),
-		"slot_nudge_tease_outcome_hint": str(nudge_timing.get("hint", "")),
-		"slot_nudge_chain": _copy_dict_shallow(nudge_timing.get("chain", {})),
-		"slot_nudge_chain_elapsed_msec": int(nudge_timing.get("input_msec", -1)),
 		"slot_active_bonus": active_bonus,
 		"slot_active_bonus_active": feature_active,
 		"slot_autoplay_active": bool(machine.get("slot_autoplay_active", false)),
@@ -358,8 +320,7 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 		"surface_embeds_outcomes": true,
 		"surface_suppresses_game_result_burst": true,
 		"surface_action_bindings": {
-			"legal": {"action": "slot_spin", "index": 0},
-			"cheat": {"action": "slot_nudge", "index": 0},
+			"legal": {"action": "slot_bonus_launch", "index": 0},
 		},
 		"native_selected_surface_actions": _selected_actions(ui_state),
 		"surface_animation_channels": [feature_channel],
@@ -370,7 +331,7 @@ func _pinball_active_surface_state(machine: Dictionary, active_bonus: Dictionary
 				"slot_bonus_left": "machine_button",
 				"slot_bonus_launch": "machine_button",
 				"slot_bonus_right": "machine_button",
-				"slot_bonus_tilt": "machine_button",
+				"slot_bonus_both": "machine_button",
 			},
 			"feature_cues": pinball_cues,
 			"channels": {
@@ -450,7 +411,7 @@ func _bonus_recovery_surface_state(machine: Dictionary, ui_state: Dictionary) ->
 		"slot_skin": {}, "slot_active_bonus": machine.get("active_bonus", {}).duplicate(true),
 		"slot_active_bonus_active": false, "slot_feature_scene": {},
 		"slot_animation_id": "", "slot_reel_timeline": [], "slot_grid": [], "slot_previous_grid": [],
-		"slot_audio_cues": [], "slot_bet_options": [], "slot_nudge_available": false,
+		"slot_audio_cues": [], "slot_bet_options": [],
 		"result_message": BonusRecoveryScript.recovery_message(),
 	})
 
@@ -487,7 +448,7 @@ func _result_message(classification: String, payout: int, net: int, reason: Stri
 			return "WIN $%d - %s" % [payout, reason]
 		return reason
 	if classification == "near_miss":
-		return "Near miss. Nudge is live."
+		return "Near miss."
 	if payout > 0:
 		return "%s paid $%d, net %+d." % [classification.replace("_", " ").capitalize(), payout, net]
 	return "%s, net %+d." % [classification.replace("_", " ").capitalize(), net]
@@ -560,8 +521,6 @@ func _trigger_bonus_reveal_msec(machine: Dictionary) -> int:
 
 
 func _surface_spin_elapsed_msec(ui_state: Dictionary, expected_active_id: String = "", missing_value: int = -1) -> int:
-	if int(ui_state.get("slot_tease_input_msec", -1)) >= 0:
-		return int(ui_state.get("slot_tease_input_msec", -1))
 	var spin := _surface_animation_status_view(ui_state, "slot_spin")
 	if spin.is_empty():
 		return missing_value
@@ -575,105 +534,9 @@ func _selected_actions(ui_state: Dictionary) -> Array:
 	var action_id := str(ui_state.get("selected_action_id", ""))
 	if action_id == "spin":
 		return ["slot_spin"]
-	if action_id == "nudge":
-		return ["slot_nudge"]
+	if action_id == "counterfeit":
+		return ["slot_counterfeit"]
 	return []
-
-
-func _nudge_chain_timing_state(offer: Dictionary, ui_state: Dictionary) -> Dictionary:
-	if offer.is_empty():
-		return {"available": false, "window_active": false, "input_msec": -1, "window_msec": {}, "hint": "", "chain": {}}
-	if str(offer.get("type", "")) != "coin_chain":
-		var legacy := _nudge_timing_state(offer, ui_state)
-		legacy["chain"] = {}
-		return legacy
-	var coins: Array = JsonCoerceScript._copy_array(offer.get("coins", []))
-	var active_index := clampi(int(offer.get("active_index", 0)), 0, maxi(0, coins.size() - 1))
-	var active_coin: Dictionary = JsonCoerceScript._copy_dict(coins[active_index]) if active_index < coins.size() else {}
-	var input_msec := _surface_nudge_chain_elapsed_msec(ui_state)
-	var window: Dictionary = _nudge_chain_window_for_surface(offer, active_coin, input_msec)
-	var distance := int(window.get("distance_msec", 9999))
-	var perfect_width := maxi(1, int(offer.get("skill_perfect_msec", 75)))
-	var good_width := maxi(perfect_width, int(offer.get("skill_good_msec", offer.get("skill_close_msec", 210))))
-	var ready_msec := maxi(0, int(active_coin.get("ready_msec", 0)))
-	var window_active := input_msec >= int(window.get("start", 0)) and input_msec <= int(window.get("end", 0))
-	var hint := "watch the coin"
-	if input_msec < ready_msec:
-		hint = "coin incoming"
-	elif window_active:
-		hint = "perfect timing" if distance <= perfect_width else "good timing" if distance <= good_width else "line it up"
-	else:
-		hint = "line it up"
-	var chain := offer.duplicate(true)
-	chain["active_coin"] = active_coin
-	chain["active_window_msec"] = window
-	chain["input_msec"] = input_msec
-	chain["window_active"] = window_active
-	chain["hint"] = hint
-	return {
-		"available": true,
-		"window_active": window_active,
-		"input_msec": input_msec,
-		"window_msec": window,
-		"hint": hint,
-		"chain": chain,
-	}
-
-
-func _surface_nudge_chain_elapsed_msec(ui_state: Dictionary) -> int:
-	if int(ui_state.get("slot_nudge_chain_input_msec", -1)) >= 0:
-		return int(ui_state.get("slot_nudge_chain_input_msec", -1))
-	var chain := _surface_animation_status_view(ui_state, "slot_nudge_chain")
-	if not chain.is_empty():
-		return maxi(0, int(round(float(chain.get("elapsed", 0.0)) * 1000.0)))
-	if int(ui_state.get("slot_tease_input_msec", -1)) >= 0:
-		return int(ui_state.get("slot_tease_input_msec", -1))
-	return maxi(0, int(ui_state.get("surface_time_msec", ui_state.get("drunk_scaled_surface_time_msec", 0))))
-
-
-func _nudge_chain_window_for_surface(offer: Dictionary, coin: Dictionary, input_msec: int) -> Dictionary:
-	var ready_msec := maxi(0, int(coin.get("ready_msec", 0)))
-	var cycle := maxi(1, int(offer.get("peek_cycle_msec", 1200)))
-	var good_width := maxi(1, int(offer.get("skill_good_msec", offer.get("skill_close_msec", 210))))
-	var local := input_msec - ready_msec
-	var cycle_index := maxi(0, int(floor(float(maxi(0, local)) / float(cycle))))
-	var apex := ready_msec + cycle_index * cycle + cycle / 2
-	var next_apex := apex + cycle
-	if absi(input_msec - next_apex) < absi(input_msec - apex):
-		apex = next_apex
-	return {
-		"start": apex - good_width,
-		"perfect": apex,
-		"end": apex + good_width,
-		"distance_msec": absi(input_msec - apex),
-		"cycle_msec": cycle,
-	}
-
-
-func _nudge_timing_state(offer: Dictionary, ui_state: Dictionary) -> Dictionary:
-	if offer.is_empty():
-		return {"available": false, "window_active": false, "input_msec": -1, "window_msec": {}, "hint": ""}
-	var window: Dictionary = JsonCoerceScript._copy_dict(offer.get("skill_window_msec", {}))
-	var start_msec := maxi(0, int(window.get("start", 0)))
-	var end_msec := maxi(start_msec, int(window.get("end", 0)))
-	var perfect_msec := clampi(int(window.get("perfect", start_msec)), start_msec, end_msec)
-	var input_msec := _surface_spin_elapsed_msec(ui_state)
-	var spin_active := _surface_spin_active(ui_state)
-	var window_active := spin_active and input_msec >= start_msec and input_msec <= end_msec
-	var post_spin_available := bool(offer.get("post_spin_available", false)) and (input_msec < 0 or not spin_active)
-	var hint := ""
-	if window_active:
-		var distance := absi(input_msec - perfect_msec)
-		hint = "line it up" if distance > int(offer.get("skill_close_msec", 210)) else "good timing" if distance > int(offer.get("skill_perfect_msec", 75)) else "perfect timing"
-	elif post_spin_available:
-		hint = "stored nudge"
-	return {
-		"available": true,
-		"window_active": window_active,
-		"input_msec": input_msec,
-		"window_msec": window,
-		"hint": hint if not hint.is_empty() else "time the stop",
-	}
 
 
 func _surface_spin_active(ui_state: Dictionary) -> bool:
@@ -820,12 +683,14 @@ func _buffalo_grand_prize(machine: Dictionary, active_bonus: Dictionary, selecte
 
 func _audio_cues(machine: Dictionary) -> Array:
 	var stops: Array = _reel_stop_times(machine)
+	var digital: bool = machine.get("format_id", "") == "video_feature"
+	var family := "digital" if digital else str(machine.get("type_id", "pinball"))
 	var cues: Array = [
-		{"phase": "spin_start", "cue_id": "slot_spin_start", "time_sec": 0.0, "marker": "spin_start"},
-		{"phase": "spin_loop", "cue_id": "slot_spin_loop", "time_sec": 0.0, "marker": "spin_loop"},
+		{"phase": "spin_start", "cue_id": "lever" if family == "pinball" else "lever_" + family, "time_sec": 0.0, "marker": "spin_start"},
+		{"phase": "spin_loop", "cue_id": "reel_loop_" + family, "time_sec": 0.0, "marker": "spin_loop"},
 	]
 	for index in range(stops.size()):
-		cues.append({"phase": "reel_stop", "cue_id": "slot_reel_stop_%d" % index, "time_sec": float(stops[index]), "reel_index": index, "marker": "reel_stop_%d" % index})
+		cues.append({"phase": "reel_stop", "cue_id": "reel_stop_" + family, "time_sec": float(stops[index]), "reel_index": index, "marker": "reel_stop_%d" % index})
 	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
 	var tease_coin_count := int(plan.get("tease_coin_count", 0))
 	if tease_coin_count > 0:
@@ -837,34 +702,14 @@ func _audio_cues(machine: Dictionary) -> Array:
 			var second_reel := clampi(int(plan.get("tease_second_coin_reel", first_reel + 1)), 0, maxi(0, stops.size() - 1))
 			var second_time := float(stops[second_reel]) if second_reel >= 0 and second_reel < stops.size() else first_time + 0.42
 			cues.append({"phase": "double_gold_coin_tease", "cue_id": "double_gold_coin_tease", "time_sec": second_time, "marker": "double_gold_coin_tease", "volume_db": 2.0, "pitch": 1.03})
-	var chain_offer: Dictionary = JsonCoerceScript._copy_dict(machine.get("last_nudge_offer", {}))
-	if str(chain_offer.get("type", "")) == "coin_chain":
-		var active_index := int(chain_offer.get("active_index", 0))
-		var coins: Array = JsonCoerceScript._copy_array(chain_offer.get("coins", []))
-		var active_coin: Dictionary = JsonCoerceScript._copy_dict(coins[active_index]) if active_index >= 0 and active_index < coins.size() else {}
-		var cycle := maxi(1, int(chain_offer.get("peek_cycle_msec", 1200)))
-		var ready_msec := maxi(0, int(active_coin.get("ready_msec", chain_offer.get("first_ready_msec", 0))))
-		var apex_sec := float(ready_msec + cycle / 2) / 1000.0
-		cues.append({"phase": "nudge_chain_peek", "cue_id": "gold_coin_tease", "time_sec": maxf(0.0, apex_sec - 0.16), "marker": "nudge_chain_peek_%d" % active_index, "volume_db": 1.0 + float(active_index) * 0.25, "pitch": 0.96 + float(active_index) * 0.035})
-		var last_grade := str(chain_offer.get("last_grade", ""))
-		if last_grade == "perfect" or last_grade == "good":
-			var collect_sec := float(maxi(0, int(chain_offer.get("last_input_msec", 0)))) / 1000.0
-			cues.append({"phase": "nudge_chain_collect", "cue_id": "bonus_step_buffalo" if str(machine.get("type_id", "")) == "buffalo" else "bumper", "time_sec": collect_sec, "marker": "nudge_chain_collect_%d_%s" % [int(chain_offer.get("collected_count", 0)), last_grade], "volume_db": 0.8, "pitch": 1.0 + float(int(chain_offer.get("collected_count", 0))) * 0.045})
-			if bool(chain_offer.get("last_spawned", false)):
-				cues.append({"phase": "nudge_chain_spawn", "cue_id": "double_gold_coin_tease", "time_sec": collect_sec + 0.08, "marker": "nudge_chain_spawn_%d" % active_index, "volume_db": 1.4, "pitch": 1.06 + float(active_index) * 0.035})
-	else:
-		for event_value in JsonCoerceScript._copy_array(machine.get("last_tease_events", [])):
-			var event: Dictionary = JsonCoerceScript._copy_dict(event_value)
-			if str(event.get("type", "")) == "nudge_coin_chain" and str(event.get("skill_outcome", "")) == "clean_miss":
-				cues.append({"phase": "nudge_chain_break", "cue_id": "lose", "time_sec": 0.0, "marker": "nudge_chain_break_%d" % int(event.get("coin_index", 0)), "volume_db": -3.0, "pitch": 0.86})
 	var classification := str(machine.get("last_classification", ""))
 	var final_time := (float(stops[stops.size() - 1]) if not stops.is_empty() else 0.8) + 0.30
 	if classification == "near_miss":
 		cues.append({"phase": "near_miss", "cue_id": "slot_tease_resolve", "time_sec": maxf(0.0, final_time - 0.34), "marker": "near_miss"})
 	elif int(machine.get("last_payout", 0)) > 0:
-		cues.append({"phase": "true_win", "cue_id": "slot_payout", "time_sec": final_time, "marker": "payout"})
+		cues.append({"phase": "true_win", "cue_id": "jackpot_" + family if machine.get("slot_celebration_tier", "") == "jackpot" else "payout_digital" if digital else "payout", "time_sec": final_time, "marker": "payout"})
 	else:
-		cues.append({"phase": "final_loss", "cue_id": "slot_loss", "time_sec": final_time, "marker": "loss"})
+		cues.append({"phase": "final_loss", "cue_id": "lose", "time_sec": final_time, "marker": "loss"})
 	return cues
 
 
@@ -1109,13 +954,6 @@ func _buffalo_fill_ratio(active_bonus: Dictionary) -> float:
 	var locks: Array = JsonCoerceScript._copy_array(active_bonus.get("locks", []))
 	var max_cells := maxi(1, int(active_bonus.get("max_cells", maxi(1, locks.size()))))
 	return clampf(float(locks.size()) / float(max_cells), 0.0, 1.0)
-
-
-func _last_tease_was_nudge(machine: Dictionary) -> bool:
-	for event_value in JsonCoerceScript._copy_array(machine.get("last_tease_events", [])):
-		if typeof(event_value) == TYPE_DICTIONARY and (str((event_value as Dictionary).get("type", "")) == "nudge_shift" or str((event_value as Dictionary).get("type", "")) == "nudge_coin_chain"):
-			return true
-	return false
 
 
 func _surface_machine_view(machine: Dictionary) -> Dictionary:

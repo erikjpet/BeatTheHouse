@@ -39,7 +39,6 @@ const LIVE_SLOT_RUNTIME_STATE_FIELDS := [
 	"slot_pending_feature_alert", "slot_bonus_family", "slot_feature_audio_cue",
 	"slot_feature_audio_volume_db", "slot_free_spins", "slot_last_payout",
 	"slot_last_classification", "slot_preview_phase", "slot_preview_caption",
-	"slot_nudge_chain_active",
 ]
 
 

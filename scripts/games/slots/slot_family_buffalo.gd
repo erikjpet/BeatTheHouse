@@ -60,6 +60,27 @@ const FILL_REEL_SYMBOLS := [
 ]
 
 
+# Each bet ladder keeps its own drought count. A bigger bet cannot inherit
+# a guaranteed feature earned on a cheaper denomination.
+const FEATURE_LIMIT := 45
+
+
+static func spins_left(machine: Dictionary) -> int:
+	var id := str(machine.get("bet_ladder", {}).get("selected_id", "bet_2"))
+	var bucket: Dictionary = machine.get("bonus_state", {}).get("per_bet", {}).get(id, {})
+	if bool(bucket.get("must_hit_ready", false)):
+		return 1
+	return maxi(1, FEATURE_LIMIT - int(bucket.get("paid_since_feature", 0)))
+
+
+func record_paid_spin(machine: Dictionary, bet_id: String, feature: bool) -> void:
+	var bucket: Dictionary = machine.bonus_state.per_bet[bet_id]
+	bucket["paid_since_feature"] = 0 if feature else int(bucket.get("paid_since_feature", 0)) + 1
+	if feature:
+		bucket["must_hit_ready"] = false
+		bucket["must_hit_meter"] = 100
+
+
 func outcome_table(machine: Dictionary, definition: Dictionary, _free_spin: bool) -> Array:
 	var config: Dictionary = _buffalo_config(definition)
 	var tables: Dictionary = JsonCoerceScript._copy_dict(config.get("outcome_tables", {}))
@@ -211,22 +232,6 @@ func open_feature(machine: Dictionary, entry: Dictionary, stake: int, rng: RngSt
 	var forced_scatter_count := JsonCoerceScript._copy_array(free_placement.get("cells", [])).size()
 	var scatter_count := maxi(3, forced_scatter_count if forced_scatter_count > 0 else MathScript.count_symbol(machine.get("last_grid", []), "GOLD_TOKEN"))
 	return _free_games_feature(machine, stake, feature_scale, scatter_count, maxi(0, int(bonus_variant.get("bonus_step_bonus", 0))))
-
-
-func nudge_entry(machine: Dictionary, definition: Dictionary) -> Dictionary:
-	var target_id := "free_games"
-	if str(machine.get("format_id", "")) != "classic_3_reel" and MathScript.count_symbols(machine.get("last_grid", []), LOCK_SYMBOLS) >= 7:
-		target_id = "hold_and_spin"
-	var table: Array = outcome_table(machine, definition, false)
-	for entry_value in table:
-		var entry: Dictionary = entry_value
-		if str(entry.get("id", "")) == target_id:
-			return entry.duplicate(true)
-	return {"id": "free_games", "classification": "free_games", "weight": 1, "payout_multiplier": 0.0}
-
-
-func apply_nudge_to_grid(machine: Dictionary, grid: Array) -> Dictionary:
-	return MathScript.apply_nudge_to_grid(machine, grid, FAMILY_ID, "GOLD_TOKEN", "free_games")
 
 
 func step_bonus(machine: Dictionary, action_id: String, rng: RngStream, _definition: Dictionary, _ui_state: Dictionary = {}) -> Dictionary:

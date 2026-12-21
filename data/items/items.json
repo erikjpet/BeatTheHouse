@@ -967,7 +967,7 @@
     "icon_key": "lucky_reel_grease",
     "environment_prop": "token",
     "surface": "counter_case",
-    "description": "The reels turn suggestible.",
+    "description": "Widens the gold target for ten paid spins. Special near misses refill Fake Token. Red draws more heat.",
     "effect": {
       "active_item": true,
       "active_mode": "consumable",
@@ -1120,7 +1120,7 @@
     "icon_key": "split_reel_note",
     "environment_prop": "notepad",
     "surface": "counter_case",
-    "description": "A note from somebody who watched.",
+    "description": "Widens the gold and blue targets for Fake Token.",
     "effect": {
       "active_item": true,
       "active_mode": "consumable",
@@ -1301,7 +1301,7 @@
     "icon_key": "tilt_dampener",
     "environment_prop": "keychain",
     "surface": "counter_case",
-    "description": "Forgiveness, bolted under glass.",
+    "description": "Softens the fastest pinball rebounds.",
     "effect": {
       "families": {
         "slots": {

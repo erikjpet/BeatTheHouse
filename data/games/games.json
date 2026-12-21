@@ -2046,7 +2046,7 @@
         "base": [
           {
             "id": "zero_loss",
-            "weight": 5900,
+            "weight": 5760,
             "classification": "zero_loss",
             "payout": 0
           },
@@ -2070,19 +2070,19 @@
           },
           {
             "id": "free_games",
-            "weight": 60,
+            "weight": 145,
             "classification": "free_games",
             "payout_multiplier": 0.0
           },
           {
             "id": "hold_and_spin",
-            "weight": 33,
+            "weight": 70,
             "classification": "hold_and_spin",
             "payout_multiplier": 0.0
           },
           {
             "id": "monster_feature",
-            "weight": 7,
+            "weight": 25,
             "classification": "monster_feature",
             "payout_multiplier": 0.0
           }
@@ -2090,7 +2090,7 @@
         "video_feature": [
           {
             "id": "zero_loss",
-            "weight": 6150,
+            "weight": 5980,
             "classification": "zero_loss",
             "payout": 0
           },
@@ -2114,19 +2114,19 @@
           },
           {
             "id": "free_games",
-            "weight": 40,
+            "weight": 110,
             "classification": "free_games",
             "payout_multiplier": 0.0
           },
           {
             "id": "monster_feature",
-            "weight": 16,
+            "weight": 55,
             "classification": "monster_feature",
             "payout_multiplier": 0.0
           },
           {
             "id": "hold_and_spin",
-            "weight": 34,
+            "weight": 95,
             "classification": "hold_and_spin",
             "payout_multiplier": 0.0
           }
@@ -2890,12 +2890,12 @@
     ],
     "cheat_actions": [
       {
-        "id": "nudge",
-        "label": "Nudge",
-        "summary": "Nudge a near miss into a small bonus.",
+        "id": "counterfeit",
+        "label": "Fake Token",
+        "summary": "Drop the token on gold for a 25x jackpot. Blue returns your bet. Red loses it and adds heat.",
         "win_chance": 0,
         "payout_mult": 0,
-        "suspicion_delta": 12
+        "suspicion_delta": 18
       }
     ]
   },
