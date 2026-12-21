@@ -237,6 +237,23 @@ func _run() -> void:
 	await _click("craps_practice_receipt")
 	_expect(bool(_state().craps_table_practice.receipt_open) and mixed.rows.size() == 3, "The receipt opens with each wager's outcome")
 	await _snapshot("wager-details.png")
+	app.start_game_test_session("craps")
+	await _frames(25)
+	await _click("craps_chip", chip)
+	var funds := _funds(app.run_state)
+	await _click("craps_line_roll")
+	if not await _settled():
+		return
+	state = _state()
+	_expect(_rolls() == 1 and state.point == 4 and state.working_bets.pass_line == 5 and _funds(app.run_state) == funds - 5 and state.last_net == 0,
+		"Bet and roll funds a single Pass Line without counting a new point as a loss")
+	for turn in 2:
+		await _click("craps_throw")
+		if not await _settled():
+			return
+		_expect(Guide.result(_state()).staged == 0, "Rolling again uses only the live stake")
+	_expect(_funds(app.run_state) == funds + 5 and _state().craps_payout_open and _state().last_net == 5,
+		"Making the point credits the original stake and shows only the profit")
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	app.queue_free()

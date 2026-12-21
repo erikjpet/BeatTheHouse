@@ -116,7 +116,7 @@ links to its separate export verification scene.
 | `scripts/games/craps/craps_rules.gd` | Table rules, wager validation, roll resolution, odds, payoffs, and refund behavior. |
 | `scripts/games/craps/craps_surface_view_model.gd` | Player-safe table and wager presentation model. |
 | `scripts/games/craps/craps_felt_layout.gd` | Table wager placement and drag/drop geometry. |
-| `scripts/games/craps/craps_practice_table.gd` | Guided casino, street and practice tables. The suggested Pass Line bet uses the selected amount. Roll dice takes its place once a line is ready. Patrons talk when selected. |
+| `scripts/games/craps/craps_practice_table.gd` | Guided casino, street and practice tables. Bet & Roll starts Pass Line at the selected stake on an empty table. Felt taps and drags stage editable wagers. The goal follows the point. Roll Again keeps the current stake. Patrons talk when selected. |
 | `scripts/games/craps/craps_shooter_motion.gd` | Animated paired dice throws using the host’s settled faces. |
 | `scripts/games/craps/craps_table_guide.gd` | Next-roll goals and results. Profit excludes returned stakes and bets still in play. |
 

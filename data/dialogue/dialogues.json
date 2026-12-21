@@ -1227,7 +1227,7 @@
         "choices": [{"id": "continue", "label": "Aim for the feature", "effects": {}, "end": true}]
       },
       "tip06_craps_pass_line": {
-        "text": "Bet on Pass Line, then press Roll dice. 7 or 11 wins. 2, 3 or 12 loses. Any other total? Match it before a 7.",
+        "text": "Press Bet & Roll to try Pass Line, or place chips on the felt. Once a point is set, roll it again before 7.",
         "choices": [{"id": "continue", "label": "Got it", "effects": {}, "end": true}]
       },
       "tip06_venue_depth": {

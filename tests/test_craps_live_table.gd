@@ -62,11 +62,14 @@ func _check_table(venue: String) -> void:
 	if not _check(bet_index >= 0 and field_index >= 0, "The normal tabletop exposes line and optional wagers"):
 		return
 	var before := _account()
-	await _key("craps_pass_line")
-	_check(_state().craps_pending_bets == {"pass_line": initial.selected_chip} and _hit("craps_throw") and not _hit("craps_pass_line") and _account() == before,
-		"The suggested stake uses the selected amount once and hands off to rolling without charging the player")
+	var opening := app.current_game.surface_action_command("craps_line_roll", -1, false, {}, app.run_state, app.run_state.current_environment)
+	_check(_hit("craps_line_roll") and opening.get("resolve", false) and opening.ui_state.craps_pending_bets == {"pass_line": initial.selected_chip} and opening.set_stake == initial.selected_chip,
+		"Quick play throws once with only the selected Pass Line stake")
+	await _key("craps_bet", bet_index)
+	_check(_state().craps_pending_bets == {"pass_line": initial.selected_chip} and _hit("craps_throw") and not _hit("craps_line_roll") and _account() == before,
+		"The felt stages the selected amount and lets the player review the wager before rolling")
 	await _key("craps_undo")
-	_check(_state().craps_pending_bets.is_empty() and _hit("craps_pass_line"), "Undo restores the line offer without spending anything")
+	_check(_state().craps_pending_bets.is_empty() and _hit("craps_line_roll"), "Undo restores the line offer without spending anything")
 	var denomination := (initial.chip_denominations as Array).find(initial.selected_chip)
 	await _touch_drag(denomination, bet_index)
 	await _key("craps_bet", field_index)

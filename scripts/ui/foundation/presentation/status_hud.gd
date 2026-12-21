@@ -83,6 +83,11 @@ func begin_presented_bankroll_hold(result: Dictionary, wager_cost: int) -> void:
 		FoundationMain.MoneyFeedbackViewModelScript.add_delta(_held_feedback, unit, delta)
 		var returned := delta + (wager_cost if starting and unit == currency else 0)
 		_withheld[unit] = withheld(unit) + returned
+	# On Craps the wallet also moves stakes on and off the table. Only the
+	# settled profit or loss belongs in the colored flash and money sound.
+	if app.current_game.get_id() == "craps" and result.has("outcome_bankroll_delta"):
+		_held_feedback.clear()
+		FoundationMain.MoneyFeedbackViewModelScript.add_delta(_held_feedback, currency, int(result.outcome_bankroll_delta))
 	hold_active = true
 	_held_game_id = app.current_game.get_id()
 	financial_hud_dirty = true

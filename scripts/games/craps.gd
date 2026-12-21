@@ -201,6 +201,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_controls_native": true,
 		"surface_stake_controls_required": true,
 		"surface_embeds_outcomes": true,
+		"money_presentation_animation_channel": ROLL_CHANNEL,
 		"surface_suppresses_game_result_burst": true,
 		"interaction_locked": roll_active or table_talk_active,
 		"surface_animates_idle": true,
@@ -251,6 +252,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"craps_total_wager": total_wager,
 		"available_cash": available_cash,
 		"available_chips": available_chips,
+		"chip_rate": run_state.grand_casino_chip_exchange_rate() if run_state != null and currency == "chips" else 1,
 		"available_funds": _wager_capacity(run_state, environment),
 		"currency": currency,
 		"at_risk_working_stake": _working_wager_total(table.get("working_bets", {})),
@@ -452,7 +454,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			return _message_command(session, "Wait for the dice to settle.")
 		session[AUTO_THROW_ROLL] = 0
 		return _practice_action(surface_action, index, session, run_state, table, pending)
-	if roll_active and surface_action in ["craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"]:
+	if roll_active and surface_action in ["craps_line_roll", "craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"]:
 		return _message_command(session, "The dice are in motion; the stickperson returns that input without charge.")
 	if practice:
 		session[AUTO_THROW_ROLL] = 0
@@ -529,9 +531,12 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 				"preserve_surface_ui_state": true,
 				"surface_audio_cue": "dice_shake",
 			})
-		"craps_pass_line", "craps_bet":
+		"craps_line_roll", "craps_pass_line", "craps_bet":
+			# Only the first bet on an empty table gets a one-click roll.
+			if surface_action == "craps_line_roll" and (int(table.point) != 0 or not pending.is_empty() or _working_wager_total(table.working_bets) > 0):
+				return {"handled": false}
 			var targets := _street_bet_targets(table, _dict(table.get("rules", {}))) if street else CrapsSurfaceViewModelScript.bet_targets(table, _dict(table.get("rules", {})))
-			if surface_action == "craps_pass_line":
+			if surface_action in ["craps_pass_line", "craps_line_roll"]:
 				if pending.has("pass_line") or pending.has("dont_pass"):
 					return {"handled": false}
 				index = targets.find_custom(func(bet: Dictionary) -> bool: return bet.id == "pass_line")
@@ -550,6 +555,8 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 				return _message_command(session, str(validation.get("message", "The wager is not available.")))
 			if CrapsRulesScript.pending_wager_total(pending) + chip > _wager_capacity(run_state, environment):
 				return _message_command(session, "That wager exceeds the funds available for this table.")
+			if surface_action == "craps_line_roll":
+				return _clean_throw(session, {"pass_line": chip}, practice)
 			_push_pending_history(session, pending)
 			pending[bet_id] = int(pending.get(bet_id, 0)) + chip
 			session["craps_pending_bets"] = pending
@@ -902,6 +909,11 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	table["last_shooter"] = shooter_before.duplicate(true)
 	var roll := CrapsRulesScript.roll_dice(rng, _dict(table.get("rules", {})), int(cheat.get("bias_permille", 0)))
 	var funding_by_pending := _pending_wager_funding(run_state, environment, pending, street, _dict(ui_state.get("_host_wager_funding", {})))
+	# Keep the original bets visible while the dice are in flight, including
+	# one-roll wagers and bets that will travel to a number.
+	var at_release := pending.duplicate()
+	for row: Dictionary in CrapsSurfaceViewModelScript.working_rows(table):
+		at_release[row.id] = int(at_release.get(row.id, 0)) + int(row.stake)
 	var settlement := CrapsRulesScript.settle_roll(table, pending, roll, _dict(table.get("rules", {})))
 	_reconcile_working_bet_funding(table, pending, funding_by_pending, int(roll.get("total", 0)))
 	_react_table_to_roll(table, roll, settlement, shooter_before)
@@ -952,6 +964,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		history.pop_front()
 	table["roll_history"] = history
 	table["last_result"] = {
+		"wagers_at_release": at_release,
 		"bankroll_delta": bankroll_delta,
 		"bet_results": _dictionary_array(settlement.get("bet_results", [])),
 		"action_id": action_id,
@@ -1050,6 +1063,7 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		"skill_security_pressure_checked": action_kind == "cheat",
 		"security_message": security_message,
 	})
+	result["hold_money_for_presentation"] = true
 	result["outcome_bankroll_delta"] = roll_net
 	result["craps_total_wager"] = total_wager
 	result["luck_payout_bonus"] = luck_payout_bonus
@@ -2251,7 +2265,7 @@ func _message_command(ui_state: Dictionary, message: String) -> Dictionary:
 
 func _surface_action_blocks() -> Array:
 	return [{
-		"actions": ["craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"],
+		"actions": ["craps_line_roll", "craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"],
 		"while_animation": ROLL_CHANNEL,
 		"reason": "The dice are in motion; no more bets, please.",
 	}]

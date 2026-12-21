@@ -1,10 +1,15 @@
 extends RefCounted
 
-const INK := Color("#f4eada")
-const MUTED := Color("#a8c1b5")
-const GOLD := Color("#e8bc70")
-const TURQUOISE := Color("#91debd")
-const CORAL := Color("#ffab91")
+const Rules := preload("res://scripts/games/craps/craps_rules.gd")
+const Trim := preload("res://scripts/games/salon_trim.gd")
+const INK := Trim.IVORY
+const MUTED := Color("#c2b6ae")
+const GOLD := Trim.GOLD
+const TURQUOISE := Trim.MINT
+const CORAL := Trim.ROSE
+const CHIPS := [Color("#87887a"), Color("#b13f48"), Color("#258785"), Color("#424a81"), Color("#944570"), Color("#c27332")]
+
+
 const Cast := preload("res://scripts/games/table_game_visuals.gd")
 const TABLE := preload("res://assets/art/games/craps_felt.webp")
 const BOARD := Vector2(900, 474)
@@ -61,6 +66,14 @@ static func draw(surface, state: Dictionary) -> void:
 		progress = clampf(float(surface.surface_animation_progress("craps_roll")), 0.0, 1.0)
 	var point: int = state.point if progress >= LAND else int(roll.get("point_before", state.point))
 	var receipt := Guide.visible_result(state, progress >= LAND)
+	if progress < LAND and state.last_result.has("wagers_at_release"):
+		# Settlement already ran. Display only the information the shooter had.
+		state = state.duplicate()
+		state.point = point
+		state.working_bets = state.last_result.wagers_at_release
+		state.at_risk_working_stake = Rules.pending_wager_total(state.working_bets)
+		state.craps_pending_bets = {}
+		state.total_wager_cost = 0
 	var shooter: Dictionary = roll.get("shooter", state.craps_last_shooter) if progress < 1.0 else state.shooter
 	var path: Dictionary = roll.get("throw_trajectory", {})
 	var lanes: Array = path.get("die_a", [])
@@ -78,7 +91,7 @@ static func draw(surface, state: Dictionary) -> void:
 	_draw_player(surface, shooter, progress)
 	_paint_shooter(surface, state, progress, shooter, shot)
 	_draw_dice(surface, state, progress, shooter, shot)
-	var lesson := Guide.pass_line(state, point) if progress >= LAND else {}
+	var lesson := Guide.pass_line(state, point, progress < LAND)
 	draw_panel(surface, state, point, progress, receipt, lesson)
 	draw_controls(surface, state, lesson)
 	_draw_chip_drag(surface, state)
@@ -140,27 +153,54 @@ static func _draw_payout_popup(surface, result: Dictionary, page: int) -> void:
 
 
 static func _draw_room(surface, state: Dictionary, progress: float, shooter: Dictionary) -> void:
-	# Reveal the focused room behind the players, keeping the felt and controls opaque.
-	surface.draw_rect(surface.surface_table_band(0, 53), Color("#1a2421ea"))
-	surface.draw_rect(surface.surface_table_band(53, 63), Color("#11191866"))
-	surface.draw_rect(surface.surface_table_band(116, BOARD.y - 116), Color("#111918"))
-	surface.draw_rect(surface.surface_table_band(53, 1), Color("#675c42"))
-	if bool(state.craps_table_practice.practice):
-		surface.surface_label_plain("Craps", Vector2(25, 37), 30, INK)
-		surface.surface_label_plain("Practice", Vector2(119, 33), 15, MUTED)
-	else:
-		surface.surface_label_plain("Street Craps" if state.get("craps_variant", "") == "street_craps" else str(state.table_name), Vector2(25, 35), 22, INK)
+	# Leave the room visible between the header and the back rail.
+	Trim.wash(surface, surface.surface_table_band(0, 53), Color("#362235"), Trim.INK)
+	Trim.wash(surface, surface.surface_table_band(53, 63), Color(Trim.INK, 0.1), Color(Trim.INK, 0.58))
+	Trim.wash(surface, surface.surface_table_band(116, BOARD.y - 116), Color("#633029"), Trim.INK)
+	for y in range(120, 378, 9):
+		surface.draw_rect(surface.surface_table_band(y, 1), Color(Trim.INK, 0.14))
+	surface.draw_rect(surface.surface_table_band(52, 1), Trim.BRASS)
+	Trim.diamond(surface, Vector2(23, 26), Vector2(13, 16), GOLD)
+	Trim.diamond(surface, Vector2(23, 26), Vector2(10, 12), Trim.INK)
+	for pip in [Vector2(-3, -4), Vector2(3, 4)]:
+		surface.draw_circle(Vector2(23, 26) + pip, 2, TURQUOISE)
+	var venue := "PRACTICE" if state.craps_table_practice.practice else "STREET" if state.currency == "cash" else str(state.table_name).to_upper()
+	surface.surface_label_centered_plain("CRAPS", Rect2(44, 6, 84, 40), 21, INK)
+	surface.surface_label_centered_plain(venue, Rect2(135, 6, 110, 40), 12, GOLD)
 	var point := int(state.point) if progress >= LAND else int(state.last_roll.get("point_before", state.point))
-	# Keep the right end of the rail free for the host's Leave button.
-	surface.surface_label_centered_plain("Shooter  " + str(shooter.get("name", state.shooter_name)), Rect2(212, 10, 153, 33), 15, INK)
-	surface.surface_label_centered_plain("Point  %s" % (str(point) if point > 0 else "Off"), Rect2(371, 10, 97, 33), 15, TURQUOISE)
+	_header_value(surface, 255, "SHOOTER", shooter.get("name", state.shooter_name), INK)
+	_header_value(surface, 384, "POINT", str(point) if point > 0 else "Off", GOLD)
 	if progress < LAND:
-		surface.surface_label_centered_plain("Dice in motion", Rect2(474, 10, 281, 33), 15, GOLD)
+		surface.surface_label_centered_plain("DICE IN MOTION", Rect2(514, 9, 234, 34), 14, GOLD)
 	else:
-		var live := Guide.amount(state.at_risk_working_stake, state.currency)
-		var ready := Guide.amount(state.total_wager_cost, state.currency)
-		surface.surface_label_centered_plain("In play   " + live, Rect2(474, 10, 133, 33), 15, GOLD)
-		surface.surface_label_centered_plain("New bet   " + ready, Rect2(615, 10, 141, 33), 15, INK)
+		_header_value(surface, 510, "IN PLAY", Guide.amount(state.at_risk_working_stake, state.currency), TURQUOISE if state.at_risk_working_stake else INK)
+		_header_value(surface, 638, "NEW BETS", Guide.amount(state.total_wager_cost, state.currency), GOLD if state.total_wager_cost else INK)
+	for x in [21, 668]:
+		for ring in range(1, 5):
+			surface.draw_circle(Vector2(x, 82), ring * 7, Color(1.0, 0.57, 0.14, 0.065))
+		surface.draw_line(Vector2(x, 53), Vector2(x, 82), Trim.BRASS, 2)
+		surface.draw_circle(Vector2(x, 81), 6, INK)
+		surface.draw_colored_polygon([Vector2(x - 6, 70), Vector2(x + 6, 70), Vector2(x + 15, 81), Vector2(x - 15, 81)], GOLD)
+		surface.draw_rect(Rect2(x - 15, 79, 30, 3), Trim.BRASS)
+	if not state.craps_table_practice.practice:
+		var box := Rect2(695, 67, 181, 37)
+		Trim.docket(surface, box)
+		var text := Guide.amount(state.available_cash, "cash") + " available"
+		if progress < LAND:
+			text = Guide.amount(state.at_risk_working_stake, state.currency) + " on the felt"
+		elif state.currency == "chips":
+			var stake := int(state.selected_chip) if Guide.quick_open(state) else int(state.total_wager_cost)
+			var needed := maxi(0, stake - int(state.available_chips))
+			text = Guide.amount(state.available_chips, "chips") + "   ·   $%d cash" % state.available_cash
+			if needed > 0 and needed * int(state.chip_rate) <= int(state.available_cash):
+				text = "Uses $%d for %s" % [needed * int(state.chip_rate), Guide.amount(needed, "chips")]
+		surface.surface_label_centered_plain(text, box.grow(-6), 14, Trim.INK)
+
+
+static func _header_value(surface, x: int, label: String, value: String, color: Color) -> void:
+	surface.draw_rect(Rect2(x, 11, 1, 31), Color(Trim.BRASS, 0.6))
+	surface.surface_label_centered_plain(label, Rect2(x + 4, 4, 116, 18), 11, GOLD)
+	surface.surface_label_centered_plain(value, Rect2(x + 4, 20, 116, 26), 17, color)
 
 
 static func _draw_cast(surface, state: Dictionary, shooter: Dictionary) -> void:
@@ -187,20 +227,27 @@ static func _draw_cast(surface, state: Dictionary, shooter: Dictionary) -> void:
 			pose = "stock_right" if Motion.direction(shooter, cast.size()) > 0 else "stock_left"
 		elif selected:
 			pose = "chin_touch"
+		elif state.phase == "rolling":
+			pose = "watching"
 		elif actor.get("reaction", "") == "cheer":
 			pose = "counter_tap"
-		elif actor.get("reaction", "") == "blame":
+		elif actor.get("reaction", "") in ["blame", "groan"]:
 			pose = "arms_folded"
+		elif fposmod(clock + i, 6.8) > 5.2:
+			pose = "chin_touch"
 
+		var t := clock * (1.5 + 0.11 * i) + i * 1.9
 		var color: Color = JACKETS[i % JACKETS.size()]
 		Cast._draw_table_character(surface, {
 			"identity": actor.name, "role": "stickperson" if i == 0 else "patron",
-			"skin": Color("#c49371"), "hair": Color("#201923"),
-			"jacket": Color("#4b2330") if i == 0 else Color("#25202b"),
+			"skin": [Color("#c49371"), Color("#995135"), Color("#fbbe90"), Color("#b67852")][i % 4],
+			"hair": [Color("#251827"), Color("#552820"), Color("#eab976")][i % 3],
+			"jacket": Color("#4b2330") if i == 0 else color.lightened(0.05),
+			"head_y": 1.2 * sin(t), "gesture_amount": 0.74 + 0.25 * sin(t),
 			"accent": GOLD if actor.role == "Shooter" else color.lightened(0.4),
 			"silhouette": actor.get("silhouette", ""), "pose": pose,
 			"show_shadow": false, "sway_amount": 1.4, "idle_phase": i * 1.9,
-			"eye_offset": 2.0 if selected or actor.role == "Shooter" else 0.0,
+			"eye_offset": 2.0 if selected or actor.role == "Shooter" else 1.4 * sin(t * 0.5),
 			"blink": fposmod(clock + i * 0.63, 3.1) > 2.94,
 		}, Vector2(x + shift, 128), 0.91, clock)
 		if i == 0 and state.phase != "rolling":
@@ -219,9 +266,9 @@ static func _draw_seat_rail(surface, state: Dictionary, shooter: Dictionary) -> 
 		var selected: bool = practice.actor == actor.id
 		var width := 76.0 if cast.size() >= 7 else 82.0
 		var plate := Rect2(x - width * 0.5, 116, width, 23)
-		surface.draw_rect(plate, Color("#191811"))
-		surface.draw_rect(plate, GOLD if selected else Color("#7d6444"), false)
 		var has_role: bool = i == 0 or actor.id == shooter.get("id")
+		Trim.wash(surface, plate, Color("#64332b") if has_role or selected else Color("#2f1a21"), Trim.INK)
+		Trim.rim(surface, plate, GOLD if selected or has_role else Trim.BRASS)
 		var name_rect := Rect2(plate.position, Vector2(plate.size.x, 13)) if has_role else plate
 		surface.surface_label_centered_plain(str(actor.name).left(14), name_rect, 11, GOLD if selected or has_role else INK)
 		if has_role:
@@ -241,13 +288,11 @@ static func _draw_felt(surface, state: Dictionary, point: int, progress: float, 
 	for i in state.bet_targets.size():
 		targets[state.bet_targets[i].id] = i
 	var working := {}
-	for row: Dictionary in state.working_bet_rows:
-		working[row.id] = int(row.stake)
-	if progress < LAND and not working.has("pass_line"):
-		for result: Dictionary in state.last_result.get("bet_results", []):
-			if result.label == "Pass Line":
-				working["pass_line"] = int(result.stake)
-				break
+	if progress < LAND and state.last_result.has("wagers_at_release"):
+		working = state.last_result.wagers_at_release
+	else:
+		for row: Dictionary in state.working_bet_rows:
+			working[row.id] = int(row.stake)
 	var focused := {}
 	var hint := ""
 	_draw_end_rails(surface)
@@ -262,6 +307,8 @@ static func _draw_felt(surface, state: Dictionary, point: int, progress: float, 
 		var hover: bool = can_bet and (surface.surface_region_hovered("craps_bet", index) or surface.surface_has_button_focus("craps_bet", index))
 		var highlighted: bool = can_bet and (rect.has_point(drag) or hover)
 		var on: bool = point > 0 and point == cell.number
+		if on:
+			surface.draw_rect(rect, Color(GOLD, 0.21))
 		var draft := int(state.craps_pending_bets.get(id, 0))
 		var live := int(working.get(id, 0))
 		var offer_pass: bool = id == "pass_line" and mode != 3 and not practice.quick and can_bet and Guide.offer_pass(state)
@@ -327,7 +374,7 @@ static func _draw_print(surface, cell: Dictionary, mode: int, on: bool) -> void:
 	var size := 17 if cell.number > 0 and mode != 3 else 12 if id == "come" or id == "pass_line" else 10
 	surface.surface_label_centered_plain(label, title_rect, size, GOLD if on else INK)
 	if on and mode != 3:
-		var puck := rect.position + Vector2(rect.size.x - 5, 3)
+		var puck := rect.position + Vector2(rect.size.x - 5, 9)
 		surface.draw_circle(puck + Vector2(1, 2), 9, Color("#0b1b14"), true, -1.0, true)
 		surface.draw_circle(puck, 8, GOLD, true, -1.0, true)
 		surface.surface_label_centered_plain("ON", Rect2(puck - Vector2(8, 8), Vector2(16, 16)), 7, Color("#312511"))
@@ -357,10 +404,8 @@ static func _draw_number_modes(surface, state: Dictionary, hint: String, receipt
 			surface.draw_rect(attention, Color("#c58b67") if watching else Color("#729e82"), false)
 		surface.surface_label_centered_plain(watch, attention, 11, GOLD if watching else TURQUOISE)
 	else:
-		var cash: bool = state.currency == "cash"
-		var balance := int(state.available_cash) if cash else int(state.available_chips)
-		var label := "Dice in motion" if state.phase == "rolling" else Guide.amount(balance, state.currency) + " available"
-		surface.surface_label_centered_plain(label, attention, 11, TURQUOISE)
+		var label := "Number bets   /   " + str(Layout.NUMBER_MODES[mode])
+		surface.surface_label_centered_plain(label, attention, 11, INK)
 	var gear := str(state.craps_table_practice.gear)
 	if not receipt.is_empty() and (not gear.is_empty() or state.craps_table_practice.quick):
 		surface.surface_label_centered_plain(_roll_strip(receipt), Rect2(214, 370, 446, 13), 11, INK)
@@ -441,12 +486,17 @@ static func _draw_dice(surface, state: Dictionary, progress: float, shooter: Dic
 		var pose := Motion.die_pose(shot, progress, i)
 		var ground: Vector2 = pose.ground
 		var tip: Vector2 = pose.tip
-		var scale_factor := lerpf(5.6, 8.1, smoothstep(float(style[1]), float(style[1]) + 0.07, progress))
+		var scale_factor := lerpf(5.6, 11.5, smoothstep(float(style[1]), float(style[1]) + 0.07, progress))
 		if progress >= Motion.RETURN:
 			ground = Motion.collected(ground, next_hand + Vector2(-8 + i * 16, 0), progress)
 			scale_factor = lerpf(scale_factor, 5.6, smoothstep(Motion.RETURN, 1.0, progress))
 		var switched: bool = str(roll.get("shot_action", "")) == "dice_switching" and (progress < LAND or roll.get("switch_outcome") == "applied")
-		Die.draw(surface, ground, int(dice[i]), scale_factor, Vector3(tip.x, tip.y, float(pose.angle)), float(pose.lift), switched)
+		var tilt := -0.36 * smoothstep(float(style[2]), LAND, progress) * (1.0 - smoothstep(Motion.RETURN, 1.0, progress))
+		var prior: Array = state.craps_prior_receipt.get("dice", [])
+		var face := int(dice[i])
+		if progress < float(style[1]):
+			face = int(prior[i]) if prior.size() == 2 else 3 + i * 2
+		Die.draw(surface, ground, face, scale_factor, Vector3(tip.x + tilt, tip.y, float(pose.angle)), float(pose.lift), switched)
 
 
 static func _draw_pickup_stick(surface, target: Vector2, progress: float, seats: int) -> void:
@@ -483,8 +533,8 @@ static func _draw_chip_drag(surface, state: Dictionary) -> void:
 
 static func draw_panel(surface, state: Dictionary, point: int, progress: float, receipt: Dictionary, lesson: Dictionary) -> void:
 	var practice: Dictionary = state.craps_table_practice
-	surface.draw_rect(PANEL, Color("#182520"))
-	surface.draw_rect(PANEL, Color("#5c715e"), false, 1)
+	Trim.wash(surface, PANEL, Color("#2d202d"), Trim.INK)
+	Trim.rim(surface, PANEL, Trim.BRASS)
 	if not str(practice.gear).is_empty():
 		_draw_switch_panel(surface, state)
 		return
@@ -496,51 +546,60 @@ static func draw_panel(surface, state: Dictionary, point: int, progress: float, 
 		return
 	if not receipt.is_empty():
 		_draw_roll_card(surface, receipt, progress)
-	elif progress >= LAND:
+	else:
 		_draw_first_bet(surface, state)
-	if progress < LAND:
-		surface.surface_label_centered_plain("Rolling...", Rect2(692, 270, 186, 38), 22, GOLD)
-		return
 	var talking := not str(practice.actor).is_empty()
 	if talking:
 		lesson = _conversation(practice, state, point, lesson)
 	var switched := not receipt.is_empty() and not str(receipt.switch_outcome).is_empty() and not talking
-	surface.surface_label_centered_plain(lesson.tag, Rect2(693, 236, 184, 18), 11, MUTED)
-	surface.surface_label_centered_plain(lesson.title, Rect2(692, 254, 186, 25), 19, GOLD)
-	var spacing := 13 if switched else 20
-	for i in lesson.lines.size():
-		var line := str(lesson.lines[i])
-		var tint := INK
-		if not talking and lesson.get("show_line_odds", false) and i < 2:
-			tint = TURQUOISE if i == 0 else CORAL
-		surface.surface_label_centered_plain(line, Rect2(693, 281 + i * spacing, 184, spacing), 11 if switched else 14, tint)
+	var totals: Array = lesson.get("totals", [])
+	surface.surface_label_centered_plain(lesson.tag, Rect2(693, 232, 184, 18), 11, MUTED)
+	surface.surface_label_centered_plain(lesson.title, Rect2(692, 249, 186, 26), 19, GOLD)
+	if not totals.is_empty():
+		for i in 2:
+			var accent := TURQUOISE if i == 0 else CORAL
+			var cell := Rect2(694 + i * 94, 278, 88, 47)
+			surface.draw_rect(cell, Color(accent, 0.09))
+			surface.draw_rect(cell, Color(accent, 0.5), false)
+			surface.surface_label_centered_plain("WIN ON" if i == 0 else "LOSE ON", Rect2(cell.position + Vector2(2, 2), Vector2(84, 16)), 11, accent)
+			surface.surface_label_centered_plain(totals[i], Rect2(cell.position + Vector2(2, 17), Vector2(84, 28)), 21, INK)
+		if not switched:
+			for i in 2:
+				surface.surface_label_centered_plain(lesson.lines[i + 2], Rect2(692, 328 + i * 18, 186, 18), 13, INK)
+	else:
+		var spacing := 13 if switched else 20
+		for i in lesson.lines.size():
+			surface.surface_label_centered_plain(lesson.lines[i], Rect2(693, 278 + i * spacing, 184, spacing), 11 if switched else 13, INK)
 	if switched:
 		_draw_switch_receipt(surface, state, receipt)
 
 
 static func _draw_first_bet(surface, state: Dictionary) -> void:
-	var rect := Rect2(693, 126, 184, 103)
-	surface.draw_rect(rect, Color("#21392f"))
-	surface.draw_rect(rect, Color("#456355"), false)
+	var rect := Rect2(693, 126, 184, 101)
+	Trim.wash(surface, rect, Color("#163132"), Color("#162224"))
+	surface.draw_rect(rect, Color(TURQUOISE, 0.38), false)
 	var stake := int(state.total_wager_cost)
-	var suggestion := Guide.offer_pass(state) and stake == 0
-	var label := "SUGGESTED BET" if suggestion else "YOUR BET"
+	var rolling: bool = state.phase == "rolling"
+	var suggestion: bool = not rolling and Guide.offer_pass(state) and stake == 0
+	var label := "SUGGESTED BET" if suggestion else "READY TO ROLL" if state.can_roll else "YOUR BETS"
 	if suggestion:
 		stake = int(state.selected_chip)
-	var line_only: bool = suggestion or (state.craps_pending_bets.size() == 1 and (state.craps_pending_bets.has("pass_line") or state.craps_pending_bets.has("dont_pass")))
-	var warning := Guide.stake_warning(state) if Guide.offer_pass(state) else ""
+	if rolling:
+		label = "ON THE FELT"
+		stake = int(state.at_risk_working_stake)
+	var bets: Dictionary = state.working_bets if rolling else state.craps_pending_bets
+	var line_only: bool = suggestion or (bets.size() == 1 and (bets.has("pass_line") or bets.has("dont_pass")))
+	var warning := Guide.stake_warning(state) if not rolling and Guide.offer_pass(state) else ""
 	if not warning.is_empty():
 		label = "CHECK YOUR BET"
-	surface.surface_label_centered_plain(label, Rect2(700, 135, 170, 18), 11, MUTED)
-	surface.surface_label_centered_plain(Guide.amount(stake, state.currency), Rect2(700, 154, 170, 32), 25, INK)
-	if line_only and warning.is_empty():
-		var value := "$%d" % stake if state.currency == "cash" else str(stake)
-		surface.draw_line(Vector2(785, 197), Vector2(785, 213), Color("#456355"))
-		surface.surface_label_centered_plain("Win +" + value, Rect2(698, 193, 85, 23), 14, TURQUOISE)
-		surface.surface_label_centered_plain("Lose " + value, Rect2(787, 193, 85, 23), 14, CORAL)
-	else:
-		var detail := "Undo to change your bets." if warning.is_empty() else warning
-		surface.surface_label_centered_plain(detail, Rect2(698, 193, 174, 23), 13, INK if warning.is_empty() else CORAL)
+	surface.surface_label_centered_plain(label, Rect2(700, 131, 170, 18), 11, GOLD)
+	surface.surface_label_centered_plain(Guide.amount(stake, state.currency), Rect2(700, 151, 170, 31), 25, INK)
+	var detail := "Each bet pays separately." if stake > 0 else "Watching the shooter"
+	if line_only:
+		detail = "Profit on win   +" + Guide.amount(stake, state.currency)
+	if not warning.is_empty():
+		detail = warning
+	surface.surface_label_centered_plain(detail, Rect2(698, 187, 174, 27), 14, TURQUOISE if warning.is_empty() else CORAL)
 
 
 static func _conversation(practice: Dictionary, state: Dictionary, point: int, lesson: Dictionary) -> Dictionary:
@@ -592,24 +651,32 @@ static func _result_color(kind: String) -> Color:
 static func _draw_roll_card(surface, result: Dictionary, progress: float) -> void:
 	var summary := Guide.outcome(result)
 	var tint := _result_color(summary.kind)
-	var rect := Rect2(693, 126, 184, 103)
+	var rect := Rect2(693, 126, 184, 101)
 	var flash := 0.0 if progress < LAND else 1.0 - smoothstep(LAND, RETURN_END, progress)
 	surface.draw_rect(rect, Color(tint, 0.08 + flash * 0.18))
 	surface.draw_rect(rect, Color(tint, 0.62), false)
-	surface.draw_rect(Rect2(693, 126, 3, 103), tint)
-	surface.surface_label_centered_plain("LAST ROLL", Rect2(700, 134, 72, 18), 10, MUTED)
-	surface.surface_label_centered_plain(_dice_equation(result), Rect2(770, 132, 101, 21), 15, INK)
-	surface.surface_label_centered_plain(summary.text, Rect2(700, 155, 170, 27), 20, tint)
-	surface.surface_label_centered_plain(result.call, Rect2(699, 182, 172, 18), 12, INK)
-	var detail := ""
+	var dice: Array = result.dice
+	if dice.size() == 2:
+		for i in 2:
+			Die.draw(surface, Vector2(716 + i * 31, 150), int(dice[i]), 10.5, Vector3(-0.36, 0, -0.1 + i * 0.2), flash * 4, false)
+	surface.surface_label_centered_plain("= %d" % result.total, Rect2(762, 129, 46, 30), 19, INK)
+	_button(surface, Rect2(811, 133, 59, 23), "craps_practice_receipt", "Details", true)
+	surface.surface_label_centered_plain(str(summary.text).to_upper(), Rect2(699, 162, 172, 26), 19 + roundi(3 * flash), tint)
+	surface.surface_label_centered_plain(result.call, Rect2(699, 188, 172, 18), 12, INK)
+	var detail := "No money at risk"
 	if result.working > 0:
 		detail = Guide.amount(result.working, result.currency) + " in play"
 	elif result.returned > 0:
-		detail = Guide.amount(result.returned, result.currency) + " back"
+		detail = Guide.amount(result.returned, result.currency) + " stake returned"
 	elif result.lost > 0:
 		detail = "Bet settled"
-	surface.surface_label_centered_plain(detail, Rect2(700, 202, 103, 21), 11, MUTED)
-	_button(surface, Rect2(805, 201, 65, 22), "craps_practice_receipt", "Details", true)
+	surface.surface_label_centered_plain(detail, Rect2(699, 205, 172, 18), 11, MUTED)
+	if summary.kind == "win" and flash > 0.0:
+		for side in [-1, 1]:
+			for i in 4:
+				var offset := Vector2(side * (75 + 20 * (1.0 - flash)), (i - 1.5) * (18 - 10 * flash))
+				var sparkle := Color(GOLD if i % 2 else INK, flash)
+				Trim.diamond(surface, rect.get_center() + offset, Vector2(3, 5) * lerpf(0.4, 1.0, flash), sparkle)
 
 
 static func _draw_receipt_details(surface, result: Dictionary, page: int) -> void:
@@ -701,17 +768,16 @@ static func draw_controls(surface, state: Dictionary, lesson: Dictionary) -> voi
 	var practice: Dictionary = state.craps_table_practice
 	var unlocked := not bool(state.interaction_locked)
 	var denominations: Array = state.chip_denominations
-	surface.surface_label_plain("Cash bets" if state.currency == "cash" else "Chip rack", Vector2(23, 377), 12, MUTED)
-	surface.draw_rect(Rect2(22, 382, 330, 43), Color("#24251c"))
-	surface.draw_rect(Rect2(22, 382, 330, 43), Color("#624d35"), false)
+	Trim.wash(surface, surface.surface_table_band(383, 91), Color("#30202a"), Trim.INK)
+	var rack := Rect2(22, 383, 330, 43)
+	Trim.wash(surface, rack, Trim.INK, Color("#38222b"))
+	Trim.rim(surface, rack, Trim.BRASS)
 	for i in mini(denominations.size(), 6):
-		var center := Vector2(48 + i * 53, 402)
+		var center := Vector2(48 + i * 53, 403)
 		var selected: bool = denominations[i] == state.selected_chip
-		var color: Color = [Color("#919e90"), Color("#b26053"), Color("#a37e45"), Color("#568c6e"), Color("#687d9a"), Color("#a383ab")][i]
 		var hovered: bool = surface.surface_region_hovered("craps_practice_chip", i) or surface.surface_has_button_focus("craps_chip", i)
-		if selected or hovered:
-			surface.draw_circle(center, 19, Color("#ead08b"), false, 1.5, true)
-		_chip_stack(surface, center, int(denominations[i]), color, 1.0 if unlocked else 0.55, 15)
+		var color: Color = CHIPS[i] if unlocked else CHIPS[i].darkened(0.4)
+		Trim.chip(surface, center, int(denominations[i]), 16, color, selected or hovered)
 		if unlocked:
 			var hit := Rect2(center - Vector2(24, 20), Vector2(48, 40))
 			surface.surface_add_focusable_hit(hit, "craps_chip", i)
@@ -733,7 +799,7 @@ static func draw_controls(surface, state: Dictionary, lesson: Dictionary) -> voi
 		_button(surface, Rect2(126, 435, 86, 29), "craps_rebet", "Re-bet", state.can_rebet)
 		_button(surface, Rect2(220, 435, 112, 29), "craps_working_toggle", "Working on" if state.working_on_come_out else "Working off", unlocked)
 	else:
-		var hint := str(lesson.get("next", "Wait for the dice to land."))
+		var hint := "Add the two dice to get your total." if state.phase == "rolling" else str(lesson.next)
 		surface.surface_label_centered_plain(hint, Rect2(22, 433, 639, 30), 14, INK)
 	_draw_primary(surface, state, offer)
 	var secondary := Rect2(685, 434, 200, 30)
@@ -747,26 +813,37 @@ static func draw_controls(surface, state: Dictionary, lesson: Dictionary) -> voi
 
 static func _draw_primary(surface, state: Dictionary, offer: bool) -> void:
 	var rect := Rect2(685, 380, 200, 46)
-	var action := "craps_pass_line" if offer else "craps_throw"
+	var direct := offer and Guide.quick_open(state)
+	var action := "craps_line_roll" if direct else "craps_pass_line" if offer else "craps_throw"
 	var enabled := Guide.stake_warning(state).is_empty() if offer else bool(state.can_roll)
-	var label := "Roll dice" if int(state.point) == 0 else "Roll again"
+	var label := "ROLL DICE" if int(state.point) == 0 else "ROLL AGAIN"
+	var detail := ""
 	if state.interaction_locked:
-		label = "Rolling..." if state.phase == "rolling" else "Table paused"
+		label = "ROLLING..." if state.phase == "rolling" else "TABLE PAUSED"
 	elif offer:
-		label = "Bet %s on Pass Line" % Guide.amount(state.selected_chip, state.currency) if enabled else Guide.stake_warning(state)
-	elif not state.player_is_shooter:
-		label = "Watch roll" if int(state.at_risk_working_stake) + int(state.total_wager_cost) == 0 else "Roll with shooter"
+		label = "BET & ROLL" if direct else "ADD PASS LINE"
+		detail = Guide.amount(state.selected_chip, state.currency) + " on Pass Line" if enabled else Guide.stake_warning(state)
+	elif not state.player_is_shooter and int(state.at_risk_working_stake) + int(state.total_wager_cost) == 0:
+		label = "WATCH ROLL"
+	elif int(state.total_wager_cost) > 0:
+		detail = Guide.amount(state.total_wager_cost, state.currency) + " ready"
+	elif int(state.at_risk_working_stake) > 0:
+		detail = "No new bet"
 	if state.craps_payout_open:
 		surface.surface_set_button_focus_default("craps_practice_payout_continue", -1)
 	elif enabled:
 		surface.surface_set_button_focus_default(action, -1)
 	var hover: bool = enabled and surface.surface_region_hovered(action, -1)
 	var focus: bool = enabled and surface.surface_has_button_focus(action, -1)
-	var tint := GOLD if offer else TURQUOISE
-	surface.draw_rect(Rect2(685, 383, 200, 46), Color("#0b1310"))
-	surface.draw_rect(rect, (tint.lightened(0.16) if hover else tint) if enabled else Color("#29362d"))
-	surface.draw_rect(rect.grow(-2), INK if focus else Color("#18252055"), false, 2 if focus else 1)
-	surface.surface_label_centered_plain(label, rect.grow(-8), 17, Color("#17241f") if enabled else INK)
+	var tint := TURQUOISE.lightened(0.16) if hover else TURQUOISE
+	Trim.key(surface, rect, "", tint, enabled, true, hover)
+	if focus:
+		surface.draw_rect(rect.grow(-3), Trim.INK, false, 1)
+	var ink := Trim.INK if enabled else MUTED
+	var title_box := rect if detail.is_empty() else Rect2(691, 381, 188, 25)
+	surface.surface_label_centered_plain(label, title_box, 18, ink)
+	if not detail.is_empty():
+		surface.surface_label_centered_plain(detail, Rect2(691, 404, 188, 18), 13, ink)
 	if enabled:
 		surface.surface_add_focusable_hit(rect, action, -1)
 
@@ -786,12 +863,6 @@ static func _draw_kit(surface, rect: Rect2, unlocked: bool, practice: Dictionary
 static func _button(surface, rect: Rect2, action: String, label: String, enabled: bool, index := -1, selected := false) -> void:
 	var focus: bool = surface.surface_has_button_focus(action, index)
 	var hover: bool = surface.surface_region_hovered(action, index) and enabled
-	var background := Color("#5e472a") if selected else Color("#22372f") if enabled else Color("#192621")
-	var frame := GOLD if selected or hover or focus else Color("#4b6357") if enabled else Color("#48554c")
-	surface.draw_rect(rect, background.lightened(0.15) if hover else background)
-	surface.draw_rect(rect, frame, false, 2.0 if focus else 1.0)
-	if not label.is_empty():
-		var label_size := 11 if rect.size.y < 32 else 14
-		surface.surface_label_centered_plain(label, rect, label_size, INK if enabled else MUTED)
+	Trim.key(surface, rect, label.to_upper(), GOLD if selected or focus or hover else INK, enabled, selected, hover or focus)
 	if enabled:
 		surface.surface_add_focusable_hit(rect, action, index)
