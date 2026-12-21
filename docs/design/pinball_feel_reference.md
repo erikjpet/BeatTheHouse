@@ -56,9 +56,13 @@ Ballionaire's satisfaction comes from three stacked loops:
 
 For Beat the House, the pinball slot feature should keep the Ballionaire-like
 drop satisfaction while adding slot-feature structure: skill shot, locks,
-multiball, jackpot ladder, lit inserts, tilt, nudges, and flipper rescues.
+multiball, jackpot ladder, lit inserts and flipper rescues.
 
-## Numeric Feel Targets
+## Current cabinet tuning
+
+The three cabinets use one metre of playfield at a 6.5° slope. A rolling solid ball accelerates at about 0.79 m/s² down the board. Launches range from 0.32 to 1.12 m/s, with a separate top speed of 2.0 to 2.2 m/s for rebounds. A player can fire either flipper or both. The Tilt Dampener softens the fastest rebounds.
+
+## Original numeric targets (historical)
 
 These are implementation targets, not Ballionaire reverse-engineering claims.
 They are numeric, testable targets inferred from the researched sources and

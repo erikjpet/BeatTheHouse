@@ -109,17 +109,7 @@ func legal_actions(_run_state: RunState, _environment: Dictionary) -> Array:
 func cheat_actions(run_state: RunState, environment: Dictionary) -> Array:
 	if _bonus_recovery_required(_peek_machine(environment)):
 		return []
-	var actions: Array = super.cheat_actions(run_state, environment)
-	var machine: Dictionary = _read_machine(environment)
-	var nudge_ready := not _copy_dict(machine.get("last_nudge_offer", {})).is_empty()
-	for i in range(actions.size()):
-		if typeof(actions[i]) != TYPE_DICTIONARY:
-			continue
-		var action: Dictionary = actions[i]
-		if str(action.get("id", "")) == "nudge":
-			action["summary"] = "Time the coin chain; heat +%d per nudge." % int(action.get("suspicion_delta", 12)) if nudge_ready else "Watch for a coin-chain tease; heat +%d." % int(action.get("suspicion_delta", 12))
-			actions[i] = action
-	return actions
+	return super.cheat_actions(run_state, environment)
 
 
 func generate_environment_state(run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
@@ -253,7 +243,7 @@ func _slot_environment_object_state_for_machine(machine: Dictionary, run_state: 
 		"display_name": str(machine.get("environment_display_name", "Slot")),
 		"status_summary": str(runtime.get("status_summary", "")),
 		"state_badge": str(runtime.get("status_label", "")),
-		"nudge_heat_preview": HeatScript.preview_nudge_heat(machine, run_state, definition, environment, _slot_cross_game_item_effects(run_state, machine, true)),
+		"token_heat_preview": HeatScript.preview_token_heat(machine, run_state, definition, environment, _slot_cross_game_item_effects(run_state, machine, true)),
 		"runtime_state": runtime,
 		"visual_state": _slot_environment_visual_state(machine, preview),
 	}
@@ -268,21 +258,18 @@ func _normalized_fixture_state_key(state_key: String) -> String:
 
 func _slot_environment_runtime_state_for_machine(machine: Dictionary, preview: Dictionary = {}, now_msec: int = -1) -> Dictionary:
 	var active_bonus: Dictionary = _copy_dict(machine.get("active_bonus", {}))
-	var nudge_offer: Dictionary = _copy_dict(machine.get("last_nudge_offer", {}))
 	var bonus_preview: Dictionary = _copy_dict(preview.get("bonus", {}))
-	var nudge_preview: Dictionary = _copy_dict(preview.get("nudge_chain", {}))
 	var phase := str(preview.get("phase", ""))
 	if phase.is_empty():
 		if now_msec < 0:
 			now_msec = Time.get_ticks_msec()
-		phase = _slot_runtime_phase(machine, active_bonus, nudge_offer, now_msec)
+		phase = _slot_runtime_phase(machine, active_bonus, now_msec)
 	var bonus_active := bool(bonus_preview.get("active", bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false))))
-	var nudge_chain_active := bool(nudge_preview.get("active", not nudge_offer.is_empty() and str(nudge_offer.get("type", "")) == "coin_chain"))
-	var active := bool(preview.get("active", _slot_preview_active(machine, active_bonus, nudge_offer, phase)))
-	var caption := str(preview.get("caption", _slot_preview_caption(phase, machine, active_bonus, nudge_offer)))
+	var active := bool(preview.get("active", _slot_preview_active(machine, active_bonus, phase)))
+	var caption := str(preview.get("caption", _slot_preview_caption(phase, machine, active_bonus)))
 	return {
 		"active": active,
-		"status_label": str(preview.get("status_label", _slot_preview_status_label(phase, machine, active_bonus, nudge_offer))),
+		"status_label": str(preview.get("status_label", _slot_preview_status_label(phase, machine, active_bonus))),
 		"status_summary": "Slot spins %d, coin in $%d, coin out $%d." % [int(machine.get("spin_count", 0)), int(machine.get("coin_in", 0)), int(machine.get("coin_out", 0))],
 		"spin_count": int(machine.get("spin_count", 0)),
 		"slot_autoplay_active": bool(machine.get("slot_autoplay_active", false)),
@@ -297,7 +284,6 @@ func _slot_environment_runtime_state_for_machine(machine: Dictionary, preview: D
 		"slot_last_classification": str(machine.get("last_classification", "idle")),
 		"slot_preview_phase": phase,
 		"slot_preview_caption": caption,
-		"slot_nudge_chain_active": nudge_chain_active,
 	}
 
 
@@ -342,20 +328,19 @@ func _slot_environment_preview(machine: Dictionary, now_msec: int = -1) -> Dicti
 	var reel_count := clampi(int(machine.get("reel_count", 3)), 1, SLOT_ENV_PREVIEW_MAX_REELS)
 	var row_count := clampi(int(machine.get("row_count", 1)), 1, SLOT_ENV_PREVIEW_MAX_ROWS)
 	var active_bonus: Dictionary = _copy_dict(machine.get("active_bonus", {}))
-	var nudge_offer: Dictionary = _copy_dict(machine.get("last_nudge_offer", {}))
 	var selected_bet: Dictionary = StateScript.selected_bet(machine)
 	var spin_plan: Dictionary = _copy_dict(machine.get("slot_animation_plan", {}))
 	var autoplay_delay := _slot_autoplay_delay_msec(machine) if bool(machine.get("slot_autoplay_active", false)) else 0
-	var phase := _slot_preview_phase(machine, active_bonus, nudge_offer, now_msec, autoplay_delay, spin_plan)
+	var phase := _slot_preview_phase(machine, active_bonus, now_msec, autoplay_delay, spin_plan)
 	var autoplay_next := maxi(0, int(machine.get("slot_autoplay_next_msec", 0)))
 	var remaining := maxi(0, autoplay_next - now_msec) if autoplay_next > 0 else 0
 	var elapsed := maxi(0, autoplay_delay - remaining) if autoplay_delay > 0 else 0
 	var preview := {
 		"schema_version": 1,
-		"active": _slot_preview_active(machine, active_bonus, nudge_offer, phase),
+		"active": _slot_preview_active(machine, active_bonus, phase),
 		"phase": phase,
-		"status_label": _slot_preview_status_label(phase, machine, active_bonus, nudge_offer),
-		"caption": _slot_preview_caption(phase, machine, active_bonus, nudge_offer),
+		"status_label": _slot_preview_status_label(phase, machine, active_bonus),
+		"caption": _slot_preview_caption(phase, machine, active_bonus),
 		"family": str(machine.get("type_id", "slot")),
 		"format_id": str(machine.get("format_id", "")),
 		"machine_key": str(machine.get("machine_key", "")),
@@ -385,14 +370,11 @@ func _slot_environment_preview(machine: Dictionary, now_msec: int = -1) -> Dicti
 			"timeline": _slot_preview_timeline(machine.get("slot_reel_timeline", spin_plan.get("reel_timeline", []))),
 		},
 		"bonus": _slot_preview_bonus(machine, active_bonus),
-		"nudge_chain": _slot_preview_nudge_chain(nudge_offer),
 	}
 	return preview
 
 
-func _slot_runtime_phase(machine: Dictionary, active_bonus: Dictionary, nudge_offer: Dictionary, now_msec: int) -> String:
-	if not nudge_offer.is_empty():
-		return "nudge_chain" if str(nudge_offer.get("type", "")) == "coin_chain" else "nudge"
+func _slot_runtime_phase(machine: Dictionary, active_bonus: Dictionary, now_msec: int) -> String:
 	if bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false)):
 		return "bonus"
 	if bool(machine.get("slot_autoplay_active", false)):
@@ -404,9 +386,7 @@ func _slot_runtime_phase(machine: Dictionary, active_bonus: Dictionary, nudge_of
 	return _slot_outcome_phase(machine)
 
 
-func _slot_preview_phase(machine: Dictionary, active_bonus: Dictionary, nudge_offer: Dictionary, now_msec: int, autoplay_delay_msec: int = -1, spin_plan: Dictionary = {}) -> String:
-	if not nudge_offer.is_empty():
-		return "nudge_chain" if str(nudge_offer.get("type", "")) == "coin_chain" else "nudge"
+func _slot_preview_phase(machine: Dictionary, active_bonus: Dictionary, now_msec: int, autoplay_delay_msec: int = -1, spin_plan: Dictionary = {}) -> String:
 	if bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false)):
 		return "bonus"
 	if bool(machine.get("slot_autoplay_active", false)):
@@ -425,27 +405,23 @@ func _slot_outcome_phase(machine: Dictionary) -> String:
 		return "win"
 	if classification == "near_miss":
 		return "near_miss"
-	if classification == "nudge_chain_break":
-		return "miss"
 	if classification == "idle":
 		return "autoplay_wait" if bool(machine.get("slot_autoplay_active", false)) else "idle"
 	return "autoplay_wait" if bool(machine.get("slot_autoplay_active", false)) else "loss"
 
 
-func _slot_preview_active(machine: Dictionary, active_bonus: Dictionary, nudge_offer: Dictionary, phase: String) -> bool:
-	if bool(machine.get("slot_autoplay_active", false)) or not nudge_offer.is_empty():
+func _slot_preview_active(machine: Dictionary, active_bonus: Dictionary, phase: String) -> bool:
+	if bool(machine.get("slot_autoplay_active", false)):
 		return true
 	if bool(active_bonus.get("active", false)) and not bool(active_bonus.get("complete", false)):
 		return true
-	return ["spinning", "bonus", "nudge_chain"].has(phase)
+	return ["spinning", "bonus"].has(phase)
 
 
-func _slot_preview_status_label(phase: String, machine: Dictionary, _active_bonus: Dictionary, _nudge_offer: Dictionary) -> String:
+func _slot_preview_status_label(phase: String, machine: Dictionary, _active_bonus: Dictionary) -> String:
 	match phase:
 		"spinning":
 			return "SPIN"
-		"nudge_chain", "nudge":
-			return "NUDGE"
 		"bonus":
 			return "BONUS"
 		"win":
@@ -460,18 +436,10 @@ func _slot_preview_status_label(phase: String, machine: Dictionary, _active_bonu
 			return ""
 
 
-func _slot_preview_caption(phase: String, machine: Dictionary, active_bonus: Dictionary, nudge_offer: Dictionary) -> String:
+func _slot_preview_caption(phase: String, machine: Dictionary, active_bonus: Dictionary) -> String:
 	match phase:
 		"spinning":
 			return "Reels spinning"
-		"nudge_chain":
-			return "Coin chain %d/%d bank $%d" % [
-				int(nudge_offer.get("collected_count", 0)),
-				int(nudge_offer.get("coin_count", _copy_array(nudge_offer.get("coins", [])).size())),
-				int(nudge_offer.get("banked_payout", 0)),
-			]
-		"nudge":
-			return "Timed nudge ready"
 		"bonus":
 			return "%s %d left" % [
 				str(active_bonus.get("mode", "bonus")).replace("_", " ").capitalize(),
@@ -548,33 +516,6 @@ func _slot_preview_bonus(machine: Dictionary, active_bonus: Dictionary) -> Dicti
 		"feature_total": int(active_bonus.get("feature_total", active_bonus.get("pending_award", machine.get("last_bonus_total", 0)))),
 		"jackpot_tier": str(active_bonus.get("jackpot_tier", "")),
 		"free_spins": int(machine.get("free_spins", 0)),
-	}
-
-
-func _slot_preview_nudge_chain(nudge_offer: Dictionary) -> Dictionary:
-	var coins: Array = []
-	for coin_value in _copy_array(nudge_offer.get("coins", [])):
-		var coin: Dictionary = _copy_dict(coin_value)
-		coins.append({
-			"index": int(coin.get("index", coins.size())),
-			"row": int(coin.get("row", coins.size())),
-			"side": str(coin.get("side", "left")),
-			"collected": bool(coin.get("collected", false)),
-			"ready_msec": int(coin.get("ready_msec", -1)),
-		})
-		if coins.size() >= SLOT_ENV_PREVIEW_MAX_ROWS:
-			break
-	return {
-		"active": not nudge_offer.is_empty(),
-		"type": str(nudge_offer.get("type", "")),
-		"coin_count": int(nudge_offer.get("coin_count", coins.size())),
-		"active_index": int(nudge_offer.get("active_index", 0)),
-		"collected_count": int(nudge_offer.get("collected_count", 0)),
-		"banked_payout": int(nudge_offer.get("banked_payout", 0)),
-		"last_grade": str(nudge_offer.get("last_grade", "")),
-		"last_award": int(nudge_offer.get("last_award", 0)),
-		"last_spawned": bool(nudge_offer.get("last_spawned", false)),
-		"coins": coins,
 	}
 
 

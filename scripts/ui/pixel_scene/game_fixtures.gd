@@ -176,7 +176,7 @@ func _draw_slot_cabinet_prop(rect: Rect2, object_data: Dictionary, accent: Color
 	var runtime := _slot_prop_runtime_state(object_data)
 	var preview: Dictionary = preview_layer.get("preview", {})
 	var preview_phase := str(preview_layer.get("phase", "idle"))
-	var live_preview := bool(preview_layer.get("active", false)) or ["spinning", "win", "near_miss", "bonus", "nudge_chain"].has(preview_phase)
+	var live_preview := bool(preview_layer.get("active", false)) or ["spinning", "win", "near_miss", "bonus"].has(preview_phase)
 	var pulse_speed := 4.8 if preview_phase == "spinning" else 4.1 if live_preview else 3.5 if selected else 2.1
 	var pulse := 0.38 + absf(sin(canvas.flicker * pulse_speed + phase * TAU)) * (0.34 if live_preview else 0.30 if selected else 0.14)
 	var safe: Rect2 = static_layer.get("safe", rect)
@@ -212,7 +212,6 @@ func _draw_slot_cabinet_prop(rect: Rect2, object_data: Dictionary, accent: Color
 	canvas.draw_rect(Rect2(screen.position + Vector2(2, 2), screen.size - Vector2(4, 4)), Color("#06080f"))
 	canvas.draw_rect(screen, Color(slot_light.r, slot_light.g, slot_light.b, 0.16 + pulse * 0.08), false, 1)
 	_draw_slot_prop_reels(screen, reel_count, row_count, profile, glass, phase, preview_layer)
-	_draw_slot_prop_nudge_chain_overlay(screen, preview, profile, phase, pulse)
 	if video_feature:
 		_draw_slot_prop_feature_panel(feature_panel, profile, pulse, phase, preview)
 	else:
@@ -752,35 +751,6 @@ func _draw_slot_prop_feature_panel(panel: Rect2, profile: Dictionary, pulse: flo
 		var bonus_text := "B" + str(remaining)
 		canvas.draw_string(font, panel.position + Vector2(1.0, panel.size.y - 5.0), canvas._fit_draw_text(bonus_text, font, 7, panel.size.x - 2.0), HORIZONTAL_ALIGNMENT_CENTER, panel.size.x - 2.0, 7, trim_color)
 
-
-func _draw_slot_prop_nudge_chain_overlay(screen: Rect2, preview: Dictionary, profile: Dictionary, phase: float, pulse: float) -> void:
-	var chain := RoomObjects.dictionary_view(preview.get("nudge_chain"))
-	if not bool(chain.get("active", false)):
-		return
-	var coins := RoomObjects.array_view(chain.get("coins"))
-	var row_count := maxi(1, int(preview.get("row_count", 1)))
-	var active_index := clampi(int(chain.get("active_index", 0)), 0, maxi(0, coins.size() - 1))
-	var active_coin := RoomObjects.dictionary_view(coins[active_index]) if active_index < coins.size() else {}
-	var active_row := clampi(int(active_coin.get("row", active_index)), 0, row_count - 1)
-	var side := str(active_coin.get("side", "left"))
-	var trim_color: Color = profile.get("trim", VisualStyle.YELLOW)
-	var light_color: Color = profile.get("light", VisualStyle.CYAN)
-	var accent_color: Color = profile.get("accent", VisualStyle.PINK)
-	var row_h := screen.size.y * 0.76 / float(row_count)
-	var y := screen.position.y + screen.size.y * 0.12 + row_h * (float(active_row) + 0.5)
-	var peek := 0.22 + 0.78 * absf(sin(canvas.flicker * 3.9 + phase * TAU))
-	var radius := clampf(minf(screen.size.x, screen.size.y) * 0.09, 3.0, 9.0)
-	var edge_x := screen.position.x + 2.0 if side == "left" else screen.end.x - 2.0
-	var x := edge_x - radius + peek * radius * 2.0 if side == "left" else edge_x + radius - peek * radius * 2.0
-	var zone := Rect2(Vector2(edge_x - radius * 1.5, y - radius * 1.6), Vector2(radius * 3.0, radius * 3.2))
-	canvas.draw_rect(zone, Color(accent_color.r, accent_color.g, accent_color.b, 0.24 + pulse * 0.22), false, 1)
-	canvas.draw_circle(Vector2(x, y), radius, Color(trim_color.r, trim_color.g, trim_color.b, 0.92))
-	canvas.draw_circle(Vector2(x - radius * 0.25, y - radius * 0.25), radius * 0.28, Color(1.0, 1.0, 1.0, 0.45))
-	var collected := int(chain.get("collected_count", 0))
-	if collected > 0:
-		var font := canvas.get_theme_default_font()
-		var chain_text := str(collected) + "/$" + str(int(chain.get("banked_payout", 0)))
-		canvas.draw_string(font, screen.position + Vector2(2.0, screen.size.y - 3.0), canvas._fit_draw_text(chain_text, font, 7, screen.size.x - 4.0), HORIZONTAL_ALIGNMENT_CENTER, screen.size.x - 4.0, 7, light_color)
 
 
 func _draw_slot_prop_runtime_marker(body: Rect2, deck: Rect2, runtime: Dictionary, profile: Dictionary, pulse: float, preview: Dictionary = {}) -> void:

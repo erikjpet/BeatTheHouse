@@ -1,7 +1,7 @@
 extends SceneTree
 
 const CASES := [
-	"boot", "content", "room_games", "money_roundtrip", "travel", "full_run", "terminal_persistence", "liveness",
+	"boot", "content", "room_games", "slots", "money_roundtrip", "travel", "full_run", "terminal_persistence", "liveness",
 	"gold_solver", "crew_solver", "run_solver_engine", "claw_machine", "scratch_master_binder", "sal_ticket_stock",
 	"craps_live_table", "roulette_physics", "roulette_table", "character_wardrobe",
 	"queen_public_barriers", "pool_night", "crystal_ball", "dive_bar_bottles", "event_decisions",

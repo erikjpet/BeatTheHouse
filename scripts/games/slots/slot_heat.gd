@@ -2,10 +2,10 @@ extends RefCounted
 
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const StateScript := preload("res://scripts/games/slots/slot_machine_state.gd")
-const NUDGE_ACTION := "nudge"
+const Token := preload("res://scripts/games/slots/slot_token.gd")
 
 
-static func apply_nudge_item_heat(machine: Dictionary, item_effects: Dictionary, nudge_event: Dictionary) -> void:
+static func apply_token_heat(machine: Dictionary, item_effects: Dictionary, event: Dictionary) -> void:
 	var item_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_item_state", {}))
 	var cold_charges := maxi(0, int(item_state.get("cold_quarters_charges", 0)))
 	if cold_charges > 0:
@@ -19,24 +19,25 @@ static func apply_nudge_item_heat(machine: Dictionary, item_effects: Dictionary,
 			else:
 				item_state["cold_quarters_charges"] = cold_charges
 			item_effects["slot_cold_quarters_remaining"] = cold_charges
-	var skill_outcome := str(nudge_event.get("skill_outcome", ""))
-	if bool(nudge_event.get("lucky_reel_grease_active", false)) and (skill_outcome == "clean_miss" or skill_outcome == "blown"):
+	var skill_outcome := str(event.get("skill_outcome", ""))
+	if skill_outcome == "miss":
+		item_effects["cheat_suspicion_delta"] = int(item_effects.get("cheat_suspicion_delta", 0)) + Token.MISS_HEAT
+	if bool(event.get("lucky_reel_grease_active", false)) and skill_outcome == "miss":
 		var heat_bonus := maxi(0, int(item_state.get("lucky_reel_grease_failed_nudge_heat_bonus", 14)))
 		item_effects["cheat_suspicion_delta"] = int(item_effects.get("cheat_suspicion_delta", 0)) + heat_bonus
 		item_effects["slot_grease_failed_nudge_heat_bonus_applied"] = heat_bonus
 	machine["slot_item_state"] = item_state
 
 
-static func preview_nudge_heat(machine: Dictionary, run_state: RunState, definition: Dictionary, environment: Dictionary, item_effects: Dictionary) -> Dictionary:
+static func preview_token_heat(machine: Dictionary, run_state: RunState, definition: Dictionary, environment: Dictionary, item_effects: Dictionary, missed := true) -> Dictionary:
 	var projected_machine := {"slot_item_state": JsonCoerceScript._copy_dict(machine.get("slot_item_state", {}))}
 	var projected_effects := item_effects.duplicate(true)
-	var offer := JsonCoerceScript._copy_dict(machine.get("last_nudge_offer", {}))
-	apply_nudge_item_heat(projected_machine, projected_effects, {
-		"skill_outcome": "blown",
-		"lucky_reel_grease_active": bool(offer.get("lucky_reel_grease_active", false)),
+	apply_token_heat(projected_machine, projected_effects, {
+		"skill_outcome": "miss" if missed else "perfect",
+		"lucky_reel_grease_active": int(projected_machine.slot_item_state.get("lucky_reel_grease_spins", 0)) > 0,
 	})
 	var stake := maxi(1, int(StateScript.selected_bet(machine).get("total_credits", 2)))
-	return cheat_heat(NUDGE_ACTION, stake, run_state, definition, environment, projected_effects)
+	return cheat_heat(Token.ACTION, stake, run_state, definition, environment, projected_effects)
 
 
 static func cheat_heat(action_id: String, stake: int, run_state: RunState, definition: Dictionary, environment: Dictionary, item_effects: Dictionary) -> Dictionary:
@@ -44,7 +45,7 @@ static func cheat_heat(action_id: String, stake: int, run_state: RunState, defin
 	var base_heat := int(cheat_def.get("suspicion_delta", 12))
 	if run_state == null:
 		return {
-			"suspicion_delta": maxi(0, base_heat),
+			"suspicion_delta": maxi(0, base_heat + int(item_effects.get("cheat_suspicion_delta", 0))),
 			"base_suspicion_delta": maxi(0, base_heat),
 			"security_bankroll_delta": 0,
 			"security_message": "",

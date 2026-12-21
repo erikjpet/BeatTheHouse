@@ -205,10 +205,10 @@ func step(machine: Dictionary, action_id: String, rng: RngStream, _definition: D
 			_adjust_aim(active, mode, AIM_STEP)
 			machine["active_bonus"] = active
 			return _bonus_step_result(false, 0, "Aim right.", active)
-	elif action_id == "slot_bonus_tilt":
-		sim.set_controls(-0.68 if sim.nudge_count%2==0 else 0.68, 0.85, sim.flipper_left_pressed, sim.flipper_right_pressed)
+	elif action_id == "slot_bonus_both" and live_before:
+		sim.set_controls(0.0, 0.0, true, true)
 		_log_input(active, action_id)
-		message = "Tilt nudge."
+		message = "Both flippers."
 	elif action_id == "slot_bonus_launch":
 		if not live_before and int(active.get("balls_remaining", 0)) > 0:
 			_refresh_launch_state(active, mode, true, ui_state)

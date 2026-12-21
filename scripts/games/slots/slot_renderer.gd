@@ -4,6 +4,7 @@ extends RefCounted
 ## playfield both consume the committed slot projection, never a second RNG.
 
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
+const Token := preload("res://scripts/games/slots/slot_token.gd")
 const Cabinet := preload("res://scripts/games/slots/slot_cabinet.gd")
 const Playfield := preload("res://scripts/games/slots/pinball/pinball_renderer.gd")
 const BUFFALO_FEATURE_SPIN_SYMBOLS := ["BUFFALO", "EAGLE", "WOLF", "HORSE", "ELK", "SUNSET", "A", "K", "Q", "J", "10"]
@@ -34,6 +35,8 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 	if state.get("slot_bonus_recovery_required",false):
 		s.surface_label_centered("SAVED BONUS",Rect2(135,168,690,48),24,GOLD)
 		s.surface_label_centered(str(state.get("slot_bonus_recovery_message","")),Rect2(135,226,690,84),16,WHITE)
+	elif not _read_dict(state.get("slot_token", {})).is_empty():
+		_token_panel(s,state)
 	elif pin:
 		playfield.draw(s,cab,state.slot_active_bonus)
 	else:
@@ -46,10 +49,6 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 		_lightbox(s,state,active,sig)
 		_console(s,state,active,sig)
 		_celebrate(s,ms,state,sig)
-		var chain_ms := roundi(s.surface_elapsed("slot_nudge_chain")*1000.0)
-		if chain_ms <= 0 or chain_ms > 900000:
-			chain_ms = int(state.get("slot_nudge_chain_elapsed_msec",0))
-		_draw_nudge_chain_overlay(s,state,{"reel_window":{"x":reels.position.x,"y":reels.position.y,"w":reels.size.x,"h":reels.size.y}},cab.main,cab.second,GOLD,chain_ms)
 	return true
 
 
@@ -86,7 +85,10 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 		var hint := "3 across" if classic else "Match from left"
 		if cab.buffalo and not classic:
 			hint = "8 gold = Coin Link"
-		s.surface_label_centered_plain(hint,Rect2(x+4,303,170,24),14,WHITE)
+		if cab.buffalo:
+			var left := int(state.get("slot_bonus_limit",45))
+			hint = "BONUS NEXT SPIN" if left==1 else "Bonus within %d spins"%left
+		s.surface_label_centered_plain(hint,Rect2(x+4,303,170,24),13,WHITE)
 		s.surface_label_centered_plain("Center line pays" if classic else "Fill for Grand" if cab.buffalo else "Wilds substitute",Rect2(x+4,328,170,23),13,cab.second)
 	else:
 		var link: bool = active.get("mode","")=="hold_and_spin"
@@ -117,15 +119,29 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 		msg = "Pick a trophy" if active.mode=="wheel" else "No bet needed"
 		color = GOLD
 	elif not ready:
-		msg = "Reels spinning"
-	elif state.get("slot_nudge_available",false):
-		msg = "Time a nudge for the gold"
-		color = cab.main
+		match str(state.get("slot_outcome_id","")):
+			"token_perfect":
+				msg = "GOLD   /   Jackpot locked"
+				color = GOLD
+			"token_close":
+				msg = "BLUE   /   Bet returned"
+				color = cab.second
+			"token_miss":
+				msg = "RED   /   Token rejected"
+				color = cab.main
+			_:
+				msg = "Reels spinning"
 	elif state.get("slot_bonus_trigger_reveal_pending",false):
 		msg = bonus+"  BONUS"
 		color = GOLD
 	elif int(state.get("slot_free_spins",0))>0:
 		msg = "%d free spins left"%int(state.slot_free_spins)
+	elif state.get("slot_outcome_id","")=="token_miss":
+		msg = "REJECTED   /   Extra heat"
+		color = cab.main
+	elif state.get("slot_outcome_id","")=="token_close":
+		msg = "BLUE   /   Bet returned"
+		color = cab.second
 	elif payout>0:
 		msg = "BET BACK  +1" if state.get("slot_outcome_id","")=="replay" and net==1 else "WIN  "+_amount(payout)
 		if str(state.get("slot_celebration_tier","")).contains("jackpot"):
@@ -149,7 +165,7 @@ func _rule(s, x: int, y: int, symbol: String, count: int, label: String, color: 
 
 
 func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void:
-	if _handpay_acknowledgement_available(state):
+	if _handpay_acknowledgement_available(state) and bool(sig.result_reveal_ready):
 		cab.key(s,Rect2(331,456,298,60),"CALL ATTENDANT","","slot_handpay_acknowledge",0,GOLD,true,true)
 		return
 	var ready: bool = bool(sig.result_reveal_ready) and not state.get("slot_bonus_trigger_reveal_pending",false)
@@ -164,19 +180,18 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 		return
 	var options: Array = state.get("slot_bet_options",[])
 	var auto := bool(state.get("slot_autoplay_active",false))
-	var nudge := bool(state.get("slot_nudge_available",false))
+	var reload := int(state.get("slot_token_cooldown",0))
 	var span := 411.0/maxi(1,options.size())
 	for i in options.size():
 		var item: Dictionary = options[i]
 		var selected: bool = item.id==state.get("slot_selected_bet_id","")
 		cab.key(s,Rect2(79+i*span,456,span-4,60),_amount(int(item.total_credits)),"BET" if selected else "","slot_bet",i,cab.second if selected else cab.rim,ready and not auto,selected)
 	cab.key(s,Rect2(496,456,111,60),"STOP" if auto else "AUTO","","slot_auto_toggle",0,Cabinet.RED if auto else cab.main,ready or auto)
-	if nudge:
-		cab.key(s,Rect2(613,456,110,60),"NUDGE","CHEAT","slot_nudge",0,Cabinet.RED,true,true)
-	var start := 729 if nudge else 614
 	var free := int(state.get("slot_free_spins",0))>0
 	var can_spin := ready and not auto and (free or int(state.bankroll)>=int(state.slot_selected_bet))
-	cab.key(s,Rect2(start,456,881-start,60),"FREE SPIN" if free else "SPIN","","slot_spin",0,GOLD,can_spin,true)
+	var label := "FAKE" if reload==0 else "%d SPINS"%reload
+	cab.key(s,Rect2(613,456,110,60),label,"TOKEN" if reload==0 else "REFILL","slot_counterfeit",0,Cabinet.RED,can_spin and bool(state.get("slot_token_enabled",false)),true)
+	cab.key(s,Rect2(729,456,152,60),"FREE SPIN" if free else "SPIN","","slot_spin",0,GOLD,can_spin,true)
 	if cab.edition==0:
 		cab.handle(s,float(state.get("slot_handle_distance",0)),can_spin)
 
@@ -376,72 +391,51 @@ func _draw_signature(surface_state: Dictionary, time_msec: int) -> Dictionary:
 	}
 
 
-func _draw_nudge_chain_overlay(surface, state: Dictionary, skin: Dictionary, accent: Color, light: Color, trim: Color, time_msec: int) -> void:
-	if not bool(state.get("slot_nudge_chain_active", false)):
-		return
-	var chain: Dictionary = _read_dict(state.get("slot_nudge_chain", {}))
-	if chain.is_empty():
-		return
-	var coins: Array = _read_array(chain.get("coins", state.get("slot_nudge_chain_coins", [])))
-	if coins.is_empty():
-		return
-	var rect := _rect_from_dict(skin.get("reel_window", {}))
-	var row_count := maxi(1, int(state.get("slot_row_count", 1)))
-	var gap := maxf(4.0, minf(rect.size.x, rect.size.y) * 0.026)
-	var cell_h := (rect.size.y - gap * float(row_count + 1)) / float(row_count)
-	var active_index := clampi(int(chain.get("active_index", state.get("slot_nudge_chain_active_index", 0))), 0, maxi(0, coins.size() - 1))
-	var collected_count := maxi(0, int(chain.get("collected_count", state.get("slot_nudge_chain_collected_count", 0))))
-	var banked := maxi(0, int(chain.get("banked_payout", state.get("slot_nudge_chain_banked_payout", 0))))
-	var window: Dictionary = _read_dict(chain.get("active_window_msec", state.get("slot_nudge_tease_window_msec", {})))
-	for coin_value in coins:
-		var coin: Dictionary = _read_dict(coin_value)
-		var coin_index := int(coin.get("index", 0))
-		var row := clampi(int(coin.get("row", coin_index)), 0, row_count - 1)
-		var row_center_y := rect.position.y + gap + float(row) * (cell_h + gap) + cell_h * 0.5
-		var radius := clampf(cell_h * 0.24, 7.0, 20.0)
-		var phase: Dictionary = _nudge_chain_coin_phase(chain, coin, time_msec)
-		var peek := float(phase.get("peek_amount", 0.0))
-		var side := str(coin.get("side", "left"))
-		var active := coin_index == active_index
-		var collected := bool(coin.get("collected", false))
-		var edge_x := rect.position.x if side == "left" else rect.end.x
-		var x := edge_x - radius * 0.88 + peek * radius * 2.2 if side == "left" else edge_x + radius * 0.88 - peek * radius * 2.2
-		var center := Vector2(x, row_center_y)
-		var coin_color := trim if not collected else Color("#f8fafc")
-		var coin_alpha := 0.30 if int(coin.get("ready_msec", -1)) < 0 and not collected else 0.78
-		if active:
-			var distance := absi(time_msec - int(window.get("perfect", time_msec)))
-			var good_width := maxi(1, int(chain.get("skill_good_msec", chain.get("skill_close_msec", 210))))
-			var zone_power := 1.0 - clampf(float(distance) / float(good_width), 0.0, 1.0)
-			var zone_rect := Rect2(Vector2(rect.position.x - radius * 1.35, row_center_y - radius * 1.55), Vector2(radius * 3.2, radius * 3.1)) if side == "left" else Rect2(Vector2(rect.end.x - radius * 1.85, row_center_y - radius * 1.55), Vector2(radius * 3.2, radius * 3.1))
-			surface.draw_rect(zone_rect, Color(trim.r, trim.g, trim.b, 0.14 + zone_power * 0.30), false, 3)
-			surface.draw_rect(zone_rect.grow(5.0), Color(accent.r, accent.g, accent.b, 0.08 + zone_power * 0.18), false, 2)
-			surface.draw_line(Vector2(edge_x, row_center_y), Vector2(center.x, center.y), Color(light.r, light.g, light.b, 0.30 + zone_power * 0.38), 3)
-		surface.draw_circle(center + Vector2(2, 3), radius + 1.0, Color(0.0, 0.0, 0.0, 0.36))
-		surface.draw_circle(center, radius, Color(coin_color.r, coin_color.g, coin_color.b, coin_alpha))
-		surface.draw_circle(center + Vector2(-radius * 0.32, -radius * 0.30), radius * 0.34, Color(1.0, 1.0, 1.0, 0.50))
-		surface.draw_circle(center, radius * 0.72, Color(accent.r, accent.g, accent.b, 0.26), false, 2)
-		if active:
-			surface.draw_circle(center, radius + 5.0 + peek * 3.0, Color(light.r, light.g, light.b, 0.26 + peek * 0.30), false, 2)
-		if collected:
-			surface.surface_label_centered("OK", Rect2(center - Vector2(radius, radius * 0.55), Vector2(radius * 2.0, radius * 1.1)), 8, Color("#091017"))
-	var banner := Rect2(rect.position + Vector2(10, -34), Vector2(minf(rect.size.x - 20, 330), 26))
-	surface.draw_rect(banner, Color(0.0, 0.0, 0.0, 0.58))
-	surface.draw_rect(banner, Color(trim.r, trim.g, trim.b, 0.24), false, 1)
-	var label := "CHAIN %d/%d  BANK %s" % [collected_count, coins.size(), _amount(banked)]
-	var last_grade := str(chain.get("last_grade", state.get("slot_nudge_chain_last_grade", "")))
-	if last_grade == "perfect":
-		label = "PERFECT  " + label
-	elif last_grade == "good":
-		label = "GOOD  " + label
-	surface.surface_label(label.left(34), banner.position + Vector2(10, 18), 12, trim if last_grade != "perfect" else light)
-	if last_grade == "perfect" or last_grade == "good":
-		var burst_count := 8 + collected_count * 3
-		var burst_center := rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.12)
-		for i in range(burst_count):
-			var angle := float(i) * TAU / float(maxi(1, burst_count)) + float(time_msec) * 0.004
-			var dist := 20.0 + float(i % 4) * 8.0
-			surface.draw_circle(burst_center + Vector2(cos(angle), sin(angle)) * dist, 2.0 + float(i % 3), Color(light.r, light.g, light.b, 0.18))
+func _token_panel(s, state: Dictionary) -> void:
+	var spec: Dictionary = state.slot_token
+	var stake := int(state.slot_selected_bet)
+	var delta := Token.distance_msec(spec, int(state.slot_visual_time_msec))
+	var angle := TAU * delta / float(spec.period)
+	var gold := TAU * float(spec.gold) / float(spec.period)
+	var blue := gold + TAU * float(spec.blue) / float(spec.period)
+	var cyan := Color("#5bd4ff")
+	var red := Color("#ed5752")
+	var tint := GOLD if absf(angle)<=gold else cyan if absf(angle)<=blue else red
+	cab.inset(s, Rect2(105,101,750,262))
+	var hub := Vector2(253,233)
+	# Fixed brass rim with a rotating token and a luminous timing mark.
+	for ring in [[119,cab.rim],[115,DARK],[109,red.darkened(0.45)],[92,DARK],[82,cab.rim],[79,Color("#653316")],[74,GOLD],[70,Color("#b56624")]]:
+		s.draw_circle(hub,ring[0],ring[1])
+	for k in 48:
+		var ray := Vector2.UP.rotated(TAU*k/48.0)
+		s.draw_line(hub+ray*94,hub+ray*(107 if k%4==0 else 101),red,2)
+	for arc in [[blue,cyan],[gold,GOLD]]:
+		s.draw_arc(hub,101,-PI*0.5-float(arc[0]),-PI*0.5+float(arc[0]),44,arc[1],16)
+	for k in 16:
+		var ray := Vector2.UP.rotated(angle+TAU*k/16.0)
+		s.draw_line(hub+ray*60,hub+ray*68,GOLD,4)
+	var mark := Vector2.UP.rotated(angle)
+	var across := mark.orthogonal()
+	s.draw_colored_polygon(PackedVector2Array([hub+mark*114,hub+mark*80+across*11,hub+mark*80-across*11]),WHITE)
+	var indicator := hub + mark * 101
+	s.draw_circle(indicator, 6, DARK)
+	s.draw_circle(indicator, 4, tint)
+	s.surface_label_centered_plain("25x",Rect2(197,200,112,56),37,WHITE)
+	s.surface_label_centered_plain("FAKE",Rect2(209,249,88,24),16,GOLD)
+	s.surface_label_centered_plain("DROP ON GOLD",Rect2(396,119,438,42),27,GOLD)
+	s.surface_label_centered_plain("Watch the white pointer",Rect2(396,160,438,26),17,WHITE)
+	var labels := ["JACKPOT  "+_amount(stake*Token.JACKPOT),"Bet returned","Lose  "+_amount(stake)]
+	for i in 3:
+		var color: Color = [GOLD,cyan,red][i]
+		var y := 202+i*48
+		s.draw_rect(Rect2(409,y,402,40),Color(color,0.20 if tint==color else 0.075))
+		s.draw_rect(Rect2(409,y,6,40),color)
+		s.surface_label_centered_plain(["GOLD","BLUE","RED"][i],Rect2(418,y,73,40),15,color)
+		s.surface_label_centered_plain(labels[i],Rect2(495,y,195,40),17,WHITE)
+		s.surface_label_centered_plain("+%d HEAT"%int(spec.miss_heat if i==2 else spec.heat),Rect2(691,y,112,40),15,color)
+	s.surface_label_centered_plain("One drop costs "+_amount(stake)+"    /    Refill after %d paid spins"%Token.RELOAD,Rect2(126,380,708,44),18,WHITE)
+	cab.key(s,Rect2(104,456,222,60),"BACK","","slot_token_cancel",0,cab.rim,true)
+	cab.key(s,Rect2(338,456,518,60),"DROP TOKEN","","slot_token_drop",0,GOLD,int(state.bankroll)>=stake,true)
 
 
 func _draw_buffalo_main_board_overlay(surface, definition: Dictionary, reel_rect: Rect2,
@@ -661,23 +655,6 @@ func _rect_from_dict(value: Variant) -> Rect2:
 		return Rect2()
 	var dict: Dictionary = value
 	return Rect2(Vector2(float(dict.get("x", 0.0)), float(dict.get("y", 0.0))), Vector2(float(dict.get("w", 0.0)), float(dict.get("h", 0.0))))
-
-
-func _nudge_chain_coin_phase(chain: Dictionary, coin: Dictionary, time_msec: int) -> Dictionary:
-	var ready_msec := int(coin.get("ready_msec", -1))
-	if ready_msec < 0:
-		return {"peek_amount": 0.08, "cycle_elapsed_msec": 0, "apex_msec": -1}
-	var cycle := maxi(1, int(chain.get("peek_cycle_msec", 1200)))
-	var phase_offset := int(coin.get("phase_offset_msec", 0))
-	var local := maxi(0, time_msec - ready_msec + phase_offset)
-	var cycle_elapsed := posmod(local, cycle)
-	var progress := float(cycle_elapsed) / float(cycle)
-	var peek := sin(progress * PI)
-	return {
-		"peek_amount": clampf(peek, 0.0, 1.0),
-		"cycle_elapsed_msec": cycle_elapsed,
-		"apex_msec": time_msec - cycle_elapsed + cycle / 2,
-	}
 
 
 func _cell_key(reel_index: int, row_index: int) -> String:

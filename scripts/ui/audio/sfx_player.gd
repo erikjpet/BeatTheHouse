@@ -490,7 +490,6 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 		"reel_machine_state":
 			var channel_id := str(sync_spec.get("animation_channel", ""))
 			var feature_channel_id := str(sync_spec.get("feature_animation_channel", "slot_feature"))
-			var nudge_chain_channel_id := str(sync_spec.get("nudge_chain_channel", "slot_nudge_chain"))
 			var slot_timing := {
 				"spin_elapsed": _timing_elapsed(timing, "animation_channel"),
 				"spin_active": _timing_active(timing, "animation_channel"),
@@ -498,18 +497,11 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 				"feature_elapsed": _timing_elapsed(timing, "feature_animation_channel"),
 				"feature_active": _timing_active(timing, "feature_animation_channel"),
 				"feature_active_id": _timing_active_id(timing, "feature_animation_channel"),
-				"nudge_chain_elapsed": _timing_elapsed(timing, "nudge_chain_channel"),
-				"nudge_chain_active": _timing_active(timing, "nudge_chain_channel"),
-				"nudge_chain_active_id": _timing_active_id(timing, "nudge_chain_channel"),
 				"spin_channel_id": channel_id,
 				"feature_channel_id": feature_channel_id,
-				"nudge_chain_channel_id": nudge_chain_channel_id,
 			}
 			var slot_elapsed := _timing_elapsed(timing, "animation_channel")
 			var slot_active := _timing_active(timing, "animation_channel")
-			if bool(surface_state.get("slot_nudge_chain_active", false)):
-				slot_elapsed = _timing_elapsed(timing, "nudge_chain_channel")
-				slot_active = _timing_active(timing, "nudge_chain_channel")
 			# Pass timing separately from the sealed snapshot.
 			sync_slot_state(surface_state, slot_elapsed, slot_active, slot_timing)
 		"pull_tab_dispense_state":
@@ -869,7 +861,7 @@ func sync_slot_state(slot_state: Dictionary, elapsed: float, animation_active: b
 			if not start_cue.is_empty():
 				_trigger_cue(incoming_id, start_cue, true, profile, float(profile.get("start_volume_db", 0.0)), float(profile.get("start_pitch", 1.0)))
 			else:
-				var start_event := str(profile.get("nudge_event", "nudge")) if bool(slot_state.get("slot_nudge_applied", false)) else str(profile.get("lever_event", "lever"))
+				var start_event := str(profile.get("lever_event", "lever"))
 				_play(start_event, float(profile.get("start_volume_db", 0.0)), float(profile.get("start_pitch", 1.0)))
 			var loop_cue := _cue_by_phase(cue_stream, "spin_loop")
 			var loop_event := _cue_id(loop_cue, str(profile.get("loop_event", "reel_loop"))) if not loop_cue.is_empty() else str(profile.get("loop_event", "reel_loop"))
@@ -923,9 +915,9 @@ func play_slot_button(action: String = "", slot_state: Dictionary = {}) -> void:
 		return
 	_ensure_players()
 	var profile := _slot_audio_profile(slot_state)
-	var event_id := str(profile.get("nudge_button_event", "nudge")) if action == "slot_nudge" else str(profile.get("button_event", "button"))
+	var event_id := str(profile.get("nudge_button_event", "nudge")) if action == "slot_token_drop" else str(profile.get("button_event", "button"))
 	var pitch := float(profile.get("button_pitch", 1.0))
-	if action == "slot_nudge":
+	if action == "slot_token_drop":
 		pitch = float(profile.get("nudge_button_pitch", 0.86))
 	_play(event_id, -5.0, pitch)
 
@@ -1375,12 +1367,6 @@ func set_surface_activity_paused(paused: bool, authority: Variant = null) -> voi
 
 
 func _active_slot_audio_id(slot_state: Dictionary, feature_scene: Dictionary, timing: Dictionary) -> String:
-	if bool(slot_state.get("slot_nudge_chain_active", false)):
-		var chain_id := str(timing.get("nudge_chain_active_id", ""))
-		if chain_id.strip_edges().is_empty():
-			chain_id = str(slot_state.get("slot_nudge_chain_event_id", ""))
-		if not chain_id.strip_edges().is_empty():
-			return chain_id
 	var incoming_id := str(slot_state.get("slot_animation_id", timing.get("spin_active_id", "")))
 	if incoming_id.strip_edges().is_empty():
 		incoming_id = str(timing.get("spin_active_id", ""))

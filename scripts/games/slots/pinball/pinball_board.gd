@@ -20,6 +20,9 @@ const RECT_SUPER_JACKPOT := 4
 
 
 func compile(layout: Dictionary, modifiers: Dictionary = {}) -> Dictionary:
+	# A dampener absorbs energy on the fastest kicks without changing the
+	# plunger, gravity or aim guide. The old tilt value survives in saved games.
+	var damping := clampf(float(modifiers.get("tilt_dampener_percent", 0)) / 100.0, 0.0, 0.9)
 	var peg_positions := PackedVector2Array()
 	var peg_radii := PackedFloat32Array()
 	var peg_awards := PackedInt32Array()
@@ -115,7 +118,7 @@ func compile(layout: Dictionary, modifiers: Dictionary = {}) -> Dictionary:
 		"ball_radius": float(layout.get("ball_radius", 0.013)),
 		"wall_restitution": float(layout.get("wall_restitution", 0.40)),
 		"linear_damping": float(layout.get("linear_damping", 0.999)),
-		"max_speed": float(layout.get("max_speed", 9.0)),
+		"max_speed": float(layout.get("max_speed", 9.0)) * (1.0 - 0.33 * damping),
 		"max_ticks": maxi(1, int(layout.get("max_ticks", 960))),
 		"max_balls": maxi(1, int(layout.get("max_balls", 12))),
 		"active_ball_cap": maxi(1, int(layout.get("active_ball_cap", 8))),

@@ -12,19 +12,11 @@ const PinballScript := preload("res://scripts/games/slots/slot_family_pinball.gd
 const BuffaloScript := preload("res://scripts/games/slots/slot_family_buffalo.gd")
 
 const SPIN_ACTION := "spin"
-const NUDGE_ACTION := "nudge"
+const Token := preload("res://scripts/games/slots/slot_token.gd")
 const BONUS_WATCHDOG_ACTION := "slot_bonus_watchdog"
 const HOST_APPLY_FLAG := "host_apply_result"
 const WIN_REVEAL_BEAT_SEC := 0.18
 const BUFFALO_BONUS_MAX_ANIMATION_MSEC := 10000
-const NUDGE_CHAIN_MAX_COINS := 5
-const NUDGE_CHAIN_PEEK_CYCLE_MSEC := 1200
-const NUDGE_CHAIN_FIRST_READY_PADDING_MSEC := 340
-const NUDGE_CHAIN_PERFECT_MSEC := 75
-const NUDGE_CHAIN_GOOD_MSEC := 210
-const NUDGE_CHAIN_MISS_GRACE_MSEC := 140
-const NUDGE_CHAIN_EXTRA_ATTEMPTS := 1
-
 var pinball
 var buffalo
 
@@ -62,12 +54,20 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	var family = _family_hook(family_id)
 	var stake := maxi(1, int(selected_bet.get("total_credits", 2)))
 	var bet_id := str(selected_bet.get("id", "bet_2"))
-	var is_cheat := normalized_action == NUDGE_ACTION
-	var had_offer := is_cheat and not JsonCoerceScript._copy_dict(machine.get("last_nudge_offer", {})).is_empty()
-	if StateScript.active_bonus_incomplete(machine) and not had_offer:
+	var is_cheat := normalized_action == Token.ACTION
+	if not is_cheat and normalized_action != SPIN_ACTION:
+		return _blocked_result(machine, normalized_action, stake, environment, "Unknown slot action.")
+	if StateScript.active_bonus_incomplete(machine):
 		return _blocked_result(machine, normalized_action, stake, environment, "Finish the active bonus first.")
 	var free_spin := int(machine.get("free_spins", 0)) > 0 and normalized_action == SPIN_ACTION
-	var stake_cost := 0 if had_offer else stake if is_cheat or not free_spin else 0
+	var stake_cost := 0 if free_spin else stake
+	var token_time := int(ui_state.get("slot_token_time_msec", -1))
+	if is_cheat:
+		if not Token.available(machine) or not bool(machine.get("token_armed", false)) or token_time < 0 \
+				or (run_state != null and run_state.challenge_cheat_actions_disabled()):
+			return _blocked_result(machine, normalized_action, stake, environment, "Select Fake Token first.")
+	elif bool(machine.get("token_armed", false)):
+		return _blocked_result(machine, normalized_action, stake, environment, "Drop the token or go back.")
 	if free_spin:
 		machine["free_spins"] = maxi(0, int(machine.get("free_spins", 0)) - 1)
 
@@ -75,54 +75,52 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	var grid: Array = []
 	var stops: Array = []
 	var previous_grid: Array = [] if audit_metrics_mode or not include_presentation_payload else JsonCoerceScript._copy_array(machine.get("last_grid", []))
-	var nudge_applied := false
-	var nudge_event: Dictionary = {}
-	if had_offer:
-		var offer: Dictionary = JsonCoerceScript._copy_dict(machine.get("last_nudge_offer", {}))
-		var resolved_nudge: Dictionary = _resolve_reel_shift_nudge_offer(machine, family, offer, selected_bet, definition, ui_state)
-		entry = JsonCoerceScript._copy_dict(resolved_nudge.get("entry", {}))
-		grid = JsonCoerceScript._copy_array(resolved_nudge.get("grid", []))
-		stops = JsonCoerceScript._copy_array(resolved_nudge.get("stops", []))
-		nudge_event = JsonCoerceScript._copy_dict(resolved_nudge.get("tease_event", {}))
-		nudge_applied = true
+	var token_event: Dictionary = {}
+	if is_cheat:
+		var dial := Token.dial(machine, resolved_item_effects)
+		token_event = Token.grade(dial, token_time)
+		machine.erase("token_armed")
+		machine["token_cooldown"] = Token.RELOAD
+		entry = {"id": "token_" + str(token_event.skill_outcome), "classification": "zero_loss"}
 	else:
 		entry = _select_entry(machine, family, definition, rng, free_spin, resolved_item_effects)
 		entry = _apply_lucky_reel_grease_entry(machine, family, definition, rng, entry, normalized_action, stake_cost)
 		entry = _apply_cumquat_sandwich_entry(machine, family, definition, entry, normalized_action, stake_cost, free_spin)
-		if audit_metrics_mode and family_id == "pinball":
-			grid = StateScript.blank_grid(int(machine.get("reel_count", 3)), int(machine.get("row_count", 1)))
-		else:
-			var reel_strips_value: Variant = machine.get("reel_strips", [])
-			var reel_strips: Array = reel_strips_value as Array if typeof(reel_strips_value) == TYPE_ARRAY else []
-			stops = MathScript.pick_reel_stops(reel_strips, rng)
-			grid = MathScript.project_grid(
-				reel_strips,
-				stops,
-				int(machine.get("reel_count", 3)),
-				int(machine.get("row_count", 1))
-			)
-		grid = family.force_outcome_symbols(machine, grid, entry, rng, definition)
-		if str(entry.get("classification", "")) == "near_miss":
-			var prepared_nudge: Dictionary = _prepare_near_miss_nudge_target(machine, family, entry, grid, stops, selected_bet, definition)
-			entry = JsonCoerceScript._copy_dict(prepared_nudge.get("entry", entry))
-			grid = JsonCoerceScript._copy_array(prepared_nudge.get("grid", grid))
-			stops = JsonCoerceScript._copy_array(prepared_nudge.get("stops", stops))
-		if is_cheat and str(entry.get("classification", "")) == "near_miss":
-			var shifted_live: Dictionary = family.apply_nudge_to_grid(machine, grid)
-			grid = JsonCoerceScript._copy_array(shifted_live.get("grid", grid))
-			nudge_event = JsonCoerceScript._copy_dict(shifted_live.get("tease_event", {}))
-			entry = family.nudge_entry(machine, definition)
-			nudge_applied = true
+	if audit_metrics_mode and family_id == "pinball":
+		grid = StateScript.blank_grid(int(machine.get("reel_count", 3)), int(machine.get("row_count", 1)))
+	else:
+		var reel_strips_value: Variant = machine.get("reel_strips", [])
+		var reel_strips: Array = reel_strips_value as Array if typeof(reel_strips_value) == TYPE_ARRAY else []
+		stops = MathScript.pick_reel_stops(reel_strips, rng)
+		grid = MathScript.project_grid(
+			reel_strips,
+			stops,
+			int(machine.get("reel_count", 3)),
+			int(machine.get("row_count", 1))
+		)
+	grid = family.force_outcome_symbols(machine, grid, entry, rng, definition)
+	if is_cheat and token_event.skill_outcome == "perfect":
+		entry["forced_placement"] = Token.stamp(machine, grid)
+	if not is_cheat and stake_cost > 0:
+		machine["token_cooldown"] = maxi(0, int(machine.get("token_cooldown", 0)) - 1)
+		if bool(entry.get("lucky_reel_grease_forced", false)):
+			machine["token_cooldown"] = 0
 	var classification := str(entry.get("classification", "zero_loss"))
-	var side_effects: Dictionary = _derive_grid_side_effects(machine, grid, family_id, stake, entry, definition)
+	var side_effects: Dictionary = {} if is_cheat else _derive_grid_side_effects(machine, grid, family_id, stake, entry, definition)
 	var side_grid: Variant = side_effects.get("grid", grid)
 	grid = side_grid as Array if audit_metrics_mode and typeof(side_grid) == TYPE_ARRAY else JsonCoerceScript._copy_array(side_grid)
 	var feature_triggered: bool = family.opens_feature(classification)
 	var active_bonus: Dictionary = {}
 	var headline_payout: int = 0 if feature_triggered else _grid_payout_for_family(family, grid, stake, stake_cost, machine, definition, entry)
+	if is_cheat:
+		match token_event.skill_outcome:
+			"perfect": headline_payout = stake * Token.JACKPOT
+			"close": headline_payout = stake
+			_: headline_payout = 0
 	var immediate_payout := 0
 	machine["last_grid"] = grid
 	if family_id == "buffalo" and normalized_action == SPIN_ACTION and stake_cost > 0:
+		buffalo.record_paid_spin(machine, bet_id, feature_triggered)
 		buffalo.advance_grand_prize(machine, stake_cost, stake, bet_id)
 	if feature_triggered:
 		var preserved_bonus: Dictionary = JsonCoerceScript._copy_dict(entry.get("preserve_active_bonus", {}))
@@ -145,7 +143,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 
 	var base_bankroll_delta := immediate_payout - stake_cost
 	if is_cheat:
-		HeatScript.apply_nudge_item_heat(machine, resolved_item_effects, nudge_event)
+		HeatScript.apply_token_heat(machine, resolved_item_effects, token_event)
 	var cross_effects: Dictionary = _slot_resolve_cross_effects(immediate_payout, stake, stake_cost, base_bankroll_delta, is_cheat, normalized_action, run_state, definition, environment, machine, resolved_item_effects)
 	var luck_payout_bonus := int(cross_effects.get("luck_payout_bonus", 0))
 	var item_payout_bonus := int(cross_effects.get("item_payout_bonus", 0))
@@ -188,7 +186,6 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 	machine["last_classification"] = finalized_classification
 	machine["last_outcome_id"] = str(entry.get("id", classification))
 	if audit_metrics_mode:
-		machine["last_nudge_offer"] = _nudge_offer(machine, family, entry, grid, stops, classification, nudge_applied, selected_bet, definition, resolved_item_effects)
 		return {
 			"machine": machine,
 			"result": {
@@ -206,7 +203,6 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 		}
 	if not include_presentation_payload:
 		machine["last_tease_events"] = []
-		machine["last_nudge_offer"] = {}
 		machine.erase("slot_animation_plan")
 		machine.erase("slot_reel_stop_times")
 		machine.erase("slot_reel_timeline")
@@ -218,8 +214,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 			"machine": machine,
 			"result": _offscreen_spin_result(machine, entry, stake, stake_cost, immediate_payout, bankroll_delta, feature_triggered, environment, cross_effects),
 		}
-	machine["last_tease_events"] = _tease_events(classification, nudge_applied, nudge_event)
-	machine["last_nudge_offer"] = _nudge_offer(machine, family, entry, grid, stops, classification, nudge_applied, selected_bet, definition, resolved_item_effects)
+	machine["last_tease_events"] = [token_event] if is_cheat else ([{"type": "near_miss", "banner": "SO CLOSE"}] if classification == "near_miss" else [])
 	var animation_plan: Dictionary = {}
 	animation_plan = _animation_plan(machine, finalized_classification, active_bonus, win_attribution)
 	if feature_triggered:
@@ -248,7 +243,7 @@ func resolve_spin(options: FunctionOptions.SlotResolveOptions) -> Dictionary:
 		"active_bonus": active_bonus,
 		"side_effects": side_effects,
 		"free_spin": free_spin,
-		"nudge_applied": nudge_applied,
+		"token_event": token_event,
 		"cross_effects": cross_effects,
 		"include_presentation_payload": include_presentation_payload,
 	}))
@@ -523,7 +518,7 @@ func _select_entry(machine: Dictionary, family, definition: Dictionary, rng: Rng
 		var bonus_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("bonus_state", {}))
 		var buckets: Dictionary = JsonCoerceScript._copy_dict(bonus_state.get("per_bet", {}))
 		var bucket: Dictionary = JsonCoerceScript._copy_dict(buckets.get(bet_id, {}))
-		if bool(bucket.get("must_hit_ready", false)):
+		if not free_spin and BuffaloScript.spins_left(machine) == 1:
 			bucket["must_hit_ready"] = false
 			bucket["must_hit_meter"] = 100
 			buckets[bet_id] = bucket
@@ -616,13 +611,10 @@ func _apply_lucky_reel_grease_entry(machine: Dictionary, family, definition: Dic
 	var classification := str(entry.get("classification", "zero_loss"))
 	var selected_opens_feature: bool = family != null and bool(family.opens_feature(classification))
 	var adjusted: Dictionary = entry.duplicate(true)
-	if force_near_miss:
+	if force_near_miss and not selected_opens_feature:
 		adjusted = _entry_for_classification(machine, family, definition, "near_miss")
 		adjusted["lucky_reel_grease_forced"] = true
 		current += 1
-	elif selected_opens_feature or classification == "near_miss":
-		adjusted = _entry_for_classification(machine, family, definition, "zero_loss")
-		adjusted["lucky_reel_grease_blocked_bonus"] = selected_opens_feature
 	adjusted["lucky_reel_grease_active"] = true
 	remaining -= 1
 	if remaining <= 0:
@@ -663,533 +655,6 @@ func _final_classification(classification: String, payout: int, stake_cost: int,
 	return "zero_loss"
 
 
-func _tease_events(classification: String, nudge_applied: bool, nudge_event: Dictionary) -> Array:
-	if nudge_applied:
-		return [nudge_event]
-	if classification == "near_miss":
-		return [{"type": "near_miss", "banner": "SO CLOSE"}]
-	return []
-
-
-func _nudge_offer(machine: Dictionary, family, entry: Dictionary, grid: Array, stops: Array, classification: String, nudge_applied: bool, selected_bet: Dictionary = {}, definition: Dictionary = {}, item_effects: Dictionary = {}) -> Dictionary:
-	if nudge_applied:
-		return {}
-	if classification != "near_miss":
-		return {}
-	return _coin_chain_offer(machine, family, entry, grid, stops, classification, selected_bet, definition, item_effects)
-
-
-func _coin_chain_offer(machine: Dictionary, family, entry: Dictionary, grid: Array, stops: Array, classification: String, selected_bet: Dictionary = {}, definition: Dictionary = {}, item_effects: Dictionary = {}) -> Dictionary:
-	var row_count := maxi(1, int(machine.get("row_count", 1)))
-	var coin_count := clampi(row_count, 1, NUDGE_CHAIN_MAX_COINS)
-	var stop_times := _rough_stop_times_for_machine(machine)
-	var last_stop := 0.86
-	for stop_value in stop_times:
-		last_stop = maxf(last_stop, float(stop_value))
-	var first_ready := int(round(last_stop * 1000.0)) + NUDGE_CHAIN_FIRST_READY_PADDING_MSEC
-	var perfect_bonus := maxi(0, int(item_effects.get("slot_nudge_perfect_msec_bonus", 0)))
-	var good_bonus := maxi(0, int(item_effects.get("slot_nudge_close_msec_bonus", 0)))
-	var item_state: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_item_state", {}))
-	var split_note_armed := bool(item_state.get("split_reel_note_armed", false))
-	if split_note_armed:
-		perfect_bonus += maxi(0, int(item_effects.get("slot_split_reel_note_perfect_msec_bonus", 55)))
-		good_bonus += maxi(0, int(item_effects.get("slot_split_reel_note_close_msec_bonus", 90)))
-		item_state["split_reel_note_armed"] = false
-		machine["slot_item_state"] = item_state
-	var perfect_width := NUDGE_CHAIN_PERFECT_MSEC + perfect_bonus
-	var good_width := maxi(perfect_width, NUDGE_CHAIN_GOOD_MSEC + good_bonus)
-	var coins: Array = []
-	for index in range(coin_count):
-		coins.append({
-			"index": index,
-			"row": index,
-			"side": "left" if index % 2 == 0 else "right",
-			"ready_msec": first_ready if index == 0 else -1,
-			"phase_offset_msec": index * 160,
-			"collected": false,
-			"grade": "",
-			"award": 0,
-			"spawned": index == 0,
-		})
-	var first_apex := first_ready + NUDGE_CHAIN_PEEK_CYCLE_MSEC / 2
-	var max_attempts := coin_count + NUDGE_CHAIN_EXTRA_ATTEMPTS
-	var duration := first_ready + NUDGE_CHAIN_PEEK_CYCLE_MSEC * (coin_count + NUDGE_CHAIN_EXTRA_ATTEMPTS + 1)
-	var nudge_target: Dictionary = _nudge_target_payload(machine, family, entry, grid, stops, selected_bet, definition)
-	return {
-		"type": "coin_chain",
-		"outcome_id": str(entry.get("id", "")),
-		"classification": classification,
-		"original_classification": classification,
-		"grid": MathScript.clone_grid(grid),
-		"stops": stops.duplicate(true),
-		"spin_count": int(machine.get("spin_count", 0)),
-		"event_id": "nudge-chain:%s:%d" % [str(machine.get("machine_key", "")), int(machine.get("spin_count", 0)) + 1],
-		"family": str(machine.get("type_id", "pinball")),
-		"format_id": str(machine.get("format_id", "classic_3_reel")),
-		"coin_count": coin_count,
-		"coins": coins,
-		"active_index": 0,
-		"collected_count": 0,
-		"collected": [],
-		"attempt_count": 0,
-		"max_attempts": max_attempts,
-		"banked_payout": 0,
-		"peek_cycle_msec": NUDGE_CHAIN_PEEK_CYCLE_MSEC,
-		"first_ready_msec": first_ready,
-		"duration_msec": duration,
-		"skill_perfect_msec": perfect_width,
-		"skill_good_msec": good_width,
-		"skill_close_msec": good_width,
-		"skill_window_msec": {
-			"start": first_apex - good_width,
-			"perfect": first_apex,
-			"end": first_apex + good_width,
-		},
-		"nudge_target": nudge_target,
-		"lucky_reel_grease_active": bool(item_state.get("lucky_reel_grease_last_tease", false)) or bool(entry.get("lucky_reel_grease_active", false)),
-		"split_reel_note": split_note_armed,
-		"post_spin_available": true,
-	}
-
-
-func _prepare_near_miss_nudge_target(machine: Dictionary, family, entry: Dictionary, grid: Array, stops: Array, selected_bet: Dictionary, definition: Dictionary) -> Dictionary:
-	var prepared_entry: Dictionary = entry.duplicate(true)
-	var prepared_grid: Array = MathScript.clone_grid(grid)
-	var prepared_stops: Array = _normalized_stops(stops, maxi(1, int(machine.get("reel_count", 3))))
-	var context: Dictionary = _nudge_context_from_entry(machine, prepared_entry)
-	if context.is_empty():
-		return {"entry": prepared_entry, "grid": prepared_grid, "stops": prepared_stops}
-	var missing_cells: Array = JsonCoerceScript._copy_array(context.get("missing_cells", []))
-	if missing_cells.is_empty():
-		missing_cells = JsonCoerceScript._copy_array(context.get("skill_line_cells", []))
-	var symbol := str(context.get("symbol", ""))
-	if symbol.is_empty():
-		return {"entry": prepared_entry, "grid": prepared_grid, "stops": prepared_stops}
-	var reel_count := maxi(1, int(machine.get("reel_count", 3)))
-	var row_count := maxi(1, int(machine.get("row_count", 1)))
-	var strips_value: Variant = machine.get("reel_strips", [])
-	var strips: Array = strips_value as Array if typeof(strips_value) == TYPE_ARRAY else []
-	for cell_value in missing_cells:
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-		var reel_index := clampi(int(cell.get("reel", 0)), 0, reel_count - 1)
-		var row_index := clampi(int(cell.get("row", 0)), 0, row_count - 1)
-		var strip: Array = _reel_strip(strips, reel_index)
-		if strip.is_empty():
-			continue
-		for direction_value in [1, -1]:
-			var direction := int(direction_value)
-			for symbol_index in range(strip.size()):
-				if str(strip[symbol_index]) != symbol:
-					continue
-				var target_stop := posmod(symbol_index - row_index, strip.size())
-				var current_stop := posmod(target_stop - direction, strip.size())
-				if current_stop == target_stop:
-					continue
-				var candidate_stops: Array = prepared_stops.duplicate(true)
-				candidate_stops[reel_index] = current_stop
-				var candidate_grid: Array = MathScript.project_grid(strips, candidate_stops, reel_count, row_count)
-				_preserve_nudge_context_cells(candidate_grid, prepared_grid, context, reel_index, row_index)
-				if MathScript.cell_symbol(candidate_grid, reel_index, row_index) == symbol:
-					continue
-				_scrub_unprotected_nudge_symbols(candidate_grid, machine, context, reel_index, row_index)
-				var base_eval: Dictionary = _evaluate_nudge_grid(machine, family, candidate_grid, selected_bet, definition)
-				if bool(base_eval.get("feature_triggered", false)) or int(base_eval.get("payout", 0)) > 0:
-					continue
-				prepared_entry["nudge_target"] = {
-					"reel": reel_index,
-					"row": row_index,
-					"symbol": symbol,
-					"direction": direction,
-					"current_stop": current_stop,
-					"target_stop": target_stop,
-				}
-				return {"entry": prepared_entry, "grid": candidate_grid, "stops": candidate_stops}
-	return {"entry": prepared_entry, "grid": prepared_grid, "stops": prepared_stops}
-
-
-func _nudge_context_from_entry(machine: Dictionary, entry: Dictionary) -> Dictionary:
-	var placement: Dictionary = JsonCoerceScript._copy_dict(entry.get("forced_placement", {}))
-	var symbol := str(placement.get("symbol", ""))
-	if symbol.is_empty():
-		symbol = "GOLD_TOKEN" if str(machine.get("type_id", "")) == "buffalo" else "PINBALL"
-	var present_cells: Array = JsonCoerceScript._copy_array(placement.get("cells", []))
-	var skill_line_cells: Array = JsonCoerceScript._copy_array(placement.get("skill_line_cells", []))
-	if skill_line_cells.is_empty() and not present_cells.is_empty():
-		skill_line_cells = _infer_nudge_skill_line(machine, placement, present_cells)
-	if skill_line_cells.is_empty():
-		return {}
-	var present_lookup: Dictionary = _cell_lookup_for_nudge(present_cells)
-	var missing_cells: Array = []
-	for cell_value in skill_line_cells:
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-		if not bool(present_lookup.get(_nudge_cell_key(int(cell.get("reel", -1)), int(cell.get("row", -1))), false)):
-			missing_cells.append(cell)
-	return {
-		"symbol": symbol,
-		"present_cells": present_cells,
-		"skill_line_cells": skill_line_cells,
-		"missing_cells": missing_cells,
-	}
-
-
-func _infer_nudge_skill_line(machine: Dictionary, placement: Dictionary, present_cells: Array) -> Array:
-	var reel_count := maxi(1, int(machine.get("reel_count", 3)))
-	var row_count := maxi(1, int(machine.get("row_count", 1)))
-	var sorted_cells: Array = _cells_sorted_by_reel(present_cells)
-	var first_cell: Dictionary = JsonCoerceScript._copy_dict(sorted_cells[0]) if not sorted_cells.is_empty() else {}
-	var start_reel := clampi(int(first_cell.get("reel", 0)), 0, reel_count - 1)
-	var line_index := int(placement.get("line_index", int(first_cell.get("row", row_count / 2))))
-	var target_count := mini(3, reel_count - start_reel)
-	if target_count < mini(3, reel_count):
-		start_reel = maxi(0, reel_count - mini(3, reel_count))
-		target_count = mini(3, reel_count)
-	return MathScript.payline_cells_from(reel_count, row_count, line_index, start_reel, target_count)
-
-
-func _preserve_nudge_context_cells(target_grid: Array, source_grid: Array, context: Dictionary, target_reel: int, target_row: int) -> void:
-	var symbol := str(context.get("symbol", ""))
-	var present_lookup: Dictionary = {}
-	for cell_value in JsonCoerceScript._copy_array(context.get("present_cells", [])):
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-		var reel_index := int(cell.get("reel", -1))
-		var row_index := int(cell.get("row", -1))
-		if reel_index == target_reel and row_index == target_row:
-			continue
-		present_lookup[_nudge_cell_key(reel_index, row_index)] = true
-		MathScript.set_cell(target_grid, reel_index, row_index, MathScript.cell_symbol(source_grid, reel_index, row_index))
-	if symbol.is_empty():
-		return
-	for cell_value in JsonCoerceScript._copy_array(context.get("skill_line_cells", [])):
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-		var reel_index := int(cell.get("reel", -1))
-		var row_index := int(cell.get("row", -1))
-		if reel_index == target_reel and row_index == target_row:
-			continue
-		if bool(present_lookup.get(_nudge_cell_key(reel_index, row_index), false)):
-			continue
-		MathScript.set_cell(target_grid, reel_index, row_index, symbol)
-
-
-func _scrub_unprotected_nudge_symbols(grid: Array, machine: Dictionary, context: Dictionary, target_reel: int, target_row: int) -> void:
-	var symbol := str(context.get("symbol", ""))
-	if symbol.is_empty():
-		return
-	var protected: Dictionary = {}
-	for cell_value in JsonCoerceScript._copy_array(context.get("skill_line_cells", [])):
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-		var reel_index := int(cell.get("reel", -1))
-		var row_index := int(cell.get("row", -1))
-		if reel_index == target_reel and row_index == target_row:
-			continue
-		protected[_nudge_cell_key(reel_index, row_index)] = true
-	for cell_value in JsonCoerceScript._copy_array(context.get("present_cells", [])):
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-		protected[_nudge_cell_key(int(cell.get("reel", -1)), int(cell.get("row", -1)))] = true
-	for reel_index in range(grid.size()):
-		if typeof(grid[reel_index]) != TYPE_ARRAY:
-			continue
-		var column: Array = grid[reel_index] as Array
-		for row_index in range(column.size()):
-			if str(column[row_index]) == symbol and not bool(protected.get(_nudge_cell_key(reel_index, row_index), false)):
-				column[row_index] = _fallback_nudge_symbol(machine, reel_index, row_index, symbol)
-		grid[reel_index] = column
-
-
-func _fallback_nudge_symbol(machine: Dictionary, reel_index: int, row_index: int, avoid_symbol: String) -> String:
-	var family_id := str(machine.get("type_id", "pinball"))
-	var symbols := ["BUMPER", "CHERRY", "BALL", "BAR", "SPINNER", "7"]
-	if family_id == "buffalo":
-		symbols = ["A", "K", "Q", "J", "10", "WOLF", "ELK"]
-	for offset in range(symbols.size()):
-		var symbol := str(symbols[posmod(reel_index * 3 + row_index + offset, symbols.size())])
-		if symbol != avoid_symbol:
-			return symbol
-	return "BLANK"
-
-
-func _nudge_target_payload(machine: Dictionary, family, entry: Dictionary, grid: Array, stops: Array, selected_bet: Dictionary, definition: Dictionary) -> Dictionary:
-	var target: Dictionary = JsonCoerceScript._copy_dict(entry.get("nudge_target", {}))
-	if target.is_empty():
-		return {}
-	var reel_count := maxi(1, int(machine.get("reel_count", 3)))
-	var reel_index := clampi(int(target.get("reel", 0)), 0, reel_count - 1)
-	var row_index := clampi(int(target.get("row", 0)), 0, maxi(0, int(machine.get("row_count", 1)) - 1))
-	var direction := int(target.get("direction", 1))
-	var strips_value: Variant = machine.get("reel_strips", [])
-	var strips: Array = strips_value as Array if typeof(strips_value) == TYPE_ARRAY else []
-	var strip: Array = _reel_strip(strips, reel_index)
-	if strip.is_empty():
-		return {}
-	var original_stops: Array = _normalized_stops(stops, reel_count)
-	var current_stop := clampi(int(target.get("current_stop", original_stops[reel_index])), 0, strip.size() - 1)
-	original_stops[reel_index] = current_stop
-	var target_stop := posmod(int(target.get("target_stop", current_stop + direction)), strip.size())
-	var good_stop := posmod(target_stop + direction, strip.size())
-	var perfect_grid: Array = _grid_with_reel_stop(machine, grid, reel_index, target_stop)
-	var symbol := str(target.get("symbol", MathScript.cell_symbol(perfect_grid, reel_index, row_index)))
-	if not symbol.is_empty() and MathScript.cell_symbol(perfect_grid, reel_index, row_index) != symbol:
-		return {}
-	var good_grid: Array = _grid_with_reel_stop(machine, grid, reel_index, good_stop)
-	var perfect_stops: Array = original_stops.duplicate(true)
-	perfect_stops[reel_index] = target_stop
-	var good_stops: Array = original_stops.duplicate(true)
-	good_stops[reel_index] = good_stop
-	var perfect_eval: Dictionary = _evaluate_nudge_grid(machine, family, perfect_grid, selected_bet, definition)
-	var good_eval: Dictionary = _evaluate_nudge_grid(machine, family, good_grid, selected_bet, definition)
-	return {
-		"reel": reel_index,
-		"row": row_index,
-		"symbol": symbol,
-		"direction": direction,
-		"current_stop": current_stop,
-		"strip_size": strip.size(),
-		"perfect": _nudge_candidate_payload(perfect_eval, perfect_grid, perfect_stops, reel_index, current_stop, target_stop, strip.size()),
-		"good": _nudge_candidate_payload(good_eval, good_grid, good_stops, reel_index, current_stop, good_stop, strip.size()),
-	}
-
-
-func _nudge_candidate_payload(evaluation: Dictionary, grid: Array, stops: Array, reel_index: int, old_stop: int, new_stop: int, strip_size: int) -> Dictionary:
-	return {
-		"entry": JsonCoerceScript._copy_dict(evaluation.get("entry", {})),
-		"grid": MathScript.clone_grid(grid),
-		"stops": stops.duplicate(true),
-		"classification": str(evaluation.get("classification", "zero_loss")),
-		"feature_triggered": bool(evaluation.get("feature_triggered", false)),
-		"payout": maxi(0, int(evaluation.get("payout", 0))),
-		"reel": reel_index,
-		"old_stop": old_stop,
-		"new_stop": new_stop,
-		"shift": _signed_stop_delta(old_stop, new_stop, strip_size),
-	}
-
-
-func _resolve_reel_shift_nudge_offer(machine: Dictionary, family, offer: Dictionary, selected_bet: Dictionary, definition: Dictionary, ui_state: Dictionary) -> Dictionary:
-	var coins: Array = JsonCoerceScript._copy_array(offer.get("coins", []))
-	var active_index := clampi(int(offer.get("active_index", 0)), 0, maxi(0, coins.size() - 1))
-	var active_coin: Dictionary = JsonCoerceScript._copy_dict(coins[active_index]) if active_index < coins.size() else {}
-	var skill: Dictionary = _nudge_chain_skill_result(offer, active_coin, ui_state)
-	var grade := str(skill.get("grade", "blown"))
-	var original_grid: Array = MathScript.clone_grid(JsonCoerceScript._copy_array(offer.get("grid", machine.get("last_grid", []))))
-	var original_stops: Array = _normalized_stops(JsonCoerceScript._copy_array(offer.get("stops", machine.get("reel_stops", []))), maxi(1, int(machine.get("reel_count", 3))))
-	var target: Dictionary = JsonCoerceScript._copy_dict(offer.get("nudge_target", {}))
-	var candidate: Dictionary = {}
-	if grade == "perfect":
-		candidate = JsonCoerceScript._copy_dict(target.get("perfect", {}))
-	elif grade == "good":
-		candidate = JsonCoerceScript._copy_dict(target.get("good", {}))
-	if candidate.is_empty():
-		candidate = _nudge_candidate_payload(
-			_evaluate_nudge_grid(machine, family, original_grid, selected_bet, definition),
-			original_grid,
-			original_stops,
-			int(target.get("reel", 0)),
-			int(target.get("current_stop", 0)),
-			int(target.get("current_stop", 0)),
-			maxi(1, int(target.get("strip_size", 1)))
-		)
-	var entry: Dictionary = JsonCoerceScript._copy_dict(candidate.get("entry", {}))
-	if entry.is_empty():
-		entry = _entry_for_classification(machine, family, definition, str(candidate.get("classification", offer.get("classification", "near_miss"))))
-	var event: Dictionary = {
-		"type": "nudge_shift",
-		"family": str(offer.get("family", machine.get("type_id", ""))),
-		"skill_outcome": grade,
-		"chain_grade": grade,
-		"input_msec": int(skill.get("input_msec", -1)),
-		"perfect_msec": int(skill.get("perfect_msec", -1)),
-		"distance_msec": int(skill.get("distance_msec", 9999)),
-		"reel_index": int(candidate.get("reel", target.get("reel", 0))),
-		"row": int(target.get("row", active_coin.get("row", active_index))),
-		"shift": int(candidate.get("shift", 0)) if grade == "perfect" or grade == "good" else 0,
-		"old_stop": int(candidate.get("old_stop", target.get("current_stop", 0))),
-		"new_stop": int(candidate.get("new_stop", target.get("current_stop", 0))),
-		"target_symbol": str(target.get("symbol", "")),
-		"converted_to": str(candidate.get("classification", "near_miss")),
-		"normal_payout": maxi(0, int(candidate.get("payout", 0))),
-		"feature_triggered": bool(candidate.get("feature_triggered", false)),
-		"lucky_reel_grease_active": bool(offer.get("lucky_reel_grease_active", false)),
-		"split_reel_note": bool(offer.get("split_reel_note", false)),
-	}
-	return {
-		"entry": entry,
-		"grid": JsonCoerceScript._copy_array(candidate.get("grid", original_grid)),
-		"stops": JsonCoerceScript._copy_array(candidate.get("stops", original_stops)),
-		"tease_event": event,
-	}
-
-
-func _evaluate_nudge_grid(machine: Dictionary, family, grid: Array, selected_bet: Dictionary, definition: Dictionary) -> Dictionary:
-	var family_id := str(machine.get("type_id", "pinball"))
-	var stake := maxi(1, int(selected_bet.get("total_credits", 2)))
-	var feature_classification := _feature_classification_for_grid(machine, family_id, grid, definition)
-	if not feature_classification.is_empty():
-		var feature_entry: Dictionary = _entry_for_classification(machine, family, definition, feature_classification)
-		feature_entry["forced_placement"] = _feature_placement_for_grid(machine, family_id, grid, feature_classification, definition)
-		return {
-			"classification": feature_classification,
-			"feature_triggered": true,
-			"payout": 0,
-			"entry": feature_entry,
-		}
-	var line_entry: Dictionary = _entry_for_classification(machine, family, definition, "true_win")
-	var payout := _grid_payout_for_family(family, grid, stake, 0, machine, definition, line_entry)
-	if payout > 0:
-		return {
-			"classification": "true_win",
-			"feature_triggered": false,
-			"payout": payout,
-			"entry": line_entry,
-		}
-	var miss_entry: Dictionary = _entry_for_classification(machine, family, definition, "near_miss")
-	return {
-		"classification": "near_miss",
-		"feature_triggered": false,
-		"payout": 0,
-		"entry": miss_entry,
-	}
-
-
-func _feature_classification_for_grid(machine: Dictionary, family_id: String, grid: Array, definition: Dictionary) -> String:
-	if family_id == "pinball":
-		return "bonus" if MathScript.count_symbol(grid, "PINBALL") >= 3 else ""
-	var gold_count := MathScript.count_symbol(grid, "GOLD_TOKEN")
-	if gold_count <= 0:
-		return ""
-	var config: Dictionary = JsonCoerceScript._copy_dict(definition.get("slot_buffalo_config", {}))
-	var hold_config: Dictionary = JsonCoerceScript._copy_dict(config.get("hold_and_spin", {}))
-	var hold_trigger := clampi(int(hold_config.get("lock_trigger_count", 8)), 3, maxi(3, int(machine.get("reel_count", 3)) * int(machine.get("row_count", 1))))
-	if str(machine.get("format_id", "")) != "classic_3_reel" and gold_count >= hold_trigger:
-		return "hold_and_spin"
-	if gold_count >= 6 and MathScript.count_symbol(grid, "BUFFALO") > 0:
-		return "monster_feature"
-	if gold_count >= 3:
-		return "free_games"
-	return ""
-
-
-func _feature_placement_for_grid(machine: Dictionary, family_id: String, grid: Array, classification: String, _definition: Dictionary) -> Dictionary:
-	var symbol := "GOLD_TOKEN" if family_id == "buffalo" else "PINBALL"
-	var cells: Array = _symbol_cells(grid, symbol)
-	if family_id == "buffalo" and classification == "monster_feature":
-		cells = cells.slice(0, mini(6, cells.size()))
-	elif classification == "hold_and_spin":
-		cells = cells.slice(0, mini(maxi(3, int(machine.get("reel_count", 3))), cells.size()))
-	else:
-		cells = cells.slice(0, mini(3, cells.size()))
-	return {
-		"kind": "feature",
-		"symbol": symbol,
-		"cells": cells,
-		"line_index": -1,
-	}
-
-
-func _grid_with_reel_stop(machine: Dictionary, base_grid: Array, reel_index: int, new_stop: int) -> Array:
-	var result: Array = MathScript.clone_grid(base_grid)
-	var strips_value: Variant = machine.get("reel_strips", [])
-	var strips: Array = strips_value as Array if typeof(strips_value) == TYPE_ARRAY else []
-	var strip: Array = _reel_strip(strips, reel_index)
-	if strip.is_empty() or reel_index < 0 or reel_index >= result.size():
-		return result
-	var row_count := maxi(1, int(machine.get("row_count", 1)))
-	var column: Array = []
-	for row_index in range(row_count):
-		column.append(str(strip[posmod(new_stop + row_index, strip.size())]))
-	result[reel_index] = column
-	return result
-
-
-func _normalized_stops(stops: Array, reel_count: int) -> Array:
-	var result: Array = []
-	for reel_index in range(maxi(1, reel_count)):
-		result.append(int(stops[reel_index]) if reel_index < stops.size() else 0)
-	return result
-
-
-func _reel_strip(strips: Array, reel_index: int) -> Array:
-	if reel_index < 0 or reel_index >= strips.size() or typeof(strips[reel_index]) != TYPE_ARRAY:
-		return []
-	var result: Array = []
-	var strip: Array = strips[reel_index] as Array
-	for symbol_value in strip:
-		result.append(str(symbol_value))
-	return result
-
-
-func _cell_lookup_for_nudge(cells: Array) -> Dictionary:
-	var result: Dictionary = {}
-	for cell_value in cells:
-		var cell: Dictionary = JsonCoerceScript._copy_dict(cell_value)
-		result[_nudge_cell_key(int(cell.get("reel", -1)), int(cell.get("row", -1)))] = true
-	return result
-
-
-func _nudge_cell_key(reel_index: int, row_index: int) -> String:
-	return "%d:%d" % [reel_index, row_index]
-
-
-func _signed_stop_delta(old_stop: int, new_stop: int, strip_size: int) -> int:
-	var size := maxi(1, strip_size)
-	var forward := posmod(new_stop - old_stop, size)
-	var backward := posmod(old_stop - new_stop, size)
-	return forward if forward <= backward else -backward
-
-
-func _nudge_chain_skill_result(offer: Dictionary, coin: Dictionary, ui_state: Dictionary) -> Dictionary:
-	var input_msec := _nudge_chain_input_msec(ui_state)
-	var ready_msec := maxi(0, int(coin.get("ready_msec", 0)))
-	var cycle := maxi(1, int(offer.get("peek_cycle_msec", NUDGE_CHAIN_PEEK_CYCLE_MSEC)))
-	var perfect_width := maxi(1, int(offer.get("skill_perfect_msec", NUDGE_CHAIN_PERFECT_MSEC)))
-	var good_width := maxi(perfect_width, int(offer.get("skill_good_msec", offer.get("skill_close_msec", NUDGE_CHAIN_GOOD_MSEC))))
-	if input_msec < 0:
-		input_msec = ready_msec + cycle + good_width + 999
-	var published_window: Dictionary = JsonCoerceScript._copy_dict(offer.get("skill_window_msec", {}))
-	if not published_window.is_empty():
-		var window_start := int(published_window.get("start", ready_msec))
-		var window_end := int(published_window.get("end", ready_msec + cycle))
-		var window_perfect := int(published_window.get("perfect", ready_msec + cycle / 2))
-		if input_msec < window_start or input_msec > window_end:
-			var miss_grace := maxi(0, int(offer.get("skill_miss_grace_msec", NUDGE_CHAIN_MISS_GRACE_MSEC)))
-			var near_miss := input_msec >= window_start - miss_grace and input_msec <= window_end + miss_grace
-			return {
-				"grade": "miss" if near_miss else "blown",
-				"input_msec": input_msec,
-				"perfect_msec": window_perfect,
-				"distance_msec": absi(input_msec - window_perfect),
-			}
-	var local := input_msec - ready_msec
-	var cycle_elapsed := posmod(local, cycle) if local >= 0 else -999999
-	var apex_offset := cycle / 2
-	var perfect_msec := ready_msec + int(floor(float(local) / float(cycle))) * cycle + apex_offset if local >= 0 else ready_msec + apex_offset
-	if local >= 0 and cycle_elapsed > apex_offset + cycle / 2:
-		perfect_msec += cycle
-	var distance := absi(input_msec - perfect_msec)
-	var grade := "miss"
-	if local >= 0 and distance <= perfect_width:
-		grade = "perfect"
-	elif local >= 0 and distance <= good_width:
-		grade = "good"
-	return {
-		"grade": grade,
-		"input_msec": input_msec,
-		"perfect_msec": perfect_msec,
-		"distance_msec": distance,
-	}
-
-
-func _nudge_chain_input_msec(ui_state: Dictionary) -> int:
-	if int(ui_state.get("slot_nudge_chain_input_msec", -1)) >= 0:
-		return int(ui_state.get("slot_nudge_chain_input_msec", -1))
-	if int(ui_state.get("slot_tease_input_msec", -1)) >= 0:
-		return int(ui_state.get("slot_tease_input_msec", -1))
-	var runtime: Dictionary = JsonCoerceScript._copy_dict(ui_state.get("surface_runtime_status", {}))
-	var animations: Dictionary = JsonCoerceScript._copy_dict(runtime.get("surface_animations", {}))
-	var chain: Dictionary = JsonCoerceScript._copy_dict(animations.get("slot_nudge_chain", {}))
-	if not chain.is_empty():
-		return maxi(0, int(round(float(chain.get("elapsed", 0.0)) * 1000.0)))
-	return -1
-
-
 func _entry_for_classification(machine: Dictionary, family, definition: Dictionary, classification: String) -> Dictionary:
 	var table: Array = family.outcome_table(machine, definition, false)
 	for entry_value in table:
@@ -1199,7 +664,7 @@ func _entry_for_classification(machine: Dictionary, family, definition: Dictiona
 	return {"id": classification, "classification": classification, "weight": 1, "payout": 0, "payout_multiplier": 0.0}
 
 
-func _gold_tease_profile(machine: Dictionary, classification: String, win_attribution: Dictionary, base: float, step: float) -> Dictionary:
+func _gold_tease_profile(machine: Dictionary, classification: String, win_attribution: Dictionary) -> Dictionary:
 	if str(machine.get("type_id", "")) != "buffalo":
 		return {}
 	if str(win_attribution.get("symbol", "")) != "GOLD_TOKEN":
@@ -1221,10 +686,6 @@ func _gold_tease_profile(machine: Dictionary, classification: String, win_attrib
 	var tease_reels: Array = []
 	for reel_index in range(start_tease, reel_count):
 		tease_reels.append(reel_index)
-	var rough_stops: Array = []
-	for reel_index in range(reel_count):
-		rough_stops.append(base + step * float(reel_index))
-	var window: Dictionary = _skill_window_for_reels(rough_stops, first_reel, second_reel, coin_count)
 	return {
 		"symbol": "GOLD_TOKEN",
 		"classification": classification,
@@ -1232,39 +693,7 @@ func _gold_tease_profile(machine: Dictionary, classification: String, win_attrib
 		"first_coin_reel": first_reel,
 		"second_coin_reel": second_reel,
 		"tease_reels": tease_reels,
-		"skill_window_msec": window,
 	}
-
-
-func _skill_window_for_reels(stops: Array, first_reel: int, second_reel: int, coin_count: int) -> Dictionary:
-	var safe_stops: Array = stops.duplicate(true)
-	var first_time := float(safe_stops[first_reel]) if first_reel >= 0 and first_reel < safe_stops.size() else 0.62
-	var second_time := float(safe_stops[second_reel]) if second_reel >= 0 and second_reel < safe_stops.size() else first_time + 0.42
-	var perfect := second_time + (0.30 if coin_count <= 1 else 0.18)
-	var start := maxf(0.0, first_time + 0.16)
-	var end := perfect + 0.28
-	return {
-		"start": int(round(start * 1000.0)),
-		"perfect": int(round(perfect * 1000.0)),
-		"end": int(round(end * 1000.0)),
-	}
-
-
-func _rough_stop_times_for_machine(machine: Dictionary) -> Array:
-	var format_id := str(machine.get("format_id", "classic_3_reel"))
-	var reel_count := maxi(1, int(machine.get("reel_count", 3)))
-	var base := 0.86
-	var step := 0.42
-	if format_id == "line_5x3":
-		base = 0.62
-		step = 0.24
-	elif format_id == "video_feature":
-		base = 0.48
-		step = 0.14
-	var result: Array = []
-	for reel_index in range(reel_count):
-		result.append(base + step * float(reel_index))
-	return result
 
 
 func _cells_sorted_by_reel(cells: Array) -> Array:
@@ -1298,7 +727,7 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 	var stop_times: Array = []
 	var timeline: Array = []
 	var tease_reel := reel_count - 1
-	var gold_tease: Dictionary = _gold_tease_profile(machine, classification, win_attribution, base, step)
+	var gold_tease: Dictionary = _gold_tease_profile(machine, classification, win_attribution)
 	var gold_tease_reels: Array = JsonCoerceScript._copy_array(gold_tease.get("tease_reels", []))
 	var gold_tease_lookup: Dictionary = {}
 	for reel_value in gold_tease_reels:
@@ -1323,7 +752,6 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 			"tease": tease,
 			"tease_symbol": str(gold_tease.get("symbol", "")),
 			"tease_level": int(gold_tease.get("coin_count", 0)),
-			"tease_window": JsonCoerceScript._copy_dict(gold_tease.get("skill_window_msec", {})),
 			"phase_order": ["spin_up", "spin", "tease_slow_roll" if tease else "decel", "settle"],
 		})
 	var last_stop := float(stop_times[stop_times.size() - 1]) if not stop_times.is_empty() else base
@@ -1352,7 +780,6 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 		"tease_coin_count": int(gold_tease.get("coin_count", 0)),
 		"tease_first_coin_reel": int(gold_tease.get("first_coin_reel", -1)),
 		"tease_second_coin_reel": int(gold_tease.get("second_coin_reel", -1)),
-		"tease_skill_window_msec": JsonCoerceScript._copy_dict(gold_tease.get("skill_window_msec", {})),
 		"tease_text": str(win_attribution.get("reason", "")),
 		"celebration_tier": tier,
 		"celebration_start_msec": int(round(celebration_start * 1000.0)),
@@ -1507,15 +934,16 @@ func _slot_resolve_cross_effects(payout: int, stake: int, stake_cost: int, bankr
 		"pit_boss_heat_bonus": 0,
 	}
 	var stake_basis := maxi(1, stake_cost if stake_cost > 0 else stake)
-	if payout > 0:
+	# Token prizes match the quoted sectors exactly.
+	if not is_cheat and payout > 0:
 		if run_state != null:
 			effects["luck_payout_bonus"] = run_state.luck_payout_bonus(stake_basis, true)
 		else:
 			effects["luck_payout_bonus"] = int(round(float(stake_basis) * float(item_effects.get("runtime_effective_luck", 0)) * 0.03))
 		effects["item_payout_bonus"] = int(item_effects.get("win_bonus", 0)) + int(item_effects.get("payout_delta", 0))
-	elif bankroll_delta < 0:
+	elif not is_cheat and bankroll_delta < 0:
 		effects["item_loss_reduction"] = maxi(0, int(item_effects.get("loss_reduction", 0)))
-	if bankroll_delta < 0 and stake_cost > 0 and str(machine.get("format_id", "")) == "classic_3_reel":
+	if not is_cheat and bankroll_delta < 0 and stake_cost > 0 and str(machine.get("format_id", "")) == "classic_3_reel":
 		var refund_percent := clampi(int(item_effects.get("slot_three_reel_loss_refund_percent", 0)), 0, 100)
 		if refund_percent > 0:
 			effects["slot_loss_refund"] = mini(absi(bankroll_delta), maxi(1, int(round(float(stake_cost) * float(refund_percent) / 100.0))))
@@ -1544,16 +972,15 @@ func _spin_result(options: FunctionOptions.SlotSpinResultOptions) -> Dictionary:
 	var active_bonus: Dictionary = options.values.get("active_bonus", {})
 	var side_effects: Dictionary = options.values.get("side_effects", {})
 	var free_spin := bool(options.values.get("free_spin", false))
-	var nudge_applied := bool(options.values.get("nudge_applied", false))
+	var token_event: Dictionary = options.values.get("token_event", {})
 	var cross_effects: Dictionary = options.values.get("cross_effects", {})
 	var include_presentation_payload := bool(options.values.get("include_presentation_payload", true))
 	var classification := str(machine.get("last_classification", "zero_loss"))
-	var nudge_skill_outcome := _last_nudge_skill_outcome(machine) if action_id == NUDGE_ACTION else ""
-	if action_id == NUDGE_ACTION and nudge_skill_outcome.is_empty():
-		nudge_skill_outcome = "nudge_resolved"
-	var nudge_skill_accuracy := _nudge_skill_accuracy(nudge_skill_outcome)
+	var grade := str(token_event.get("skill_outcome", ""))
+	var accuracy := 100 if grade == "perfect" else 50 if grade == "close" else 0
+	var margin := int(token_event.get("margin_msec", 0))
 	var base_suspicion_delta := maxi(0, int(cross_effects.get("base_suspicion_delta", suspicion_delta)))
-	var message := _message_for_spin(classification, payout, stake_cost, feature_triggered, active_bonus, nudge_applied)
+	var message := _message_for_spin(classification, payout, stake_cost, feature_triggered, active_bonus, grade)
 	var slot_loss_refund := int(cross_effects.get("slot_loss_refund", 0))
 	if slot_loss_refund > 0:
 		message = "%s Coin-Return Shim kicks back $%d." % [message, slot_loss_refund]
@@ -1561,7 +988,7 @@ func _spin_result(options: FunctionOptions.SlotSpinResultOptions) -> Dictionary:
 		message = "%s A Cold Quarter chills the heat." % message
 	var grease_heat_bonus := int(cross_effects.get("slot_grease_failed_nudge_heat_bonus_applied", 0))
 	if grease_heat_bonus > 0:
-		message = "%s Grease makes the blown nudge draw extra heat." % message
+		message = "%s Grease makes a rejected token draw extra heat." % message
 	var security_message := str(cross_effects.get("security_message", ""))
 	if not security_message.is_empty():
 		message = "%s %s" % [message, security_message]
@@ -1592,10 +1019,10 @@ func _spin_result(options: FunctionOptions.SlotSpinResultOptions) -> Dictionary:
 		"slot_cold_quarter_used": bool(cross_effects.get("slot_cold_quarter_used", false)),
 		"slot_grease_failed_nudge_heat_bonus": grease_heat_bonus,
 		"security_bankroll_delta": int(cross_effects.get("security_bankroll_delta", 0)),
-		"skill_outcome": nudge_skill_outcome,
-		"skill_grade": nudge_skill_outcome,
-		"skill_accuracy": nudge_skill_accuracy,
-		"skill_margin_msec": 0,
+		"skill_outcome": grade,
+		"skill_grade": grade,
+		"skill_accuracy": accuracy,
+		"skill_margin_msec": margin,
 		"base_suspicion_delta": base_suspicion_delta,
 		"pit_boss_watched": bool(cross_effects.get("pit_boss_watched", false)),
 		"pit_boss_heat_bonus": int(cross_effects.get("pit_boss_heat_bonus", 0)),
@@ -1607,18 +1034,18 @@ func _spin_result(options: FunctionOptions.SlotSpinResultOptions) -> Dictionary:
 		"source_id": "slot",
 		"game_id": "slot",
 		"action_id": action_id,
-		"action_kind": "cheat" if action_id == NUDGE_ACTION else "legal",
+		"action_kind": "cheat" if action_id == Token.ACTION else "legal",
 		"stake": stake,
 		"deltas": deltas,
 		"won": payout > stake_cost or feature_triggered,
 		"environment_id": str(environment.get("id", "")),
 		"message": message,
-		"skill_outcome": nudge_skill_outcome,
-		"skill_grade": nudge_skill_outcome,
-		"skill_accuracy": nudge_skill_accuracy,
-		"skill_margin_msec": 0,
+		"skill_outcome": grade,
+		"skill_grade": grade,
+		"skill_accuracy": accuracy,
+		"skill_margin_msec": margin,
 		"base_suspicion_delta": base_suspicion_delta,
-		"skill_security_pressure_checked": action_id == NUDGE_ACTION,
+		"skill_security_pressure_checked": action_id == Token.ACTION,
 		"security_message": security_message,
 	})
 	result[HOST_APPLY_FLAG] = true
@@ -1629,8 +1056,8 @@ func _spin_result(options: FunctionOptions.SlotSpinResultOptions) -> Dictionary:
 	result["slot_stake_cost"] = stake_cost
 	result["slot_net"] = bankroll_delta
 	result["slot_free_spin"] = free_spin
-	result["slot_nudge_applied"] = nudge_applied
-	result["slot_nudge_skill_outcome"] = nudge_skill_outcome
+	result["slot_token_grade"] = grade
+	result["slot_jackpot_won"] = grade == "perfect"
 	result["slot_feature_triggered"] = feature_triggered
 	result["slot_forced_bonus_item"] = bool(entry.get("forced_by_cumquat_sandwich", false))
 	result["slot_animation_id"] = str(animation_plan.get("id", ""))
@@ -1662,44 +1089,21 @@ func _spin_result(options: FunctionOptions.SlotSpinResultOptions) -> Dictionary:
 	return result
 
 
-func _message_for_spin(classification: String, payout: int, stake_cost: int, feature_triggered: bool, active_bonus: Dictionary, nudge_applied: bool) -> String:
+func _message_for_spin(classification: String, payout: int, stake_cost: int, feature_triggered: bool, active_bonus: Dictionary, grade: String) -> String:
 	if feature_triggered:
-		var mode := str(active_bonus.get("mode", classification)).replace("_", " ")
-		return "Perfect nudge starts %s." % mode.capitalize() if nudge_applied else "Feature started: %s." % mode.capitalize()
-	if nudge_applied:
-		if classification == "near_miss":
-			return "Nudge catches the tease, but not the feature."
-		if payout > 0:
-			return "Nudge lands for $%d before heat." % payout
-		return "Nudge misses and breaks the spin."
+		var mode := str(active_bonus.get("mode", "bonus")).replace("_", " ")
+		return "%s started." % mode.capitalize()
+	match grade:
+		"perfect": return "Fake Token hit gold! Jackpot pays $%d." % payout
+		"close": return "Blue returns your bet."
+		"miss": return "Token rejected. Extra heat."
 	if classification == "near_miss":
-		return "Near miss. A nudge is available."
+		return "Near miss."
 	if payout > stake_cost:
 		return "Slot pays $%d." % payout
 	if payout > 0:
 		return "Partial return: $%d." % payout
 	return "No payout."
-
-
-func _last_nudge_skill_outcome(machine: Dictionary) -> String:
-	for event_value in JsonCoerceScript._copy_array(machine.get("last_tease_events", [])):
-		var event: Dictionary = JsonCoerceScript._copy_dict(event_value)
-		if str(event.get("type", "")) == "nudge_shift" or str(event.get("type", "")) == "nudge_coin_chain":
-			return str(event.get("skill_outcome", "legacy"))
-	return ""
-
-
-func _nudge_skill_accuracy(skill_outcome: String) -> int:
-	var outcome := skill_outcome.to_lower()
-	if outcome.find("perfect") >= 0:
-		return 100
-	if outcome.find("good") >= 0:
-		return 75
-	if outcome.find("close") >= 0 or outcome.find("partial") >= 0:
-		return 50
-	if outcome.find("miss") >= 0 or outcome.find("break") >= 0:
-		return 0
-	return 50
 
 
 func _win_attribution(machine: Dictionary, grid: Array, family_id: String, classification: String, payout: int, stake: int, stake_cost: int, feature_triggered: bool, active_bonus: Dictionary, side_effects: Dictionary, entry: Dictionary = {}) -> Dictionary:
@@ -1719,6 +1123,19 @@ func _win_attribution(machine: Dictionary, grid: Array, family_id: String, class
 		"reason": "",
 		"tier": "none",
 	}
+	match str(entry.get("id", "")):
+		"token_perfect":
+			result["kind"] = "jackpot"
+			result["symbol"] = forced_placement.symbol
+			result["cells"] = forced_placement.cells
+			result["count"] = reel_count
+			result["multiplier"] = Token.JACKPOT
+			result["tier"] = "jackpot"
+			result["reason"] = "Fake Token jackpot"
+			return result
+		"token_close", "token_miss":
+			result["reason"] = "Bet returned" if entry.id == "token_close" else "Token rejected"
+			return result
 	if feature_triggered:
 		var scatter_cells: Array = _placement_cells(forced_placement, trigger_symbol)
 		if scatter_cells.is_empty():
@@ -2065,8 +1482,8 @@ func _normalize_action(action_id: String) -> String:
 	match action_id:
 		"slot_spin", "spin":
 			return SPIN_ACTION
-		"slot_nudge", "nudge":
-			return NUDGE_ACTION
+		"slot_counterfeit", "counterfeit":
+			return Token.ACTION
 		_:
 			return action_id
 
@@ -2079,8 +1496,8 @@ func _normalize_bonus_action(action_id: String) -> String:
 			return "slot_bonus_left"
 		"right":
 			return "slot_bonus_right"
-		"tilt":
-			return "slot_bonus_tilt"
+		"both":
+			return "slot_bonus_both"
 		_:
 			return action_id
 

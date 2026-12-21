@@ -118,6 +118,10 @@ func _open_and_leave(app: FoundationMain, game_id: String) -> String:
 			return "The table opened without focusing its room."
 	if app.current_game.actions(app.run_state, app.run_state.current_environment).is_empty():
 		return "The opened game offered no actions."
+	if game_id == "slot":
+		var failure := _check_fake_token(app)
+		if not failure.is_empty():
+			return failure
 	if game_id == "claw_machine":
 		var failure := _check_paid_claw_continue(app)
 		if not failure.is_empty():
@@ -130,6 +134,31 @@ func _open_and_leave(app: FoundationMain, game_id: String) -> String:
 			return ""
 		await process_frame
 	return "The player could not return to the room."
+
+
+func _check_fake_token(app: FoundationMain) -> String:
+	var slot := app.current_game as SlotGame
+	var run := app.run_state
+	var env := run.current_environment
+	var before := run.bankroll
+	var chips := run.grand_casino_chips
+	var count := int(slot._read_machine(env).get("spin_count", 0))
+	app._on_game_surface_action("slot_counterfeit", 0)
+	if slot.surface_state(run, env).get("slot_token", {}).is_empty():
+		return "Fake Token did not arm at the cabinet."
+	app._on_game_surface_action("slot_token_cancel", 0)
+	if run.bankroll != before or run.grand_casino_chips != chips or slot._read_machine(env).get("token_armed", false):
+		return "Backing out of Fake Token consumed a wager or left the slot armed."
+	app._on_game_surface_action("slot_counterfeit", 0)
+	app._on_game_surface_action("slot_token_drop", 0)
+	var machine := slot._read_machine(env)
+	if int(machine.spin_count) != count + 1 or int(machine.get("token_cooldown", 0)) <= 0:
+		return "A paid token drop did not settle exactly one spin and start a refill."
+	if machine.get("token_armed", false) or run.bankroll != before + int(machine.last_net) or run.grand_casino_chips != chips:
+		return "Fake Token did not settle in the current cabinet currency."
+	if machine.slot_celebration_tier == "jackpot":
+		app._on_game_surface_action("slot_handpay_acknowledge", 0)
+	return ""
 
 
 func _check_paid_claw_continue(app: FoundationMain) -> String:

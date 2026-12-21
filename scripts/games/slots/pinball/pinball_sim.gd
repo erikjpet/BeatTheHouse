@@ -891,7 +891,7 @@ func _resolve_flippers(ball: int, fraction: float) -> void:
 		if relative.dot(normal)>=0:
 			continue
 		var bounced := _bounce_velocity(ball,relative,normal,0.53,0.0)+contact_velocity
-		velocities[ball] = bounced.limit_length(flipper_kicks[i].length())
+		velocities[ball] = bounced.limit_length(minf(max_speed, flipper_kicks[i].length()))
 		collision_count += 1
 		if contact_velocity.y < -0.08 and normal.y<0 and tick>=flipper_window_until_tick[i]:
 			flipper_window_until_tick[i] = tick+9

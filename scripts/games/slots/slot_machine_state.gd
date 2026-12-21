@@ -131,7 +131,9 @@ static func normalize_owned(machine: Dictionary) -> Dictionary:
 	var last_bonus_replay: Dictionary = JsonCoerceScript._copy_dict(machine.get("last_bonus_replay", {}))
 	machine["last_bonus_replay"] = _normalize_active_bonus(last_bonus_replay) if not last_bonus_replay.is_empty() else {}
 	machine["last_tease_events"] = JsonCoerceScript._copy_array(machine.get("last_tease_events", []))
-	machine["last_nudge_offer"] = JsonCoerceScript._copy_dict(machine.get("last_nudge_offer", {}))
+	# Retired reel-shift offers cannot survive a save migration.
+	machine.erase("last_nudge_offer")
+	machine["token_cooldown"] = maxi(0, int(machine.get("token_cooldown", 0)))
 	machine["slot_animation_id"] = str(machine.get("slot_animation_id", ""))
 	machine["slot_animation_duration_msec"] = maxi(0, int(machine.get("slot_animation_duration_msec", 0)))
 	machine["slot_animation_started_msec"] = maxi(0, int(machine.get("slot_animation_started_msec", 0)))
@@ -288,6 +290,7 @@ static func _normalize_per_bet_bucket(value: Variant) -> Dictionary:
 	return {
 		"gold_buffalo_heads": clampi(int(bucket.get("gold_buffalo_heads", 0)), 0, 1000000),
 		"gold_buffalo_max_seen": maxi(0, int(bucket.get("gold_buffalo_max_seen", 0))),
+		"paid_since_feature": maxi(0, int(bucket.get("paid_since_feature", 0))),
 		"must_hit_meter": maxi(100, int(bucket.get("must_hit_meter", 100))),
 		"must_hit_ready": bool(bucket.get("must_hit_ready", false)),
 		"feature_completion_count": maxi(0, int(bucket.get("feature_completion_count", 0))),

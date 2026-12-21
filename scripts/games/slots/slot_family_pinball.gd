@@ -152,18 +152,6 @@ func open_feature(machine: Dictionary, stake: int, rng: RngStream, definition: D
 	})
 
 
-func nudge_entry(_machine: Dictionary, definition: Dictionary) -> Dictionary:
-	for entry_value in JsonCoerceScript._dictionary_array(_pinball_config(definition).get("outcome_table", [])):
-		var entry: Dictionary = entry_value
-		if str(entry.get("id", "")) == "bonus":
-			return entry.duplicate(true)
-	return {"id": "bonus", "classification": "bonus", "weight": 1, "payout_multiplier": 0.0}
-
-
-func apply_nudge_to_grid(machine: Dictionary, grid: Array) -> Dictionary:
-	return MathScript.apply_nudge_to_grid(machine, grid, FAMILY_ID, "PINBALL", "bonus")
-
-
 func step_bonus(machine: Dictionary, action_id: String, rng: RngStream, definition: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
 	var feature := FeatureScript.new()
 	return feature.step(machine, action_id, rng, definition, ui_state)

@@ -72,7 +72,7 @@ func build_machine_from_ids(definition: Dictionary, ids: Dictionary, rng: RngStr
 		"last_bonus_mode": "",
 		"last_bonus_complete": false,
 		"last_tease_events": [],
-		"last_nudge_offer": {},
+		"token_cooldown": 0,
 		"active_bonus": {"active": false, "complete": true},
 		"bonus_state": bonus_state,
 		"bet_ladder": {"selected_id": "bet_2"},
