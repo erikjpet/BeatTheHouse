@@ -140,8 +140,7 @@ static func enqueue_drops(machine: Dictionary, request: Dictionary, count: int) 
 		return 0
 	var item := request.duplicate(true)
 	item["remaining"] = accepted
-	var ready := maxi(int(simulation.get("tick", 0)), int(session.get("feeder_ready_tick",0)))
-	item["next_emit_tick"] = maxi(ready, int(item.get("next_emit_tick", ready)))
+	item["next_emit_tick"] = maxi(int(simulation.get("tick", 0)), int(item.get("next_emit_tick", simulation.get("tick", 0))))
 	item["nozzle_id"] = str(item.get("nozzle_id", machine.get("selected_nozzle_id", _default_nozzle_id(_machine_definition(simulation), simulation))))
 	var queue: Array = machine.get("drop_queue", []) if typeof(machine.get("drop_queue", [])) == TYPE_ARRAY else []
 	queue.append(item)
@@ -633,8 +632,6 @@ static func _release_due_drop(machine: Dictionary, simulation: Dictionary, tick_
 	item["remaining"] = int(item.get("remaining", 1)) - 1
 	# Repair legacy feeder cadence at the scheduler boundary.
 	item["next_emit_tick"] = tick_value + DROP_RELEASE_INTERVAL_TICKS
-	# A second tap still has to clear the chute after the first queue empties.
-	session["feeder_ready_tick"] = item["next_emit_tick"]
 	if int(item["remaining"]) <= 0:
 		queue.pop_front()
 		# Shift later reservations to keep one physical feeder queue.
