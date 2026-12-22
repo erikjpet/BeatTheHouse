@@ -11,13 +11,13 @@ const C_PAVEMENT := Color("#272b2d")
 const C_RED := Color("#d04455")
 
 
-static func draw(canvas, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, flicker: float) -> void:
+static func draw(canvas, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, clock: Callable) -> void:
 	var safe := Rect2(rect.position + Vector2(rect.size.x * 0.03, rect.size.y * 0.09), Vector2(rect.size.x * 0.94, rect.size.y * 0.82))
 	var visual: Dictionary = object_data.get("visual_state", EMPTY_STATE) if typeof(object_data.get("visual_state", EMPTY_STATE)) == TYPE_DICTIONARY else EMPTY_STATE
 	var variant: String = visual.get("variant", "casino")
 	var street := variant == "street_craps"
 	var phase_value := KitScript.phase(object_data)
-	var pulse := KitScript.pulse(flicker, phase_value, selected)
+	var pulse := func() -> float: return KitScript.pulse(clock.call(), phase_value, selected)
 	KitScript.draw_base_shadow(canvas, safe, accent)
 	if safe.size.x < 64.0 or safe.size.y < 38.0:
 		_draw_small(canvas, safe, street)
@@ -30,7 +30,7 @@ static func draw(canvas, rect: Rect2, object_data: Dictionary, accent: Color, se
 	KitScript.draw_state(canvas, safe, selected, disabled)
 
 
-static func _draw_casino(canvas, safe: Rect2, visual: Dictionary, pulse: float, hide_text: bool) -> void:
+static func _draw_casino(canvas, safe: Rect2, visual: Dictionary, pulse: Callable, hide_text: bool) -> void:
 	var table := Rect2(safe.position + Vector2(safe.size.x * 0.04, safe.size.y * 0.15), Vector2(safe.size.x * 0.92, safe.size.y * 0.66))
 	var radius := table.size.y * 0.34
 	canvas.draw_rect(Rect2(table.position + Vector2(radius, 0.0), Vector2(table.size.x - radius * 2.0, table.size.y)), C_RAIL)
@@ -41,7 +41,7 @@ static func _draw_casino(canvas, safe: Rect2, visual: Dictionary, pulse: float, 
 	canvas.draw_rect(Rect2(felt.position + Vector2(felt_radius, 0.0), Vector2(felt.size.x - felt_radius * 2.0, felt.size.y)), C_FELT)
 	canvas.draw_circle(felt.position + Vector2(felt_radius, felt.size.y * 0.50), felt_radius, C_FELT)
 	canvas.draw_circle(Vector2(felt.end.x - felt_radius, felt.position.y + felt.size.y * 0.50), felt_radius, C_FELT)
-	canvas.draw_rect(felt, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.30 + pulse * 0.18), false, 1.0)
+	canvas.live(func(): canvas.draw_rect(felt, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.30 + pulse.call() * 0.18), false, 1.0))
 	var grid := Rect2(felt.position + Vector2(felt.size.x * 0.19, felt.size.y * 0.12), Vector2(felt.size.x * 0.62, felt.size.y * 0.70))
 	canvas.draw_rect(Rect2(grid.position, Vector2(grid.size.x, grid.size.y * 0.18)), Color("#0a4937"))
 	canvas.draw_rect(Rect2(grid.position + Vector2(0.0, grid.size.y * 0.24), Vector2(grid.size.x, grid.size.y * 0.25)), Color("#126a4b"), false, 1.0)
@@ -63,10 +63,10 @@ static func _draw_casino(canvas, safe: Rect2, visual: Dictionary, pulse: float, 
 		canvas.draw_string(font, grid.position + Vector2(1.0, grid.size.y * 0.16), "PASS  COME  FIELD", HORIZONTAL_ALIGNMENT_CENTER, grid.size.x - 2.0, 6, C_GOLD)
 
 
-static func _draw_street(canvas, safe: Rect2, visual: Dictionary, pulse: float) -> void:
+static func _draw_street(canvas, safe: Rect2, visual: Dictionary, pulse: Callable) -> void:
 	var pavement := Rect2(safe.position + Vector2(safe.size.x * 0.03, safe.size.y * 0.11), Vector2(safe.size.x * 0.94, safe.size.y * 0.72))
 	canvas.draw_rect(pavement, C_PAVEMENT)
-	canvas.draw_rect(pavement, Color(C_CHALK.r, C_CHALK.g, C_CHALK.b, 0.26 + pulse * 0.10), false, 1.0)
+	canvas.live(func(): canvas.draw_rect(pavement, Color(C_CHALK.r, C_CHALK.g, C_CHALK.b, 0.26 + pulse.call() * 0.10), false, 1.0))
 	for row in range(3):
 		canvas.draw_line(pavement.position + Vector2(0.0, pavement.size.y * (0.24 + float(row) * 0.27)), pavement.position + Vector2(pavement.size.x, pavement.size.y * (0.20 + float(row) * 0.27)), Color("#454a4b"), 1.0)
 	for column in range(4):

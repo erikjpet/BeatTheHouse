@@ -12,7 +12,7 @@ const CHROME := Color("#bdc9be")
 const TITLES := {Variants.LAST_STOP:"LAST STOP", Variants.ORBIT:"LUCKY ORBIT", Variants.COUNT:"COUNT ROOM"}
 
 
-static func draw(c, space: Rect2, object: Dictionary, selected: bool, disabled: bool, time: float) -> void:
+static func draw(c, space: Rect2, object: Dictionary, selected: bool, disabled: bool, clock: Callable) -> void:
 	var height := minf(space.size.y, space.size.x * 1.18)
 	var size := Vector2(height * 0.84, height)
 	var bounds := Rect2(Vector2(space.get_center().x - size.x / 2, space.end.y - height).round(), size)
@@ -23,9 +23,9 @@ static func draw(c, space: Rect2, object: Dictionary, selected: bool, disabled: 
 	Kit.draw_base_shadow(c, bounds, skin.shadow)
 	_shell(c, t, skin)
 	_glass(c, t, kind, skin, visual)
-	_stock(c, t, visual, time)
-	_gantry(c, t, time + Kit.phase(object))
-	_front(c, t, kind, skin, time)
+	_stock(c, t, visual, clock)
+	c.live(func(): _gantry(c, t, clock.call() + Kit.phase(object)))
+	_front(c, t, kind, skin, clock)
 	Kit.draw_state(c, bounds, selected, disabled)
 
 
@@ -109,8 +109,16 @@ static func _bed_point(cell: Vector2) -> Vector2:
 	return Vector2(lerpf(12,7,depth) + cell.x*lerpf(2.9,3.4,depth), 34.2 + depth*11.7)
 
 
-static func _stock(c, t: Transform2D, visual: Dictionary, time: float) -> void:
-	for parcel: Dictionary in visual.get("prizes", []):
+static func _stock(c, t: Transform2D, visual: Dictionary, clock: Callable) -> void:
+	var prizes: Array = visual.get("prizes", [])
+	if prizes.any(func(parcel: Dictionary): return parcel.has("orbit")):
+		c.live(func(): _prizes(c, t, prizes, visual, clock.call()))
+	else:
+		_prizes(c, t, prizes, visual, 0.0)
+
+
+static func _prizes(c, t: Transform2D, prizes: Array, visual: Dictionary, time: float) -> void:
+	for parcel: Dictionary in prizes:
 		var cell := Vector2(parcel.x, parcel.y)
 		if parcel.has("orbit"):
 			var angle := float(parcel.orbit) + float(visual.orbit_phase) + time*Variants.WHEEL_SPEED
@@ -138,7 +146,7 @@ static func _gantry(c, t: Transform2D, time: float) -> void:
 		_line(c, head, arm, CHROME, 1.1)
 
 
-static func _front(c, t: Transform2D, kind: String, skin: Dictionary, time: float) -> void:
+static func _front(c, t: Transform2D, kind: String, skin: Dictionary, clock: Callable) -> void:
 	for x in [3,46]:
 		_box(c, t, x, 12, 1, 36, skin.metal)
 		_box(c, t, x, 13, 1, 12, CHROME)
@@ -146,8 +154,9 @@ static func _front(c, t: Transform2D, kind: String, skin: Dictionary, time: floa
 	_box(c, t, 2, 5, 46, 8, INK)
 	_box(c, t, 3, 5, 44, 7, skin.sign)
 	for x in [4,44]:
-		var light: Color = skin.light if sin(time*2+x) > -0.3 else skin.metal
-		_box(c, t, x, 7, 2, 3, light)
+		c.live(func():
+			var light: Color = skin.light if sin(clock.call()*2+x) > -0.3 else skin.metal
+			_box(c, t, x, 7, 2, 3, light))
 	var font := ThemeDB.fallback_font
 	var title := str(TITLES.get(kind, "LAST STOP"))
 	var width := 36*t.x.length()

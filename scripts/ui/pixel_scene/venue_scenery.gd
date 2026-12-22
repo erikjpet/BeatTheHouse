@@ -81,9 +81,10 @@ func _draw_corner_store() -> void:
 	for x in [78, 212, 620, 758]:
 		ink.draw_rect(Rect2(x, 0, 18, 238), Color("#16162a"))
 		ink.draw_rect(Rect2(x + 4, 0, 4, 238), VisualStyle.CYAN_2.darkened(0.35))
-	for x in range(24, 830, 84):
-		var a := 0.45 + sin(canvas.flicker * 9.0 + x) * 0.12
-		ink.draw_rect(Rect2(x, 22, 60, 8), Color(0.85, 1.0, 1.0, a))
+	ink.live(func():
+		for x in range(24, 830, 84):
+			var a := 0.45 + sin(canvas.flicker * 9.0 + x) * 0.12
+			ink.draw_rect(Rect2(x, 22, 60, 8), Color(0.85, 1.0, 1.0, a)))
 	ink.draw_rect(Rect2(42, 64, 258, 148), VisualStyle.BLUE)
 	ink.draw_rect(Rect2(58, 84, 228, 12), VisualStyle.TEAL)
 	for y in [108, 136, 164, 192]:
@@ -186,11 +187,12 @@ func _draw_motel_room() -> void:
 	canvas._neon_text("NO VACANCY", Vector2(92, 120), 25, VisualStyle.PINK)
 	ink.draw_rect(Rect2(352, 114, 286, 104), Color("#38264a"))
 	ink.draw_rect(Rect2(372, 130, 242, 34), Color("#55315e"))
-	for x in range(390, 602, 34):
-		ink.draw_rect(Rect2(x, 154 + int(sin(canvas.flicker * 1.2 + x) * 2.0), 20, 12), VisualStyle.PINK_2.darkened(0.25))
+	ink.live(func():
+		for x in range(390, 602, 34):
+			ink.draw_rect(Rect2(x, 154 + int(sin(canvas.flicker * 1.2 + x) * 2.0), 20, 12), VisualStyle.PINK_2.darkened(0.25)))
 	ink.draw_rect(Rect2(650, 84, 116, 148), Color("#171a28"))
 	ink.draw_rect(Rect2(668, 104, 78, 58), Color("#202b3e"))
-	_draw_scan_bands(670, 744, 108, 158, VisualStyle.SOFT, 0.12, 5.0)
+	ink.live(func(): _draw_scan_bands(670, 744, 108, 158, VisualStyle.SOFT, 0.12, 5.0))
 	ink.draw_rect(Rect2(744, 188, 82, 46), Color("#30241e"))
 	ink.draw_rect(Rect2(760, 174, 50, 18), Color("#4d3424"))
 	ink.draw_rect(Rect2(204, 236, 514, 58), Color("#241632"))
@@ -205,8 +207,9 @@ func _draw_house() -> void:
 	if canvas.ticket_desk_mode != "Ticket Shelf":
 		ink.draw_rect(Rect2(76, 72, 132, 94), Color("#08101b"))
 		ink.draw_rect(Rect2(92, 88, 100, 52), Color("#162f43"))
-		for x in range(104, 184, 18):
-			ink.draw_rect(Rect2(x, 92, 8, 44), Color(VisualStyle.CYAN.r, VisualStyle.CYAN.g, VisualStyle.CYAN.b, 0.10 + abs(sin(canvas.flicker * 1.7 + x)) * 0.10))
+		ink.live(func():
+			for x in range(104, 184, 18):
+				ink.draw_rect(Rect2(x, 92, 8, 44), Color(VisualStyle.CYAN.r, VisualStyle.CYAN.g, VisualStyle.CYAN.b, 0.10 + abs(sin(canvas.flicker * 1.7 + x)) * 0.10)))
 	ink.draw_rect(Rect2(250, 82, 170, 78), Color("#131722"))
 	ink.draw_rect(Rect2(264, 96, 142, 48), Color("#06131e"))
 	ink.draw_rect(Rect2(450, 102, 46, 74), Color("#2e1720"))
@@ -223,8 +226,9 @@ func _draw_house() -> void:
 	ink.draw_rect(Rect2(642, 132, 96, 28), Color("#503520"))
 	for x in [636, 704]:
 		ink.draw_rect(Rect2(x, 204, 14, 34), Color("#21140f"))
-	for x in range(594, 796, 42):
-		ink.draw_rect(Rect2(x, 60 + int(abs(sin(canvas.flicker + x)) * 3.0), 16, 8), canvas._cycle_color(x).darkened(0.15))
+	ink.live(func():
+		for x in range(594, 796, 42):
+			ink.draw_rect(Rect2(x, 60 + int(abs(sin(canvas.flicker + x)) * 3.0), 16, 8), canvas._cycle_color(x).darkened(0.15)))
 	ink.draw_rect(Rect2(218, 234, 610, 62), Color("#191421"))
 	_floor_reflections()
 
@@ -403,9 +407,10 @@ func _draw_delta_queen() -> void:
 	ink.draw_line(Vector2(0, 328), Vector2(900, 328), VisualStyle.AMBER, 3)
 	ink.draw_rect(Rect2(100, 346, 550, 6), Color("#493116"))
 	ink.draw_rect(Rect2(700, 346, 150, 6), Color("#493116"))
-	for i in range(7):
-		var y := 352 + i * 9 + int(sin(canvas.flicker * 1.4 + i) * 3.0)
-		ink.draw_line(Vector2(0, y), Vector2(900, y + 10), Color(VisualStyle.CYAN.r, VisualStyle.CYAN.g, VisualStyle.CYAN.b, 0.13), 2)
+	ink.live(func():
+		for i in range(7):
+			var y := 352 + i * 9 + int(sin(canvas.flicker * 1.4 + i) * 3.0)
+			ink.draw_line(Vector2(0, y), Vector2(900, y + 10), Color(VisualStyle.CYAN.r, VisualStyle.CYAN.g, VisualStyle.CYAN.b, 0.13), 2))
 	_floor_reflections()
 
 
@@ -416,9 +421,10 @@ func _draw_beach() -> void:
 		ink.draw_rect(Rect2(x + 18, 26, 64, 8), Color(VisualStyle.PINK.r, VisualStyle.PINK.g, VisualStyle.PINK.b, 0.16))
 		ink.draw_rect(Rect2(x + 40, 42, 84, 6), Color(VisualStyle.CYAN.r, VisualStyle.CYAN.g, VisualStyle.CYAN.b, 0.12))
 	ink.draw_rect(Rect2(0, 78, 900, 112), Color("#08233a"))
-	for i in range(8):
-		var y := 90 + i * 13 + int(sin(canvas.flicker * 1.1 + i) * 2.0)
-		ink.draw_line(Vector2(0, y), Vector2(900, y - 8), Color(VisualStyle.CYAN.r, VisualStyle.CYAN.g, VisualStyle.CYAN.b, 0.14), 2)
+	ink.live(func():
+		for i in range(8):
+			var y := 90 + i * 13 + int(sin(canvas.flicker * 1.1 + i) * 2.0)
+			ink.draw_line(Vector2(0, y), Vector2(900, y - 8), Color(VisualStyle.CYAN.r, VisualStyle.CYAN.g, VisualStyle.CYAN.b, 0.14), 2))
 	ink.draw_rect(Rect2(0, 180, 900, 120), Color("#a36832"))
 	for x in range(0, 900, 48):
 		ink.draw_rect(Rect2(x, 184 + int(sin(float(x)) * 3.0), 34, 3), Color("#d18d45"))
@@ -678,7 +684,6 @@ func _draw_rourke_office() -> void:
 
 func _draw_rourke_tables() -> void:
 	# This pass follows the shared Grand counter fronts and precedes room actors.
-	var clock := 0.0 if canvas.reduce_motion else canvas.flicker
 	for x: int in [82, 546]:
 		var table := Rect2(x, 206, 272, 88)
 		ink.draw_rect(Rect2(x + 2, 287, 272, 14), BackRoom.SHADOW)
@@ -694,9 +699,11 @@ func _draw_rourke_tables() -> void:
 			var pin := Vector2(x + 28 + i * 36, 276)
 			BackRoom.diamond(ink, pin, Vector2(11, 8), BackRoom.WALNUT)
 			BackRoom.diamond(ink, pin, Vector2(5, 4), BackRoom.BRASS)
-	BackRoom.monitors(ink, "full", clock)
-	BackRoom.doorway(ink, "low", clock, 0.0, "", 0.0)
-	BackRoom.lamp(ink, clock, 0.0, true)
+	ink.live(func():
+		var clock := 0.0 if canvas.reduce_motion else canvas.flicker
+		BackRoom.monitors(ink, "full", clock)
+		BackRoom.doorway(ink, "low", clock, 0.0, "", 0.0)
+		BackRoom.lamp(ink, clock, 0.0, true))
 
 
 func _draw_grand_casino_cage() -> void:
@@ -956,8 +963,9 @@ func _floor_reflections() -> void:
 	var glint_y := float(VisualStyle.ENVIRONMENT_BOARD_SIZE.y) - 38.0
 	var low_detail := canvas._grand_casino_web_low_detail()
 	var step := 108 if low_detail else 54
-	for x in range(24, 880, step):
-		var color := canvas._cycle_color(x)
-		ink.draw_rect(Rect2(x, reflection_y + int(sin(canvas.flicker * 2.0 + x) * 4.0), 38, 4), Color(color.r, color.g, color.b, 0.35))
-		if not low_detail:
-			ink.draw_rect(Rect2(x + 8, glint_y, 68, 2), Color(color.r, color.g, color.b, 0.18))
+	if not low_detail:
+		for x in range(24, 880, step):
+			ink.draw_rect(Rect2(x + 8, glint_y, 68, 2), Color(canvas._cycle_color(x), 0.18))
+	ink.live(func():
+		for x in range(24, 880, step):
+			ink.draw_rect(Rect2(x, reflection_y + int(sin(canvas.flicker * 2.0 + x) * 4.0), 38, 4), Color(canvas._cycle_color(x), 0.35)))

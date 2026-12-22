@@ -19,11 +19,11 @@ const CHALK_GEOMETRY_CACHE_LIMIT := 16
 static var _chalk_geometry_cache: Dictionary = {}
 
 
-static func draw(canvas, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, flicker: float) -> void:
+static func draw(canvas, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, clock: Callable) -> void:
 	var safe := Rect2(rect.position + Vector2(rect.size.x * 0.03, rect.size.y * 0.06), Vector2(rect.size.x * 0.94, rect.size.y * 0.88))
 	var visual: Dictionary = object_data.get("visual_state", EMPTY_STATE) if typeof(object_data.get("visual_state", EMPTY_STATE)) == TYPE_DICTIONARY else EMPTY_STATE
 	var phase_value := KitScript.phase(object_data)
-	var pulse := KitScript.pulse(flicker, phase_value, selected)
+	var pulse := func() -> float: return KitScript.pulse(clock.call(), phase_value, selected)
 	_draw_pavement_marks(canvas, safe)
 	if safe.size.x < 64.0 or safe.size.y < 38.0:
 		_draw_small(canvas, safe, visual)
@@ -57,11 +57,11 @@ static func _draw_player_edges(canvas, safe: Rect2) -> void:
 	canvas.draw_rect(Rect2(right_leg.position + Vector2(leg_size.x * 1.00, leg_size.y - 1.0), shoe_size), C_SHOE)
 
 
-static func _draw_chalk_game(canvas, safe: Rect2, visual: Dictionary, accent: Color, pulse: float) -> void:
+static func _draw_chalk_game(canvas, safe: Rect2, visual: Dictionary, accent: Color, pulse: Callable) -> void:
 	var ring := Rect2(safe.position + Vector2(safe.size.x * 0.15, safe.size.y * 0.48), Vector2(safe.size.x * 0.70, safe.size.y * 0.39))
 	var geometry := _chalk_geometry(safe)
 	var ring_points: PackedVector2Array = geometry.ring
-	canvas.draw_colored_polygon(ring_points, Color(C_CHALK.r, C_CHALK.g, C_CHALK.b, 0.025 + pulse * 0.025))
+	canvas.live(func(): canvas.draw_colored_polygon(ring_points, Color(C_CHALK.r, C_CHALK.g, C_CHALK.b, 0.025 + pulse.call() * 0.025)))
 	var outline_color := Color(C_CHALK.r, C_CHALK.g, C_CHALK.b, 0.82)
 	canvas.draw_polyline(ring_points, outline_color, 2.0)
 	canvas.draw_line(ring_points[ring_points.size() - 1], ring_points[0], outline_color, 2.0)

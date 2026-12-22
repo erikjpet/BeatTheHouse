@@ -154,7 +154,11 @@ var foundation_scene_objects: Array = []
 var uses_foundation_snapshot := false
 var background_texture: Texture2D
 var use_external_background := false
-var flicker: float = 0.0
+## Room animation clock. Art that reads it while painting is redrawn each frame.
+var flicker: float = 0.0:
+	get:
+		ink.note_clock()
+		return flicker
 var observer_clock: Callable
 var room_observer: Dictionary = {}
 var table_focus_object := "":
@@ -164,7 +168,9 @@ var table_focus_object := "":
 			_invalidate_camera_target()
 var focused_game_object := "":
 	set(value):
-		focused_game_object = value
+		if focused_game_object != value:
+			focused_game_object = value
+			repaint()
 		_sync_room_names_button()
 var camera_zoom: float = 1.0
 var camera_offset: Vector2 = Vector2.ZERO
@@ -207,7 +213,10 @@ var object_animation_phase_cache: Dictionary = {}
 var actor_route_started_at_cache: Dictionary = {}
 var actor_position_receipt_cache: Dictionary = {}
 var actor_position_route_room_key := ""
-var actor_route_time := 0.0
+var actor_route_time := 0.0:
+	get:
+		ink.note_clock()
+		return actor_route_time
 var person_transits: Dictionary = {}
 var person_transit_ids: Array[String] = []
 var settled_person_objects_cache: Dictionary = {}
@@ -249,6 +258,7 @@ var environment_snapshot_render_generation := 0
 
 ## Every room draw call goes through this painter.
 var ink := PaintLayers.new()
+var painted_look := []
 var _scenery: VenueScenery = VenueScenery.new(self)
 var _actors: RoomActors = RoomActors.new(self)
 var _games: GameFixtures = GameFixtures.new(self)
@@ -293,7 +303,7 @@ func set_developer_placement_mode(enabled: bool) -> void:
 	_panel.refresh()
 	_invalidate_camera_target()
 	_update_camera_target_if_needed()
-	queue_redraw()
+	repaint()
 	if not enabled:
 		_placement.flush_deferred_placement_authority()
 
@@ -328,7 +338,7 @@ func set_developer_slot_placement_mode(enabled: bool) -> void:
 	_panel.refresh()
 	_invalidate_camera_target()
 	_update_camera_target_if_needed()
-	queue_redraw()
+	repaint()
 	if not enabled:
 		_placement.flush_deferred_placement_authority()
 
@@ -395,7 +405,7 @@ func set_developer_slot_family_visible(family: String, visible: bool) -> void:
 	_slot_model.invalidate_derived_caches()
 	_placement.prune_hidden_slot_selection(true)
 	_panel.refresh()
-	queue_redraw()
+	repaint()
 
 
 func set_developer_slot_show_empty_capacity(visible: bool) -> void:
@@ -413,7 +423,7 @@ func _refresh_slot_filters() -> void:
 	_panel.sync_slot_filters()
 	_placement.prune_hidden_slot_selection()
 	_panel.refresh()
-	queue_redraw()
+	repaint()
 
 
 func set_developer_slot_edit_shared_in_scenario(enabled: bool) -> void:
@@ -428,7 +438,7 @@ func set_developer_slot_edit_shared_in_scenario(enabled: bool) -> void:
 	_slot_model.invalidate_derived_caches()
 	_panel.sync_slot_filters()
 	_panel.refresh()
-	queue_redraw()
+	repaint()
 
 
 func clear_developer_placement_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
@@ -452,7 +462,7 @@ func set_environment_activity_paused(paused: bool) -> void:
 		return
 	environment_activity_paused = paused
 	scene_idle_animation_redraw_accumulator = 0.0
-	queue_redraw()
+	repaint()
 
 
 func _notification(what: int) -> void:
@@ -460,7 +470,7 @@ func _notification(what: int) -> void:
 		_panel.queue_layout()
 		_invalidate_camera_target()
 		_update_camera_target_if_needed()
-		queue_redraw()
+		repaint()
 		view_geometry_changed.emit()
 	elif what == NOTIFICATION_VISIBILITY_CHANGED and is_node_ready() and is_visible_in_tree():
 		_arm_animation_heartbeat()
@@ -561,7 +571,7 @@ func attach_room_header_buttons(header: HBoxContainer) -> void:
 	room_names_button.tooltip_text = "Show names and actions around the room"
 	room_names_button.toggle_mode = true
 	header.add_child(room_names_button)
-	room_names_button.toggled.connect(func(_on: bool): queue_redraw())
+	room_names_button.toggled.connect(func(_on: bool): repaint())
 	bar_pan_row = HBoxContainer.new()
 	var pan_label := Label.new()
 	pan_label.text = "Pan"
@@ -694,7 +704,7 @@ func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	if camera_target_dirty or previous_camera_focus_source != _camera_focus_source():
 		_invalidate_camera_target()
 		_update_camera_target_if_needed()
-	queue_redraw()
+	repaint()
 	view_geometry_changed.emit()
 
 
@@ -721,7 +731,7 @@ func settle_person_transits() -> void:
 		object_data.erase("person_transit_kind")
 		object_data.erase("person_transit_settled_position")
 	_rebuild_scene_object_cache()
-	queue_redraw()
+	repaint()
 
 
 func set_small_screen_mode(enabled: bool) -> void:
@@ -732,7 +742,7 @@ func set_small_screen_mode(enabled: bool) -> void:
 	info_card_visual_object_id = ""
 	_rebuild_scene_object_cache()
 	_invalidate_camera_target()
-	queue_redraw()
+	repaint()
 	view_geometry_changed.emit()
 
 
@@ -744,7 +754,7 @@ func set_object_labels_and_borders_enabled(enabled: bool) -> void:
 	_update_object_label_accessibility()
 	_rebuild_room_marker_rects(_active_scene_objects())
 	_rebuild_object_label_rect_cache(_active_scene_objects())
-	queue_redraw()
+	repaint()
 
 
 func set_reserved_overlay_rect(global_rect: Rect2) -> bool:
@@ -753,7 +763,7 @@ func set_reserved_overlay_rect(global_rect: Rect2) -> bool:
 	reserved_overlay_global_rect = global_rect
 	_invalidate_camera_target()
 	_update_camera_target_if_needed()
-	queue_redraw()
+	repaint()
 	view_geometry_changed.emit()
 	return true
 
@@ -870,7 +880,10 @@ func set_selected_object(object_id: String, snap_to_target: bool = true) -> void
 		camera_zoom = target_camera_zoom
 		camera_offset = target_camera_offset
 		_info.snap_to_target()
-	queue_redraw()
+	if _developer_placement_mode_active():
+		repaint()
+	else:
+		queue_redraw()
 	if absf(previous_zoom - camera_zoom) > CAMERA_ZOOM_SNAP_EPSILON or previous_offset.distance_squared_to(camera_offset) > CAMERA_OFFSET_SNAP_EPSILON * CAMERA_OFFSET_SNAP_EPSILON:
 		view_geometry_changed.emit()
 
@@ -921,7 +934,7 @@ func apply_interactable_object_state_patch(object_id: String, object_state: Dict
 		patched = true
 		break
 	if patched:
-		queue_redraw()
+		repaint()
 	return patched
 
 
@@ -1141,7 +1154,7 @@ func _gui_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down"):
 		if _info.cycle_action(-1 if event.is_action_pressed("ui_up") else 1):
 			accept_event()
-			queue_redraw()
+			repaint()
 			return
 	if bar_pool_focused and event.is_action_pressed("ui_accept"):
 		_open_bar_pool()
@@ -1155,7 +1168,7 @@ func _gui_input(event: InputEvent) -> void:
 		if _info.hover_badge(motion.position):
 			_set_hovered_object(selected_object_id)
 			mouse_default_cursor_shape = Control.CURSOR_ARROW
-			queue_redraw()
+			repaint()
 			return
 		if _info.action_button_at_local_position(motion.position):
 			_set_hovered_object(selected_object_id)
@@ -1315,6 +1328,8 @@ func _process(delta: float) -> void:
 	_advance_room_guides(delta)
 	var person_transit_changed := _advance_person_transits()
 	var pool_changed := bar_interior != null and bar_interior.visible and bar_interior.advance_pool(delta)
+	if person_transit_changed:
+		ink.invalidate()
 	if pool_changed and bar_pool_view != null:
 		bar_pool_view.refresh()
 	if reduce_motion:
@@ -1408,7 +1423,7 @@ func set_room_paint_cover(opaque: bool, city_map_open: bool) -> void:
 	opaque_cover_active = opaque
 	city_map_backing_only = city_map_open
 	_sync_bar_paint_cover()
-	queue_redraw()
+	repaint()
 
 
 func _sync_bar_paint_cover() -> void:
@@ -1489,7 +1504,7 @@ func _select_bar_pool() -> void:
 	if reduce_motion:
 		camera_zoom = target_camera_zoom
 		camera_offset = target_camera_offset
-	queue_redraw()
+	repaint()
 
 
 func _clear_bar_pool_focus() -> void:
@@ -1508,7 +1523,7 @@ func _open_bar_pool() -> void:
 		bar_pool_view.closed.connect(func():
 			if is_visible_in_tree():
 				grab_focus()
-			queue_redraw()
+			repaint()
 		)
 	bar_pointer = BarInteriorArt.NO_POINTER
 	bar_pool_view.set_bracket(bar_interior.pool_night)
@@ -1572,7 +1587,7 @@ func _enter_apartment_room(room: String) -> void:
 	if not selected_object_id.is_empty():
 		set_selected_object("", false)
 		object_focused.emit("")
-	queue_redraw()
+	repaint()
 
 
 func _update_apartment_view() -> void:
@@ -1692,11 +1707,27 @@ func _draw_room_margins(room_rect: Rect2) -> void:
 	ink.draw_rect(Rect2(visible_room.end.x, visible_room.position.y, size.x - visible_room.end.x, visible_room.size.y), C_DARK)
 
 
+## Paints everything again, including art kept from earlier frames.
+## Call this after changing what the room shows; queue_redraw() only moves
+## what is already animating.
+func repaint() -> void:
+	ink.invalidate()
+	queue_redraw()
+
+
 func _draw() -> void:
 	ink.set_default_font(get_theme_default_font())
+	var look := [environment_id, size, background_texture, reduce_motion, small_screen_mode, VisualStyleScript.high_contrast_enabled]
+	if look != painted_look:
+		painted_look = look
+		ink.invalidate()
 	ink.begin(self, Rect2(Vector2.ZERO, size))
 	_paint_room()
 	ink.finish()
+
+
+func room_clock() -> float:
+	return flicker
 
 
 func _paint_room() -> void:
@@ -1717,27 +1748,12 @@ func _paint_room() -> void:
 	else:
 		ink.draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
 	_scale_canvas()
-	if not artist_bar and apartment == null:
-		_scenery.draw_base()
-	if artist_bar:
-		pass
-	elif apartment != null:
-		ink.draw_texture_rect(apartment.viewport_art.get_texture(), Rect2(Vector2.ZERO, room_board_size), false)
-	elif use_external_background and background_texture != null:
-		ink.draw_texture_rect(background_texture, Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), false)
-	else:
-		_scenery.draw_venue()
-	_draw_authored_counter_foregrounds()
-	_draw_ticket_furniture()
-	if environment_id == "punchline_back_room" and ticket_monitors != null:
-		ticket_monitors.draw_wall(ink)
-	_draw_scenario_palette()
-	if apartment == null:
-		_scenery.draw_ambient_effects()
-	elif room_guides_visible():
-		_draw_apartment_guides()
-	_draw_focus_dim_overlay()
-	_draw_scene_objects()
+	# Moving actor routes reorder nothing, but their labels follow them.
+	if scene_has_live_actor_routes:
+		_rebuild_object_label_rect_cache(_active_scene_objects())
+		_rebuild_room_marker_rects(_active_scene_objects(), true)
+	ink.still("room", ticket_desk_mode, _paint_kept_room.bind(artist_bar))
+	_draw_scene_object_guides()
 	_draw_room_observer()
 	_draw_scene_outcome_highlight()
 	_draw_pressure_overlay()
@@ -1746,6 +1762,35 @@ func _paint_room() -> void:
 	_placement.draw_placement_outline()
 	ink.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_update_drunk_distortion_protected_rects()
+
+
+## Everything here stays on the GPU until repaint(); the parts in live()
+## closures move every frame.
+func _paint_kept_room(artist_bar: bool) -> void:
+	if artist_bar:
+		pass
+	elif apartment != null:
+		ink.draw_texture_rect(apartment.viewport_art.get_texture(), Rect2(Vector2.ZERO, room_board_size), false)
+	else:
+		_scenery.draw_base()
+		if use_external_background and background_texture != null:
+			ink.draw_texture_rect(background_texture, Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), false)
+		else:
+			_scenery.draw_venue()
+	_draw_authored_counter_foregrounds()
+	if ticket_desk_mode == "Ticket Shelf":
+		ink.live(_draw_ticket_furniture)
+	if environment_id == "punchline_back_room" and ticket_monitors != null:
+		ink.live(func(): ticket_monitors.draw_wall(ink))
+	_draw_scenario_palette()
+	if apartment == null:
+		ink.live(_scenery.draw_ambient_effects)
+	else:
+		ink.live(func():
+			if room_guides_visible():
+				_draw_apartment_guides())
+	ink.live(_draw_focus_dim_overlay)
+	_draw_scene_objects()
 
 
 func _draw_scenario_palette() -> void:
@@ -1870,9 +1915,6 @@ func _draw_interactable_light(rect: Rect2, accent: Color, selected: bool) -> voi
 
 func _draw_scene_objects() -> void:
 	var objects := _active_scene_objects()
-	if scene_has_live_actor_routes:
-		_rebuild_object_label_rect_cache(objects)
-		_rebuild_room_marker_rects(objects, true)
 	var behind_counter := behind_counter_scene_objects_cache
 	var room_standard := room_front_scene_objects_cache
 	var room_front := room_top_scene_objects_cache
@@ -1899,8 +1941,11 @@ func _draw_scene_objects() -> void:
 			_draw_scene_object_body(object_value as Dictionary)
 		for object_value in room_front:
 			_draw_scene_object_body(object_value as Dictionary)
+
+
+func _draw_scene_object_guides() -> void:
 	_scale_canvas()
-	for object_value in objects:
+	for object_value in _active_scene_objects():
 		_draw_scene_object_adornments(object_value as Dictionary)
 	_scale_canvas()
 	if room_guides_visible():
@@ -1927,7 +1972,7 @@ func _draw_bar_objects(behind: Array, standard: Array, front: Array) -> void:
 	planes[BarInteriorArt.FurnitureDepth.CARDS].append_array(front)
 	for plane in planes.size():
 		if plane != BarInteriorArt.FurnitureDepth.BACK:
-			bar_interior.draw_furniture(ink, plane)
+			ink.live(bar_interior.draw_furniture.bind(ink, plane))
 		for object_data: Dictionary in planes[plane]:
 			_draw_scene_object_body(object_data)
 
@@ -2003,6 +2048,13 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 		_draw_object_shadow(icon, false, "contact")
 		_draw_game_object_icon(object_data, icon, C_TEAL, false, bool(object_data.get("disabled", false)))
 		return
+	if object_type in ["character", "scenario_actor"]:
+		ink.live(_paint_scene_object.bind(object_data, rect, object_type, active))
+	else:
+		ink.still(object_data.get("id", ""), rect, _paint_scene_object.bind(object_data, rect, object_type, active))
+
+
+func _paint_scene_object(object_data: Dictionary, rect: Rect2, object_type: String, active: bool) -> void:
 	_draw_object_shadow(rect, active, str(object_data.get("shadow_kind", "base")))
 	if _draw_manifest_specific_object(rect, object_data, active):
 		return
@@ -2025,7 +2077,7 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 		"drink":
 			_props.draw_drink_prop(rect, active)
 		"sal_ticket_machine":
-			ScratchTicketRoomPropScript.draw(ink, rect, object_data, C_AMBER, active, false, flicker)
+			ScratchTicketRoomPropScript.draw(ink, rect, object_data, C_AMBER, active, false, room_clock)
 		"sal_trade_table":
 			pass
 		"home_console":
@@ -2428,7 +2480,7 @@ func _advance_room_guides(delta: float) -> void:
 			if room_unlock_time[id] <= 0.0:
 				room_unlock_time.erase(id)
 				if reduce_motion:
-					queue_redraw()
+					repaint()
 
 
 func showing_room_names() -> bool:

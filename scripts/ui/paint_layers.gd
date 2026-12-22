@@ -6,7 +6,6 @@ extends RefCounted
 ## order is always kept.
 ## - still(): art that stays on the GPU until its stamp changes.
 ## - live(): moving art inside a still. It repaints on every pass.
-## - auto(): art inside a still that decides for itself.
 ## Still art that reads the animation clock is repainted on every pass, so
 ## forgetting to mark motion costs speed but never freezes the picture.
 
@@ -14,6 +13,8 @@ const SHAPES := -1
 const GRID := Vector2i(16, 9)
 ## Passes a still must survive before its shapes are merged.
 const SETTLE_PASSES := 12
+## A bigger group of rectangles is cheaper as one retained mesh.
+const RECTS_TO_MERGE := 200
 const NO_WIDTH := -1.0
 
 
@@ -24,17 +25,20 @@ class Layer extends RefCounted:
 	var leaves: Array[RID] = []
 	var leaf_orders: Array[int] = []
 	var leaf_spaces: Array[Transform2D] = []
+	## Stills by key, live art by turn, and both in painted order.
 	var named := {}
-	## live() and auto() art inside this layer, in painted order.
 	var parts: Array[Layer] = []
-	var settled_autos := PackedByteArray()
+	var children: Array[Layer] = []
 	var paint: Callable
 	## Transform under the parent layer, and under the canvas.
 	var space := Transform2D.IDENTITY
 	var placed := Transform2D.IDENTITY
 	var stamp: Variant
 	var epoch := -1
+	## Live art, or a still that read the animation clock.
+	var moving := false
 	var clocked := false
+	var quick := false
 	var merged := false
 	var settled := 0
 	var pass_id := -1
@@ -50,7 +54,7 @@ class Cursor extends RefCounted:
 	var leaf := -1
 	var next_order := 0
 	var next_part := 0
-	var next_auto := 0
+	var named_count := 0
 
 
 ## Untextured shapes, or text and pictures that share a texture.
@@ -60,6 +64,7 @@ class Batch extends RefCounted:
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	var calls: Array = []
+	var only_rects := true
 
 
 var epoch := 0
@@ -69,6 +74,9 @@ var merge_budget := 1
 
 var _root := Layer.new()
 var _cursor: Cursor
+var _cursors: Array[Cursor] = []
+var _depth := -1
+var _quick: Layer
 var _still: Layer
 ## The current transform under the layer being painted, and that layer's own.
 var _space := Transform2D.IDENTITY
@@ -133,39 +141,39 @@ func is_painting_still() -> bool:
 
 
 ## Paints art that only changes with its stamp. The current transform may
-## change freely; the art moves with it.
+## change freely; the art moves with it. Stills may hold other stills.
 func still(key: Variant, stamp: Variant, paint: Callable) -> Layer:
-	if _still != null:
-		# A still inside a still is part of the outer one.
-		paint.call()
-		return _still
-	var layer: Layer = _cursor.layer.named.get(key)
+	if _quick != null:
+		_leave_quick_path()
+	_flush_batches()
+	var parent := _cursor.layer
+	var layer: Layer = parent.named.get(key)
 	if layer == null:
 		layer = Layer.new()
 		layer.rid = RenderingServer.canvas_item_create()
-		RenderingServer.canvas_item_set_parent(layer.rid, _cursor.layer.rid)
-		_cursor.layer.named[key] = layer
+		RenderingServer.canvas_item_set_parent(layer.rid, parent.rid)
+		parent.named[key] = layer
+	elif layer.pass_id == _pass:
+		# Two pieces of art share this key, so only the first is kept.
+		paint.call()
+		return layer
+	layer.pass_id = _pass
+	_cursor.named_count += 1
+	parent.children.append(layer)
 	_place(layer)
 	_move(layer, _space)
-	layer.pass_id = _pass
-	var fresh: bool = layer.epoch != epoch or layer.clocked or layer.stamp != stamp
-	var merge := false
-	if not fresh and not layer.merged:
-		layer.settled += 1
-		if layer.settled > SETTLE_PASSES and _merges_left > 0:
-			_merges_left -= 1
-			merge = true
-	if fresh or merge:
+	if layer.epoch != epoch or layer.clocked or layer.stamp != stamp:
 		layer.epoch = epoch
 		layer.stamp = stamp
-		layer.merged = merge
-		if not merge:
-			layer.settled = 0
+		layer.merged = false
+		layer.settled = 0
+		layer.quick = false
 		layer.paint = paint
-		_repaint(layer, merge)
+		_repaint(layer, false)
+		layer.repainted = true
 	else:
-		_advance_parts(layer)
-	layer.repainted = fresh or merge
+		layer.repainted = false
+		_keep(layer)
 	pen = RID()
 	return layer
 
@@ -175,60 +183,48 @@ func live(paint: Callable) -> void:
 	if _still == null:
 		paint.call()
 		return
-	var part := _next_part(paint)
-	part.clocked = true
-	_repaint(part, false)
-	part.clocked = true
-	pen = RID()
-
-
-## Paints art that may or may not move. It counts as moving only if it reads
-## an animation clock.
-func auto(paint: Callable) -> void:
-	if _still == null:
-		paint.call()
-		return
-	var owner := _still
-	var turn := _cursor.next_auto
-	_cursor.next_auto += 1
-	if _recording and turn < owner.settled_autos.size() and owner.settled_autos[turn] == 1:
-		# Known to hold still, so it can merge with its neighbours.
-		paint.call()
-		return
-	var part := _next_part(paint)
-	part.clocked = false
-	_repaint(part, _recording)
-	if turn >= owner.settled_autos.size():
-		owner.settled_autos.resize(turn + 1)
-	owner.settled_autos[turn] = 0 if part.clocked or not part.parts.is_empty() else 1
-	pen = RID()
-
-
-func _next_part(paint: Callable) -> Layer:
+	if _quick != null:
+		_leave_quick_path()
 	_flush_batches()
-	var owner := _still
+	var parent := _cursor.layer
+	var index := _cursor.next_part
+	_cursor.next_part += 1
 	var part: Layer
-	if _cursor.next_part < owner.parts.size():
-		part = owner.parts[_cursor.next_part]
+	if index < parent.parts.size():
+		part = parent.parts[index]
 	else:
 		part = Layer.new()
 		part.rid = RenderingServer.canvas_item_create()
-		RenderingServer.canvas_item_set_parent(part.rid, owner.rid)
-		owner.parts.append(part)
-	_cursor.next_part += 1
+		RenderingServer.canvas_item_set_parent(part.rid, parent.rid)
+		part.moving = true
+		parent.parts.append(part)
+	parent.children.append(part)
 	_place(part)
-	part.paint = paint
 	_move(part, _space)
-	return part
+	part.paint = paint
+	part.quick = false
+	_repaint(part, false)
+	pen = RID()
 
 
 ## Runs the moving parts of art that is otherwise unchanged.
-func _advance_parts(layer: Layer) -> void:
-	for part in layer.parts:
-		if part.clocked:
-			_repaint(part, false)
-		elif not part.parts.is_empty():
-			_advance_parts(part)
+func _keep(layer: Layer) -> void:
+	if not layer.merged:
+		layer.settled += 1
+		if layer.settled > SETTLE_PASSES and _merges_left > 0:
+			_merges_left -= 1
+			_repaint(layer, true)
+			layer.merged = true
+			return
+	for child in layer.children:
+		child.placed = layer.placed * child.space
+		child.pass_id = _pass
+		if child.quick:
+			_repaint_quick(child)
+		elif child.moving or child.clocked:
+			_repaint(child, false)
+		else:
+			_keep(child)
 
 
 ## Art that read the clock last time is moving, so it paints as live art.
@@ -238,8 +234,9 @@ func _repaint(layer: Layer, merge: bool) -> void:
 	var was_batches := _batches
 	var was_space := _space
 	var was_base := _base
-	var moving := layer.clocked
-	_still = null if moving else layer
+	var moves := layer.moving or layer.clocked
+	layer.clocked = false
+	_still = null if layer.moving else layer
 	_recording = merge
 	_batches = []
 	_base = layer.placed
@@ -248,8 +245,9 @@ func _repaint(layer: Layer, merge: bool) -> void:
 	layer.paint.call()
 	_flush_batches()
 	_close()
-	if moving:
-		layer.clocked = layer.stamp == null
+	layer.quick = moves and layer.children.is_empty() and layer.leaves.size() == 1 and layer.leaf_spaces[0] == Transform2D.IDENTITY
+	if layer.quick and not layer.moving:
+		layer.quick = layer.clocked
 	_still = was_still
 	_recording = was_recording
 	_batches = was_batches
@@ -257,34 +255,74 @@ func _repaint(layer: Layer, merge: bool) -> void:
 	_base = was_base
 
 
-var _stack: Array[Cursor] = []
+## Repaints a moving part made of a single run of commands.
+func _repaint_quick(layer: Layer) -> void:
+	var was_still := _still
+	var was_space := _space
+	var was_base := _base
+	var was_recording := _recording
+	_still = null if layer.moving else layer
+	_recording = false
+	_base = layer.placed
+	_space = Transform2D.IDENTITY
+	_quick = layer
+	pen = layer.leaves[0]
+	RenderingServer.canvas_item_clear(pen)
+	layer.paint.call()
+	if _quick == null:
+		_close()
+		layer.quick = false
+	_quick = null
+	_still = was_still
+	_space = was_space
+	_base = was_base
+	_recording = was_recording
+
+
+## The part turned out to need more than one run of commands after all.
+func _leave_quick_path() -> void:
+	var layer := _quick
+	_quick = null
+	_open(layer)
+	_cursor.leaf = 0
+	_cursor.next_order = 1
 
 
 func _open(layer: Layer) -> void:
-	if _cursor != null:
-		_stack.append(_cursor)
-	_cursor = Cursor.new()
+	_depth += 1
+	if _depth == _cursors.size():
+		_cursors.append(Cursor.new())
+	_cursor = _cursors[_depth]
 	_cursor.layer = layer
+	_cursor.leaf = -1
+	_cursor.next_order = 0
+	_cursor.next_part = 0
+	_cursor.named_count = 0
+	layer.children.clear()
 	pen = RID()
 
 
 func _close() -> void:
 	var layer := _cursor.layer
 	var used := _cursor.leaf + 1
-	for index in range(used, layer.leaves.size()):
-		RenderingServer.free_rid(layer.leaves[index])
-	layer.leaves.resize(used)
-	layer.leaf_orders.resize(used)
-	layer.leaf_spaces.resize(used)
-	for index in range(_cursor.next_part, layer.parts.size()):
-		_free_layer(layer.parts[index])
-	layer.parts.resize(_cursor.next_part)
-	for key: Variant in layer.named.keys():
-		var child: Layer = layer.named[key]
-		if child.pass_id != _pass:
-			_free_layer(child)
-			layer.named.erase(key)
-	_cursor = _stack.pop_back() if not _stack.is_empty() else null
+	if used < layer.leaves.size():
+		for index in range(used, layer.leaves.size()):
+			RenderingServer.free_rid(layer.leaves[index])
+		layer.leaves.resize(used)
+		layer.leaf_orders.resize(used)
+		layer.leaf_spaces.resize(used)
+	if _cursor.next_part < layer.parts.size():
+		for index in range(_cursor.next_part, layer.parts.size()):
+			_free_layer(layer.parts[index])
+		layer.parts.resize(_cursor.next_part)
+	if _cursor.named_count < layer.named.size():
+		for key: Variant in layer.named.keys():
+			var child: Layer = layer.named[key]
+			if child.pass_id != _pass:
+				_free_layer(child)
+				layer.named.erase(key)
+	_depth -= 1
+	_cursor = _cursors[_depth] if _depth >= 0 else null
 	pen = RID()
 
 
@@ -305,6 +343,8 @@ func _move(layer: Layer, space: Transform2D) -> void:
 
 
 func _leaf() -> RID:
+	if _quick != null:
+		_leave_quick_path()
 	var layer := _cursor.layer
 	_cursor.leaf += 1
 	var index := _cursor.leaf
@@ -338,6 +378,7 @@ static func _free_layer(layer: Layer) -> void:
 		RenderingServer.free_rid(leaf)
 	layer.named.clear()
 	layer.parts.clear()
+	layer.children.clear()
 	layer.leaves.clear()
 	RenderingServer.free_rid(layer.rid)
 
@@ -716,6 +757,8 @@ func _record_rect(rect: Rect2, color: Color) -> void:
 func _record_shape(points: PackedVector2Array, color: Color, triangles: PackedInt32Array, bounds: Rect2 = Rect2(0, 0, -1, -1)) -> void:
 	var batch := _batch_for(SHAPES, _around(points, 0.0) if bounds.size.x < 0.0 else bounds)
 	var first := batch.points.size()
+	if bounds.size.x < 0.0:
+		batch.only_rects = false
 	batch.points.append_array(points)
 	for index in points.size():
 		batch.colors.append(color)
@@ -733,7 +776,11 @@ func _flush_batches() -> void:
 	for batch in _batches:
 		if not pen.is_valid():
 			_leaf()
-		if not batch.points.is_empty():
+		if batch.only_rects and batch.colors.size() <= RECTS_TO_MERGE * 4:
+			# The renderer draws neighbouring rectangles together by itself.
+			for index in range(0, batch.colors.size(), 4):
+				RenderingServer.canvas_item_add_rect(pen, Rect2(batch.points[index], batch.points[index + 2] - batch.points[index]), batch.colors[index])
+		elif not batch.points.is_empty():
 			RenderingServer.canvas_item_add_triangle_array(pen, batch.indices, batch.points, batch.colors)
 		for call: Array in batch.calls:
 			callv(call[0], call[1])

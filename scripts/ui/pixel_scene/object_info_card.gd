@@ -883,7 +883,7 @@ func hover_badge(local_position: Vector2) -> bool:
 		return true
 	if not _badge_hover_text.is_empty():
 		_badge_hover_text = ""
-		canvas.queue_redraw()
+		canvas.repaint()
 	return false
 
 

@@ -52,7 +52,7 @@ func clear_slot_preview(refresh_panel: bool = true, redraw: bool = true) -> void
 	if refresh_panel:
 		placement_changed.emit()
 	if redraw:
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func clear_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
@@ -66,7 +66,7 @@ func clear_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
 	if refresh_panel:
 		placement_changed.emit()
 	if redraw:
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func prune_hidden_slot_selection(clear_hover: bool = false) -> void:
@@ -132,7 +132,7 @@ func _accept_slot_change(request: Dictionary) -> void:
 	_record_placement_undo(request)
 	slot_model.invalidate_geometry()
 	placement_changed.emit()
-	canvas.queue_redraw()
+	canvas.repaint()
 
 
 func cancel_active_placement_preview() -> void:
@@ -195,7 +195,7 @@ func reset_active_placement() -> void:
 	elif canvas.environment_snapshot_render_generation == render_generation:
 		slot_model.invalidate_geometry()
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func _has_preview(editing_slot: bool) -> bool:
@@ -230,7 +230,7 @@ func _refresh_after_write(render_generation: int, editing_slot: bool) -> void:
 		capture_slot_scene_object_baseline()
 	placement_changed.emit()
 	if editing_slot:
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func export_active_placement_report() -> void:
@@ -277,7 +277,7 @@ func save_current_slot_layout(load_next_missing: bool = false) -> void:
 	canvas.developer_layout_save_requested.emit(request)
 	if _layout_save_failed(request):
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 		return
 	if not load_next_missing:
 		_record_placement_undo(request)
@@ -288,7 +288,7 @@ func save_current_slot_layout(load_next_missing: bool = false) -> void:
 		if apply_slot_positions():
 			capture_slot_scene_object_baseline()
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func _layout_save_failed(request: Dictionary) -> bool:
@@ -455,7 +455,7 @@ func undo_placement_change() -> void:
 		slot_model.invalidate_geometry()
 		apply_slot_positions()
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func handle_placement_safe_exit_input(event: InputEvent) -> bool:
@@ -608,7 +608,7 @@ func _hover_slot(local_position: Vector2) -> void:
 				if known_claimants.size() > shown_claimants.size():
 					canvas.tooltip_text += " +%d" % (known_claimants.size() - shown_claimants.size())
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func _object_id_at_local_position(local_position: Vector2) -> String:
@@ -752,7 +752,7 @@ func apply_saved_placement(request: Dictionary) -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		size = _edit_rect_for_object(object_data).size
 	_set_preview_object_rect(Rect2(position_value as Vector2, size))
-	canvas.queue_redraw()
+	canvas.repaint()
 
 
 func _begin_slot_placement_drag(local_position: Vector2) -> void:
@@ -762,7 +762,7 @@ func _begin_slot_placement_drag(local_position: Vector2) -> void:
 		slot_model.slot_selected_id = ""
 		slot_model.slot_hovered_id = ""
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 		return
 	if slot_id != slot_model.slot_selected_id:
 		finish_slot_placement_edit()
@@ -776,7 +776,7 @@ func _begin_slot_placement_drag(local_position: Vector2) -> void:
 		slot_model.slot_selected_id = slot_id
 		slot_model.slot_hovered_id = slot_id
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 		return
 	_slot_original_rect = slot_model.rect_for_slot(slot)
 	slot_model.slot_pending_rect = _slot_original_rect
@@ -784,7 +784,7 @@ func _begin_slot_placement_drag(local_position: Vector2) -> void:
 	_slot_drag_offset = canvas._local_to_placement_position(local_position) - _slot_original_rect.position
 	slot_dragging = true
 	_validate_slot_placement_preview()
-	canvas.queue_redraw()
+	canvas.repaint()
 
 
 func _update_slot_placement_preview(top_left: Vector2) -> void:
@@ -816,7 +816,7 @@ func flush_drag_redraw() -> void:
 		return
 	_drag_redraw_pending = false
 	_drag_last_redraw_msec = now_msec
-	canvas.queue_redraw()
+	canvas.repaint()
 
 
 func _validate_slot_placement_preview(refresh_panel: bool = true) -> void:
