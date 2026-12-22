@@ -37,7 +37,7 @@ static func draw(surface, state: Dictionary, heat_glow: float) -> void:
 	var machine_rect := CASE
 	var controls_rect := _console_rect(machine_rect)
 	surface.surface_still("case", _draw_case.bind(surface, machine_rect, heat_glow), heat_glow)
-	surface.surface_still("camera", _draw_camera.bind(surface, state, Vector2(controls_rect.get_center().x, 39), heat_glow), heat_glow)
+	surface.surface_still("camera", _draw_camera.bind(surface, state, Vector2(controls_rect.get_center().x, 39), heat_glow), [heat_glow, surface.surface_state_stamp("alarm_tick_msec")])
 
 	var stock: Array = state.get("scratch_stock", []) if typeof(state.get("scratch_stock", [])) == TYPE_ARRAY else []
 	var glass := _stock_glass_rect(machine_rect)
@@ -55,7 +55,7 @@ static func draw(surface, state: Dictionary, heat_glow: float) -> void:
 		var collection := Rect2(machine_rect.position + Vector2(266, 385), Vector2(85, 12))
 		var complete := bool(state.get("scratch_collection_complete", false))
 		surface.surface_label_centered(str(state.get("scratch_collection_status", "0/7 PRINTS FOUND")), collection, 7, C_YELLOW if not complete else Color("#fff3a0"))
-		_draw_touch_console(surface, state, controls_rect, heat_glow, landed), [heat_glow, landed])
+		_draw_touch_console(surface, state, controls_rect, heat_glow, landed), [heat_glow, landed, surface.surface_state_stamp("queue_heat")])
 	surface.surface_still("feeder", _draw_feeder_display.bind(surface, state, machine_rect.position + Vector2(14, 398)))
 
 
