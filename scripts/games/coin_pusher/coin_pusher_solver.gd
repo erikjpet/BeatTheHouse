@@ -1766,6 +1766,7 @@ static func _seed_opening_machine(state: Dictionary, rng: RngStream, count: int)
 	_shuffle_opening_recipe(upper_row_totals, rng)
 	var x_step := radius * 2 - 80
 	var y_step := radius * 2 - 80
+	var stock_edge := int(geometry.get("gutter_x", GUTTER_X)) + radius + 300
 	for row in range(lower_row_totals.size()):
 		row_specs.append({
 			"clusters": _opening_cluster_counts(int(lower_row_totals[row]), rng),
@@ -1793,7 +1794,9 @@ static func _seed_opening_machine(state: Dictionary, rng: RngStream, count: int)
 		for cluster_index in range(clusters.size()):
 			var cluster_count := int(clusters[cluster_index])
 			var center_x := int(cluster_centers[cluster_index]) if cluster_index < cluster_centers.size() else _divi(width * (cluster_index * 2 + 1), 6)
-			var start_x := center_x - _divi((cluster_count - 1) * x_step, 2) + stagger + row_drift
+			var span := (cluster_count - 1) * x_step
+			# Keep whole stacks inside the side drains without compressing the coins.
+			var start_x := clampi(center_x - _divi(span, 2) + stagger + row_drift, stock_edge, width - stock_edge - span)
 			for column in range(cluster_count):
 				# Vary scuffs without breaking bed contact.
 				var x := clampi(start_x + column * x_step + rng.randi_range(-70, 70), radius, width - radius)

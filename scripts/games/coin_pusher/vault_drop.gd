@@ -34,8 +34,9 @@ static func initial_state(config: Dictionary, rng: RngStream, lane_count: int, c
 		"vault_round_active": false,
 		"vault_cycle_count": 0,
 		"vault_cells": _seed_cells(config, rng),
+		"vault_rng": rng.fork("vault_cycles").snapshot(),
 		"peeked_cell": -1,
-		"last_feature_message": "Fragments ride the ledge. Bank them for the vault.",
+		"last_feature_message": "Bank three pieces for a key. Pick a door and press Open.",
 	}
 
 
@@ -52,7 +53,7 @@ static func prepare_action(state: Dictionary, action_count: int, config: Diction
 	_replenish_fragments(state, config)
 
 
-static func apply_physical_events(state: Dictionary, physics_events: Array) -> Dictionary:
+static func apply_physical_events(state: Dictionary, physics_events: Array, fragments_per_key: int = 3) -> Dictionary:
 	var fragments: Array = state.get("fragments", []) if typeof(state.get("fragments", [])) == TYPE_ARRAY else []
 	var remaining: Array = []
 	var banked := 0
@@ -78,21 +79,26 @@ static func apply_physical_events(state: Dictionary, physics_events: Array) -> D
 		else:
 			remaining.append(fragment)
 	state["fragments"] = remaining
-	state["banked_fragments"] = int(state.get("banked_fragments", 0)) + banked
+	# Older machines keep every spendable key they already had.
+	var target := maxi(1, fragments_per_key)
+	var progress := int(state.get("key_streak_progress", 0)) + banked
+	var keys := progress / target
+	state["key_streak_progress"] = progress % target
+	state["banked_fragments"] = int(state.get("banked_fragments", 0)) + keys
 	if banked > 0:
-		state["last_feature_message"] = "%d key fragment%s physically banked." % [banked, "" if banked == 1 else "s"]
+		state["last_feature_message"] = "Key ready. Pick a door and press Open." if keys else "Key pieces %d/%d" % [progress, target]
 	elif lost > 0:
-		state["last_feature_message"] = "%d fragment%s lost to the gutter." % [lost, "" if lost == 1 else "s"]
-	return {"fragments_banked": banked, "fragments_lost": lost}
+		state["last_feature_message"] = "Key piece lost down the side."
+	return {"fragments_banked": banked, "fragments_lost": lost, "keys_earned": keys}
 
 
 static func start_round(state: Dictionary) -> Dictionary:
 	if int(state.get("banked_fragments", 0)) <= 0:
-		return {"ok": false, "message": "No key fragments banked."}
-	if _unopened_cell_indices(state).is_empty():
+		return {"ok": false, "message": "Push key pieces into the tray to earn a key."}
+	if unopened_cell_indices(state).is_empty():
 		_reset_cells_for_next_cycle(state)
 	state["vault_round_active"] = true
-	state["last_feature_message"] = "Vault cycle %d open. Spend a fragment or stop with the rest." % (int(state.get("vault_cycle_count", 0)) + 1)
+	state["last_feature_message"] = "Vault cycle %d open. Spend one key per door." % (int(state.get("vault_cycle_count", 0)) + 1)
 	return {"ok": true, "cycle": int(state.get("vault_cycle_count", 0)), "message": str(state.get("last_feature_message", ""))}
 
 
@@ -103,14 +109,14 @@ static func stop_round(state: Dictionary) -> Dictionary:
 
 
 static func open_cell(state: Dictionary, cell_index: int) -> Dictionary:
-	if not bool(state.get("vault_round_active", false)):
-		return {"ok": false, "message": "Open the vault round first."}
 	if int(state.get("banked_fragments", 0)) <= 0:
-		return {"ok": false, "message": "No key fragments left."}
+		return {"ok": false, "message": "No keys left."}
 	var cells: Array = state.get("vault_cells", []) if typeof(state.get("vault_cells", [])) == TYPE_ARRAY else []
 	if cell_index < 0 or cell_index >= cells.size() or typeof(cells[cell_index]) != TYPE_DICTIONARY or bool((cells[cell_index] as Dictionary).get("opened", false)):
 		return {"ok": false, "message": "That vault cell is unavailable."}
 	var cell := (cells[cell_index] as Dictionary).duplicate(false)
+	# Selecting a door is free. Only a successful Open spends a key.
+	state["vault_round_active"] = true
 	cell["opened"] = true
 	cells[cell_index] = cell
 	state["vault_cells"] = cells
@@ -130,9 +136,11 @@ static func open_cell(state: Dictionary, cell_index: int) -> Dictionary:
 		"jackpot":
 			result["jackpot"] = true
 			result["cash"] = maxi(0, int(state.get("meter_value", 0)))
+	if result.jackpot:
+		cell["paid_jackpot"] = result.cash
 	state["peeked_cell"] = -1 if int(state.get("peeked_cell", -1)) == cell_index else int(state.get("peeked_cell", -1))
 	state["last_feature_message"] = _cell_message(result)
-	if _unopened_cell_indices(state).is_empty() or int(state.get("banked_fragments", 0)) <= 0:
+	if unopened_cell_indices(state).is_empty() or int(state.get("banked_fragments", 0)) <= 0:
 		state["vault_round_active"] = false
 	return result
 
@@ -205,7 +213,7 @@ static func _replenish_fragments(state: Dictionary, config: Dictionary) -> void:
 	state["replenish_rng"] = rng.snapshot()
 
 
-static func _unopened_cell_indices(state: Dictionary) -> Array:
+static func unopened_cell_indices(state: Dictionary) -> Array:
 	var result: Array = []
 	var cells: Array = state.get("vault_cells", []) if typeof(state.get("vault_cells", [])) == TYPE_ARRAY else []
 	for index in range(cells.size()):
@@ -221,8 +229,15 @@ static func _reset_cells_for_next_cycle(state: Dictionary) -> void:
 			continue
 		var cell := (cells[index] as Dictionary).duplicate(false)
 		cell["opened"] = false
+		cell.erase("paid_jackpot")
 		cells[index] = cell
-	state["vault_cells"] = cells
+	var rng := RngStream.new()
+	if state.has("vault_rng"):
+		rng.restore(state.vault_rng)
+	else:
+		rng.configure(str(state.get("meter_id", "vault")).hash())
+	state["vault_cells"] = rng.pick_many(cells, cells.size())
+	state["vault_rng"] = rng.snapshot()
 	state["peeked_cell"] = -1
 	state["vault_cycle_count"] = int(state.get("vault_cycle_count", 0)) + 1
 
@@ -231,7 +246,7 @@ static func _cell_message(result: Dictionary) -> String:
 	match str(result.get("kind", "")):
 		"cash": return "Vault cell pays $%d." % int(result.get("cash", 0))
 		"item": return "Vault cell gives up an item."
-		"fragment_refund": return "Vault cell refunds %d fragments." % int(result.get("fragment_refund", 0))
+		"fragment_refund": return "Vault cell refunds %d keys." % int(result.get("fragment_refund", 0))
 		"reset": return "RESET. The progressive slams to its honest floor."
 		"jackpot": return "VAULT JACKPOT. $%d comes out." % int(result.get("cash", 0))
 	return "Vault cell opens."
@@ -241,7 +256,7 @@ static func _cell_label(cell: Dictionary, meter_value: int) -> String:
 	match str(cell.get("kind", "")):
 		"cash": return "$%d" % int(cell.get("cash", 0))
 		"item": return str(cell.get("item_id", "item")).replace("_", " ")
-		"fragment_refund": return "+%d fragments" % int(cell.get("fragments", 0))
+		"fragment_refund": return "+%d keys" % int(cell.get("fragments", 0))
 		"reset": return "RESET"
-		"jackpot": return "JACKPOT $%d" % meter_value
+		"jackpot": return "JACKPOT $%d" % int(cell.get("paid_jackpot", meter_value))
 	return "empty"

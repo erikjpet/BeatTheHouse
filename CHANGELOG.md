@@ -4,6 +4,9 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Coin Pusher cups now replay coins and light up a bonus on each cabinet. Quarter Falls counts three catches, Jackpot Ridge relays drops between chutes, and Vault Drop pairs A and B. Watch the side drains and follow new prizes from the dispenser to the pile.
+- Vault Drop shows all nine doors. Push three key pieces into the tray for a key and three free drops. Pick a door and press Open to spend one key. Cash prizes wait in the tray for Collect.
+
 - All three Coin Pushers keep their original playfield, drop speed and nudge strength inside a glass cabinet on the casino floor. Coins fall when their support disappears. Holding Drop no longer releases a backlog of scheduled prizes all at once. The cabinet lights up new prizes and shows when bonus coins feed in.
 
 - Web rooms now play their full song even when a scenario changes tempo. Music carries through travel until the next room is ready. Clicking empty space leaves the current song and its effects playing.
