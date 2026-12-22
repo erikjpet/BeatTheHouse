@@ -243,7 +243,8 @@ func configure(owner: FoundationMain) -> void:
 	sample_stride_frames = maxi(1, _option_int(runtime_options, "bth_perf_stride", DEFAULT_SAMPLE_STRIDE_FRAMES))
 	scenario_frames = maxi(30, _option_int(runtime_options, "bth_perf_frames", DEFAULT_SCENARIO_FRAMES))
 	active_frames = maxi(30, _option_int(runtime_options, "bth_perf_active_frames", DEFAULT_ACTIVE_FRAMES))
-	memory_seconds = maxi(10, _option_int(runtime_options, "bth_perf_memory_seconds", DEFAULT_MEMORY_SECONDS))
+	var default_memory_seconds := 1800 if plan_id == "low_end" else DEFAULT_MEMORY_SECONDS
+	memory_seconds = maxi(10, _option_int(runtime_options, "bth_perf_memory_seconds", default_memory_seconds))
 	report_path = str(runtime_options.get("bth_perf_report", report_path)).strip_edges()
 	if report_path.is_empty():
 		report_path = "user://l02_perf_telemetry_report.json"
@@ -257,7 +258,9 @@ func configure(owner: FoundationMain) -> void:
 		"sample_stride_frames": sample_stride_frames,
 		"web_thread_feature": OS.has_feature("threads"),
 	})
-	if plan_id == "l02":
+	if plan_id == "low_end":
+		call_deferred("_run_low_end_plan")
+	elif plan_id == "l02":
 		call_deferred("_run_l02_plan")
 	elif plan_id == "distribution_fresh_start":
 		call_deferred("_run_distribution_fresh_start_plan")
@@ -438,6 +441,230 @@ func mark_event(event_id: String, data: Dictionary = {}) -> void:
 		"scenario": current_scenario,
 		"data": data.duplicate(false),
 	})
+
+
+
+
+func _run_low_end_plan() -> void:
+	if l02_driver_started:
+		return
+	l02_driver_started = true
+	_end_scenario()
+	var route := str(runtime_options.get("bth_perf_route", "boot"))
+	match route:
+		"boot":
+			await _measure_low_end_boot()
+		"gas_station":
+			await _measure_low_end_gas_station()
+		"tables":
+			for game_id: String in ["blackjack", "baccarat", "bar_dice", "video_poker"]:
+				await _measure_low_end_table(game_id, true)
+		"roulette":
+			await _measure_low_end_table("roulette", false)
+		"travel":
+			await _measure_low_end_travel(true)
+		"crew":
+			await _measure_low_end_crew()
+		"soak":
+			await _measure_scripted_memory()
+		_:
+			mark_event("low_end_route_unknown", {"route": route})
+	dump_report()
+	await _quit_after_report_flush()
+
+
+func _measure_low_end_boot() -> void:
+	await _low_end_paint()
+	app._mark_boot_event("low_end_menu_painted")
+	if OS.has_feature("web"):
+		var navigation_msec: float = JavaScriptBridge.eval("performance.now()", true)
+		mark_event("low_end_menu_navigation", {"msec": navigation_msec})
+	var delay_ms := maxi(0, _option_int(runtime_options, "bth_perf_play_delay_ms", 0))
+	if delay_ms > 0:
+		await get_tree().create_timer(delay_ms / 1000.0).timeout
+	_begin_scenario("low_end_play", {"play_delay_ms": delay_ms})
+	app._mark_boot_event("low_end_play_requested")
+	var started_usec := Time.get_ticks_usec()
+	var play_button: BaseButton = app.new_run_button
+	var accepted := is_instance_valid(play_button) and not play_button.disabled
+	var arrived := false
+	if accepted:
+		play_button.pressed.emit()
+		if not app._pending_player_start.is_valid():
+			app.main_menu_background._activate_focused_fixture()
+		accepted = app._pending_player_start.is_valid()
+	if accepted:
+		var ready := await _wait_for_low_end(func() -> bool:
+			return _low_end_first_room_visible() or (app.first_lesson_choice != null and app.first_lesson_choice.visible), 90000)
+		if ready and app.first_lesson_choice != null and app.first_lesson_choice.visible:
+			mark_event("low_end_first_lesson_choice", {"play_to_choice_ms": _duration_ms_since(started_usec)})
+			app.first_lesson_choice.confirmed.emit()
+			ready = await _wait_for_low_end(func() -> bool: return _low_end_first_room_visible(), 90000)
+		arrived = ready
+	if arrived:
+		await _low_end_paint()
+		app._mark_boot_event("low_end_first_room_painted")
+	mark_event("low_end_play", {
+		"accepted": accepted, "arrived": arrived, "play_to_room_ms": _duration_ms_since(started_usec),
+	})
+	await _wait_frames(30)
+	_end_scenario()
+
+
+func _low_end_first_room_visible() -> bool:
+	return app.current_screen == app.SCREEN_ENVIRONMENT and app._player_start_presentation_stage < 0 \
+		and app.environment_canvas != null and app.environment_canvas.is_visible_in_tree()
+
+
+func _measure_low_end_travel(measure: bool) -> bool:
+	if not app.start_foundation_run("SMALL-WALLET", {"modifiers": {"home_archetype_id": "back_alley"}}, false):
+		mark_event("low_end_gas_station_start_failed")
+		return false
+	if measure:
+		await _measure_world_map_for_current_run()
+	var selected := app.select_travel_option("gas_station_casino")
+	var started_usec := Time.get_ticks_usec()
+	var accepted := selected and app.confirm_selected_travel(true)
+	var arrival_ms := _duration_ms_since(started_usec)
+	var receipt_observed := false
+	if accepted and app.travel_presentation_active and is_instance_valid(app.travel_cinematic_overlay):
+		if measure:
+			receipt_observed = await _wait_for_low_end(func() -> bool:
+				return not app.travel_presentation_active or app.travel_cinematic_overlay.phase == "receipt", 20000)
+		if app.travel_presentation_active:
+			app.travel_cinematic_overlay.skip_to_receipt()
+			app.travel_cinematic_overlay.acknowledge()
+	var finished := await _wait_for_low_end(func() -> bool:
+		return not app.travel_presentation_active and not app.travel_transition_active, 15000)
+	var arrived := finished and app.run_state.current_world_node_id() == "gas_station_casino"
+	mark_event("low_end_travel", {"accepted": accepted, "arrived": arrived, "confirmation_call_ms": arrival_ms,
+		"total_ms": _duration_ms_since(started_usec), "receipt_observed": receipt_observed})
+	return arrived
+
+
+func _measure_world_map_for_current_run() -> void:
+	var opened := app.open_world_map()
+	if opened:
+		await _measure_scenario("low_end_map_idle", {"surface": "world_map"}, scenario_frames)
+		app.close_world_map()
+		await _wait_frames(2)
+	mark_event("low_end_map_open", {"accepted": opened})
+
+
+func _measure_low_end_gas_station() -> void:
+	if not await _measure_low_end_travel(false):
+		return
+	var run: RunState = app.run_state
+	run.bankroll = 100
+	await _measure_scenario("low_end_gas_room", {"surface": "gas_station_casino"}, scenario_frames)
+	var entry_started_usec := Time.get_ticks_usec()
+	var accepted := app.enter_game("slot", "", true)
+	var opened := false
+	if accepted:
+		opened = await _wait_for_low_end(func() -> bool:
+			return app.current_screen == app.SCREEN_GAME and app._pending_cabinet_open.is_empty(), 90000)
+	if opened:
+		await _low_end_paint()
+	mark_event("low_end_slot_entry", {
+		"accepted": accepted, "opened": opened, "entry_to_paint_ms": _duration_ms_since(entry_started_usec),
+	})
+	if not opened:
+		return
+	var canvas: Control = app.game_surface_canvas
+	var key: String = app.current_game_state_key
+	var settled_spins := 0
+	_begin_scenario("low_end_gas_slots", {"surface": "slot", "requested_spins": 10})
+	for spin_index in range(10):
+		if not await _wait_for_low_end(func() -> bool: return not canvas.call("surface_animation_active", "slot_spin"), 20000):
+			break
+		_emit_surface_action("slot_bet", 0, false)
+		var previous_count := _low_end_slot_spin_count(run, key)
+		var previous_turns := int(run.current_environment.get("turns", 0))
+		var started_usec := Time.get_ticks_usec()
+		_emit_surface_action("slot_spin", 0, false)
+		if not app.pending_wager_confirm_action_id.is_empty():
+			app.confirm_pending_wager_action()
+		var confirmation_ms := _duration_ms_since(started_usec)
+		await _wait_frames(2)
+		var settled := _low_end_slot_spin_count(run, key) == previous_count + 1
+		mark_event("low_end_slot_input", {
+			"spin": spin_index + 1, "confirmation_call_ms": confirmation_ms,
+			"turns_before": previous_turns, "turns_after": int(run.current_environment.get("turns", 0)),
+			"settled": settled,
+		})
+		if settled:
+			settled_spins += 1
+		if not settled or app.current_game == null or run.is_terminal():
+			break
+	var drained := await _wait_for_low_end(func() -> bool:
+		return not app.pending_autosave and not app.save_service.async_save_in_flight(), 30000)
+	mark_event("low_end_gas_station_complete", {"settled_spins": settled_spins, "autosave_drained": drained})
+	_end_scenario()
+
+
+func _low_end_slot_spin_count(run: RunState, state_key: String) -> int:
+	var states: Dictionary = run.current_environment.get("game_states", {})
+	var machine: Dictionary = states.get(state_key, {})
+	return int(machine.get("spin_count", 0))
+
+
+func _measure_low_end_table(game_id: String, sample_idle: bool) -> void:
+	if not bool(app.start_game_test_session(game_id).get("ok", false)):
+		mark_event("low_end_table_entry_failed", {"game_id": game_id})
+		return
+	await _wait_frames(8)
+	if sample_idle:
+		_begin_scenario("low_end_%s_idle" % game_id, {"surface": game_id})
+		await get_tree().create_timer(20.0).timeout
+		_end_scenario()
+	for round_index in range(5):
+		_begin_scenario("low_end_%s_action" % game_id, {"surface": game_id, "attempt": round_index + 1})
+		var action := await _trigger_timed_surface_game_action(game_id) if game_id in ["baccarat", "roulette"] else _trigger_active_game_action(game_id)
+		current_tags["action_evidence"] = action
+		await _wait_frames(30)
+		await _wait_for_animation_quiet(600)
+		_end_scenario()
+	app.back_to_environment()
+	await _wait_for_game_exit()
+
+
+func _measure_low_end_crew() -> void:
+	var seed_text := "FOUNDATION-PERF-late-crew"
+	var config := RunState.custom_challenge("late_crew_dialogue_benchmark", seed_text, {"home_archetype_id": "delta_queen"})
+	if not app.start_foundation_run(seed_text, config, false):
+		mark_event("low_end_crew_start_failed")
+		return
+	app.run_state.bankroll = 1
+	app.run_state.economic_state = "volatile"
+	_fill_lb3_late_run_save_fixture(app.run_state)
+	app._refresh()
+	await _wait_frames(3)
+	_begin_scenario("low_end_crew_dialogue", {"surface": "crew"})
+	var start_usec := Time.get_ticks_usec()
+	var selected := app.select_lender_hook("the_crew")
+	var select_ms := _duration_ms_since(start_usec)
+	start_usec = Time.get_ticks_usec()
+	var opened := selected and app.confirm_selected_lender_hook()
+	mark_event("low_end_crew_dialogue", {"selected": selected, "opened": opened,
+		"selection_ms": select_ms, "open_ms": _duration_ms_since(start_usec)})
+	await _wait_frames(30)
+	_end_scenario()
+
+
+func _wait_for_low_end(condition: Callable, timeout_ms: int) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_ms
+	while Time.get_ticks_msec() < deadline:
+		if condition.call():
+			return true
+		await get_tree().process_frame
+	return false
+
+
+func _low_end_paint() -> void:
+	if DisplayServer.get_name() == "headless":
+		await get_tree().process_frame
+	else:
+		await RenderingServer.frame_post_draw
 
 
 func _run_l02_plan() -> void:
@@ -2602,7 +2829,8 @@ func _measure_scripted_memory() -> void:
 		return
 	app.start_foundation_run("L02-MEMORY")
 	await _wait_frames(20)
-	_begin_scenario("scripted_play_memory_10m", {"surface": "full_run", "mode": "scripted_play", "target_seconds": memory_seconds, "perf06_surface_id": "run_trajectory", "perf06_phase_id": "mid_run"})
+	var name := "low_end_memory_soak" if plan_id == "low_end" else "scripted_play_memory_10m"
+	_begin_scenario(name, {"surface": "full_run", "mode": "scripted_play", "target_seconds": memory_seconds, "perf06_surface_id": "run_trajectory", "perf06_phase_id": "mid_run"})
 	var run_state: RunState = app.get("run_state") as RunState
 	var story_before := run_state.story_log_entry_count() if run_state != null else -1
 	var travels_before := run_state.environment_travel_count() if run_state != null else -1
@@ -2612,8 +2840,13 @@ func _measure_scripted_memory() -> void:
 	var visited_targets := {}
 	if run_state != null:
 		visited_targets[run_state.current_world_node_id()] = true
-	var end_msec := Time.get_ticks_msec() + memory_seconds * 1000
+	var started_msec := Time.get_ticks_msec()
+	var end_msec := started_msec + memory_seconds * 1000
+	var next_memory_sample_msec := started_msec
 	while Time.get_ticks_msec() < end_msec:
+		if plan_id == "low_end" and Time.get_ticks_msec() >= next_memory_sample_msec:
+			_mark_low_end_memory(started_msec)
+			next_memory_sample_msec += 300000
 		if frame % 240 == 0:
 			var step_evidence := _scripted_memory_step(frame / 240, visited_targets)
 			scripted_step_count += 1
@@ -2621,6 +2854,8 @@ func _measure_scripted_memory() -> void:
 				durable_progress_count += 1
 		frame += 1
 		await get_tree().process_frame
+	if plan_id == "low_end":
+		_mark_low_end_memory(started_msec)
 	var story_after := run_state.story_log_entry_count() if run_state != null else -1
 	var travels_after := run_state.environment_travel_count() if run_state != null else -1
 	current_tags["phase_evidence"] = {
@@ -2635,6 +2870,14 @@ func _measure_scripted_memory() -> void:
 		"environment_travels_after": travels_after,
 	}
 	_end_scenario()
+
+
+func _mark_low_end_memory(started_msec: int) -> void:
+	mark_event("low_end_memory", {
+		"elapsed_ms": Time.get_ticks_msec() - started_msec,
+		"static_memory_bytes": Performance.get_monitor(Performance.MEMORY_STATIC),
+		"object_count": Performance.get_monitor(Performance.OBJECT_COUNT),
+	})
 
 
 func _begin_system_phase(name: String, surface_id: String, phase_id: String, mode: String = "active") -> void:
@@ -2967,6 +3210,7 @@ func _trigger_timed_surface_game_action(game_id: String) -> Dictionary:
 		return {"accepted": false, "progressed": false, "reason": "unsupported_surface_timeline", "game_id": game_id}
 	var started_usec := Time.get_ticks_usec()
 	_emit_surface_action(action_id, 0, true)
+	var confirmation_call_ms := _duration_ms_since(started_usec)
 	await _wait_frames(2)
 	var resolve_elapsed_usec := Time.get_ticks_usec() - started_usec
 	var result: Dictionary = app.get("last_game_result") if typeof(app.get("last_game_result")) == TYPE_DICTIONARY else {}
@@ -2979,6 +3223,7 @@ func _trigger_timed_surface_game_action(game_id: String) -> Dictionary:
 		"action_id": action_id,
 		"accepted": accepted,
 		"progressed": accepted and (turns_after > turns_before or story_after > story_before),
+		"confirmation_call_ms": confirmation_call_ms,
 		"message": str(result.get("message", "")),
 		"resolve_ms": float(maxi(0, resolve_elapsed_usec)) / 1000.0,
 		"environment_turns_before": turns_before,
