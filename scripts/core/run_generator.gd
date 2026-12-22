@@ -1226,8 +1226,11 @@ func refresh_current_venue_scenario_cycle(run_state: RunState, persist_world_roo
 		return {"ok": true, "changed": false}
 	var source := run_state.current_environment
 	var archetype_id := str(source.get("archetype_id", ""))
-	if library._scenarios_for_archetype_readonly(archetype_id).is_empty(): return {"ok": true, "changed": false}
-	if bool(JsonCoerceScript._copy_dict(source.get("local_narrative_flags", {})).get("environment_test_session", false)):
+	# This runs every game minute, so ask only whether there is a situation at all.
+	var situations: Variant = library.environment_scenarios.get(archetype_id, [])
+	if typeof(situations) != TYPE_ARRAY or not situations.any(func(value: Variant) -> bool: return value is Dictionary):
+		return {"ok": true, "changed": false}
+	if bool(_dictionary_or_empty(source.get("local_narrative_flags")).get("environment_test_session", false)):
 		return {"ok": true, "changed": false}
 	var archetype := _archetype_by_id(archetype_id)
 	var now := run_state.game_clock_minutes
@@ -1281,17 +1284,21 @@ func refresh_current_venue_scenario_cycle(run_state: RunState, persist_world_roo
 func _venue_cycle_room_has_retained_scenario(environment: Dictionary) -> bool:
 	var rooms: Array = [environment]
 	var current_layer := str(environment.get("current_layer_id", "room"))
-	var layers := JsonCoerceScript._copy_dict(environment.get("layer_states", {}))
-	for layer_value in layers.keys():
+	var layers := _dictionary_or_empty(environment.get("layer_states"))
+	for layer_value in layers:
 		if str(layer_value) != current_layer:
-			rooms.append(JsonCoerceScript._copy_dict(layers[layer_value]))
-	for room_value in rooms:
-		var room: Dictionary = room_value
+			rooms.append(_dictionary_or_empty(layers[layer_value]))
+	for room: Dictionary in rooms:
 		if not str(room.get("scenario_id", "")).strip_edges().is_empty() \
-				or not JsonCoerceScript._copy_dict(room.get("scenario_state", {})).is_empty() \
-				or not JsonCoerceScript._copy_dict(room.get("scenario_sequence_state", {})).is_empty():
+				or not _dictionary_or_empty(room.get("scenario_state")).is_empty() \
+				or not _dictionary_or_empty(room.get("scenario_sequence_state")).is_empty():
 			return true
 	return false
+
+
+## Reads without the deep copy that JsonCoerce makes.
+static func _dictionary_or_empty(value: Variant) -> Dictionary:
+	return value if value is Dictionary else {}
 
 
 func _refresh_venue_scenario_cycle_candidate(run_state: RunState, archetype: Dictionary, cycle: Dictionary, old_cycle: Dictionary, record: Dictionary) -> Dictionary:

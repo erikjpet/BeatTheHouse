@@ -798,11 +798,13 @@ func scenario(scenario_id: String) -> Dictionary:
 
 
 func _scenario_readonly(scenario_id: String) -> Dictionary:
-	if not validation_complete or not validation_errors.is_empty():
-		return scenario(scenario_id)
 	var wanted := scenario_id.strip_edges()
 	if wanted.is_empty():
 		return {}
+	if not validation_complete and _runtime_validated_scenario_definition_cache.has(wanted):
+		return _runtime_validated_scenario_definition_cache[wanted]
+	if not validation_complete or not validation_errors.is_empty():
+		return scenario(wanted)
 	if _validated_scenario_definition_cache.has(wanted):
 		return _validated_scenario_definition_cache.get(wanted, {})
 	for pool_value in environment_scenarios.values():
