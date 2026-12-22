@@ -59,6 +59,12 @@ var art := Art.new()
 var tabs := {}
 var room_zoom := 1.0
 var hovered_fixture := ""
+## Whether something opaque covers the room.
+var covered := false:
+	set(value):
+		if covered != value:
+			covered = value
+			_sync_drawing()
 
 
 func _init() -> void:
@@ -95,8 +101,17 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	offset_top = 6
 	get_parent().resized.connect(_fit_tabs)
+	get_parent().visibility_changed.connect(_sync_drawing)
 	_fit_tabs()
 	enter(art.active_space)
+
+
+## The room keeps its clock and moving parts running, but only draws in view.
+func _sync_drawing() -> void:
+	art.in_view = get_parent().is_visible_in_tree() and not covered
+	viewport_art.render_target_update_mode = SubViewport.UPDATE_ALWAYS if art.in_view else SubViewport.UPDATE_DISABLED
+	if art.in_view:
+		art.queue_redraw()
 
 
 func _fit_tabs() -> void:

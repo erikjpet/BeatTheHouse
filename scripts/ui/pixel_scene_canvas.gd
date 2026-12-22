@@ -1593,6 +1593,7 @@ func _enter_apartment_room(room: String) -> void:
 func _update_apartment_view() -> void:
 	var art := apartment.art
 	art.cutaway = _developer_placement_mode_active()
+	apartment.covered = opaque_cover_active or (city_map_backing_only and not art.cutaway)
 	art.reduced_motion = reduce_motion
 	art.ticket_shelf = ticket_desk_mode == "Ticket Shelf"
 	art.pan_x = _visible_board_rect().position.x * ApartmentInterior.ART_SIZE.x / room_board_size.x
