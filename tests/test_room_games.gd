@@ -180,6 +180,15 @@ func _check_pusher(app: FoundationMain) -> String:
 	JackpotRidgeVariation.prepare_action(ridge, 21)
 	if ridge.pucks.size() != 8 or ridge.schedule_cursor != 2:
 		return "A scheduled puck was lost after a held drop."
+	for variant_id in ["quarter_falls", "jackpot_ridge", "vault_drop"]:
+		var board: Dictionary = game._machine_definition(variant_id).apparatus
+		for target: Dictionary in board.targets:
+			var rows_above := {}
+			for peg: Dictionary in board.pegs:
+				if peg.z - peg.r > target.z + target.mouth_radius:
+					rows_above[peg.z] = true
+			if rows_above.size() < 2:
+				return "%s can catch a coin before it clears two peg rows." % target.id
 	var relay := {"variation_id": "jackpot_ridge", "live_session": {"open": true}, "simulation": sim}
 	var apparatus: Dictionary = game._definition_for_machine(relay).apparatus
 	for cup: Dictionary in apparatus.targets:
