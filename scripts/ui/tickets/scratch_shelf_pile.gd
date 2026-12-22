@@ -98,7 +98,7 @@ static func label(bag: Dictionary) -> String:
 	return "%s  #%s" % [name,bag.instance_id]
 
 
-func draw(canvas: CanvasItem, area: Rect2, zoom: float, selected := -1, hover := -1) -> void:
+func draw(canvas, area: Rect2, zoom: float, selected := -1, hover := -1) -> void:
 	canvas.draw_texture_rect(BOX,frame(0,area,zoom),false)
 	for i in items.size():
 		var rect := frame(i+1,area,zoom)
@@ -115,7 +115,7 @@ func draw(canvas: CanvasItem, area: Rect2, zoom: float, selected := -1, hover :=
 			canvas.draw_rect(frame(slot,area,zoom).grow(-0.5),ink,false,2)
 
 
-func draw_labels(canvas: CanvasItem, fascia: Rect2, zoom: float) -> void:
+func draw_labels(canvas, fascia: Rect2, zoom: float) -> void:
 	var font := Style.DISPLAY_FONT
 	for kind: String in section_spans:
 		var span: Vector2 = section_spans[kind]
@@ -130,17 +130,17 @@ func draw_labels(canvas: CanvasItem, fascia: Rect2, zoom: float) -> void:
 		canvas.draw_string(font,Vector2(tag.position.x,baseline),caption,HORIZONTAL_ALIGNMENT_CENTER,breadth,12,Color("#322a22"))
 
 
-static func _region(c: CanvasItem, texture: Texture2D, rect: Rect2, uv: Rect2, tint := Color.WHITE) -> void:
+static func _region(c, texture: Texture2D, rect: Rect2, uv: Rect2, tint := Color.WHITE) -> void:
 	c.draw_texture_rect_region(texture,rect,Rect2(uv.position*texture.get_size(),uv.size*texture.get_size()),tint)
 
 
-static func _lid(c: CanvasItem, rect: Rect2, inset: float, texture: Texture2D, uv: PackedVector2Array, tint: Color) -> void:
+static func _lid(c, rect: Rect2, inset: float, texture: Texture2D, uv: PackedVector2Array, tint: Color) -> void:
 	var points := PackedVector2Array([rect.position+Vector2(inset,0),Vector2(rect.end.x,rect.position.y),
 		rect.end-Vector2(inset,0),Vector2(rect.position.x,rect.end.y)])
 	c.draw_colored_polygon(points,tint,uv,texture)
 
 
-static func _carton(c: CanvasItem, rect: Rect2, bag: Dictionary, unit: float, top: bool) -> void:
+static func _carton(c, rect: Rect2, bag: Dictionary, unit: float, top: bool) -> void:
 	var plates := Art.STOCK.print_for(bag)
 	var face := rect
 	if top:
@@ -162,7 +162,7 @@ static func _carton(c: CanvasItem, rect: Rect2, bag: Dictionary, unit: float, to
 		c.draw_texture_rect(edition,Art.Regions.art_frame(Rect2(face.position+face.size*Vector2(0.67,0.28),face.size*Vector2(0.27,0.56)),edition.get_size()),false)
 
 
-static func _bundle(c: CanvasItem, rect: Rect2, bag: Dictionary, unit: float, end: bool) -> void:
+static func _bundle(c, rect: Rect2, bag: Dictionary, unit: float, end: bool) -> void:
 	var plates := Art.STOCK.print_for(bag)
 	var trim := rect.size.y*0.13
 	var side_width := rect.size.x*BUNDLE_SPINE/(BUNDLE_SPINE+BUNDLE_SIDE) if end else rect.size.x
@@ -182,7 +182,7 @@ static func _bundle(c: CanvasItem, rect: Rect2, bag: Dictionary, unit: float, en
 		_region(c,plates.sleeve,band,Rect2(0.02,0.34,0.94,0.65),plates.ink)
 
 
-static func _pack(c: CanvasItem, rect: Rect2, bag: Dictionary, unit: float, top: bool) -> void:
+static func _pack(c, rect: Rect2, bag: Dictionary, unit: float, top: bool) -> void:
 	var style := Art.Styles.resolve("pack",bag.get("series",""))
 	var texture := Art.wrapper_texture(bag,style)
 	var ink := Art.STOCK.print_for(bag).ink

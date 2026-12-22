@@ -1,0 +1,796 @@
+class_name PaintLayers
+extends RefCounted
+## Retained drawing for canvases that animate every frame.
+##
+## A canvas passes one painter to its drawing code instead of itself. Painted
+## order is always kept.
+## - still(): art that stays on the GPU until its stamp changes.
+## - live(): moving art inside a still. It repaints on every pass.
+## - auto(): art inside a still that decides for itself.
+## Still art that reads the animation clock is repainted on every pass, so
+## forgetting to mark motion costs speed but never freezes the picture.
+
+const SHAPES := -1
+const GRID := Vector2i(16, 9)
+## Passes a still must survive before its shapes are merged.
+const SETTLE_PASSES := 12
+const NO_WIDTH := -1.0
+
+
+class Layer extends RefCounted:
+	var rid: RID
+	var order := -1
+	## Painted commands, reused in order. Each has its own transform.
+	var leaves: Array[RID] = []
+	var leaf_orders: Array[int] = []
+	var leaf_spaces: Array[Transform2D] = []
+	var named := {}
+	## live() and auto() art inside this layer, in painted order.
+	var parts: Array[Layer] = []
+	var settled_autos := PackedByteArray()
+	var paint: Callable
+	## Transform under the parent layer, and under the canvas.
+	var space := Transform2D.IDENTITY
+	var placed := Transform2D.IDENTITY
+	var stamp: Variant
+	var epoch := -1
+	var clocked := false
+	var merged := false
+	var settled := 0
+	var pass_id := -1
+	## Whether the last pass painted this still again.
+	var repainted := false
+	## Data the canvas keeps with this art, such as its touch regions.
+	var side: Array = []
+
+
+## Where one repaint of a layer has got to.
+class Cursor extends RefCounted:
+	var layer: Layer
+	var leaf := -1
+	var next_order := 0
+	var next_part := 0
+	var next_auto := 0
+
+
+## Untextured shapes, or text and pictures that share a texture.
+class Batch extends RefCounted:
+	var kind: Variant
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var calls: Array = []
+
+
+var epoch := 0
+var pen: RID
+## Set by a canvas while it has nothing better to do than merge settled art.
+var merge_budget := 1
+
+var _root := Layer.new()
+var _cursor: Cursor
+var _still: Layer
+## The current transform under the layer being painted, and that layer's own.
+var _space := Transform2D.IDENTITY
+var _base := Transform2D.IDENTITY
+var _pass := 0
+var _recording := false
+var _batches: Array[Batch] = []
+var _tops := PackedInt32Array()
+var _grid_origin := Vector2.ZERO
+var _grid_step := Vector2.ONE
+var _bounds := Rect2(0, 0, 1280, 720)
+var _merges_left := 0
+var _filter := RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_DEFAULT
+var _font: Font
+static var _disc: ArrayMesh
+
+
+func _init() -> void:
+	_root.rid = RenderingServer.canvas_item_create()
+	_tops.resize(GRID.x * GRID.y)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_free_layer(_root)
+
+
+## Starts a repaint. host is the canvas that owns the art; its own commands
+## stay underneath.
+func begin(host: CanvasItem, bounds: Rect2, order: int = -4096) -> void:
+	_pass += 1
+	_bounds = bounds
+	_merges_left = merge_budget
+	RenderingServer.canvas_item_set_parent(_root.rid, host.get_canvas_item())
+	if _root.order != order:
+		_root.order = order
+		RenderingServer.canvas_item_set_draw_index(_root.rid, order)
+	_base = Transform2D.IDENTITY
+	_space = Transform2D.IDENTITY
+	_still = null
+	_recording = false
+	_open(_root)
+
+
+func finish() -> void:
+	_close()
+
+
+## Repaint every still on the next pass.
+func invalidate() -> void:
+	epoch += 1
+
+
+## Called by the canvas whenever drawing code reads an animation clock.
+func note_clock() -> void:
+	if _still != null:
+		_still.clocked = true
+
+
+func is_painting_still() -> bool:
+	return _still != null
+
+
+## Paints art that only changes with its stamp. The current transform may
+## change freely; the art moves with it.
+func still(key: Variant, stamp: Variant, paint: Callable) -> Layer:
+	if _still != null:
+		# A still inside a still is part of the outer one.
+		paint.call()
+		return _still
+	var layer: Layer = _cursor.layer.named.get(key)
+	if layer == null:
+		layer = Layer.new()
+		layer.rid = RenderingServer.canvas_item_create()
+		RenderingServer.canvas_item_set_parent(layer.rid, _cursor.layer.rid)
+		_cursor.layer.named[key] = layer
+	_place(layer)
+	_move(layer, _space)
+	layer.pass_id = _pass
+	var fresh: bool = layer.epoch != epoch or layer.clocked or layer.stamp != stamp
+	var merge := false
+	if not fresh and not layer.merged:
+		layer.settled += 1
+		if layer.settled > SETTLE_PASSES and _merges_left > 0:
+			_merges_left -= 1
+			merge = true
+	if fresh or merge:
+		layer.epoch = epoch
+		layer.stamp = stamp
+		layer.merged = merge
+		if not merge:
+			layer.settled = 0
+		layer.paint = paint
+		_repaint(layer, merge)
+	else:
+		_advance_parts(layer)
+	layer.repainted = fresh or merge
+	pen = RID()
+	return layer
+
+
+## Paints moving art. Inside a still it runs again on every pass.
+func live(paint: Callable) -> void:
+	if _still == null:
+		paint.call()
+		return
+	var part := _next_part(paint)
+	part.clocked = true
+	_repaint(part, false)
+	part.clocked = true
+	pen = RID()
+
+
+## Paints art that may or may not move. It counts as moving only if it reads
+## an animation clock.
+func auto(paint: Callable) -> void:
+	if _still == null:
+		paint.call()
+		return
+	var owner := _still
+	var turn := _cursor.next_auto
+	_cursor.next_auto += 1
+	if _recording and turn < owner.settled_autos.size() and owner.settled_autos[turn] == 1:
+		# Known to hold still, so it can merge with its neighbours.
+		paint.call()
+		return
+	var part := _next_part(paint)
+	part.clocked = false
+	_repaint(part, _recording)
+	if turn >= owner.settled_autos.size():
+		owner.settled_autos.resize(turn + 1)
+	owner.settled_autos[turn] = 0 if part.clocked or not part.parts.is_empty() else 1
+	pen = RID()
+
+
+func _next_part(paint: Callable) -> Layer:
+	_flush_batches()
+	var owner := _still
+	var part: Layer
+	if _cursor.next_part < owner.parts.size():
+		part = owner.parts[_cursor.next_part]
+	else:
+		part = Layer.new()
+		part.rid = RenderingServer.canvas_item_create()
+		RenderingServer.canvas_item_set_parent(part.rid, owner.rid)
+		owner.parts.append(part)
+	_cursor.next_part += 1
+	_place(part)
+	part.paint = paint
+	_move(part, _space)
+	return part
+
+
+## Runs the moving parts of art that is otherwise unchanged.
+func _advance_parts(layer: Layer) -> void:
+	for part in layer.parts:
+		if part.clocked:
+			_repaint(part, false)
+		elif not part.parts.is_empty():
+			_advance_parts(part)
+
+
+## Art that read the clock last time is moving, so it paints as live art.
+func _repaint(layer: Layer, merge: bool) -> void:
+	var was_still := _still
+	var was_recording := _recording
+	var was_batches := _batches
+	var was_space := _space
+	var was_base := _base
+	var moving := layer.clocked
+	_still = null if moving else layer
+	_recording = merge
+	_batches = []
+	_base = layer.placed
+	_space = Transform2D.IDENTITY
+	_open(layer)
+	layer.paint.call()
+	_flush_batches()
+	_close()
+	if moving:
+		layer.clocked = layer.stamp == null
+	_still = was_still
+	_recording = was_recording
+	_batches = was_batches
+	_space = was_space
+	_base = was_base
+
+
+var _stack: Array[Cursor] = []
+
+
+func _open(layer: Layer) -> void:
+	if _cursor != null:
+		_stack.append(_cursor)
+	_cursor = Cursor.new()
+	_cursor.layer = layer
+	pen = RID()
+
+
+func _close() -> void:
+	var layer := _cursor.layer
+	var used := _cursor.leaf + 1
+	for index in range(used, layer.leaves.size()):
+		RenderingServer.free_rid(layer.leaves[index])
+	layer.leaves.resize(used)
+	layer.leaf_orders.resize(used)
+	layer.leaf_spaces.resize(used)
+	for index in range(_cursor.next_part, layer.parts.size()):
+		_free_layer(layer.parts[index])
+	layer.parts.resize(_cursor.next_part)
+	for key: Variant in layer.named.keys():
+		var child: Layer = layer.named[key]
+		if child.pass_id != _pass:
+			_free_layer(child)
+			layer.named.erase(key)
+	_cursor = _stack.pop_back() if not _stack.is_empty() else null
+	pen = RID()
+
+
+func _place(layer: Layer) -> void:
+	var order := _cursor.next_order
+	_cursor.next_order += 1
+	if layer.order != order:
+		layer.order = order
+		RenderingServer.canvas_item_set_draw_index(layer.rid, order)
+
+
+## Positions a whole layer. Its art is painted relative to this.
+func _move(layer: Layer, space: Transform2D) -> void:
+	layer.placed = _base * space
+	if layer.space != space:
+		layer.space = space
+		RenderingServer.canvas_item_set_transform(layer.rid, space)
+
+
+func _leaf() -> RID:
+	var layer := _cursor.layer
+	_cursor.leaf += 1
+	var index := _cursor.leaf
+	if index >= layer.leaves.size():
+		var created := RenderingServer.canvas_item_create()
+		RenderingServer.canvas_item_set_parent(created, layer.rid)
+		if _filter != RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_DEFAULT:
+			RenderingServer.canvas_item_set_default_texture_filter(created, _filter)
+		layer.leaves.append(created)
+		layer.leaf_orders.append(-1)
+		layer.leaf_spaces.append(Transform2D.IDENTITY)
+	else:
+		RenderingServer.canvas_item_clear(layer.leaves[index])
+	pen = layer.leaves[index]
+	if layer.leaf_orders[index] != _cursor.next_order:
+		layer.leaf_orders[index] = _cursor.next_order
+		RenderingServer.canvas_item_set_draw_index(pen, _cursor.next_order)
+	_cursor.next_order += 1
+	if layer.leaf_spaces[index] != _space:
+		layer.leaf_spaces[index] = _space
+		RenderingServer.canvas_item_set_transform(pen, _space)
+	return pen
+
+
+static func _free_layer(layer: Layer) -> void:
+	for child: Layer in layer.named.values():
+		_free_layer(child)
+	for part in layer.parts:
+		_free_layer(part)
+	for leaf in layer.leaves:
+		RenderingServer.free_rid(leaf)
+	layer.named.clear()
+	layer.parts.clear()
+	layer.leaves.clear()
+	RenderingServer.free_rid(layer.rid)
+
+
+# --- Drawing calls, matching CanvasItem ------------------------------------
+
+
+func draw_set_transform(position: Vector2, rotation: float = 0.0, scale: Vector2 = Vector2.ONE) -> void:
+	draw_set_transform_matrix(Transform2D(rotation, scale, 0.0, position))
+
+
+func draw_set_transform_matrix(transform: Transform2D) -> void:
+	var space := transform
+	if transform == _base:
+		space = Transform2D.IDENTITY
+	elif _base != Transform2D.IDENTITY:
+		space = _base.affine_inverse() * transform
+	if space == _space:
+		return
+	if _recording:
+		_flush_batches()
+	_space = space
+	pen = RID()
+
+
+func draw_rect(rect: Rect2, color: Color, filled: bool = true, width: float = NO_WIDTH, antialiased: bool = false) -> void:
+	if antialiased or (not filled and width < 0.0):
+		_outline(rect.abs(), color, filled, width, antialiased)
+		return
+	if filled:
+		if _recording:
+			_record_rect(rect.abs(), color)
+		else:
+			RenderingServer.canvas_item_add_rect(pen if pen.is_valid() else _leaf(), rect.abs(), color)
+		return
+	var area := rect.abs()
+	var half := width * 0.5
+	if width >= area.size.x or width >= area.size.y:
+		draw_rect(area.grow(half), color)
+		return
+	# Four bars cover the same pixels as an outline and share the shape batch.
+	var outer := area.grow(half)
+	var top := Rect2(outer.position, Vector2(outer.size.x, width))
+	var bottom := Rect2(Vector2(outer.position.x, area.end.y - half), Vector2(outer.size.x, width))
+	var side := area.size.y - width
+	var left := Rect2(Vector2(outer.position.x, area.position.y + half), Vector2(width, side))
+	var right := Rect2(Vector2(area.end.x - half, area.position.y + half), Vector2(width, side))
+	if _recording:
+		_record_rect(top, color)
+		_record_rect(left, color)
+		_record_rect(right, color)
+		_record_rect(bottom, color)
+		return
+	var item := pen if pen.is_valid() else _leaf()
+	RenderingServer.canvas_item_add_rect(item, top, color)
+	RenderingServer.canvas_item_add_rect(item, left, color)
+	RenderingServer.canvas_item_add_rect(item, right, color)
+	RenderingServer.canvas_item_add_rect(item, bottom, color)
+
+
+func _outline(area: Rect2, color: Color, filled: bool, width: float, antialiased: bool) -> void:
+	if filled:
+		if _recording:
+			_record_call(&"_put_rect", SHAPES, area.grow(2.0), [area, color])
+		else:
+			RenderingServer.canvas_item_add_rect(pen if pen.is_valid() else _leaf(), area, color, true)
+		return
+	var corners := PackedVector2Array([
+		area.position, area.position + Vector2(area.size.x, 0.0), area.end,
+		area.position + Vector2(0.0, area.size.y), area.position,
+	])
+	draw_polyline(corners, color, width, antialiased)
+
+
+func draw_line(from: Vector2, to: Vector2, color: Color, width: float = NO_WIDTH, antialiased: bool = false) -> void:
+	if width > 0.0 and not antialiased:
+		var half := width * 0.5
+		# Level lines are rectangles, which share the shape batch.
+		if from.y == to.y and from.x != to.x:
+			draw_rect(Rect2(minf(from.x, to.x), from.y - half, absf(to.x - from.x), width), color)
+			return
+		if from.x == to.x and from.y != to.y:
+			draw_rect(Rect2(from.x - half, minf(from.y, to.y), width, absf(to.y - from.y)), color)
+			return
+		if _recording:
+			var across := (from - to).orthogonal().normalized() * half
+			_record_shape(PackedVector2Array([from + across, from - across, to - across, to + across]), color, _QUAD)
+			return
+	if _recording:
+		_record_call(&"_put_line", null, _span(from, to, maxf(2.0, width) + 1.0), [from, to, color, width, antialiased])
+		return
+	RenderingServer.canvas_item_add_line(pen if pen.is_valid() else _leaf(), from, to, color, width, antialiased)
+
+
+func draw_circle(position: Vector2, radius: float, color: Color, filled: bool = true, width: float = NO_WIDTH, antialiased: bool = false) -> void:
+	if not filled or antialiased:
+		if filled:
+			_put_or_record(&"_put_circle", Rect2(position, Vector2.ZERO).grow(radius + 2.0), [position, radius, color])
+		elif width >= 2.0 * radius:
+			draw_circle(position, radius + 0.5 * width, color, true, NO_WIDTH, antialiased)
+		else:
+			var ring := Transform2D(0.0, Vector2(radius, radius), 0.0, position) * _disc_points()
+			ring.append(ring[0])
+			draw_polyline(ring, color, width, antialiased)
+		return
+	if _recording:
+		_record_shape(Transform2D(0.0, Vector2(radius, radius), 0.0, position) * _disc_points(), color, _disc_indices())
+		return
+	# One shared disc avoids building a new GPU buffer for every circle.
+	RenderingServer.canvas_item_add_mesh(pen if pen.is_valid() else _leaf(), _disc_mesh().get_rid(), Transform2D(0.0, Vector2(radius, radius), 0.0, position), color)
+
+
+func draw_arc(center: Vector2, radius: float, start_angle: float, end_angle: float, point_count: int, color: Color, width: float = NO_WIDTH, antialiased: bool = false) -> void:
+	var points := PackedVector2Array()
+	points.resize(point_count)
+	var sweep := clampf(end_angle - start_angle, -TAU, TAU)
+	for index in point_count:
+		var angle := (float(index) / (float(point_count) - 1.0)) * sweep + start_angle
+		points[index] = center + Vector2(cos(angle), sin(angle)) * radius
+	draw_polyline(points, color, width, antialiased)
+
+
+func draw_polyline(points: PackedVector2Array, color: Color, width: float = NO_WIDTH, antialiased: bool = false) -> void:
+	if points.size() < 2:
+		return
+	if _recording:
+		_record_call(&"_put_polyline", null, _around(points, maxf(2.0, width * 2.0) + 1.0), [points, color, width, antialiased])
+		return
+	RenderingServer.canvas_item_add_polyline(pen if pen.is_valid() else _leaf(), points, PackedColorArray([color]), width, antialiased)
+
+
+func draw_polyline_colors(points: PackedVector2Array, colors: PackedColorArray, width: float = NO_WIDTH, antialiased: bool = false) -> void:
+	_put_or_record(&"_put_polyline_colors", _around(points, maxf(2.0, width * 2.0) + 1.0), [points, colors, width, antialiased])
+
+
+func draw_multiline(points: PackedVector2Array, color: Color, width: float = NO_WIDTH, antialiased: bool = false) -> void:
+	if points.is_empty():
+		return
+	_put_or_record(&"_put_multiline", _around(points, maxf(2.0, width) + 1.0), [points, color, width, antialiased])
+
+
+func draw_dashed_line(from: Vector2, to: Vector2, color: Color, width: float = NO_WIDTH, dash: float = 2.0, aligned: bool = true, antialiased: bool = false) -> void:
+	var span := to - from
+	var length := span.length()
+	var step := dash * span.normalized()
+	if length < dash or step == Vector2.ZERO:
+		draw_line(from, to, color, width, antialiased)
+		return
+	var steps := ceili(length / dash) if aligned else floori(length / dash)
+	if steps % 2 == 0:
+		steps -= 1
+	var offset := from
+	if aligned:
+		offset += span.normalized() * (length - float(steps) * dash) / 2.0
+	var points := PackedVector2Array()
+	for index in range(0, steps, 2):
+		points.append(from if index == 0 else offset)
+		points.append(to if aligned and index == steps - 1 else offset + step)
+		offset += step * 2.0
+	draw_multiline(points, color, width, antialiased)
+
+
+func draw_colored_polygon(points: PackedVector2Array, color: Color, uvs: PackedVector2Array = PackedVector2Array(), texture: Texture2D = null) -> void:
+	draw_polygon(points, PackedColorArray([color]), uvs, texture)
+
+
+func draw_polygon(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array = PackedVector2Array(), texture: Texture2D = null) -> void:
+	if _recording and texture == null and colors.size() == 1:
+		var triangles := _QUAD if points.size() == 4 and _is_convex(points) else Geometry2D.triangulate_polygon(points)
+		if not triangles.is_empty():
+			_record_shape(points, colors[0], triangles)
+			return
+	if not _recording and texture == null and points.size() == 4 and colors.size() == 1 and _is_convex(points):
+		# Four-point shapes draw without a GPU buffer of their own.
+		RenderingServer.canvas_item_add_primitive(pen if pen.is_valid() else _leaf(), points, PackedColorArray([colors[0], colors[0], colors[0], colors[0]]), _NO_UVS, RID())
+		return
+	_put_or_record(&"_put_polygon", _around(points, 1.0), [points, colors, uvs, texture])
+
+
+func draw_primitive(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D = null) -> void:
+	_put_or_record(&"_put_primitive", _around(points, 1.0), [points, colors, uvs, texture])
+
+
+func draw_texture(texture: Texture2D, position: Vector2, modulate: Color = Color.WHITE) -> void:
+	if texture == null:
+		return
+	if _recording:
+		_record_call(&"_put_texture", texture, Rect2(position, texture.get_size()), [texture, position, modulate])
+		return
+	texture.draw(pen if pen.is_valid() else _leaf(), position, modulate)
+
+
+func draw_texture_rect(texture: Texture2D, rect: Rect2, tile: bool, modulate: Color = Color.WHITE, transpose: bool = false) -> void:
+	if texture == null:
+		return
+	if _recording:
+		_record_call(&"_put_texture_rect", texture, rect.abs(), [texture, rect, tile, modulate, transpose])
+		return
+	texture.draw_rect(pen if pen.is_valid() else _leaf(), rect, tile, modulate, transpose)
+
+
+func draw_texture_rect_region(texture: Texture2D, rect: Rect2, source: Rect2, modulate: Color = Color.WHITE, transpose: bool = false, clip_uv: bool = true) -> void:
+	if texture == null:
+		return
+	if _recording:
+		_record_call(&"_put_texture_region", texture, rect.abs(), [texture, rect, source, modulate, transpose, clip_uv])
+		return
+	texture.draw_rect_region(pen if pen.is_valid() else _leaf(), rect, source, modulate, transpose, clip_uv)
+
+
+func draw_string(font: Font, position: Vector2, text: String, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0, font_size: int = 16, modulate: Color = Color.WHITE, justification_flags: int = 3, direction: TextServer.Direction = TextServer.DIRECTION_AUTO, orientation: TextServer.Orientation = TextServer.ORIENTATION_HORIZONTAL, oversampling: float = 0.0) -> void:
+	if _recording:
+		var extent := Vector2(width if width > 0.0 else font.get_string_size(text, alignment, width, font_size).x, font.get_height(font_size))
+		var bounds := Rect2(position - Vector2(1.0, font.get_ascent(font_size) + 1.0), extent + Vector2(3.0, 3.0))
+		_record_call(&"_put_string", _font_kind(font, font_size), bounds, [font, position, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling])
+		return
+	font.draw_string(pen if pen.is_valid() else _leaf(), position, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling)
+
+
+func draw_multiline_string(font: Font, position: Vector2, text: String, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0, font_size: int = 16, max_lines: int = -1, modulate: Color = Color.WHITE, break_flags: int = 3, justification_flags: int = 3, direction: TextServer.Direction = TextServer.DIRECTION_AUTO, orientation: TextServer.Orientation = TextServer.ORIENTATION_HORIZONTAL, oversampling: float = 0.0) -> void:
+	if _recording:
+		var extent := font.get_multiline_string_size(text, alignment, width, font_size, max_lines, break_flags, justification_flags, direction, orientation)
+		var bounds := Rect2(position - Vector2(1.0, font.get_ascent(font_size) + 1.0), Vector2(maxf(extent.x, width), extent.y) + Vector2(3.0, 3.0))
+		_record_call(&"_put_multiline_string", _font_kind(font, font_size), bounds, [font, position, text, alignment, width, font_size, max_lines, modulate, break_flags, justification_flags, direction, orientation, oversampling])
+		return
+	font.draw_multiline_string(pen if pen.is_valid() else _leaf(), position, text, alignment, width, font_size, max_lines, modulate, break_flags, justification_flags, direction, orientation, oversampling)
+
+
+func draw_string_outline(font: Font, position: Vector2, text: String, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0, font_size: int = 16, size: int = 1, modulate: Color = Color.WHITE) -> void:
+	if _recording:
+		_flush_batches()
+	font.draw_string_outline(pen if pen.is_valid() else _leaf(), position, text, alignment, width, font_size, size, modulate)
+
+
+func draw_style_box(style_box: StyleBox, rect: Rect2) -> void:
+	_put_or_record(&"_put_style_box", style_box.get_draw_rect(rect).grow(1.0), [style_box, rect])
+
+
+func draw_mesh(mesh: Mesh, texture: Texture2D, transform: Transform2D = Transform2D.IDENTITY, modulate: Color = Color.WHITE) -> void:
+	if _recording:
+		_flush_batches()
+	RenderingServer.canvas_item_add_mesh(pen if pen.is_valid() else _leaf(), mesh.get_rid(), transform, modulate, texture.get_rid() if texture != null else RID())
+
+
+func draw_multimesh(multimesh: MultiMesh, texture: Texture2D) -> void:
+	if _recording:
+		_flush_batches()
+	RenderingServer.canvas_item_add_multimesh(pen if pen.is_valid() else _leaf(), multimesh.get_rid(), texture.get_rid() if texture != null else RID())
+
+
+func get_theme_default_font() -> Font:
+	return _font
+
+
+func set_default_font(font: Font) -> void:
+	if font == _font:
+		return
+	_font = font
+	invalidate()
+
+
+func set_texture_filter(filter: RenderingServer.CanvasItemTextureFilter) -> void:
+	_filter = filter
+
+
+# --- Merging ---------------------------------------------------------------
+# Settled art is regrouped so shapes, and text of one size, draw together. A
+# command never moves below one it overlaps, so the picture is unchanged.
+
+static var _NO_UVS := PackedVector2Array()
+static var _QUAD := PackedInt32Array([0, 1, 2, 0, 2, 3])
+static var _font_kinds := {}
+static var _unit_disc := PackedVector2Array()
+static var _unit_disc_indices := PackedInt32Array()
+
+
+static func _disc_points() -> PackedVector2Array:
+	if _unit_disc.is_empty():
+		for index in 64:
+			var angle := float(index) * (TAU / 64.0)
+			_unit_disc.append(Vector2(cos(angle), sin(angle)))
+			if index >= 2:
+				_unit_disc_indices.append_array(PackedInt32Array([0, index - 1, index]))
+	return _unit_disc
+
+
+static func _disc_indices() -> PackedInt32Array:
+	_disc_points()
+	return _unit_disc_indices
+
+
+static func _disc_mesh() -> ArrayMesh:
+	if _disc == null:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = _disc_points()
+		arrays[Mesh.ARRAY_INDEX] = _disc_indices()
+		_disc = ArrayMesh.new()
+		_disc.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	return _disc
+
+
+static func _font_kind(font: Font, font_size: int) -> String:
+	var fonts: Dictionary = _font_kinds.get_or_add(font_size, {})
+	return fonts.get_or_add(font.get_instance_id(), "text %d %d" % [font.get_instance_id(), font_size])
+
+
+static func _is_convex(points: PackedVector2Array) -> bool:
+	var turn := 0.0
+	for index in 4:
+		var a := points[index]
+		var b := points[(index + 1) % 4]
+		var side := (b - a).cross(points[(index + 2) % 4] - b)
+		if side == 0.0 or side * turn < 0.0:
+			return false
+		turn = side
+	return true
+
+
+static func _around(points: PackedVector2Array, margin: float) -> Rect2:
+	if points.is_empty():
+		return Rect2()
+	var bounds := Rect2(points[0], Vector2.ZERO)
+	for point in points:
+		bounds = bounds.expand(point)
+	return bounds.grow(margin)
+
+
+static func _span(from: Vector2, to: Vector2, margin: float) -> Rect2:
+	return Rect2(from, to - from).abs().grow(margin)
+
+
+func _put_or_record(method: StringName, bounds: Rect2, arguments: Array) -> void:
+	if _recording:
+		_record_call(method, null, bounds, arguments)
+		return
+	if not pen.is_valid():
+		_leaf()
+	callv(method, arguments)
+
+
+## Finds the lowest batch this command may join without going under anything
+## it overlaps. A null kind never shares a batch.
+func _batch_for(kind: Variant, bounds: Rect2) -> Batch:
+	if _batches.is_empty():
+		_tops.fill(-1)
+		var area := (_base * _space).affine_inverse() * _bounds
+		_grid_origin = area.position
+		_grid_step = (area.size / Vector2(GRID)).max(Vector2(0.001, 0.001))
+	var low := Vector2i(((bounds.position - _grid_origin) / _grid_step).floor()).clamp(Vector2i.ZERO, GRID - Vector2i.ONE)
+	var high := Vector2i(((bounds.end - _grid_origin) / _grid_step).floor()).clamp(Vector2i.ZERO, GRID - Vector2i.ONE)
+	var level := -1
+	for y in range(low.y, high.y + 1):
+		for x in range(low.x, high.x + 1):
+			level = maxi(level, _tops[y * GRID.x + x])
+	if kind == null:
+		level = _batches.size()
+	else:
+		level = maxi(level, 0)
+		while level < _batches.size() and not is_same(_batches[level].kind, kind) and (typeof(kind) != typeof(_batches[level].kind) or _batches[level].kind != kind):
+			level += 1
+	if level == _batches.size():
+		var added := Batch.new()
+		added.kind = kind
+		_batches.append(added)
+	for y in range(low.y, high.y + 1):
+		for x in range(low.x, high.x + 1):
+			_tops[y * GRID.x + x] = level
+	return _batches[level]
+
+
+func _record_rect(rect: Rect2, color: Color) -> void:
+	_record_shape(PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]), color, _QUAD, rect)
+
+
+func _record_shape(points: PackedVector2Array, color: Color, triangles: PackedInt32Array, bounds: Rect2 = Rect2(0, 0, -1, -1)) -> void:
+	var batch := _batch_for(SHAPES, _around(points, 0.0) if bounds.size.x < 0.0 else bounds)
+	var first := batch.points.size()
+	batch.points.append_array(points)
+	for index in points.size():
+		batch.colors.append(color)
+	for index in triangles:
+		batch.indices.append(first + index)
+
+
+func _record_call(method: StringName, kind: Variant, bounds: Rect2, arguments: Array) -> void:
+	_batch_for(kind, bounds).calls.append([method, arguments])
+
+
+func _flush_batches() -> void:
+	if not _recording or _batches.is_empty():
+		return
+	for batch in _batches:
+		if not pen.is_valid():
+			_leaf()
+		if not batch.points.is_empty():
+			RenderingServer.canvas_item_add_triangle_array(pen, batch.indices, batch.points, batch.colors)
+		for call: Array in batch.calls:
+			callv(call[0], call[1])
+	_batches = []
+
+
+func _put_rect(rect: Rect2, color: Color) -> void:
+	RenderingServer.canvas_item_add_rect(pen, rect, color, true)
+
+
+func _put_line(from: Vector2, to: Vector2, color: Color, width: float, antialiased: bool) -> void:
+	RenderingServer.canvas_item_add_line(pen, from, to, color, width, antialiased)
+
+
+func _put_circle(position: Vector2, radius: float, color: Color) -> void:
+	RenderingServer.canvas_item_add_circle(pen, position, radius, color, true)
+
+
+func _put_polyline(points: PackedVector2Array, color: Color, width: float, antialiased: bool) -> void:
+	RenderingServer.canvas_item_add_polyline(pen, points, PackedColorArray([color]), width, antialiased)
+
+
+func _put_polyline_colors(points: PackedVector2Array, colors: PackedColorArray, width: float, antialiased: bool) -> void:
+	RenderingServer.canvas_item_add_polyline(pen, points, colors, width, antialiased)
+
+
+func _put_multiline(points: PackedVector2Array, color: Color, width: float, antialiased: bool) -> void:
+	RenderingServer.canvas_item_add_multiline(pen, points, PackedColorArray([color]), width, antialiased)
+
+
+func _put_polygon(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D) -> void:
+	RenderingServer.canvas_item_add_polygon(pen, points, colors, uvs, texture.get_rid() if texture != null else RID())
+
+
+func _put_primitive(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D) -> void:
+	RenderingServer.canvas_item_add_primitive(pen, points, colors, uvs, texture.get_rid() if texture != null else RID())
+
+
+func _put_texture(texture: Texture2D, position: Vector2, modulate: Color) -> void:
+	texture.draw(pen, position, modulate)
+
+
+func _put_texture_rect(texture: Texture2D, rect: Rect2, tile: bool, modulate: Color, transpose: bool) -> void:
+	texture.draw_rect(pen, rect, tile, modulate, transpose)
+
+
+func _put_texture_region(texture: Texture2D, rect: Rect2, source: Rect2, modulate: Color, transpose: bool, clip_uv: bool) -> void:
+	texture.draw_rect_region(pen, rect, source, modulate, transpose, clip_uv)
+
+
+func _put_string(font: Font, position: Vector2, text: String, alignment: HorizontalAlignment, width: float, font_size: int, modulate: Color, justification_flags: int, direction: TextServer.Direction, orientation: TextServer.Orientation, oversampling: float) -> void:
+	font.draw_string(pen, position, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling)
+
+
+func _put_multiline_string(font: Font, position: Vector2, text: String, alignment: HorizontalAlignment, width: float, font_size: int, max_lines: int, modulate: Color, break_flags: int, justification_flags: int, direction: TextServer.Direction, orientation: TextServer.Orientation, oversampling: float) -> void:
+	font.draw_multiline_string(pen, position, text, alignment, width, font_size, max_lines, modulate, break_flags, justification_flags, direction, orientation, oversampling)
+
+
+func _put_style_box(style_box: StyleBox, rect: Rect2) -> void:
+	style_box.draw(pen, rect)

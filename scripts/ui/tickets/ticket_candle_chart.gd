@@ -62,7 +62,7 @@ static func price_y(value: float, plot: Rect2, bottom: float, top: float) -> flo
 	return remap(value, bottom, top, plot.end.y, plot.position.y)
 
 
-func paint(surface: Control, plot: Rect2, start: int, end: int, bottom: float, top: float, reference := false) -> void:
+func paint(surface, plot: Rect2, start: int, end: int, bottom: float, top: float, reference := false) -> void:
 	for bar in bars:
 		var left := time_x(maxf(first.x, bar.minute), plot, start, end)
 		var right := time_x(minf(last.x, bar.minute + interval), plot, start, end)

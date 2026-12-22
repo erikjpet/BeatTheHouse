@@ -52,7 +52,7 @@ func stamp_corners(product: String, item: Dictionary) -> PackedVector2Array:
 			return PackedVector2Array([Vector2(0.21,y),Vector2(0.86,y-0.052),Vector2(0.85,y+0.021),Vector2(0.20,y+0.074)])
 
 
-func stamp(canvas: CanvasItem, product: String, item: Dictionary, frame: Rect2, alpha := 1.0,
+func stamp(canvas, product: String, item: Dictionary, frame: Rect2, alpha := 1.0,
 		corners := PackedVector2Array()) -> void:
 	var paper := edition_slip(item)
 	if paper == null:

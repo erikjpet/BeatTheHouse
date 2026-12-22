@@ -16,15 +16,15 @@ static func tint(actionable: bool, emphasized: bool, high_contrast: bool) -> Col
 	return color.lerp(Color.WHITE, 0.2) if emphasized else color
 
 
-static func draw_plate(canvas: CanvasItem, rect: Rect2, accent: Color, emphasis: float, opacity: float = 1.0) -> void:
+static func draw_plate(canvas, rect: Rect2, accent: Color, emphasis: float, opacity: float = 1.0) -> void:
 	canvas.draw_rect(rect, Color(INK, opacity))
 	canvas.draw_rect(rect.grow(-0.5), Color(accent, lerpf(0.42, 0.90, emphasis) * opacity), false, 1.0)
 
 
-static func draw_info_header(canvas: Control, rect: Rect2, title: String, type_name: String,
+static func draw_info_header(canvas, rect: Rect2, title: String, type_name: String,
 		type_width: float, actionable: bool, opacity: float = 1.0, fit_text := Callable()) -> Color:
 	var accent := tint(actionable, true, VisualStyle.high_contrast_enabled)
-	var font := canvas.get_theme_default_font()
+	var font: Font = canvas.get_theme_default_font()
 	draw_plate(canvas, rect, accent, 1.0, opacity)
 	canvas.draw_line(rect.position + Vector2(0.0, 18.0), Vector2(rect.end.x, rect.position.y + 18.0), Color(accent, 0.34 * opacity), 1.0)
 	var status := Rect2(Vector2(rect.end.x - INFO_PADDING - type_width - INFO_TYPE_GAP - INFO_STATUS_SIZE, rect.position.y + 3.0),
@@ -41,7 +41,7 @@ static func draw_info_header(canvas: Control, rect: Rect2, title: String, type_n
 	return accent
 
 
-static func draw_info_action(canvas: Control, rect: Rect2, label: String, accent: Color,
+static func draw_info_action(canvas, rect: Rect2, label: String, accent: Color,
 		hovered: bool, selected: bool, is_inline: bool = false, opacity: float = 1.0) -> void:
 	var fill := 0.40 if hovered else (0.30 if selected else 0.22)
 	var border := VisualStyle.WHITE if hovered else accent
@@ -53,7 +53,7 @@ static func draw_info_action(canvas: Control, rect: Rect2, label: String, accent
 		HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, Color(VisualStyle.WHITE, VisualStyle.WHITE.a * opacity))
 
 
-static func draw(canvas: CanvasItem, rect: Rect2, actionable: bool, emphasized: bool, high_contrast: bool, opacity: float = 1.0, readiness: float = -1.0) -> void:
+static func draw(canvas, rect: Rect2, actionable: bool, emphasized: bool, high_contrast: bool, opacity: float = 1.0, readiness: float = -1.0) -> void:
 	var center := rect.get_center()
 	var radius := minf(rect.size.x, rect.size.y) * (0.34 if emphasized or high_contrast else 0.30)
 	if radius <= 0.0:

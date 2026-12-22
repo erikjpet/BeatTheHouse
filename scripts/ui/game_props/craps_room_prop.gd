@@ -11,7 +11,7 @@ const C_PAVEMENT := Color("#272b2d")
 const C_RED := Color("#d04455")
 
 
-static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, flicker: float) -> void:
+static func draw(canvas, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, flicker: float) -> void:
 	var safe := Rect2(rect.position + Vector2(rect.size.x * 0.03, rect.size.y * 0.09), Vector2(rect.size.x * 0.94, rect.size.y * 0.82))
 	var visual: Dictionary = object_data.get("visual_state", EMPTY_STATE) if typeof(object_data.get("visual_state", EMPTY_STATE)) == TYPE_DICTIONARY else EMPTY_STATE
 	var variant: String = visual.get("variant", "casino")
@@ -30,7 +30,7 @@ static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accen
 	KitScript.draw_state(canvas, safe, selected, disabled)
 
 
-static func _draw_casino(canvas: CanvasItem, safe: Rect2, visual: Dictionary, pulse: float, hide_text: bool) -> void:
+static func _draw_casino(canvas, safe: Rect2, visual: Dictionary, pulse: float, hide_text: bool) -> void:
 	var table := Rect2(safe.position + Vector2(safe.size.x * 0.04, safe.size.y * 0.15), Vector2(safe.size.x * 0.92, safe.size.y * 0.66))
 	var radius := table.size.y * 0.34
 	canvas.draw_rect(Rect2(table.position + Vector2(radius, 0.0), Vector2(table.size.x - radius * 2.0, table.size.y)), C_RAIL)
@@ -63,7 +63,7 @@ static func _draw_casino(canvas: CanvasItem, safe: Rect2, visual: Dictionary, pu
 		canvas.draw_string(font, grid.position + Vector2(1.0, grid.size.y * 0.16), "PASS  COME  FIELD", HORIZONTAL_ALIGNMENT_CENTER, grid.size.x - 2.0, 6, C_GOLD)
 
 
-static func _draw_street(canvas: CanvasItem, safe: Rect2, visual: Dictionary, pulse: float) -> void:
+static func _draw_street(canvas, safe: Rect2, visual: Dictionary, pulse: float) -> void:
 	var pavement := Rect2(safe.position + Vector2(safe.size.x * 0.03, safe.size.y * 0.11), Vector2(safe.size.x * 0.94, safe.size.y * 0.72))
 	canvas.draw_rect(pavement, C_PAVEMENT)
 	canvas.draw_rect(pavement, Color(C_CHALK.r, C_CHALK.g, C_CHALK.b, 0.26 + pulse * 0.10), false, 1.0)
@@ -88,7 +88,7 @@ static func _draw_street(canvas: CanvasItem, safe: Rect2, visual: Dictionary, pu
 		canvas.draw_line(pavement.position + Vector2(4.0, 4.0), pavement.end - Vector2(4.0, 4.0), C_RED, 3.0)
 
 
-static func _draw_small(canvas: CanvasItem, safe: Rect2, street: bool) -> void:
+static func _draw_small(canvas, safe: Rect2, street: bool) -> void:
 	if street:
 		var pavement := Rect2(safe.position + Vector2(safe.size.x * 0.08, safe.size.y * 0.18), Vector2(safe.size.x * 0.84, safe.size.y * 0.62))
 		canvas.draw_rect(pavement, C_PAVEMENT)

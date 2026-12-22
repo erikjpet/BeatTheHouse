@@ -182,7 +182,7 @@ func furniture_cover(model: Rect2, board: Vector2, behind: bool) -> PackedVector
 	])
 
 
-func draw_cover(canvas: Control, face: PackedVector2Array, board: Vector2) -> void:
+func draw_cover(canvas, face: PackedVector2Array, board: Vector2) -> void:
 	var uvs := PackedVector2Array()
 	var points := PackedVector2Array()
 	for vertex in face:

@@ -25,13 +25,13 @@ static func ellipse(t: Transform2D, center: Vector2, radius: Vector2, start: flo
 	return points
 
 
-static func oval(c: CanvasItem, t: Transform2D, center: Vector2, radius: Vector2, color: Color) -> void:
+static func oval(c, t: Transform2D, center: Vector2, radius: Vector2, color: Color) -> void:
 	var points := ellipse(t,center,radius)
 	points.resize(points.size()-1)
 	c.draw_colored_polygon(points,color)
 
 
-static func star(c: CanvasItem, t: Transform2D, at: Vector2, size: float, color: Color) -> void:
+static func star(c, t: Transform2D, at: Vector2, size: float, color: Color) -> void:
 	var points := PackedVector2Array()
 	for i in 8:
 		var ray := size if i%2 == 0 else size*0.29
@@ -39,7 +39,7 @@ static func star(c: CanvasItem, t: Transform2D, at: Vector2, size: float, color:
 	c.draw_colored_polygon(points,color)
 
 
-static func space_wall(c: CanvasItem, t: Transform2D, time: float) -> void:
+static func space_wall(c, t: Transform2D, time: float) -> void:
 	c.draw_rect(t*Rect2(25,5,380,159),Color("#1b2038"))
 	var nebula := PackedVector2Array([Vector2(25,150),Vector2(113,108),Vector2(178,102),Vector2(253,61),Vector2(336,49),Vector2(405,19),Vector2(405,39),Vector2(335,70),Vector2(269,77),Vector2(180,121),Vector2(106,124),Vector2(25,160)])
 	c.draw_colored_polygon(t*nebula,Color("#302c49"))
@@ -90,13 +90,13 @@ static func wheel_arc(t: Transform2D, radius: float, height: float, start: float
 	return points
 
 
-static func wheel_disc(c: CanvasItem, t: Transform2D, radius: float, height: float, color: Color) -> void:
+static func wheel_disc(c, t: Transform2D, radius: float, height: float, color: Color) -> void:
 	var points := wheel_arc(t,radius,height)
 	points.resize(points.size()-1)
 	c.draw_colored_polygon(points,color)
 
 
-static func roulette_wall(c: CanvasItem, t: Transform2D, phase: float) -> void:
+static func roulette_wall(c, t: Transform2D, phase: float) -> void:
 	var line := t.x.length()
 	c.draw_rect(t*Rect2(25,4,380,160),Color("#1f3a37"))
 	for x in [30,400]:

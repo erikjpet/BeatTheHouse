@@ -79,7 +79,7 @@ static func _stock(s, box: Rect2, paper: Color, ink: Color) -> void:
 
 
 # The hand uses only public details until a ticket has actually been peeled.
-static func hand_print(s: CanvasItem, box: Rect2, item: Dictionary) -> void:
+static func hand_print(s, box: Rect2, item: Dictionary) -> void:
 	var paper := Color(str(item.palette.get("paper", "#fff0d8")))
 	var accent := Color(str(item.palette.get("accent", "#ff4fb3")))
 	var ink := INK.lerp(accent, 0.26)
@@ -128,7 +128,7 @@ static func hand_print(s: CanvasItem, box: Rect2, item: Dictionary) -> void:
 	_stamp_text(s, foot, 0.5, item.note.to_upper(), 0.105, Trim.INK if marked else PAPER)
 
 
-static func _stamp_text(s: CanvasItem, box: Rect2, line: float, text: String, ratio: float, tint: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+static func _stamp_text(s, box: Rect2, line: float, text: String, ratio: float, tint: Color, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
 	var font := ThemeDB.fallback_font
 	var point := maxi(1, roundi(ratio * box.size.x))
 	var width := box.size.x * 0.91

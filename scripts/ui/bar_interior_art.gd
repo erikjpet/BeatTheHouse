@@ -64,7 +64,8 @@ static var _exit_door := PackedVector2Array([
 
 var paint_transform := Transform2D.IDENTITY
 var moving_art: Node2D
-var paint: CanvasItem
+## A child layer, or the room painter.
+var paint
 var art_offset := ART_ORIGIN
 var previous_mouse := NO_POINTER
 var mouse_ready := false
@@ -424,7 +425,7 @@ func _draw_falling_bottles() -> void:
 			_draw_bottle(index)
 
 
-func draw_furniture(room: CanvasItem, plane: int) -> void:
+func draw_furniture(room, plane: int) -> void:
 	paint = room
 	paint_transform = get_transform()
 	art_offset = ART_ORIGIN

@@ -273,7 +273,7 @@ static func _colors_match(a: Color, b: Color) -> bool:
 	)
 
 
-static func draw_focus_corners(canvas: CanvasItem, rect: Rect2, accent: Color, alpha: float, selected: bool) -> void:
+static func draw_focus_corners(canvas, rect: Rect2, accent: Color, alpha: float, selected: bool) -> void:
 	var top := Color(accent,alpha)
 	var bottom := Color(PINK,alpha*(1.0 if selected else 0.72))
 	canvas.draw_rect(Rect2(rect.position+Vector2(4,4),Vector2(7,2)),top)
@@ -282,7 +282,7 @@ static func draw_focus_corners(canvas: CanvasItem, rect: Rect2, accent: Color, a
 	canvas.draw_rect(Rect2(rect.end-Vector2(6,11),Vector2(2,7)),bottom)
 
 
-static func draw_object_focus(canvas: CanvasItem, frame: Rect2, strength: float = 0.82) -> void:
+static func draw_object_focus(canvas, frame: Rect2, strength: float = 0.82) -> void:
 	canvas.draw_rect(frame,Color(YELLOW,0.08))
 	canvas.draw_rect(frame,Color(YELLOW,0.34),false,1)
 	draw_focus_corners(canvas,frame,YELLOW,strength,true)

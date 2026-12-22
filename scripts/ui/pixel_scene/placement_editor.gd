@@ -9,6 +9,7 @@ const DRAG_REDRAW_INTERVAL_MSEC := 33
 signal placement_changed
 
 var canvas: PixelSceneCanvas
+var ink: PaintLayers
 var slot_model: PlacementSlots
 var placement_dragging := false
 var _drag_redraw_pending := false
@@ -35,6 +36,7 @@ var placement_authority_dirty := false
 
 func _init(target: PixelSceneCanvas, slot_model_ref: PlacementSlots) -> void:
 	canvas = target
+	ink = target.ink
 	slot_model = slot_model_ref
 
 
@@ -948,8 +950,8 @@ func draw_placement_outline() -> void:
 	var color := VisualStyle.CYAN
 	if placement_pending_rect.has_area():
 		color = VisualStyle.TEAL if placement_valid else VisualStyle.HOT
-	canvas.draw_rect(rect.grow(3.0), color, false, 3.0)
-	canvas.draw_circle(rect.position, 4.0, color)
+	ink.draw_rect(rect.grow(3.0), color, false, 3.0)
+	ink.draw_circle(rect.position, 4.0, color)
 
 
 func draw_slot_overlay() -> void:
@@ -980,13 +982,13 @@ func draw_slot_overlay() -> void:
 		var fill_alpha := 0.08 if not editable else (0.19 if occupied else 0.10)
 		if selected:
 			fill_alpha = 0.30
-		canvas.draw_rect(rect, Color(color.r, color.g, color.b, fill_alpha), true)
-		canvas.draw_rect(rect, Color(color.r, color.g, color.b, 0.96), false, 3.0 if selected else 1.5)
+		ink.draw_rect(rect, Color(color.r, color.g, color.b, fill_alpha), true)
+		ink.draw_rect(rect, Color(color.r, color.g, color.b, 0.96), false, 3.0 if selected else 1.5)
 		var center := rect.get_center()
-		canvas.draw_line(center - Vector2(5.0, 0.0), center + Vector2(5.0, 0.0), color, 1.0)
-		canvas.draw_line(center - Vector2(0.0, 5.0), center + Vector2(0.0, 5.0), color, 1.0)
+		ink.draw_line(center - Vector2(5.0, 0.0), center + Vector2(5.0, 0.0), color, 1.0)
+		ink.draw_line(center - Vector2(0.0, 5.0), center + Vector2(0.0, 5.0), color, 1.0)
 		if occupied:
-			canvas.draw_circle(center, 3.0, color)
+			ink.draw_circle(center, 3.0, color)
 		if not selected and not hovered:
 			continue
 		var label_width := maxf(112.0, minf(200.0, maxf(rect.size.x, 160.0)))
@@ -1003,11 +1005,11 @@ func draw_slot_overlay() -> void:
 			Vector2(clampf(rect.position.x, 0.0, canvas.room_board_size.x - label_width), label_y),
 			Vector2(label_width, label_height)
 		)
-		canvas.draw_rect(label_rect, Color(VisualStyle.DARK.r, VisualStyle.DARK.g, VisualStyle.DARK.b, 0.88), true)
+		ink.draw_rect(label_rect, Color(VisualStyle.DARK.r, VisualStyle.DARK.g, VisualStyle.DARK.b, 0.88), true)
 		for line_index in range(label_lines.size()):
 			var line_color := color if line_index < primary_lines.size() else VisualStyle.SOFT
 			var line_font_size := 8 if line_index < primary_lines.size() else 7
-			canvas.draw_string(
+			ink.draw_string(
 				font,
 				label_rect.position + Vector2(3.0, 9.0 + float(line_index) * label_line_height),
 				label_lines[line_index],

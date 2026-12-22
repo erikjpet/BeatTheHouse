@@ -9,11 +9,13 @@ const CHARACTER_IDLE_GESTURE_SEGMENT_COUNT := 12
 const CHARACTER_IDLE_BLINK_SEGMENT_COUNT := 10
 
 var canvas: PixelSceneCanvas
+var ink: PaintLayers
 var _character_idle_profile_cache: Dictionary = {}
 
 
 func _init(target: PixelSceneCanvas) -> void:
 	canvas = target
+	ink = target.ink
 
 
 func profile_count() -> int:
@@ -34,27 +36,27 @@ func draw_jazz_player(foot: Vector2, scale_value: float, instrument: String) -> 
 	canvas._silhouette(foot, scale_value, Color("#05050a"))
 	var accent := VisualStyle.YELLOW if instrument == "sax" else VisualStyle.CYAN if instrument == "cello" else VisualStyle.AMBER
 	var cut := Wardrobe.Cut.SHAWL if instrument == "sax" else Wardrobe.Cut.VEST if instrument == "cello" else Wardrobe.Cut.DEALER
-	Wardrobe.draw(canvas, {"identity": instrument}, foot + Vector2(0, 15) * scale_value, 0.81 * scale_value, VisualStyle.BLUE, accent, cut)
+	Wardrobe.draw(ink, {"identity": instrument}, foot + Vector2(0, 15) * scale_value, 0.81 * scale_value, VisualStyle.BLUE, accent, cut)
 	match instrument:
 		"sax":
 			var horn := foot + Vector2(16, -38) * scale_value
-			canvas.draw_line(foot + Vector2(2, -34) * scale_value, horn, accent, maxf(2.0, 4.0 * scale_value))
-			canvas.draw_circle(horn + Vector2(10, 10) * scale_value, 11.0 * scale_value, Color(accent.r, accent.g, accent.b, 0.70))
-			canvas.draw_circle(horn + Vector2(10, 10) * scale_value, 5.0 * scale_value, Color("#120d17"))
+			ink.draw_line(foot + Vector2(2, -34) * scale_value, horn, accent, maxf(2.0, 4.0 * scale_value))
+			ink.draw_circle(horn + Vector2(10, 10) * scale_value, 11.0 * scale_value, Color(accent.r, accent.g, accent.b, 0.70))
+			ink.draw_circle(horn + Vector2(10, 10) * scale_value, 5.0 * scale_value, Color("#120d17"))
 		"cello":
 			var body := Rect2(foot + Vector2(-9, -38) * scale_value, Vector2(32, 54) * scale_value)
-			canvas.draw_rect(body, Color("#5a2a17"))
-			canvas.draw_rect(body, Color(accent.r, accent.g, accent.b, 0.18), false, 2)
-			canvas.draw_line(body.position + Vector2(body.size.x * 0.5, -18 * scale_value), body.position + Vector2(body.size.x * 0.5, body.size.y + 18 * scale_value), VisualStyle.AMBER, maxf(1.0, 2.0 * scale_value))
-			canvas.draw_line(foot + Vector2(-24, -34) * scale_value, foot + Vector2(24, -22) * scale_value, VisualStyle.SOFT, maxf(1.0, 2.0 * scale_value))
+			ink.draw_rect(body, Color("#5a2a17"))
+			ink.draw_rect(body, Color(accent.r, accent.g, accent.b, 0.18), false, 2)
+			ink.draw_line(body.position + Vector2(body.size.x * 0.5, -18 * scale_value), body.position + Vector2(body.size.x * 0.5, body.size.y + 18 * scale_value), VisualStyle.AMBER, maxf(1.0, 2.0 * scale_value))
+			ink.draw_line(foot + Vector2(-24, -34) * scale_value, foot + Vector2(24, -22) * scale_value, VisualStyle.SOFT, maxf(1.0, 2.0 * scale_value))
 		"drums":
-			canvas.draw_circle(foot + Vector2(-24, -16) * scale_value, 20.0 * scale_value, Color("#362120"))
-			canvas.draw_circle(foot + Vector2(-24, -16) * scale_value, 14.0 * scale_value, Color(VisualStyle.SOFT.r, VisualStyle.SOFT.g, VisualStyle.SOFT.b, 0.42))
-			canvas.draw_circle(foot + Vector2(24, -16) * scale_value, 20.0 * scale_value, Color("#362120"))
-			canvas.draw_circle(foot + Vector2(24, -16) * scale_value, 14.0 * scale_value, Color(VisualStyle.SOFT.r, VisualStyle.SOFT.g, VisualStyle.SOFT.b, 0.42))
-			canvas.draw_circle(foot + Vector2(0, -48) * scale_value, 18.0 * scale_value, Color(accent.r, accent.g, accent.b, 0.64))
-			canvas.draw_line(foot + Vector2(-28, -50) * scale_value, foot + Vector2(-44, -66) * scale_value, VisualStyle.SOFT, maxf(1.0, 2.0 * scale_value))
-			canvas.draw_line(foot + Vector2(28, -50) * scale_value, foot + Vector2(44, -66) * scale_value, VisualStyle.SOFT, maxf(1.0, 2.0 * scale_value))
+			ink.draw_circle(foot + Vector2(-24, -16) * scale_value, 20.0 * scale_value, Color("#362120"))
+			ink.draw_circle(foot + Vector2(-24, -16) * scale_value, 14.0 * scale_value, Color(VisualStyle.SOFT.r, VisualStyle.SOFT.g, VisualStyle.SOFT.b, 0.42))
+			ink.draw_circle(foot + Vector2(24, -16) * scale_value, 20.0 * scale_value, Color("#362120"))
+			ink.draw_circle(foot + Vector2(24, -16) * scale_value, 14.0 * scale_value, Color(VisualStyle.SOFT.r, VisualStyle.SOFT.g, VisualStyle.SOFT.b, 0.42))
+			ink.draw_circle(foot + Vector2(0, -48) * scale_value, 18.0 * scale_value, Color(accent.r, accent.g, accent.b, 0.64))
+			ink.draw_line(foot + Vector2(-28, -50) * scale_value, foot + Vector2(-44, -66) * scale_value, VisualStyle.SOFT, maxf(1.0, 2.0 * scale_value))
+			ink.draw_line(foot + Vector2(28, -50) * scale_value, foot + Vector2(44, -66) * scale_value, VisualStyle.SOFT, maxf(1.0, 2.0 * scale_value))
 
 
 func draw_linda_cage_silhouette(authored_feet: Vector2) -> void:
@@ -64,12 +66,12 @@ func draw_linda_cage_silhouette(authored_feet: Vector2) -> void:
 	var feet := authored_feet
 	var idle_y: float = 0.0 if canvas.reduce_motion else sin(canvas.flicker * 1.7 + float(pose_index)) * 1.5
 	var pos: Vector2 = feet + Vector2(0, idle_y)
-	canvas.draw_rect(Rect2(pos.x - 16, pos.y - 74, 32, 30), Color("#03040a"))
-	canvas.draw_rect(Rect2(pos.x - 25, pos.y - 46, 50, 48), Color("#04050b"))
-	canvas.draw_rect(Rect2(pos.x - 31 if facing == "left" else pos.x + 21, pos.y - 39, 10, 38), Color("#03040a"))
-	canvas.draw_rect(Rect2(pos.x - 19, pos.y - 43, 38, 5), Color(VisualStyle.PURPLE.r, VisualStyle.PURPLE.g, VisualStyle.PURPLE.b, 0.35))
+	ink.draw_rect(Rect2(pos.x - 16, pos.y - 74, 32, 30), Color("#03040a"))
+	ink.draw_rect(Rect2(pos.x - 25, pos.y - 46, 50, 48), Color("#04050b"))
+	ink.draw_rect(Rect2(pos.x - 31 if facing == "left" else pos.x + 21, pos.y - 39, 10, 38), Color("#03040a"))
+	ink.draw_rect(Rect2(pos.x - 19, pos.y - 43, 38, 5), Color(VisualStyle.PURPLE.r, VisualStyle.PURPLE.g, VisualStyle.PURPLE.b, 0.35))
 	for bar_x in range(294, 620, 15):
-		canvas.draw_rect(Rect2(bar_x, 124, 4, 112), Color("#6b7080"))
+		ink.draw_rect(Rect2(bar_x, 124, 4, 112), Color("#6b7080"))
 
 
 func draw_named_character(id: String, foot: Vector2, scale_value: float, role: String, facing: String = "right", gaze: String = "") -> void:
@@ -98,65 +100,65 @@ func draw_named_character(id: String, foot: Vector2, scale_value: float, role: S
 	style.role = role
 	var cut := Wardrobe.resolve(style)
 	if id == "cabinet_clerk":
-		canvas.draw_set_transform(canvas._board_rect_to_local_rect(Rect2(foot, Vector2.ONE)).position, 0.0, canvas.board_base_axes * canvas.camera_zoom * scale_value)
-		canvas.draw_rect(Rect2(-20,-3,41,4), Color("#171320"))
+		ink.draw_set_transform(canvas._board_rect_to_local_rect(Rect2(foot, Vector2.ONE)).position, 0.0, canvas.board_base_axes * canvas.camera_zoom * scale_value)
+		ink.draw_rect(Rect2(-20,-3,41,4), Color("#171320"))
 		for x in [-13, 3]:
-			canvas.draw_rect(Rect2(x,-22,10,21), Color("#383445"))
-			canvas.draw_rect(Rect2(x-2,-5,14,5), Color("#181925"))
-			canvas.draw_rect(Rect2(x+1,-4,9,2), Color("#817478"))
+			ink.draw_rect(Rect2(x,-22,10,21), Color("#383445"))
+			ink.draw_rect(Rect2(x-2,-5,14,5), Color("#181925"))
+			ink.draw_rect(Rect2(x+1,-4,9,2), Color("#817478"))
 		canvas._scale_canvas()
 		pos.y -= 18 * scale_value
 		head.position.y -= 18 * scale_value
 		jacket = Color("#294a4e")
 	var sleeve := Wardrobe.sleeve_color(cut, jacket)
 	var cuff := Wardrobe.cuff_color(cut, jacket, "")
-	canvas.draw_rect(Rect2(pos.x - 18 * scale_value, pos.y - 6 * scale_value, 36 * scale_value, 4 * scale_value), Color(0.0, 0.0, 0.0, 0.36))
-	Wardrobe.draw(canvas, style, pos, 0.85 * scale_value, jacket, accent, cut)
+	ink.draw_rect(Rect2(pos.x - 18 * scale_value, pos.y - 6 * scale_value, 36 * scale_value, 4 * scale_value), Color(0.0, 0.0, 0.0, 0.36))
+	Wardrobe.draw(ink, style, pos, 0.85 * scale_value, jacket, accent, cut)
 	var gesture_amount := float(idle_state.get("gesture_amount", 0.0))
 	var gesture_side := int(idle_state.get("gesture_side", 1))
 	_draw_named_character_arm(pos, scale_value, sleeve, cuff, skin, pose, true, gesture_amount, gesture_side)
 	_draw_named_character_arm(pos, scale_value, sleeve, cuff, skin, pose, false, gesture_amount, gesture_side)
-	canvas.draw_rect(head, skin)
-	canvas.draw_rect(Rect2(head.position + Vector2(0, 0), Vector2(head.size.x, 7 * scale_value)), hair)
+	ink.draw_rect(head, skin)
+	ink.draw_rect(Rect2(head.position + Vector2(0, 0), Vector2(head.size.x, 7 * scale_value)), hair)
 	if id == "cabinet_clerk":
-		canvas.draw_rect(Rect2(pos + Vector2(2, -36) * scale_value, Vector2(7, 4) * scale_value), VisualStyle.SOFT)
+		ink.draw_rect(Rect2(pos + Vector2(2, -36) * scale_value, Vector2(7, 4) * scale_value), VisualStyle.SOFT)
 		var brim_x := -4 if facing == "left" else 6
-		canvas.draw_rect(Rect2(head.position + Vector2(0,-2)*scale_value, Vector2(20,6)*scale_value), Color("#c08155"))
-		canvas.draw_rect(Rect2(head.position + Vector2(brim_x,3)*scale_value, Vector2(18,3)*scale_value), Color("#e6ac72"))
+		ink.draw_rect(Rect2(head.position + Vector2(0,-2)*scale_value, Vector2(20,6)*scale_value), Color("#c08155"))
+		ink.draw_rect(Rect2(head.position + Vector2(brim_x,3)*scale_value, Vector2(18,3)*scale_value), Color("#e6ac72"))
 	var eye_offset := float(idle_state.get("eye_offset", 0.0)) * scale_value
 	var left_eye := head.position + Vector2(4, 9) * scale_value + Vector2(eye_offset, 0.0)
 	var right_eye := head.position + Vector2(13, 9) * scale_value + Vector2(eye_offset, 0.0)
 	var eye_height := 1.0 if bool(idle_state.get("blink", false)) else 3.0
 	var writing := id == "cabinet_clerk" and gaze in ["working", "turning_away"]
 	if writing:
-		canvas.draw_rect(Rect2(head.position + Vector2(0,5)*scale_value, Vector2(10,11)*scale_value), hair)
-		canvas.draw_rect(Rect2(head.position + Vector2(9,12)*scale_value, Vector2(3,4)*scale_value), skin.darkened(0.15))
+		ink.draw_rect(Rect2(head.position + Vector2(0,5)*scale_value, Vector2(10,11)*scale_value), hair)
+		ink.draw_rect(Rect2(head.position + Vector2(9,12)*scale_value, Vector2(3,4)*scale_value), skin.darkened(0.15))
 	else:
-		canvas.draw_rect(Rect2(left_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
-	canvas.draw_rect(Rect2(right_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
+		ink.draw_rect(Rect2(left_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
+	ink.draw_rect(Rect2(right_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
 	var effective_facing := facing
 	if pose == "lookaround":
 		effective_facing = "left" if float(idle_state.get("eye_offset", 0.0)) < 0.0 else "right"
 	var nose_x := head.position.x - 2.0 * scale_value if effective_facing == "left" else head.end.x
-	canvas.draw_rect(Rect2(nose_x, head.position.y + 12.0 * scale_value, 3.0 * scale_value, 3.0 * scale_value), skin)
+	ink.draw_rect(Rect2(nose_x, head.position.y + 12.0 * scale_value, 3.0 * scale_value, 3.0 * scale_value), skin)
 	if id == "cabinet_clerk":
 		if writing:
 			var pad := pos + Vector2(19,-23) * scale_value
 			var stroke := 0.0 if canvas.reduce_motion else sin(canvas.flicker*5.8)*2.4
-			canvas.draw_rect(Rect2(pad,Vector2(12,17)*scale_value),Color("#d4c9a9"))
-			for y in [4,7,10]: canvas.draw_rect(Rect2(pad+Vector2(2,y)*scale_value,Vector2(6,1)*scale_value),Color("#62575a"))
-			canvas.draw_line(pad+Vector2(2+stroke,9)*scale_value,pad+Vector2(9+stroke,3)*scale_value,VisualStyle.AMBER,2*scale_value)
+			ink.draw_rect(Rect2(pad,Vector2(12,17)*scale_value),Color("#d4c9a9"))
+			for y in [4,7,10]: ink.draw_rect(Rect2(pad+Vector2(2,y)*scale_value,Vector2(6,1)*scale_value),Color("#62575a"))
+			ink.draw_line(pad+Vector2(2+stroke,9)*scale_value,pad+Vector2(9+stroke,3)*scale_value,VisualStyle.AMBER,2*scale_value)
 		return
 	var prop_lift := -2.0 * float(idle_state.get("gesture_amount", 0.0)) * scale_value
 	match role:
 		"watcher", "bouncer", "pit_boss":
-			canvas.draw_rect(Rect2(pos + Vector2(14, -55) * scale_value + Vector2(0.0, prop_lift), Vector2(10, 4) * scale_value), VisualStyle.PINK)
+			ink.draw_rect(Rect2(pos + Vector2(14, -55) * scale_value + Vector2(0.0, prop_lift), Vector2(10, 4) * scale_value), VisualStyle.PINK)
 		"dealer":
 			canvas._card_back(Rect2(pos + Vector2(-25, -26) * scale_value + Vector2(0.0, prop_lift), Vector2(16, 22) * scale_value))
 		"bartender", "attendant", "clerk":
-			canvas.draw_rect(Rect2(pos + Vector2(16, -24) * scale_value + Vector2(0.0, prop_lift), Vector2(7, 16) * scale_value), VisualStyle.AMBER)
+			ink.draw_rect(Rect2(pos + Vector2(16, -24) * scale_value + Vector2(0.0, prop_lift), Vector2(7, 16) * scale_value), VisualStyle.AMBER)
 		"regular", "fixer":
-			canvas.draw_rect(Rect2(pos + Vector2(-25, -20) * scale_value + Vector2(0.0, prop_lift), Vector2(16, 5) * scale_value), VisualStyle.CYAN)
+			ink.draw_rect(Rect2(pos + Vector2(-25, -20) * scale_value + Vector2(0.0, prop_lift), Vector2(16, 5) * scale_value), VisualStyle.CYAN)
 
 
 func _draw_named_character_arm(pos: Vector2, scale_value: float, sleeve: Color, cuff: Color, skin: Color,
@@ -196,8 +198,8 @@ func _draw_named_character_arm(pos: Vector2, scale_value: float, sleeve: Color, 
 		"rub_hands":
 			hand = pos + Vector2(side * 4.0, -23.0) * scale_value
 	hand = resting_hand.lerp(hand, clampf(gesture_amount, 0.0, 1.0))
-	Wardrobe.draw_sleeve(canvas, shoulder, hand, side, scale_value * 0.8, sleeve, cuff)
-	canvas.draw_rect(Rect2(hand - Vector2(2.5, 2.0) * scale_value, Vector2(5.0, 5.0) * scale_value), skin)
+	Wardrobe.draw_sleeve(ink, shoulder, hand, side, scale_value * 0.8, sleeve, cuff)
+	ink.draw_rect(Rect2(hand - Vector2(2.5, 2.0) * scale_value, Vector2(5.0, 5.0) * scale_value), skin)
 
 
 func draw_rival_cheater(rival: Dictionary, foot: Vector2) -> void:
@@ -224,18 +226,18 @@ func _draw_rival_cheater_tell(tell: String, idle_phase: int, foot: Vector2) -> v
 	draw_named_character(style_id, animated_foot, 0.74, "regular", "left" if tell == "glance_loop" and tell_motion < 0.0 else "right")
 	match tell:
 		"chip_riffle":
-			canvas.draw_circle(animated_foot + Vector2(-18, -18 + tell_motion * 3.0), 4, VisualStyle.YELLOW)
-			canvas.draw_circle(animated_foot + Vector2(-10, -16 - tell_motion * 3.0), 4, VisualStyle.PINK)
+			ink.draw_circle(animated_foot + Vector2(-18, -18 + tell_motion * 3.0), 4, VisualStyle.YELLOW)
+			ink.draw_circle(animated_foot + Vector2(-10, -16 - tell_motion * 3.0), 4, VisualStyle.PINK)
 		"sleeve_check":
-			canvas.draw_rect(Rect2(animated_foot + Vector2(16 + tell_motion * 4.0, -34), Vector2(12, 5)), VisualStyle.CYAN)
+			ink.draw_rect(Rect2(animated_foot + Vector2(16 + tell_motion * 4.0, -34), Vector2(12, 5)), VisualStyle.CYAN)
 		"heel_tap":
-			canvas.draw_line(animated_foot + Vector2(8, -1), animated_foot + Vector2(22 + tell_motion * 5.0, 1), VisualStyle.PINK, 3)
+			ink.draw_line(animated_foot + Vector2(8, -1), animated_foot + Vector2(22 + tell_motion * 5.0, 1), VisualStyle.PINK, 3)
 		"glance_loop":
-			canvas.draw_line(animated_foot + Vector2(-10, -52), animated_foot + Vector2(12 * tell_motion, -52), VisualStyle.CYAN, 2)
+			ink.draw_line(animated_foot + Vector2(-10, -52), animated_foot + Vector2(12 * tell_motion, -52), VisualStyle.CYAN, 2)
 		"ring_turn":
-			canvas.draw_circle(animated_foot + Vector2(19, -27), 4 + absf(tell_motion) * 2.0, VisualStyle.AMBER, false, 2)
+			ink.draw_circle(animated_foot + Vector2(19, -27), 4 + absf(tell_motion) * 2.0, VisualStyle.AMBER, false, 2)
 		"counting_lips":
-			canvas.draw_rect(Rect2(animated_foot + Vector2(-6, -42), Vector2(12 + tell_motion * 3.0, 3)), VisualStyle.PINK)
+			ink.draw_rect(Rect2(animated_foot + Vector2(-6, -42), Vector2(12 + tell_motion * 3.0, 3)), VisualStyle.PINK)
 
 
 func _character_style(id: String) -> Dictionary:
@@ -287,11 +289,11 @@ func draw_scenario_actor(rect: Rect2, object_data: Dictionary, active: bool) -> 
 	var center := rect.get_center() + Vector2(float(idle_state.get("sway", 0.0)), float(idle_state.get("bob", 0.0)))
 	var head_radius := clampf(rect.size.x * 0.15, 6.0, 12.0)
 	var head_center := Vector2(center.x, rect.position.y + head_radius + 4.0 + float(idle_state.get("bob", 0.0))) + Vector2(float(idle_state.get("head_x", 0.0)), float(idle_state.get("head_y", 0.0)))
-	canvas.draw_circle(head_center, head_radius, VisualStyle.SOFT.darkened(0.15))
+	ink.draw_circle(head_center, head_radius, VisualStyle.SOFT.darkened(0.15))
 	var body_top := rect.position.y + head_radius * 2.0 + 6.0
 	var body := Rect2(Vector2(center.x - rect.size.x * 0.20, body_top), Vector2(rect.size.x * 0.40, maxf(16.0, rect.end.y - body_top - 8.0)))
-	canvas.draw_rect(body, accent.darkened(0.42))
-	canvas.draw_rect(body, accent.lightened(0.15) if active else accent, false, 2.0)
+	ink.draw_rect(body, accent.darkened(0.42))
+	ink.draw_rect(body, accent.lightened(0.15) if active else accent, false, 2.0)
 	var arm_y := body.position.y + body.size.y * 0.38
 	var arm_spread := rect.size.x * (0.38 if pose in ["fight", "warning"] else 0.28)
 	var gesture_amount := float(idle_state.get("gesture_amount", 0.0))
@@ -329,8 +331,8 @@ func draw_scenario_actor(rect: Rect2, object_data: Dictionary, active: bool) -> 
 			arm_spread = lerpf(arm_spread, rect.size.x * 0.08, gesture_amount)
 			left_hand_y += 2.0 * gesture_amount
 			right_hand_y -= 1.0 * gesture_amount
-	canvas.draw_line(Vector2(center.x, arm_y), Vector2(center.x - arm_spread, left_hand_y), accent, 3.0)
-	canvas.draw_line(Vector2(center.x, arm_y), Vector2(center.x + arm_spread, right_hand_y), accent, 3.0)
+	ink.draw_line(Vector2(center.x, arm_y), Vector2(center.x - arm_spread, left_hand_y), accent, 3.0)
+	ink.draw_line(Vector2(center.x, arm_y), Vector2(center.x + arm_spread, right_hand_y), accent, 3.0)
 	if behavior in ["guard", "watch", "patrol"]:
 		canvas._neon_text("EYE", Vector2(center.x - 10.0, rect.end.y - 4.0), 8, VisualStyle.WHITE)
 
@@ -676,7 +678,7 @@ func draw_member(object_data: Dictionary, actor: Dictionary, member: Dictionary,
 	var style := member_style(member, actor, faceless, idle_state)
 	if style.identity.is_empty():
 		style.identity = str(object_data.get("actor_id", ""))
-	TableGameVisualsScript._draw_table_character(canvas if target == null else target, style, animated_foot, scale_value, canvas.flicker)
+	TableGameVisualsScript._draw_table_character(ink if target == null else target, style, animated_foot, scale_value, canvas.flicker)
 
 
 func member_style(member: Dictionary, actor: Dictionary, faceless: bool, idle_state: Dictionary) -> Dictionary:

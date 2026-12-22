@@ -9,7 +9,7 @@ const C_YELLOW := Color("#f2cb55")
 const C_WHITE := Color("#fff0c2")
 
 
-static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, flicker: float) -> void:
+static func draw(canvas, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, flicker: float) -> void:
 	var safe := Rect2(rect.position + Vector2(rect.size.x * 0.06, rect.size.y * 0.06), Vector2(rect.size.x * 0.88, rect.size.y * 0.90))
 	var visual: Dictionary = object_data.get("visual_state", EMPTY_STATE) if typeof(object_data.get("visual_state", EMPTY_STATE)) == TYPE_DICTIONARY else EMPTY_STATE
 	var identity: String = visual.get("identity", "quarter_falls")
@@ -65,7 +65,7 @@ static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accen
 	KitScript.draw_state(canvas, safe, selected, disabled)
 
 
-static func _draw_topper(canvas: CanvasItem, safe: Rect2, identity: String, style: String, trim: Color, light: Color, pulse: float) -> void:
+static func _draw_topper(canvas, safe: Rect2, identity: String, style: String, trim: Color, light: Color, pulse: float) -> void:
 	var center_x := safe.get_center().x
 	if style == "peak" or identity == "jackpot_ridge":
 		canvas.draw_line(Vector2(safe.position.x + safe.size.x * 0.18, safe.position.y + safe.size.y * 0.18), Vector2(center_x, safe.position.y), trim, 5.0)
@@ -83,7 +83,7 @@ static func _draw_topper(canvas: CanvasItem, safe: Rect2, identity: String, styl
 			canvas.draw_circle(safe.position + Vector2(safe.size.x * (0.26 + float(index) * 0.12), safe.size.y * 0.06), 1.3 + pulse, light)
 
 
-static func _draw_backglass(canvas: CanvasItem, rect: Rect2, identity: String, style: String, trim: Color, light: Color, feature_count: int, pulse: float) -> void:
+static func _draw_backglass(canvas, rect: Rect2, identity: String, style: String, trim: Color, light: Color, feature_count: int, pulse: float) -> void:
 	if style == "value_lamps" or identity == "jackpot_ridge":
 		for index in range(5):
 			var lamp := rect.position + Vector2(rect.size.x * (0.12 + float(index) * 0.19), rect.size.y * 0.52)
@@ -103,7 +103,7 @@ static func _draw_backglass(canvas: CanvasItem, rect: Rect2, identity: String, s
 		canvas.draw_line(rect.position + Vector2(rect.size.x * 0.56, rect.size.y * 0.65), rect.position + Vector2(rect.size.x * 0.50, rect.size.y * 0.82), trim, 1.0)
 
 
-static func _draw_playfield(canvas: CanvasItem, glass: Rect2, identity: String, deck: Color, platform: Color, trim: Color, light: Color, pile_count: int, feature_count: int) -> void:
+static func _draw_playfield(canvas, glass: Rect2, identity: String, deck: Color, platform: Color, trim: Color, light: Color, pile_count: int, feature_count: int) -> void:
 	var board := Rect2(glass.position + Vector2(3.0, 2.0), Vector2(glass.size.x - 6.0, glass.size.y * 0.36))
 	canvas.draw_rect(board, deck)
 	if identity == "jackpot_ridge":
@@ -147,7 +147,7 @@ static func _draw_playfield(canvas: CanvasItem, glass: Rect2, identity: String, 
 			canvas.draw_circle(Vector2(shelf.position.x + shelf.size.x * (0.34 + float(index) * 0.11), shelf.end.y + glass.size.y * (0.04 + float(index % 2) * 0.10)), 1.7, C_YELLOW)
 
 
-static func _draw_small(canvas: CanvasItem, safe: Rect2, identity: String, body: Color, trim: Color, glass: Color) -> void:
+static func _draw_small(canvas, safe: Rect2, identity: String, body: Color, trim: Color, glass: Color) -> void:
 	var cabinet := Rect2(safe.position + Vector2(safe.size.x * 0.20, safe.size.y * 0.20), Vector2(safe.size.x * 0.60, safe.size.y * 0.68))
 	canvas.draw_rect(cabinet, body)
 	canvas.draw_rect(cabinet, trim, false, 1.0)

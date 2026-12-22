@@ -13,7 +13,7 @@ const C_GREEN := Color("#70936b")
 const C_GLASS := Color("#9ed6df")
 
 
-static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, flicker: float) -> void:
+static func draw(canvas, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, flicker: float) -> void:
 	var safe := Rect2(rect.position + Vector2(rect.size.x * 0.03, rect.size.y * 0.07), Vector2(rect.size.x * 0.94, rect.size.y * 0.84))
 	var visual: Dictionary = object_data.get("visual_state", EMPTY_STATE) if typeof(object_data.get("visual_state", EMPTY_STATE)) == TYPE_DICTIONARY else EMPTY_STATE
 	var phase_value := KitScript.phase(object_data)
@@ -74,7 +74,7 @@ static func _die_value(visual: Dictionary, index: int, fallback: int) -> int:
 	return fallback
 
 
-static func _draw_small(canvas: CanvasItem, safe: Rect2) -> void:
+static func _draw_small(canvas, safe: Rect2) -> void:
 	var bar := Rect2(safe.position + Vector2(safe.size.x * 0.03, safe.size.y * 0.22), Vector2(safe.size.x * 0.94, safe.size.y * 0.58))
 	canvas.draw_rect(bar, C_WOOD_DARK)
 	canvas.draw_rect(bar.grow(-3.0), C_WOOD)
