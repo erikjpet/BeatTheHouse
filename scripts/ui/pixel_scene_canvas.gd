@@ -672,9 +672,7 @@ func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	var presentation_value: Variant = foundation_snapshot.get("scenario_presentation", {})
 	scenario_presentation = presentation_value as Dictionary if typeof(presentation_value) == TYPE_DICTIONARY else {}
 	_cache_scenario_presentation()
-	suspicion_level = int(foundation_snapshot.get("suspicion_level", suspicion_level))
-	drunk_level = int(foundation_snapshot.get("drunk_level", drunk_level))
-	drunk_time_scale = clampf(float(foundation_snapshot.get("drunk_time_scale", 1.0)), DRUNK_TIME_SCALE_MIN, 1.0)
+	_take_room_feedback()
 	reduce_motion = bool(foundation_snapshot.get("reduce_motion", false))
 	drunk_effect_mode = _normalized_drunk_effect_mode(str(foundation_snapshot.get("drunk_effect_mode", drunk_effect_mode)))
 	_update_drunk_distortion_overlay()
@@ -706,6 +704,22 @@ func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 		_update_camera_target_if_needed()
 	repaint()
 	view_geometry_changed.emit()
+
+
+## A round at a table changed Heat, the clock or the last result, but nobody in
+## the room moved. Keep the room's art and update only that.
+func apply_room_feedback(feedback: Dictionary) -> void:
+	_arm_animation_heartbeat()
+	foundation_snapshot.merge(feedback, true)
+	_take_room_feedback()
+	_update_drunk_distortion_overlay()
+	queue_redraw()
+
+
+func _take_room_feedback() -> void:
+	suspicion_level = int(foundation_snapshot.get("suspicion_level", suspicion_level))
+	drunk_level = int(foundation_snapshot.get("drunk_level", drunk_level))
+	drunk_time_scale = clampf(float(foundation_snapshot.get("drunk_time_scale", 1.0)), DRUNK_TIME_SCALE_MIN, 1.0)
 
 
 func settle_person_transits() -> void:

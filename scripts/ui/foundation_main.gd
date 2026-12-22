@@ -941,7 +941,8 @@ func _advance_run_game_clock(delta: float) -> void:
 
 func _finish_clock_refresh() -> void:
 	_invalidate_run_screen_layout()
-	_finish_foundation_refresh()
+	var keep_room_view := _is_game_focus_mode() and room_catalog.room_view_is_current()
+	_finish_foundation_refresh(keep_room_view, keep_room_view)
 
 
 func _crew_hourly_room_boundary_ready() -> bool:
@@ -2671,6 +2672,21 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 	_finish_foundation_refresh(use_parked_catalog)
 
 
+## For input that only moved something on the open table. The room around it is
+## drawn from the run, so it stays as it was unless the run boundary changed it.
+func _refresh_table() -> void:
+	if run_state == null or current_screen != SCREEN_GAME or current_game == null or _room_catalog_publication.is_empty() \
+			or not _rourke_resolution.is_empty() or not _event_response_transaction.is_empty():
+		_refresh()
+		return
+	_invalidate_run_screen_layout()
+	inventory_ui.request_crystal_ball_refresh()
+	var room_revision := run_state.room_presentation_revision()
+	var room_unchanged := _refresh_run_boundary() and run_state.room_presentation_revision() == room_revision \
+		and room_catalog.room_view_is_current()
+	_finish_foundation_refresh(room_unchanged, room_unchanged)
+
+
 func _apply_scratch_queue_update(patch: Dictionary) -> bool:
 	if current_screen != SCREEN_GAME or run_state.is_terminal() or current_game == null \
 			or current_game.get_id() != "scratch_tickets" or not is_instance_valid(game_surface_canvas):
@@ -2709,7 +2725,7 @@ func _refresh_run_boundary() -> bool:
 	return bool(resumed_world_outcomes.get("inactive", false)) and scenario_transition_message.is_empty()
 
 
-func _finish_foundation_refresh(room_prepared: bool = false) -> void:
+func _finish_foundation_refresh(room_prepared: bool = false, keep_room_view: bool = false) -> void:
 	if room_catalog.travel_destination_preparation_is_current():
 		var prepared_signature: PackedByteArray = travel_destination_preparation.get("signature", PackedByteArray())
 		if not prepared_signature.is_empty() and prepared_signature != room_catalog.environment_snapshot_signature():
@@ -2735,7 +2751,7 @@ func _finish_foundation_refresh(room_prepared: bool = false) -> void:
 		_rourke_resolution["terminal_presentation_pending"] = true
 		return
 	if room_prepared:
-		_render_prepared_environment_screen()
+		_render_prepared_environment_screen(keep_room_view)
 	else:
 		_render_environment_screen()
 	_finish_run_refresh_controls()
@@ -2768,7 +2784,7 @@ func _refresh_after_game_selection() -> void:
 	_invalidate_run_screen_layout()
 	_refresh_world_header()
 	status_hud.apply_hud_mode_visibility()
-	room_catalog.render_foundation_snapshots()
+	room_catalog.render_foundation_snapshots({}, null, room_catalog.room_view_is_current())
 	_schedule_action_panel_refresh()
 	talk_queue.refresh_talk_dock()
 	coach_guidance.schedule_game_coach_refresh_after_draw()
@@ -2805,10 +2821,10 @@ func _render_environment_screen() -> void:
 	_render_prepared_environment_screen()
 
 
-func _render_prepared_environment_screen() -> void:
+func _render_prepared_environment_screen(keep_room_view: bool = false) -> void:
 	_render_prepared_environment_header()
 	_render_prepared_environment_details()
-	room_catalog.render_foundation_snapshots()
+	room_catalog.render_foundation_snapshots({}, null, keep_room_view)
 	_render_prepared_environment_overlays()
 
 

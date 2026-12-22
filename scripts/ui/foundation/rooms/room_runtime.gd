@@ -480,7 +480,9 @@ func advance_alcohol_absorption() -> void:
 func refresh_runtime_environment_views() -> void:
 	views_refreshing.emit()
 	app.run_ending.evaluate_run_terminal_state()
-	app._prepare_room_presentation_at_boundary()
+	var keep_room_view := app._is_game_focus_mode() and app.room_catalog.room_view_is_current()
+	if not keep_room_view:
+		app._prepare_room_presentation_at_boundary()
 	app._refresh_world_header()
 	if app.status_label != null:
 		app.status_label.text = app.status_hud.hud_status_text()
@@ -492,4 +494,4 @@ func refresh_runtime_environment_views() -> void:
 	app.report_view.refresh_environment_result_feedback()
 	app.run_ending.render_run_report()
 	app._render_result_panel()
-	app.room_catalog.render_foundation_snapshots()
+	app.room_catalog.render_foundation_snapshots({}, null, keep_room_view)
