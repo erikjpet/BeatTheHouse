@@ -188,6 +188,13 @@ func _draw() -> void:
 		if _drop == i:
 			box.position.x -= 18 * smoothstep(0.0, 1.0, _slide)
 		surface_label_centered_plain(numbers[i], box, 29 if difficulty == 2 else 37, Trim.IVORY)
+	if selecting and duration > 0:
+		# The rake tracks the same late-bet window used for settlement.
+		var y := lerpf(227, 216, 1.0 - remaining / duration)
+		draw_rect(Rect2(372, y, 336, 8), Trim.BRASS)
+		draw_line(Vector2(372, y), Vector2(708, y), Trim.GOLD, 2)
+		for tooth in 19:
+			draw_rect(Rect2(376 + tooth * 18, y - 6, 4, 7), Trim.GOLD)
 	if rolling:
 		draw_rect(LAYOUT, Color(0.025, 0.03, 0.08, 0.52))
 	for i in 4:

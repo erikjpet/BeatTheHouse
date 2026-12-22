@@ -323,7 +323,8 @@ func _exit_choice(choice: String) -> void:
 
 func _rourke_lineup() -> void:
 	const Escort := preload("res://scripts/ui/rourke/escort.gd")
-	const POOL := ["peek", "count", "nudge", "swap", "ace", "die", "sweep", "tabs", "edge", "post"]
+	var pool := Escort.TRICKS.keys()
+	_expect(pool.size() == 24, "Keep the ten existing boards and all fourteen new tricks in rotation")
 	var run := _side_run()
 	run.narrative_flags["grand_casino_showdown_attempt"] = 1
 	var saved := run.to_dict()
@@ -340,10 +341,10 @@ func _rourke_lineup() -> void:
 	restored.save_rng(rng)
 	_expect(Escort.lineup(restored) == games and Escort.levels(restored) == levels,
 		"A later run draw reshuffled the remaining games or difficulties")
-	var unseen := POOL.duplicate()
-	var guaranteed := POOL.duplicate()
+	var unseen := pool.duplicate()
+	var guaranteed := pool.duplicate()
 	var varied := false
-	for i in 32:
+	for i in 64:
 		var sample := run if i == 0 else _side_run("ROURKE-%d" % i)
 		var deal := Escort.lineup(sample)
 		var mix := Escort.levels(sample)
@@ -351,10 +352,10 @@ func _rourke_lineup() -> void:
 				"Every five-game deal should mix easy, medium and hard games"):
 			return
 		varied = varied or mix != levels
-		if not _expect(deal.size() == 5 and deal.all(func(id): return id in POOL and deal.count(id) == 1),
+		if not _expect(deal.size() == 5 and deal.all(func(id): return id in pool and deal.count(id) == 1),
 				"Rourke must deal five distinct games from the pool"):
 			return
-		for id in POOL:
+		for id in pool:
 			if id in deal:
 				unseen.erase(id)
 			else:

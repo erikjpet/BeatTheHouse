@@ -14,6 +14,33 @@ const TOOLS := {
 	"tabs": ["xray_glasses", "tab_detector", "tarot_card"],
 	"edge": ["edge_sort_loupe", "mags_tuned_loupe", "shoe_cut_marker"],
 	"post": ["sleeve_rig", "chip_slide_wax"],
+	"golden_grab": ["timing_bracelet"],
+	"bell_skip": ["split_reel_note", "lucky_reel_grease", "timing_bracelet"],
+	"silver_lining": ["lucky_penny"],
+	"stone_face": ["cheap_sunglasses"],
+	"plus_one": ["card_counters_notes", "ledger_pencil", "scratch_pad", "odds_notebook"],
+	"shoe_runner": ["shoe_cut_marker", "edge_sort_loupe", "mags_tuned_loupe"],
+	"slip_it_in": ["holdout_wax", "sleeve_rig", "mags_lined_sleeve"],
+	"top_heavy": ["mags_nudge_dampener", "cold_quarters"],
+	"bank_shot": ["dice_calipers"],
+	"gold_rush": ["jackpot_magnet", "cold_quarters", "mags_shim_kit"],
+	"cup_switch": ["false_bottom_cup"],
+	"rotor_read": ["odds_notebook", "timing_bracelet"],
+	"pop_tabs": ["tab_detector", "tarot_card"],
+	"steady_five": ["mags_loaded_dice", "dice_calipers"],
+}
+# Keep matching equipment first. Fill empty seats from different tables so
+# the five rounds do not ask for two counts or two swaps in a row.
+const TABLES := {
+	"peek": "blackjack", "count": "blackjack", "plus_one": "blackjack",
+	"swap": "poker", "slip_it_in": "poker",
+	"nudge": "slots", "bell_skip": "slots",
+	"die": "bar_dice", "steady_five": "bar_dice",
+	"tabs": "pull_tabs", "pop_tabs": "pull_tabs",
+	"edge": "baccarat", "shoe_runner": "baccarat",
+	"post": "roulette", "rotor_read": "roulette",
+	"gold_rush": "pusher", "top_heavy": "pusher",
+	"cup_switch": "craps", "bank_shot": "craps",
 }
 const ORIGINAL_DRAW := ["peek", "count", "swap", "nudge", "die", "ace", "sweep"]
 
@@ -32,7 +59,7 @@ static func preview(run: RunState) -> Dictionary:
 	# order. A second tool for the same trick stays in the player's pocket.
 	for trick: String in rng.shuffled(TOOLS.keys()):
 		for id: String in TOOLS[trick]:
-			# A loupe, sleeve or wax can help two different tricks, but is spent only once.
+			# A loupe, sleeve or wax can help multiple tricks, but is spent only once.
 			if id not in available.values() and run.grand_casino_showdown_walk_item_index(id) >= 0:
 				available[trick] = id
 				break
@@ -42,7 +69,16 @@ static func preview(run: RunState) -> Dictionary:
 			games.push_front(trick)
 		else:
 			games.append(trick)
-	games.append_array(others)
+	var tables := {}
+	for id in games:
+		tables[TABLES.get(id, id)] = true
+	for id in others:
+		var table: String = TABLES.get(id, id)
+		if not tables.has(table):
+			games.append(id)
+			tables[table] = true
+		if games.size() >= Model.ROUNDS:
+			break
 	games.resize(Model.ROUNDS)
 	var tools := {}
 	for trick: String in games:

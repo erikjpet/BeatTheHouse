@@ -8,6 +8,8 @@ const BRAKE := Rect2(147, 354, 88, 38)
 const DROP := Rect2(242, 354, 133, 38)
 const CASH := Rect2(481, 355, 100, 61)
 const NUDGE := Rect2(775, 352, 70, 69)
+const DOOR_DISPLAY_TICKS := 150
+const RULES := Rect2(631, 8, 49, 30)
 const EXIT := Rect2(770, 7, 80, 32)
 const MID := 450.0
 const CHROME := Color("#ced9e2")
@@ -91,6 +93,124 @@ func shell(s, _colors: Dictionary) -> void:
 		s.draw_line(Vector2(587, y), Vector2(851, y), main, 1)
 
 
+static func feeder_exit(side: int) -> Vector2:
+	return Vector2(MID + side * 327, 110)
+
+
+func dispenser(s, side: int) -> void:
+	var p := feeder_exit(side)
+	var frame := Rect2(p - Vector2(18, 12), Vector2(36, 24))
+	s.draw_rect(frame.grow(2), DARK)
+	panel(s, frame, CHROME, STEEL.darkened(0.35))
+	s.draw_rect(frame.grow(-3), DARK)
+	s.draw_rect(frame.grow(-6), rim)
+	for k in 3:
+		s.draw_rect(Rect2(p + Vector2(k * 7 - 9, -3), Vector2(4, 6)), main)
+	_strip(s, p - Vector2(19, -10), p + Vector2(19, 10), 4)
+
+
+func gutter(s, points: PackedVector2Array, side: int, age: int) -> void:
+	var hot := age >= 0 and age < 42
+	var color := RED if hot else Color("#e25c4a") if model == "QUARTER FALLS" else Color("#fa9659") if model == "JACKPOT RIDGE" else Color("#ed617e")
+	s.draw_colored_polygon(points, Color("#460d19") if hot else Color("#080913"))
+	s.draw_line(points[0], points[1], STEEL, 2)
+	s.draw_line(points[3], points[2], color, 2)
+	for i in 3:
+		var p := points[0].lerp(points[3], 0.5).lerp(points[1].lerp(points[2], 0.5), 0.13 + i * 0.14)
+		var d := Vector2(side, 0)
+		var glow := Color(color, 1 if hot else 0.64)
+		match model:
+			"JACKPOT RIDGE":
+				s.draw_line(p - d * 10 + Vector2.UP * 2, p + d * 8 + Vector2.DOWN * 2, glow, 3)
+			"THE VAULT DROP":
+				s.draw_rect(Rect2(p - Vector2(12, 2), Vector2(24, 4)), glow, false, 1)
+			_:
+				s.draw_polyline(PackedVector2Array([p - d * 4 + Vector2.UP * 3, p + d * 2, p - d * 4 + Vector2.DOWN * 3]), glow, 2)
+	var center := points[1].lerp(points[2], 0.5) - Vector2(side * 7, 14)
+	var badge := Rect2(center - Vector2(15, 7), Vector2(30, 14))
+	s.draw_rect(badge, color if hot else DARK)
+	s.surface_label_centered_plain("OUT", badge, 10, DARK if hot else color)
+
+
+func catcher(s, state: Dictionary, target: Dictionary, mouth: Vector2, radius: float) -> void:
+	var ticks := int(state.get("coin_pusher_tick", 0))
+	var hit: Dictionary = state.get("coin_pusher_cup_hits", {}).get(target.id, {})
+	var age := ticks - int(hit.get("tick", -999))
+	var cooldown := maxi(1, int(target.get("cooldown_ticks", 60)))
+	var closed := age >= 0 and age < cooldown
+	var spring := 0.0
+	if closed and not state.get("reduce_motion", false):
+		spring = 6 * sin(age * 0.42) * exp(-age * 0.12)
+	var p := mouth + Vector2.DOWN * spring
+	var tag := str(target.label)
+	var accent := GOLD
+	var lit := false
+	if model == "THE VAULT DROP":
+		accent = MINT if tag == "A" else Color("#dda4ff")
+	elif model == "JACKPOT RIDGE":
+		accent = Color("#ffbd70")
+	else:
+		tag = "+1"
+	if model != "QUARTER FALLS":
+		lit = (int(state.get("coin_pusher_catcher_lights", 0)) & int(target.reward.get("lamp", 0))) != 0
+	var metal := STEEL if closed else WHITE if lit else accent
+	var r := maxf(14, radius + 2)
+	var bowl := PackedVector2Array([p + Vector2(-r, 0), p + Vector2(r, 0), p + Vector2(11, 18), p + Vector2(-11, 18)])
+	s.draw_polygon(bowl, PackedColorArray([metal, metal, metal.darkened(0.6), metal.darkened(0.6)]))
+	s.draw_polyline(bowl, metal, 2)
+	s.draw_rect(Rect2(p + Vector2(-11, 2), Vector2(22, 15)), DARK)
+	s.surface_label_centered_plain(tag, Rect2(p + Vector2(-11, 1), Vector2(22, 16)), 12, metal)
+	s.draw_line(p - Vector2(r + 2, 0), p + Vector2(r + 2, 0), DARK, 7)
+	for i: int in [-1, 1]:
+		var edge := p + Vector2(i * (r + 2), 0)
+		s.draw_line(edge - Vector2(i * 4, 0), edge + Vector2(i * 2, -6), metal, 3)
+		s.draw_circle(edge + Vector2(i * 2, -6), 2.5, WHITE if lit else accent)
+	if closed:
+		var slide := (1.0 - float(age) / cooldown) * (r + 2)
+		s.draw_line(p - Vector2(slide, 0), p + Vector2(slide, 0), STEEL, 5)
+		s.draw_line(p - Vector2(slide, 1), p + Vector2(slide, -1), WHITE, 1)
+	else:
+		s.draw_line(p - Vector2(r, -2), p + Vector2(r, 2), accent, 2)
+		s.draw_line(p - Vector2(r, 3), p + Vector2(r, -3), metal.lightened(0.3), 1)
+		if lit:
+			s.draw_rect(Rect2(p + Vector2(-8, 16), Vector2(16, 3)), MINT)
+		var guide := p - Vector2(0, 10 if state.get("reduce_motion", false) else 11 + 1.8 * sin(ticks * 0.1))
+		s.draw_polyline(PackedVector2Array([guide - Vector2(5, 3), guide, guide + Vector2(5, -3)]), accent, 2)
+
+
+func capture_flash(s, state: Dictionary, hit: Dictionary, mouth: Vector2) -> void:
+	var age := int(state.coin_pusher_tick) - int(hit.tick)
+	if age < 0 or age >= 56:
+		return
+	var reduced := bool(state.get("reduce_motion", false))
+	var t := clampf(age / 32.0, 0, 1)
+	var fade := 1.0 - smoothstep(39.0, 56.0, age)
+	var accent := MINT if int(hit.extra) else GOLD
+	if not reduced and t < 1:
+		var center := mouth + Vector2(0, 6)
+		s.draw_arc(center, 10 + 25 * t, 0, TAU, 24, Color(accent, 1 - t), 2)
+		for k in 10:
+			var ray := Vector2.from_angle(TAU * k / 10)
+			var pos := center + ray * (12 + 25 * t) + Vector2.DOWN * 12 * t * t
+			s.draw_line(pos, pos + ray * 4, Color(WHITE if k % 2 else accent, 1 - t), 2)
+		if age < 12:
+			var p := mouth - Vector2(0, 12 - age * 1.7)
+			s.draw_circle(p, 9.0 - age * 0.5, GOLD)
+			s.draw_circle(p, 6.0 - age * 0.4, GOLD.darkened(0.3))
+	var title := "REPLAY" if int(hit.count) == 1 else "+%d DROPS" % int(hit.count)
+	if int(hit.count) == 0:
+		title = "CHAIN END"
+	elif int(hit.depth) > 0 and int(hit.count) == 1:
+		title = "CHAIN %d" % (int(hit.depth) + 1)
+	# Rise below the upper row so the selected chute cannot hide the award.
+	var rise := 1.0 if reduced else 1.0 - pow(1 - t, 3)
+	var offset := (-42.0 + 10 * rise) if mouth.y < 140 else (15.0 + 13 * rise)
+	var badge := Rect2(mouth - Vector2(42, offset + 8), Vector2(84, 18))
+	s.draw_rect(badge, Color(DARK, fade))
+	s.draw_rect(badge, Color(accent, fade), false, 1.5)
+	s.surface_label_centered_plain(title, badge, 12, Color(accent, fade))
+
+
 func chamber(s, rear: Vector2, feed_y: float, colors: Dictionary) -> void:
 	# The top and each side are separate planes receding into the peg board.
 	var top := SCREEN.position.y
@@ -128,6 +248,7 @@ func chamber(s, rear: Vector2, feed_y: float, colors: Dictionary) -> void:
 		for i in 4:
 			var p := front.lerp(back, 0.17 + i * 0.085) + Vector2(side * 17, 0)
 			s.draw_line(p - Vector2(6, 2), p + Vector2(6, 2), Color(CHROME, 0.33), 3)
+		dispenser(s, side)
 		_strip(s, outer + Vector2(-side * 3, 0), foot + Vector2(-side * 3, 0), 5)
 	_strip(s, Vector2(rear.x, feed_y - 3), Vector2(900 - rear.x, feed_y - 3), 7)
 
@@ -229,15 +350,155 @@ func backdrop(s, field: Rect2, colors: Dictionary) -> void:
 			s.draw_colored_polygon(star,Color(accent,0.43))
 
 
+func key_tag(s, point: Vector2) -> void:
+	var badge := Rect2(point - Vector2(12, 7), Vector2(24, 14))
+	s.draw_rect(badge.grow(1), DARK)
+	s.draw_rect(badge, MINT)
+	s.draw_circle(point - Vector2(5, 0), 4.5, DARK)
+	s.draw_circle(point - Vector2(5, 0), 2, MINT)
+	s.draw_line(point - Vector2(1, 0), point + Vector2(9, 0), DARK, 3)
+	for x in [3, 7]:
+		s.draw_line(point + Vector2(x, 0), point + Vector2(x, 4), DARK, 2)
+
+
+func _window(s, x: int, title: String, color: Color) -> void:
+	var rect := Rect2(x - 30, 135, 60, 76)
+	panel(s, rect.grow(2), CHROME, STEEL)
+	panel(s, rect, INK, DARK)
+	s.draw_rect(rect.grow(-2), color.darkened(0.5), false, 1)
+	s.surface_label_centered_plain(title, Rect2(x - 28, 139, 56, 13), 11, color)
+
+
+func vault_meters(s, state: Dictionary) -> void:
+	var goal_data: Dictionary = state.get("coin_pusher_goal", {})
+	var target := maxi(1, int(goal_data.get("target", 3)))
+	var progress := int(goal_data.get("progress", 0))
+	var keys := int(state.get("coin_pusher_vault_fragments", 0))
+	var selected := int(state.get("coin_pusher_vault_selected_cell", 0))
+	var cells: Array = state.get("coin_pusher_vault_cells", [])
+	# The game advances the selected button immediately after opening. Keep the
+	# winning door on the display for the duration of the payout message.
+	var result: Dictionary = state.get("coin_pusher_door_result", {})
+	var show_result := bool(result.get("opened", false)) and int(state.get("coin_pusher_tick", 0)) - int(result.get("tick", -999)) < DOOR_DISPLAY_TICKS
+	if show_result:
+		selected = int(result.door)
+	var cell: Dictionary = cells[selected] if selected >= 0 and selected < cells.size() else {}
+	var complete := bool(cell.get("opened", false))
+	var ready := keys > 0
+	# Keep the counters on the two metal returns, clear of the pegs and the pile.
+	_window(s, 125, "PIECES", MINT)
+	key_tag(s, Vector2(125, 162))
+	s.surface_label_centered_plain("%d / %d" % [progress, target], Rect2(98, 170, 54, 22), 19, WHITE)
+	s.surface_label_centered_plain("FOR 1 KEY", Rect2(98, 191, 54, 14), 11, MINT)
+	if show_result:
+		var reset := str(cell.get("kind", "")) == "reset"
+		var accent := RED if reset else GOLD
+		_window(s, 775, "DOOR %d" % (selected + 1), accent)
+		var reward := str(cell.get("label", "")).trim_prefix("JACKPOT ").to_upper()
+		var prize_type := str(cell.get("kind", "")).to_upper()
+		if prize_type == "FRAGMENT_REFUND":
+			prize_type = "REFUND"
+			reward = "+1 KEY" if reward == "+1 KEYS" else reward
+		elif prize_type == "ITEM":
+			reward = "ITEM"
+			prize_type = "BONUS"
+		elif reset:
+			prize_type = "METER"
+		s.surface_label_centered_plain(prize_type, Rect2(747, 154, 56, 14), 11, CHROME)
+		s.surface_label_centered_plain(reward, Rect2(747, 170, 56, 21), 16, accent)
+		s.surface_label_centered_plain("OPENED", Rect2(748, 191, 54, 14), 10, CHROME)
+		return
+	var ink := GOLD if ready else CHROME
+	_window(s, 775, "VAULT" if complete else "DOOR %d" % (selected + 1), ink)
+	var center := Vector2(775, 171)
+	var peeked := bool(cell.get("peeked", false))
+	if peeked:
+		s.surface_label_centered_plain("X-RAY", Rect2(748, 154, 54, 16), 11, MINT)
+		var reward := str(cell.get("label", "")).trim_prefix("JACKPOT ").to_upper()
+		s.surface_label_centered_plain(reward, Rect2(748, 170, 54, 17), 13, GOLD)
+	else:
+		var plate := Rect2(758, 155, 34, 32)
+		panel(s, plate, STEEL, INK)
+		s.draw_rect(plate.grow(-3), DARK)
+		for dy in [-9, 8]:
+			s.draw_rect(Rect2(756, center.y + dy, 5, 4), CHROME)
+		s.draw_circle(center, 11, ink)
+		s.draw_circle(center, 9, INK)
+		for i in 6:
+			var arm := Vector2.from_angle(i * TAU / 6)
+			s.draw_line(center, center + arm * 8, ink, 2)
+		s.draw_circle(center, 3.5, ink)
+	var status := "NEW SET" if complete and ready else "READY" if ready else "NEED KEY"
+	s.surface_label_centered_plain(status, Rect2(748, 191, 54, 14), 11, ink)
+
+
+func rules_card(s, state: Dictionary) -> void:
+	var data: Dictionary = state.get("coin_pusher_goal", {})
+	var target := int(data.get("target", 3))
+	var free := int(data.get("bonus_tokens", 0))
+	var depth := int(state.get("coin_pusher_apparatus", {}).get("chain_depth_cap", 3))
+	var rows: Array
+	var aim := "Slide the chute, then press DROP. Hold to drop more coins."
+	var cups := "A cup replays your coin. Any three catches add one free drop."
+	match model:
+		"THE VAULT DROP":
+			rows = [
+				["PIECES", "Aim behind the green key tags. Push them off the front.", "%d pieces give you 1 key and %d free drops." % [target, free]],
+				["DOORS", "Pick a number for free. OPEN costs 1 key per door.", "X-Ray Glasses reveal your pick without spending a key."],
+				["REWARDS", "COLLECT cash from the tray. Items and keys go straight to you.", "One door pays the jackpot (JP). One resets it (RST) and pays $0."],
+			]
+			cups = "Each cup replays a coin. Catch A and B in either order for +1 drop."
+		"JACKPOT RIDGE":
+			aim = "Pick chute 1, 2 or 3, then DROP. Hold to feed more coins."
+			cups = "Cups replay through the next chute. Light all three for +1 drop."
+			rows = [
+				["PUCKS", "Push x2, x3 or x5 pucks over the front edge.", "The highest active multiplier boosts the next coin payouts."],
+				["RIDGE RUN", "Bank %d multiplier pucks for %d free drops." % [target, free], "The shelf speeds up during the run."],
+				["LOCK / DUD", "LOCK protects your active multiplier for a shelf cycle.", "A DUD can block a chute. Try another or nudge it loose."],
+			]
+		_:
+			rows = [
+				["PRIZES", "Aim behind the large prize discs to push them forward.", "Press COLLECT for the cash and items waiting in the tray."],
+				["PRIZE RUSH", "Push %d prizes over the front edge for %d free drops." % [target, free], "The lights beside PRIZE RUSH track your progress."],
+			]
+	rows.push_front(["DROP", aim, "Front coins pay automatically. Coins in the OUT lanes are lost."])
+	rows.append(["CUPS", cups, "A replay can hit another cup, up to %d replays in a chain." % depth])
+	s.draw_rect(Rect2(27, 42, 846, 376), Color(DARK, 0.78))
+	var height := 72 + 44 * rows.size()
+	var y := 192 - int(height / 2)
+	var card := Rect2(138, y, 624, height)
+	panel(s, card.grow(3), second, main.darkened(0.66))
+	s.draw_rect(card, DARK)
+	panel(s, Rect2(140, y + 2, 620, 33), tint.lightened(0.12), rim)
+	s.surface_label_plain(model + "   /   HOW TO PLAY", Vector2(156, y + 25), 18, WHITE)
+	rocker(s, Rect2(678, y + 6, 75, 25), "CLOSE", true, true)
+	y += 37
+	for row: Array in rows:
+		s.draw_rect(Rect2(142, y, 616, 42), INK)
+		s.draw_rect(Rect2(142, y, 112, 42), main.darkened(0.79))
+		if row[0] == "PIECES":
+			key_tag(s, Vector2(162, y + 21))
+		var x := 177 if row[0] == "PIECES" else 144
+		s.surface_label_centered_plain(row[0], Rect2(x, y, 252 - x, 42), 14, second)
+		s.surface_label_plain(row[1], Vector2(265, y + 17), 14, WHITE)
+		s.surface_label_plain(row[2], Vector2(265, y + 34), 13, CHROME)
+		y += 44
+	s.surface_label_centered_plain("STOP holds the shelf. A hard nudge uses more tilt. The alarm locks the machine.", Rect2(144, y, 612, 31), 13, GOLD)
+
+
 func goal(s, data: Dictionary, colors: Dictionary) -> void:
 	var target := maxi(1, int(data.get("target", 3)))
 	var progress := int(data.get("progress", 0))
 	panel(s, Rect2(50, 10, 164, 26), DARK, rim.darkened(0.56))
+	if model == "THE VAULT DROP":
+		s.surface_label_centered_plain(data.get("title", ""), Rect2(51, 9, 162, 27), 15, GOLD)
+		return
 	s.surface_label_centered_plain(data.get("title", ""), Rect2(51, 9, 107, 27), 12, colors.light)
 	for i in target:
 		var p := Vector2(158 + (i + 0.5) * 51.0 / target, 23)
+		var on := i < progress or bool(data.get("active", false))
 		s.draw_circle(p, 6, colors.trim)
-		s.draw_circle(p, 4, MINT if i < progress or data.get("active", false) else rim)
+		s.draw_circle(p, 4, MINT if on else rim)
 
 
 func tray(s, state: Dictionary, hover: bool) -> void:
@@ -331,6 +592,34 @@ func kick(state: Dictionary) -> Vector2:
 	return -Vector2(hit.x,hit.y)*(4.0+float(hit.power)*2.0)*sin(36*t)*exp(-8*t)
 
 
+func hardware_feedback(s, state: Dictionary, layout: Dictionary) -> void:
+	if state.get("reduce_motion", false):
+		return
+	var tick := int(state.get("coin_pusher_tick", 0))
+	var hit: Dictionary = state.get("coin_pusher_last_catch", {})
+	var relay := int(hit.get("relay", 0))
+	var age := tick - int(hit.get("tick", -999))
+	if relay > 0 and relay <= layout.get("targets", []).size() and age >= 0 and age < 48 and int(hit.count) > 0:
+		var center: Vector2 = layout.targets[relay - 1].center
+		var pulse := fmod(age / 24.0, 1.0)
+		s.draw_arc(center, 22 + 7 * pulse, 0, TAU, 32, Color(MINT, 1 - pulse), 3)
+	var door: Dictionary = state.get("coin_pusher_door_result", {})
+	age = tick - int(door.get("tick", -999))
+	if not door.has("door") or age < 0 or age > 44:
+		return
+	for panel_data: Dictionary in state.get("coin_pusher_feature_hardware", {}).get("panels", []):
+		for c: Dictionary in panel_data.controls:
+			if c.get("index", -1) != door.door:
+				continue
+			var rect: Rect2 = c.rect
+			var t := clampf(age / 19.0, 0, 1)
+			var cover := Rect2(rect.position, Vector2(rect.size.x, rect.size.y * (1 - t * t)))
+			if t < 1:
+				panel(s, cover, CHROME, STEEL)
+			s.draw_rect(rect, Color(MINT, 1 - age / 44.0), false, 2)
+			break
+
+
 func lights(s, state: Dictionary, colors: Dictionary) -> void:
 	var ticks := int(state.get("coin_pusher_tick",0))
 	var hit: Dictionary = state.get("coin_pusher_impact",{})
@@ -346,7 +635,7 @@ func lights(s, state: Dictionary, colors: Dictionary) -> void:
 		var t := clampf(age/28.0,0,1)
 		var color := RED if locked else GOLD
 		for side in [-1,1]:
-			var p := Vector2(MID + side * 337, 127)
+			var p := Vector2(MID + side * 337, 152)
 			for i in 3:
 				var travel := 45.0 if d.y != 0 else 31.0
 				var tip := p + d * (travel * (1 - pow(1 - t, 3)) - 17 * i)
@@ -356,39 +645,105 @@ func lights(s, state: Dictionary, colors: Dictionary) -> void:
 				s.draw_polyline(pts,Color(color,1.0-t),5)
 		# Keep the flash and recoil above the fixed readout on the tray.
 		s.draw_rect(SCREEN.grow(-2),Color(color,1.0-t),false,4)
-	var prize: Dictionary = state.get("coin_pusher_entry",{})
-	var bonus: Dictionary = state.get("coin_pusher_feed",{})
+	var prize: Dictionary = state.get("coin_pusher_entry", {})
+	var bonus: Dictionary = state.get("coin_pusher_feed", {})
 	var goal_data: Dictionary = state.get("coin_pusher_goal", {})
-	var target := int(goal_data.get("target", 3))
-	var subject := "PRIZES"
-	match goal_data.get("id", ""):
-		"ridge_run": subject = "MULTIPLIERS"
-		"vault_keys": subject = "KEYS"
-	var report := "%d %s   =   %d FREE COINS" % [target, subject, int(goal_data.get("bonus_tokens", 0))]
+	var report := _next_step(state, goal_data)
+	var earned: Dictionary = state.get("coin_pusher_door_result", {})
 	var ink := colors.light as Color
 	if locked:
-		report = "ALARM   •   LOCKED FOR TONIGHT"
+		report = "ALARM    LOCKED FOR TONIGHT"
 		ink = RED
-	elif age<80:
-		var direction := "LEFT" if hit.x<0 else "RIGHT" if hit.x>0 else "FORWARD"
+	elif ticks - int(earned.get("tick", -999)) < DOOR_DISPLAY_TICKS:
+		report = str(earned.caption)
+		ink = MINT
+	elif model == "THE VAULT DROP" and (int(state.get("coin_pusher_vault_fragments", 0)) > 0 or int(state.get("coin_pusher_tray_value", 0)) > 0):
+		ink = GOLD
+	elif age < 62:
+		var direction := "LEFT" if hit.x < 0 else "RIGHT" if hit.x > 0 else "FORWARD"
 		report = "%s   %s" % [str(hit.get("force", "nudge")).to_upper(), direction]
 		ink = Color("#ff9882")
-		if ticks-int(bonus.get("tick",-999)) < 108:
-			report += "    •    +%d FREE COINS"%int(bonus.count)
-	elif ticks-int(bonus.get("tick",-999)) < 108:
-		report = "BONUS FEED   +%d COINS"%int(bonus.count)
+	elif ticks - int(bonus.get("tick", -999)) < 100:
+		report = "BONUS FEED   +%d COINS" % int(bonus.count)
 		ink = MINT
-	elif ticks-int(prize.get("tick",-999)) < 84:
+	elif ticks - int(prize.get("tick", -999)) < 65 and model != "THE VAULT DROP":
 		var count := int(prize.body_ids.size())
 		report = "%d NEW %s%s" % [count, str(prize.label).to_upper(), "S" if count != 1 else ""]
 		ink = GOLD
-	elif int(state.get("coin_pusher_drop_queue_count",0))>0:
-		report = "FEEDING   %d LEFT"%int(state.coin_pusher_drop_queue_count)
 	var slot := Rect2(89, 331, 722, 15)
 	s.draw_rect(slot, DARK)
 	s.draw_line(slot.position, Vector2(slot.end.x, slot.position.y), STEEL, 2)
 	panel(s, slot.grow(-2), INK, DARK)
-	s.surface_label_centered_plain(report, slot, 12, ink)
-	for side in [-1, 1]:
-		for i in 5:
-			lamp(s, Vector2(MID + side * (237 + i * 23), 338), 3.2, RED if locked else GOLD, 0.58 + 0.42 * sin(ticks * 0.12 + i))
+	_cup_strip(s, state, ticks)
+	s.draw_rect(Rect2(374, 332, 2, 13), STEEL)
+	s.surface_label_centered_plain(report, Rect2(379, 331, 425, 15), 13, ink)
+
+
+# The status strip explains the next action, while the lights count only cup catches.
+func _next_step(state: Dictionary, goal_data: Dictionary) -> String:
+	var target := maxi(1, int(goal_data.get("target", 3)))
+	var progress := int(goal_data.get("progress", 0))
+	var free := int(goal_data.get("bonus_tokens", 0))
+	if model == "THE VAULT DROP":
+		var keys := int(state.get("coin_pusher_vault_fragments", 0))
+		var index := int(state.get("coin_pusher_vault_selected_cell", 0))
+		var cells: Array = state.get("coin_pusher_vault_cells", [])
+		var cash := int(state.get("coin_pusher_tray_value", 0))
+		if index >= 0 and index < cells.size():
+			var cell: Dictionary = cells[index]
+			if cell.get("opened", false) and keys > 0:
+				return "All doors open. Press NEW SET for fresh doors."
+			if cell.get("peeked", false):
+				var action := "OPEN costs 1 key" if keys > 0 else "Earn a key to open"
+				return "Door %d holds %s. %s." % [index + 1, cell.label, action]
+		if keys > 0:
+			return "Pick a door below. Open door %d for 1 key." % (index + 1)
+		if cash > 0:
+			return "Press COLLECT to bank $%d from the tray." % cash
+		var left := target - progress
+		return "Push %d%s key %s off the front for 1 key + %d free drops." % [
+			left, " more" if progress else " green", "tag" if left == 1 else "tags", free]
+	if model == "JACKPOT RIDGE":
+		if goal_data.get("active", false):
+			return "RIDGE RUN   Faster shelf! Push coins over the front."
+		return "Push multiplier pucks off the front. %d / %d for %d free drops." % [progress, target, free]
+	return "Push prizes off the front. %d / %d for %d free drops." % [progress, target, free]
+
+
+func _cup_strip(s, state: Dictionary, ticks: int) -> void:
+	var vault := model == "THE VAULT DROP"
+	var ridge := model == "JACKPOT RIDGE"
+	var bits := int(state.get("coin_pusher_catcher_lights", 0))
+	var caught: Dictionary = state.get("coin_pusher_last_catch", {})
+	var flash := ticks - int(caught.get("tick", -999)) < 82
+	var complete := flash and int(caught.get("extra", 0)) > 0
+	var message := "Cups replay. Any 3 catches = +1 drop"
+	if vault:
+		message = "Cups replay. A + B = +1 drop"
+		if bits != 0:
+			message = "Catch %s next for an extra drop" % ("B" if bits == 1 else "A")
+	elif ridge:
+		message = "Cups relay. Light all 3 for +1 drop"
+	if flash:
+		if not caught.count:
+			message = "Replay chain complete"
+		elif complete:
+			message = "Set complete! Replay + 1 extra drop"
+		elif ridge:
+			message = "Cup caught! Replay from chute %d" % int(caught.relay)
+		elif vault:
+			message = "%s caught! Replay. Get %s for +1" % ["A" if int(caught.get("lamp", 0)) == 1 else "B", "B" if bits == 1 else "A"]
+		else:
+			message = "Replay! %d of 3 catches" % (2 if bits == 3 else 1)
+	elif int(state.get("coin_pusher_drop_queue_count", 0)) > 0:
+		message = "Feeding coins    %d left" % int(state.coin_pusher_drop_queue_count)
+	for i in (2 if vault else 3):
+		var lit := (bits & (1 << i)) != 0 or complete
+		var pos := Vector2(109 + i * 19 if vault else 102 + i * 16, 338)
+		var color := Color("#dda4ff") if vault and i == 1 else MINT if vault else main
+		s.draw_circle(pos, 7, color if lit else STEEL)
+		s.draw_circle(pos, 6, color if lit else DARK)
+		if vault or ridge:
+			var tag := ("A" if i == 0 else "B") if vault else str(i + 1)
+			s.surface_label_centered_plain(tag, Rect2(pos - Vector2(7, 7), Vector2(14, 14)), 10, DARK if lit else WHITE)
+	s.surface_label_centered_plain(message, Rect2(144, 331, 226, 15), 12, MINT if flash else GOLD)

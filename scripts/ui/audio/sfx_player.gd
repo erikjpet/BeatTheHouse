@@ -765,6 +765,11 @@ func _coin_pusher_event_mix(event: Dictionary, intensity: float) -> Dictionary:
 			pitch += minf(0.16, float(stack_depth) * 0.035)
 			if str(metadata.get("material", "")) == "coin_on_metal":
 				pitch += 0.10
+		"plinko_cup":
+			# Climb a major chord through consecutive catches, resolve on the octave.
+			var interval := 12 if metadata.get("complete", false) else int([0, 4, 7, 9][clampi(int(metadata.get("depth", 0)), 0, 3)])
+			pitch = 0.82 * pow(2.0, interval / 12.0)
+			volume_db = -3.5 if interval == 12 else -6.0
 		"tray_landing":
 			var cascade_count := maxi(1, int(metadata.get("group_count", 1)))
 			volume_db = lerpf(-7.0, 0.0, intensity) + minf(4.0, log(float(cascade_count)) / log(2.0) * 1.2)

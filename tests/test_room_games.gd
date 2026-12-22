@@ -147,6 +147,14 @@ func _check_pusher(app: FoundationMain) -> String:
 	var machine := game._ensure_live_machine(app.run_state, app.run_state.current_environment)
 	var margin := int(machine.alarm_tolerance_remaining)
 	var cash := app.run_state.bankroll
+	var pending := game._queued_drop_count(machine)
+	app._on_game_surface_action("coin_pusher_rules", -1)
+	if not app.game_surface_ui_state.get("coin_pusher_rules_open", false):
+		return "The pusher rules did not open."
+	app._on_game_surface_action("coin_pusher_drop", -1)
+	app._on_game_surface_action("coin_pusher_rules", -1)
+	if app.game_surface_ui_state.get("coin_pusher_rules_open", false) or game._queued_drop_count(machine) != pending or app.run_state.bankroll != cash:
+		return "Closing the cabinet rules should return to play without dropping a coin."
 	app._on_game_surface_action("coin_pusher_nudge", -1)
 	if int(machine.alarm_tolerance_remaining) >= margin or app.run_state.bankroll != cash:
 		return "A nudge should spend tilt tolerance without starting a wager."
@@ -180,6 +188,39 @@ func _check_pusher(app: FoundationMain) -> String:
 	JackpotRidgeVariation.prepare_action(ridge, 21)
 	if ridge.pucks.size() != 8 or ridge.schedule_cursor != 2:
 		return "A scheduled puck was lost after a held drop."
+	for variant_id in ["quarter_falls", "jackpot_ridge", "vault_drop"]:
+		var board: Dictionary = game._machine_definition(variant_id).apparatus
+		for target: Dictionary in board.targets:
+			var rows_above := {}
+			for peg: Dictionary in board.pegs:
+				if peg.z - peg.r > target.z + target.mouth_radius:
+					rows_above[peg.z] = true
+			if rows_above.size() < 2:
+				return "%s can catch a coin before it clears two peg rows." % target.id
+	var relay := {"variation_id": "jackpot_ridge", "live_session": {"open": true}, "simulation": sim}
+	var apparatus: Dictionary = game._definition_for_machine(relay).apparatus
+	for cup: Dictionary in apparatus.targets:
+		game._catch_coin(relay, {"target_id": cup.id}, cup.reward)
+		if relay.drop_queue.back().nozzle_id != apparatus.nozzles[int(cup.reward.relay) - 1].id:
+			return "The Ridge replay went to the wrong chute."
+	if game._queued_drop_count(relay) != 4 or relay.catcher_lights != 0 or game._queued_drop_total(relay) != 0:
+		return "Lighting the Ridge cups should give three replays and one free coin."
+	var last := {"target_id": apparatus.targets[0].id, "metadata": {"provenance": {"chain_depth": apparatus.chain_depth_cap}}}
+	game._catch_coin(relay, last, apparatus.targets[0].reward)
+	if game._queued_drop_count(relay) != 4:
+		return "A completed catcher chain kept feeding itself."
+	var vault := {"fragments": [{"id": "a"}, {"id": "b"}, {"id": "c"}],
+		"vault_cells": [{"kind": "cash", "cash": 8}, {"kind": "jackpot"}], "meter_value": 165}
+	for id in ["a", "b", "c"]:
+		VaultDropVariation.apply_physical_events(vault, [{"body_kind": "fragment", "metadata": {"feature_id": id}, "outcome": "tray"}])
+		if id != "c" and vault.banked_fragments > 0:
+			return "A partial key opened the vault."
+	var door := VaultDropVariation.open_cell(vault, 1)
+	if not door.ok or door.cash != 165 or vault.banked_fragments != 0 or VaultDropVariation.open_cell(vault, 1).ok:
+		return "A complete key must open exactly one door."
+	vault.meter_value = 120
+	if vault.vault_cells[1].paid_jackpot != 165:
+		return "The meter reset changed the value of a previously opened door."
 	return ""
 
 

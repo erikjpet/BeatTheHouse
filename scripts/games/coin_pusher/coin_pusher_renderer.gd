@@ -142,7 +142,16 @@ func draw(surface, state: Dictionary) -> bool:
 	stage_started_usec = _capture_perf_stage("glass", stage_started_usec, capture_stages)
 	if not _prepare_hardware_cache(surface, state):
 		_draw_hardware(surface, state, colors)
-	_register_hardware_hits(surface, state)
+	skin.hardware_feedback(surface, state, _entry_hardware_layout(state))
+	var reading := bool(state.get("coin_pusher_rules_open", false))
+	var rules_hover := _hardware_hovered(surface, state, CoinPusherGame.RULES_ACTION)
+	skin.rocker(surface, Cabinet.RULES, "RULES", reading or rules_hover, true)
+	if reading:
+		# The card is the sole hit target. Closing it cannot fire the control underneath.
+		surface.surface_add_exact_hit(Rect2(Vector2.ZERO, DESIGN_SIZE), CoinPusherGame.RULES_ACTION)
+	else:
+		surface.surface_add_exact_hit(Cabinet.RULES, CoinPusherGame.RULES_ACTION)
+		_register_hardware_hits(surface, state)
 	stage_started_usec = _capture_perf_stage("hardware", stage_started_usec, capture_stages)
 	surface.surface_end_design_space()
 	_capture_perf_stage("end_design_space", stage_started_usec, capture_stages)
@@ -192,6 +201,7 @@ func prepare_render_state(state: Dictionary) -> void:
 	if _prepared_batch.is_empty():
 		_clear_prepared_batch()
 		return
+	_animate_native_arrivals(state, _prepared_batch)
 	_prepared_batch_static_key = str(state.get("coin_pusher_static_content_key", ""))
 	_prepared_batch_session_key = str(state.get("coin_pusher_presentation_session_key", ""))
 	_prepared_batch_view_serial = int(state.get("coin_pusher_presentation_view_serial", -1))
@@ -358,18 +368,21 @@ func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Di
 			for k in 3:
 				var p := seam.lerp(start, 0.18 + k * 0.085)
 				surface.draw_polyline(PackedVector2Array([p - Vector2(10, 6), p, p + Vector2(10, -6)]), Color(colors.light, 0.28), 3)
+		_draw_gutters(surface, state, geometry, face_y)
 		skin.moving_shelf(surface, top_back_left, top_back_right, top_face_left, top_face_right, face_left.y)
 	if draw_static_post:
-		_draw_gutters(surface, geometry, colors)
 		_draw_delivery_pegs(surface, apparatus, geometry, colors)
-		_draw_delivery_targets(surface, apparatus, geometry, colors)
 		# Show the overhang past the lip. Only the front of the chute hides a coin.
 		var apron_z := payout_ramp_rise - payout_apron_drop
 		var apron_left := _project(0, tray_lip_y, apron_z)
 		apron_left.y = minf(apron_left.y, PLAYFIELD_RECT.end.y)
 		_draw_payout_edge_face(surface, lip_left, lip_right, apron_left, Vector2(lip_right.x, apron_left.y), colors)
 	if draw_bodies:
+		if state.get("coin_pusher_variation_id") == "vault_drop":
+			skin.vault_meters(surface, state)
+		_draw_delivery_targets(surface, state, apparatus, geometry, false)
 		_draw_interpolated_bodies(surface, state, colors, cabinet)
+		_draw_delivery_targets(surface, state, apparatus, geometry, true)
 
 
 func _draw_side_walls(surface, colors: Dictionary, back_y: int, height: int) -> void:
@@ -377,13 +390,17 @@ func _draw_side_walls(surface, colors: Dictionary, back_y: int, height: int) -> 
 	skin.chamber(surface, left, CHUTE_Y, colors)
 
 
-func _draw_gutters(surface, geometry: Dictionary, colors: Dictionary) -> void:
+func _draw_gutters(surface, state: Dictionary, geometry: Dictionary, face_y: int) -> void:
 	var gutter := int(geometry.get("gutter_x", 3000))
 	var width := int(geometry.get("width", 100000))
-	for x in [gutter, width - gutter]:
-		var front := _project(x, int(geometry.get("tray_lip_y", 4000)) + int(geometry.get("payout_ramp_run", 6500)) + 3000, 0)
-		surface.surface_filled_polygon(PackedVector2Array([front + Vector2(-16, -4), front + Vector2(16, -4), front + Vector2(12, 10), front + Vector2(-12, 10)]), Color("#020508")) # SA2_PER_FRAME_OK: bounded four-point gutter geometry.
-		surface.surface_polyline(PackedVector2Array([front + Vector2(-16, -4), front + Vector2(16, -4), front + Vector2(12, 10)]), colors["trim"].darkened(0.45), 2.0) # SA2_PER_FRAME_OK: bounded three-point gutter trim.
+	var lip := int(geometry.get("tray_lip_y", 4000))
+	var rise := int(geometry.get("payout_ramp_rise", 900))
+	for side: int in [-1, 1]:
+		var x := 0 if side < 0 else width
+		var inner := x - side * gutter
+		var last := int(state.get("coin_pusher_gutter_left" if side < 0 else "coin_pusher_gutter_right", -999))
+		var points := PackedVector2Array([_project(x, face_y, 0), _project(x, lip, rise), _project(inner, lip, rise), _project(inner, face_y, 0)])
+		skin.gutter(surface, points, side, int(state.get("coin_pusher_tick", 0)) - last)
 
 
 func _draw_delivery_board(surface, apparatus: Dictionary, geometry: Dictionary, colors: Dictionary) -> void:
@@ -425,34 +442,17 @@ func _draw_delivery_pegs(surface, apparatus: Dictionary, geometry: Dictionary, c
 		_draw_filled_peg_ellipse(surface, point + Vector2(0, 1), radius.x * 0.7, 1.6, colors.trim)
 
 
-func _draw_delivery_targets(surface, apparatus: Dictionary, geometry: Dictionary, colors: Dictionary) -> void:
+func _draw_delivery_targets(surface, state: Dictionary, apparatus: Dictionary, geometry: Dictionary, overlay: bool) -> void:
 	var board := _delivery_board(apparatus, geometry)
-	var targets: Array = apparatus.get("targets", []) if typeof(apparatus.get("targets", [])) == TYPE_ARRAY else []
-	for target_value in targets:
-		if typeof(target_value) != TYPE_DICTIONARY:
-			continue
-		var target: Dictionary = target_value
-		var target_x := float(target.get("x", 0))
-		var target_z := float(target.get("z", board.get("z_bottom", 3600)))
-		var center := _project_delivery_board_point(board, target_x, target_z)
-		var mouth_radius := maxf(1.0, float(target.get("mouth_radius", 2200)))
-		var rx := maxf(7.0, center.distance_to(_project_delivery_board_point(board, target_x + mouth_radius, target_z)))
-		var cup_depth := maxf(2400.0, float(target.get("cup_depth", 5200)))
-		var bottom := _project_delivery_board_point(board, target_x, target_z - cup_depth)
-		var reward: Dictionary = target.get("reward", {}) if typeof(target.get("reward", {})) == TYPE_DICTIONARY else {}
-		var label := str(target.get("label", "+%d" % int(reward.get("count", 0))))
-		var depth_px := clampf(bottom.y - center.y, 17.0, 28.0)
-		var lip_left := center + Vector2(-rx - 4.0, 0.0)
-		var lip_right := center + Vector2(rx + 4.0, 0.0)
-		var bucket_left := center + Vector2(-rx * 0.62, depth_px)
-		var bucket_right := center + Vector2(rx * 0.62, depth_px)
-		surface.surface_filled_polygon(PackedVector2Array([lip_left, lip_right, bucket_right, bucket_left]), colors["side"].darkened(0.12)) # SA2_PER_FRAME_OK: fixed four-point physical cup bucket.
-		surface.draw_line(lip_left, bucket_left, colors["trim"], 3.0)
-		surface.draw_line(lip_right, bucket_right, colors["trim"], 3.0)
-		surface.draw_line(bucket_left, bucket_right, colors["trim"], 3.0)
-		surface.draw_line(lip_left, lip_right, colors["light"], 5.0)
-		surface.draw_line(lip_left + Vector2(3, 1), lip_right - Vector2(3, -1), Color("#06090c"), 2.0)
-		surface.surface_label_centered_plain(label, Rect2(center.x - 17, center.y + 2, 34, depth_px - 3), 12, Cabinet.WHITE)
+	var hits: Dictionary = state.get("coin_pusher_cup_hits", {})
+	for target: Dictionary in apparatus.get("targets", []):
+		var mouth := _project_delivery_board_point(board, target.x, target.z)
+		if overlay:
+			if hits.has(target.id):
+				skin.capture_flash(surface, state, hits[target.id], mouth)
+		else:
+			var edge := _project_delivery_board_point(board, target.x + target.mouth_radius, target.z)
+			skin.catcher(surface, state, target, mouth, edge.distance_to(mouth))
 
 
 func _draw_filled_peg_ellipse(surface, center: Vector2, rx: float, ry: float, color: Color) -> void:
@@ -520,6 +520,10 @@ func _draw_interpolated_bodies(surface, state: Dictionary, colors: Dictionary, c
 		var depth_scale := lerpf(1.0, REAR_WIDTH_FACTOR, clampf(y / _world_back_y, 0.0, 1.0))
 		var radius_scale := float(body.get("radius", int(_coin_radius))) / _coin_radius
 		var visual_scale := depth_scale * radius_scale
+		if kind != "coin":
+			var marker := {"kind": kind, "body_id": body_id, "point": point}
+			point = _arrival_point(state, marker)
+			feature_labels.append(marker)
 		var transform := Transform2D(rotation, Vector2(visual_scale, visual_scale), 0.0, point)
 		var transform_offset := instance_index * 3
 		_coin_transform_buffer[transform_offset] = transform.x
@@ -529,8 +533,6 @@ func _draw_interpolated_bodies(surface, state: Dictionary, colors: Dictionary, c
 		if falling:
 			var shadow_point := _project_delivery_board_point(board, x, z) if on_delivery_board and z > board_z_bottom + _coin_height else _project_f(x, y, board_z_bottom)
 			airborne_shadows.append({"point": shadow_point, "scale": visual_scale})
-		if kind != "coin":
-			feature_labels.append({"kind": kind, "body_id": body_id, "point": point})
 	for shadow_value in airborne_shadows:
 		var shadow: Dictionary = shadow_value
 		var shadow_scale := float(shadow.get("scale", 1.0))
@@ -556,6 +558,7 @@ func _draw_native_interpolated_bodies(surface, state: Dictionary, cabinet: Dicti
 		batch = CoinPusherSolverAPIScript.native_live_render_batch_packed(batch_config, current_packed, previous_packed, alpha) if not current_packed.is_empty() else {}
 		if batch.is_empty():
 			batch = CoinPusherSolverAPIScript.native_live_render_batch(batch_config, current, previous, alpha)
+		_animate_native_arrivals(state, batch)
 	if batch.is_empty() or typeof(batch.get("buffer", null)) != TYPE_PACKED_FLOAT32_ARRAY:
 		return false
 	var count := int(batch.get("count", 0))
@@ -575,19 +578,78 @@ func _draw_native_interpolated_bodies(surface, state: Dictionary, cabinet: Dicti
 	return true
 
 
+func _marker_id(marker: Dictionary) -> String:
+	if marker.has("body_id_number"):
+		return "body_%05d" % int(marker.body_id_number)
+	return str(marker.get("body_id", ""))
+
+
+func _arrival_point(state: Dictionary, marker: Dictionary) -> Vector2:
+	var end: Vector2 = marker.point
+	var flights: Dictionary = state.get("coin_pusher_flights", {})
+	var flight: Dictionary = flights.get(_marker_id(marker), {})
+	if flight.is_empty() or state.get("reduce_motion", false):
+		return end
+	var age := float(int(state.coin_pusher_tick) - int(flight.tick)) + float(state.get("coin_pusher_interpolation_alpha", 0))
+	if age >= 52:
+		return end
+	var start := Cabinet.feeder_exit(int(flight.side))
+	# The carrier follows the current solver position, including moving supports.
+	var t := clampf(age / 34.0, 0, 1)
+	var point := start.lerp(end, t)
+	point.y -= 4 * t * (1 - t) * 52
+	if t >= 1:
+		var bounce := (age - 34.0) / 18.0
+		point.y -= 12 * absf(sin(bounce * TAU)) * (1.0 - bounce)
+	marker["height"] = maxf(0, end.y - point.y)
+	marker["landing"] = end
+	marker["point"] = point
+	return point
+
+
+func _animate_native_arrivals(state: Dictionary, batch: Dictionary) -> void:
+	if batch.is_empty() or state.get("coin_pusher_flights", {}).is_empty() or state.get("reduce_motion", false):
+		return
+	# The native batch includes a stamped base under each marker. Match its
+	# projected center once per flying prize so no duplicate sits on the deck.
+	var buffer: PackedFloat32Array = batch.buffer
+	var moved := false
+	for marker: Dictionary in batch.features:
+		var end: Vector2 = marker.point
+		var point := _arrival_point(state, marker)
+		if end == point:
+			continue
+		for offset in range(0, buffer.size(), 12):
+			if is_equal_approx(buffer[offset + 3], end.x) and is_equal_approx(buffer[offset + 7], end.y):
+				buffer[offset + 3] = point.x
+				buffer[offset + 7] = point.y
+				moved = true
+				break
+	if moved:
+		batch.buffer = buffer
+
+
 func _draw_feature_marker(surface, state: Dictionary, feature: Dictionary, labels: Dictionary) -> void:
 	var point: Vector2 = feature.get("point", Vector2.ZERO)
-	var body_id := str(feature.get("body_id", ""))
-	if body_id.is_empty() and feature.has("body_id_number"):
-		body_id = "body_%05d" % int(feature.get("body_id_number", 0))
-	var entry: Dictionary = state.get("coin_pusher_entry", {})
-	if not body_id.is_empty() and body_id in entry.get("body_ids", []):
-		var age := float(int(state.coin_pusher_tick) - int(entry.tick)) / 84.0
-		if age < 1.0:
-			var glow := Color(Cabinet.GOLD, 1.0 - age)
-			surface.draw_circle(point, 19.0 + 11.0 * fmod(age * 2.0, 1.0), glow, false, 2.5)
-			var tip := point - Vector2(0, 23 + 6 * sin(age * TAU * 3))
-			surface.draw_polyline(PackedVector2Array([tip - Vector2(8, 7), tip, tip + Vector2(8, -7)]), glow, 4)
+	var body_id := _marker_id(feature)
+	if feature.has("landing"):
+		var height := float(feature.height)
+		var dest: Vector2 = feature.landing
+		_draw_ellipse(surface, dest, 15, 7, Color(0, 0, 0, 0.52), 0)
+		surface.draw_arc(dest, 18, 0, TAU, 24, Color(Cabinet.GOLD, 0.56), 1.5)
+		if height > 10:
+			var tail := point.direction_to(dest)
+			for k: int in [-1, 0, 1]:
+				var v := point + tail.orthogonal() * k * 8
+				surface.draw_line(v - tail * 12, v - tail * (39 - 11 * abs(k)), Color(Cabinet.GOLD, 0.65), 2)
+	var flight: Dictionary = state.get("coin_pusher_flights", {}).get(body_id, {})
+	if not flight.is_empty() and not state.get("reduce_motion", false):
+		var phase := (int(state.coin_pusher_tick) - int(flight.tick) - 34) / 32.0
+		if phase >= 0 and phase < 1.0:
+			surface.draw_arc(point, 15 + 18 * phase, 0, TAU, 28, Color(Cabinet.GOLD, 1 - phase), 2.5)
+			for k in 8:
+				var ray := Vector2.from_angle(k * TAU / 8)
+				surface.draw_line(point + ray * (18 + 18 * phase), point + ray * (24 + 22 * phase), Color(Cabinet.WHITE, 1 - phase), 2)
 	var item_views: Dictionary = state.get("coin_pusher_feature_items", {}) if typeof(state.get("coin_pusher_feature_items", {})) == TYPE_DICTIONARY else {}
 	var item_value: Variant = item_views.get(body_id, null)
 	if typeof(item_value) == TYPE_DICTIONARY:
@@ -604,11 +666,7 @@ func _draw_feature_marker(surface, state: Dictionary, feature: Dictionary, label
 				surface.draw_rect(badge, Cabinet.RED if puck == "dud" else Cabinet.MINT if puck == "multiplier" else Cabinet.GOLD)
 				surface.surface_label_centered_plain(tag, badge, 10, Cabinet.DARK)
 			elif state.get("coin_pusher_variation_id") == "vault_drop":
-				var key := point + Vector2(3, 9)
-				surface.draw_line(key, key + Vector2(12, 0), Cabinet.MINT, 4)
-				surface.draw_line(key + Vector2(10, 0), key + Vector2(10, 5), Cabinet.MINT, 3)
-				surface.draw_circle(key, 5, Cabinet.MINT)
-				surface.draw_circle(key, 2, Cabinet.DARK)
+				skin.key_tag(surface, point + Vector2(6, 10))
 			return
 	var kind := str(feature.get("kind", ""))
 	var label := str(labels.get(kind, kind.left(1).to_upper()))
@@ -719,7 +777,7 @@ func _hardware_enabled_signature(bindings: Dictionary, hardware_catalog: Array) 
 
 func _hardware_cache_signature(state: Dictionary, hover_action: String, enabled_signature: int) -> String:
 	# Exclude coin-bed serials from static hardware cache keys.
-	return "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%d|%s|%s|%d|%d|%d|%d|%d|%d" % [
+	return "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%d|%s|%s|%d|%d|%d|%d|%d|%d" % [
 		str(state.get("coin_pusher_static_content_key", "")),
 		int(state.get("coin_pusher_carriage_x", 0)),
 		int(state.get("coin_pusher_selected_hole", 0)),
@@ -729,6 +787,7 @@ func _hardware_cache_signature(state: Dictionary, hover_action: String, enabled_
 		int(state.get("coin_pusher_tray_count", 0)),
 		int(state.get("coin_pusher_tray_value", 0)),
 		1 if bool(state.get("coin_pusher_locked", false)) else 0,
+		1 if bool(state.get("coin_pusher_rules_open", false)) else 0,
 		enabled_signature,
 		hover_action,
 		int(state.get("coin_pusher_vault_selected_cell", 0)),
@@ -1139,13 +1198,16 @@ func _draw_hardware(surface, state: Dictionary, colors: Dictionary) -> void:
 	skin.tray(surface, state, _hardware_hovered(surface, state, "coin_pusher_collect"))
 	var variant := str(state.get("coin_pusher_variation_id", ""))
 	if variant != "vault_drop":
-		var hint := "Slide to aim. Stop the shelf to stack coins."
+		var hint := "Slide to aim. Coins pay at the front. Press COLLECT for prizes."
 		if variant == "jackpot_ridge":
-			hint = "Choose a chute. Nudge to clear a jam."
+			hint = "Choose a chute. LOCK holds your multiplier. Nudge a DUD free."
 		surface.surface_label_centered_plain(hint, Rect2(55, 393, 415, 24), 13, Cabinet.WHITE)
 	skin.plunger(surface, state, colors, _binding_enabled(bindings, "coin_pusher_nudge"), _hardware_hovered(surface, state, "coin_pusher_nudge"))
 	skin.cap(surface,Cabinet.EXIT,"LEAVE","",colors.trim,true,_hardware_hovered(surface,state,"surface_back"))
 	_draw_feature_hardware(surface, state, bindings, colors)
+	# Retained rails and chutes are on a child canvas above the playfield.
+	if state.get("coin_pusher_rules_open", false):
+		skin.rules_card(surface, state)
 
 
 func _draw_feature_hardware(surface, state: Dictionary, bindings: Dictionary, colors: Dictionary) -> void:
@@ -1259,10 +1321,15 @@ func _draw_feature_panels(surface, descriptor: Dictionary, bindings: Dictionary,
 			var action := str(control.get("action", ""))
 			var selected := bool(control.get("selected", false))
 			var enabled := action.is_empty() or _binding_enabled(bindings, action)
-			var fill: Color = colors["light"] if selected else colors["body"].lightened(0.10 if bool(control.get("lit", false)) else 0.0)
-			surface.draw_rect(rect, fill)
-			surface.draw_rect(rect, colors["light"] if selected else colors["trim"], false, 1.0)
-			surface.surface_label_centered_plain(str(control.get("label", "")), rect.grow(-1.0), int(control.get("font_size", 11)), Color("#10141d") if selected else colors["light"] if enabled else Cabinet.STEEL)
+			var lit := bool(control.get("lit", false))
+			var opened := bool(control.get("opened", false))
+			var face: Color = colors.light if selected else Cabinet.MINT if lit else Cabinet.INK
+			var ink := Cabinet.DARK if selected or lit else Cabinet.CHROME if opened else Cabinet.WHITE if enabled else Cabinet.STEEL
+			skin.panel(surface, rect, face.lightened(0.18 if enabled else 0.04), face.darkened(0.12))
+			surface.draw_rect(rect, colors.trim if enabled else Cabinet.STEEL.darkened(0.5), false, 1)
+			if opened:
+				surface.draw_rect(Rect2(rect.position, Vector2(rect.size.x, 3)), Cabinet.STEEL)
+			surface.surface_label_centered_plain(str(control.get("label", "")), rect.grow(-1.0), int(control.get("font_size", 11)), ink)
 
 
 func _feature_hardware_action_ids(state: Dictionary) -> Array:
@@ -1291,7 +1358,7 @@ func _hardware_catalog(state: Dictionary) -> Array:
 	]
 	if cache_key == _hardware_catalog_cache_key:
 		return _hardware_catalog_cache
-	var result: Array = ["surface_back","coin_pusher_drop", "coin_pusher_drop_charge", "coin_pusher_skill_stop", "coin_pusher_collect", "coin_pusher_nudge"]
+	var result: Array = ["surface_back", CoinPusherGame.RULES_ACTION, "coin_pusher_drop", "coin_pusher_drop_charge", "coin_pusher_skill_stop", "coin_pusher_collect", "coin_pusher_nudge"]
 	if str(apparatus.get("type", "rail_slot")) == "hole_set":
 		for hole_index in range((apparatus.get("holes", []) as Array).size() if typeof(apparatus.get("holes", [])) == TYPE_ARRAY else 0):
 			result.append("coin_pusher_hole_%d" % hole_index)

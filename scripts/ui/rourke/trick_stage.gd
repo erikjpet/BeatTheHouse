@@ -5,6 +5,7 @@ extends Control
 const SideGame := preload("res://scripts/ui/rourke/side_game.gd")
 const PanelUI := preload("res://scripts/ui/event_decision_panel.gd")
 const HoldPeek := preload("res://scripts/ui/rourke/hold_peek.gd")
+const Special := preload("res://scripts/ui/rourke/special.gd")
 const TRICKS := {
 	"peek": [HoldPeek, "Blackjack   ·   Hold Peek", [4.8, 3.6, 3.0], "Retry Peek"],
 	"count": [preload("res://scripts/ui/rourke/count_cards.gd"), "Blackjack   ·   Card counting", [5.0, 4.0, 3.5], "Count shown"],
@@ -14,8 +15,22 @@ const TRICKS := {
 	"ace": [preload("res://scripts/ui/rourke/marked_ace.gd"), "Marked ace", [4.0, 3.0, 2.0], "Ace marked"],
 	"sweep": [preload("res://scripts/ui/rourke/chip_sweep.gd"), "Chip sweep", [4.4, 3.7, 3.1], "Path shown"],
 	"tabs": [preload("res://scripts/ui/rourke/pull_rows.gd"), "Pull Tabs", [2.8, 2.1, 1.6], "Best row lit"],
-	"edge": [preload("res://scripts/ui/rourke/edge_sort.gd"), "Baccarat   ·   Edge Sort", [4.2, 3.7, 3.2], "Marks stay lit"],
-	"post": [preload("res://scripts/ui/rourke/past_post.gd"), "Roulette   ·   Past Post", [2.9, 2.0, 1.35], "Number lit"],
+	"edge": [preload("res://scripts/ui/rourke/edge_sort.gd"), "Baccarat   ·   Edge Echo", [4.2, 3.7, 3.2], "Marks stay lit"],
+	"post": [preload("res://scripts/ui/rourke/past_post.gd"), "Roulette   ·   Late Money", [2.9, 2.0, 1.35], "Number lit"],
+	"golden_grab": [preload("res://scripts/ui/rourke/golden_grab.gd"), "Claw Machine   ·   Golden Grab", [5.7, 4.7, 4.0], "Wider grip"],
+	"bell_skip": [preload("res://scripts/ui/rourke/bell_skip.gd"), "Slots   ·   Bell Skip", [5.1, 4.7, 4.8], "Longer nudge"],
+	"silver_lining": [preload("res://scripts/ui/rourke/silver_lining.gd"), "Scratch Tickets   ·   Silver Lining", [4.3, 3.8, 3.3], "Thin foil"],
+	"stone_face": [preload("res://scripts/ui/rourke/stone_face.gd"), "Back-Room Hold’em   ·   Stone Face", [4.3, 4.7, 4.9], "Tell shown"],
+	"plus_one": [preload("res://scripts/ui/rourke/plus_one.gd"), "Blackjack   ·   Plus One", [4.9, 4.8, 4.7], "Low cards lit"],
+	"shoe_runner": [preload("res://scripts/ui/rourke/shoe_runner.gd"), "Baccarat   ·   Shoe Runner", [5.3, 5.1, 4.9], "Marks stay lit"],
+	"slip_it_in": [preload("res://scripts/ui/rourke/slip_it_in.gd"), "Video Poker   ·   Slip It In", [3.7, 3.1, 2.8], "Swap marked"],
+	"top_heavy": [preload("res://scripts/ui/rourke/top_heavy.gd"), "Quarter Falls   ·   Top Heavy", [4.6, 4.5, 4.5], "Softer tilt"],
+	"bank_shot": [preload("res://scripts/ui/rourke/bank_shot.gd"), "Craps   ·   Bank Shot", [4.1, 3.5, 3.0], "Wider ring"],
+	"gold_rush": [preload("res://scripts/ui/rourke/gold_rush.gd"), "Quarter Falls   ·   Gold Rush", [4.6, 4.0, 3.7], "Wider cup"],
+	"cup_switch": [preload("res://scripts/ui/rourke/cup_switch.gd"), "Craps   ·   Cup Switch", [3.7, 2.8, 2.1], "Star stays lit"],
+	"rotor_read": [preload("res://scripts/ui/rourke/rotor_read.gd"), "Roulette   ·   Rotor Read", [4.6, 4.1, 3.9], "Shorter trace"],
+	"pop_tabs": [preload("res://scripts/ui/rourke/pop_tabs.gd"), "Pull Tabs   ·   Pop the Tabs", [4.2, 3.7, 3.2], "Row marked"],
+	"steady_five": [preload("res://scripts/ui/rourke/steady_five.gd"), "Bar Dice   ·   Steady Five", [4.1, 3.7, 3.4], "Slower roll"],
 }
 const PRIMARY := Color("#20604e")
 const WAIT := Color("#314e72")
@@ -232,6 +247,8 @@ func _clear_game() -> void:
 
 func _pause_and_meter(paused: bool) -> void:
 	if game != null:
+		if paused and not game.paused and game is Special:
+			game.cancel_contact()
 		game.paused = paused or retrying or game.expired or (app.event_choice_resolution_pending and result.is_empty())
 		if game.duration > 0:
 			var before := header.meter * game.duration

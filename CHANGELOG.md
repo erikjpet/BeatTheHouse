@@ -7,6 +7,13 @@ All notable public release changes for Beat the House are recorded here.
 - Rooms, tables, the menu and Home run smoother and use less battery. The picture is unchanged. Art that stands still stays on the graphics chip, and a still screen no longer redraws itself.
 - Holding cards, changing a bet and finishing a payout respond faster. Blackjack no longer waits after the last card if you paused during the visit.
 
+- Rourke’s five-trick challenge and Endless Rush now draw from 24 games. Follow a switched cup, scratch through foil, steal a late roulette bet or hold a claw through the lift. Carried gear still helps once before the search.
+
+- Each Coin Pusher has a Rules button and a live guide. Vault Drop marks key pieces on the pile, counts them separately from full keys, and shows which door you can open and where the reward goes.
+
+- Coin Pusher cups sit lower so coins bounce through the pegs before a catch. Each catch can replay a coin and light up a bonus. Quarter Falls counts three catches, Jackpot Ridge relays drops between chutes, and Vault Drop pairs A and B. Watch the side drains and follow new prizes from the dispenser to the pile.
+- Vault Drop shows all nine doors. Push three key pieces into the tray for a key and three free drops. Pick a door and press Open to spend one key. Cash prizes wait in the tray for Collect.
+
 - All three Coin Pushers keep their original playfield, drop speed and nudge strength inside a glass cabinet on the casino floor. Coins fall when their support disappears. Holding Drop no longer releases a backlog of scheduled prizes all at once. The cabinet lights up new prizes and shows when bonus coins feed in.
 
 - Web rooms now play their full song even when a scenario changes tempo. Music carries through travel until the next room is ready. Clicking empty space leaves the current song and its effects playing.

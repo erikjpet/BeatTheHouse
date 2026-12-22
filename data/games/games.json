@@ -3923,7 +3923,7 @@
         "back_plate_gap": 400,
         "drop_y": 73000,
         "drop_z": 24000,
-        "gutter_x": 4400
+        "gutter_x": 5100
       },
       "stroke": {
         "period_ticks": 240,
@@ -3945,8 +3945,9 @@
           {"x": 16000, "z": 6000, "r": 800}, {"x": 28000, "z": 6000, "r": 800}, {"x": 40000, "z": 6000, "r": 800}, {"x": 52000, "z": 6000, "r": 800}, {"x": 64000, "z": 6000, "r": 800}, {"x": 76000, "z": 6000, "r": 800}, {"x": 88000, "z": 6000, "r": 800}
         ],
         "targets": [
-          {"id": "quarter_tokens_left", "label": "+3", "x": 25000, "z": 24500, "mouth_radius": 1200, "cup_depth": 5200, "cooldown_ticks": 90, "render_style": "quarter_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 3}},
-          {"id": "quarter_tokens_right", "label": "+5", "x": 85000, "z": 24500, "mouth_radius": 900, "cup_depth": 5600, "cooldown_ticks": 120, "render_style": "quarter_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 5}}
+          {"id": "quarter_tokens_left", "label": "1", "x": 22000, "z": 20000, "mouth_radius": 2500, "cup_depth": 5200, "cooldown_ticks": 60, "render_style": "quarter_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 1, "lamp": 1}},
+          {"id": "quarter_tokens_center", "label": "1", "x": 52000, "z": 14000, "mouth_radius": 2550, "cup_depth": 5200, "cooldown_ticks": 60, "render_style": "quarter_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 1, "lamp": 1}},
+          {"id": "quarter_tokens_right", "label": "1", "x": 82000, "z": 20000, "mouth_radius": 2500, "cup_depth": 5200, "cooldown_ticks": 60, "render_style": "quarter_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 1, "lamp": 1}}
         ],
         "release_interval_ticks": 20,
         "chain_depth_cap": 3,
@@ -4043,7 +4044,7 @@
             "back_plate_gap": 400,
             "drop_y": 73000,
             "drop_z": 24000,
-            "gutter_x": 4000
+            "gutter_x": 7800
           },
           "stroke": {"period_ticks": 240, "ramp_ticks": 24, "profile": "cosine"},
           "apparatus": {
@@ -4059,7 +4060,11 @@
               {"x": 18500, "z": 16000, "r": 750}, {"x": 31500, "z": 16000, "r": 750}, {"x": 44500, "z": 16000, "r": 750}, {"x": 57500, "z": 16000, "r": 750}, {"x": 70500, "z": 16000, "r": 750}, {"x": 83500, "z": 16000, "r": 750},
               {"x": 12000, "z": 8000, "r": 750}, {"x": 25000, "z": 8000, "r": 750}, {"x": 38000, "z": 8000, "r": 750}, {"x": 51000, "z": 8000, "r": 750}, {"x": 64000, "z": 8000, "r": 750}, {"x": 77000, "z": 8000, "r": 750}, {"x": 90000, "z": 8000, "r": 750}
             ],
-            "targets": [{"id": "ridge_tokens_left", "label": "+5", "x": 7500, "z": 11500, "mouth_radius": 1750, "cup_depth": 5600, "cooldown_ticks": 90, "render_style": "ridge_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 5}}, {"id": "ridge_tokens_right", "label": "+3", "x": 88000, "z": 19500, "mouth_radius": 2200, "cup_depth": 5200, "cooldown_ticks": 180, "render_style": "ridge_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 3}}],
+            "targets": [
+              {"id": "ridge_tokens_left", "label": "1", "x": 21700, "z": 27000, "mouth_radius": 2950, "cup_depth": 5200, "cooldown_ticks": 112, "render_style": "ridge_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 1, "lamp": 1, "relay": 2}},
+              {"id": "ridge_tokens_center", "label": "2", "x": 47500, "z": 26500, "mouth_radius": 2050, "cup_depth": 5200, "cooldown_ticks": 112, "render_style": "ridge_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 1, "lamp": 2, "relay": 3}},
+              {"id": "ridge_tokens_right", "label": "3", "x": 74100, "z": 27000, "mouth_radius": 2850, "cup_depth": 5200, "cooldown_ticks": 112, "render_style": "ridge_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 1, "lamp": 4, "relay": 1}}
+            ],
             "release_interval_ticks": 20,
             "chain_depth_cap": 3,
             "chain_coin_cap": 60,
@@ -4089,7 +4094,7 @@
             "back_plate_gap": 400,
             "drop_y": 73000,
             "drop_z": 24000,
-            "gutter_x": 4400
+            "gutter_x": 8300
           },
           "stroke": {"period_ticks": 240, "ramp_ticks": 24, "profile": "cosine"},
           "apparatus": {
@@ -4107,7 +4112,12 @@
               {"x": 16000, "z": 12500, "r": 800}, {"x": 28000, "z": 12500, "r": 800}, {"x": 40000, "z": 12500, "r": 800}, {"x": 52000, "z": 12500, "r": 800}, {"x": 64000, "z": 12500, "r": 800}, {"x": 76000, "z": 12500, "r": 800}, {"x": 88000, "z": 12500, "r": 800},
               {"x": 10000, "z": 6000, "r": 800}, {"x": 22000, "z": 6000, "r": 800}, {"x": 34000, "z": 6000, "r": 800}, {"x": 46000, "z": 6000, "r": 800}, {"x": 58000, "z": 6000, "r": 800}, {"x": 70000, "z": 6000, "r": 800}, {"x": 82000, "z": 6000, "r": 800}, {"x": 94000, "z": 6000, "r": 800}
             ],
-            "targets": [{"id": "vault_tokens_left", "label": "+5", "x": 6800, "z": 15500, "mouth_radius": 900, "cup_depth": 5600, "cooldown_ticks": 90, "render_style": "vault_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 5}}, {"id": "vault_tokens_right", "label": "+4", "x": 92000, "z": 28500, "mouth_radius": 1800, "cup_depth": 5400, "cooldown_ticks": 180, "render_style": "vault_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 4}}],
+            "targets": [
+              {"id": "vault_tokens_left", "label": "A", "x": 22000, "z": 25500, "mouth_radius": 2400, "cup_depth": 5200, "cooldown_ticks": 60, "render_style": "vault_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 1, "lamp": 1}},
+              {"id": "vault_tokens_inner_left", "label": "B", "x": 40000, "z": 19000, "mouth_radius": 2200, "cup_depth": 5200, "cooldown_ticks": 60, "render_style": "vault_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 1, "lamp": 2}},
+              {"id": "vault_tokens_inner_right", "label": "A", "x": 64000, "z": 19000, "mouth_radius": 2200, "cup_depth": 5200, "cooldown_ticks": 60, "render_style": "vault_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 1, "lamp": 1}},
+              {"id": "vault_tokens_right", "label": "B", "x": 82000, "z": 25500, "mouth_radius": 2400, "cup_depth": 5200, "cooldown_ticks": 60, "render_style": "vault_bonus_cup", "reward": {"kind": "drop_multiplier", "count": 1, "lamp": 2}}
+            ],
             "release_interval_ticks": 20,
             "chain_depth_cap": 3,
             "chain_coin_cap": 60,
@@ -4119,7 +4129,7 @@
           "coins": {"radius": 2350, "height": 950, "mass": 1000, "value": 1, "drop_cost": 1},
           "ceiling": 600,
           "economy": {"documented_ev_band": [0.72, 0.94]},
-          "sub_game": {"feature_kind": "fragment", "feature_mass": 1800, "fragment_floor": 3, "key_streak_goal": 3, "key_streak_bonus_tokens": 6, "future_custom_apparatus": {}}
+          "sub_game": {"feature_kind": "fragment", "feature_mass": 1800, "fragment_floor": 3, "key_streak_goal": 3, "key_streak_bonus_tokens": 3, "future_custom_apparatus": {}}
         }
       },
       "economy": {"documented_ev_band": [0.72, 0.94]},
@@ -4159,7 +4169,7 @@
           "opening_fragment_count": 6,
 		  "fragment_floor": 3,
 		  "key_streak_goal": 3,
-          "key_streak_bonus_tokens": 6,
+          "key_streak_bonus_tokens": 3,
           "schedule_count": 16,
           "spawn_gap_min": 2,
           "spawn_gap_max": 5,
@@ -4175,7 +4185,7 @@
             {"kind": "cash", "cash": 8, "count": 2},
             {"kind": "cash", "cash": 18, "count": 1},
             {"kind": "cash", "cash": 35, "count": 1},
-            {"kind": "fragment_refund", "fragments": 2, "count": 2},
+            {"kind": "fragment_refund", "fragments": 1, "count": 2},
             {"kind": "item", "item_id": "lucky_penny", "count": 1},
             {"kind": "jackpot", "count": 1},
             {"kind": "reset", "count": 1}
@@ -4185,7 +4195,7 @@
             "building_200": [29.40, 30.40],
             "fat_300": [40.50, 41.50]
           },
-          "vault_ev_basis": "Cash-only expected value per spent fragment before item and fragment-refund option value."
+          "vault_ev_basis": "Cash-only expected value per spent key before item and key-refund option value."
         }
       },
       "phase_steps": 12,
