@@ -10,6 +10,7 @@ const DROP_ACTION := "drop_quarter"
 const DROP_CHARGE_ACTION := "coin_pusher_drop_charge"
 const NUDGE_ACTION := "nudge_machine"
 const COLLECT_ACTION := "coin_pusher_collect"
+const RULES_ACTION := "coin_pusher_rules"
 const SKILL_STOP_ACTION := "coin_pusher_skill_stop"
 const CARRIAGE_LEFT_ACTION := "coin_pusher_carriage_left"
 const CARRIAGE_RIGHT_ACTION := "coin_pusher_carriage_right"
@@ -328,6 +329,18 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 
 
 func surface_action_command(surface_action: String, _index: int, _confirm_requested: bool, _ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
+	# The rules card belongs only to this visit. It never pauses the motor or submits a wager.
+	if surface_action == RULES_ACTION:
+		var opened := not bool(_ui_state.get("coin_pusher_rules_open", false))
+		_ui_state["coin_pusher_rules_open"] = opened
+		_ui_state.erase("coin_pusher_drop_charge_started_tick")
+		_ui_state["coin_pusher_drop_charge_count"] = 0
+		return GameModule.surface_command({
+			"handled": true, "ui_state": _ui_state, "preserve_surface_ui_state": true,
+			"surface_state_patch": {"coin_pusher_rules_open": opened, "coin_pusher_drop_charge_count": 0},
+		}, true)
+	if _ui_state.get("coin_pusher_rules_open", false):
+		return GameModule.surface_command({"handled": true}, true)
 	var debug_action_timing := bool(_ui_state.get("coin_pusher_debug_profile_stages", false))
 	var debug_action_started_usec := Time.get_ticks_usec() if debug_action_timing else 0
 	var debug_action_stage_started_usec := debug_action_started_usec
@@ -374,6 +387,7 @@ func surface_action_command(surface_action: String, _index: int, _confirm_reques
 		if cell_index < 0 or cell_index >= cells.size() or bool((cells[cell_index] as Dictionary).get("opened", false)):
 			return GameModule.surface_command({"handled": true, "message": "That vault cell is unavailable."}, true)
 		machine["vault_selected_cell"] = cell_index
+		live_session.erase("door_result")
 		_write_live_durable(run_state, environment, machine, false)
 		return GameModule.surface_command({"handled": true, "environment_changed": true, "preserve_surface_ui_state": true, "surface_state_patch": _v3_headless_surface_state(machine, run_state, environment)}, true)
 	if surface_action == "coin_pusher_nudge":
@@ -467,6 +481,7 @@ func surface_action_ui_state_keys() -> Array:
 	# Keep diagnostic requests and charge state in the compact context.
 	return [
 		"coin_pusher_debug_profile_stages",
+		"coin_pusher_rules_open",
 		"coin_pusher_drop_charge_started_tick",
 		"coin_pusher_drop_charge_count",
 	]
@@ -477,6 +492,8 @@ func surface_pointer_uses_lightweight_ui_state(surface_action: String) -> bool:
 
 
 func surface_pointer_command(surface_action: String, _index: int, phase: String, board_position: Vector2, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
+	if ui_state.get("coin_pusher_rules_open", false):
+		return GameModule.surface_command({"handled": true}, true)
 	if not surface_action in [CARRIAGE_DRAG_ACTION, DROP_CHARGE_ACTION]:
 		return {"handled": false}
 	if _machine_busy(environment):
@@ -556,7 +573,7 @@ func _selected_nozzle_id(machine: Dictionary, simulation: Dictionary) -> String:
 
 
 func _native_surface_actions(machine: Dictionary) -> Array:
-	var result: Array = ["coin_pusher_drop", DROP_CHARGE_ACTION]
+	var result: Array = ["coin_pusher_drop", DROP_CHARGE_ACTION, RULES_ACTION]
 	if _apparatus_type(machine) == "hole_set":
 		var apparatus: Dictionary = _definition_for_machine(machine).get("apparatus", {})
 		var holes: Array = apparatus.get("holes", []) if typeof(apparatus.get("holes", [])) == TYPE_ARRAY else []
@@ -1301,7 +1318,7 @@ func _feature_hardware_descriptor(machine: Dictionary, vault_views: Dictionary) 
 			"selected": not opened and cell_index == int(machine.get("vault_selected_cell", 0)),
 			"lit": bool(cell.peeked), "opened": opened, "font_size": 10 if label.length() >= 3 else 12,
 		})
-	controls.append({"rect": Rect2(354, 393, 65, 25), "label": "NEW SET" if complete else "OPEN",
+	controls.append({"rect": Rect2(354, 393, 65, 25), "label": "NEW SET" if complete else "OPEN %d" % (int(machine.get("vault_selected_cell", 0)) + 1),
 		"action": VAULT_START_ACTION if complete else VAULT_OPEN_ACTION, "lit": keys > 0})
 	controls.append({"rect": Rect2(420, 393, 53, 25), "label": "X-RAY", "action": VAULT_PEEK_ACTION})
 	result["panels"] = [{"rect": Rect2(52, 392, 422, 27), "controls": controls}]
@@ -1388,6 +1405,7 @@ func _v3_headless_surface_state(machine: Dictionary, run_state: RunState = null,
 		"surface_action_catalog_key": _surface_action_catalog_key(machine, run_state, environment, ui_state),
 		"surface_action_stake_view": _surface_action_stake_view(run_state, environment),
 		"coin_pusher_alive_cabinet": true,
+		"coin_pusher_rules_open": bool(ui_state.get("coin_pusher_rules_open", false)),
 		"coin_pusher_solver_schema": str(simulation.get("schema", "")),
 		"coin_pusher_solver_version": int(simulation.get("version", 0)),
 		"coin_pusher_body_count": (simulation.get("bodies", []) as Array).size(),
@@ -1664,7 +1682,7 @@ func _machine_goal_state(machine: Dictionary, simulation: Dictionary) -> Diction
 			return {
 				"id": "vault_keys",
 				"title": "JACKPOT  $%d" % int(variation_state.get("meter_value", 0)),
-				"instruction": "3 PIECES MAKE 1 KEY. PICK A DOOR AND PRESS OPEN.",
+				"instruction": "%d PIECES MAKE 1 KEY. PICK A DOOR AND PRESS OPEN." % target,
 				"progress": clampi(int(variation_state.get("key_streak_progress", 0)), 0, target),
 				"target": target,
 				"bonus_tokens": maxi(0, int(_variation_config(variation_id).get("key_streak_bonus_tokens", 3))),
@@ -1692,6 +1710,7 @@ func _coin_pusher_action_bindings(machine: Dictionary, simulation: Dictionary, t
 		COLLECT_ACTION: {"label": "COLLECT", "enabled": not tray.is_empty()},
 		"coin_pusher_nudge": {"label": "NUDGE", "enabled": run_state != null and not run_state.challenge_cheat_actions_disabled()},
 	}
+	result[RULES_ACTION] = {"label": "RULES", "enabled": true}
 	result.merge(_apparatus_action_bindings(machine, simulation), true)
 	if result.has(VAULT_PEEK_ACTION):
 		result[VAULT_PEEK_ACTION]["enabled"] = run_state != null and run_state.inventory.has("xray_glasses") and not run_state.challenge_cheat_actions_disabled() and not VaultDropScript.unopened_cell_indices(_variation_state(machine)).is_empty()
@@ -1699,7 +1718,7 @@ func _coin_pusher_action_bindings(machine: Dictionary, simulation: Dictionary, t
 	var locked := bool(machine.get("locked_down", false))
 	for action_id in result.keys():
 		var binding: Dictionary = result[action_id]
-		if busy or (locked and str(action_id) != COLLECT_ACTION):
+		if str(action_id) != RULES_ACTION and (busy or (locked and str(action_id) != COLLECT_ACTION)):
 			binding["enabled"] = false
 	if result.has(VAULT_PEEK_ACTION) and (run_state == null or not run_state.inventory.has("xray_glasses")):
 		(result[VAULT_PEEK_ACTION] as Dictionary)["enabled"] = false
@@ -1992,6 +2011,7 @@ func _collect_surface_command(run_state: RunState, environment: Dictionary, mach
 	if debug_action_timing:
 		_last_action_timing_usec["collect_solver"] = Time.get_ticks_usec() - debug_stage_started_usec
 		debug_stage_started_usec = Time.get_ticks_usec()
+	machine.live_session.erase("door_result")
 	var cash := _ledger_value(tray)
 	var items: Array = collected.get("items", []) if typeof(collected.get("items", [])) == TYPE_ARRAY else []
 	var message := "The tray is empty." if tray.is_empty() else "You collect $%d from %d tray pieces." % [cash, tray.size()]
@@ -2101,7 +2121,7 @@ func _catch_coin(machine: Dictionary, event: Dictionary, reward: Dictionary) -> 
 			"parent_body_id": str(event.get("body_id", "")), "bonus_origin": true,
 		}, count)
 	var session: Dictionary = machine.live_session
-	var hit := {"tick": int(event.get("tick", simulation.tick)), "id": str(event.target_id),
+	var hit := {"tick": int(event.get("tick", simulation.tick)), "id": str(event.target_id), "lamp": int(reward.get("lamp", 0)),
 		"count": returned, "depth": depth, "extra": extra, "relay": relay}
 	var hits: Dictionary = session.get("cup_hits", {}).duplicate()
 	hits[hit.id] = hit
@@ -2198,7 +2218,7 @@ func _consume_physics_events(run_state: RunState, machine: Dictionary, events: A
 					_enqueue_feature_bonus(machine, keys * int(vault_config.get("key_streak_bonus_tokens", 3)), "vault_key_streak")
 				machine["last_message"] = vault_state.last_feature_message
 				machine.live_session["door_result"] = {"tick": int(_simulation(machine).tick),
-					"caption": "KEY READY   PICK A DOOR + OPEN" if keys > 0 else "KEY PIECES   %d / %d" % [vault_state.key_streak_progress, target]}
+					"caption": "KEY READY   +%d FREE DROPS   PICK A DOOR" % int(vault_config.get("key_streak_bonus_tokens", 3)) if keys > 0 else "PIECE SAVED    %d / %d    %d TO GO" % [vault_state.key_streak_progress, target, target - int(vault_state.key_streak_progress)]}
 	for rider_value in riders:
 		if typeof(rider_value) != TYPE_DICTIONARY:
 			continue
@@ -2848,19 +2868,22 @@ func _resolve_vault_action(action_id: String, run_state: RunState, environment: 
 	var message := str(outcome.get("message", state.get("last_feature_message", "Vault moved.")))
 	var caption := "NEW VAULT   PICK A DOOR"
 	if action_id == VAULT_OPEN_ACTION:
-		var award := "METER RESET"
+		var award := "RESET   JACKPOT BACK TO $%d" % int(state.get("meter_value", 0))
 		if cash > 0:
 			award = ("JACKPOT  " if outcome.jackpot else "") + "$%d TO TRAY   PRESS COLLECT" % cash
 		elif not items.is_empty():
 			award = str(items.front()).capitalize().to_upper() + " TO INVENTORY"
 		elif int(outcome.fragment_refund) > 0:
-			award = "+%d KEYS" % int(outcome.fragment_refund)
+			award = "+1 KEY" if int(outcome.fragment_refund) == 1 else "+%d KEYS" % int(outcome.fragment_refund)
 		caption = "DOOR %d   %s" % [cell_index + 1, award]
 	elif action_id == VAULT_PEEK_ACTION:
 		caption = "X-RAY   %d   %s" % [cell_index + 1, str(VaultDropScript.views(state).cells[cell_index].label).to_upper()]
 	elif action_id == VAULT_STOP_ACTION:
 		caption = "KEYS SAVED"
-	machine.live_session["door_result"] = {"tick": int(_simulation(machine).tick), "caption": caption, "door": cell_index}
+	machine.live_session["door_result"] = {
+		"tick": int(_simulation(machine).tick), "caption": caption, "door": cell_index,
+		"opened": action_id == VAULT_OPEN_ACTION,
+	}
 	machine["last_message"] = message
 	# Doors, peeks and resets are not paid drops. Do not advance the prize schedule.
 	if cash > 0:

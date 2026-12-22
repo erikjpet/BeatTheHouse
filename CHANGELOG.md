@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Each Coin Pusher has a Rules button and a live guide. Vault Drop marks key pieces on the pile, counts them separately from full keys, and shows which door you can open and where the reward goes.
+
 - Coin Pusher cups sit lower so coins bounce through the pegs before a catch. Each catch can replay a coin and light up a bonus. Quarter Falls counts three catches, Jackpot Ridge relays drops between chutes, and Vault Drop pairs A and B. Watch the side drains and follow new prizes from the dispenser to the pile.
 - Vault Drop shows all nine doors. Push three key pieces into the tray for a key and three free drops. Pick a door and press Open to spend one key. Cash prizes wait in the tray for Collect.
 

@@ -147,6 +147,14 @@ func _check_pusher(app: FoundationMain) -> String:
 	var machine := game._ensure_live_machine(app.run_state, app.run_state.current_environment)
 	var margin := int(machine.alarm_tolerance_remaining)
 	var cash := app.run_state.bankroll
+	var pending := game._queued_drop_count(machine)
+	app._on_game_surface_action("coin_pusher_rules", -1)
+	if not app.game_surface_ui_state.get("coin_pusher_rules_open", false):
+		return "The pusher rules did not open."
+	app._on_game_surface_action("coin_pusher_drop", -1)
+	app._on_game_surface_action("coin_pusher_rules", -1)
+	if app.game_surface_ui_state.get("coin_pusher_rules_open", false) or game._queued_drop_count(machine) != pending or app.run_state.bankroll != cash:
+		return "Closing the cabinet rules should return to play without dropping a coin."
 	app._on_game_surface_action("coin_pusher_nudge", -1)
 	if int(machine.alarm_tolerance_remaining) >= margin or app.run_state.bankroll != cash:
 		return "A nudge should spend tilt tolerance without starting a wager."

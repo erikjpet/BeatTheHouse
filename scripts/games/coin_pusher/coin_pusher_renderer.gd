@@ -143,7 +143,15 @@ func draw(surface, state: Dictionary) -> bool:
 	if not _prepare_hardware_cache(surface, state):
 		_draw_hardware(surface, state, colors)
 	skin.hardware_feedback(surface, state, _entry_hardware_layout(state))
-	_register_hardware_hits(surface, state)
+	var reading := bool(state.get("coin_pusher_rules_open", false))
+	var rules_hover := _hardware_hovered(surface, state, CoinPusherGame.RULES_ACTION)
+	skin.rocker(surface, Cabinet.RULES, "RULES", reading or rules_hover, true)
+	if reading:
+		# The card is the sole hit target. Closing it cannot fire the control underneath.
+		surface.surface_add_exact_hit(Rect2(Vector2.ZERO, DESIGN_SIZE), CoinPusherGame.RULES_ACTION)
+	else:
+		surface.surface_add_exact_hit(Cabinet.RULES, CoinPusherGame.RULES_ACTION)
+		_register_hardware_hits(surface, state)
 	stage_started_usec = _capture_perf_stage("hardware", stage_started_usec, capture_stages)
 	surface.surface_end_design_space()
 	_capture_perf_stage("end_design_space", stage_started_usec, capture_stages)
@@ -370,6 +378,8 @@ func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Di
 		apron_left.y = minf(apron_left.y, PLAYFIELD_RECT.end.y)
 		_draw_payout_edge_face(surface, lip_left, lip_right, apron_left, Vector2(lip_right.x, apron_left.y), colors)
 	if draw_bodies:
+		if state.get("coin_pusher_variation_id") == "vault_drop":
+			skin.vault_meters(surface, state)
 		_draw_delivery_targets(surface, state, apparatus, geometry, false)
 		_draw_interpolated_bodies(surface, state, colors, cabinet)
 		_draw_delivery_targets(surface, state, apparatus, geometry, true)
@@ -656,11 +666,7 @@ func _draw_feature_marker(surface, state: Dictionary, feature: Dictionary, label
 				surface.draw_rect(badge, Cabinet.RED if puck == "dud" else Cabinet.MINT if puck == "multiplier" else Cabinet.GOLD)
 				surface.surface_label_centered_plain(tag, badge, 10, Cabinet.DARK)
 			elif state.get("coin_pusher_variation_id") == "vault_drop":
-				var key := point + Vector2(3, 9)
-				surface.draw_line(key, key + Vector2(12, 0), Cabinet.MINT, 4)
-				surface.draw_line(key + Vector2(10, 0), key + Vector2(10, 5), Cabinet.MINT, 3)
-				surface.draw_circle(key, 5, Cabinet.MINT)
-				surface.draw_circle(key, 2, Cabinet.DARK)
+				skin.key_tag(surface, point + Vector2(6, 10))
 			return
 	var kind := str(feature.get("kind", ""))
 	var label := str(labels.get(kind, kind.left(1).to_upper()))
@@ -771,7 +777,7 @@ func _hardware_enabled_signature(bindings: Dictionary, hardware_catalog: Array) 
 
 func _hardware_cache_signature(state: Dictionary, hover_action: String, enabled_signature: int) -> String:
 	# Exclude coin-bed serials from static hardware cache keys.
-	return "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%d|%s|%s|%d|%d|%d|%d|%d|%d" % [
+	return "%s|%d|%d|%d|%d|%d|%d|%d|%d|%d|%d|%s|%d|%s|%s|%d|%d|%d|%d|%d|%d" % [
 		str(state.get("coin_pusher_static_content_key", "")),
 		int(state.get("coin_pusher_carriage_x", 0)),
 		int(state.get("coin_pusher_selected_hole", 0)),
@@ -781,6 +787,7 @@ func _hardware_cache_signature(state: Dictionary, hover_action: String, enabled_
 		int(state.get("coin_pusher_tray_count", 0)),
 		int(state.get("coin_pusher_tray_value", 0)),
 		1 if bool(state.get("coin_pusher_locked", false)) else 0,
+		1 if bool(state.get("coin_pusher_rules_open", false)) else 0,
 		enabled_signature,
 		hover_action,
 		int(state.get("coin_pusher_vault_selected_cell", 0)),
@@ -1191,13 +1198,16 @@ func _draw_hardware(surface, state: Dictionary, colors: Dictionary) -> void:
 	skin.tray(surface, state, _hardware_hovered(surface, state, "coin_pusher_collect"))
 	var variant := str(state.get("coin_pusher_variation_id", ""))
 	if variant != "vault_drop":
-		var hint := "Slide to aim. Stop the shelf to stack coins."
+		var hint := "Slide to aim. Coins pay at the front. Press COLLECT for prizes."
 		if variant == "jackpot_ridge":
-			hint = "Choose a chute. Nudge to clear a jam."
+			hint = "Choose a chute. LOCK holds your multiplier. Nudge a DUD free."
 		surface.surface_label_centered_plain(hint, Rect2(55, 393, 415, 24), 13, Cabinet.WHITE)
 	skin.plunger(surface, state, colors, _binding_enabled(bindings, "coin_pusher_nudge"), _hardware_hovered(surface, state, "coin_pusher_nudge"))
 	skin.cap(surface,Cabinet.EXIT,"LEAVE","",colors.trim,true,_hardware_hovered(surface,state,"surface_back"))
 	_draw_feature_hardware(surface, state, bindings, colors)
+	# Retained rails and chutes are on a child canvas above the playfield.
+	if state.get("coin_pusher_rules_open", false):
+		skin.rules_card(surface, state)
 
 
 func _draw_feature_hardware(surface, state: Dictionary, bindings: Dictionary, colors: Dictionary) -> void:
@@ -1348,7 +1358,7 @@ func _hardware_catalog(state: Dictionary) -> Array:
 	]
 	if cache_key == _hardware_catalog_cache_key:
 		return _hardware_catalog_cache
-	var result: Array = ["surface_back","coin_pusher_drop", "coin_pusher_drop_charge", "coin_pusher_skill_stop", "coin_pusher_collect", "coin_pusher_nudge"]
+	var result: Array = ["surface_back", CoinPusherGame.RULES_ACTION, "coin_pusher_drop", "coin_pusher_drop_charge", "coin_pusher_skill_stop", "coin_pusher_collect", "coin_pusher_nudge"]
 	if str(apparatus.get("type", "rail_slot")) == "hole_set":
 		for hole_index in range((apparatus.get("holes", []) as Array).size() if typeof(apparatus.get("holes", [])) == TYPE_ARRAY else 0):
 			result.append("coin_pusher_hole_%d" % hole_index)
