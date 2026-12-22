@@ -613,6 +613,9 @@ func _check_blackjack_redeal_after_payout() -> void:
 		return
 	if not canvas.surface_action_is_blocked(DEAL):
 		_fail(GAME, "Deal is enabled while the previous payout is still on the table")
+	# After a pause the simulation runs behind the cards and chips.
+	if app._sealed_action_host_needs_auto_tick(1):
+		_fail(GAME, "the table prepares an action on every frame of a payout")
 	var chips := app.run_state.grand_casino_chips
 	canvas._activate_surface_at_position(position, false)
 	if app.run_state.grand_casino_chips != chips or _incomplete():

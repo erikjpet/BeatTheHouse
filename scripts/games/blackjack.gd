@@ -1719,7 +1719,7 @@ func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environm
 	return _blackjack_auto_tick_predicate(ui_state, run_state, environment, table, _surface_time_for_count(ui_state), bool(ui_state.get("reduce_motion", false)))
 
 
-func _blackjack_host_needs_auto_tick(surface_time_msec: int, run_state: RunState, environment: Dictionary, reduce_motion: bool = false) -> bool:
+func _blackjack_host_needs_auto_tick(surface_time_msec: int, run_state: RunState, environment: Dictionary, reduce_motion: bool = false, presentation_msec: int = -1) -> bool:
 	var table: Dictionary = _peek_table_state(environment)
 	if table.is_empty():
 		return false
@@ -1732,7 +1732,7 @@ func _blackjack_host_needs_auto_tick(surface_time_msec: int, run_state: RunState
 		if typeof(last_result) != TYPE_DICTIONARY or (last_result as Dictionary).is_empty():
 			return false
 		var timer := GameModule.table_round_timer_status_peek(table, surface_time_msec, "Next hand")
-		return bool(timer.get("active", false)) and _blackjack_auto_tick_predicate({}, run_state, environment, table, surface_time_msec, reduce_motion)
+		return bool(timer.get("active", false)) and _blackjack_auto_tick_predicate({}, run_state, environment, table, surface_time_msec, reduce_motion, presentation_msec)
 	var ledger: Dictionary = ledger_value as Dictionary
 	var pending_value: Variant = ledger.get("pending_delivery", null)
 	if typeof(pending_value) == TYPE_DICTIONARY and not (pending_value as Dictionary).is_empty():
@@ -1740,10 +1740,14 @@ func _blackjack_host_needs_auto_tick(surface_time_msec: int, run_state: RunState
 	var session_value: Variant = ledger.get("session", null)
 	if typeof(session_value) != TYPE_DICTIONARY:
 		return false
-	return _blackjack_auto_tick_predicate(session_value as Dictionary, run_state, environment, table, surface_time_msec, reduce_motion)
+	return _blackjack_auto_tick_predicate(session_value as Dictionary, run_state, environment, table, surface_time_msec, reduce_motion, presentation_msec)
 
 
-func _blackjack_auto_tick_predicate(session: Dictionary, run_state: RunState, environment: Dictionary, table: Dictionary, now_msec: int, reduce_motion: bool = false) -> bool:
+## This runs every frame, and surface_auto_action_command() only when it says
+## so. Both have to read the cards' own clock, or the table prepares a whole
+## action each frame that the command then turns down.
+func _blackjack_auto_tick_predicate(session: Dictionary, run_state: RunState, environment: Dictionary, table: Dictionary, now_msec: int, reduce_motion: bool = false, presentation_msec: int = -1) -> bool:
+	presentation_msec = _blackjack_presentation_time_msec(session, maxi(now_msec, presentation_msec))
 	var follow_visual_timing := not reduce_motion and _ordinary_blackjack_presentation(run_state, environment)
 	var animation_scale := run_state.drunk_time_scale() if follow_visual_timing else 1.0
 	var raw_challenge: Variant = session.get("count_challenge", {})
@@ -1758,7 +1762,7 @@ func _blackjack_auto_tick_predicate(session: Dictionary, run_state: RunState, en
 		if _tutorial_grand_casino_manual_settlement(run_state, environment):
 			return false
 		if bool(session.get("presentation_timing_enforced", false)):
-			if _deal_presentation_active(session, now_msec, animation_scale, follow_visual_timing):
+			if _deal_presentation_active(session, presentation_msec, animation_scale, follow_visual_timing):
 				return false
 			if _count_settlement_bubbles_pending(session, now_msec):
 				return false
@@ -1767,8 +1771,7 @@ func _blackjack_auto_tick_predicate(session: Dictionary, run_state: RunState, en
 		return false
 	if run_state != null and (run_state.is_tutorial_run() or run_state.is_rourke_practice()):
 		return false
-	var presentation_msec := _blackjack_presentation_time_msec(session, now_msec) if follow_visual_timing else now_msec
-	if _blackjack_table_motion_active(table, presentation_msec, animation_scale):
+	if _blackjack_table_motion_active(table, presentation_msec if follow_visual_timing else now_msec, animation_scale):
 		return false
 	var timer := GameModule.table_round_timer_status_peek(table, now_msec, "Next hand")
 	if bool(timer.get("active", false)):
