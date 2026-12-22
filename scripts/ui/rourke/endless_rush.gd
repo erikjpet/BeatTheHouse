@@ -65,15 +65,18 @@ func _next() -> void:
 		if _bag.back() == trick:
 			_bag.push_front(_bag.pop_back())
 		# Ease in, then mix a few breathers into the faster circuits.
-		var levels := [0, 1, 1, 1] if streak < 2 * _bag.size() else [1, 1]
-		var opener := streak == 0
-		if opener:
-			levels.append(1)
-		while levels.size() < _bag.size() - int(opener):
-			levels.append(2)
-		_levels = _rng.shuffled(levels)
-		if opener:
-			_levels.append(0)
+		# Keep the opening handful approachable as the pack grows.
+		# Both piles pop from the back, so build the speed curve in reverse.
+		for i in range(_bag.size() - 1, -1, -1):
+			var win_count := streak + i
+			if win_count < 3:
+				_levels.append(win_count / 2)
+			elif win_count < 9:
+				_levels.append(_rng.pick([0, 1, 1, 2]))
+			elif win_count < 24:
+				_levels.append(_rng.pick([0, 1, 1, 2, 2]))
+			else:
+				_levels.append(_rng.pick([1, 2, 2, 2]))
 	_play_board(_bag.pop_back(), _levels.pop_back(), "", _rng.randi_range(1, 2147483646))
 
 

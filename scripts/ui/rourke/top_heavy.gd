@@ -9,6 +9,8 @@ var shift := 0.0
 var lean := 0.0
 var limit := 0.0
 var travel := 0.0
+var origin := Vector2.ZERO
+var sliding := false
 
 
 func deal() -> void:
@@ -29,11 +31,33 @@ func next_tilt() -> void:
 	travel = 0
 	shift = 0
 	lean = 0
-	cue("Catch the lean!", "Tap the side it leans toward.  1 left   ·   2 right", ["Left", "Right"])
+	cue("Catch the lean!", "Slide the base or tap toward the lean.  1 left   ·   2 right", ["Left", "Right"])
 
 
 func target_at(p: Vector2) -> int:
 	return int(p.x >= 360)
+
+
+func touch(p: Vector2) -> void:
+	origin = p
+	sliding = absf(p.x - base) <= 60 and p.y >= 119
+	if not sliding:
+		super(p)
+
+
+func drag(p: Vector2) -> void:
+	if sliding and absf(origin.x - p.x) > 31:
+		sliding = false
+		play(int(p.x > origin.x))
+
+
+func lift(p: Vector2) -> void:
+	if sliding:
+		sliding = false
+		if absf(p.x - origin.x) > 16:
+			play(int(p.x > origin.x))
+		else:
+			play(target_at(p))
 
 
 func press(i: int) -> void:
@@ -65,7 +89,7 @@ func paint_board() -> void:
 	var y := 184 - 6 * caught
 	Art.wash(self, Rect2(25, y + 3, 670, 30), GOLD, Art.COPPER)
 	var d := turns[mini(caught, turns.size() - 1)]
-	var u := base - (0 if still or caught == 0 else turns[caught-1] * 108 * (1.0 - smoothstep(0, 0.16, travel)))
+	var u: float = base - (0 if still or caught == 0 else turns[caught-1] * 108 * (1.0 - smoothstep(0, 0.16, travel)))
 	var tint := PINK if lean > 0.72 or (done and not won) else MINT
 	draw_rect(Rect2(u - limit, y - 6, limit * 2, 19), INK)
 	draw_rect(Rect2(u - limit, y - 5, limit * 2, 16), tint, false, 3)

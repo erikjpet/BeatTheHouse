@@ -19,6 +19,7 @@ var _rng := RngStream.new()
 var _still := false
 var _clock := 0.0
 var _show := 0.0
+var _beat := -1
 var _hover := -1
 
 
@@ -51,6 +52,7 @@ func start(reduced: bool) -> void:
 	_pressed_target = -1
 	_hover = -1
 	_clock = 0.0
+	_beat = -1
 	_show = 1.65 + 0.18 * difficulty
 	queue_redraw()
 	changed.emit()
@@ -128,6 +130,11 @@ func advance(delta: float) -> void:
 	if paused or _still or done:
 		return
 	_clock += delta
+	if not selecting and _clock < _show:
+		var beat := floori(_clock / _show * cards.size())
+		if beat != _beat:
+			_beat = beat
+			sounded.emit(marks[beat])
 	if not selecting and _clock >= _show + FLIP:
 		selecting = true
 		sounded.emit(1)
@@ -150,13 +157,16 @@ func _draw() -> void:
 	for i in cards.size():
 		var center := _center(i)
 		var face := flip < 0.5 or picked[i] >= 0 or done
+		if picked[i] >= 0:
+			var correct_pick := picked[i] == marks[i]
+			Cards.diamond(self, center + Vector2(0, 92), Vector2(10, 8), Cards.MINT if correct_pick else Cards.ROSE)
 		var pos := center - Vector2(74, 75)
 		var tray := Rect2(pos, Vector2(147, 150))
 		draw_rect(Rect2(pos + Vector2(2, 5), tray.size).grow(4), Cards.SHADOW)
 		draw_rect(tray.grow(3), Cards.INK)
 		Cards.rim(self, tray.grow(3), Cards.BRASS)
 		var focus := selecting and picked.find(-1) == i
-		if focus:
+		if focus or (not selecting and not done and i == _beat):
 			draw_rect(tray.grow(5), Cards.GOLD, false, 3)
 		# Flip only the paper. The inlaid edge stays in place under the pointer.
 		draw_set_transform(pos + FACE * 0.5, 0, Vector2(maxf(0.03, absf(cos(PI * flip))), 1))

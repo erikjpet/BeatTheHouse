@@ -113,7 +113,7 @@ func paint_board() -> void:
 				draw_colored_polygon([p + Vector2(-46, -20), p + Vector2(-25, -20), p + Vector2(-46, 12)], PAPER)
 			elif index >= 0:
 				texture_at(STAR, p, 40)
-				if row == best and index == opened and (opened > 0 or helped):
+				if index == (opened if row == best else 0):
 					arrow(p - Vector2(55, 0), p - Vector2(20, 0))
 			else:
 				Art.diamond(self, p, Vector2(9, 13), Color("#996c77"))

@@ -1080,7 +1080,61 @@ func _play_rourke_board(host: TrickStage, popup: FoundationMain = null) -> bool:
 			"sweep": move = board.rows[board.hits]
 			"die", "ace", "tabs", "post": move = board.correct
 			"edge": move = board.marks[board.picked.find(-1)]
-			"swap": move = board.odd
+			"swap", "slip_it_in": move = board.odd
+			"cup_switch": move = board.slot
+			"top_heavy": move = int(board.turns[board.caught] > 0)
+			"gold_rush": move = clampi(roundi((board.cup(board.FALL) - 110) / 100.0), 0, 5)
+			"pop_tabs": move = board.best
+			"silver_lining": move = board.winner
+			"stone_face":
+				if board.hands[board.round_index] != 0:
+					if not board.still:
+						board.advance(1.0 / 30.0)
+						continue
+					move = 1
+			"plus_one":
+				if board.still:
+					move = int(board.values[board.index] != 1)
+				elif board.values[board.index] != 1 or board.called.has(board.index) or board.clock < board.due(board.index):
+					board.advance(1.0 / 30.0)
+					continue
+			"bell_skip":
+				if not board.lit:
+					board.advance(1.0 / 30.0)
+					continue
+			"golden_grab":
+				if board.grabbing or absf(board.x - board.positions[board.target]) > board.reach:
+					board.advance(1.0 / 30.0)
+					continue
+			"shoe_runner":
+				if board.feeding:
+					board.advance(1.0 / 30.0)
+					continue
+				if not board.dealing:
+					move = board.answer
+			"rotor_read":
+				if board.turning:
+					board.advance(1.0 / 30.0)
+					continue
+				if not board.reading:
+					move = board.bets.find(board.bias.favored_label)
+			"bank_shot":
+				if board.pulling:
+					if board.aim.distance_to(board.goal) <= board.radius:
+						board.release_key()
+					else:
+						board.advance(1.0 / 30.0)
+					continue
+			"steady_five":
+				if board.rolling:
+					if board.face() == board.goal:
+						board.release_key()
+					else:
+						board.advance(1.0 / 30.0)
+					continue
+		if (trick == "silver_lining" and board.active) or (trick == "pop_tabs" and board.tearing):
+			board.advance(1.0 / 30.0)
+			continue
 		if popup == null:
 			board.play(move)
 			continue
