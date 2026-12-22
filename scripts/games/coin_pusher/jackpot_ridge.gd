@@ -45,13 +45,15 @@ static func initial_state(config: Dictionary, rng: RngStream, lane_count: int, c
 static func prepare_action(state: Dictionary, action_count: int, config: Dictionary = {}) -> void:
 	var schedule: Array = state.get("puck_schedule", []) if typeof(state.get("puck_schedule", [])) == TYPE_ARRAY else []
 	var pucks: Array = state.get("pucks", []) if typeof(state.get("pucks", [])) == TYPE_ARRAY else []
+	state["pucks"] = pucks
 	var cursor := maxi(0, int(state.get("schedule_cursor", 0)))
-	while cursor < schedule.size() and int((schedule[cursor] as Dictionary).get("spawn_action", 0)) <= action_count:
+	# A held drop can advance the schedule by many entries. Keep the rest queued.
+	if pucks.size() < 6 and cursor < schedule.size() and int((schedule[cursor] as Dictionary).get("spawn_action", 0)) <= action_count:
 		pucks.append((schedule[cursor] as Dictionary).duplicate(true))
 		cursor += 1
-	state["schedule_cursor"] = cursor
-	state["pucks"] = pucks
-	_replenish_pucks(state, config)
+		state["schedule_cursor"] = cursor
+	else:
+		_replenish_pucks(state, config)
 
 
 static func payout_multiplier(state: Dictionary) -> int:
@@ -249,7 +251,7 @@ static func _replenish_pucks(state: Dictionary, config: Dictionary) -> void:
 	else:
 		rng.restore(snapshot)
 	var multiplier_values: Array = config.get("multiplier_values", [2, 3, 5]) if typeof(config.get("multiplier_values", [])) == TYPE_ARRAY else [2, 3, 5]
-	while pucks.size() < floor_count:
+	if pucks.size() < floor_count:
 		var kind_roll := rng.randi_range(1, 100)
 		var kind := "multiplier" if kind_roll <= 62 else "lock" if kind_roll <= 84 else "dud"
 		pucks.append({

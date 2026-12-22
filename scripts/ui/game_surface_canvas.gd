@@ -1998,7 +1998,7 @@ func _draw_game_surface_unavailable() -> void:
 func _draw_foundation_play_overlay() -> void:
 	if not uses_foundation_snapshot:
 		return
-	if _surface_renderer() == "slot_machine":
+	if _surface_renderer() in ["slot_machine", "coin_pusher"]:
 		return
 	if bool(state.get("surface_controls_native", false)):
 		var back_rect := Rect2(776, 22, 86, 34)

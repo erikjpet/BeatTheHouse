@@ -122,6 +122,10 @@ func _open_and_leave(app: FoundationMain, game_id: String) -> String:
 		var failure := _check_reel_nudge(app)
 		if not failure.is_empty():
 			return failure
+	if game_id == "coin_pusher":
+		var failure := _check_pusher(app)
+		if not failure.is_empty():
+			return failure
 	if game_id == "claw_machine":
 		var failure := _check_paid_claw_continue(app)
 		if not failure.is_empty():
@@ -134,6 +138,43 @@ func _open_and_leave(app: FoundationMain, game_id: String) -> String:
 			return ""
 		await process_frame
 	return "The player could not return to the room."
+
+
+func _check_pusher(app: FoundationMain) -> String:
+	if not app.environment_canvas.visible or app.room_focus_stage.object_id != "game:" + app.current_game_state_key:
+		return "The pusher lost its room."
+	var game := app.current_game as CoinPusherGame
+	var machine := game._ensure_live_machine(app.run_state, app.run_state.current_environment)
+	var margin := int(machine.alarm_tolerance_remaining)
+	var cash := app.run_state.bankroll
+	app._on_game_surface_action("coin_pusher_nudge", -1)
+	if int(machine.alarm_tolerance_remaining) >= margin or app.run_state.bankroll != cash:
+		return "A nudge should spend tilt tolerance without starting a wager."
+	var rng := RngStream.new()
+	rng.configure(42)
+	var sim := CoinPusherSolverApi.create_machine(rng, machine.simulation.machine_definition)
+	var shape := {"z": 5700, "height": CoinPusherSolverApi.COIN_HEIGHT, "radius": CoinPusherSolverApi.COIN_RADIUS}
+	var coin := CoinPusherSolverApi.add_feature(sim, "coin", "loose", 50000, 23500, shape)
+	coin["support_kind"] = "body"
+	coin["support_ids"] = ["already_collected"]
+	coin["sleeping"] = true
+	coin["rest_state"] = "resting"
+	shape.z += coin.height
+	var stacked := CoinPusherSolverApi.add_feature(sim, "coin", "stacked", 50000, 23500, shape)
+	stacked["support_kind"] = "body"
+	stacked["support_ids"] = [coin.id]
+	stacked["sleeping"] = true
+	stacked["rest_state"] = "resting"
+	CoinPusherSolverApi.step_ticks(sim, {"motor_enabled": false}, 1)
+	var result := CoinPusherSolverApi.settle(sim, false, 120)
+	if not result.settled or sim.bodies.size() != 2 or sim.bodies[0].z != CoinPusherSolverApi.DECK_Z \
+			or sim.bodies[1].z > CoinPusherSolverApi.COIN_HEIGHT:
+		return "A coin stayed suspended after its support was collected."
+	var ridge := {"pucks": [], "puck_schedule": [{"spawn_action": 1}, {"spawn_action": 2}]}
+	JackpotRidgeVariation.prepare_action(ridge, 20)
+	if ridge.pucks.size() != 1 or ridge.schedule_cursor != 1:
+		return "A held drop emptied the prize backlog onto the deck."
+	return ""
 
 
 func _check_reel_nudge(app: FoundationMain) -> String:

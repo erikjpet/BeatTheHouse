@@ -5,10 +5,10 @@ const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 
 const CoinPusherSolverAPIScript := preload("res://scripts/games/coin_pusher/coin_pusher_solver_api.gd")
-const DESIGN_SIZE := Vector2(900, 430)
-const CABINET_RECT := Rect2(34, 18, 832, 400)
-const MARQUEE_RECT := Rect2(170, 4, 560, 38)
-const BACKGLASS_RECT := Rect2(76, 42, 748, 26)
+const Cabinet := preload("res://scripts/games/coin_pusher/pusher_cabinet.gd")
+const DESIGN_SIZE := Vector2(900,530)
+var skin := Cabinet.new()
+var _kick := Vector2.ZERO
 const PLAYFIELD_RECT := Rect2(52, 70, 796, 276)
 const SCHEMA_DEFAULT_WIDTH := 100000.0
 const SCHEMA_DEFAULT_BACK_Y := 78000.0
@@ -103,6 +103,8 @@ func draw(surface, state: Dictionary) -> bool:
 	var colors := _colors(cabinet)
 	if bool(state.get("coin_pusher_locked", false)):
 		colors = _locked_colors(colors)
+	skin.setup(cabinet,colors)
+	_kick = skin.kick(state)
 	var static_cached := _prepare_static_cache(surface, state)
 	stage_started_usec = _capture_perf_stage("setup_cache", stage_started_usec, capture_stages)
 	if not static_cached:
@@ -115,6 +117,7 @@ func draw(surface, state: Dictionary) -> bool:
 	else:
 		_draw_static_cache_texture(surface, STATIC_CACHE_LAYER_BACKGLASS)
 	stage_started_usec = _capture_perf_stage("backglass", stage_started_usec, capture_stages)
+	_shift_playfield(surface)
 	if not static_cached:
 		_draw_playfield(surface, state, colors, cabinet)
 		stage_started_usec = _capture_perf_stage("playfield_uncached", stage_started_usec, capture_stages)
@@ -128,15 +131,23 @@ func draw(surface, state: Dictionary) -> bool:
 		_draw_playfield(surface, state, colors, cabinet, false, false, false, true)
 		stage_started_usec = _capture_perf_stage("bodies", stage_started_usec, capture_stages)
 	_draw_glass(surface, colors)
+	if _kick != Vector2.ZERO:
+		surface.surface_begin_design_space(DESIGN_SIZE)
+	skin.lights(surface,state,colors)
 	stage_started_usec = _capture_perf_stage("glass", stage_started_usec, capture_stages)
-	if _prepare_hardware_cache(surface, state):
-		_register_hardware_hits(surface, state)
-	else:
+	if not _prepare_hardware_cache(surface, state):
 		_draw_hardware(surface, state, colors)
+	_register_hardware_hits(surface, state)
 	stage_started_usec = _capture_perf_stage("hardware", stage_started_usec, capture_stages)
 	surface.surface_end_design_space()
 	_capture_perf_stage("end_design_space", stage_started_usec, capture_stages)
 	return true
+
+
+func _shift_playfield(surface) -> void:
+	if _kick != Vector2.ZERO and surface is Control:
+		var transform: Dictionary = surface.debug_design_space_transform(DESIGN_SIZE,_kick)
+		surface.draw_set_transform(transform.position,0.0,transform.scale)
 
 
 func reset_performance_stage_counters() -> void:
@@ -276,114 +287,12 @@ func _locked_colors(colors: Dictionary) -> Dictionary:
 
 
 func _draw_floor_and_shell(surface, cabinet: Dictionary, colors: Dictionary) -> void:
-	var body: Color = colors["body"]
-	var side: Color = colors["side"]
-	var trim: Color = colors["trim"]
-	var light: Color = colors["light"]
-	surface.draw_rect(Rect2(Vector2.ZERO, DESIGN_SIZE), Color("#090b12"))
-	surface.surface_filled_polygon(PackedVector2Array([Vector2(18, 425), Vector2(882, 425), Vector2(826, 400), Vector2(74, 400)]), Color(0, 0, 0, 0.56)) # SA2_PER_FRAME_OK: bounded authored cabinet geometry under the measured draw budget.
-	surface.draw_rect(CABINET_RECT, body)
-	surface.surface_filled_polygon(PackedVector2Array([Vector2(34, 18), Vector2(48, 30), Vector2(48, 414), Vector2(34, 418)]), side.darkened(0.22)) # SA2_PER_FRAME_OK: fixed four-point cabinet side.
-	surface.surface_filled_polygon(PackedVector2Array([Vector2(866, 18), Vector2(852, 30), Vector2(852, 414), Vector2(866, 418)]), side.darkened(0.28)) # SA2_PER_FRAME_OK: fixed four-point cabinet side.
-	surface.draw_rect(Rect2(44, 28, 8, 376), side)
-	surface.draw_rect(Rect2(848, 28, 8, 376), side.darkened(0.08))
-	surface.draw_rect(Rect2(48, 346, 804, 58), body.darkened(0.08))
-	surface.draw_rect(CABINET_RECT, trim, false, 3.0)
-	_draw_topper(surface, str(cabinet.get("topper_style", "none")), trim, light)
-	var marquee := MARQUEE_RECT
-	surface.draw_rect(Rect2(marquee.position + Vector2(5, 6), marquee.size), Color(0, 0, 0, 0.55))
-	surface.draw_rect(marquee, body.lightened(0.08))
-	surface.draw_rect(marquee, trim, false, 3.0)
-	var title_rect := Rect2(marquee.position + Vector2(8, 2), Vector2(marquee.size.x - 16, 24))
-	surface.surface_label_centered(str(cabinet.get("marquee", "COIN PUSHER")), title_rect, 18, light)
-	var subline := str(cabinet.get("marquee_subline", ""))
-	if not subline.is_empty():
-		surface.surface_label_centered(subline, Rect2(marquee.position.x + 12, 28, marquee.size.x - 24, 10), 7, Color(light, 0.82))
+	skin.setup(cabinet,colors)
+	skin.shell(surface,colors)
 
 
-func _draw_topper(surface, style: String, trim: Color, light: Color) -> void:
-	match style:
-		"peak":
-			surface.surface_filled_polygon(PackedVector2Array([Vector2(326, 8), Vector2(450, 0), Vector2(574, 8)]), trim.darkened(0.12)) # SA2_PER_FRAME_OK: fixed three-point topper.
-			surface.surface_polyline(PackedVector2Array([Vector2(326, 8), Vector2(450, 0), Vector2(574, 8)]), light, 2.0) # SA2_PER_FRAME_OK: fixed three-point topper trim.
-		"dial":
-			surface.draw_circle(Vector2(450, 8), 14.0, Color("#263b43"))
-			surface.draw_circle(Vector2(450, 8), 11.0, trim, false, 2.0)
-			for angle in range(0, 360, 45):
-				var direction := Vector2.RIGHT.rotated(deg_to_rad(float(angle)))
-				surface.draw_line(Vector2(450, 8) + direction * 7.0, Vector2(450, 8) + direction * 11.0, light, 1.0)
-		"crown_lights":
-			for index in range(5):
-				var center := Vector2(422 + index * 14, 7 - abs(index - 2) * 2)
-				surface.draw_circle(center, 7.0, trim.darkened(float(index % 2) * 0.12))
-				surface.draw_circle(center, 4.0, light, false, 1.0)
-
-
-func _draw_backglass(surface, state: Dictionary, cabinet: Dictionary, colors: Dictionary) -> void:
-	var rect := BACKGLASS_RECT
-	surface.draw_rect(rect, colors["backglass"])
-	surface.draw_rect(rect, colors["trim"], false, 2.0)
-	var goal_value: Variant = state.get("coin_pusher_goal")
-	var goal: Dictionary = goal_value if typeof(goal_value) == TYPE_DICTIONARY else {}
-	if not goal.is_empty():
-		_draw_goal_backglass(surface, rect, goal, colors)
-		return
-	var display_value: Variant = cabinet.get("backglass_display")
-	var display: Dictionary = display_value if typeof(display_value) == TYPE_DICTIONARY else {}
-	match str(display.get("style", "none")):
-		"value_lamps":
-			var value := maxi(0, int(state.get(str(display.get("value_state_key", "")), 0)))
-			var lamp_count := maxi(1, int(display.get("lamp_count", 5)))
-			for index in range(lamp_count):
-				var lamp := Vector2(288 + index * 80, rect.get_center().y)
-				var lit := index < value
-				surface.draw_circle(lamp, 7.0, colors["light"] if lit else Color(colors["light"], 0.16))
-			surface.surface_label_centered(str(display.get("label_template", "%d")) % value, rect, 11, colors["light"])
-		"dual_value_dial":
-			var primary := maxi(0, int(state.get(str(display.get("primary_state_key", "")), 0)))
-			var secondary := maxi(0, int(state.get(str(display.get("secondary_state_key", "")), 0)))
-			surface.draw_circle(Vector2(112, rect.get_center().y), 9.0, colors["trim"], false, 2.0)
-			surface.draw_line(Vector2(112, rect.get_center().y), Vector2(112, rect.position.y + 4), colors["light"], 2.0)
-			surface.surface_label_centered(str(display.get("label_template", "%d  %d")) % [primary, secondary], Rect2(132, rect.position.y, 660, rect.size.y), 12, colors["light"])
-		"prize_showcase":
-			var prize_count := maxi(0, int(state.get(str(display.get("count_state_key", "")), 0)))
-			var case_symbols: Array = display.get("case_symbols", []) if typeof(display.get("case_symbols", [])) == TYPE_ARRAY else []
-			var case_captions: Array = display.get("case_captions", []) if typeof(display.get("case_captions", [])) == TYPE_ARRAY else []
-			var case_width := 82.0
-			var case_gap := 8.0
-			var cases_width := float(case_symbols.size()) * case_width + float(maxi(0, case_symbols.size() - 1)) * case_gap
-			var case_start_x := rect.get_center().x - cases_width * 0.5
-			for case_index in range(case_symbols.size()):
-				var case_rect := Rect2(case_start_x + float(case_index) * (case_width + case_gap), rect.position.y + 2.0, case_width, rect.size.y - 4.0)
-				var live_case := case_index < prize_count
-				surface.draw_rect(case_rect, colors["trim"].darkened(0.15) if live_case else colors["side"].darkened(0.18))
-				surface.draw_rect(case_rect, colors["light"] if live_case else Color(colors["trim"], 0.55), false, 2.0)
-				surface.surface_reel_symbol_label(str(case_symbols[case_index]), Rect2(case_rect.position + Vector2(3, 0), Vector2(case_rect.size.x - 6, 14)), 9, colors["light"] if live_case else Color(colors["light"], 0.50))
-				if case_index < case_captions.size():
-					surface.surface_label_centered(str(case_captions[case_index]), Rect2(case_rect.position + Vector2(2, 14), Vector2(case_rect.size.x - 4, 8)), 6, colors["light"] if live_case else Color(colors["light"], 0.44))
-			if case_symbols.is_empty():
-				surface.surface_label_centered(str(display.get("label_template", "%d")) % prize_count, rect, 11, colors["light"])
-
-
-func _draw_goal_backglass(surface, rect: Rect2, goal: Dictionary, colors: Dictionary) -> void:
-	var target := maxi(1, int(goal.get("target", 1)))
-	var progress := clampi(int(goal.get("progress", 0)), 0, target)
-	var active := bool(goal.get("active", false))
-	var title_color: Color = Color.WHITE if active else colors["light"]
-	surface.surface_label_centered(str(goal.get("title", "MACHINE GOAL")), Rect2(rect.position + Vector2(8, 2), Vector2(154, 14)), 9, title_color)
-	surface.surface_label_centered(str(goal.get("instruction", "PUSH THE FEATURE PIECES")), Rect2(rect.position + Vector2(164, 1), Vector2(430, 15)), 8, colors["light"])
-	var bonus := maxi(0, int(goal.get("bonus_tokens", 0)))
-	var progress_label := "%d/%d" % [progress, target]
-	if bonus > 0:
-		progress_label += "  +%d TOKENS" % bonus
-	surface.surface_label_centered(progress_label, Rect2(rect.position + Vector2(596, 1), Vector2(144, 15)), 8, title_color)
-	var gap := 3.0
-	var segment_width := minf(36.0, (rect.size.x - 20.0 - gap * float(target - 1)) / float(target))
-	var total_width := segment_width * float(target) + gap * float(target - 1)
-	var start_x := rect.get_center().x - total_width * 0.5
-	for index in range(target):
-		var segment := Rect2(start_x + float(index) * (segment_width + gap), rect.end.y - 6.0, segment_width, 3.0)
-		surface.draw_rect(segment, colors["light"] if index < progress or active else Color(colors["light"], 0.18))
+func _draw_backglass(surface, state: Dictionary, _cabinet_data: Dictionary, colors: Dictionary) -> void:
+	skin.goal(surface,state.get("coin_pusher_goal",{}),colors)
 
 
 func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Dictionary, draw_static_pre: bool = true, draw_platform: bool = true, draw_static_post: bool = true, draw_bodies: bool = true) -> void:
@@ -428,6 +337,15 @@ func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Di
 	if draw_platform:
 		surface.surface_filled_polygon(PackedVector2Array([top_face_left, top_face_right, top_back_right, top_back_left]), colors["platform"].lightened(0.15)) # SA2_PER_FRAME_OK: four projected public geometry points.
 		surface.surface_filled_polygon(PackedVector2Array([face_left, face_right, top_face_right, top_face_left]), colors["platform"].darkened(0.24)) # SA2_PER_FRAME_OK: four projected public geometry points.
+		var plate := Rect2(top_face_left,face_right-top_face_left)
+		skin.panel(surface,plate,colors.platform,colors.side)
+		for i in 22:
+			var a := Vector2(plate.position.x+12+i*(plate.size.x-24)/22,plate.position.y+3)
+			surface.draw_line(a,a+Vector2(9,plate.size.y-7),Color(colors.light,0.19),5)
+		for i in [0.03,0.97]:
+			var pin := top_face_left.lerp(top_face_right,i) + Vector2(0,plate.size.y/2)
+			surface.draw_circle(pin,5,colors.side)
+			surface.draw_circle(pin-Vector2(0,1),3,colors.trim)
 		surface.draw_line(top_face_left, top_face_right, colors["light"], 2.0)
 	if draw_static_post:
 		_draw_gutters(surface, geometry, colors)
@@ -465,6 +383,7 @@ func _draw_delivery_board(surface, apparatus: Dictionary, geometry: Dictionary, 
 		_project_delivery_board_point(board, x_min, z_bottom),
 	])
 	surface.surface_filled_polygon(corners, Color(colors["backglass"], 0.84)) # SA2_PER_FRAME_OK: fixed authored four-point delivery surface.
+	skin.backdrop(surface,Rect2(corners[0],corners[2]-corners[0]),colors)
 	corners.append(corners[0])
 	surface.surface_polyline(corners, colors["trim"], 2.0)
 	# The lower board edge is the exact upper-platform catchment seam.
@@ -649,14 +568,35 @@ func _draw_feature_marker(surface, state: Dictionary, feature: Dictionary, label
 	var body_id := str(feature.get("body_id", ""))
 	if body_id.is_empty() and feature.has("body_id_number"):
 		body_id = "body_%05d" % int(feature.get("body_id_number", 0))
+	var entry: Dictionary = state.get("coin_pusher_entry", {})
+	if entry.get("body_id", "") == body_id and not body_id.is_empty():
+		var age := float(int(state.coin_pusher_tick) - int(entry.tick)) / 84.0
+		if age < 1.0:
+			var glow := Color(Cabinet.GOLD, 1.0 - age)
+			surface.draw_circle(point, 19.0 + 11.0 * fmod(age * 2.0, 1.0), glow, false, 2.5)
+			var tip := point - Vector2(0, 23 + 6 * sin(age * TAU * 3))
+			surface.draw_polyline(PackedVector2Array([tip - Vector2(8, 7), tip, tip + Vector2(8, -7)]), glow, 4)
 	var item_views: Dictionary = state.get("coin_pusher_feature_items", {}) if typeof(state.get("coin_pusher_feature_items", {})) == TYPE_DICTIONARY else {}
 	var item_value: Variant = item_views.get(body_id, null)
 	if typeof(item_value) == TYPE_DICTIONARY:
 		var item_view: Dictionary = item_value
 		var texture := _feature_item_texture(ItemIconArt.path(str(item_view.get("asset_path", "")), str(item_view.get("item_id", item_view.get("id", "")))))
 		if texture != null:
-			surface.draw_circle(point, 12.0, Color("#111722"))
+			surface.draw_circle(point, 15.0, Cabinet.GOLD)
+			surface.draw_circle(point, 13.0, Color("#111722"))
 			surface.draw_texture_rect(texture, Rect2(point - Vector2(10, 10), Vector2(20, 20)), false)
+			var puck := str(item_view.get("puck_kind", ""))
+			if not puck.is_empty():
+				var tag := "x%d" % int(item_view.multiplier) if puck == "multiplier" else puck.to_upper()
+				var badge := Rect2(point + Vector2(-14, 9), Vector2(28, 13))
+				surface.draw_rect(badge, Cabinet.RED if puck == "dud" else Cabinet.MINT if puck == "multiplier" else Cabinet.GOLD)
+				surface.surface_label_centered_plain(tag, badge, 10, Cabinet.DARK)
+			elif state.get("coin_pusher_variation_id") == "vault_drop":
+				var key := point + Vector2(3, 9)
+				surface.draw_line(key, key + Vector2(12, 0), Cabinet.MINT, 4)
+				surface.draw_line(key + Vector2(10, 0), key + Vector2(10, 5), Cabinet.MINT, 3)
+				surface.draw_circle(key, 5, Cabinet.MINT)
+				surface.draw_circle(key, 2, Cabinet.DARK)
 			return
 	var kind := str(feature.get("kind", ""))
 	var label := str(labels.get(kind, kind.left(1).to_upper()))
@@ -733,10 +673,11 @@ func _prepare_hardware_cache(surface, state: Dictionary, consume_prepared: bool 
 	var bindings_value: Variant = state.get("surface_action_bindings")
 	var bindings: Dictionary = bindings_value if typeof(bindings_value) == TYPE_DICTIONARY else {}
 	var enabled_signature := _hardware_enabled_signature(bindings, hardware_catalog)
-	var key := _hardware_cache_signature(state, hover_action, enabled_signature)
+	var key := _hardware_cache_signature(state, hover_action, enabled_signature) + "|" + str(state.get("coin_pusher_margin",0))
 	if not is_instance_valid(_hardware_cache_canvas):
 		var canvas_script: Script = load("res://scripts/games/coin_pusher/coin_pusher_hardware_cache_canvas.gd")
 		_hardware_cache_canvas = canvas_script.new() as Control
+		_hardware_cache_canvas.set("state",{"room_focus_size":DESIGN_SIZE})
 		_hardware_cache_canvas.name = "CoinPusherHardwareCache"
 		_hardware_cache_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_hardware_cache_canvas.position = Vector2.ZERO
@@ -857,6 +798,7 @@ func _prepare_static_cache(surface, state: Dictionary) -> bool:
 			viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			var canvas: Control = canvas_script.new() as Control
 			canvas.name = "StaticLayer%d" % layer_index
+			canvas.set("state",{"room_focus_size":DESIGN_SIZE})
 			canvas.set("static_renderer", self)
 			canvas.set("static_layer_index", layer_index)
 			canvas.theme = _static_cache_theme_for_font(effective_font)
@@ -904,8 +846,13 @@ func _draw_static_cache_texture(surface, layer_index: int) -> void:
 	# Composite in surface pixels, then restore the design transform.
 	surface.surface_end_design_space()
 	surface.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	surface.draw_texture_rect(_static_cache_viewports[layer_index].get_texture(), Rect2(Vector2.ZERO, surface.size), false)
+	var moving := layer_index == STATIC_CACHE_LAYER_PLAYFIELD_PRE or layer_index == STATIC_CACHE_LAYER_PLAYFIELD_POST
+	var delta := Vector2.ZERO
+	if moving and _kick != Vector2.ZERO:
+		delta = _kick * Vector2(surface.debug_design_space_transform(DESIGN_SIZE).scale)
+	surface.draw_texture_rect(_static_cache_viewports[layer_index].get_texture(), Rect2(delta, surface.size), false)
 	surface.surface_begin_design_space(DESIGN_SIZE)
+	if moving: _shift_playfield(surface)
 	_register_static_cache_text_rects(surface, layer_index)
 
 
@@ -1071,7 +1018,7 @@ func _new_coin_multimesh() -> MultiMesh:
 
 func _make_coin_texture() -> Texture2D:
 	var image := Image.create(ATLAS_FRAME_SIZE.x, ATLAS_FRAME_SIZE.y, false, Image.FORMAT_RGBA8)
-	var highlight := Vector2(ATLAS_FRAME_SIZE.x * 0.5 - 6.0, ATLAS_FRAME_SIZE.y * 0.5 - 6.0)
+	# The same stamped token texture is instanced by the native and script batches.
 	for y in range(ATLAS_FRAME_SIZE.y):
 		for x in range(ATLAS_FRAME_SIZE.x):
 			var local := Vector2(float(x) - ATLAS_FRAME_SIZE.x * 0.5, float(y) - ATLAS_FRAME_SIZE.y * 0.5 - 1.0)
@@ -1080,13 +1027,18 @@ func _make_coin_texture() -> Texture2D:
 			var shadow_local := local - Vector2(2.0, 3.0)
 			var shadow_ellipse := shadow_local.x * shadow_local.x / (COIN_RX * COIN_RX) + shadow_local.y * shadow_local.y / (COIN_RY * COIN_RY)
 			if shadow_ellipse <= 1.0:
-				color = Color(0.08, 0.08, 0.08, 0.42)
+				color = Color(0.04,0.03,0.06,0.75)
+			var edge := Vector2(local.x/COIN_RX,(local.y-2.5)/COIN_RY)
+			if edge.length_squared() <= 1.0:
+				color = Color("#764733") if x%3 else Color("#b59068")
 			if ellipse <= 1.0:
-				var shade := 0.72 if ellipse > 0.72 else 0.92
-				shade += clampf((1.0 - local.y / COIN_RY) * 0.06, 0.0, 0.12)
-				if Vector2(float(x), float(y)).distance_to(highlight) <= 2.4:
-					shade = 1.20
-				color = Color(shade, shade, shade, 1.0)
+				var gleam := clampf(0.61-0.031*local.y-0.012*local.x,0.2,1.0)
+				var shade := 0.76+0.24*gleam
+				if ellipse > 0.88: shade = 0.44
+				elif ellipse > 0.60: shade = 0.60+gleam*0.56
+				elif ellipse > 0.48: shade = 0.54
+				elif absf(local.x)*0.7+absf(local.y) < 5.2: shade = 0.57 if local.y>0 else 1.0
+				color = Color(shade,shade,shade,1.0)
 			image.set_pixel(x, y, color)
 	return ImageTexture.create_from_image(image)
 
@@ -1123,10 +1075,13 @@ func _drop_control_label(state: Dictionary) -> String:
 	if charging > 0:
 		var count := maxi(0, int(state.get("coin_pusher_drop_payable_count", charging)))
 		var total := maxi(0, int(state.get("coin_pusher_drop_payable_total", count * cost)))
-		return "DROPPING $%d" % total if count > 0 else "NEED $%d" % cost
-	var queued := maxi(0, int(state.get("coin_pusher_drop_queue_count", 0)))
-	var queued_total := maxi(0, int(state.get("coin_pusher_drop_queue_total", 0)))
-	return "DROPPING $%d" % queued_total if queued > 0 else "DROP $%d" % cost
+		return "DROP $%d" % total if count > 0 else "NEED $%d" % cost
+	return "DROP $%d" % cost
+
+
+func _button(surface, state: Dictionary, rect: Rect2, action: String, title: String, sub: String, color: Color) -> void:
+	var enabled := _binding_enabled(state.get("surface_action_bindings",{}),action)
+	skin.cap(surface,rect,title,sub,color,enabled,_hardware_hovered(surface,state,action))
 
 
 func _draw_hardware(surface, state: Dictionary, colors: Dictionary) -> void:
@@ -1147,62 +1102,58 @@ func _draw_hardware(surface, state: Dictionary, colors: Dictionary) -> void:
 				surface.draw_circle(hole_rect.get_center(), 22.0, colors["light"], false, 3.0)
 			surface.surface_label_centered_plain(str(hole_index + 1), hole_rect, 14, colors["light"])
 			var hole_action := "coin_pusher_hole_%d" % hole_index
-			if _binding_enabled(bindings, hole_action):
-				surface.surface_add_exact_hit(hole_rect, hole_action, hole_index)
+			if bindings.get(hole_action,{}).get("jammed",false):
+				surface.draw_line(hole_rect.get_center()-Vector2(13,13),hole_rect.get_center()+Vector2(13,13),Cabinet.RED,4)
+		surface.surface_label_centered_plain("PICK A",Rect2(54,406,92,23),13,colors.trim)
+		surface.surface_label_centered_plain("CHUTE",Rect2(54,428,92,23),15,Cabinet.WHITE)
 	else:
-		# The rail owns only its 44 px hardware strip; it never blankets the board or pile.
-		var drag_rect: Rect2 = layout.get("drag_rect", Rect2())
-		var rail_start: Vector2 = layout.get("rail_start", drag_rect.position)
-		var rail_end: Vector2 = layout.get("rail_end", drag_rect.end)
-		var carriage_point: Vector2 = layout.get("carriage", drag_rect.get_center())
-		var drag_enabled := _binding_enabled(bindings, "coin_pusher_carriage_left") and _binding_enabled(bindings, "coin_pusher_carriage_right")
-		if drag_enabled:
-			surface.surface_add_drag_hit(drag_rect, "coin_pusher_carriage_drag")
-		surface.draw_line(rail_start, rail_end, colors["trim"].darkened(0.18), 6.0)
-		surface.draw_rect(Rect2(carriage_point - Vector2(11, 21), Vector2(22, 42)), colors["side"])
-		surface.draw_rect(Rect2(carriage_point - Vector2(11, 21), Vector2(22, 42)), colors["light"], false, 2.0)
-		surface.draw_line(carriage_point + Vector2(0, 9), carriage_point + Vector2(0, 29), colors["light"], 3.0)
-		_draw_small_hardware(surface, Rect2(54, 356, 42, 34), "<", "coin_pusher_carriage_left", colors, _binding_enabled(bindings, "coin_pusher_carriage_left"), _hardware_hovered(surface, state, "coin_pusher_carriage_left"))
-		_draw_small_hardware(surface, Rect2(102, 356, 42, 34), ">", "coin_pusher_carriage_right", colors, _binding_enabled(bindings, "coin_pusher_carriage_right"), _hardware_hovered(surface, state, "coin_pusher_carriage_right"))
-	var stop_engaged := bool(state.get("coin_pusher_skill_stop_engaged", false))
-	var stop_rect := Rect2(154, 352, 88, 48)
-	surface.draw_circle(stop_rect.get_center(), 27.0, colors["light"] if stop_engaged else Color("#b73538"))
-	surface.draw_circle(stop_rect.get_center(), 27.0, Color.WHITE if _hardware_hovered(surface, state, "coin_pusher_skill_stop") else colors["trim"], false, 3.0)
-	surface.surface_label_centered_plain("RELEASE" if stop_engaged else "STOP", stop_rect, 12, Color("#10141d"))
-	if _binding_enabled(bindings, "coin_pusher_skill_stop"):
-		surface.surface_add_hit(stop_rect, "coin_pusher_skill_stop")
-	var tray_rect := Rect2(250, 352, 280, 58)
-	surface.draw_rect(tray_rect, Color("#06090c"))
-	surface.draw_rect(tray_rect, colors["trim"], false, 3.0)
-	_draw_tray_heap(surface, tray_rect, int(state.get("coin_pusher_tray_count", 0)), colors)
-	var collect_enabled := bool((bindings.get("coin_pusher_collect", {}) as Dictionary).get("enabled", false)) if typeof(bindings.get("coin_pusher_collect", {})) == TYPE_DICTIONARY else false
-	var tray_label_rect := Rect2(tray_rect.position + Vector2(5, 3), Vector2(tray_rect.size.x - 10, 18))
-	surface.surface_label_centered_plain("COLLECT  %d  ($%d)" % [int(state.get("coin_pusher_tray_count", 0)), int(state.get("coin_pusher_tray_value", 0))], tray_label_rect, 11, colors["light"] if collect_enabled else Color(colors["light"], 0.44))
-	if collect_enabled:
-		surface.surface_add_hit(tray_rect, "coin_pusher_collect")
-	var slot_rect := Rect2(540, 352, 72, 48)
-	surface.draw_rect(slot_rect, colors["side"].lightened(0.08))
-	surface.draw_circle(Vector2(576, 374), 19.0, colors["trim"].darkened(0.20))
-	surface.draw_circle(Vector2(576, 374), 15.0, colors["side"])
-	surface.draw_line(Vector2(566, 374), Vector2(586, 374), Color("#020305"), 5.0)
-	var drop_label := _drop_control_label(state)
-	surface.surface_label_centered_plain(drop_label, Rect2(538, 391, 76, 9), 8, colors["light"])
-	var drop_enabled := _binding_enabled(bindings, "coin_pusher_drop")
-	if drop_enabled:
-		surface.surface_add_hold_hit(slot_rect, "coin_pusher_drop_charge")
-	var nudge_rect := Rect2(620, 352, 88, 48)
-	var nudge_enabled := _binding_enabled(bindings, "coin_pusher_nudge")
-	var nudge_hovered: bool = nudge_enabled and _hardware_hovered(surface, state, "coin_pusher_nudge")
-	surface.draw_rect(nudge_rect, colors["side"].lightened(0.08 if nudge_hovered else 0.0))
-	surface.draw_circle(Vector2(635, 363), 3.0, colors["trim"])
-	surface.draw_circle(Vector2(693, 363), 3.0, colors["trim"])
-	surface.draw_line(Vector2(642, 373), Vector2(686, 373), Color.WHITE if nudge_hovered else colors["trim"], 8.0)
-	surface.draw_line(Vector2(642, 373), Vector2(642, 385), colors["trim"], 4.0)
-	surface.draw_line(Vector2(686, 373), Vector2(686, 385), colors["trim"], 4.0)
-	surface.surface_label_centered_plain("NUDGE", Rect2(628, 384, 72, 12), 8, colors["light"] if nudge_enabled else Color(colors["light"], 0.38))
-	if nudge_enabled:
-		surface.surface_add_hit(nudge_rect, "coin_pusher_nudge")
-	surface.surface_label_centered_plain(str(state.get("coin_pusher_tell_label", "steady")).to_upper(), Rect2(716, 380, 116, 16), 9, colors["light"])
+		var point: Vector2 = layout.carriage
+		surface.draw_line(layout.rail_start,layout.rail_end,colors.side,9)
+		surface.draw_line(layout.rail_start,layout.rail_end,colors.trim,4)
+		surface.draw_line(layout.rail_start-Vector2(0,1),layout.rail_end-Vector2(0,1),Cabinet.WHITE,1)
+		for i in 29:
+			var tick: Vector2 = layout.rail_start.lerp(layout.rail_end,i/28.0)
+			surface.draw_line(tick-Vector2(0,5),tick-Vector2(0,11 if i%4==0 else 8),colors.light,2)
+		var shoe := Rect2(point-Vector2(26,18),Vector2(52,31))
+		surface.draw_rect(shoe.grow(3),Cabinet.DARK)
+		skin.panel(surface,shoe,colors.light,colors.trim)
+		surface.draw_rect(shoe.grow(-4),colors.side)
+		for k in [-1,0,1]:
+			surface.draw_rect(Rect2(point+Vector2(k*7-1,-9),Vector2(3,13)),colors.light)
+		surface.draw_colored_polygon(PackedVector2Array([point+Vector2(-10,13),point+Vector2(10,13),point+Vector2(0,25)]),colors.light)
+		_button(surface,state,Cabinet.LEFT,"coin_pusher_carriage_left","<","",colors.trim)
+		_button(surface,state,Cabinet.RIGHT,"coin_pusher_carriage_right",">","",colors.trim)
+	var stopped := bool(state.get("coin_pusher_skill_stop_engaged",false))
+	_button(surface,state,Cabinet.BRAKE,"coin_pusher_skill_stop","RESUME" if stopped else "STOP","",Cabinet.MINT if stopped else Cabinet.RED)
+	var charging := int(state.get("coin_pusher_drop_charge_count",0))
+	var subtitle := "Hold for more" if charging == 0 else "%d coins"%int(state.get("coin_pusher_drop_payable_count",charging))
+	_button(surface,state,Cabinet.DROP,"coin_pusher_drop",_drop_control_label(state),subtitle,Cabinet.GOLD)
+	var count := int(state.get("coin_pusher_tray_count",0))
+	_button(surface,state,Cabinet.CASH,"coin_pusher_collect","COLLECT","$%d in tray"%int(state.get("coin_pusher_tray_value",0)) if count else "Tray empty",Cabinet.MINT)
+	var variant := str(state.get("coin_pusher_variation_id",""))
+	if variant != "vault_drop":
+		var help := "Slide the feeder to aim. Stop the shelf to stack coins."
+		if variant == "jackpot_ridge":
+			help = "Pick a numbered chute. A nudge can free a blocked chute."
+		surface.surface_label_centered_plain(help,Rect2(55,463,500,38),13,Cabinet.WHITE)
+	var margin := int(state.get("coin_pusher_margin",0))
+	var force: Dictionary = state.get("coin_pusher_nudge_forces",{}).get(state.get("coin_pusher_nudge_force","tap"),{})
+	var cost := int(force.get("tolerance_cost",1))
+	var alarm := margin<=cost
+	var heat := int(state.get("coin_pusher_alarm_heat" if alarm else "coin_pusher_heat",0))
+	surface.surface_label_centered_plain("TILT",Rect2(580,355,48,27),13,colors.light)
+	for i in 10:
+		var r := Rect2(632+i*12,363,9,11)
+		var c := Cabinet.MINT if i<margin-cost else Cabinet.GOLD if not alarm else Cabinet.RED
+		surface.draw_rect(r,c if i<margin else Color(Cabinet.STEEL,0.3))
+	surface.surface_label_centered_plain("ALARM!" if alarm else str(state.get("coin_pusher_tell_label","")).to_upper(),Rect2(755,355,86,27),11,Cabinet.RED if alarm else Cabinet.WHITE)
+	var title := ("LOCKS MACHINE" if alarm else "NUDGE") + "  +%d HEAT" % heat
+	if state.get("coin_pusher_locked",false):
+		title = "LOCKED"
+	elif not _binding_enabled(bindings, "coin_pusher_nudge"):
+		title = "NUDGE DISABLED"
+	_button(surface,state,Cabinet.NUDGE,"coin_pusher_nudge",title,"",Cabinet.RED if alarm else colors.trim)
+	skin.cap(surface,Cabinet.EXIT,"LEAVE","",colors.trim,true,_hardware_hovered(surface,state,"surface_back"))
 	_draw_feature_hardware(surface, state, bindings, colors)
 
 
@@ -1213,6 +1164,7 @@ func _draw_feature_hardware(surface, state: Dictionary, bindings: Dictionary, co
 
 
 func _register_hardware_hits(surface, state: Dictionary) -> void:
+	surface.surface_add_exact_hit(Cabinet.EXIT,"surface_back")
 	var bindings: Dictionary = state.get("surface_action_bindings", {}) if typeof(state.get("surface_action_bindings", {})) == TYPE_DICTIONARY else {}
 	var apparatus: Dictionary = state.get("coin_pusher_apparatus", {}) if typeof(state.get("coin_pusher_apparatus", {})) == TYPE_DICTIONARY else {}
 	var layout := _entry_hardware_layout(state)
@@ -1231,17 +1183,17 @@ func _register_hardware_hits(surface, state: Dictionary) -> void:
 		if drag_enabled:
 			surface.surface_add_drag_hit(layout.get("drag_rect", Rect2()), "coin_pusher_carriage_drag")
 		if _binding_enabled(bindings, "coin_pusher_carriage_left"):
-			surface.surface_add_hit(Rect2(54, 356, 42, 34), "coin_pusher_carriage_left")
+			surface.surface_add_exact_hit(Cabinet.LEFT, "coin_pusher_carriage_left")
 		if _binding_enabled(bindings, "coin_pusher_carriage_right"):
-			surface.surface_add_hit(Rect2(102, 356, 42, 34), "coin_pusher_carriage_right")
+			surface.surface_add_exact_hit(Cabinet.RIGHT, "coin_pusher_carriage_right")
 	if _binding_enabled(bindings, "coin_pusher_skill_stop"):
-		surface.surface_add_hit(Rect2(154, 352, 88, 48), "coin_pusher_skill_stop")
+		surface.surface_add_exact_hit(Cabinet.BRAKE, "coin_pusher_skill_stop")
 	if _binding_enabled(bindings, "coin_pusher_collect"):
-		surface.surface_add_hit(Rect2(250, 352, 280, 58), "coin_pusher_collect")
+		surface.surface_add_exact_hit(Cabinet.CASH, "coin_pusher_collect")
 	if _binding_enabled(bindings, "coin_pusher_drop"):
-		surface.surface_add_hold_hit(Rect2(540, 352, 72, 48), "coin_pusher_drop_charge")
+		surface.surface_add_hold_hit(Cabinet.DROP, "coin_pusher_drop_charge")
 	if _binding_enabled(bindings, "coin_pusher_nudge"):
-		surface.surface_add_hit(Rect2(620, 352, 88, 48), "coin_pusher_nudge")
+		surface.surface_add_exact_hit(Cabinet.NUDGE, "coin_pusher_nudge")
 	_register_feature_hardware_hits(surface, state, bindings)
 
 
@@ -1298,9 +1250,8 @@ func _draw_selector_groups(surface, descriptor: Dictionary, bindings: Dictionary
 			var selected := option_id == str(group["selected"])
 			surface.draw_rect(rect, colors["light"] if selected else colors["side"])
 			surface.draw_rect(rect, colors["trim"] if enabled else Color(colors["trim"], 0.32), false, 1.0)
-			surface.surface_label_centered_plain(str(option.get("label", option_id)).to_upper(), rect.grow(-1.0), 7, Color("#10141d") if selected else Color(colors["light"], 0.85 if enabled else 0.32))
-			if enabled and not action.is_empty():
-				surface.surface_add_exact_hit(rect, action, int(option.get("index", option_index)))
+			surface.surface_label_centered_plain(str(option.get("label", option_id)).to_upper(), rect.grow(-1.0), 12, Color("#10141d") if selected else Color(colors["light"], 0.85 if enabled else 0.32))
+
 
 
 func _draw_feature_panels(surface, descriptor: Dictionary, bindings: Dictionary, colors: Dictionary) -> void:
@@ -1319,13 +1270,11 @@ func _draw_feature_panels(surface, descriptor: Dictionary, bindings: Dictionary,
 			var rect: Rect2 = control.get("rect", Rect2())
 			var action := str(control.get("action", ""))
 			var selected := bool(control.get("selected", false))
-			var enabled := _binding_enabled(bindings, action) if not action.is_empty() else false
+			var enabled := action.is_empty() or _binding_enabled(bindings, action)
 			var fill: Color = colors["light"] if selected else colors["body"].lightened(0.10 if bool(control.get("lit", false)) else 0.0)
 			surface.draw_rect(rect, fill)
 			surface.draw_rect(rect, colors["light"] if selected else colors["trim"], false, 1.0)
-			surface.surface_label_centered_plain(str(control.get("label", "")), rect.grow(-1.0), int(control.get("font_size", 8)), Color("#10141d") if selected else colors["light"])
-			if enabled:
-				surface.surface_add_exact_hit(rect, action, int(control.get("index", 0)))
+			surface.surface_label_centered_plain(str(control.get("label", "")), rect.grow(-1.0), int(control.get("font_size", 11)), Color("#10141d") if selected else colors["light"] if enabled else Cabinet.STEEL)
 
 
 func _feature_hardware_action_ids(state: Dictionary) -> Array:
@@ -1354,7 +1303,7 @@ func _hardware_catalog(state: Dictionary) -> Array:
 	]
 	if cache_key == _hardware_catalog_cache_key:
 		return _hardware_catalog_cache
-	var result: Array = ["coin_pusher_drop", "coin_pusher_drop_charge", "coin_pusher_skill_stop", "coin_pusher_collect", "coin_pusher_nudge"]
+	var result: Array = ["surface_back","coin_pusher_drop", "coin_pusher_drop_charge", "coin_pusher_skill_stop", "coin_pusher_collect", "coin_pusher_nudge"]
 	if str(apparatus.get("type", "rail_slot")) == "hole_set":
 		for hole_index in range((apparatus.get("holes", []) as Array).size() if typeof(apparatus.get("holes", [])) == TYPE_ARRAY else 0):
 			result.append("coin_pusher_hole_%d" % hole_index)
@@ -1415,29 +1364,10 @@ func project_entry_hardware_layout(state: Dictionary) -> Dictionary:
 	return _entry_hardware_layout(state)
 
 
-func _draw_small_hardware(surface, rect: Rect2, label: String, action: String, colors: Dictionary, enabled: bool, hovered: bool) -> void:
-	var body_color: Color = colors["body"]
-	surface.draw_rect(rect, body_color.lightened(0.08 if hovered else 0.0))
-	surface.draw_rect(rect, Color.WHITE if hovered else colors["trim"], false, 2.0)
-	surface.surface_label_centered_plain(label, rect.grow(-3.0), 12, colors["light"])
-	if enabled:
-		surface.surface_add_hit(rect, action)
-
-
 func _hardware_hovered(surface, state: Dictionary, action: String) -> bool:
 	if state.has("coin_pusher_hardware_hover_action"):
 		return str(state.get("coin_pusher_hardware_hover_action", "")) == action
 	return bool(surface.surface_region_hovered(action))
-
-
-func _draw_tray_heap(surface, rect: Rect2, count: int, colors: Dictionary) -> void:
-	# Cap decorative coins while preserving the exact readout.
-	var visible := mini(12, maxi(0, count))
-	for index in range(visible):
-		var row := index / 8
-		var column := index % 8
-		var point := Vector2(rect.position.x + 24 + column * 25 + (row % 2) * 10, rect.end.y - 11 - row * 7)
-		_draw_ellipse(surface, point, 11.0, 5.0, colors["trim"].darkened(float(index % 3) * 0.05), index % 4)
 
 
 func _project(x: int, y: int, z: int) -> Vector2:

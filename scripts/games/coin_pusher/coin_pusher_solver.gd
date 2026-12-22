@@ -411,7 +411,58 @@ static func apply_nudge(state: Dictionary, impulse_x: int, impulse_y: int) -> in
 	return affected
 
 
+static func wake_for_fall(body: Dictionary) -> void:
+	_wake(body)
+	# A coin riding a falling stack has zero velocity relative to the coin
+	# below. Delay the sleep counter by its free-fall time so that contact
+	# cannot put it back to sleep in midair. Both solvers use this counter.
+	var height := maxi(0, int(body.z) - DECK_Z)
+	body["sleep_ticks"] = -ceili(sqrt(2.0 * height * FIXED_HZ / GRAVITY))
+
+
+# A collected support disappears from the solver's contact graph. Sleeping
+# coins skip collision resolution, so invalidate their contacts at removal.
+static func wake_unsupported(bodies: Array) -> bool:
+	var active := {}
+	for body: Dictionary in bodies:
+		if not _is_terminal_body(body):
+			active[body.id] = body
+	var above := {}
+	var falling: Array[Dictionary] = []
+	for body: Dictionary in bodies:
+		if not body.get("sleeping", false) or body.get("support_kind", "") != "body" or _is_terminal_body(body):
+			continue
+		var ids: Array = body.get("support_ids", [])
+		if ids.is_empty():
+			falling.append(body)
+		for id in ids:
+			var support: Dictionary = active.get(id, {})
+			if support.is_empty() or body.z > support.z + support.height + SUPPORT_VERTICAL_TOLERANCE:
+				falling.append(body)
+				break
+			if not above.has(id):
+				above[id] = []
+			above[id].append(body)
+	# Follow the stack upward even if its bottom coin falls straight down.
+	# Horizontal contact motion alone cannot wake the higher layers.
+	var changed := not falling.is_empty()
+	while not falling.is_empty():
+		var loose: Dictionary = falling.pop_back()
+		if not loose.sleeping:
+			continue
+		wake_for_fall(loose)
+		loose.erase("support_anchor_x")
+		loose.erase("support_anchor_y")
+		loose["support_ids"] = []
+		falling.append_array(above.get(loose.id, []))
+	return changed
+
+
 static func step_ticks(state: Dictionary, config: Dictionary, tick_count: int) -> Dictionary:
+	# Uncached steps include settlement and restored snapshots. Cached live
+	# machines check contacts at the end of a batch only when bodies leave.
+	if tick_count > 0 and (config.get("live_cache_reset", false) or not config.has("live_cache_key")):
+		wake_unsupported(state.get("bodies", []))
 	var native := _native_solver_backend()
 	if native != null and bool(native.call("can_step", state, config)):
 		var result_value: Variant = native.call("step_ticks", state, config, tick_count)

@@ -315,6 +315,10 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 	}
 
 
+func uses_room_focus() -> bool:
+	return true
+
+
 func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
 	# Borrow transient state only after live entry.
 	var key := _live_key(run_state, environment)
@@ -371,6 +375,14 @@ func surface_action_command(surface_action: String, _index: int, _confirm_reques
 		machine["vault_selected_cell"] = cell_index
 		_write_live_durable(run_state, environment, machine, false)
 		return GameModule.surface_command({"handled": true, "environment_changed": true, "preserve_surface_ui_state": true, "surface_state_patch": _v3_headless_surface_state(machine, run_state, environment)}, true)
+	if surface_action == "coin_pusher_nudge":
+		if run_state == null or run_state.challenge_cheat_actions_disabled():
+			return GameModule.surface_command({"handled": true, "message": "Nudges are disabled in this challenge."}, true)
+		return GameModule.surface_command({
+			"handled": true, "direct_resolve": true, "action_id": NUDGE_ACTION,
+			"action_kind": "cheat", "set_stake": 0, "skip_stake_validation": true,
+			"preserve_surface_ui_state": true,
+		}, true)
 	if surface_action in [VAULT_START_ACTION, VAULT_OPEN_ACTION, VAULT_STOP_ACTION, VAULT_PEEK_ACTION]:
 		return GameModule.surface_command({
 			"handled": true,
@@ -691,12 +703,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 			refused_result["preserve_surface_ui_state"] = true
 			return refused_result
 		var simulation := _simulation(machine)
-		var variation_id := str(machine.get("variation_id", "quarter_falls"))
-		# Install Quarter Falls riders once per live session.
-		if variation_id != "quarter_falls":
-			_prepare_variation_action(machine)
-			_assign_feature_items(machine, run_state, environment)
-			_sync_physical_features(machine)
+		_feed_prize(machine, run_state, environment)
 		if debug_action_timing:
 			_last_action_timing_usec["resolve_prepare_variation"] = Time.get_ticks_usec() - debug_resolve_stage_started_usec
 			debug_resolve_stage_started_usec = Time.get_ticks_usec()
@@ -1258,21 +1265,21 @@ func _feature_hardware_descriptor(machine: Dictionary, vault_views: Dictionary) 
 		force_options.append({"id": str(force), "label": str(force).to_upper(), "action": NUDGE_FORCE_PREFIX + str(force)})
 	var direction_options: Array = []
 	for direction in ["left", "front", "right"]:
-		direction_options.append({"id": direction, "label": direction.left(1).to_upper(), "action": NUDGE_DIRECTION_PREFIX + direction})
+		direction_options.append({"id": direction, "label": direction.to_upper(), "action": NUDGE_DIRECTION_PREFIX + direction})
 	var result := {"schema": "coin_pusher_feature_hardware_v1", "selector_groups": [
-		{"rect": Rect2(716, 352, 116, 18), "selected": str(machine.get("nudge_force", "tap")), "options": force_options},
-		{"rect": Rect2(716, 404, 116, 18), "selected": str(machine.get("nudge_direction", "front")), "options": direction_options},
+		{"rect": Rect2(581, 385, 261, 32), "selected": str(machine.get("nudge_force", "tap")), "options": force_options},
+		{"rect": Rect2(581, 421, 261, 32), "selected": str(machine.get("nudge_direction", "front")), "options": direction_options},
 	], "panels": []}
 	if vault_views.is_empty():
 		return result
 	var variation_state := _variation_state(machine)
 	var round_active := bool(variation_state.get("vault_round_active", false))
-	var controls: Array = [{"rect": Rect2(58, 404, 78, 20), "label": "VAULT %s" % ("OPEN" if round_active else "SHUT"), "lit": round_active}]
+	var controls: Array = [{"rect": Rect2(57, 465, 86, 36), "label": "%d KEYS" % int(variation_state.get("banked_fragments",0)), "lit": round_active}]
 	var cells: Array = vault_views.get("cells", []) if typeof(vault_views.get("cells", [])) == TYPE_ARRAY else []
 	for cell_index in range(cells.size()):
 		var cell: Dictionary = cells[cell_index] if typeof(cells[cell_index]) == TYPE_DICTIONARY else {}
 		controls.append({
-			"rect": Rect2(142.0 + 31.0 * cell_index, 404.0, 28.0, 20.0),
+			"rect": Rect2(146.0 + 30.0 * cell_index, 465.0, 28.0, 36.0),
 			"label": str(cell.get("label", "?")),
 			"action": str(cell.get("selection_action", VAULT_CELL_PREFIX + str(cell_index))),
 			"index": cell_index,
@@ -1280,10 +1287,10 @@ func _feature_hardware_descriptor(machine: Dictionary, vault_views: Dictionary) 
 			"lit": bool(cell.get("opened", false)) or bool(cell.get("peeked", false)),
 		})
 	var action_ids := [VAULT_START_ACTION, VAULT_OPEN_ACTION, VAULT_STOP_ACTION, VAULT_PEEK_ACTION]
-	var action_labels := ["OPEN", "CELL", "STOP", "X-RAY"]
+	var action_labels := ["START", "OPEN", "BANK", "X-RAY"]
 	for action_index in range(action_ids.size()):
-		controls.append({"rect": Rect2(336.0 + action_index * 62.0, 404.0, 58.0, 20.0), "label": action_labels[action_index], "action": action_ids[action_index], "index": action_index})
-	result["panels"] = [{"rect": Rect2(52, 402, 540, 24), "controls": controls}]
+		controls.append({"rect": Rect2(300.0 + action_index * 63.0, 465.0, 60.0, 36.0), "label": action_labels[action_index], "action": action_ids[action_index], "index": action_index})
+	result["panels"] = [{"rect": Rect2(54, 462, 502, 42), "controls": controls}]
 	return result
 
 
@@ -1349,6 +1356,7 @@ func _v3_headless_surface_state(machine: Dictionary, run_state: RunState = null,
 		session["presentation_binding_signature"] = _realtime_binding_signature(machine, simulation, tray)
 	var surface_view := GameModule.surface_spec({
 		"surface_renderer": "coin_pusher",
+		"room_focus_size": Vector2(900, 530),
 		"surface_renderer_opaque": true,
 		"surface_life": "coin_pusher_v3_alive_cabinet",
 		"surface_cast": "machine",
@@ -1417,6 +1425,8 @@ func _v3_headless_surface_state(machine: Dictionary, run_state: RunState = null,
 		"coin_pusher_vault_selected_cell": int(machine.get("vault_selected_cell", 0)),
 		"coin_pusher_nudge_force": str(machine.get("nudge_force", "tap")),
 		"coin_pusher_nudge_direction": str(machine.get("nudge_direction", "front")),
+		"coin_pusher_alarm_heat": _alarm_heat(),
+		"coin_pusher_heat": _attendant_glance_heat(),
 		"coin_pusher_nudge_forces": (_tuning().get("nudge_forces", {}) as Dictionary).duplicate(true) if typeof(_tuning().get("nudge_forces", {})) == TYPE_DICTIONARY else {},
 		"coin_pusher_feature_hardware": feature_hardware,
 		"coin_pusher_audio_events": [],
@@ -1427,6 +1437,7 @@ func _v3_headless_surface_state(machine: Dictionary, run_state: RunState = null,
 		"surface_animation_channels": [],
 		"surface_audio": GameModule.surface_audio_spec({"profile_id": "coin_pusher", "selection_seed": run_state.seed_value if run_state != null else 1, "state_sync": {"method": "coin_pusher_state"}}),
 	})
+	_cabinet_feedback(surface_view,machine,session,simulation)
 	surface_view.merge(_drop_price_view(run_state, environment, int(ui_state.get("coin_pusher_drop_charge_count", 0))), true)
 	return surface_view
 
@@ -1510,12 +1521,21 @@ func _v3_realtime_presentation_patch(machine: Dictionary, current_surface_state:
 	_append_realtime_change(patch, current_surface_state, "coin_pusher_nudge_direction", nudge_direction)
 	if feature_hardware_changed:
 		patch["coin_pusher_feature_hardware"] = _feature_hardware_descriptor_for_session(machine, vault_views, session)
+	_cabinet_feedback(patch,machine,session,simulation)
 	# Republish bindings only when control state changes.
 	var binding_signature := _realtime_binding_signature(machine, simulation, tray)
 	if int(session.get("presentation_binding_signature", -1)) != binding_signature:
 		patch["surface_action_bindings"] = _coin_pusher_action_bindings(machine, simulation, tray, run_state, environment)
 		session["presentation_binding_signature"] = binding_signature
 	return patch
+
+
+func _cabinet_feedback(view: Dictionary, machine: Dictionary, session: Dictionary, simulation: Dictionary) -> void:
+	view["coin_pusher_tick"] = int(simulation.get("tick",0))
+	view["coin_pusher_margin"] = maxi(0,int(machine.get("alarm_tolerance_remaining",0)))
+	view["coin_pusher_impact"] = session.get("impact",{})
+	view["coin_pusher_entry"] = session.get("prize_entry",{})
+	view["coin_pusher_feed"] = session.get("bonus_feed",{})
 
 
 func _append_realtime_change(patch: Dictionary, current_surface_state: Dictionary, key: String, value: Variant) -> void:
@@ -1642,7 +1662,7 @@ func _coin_pusher_action_bindings(machine: Dictionary, simulation: Dictionary, t
 		DROP_CHARGE_ACTION: {"label": "DROP $%d" % _drop_cost(environment), "enabled": not drop_refused},
 		SKILL_STOP_ACTION: {"label": "RELEASE" if bool(simulation.get("skill_stop_engaged", false)) else "SKILL STOP", "enabled": true, "lit": bool(simulation.get("skill_stop_engaged", false))},
 		COLLECT_ACTION: {"label": "COLLECT", "enabled": not tray.is_empty()},
-		"coin_pusher_nudge": {"action": "surface_cheat", "index": 0, "label": "NUDGE", "enabled": true},
+		"coin_pusher_nudge": {"label": "NUDGE", "enabled": run_state != null and not run_state.challenge_cheat_actions_disabled()},
 	}
 	result.merge(_apparatus_action_bindings(machine, simulation), true)
 	var busy := _machine_busy(environment)
@@ -1980,7 +2000,9 @@ func _resolve_live_nudge(run_state: RunState, environment: Dictionary, machine: 
 	var push_strength := maxi(1, int(force_data.get("push_strength", 1)))
 	if str(machine.get("variation_id", "")) == "jackpot_ridge" and run_state != null and run_state.inventory.has("weighted_keyring"):
 		push_strength += maxi(1, int(_variation_config("jackpot_ridge").get("nudge_force_granularity", 1)))
-	var impulse := push_strength * 1200
+	# Velocity is in world units per second, then air and two contact
+	# passes dissipate it. A slam moves a loose coin about one diameter.
+	var impulse := push_strength * 12500
 	var x := -impulse if direction == "left" else impulse if direction == "right" else 0
 	var y := -impulse if direction == "front" else 0
 	var tolerance_cost := maxi(0, int(force_data.get("tolerance_cost", 1)))
@@ -1995,9 +2017,13 @@ func _resolve_live_nudge(run_state: RunState, environment: Dictionary, machine: 
 		machine["tell_rung"] = maxi(int(machine.get("tell_rung", 0)), _tell_rung(machine))
 		if int(machine.get("tell_rung", 0)) > 0:
 			machine["tell_decay_remaining_ticks"] = maxi(1, _int_tuning("tell_decay_ticks", 600))
+	var session: Dictionary = machine.live_session
+	var heat := _alarm_heat() if alarmed else _attendant_glance_heat()
+	session["impact"] = {"tick": int(_simulation(machine).tick), "x": signi(x), "y": -signi(y),
+		"power": push_strength, "heat": heat}
+	session["shake_intensity"] = mini(1000, 440 + push_strength * 140)
 	CoinPusherLiveSessionScript.queue_input(machine, {"kind": "nudge", "x": x, "y": y})
 	_write_live_durable(run_state, environment, machine, false)
-	var heat := _alarm_heat() if alarmed else _attendant_glance_heat()
 	var deltas := GameModule.empty_result_deltas()
 	deltas["suspicion_delta"] = heat
 	deltas["story_log"] = [_story_entry(NUDGE_ACTION, "cheat", environment, 0, heat, {"force": force, "direction": direction, "alarmed": alarmed})]
@@ -2011,7 +2037,7 @@ func _resolve_live_nudge(run_state: RunState, environment: Dictionary, machine: 
 	return result
 
 
-func _consume_physics_events(run_state: RunState, machine: Dictionary, events: Array, rng: RngStream) -> Dictionary:
+func _consume_physics_events(run_state: RunState, machine: Dictionary, events: Array) -> Dictionary:
 	var payout := 0
 	var prizes: Array = []
 	var gutter_count := 0
@@ -2048,6 +2074,8 @@ func _consume_physics_events(run_state: RunState, machine: Dictionary, events: A
 				var award_count := clampi(int(reward.get("count", 0)), 0, maxi(0, int(apparatus.get("chain_coin_cap", 60))))
 				var nozzle_id := str(provenance.get("source_nozzle_id", _selected_nozzle_id(machine, _simulation(machine))))
 				if depth < depth_cap and award_count > 0:
+					if machine.has("live_session"):
+						machine.live_session["bonus_feed"] = {"tick":int(_simulation(machine).tick), "count":award_count}
 					CoinPusherLiveSessionScript.enqueue_drops(machine, {"nozzle_id": nozzle_id, "density": 1, "provenance": {}, "chain_depth": depth + 1, "parent_body_id": str(event.get("body_id", "")), "bonus_origin": true}, award_count)
 			continue
 		# Count explicit tray and gutter events.
@@ -2127,9 +2155,6 @@ func _consume_physics_events(run_state: RunState, machine: Dictionary, events: A
 			_enqueue_feature_bonus(machine, prize_bonus, "prize_rush")
 			machine["last_message"] = "PRIZE RUSH! The heavy prizes trip the bonus feeder for %d extra tokens." % prize_bonus
 		machine["prize_goal_progress"] = prize_progress
-		_replenish_quarter_riders(machine, rng)
-		_assign_feature_items_from_pool(machine, _safe_pusher_item_pool(run_state), int(machine.get("feature_item_seed", 1)))
-		_sync_physical_features(machine)
 	return {"payout": payout, "prizes": prizes, "gutter_count": gutter_count, "shim_recovered": shim_recovered}
 
 
@@ -2138,6 +2163,8 @@ func _enqueue_feature_bonus(machine: Dictionary, count: int, origin: String) -> 
 		return 0
 	var simulation := _simulation(machine)
 	var nozzle_id := _selected_nozzle_id(machine, simulation)
+	if machine.has("live_session"):
+		machine.live_session["bonus_feed"] = {"tick":int(simulation.tick), "count":count}
 	return CoinPusherLiveSessionScript.enqueue_drops(machine, {
 		"nozzle_id": nozzle_id,
 		"density": 1,
@@ -2152,14 +2179,7 @@ func _consume_live_physics_events(run_state: RunState, environment: Dictionary, 
 	if typeof(events_value) != TYPE_ARRAY or (events_value as Array).is_empty():
 		result.merge(_settle_tray_coins(run_state, environment, machine), true)
 		return result
-	var session: Dictionary = machine.get("live_session", {}) if typeof(machine.get("live_session", {})) == TYPE_DICTIONARY else {}
-	var rng := RngStream.new()
-	if typeof(session.get("rng", {})) == TYPE_DICTIONARY:
-		rng.restore(session.get("rng", {}))
-	else:
-		rng.configure(1)
-	result = _consume_physics_events(run_state, machine, events_value as Array, rng)
-	session["rng"] = rng.snapshot()
+	result = _consume_physics_events(run_state, machine, events_value as Array)
 	result.merge(_settle_tray_coins(run_state, environment, machine), true)
 	return result
 
@@ -2172,6 +2192,9 @@ func _presentation_audio_events(machine: Dictionary, physics_events: Array) -> A
 	result.clear()
 	if not session.is_empty():
 		session["presentation_audio_scratch"] = result
+	if session.has("shake_intensity"):
+		result.append({"kind": "cabinet_shake", "intensity_milli": session.shake_intensity})
+		session.erase("shake_intensity")
 	var good_drop_count := 0
 	var bad_drop_count := 0
 	var cup_count := 0
@@ -2398,6 +2421,8 @@ func _feature_item_views(machine: Dictionary) -> Dictionary:
 			continue
 		result[body_id] = {
 			"item_id": item_id,
+			"puck_kind": str(feature.get("kind", "")) if machine.variation_id == "jackpot_ridge" else "",
+			"multiplier": int(feature.get("multiplier", 1)),
 			"label": str(feature.get("item_label", item_id.capitalize())),
 			"asset_path": str(feature.get("item_asset_path", "")),
 			"icon_key": str(feature.get("item_icon_key", "")),
@@ -2405,7 +2430,32 @@ func _feature_item_views(machine: Dictionary) -> Dictionary:
 	return result
 
 
-func _sync_physical_features(machine: Dictionary) -> void:
+# Only feed a replacement during paid play, never in the middle of a payout.
+# The opening pile is assembled separately and retains its seeded supports.
+func _feed_prize(machine: Dictionary, run_state: RunState, environment: Dictionary) -> void:
+	var session: Dictionary = machine.live_session
+	var simulation := _simulation(machine)
+	var tick := int(simulation.tick)
+	if tick < int(session.get("next_prize_tick",0)):
+		return
+	var before := _logical_features(machine).size()
+	if machine.variation_id == "quarter_falls":
+		if before >= _int_tuning("prize_rider_floor",3):
+			return
+		var rng := RngStream.new()
+		rng.restore(session.rng)
+		_replenish_quarter_riders(machine,rng)
+		session.rng = rng.snapshot()
+	else:
+		_prepare_variation_action(machine)
+	if _logical_features(machine).size() == before:
+		return
+	session["next_prize_tick"] = tick + 84
+	_assign_feature_items(machine,run_state,environment)
+	_sync_physical_features(machine,true)
+
+
+func _sync_physical_features(machine: Dictionary, feed := false) -> void:
 	# Publish them before editing features so the next cache reset preserves every live body.
 	CoinPusherLiveSessionScript.sync_native_body_state(machine)
 	var variation_id := str(machine.get("variation_id", "quarter_falls"))
@@ -2475,7 +2525,7 @@ func _sync_physical_features(machine: Dictionary) -> void:
 			if not holes.is_empty():
 				feature_x = int(holes[hole_index])
 			depth = int(board.get("y", geometry.get("drop_y", 73000)))
-		var placement := _opening_feature_support(simulation, feature_x, depth, radius, int(metadata.get("height", CoinPusherSolverScript.OBJECT_HEIGHT)))
+		var placement := {} if feed else _opening_feature_support(simulation, feature_x, depth, radius, int(metadata.get("height", CoinPusherSolverScript.OBJECT_HEIGHT)))
 		if not placement.is_empty():
 			feature_x = int(placement.get("x", feature_x))
 			depth = int(placement.get("y", depth))
@@ -2483,9 +2533,18 @@ func _sync_physical_features(machine: Dictionary) -> void:
 			metadata["opening_support_id"] = str(placement.get("support_id", ""))
 		else:
 			metadata["z"] = int(geometry.get("platform_top_z", CoinPusherSolverScript.PLATFORM_TOP_Z)) if is_ridge_jam else int(geometry.get("deck_z", CoinPusherSolverScript.DECK_Z))
+		if feed:
+			if not is_ridge_jam:
+				depth = maxi(depth,depth_min+(depth_max-depth_min)/2)
+			metadata["z"] = int(metadata.z) + 12500
 		metadata["value"] = maxi(0, int(feature.get("cash_value", 0)))
 		var body := CoinPusherSolverScript.add_feature(simulation, kind, feature_id, feature_x, depth, metadata)
-		if bool(body.get("accepted", false)):
+		if not body.get("accepted",false):
+			continue
+		if feed:
+			var label := "Prize" if kind == "rider" else "Key fragment" if kind == "fragment" else "Puck"
+			machine.live_session["prize_entry"] = {"tick": simulation.tick, "body_id": body.id, "label": label}
+		else:
 			body["support_kind"] = "body" if not placement.is_empty() else "platform" if is_ridge_jam else "deck"
 			body["support_ids"] = [str(placement.get("support_id", ""))] if not placement.is_empty() else []
 			body["carried_sleep"] = bool(placement.get("carried", false)) if not placement.is_empty() else is_ridge_jam
@@ -2854,7 +2913,7 @@ func _replenish_quarter_riders(machine: Dictionary, rng: RngStream) -> void:
 	var desired := maxi(1, _int_tuning("prize_rider_floor", 3))
 	var definitions: Array = _tuning().get("prize_riders", []) if typeof(_tuning().get("prize_riders", [])) == TYPE_ARRAY else []
 	var serial := maxi(riders.size(), int(machine.get("rider_serial", riders.size())))
-	while riders.size() < desired:
+	if riders.size() < desired:
 		var picked := _weighted_prize(definitions, rng)
 		# Fall back to chips when a scenario prize lacks an item ID.
 		if picked.is_empty() or (str(picked.get("kind", "")) == "scenario_item" and str(picked.get("item_id", "")).is_empty()):

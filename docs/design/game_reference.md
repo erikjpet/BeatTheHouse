@@ -143,6 +143,7 @@ Buffalo counts paid spins separately for each cabinet and bet. A feature starts 
 | --- | --- |
 | `scripts/games/coin_pusher/coin_pusher_live_session.gd` | Live cabinet session, bounded scheduling, snapshot publication, and settle handling. |
 | `scripts/games/coin_pusher/coin_pusher_renderer.gd` | Cabinet/body projection, retained layers, live-body batches, and visual effects. |
+| `scripts/games/coin_pusher/pusher_cabinet.gd` | In-room marquee, controls, tilt lights, prize arrivals and directional nudge feedback. |
 | `scripts/games/coin_pusher/coin_pusher_solver.gd` | Authoritative deterministic fixed-point body solver. |
 | `scripts/games/coin_pusher/coin_pusher_solver_api.gd` | Stable native/fallback solver facade. |
 | `scripts/games/coin_pusher/coin_pusher_static_cache_canvas.gd` | Retained static cabinet layer. |

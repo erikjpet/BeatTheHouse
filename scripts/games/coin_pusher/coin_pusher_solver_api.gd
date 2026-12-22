@@ -48,6 +48,14 @@ static func step_ticks(state: Dictionary, config: Dictionary, tick_count: int) -
 	return CoinPusherSolverScript.step_ticks(state, config, tick_count)
 
 
+static func wake_unsupported(bodies: Array) -> bool:
+	return CoinPusherSolverScript.wake_unsupported(bodies)
+
+
+static func wake_for_fall(body: Dictionary) -> void:
+	CoinPusherSolverScript.wake_for_fall(body)
+
+
 static func native_live_batch_supported() -> bool:
 	return CoinPusherSolverScript.native_live_batch_supported()
 

@@ -140,7 +140,8 @@ static func enqueue_drops(machine: Dictionary, request: Dictionary, count: int) 
 		return 0
 	var item := request.duplicate(true)
 	item["remaining"] = accepted
-	item["next_emit_tick"] = maxi(int(simulation.get("tick", 0)), int(item.get("next_emit_tick", simulation.get("tick", 0))))
+	var ready := maxi(int(simulation.get("tick", 0)), int(session.get("feeder_ready_tick",0)))
+	item["next_emit_tick"] = maxi(ready, int(item.get("next_emit_tick", ready)))
 	item["nozzle_id"] = str(item.get("nozzle_id", machine.get("selected_nozzle_id", _default_nozzle_id(_machine_definition(simulation), simulation))))
 	var queue: Array = machine.get("drop_queue", []) if typeof(machine.get("drop_queue", [])) == TYPE_ARRAY else []
 	queue.append(item)
@@ -258,6 +259,8 @@ static func advance_chunked_settle(machine: Dictionary, tick_budget: int = 8) ->
 	if ticks > 0 and not CoinPusherSolverScript.all_steady(simulation, not bool(machine.get("locked_down", false))):
 		var step_result := CoinPusherSolverScript.step_ticks(simulation, {"motor_enabled": not bool(machine.get("locked_down", false))}, ticks)
 		events = step_result.get("events", []) if typeof(step_result.get("events", [])) == TYPE_ARRAY else []
+		if not events.is_empty():
+			CoinPusherSolverScript.wake_unsupported(simulation.bodies)
 		used += ticks
 		session["settle_ticks"] = used
 	exit_work_ticks += ticks
@@ -424,6 +427,13 @@ static func restore_snapshot(snapshot: Dictionary, machine_definition: Dictionar
 	for body_value in snapshot.get("extra_bodies", []):
 		if typeof(body_value) == TYPE_DICTIONARY:
 			bodies.append(_restore_extra(body_value as Dictionary, machine_definition))
+	# Compact coin saves keep height but omit stack contacts. Let the first
+	# stroke reconstruct them instead of leaving unsupported coins asleep.
+	var geometry: Dictionary = machine_definition.get("geometry", {})
+	var deck := int(geometry.get("deck_z",0))
+	for body: Dictionary in bodies:
+		if body.kind == "coin" and body.support_kind == "deck" and (body.carried_sleep or body.z > deck + 50):
+			CoinPusherSolverScript.wake_for_fall(body)
 	simulation["bodies"] = bodies
 	var restored_tray: Array = _restore_tray(snapshot)
 	simulation["opening_body_count"] = bodies.size() + restored_tray.size() + int(snapshot.get("cup_consumed_count", 0))
@@ -570,6 +580,14 @@ static func _step_traced_ticks(machine: Dictionary, tick_count: int, capture_pre
 		session["last_step_metrics"] = metrics
 		session["native_steady_without_motor"] = bool(metrics.get("steady_without_motor", false))
 		session["native_steady_with_motor"] = bool(metrics.get("steady_with_motor", false))
+		# Web normally keeps its body list in the native cache. Read it back
+		# only on removal, and reload it only if a stack lost a support.
+		for event: Dictionary in all_events:
+			if event.get("kind", "") in ["tray", "gutter", "plinko_cup"]:
+				sync_native_body_state(machine)
+				if CoinPusherSolverScript.wake_unsupported(simulation.bodies):
+					session["native_cache_reset"] = true
+				break
 		if capture_presentation:
 			session["presentation_previous_face_y"] = previous_face_y
 			session["presentation_current_face_y"] = int(final_result.get("presentation_current_face_y", simulation.get("face_y", 0))) if native_batch else int(simulation.get("face_y", 0))
@@ -615,6 +633,8 @@ static func _release_due_drop(machine: Dictionary, simulation: Dictionary, tick_
 	item["remaining"] = int(item.get("remaining", 1)) - 1
 	# Repair legacy feeder cadence at the scheduler boundary.
 	item["next_emit_tick"] = tick_value + DROP_RELEASE_INTERVAL_TICKS
+	# A second tap still has to clear the chute after the first queue empties.
+	session["feeder_ready_tick"] = item["next_emit_tick"]
 	if int(item["remaining"]) <= 0:
 		queue.pop_front()
 		# Shift later reservations to keep one physical feeder queue.

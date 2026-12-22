@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- All three Coin Pushers now sit on the casino floor. Choose a nudge direction and strength, see the Heat and alarm risk before you push, and watch the pile shift. Coins fall when their support disappears. Replacement prizes arrive one at a time and the cabinet announces bonus coins.
+
 - Web rooms now play their full song even when a scenario changes tempo. Music carries through travel until the next room is ready. Clicking empty space leaves the current song and its effects playing.
 
 - The city map shows fares and travel times on destination buttons. Switch between the whole city and current routes, drag the cube to rotate or tilt, tap it to reset, or pinch to zoom.
