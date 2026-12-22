@@ -2935,7 +2935,7 @@ static func prepare_character_offers_at_boundary(host: Variant, records: Array =
 	var eligibility := func(offer: Dictionary) -> bool:
 		return _character_offer_route_available(host, offer)
 	var hosts: Array = []
-	for value in (records if not records.is_empty() else host.room_catalog_snapshot()):
+	for value in (records if not records.is_empty() else host.room_catalog_view()):
 		var record := _dict(value)
 		if bool(record.get("manifest_physical", false)) and bool(record.get("visible", true)) \
 				and str(record.get("presentation_mode", "room")) == "room":

@@ -63,6 +63,10 @@ var _badge_hit_entries: Array = []
 var _badge_hover_text := ""
 var _badge_hover_local_position := Vector2.ZERO
 var _action_index := 0
+## The text and size of the open card, kept until something they show changes.
+var _measured_from := 0
+var _measured_lines: Array = []
+var _measured_size := Vector2.ZERO
 
 
 func _init(target: PixelSceneCanvas) -> void:
@@ -270,7 +274,7 @@ func warm_layout_cache(object_data: Dictionary) -> void:
 	var object_rect := canvas._natural_model_rect_for_object(object_data)
 	if object_rect.size.x <= 0.0 or object_rect.size.y <= 0.0:
 		return
-	_object_info_rect(object_rect, title, lines, str(object_data.get("type", "item")), object_data)
+	measure(title, lines, str(object_data.get("type", "item")), _card_bounds(), object_data)
 
 
 func snapshot() -> Dictionary:
@@ -316,7 +320,13 @@ func selection() -> Dictionary:
 		return {}
 	var title := str(object_data.get("label", "")).strip_edges()
 	var expanded := true
-	var lines := body_lines(object_data)
+	var bounds := _card_bounds()
+	var shown := hash([object_data, bounds.size, canvas.small_screen_mode, canvas.get_theme_default_font()])
+	if shown != _measured_from:
+		_measured_from = shown
+		_measured_lines = body_lines(object_data)
+		_measured_size = measure(title, _measured_lines, str(object_data.get("type", "item")), bounds, object_data, expanded)
+	var lines := _measured_lines
 	if title.is_empty() and lines.is_empty():
 		return {}
 	var object_rect := canvas._natural_model_rect_for_object(object_data)
@@ -326,7 +336,7 @@ func selection() -> Dictionary:
 		"title": title,
 		"lines": lines,
 		"expanded": expanded,
-		"rect": _object_info_rect(object_rect, title, lines, str(object_data.get("type", "item")), object_data, expanded),
+		"rect": rect_for_visible(object_rect, _measured_size, bounds),
 		"object_rect": object_rect,
 	}
 
@@ -958,12 +968,12 @@ func _compact_info_text(text: String) -> String:
 	return compact
 
 
-func _object_info_rect(object_rect: Rect2, title: String, lines: Array, object_type: String, object_data: Dictionary = {}, include_details: bool = true) -> Rect2:
+## The part of the room a card may cover.
+func _card_bounds() -> Rect2:
 	var visible_rect := canvas._visible_board_rect().grow(-PixelSceneCanvas.OBJECT_LAYOUT_MARGIN)
 	if visible_rect.size.x <= 0.0 or visible_rect.size.y <= 0.0:
 		visible_rect = Rect2(Vector2(PixelSceneCanvas.OBJECT_LAYOUT_MARGIN, PixelSceneCanvas.OBJECT_LAYOUT_MARGIN), canvas.room_board_size - Vector2(PixelSceneCanvas.OBJECT_LAYOUT_MARGIN * 2.0, PixelSceneCanvas.OBJECT_LAYOUT_MARGIN * 2.0))
-	var card_size := measure(title, lines, object_type, visible_rect, object_data, include_details)
-	return rect_for_visible(object_rect, card_size, visible_rect)
+	return visible_rect
 
 
 func rect_for_visible(object_rect: Rect2, card_size: Vector2, visible_rect: Rect2) -> Rect2:

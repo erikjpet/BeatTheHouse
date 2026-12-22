@@ -2603,7 +2603,12 @@ func _bind_run_state_presentation_signals() -> void:
 
 
 func room_catalog_snapshot() -> Array:
-	return _room_catalog_publication.duplicate(true) if _room_catalog_owner == room_catalog.current_room_catalog_owner() else []
+	return room_catalog_view().duplicate(true)
+
+
+## The published records themselves. Read them, but never change them.
+func room_catalog_view() -> Array:
+	return _room_catalog_publication if _room_catalog_owner == room_catalog.current_room_catalog_owner() else []
 
 
 func _prepare_room_presentation_at_boundary(restored_scenario: Dictionary = {}) -> void:
