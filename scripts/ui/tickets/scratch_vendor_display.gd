@@ -27,7 +27,10 @@ var page := 0
 var wallet_page := 0
 var wallet_open := false
 var reviewing_pile := false
-var away := false
+var away := false:
+	set(value):
+		if away != value: ink.invalidate()
+		away = value
 var exit_fraction := 1.0
 var hits: Array = []
 var hover := -1
@@ -41,7 +44,10 @@ var stock_items := {}
 var destinations := {}
 var held_id := ""
 var placing_time := 0.0
-var reduced_motion := false
+var reduced_motion := false:
+	set(value):
+		if reduced_motion != value: ink.invalidate()
+		reduced_motion = value
 const PLACE_SECONDS := 1.12
 const STOCK_PILE := Vector2(525,171)
 var turn_direction := 0
@@ -49,12 +55,15 @@ var turn_elapsed := 0.0
 const TURN_SECONDS := 0.24
 var _origin := Vector2.ZERO
 var _scale := 1.0
+var ink := PaintLayers.new()
 
 
 func _ready() -> void:
 	set_browsing(false)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	resized.connect(queue_redraw)
+	ink.set_texture_filter(RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_LINEAR)
+	theme_changed.connect(repaint)
+	resized.connect(repaint)
 	mouse_exited.connect(func():hover=-1;queue_redraw())
 
 
@@ -68,22 +77,56 @@ func set_browsing(value: bool) -> void:
 	click.reset()
 	last_prop = {}
 	if not value: turn_direction = 0
+	repaint()
+
+
+## Call this after changing the stock, wallet, pile or page.
+func repaint() -> void:
+	ink.invalidate()
 	queue_redraw()
 
 
 func _draw() -> void:
+	ink.begin(self, Rect2(Vector2.ZERO, size))
 	_scale = minf(size.x / SIZE.x, size.y / SIZE.y)
 	_origin = (size - SIZE * _scale) * 0.5 + Vector2.DOWN * TOP_MARGIN * _scale
-	draw_set_transform(_origin, 0, Vector2.ONE * _scale)
+	ink.still("table", null, _table)
+	ink.draw_set_transform(_origin, 0, Vector2.ONE * _scale)
+	_prompts()
+	ink.finish()
+	if ink.clock_was_read: ItemArt.Finish.keep_shining(self)
+
+
+func _table() -> void:
+	ink.draw_set_transform(_origin, 0, Vector2.ONE * _scale)
 	hits.clear()
-	draw_rect(CHAIR,Color("#32232d"))
-	draw_rect(CHAIR.grow(-7),Color("#744458"))
+	ink.draw_rect(CHAIR,Color("#32232d"))
+	ink.draw_rect(CHAIR.grow(-7),Color("#744458"))
 	if away:
 		var note := Rect2(CHAIR.position + Vector2(28, 12), Vector2(134, 58))
-		draw_rect(note, Color("#efe1ba"))
-		draw_rect(Rect2(note.position + Vector2(45, -3), Vector2(44, 7)), Color("#c6ad80"))
-		draw_string(ThemeDB.fallback_font, note.position + Vector2(0, 25), "GAS STATION", HORIZONTAL_ALIGNMENT_CENTER, note.size.x, 15, Color("#392f2e"))
-		draw_string(ThemeDB.fallback_font, note.position + Vector2(0, 46), "Ticket restock", HORIZONTAL_ALIGNMENT_CENTER, note.size.x, 16, Color("#392f2e"))
+		ink.draw_rect(note, Color("#efe1ba"))
+		ink.draw_rect(Rect2(note.position + Vector2(45, -3), Vector2(44, 7)), Color("#c6ad80"))
+		ink.draw_string(ThemeDB.fallback_font, note.position + Vector2(0, 25), "GAS STATION", HORIZONTAL_ALIGNMENT_CENTER, note.size.x, 15, Color("#392f2e"))
+		ink.draw_string(ThemeDB.fallback_font, note.position + Vector2(0, 46), "Ticket restock", HORIZONTAL_ALIGNMENT_CENTER, note.size.x, 16, Color("#392f2e"))
+	ink.live(_vendor)
+	destinations.clear()
+	if browsing: _hit(_seat_hit(), "chair" if away else "talk", "")
+	_cloth()
+	_case()
+	_binder()
+	ink.live(_draw_page_turn)
+	_wallet()
+	_trade_pile()
+	ink.live(_draw_placement)
+	if sal_table and browsing:
+		ink.draw_string(ThemeDB.fallback_font, Vector2(42, 412), sal_note, HORIZONTAL_ALIGNMENT_CENTER, 904, 17, Color("#f1e2bb"))
+		var leave := Rect2(40, 373, 112, 29)
+		ink.draw_rect(leave, Color("#e7d8b9"))
+		ink.draw_string(ThemeDB.fallback_font, leave.position + Vector2(0, 19), "Step back", HORIZONTAL_ALIGNMENT_CENTER, leave.size.x, 15, Color("#342f2c"))
+		_hit(leave, "leave", "")
+
+
+func _vendor() -> void:
 	var foot := VENDOR_FOOT
 	if away: foot += Vector2(383,-13) * exit_fraction
 	var stocking := not away and not placement_queue.is_empty()
@@ -92,51 +135,39 @@ func _draw() -> void:
 		pose = "stock_left" if _uses_left_arm(str(placement_queue.front())) else "stock_right"
 		foot += _reach_offset()
 	if not away or exit_fraction < 1.0:
-		room._draw_character_actor_member({"id":"fixture:swap_table","pose":pose}, {}, vendor_character, 0, false, foot, VENDOR_SCALE, self)
-	destinations.clear()
-	if browsing: _hit(_seat_hit(), "chair" if away else "talk", "")
-	_cloth()
-	_case()
-	_binder()
-	_draw_page_turn()
-	_wallet()
-	_trade_pile()
-	_draw_placement()
-	if sal_table and browsing:
-		draw_string(ThemeDB.fallback_font, Vector2(42, 412), sal_note, HORIZONTAL_ALIGNMENT_CENTER, 904, 17, Color("#f1e2bb"))
-		var leave := Rect2(40, 373, 112, 29)
-		draw_rect(leave, Color("#e7d8b9"))
-		draw_string(ThemeDB.fallback_font, leave.position + Vector2(0, 19), "Step back", HORIZONTAL_ALIGNMENT_CENTER, leave.size.x, 15, Color("#342f2c"))
-		_hit(leave, "leave", "")
+		room._draw_character_actor_member({"id":"fixture:swap_table","pose":pose}, {}, vendor_character, 0, false, foot, VENDOR_SCALE, ink)
+
+
+func _prompts() -> void:
 	if browsing and hover >= 0 and hover < hits.size():
 		var hit: Dictionary = hits[hover]
 		var bounds: Rect2 = hit.get("art_rect",hit.rect)
-		VisualStyle.draw_object_focus(self,bounds.grow(2))
+		VisualStyle.draw_object_focus(ink,bounds.grow(2))
 		if keyboard_browsing and has_focus(): _draw_prop_label(hit,bounds)
 	if not browsing and room.room_guides_visible():
 		var side := (16.0 if room.small_screen_mode else 12.0) * SIZE.x / room._ticket_furniture_rect().size.x
 		var rect := Rect2(Vector2(944, 433) - Vector2.ONE * side, Vector2.ONE * side)
-		PixelSceneCanvas.RoomObjectGuide.draw(self, rect, true, false, PixelSceneCanvas.VisualStyleScript.high_contrast_enabled)
+		PixelSceneCanvas.RoomObjectGuide.draw(ink, rect, true, false, PixelSceneCanvas.VisualStyleScript.high_contrast_enabled)
 		if room_label_opacity > 0.015:
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			ink.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			var font := get_theme_default_font()
 			var text := "Sal’s table · Browse" if sal_table else "Swap Table · Browse"
 			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10
 			var plate := Rect2(Vector2((size.x - width) * 0.5, 0), Vector2(width, 19))
 			var accent := PixelSceneCanvas.RoomObjectGuide.tint(true, true, PixelSceneCanvas.VisualStyleScript.high_contrast_enabled)
-			PixelSceneCanvas.RoomObjectGuide.draw_plate(self, plate, accent, 0.65, room_label_opacity)
-			draw_string(font, plate.position + Vector2(5, 14), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Color.WHITE, room_label_opacity))
+			PixelSceneCanvas.RoomObjectGuide.draw_plate(ink, plate, accent, 0.65, room_label_opacity)
+			ink.draw_string(font, plate.position + Vector2(5, 14), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(Color.WHITE, room_label_opacity))
 
 
 func _shape(points: Array, tint: Color) -> void:
-	draw_colored_polygon(PackedVector2Array(points), tint)
+	ink.draw_colored_polygon(PackedVector2Array(points), tint)
 
 
 func _cloth() -> void:
 	_shape([Vector2(40,473),Vector2(832,462),Vector2(980,485),Vector2(939,508),Vector2(120,510)],Color(0.035,0.025,0.06,0.38))
 	for x: int in [100,873]:
-		draw_line(Vector2(x,388),Vector2(x+22,490),Color("#302f3b"),9)
-		draw_line(Vector2(x+76,385),Vector2(x-3,486),Color("#55505c"),7)
+		ink.draw_line(Vector2(x,388),Vector2(x+22,490),Color("#302f3b"),9)
+		ink.draw_line(Vector2(x+76,385),Vector2(x-3,486),Color("#55505c"),7)
 	_shape([Vector2(52,153),Vector2(924,153),Vector2(989,397),Vector2(685,409),Vector2(19,401)],Color("#393448"))
 	_shape([Vector2(19,397),Vector2(685,405),Vector2(989,391),Vector2(976,444),Vector2(897,460),Vector2(733,458),Vector2(688,473),Vector2(333,465),Vector2(239,475),Vector2(30,451)],Color("#292532"))
 	_shape([Vector2(19,397),Vector2(44,406),Vector2(56,452),Vector2(30,451)],Color("#514152"))
@@ -151,8 +182,8 @@ func _case() -> void:
 	_shape([Vector2(65,155),Vector2(499,151),Vector2(534,341),Vector2(36,351)],Color("#92969a"))
 	_shape([Vector2(72,163),Vector2(493,159),Vector2(524,335),Vector2(46,344)],Color("#243839"))
 	_shape([Vector2(75,167),Vector2(490,164),Vector2(517,330),Vector2(51,339)],Color("#25332f"))
-	draw_line(Vector2(76,168),Vector2(488,164),Color("#182629"),3)
-	draw_line(Vector2(73,169),Vector2(53,335),Color("#19292b"),3)
+	ink.draw_line(Vector2(76,168),Vector2(488,164),Color("#182629"),3)
+	ink.draw_line(Vector2(73,169),Vector2(53,335),Color("#19292b"),3)
 	var index := 0
 	if sal_table:
 		for n in glass.size():
@@ -162,35 +193,35 @@ func _case() -> void:
 		var x := 78.0 + index * 139.0
 		var y := 170.0 - index
 		var card := Rect2(x+9,y,111,16)
-		draw_rect(card.grow(1), Color("#37382f"))
-		draw_rect(card,Color("#e5d5ae"))
-		draw_rect(Rect2(card.position,Vector2(5,card.size.y)),Series.SETS[series].tint.darkened(0.28))
-		draw_string(ThemeDB.fallback_font,card.position+Vector2(5,12),Series.name_of(series),HORIZONTAL_ALIGNMENT_CENTER,card.size.x-5,12,Color("#342f2c"))
-		if index > 0: draw_line(Vector2(x-4,y+3),Vector2(x-6,266),Color("#46514a"),2)
+		ink.draw_rect(card.grow(1), Color("#37382f"))
+		ink.draw_rect(card,Color("#e5d5ae"))
+		ink.draw_rect(Rect2(card.position,Vector2(5,card.size.y)),Series.SETS[series].tint.darkened(0.28))
+		ink.draw_string(ThemeDB.fallback_font,card.position+Vector2(5,12),Series.name_of(series),HORIZONTAL_ALIGNMENT_CENTER,card.size.x-5,12,Color("#342f2c"))
+		if index > 0: ink.draw_line(Vector2(x-4,y+3),Vector2(x-6,266),Color("#46514a"),2)
 		var slots := [Rect2(x+92,y+18,44,43), Rect2(x-2,y+18,94,82), Rect2(x+92,y+61,44,39)]
 		for place in Stock.FORMATS.size():
 			var item_index := index * Stock.FORMATS.size() + place
 			if item_index < glass.size(): _item(glass[item_index],slots[place])
 		index += 1
-	draw_line(Vector2(62,274),Vector2(507,269),Color("#48564c"),2)
+	ink.draw_line(Vector2(62,274),Vector2(507,269),Color("#48564c"),2)
 	var singles_start := Series.SETS.size() * Stock.FORMATS.size()
 	for i in glass.size()-singles_start:
 		_item(glass[singles_start+i],_featured_slot(i))
 	_shape([Vector2(76,166),Vector2(490,163),Vector2(517,330),Vector2(51,339)],Color(0.53,0.8,0.86,0.075))
 	_shape([Vector2(101,166),Vector2(129,165),Vector2(59,255),Vector2(64,215)],Color(0.77,0.91,0.95,0.22))
 	_shape([Vector2(411,163),Vector2(419,163),Vector2(288,334),Vector2(279,334)],Color(0.77,0.91,0.95,0.14))
-	draw_line(Vector2(67,156),Vector2(496,152),Color("#cee0dc"),2)
-	draw_line(Vector2(39,350),Vector2(531,340),Color("#bcc6c3"),3)
-	draw_line(Vector2(40,355),Vector2(529,345),Color("#777981"),2)
-	draw_line(Vector2(42,372),Vector2(528,365),Color("#353541"),3)
+	ink.draw_line(Vector2(67,156),Vector2(496,152),Color("#cee0dc"),2)
+	ink.draw_line(Vector2(39,350),Vector2(531,340),Color("#bcc6c3"),3)
+	ink.draw_line(Vector2(40,355),Vector2(529,345),Color("#777981"),2)
+	ink.draw_line(Vector2(42,372),Vector2(528,365),Color("#353541"),3)
 	for pin: Vector2 in [Vector2(68,159),Vector2(495,155),Vector2(42,347),Vector2(528,337)]:
-		draw_circle(pin,2.5,Color("#444951"))
-		draw_line(pin-Vector2(1,1),pin+Vector2(1,0),Color("#dfd5ba"),1)
+		ink.draw_circle(pin,2.5,Color("#444951"))
+		ink.draw_line(pin-Vector2(1,1),pin+Vector2(1,0),Color("#dfd5ba"),1)
 	for x: int in [104,451]:
 		var y := 353 if x == 104 else 347
-		draw_rect(Rect2(x,y,20,17),Color("#302e34"))
-		draw_rect(Rect2(x+3,y,14,11),Color("#bdaf93"))
-		draw_rect(Rect2(x+7,y+4,6,5),Color("#58515a"))
+		ink.draw_rect(Rect2(x,y,20,17),Color("#302e34"))
+		ink.draw_rect(Rect2(x+3,y,14,11),Color("#bdaf93"))
+		ink.draw_rect(Rect2(x+7,y+4,6,5),Color("#58515a"))
 
 
 func _featured_slot(index: int) -> Rect2:
@@ -203,27 +234,27 @@ func _binder() -> void:
 	_shape([Vector2(762,175),Vector2(906,170),Vector2(938,344),Vector2(760,353)],Color("#b8ab99"))
 	_shape([Vector2(581,174),Vector2(741,166),Vector2(748,175),Vector2(747,343),Vector2(571,353)],Color("#3f414d"))
 	_shape([Vector2(765,173),Vector2(906,166),Vector2(935,340),Vector2(762,347)],Color("#4c4b58"))
-	draw_line(Vector2(751,175),Vector2(754,346),Color("#211f29"),7)
+	ink.draw_line(Vector2(751,175),Vector2(754,346),Color("#211f29"),7)
 	for i in BINDER_CAPACITY:
 		var leaf := floori(i / 4.0)
 		var row := floori((i % 4) / 2.0)
 		var x := 582 - row*3 if leaf == 0 else 771 + row*3
 		var pocket := Rect2(x + (i%2)*77,181+row*74,69,67)
-		draw_rect(pocket.grow(2),Color("#697079"))
-		draw_rect(pocket,Color("#363944"))
+		ink.draw_rect(pocket.grow(2),Color("#697079"))
+		ink.draw_rect(pocket,Color("#363944"))
 		var index := page*BINDER_CAPACITY + i
 		if index < sleeves.size() and not (browsing and wallet_open): _item(sleeves[index], pocket.grow(-3))
 		_shape([pocket.position+Vector2(3,1),pocket.position+Vector2(18,1),pocket.position+Vector2(3,17)],Color(0.84,0.88,0.91,0.22))
-		draw_line(pocket.position,pocket.position+Vector2(pocket.size.x,0),Color("#a2a3a8"),1.5)
-	draw_dashed_line(Vector2(562,355),Vector2(572,184),Color("#a57774"),1.3,5)
-	draw_dashed_line(Vector2(769,358),Vector2(935,353),Color("#a57774"),1.3,5)
-	draw_line(Vector2(570,356),Vector2(742,348),Color("#746c6c"),1)
-	draw_line(Vector2(765,350),Vector2(935,342),Color("#787074"),1)
+		ink.draw_line(pocket.position,pocket.position+Vector2(pocket.size.x,0),Color("#a2a3a8"),1.5)
+	ink.draw_dashed_line(Vector2(562,355),Vector2(572,184),Color("#a57774"),1.3,5)
+	ink.draw_dashed_line(Vector2(769,358),Vector2(935,353),Color("#a57774"),1.3,5)
+	ink.draw_line(Vector2(570,356),Vector2(742,348),Color("#746c6c"),1)
+	ink.draw_line(Vector2(765,350),Vector2(935,342),Color("#787074"),1)
 	for y: int in [195,254,313]:
-		draw_circle(Vector2(744,y),3.7,Color("#25232b"))
-		draw_circle(Vector2(762,y),3.7,Color("#25232b"))
-		draw_arc(Vector2(753,y),9,PI*0.92,TAU*1.02,12,Color("#24222b"),5)
-		draw_arc(Vector2(753,y-1),9,PI,TAU,12,Color("#c2b9ac"),3)
+		ink.draw_circle(Vector2(744,y),3.7,Color("#25232b"))
+		ink.draw_circle(Vector2(762,y),3.7,Color("#25232b"))
+		ink.draw_arc(Vector2(753,y),9,PI*0.92,TAU*1.02,12,Color("#24222b"),5)
+		ink.draw_arc(Vector2(753,y-1),9,PI,TAU,12,Color("#c2b9ac"),3)
 	if browsing and not wallet_open:
 		_page_corners(page,sleeves.size(),"page",Rect2(569,326,359,29),BINDER_CAPACITY)
 
@@ -235,7 +266,7 @@ func _page_corners(current: int, count: int, kind: String, strip: Rect2, per_pag
 		caption = "All items in trade pile"
 	elif count==0: caption += " · empty"
 	else: caption += " · %d / %d" % [current+1,pages]
-	draw_string(ThemeDB.fallback_font,strip.position+Vector2(74,22),caption,HORIZONTAL_ALIGNMENT_CENTER,strip.size.x-148,12,Color("#f4e6cd"))
+	ink.draw_string(ThemeDB.fallback_font,strip.position+Vector2(74,22),caption,HORIZONTAL_ALIGNMENT_CENTER,strip.size.x-148,12,Color("#f4e6cd"))
 	if current > 0:
 		var left := strip.position
 		_shape([left+Vector2(0,strip.size.y),left+Vector2(22,strip.size.y-1),left+Vector2(1,4)],Color("#d0bfa5"))
@@ -252,33 +283,33 @@ func _wallet() -> void:
 		for i in 6:
 			var index := wallet_page*6+i
 			var pocket := Rect2(572+(i%2)*177,119+floori(i/2.0)*71,166,68)
-			draw_rect(pocket,Color("#422f2a"))
+			ink.draw_rect(pocket,Color("#422f2a"))
 			if index < wallet.size():
 				_item(wallet[index], pocket.grow(-4), not reviewing_pile)
-			draw_line(pocket.position,pocket.position+Vector2(pocket.size.x,0),Color("#b29373"),2)
+			ink.draw_line(pocket.position,pocket.position+Vector2(pocket.size.x,0),Color("#b29373"),2)
 		_page_corners(wallet_page,wallet.size(),"wallet_page",Rect2(569,328,359,30))
 	var purse := Rect2(757,364,96,35)
-	draw_rect(Rect2(765,360,39,13),Color("#d4bd88"))
-	draw_rect(Rect2(775,357,31,14),Color("#839b93"))
+	ink.draw_rect(Rect2(765,360,39,13),Color("#d4bd88"))
+	ink.draw_rect(Rect2(775,357,31,14),Color("#839b93"))
 	_shape([purse.position+Vector2(4,1),purse.position+Vector2(90,-2),purse.end+Vector2(2,-5),purse.end-Vector2(3,0),purse.end-Vector2(92,-2),purse.position+Vector2(-2,4)],Color("#785343"))
-	draw_line(purse.position+Vector2(4,5),purse.position+Vector2(87,2),Color("#c59c79"),2)
-	draw_rect(Rect2(830,374,18,9),Color("#4c322d"))
-	draw_circle(Vector2(842,379),2.5,Color("#c8a268"))
+	ink.draw_line(purse.position+Vector2(4,5),purse.position+Vector2(87,2),Color("#c59c79"),2)
+	ink.draw_rect(Rect2(830,374,18,9),Color("#4c322d"))
+	ink.draw_circle(Vector2(842,379),2.5,Color("#c8a268"))
 	if browsing:
-		draw_string(ThemeDB.fallback_font,purse.position+Vector2(5,23),"WALLET",HORIZONTAL_ALIGNMENT_CENTER,62,12,Color("#f2daaf"))
+		ink.draw_string(ThemeDB.fallback_font,purse.position+Vector2(5,23),"WALLET",HORIZONTAL_ALIGNMENT_CENTER,62,12,Color("#f2daaf"))
 		_hit(purse.grow(5),"wallet","")
 
 
 func _trade_pile() -> void:
 	if pile.is_empty(): return
 	var mat := Rect2(513,367,101,32)
-	draw_rect(mat.grow(1),Color("#242027"))
-	draw_rect(mat,Color("#53434a"))
+	ink.draw_rect(mat.grow(1),Color("#242027"))
+	ink.draw_rect(mat,Color("#53434a"))
 	var shown := mini(pile.size(),5)
 	var pile_bounds := mat
 	for i in shown:
 		var center := mat.get_center() + Vector2((i - (shown - 1) * 0.5) * 3, -i)
-		var footprint := ItemArt.draw_on_table(self,pile[pile.size()-shown+i],center,reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
+		var footprint := ItemArt.draw_on_table(ink,pile[pile.size()-shown+i],center,reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
 		pile_bounds = pile_bounds.merge(footprint)
 	if not browsing: return
 	_hit(pile_bounds,"pile","")
@@ -289,10 +320,10 @@ func _trade_pile() -> void:
 	if away: detail = "Vince is away"
 	elif pile.size() == 1: detail = "Add one more item"
 	elif not available: detail = "No bulk bid this set"
-	draw_rect(Rect2(slip.position + Vector2(1,2),slip.size),Color("#342722"))
-	draw_rect(slip,Color("#efe1ba") if available else Color("#c8b99d"))
-	draw_string(ThemeDB.fallback_font,slip.position+Vector2(0,16),heading,HORIZONTAL_ALIGNMENT_CENTER,slip.size.x,15,Color("#392f2e"))
-	draw_string(ThemeDB.fallback_font,slip.position+Vector2(0,31),detail,HORIZONTAL_ALIGNMENT_CENTER,slip.size.x,12,Color("#4b4236"))
+	ink.draw_rect(Rect2(slip.position + Vector2(1,2),slip.size),Color("#342722"))
+	ink.draw_rect(slip,Color("#efe1ba") if available else Color("#c8b99d"))
+	ink.draw_string(ThemeDB.fallback_font,slip.position+Vector2(0,16),heading,HORIZONTAL_ALIGNMENT_CENTER,slip.size.x,15,Color("#392f2e"))
+	ink.draw_string(ThemeDB.fallback_font,slip.position+Vector2(0,31),detail,HORIZONTAL_ALIGNMENT_CENTER,slip.size.x,12,Color("#4b4236"))
 	if available: _hit(slip,"offer_pile","")
 
 
@@ -309,30 +340,30 @@ func _item(item: Dictionary, slot: Rect2, show_wallet_offer := false) -> void:
 		_draw_wallet_offer(slip, int(item.price), int(item.get("unpaid_prize", 0)))
 		if can_add:
 			pile_button = Rect2(Vector2(slip.position.x, slip.end.y + 2), Vector2(slip.size.x, 24))
-	var art_rect := ItemArt.draw_on_table(self,item,art_slot.get_center(),reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
+	var art_rect := ItemArt.draw_on_table(ink,item,art_slot.get_center(),reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
 	if browsing:
 		_hit(slot,"select",item.id)
 		hits.back().art_rect = art_rect
 		if pile_button.has_area():
-			draw_rect(pile_button, Color("#2d453e"))
-			draw_rect(pile_button, Color("#accc9b"), false, 1.0)
-			draw_string(ThemeDB.fallback_font, pile_button.position + Vector2(0, 16), "Add to pile", HORIZONTAL_ALIGNMENT_CENTER, pile_button.size.x, 11, Color("#eff7e4"))
+			ink.draw_rect(pile_button, Color("#2d453e"))
+			ink.draw_rect(pile_button, Color("#accc9b"), false, 1.0)
+			ink.draw_string(ThemeDB.fallback_font, pile_button.position + Vector2(0, 16), "Add to pile", HORIZONTAL_ALIGNMENT_CENTER, pile_button.size.x, 11, Color("#eff7e4"))
 			_hit(pile_button, "add_to_pile", item.id)
 
 
 func _draw_wallet_offer(slip: Rect2, price: int, unpaid_prize: int) -> void:
 	var font := ThemeDB.fallback_font
-	var ink := Color("#3b302a")
-	draw_rect(Rect2(slip.position + Vector2(1, 2), slip.size), Color("#342722"))
-	draw_rect(slip, Color("#efe1ba"))
+	var writing := Color("#3b302a")
+	ink.draw_rect(Rect2(slip.position + Vector2(1, 2), slip.size), Color("#342722"))
+	ink.draw_rect(slip, Color("#efe1ba"))
 	var heading := "Vince’s bid" if price > 0 else "Vince"
 	var amount := "$%d" % price if price > 0 else ("Away" if away else "No bid")
 	if unpaid_prize > 0:
 		heading = "Unpaid win"
 		amount = "$%d" % unpaid_prize
 	var amount_size := 16 if font.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x <= slip.size.x - 4 else 13
-	draw_string(font, slip.position + Vector2(0, 13), heading, HORIZONTAL_ALIGNMENT_CENTER, slip.size.x, 11, ink)
-	draw_string(font, slip.position + Vector2(0, 29), amount, HORIZONTAL_ALIGNMENT_CENTER, slip.size.x, amount_size, ink)
+	ink.draw_string(font, slip.position + Vector2(0, 13), heading, HORIZONTAL_ALIGNMENT_CENTER, slip.size.x, 11, writing)
+	ink.draw_string(font, slip.position + Vector2(0, 29), amount, HORIZONTAL_ALIGNMENT_CENTER, slip.size.x, amount_size, writing)
 
 
 func global_item_rect(id: String) -> Rect2:
@@ -380,6 +411,7 @@ func set_restock(run: RunState, queue: Array, items: Dictionary) -> void:
 	restock_run = run
 	placement_queue = queue
 	stock_items = items
+	ink.invalidate()
 
 
 func _process(delta: float) -> void:
@@ -454,7 +486,7 @@ func _draw_placement() -> void:
 	var pos := pile.lerp(end,travel)
 	if not reduced_motion: pos.y -= sin(travel*PI)*38
 	for layer in mini(3,placement_queue.size()):
-		draw_rect(Rect2(STOCK_PILE+Vector2(-17+layer,2-layer*2),Vector2(33,9)),Color("#eadabe").darkened(layer*0.10))
+		ink.draw_rect(Rect2(STOCK_PILE+Vector2(-17+layer,2-layer*2),Vector2(33,9)),Color("#eadabe").darkened(layer*0.10))
 	var wrist := home.lerp(pile,smoothstep(0.0,0.20,t)) if t<0.20 else pos if t<0.75 else end.lerp(home,smoothstep(0.75,1.0,t))
 	var elbow := shoulder.lerp(wrist,0.52)+Vector2(8,18)
 	var model: Dictionary = vendor_character.get("model",{})
@@ -462,12 +494,12 @@ func _draw_placement() -> void:
 	var skin := Color(str(model.get("skin_color","#9b684f")))
 	var seam := Color(str(model.get("accent_color","#ef476f"))).darkened(0.55)
 	var arm := PackedVector2Array([shoulder,elbow,wrist])
-	draw_polyline(arm,VisualStyle.DARK,20,true)
-	draw_polyline(arm,jacket,15,true)
-	draw_polyline(arm,seam,4,true)
-	ItemArt.draw_on_table(self,item,pos,reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
-	draw_rect(Rect2(wrist-Vector2(8,5),Vector2(16,11)),skin)
-	draw_rect(Rect2(wrist+Vector2(-8,2),Vector2(6,8)),skin.lightened(0.1))
+	ink.draw_polyline(arm,VisualStyle.DARK,20,true)
+	ink.draw_polyline(arm,jacket,15,true)
+	ink.draw_polyline(arm,seam,4,true)
+	ItemArt.draw_on_table(ink,item,pos,reduced_motion,Transform2D(0,Vector2.ONE*_scale,0,_origin))
+	ink.draw_rect(Rect2(wrist-Vector2(8,5),Vector2(16,11)),skin)
+	ink.draw_rect(Rect2(wrist+Vector2(-8,2),Vector2(6,8)),skin.lightened(0.1))
 
 
 func _draw_page_turn() -> void:
@@ -479,8 +511,8 @@ func _draw_page_turn() -> void:
 	if absf(edge-spine) < 0.5: return
 	var outer_bottom := spine + (edge-spine)*1.04
 	var fold := PackedVector2Array([Vector2(spine,174),Vector2(edge,181-30*lift),Vector2(outer_bottom,357-19*lift),Vector2(spine,350)])
-	draw_colored_polygon(fold,Color(0.23,0.22,0.24,lift*0.88))
-	draw_line(fold[1],fold[2],Color(0.85,0.82,0.75,lift),2)
+	ink.draw_colored_polygon(fold,Color(0.23,0.22,0.24,lift*0.88))
+	ink.draw_line(fold[1],fold[2],Color(0.85,0.82,0.75,lift),2)
 
 
 func _target_at(local: Vector2) -> int:
@@ -509,8 +541,8 @@ func _draw_prop_label(prop: Dictionary, bounds: Rect2) -> void:
 	var width := minf(SIZE.x-16,font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+16)
 	var x := clampf(bounds.get_center().x-width*0.5,8,SIZE.x-width-8)
 	var label_rect := Rect2(x,bounds.position.y-30,width,25)
-	PixelSceneCanvas.RoomObjectGuide.draw_plate(self, label_rect, PixelSceneCanvas.RoomObjectGuide.tint(true, true, VisualStyle.high_contrast_enabled), 1.0)
-	draw_string(font,label_rect.position+Vector2(8,18),caption,HORIZONTAL_ALIGNMENT_LEFT,width-12,16,VisualStyle.WHITE)
+	PixelSceneCanvas.RoomObjectGuide.draw_plate(ink, label_rect, PixelSceneCanvas.RoomObjectGuide.tint(true, true, VisualStyle.high_contrast_enabled), 1.0)
+	ink.draw_string(font,label_rect.position+Vector2(8,18),caption,HORIZONTAL_ALIGNMENT_LEFT,width-12,16,VisualStyle.WHITE)
 
 
 func _get_tooltip(at_position: Vector2) -> String:

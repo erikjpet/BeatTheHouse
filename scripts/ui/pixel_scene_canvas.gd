@@ -4808,7 +4808,7 @@ func _prune_object_animation_phase_cache() -> void:
 	_actors.prune_idle_profiles(active_keys)
 
 
-func _draw_character_actor_member(object_data: Dictionary, actor: Dictionary, member: Dictionary, member_index: int, faceless: bool, foot: Vector2, scale_value: float, target: CanvasItem = null) -> void:
+func _draw_character_actor_member(object_data: Dictionary, actor: Dictionary, member: Dictionary, member_index: int, faceless: bool, foot: Vector2, scale_value: float, target: PaintLayers = null) -> void:
 	_actors.draw_member(object_data, actor, member, member_index, faceless, foot, scale_value, target)
 
 

@@ -672,7 +672,7 @@ func _character_actor_member_idle_state(object_data: Dictionary, actor: Dictiona
 	return idle_state
 
 
-func draw_member(object_data: Dictionary, actor: Dictionary, member: Dictionary, member_index: int, faceless: bool, foot: Vector2, scale_value: float, target: CanvasItem = null) -> void:
+func draw_member(object_data: Dictionary, actor: Dictionary, member: Dictionary, member_index: int, faceless: bool, foot: Vector2, scale_value: float, target: PaintLayers = null) -> void:
 	var idle_state := _character_actor_member_idle_state(object_data, actor, member, member_index, canvas.flicker)
 	var animated_foot := foot + Vector2(float(idle_state.get("sway", 0.0)), float(idle_state.get("bob", 0.0)))
 	var style := member_style(member, actor, faceless, idle_state)

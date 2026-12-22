@@ -1045,7 +1045,7 @@ func _vendor_display(run: RunState) -> void:
 	table_view.wallet_open=wallet_open
 	table_view.reviewing_pile=reviewing_pile
 	table_view.wallet_page=wallet_page
-	table_view.queue_redraw()
+	table_view.repaint()
 	if inspection.visible:
 		var updated: Dictionary = table_items.get(inspection.item.id,{})
 		if updated.is_empty() or updated.side != inspection.item.side: step_back()
