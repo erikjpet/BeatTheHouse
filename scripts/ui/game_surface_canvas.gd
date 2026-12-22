@@ -39,6 +39,12 @@ const EMULATED_TOUCH_SUPPRESS_DISTANCE := 18.0
 const SURFACE_ANIMATION_FPS := 60.0
 const SURFACE_ANIMATION_INTERVAL_SEC := 1.0 / SURFACE_ANIMATION_FPS
 const TRANSIENT_SURFACE_LOOP_HOLD_MSEC := 95
+## State values that only follow the table clock. A patch of these keeps the
+## still art, so drawing code reads them through surface_moving_value().
+const CLOCK_KEYS := {
+	"surface_time_msec": true, "surface_presentation_time_msec": true, "spin_elapsed_msec": true,
+	"slot_attract_phase": true, "slot_visual_time_msec": true, "slot_spin_elapsed_msec": true,
+}
 
 var game_id: String = ""
 var state: Dictionary = {}
@@ -46,15 +52,29 @@ var view_data: Dictionary = {}
 var selected_view_index: int = -1
 var uses_foundation_snapshot := false
 var surface_exit_pending := false
-var flicker: float = 0.0
+## Table animation clock. Art that reads it while painting is redrawn each frame.
+var flicker: float = 0.0:
+	get:
+		ink.note_clock()
+		return flicker
+## Table art is painted through this. See surface_still().
+var ink := PaintLayers.new()
+var painted_look := []
 var hit_regions: Array = []
 var surface_state_revision := 0
+## How often each state value the game calls moving has changed.
+var moving_state := {}
+## Whether kept art has to be painted again for a new table state.
+var art_changed := true
 var hit_region_state_revision := -1
 var hovered_surface_action: String = ""
 var hovered_surface_index: int = -1
 var captured_surface_action: String = ""
 var captured_surface_index: int = -1
-var captured_surface_board_position := Vector2.ZERO
+var captured_surface_board_position := Vector2.ZERO:
+	get:
+		ink.note_clock()
+		return captured_surface_board_position
 var captured_surface_keyboard := false
 var captured_pointer_move_pending := false
 var captured_pointer_move_position := Vector2.ZERO
@@ -128,6 +148,11 @@ func set_game_module(game_module: GameModule) -> void:
 	if surface_game_module != null and surface_game_module.has_method("release_surface_host"):
 		surface_game_module.call("release_surface_host", self)
 	surface_game_module = game_module
+	art_changed = true
+	moving_state.clear()
+	if game_module != null:
+		for key in game_module.surface_moving_state():
+			moving_state[key] = 0
 	# Discard hit regions from the previous renderer.
 	hit_regions.clear()
 	hit_region_state_revision = -1
@@ -208,6 +233,7 @@ func clear_runtime_state() -> void:
 	uses_foundation_snapshot = false
 	hit_regions = []
 	surface_state_revision += 1
+	art_changed = true
 	hit_region_state_revision = -1
 	hovered_surface_action = ""
 	hovered_surface_index = -1
@@ -245,6 +271,7 @@ func render_game_snapshot(snapshot: Dictionary) -> void:
 	surface_render_elapsed_sec = 0.0
 	view_data = snapshot.duplicate(false)
 	surface_state_revision += 1
+	art_changed = true
 	view_data.erase("surface_defer_patch_redraw")
 	game_id = str(view_data.get("game_id", game_id))
 	state = view_data
@@ -271,6 +298,11 @@ func apply_surface_state_patch(patch: Dictionary) -> void:
 	for key in patch.keys():
 		if str(key) == "surface_defer_patch_redraw":
 			continue
+		if not art_changed and not CLOCK_KEYS.has(key) and _is_new_value(view_data.get(key), patch[key]):
+			if moving_state.has(key):
+				moving_state[key] += 1
+			else:
+				art_changed = true
 		view_data[key] = patch[key]
 	surface_state_revision += 1
 	state = view_data
@@ -293,6 +325,14 @@ func apply_surface_state_patch(patch: Dictionary) -> void:
 		_prepare_surface_render_state()
 		perf_patch_redraw_requests += 1
 		queue_redraw()
+
+
+## A container that was changed in place still equals itself, so the same
+## one counts as new.
+static func _is_new_value(old: Variant, value: Variant) -> bool:
+	if typeof(old) != typeof(value) or old != value:
+		return true
+	return typeof(value) >= TYPE_OBJECT and is_same(old, value) and (typeof(value) != TYPE_DICTIONARY and typeof(value) != TYPE_ARRAY or not value.is_empty())
 
 
 func _prepare_surface_render_state() -> void:
@@ -663,7 +703,7 @@ func surface_begin_design_space_inset(design_size: Vector2, inset: Vector2) -> v
 	active_design_offset = transform.get("design_offset", Vector2.ZERO)
 	active_design_local_offset = Vector2.ZERO
 	design_space_active = true
-	draw_set_transform(transform.get("position", Vector2.ZERO), 0.0, transform.get("scale", Vector2.ONE))
+	ink.draw_set_transform(transform.get("position", Vector2.ZERO), 0.0, transform.get("scale", Vector2.ONE))
 
 
 func debug_design_space_transform(design_size: Vector2, local_offset: Vector2 = Vector2.ZERO) -> Dictionary:
@@ -679,11 +719,11 @@ func surface_end_design_space() -> void:
 
 
 func surface_filled_polygon(points: PackedVector2Array, color: Color) -> void:
-	draw_colored_polygon(points, color)
+	ink.draw_colored_polygon(points, color)
 
 
 func surface_polyline(points: PackedVector2Array, color: Color, width: float = -1.0) -> void:
-	draw_polyline(points, color, width)
+	ink.draw_polyline(points, color, width)
 
 
 func surface_present_multimesh_batch(multimesh: MultiMesh, texture: Texture2D, batch_material: Material, design_size: Vector2) -> void:
@@ -691,7 +731,7 @@ func surface_present_multimesh_batch(multimesh: MultiMesh, texture: Texture2D, b
 		return
 	if batch_material != null:
 		push_warning("Surface in-order MultiMesh batches inherit the canvas material.")
-	draw_multimesh(multimesh, texture)
+	ink.draw_multimesh(multimesh, texture)
 
 
 func _design_space_transform_values(design_size: Vector2, inset: Vector2, local_offset: Vector2) -> Dictionary:
@@ -739,10 +779,34 @@ func _channel_time_scale(channel: Dictionary) -> float:
 
 
 func surface_simulation_time_msec() -> int:
+	ink.note_clock()
 	return maxi(0, int(round(surface_simulation_clock_msec)))
 
 
+## Milliseconds since a table-clock time, up to a limit. Kept art that eases
+## with it stands still once the limit is reached.
+func surface_age_msec(started_msec: int, limit_msec: int) -> int:
+	var age := maxi(0, int(round(surface_simulation_clock_msec))) - started_msec
+	if age >= limit_msec:
+		return limit_msec
+	ink.note_clock()
+	return age
+
+
+## A state value that moves with the table clock. See CLOCK_KEYS.
+func surface_moving_value(key: String, fallback: Variant = 0) -> Variant:
+	ink.note_clock()
+	return state.get(key, fallback)
+
+
+## Changes whenever the named moving state does. Kept art that shows such a
+## state needs this in its stamp. See GameModule.surface_moving_state().
+func surface_state_stamp(key: String) -> int:
+	return moving_state[key]
+
+
 func surface_presentation_time_msec() -> int:
+	ink.note_clock()
 	return maxi(0, int(round(surface_presentation_clock_msec)))
 
 
@@ -756,15 +820,21 @@ func _surface_elapsed_for_channel(channel: Dictionary, keep_timing_under_reduce_
 		return 999.0
 	if reduce_motion and not keep_timing_under_reduce_motion:
 		return _surface_animation_duration_for_channel(channel)
+	if int(channel.get("started_msec", 0)) > 0:
+		ink.note_clock()
+	return _channel_elapsed(channel)
+
+
+func _channel_elapsed(channel: Dictionary) -> float:
 	var started_msec := int(channel.get("started_msec", 0))
 	if started_msec <= 0:
 		return 999.0
 	var clock_source := str(channel.get("clock_source", "realtime"))
 	var now_msec := Time.get_ticks_msec()
 	if clock_source == "surface":
-		now_msec = surface_simulation_time_msec()
+		now_msec = maxi(0, roundi(surface_simulation_clock_msec))
 	elif clock_source == "presentation":
-		now_msec = surface_presentation_time_msec()
+		now_msec = maxi(0, roundi(surface_presentation_clock_msec))
 	var elapsed_msec := maxi(0, now_msec - started_msec)
 	var elapsed_offset_msec := maxi(0, int(channel.get("elapsed_offset_msec", 0)))
 	return (float(elapsed_msec) * _channel_time_scale(channel) + float(elapsed_offset_msec)) / 1000.0
@@ -792,7 +862,10 @@ func surface_animation_active(channel_id: String) -> bool:
 	var duration := _surface_animation_duration_for_channel(channel)
 	if duration <= 0.0:
 		return true
-	return _surface_elapsed_for_channel(channel) < duration
+	if _channel_elapsed(channel) >= duration:
+		return false
+	ink.note_clock()
+	return true
 
 
 func surface_low_detail_idle() -> bool:
@@ -814,6 +887,8 @@ func surface_animation_progress(channel_id: String) -> float:
 	var duration := surface_animation_duration(channel_id)
 	if duration <= 0.0:
 		return 0.0 if surface_animation_active(channel_id) else 1.0
+	if _channel_elapsed(_surface_animation_channel(channel_id)) >= duration:
+		return 1.0
 	return clampf(surface_elapsed(channel_id) / duration, 0.0, 1.0)
 
 
@@ -866,8 +941,8 @@ func surface_add_hit(rect: Rect2, action: String, index: int = -1, expand_touch_
 	hit_regions.append({"rect": _touch_hit_rect(rect, expand_touch_hit), "action": action, "index": index})
 	if not bool(state.get("surface_debug_hit_regions", false)):
 		return
-	draw_rect(rect, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.09), false, 2)
-	draw_rect(Rect2(rect.position + Vector2(4, 4), rect.size - Vector2(8, 8)), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.14), false, 1)
+	ink.draw_rect(rect, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.09), false, 2)
+	ink.draw_rect(Rect2(rect.position + Vector2(4, 4), rect.size - Vector2(8, 8)), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.14), false, 1)
 
 
 func surface_add_invisible_hit(rect: Rect2, action: String, index: int = -1, expand_touch_hit: bool = true) -> void:
@@ -959,13 +1034,13 @@ func surface_native_action_selected(action: String) -> bool:
 func surface_label(text: String, pos: Vector2, font_size: int, color: Color) -> void:
 	_register_surface_text_rect(text, pos, font_size)
 	var font := _surface_label_font()
-	draw_string(font, pos + Vector2(1, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.0, 0.0, 0.0, 0.62))
-	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	ink.draw_string(font, pos + Vector2(1, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.0, 0.0, 0.0, 0.62))
+	ink.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 func surface_label_plain(text: String, pos: Vector2, font_size: int, color: Color) -> void:
 	_register_surface_text_rect(text, pos, font_size)
-	draw_string(_surface_label_font(), pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	ink.draw_string(_surface_label_font(), pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 func surface_label_centered(text: String, rect: Rect2, font_size: int, color: Color) -> void:
@@ -976,8 +1051,8 @@ func surface_label_centered(text: String, rect: Rect2, font_size: int, color: Co
 	var descent := font.get_descent(fitted_size)
 	var baseline_y := rect.position.y + (rect.size.y - ascent - descent) * 0.5 + ascent
 	var shadow := Color(0.0, 0.0, 0.0, 0.62)
-	draw_string(font, Vector2(rect.position.x + 1.0, baseline_y + 1.0), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fitted_size, shadow)
-	draw_string(font, Vector2(rect.position.x, baseline_y), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fitted_size, color)
+	ink.draw_string(font, Vector2(rect.position.x + 1.0, baseline_y + 1.0), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fitted_size, shadow)
+	ink.draw_string(font, Vector2(rect.position.x, baseline_y), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fitted_size, color)
 
 
 func surface_label_centered_plain(text: String, rect: Rect2, font_size: int, color: Color) -> void:
@@ -987,7 +1062,7 @@ func surface_label_centered_plain(text: String, rect: Rect2, font_size: int, col
 	var ascent := font.get_ascent(fitted_size)
 	var descent := font.get_descent(fitted_size)
 	var baseline_y := rect.position.y + (rect.size.y - ascent - descent) * 0.5 + ascent
-	draw_string(font, Vector2(rect.position.x, baseline_y), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fitted_size, color)
+	ink.draw_string(font, Vector2(rect.position.x, baseline_y), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, fitted_size, color)
 
 
 func surface_reel_symbol_label(text: String, rect: Rect2, font_size: int, color: Color) -> void:
@@ -995,7 +1070,7 @@ func surface_reel_symbol_label(text: String, rect: Rect2, font_size: int, color:
 	var ascent := font.get_ascent(font_size)
 	var descent := font.get_descent(font_size)
 	var baseline_y := rect.position.y + (rect.size.y - ascent - descent) * 0.5 + ascent
-	draw_string(font, Vector2(rect.position.x, baseline_y), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)
+	ink.draw_string(font, Vector2(rect.position.x, baseline_y), text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, color)
 
 
 func _surface_label_font() -> Font:
@@ -1055,8 +1130,8 @@ func surface_title(text: String, pos: Vector2, color: Color) -> void:
 func surface_draw_ready_badge(rect: Rect2, label: String) -> void:
 	var width := clampf(float(label.length()) * 6.2 + 10.0, 42.0, rect.size.x)
 	var badge := Rect2(rect.position + Vector2(rect.size.x - width - 4.0, -15.0), Vector2(width, 14.0))
-	draw_rect(badge, Color(0.0, 0.0, 0.0, 0.76))
-	draw_rect(badge, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.78), false, 1)
+	ink.draw_rect(badge, Color(0.0, 0.0, 0.0, 0.76))
+	ink.draw_rect(badge, Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.78), false, 1)
 	surface_label(label, badge.position + Vector2(5, 11), 9, C_YELLOW)
 
 
@@ -1404,21 +1479,23 @@ func _draw() -> void:
 	var draw_started_usec := Time.get_ticks_usec()
 	_prepare_surface_render_state()
 	material = null
+	_forget_changed_art()
+	ink.begin(self, Rect2(Vector2.ZERO, size))
 	hit_regions.clear()
 	surface_text_protected_rects.clear()
 	active_design_scale = Vector2.ONE
 	active_design_offset = Vector2.ZERO
 	design_space_active = false
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ink.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not state.has("room_focus_size") and not state.get("surface_parent_background",false):
-		draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
+		ink.draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
 	_scale_canvas()
 	var board_size := _active_board_size()
 	var renderer_owns_board_background := uses_foundation_snapshot and bool(state.get("surface_renderer_opaque", false))
 	if not renderer_owns_board_background:
-		draw_rect(Rect2(Vector2.ZERO, board_size), C_DARK)
+		ink.draw_rect(Rect2(Vector2.ZERO, board_size), C_DARK)
 		for y in range(0, int(ceil(board_size.y)), 16):
-			draw_rect(Rect2(0, y, board_size.x, 16), C_DARK_2 if (y / 16) % 2 == 0 else C_PANEL)
+			ink.draw_rect(Rect2(0, y, board_size.x, 16), C_DARK_2 if (y / 16) % 2 == 0 else C_PANEL)
 	var rendered := false
 	if surface_game_module != null and uses_foundation_snapshot:
 		rendered = bool(surface_game_module.draw_surface(self, state, {
@@ -1433,11 +1510,57 @@ func _draw() -> void:
 		_draw_foundation_play_overlay()
 	else:
 		_draw_game_surface_unavailable()
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ink.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ink.finish()
 	_update_drunk_distortion_protected_rects()
 	hit_region_state_revision = surface_state_revision
 	_notify_hit_region_geometry_changed()
 	_record_draw_performance(draw_started_usec)
+
+
+## Everything besides the clock that kept table art may depend on.
+func _forget_changed_art() -> void:
+	var look := [
+		size, hovered_surface_action, hovered_surface_index,
+		captured_surface_action, captured_surface_index, surface_button_action, surface_button_index,
+		has_focus(), selected_view_index, surface_exit_pending, small_screen_mode, reduce_motion,
+		VisualStyleScript.high_contrast_enabled, drunk_distortion_overlay != null and drunk_distortion_overlay.visible,
+	]
+	if bool(state.get("surface_extends_to_stage", false)):
+		look.append(position)
+	if art_changed or look != painted_look:
+		art_changed = false
+		painted_look = look
+		ink.invalidate()
+
+
+## Paints the whole table again, including art kept from earlier frames.
+func repaint() -> void:
+	ink.invalidate()
+	queue_redraw()
+
+
+## Paints art that only depends on the table state, focus and hover. It stays
+## on the GPU, with its touch regions, until one of them changes. Art that
+## reads a clock is painted every frame. Wrap small moving details in
+## live() to keep the art around them still.
+func surface_still(key: Variant, paint: Callable, stamp: Variant = null) -> void:
+	var regions := hit_regions.size()
+	var texts := surface_text_protected_rects.size()
+	var layer := ink.still(key, stamp, paint)
+	if layer.repainted:
+		layer.side = [hit_regions.slice(regions), surface_text_protected_rects.slice(texts)]
+		return
+	# Live details may have added theirs again.
+	hit_regions.resize(regions)
+	hit_regions.append_array(layer.side[0])
+	surface_text_protected_rects.resize(texts)
+	surface_text_protected_rects.append_array(layer.side[1])
+
+
+## Paints a moving detail. It must not add touch regions of its own.
+func live(paint: Callable) -> void:
+	ink.live(paint)
 
 
 func _notify_hit_region_geometry_changed() -> void:
@@ -1650,7 +1773,10 @@ func _mark_surface_animation_handoff(now_msec: int) -> void:
 
 
 func _surface_animation_handoff_active() -> bool:
-	return surface_animation_handoff_until_msec > Time.get_ticks_msec()
+	if surface_animation_handoff_until_msec <= Time.get_ticks_msec():
+		return false
+	ink.note_clock()
+	return true
 
 
 func _surface_animation_redraw_due(delta: float) -> bool:
@@ -1667,7 +1793,7 @@ func _surface_animation_redraw_due(delta: float) -> bool:
 
 func _scale_canvas() -> void:
 	var scale := _board_scale()
-	draw_set_transform(_board_offset(scale), 0.0, Vector2(scale, scale))
+	ink.draw_set_transform(_board_offset(scale), 0.0, Vector2(scale, scale))
 
 
 func _board_scale() -> float:
@@ -2020,8 +2146,8 @@ func _draw_foundation_play_overlay() -> void:
 			return
 		var message := str(state.get("result_message", ""))
 		if not message.is_empty():
-			draw_rect(Rect2(560, 266, 316, 36), Color(0.02, 0.02, 0.05, 0.76))
-			draw_rect(Rect2(560, 266, 316, 36), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.22), false, 1)
+			ink.draw_rect(Rect2(560, 266, 316, 36), Color(0.02, 0.02, 0.05, 0.76))
+			ink.draw_rect(Rect2(560, 266, 316, 36), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.22), false, 1)
 			var bankroll_delta := int(state.get("bankroll_delta", 0))
 			var suspicion_delta := int(state.get("suspicion_delta", 0))
 			var result_text := message.left(32)
@@ -2033,14 +2159,14 @@ func _draw_foundation_play_overlay() -> void:
 
 func _draw_surface_back_control(rect: Rect2) -> void:
 	if surface_exit_pending:
-		draw_rect(rect, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.14))
-		draw_rect(rect, C_SOFT, false, 1)
+		ink.draw_rect(rect, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.14))
+		ink.draw_rect(rect, C_SOFT, false, 1)
 		surface_label_centered("LEAVING...", rect, 14, C_SOFT)
 		return
 	var hovered := surface_region_hovered("surface_back")
 	var fill := Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.24 if hovered else 0.14)
-	draw_rect(rect, fill)
-	draw_rect(rect, C_WHITE if hovered else C_CYAN, false, 2 if hovered else 1)
+	ink.draw_rect(rect, fill)
+	ink.draw_rect(rect, C_WHITE if hovered else C_CYAN, false, 2 if hovered else 1)
 	surface_label("LEAVE", rect.position + Vector2(14, 23), 16, C_CYAN)
 	if hovered:
 		surface_draw_ready_badge(rect, "BACK")
@@ -2068,9 +2194,9 @@ func _draw_foundation_result_burst() -> void:
 		accent = C_TEAL
 	var pulse := 0.28 + absf(sin(flicker * 5.0)) * 0.18
 	var panel := Rect2(250, 70, 400, 54)
-	draw_rect(panel, Color(0.0, 0.0, 0.0, 0.72))
-	draw_rect(panel, Color(accent.r, accent.g, accent.b, 0.72), false, 2)
-	draw_rect(Rect2(panel.position - Vector2(6, 6), panel.size + Vector2(12, 12)), Color(accent.r, accent.g, accent.b, pulse), false, 2)
+	ink.draw_rect(panel, Color(0.0, 0.0, 0.0, 0.72))
+	ink.draw_rect(panel, Color(accent.r, accent.g, accent.b, 0.72), false, 2)
+	ink.draw_rect(Rect2(panel.position - Vector2(6, 6), panel.size + Vector2(12, 12)), Color(accent.r, accent.g, accent.b, pulse), false, 2)
 	var delta_text := ""
 	if bankroll_delta != 0:
 		delta_text += "Bankroll %+d" % bankroll_delta
@@ -2090,18 +2216,18 @@ func _draw_pressure_overlay() -> void:
 	if state.get("surface_extends_to_stage", false):
 		var stage := surface_table_stage()
 		var scale := _board_scale()
-		draw_set_transform(_board_offset(scale) + stage.position * scale, 0.0, Vector2.ONE * scale)
-		HeatFeedbackVisualsScript.draw_police_pressure(self, stage.size, level, elapsed)
+		ink.draw_set_transform(_board_offset(scale) + stage.position * scale, 0.0, Vector2.ONE * scale)
+		HeatFeedbackVisualsScript.draw_police_pressure(ink, stage.size, level, elapsed)
 		_scale_canvas()
 		return
-	HeatFeedbackVisualsScript.draw_police_pressure(self, _active_board_size(), level, elapsed)
+	HeatFeedbackVisualsScript.draw_police_pressure(ink, _active_board_size(), level, elapsed)
 
 
 func _draw_drunk_overlay() -> void:
-	_draw_drunk_overlay_on(self)
+	_draw_drunk_overlay_on(ink)
 
 
-func _draw_drunk_overlay_on(canvas: Control) -> void:
+func _draw_drunk_overlay_on(canvas) -> void:
 	if drunk_effect_mode != "classic":
 		return
 	var level := clampi(int(state.get("drunk_level", 0)), 0, 100)
@@ -2118,3 +2244,105 @@ func _draw_drunk_overlay_on(canvas: Control) -> void:
 		canvas.draw_rect(Rect2(0, y, board_size.x, 2), Color(color.r, color.g, color.b, alpha * 1.55))
 		if level >= 45:
 			canvas.draw_rect(Rect2(0, y + 6, board_size.x, 1), Color(color.r, color.g, color.b, alpha * 0.85))
+
+# Table art calls these on the canvas, so they lead to the painter. Only calls
+# on an untyped variable reach them. Typed ones would draw below all other art.
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_set_transform(position: Vector2, rotation: float = 0.0, scale: Vector2 = Vector2.ONE) -> void:
+	ink.draw_set_transform(position, rotation, scale)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_set_transform_matrix(transform: Transform2D) -> void:
+	ink.draw_set_transform_matrix(transform)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_rect(rect: Rect2, color: Color, filled: bool = true, width: float = -1.0, antialiased: bool = false) -> void:
+	ink.draw_rect(rect, color, filled, width, antialiased)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_line(from: Vector2, to: Vector2, color: Color, width: float = -1.0, antialiased: bool = false) -> void:
+	ink.draw_line(from, to, color, width, antialiased)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_circle(position: Vector2, radius: float, color: Color, filled: bool = true, width: float = -1.0, antialiased: bool = false) -> void:
+	ink.draw_circle(position, radius, color, filled, width, antialiased)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_arc(center: Vector2, radius: float, start_angle: float, end_angle: float, point_count: int, color: Color, width: float = -1.0, antialiased: bool = false) -> void:
+	ink.draw_arc(center, radius, start_angle, end_angle, point_count, color, width, antialiased)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_polyline(points: PackedVector2Array, color: Color, width: float = -1.0, antialiased: bool = false) -> void:
+	ink.draw_polyline(points, color, width, antialiased)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_multiline(points: PackedVector2Array, color: Color, width: float = -1.0, antialiased: bool = false) -> void:
+	ink.draw_multiline(points, color, width, antialiased)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_dashed_line(from: Vector2, to: Vector2, color: Color, width: float = -1.0, dash: float = 2.0, aligned: bool = true, antialiased: bool = false) -> void:
+	ink.draw_dashed_line(from, to, color, width, dash, aligned, antialiased)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_colored_polygon(points: PackedVector2Array, color: Color, uvs: PackedVector2Array = PackedVector2Array(), texture: Texture2D = null) -> void:
+	ink.draw_colored_polygon(points, color, uvs, texture)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_polygon(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array = PackedVector2Array(), texture: Texture2D = null) -> void:
+	ink.draw_polygon(points, colors, uvs, texture)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_primitive(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D = null) -> void:
+	ink.draw_primitive(points, colors, uvs, texture)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_texture(texture: Texture2D, position: Vector2, modulate: Color = Color.WHITE) -> void:
+	ink.draw_texture(texture, position, modulate)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_texture_rect(texture: Texture2D, rect: Rect2, tile: bool, modulate: Color = Color.WHITE, transpose: bool = false) -> void:
+	ink.draw_texture_rect(texture, rect, tile, modulate, transpose)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_texture_rect_region(texture: Texture2D, rect: Rect2, source: Rect2, modulate: Color = Color.WHITE, transpose: bool = false, clip_uv: bool = true) -> void:
+	ink.draw_texture_rect_region(texture, rect, source, modulate, transpose, clip_uv)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_string(font: Font, position: Vector2, text: String, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0, font_size: int = 16, modulate: Color = Color.WHITE, justification_flags: int = 3, direction: TextServer.Direction = TextServer.DIRECTION_AUTO, orientation: TextServer.Orientation = TextServer.ORIENTATION_HORIZONTAL, oversampling: float = 0.0) -> void:
+	ink.draw_string(font, position, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_multiline_string(font: Font, position: Vector2, text: String, alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0, font_size: int = 16, max_lines: int = -1, modulate: Color = Color.WHITE, break_flags: int = 3, justification_flags: int = 3, direction: TextServer.Direction = TextServer.DIRECTION_AUTO, orientation: TextServer.Orientation = TextServer.ORIENTATION_HORIZONTAL, oversampling: float = 0.0) -> void:
+	ink.draw_multiline_string(font, position, text, alignment, width, font_size, max_lines, modulate, break_flags, justification_flags, direction, orientation, oversampling)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_style_box(style_box: StyleBox, rect: Rect2) -> void:
+	ink.draw_style_box(style_box, rect)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_mesh(mesh: Mesh, texture: Texture2D, transform: Transform2D = Transform2D.IDENTITY, modulate: Color = Color.WHITE) -> void:
+	ink.draw_mesh(mesh, texture, transform, modulate)
+
+
+@warning_ignore("native_method_override", "shadowed_variable_base_class")
+func draw_multimesh(multimesh: MultiMesh, texture: Texture2D) -> void:
+	ink.draw_multimesh(multimesh, texture)

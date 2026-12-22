@@ -39,7 +39,7 @@ static func star(c, t: Transform2D, at: Vector2, size: float, color: Color) -> v
 	c.draw_colored_polygon(points,color)
 
 
-static func space_wall(c, t: Transform2D, time: float) -> void:
+static func space_wall(c, t: Transform2D, clock: Callable) -> void:
 	c.draw_rect(t*Rect2(25,5,380,159),Color("#1b2038"))
 	var nebula := PackedVector2Array([Vector2(25,150),Vector2(113,108),Vector2(178,102),Vector2(253,61),Vector2(336,49),Vector2(405,19),Vector2(405,39),Vector2(335,70),Vector2(269,77),Vector2(180,121),Vector2(106,124),Vector2(25,160)])
 	c.draw_colored_polygon(t*nebula,Color("#302c49"))
@@ -50,9 +50,11 @@ static func space_wall(c, t: Transform2D, time: float) -> void:
 	var map := PackedVector2Array([Vector2(47,87),Vector2(66,69),Vector2(92,76),Vector2(111,62),Vector2(139,72)])
 	c.draw_polyline(t*map,Color("#46546d"),1)
 	for p in map: star(c,t,p,3,Color("#afd5d2"))
-	for i in 5:
-		var at := Vector2(154+i*51,32+posmod(i*37,104))
-		star(c,t,at,3.4+0.7*sin(time*1.4+i),Color("#f7dcab"))
+	c.live(func() -> void:
+		var time: float = clock.call()
+		for i in 5:
+			var at := Vector2(154+i*51,32+posmod(i*37,104))
+			star(c,t,at,3.4+0.7*sin(time*1.4+i),Color("#f7dcab")))
 	var planet := Vector2(300,93)
 	var rings := t*Transform2D(-0.22,planet)
 	c.draw_polyline(ellipse(rings,Vector2.ZERO,Vector2(55,11)),Color("#917d8c"),maxf(1,3*t.x.length()))

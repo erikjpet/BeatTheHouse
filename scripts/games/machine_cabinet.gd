@@ -1,5 +1,6 @@
 extends RefCounted
 ## Cabinet metalwork, backlit glass and mechanical keys. The play surface owns inputs.
+## The metalwork is kept on the GPU, so read `clock` only inside s.live().
 
 const DARK := Color("#090912")
 const STEEL := Color("#718198")
@@ -106,7 +107,8 @@ func key(s, rect: Rect2, title: String, subtitle: String, action: String, index:
 	if enabled:
 		s.surface_add_exact_hit(rect,action,index)
 		if lit or hover:
-			s.draw_rect(rect.grow(3), Color(c,0.21 + 0.09*sin(clock*5)))
+			s.live(func() -> void:
+				s.draw_rect(rect.grow(3), Color(c,0.21 + 0.09*sin(clock*5))))
 	s.draw_rect(rect,DARK)
 	s.draw_rect(rect.grow(-2),rim.darkened(0.52))
 	s.draw_rect(rect.grow(-3), c.darkened(0.61) if enabled else Color("#191928"))

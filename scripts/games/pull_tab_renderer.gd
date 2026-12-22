@@ -21,7 +21,7 @@ static func draw(s, state: Dictionary) -> bool:
 		return false
 	if state.get("pull_tab_mat", false):
 		s.surface_begin_design_space(MAT_DESIGN)
-		_on_mat(s, state)
+		s.surface_still("mat", _on_mat.bind(s, state))
 	else:
 		s.surface_begin_design_space(DESIGN)
 		_cabinet(s, state)
@@ -38,6 +38,22 @@ static func _key(s, rect: Rect2, action: String, label: String, color: Color, en
 
 
 static func _cabinet(s, state: Dictionary) -> void:
+	s.surface_still("case", _case.bind(s))
+	var offer: Dictionary = state.pull_tab_set
+	var indices: Array = offer.indices
+	var preview_set := bool(s.surface_region_hovered("pull_tab_buy_all"))
+	for i in range(state.pull_tab_deals.size()):
+		s.surface_still(["column", i], _column.bind(s, state, state.pull_tab_deals[i], i, preview_set and i in indices))
+	s.surface_still("panel", func() -> void:
+		var price := Money.format_currency_amount(state.wager_currency, offer.cost)
+		var text := "ALL 4" if indices.size() == 4 else "BUY %d" % indices.size()
+		_price_key(s, Rect2(569, 256, 82, 31), "pull_tab_buy_all", 0, text, price, Trim.GOLD, not indices.is_empty(), preview_set)
+		_scanner(s, state))
+	s.surface_still("tray", _tray.bind(s, state))
+	s.surface_still("desk", _desk.bind(s, state))
+
+
+static func _case(s) -> void:
 	# Short, bevelled counter under the cabinet, with both ends in view.
 	s.draw_polygon([Vector2(126, 372), Vector2(774, 372), Vector2(828, 420), Vector2(72, 420)],
 		[Color("#693329"), Color("#693329"), Color("#3d1c24"), Color("#3d1c24")])
@@ -68,16 +84,9 @@ static func _cabinet(s, state: Dictionary) -> void:
 		s.draw_polygon([Vector2(x + 47, 85), Vector2(x + 47 + width, 85), Vector2(x + width, 242), Vector2(x, 242)], [Color(1, 1, 1, 0.07)])
 	s.draw_rect(Rect2(227, 251, 431, 44), Color("#080810"))
 	s.draw_rect(Rect2(227, 251, 431, 44), METAL, false, 1)
-	var offer: Dictionary = state.pull_tab_set
-	var indices: Array = offer.indices
-	var preview_set := bool(s.surface_region_hovered("pull_tab_buy_all"))
-	for i in range(state.pull_tab_deals.size()):
-		_column(s, state, state.pull_tab_deals[i], i, preview_set and i in indices)
-	var price := Money.format_currency_amount(state.wager_currency, offer.cost)
-	var text := "ALL 4" if indices.size() == 4 else "BUY %d" % indices.size()
-	_price_key(s, Rect2(569, 256, 82, 31), "pull_tab_buy_all", 0, text, price, Trim.GOLD, not indices.is_empty(), preview_set)
-	_scanner(s, state)
-	_tray(s, state)
+
+
+static func _desk(s, state: Dictionary) -> void:
 	var pending := int(state.pull_tab_pending_payout)
 	var held := int(state.pull_tab_stack_count)
 	var pad := Rect2(567, 321, 86, 81)
@@ -160,13 +169,14 @@ static func _column(s, state: Dictionary, deal: Dictionary, i: int, in_set: bool
 	if not mark.is_empty() or hot:
 		s.draw_rect(Rect2(x + 2, 86, 76, 154), Trim.GOLD if not mark.is_empty() else ENAMEL, false, 2)
 	if hint or moving:
-		var pulse := 0.8 + 0.18 * sin(float(s.surface_flicker()) * 6.0)
-		for side in [-1, 1]:
-			var light := Vector2(x + 40 + side * 30, 147)
-			s.draw_rect(Rect2(light - Vector2(2, 49), Vector2(4, 98)), Color(Trim.MINT, 0.45 * pulse))
-			for j in range(3):
-				var p := light + Vector2(0, (j - 1) * 13)
-				s.draw_polyline([p + Vector2(-4, -3), p + Vector2(0, 2), p + Vector2(4, -3)], Color(Trim.MINT, pulse), 2)
+		s.live(func() -> void:
+			var pulse := 0.8 + 0.18 * sin(float(s.surface_flicker()) * 6.0)
+			for side in [-1, 1]:
+				var light := Vector2(x + 40 + side * 30, 147)
+				s.draw_rect(Rect2(light - Vector2(2, 49), Vector2(4, 98)), Color(Trim.MINT, 0.45 * pulse))
+				for j in range(3):
+					var p := light + Vector2(0, (j - 1) * 13)
+					s.draw_polyline([p + Vector2(-4, -3), p + Vector2(0, 2), p + Vector2(4, -3)], Color(Trim.MINT, pulse), 2))
 		if moving:
 			s.draw_rect(glass.grow(3), Color(Trim.MINT, 0.38))
 	var key := Rect2(x + 7, 256, 66, 31)
@@ -199,9 +209,10 @@ static func _stock(s, state: Dictionary, glass: Rect2, deal: Dictionary, paper: 
 	var depth := (offset + 0.5) / float(deal.remaining)
 	var center := Vector2(glass.get_center().x, clampf(glass.end.y - height * depth, glass.position.y + 4, glass.end.y - 4))
 	var glow := Rect2(center - Vector2(25, 7), Vector2(50, 14))
-	var pulse := 0.75 + 0.24 * sin(float(s.surface_flicker()) * 5.0)
-	s.draw_rect(glow.grow(3), Color(Trim.GOLD, pulse * 0.36))
-	s.draw_rect(glow, Trim.GOLD if marked else Color(Trim.IVORY, pulse), false, 2)
+	s.live(func() -> void:
+		var pulse := 0.75 + 0.24 * sin(float(s.surface_flicker()) * 5.0)
+		s.draw_rect(glow.grow(3), Color(Trim.GOLD, pulse * 0.36))
+		s.draw_rect(glow, Trim.GOLD if marked else Color(Trim.IVORY, pulse), false, 2))
 	if marked:
 		s.draw_rect(glow, Trim.GOLD)
 		s.surface_label_centered_plain(Money.format_currency_amount(state.wager_currency, mark.payout), glow, 12, Trim.INK)
@@ -239,13 +250,13 @@ static func _scanner(s, state: Dictionary) -> void:
 	s.draw_line(Vector2(610, 94), Vector2(610, 99), Color.BLACK, 2)
 	var led := Rect2(575, 109, 70, 13)
 	s.draw_rect(led.grow(2), GLASS)
-	var pulse := 0.20 + 0.09 * sin(float(s.surface_flicker()) * 4.0)
 	for i in range(4):
 		var lit := sweep == i if sweep >= 0 else target.is_empty() or int(target.deal_index) == i
 		var lamp := Rect2(led.position + Vector2(i * 18, 0), Vector2(16, 13))
 		var light := Trim.MINT if sweep >= 0 else Trim.ROSE if armed or item.peek_missed else Color("#41e89c")
 		if lit:
-			s.draw_rect(lamp.grow(3), Color(light, pulse))
+			s.live(func() -> void:
+				s.draw_rect(lamp.grow(3), Color(light, 0.20 + 0.09 * sin(float(s.surface_flicker()) * 4.0))))
 			Trim.wash(s, lamp, light, light.darkened(0.26))
 		if sweep >= 0 or not target.is_empty():
 			s.surface_label_centered_plain(str(i + 1), lamp, 10, GLASS if lit else METAL)

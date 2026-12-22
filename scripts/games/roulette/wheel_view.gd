@@ -74,7 +74,7 @@ func _enamel(sequence: Array, red: Array) -> void:
 	paint.set_shader_parameter("pockets", float(sequence.size()))
 
 
-func present(surface: CanvasItem, state: Dictionary, motion: Dictionary, center: Vector2, zoom: float) -> void:
+func present(surface, state: Dictionary, motion: Dictionary, center: Vector2, zoom: float) -> void:
 	var sequence: Array = state.wheel_sequence
 	var profile: Dictionary = state.physics_profile
 	var key := str(hash(sequence)) + "/" + str(hash(state.red_numbers))

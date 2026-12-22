@@ -39,6 +39,8 @@ var textures: Dictionary = {}
 # a dot-matrix insert and a neon tube each need a different finish.
 var paints: Dictionary = {}
 var model := -1
+## Neon outlines shimmer with the cabinet lights.
+var clock := 0.0
 
 
 func configure(definition: Dictionary, cabinet: int) -> void:
@@ -53,7 +55,7 @@ func configure(definition: Dictionary, cabinet: int) -> void:
 		paints[entry.id] = [Color(colors[0]),Color(colors[1]),Color(colors[2])]
 
 
-func draw_tile(s, id: String, cell: Rect2, velocity: float, pulse: float) -> void:
+func draw_tile(s, id: String, cell: Rect2, velocity: float, phase := 0.0) -> void:
 	if cell.size.y<13:
 		return
 	var palette: Array = paints.get(id,[ICE,INK,GOLD])
@@ -81,7 +83,8 @@ func draw_tile(s, id: String, cell: Rect2, velocity: float, pulse: float) -> voi
 		2: # Black glass with clipped luminous outlines
 			var oct := _octagon(r,minf(r.size.y*0.21,10.0))
 			s.draw_colored_polygon(oct,Color(color,0.12))
-			s.draw_polyline(oct,Color(trim,0.6+pulse*0.29),1.4,true)
+			s.live(func() -> void:
+				s.draw_polyline(oct,Color(trim,0.6+(0.5+0.48*sin(clock*6+phase))*0.29),1.4,true))
 			inset = 4
 		3: # Leather tooling and a brass animal plaque
 			s.draw_rect(r,Color("#311c18"))

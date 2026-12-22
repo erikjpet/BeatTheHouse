@@ -93,7 +93,7 @@ static func body(s, kind: String) -> void:
 	box(s,19,434,390,2,skin.metal)
 
 
-static func trim(s, t: float, variant: String) -> void:
+static func trim(s, variant: String) -> void:
 	var skin := CabinetSkin.palette(variant)
 	var themed := variant in [Variants.ORBIT,Variants.COUNT]
 	var side_top := Vector2(418,Cabinet.GLASS_TOP)
@@ -113,11 +113,12 @@ static func trim(s, t: float, variant: String) -> void:
 	plate(s,Rect2(10,top-1,410,41),skin.shadow,CHROME)
 	plate(s,Rect2(17,top-1,397,38),skin.cap,skin.metal)
 	plate(s,Rect2(25,top-3,382,39),skin.sign,skin.light)
-	for i in 19:
-		var x := 30+i*20
-		var lit := posmod(i-floori(t*3.2),5) in [0,1]
-		box(s,x,top,5,2,skin.light if lit else skin.metal)
-		box(s,x,top+32,5,2,skin.light if lit else skin.metal)
+	s.live(func() -> void:
+		var step := floori(clock(s)*3.2)
+		for i in 19:
+			var lamp: Color = skin.light if posmod(i-step,5) in [0,1] else skin.metal
+			box(s,30+i*20,top,5,2,lamp)
+			box(s,30+i*20,top+32,5,2,lamp))
 	if themed:
 		for x in [18,408]:
 			for y in [77,121,258]:
@@ -196,39 +197,43 @@ static func orbit_ring(old_bed: bool, radius: float, start: float, end: float, s
 	return points
 
 
-static func wheel_bed(s, m: Dictionary, now: int, time: float) -> void:
+static func wheel_bed(s, m: Dictionary) -> void:
 	var old_bed := not m.has("orbit_layout")
 	var center := Variants.orbit_point(0,0,old_bed)
-	var phase := Variants.angle(m,now)
 	var edge := orbit_ring(old_bed,1.0,0,TAU,72)
 	s.draw_colored_polygon(edge.slice(0,-1),Color("#303556"))
 	s.draw_polyline(edge,Color("#1b2133"),6)
 	s.draw_polyline(edge,Color("#a4a0b7"),2)
 	for radius in Variants.RING_RADII:
 		s.draw_polyline(orbit_ring(old_bed,radius,0,TAU,72),Color("#8794b4"),1.5)
-	for i in 12:
-		var a := phase+i*TAU/12
-		s.draw_polyline(orbit_ring(old_bed,0.96,a,a+0.13,4),Color("#99bfbd"),2)
-		var pin := Variants.orbit_point(a,0.92,old_bed)
-		s.draw_circle(bed(pin.x,pin.y),1.4,Color("#dcbb86"))
+	s.live(func() -> void:
+		var phase := Variants.angle(m,int(s.surface_simulation_time_msec()))
+		for i in 12:
+			var a := phase+i*TAU/12
+			s.draw_polyline(orbit_ring(old_bed,0.96,a,a+0.13,4),Color("#99bfbd"),2)
+			var pin := Variants.orbit_point(a,0.92,old_bed)
+			s.draw_circle(bed(pin.x,pin.y),1.4,Color("#dcbb86")))
 	var hub := bed(center.x,center.y)
 	deck_oval(s,hub+Vector2(0,2),Vector2(24,12),Color("#21243a"))
 	deck_oval(s,hub,Vector2(24,12),Color("#886540"))
 	deck_oval(s,hub,Vector2(21,10),Color("#b98b51"))
 	var sun := hub-Vector2(0,6)
-	var rays := PackedVector2Array()
-	for i in 32:
-		var ray := 1.0 if i%2 else 0.76
-		var a := i*TAU/32+phase*0.25
-		rays.append(sun+Vector2.from_angle(a)*Vector2(23,20)*ray)
-	s.draw_colored_polygon(rays,Color("#eb9b47"))
+	s.live(func() -> void:
+		var phase := Variants.angle(m,int(s.surface_simulation_time_msec()))
+		var rays := PackedVector2Array()
+		for i in 32:
+			var ray := 1.0 if i%2 else 0.76
+			var a := i*TAU/32+phase*0.25
+			rays.append(sun+Vector2.from_angle(a)*Vector2(23,20)*ray)
+		s.draw_colored_polygon(rays,Color("#eb9b47")))
 	s.draw_circle(sun,14,Color("#e6833f"))
 	s.draw_circle(sun-Vector2(1,1),12,Color("#ffc363"))
 	s.draw_circle(sun-Vector2(3,3),8,Color("#ffe49b"))
 	s.draw_arc(sun+Vector2(1,1),9,0.15,1.7,9,Color("#ed9b49"),2)
-	for i in 3:
-		var at := sun+Vector2(-6+3*i,-5+i%2)
-		box(s,at.x+sin(time+i),at.y,2,1,Color("#fff1bc"))
+	s.live(func() -> void:
+		for i in 3:
+			var at := sun+Vector2(-6+3*i,-5+i%2)
+			box(s,at.x+sin(clock(s)+i),at.y,2,1,Color("#fff1bc")))
 
 
 static func count_felt(s) -> void:
@@ -246,7 +251,7 @@ static func count_felt(s) -> void:
 		s.draw_polyline(points,Color("#6f8269"),1)
 
 
-static func window(s, t: float, m: Dictionary, now: int) -> void:
+static func window(s, m: Dictionary, wheel_phase: float) -> void:
 	var left := Vector2(Cabinet.GLASS_LEFT,Cabinet.FLOOR_Y)
 	var right := Vector2(Cabinet.GLASS_RIGHT,Cabinet.FLOOR_Y)
 	var back_left := Cabinet.project(left,1)
@@ -259,9 +264,9 @@ static func window(s, t: float, m: Dictionary, now: int) -> void:
 	var kind := str(m.get("variant",""))
 	var skin := CabinetSkin.palette(kind)
 	if kind == Variants.ORBIT:
-		CabinetSkin.space_wall(s,mural,t)
+		CabinetSkin.space_wall(s,mural,clock.bind(s))
 	elif kind == Variants.COUNT:
-		CabinetSkin.roulette_wall(s,mural,CabinetSkin.roulette_phase(m,now))
+		CabinetSkin.roulette_wall(s,mural,wheel_phase)
 	else:
 		s.draw_rect(mural*Rect2(25,118,380,46),Color("#714953"))
 		s.draw_circle(mural*Vector2(312,111),23*Cabinet.REAR_SCALE,Color("#e9a566"))
@@ -307,7 +312,7 @@ static func window(s, t: float, m: Dictionary, now: int) -> void:
 	s.draw_line(back_left,back_right,INK,2)
 	s.draw_line(left,back_left,CHROME.darkened(0.35),2)
 	s.draw_line(right,back_right,BLUE,2)
-	if kind == Variants.ORBIT: wheel_bed(s,m,now,t)
+	if kind == Variants.ORBIT: wheel_bed(s,m)
 	elif kind == Variants.COUNT: count_felt(s)
 	var home := Variants.home(m)
 	draw_chute(s,HOME,home == HOME,m.get("variant","") == Variants.COUNT)
@@ -320,9 +325,8 @@ static func window(s, t: float, m: Dictionary, now: int) -> void:
 		for depth in [0.04,0.5,0.96]:
 			var foot := Cabinet.rail_point(x,depth)
 			s.draw_rect(Rect2(foot-Vector2(2,1),Vector2(4,3)),BRASS)
-	var lamp := 0.62+0.12*sin(t*2.0)
 	box(s,25,Cabinet.GLASS_TOP+1,380,3,INK)
-	box(s,28,Cabinet.GLASS_TOP+2,374,1,Color(0.71,0.94,0.89,lamp))
+	s.live(func() -> void: box(s,28,Cabinet.GLASS_TOP+2,374,1,Color(0.71,0.94,0.89,0.62+0.12*sin(clock(s)*2.0))))
 
 
 static func return_position(gantry: Vector2, progress: float, home: Vector2i = HOME) -> Vector2:
@@ -483,24 +487,8 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		head.y = lowered.y + (head.y-raised_head(ground).y)*(1.0-drop_fraction)
 	elif m.phase == "idle" and not s.reduce_motion:
 		head.x += sin(now/420.0)
-	var order := range(stock.size())
-	order.sort_custom(func(a:int,b:int): return stock[a].y < stock[b].y)
-	for i in order:
-		var p: Dictionary = stock[i]
-		if lifted and i==held: continue
-		var pos := bed(p.x,p.y)
-		var scale := Cabinet.depth_scale(depth_at_floor(pos))
-		var sprite := item_rect(p.item,pos,scale)
-		box(s,pos.x-sprite.size.x*0.38,sprite.end.y-2,sprite.size.x*0.76,3,INK)
-		s.draw_texture_rect(Prizes.entry(p.item).texture,prize_draw_rect(p.item,pos,scale),false)
-		if m.prompt=="claw_rock" and i==int(state.rock_target):
-			var direction: Vector2i = [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN][int(m.dir)]
-			var cell := (Vector2(p.x,p.y).round()+Vector2(direction)).clamp(Vector2.ONE,Vector2(10,5))
-			var rest := Variants.landing_point(m,cell)
-			var target := bed(rest.x,rest.y)
-			s.draw_arc(target,8,0,TAU,12,CREAM,2)
-		if m.phase in ["idle","aim"] and m.prompt=="":
-			hit(s,ink_rect(p.item,pos,scale).grow(2),"claw_prize",i)
+	var turning: bool = m.get("variant","") == Variants.ORBIT
+	s.surface_still("prizes",prizes.bind(s,state,m,stock,held if lifted else -1),[now if turning else 0,lifted])
 	var shadow_scale := Cabinet.depth_scale(depth)
 	var shadow_size := Vector2(54,21) * shadow_scale * Cabinet.CLAW_SCALE
 	s.draw_texture_rect(CLAW_SHADOW, Rect2(ground - shadow_size*0.5, shadow_size), false)
@@ -560,6 +548,27 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	box(s,22,303,385,5,BLUE)
 	box(s,24,304,380,1,CHROME)
 	return target
+
+
+static func prizes(s, state: Dictionary, m: Dictionary, stock: Array, held: int) -> void:
+	var order := range(stock.size())
+	order.sort_custom(func(a:int,b:int): return stock[a].y < stock[b].y)
+	for i in order:
+		var p: Dictionary = stock[i]
+		if i==held: continue
+		var pos := bed(p.x,p.y)
+		var scale := Cabinet.depth_scale(depth_at_floor(pos))
+		var sprite := item_rect(p.item,pos,scale)
+		box(s,pos.x-sprite.size.x*0.38,sprite.end.y-2,sprite.size.x*0.76,3,INK)
+		s.draw_texture_rect(Prizes.entry(p.item).texture,prize_draw_rect(p.item,pos,scale),false)
+		if m.prompt=="claw_rock" and i==int(state.rock_target):
+			var direction: Vector2i = [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN][int(m.dir)]
+			var cell := (Vector2(p.x,p.y).round()+Vector2(direction)).clamp(Vector2.ONE,Vector2(10,5))
+			var rest := Variants.landing_point(m,cell)
+			var target := bed(rest.x,rest.y)
+			s.draw_arc(target,8,0,TAU,12,CREAM,2)
+		if m.phase in ["idle","aim"] and m.prompt=="":
+			hit(s,ink_rect(p.item,pos,scale).grow(2),"claw_prize",i)
 
 
 static func prize_tag(s, m: Dictionary, target: int) -> void:
@@ -653,20 +662,18 @@ static func joystick(s, lever: Vector2, skin: Dictionary) -> void:
 	box(s,knob.x-10,knob.y-13,8,3,CREAM)
 
 
-static func controls(s, state: Dictionary, m: Dictionary, now: int) -> void:
+static func controls(s, state: Dictionary, m: Dictionary, dial: int) -> void:
 	var aim: bool = m.phase=="aim"
 	var pending: bool = m.prompt!=""
 	var cheat: bool = not state.disabled_cheats and not m.cheated
 	var kind := str(m.get("variant",""))
 	var skin := CabinetSkin.palette(kind)
-	control_shelf(s,kind,skin)
 	joystick(s,state.get("lever",Vector2.ZERO),skin)
 	if (aim and not pending) or m.prompt=="claw_rock":
 		s.surface_add_drag_hit(s._design_rect_to_board(STICK),"claw_stick")
 	countdown(s,int(state.countdown_seconds),str(m.phase))
 	if m.prompt in ["claw_rock","claw_hold"]:
 		plate(s,METER,INK,BRASS)
-		var dial := int(m.step) if int(m.get("step",-1))>=0 else floori(now/200.0)%8
 		for i in 8:
 			var cell := Rect2(151+i*12,329,10,8)
 			s.draw_rect(cell,TEAL if i in [3,4] else BLUE)
@@ -744,13 +751,22 @@ static func draw(s, state: Dictionary) -> bool:
 	if m.is_empty(): return false
 	var now := int(s.surface_simulation_time_msec())
 	s.surface_begin_design_space(DESIGN)
-	var t := 0.0 if s.reduce_motion else now/1000.0
 	var kind := str(m.get("variant",""))
-	body(s,kind)
-	window(s,t,m,now)
+	var wheel_phase := CabinetSkin.roulette_phase(m,now) if kind == Variants.COUNT else 0.0
+	s.surface_still("cabinet",func() -> void:
+		body(s,kind)
+		window(s,m,wheel_phase),wheel_phase)
 	var target := mechanism(s,state,m,now)
-	trim(s,t,kind)
-	prize_tag(s,m,target)
-	controls(s,state,m,now)
-	readout(s,state,m,now)
+	s.surface_still("trim",trim.bind(s,kind))
+	s.surface_still("tag",prize_tag.bind(s,m,target),target)
+	s.surface_still("shelf",control_shelf.bind(s,kind,CabinetSkin.palette(kind)))
+	var asking: bool = m.prompt in ["claw_rock","claw_hold"]
+	var dial := 0 if not asking else int(m.step) if int(m.get("step",-1))>=0 else floori(now/200.0)%8
+	s.surface_still("controls",controls.bind(s,state,m,dial),[dial,state.get("lever",Vector2.ZERO),state.countdown_seconds])
+	if asking: readout(s,state,m,now)
+	else: s.surface_still("readout",readout.bind(s,state,m,now))
 	return true
+
+
+static func clock(s) -> float:
+	return 0.0 if s.reduce_motion else int(s.surface_simulation_time_msec())/1000.0

@@ -35,6 +35,16 @@ static func view(session: Dictionary) -> Dictionary:
 	}
 
 
+# Reads the table clock only while a card is lifted or turning, so the art
+# around a resting card can stay on the GPU.
+static func now(s, state: Dictionary) -> int:
+	var peek: Dictionary = state.get("peek", {})
+	var turned := int(peek.get("turned", -1))
+	if int(peek.get("started", -1)) >= 0 or (turned >= 0 and s.surface_simulation_clock_msec < turned + TURN_MSEC):
+		return int(s.surface_simulation_time_msec())
+	return roundi(s.surface_simulation_clock_msec)
+
+
 static func held(state: Dictionary, now: int) -> int:
 	var start := int(state.get("peek", {}).get("started", -1))
 	return maxi(0, now - start) if start >= 0 else -1

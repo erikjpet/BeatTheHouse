@@ -18,6 +18,8 @@ func _ready() -> void:
 func _draw() -> void:
 	# The retained metadata must describe this render only.
 	surface_text_protected_rects.clear()
+	ink.begin(self, Rect2(Vector2.ZERO, size))
 	if static_renderer != null and static_renderer.has_method("draw_static_cache_layer"):
 		static_renderer.call("draw_static_cache_layer", self, static_state, static_layer_index)
+	ink.finish()
 	static_cache_drawn.emit()

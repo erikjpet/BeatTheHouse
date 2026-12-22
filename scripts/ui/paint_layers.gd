@@ -71,6 +71,10 @@ var epoch := 0
 var pen: RID
 ## Set by a canvas while it has nothing better to do than merge settled art.
 var merge_budget := 1
+## Whether anything in the last pass read an animation clock.
+var clock_was_read := false
+## Art that is painted once and rarely again merges on its first pass.
+var merge_at_once := false
 
 var _root := Layer.new()
 var _cursor: Cursor
@@ -107,7 +111,10 @@ func _notification(what: int) -> void:
 ## Starts a repaint. host is the canvas that owns the art; its own commands
 ## stay underneath.
 func begin(host: CanvasItem, bounds: Rect2, order: int = -4096) -> void:
+	if not host.tree_exiting.is_connected(release):
+		host.tree_exiting.connect(release)
 	_pass += 1
+	clock_was_read = false
 	_bounds = bounds
 	_merges_left = merge_budget
 	RenderingServer.canvas_item_set_parent(_root.rid, host.get_canvas_item())
@@ -125,6 +132,16 @@ func finish() -> void:
 	_close()
 
 
+## Lets go of all kept art. Its paint calls often hold the painter, so nothing
+## would be freed while the painter still held them.
+func release() -> void:
+	for layer: Layer in _root.named.values() + _root.parts:
+		_free_layer(layer)
+	_root.named.clear()
+	_root.parts.clear()
+	_root.children.clear()
+
+
 ## Repaint every still on the next pass.
 func invalidate() -> void:
 	epoch += 1
@@ -132,6 +149,7 @@ func invalidate() -> void:
 
 ## Called by the canvas whenever drawing code reads an animation clock.
 func note_clock() -> void:
+	clock_was_read = true
 	if _still != null:
 		_still.clocked = true
 
@@ -169,7 +187,8 @@ func still(key: Variant, stamp: Variant, paint: Callable) -> Layer:
 		layer.settled = 0
 		layer.quick = false
 		layer.paint = paint
-		_repaint(layer, false)
+		_repaint(layer, merge_at_once)
+		layer.merged = merge_at_once
 		layer.repainted = true
 	else:
 		layer.repainted = false
@@ -380,6 +399,7 @@ static func _free_layer(layer: Layer) -> void:
 	layer.parts.clear()
 	layer.children.clear()
 	layer.leaves.clear()
+	layer.paint = Callable()
 	RenderingServer.free_rid(layer.rid)
 
 
@@ -465,7 +485,7 @@ func draw_line(from: Vector2, to: Vector2, color: Color, width: float = NO_WIDTH
 			return
 		if _recording:
 			var across := (from - to).orthogonal().normalized() * half
-			_record_shape(PackedVector2Array([from + across, from - across, to - across, to + across]), color, _QUAD)
+			_record_shape(PackedVector2Array([from + across, from - across, to - across, to + across]), PackedColorArray([color]), _QUAD)
 			return
 	if _recording:
 		_record_call(&"_put_line", null, _span(from, to, maxf(2.0, width) + 1.0), [from, to, color, width, antialiased])
@@ -485,7 +505,7 @@ func draw_circle(position: Vector2, radius: float, color: Color, filled: bool = 
 			draw_polyline(ring, color, width, antialiased)
 		return
 	if _recording:
-		_record_shape(Transform2D(0.0, Vector2(radius, radius), 0.0, position) * _disc_points(), color, _disc_indices())
+		_record_shape(Transform2D(0.0, Vector2(radius, radius), 0.0, position) * _disc_points(), PackedColorArray([color]), _disc_indices())
 		return
 	# One shared disc avoids building a new GPU buffer for every circle.
 	RenderingServer.canvas_item_add_mesh(pen if pen.is_valid() else _leaf(), _disc_mesh().get_rid(), Transform2D(0.0, Vector2(radius, radius), 0.0, position), color)
@@ -546,15 +566,26 @@ func draw_colored_polygon(points: PackedVector2Array, color: Color, uvs: PackedV
 
 
 func draw_polygon(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array = PackedVector2Array(), texture: Texture2D = null) -> void:
-	if _recording and texture == null and colors.size() == 1:
-		var triangles := _QUAD if points.size() == 4 and _is_convex(points) else Geometry2D.triangulate_polygon(points)
-		if not triangles.is_empty():
-			_record_shape(points, colors[0], triangles)
+	if texture == null and (colors.size() == 1 or colors.size() == points.size()):
+		var simple := points.size() == 3 or _is_convex(points) and (colors.size() == 1 or points.size() == 4 and _blends_evenly(points, colors))
+		if _recording:
+			var triangles := Geometry2D.triangulate_polygon(points) if not simple or points.size() > 4 else _QUAD if points.size() == 4 else _TRIANGLE
+			if not triangles.is_empty():
+				_record_shape(points, colors, triangles)
+				return
+		elif simple:
+			# Shapes this small draw without a GPU buffer of their own.
+			if points.size() > 4:
+				for index in range(1, points.size() - 1, 2):
+					var piece := PackedVector2Array([points[0], points[index], points[index + 1]])
+					if index + 2 < points.size():
+						piece.append(points[index + 2])
+					draw_polygon(piece, colors)
+				return
+			if colors.size() == 1:
+				colors = PackedColorArray([colors[0], colors[0], colors[0], colors[0]]) if points.size() == 4 else PackedColorArray([colors[0], colors[0], colors[0]])
+			RenderingServer.canvas_item_add_primitive(pen if pen.is_valid() else _leaf(), points, colors, _NO_UVS, RID())
 			return
-	if not _recording and texture == null and points.size() == 4 and colors.size() == 1 and _is_convex(points):
-		# Four-point shapes draw without a GPU buffer of their own.
-		RenderingServer.canvas_item_add_primitive(pen if pen.is_valid() else _leaf(), points, PackedColorArray([colors[0], colors[0], colors[0], colors[0]]), _NO_UVS, RID())
-		return
 	_put_or_record(&"_put_polygon", _around(points, 1.0), [points, colors, uvs, texture])
 
 
@@ -617,6 +648,28 @@ func draw_style_box(style_box: StyleBox, rect: Rect2) -> void:
 	_put_or_record(&"_put_style_box", style_box.get_draw_rect(rect).grow(1.0), [style_box, rect])
 
 
+func draw_triangles(indices: PackedInt32Array, points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D) -> void:
+	_put_or_record(&"_put_triangles", _around(points, 1.0), [indices, points, colors, uvs, texture])
+
+
+## Like draw_polygon() for a convex shape whose colors blend evenly across it.
+func draw_convex(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D) -> void:
+	for index in range(1, points.size() - 1, 2):
+		var corners := PackedVector2Array([points[0], points[index], points[index + 1]])
+		var shades := PackedColorArray([colors[0], colors[index], colors[index + 1]])
+		var spots := PackedVector2Array([uvs[0], uvs[index], uvs[index + 1]])
+		if index + 2 < points.size():
+			corners.append(points[index + 2])
+			shades.append(colors[index + 2])
+			spots.append(uvs[index + 2])
+		draw_primitive(corners, shades, spots, texture)
+
+
+## Draws a line of text that was already shaped, with its top left at position.
+func draw_text_line(line: TextLine, position: Vector2, modulate: Color = Color.WHITE) -> void:
+	_put_or_record(&"_put_text_line", Rect2(position, line.get_size()).grow(1.0), [line, position, modulate])
+
+
 func draw_mesh(mesh: Mesh, texture: Texture2D, transform: Transform2D = Transform2D.IDENTITY, modulate: Color = Color.WHITE) -> void:
 	if _recording:
 		_flush_batches()
@@ -650,6 +703,7 @@ func set_texture_filter(filter: RenderingServer.CanvasItemTextureFilter) -> void
 
 static var _NO_UVS := PackedVector2Array()
 static var _QUAD := PackedInt32Array([0, 1, 2, 0, 2, 3])
+static var _TRIANGLE := PackedInt32Array([0, 1, 2])
 static var _font_kinds := {}
 static var _unit_disc := PackedVector2Array()
 static var _unit_disc_indices := PackedInt32Array()
@@ -686,16 +740,35 @@ static func _font_kind(font: Font, font_size: int) -> String:
 	return fonts.get_or_add(font.get_instance_id(), "text %d %d" % [font.get_instance_id(), font_size])
 
 
+## Only for small shapes. A bigger one is cheaper as a mesh.
 static func _is_convex(points: PackedVector2Array) -> bool:
+	var count := points.size()
+	if count > 8:
+		return false
 	var turn := 0.0
-	for index in 4:
-		var a := points[index]
-		var b := points[(index + 1) % 4]
-		var side := (b - a).cross(points[(index + 2) % 4] - b)
+	var flips := 0
+	var a := points[count - 1]
+	var b := points[0]
+	for index in count:
+		var c := points[(index + 1) % count]
+		var side := (b - a).cross(c - b)
 		if side == 0.0 or side * turn < 0.0:
 			return false
 		turn = side
-	return true
+		if (b.x - a.x) * (c.x - b.x) < 0.0:
+			flips += 1
+		a = b
+		b = c
+	return flips <= 2
+
+
+## Whether four point colours look the same whichever way the shape is cut.
+static func _blends_evenly(points: PackedVector2Array, colors: PackedColorArray) -> bool:
+	var across := points[1] - points[0]
+	var down := points[2] - points[0]
+	var last := points[3] - points[0]
+	var area := across.cross(down)
+	return (colors[0] + (colors[1] - colors[0]) * (last.cross(down) / area) + (colors[2] - colors[0]) * (across.cross(last) / area)).is_equal_approx(colors[3])
 
 
 static func _around(points: PackedVector2Array, margin: float) -> Rect2:
@@ -751,22 +824,30 @@ func _batch_for(kind: Variant, bounds: Rect2) -> Batch:
 
 
 func _record_rect(rect: Rect2, color: Color) -> void:
-	_record_shape(PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]), color, _QUAD, rect)
+	_record_shape(PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]), PackedColorArray([color]), _QUAD, rect)
 
 
-func _record_shape(points: PackedVector2Array, color: Color, triangles: PackedInt32Array, bounds: Rect2 = Rect2(0, 0, -1, -1)) -> void:
+## Takes one colour for the whole shape, or one for each point.
+func _record_shape(points: PackedVector2Array, colors: PackedColorArray, triangles: PackedInt32Array, bounds: Rect2 = Rect2(0, 0, -1, -1)) -> void:
 	var batch := _batch_for(SHAPES, _around(points, 0.0) if bounds.size.x < 0.0 else bounds)
 	var first := batch.points.size()
 	if bounds.size.x < 0.0:
 		batch.only_rects = false
 	batch.points.append_array(points)
-	for index in points.size():
-		batch.colors.append(color)
+	if colors.size() == points.size():
+		batch.colors.append_array(colors)
+	else:
+		for index in points.size():
+			batch.colors.append(colors[0])
 	for index in triangles:
 		batch.indices.append(first + index)
 
 
 func _record_call(method: StringName, kind: Variant, bounds: Rect2, arguments: Array) -> void:
+	# Drawing code often moves the same points along for its next line.
+	for index in arguments.size():
+		if typeof(arguments[index]) >= TYPE_PACKED_BYTE_ARRAY:
+			arguments[index] = arguments[index].duplicate()
 	_batch_for(kind, bounds).calls.append([method, arguments])
 
 
@@ -813,6 +894,14 @@ func _put_multiline(points: PackedVector2Array, color: Color, width: float, anti
 
 func _put_polygon(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D) -> void:
 	RenderingServer.canvas_item_add_polygon(pen, points, colors, uvs, texture.get_rid() if texture != null else RID())
+
+
+func _put_triangles(indices: PackedInt32Array, points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D) -> void:
+	RenderingServer.canvas_item_add_triangle_array(pen, indices, points, colors, uvs, PackedInt32Array(), PackedFloat32Array(), texture.get_rid())
+
+
+func _put_text_line(line: TextLine, position: Vector2, modulate: Color) -> void:
+	line.draw(pen, position, modulate)
 
 
 func _put_primitive(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D) -> void:
