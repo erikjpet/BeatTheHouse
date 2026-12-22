@@ -1,7 +1,6 @@
 extends "res://scripts/ui/rourke/side_game.gd"
 ## Play the end of a real spin. Only the practice clock and the felt are
 ## scaled down. No stake, table session or payout touches the player's run.
-signal sounded(index: int)
 
 const Trim := preload("res://scripts/games/salon_trim.gd")
 const Display := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
@@ -129,6 +128,7 @@ func play(index: int) -> void:
 	var window := _roulette._past_post_window_status(_table, {}, _spin, SPIN + age, null)
 	_from = _hand if _drag else STACK
 	_drop = index
+	sounded.emit(Sound.BET)
 	_slide = 1.0 if _still else 0.0
 	selecting = false
 	done = true
@@ -145,7 +145,7 @@ func advance(delta: float) -> void:
 		_slide = minf(1.0, _slide + delta / 0.19)
 	elif not selecting and _clock >= _settle:
 		selecting = true
-		sounded.emit(0)
+		sounded.emit(Sound.LAND)
 		changed.emit()
 	queue_redraw()
 

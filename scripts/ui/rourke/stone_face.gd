@@ -38,7 +38,7 @@ func press(i: int) -> void:
 		finish(false)
 		return
 	played = true
-	sounded.emit(0)
+	sounded.emit(Sound.TOSS)
 	if still:
 		_next()
 	else:
@@ -50,7 +50,7 @@ func _next() -> void:
 		finish(true)
 		return
 	round_index += 1
-	sounded.emit(1)
+	sounded.emit(Sound.CLICK)
 	_offer()
 
 

@@ -48,7 +48,7 @@ func _rip(n: int) -> void:
 	if n <= opened or done:
 		return
 	opened = mini(length, n)
-	sounded.emit(0)
+	sounded.emit(Sound.TOSS)
 	if opened == length:
 		finish(true)
 	else:

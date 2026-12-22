@@ -104,7 +104,7 @@ func _finish(won: bool) -> void:
 	game.mouse_filter = MOUSE_FILTER_IGNORE
 	_clear_buttons()
 	flash.play(score, reduced)
-	_sound(0 if won else 2)
+	_sound_result(won)
 	if won:
 		streak += 1
 		best = maxi(best, streak)
@@ -129,6 +129,7 @@ func _process(delta: float) -> void:
 		_next()
 	else:
 		# Don't let the last button release immediately launch another run.
+		_release_audio()
 		_exit.hide()
 		_rule.text = "1 trick cleared" if streak == 1 else "%d tricks cleared" % streak
 		_tab("restart", "Play again", restart)

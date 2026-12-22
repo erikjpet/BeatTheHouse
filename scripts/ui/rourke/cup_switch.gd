@@ -85,7 +85,7 @@ func update_round(delta: float) -> void:
 		timer -= speed
 		slot = swaps[move_index].y
 		move_index += 1
-		sounded.emit(1)
+		sounded.emit(Sound.CLICK)
 		if move_index == swaps.size():
 			_open()
 

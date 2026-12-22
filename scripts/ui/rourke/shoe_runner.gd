@@ -42,6 +42,8 @@ func target_at(p: Vector2) -> int:
 
 func press(i: int) -> void:
 	if dealing:
+		if cursor == 0.0 and not feeding:
+			sounded.emit(Sound.MARK[marks[0]])
 		feeding = true
 		cue("Count the marks!", "Release to pause the shoe.", ["Deal"])
 	else:
@@ -65,8 +67,9 @@ func update_round(delta: float) -> void:
 		cursor += delta / interval
 		if cursor >= marks.size():
 			_answer()
+			sounded.emit(Sound.CLICK)
 		elif floori(cursor) != before:
-			sounded.emit(1)
+			sounded.emit(Sound.MARK[marks[floori(cursor)]])
 
 
 func _symbol(p: Vector2, i: int, radius: float) -> void:

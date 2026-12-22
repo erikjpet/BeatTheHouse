@@ -4,7 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
-- Rourke’s five-trick challenge and Endless Rush now draw from 24 games. Follow a switched cup, scratch through foil, steal a late roulette bet or hold a claw through the lift. Carried gear still helps once before the search.
+- Rourke’s five-trick challenge and Endless Rush now draw from 24 games. Follow a switched cup, scratch through foil, steal a late roulette bet or hold a claw through the lift. Carried gear still helps once before the search. Both modes now play the music and move sounds from the web prototypes.
 
 - Each Coin Pusher has a Rules button and a live guide. Vault Drop marks key pieces on the pile, counts them separately from full keys, and shows which door you can open and where the reward goes.
 

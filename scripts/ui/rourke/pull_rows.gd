@@ -1,6 +1,5 @@
 extends "res://scripts/ui/rourke/side_game.gd"
 ## Memorize the biggest printed prize before the perforated strips seal.
-signal sounded(index: int)
 
 const Trim := preload("res://scripts/games/salon_trim.gd")
 const Paper := preload("res://scripts/games/pull_tab_paper.gd")
@@ -91,6 +90,7 @@ func play(index: int) -> void:
 		return
 	selecting = false
 	selected = index
+	sounded.emit(Sound.PULL)
 	_elapsed = 0.0
 	changed.emit()
 	if _still:
@@ -111,7 +111,7 @@ func advance(delta: float) -> void:
 	elif not selecting and _elapsed >= SHOW[difficulty] + SEAL:
 		selecting = true
 		_elapsed = 0.0
-		sounded.emit(1)
+		sounded.emit(Sound.TABS_READY)
 		changed.emit()
 
 

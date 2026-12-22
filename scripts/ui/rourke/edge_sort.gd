@@ -1,6 +1,5 @@
 extends "res://scripts/ui/rourke/side_game.gd"
 ## Remember where the Baccarat marks were before the cards turned over.
-signal sounded(index: int)
 
 const Cards := preload("res://scripts/games/baccarat/cheats.gd")
 const Display := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")
@@ -114,6 +113,7 @@ func play(index: int) -> void:
 
 func _mark(i: int, lane: int) -> void:
 	picked[i] = lane
+	sounded.emit(Sound.MARK[2 - lane])
 	_hover = -1
 	var right := marks[i] == lane
 	done = not right or not picked.has(-1)
@@ -122,8 +122,6 @@ func _mark(i: int, lane: int) -> void:
 	changed.emit()
 	if done:
 		finished.emit(right)
-	else:
-		sounded.emit(0)
 
 
 func advance(delta: float) -> void:
@@ -134,10 +132,10 @@ func advance(delta: float) -> void:
 		var beat := floori(_clock / _show * cards.size())
 		if beat != _beat:
 			_beat = beat
-			sounded.emit(marks[beat])
+			sounded.emit(Sound.MARK[2 - marks[beat]])
 	if not selecting and _clock >= _show + FLIP:
 		selecting = true
-		sounded.emit(1)
+		sounded.emit(Sound.CLICK)
 		changed.emit()
 	queue_redraw()
 

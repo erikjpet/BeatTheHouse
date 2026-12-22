@@ -4,6 +4,9 @@ extends Control
 ## No elapsed time or input from the parent scene changes a resolved score.
 signal changed
 signal finished(won: bool)
+signal sounded(clip: AudioStream)
+
+const Sound := preload("res://scripts/ui/rourke/rush_audio.gd")
 
 var paused := false
 var difficulty := 0

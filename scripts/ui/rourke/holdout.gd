@@ -146,6 +146,7 @@ func play(index: int) -> void:
 	if paused or selected >= 0 or index < 0 or index >= hand.size():
 		return
 	selected = index
+	sounded.emit(Sound.SWAP)
 	_dragging = false
 	if motionless:
 		advance(DURATION)

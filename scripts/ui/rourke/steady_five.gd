@@ -43,6 +43,7 @@ func press(_index: int) -> void:
 	if rolling:
 		return
 	rolling = true
+	sounded.emit(Sound.CLICK)
 	held_at = 0
 	cue("Wait for %d!" % goal, "Release when the big die matches.", ["Hold"])
 
@@ -70,7 +71,7 @@ func update_round(delta: float) -> void:
 		var before := face()
 		held_at += delta
 		if face() == goal and before != goal:
-			sounded.emit(0)
+			sounded.emit(Sound.MARK[3])
 			cue("Release!", "Let the die slip into the cup.", ["Release"])
 		elif face() != goal and before == goal:
 			cue("Wait for %d!" % goal, "Catch it on the next turn.", ["Hold"])

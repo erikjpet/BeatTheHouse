@@ -73,6 +73,8 @@ func cancel_contact() -> void:
 
 func press(i: int) -> void:
 	picked = i
+	if i == odd:
+		sounded.emit(Sound.TOSS)
 	finish(i == odd)
 
 

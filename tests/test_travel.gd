@@ -317,6 +317,11 @@ func _check_endless_rush(app: FoundationMain) -> String:
 	if not started or app.practice.rush == null:
 		return "The console could not start Endless Rush."
 	var rush = app.practice.rush
+	if app.game_audio.rush_music_owner != rush.rush_audio or not rush.rush_audio.playing:
+		return "Endless Rush should take over the console music on the first deal."
+	app.game_audio.update_music()
+	if not rush.rush_audio.playing:
+		return "A room refresh interrupted the Rush track."
 	var unseen := TrickStage.TRICKS.keys()
 	var previous := ""
 	# Win a full pack and the opening game of the next one.
@@ -349,6 +354,8 @@ func _check_endless_rush(app: FoundationMain) -> String:
 	if rush.game == null or not rush.result.is_empty() or rush.streak != 0 or rush.best != wins:
 		return "Restarting Endless Rush should clear the streak and keep the session best."
 	app.close_game_test_menu()
+	if app.game_audio.rush_music_owner != null or rush.rush_audio.playing:
+		return "Leaving a live Rush game should return the music to the console."
 	if app.practice.rush != null or app.current_screen != FoundationMain.SCREEN_CRT:
 		return "Leaving Endless Rush failed to return to the console."
 	return ""

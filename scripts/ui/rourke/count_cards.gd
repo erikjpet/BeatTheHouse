@@ -1,6 +1,5 @@
 extends "res://scripts/ui/rourke/side_game.gd"
 ## One practice hand. The pulses use Hi-Lo without touching the live shoe.
-signal sounded(index: int)
 
 const Table := preload("res://scripts/games/blackjack/duel_table.gd")
 const Room := preload("res://scripts/games/blackjack/back_room.gd")
@@ -113,7 +112,7 @@ func play(index: int) -> void:
 	if correct:
 		count += _values[hits]
 		hits += 1
-		sounded.emit(0)
+		sounded.emit(Sound.COUNT[hits - 1])
 	_elapsed = 0.0
 	done = not correct or hits == cards.size()
 	queue_redraw()

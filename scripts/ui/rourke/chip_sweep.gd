@@ -1,7 +1,6 @@
 extends "res://scripts/ui/rourke/side_game.gd"
 ## Each pair hides one bad chip. Swipe a route, tap the gold chips in any
 ## order, or choose a row in the outlined pair with the keyboard.
-signal sounded(index: int)
 
 const Table := preload("res://scripts/games/blackjack/duel_table.gd")
 const Room := preload("res://scripts/games/blackjack/back_room.gd")
@@ -148,14 +147,13 @@ func _pick(i: int, row: int) -> void:
 	else:
 		_grabbed[i] = _clock
 		hits += 1
+		sounded.emit(Sound.CHIP[hits - 1])
 	queue_redraw()
 	if _caught >= 0 or hits == rows.size():
 		done = true
 		won = _caught < 0
 		_dragging = false
 		finished.emit(won)
-	else:
-		sounded.emit(0)
 
 
 func advance(delta: float) -> void:

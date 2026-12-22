@@ -1,6 +1,5 @@
 extends "res://scripts/ui/rourke/side_game.gd"
 ## Flick the ivory die toward either preview or tap that face directly.
-signal sounded(index: int)
 
 enum Rule { MATCH, HIGHER, LOWER }
 const Trim := preload("res://scripts/games/blackjack/back_room.gd")
@@ -168,6 +167,7 @@ func play(index: int) -> void:
 	if paused or selected >= 0 or index not in [0, 1]:
 		return
 	selected = index
+	sounded.emit(Sound.ROLL)
 	_gripped = false
 	_pressed_target = -1
 	mouse_default_cursor_shape = CURSOR_ARROW
@@ -194,7 +194,7 @@ func advance(delta: float) -> void:
 			else:
 				_front = _faces[selected]
 				_roll_index += 1
-				sounded.emit(0)
+				sounded.emit(Sound.NEXT_DIE)
 				_next_roll()
 
 

@@ -1,6 +1,5 @@
 extends "res://scripts/ui/rourke/side_game.gd"
 ## Catch a run of passing gold tokens from the Slots nudge chain.
-signal sounded(index: int)
 
 const Symbols := preload("res://scripts/games/slots/slot_symbols.gd")
 const Trim := preload("res://scripts/games/salon_trim.gd")
@@ -122,10 +121,10 @@ func play(index: int) -> void:
 		return
 	if can_nudge():
 		hits += 1
+		sounded.emit(Sound.NUDGE)
 		if hits < required:
 			_launch()
 			queue_redraw()
-			sounded.emit(0)
 			changed.emit()
 			return
 	won = hits == required
