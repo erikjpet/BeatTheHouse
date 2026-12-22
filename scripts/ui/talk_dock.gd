@@ -41,6 +41,7 @@ class PortraitModel:
 	var animation_redraw_count := 0
 	var animation_active := false
 	var reduce_motion := false
+	var ink := PaintLayers.new()
 
 	func _ready() -> void:
 		set_process(false)
@@ -76,6 +77,7 @@ class PortraitModel:
 		queue_redraw()
 
 	func _draw() -> void:
+		ink.begin(self, Rect2(Vector2.ZERO, size))
 		var portrait_count := clampi(int(speaker.get("portrait_count", 1)), 1, 3)
 		if portrait_count > 1:
 			_draw_speaker_group(portrait_count)
@@ -83,6 +85,7 @@ class PortraitModel:
 			_draw_faceless_silhouette()
 		else:
 			_draw_visible_speaker()
+		ink.finish()
 
 	func _draw_visible_speaker() -> void:
 		var members: Array = speaker.get("members", []) if typeof(speaker.get("members", [])) == TYPE_ARRAY else []
@@ -91,7 +94,7 @@ class PortraitModel:
 		var character_scale := clampf(minf(size.x / 98.0, size.y / 150.0) * 0.92, 0.92, 2.6)
 		character_scale *= _member_scale(member)
 		var speech_bob := sin(animation_clock * 3.1) * 1.15 * character_scale
-		PortraitTableGameVisualsScript._draw_table_character(self, style, Vector2(size.x * 0.5, size.y + 18.0 + speech_bob), character_scale, animation_clock)
+		PortraitTableGameVisualsScript._draw_table_character(ink, style, Vector2(size.x * 0.5, size.y + 18.0 + speech_bob), character_scale, animation_clock)
 
 	func _draw_speaker_group(portrait_count: int) -> void:
 		var faceless := str(speaker.get("presentation", "")) == "faceless_silhouette"
@@ -111,7 +114,7 @@ class PortraitModel:
 		var idle_bob := 0.0 if reduce_motion else sin(phase * 2.1) * 1.2 * character_scale
 		var style := _faceless_style(phase) if faceless else _visible_style(phase, member)
 		PortraitTableGameVisualsScript._draw_table_character(
-			self,
+			ink,
 			style,
 			anchor + Vector2(0.0, idle_bob),
 			character_scale,
@@ -121,7 +124,7 @@ class PortraitModel:
 	func _draw_faceless_silhouette() -> void:
 		var character_scale := clampf(minf(size.x / 98.0, size.y / 150.0) * 0.92, 0.92, 2.6)
 		var idle_bob := 0.0 if reduce_motion else sin(animation_clock * 2.1) * 1.2 * character_scale
-		PortraitTableGameVisualsScript._draw_table_character(self, _faceless_style(animation_clock), Vector2(size.x * 0.5, size.y + 18.0 + idle_bob), character_scale, animation_clock)
+		PortraitTableGameVisualsScript._draw_table_character(ink, _faceless_style(animation_clock), Vector2(size.x * 0.5, size.y + 18.0 + idle_bob), character_scale, animation_clock)
 
 	func _faceless_style(phase: float) -> Dictionary:
 		var shadow := VisualStyle.color("shadow")
@@ -159,9 +162,6 @@ class PortraitModel:
 			"pattern": str(model.get("pattern", "")),
 			"pattern_color": Color.from_string(str(model.get("pattern_color", "")), Color("#c9973f")),
 		}
-
-	func surface_label(_text: String, _pos: Vector2, _font_size: int, _color: Color) -> void:
-		pass
 
 	func _speaker_color(field: String, fallback: Color) -> Color:
 		var text := str(speaker.get(field, "")).strip_edges()
