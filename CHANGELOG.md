@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Web rooms now play their full song even when a scenario changes tempo. Music carries through travel until the next room is ready. Clicking empty space leaves the current song and its effects playing.
+
 - The city map shows fares and travel times on destination buttons. Switch between the whole city and current routes, drag the cube to rotate or tilt, tap it to reset, or pinch to zoom.
 
 - Pinball now has gentler launches, slower rolls and a Flip Both button. Buffalo gives more frequent bonuses and guarantees one within 45 paid spins at the same bet on the same cabinet.
