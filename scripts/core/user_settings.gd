@@ -263,6 +263,7 @@ func apply() -> void:
 	_bus(MUSIC_BUS)
 	_bus(SFX_BUS)
 	_apply_window()
+	_save_power()
 	_apply_audio()
 
 
@@ -343,6 +344,20 @@ func _apply_window() -> void:
 			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
 		_:
 			_apply_windowed_mode()
+
+
+## Skips the GPU on frames where nothing changed on screen, and never runs
+## faster than the fastest screen can show.
+func _save_power() -> void:
+	OS.low_processor_usage_mode = DisplayServer.get_name() != "headless"
+	if OS.has_feature("web"):
+		# The browser paces frames itself. Waiting here would keep its thread busy.
+		OS.low_processor_usage_mode_sleep_usec = 1
+		return
+	var refresh := 60.0
+	for screen in DisplayServer.get_screen_count():
+		refresh = maxf(refresh, DisplayServer.screen_get_refresh_rate(screen))
+	OS.low_processor_usage_mode_sleep_usec = int(900000.0 / refresh)
 
 
 func _apply_windowed_mode() -> void:

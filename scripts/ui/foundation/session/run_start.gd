@@ -359,7 +359,7 @@ func advance_player_start_presentation(wait_for_city_shaders: bool = true) -> vo
 
 
 func _prewarm_web_city_after_room_draw(started_run: RunState) -> void:
-	await RenderingServer.frame_post_draw
+	await app.drawn_frame()
 	await app.get_tree().process_frame
 	if app.run_state == started_run and app.current_screen == FoundationMain.SCREEN_ENVIRONMENT \
 			and not app.input_policy.world_map_overlay_is_visible():

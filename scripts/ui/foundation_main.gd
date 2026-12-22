@@ -2397,7 +2397,7 @@ func _prewarm_run_ui_after_web_start() -> void:
 		return
 	run_ui_build_in_progress = true
 	if OS.has_feature("web"):
-		await RenderingServer.frame_post_draw
+		await drawn_frame()
 	await get_tree().process_frame
 	while not run_ui_built:
 		if not script_loader.run_ui_stage_scripts_ready(run_ui_build_stage):
@@ -4282,6 +4282,13 @@ func _service_hook_view_list() -> Array:
 	return _refresh_run_action_service().service_hook_view_list(selected_service_hook_id)
 
 
+## Await this to wait for a new picture. A still screen skips drawing, so it
+## asks for one first.
+func drawn_frame() -> Signal:
+	queue_redraw()
+	return RenderingServer.frame_post_draw
+
+
 func _lender_hook_view_list() -> Array:
 	return _refresh_run_action_service().lender_hook_view_list(selected_lender_hook_id)
 
@@ -4293,7 +4300,7 @@ func _present_web_city_selection(quoted_choice: Dictionary) -> void:
 	world_map_detail_popup.hide()
 	# The browser draws labels, the city cutaway and the venue card on the
 	# same thread. Publish them over consecutive draws during the focus tween.
-	await RenderingServer.frame_post_draw
+	await drawn_frame()
 	await get_tree().process_frame
 	if revision != _world_map_selection_revision or not input_policy.world_map_overlay_is_visible():
 		return
@@ -4301,12 +4308,12 @@ func _present_web_city_selection(quoted_choice: Dictionary) -> void:
 	var popup_size: Vector2 = world_map_detail_popup.fit_to_map(world_map_holder.size)
 	world_map_nodes_layer.set_callout_height(popup_size.y, false)
 	var snapshot: Dictionary = FoundationTravelViewModelScript.world_map_snapshot(self)
-	await RenderingServer.frame_post_draw
+	await drawn_frame()
 	await get_tree().process_frame
 	if revision != _world_map_selection_revision or not input_policy.world_map_overlay_is_visible():
 		return
 	city_travel.refresh_world_map_overlay(quoted_choice, snapshot)
-	await RenderingServer.frame_post_draw
+	await drawn_frame()
 	await get_tree().process_frame
 	if revision != _world_map_selection_revision or not input_policy.world_map_overlay_is_visible():
 		return
