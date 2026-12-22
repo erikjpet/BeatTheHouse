@@ -43,7 +43,7 @@ Include the in-game steps and what the player sees.
 - On Windows, open Bar Dice on the Home TV and win the first hand. The room can announce
   closing time and leave Double on screen without letting you risk the prize.
 - Open the Web game on a slower phone, then press Play as soon as the title
-  room appears. The title and the first playable room can each take tens of seconds.
+  room appears. The title can take tens of seconds to appear, followed by another long wait to play.
 - Travel to the Gas Station Casino on Web and play Slot. Starting a spin or
   autosaving between spins can briefly freeze the cabinet.
 - Confirm the first Roulette spin on Web. The wheel can pause before it starts.

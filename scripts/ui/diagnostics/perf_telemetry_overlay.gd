@@ -435,12 +435,15 @@ func _quit_after_report_flush() -> void:
 
 
 func mark_event(event_id: String, data: Dictionary = {}) -> void:
-	telemetry_events.append({
+	var event := {
 		"id": event_id,
 		"msec": Time.get_ticks_msec(),
 		"scenario": current_scenario,
 		"data": data.duplicate(false),
-	})
+	}
+	telemetry_events.append(event)
+	if plan_id == "low_end" and event_id.begins_with("low_end_"):
+		_emit_console("BTH_PERF_MILESTONE ", event)
 
 
 
@@ -480,8 +483,9 @@ func _measure_low_end_boot() -> void:
 		var navigation_msec: float = JavaScriptBridge.eval("performance.now()", true)
 		mark_event("low_end_menu_navigation", {"msec": navigation_msec})
 	var delay_ms := maxi(0, _option_int(runtime_options, "bth_perf_play_delay_ms", 0))
-	if delay_ms > 0:
-		await get_tree().create_timer(delay_ms / 1000.0).timeout
+	var play_at_msec := Time.get_ticks_msec() + delay_ms
+	while Time.get_ticks_msec() < play_at_msec:
+		await get_tree().process_frame
 	_begin_scenario("low_end_play", {"play_delay_ms": delay_ms})
 	app._mark_boot_event("low_end_play_requested")
 	var started_usec := Time.get_ticks_usec()
@@ -620,10 +624,25 @@ func _measure_low_end_table(game_id: String, sample_idle: bool) -> void:
 	for round_index in range(5):
 		_begin_scenario("low_end_%s_action" % game_id, {"surface": game_id, "attempt": round_index + 1})
 		var action := await _trigger_timed_surface_game_action(game_id) if game_id in ["baccarat", "roulette"] else _trigger_active_game_action(game_id)
+		var settled := true
+		if game_id == "roulette":
+			var turns_before := int(action.get("environment_turns_before", -1))
+			settled = await _wait_for_low_end(func() -> bool:
+				var canvas: Control = app.game_surface_canvas
+				return int(app.run_state.current_environment.get("turns", 0)) > turns_before \
+					and not canvas.call("surface_animation_active", "roulette_spin") \
+					and not canvas.call("surface_animation_active", "roulette_payout") \
+					and not bool(_current_game_phase_snapshot().get("roulette_motion_active", false)), 30000)
+			action["settled"] = settled
+			action["progressed"] = settled
+			action["environment_turns_after"] = int(app.run_state.current_environment.get("turns", 0))
 		current_tags["action_evidence"] = action
 		await _wait_frames(30)
-		await _wait_for_animation_quiet(600)
+		if game_id != "roulette":
+			await _wait_for_animation_quiet(600)
 		_end_scenario()
+		if not settled:
+			break
 	app.back_to_environment()
 	await _wait_for_game_exit()
 
