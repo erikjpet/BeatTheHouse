@@ -1365,7 +1365,7 @@ func _process(delta: float) -> void:
 		_set_hovered_object(object_id_at_local_position(bar_pointer))
 	if camera_changed or info_card_animating or was_info_animating or person_transit_changed or _scene_idle_animation_redraw_due(scaled_delta):
 		queue_redraw()
-		if bar_interior != null and bar_interior.visible:
+		if bar_interior != null and bar_interior.visible and bar_interior.modulate.a > 0.0:
 			bar_interior.moving_art.queue_redraw()
 		if bar_pool_view != null and bar_pool_view.visible and not pool_changed:
 			bar_pool_view.refresh()

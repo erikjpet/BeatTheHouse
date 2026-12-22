@@ -44,6 +44,7 @@ const REGISTER_CHANGE_POINT := Vector2(527, 334)
 const REGISTER_PAYOUT_POINT := Vector2(692, 325)
 const BOTTLE_ORIGIN := Vector2(840, 1030)
 const BOTTLE_CELL := Vector2(34, 90)
+const HALF_PIXEL := Vector2(0.5, 0)
 var atlas: Texture2D
 var neon_paths: Array[PackedVector2Array] = []
 var neon_colors: Array[Color] = []
@@ -63,9 +64,9 @@ static var _exit_door := PackedVector2Array([
 ])
 
 var paint_transform := Transform2D.IDENTITY
-var moving_art: Node2D
-## A child layer, or the room painter.
-var paint
+var moving_art: PaintNode
+## The painter in use: a child layer's or the room's.
+var paint: PaintLayers
 var art_offset := ART_ORIGIN
 var previous_mouse := NO_POINTER
 var mouse_ready := false
@@ -85,11 +86,10 @@ var bottle_label_count := -1
 var register_change_cents := 0
 var bottle_labels: Array[int] = []
 var bottle_spawn_age: Array[float] = []
-var _numbered_falls: Node2D
-var _shelf_bottles: Array[Node2D] = []
-var _shelf_animated := PackedByteArray()
-var _last_shelf_pointer := NO_POINTER
-var _register_change_layer: Node2D
+var _numbered_falls: PaintNode
+var _shelf: PaintNode
+var _shelf_was_moving := false
+var _register_change_layer: PaintNode
 var _drawn_change_cents := -1
 var _splash_batch: MultiMesh
 var _splash_serial := 0
@@ -128,9 +128,8 @@ func _ready() -> void:
 	clip_contents = true
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(ball_art)
-	moving_art = Node2D.new()
+	moving_art = PaintNode.new(_draw_moving_art)
 	add_child(moving_art)
-	moving_art.draw.connect(_draw_moving_art)
 	pool.impact.connect(_play_pool_impact)
 	reset_visit()
 
@@ -156,9 +155,8 @@ func reset_visit() -> void:
 	pool.rack()
 	ball_art.sync(pool)
 	moving_art.queue_redraw()
-	for bottle_layer in _shelf_bottles:
-		bottle_layer.queue_redraw()
 	if _numbered_falls != null:
+		_shelf.queue_redraw()
 		_numbered_falls.queue_redraw()
 		_splash_batch.visible_instance_count = 0
 
@@ -185,25 +183,17 @@ func fit_room(room_rect: Rect2) -> void:
 
 
 func layer_numbered_bottles_behind_counter() -> void:
-	var shelf := Node2D.new()
-	add_child(shelf)
-	move_child(shelf, moving_art.get_index())
-	_shelf_animated.resize(26)
-	for i in range(26):
-		var bottle_layer := Node2D.new()
-		shelf.add_child(bottle_layer)
-		_shelf_bottles.append(bottle_layer)
-		bottle_layer.draw.connect(_draw_shelf_bottle.bind(i))
-	_register_change_layer = Node2D.new()
-	_register_change_layer.draw.connect(_draw_change_layer)
+	_shelf = PaintNode.new(_draw_shelf)
+	add_child(_shelf)
+	move_child(_shelf, moving_art.get_index())
+	_register_change_layer = PaintNode.new(_draw_change_layer)
 	add_child(_register_change_layer)
 	move_child(_register_change_layer, moving_art.get_index() + 1)
 	var clip := Control.new()
 	clip.mouse_filter = MOUSE_FILTER_IGNORE
 	clip.clip_contents = true
 	clip.size = Vector2(ART_SIZE.x, COUNTER_BACK_EDGE)
-	_numbered_falls = Node2D.new()
-	_numbered_falls.draw.connect(_draw_numbered_falls)
+	_numbered_falls = PaintNode.new(_draw_numbered_falls)
 	clip.add_child(_numbered_falls)
 	_splash_batch = MultiMesh.new()
 	_splash_batch.transform_format = MultiMesh.TRANSFORM_2D
@@ -230,23 +220,16 @@ func layer_numbered_bottles_behind_counter() -> void:
 func redraw_menu_art() -> void:
 	moving_art.queue_redraw()
 	var falling := false
-	var moved_pointer := _last_shelf_pointer != mouse
-	for i in range(_shelf_bottles.size()):
-		var bottle_layer := _shelf_bottles[i]
-		var on_shelf := bottle_fall[i] < 0.0
-		bottle_layer.visible = on_shelf
-		if not on_shelf:
+	var moving := false
+	for i in range(26):
+		if bottle_fall[i] >= 0.0:
 			falling = falling or _fall_is_visible(i)
-			continue
-		var animating := not is_zero_approx(bottle_angles[i]) or bottle_spawn_age[i] < 0.25
-		var hover_changed := false
-		if moved_pointer:
-			var center := bottle_center(i)
-			hover_changed = mouse.distance_squared_to(center) < 42.0 * 42.0 or _last_shelf_pointer.distance_squared_to(center) < 42.0 * 42.0
-		if animating or _shelf_animated[i] != 0 or hover_changed:
-			bottle_layer.queue_redraw()
-		_shelf_animated[i] = int(animating)
-	_last_shelf_pointer = mouse
+			moving = true
+		elif _bottle_is_moving(i):
+			moving = true
+	if moving or _shelf_was_moving:
+		_shelf.queue_redraw()
+	_shelf_was_moving = moving
 	if _drawn_change_cents != register_change_cents:
 		_register_change_layer.queue_redraw()
 	if falling or _fell_last_frame:
@@ -261,8 +244,8 @@ func redraw_menu_art() -> void:
 
 func refresh_shelf_labels() -> void:
 	bottle_labels.fill(bottle_label_count)
-	for bottle_layer in _shelf_bottles:
-		bottle_layer.queue_redraw()
+	if _shelf != null:
+		_shelf.queue_redraw()
 
 
 static func edge_pan_speed(screen_fraction: float) -> float:
@@ -358,8 +341,8 @@ func _draw() -> void:
 	draw_texture_rect_region(atlas, BACKDROP, BACKDROP)
 
 
-func _draw_moving_art() -> void:
-	paint = moving_art
+func _draw_moving_art(ink: PaintLayers) -> void:
+	paint = ink
 	paint_transform = Transform2D.IDENTITY
 	art_offset = ART_ORIGIN
 	_art_transform(art_offset)
@@ -370,37 +353,62 @@ func _draw_moving_art() -> void:
 	arcade_road()
 	clock_hand()
 	opener()
-	if _shelf_bottles.is_empty():
-		for index in range(26):
-			if bottle_fall[index] < 0.0:
-				_draw_bottle(index)
+	if _shelf == null:
+		_draw_standing_bottles()
 	paint.draw_texture_rect_region(atlas, Rect2(REGISTER_ORIGIN, REGISTER.size), REGISTER)
 	register_drawer()
 	if _numbered_falls == null:
 		_draw_falling_bottles()
-	water_station()
+	paint.still("water station", null, water_station)
 	for i in neon_paths.size():
 		trace_letter(neon_paths[i], neon_colors[i], neon_phases[i])
 	draw_dart(Vector2(1280,220))
 	ceiling_fan()
 
 
-func _draw_numbered_falls() -> void:
-	paint = _numbered_falls
+func _draw_numbered_falls(ink: PaintLayers) -> void:
+	paint = ink
 	paint_transform = Transform2D.IDENTITY
 	art_offset = ART_ORIGIN
 	_draw_falling_bottles()
 
 
-func _draw_shelf_bottle(index: int) -> void:
-	paint = _shelf_bottles[index]
+func _draw_shelf(ink: PaintLayers) -> void:
+	paint = ink
 	paint_transform = Transform2D.IDENTITY
 	art_offset = ART_ORIGIN
-	_draw_bottle(index)
+	_art_transform(art_offset)
+	_draw_standing_bottles()
 
 
-func _draw_change_layer() -> void:
-	paint = _register_change_layer
+## Bottles at rest are painted together and kept. The others move alone.
+func _draw_standing_bottles() -> void:
+	var start := 0
+	for index in range(27):
+		var loose := index == 26 or bottle_fall[index] >= 0.0 or _bottle_is_moving(index)
+		if not loose:
+			continue
+		if index > start:
+			_art_transform(art_offset)
+			paint.still(start, [index, bottle_labels.slice(start, index)], _draw_resting_bottles.bind(start, index))
+		if index < 26 and bottle_fall[index] < 0.0:
+			_draw_bottle(index)
+		start = index + 1
+	_art_transform(art_offset)
+
+
+func _draw_resting_bottles(from: int, to: int) -> void:
+	for index in range(from, to):
+		_draw_bottle(index)
+
+
+func _bottle_is_moving(index: int) -> bool:
+	return absf(bottle_angles[index]) > 0.0003 or bottle_spawn_age[index] < 0.25 \
+		or mouse.distance_squared_to(bottle_center(index)) < 42.0 * 42.0
+
+
+func _draw_change_layer(ink: PaintLayers) -> void:
+	paint = ink
 	paint_transform = Transform2D.IDENTITY
 	art_offset = ART_ORIGIN
 	_art_transform(art_offset)
@@ -423,9 +431,10 @@ func _draw_falling_bottles() -> void:
 	for index in range(26):
 		if bottle_fall[index] >= 0.0 and (_numbered_falls == null or _fall_is_visible(index)):
 			_draw_bottle(index)
+	_art_transform(art_offset)
 
 
-func draw_furniture(room, plane: int) -> void:
+func draw_furniture(room: PaintLayers, plane: int) -> void:
 	paint = room
 	paint_transform = get_transform()
 	art_offset = ART_ORIGIN
@@ -494,6 +503,7 @@ func label_at(s:String,p:Vector2,size:int,c:String) -> void:
 	paint.draw_string(ThemeDB.fallback_font,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,size,Color(c))
 
 
+## Leaves its own transform behind.
 func bottle(x:float,y:float,i:int,index:int) -> void:
 	var h: float = 43+float(i%4)*8
 	var w: float = 19+float(i%3)*4
@@ -503,36 +513,44 @@ func bottle(x:float,y:float,i:int,index:int) -> void:
 		pivot += Vector2(clampf(bottle_angles[index]*minf(bottle_fall[index],0.6)*22.0,-24.0,24.0),bottle_drop[index])
 	var age := bottle_spawn_age[index]
 	var rise := smoothstep(0.0, 0.24, age)
-	_art_transform(art_offset+pivot,bottle_angles[index],Vector2(1.0, lerpf(0.82, 1.0, rise)))
+	# Resting bottles share one transform, so they can be drawn together. It
+	# keeps the half pixel under each bottle, which decides how its number looks.
+	var angle := bottle_angles[index]
+	var foot := pivot - HALF_PIXEL
+	if bottle_fall[index] >= 0.0 or _bottle_is_moving(index):
+		foot = Vector2.ZERO
+		_art_transform(art_offset+pivot,angle,Vector2(1.0, lerpf(0.82, 1.0, rise)))
+	else:
+		angle = 0.0
+		_art_transform(art_offset+HALF_PIXEL)
 	var region := Rect2(BOTTLE_ORIGIN + Vector2(i * BOTTLE_CELL.x, 0), BOTTLE_CELL)
-	paint.draw_texture_rect_region(atlas, Rect2(-17, -86, BOTTLE_CELL.x, BOTTLE_CELL.y), region)
+	paint.draw_texture_rect_region(atlas, Rect2(foot + Vector2(-17, -86), BOTTLE_CELL), region)
 	var proximity := clampf(1.0 - mouse.distance_to(p) / 35.0, 0.0, 1.0)
 	if proximity > 0.0:
-		paint.draw_rect(Rect2(-w/2+3,-h+12,3,h-16), Color("c5a5a0").lerp(Color("fff5df"), proximity))
+		paint.draw_rect(Rect2(foot + Vector2(-w/2+3,-h+12),Vector2(3,h-16)), Color("c5a5a0").lerp(Color("fff5df"), proximity))
 	if bottle_labels[index] >= 0:
 		var drink: Dictionary = BottleSplash.DRINKS[i % BottleSplash.DRINKS.size()]
 		var liquid: Color = drink.liquid
 		var level := minf(-34.0, -h + 13.0 + float(index % 3) * 3.0)
 		var left := -w * 0.5 + 5.0
 		var right := w * 0.5 - 3.0
-		var slosh := clampf(bottle_angles[index] * 5.0, -3.0, 3.0)
-		var surface := Vector2(left, clampf(level - slosh, -h + 9.0, -31.0))
-		var far_surface := Vector2(right, clampf(level + slosh, -h + 9.0, -31.0))
-		paint.draw_colored_polygon(PackedVector2Array([surface, far_surface, Vector2(right, -29.0), Vector2(left, -29.0)]),
+		var slosh := clampf(angle * 5.0, -3.0, 3.0)
+		var surface := foot + Vector2(left, clampf(level - slosh, -h + 9.0, -31.0))
+		var far_surface := foot + Vector2(right, clampf(level + slosh, -h + 9.0, -31.0))
+		paint.draw_colored_polygon(PackedVector2Array([surface, far_surface, foot + Vector2(right, -29.0), foot + Vector2(left, -29.0)]),
 			Color(liquid, 0.36))
 		paint.draw_line(surface, far_surface, Color(liquid.lightened(0.33), 0.53), 1.0)
 		var stamp := str(bottle_labels[index])
 		var font := ThemeDB.fallback_font
 		var label_width := maxf(w, 25.0)
 		var point_size := mini(19, floori(19.0 * (label_width - 3.0) / maxf(1.0, font.get_string_size(stamp, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x)))
-		var label := Rect2(-label_width * 0.5, -30.0, label_width, 23.0)
+		var label := Rect2(foot + Vector2(-label_width * 0.5, -30.0), Vector2(label_width, 23.0))
 		var paper := Color("#e5ba80").lerp(drink.glass, 0.16)
 		paint.draw_rect(label, paper.lerp(Color("#fff0c2"), (1.0 - rise) * 0.8))
 		paint.draw_line(label.position + Vector2(0, 1), Vector2(label.end.x, label.position.y + 1), Color("#ffe1a4"), 1.0)
 		paint.draw_line(Vector2(label.position.x, label.end.y), label.end, Color("#824e38"), 2.0)
 		var baseline := label.get_center().y + (font.get_ascent(point_size) - font.get_descent(point_size)) * 0.5
 		paint.draw_string(font, Vector2(label.position.x, baseline), stamp, HORIZONTAL_ALIGNMENT_CENTER, label_width, point_size, Color("#34212b"))
-	_art_transform(art_offset)
 
 
 func stool_stitching(p: Vector2, shift: float) -> void:
@@ -993,17 +1011,16 @@ func _draw_register_change() -> void:
 func water_dispenser(p: Vector2) -> void:
 	rect(p.x-24,p.y-15,48,15,"343c42")
 	poly([p+Vector2(-22,-15),p+Vector2(-25,-52),p+Vector2(-18,-64),p+Vector2(18,-64),p+Vector2(25,-52),p+Vector2(22,-15)],"304c5b")
-	var surface: Array = []
-	for j in range(21):
-		var x: float = -20.0+float(j)*2.0
-		var wave: float = water_wave*sin(x*0.105+clock*5.0)
-		surface.append(p+Vector2(x,-43.0+wave))
-	var fill_points: Array = surface.duplicate()
-	fill_points.append(p+Vector2(20,-18))
-	fill_points.append(p+Vector2(-20,-18))
-	poly(fill_points,"385d6b")
-	for j in range(surface.size()-1):
-		line(surface[j],surface[j+1],"64858b",1.5)
+	paint.live(func() -> void:
+		var surface: Array = []
+		for j in range(21):
+			var x: float = -20.0+float(j)*2.0
+			var wave: float = water_wave*sin(x*0.105+clock*5.0)
+			surface.append(p+Vector2(x,-43.0+wave))
+		for j in range(surface.size()-1):
+			poly([surface[j],surface[j+1],Vector2(surface[j+1].x,p.y-18),Vector2(surface[j].x,p.y-18)],"385d6b")
+		for j in range(surface.size()-1):
+			line(surface[j],surface[j+1],"64858b",1.5))
 	rect(p.x-17,p.y-53,4,32,"68858b")
 
 	rect(p.x+25,p.y+5,15,39,"293640")

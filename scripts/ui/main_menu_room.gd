@@ -56,8 +56,8 @@ var navigation := Control.new()
 var logo_mount := VBoxContainer.new()
 var logo := TextureRect.new()
 var room := BarArt.new()
-var _furniture := Node2D.new()
-var _menu_fixtures := Node2D.new()
+var _furniture := PaintNode.new()
+var _menu_fixtures := PaintNode.new()
 var _focus_shade := Node2D.new()
 var _fixture_labels := Node2D.new()
 var _bottle_rewards := BottleRewards.new()
@@ -112,11 +112,12 @@ func _ready() -> void:
 	room.layer_numbered_bottles_behind_counter()
 	room.numbered_bottles_dropped.connect(_on_bottles_dropped)
 	room.numbered_bottle_landed.connect(_on_bottle_landed)
+	_furniture.art = _draw_furniture
 	stage.add_child(_furniture)
-	_furniture.draw.connect(_draw_furniture)
 	_menu_fixtures.position = ROOM_OFFSET
+	_menu_fixtures.art = _draw_menu_fixtures
+	_menu_fixtures.ink.merge_at_once = true
 	stage.add_child(_menu_fixtures)
-	_menu_fixtures.draw.connect(_draw_menu_fixtures)
 	stage.add_child(_focus_shade)
 	_focus_shade.hide()
 	_focus_shade.modulate.a = 0.0
@@ -325,9 +326,9 @@ func _draw() -> void:
 		draw_rect(Rect2(0, maxf(0.0, floor_y), size.x, size.y - maxf(0.0, floor_y)), Color("#30252b"))
 
 
-func _draw_furniture() -> void:
+func _draw_furniture(ink: PaintLayers) -> void:
 	for plane in [BarArt.FurnitureDepth.COUNTER, BarArt.FurnitureDepth.POOL, BarArt.FurnitureDepth.CARDS]:
-		room.draw_furniture(_furniture, plane)
+		room.draw_furniture(ink, plane)
 
 
 func _input(event: InputEvent) -> void:
@@ -538,15 +539,17 @@ func _home_reward_position() -> Vector2:
 	return stage.position + point * stage.scale
 
 
-func _draw_menu_fixtures() -> void:
-	_draw_start_door(_menu_fixtures)
-	_draw_ledger(_menu_fixtures)
-	_draw_phone(_menu_fixtures)
-	_draw_travel_bag(_menu_fixtures)
-	_draw_records_board(_menu_fixtures)
+func _draw_menu_fixtures(ink: PaintLayers) -> void:
+	ink.invalidate()
+	ink.still("fixtures", null, func() -> void:
+		_draw_start_door(ink)
+		_draw_ledger(ink)
+		_draw_phone(ink)
+		_draw_travel_bag(ink)
+		_draw_records_board(ink))
 
 
-func _draw_start_door(art: CanvasItem) -> void:
+func _draw_start_door(art: PaintLayers) -> void:
 	var axes := START_DOOR.size / DOOR_DRAWING.size
 	var scale_door := Transform2D(0.0, axes, 0.0, START_DOOR.position - DOOR_DRAWING.position * axes)
 	art.draw_set_transform_matrix(scale_door)
@@ -591,7 +594,7 @@ func _draw_start_door(art: CanvasItem) -> void:
 	art.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-func _draw_ledger(art: CanvasItem) -> void:
+func _draw_ledger(art: PaintLayers) -> void:
 	art.draw_colored_polygon(PackedVector2Array(LEDGER), Color("#704d58"))
 	art.draw_colored_polygon(PackedVector2Array([
 		Vector2(487, 321), Vector2(550, 323), Vector2(548, 351), Vector2(472, 352),
@@ -605,7 +608,7 @@ func _draw_ledger(art: CanvasItem) -> void:
 		art.draw_line(at, at + Vector2(46 + row * 3, 0), Color("#967364"), 1.0)
 
 
-func _draw_phone(art: CanvasItem) -> void:
+func _draw_phone(art: PaintLayers) -> void:
 	var bounds: Rect2 = FIXTURES["home"]
 	art.draw_rect(bounds.grow(3), Color("#1c1c29"))
 	art.draw_rect(bounds, Color("#68505a"))
@@ -622,7 +625,7 @@ func _draw_phone(art: CanvasItem) -> void:
 	]), Color("#9f8080"), 2.0)
 
 
-func _draw_travel_bag(art: CanvasItem) -> void:
+func _draw_travel_bag(art: PaintLayers) -> void:
 	art.draw_colored_polygon(PackedVector2Array([
 		Vector2(1090, 578), Vector2(1192, 577), Vector2(1223, 596), Vector2(1110, 601),
 	]), Color("#181824", 0.68))
@@ -637,7 +640,7 @@ func _draw_travel_bag(art: CanvasItem) -> void:
 		art.draw_rect(Rect2(x - 2, 554, 12, 9), Color("#ca9a68"))
 
 
-func _draw_records_board(art: CanvasItem) -> void:
+func _draw_records_board(art: PaintLayers) -> void:
 	var bounds: Rect2 = FIXTURES["career"]
 	art.draw_rect(bounds.grow(3), Color("#1a1b29"))
 	art.draw_rect(bounds, Color("#845e58"))
@@ -649,7 +652,7 @@ func _draw_records_board(art: CanvasItem) -> void:
 		art.draw_line(Vector2(1498, y), Vector2(1535, y), Color("#bd9f7a"), 2.0)
 
 
-func _draw_centered_art_text(art: CanvasItem, value: String, bounds: Rect2, point_size: int, color: Color) -> void:
+func _draw_centered_art_text(art: PaintLayers, value: String, bounds: Rect2, point_size: int, color: Color) -> void:
 	var font := get_theme_default_font()
 	var font_size := roundi(point_size * minf(_font_scale, 1.18))
 	var width := font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
