@@ -29,7 +29,8 @@ const DROP_DURABLE_KEYS := [
 	"motor_started", "cold_quarters_armed", "cold_quarters_density_armed",
 	"drop_queue", "action_count", "total_cost", "last_message", "paid_drop_pending",
 ]
-const V3_RAIL_DRAG_RECT := Rect2(176, 142, 548, 112)
+const CABINET_SIZE := Vector2(750, 546)
+const V3_RAIL_DRAG_RECT := Rect2(146, 47, 458, 44)
 const JackpotRidgeScript := preload("res://scripts/games/coin_pusher/jackpot_ridge.gd")
 const VaultDropScript := preload("res://scripts/games/coin_pusher/vault_drop.gd")
 const CoinPusherSolverScript := preload("res://scripts/games/coin_pusher/coin_pusher_solver_api.gd")
@@ -1267,19 +1268,19 @@ func _feature_hardware_descriptor(machine: Dictionary, vault_views: Dictionary) 
 	for direction in ["left", "front", "right"]:
 		direction_options.append({"id": direction, "label": direction.to_upper(), "action": NUDGE_DIRECTION_PREFIX + direction})
 	var result := {"schema": "coin_pusher_feature_hardware_v1", "selector_groups": [
-		{"rect": Rect2(581, 385, 261, 32), "selected": str(machine.get("nudge_force", "tap")), "options": force_options},
-		{"rect": Rect2(581, 421, 261, 32), "selected": str(machine.get("nudge_direction", "front")), "options": direction_options},
+		{"rect": Rect2(469, 474, 179, 30), "selected": str(machine.get("nudge_force", "tap")), "options": force_options},
+		{"rect": Rect2(469, 506, 179, 30), "selected": str(machine.get("nudge_direction", "front")), "options": direction_options},
 	], "panels": []}
 	if vault_views.is_empty():
 		return result
 	var variation_state := _variation_state(machine)
 	var round_active := bool(variation_state.get("vault_round_active", false))
-	var controls: Array = [{"rect": Rect2(57, 465, 86, 36), "label": "%d KEYS" % int(variation_state.get("banked_fragments",0)), "lit": round_active}]
+	var controls: Array = [{"rect": Rect2(24, 501, 60, 34), "label": "%d KEYS" % int(variation_state.get("banked_fragments",0)), "lit": round_active}]
 	var cells: Array = vault_views.get("cells", []) if typeof(vault_views.get("cells", [])) == TYPE_ARRAY else []
 	for cell_index in range(cells.size()):
 		var cell: Dictionary = cells[cell_index] if typeof(cells[cell_index]) == TYPE_DICTIONARY else {}
 		controls.append({
-			"rect": Rect2(146.0 + 30.0 * cell_index, 465.0, 28.0, 36.0),
+			"rect": Rect2(87 + 28 * cell_index, 501, 26, 34),
 			"label": str(cell.get("label", "?")),
 			"action": str(cell.get("selection_action", VAULT_CELL_PREFIX + str(cell_index))),
 			"index": cell_index,
@@ -1289,8 +1290,8 @@ func _feature_hardware_descriptor(machine: Dictionary, vault_views: Dictionary) 
 	var action_ids := [VAULT_START_ACTION, VAULT_OPEN_ACTION, VAULT_STOP_ACTION, VAULT_PEEK_ACTION]
 	var action_labels := ["START", "OPEN", "BANK", "X-RAY"]
 	for action_index in range(action_ids.size()):
-		controls.append({"rect": Rect2(300.0 + action_index * 63.0, 465.0, 60.0, 36.0), "label": action_labels[action_index], "action": action_ids[action_index], "index": action_index})
-	result["panels"] = [{"rect": Rect2(54, 462, 502, 42), "controls": controls}]
+		controls.append({"rect": Rect2(230 + action_index * 56, 501, 54, 34), "label": action_labels[action_index], "action": action_ids[action_index], "index": action_index})
+	result["panels"] = [{"rect": Rect2(22, 499, 433, 38), "controls": controls}]
 	return result
 
 
@@ -1356,7 +1357,7 @@ func _v3_headless_surface_state(machine: Dictionary, run_state: RunState = null,
 		session["presentation_binding_signature"] = _realtime_binding_signature(machine, simulation, tray)
 	var surface_view := GameModule.surface_spec({
 		"surface_renderer": "coin_pusher",
-		"room_focus_size": Vector2(900, 530),
+		"room_focus_size": CABINET_SIZE,
 		"surface_renderer_opaque": true,
 		"surface_life": "coin_pusher_v3_alive_cabinet",
 		"surface_cast": "machine",
@@ -1425,8 +1426,6 @@ func _v3_headless_surface_state(machine: Dictionary, run_state: RunState = null,
 		"coin_pusher_vault_selected_cell": int(machine.get("vault_selected_cell", 0)),
 		"coin_pusher_nudge_force": str(machine.get("nudge_force", "tap")),
 		"coin_pusher_nudge_direction": str(machine.get("nudge_direction", "front")),
-		"coin_pusher_alarm_heat": _alarm_heat(),
-		"coin_pusher_heat": _attendant_glance_heat(),
 		"coin_pusher_nudge_forces": (_tuning().get("nudge_forces", {}) as Dictionary).duplicate(true) if typeof(_tuning().get("nudge_forces", {})) == TYPE_DICTIONARY else {},
 		"coin_pusher_feature_hardware": feature_hardware,
 		"coin_pusher_audio_events": [],
@@ -2020,7 +2019,7 @@ func _resolve_live_nudge(run_state: RunState, environment: Dictionary, machine: 
 	var session: Dictionary = machine.live_session
 	var heat := _alarm_heat() if alarmed else _attendant_glance_heat()
 	session["impact"] = {"tick": int(_simulation(machine).tick), "x": signi(x), "y": -signi(y),
-		"power": push_strength, "heat": heat}
+		"power": push_strength, "force": force}
 	session["shake_intensity"] = mini(1000, 440 + push_strength * 140)
 	CoinPusherLiveSessionScript.queue_input(machine, {"kind": "nudge", "x": x, "y": y})
 	_write_live_durable(run_state, environment, machine, false)

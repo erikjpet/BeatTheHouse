@@ -4,7 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
-- All three Coin Pushers now sit on the casino floor. Choose a nudge direction and strength, see the Heat and alarm risk before you push, and watch the pile shift. Coins fall when their support disappears. Replacement prizes arrive one at a time and the cabinet announces bonus coins.
+- All three Coin Pushers now sit on the casino floor with a deeper view of the moving shelf and coin bed. Choose a nudge direction and strength, watch the tilt lights, and see the pile shift. Coins fall when their support disappears. Replacement prizes arrive one at a time and the cabinet announces bonus coins.
 
 - Web rooms now play their full song even when a scenario changes tempo. Music carries through travel until the next room is ready. Clicking empty space leaves the current song and its effects playing.
 

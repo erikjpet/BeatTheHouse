@@ -182,7 +182,8 @@ func _on_run_state_heat_changed(applied_amount: int, _level: int, cue_id: String
 			app.current_game.call("present_queue_heat_pulse")
 	elif app.heat_gain_feedback_overlay != null:
 		app.heat_gain_feedback_overlay.trigger(applied_amount)
-	if app.structured_hud != null:
+	# The pusher signals a nudge with the tilt lamps. Keep the meter total live.
+	if app.structured_hud != null and cue_id != "coin_pusher:nudge_machine":
 		app.structured_hud.present_heat_gain(feedback_amount, from_queue)
 	app.game_audio.ensure_environment_sfx_player()
 	if app.environment_sfx_player != null and app.environment_sfx_player.has_method("play_heat_gain"):

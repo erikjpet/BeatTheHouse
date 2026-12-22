@@ -6,18 +6,28 @@ const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 const CoinPusherSolverAPIScript := preload("res://scripts/games/coin_pusher/coin_pusher_solver_api.gd")
 const Cabinet := preload("res://scripts/games/coin_pusher/pusher_cabinet.gd")
-const DESIGN_SIZE := Vector2(900,530)
+const DESIGN_SIZE := CoinPusherGame.CABINET_SIZE
 var skin := Cabinet.new()
 var _kick := Vector2.ZERO
-const PLAYFIELD_RECT := Rect2(52, 70, 796, 276)
+const PLAYFIELD_RECT := Cabinet.SCREEN
+const DECK_WIDTH := 686.0
+const DECK_DEPTH := 244.0
+const DECK_FRONT := 438.0
+const CHUTE_Y := 69.0
+# The packed renderer returns centers in the extension's fixed projection.
+# Map just the centers into this cabinet, leaving round tokens undistorted.
+const BATCH_WIDTH_SCALE := DECK_WIDTH / (796.0 * 0.91)
+const BATCH_DEPTH_SCALE := DECK_DEPTH / (276.0 * 0.34)
+const BATCH_ORIGIN := Vector2(450, 338)
+const FRONT_CENTER := Vector2(375, DECK_FRONT)
 const SCHEMA_DEFAULT_WIDTH := 100000.0
 const SCHEMA_DEFAULT_BACK_Y := 78000.0
 const SCHEMA_DEFAULT_COIN_HEIGHT := 950.0
 const SCHEMA_DEFAULT_COIN_RADIUS := 2350.0
 const REAR_WIDTH_FACTOR := 0.78
-const COIN_RX := SCHEMA_DEFAULT_COIN_RADIUS / SCHEMA_DEFAULT_WIDTH * PLAYFIELD_RECT.size.x * 0.91
+const COIN_RX := SCHEMA_DEFAULT_COIN_RADIUS / SCHEMA_DEFAULT_WIDTH * DECK_WIDTH
 const COIN_RY := 12.0
-const Z_LAYER_OFFSET := 10.0
+const Z_LAYER_OFFSET := 6.5
 const ELLIPSE_SEGMENTS := 12
 const PEG_OCTAGON := [
 	Vector2(1.0, 0.0), Vector2(0.70710678, 0.70710678),
@@ -182,14 +192,9 @@ func prepare_render_state(state: Dictionary) -> void:
 		return
 	_ensure_coin_batch()
 	var alpha := 1.0 if bool(state.get("reduce_motion", false)) else clampf(float(state.get("coin_pusher_interpolation_alpha", 1.0)), 0.0, 1.0)
-	_prepared_batch = CoinPusherSolverAPIScript.native_live_render_batch_packed({
-		"world_width": _world_width,
-		"world_back_y": _world_back_y,
-		"coin_height": _coin_height,
-		"coin_radius": _coin_radius,
-		"board": _delivery_board(apparatus, geometry),
-		"body_colors": body_colors,
-	}, current_packed, previous_packed, alpha)
+	var config := _batch_config(apparatus, geometry, body_colors)
+	_prepared_batch = CoinPusherSolverAPIScript.native_live_render_batch_packed(config, current_packed, previous_packed, alpha)
+	_frame_batch(_prepared_batch)
 	if _prepared_batch.is_empty():
 		_clear_prepared_batch()
 		return
@@ -256,6 +261,35 @@ func release_surface_host(surface) -> void:
 	_clear_prepared_batch()
 
 
+func _batch_config(apparatus: Dictionary, geometry: Dictionary, colors: Dictionary) -> Dictionary:
+	# Preserve the platform height separately from deck depth. The upright
+	# peg board runs from that landing edge to the rail, in both renderers.
+	var board := _delivery_board(apparatus, geometry).duplicate()
+	var landing := _project_f(0, board.y, board.z_bottom).y
+	var batch_top := DECK_FRONT + (92.0 - BATCH_ORIGIN.y) * BATCH_DEPTH_SCALE
+	board.z_top = board.z_bottom + (board.z_top - board.z_bottom) * (landing - batch_top) / maxf(1, landing - CHUTE_Y)
+	return {
+		"world_width": _world_width, "world_back_y": _world_back_y,
+		"coin_height": _coin_height * 10.0 * BATCH_DEPTH_SCALE / Z_LAYER_OFFSET,
+		"coin_radius": _coin_radius, "board": board, "body_colors": colors,
+	}
+
+
+func _frame_batch(batch: Dictionary) -> void:
+	if batch.is_empty():
+		return
+	# The two translation entries in each 2D MultiMesh transform are at
+	# offsets 3 and 7. Preserve the rotation, scale and instance color.
+	var buffer: PackedFloat32Array = batch.buffer
+	for i in range(0, buffer.size(), 12):
+		buffer[i + 3] = FRONT_CENTER.x + (buffer[i + 3] - BATCH_ORIGIN.x) * BATCH_WIDTH_SCALE
+		buffer[i + 7] = FRONT_CENTER.y + (buffer[i + 7] - BATCH_ORIGIN.y) * BATCH_DEPTH_SCALE
+	batch.buffer = buffer
+	for key in ["features", "shadows"]:
+		for marker: Dictionary in batch.get(key, []):
+			marker.point = FRONT_CENTER + (marker.point - BATCH_ORIGIN) * Vector2(BATCH_WIDTH_SCALE, BATCH_DEPTH_SCALE)
+
+
 func _upload_prepared_batch() -> void:
 	if _prepared_batch.is_empty() or typeof(_prepared_batch.get("buffer", null)) != TYPE_PACKED_FLOAT32_ARRAY:
 		_prepared_batch_uploaded = false
@@ -305,18 +339,22 @@ func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Di
 	var interpolation_alpha := 1.0 if bool(state.get("reduce_motion", false)) else clampf(float(state.get("coin_pusher_interpolation_alpha", 1.0)), 0.0, 1.0)
 	var face_y := int(round(lerpf(previous_face_y, current_face_y, interpolation_alpha)))
 	var platform_top_z := int(geometry.get("platform_top_z", 3600))
-	var back_plate_y := int(geometry.get("back_plate_y", 78000))
+	# The drop board sits slightly forward of the back plate. End the visible
+	# shelf at its foot so the lowest pegs stay in the upright glass.
+	var board := _delivery_board(apparatus, geometry)
+	var back_plate_y := mini(int(geometry.get("back_plate_y", 78000)), int(board.y))
 	var tray_lip_y := int(geometry.get("tray_lip_y", 4000))
 	var payout_ramp_run := maxi(1, int(geometry.get("payout_ramp_run", 6500)))
 	var payout_ramp_rise := maxi(0, int(geometry.get("payout_ramp_rise", 900)))
 	var payout_apron_drop := maxi(1, int(geometry.get("payout_apron_drop", 3000)))
 	if draw_static_pre:
 		surface.draw_rect(PLAYFIELD_RECT, Color("#07131c"))
-		_draw_delivery_board(surface, apparatus, geometry, colors)
+		_draw_side_walls(surface, colors, back_plate_y, platform_top_z)
 	var back_left := _project(0, back_plate_y, 0)
 	var back_right := _project(int(geometry.get("width", 100000)), back_plate_y, 0)
 	if draw_static_pre:
 		surface.surface_filled_polygon(PackedVector2Array([back_left + Vector2(0, -20), back_right + Vector2(0, -20), back_right + Vector2(0, 6), back_left + Vector2(0, 6)]), colors["trim"].darkened(0.35)) # SA2_PER_FRAME_OK: four projected public geometry points.
+		_draw_delivery_board(surface, apparatus, geometry, colors)
 	var lip_left := _project(0, tray_lip_y, payout_ramp_rise)
 	var lip_right := _project(int(geometry.get("width", 100000)), tray_lip_y, payout_ramp_rise)
 	var ramp_back_left := _project(0, tray_lip_y + payout_ramp_run, 0)
@@ -330,12 +368,33 @@ func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Di
 		surface.surface_filled_polygon(PackedVector2Array([lip_left, lip_right, ramp_back_right, ramp_back_left]), colors["deck"].lightened(0.16)) # SA2_PER_FRAME_OK: fixed four-point edge plate.
 		surface.draw_line(ramp_back_left, ramp_back_right, Color(colors["light"], 0.52), 1.5)
 		surface.draw_line(lip_left, lip_right, colors["light"], 2.0)
+		for i in 21:
+			var p := lip_left.lerp(lip_right, (i + 0.5) / 21.0)
+			surface.draw_line(p + Vector2(-4, -3), p + Vector2(1, -12), Color(colors.trim, 0.45), 4)
 	var top_face_left := _project(0, face_y, platform_top_z)
 	var top_face_right := _project(int(geometry.get("width", 100000)), face_y, platform_top_z)
 	var top_back_left := _project(0, back_plate_y, platform_top_z)
 	var top_back_right := _project(int(geometry.get("width", 100000)), back_plate_y, platform_top_z)
 	if draw_platform:
-		surface.surface_filled_polygon(PackedVector2Array([top_face_left, top_face_right, top_back_right, top_back_left]), colors["platform"].lightened(0.15)) # SA2_PER_FRAME_OK: four projected public geometry points.
+		# Etched guides sit under the pile and disappear under the advancing plate.
+		var extended := int(geometry.get("face_extended_y", 43000))
+		for lane in [0.333, 0.667]:
+			var seam := ramp_back_left.lerp(ramp_back_right, lane)
+			var start := _project_f(_world_width * lane, extended, 0)
+			surface.draw_line(face_left.lerp(face_right, lane), seam, Color(colors.light, 0.11), 2)
+			for k in 3:
+				var p := seam.lerp(start, 0.18 + k * 0.085)
+				surface.draw_polyline(PackedVector2Array([p - Vector2(10, 6), p, p + Vector2(10, -6)]), Color(colors.light, 0.28), 3)
+		var steel: Color = colors.platform
+		surface.draw_polygon(PackedVector2Array([top_face_left, top_face_right, top_back_right, top_back_left]),
+			PackedColorArray([steel.lightened(0.24), steel.lightened(0.24), steel.darkened(0.23), steel.darkened(0.23)]))
+		for pos in [0.05, 0.33, 0.67, 0.95]:
+			var a := top_back_left.lerp(top_back_right, pos)
+			var b := top_face_left.lerp(top_face_right, pos)
+			surface.draw_line(a, b, Color(colors.side, 0.45), 2)
+			surface.draw_line(a + Vector2.RIGHT * 2, b + Vector2.RIGHT * 2, Color(colors.light, 0.35), 1)
+		surface.draw_polygon(PackedVector2Array([face_left, face_right, face_right + Vector2(3, 16), face_left + Vector2(-3, 16)]),
+			PackedColorArray([Color.BLACK, Color.BLACK, Color.TRANSPARENT, Color.TRANSPARENT]))
 		surface.surface_filled_polygon(PackedVector2Array([face_left, face_right, top_face_right, top_face_left]), colors["platform"].darkened(0.24)) # SA2_PER_FRAME_OK: four projected public geometry points.
 		var plate := Rect2(top_face_left,face_right-top_face_left)
 		skin.panel(surface,plate,colors.platform,colors.side)
@@ -359,6 +418,27 @@ func _draw_playfield(surface, state: Dictionary, colors: Dictionary, cabinet: Di
 	var apron_bottom_right := _project(int(geometry.get("width", 100000)), tray_lip_y, apron_bottom_z)
 	if draw_bodies:
 		_draw_payout_edge_face(surface, lip_left, lip_right, apron_bottom_left, apron_bottom_right, colors)
+
+
+func _draw_side_walls(surface, colors: Dictionary, back_y: int, height: int) -> void:
+	# The side rails follow the shelf's perspective down to the payout lip.
+	for side: int in [-1, 1]:
+		var outer := Vector2(375 + side * 349, 48)
+		var foot := Vector2(375 + side * 349, 418)
+		var edge := Vector2(375 + side * 337, 418)
+		var rear := _project_f(0 if side < 0 else _world_width, back_y, height)
+		var rail := Vector2(375 + side * 328, 48)
+		var dark: Color = colors.side
+		var trim: Color = colors.trim
+		surface.draw_polygon(PackedVector2Array([outer, rail, rear, edge, foot]),
+			PackedColorArray([dark, dark.darkened(0.5), dark.lightened(0.22), dark, dark.darkened(0.7)]))
+		surface.draw_polyline(PackedVector2Array([rail, rear, edge]), trim.darkened(0.54), 7)
+		surface.draw_line(rail, rear, trim, 2)
+		surface.draw_line(rear, edge, trim.lightened(0.25), 2)
+		for i in 11:
+			var p := rear.lerp(edge, (i + 0.5) / 11.0)
+			var width := lerpf(29, 9, i / 10.0)
+			surface.draw_line(p + Vector2(side * 6, -5), p + Vector2(side * width, 3), Color(trim, 0.44), 4)
 
 
 func _draw_gutters(surface, geometry: Dictionary, colors: Dictionary) -> void:
@@ -433,7 +513,7 @@ func _draw_delivery_targets(surface, apparatus: Dictionary, geometry: Dictionary
 		surface.draw_line(bucket_left, bucket_right, colors["trim"], 3.0)
 		surface.draw_line(lip_left, lip_right, colors["light"], 5.0)
 		surface.draw_line(lip_left + Vector2(3, 1), lip_right - Vector2(3, -1), Color("#06090c"), 2.0)
-		surface.surface_label_centered(label, Rect2(center.x - 22.0, center.y + 5.0, 44.0, depth_px - 4.0), 9, colors["light"])
+		surface.surface_label_centered_plain(label, Rect2(center.x - 17, center.y + 2, 34, depth_px - 3), 10, Cabinet.WHITE)
 
 
 func _draw_filled_peg_ellipse(surface, center: Vector2, rx: float, ry: float, color: Color) -> void:
@@ -531,19 +611,13 @@ func _draw_native_interpolated_bodies(surface, state: Dictionary, cabinet: Dicti
 		var geometry: Dictionary = state.get("coin_pusher_geometry", {}) if typeof(state.get("coin_pusher_geometry", {})) == TYPE_DICTIONARY else {}
 		var apparatus: Dictionary = state.get("coin_pusher_apparatus", {}) if typeof(state.get("coin_pusher_apparatus", {})) == TYPE_DICTIONARY else {}
 		var body_colors: Dictionary = cabinet.get("body_colors", {}) if typeof(cabinet.get("body_colors", {})) == TYPE_DICTIONARY else {}
-		var batch_config := {
-			"world_width": _world_width,
-			"world_back_y": _world_back_y,
-			"coin_height": _coin_height,
-			"coin_radius": _coin_radius,
-			"board": _delivery_board(apparatus, geometry),
-			"body_colors": body_colors,
-		}
+		var batch_config := _batch_config(apparatus, geometry, body_colors)
 		var current_packed: PackedInt64Array = state.get("coin_pusher_current_packed", PackedInt64Array()) if typeof(state.get("coin_pusher_current_packed", PackedInt64Array())) == TYPE_PACKED_INT64_ARRAY else PackedInt64Array() # SA2_PER_FRAME_OK: cold fallback only when the prepared native batch is unavailable.
 		var previous_packed: PackedInt64Array = state.get("coin_pusher_previous_packed", PackedInt64Array()) if typeof(state.get("coin_pusher_previous_packed", PackedInt64Array())) == TYPE_PACKED_INT64_ARRAY else PackedInt64Array() # SA2_PER_FRAME_OK: cold fallback only when the prepared native batch is unavailable.
 		batch = CoinPusherSolverAPIScript.native_live_render_batch_packed(batch_config, current_packed, previous_packed, alpha) if not current_packed.is_empty() else {}
 		if batch.is_empty():
 			batch = CoinPusherSolverAPIScript.native_live_render_batch(batch_config, current, previous, alpha)
+		_frame_batch(batch)
 	if batch.is_empty() or typeof(batch.get("buffer", null)) != TYPE_PACKED_FLOAT32_ARRAY:
 		return false
 	var count := int(batch.get("count", 0))
@@ -979,7 +1053,8 @@ func _ensure_coin_batch() -> void:
 	if _coin_multimesh != null:
 		return
 	_coin_texture = _make_coin_texture()
-	_coin_mesh = _make_coin_quad_mesh(Vector2(COIN_RX * 2.0 + 2.0, COIN_RY * 2.0 + 4.0))
+	# The stamp already includes its transparent rim and shadow padding.
+	_coin_mesh = _make_coin_quad_mesh(Vector2(ATLAS_FRAME_SIZE))
 	_coin_multimesh = _new_coin_multimesh()
 
 
@@ -1021,7 +1096,7 @@ func _make_coin_texture() -> Texture2D:
 	# The same stamped token texture is instanced by the native and script batches.
 	for y in range(ATLAS_FRAME_SIZE.y):
 		for x in range(ATLAS_FRAME_SIZE.x):
-			var local := Vector2(float(x) - ATLAS_FRAME_SIZE.x * 0.5, float(y) - ATLAS_FRAME_SIZE.y * 0.5 - 1.0)
+			var local := Vector2(float(x) - ATLAS_FRAME_SIZE.x * 0.5, float(y) - ATLAS_FRAME_SIZE.y * 0.5 + 0.5)
 			var ellipse := local.x * local.x / (COIN_RX * COIN_RX) + local.y * local.y / (COIN_RY * COIN_RY)
 			var color := Color(0, 0, 0, 0)
 			var shadow_local := local - Vector2(2.0, 3.0)
@@ -1035,7 +1110,7 @@ func _make_coin_texture() -> Texture2D:
 				var gleam := clampf(0.61-0.031*local.y-0.012*local.x,0.2,1.0)
 				var shade := 0.76+0.24*gleam
 				if ellipse > 0.88: shade = 0.44
-				elif ellipse > 0.60: shade = 0.60+gleam*0.56
+				elif ellipse > 0.60: shade = 0.53 + gleam * 0.76
 				elif ellipse > 0.48: shade = 0.54
 				elif absf(local.x)*0.7+absf(local.y) < 5.2: shade = 0.57 if local.y>0 else 1.0
 				color = Color(shade,shade,shade,1.0)
@@ -1064,8 +1139,8 @@ func _draw_payout_edge_face(surface, top_left: Vector2, top_right: Vector2, bott
 
 
 func _draw_glass(surface, colors: Dictionary) -> void:
-	surface.draw_line(PLAYFIELD_RECT.position + Vector2(18, 18), PLAYFIELD_RECT.position + Vector2(244, 18), Color(1, 1, 1, 0.28), 3.0)
-	surface.draw_line(PLAYFIELD_RECT.position + Vector2(20, 24), PLAYFIELD_RECT.position + Vector2(122, 154), Color(1, 1, 1, 0.09), 18.0)
+	surface.draw_line(PLAYFIELD_RECT.position + Vector2(8, 6), PLAYFIELD_RECT.position + Vector2(138, 6), Color(1, 1, 1, 0.28), 3.0)
+	surface.draw_line(PLAYFIELD_RECT.position + Vector2(12, 15), PLAYFIELD_RECT.position + Vector2(75, 107), Color(1, 1, 1, 0.09), 18.0)
 	surface.draw_rect(PLAYFIELD_RECT, Color(colors["glass"], 0.45), false, 2.0)
 
 
@@ -1104,8 +1179,8 @@ func _draw_hardware(surface, state: Dictionary, colors: Dictionary) -> void:
 			var hole_action := "coin_pusher_hole_%d" % hole_index
 			if bindings.get(hole_action,{}).get("jammed",false):
 				surface.draw_line(hole_rect.get_center()-Vector2(13,13),hole_rect.get_center()+Vector2(13,13),Cabinet.RED,4)
-		surface.surface_label_centered_plain("PICK A",Rect2(54,406,92,23),13,colors.trim)
-		surface.surface_label_centered_plain("CHUTE",Rect2(54,428,92,23),15,Cabinet.WHITE)
+		surface.surface_label_centered_plain("PICK A", Rect2(21, 448, 81, 21), 12, colors.trim)
+		surface.surface_label_centered_plain("CHUTE", Rect2(21, 467, 81, 24), 14, Cabinet.WHITE)
 	else:
 		var point: Vector2 = layout.carriage
 		surface.draw_line(layout.rail_start,layout.rail_end,colors.side,9)
@@ -1132,27 +1207,11 @@ func _draw_hardware(surface, state: Dictionary, colors: Dictionary) -> void:
 	_button(surface,state,Cabinet.CASH,"coin_pusher_collect","COLLECT","$%d in tray"%int(state.get("coin_pusher_tray_value",0)) if count else "Tray empty",Cabinet.MINT)
 	var variant := str(state.get("coin_pusher_variation_id",""))
 	if variant != "vault_drop":
-		var help := "Slide the feeder to aim. Stop the shelf to stack coins."
+		var hint := "Slide the feeder to aim. Stop the shelf to stack coins."
 		if variant == "jackpot_ridge":
-			help = "Pick a numbered chute. A nudge can free a blocked chute."
-		surface.surface_label_centered_plain(help,Rect2(55,463,500,38),13,Cabinet.WHITE)
-	var margin := int(state.get("coin_pusher_margin",0))
-	var force: Dictionary = state.get("coin_pusher_nudge_forces",{}).get(state.get("coin_pusher_nudge_force","tap"),{})
-	var cost := int(force.get("tolerance_cost",1))
-	var alarm := margin<=cost
-	var heat := int(state.get("coin_pusher_alarm_heat" if alarm else "coin_pusher_heat",0))
-	surface.surface_label_centered_plain("TILT",Rect2(580,355,48,27),13,colors.light)
-	for i in 10:
-		var r := Rect2(632+i*12,363,9,11)
-		var c := Cabinet.MINT if i<margin-cost else Cabinet.GOLD if not alarm else Cabinet.RED
-		surface.draw_rect(r,c if i<margin else Color(Cabinet.STEEL,0.3))
-	surface.surface_label_centered_plain("ALARM!" if alarm else str(state.get("coin_pusher_tell_label","")).to_upper(),Rect2(755,355,86,27),11,Cabinet.RED if alarm else Cabinet.WHITE)
-	var title := ("LOCKS MACHINE" if alarm else "NUDGE") + "  +%d HEAT" % heat
-	if state.get("coin_pusher_locked",false):
-		title = "LOCKED"
-	elif not _binding_enabled(bindings, "coin_pusher_nudge"):
-		title = "NUDGE DISABLED"
-	_button(surface,state,Cabinet.NUDGE,"coin_pusher_nudge",title,"",Cabinet.RED if alarm else colors.trim)
+			hint = "Choose a chute. Nudge to clear a jam."
+		surface.surface_label_centered_plain(hint, Rect2(23, 500, 428, 36), 13, Cabinet.WHITE)
+	skin.plunger(surface, state, colors, _binding_enabled(bindings, "coin_pusher_nudge"), _hardware_hovered(surface, state, "coin_pusher_nudge"))
 	skin.cap(surface,Cabinet.EXIT,"LEAVE","",colors.trim,true,_hardware_hovered(surface,state,"surface_back"))
 	_draw_feature_hardware(surface, state, bindings, colors)
 
@@ -1378,8 +1437,8 @@ func _project_f(x: float, y: float, z: float) -> Vector2:
 	var depth := clampf(y / _world_back_y, 0.0, 1.0)
 	var width_factor := lerpf(1.0, REAR_WIDTH_FACTOR, depth)
 	var center_x := PLAYFIELD_RECT.get_center().x
-	var screen_x := center_x + (x / _world_width - 0.5) * PLAYFIELD_RECT.size.x * 0.91 * width_factor
-	var screen_y := PLAYFIELD_RECT.end.y - 8.0 - depth * PLAYFIELD_RECT.size.y * 0.34 - z / _coin_height * Z_LAYER_OFFSET
+	var screen_x := center_x + (x / _world_width - 0.5) * DECK_WIDTH * width_factor
+	var screen_y := DECK_FRONT - depth * DECK_DEPTH - z / _coin_height * Z_LAYER_OFFSET
 	return Vector2(screen_x, screen_y)
 
 
@@ -1447,7 +1506,7 @@ func _project_delivery_board_point(board: Dictionary, x: float, z: float) -> Vec
 	var t := clampf((z - z_bottom) / (z_top - z_bottom), 0.0, 1.0)
 	var landing := _project_f(x, float(board.get("y", SCHEMA_DEFAULT_BACK_Y)), z_bottom)
 	# Size the glass for the largest hardware selection.
-	var top_y := PLAYFIELD_RECT.position.y + COIN_RY + 10.0
+	var top_y := CHUTE_Y
 	return Vector2(landing.x, lerpf(landing.y, top_y, t))
 
 
