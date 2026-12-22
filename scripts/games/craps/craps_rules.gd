@@ -136,6 +136,24 @@ static func take_down_bet(table: Dictionary, bet_id: String) -> Dictionary:
 	}
 
 
+# Resolve stake-free previews with the same settlement helpers as actual wagers.
+static func quick_bet_outcomes(roll: Dictionary, rules: Dictionary, offers: Array) -> Dictionary:
+	if roll.is_empty():
+		return {}
+	var total := int(roll.total)
+	var results: Array = []
+	var stakes := {}
+	for offer: Dictionary in offers:
+		stakes[offer.id] = int(offer.amount)
+	_settle_line_bets({"pass_line": int(stakes.get("pass_line", 0))}, total, int(roll.get("point_before", 0)), rules, results)
+	_settle_field(int(stakes.get("field", 0)), total, rules, results)
+	_settle_proposition_bets(stakes, total, rules, results)
+	var outcomes := {"Pass Line": {"outcome": "working"}}
+	for bet: Dictionary in results:
+		outcomes[bet.label] = bet
+	return outcomes
+
+
 static func settle_roll(table: Dictionary, pending_value: Variant, roll: Dictionary, rules: Dictionary) -> Dictionary:
 	var pending := _dict(pending_value)
 	var working := _working(table)

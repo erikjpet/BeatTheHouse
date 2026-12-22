@@ -800,8 +800,8 @@
     "dialogue_id": "tutorial_pal_guidance",
     "dialogue_node": "tip06_craps_pass_line",
     "trigger": {"screen": "GAME", "game_id": "craps", "state_predicates": []},
-    "anchor": {"kind": "surface_action", "id": "craps_line_roll"},
-    "copy": "Press Bet & Roll to try Pass Line, or place chips on the felt. Once a point is set, roll it again before 7.",
+    "anchor": {"kind": "surface_action", "id": "craps_quick_bet:0"},
+    "copy": "Pick a bet, then press Roll.",
     "completion": {"type": "any_action"}
   },
   {

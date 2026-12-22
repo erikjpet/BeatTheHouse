@@ -122,7 +122,7 @@ Buffalo counts paid spins separately for each cabinet and bet. A feature starts 
 | `scripts/games/craps/craps_rules.gd` | Table rules, wager validation, roll resolution, odds, payoffs, and refund behavior. |
 | `scripts/games/craps/craps_surface_view_model.gd` | Player-safe table and wager presentation model. |
 | `scripts/games/craps/craps_felt_layout.gd` | Table wager placement and drag/drop geometry. |
-| `scripts/games/craps/craps_practice_table.gd` | Guided casino, street and practice tables. Bet & Roll starts Pass Line at the selected stake on an empty table. Felt taps and drags stage editable wagers. The goal follows the point. Roll Again keeps the current stake. Patrons talk when selected. |
+| `scripts/games/craps/craps_practice_table.gd` | Guided casino, street and practice tables. Quick bets stage Pass Line, Field, or Any 7 at 1, 2, or 5 times the table minimum. A side bet adds the minimum Pass Line stake when the player needs a line wager to shoot. The cards show actual or hypothetical results after each roll. Felt taps and drags still stage editable wagers. Patrons talk when selected. |
 | `scripts/games/craps/craps_shooter_motion.gd` | Animated paired dice throws using the host’s settled faces. |
 | `scripts/games/craps/craps_table_guide.gd` | Next-roll goals and results. Profit excludes returned stakes and bets still in play. |
 
