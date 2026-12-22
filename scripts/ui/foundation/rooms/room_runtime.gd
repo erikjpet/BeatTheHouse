@@ -474,7 +474,6 @@ func advance_alcohol_absorption() -> void:
 	if int(progress.get("applied", 0)) <= 0:
 		return
 	refresh_runtime_environment_views()
-	app.room_catalog.render_foundation_snapshots()
 
 
 func refresh_runtime_environment_views() -> void:
