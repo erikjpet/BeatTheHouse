@@ -1,7 +1,11 @@
 extends RefCounted
 
+const WEB_CONTENT_LOAD_BUDGET_USEC := 5000
+
 var app: FoundationMain
 var _player_start_content_thread: Thread
+var _web_start_content: ContentLibrary
+var _web_start_content_frame := 0
 var _player_start_finished := Callable()
 var _restoring_room := false
 var _player_start_room_completed := Callable()
@@ -108,6 +112,7 @@ func drain_workers_for_shutdown() -> void:
 	if _player_start_content_thread != null:
 		_player_start_content_thread.wait_to_finish()
 		_player_start_content_thread = null
+	_web_start_content = null
 	app.script_loader.discard_script_prewarm_requests()
 
 
@@ -244,7 +249,10 @@ func _finish_foundation_run_start(starting_run: RunState, starting_generator: Ru
 	app.autosaves.save_run("Autosaved.")
 	if not staged:
 		app._refresh()
-		app.city_travel.prewarm_world_map_overlay_for_run()
+		if OS.has_feature("web"):
+			_prewarm_web_city_after_room_draw(app.run_state)
+		else:
+			app.city_travel.prewarm_world_map_overlay_for_run()
 		app.script_loader.queue_current_room_game_scripts()
 	return true
 
@@ -329,9 +337,10 @@ func advance_player_start_presentation(wait_for_city_shaders: bool = true) -> vo
 			app.room_catalog.render_foundation_snapshots()
 		4:
 			app._render_prepared_environment_overlays()
-			app.city_travel.prewarm_world_map_overlay_for_run()
+			if not OS.has_feature("web"):
+				app.city_travel.prewarm_world_map_overlay_for_run()
 		5:
-			if wait_for_city_shaders and app.world_map_nodes_layer.has_method("preparing_city_shaders") \
+			if not OS.has_feature("web") and wait_for_city_shaders and app.world_map_nodes_layer.has_method("preparing_city_shaders") \
 					and app.world_map_nodes_layer.preparing_city_shaders():
 				app._player_start_presentation_stage = stage
 				return
@@ -345,6 +354,16 @@ func advance_player_start_presentation(wait_for_city_shaders: bool = true) -> vo
 			if finished.is_valid():
 				finished.call(true)
 			app.script_loader.queue_current_room_game_scripts()
+			if OS.has_feature("web"):
+				_prewarm_web_city_after_room_draw(app.run_state)
+
+
+func _prewarm_web_city_after_room_draw(started_run: RunState) -> void:
+	await RenderingServer.frame_post_draw
+	await app.get_tree().process_frame
+	if app.run_state == started_run and app.current_screen == FoundationMain.SCREEN_ENVIRONMENT \
+			and not app.input_policy.world_map_overlay_is_visible():
+		app.city_travel.prewarm_world_map_overlay_for_run()
 
 
 func _finish_player_room_catalog(finalized: Dictionary, restored_run: RunState) -> void:
@@ -391,11 +410,8 @@ func initialize_foundation() -> void:
 	app._mark_boot_event("foundation_init_start")
 	app.library = ContentLibrary.new()
 	app._mark_boot_event("content_library_load_start")
-	if uses_web_startup_bundle():
-		app.library.load(false)
-		ScenarioSequenceCatalog.retain_default_content(app.library.environment_scenarios, app.library.scenario_sequence_catalog)
-	else:
-		app.library.load_start_menu()
+	app.library.load_start_menu()
+	_web_start_content_frame = Engine.get_process_frames() + 1
 	app.talk_queue.rebuild_triggered_event_module_cache()
 	app._surface_content_validation_errors(app.library, true)
 	app._mark_boot_event("content_validation_deferred")
@@ -417,14 +433,36 @@ func _rebuild_run_generator() -> void:
 	app._request_game_module_script_prewarm()
 
 
-func uses_web_startup_bundle() -> bool:
-	return OS.has_feature("web") and OS.has_feature("nothreads")
+func advance_web_content_warmup() -> void:
+	if app.library.is_fully_loaded() or Engine.get_process_frames() <= _web_start_content_frame:
+		return
+	if _web_start_content == null:
+		_web_start_content = ContentLibrary.new()
+		_web_start_content.begin_content_load()
+	var deadline_usec := Time.get_ticks_usec() + WEB_CONTENT_LOAD_BUDGET_USEC
+	while not _web_start_content.advance_content_load():
+		if Time.get_ticks_usec() >= deadline_usec:
+			return
+	_install_web_start_content()
+
+
+func _install_web_start_content() -> void:
+	app.library = _web_start_content
+	_web_start_content = null
+	ScenarioSequenceCatalog.retain_default_content(app.library.environment_scenarios, app.library.scenario_sequence_catalog)
+	_refresh_loaded_content()
+	app._mark_boot_event("web_full_content_ready", app.library.load_timing_snapshot())
 
 
 func ensure_full_content_library_loaded() -> void:
 	if app.library == null:
 		return
 	if app.library.is_fully_loaded():
+		return
+	if _web_start_content != null:
+		while not _web_start_content.advance_content_load():
+			pass
+		_install_web_start_content()
 		return
 	if _player_start_content_thread != null:
 		var loaded := _player_start_content_thread.wait_to_finish() as ContentLibrary
@@ -433,6 +471,12 @@ func ensure_full_content_library_loaded() -> void:
 			app.library = loaded
 	if not app.library.is_fully_loaded():
 		app.library.load(false)
+	if OS.has_feature("web"):
+		ScenarioSequenceCatalog.retain_default_content(app.library.environment_scenarios, app.library.scenario_sequence_catalog)
+	_refresh_loaded_content()
+
+
+func _refresh_loaded_content() -> void:
 	app.talk_queue.rebuild_triggered_event_module_cache()
 	app._surface_content_validation_errors(app.library, true)
 	_rebuild_run_generator()
@@ -467,6 +511,7 @@ func advance_player_start() -> void:
 		return
 	if not app.run_ui_built or Engine.get_process_frames() < _player_start_request_frame + 2 \
 			or (_player_start_content_thread != null and _player_start_content_thread.is_alive()) \
+			or (OS.has_feature("web") and not app.library.is_fully_loaded()) \
 			or app.script_prewarm_thread != null:
 		return
 	var action := app._pending_player_start
