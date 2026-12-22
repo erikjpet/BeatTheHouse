@@ -543,6 +543,12 @@ func _check_blackjack_cached_history() -> void:
 	content.erase("blackjack_host_content_fingerprint")
 	if BlackjackActionAuthority.result_fingerprint(response) != RITUAL.canonical_json_native_uncached(content).sha256_text():
 		_fail("blackjack", "the cached hand changed its canonical fingerprint")
+	# The kept text of a room's parts must follow a change deep inside the table.
+	var room := {"environment": run.current_environment.duplicate(true)}
+	for step in 3:
+		if RITUAL.canonical_fingerprint_uncached(room) != RITUAL.canonical_json(room).sha256_text():
+			_fail("blackjack", "a changed table kept an old fingerprint")
+		room["environment"]["game_states"][app.current_game_state_key][BlackjackActionAuthority.LEDGER_KEY]["probe"] = step
 	var receipt: Dictionary = response["blackjack_host_apply_receipt"]
 	var cause: String = receipt["cause"]
 	receipt["cause"] = "changed"

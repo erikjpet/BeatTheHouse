@@ -14,6 +14,49 @@ static func canonical_json_native(value: Variant) -> String:
 
 
 static func canonical_json_native_uncached(value: Variant) -> String:
+	if value is Dictionary and OS.get_thread_caller_id() == OS.get_main_thread_id():
+		return _canonical_json_in_pieces(value, 3)
+	return _canonical_json_whole(value)
+
+
+# Most of a room's record stays the same between two fingerprints. Encode its
+# parts by themselves and keep the text of each part until that part changes.
+static var _piece_texts := {}
+
+
+static func _canonical_json_in_pieces(source: Dictionary, levels: int) -> String:
+	var keys := source.keys()
+	for key in keys:
+		if typeof(key) != TYPE_STRING: return _canonical_json_whole(source)
+	keys.sort()
+	var members := PackedStringArray()
+	for key: String in keys:
+		var child: Variant = source[key]
+		var text: String
+		if typeof(child) <= TYPE_STRING:
+			text = JSON.stringify(child)
+		elif child is Dictionary and levels > 1:
+			text = _canonical_json_in_pieces(child, levels - 1)
+		else:
+			text = _canonical_json_piece(child, key)
+		members.append(JSON.stringify(key) + ":" + text)
+	return "{" + ",".join(members) + "}"
+
+
+static func _canonical_json_piece(value: Variant, name: String) -> String:
+	var bytes := var_to_bytes(value)
+	if bytes.size() < 256:
+		return _canonical_json_whole(value)
+	var known: Array = _piece_texts.get_or_add(name, [])
+	for entry: Array in known:
+		if entry[0] == bytes: return entry[1]
+	if known.size() >= 4: known.pop_back()
+	var text := _canonical_json_whole(value)
+	known.push_front([bytes, text])
+	return text
+
+
+static func _canonical_json_whole(value: Variant) -> String:
 	var pending: Array = [value]
 	while not pending.is_empty():
 		var item: Variant = pending.pop_back()
