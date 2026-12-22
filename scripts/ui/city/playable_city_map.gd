@@ -289,15 +289,23 @@ func _ready() -> void:
 	rider.hide()
 	RenderingServer.frame_pre_draw.connect(_update_silhouette_poses)
 	resized.connect(_on_city_resize)
-	if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
-		var paint := StandardMaterial3D.new()
-		var locator := ShaderMaterial.new()
-		locator.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")
-		var variants: Array[Material] = [Palette.surface(paint), Palette.cutaway(paint),
-			paint, street.neon, street.occluded, locator]
-		_compatibility_warmup = CompatibilityWarmup.new()
-		_compatibility_warmup.prepare(env, city_view.msaa_3d, variants, stroke, silhouette.texture, get_theme_font("font", "Label"))
-		add_child(_compatibility_warmup)
+	if not OS.has_feature("web"):
+		_prepare_compatibility_shaders()
+
+
+func _prepare_compatibility_shaders() -> void:
+	if _compatibility_warmup != null or DisplayServer.get_name() == "headless" \
+			or RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return
+	var paint := StandardMaterial3D.new()
+	var locator := ShaderMaterial.new()
+	locator.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")
+	var variants: Array[Material] = [Palette.surface(paint), Palette.cutaway(paint),
+		paint, street.neon, street.occluded, locator]
+	_compatibility_warmup = CompatibilityWarmup.new()
+	_compatibility_warmup.prepare(city_view.world_3d.environment, city_view.msaa_3d, variants,
+		silhouette.material as ShaderMaterial, silhouette.texture, get_theme_font("font", "Label"))
+	add_child(_compatibility_warmup)
 
 
 func _light_city(clock_minutes: float) -> void:
@@ -323,6 +331,7 @@ func set_map_snapshot(value: Dictionary) -> void:
 	if not city_enabled:
 		return
 	if not _city_ready:
+		_prepare_compatibility_shaders()
 		if city == null and not loading and ResourceLoader.exists(MODEL):
 			loading = ResourceLoader.load_threaded_request(MODEL,"PackedScene") == OK
 		return

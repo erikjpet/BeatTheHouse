@@ -68,7 +68,6 @@ const TERMINAL_RESUME_CHECKPOINT_FLAG := "terminal_resume_checkpoint_saved"
 const ACTION_CATEGORY_GAMES := "games"
 const ACTION_CATEGORY_ITEMS := "items"
 const ACTION_CATEGORY_TRAVEL := "travel"
-const WEB_GAME_SCRIPT_BUNDLE_PATH := "res://scripts/core/web_game_script_bundle.gd"
 const SCRATCH_TICKETS_MODULE_PATH := "res://scripts/games/scratch_tickets.gd"
 const WEB_CABINET_LOAD_ORDER := {
 	"slot": GameModuleRegistryScript.SLOT_MODULE_LOAD_ORDER,
@@ -320,7 +319,6 @@ var game_surface_ui_state: Dictionary = {}
 var game_module_cache: Dictionary = {}
 var room_game_source_cache: Dictionary = {}
 var game_module_script_cache: Dictionary = {}
-var _web_game_script_bundle: Script
 var game_module_script_prewarm_requests: Dictionary = {}
 var script_prewarm_terminal_results: Dictionary = {}
 var script_prewarm_thread: Thread
@@ -617,7 +615,11 @@ var interactable_object_view_cache_valid := false
 var interactable_object_view_cache_key := ""
 var run_hud_panel: Panel
 var structured_hud
-const CrystalBallServiceScript := preload("res://scripts/core/crystal_ball/crystal_ball_service.gd")
+static var CrystalBallServiceScript: Script:
+	get:
+		if CrystalBallServiceScript == null:
+			CrystalBallServiceScript = load("res://scripts/core/crystal_ball/crystal_ball_service.gd") as Script
+		return CrystalBallServiceScript
 var crystal_ball_service: RefCounted
 const PAR_READING_EVENT_ID := "par_reading:response"
 var _par_reading: Dictionary = {}
@@ -745,9 +747,6 @@ func _ready() -> void:
 	_mark_boot_event("meta_collection_deferred")
 	run_start.initialize_foundation()
 	_mark_boot_event("foundation_ready")
-	if run_start.uses_web_startup_bundle():
-		_web_game_script_bundle = load(WEB_GAME_SCRIPT_BUNDLE_PATH) as Script
-		_mark_boot_event("web_game_scripts_ready")
 	_build_ui()
 	_mark_boot_event("ui_built")
 	settings.surface_user_settings_load_outcome()
@@ -788,6 +787,8 @@ func _process(delta: float) -> void:
 		# The 2D arrival can cover room setup. Keep Web's single thread
 		# available for rendering the moving street shot.
 		return
+	if OS.has_feature("web") and current_screen == SCREEN_START:
+		run_start.advance_web_content_warmup()
 	script_loader.poll_script_prewarm_worker()
 	if _pending_player_start.is_valid():
 		run_start.advance_player_start()
@@ -869,7 +870,7 @@ func _advance_run_game_clock(delta: float) -> void:
 	var previous_room_revision := run_state.room_presentation_revision()
 	var next_supply_check := int(scratch_machine.get("next_restock_absolute_minute", -1))
 	var watching_from_floor := current_screen == SCREEN_ENVIRONMENT and next_supply_check > run_state.game_clock_minutes
-	var previous_ball_bucket := CrystalBallServiceScript.clock_bucket(run_state.game_clock_minutes)
+	var previous_ball_bucket: int = CrystalBallServiceScript.clock_bucket(run_state.game_clock_minutes)
 	var clock_result := run_state.advance_game_clock_minutes(elapsed_minutes)
 	if not bool(clock_result.get("ok", false)):
 		if room_refresh_needed:
@@ -2395,6 +2396,8 @@ func _prewarm_run_ui_after_web_start() -> void:
 	if run_ui_built or run_ui_build_in_progress or not run_ui_build_failure_reason.is_empty() or screen_stack_root == null:
 		return
 	run_ui_build_in_progress = true
+	if OS.has_feature("web"):
+		await RenderingServer.frame_post_draw
 	await get_tree().process_frame
 	while not run_ui_built:
 		if not script_loader.run_ui_stage_scripts_ready(run_ui_build_stage):
