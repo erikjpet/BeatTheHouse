@@ -849,7 +849,37 @@ func _surface_animation_duration_for_channel(channel: Dictionary) -> float:
 	return float(maxi(0, int(channel.get("duration_msec", 0)))) / 1000.0
 
 
+## Whether an animation has run for this long, or for longer when beyond is
+## set. Kept art that only needs to know this repaints once, when it has.
+func surface_passed(channel_id: String, msec: float, beyond := false) -> bool:
+	var question := [channel_id, msec, beyond]
+	var passed := _has_passed(channel_id, msec, beyond)
+	ink.note_answer(question, passed)
+	return passed
+
+
+func _has_passed(channel_id: String, msec: float, beyond: bool) -> bool:
+	var channel := _surface_animation_channel(channel_id)
+	var elapsed := 999.0
+	if bool(channel.get("active", false)):
+		elapsed = _surface_animation_duration_for_channel(channel) if reduce_motion else _channel_elapsed(channel)
+	return elapsed * 1000.0 > msec if beyond else elapsed * 1000.0 >= msec
+
+
+## Answers the questions that art was painted from. See PaintLayers.note_answer().
+func _animation_answer(question: Variant) -> bool:
+	if question is Array:
+		return _has_passed(question[0], question[1], question[2])
+	return _animation_is_running(question)
+
+
 func surface_animation_active(channel_id: String) -> bool:
+	var running := _animation_is_running(channel_id)
+	ink.note_answer(channel_id, running)
+	return running
+
+
+func _animation_is_running(channel_id: String) -> bool:
 	if reduce_motion:
 		return false
 	var channel := _surface_animation_channel(channel_id)
@@ -857,15 +887,10 @@ func surface_animation_active(channel_id: String) -> bool:
 		return false
 	if str(channel.get("active_id", "")).is_empty():
 		return false
-	if bool(channel.get("metadata", {}).get("scheduled", false)) and surface_presentation_time_msec() < int(channel.get("started_msec", 0)):
+	if bool(channel.get("metadata", {}).get("scheduled", false)) and roundi(surface_presentation_clock_msec) < int(channel.get("started_msec", 0)):
 		return false
 	var duration := _surface_animation_duration_for_channel(channel)
-	if duration <= 0.0:
-		return true
-	if _channel_elapsed(channel) >= duration:
-		return false
-	ink.note_clock()
-	return true
+	return duration <= 0.0 or _channel_elapsed(channel) < duration
 
 
 func surface_low_detail_idle() -> bool:
@@ -1136,6 +1161,7 @@ func surface_draw_ready_badge(rect: Rect2, label: String) -> void:
 
 
 func _ready() -> void:
+	ink.ask = _animation_answer
 	# Schedule animation independently of pointer input.
 	_arm_animation_heartbeat()
 	mouse_filter = Control.MOUSE_FILTER_STOP

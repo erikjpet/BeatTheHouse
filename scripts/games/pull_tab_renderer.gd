@@ -226,9 +226,9 @@ static func _sweep_column(s) -> int:
 
 static func _key_press(s, state: Dictionary, column: int) -> float:
 	if not s.surface_animation_active(Spec.PULL_TAB_DISPENSE_CHANNEL): return 0.0
-	var now := float(s.surface_elapsed(Spec.PULL_TAB_DISPENSE_CHANNEL)) * 1000.0
 	for event in state.pull_tab_dispense_events:
-		if event.deal_index != column: continue
+		if event.deal_index != column or s.surface_passed(Spec.PULL_TAB_DISPENSE_CHANNEL, int(event.start_msec) + int(event.drop_start_msec)): continue
+		var now := float(s.surface_elapsed(Spec.PULL_TAB_DISPENSE_CHANNEL)) * 1000.0
 		var phase := (now - float(event.start_msec)) / maxf(1.0, float(event.drop_start_msec))
 		if phase >= 0 and phase < 1: return sin(phase * PI)
 	return 0.0
@@ -354,11 +354,10 @@ static func _tray(s, state: Dictionary) -> void:
 	var busy := bool(s.surface_animation_active(Spec.PULL_TAB_DISPENSE_CHANNEL))
 	var hidden := {}
 	var counts: Array = state.pull_tab_tray_column_counts.duplicate()
-	var elapsed := int(s.surface_elapsed(Spec.PULL_TAB_DISPENSE_CHANNEL) * 1000.0)
 	if busy:
 		for event in state.pull_tab_dispense_events:
 			var landing := int(event.start_msec) + int(event.drop_start_msec) + int(event.drop_duration_msec)
-			if elapsed < landing:
+			if not s.surface_passed(Spec.PULL_TAB_DISPENSE_CHANNEL, landing):
 				hidden[event.ticket_id] = true
 				counts[event.deal_index] -= 1
 	var tops := {}
@@ -388,8 +387,10 @@ static func _tray(s, state: Dictionary) -> void:
 	if busy:
 		var delivered := maxi(0, count - hidden.size())
 		s.surface_label_centered_plain("IN TRAY   %d / %d" % [delivered, count], label, 12, Trim.GOLD)
-		for event in state.pull_tab_dispense_events:
-			_dispense(s, event, elapsed - int(event.start_msec))
+		s.live(func() -> void:
+			var elapsed := int(s.surface_elapsed(Spec.PULL_TAB_DISPENSE_CHANNEL) * 1000.0)
+			for event in state.pull_tab_dispense_events:
+				_dispense(s, event, elapsed - int(event.start_msec)))
 	elif count > 0:
 		var text := "COLLECT %d %s   /   SCRATCH MAT" % [count, "TICKET" if count == 1 else "TICKETS"]
 		Trim.key(s, label, text, Trim.MINT, true, true, false)

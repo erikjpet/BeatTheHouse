@@ -3539,14 +3539,14 @@ func _draw_compact_patron_card(surface, card_value: Variant, pos: Vector2, scale
 func _patron_active_action_event(surface, surface_state: Dictionary, patron_index: int) -> Dictionary:
 	if not surface.surface_animation_active(DEAL_ANIMATION_CHANNEL):
 		return {}
-	var elapsed_msec := float(surface.surface_elapsed(DEAL_ANIMATION_CHANNEL)) * 1000.0
 	for event_value in _patron_action_event_array(surface_state.get("patron_action_events", [])):
 		var event: Dictionary = event_value
 		if int(event.get("patron_index", -1)) != patron_index:
 			continue
 		var start := float(event.get("delay_msec", 0))
 		var duration := float(event.get("duration_msec", PATRON_DECISION_HIGHLIGHT_MSEC))
-		if elapsed_msec >= start and elapsed_msec <= start + duration:
+		if surface.surface_passed(DEAL_ANIMATION_CHANNEL, start) and not surface.surface_passed(DEAL_ANIMATION_CHANNEL, start + duration, true):
+			var elapsed_msec := float(surface.surface_elapsed(DEAL_ANIMATION_CHANNEL)) * 1000.0
 			var progress := clampf((elapsed_msec - start) / maxf(1.0, duration), 0.0, 1.0)
 			event["progress"] = progress
 			return event
@@ -4079,7 +4079,8 @@ func _draw_salon_row(s, state: Dictionary, zone: String, hand: int, cards: Array
 	var hands := _salon_hands(state).size()
 	var seat := _patron_seat_position(hand)
 	var scale := 0.91 if zone == "player" else DealerSight.DEALER_SCALE if zone == "dealer" else PATRON_CARD_SCALE
-	var elapsed := float(s.surface_elapsed(DEAL_ANIMATION_CHANNEL)) * 1000
+	var slide := func() -> float:
+		return 1.0 if s.surface_passed(DEAL_ANIMATION_CHANNEL, 300) else smoothstep(0, 300, float(s.surface_elapsed(DEAL_ANIMATION_CHANNEL)) * 1000)
 	var events: Array = _surface_deal_animation_events(state) if s.surface_animation_active(DEAL_ANIMATION_CHANNEL) else []
 	var split := -1
 	var added := -1
@@ -4094,16 +4095,16 @@ func _draw_salon_row(s, state: Dictionary, zone: String, hand: int, cards: Array
 			# A hidden card stays on the cloth during the dealer's pause.
 			if zone == "dealer" and i == 1:
 				for event in events:
-					if event.label == "hole reveal" and elapsed < int(event.delay_msec):
+					if event.label == "hole reveal" and not s.surface_passed(DEAL_ANIMATION_CHANNEL, int(event.delay_msec)):
 						Salon.card(s, {"hidden": true}, at, scale)
 			continue
 		if zone == "player" and split >= 0 and hand != split:
 			var old_hand := hand if hand < split else hand - 1
 			var old := Salon.position(zone, old_hand, i, cards.size(), hands - 1)
-			at = old.lerp(at, smoothstep(0, 300, elapsed))
+			at = old.lerp(at, slide.call())
 		elif added > 0 and i < added:
 			var old := Salon.position(zone, hand, i, added, hands, seat)
-			at = old.lerp(at, smoothstep(0, 300, elapsed))
+			at = old.lerp(at, slide.call())
 		if zone == "dealer" and i == 1 and cards.size() == 2:
 			s.live(func() -> void: Salon.hole_card(s, state, drawn_focus, cards[i]))
 			continue
@@ -4266,7 +4267,6 @@ func _settlement_reveal_waiting(surface, surface_state: Dictionary) -> bool:
 func _card_waiting_for_deal_animation(surface, surface_state: Dictionary, zone: String, hand_index: int, card_index: int) -> bool:
 	if not surface.surface_animation_active(DEAL_ANIMATION_CHANNEL):
 		return false
-	var elapsed_msec := float(surface.surface_elapsed(DEAL_ANIMATION_CHANNEL)) * 1000.0
 	for event_value in _surface_deal_animation_events(surface_state):
 		var event: Dictionary = event_value
 		if str(event.get("zone", "")) != zone:
@@ -4276,7 +4276,7 @@ func _card_waiting_for_deal_animation(surface, surface_state: Dictionary, zone: 
 		if int(event.get("card_index", -1)) != card_index:
 			continue
 		var reveal_at := float(event.get("delay_msec", 0)) + float(event.get("duration_msec", DEAL_CARD_DURATION_MSEC))
-		return elapsed_msec < reveal_at
+		return not surface.surface_passed(DEAL_ANIMATION_CHANNEL, reveal_at)
 	return false
 
 

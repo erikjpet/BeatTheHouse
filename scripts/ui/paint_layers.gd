@@ -38,6 +38,8 @@ class Layer extends RefCounted:
 	## Live art, or a still that read the animation clock.
 	var moving := false
 	var clocked := false
+	## Answers this art was painted from. See note_answer().
+	var answers := {}
 	var quick := false
 	var merged := false
 	var settled := 0
@@ -73,6 +75,8 @@ var pen: RID
 var merge_budget := 1
 ## Whether anything in the last pass read an animation clock.
 var clock_was_read := false
+## The canvas's answer to a question that note_answer() named.
+var ask: Callable
 ## Art that is painted once and rarely again merges on its first pass.
 var merge_at_once := false
 
@@ -93,6 +97,7 @@ var _grid_origin := Vector2.ZERO
 var _grid_step := Vector2.ONE
 var _bounds := Rect2(0, 0, 1280, 720)
 var _merges_left := 0
+var _answers := {}
 var _filter := RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_DEFAULT
 var _font: Font
 static var _disc: ArrayMesh
@@ -115,6 +120,7 @@ func begin(host: CanvasItem, bounds: Rect2, order: int = -4096) -> void:
 		host.tree_exiting.connect(release)
 	_pass += 1
 	clock_was_read = false
+	_answers.clear()
 	_bounds = bounds
 	_merges_left = merge_budget
 	RenderingServer.canvas_item_set_parent(_root.rid, host.get_canvas_item())
@@ -154,6 +160,25 @@ func note_clock() -> void:
 		_still.clocked = true
 
 
+## Called by the canvas when drawing code asks whether something is going on,
+## such as an animation. The art repaints when the answer changes, not while
+## it goes on.
+func note_answer(question: Variant, answer: Variant) -> void:
+	if _still != null:
+		_still.answers[question] = answer
+
+
+func _is_outdated(layer: Layer) -> bool:
+	if layer.clocked:
+		return true
+	for question in layer.answers:
+		if not _answers.has(question):
+			_answers[question] = ask.call(question)
+		if _answers[question] != layer.answers[question]:
+			return true
+	return false
+
+
 func is_painting_still() -> bool:
 	return _still != null
 
@@ -180,7 +205,7 @@ func still(key: Variant, stamp: Variant, paint: Callable) -> Layer:
 	parent.children.append(layer)
 	_place(layer)
 	_move(layer, _space)
-	if layer.epoch != epoch or layer.clocked or layer.stamp != stamp:
+	if layer.epoch != epoch or layer.stamp != stamp or _is_outdated(layer):
 		layer.epoch = epoch
 		layer.stamp = stamp
 		layer.merged = false
@@ -240,7 +265,7 @@ func _keep(layer: Layer) -> void:
 		child.pass_id = _pass
 		if child.quick:
 			_repaint_quick(child)
-		elif child.moving or child.clocked:
+		elif child.moving or _is_outdated(child):
 			_repaint(child, false)
 		else:
 			_keep(child)
@@ -255,6 +280,7 @@ func _repaint(layer: Layer, merge: bool) -> void:
 	var was_base := _base
 	var moves := layer.moving or layer.clocked
 	layer.clocked = false
+	layer.answers.clear()
 	_still = null if layer.moving else layer
 	_recording = merge
 	_batches = []

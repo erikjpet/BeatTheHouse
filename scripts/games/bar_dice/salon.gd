@@ -15,7 +15,7 @@ static func draw(s, state: Dictionary) -> void:
 	var progress: float = s.surface_animation_progress("bar_dice_tumble")
 	var rolling := progress < REVEAL
 	var result: bool = state.phase == "settled" and not rolling
-	s.surface_still("room", _room.bind(s, state, progress, result), progress)
+	s.surface_still("room", _room.bind(s, state, progress, result), [rolling, progress if result else 0.0])
 	s.surface_still("table", _table.bind(s))
 	s.surface_still("rail", _rail.bind(s, state, result), result)
 	s.surface_still("score", _score.bind(s, state, progress, result), progress)
