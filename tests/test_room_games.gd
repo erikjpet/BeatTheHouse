@@ -150,6 +150,9 @@ func _check_pusher(app: FoundationMain) -> String:
 	app._on_game_surface_action("coin_pusher_nudge", -1)
 	if int(machine.alarm_tolerance_remaining) >= margin or app.run_state.bankroll != cash:
 		return "A nudge should spend tilt tolerance without starting a wager."
+	var tap: Dictionary = machine.live_session.input_trace.back()
+	if tap.kind != "nudge" or tap.x != 0 or tap.y != -1200:
+		return "A forward tap changed the tuned pusher impulse."
 	var rng := RngStream.new()
 	rng.configure(42)
 	var sim := CoinPusherSolverApi.create_machine(rng, machine.simulation.machine_definition)
@@ -170,10 +173,13 @@ func _check_pusher(app: FoundationMain) -> String:
 	if not result.settled or sim.bodies.size() != 2 or sim.bodies[0].z != CoinPusherSolverApi.DECK_Z \
 			or sim.bodies[1].z > CoinPusherSolverApi.COIN_HEIGHT:
 		return "A coin stayed suspended after its support was collected."
-	var ridge := {"pucks": [], "puck_schedule": [{"spawn_action": 1}, {"spawn_action": 2}]}
+	var ridge := {"pucks": [{}, {}, {}, {}, {}, {}], "puck_schedule": [{"spawn_action": 1}, {"spawn_action": 2}]}
 	JackpotRidgeVariation.prepare_action(ridge, 20)
-	if ridge.pucks.size() != 1 or ridge.schedule_cursor != 1:
+	if ridge.pucks.size() != 7 or ridge.schedule_cursor != 1:
 		return "A held drop emptied the prize backlog onto the deck."
+	JackpotRidgeVariation.prepare_action(ridge, 21)
+	if ridge.pucks.size() != 8 or ridge.schedule_cursor != 2:
+		return "A scheduled puck was lost after a held drop."
 	return ""
 
 

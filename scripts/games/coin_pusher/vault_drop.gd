@@ -42,15 +42,14 @@ static func initial_state(config: Dictionary, rng: RngStream, lane_count: int, c
 static func prepare_action(state: Dictionary, action_count: int, config: Dictionary = {}) -> void:
 	var schedule: Array = state.get("fragment_schedule", []) if typeof(state.get("fragment_schedule", [])) == TYPE_ARRAY else []
 	var fragments: Array = state.get("fragments", []) if typeof(state.get("fragments", [])) == TYPE_ARRAY else []
-	state["fragments"] = fragments
 	var cursor := maxi(0, int(state.get("schedule_cursor", 0)))
-	# A held drop can advance the schedule by many entries. Keep the rest queued.
-	if fragments.size() < 6 and cursor < schedule.size() and int((schedule[cursor] as Dictionary).get("spawn_action", 0)) <= action_count:
+	# A held drop may cross several entries. Leave later ones on the schedule.
+	if cursor < schedule.size() and int((schedule[cursor] as Dictionary).get("spawn_action", 0)) <= action_count:
 		fragments.append((schedule[cursor] as Dictionary).duplicate(true))
 		cursor += 1
-		state["schedule_cursor"] = cursor
-	else:
-		_replenish_fragments(state, config)
+	state["schedule_cursor"] = cursor
+	state["fragments"] = fragments
+	_replenish_fragments(state, config)
 
 
 static func apply_physical_events(state: Dictionary, physics_events: Array) -> Dictionary:
@@ -194,7 +193,7 @@ static func _replenish_fragments(state: Dictionary, config: Dictionary) -> void:
 		rng.configure(RngStream.derive_seed(914327, serial + 1, "vault_replenish"))
 	else:
 		rng.restore(snapshot)
-	if fragments.size() < floor_count:
+	while fragments.size() < floor_count:
 		fragments.append({
 			"id": "vault_restock_%06d" % serial,
 			"spawn_x_milli": rng.randi_range(80, 920),

@@ -188,11 +188,11 @@ func _notification(what: int) -> void:
 		var top := size.y - height + size.y * 0.045 * (1.0 - progress)
 		fit_child_in_rect(surface, Rect2(0, top, size.x, height))
 		return
-	var wide_cabinet := object_id in ["game:scratch_tickets", "sal_ticket_machine"]
+	var wide_cabinet: bool = object_id in ["game:scratch_tickets", "sal_ticket_machine"] or cabinet.state.get("surface_renderer") == "coin_pusher"
 	var width_fraction := 0.98 if wide_cabinet else 0.85
 	var scale_to_fit := minf(size.x * width_fraction / board.x, size.y * 0.995 / board.y)
 	var extent := board * scale_to_fit
-	var centered: bool = wide_cabinet or cabinet.state.get("surface_renderer") in ["card_machine", "coin_pusher"]
+	var centered: bool = wide_cabinet or cabinet.state.get("surface_renderer") == "card_machine"
 	var center := size * Vector2(0.50 if centered else 0.44, 0.50)
 	var target := Rect2(center - extent * 0.5, extent)
 	var source := room.global_rect_for_object(object_id)
