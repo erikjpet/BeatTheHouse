@@ -150,13 +150,12 @@ static func _column(s, state: Dictionary, deal: Dictionary, i: int, in_set: bool
 	s.draw_polygon([Vector2(x + 31, 92), Vector2(x + 48, 92), Vector2(x + 26, 202), Vector2(x + 17, 202)], [Color(1, 1, 1, 0.09)])
 	var price := Money.format_currency_amount(state.wager_currency, deal.price)
 	var stock := str(deal.tension_label)
-	var top := "TOP " + Money.format_currency_amount(state.wager_currency, deal.top_prize_payout) if deal.top_prize_available else "TOP GONE"
 	if not mark.is_empty():
 		stock = "NEXT PULL" if mark.tickets_until == 1 else "%d PULLS" % int(mark.tickets_until)
-		top = "COST " + Money.format_currency_amount(state.wager_currency, mark.total_cost)
+		var cost := "COST " + Money.format_currency_amount(state.wager_currency, mark.total_cost)
+		s.surface_label_centered_plain(cost, Rect2(x + 1, 221, 78, 16), 10, Trim.GOLD)
 	var color := Trim.GOLD if not mark.is_empty() else Trim.ROSE if deal.last_tickets else ENAMEL
-	s.surface_label_centered_plain(stock, Rect2(x + 1, 205, 78, 16), 10, color)
-	s.surface_label_centered_plain(top if deal.remaining else "", Rect2(x + 1, 221, 78, 16), 10, Trim.GOLD if deal.top_prize_available or not mark.is_empty() else Trim.ROSE)
+	s.surface_label_centered_plain(stock, Rect2(x + 1, 213 if mark.is_empty() else 205, 78, 16), 10, color)
 	if not mark.is_empty() or hot:
 		s.draw_rect(Rect2(x + 2, 86, 76, 154), Trim.GOLD if not mark.is_empty() else ENAMEL, false, 2)
 	if hint or moving:
