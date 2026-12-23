@@ -2182,7 +2182,6 @@ func _deal_view_list(machine: Dictionary, run_state: RunState, item_surface: Dic
 		var price := int(deal.get("price", 1))
 		var remaining := int(deal.get("remaining", 0))
 		var prizes := _dictionary_array(deal.get("prizes", []))
-		var top_prize := _deal_top_prize_summary(deal)
 		var tension := _deal_tension_state(deal)
 		var xray_target: Dictionary = marks.get(index, {})
 		var view: Dictionary = {
@@ -2205,41 +2204,10 @@ func _deal_view_list(machine: Dictionary, run_state: RunState, item_surface: Dic
 			"tab_detector_active": bool(item_surface.get("tab_detector_active", false)),
 			"tab_detector_next_heat": int(item_surface.get("tab_detector_next_heat", TAB_DETECTOR_BASE_HEAT)),
 		}
-		for key in top_prize.keys():
-			view[key] = top_prize[key]
 		for key in tension.keys():
 			view[key] = tension[key]
 		result.append(view)
 	return result
-
-
-func _deal_top_prize_summary(deal: Dictionary) -> Dictionary:
-	var prizes := _dictionary_array(deal.get("prizes", []))
-	var best: Dictionary = {}
-	var best_payout := -1
-	for prize_value in prizes:
-		var prize: Dictionary = prize_value
-		var payout := maxi(0, int(prize.get("payout", 0)))
-		if payout <= best_payout:
-			continue
-		best = prize.duplicate(true)
-		best_payout = payout
-	if best.is_empty():
-		return {
-			"top_prize_label": "",
-			"top_prize_payout": 0,
-			"top_prize_count": 0,
-			"top_prize_remaining": 0,
-			"top_prize_available": false,
-		}
-	var remaining := maxi(0, int(best.get("remaining", best.get("count", 0))))
-	return {
-		"top_prize_label": str(best.get("label", "")),
-		"top_prize_payout": maxi(0, int(best.get("payout", 0))),
-		"top_prize_count": maxi(0, int(best.get("count", 0))),
-		"top_prize_remaining": remaining,
-		"top_prize_available": remaining > 0,
-	}
 
 
 func _deal_tension_state(deal: Dictionary) -> Dictionary:
@@ -2717,7 +2685,6 @@ func _prize_rows_for_view(prizes: Array) -> Array:
 			"label": str(data.get("label", "")),
 			"symbols": _string_array(data.get("symbols", [])),
 			"payout": int(data.get("payout", 0)),
-			"remaining": int(data.get("remaining", data.get("count", 0))),
 			"count": int(data.get("count", 0)),
 		})
 	return result

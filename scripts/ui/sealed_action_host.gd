@@ -466,7 +466,14 @@ func _sealed_action_host_surface_intent_impl(surface_action: String, index: int,
 		session["nudge_ms"] = int(displayed.get("slot_spin_elapsed_msec", -1))
 	ledger = _foundation.ActionAuthorityScript.stage_session_cow(ledger, session)
 	_sealed_action_host_store_ledger(candidate, ledger)
-	var command: Dictionary = _foundation.current_game.surface_action_command(surface_action, index, confirm_requested, session, candidate, candidate.current_environment)
+	# A second press can finish the displayed spin without issuing a wager.
+	# Keep the live animation sample out of the saved authority session.
+	var input_state := session
+	if surface_action in ["slot_spin", "slot_bonus_launch", "slot_fast_stop"] and _foundation.game_surface_canvas != null \
+			and not _foundation.game_surface_canvas.surface_animation_active_id("slot_spin").is_empty():
+		input_state = session.duplicate(false)
+		input_state["surface_runtime_status"] = _foundation.game_surface_canvas.surface_realtime_ui_status()
+	var command: Dictionary = _foundation.current_game.surface_action_command(surface_action, index, confirm_requested, input_state, candidate, candidate.current_environment)
 	command.erase("_sealed_action_host_prepared")
 	if bool(command.get("handled", false)):
 		var next_session: Dictionary = command.get("ui_state", session) if typeof(command.get("ui_state", session)) == TYPE_DICTIONARY else session
