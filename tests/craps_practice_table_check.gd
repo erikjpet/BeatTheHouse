@@ -98,12 +98,13 @@ func _run() -> void:
 	await _click("craps_practice_talk",0)
 	_expect(int(_state().working_bets.pass_line)==5, "Opening the dealer help keeps the wager live")
 	await _click("craps_practice_close")
+	await _click("craps_practice_receipt")
+	_expect(bool(_state().craps_table_practice.receipt_open), "The landed result opens its receipt")
+	await _click("craps_practice_receipt")
+	_expect(not _state().craps_table_practice.receipt_open, "The receipt closes before auto throw starts")
 	await _click("craps_practice_auto_throw")
 	_expect(bool(_state().craps_practice_auto_enabled), "A released click leaves auto throw on")
 	_expect(int(Guide.visible_result(_state(), false).get("total", 0)) == 4, "The last result stays up while the dice are out")
-	await _click("craps_practice_receipt")
-	_expect(bool(_state().craps_table_practice.receipt_open) and bool(_state().craps_practice_auto_enabled), "Reviewing a receipt leaves auto throw on")
-	await _click("craps_practice_receipt")
 	await _snapshot("auto-throw-on.png")
 	if not await _settled():
 		return
@@ -194,7 +195,7 @@ func _run() -> void:
 	_expect(_rolls() == 1 and bool(_state().craps_payout_open) and bool(_state().craps_practice_auto_enabled),
 		"Auto throw waits at the payout even when a second wager stays live")
 	var mixed := Guide.result(_state())
-	_expect(mixed.total == 4 and mixed.paid == 10 and mixed.won == 5 and mixed.returned == 5 and mixed.lost == 5 and mixed.working == 5,
+	_expect(mixed.rows.size() == 3 and mixed.total == 4 and mixed.paid == 10 and mixed.won == 5 and mixed.returned == 5 and mixed.lost == 5 and mixed.working == 5,
 		"A single result reports the paid Field bet, lost Any Seven, and live Pass Line separately")
 	_expect(mixed.rows[0].reason == "4 is one of the Field numbers.", "The popup identifies why the Field bet won")
 	await _snapshot("payout-popup.png")
@@ -202,9 +203,15 @@ func _run() -> void:
 	await _wait_for_roll(2)
 	_expect(_rolls() == 2, "Continue resumes the live automatic hand")
 	await _click("craps_practice_auto_throw")
+	# The receipt button waits for the dice to land.
+	if not await _settled():
+		return
 	await _snapshot("roll-result.png")
 	await _click("craps_practice_receipt")
-	_expect(bool(_state().craps_table_practice.receipt_open) and mixed.rows.size() == 3, "The receipt opens with each wager's outcome")
+	state = _state()
+	var resumed := Guide.result(state)
+	_expect(state.craps_table_practice.receipt_open and resumed.dice == state.last_roll.dice \
+		and resumed.rows.size() == 1 and resumed.working == 5, "The second receipt shows only the live Pass Line")
 	await _snapshot("wager-details.png")
 	app.start_game_test_session("craps")
 	await _frames(25)
