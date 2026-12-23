@@ -135,7 +135,7 @@ func _draw() -> void:
 	_draw_paper(self,right,true)
 
 
-func _draw_paper(canvas: CanvasItem, rect: Rect2, seam_left: bool) -> void:
+func _draw_paper(canvas, rect: Rect2, seam_left: bool) -> void:
 	canvas.draw_style_box(folio,rect)
 	canvas.draw_texture_rect(STOCK,rect.grow(-5),true)
 	for y in [rect.end.y-4,rect.end.y-2]:

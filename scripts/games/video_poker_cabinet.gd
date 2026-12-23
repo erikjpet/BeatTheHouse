@@ -17,6 +17,10 @@ func draw_shell(s, state: Dictionary, flipping: bool) -> void:
 	clock = 0.0 if state.reduce_motion else s.surface_presentation_time_msec() * 0.001
 	winning = state.win_credits > 0 and not flipping
 	alarm = state.pit_boss_watched
+	s.surface_still("shell", func() -> void: _shell(s, state), winning)
+
+
+func _shell(s, state: Dictionary) -> void:
 	var body := Rect2(19, 40, 898, 479)
 	s.draw_rect(body.grow(9), Color(DARK, 0.26))
 	s.draw_rect(body.grow(4), DARK)
@@ -24,6 +28,9 @@ func draw_shell(s, state: Dictionary, flipping: bool) -> void:
 	panel(s, body.grow(-3), tint.lightened(0.12), DARK)
 	for side in 2:
 		_rail(s, side)
+	s.live(func() -> void:
+		for side in 2:
+			_rail_lamps(s, side))
 	_header(s, state)
 	s.draw_rect(GLASS.grow(10), DARK)
 	panel(s, GLASS.grow(7), rim.darkened(0.7), rim)
@@ -41,6 +48,11 @@ func _rail(s, side: int) -> void:
 	panel(s, strip.grow(3), rim, rim.darkened(0.65))
 	s.draw_rect(strip, DARK)
 	s.draw_rect(Rect2(x - 12, 82, 2, 335), Color(color,0.82))
+
+
+func _rail_lamps(s, side: int) -> void:
+	var x := 29.0 if side == 0 else 907.0
+	var color := main if side == 0 else second
 	var tempo := 10.0 if winning else 4.0
 	for i in 24:
 		var beat := sin(clock * tempo + (i if side == 0 else -i) * 0.78)
@@ -90,8 +102,10 @@ func _header(s, state: Dictionary) -> void:
 		_crest(s,Vector2(468+d*(span+21),42),d)
 	for y in [12,72]:
 		s.draw_line(Vector2(176,y),Vector2(760,y), Color(main,0.5), 2)
-		for i in 21:
-			lamp(s, Vector2(188 + i * 28,y), 2.6, GOLD if winning else (main if i%2==0 else second), 0.52+0.47*cos(i*0.95-clock*5))
+	s.live(func() -> void:
+		for y in [12,72]:
+			for i in 21:
+				lamp(s, Vector2(188 + i * 28,y), 2.6, GOLD if winning else (main if i%2==0 else second), 0.52+0.47*cos(i*0.95-clock*5)))
 	s.draw_texture(marquee,Vector2(468-span,14))
 	var pot := Rect2(51,19,119,46)
 	s.draw_rect(pot.grow(2),rim.darkened(0.47))
@@ -99,8 +113,9 @@ func _header(s, state: Dictionary) -> void:
 	s.surface_label_centered("ROYAL POT",Rect2(52,20,116,16),11,GOLD)
 	var amount := "%d CH" % state.progressive_meter if state.wager_currency=="chips" else "$%d" % state.progressive_meter
 	s.surface_label_centered(amount,Rect2(52,35,116,27),21,WHITE)
-	for i in 3:
-		lamp(s, Vector2(780,28+14*i),4, RED if alarm else main,0.52+0.47*sin(clock*4.0+i))
+	s.live(func() -> void:
+		for i in 3:
+			lamp(s, Vector2(780,28+14*i),4, RED if alarm else main,0.52+0.47*sin(clock*4.0+i)))
 	s.draw_rect(Rect2(793,26,92,40),DARK)
 
 

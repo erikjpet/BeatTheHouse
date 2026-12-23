@@ -13,12 +13,12 @@ const C_PINK := Color("#f15a78")
 const C_SOFT := Color("#aeb4bc")
 
 
-static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, flicker: float) -> void:
+static func draw(canvas, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, clock: Callable) -> void:
 	var safe := Rect2(rect.position + Vector2(rect.size.x * 0.05, rect.size.y * 0.02), Vector2(rect.size.x * 0.90, rect.size.y * 0.94))
 	var visual: Dictionary = object_data.get("visual_state", EMPTY_STATE) if typeof(object_data.get("visual_state", EMPTY_STATE)) == TYPE_DICTIONARY else EMPTY_STATE
 	var rows: Array = visual.get("stock_rows", EMPTY_ROWS) if typeof(visual.get("stock_rows", EMPTY_ROWS)) == TYPE_ARRAY else EMPTY_ROWS
 	var phase_value := KitScript.phase(object_data)
-	var pulse := KitScript.pulse(flicker, phase_value, selected)
+	var pulse := func() -> float: return KitScript.pulse(clock.call(), phase_value, selected)
 	KitScript.draw_base_shadow(canvas, safe, accent)
 	if safe.size.x < 58.0 or safe.size.y < 42.0:
 		_draw_small(canvas, safe, rows, int(visual.get("tray_count", 0)) > 0)
@@ -26,14 +26,14 @@ static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accen
 		return
 	var cabinet := Rect2(safe.position + Vector2(safe.size.x * 0.11, safe.size.y * 0.09), Vector2(safe.size.x * 0.69, safe.size.y * 0.80))
 	var basket := Rect2(safe.position + Vector2(safe.size.x * 0.78, safe.size.y * 0.58), Vector2(safe.size.x * 0.16, safe.size.y * 0.28))
-	canvas.draw_rect(Rect2(cabinet.position + Vector2(-safe.size.x * 0.04, safe.size.y * 0.07), Vector2(safe.size.x * 0.045, cabinet.size.y * 0.76)), Color(C_RED.r, C_RED.g, C_RED.b, 0.30 + pulse * 0.25))
+	canvas.live(func(): canvas.draw_rect(Rect2(cabinet.position + Vector2(-safe.size.x * 0.04, safe.size.y * 0.07), Vector2(safe.size.x * 0.045, cabinet.size.y * 0.76)), Color(C_RED.r, C_RED.g, C_RED.b, 0.30 + pulse.call() * 0.25)))
 	canvas.draw_rect(cabinet, Color("#591423"))
-	canvas.draw_rect(cabinet, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.34 + pulse * 0.24), false, 2.0)
+	canvas.live(func(): canvas.draw_rect(cabinet, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.34 + pulse.call() * 0.24), false, 2.0))
 	var marquee := Rect2(cabinet.position + Vector2(cabinet.size.x * 0.07, -safe.size.y * 0.07), Vector2(cabinet.size.x * 0.86, safe.size.y * 0.16))
 	canvas.draw_rect(marquee, C_RED)
-	canvas.draw_rect(marquee, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.56 + pulse * 0.28), false, 2.0)
+	canvas.live(func(): canvas.draw_rect(marquee, Color(C_GOLD.r, C_GOLD.g, C_GOLD.b, 0.56 + pulse.call() * 0.28), false, 2.0))
 	for index in range(6):
-		canvas.draw_circle(marquee.position + Vector2(marquee.size.x * (0.08 + float(index) * 0.17), 1.0), 1.2 + pulse * 0.8, C_GOLD)
+		canvas.live(func(): canvas.draw_circle(marquee.position + Vector2(marquee.size.x * (0.08 + float(index) * 0.17), 1.0), 1.2 + pulse.call() * 0.8, C_GOLD))
 	if not bool(object_data.get("hide_prop_text", false)):
 		canvas.draw_string(canvas.get_theme_default_font(), marquee.position + Vector2(2.0, marquee.size.y * 0.70), "LUCKY ROAD", HORIZONTAL_ALIGNMENT_CENTER, marquee.size.x - 4.0, 7, Color("#fff4da"))
 	var camera := marquee.position + Vector2(marquee.size.x * 0.86, marquee.size.y * 0.70)
@@ -71,7 +71,7 @@ static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accen
 	KitScript.draw_state(canvas, safe, selected, disabled)
 
 
-static func _draw_basket(canvas: CanvasItem, rect: Rect2) -> void:
+static func _draw_basket(canvas, rect: Rect2) -> void:
 	canvas.draw_rect(Rect2(rect.position + Vector2(2.0, rect.size.y * 0.20), Vector2(rect.size.x - 4.0, rect.size.y * 0.72)), Color("#48505a"))
 	canvas.draw_rect(Rect2(rect.position, Vector2(rect.size.x, maxf(2.0, rect.size.y * 0.18))), C_SOFT)
 	for index in range(3):
@@ -79,7 +79,7 @@ static func _draw_basket(canvas: CanvasItem, rect: Rect2) -> void:
 		canvas.draw_line(Vector2(x, rect.position.y + rect.size.y * 0.28), Vector2(x - 1.0, rect.end.y - 2.0), Color("#20262c"), 1.0)
 
 
-static func _draw_dispensed_ticket(canvas: CanvasItem, rect: Rect2) -> void:
+static func _draw_dispensed_ticket(canvas, rect: Rect2) -> void:
 	canvas.draw_rect(rect, Color("#fff1ba"))
 	canvas.draw_rect(Rect2(rect.position, Vector2(rect.size.x, maxf(2.0, rect.size.y * 0.22))), C_PINK)
 	canvas.draw_rect(rect, C_GOLD, false, 1.0)
@@ -90,7 +90,7 @@ static func _draw_dispensed_ticket(canvas: CanvasItem, rect: Rect2) -> void:
 		canvas.draw_circle(rect.position + Vector2(rect.size.x * (0.12 + float(index) * 0.25), rect.size.y), 0.9, Color("#fff1ba"))
 
 
-static func _draw_stock_rows(canvas: CanvasItem, glass: Rect2, rows: Array) -> void:
+static func _draw_stock_rows(canvas, glass: Rect2, rows: Array) -> void:
 	if rows.is_empty(): return
 	for index in rows.size():
 		if typeof(rows[index]) != TYPE_DICTIONARY:
@@ -110,7 +110,7 @@ static func _draw_stock_rows(canvas: CanvasItem, glass: Rect2, rows: Array) -> v
 			canvas.draw_rect(Rect2(art.position, Vector2(art.size.x, 1)), accent)
 
 
-static func _draw_small(canvas: CanvasItem, safe: Rect2, rows: Array, tray_full: bool) -> void:
+static func _draw_small(canvas, safe: Rect2, rows: Array, tray_full: bool) -> void:
 	var cabinet := Rect2(safe.position + Vector2(safe.size.x * 0.16, safe.size.y * 0.12), Vector2(safe.size.x * 0.62, safe.size.y * 0.76))
 	canvas.draw_rect(cabinet, Color("#591423"))
 	canvas.draw_rect(cabinet, C_GOLD, false, 1.0)

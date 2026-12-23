@@ -144,7 +144,7 @@ func on_game_surface_action(action: String, index: int, confirm_requested: bool 
 		if action != "surface_stake_max":
 			stake = app._selected_stake_for_range(limits) + (1 if action == "surface_stake_up" else -1)
 		_set_stake_in_range(stake, limits)
-		app._refresh()
+		app._refresh_table()
 		return
 	if handle_module_surface_action(action, index, confirm_requested, true):
 		if action == "pull_tab_collect_tray":
@@ -325,7 +325,9 @@ func apply_surface_command(command: Dictionary, index: int = -1, confirm_request
 		return true
 	if environment_changed:
 		app.autosaves.save_run("Autosaved.")
-	app._refresh()
+		app._refresh()
+	else:
+		app._refresh_table()
 	return true
 
 

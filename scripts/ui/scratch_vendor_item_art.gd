@@ -47,7 +47,7 @@ static func physical_size(item: Dictionary) -> Vector2:
 	return dimensions * long_edge / maxf(dimensions.x, dimensions.y)
 
 
-static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table: bool, still: bool, cast_shadow := true) -> Rect2:
+static func draw(surface, item: Dictionary, bounds: Rect2, on_table: bool, still: bool, cast_shadow := true) -> Rect2:
 	if item.get("pull_tab", false):
 		preload("res://scripts/games/pull_tab_paper.gd").hand_print(surface, bounds, item)
 		return bounds
@@ -103,7 +103,7 @@ static func draw(surface: CanvasItem, item: Dictionary, bounds: Rect2, on_table:
 	return fitted
 
 
-static func contact_shadow(canvas: CanvasItem, frame: Rect2, texture: Texture2D, alpha: float) -> void:
+static func contact_shadow(canvas, frame: Rect2, texture: Texture2D, alpha: float) -> void:
 	var long_edge := maxf(frame.size.x,frame.size.y)
 	for offset in [0.017,0.007]:
 		var shadow := frame
@@ -111,7 +111,7 @@ static func contact_shadow(canvas: CanvasItem, frame: Rect2, texture: Texture2D,
 		canvas.draw_texture_rect(texture,shadow,false,Color(0.035,0.045,0.05,0.20*alpha))
 
 
-static func draw_on_table(canvas: CanvasItem, item: Dictionary, at: Vector2, still: bool, board: Transform2D) -> Rect2:
+static func draw_on_table(canvas, item: Dictionary, at: Vector2, still: bool, board: Transform2D) -> Rect2:
 	var dimensions := physical_size(item)
 	if not item.get("box",false) or item.get("product","")=="booster":
 		var extent := dimensions * TABLE_SCALE
@@ -136,7 +136,7 @@ static func bundle_slot(index: int, open := 0.0, side := 0) -> Rect2:
 	return slot
 
 
-static func draw_bundle(c: CanvasItem, style: Styles.Profile, item: Dictionary, frame: Rect2, sleeve: Rect2, remaining: int, ink: Color, still: bool, open := 0.0, side := 0) -> void:
+static func draw_bundle(c, style: Styles.Profile, item: Dictionary, frame: Rect2, sleeve: Rect2, remaining: int, ink: Color, still: bool, open := 0.0, side := 0) -> void:
 	var plates := STOCK.print_for(item)
 	var capacity := int(Styles.Paper.PRODUCTS.bundle.packs)
 	var printed := item.merged({"inner_pack":true},true)
@@ -155,7 +155,7 @@ static func draw_bundle(c: CanvasItem, style: Styles.Profile, item: Dictionary, 
 	if flex>0.0001: c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-static func draw_sleeve_front(c: CanvasItem, style: Styles.Profile, item: Dictionary, sleeve: Rect2, ink: Color, still: bool) -> void:
+static func draw_sleeve_front(c, style: Styles.Profile, item: Dictionary, sleeve: Rect2, ink: Color, still: bool) -> void:
 	var cover := style.face_for(STOCK.print_for(item))
 	contact_shadow(c,sleeve,cover,ink.a)
 	c.draw_texture_rect(cover,sleeve,false,ink)

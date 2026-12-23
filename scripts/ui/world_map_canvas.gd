@@ -29,6 +29,8 @@ const DESTINATION_LABEL_EDGE_MARGIN := 4.0
 const TEXTURE_CACHE_MAX_ENTRIES := 128
 
 var snapshot: Dictionary = {}
+## Stops stay on the GPU until their look changes.
+var ink := PaintLayers.new()
 var icon_texture_cache: Dictionary = {}
 var background_texture_cache: Dictionary = {}
 var nodes_by_id_cache: Dictionary = {}
@@ -302,6 +304,12 @@ func _notification(what: int) -> void:
 
 
 func _draw() -> void:
+	ink.begin(self, Rect2(Vector2.ZERO, size))
+	_paint_map()
+	ink.finish()
+
+
+func _paint_map() -> void:
 	_ensure_layout_cache()
 	var rect := Rect2(Vector2.ZERO, size)
 	_draw_background(rect)
@@ -312,11 +320,11 @@ func _draw() -> void:
 	_draw_nodes()
 	_draw_sweep_marker()
 	_draw_replay_marker()
-	draw_rect(rect.grow(-1.0), Color("#2ee9ff", 0.32), false, 2.0)
+	ink.draw_rect(rect.grow(-1.0), Color("#2ee9ff", 0.32), false, 2.0)
 
 
 func _draw_background(rect: Rect2) -> void:
-	draw_rect(rect, Color("#07091a"))
+	ink.draw_rect(rect, Color("#07091a"))
 	var texture := _background_texture()
 	if texture != null:
 		var bounds := map_view_bounds_cache
@@ -326,8 +334,8 @@ func _draw_background(rect: Rect2) -> void:
 			Vector2(bounds.size.x * texture_size.x, bounds.size.y * texture_size.y)
 		)
 		var destination_rect := _background_destination_rect(rect, bounds)
-		draw_texture_rect_region(texture, destination_rect, source_rect, Color(1.0, 1.0, 1.0, 0.92))
-	draw_rect(rect, Color("#03040a", 0.30))
+		ink.draw_texture_rect_region(texture, destination_rect, source_rect, Color(1.0, 1.0, 1.0, 0.92))
+	ink.draw_rect(rect, Color("#03040a", 0.30))
 
 
 func _background_destination_rect(destination_rect: Rect2, bounds: Rect2) -> Rect2:
@@ -389,16 +397,16 @@ func _draw_edges() -> void:
 				_:
 					color = Color("#5df2a2", 0.70)
 			width = maxf(width, 3.4)
-		draw_line(clipped[0] as Vector2, clipped[1] as Vector2, color, width)
+		ink.draw_line(clipped[0] as Vector2, clipped[1] as Vector2, color, width)
 
 
 func _draw_courier_header() -> void:
 	if not courier_active or courier_header_text.is_empty():
 		return
 	var rect := Rect2(Vector2(12.0, 10.0), Vector2(330.0, 28.0))
-	draw_rect(rect, Color("#130c1d", 0.92))
-	draw_rect(rect, Color("#f27fb3", 0.82), false, 1.5)
-	draw_string(ThemeDB.fallback_font, rect.position + Vector2(10.0, 18.0), courier_header_text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 20.0, 11, Color("#ffd9ea"))
+	ink.draw_rect(rect, Color("#130c1d", 0.92))
+	ink.draw_rect(rect, Color("#f27fb3", 0.82), false, 1.5)
+	ink.draw_string(ThemeDB.fallback_font, rect.position + Vector2(10.0, 18.0), courier_header_text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 20.0, 11, Color("#ffd9ea"))
 
 
 func _draw_route_path_geometry() -> void:
@@ -417,7 +425,7 @@ func _draw_route_path_geometry() -> void:
 			var clipped := _clipped_segment_to_view(a, b)
 			if clipped.is_empty():
 				continue
-			draw_line(clipped[0] as Vector2, clipped[1] as Vector2, color, width)
+			ink.draw_line(clipped[0] as Vector2, clipped[1] as Vector2, color, width)
 
 
 func _draw_path() -> void:
@@ -432,7 +440,7 @@ func _draw_path() -> void:
 		if clipped.is_empty():
 			continue
 		if replay_keyframes.is_empty() or replay_reduce_motion:
-			draw_line(clipped[0] as Vector2, clipped[1] as Vector2, Color("#ffd36a", 0.46), 4.0)
+			ink.draw_line(clipped[0] as Vector2, clipped[1] as Vector2, Color("#ffd36a", 0.46), 4.0)
 			continue
 		var start_progress := float((replay_keyframes[index] as Dictionary).get("progress", 0.0)) if index < replay_keyframes.size() else float(index) / float(maxi(1, path.size() - 1))
 		var end_progress := float((replay_keyframes[index + 1] as Dictionary).get("progress", 1.0)) if index + 1 < replay_keyframes.size() else float(index + 1) / float(maxi(1, path.size() - 1))
@@ -445,7 +453,7 @@ func _draw_path() -> void:
 		var leg_progress := clampf((replay_progress - start_progress) / maxf(0.0001, end_progress - start_progress), 0.0, 1.0)
 		var replay_clipped := _clipped_segment_to_view(a, a.lerp(b, leg_progress))
 		if not replay_clipped.is_empty():
-			draw_line(replay_clipped[0] as Vector2, replay_clipped[1] as Vector2, Color("#ffd36a", 0.78), 4.0)
+			ink.draw_line(replay_clipped[0] as Vector2, replay_clipped[1] as Vector2, Color("#ffd36a", 0.78), 4.0)
 
 
 func _draw_sweep_marker() -> void:
@@ -457,13 +465,13 @@ func _draw_sweep_marker() -> void:
 	if not _point_in_view(center, 22.0):
 		return
 	var color := Color("#62a8ff", 0.94)
-	draw_circle(center, 17.0, Color("#071225", 0.86))
-	draw_arc(center, 15.0, 0.0, TAU, 24, color, 2.5)
-	draw_line(center + Vector2(-7.0, -3.0), center + Vector2(7.0, -3.0), color, 2.0)
-	draw_line(center + Vector2(-5.0, 3.0), center + Vector2(5.0, 3.0), color, 2.0)
+	ink.draw_circle(center, 17.0, Color("#071225", 0.86))
+	ink.draw_arc(center, 15.0, 0.0, TAU, 24, color, 2.5)
+	ink.draw_line(center + Vector2(-7.0, -3.0), center + Vector2(7.0, -3.0), color, 2.0)
+	ink.draw_line(center + Vector2(-5.0, 3.0), center + Vector2(5.0, 3.0), color, 2.0)
 	var stale_actions := maxi(0, int(marker.get("stale_actions", 0)))
 	var label := "SWEEP · NOW" if bool(marker.get("live", false)) else "SWEEP · %d AGO" % stale_actions
-	draw_string(ThemeDB.fallback_font, center + Vector2(20.0, -14.0), label, HORIZONTAL_ALIGNMENT_LEFT, 150.0, 11, Color("#d8e8ff"))
+	ink.draw_string(ThemeDB.fallback_font, center + Vector2(20.0, -14.0), label, HORIZONTAL_ALIGNMENT_LEFT, 150.0, 11, Color("#d8e8ff"))
 
 
 func _draw_replay_marker() -> void:
@@ -508,10 +516,10 @@ func _draw_replay_marker() -> void:
 
 
 func _draw_replay_marker_at(marker: Vector2, label: String) -> void:
-	draw_circle(marker, 10.0, Color("#05060a", 0.92))
-	draw_circle(marker, 8.0, Color("#00f5ff"))
-	draw_circle(marker, 11.0, Color("#ffffff", 0.74), false, 2.0)
-	draw_string(ThemeDB.fallback_font, marker + Vector2(14.0, -9.0), label.left(22), HORIZONTAL_ALIGNMENT_LEFT, 170.0, 11, Color("#ffffff"))
+	ink.draw_circle(marker, 10.0, Color("#05060a", 0.92))
+	ink.draw_circle(marker, 8.0, Color("#00f5ff"))
+	ink.draw_circle(marker, 11.0, Color("#ffffff", 0.74), false, 2.0)
+	ink.draw_string(ThemeDB.fallback_font, marker + Vector2(14.0, -9.0), label.left(22), HORIZONTAL_ALIGNMENT_LEFT, 170.0, 11, Color("#ffffff"))
 
 
 func _replay_marker_state() -> Dictionary:
@@ -581,7 +589,10 @@ func _draw_nodes() -> void:
 		if is_current:
 			color = Color("#5df2a2", 1.0)
 			fill = Color("#173927", 0.98)
-		_draw_stop_marker(pos, node, is_current, node_id == selected_id, color, fill, alpha)
+		ink.draw_set_transform(pos)
+		ink.still(node_id, [_plain_marker(is_current, travel_enabled), node_id == selected_id, color, fill, alpha, travel_enabled, is_current, _texture_for_node(node)],
+			_draw_stop_marker.bind(Vector2.ZERO, node, is_current, node_id == selected_id, color, fill, alpha))
+		ink.draw_set_transform(Vector2.ZERO)
 		if is_current:
 			if allows_node_title(node_id):
 				_draw_current_node_label(pos, str(node.get("label", node.get("display_name", "Current stop"))))
@@ -593,12 +604,17 @@ func _draw_nodes() -> void:
 				status_color = Color("#ffd36a", alpha)
 			elif not bool(node.get("open_now", true)):
 				status_color = Color("#f26d7d", alpha)
-			draw_circle(pos + Vector2(radius - 2.0, -radius + 2.0), 4.0, status_color)
+			ink.draw_circle(pos + Vector2(radius - 2.0, -radius + 2.0), 4.0, status_color)
 		if bool(node.get("delivery_target", false)):
 			var delivered := str(node.get("delivery_target_status", "pending")) == "delivered"
 			var delivery_color := Color("#5df2a2") if delivered else Color("#f27fb3")
-			draw_arc(pos, radius + 8.0, 0.0, TAU, 4, delivery_color, 3.0)
-			draw_string(ThemeDB.fallback_font, pos + Vector2(-40.0, radius + 24.0), str(node.get("delivery_marker_label", "DROP")), HORIZONTAL_ALIGNMENT_CENTER, 80.0, 10, delivery_color)
+			ink.draw_arc(pos, radius + 8.0, 0.0, TAU, 4, delivery_color, 3.0)
+			ink.draw_string(ThemeDB.fallback_font, pos + Vector2(-40.0, radius + 24.0), str(node.get("delivery_marker_label", "DROP")), HORIZONTAL_ALIGNMENT_CENTER, 80.0, 10, delivery_color)
+
+
+## Whether a stop uses the marker drawn here.
+func _plain_marker(_is_current: bool, _travel_enabled: bool) -> bool:
+	return true
 
 
 func _draw_stop_marker(pos: Vector2, node: Dictionary, is_current: bool, selected: bool,
@@ -606,32 +622,30 @@ func _draw_stop_marker(pos: Vector2, node: Dictionary, is_current: bool, selecte
 	var radius := MARKER_RADIUS
 	var travel_enabled := bool(node.get("travel_enabled", false))
 	if selected:
-		draw_circle(pos, radius + 7.0, Color("#f27fb3", 0.36))
+		ink.draw_circle(pos, radius + 7.0, Color("#f27fb3", 0.36))
 	if is_current:
 		_draw_current_node_ring(pos, radius)
-	draw_circle(pos, radius, fill)
-	draw_circle(pos, radius, color, false, 2.0)
+	ink.draw_circle(pos, radius, fill)
+	ink.draw_circle(pos, radius, color, false, 2.0)
 	if travel_enabled and not is_current:
-		draw_circle(pos, radius + 4.0, Color("#5df2a2", 0.44), false, 2.0)
+		ink.draw_circle(pos, radius + 4.0, Color("#5df2a2", 0.44), false, 2.0)
 	var texture := _texture_for_node(node)
 	if texture != null:
 		var icon_rect := Rect2(pos - ICON_SIZE * 0.5, ICON_SIZE)
 		var tint := Color(1.0, 1.0, 1.0, 1.0 if is_current or travel_enabled else alpha)
-		draw_texture_rect(texture, icon_rect, false, tint)
+		ink.draw_texture_rect(texture, icon_rect, false, tint)
 	else:
-		draw_circle(pos, 7.0, color if is_current or travel_enabled else Color(color.r, color.g, color.b, alpha))
+		ink.draw_circle(pos, 7.0, color if is_current or travel_enabled else Color(color.r, color.g, color.b, alpha))
 	if is_current:
 		_draw_current_node_pin(pos)
 
 
 func _draw_current_node_ring(pos: Vector2, radius: float) -> void:
-	var reduce_motion := bool(snapshot.get("reduce_motion", false))
-	var pulse := 0.0
-	if not reduce_motion:
-		pulse = sin(float(Time.get_ticks_msec()) * 0.006) * 0.5 + 0.5
-	draw_circle(pos, radius + 9.0 + pulse * 3.0, Color(CURRENT_MARKER_RING, 0.18 + pulse * 0.12), false, 3.0)
-	draw_circle(pos, radius + 5.0, Color(CURRENT_MARKER_CORE, 0.72), false, 2.0)
-	draw_circle(pos, radius + 1.5, Color("#ffffff", 0.80), false, 1.5)
+	ink.live(func() -> void:
+		var pulse := 0.0 if snapshot.get("reduce_motion", false) else sin(float(Time.get_ticks_msec()) * 0.006) * 0.5 + 0.5
+		ink.draw_circle(pos, radius + 9.0 + pulse * 3.0, Color(CURRENT_MARKER_RING, 0.18 + pulse * 0.12), false, 3.0))
+	ink.draw_circle(pos, radius + 5.0, Color(CURRENT_MARKER_CORE, 0.72), false, 2.0)
+	ink.draw_circle(pos, radius + 1.5, Color("#ffffff", 0.80), false, 1.5)
 
 
 func _draw_destination_node_label(pos: Vector2, node: Dictionary, color: Color) -> void:
@@ -640,13 +654,13 @@ func _draw_destination_node_label(pos: Vector2, node: Dictionary, color: Color) 
 		return
 	var font := ThemeDB.fallback_font
 	var rect := _destination_node_label_rect(pos, node)
-	draw_rect(rect, Color("#05060a", 0.84))
-	draw_rect(rect, Color(color.r, color.g, color.b, 0.76), false, 1.0)
+	ink.draw_rect(rect, Color("#05060a", 0.84))
+	ink.draw_rect(rect, Color(color.r, color.g, color.b, 0.76), false, 1.0)
 	var baseline := rect.position + Vector2(
 		DESTINATION_LABEL_PADDING.x,
 		DESTINATION_LABEL_PADDING.y + font.get_ascent(DESTINATION_LABEL_FONT_SIZE)
 	)
-	draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - DESTINATION_LABEL_PADDING.x * 2.0, DESTINATION_LABEL_FONT_SIZE, Color("#ffffff", 0.92))
+	ink.draw_string(font, baseline, label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - DESTINATION_LABEL_PADDING.x * 2.0, DESTINATION_LABEL_FONT_SIZE, Color("#ffffff", 0.92))
 
 
 func _destination_node_label_rect(pos: Vector2, node: Dictionary) -> Rect2:
@@ -677,9 +691,9 @@ func _destination_node_label(node: Dictionary) -> String:
 
 func _draw_current_node_pin(pos: Vector2) -> void:
 	var pin_tip := pos + Vector2(0.0, MARKER_RADIUS + 15.0)
-	draw_line(pos + Vector2(-5.0, MARKER_RADIUS + 2.0), pin_tip, Color("#ffffff", 0.78), 2.0)
-	draw_line(pos + Vector2(5.0, MARKER_RADIUS + 2.0), pin_tip, Color("#ffffff", 0.78), 2.0)
-	draw_circle(pin_tip, 3.0, CURRENT_MARKER_CORE)
+	ink.draw_line(pos + Vector2(-5.0, MARKER_RADIUS + 2.0), pin_tip, Color("#ffffff", 0.78), 2.0)
+	ink.draw_line(pos + Vector2(5.0, MARKER_RADIUS + 2.0), pin_tip, Color("#ffffff", 0.78), 2.0)
+	ink.draw_circle(pin_tip, 3.0, CURRENT_MARKER_CORE)
 
 
 func _draw_current_node_label(pos: Vector2, node_label: String) -> void:
@@ -688,12 +702,12 @@ func _draw_current_node_label(pos: Vector2, node_label: String) -> void:
 	var label_size := label_rect.size
 	var label := "YOU ARE HERE"
 	var font := ThemeDB.fallback_font
-	draw_rect(label_rect, CURRENT_MARKER_LABEL_BG)
-	draw_rect(label_rect, CURRENT_MARKER_RING, false, 1.5)
-	draw_string(font, label_pos + Vector2(9.0, 15.0), label, HORIZONTAL_ALIGNMENT_LEFT, label_size.x - 18.0, CURRENT_MARKER_LABEL_FONT_SIZE, CURRENT_MARKER_LABEL_TEXT)
+	ink.draw_rect(label_rect, CURRENT_MARKER_LABEL_BG)
+	ink.draw_rect(label_rect, CURRENT_MARKER_RING, false, 1.5)
+	ink.draw_string(font, label_pos + Vector2(9.0, 15.0), label, HORIZONTAL_ALIGNMENT_LEFT, label_size.x - 18.0, CURRENT_MARKER_LABEL_FONT_SIZE, CURRENT_MARKER_LABEL_TEXT)
 	var stop_text := node_label.left(24)
 	if not stop_text.strip_edges().is_empty():
-		draw_string(font, label_pos + Vector2(9.0, 31.0), stop_text, HORIZONTAL_ALIGNMENT_LEFT, 128.0, 9, Color("#b7f8ff", 0.86))
+		ink.draw_string(font, label_pos + Vector2(9.0, 31.0), stop_text, HORIZONTAL_ALIGNMENT_LEFT, 128.0, 9, Color("#b7f8ff", 0.86))
 
 
 func _current_node_label_rect(pos: Vector2) -> Rect2:

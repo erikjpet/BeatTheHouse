@@ -5,8 +5,6 @@ signal practice_exited
 var app: FoundationMain
 var _blackjack_surface_opened := false
 var _abandoned_cabinet_art_paths: Array[String] = []
-var _cabinet_loading_overlay: CenterContainer
-var _cabinet_loading_label: Label
 
 
 func _init(scene: FoundationMain) -> void:
@@ -104,22 +102,22 @@ func enter_game_after_input_guard(clean_game_id: String, clean_state_key: String
 			and app._should_stage_cabinet_open() and not app.game_module_cache.has(clean_game_id) \
 			and _cabinet_is_available(clean_game_id, object_id):
 		if ResourceLoader.has_cached(module_path):
-			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, [], app._game_display_name(clean_game_id))
+			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, [])
 		if not app.script_prewarm_terminal_results.has(module_path):
-			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, load_paths, app._game_display_name(clean_game_id))
+			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, load_paths)
 	if from_room_input and clean_game_id == "blackjack" and not _blackjack_surface_opened \
 			and _cabinet_is_available(clean_game_id, object_id):
 		var script_paths := [] if ResourceLoader.has_cached(module_path) else load_paths
-		return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, script_paths, app._game_display_name(clean_game_id))
+		return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, script_paths)
 	if from_room_input and clean_game_id == "scratch_tickets" \
 			and _cabinet_is_available(clean_game_id, object_id):
 		var scratch_module: GameModule = app.game_module_cache.get(clean_game_id)
 		if scratch_module == null:
 			var script_paths := [] if ResourceLoader.has_cached(module_path) else load_paths
-			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, script_paths, app._game_display_name(clean_game_id))
+			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, script_paths)
 		var art_paths := _cold_scratch_cabinet_art_paths(scratch_module)
 		if not art_paths.is_empty():
-			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, [], app._game_display_name(clean_game_id))
+			return _queue_cabinet_open(clean_game_id, clean_state_key, object_id, [])
 	var game_module := app._game_module_for_id(clean_game_id)
 	if game_module == null:
 		app._show_message("This game is not ready here.")
@@ -181,27 +179,14 @@ func _enter_bound_game(object_id: String, refresh_stale_canvas: bool) -> Diction
 	return result
 
 
-func _queue_cabinet_open(game_id: String, state_key: String, object_id: String, load_paths: Array, display_name: String) -> bool:
+func _queue_cabinet_open(game_id: String, state_key: String, object_id: String, load_paths: Array) -> bool:
 	if app.run_state == null or app.current_game != null or app.current_screen not in [FoundationMain.SCREEN_ENVIRONMENT, FoundationMain.SCREEN_RESULT]:
 		return false
 	app._pending_cabinet_open = {
 		"run": app.run_state, "environment": app.run_state.current_environment, "screen": app.current_screen,
 		"game_id": game_id, "state_key": state_key, "object_id": object_id, "load_paths": load_paths, "step": 0,
-		"first_frame": Engine.get_process_frames() + 2, "simulation_msec": app._environment_simulation_time_msec(),
+		"simulation_msec": app._environment_simulation_time_msec(),
 	}
-	if _cabinet_loading_overlay == null:
-		_cabinet_loading_overlay = CenterContainer.new()
-		_cabinet_loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_cabinet_loading_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var panel := app._panel_container(VisualStyle.DARK_2, VisualStyle.CYAN)
-		_cabinet_loading_label = app._label("", VisualStyle.TYPE_BODY_LARGE)
-		_cabinet_loading_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		panel.add_child(_cabinet_loading_label)
-		_cabinet_loading_overlay.add_child(panel)
-		app.add_child(_cabinet_loading_overlay)
-	_cabinet_loading_label.text = "Opening %s…" % display_name
-	_cabinet_loading_overlay.show()
-	_cabinet_loading_overlay.move_to_front()
 	return true
 
 
@@ -213,8 +198,6 @@ func advance_cabinet_open() -> void:
 	if app.run_state == null or app.run_state != opening["run"] or app.current_screen != opening["screen"] \
 			or app.current_game != null or not is_same(app.run_state.current_environment, opening["environment"]):
 		clear_cabinet_open()
-		return
-	if Engine.get_process_frames() < int(opening["first_frame"]):
 		return
 	var step := int(opening["step"])
 	var load_paths: Array = opening["load_paths"]
@@ -262,8 +245,6 @@ func advance_cabinet_open() -> void:
 		var stage_presentation := game_id == "scratch_tickets" or (game_id == "blackjack" and not _blackjack_surface_opened)
 		if not enter_game_after_input_guard(game_id, str(opening["state_key"]), object_id, false, int(opening.get("prepared_room_revision", 0)), stage_presentation):
 			app._scratch_cabinet_entry_art.clear()
-		elif stage_presentation:
-			_cabinet_loading_overlay.show()
 
 
 func _advance_cabinet_open_presentation(opening: Dictionary) -> void:
@@ -368,8 +349,6 @@ func clear_cabinet_open() -> void:
 			and is_same(app.run_state.current_environment, app._pending_cabinet_open["environment"]):
 		app.environment_clock_epoch_offset_msec += int(app._pending_cabinet_open["simulation_msec"]) - app._environment_simulation_time_msec()
 	app._pending_cabinet_open = {}
-	if is_instance_valid(_cabinet_loading_overlay):
-		_cabinet_loading_overlay.hide()
 
 
 func _recover_stranded_slot_wager_on_entry() -> Dictionary:

@@ -42,6 +42,11 @@ Include the in-game steps and what the player sees.
   A polygon can fail to draw during the roll. The dice still resolve.
 - On Windows, open Bar Dice on the Home TV and win the first hand. The room can announce
   closing time and leave Double on screen without letting you risk the prize.
+- Open the Web game on a slower phone, then press Play as soon as the title
+  room appears. The title can take tens of seconds to appear, followed by another long wait to play.
+- Travel to the Gas Station Casino on Web and play Slot. Starting a spin or
+  autosaving between spins can briefly freeze the cabinet.
+- Confirm the first Roulette spin on Web. The wheel can pause before it starts.
 
 ## Decide (Erik)
 
@@ -75,6 +80,8 @@ Include the in-game steps and what the player sees.
   Forced shutdown can log a worker cleanup error after travel and Continue have finished.
 - Smooth out Windows pauses on Craps throws and payouts.
   The profiler requests a missing roll sound. Playable Practice throws use separate cues.
+- Lower the Web game’s memory use for phones. The title screen holds about 600 MB, mostly game
+  code that loads up front. Load a game’s code when the player first opens it.
 - Fix Gold Card solver routes that stall on Linda’s final tier with small recovery wagers.
 
 ### Player sessions

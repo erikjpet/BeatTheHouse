@@ -33,7 +33,7 @@ static func police_pressure_profile(level_value: int, elapsed_sec: float) -> Dic
 	}
 
 
-static func draw_police_pressure(canvas: CanvasItem, board_size: Vector2, level: int, elapsed_sec: float) -> void:
+static func draw_police_pressure(canvas, board_size: Vector2, level: int, elapsed_sec: float) -> void:
 	var profile := police_pressure_profile(level, elapsed_sec)
 	if not bool(profile.get("visible", false)):
 		return
@@ -81,7 +81,7 @@ static func heat_gain_pulse_strength(elapsed_sec: float) -> float:
 	return pow(1.0 - fade_progress, 1.45)
 
 
-static func _draw_side_band(canvas: CanvasItem, board_size: Vector2, color: Color, alpha: float, left_side: bool) -> void:
+static func _draw_side_band(canvas, board_size: Vector2, color: Color, alpha: float, left_side: bool) -> void:
 	for index in range(5):
 		var width := 18.0 + float(index) * 12.0
 		var band_alpha := alpha * (1.0 - float(index) * 0.16)

@@ -52,6 +52,7 @@ const REVEAL_OFFSET := 4.0
 const RECT_SNAP_EPSILON := 0.25
 
 var canvas: PixelSceneCanvas
+var ink: PaintLayers
 var _compact_info_text_cache: Dictionary = {}
 var _wrapped_info_line_cache: Dictionary = {}
 var _last_drawn_card: Dictionary = {}
@@ -62,10 +63,15 @@ var _badge_hit_entries: Array = []
 var _badge_hover_text := ""
 var _badge_hover_local_position := Vector2.ZERO
 var _action_index := 0
+## The text and size of the open card, kept until something they show changes.
+var _measured_from := 0
+var _measured_lines: Array = []
+var _measured_size := Vector2.ZERO
 
 
 func _init(target: PixelSceneCanvas) -> void:
 	canvas = target
+	ink = target.ink
 
 
 func selection_changed() -> void:
@@ -114,12 +120,12 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 		var base_scale := canvas.board_base_axes
 		var scale := base_scale * canvas.camera_zoom
 		var board_transform := Transform2D(0.0, scale, 0.0, canvas.board_base_offset + canvas.camera_offset)
-		canvas.draw_set_transform_matrix(board_transform * reveal)
+		ink.draw_set_transform_matrix(board_transform * reveal)
 	var title := str(info.get("title", "")).strip_edges()
 	var lines: Array = info.get("lines", [])
 	var font := canvas.get_theme_default_font()
 	var type_text := _player_facing_object_type(interaction_type)
-	var accent := RoomObjectGuide.draw_info_header(canvas, card, title, type_text,
+	var accent := RoomObjectGuide.draw_info_header(ink, card, title, type_text,
 		_object_info_type_width(type_text, font), is_actionable(object_data), opacity, canvas._fit_draw_text)
 	var y := card.position.y + BODY_Y
 	if lines.is_empty():
@@ -127,7 +133,7 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 	var badges := RoomObjects.array_view(object_data.get("attribute_badges", []))
 	if expanded and not badges.is_empty():
 		var badge_entries := _selected_info_badge_entries_for_rect(object_data, card, y)
-		var row_rect := AttributeBadgeRowScript.draw_canvas(canvas, badges, Vector2(card.position.x + PADDING_X, y - BADGE_RAISE), card.size.x - PADDING_X * 2.0, 16, opacity)
+		var row_rect := AttributeBadgeRowScript.draw_canvas(ink, badges, Vector2(card.position.x + PADDING_X, y - BADGE_RAISE), card.size.x - PADDING_X * 2.0, 16, opacity)
 		for badge: Dictionary in badge_entries:
 			var badge_rect: Rect2 = badge.get("rect", Rect2())
 			badge["rect"] = reveal * badge_rect
@@ -141,7 +147,7 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 	for line in lines:
 		if y > body_bottom:
 			break
-		canvas.draw_string(font, Vector2(card.position.x + PADDING_X, y), canvas._fit_draw_text(str(line), font, 9, card.size.x - PADDING_X * 2.0), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - PADDING_X * 2.0, 9, Color(VisualStyle.SOFT, VisualStyle.SOFT.a * opacity))
+		ink.draw_string(font, Vector2(card.position.x + PADDING_X, y), canvas._fit_draw_text(str(line), font, 9, card.size.x - PADDING_X * 2.0), HORIZONTAL_ALIGNMENT_LEFT, card.size.x - PADDING_X * 2.0, 9, Color(VisualStyle.SOFT, VisualStyle.SOFT.a * opacity))
 		y += LINE_HEIGHT
 	if _selected_info_has_action_button(object_data):
 		var mouse_board_position := reveal.affine_inverse() * canvas._local_to_board_position(canvas.get_local_mouse_position())
@@ -154,10 +160,10 @@ func _draw_room_info_card(info: Dictionary, card: Rect2, opacity: float, reveal:
 			var selected := bool(entry.get("selected", false))
 			var is_inline := bool(entry.get("inline", false))
 			var label := canvas._fit_draw_text(str(entry.get("label", "")), font, 11 if is_inline else 9, button_rect.size.x - 8.0)
-			RoomObjectGuide.draw_info_action(canvas, button_rect, label, accent, hovered, selected, is_inline, opacity)
+			RoomObjectGuide.draw_info_action(ink, button_rect, label, accent, hovered, selected, is_inline, opacity)
 			var detail := str(entry.get("detail", "")).strip_edges()
 			if not detail.is_empty() and detail_rect.size.x > 0.0 and detail_rect.size.y > 0.0:
-				canvas.draw_multiline_string(font, detail_rect.position + Vector2(0.0, 9.0), detail, HORIZONTAL_ALIGNMENT_CENTER, detail_rect.size.x, 8, INLINE_ACTION_DETAIL_MAX_LINES, Color(VisualStyle.SOFT.r, VisualStyle.SOFT.g, VisualStyle.SOFT.b, 0.86 * opacity), TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+				ink.draw_multiline_string(font, detail_rect.position + Vector2(0.0, 9.0), detail, HORIZONTAL_ALIGNMENT_CENTER, detail_rect.size.x, 8, INLINE_ACTION_DETAIL_MAX_LINES, Color(VisualStyle.SOFT.r, VisualStyle.SOFT.g, VisualStyle.SOFT.b, 0.86 * opacity), TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
 	if reveal != Transform2D.IDENTITY:
 		canvas._scale_canvas()
 	if current:
@@ -175,9 +181,9 @@ func _draw_selected_info_badge_hover_text(font: Font, opacity: float) -> void:
 		rect.position.x = maxf(4.0, canvas.room_board_size.x - 4.0 - rect.size.x)
 	if rect.end.y > VisualStyle.ENVIRONMENT_BOARD_SIZE.y - 4.0:
 		rect.position.y = maxf(4.0, mouse_board_position.y - rect.size.y - 10.0)
-	canvas.draw_rect(rect, Color(0.0, 0.0, 0.0, 0.90 * opacity))
-	canvas.draw_rect(rect, Color(VisualStyle.CYAN.r, VisualStyle.CYAN.g, VisualStyle.CYAN.b, 0.86 * opacity), false, 1.0)
-	canvas.draw_string(font, rect.position + Vector2(5.0, 12.5), canvas._fit_draw_text(text, font, 9, rect.size.x - 10.0), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 10.0, 9, Color(VisualStyle.WHITE, VisualStyle.WHITE.a * opacity))
+	ink.draw_rect(rect, Color(0.0, 0.0, 0.0, 0.90 * opacity))
+	ink.draw_rect(rect, Color(VisualStyle.CYAN.r, VisualStyle.CYAN.g, VisualStyle.CYAN.b, 0.86 * opacity), false, 1.0)
+	ink.draw_string(font, rect.position + Vector2(5.0, 12.5), canvas._fit_draw_text(text, font, 9, rect.size.x - 10.0), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 10.0, 9, Color(VisualStyle.WHITE, VisualStyle.WHITE.a * opacity))
 
 
 func advance(delta: float) -> void:
@@ -268,7 +274,7 @@ func warm_layout_cache(object_data: Dictionary) -> void:
 	var object_rect := canvas._natural_model_rect_for_object(object_data)
 	if object_rect.size.x <= 0.0 or object_rect.size.y <= 0.0:
 		return
-	_object_info_rect(object_rect, title, lines, str(object_data.get("type", "item")), object_data)
+	measure(title, lines, str(object_data.get("type", "item")), _card_bounds(), object_data)
 
 
 func snapshot() -> Dictionary:
@@ -314,7 +320,13 @@ func selection() -> Dictionary:
 		return {}
 	var title := str(object_data.get("label", "")).strip_edges()
 	var expanded := true
-	var lines := body_lines(object_data)
+	var bounds := _card_bounds()
+	var shown := hash([object_data, bounds.size, canvas.small_screen_mode, canvas.get_theme_default_font()])
+	if shown != _measured_from:
+		_measured_from = shown
+		_measured_lines = body_lines(object_data)
+		_measured_size = measure(title, _measured_lines, str(object_data.get("type", "item")), bounds, object_data, expanded)
+	var lines := _measured_lines
 	if title.is_empty() and lines.is_empty():
 		return {}
 	var object_rect := canvas._natural_model_rect_for_object(object_data)
@@ -324,7 +336,7 @@ func selection() -> Dictionary:
 		"title": title,
 		"lines": lines,
 		"expanded": expanded,
-		"rect": _object_info_rect(object_rect, title, lines, str(object_data.get("type", "item")), object_data, expanded),
+		"rect": rect_for_visible(object_rect, _measured_size, bounds),
 		"object_rect": object_rect,
 	}
 
@@ -881,7 +893,7 @@ func hover_badge(local_position: Vector2) -> bool:
 		return true
 	if not _badge_hover_text.is_empty():
 		_badge_hover_text = ""
-		canvas.queue_redraw()
+		canvas.repaint()
 	return false
 
 
@@ -956,12 +968,12 @@ func _compact_info_text(text: String) -> String:
 	return compact
 
 
-func _object_info_rect(object_rect: Rect2, title: String, lines: Array, object_type: String, object_data: Dictionary = {}, include_details: bool = true) -> Rect2:
+## The part of the room a card may cover.
+func _card_bounds() -> Rect2:
 	var visible_rect := canvas._visible_board_rect().grow(-PixelSceneCanvas.OBJECT_LAYOUT_MARGIN)
 	if visible_rect.size.x <= 0.0 or visible_rect.size.y <= 0.0:
 		visible_rect = Rect2(Vector2(PixelSceneCanvas.OBJECT_LAYOUT_MARGIN, PixelSceneCanvas.OBJECT_LAYOUT_MARGIN), canvas.room_board_size - Vector2(PixelSceneCanvas.OBJECT_LAYOUT_MARGIN * 2.0, PixelSceneCanvas.OBJECT_LAYOUT_MARGIN * 2.0))
-	var card_size := measure(title, lines, object_type, visible_rect, object_data, include_details)
-	return rect_for_visible(object_rect, card_size, visible_rect)
+	return visible_rect
 
 
 func rect_for_visible(object_rect: Rect2, card_size: Vector2, visible_rect: Rect2) -> Rect2:

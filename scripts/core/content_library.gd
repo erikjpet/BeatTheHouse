@@ -33,6 +33,27 @@ const MUSIC_MANIFEST_PATH := "res://data/audio/music_manifest.json"
 const TUTORIAL_LESSONS_PATH := "res://data/tutorial/lessons.json"
 const TOWN_CONDITIONS_PATH := "res://data/town/conditions.json"
 const CHARACTER_CHAINS_PATH := "res://data/story/character_chains.json"
+const CONTENT_PACKS := [
+	[&"environment_archetypes", ENVIRONMENT_ARCHETYPES_PATH, true],
+	[&"environment_scenarios", ENVIRONMENT_SCENARIOS_PATH, true],
+	[&"scenario_sequence_catalog", ENVIRONMENT_SCENARIO_SEQUENCES_PATH, true],
+	[&"games", GAMES_PATH, true],
+	[&"scratch_ticket_types", SCRATCH_TICKETS_PATH, true],
+	[&"items", ITEMS_PATH, true],
+	[&"content_groups", CONTENT_GROUPS_PATH, true],
+	[&"events", EVENTS_PATH, true],
+	[&"dialogues", DIALOGUES_PATH, true],
+	[&"characters", CHARACTERS_PATH, true],
+	[&"character_pools", CHARACTER_POOLS_PATH, true],
+	[&"challenges", CHALLENGES_PATH, false],
+	[&"lenders", LENDERS_PATH, false],
+	[&"services", SERVICES_PATH, false],
+	[&"travel_routes", TRAVEL_ROUTES_PATH, false],
+	[&"music_tracks", MUSIC_MANIFEST_PATH, false],
+	[&"tutorial_lessons", TUTORIAL_LESSONS_PATH, true],
+	[&"town_conditions", TOWN_CONDITIONS_PATH, true],
+	[&"character_chains", CHARACTER_CHAINS_PATH, true],
+]
 const MUSIC_ASSET_ROOT := "res://assets/audio/music"
 const MUSIC_WEB_ASSET_ROOT := "res://assets/audio/music_web"
 const CRT_TITLE_TRACK_ID := "crt_title_v3"
@@ -91,37 +112,66 @@ var _load_pack_timings: Array = []
 var _validated_scenario_definition_cache: Dictionary = {}
 var _runtime_validated_scenario_definition_cache: Dictionary = {}
 var _fully_loaded := false
+var _next_content_pack := 0
+var _content_parse_usec := 0
 
 
 func load(run_validation: bool = true) -> Dictionary:
-	var load_started_usec := Time.get_ticks_usec()
+	begin_content_load()
+	while _next_content_pack < CONTENT_PACKS.size():
+		_parse_next_content_pack()
+	_finish_content_load(run_validation)
+	return _content_packs()
+
+
+func begin_content_load() -> void:
 	_validated_scenario_definition_cache.clear()
 	_runtime_validated_scenario_definition_cache.clear()
 	_load_errors = []
 	_load_pack_timings = []
 	validation_complete = false
-	environment_archetypes = _load_array(ENVIRONMENT_ARCHETYPES_PATH, true)
-	environment_scenarios = _load_dictionary(ENVIRONMENT_SCENARIOS_PATH, true)
-	scenario_sequence_catalog = ScenarioSequenceCatalogScript.load_catalog(ENVIRONMENT_SCENARIO_SEQUENCES_PATH)
-	for failure_value in scenario_sequence_catalog.get("failures", []):
-		_load_errors.append(str(failure_value))
-	games = _load_array(GAMES_PATH, true)
-	scratch_ticket_types = _load_array(SCRATCH_TICKETS_PATH, true)
-	items = _load_array(ITEMS_PATH, true)
-	content_groups = _load_array(CONTENT_GROUPS_PATH, true)
-	events = _normalize_event_definitions(_load_array(EVENTS_PATH, true))
-	dialogues = _normalize_dialogue_definitions(_load_array(DIALOGUES_PATH, true))
-	characters = _load_array(CHARACTERS_PATH, true)
-	character_pools = _load_array(CHARACTER_POOLS_PATH, true)
-	challenges = _load_array(CHALLENGES_PATH, false)
-	lenders = _load_array(LENDERS_PATH, false)
-	services = _load_array(SERVICES_PATH, false)
-	travel_routes = _load_array(TRAVEL_ROUTES_PATH, false)
-	music_tracks = _load_array(MUSIC_MANIFEST_PATH, false)
-	tutorial_lessons = _load_array(TUTORIAL_LESSONS_PATH, true)
-	var town_condition_entries := _load_array(TOWN_CONDITIONS_PATH, true)
-	town_conditions = town_condition_entries[0] if not town_condition_entries.is_empty() and typeof(town_condition_entries[0]) == TYPE_DICTIONARY else {}
-	character_chains = _load_dictionary(CHARACTER_CHAINS_PATH, true)
+	_fully_loaded = false
+	_next_content_pack = 0
+	_content_parse_usec = 0
+
+
+func advance_content_load() -> bool:
+	if _fully_loaded:
+		return true
+	if _next_content_pack < CONTENT_PACKS.size():
+		_parse_next_content_pack()
+		return false
+	_finish_content_load(false)
+	return true
+
+
+func _parse_next_content_pack() -> void:
+	var started_usec := Time.get_ticks_usec()
+	var entry: Array = CONTENT_PACKS[_next_content_pack]
+	var property: StringName = entry[0]
+	var path: String = entry[1]
+	var required: bool = entry[2]
+	match property:
+		&"scenario_sequence_catalog":
+			scenario_sequence_catalog = ScenarioSequenceCatalogScript.load_catalog(path)
+			for failure_value in scenario_sequence_catalog.get("failures", []):
+				_load_errors.append(str(failure_value))
+		&"environment_scenarios", &"character_chains":
+			set(property, _load_dictionary(path, required))
+		&"events":
+			events = _normalize_event_definitions(_load_array(path, required))
+		&"dialogues":
+			dialogues = _normalize_dialogue_definitions(_load_array(path, required))
+		&"town_conditions":
+			var entries := _load_array(path, required)
+			town_conditions = entries[0] if not entries.is_empty() and typeof(entries[0]) == TYPE_DICTIONARY else {}
+		_:
+			set(property, _load_array(path, required))
+	_next_content_pack += 1
+	_content_parse_usec += Time.get_ticks_usec() - started_usec
+
+
+func _finish_content_load(run_validation: bool) -> void:
 	var parse_complete_usec := Time.get_ticks_usec()
 	rebuild_content_indexes()
 	var index_complete_usec := Time.get_ticks_usec()
@@ -146,8 +196,8 @@ func load(run_validation: bool = true) -> Dictionary:
 					_canonical_runtime_scenario_definition(definition)
 	var validate_complete_usec := Time.get_ticks_usec()
 	_load_timing = {
-		"total_ms": _elapsed_ms(load_started_usec, validate_complete_usec),
-		"parse_ms": _elapsed_ms(load_started_usec, parse_complete_usec),
+		"total_ms": _elapsed_ms(0, _content_parse_usec + validate_complete_usec - parse_complete_usec),
+		"parse_ms": _elapsed_ms(0, _content_parse_usec),
 		"index_ms": _elapsed_ms(parse_complete_usec, index_complete_usec),
 		"validate_ms": _elapsed_ms(index_complete_usec, validate_complete_usec) if run_validation else 0.0,
 		"validation_deferred": not run_validation,
@@ -155,7 +205,6 @@ func load(run_validation: bool = true) -> Dictionary:
 		"packs": _load_pack_timings.duplicate(true),
 	}
 	_fully_loaded = true
-	return _content_packs()
 
 
 func _content_packs() -> Dictionary:
@@ -749,11 +798,13 @@ func scenario(scenario_id: String) -> Dictionary:
 
 
 func _scenario_readonly(scenario_id: String) -> Dictionary:
-	if not validation_complete or not validation_errors.is_empty():
-		return scenario(scenario_id)
 	var wanted := scenario_id.strip_edges()
 	if wanted.is_empty():
 		return {}
+	if not validation_complete and _runtime_validated_scenario_definition_cache.has(wanted):
+		return _runtime_validated_scenario_definition_cache[wanted]
+	if not validation_complete or not validation_errors.is_empty():
+		return scenario(wanted)
 	if _validated_scenario_definition_cache.has(wanted):
 		return _validated_scenario_definition_cache.get(wanted, {})
 	for pool_value in environment_scenarios.values():

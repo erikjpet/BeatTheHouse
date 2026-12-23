@@ -78,7 +78,7 @@ static func room_zoom(area: Rect2, pile_data: Pile) -> float:
 	return minf(field.size.x/pile_data.width,field.size.y/Pile.HEIGHT)
 
 
-static func draw_surface(canvas: CanvasItem, area: Rect2, pile_data: Pile, zoom: float, active := -1, hovered := -1, labels := false) -> void:
+static func draw_surface(canvas, area: Rect2, pile_data: Pile, zoom: float, active := -1, hovered := -1, labels := false) -> void:
 	var field := stock_area(area)
 	var lip := area.end.y-field.end.y
 	var x := area.position.x

@@ -8,6 +8,7 @@ var room_recovery_identity := ""
 var crew_room_recovery_button: Button
 var room_recovery_map_button: Button
 var rendered_environment_snapshot_signature := PackedByteArray()
+var _rendered_room_signature := PackedByteArray()
 
 
 func _init(scene: FoundationMain) -> void:
@@ -368,7 +369,7 @@ func recover_crew_room_exit() -> bool:
 	return bool(result.get("ok", false))
 
 
-func render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}, prepared_game_snapshot: Variant = null) -> void:
+func render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {}, prepared_game_snapshot: Variant = null, keep_room_view: bool = false) -> void:
 	var terminal_report := app._is_failure_screen() or app._is_victory_screen()
 	var game_visible := app._is_game_focus_mode() and not terminal_report
 	var environment_visible := not terminal_report and (not game_visible or app.current_game.uses_room_focus())
@@ -379,7 +380,11 @@ func render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {},
 		var observers: Array = app.run_state.current_environment.get("room_observers", {}).values() if app.run_state != null else []
 		app.environment_canvas.room_observer = game_snapshot.get("room_observer", observers.front() if not observers.is_empty() and environment_visible else {})
 		app.environment_canvas.focused_game_object = app.room_focus_stage.object_id if app.room_focus_stage != null and (game_visible or app.room_focus_stage.object_id == "sal_ticket_machine") else ""
-	if app.environment_canvas != null and environment_visible:
+	if keep_room_view and app.environment_canvas != null:
+		var result := app.report_view.recent_result_snapshot()
+		app.environment_canvas.apply_room_feedback(app.EnvironmentInteractionViewModelScript.room_feedback(
+			app.run_state, result, app.report_view.outcome_object_id(result), app.report_view.outcome_message(result)))
+	elif app.environment_canvas != null and environment_visible:
 		if prepared_environment_snapshot.is_empty():
 			render_environment_canvas_snapshot()
 		else:
@@ -532,6 +537,7 @@ func _apply_environment_canvas_snapshot(snapshot: Dictionary) -> void:
 	if app.environment_canvas.environment_id == "punchline_back_room":
 		app.environment_canvas.update_ticket_monitors(app.run_state)
 	rendered_environment_snapshot_signature = environment_snapshot_signature()
+	_rendered_room_signature = app.EnvironmentInteractionViewModelScript.room_signature(app.run_state)
 	app.rendered_character_offer_presence_stamp = app._character_offer_visible_cache_stamp()
 
 
@@ -539,6 +545,13 @@ func environment_canvas_snapshot_is_stale() -> bool:
 	if app.environment_canvas == null or app.run_state == null:
 		return false
 	return rendered_environment_snapshot_signature != environment_snapshot_signature()
+
+
+## Whether the room behind an open table still shows the right people and things.
+func room_view_is_current() -> bool:
+	return app.run_state != null and not app.run_state.is_terminal() and not _rendered_room_signature.is_empty() \
+		and app._room_catalog_owner == current_room_catalog_owner() \
+		and _rendered_room_signature == app.EnvironmentInteractionViewModelScript.room_signature(app.run_state)
 
 
 func environment_snapshot_signature() -> PackedByteArray:

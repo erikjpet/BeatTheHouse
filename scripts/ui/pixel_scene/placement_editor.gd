@@ -9,6 +9,7 @@ const DRAG_REDRAW_INTERVAL_MSEC := 33
 signal placement_changed
 
 var canvas: PixelSceneCanvas
+var ink: PaintLayers
 var slot_model: PlacementSlots
 var placement_dragging := false
 var _drag_redraw_pending := false
@@ -35,6 +36,7 @@ var placement_authority_dirty := false
 
 func _init(target: PixelSceneCanvas, slot_model_ref: PlacementSlots) -> void:
 	canvas = target
+	ink = target.ink
 	slot_model = slot_model_ref
 
 
@@ -50,7 +52,7 @@ func clear_slot_preview(refresh_panel: bool = true, redraw: bool = true) -> void
 	if refresh_panel:
 		placement_changed.emit()
 	if redraw:
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func clear_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
@@ -64,7 +66,7 @@ func clear_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
 	if refresh_panel:
 		placement_changed.emit()
 	if redraw:
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func prune_hidden_slot_selection(clear_hover: bool = false) -> void:
@@ -130,7 +132,7 @@ func _accept_slot_change(request: Dictionary) -> void:
 	_record_placement_undo(request)
 	slot_model.invalidate_geometry()
 	placement_changed.emit()
-	canvas.queue_redraw()
+	canvas.repaint()
 
 
 func cancel_active_placement_preview() -> void:
@@ -193,7 +195,7 @@ func reset_active_placement() -> void:
 	elif canvas.environment_snapshot_render_generation == render_generation:
 		slot_model.invalidate_geometry()
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func _has_preview(editing_slot: bool) -> bool:
@@ -228,7 +230,7 @@ func _refresh_after_write(render_generation: int, editing_slot: bool) -> void:
 		capture_slot_scene_object_baseline()
 	placement_changed.emit()
 	if editing_slot:
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func export_active_placement_report() -> void:
@@ -275,7 +277,7 @@ func save_current_slot_layout(load_next_missing: bool = false) -> void:
 	canvas.developer_layout_save_requested.emit(request)
 	if _layout_save_failed(request):
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 		return
 	if not load_next_missing:
 		_record_placement_undo(request)
@@ -286,7 +288,7 @@ func save_current_slot_layout(load_next_missing: bool = false) -> void:
 		if apply_slot_positions():
 			capture_slot_scene_object_baseline()
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func _layout_save_failed(request: Dictionary) -> bool:
@@ -453,7 +455,7 @@ func undo_placement_change() -> void:
 		slot_model.invalidate_geometry()
 		apply_slot_positions()
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func handle_placement_safe_exit_input(event: InputEvent) -> bool:
@@ -606,7 +608,7 @@ func _hover_slot(local_position: Vector2) -> void:
 				if known_claimants.size() > shown_claimants.size():
 					canvas.tooltip_text += " +%d" % (known_claimants.size() - shown_claimants.size())
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 
 
 func _object_id_at_local_position(local_position: Vector2) -> String:
@@ -750,7 +752,7 @@ func apply_saved_placement(request: Dictionary) -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		size = _edit_rect_for_object(object_data).size
 	_set_preview_object_rect(Rect2(position_value as Vector2, size))
-	canvas.queue_redraw()
+	canvas.repaint()
 
 
 func _begin_slot_placement_drag(local_position: Vector2) -> void:
@@ -760,7 +762,7 @@ func _begin_slot_placement_drag(local_position: Vector2) -> void:
 		slot_model.slot_selected_id = ""
 		slot_model.slot_hovered_id = ""
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 		return
 	if slot_id != slot_model.slot_selected_id:
 		finish_slot_placement_edit()
@@ -774,7 +776,7 @@ func _begin_slot_placement_drag(local_position: Vector2) -> void:
 		slot_model.slot_selected_id = slot_id
 		slot_model.slot_hovered_id = slot_id
 		placement_changed.emit()
-		canvas.queue_redraw()
+		canvas.repaint()
 		return
 	_slot_original_rect = slot_model.rect_for_slot(slot)
 	slot_model.slot_pending_rect = _slot_original_rect
@@ -782,7 +784,7 @@ func _begin_slot_placement_drag(local_position: Vector2) -> void:
 	_slot_drag_offset = canvas._local_to_placement_position(local_position) - _slot_original_rect.position
 	slot_dragging = true
 	_validate_slot_placement_preview()
-	canvas.queue_redraw()
+	canvas.repaint()
 
 
 func _update_slot_placement_preview(top_left: Vector2) -> void:
@@ -814,7 +816,7 @@ func flush_drag_redraw() -> void:
 		return
 	_drag_redraw_pending = false
 	_drag_last_redraw_msec = now_msec
-	canvas.queue_redraw()
+	canvas.repaint()
 
 
 func _validate_slot_placement_preview(refresh_panel: bool = true) -> void:
@@ -948,8 +950,8 @@ func draw_placement_outline() -> void:
 	var color := VisualStyle.CYAN
 	if placement_pending_rect.has_area():
 		color = VisualStyle.TEAL if placement_valid else VisualStyle.HOT
-	canvas.draw_rect(rect.grow(3.0), color, false, 3.0)
-	canvas.draw_circle(rect.position, 4.0, color)
+	ink.draw_rect(rect.grow(3.0), color, false, 3.0)
+	ink.draw_circle(rect.position, 4.0, color)
 
 
 func draw_slot_overlay() -> void:
@@ -980,13 +982,13 @@ func draw_slot_overlay() -> void:
 		var fill_alpha := 0.08 if not editable else (0.19 if occupied else 0.10)
 		if selected:
 			fill_alpha = 0.30
-		canvas.draw_rect(rect, Color(color.r, color.g, color.b, fill_alpha), true)
-		canvas.draw_rect(rect, Color(color.r, color.g, color.b, 0.96), false, 3.0 if selected else 1.5)
+		ink.draw_rect(rect, Color(color.r, color.g, color.b, fill_alpha), true)
+		ink.draw_rect(rect, Color(color.r, color.g, color.b, 0.96), false, 3.0 if selected else 1.5)
 		var center := rect.get_center()
-		canvas.draw_line(center - Vector2(5.0, 0.0), center + Vector2(5.0, 0.0), color, 1.0)
-		canvas.draw_line(center - Vector2(0.0, 5.0), center + Vector2(0.0, 5.0), color, 1.0)
+		ink.draw_line(center - Vector2(5.0, 0.0), center + Vector2(5.0, 0.0), color, 1.0)
+		ink.draw_line(center - Vector2(0.0, 5.0), center + Vector2(0.0, 5.0), color, 1.0)
 		if occupied:
-			canvas.draw_circle(center, 3.0, color)
+			ink.draw_circle(center, 3.0, color)
 		if not selected and not hovered:
 			continue
 		var label_width := maxf(112.0, minf(200.0, maxf(rect.size.x, 160.0)))
@@ -1003,11 +1005,11 @@ func draw_slot_overlay() -> void:
 			Vector2(clampf(rect.position.x, 0.0, canvas.room_board_size.x - label_width), label_y),
 			Vector2(label_width, label_height)
 		)
-		canvas.draw_rect(label_rect, Color(VisualStyle.DARK.r, VisualStyle.DARK.g, VisualStyle.DARK.b, 0.88), true)
+		ink.draw_rect(label_rect, Color(VisualStyle.DARK.r, VisualStyle.DARK.g, VisualStyle.DARK.b, 0.88), true)
 		for line_index in range(label_lines.size()):
 			var line_color := color if line_index < primary_lines.size() else VisualStyle.SOFT
 			var line_font_size := 8 if line_index < primary_lines.size() else 7
-			canvas.draw_string(
+			ink.draw_string(
 				font,
 				label_rect.position + Vector2(3.0, 9.0 + float(line_index) * label_line_height),
 				label_lines[line_index],

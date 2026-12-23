@@ -12,7 +12,7 @@ const CREAM := Color("#fff2cc")
 const BLUE := Color("#57bac7")
 
 
-static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, high_contrast: bool) -> bool:
+static func draw(canvas, rect: Rect2, object_data: Dictionary, high_contrast: bool) -> bool:
 	match str(object_data.get("stable_object_id", "")):
 		ROPE:
 			_draw_rope(canvas, rect, high_contrast)
@@ -24,7 +24,7 @@ static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, high_
 	return true
 
 
-static func _draw_rope(canvas: CanvasItem, rect: Rect2, high_contrast: bool) -> void:
+static func _draw_rope(canvas, rect: Rect2, high_contrast: bool) -> void:
 	var left := rect.position + rect.size * Vector2(0.16, 0.31)
 	var right := rect.position + rect.size * Vector2(0.84, 0.31)
 	var center := (left + right) * 0.5 + Vector2(0, rect.size.y * 0.19)
@@ -49,7 +49,7 @@ static func _draw_rope(canvas: CanvasItem, rect: Rect2, high_contrast: bool) -> 
 	canvas.draw_line(pennant.position + Vector2(7, 3), pennant.end - Vector2(7, 3), CREAM, 1)
 
 
-static func _draw_carts(canvas: CanvasItem, rect: Rect2, parked: bool, high_contrast: bool) -> void:
+static func _draw_carts(canvas, rect: Rect2, parked: bool, high_contrast: bool) -> void:
 	var cart_size := rect.size * Vector2(0.39 if parked else 0.45, 0.49)
 	var left := rect.position + rect.size * Vector2(0.03, 0.47 if parked else 0.23)
 	var right := Vector2(rect.end.x - cart_size.x - rect.size.x * 0.03, rect.position.y + rect.size.y * (0.17 if parked else 0.23))
@@ -62,7 +62,7 @@ static func _draw_carts(canvas: CanvasItem, rect: Rect2, parked: bool, high_cont
 		canvas.draw_line(center + Vector2(-3, 3), center + Vector2(3, -3), CREAM, 2)
 
 
-static func _draw_cart(canvas: CanvasItem, rect: Rect2, cloth: Color, direction: float) -> void:
+static func _draw_cart(canvas, rect: Rect2, cloth: Color, direction: float) -> void:
 	var base := rect.end.y - 2
 	var handle := Vector2(rect.get_center().x + direction * rect.size.x * 0.43, rect.position.y + 1)
 	canvas.draw_line(handle, handle + Vector2(direction * 3, -4), INK, 5)

@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Cabinets open without a loading banner. Travel arrivals and the scratch mat reuse more of their drawing work while the clips and foil animations play.
+
 - Rourke’s five-trick challenge and Endless Rush now draw from 24 games. Follow a switched cup, scratch through foil, steal a late roulette bet or hold a claw through the lift. Carried gear still helps once before the search. Both modes now play the music and move sounds from the web prototypes.
 
 - Each Coin Pusher has a Rules button and a live guide. Vault Drop marks key pieces on the pile, counts them separately from full keys, and shows which door you can open and where the reward goes.
@@ -49,6 +51,8 @@ All notable public release changes for Beat the House are recorded here.
 - Seated games keep their original proportions on wide screens. Table artwork reaches both edges of the game frame while bets and controls stay centered. Blackjack, Baccarat and Back-Room Hold'em have gentler curves along the table edges.
 - Roulette, Bar Dice and Craps keep the room in view like Blackjack.
 - The Crystal Ball can point out a free pickup, useful conversation or hidden route before you leave a room. Open it to see the optional tip alongside your travel goal.
+- Rooms, tables, the menu and Home run smoother and use less battery. The picture is unchanged. Art that stands still stays on the graphics chip, and a still screen no longer redraws itself.
+- Holding cards, changing a bet and finishing a payout respond faster. Blackjack no longer waits after the last card if you paused during the visit.
 
 ## 0.7.0 – playtest build
 

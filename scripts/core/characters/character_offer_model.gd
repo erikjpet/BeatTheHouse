@@ -9,6 +9,7 @@ const DATA_PATH := "res://data/environments/character_offers.json"
 const ARCHETYPES_PATH := "res://data/environments/archetypes.json"
 
 static var _definitions: Array = []
+static var _characters: Dictionary = {}
 static var _archetypes: Dictionary = {}
 
 
@@ -153,13 +154,13 @@ static func _present(offer: Dictionary, environment: Dictionary) -> bool:
 
 
 static func _character_definitions() -> Dictionary:
-	var characters := {}
-	for offer in _definitions_readonly():
-		var character_id := str(offer.get("character_id", ""))
-		if not characters.has(character_id):
-			characters[character_id] = []
-		characters[character_id].append(offer)
-	return characters
+	if _characters.is_empty():
+		for offer in _definitions_readonly():
+			var character_id := str(offer.get("character_id", ""))
+			if not _characters.has(character_id):
+				_characters[character_id] = []
+			_characters[character_id].append(offer)
+	return _characters
 
 
 # Eligibility changes within a visit never reroll.

@@ -41,6 +41,7 @@ class PortraitModel:
 	var animation_redraw_count := 0
 	var animation_active := false
 	var reduce_motion := false
+	var ink := PaintLayers.new()
 
 	func _ready() -> void:
 		set_process(false)
@@ -76,8 +77,10 @@ class PortraitModel:
 		queue_redraw()
 
 	func _draw() -> void:
+		ink.begin(self, Rect2(Vector2.ZERO, size))
 		if TalkDock.is_matchbook_speaker(speaker):
 			_draw_matchbook()
+			ink.finish()
 			return
 		var portrait_count := clampi(int(speaker.get("portrait_count", 1)), 1, 3)
 		if portrait_count > 1:
@@ -86,40 +89,41 @@ class PortraitModel:
 			_draw_faceless_silhouette()
 		else:
 			_draw_visible_speaker()
+		ink.finish()
 
 	# Rourke is elsewhere. Show what he sent, open, with one match missing.
 	func _draw_matchbook() -> void:
 		var unit := minf(size.x / 56.0, size.y / 84.0)
 		var sway := 0.0 if reduce_motion else sin(animation_clock * 1.7)
 		var center := Vector2(size.x * 0.5, size.y - (36.0 - sway * 0.8) * unit)
-		draw_set_transform(center, -0.07 + sway * 0.012, Vector2.ONE * unit)
+		ink.draw_set_transform(center, -0.07 + sway * 0.012, Vector2.ONE * unit)
 		var outline := Color("#17151f")
 		var red := Color("#a3222f")
 		var gold := Color("#d9ab4e")
-		draw_rect(Rect2(-21, -43, 42, 74), outline)
-		draw_rect(Rect2(-19, -41, 38, 70), red)
-		draw_rect(Rect2(-19, -41, 38, 33), Color("#f1e3c4"))
-		draw_rect(Rect2(-19, -10, 38, 2), Color("#cfad7c"))
-		draw_rect(Rect2(-18, -8, 36, 17), Color("#39232a"))
+		ink.draw_rect(Rect2(-21, -43, 42, 74), outline)
+		ink.draw_rect(Rect2(-19, -41, 38, 70), red)
+		ink.draw_rect(Rect2(-19, -41, 38, 33), Color("#f1e3c4"))
+		ink.draw_rect(Rect2(-19, -10, 38, 2), Color("#cfad7c"))
+		ink.draw_rect(Rect2(-18, -8, 36, 17), Color("#39232a"))
 		for line in 4:
-			draw_rect(Rect2(-14, -35 + line * 6, [27, 24, 28, 9][line], 1.5), Color("#4a3b45"))
+			ink.draw_rect(Rect2(-14, -35 + line * 6, [27, 24, 28, 9][line], 1.5), Color("#4a3b45"))
 		for stick in 6:
 			var x := -15.0 + stick * 5.4
 			if stick == 4:
-				draw_rect(Rect2(x, 6, 3, 4), Color("#dcc08c"))
+				ink.draw_rect(Rect2(x, 6, 3, 4), Color("#dcc08c"))
 				continue
-			draw_rect(Rect2(x, -7, 3, 20), Color("#dcc08c"))
-			draw_rect(Rect2(x - 0.5, -7, 4, 5), Color("#df4140"))
-			draw_rect(Rect2(x, -7, 2, 1), Color("#ff9870"))
-		draw_rect(Rect2(-19, 9, 38, 20), red)
-		draw_rect(Rect2(-19, 9, 38, 2), Color("#cf3b46"))
-		draw_rect(Rect2(-19, 24, 38, 3), Color("#3a2a30"))
-		draw_colored_polygon(PackedVector2Array([
+			ink.draw_rect(Rect2(x, -7, 3, 20), Color("#dcc08c"))
+			ink.draw_rect(Rect2(x - 0.5, -7, 4, 5), Color("#df4140"))
+			ink.draw_rect(Rect2(x, -7, 2, 1), Color("#ff9870"))
+		ink.draw_rect(Rect2(-19, 9, 38, 20), red)
+		ink.draw_rect(Rect2(-19, 9, 38, 2), Color("#cf3b46"))
+		ink.draw_rect(Rect2(-19, 24, 38, 3), Color("#3a2a30"))
+		ink.draw_colored_polygon(PackedVector2Array([
 			Vector2(-7, 21), Vector2(-8, 13), Vector2(-3.5, 17), Vector2(0, 12),
 			Vector2(3.5, 17), Vector2(8, 13), Vector2(7, 21),
 		]), gold)
-		draw_rect(Rect2(-4, 25, 8, 1), Color("#c0afa1"))
-		draw_set_transform(Vector2.ZERO)
+		ink.draw_rect(Rect2(-4, 25, 8, 1), Color("#c0afa1"))
+		ink.draw_set_transform(Vector2.ZERO)
 
 	func _draw_visible_speaker() -> void:
 		var members: Array = speaker.get("members", []) if typeof(speaker.get("members", [])) == TYPE_ARRAY else []
@@ -128,7 +132,7 @@ class PortraitModel:
 		var character_scale := clampf(minf(size.x / 98.0, size.y / 150.0) * 0.92, 0.92, 2.6)
 		character_scale *= _member_scale(member)
 		var speech_bob := sin(animation_clock * 3.1) * 1.15 * character_scale
-		PortraitTableGameVisualsScript._draw_table_character(self, style, Vector2(size.x * 0.5, size.y + 18.0 + speech_bob), character_scale, animation_clock)
+		PortraitTableGameVisualsScript._draw_table_character(ink, style, Vector2(size.x * 0.5, size.y + 18.0 + speech_bob), character_scale, animation_clock)
 
 	func _draw_speaker_group(portrait_count: int) -> void:
 		var faceless := str(speaker.get("presentation", "")) == "faceless_silhouette"
@@ -148,7 +152,7 @@ class PortraitModel:
 		var idle_bob := 0.0 if reduce_motion else sin(phase * 2.1) * 1.2 * character_scale
 		var style := _faceless_style(phase) if faceless else _visible_style(phase, member)
 		PortraitTableGameVisualsScript._draw_table_character(
-			self,
+			ink,
 			style,
 			anchor + Vector2(0.0, idle_bob),
 			character_scale,
@@ -158,7 +162,7 @@ class PortraitModel:
 	func _draw_faceless_silhouette() -> void:
 		var character_scale := clampf(minf(size.x / 98.0, size.y / 150.0) * 0.92, 0.92, 2.6)
 		var idle_bob := 0.0 if reduce_motion else sin(animation_clock * 2.1) * 1.2 * character_scale
-		PortraitTableGameVisualsScript._draw_table_character(self, _faceless_style(animation_clock), Vector2(size.x * 0.5, size.y + 18.0 + idle_bob), character_scale, animation_clock)
+		PortraitTableGameVisualsScript._draw_table_character(ink, _faceless_style(animation_clock), Vector2(size.x * 0.5, size.y + 18.0 + idle_bob), character_scale, animation_clock)
 
 	func _faceless_style(phase: float) -> Dictionary:
 		var shadow := VisualStyle.color("shadow")
@@ -196,9 +200,6 @@ class PortraitModel:
 			"pattern": str(model.get("pattern", "")),
 			"pattern_color": Color.from_string(str(model.get("pattern_color", "")), Color("#c9973f")),
 		}
-
-	func surface_label(_text: String, _pos: Vector2, _font_size: int, _color: Color) -> void:
-		pass
 
 	func _speaker_color(field: String, fallback: Color) -> Color:
 		var text := str(speaker.get(field, "")).strip_edges()

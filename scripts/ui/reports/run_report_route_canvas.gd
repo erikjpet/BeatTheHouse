@@ -120,7 +120,7 @@ func _gui_input(event: InputEvent) -> void:
 	super(event)
 
 
-func _draw() -> void:
+func _paint_map() -> void:
 	_ensure_layout_cache()
 	var face := Rect2(Vector2.ZERO,size)
 	_draw_background(face)
@@ -131,21 +131,21 @@ func _draw() -> void:
 		var a: Vector2 = node_screen_position_cache[a_id]
 		var b: Vector2 = node_screen_position_cache[b_id]
 		if a.distance_to(b)<1: continue
-		draw_line(a,b,Color("#161322"),7,true)
-		draw_dashed_line(a,b,Color("#e3c282"),2,7,true)
+		ink.draw_line(a,b,Color("#161322"),7,true)
+		ink.draw_dashed_line(a,b,Color("#e3c282"),2,7,true)
 		var amount := 0.0
 		if i<=int(cursor.get("leg_index",0)): amount = 1
 		elif i==int(cursor.get("leg_index",0))+1 and cursor.get("phase")=="travel":
 			amount = float(cursor.get("amount",0))
-		if amount>0: draw_line(a,a.lerp(b,amount),GOLD,3,true)
+		if amount>0: ink.draw_line(a,a.lerp(b,amount),GOLD,3,true)
 		if a.distance_to(b)>64:
 			var dir := a.direction_to(b)
 			var tip := a.lerp(b,0.58)
-			draw_colored_polygon(PackedVector2Array([tip+dir*5,tip-dir*4+dir.orthogonal()*4,tip-dir*4-dir.orthogonal()*4]),GOLD)
+			ink.draw_colored_polygon(PackedVector2Array([tip+dir*5,tip-dir*4+dir.orthogonal()*4,tip-dir*4-dir.orthogonal()*4]),GOLD)
 	for card in captions:
 		var rect: Rect2 = card.rect
-		draw_rect(rect,Color("#0b1420",0.94))
-		draw_string(ThemeDB.fallback_font,rect.position+Vector2(6,16),card.label,HORIZONTAL_ALIGNMENT_LEFT,rect.size.x-12,13,Color("#fff1cf"))
+		ink.draw_rect(rect,Color("#0b1420",0.94))
+		ink.draw_string(ThemeDB.fallback_font,rect.position+Vector2(6,16),card.label,HORIZONTAL_ALIGNMENT_LEFT,rect.size.x-12,13,Color("#fff1cf"))
 	for id in visits:
 		if not node_screen_position_cache.has(id): continue
 		var at: Vector2 = node_screen_position_cache[id]
@@ -161,27 +161,27 @@ func _draw() -> void:
 		var at: Vector2 = node_screen_position_cache[from]
 		at = at.lerp(node_screen_position_cache[to],float(cursor.get("amount",0)))
 		_draw_cursor_ring(at, 16)
-		draw_colored_polygon(PackedVector2Array([at+Vector2.UP*6,at+Vector2.RIGHT*6,at+Vector2.DOWN*6,at+Vector2.LEFT*6]),AQUA)
-	draw_rect(face.grow(-0.5),Color("#507775"),false,1)
+		ink.draw_colored_polygon(PackedVector2Array([at+Vector2.UP*6,at+Vector2.RIGHT*6,at+Vector2.DOWN*6,at+Vector2.LEFT*6]),AQUA)
+	ink.draw_rect(face.grow(-0.5),Color("#507775"),false,1)
 
 
 func _draw_cursor_ring(at: Vector2, radius: float) -> void:
-	draw_arc(at,radius+1,0,TAU,48,Color(AQUA,0.23),5,true)
-	draw_arc(at,radius,0,TAU,48,AQUA,2,true)
+	ink.draw_arc(at,radius+1,0,TAU,48,Color(AQUA,0.23),5,true)
+	ink.draw_arc(at,radius,0,TAU,48,AQUA,2,true)
 
 
 func _draw_stop(at: Vector2, node: Dictionary, number: int) -> void:
 	var icon := _texture_for_node(node)
-	draw_circle(at, MARKER_RADIUS, GLASS)
-	draw_arc(at, MARKER_RADIUS - 1, 0, TAU, 32, GOLD, 2, true)
+	ink.draw_circle(at, MARKER_RADIUS, GLASS)
+	ink.draw_arc(at, MARKER_RADIUS - 1, 0, TAU, 32, GOLD, 2, true)
 	var font := ThemeDB.fallback_font
 	var text := str(number)
 	if icon == null:
-		draw_string(font, at + Vector2(-16,5), text, HORIZONTAL_ALIGNMENT_CENTER, 32, 13, Color.WHITE)
+		ink.draw_string(font, at + Vector2(-16,5), text, HORIZONTAL_ALIGNMENT_CENTER, 32, 13, Color.WHITE)
 		return
-	draw_texture_rect(icon, Rect2(at - ICON_SIZE * 0.5, ICON_SIZE), false)
+	ink.draw_texture_rect(icon, Rect2(at - ICON_SIZE * 0.5, ICON_SIZE), false)
 	var width := maxf(15, ceilf(font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x) + 6)
 	var tab := Rect2(at + Vector2(-width * 0.5,10), Vector2(width,14))
-	draw_rect(tab, GOLD)
-	draw_rect(tab.grow(-1), GLASS)
-	draw_string(font, tab.position + Vector2(0,11), text, HORIZONTAL_ALIGNMENT_CENTER, width, 10, Color.WHITE)
+	ink.draw_rect(tab, GOLD)
+	ink.draw_rect(tab.grow(-1), GLASS)
+	ink.draw_string(font, tab.position + Vector2(0,11), text, HORIZONTAL_ALIGNMENT_CENTER, width, 10, Color.WHITE)

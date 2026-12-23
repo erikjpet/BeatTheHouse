@@ -35,8 +35,35 @@ const TICKET_LABELS := {
 static func draw(surface, state: Dictionary, heat_glow: float) -> void:
 	surface.surface_begin_design_space(DESIGN)
 	var machine_rect := CASE
-	var pulse := 0.58 + absf(sin(float(surface.surface_flicker()) * 2.3)) * 0.34
 	var controls_rect := _console_rect(machine_rect)
+	surface.surface_still("case", _draw_case.bind(surface, machine_rect, heat_glow), heat_glow)
+	surface.surface_still("camera", _draw_camera.bind(surface, state, Vector2(controls_rect.get_center().x, 39), heat_glow), [heat_glow, surface.surface_state_stamp("alarm_tick_msec")])
+
+	var stock: Array = state.get("scratch_stock", []) if typeof(state.get("scratch_stock", [])) == TYPE_ARRAY else []
+	var glass := _stock_glass_rect(machine_rect)
+	var elapsed := int(surface.surface_elapsed(DISPENSE_CHANNEL) * 1000.0)
+	var sale := _active_dispense_event(state, elapsed) if surface.surface_animation_active(DISPENSE_CHANNEL) and not state.get("scratch_reduce_motion", false) else {}
+	var selling := -1 if sale.is_empty() else int(sale.slot)
+	var lifted := selling >= 0 and elapsed - int(sale.start_msec) >= int(sale.get("lift_arrive_msec", 470))
+	var landed := _landed_count(_loader_elapsed(surface, state), state.get("restock_slots", []).size())
+	surface.surface_still("gallery", _draw_stock_gallery.bind(surface, state, stock, glass, selling, lifted, landed), [selling, lifted, landed])
+	surface.surface_still("tray", _draw_output_tray.bind(surface, state, output_tray_rect(machine_rect)))
+	surface.surface_still("lift", _draw_delivery_mechanism.bind(surface, state, machine_rect, glass, stock, sale, elapsed), elapsed if selling >= 0 else -1)
+	surface.surface_still("loader", _draw_stock_loader.bind(surface, state, glass))
+	surface.surface_still("console", func() -> void:
+		_paint_waste_basket(surface, Rect2(machine_rect.position + Vector2(279, 328), Vector2(56, 58)))
+		var collection := Rect2(machine_rect.position + Vector2(266, 385), Vector2(85, 12))
+		var complete := bool(state.get("scratch_collection_complete", false))
+		surface.surface_label_centered(str(state.get("scratch_collection_status", "0/7 PRINTS FOUND")), collection, 7, C_YELLOW if not complete else Color("#fff3a0"))
+		_draw_touch_console(surface, state, controls_rect, heat_glow, landed), [heat_glow, landed, surface.surface_state_stamp("queue_heat")])
+	surface.surface_still("feeder", _draw_feeder_display.bind(surface, state, machine_rect.position + Vector2(14, 398)))
+
+
+static func _pulse(surface) -> float:
+	return 0.58 + absf(sin(float(surface.surface_flicker()) * 2.3)) * 0.34
+
+
+static func _draw_case(surface, machine_rect: Rect2, heat_glow: float) -> void:
 	for x in [30, machine_rect.end.x - 36]:
 		surface.draw_rect(Rect2(x, machine_rect.end.y - 3, 19, 12), Color("#27262b"))
 		surface.draw_rect(Rect2(x - 2, machine_rect.end.y + 7, 23, 3), Color("#645755"))
@@ -59,34 +86,16 @@ static func draw(surface, state: Dictionary, heat_glow: float) -> void:
 	])
 	surface.draw_polygon(cabinet, [Color("#772738")])
 	surface.draw_rect(machine_rect.grow(-5), Color("#ba8d56"), false, 2)
-	_draw_light_rails(surface, machine_rect, pulse, heat_glow)
-	_draw_marquee(surface, _marquee_rect(machine_rect), pulse)
-	_draw_camera(surface, state, Vector2(controls_rect.get_center().x, 39), heat_glow)
-
-	var stock: Array = state.get("scratch_stock", []) if typeof(state.get("scratch_stock", [])) == TYPE_ARRAY else []
-	var glass := _stock_glass_rect(machine_rect)
-	var elapsed := int(surface.surface_elapsed(DISPENSE_CHANNEL) * 1000.0)
-	var sale := _active_dispense_event(state, elapsed) if surface.surface_animation_active(DISPENSE_CHANNEL) and not state.get("scratch_reduce_motion", false) else {}
-	_draw_stock_gallery(surface, state, stock, glass, sale, elapsed)
-	_draw_output_tray(surface, state, output_tray_rect(machine_rect), pulse)
-	_draw_delivery_mechanism(surface, state, machine_rect, glass, stock, sale, elapsed)
-	_draw_stock_loader(surface, state, glass)
-
-	var basket := Rect2(machine_rect.position + Vector2(279, 328), Vector2(56, 58))
-	_paint_waste_basket(surface, basket)
-	var collection := Rect2(machine_rect.position + Vector2(266, 385), Vector2(85, 12))
-	var complete := bool(state.get("scratch_collection_complete", false))
-	surface.surface_label_centered(str(state.get("scratch_collection_status", "0/7 PRINTS FOUND")), collection, 7, C_YELLOW if not complete else Color("#fff3a0"))
-	_draw_touch_console(surface, state, controls_rect, pulse, heat_glow)
-	_draw_feeder_display(surface, state, machine_rect.position + Vector2(14, 398))
+	_draw_light_rails(surface, machine_rect, heat_glow)
+	_draw_marquee(surface, _marquee_rect(machine_rect))
 
 
 static func _loader_elapsed(surface, state: Dictionary) -> int:
 	var started := int(state.get("restock_started_msec", -1))
 	if started < 0 or state.get("restock_slots", []).is_empty() or state.get("scratch_reduce_motion", false): return -1
-	var elapsed := int(surface.surface_simulation_time_msec()) - started
 	var tickets: Array = state.get("restock_slots", [])
 	var duration := HATCH_MSEC + tickets.size() * LOAD_TICKET_MSEC + SEAL_MSEC
+	var elapsed: int = surface.surface_age_msec(started, duration)
 	return elapsed if elapsed >= 0 and elapsed < duration else -1
 
 
@@ -107,12 +116,12 @@ static func _draw_stock_loader(surface, state: Dictionary, glass: Rect2) -> void
 	surface.draw_rect(door.grow(1), Color("#9aaba3"))
 	surface.draw_rect(door, Color("#111f25"))
 	var landed := _landed_count(elapsed, load.size())
-	var clock := 0.0 if state.get("scratch_reduce_motion", false) else float(surface.surface_simulation_time_msec()) * 0.003
 	var ready := bool(state.get("feeder_ready", false))
 	var lamp := C_YELLOW if ready or elapsed >= 0 else C_TEAL
 	var magazine := door.position + Vector2(19, 12)
 	var carrier := Vector2(door.end.x - 16, magazine.y)
 	if opening > 0:
+		var clock := 0.0 if state.get("scratch_reduce_motion", false) else float(surface.surface_simulation_time_msec()) * 0.003
 		for i in range(landed, load.size()):
 			var sheet: Dictionary = state.scratch_stock[int(load[i])]
 			var strip := Rect2(magazine + Vector2(0, (i - landed) * 3), Vector2(32, 3))
@@ -217,11 +226,8 @@ static func _draw_feeder_display(surface, state: Dictionary, at: Vector2) -> voi
 
 static func _draw_camera(surface, state: Dictionary, mount: Vector2, heat_glow: float) -> void:
 	var watching := not str(state.get("line", "")).is_empty()
-	var now := int(surface.surface_simulation_time_msec())
 	var quiet := bool(state.get("scratch_reduce_motion", false))
 	var alarm := watching and int(state.get("alarm_tick_msec", -1)) >= 0
-	var gaze := -3.0 if watching else 0.0 if quiet else 3.0 * sin(now * 0.0009)
-	var lens := mount + Vector2(gaze - 4, 3 if watching else 0)
 	surface.draw_rect(Rect2(mount + Vector2(9, -15), Vector2(17, 6)), Color("#c7cfbf"))
 	surface.draw_line(mount + Vector2(20, -12), mount + Vector2(15, 4), Color("#41545c"), 5)
 	surface.draw_circle(mount + Vector2(15, 4), 5, Color("#adb9b2"))
@@ -229,10 +235,13 @@ static func _draw_camera(surface, state: Dictionary, mount: Vector2, heat_glow: 
 	surface.draw_rect(body.grow(2), Color("#17252e"))
 	surface.draw_rect(body, Color("#94a3a0"))
 	surface.draw_rect(body.grow(-3), Color("#263b45"))
-	surface.draw_circle(lens, 9, Color("#627c80"))
-	surface.draw_circle(lens, 7, Color("#09181f"))
-	surface.draw_circle(lens, 4, C_TEAL)
-	surface.draw_circle(lens + Vector2(-2, -2), 1.6, C_WHITE)
+	surface.live(func() -> void:
+		var gaze := -3.0 if watching else 0.0 if quiet else 3.0 * sin(int(surface.surface_simulation_time_msec()) * 0.0009)
+		var lens := mount + Vector2(gaze - 4, 3 if watching else 0)
+		surface.draw_circle(lens, 9, Color("#627c80"))
+		surface.draw_circle(lens, 7, Color("#09181f"))
+		surface.draw_circle(lens, 4, C_TEAL)
+		surface.draw_circle(lens + Vector2(-2, -2), 1.6, C_WHITE))
 	surface.draw_rect(Rect2(body.position - Vector2(3, 2), Vector2(42, 4)), Color("#e3dec6"))
 	var beacon := mount + Vector2(21, 12)
 	if heat_glow > 0.0:
@@ -246,23 +255,26 @@ static func _draw_camera(surface, state: Dictionary, mount: Vector2, heat_glow: 
 	surface.draw_rect(Rect2(beacon + Vector2(-7, 4), Vector2(14, 3)), Color("#c7cfbf"))
 
 
-static func _draw_light_rails(surface, machine_rect: Rect2, pulse: float, heat_glow: float) -> void:
+static func _draw_light_rails(surface, machine_rect: Rect2, heat_glow: float) -> void:
 	var left := Rect2(machine_rect.position + Vector2(5, 58), Vector2(4, machine_rect.size.y - 77))
 	var right := Rect2(machine_rect.position + Vector2(machine_rect.size.x - 9, 58), Vector2(4, machine_rect.size.y - 77))
-	var rail_color := Color(C_TEAL, 0.48 + pulse * 0.36).lerp(ALARM_AMBER, heat_glow)
 	for rail in [left, right]:
 		if heat_glow > 0.0:
 			surface.draw_rect(rail.grow(5), Color(ALARM_AMBER, 0.26 * heat_glow))
 		surface.draw_rect(rail.grow(2), Color("#071019"))
-		surface.draw_rect(rail, rail_color)
-	for dot in range(7):
-		var y := machine_rect.position.y + 76.0 + float(dot) * 42.0
-		var color := C_YELLOW if dot % 2 == 0 else C_PINK
-		surface.draw_circle(Vector2(machine_rect.position.x + 7, y), 1.7, Color(color.r, color.g, color.b, 0.50 + pulse * 0.40))
-		surface.draw_circle(Vector2(machine_rect.end.x - 7, y), 1.7, Color(color.r, color.g, color.b, 0.50 + pulse * 0.40))
+	surface.live(func() -> void:
+		var pulse := _pulse(surface)
+		var rail_color := Color(C_TEAL, 0.48 + pulse * 0.36).lerp(ALARM_AMBER, heat_glow)
+		surface.draw_rect(left, rail_color)
+		surface.draw_rect(right, rail_color)
+		for dot in range(7):
+			var y := machine_rect.position.y + 76.0 + float(dot) * 42.0
+			var color := C_YELLOW if dot % 2 == 0 else C_PINK
+			surface.draw_circle(Vector2(machine_rect.position.x + 7, y), 1.7, Color(color.r, color.g, color.b, 0.50 + pulse * 0.40))
+			surface.draw_circle(Vector2(machine_rect.end.x - 7, y), 1.7, Color(color.r, color.g, color.b, 0.50 + pulse * 0.40)))
 
 
-static func _draw_marquee(surface, rect: Rect2, pulse: float) -> void:
+static func _draw_marquee(surface, rect: Rect2) -> void:
 	surface.draw_rect(rect, Color("#071019"))
 	surface.draw_rect(rect.grow(-3), Color("#d82958"))
 	surface.draw_rect(Rect2(rect.position + Vector2(5, 5), Vector2(rect.size.x - 10, 3)), Color("#ffdf59"))
@@ -271,9 +283,11 @@ static func _draw_marquee(surface, rect: Rect2, pulse: float) -> void:
 		star + Vector2(0, -12), star + Vector2(3, -3), star + Vector2(14, 0), star + Vector2(3, 3),
 		star + Vector2(0, 12), star + Vector2(-3, 3), star + Vector2(-14, 0), star + Vector2(-3, -3)
 	]), C_YELLOW)
-	for bulb in range(16):
-		var x := rect.position.x + 8.0 + float(bulb) * (rect.size.x - 16.0) / 15.0
-		surface.draw_circle(Vector2(x, rect.end.y - 5), 2.1, Color(1.0, 0.83, 0.28, 0.58 + pulse * 0.40))
+	surface.live(func() -> void:
+		var glow := Color(1.0, 0.83, 0.28, 0.58 + _pulse(surface) * 0.40)
+		for bulb in range(16):
+			var x := rect.position.x + 8.0 + float(bulb) * (rect.size.x - 16.0) / 15.0
+			surface.draw_circle(Vector2(x, rect.end.y - 5), 2.1, glow))
 	surface.surface_label_centered("LUCKY ROAD", Rect2(rect.position + Vector2(6, 9), Vector2(rect.size.x - 12, 27)), 23, C_WHITE)
 	surface.surface_label_centered("INSTANT SCRATCH TICKETS", Rect2(rect.position + Vector2(6, 36), Vector2(rect.size.x - 12, 11)), 8, Color("#fff2cc"))
 
@@ -287,7 +301,7 @@ static func _stock_art_area(bubble: Rect2) -> Rect2:
 	return Rect2(bubble.position + Vector2(2, 21), bubble.size - Vector2(4, 61))
 
 
-static func _draw_stock_gallery(surface, state: Dictionary, stock: Array, glass: Rect2, sale: Dictionary, now: int) -> void:
+static func _draw_stock_gallery(surface, state: Dictionary, stock: Array, glass: Rect2, selling: int, selling_lifted: bool, landed: int) -> void:
 	surface.draw_rect(glass.grow(4), Color("#c7d6df"))
 	surface.draw_rect(glass.grow(2), Color("#14283a"))
 	surface.draw_rect(glass, Color("#05090f"))
@@ -295,8 +309,6 @@ static func _draw_stock_gallery(surface, state: Dictionary, stock: Array, glass:
 	var sealed := _stock_bay(glass, Layout.SINGLES)
 	surface.surface_label("SEALED", Vector2(sealed.position.x + 2, glass.position.y + 12), 9, C_YELLOW)
 	var load: Array = state.get("restock_slots", [])
-	var elapsed := _loader_elapsed(surface, state)
-	var landed := _landed_count(elapsed, load.size())
 	for index in range(stock.size()):
 		if typeof(stock[index]) != TYPE_DICTIONARY:
 			continue
@@ -305,9 +317,8 @@ static func _draw_stock_gallery(surface, state: Dictionary, stock: Array, glass:
 		for sheet in range(landed, load.size()):
 			if int(load[sheet]) == index:
 				incoming += 1
-		var moving := not sale.is_empty() and index == int(sale.slot)
-		var lifted := moving and now - int(sale.start_msec) >= int(sale.get("lift_arrive_msec", 470))
-		_paint_stock_bubble(surface, stock[index], row, int(stock[index].get("source_stock_index", index)), incoming, moving, lifted, not sale.is_empty())
+		var moving := index == selling
+		_paint_stock_bubble(surface, stock[index], row, int(stock[index].get("source_stock_index", index)), incoming, moving, moving and selling_lifted, selling >= 0)
 	surface.draw_polygon([
 		glass.position + Vector2(5, 2),
 		glass.position + Vector2(24, 2),
@@ -323,12 +334,12 @@ static func _lift_busy(surface, state: Dictionary) -> bool:
 	return surface.surface_animation_active(DISPENSE_CHANNEL) or (int(state.get("scratch_tray_count", 0)) > 0 and not bool(state.get("scratch_tray_ready", true)))
 
 
-static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: float, heat_glow: float) -> void:
+static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, heat_glow: float, landed: int) -> void:
 	surface.draw_rect(rect, Color("#071019"))
 	surface.draw_rect(rect, Color("#8db7cb"), false, 2)
 	var screen := Rect2(rect.position + Vector2(5, 5), Vector2(rect.size.x - 10, 66))
 	surface.draw_rect(screen, Color("#041c25"))
-	surface.draw_rect(screen, Color(C_TEAL.r, C_TEAL.g, C_TEAL.b, 0.55 + pulse * 0.30), false, 2)
+	surface.live(func() -> void: surface.draw_rect(screen, Color(C_TEAL.r, C_TEAL.g, C_TEAL.b, 0.55 + _pulse(surface) * 0.30), false, 2))
 	var tray_count := int(state.get("scratch_tray_count", 0))
 	var dispensing := _lift_busy(surface, state)
 	var status := "LIFTING" if dispensing else "COLLECT" if tray_count > 0 else "SELECT"
@@ -336,7 +347,7 @@ static func _draw_touch_console(surface, state: Dictionary, rect: Rect2, pulse: 
 	surface.surface_label_centered("FEEDER ARMED" if state.get("feeder_ready", false) else "LUCKY ROAD", Rect2(screen.position + Vector2(2, 5), Vector2(screen.size.x - 4, 17)), 9, Color("#b9f7ff"))
 	surface.surface_label_centered(status, Rect2(screen.position + Vector2(2, 21), Vector2(screen.size.x - 4, 23)), 18, status_color)
 	var loading: Array = state.get("restock_slots", [])
-	var pending := loading.size() - _landed_count(_loader_elapsed(surface, state), loading.size())
+	var pending := loading.size() - landed
 	var available := maxi(0, int(state.get("scratch_stock_available", 0)) - pending)
 	surface.surface_label_centered("%d IN STOCK" % available, Rect2(screen.position + Vector2(2, 44), Vector2(screen.size.x - 4, 18)), 10, C_SOFT)
 	var line := str(state.get("line", ""))
@@ -450,7 +461,7 @@ static func _draw_delivery_mechanism(surface, state: Dictionary, machine_rect: R
 		_paint_print(surface, print_data, carry_area)
 
 
-static func _draw_output_tray(surface, state: Dictionary, rect: Rect2, pulse: float) -> void:
+static func _draw_output_tray(surface, state: Dictionary, rect: Rect2) -> void:
 	surface.draw_rect(rect.grow(3), Color("#020305"))
 	surface.draw_rect(rect, Color("#101820"))
 	surface.draw_rect(Rect2(rect.position + Vector2(5, 7), Vector2(rect.size.x - 10, rect.size.y - 12)), Color("#020407"))
@@ -473,7 +484,7 @@ static func _draw_output_tray(surface, state: Dictionary, rect: Rect2, pulse: fl
 	var color := C_YELLOW if dispensing or total > 0 else C_SOFT
 	surface.surface_label_centered(label, Rect2(rect.position + Vector2(94, 5), Vector2(rect.size.x - 98, rect.size.y - 10)), 11, color)
 	if total > 0 and not dispensing:
-		surface.draw_rect(rect.grow(2), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.35 + pulse * 0.30), false, 2)
+		surface.live(func() -> void: surface.draw_rect(rect.grow(2), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.35 + _pulse(surface) * 0.30), false, 2))
 		surface.surface_add_invisible_hit(rect.grow(3), COLLECT_TRAY_ACTION, 0)
 
 

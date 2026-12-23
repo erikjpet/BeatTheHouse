@@ -27,20 +27,23 @@ func draw(s, state: Dictionary, _context: Dictionary = {}) -> bool:
 		return false
 	var flipping: bool = s.surface_animation_active("video_poker_flip")
 	cab.draw_shell(s, state, flipping)
-	_banner(s, state, flipping)
-	if state.easy_mode:
-		_guide(s, state, flipping)
-	else:
-		_pays(s, state, flipping)
-	if state.phase in ["double_up", "double_result"]:
-		_double(s, state, flipping)
-	else:
-		_hands(s, state, flipping)
-	if state.holdout_ready and not state.holdout_meter.chain_complete:
-		_sweep(s, state)
-	else:
-		_meters(s, state, flipping)
-	_keys(s, state, flipping)
+	s.surface_still("glass", func() -> void:
+		_banner(s, state, flipping)
+		if state.easy_mode:
+			_guide(s, state, flipping)
+		else:
+			_pays(s, state, flipping), flipping)
+	s.surface_still("cards", func() -> void:
+		if state.phase in ["double_up", "double_result"]:
+			_double(s, state, flipping)
+		else:
+			_hands(s, state, flipping), flipping)
+	s.surface_still("panel", func() -> void:
+		if state.holdout_ready and not state.holdout_meter.chain_complete:
+			_sweep(s, state)
+		else:
+			_meters(s, state, flipping)
+		_keys(s, state, flipping), flipping)
 	return true
 
 
@@ -178,7 +181,6 @@ func _pays(s, state: Dictionary, flipping: bool) -> void:
 				var pay := int(row.get("max_mult",row.mult) if j==4 else row.mult)*(j+1)
 				_pay_line(str(pay),Rect2(x+j*cell,y,cell,step),13)
 	s.surface_register_text_protected_rect(PAY)
-	var canvas: RID = s.get_canvas_item()
 	var active := int(state.bet_level)
 	var column := Rect2(x+cell*active,131,cell,253)
 	s.draw_rect(column, Color(cab.main,0.17))
@@ -200,14 +202,15 @@ func _pays(s, state: Dictionary, flipping: bool) -> void:
 		var preview: bool = target_key == row.key
 		var r := Rect2(57,y,320,step)
 		if win or preview:
-			s.draw_rect(r,Color(GOLD,0.25+0.11*sin(cab.clock*6)))
+			s.live(func() -> void:
+				s.draw_rect(r,Color(GOLD,0.25+0.11*sin(cab.clock*6))))
 			s.draw_rect(r,GOLD,false,1)
 		elif i%2 == 0:
 			s.draw_rect(r,Color(WHITE,0.048))
 		var c := GOLD if win or preview or i==0 else WHITE
 		for j in 6:
 			var k := 6*i+j
-			pay_lines[k].draw(canvas,pay_positions[k],c if j==0 or j==active+1 or win or preview else DIM)
+			s.ink.draw_text_line(pay_lines[k],pay_positions[k],c if j==0 or j==active+1 or win or preview else DIM)
 	s.draw_rect(column,cab.main,false,1.5)
 
 
@@ -391,7 +394,7 @@ func _lane(s, state: Dictionary, h: int, lane: Rect2, flipping: bool, progress: 
 			turn = smoothstep(0.0,1.0,(progress - 0.64*order/(total-1))*2.8)
 		if target and state.holdout_ready and state.swap.applied and not state.reduce_motion:
 			var beat: Dictionary = state.holdout_meter.beat_results.back()
-			var age := int(s.surface_simulation_time_msec()) - int(beat.get("input_msec",0))
+			var age: int = s.surface_age_msec(int(beat.get("input_msec",0)), 250)
 			slot.position.y -= 8.0 * (1.0-smoothstep(0,250,age))
 		_card(s,slot,card,turn,edge,state.cabinet_theme=="deuces")
 		if not badge.is_empty():

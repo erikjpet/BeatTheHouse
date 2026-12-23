@@ -13,6 +13,28 @@ const CharacterOfferModelScript := preload("res://scripts/core/characters/charac
 static func snapshot_signature(run_state: RunState) -> PackedByteArray:
 	if run_state == null:
 		return PackedByteArray()
+	return var_to_bytes([
+		room_signature(run_state),
+		run_state.rourke_actions_until_move,
+		run_state.rourke_off_floor_actions,
+		run_state.inventory_presentation_revision(),
+		run_state.bankroll,
+		run_state.grand_casino_chips,
+		run_state.suspicion_level(),
+		run_state.drunk_level,
+		run_state.grand_casino_room_heat_accumulators,
+		run_state.rival_cheaters,
+		run_state.game_clock_minutes,
+		run_state.closing_time_status(),
+		CharacterOfferModelScript.interaction_cache_stamp(run_state),
+	])
+
+
+## What stands in the room and where. Money, Heat and time can move on without
+## changing this.
+static func room_signature(run_state: RunState) -> PackedByteArray:
+	if run_state == null:
+		return PackedByteArray()
 	var environment := run_state.current_environment
 	var manifest: Variant = environment.get("object_manifest", {})
 	var manifest_fields: Dictionary = manifest if manifest is Dictionary else {}
@@ -49,21 +71,9 @@ static func snapshot_signature(run_state: RunState) -> PackedByteArray:
 		run_state.rourke_current_room,
 		run_state.rourke_current_spot,
 		run_state.rourke_facing,
-		run_state.rourke_actions_until_move,
-		run_state.rourke_off_floor_actions,
 		run_state.linda_cage_state,
-		run_state.inventory_presentation_revision(),
-		run_state.bankroll,
-		run_state.grand_casino_chips,
-		run_state.suspicion_level(),
-		run_state.drunk_level,
-		run_state.grand_casino_room_heat_accumulators,
-		run_state.rival_cheaters,
 		run_state.rourke_escort_state,
 		run_state.grand_casino_staffing,
-		run_state.game_clock_minutes,
-		run_state.closing_time_status(),
-		CharacterOfferModelScript.interaction_cache_stamp(run_state),
 	])
 
 
@@ -74,11 +84,7 @@ static func environment_snapshot(run_state: RunState, data: Dictionary) -> Dicti
 	snapshot["object_manifest"] = JsonCoerceScript._copy_dict(run_state.current_environment.get("object_manifest", {}))
 	snapshot["object_manifest_revision"] = int(run_state.current_environment.get("object_manifest_revision", JsonCoerceScript._copy_dict(snapshot.get("object_manifest", {})).get("revision", 0)))
 	snapshot["object_manifest_digest"] = str(run_state.current_environment.get("object_manifest_digest", JsonCoerceScript._copy_dict(snapshot.get("object_manifest", {})).get("digest", "")))
-	var recent_result: Dictionary = data.get("recent_result", {})
-	var recent_deltas: Dictionary = recent_result.get("deltas", {})
-	snapshot["suspicion_level"] = run_state.suspicion_level()
-	snapshot["drunk_level"] = run_state.drunk_level
-	snapshot["drunk_time_scale"] = run_state.drunk_time_scale()
+	snapshot.merge(room_feedback(run_state, data.get("recent_result", {}), str(data.get("outcome_object_id", "")), str(data.get("outcome_message", ""))), true)
 	snapshot["drunk_time_scale_percent"] = run_state.drunk_time_scale_percent()
 	snapshot["drunk_world_speed_percent"] = run_state.drunk_time_scale_percent()
 	snapshot["pending_drunk_absorption"] = run_state.pending_drunk_absorption_amount()
@@ -95,8 +101,6 @@ static func environment_snapshot(run_state: RunState, data: Dictionary) -> Dicti
 	snapshot["alcohol_condition"] = run_state.alcohol_condition_label()
 	snapshot["demo_objective"] = run_state.demo_objective_status()
 	snapshot["room_opportunities"] = RoomOpportunities.for_run(run_state, snapshot["demo_objective"], data)
-	snapshot["pit_boss_watch"] = run_state.pit_boss_watch_status(run_state.current_environment)
-	snapshot["grand_casino_living_floor"] = run_state.grand_casino_living_floor_snapshot(run_state.current_environment)
 	snapshot["linda_cage"] = run_state.linda_cage_snapshot()
 	snapshot["grand_casino_staffing"] = run_state.grand_casino_staffing_snapshot(run_state.current_environment)
 	snapshot["grand_casino_entry_cue"] = run_state.pending_grand_casino_entry_cue()
@@ -104,7 +108,6 @@ static func environment_snapshot(run_state: RunState, data: Dictionary) -> Dicti
 	snapshot["selected_travel_target_id"] = str(data.get("selected_travel_target_id", ""))
 	snapshot["selected_travel_label"] = str(data.get("selected_travel_label", ""))
 	snapshot["event_cadence"] = run_state.event_cadence_summary()
-	snapshot["game_clock_minutes"] = run_state.game_clock_minutes
 	snapshot["game_day"] = run_state.game_day()
 	snapshot["clock_text"] = run_state.clock_display_text()
 	snapshot["venue_open_status"] = data.get("venue_open_status", {})
@@ -134,12 +137,25 @@ static func environment_snapshot(run_state: RunState, data: Dictionary) -> Dicti
 	snapshot["selected_lender_hook_label"] = str(data.get("selected_lender_hook_label", ""))
 	snapshot["last_hook_result"] = JsonCoerceScript._copy_dict(data.get("last_hook_result", {}))
 	snapshot["interactable_objects"] = data.get("interactable_objects", [])
-	snapshot["recent_result"] = recent_result
-	snapshot["outcome_object_id"] = str(data.get("outcome_object_id", ""))
-	snapshot["outcome_message"] = str(data.get("outcome_message", ""))
-	snapshot["outcome_bankroll_delta"] = int(recent_result.get("bankroll_delta", recent_deltas.get("bankroll_delta", 0)))
-	snapshot["outcome_suspicion_delta"] = int(recent_result.get("suspicion_delta", recent_deltas.get("suspicion_delta", 0)))
 	return snapshot
+
+
+## The part of a room's snapshot that a round at a table can change.
+static func room_feedback(run_state: RunState, recent_result: Dictionary, outcome_object_id: String, outcome_message: String) -> Dictionary:
+	var recent_deltas: Dictionary = recent_result.get("deltas", {})
+	return {
+		"suspicion_level": run_state.suspicion_level(),
+		"drunk_level": run_state.drunk_level,
+		"drunk_time_scale": run_state.drunk_time_scale(),
+		"pit_boss_watch": run_state.pit_boss_watch_status(run_state.current_environment),
+		"grand_casino_living_floor": run_state.grand_casino_living_floor_snapshot(run_state.current_environment),
+		"game_clock_minutes": run_state.game_clock_minutes,
+		"recent_result": recent_result,
+		"outcome_object_id": outcome_object_id,
+		"outcome_message": outcome_message,
+		"outcome_bankroll_delta": int(recent_result.get("bankroll_delta", recent_deltas.get("bankroll_delta", 0))),
+		"outcome_suspicion_delta": int(recent_result.get("suspicion_delta", recent_deltas.get("suspicion_delta", 0))),
+	}
 
 
 static func accepted_scenario_action_acknowledgement(object_data: Dictionary, action: Dictionary) -> String:

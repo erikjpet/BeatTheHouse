@@ -15,11 +15,11 @@ static func pulse(clock: float, phase_value: float, selected: bool) -> float:
 	return 0.34 + absf(sin(clock * (3.2 if selected else 1.65) + phase_value * TAU)) * (0.30 if selected else 0.13)
 
 
-static func draw_base_shadow(canvas: CanvasItem, safe: Rect2, color: Color) -> void:
+static func draw_base_shadow(canvas, safe: Rect2, color: Color) -> void:
 	canvas.draw_rect(Rect2(safe.position + Vector2(safe.size.x * 0.14, safe.size.y * 0.92), Vector2(safe.size.x * 0.72, maxf(2.0, safe.size.y * 0.045))), Color(color.r, color.g, color.b, 0.24))
 
 
-static func draw_state(canvas: CanvasItem, safe: Rect2, selected: bool, disabled: bool) -> void:
+static func draw_state(canvas, safe: Rect2, selected: bool, disabled: bool) -> void:
 	if selected:
 		canvas.draw_rect(safe.grow(1.0), Color(1.0, 1.0, 1.0, 0.78), false, 2.0)
 	if disabled:
@@ -27,7 +27,7 @@ static func draw_state(canvas: CanvasItem, safe: Rect2, selected: bool, disabled
 		canvas.draw_line(safe.position + Vector2(safe.size.x * 0.10, safe.size.y * 0.18), safe.position + Vector2(safe.size.x * 0.90, safe.size.y * 0.80), C_SOFT, 3.0)
 
 
-static func draw_die(canvas: CanvasItem, rect: Rect2, value: int, pip_color: Color = C_SHADOW, face_color: Color = C_WHITE) -> void:
+static func draw_die(canvas, rect: Rect2, value: int, pip_color: Color = C_SHADOW, face_color: Color = C_WHITE) -> void:
 	canvas.draw_rect(rect, face_color)
 	canvas.draw_rect(rect, Color("#424653"), false, 1.0)
 	var radius := clampf(minf(rect.size.x, rect.size.y) * 0.10, 1.0, 2.2)
@@ -61,5 +61,5 @@ static func draw_die(canvas: CanvasItem, rect: Rect2, value: int, pip_color: Col
 			_draw_pip(canvas, rect, 0.72, 0.76, radius, pip_color)
 
 
-static func _draw_pip(canvas: CanvasItem, rect: Rect2, x_ratio: float, y_ratio: float, radius: float, color: Color) -> void:
+static func _draw_pip(canvas, rect: Rect2, x_ratio: float, y_ratio: float, radius: float, color: Color) -> void:
 	canvas.draw_circle(rect.position + rect.size * Vector2(x_ratio, y_ratio), radius, color)

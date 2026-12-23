@@ -267,9 +267,11 @@ func present(receipt: Dictionary, reduced_motion: bool = false, high_contrast: b
 	_auto_complete = receipt.has("base_minutes") and not reduced_motion and not receipt_only \
 		and bool(_receipt.get("arrival_context_current", true))
 	_avatar_view.set_appearance(appearance_snapshot)
-	if not _static and can_present_city_ride(receipt):
+	var has_city_ride := not _static and can_present_city_ride(receipt)
+	if has_city_ride or (not _static and OS.has_feature("web")):
 		queue_departure_art(receipt)
-		_city_ride_start_frame = Engine.get_process_frames() + 1
+		if has_city_ride:
+			_city_ride_start_frame = Engine.get_process_frames() + 1
 	else:
 		_configure_arrival_art()
 	_title.text = str(_scene["title"])

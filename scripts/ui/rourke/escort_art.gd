@@ -19,7 +19,7 @@ const WINE := Color("#571c35")
 static var pocket_art: Dictionary = {}
 
 
-static func draw(s: Control, clock: float, search: bool, item: String) -> void:
+static func draw(s, clock: float, search: bool, item: String) -> void:
 	if search:
 		_search(s, clock, 0.5 + 0.45 * cos(clock * 1.3), item)
 	else:
@@ -30,7 +30,7 @@ static func draw(s: Control, clock: float, search: bool, item: String) -> void:
 			[Room.SHADOW, Color(INK, 0), Color(INK, 0), Room.SHADOW])
 
 
-static func gear(s: Control, clock: float, labels: Dictionary) -> void:
+static func gear(s, clock: float, labels: Dictionary) -> void:
 	_hall(s)
 	Room.wash(s, Rect2(0, 0, 720, 200), Color("#28162bc9"), INK)
 	var spacing := minf(194.0, 698.0 / labels.size())
@@ -56,16 +56,16 @@ static func gear(s: Control, clock: float, labels: Dictionary) -> void:
 		i += 1
 
 
-static func _box(s: Control, p: Vector2, x: int, y: int, w: int, h: int, color: Color) -> void:
+static func _box(s, p: Vector2, x: int, y: int, w: int, h: int, color: Color) -> void:
 	s.draw_rect(Rect2(p + Vector2(x, y), Vector2(w, h)), color)
 
 
-static func _glint(s: Control, p: Vector2, size: int, color: Color) -> void:
+static func _glint(s, p: Vector2, size: int, color: Color) -> void:
 	_box(s, p, -size, -1, size * 2, 2, color)
 	_box(s, p, -1, -size, 2, size * 2, color)
 
 
-static func _item(s: Control, id: String, center: Vector2, width: float, asset: String = "") -> void:
+static func _item(s, id: String, center: Vector2, width: float, asset: String = "") -> void:
 	if id.is_empty():
 		return
 	if not pocket_art.has(id):
@@ -84,7 +84,7 @@ static func _item(s: Control, id: String, center: Vector2, width: float, asset: 
 
 # Use the same face, scale ratios, collar and suit as the blackjack dealer.
 # The sleeves are posed separately for the invitation and desk props.
-static func _rourke(s: Control, clock: float, glance: float) -> void:
+static func _rourke(s, clock: float, glance: float) -> void:
 	Cast._draw_table_character(s, {
 		"identity": "rourke_pit_boss", "skin": SKIN, "hair": HAIR, "jacket": SUIT, "accent": SILK,
 		"cue_stance": true, "sway_amount": 0.0, "show_shadow": false, "head_x": glance,
@@ -92,7 +92,7 @@ static func _rourke(s: Control, clock: float, glance: float) -> void:
 	}, Vector2(360, 200), 2.4, clock)
 
 
-static func _hand(s: Control, p: Vector2) -> void:
+static func _hand(s, p: Vector2) -> void:
 	_box(s, p, -11, -9, 22, 21, INK)
 	_box(s, p, -9, -8, 18, 18, SKIN)
 	_box(s, p, -9, -8, 17, 3, BLUSH)
@@ -100,7 +100,7 @@ static func _hand(s: Control, p: Vector2) -> void:
 	_box(s, p, 3, -2, 4, 4, SILK)
 
 
-static func _call(s: Control, clock: float) -> void:
+static func _call(s, clock: float) -> void:
 	Room.wash(s, Rect2(0, 0, 720, 200), Color("#1c123c"), Color("#86315e"))
 	Room._pool(s, Vector2(360, 96), Vector2(176, 96), Color(Room.AMBER, 0.66))
 	for side: int in [-1, 1]:
@@ -150,7 +150,7 @@ static func _call(s: Control, clock: float) -> void:
 	_hand(s, palm)
 
 
-static func _hall(s: Control) -> void:
+static func _hall(s) -> void:
 	Room.wash(s, Rect2(0, 0, 720, 200), INK, Color("#562139"))
 	for x in range(0, 720, 120):
 		s.draw_rect(Rect2(x + 6, 22, 108, 111), Room.CARVING, false, 3)
@@ -176,7 +176,7 @@ static func _hall(s: Control) -> void:
 		[Color(Room.AMBER, 0.55), Color(Room.AMBER, 0.55), Color(Room.AMBER, 0), Color(Room.AMBER, 0)])
 
 
-static func _beam(s: Control, origin: Vector2, end: Vector2, tint: Color) -> void:
+static func _beam(s, origin: Vector2, end: Vector2, tint: Color) -> void:
 	var edge := Vector2(47, 0)
 	s.draw_polygon([origin - Vector2(4, 0), origin + Vector2(4, 0), end + edge, end - edge],
 		[Color(tint, 0.65), Color(tint, 0.65), Color(tint, 0.10), Color(tint, 0.10)])
@@ -184,7 +184,7 @@ static func _beam(s: Control, origin: Vector2, end: Vector2, tint: Color) -> voi
 	Room._pool(s, end, Vector2(74, 18), Color(tint, 0.53))
 
 
-static func _search(s: Control, clock: float, away: float, item: String) -> void:
+static func _search(s, clock: float, away: float, item: String) -> void:
 	_hall(s)
 	var tint := SILK.lerp(ICE, away)
 	var grip := Vector2(292 + 56 * away, 89 + 3 * sin(clock * 4)).round()
@@ -218,7 +218,7 @@ static func _search(s: Control, clock: float, away: float, item: String) -> void
 
 
 # Compact versions of the office fixtures. Their light fades inside the frame.
-static func _monitors(s: Control, clock: float) -> void:
+static func _monitors(s, clock: float) -> void:
 	var glow := Color("#62c7ba")
 	Room._pool(s, Vector2(95, 98), Vector2(94, 56), Color(glow, 0.23))
 	Room.wash(s, Rect2(18, 70, 154, 59), Room.COPPER, Room.CARVING)
@@ -235,7 +235,7 @@ static func _monitors(s: Control, clock: float) -> void:
 		_box(s, p, 39, 42, 5, 3, glow)
 
 
-static func _lamp(s: Control, clock: float) -> void:
+static func _lamp(s, clock: float) -> void:
 	var p := Vector2(606 + roundf(2 * sin(clock * 0.86)), 92)
 	s.draw_rect(Rect2(p.x - 2, 0, 4, 70), Room.BRASS)
 	Room._pool(s, p + Vector2(0, 21), Vector2(92, 84), Color(Room.GOLD, 0.22))

@@ -76,10 +76,7 @@ static func control_row(badges: Array, glyph_size: int = DEFAULT_GLYPH_SIZE) -> 
 	return row
 
 
-static func draw_canvas(canvas: CanvasItem, badges: Array, origin: Vector2, max_width: float = 180.0, glyph_size: int = 14, opacity: float = 1.0) -> Rect2:
-	var control := canvas as Control
-	if control == null:
-		return Rect2(origin, Vector2.ZERO)
+static func draw_canvas(canvas, badges: Array, origin: Vector2, max_width: float = 180.0, glyph_size: int = 14, opacity: float = 1.0) -> Rect2:
 	var x := origin.x
 	var y := origin.y
 	var row_height := maxf(CANVAS_BADGE_HEIGHT, float(glyph_size) + 6.0)
