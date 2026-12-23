@@ -27,6 +27,8 @@ func _run() -> void:
 	for id: String in ["bar_dice", "craps", "blackjack", "baccarat", "roulette", "crew_draw_poker", "video_poker", "slot", "pull_tabs"]:
 		if chosen.is_empty() or id in chosen:
 			await call("_cheat_" + id)
+	if chosen.is_empty() or "slot" in chosen:
+		await _cheat_second_cabinet()
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	for frame in 5:
@@ -501,6 +503,21 @@ func _spin_to(msec: int) -> void:
 	channel.started_msec = int(channel.started_msec) - (msec - roundi(canvas.surface_elapsed("slot_spin") * 1000.0))
 	app.next_game_surface_realtime_refresh_units = 0
 	app._advance_game_surface_realtime_state()
+
+
+# Two of the same machine can stand in one room.
+func _cheat_second_cabinet() -> void:
+	const KEY := "slot:2"
+	if not await _open("slot", ["payday_plug"]):
+		return
+	var states: Dictionary = app.run_state.current_environment.game_states
+	states[KEY] = states.slot.duplicate(true)
+	var first: Dictionary = states.slot.duplicate(true)
+	app.cabinet_entry._bind_game(app.current_game, "slot", KEY)
+	await _act("slot_plug")
+	states = app.run_state.current_environment.game_states
+	if states.slot != first or states[KEY] == first or app.last_game_result.get("game_state_key") != KEY:
+		_fail(KEY, "a cheat must stay with the machine it was played on: " + _message())
 
 
 func _cheat_slot() -> void:

@@ -3,6 +3,7 @@ extends RefCounted
 # Settles one hands-on cheat for any table. The game decides what changed; this
 # charges the Heat the player was shown and reports what the room saw.
 const Sight := preload("res://scripts/games/cheats/sight.gd")
+const Cabinet := preload("res://scripts/games/cabinet_room_source.gd")
 const SCORES := Sight.GRADES
 const SHARE := {Sight.CLEAN: 1.0, Sight.NOTICED: 1.5, Sight.CAUGHT: 2.0}
 
@@ -76,7 +77,8 @@ static func result(game: GameModule, run: RunState, environment: Dictionary, act
 	settled.continues_paid_attempt = true
 	settled.cheat_grade = grade
 	GameModule.normalize_skill_cheat_contract(settled, settled)
-	return settled
+	# A room can hold several of one machine. The result belongs to this one.
+	return game._cabinet_result(settled, environment) if game is Cabinet else settled
 
 
 # What the table shows and the speakers play for a finished move.
