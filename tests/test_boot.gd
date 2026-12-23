@@ -176,8 +176,17 @@ func _check_distribution_access(app: Node) -> bool:
 	app.confirm_pending_active_item_use()
 	app._on_game_surface_action("slot_spin", 0)
 	var machine := SlotMachineState.read_machine(app.run_state.current_environment, app.current_game_state_key)
-	if app.run_state.carries_item("cumquat_sandwich") or not SlotMachineState.active_bonus_incomplete(machine):
-		push_error("The practice sandwich should be consumed and start a bonus on the next paid spin.")
+	if not SlotMachineState.active_bonus_incomplete(machine) or not app.last_game_result.get("slot_forced_bonus_item", false):
+		push_error("The practice sandwich did not force a bonus on the next paid spin.")
+		return false
+	if not app.use_active_item_slot() or app.pending_active_item_id != "cumquat_sandwich":
+		push_error("The practice sandwich did not stay equipped for another use.")
+		return false
+	app.confirm_pending_active_item_use()
+	machine = SlotMachineState.read_machine(app.run_state.current_environment, app.current_game_state_key)
+	if not machine.slot_item_state.get("cumquat_force_bonus_pending", false) \
+			or app.run_state.inventory.count("cumquat_sandwich") != 1:
+		push_error("Reusing the sandwich should arm the next paid spin and keep one sandwich.")
 		return false
 	app.back_to_environment()
 	app.close_game_test_menu()

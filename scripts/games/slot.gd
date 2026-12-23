@@ -1180,12 +1180,14 @@ func _arm_cumquat_sandwich(machine: Dictionary, environment: Dictionary) -> Dict
 	item_state["cumquat_force_bonus_item_id"] = CUMQUAT_SANDWICH_ITEM_ID
 	machine["slot_item_state"] = item_state
 	_write_machine(environment, machine)
+	var practice: bool = environment.get("id") == "practice_slot" \
+		and bool(environment.get("local_narrative_flags", {}).get("practice_session", false))
 	return _slot_active_item_result(
 		CUMQUAT_SANDWICH_ITEM_ID,
 		"arm_cumquat_sandwich",
-		"The next slot spin forces a bonus.",
+		"Bonus on the next paid spin. You can reuse the sandwich in practice." if practice else "The next slot spin forces a bonus.",
 		environment,
-		[CUMQUAT_SANDWICH_ITEM_ID],
+		[] if practice else [CUMQUAT_SANDWICH_ITEM_ID],
 		0
 	)
 
