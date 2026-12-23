@@ -4,7 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
-- Every Slots practice session starts with a Cumquat Sandwich equipped. Use it to trigger the cabinet’s bonus on your next paid spin.
+- Slots practice starts with a reusable Cumquat Sandwich equipped. Each use guarantees a bonus on your next paid spin.
 
 - Watch the symbols roll past and press Spin again to land the reels sooner. Stop works mid-spin. Buffalo free spins and Coin Link have their own Auto control.
 
