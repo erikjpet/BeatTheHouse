@@ -118,6 +118,14 @@ func _open_and_leave(app: FoundationMain, game_id: String) -> String:
 			return "The table opened without focusing its room."
 	if app.current_game.actions(app.run_state, app.run_state.current_environment).is_empty():
 		return "The opened game offered no actions."
+	if game_id == "pull_tabs":
+		var cabinet := app.current_game.surface_state(app.run_state, app.run_state.current_environment, {})
+		for deal in cabinet.pull_tab_deals:
+			if deal.has("top_prize_available") or deal.has("top_prize_remaining"):
+				return "The dispenser exposed a sealed ticket's prize."
+			for prize in deal.prize_rows:
+				if prize.has("remaining"):
+					return "The printed prize chart exposed live prize counts."
 	if game_id == "slot":
 		var failure := _check_reel_nudge(app)
 		if not failure.is_empty():
@@ -238,6 +246,17 @@ func _check_reel_nudge(app: FoundationMain) -> String:
 	var machine := slot._read_machine(env)
 	if int(machine.spin_count) != count + 1 or run.bankroll != before + int(machine.last_net) or run.grand_casino_chips != chips:
 		return "Paid spin did not settle once in the current cabinet currency."
+	var balance := run.bankroll
+	app._on_game_surface_action("slot_fast_stop", 0)
+	if int(slot._read_machine(env).spin_count) != count + 1 or run.bankroll != balance or run.grand_casino_chips != chips:
+		return "Finishing the current spin placed a second wager."
+	if not SlotMachineState.active_bonus_incomplete(machine):
+		app._on_game_surface_action("slot_auto_toggle", 0)
+		if not SlotMachineState.auto_enabled(slot._read_machine(env)):
+			return "Could not start Auto on the cabinet."
+		app._on_game_surface_action("slot_auto_toggle", 0)
+		if SlotMachineState.auto_enabled(slot._read_machine(env)):
+			return "Could not stop Auto on the cabinet."
 	return ""
 
 

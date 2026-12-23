@@ -10,7 +10,6 @@ const HeatScript := preload("res://scripts/games/slots/slot_heat.gd")
 const SLOT_BONUS_RECOVERY_PATH := "res://scripts/games/slots/slot_bonus_recovery.gd"
 const SLOT_AUTOPLAY_LOSS_HOLD_MSEC := 100
 const SLOT_AUTOPLAY_WIN_HOLD_MSEC := 500
-const SLOT_RESULT_REVEAL_BEAT_MSEC := 180
 const BUFFALO_AUTOPLAY_MAX_DELAY_MSEC := 10000
 const SLOT_ENV_PREVIEW_MAX_REELS := 6
 const SLOT_ENV_PREVIEW_MAX_ROWS := 4
@@ -575,11 +574,7 @@ func _slot_legacy_autoplay_delay_msec(machine: Dictionary) -> int:
 
 
 func _slot_spin_reveal_msec(plan: Dictionary) -> int:
-	var reveal_msec := 0
-	for entry_value in _copy_array(plan.get("reel_timeline", [])):
-		var entry: Dictionary = _copy_dict(entry_value)
-		reveal_msec = maxi(reveal_msec, int(ceil(float(entry.get("settle_end", entry.get("stop_time", 0.0))) * 1000.0)))
-	return reveal_msec + SLOT_RESULT_REVEAL_BEAT_MSEC
+	return StateScript.spin_reveal_msec(plan.get("reel_timeline", []))
 
 
 func _slot_autoplay_outcome_hold_msec(machine: Dictionary) -> int:
