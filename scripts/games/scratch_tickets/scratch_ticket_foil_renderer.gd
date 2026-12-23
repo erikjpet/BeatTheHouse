@@ -37,7 +37,7 @@ func draw(surface, ticket: Dictionary, art_frame: Rect2, state: Dictionary) -> v
 		palette = face.get("palette", palette)
 	if not palette is Dictionary:
 		palette = EMPTY_PALETTE
-	var layout_changed := not is_same(regions, _regions) or _art_frame != art_frame \
+	var layout_changed: bool = not is_same(regions, _regions) or _art_frame != art_frame \
 		or _dimensions != dimensions or _type_id != type_id or _palette != palette
 	if layout_changed:
 		_row_batches.clear()
