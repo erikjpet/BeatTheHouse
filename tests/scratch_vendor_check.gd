@@ -333,7 +333,11 @@ func _run() -> void:
 	mat.primary_button.pressed.emit()
 	var filed_ticket: Dictionary = mat.mat.game_states.scratch_tickets.last_settled_ticket
 	check(mat.filing!=null and not mat.browsing_hand and filed_ticket.copy_id==id and filed_ticket.settled and run.bankroll==cash_prior,"Clear all failed to settle the print before presenting it")
-	check(mat.status.text.contains("$%d" % filed_ticket.payout),"Filing hid the actual prize")
+	# The first press starts the coin sweep. The second skips to the result.
+	if mat.sweep:
+		mat.primary_button.pressed.emit()
+	var revealed: Dictionary = mat.surface.state.get("scratch_filing_face", {})
+	check(revealed.get("payout") == filed_ticket.payout, "The revealed prize did not match the settled ticket")
 	await capture("mat-result",mat)
 	var filing_save := RunState.new()
 	filing_save.from_dict(run.to_dict())
