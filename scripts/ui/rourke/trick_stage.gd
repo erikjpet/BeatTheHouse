@@ -38,7 +38,7 @@ const QUIET := Color("#3e414b")
 const DANGER := Color("#793747")
 const FRAME := Vector2(840, 528)
 const VIEW := Vector2(720, 200)
-const SOUNDS := ["blackjack_chip", "blackjack_deal", "blackjack_stand"]
+const RushAudio := preload("res://scripts/ui/rourke/rush_audio.gd")
 const FINISH := 0.95
 
 var app: FoundationMain
@@ -54,6 +54,7 @@ var context := HBoxContainer.new()
 var hint := Label.new()
 var edit: PanelUI.Tab
 var game: SideGame
+var rush_audio := RushAudio.new()
 var trick := ""
 var reduced := false
 var elapsed := 0.0
@@ -71,6 +72,9 @@ var retrying := false
 
 func _init(host: FoundationMain) -> void:
 	app = host
+	add_child(rush_audio)
+	visibility_changed.connect(_sync_audio)
+	tree_exiting.connect(_release_audio)
 	# The first ticket is measured before the hidden overlay has its width.
 	title_label.clip_text = true
 	prompt_label.clip_text = true
@@ -145,8 +149,7 @@ func _play_board(key: String, level: int, tool: String, board_seed: int) -> void
 	game.difficulty = level
 	game.assist = tool
 	game.configure_seed(board_seed)
-	if game.has_signal("sounded"):
-		game.connect("sounded", _sound)
+	game.sounded.connect(rush_audio.cue)
 	stage.move_child(flash, -1)
 	flash.show()
 	_deal()
@@ -163,11 +166,25 @@ func _deal() -> void:
 	game.arm(0.0 if reduced else seconds)
 	header.meter = 1.0
 	flash.play(0, reduced)
-	_sound(1)
+	_sync_audio()
 
 
-func _sound(index: int) -> void:
-	app._play_environment_audio_cue(SOUNDS[index], -6.0, "blackjack_table")
+func _sync_audio() -> void:
+	if game == null or not is_visible_in_tree():
+		_release_audio()
+	elif result.is_empty():
+		app.game_audio.claim_rush_music(rush_audio)
+		rush_audio.deal(game.difficulty, reduced, app.user_settings != null and app.user_settings.audio_calm)
+		rush_audio.pause_all(game.paused)
+
+
+func _release_audio() -> void:
+	rush_audio.silence()
+	app.game_audio.release_rush_music(rush_audio)
+
+
+func _sound_result(won: bool) -> void:
+	rush_audio.resolve(RushAudio.CLEAR if won else RushAudio.BUSTED)
 
 
 func _game_changed() -> void:
@@ -250,10 +267,11 @@ func _pause_and_meter(paused: bool) -> void:
 		if paused and not game.paused and game is Special:
 			game.cancel_contact()
 		game.paused = paused or retrying or game.expired or (app.event_choice_resolution_pending and result.is_empty())
+		rush_audio.pause_all(paused or (app.event_choice_resolution_pending and result.is_empty()))
 		if game.duration > 0:
 			var before := header.meter * game.duration
 			header.meter = game.remaining / game.duration
 			if before > 1.0 and game.remaining <= 1.0 and result.is_empty() and not retrying:
-				_sound(0)
+				rush_audio.cue(RushAudio.CLICK)
 		if paused and game is HoldPeek:
 			game.cancel_peek()

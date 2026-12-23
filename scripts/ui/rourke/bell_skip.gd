@@ -34,7 +34,8 @@ func press(_index: int) -> void:
 		return
 	hits += 1
 	flash = 0.21
-	sounded.emit(0)
+	sounded.emit(Sound.MARK[(hits - 1) % Sound.MARK.size()])
+	sounded.emit(Sound.TOSS)
 	if hits == times.size():
 		finish(true)
 	else:

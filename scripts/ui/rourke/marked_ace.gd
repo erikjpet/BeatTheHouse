@@ -1,6 +1,5 @@
 extends "res://scripts/ui/rourke/side_game.gd"
 ## Track the crowned ace. Harder cuts use matching backs.
-signal sounded(index: int)
 
 const Trim := preload("res://scripts/games/salon_trim.gd")
 const Cards := preload("res://scripts/games/playing_card_renderer.gd")
@@ -103,6 +102,7 @@ func play(index: int) -> void:
 		return
 	selecting = false
 	_picked = index
+	sounded.emit(Sound.ACE_PICK)
 	_elapsed = 0.0
 	changed.emit()
 	if _still:
@@ -121,9 +121,10 @@ func advance(delta: float) -> void:
 			finished.emit(_picked == correct)
 	elif _cut_index() >= _cuts.size():
 		selecting = true
+		sounded.emit(Sound.ACE_READY)
 		changed.emit()
 	elif _cut_index() != previous:
-		sounded.emit(1)
+		sounded.emit(Sound.CUT)
 
 
 func _cut_index() -> int:

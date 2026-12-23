@@ -45,6 +45,7 @@ func press(i: int) -> void:
 		finish(false)
 		return
 	active = true
+	sounded.emit(Sound.CLICK)
 
 
 func _center(i: int) -> Vector2:
@@ -68,8 +69,12 @@ func drag(p: Vector2) -> void:
 		if near.distance_to(v) <= 33:
 			revealed[i] = true
 	previous = p
-	if revealed.size() > before + 3:
-		sounded.emit(1)
+	_scratch(before)
+
+
+func _scratch(before: int) -> void:
+	if floori(revealed.size() / 6.0) > floori(before / 6.0):
+		sounded.emit(Sound.SCRATCH)
 	if revealed.size() >= need:
 		finish(true)
 
@@ -85,6 +90,7 @@ func cancel_contact() -> void:
 
 func update_round(delta: float) -> void:
 	if active and not touching:
+		var before := revealed.size()
 		work += delta * 36
 		for i in 100:
 			if work < 1:
@@ -93,8 +99,7 @@ func update_round(delta: float) -> void:
 				revealed[i] = true
 				work -= 1
 				previous = _center(i)
-		if revealed.size() >= need:
-			finish(true)
+		_scratch(before)
 
 
 func paint_board() -> void:

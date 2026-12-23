@@ -59,7 +59,7 @@ func _turn(amount: float) -> void:
 	if distance >= need:
 		turning = false
 		reading = false
-		sounded.emit(0)
+		sounded.emit(Sound.MARK[3])
 		cue("Bet " + bias.favored_label + "!", "Pick the favored bet.  1 left   ·   2 right", bets)
 
 

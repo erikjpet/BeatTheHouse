@@ -57,7 +57,7 @@ func release_key() -> void:
 		return
 	flight = 0
 	cue("Rolling…", "Land the pair inside the ring.", [])
-	sounded.emit(1)
+	sounded.emit(Sound.THROW)
 	if still:
 		finish(aim.distance_to(goal) <= radius)
 

@@ -181,6 +181,8 @@ func advance(delta: float) -> void:
 		var clear := lifted and t >= _delay and (_still or t <= _delay + _window)
 		if peek_ready != lifted or safe != clear:
 			peek_ready = lifted
+			if clear and not safe:
+				sounded.emit(Sound.LOOK)
 			safe = clear
 			queue_redraw()
 			changed.emit()

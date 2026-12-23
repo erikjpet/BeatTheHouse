@@ -66,7 +66,7 @@ func press(i: int) -> void:
 		return
 	base = target
 	caught += 1
-	sounded.emit(0)
+	sounded.emit(Sound.TOSS)
 	if caught == turns.size():
 		lean = 0
 		shift = 0

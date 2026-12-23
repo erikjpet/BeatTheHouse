@@ -54,7 +54,8 @@ func press(i: int) -> void:
 	if i == 0:
 		running += 1
 		called[index] = true
-		sounded.emit(0)
+		sounded.emit(Sound.TOSS)
+		sounded.emit(Sound.MARK[called.size() % Sound.MARK.size()])
 	if still:
 		_pass_card()
 

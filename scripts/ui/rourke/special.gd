@@ -2,7 +2,6 @@
 extends "res://scripts/ui/rourke/side_game.gd"
 ## A short, seeded trick on the live Rush surface. Hosts own timeouts, scoring
 ## and items. Board state is local even when a game borrows the real table art.
-signal sounded(index: int)
 
 const Art := preload("res://scripts/games/blackjack/duel_table.gd")
 const Display := preload("res://assets/fonts/young_serif/YoungSerif-Regular.ttf")

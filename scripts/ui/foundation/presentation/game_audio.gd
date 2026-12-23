@@ -6,6 +6,7 @@ const WEB_AUDIO_UNLOCK_REFRESH_DELAY_SECONDS := 0.20
 
 var app: FoundationMain
 var crt_music_owner_active := false
+var rush_music_owner: AudioStreamPlayer
 var web_audio_unlock_refresh_scheduled := false
 var web_audio_unlock_refresh_count := 0
 
@@ -25,7 +26,29 @@ func ensure_music() -> void:
 	app.add_child(app.procedural_music_player)
 
 
+# Rush spans several deals. Keep room refreshes and delayed browser unlocks
+# from restarting the underlying score between turns.
+func claim_rush_music(owner: AudioStreamPlayer) -> void:
+	if rush_music_owner == owner:
+		return
+	if is_instance_valid(rush_music_owner):
+		rush_music_owner.stop()
+	rush_music_owner = owner
+	if is_instance_valid(app.procedural_music_player):
+		app.procedural_music_player.stop()
+
+
+func release_rush_music(owner: AudioStreamPlayer) -> void:
+	if rush_music_owner != owner:
+		return
+	rush_music_owner = null
+	if app.is_inside_tree() and not app.is_queued_for_deletion() and is_instance_valid(app.procedural_music_player):
+		update_music()
+
+
 func update_music() -> void:
+	if is_instance_valid(rush_music_owner):
+		return
 	if _crt_menu_audio_active():
 		play_crt_menu_music()
 		return
@@ -43,6 +66,8 @@ func update_music() -> void:
 
 
 func play_main_menu_music() -> void:
+	if is_instance_valid(rush_music_owner):
+		return
 	if _crt_menu_audio_active():
 		play_crt_menu_music()
 		return
@@ -57,6 +82,8 @@ func _crt_menu_audio_active() -> bool:
 
 
 func play_crt_menu_music() -> void:
+	if is_instance_valid(rush_music_owner):
+		return
 	ensure_music()
 	if app.procedural_music_player == null:
 		return
@@ -126,6 +153,8 @@ func schedule_web_audio_unlock_refresh() -> void:
 
 
 func _needs_web_music_start() -> bool:
+	if is_instance_valid(rush_music_owner):
+		return false
 	return app.procedural_music_player == null or app.procedural_music_player.needs_web_music_start()
 
 

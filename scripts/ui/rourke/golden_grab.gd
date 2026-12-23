@@ -36,7 +36,7 @@ func press(_i: int) -> void:
 		if gap <= nearest:
 			nearest = gap
 			picked = i
-	sounded.emit(1)
+	sounded.emit(Sound.CLICK)
 	cue("Keep holding!", "Hold the relay until the bear clears the pile.", ["Hold"])
 
 

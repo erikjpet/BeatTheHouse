@@ -108,6 +108,8 @@ func present(option: Dictionary, review: String) -> bool:
 				hint.text = "You skipped the cheats."
 			else:
 				_start()
+	if game == null:
+		_release_audio()
 	_render()
 	app.popup_choices.begin(title_label.text, prompt_label.text, {
 		"visible": true, "blocking": true, "popup_type": "interactable_event",
@@ -286,7 +288,7 @@ func _finish(won: bool) -> void:
 		_clear_buttons()
 		title_label.text = "Try again!"
 		hint.text = "Cooler’s Cufflinks"
-		_sound(1)
+		rush_audio.resolve(RushAudio.RETRY)
 		_refresh()
 		return
 	_commit(Model.WIN_SCORE if won else Model.LOSS_SCORE)
@@ -311,7 +313,7 @@ func _commit(points: int) -> void:
 	hint.text = "Time’s up!" if game.expired else TRICKS[trick][1]
 	if not game.assist.is_empty():
 		hint.text += "    ·    %s discarded" % _names([game.assist])
-	_sound(0 if score > 0 else 2)
+	_sound_result(score > 0)
 	_refresh()
 
 

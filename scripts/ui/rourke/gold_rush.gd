@@ -47,7 +47,7 @@ func target_at(p: Vector2) -> int:
 func press(i: int) -> void:
 	drop = i
 	air = 0.0
-	sounded.emit(1)
+	sounded.emit(Sound.DROP)
 	cue("Catch!", "Line up the next drop.", [])
 	if still:
 		_catch(0.0)
@@ -61,7 +61,7 @@ func _catch(overshoot: float) -> void:
 		hits += 1
 	else:
 		misses += 1
-	sounded.emit(0 if caught else 2)
+	sounded.emit(Sound.TOSS if caught else Sound.SPILL)
 	if hits == need or misses == 2:
 		finish(caught)
 	else:
