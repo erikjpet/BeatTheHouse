@@ -62,7 +62,7 @@ func draw_room(canvas: PaintLayers, seconds: float, board_pointer: Vector2, tran
 	board_transform = transform
 	var pointer := board_pointer / SCALE - art_origin
 	for sprite in moving:
-		sprite.motion.sample(clock, sprite.bounds, pointer, previous)
+		sprite.motion.sample(clock, sprite.get("brush_bounds", sprite.bounds), pointer, previous)
 	previous = pointer
 	for sprite in scenery:
 		_draw_fixed(canvas, sprite)
@@ -103,6 +103,10 @@ func draw_fixture(canvas: PaintLayers, id: String, rect: Rect2, seconds: float, 
 		if focused and sprite.frames > 1 and sprite.fps == 0.0:
 			source.position.x += source.size.x
 		canvas.draw_texture_rect_region(atlas, target, source)
+		if sprite.has("motion"):
+			# The four poker seats follow the table through layout edits.
+			sprite.brush_bounds = Rect2(target.position / SCALE - art_origin, target.size / SCALE)
+			_draw_swivel(canvas, sprite.motion, target, ratio)
 	return true
 
 
@@ -121,14 +125,19 @@ func _draw_fixed(canvas: PaintLayers, sprite: Dictionary) -> void:
 	canvas.draw_texture_rect_region(atlas, target, source)
 	if motion != null and motion.angle != 0.0:
 		canvas.draw_set_transform_matrix(board_transform)
-	if motion != null and motion.kind == "spin" and motion.turn != 0.0:
-		# Stitched leather moves in perspective while the base stays planted.
-		var seat := (Vector2(bounds.get_center().x, bounds.position.y + 17) + art_origin) * SCALE
-		for i in 2:
-			var a := motion.turn + i*PI
-			var tip := seat + Vector2(cos(a)*31,sin(a)*10)*SCALE
-			canvas.draw_line(seat,tip,Color("efba8b80"),1.0)
-			canvas.draw_circle(tip,1.25,Color("f4cb98"))
+	if motion != null:
+		_draw_swivel(canvas, motion, target, SCALE)
+
+
+func _draw_swivel(canvas: PaintLayers, motion: Motion, target: Rect2, ratio: float) -> void:
+	if motion.kind != "spin" or motion.turn == 0.0:
+		return
+	var seat := Vector2(target.get_center().x, target.position.y + 17 * ratio)
+	for i in 2:
+		var a := motion.turn + i*PI
+		var tip := seat + Vector2(cos(a)*31, sin(a)*10) * ratio
+		canvas.draw_line(seat, tip, Color("efba8b80"), 1.0)
+		canvas.draw_circle(tip, 1.25, Color("f4cb98"))
 
 
 func _frame(sprite: Dictionary, seconds: float) -> Rect2:

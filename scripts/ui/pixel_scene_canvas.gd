@@ -2350,6 +2350,10 @@ func _scene_object_cues_visible(object_data: Dictionary) -> bool:
 
 
 func _room_guide_bounds(object_data: Dictionary, rect: Rect2, interaction: Rect2) -> Rect2:
+	if punchline != null and object_data.get("id") == "game:crew_draw_poker":
+		# Keep the game marker on the felt and clear of the front chairs.
+		var unit := rect.size.y / 96.0 * PunchlineRoom.SCALE
+		return Rect2(rect.get_center() + Vector2(-118, -65) * unit, Vector2(236, 56) * unit)
 	if _is_apartment_pickup(object_data):
 		return _apartment_pickup_rect(object_data, rect).grow(4)
 	var prop := str(object_data.get("prop", ""))
@@ -2559,9 +2563,27 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 			initial.position.y = owner.end.y + 2
 		var obstacles := occupied.duplicate()
 		for neighbor: String in room_marker_bounds:
-			if neighbor != id:
+			if neighbor == id:
+				continue
+			if punchline != null and neighbor == "travel:leave":
+				obstacles.append(room_static_interaction_bounds.get(neighbor, room_marker_bounds[neighbor]))
+			else:
 				obstacles.append(room_marker_bounds[neighbor])
 		var position := _resolve_object_label_overlap(_clamp_board_rect(initial), owner, obstacles)
+		# A wide caption below a busy counter can cover the adjacent exit.
+		# Keep it attached to its owner by trying both edges as well as the center.
+		if punchline != null and not route and _rect_overlaps_any(position, obstacles):
+			var overlap := _label_overlap_area(position, obstacles)
+			for x: float in [owner.end.x - extent.x, owner.position.x]:
+				if x < OBJECT_LAYOUT_MARGIN or x + extent.x > room_board_size.x - OBJECT_LAYOUT_MARGIN:
+					continue
+				var candidate := _resolve_object_label_overlap(Rect2(Vector2(x, initial.position.y), extent), owner, obstacles)
+				var area := _label_overlap_area(candidate, obstacles)
+				if area < overlap:
+					position = candidate
+					overlap = area
+				if overlap <= 0.01:
+					break
 		occupied.append(position)
 		var compact := Rect2(Vector2(position.get_center().x - title_width * 0.5, position.position.y), Vector2(title_width, font_size + 6))
 		if position.get_center().y < owner.get_center().y:
