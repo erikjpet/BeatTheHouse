@@ -604,9 +604,7 @@ func _way_out() -> void:
 	_top(3, 16, 74, 25, 7, INK)
 	_top(4, 15, 72, 24, 7, BRASS)
 	_top(7, 17, 66, 20, 6, FELT)
-	_line(18, 27, 38, 27, _lit, 3)
-	_line(26, 21, 17, 27, _lit, 3)
-	_line(17, 27, 26, 33, _lit, 3)
-	_type(39, 30, 26, "EXIT", _lit)
+	# This ends the scenario. Only the regular exit points along the floor.
+	_type(12, 30, 50, "CLEAR EXIT", _lit)
 	for i in 3:
-		_box(42 + i * 8, 33, 4, 1, JADE if (i + _tick) % 3 == 0 else STEEL)
+		_box(28 + i * 8, 33, 4, 1, JADE if (i + _tick) % 3 == 0 else STEEL)

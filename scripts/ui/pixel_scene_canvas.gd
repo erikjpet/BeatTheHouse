@@ -2372,10 +2372,10 @@ func _room_guide_bounds(object_data: Dictionary, rect: Rect2, interaction: Rect2
 	if bar_interior != null and bar_interior.visible and object_data.get("prop") == "bar_dice_room":
 		# Leave all five faces visible beneath the guide.
 		return Rect2(rect.position, rect.size * Vector2(0.9, 0.52))
-	if punchline != null and object_data.get("id") in ["game:crew_draw_poker", "game:blackjack"]:
-		# Keep the game marker on the felt, above the legs and chairs.
-		var unit := rect.size.y / 96.0 * PunchlineRoom.SCALE
-		return Rect2(rect.get_center() + Vector2(-118, -65) * unit, Vector2(236, 56) * unit)
+	if punchline != null:
+		var surface := punchline.guide_bounds(str(object_data.get("id", "")), rect)
+		if surface.has_area():
+			return surface
 	if _is_apartment_pickup(object_data):
 		return _apartment_pickup_rect(object_data, rect).grow(4)
 	var prop := str(object_data.get("prop", ""))
@@ -2685,7 +2685,13 @@ func _room_caption_rect(id: String) -> Rect2:
 		var door: Rect2 = room_marker_bounds[id]
 		var visible := _visible_board_rect().grow(-4.0)
 		var anchor := Vector2(door.end.x + OBJECT_LABEL_GAP, door.position.y)
-		if apartment != null:
+		if punchline != null:
+			# Keep the route above its floor sign. When panned away, use the
+			# ceiling margin instead of covering the nearest seat or visitor.
+			anchor = Vector2(door.get_center().x - exit_rect.size.x * 0.5, door.position.y - exit_rect.size.y - 4)
+			if not visible.intersects(door):
+				anchor = Vector2(visible.end.x - exit_rect.size.x, visible.position.y)
+		elif apartment != null:
 			anchor = Vector2(door.get_center().x - exit_rect.size.x * 0.5, door.position.y - exit_rect.size.y - 18)
 		exit_rect.position = anchor.clamp(visible.position, (visible.end - exit_rect.size).max(visible.position))
 		return exit_rect
