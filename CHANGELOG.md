@@ -27,14 +27,19 @@ All notable public release changes for Beat the House are recorded here.
 - Room music now responds to heat, wins and showdowns as you play.
 - Minor interruptions are rare. Choose a new seat when the camera turns your way, make a move during a blackout or bargain for one last play. Each interruption has its own animated ticket and shows the result after you choose.
 - Rub away foil with a coin, scratch one ticket or use Auto Scratch on the whole hand. It goes oldest first, pauses on wins and stops after the current ticket when you choose Stop. Winning spots light up beside the prize and its explanation. Cash Out shows the value of filed winners.
-- Play Rush directly on the cards, chips and dice or use the keyboard. Remember the marks in Baccarat’s Edge Sort and slip a late chip onto the winning number in Roulette’s Past Post.
-- Choose Endless Rush on the Home practice console. Play all ten tricks in shuffled rounds that get harder as you go. A miss or timeout ends the streak. Try again to beat your best this session.
-- Play five of ten shuffled tricks before Rourke's blackjack duel. Every set mixes Easy, Fast and Wild rounds. Bring gear from your run to help once per trick before the guards search you. Cooler's Cufflinks give you a second chance at Hold Peek. X-Ray Glasses reveal the best of four Pull Tabs rows. Only Rourke speaks during the duel.
+- Play Rush directly on the cards, chips and dice or use the keyboard. Remember the marks in Baccarat’s Edge Echo and slip a late chip onto the winning number in Roulette’s Late Money.
+- Choose Endless Rush on the Home practice console. Play all 24 tricks in shuffled rounds that get harder as you go. A miss or timeout ends the streak. Try again to beat your best this session.
+- Play five of 24 shuffled tricks before Rourke’s blackjack duel or skip straight to the search. Every set mixes Easy, Fast and Wild rounds. Each piece of gear helps once. Cooler’s Cufflinks give you a second chance at Hold Peek. X-Ray Glasses reveal the best of four Pull Tabs rows. Only Rourke speaks during the duel.
 - Video Poker runs more smoothly and shows winning card combinations on the cabinet. How to Play opens Easy Mode over the paytable. Use Hold Picks or choose cards yourself. Guided hands have cheats disabled.
 - Play Video Poker at three animated cabinets in the room you entered. Preview the exact swap and heat before cheating. A successful swap keeps the other four cards in hand 1, while the remaining hands follow your holds.
 - Tap a Pull Tab or drag right to peel it. Winning rows light up beside their prize, Auto Open pauses on wins, and Cash Out shows the value of your filed tickets.
 - The Master deals tickets in purchase order with a smoother drop. Peek now counts down to a winning pull, X-Ray Glasses show prize and cost in gold, and the Tab Detector follows the next winner with its Heat cost in view.
 - Face Rourke at his own claret table in the Grand Casino Back Room or in Home practice. Follow his hand from the shoe to the hidden card, watch both chip racks and open either stack to see how the final margin decides the duel.
+- You can challenge Rourke once per hand. Tips on your first deal and first tell show when to challenge. Correct calls leave evidence beside the shoe, and each ending has its own closing scene.
+- When Rourke is elsewhere, his warning comes in a red matchbook. Lie low, write back or send cash. At the Delta Queen and Kitty Cat Lounge, keep his note quiet or strike a match.
+- In a normal run, the Crystal Ball names the step you just finished and the next one. When it changes course, it tells you why.
+- First Night’s map shows each venue’s usual hours and the regular fare to the Grand beside tonight’s price.
+- First Night introduces all three endings and explains the usual 30 Heat limit for the Players Card. A one-time tip warns that cheat evidence at the Grand closes the card for the run.
 - Blackjack keeps Snitch Risk and hand results clear of the Leave button.
 - Buy Pull Tabs from The Master and collect the tray onto the scratch mat. Browse in purchase order, jump between batches of ten, or filter by sealed and opened tickets.
 - Back-Room Hold'em keeps the crew and room in view. Select a player to read their style, preview the cost of a raise and use Fake Tell to encourage a fold or a call. Showdown highlights the winning five.
