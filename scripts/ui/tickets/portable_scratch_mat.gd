@@ -1092,11 +1092,8 @@ func _pointer(action: String,index: int,phase: String,position: Vector2) -> void
 		surface.apply_surface_state_patch(cmd.surface_state_patch)
 	else: _render()
 	if phase=="end":
-		var state: Dictionary = mat.game_states.scratch_tickets
-		game.call("_write_machine_state",mat,state,host.run_state,false)
+		# The surface patch already shows the stroke. Rebuild the hand when it is opened.
 		_save("Scratch progress saved.")
-		_list()
-		_render()
 
 
 func _file_ready() -> bool:

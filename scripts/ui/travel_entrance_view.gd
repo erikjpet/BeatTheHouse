@@ -18,6 +18,7 @@ var _triangles: Array[PackedVector2Array] = []
 var _frame_polygons: Array[PackedVector2Array] = []
 var _leaves: Array[Dictionary] = []
 var _draw_plan: Dictionary = {}
+var _interior_uvs := PackedVector2Array()
 
 
 func _init() -> void:
@@ -80,21 +81,30 @@ func configure(texture: Texture2D, exterior_contract: Dictionary, front_layer: b
 		else:
 			_interior_source_uv.size.y = interior_aspect / portal_aspect
 			_interior_source_uv.position.y = 1.0 - _interior_source_uv.size.y
+	_interior_uvs = PackedVector2Array()
+	for point in _polygon:
+		_interior_uvs.append(_interior_source_uv.position + (point - _bounds.position) / _bounds.size * _interior_source_uv.size)
+	for leaf in _leaves:
+		var source_polygons: Array[PackedVector2Array] = []
+		for triangle in _triangles:
+			var source := _split_at_x(triangle, leaf["split_x"], leaf["left"]) if leaf.has("split_x") else triangle
+			if source.size() >= 3 and absf(_signed_area(source)) >= EPS:
+				source_polygons.append(source)
+		leaf["source_polygons"] = source_polygons
 	_configured = true
 
 
 func set_frame(source_window_uv: Rect2, opening: float, player_inside: bool, shown: bool) -> void:
-	_draw_plan.clear()
-	visible = shown and _configured and _unit_rect(source_window_uv) and is_finite(opening)
-	visible = visible and size.is_finite() and size.x > 0.0 and size.y > 0.0
-	if not visible:
-		queue_redraw()
-		return
 	var amount := clampf(opening, 0.0, 1.0)
+	# The exterior already contains the closed door. Neither overlay has work until it opens.
+	visible = shown and _configured and (amount > 0.0 or player_inside) and is_finite(opening) \
+		and _unit_rect(source_window_uv) and size.is_finite() and size.x > 0.0 and size.y > 0.0
+	if not visible:
+		if not _draw_plan.is_empty():
+			_draw_plan.clear()
+			queue_redraw()
+		return
 	var aperture := _map_polygon(_polygon, source_window_uv)
-	var interior_uvs := PackedVector2Array()
-	for point in _polygon:
-		interior_uvs.append(_interior_source_uv.position + (point - _bounds.position) / _bounds.size * _interior_source_uv.size)
 	var portal := _polygon_bounds(aperture).intersection(Rect2(Vector2.ZERO, size))
 	var panels: Array[Dictionary] = []
 	var frames: Array[Dictionary] = []
@@ -113,7 +123,7 @@ func set_frame(source_window_uv: Rect2, opening: float, player_inside: bool, sho
 		"portal_rect": portal, "aperture": aperture, "aperture_uvs": _polygon.duplicate(),
 		"draw_interior": not _front and (amount > 0.0 or player_inside), "interior_color": INTERIOR,
 		"interior_texture_path": _interior_texture.resource_path if _interior_texture != null else "",
-		"interior_source_uv": _interior_source_uv, "interior_uvs": interior_uvs,
+		"interior_source_uv": _interior_source_uv, "interior_uvs": _interior_uvs,
 		"panels": panels, "frame_strips": frames, "opening": amount, "player_inside": player_inside,
 		"front_layer": _front, "door_kind": _kind, "clip_contents": clip_contents}
 	queue_redraw()
@@ -148,18 +158,15 @@ func _draw() -> void:
 func _leaf_plan(leaf: Dictionary, window: Rect2, opening: float) -> Dictionary:
 	var radians := deg_to_rad(MAX_ANGLE) * opening
 	var hinge := float(leaf["hinge_x"])
-	var width := _bounds.size.x * (0.5 if _kind == "double_hinged" else 1.0)
+	var width := maxf(_bounds.size.x * (0.5 if _kind == "double_hinged" else 1.0), EPS)
+	var horizontal_scale := cos(radians)
+	var vertical_shift := _bounds.size.y * 0.025 * sin(radians)
 	var fragments: Array[Dictionary] = []
-	for triangle in _triangles:
-		var source := triangle
-		if leaf.has("split_x"):
-			source = _split_at_x(source, leaf["split_x"], leaf["left"])
-		if source.size() < 3 or absf(_signed_area(source)) < EPS: continue
+	for source: PackedVector2Array in leaf["source_polygons"]:
 		var projected := PackedVector2Array()
 		for uv in source:
-			var fraction := absf(uv.x - hinge) / maxf(width, EPS)
-			projected.append(Vector2(hinge + (uv.x - hinge) * cos(radians),
-				uv.y + _bounds.size.y * 0.025 * sin(radians) * fraction))
+			var fraction := absf(uv.x - hinge) / width
+			projected.append(Vector2(hinge + (uv.x - hinge) * horizontal_scale, uv.y + vertical_shift * fraction))
 		for aperture_triangle in _triangles:
 			var clipped := _clip_textured(projected, source, aperture_triangle)
 			if clipped["points"].size() >= 3 and absf(_signed_area(clipped["points"])) > EPS:
@@ -168,8 +175,8 @@ func _leaf_plan(leaf: Dictionary, window: Rect2, opening: float) -> Dictionary:
 
 
 func _clip_textured(points: PackedVector2Array, uvs: PackedVector2Array, boundary: PackedVector2Array) -> Dictionary:
-	var result_points := points.duplicate()
-	var result_uvs := uvs.duplicate()
+	var result_points := points
+	var result_uvs := uvs
 	var winding := 1.0 if _signed_area(boundary) > 0.0 else -1.0
 	for index in boundary.size():
 		if result_points.is_empty(): break

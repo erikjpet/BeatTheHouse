@@ -75,11 +75,12 @@ func configure(texture: Texture2D, source_rect: Rect2, door_rect_uv: Rect2, whee
 
 
 func set_frame(target_rect: Rect2, wheel_angle: float, body_bob: float, door_open: float, shown: bool) -> void:
-	_draw_plan.clear()
 	visible = shown and _configured and _finite_rect(target_rect) and target_rect.has_area()
 	visible = visible and is_finite(wheel_angle) and is_finite(body_bob) and is_finite(door_open)
 	if not visible:
-		queue_redraw()
+		if not _draw_plan.is_empty():
+			_draw_plan.clear()
+			queue_redraw()
 		return
 	var angle := fposmod(wheel_angle, TAU)
 	var bob_limit := target_rect.size.y * MAX_BOB_HEIGHT_RATIO
@@ -92,8 +93,10 @@ func set_frame(target_rect: Rect2, wheel_angle: float, body_bob: float, door_ope
 	var door := Rect2(body.position + body.size * _door_uv.position, body.size * _door_uv.size * Vector2(opening, 1.0))
 	_draw_plan = {"body_rect": body, "body_source": _source, "body_bob": bob,
 		"wheels": wheel_draws, "wheel_angle": angle, "door_rect": door,
-		"door_inner_rect": door.grow(-minf(3.0, target_rect.size.y * 0.018)), "door_open": opening}
-	_draw_plan.merge(_door_plan(body, opening))
+		"door_inner_rect": door.grow(-minf(3.0, target_rect.size.y * 0.018)), "door_open": opening,
+		"door_active": opening > 0.0}
+	if opening > 0.0:
+		_draw_plan.merge(_door_plan(body, opening))
 	queue_redraw()
 
 
