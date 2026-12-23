@@ -4,6 +4,10 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Watch the symbols roll past and press Spin again to land the reels sooner. Stop works mid-spin. Buffalo free spins and Coin Link have their own Auto control.
+
+- Pull-tab dispensers keep the top prize a surprise until you open the ticket.
+
 - Cabinets open without a loading banner. Travel arrivals and the scratch mat reuse more of their drawing work while the clips and foil animations play.
 
 - Rourke’s five-trick challenge and Endless Rush now draw from 24 games. Follow a switched cup, scratch through foil, steal a late roulette bet or hold a claw through the lift. Carried gear still helps once before the search. Both modes now play the music and move sounds from the web prototypes.

@@ -195,6 +195,26 @@ static func seeded_buffalo_bonus_state(rng: RngStream) -> Dictionary:
 	return {"per_bet": per_bet}
 
 
+static func buffalo_reels_active(machine: Dictionary) -> bool:
+	var bonus: Dictionary = machine.get("active_bonus", {})
+	return bonus.get("family", machine.get("type_id")) == "buffalo" \
+			and bonus.get("mode") in ["hold_and_spin", "free_games"] \
+			and bool(bonus.get("active", false)) and not bool(bonus.get("complete", false))
+
+
+static func auto_enabled(machine: Dictionary) -> bool:
+	if buffalo_reels_active(machine):
+		return not bool(machine.get("slot_bonus_auto_paused", false))
+	return bool(machine.get("slot_autoplay_active", false))
+
+
+static func spin_reveal_msec(timeline: Array) -> int:
+	var stop := 0.0
+	for entry: Dictionary in timeline:
+		stop = maxf(stop, float(entry.get("settle_end", entry.get("stop_time", 0.0))))
+	return ceili(stop * 1000.0) + 180 if not timeline.is_empty() else 0
+
+
 static func active_bonus_incomplete(machine: Dictionary) -> bool:
 	var active: Dictionary = _normalize_active_bonus(machine.get("active_bonus", {}))
 	return bool(active.get("active", false)) and not bool(active.get("complete", false))
