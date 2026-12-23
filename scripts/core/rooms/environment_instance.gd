@@ -139,7 +139,7 @@ static func from_archetype_in_steps(archetype: Dictionary, p_depth: int, rng: Rn
 	environment.economic_profile = JsonCoerceScript._copy_dict(archetype.get("economic_profile", {}))
 	environment.objective_hint = str(archetype.get("objective_hint", ""))
 	environment.demo_objective = JsonCoerceScript._copy_dict(archetype.get("demo_objective", {}))
-	environment.game_ids = _pick_room_games(archetype, library, challenge_config, rng)
+	environment.game_ids = _pick_room_games(archetype, library, challenge_config, rng, environment.layout)
 	environment.game_states = {}
 	environment.event_ids = _pick_events(archetype, rng.fork("events:%s" % environment.id), library)
 	if not selected_state.is_empty() and ScenarioEngineScript.SequenceSchemaScript.is_sequence(selected_scenario):
@@ -997,7 +997,7 @@ static func _build_offers(archetype: Dictionary, rng: RngStream, library: Conten
 	return offers
 
 
-static func _pick_room_games(archetype: Dictionary, library: ContentLibrary, challenge: Dictionary, rng: RngStream) -> Array:
+static func _pick_room_games(archetype: Dictionary, library: ContentLibrary, challenge: Dictionary, rng: RngStream, layout: Dictionary = {}) -> Array:
 	var pool := _filtered_game_pool(archetype, library, challenge)
 	var required := _filtered_required_games(archetype, pool)
 	var count: Variant = archetype.get("game_count", 1)
@@ -1012,6 +1012,24 @@ static func _pick_room_games(archetype: Dictionary, library: ContentLibrary, cha
 	var venue_key := "cabinet:%s:%s" % [archetype.id, archetype.get("current_layer_id", "")]
 	var cabinet_rng := RngStream.new()
 	cabinet_rng.configure(RngStream.derive_seed(seed_value, 0, venue_key))
+	var draws := int(archetype.layout.get("cabinet_draw_count", 0))
+	if draws > 0:
+		# game_ids lists distinct games. Preserve the individual draws as well
+		# so repeats need not be adjacent and each has its own persistent state.
+		var cabinets := pool.filter(func(id): return id in EnvironmentPlacementScript.CABINET_GAMES)
+		if cabinets.is_empty():
+			return required
+		var order: Array[String] = []
+		var counts := {}
+		for index in draws:
+			var id := str(cabinet_rng.pick(cabinets))
+			order.append(id)
+			counts[id] = int(counts.get(id, 0)) + 1
+			if not required.has(id):
+				required.append(id)
+		layout["cabinet_order"] = order
+		layout["game_fixture_counts"] = counts
+		return required
 	var games := _pick_ids_with_required(pool, count, required, cabinet_rng)
 	var cabinet_indices: Array[int] = []
 	for index in games.size():

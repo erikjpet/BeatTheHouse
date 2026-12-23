@@ -62,6 +62,9 @@ func _table_can_take_wager(game_id: String, state: Dictionary) -> bool:
 			if app.run_state.preview_grand_casino_wager_funding(game_id, bet, environment).get("ok", false):
 				return true
 		return false
+	if game_id == "coin_pusher" and state.has("drop_cost"):
+		var cost := maxi(1, int(state["drop_cost"]))
+		return bool(app.run_state.preview_grand_casino_wager_funding(game_id, cost, environment).get("ok", false))
 	# Avoid slot.actions() here. It initializes a cabinet even on Back.
 	var minimum := 2 if game_id == "slot" else int(game.actions(app.run_state, environment).get("stake_floor", 1))
 	minimum = maxi(minimum, int(state.get("table_minimum", 1)))

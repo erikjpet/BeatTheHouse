@@ -12,7 +12,7 @@ const CABINET_GAMES := ["slot", "video_poker", "coin_pusher", "claw_machine"]
 const CABINET_SLOTS := {
 	"corner_store": ["fixed.game_coin_pusher"],
 	"gas_station_casino": ["fixed.random_game_1", "fixed.random_game_2"],
-	"small_underground_casino:casino": ["fixed.game_floor_1", "fixed.game_floor_3"],
+	"small_underground_casino:casino": ["fixed.game_floor_1", "fixed.game_floor_3", "fixed.game_floor_4"],
 	"kitty_cat_lounge": ["fixed.machine_game_1"],
 	"delta_queen": ["fixed.game_video_poker"],
 	"beach": ["fixed.game_slot"],
@@ -185,10 +185,15 @@ static func _cabinet_mounts(environment: Dictionary) -> Dictionary:
 	if not layer.is_empty(): venue += ":" + layer
 	var slots: Array = CABINET_SLOTS.get(venue, [])
 	if slots.is_empty(): return {}
-	var games := _cabinet_games(environment)
+	var games: Array = environment.layout.get("cabinet_order", _cabinet_games(environment))
 	var mounts := {}
+	var counts := {}
 	for index in mini(slots.size(), games.size()):
-		mounts["game:" + str(games[index])] = slots[index]
+		var id := str(games[index])
+		var number := int(counts.get(id, 0)) + 1
+		counts[id] = number
+		var key := id if number == 1 else "%s:%d" % [id, number]
+		mounts["game:" + key] = slots[index]
 	if venue == "small_underground_casino:casino":
 		mounts["game:blackjack"] = "fixed.game_floor_2"
 	return mounts

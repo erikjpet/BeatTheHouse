@@ -1,5 +1,5 @@
 class_name CoinPusherGame
-extends GameModule
+extends "res://scripts/games/cabinet_room_source.gd"
 
 
 var _generation_timing_enabled := false
@@ -78,7 +78,7 @@ func host_action_rollback_snapshot(action_id: String, run_state: RunState, envir
 	var simulation := _simulation(machine)
 	var session: Dictionary = machine.get("live_session", {}) if typeof(machine.get("live_session", {})) == TYPE_DICTIONARY else {}
 	var durable_states := _game_states(environment)
-	var durable_value: Variant = durable_states.get(get_id(), null)
+	var durable_value: Variant = durable_states.get(_cabinet_state_key(environment), null)
 	return {
 		"supported": true,
 		"game_id": get_id(),
@@ -134,9 +134,9 @@ func restore_host_action_rollback(snapshot: Dictionary, run_state: RunState, env
 		var durable_machine_value: Variant = snapshot.get("durable_machine", {})
 		if typeof(durable_machine_value) != TYPE_DICTIONARY:
 			return false
-		durable_states[get_id()] = durable_machine_value
+		durable_states[_cabinet_state_key(environment)] = durable_machine_value
 	else:
-		durable_states.erase(get_id())
+		durable_states.erase(_cabinet_state_key(environment))
 	_last_host_rollback_failure = {}
 	return true
 
@@ -986,7 +986,7 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng: 
 	var local_rng := rng
 	if local_rng == null:
 		local_rng = RngStream.new()
-		local_rng.configure(JsonCoerceScript._overflow_stable_hash("%s:%s:%s" % [get_id(), str(run_state.seed_text if run_state != null else "fallback"), str(environment.get("id", "node"))]))
+		local_rng.configure(JsonCoerceScript._overflow_stable_hash("%s:%s:%s" % [_cabinet_state_key(environment), str(run_state.seed_text if run_state != null else "fallback"), str(environment.get("id", "node"))]))
 	var variation_rng := RngStream.new()
 	variation_rng.configure(JsonCoerceScript._overflow_stable_hash("coin_pusher_variation:%s:%s" % [str(run_state.seed_text if run_state != null else "fallback"), _cabinet_node_id(run_state, environment)]))
 	var variation_id := _seeded_variation_id(environment, variation_rng)
@@ -1073,7 +1073,7 @@ func _generate_machine_state(run_state: RunState, environment: Dictionary, rng: 
 
 func _ensure_machine_state(run_state: RunState, environment: Dictionary, persist: bool) -> Dictionary:
 	var game_states := _game_states(environment)
-	var value: Variant = game_states.get(get_id(), {})
+	var value: Variant = game_states.get(_cabinet_state_key(environment), {})
 	var machine: Dictionary = value if typeof(value) == TYPE_DICTIONARY else {}
 	if not persist and not machine.is_empty() and not _machine_read_requires_reconciliation(machine, run_state, environment):
 		return machine
@@ -1116,7 +1116,7 @@ func _read_machine_state(run_state: RunState, environment: Dictionary) -> Dictio
 
 func _write_machine_state(environment: Dictionary, machine: Dictionary) -> void:
 	var game_states := _game_states(environment).duplicate(false)
-	game_states[get_id()] = machine
+	game_states[_cabinet_state_key(environment)] = machine
 	environment["game_states"] = game_states
 
 
@@ -1778,7 +1778,7 @@ func _surface_action_catalog_key(machine: Dictionary, run_state: RunState, envir
 	var security_pressure_summary := run_state.security_pressure_summary() if run_state != null else ""
 	var pit_boss_status := run_state.pit_boss_watch_status(environment) if run_state != null else {}
 	return JSON.stringify([
-		get_id(),
+		_cabinet_state_key(environment),
 		str(environment.get("id", "")),
 		str(ui_state.get("selected_action_id", "")),
 		str(ui_state.get("selected_action_kind", "")),
@@ -1848,7 +1848,7 @@ func _ensure_live_machine(run_state: RunState, environment: Dictionary) -> Dicti
 
 
 func _live_key(run_state: RunState, environment: Dictionary) -> String:
-	return "%s:%s" % [_cabinet_node_id(run_state, environment), transient_state_key_context()]
+	return _cabinet_node_id(run_state, environment)
 
 
 func _write_live_durable(run_state: RunState, environment: Dictionary, live_machine: Dictionary, update_snapshot: bool, changed_keys: Array = []) -> void:
@@ -1859,7 +1859,7 @@ func _write_live_durable(run_state: RunState, environment: Dictionary, live_mach
 			run_state.log_story({"type": "coin_pusher_v2_migrated", "game_id": get_id(), "environment_id": str(environment.get("id", "")), "tray_value": int(live_machine.get("tray_value", 0)), "message": "The rebuilt pusher carries the old tray forward and reseeds its changed playfield."})
 	# Preserve the settled checkpoint until a settle boundary.
 	var game_states := _game_states(environment)
-	var existing_value: Variant = game_states.get(get_id(), {})
+	var existing_value: Variant = game_states.get(_cabinet_state_key(environment), {})
 	var durable: Dictionary = (existing_value as Dictionary).duplicate(false) if typeof(existing_value) == TYPE_DICTIONARY else {}
 	if not update_snapshot and not changed_keys.is_empty() and durable.has("settled_state"):
 		for changed_key_value in changed_keys:
@@ -2925,9 +2925,10 @@ func _resolve_vault_action(action_id: String, run_state: RunState, environment: 
 
 func _cabinet_node_id(run_state: RunState, environment: Dictionary) -> String:
 	var archetype_id := str(environment.get("archetype_id", ""))
-	if archetype_id in ["grand_casino", "grand_casino_high_limit"]:
-		return archetype_id
-	return _environment_node_id(run_state, environment)
+	var node_id := archetype_id if archetype_id in ["grand_casino", "grand_casino_high_limit"] else _environment_node_id(run_state, environment)
+	# Preserve existing seeds and meters while giving repeats independent ones.
+	var key := _cabinet_state_key(environment)
+	return node_id if key == get_id() else "%s:%s" % [node_id, key]
 
 
 func _environment_node_id(run_state: RunState, environment: Dictionary) -> String:
@@ -2970,7 +2971,9 @@ func _register_pile_rumor(run_state: RunState, environment: Dictionary, machine:
 	var tray: Array = simulation.get("tray_ledger", []) if typeof(simulation.get("tray_ledger", [])) == TYPE_ARRAY else []
 	var fact_class := "pusher_tray_loaded" if not tray.is_empty() else RUMOR_CLASS
 	var detail := "%d piece%s" % [tray.size(), "" if tray.size() == 1 else "s"] if not tray.is_empty() else "hanging off the lip" if hangers >= 2 else "fat in the middle" if pile_count >= int(float(_coin_cap()) * 0.72) else "still hungry"
-	run_state.register_rumor_fact(fact_class, "pusher:%s" % node_id, {
+	var key := _cabinet_state_key(environment)
+	var fact_id := "pusher:%s" % node_id if key == get_id() else "pusher:%s:%s" % [node_id, key]
+	run_state.register_rumor_fact(fact_class, fact_id, {
 		"target_node_id": node_id,
 		"target_name": str(environment.get("name", environment.get("display_name", node_id))),
 		"fact_detail": detail,
@@ -3221,7 +3224,8 @@ func _drop_coin_label(environment: Dictionary) -> String:
 func _cabinet_price(environment: Dictionary, key: String, fallback: int) -> int:
 	# Never mutate its shared tuning.
 	var states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
-	var machine: Dictionary = states.get(get_id(), {}) if typeof(states.get(get_id(), {})) == TYPE_DICTIONARY else {}
+	var state_key := _cabinet_state_key(environment)
+	var machine: Dictionary = states.get(state_key, {}) if typeof(states.get(state_key, {})) == TYPE_DICTIONARY else {}
 	if machine.has(key):
 		return maxi(1, int(machine[key]))
 	var flags: Dictionary = environment.get("local_narrative_flags", {}) if typeof(environment.get("local_narrative_flags", {})) == TYPE_DICTIONARY else {}

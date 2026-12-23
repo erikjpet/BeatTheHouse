@@ -566,7 +566,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		_schedule_bonus_auto(bonus_machine, _ui_state, run_state)
 		_write_owned_machine(environment, bonus_machine)
 		var bonus_result_value: Variant = bonus_resolved.get("result", {})
-		return bonus_result_value as Dictionary if typeof(bonus_result_value) == TYPE_DICTIONARY else {}
+		return _cabinet_result(bonus_result_value, environment) if bonus_result_value is Dictionary else {}
 	if normalized_action != "spin" and normalized_action != Token.ACTION:
 		return _empty_slot_result(normalized_action, environment, "That slot action is not available.")
 	var selected_bet: Dictionary = StateScript.selected_bet(machine)
@@ -599,7 +599,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	_schedule_bonus_auto(resolved_machine, _ui_state, run_state)
 	_write_owned_machine(environment, resolved_machine)
 	var result_value: Variant = resolved.get("result", {})
-	return result_value as Dictionary if typeof(result_value) == TYPE_DICTIONARY else {}
+	return _cabinet_result(result_value, environment) if result_value is Dictionary else {}
 
 
 func _spin_item_effects(run_state: RunState, machine: Dictionary) -> Dictionary:

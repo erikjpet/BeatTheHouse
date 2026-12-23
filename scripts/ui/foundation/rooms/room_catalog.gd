@@ -680,6 +680,9 @@ func environment_game_fixture_object_states(game_id: String) -> Dictionary:
 	var layout := app._current_environment_layout()
 	var fixture_counts := FoundationMain.JsonCoerceScript._copy_dict(layout.get("game_fixture_counts", {}))
 	var fixture_count := maxi(1, int(fixture_counts.get(game_id, 1)))
+	if fixture_count == 1 and game_id != "slot":
+		# Single cabinet previews already come from environment_game_object_state.
+		return result
 	for fixture_index in range(fixture_count):
 		var state_key := game_id if fixture_index == 0 else "%s:%d" % [game_id, fixture_index + 1]
 		var object_id := "game:%s" % state_key

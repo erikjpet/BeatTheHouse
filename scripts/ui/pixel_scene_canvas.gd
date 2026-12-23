@@ -1941,7 +1941,7 @@ func _refresh_room_projection() -> void:
 
 func _room_model_rect(authored: Rect2) -> Rect2:
 	if punchline != null:
-		return Rect2(authored.position + punchline.slot_offset, authored.size)
+		return punchline.model_rect(authored)
 	if room_board_size == Vector2(BOARD_SIZE):
 		return authored
 	var center := authored.get_center() * (room_board_size / Vector2(BOARD_SIZE))
@@ -1950,7 +1950,7 @@ func _room_model_rect(authored: Rect2) -> Rect2:
 
 func _local_to_placement_position(local_position: Vector2) -> Vector2:
 	if punchline != null:
-		return _local_to_board_position(local_position) - punchline.slot_offset
+		return punchline.placement_point(_local_to_board_position(local_position))
 	return _local_to_board_position(local_position) * (Vector2(BOARD_SIZE) / room_board_size)
 
 
@@ -2372,8 +2372,8 @@ func _room_guide_bounds(object_data: Dictionary, rect: Rect2, interaction: Rect2
 	if bar_interior != null and bar_interior.visible and object_data.get("prop") == "bar_dice_room":
 		# Leave all five faces visible beneath the guide.
 		return Rect2(rect.position, rect.size * Vector2(0.9, 0.52))
-	if punchline != null and object_data.get("id") == "game:crew_draw_poker":
-		# Keep the game marker on the felt and clear of the front chairs.
+	if punchline != null and object_data.get("id") in ["game:crew_draw_poker", "game:blackjack"]:
+		# Keep the game marker on the felt, above the legs and chairs.
 		var unit := rect.size.y / 96.0 * PunchlineRoom.SCALE
 		return Rect2(rect.get_center() + Vector2(-118, -65) * unit, Vector2(236, 56) * unit)
 	if _is_apartment_pickup(object_data):
@@ -4044,7 +4044,7 @@ func _natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
 func _unbounded_natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
 	var slot_rect := _board_rect_for_object(object_data)
 	var object_scale := _scene_object_slot_scale(object_data)
-	if punchline != null and environment_id == "small_underground_casino" and object_data.get("slot_id") in ["fixed.game_floor_1", "fixed.game_floor_3"]:
+	if punchline != null and environment_id == "small_underground_casino" and str(object_data.get("slot_id", "")).begins_with("fixed.game_floor_"):
 		var cabinet := punchline.cabinet_rect(str(object_data.get("prop", "")), slot_rect, object_scale)
 		if cabinet.has_area():
 			return cabinet

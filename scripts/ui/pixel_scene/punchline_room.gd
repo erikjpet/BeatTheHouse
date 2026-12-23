@@ -11,6 +11,7 @@ const SWAP_ARROW := Rect2(Vector2(857, 608) * SCALE, Vector2(160, 35) * SCALE)
 var art_origin: Vector2
 var board_size: Vector2
 var slot_offset: Vector2
+var slot_spacing := Vector2.ONE
 var dragging := false
 var center_stage_on_arrival := false
 var art_key: String
@@ -27,9 +28,15 @@ var clock := 0.0
 
 func _init(key: String) -> void:
 	art_key = key
-	art_origin = Vector2(528, 0) if key == "punchline_club" else Vector2.ZERO
+	art_origin = Vector2(528, 0) if key in ["punchline_club", "small_underground_casino"] else Vector2.ZERO
 	board_size = (Vector2(1935, 720) + art_origin) * SCALE
-	slot_offset = (Vector2(214, 0) + art_origin) * SCALE
+	slot_offset = Vector2(214, 0) * SCALE
+	if key == "small_underground_casino":
+		# The arcade occupies the extension. Spread the anchor points across
+		# it without stretching the furniture, characters or touch targets.
+		slot_spacing.x += art_origin.x * SCALE / 900.0
+	else:
+		slot_offset += art_origin * SCALE
 	var rooms: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(INDEX))
 	var room: Dictionary = rooms[key]
 	atlas = load("res://assets/art/environments/%s.png" % room.sheet)
@@ -56,8 +63,16 @@ func _init(key: String) -> void:
 			scenery.append(sprite)
 
 
-# Each machine has different padding below its feet. Both positions share
-# the same kickplate, including when a seed reverses the cabinets.
+func model_rect(authored: Rect2) -> Rect2:
+	var center := slot_offset + authored.get_center() * slot_spacing
+	return Rect2(center - authored.size * 0.5, authored.size)
+
+
+func placement_point(point: Vector2) -> Vector2:
+	return (point - slot_offset) / slot_spacing
+
+
+# Account for padding below each model so every cabinet sits on the same baseline.
 func cabinet_rect(prop: String, slot: Rect2, scale: float) -> Rect2:
 	var model: Vector2
 	var lift := 0.0

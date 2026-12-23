@@ -10,6 +10,8 @@ All notable public release changes for Beat the House are recorded here.
 
 - Pull-tab dispensers keep the top prize a surprise until you open the ticket.
 
+- The Punchline’s wider basement gives blackjack its own space. Each run fills three cabinets with Slots, Video Poker or Coin Pusher. You can find a pair or even three of a kind, and each machine keeps its own progress.
+
 - Pan across The Punchline to find the Swap Table, play downstairs in the Hidden Casino or join Rook in the Crew Back Room. All three rooms now share the Dive Bar’s scale, with animated props and separate character models.
 
 - Cabinets open without a loading banner. Travel arrivals and the scratch mat reuse more of their drawing work while the clips and foil animations play.
