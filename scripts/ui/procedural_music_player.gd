@@ -125,6 +125,7 @@ const MUSIC_AUTHORED_ROOT := "res://assets/audio/music"
 const MUSIC_AUTHORED_WEB_ROOT := "res://assets/audio/music_web"
 const MUSIC_PROCEDURAL_WEB_ROOT := "res://assets/audio/music_web/procedural"
 const CRT_TITLE_TRACK_ID := "crt_title_v3"
+const CRT_TITLE_VOLUME_DB := -6.0
 const CRT_TITLE_MASTER_PATH := "res://assets/audio/music_features/crt_title_v3/master.wav"
 const CRT_TITLE_MASTER_SHA256 := "2412bb82073f500b68cd9a1f95988da970af141282f1dbe15cb077c67ff30028"
 const CRT_TITLE_SAMPLE_RATE := 44100
@@ -2201,7 +2202,7 @@ func _music_role_volume_db_map(vector: Dictionary) -> Dictionary:
 	if bool(_current_live_mix_profile.get("crt_fixed_master", false)):
 		var fixed_roles := {}
 		for role in MUSIC_STEM_PLAYBACK_ROLES:
-			fixed_roles[str(role)] = 0.0 if str(role) == "pad" else MUSIC_MIN_VOLUME_DB
+			fixed_roles[str(role)] = CRT_TITLE_VOLUME_DB if str(role) == "pad" else MUSIC_MIN_VOLUME_DB
 		return fixed_roles
 	var duck := clampf(float(_feature_mix_live.get("venue_duck", 0.0)), 0.0, 0.82)
 	var ambience := clampf(float(_current_live_mix_profile.get("ambience", 0.7)), 0.0, 1.0)

@@ -33,6 +33,7 @@ func _run() -> void:
 	_check_music_state_priority(failures)
 	_check_music_state_notes(failures)
 	_check_calm_music_mix(failures)
+	_check_practice_console_music(failures)
 	_check_music_arrangement_handoff(failures)
 	_check_music_send_routing(failures)
 	_check_music_mix_loop_return(failures)
@@ -284,6 +285,22 @@ func _check_calm_music_mix(failures: Array[String]) -> void:
 		player._music_state_role_live[role] = 1.0
 	if original != player._music_role_volume_db_map(vector) or not MusicStateLayers.pull_back("calm").is_empty():
 		failures.append("Calm music changed the song's role map.")
+	player.free()
+
+
+func _check_practice_console_music(failures: Array[String]) -> void:
+	var player := ProceduralMusicPlayer.new()
+	var vector := player._neutral_music_mix_vector()
+	var menu := player._music_profile_from_environment(player.main_menu_theme_environment(), 0)
+	player._set_live_mix_profile(menu)
+	var original := player._music_role_volume_db_map(vector)
+	player._set_live_mix_profile(player._music_profile_from_environment(player.crt_practice_theme_environment(), 0))
+	var console := player._music_role_volume_db_map(vector)
+	if console.pad != -6.0:
+		failures.append("The practice console title track should play at -6 dB.")
+	player._set_live_mix_profile(menu)
+	if player._music_role_volume_db_map(vector) != original:
+		failures.append("Leaving the practice console changed the main menu mix.")
 	player.free()
 
 

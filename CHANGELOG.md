@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- The practice console's game selection music is 6 dB quieter.
+
 - Slots practice starts with a reusable Cumquat Sandwich equipped. Each use guarantees a bonus on your next paid spin.
 
 - Watch the symbols roll past and press Spin again to land the reels sooner. Stop works mid-spin. Buffalo free spins and Coin Link have their own Auto control.
