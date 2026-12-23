@@ -159,6 +159,8 @@ func _check_distribution_access(app: Node) -> bool:
 		push_error("A developer shortcut opened in the player build.")
 		return false
 	var bankroll: int = app.run_state.bankroll
+	var inventory: Array = app.run_state.inventory.duplicate(true)
+	var equipped: String = app.run_state.active_item_id
 	if not app.open_practice_console():
 		push_error("The Home TV could not open practice in the player build.")
 		return false
@@ -168,10 +170,22 @@ func _check_distribution_access(app: Node) -> bool:
 	if not app.start_game_test_session("slot").ok:
 		push_error("The Home TV could not start a practice game.")
 		return false
+	if not app.use_active_item_slot() or app.pending_active_item_id != "cumquat_sandwich":
+		push_error("Slot practice did not start with the Cumquat Sandwich equipped.")
+		return false
+	app.confirm_pending_active_item_use()
+	app._on_game_surface_action("slot_spin", 0)
+	var machine := SlotMachineState.read_machine(app.run_state.current_environment, app.current_game_state_key)
+	if app.run_state.carries_item("cumquat_sandwich") or not SlotMachineState.active_bonus_incomplete(machine):
+		push_error("The practice sandwich should be consumed and start a bonus on the next paid spin.")
+		return false
 	app.back_to_environment()
 	app.close_game_test_menu()
 	if app._crt_practice_active() or app.run_state == null or app.run_state.bankroll != bankroll:
 		push_error("Leaving practice failed to restore the saved run's bankroll.")
+		return false
+	if app.run_state.inventory != inventory or app.run_state.active_item_id != equipped:
+		push_error("Slot practice changed the saved run's inventory or equipped item.")
 		return false
 	var legacy := ProfileInventory.new()
 	var items := [{"id": "profile_poker_chip", "display_name": "Chip", "description": "",
