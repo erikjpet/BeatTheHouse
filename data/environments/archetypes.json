@@ -1196,12 +1196,13 @@
       "cashout_tone": "informal"
     },
     "game_pool": [
-      "slot",
       "bar_dice",
       "pull_tabs",
+      "slot",
       "coin_pusher"
     ],
     "required_game_ids": [
+      "bar_dice",
       "pull_tabs"
     ],
     "game_count": [

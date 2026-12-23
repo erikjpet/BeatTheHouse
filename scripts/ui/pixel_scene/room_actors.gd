@@ -607,12 +607,16 @@ func draw_actor(rect: Rect2, object_data: Dictionary) -> void:
 	var faceless := str(actor.get("presentation", "")) == "faceless_silhouette"
 	var member_scales := _character_actor_member_scales(rect, object_data, actor)
 	var foot_y := rect.end.y - 2.0
+	# Stagger the full-size crew at the velvet rope so all three faces read.
+	var at_rope := canvas.environment_id == "small_underground_casino" and portrait_count == 3 and _character_actor_is_crew_group(object_data, actor)
+	var flank := rect.size.x * (0.35 if at_rope else 0.20)
+	var back_y := foot_y - (14.0 if at_rope else 1.0)
 	if portrait_count >= 2:
 		var left_member: Dictionary = members[1] if members.size() > 1 and typeof(members[1]) == TYPE_DICTIONARY else {}
-		draw_member(object_data, actor, left_member, 1, faceless, Vector2(rect.position.x + rect.size.x * 0.30, foot_y - 1.0), float(member_scales[1]))
+		draw_member(object_data, actor, left_member, 1, faceless, Vector2(rect.get_center().x - flank, back_y), float(member_scales[1]))
 	if portrait_count >= 3:
 		var right_member: Dictionary = members[2] if members.size() > 2 and typeof(members[2]) == TYPE_DICTIONARY else {}
-		draw_member(object_data, actor, right_member, 2, faceless, Vector2(rect.position.x + rect.size.x * 0.70, foot_y - 1.0), float(member_scales[2]))
+		draw_member(object_data, actor, right_member, 2, faceless, Vector2(rect.get_center().x + flank, back_y), float(member_scales[2]))
 	var lead_member: Dictionary = members[0] if not members.is_empty() and typeof(members[0]) == TYPE_DICTIONARY else {}
 	draw_member(object_data, actor, lead_member, 0, faceless, Vector2(rect.position.x + rect.size.x * 0.50, foot_y), float(member_scales[0]))
 	var show_badge := canvas.object_labels_and_borders_enabled and canvas._scene_object_cues_visible(object_data)

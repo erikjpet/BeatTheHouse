@@ -529,6 +529,8 @@ func restore_checkpoint(checkpoint: Dictionary) -> void:
 	scene_objects = checkpoint["scene_objects"].duplicate(true)
 	environment_id = checkpoint["environment_id"]
 	_sync_punchline(false)
+	if punchline != null:
+		punchline.center_stage_on_arrival = false
 	bar_pan = checkpoint.get("room_pan", bar_pan)
 	if bar_pan_control != null:
 		bar_pan_control.set_value_no_signal(bar_pan)
@@ -1473,13 +1475,11 @@ func _sync_punchline(visit_changed: bool) -> void:
 		punchline = PunchlineRoom.new(environment_id)
 	elif not visit_changed:
 		return
-	_refresh_room_projection()
 	bar_pointer = BarInteriorArt.NO_POINTER
 	punchline.dragging = false
+	punchline.center_stage_on_arrival = environment_id == "punchline_club"
 	bar_pan = 0.5
-	# Center the stage on arrival. The box office adds 528 px on the left.
-	if environment_id == "punchline_club" and _bar_pan_span() > 0.0:
-		bar_pan = clampf(0.5 + 261.5 * PunchlineRoom.SCALE * board_base_axes.x / _bar_pan_span(), 0.0, 1.0)
+	_refresh_room_projection()
 	if bar_pan_control != null:
 		bar_pan_control.set_value_no_signal(bar_pan)
 	camera_zoom = 1.0
@@ -1927,6 +1927,15 @@ func _refresh_room_projection() -> void:
 			fit = minf(size.x / room_board_size.x, size.y / room_board_size.y)
 	board_base_axes = Vector2.ONE * fit
 	board_base_offset = (size - room_board_size * fit) * 0.5
+	# The first visit can arrive before the canvas has a size. Frame the
+	# microphone once, leaving later manual pans and resizes alone.
+	if punchline != null and punchline.center_stage_on_arrival and size.x > 0.0 and size.y > 0.0:
+		punchline.center_stage_on_arrival = false
+		if _bar_pan_span() > 0.0:
+			bar_pan = clampf(0.5 + 261.5 * PunchlineRoom.SCALE * fit / _bar_pan_span(), 0.0, 1.0)
+			camera_offset.x = _bar_pan_offset()
+			if bar_pan_control != null:
+				bar_pan_control.set_value_no_signal(bar_pan)
 	_invalidate_camera_target()
 
 
@@ -2176,7 +2185,17 @@ func _paint_punchline_object(data: Dictionary, rect: Rect2, kind: String, active
 
 
 func _paint_scene_object(object_data: Dictionary, rect: Rect2, object_type: String, active: bool) -> void:
-	_draw_object_shadow(rect, active, str(object_data.get("shadow_kind", "base")))
+	var at_bar := bar_interior != null and bar_interior.visible
+	var id := str(object_data.get("id", ""))
+	if at_bar and object_type == "scenario_object":
+		if id.ends_with("_safe_exit"):
+			_props.draw_bar_exit(rect, object_data, active)
+			return
+		if id == "scenario::bar_payday_rush_order_rail":
+			_props.draw_order_rail(rect, object_data)
+			return
+	if not at_bar or id not in ["game:bar_dice", "service:house_drink"]:
+		_draw_object_shadow(rect, active, str(object_data.get("shadow_kind", "base")))
 	if _draw_manifest_specific_object(rect, object_data, active):
 		return
 	match object_type:
@@ -2350,6 +2369,9 @@ func _scene_object_cues_visible(object_data: Dictionary) -> bool:
 
 
 func _room_guide_bounds(object_data: Dictionary, rect: Rect2, interaction: Rect2) -> Rect2:
+	if bar_interior != null and bar_interior.visible and object_data.get("prop") == "bar_dice_room":
+		# Leave all five faces visible beneath the guide.
+		return Rect2(rect.position, rect.size * Vector2(0.9, 0.52))
 	if punchline != null and object_data.get("id") == "game:crew_draw_poker":
 		# Keep the game marker on the felt and clear of the front chairs.
 		var unit := rect.size.y / 96.0 * PunchlineRoom.SCALE
@@ -4022,6 +4044,10 @@ func _natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
 func _unbounded_natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
 	var slot_rect := _board_rect_for_object(object_data)
 	var object_scale := _scene_object_slot_scale(object_data)
+	if punchline != null and environment_id == "small_underground_casino" and object_data.get("slot_id") in ["fixed.game_floor_1", "fixed.game_floor_3"]:
+		var cabinet := punchline.cabinet_rect(str(object_data.get("prop", "")), slot_rect, object_scale)
+		if cabinet.has_area():
+			return cabinet
 	var slot_machine_visual_rect := _slot_machine_world_visual_rect(object_data, slot_rect, object_scale)
 	if slot_machine_visual_rect.has_area():
 		return slot_machine_visual_rect
@@ -4060,7 +4086,8 @@ func _is_slot_cabinet(object_data: Dictionary) -> bool:
 func _slot_machine_world_visual_rect(object_data: Dictionary, slot_rect: Rect2, object_scale: float) -> Rect2:
 	if not _is_slot_cabinet(object_data):
 		return Rect2()
-	var visual_size := SLOT_MACHINE_REGULAR_MODEL_SIZE * object_scale
+	# Counter machines fit the same space as the bar's pull tabs and pusher.
+	var visual_size := (slot_rect.size if environment_id == "bar" else SLOT_MACHINE_REGULAR_MODEL_SIZE) * object_scale
 	var placement_class := str(object_data.get("placement_class", "")).strip_edges()
 	if placement_class.is_empty():
 		placement_class = EnvironmentPlacementScript.classify(

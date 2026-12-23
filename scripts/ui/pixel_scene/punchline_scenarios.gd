@@ -371,11 +371,9 @@ func _footlights() -> void:
 	_top(3, 27, 74, 12, 8, WOOD)
 	_box(3, 39, 74, 9, UMBER)
 	_box(3, 38, 74, 2, EDGE)
-	_oval(41, 32, 10, 2, INK)
-	_box(40, 10, 2, 22, SILVER)
-	_line(41, 12, 32, 7, STEEL, 3)
-	_oval(31, 6, 4, 5, INK)
-	_box(27, 5, 8, 2, SILVER)
+	_box(13, 31, 54, 4, UMBER)
+	for vent in 12:
+		_box(17 + vent * 4, 32, 2, 2, INK)
 	for i in 6:
 		var x := 10 + i * 12
 		_oval(x, 43, 4, 4, INK)

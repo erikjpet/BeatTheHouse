@@ -12,6 +12,7 @@ var art_origin: Vector2
 var board_size: Vector2
 var slot_offset: Vector2
 var dragging := false
+var center_stage_on_arrival := false
 var art_key: String
 var atlas: Texture2D
 var scenery: Array[Dictionary] = []
@@ -53,6 +54,26 @@ func _init(key: String) -> void:
 			foreground.append(sprite)
 		else:
 			scenery.append(sprite)
+
+
+# Each machine has different padding below its feet. Both positions share
+# the same kickplate, including when a seed reverses the cabinets.
+func cabinet_rect(prop: String, slot: Rect2, scale: float) -> Rect2:
+	var model: Vector2
+	var lift := 0.0
+	match prop:
+		"video_poker_machine":
+			model = Vector2(104, 88)
+		"coin_pusher_room":
+			model = Vector2(92, 84)
+			lift = -3.0
+		"claw_machine":
+			model = Vector2(86, 80)
+			lift = 6.0
+		_:
+			return Rect2()
+	var foot := Vector2(slot.get_center().x, slot.end.y - lift * scale)
+	return Rect2(foot - Vector2(model.x * 0.5, model.y) * scale, model * scale)
 
 
 func draw_room(canvas: PaintLayers, seconds: float, board_pointer: Vector2, transform: Transform2D) -> void:

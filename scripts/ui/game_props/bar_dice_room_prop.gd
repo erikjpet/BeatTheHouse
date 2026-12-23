@@ -11,6 +11,33 @@ const C_CYAN := Color("#58d4dd")
 const C_AMBER := Color("#e6ad55")
 const C_GREEN := Color("#70936b")
 const C_GLASS := Color("#9ed6df")
+const TABLE_DICE := [Vector2(-9, -12), Vector2(1, -14), Vector2(12, -11), Vector2(-5, -3), Vector2(6, -2)]
+
+
+## The Dive Bar supplies the tabletop. Anchor the pieces to its surface.
+static func draw_tabletop(canvas, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, clock: Callable) -> void:
+	var visual: Dictionary = object_data.get("visual_state", EMPTY_STATE)
+	var unit := minf(rect.size.x / 72.0, rect.size.y / 48.0)
+	var center := Vector2(rect.get_center().x, rect.end.y - 6.0 * unit)
+	var shadow := Color("#1a102396")
+	var cup := center + Vector2(-25, -19) * unit
+	canvas.draw_rect(Rect2(cup + Vector2(1, 17) * unit, Vector2(15, 3) * unit), shadow)
+	canvas.draw_rect(Rect2(cup + Vector2(1, 2) * unit, Vector2(12, 16) * unit), C_LEATHER)
+	canvas.draw_rect(Rect2(cup + Vector2(2, 4) * unit, Vector2(9, 11) * unit), Color("#803e49"))
+	canvas.draw_rect(Rect2(cup + Vector2(3, 5) * unit, Vector2(2, 9) * unit), Color("#b66354"))
+	for stitch in 4:
+		canvas.draw_rect(Rect2(cup + Vector2(3 + stitch * 2, 13) * unit, Vector2.ONE * unit), C_AMBER)
+	canvas.draw_rect(Rect2(cup, Vector2(14, 4) * unit), C_AMBER)
+	canvas.draw_rect(Rect2(cup + Vector2(1, 1) * unit, Vector2(12, 2) * unit), C_WOOD_DARK)
+	var phase_value := KitScript.phase(object_data)
+	var band := Rect2(cup + Vector2(1, 15) * unit, Vector2(12, 2) * unit)
+	canvas.live(func(): canvas.draw_rect(band, Color(accent, KitScript.pulse(clock.call(), phase_value, selected))))
+	for index in TABLE_DICE.size():
+		var face := Rect2(center + TABLE_DICE[index] * unit, Vector2(8, 8) * unit)
+		canvas.draw_rect(Rect2(face.position + Vector2(1, 7) * unit, Vector2(9, 3) * unit), shadow)
+		canvas.draw_rect(Rect2(face.position + Vector2(0, 8) * unit, Vector2(8, 1) * unit), Color("#b79674"))
+		KitScript.draw_die(canvas, face, _die_value(visual, index, 6 - index))
+	KitScript.draw_state(canvas, Rect2(cup, Vector2(46, 26) * unit), selected, disabled)
 
 
 static func draw(canvas, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, clock: Callable) -> void:

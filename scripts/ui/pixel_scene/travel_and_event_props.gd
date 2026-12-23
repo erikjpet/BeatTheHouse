@@ -127,6 +127,44 @@ func draw_public_prop_state_marker(rect: Rect2, object_data: Dictionary) -> void
 	ink.draw_line(rect.end - Vector2(3.0, 10.0), rect.end - Vector2(3.0, 2.0), marker_color, 2.0)
 
 
+# The tab envelopes occupy the slot immediately above this freestanding
+# rail. Use the full height of its slot so the papers rest on the wood.
+func draw_order_rail(rect: Rect2, object_data: Dictionary) -> void:
+	var origin := rect.position.round()
+	var width := rect.size.x
+	var leg_height := rect.size.y - 18.0
+	for x in [8.0, width - 15.0]:
+		var leg := origin + Vector2(x, 9)
+		ink.draw_rect(Rect2(leg, Vector2(7, leg_height)), Color("#291d2d"))
+		ink.draw_rect(Rect2(leg + Vector2(1, 0), Vector2(3, leg_height - 4)), Color("#64404a"))
+		ink.draw_rect(Rect2(leg + Vector2(0, leg_height - 4), Vector2(7, 2)), Color("#b8895f"))
+	ink.draw_rect(Rect2(origin + Vector2(5, 6), Vector2(width - 10, 22)), Color("#472938"))
+	ink.draw_rect(Rect2(origin + Vector2(9, 11), Vector2(width - 18, 13)), Color("#683c45"))
+	ink.draw_rect(Rect2(origin, Vector2(width, 8)), Color("#975e45"))
+	ink.draw_rect(Rect2(origin, Vector2(width, 3)), Color("#ba8762"))
+	ink.draw_rect(Rect2(origin + Vector2(0, 7), Vector2(width, 2)), Color("#301d2a"))
+	ink.draw_string(ink.get_theme_default_font(), origin + Vector2(9, 21), "ORDERS", HORIZONTAL_ALIGNMENT_CENTER, width - 18, 9, Color("#f3cf91"))
+	if not str(object_data.get("state", "")).is_empty():
+		draw_public_prop_state_marker(rect, object_data)
+
+
+# The rear hall already has a door in the room art. Mount the scenario's
+# directional sign below its plaque and leave the handle in view.
+func draw_bar_exit(rect: Rect2, object_data: Dictionary, selected: bool) -> void:
+	var sign := Rect2((rect.get_center() - Vector2(23, 9)).round(), Vector2(46, 18))
+	var brass := Color("#ffdfa0") if selected else Color("#d2a968")
+	ink.draw_rect(sign, Color("#321d2c"))
+	ink.draw_rect(sign.grow(-1), brass)
+	ink.draw_rect(sign.grow(-2), Color("#164347"))
+	ink.draw_string(ink.get_theme_default_font(), sign.position + Vector2(4, 12), "EXIT", HORIZONTAL_ALIGNMENT_LEFT, 24, 9, brass)
+	var point := sign.position + Vector2(31, 8)
+	ink.draw_rect(Rect2(point, Vector2(10, 2)), brass)
+	for i in 4:
+		ink.draw_rect(Rect2(point + Vector2(5 + i, i - 3), Vector2(2, 8 - i * 2)), brass)
+	if not str(object_data.get("state", "")).is_empty():
+		draw_public_prop_state_marker(Rect2(sign.position, Vector2(sign.size.x, 28)), object_data)
+
+
 func draw_event_prop(rect: Rect2, object_data: Dictionary, selected: bool) -> void:
 	var prop := str(object_data.get("prop", "")).strip_edges()
 	if prop.is_empty():
@@ -436,10 +474,28 @@ func _draw_event_speech_bubble(position: Vector2, accent: Color) -> void:
 	ink.draw_line(bubble.position + Vector2(9, 13), bubble.position + Vector2(21, 13), Color(VisualStyle.WHITE.r, VisualStyle.WHITE.g, VisualStyle.WHITE.b, 0.36), 1)
 
 
+# The Dive Bar already has a full tap set behind the service rail.
+func _draw_pints(rect: Rect2) -> void:
+	var unit := minf(rect.size.x / 72.0, rect.size.y / 48.0)
+	var origin := Vector2(rect.get_center().x, rect.end.y) - Vector2(15, 21) * unit
+	for i in 2:
+		var glass := origin + Vector2(16 * i, 2 * i) * unit
+		ink.draw_rect(Rect2(glass + Vector2(-2, 16) * unit, Vector2(18, 3) * unit), Color("#3d2332"))
+		ink.draw_rect(Rect2(glass, Vector2(12, 17) * unit), Color("#c7b591"))
+		ink.draw_rect(Rect2(glass + Vector2(1, 3) * unit, Vector2(10, 12) * unit), Color("#bd7337"))
+		ink.draw_rect(Rect2(glass + Vector2(1, 3) * unit, Vector2(7, 11) * unit), Color("#db9743"))
+		ink.draw_rect(Rect2(glass + Vector2(2, 5) * unit, Vector2(1, 7) * unit), Color("#ffe3a5"))
+		ink.draw_rect(Rect2(glass - Vector2(1, 0) * unit, Vector2(14, 3) * unit), Color("#ffe5bd"))
+		ink.draw_rect(Rect2(glass + Vector2(7, 2) * unit, Vector2(2, 3) * unit), Color("#f4d697"))
+
+
 func draw_drink_prop(rect: Rect2, selected: bool) -> void:
 	var accent := VisualStyle.TEAL if selected else VisualStyle.AMBER
 	if selected:
 		canvas._draw_interactable_light(rect, accent, true)
+	if canvas.bar_interior != null and canvas.bar_interior.visible:
+		_draw_pints(rect)
+		return
 	ink.draw_rect(Rect2(rect.position + Vector2(8, rect.size.y * 0.58), Vector2(rect.size.x - 16, 18)), Color("#3a1c16"))
 	for i in range(3):
 		var x := rect.position.x + 28 + i * 24
