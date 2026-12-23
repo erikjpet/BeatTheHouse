@@ -14,7 +14,6 @@ const BUFFALO_BONUS_MAX_ANIMATION_MSEC := 10000
 const PINBALL_BONUS_ALERT_DURATION_MSEC := 2000
 const PINBALL_BONUS_ALERT_VOLUME_DB := -21.0
 const PINBALL_BONUS_ALERT_STINGER_VOLUME_DB := -8.5
-const SLOT_RESULT_REVEAL_BEAT_MSEC := 180
 
 var catalog
 
@@ -39,12 +38,12 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		return _pinball_active_surface_state(machine, stored_active_bonus, run_state, surface_time_msec, ui_state)
 	var selected_bet: Dictionary = StateScript.selected_bet(machine)
 	var animation_duration := maxi(0, int(machine.get("slot_animation_duration_msec", 0)))
-	var active_bonus: Dictionary = _display_active_bonus(machine, stored_active_bonus, surface_time_msec, trigger_reveal_pending)
+	var active_bonus: Dictionary = _display_active_bonus(machine, stored_active_bonus, surface_time_msec, trigger_reveal_pending, spin_elapsed_msec)
 	active_bonus = _with_pinball_alert_metadata(active_bonus, machine)
 	var spin_channel := GameModule.surface_animation_channel(
 		"slot_spin",
 		animation_id,
-		animation_duration,
+		maxi(animation_duration, trigger_reveal_msec),
 		int(machine.get("slot_animation_started_msec", 0)),
 		{
 			"elapsed_offset_msec": maxi(0, int(machine.get("slot_animation_resume_offset_msec", 0))),
@@ -91,13 +90,14 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"native_selected_surface_actions": _selected_actions(ui_state),
 		"surface_animation_channels": [spin_channel, feature_channel],
 		"surface_action_blocks": [
-			{"actions": ["slot_spin", "slot_bet", "slot_auto_toggle"], "while_animation": "slot_spin"},
+			{"actions": ["slot_bet"], "while_animation": "slot_spin"},
 		],
 		"surface_audio": GameModule.surface_audio_spec({
 			"profile_id": "slot_machine:%s" % str(machine.get("machine_key", "")),
 			"selection_seed": run_state.seed_value if run_state != null else 1,
 			"action_cues": {
 				"slot_spin": "machine_button",
+				"slot_fast_stop": "machine_button",
 				"slot_nudge": "machine_button",
 				"slot_auto_toggle": "machine_button",
 				"slot_bonus_left": "machine_button",
@@ -175,7 +175,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 		"slot_tease_events": JsonCoerceScript._copy_array(machine.get("last_tease_events", [])),
 		"slot_bonus_limit": SlotFamilyBuffalo.spins_left(machine) if machine.type_id == "buffalo" else 0,
 		"slot_jackpot_won": str(machine.get("slot_celebration_tier", "")) in ["jackpot", "grand"],
-		"slot_autoplay_active": bool(machine.get("slot_autoplay_active", false)),
+		"slot_autoplay_active": StateScript.auto_enabled(machine),
 		"slot_free_spins": int(machine.get("free_spins", 0)),
 		"slot_active_bonus": active_bonus.duplicate(true),
 		"slot_active_bonus_active": feature_active,
@@ -209,7 +209,7 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 	# Pinball entry replaces surface structure and hit targets.
 	if str(stored_active_bonus.get("family", "")) == "pinball" and bool(stored_active_bonus.get("active", false)) and not bool(stored_active_bonus.get("complete", false)) and not trigger_reveal_pending:
 		return _pinball_active_surface_state(machine, stored_active_bonus, run_state, surface_time_msec, ui_state, current_surface_state)
-	var active_bonus := _display_active_bonus(machine, stored_active_bonus, surface_time_msec, trigger_reveal_pending)
+	var active_bonus := _display_active_bonus(machine, stored_active_bonus, surface_time_msec, trigger_reveal_pending, spin_elapsed_msec)
 	active_bonus = _with_pinball_alert_metadata(active_bonus, machine)
 	if str(active_bonus.get("family", "")) == "pinball" and bool(active_bonus.get("active", false)):
 		active_bonus["pinball_launch_meter"] = _pinball_launch_meter(active_bonus, surface_time_msec)
@@ -229,7 +229,7 @@ func realtime_state_patch(machine: Dictionary, run_state: RunState, ui_state: Di
 		"slot_bonus_total": int(active_bonus.get("feature_total", active_bonus.get("pending_award", machine.get("last_bonus_total", 0)))),
 		"slot_active_bonus": active_bonus,
 		"slot_active_bonus_active": feature_active,
-		"slot_autoplay_active": bool(machine.get("slot_autoplay_active", false)),
+		"slot_autoplay_active": StateScript.auto_enabled(machine),
 		"slot_free_spins": int(machine.get("free_spins", 0)),
 		# Only action commits replace host money and pressure.
 		"bankroll": int(current_surface_state.get("bankroll", 0)),
@@ -451,7 +451,7 @@ func _result_message(classification: String, payout: int, net: int, reason: Stri
 	return "%s, net %+d." % [classification.replace("_", " ").capitalize(), net]
 
 
-func _display_active_bonus(machine: Dictionary, active_bonus: Dictionary, surface_time_msec: int = 0, trigger_reveal_pending: bool = false) -> Dictionary:
+func _display_active_bonus(machine: Dictionary, active_bonus: Dictionary, surface_time_msec: int, trigger_reveal_pending: bool, spin_elapsed_msec: int) -> Dictionary:
 	var live: Dictionary = _copy_dict_shallow(active_bonus)
 	if trigger_reveal_pending and bool(live.get("active", false)) and not bool(live.get("complete", false)):
 		live["active"] = false
@@ -464,11 +464,16 @@ func _display_active_bonus(machine: Dictionary, active_bonus: Dictionary, surfac
 	var replay: Dictionary = _copy_dict_shallow(machine.get("last_bonus_replay", {}))
 	if replay.is_empty() or not ["pinball", "buffalo"].has(str(replay.get("family", ""))):
 		return _pinball_display_bonus(live, surface_time_msec)
-	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
+	var plan: Dictionary = machine.get("slot_animation_plan", {})
 	var plan_duration := maxi(0, int(plan.get("feature_duration_msec", 0)))
 	if plan_duration <= 0:
 		return _pinball_display_bonus(live, surface_time_msec)
-	if surface_time_msec > plan_duration:
+	# Buffalo's final reel spin and coin count share the same channel.
+	var elapsed := surface_time_msec
+	if replay.get("family") == "buffalo":
+		plan_duration = maxi(plan_duration, int(plan.get("duration_msec", 0)))
+		elapsed = spin_elapsed_msec
+	if elapsed >= plan_duration:
 		return _pinball_display_bonus(live, surface_time_msec)
 	replay["active"] = true
 	replay["complete"] = true
@@ -506,15 +511,8 @@ func _trigger_bonus_reveal_pending(machine: Dictionary, active_bonus: Dictionary
 
 
 func _trigger_bonus_reveal_msec(machine: Dictionary) -> int:
-	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
-	var timeline: Array = JsonCoerceScript._copy_array(plan.get("reel_timeline", machine.get("slot_reel_timeline", [])))
-	if timeline.is_empty():
-		return 0
-	var reveal_msec := 0
-	for entry_value in timeline:
-		var entry: Dictionary = JsonCoerceScript._copy_dict(entry_value)
-		reveal_msec = maxi(reveal_msec, int(ceil(float(entry.get("settle_end", entry.get("stop_time", 0.0))) * 1000.0)))
-	return reveal_msec + SLOT_RESULT_REVEAL_BEAT_MSEC
+	var plan: Dictionary = machine.get("slot_animation_plan", {})
+	return StateScript.spin_reveal_msec(plan.get("reel_timeline", machine.get("slot_reel_timeline", [])))
 
 
 func _surface_spin_elapsed_msec(ui_state: Dictionary, expected_active_id: String = "", missing_value: int = -1) -> int:
@@ -636,7 +634,7 @@ func _feature_channel_duration_msec(machine: Dictionary, active_bonus: Dictionar
 	var active_duration := maxi(0, int(active_bonus.get("animation_duration_msec", 0)))
 	if active_duration > 0:
 		return _cap_buffalo_feature_duration(active_bonus, active_duration)
-	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
+	var plan: Dictionary = machine.get("slot_animation_plan", {})
 	var plan_duration := maxi(0, int(plan.get("feature_duration_msec", 0)))
 	if plan_duration > 0:
 		return _cap_buffalo_feature_duration(active_bonus, plan_duration)

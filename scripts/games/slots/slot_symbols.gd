@@ -53,7 +53,15 @@ func configure(definition: Dictionary, cabinet: int) -> void:
 		paints[entry.id] = [Color(colors[0]),Color(colors[1]),Color(colors[2])]
 
 
-func draw_tile(s, id: String, cell: Rect2, velocity: float, pulse: float) -> void:
+func draw_tile(s, id: String, cell: Rect2, velocity: float, pulse: float, full_cell := Rect2()) -> void:
+	if full_cell.has_area() and not is_equal_approx(cell.size.y, full_cell.size.y):
+		# Crop the moving face against the drum instead of scaling the sprite
+		# down into the visible sliver and back up on every revolution.
+		var paper := Color("#f9e7bd") if model == 0 else Color("#311c18") if model == 3 else INK
+		s.draw_rect(cell,paper)
+		var margin := [11,5,4,10,3,3][model] as int
+		draw(s,id,full_cell.grow(-1-margin),cell,1.0-velocity*0.21)
+		return
 	if cell.size.y<13:
 		return
 	var palette: Array = paints.get(id,[ICE,INK,GOLD])

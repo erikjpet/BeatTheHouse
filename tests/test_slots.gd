@@ -21,6 +21,7 @@ func _initialize() -> void:
 				_check_feature_limit(machine)
 	for layout in [PinballBoards.bumper_alley(), PinballBoards.lock_cascade(), PinballBoards.jackpot_works()]:
 		_check_pinball(layout)
+	_check_buffalo_auto()
 	quit(1 if failed else 0)
 
 
@@ -73,6 +74,34 @@ func _check_nudge(machine: Dictionary) -> void:
 		_require(miss.machine.slot_animation_plan.nudge.busted == natural, "Lost natural bonus not identified.")
 		_require(miss.result.deltas.suspicion_delta > hit.result.deltas.suspicion_delta and hit.result.deltas.suspicion_delta > 0, "Nudge Heat did not reflect risk.")
 		_require(not _spin(rolled,Token.ACTION,{"nudge_spin": rolled.slot_animation_id, "nudge_ms": spring.end}).result.ok, "A finished spin could be changed.")
+
+
+func _check_buffalo_auto() -> void:
+	var slots := SlotGame.new()
+	slots.setup(game)
+	for mode in ["free_games", "hold_and_spin"]:
+		var machine := SlotMachineGenerator.new().build_machine_from_ids(game, {"type_id":"buffalo","format_id":"line_5x3"}, rng)
+		machine.active_bonus = SlotFamilyBuffalo.new().open_feature(machine, {"classification":mode}, 2, rng, game)
+		var env := {"id":"casino", "game_states":{}}
+		slots._write_machine(env, machine)
+		var now := {"surface_time_msec": 1000}
+		var later := {"surface_time_msec": 60000}
+		slots.surface_auto_action_command(now, null, env)
+		var step := slots.surface_auto_action_command(later, null, env)
+		_require(step.get("action_id") == "slot_bonus_launch", "Buffalo Auto did not advance the awarded feature.")
+		slots.surface_action_command("slot_auto_toggle", 0, false, now, null, env)
+		_require(not slots.surface_needs_auto_tick(later, null, env), "Stop left a bonus timer running.")
+		var manual := slots.surface_action_command("slot_bonus_launch", 0, false, later, null, env)
+		_require(manual.get("action_id") == "slot_bonus_launch", "Stopping Auto blocked a manual bonus step.")
+		slots.surface_action_command("slot_auto_toggle", 0, false, now, null, env)
+		_require(slots.surface_auto_action_command(later, null, env).get("action_id") == "slot_bonus_launch", "Buffalo Auto could not resume.")
+		slots.resolve_with_context("slot_bonus_launch", 0, null, env, rng, now)
+		var running := slots._read_machine(env)
+		var spin := {"active_id": running.slot_animation_id, "elapsed": 0.0}
+		now["surface_runtime_status"] = {"surface_animations": {"slot_spin": spin}}
+		var finish := slots.surface_action_command("slot_bonus_launch", 0, false, now, null, env)
+		_require(finish.has("surface_state_patch") and not finish.direct_resolve and not finish.resolve,
+			"Pressing Spin during a Buffalo bonus should finish the displayed step without spending another spin.")
 
 
 func _check_feature_limit(machine: Dictionary) -> void:

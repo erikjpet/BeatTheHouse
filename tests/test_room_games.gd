@@ -246,6 +246,17 @@ func _check_reel_nudge(app: FoundationMain) -> String:
 	var machine := slot._read_machine(env)
 	if int(machine.spin_count) != count + 1 or run.bankroll != before + int(machine.last_net) or run.grand_casino_chips != chips:
 		return "Paid spin did not settle once in the current cabinet currency."
+	var balance := run.bankroll
+	app._on_game_surface_action("slot_fast_stop", 0)
+	if int(slot._read_machine(env).spin_count) != count + 1 or run.bankroll != balance or run.grand_casino_chips != chips:
+		return "Finishing the current spin placed a second wager."
+	if not SlotMachineState.active_bonus_incomplete(machine):
+		app._on_game_surface_action("slot_auto_toggle", 0)
+		if not SlotMachineState.auto_enabled(slot._read_machine(env)):
+			return "Could not start Auto on the cabinet."
+		app._on_game_surface_action("slot_auto_toggle", 0)
+		if SlotMachineState.auto_enabled(slot._read_machine(env)):
+			return "Could not stop Auto on the cabinet."
 	return ""
 
 

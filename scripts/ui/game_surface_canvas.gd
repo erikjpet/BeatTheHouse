@@ -271,6 +271,9 @@ func apply_surface_state_patch(patch: Dictionary) -> void:
 	for key in patch.keys():
 		if str(key) == "surface_defer_patch_redraw":
 			continue
+		if key == "surface_finish_animation":
+			_finish_animation_quickly(patch[key])
+			continue
 		view_data[key] = patch[key]
 	surface_state_revision += 1
 	state = view_data
@@ -767,7 +770,24 @@ func _surface_elapsed_for_channel(channel: Dictionary, keep_timing_under_reduce_
 		now_msec = surface_presentation_time_msec()
 	var elapsed_msec := maxi(0, now_msec - started_msec)
 	var elapsed_offset_msec := maxi(0, int(channel.get("elapsed_offset_msec", 0)))
-	return (float(elapsed_msec) * _channel_time_scale(channel) + float(elapsed_offset_msec)) / 1000.0
+	var elapsed := float(elapsed_msec) * _channel_time_scale(channel) + float(elapsed_offset_msec)
+	if channel.has("finish_start"):
+		var progress := clampf((elapsed - float(channel.finish_start)) / float(channel.finish_duration), 0.0, 1.0)
+		elapsed += progress * float(channel.finish_skip)
+	return elapsed / 1000.0
+
+
+func _finish_animation_quickly(request: Dictionary) -> void:
+	var channel := _surface_animation_channel(request.id)
+	if channel.is_empty() or channel.has("finish_start") or channel.get("active_id") != request.active_id:
+		return
+	var start := _surface_elapsed_for_channel(channel) * 1000.0
+	var duration := maxi(1, int(request.duration_msec))
+	var skip := float(request.target_msec) - start - duration
+	if skip > 0:
+		channel["finish_start"] = start
+		channel["finish_duration"] = duration
+		channel["finish_skip"] = skip
 
 
 func surface_animation_duration(channel_id: String) -> float:
@@ -1550,13 +1570,16 @@ func _update_surface_animation_channels() -> void:
 			current["duration_msec"] = maxi(0, int(channel.get("duration_msec", current.get("duration_msec", 0))))
 			var current_offset := maxi(0, int(current.get("elapsed_offset_msec", 0)))
 			var incoming_offset := maxi(0, int(channel.get("elapsed_offset_msec", 0)))
-			current["elapsed_offset_msec"] = incoming_offset
 			current["metadata"] = JsonCoerceScript._copy_dict(channel.get("metadata", current.get("metadata", {})))
 			current["clock_source"] = str(channel.get("clock_source", current.get("clock_source", "realtime")))
-			if incoming_started > 0:
-				current["started_msec"] = incoming_started
-			elif incoming_offset != current_offset:
-				current["started_msec"] = now_msec
+			# An autosave samples the accelerated position. Keep the running
+			# clock here and use the saved offset only on a fresh channel.
+			if not current.has("finish_start"):
+				current["elapsed_offset_msec"] = incoming_offset
+				if incoming_started > 0:
+					current["started_msec"] = incoming_started
+				elif incoming_offset != current_offset:
+					current["started_msec"] = now_msec
 		current["id"] = channel_id
 		current["active"] = incoming_active
 		current["restart_on_active_id_change"] = restart_on_id_change

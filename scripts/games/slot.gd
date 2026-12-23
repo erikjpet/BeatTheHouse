@@ -14,6 +14,7 @@ const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_auth
 const SELECT_BET_PREFIX := "select_bet_option:"
 const SLOT_BONUS_WATCHDOG_ACTION := "slot_bonus_watchdog"
 const SLOT_BONUS_WATCHDOG_GRACE_MSEC := 2200
+const QUICK_FINISH_MSEC := 220
 const LUCKY_REEL_GREASE_ITEM_ID := "lucky_reel_grease"
 const COLD_QUARTERS_ITEM_ID := "cold_quarters"
 const SPLIT_REEL_NOTE_ITEM_ID := "split_reel_note"
@@ -560,12 +561,9 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		var bonus_machine: Dictionary = bonus_machine_value as Dictionary if typeof(bonus_machine_value) == TYPE_DICTIONARY else machine
 		if not StateScript.active_bonus_incomplete(bonus_machine):
 			bonus_machine.erase("slot_bonus_watchdog_since_msec")
-		if bool(bonus_machine.get("slot_autoplay_active", false)):
-			bonus_machine["slot_autoplay_next_msec"] = _slot_autoplay_next_msec(bonus_machine, _ui_state, run_state)
-		if _buffalo_bonus_auto_action(bonus_machine).is_empty():
-			bonus_machine.erase("slot_bonus_auto_next_msec")
-		else:
-			bonus_machine["slot_bonus_auto_next_msec"] = _slot_bonus_auto_next_msec(bonus_machine, _ui_state, run_state)
+		# A free feature must never queue a paid wager on completion.
+		_stop_paid_auto(bonus_machine)
+		_schedule_bonus_auto(bonus_machine, _ui_state, run_state)
 		_write_owned_machine(environment, bonus_machine)
 		var bonus_result_value: Variant = bonus_resolved.get("result", {})
 		return bonus_result_value as Dictionary if typeof(bonus_result_value) == TYPE_DICTIONARY else {}
@@ -594,12 +592,11 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		resolved_machine = resolved_machine_value as Dictionary
 	if _slot_feature_pending(resolved_machine):
 		resolved_machine = _mark_slot_feature_pending(resolved_machine, GameModule.deterministic_time_msec(run_state, _ui_state))
+	elif resolved_machine.get("slot_celebration_tier") in ["jackpot", "grand"]:
+		_stop_paid_auto(resolved_machine)
 	elif bool(resolved_machine.get("slot_autoplay_active", false)):
 		resolved_machine["slot_autoplay_next_msec"] = _slot_autoplay_next_msec(resolved_machine, _ui_state, run_state)
-	if _buffalo_bonus_auto_action(resolved_machine).is_empty():
-		resolved_machine.erase("slot_bonus_auto_next_msec")
-	else:
-		resolved_machine["slot_bonus_auto_next_msec"] = _slot_bonus_auto_next_msec(resolved_machine, _ui_state, run_state)
+	_schedule_bonus_auto(resolved_machine, _ui_state, run_state)
 	_write_owned_machine(environment, resolved_machine)
 	var result_value: Variant = resolved.get("result", {})
 	return result_value as Dictionary if typeof(result_value) == TYPE_DICTIONARY else {}
@@ -715,6 +712,16 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 	if _bonus_recovery_required(_peek_machine(environment)):
 		return GameModule.surface_command({"handled": true, "message": BonusRecoveryScript.recovery_message()})
 	var machine: Dictionary = _ensure_machine_state(run_state, environment, run_state.create_rng("slot_surface_action") if run_state != null else null)
+	if surface_action in ["slot_spin", "spin", "slot_bonus_launch", "launch", "slot_fast_stop"]:
+		var finish := _finish_spin(machine, ui_state, environment)
+		if not finish.is_empty():
+			return finish
+		if surface_action == "slot_fast_stop":
+			return GameModule.surface_command({"handled": true})
+		if StateScript.buffalo_reels_active(machine):
+			surface_action = "slot_bonus_launch"
+		elif surface_action in ["launch", "slot_bonus_launch"] and not StateScript.active_bonus_incomplete(machine):
+			return GameModule.surface_command({"handled": true})
 	if surface_action == "slot_nudge":
 		if not Token.can_press(machine, ui_state) or (run_state != null and run_state.challenge_cheat_actions_disabled()):
 			return GameModule.surface_command({"handled": true, "message": "Wait for the reel tease."})
@@ -770,20 +777,65 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 				"message": "Bet set to $%d." % int(StateScript.selected_bet(machine).get("total_credits", 2)),
 			})
 		"slot_auto_toggle":
-			machine["slot_autoplay_active"] = not bool(machine.get("slot_autoplay_active", false))
-			if bool(machine.get("slot_autoplay_active", false)):
+			if StateScript.buffalo_reels_active(machine):
+				_stop_paid_auto(machine)
+				machine["slot_bonus_auto_paused"] = StateScript.auto_enabled(machine)
+				_schedule_bonus_auto(machine, ui_state, run_state)
+			elif StateScript.auto_enabled(machine):
+				_stop_paid_auto(machine)
+			elif not StateScript.active_bonus_incomplete(machine):
+				machine["slot_autoplay_active"] = true
 				machine["slot_autoplay_next_msec"] = _slot_autoplay_next_msec(machine, ui_state, run_state)
-			else:
-				machine["slot_autoplay_next_msec"] = 0
-			_write_machine(environment, machine)
+			_write_machine(environment, machine, false)
 			return GameModule.surface_command({
 				"handled": true,
 				"environment_changed": true,
-				"message": "Autoplay on." if bool(machine.get("slot_autoplay_active", false)) else "Autoplay off.",
+				"message": "Autoplay on." if StateScript.auto_enabled(machine) else "Autoplay off.",
 			})
 		"launch", "left", "right", "soft", "hard", "power_down", "power_up", "both", "slot_bonus_launch", "slot_bonus_left", "slot_bonus_right", "slot_bonus_power_down", "slot_bonus_power_up", "slot_bonus_soft", "slot_bonus_hard", "slot_bonus_both":
 			return _surface_bonus_input_command(_normalize_bonus_action(surface_action), index, ui_state, machine)
 	return {"handled": false}
+
+
+func _finish_spin(machine: Dictionary, ui_state: Dictionary, environment: Dictionary) -> Dictionary:
+	var spin: Dictionary = ui_state.get("surface_runtime_status", {}).get("surface_animations", {}).get("slot_spin", {})
+	var id := str(machine.get("slot_animation_id", ""))
+	if id.is_empty() or spin.get("active_id") != id:
+		return {}
+	var target := _slot_spin_reveal_msec(machine.get("slot_animation_plan", {}))
+	if id.begins_with("bonus:") and machine.get("type_id") == "buffalo":
+		target = int(machine.get("slot_animation_duration_msec", 0))
+	var remaining := target - roundi(float(spin.get("elapsed", 0.0)) * 1000.0)
+	if remaining <= 0:
+		return {}
+	var duration := mini(QUICK_FINISH_MSEC, remaining)
+	var timer := "slot_bonus_auto_next_msec" if StateScript.buffalo_reels_active(machine) else "slot_autoplay_next_msec"
+	var deadline := int(machine.get(timer, 0))
+	if deadline > 0 and StateScript.auto_enabled(machine):
+		machine[timer] = mini(deadline, _surface_timing_msec(ui_state) + duration + SLOT_AUTOPLAY_LOSS_HOLD_MSEC)
+		_write_machine(environment, machine, false)
+	# No resolution or second wager. Advance the original animation, including
+	# its sound cues, checkpoints and any pending feature handoff.
+	return GameModule.surface_command({
+		"handled": true,
+		"surface_state_patch": {"surface_finish_animation": {
+			"id": "slot_spin", "active_id": id, "target_msec": target, "duration_msec": duration,
+		}},
+	})
+
+
+func _stop_paid_auto(machine: Dictionary) -> void:
+	machine["slot_autoplay_active"] = false
+	machine["slot_autoplay_next_msec"] = 0
+
+
+func _schedule_bonus_auto(machine: Dictionary, ui_state: Dictionary, run_state: RunState) -> void:
+	if not StateScript.buffalo_reels_active(machine):
+		machine.erase("slot_bonus_auto_paused")
+	if _buffalo_bonus_auto_action(machine).is_empty():
+		machine.erase("slot_bonus_auto_next_msec")
+	else:
+		machine["slot_bonus_auto_next_msec"] = _slot_bonus_auto_next_msec(machine, ui_state, run_state)
 
 
 func _surface_bonus_input_command(action_id: String, index: int, ui_state: Dictionary, machine: Dictionary) -> Dictionary:
@@ -894,6 +946,8 @@ func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, env
 			"message": "Bonus recovery tick.",
 		})
 	if StateScript.active_bonus_incomplete(machine):
+		if not bool(machine.get("slot_autoplay_active", false)):
+			return {"handled": false}
 		var paused_family := _slot_active_bonus_family(machine)
 		machine = _read_machine(environment)
 		machine["slot_autoplay_active"] = false
@@ -1008,6 +1062,8 @@ func environment_runtime_tick(run_state: RunState, environment: Dictionary, rng:
 	var feature_pending := _slot_feature_pending(resolved_machine)
 	if feature_pending:
 		resolved_machine = _mark_slot_feature_pending(resolved_machine, now_msec)
+	elif resolved_machine.get("slot_celebration_tier") in ["jackpot", "grand"]:
+		_stop_paid_auto(resolved_machine)
 	else:
 		resolved_machine["slot_autoplay_active"] = true
 		resolved_machine["slot_autoplay_next_msec"] = now_msec + _slot_autoplay_delay_msec(resolved_machine)
@@ -1246,13 +1302,17 @@ func _slot_bonus_auto_next_msec(machine: Dictionary, ui_state: Dictionary, run_s
 
 
 func _slot_bonus_auto_delay_msec(machine: Dictionary) -> int:
-	var spring: Dictionary = machine.get("slot_animation_plan", {}).get("spring", {})
+	var plan: Dictionary = machine.get("slot_animation_plan", {})
+	var spring: Dictionary = plan.get("spring", {})
 	var minimum := int(spring.get("end", 0)) + 1250 if not spring.is_empty() else 900
-	return mini(BUFFALO_AUTOPLAY_MAX_DELAY_MSEC, maxi(minimum, _slot_autoplay_delay_msec(machine)))
+	var reveal := _slot_spin_reveal_msec(plan)
+	for lock: Dictionary in machine.get("active_bonus", {}).get("last_lock_events", []):
+		reveal = maxi(reveal, int(lock.get("reveal_start_msec", 0)))
+	return mini(BUFFALO_AUTOPLAY_MAX_DELAY_MSEC, maxi(minimum, reveal + 320))
 
 
 func _slot_bonus_watchdog_status(machine: Dictionary, ui_state: Dictionary) -> Dictionary:
-	var active: Dictionary = _copy_dict(machine.get("active_bonus", {}))
+	var active: Dictionary = machine.get("active_bonus", {})
 	var status := {
 		"eligible": false,
 		"needs_seed": false,
@@ -1293,7 +1353,7 @@ func _slot_bonus_has_no_live_work(active: Dictionary, ui_state: Dictionary) -> b
 	if family == "buffalo":
 		var mode := str(active.get("mode", ""))
 		if mode == "hold_and_spin":
-			var locks: Array = _copy_array(active.get("locks", []))
+			var locks: Array = active.get("locks", [])
 			var max_cells := maxi(0, int(active.get("max_cells", 0)))
 			return int(active.get("remaining_steps", active.get("respins_remaining", 0))) <= 0 or int(active.get("respins_remaining", active.get("remaining_steps", 0))) <= 0 or (max_cells > 0 and locks.size() >= max_cells)
 		if mode == "free_games":
@@ -1316,16 +1376,9 @@ func _slot_bonus_completion_animation_pending(machine: Dictionary, ui_state: Dic
 
 
 func _buffalo_bonus_auto_action(machine: Dictionary) -> String:
-	var active: Dictionary = _copy_dict(machine.get("active_bonus", {}))
-	if active.is_empty() or not bool(active.get("active", false)) or bool(active.get("complete", false)):
+	if not StateScript.buffalo_reels_active(machine) or not StateScript.auto_enabled(machine):
 		return ""
-	if str(active.get("family", machine.get("type_id", ""))) != "buffalo":
-		return ""
-	match str(active.get("mode", "")):
-		"free_games", "hold_and_spin":
-			return "slot_bonus_launch"
-		_:
-			return ""
+	return "" if _slot_bonus_has_no_live_work(machine.active_bonus, {}) else "slot_bonus_launch"
 
 
 func _surface_timing_msec(ui_state: Dictionary) -> int:

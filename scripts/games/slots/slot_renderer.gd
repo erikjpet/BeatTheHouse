@@ -46,7 +46,7 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 		if wheel:
 			_trophies(s,active)
 		else:
-			_drums(s,state,definition,ms,sig)
+			_drums(s,state,ms,sig)
 		_lightbox(s,state,active,sig)
 		_console(s,state,active,sig)
 		_celebrate(s,ms,state,sig)
@@ -172,38 +172,50 @@ func _rule(s, x: int, y: int, symbol: String, count: int, label: String, color: 
 
 
 func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void:
-	if _handpay_acknowledgement_available(state) and bool(sig.result_reveal_ready):
-		cab.key(s,Rect2(331,456,298,60),"CALL ATTENDANT","","slot_handpay_acknowledge",0,GOLD,true,true)
-		return
 	var ready: bool = bool(sig.result_reveal_ready) and not state.get("slot_bonus_trigger_reveal_pending",false)
-	if not active.is_empty():
-		if active.mode=="wheel":
-			for i in 3:
-				var option: Dictionary = active.choices[i]
-				cab.key(s,Rect2(96+i*260,456,248,60),str(option.label).to_upper(),"",["slot_bonus_left","slot_bonus_launch","slot_bonus_right"][i],0,cab.second,true)
-		else:
-			s.surface_label_centered_plain("BONUS   /   %d REMAINING"%int(active.remaining_steps),Rect2(105,464,432,40),19,GOLD)
-			cab.key(s,Rect2(545,456,302,60),"RESPIN" if active.mode=="hold_and_spin" else "FREE SPIN","","slot_bonus_launch",0,cab.second,ready,true)
-		return
-	var options: Array = state.get("slot_bet_options",[])
 	var auto := bool(state.get("slot_autoplay_active",false))
-	var span := 411.0/maxi(1,options.size())
-	for i in options.size():
-		var item: Dictionary = options[i]
-		var selected: bool = item.id==state.get("slot_selected_bet_id","")
-		cab.key(s,Rect2(79+i*span,456,span-4,60),_amount(int(item.total_credits)),"BET" if selected else "","slot_bet",i,cab.second if selected else cab.rim,ready and not auto,selected)
-	cab.key(s,Rect2(496,456,111,60),"STOP" if auto else "AUTO","","slot_auto_toggle",0,Cabinet.RED if auto else cab.main,ready or auto)
-	var free := int(state.get("slot_free_spins",0))>0
-	var can_spin := ready and not auto and (free or int(state.bankroll)>=int(state.slot_selected_bet))
+	var replay := bool(active.get("visual_replay",false))
 	var key := Rect2(613,456,268,60)
-	if sig.get("listen",false) or not sig.get("nudge_result",{}).is_empty():
-		Nudge.draw_key(s,cab,sig,key)
+	var auto_key := Rect2(496,456,111,60)
+	if _handpay_acknowledgement_available(state) and ready and not replay:
+		cab.key(s,key,"CALL ATTENDANT","","slot_handpay_acknowledge",0,GOLD,true,true)
+		if auto:
+			cab.key(s,auto_key,"STOP","","slot_auto_toggle",0,Cabinet.RED,true)
+		return
+	if replay:
+		s.surface_label_centered_plain("BONUS WON   "+_amount(int(active.get("awarded",0))),Rect2(96,464,500,40),19,GOLD)
+		cab.key(s,key,"FINISH" if ready else "FAST STOP","","slot_fast_stop",0,GOLD,true,true)
+		return
+	if active.get("mode","")=="wheel":
+		for i in 3:
+			var option: Dictionary = active.choices[i]
+			cab.key(s,Rect2(96+i*260,456,248,60),str(option.label).to_upper(),"",["slot_bonus_left","slot_bonus_launch","slot_bonus_right"][i],0,cab.second,true)
+		return
+	# The same two physical keys work during a wager and throughout free play.
+	cab.key(s,auto_key,"STOP" if auto else "AUTO","","slot_auto_toggle",0,Cabinet.RED if auto else cab.main,ready or auto)
+	var bonus := not active.is_empty()
+	if bonus:
+		s.surface_label_centered_plain("BONUS   /   %d REMAINING"%int(active.remaining_steps),Rect2(79,464,410,40),19,GOLD)
+	elif sig.get("listen",false) or not sig.get("nudge_result",{}).is_empty():
+		# Use the inactive bet keys for the timed catch. It stays independent
+		# of Fast Stop and keeps its original input window and heat cost.
+		Nudge.draw_key(s,cab,sig,Rect2(79,456,410,60))
 		if sig.nudge_live:
 			var pitch := (reels.size.x-4.0)/int(state.slot_reel_count)
 			s.surface_add_exact_hit(Rect2(reels.end.x-pitch,reels.position.y,pitch,reels.size.y),"slot_nudge",0)
 	else:
-		cab.key(s,key,"FREE SPIN" if free else "SPIN","","slot_spin",0,GOLD,can_spin,true)
-	if cab.edition==0:
+		var options: Array = state.get("slot_bet_options",[])
+		var span := 411.0/maxi(1,options.size())
+		for i in options.size():
+			var item: Dictionary = options[i]
+			var selected: bool = item.id==state.get("slot_selected_bet_id","")
+			cab.key(s,Rect2(79+i*span,456,span-4,60),_amount(int(item.total_credits)),"BET" if selected else "","slot_bet",i,cab.second if selected else cab.rim,ready and not auto,selected)
+	var free := bonus or int(state.get("slot_free_spins",0))>0
+	var can_spin := ready and not auto and (free or int(state.bankroll)>=int(state.slot_selected_bet))
+	var label := "RESPIN" if active.get("mode","")=="hold_and_spin" else "FREE SPIN" if free else "SPIN"
+	var action := "slot_bonus_launch" if bonus else "slot_spin"
+	cab.key(s,key,label if ready else "FAST STOP","",action if ready else "slot_fast_stop",0,cab.second if bonus else GOLD,can_spin or not ready,true)
+	if cab.edition==0 and not bonus:
 		cab.handle(s,float(state.get("slot_handle_distance",0)),can_spin)
 
 
@@ -222,7 +234,7 @@ func _trophies(s, active: Dictionary) -> void:
 		s.surface_add_exact_hit(r,action,0)
 
 
-func _drums(s, state: Dictionary, definition: Dictionary, ms: int, sig: Dictionary) -> void:
+func _drums(s, state: Dictionary, ms: int, sig: Dictionary) -> void:
 	var cols := int(state.get("slot_reel_count",3))
 	var rows := int(state.get("slot_row_count",1))
 	var single := rows==1
@@ -252,7 +264,7 @@ func _drums(s, state: Dictionary, definition: Dictionary, ms: int, sig: Dictiona
 			s.draw_rect(drum.grow(2),cab.rim)
 		cab.panel(s,drum,DARK,cab.tint.darkened(0.54))
 		var start := drum.position.y
-		for row in range(-1,rows+2):
+		for row in range(rows+1):
 			var src := row+first
 			var r := Rect2(x,start+(row-(offset-first))*(h+gap),w,h)
 			var clip := r.intersection(drum)
@@ -262,8 +274,7 @@ func _drums(s, state: Dictionary, definition: Dictionary, ms: int, sig: Dictiona
 			var old := src<0 and prior_row>=0 and prior_row<rows and not previous.is_empty()
 			var source := previous if old else grid
 			var index := prior_row if old else src
-			var symbol := _visible_symbol(strips,stops,source,col,index,rows,true)
-			symbol = _buffalo_display_symbol(family,symbol,source,col,index,true,ms,phase!="settled")
+			var symbol := _visible_symbol(strips,stops,source,col,index,rows,family=="buffalo")
 			var on_strip: bool = sig.get("peek",false) and col==cols-1 and not old and index>=0
 			var coin := on_strip and index==rows and (offset < float(rows-rows/2)-0.01 or phase!="settled")
 			if on_strip:
@@ -279,7 +290,7 @@ func _drums(s, state: Dictionary, definition: Dictionary, ms: int, sig: Dictiona
 				cab.art.draw_tile(s,"",clip,1.0,pulse)
 				Nudge.draw_coin(s,cab,r,clip,symbol,sig.cue)
 			else:
-				cab.art.draw_tile(s,symbol,clip,blur,pulse)
+				cab.art.draw_tile(s,symbol,clip,blur,pulse,r)
 			if hit:
 				s.draw_rect(clip.grow(-1),GOLD,false,3)
 				s.draw_rect(clip.grow(-4),Color(WHITE,0.5+0.48*sin(cab.clock*6)),false,1)
@@ -300,7 +311,7 @@ func _drums(s, state: Dictionary, definition: Dictionary, ms: int, sig: Dictiona
 			var p := reels.get_center()+Vector2(d*277,0)
 			s.draw_colored_polygon(PackedVector2Array([p+Vector2(0,-13),p+Vector2(-18*d,0),p+Vector2(0,13)]),Cabinet.RED)
 	if not board.is_empty():
-		_draw_buffalo_main_board_overlay(s,definition,reels,Vector2i(cols,rows),Vector2(w,h),gap,ms,cab.main,cab.second,WHITE,board)
+		_draw_buffalo_main_board_overlay(s,reels,Vector2i(cols,rows),Vector2(w,h),gap,cab.main,cab.second,WHITE,board)
 
 
 func _classic_trims(s) -> void:
@@ -318,11 +329,6 @@ func _classic_trims(s) -> void:
 			else:
 				s.draw_rect(Rect2(q-Vector2(10,8),Vector2(20,16)),DARK)
 			cab.lamp(s,q,4.0,GOLD if cab.buffalo or i%2 else cab.main,0.59+0.4*sin(cab.clock*5+side*i*0.81))
-
-
-func _draw_symbol(s, _definition: Dictionary, _family: String, symbol: String, r: Rect2, moving: bool) -> void:
-	s.draw_rect(r,cab.tint.darkened(0.5))
-	cab.art.draw_tile(s,symbol,r,0.72 if moving else 0.0,0.0)
 
 
 func _celebrate(s, ms: int, state: Dictionary, sig: Dictionary) -> void:
@@ -368,7 +374,7 @@ func _reel_motion(entry: Dictionary, time_msec: int) -> Dictionary:
 	var power := 3.3 if tease else 2.0
 	var coast := stop_time-decel_start
 	var norm := decel_start-0.5*spin_up_end+coast/power
-	var travel := maxf(6.0,roundf(norm*(13.0+float(reel_index%2))))
+	var travel := maxf(6.0,roundf(norm*(10.0+float(reel_index%3))))
 	var speed := travel/norm
 	var phase := "settled"
 	var scroll_cells := 0.0
@@ -419,31 +425,15 @@ func _draw_signature(surface_state: Dictionary, time_msec: int) -> Dictionary:
 	}
 
 
-func _draw_buffalo_main_board_overlay(surface, definition: Dictionary, reel_rect: Rect2,
-		reel_layout: Vector2i, cell_size: Vector2, gap: float, time_msec: int,
+func _draw_buffalo_main_board_overlay(surface, reel_rect: Rect2,
+		reel_layout: Vector2i, cell_size: Vector2, gap: float,
 		accent: Color, light: Color, glass: Color, payload: Dictionary) -> void:
 	var reel_count := reel_layout.x
 	var row_count := reel_layout.y
 	var cell_w := cell_size.x
 	var cell_h := cell_size.y
 	var coins: Array = _read_array(payload.get("coins", []))
-	var coin_lookup: Dictionary = {}
-	for coin_value in coins:
-		var coin: Dictionary = _read_dict(coin_value)
-		coin_lookup[_cell_key(int(coin.get("reel", -1)), int(coin.get("row", -1)))] = true
-	if bool(payload.get("unlocked_spin_active", false)):
-		for reel_index in range(reel_count):
-			for row_index in range(row_count):
-				var key := _cell_key(reel_index, row_index)
-				if bool(coin_lookup.get(key, false)):
-					continue
-				var cell_rect := _reel_cell_rect(reel_rect, reel_index, row_index, gap, cell_w, cell_h)
-				var spin_symbol := _buffalo_feature_spin_symbol(reel_index, row_index, time_msec)
-				_draw_symbol(surface, definition, "buffalo", spin_symbol, cell_rect.grow(-5), true)
-				var shimmer := 0.10 + 0.06 * sin(float(time_msec + reel_index * 91 + row_index * 37) * 0.014)
-				surface.draw_rect(cell_rect.grow(-3), Color(light.r, light.g, light.b, shimmer))
-				var sweep_y := cell_rect.position.y + fposmod(float(time_msec) * 0.11 + float(reel_index * 17 + row_index * 9), maxf(1.0, cell_rect.size.y))
-				surface.draw_line(Vector2(cell_rect.position.x + 6, sweep_y), Vector2(cell_rect.end.x - 6, sweep_y - 10), Color(glass.r, glass.g, glass.b, 0.28), 2)
+	# The drums already paint open spaces. Only held coins stay fixed.
 	for coin_value in coins:
 		var coin: Dictionary = _read_dict(coin_value)
 		var reel := int(coin.get("reel", -1))
@@ -455,28 +445,22 @@ func _draw_buffalo_main_board_overlay(surface, definition: Dictionary, reel_rect
 		surface.draw_rect(cell_rect.grow(1), Color(glass.r, glass.g, glass.b, 0.22), false, 1)
 		var revealed := bool(coin.get("revealed", true))
 		var slam := bool(coin.get("recent", false)) or bool(coin.get("just_revealed", false))
-		_draw_buffalo_coin_cell(surface, cell_rect.grow(-2), coin, true, slam, accent, light, Color("#f5bd35"), revealed)
+		_draw_buffalo_coin_cell(surface, cell_rect.grow(-2), coin, slam, accent, light, Color("#f5bd35"), revealed)
 
 
-func _buffalo_display_symbol(family: String, symbol: String, grid: Array, reel_index: int, row_index: int, landing_slot: bool, time_msec: int, moving: bool = false) -> String:
-	if family != "buffalo" or symbol != "GOLD_TOKEN":
-		return symbol
-	if _buffalo_gold_symbol_is_intentional(grid, reel_index, row_index, landing_slot):
-		return symbol
-	return _buffalo_feature_spin_symbol(reel_index, row_index, time_msec) if moving else _buffalo_static_open_symbol(reel_index, row_index)
-
-
-func _visible_symbol(strips: Array, stops: Array, grid: Array, reel_index: int, row_index: int, row_count: int, landing_slot: bool) -> String:
-	if landing_slot and row_index >= 0 and row_index < row_count:
-		if reel_index >= 0 and reel_index < grid.size() and typeof(grid[reel_index]) == TYPE_ARRAY:
-			var column: Array = grid[reel_index] as Array
-			if row_index < column.size():
-				return str(column[row_index])
-	var strip: Array = _strip_for_reel(strips, reel_index)
-	if strip.is_empty():
-		return "BLANK"
-	var stop := int(stops[reel_index]) if reel_index >= 0 and reel_index < stops.size() else 0
-	return str(strip[posmod(stop + row_index, strip.size())])
+func _visible_symbol(strips: Array, stops: Array, grid: Array, reel: int, row: int, rows: int, buffalo: bool) -> String:
+	# Previous and landing faces come from the settled grids. Each face in
+	# between keeps its identity as it travels through the reel window.
+	if row >= 0 and row < rows and reel < grid.size() and grid[reel] is Array:
+		var column: Array = grid[reel]
+		if row < column.size():
+			return str(column[row])
+	var strip: Array = _strip_for_reel(strips, reel)
+	var stop := int(stops[reel]) if reel < stops.size() else 0
+	var symbol := str(strip[posmod(stop + row, strip.size())]) if not strip.is_empty() else "BLANK"
+	if buffalo and symbol in ["GOLD_TOKEN","BLANK"]:
+		return BUFFALO_FEATURE_SPIN_SYMBOLS[posmod(stop + reel * 3 + row, BUFFALO_FEATURE_SPIN_SYMBOLS.size())]
+	return symbol
 
 
 func _win_cell_lookup(cells: Array) -> Dictionary:
@@ -516,15 +500,7 @@ func _read_dict(value: Variant) -> Dictionary:
 func _result_reveal_ready(state: Dictionary, time_msec: int) -> bool:
 	if str(state.get("slot_animation_id", "")).is_empty():
 		return true
-	var timeline: Array = _read_array(state.get("slot_reel_timeline", []))
-	if timeline.is_empty():
-		return true
-	var last_settle_sec := 0.0
-	for entry_value in timeline:
-		var entry: Dictionary = _read_dict(entry_value)
-		last_settle_sec = maxf(last_settle_sec, float(entry.get("settle_end", entry.get("stop_time", 0.0))))
-	var reveal_msec := int(ceil(last_settle_sec * 1000.0)) + 180
-	return time_msec >= reveal_msec
+	return time_msec >= int(state.get("slot_bonus_trigger_reveal_msec", 0))
 
 
 func _buffalo_main_board_payload(state: Dictionary, time_msec: int) -> Dictionary:
@@ -534,8 +510,6 @@ func _buffalo_main_board_payload(state: Dictionary, time_msec: int) -> Dictionar
 	var row_count := maxi(1, int(active.get("row_count", state.get("slot_row_count", 1))))
 	var coins: Array = []
 	var recent_lookup: Dictionary = {}
-	var pending_lock_count := 0
-	var recent_lock_count := 0
 	if mode == "hold_and_spin":
 		for lock_value in _read_array(active.get("last_lock_events", [])):
 			var lock_recent: Dictionary = _read_dict(lock_value)
@@ -548,24 +522,23 @@ func _buffalo_main_board_payload(state: Dictionary, time_msec: int) -> Dictionar
 			var row := int(lock_cell.get("row", -1))
 			if reel < 0 or reel >= reel_count or row < 0 or row >= row_count:
 				continue
-			if not _buffalo_lock_revealed(lock, time_msec):
-				pending_lock_count += 1
+			var recent := recent_lookup.has(_cell_key(reel,row))
+			if recent and not _buffalo_lock_revealed(lock, time_msec):
 				continue
 			var lock_payload := lock.duplicate(false)
 			lock_payload["reel"] = reel
 			lock_payload["row"] = row
 			lock_payload["symbol"] = str(lock_payload.get("symbol", "GOLD_TOKEN"))
 			lock_payload["revealed"] = true
-			lock_payload["just_revealed"] = _buffalo_lock_just_revealed(lock, time_msec)
-			lock_payload["recent"] = bool(recent_lookup.get(_cell_key(reel, row), false))
-			if bool(lock_payload.get("recent", false)) or bool(lock_payload.get("just_revealed", false)):
-				recent_lock_count += 1
+			lock_payload["just_revealed"] = recent and _buffalo_lock_just_revealed(lock, time_msec)
+			lock_payload["recent"] = recent
 			coins.append(lock_payload)
 	else:
 		for coin_value in _read_array(active.get("last_collected_coins", [])):
 			var recent_coin: Dictionary = _read_dict(coin_value)
 			recent_lookup[_cell_key(int(recent_coin.get("reel", -1)), int(recent_coin.get("row", -1)))] = true
-		var reveal_lookup: Dictionary = _buffalo_coin_reveal_lookup(active, time_msec)
+		var plan: Dictionary = state.get("slot_animation_plan", {})
+		var reveal_lookup: Dictionary = _buffalo_coin_reveal_lookup(active, time_msec - int(plan.get("coin_collect_start_msec",0)))
 		var coin_source: Array = _read_array(active.get("collected_coins", []))
 		if coin_source.is_empty() and not reveal_lookup.is_empty():
 			coin_source = reveal_lookup.values()
@@ -576,37 +549,15 @@ func _buffalo_main_board_payload(state: Dictionary, time_msec: int) -> Dictionar
 			if reel < 0 or reel >= reel_count or row < 0 or row >= row_count:
 				continue
 			var key := _cell_key(reel, row)
+			if recent_lookup.has(key) and not _result_reveal_ready(state, time_msec):
+				continue
 			var reveal: Dictionary = _read_dict(reveal_lookup.get(key, {}))
 			# Write presentation fields only into owned projections.
 			coin = reveal if not reveal.is_empty() else coin.duplicate(false)
 			coin["symbol"] = "GOLD_TOKEN"
 			coin["recent"] = bool(recent_lookup.get(key, false))
 			coins.append(coin)
-	var value_count := 0
-	var bump_active := false
-	for coin_value in coins:
-		var coin: Dictionary = _read_dict(coin_value)
-		if int(coin.get("value", 0)) > 0 and bool(coin.get("revealed", true)):
-			value_count += 1
-		if bool(coin.get("recent", false)) or bool(coin.get("just_revealed", false)):
-			bump_active = true
-	var mode_has_respin := mode == "hold_and_spin" or mode == "free_games"
-	var cell_capacity := reel_count * row_count
-	var unlocked_cell_count := maxi(0, cell_capacity - coins.size())
-	var reels_spinning := _slot_reels_spinning(state, time_msec)
-	var unlocked_spin_active := mode_has_respin and reels_spinning and _buffalo_stampede_phase(time_msec, active) != "celebration" and unlocked_cell_count > 0
-	return {
-		"coins": coins,
-		"value_count": value_count,
-		"cell_capacity": cell_capacity,
-		"unlocked_cell_count": unlocked_cell_count,
-		"visible_lock_count": coins.size(),
-		"pending_lock_count": pending_lock_count,
-		"recent_lock_count": recent_lock_count,
-		"bump_active": bump_active,
-		"unlocked_spin_active": unlocked_spin_active,
-		"reels_spinning": reels_spinning,
-	}
+	return {"coins": coins, "visible_lock_count": coins.size()}
 
 
 func _particle_count_for_tier(tier: String, time_msec: int, plan: Dictionary) -> int:
@@ -631,15 +582,8 @@ func _particle_count_for_tier(tier: String, time_msec: int, plan: Dictionary) ->
 			return 0
 
 
-func _rect_from_dict(value: Variant) -> Rect2:
-	if typeof(value) != TYPE_DICTIONARY:
-		return Rect2()
-	var dict: Dictionary = value
-	return Rect2(Vector2(float(dict.get("x", 0.0)), float(dict.get("y", 0.0))), Vector2(float(dict.get("w", 0.0)), float(dict.get("h", 0.0))))
-
-
-func _cell_key(reel_index: int, row_index: int) -> String:
-	return "%d:%d" % [reel_index, row_index]
+func _cell_key(reel_index: int, row_index: int) -> Vector2i:
+	return Vector2i(reel_index, row_index)
 
 
 func _reel_cell_rect(rect: Rect2, reel: int, row: int, gap: float, cell_w: float, cell_h: float) -> Rect2:
@@ -648,18 +592,9 @@ func _reel_cell_rect(rect: Rect2, reel: int, row: int, gap: float, cell_w: float
 	return Rect2(Vector2(x, y), Vector2(cell_w, cell_h))
 
 
-func _buffalo_feature_spin_symbol(reel_index: int, row_index: int, time_msec: int) -> String:
-	var cycle: Array = BUFFALO_FEATURE_SPIN_SYMBOLS
-	var strip_offset := reel_index * 3 + row_index
-	var step := posmod((time_msec / 72) + strip_offset, cycle.size())
-	return str(cycle[step])
-
-
-func _draw_buffalo_coin_cell(surface, cell_rect: Rect2, coin: Dictionary, has_coin: bool, slam: bool, accent: Color, light: Color, trim: Color, revealed: bool = true) -> void:
-	surface.draw_rect(cell_rect, Color(trim.r, trim.g, trim.b, 0.12 if not has_coin else 0.44 + (0.18 if slam else 0.0)))
-	surface.draw_rect(cell_rect, Color(light.r, light.g, light.b, 0.32 if has_coin else 0.12), false, 1)
-	if not has_coin:
-		return
+func _draw_buffalo_coin_cell(surface, cell_rect: Rect2, coin: Dictionary, slam: bool, accent: Color, light: Color, trim: Color, revealed: bool = true) -> void:
+	surface.draw_rect(cell_rect, Color(trim.r, trim.g, trim.b, 0.44 + (0.18 if slam else 0.0)))
+	surface.draw_rect(cell_rect, Color(light.r, light.g, light.b, 0.32), false, 1)
 	var center := cell_rect.position + cell_rect.size * 0.5
 	var radius := minf(cell_rect.size.x, cell_rect.size.y) * (0.30 if not slam else 0.38)
 	if slam:
@@ -673,22 +608,6 @@ func _draw_buffalo_coin_cell(surface, cell_rect: Rect2, coin: Dictionary, has_co
 	surface.surface_label_centered(label, cell_rect.grow(-2), label_size, Color("#130907"))
 	if slam:
 		surface.draw_circle(center, minf(cell_rect.size.x, cell_rect.size.y) * 0.58, Color(accent.r, accent.g, accent.b, 0.28), false, 2)
-
-
-func _buffalo_gold_symbol_is_intentional(grid: Array, reel_index: int, row_index: int, landing_slot: bool) -> bool:
-	if not landing_slot:
-		return false
-	if reel_index < 0 or reel_index >= grid.size() or typeof(grid[reel_index]) != TYPE_ARRAY:
-		return false
-	var column: Array = grid[reel_index] as Array
-	if row_index < 0 or row_index >= column.size():
-		return false
-	return str(column[row_index]) == "GOLD_TOKEN"
-
-
-func _buffalo_static_open_symbol(reel_index: int, row_index: int) -> String:
-	var cycle: Array = BUFFALO_FEATURE_SPIN_SYMBOLS
-	return str(cycle[posmod(reel_index * 3 + row_index, cycle.size())])
 
 
 func _strip_for_reel(strips: Array, reel_index: int) -> Array:
@@ -728,25 +647,3 @@ func _buffalo_coin_reveal_lookup(active: Dictionary, feature_msec: int) -> Dicti
 		reveal["just_revealed"] = feature_msec >= start_msec and feature_msec <= start_msec + duration_msec
 		result[key] = reveal
 	return result
-
-
-func _slot_reels_spinning(state: Dictionary, time_msec: int) -> bool:
-	if str(state.get("slot_animation_id", "")).is_empty():
-		return false
-	var timeline: Array = _read_array(state.get("slot_reel_timeline", []))
-	if timeline.is_empty():
-		return false
-	for entry_value in timeline:
-		var motion: Dictionary = _reel_motion(_read_dict(entry_value), time_msec)
-		var phase := str(motion.get("phase", "settled"))
-		if phase != "settle" and phase != "settled":
-			return true
-	return false
-
-
-func _buffalo_stampede_phase(time_msec: int, active: Dictionary) -> String:
-	if bool(active.get("complete", false)) or str(active.get("feature_phase", "")) == "celebration":
-		return "celebration"
-	if time_msec < 900:
-		return "transition"
-	return "play"
