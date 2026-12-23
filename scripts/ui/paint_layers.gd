@@ -16,6 +16,8 @@ const SETTLE_PASSES := 12
 ## A bigger group of rectangles is cheaper as one retained mesh.
 const RECTS_TO_MERGE := 200
 const NO_WIDTH := -1.0
+## How far the engine fades the edge of a smooth line or circle.
+const FEATHER := 1.25
 
 
 class Layer extends RefCounted:
@@ -79,6 +81,8 @@ var clock_was_read := false
 var ask: Callable
 ## Art that is painted once and rarely again merges on its first pass.
 var merge_at_once := false
+## Whether the last pass left still art that a few more passes would merge.
+var settling := false
 
 var _root := Layer.new()
 var _cursor: Cursor
@@ -120,6 +124,7 @@ func begin(host: CanvasItem, bounds: Rect2, order: int = -4096) -> void:
 		host.tree_exiting.connect(release)
 	_pass += 1
 	clock_was_read = false
+	settling = false
 	_answers.clear()
 	_bounds = bounds
 	_merges_left = merge_budget
@@ -218,6 +223,7 @@ func still(key: Variant, stamp: Variant, paint: Callable) -> Layer:
 	else:
 		layer.repainted = false
 		_keep(layer)
+	settling = settling or not layer.merged
 	pen = RID()
 	return layer
 
@@ -486,9 +492,12 @@ func draw_rect(rect: Rect2, color: Color, filled: bool = true, width: float = NO
 
 
 func _outline(area: Rect2, color: Color, filled: bool, width: float, antialiased: bool) -> void:
+	if not filled and (width >= area.size.x or width >= area.size.y):
+		draw_rect(area.grow(width * 0.5), color, true, NO_WIDTH, antialiased)
+		return
 	if filled:
 		if _recording:
-			_record_call(&"_put_rect", SHAPES, area.grow(2.0), [area, color])
+			_record_call(&"_put_rect", null, area.grow(2.0), [area, color])
 		else:
 			RenderingServer.canvas_item_add_rect(pen if pen.is_valid() else _leaf(), area, color, true)
 		return
@@ -514,15 +523,20 @@ func draw_line(from: Vector2, to: Vector2, color: Color, width: float = NO_WIDTH
 			_record_shape(PackedVector2Array([from + across, from - across, to - across, to + across]), PackedColorArray([color]), _QUAD)
 			return
 	if _recording:
-		_record_call(&"_put_line", null, _span(from, to, maxf(2.0, width) + 1.0), [from, to, color, width, antialiased])
+		if width > 0.0:
+			_record_smooth_line(from, to, color, width)
+		else:
+			_record_call(&"_put_line", null, _span(from, to, 3.0), [from, to, color, width, antialiased])
 		return
 	RenderingServer.canvas_item_add_line(pen if pen.is_valid() else _leaf(), from, to, color, width, antialiased)
 
 
 func draw_circle(position: Vector2, radius: float, color: Color, filled: bool = true, width: float = NO_WIDTH, antialiased: bool = false) -> void:
 	if not filled or antialiased:
-		if filled:
-			_put_or_record(&"_put_circle", Rect2(position, Vector2.ZERO).grow(radius + 2.0), [position, radius, color])
+		if filled and _recording:
+			_record_smooth_circle(position, radius, color)
+		elif filled:
+			RenderingServer.canvas_item_add_circle(pen if pen.is_valid() else _leaf(), position, radius, color, true)
 		elif width >= 2.0 * radius:
 			draw_circle(position, radius + 0.5 * width, color, true, NO_WIDTH, antialiased)
 		else:
@@ -550,13 +564,19 @@ func draw_arc(center: Vector2, radius: float, start_angle: float, end_angle: flo
 func draw_polyline(points: PackedVector2Array, color: Color, width: float = NO_WIDTH, antialiased: bool = false) -> void:
 	if points.size() < 2:
 		return
+	if _recording and width > 0.0:
+		_record_polyline(points, PackedColorArray([color]), width, antialiased)
+		return
 	if _recording:
-		_record_call(&"_put_polyline", null, _around(points, maxf(2.0, width * 2.0) + 1.0), [points, color, width, antialiased])
+		_record_call(&"_put_polyline", null, _around(points, 3.0), [points, color, width, antialiased])
 		return
 	RenderingServer.canvas_item_add_polyline(pen if pen.is_valid() else _leaf(), points, PackedColorArray([color]), width, antialiased)
 
 
 func draw_polyline_colors(points: PackedVector2Array, colors: PackedColorArray, width: float = NO_WIDTH, antialiased: bool = false) -> void:
+	if _recording and width > 0.0 and points.size() > 1 and not colors.is_empty():
+		_record_polyline(points, colors, width, antialiased)
+		return
 	_put_or_record(&"_put_polyline_colors", _around(points, maxf(2.0, width * 2.0) + 1.0), [points, colors, width, antialiased])
 
 
@@ -616,7 +636,12 @@ func draw_polygon(points: PackedVector2Array, colors: PackedColorArray, uvs: Pac
 
 
 func draw_primitive(points: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array, texture: Texture2D = null) -> void:
-	_put_or_record(&"_put_primitive", _around(points, 1.0), [points, colors, uvs, texture])
+	if _recording and texture == null and points.size() > 2:
+		_record_shape(points, colors, _QUAD if points.size() == 4 else _TRIANGLE)
+	elif _recording and texture != null:
+		_record_call(&"_put_primitive", "primitive %d %d" % [texture.get_instance_id(), points.size()], _around(points, 1.0), [points, colors, uvs, texture])
+	else:
+		_put_or_record(&"_put_primitive", _around(points, 1.0), [points, colors, uvs, texture])
 
 
 func draw_texture(texture: Texture2D, position: Vector2, modulate: Color = Color.WHITE) -> void:
@@ -693,7 +718,12 @@ func draw_convex(points: PackedVector2Array, colors: PackedColorArray, uvs: Pack
 
 ## Draws a line of text that was already shaped, with its top left at position.
 func draw_text_line(line: TextLine, position: Vector2, modulate: Color = Color.WHITE) -> void:
-	_put_or_record(&"_put_text_line", Rect2(position, line.get_size()).grow(1.0), [line, position, modulate])
+	if _recording:
+		var glyphs := TextServerManager.get_primary_interface().shaped_text_get_glyphs(line.get_rid())
+		var kind: Variant = null if glyphs.is_empty() else "text %d %d" % [glyphs[0].font_rid.get_id(), glyphs[0].font_size]
+		_record_call(&"_put_text_line", kind, Rect2(position, line.get_size()).grow(1.0), [line, position, modulate])
+		return
+	line.draw(pen if pen.is_valid() else _leaf(), position, modulate)
 
 
 func draw_mesh(mesh: Mesh, texture: Texture2D, transform: Transform2D = Transform2D.IDENTITY, modulate: Color = Color.WHITE) -> void:
@@ -763,7 +793,11 @@ static func _disc_mesh() -> ArrayMesh:
 
 static func _font_kind(font: Font, font_size: int) -> String:
 	var fonts: Dictionary = _font_kinds.get_or_add(font_size, {})
-	return fonts.get_or_add(font.get_instance_id(), "text %d %d" % [font.get_instance_id(), font_size])
+	var id := font.get_instance_id()
+	if not fonts.has(id):
+		var rids := font.get_rids()
+		fonts[id] = "text %d %d" % [rids[0].get_id() if not rids.is_empty() else id, font_size]
+	return fonts[id]
 
 
 ## Only for small shapes. A bigger one is cheaper as a mesh.
@@ -869,6 +903,126 @@ func _record_shape(points: PackedVector2Array, colors: PackedColorArray, triangl
 		batch.indices.append(first + index)
 
 
+## The next four split lines and circles into the triangles the engine would,
+## so they can share the shape batch. See RendererCanvasCull in Godot 4.6.
+func _record_smooth_line(from: Vector2, to: Vector2, color: Color, width: float) -> void:
+	var feather := FEATHER * minf(1.0, width)
+	var side := (from - to).orthogonal().normalized()
+	var ahead := (from - to).normalized() * feather
+	var half := side * width * 0.5
+	side *= feather
+	var clear := Color(color, 0.0)
+	var a := from + half
+	var b := from - half
+	var c := to - half
+	var d := to + half
+	_record_shape(PackedVector2Array([a, b, c, d]), PackedColorArray([color]), _QUAD)
+	for edge: Array in [[a, d, side], [b, c, -side], [a, b, ahead], [d, c, -ahead]]:
+		_record_shape(PackedVector2Array([edge[0], edge[0] + edge[2], edge[1] + edge[2], edge[1]]), PackedColorArray([color, clear, clear, color]), _QUAD)
+	for corner: Array in [[a, side, ahead], [b, -side, ahead], [d, side, -ahead], [c, -side, -ahead]]:
+		_record_shape(PackedVector2Array([corner[0], corner[0] + corner[2], corner[0] + corner[1] + corner[2], corner[0] + corner[1]]), PackedColorArray([color, clear, clear, clear]), _QUAD)
+
+
+func _record_smooth_circle(center: Vector2, radius: float, color: Color) -> void:
+	var feather := FEATHER * (radius if radius < 0.5 else 1.0)
+	var edge := _disc_points()
+	_record_shape(Transform2D(0.0, Vector2(radius, radius), 0.0, center) * edge, PackedColorArray([color]), _disc_indices())
+	var ring := PackedVector2Array()
+	var shades := PackedColorArray()
+	for index in edge.size() + 1:
+		var spoke := edge[index % edge.size()]
+		ring.append(center + spoke * radius)
+		ring.append(center + spoke * (radius + feather))
+		shades.append(color)
+		shades.append(Color(color, 0.0))
+	_record_strip(ring, shades)
+
+
+func _record_strip(points: PackedVector2Array, colors: PackedColorArray) -> void:
+	var triangles := PackedInt32Array()
+	for index in points.size() - 2:
+		triangles.append_array(PackedInt32Array([index, index + 1, index + 2]))
+	_record_shape(points, colors, triangles)
+
+
+func _record_polyline(points: PackedVector2Array, colors: PackedColorArray, width: float, smooth: bool) -> void:
+	var count := points.size()
+	var loop := points[0].is_equal_approx(points[count - 1])
+	var first := Vector2.ZERO
+	for index in range(1, count):
+		first = (points[index] - points[index - 1]).normalized()
+		if not first.is_zero_approx():
+			break
+	var last := Vector2.ZERO
+	for index in range(count - 1, 0, -1):
+		last = (points[index] - points[index - 1]).normalized()
+		if not last.is_zero_approx():
+			break
+	var feather := FEATHER * minf(1.0, width)
+	# The line itself, then the fade on either side of it.
+	var strips: Array[PackedVector2Array] = [PackedVector2Array(), PackedVector2Array(), PackedVector2Array()]
+	var shades: Array[PackedColorArray] = [PackedColorArray(), PackedColorArray(), PackedColorArray()]
+	var before := Vector2.ZERO
+	for index in count:
+		var along := before
+		if index < count - 1:
+			var next := (points[index + 1] - points[index]).normalized()
+			if not next.is_zero_approx():
+				along = next
+		var open_start := index == 0 and not loop
+		var open_end := index == count - 1 and not loop
+		if index == 0 and loop:
+			before = last
+		elif index == count - 1 and loop:
+			before = first
+		var across := first.orthogonal() if open_start else last.orthogonal() if open_end else _joint(along, before)
+		var half := across * width * 0.5
+		var fade := across * feather
+		var left := points[index] + half
+		var right := points[index] - half
+		var color := colors[mini(index, colors.size() - 1)]
+		var clear := Color(color, 0.0)
+		if smooth and open_start:
+			var cap := -along * feather
+			strips[0].append_array([left + cap, right + cap])
+			strips[1].append_array([left + cap, left + cap + fade])
+			strips[2].append_array([right + cap, right + cap - fade])
+			for shade in shades:
+				shade.append_array([clear, clear])
+		strips[0].append_array([left, right])
+		shades[0].append_array([color, color])
+		if smooth:
+			strips[1].append_array([left, left + fade])
+			strips[2].append_array([right, right - fade])
+			shades[1].append_array([color, clear])
+			shades[2].append_array([color, clear])
+		if smooth and open_end:
+			var cap := before * feather
+			strips[0].append_array([left + cap, right + cap])
+			shades[0].append_array([clear, clear])
+			strips[1].append_array([left, left + cap + fade, left + cap])
+			strips[2].append_array([right, right + cap - fade, right + cap])
+			shades[1].append_array([color, clear, clear])
+			shades[2].append_array([color, clear, clear])
+		before = along
+	for index in 3 if smooth else 1:
+		_record_strip(strips[index], shades[index])
+
+
+## Which way, and how far, the corner between two parts of a line points.
+static func _joint(along: Vector2, before: Vector2) -> Vector2:
+	var middle := (before * along.length() - along * before.length()).normalized()
+	var turn := sin(atan2(middle.cross(before), middle.dot(before)))
+	var reach := 1.0
+	if not is_zero_approx(turn) and not along.is_equal_approx(before):
+		reach = clampf(1.0 / turn, -3.0, 3.0)
+	else:
+		middle = along.orthogonal()
+	if middle.is_zero_approx():
+		middle = along.orthogonal()
+	return middle * reach
+
+
 func _record_call(method: StringName, kind: Variant, bounds: Rect2, arguments: Array) -> void:
 	# Drawing code often moves the same points along for its next line.
 	for index in arguments.size():
@@ -900,10 +1054,6 @@ func _put_rect(rect: Rect2, color: Color) -> void:
 
 func _put_line(from: Vector2, to: Vector2, color: Color, width: float, antialiased: bool) -> void:
 	RenderingServer.canvas_item_add_line(pen, from, to, color, width, antialiased)
-
-
-func _put_circle(position: Vector2, radius: float, color: Color) -> void:
-	RenderingServer.canvas_item_add_circle(pen, position, radius, color, true)
 
 
 func _put_polyline(points: PackedVector2Array, color: Color, width: float, antialiased: bool) -> void:

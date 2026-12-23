@@ -59,7 +59,7 @@ var room := BarArt.new()
 var _furniture := PaintNode.new()
 var _menu_fixtures := PaintNode.new()
 var _focus_shade := Node2D.new()
-var _fixture_labels := Node2D.new()
+var _fixture_labels := PaintNode.new()
 var _bottle_rewards := BottleRewards.new()
 var _object_card := RoomInfoCard.new()
 var _actions: Dictionary = {}
@@ -136,8 +136,9 @@ func _ready() -> void:
 	navigation.mouse_filter = MOUSE_FILTER_IGNORE
 	navigation.size = FRAME_SIZE
 	stage.add_child(navigation)
+	_fixture_labels.art = _draw_fixture_labels
+	_fixture_labels.ink.merge_at_once = true
 	add_child(_fixture_labels)
-	_fixture_labels.draw.connect(_draw_fixture_labels)
 	_bottle_rewards.stage = stage
 	_bottle_rewards.room = room
 	_bottle_rewards.home_position = _home_reward_position
@@ -257,7 +258,12 @@ func _fixture_label_font_size() -> int:
 	return roundi(clampf(stage.scale.x * 21.0, 11.0, 16.0) * minf(_font_scale, 1.2))
 
 
-func _draw_fixture_labels() -> void:
+func _draw_fixture_labels(ink: PaintLayers) -> void:
+	ink.invalidate()
+	ink.still("labels", null, _paint_fixture_labels.bind(ink))
+
+
+func _paint_fixture_labels(ink: PaintLayers) -> void:
 	var font := get_theme_default_font()
 	var point_size := _fixture_label_font_size()
 	for id: String in _label_rects:
@@ -267,21 +273,21 @@ func _draw_fixture_labels() -> void:
 		var accent := RoomGuide.tint(not fixture.disabled, active, fixture.high_contrast)
 		if not active and not fixture.high_contrast:
 			accent = Color("#dabc9d") if not fixture.disabled else Color("#9e9290")
-		var ink := Color("#29202a") if not active else Color("#25353a")
+		var fill := Color("#29202a") if not active else Color("#25353a")
 		var bounds := Rect2(stage.position + fixture.position * stage.scale, fixture.size * stage.scale)
 		var anchor := rect.get_center()
 		var target := anchor.clamp(bounds.position, bounds.end)
 		var offset := (target - anchor).limit_length(25.0)
 		if not rect.has_point(anchor + offset):
-			_fixture_labels.draw_line(anchor, anchor + offset, Color(accent, 0.65), 1.0, true)
-			_fixture_labels.draw_circle(anchor + offset, 1.4, accent, true, -1.0, true)
-		_fixture_labels.draw_rect(Rect2(rect.position + Vector2(2, 3), rect.size), Color("#171219", 0.75))
-		_fixture_labels.draw_rect(rect, ink)
-		_fixture_labels.draw_line(rect.position, Vector2(rect.end.x, rect.position.y), Color(accent, 0.83 if active else 0.61), 1.0)
-		_fixture_labels.draw_circle(rect.position + Vector2(4, 4), 0.8, accent, true, -1.0, true)
-		_fixture_labels.draw_circle(Vector2(rect.end.x - 4, rect.position.y + 4), 0.8, accent, true, -1.0, true)
+			ink.draw_line(anchor, anchor + offset, Color(accent, 0.65), 1.0, true)
+			ink.draw_circle(anchor + offset, 1.4, accent, true, -1.0, true)
+		ink.draw_rect(Rect2(rect.position + Vector2(2, 3), rect.size), Color("#171219", 0.75))
+		ink.draw_rect(rect, fill)
+		ink.draw_line(rect.position, Vector2(rect.end.x, rect.position.y), Color(accent, 0.83 if active else 0.61), 1.0)
+		ink.draw_circle(rect.position + Vector2(4, 4), 0.8, accent, true, -1.0, true)
+		ink.draw_circle(Vector2(rect.end.x - 4, rect.position.y + 4), 0.8, accent, true, -1.0, true)
 		var baseline := rect.get_center().y + (font.get_ascent(point_size) - font.get_descent(point_size)) * 0.5
-		_fixture_labels.draw_string(font, Vector2(rect.position.x + 3.0, baseline), fixture.title,
+		ink.draw_string(font, Vector2(rect.position.x + 3.0, baseline), fixture.title,
 			HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 6.0, point_size, Color("#fff0d7") if not active else Color.WHITE)
 
 

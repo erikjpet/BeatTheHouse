@@ -227,7 +227,7 @@ func redraw_menu_art() -> void:
 			moving = true
 		elif _bottle_is_moving(i):
 			moving = true
-	if moving or _shelf_was_moving:
+	if moving or _shelf_was_moving or _shelf.ink.settling:
 		_shelf.queue_redraw()
 	_shelf_was_moving = moving
 	if _drawn_change_cents != register_change_cents:
