@@ -270,7 +270,10 @@ static func interactable_object_view_list(run_state: RunState, library: ContentL
 		var enabled := not choices.is_empty() and not failed
 		var object_id := "event:%s" % event_id
 		var event_speaker: Dictionary = event_data.get("speaker", {}) if typeof(event_data.get("speaker", {})) == TYPE_DICTIONARY else {}
-		var character_actor := event_speaker if bool(event_speaker.get("environment_actor", true)) and not event_speaker.is_empty() else {}
+		var show_actor := bool(event_speaker.get("environment_actor", true))
+		if event_id == "recruitment_lucky" and run_state.current_environment.get("archetype_id") == "small_underground_casino":
+			show_actor = true
+		var character_actor := event_speaker if show_actor else {}
 		var conversation_first := str(event_data.get("presentation", "")) == "talk" or not character_actor.is_empty()
 		objects.append(_object_with_rect({
 			"object_id": object_id,

@@ -1,0 +1,2210 @@
+{
+	"punchline_club": {
+		"sheet": "punchline-club",
+		"layers": [
+			{
+				"id": "gallery",
+				"at": [
+					-528,
+					0
+				],
+				"region": [
+					1,
+					1,
+					528,
+					720
+				]
+			},
+			{
+				"id": "auditorium",
+				"at": [
+					0,
+					0
+				],
+				"region": [
+					1,
+					723,
+					1935,
+					720
+				]
+			},
+			{
+				"id": "reading_light",
+				"at": [
+					-470,
+					65
+				],
+				"response": "swing",
+				"region": [
+					823,
+					1445,
+					360,
+					425
+				]
+			},
+			{
+				"id": "swap_bulbs",
+				"at": [
+					-417,
+					93
+				],
+				"frames": 6,
+				"fps": 5.0,
+				"region": [
+					1,
+					2879,
+					254,
+					78
+				]
+			},
+			{
+				"id": "gallery_ticket",
+				"at": [
+					-147,
+					65
+				],
+				"response": "swing",
+				"region": [
+					884,
+					1953,
+					52,
+					202
+				]
+			},
+			{
+				"id": "moth",
+				"at": [
+					-361,
+					247
+				],
+				"frames": 14,
+				"fps": 13.0,
+				"region": [
+					1,
+					3110,
+					140,
+					67
+				]
+			},
+			{
+				"id": "proscenium",
+				"at": [
+					555,
+					0
+				],
+				"region": [
+					1,
+					1445,
+					820,
+					506
+				]
+			},
+			{
+				"id": "club_sign",
+				"at": [
+					688,
+					84
+				],
+				"region": [
+					303,
+					2215,
+					556,
+					152
+				]
+			},
+			{
+				"id": "neon_trace",
+				"at": [
+					756,
+					194
+				],
+				"frames": 4,
+				"fps": 4.0,
+				"region": [
+					1,
+					3317,
+					414,
+					14
+				]
+			},
+			{
+				"id": "clock_hand",
+				"at": [
+					467,
+					76
+				],
+				"frames": 12,
+				"fps": 0.2,
+				"region": [
+					601,
+					3242,
+					32,
+					32
+				]
+			},
+			{
+				"id": "extractor",
+				"at": [
+					1329,
+					103
+				],
+				"frames": 8,
+				"fps": 13.2,
+				"region": [
+					1,
+					2959,
+					76,
+					76
+				]
+			},
+			{
+				"id": "applause",
+				"at": [
+					1306,
+					206
+				],
+				"frames": 10,
+				"fps": 2.0,
+				"region": [
+					1,
+					3179,
+					193,
+					61
+				]
+			},
+			{
+				"id": "backbar",
+				"at": [
+					-67,
+					73
+				],
+				"region": [
+					1,
+					1953,
+					595,
+					260
+				]
+			},
+			{
+				"id": "spirit_00",
+				"at": [
+					-37,
+					104
+				],
+				"response": "rock",
+				"region": [
+					933,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_01",
+				"at": [
+					14,
+					104
+				],
+				"response": "rock",
+				"region": [
+					969,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_02",
+				"at": [
+					65,
+					104
+				],
+				"response": "rock",
+				"region": [
+					1005,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_03",
+				"at": [
+					116,
+					104
+				],
+				"response": "rock",
+				"region": [
+					1041,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_04",
+				"at": [
+					167,
+					104
+				],
+				"response": "rock",
+				"region": [
+					1077,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_05",
+				"at": [
+					218,
+					104
+				],
+				"response": "rock",
+				"region": [
+					1113,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_06",
+				"at": [
+					269,
+					104
+				],
+				"response": "rock",
+				"region": [
+					1149,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_07",
+				"at": [
+					320,
+					104
+				],
+				"response": "rock",
+				"region": [
+					1185,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_08",
+				"at": [
+					371,
+					104
+				],
+				"response": "rock",
+				"region": [
+					1221,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_09",
+				"at": [
+					422,
+					104
+				],
+				"response": "rock",
+				"region": [
+					1257,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_10",
+				"at": [
+					-27,
+					209
+				],
+				"response": "rock",
+				"region": [
+					1401,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_11",
+				"at": [
+					24,
+					209
+				],
+				"response": "rock",
+				"region": [
+					1509,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_12",
+				"at": [
+					75,
+					209
+				],
+				"response": "rock",
+				"region": [
+					1473,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_13",
+				"at": [
+					126,
+					209
+				],
+				"response": "rock",
+				"region": [
+					1437,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_14",
+				"at": [
+					177,
+					209
+				],
+				"response": "rock",
+				"region": [
+					1365,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_15",
+				"at": [
+					228,
+					209
+				],
+				"response": "rock",
+				"region": [
+					1329,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_16",
+				"at": [
+					279,
+					209
+				],
+				"response": "rock",
+				"region": [
+					1293,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_17",
+				"at": [
+					330,
+					209
+				],
+				"response": "rock",
+				"region": [
+					897,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_18",
+				"at": [
+					381,
+					209
+				],
+				"response": "rock",
+				"region": [
+					861,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "spirit_19",
+				"at": [
+					432,
+					209
+				],
+				"response": "rock",
+				"region": [
+					825,
+					2773,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bar_front",
+				"at": [
+					-128,
+					260
+				],
+				"region": [
+					1185,
+					1445,
+					683,
+					321
+				]
+			},
+			{
+				"id": "till",
+				"at": [
+					242,
+					265
+				],
+				"response": "flip",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					1545,
+					2773,
+					112,
+					80
+				]
+			},
+			{
+				"id": "saloon_fan",
+				"at": [
+					91,
+					0
+				],
+				"frames": 8,
+				"fps": 13.2,
+				"region": [
+					1,
+					2656,
+					204,
+					115
+				]
+			},
+			{
+				"id": "opener",
+				"at": [
+					522,
+					247
+				],
+				"response": "swing",
+				"region": [
+					1933,
+					3179,
+					20,
+					57
+				]
+			},
+			{
+				"id": "ticket_tail",
+				"at": [
+					480,
+					394
+				],
+				"response": "swing",
+				"region": [
+					611,
+					2959,
+					37,
+					75
+				]
+			},
+			{
+				"id": "pair_of_drinks",
+				"at": [
+					339,
+					305
+				],
+				"owner": "service:punchline_two_drink_minimum",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					503,
+					2773,
+					160,
+					90
+				]
+			},
+			{
+				"id": "sparkling",
+				"at": [
+					371,
+					334
+				],
+				"owner": "service:punchline_two_drink_minimum",
+				"frames": 10,
+				"fps": 7.0,
+				"region": [
+					1009,
+					3242,
+					94,
+					30
+				]
+			},
+			{
+				"id": "tap_0",
+				"at": [
+					78,
+					278
+				],
+				"response": "rock",
+				"region": [
+					987,
+					3242,
+					20,
+					32
+				]
+			},
+			{
+				"id": "tap_1",
+				"at": [
+					110,
+					278
+				],
+				"response": "rock",
+				"region": [
+					579,
+					3242,
+					20,
+					32
+				]
+			},
+			{
+				"id": "tap_2",
+				"at": [
+					142,
+					278
+				],
+				"response": "rock",
+				"region": [
+					557,
+					3242,
+					20,
+					32
+				]
+			},
+			{
+				"id": "levels",
+				"at": [
+					1314,
+					286
+				],
+				"frames": 10,
+				"fps": 5.0,
+				"region": [
+					605,
+					3037,
+					54,
+					68
+				]
+			},
+			{
+				"id": "footlights",
+				"at": [
+					585,
+					414
+				],
+				"frames": 2,
+				"fps": 1.5,
+				"region": [
+					1,
+					3292,
+					722,
+					23
+				]
+			},
+			{
+				"id": "in_the_beam",
+				"at": [
+					829,
+					217
+				],
+				"frames": 8,
+				"fps": 3.0,
+				"region": [
+					1,
+					2536,
+					230,
+					118
+				]
+			},
+			{
+				"id": "water",
+				"at": [
+					1063,
+					262
+				],
+				"frames": 8,
+				"fps": 2.0,
+				"region": [
+					339,
+					3242,
+					27,
+					35
+				]
+			},
+			{
+				"id": "microphone",
+				"at": [
+					866,
+					241
+				],
+				"owner": "environment_layer:ambient",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					729,
+					2397,
+					196,
+					120
+				]
+			},
+			{
+				"id": "stage_monitor",
+				"at": [
+					720,
+					295
+				],
+				"region": [
+					355,
+					2773,
+					146,
+					98
+				]
+			},
+			{
+				"id": "unmarked",
+				"at": [
+					1543,
+					172
+				],
+				"owner": "environment_layer:casino",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					598,
+					1953,
+					142,
+					238
+				]
+			},
+			{
+				"id": "knock",
+				"at": [
+					1532,
+					100
+				],
+				"owner": "event:side_door",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					1635,
+					2656,
+					164,
+					108
+				]
+			},
+			{
+				"id": "seat_00",
+				"at": [
+					-107,
+					446
+				],
+				"response": "spin",
+				"region": [
+					861,
+					2215,
+					180,
+					137
+				]
+			},
+			{
+				"id": "seat_01",
+				"at": [
+					3,
+					446
+				],
+				"response": "spin",
+				"region": [
+					1043,
+					2215,
+					180,
+					137
+				]
+			},
+			{
+				"id": "seat_02",
+				"at": [
+					113,
+					446
+				],
+				"response": "spin",
+				"region": [
+					1225,
+					2215,
+					180,
+					137
+				]
+			},
+			{
+				"id": "seat_03",
+				"at": [
+					223,
+					446
+				],
+				"response": "spin",
+				"region": [
+					1407,
+					2215,
+					180,
+					137
+				]
+			},
+			{
+				"id": "seat_04",
+				"at": [
+					333,
+					446
+				],
+				"response": "spin",
+				"region": [
+					1589,
+					2215,
+					180,
+					137
+				]
+			},
+			{
+				"id": "seat_05",
+				"at": [
+					434,
+					607
+				],
+				"response": "spin",
+				"region": [
+					1771,
+					2215,
+					180,
+					137
+				]
+			},
+			{
+				"id": "seat_06",
+				"at": [
+					634,
+					607
+				],
+				"response": "spin",
+				"region": [
+					1,
+					2397,
+					180,
+					137
+				]
+			},
+			{
+				"id": "seat_07",
+				"at": [
+					842,
+					607
+				],
+				"response": "spin",
+				"region": [
+					183,
+					2397,
+					180,
+					137
+				]
+			},
+			{
+				"id": "seat_08",
+				"at": [
+					1042,
+					607
+				],
+				"response": "spin",
+				"region": [
+					365,
+					2397,
+					180,
+					137
+				]
+			},
+			{
+				"id": "seat_09",
+				"at": [
+					1320,
+					560
+				],
+				"response": "spin",
+				"region": [
+					547,
+					2397,
+					180,
+					137
+				]
+			},
+			{
+				"id": "right_table",
+				"at": [
+					1160,
+					484
+				],
+				"region": [
+					1703,
+					1953,
+					320,
+					191
+				]
+			},
+			{
+				"id": "tabs",
+				"at": [
+					1238,
+					444
+				],
+				"owner": "numbers:book",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					1,
+					2773,
+					176,
+					104
+				]
+			},
+			{
+				"id": "front_tables",
+				"at": [
+					423,
+					523
+				],
+				"region": [
+					938,
+					1953,
+					763,
+					197
+				]
+			},
+			{
+				"id": "tea_light",
+				"at": [
+					581,
+					526
+				],
+				"frames": 8,
+				"fps": 7.0,
+				"region": [
+					802,
+					2959,
+					86,
+					71
+				]
+			},
+			{
+				"id": "low_flame",
+				"at": [
+					989,
+					526
+				],
+				"frames": 7,
+				"fps": 6.0,
+				"region": [
+					1,
+					3037,
+					86,
+					71
+				]
+			},
+			{
+				"id": "way_out",
+				"at": [
+					1555,
+					621
+				],
+				"owner": "travel:leave",
+				"region": [
+					650,
+					2959,
+					150,
+					74
+				]
+			}
+		]
+	},
+	"small_underground_casino": {
+		"sheet": "punchline-casino",
+		"layers": [
+			{
+				"id": "basement",
+				"at": [
+					0,
+					0
+				],
+				"region": [
+					1,
+					1,
+					1935,
+					720
+				]
+			},
+			{
+				"id": "clock_hand",
+				"at": [
+					923,
+					108
+				],
+				"frames": 12,
+				"fps": 0.2,
+				"region": [
+					1285,
+					1775,
+					48,
+					48
+				]
+			},
+			{
+				"id": "extractor",
+				"at": [
+					1419,
+					116
+				],
+				"frames": 8,
+				"fps": 9.0,
+				"region": [
+					539,
+					1775,
+					70,
+					70
+				]
+			},
+			{
+				"id": "chase",
+				"at": [
+					478,
+					186
+				],
+				"frames": 5,
+				"fps": 3.5,
+				"region": [
+					1,
+					1893,
+					399,
+					15
+				]
+			},
+			{
+				"id": "sound_meters",
+				"at": [
+					1419,
+					229
+				],
+				"frames": 12,
+				"fps": 6.0,
+				"region": [
+					536,
+					1855,
+					72,
+					28
+				]
+			},
+			{
+				"id": "bottle_00",
+				"at": [
+					1013,
+					104
+				],
+				"response": "rock",
+				"region": [
+					335,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_01",
+				"at": [
+					1050,
+					104
+				],
+				"response": "rock",
+				"region": [
+					155,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_02",
+				"at": [
+					1087,
+					104
+				],
+				"response": "rock",
+				"region": [
+					191,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_03",
+				"at": [
+					1124,
+					104
+				],
+				"response": "rock",
+				"region": [
+					227,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_04",
+				"at": [
+					1161,
+					104
+				],
+				"response": "rock",
+				"region": [
+					263,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_05",
+				"at": [
+					1198,
+					104
+				],
+				"response": "rock",
+				"region": [
+					299,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_06",
+				"at": [
+					1235,
+					104
+				],
+				"response": "rock",
+				"region": [
+					371,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_07",
+				"at": [
+					1272,
+					104
+				],
+				"response": "rock",
+				"region": [
+					407,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_08",
+				"at": [
+					1309,
+					104
+				],
+				"response": "rock",
+				"region": [
+					443,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_09",
+				"at": [
+					1346,
+					104
+				],
+				"response": "rock",
+				"region": [
+					479,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_10",
+				"at": [
+					1013,
+					209
+				],
+				"response": "rock",
+				"region": [
+					515,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_11",
+				"at": [
+					1050,
+					209
+				],
+				"response": "rock",
+				"region": [
+					551,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_12",
+				"at": [
+					1087,
+					209
+				],
+				"response": "rock",
+				"region": [
+					587,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_13",
+				"at": [
+					1124,
+					209
+				],
+				"response": "rock",
+				"region": [
+					839,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_14",
+				"at": [
+					1161,
+					209
+				],
+				"response": "rock",
+				"region": [
+					803,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_15",
+				"at": [
+					1198,
+					209
+				],
+				"response": "rock",
+				"region": [
+					767,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_16",
+				"at": [
+					1235,
+					209
+				],
+				"response": "rock",
+				"region": [
+					731,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_17",
+				"at": [
+					1272,
+					209
+				],
+				"response": "rock",
+				"region": [
+					695,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_18",
+				"at": [
+					1309,
+					209
+				],
+				"response": "rock",
+				"region": [
+					659,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "bottle_19",
+				"at": [
+					1346,
+					209
+				],
+				"response": "rock",
+				"region": [
+					623,
+					1604,
+					34,
+					86
+				]
+			},
+			{
+				"id": "stair_light",
+				"at": [
+					231,
+					64
+				],
+				"response": "swing",
+				"region": [
+					303,
+					723,
+					168,
+					340
+				]
+			},
+			{
+				"id": "dealer_light",
+				"at": [
+					832,
+					64
+				],
+				"response": "swing",
+				"region": [
+					1,
+					723,
+					300,
+					355
+				]
+			},
+			{
+				"id": "moth",
+				"at": [
+					892,
+					212
+				],
+				"frames": 16,
+				"fps": 10.0,
+				"region": [
+					1,
+					1401,
+					124,
+					107
+				]
+			},
+			{
+				"id": "reel_spill",
+				"at": [
+					457,
+					454
+				],
+				"frames": 8,
+				"fps": 4.0,
+				"region": [
+					1,
+					1694,
+					244,
+					79
+				]
+			},
+			{
+				"id": "exhaust_flex",
+				"at": [
+					1445,
+					185
+				],
+				"frames": 7,
+				"fps": 5.0,
+				"region": [
+					1,
+					1855,
+					39,
+					36
+				]
+			},
+			{
+				"id": "rope_tag",
+				"at": [
+					1511,
+					175
+				],
+				"response": "swing",
+				"region": [
+					1101,
+					1775,
+					28,
+					66
+				]
+			},
+			{
+				"id": "bar",
+				"at": [
+					990,
+					265
+				],
+				"plane": "counter",
+				"region": [
+					473,
+					723,
+					452,
+					318
+				]
+			},
+			{
+				"id": "smoke",
+				"at": [
+					1003,
+					215
+				],
+				"plane": "counter",
+				"frames": 14,
+				"fps": 5.0,
+				"region": [
+					1,
+					1510,
+					57,
+					92
+				]
+			},
+			{
+				"id": "club_stairs",
+				"at": [
+					238,
+					166
+				],
+				"owner": "environment_layer:club",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					927,
+					723,
+					152,
+					250
+				]
+			},
+			{
+				"id": "stair_dust",
+				"at": [
+					267,
+					178
+				],
+				"plane": "front",
+				"frames": 12,
+				"fps": 3.0,
+				"region": [
+					571,
+					1080,
+					92,
+					174
+				]
+			},
+			{
+				"id": "private_door",
+				"at": [
+					1543,
+					174
+				],
+				"owner": "environment_layer:back_room",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					1233,
+					723,
+					142,
+					238
+				]
+			},
+			{
+				"id": "bell",
+				"at": [
+					1576,
+					108
+				],
+				"owner": "event:side_door",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					1131,
+					1775,
+					76,
+					64
+				]
+			},
+			{
+				"id": "highball",
+				"at": [
+					1090,
+					236
+				],
+				"owner": "service:house_drink",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					1,
+					1604,
+					76,
+					88
+				]
+			},
+			{
+				"id": "fizz",
+				"at": [
+					1132,
+					285
+				],
+				"owner": "service:house_drink",
+				"frames": 8,
+				"fps": 5.5,
+				"region": [
+					276,
+					1855,
+					26,
+					30
+				]
+			},
+			{
+				"id": "ledger",
+				"at": [
+					1255,
+					246
+				],
+				"owner": "numbers:book",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					1,
+					1775,
+					134,
+					78
+				]
+			},
+			{
+				"id": "blackjack",
+				"at": [
+					826,
+					418
+				],
+				"owner": "game:blackjack",
+				"region": [
+					1,
+					1080,
+					280,
+					180
+				]
+			},
+			{
+				"id": "velvet_rope",
+				"at": [
+					1490,
+					354
+				],
+				"plane": "front",
+				"region": [
+					1677,
+					1080,
+					220,
+					146
+				]
+			},
+			{
+				"id": "drink_cart",
+				"at": [
+					65,
+					434
+				],
+				"region": [
+					1729,
+					723,
+					219,
+					204
+				]
+			},
+			{
+				"id": "ice_bucket",
+				"at": [
+					213,
+					420
+				],
+				"response": "flip",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					271,
+					1775,
+					57,
+					75
+				]
+			},
+			{
+				"id": "way_out",
+				"at": [
+					1555,
+					621
+				],
+				"owner": "travel:leave",
+				"region": [
+					387,
+					1775,
+					150,
+					74
+				]
+			},
+			{
+				"id": "stool_00",
+				"at": [
+					1058,
+					446
+				],
+				"response": "spin",
+				"plane": "counter",
+				"region": [
+					729,
+					1262,
+					180,
+					137
+				]
+			},
+			{
+				"id": "stool_01",
+				"at": [
+					1244,
+					446
+				],
+				"response": "spin",
+				"plane": "counter",
+				"region": [
+					547,
+					1262,
+					180,
+					137
+				]
+			},
+			{
+				"id": "stool_02",
+				"at": [
+					1036,
+					607
+				],
+				"response": "spin",
+				"plane": "front",
+				"region": [
+					365,
+					1262,
+					180,
+					137
+				]
+			},
+			{
+				"id": "stool_03",
+				"at": [
+					1236,
+					607
+				],
+				"response": "spin",
+				"plane": "front",
+				"region": [
+					183,
+					1262,
+					180,
+					137
+				]
+			},
+			{
+				"id": "stool_04",
+				"at": [
+					1670,
+					477
+				],
+				"response": "spin",
+				"plane": "front",
+				"region": [
+					1,
+					1262,
+					180,
+					137
+				]
+			},
+			{
+				"id": "side_table",
+				"at": [
+					1714,
+					361
+				],
+				"plane": "front",
+				"region": [
+					1519,
+					723,
+					208,
+					235
+				]
+			},
+			{
+				"id": "cocktails",
+				"at": [
+					1083,
+					541
+				],
+				"plane": "front",
+				"region": [
+					283,
+					1080,
+					286,
+					179
+				]
+			},
+			{
+				"id": "candle",
+				"at": [
+					1152,
+					506
+				],
+				"plane": "front",
+				"frames": 9,
+				"fps": 7.0,
+				"region": [
+					801,
+					1510,
+					128,
+					92
+				]
+			},
+			{
+				"id": "last_card",
+				"at": [
+					1245,
+					563
+				],
+				"response": "flip",
+				"plane": "front",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					486,
+					1855,
+					24,
+					30
+				]
+			}
+		]
+	},
+	"punchline_back_room": {
+		"sheet": "punchline-crew",
+		"layers": [
+			{
+				"id": "office",
+				"at": [
+					0,
+					0
+				],
+				"region": [
+					1,
+					1,
+					1935,
+					720
+				]
+			},
+			{
+				"id": "clock_hand",
+				"at": [
+					581,
+					167
+				],
+				"frames": 12,
+				"fps": 0.2,
+				"region": [
+					579,
+					1784,
+					62,
+					62
+				]
+			},
+			{
+				"id": "extractor",
+				"at": [
+					1386,
+					102
+				],
+				"frames": 8,
+				"fps": 7.0,
+				"region": [
+					1077,
+					1505,
+					70,
+					70
+				]
+			},
+			{
+				"id": "tape_deck",
+				"at": [
+					552,
+					240
+				],
+				"frames": 12,
+				"fps": 8.0,
+				"region": [
+					1,
+					1583,
+					120,
+					69
+				]
+			},
+			{
+				"id": "dice_sign",
+				"at": [
+					887,
+					136
+				],
+				"frames": 8,
+				"fps": 2.0,
+				"region": [
+					1091,
+					1275,
+					105,
+					124
+				]
+			},
+			{
+				"id": "hammer",
+				"at": [
+					1460,
+					221
+				],
+				"response": "swing",
+				"region": [
+					1443,
+					1583,
+					38,
+					65
+				]
+			},
+			{
+				"id": "couch",
+				"at": [
+					565,
+					291
+				],
+				"region": [
+					1,
+					1089,
+					408,
+					184
+				]
+			},
+			{
+				"id": "reading_light",
+				"at": [
+					608,
+					125
+				],
+				"response": "swing",
+				"region": [
+					1,
+					723,
+					360,
+					364
+				]
+			},
+			{
+				"id": "moth",
+				"at": [
+					728,
+					251
+				],
+				"frames": 16,
+				"fps": 10.0,
+				"region": [
+					1,
+					1720,
+					120,
+					62
+				]
+			},
+			{
+				"id": "route_lights",
+				"at": [
+					1068,
+					162
+				],
+				"frames": 14,
+				"fps": 3.0,
+				"region": [
+					1,
+					1409,
+					104,
+					94
+				]
+			},
+			{
+				"id": "bench_lamp",
+				"at": [
+					1326,
+					182
+				],
+				"frames": 8,
+				"fps": 2.0,
+				"region": [
+					1,
+					1848,
+					189,
+					44
+				]
+			},
+			{
+				"id": "briefcase",
+				"at": [
+					1042,
+					451
+				],
+				"response": "flip",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					1499,
+					1409,
+					200,
+					84
+				]
+			},
+			{
+				"id": "flask",
+				"at": [
+					236,
+					509
+				],
+				"response": "rock",
+				"region": [
+					1459,
+					1409,
+					38,
+					90
+				]
+			},
+			{
+				"id": "stool_1",
+				"at": [
+					532,
+					482
+				],
+				"response": "spin",
+				"region": [
+					523,
+					1275,
+					172,
+					132
+				]
+			},
+			{
+				"id": "stool_2",
+				"at": [
+					872,
+					482
+				],
+				"response": "spin",
+				"region": [
+					349,
+					1275,
+					172,
+					132
+				]
+			},
+			{
+				"id": "stool_3",
+				"at": [
+					647,
+					521
+				],
+				"response": "spin",
+				"region": [
+					175,
+					1275,
+					172,
+					132
+				]
+			},
+			{
+				"id": "stool_4",
+				"at": [
+					757,
+					521
+				],
+				"response": "spin",
+				"region": [
+					1,
+					1275,
+					172,
+					132
+				]
+			},
+			{
+				"id": "seats",
+				"at": [
+					688,
+					490
+				],
+				"region": [
+					1,
+					1505,
+					200,
+					76
+				]
+			},
+			{
+				"id": "job_board",
+				"at": [
+					261,
+					72
+				],
+				"owner": "event:crew_job_board",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					411,
+					1089,
+					278,
+					176
+				]
+			},
+			{
+				"id": "numbers_desk",
+				"at": [
+					262,
+					284
+				],
+				"owner": "event:numbers_desk",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					969,
+					1089,
+					276,
+					162
+				]
+			},
+			{
+				"id": "receipt",
+				"at": [
+					450,
+					248
+				],
+				"owner": "event:numbers_desk",
+				"frames": 12,
+				"fps": 3.0,
+				"region": [
+					203,
+					1505,
+					60,
+					74
+				]
+			},
+			{
+				"id": "workbench",
+				"at": [
+					1318,
+					312
+				],
+				"owner": "event:crew_mags_bench",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					697,
+					1275,
+					196,
+					126
+				]
+			},
+			{
+				"id": "hall",
+				"at": [
+					1543,
+					174
+				],
+				"owner": "environment_layer:casino",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					1101,
+					723,
+					142,
+					238
+				]
+			},
+			{
+				"id": "keys",
+				"at": [
+					1576,
+					108
+				],
+				"owner": "event:crew_rook_ride",
+				"frames": 12,
+				"fps": 7.0,
+				"region": [
+					1,
+					1654,
+					76,
+					64
+				]
+			},
+			{
+				"id": "blueprints",
+				"at": [
+					996,
+					340
+				],
+				"owner": "event:crew_planning_table",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					1387,
+					723,
+					292,
+					188
+				]
+			},
+			{
+				"id": "coffee",
+				"at": [
+					1223,
+					321
+				],
+				"owner": "event:crew_planning_table",
+				"frames": 12,
+				"fps": 5.0,
+				"region": [
+					1,
+					1784,
+					48,
+					62
+				]
+			},
+			{
+				"id": "poker",
+				"at": [
+					604,
+					345
+				],
+				"owner": "game:crew_draw_poker",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					363,
+					723,
+					368,
+					241
+				]
+			},
+			{
+				"id": "rig",
+				"at": [
+					283,
+					456
+				],
+				"owner": "event:crew_practice_rig",
+				"frames": 2,
+				"fps": 0.0,
+				"region": [
+					1523,
+					1089,
+					244,
+					156
+				]
+			},
+			{
+				"id": "timing_light",
+				"at": [
+					344,
+					460
+				],
+				"owner": "event:crew_practice_rig",
+				"frames": 10,
+				"fps": 6.0,
+				"region": [
+					1,
+					1894,
+					122,
+					32
+				]
+			},
+			{
+				"id": "way_out",
+				"at": [
+					1555,
+					621
+				],
+				"owner": "travel:leave",
+				"region": [
+					925,
+					1505,
+					150,
+					74
+				]
+			}
+		]
+	}
+}

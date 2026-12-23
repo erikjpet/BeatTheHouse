@@ -3173,288 +3173,532 @@
 			"base_saved": false,
 			"slot_positions": {
 				"event.behind_counter_person_1": [
-					172.0,
-					240.0
+					218.0,
+					265.0
 				],
 				"event.standing_person_1": [
-					328.0,
-					340.0
+					662.0,
+					344.0
 				],
 				"event.standing_person_2": [
-					405.0,
-					327.0
+					488.0,
+					424.0
 				],
 				"event.standing_person_3": [
-					476.0,
-					289.0
+					575.0,
+					421.0
 				],
 				"event.standing_person_4": [
-					560.0,
-					302.0
+					751.0,
+					430.0
 				],
 				"event.standing_person_5": [
-					643.0,
-					295.0
+					837.0,
+					296.0
 				],
 				"event.standing_person_6": [
-					251.0,
-					327.0
+					658.0,
+					428.0
 				],
 				"exit.layer_door": [
-					868.0,
-					311.0
+					832.0,
+					174.0
 				],
 				"exit.left_1": [
-					868.0,
-					394.0
+					841.0,
+					393.0
 				],
 				"fixed.ambient_rook": [
-					721.0,
-					289.0
+					750.0,
+					347.0
 				],
 				"fixed.event_job_board": [
-					101.0,
-					141.0
+					111.0,
+					148.0
 				],
 				"fixed.event_mags_bench": [
-					52.0,
-					270.0
+					718.0,
+					261.0
 				],
 				"fixed.event_numbers_desk": [
-					89.0,
-					203.0
+					111.0,
+					266.0
 				],
 				"fixed.event_planning_table": [
-					563.0,
-					196.0
+					554.0,
+					315.0
 				],
 				"fixed.event_practice_rig": [
-					148.0,
-					356.0
+					114.0,
+					365.0
 				],
 				"fixed.event_rook_ride": [
-					795.0,
-					249.0
+					832.0,
+					86.0
 				],
 				"fixed.game_crew_draw_poker": [
-					344.0,
-					231.0
+					343.0,
+					326.0
+				],
+				"scenario.floor_fixture_1": [
+					70.0,
+					430.0
 				]
 			},
 			"slot_scales": {
-				"fixed.event_planning_table": 1.8,
+				"fixed.event_job_board": 1.65,
+				"fixed.event_mags_bench": 1.16,
+				"fixed.event_numbers_desk": 1.55,
+				"fixed.event_planning_table": 1.74,
+				"fixed.event_practice_rig": 1.45,
 				"fixed.game_crew_draw_poker": 2.0
 			}
 		},
 		"small_underground_casino:casino": {
 			"base_saved": false,
 			"scenario_layouts": {
+				"punchline_greased_week": {
+					"saved": false,
+					"slot_positions": {
+						"scenario.local_doorway_1": [
+							33.0,
+							389.0
+						],
+						"scenario.local_floor_fixture_1": [
+							317.0,
+							335.0
+						],
+						"scenario.local_ground_marker_1": [
+							209.0,
+							323.0
+						],
+						"scenario.local_standing_person_1": [
+							733.0,
+							346.0
+						],
+						"scenario.local_standing_person_2": [
+							82.0,
+							338.0
+						],
+						"scenario.local_standing_person_3": [
+							321.0,
+							167.0
+						],
+						"scenario.local_wall_item_1": [
+							612.0,
+							218.0
+						],
+						"scenario.local_wall_item_2": [
+							312.0,
+							46.0
+						],
+						"scenario.local_wall_item_3": [
+							746.0,
+							52.0
+						]
+					},
+					"slot_layers": {
+						"scenario.local_standing_person_1": 1.0,
+						"scenario.local_floor_fixture_1": 1.0
+					}
+				},
 				"punchline_high_stakes_night": {
 					"saved": false,
 					"slot_positions": {
+						"scenario.local_doorway_1": [
+							33.0,
+							389.0
+						],
+						"scenario.local_floor_fixture_1": [
+							317.0,
+							335.0
+						],
+						"scenario.local_floor_fixture_2": [
+							446.0,
+							425.0
+						],
+						"scenario.local_floor_fixture_3": [
+							50.0,
+							348.0
+						],
+						"scenario.local_ground_marker_1": [
+							542.0,
+							243.0
+						],
+						"scenario.local_ground_marker_2": [
+							622.0,
+							243.0
+						],
+						"scenario.local_seated_person_1": [
+							139.0,
+							338.0
+						],
+						"scenario.local_standing_person_1": [
+							733.0,
+							346.0
+						],
+						"scenario.local_standing_person_2": [
+							321.0,
+							167.0
+						],
 						"scenario.local_surface_item_1": [
-							417.0,
-							260.0
+							54.0,
+							282.0
+						],
+						"scenario.local_wall_item_1": [
+							218.0,
+							299.0
 						]
+					},
+					"slot_layers": {
+						"scenario.local_standing_person_1": 1.0,
+						"scenario.local_floor_fixture_1": 1.0
 					}
 				},
 				"punchline_new_muscle": {
 					"saved": false,
 					"slot_positions": {
 						"scenario.local_doorway_1": [
-							796.0,
-							394.0
+							33.0,
+							389.0
 						],
 						"scenario.local_floor_fixture_1": [
-							689.0,
-							264.0
+							317.0,
+							335.0
 						],
 						"scenario.local_floor_fixture_2": [
-							510.0,
-							328.0
+							446.0,
+							425.0
 						],
 						"scenario.local_ground_marker_1": [
-							428.0,
-							311.0
+							209.0,
+							323.0
 						],
 						"scenario.local_standing_person_1": [
-							518.0,
-							265.0
+							733.0,
+							346.0
 						],
 						"scenario.local_standing_person_2": [
-							600.0,
-							262.0
+							82.0,
+							338.0
 						],
 						"scenario.local_standing_person_3": [
-							353.0,
-							279.0
+							321.0,
+							167.0
 						],
 						"scenario.local_surface_item_1": [
-							156.0,
-							152.0
+							446.0,
+							161.0
 						],
 						"scenario.local_surface_item_2": [
-							284.0,
-							168.0
+							624.0,
+							243.0
 						]
+					},
+					"slot_layers": {
+						"scenario.local_standing_person_1": 1.0,
+						"scenario.local_floor_fixture_1": 1.0
 					}
 				}
 			},
 			"slot_layers": {
 				"fixed.lender_person_1": 1.0,
-				"fixed.staff_dealer": -1.0,
-				"fixed.staff_ox": -1.0
+				"fixed.staff_dealer": -1,
+				"fixed.staff_ox": -1
 			},
 			"slot_positions": {
 				"event.behind_counter_person_1": [
-					165.0,
-					267.0
+					597.0,
+					193.0
 				],
 				"event.standing_person_1": [
-					205.0,
-					390.0
+					204.0,
+					424.0
 				],
 				"event.standing_person_2": [
-					289.0,
-					407.0
+					269.0,
+					419.0
 				],
 				"event.standing_person_3": [
-					378.0,
-					416.0
+					334.0,
+					421.0
 				],
 				"event.standing_person_4": [
-					470.0,
-					415.0
+					760.0,
+					429.0
 				],
 				"event.standing_person_5": [
-					556.0,
+					565.0,
 					415.0
 				],
 				"event.standing_person_6": [
 					630.0,
-					416.0
+					419.0
 				],
 				"event.standing_person_7": [
-					707.0,
-					395.0
+					695.0,
+					429.0
 				],
 				"event.standing_person_8": [
-					135.0,
-					370.0
+					115.0,
+					430.0
 				],
 				"exit.door_guarded_lower": [
-					838.0,
-					106.0
+					832.0,
+					174.0
 				],
 				"exit.door_left_lower": [
-					770.0,
-					106.0
+					56.0,
+					174.0
 				],
 				"exit.guarded_upper": [
-					868.0,
-					394.0
+					841.0,
+					393.0
 				],
 				"fixed.door_side_event": [
-					803.0,
-					183.0
+					832.0,
+					86.0
 				],
 				"fixed.game_floor_1": [
-					74.0,
-					262.0
+					202.0,
+					270.0
 				],
 				"fixed.game_floor_2": [
-					210.0,
-					190.0
+					449.0,
+					351.0
+				],
+				"fixed.game_floor_3": [
+					345.0,
+					244.0
 				],
 				"fixed.lender_group_1": [
-					845.0,
-					298.0
+					836.0,
+					331.0
 				],
 				"fixed.lender_person_1": [
-					427.0,
-					249.0
+					613.0,
+					316.0
 				],
 				"fixed.numbers_book": [
-					694.0,
-					148.0
+					671.0,
+					193.0
 				],
 				"fixed.service_house_drink": [
-					590.0,
-					138.0
+					523.0,
+					193.0
 				],
 				"fixed.staff_dealer": [
-					309.0,
-					191.0
+					449.0,
+					246.0
 				],
 				"fixed.staff_ox": [
-					490.0,
-					160.0
+					745.0,
+					264.0
 				],
 				"scenario.floor_fixture_3": [
-					874.0,
-					356.0
+					747.0,
+					124.0
 				],
 				"scenario.standing_person_3": [
-					400.0,
-					168.0
+					520.0,
+					132.0
 				],
 				"scenario.wall_item_3": [
-					267.0,
-					276.0
+					134.0,
+					28.0
 				]
 			},
 			"slot_scales": {
-				"fixed.game_floor_1": 1.2
+				"fixed.game_floor_2": 1.5
 			}
 		},
 		"small_underground_casino:club": {
 			"base_saved": true,
 			"scenario_layouts": {
-				"punchline_bringer_show": {
+				"punchline_open_mic_night": {
 					"saved": true,
-					"slot_layers": {
-						"scenario.local_floor_fixture_1": 1
-					},
 					"slot_positions": {
 						"scenario.local_doorway_1": [
-							868.0,
-							306.0
+							842.0,
+							290.0
 						],
 						"scenario.local_floor_fixture_1": [
-							58.0,
-							308.0
+							236.0,
+							321.0
 						],
 						"scenario.local_floor_fixture_2": [
-							133.0,
-							256.0
+							448.0,
+							321.0
 						],
 						"scenario.local_floor_fixture_3": [
-							246.0,
-							285.0
+							344.0,
+							321.0
 						],
 						"scenario.local_ground_marker_1": [
-							253.0,
-							335.0
-						],
-						"scenario.local_group_1": [
-							162.0,
-							396.0
+							760.0,
+							315.0
 						],
 						"scenario.local_standing_person_1": [
-							133.0,
-							232.0
+							567.0,
+							238.0
 						],
 						"scenario.local_standing_person_2": [
-							254.0,
-							430.0
+							300.0,
+							231.0
+						],
+						"scenario.local_standing_person_3": [
+							567.0,
+							323.0
 						],
 						"scenario.local_surface_item_1": [
-							55.0,
-							300.0
+							147.0,
+							142.0
 						],
 						"scenario.local_surface_item_2": [
-							661.0,
-							256.0
+							460.0,
+							133.0
+						],
+						"scenario.local_floor_fixture_4": [
+							344.0,
+							321.0
+						]
+					}
+				},
+				"punchline_headliner_night": {
+					"saved": true,
+					"slot_positions": {
+						"scenario.local_doorway_1": [
+							842.0,
+							290.0
+						],
+						"scenario.local_doorway_2": [
+							669.0,
+							211.0
+						],
+						"scenario.local_floor_fixture_1": [
+							236.0,
+							321.0
+						],
+						"scenario.local_ground_marker_1": [
+							448.0,
+							296.0
+						],
+						"scenario.local_ground_marker_2": [
+							760.0,
+							315.0
+						],
+						"scenario.local_standing_person_1": [
+							304.0,
+							237.0
+						],
+						"scenario.local_standing_person_2": [
+							568.0,
+							237.0
+						],
+						"scenario.local_standing_person_3": [
+							226.0,
+							234.0
+						],
+						"scenario.local_standing_person_4": [
+							568.0,
+							324.0
+						],
+						"scenario.local_surface_item_1": [
+							344.0,
+							313.0
+						]
+					}
+				},
+				"punchline_bringer_show": {
+					"saved": true,
+					"slot_positions": {
+						"scenario.local_doorway_1": [
+							842.0,
+							290.0
+						],
+						"scenario.local_floor_fixture_1": [
+							236.0,
+							321.0
+						],
+						"scenario.local_floor_fixture_2": [
+							448.0,
+							321.0
+						],
+						"scenario.local_floor_fixture_3": [
+							344.0,
+							321.0
+						],
+						"scenario.local_ground_marker_1": [
+							760.0,
+							316.0
+						],
+						"scenario.local_group_1": [
+							553.0,
+							324.0
+						],
+						"scenario.local_standing_person_1": [
+							571.0,
+							235.0
+						],
+						"scenario.local_standing_person_2": [
+							245.0,
+							237.0
+						],
+						"scenario.local_surface_item_1": [
+							147.0,
+							142.0
+						],
+						"scenario.local_surface_item_2": [
+							348.0,
+							201.0
+						]
+					},
+					"slot_layers": {
+						"scenario.local_floor_fixture_1": 1
+					}
+				},
+				"punchline_debt_court": {
+					"saved": true,
+					"slot_positions": {
+						"scenario.local_doorway_1": [
+							842.0,
+							290.0
+						],
+						"scenario.local_floor_fixture_1": [
+							448.0,
+							321.0
+						],
+						"scenario.local_floor_fixture_2": [
+							236.0,
+							321.0
+						],
+						"scenario.local_ground_marker_1": [
+							760.0,
+							316.0
+						],
+						"scenario.local_standing_person_1": [
+							560.0,
+							236.0
+						],
+						"scenario.local_standing_person_2": [
+							308.0,
+							228.0
+						],
+						"scenario.local_standing_person_3": [
+							344.0,
+							325.0
+						],
+						"scenario.local_surface_item_1": [
+							556.0,
+							313.0
+						],
+						"scenario.local_surface_item_2": [
+							148.0,
+							140.0
+						],
+						"scenario.local_surface_item_3": [
+							231.0,
+							213.0
 						]
 					}
 				},
@@ -3462,112 +3706,120 @@
 					"saved": true,
 					"slot_positions": {
 						"scenario.local_doorway_1": [
-							868.0,
-							316.0
+							842.0,
+							290.0
 						],
 						"scenario.local_floor_fixture_1": [
-							691.0,
-							286.0
+							236.0,
+							321.0
 						],
 						"scenario.local_floor_fixture_2": [
-							188.0,
-							271.0
+							344.0,
+							321.0
 						],
 						"scenario.local_floor_fixture_3": [
-							446.0,
+							448.0,
 							321.0
 						],
 						"scenario.local_ground_marker_1": [
-							598.0,
-							430.0
+							760.0,
+							315.0
 						],
 						"scenario.local_standing_person_1": [
-							100.0,
-							270.0
+							568.0,
+							266.0
 						],
 						"scenario.local_standing_person_2": [
-							777.0,
-							343.0
+							305.0,
+							240.0
 						],
 						"scenario.local_wall_item_1": [
-							693.0,
-							430.0
+							735.0,
+							108.0
+						],
+						"scenario.local_floor_fixture_4": [
+							448.0,
+							321.0
+						],
+						"scenario.local_standing_person_3": [
+							305.0,
+							240.0
 						]
 					}
 				}
 			},
 			"slot_positions": {
 				"event.standing_person_1": [
-					212.0,
-					329.0
+					367.0,
+					420.0
 				],
 				"event.standing_person_2": [
-					282.0,
-					356.0
+					605.0,
+					420.0
 				],
 				"event.standing_person_3": [
-					353.0,
-					385.0
+					34.0,
+					420.0
 				],
 				"event.standing_person_4": [
-					425.0,
-					394.0
+					771.0,
+					420.0
 				],
 				"event.standing_person_5": [
-					498.0,
-					393.0
+					483.0,
+					420.0
 				],
 				"event.standing_person_6": [
-					568.0,
-					368.0
+					187.0,
+					420.0
 				],
 				"event.standing_person_7": [
-					634.0,
-					349.0
+					681.0,
+					420.0
 				],
 				"event.standing_person_8": [
-					702.0,
-					315.0
+					274.0,
+					426.0
 				],
 				"exit.door_side": [
-					848.0,
-					136.0
+					836.0,
+					174.0
 				],
 				"exit.left_lower": [
-					868.0,
-					394.0
+					836.0,
+					393.0
 				],
 				"fixed.ambient_stage": [
-					449.0,
-					177.0
+					448.0,
+					216.0
 				],
 				"fixed.door_right_lower": [
-					848.0,
-					211.0
+					836.0,
+					92.0
 				],
 				"fixed.numbers_book": [
-					560.0,
-					201.0
+					664.0,
+					327.0
 				],
 				"fixed.service_stage": [
-					339.0,
-					203.0
+					122.0,
+					236.0
 				],
 				"fixed.staff_ox": [
-					777.0,
-					247.0
+					742.0,
+					257.0
 				],
 				"scenario.floor_fixture_3": [
-					222.0,
-					142.0
+					52.0,
+					317.0
 				],
 				"scenario.standing_person_4": [
-					448.0,
-					248.0
+					647.0,
+					153.0
 				],
 				"scenario.wall_item_1": [
-					40.0,
-					24.0
+					57.0,
+					90.0
 				]
 			}
 		}

@@ -2627,8 +2627,14 @@ static func environment_layer_interactable_objects(host: Variant) -> Array:
 	var ambient_line := str(host.run_state.current_environment.get("layer_ambient_line", "")).strip_edges()
 	var ambient_label := str(host.run_state.current_environment.get("layer_ambient_label", "")).strip_edges()
 	if not ambient_line.is_empty() and not ambient_label.is_empty():
+		var room: Dictionary = host.run_state.current_environment
+		var is_rook: bool = room.get("archetype_id") == "small_underground_casino" and room.get("current_layer_id") == "back_room"
 		objects.append(host._make_interactable_object({
 			"object_id": "environment_layer:ambient",
+			"visual_type": "character" if is_rook else host.CONTEXT_MODE_ENVIRONMENT_LAYER,
+			"character_actor": host._resolve_character_speaker(
+				{"character_id": "crew_rook", "presentation": "animated_character_model"}, "punchline:back_room"
+			) if is_rook else {},
 			"object_type": host.CONTEXT_MODE_ENVIRONMENT_LAYER,
 			"source_id": "ambient",
 			"label": ambient_label,
