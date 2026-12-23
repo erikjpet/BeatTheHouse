@@ -15,6 +15,13 @@ const INK := Color("#1a2829")
 const METAL := Color("#586c66")
 
 const PHOTO_SHEET_PATH := "res://assets/art/travel/night_bus_photos.webp"
+const PunchlineRoom := preload("res://scripts/ui/pixel_scene/punchline_room.gd")
+# Frame the stage, blackjack lamp and poker table in the 193 × 92 arrival window.
+const PUNCHLINE_VIEWS := {
+	"punchline_club": Rect2(385, 12, 1158, 552),
+	"small_underground_casino": Rect2(472, 85, 1061.5, 506),
+	"punchline_back_room": Rect2(192, 60, 1351, 644),
+}
 const EXTERIORS := [
 	"corner_store", "back_alley", "motel", "bar", "gas_station_casino", "small_underground_casino",
 	"jazz_club", "kitty_cat_lounge", "delta_queen", "beach", "pawn_shop", "grand_casino",
@@ -55,6 +62,8 @@ var log_wheels: Array[Control] = []
 var wheels: Dictionary = {}
 var exterior_photo: TextureRect
 var room_photo: TextureRect
+var arrival_key := ""
+var arrival_layers: Array[Dictionary] = []
 var platform_postcard: TextureRect
 var platform_hint: Label
 var board_title: Label
@@ -140,6 +149,7 @@ func _build_timetable() -> void:
 	exterior_photo = _photo(timetable, Rect2(260, 64, 410, 194))
 	_paper(Rect2(255, 274, 420, 102))
 	room_photo = _photo(timetable, Rect2(260, 279, 193, 92))
+	room_photo.draw.connect(_draw_arrival_layers)
 	_label(timetable, Rect2(458, 284, 210, 23), "Arrival area", 15, PRINT)
 	room_caption = _label(timetable, Rect2(458, 305, 210, 63), "", 20, PRINT)
 	room_caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -238,6 +248,48 @@ func _print_for(id: String, interior: bool) -> AtlasTexture:
 		frame.filter_clip = true
 		photo_frames[index] = frame
 	return photo_frames[index]
+
+
+func _show_arrival(key: String) -> void:
+	if key == arrival_key:
+		return
+	arrival_key = key
+	arrival_layers.clear()
+	if not PUNCHLINE_VIEWS.has(key):
+		room_photo.texture_filter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
+		room_photo.texture = _print_for(key, true)
+		return
+
+	# Use the first frame of the actual room art. Keep just the selected atlas
+	# and clip each prop at the photo edge, without copying textures from the GPU.
+	var room := PunchlineRoom.new(key)
+	var view: Rect2 = PUNCHLINE_VIEWS[key]
+	var ratio := room_photo.size / view.size
+	var frame := AtlasTexture.new()
+	frame.atlas = room.atlas
+	frame.filter_clip = true
+	var layers := room.scenery + room.counter
+	for group: Array in room.fixtures.values():
+		layers.append_array(group)
+	layers.append_array(room.foreground)
+	for sprite: Dictionary in layers:
+		var bounds: Rect2 = sprite.bounds
+		var visible_part := bounds.intersection(view)
+		if not visible_part.has_area():
+			continue
+		var source := Rect2(sprite.source.position + visible_part.position - bounds.position, visible_part.size)
+		if visible_part == view:
+			frame.region = source
+		else:
+			var target := Rect2((visible_part.position - view.position) * ratio, visible_part.size * ratio)
+			arrival_layers.append({"target": target, "source": source})
+	room_photo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	room_photo.texture = frame
+
+
+func _draw_arrival_layers() -> void:
+	for layer in arrival_layers:
+		room_photo.draw_texture_rect_region((room_photo.texture as AtlasTexture).atlas, layer.target, layer.source)
 
 
 func _take_ticket() -> void:
@@ -443,7 +495,7 @@ func show_stop(options: OptionButton, scenarios: OptionButton, room_key: String,
 	board_title.text = title
 	exterior_photo.texture = _print_for("grand_casino" if id.begins_with("grand_casino_") else id, false)
 	platform_postcard.texture = exterior_photo.texture
-	room_photo.texture = _print_for(room_key, true)
+	_show_arrival(room_key)
 	room_caption.text = area_name
 	scenario_model = scenarios
 	_refresh_scenario_slips(new_venue)
