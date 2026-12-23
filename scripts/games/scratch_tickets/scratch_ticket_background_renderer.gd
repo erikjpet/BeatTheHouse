@@ -68,7 +68,7 @@ static func texture_for(type_id: String, edition: String = Edition.NORMAL) -> Te
 	return _backgrounds.get(type_id) as Texture2D
 
 
-static func draw_print(surface: CanvasItem, ticket: Dictionary, art_frame: Rect2, tint := Color.WHITE) -> void:
+static func draw_print(surface, ticket: Dictionary, art_frame: Rect2, tint := Color.WHITE) -> void:
 	var type_id := str(ticket.get("type_id", ""))
 	var edition := Edition.of(ticket)
 	var background := texture_for(type_id, edition)

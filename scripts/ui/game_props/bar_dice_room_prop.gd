@@ -13,11 +13,11 @@ const C_GREEN := Color("#70936b")
 const C_GLASS := Color("#9ed6df")
 
 
-static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, flicker: float) -> void:
+static func draw(canvas, rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool, clock: Callable) -> void:
 	var safe := Rect2(rect.position + Vector2(rect.size.x * 0.03, rect.size.y * 0.07), Vector2(rect.size.x * 0.94, rect.size.y * 0.84))
 	var visual: Dictionary = object_data.get("visual_state", EMPTY_STATE) if typeof(object_data.get("visual_state", EMPTY_STATE)) == TYPE_DICTIONARY else EMPTY_STATE
 	var phase_value := KitScript.phase(object_data)
-	var pulse := KitScript.pulse(flicker, phase_value, selected)
+	var pulse := func() -> float: return KitScript.pulse(clock.call(), phase_value, selected)
 	KitScript.draw_base_shadow(canvas, safe, accent)
 	if safe.size.x < 64.0 or safe.size.y < 38.0:
 		_draw_small(canvas, safe)
@@ -29,15 +29,15 @@ static func draw(canvas: CanvasItem, rect: Rect2, object_data: Dictionary, accen
 	for index in range(5):
 		var y := bar.position.y + bar.size.y * (0.14 + float(index) * 0.17)
 		canvas.draw_line(Vector2(bar.position.x + 4.0, y), Vector2(bar.end.x - 4.0, y + 2.0), Color(C_AMBER.r, C_AMBER.g, C_AMBER.b, 0.10), 1.0)
-	canvas.draw_rect(bar, Color(C_AMBER.r, C_AMBER.g, C_AMBER.b, 0.26 + pulse * 0.18), false, 2.0)
+	canvas.live(func(): canvas.draw_rect(bar, Color(C_AMBER.r, C_AMBER.g, C_AMBER.b, 0.26 + pulse.call() * 0.18), false, 2.0))
 	var mat := Rect2(bar.position + Vector2(bar.size.x * 0.20, bar.size.y * 0.18), Vector2(bar.size.x * 0.58, bar.size.y * 0.58))
 	canvas.draw_rect(mat, Color("#17292b"))
-	canvas.draw_rect(mat, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.20 + pulse * 0.14), false, 1.0)
+	canvas.live(func(): canvas.draw_rect(mat, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.20 + pulse.call() * 0.14), false, 1.0))
 	var cup := Rect2(bar.position + Vector2(bar.size.x * 0.07, bar.size.y * 0.12), Vector2(bar.size.x * 0.16, bar.size.y * 0.50))
 	canvas.draw_rect(Rect2(cup.position + Vector2(cup.size.x * 0.12, cup.size.y * 0.08), Vector2(cup.size.x * 0.76, cup.size.y * 0.84)), C_LEATHER)
 	canvas.draw_rect(Rect2(cup.position, Vector2(cup.size.x, cup.size.y * 0.18)), Color("#402552"))
 	canvas.draw_rect(Rect2(cup.position + Vector2(cup.size.x * 0.08, cup.size.y * 0.78), Vector2(cup.size.x * 0.84, cup.size.y * 0.14)), Color("#120d18"))
-	canvas.draw_rect(cup, Color(C_PINK.r, C_PINK.g, C_PINK.b, 0.34 + pulse * 0.20), false, 1.0)
+	canvas.live(func(): canvas.draw_rect(cup, Color(C_PINK.r, C_PINK.g, C_PINK.b, 0.34 + pulse.call() * 0.20), false, 1.0))
 	var die_size := Vector2(maxf(7.0, mat.size.y * 0.24), maxf(7.0, mat.size.y * 0.24))
 	var start := mat.position + Vector2(mat.size.x * 0.07, mat.size.y * 0.32)
 	KitScript.draw_die(canvas, Rect2(start, die_size), _die_value(visual, 0, 6))
@@ -74,7 +74,7 @@ static func _die_value(visual: Dictionary, index: int, fallback: int) -> int:
 	return fallback
 
 
-static func _draw_small(canvas: CanvasItem, safe: Rect2) -> void:
+static func _draw_small(canvas, safe: Rect2) -> void:
 	var bar := Rect2(safe.position + Vector2(safe.size.x * 0.03, safe.size.y * 0.22), Vector2(safe.size.x * 0.94, safe.size.y * 0.58))
 	canvas.draw_rect(bar, C_WOOD_DARK)
 	canvas.draw_rect(bar.grow(-3.0), C_WOOD)

@@ -14,21 +14,21 @@ var deal := Deal.new()
 
 
 func draw(s, state: Dictionary) -> void:
-	var time := Cast._surface_clock(s)
 	deal.clock(s, state)
+	var flights := [deal.card_time, deal.chip_time, deal.award_time]
 	var settled: bool = state.phase == "idle" and not state.last_result.is_empty() and not deal.settling(state)
-	_table(s, state, time)
-	_dealer(s, state, time)
+	s.surface_still("table", _table.bind(s, state))
+	s.surface_still("dealer", _dealer.bind(s, state), flights)
 	for i in mini(state.seats.size(), state.seat_indices.size()):
-		_guest(s, state, i, time, settled)
-	_board(s, state, settled)
-	deal.wagers(s, state)
-	_player(s, state)
+		s.surface_still("guest %d" % i, _guest.bind(s, state, i, settled), flights)
+	s.surface_still("board", _board.bind(s, state, settled), flights)
+	s.surface_still("wagers", deal.wagers.bind(s, state), flights)
+	s.surface_still("player", _player.bind(s, state), flights)
 	deal.flights(s)
-	Rail.draw(s, state, deal.card_time >= 0.0, deal.settling(state))
+	s.surface_still("rail", Rail.draw.bind(s, state, deal.card_time >= 0.0, deal.settling(state)), flights)
 
 
-func _table(s, state: Dictionary, time: float) -> void:
+func _table(s, state: Dictionary) -> void:
 	var room: Rect2 = s.surface_table_band(0, 174)
 	var far := rail_path(room, 78, 62, 50)
 	var lip := rail_path(room, 345, -20, 50)
@@ -66,9 +66,10 @@ func _table(s, state: Dictionary, time: float) -> void:
 		for i in 65:
 			loop.append(Vector2(450, 207) + Vector2.from_angle(i * TAU / 64) * Vector2(290 + radius, 80 + radius))
 		s.draw_polyline(loop, Color(GOLD, 0.17 if radius else 0.31), 1, true)
-	var level := 0.10 if state.reduce_motion else 0.105 + 0.006 * sin(time * 1.8)
-	s.draw_polygon([Vector2(410, 28), Vector2(490, 28), Vector2(688, 269), Vector2(212, 269)],
-		[Color(light, level), Color(light, level), Color(light, 0), Color(light, 0)])
+	s.live(func() -> void:
+		var level := 0.10 if state.reduce_motion else 0.105 + 0.006 * sin(Cast._surface_clock(s) * 1.8)
+		s.draw_polygon([Vector2(410, 28), Vector2(490, 28), Vector2(688, 269), Vector2(212, 269)],
+			[Color(light, level), Color(light, level), Color(light, 0), Color(light, 0)]))
 	_lamp(s, light)
 	# The player leans over a padded rail with a narrow brass seam.
 	rail_ends(s, far[0].y, lip[0].y, LEATHER)
@@ -101,14 +102,16 @@ func _lamp(s, light: Color) -> void:
 	wash(s, Rect2(408, 30, 84, 12), Color(light, 0.42), Color(light, 0))
 
 
-func _dealer(s, state: Dictionary, time: float) -> void:
+func _dealer(s, state: Dictionary) -> void:
 	if state.dealer_member_id == "":
 		return
 	var working := deal.card_time >= 0
 	var pos: Vector2 = Deal.STATION.character_foot
 	var reach := 0.0 if state.reduce_motion or not working else sin(deal.card_time / 105.0) * 1.8
-	_character(s, state.dealer_member_id, state.dealer_character_model, pos, 0.92, time,
-		"deal" if working else "watching", sin(time * 1.2) * 1.5, reach)
+	s.live(func() -> void:
+		var time := Cast._surface_clock(s)
+		_character(s, state.dealer_member_id, state.dealer_character_model, pos, 0.92, time,
+			"deal" if working else "watching", sin(time * 1.2) * 1.5, reach))
 	var deck: Rect2 = Deal.STATION.deck_card_rect
 	for i in range(3, -1, -1):
 		s.draw_rect(Rect2(deck.position + Vector2(-i, i), deck.size), IVORY if i % 2 else PLUM)
@@ -128,7 +131,7 @@ func _character(s, id: String, model: Dictionary, foot: Vector2, scale: float, t
 	}, foot, scale, t)
 
 
-func _guest(s, state: Dictionary, i: int, time: float, settled: bool) -> void:
+func _guest(s, state: Dictionary, i: int, settled: bool) -> void:
 	var seat: Dictionary = state.seats[i]
 	var place := int(state.seat_indices[i])
 	var foot: Vector2 = Deal.SEATS[place]
@@ -137,7 +140,7 @@ func _guest(s, state: Dictionary, i: int, time: float, settled: bool) -> void:
 	var turn: bool = state.turn_owner == actor and deal.card_time < 0
 	var mood := str(seat.get("tell_emotion", ""))
 	var variant := str(seat.get("portrait_variant", ""))
-	var t := time + float(absi(actor.hash()) % 2300) / 1000.0
+	var offset := float(absi(actor.hash()) % 2300) / 1000.0
 	var winner: bool = settled and actor in state.last_result.get("winners", [])
 	var study := false
 	if not state.table_talk_active and not state.tell_panel_open and not state.raise_panel_open and state.buy_in_open \
@@ -147,15 +150,17 @@ func _guest(s, state: Dictionary, i: int, time: float, settled: bool) -> void:
 	var lit: bool = turn or seat.conversation_active or winner or study
 	var ink := GOLD if lit else IVORY if active else FADED
 	if lit:
-		var glow := 0.15 if state.reduce_motion else 0.16 + 0.03 * sin(t * 2.4)
-		s.draw_circle(foot - Vector2(0, 29), 44, Color(GOLD, glow * 0.42))
-		s.draw_circle(foot - Vector2(0, 29), 36, Color(GOLD, glow))
+		s.live(func() -> void:
+			var glow := 0.15 if state.reduce_motion else 0.16 + 0.03 * sin((Cast._surface_clock(s) + offset) * 2.4)
+			s.draw_circle(foot - Vector2(0, 29), 44, Color(GOLD, glow * 0.42))
+			s.draw_circle(foot - Vector2(0, 29), 36, Color(GOLD, glow)))
 		s.draw_line(foot + Vector2(-45, 18), foot + Vector2(45, 18), GOLD, 2)
 		diamond(s, foot + Vector2(-51, 9), Vector2(4, 5), GOLD)
 	if not active:
 		s.draw_circle(foot - Vector2(0, 25), 33, Color(INK, 0.15))
 	var pose := "covered" if not active else "watching" if turn else "idle"
 	var eyes := 1.5 if foot.x < 450 else -1.5
+	var worried := false
 	if seat.conversation_active or mood == "pushy" or seat.last_action in ["raise", "all_in"]:
 		pose = "snitch"
 	elif mood == "confidence" or variant.contains("still") or variant.contains("down"):
@@ -163,9 +168,11 @@ func _guest(s, state: Dictionary, i: int, time: float, settled: bool) -> void:
 	elif mood == "scared" or variant.contains("door"):
 		eyes = -3
 	elif mood == "worry":
-		eyes = 2.5 * sin(t * 4)
+		worried = true
 	var scale := clampf(float(seat.character_model.get("scale", 1)) * 0.85, 0.77, 0.93)
-	_character(s, actor, seat.character_model, foot, scale, t, pose, eyes, 2.5 if turn else 0.0)
+	s.live(func() -> void:
+		var t := Cast._surface_clock(s) + offset
+		_character(s, actor, seat.character_model, foot, scale, t, pose, 2.5 * sin(t * 4) if worried else eyes, 2.5 if turn else 0.0))
 	var tag := str(seat.name)
 	if seat.has("stack"):
 		tag += "   $%d" % int(seat.stack)

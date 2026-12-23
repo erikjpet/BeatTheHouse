@@ -12,16 +12,15 @@ const CHIPS := [Color("#b13f48"), Color("#258785"), Color("#424a81"), Color("#94
 
 
 static func draw(s, state: Dictionary) -> void:
-	var clock: float = s.surface_flicker()
 	var progress: float = s.surface_animation_progress("bar_dice_tumble")
 	var rolling := progress < REVEAL
 	var result: bool = state.phase == "settled" and not rolling
-	_room(s, state, clock, progress, result)
-	_table(s)
-	_rail(s, state, result)
-	_score(s, state, progress, result)
-	_hands(s, state, progress)
-	_controls(s, state, rolling)
+	s.surface_still("room", _room.bind(s, state, progress, result), [rolling, progress if result else 0.0])
+	s.surface_still("table", _table.bind(s))
+	s.surface_still("rail", _rail.bind(s, state, result), result)
+	s.surface_still("score", _score.bind(s, state, progress, result), progress)
+	s.surface_still("hands", _hands.bind(s, state, progress), progress)
+	s.surface_still("controls", _controls.bind(s, state, rolling), rolling)
 	if result and progress < 1.0 and state.outcome == "win":
 		_celebrate(s, state, inverse_lerp(REVEAL, 1.0, progress))
 	var collect: float = s.surface_animation_progress("bar_dice_collect")
@@ -33,7 +32,7 @@ static func _amount(state: Dictionary, value: int) -> String:
 	return Text.format_currency_amount(state.wager_currency, value)
 
 
-static func _room(s, state: Dictionary, clock: float, progress: float, result: bool) -> void:
+static func _room(s, state: Dictionary, progress: float, result: bool) -> void:
 	# Keep the booth and pendant lights in the room where the game opened.
 	wash(s, s.surface_table_band(37, 74), Color(INK, 0.12), Color(INK, 0.46))
 	for i in 3:
@@ -45,6 +44,7 @@ static func _room(s, state: Dictionary, clock: float, progress: float, result: b
 		var playing: bool = i == state.seat
 		var patron: Dictionary = state.patrons[i]
 		var pose := "idle"
+		var thinks := false
 		if playing:
 			var flare := sin(PI * inverse_lerp(REVEAL, 1.0, progress)) if result else 0.0
 			s.draw_colored_polygon([Vector2(x - 30, 38), Vector2(x + 30, 38), Vector2(x + 66, 108), Vector2(x - 66, 108)], Color(GOLD, 0.10 + 0.08 * flare))
@@ -58,20 +58,21 @@ static func _room(s, state: Dictionary, clock: float, progress: float, result: b
 			pose = "rub_hands"
 		elif posmod(i - int(state.opener), 3) < state.stage:
 			pose = "arms_folded"
-		elif fposmod(clock + i, 5.6) > 3.9:
-			pose = "chin_touch"
+		else:
+			thinks = true
 		var hop := 0.0
 		if result and state.outcome == "win":
 			hop = (3.0 if playing else -4.0) * sin(PI * inverse_lerp(REVEAL, 1.0, progress))
-		_person(s, patron, Vector2(x, 120 + hop), i, clock, pose, playing)
+		s.live(_person.bind(s, patron, Vector2(x, 120 + hop), i, pose, playing, thinks))
 		if not playing:
 			s.draw_rect(Rect2(x - 79, 38, 161, 71), Color(INK, 0.32))
-	_person(s, {"name": state.dealer_name}, Vector2(102, 123), 3, clock,
-		"watching" if state.pit_boss_watched or not state.challenge.is_empty() else "adjust_cuff", false)
+	s.live(_person.bind(s, {"name": state.dealer_name}, Vector2(102, 123), 3,
+		"watching" if state.pit_boss_watched or not state.challenge.is_empty() else "adjust_cuff", false))
 	for x in [190, 704]:
-		var glow := 0.064 + 0.008 * sin(clock * 1.8 + x)
-		for j in range(1, 5):
-			s.draw_circle(Vector2(x, 62), j * 9, Color(1.0, 0.57, 0.14, glow))
+		s.live(func() -> void:
+			var glow := 0.064 + 0.008 * sin(s.surface_flicker() * 1.8 + x)
+			for j in range(1, 5):
+				s.draw_circle(Vector2(x, 62), j * 9, Color(1.0, 0.57, 0.14, glow)))
 		s.draw_line(Vector2(x, 37), Vector2(x, 60), BRASS, 2)
 		s.draw_circle(Vector2(x, 62), 7, IVORY)
 		s.draw_colored_polygon([Vector2(x - 6, 49), Vector2(x + 6, 49), Vector2(x + 18, 62), Vector2(x - 18, 62)], GOLD)
@@ -98,7 +99,10 @@ static func _room(s, state: Dictionary, clock: float, progress: float, result: b
 	s.surface_label_centered("HEAT  %d" % state.suspicion_level, Rect2(673, 0, 119, 36), 13, ROSE if state.suspicion_level > 0 else GOLD)
 
 
-static func _person(s, who: Dictionary, at: Vector2, i: int, clock: float, pose: String, active: bool) -> void:
+static func _person(s, who: Dictionary, at: Vector2, i: int, pose: String, active: bool, thinks := false) -> void:
+	var clock: float = s.surface_flicker()
+	if thinks and fposmod(clock + i, 5.6) > 3.9:
+		pose = "chin_touch"
 	var anim := clock * (2.1 + 0.3 * i) + i * 1.7
 	Cast._draw_table_character(s, {
 		"identity": who.name, "role": "bartender" if i == 3 else "patron",

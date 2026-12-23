@@ -19,6 +19,7 @@ var buffalo := false
 func prepare(state: Dictionary, lit: bool) -> void:
 	currency = str(state.get("wager_currency",currency))
 	clock = float(state.get("slot_visual_time_msec",0)) * 0.001
+	art.clock = clock
 	winning = lit
 	buffalo = state.get("slot_type_id","") == "buffalo"
 	edition = maxi(0,["classic_3_reel","line_5x3","video_feature"].find(state.get("slot_format_id","")))
@@ -77,11 +78,18 @@ func _wood(s,r: Rect2) -> void:
 				s.draw_circle(p,10,DARK)
 				s.draw_circle(p,8,rim)
 				s.draw_circle(p,6,oak)
-				lamp(s,p,4.1,GOLD,0.64+0.34*sin(i+clock*3))
 			else:
 				s.draw_rect(Rect2(p-Vector2(8,10),Vector2(16,20)),DARK)
-				var lit := sin(i*1.3-clock*5)>0.0
-				panel(s,Rect2(p-Vector2(6,8),Vector2(12,16)),WHITE if lit else main,second if lit else main.darkened(0.76))
+	s.live(func() -> void:
+		var unlit := main.darkened(0.76)
+		for x in [75.0,885.0]:
+			for i in 12:
+				var p := Vector2(x,75+i*31)
+				if buffalo:
+					lamp(s,p,4.1,GOLD,0.64+0.34*sin(i+clock*3))
+				else:
+					var lit := sin(i*1.3-clock*5)>0.0
+					panel(s,Rect2(p-Vector2(6,8),Vector2(12,16)),WHITE if lit else main,second if lit else unlit))
 
 
 func _arrows(s,r: Rect2) -> void:
@@ -90,12 +98,12 @@ func _arrows(s,r: Rect2) -> void:
 		var rail := Rect2(x-18,r.position.y,36,384)
 		s.draw_rect(rail,DARK)
 		s.draw_rect(rail,second,false,2)
+	s.live(func() -> void:
 		for j in 13:
-			var p := Vector2(x,85+28*j)
-			for k in range(-2,3):
-				var power := 0.2+0.8*pow((1+sin(j-clock*6))*0.5,2.0)
-				var c := main if j%3 else second
-				s.draw_rect(Rect2(p+Vector2(k*5-2,absi(k)*5),Vector2(4,6)),Color(c,power))
+			var c := Color(main if j%3 else second,0.2+0.8*pow((1+sin(j-clock*6))*0.5,2.0))
+			for x in [75.0,885.0]:
+				for k in range(-2,3):
+					s.draw_rect(Rect2(x+k*5-2,85+28*j+absi(k)*5,4,6),c))
 
 
 func _tubes(s,r: Rect2) -> void:
@@ -108,7 +116,8 @@ func _tubes(s,r: Rect2) -> void:
 			s.draw_polyline(points,Color(c,0.18),9)
 			s.draw_polyline(points,c,3)
 			s.draw_polyline(points,WHITE,1)
-			lamp(s,a+Vector2(-d*15,125+fposmod(clock*90+52*j,156)),4,c,1)
+			s.live(func() -> void:
+				lamp(s,a+Vector2(-d*15,125+fposmod(clock*90+52*j,156)),4,c,1))
 
 
 func _canyon(s,r: Rect2) -> void:
@@ -121,21 +130,26 @@ func _canyon(s,r: Rect2) -> void:
 				var size := 17-5*k
 				var c: Color = [DARK,second,Color("#168684")][k]
 				s.draw_colored_polygon(PackedVector2Array([p+Vector2.UP*size,p+Vector2.RIGHT*size,p+Vector2.DOWN*size,p+Vector2.LEFT*size]),c)
-			lamp(s,p,3.7,second,0.55+0.44*sin(clock*3-i))
+	s.live(func() -> void:
+		for x in [75.0,885.0]:
+			for i in 9:
+				lamp(s,Vector2(x,100+39*i),3.7,second,0.55+0.44*sin(clock*3-i)))
 
 
 func _arena(s,r: Rect2) -> void:
 	for d in [-1,1]:
 		var x: float = 480+d*408
 		s.draw_rect(Rect2(x-19,r.position.y,38,380),DARK)
+		for j in [-1,1]:
+			s.draw_rect(Rect2(x+j*18,77,3,364),rim)
+	s.live(func() -> void:
+		var shades := [main.darkened(0.6),second.darkened(0.6)]
 		for i in 32:
-			var p := Vector2(x-14,76+i*11)
 			var c := main if i%4<2 else second
 			var level := 0.5+0.5*sin(i*0.25-clock*4)
 			var width := 9+roundi(19*level)
-			panel(s,Rect2(p+Vector2(14-width/2,0),Vector2(width,8)),c.lightened(level*0.5),c.darkened(0.6))
-		for j in [-1,1]:
-			s.draw_rect(Rect2(x+j*18,77,3,364),rim)
+			for x in [72.0,888.0]:
+				panel(s,Rect2(x-width/2,76+i*11,width,8),c.lightened(level*0.5),shades[0 if i%4<2 else 1]))
 
 
 func inset(s, r: Rect2) -> void:
@@ -182,17 +196,20 @@ func _crown(s, playing: bool) -> void:
 			panel(s,r,rim,DARK)
 			s.draw_rect(r.grow(-4),Color("#210c05"))
 			s.draw_rect(r.grow(-6),main,false,1)
-			for i in 61:
-				for y in [12,67]:
-					s.draw_rect(Rect2(113+i*12,y,5,3),Color(main,0.6+0.4*sin(i+clock*5)))
+			s.live(func() -> void:
+				for i in 61:
+					var c := Color(main,0.6+0.4*sin(i+clock*5))
+					s.draw_rect(Rect2(113+i*12,12,5,3),c)
+					s.draw_rect(Rect2(113+i*12,67,5,3),c))
 		2:
 			var cut := PackedVector2Array([Vector2(67,71),Vector2(121,12),Vector2(263,12),Vector2(296,4),Vector2(645,4),Vector2(667,12),Vector2(833,12),Vector2(887,71)])
 			s.draw_colored_polygon(cut,DARK)
 			s.draw_polyline(cut,main,3)
-			for d in [-1,1]:
-				for i in 7:
-					var x: float = 465+d*(201+i*13)
-					s.draw_line(Vector2(x,22),Vector2(x+d*20,61),Color(second,0.66+0.33*sin(i+clock*6)),5)
+			s.live(func() -> void:
+				for d in [-1,1]:
+					for i in 7:
+						var x: float = 465+d*(201+i*13)
+						s.draw_line(Vector2(x,22),Vector2(x+d*20,61),Color(second,0.66+0.33*sin(i+clock*6)),5))
 			for y in [12,63]:
 				s.draw_rect(Rect2(279,y,370,2),Color(second,0.6))
 		3:
@@ -214,11 +231,11 @@ func _crown(s, playing: bool) -> void:
 			r = Rect2(85,12,790,61)
 			panel(s,r.grow(4),GOLD,Color("#81421a"))
 			panel(s,r,Color("#062331"),DARK)
-			for i in 32:
-				var p := Vector2(111+i*23,13)
-				lamp(s,p,3,GOLD if i%2 else main,0.65+0.32*sin(clock*8+i))
-			for d in [-1,1]:
-				_prize_wheel(s,center+Vector2(d*264,0),27)
+			s.live(func() -> void:
+				for i in 32:
+					lamp(s,Vector2(111+i*23,13),3,GOLD if i%2 else main,0.65+0.32*sin(clock*8+i))
+				for d in [-1,1]:
+					_prize_wheel(s,Vector2(465+d*264,41.5),27))
 	var size := marquee.get_size()
 	size.x=minf([382,518,344,406,472,456][model],size.x)
 	var title := Rect2(center-size/2,size)
@@ -227,7 +244,7 @@ func _crown(s, playing: bool) -> void:
 		for i in 12:
 			s.draw_rect(Rect2(title.position.x,title.position.y+i*5,title.size.x,1),Color(DARK,0.6))
 	if playing:
-		lamp(s,Vector2(137,42),7,RED,0.62+0.35*sin(clock*9))
+		s.live(func() -> void: lamp(s,Vector2(137,42),7,RED,0.62+0.35*sin(clock*9)))
 	else:
 		var stamp: String = ["EM","5 REELS","VIDEO","BRASS","WAYS","LINK"][model]
 		s.draw_rect(Rect2(111,26,58,28),DARK)
@@ -246,6 +263,10 @@ func _prairie(s, r: Rect2) -> void:
 		var y := r.end.y-h
 		s.draw_colored_polygon(PackedVector2Array([Vector2(x,r.end.y),Vector2(x+13,y+5),Vector2(x+18,y),Vector2(x+40,y),Vector2(x+47,r.end.y)]),Color("#71313a"))
 	s.draw_rect(Rect2(r.position.x,r.end.y-11,r.size.x,11),Color("#42192d"))
+	s.live(func() -> void: _runners(s,r))
+
+
+func _runners(s, r: Rect2) -> void:
 	for i in 7:
 		var x := r.position.x+23+fposmod(i*113+clock*41,r.size.x-46)
 		var p := Vector2(x,r.end.y-10+sin(clock*14+i)*1.3)
@@ -322,9 +343,10 @@ func handle(s, distance: float, ready: bool) -> void:
 	if ready:
 		s.surface_add_drag_hit(Rect2(904,171,52,181),PULL,0)
 		if travel<0.3:
-			for i in 3:
-				var p := Vector2(928,255+i*11)
-				s.draw_polyline(PackedVector2Array([p-Vector2(8,6),p,p+Vector2(8,-6)]),Color(GOLD,0.65+0.33*sin(clock*5-i)),3)
+			s.live(func() -> void:
+				for i in 3:
+					var p := Vector2(928,255+i*11)
+					s.draw_polyline(PackedVector2Array([p-Vector2(8,6),p,p+Vector2(8,-6)]),Color(GOLD,0.65+0.33*sin(clock*5-i)),3))
 
 
 func meter(s, rect: Rect2, label: String, value: String, color: Color) -> void:

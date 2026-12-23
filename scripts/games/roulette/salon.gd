@@ -7,13 +7,14 @@ static func patron_foot(index: int) -> Vector2:
 	return Vector2(622 + 108 * clampi(index, 0, 2), 100)
 
 
-static func room(s, state: Dictionary, clock: float) -> void:
+static func room(s, state: Dictionary) -> void:
 	# Keep the sconces and seating in front of the focused venue.
 	wash(s, s.surface_table_band(41, 83), Color(INK, 0.12), Color(INK, 0.48))
 	for x in [37, 362]:
-		var power := 0.095 + 0.008 * cos(clock * 2.0 + x)
-		for i in range(4):
-			s.draw_circle(Vector2(x, 78), 26 - i * 5, Color(1.0, 0.54, 0.1, power))
+		s.live(func() -> void:
+			var power := 0.095 + 0.008 * cos(s.surface_flicker() * 2.0 + x)
+			for i in range(4):
+				s.draw_circle(Vector2(x, 78), 26 - i * 5, Color(1.0, 0.54, 0.1, power)))
 		s.draw_rect(Rect2(x - 1, 42, 2, 65), BRASS)
 		diamond(s, Vector2(x, 78), Vector2(9, 23), GOLD)
 		diamond(s, Vector2(x, 78), Vector2(5, 17), IVORY)

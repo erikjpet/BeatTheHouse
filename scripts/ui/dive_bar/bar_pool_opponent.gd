@@ -13,7 +13,7 @@ const PARKED := Vector2(388, 81)
 const RAIL := [Vector2(94, 80), Vector2(546, 80), Vector2(601, 204), Vector2(39, 204)]
 
 
-static func draw_person(canvas: CanvasItem, regular: String, foot: Vector2, unit: float, clock: float, shooting := false, axis := Vector2.RIGHT) -> void:
+static func draw_person(canvas, regular: String, foot: Vector2, unit: float, clock: float, shooting := false, axis := Vector2.RIGHT) -> void:
 	if not STYLES.has(regular):
 		return
 	var style: Dictionary = STYLES[regular].duplicate()
@@ -27,7 +27,7 @@ static func draw_person(canvas: CanvasItem, regular: String, foot: Vector2, unit
 	People._draw_table_character(canvas, style, foot, unit, clock)
 
 
-static func cue(canvas: CanvasItem, tip: Vector2, butt: Vector2) -> void:
+static func cue(canvas, tip: Vector2, butt: Vector2) -> void:
 	var axis := butt.direction_to(tip)
 	var grip := butt.lerp(tip, 0.42)
 	canvas.draw_line(butt + Vector2(1,2), tip + Vector2(1,2), Color("15232b8a"), 4)
@@ -38,7 +38,7 @@ static func cue(canvas: CanvasItem, tip: Vector2, butt: Vector2) -> void:
 	canvas.draw_line(tip-axis*2, tip, Color("72aaa5"), 2.8)
 
 
-static func draw_stroke(canvas: CanvasItem, regular: String, foot: Vector2, ball: Vector2, axis: Vector2, length: float, drawback: float) -> void:
+static func draw_stroke(canvas, regular: String, foot: Vector2, ball: Vector2, axis: Vector2, length: float, drawback: float) -> void:
 	var style: Dictionary = STYLES[regular]
 	var span := length
 	if axis.y < -0.001:

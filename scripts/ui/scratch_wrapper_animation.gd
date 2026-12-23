@@ -96,7 +96,7 @@ static func bundle_sleeve_frame(frame: Rect2, open: float, side: int) -> Rect2:
 	return sleeve
 
 
-static func draw(canvas: Control, style: ItemArt.Styles.Profile, frame: Rect2, open: float, retreat: float, item: Dictionary, count: int, still: bool, side: int, quality: int) -> void:
+static func draw(canvas, style: ItemArt.Styles.Profile, frame: Rect2, open: float, retreat: float, item: Dictionary, count: int, still: bool, side: int, quality: int) -> void:
 	if retreat>=1: return
 	var plates := ItemArt.STOCK.print_for(item)
 	var ink := Color(plates.ink,1.0-retreat)

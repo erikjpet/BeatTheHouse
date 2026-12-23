@@ -57,7 +57,7 @@ static func _pixels(frame: Rect2, quad: PackedVector2Array) -> PackedVector2Arra
 	return points
 
 
-static func _face(c: CanvasItem, frame: Rect2, quad: PackedVector2Array, color: Color, tex: Texture2D = null, uv := PackedVector2Array()) -> void:
+static func _face(c, frame: Rect2, quad: PackedVector2Array, color: Color, tex: Texture2D = null, uv := PackedVector2Array()) -> void:
 	if absf((quad[1]-quad[0]).cross(quad[3]-quad[0]))<0.000002: return
 	c.draw_colored_polygon(_pixels(frame,quad),color,uv,tex)
 
@@ -67,7 +67,7 @@ static func _side(top: PackedVector2Array, bottom: PackedVector2Array, i: int) -
 	return PackedVector2Array([top[i],bottom[i],bottom[j],top[j]])
 
 
-static func _walls(c: CanvasItem, frame: Rect2, top: PackedVector2Array, bottom: PackedVector2Array, tex: Texture2D, ink: Color) -> void:
+static func _walls(c, frame: Rect2, top: PackedVector2Array, bottom: PackedVector2Array, tex: Texture2D, ink: Color) -> void:
 	for i in 4:
 		var side := _side(top,bottom,i)
 		if (side[1]-side[0]).cross(side[3]-side[0])<=0.0: continue
@@ -97,7 +97,7 @@ static func pack_origin(i: int) -> Vector2:
 	return project(center.x,center.y,PACK_TOP)
 
 
-static func _tray(c: CanvasItem, frame: Rect2, item: Dictionary, remaining: int, pack: Texture2D, ink: Color) -> void:
+static func _tray(c, frame: Rect2, item: Dictionary, remaining: int, pack: Texture2D, ink: Color) -> void:
 	_face(c,frame,_plane(SHELL,RIM),Color(0.8,0.8,0.8,ink.a),Profile.STOCK.base_wrap,_corners(UNIT))
 	var printed := item.merged({"inner_pack":true},true)
 	for i in 4:
@@ -132,7 +132,7 @@ static func _tray(c: CanvasItem, frame: Rect2, item: Dictionary, remaining: int,
 			_face(c,frame,_plane(strip,RIM),Color(0.94,0.94,0.94,ink.a),Profile.STOCK.insert,_corners(uv))
 
 
-static func _cover(c: CanvasItem, frame: Rect2, style: Profile, item: Dictionary, lift: float, ink: Color) -> void:
+static func _cover(c, frame: Rect2, style: Profile, item: Dictionary, lift: float, ink: Color) -> void:
 	var outside := _lid(COVER,PAPER,lift)
 	var lip := _lid(COVER,0,lift)
 	var facing := (outside[1]-outside[0]).cross(outside[3]-outside[0])
@@ -171,7 +171,7 @@ static func _tab_point(across: float, length: float, peel: float) -> Vector2:
 	return lid_point(across,COVER.end.y+0.002+0.08*d*sin(peel*2.6),PAPER-0.116*d*cos(peel*2.6),0)
 
 
-static func _tab(c: CanvasItem, frame: Rect2, peel: float, ink: Color) -> void:
+static func _tab(c, frame: Rect2, peel: float, ink: Color) -> void:
 	var levels := [0.0,0.31,0.52,0.75,1.0]
 	var fade := 1.0-smoothstep(0.76,1.0,peel)
 	for i in levels.size()-1:
@@ -183,7 +183,7 @@ static func _tab(c: CanvasItem, frame: Rect2, peel: float, ink: Color) -> void:
 		_face(c,frame,quad,Color(ink*shade,ink.a*fade),Profile.STOCK.seal,_corners(uv))
 
 
-static func draw(c: CanvasItem, frame: Rect2, style: Profile, item: Dictionary, ink: Color, peel: float, lift: float, remaining: int, pack: Texture2D) -> void:
+static func draw(c, frame: Rect2, style: Profile, item: Dictionary, ink: Color, peel: float, lift: float, remaining: int, pack: Texture2D) -> void:
 	var foot := _plane(SHELL,0)
 	var center := _blend(foot,Vector2(0.5,0.5))
 	var core := foot.duplicate()

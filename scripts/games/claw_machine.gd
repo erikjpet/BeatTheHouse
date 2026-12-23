@@ -277,6 +277,10 @@ func surface_realtime_uses_lightweight_ui_state() -> bool: return true
 func surface_realtime_patch_preserves_host_state() -> bool: return true
 
 
+func surface_moving_state() -> PackedStringArray:
+	return ["gantry", "swing", "lever", "countdown_seconds"]
+
+
 func surface_realtime_state_patch(_run: RunState, env: Dictionary, ui: Dictionary, _state: Dictionary) -> Dictionary:
 	var m := _machine(env)
 	_advance_hook(m, _time(ui))
@@ -685,7 +689,7 @@ func cabinet_key(event: InputEventKey, env: Dictionary, canvas) -> Array:
 		var next := actions.find(focused_control) + (-1 if event.shift_pressed else 1)
 		focused_control = actions[posmod(next,actions.size())]
 		canvas.state["cabinet_focus"] = focused_control
-		canvas.queue_redraw()
+		canvas.repaint()
 		return ["focus", -1]
 	if key in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER] and not event.echo:
 		var default_id := "claw_drop" if m.phase == "aim" else ("claw_play" if m.phase == "idle" else "claw_carry")

@@ -8,15 +8,15 @@ const PAPER := Reward.PAPER
 const MARK := Color("#c1b587")
 
 
-static func caption(c: Control, rect: Rect2, value: String, pixels: int, ink: Color) -> void:
-	var font := c.get_theme_default_font()
+static func caption(c, rect: Rect2, value: String, pixels: int, ink: Color) -> void:
+	var font: Font = c.get_theme_default_font()
 	while pixels>11 and font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,pixels).x>rect.size.x:
 		pixels -= 1
-	var base := rect.get_center().y+(font.get_ascent(pixels)-font.get_descent(pixels))*0.5
+	var base: float = rect.get_center().y+(font.get_ascent(pixels)-font.get_descent(pixels))*0.5
 	c.draw_string(font,Vector2(rect.position.x,base),value,HORIZONTAL_ALIGNMENT_CENTER,rect.size.x,pixels,ink)
 
 
-static func heading(c: Control, width: float, title: String, accent: Color) -> void:
+static func heading(c, width: float, title: String, accent: Color) -> void:
 	var label_width := minf(width*0.78,c.get_theme_default_font().get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x+28)
 	var x := (width-label_width)*0.5
 	var y := 26.0
@@ -32,7 +32,7 @@ static func rail_center(extent: Vector2, index: int, count: int, active: int) ->
 	return Vector2((extent.x-(window-1)*step)*0.5+(index-first)*step,extent.y-29)
 
 
-static func _slot(c: Control, center: Vector2, number: int, filled: bool, accent: Color) -> void:
+static func _slot(c, center: Vector2, number: int, filled: bool, accent: Color) -> void:
 	var frame := Rect2(center-Vector2(20,13),Vector2(40,26))
 	c.draw_rect(frame,Color("#17352f"))
 	c.draw_rect(frame,Color(accent,0.85 if filled else 0.34),false,1)
@@ -46,7 +46,7 @@ static func shedding_packet(extent: Vector2, style, time: float, side: int) -> R
 	return packet
 
 
-static func _ticket_stack(c: Control, arena: Rect2, extent: Vector2, style, rewards: Array,
+static func _ticket_stack(c, arena: Rect2, extent: Vector2, style, rewards: Array,
 		index: int, seal: float, phase: float, cut: Tear, zoom: float) -> void:
 	var packet := Wrapper.frame_for(extent,style)
 	var packet_zoom := packet.size.y/Reward.Art.package_size(style).y
@@ -78,7 +78,7 @@ static func _ticket_stack(c: Control, arena: Rect2, extent: Vector2, style, rewa
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-static func _sleeve_pull(c: Control, source: Rect2, arena: Rect2, style, wrapper: Dictionary, tile: Reward,
+static func _sleeve_pull(c, source: Rect2, arena: Rect2, style, wrapper: Dictionary, tile: Reward,
 		phase: float, side: int, destination: Vector2, still: bool) -> void:
 	if not source.has_area(): return
 	var arrive := smoothstep(0.0, Envelope.FLAP_START, phase)
@@ -123,7 +123,7 @@ static func _sleeve_pull(c: Control, source: Rect2, arena: Rect2, style, wrapper
 	Envelope.draw(c, pocket, series, flap, opacity, tile.collectible_face.bind(c, item, display))
 
 
-static func draw(c: Control, extent: Vector2, style, series: String, rewards: Array, index: int,
+static func draw(c, extent: Vector2, style, series: String, rewards: Array, index: int,
 	phase: float, seal: float, sealed_count: int, accent: Color, inspecting: bool, wrapper: Dictionary, still: bool, cut: Tear, sleeve_side: int, quality: int) -> Rect2:
 	var w := extent.x
 	var h := extent.y
@@ -250,7 +250,7 @@ static func draw(c: Control, extent: Vector2, style, series: String, rewards: Ar
 	return pose * frame
 
 
-static func _pull_label(c: Control, label: Rect2, index: int, tile: Reward, accent: Color, compact: bool, w: float) -> void:
+static func _pull_label(c, label: Rect2, index: int, tile: Reward, accent: Color, compact: bool, w: float) -> void:
 	Reward.stub(c,label,accent.darkened(0.3))
 	var number_w := 45.0 if w<450 else 61.0
 	var split := label.position.x+number_w

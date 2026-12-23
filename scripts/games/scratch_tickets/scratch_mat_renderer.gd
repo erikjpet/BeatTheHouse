@@ -13,11 +13,11 @@ const SEAM := Color("#ae9975")
 const MUTED := Color("#685446")
 
 
-static func draw_counter(surface: Control, bounds: Rect2) -> void:
+static func draw_counter(surface, bounds: Rect2) -> void:
 	surface.draw_texture_rect(ItemArt.STOCK.counter, bounds, false)
 
 
-static func slip(surface: Control, box: bool, collection: String = "Roadside Lottery") -> void:
+static func slip(surface, box: bool, collection: String = "Roadside Lottery") -> void:
 	var paper := Rect2(30, 79 if box else 28, 258, 249 if box else 221)
 	var origin := paper.position
 	surface.draw_rect(Rect2(origin+Vector2(4, 5), paper.size), Color("#12201edb"))
@@ -33,11 +33,11 @@ static func slip(surface: Control, box: bool, collection: String = "Roadside Lot
 	surface.draw_dashed_line(origin+Vector2(18, 132), origin+Vector2(240, 132), SEAM, 1, 4)
 
 
-static func text_line(surface: Control, position: Vector2, text: String, pixels: int, color: Color) -> void:
+static func text_line(surface, position: Vector2, text: String, pixels: int, color: Color) -> void:
 	surface.draw_string(surface.get_theme_default_font(), position, text, HORIZONTAL_ALIGNMENT_LEFT, 225, pixels, color)
 
 
-static func paragraph(surface: Control, position: Vector2, text: String, pixels: int) -> void:
+static func paragraph(surface, position: Vector2, text: String, pixels: int) -> void:
 	surface.draw_multiline_string(surface.get_theme_default_font(), position, text, HORIZONTAL_ALIGNMENT_LEFT, 222, pixels, 3, MUTED)
 
 
@@ -94,7 +94,7 @@ static func focus_ticket(surface, frame: Rect2, ticket: Dictionary, rules: Strin
 				Trim.rim(surface,Model.rect_for(region,frame).grow(1),Trim.MINT)
 
 
-static func ticket_slip(surface: Control, state: Dictionary, rules: String) -> void:
+static func ticket_slip(surface, state: Dictionary, rules: String) -> void:
 	var ticket: Dictionary = state.get("scratch_ticket", {})
 	slip(surface, false,ticket.get("collection","Roadside Lottery"))
 	if ticket.is_empty():

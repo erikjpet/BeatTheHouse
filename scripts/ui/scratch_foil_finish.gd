@@ -25,15 +25,27 @@ static func _gradient(kind: String) -> GradientTexture1D:
 	return textures[kind]
 
 
-static func _light(canvas: CanvasItem, item: Dictionary, still: bool) -> float:
+static func _light(canvas, item: Dictionary, still: bool) -> float:
 	if still: return 0.48
-	if canvas.is_inside_tree() and not canvas.has_meta(&"_foil_redraw") and canvas.is_visible_in_tree() and canvas.get_window().visible:
-		canvas.set_meta(&"_foil_redraw",true)
-		canvas.get_tree().create_timer(0.05,false).timeout.connect(_redraw.bind(weakref(canvas)))
+	var ink := _painter(canvas)
+	if ink != null: ink.note_clock()
+	if not canvas is PaintLayers: keep_shining(canvas)
 	var id := str(item.get("vendor_key",item.get("copy_id",item.get("id",item.get("key",item.get("instance_id",""))))))
 	var offset := float(id.hash()%997)/997.0
 	var phase := Time.get_ticks_msec()*0.001/3.6 + offset
 	return 0.50 + 0.64*sin(TAU*phase)
+
+
+## Draws the canvas again soon, so the light keeps moving.
+static func keep_shining(canvas: CanvasItem) -> void:
+	if canvas.is_inside_tree() and not canvas.has_meta(&"_foil_redraw") and canvas.is_visible_in_tree() and canvas.get_window().visible:
+		canvas.set_meta(&"_foil_redraw",true)
+		canvas.get_tree().create_timer(0.05,false).timeout.connect(_redraw.bind(weakref(canvas)))
+
+
+## Rooms and tables draw through a painter. Other controls draw on themselves.
+static func _painter(canvas) -> PaintLayers:
+	return canvas if canvas is PaintLayers else canvas.get(&"ink")
 
 
 static func _redraw(ref: WeakRef) -> void:
@@ -44,7 +56,7 @@ static func _redraw(ref: WeakRef) -> void:
 			canvas.queue_redraw()
 
 
-static func _glaze(canvas: CanvasItem, corners: PackedVector2Array, finish: String, light: float, alpha: float) -> void:
+static func _glaze(canvas, corners: PackedVector2Array, finish: String, light: float, alpha: float) -> void:
 	var x := 0.5-(light+0.20)*1.62
 	var uvs := PackedVector2Array([Vector2(x,0.5),Vector2(x+1.62,0.5),Vector2(x+2.27,0.5),Vector2(x+0.65,0.5)])
 	canvas.draw_colored_polygon(corners,Color(1,1,1,alpha),uvs,_gradient(finish))
@@ -54,11 +66,10 @@ static func _rect_points(rect: Rect2) -> PackedVector2Array:
 	return PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
 
 
-static func ticket(canvas: CanvasItem, item: Dictionary, frame: Rect2, still: bool) -> void:
+static func ticket(canvas, item: Dictionary, frame: Rect2, still: bool) -> void:
 	if not item.get("foil",false) or not frame.has_area(): return
 	var weight := clampf(minf(frame.size.x,frame.size.y)*0.018,0.85,3)
-	var light := _light(canvas,item,still)
-	_glaze(canvas,_rect_points(frame),"prism",light,0.86)
+	_shine(canvas,still,func() -> void: _glaze(canvas,_rect_points(frame),"prism",_light(canvas,item,still),0.86))
 	canvas.draw_line(frame.position,Vector2(frame.end.x,frame.position.y),Color("#a1f1e1"),weight)
 	canvas.draw_line(Vector2(frame.position.x,frame.end.y),frame.end,Color("#cbb8f1"),weight)
 	var center := frame.position+frame.size*Vector2(0.93,0.095)
@@ -66,6 +77,13 @@ static func ticket(canvas: CanvasItem, item: Dictionary, frame: Rect2, still: bo
 	var facet := PackedVector2Array([center-Vector2(0,r),center+Vector2(r*0.75,0),center+Vector2(0,r),center-Vector2(r*0.75,0)])
 	canvas.draw_colored_polygon(facet,Color("#795b94"))
 	canvas.draw_colored_polygon(PackedVector2Array([facet[0],facet[1],facet[3]]),Color("#e3ffef"))
+
+
+## Only the moving light is painted again. The print under it can stay still.
+static func _shine(canvas, still: bool, paint: Callable) -> void:
+	var ink := null if still else _painter(canvas)
+	if ink == null: paint.call()
+	else: ink.live(paint)
 
 
 static var wrapper_masks := {}
@@ -86,26 +104,29 @@ static func _wrapper_mask(art: Texture2D) -> Texture2D:
 	return wrapper_masks[art]
 
 
-static func wrapper(canvas: CanvasItem, item: Dictionary, style: Profile, frame: Rect2, still: bool, alpha := 1.0, printed: Texture2D = null) -> void:
+static func wrapper(canvas, item: Dictionary, style: Profile, frame: Rect2, still: bool, alpha := 1.0, printed: Texture2D = null) -> void:
 	if not frame.has_area(): return
 	wrapper_piece(canvas, item, style, _rect_points(frame), _rect_points(Rect2(0,0,1,1)), still, alpha, printed)
 	if not item.get("guaranteed_foil", false) or style.seam != "pack": return
 	var band := Rect2(frame.position+frame.size*Vector2(0.04,0.845),frame.size*Vector2(0.90,0.075))
 	var texture: Texture2D = Profile.STOCK.foil_band
 	canvas.draw_texture_rect(texture,band,false,Color(1,1,1,alpha))
-	_masked_glaze(canvas, _rect_points(band), _rect_points(Rect2(0,0,1,1)), _wrapper_mask(texture), "gold", _light(canvas,item,still), alpha)
+	_shine(canvas, still, func() -> void:
+		_masked_glaze(canvas, _rect_points(band), _rect_points(Rect2(0,0,1,1)), _wrapper_mask(texture), "gold", _light(canvas,item,still), alpha))
 
 
-static func wrapper_piece(canvas: CanvasItem, item: Dictionary, style: Profile, points: PackedVector2Array,
+static func wrapper_piece(canvas, item: Dictionary, style: Profile, points: PackedVector2Array,
 		uvs: PackedVector2Array, still: bool, opacity: float, printed: Texture2D = null) -> void:
 	var finish := style.wrapper_finish
 	if finish == "matte" and style.seam == "pack" and item.get("guaranteed_foil", false): finish = "gold"
 	if finish == "matte" or opacity <= 0: return
-	_masked_glaze(canvas, points, uvs, _wrapper_mask(printed if printed != null else style.artwork), finish, _light(canvas,item,still), opacity)
+	_shine(canvas, still, func() -> void:
+		_masked_glaze(canvas, points, uvs, _wrapper_mask(printed if printed != null else style.artwork), finish, _light(canvas,item,still), opacity))
 
 
-static func _masked_glaze(canvas: CanvasItem, points: PackedVector2Array, uvs: PackedVector2Array, mask: Texture2D,
+static func _masked_glaze(canvas, points: PackedVector2Array, uvs: PackedVector2Array, mask: Texture2D,
 		finish: String, light: float, opacity: float) -> void:
+	var ink := _painter(canvas)
 	var gradient := _gradient(finish).gradient
 	var triangles := Geometry2D.triangulate_polygon(uvs)
 	var bands := gradient.offsets
@@ -124,13 +145,16 @@ static func _masked_glaze(canvas: CanvasItem, points: PackedVector2Array, uvs: P
 			for clipped: PackedVector2Array in Geometry2D.intersect_polygons(tri, strip):
 				if clipped.size() < 3: continue
 				var vertices := mapping * clipped
-				var indices := Geometry2D.triangulate_polygon(vertices)
-				if indices.is_empty(): continue
 				var colors := PackedColorArray()
 				for uv: Vector2 in clipped:
 					var t := clampf((uv.x + 0.4 * uv.y - lo) / (hi-lo),0,1)
 					var color := gradient.colors[j].lerp(gradient.colors[j+1],t)
 					color.a *= opacity
 					colors.append(color)
-				RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices,
-					vertices, colors, clipped, PackedInt32Array(), PackedFloat32Array(), mask.get_rid())
+				if ink != null:
+					ink.draw_convex(vertices, colors, clipped, mask)
+					continue
+				var indices := Geometry2D.triangulate_polygon(vertices)
+				if not indices.is_empty():
+					RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), indices,
+						vertices, colors, clipped, PackedInt32Array(), PackedFloat32Array(), mask.get_rid())

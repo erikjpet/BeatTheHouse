@@ -9,6 +9,7 @@ const Nudge := preload("res://scripts/games/slots/slot_nudge_renderer.gd")
 const Cabinet := preload("res://scripts/games/slots/slot_cabinet.gd")
 const Playfield := preload("res://scripts/games/slots/pinball/pinball_renderer.gd")
 const BUFFALO_FEATURE_SPIN_SYMBOLS := ["BUFFALO", "EAGLE", "WOLF", "HORSE", "ELK", "SUNSET", "A", "K", "Q", "J", "10"]
+const REEL_GAP := 4.0
 var reels := Rect2(107,103,556,262)
 const WHITE := Cabinet.WHITE
 const DARK := Cabinet.DARK
@@ -22,7 +23,7 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 		return false
 	var ms := roundi(s.surface_elapsed("slot_spin")*1000.0)
 	if ms < 0:
-		ms = int(state.get("slot_spin_elapsed_msec",0))
+		ms = int(s.surface_moving_value("slot_spin_elapsed_msec"))
 	var pin := _pinball_takeover_active(state)
 	var sig := {} if pin else _draw_signature(state,ms)
 	var lit := pin or (bool(sig.get("result_reveal_ready",false)) and int(state.get("slot_payout",0)) > 0)
@@ -32,7 +33,7 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 	reels = Rect2(297 if left_paytable else 107,103,556,262)
 	if cab.edition==0:
 		reels = reels.grow_individual(0,-44,0,-44)
-	cab.shell(s,pin)
+	s.surface_still("shell",func() -> void: cab.shell(s,pin),pin)
 	if state.get("slot_bonus_recovery_required",false):
 		s.surface_label_centered("SAVED BONUS",Rect2(135,168,690,48),24,GOLD)
 		s.surface_label_centered(str(state.get("slot_bonus_recovery_message","")),Rect2(135,226,690,84),16,WHITE)
@@ -43,12 +44,20 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 		Nudge.apply(sig,state,plan,ms)
 		var active: Dictionary = state.get("slot_active_bonus",{}) if state.get("slot_active_bonus_active",false) else {}
 		var wheel: bool = active.get("mode","")=="wheel"
+		# The reels and the nudge bell move. Everything around them waits.
+		var feature: int = s.surface_state_stamp("slot_active_bonus")
+		var ready: bool = sig.result_reveal_ready
+		var hit: Dictionary = sig.get("nudge_result",{})
 		if wheel:
-			_trophies(s,active)
+			s.surface_still("trophies",func() -> void: _trophies(s,active),feature)
 		else:
 			_drums(s,state,definition,ms,sig)
-		_lightbox(s,state,active,sig)
-		_console(s,state,active,sig)
+		s.surface_still("lightbox",func() -> void: _lightbox(s,state,active,sig),
+			[feature,ready,sig.get("listen",false),sig.flash if sig.get("cue",false) else -1.0,hit.get("skill_outcome",""),sig.visible_payout,
+			sig.buffalo_main_board_payload.get("visible_lock_count",0),s.surface_state_stamp("slot_bonus_total")])
+		s.surface_still("console",func() -> void: _console(s,state,active,sig),
+			[feature,ready,sig.get("nudge_live",false),sig.get("listen",false),sig.flash if sig.get("cue",false) else -1.0,hit.get("skill_outcome",""),
+			sig.strike_sec if not hit.is_empty() else 0.0])
 		_celebrate(s,ms,state,sig)
 	return true
 
@@ -71,8 +80,9 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 	var jackpot := cab.buffalo and not classic and grand>0
 	var text := "GRAND JACKPOT" if jackpot else badge
 	s.surface_label_centered_plain(text,Rect2(x+7,106,164,20),14,GOLD)
-	for i in 12:
-		cab.lamp(s,Vector2(x+12+i*14,132),2.1,GOLD,0.53+0.46*sin(cab.clock*6+i))
+	s.live(func() -> void:
+		for i in 12:
+			cab.lamp(s,Vector2(x+12+i*14,132),2.1,GOLD,0.53+0.46*sin(cab.clock*6+i)))
 	var trigger := "GOLD_TOKEN" if cab.buffalo else "PINBALL"
 	var bonus := "FREE SPINS" if cab.buffalo else "PINBALL"
 	if jackpot:
@@ -217,7 +227,8 @@ func _trophies(s, active: Dictionary) -> void:
 		cab.inset(s,r)
 		if s.surface_region_hovered(action,0):
 			s.draw_rect(r.grow(3),WHITE,false,3)
-		cab.art.draw(s,icon,Rect2(r.position+Vector2(24,9+4*sin(cab.clock*4+i)),Vector2(115,110)),r)
+		s.live(func() -> void:
+			cab.art.draw(s,icon,Rect2(r.position+Vector2(24,9+4*sin(cab.clock*4+i)),Vector2(115,110)),r))
 		s.surface_label_centered_plain(str(choice.label),Rect2(r.position+Vector2(5,127),Vector2(153,30)),16,GOLD)
 		s.surface_add_exact_hit(r,action,0)
 
@@ -226,81 +237,96 @@ func _drums(s, state: Dictionary, definition: Dictionary, ms: int, sig: Dictiona
 	var cols := int(state.get("slot_reel_count",3))
 	var rows := int(state.get("slot_row_count",1))
 	var single := rows==1
-	var gap := 4.0
+	var gap := REEL_GAP
 	var w := (reels.size.x-gap*(cols+1))/cols
 	var h := (reels.size.y-gap*(rows+1))/rows
-	var grid: Array = state.get("slot_grid",[])
-	var previous: Array = state.get("slot_previous_grid",[])
-	var strips: Array = state.get("slot_reel_strips",[])
-	var stops: Array = state.get("slot_reel_stops",[])
-	var family: String = state.get("slot_type_id","")
-	var cells: Array = state.get("slot_win_cells",[])
-	var wins := _win_cell_lookup(cells)
+	var wins := _win_cell_lookup(state.get("slot_win_cells",[]))
 	var show := not wins.is_empty() and bool(sig.result_reveal_ready)
 	var board: Dictionary = sig.buffalo_main_board_payload
-	if single:
-		_classic_trims(s)
-	cab.inset(s,reels)
+	s.surface_still("window",func() -> void:
+		if single:
+			_classic_trims(s)
+		cab.inset(s,reels))
 	for col in cols:
 		var motion: Dictionary = sig.reel_motion[col] if col<sig.reel_motion.size() else {}
 		var phase: String = motion.get("phase","settled")
-		var offset := float(motion.get("scroll_cells",0.0))
-		var first := floori(offset)
-		var x := reels.position.x+gap+col*(w+gap)
-		var drum := Rect2(x,reels.position.y+gap,w,reels.size.y-2*gap)
-		if single:
-			s.draw_rect(drum.grow(2),cab.rim)
-		cab.panel(s,drum,DARK,cab.tint.darkened(0.54))
-		var start := drum.position.y
-		for row in range(-1,rows+2):
-			var src := row+first
-			var r := Rect2(x,start+(row-(offset-first))*(h+gap),w,h)
-			var clip := r.intersection(drum)
-			if not clip.has_area():
-				continue
-			var prior_row := src + int(motion.get("travel",0))
-			var old := src<0 and prior_row>=0 and prior_row<rows and not previous.is_empty()
-			var source := previous if old else grid
-			var index := prior_row if old else src
-			var symbol := _visible_symbol(strips,stops,source,col,index,rows,true)
-			symbol = _buffalo_display_symbol(family,symbol,source,col,index,true,ms,phase!="settled")
-			var on_strip: bool = sig.get("peek",false) and col==cols-1 and not old and index>=0
-			var coin := on_strip and index==rows and (offset < float(rows-rows/2)-0.01 or phase!="settled")
-			if on_strip:
-				symbol = Token.reel_symbol(index,rows,cab.buffalo)
-			elif sig.get("hide_locks",false) and not old and index!=rows/2 and symbol in ["PINBALL","GOLD_TOKEN"]:
-				symbol = "J" if cab.buffalo else "BLANK"
-			var hit := show and wins.has(_cell_key(col,row))
-			# Roll the whole face around the lip. At rest each cell has
-			# exactly its full height, with no adjacent row peeking in.
-			var blur := float(motion.get("blur",0.0))
-			var pulse := 0.5+0.48*sin(cab.clock*6+col*0.8)
-			if coin:
-				cab.art.draw_tile(s,"",clip,1.0,pulse)
-				Nudge.draw_coin(s,cab,r,clip,symbol,sig.cue)
-			else:
-				cab.art.draw_tile(s,symbol,clip,blur,pulse)
-			if hit:
-				s.draw_rect(clip.grow(-1),GOLD,false,3)
-				s.draw_rect(clip.grow(-4),Color(WHITE,0.5+0.48*sin(cab.clock*6)),false,1)
-			elif show and board.is_empty():
-				s.draw_rect(clip,Color(DARK,0.32))
-		for side in [-1,1]:
-			var shade := Color(DARK,0.74)
-			var depth := 9 if single else 4
-			var film := Rect2(x,drum.position.y if side<0 else drum.end.y-depth,w,depth)
-			cab.panel(s,film,shade if side<0 else Color(DARK,0.0),shade if side>0 else Color(DARK,0.0))
-		if sig.get("listen",false) or not sig.get("nudge_result",{}).is_empty():
-			Nudge.drum_lights(s,cab,sig,drum,h,cols-1-col)
-		elif phase=="tease_slow_roll":
-			s.draw_rect(drum,GOLD,false,3)
-		s.draw_rect(Rect2(x+1,drum.position.y+2,2,drum.size.y-4),Color(WHITE,0.22))
+		var paint := func() -> void: _drum(s,state,ms,sig,col,motion,Vector2(w,h),wins,show)
+		if phase=="settled" and not sig.get("listen",false) and sig.get("nudge_result",{}).is_empty():
+			s.surface_still(["drum",col],paint,[show,motion.get("scroll_cells",0.0),sig.get("peek",false),sig.get("hide_locks",false),board.is_empty()])
+		else:
+			paint.call()
 	if single and not sig.get("cue",false) and sig.get("nudge_result",{}).is_empty():
 		for d in [-1,1]:
 			var p := reels.get_center()+Vector2(d*277,0)
 			s.draw_colored_polygon(PackedVector2Array([p+Vector2(0,-13),p+Vector2(-18*d,0),p+Vector2(0,13)]),Cabinet.RED)
 	if not board.is_empty():
 		_draw_buffalo_main_board_overlay(s,definition,reels,Vector2i(cols,rows),Vector2(w,h),gap,ms,cab.main,cab.second,WHITE,board)
+
+
+func _drum(s, state: Dictionary, ms: int, sig: Dictionary, col: int, motion: Dictionary, face: Vector2, wins: Dictionary, show: bool) -> void:
+	var cols := int(state.get("slot_reel_count",3))
+	var rows := int(state.get("slot_row_count",1))
+	var single := rows==1
+	var grid: Array = state.get("slot_grid",[])
+	var previous: Array = state.get("slot_previous_grid",[])
+	var strips: Array = state.get("slot_reel_strips",[])
+	var stops: Array = state.get("slot_reel_stops",[])
+	var family: String = state.get("slot_type_id","")
+	var board: Dictionary = sig.buffalo_main_board_payload
+	var phase: String = motion.get("phase","settled")
+	var offset := float(motion.get("scroll_cells",0.0))
+	var first := floori(offset)
+	var gap := REEL_GAP
+	var w := face.x
+	var h := face.y
+	var x := reels.position.x+gap+col*(w+gap)
+	var drum := Rect2(x,reels.position.y+gap,w,reels.size.y-2*gap)
+	if single:
+		s.draw_rect(drum.grow(2),cab.rim)
+	cab.panel(s,drum,DARK,cab.tint.darkened(0.54))
+	var start := drum.position.y
+	for row in range(-1,rows+2):
+		var src := row+first
+		var r := Rect2(x,start+(row-(offset-first))*(h+gap),w,h)
+		var clip := r.intersection(drum)
+		if not clip.has_area():
+			continue
+		var prior_row := src + int(motion.get("travel",0))
+		var old := src<0 and prior_row>=0 and prior_row<rows and not previous.is_empty()
+		var source := previous if old else grid
+		var index := prior_row if old else src
+		var symbol := _visible_symbol(strips,stops,source,col,index,rows,true)
+		symbol = _buffalo_display_symbol(family,symbol,source,col,index,true,ms,phase!="settled")
+		var on_strip: bool = sig.get("peek",false) and col==cols-1 and not old and index>=0
+		var coin := on_strip and index==rows and (offset < float(rows-rows/2)-0.01 or phase!="settled")
+		if on_strip:
+			symbol = Token.reel_symbol(index,rows,cab.buffalo)
+		elif sig.get("hide_locks",false) and not old and index!=rows/2 and symbol in ["PINBALL","GOLD_TOKEN"]:
+			symbol = "J" if cab.buffalo else "BLANK"
+		var hit := show and wins.has(_cell_key(col,row))
+		# Roll the whole face around the lip. At rest each cell has
+		# exactly its full height, with no adjacent row peeking in.
+		var blur := float(motion.get("blur",0.0))
+		if coin:
+			cab.art.draw_tile(s,"",clip,1.0,col*0.8)
+			Nudge.draw_coin(s,cab,r,clip,symbol,sig.cue)
+		else:
+			cab.art.draw_tile(s,symbol,clip,blur,col*0.8)
+		if hit:
+			s.draw_rect(clip.grow(-1),GOLD,false,3)
+			s.live(func() -> void: s.draw_rect(clip.grow(-4),Color(WHITE,0.5+0.48*sin(cab.clock*6)),false,1))
+		elif show and board.is_empty():
+			s.draw_rect(clip,Color(DARK,0.32))
+	for side in [-1,1]:
+		var shade := Color(DARK,0.74)
+		var depth := 9 if single else 4
+		var film := Rect2(x,drum.position.y if side<0 else drum.end.y-depth,w,depth)
+		cab.panel(s,film,shade if side<0 else Color(DARK,0.0),shade if side>0 else Color(DARK,0.0))
+	if sig.get("listen",false) or not sig.get("nudge_result",{}).is_empty():
+		Nudge.drum_lights(s,cab,sig,drum,h,cols-1-col)
+	elif phase=="tease_slow_roll":
+		s.draw_rect(drum,GOLD,false,3)
+	s.draw_rect(Rect2(x+1,drum.position.y+2,2,drum.size.y-4),Color(WHITE,0.22))
 
 
 func _classic_trims(s) -> void:
@@ -317,12 +343,15 @@ func _classic_trims(s) -> void:
 				s.draw_circle(q,5,DARK)
 			else:
 				s.draw_rect(Rect2(q-Vector2(10,8),Vector2(20,16)),DARK)
-			cab.lamp(s,q,4.0,GOLD if cab.buffalo or i%2 else cab.main,0.59+0.4*sin(cab.clock*5+side*i*0.81))
+	s.live(func() -> void:
+		for side in [-1,1]:
+			for i in 21:
+				cab.lamp(s,center+Vector2((i-10)*26,112*side),4.0,GOLD if cab.buffalo or i%2 else cab.main,0.59+0.4*sin(cab.clock*5+side*i*0.81)))
 
 
 func _draw_symbol(s, _definition: Dictionary, _family: String, symbol: String, r: Rect2, moving: bool) -> void:
 	s.draw_rect(r,cab.tint.darkened(0.5))
-	cab.art.draw_tile(s,symbol,r,0.72 if moving else 0.0,0.0)
+	cab.art.draw_tile(s,symbol,r,0.72 if moving else 0.0)
 
 
 func _celebrate(s, ms: int, state: Dictionary, sig: Dictionary) -> void:

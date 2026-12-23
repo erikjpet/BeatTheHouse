@@ -53,7 +53,7 @@ func refresh() -> void:
 	if desk.inspection.visible:
 		if lookup.has(desk.inspection.item.id): desk.inspection.update_item(lookup[desk.inspection.item.id], false)
 		else: desk.inspection.clear()
-	view.queue_redraw()
+	view.repaint()
 
 
 func _row(ticket: Dictionary, id: String, owned: bool, face: int) -> Dictionary:

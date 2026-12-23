@@ -189,20 +189,26 @@ func _reset_drunk_time_surface_clock() -> void:
 
 func apply_game_surface_time_fields(ui_state: Dictionary, real_time_msec: int = -1) -> Dictionary:
 	var now_msec := app._environment_simulation_time_msec() if real_time_msec < 0 else real_time_msec
-	var presentation_msec := now_msec
-	if app.game_surface_canvas != null and app.current_game != null:
-		var rendered_surface: Dictionary = app.game_surface_canvas.realtime_surface_state()
-		if str(rendered_surface.get("game_id", "")) == app.current_game.get_id():
-			presentation_msec = maxi(now_msec, app.game_surface_canvas.surface_presentation_time_msec())
 	var time_scale := app._current_drunk_time_scale()
 	var speed_percent := clampi(int(round(time_scale * 100.0)), int(round(RunState.DRUNK_TIME_SCALE_MIN * 100.0)), 100)
 	ui_state["surface_time_msec"] = now_msec
-	ui_state["surface_presentation_time_msec"] = presentation_msec
+	ui_state["surface_presentation_time_msec"] = presentation_time_msec(now_msec)
 	ui_state["drunk_time_scale"] = time_scale
 	ui_state["drunk_time_scale_percent"] = speed_percent
 	ui_state["drunk_world_speed_percent"] = speed_percent
 	ui_state["drunk_scaled_surface_time_msec"] = drunk_scaled_surface_time_msec(now_msec, time_scale)
 	return ui_state
+
+
+## The clock that the table's cards and chips move on. It runs ahead of the
+## simulation once that has been paused.
+func presentation_time_msec(now_msec: int) -> int:
+	if app.game_surface_canvas == null or app.current_game == null:
+		return now_msec
+	var rendered_surface: Dictionary = app.game_surface_canvas.realtime_surface_state()
+	if str(rendered_surface.get("game_id", "")) != app.current_game.get_id():
+		return now_msec
+	return maxi(now_msec, app.game_surface_canvas.surface_presentation_time_msec())
 
 
 func drunk_scaled_surface_time_msec(real_time_msec: int = -1, scale_value: float = -1.0) -> int:

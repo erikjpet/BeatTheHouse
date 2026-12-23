@@ -28,7 +28,7 @@ func _run() -> void:
 	_check_shelter_signage(library, failures)
 	_check_shelter_window(library, failures)
 	_check_reward_packs_stay_out_of_ordinary_shops(library, failures)
-	_check_web_game_script_bundle(library, failures)
+	_check_staged_runtime_catalog(failures)
 	_check_outcome_stinger_cache(failures)
 	_check_music_state_priority(failures)
 	_check_music_state_notes(failures)
@@ -460,19 +460,24 @@ func _check_outcome_stinger_cache(failures: Array[String]) -> void:
 	player.free()
 
 
-func _check_web_game_script_bundle(library: ContentLibrary, failures: Array[String]) -> void:
-	var bundle := load("res://scripts/core/web_game_script_bundle.gd") as Script
-	if bundle == null:
-		failures.append("The Web game script bundle could not load.")
+func _check_staged_runtime_catalog(failures: Array[String]) -> void:
+	var blocking := ContentLibrary.new()
+	var expected := blocking.load(false)
+	var staged := ContentLibrary.new()
+	staged.begin_content_load()
+	if staged.advance_content_load() or staged.is_fully_loaded():
+		failures.append("The staged catalog was published after reading a single pack.")
 		return
-	var retained_paths := {}
-	for script: Script in bundle.get_script_constant_map().get("SCRIPTS", []):
-		retained_paths[script.resource_path] = true
-	for game: Dictionary in library.games:
+	while not staged.advance_content_load():
+		pass
+	if not staged.is_fully_loaded() or staged._content_packs() != expected \
+			or staged.debug_soak_snapshot() != blocking.debug_soak_snapshot():
+		failures.append("The staged runtime catalog differs from the blocking load.")
+	for game: Dictionary in staged.games:
 		var module_path := str(game.get("module_path", ""))
 		var room_path := GameModuleRegistry.room_source_path(game)
-		if not retained_paths.has(module_path) or (not room_path.is_empty() and not retained_paths.has(room_path)):
-			failures.append("The Web game script bundle omits a resource for %s." % str(game.get("id", "")))
+		if not (ResourceLoader.load(module_path) is Script) or (not room_path.is_empty() and not (ResourceLoader.load(room_path) is Script)):
+			failures.append("A registered cabinet script could not be loaded: %s." % str(game.get("id", "")))
 
 
 func _check_directory(path: String, failures: Array[String]) -> int:

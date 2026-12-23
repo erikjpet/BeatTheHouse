@@ -108,6 +108,36 @@ an older save and a populated field from a new one. The [suite runner](../tests/
 starts [Travel](../tests/test_travel.gd) twice to verify a cold Continue.
 [Terminal persistence](../tests/test_terminal_persistence.gd) covers the end of a run.
 
+## Draw a frame
+
+Rooms and tables animate on every frame, but most of the picture stands still.
+[PaintLayers](../scripts/ui/paint_layers.gd) keeps the still art on the GPU, so
+a frame only sends what moved. Each canvas owns one painter called `ink` and
+passes it to its drawing code.
+
+- `still(key, stamp, paint)` paints once and keeps the result until the stamp
+  changes. Moving a still, such as a character's body, does not repaint it.
+- `live(paint)` repaints on every frame. Use it inside a still for the part
+  that moves. Painted order is always kept.
+- On a table, call `surface_still` and `live` on the canvas. A new table state
+  repaints every still. A state value that changes many times a second belongs in
+  `GameModule.surface_moving_state()`. A still that shows such a value needs
+  `surface_state_stamp(key)` in its stamp.
+- A still that reads an animation clock repaints on every frame. Forgetting to
+  mark motion costs speed but never freezes the picture. Ask
+  `surface_animation_active` or `surface_passed` when the art only needs to know
+  whether something is running or done. It then repaints once, when the answer changes.
+- Draw through `ink`. A `draw_*` call on the canvas itself lands under all kept art.
+
+The canvases still schedule every frame on their own. Keeping art changes what a
+frame costs, never whether it happens. With
+[low processor mode](../scripts/core/user_settings.gd) a screen where nothing
+moves is not drawn again.
+
+The room behind an open table keeps its view while the same people and things
+stand in it. `EnvironmentInteractionViewModel.room_signature()` decides that.
+`PixelSceneCanvas.apply_room_feedback()` passes on Heat, the clock and the last result.
+
 ## Where to make a change
 
 Follow a feature across folders. The [ticket market](../scripts/core/tickets/)

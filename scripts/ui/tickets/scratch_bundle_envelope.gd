@@ -12,7 +12,7 @@ static func pocket_on(sleeve: Rect2) -> Rect2:
 	return Rect2(sleeve.position + sleeve.size * Vector2(0.075, 0.395), sleeve.size * Vector2(0.85, 0.54))
 
 
-static func draw_back(c: CanvasItem, sleeve: Rect2, cover: Texture2D, opacity: float) -> void:
+static func draw_back(c, sleeve: Rect2, cover: Texture2D, opacity: float) -> void:
 	c.draw_texture_rect(cover, sleeve, false, Color(0.42, 0.37, 0.32, opacity))
 	var lining := Rect2(sleeve.position + sleeve.size * Vector2(0.015, 0.345), sleeve.size * Vector2(0.97, 0.635))
 	c.draw_texture_rect(STOCK.lining, lining, false, Color(0.70, 0.58, 0.46, opacity))
@@ -23,7 +23,7 @@ static func draw_back(c: CanvasItem, sleeve: Rect2, cover: Texture2D, opacity: f
 		Rect2(cover.get_size() * clip_uv.position, cover.get_size() * clip_uv.size), Color(1, 1, 1, opacity))
 
 
-static func _paper(c: CanvasItem, rect: Rect2, points: PackedVector2Array, ink: Color) -> void:
+static func _paper(c, rect: Rect2, points: PackedVector2Array, ink: Color) -> void:
 	var uv := PackedVector2Array()
 	for point in points:
 		var on_sheet := (point - rect.position) / rect.size
@@ -31,7 +31,7 @@ static func _paper(c: CanvasItem, rect: Rect2, points: PackedVector2Array, ink: 
 	c.draw_colored_polygon(points, ink, uv, STOCK.lining)
 
 
-static func draw(c: CanvasItem, rect: Rect2, series: String, lift: float, opacity: float, contents := Callable()) -> void:
+static func draw(c, rect: Rect2, series: String, lift: float, opacity: float, contents := Callable()) -> void:
 	if not rect.has_area(): return
 	var left := rect.position
 	var right := Vector2(rect.end.x, left.y)

@@ -100,7 +100,7 @@ func _update_wall() -> void:
 		_wall_panels.append(_panel(screens[slot],tile,true))
 
 
-func draw_wall(surface: Control) -> void:
+func draw_wall(surface) -> void:
 	for panel in _wall_panels: _draw_panel(surface,panel,true)
 
 
@@ -154,7 +154,7 @@ static func _panel(row: Dictionary, rect: Rect2, compact: bool) -> Dictionary:
 	return {"rect":rect,"plot":plot,"name":row.name,"last":last.y,"change":change,"low":chart.low,"high":chart.high,"chart":chart}
 
 
-static func _draw_panel(c: Control, panel: Dictionary, compact: bool) -> void:
+static func _draw_panel(c, panel: Dictionary, compact: bool) -> void:
 	var rect: Rect2 = panel.rect
 	var plot: Rect2 = panel.plot
 	var chart: Chart = panel.chart
@@ -177,5 +177,5 @@ static func _draw_panel(c: Control, panel: Dictionary, compact: bool) -> void:
 	chart.paint(c,plot,int(chart.first.x),int(chart.last.x),chart.low,chart.high)
 
 
-static func _text(c: Control, at: Vector2, value: String, pixels: int, color: Color, width: float, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+static func _text(c, at: Vector2, value: String, pixels: int, color: Color, width: float, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 	c.draw_string(ThemeDB.fallback_font,at,value,align,width,pixels,color)

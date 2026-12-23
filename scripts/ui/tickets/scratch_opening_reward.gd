@@ -46,13 +46,13 @@ func thumbnail(center := Vector2.ZERO) -> Rect2:
 	return display_frame(Rect2(center-THUMBNAIL_SIZE*0.5,THUMBNAIL_SIZE))
 
 
-func face(canvas: Control, area: Rect2) -> Rect2:
+func face(canvas, area: Rect2) -> Rect2:
 	if not print_data.has("icon"):
 		return Art.draw(canvas,print_data,area,false,still)
 	return collectible_face(canvas, area)
 
 
-func collectible_face(canvas: CanvasItem, area: Rect2, mount_opacity := 1.0) -> Rect2:
+func collectible_face(canvas, area: Rect2, mount_opacity := 1.0) -> Rect2:
 	var mount := Art.Regions.art_frame(area,Vector2.ONE)
 	canvas.draw_rect(mount,Color(Color("#232e2b"), mount_opacity))
 	canvas.draw_rect(mount.grow(-2),Color(VisualStyle.rarity_outline_color(print_data.tier), mount_opacity),false,2)
@@ -64,7 +64,7 @@ func collectible_face(canvas: CanvasItem, area: Rect2, mount_opacity := 1.0) -> 
 	return mount
 
 
-static func stub(canvas: CanvasItem, rect: Rect2, stripe: Color) -> void:
+static func stub(canvas, rect: Rect2, stripe: Color) -> void:
 	canvas.draw_rect(Rect2(rect.position+Vector2(2,4),rect.size),Color(0.02,0.06,0.05,0.55))
 	canvas.draw_rect(rect,PAPER)
 	canvas.draw_rect(Rect2(rect.position,Vector2(4,rect.size.y)),stripe)

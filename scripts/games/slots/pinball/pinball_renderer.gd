@@ -10,6 +10,8 @@ const RED := Cabinet.RED
 const BOARD := Rect2(298,76,364,364)
 const SCALE := 364.0
 const ICE := Color("#97d8ff")
+## Bumpers near each other are kept as one picture until a ball hits one.
+const PATCH := 6
 
 
 func draw(s, cab: Cabinet, active: Dictionary) -> void:
@@ -24,21 +26,16 @@ func draw(s, cab: Cabinet, active: Dictionary) -> void:
 		var age := float(view.time)-float(event.time)
 		if age>=0.0 and age<0.28:
 			hits[event.element_id] = 1.0-age/0.28
-	_field(s,cab)
-	for el in layout.get("elements",[]):
-		var hit := float(hits.get(el.id,0.0))
-		match el.type:
-			"peg","bumper":
-				_post(s,cab,el,hit)
-			"flipper":
-				var arms: Array = view.get("flipper_arms",[])
-				if arms.size()==2:
-					_bat(s,cab,el,arms[0 if int(el.side)<0 else 1])
-			_:
-				if el.has("rect"):
-					_cup(s,cab,el,hit)
-				else:
-					_switch(s,cab,el,hit)
+	s.surface_still("field",func() -> void: _field(s,cab))
+	var arms: Array = view.get("flipper_arms",[])
+	var elements: Array = layout.get("elements",[])
+	for first in range(0,elements.size(),PATCH):
+		var patch := elements.slice(first,first+PATCH)
+		var looks := [layout.get("id",""),elements.size()]
+		for el in patch:
+			var hit := float(hits.get(el.id,0.0))
+			looks.append(arms[0 if int(el.side)<0 else 1] if el.type=="flipper" and arms.size()==2 else hit)
+		s.surface_still(["patch",first],func() -> void: _elements(s,cab,patch,hits,arms),looks)
 	if live:
 		if not bool(view.get("tilted",false)):
 			s.surface_add_exact_hit(Rect2(298,335,181,79),"slot_bonus_left",0)
@@ -50,18 +47,41 @@ func draw(s, cab: Cabinet, active: Dictionary) -> void:
 				s.draw_circle(p-v*SCALE*k*0.005,6.0-k*0.67,Color(ICE,0.44-k*0.07))
 			_ball(s,p,SCALE*float(layout.get("ball_radius",0.017)),float(b.get("spin",0.0)))
 	elif not meter.is_empty() and not layout.is_empty():
-		_guide(s,layout,meter)
-		for i in 25:
-			var center := _world(Vector2(0.10+0.8*i/24.0,0.075))
-			s.surface_add_exact_hit(Rect2(center-Vector2(6,17),Vector2(12,34)),"slot_bonus_start_%02d"%i,0)
+		s.surface_still("guide",func() -> void: _guide(s,layout,meter),meter.values())
+		s.surface_still("starts",func() -> void:
+			for i in 25:
+				var center := _world(Vector2(0.10+0.8*i/24.0,0.075))
+				s.surface_add_exact_hit(Rect2(center-Vector2(6,17),Vector2(12,34)),"slot_bonus_start_%02d"%i,0))
 	for event in events:
 		var t := (float(view.time)-float(event.time))/0.6
 		if t<0 or t>=1 or int(event.award)<=0:
 			continue
 		var p := _world(event.position)-Vector2(23,19+t*26)
 		s.surface_label_centered("+%d"%int(event.award),Rect2(p,Vector2(46,18)),13,Color(GOLD,1-t*t))
-	_score(s,cab,active,view,live)
-	_controls(s,cab,active,meter,live,view)
+	var seq: Dictionary = active.get("sequencer_state",{})
+	s.surface_still("score",func() -> void: _score(s,cab,active,view,live),
+		[live,active.get("feature_total",0),active.get("balls_remaining",0),active.get("active_ball_count",0),active.get("stake",1),
+		view.get("points_per_bet",1),view.get("multiplier",1),seq.get("last_label",""),seq.get("bumper_streak",0),seq.get("locks",0),
+		seq.get("target_bank",0),seq.get("multiball",false),seq.get("super_lit",false)])
+	s.surface_still("controls",func() -> void: _controls(s,cab,active,meter,live,view),
+		[live,view.get("tilted",false),active.get("launch_angle_degrees",0),active.get("launch_power",70),active.get("launch_start"),
+		int(active.get("balls_remaining",0))>0] + ([] if live else meter.values()))
+
+
+func _elements(s, cab: Cabinet, patch: Array, hits: Dictionary, arms: Array) -> void:
+	for el in patch:
+		var hit := float(hits.get(el.id,0.0))
+		match el.type:
+			"peg","bumper":
+				_post(s,cab,el,hit)
+			"flipper":
+				if arms.size()==2:
+					_bat(s,cab,el,arms[0 if int(el.side)<0 else 1])
+			_:
+				if el.has("rect"):
+					_cup(s,cab,el,hit)
+				else:
+					_switch(s,cab,el,hit)
 
 
 func _vec(p: Variant) -> Vector2:
@@ -80,28 +100,31 @@ func _field(s, cab: Cabinet) -> void:
 	var tone := cab.main
 	if cab.edition==1:
 		# A field of chase lamps behind the two lock lanes.
-		for d in [-1,1]:
-			for i in 6:
-				var p := _world(Vector2(0.5+d*(0.025+i*0.043),0.41+i*0.03))
-				var level := 0.38+0.36*sin(cab.clock*6-i)
-				s.draw_rect(Rect2(p-Vector2(7,2),Vector2(14,4)),Color(tone,level))
-				s.draw_rect(Rect2(p-Vector2(2,7),Vector2(4,14)),Color(tone,level))
+		s.live(func() -> void:
+			for d in [-1,1]:
+				for i in 6:
+					var p := _world(Vector2(0.5+d*(0.025+i*0.043),0.41+i*0.03))
+					var level := 0.38+0.36*sin(cab.clock*6-i)
+					s.draw_rect(Rect2(p-Vector2(7,2),Vector2(14,4)),Color(tone,level))
+					s.draw_rect(Rect2(p-Vector2(2,7),Vector2(4,14)),Color(tone,level)))
 	elif cab.edition==2:
 		for i in 13:
 			var x := BOARD.position.x+10+i*28
 			s.draw_line(Vector2(x,BOARD.position.y),Vector2(x,BOARD.end.y-18),Color(tone,0.13),1)
 			var y := BOARD.position.y+8+i*27
 			s.draw_line(Vector2(BOARD.position.x,y),Vector2(BOARD.end.x,y),Color(cab.second,0.14),1)
-	for i in (10 if cab.edition==0 else 0):
-		var a := Vector2.from_angle(i*TAU/10+cab.clock*0.1)
-		s.draw_colored_polygon(PackedVector2Array([center,center+a*172,center+a.rotated(0.29)*172]),Color(tone,0.05))
+	if cab.edition==0:
+		s.live(func() -> void:
+			for i in 10:
+				var a := Vector2.from_angle(i*TAU/10+cab.clock*0.1)
+				s.draw_colored_polygon(PackedVector2Array([center,center+a*172,center+a.rotated(0.29)*172]),Color(tone,0.05)))
 	for i in 3:
 		s.draw_arc(center,105+8*i,0,TAU,48,Color(cab.second,0.14),2)
 	for d in [-1,1]:
 		var x: float = center.x+d*174
-		for i in 16:
-			var y := 89+i*20
-			cab.lamp(s,Vector2(x,y),2.6,tone,0.54+sin(i*0.53+cab.clock*5)*0.43)
+		s.live(func() -> void:
+			for i in 16:
+				cab.lamp(s,Vector2(x,89+i*20),2.6,tone,0.54+sin(i*0.53+cab.clock*5)*0.43))
 		var rail := PackedVector2Array([Vector2(x,103),Vector2(x,259),Vector2(x-d*36,306),Vector2(x-d*36,351)])
 		s.draw_polyline(rail,Color(tone,0.19),7,true)
 		s.draw_polyline(rail,Color(cab.second,0.46),1.6,true)
@@ -118,7 +141,7 @@ func _post(s, cab: Cabinet, el: Dictionary, hit: float) -> void:
 		s.draw_circle(p,r,cab.main.darkened(0.48))
 		s.draw_circle(p+Vector2.UP*2,r-2,cab.main.lerp(WHITE,hit))
 		s.draw_arc(p+Vector2.UP*2,r-5,0,TAU,26,WHITE,1.8)
-		cab.lamp(s,p+Vector2.UP*2,5,cab.second,0.66+0.33*sin(cab.clock*6+p.x))
+		s.live(func() -> void: cab.lamp(s,p+Vector2.UP*2,5,cab.second,0.66+0.33*sin(cab.clock*6+p.x)))
 	else:
 		s.draw_circle(p,r+0.8,cab.rim.darkened(0.45))
 		s.draw_circle(p+Vector2.UP,r-0.5,ICE.lerp(GOLD,hit))
@@ -134,8 +157,9 @@ func _switch(s, cab: Cabinet, el: Dictionary, hit: float) -> void:
 	s.draw_circle(p,r+2,Color(DARK,0.86))
 	s.draw_circle(p,r,c.darkened(0.71-0.53*hit))
 	s.draw_arc(p,r,0,TAU,24,c,1.7,true)
-	var angle := 2.0*cab.clock+p.x
-	s.draw_arc(p,r-3,angle,angle+2.1,12,Color(WHITE,0.62),1.5,true)
+	s.live(func() -> void:
+		var angle := 2.0*cab.clock+p.x
+		s.draw_arc(p,r-3,angle,angle+2.1,12,Color(WHITE,0.62),1.5,true))
 	var label := str(el.label)
 	if label=="SLING":
 		label = ">>" if p.x<480 else "<<"

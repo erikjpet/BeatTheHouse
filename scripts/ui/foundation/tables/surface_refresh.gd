@@ -149,7 +149,7 @@ func refresh_after_embedded_game_action(embeds_result_feedback: bool = false, ac
 	var incremental_snapshot_used := app.room_catalog.render_embedded_action_snapshot_patch()
 	if not incremental_snapshot_used:
 		app.embedded_full_snapshot_fallback_count += 1
-		app.room_catalog.render_foundation_snapshots()
+		app.room_catalog.render_foundation_snapshots({}, null, app.room_catalog.room_view_is_current())
 	if debug_enabled:
 		var snapshot_refresh_usec := Time.get_ticks_usec() - debug_stage_started_usec
 		debug_timing["refresh_snapshots"] = snapshot_refresh_usec

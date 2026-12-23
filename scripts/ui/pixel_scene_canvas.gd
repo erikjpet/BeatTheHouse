@@ -154,7 +154,11 @@ var foundation_scene_objects: Array = []
 var uses_foundation_snapshot := false
 var background_texture: Texture2D
 var use_external_background := false
-var flicker: float = 0.0
+## Room animation clock. Art that reads it while painting is redrawn each frame.
+var flicker: float = 0.0:
+	get:
+		ink.note_clock()
+		return flicker
 var observer_clock: Callable
 var room_observer: Dictionary = {}
 var table_focus_object := "":
@@ -164,7 +168,9 @@ var table_focus_object := "":
 			_invalidate_camera_target()
 var focused_game_object := "":
 	set(value):
-		focused_game_object = value
+		if focused_game_object != value:
+			focused_game_object = value
+			repaint()
 		_sync_room_names_button()
 var camera_zoom: float = 1.0
 var camera_offset: Vector2 = Vector2.ZERO
@@ -207,7 +213,10 @@ var object_animation_phase_cache: Dictionary = {}
 var actor_route_started_at_cache: Dictionary = {}
 var actor_position_receipt_cache: Dictionary = {}
 var actor_position_route_room_key := ""
-var actor_route_time := 0.0
+var actor_route_time := 0.0:
+	get:
+		ink.note_clock()
+		return actor_route_time
 var person_transits: Dictionary = {}
 var person_transit_ids: Array[String] = []
 var settled_person_objects_cache: Dictionary = {}
@@ -247,6 +256,9 @@ var scene_object_cache_rebuild_count := 0
 var object_label_layout_rebuild_count := 0
 var environment_snapshot_render_generation := 0
 
+## Every room draw call goes through this painter.
+var ink := PaintLayers.new()
+var painted_look := []
 var _scenery: VenueScenery = VenueScenery.new(self)
 var _actors: RoomActors = RoomActors.new(self)
 var _games: GameFixtures = GameFixtures.new(self)
@@ -291,7 +303,7 @@ func set_developer_placement_mode(enabled: bool) -> void:
 	_panel.refresh()
 	_invalidate_camera_target()
 	_update_camera_target_if_needed()
-	queue_redraw()
+	repaint()
 	if not enabled:
 		_placement.flush_deferred_placement_authority()
 
@@ -326,7 +338,7 @@ func set_developer_slot_placement_mode(enabled: bool) -> void:
 	_panel.refresh()
 	_invalidate_camera_target()
 	_update_camera_target_if_needed()
-	queue_redraw()
+	repaint()
 	if not enabled:
 		_placement.flush_deferred_placement_authority()
 
@@ -393,7 +405,7 @@ func set_developer_slot_family_visible(family: String, visible: bool) -> void:
 	_slot_model.invalidate_derived_caches()
 	_placement.prune_hidden_slot_selection(true)
 	_panel.refresh()
-	queue_redraw()
+	repaint()
 
 
 func set_developer_slot_show_empty_capacity(visible: bool) -> void:
@@ -411,7 +423,7 @@ func _refresh_slot_filters() -> void:
 	_panel.sync_slot_filters()
 	_placement.prune_hidden_slot_selection()
 	_panel.refresh()
-	queue_redraw()
+	repaint()
 
 
 func set_developer_slot_edit_shared_in_scenario(enabled: bool) -> void:
@@ -426,7 +438,7 @@ func set_developer_slot_edit_shared_in_scenario(enabled: bool) -> void:
 	_slot_model.invalidate_derived_caches()
 	_panel.sync_slot_filters()
 	_panel.refresh()
-	queue_redraw()
+	repaint()
 
 
 func clear_developer_placement_preview(refresh_panel: bool = true, redraw: bool = true) -> void:
@@ -450,7 +462,7 @@ func set_environment_activity_paused(paused: bool) -> void:
 		return
 	environment_activity_paused = paused
 	scene_idle_animation_redraw_accumulator = 0.0
-	queue_redraw()
+	repaint()
 
 
 func _notification(what: int) -> void:
@@ -458,7 +470,7 @@ func _notification(what: int) -> void:
 		_panel.queue_layout()
 		_invalidate_camera_target()
 		_update_camera_target_if_needed()
-		queue_redraw()
+		repaint()
 		view_geometry_changed.emit()
 	elif what == NOTIFICATION_VISIBILITY_CHANGED and is_node_ready() and is_visible_in_tree():
 		_arm_animation_heartbeat()
@@ -559,7 +571,7 @@ func attach_room_header_buttons(header: HBoxContainer) -> void:
 	room_names_button.tooltip_text = "Show names and actions around the room"
 	room_names_button.toggle_mode = true
 	header.add_child(room_names_button)
-	room_names_button.toggled.connect(func(_on: bool): queue_redraw())
+	room_names_button.toggled.connect(func(_on: bool): repaint())
 	bar_pan_row = HBoxContainer.new()
 	var pan_label := Label.new()
 	pan_label.text = "Pan"
@@ -660,9 +672,7 @@ func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	var presentation_value: Variant = foundation_snapshot.get("scenario_presentation", {})
 	scenario_presentation = presentation_value as Dictionary if typeof(presentation_value) == TYPE_DICTIONARY else {}
 	_cache_scenario_presentation()
-	suspicion_level = int(foundation_snapshot.get("suspicion_level", suspicion_level))
-	drunk_level = int(foundation_snapshot.get("drunk_level", drunk_level))
-	drunk_time_scale = clampf(float(foundation_snapshot.get("drunk_time_scale", 1.0)), DRUNK_TIME_SCALE_MIN, 1.0)
+	_take_room_feedback()
 	reduce_motion = bool(foundation_snapshot.get("reduce_motion", false))
 	drunk_effect_mode = _normalized_drunk_effect_mode(str(foundation_snapshot.get("drunk_effect_mode", drunk_effect_mode)))
 	_update_drunk_distortion_overlay()
@@ -692,8 +702,24 @@ func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	if camera_target_dirty or previous_camera_focus_source != _camera_focus_source():
 		_invalidate_camera_target()
 		_update_camera_target_if_needed()
-	queue_redraw()
+	repaint()
 	view_geometry_changed.emit()
+
+
+## A round at a table changed Heat, the clock or the last result, but nobody in
+## the room moved. Keep the room's art and update only that.
+func apply_room_feedback(feedback: Dictionary) -> void:
+	_arm_animation_heartbeat()
+	foundation_snapshot.merge(feedback, true)
+	_take_room_feedback()
+	_update_drunk_distortion_overlay()
+	queue_redraw()
+
+
+func _take_room_feedback() -> void:
+	suspicion_level = int(foundation_snapshot.get("suspicion_level", suspicion_level))
+	drunk_level = int(foundation_snapshot.get("drunk_level", drunk_level))
+	drunk_time_scale = clampf(float(foundation_snapshot.get("drunk_time_scale", 1.0)), DRUNK_TIME_SCALE_MIN, 1.0)
 
 
 func settle_person_transits() -> void:
@@ -719,7 +745,7 @@ func settle_person_transits() -> void:
 		object_data.erase("person_transit_kind")
 		object_data.erase("person_transit_settled_position")
 	_rebuild_scene_object_cache()
-	queue_redraw()
+	repaint()
 
 
 func set_small_screen_mode(enabled: bool) -> void:
@@ -730,7 +756,7 @@ func set_small_screen_mode(enabled: bool) -> void:
 	info_card_visual_object_id = ""
 	_rebuild_scene_object_cache()
 	_invalidate_camera_target()
-	queue_redraw()
+	repaint()
 	view_geometry_changed.emit()
 
 
@@ -742,7 +768,7 @@ func set_object_labels_and_borders_enabled(enabled: bool) -> void:
 	_update_object_label_accessibility()
 	_rebuild_room_marker_rects(_active_scene_objects())
 	_rebuild_object_label_rect_cache(_active_scene_objects())
-	queue_redraw()
+	repaint()
 
 
 func set_reserved_overlay_rect(global_rect: Rect2) -> bool:
@@ -751,7 +777,7 @@ func set_reserved_overlay_rect(global_rect: Rect2) -> bool:
 	reserved_overlay_global_rect = global_rect
 	_invalidate_camera_target()
 	_update_camera_target_if_needed()
-	queue_redraw()
+	repaint()
 	view_geometry_changed.emit()
 	return true
 
@@ -868,7 +894,10 @@ func set_selected_object(object_id: String, snap_to_target: bool = true) -> void
 		camera_zoom = target_camera_zoom
 		camera_offset = target_camera_offset
 		_info.snap_to_target()
-	queue_redraw()
+	if _developer_placement_mode_active():
+		repaint()
+	else:
+		queue_redraw()
 	if absf(previous_zoom - camera_zoom) > CAMERA_ZOOM_SNAP_EPSILON or previous_offset.distance_squared_to(camera_offset) > CAMERA_OFFSET_SNAP_EPSILON * CAMERA_OFFSET_SNAP_EPSILON:
 		view_geometry_changed.emit()
 
@@ -919,7 +948,7 @@ func apply_interactable_object_state_patch(object_id: String, object_state: Dict
 		patched = true
 		break
 	if patched:
-		queue_redraw()
+		repaint()
 	return patched
 
 
@@ -1139,7 +1168,7 @@ func _gui_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down"):
 		if _info.cycle_action(-1 if event.is_action_pressed("ui_up") else 1):
 			accept_event()
-			queue_redraw()
+			repaint()
 			return
 	if bar_pool_focused and event.is_action_pressed("ui_accept"):
 		_open_bar_pool()
@@ -1153,7 +1182,7 @@ func _gui_input(event: InputEvent) -> void:
 		if _info.hover_badge(motion.position):
 			_set_hovered_object(selected_object_id)
 			mouse_default_cursor_shape = Control.CURSOR_ARROW
-			queue_redraw()
+			repaint()
 			return
 		if _info.action_button_at_local_position(motion.position):
 			_set_hovered_object(selected_object_id)
@@ -1313,6 +1342,8 @@ func _process(delta: float) -> void:
 	_advance_room_guides(delta)
 	var person_transit_changed := _advance_person_transits()
 	var pool_changed := bar_interior != null and bar_interior.visible and bar_interior.advance_pool(delta)
+	if person_transit_changed:
+		ink.invalidate()
 	if pool_changed and bar_pool_view != null:
 		bar_pool_view.refresh()
 	if reduce_motion:
@@ -1348,7 +1379,7 @@ func _process(delta: float) -> void:
 		_set_hovered_object(object_id_at_local_position(bar_pointer))
 	if camera_changed or info_card_animating or was_info_animating or person_transit_changed or _scene_idle_animation_redraw_due(scaled_delta):
 		queue_redraw()
-		if bar_interior != null and bar_interior.visible:
+		if bar_interior != null and bar_interior.visible and bar_interior.modulate.a > 0.0:
 			bar_interior.moving_art.queue_redraw()
 		if bar_pool_view != null and bar_pool_view.visible and not pool_changed:
 			bar_pool_view.refresh()
@@ -1406,7 +1437,7 @@ func set_room_paint_cover(opaque: bool, city_map_open: bool) -> void:
 	opaque_cover_active = opaque
 	city_map_backing_only = city_map_open
 	_sync_bar_paint_cover()
-	queue_redraw()
+	repaint()
 
 
 func _sync_bar_paint_cover() -> void:
@@ -1487,7 +1518,7 @@ func _select_bar_pool() -> void:
 	if reduce_motion:
 		camera_zoom = target_camera_zoom
 		camera_offset = target_camera_offset
-	queue_redraw()
+	repaint()
 
 
 func _clear_bar_pool_focus() -> void:
@@ -1506,7 +1537,7 @@ func _open_bar_pool() -> void:
 		bar_pool_view.closed.connect(func():
 			if is_visible_in_tree():
 				grab_focus()
-			queue_redraw()
+			repaint()
 		)
 	bar_pointer = BarInteriorArt.NO_POINTER
 	bar_pool_view.set_bracket(bar_interior.pool_night)
@@ -1570,12 +1601,13 @@ func _enter_apartment_room(room: String) -> void:
 	if not selected_object_id.is_empty():
 		set_selected_object("", false)
 		object_focused.emit("")
-	queue_redraw()
+	repaint()
 
 
 func _update_apartment_view() -> void:
 	var art := apartment.art
 	art.cutaway = _developer_placement_mode_active()
+	apartment.covered = opaque_cover_active or (city_map_backing_only and not art.cutaway)
 	art.reduced_motion = reduce_motion
 	art.ticket_shelf = ticket_desk_mode == "Ticket Shelf"
 	art.pan_x = _visible_board_rect().position.x * ApartmentInterior.ART_SIZE.x / room_board_size.x
@@ -1626,8 +1658,8 @@ func _draw_apartment_sign(label: String, area: Rect2) -> void:
 	var plaque := Rect2(owner.get_center().x - width * 0.5, owner.position.y - 23, width, 20)
 	if not _visible_board_rect().encloses(plaque):
 		return
-	RoomObjectGuide.draw_plate(self, plaque, RoomObjectGuide.tint(true, true, VisualStyleScript.high_contrast_enabled), 1.0 if hot else 0.6, 1.0)
-	draw_string(get_theme_default_font(), plaque.position + Vector2(0, 14), label, HORIZONTAL_ALIGNMENT_CENTER, width, 12, Color.WHITE)
+	RoomObjectGuide.draw_plate(ink, plaque, RoomObjectGuide.tint(true, true, VisualStyleScript.high_contrast_enabled), 1.0 if hot else 0.6, 1.0)
+	ink.draw_string(get_theme_default_font(), plaque.position + Vector2(0, 14), label, HORIZONTAL_ALIGNMENT_CENTER, width, 12, Color.WHITE)
 
 
 func _panorama_active() -> bool:
@@ -1684,21 +1716,44 @@ func _set_bar_pan(value: float) -> void:
 
 func _draw_room_margins(room_rect: Rect2) -> void:
 	var visible_room := room_rect.intersection(Rect2(Vector2.ZERO, size))
-	draw_rect(Rect2(0, 0, size.x, visible_room.position.y), C_DARK)
-	draw_rect(Rect2(0, visible_room.end.y, size.x, size.y - visible_room.end.y), C_DARK)
-	draw_rect(Rect2(0, visible_room.position.y, visible_room.position.x, visible_room.size.y), C_DARK)
-	draw_rect(Rect2(visible_room.end.x, visible_room.position.y, size.x - visible_room.end.x, visible_room.size.y), C_DARK)
+	ink.draw_rect(Rect2(0, 0, size.x, visible_room.position.y), C_DARK)
+	ink.draw_rect(Rect2(0, visible_room.end.y, size.x, size.y - visible_room.end.y), C_DARK)
+	ink.draw_rect(Rect2(0, visible_room.position.y, visible_room.position.x, visible_room.size.y), C_DARK)
+	ink.draw_rect(Rect2(visible_room.end.x, visible_room.position.y, size.x - visible_room.end.x, visible_room.size.y), C_DARK)
+
+
+## Paints everything again, including art kept from earlier frames.
+## Call this after changing what the room shows; queue_redraw() only moves
+## what is already animating.
+func repaint() -> void:
+	ink.invalidate()
+	queue_redraw()
 
 
 func _draw() -> void:
+	ink.set_default_font(get_theme_default_font())
+	var look := [environment_id, size, background_texture, reduce_motion, small_screen_mode, VisualStyleScript.high_contrast_enabled]
+	if look != painted_look:
+		painted_look = look
+		ink.invalidate()
+	ink.begin(self, Rect2(Vector2.ZERO, size))
+	_paint_room()
+	ink.finish()
+
+
+func room_clock() -> float:
+	return flicker
+
+
+func _paint_room() -> void:
 	_info.begin_frame()
 	if opaque_cover_active or (city_map_backing_only and not _developer_placement_mode_active()):
 		# Reuse static layers while the room clock runs.
-		draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
+		ink.draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
 		if not opaque_cover_active and use_external_background and background_texture != null:
 			_scale_canvas()
-			draw_texture_rect(background_texture, Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), false)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			ink.draw_texture_rect(background_texture, Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), false)
+			ink.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		return
 	var artist_bar := bar_interior != null and bar_interior.visible
 	if artist_bar:
@@ -1706,43 +1761,57 @@ func _draw() -> void:
 		bar_interior.fit_room(room_rect)
 		_draw_room_margins(room_rect)
 	else:
-		draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
+		ink.draw_rect(Rect2(Vector2.ZERO, size), C_DARK)
 	_scale_canvas()
-	if not artist_bar and apartment == null:
-		_scenery.draw_base()
-	if artist_bar:
-		pass
-	elif apartment != null:
-		draw_texture_rect(apartment.viewport_art.get_texture(), Rect2(Vector2.ZERO, room_board_size), false)
-	elif use_external_background and background_texture != null:
-		draw_texture_rect(background_texture, Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), false)
-	else:
-		_scenery.draw_venue()
-	_draw_authored_counter_foregrounds()
-	_draw_ticket_furniture()
-	if environment_id == "punchline_back_room" and ticket_monitors != null:
-		ticket_monitors.draw_wall(self)
-	_draw_scenario_palette()
-	if apartment == null:
-		_scenery.draw_ambient_effects()
-	elif room_guides_visible():
-		_draw_apartment_guides()
-	_draw_focus_dim_overlay()
-	_draw_scene_objects()
+	# Moving actor routes reorder nothing, but their labels follow them.
+	if scene_has_live_actor_routes:
+		_rebuild_object_label_rect_cache(_active_scene_objects())
+		_rebuild_room_marker_rects(_active_scene_objects(), true)
+	ink.still("room", ticket_desk_mode, _paint_kept_room.bind(artist_bar))
+	_draw_scene_object_guides()
 	_draw_room_observer()
 	_draw_scene_outcome_highlight()
 	_draw_pressure_overlay()
 	_draw_drunk_overlay()
 	_placement.draw_slot_overlay()
 	_placement.draw_placement_outline()
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ink.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_update_drunk_distortion_protected_rects()
+
+
+## Everything here stays on the GPU until repaint(); the parts in live()
+## closures move every frame.
+func _paint_kept_room(artist_bar: bool) -> void:
+	if artist_bar:
+		pass
+	elif apartment != null:
+		ink.draw_texture_rect(apartment.viewport_art.get_texture(), Rect2(Vector2.ZERO, room_board_size), false)
+	else:
+		_scenery.draw_base()
+		if use_external_background and background_texture != null:
+			ink.draw_texture_rect(background_texture, Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), false)
+		else:
+			_scenery.draw_venue()
+	_draw_authored_counter_foregrounds()
+	if ticket_desk_mode == "Ticket Shelf":
+		ink.live(_draw_ticket_furniture)
+	if environment_id == "punchline_back_room" and ticket_monitors != null:
+		ink.live(func(): ticket_monitors.draw_wall(ink))
+	_draw_scenario_palette()
+	if apartment == null:
+		ink.live(_scenery.draw_ambient_effects)
+	else:
+		ink.live(func():
+			if room_guides_visible():
+				_draw_apartment_guides())
+	ink.live(_draw_focus_dim_overlay)
+	_draw_scene_objects()
 
 
 func _draw_scenario_palette() -> void:
 	if scenario_palette_overlay.a <= 0.0:
 		return
-	draw_rect(Rect2(Vector2.ZERO, room_board_size), scenario_palette_overlay)
+	ink.draw_rect(Rect2(Vector2.ZERO, room_board_size), scenario_palette_overlay)
 
 
 func _cache_scenario_presentation() -> void:
@@ -1766,7 +1835,7 @@ func _cache_scenario_presentation() -> void:
 
 func _scale_canvas() -> void:
 	var scale := board_base_axes * camera_zoom
-	draw_set_transform(board_base_offset + camera_offset, 0.0, scale)
+	ink.draw_set_transform(board_base_offset + camera_offset, 0.0, scale)
 
 
 func _refresh_room_projection() -> void:
@@ -1820,9 +1889,9 @@ func _draw_ticket_furniture() -> void:
 		return
 	var area := _ticket_furniture_rect()
 	if not area.has_area(): return
-	WallDisplay.draw_furniture(self, Rect2(area.position,area.size*Vector2(1,0.66)), ticket_frames, reduce_motion)
+	WallDisplay.draw_furniture(ink, Rect2(area.position,area.size*Vector2(1,0.66)), ticket_frames, reduce_motion)
 	var board := _ticket_stock_board(area)
-	TicketStorageShelf.draw_surface(self,board,ticket_pile,TicketStorageShelf.room_zoom(board,ticket_pile))
+	TicketStorageShelf.draw_surface(ink,board,ticket_pile,TicketStorageShelf.room_zoom(board,ticket_pile))
 
 
 func _draw_room_observer() -> void:
@@ -1855,15 +1924,12 @@ func _draw_interactable_light(rect: Rect2, accent: Color, selected: bool) -> voi
 	var cone_top := rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.05)
 	var left := rect.position + Vector2(rect.size.x * 0.04, rect.size.y * 0.82)
 	var right := rect.position + Vector2(rect.size.x * 0.96, rect.size.y * 0.82)
-	draw_polygon([cone_top, right, left], [Color(accent.r, accent.g, accent.b, alpha * 0.16)])
-	draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.10, rect.size.y * 0.74), Vector2(rect.size.x * 0.80, 8)), Color(accent.r, accent.g, accent.b, alpha))
+	ink.draw_polygon([cone_top, right, left], [Color(accent.r, accent.g, accent.b, alpha * 0.16)])
+	ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.10, rect.size.y * 0.74), Vector2(rect.size.x * 0.80, 8)), Color(accent.r, accent.g, accent.b, alpha))
 
 
 func _draw_scene_objects() -> void:
 	var objects := _active_scene_objects()
-	if scene_has_live_actor_routes:
-		_rebuild_object_label_rect_cache(objects)
-		_rebuild_room_marker_rects(objects, true)
 	var behind_counter := behind_counter_scene_objects_cache
 	var room_standard := room_front_scene_objects_cache
 	var room_front := room_top_scene_objects_cache
@@ -1890,8 +1956,11 @@ func _draw_scene_objects() -> void:
 			_draw_scene_object_body(object_value as Dictionary)
 		for object_value in room_front:
 			_draw_scene_object_body(object_value as Dictionary)
+
+
+func _draw_scene_object_guides() -> void:
 	_scale_canvas()
-	for object_value in objects:
+	for object_value in _active_scene_objects():
 		_draw_scene_object_adornments(object_value as Dictionary)
 	_scale_canvas()
 	if room_guides_visible():
@@ -1918,7 +1987,7 @@ func _draw_bar_objects(behind: Array, standard: Array, front: Array) -> void:
 	planes[BarInteriorArt.FurnitureDepth.CARDS].append_array(front)
 	for plane in planes.size():
 		if plane != BarInteriorArt.FurnitureDepth.BACK:
-			bar_interior.draw_furniture(self, plane)
+			ink.live(bar_interior.draw_furniture.bind(ink, plane))
 		for object_data: Dictionary in planes[plane]:
 			_draw_scene_object_body(object_data)
 
@@ -1946,7 +2015,7 @@ func _draw_apartment_objects(behind: Array, standard: Array, front: Array) -> vo
 					covers.append(cover)
 	_scale_canvas()
 	for cover in covers:
-		apartment.draw_cover(self, cover, room_board_size)
+		apartment.draw_cover(ink, cover, room_board_size)
 	visible_items.append_array(front)
 	for data: Dictionary in visible_items:
 		_draw_scene_object_body(data)
@@ -1958,9 +2027,9 @@ func _draw_room_fixture_guide(rect: Rect2, title: String, verb: String) -> void:
 		var font := get_theme_default_font()
 		var width := _draw_text_width(caption, font, 11) + 10
 		var plate := _clamp_board_rect(Rect2(Vector2(rect.get_center().x - width * 0.5, rect.position.y), Vector2(width, 17)))
-		RoomObjectGuide.draw_plate(self, plate, RoomObjectGuide.tint(true, true, VisualStyleScript.high_contrast_enabled), 0.65, room_fixture_opacity)
-		draw_string(font, plate.position + Vector2(5, 12), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Color.WHITE, room_fixture_opacity))
-	RoomObjectGuide.draw(self, _room_fixture_marker_rect(rect), true, false, VisualStyleScript.high_contrast_enabled)
+		RoomObjectGuide.draw_plate(ink, plate, RoomObjectGuide.tint(true, true, VisualStyleScript.high_contrast_enabled), 0.65, room_fixture_opacity)
+		ink.draw_string(font, plate.position + Vector2(5, 12), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(Color.WHITE, room_fixture_opacity))
+	RoomObjectGuide.draw(ink, _room_fixture_marker_rect(rect), true, false, VisualStyleScript.high_contrast_enabled)
 
 
 func _room_fixture_marker_rect(rect: Rect2) -> Rect2:
@@ -1994,6 +2063,13 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 		_draw_object_shadow(icon, false, "contact")
 		_draw_game_object_icon(object_data, icon, C_TEAL, false, bool(object_data.get("disabled", false)))
 		return
+	if object_type in ["character", "scenario_actor"]:
+		ink.live(_paint_scene_object.bind(object_data, rect, object_type, active))
+	else:
+		ink.still(object_data.get("id", ""), rect, _paint_scene_object.bind(object_data, rect, object_type, active))
+
+
+func _paint_scene_object(object_data: Dictionary, rect: Rect2, object_type: String, active: bool) -> void:
 	_draw_object_shadow(rect, active, str(object_data.get("shadow_kind", "base")))
 	if _draw_manifest_specific_object(rect, object_data, active):
 		return
@@ -2016,7 +2092,7 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 		"drink":
 			_props.draw_drink_prop(rect, active)
 		"sal_ticket_machine":
-			ScratchTicketRoomPropScript.draw(self, rect, object_data, C_AMBER, active, false, flicker)
+			ScratchTicketRoomPropScript.draw(ink, rect, object_data, C_AMBER, active, false, room_clock)
 		"sal_trade_table":
 			pass
 		"home_console":
@@ -2029,36 +2105,36 @@ func _draw_home_practice_console(rect: Rect2, active: bool) -> void:
 	var accent := C_YELLOW if active else C_CYAN
 	var television := Rect2(rect.position, Vector2(rect.size.x * 0.66, rect.size.y * 0.83))
 	var screen := Rect2(television.position + Vector2(5, 5), Vector2(television.size.x * 0.75, television.size.y - 11))
-	draw_rect(television, Color("#302b38"))
-	draw_rect(television.grow(-2), Color("#736474"), false, 2)
-	draw_rect(screen.grow(2), Color("#100e1c"))
-	draw_rect(screen, Color("#102737"))
-	draw_rect(Rect2(screen.position + Vector2(3, 3), Vector2(screen.size.x - 6, 2)), Color(accent, 0.35))
+	ink.draw_rect(television, Color("#302b38"))
+	ink.draw_rect(television.grow(-2), Color("#736474"), false, 2)
+	ink.draw_rect(screen.grow(2), Color("#100e1c"))
+	ink.draw_rect(screen, Color("#102737"))
+	ink.draw_rect(Rect2(screen.position + Vector2(3, 3), Vector2(screen.size.x - 6, 2)), Color(accent, 0.35))
 	for index in range(1, 5):
 		var band_y := screen.position.y + screen.size.y * float(index) / 5.0
-		draw_line(Vector2(screen.position.x + 2, band_y), Vector2(screen.end.x - 2, band_y), Color(accent, 0.10), 1)
+		ink.draw_line(Vector2(screen.position.x + 2, band_y), Vector2(screen.end.x - 2, band_y), Color(accent, 0.10), 1)
 	_neon_text("BTH", screen.position + Vector2(7, screen.size.y * 0.65), 12, accent)
 	var knob_x := television.end.x - television.size.x * 0.10
-	draw_circle(Vector2(knob_x, television.position.y + television.size.y * 0.28), 3, Color("#b6a28e"))
-	draw_circle(Vector2(knob_x, television.position.y + television.size.y * 0.52), 3, Color("#b6a28e"))
+	ink.draw_circle(Vector2(knob_x, television.position.y + television.size.y * 0.28), 3, Color("#b6a28e"))
+	ink.draw_circle(Vector2(knob_x, television.position.y + television.size.y * 0.52), 3, Color("#b6a28e"))
 	for index in range(3):
-		draw_rect(Rect2(knob_x - 4, television.end.y - 12 + index * 3, 8, 1), Color("#171321"))
-	draw_rect(Rect2(television.position.x + 7, television.end.y, television.size.x - 14, 3), Color("#241c2b"))
+		ink.draw_rect(Rect2(knob_x - 4, television.end.y - 12 + index * 3, 8, 1), Color("#171321"))
+	ink.draw_rect(Rect2(television.position.x + 7, television.end.y, television.size.x - 14, 3), Color("#241c2b"))
 	var console := Rect2(rect.position + Vector2(rect.size.x * 0.72, rect.size.y * 0.50), Vector2(rect.size.x * 0.28, rect.size.y * 0.27))
-	draw_line(Vector2(television.end.x, television.end.y - 5), console.position + Vector2(4, 3), Color("#0d0b17"), 2)
-	draw_rect(console, Color("#96858f"))
-	draw_rect(Rect2(console.position + Vector2(3, 3), Vector2(console.size.x - 6, 3)), Color("#302b38"))
-	draw_rect(Rect2(console.position + Vector2(3, console.size.y - 5), Vector2(4, 2)), C_PINK)
-	draw_rect(Rect2(console.position + Vector2(console.size.x * 0.53, -4), Vector2(console.size.x * 0.30, 5)), Color("#494150"))
+	ink.draw_line(Vector2(television.end.x, television.end.y - 5), console.position + Vector2(4, 3), Color("#0d0b17"), 2)
+	ink.draw_rect(console, Color("#96858f"))
+	ink.draw_rect(Rect2(console.position + Vector2(3, 3), Vector2(console.size.x - 6, 3)), Color("#302b38"))
+	ink.draw_rect(Rect2(console.position + Vector2(3, console.size.y - 5), Vector2(4, 2)), C_PINK)
+	ink.draw_rect(Rect2(console.position + Vector2(console.size.x * 0.53, -4), Vector2(console.size.x * 0.30, 5)), Color("#494150"))
 	var pad := Rect2(rect.position + Vector2(rect.size.x * 0.75, rect.size.y * 0.84), Vector2(rect.size.x * 0.23, rect.size.y * 0.14))
-	draw_line(console.position + Vector2(console.size.x * 0.7, console.size.y), pad.position + Vector2(8, 1), Color("#0d0b17"), 2)
-	draw_rect(pad, Color("#6b6072"))
-	draw_rect(Rect2(pad.position + Vector2(4, 2), Vector2(6, 2)), Color("#181522"))
-	draw_rect(Rect2(pad.position + Vector2(6, 0), Vector2(2, 6)), Color("#181522"))
-	draw_circle(pad.position + Vector2(pad.size.x - 9, 3), 2, C_PINK)
-	draw_circle(pad.position + Vector2(pad.size.x - 4, 3), 2, C_ORANGE)
+	ink.draw_line(console.position + Vector2(console.size.x * 0.7, console.size.y), pad.position + Vector2(8, 1), Color("#0d0b17"), 2)
+	ink.draw_rect(pad, Color("#6b6072"))
+	ink.draw_rect(Rect2(pad.position + Vector2(4, 2), Vector2(6, 2)), Color("#181522"))
+	ink.draw_rect(Rect2(pad.position + Vector2(6, 0), Vector2(2, 6)), Color("#181522"))
+	ink.draw_circle(pad.position + Vector2(pad.size.x - 9, 3), 2, C_PINK)
+	ink.draw_circle(pad.position + Vector2(pad.size.x - 4, 3), 2, C_ORANGE)
 	if active:
-		draw_rect(television.grow(1), Color(accent, 0.60), false, 1)
+		ink.draw_rect(television.grow(1), Color(accent, 0.60), false, 1)
 
 
 func _draw_manifest_specific_object(rect: Rect2, object_data: Dictionary, active: bool) -> bool:
@@ -2070,17 +2146,17 @@ func _draw_manifest_specific_object(rect: Rect2, object_data: Dictionary, active
 	if render_key == "fixed_host_linda":
 		_actors.draw_linda_cage_silhouette(feet)
 		if active:
-			draw_rect(rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.34), false, 2.0)
+			ink.draw_rect(rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.34), false, 2.0)
 		return true
 	if render_key == "grand_rourke":
 		_actors.draw_named_character("rourke", feet, clampf(rect.size.y / 80.0, 0.58, 1.15), "pit_boss", str(metadata.get("facing", "right")))
 		if active:
-			draw_rect(rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.34), false, 2.0)
+			ink.draw_rect(rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.34), false, 2.0)
 		return true
 	if render_key == "grand_rival":
 		_actors.draw_rival_cheater(metadata, feet)
 		if active:
-			draw_rect(rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.34), false, 2.0)
+			ink.draw_rect(rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.34), false, 2.0)
 		return true
 
 	var character_id := ""
@@ -2134,7 +2210,7 @@ func _draw_manifest_specific_object(rect: Rect2, object_data: Dictionary, active
 	if not character_id.is_empty():
 		_actors.draw_named_character(character_id, feet, clampf(rect.size.y / 80.0, 0.48, 1.15), character_role, str(metadata.get("facing", "right")))
 		if active:
-			draw_rect(rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.34), false, 2.0)
+			ink.draw_rect(rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.34), false, 2.0)
 		return true
 	match render_key:
 		"jazz_musician_sax", "jazz_musician_cello", "jazz_musician_drummer":
@@ -2142,22 +2218,22 @@ func _draw_manifest_specific_object(rect: Rect2, object_data: Dictionary, active
 			var scale_value := clampf(rect.size.y / 88.0, 0.48, 1.15)
 			_actors.draw_jazz_player(Vector2(rect.get_center().x, rect.end.y - 2.0), scale_value, instrument)
 			if active:
-				draw_rect(rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.34), false, 2.0)
+				ink.draw_rect(rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.34), false, 2.0)
 			return true
 		"jazz_tip_jar":
 			var jar := Rect2(
 				rect.position + Vector2(rect.size.x * 0.30, rect.size.y * 0.22),
 				Vector2(rect.size.x * 0.40, rect.size.y * 0.58)
 			)
-			draw_rect(jar, Color("#21131a"))
-			draw_rect(jar, C_AMBER if active else C_CYAN, false, 2.0)
-			draw_rect(Rect2(jar.position + Vector2(jar.size.x * 0.12, -3.0), Vector2(jar.size.x * 0.76, 4.0)), C_SOFT)
+			ink.draw_rect(jar, Color("#21131a"))
+			ink.draw_rect(jar, C_AMBER if active else C_CYAN, false, 2.0)
+			ink.draw_rect(Rect2(jar.position + Vector2(jar.size.x * 0.12, -3.0), Vector2(jar.size.x * 0.76, 4.0)), C_SOFT)
 			_neon_text("TIP", jar.position + Vector2(2.0, jar.size.y * 0.62), 8, C_YELLOW)
 			return true
 		"jazz_band_stage":
 			var mark := Rect2(rect.position + Vector2(rect.size.x * 0.08, rect.size.y * 0.58), Vector2(rect.size.x * 0.84, maxf(5.0, rect.size.y * 0.18)))
-			draw_rect(mark, Color(C_AMBER.r, C_AMBER.g, C_AMBER.b, 0.20 if not active else 0.38))
-			draw_line(mark.position, Vector2(mark.end.x, mark.position.y), C_AMBER, 2.0)
+			ink.draw_rect(mark, Color(C_AMBER.r, C_AMBER.g, C_AMBER.b, 0.20 if not active else 0.38))
+			ink.draw_line(mark.position, Vector2(mark.end.x, mark.position.y), C_AMBER, 2.0)
 			return true
 	return false
 
@@ -2419,7 +2495,7 @@ func _advance_room_guides(delta: float) -> void:
 			if room_unlock_time[id] <= 0.0:
 				room_unlock_time.erase(id)
 				if reduce_motion:
-					queue_redraw()
+					repaint()
 
 
 func showing_room_names() -> bool:
@@ -2525,15 +2601,15 @@ func _draw_room_caption(id: String) -> void:
 	if room_unlock_time.has(id) and not reduce_motion:
 		var elapsed := ROOM_UNLOCK_SECONDS - float(room_unlock_time[id])
 		emphasis = maxf(emphasis, 0.5 - 0.5 * cos(minf(elapsed, 1.0) * TAU))
-	RoomObjectGuide.draw_plate(self, rect, color, emphasis, opacity)
+	RoomObjectGuide.draw_plate(ink, rect, color, emphasis, opacity)
 	var font := get_theme_default_font()
-	draw_string(font, baseline, caption.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(Color.WHITE, opacity))
+	ink.draw_string(font, baseline, caption.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(Color.WHITE, opacity))
 	if rect == caption.rect:
 		var hint_at := baseline + Vector2(0, font_size + 2)
 		var mix := readiness if not str(caption.old_hint).is_empty() else 1.0
 		if mix < 1.0:
-			draw_string(font, hint_at, caption.old_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, opacity * (1.0 - mix)))
-		draw_string(font, hint_at, caption.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, opacity * mix))
+			ink.draw_string(font, hint_at, caption.old_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, opacity * (1.0 - mix)))
+		ink.draw_string(font, hint_at, caption.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, opacity * mix))
 
 
 func room_guides_visible() -> bool:
@@ -2567,13 +2643,13 @@ func _draw_scene_object_adornments(object_data: Dictionary) -> void:
 		color.a *= strength
 		for corner: Vector2 in [frame.position, frame.end]:
 			var inward := 1.0 if corner == frame.position else -1.0
-			draw_line(corner, corner + Vector2(6 * inward, 0), color, 1.0)
-			draw_line(corner, corner + Vector2(0, 6 * inward), color, 1.0)
-	RoomObjectGuide.draw(self, mark, actionable, false, VisualStyleScript.high_contrast_enabled, 1.0, _room_readiness(object_id, actionable))
+			ink.draw_line(corner, corner + Vector2(6 * inward, 0), color, 1.0)
+			ink.draw_line(corner, corner + Vector2(0, 6 * inward), color, 1.0)
+	RoomObjectGuide.draw(ink, mark, actionable, false, VisualStyleScript.high_contrast_enabled, 1.0, _room_readiness(object_id, actionable))
 
 
 func _draw_scenario_prop(rect: Rect2, object_data: Dictionary, active: bool) -> void:
-	if QueenPublicBarriers.draw(self, rect, object_data, VisualStyleScript.high_contrast_enabled):
+	if QueenPublicBarriers.draw(ink, rect, object_data, VisualStyleScript.high_contrast_enabled):
 		return
 	var role := str(object_data.get("role", "prop"))
 	var accent := C_ORANGE if role == "obstacle" else C_PURPLE_2 if role == "exit" else C_CYAN_2
@@ -2582,7 +2658,7 @@ func _draw_scenario_prop(rect: Rect2, object_data: Dictionary, active: bool) -> 
 		var mark := "!" if role == "obstacle" else ">"
 		_neon_text(mark, rect.position + Vector2(5.0, 14.0), 12, C_WHITE)
 	if not str(object_data.get("state", "")).is_empty():
-		draw_line(rect.position + Vector2(8.0, rect.size.y - 9.0), rect.end - Vector2(8.0, 9.0), accent, 3.0)
+		ink.draw_line(rect.position + Vector2(8.0, rect.size.y - 9.0), rect.end - Vector2(8.0, 9.0), accent, 3.0)
 		_props.draw_public_prop_state_marker(rect, object_data)
 
 
@@ -2597,7 +2673,7 @@ func _object_info_reveal_opacity() -> float:
 func _draw_focus_dim_overlay() -> void:
 	if not camera_focus_active or not table_focus_object.is_empty():
 		return
-	draw_rect(Rect2(Vector2.ZERO, room_board_size), Color(0.0, 0.0, 0.0, 0.24))
+	ink.draw_rect(Rect2(Vector2.ZERO, room_board_size), Color(0.0, 0.0, 0.0, 0.24))
 	var selected_object := _scene_object(selected_object_id)
 	if selected_object.is_empty():
 		return
@@ -4428,10 +4504,10 @@ func _draw_object_shadow(rect: Rect2, selected: bool, shadow_kind: String) -> vo
 	var glow := C_YELLOW if selected else C_CYAN
 	var shadow_y := rect.end.y - (3.0 if shadow_kind in ["feet", "contact"] else 7.0)
 	var shadow_height := 3.0 if shadow_kind == "contact" else 6.0
-	draw_rect(Rect2(Vector2(rect.position.x + rect.size.x * 0.15, shadow_y), Vector2(rect.size.x * 0.7, shadow_height)), Color(0.0, 0.0, 0.0, 0.42))
-	draw_rect(Rect2(Vector2(rect.position.x + rect.size.x * 0.22, shadow_y + shadow_height), Vector2(rect.size.x * 0.56, 2)), Color(glow.r, glow.g, glow.b, 0.18))
+	ink.draw_rect(Rect2(Vector2(rect.position.x + rect.size.x * 0.15, shadow_y), Vector2(rect.size.x * 0.7, shadow_height)), Color(0.0, 0.0, 0.0, 0.42))
+	ink.draw_rect(Rect2(Vector2(rect.position.x + rect.size.x * 0.22, shadow_y + shadow_height), Vector2(rect.size.x * 0.56, 2)), Color(glow.r, glow.g, glow.b, 0.18))
 	if selected:
-		draw_rect(Rect2(Vector2(rect.position.x + rect.size.x * 0.08, shadow_y - 4.0), Vector2(rect.size.x * 0.84, 4)), Color(glow.r, glow.g, glow.b, 0.32))
+		ink.draw_rect(Rect2(Vector2(rect.position.x + rect.size.x * 0.08, shadow_y - 4.0), Vector2(rect.size.x * 0.84, 4)), Color(glow.r, glow.g, glow.b, 0.32))
 
 
 func _draw_room_foreground_occluders(behind_counter_objects: Array) -> void:
@@ -4475,68 +4551,68 @@ func _draw_counter_foreground_art(counter: Dictionary) -> bool:
 		return false
 	match art_id:
 		"corner_store_register":
-			draw_rect(front, Color("#20203c"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_CYAN, 3.0)
+			ink.draw_rect(front, Color("#20203c"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_CYAN, 3.0)
 			for x in range(int(front.position.x) + 20, int(front.end.x) - 12, 38):
-				draw_rect(Rect2(x, front.position.y + 10, 28, maxf(4.0, front.size.y - 20.0)), C_AMBER.darkened(0.18))
+				ink.draw_rect(Rect2(x, front.position.y + 10, 28, maxf(4.0, front.size.y - 20.0)), C_AMBER.darkened(0.18))
 		"back_alley_crate_display":
-			draw_rect(front, Color("#4a2d1f"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.18), 3.0)
+			ink.draw_rect(front, Color("#4a2d1f"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.18), 3.0)
 			for x in range(int(front.position.x) + 8, int(front.end.x), 42):
-				draw_line(Vector2(x, front.position.y + 5), Vector2(x + 24, front.end.y - 5), Color("#2a1812"), 3.0)
+				ink.draw_line(Vector2(x, front.position.y + 5), Vector2(x + 24, front.end.y - 5), Color("#2a1812"), 3.0)
 		"motel_merchandise_counter", "motel_lobby_table":
-			draw_rect(front, Color("#18161f"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_PINK.darkened(0.30), 3.0)
-			draw_line(front.position + Vector2(8, front.size.y - 7), front.end - Vector2(8, 7), Color("#0e0c14"), 3.0)
+			ink.draw_rect(front, Color("#18161f"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_PINK.darkened(0.30), 3.0)
+			ink.draw_line(front.position + Vector2(8, front.size.y - 7), front.end - Vector2(8, 7), Color("#0e0c14"), 3.0)
 		"bar_main_counter":
-			draw_rect(front, Color("#3a1c16"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.12), 4.0)
+			ink.draw_rect(front, Color("#3a1c16"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.12), 4.0)
 			for x in range(int(front.position.x) + 24, int(front.end.x), 80):
-				draw_line(Vector2(x, front.position.y + 8), Vector2(x + 18, front.end.y - 8), Color("#24100d"), 3.0)
+				ink.draw_line(Vector2(x, front.position.y + 8), Vector2(x + 18, front.end.y - 8), Color("#24100d"), 3.0)
 		"gas_station_staff_window":
-			draw_rect(front, Color("#493116"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.22), 2.0)
+			ink.draw_rect(front, Color("#493116"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.22), 2.0)
 		"punchline_right_table":
-			draw_rect(front, Color("#123c30"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), Color("#187452"), 4.0)
-			draw_line(front.position + Vector2(12, front.size.y - 8), front.end - Vector2(12, 8), Color("#0b2b22"), 3.0)
+			ink.draw_rect(front, Color("#123c30"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), Color("#187452"), 4.0)
+			ink.draw_line(front.position + Vector2(12, front.size.y - 8), front.end - Vector2(12, 8), Color("#0b2b22"), 3.0)
 		"jazz_bar":
-			draw_rect(front, Color("#3b1f15"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER, 3.0)
+			ink.draw_rect(front, Color("#3b1f15"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER, 3.0)
 			for x in range(int(front.position.x) + 16, int(front.end.x), 44):
-				draw_rect(Rect2(x, front.position.y + 10, 26, maxf(3.0, front.size.y - 18.0)), Color("#21100d"))
+				ink.draw_rect(Rect2(x, front.position.y + 10, 26, maxf(3.0, front.size.y - 18.0)), Color("#21100d"))
 		"kitty_champagne_bar":
-			draw_rect(front, Color("#3a1932"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_PINK, 3.0)
+			ink.draw_rect(front, Color("#3a1932"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_PINK, 3.0)
 			for x in range(int(front.position.x) + 18, int(front.end.x), 48):
-				draw_circle(Vector2(x, front.position.y + front.size.y * 0.56), 4.0, C_YELLOW.darkened(0.10))
+				ink.draw_circle(Vector2(x, front.position.y + front.size.y * 0.56), 4.0, C_YELLOW.darkened(0.10))
 		"delta_right_table":
-			draw_rect(front, Color("#362319"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER, 4.0)
-			draw_line(front.position + Vector2(10, front.size.y - 9), front.end - Vector2(10, 9), Color("#21150f"), 3.0)
+			ink.draw_rect(front, Color("#362319"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER, 4.0)
+			ink.draw_line(front.position + Vector2(10, front.size.y - 9), front.end - Vector2(10, 9), Color("#21150f"), 3.0)
 		"beach_towel_stall":
-			draw_rect(front, Color("#6b4327"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_YELLOW.darkened(0.16), 3.0)
+			ink.draw_rect(front, Color("#6b4327"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_YELLOW.darkened(0.16), 3.0)
 			for x in range(int(front.position.x) + 12, int(front.end.x), 34):
-				draw_rect(Rect2(x, front.position.y + 8, 20, maxf(4.0, front.size.y - 16.0)), _cycle_color(x).darkened(0.25))
+				ink.draw_rect(Rect2(x, front.position.y + 8, 20, maxf(4.0, front.size.y - 16.0)), _cycle_color(x).darkened(0.25))
 		"pawn_counter", "pawn_estate_shelf":
-			draw_rect(front, Color("#4a2d1f"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.20), 3.0)
-			draw_line(front.position + Vector2(8, front.size.y - 6), front.end - Vector2(8, 6), Color("#241717"), 2.0)
+			ink.draw_rect(front, Color("#4a2d1f"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.20), 3.0)
+			ink.draw_line(front.position + Vector2(8, front.size.y - 6), front.end - Vector2(8, 6), Color("#241717"), 2.0)
 		"grand_host_station":
-			draw_rect(front, Color("#171225"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.18), 3.0)
-			draw_line(front.position + Vector2(8, front.size.y - 5), front.end - Vector2(8, 5), Color("#090914"), 2.0)
+			ink.draw_rect(front, Color("#171225"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.18), 3.0)
+			ink.draw_line(front.position + Vector2(8, front.size.y - 5), front.end - Vector2(8, 5), Color("#090914"), 2.0)
 		"grand_table_left", "grand_table_right":
-			draw_rect(front, Color("#123f30"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.10), 4.0)
-			draw_line(front.position + Vector2(20, front.size.y - 8), front.end - Vector2(20, 8), Color("#08231c"), 3.0)
+			ink.draw_rect(front, Color("#123f30"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_AMBER.darkened(0.10), 4.0)
+			ink.draw_line(front.position + Vector2(20, front.size.y - 8), front.end - Vector2(20, 8), Color("#08231c"), 3.0)
 		"grand_cage_teller_counter":
-			draw_rect(front, Color("#2b1a25"))
-			draw_line(front.position, Vector2(front.end.x, front.position.y), C_CYAN.darkened(0.24), 4.0)
+			ink.draw_rect(front, Color("#2b1a25"))
+			ink.draw_line(front.position, Vector2(front.end.x, front.position.y), C_CYAN.darkened(0.24), 4.0)
 			for tray_x in range(int(front.position.x) + 44, int(front.end.x) - 72, 112):
-				draw_rect(Rect2(tray_x, front.position.y + 20, 72, 15), Color("#11131d"))
-				draw_rect(Rect2(tray_x + 8, front.position.y + 23, 56, 5), C_AMBER.darkened(0.30))
+				ink.draw_rect(Rect2(tray_x, front.position.y + 20, 72, 15), Color("#11131d"))
+				ink.draw_rect(Rect2(tray_x + 8, front.position.y + 23, 56, 5), C_AMBER.darkened(0.30))
 		_:
 			return false
 	return true
@@ -4570,7 +4646,7 @@ func _draw_selected_object_frame(rect: Rect2, object_data: Dictionary) -> void:
 	var frame := _clamp_board_rect(rect.grow(5.0))
 	var phase := _object_animation_phase(object_data)
 	var pulse := 0.30 + absf(sin(flicker * 4.8 + phase)) * 0.36
-	VisualStyleScript.draw_object_focus(self,frame,pulse)
+	VisualStyleScript.draw_object_focus(ink,frame,pulse)
 
 
 func _draw_object_label(rect: Rect2, label: String, object_type: String, disabled: bool, active: bool, object_data: Dictionary = {}) -> void:
@@ -4590,10 +4666,10 @@ func _draw_object_label(rect: Rect2, label: String, object_type: String, disable
 	var lines := _object_label_lines(text, font, OBJECT_LABEL_FONT_SIZE, text_width)
 	for index in range(mini(2, lines.size())):
 		var text_pos := label_rect.position + Vector2(OBJECT_LABEL_TEXT_PADDING_X, OBJECT_LABEL_BASELINE_Y + float(index) * OBJECT_LABEL_LINE_HEIGHT)
-		draw_string(font, text_pos + Vector2(1.0, 1.0), lines[index], HORIZONTAL_ALIGNMENT_CENTER, text_width, OBJECT_LABEL_FONT_SIZE, Color(0.0, 0.0, 0.0, 0.80 if active else 0.58))
-		draw_string(font, text_pos, lines[index], HORIZONTAL_ALIGNMENT_CENTER, text_width, OBJECT_LABEL_FONT_SIZE, Color(color.r, color.g, color.b, alpha))
+		ink.draw_string(font, text_pos + Vector2(1.0, 1.0), lines[index], HORIZONTAL_ALIGNMENT_CENTER, text_width, OBJECT_LABEL_FONT_SIZE, Color(0.0, 0.0, 0.0, 0.80 if active else 0.58))
+		ink.draw_string(font, text_pos, lines[index], HORIZONTAL_ALIGNMENT_CENTER, text_width, OBJECT_LABEL_FONT_SIZE, Color(color.r, color.g, color.b, alpha))
 	var rule_y := label_rect.end.y - 1.0 if label_rect.get_center().y < rect.get_center().y else label_rect.position.y + 1.0
-	draw_line(
+	ink.draw_line(
 		Vector2(label_rect.position.x + 8.0, rule_y),
 		Vector2(label_rect.end.x - 8.0, rule_y),
 		Color(color.r, color.g, color.b, alpha * (0.28 if active else 0.10)),
@@ -4608,8 +4684,8 @@ func _centered_icon_rect(rect: Rect2, size: float, offset: Vector2 = Vector2.ZER
 
 func _draw_prop_underlight(rect: Rect2, color: Color, alpha: float) -> void:
 	var base := rect.position + Vector2(rect.size.x * 0.5, rect.size.y * 0.86)
-	draw_circle(base, rect.size.x * 0.34, Color(color.r, color.g, color.b, alpha * 0.12))
-	draw_rect(Rect2(base + Vector2(-rect.size.x * 0.28, -2), Vector2(rect.size.x * 0.56, 4)), Color(color.r, color.g, color.b, alpha * 0.34))
+	ink.draw_circle(base, rect.size.x * 0.34, Color(color.r, color.g, color.b, alpha * 0.12))
+	ink.draw_rect(Rect2(base + Vector2(-rect.size.x * 0.28, -2), Vector2(rect.size.x * 0.56, 4)), Color(color.r, color.g, color.b, alpha * 0.34))
 
 
 func _draw_prop_glints(rect: Rect2, color: Color, alpha: float) -> void:
@@ -4619,8 +4695,8 @@ func _draw_prop_glints(rect: Rect2, color: Color, alpha: float) -> void:
 		rect.position + Vector2(rect.size.x * 0.50, rect.size.y * 0.70),
 	]
 	for point in points:
-		draw_circle(point, 2.0, Color(color.r, color.g, color.b, alpha * 0.78))
-		draw_circle(point, 5.0, Color(color.r, color.g, color.b, alpha * 0.12))
+		ink.draw_circle(point, 2.0, Color(color.r, color.g, color.b, alpha * 0.78))
+		ink.draw_circle(point, 5.0, Color(color.r, color.g, color.b, alpha * 0.12))
 
 
 func _draw_live_texture_icon(texture: Texture2D, icon_rect: Rect2, object_data: Dictionary, accent: Color, selected: bool, disabled: bool = false) -> void:
@@ -4631,10 +4707,10 @@ func _draw_live_texture_icon(texture: Texture2D, icon_rect: Rect2, object_data: 
 	_draw_live_icon_backdrop(live_rect, accent, phase, selected, disabled)
 	if _icon_glitch_active(phase) and not disabled:
 		var glitch_rect := Rect2(live_rect.position + Vector2(2.0, 0.0), live_rect.size)
-		draw_texture_rect(texture, glitch_rect, false, Color(C_PINK.r, C_PINK.g, C_PINK.b, 0.28))
+		ink.draw_texture_rect(texture, glitch_rect, false, Color(C_PINK.r, C_PINK.g, C_PINK.b, 0.28))
 		glitch_rect.position += Vector2(-4.0, 1.0)
-		draw_texture_rect(texture, glitch_rect, false, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.22))
-	draw_texture_rect(texture, live_rect, false, Color(1.0, 1.0, 1.0, opacity))
+		ink.draw_texture_rect(texture, glitch_rect, false, Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.22))
+	ink.draw_texture_rect(texture, live_rect, false, Color(1.0, 1.0, 1.0, opacity))
 	_draw_live_icon_overlay(live_rect, accent, phase, selected, disabled)
 
 
@@ -4648,13 +4724,13 @@ func _draw_live_sprite_icon(icon_sprite: Dictionary, icon_rect: Rect2, object_da
 		var pink_texture := _texture_for_icon_sprite(icon_sprite, object_data, C_PINK, maxi(1, roundi(maxf(live_rect.size.x, live_rect.size.y))))
 		var cyan_texture := _texture_for_icon_sprite(icon_sprite, object_data, C_CYAN, maxi(1, roundi(maxf(live_rect.size.x, live_rect.size.y))))
 		if pink_texture != null:
-			draw_texture_rect(pink_texture, Rect2(live_rect.position + Vector2(2.0, 0.0), live_rect.size), false, Color(1.0, 1.0, 1.0, 0.72))
+			ink.draw_texture_rect(pink_texture, Rect2(live_rect.position + Vector2(2.0, 0.0), live_rect.size), false, Color(1.0, 1.0, 1.0, 0.72))
 		if cyan_texture != null:
-			draw_texture_rect(cyan_texture, Rect2(live_rect.position + Vector2(-2.0, 1.0), live_rect.size), false, Color(1.0, 1.0, 1.0, 0.66))
+			ink.draw_texture_rect(cyan_texture, Rect2(live_rect.position + Vector2(-2.0, 1.0), live_rect.size), false, Color(1.0, 1.0, 1.0, 0.66))
 	if sprite_texture != null:
-		draw_texture_rect(sprite_texture, live_rect, false, Color(1.0, 1.0, 1.0, 0.42 if disabled else 1.0))
+		ink.draw_texture_rect(sprite_texture, live_rect, false, Color(1.0, 1.0, 1.0, 0.42 if disabled else 1.0))
 	else:
-		IconSpriteRendererScript.draw_canvas(self, icon_sprite, live_rect, accent)
+		IconSpriteRendererScript.draw_canvas(ink, icon_sprite, live_rect, accent)
 	_draw_live_icon_overlay(live_rect, accent, phase, selected, disabled)
 
 
@@ -4684,30 +4760,30 @@ func _draw_live_icon_backdrop(icon_rect: Rect2, accent: Color, phase: float, sel
 	var pulse := 0.08 + absf(sin(flicker * 3.6 + phase)) * (0.14 if selected else 0.08)
 	if disabled:
 		pulse *= 0.32
-	draw_rect(icon_rect.grow(4.0), Color(accent.r, accent.g, accent.b, pulse * 0.24))
-	draw_rect(Rect2(icon_rect.position + Vector2(3.0, icon_rect.size.y - 5.0), Vector2(icon_rect.size.x - 6.0, 2.0)), Color(accent.r, accent.g, accent.b, pulse * 1.55))
+	ink.draw_rect(icon_rect.grow(4.0), Color(accent.r, accent.g, accent.b, pulse * 0.24))
+	ink.draw_rect(Rect2(icon_rect.position + Vector2(3.0, icon_rect.size.y - 5.0), Vector2(icon_rect.size.x - 6.0, 2.0)), Color(accent.r, accent.g, accent.b, pulse * 1.55))
 	if selected:
-		draw_rect(icon_rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.18 + pulse * 0.32), false, 1)
+		ink.draw_rect(icon_rect.grow(2.0), Color(C_YELLOW.r, C_YELLOW.g, C_YELLOW.b, 0.18 + pulse * 0.32), false, 1)
 
 
 func _draw_live_icon_overlay(icon_rect: Rect2, accent: Color, phase: float, selected: bool, disabled: bool) -> void:
 	var alpha_scale := 0.36 if disabled else 1.0
 	var scan_y := icon_rect.position.y + fposmod(flicker * (18.0 + fposmod(phase * 7.0, 10.0)) + phase * 19.0, maxf(1.0, icon_rect.size.y))
-	draw_rect(Rect2(icon_rect.position.x + 5.0, scan_y, icon_rect.size.x - 10.0, 2.0), Color(accent.r, accent.g, accent.b, 0.16 * alpha_scale))
+	ink.draw_rect(Rect2(icon_rect.position.x + 5.0, scan_y, icon_rect.size.x - 10.0, 2.0), Color(accent.r, accent.g, accent.b, 0.16 * alpha_scale))
 	for i in range(3):
 		var line_y := icon_rect.position.y + 7.0 + float(i) * icon_rect.size.y * 0.24
-		draw_rect(Rect2(icon_rect.position.x + 5.0, line_y, icon_rect.size.x - 10.0, 1.0), Color(0.0, 0.0, 0.0, 0.18 * alpha_scale))
+		ink.draw_rect(Rect2(icon_rect.position.x + 5.0, line_y, icon_rect.size.x - 10.0, 1.0), Color(0.0, 0.0, 0.0, 0.18 * alpha_scale))
 	var glitch_phase := fposmod(flicker * 6.5 + phase, 5.0)
 	if glitch_phase < 0.18 and not disabled:
 		var band_y := icon_rect.position.y + 6.0 + fposmod(phase * 31.0 + flicker * 42.0, maxf(1.0, icon_rect.size.y - 12.0))
-		draw_rect(Rect2(icon_rect.position.x + 4.0, band_y, icon_rect.size.x - 8.0, 2.0), Color(C_PINK.r, C_PINK.g, C_PINK.b, 0.34))
-		draw_rect(Rect2(icon_rect.position.x + 6.0, band_y + 2.0, icon_rect.size.x - 14.0, 1.0), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.30))
+		ink.draw_rect(Rect2(icon_rect.position.x + 4.0, band_y, icon_rect.size.x - 8.0, 2.0), Color(C_PINK.r, C_PINK.g, C_PINK.b, 0.34))
+		ink.draw_rect(Rect2(icon_rect.position.x + 6.0, band_y + 2.0, icon_rect.size.x - 14.0, 1.0), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.30))
 	var corner_alpha := (0.30 + absf(sin(flicker * 4.8 + phase)) * 0.36) * alpha_scale
 	_draw_legacy_icon_corners(icon_rect, accent, corner_alpha, selected)
 
 
 func _draw_legacy_icon_corners(icon_rect: Rect2, accent: Color, corner_alpha: float, selected: bool) -> void:
-	VisualStyleScript.draw_focus_corners(self,icon_rect,accent,corner_alpha,selected)
+	VisualStyleScript.draw_focus_corners(ink,icon_rect,accent,corner_alpha,selected)
 
 
 func _icon_glitch_active(phase: float) -> bool:
@@ -4747,7 +4823,7 @@ func _prune_object_animation_phase_cache() -> void:
 	_actors.prune_idle_profiles(active_keys)
 
 
-func _draw_character_actor_member(object_data: Dictionary, actor: Dictionary, member: Dictionary, member_index: int, faceless: bool, foot: Vector2, scale_value: float, target: CanvasItem = null) -> void:
+func _draw_character_actor_member(object_data: Dictionary, actor: Dictionary, member: Dictionary, member_index: int, faceless: bool, foot: Vector2, scale_value: float, target: PaintLayers = null) -> void:
 	_actors.draw_member(object_data, actor, member, member_index, faceless, foot, scale_value, target)
 
 
@@ -4769,7 +4845,7 @@ func _draw_item_prop(rect: Rect2, object_data: Dictionary, selected: bool, surfa
 	if not selected and not _generic_prop_has_art(object_data):
 		_draw_item_surface(rect, surface, accent)
 		_draw_legacy_icon_corners(icon_rect, accent, 0.56, false)
-		draw_rect(Rect2(icon_rect.position + Vector2(3.0, icon_rect.size.y - 5.0), Vector2(icon_rect.size.x - 6.0, 2.0)), Color(accent, 0.24))
+		ink.draw_rect(Rect2(icon_rect.position + Vector2(3.0, icon_rect.size.y - 5.0), Vector2(icon_rect.size.x - 6.0, 2.0)), Color(accent, 0.24))
 		return
 	_draw_item_surface(rect, surface, accent if selected else C_SOFT)
 	if not selected:
@@ -4788,36 +4864,36 @@ func _draw_bed_prop(rect: Rect2, selected: bool) -> void:
 	var accent := C_YELLOW if selected else C_CYAN
 	_draw_interactable_light(rect, accent, selected)
 	var frame := Rect2(rect.position + Vector2(rect.size.x * 0.08, rect.size.y * 0.34), Vector2(rect.size.x * 0.84, rect.size.y * 0.44))
-	draw_rect(frame, C_SHADOW)
-	draw_rect(Rect2(frame.position + Vector2(5, 5), frame.size - Vector2(10, 10)), Color("#50315c"))
-	draw_rect(Rect2(frame.position + Vector2(10, 9), Vector2(frame.size.x * 0.25, frame.size.y - 18)), Color("#d8c9b5"))
-	draw_rect(Rect2(frame.position + Vector2(frame.size.x * 0.34, 9), Vector2(frame.size.x * 0.56, frame.size.y - 18)), Color("#6b3b73"))
+	ink.draw_rect(frame, C_SHADOW)
+	ink.draw_rect(Rect2(frame.position + Vector2(5, 5), frame.size - Vector2(10, 10)), Color("#50315c"))
+	ink.draw_rect(Rect2(frame.position + Vector2(10, 9), Vector2(frame.size.x * 0.25, frame.size.y - 18)), Color("#d8c9b5"))
+	ink.draw_rect(Rect2(frame.position + Vector2(frame.size.x * 0.34, 9), Vector2(frame.size.x * 0.56, frame.size.y - 18)), Color("#6b3b73"))
 	for stripe in range(3):
 		var stripe_x := frame.position.x + frame.size.x * (0.48 + float(stripe) * 0.15)
-		draw_rect(Rect2(stripe_x, frame.position.y + 11, 7, frame.size.y - 22), C_PINK_2.darkened(0.22))
-	draw_line(frame.position + Vector2(0, frame.size.y), frame.position + Vector2(0, frame.size.y + 9), C_SHADOW, 4)
-	draw_line(frame.position + Vector2(frame.size.x, frame.size.y), frame.position + Vector2(frame.size.x, frame.size.y + 9), C_SHADOW, 4)
+		ink.draw_rect(Rect2(stripe_x, frame.position.y + 11, 7, frame.size.y - 22), C_PINK_2.darkened(0.22))
+	ink.draw_line(frame.position + Vector2(0, frame.size.y), frame.position + Vector2(0, frame.size.y + 9), C_SHADOW, 4)
+	ink.draw_line(frame.position + Vector2(frame.size.x, frame.size.y), frame.position + Vector2(frame.size.x, frame.size.y + 9), C_SHADOW, 4)
 	if selected:
-		draw_rect(frame.grow(4), Color(accent.r, accent.g, accent.b, 0.82), false, 2)
+		ink.draw_rect(frame.grow(4), Color(accent.r, accent.g, accent.b, 0.82), false, 2)
 
 
 func _draw_sand_pile_prop(rect: Rect2, selected: bool) -> void:
 	var accent := C_YELLOW if selected else C_TEAL
 	_draw_interactable_light(rect, accent, selected)
 	var base := rect.position + Vector2(rect.size.x * 0.50, rect.size.y * 0.68)
-	draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.76), Vector2(rect.size.x * 0.64, 6)), Color(0.0, 0.0, 0.0, 0.34))
+	ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.76), Vector2(rect.size.x * 0.64, 6)), Color(0.0, 0.0, 0.0, 0.34))
 	for i in range(5):
 		var width := rect.size.x * (0.62 - float(i) * 0.08)
 		var height := rect.size.y * (0.14 - float(i) * 0.012)
 		var y := base.y - float(i) * rect.size.y * 0.07
 		var color := Color("#c7833c") if i % 2 == 0 else Color("#d89b52")
-		draw_rect(Rect2(Vector2(base.x - width * 0.5, y), Vector2(width, height)), color)
-	draw_circle(base + Vector2(-rect.size.x * 0.12, -rect.size.y * 0.16), rect.size.x * 0.06, Color("#e2ac61"))
-	draw_circle(base + Vector2(rect.size.x * 0.10, -rect.size.y * 0.11), rect.size.x * 0.045, Color("#f0bf70"))
-	draw_rect(Rect2(base + Vector2(rect.size.x * 0.10, -rect.size.y * 0.30), Vector2(rect.size.x * 0.18, rect.size.y * 0.05)), Color(C_ORANGE.r, C_ORANGE.g, C_ORANGE.b, 0.78))
-	draw_rect(Rect2(base + Vector2(rect.size.x * 0.15, -rect.size.y * 0.27), Vector2(rect.size.x * 0.05, rect.size.y * 0.09)), Color(C_WHITE.r, C_WHITE.g, C_WHITE.b, 0.80))
+		ink.draw_rect(Rect2(Vector2(base.x - width * 0.5, y), Vector2(width, height)), color)
+	ink.draw_circle(base + Vector2(-rect.size.x * 0.12, -rect.size.y * 0.16), rect.size.x * 0.06, Color("#e2ac61"))
+	ink.draw_circle(base + Vector2(rect.size.x * 0.10, -rect.size.y * 0.11), rect.size.x * 0.045, Color("#f0bf70"))
+	ink.draw_rect(Rect2(base + Vector2(rect.size.x * 0.10, -rect.size.y * 0.30), Vector2(rect.size.x * 0.18, rect.size.y * 0.05)), Color(C_ORANGE.r, C_ORANGE.g, C_ORANGE.b, 0.78))
+	ink.draw_rect(Rect2(base + Vector2(rect.size.x * 0.15, -rect.size.y * 0.27), Vector2(rect.size.x * 0.05, rect.size.y * 0.09)), Color(C_WHITE.r, C_WHITE.g, C_WHITE.b, 0.80))
 	if selected:
-		draw_line(base + Vector2(-rect.size.x * 0.34, -rect.size.y * 0.02), base + Vector2(rect.size.x * 0.34, -rect.size.y * 0.09), accent, 2)
+		ink.draw_line(base + Vector2(-rect.size.x * 0.34, -rect.size.y * 0.02), base + Vector2(rect.size.x * 0.34, -rect.size.y * 0.09), accent, 2)
 
 
 func _object_icon_texture(object_data: Dictionary) -> Texture2D:
@@ -4872,54 +4948,54 @@ func _draw_game_object_icon(object_data: Dictionary, icon_rect: Rect2, accent: C
 	if icon_texture == null:
 		icon_texture = _texture_for_icon_sprite(icon_sprite, object_data, accent, maxi(1, roundi(maxf(icon_rect.size.x, icon_rect.size.y))))
 	if icon_texture != null:
-		draw_texture_rect(icon_texture, icon_rect, false, Color(1.0, 1.0, 1.0, 0.46 if disabled else 1.0))
+		ink.draw_texture_rect(icon_texture, icon_rect, false, Color(1.0, 1.0, 1.0, 0.46 if disabled else 1.0))
 	else:
-		IconSpriteRendererScript.draw_canvas(self, icon_sprite, icon_rect, accent)
+		IconSpriteRendererScript.draw_canvas(ink, icon_sprite, icon_rect, accent)
 
 
 func _draw_item_surface(rect: Rect2, surface: String, accent: Color) -> void:
 	var base_y := rect.position.y + rect.size.y * 0.72
 	match surface:
 		"fridge_shelf", "vending_slot":
-			draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.10), Vector2(rect.size.x * 0.64, rect.size.y * 0.76)), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.10))
-			draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.20, rect.size.y * 0.66), Vector2(rect.size.x * 0.60, 5)), C_SOFT.darkened(0.15))
-			draw_line(rect.position + Vector2(rect.size.x * 0.24, rect.size.y * 0.16), rect.position + Vector2(rect.size.x * 0.24, rect.size.y * 0.80), Color(C_WHITE.r, C_WHITE.g, C_WHITE.b, 0.18), 1)
+			ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.10), Vector2(rect.size.x * 0.64, rect.size.y * 0.76)), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.10))
+			ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.20, rect.size.y * 0.66), Vector2(rect.size.x * 0.60, 5)), C_SOFT.darkened(0.15))
+			ink.draw_line(rect.position + Vector2(rect.size.x * 0.24, rect.size.y * 0.16), rect.position + Vector2(rect.size.x * 0.24, rect.size.y * 0.80), Color(C_WHITE.r, C_WHITE.g, C_WHITE.b, 0.18), 1)
 		"counter_case", "wire_cage", "door_case":
-			draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.10, rect.size.y * 0.42), Vector2(rect.size.x * 0.80, rect.size.y * 0.34)), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.13))
-			draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.12, rect.size.y * 0.72), Vector2(rect.size.x * 0.76, 7)), C_SHADOW)
-			draw_line(rect.position + Vector2(rect.size.x * 0.14, rect.size.y * 0.48), rect.position + Vector2(rect.size.x * 0.84, rect.size.y * 0.48), Color(C_WHITE.r, C_WHITE.g, C_WHITE.b, 0.30), 1)
+			ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.10, rect.size.y * 0.42), Vector2(rect.size.x * 0.80, rect.size.y * 0.34)), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.13))
+			ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.12, rect.size.y * 0.72), Vector2(rect.size.x * 0.76, 7)), C_SHADOW)
+			ink.draw_line(rect.position + Vector2(rect.size.x * 0.14, rect.size.y * 0.48), rect.position + Vector2(rect.size.x * 0.84, rect.size.y * 0.48), Color(C_WHITE.r, C_WHITE.g, C_WHITE.b, 0.30), 1)
 		"folding_table", "card_table", "felt_table", "boss_table", "pool_table":
-			draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.08, rect.size.y * 0.56), Vector2(rect.size.x * 0.84, rect.size.y * 0.18)), Color("#14533f"))
-			draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.16, rect.size.y * 0.62), Vector2(rect.size.x * 0.68, 4)), Color("#1b8b63"))
-			draw_line(rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.76), rect.position + Vector2(rect.size.x * 0.10, rect.size.y * 0.94), C_SHADOW, 3)
-			draw_line(rect.position + Vector2(rect.size.x * 0.82, rect.size.y * 0.76), rect.position + Vector2(rect.size.x * 0.90, rect.size.y * 0.94), C_SHADOW, 3)
+			ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.08, rect.size.y * 0.56), Vector2(rect.size.x * 0.84, rect.size.y * 0.18)), Color("#14533f"))
+			ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.16, rect.size.y * 0.62), Vector2(rect.size.x * 0.68, 4)), Color("#1b8b63"))
+			ink.draw_line(rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.76), rect.position + Vector2(rect.size.x * 0.10, rect.size.y * 0.94), C_SHADOW, 3)
+			ink.draw_line(rect.position + Vector2(rect.size.x * 0.82, rect.size.y * 0.76), rect.position + Vector2(rect.size.x * 0.90, rect.size.y * 0.94), C_SHADOW, 3)
 		"bar_top", "lotto_counter":
-			draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.04, rect.size.y * 0.60), Vector2(rect.size.x * 0.92, rect.size.y * 0.18)), Color("#422018"))
-			draw_line(Vector2(rect.position.x + rect.size.x * 0.08, base_y), Vector2(rect.position.x + rect.size.x * 0.92, base_y), accent.darkened(0.18), 3)
+			ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.04, rect.size.y * 0.60), Vector2(rect.size.x * 0.92, rect.size.y * 0.18)), Color("#422018"))
+			ink.draw_line(Vector2(rect.position.x + rect.size.x * 0.08, base_y), Vector2(rect.position.x + rect.size.x * 0.92, base_y), accent.darkened(0.18), 3)
 		"bottle_shelf", "store_shelf":
-			draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.10, rect.size.y * 0.72), Vector2(rect.size.x * 0.80, 5)), C_SHADOW)
-			draw_line(Vector2(rect.position.x + rect.size.x * 0.12, base_y), Vector2(rect.position.x + rect.size.x * 0.88, base_y), accent.darkened(0.10), 3)
+			ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.10, rect.size.y * 0.72), Vector2(rect.size.x * 0.80, 5)), C_SHADOW)
+			ink.draw_line(Vector2(rect.position.x + rect.size.x * 0.12, base_y), Vector2(rect.position.x + rect.size.x * 0.88, base_y), accent.darkened(0.10), 3)
 			for i in range(3):
 				var x := rect.position.x + rect.size.x * (0.26 + float(i) * 0.20)
-				draw_rect(Rect2(x, rect.position.y + rect.size.y * 0.30, 8, rect.size.y * 0.30), _cycle_color(int(x)).darkened(0.12))
-				draw_rect(Rect2(x + 2, rect.position.y + rect.size.y * 0.22, 4, 6), C_AMBER)
+				ink.draw_rect(Rect2(x, rect.position.y + rect.size.y * 0.30, 8, rect.size.y * 0.30), _cycle_color(int(x)).darkened(0.12))
+				ink.draw_rect(Rect2(x + 2, rect.position.y + rect.size.y * 0.22, 4, 6), C_AMBER)
 		"box_stack", "trash_crate", "floor_stub":
-			draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.56), Vector2(rect.size.x * 0.64, rect.size.y * 0.26)), Color("#57351a"))
-			draw_line(rect.position + Vector2(rect.size.x * 0.22, rect.size.y * 0.62), rect.position + Vector2(rect.size.x * 0.78, rect.size.y * 0.62), C_AMBER.darkened(0.18), 2)
+			ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.18, rect.size.y * 0.56), Vector2(rect.size.x * 0.64, rect.size.y * 0.26)), Color("#57351a"))
+			ink.draw_line(rect.position + Vector2(rect.size.x * 0.22, rect.size.y * 0.62), rect.position + Vector2(rect.size.x * 0.78, rect.size.y * 0.62), C_AMBER.darkened(0.18), 2)
 		"bar_cart":
-			draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.12, rect.size.y * 0.58), Vector2(rect.size.x * 0.76, 8)), C_AMBER.darkened(0.15))
-			draw_line(rect.position + Vector2(rect.size.x * 0.22, rect.size.y * 0.68), rect.position + Vector2(rect.size.x * 0.22, rect.size.y * 0.92), C_SHADOW, 3)
-			draw_line(rect.position + Vector2(rect.size.x * 0.78, rect.size.y * 0.68), rect.position + Vector2(rect.size.x * 0.78, rect.size.y * 0.92), C_SHADOW, 3)
-			draw_circle(rect.position + Vector2(rect.size.x * 0.22, rect.size.y * 0.94), 4, C_CYAN_2)
-			draw_circle(rect.position + Vector2(rect.size.x * 0.78, rect.size.y * 0.94), 4, C_CYAN_2)
+			ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.12, rect.size.y * 0.58), Vector2(rect.size.x * 0.76, 8)), C_AMBER.darkened(0.15))
+			ink.draw_line(rect.position + Vector2(rect.size.x * 0.22, rect.size.y * 0.68), rect.position + Vector2(rect.size.x * 0.22, rect.size.y * 0.92), C_SHADOW, 3)
+			ink.draw_line(rect.position + Vector2(rect.size.x * 0.78, rect.size.y * 0.68), rect.position + Vector2(rect.size.x * 0.78, rect.size.y * 0.92), C_SHADOW, 3)
+			ink.draw_circle(rect.position + Vector2(rect.size.x * 0.22, rect.size.y * 0.94), 4, C_CYAN_2)
+			ink.draw_circle(rect.position + Vector2(rect.size.x * 0.78, rect.size.y * 0.94), 4, C_CYAN_2)
 		_:
-			draw_line(Vector2(rect.position.x + rect.size.x * 0.18, base_y), Vector2(rect.position.x + rect.size.x * 0.82, base_y), accent.darkened(0.28), 3)
-			draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.22, rect.size.y * 0.68), Vector2(rect.size.x * 0.56, 6)), Color(0.0, 0.0, 0.0, 0.32))
+			ink.draw_line(Vector2(rect.position.x + rect.size.x * 0.18, base_y), Vector2(rect.position.x + rect.size.x * 0.82, base_y), accent.darkened(0.28), 3)
+			ink.draw_rect(Rect2(rect.position + Vector2(rect.size.x * 0.22, rect.size.y * 0.68), Vector2(rect.size.x * 0.56, 6)), Color(0.0, 0.0, 0.0, 0.32))
 
 
 func _draw_pressure_overlay() -> void:
 	var level := clampi(suspicion_level, 0, 100)
-	HeatFeedbackVisualsScript.draw_police_pressure(self, room_board_size, level, 0.0 if reduce_motion else flicker)
+	HeatFeedbackVisualsScript.draw_police_pressure(ink, room_board_size, level, 0.0 if reduce_motion else flicker)
 	if level >= 70:
 		_silhouette(Vector2(846, 220), 1.4, Color("#05050b"))
 
@@ -4932,34 +5008,34 @@ func _draw_drunk_overlay() -> void:
 		return
 	var normalized := clampf(float(level - 12) / 88.0, 0.0, 1.0)
 	var alpha := 0.018 + pow(normalized, 1.25) * 0.070
-	draw_rect(Rect2(Vector2.ZERO, room_board_size), Color(0.08, 0.04, 0.13, alpha))
+	ink.draw_rect(Rect2(Vector2.ZERO, room_board_size), Color(0.08, 0.04, 0.13, alpha))
 	var spacing := 18
 	var phase := int(fmod(flicker * 10.0, float(spacing)))
 	for y in range(-spacing + phase, BOARD_SIZE.y + spacing, spacing):
 		var color := C_PINK_2 if int(y / spacing) % 2 == 0 else C_CYAN
-		draw_rect(Rect2(0, y, room_board_size.x, 2), Color(color.r, color.g, color.b, alpha * 1.55))
+		ink.draw_rect(Rect2(0, y, room_board_size.x, 2), Color(color.r, color.g, color.b, alpha * 1.55))
 		if level >= 45:
-			draw_rect(Rect2(0, y + 6, room_board_size.x, 1), Color(color.r, color.g, color.b, alpha * 0.85))
+			ink.draw_rect(Rect2(0, y + 6, room_board_size.x, 1), Color(color.r, color.g, color.b, alpha * 0.85))
 
 
 func _silhouette(pos: Vector2, scale_value: float, color: Color) -> void:
-	draw_circle(pos + Vector2(0, -42) * scale_value, 15 * scale_value, color)
-	draw_rect(Rect2(pos.x - 18 * scale_value, pos.y - 30 * scale_value, 36 * scale_value, 58 * scale_value), color)
-	draw_rect(Rect2(pos.x - 30 * scale_value, pos.y - 14 * scale_value, 12 * scale_value, 48 * scale_value), color)
-	draw_rect(Rect2(pos.x + 18 * scale_value, pos.y - 14 * scale_value, 12 * scale_value, 48 * scale_value), color)
+	ink.draw_circle(pos + Vector2(0, -42) * scale_value, 15 * scale_value, color)
+	ink.draw_rect(Rect2(pos.x - 18 * scale_value, pos.y - 30 * scale_value, 36 * scale_value, 58 * scale_value), color)
+	ink.draw_rect(Rect2(pos.x - 30 * scale_value, pos.y - 14 * scale_value, 12 * scale_value, 48 * scale_value), color)
+	ink.draw_rect(Rect2(pos.x + 18 * scale_value, pos.y - 14 * scale_value, 12 * scale_value, 48 * scale_value), color)
 
 
 func _card_back(rect: Rect2) -> void:
-	draw_rect(rect, C_SOFT)
-	draw_rect(Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, 6)), C_PINK)
-	draw_rect(Rect2(rect.position + Vector2(8, 8), rect.size - Vector2(16, 16)), C_PURPLE)
+	ink.draw_rect(rect, C_SOFT)
+	ink.draw_rect(Rect2(rect.position + Vector2(3, 3), rect.size - Vector2(6, 6)), C_PINK)
+	ink.draw_rect(Rect2(rect.position + Vector2(8, 8), rect.size - Vector2(16, 16)), C_PURPLE)
 
 
 func _neon_text(text: String, pos: Vector2, font_size: int, color: Color) -> void:
 	var font := get_theme_default_font()
-	draw_string(font, pos + Vector2(2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color.r, color.g, color.b, 0.3))
-	draw_string(font, pos + Vector2(-2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color.r, color.g, color.b, 0.3))
-	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	ink.draw_string(font, pos + Vector2(2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color.r, color.g, color.b, 0.3))
+	ink.draw_string(font, pos + Vector2(-2, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color.r, color.g, color.b, 0.3))
+	ink.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 func _cycle_color(seed: int) -> Color:

@@ -44,6 +44,8 @@ All notable public release changes for Beat the House are recorded here.
 - Seated games keep their original proportions on wide screens. Table artwork reaches both edges of the game frame while bets and controls stay centered. Blackjack, Baccarat and Back-Room Hold'em have gentler curves along the table edges.
 - Roulette, Bar Dice and Craps keep the room in view like Blackjack.
 - The Crystal Ball can point out a free pickup, useful conversation or hidden route before you leave a room. Open it to see the optional tip alongside your travel goal.
+- Rooms, tables, the menu and Home run smoother and use less battery. The picture is unchanged. Art that stands still stays on the graphics chip, and a still screen no longer redraws itself.
+- Holding cards, changing a bet and finishing a payout respond faster. Blackjack no longer waits after the last card if you paused during the visit.
 
 ## 0.7.0 – playtest build
 

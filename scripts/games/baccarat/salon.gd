@@ -15,20 +15,19 @@ const CHIPS := [Color("#3380a4"), Color("#be3c4a"), Color("#c08832"), Color("#17
 
 
 static func draw(s, state: Dictionary) -> void:
-	var clock := Cast._surface_clock(s)
 	var open: bool = state.phase == "betting" and not state.get("table_game_host_retry_available", false)
 	s.surface_set_button_focus_default(default_control(state))
-	stage(s, clock)
-	company(s, state, clock, open)
-	history(s, state)
+	s.surface_still("stage", stage.bind(s))
+	s.surface_still("company", company.bind(s, state, open))
+	s.surface_still("history", history.bind(s, state))
 	if not Cheats.has_note(state):
-		shoe(s, state)
+		s.surface_still("shoe", shoe.bind(s, state))
 	var marks := Cheats.live_marks(state)
-	wagers(s, state, open, clock)
-	cards(s, state, marks)
-	Cheats.draw(s, state, marks, open)
-	rail(s, state, open)
-	guidance(s, state)
+	s.surface_still("wagers", wagers.bind(s, state, open))
+	s.surface_still("cards", cards.bind(s, state, marks))
+	s.surface_still("cheats", Cheats.draw.bind(s, state, marks, open))
+	s.surface_still("rail", rail.bind(s, state, open))
+	s.surface_still("guidance", guidance.bind(s, state))
 
 
 static func default_control(state: Dictionary) -> String:
@@ -55,7 +54,7 @@ static func seat(zone: String, slot: int) -> Vector2:
 	return Vector2(206 if zone == "player" else 488, 142) + Vector2(55 * slot, 0)
 
 
-static func stage(s, clock: float) -> void:
+static func stage(s) -> void:
 	var room: Rect2 = s.surface_table_band(0, 138)
 	var far := rail_path(room, 89, 24, 48)
 	wash(s, room, Color(INK, 0.03), Color(INK, 0.54))
@@ -71,11 +70,9 @@ static func stage(s, clock: float) -> void:
 	s.draw_polyline(far, GRAPE, 7)
 	s.draw_polyline(far, GOLD, 2)
 	s.draw_polyline(Transform2D(0.0, Vector2(0, 7)) * far, Color(INK, 0.3), 6)
-	for i in range(1, far.size()):
-		var v := pow(maxf(0, cos(i * 0.24 - clock * 0.6)), 9.0)
-		s.draw_line(far[i - 1], far[i], Color(IVORY, v * 0.74), 2)
-		if i % 3 == 0:
-			diamond(s, far[i] - Vector2(0, 8), Vector2(4, 3), GOLD)
+	s.live(glint.bind(s, far))
+	for i in range(3, far.size(), 3):
+		diamond(s, far[i] - Vector2(0, 8), Vector2(4, 3), GOLD)
 	# One continuous leather armrest, with a stitched inner edge and a wood fascia.
 	var near := rail_path(room, 349, -15, 48)
 	rail_ends(s, far[0].y, near[0].y, LACQUER)
@@ -93,7 +90,17 @@ static func stage(s, clock: float) -> void:
 	s.draw_line(Vector2(room.position.x, 426), Vector2(room.end.x, 426), BRASS, 1)
 
 
-static func company(s, state: Dictionary, clock: float, open: bool) -> void:
+# Light runs along the brass edge. Most of it is too faint to see.
+static func glint(s, path: PackedVector2Array) -> void:
+	var clock := Cast._surface_clock(s)
+	for i in range(1, path.size()):
+		var v := pow(maxf(0, cos(i * 0.24 - clock * 0.6)), 9.0)
+		if v > 0.001:
+			s.draw_line(path[i - 1], path[i], Color(IVORY, v * 0.74), 2)
+
+
+static func dealer(s, state: Dictionary) -> void:
+	var clock := Cast._surface_clock(s)
 	var dealing: bool = state.phase == "dealing"
 	var reach := sin(PI * fposmod(float(state.hand_elapsed_msec) / 520, 1.0)) if dealing and not state.reduce_motion else 0.0
 	Cast._draw_table_character(s, {
@@ -102,6 +109,25 @@ static func company(s, state: Dictionary, clock: float, open: bool) -> void:
 		"pose": "deal" if dealing else "watching", "blink": fposmod(clock, 3.4) > 3.25,
 		"eye_offset": 2 * cos(clock * 2), "head_y": 2 * reach, "body_bob": 2 * reach,
 	}, Vector2(425, 92), 1.09, clock)
+
+
+static func guest(s, state: Dictionary, i: int) -> void:
+	var p: Vector2 = SEATS[i]
+	var patron: Dictionary = state.patrons[i]
+	var t := Cast._surface_clock(s) + float(patron.animation_offset) / 1000
+	var tell: bool = patron.watching_player and (patron.active_snitch_risk >= patron.snitch_threshold or fposmod(t, 2.2) > 1.7)
+	var ink: Color = ROSE if tell else IVORY
+	Cast._draw_table_character(s, {
+		"role": "patron", "identity": patron.name, "formal": true, "accent": ink,
+		"hair": Cast._patron_hair_color(patron), "jacket": Cast._patron_jacket_color(patron),
+		"silhouette": patron.silhouette, "seat_style": patron.seat_style,
+		"pose": "snitch" if tell else "idle", "blink": fposmod(t, 3.0) > 2.85,
+		"eye_offset": -1.5 if p.x > 420 else 1.5, "body_bob": sin(t * 2),
+	}, p, 0.88, t)
+
+
+static func company(s, state: Dictionary, open: bool) -> void:
+	s.live(dealer.bind(s, state))
 	var tray := Rect2(368, 94, 114, 19)
 	s.draw_rect(tray.grow(2), SHADOW)
 	s.draw_rect(tray, GRAPE)
@@ -115,16 +141,7 @@ static func company(s, state: Dictionary, clock: float, open: bool) -> void:
 	for i in range(mini(SEATS.size(), state.patrons.size())):
 		var p: Vector2 = SEATS[i]
 		var patron: Dictionary = state.patrons[i]
-		var t := clock + float(patron.animation_offset) / 1000
-		var tell: bool = patron.watching_player and (patron.active_snitch_risk >= patron.snitch_threshold or fposmod(t, 2.2) > 1.7)
-		var ink: Color = ROSE if tell else IVORY
-		Cast._draw_table_character(s, {
-			"role": "patron", "identity": patron.name, "formal": true, "accent": ink,
-			"hair": Cast._patron_hair_color(patron), "jacket": Cast._patron_jacket_color(patron),
-			"silhouette": patron.silhouette, "seat_style": patron.seat_style,
-			"pose": "snitch" if tell else "idle", "blink": fposmod(t, 3.0) > 2.85,
-			"eye_offset": -1.5 if p.x > 420 else 1.5, "body_bob": sin(t * 2),
-		}, p, 0.88, t)
+		s.live(guest.bind(s, state, i))
 		var stake: Dictionary = patron.visible_bet
 		var box := Rect2(p - Vector2(48, 66), Vector2(96, 96))
 		var hot: bool = open and (state.guest_seat == i or s.surface_region_hovered("baccarat_guest", i) or s.surface_has_button_focus("baccarat_guest", i))
@@ -273,7 +290,7 @@ static func outline(box: Rect2, main: bool, flip: bool) -> PackedVector2Array:
 	return path
 
 
-static func wagers(s, state: Dictionary, open: bool, clock: float) -> void:
+static func wagers(s, state: Dictionary, open: bool) -> void:
 	var bets: Dictionary = state.baccarat_bets if state.phase == "betting" else state.last_result.bets
 	var edge: Dictionary = state.edge_sort_edge if open else {}
 	var pick := str(edge.get("predicted_bet", state.shoe_advice.get("pick", ""))) if open else ""
@@ -294,8 +311,9 @@ static func wagers(s, state: Dictionary, open: bool, clock: float) -> void:
 		if suggested or side == "tie":
 			s.draw_polyline(outline(r.grow(-4), main, side == "banker"), GOLD if suggested else ETCH, 1, true)
 		if suggested:
-			var glow := 1.0 if state.reduce_motion else 0.86 + 0.14 * sin(clock * 4)
-			diamond(s, Vector2(r.get_center().x, r.position.y + (5 if main else 1)), Vector2(7, 6), Color(GOLD, glow))
+			s.live(func() -> void:
+				var glow := 1.0 if state.reduce_motion else 0.86 + 0.14 * sin(Cast._surface_clock(s) * 4)
+				diamond(s, Vector2(r.get_center().x, r.position.y + (5 if main else 1)), Vector2(7, 6), Color(GOLD, glow)))
 		var odds := "%d to 1" % target.payout
 		if side == "banker" and state.rules.banker_commission_rate > 0:
 			odds += "   −%d%%" % roundi(state.rules.banker_commission_rate * 100)
@@ -440,9 +458,10 @@ static func guidance(s, state: Dictionary) -> void:
 	var timed := bool(timer.get("active", false))
 	s.surface_label_centered(text, Rect2(174, 306, 407 if timed else 502, 20), 12, IVORY)
 	if timed:
-		var remaining := maxi(0, int(timer.started_msec) + int(timer.duration_msec) - int(s.surface_simulation_time_msec()))
-		var left := ceili(remaining / 1000.0)
-		s.surface_label_centered("DEAL IN %ds" % left, Rect2(579, 306, 97, 20), 11, ROSE if left <= 5 else GOLD)
+		s.live(func() -> void:
+			var remaining := maxi(0, int(timer.started_msec) + int(timer.duration_msec) - int(s.surface_simulation_time_msec()))
+			var left := ceili(remaining / 1000.0)
+			s.surface_label_centered("DEAL IN %ds" % left, Rect2(579, 306, 97, 20), 11, ROSE if left <= 5 else GOLD))
 	var crew: Array = state.crew_play_status
 	if not crew.is_empty():
 		var names := PackedStringArray()

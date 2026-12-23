@@ -68,7 +68,6 @@ const TERMINAL_RESUME_CHECKPOINT_FLAG := "terminal_resume_checkpoint_saved"
 const ACTION_CATEGORY_GAMES := "games"
 const ACTION_CATEGORY_ITEMS := "items"
 const ACTION_CATEGORY_TRAVEL := "travel"
-const WEB_GAME_SCRIPT_BUNDLE_PATH := "res://scripts/core/web_game_script_bundle.gd"
 const SCRATCH_TICKETS_MODULE_PATH := "res://scripts/games/scratch_tickets.gd"
 const WEB_CABINET_LOAD_ORDER := {
 	"slot": GameModuleRegistryScript.SLOT_MODULE_LOAD_ORDER,
@@ -320,7 +319,6 @@ var game_surface_ui_state: Dictionary = {}
 var game_module_cache: Dictionary = {}
 var room_game_source_cache: Dictionary = {}
 var game_module_script_cache: Dictionary = {}
-var _web_game_script_bundle: Script
 var game_module_script_prewarm_requests: Dictionary = {}
 var script_prewarm_terminal_results: Dictionary = {}
 var script_prewarm_thread: Thread
@@ -617,7 +615,11 @@ var interactable_object_view_cache_valid := false
 var interactable_object_view_cache_key := ""
 var run_hud_panel: Panel
 var structured_hud
-const CrystalBallServiceScript := preload("res://scripts/core/crystal_ball/crystal_ball_service.gd")
+static var CrystalBallServiceScript: Script:
+	get:
+		if CrystalBallServiceScript == null:
+			CrystalBallServiceScript = load("res://scripts/core/crystal_ball/crystal_ball_service.gd") as Script
+		return CrystalBallServiceScript
 var crystal_ball_service: RefCounted
 const PAR_READING_EVENT_ID := "par_reading:response"
 var _par_reading: Dictionary = {}
@@ -745,9 +747,6 @@ func _ready() -> void:
 	_mark_boot_event("meta_collection_deferred")
 	run_start.initialize_foundation()
 	_mark_boot_event("foundation_ready")
-	if run_start.uses_web_startup_bundle():
-		_web_game_script_bundle = load(WEB_GAME_SCRIPT_BUNDLE_PATH) as Script
-		_mark_boot_event("web_game_scripts_ready")
 	_build_ui()
 	_mark_boot_event("ui_built")
 	settings.surface_user_settings_load_outcome()
@@ -788,6 +787,8 @@ func _process(delta: float) -> void:
 		# The 2D arrival can cover room setup. Keep Web's single thread
 		# available for rendering the moving street shot.
 		return
+	if OS.has_feature("web") and current_screen == SCREEN_START:
+		run_start.advance_web_content_warmup()
 	script_loader.poll_script_prewarm_worker()
 	if _pending_player_start.is_valid():
 		run_start.advance_player_start()
@@ -869,7 +870,7 @@ func _advance_run_game_clock(delta: float) -> void:
 	var previous_room_revision := run_state.room_presentation_revision()
 	var next_supply_check := int(scratch_machine.get("next_restock_absolute_minute", -1))
 	var watching_from_floor := current_screen == SCREEN_ENVIRONMENT and next_supply_check > run_state.game_clock_minutes
-	var previous_ball_bucket := CrystalBallServiceScript.clock_bucket(run_state.game_clock_minutes)
+	var previous_ball_bucket: int = CrystalBallServiceScript.clock_bucket(run_state.game_clock_minutes)
 	var clock_result := run_state.advance_game_clock_minutes(elapsed_minutes)
 	if not bool(clock_result.get("ok", false)):
 		if room_refresh_needed:
@@ -940,7 +941,8 @@ func _advance_run_game_clock(delta: float) -> void:
 
 func _finish_clock_refresh() -> void:
 	_invalidate_run_screen_layout()
-	_finish_foundation_refresh()
+	var keep_room_view := _is_game_focus_mode() and room_catalog.room_view_is_current()
+	_finish_foundation_refresh(keep_room_view, keep_room_view)
 
 
 func _crew_hourly_room_boundary_ready() -> bool:
@@ -2395,6 +2397,8 @@ func _prewarm_run_ui_after_web_start() -> void:
 	if run_ui_built or run_ui_build_in_progress or not run_ui_build_failure_reason.is_empty() or screen_stack_root == null:
 		return
 	run_ui_build_in_progress = true
+	if OS.has_feature("web"):
+		await drawn_frame()
 	await get_tree().process_frame
 	while not run_ui_built:
 		if not script_loader.run_ui_stage_scripts_ready(run_ui_build_stage):
@@ -2600,7 +2604,12 @@ func _bind_run_state_presentation_signals() -> void:
 
 
 func room_catalog_snapshot() -> Array:
-	return _room_catalog_publication.duplicate(true) if _room_catalog_owner == room_catalog.current_room_catalog_owner() else []
+	return room_catalog_view().duplicate(true)
+
+
+## The published records themselves. Read them, but never change them.
+func room_catalog_view() -> Array:
+	return _room_catalog_publication if _room_catalog_owner == room_catalog.current_room_catalog_owner() else []
 
 
 func _prepare_room_presentation_at_boundary(restored_scenario: Dictionary = {}) -> void:
@@ -2663,6 +2672,21 @@ func _refresh_foundation(parked_room_revision: int, refresh_blackjack_table_only
 	_finish_foundation_refresh(use_parked_catalog)
 
 
+## For input that only moved something on the open table. The room around it is
+## drawn from the run, so it stays as it was unless the run boundary changed it.
+func _refresh_table() -> void:
+	if run_state == null or current_screen != SCREEN_GAME or current_game == null or _room_catalog_publication.is_empty() \
+			or not _rourke_resolution.is_empty() or not _event_response_transaction.is_empty():
+		_refresh()
+		return
+	_invalidate_run_screen_layout()
+	inventory_ui.request_crystal_ball_refresh()
+	var room_revision := run_state.room_presentation_revision()
+	var room_unchanged := _refresh_run_boundary() and run_state.room_presentation_revision() == room_revision \
+		and room_catalog.room_view_is_current()
+	_finish_foundation_refresh(room_unchanged, room_unchanged)
+
+
 func _apply_scratch_queue_update(patch: Dictionary) -> bool:
 	if current_screen != SCREEN_GAME or run_state.is_terminal() or current_game == null \
 			or current_game.get_id() != "scratch_tickets" or not is_instance_valid(game_surface_canvas):
@@ -2701,7 +2725,7 @@ func _refresh_run_boundary() -> bool:
 	return bool(resumed_world_outcomes.get("inactive", false)) and scenario_transition_message.is_empty()
 
 
-func _finish_foundation_refresh(room_prepared: bool = false) -> void:
+func _finish_foundation_refresh(room_prepared: bool = false, keep_room_view: bool = false) -> void:
 	if room_catalog.travel_destination_preparation_is_current():
 		var prepared_signature: PackedByteArray = travel_destination_preparation.get("signature", PackedByteArray())
 		if not prepared_signature.is_empty() and prepared_signature != room_catalog.environment_snapshot_signature():
@@ -2727,7 +2751,7 @@ func _finish_foundation_refresh(room_prepared: bool = false) -> void:
 		_rourke_resolution["terminal_presentation_pending"] = true
 		return
 	if room_prepared:
-		_render_prepared_environment_screen()
+		_render_prepared_environment_screen(keep_room_view)
 	else:
 		_render_environment_screen()
 	_finish_run_refresh_controls()
@@ -2760,7 +2784,7 @@ func _refresh_after_game_selection() -> void:
 	_invalidate_run_screen_layout()
 	_refresh_world_header()
 	status_hud.apply_hud_mode_visibility()
-	room_catalog.render_foundation_snapshots()
+	room_catalog.render_foundation_snapshots({}, null, room_catalog.room_view_is_current())
 	_schedule_action_panel_refresh()
 	talk_queue.refresh_talk_dock()
 	coach_guidance.schedule_game_coach_refresh_after_draw()
@@ -2797,10 +2821,10 @@ func _render_environment_screen() -> void:
 	_render_prepared_environment_screen()
 
 
-func _render_prepared_environment_screen() -> void:
+func _render_prepared_environment_screen(keep_room_view: bool = false) -> void:
 	_render_prepared_environment_header()
 	_render_prepared_environment_details()
-	room_catalog.render_foundation_snapshots()
+	room_catalog.render_foundation_snapshots({}, null, keep_room_view)
 	_render_prepared_environment_overlays()
 
 
@@ -4274,6 +4298,13 @@ func _service_hook_view_list() -> Array:
 	return _refresh_run_action_service().service_hook_view_list(selected_service_hook_id)
 
 
+## Await this to wait for a new picture. A still screen skips drawing, so it
+## asks for one first.
+func drawn_frame() -> Signal:
+	queue_redraw()
+	return RenderingServer.frame_post_draw
+
+
 func _lender_hook_view_list() -> Array:
 	return _refresh_run_action_service().lender_hook_view_list(selected_lender_hook_id)
 
@@ -4285,7 +4316,7 @@ func _present_web_city_selection(quoted_choice: Dictionary) -> void:
 	world_map_detail_popup.hide()
 	# The browser draws labels, the city cutaway and the venue card on the
 	# same thread. Publish them over consecutive draws during the focus tween.
-	await RenderingServer.frame_post_draw
+	await drawn_frame()
 	await get_tree().process_frame
 	if revision != _world_map_selection_revision or not input_policy.world_map_overlay_is_visible():
 		return
@@ -4293,12 +4324,12 @@ func _present_web_city_selection(quoted_choice: Dictionary) -> void:
 	var popup_size: Vector2 = world_map_detail_popup.fit_to_map(world_map_holder.size)
 	world_map_nodes_layer.set_callout_height(popup_size.y, false)
 	var snapshot: Dictionary = FoundationTravelViewModelScript.world_map_snapshot(self)
-	await RenderingServer.frame_post_draw
+	await drawn_frame()
 	await get_tree().process_frame
 	if revision != _world_map_selection_revision or not input_policy.world_map_overlay_is_visible():
 		return
 	city_travel.refresh_world_map_overlay(quoted_choice, snapshot)
-	await RenderingServer.frame_post_draw
+	await drawn_frame()
 	await get_tree().process_frame
 	if revision != _world_map_selection_revision or not input_policy.world_map_overlay_is_visible():
 		return

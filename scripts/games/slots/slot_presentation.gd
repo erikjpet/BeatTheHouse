@@ -464,7 +464,7 @@ func _display_active_bonus(machine: Dictionary, active_bonus: Dictionary, surfac
 	var replay: Dictionary = _copy_dict_shallow(machine.get("last_bonus_replay", {}))
 	if replay.is_empty() or not ["pinball", "buffalo"].has(str(replay.get("family", ""))):
 		return _pinball_display_bonus(live, surface_time_msec)
-	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
+	var plan := _animation_plan(machine)
 	var plan_duration := maxi(0, int(plan.get("feature_duration_msec", 0)))
 	if plan_duration <= 0:
 		return _pinball_display_bonus(live, surface_time_msec)
@@ -506,14 +506,14 @@ func _trigger_bonus_reveal_pending(machine: Dictionary, active_bonus: Dictionary
 
 
 func _trigger_bonus_reveal_msec(machine: Dictionary) -> int:
-	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
-	var timeline: Array = JsonCoerceScript._copy_array(plan.get("reel_timeline", machine.get("slot_reel_timeline", [])))
-	if timeline.is_empty():
+	var plan := _animation_plan(machine)
+	var timeline: Variant = plan.get("reel_timeline", machine.get("slot_reel_timeline", []))
+	if not timeline is Array or timeline.is_empty():
 		return 0
 	var reveal_msec := 0
-	for entry_value in timeline:
-		var entry: Dictionary = JsonCoerceScript._copy_dict(entry_value)
-		reveal_msec = maxi(reveal_msec, int(ceil(float(entry.get("settle_end", entry.get("stop_time", 0.0))) * 1000.0)))
+	for entry_value: Variant in timeline:
+		if entry_value is Dictionary:
+			reveal_msec = maxi(reveal_msec, int(ceil(float(entry_value.get("settle_end", entry_value.get("stop_time", 0.0))) * 1000.0)))
 	return reveal_msec + SLOT_RESULT_REVEAL_BEAT_MSEC
 
 
@@ -564,11 +564,17 @@ func _bet_options(selected_bet: Dictionary) -> Array:
 	return result
 
 
+# Timing readers borrow the installed plan. Surface snapshots still own their copies.
+func _animation_plan(machine: Dictionary) -> Dictionary:
+	var plan: Variant = machine.get("slot_animation_plan", {})
+	return plan if plan is Dictionary else {}
+
+
 func _reel_stop_times(machine: Dictionary) -> Array:
 	var stored: Array = JsonCoerceScript._copy_array(machine.get("slot_reel_stop_times", []))
 	if not stored.is_empty():
 		return stored
-	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
+	var plan := _animation_plan(machine)
 	var plan_stops: Array = JsonCoerceScript._copy_array(plan.get("reel_stop_times", []))
 	if not plan_stops.is_empty():
 		return plan_stops
@@ -584,7 +590,7 @@ func _reel_timeline(machine: Dictionary) -> Array:
 	var stored: Array = JsonCoerceScript._copy_array(machine.get("slot_reel_timeline", []))
 	if not stored.is_empty():
 		return stored
-	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
+	var plan := _animation_plan(machine)
 	var plan_timeline: Array = JsonCoerceScript._copy_array(plan.get("reel_timeline", []))
 	if not plan_timeline.is_empty():
 		return plan_timeline
@@ -621,7 +627,7 @@ func _attract_phase(surface_time_msec: int, skin: Dictionary) -> Dictionary:
 func _bonus_start_time(machine: Dictionary) -> float:
 	if machine.has("slot_bonus_start_time"):
 		return float(machine.get("slot_bonus_start_time", 0.0))
-	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
+	var plan := _animation_plan(machine)
 	if plan.has("bonus_start_time"):
 		return float(plan.get("bonus_start_time", 0.0))
 	var stops: Array = _reel_stop_times(machine)
@@ -636,7 +642,7 @@ func _feature_channel_duration_msec(machine: Dictionary, active_bonus: Dictionar
 	var active_duration := maxi(0, int(active_bonus.get("animation_duration_msec", 0)))
 	if active_duration > 0:
 		return _cap_buffalo_feature_duration(active_bonus, active_duration)
-	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
+	var plan := _animation_plan(machine)
 	var plan_duration := maxi(0, int(plan.get("feature_duration_msec", 0)))
 	if plan_duration > 0:
 		return _cap_buffalo_feature_duration(active_bonus, plan_duration)
@@ -682,7 +688,7 @@ func _audio_cues(machine: Dictionary) -> Array:
 	var stops: Array = _reel_stop_times(machine)
 	var digital: bool = machine.get("format_id", "") == "video_feature"
 	var family := "digital" if digital else str(machine.get("type_id", "pinball"))
-	var plan: Dictionary = JsonCoerceScript._copy_dict(machine.get("slot_animation_plan", {}))
+	var plan := _animation_plan(machine)
 	var hit: Dictionary = plan.get("nudge", {})
 	if not hit.is_empty():
 		var strike := "slot_nudge_catch" if hit.skill_outcome=="perfect" else "slot_nudge_miss"

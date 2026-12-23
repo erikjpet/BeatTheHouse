@@ -113,7 +113,7 @@ func play_change(before: Array, id: String) -> void:
 			float(i + 1), float(i), 0.34).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
-static func draw_furniture(canvas: CanvasItem, area: Rect2, frames: Array, reduced: bool) -> void:
+static func draw_furniture(canvas, area: Rect2, frames: Array, reduced: bool) -> void:
 	canvas.draw_texture_rect(WOOD, area, false)
 	for i in Paper.FRAME_CAPACITY:
 		var extent := area.size * Vector2(0.24, 0.32)

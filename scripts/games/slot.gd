@@ -802,6 +802,10 @@ func _surface_bonus_input_command(action_id: String, index: int, ui_state: Dicti
 	})
 
 
+func surface_moving_state() -> PackedStringArray:
+	return ["slot_active_bonus", "slot_feature_scene", "slot_bonus_total", "surface_audio"]
+
+
 func surface_uses_auto_tick() -> bool:
 	return true
 

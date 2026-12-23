@@ -250,6 +250,12 @@ func surface_action_command(_surface_action: String, _index: int, _confirm_reque
 	return {"handled": false}
 
 
+## State values that change many times during a round. A patch of them only
+## repaints the kept art that has them in its stamp.
+func surface_moving_state() -> PackedStringArray:
+	return []
+
+
 func surface_action_uses_lightweight_ui_state(_surface_action: String) -> bool:
 	return false
 

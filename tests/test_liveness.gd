@@ -172,8 +172,32 @@ func _run() -> void:
 			quit(1)
 			return
 
+	if not _check_kept_art():
+		push_error("Kept art did not repaint for a new stamp or a moving clock.")
+		quit(1)
+		return
+
 	print("Animation liveness without pointer input: PASS")
 	quit(0)
+
+
+## Kept art repaints for a new stamp. Its moving parts repaint every time, and
+## so does art that read the clock without being marked as moving.
+func _check_kept_art() -> bool:
+	var host := Node2D.new()
+	root.add_child(host)
+	var ink := PaintLayers.new()
+	var painted := {"still": 0, "moving": 0, "clocked": 0}
+	for stamp in [1, 1, 1, 2]:
+		ink.begin(host, Rect2(0, 0, 64, 64))
+		ink.still("still", stamp, func() -> void:
+			painted.still += 1
+			ink.live(func() -> void: painted.moving += 1))
+		ink.still("clocked", null, func() -> void:
+			ink.note_clock()
+			painted.clocked += 1)
+		ink.finish()
+	return painted == {"still": 2, "moving": 4, "clocked": 4}
 
 
 func _schedules_full_rate_idle(canvas: Control) -> bool:

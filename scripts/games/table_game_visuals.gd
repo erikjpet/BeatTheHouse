@@ -29,7 +29,6 @@ const DEFAULT_PATRON_POSITIONS := [
 
 
 static func draw_room(surface, state: Dictionary, title: String, info: String = "", room_note: String = "") -> void:
-	var clock := _surface_clock(surface)
 	var low_detail := _surface_low_detail_idle(surface)
 	var room: Rect2 = surface.surface_table_band(0, surface.surface_board_size().y)
 	surface.draw_rect(room, Color("#05060a"))
@@ -41,9 +40,11 @@ static func draw_room(surface, state: Dictionary, title: String, info: String = 
 	if not low_detail:
 		_draw_surface_light_cone(surface, Vector2(176, 78), Vector2(190, 238), C_CYAN, 0.065)
 		_draw_surface_light_cone(surface, Vector2(724, 78), Vector2(188, 238), C_PINK, 0.070)
-		_draw_surface_scan_bands(surface, floori(room.position.x), ceili(room.end.x), 0, 146, C_CYAN, 0.040, 1.6)
-		_draw_neon_panel(surface, Rect2(24, 14, 286, 58), C_CYAN, 0.16 + absf(sin(clock * 2.1)) * 0.04)
-		_draw_neon_panel(surface, Rect2(332, 18, 236, 48), C_PINK, 0.12 + absf(sin(clock * 1.7)) * 0.04)
+		surface.live(func() -> void:
+			var clock := _surface_clock(surface)
+			_draw_surface_scan_bands(surface, floori(room.position.x), ceili(room.end.x), 0, 146, C_CYAN, 0.040, 1.6)
+			_draw_neon_panel(surface, Rect2(24, 14, 286, 58), C_CYAN, 0.16 + absf(sin(clock * 2.1)) * 0.04)
+			_draw_neon_panel(surface, Rect2(332, 18, 236, 48), C_PINK, 0.12 + absf(sin(clock * 1.7)) * 0.04))
 		_draw_security_mirror(surface, Rect2(606, 16, 68, 50), C_PINK)
 		_draw_watch_camera_surface(surface, Vector2(584, 42), C_PINK)
 	else:
@@ -58,7 +59,6 @@ static func draw_room(surface, state: Dictionary, title: String, info: String = 
 
 
 static func draw_table(surface) -> void:
-	var clock := _surface_clock(surface)
 	var low_detail := _surface_low_detail_idle(surface)
 	var rail_points := [
 		Vector2(46, 142), Vector2(156, 92), Vector2(334, 76), Vector2(566, 76),
@@ -83,7 +83,8 @@ static func draw_table(surface) -> void:
 		for i in range(7):
 			var y := 134 + i * 20
 			surface.draw_line(Vector2(144 + i * 5, y), Vector2(756 - i * 5, y + 3), Color(C_TEAL.r, C_TEAL.g, C_TEAL.b, 0.035), 1)
-		surface.draw_rect(Rect2(140, 308, 620, 2), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.16 + absf(sin(clock * 2.4)) * 0.08))
+		surface.live(func() -> void:
+			surface.draw_rect(Rect2(140, 308, 620, 2), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.16 + absf(sin(_surface_clock(surface) * 2.4)) * 0.08)))
 	else:
 		surface.draw_rect(Rect2(140, 308, 620, 2), Color(C_CYAN.r, C_CYAN.g, C_CYAN.b, 0.14))
 
@@ -241,6 +242,10 @@ static func draw_round_timer_panel(surface, timer_value: Variant, rect: Rect2, a
 	var timer: Dictionary = timer_value as Dictionary
 	if timer.is_empty() or not bool(timer.get("active", false)):
 		return
+	surface.live(_draw_round_timer.bind(surface, timer, rect, accent, label_override))
+
+
+static func _draw_round_timer(surface, timer: Dictionary, rect: Rect2, accent: Color, label_override: String) -> void:
 	var remaining_msec := maxi(0, int(timer.get("remaining_msec", 0)))
 	var progress := clampf(float(timer.get("progress", 0.0)), 0.0, 1.0)
 	var started_msec := maxi(0, int(timer.get("started_msec", 0)))

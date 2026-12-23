@@ -81,22 +81,27 @@ static func draw(surface, state: Dictionary) -> void:
 	var grip: Array = roll.get("release_point", [])
 	var released_from := Vector2(float(grip[0]), float(grip[1])) if grip.size() == 2 else Vector2.INF
 	var shot := Motion.build(shooter, practice.actors.size(), lateral, int(state.ritual_sequence), released_from)
-	_draw_room(surface, state, progress, shooter)
+	# Most of the table only changes when the dice land and when they are back.
+	var stage := 0 if progress < LAND else 1 if progress < 1.0 else 2
+	var settling := progress if stage == 1 else float(stage)
+	var paying: bool = stage == 1 and int(state.last_payout) > 0
+	surface.surface_still("room", _draw_room.bind(surface, state, progress, shooter), stage)
 	if practice.practice:
-		_draw_patron_control(surface, state)
+		surface.surface_still("patrons", _draw_patron_control.bind(surface, state))
 	_draw_cast(surface, state, shooter)
 	surface.draw_texture_rect(TABLE, TABLE_RECT, false, Color("#e7c18a") if state.get("craps_variant", "") == "street_craps" else Color.WHITE)
-	_draw_seat_rail(surface, state, shooter)
-	_draw_felt(surface, state, point, progress, receipt)
-	_draw_player(surface, shooter, progress)
-	_paint_shooter(surface, state, progress, shooter, shot)
-	_draw_dice(surface, state, progress, shooter, shot)
+	surface.surface_still("seats", _draw_seat_rail.bind(surface, state, shooter), stage)
+	surface.surface_still("felt", _draw_felt.bind(surface, state, point, progress, receipt), settling if paying else float(stage))
+	surface.surface_still("player", _draw_player.bind(surface, shooter, progress), progress)
+	surface.surface_still("shooter", _paint_shooter.bind(surface, state, progress, shooter, shot), progress)
+	surface.surface_still("dice", _draw_dice.bind(surface, state, progress, shooter, shot), progress)
 	var lesson := Guide.pass_line(state, point, progress < LAND)
-	draw_panel(surface, state, point, progress, receipt, lesson)
-	draw_controls(surface, state)
-	_draw_chip_drag(surface, state)
+	surface.surface_still("panel", draw_panel.bind(surface, state, point, progress, receipt, lesson), settling)
+	surface.surface_still("controls", draw_controls.bind(surface, state))
+	surface.surface_still("held chip", _draw_chip_drag.bind(surface, state))
 	if state.craps_payout_open and not receipt.is_empty():
-		_draw_payout_popup(surface, receipt, int(practice.payout_page))
+		surface.hit_regions.clear()
+		surface.surface_still("payout", _draw_payout_popup.bind(surface, receipt, int(practice.payout_page)))
 
 
 static func _draw_patron_control(surface, state: Dictionary) -> void:
@@ -112,7 +117,6 @@ static func _draw_patron_control(surface, state: Dictionary) -> void:
 
 
 static func _draw_payout_popup(surface, result: Dictionary, page: int) -> void:
-	surface.hit_regions.clear()
 	surface.draw_rect(Rect2(Vector2.ZERO, BOARD), Color("#080f0cc9"))
 	var rect := Rect2(226, 96, 448, 290)
 	surface.draw_rect(rect, Color("#15241e"))

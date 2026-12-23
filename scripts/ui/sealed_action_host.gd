@@ -529,7 +529,7 @@ func _sealed_action_host_needs_auto_tick(surface_time_msec: int) -> bool:
 	if _foundation.run_state == null or _foundation.current_game == null or predicate_method.is_empty() or not _foundation.current_game.has_method(predicate_method):
 		return false
 	if predicate_method == _foundation.ActionAuthorityScript.HOST_AUTO_TICK_METHOD:
-		return bool(_foundation.current_game.call(predicate_method, surface_time_msec, _foundation.run_state, _foundation.run_state.current_environment, _foundation._reduce_motion_enabled()))
+		return bool(_foundation.current_game.call(predicate_method, surface_time_msec, _foundation.run_state, _foundation.run_state.current_environment, _foundation._reduce_motion_enabled(), _foundation.surface_clock.presentation_time_msec(surface_time_msec)))
 	var predicate_time_msec := surface_time_msec
 	if bool(_foundation.action_authority_contract.get("host_auto_tick_uses_drunk_scaled_time", false)):
 		predicate_time_msec = _foundation._drunk_scaled_surface_time_msec(surface_time_msec, _foundation._current_drunk_time_scale())

@@ -390,18 +390,18 @@ func draw_surface(surface, state: Dictionary, _render_context: Dictionary = {}) 
 		return _draw_street_surface(surface, state)
 	surface.surface_begin_design_space(Practice.BOARD)
 	var room_note := "POINT %s" % ("OFF" if int(state.get("point", 0)) == 0 else PlayerTextScript.whole_number(state.get("point", 0)))
-	TableGameVisualsScript.draw_room(surface, state, str(state.get("table_name", "CRAPS")), "FULL TABLE CRAPS", room_note)
-	TableGameVisualsScript.draw_table(surface)
+	surface.surface_still("room", TableGameVisualsScript.draw_room.bind(surface, state, str(state.get("table_name", "CRAPS")), "FULL TABLE CRAPS", room_note))
+	surface.surface_still("table", TableGameVisualsScript.draw_table.bind(surface))
 	_draw_idle_rail_motion(surface)
-	_draw_casino_ritual_cast(surface, state)
-	_draw_bet_page_tabs(surface, state, true)
-	_draw_targets(surface, state, true)
-	_draw_point_puck(surface, state)
-	_draw_dice(surface, state)
-	_draw_history(surface, state)
-	_draw_working_bets(surface, state)
-	_draw_controls(surface, state)
-	Practice.draw_live_view_button(surface, state, Rect2(770, 425, 108, 36), "Tabletop")
+	surface.surface_still("cast", _draw_casino_ritual_cast.bind(surface, state))
+	surface.surface_still("tabs", _draw_bet_page_tabs.bind(surface, state, true))
+	surface.surface_still("targets", _draw_targets.bind(surface, state, true))
+	surface.surface_still("point", _draw_point_puck.bind(surface, state))
+	surface.surface_still("dice", _draw_dice.bind(surface, state))
+	surface.surface_still("history", _draw_history.bind(surface, state))
+	surface.surface_still("working bets", _draw_working_bets.bind(surface, state))
+	surface.surface_still("controls", _draw_controls.bind(surface, state))
+	surface.surface_still("view button", Practice.draw_live_view_button.bind(surface, state, Rect2(770, 425, 108, 36), "Tabletop"))
 	surface.surface_end_design_space()
 	return true
 
@@ -2299,6 +2299,25 @@ func _selected_surface_actions(setting: Dictionary, switching: Dictionary) -> Ar
 func _draw_street_surface(surface, state: Dictionary) -> bool:
 	var board := Vector2(900, 474)
 	surface.surface_begin_design_space(board)
+	surface.surface_still("room", _draw_street_ground.bind(surface, state, board))
+	surface.surface_still("cast", _draw_street_group.bind(surface, state))
+	if bool(state.get("street_dispersed", false)):
+		surface.surface_label_centered("THE CIRCLE SCATTERED", Rect2(170, 176, 436, 34), 18, Color("#e5b07b"))
+		surface.surface_label_centered("UNRESOLVED CASH RETURNED", Rect2(170, 214, 436, 24), 11, Color("#c5b8a5"))
+	else:
+		surface.surface_still("tabs", _draw_bet_page_tabs.bind(surface, state, true))
+		surface.surface_still("targets", _draw_targets.bind(surface, state, true))
+		surface.surface_still("point", _draw_street_point.bind(surface, state))
+		surface.surface_still("dice", _draw_street_dice.bind(surface, state))
+	surface.surface_still("side panel", _draw_street_side_panel.bind(surface, state))
+	surface.surface_still("controls", _draw_street_controls.bind(surface, state))
+	if not bool(state.get("street_warning", false)) and not bool(state.get("street_dispersed", false)):
+		surface.surface_still("view button", Practice.draw_live_view_button.bind(surface, state, Rect2(758, 425, 112, 36), "Tabletop"))
+	surface.surface_end_design_space()
+	return true
+
+
+func _draw_street_ground(surface, state: Dictionary, board: Vector2) -> void:
 	surface.draw_rect(surface.surface_table_band(0, board.y), Color("#121416"))
 	for y in range(42, 432, 42):
 		surface.draw_line(Vector2(24, y), Vector2(876, y), Color(0.24, 0.20, 0.19, 0.44), 2.0)
@@ -2310,21 +2329,6 @@ func _draw_street_surface(surface, state: Dictionary) -> bool:
 	surface.draw_arc(circle_center, 254.0, 0.0, TAU, 96, Color("#d9c5a4"), 3.0)
 	surface.draw_arc(circle_center, 240.0, 0.0, TAU, 96, Color(0.76, 0.70, 0.60, 0.30), 1.0)
 	surface.surface_title(str(state.get("table_name", "THE CHALK RING")).to_upper(), Vector2(58, 38), Color("#f0d3a1"))
-	_draw_street_group(surface, state)
-	if bool(state.get("street_dispersed", false)):
-		surface.surface_label_centered("THE CIRCLE SCATTERED", Rect2(170, 176, 436, 34), 18, Color("#e5b07b"))
-		surface.surface_label_centered("UNRESOLVED CASH RETURNED", Rect2(170, 214, 436, 24), 11, Color("#c5b8a5"))
-	else:
-		_draw_bet_page_tabs(surface, state, true)
-		_draw_targets(surface, state, true)
-		_draw_street_point(surface, state)
-		_draw_street_dice(surface, state)
-	_draw_street_side_panel(surface, state)
-	_draw_street_controls(surface, state)
-	if not bool(state.get("street_warning", false)) and not bool(state.get("street_dispersed", false)):
-		Practice.draw_live_view_button(surface, state, Rect2(758, 425, 112, 36), "Tabletop")
-	surface.surface_end_design_space()
-	return true
 
 
 func _draw_street_point(surface, state: Dictionary) -> void:
@@ -2540,26 +2544,28 @@ func _draw_group_characters(surface, state: Dictionary, positions: Array, street
 		var is_shooter := str(patron.get("id", "")) == shooter_id
 		var talking := bool(patron.get("tell_active", false))
 		var accent := Color("#f1c45b") if is_shooter else _npc_chip_color(str(patron.get("chip_color", "cyan")))
-		TableGameVisualsScript._draw_table_character(surface, {
-			"name": str(patron.get("name", "Player")),
-			"skin": Color("#c49371"), "hair": Color("#201923"),
-			"jacket": Color("#2a2524") if street else Color("#25202b"),
-			"accent": accent, "role": "shooter" if is_shooter else "patron",
-			"pose": "snitch" if talking else "watching" if is_shooter else "idle",
-			"eye_offset": 2.0 if talking or is_shooter else 0.0,
-			"blink": fposmod(surface.surface_flicker() + float(int(patron.get("animation_offset", 0))) / 1000.0, 3.1) > 2.94,
-			"holding_card": false, "silhouette": str(patron.get("silhouette", "coat")),
-		}, position + Vector2(0, 50), 0.64, surface.surface_flicker() + float(index) * 0.37)
+		surface.live(func() -> void:
+			TableGameVisualsScript._draw_table_character(surface, {
+				"name": str(patron.get("name", "Player")),
+				"skin": Color("#c49371"), "hair": Color("#201923"),
+				"jacket": Color("#2a2524") if street else Color("#25202b"),
+				"accent": accent, "role": "shooter" if is_shooter else "patron",
+				"pose": "snitch" if talking else "watching" if is_shooter else "idle",
+				"eye_offset": 2.0 if talking or is_shooter else 0.0,
+				"blink": fposmod(surface.surface_flicker() + float(int(patron.get("animation_offset", 0))) / 1000.0, 3.1) > 2.94,
+				"holding_card": false, "silhouette": str(patron.get("silhouette", "coat")),
+			}, position + Vector2(0, 50), 0.64, surface.surface_flicker() + float(index) * 0.37))
 		if is_shooter:
 			surface.surface_label_centered("DICE", Rect2(position.x - 24, position.y + 55, 48, 14), 8, Color("#f5e6a8"))
 
 
 func _draw_staff_marker(surface, center: Vector2, name: String, role: String) -> void:
-	TableGameVisualsScript._draw_table_character(surface, {
-		"identity": name, "role": "dealer" if role != "CALLER" else "patron",
-		"skin": Color("#e0c49a"), "jacket": Color("#4b2330"), "accent": Color("#f5e6a8"),
-		"show_shadow": false, "pose": "watching", "sway_amount": 0.7,
-	}, center + Vector2(0, 33), 0.57, surface.surface_flicker())
+	surface.live(func() -> void:
+		TableGameVisualsScript._draw_table_character(surface, {
+			"identity": name, "role": "dealer" if role != "CALLER" else "patron",
+			"skin": Color("#e0c49a"), "jacket": Color("#4b2330"), "accent": Color("#f5e6a8"),
+			"show_shadow": false, "pose": "watching", "sway_amount": 0.7,
+		}, center + Vector2(0, 33), 0.57, surface.surface_flicker()))
 	surface.surface_label_centered(role, Rect2(center.x - 32, center.y + 34, 64, 12), 7, Color("#f5e6a8"))
 	surface.surface_label_centered(name.left(10), Rect2(center.x - 42, center.y - 25, 84, 12), 7, Color("#d8c8a9"))
 

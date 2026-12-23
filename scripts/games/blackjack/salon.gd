@@ -9,7 +9,7 @@ const BANK := Vector2(350, 143)
 static var gaze_falloff: GradientTexture2D
 
 
-static func room(s, clock: float) -> void:
+static func room(s) -> void:
 	# The stage underneath is the live room. Keep its landmarks and moving
 	# people visible all the way down to the back edge of the rail.
 	var room: Rect2 = s.surface_table_band(0, 163)
@@ -28,12 +28,12 @@ static func room(s, clock: float) -> void:
 	s.draw_polyline(path, Color("#23161b"), 8)
 	s.draw_polyline(path, GOLD, 3)
 	var far_y := path[0].y
-	for i in path.size():
-		var glint := pow(maxf(0, cos(path[i].x / 22.5 * 0.37 - clock * 0.64)), 8)
-		var pin := path[i] - Vector2(0, 9)
+	var pins := Transform2D(0.0, Vector2(0, -9)) * path
+	for pin in pins:
 		diamond(s, pin, Vector2(3.5, 3), Color("#3f1a15"))
-		diamond(s, pin, Vector2(2.5, 2), BRASS.lerp(IVORY, 0.24 + glint * 0.66))
-		path[i] += Vector2(0, 26)
+		diamond(s, pin, Vector2(2.5, 2), BRASS.lerp(IVORY, 0.24))
+	s.live(glints.bind(s, pins))
+	path = Transform2D(0.0, Vector2(0, 26)) * path
 	s.draw_polyline(path, ETCH, 1)
 	rail_ends(s, far_y, 317, Color("#4d1f1d"))
 	for side in [-1, 1]:
@@ -49,6 +49,14 @@ static func room(s, clock: float) -> void:
 	for box in [Rect2(10, 348, 279, 74), Rect2(296, 348, 271, 74), Rect2(574, 348, 316, 74)]:
 		wash(s, box, Color("#231c26"), INK)
 		rim(s, box, BRASS)
+
+
+static func glints(s, pins: PackedVector2Array) -> void:
+	var clock: float = s.surface_flicker()
+	for pin in pins:
+		var glint := pow(maxf(0, cos(pin.x / 22.5 * 0.37 - clock * 0.64)), 8)
+		if glint > 0.001:
+			diamond(s, pin, Vector2(2.5, 2), BRASS.lerp(IVORY, 0.24 + glint * 0.66))
 
 
 static func tray(s) -> void:
@@ -164,7 +172,7 @@ static func hole_sight(s, state: Dictionary, focus: Dictionary) -> void:
 
 
 static func peek_controls(s, state: Dictionary, focus: Dictionary, ready: bool) -> void:
-	var held := Peek.held(state, int(s.surface_simulation_time_msec()))
+	var held := Peek.held(state, Peek.now(s, state))
 	var live := ready and bool(state.get("peek_available", false))
 	var duel := bool(state.get("boss_duel_active", false))
 	var extra := 0 if duel else Peek.extra_heat(held)
@@ -290,7 +298,7 @@ static func control_hint(s, state: Dictionary) -> String:
 	if action.is_empty() and s.has_focus() and s.surface_button_action != s.surface_button_default:
 		action = str(s.surface_button_action)
 		index = int(s.surface_button_index)
-	if Peek.held(state, int(s.surface_simulation_time_msec())) >= 0:
+	if Peek.held(state, Peek.now(s, state)) >= 0:
 		return "Release when the eye closes. Holding too long adds Heat."
 	match action:
 		"blackjack_peek": return "Hold Peek. Release when the eye closes and the blue light leaves the card."

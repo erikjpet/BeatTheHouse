@@ -289,15 +289,23 @@ func _ready() -> void:
 	rider.hide()
 	RenderingServer.frame_pre_draw.connect(_update_silhouette_poses)
 	resized.connect(_on_city_resize)
-	if DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
-		var paint := StandardMaterial3D.new()
-		var locator := ShaderMaterial.new()
-		locator.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")
-		var variants: Array[Material] = [Palette.surface(paint), Palette.cutaway(paint),
-			paint, street.neon, street.occluded, locator]
-		_compatibility_warmup = CompatibilityWarmup.new()
-		_compatibility_warmup.prepare(env, city_view.msaa_3d, variants, stroke, silhouette.texture, get_theme_font("font", "Label"))
-		add_child(_compatibility_warmup)
+	if not OS.has_feature("web"):
+		_prepare_compatibility_shaders()
+
+
+func _prepare_compatibility_shaders() -> void:
+	if _compatibility_warmup != null or DisplayServer.get_name() == "headless" \
+			or RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return
+	var paint := StandardMaterial3D.new()
+	var locator := ShaderMaterial.new()
+	locator.shader = preload("res://scripts/ui/city/traveler_locator.gdshader")
+	var variants: Array[Material] = [Palette.surface(paint), Palette.cutaway(paint),
+		paint, street.neon, street.occluded, locator]
+	_compatibility_warmup = CompatibilityWarmup.new()
+	_compatibility_warmup.prepare(city_view.world_3d.environment, city_view.msaa_3d, variants,
+		silhouette.material as ShaderMaterial, silhouette.texture, get_theme_font("font", "Label"))
+	add_child(_compatibility_warmup)
 
 
 func _light_city(clock_minutes: float) -> void:
@@ -323,6 +331,7 @@ func set_map_snapshot(value: Dictionary) -> void:
 	if not city_enabled:
 		return
 	if not _city_ready:
+		_prepare_compatibility_shaders()
 		if city == null and not loading and ResourceLoader.exists(MODEL):
 			loading = ResourceLoader.load_threaded_request(MODEL,"PackedScene") == OK
 		return
@@ -590,25 +599,30 @@ func _texture_for_node(node: Dictionary) -> Texture2D:
 	return super(node)
 
 
+func _plain_marker(is_current: bool, travel_enabled: bool) -> bool:
+	return not _active_city() or (not is_current and not travel_enabled)
+
+
 func _draw_stop_marker(pos: Vector2, node: Dictionary, is_current: bool, selected: bool,
 		color: Color, fill: Color, alpha: float) -> void:
-	if not _active_city() or (not is_current and not node.get("travel_enabled", false)):
+	if _plain_marker(is_current, node.get("travel_enabled", false)):
 		super(pos, node, is_current, selected, color, fill, alpha)
 		return
 	var accent := PLAYER_PIN if is_current else (ROUTE_PIN if selected else OPTION_PIN)
 	var radius := 20.0 if is_current or selected else 18.0
-	draw_circle(pos, radius + 4.0, PIN_INK, true, -1.0, true)
-	draw_circle(pos, radius, accent, false, 3.5, true)
+	ink.draw_circle(pos, radius + 4.0, PIN_INK, true, -1.0, true)
+	ink.draw_circle(pos, radius, accent, false, 3.5, true)
 	var icon := _texture_for_node(node)
 	if icon:
-		draw_texture_rect(icon, Rect2(pos - ICON_SIZE * 0.5, ICON_SIZE), false)
+		ink.draw_texture_rect(icon, Rect2(pos - ICON_SIZE * 0.5, ICON_SIZE), false)
 	else:
-		draw_circle(pos, 6.0, accent)
+		ink.draw_circle(pos, 6.0, accent)
 	if is_current:
-		var pulse := 0.0 if snapshot.get("reduce_motion", false) else 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.003)
-		draw_circle(pos, radius + 7.0 + 3.0*pulse, Color(accent, 0.48-pulse*0.18), false, 2.5, true)
+		ink.live(func() -> void:
+			var pulse := 0.0 if snapshot.get("reduce_motion", false) else 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.003)
+			ink.draw_circle(pos, radius + 7.0 + 3.0*pulse, Color(accent, 0.48-pulse*0.18), false, 2.5, true))
 	elif selected:
-		draw_arc(pos, radius + 6.5, -PI*0.75, PI*0.75, 32, ROUTE_PIN, 2.5, true)
+		ink.draw_arc(pos, radius + 6.5, -PI*0.75, PI*0.75, 32, ROUTE_PIN, 2.5, true)
 
 
 func _you_tag_rect(pos: Vector2) -> Rect2:
@@ -629,11 +643,11 @@ func _draw_you_tag() -> void:
 	if current.is_empty() or current == snapshot.get("selected_node_id", "") or not node_is_in_view(current):
 		return
 	var rect := _you_tag_rect(local_position_for_node(current))
-	draw_rect(rect.grow(2), PIN_INK)
-	draw_rect(rect, PLAYER_PIN)
+	ink.draw_rect(rect.grow(2), PIN_INK)
+	ink.draw_rect(rect, PLAYER_PIN)
 	var font := ThemeDB.fallback_font
 	var baseline := rect.position + Vector2(0, roundf((rect.size.y - font.get_height(12))/2 + font.get_ascent(12)))
-	draw_string(font, baseline, "YOU", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, PIN_INK)
+	ink.draw_string(font, baseline, "YOU", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, PIN_INK)
 
 
 func _draw_destination_node_label(pos: Vector2, node: Dictionary, color: Color) -> void:
@@ -1326,20 +1340,20 @@ func route_overlaps_card(card: Rect2) -> bool:
 	return false
 
 
-func _draw() -> void:
+func _paint_map() -> void:
 	if not _active_city():
 		silhouette.hide()
 		super()
 		return
 	if _first_city_draw_frame < 0 and is_visible_in_tree():
 		_first_city_draw_frame = Engine.get_process_frames()
-	draw_texture_rect(city_surface,Rect2(Vector2.ZERO,size),false)
+	ink.draw_texture_rect(city_surface,Rect2(Vector2.ZERO,size),false)
 	if has_venue_callout():
 		var pin := local_position_for_node(snapshot.selected_node_id)
 		var anchor := _screen_position(selection_anchor)
-		draw_line(pin, anchor, PIN_INK, 4.0, true)
-		draw_line(pin, anchor, ROUTE_PIN, 2.0, true)
-		draw_circle(anchor, 3.0, ROUTE_PIN, true, -1.0, true)
+		ink.draw_line(pin, anchor, PIN_INK, 4.0, true)
+		ink.draw_line(pin, anchor, ROUTE_PIN, 2.0, true)
+		ink.draw_circle(anchor, 3.0, ROUTE_PIN, true, -1.0, true)
 	_draw_nodes()
 	_draw_you_tag()
 	_draw_courier_header()

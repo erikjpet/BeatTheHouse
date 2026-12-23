@@ -543,6 +543,12 @@ func _check_blackjack_cached_history() -> void:
 	content.erase("blackjack_host_content_fingerprint")
 	if BlackjackActionAuthority.result_fingerprint(response) != RITUAL.canonical_json_native_uncached(content).sha256_text():
 		_fail("blackjack", "the cached hand changed its canonical fingerprint")
+	# The kept text of a room's parts must follow a change deep inside the table.
+	var room := {"environment": run.current_environment.duplicate(true)}
+	for step in 3:
+		if RITUAL.canonical_fingerprint_uncached(room) != RITUAL.canonical_json(room).sha256_text():
+			_fail("blackjack", "a changed table kept an old fingerprint")
+		room["environment"]["game_states"][app.current_game_state_key][BlackjackActionAuthority.LEDGER_KEY]["probe"] = step
 	var receipt: Dictionary = response["blackjack_host_apply_receipt"]
 	var cause: String = receipt["cause"]
 	receipt["cause"] = "changed"
@@ -607,6 +613,9 @@ func _check_blackjack_redeal_after_payout() -> void:
 		return
 	if not canvas.surface_action_is_blocked(DEAL):
 		_fail(GAME, "Deal is enabled while the previous payout is still on the table")
+	# After a pause the simulation runs behind the cards and chips.
+	if app._sealed_action_host_needs_auto_tick(1):
+		_fail(GAME, "the table prepares an action on every frame of a payout")
 	var chips := app.run_state.grand_casino_chips
 	canvas._activate_surface_at_position(position, false)
 	if app.run_state.grand_casino_chips != chips or _incomplete():

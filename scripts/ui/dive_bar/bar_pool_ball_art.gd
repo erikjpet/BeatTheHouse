@@ -41,7 +41,7 @@ func sync(table: Pool) -> void:
 	render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
-func draw_ball(on: CanvasItem, ball: int, at: Vector2, radius: float, close_up := false) -> void:
+func draw_ball(on, ball: int, at: Vector2, radius: float, close_up := false) -> void:
 	var row := floori(float(ball) / COLUMNS) + (2 if close_up else 0)
 	var tile := Rect2(Vector2(ball % COLUMNS, row) * TILE, Vector2.ONE * TILE)
 	on.draw_circle(at + Vector2(0.16, 0.23) * radius, radius, Color(0.02, 0.09, 0.08, 0.56))

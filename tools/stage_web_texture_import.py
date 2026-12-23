@@ -52,6 +52,11 @@ def stage(source: Path, destination: Path) -> None:
     extension = Path("addons/coin_pusher_native")
     shutil.copytree(source / extension, destination / extension,
                     ignore=shutil.ignore_patterns(".git", ".godot", "*.pdb"))
+    configure_travel_texture_imports(destination)
+    compact_web_content_json(destination)
+
+
+def configure_travel_texture_imports(destination: Path) -> None:
     for png in travel_illustrations(destination):
         if not png.is_file():
             raise ValueError(f"Missing Web compression input: {png}")
@@ -68,6 +73,32 @@ def stage(source: Path, destination: Path) -> None:
             else:
                 content = content.replace("[params]\n", f"[params]\n{setting}={value}\n", 1)
         sidecar.write_text(content, encoding="utf-8")
+
+
+# Match strings before whitespace so the original JSON tokens stay byte-identical.
+_JSON_STRING_OR_SPACE = re.compile(rb'"(?:[^"\\]|\\.)*"|[ \t\r\n]+')
+
+
+def compact_web_content_json(destination: Path) -> int:
+    data = destination / "data"
+    authored_layouts = {
+        "environments/placement_surfaces.json",
+        "environments/scenario_slot_layouts.json",
+    }
+    removed_bytes = 0
+    for path in data.rglob("*.json"):
+        relative = path.relative_to(data).as_posix()
+        # Old saves use byte-verified fixtures. Layout reports cite the source digests.
+        if relative.startswith("environments/scenario_sequence_compatibility/") or relative in authored_layouts:
+            continue
+        original = path.read_bytes()
+        compacted = _JSON_STRING_OR_SPACE.sub(
+            lambda match: match[0] if match[0].startswith(b'"') else b"", original
+        )
+        if len(compacted) != len(original):
+            path.write_bytes(compacted)
+            removed_bytes += len(original) - len(compacted)
+    return removed_bytes
 
 
 def verify(destination: Path) -> None:
