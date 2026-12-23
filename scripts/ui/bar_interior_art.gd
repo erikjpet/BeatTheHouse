@@ -463,7 +463,7 @@ func _art_transform(origin: Vector2, angle := 0.0, axes := Vector2.ONE) -> void:
 static func object_plane(foot_y: float, layer: int, tabletop: String) -> FurnitureDepth:
 	if layer < 0:
 		return FurnitureDepth.BACK
-	if layer > 0 or tabletop == "bar_card_table" or foot_y >= 680.0:
+	if layer > 0 or tabletop in ["bar_card_table", "bar_games_table"] or foot_y >= 680.0:
 		return FurnitureDepth.CARDS
 	if tabletop == "pool_table" or foot_y >= 543.0:
 		return FurnitureDepth.POOL

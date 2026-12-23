@@ -59,6 +59,11 @@ func draw(rect: Rect2, object_data: Dictionary, selected: bool) -> void:
 	elif prop == "craps_room":
 		CrapsRoomPropScript.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
 	elif prop == "bar_dice_room":
+		if canvas.bar_interior != null and canvas.bar_interior.visible:
+			BarDiceRoomPropScript.draw_tabletop(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
+			# Keep an active round's badge above the five dice.
+			_draw_game_runtime_badge(Rect2(rect.position, Vector2(rect.size.x, 14)), object_data, accent)
+			return
 		BarDiceRoomPropScript.draw(ink, rect, object_data, accent, selected, disabled, canvas.room_clock)
 	elif prop == "video_poker_machine":
 		_draw_video_poker_machine_prop(rect, object_data, accent, selected, disabled)

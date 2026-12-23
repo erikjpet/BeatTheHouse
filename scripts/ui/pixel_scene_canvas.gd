@@ -1,6 +1,9 @@
 class_name PixelSceneCanvas
 extends Control
 
+const PunchlineRoom := preload("res://scripts/ui/pixel_scene/punchline_room.gd")
+const PunchlineScenarios := preload("res://scripts/ui/pixel_scene/punchline_scenarios.gd")
+var punchline: PunchlineRoom
 const RoomObjects := preload("res://scripts/ui/pixel_scene/room_objects.gd")
 const VenueScenery := preload("res://scripts/ui/pixel_scene/venue_scenery.gd")
 const RoomActors := preload("res://scripts/ui/pixel_scene/room_actors.gd")
@@ -484,6 +487,7 @@ func capture_checkpoint() -> Dictionary:
 		"foundation_scene_objects": foundation_scene_objects.duplicate(true),
 		"scene_objects": scene_objects.duplicate(true),
 		"environment_id": environment_id,
+		"room_pan": bar_pan,
 		"environment_name": environment_name,
 		"scenario_presentation": scenario_presentation.duplicate(true),
 		"suspicion_level": suspicion_level,
@@ -524,6 +528,12 @@ func restore_checkpoint(checkpoint: Dictionary) -> void:
 	foundation_scene_objects = checkpoint["foundation_scene_objects"].duplicate(true)
 	scene_objects = checkpoint["scene_objects"].duplicate(true)
 	environment_id = checkpoint["environment_id"]
+	_sync_punchline(false)
+	if punchline != null:
+		punchline.center_stage_on_arrival = false
+	bar_pan = checkpoint.get("room_pan", bar_pan)
+	if bar_pan_control != null:
+		bar_pan_control.set_value_no_signal(bar_pan)
 	environment_name = checkpoint["environment_name"]
 	scenario_presentation = checkpoint["scenario_presentation"].duplicate(true)
 	suspicion_level = checkpoint["suspicion_level"]
@@ -661,6 +671,7 @@ func render_owned_environment_snapshot(snapshot: Dictionary) -> void:
 	environment_id = art_key if ["punchline_club", "punchline_back_room"].has(art_key) else archetype_id
 	_sync_bar_interior(room_visit_changed)
 	_sync_apartment(room_visit_changed)
+	_sync_punchline(room_visit_changed)
 	_sync_ticket_monitor_access()
 	var texture_scope_key := str(foundation_snapshot.get("world_node_id", foundation_snapshot.get("id", environment_id))).strip_edges()
 	if texture_scope_key.is_empty():
@@ -1140,7 +1151,7 @@ func local_position_for_selected_info_action_button(action_index: int = 0) -> Ve
 
 
 func _gui_input(event: InputEvent) -> void:
-	if apartment != null or (bar_interior != null and bar_interior.visible):
+	if punchline != null or apartment != null or (bar_interior != null and bar_interior.visible):
 		if event is InputEventMouseMotion:
 			var previous := bar_pointer
 			bar_pointer = event.position
@@ -1157,6 +1168,9 @@ func _gui_input(event: InputEvent) -> void:
 				or _placement.handle_placement_input(event):
 			accept_event()
 			return
+	if punchline != null and _panorama_active() and _drag_punchline(event):
+		accept_event()
+		return
 	if _info.activate_authored_input(event):
 		accept_event()
 		return
@@ -1447,6 +1461,31 @@ func _sync_bar_paint_cover() -> void:
 	bar_interior.modulate.a = 0.0 if opaque_cover_active or map_cover else 1.0
 
 
+func _sync_punchline(visit_changed: bool) -> void:
+	var enabled := environment_id in PunchlineRoom.ROOMS and not (use_external_background and background_texture != null)
+	if not enabled:
+		if punchline != null:
+			punchline = null
+			_refresh_room_projection()
+			if not _panorama_active():
+				camera_offset = Vector2.ZERO
+				camera_zoom = 1.0
+		return
+	if punchline == null or punchline.art_key != environment_id:
+		punchline = PunchlineRoom.new(environment_id)
+	elif not visit_changed:
+		return
+	bar_pointer = BarInteriorArt.NO_POINTER
+	punchline.dragging = false
+	punchline.center_stage_on_arrival = environment_id == "punchline_club"
+	bar_pan = 0.5
+	_refresh_room_projection()
+	if bar_pan_control != null:
+		bar_pan_control.set_value_no_signal(bar_pan)
+	camera_zoom = 1.0
+	camera_offset = Vector2(_bar_pan_offset() if _panorama_active() else 0.0, 0.0)
+
+
 func _sync_bar_interior(visit_changed: bool) -> void:
 	var use_bar_art := environment_id == "bar" and not (use_external_background and background_texture != null)
 	if bar_interior == null and use_bar_art:
@@ -1663,7 +1702,7 @@ func _draw_apartment_sign(label: String, area: Rect2) -> void:
 
 
 func _panorama_active() -> bool:
-	return _bar_panorama_active() or (apartment != null and not _developer_placement_mode_active())
+	return _bar_panorama_active() or ((apartment != null or punchline != null) and not _developer_placement_mode_active())
 
 
 func _bar_panorama_active() -> bool:
@@ -1701,6 +1740,22 @@ func _advance_bar_edge_pan(delta: float) -> void:
 	_set_bar_pan(next_pan)
 	if bar_pan_control != null:
 		bar_pan_control.set_value_no_signal(bar_pan)
+
+
+func _drag_punchline(event: InputEvent) -> bool:
+	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+		punchline.dragging = event.pressed and selected_object_id.is_empty() and not ticket_table_focused \
+			and object_id_at_local_position(event.position).is_empty() \
+			and _room_fixture_at(_local_to_board_position(event.position), true).is_empty()
+	elif event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+		punchline.dragging = false
+	elif punchline.dragging and (event is InputEventScreenDrag or event is InputEventMouseMotion) \
+			and event.device != InputEvent.DEVICE_ID_EMULATION and _bar_pan_span() > 0.0:
+		_set_bar_pan(clampf(bar_pan - event.relative.x / _bar_pan_span(), 0.0, 1.0))
+		if bar_pan_control != null:
+			bar_pan_control.set_value_no_signal(bar_pan)
+		return true
+	return false
 
 
 func _set_bar_pan(value: float) -> void:
@@ -1786,26 +1841,44 @@ func _paint_kept_room(artist_bar: bool) -> void:
 		pass
 	elif apartment != null:
 		ink.draw_texture_rect(apartment.viewport_art.get_texture(), Rect2(Vector2.ZERO, room_board_size), false)
+	elif punchline != null:
+		ink.live(_draw_punchline)
 	else:
 		_scenery.draw_base()
 		if use_external_background and background_texture != null:
 			ink.draw_texture_rect(background_texture, Rect2(Vector2.ZERO, Vector2(BOARD_SIZE)), false)
 		else:
 			_scenery.draw_venue()
-	_draw_authored_counter_foregrounds()
+	if punchline == null:
+		_draw_authored_counter_foregrounds()
 	if ticket_desk_mode == "Ticket Shelf":
 		ink.live(_draw_ticket_furniture)
 	if environment_id == "punchline_back_room" and ticket_monitors != null:
-		ink.live(func(): ticket_monitors.draw_wall(ink))
+		ink.live(_draw_ticket_monitors)
 	_draw_scenario_palette()
-	if apartment == null:
-		ink.live(_scenery.draw_ambient_effects)
-	else:
+	if apartment != null:
 		ink.live(func():
 			if room_guides_visible():
 				_draw_apartment_guides())
+	elif punchline == null:
+		ink.live(_scenery.draw_ambient_effects)
 	ink.live(_draw_focus_dim_overlay)
 	_draw_scene_objects()
+
+
+func _draw_punchline() -> void:
+	var transform := Transform2D(0.0, board_base_axes * camera_zoom, 0.0, board_base_offset + camera_offset)
+	var point := _local_to_board_position(get_local_mouse_position())
+	punchline.draw_room(ink, 0.0 if reduce_motion else flicker, point, transform)
+
+
+func _draw_ticket_monitors() -> void:
+	# The monitor wall shares the authored placement origin with the room objects.
+	var scale := board_base_axes * camera_zoom
+	var origin := _room_model_rect(Rect2()).position
+	ink.draw_set_transform(board_base_offset + camera_offset + origin * scale, 0.0, scale)
+	ticket_monitors.draw_wall(ink)
+	_scale_canvas()
 
 
 func _draw_scenario_palette() -> void:
@@ -1844,6 +1917,8 @@ func _refresh_room_projection() -> void:
 		room_board_size.x = BarInteriorArt.ART_SIZE.aspect() * BOARD_SIZE.y
 	elif apartment != null:
 		room_board_size.x = ApartmentInterior.ART_SIZE.aspect() * BOARD_SIZE.y
+	elif punchline != null:
+		room_board_size = punchline.board_size
 	var fit := 1.0
 	if size.x > 0.0 and size.y > 0.0:
 		if _panorama_active():
@@ -1852,10 +1927,21 @@ func _refresh_room_projection() -> void:
 			fit = minf(size.x / room_board_size.x, size.y / room_board_size.y)
 	board_base_axes = Vector2.ONE * fit
 	board_base_offset = (size - room_board_size * fit) * 0.5
+	# The first visit can arrive before the canvas has a size. Frame the
+	# microphone once, leaving later manual pans and resizes alone.
+	if punchline != null and punchline.center_stage_on_arrival and size.x > 0.0 and size.y > 0.0:
+		punchline.center_stage_on_arrival = false
+		if _bar_pan_span() > 0.0:
+			bar_pan = clampf(0.5 + 261.5 * PunchlineRoom.SCALE * fit / _bar_pan_span(), 0.0, 1.0)
+			camera_offset.x = _bar_pan_offset()
+			if bar_pan_control != null:
+				bar_pan_control.set_value_no_signal(bar_pan)
 	_invalidate_camera_target()
 
 
 func _room_model_rect(authored: Rect2) -> Rect2:
+	if punchline != null:
+		return punchline.model_rect(authored)
 	if room_board_size == Vector2(BOARD_SIZE):
 		return authored
 	var center := authored.get_center() * (room_board_size / Vector2(BOARD_SIZE))
@@ -1863,6 +1949,8 @@ func _room_model_rect(authored: Rect2) -> Rect2:
 
 
 func _local_to_placement_position(local_position: Vector2) -> Vector2:
+	if punchline != null:
+		return punchline.placement_point(_local_to_board_position(local_position))
 	return _local_to_board_position(local_position) * (Vector2(BOARD_SIZE) / room_board_size)
 
 
@@ -1872,7 +1960,8 @@ func _board_screen_rect(offset: Vector2, zoom: float) -> Rect2:
 
 
 func _ticket_furniture_rect() -> Rect2:
-	if ticket_desk_mode == "Swap Table": return Rect2(42, 170.2, 160, 96)
+	if ticket_desk_mode == "Swap Table":
+		return PunchlineRoom.SWAP_TABLE if punchline != null else Rect2(42, 170.2, 160, 96)
 	if ticket_desk_mode == "Sealed stock":
 		var table := _scene_object("sal_trade_table")
 		if not table.is_empty(): return _board_rect_for_object(table)
@@ -1951,9 +2040,16 @@ func _draw_scene_objects() -> void:
 		for object_value in behind_counter:
 			_draw_scene_object_body(object_value as Dictionary)
 		_scale_canvas()
-		_draw_room_foreground_occluders(behind_counter)
+		if punchline != null:
+			# The casino has one continuous rail, including visiting staff slots.
+			ink.live(punchline.draw_bar.bind(ink))
+		else:
+			_draw_room_foreground_occluders(behind_counter)
 		for object_value in room_standard:
 			_draw_scene_object_body(object_value as Dictionary)
+		if punchline != null:
+			_scale_canvas()
+			ink.live(punchline.draw_foreground.bind(ink))
 		for object_value in room_front:
 			_draw_scene_object_body(object_value as Dictionary)
 
@@ -1968,7 +2064,7 @@ func _draw_scene_object_guides() -> void:
 		if ticket_desk_mode == "Ticket Shelf":
 			_draw_room_fixture_guide(_ticket_furniture_rect(), "Ticket Shelf", "Open")
 		if environment_id == "punchline_back_room" and ticket_monitors != null:
-			_draw_room_fixture_guide(TicketMarketMonitors.WALL, "Ticket monitors", "Check prices")
+			_draw_room_fixture_guide(_room_model_rect(TicketMarketMonitors.WALL), "Ticket monitors", "Check prices")
 	if focused_game_object.is_empty() and not ticket_table_focused and not developer_placement_mode and not developer_slot_placement_mode:
 		_info.draw()
 
@@ -2063,14 +2159,43 @@ func _draw_scene_object_body(object_data: Dictionary) -> void:
 		_draw_object_shadow(icon, false, "contact")
 		_draw_game_object_icon(object_data, icon, C_TEAL, false, bool(object_data.get("disabled", false)))
 		return
+	if punchline != null:
+		var id := str(object_data.get("id", ""))
+		if punchline.fixtures.has(id) or id.begins_with("scenario::punchline_") or id.begins_with("service:"):
+			ink.live(_paint_punchline_object.bind(object_data, rect, object_type, active))
+			return
 	if object_type in ["character", "scenario_actor"]:
 		ink.live(_paint_scene_object.bind(object_data, rect, object_type, active))
 	else:
 		ink.still(object_data.get("id", ""), rect, _paint_scene_object.bind(object_data, rect, object_type, active))
 
 
+func _paint_punchline_object(data: Dictionary, rect: Rect2, kind: String, active: bool) -> void:
+	var id := str(data.id)
+	var focused := hovered_object_id == id or selected_object_id == id
+	var seconds := 0.0 if reduce_motion else flicker
+	if punchline.draw_fixture(ink, id, rect, seconds, focused and not reduce_motion and not data.get("disabled", false)):
+		if kind == "game":
+			_games._draw_game_runtime_badge(rect, data, C_CYAN)
+	elif PunchlineScenarios.draw(ink, id, rect, seconds, focused, data, environment_id == "punchline_club"):
+		if not str(data.get("state", "")).is_empty():
+			_props.draw_public_prop_state_marker(rect, data)
+	else:
+		_paint_scene_object(data, rect, kind, active)
+
+
 func _paint_scene_object(object_data: Dictionary, rect: Rect2, object_type: String, active: bool) -> void:
-	_draw_object_shadow(rect, active, str(object_data.get("shadow_kind", "base")))
+	var at_bar := bar_interior != null and bar_interior.visible
+	var id := str(object_data.get("id", ""))
+	if at_bar and object_type == "scenario_object":
+		if id.ends_with("_safe_exit"):
+			_props.draw_bar_exit(rect, object_data, active)
+			return
+		if id == "scenario::bar_payday_rush_order_rail":
+			_props.draw_order_rail(rect, object_data)
+			return
+	if not at_bar or id not in ["game:bar_dice", "service:house_drink"]:
+		_draw_object_shadow(rect, active, str(object_data.get("shadow_kind", "base")))
 	if _draw_manifest_specific_object(rect, object_data, active):
 		return
 	match object_type:
@@ -2244,6 +2369,13 @@ func _scene_object_cues_visible(object_data: Dictionary) -> bool:
 
 
 func _room_guide_bounds(object_data: Dictionary, rect: Rect2, interaction: Rect2) -> Rect2:
+	if bar_interior != null and bar_interior.visible and object_data.get("prop") == "bar_dice_room":
+		# Leave all five faces visible beneath the guide.
+		return Rect2(rect.position, rect.size * Vector2(0.9, 0.52))
+	if punchline != null and object_data.get("id") in ["game:crew_draw_poker", "game:blackjack"]:
+		# Keep the game marker on the felt, above the legs and chairs.
+		var unit := rect.size.y / 96.0 * PunchlineRoom.SCALE
+		return Rect2(rect.get_center() + Vector2(-118, -65) * unit, Vector2(236, 56) * unit)
 	if _is_apartment_pickup(object_data):
 		return _apartment_pickup_rect(object_data, rect).grow(4)
 	var prop := str(object_data.get("prop", ""))
@@ -2453,9 +2585,27 @@ func _rebuild_room_captions(ids: Array, markers: Array[Rect2]) -> void:
 			initial.position.y = owner.end.y + 2
 		var obstacles := occupied.duplicate()
 		for neighbor: String in room_marker_bounds:
-			if neighbor != id:
+			if neighbor == id:
+				continue
+			if punchline != null and neighbor == "travel:leave":
+				obstacles.append(room_static_interaction_bounds.get(neighbor, room_marker_bounds[neighbor]))
+			else:
 				obstacles.append(room_marker_bounds[neighbor])
 		var position := _resolve_object_label_overlap(_clamp_board_rect(initial), owner, obstacles)
+		# A wide caption below a busy counter can cover the adjacent exit.
+		# Keep it attached to its owner by trying both edges as well as the center.
+		if punchline != null and not route and _rect_overlaps_any(position, obstacles):
+			var overlap := _label_overlap_area(position, obstacles)
+			for x: float in [owner.end.x - extent.x, owner.position.x]:
+				if x < OBJECT_LAYOUT_MARGIN or x + extent.x > room_board_size.x - OBJECT_LAYOUT_MARGIN:
+					continue
+				var candidate := _resolve_object_label_overlap(Rect2(Vector2(x, initial.position.y), extent), owner, obstacles)
+				var area := _label_overlap_area(candidate, obstacles)
+				if area < overlap:
+					position = candidate
+					overlap = area
+				if overlap <= 0.01:
+					break
 		occupied.append(position)
 		var compact := Rect2(Vector2(position.get_center().x - title_width * 0.5, position.position.y), Vector2(title_width, font_size + 6))
 		if position.get_center().y < owner.get_center().y:
@@ -2482,7 +2632,7 @@ func _advance_room_guides(delta: float) -> void:
 	if ticket_desk_mode == "Ticket Shelf":
 		fixture = _ticket_furniture_rect()
 	elif environment_id == "punchline_back_room" and ticket_monitors != null:
-		fixture = TicketMarketMonitors.WALL
+		fixture = _room_model_rect(TicketMarketMonitors.WALL)
 	var fixture_visible := fixture.has_area() and (all_names or fixture.has_point(_local_to_board_position(get_local_mouse_position())))
 	room_fixture_opacity = lerpf(room_fixture_opacity, float(fixture_visible), weight)
 	for id: String in room_captions:
@@ -3683,6 +3833,8 @@ func _update_room_pointer_status() -> void:
 
 
 func _room_fixture_at(point: Vector2, no_object_hit: bool) -> String:
+	if no_object_hit and punchline != null and environment_id == "punchline_club" and PunchlineRoom.SWAP_ARROW.has_point(point):
+		return "Pan to Swap Table"
 	if apartment != null and no_object_hit:
 		var fixture := apartment.fixture_at(ApartmentInterior.art_point(point, room_board_size))
 		if not fixture.is_empty():
@@ -3693,7 +3845,7 @@ func _room_fixture_at(point: Vector2, no_object_hit: bool) -> String:
 		rect = _ticket_furniture_rect()
 		label = "Ticket Shelf"
 	elif environment_id == "punchline_back_room" and ticket_monitors != null:
-		rect = TicketMarketMonitors.WALL
+		rect = _room_model_rect(TicketMarketMonitors.WALL)
 		label = "Ticket monitors"
 	if rect.has_point(point) and (no_object_hit or (room_guides_visible() and _room_fixture_marker_rect(rect).has_point(point))):
 		return label
@@ -3705,6 +3857,11 @@ func _focus_object_at_local_position(local_position: Vector2) -> void:
 	var object_ids := _object_ids_at_local_position(local_position, false)
 	var point := _local_to_board_position(local_position)
 	match _room_fixture_at(point, object_ids.is_empty()):
+		"Pan to Swap Table":
+			_set_bar_pan(0.0)
+			if bar_pan_control != null:
+				bar_pan_control.set_value_no_signal(0.0)
+			return
 		"Ticket Shelf":
 			var area := _ticket_furniture_rect()
 			var uv := (point-area.position)/area.size
@@ -3887,6 +4044,10 @@ func _natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
 func _unbounded_natural_model_rect_for_object(object_data: Dictionary) -> Rect2:
 	var slot_rect := _board_rect_for_object(object_data)
 	var object_scale := _scene_object_slot_scale(object_data)
+	if punchline != null and environment_id == "small_underground_casino" and str(object_data.get("slot_id", "")).begins_with("fixed.game_floor_"):
+		var cabinet := punchline.cabinet_rect(str(object_data.get("prop", "")), slot_rect, object_scale)
+		if cabinet.has_area():
+			return cabinet
 	var slot_machine_visual_rect := _slot_machine_world_visual_rect(object_data, slot_rect, object_scale)
 	if slot_machine_visual_rect.has_area():
 		return slot_machine_visual_rect
@@ -3925,7 +4086,8 @@ func _is_slot_cabinet(object_data: Dictionary) -> bool:
 func _slot_machine_world_visual_rect(object_data: Dictionary, slot_rect: Rect2, object_scale: float) -> Rect2:
 	if not _is_slot_cabinet(object_data):
 		return Rect2()
-	var visual_size := SLOT_MACHINE_REGULAR_MODEL_SIZE * object_scale
+	# Counter machines fit the same space as the bar's pull tabs and pusher.
+	var visual_size := (slot_rect.size if environment_id == "bar" else SLOT_MACHINE_REGULAR_MODEL_SIZE) * object_scale
 	var placement_class := str(object_data.get("placement_class", "")).strip_edges()
 	if placement_class.is_empty():
 		placement_class = EnvironmentPlacementScript.classify(

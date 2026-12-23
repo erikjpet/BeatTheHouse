@@ -3,6 +3,7 @@ extends SceneTree
 const MAIN := preload("res://scenes/main.tscn")
 const ROOMS := [
 	["gas_station_casino", "", ["scratch_tickets", "pull_tabs"]],
+	["bar", "", ["bar_dice", "pull_tabs"]],
 	["kitty_cat_lounge", "", ["bar_dice", "roulette"]],
 	["grand_casino", "", ["slot", "video_poker", "coin_pusher", "blackjack", "craps"]],
 	["grand_casino_high_limit", "", ["baccarat"]],
