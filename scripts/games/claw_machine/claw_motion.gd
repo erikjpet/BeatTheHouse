@@ -7,6 +7,7 @@ const CONTACT_MS := 780
 const LIFT_MS := CONTACT_MS + 900
 const CONTACT := 0.38
 const LOWER_STEPS := 48
+const ARRIVED := 0.82
 
 
 static func phase_progress(m: Dictionary, now: int) -> float:
@@ -17,7 +18,41 @@ static func phase_progress(m: Dictionary, now: int) -> float:
 		if now < contact:
 			return CONTACT * clampf(float(now-start)/maxi(1,contact-start),0,1)
 		return lerpf(CONTACT,1.0,clampf(float(now-contact)/maxi(1,end-contact),0,1))
-	return clampf(float(now-start)/maxi(1,end-start),0,1)
+	var trip := clampf(float(now-start)/maxi(1,end-start),0,1)
+	# A live relay keeps the fingers shut over the chute.
+	return minf(trip,ARRIVED-0.001) if m.phase == "carry" and int(m.held) >= 0 and relay_on(m) else trip
+
+
+# The clock time at which a lift or a carry reaches this progress.
+static func moment(m: Dictionary, progress: float) -> int:
+	if m.phase == "lift" and m.has("contact_time"):
+		return roundi(lerpf(int(m.contact_time),int(m.due),inverse_lerp(CONTACT,1.0,progress)))
+	return roundi(lerpf(int(m.started),int(m.due),progress))
+
+
+static func relay_on(m: Dictionary) -> bool:
+	var path: Array = m.get("relay",{}).get("path",[])
+	return not path.is_empty() and int(path.back()[1]) < 0
+
+
+static func powered(m: Dictionary, at: int) -> bool:
+	for hold: Array in m.get("relay",{}).get("path",[]):
+		if at >= int(hold[0]) and (int(hold[1]) < 0 or at <= int(hold[1])): return true
+	return false
+
+
+# Where this trip loses the prize if nothing holds it, or -1 when it would last.
+static func weak_point(m: Dictionary) -> float:
+	if int(m.held) < 0: return -1.0
+	if m.has("drop_at"): return float(m.drop_at)
+	if m.phase == "lift" and m.get("lift_slips",false): return 0.56 + 0.19*int(m.slip_roll)/100.0
+	if m.phase == "carry" and int(m.carry_roll) >= mini(95,int(m.hold_chance)+int(m.get("carry_bonus",0))): return int(m.slip_roll)/100.0
+	return -1.0
+
+
+static func slips(m: Dictionary) -> bool:
+	var weak := weak_point(m)
+	return weak >= 0.0 and (m.has("drop_at") or not powered(m,moment(m,weak)))
 
 
 static func reset(m: Dictionary, now: int) -> void:

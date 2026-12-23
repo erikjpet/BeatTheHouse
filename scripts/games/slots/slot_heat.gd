@@ -26,6 +26,8 @@ static func apply_token_heat(machine: Dictionary, item_effects: Dictionary, even
 		var heat_bonus := maxi(0, int(item_state.get("lucky_reel_grease_failed_nudge_heat_bonus", 14)))
 		item_effects["cheat_suspicion_delta"] = int(item_effects.get("cheat_suspicion_delta", 0)) + heat_bonus
 		item_effects["slot_grease_failed_nudge_heat_bonus_applied"] = heat_bonus
+	if event.get("seen", false):
+		item_effects["cheat_suspicion_delta"] = int(item_effects.get("cheat_suspicion_delta", 0)) + Token.SEEN_HEAT
 	machine["slot_item_state"] = item_state
 
 

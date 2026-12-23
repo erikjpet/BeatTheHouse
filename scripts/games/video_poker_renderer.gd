@@ -5,6 +5,10 @@ const Cabinet := preload("res://scripts/games/video_poker_cabinet.gd")
 const Cards := preload("res://scripts/games/playing_card_renderer.gd")
 const Shoe := preload("res://scripts/core/card_shoe.gd")
 const Text := preload("res://scripts/ui/player_text.gd")
+const Sight := preload("res://scripts/games/cheats/sight.gd")
+const StuckHold := preload("res://scripts/games/video_poker/stuck_hold.gd")
+const Glitch := preload("res://scripts/games/video_poker/payout_glitch.gd")
+const CoinFlood := preload("res://scripts/games/cheats/coin_flood.gd")
 const DESIGN_SIZE := Vector2(936, 556)
 const DARK := Cabinet.DARK
 const WHITE := Cabinet.WHITE
@@ -39,12 +43,37 @@ func draw(s, state: Dictionary, _context: Dictionary = {}) -> bool:
 		else:
 			_hands(s, state, flipping), flipping)
 	s.surface_still("panel", func() -> void:
-		if state.holdout_ready and not state.holdout_meter.chain_complete:
-			_sweep(s, state)
-		else:
-			_meters(s, state, flipping)
+		_meters(s, state, flipping)
 		_keys(s, state, flipping), flipping)
+	_cheats(s, state, flipping)
 	return true
+
+
+# The laser, the open HOLD and the tearing screen sit on top of the machine.
+func _cheats(s, state: Dictionary, flipping: bool) -> void:
+	var now := int(s.surface_simulation_time_msec())
+	var weld: Dictionary = state.weld
+	var glitch: Dictionary = state.glitch
+	var busy: bool = not weld.is_empty() or glitch.active
+	var count := int(state.hand_count)
+	if glitch.dead and not flipping:
+		Glitch.draw_dead(s, Rect2(55,94,826,292), now)
+	elif glitch.active:
+		Glitch.draw_glass(s, glitch, Rect2(55,94,826,292), _money(state,int(glitch.win)*int(glitch.times)), now, s.reduce_motion)
+		Glitch.draw_keys(s, glitch, now)
+	if int(weld.get("slot",-1)) >= 0:
+		var box := StuckHold.card_rect(StuckHold.lane(0,count),count,weld.slot)
+		StuckHold.draw(s, weld, box, now, state.weld_green, Sight.watching(state.eyes,now,box))
+	var fx: Dictionary = state.weld_fx
+	if not fx.is_empty():
+		StuckHold.draw_joint(s, StuckHold.card_rect(StuckHold.lane(0,count),count,int(fx.slot)), now-int(fx.at), bool(fx.held))
+	Sight.draw(s, state.eyes, now, 1.0 if busy else 0.32)
+	var cash: Dictionary = state.cash_fx
+	if not cash.is_empty():
+		CoinFlood.burst(s, Vector2(792,410), 20+10*int(cash.times), now-int(cash.at), s.reduce_motion)
+	var verdict: Dictionary = state.trick_verdict
+	if not verdict.is_empty():
+		Sight.stamp(s, verdict, Vector2(635,258), now-int(verdict.at), 34)
 
 
 func _money(state: Dictionary, value: int) -> String:
@@ -54,15 +83,15 @@ func _money(state: Dictionary, value: int) -> String:
 func _banner(s, state: Dictionary, flipping: bool) -> void:
 	var msg := ""
 	var c := cab.main
-	if state.holdout_ready:
-		msg = "%s   /   On success, hand 1 keeps its other four cards." % state.cabinet_cheat_name.to_upper()
-		if state.hand_count > 1:
-			msg += " Other hands draw normally."
-		if state.holdout_meter.chain_complete and not state.swap.get("applied",false):
-			msg = "MISSED SWAP    /    All hands will draw from your original holds."
-		elif not state.swap.get("fixed",true):
-			msg = "Saved swap   /   The other unheld cards still draw."
+	if not state.weld.is_empty():
+		msg = "PICK THE CARD TO KEEP   /   It comes back on every deal." if int(state.weld.slot)<0 else "PRESS AS THE SPARK CROSSES THE CONTACT   /   Stay out of the laser."
 		c = GOLD
+	elif state.jam_live:
+		msg = "WELDED IN SLOT %d   /   %d DEALS LEFT   /   HEAT +%d A DEAL" % [int(state.jam.slot)+1,int(state.jam.deals),int(state.jam_heat)]
+		c = GOLD
+		if not state.jam_twins.is_empty():
+			msg = "SAME CARD TWICE   /   Draw over it or the machine faults."
+			c = RED
 	elif state.phase == "double_up" or state.phase == "double_result":
 		msg = "DOUBLE UP    /    Higher doubles your pay. A tie keeps it. Lower loses it. Ace is high."
 	elif state.phase == "settled" and not flipping:
@@ -190,10 +219,7 @@ func _pays(s, state: Dictionary, flipping: bool) -> void:
 			s.draw_rect(header,cab.main)
 		s.surface_label_centered_plain(str(i+1),header,14,DARK if active==i else DIM)
 	var target_key := ""
-	if not flipping and state.holdout_ready:
-		if not state.holdout_meter.chain_complete or state.swap.get("applied",false):
-			target_key = state.swap.get("key","")
-	elif not flipping and state.phase=="hold":
+	if not flipping and state.phase=="hold":
 		target_key = state.opening_pay.key
 	for i in rows.size():
 		var row: Dictionary = rows[i]
@@ -214,31 +240,9 @@ func _pays(s, state: Dictionary, flipping: bool) -> void:
 	s.draw_rect(column,cab.main,false,1.5)
 
 
-func _swap_line(state: Dictionary) -> String:
-	var swap: Dictionary = state.swap
-	if swap.is_empty():
-		return "Finish the saved swap."
-	var from: String = _short(swap.before)
-	var to: String = _short(swap.after)
-	if state.phase == "settled":
-		if not swap.applied:
-			return "Missed swap. Hand 1 drew from your holds."
-		return "Hand 1   /   %s replaced %s in slot %d" % [to,from,swap.slot+1]
-	if not swap.fixed:
-		return "Swap %s for %s in slot %d" % [from,to,swap.slot+1]
-	if not swap.grade.is_empty() and not swap.applied:
-		return "Missed. Draw will use your original holds."
-	return "%s to %s    /    %s pays %s" % [from,to,swap.label,_money(state,swap.pay)]
-
-
-func _short(card: Dictionary) -> String:
-	return Shoe.rank_label(card.rank) + " " + ["Spades","Hearts","Clubs","Diamonds"][card.suit]
-
-
 func _hands(s, state: Dictionary, flipping: bool) -> void:
 	var count := int(state.hand_count)
 	var phase: String = state.phase
-	var swap: Dictionary = state.swap
 	var top := "DEAL FIVE CARDS"
 	var hint := "Tap cards to keep them. Draw replaces the rest once."
 	var c := cab.main
@@ -250,17 +254,10 @@ func _hands(s, state: Dictionary, flipping: bool) -> void:
 	if flipping:
 		top = "DEALING" if phase=="hold" else "DRAWING"
 		hint = ""
-	elif state.holdout_ready:
-		top = _swap_line(state)
+	elif not state.weld.is_empty():
 		c = GOLD
-		hint = "Press PALM on gold for least heat. Red misses."
-		if state.holdout_meter.reduce_motion:
-			hint = "Tap SWAP once to lock in the change."
-		elif state.holdout_meter.beat_kind == "target":
-			hint = "On gold, tap card %d in hand 1. Wrong card misses." % (state.holdout_meter.target_slot + 1)
-		if state.holdout_meter.chain_complete:
-			var heat := _heat(swap)
-			hint = "%s    /    %s    /    Press DRAW to finish" % [str(state.holdout_grade).to_upper(),heat]
+		top = "OPEN HOLD   /   +%d HEAT" % int(state.weld_heat)
+		hint = "The machine still deals a full deck. The same card twice is a fault."
 	elif phase == "hold":
 		var made: Dictionary = state.opening_pay
 		top = "%d HELD    /    DRAW REPLACES %d" % [state.holds.size(), 5-state.holds.size()]
@@ -286,9 +283,9 @@ func _hands(s, state: Dictionary, flipping: bool) -> void:
 				hint = "Tap gold or press Hold Picks."
 		elif state.poker_hat_strategy_active:
 			hint = "Poker Hat   /   " + state.recommended_hold_text
-		if not str(state.swap_notice).is_empty():
-			hint = state.swap_notice
-			c = GOLD
+		if not state.jam_twins.is_empty():
+			hint = "Leave the second copy out of your holds."
+			c = RED
 	elif phase == "settled":
 		c = GOLD if state.win_credits > 0 else DIM
 		top = "PAID AUTOMATICALLY" if state.win_credits > 0 else "NO PAY"
@@ -297,17 +294,15 @@ func _hands(s, state: Dictionary, flipping: bool) -> void:
 			hint = "Deal keeps your pay. Double Up risks %s." % _money(state,state.pending_double_credits)
 		if not state.last_double.is_empty():
 			top = "DOUBLE UP   /   " + state.last_double.to_upper()
-		if not swap.is_empty():
-			hint = _swap_line(state)
+		if state.stuck_fault:
+			top = "MACHINE FAULT"
+			hint = "It showed the same card twice. The weld let go."
+			c = RED
 	s.surface_label_centered(top, Rect2(390,129,490,26),18,c)
 	s.surface_label_centered(hint, Rect2(389,359,492,27),15,WHITE)
 	var progress := float(s.surface_animation_progress("video_poker_flip")) if flipping else 1.0
 	for h in count:
-		var lane := Rect2(390,161,490,191)
-		if count == 2:
-			lane = Rect2(389+h*250,172,242,165)
-		if count == 3:
-			lane = Rect2(514,258,242,99) if h==2 else Rect2(389+h*250,156,242,99)
+		var lane := StuckHold.lane(h,count)
 		_lane(s,state,h,lane,flipping,progress)
 
 
@@ -316,17 +311,15 @@ func _lane(s, state: Dictionary, h: int, lane: Rect2, flipping: bool, progress: 
 	var result: Dictionary = state.hand_results[h] if h < state.hand_results.size() else {}
 	var count := int(state.hand_count)
 	var paying := not flipping and int(result.get("total",0)) > 0
-	var selected: bool = h == 0 and not state.swap.is_empty() and (state.holdout_ready or (not flipping and state.swap.applied))
-	var line := GOLD if paying or selected else cab.main
+	var fault: bool = not flipping and state.stuck_fault and result.get("pay_label","") == "Fault"
+	var line := RED if fault else GOLD if paying else cab.main
 	s.draw_rect(lane,Color(DARK,0.44))
-	s.draw_rect(lane,Color(line,0.78 if paying or selected else 0.24),false,1)
+	s.draw_rect(lane,Color(line,0.78 if paying or fault else 0.24),false,1)
 	var title := "HAND %d" % (h+1)
 	if state.phase == "settled" and not flipping:
 		title += "   %s" % ("High Pair" if result.get("pay_key")=="jacks_or_better" else result.get("pay_label","No Pay"))
 		if paying:
 			title += "   " + _money(state,result.total)
-	elif state.holdout_ready:
-		title += "   SWAP" if h==0 else "   NORMAL DRAW"
 	elif count > 1:
 		title += "   SHARED HOLDS"
 	else:
@@ -337,26 +330,27 @@ func _lane(s, state: Dictionary, h: int, lane: Rect2, flipping: bool, progress: 
 	elif state.phase=="idle":
 		for i in 4:
 			Cards.draw_suit(s,Vector2(lane.get_center().x-39+i*26,lane.position.y+15),i,cab.main if i%2==0 else cab.second,0.5)
-	var gap := 9.0 if count==1 else 5.0
-	var w := 82.0 if count==1 else 41.0
-	var height := 116.0 if count==1 else 58.0 if count==2 else 51.0
-	var x := lane.get_center().x - 2.5*w - 2*gap
-	var y := lane.position.y + title_h + (lane.size.y-title_h-height-20)*0.5
+	var w := StuckHold.card_rect(lane,count,0).size.x
+	var height := StuckHold.card_rect(lane,count,0).size.y
+	var y := StuckHold.card_rect(lane,count,0).position.y
+	var opening: bool = not state.weld.is_empty()
+	var picking: bool = opening and int(state.weld.slot) < 0
 	for i in 5:
-		var slot := Rect2(x+i*(w+gap),y,w,height)
+		var slot := StuckHold.card_rect(lane,count,i)
 		var held: bool = state.phase=="hold" and state.holds.has(i)
 		var changing: bool = state.phase=="hold" or i in result.get("drawn_indices",[])
 		var tap: bool = state.phase=="hold" and not flipping
 		var action := "video_poker_hold"
-		var target: bool = selected and state.swap.slot==i
-		var advised: bool = not flipping and not state.holdout_ready and not held and i in state.paying_cards
+		var welded: bool = not flipping and (int(state.jam.get("slot",-1))==i if state.phase=="hold" else int(state.stuck_slot)==i)
+		var twin: bool = not flipping and i in state.jam_twins
+		var advised: bool = not flipping and not opening and not held and i in state.paying_cards
 		if state.easy_mode:
 			advised = not flipping and not held and i in state.suggested_holds
 		elif state.poker_hat_strategy_active:
-			advised = not flipping and not state.holdout_ready and not held and not state.strategy_hint_pending and i in state.recommended_holds
-		if state.holdout_ready:
-			tap = tap and h==0 and state.holdout_meter.beat_kind=="target" and not state.holdout_meter.chain_complete
-			action = "video_poker_palm"
+			advised = not flipping and not opening and not held and not state.strategy_hint_pending and i in state.recommended_holds
+		if opening:
+			tap = tap and h==0 and (picking or int(state.weld.slot)==i)
+			action = "video_poker_weld"
 		var hovered: bool = tap and s.surface_region_hovered(action,i)
 		if tap:
 			s.surface_add_exact_hit(Rect2(slot.position-Vector2(1,3),Vector2(w+2,height+20)),action,i)
@@ -369,22 +363,17 @@ func _lane(s, state: Dictionary, h: int, lane: Rect2, flipping: bool, progress: 
 			if advised:
 				badge = "HOLD" if state.easy_mode else "HOLD?" if state.poker_hat_strategy_active else "TAP"
 				color = GOLD
-			if state.holdout_ready:
-				badge = "HELD" if held else ""
-				if h==0 and (not state.holdout_meter.chain_complete or state.swap.get("applied",false)) and state.swap.get("fixed",false):
-					badge = "KEEP"
-		if target and not flipping:
-			color = GOLD
-			badge = "SWAP" if state.phase=="settled" else "#%d" % (i+1)
-			if state.holdout_ready and state.holdout_meter.chain_complete:
-				if state.swap.applied:
-					card = state.swap.after
-					badge = "IN"
-				else:
-					badge = "MISS"
-					color = RED
+			if opening:
+				badge = "PICK" if picking and h==0 else ""
+				color = GOLD if picking and h==0 else DIM
+			if twin:
+				badge = "TWICE"
+				color = RED
+		if welded:
+			badge = "WELDED"
+			color = MINT
 		var scoring: bool = paying and i in result.scoring_indices
-		var edge := color if target else GOLD if scoring or advised else MINT if held else WHITE if hovered else Color.TRANSPARENT
+		var edge := StuckHold.HOT if welded else RED if twin else GOLD if scoring or advised or (picking and h==0 and tap) else MINT if held else WHITE if hovered else Color.TRANSPARENT
 		if held or hovered:
 			slot.position.y -= 3 if count==3 else 6
 		var turn := 1.0
@@ -392,15 +381,17 @@ func _lane(s, state: Dictionary, h: int, lane: Rect2, flipping: bool, progress: 
 			var order := i if state.phase=="hold" else h*5+i
 			var total := 5 if state.phase=="hold" else count*5
 			turn = smoothstep(0.0,1.0,(progress - 0.64*order/(total-1))*2.8)
-		if target and state.holdout_ready and state.swap.applied and not state.reduce_motion:
-			var beat: Dictionary = state.holdout_meter.beat_results.back()
-			var age: int = s.surface_age_msec(int(beat.get("input_msec",0)), 250)
-			slot.position.y -= 8.0 * (1.0-smoothstep(0,250,age))
 		_card(s,slot,card,turn,edge,state.cabinet_theme=="deuces")
 		if not badge.is_empty():
 			var tag := Rect2(slot.position.x, y+height+2,w,15)
-			s.draw_rect(tag,color if held or target else Color(DARK,0.55))
-			s.surface_label_centered_plain(badge,tag,12,DARK if held or target else color)
+			if welded:
+				var bead := tag
+				var left := int(state.jam.get("deals",1))
+				s.live(func() -> void: StuckHold.draw_bead(s,bead,left,int(s.surface_simulation_time_msec())))
+				s.live(func() -> void: s.surface_label_centered_plain("WELDED" if count==1 else "WELD",Rect2(bead.position+Vector2(8,0),bead.size-Vector2(8,0)),12 if count==1 else 10,WHITE))
+				continue
+			s.draw_rect(tag,color if held or twin else Color(DARK,0.55))
+			s.surface_label_centered_plain(badge,tag,12,DARK if held or twin else color)
 
 
 func _card(s, r: Rect2, data: Dictionary, turn: float, edge: Color, wild: bool) -> void:
@@ -481,38 +472,6 @@ func _double(s, state: Dictionary, flipping: bool) -> void:
 		s.surface_label_centered(tag, Rect2(r.position.x,325,r.size.x,24),13,WHITE)
 
 
-func _heat(swap: Dictionary) -> String:
-	if swap.is_empty():
-		return "Heat"
-	if swap.heat == swap.max_heat:
-		return "Heat +%d" % swap.heat
-	return "Heat +%d to +%d" % [swap.heat,swap.max_heat]
-
-
-func _sweep(s, state: Dictionary) -> void:
-	var meter: Dictionary = state.holdout_meter
-	var bar := Rect2(240,398,433,22)
-	var desc := "1   PALM"
-	if meter.reduce_motion:
-		desc = "ONE TAP"
-	elif meter.beat_index > 0:
-		desc = str(meter.beat_results[0].skill_grade).to_upper() + "   /   2   INSERT"
-	s.draw_rect(Rect2(55,391,826,37), DARK)
-	s.surface_label_centered(desc,Rect2(56,393,175,32),15,GOLD)
-	s.surface_label_centered(_heat(state.swap),Rect2(681,393,193,32),16,RED)
-	if meter.reduce_motion:
-		s.surface_label_centered("Reduced motion   /   No timing required",bar,15,WHITE)
-		return
-	s.draw_rect(bar,Color("#622439"))
-	for zone in [["close_window",Color("#9c6d29")],["good_window",Color("#10947a")],["perfect_window",GOLD]]:
-		var left := maxf(0,meter.target - meter[zone[0]])
-		var right := minf(1,meter.target + meter[zone[0]])
-		s.draw_rect(Rect2(bar.position.x+left*bar.size.x,bar.position.y,(right-left)*bar.size.x,bar.size.y),zone[1])
-	var x := bar.position.x + float(meter.progress)*bar.size.x
-	s.draw_rect(Rect2(x-4,393,8,32),DARK)
-	s.draw_rect(Rect2(x-2,392,4,34),WHITE)
-
-
 func _meters(s, state: Dictionary, flipping: bool) -> void:
 	var value := _money(state,state.coin_value)
 	var cost := "%d coin%s x %s x %d hand%s" % [state.coin_count,"s" if state.coin_count>1 else "",value,state.hand_count,"s" if state.hand_count>1 else ""]
@@ -530,39 +489,57 @@ func _keys(s, state: Dictionary, flipping: bool) -> void:
 	var guide: bool = state.easy_mode
 	var betting: bool = not flipping and state.phase in ["idle","settled"]
 	var holding: bool = not flipping and state.phase=="hold"
-	var armed: bool = state.holdout_ready
-	var meter: Dictionary = state.holdout_meter
-	var can_draw: bool = holding and (not armed or meter.chain_complete)
-	cab.key(s,Rect2(43,455,103,56),"EASY ON" if guide else "HOW TO","TAP TO EXIT" if guide else "PLAY","video_poker_guide",0 if guide else 1,MINT if guide else DIM,not flipping and not armed)
+	var weld: Dictionary = state.weld
+	var glitch: Dictionary = state.glitch
+	if glitch.active:
+		_glitch_keys(s, state)
+		return
+	if not weld.is_empty():
+		holding = false
+	cab.key(s,Rect2(43,455,103,56),"EASY ON" if guide else "HOW TO","TAP TO EXIT" if guide else "PLAY","video_poker_guide",0 if guide else 1,MINT if guide else DIM,not flipping and weld.is_empty())
 	cab.key(s,Rect2(153,455,97,56),_money(state,state.coin_value),"PER COIN","video_poker_denom",0,cab.main,betting and state.can_change_coin)
 	cab.key(s,Rect2(256,455,73,56),"BET -","","video_poker_bet_down",0,cab.main,betting and state.coin_count>1)
 	cab.key(s,Rect2(335,455,73,56),"BET +","","video_poker_bet_one",0,cab.main,betting and state.can_increase)
 	cab.key(s,Rect2(414,455,97,56),"MAX BET","5 / HAND" if state.bankroll>=5*state.coin_value*state.hand_count else "AVAILABLE","video_poker_bet_max",0,GOLD,betting and state.can_increase)
 	var aux := Rect2(532,455,156,56)
 	var main := Rect2(703,452,188,62)
-	if state.double_up_available:
+	if state.double_up_available and (glitch.available or glitch.hand_pay):
+		cab.key(s,Rect2(526,455,81,56),"DOUBLE","RISK "+_money(state,state.pending_double_credits),"video_poker_double",0,cab.second,betting)
+		cab.key(s,Rect2(613,455,81,56),"GLITCH" if glitch.available else "GLITCH","+%d HEAT" % int(glitch.heat) if glitch.available else "HAND PAY","video_poker_glitch",0,RED,betting and glitch.available)
+	elif state.double_up_available:
 		cab.key(s,aux,"DOUBLE UP","RISK "+_money(state,state.pending_double_credits),"video_poker_double",0,cab.second,betting)
+	elif glitch.available:
+		cab.key(s,aux,"GLITCH","+%d HEAT" % int(glitch.heat),"video_poker_glitch",0,RED,betting)
 	elif guide:
 		var matched: bool = state.holds == state.suggested_holds
 		var picks := "RELEASE ALL" if state.suggested_holds.is_empty() else "HOLD PICKS"
 		cab.key(s,aux,picks if holding and not matched else "PICKS SET" if holding else "HOLD PICKS","EASY MODE","video_poker_suggest",0,GOLD,holding and not matched)
 	elif state.assisted_hand:
 		cab.key(s,aux,"CHEAT OFF","GUIDED HAND","",0,DIM,false)
-	elif armed:
-		var free := not bool(state.swap.get("committed",false))
-		cab.key(s,aux,"BACK" if free else "COMMITTED","NO HEAT" if free else "ONE ATTEMPT","video_poker_unmark",0,DIM,holding and free)
+	elif not weld.is_empty():
+		cab.key(s,aux,"BACK","NO HEAT","video_poker_unmark",0,DIM,true)
+	elif not state.jam.is_empty():
+		var left := "%d DEAL%s LEFT" % [int(state.jam.deals),"" if int(state.jam.deals)==1 else "S"]
+		cab.key(s,aux,"KNOCK LOOSE" if betting else "WELDED",left,"video_poker_unjam",0,StuckHold.HOT,betting)
 	else:
-		cab.key(s,aux,"CHEAT","PREVIEW SWAP","video_poker_mark",0,cab.second,holding and state.holds.size()<5)
-	if armed and not meter.chain_complete:
-		var target: bool = meter.beat_kind=="target"
-		var title := "TAP CARD %d" % (meter.target_slot+1) if target else "SWAP" if meter.reduce_motion else "PALM"
-		cab.key(s,main,title,"","video_poker_palm",meter.target_slot,GOLD,holding and not target,true)
+		cab.key(s,aux,"STICK A HOLD","+%d HEAT" % int(state.weld_heat),"video_poker_mark",0,cab.second,holding)
+	if not weld.is_empty():
+		var picked := int(weld.slot)
+		cab.key(s,main,"PICK A CARD" if picked<0 else "WELD","","video_poker_weld" if picked>=0 else "",maxi(0,picked),GOLD,picked>=0,true)
 	elif state.phase in ["double_up","double_result"]:
 		cab.key(s,main,"PICK A CARD" if state.phase=="double_up" else "RESULT","","",0,DIM,false)
 	elif state.phase == "hold":
-		cab.key(s,main,"DRAW","","video_poker_draw",0,MINT,can_draw,true)
+		cab.key(s,main,"DRAW","","video_poker_draw",0,MINT,holding,true)
 	else:
 		cab.key(s,main,"DEAL","","video_poker_deal",0,GOLD,betting and state.bankroll>=state.bet_credits,true)
+
+
+# Only the two loose keys and the way out stay lit during a glitch.
+func _glitch_keys(s, state: Dictionary) -> void:
+	for i in 2:
+		var key: Rect2 = Glitch.KEYS[i]
+		cab.key(s,key,"PER COIN" if i==0 else "BET +","","video_poker_glitch_tap",i,Glitch.CYAN if i==0 else Glitch.PINK,true)
+	cab.key(s,Rect2(703,452,188,62),"CASH OUT",_money(state,int(state.glitch.win)*int(state.glitch.times)),"video_poker_glitch_cash",0,GOLD,true,true)
 
 
 func _reason(state: Dictionary) -> String:

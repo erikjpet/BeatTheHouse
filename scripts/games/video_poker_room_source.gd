@@ -39,10 +39,6 @@ const CABINETS := {
 		"glass": "#071323",
 		"button": "#1ac8ff",
 		"trim": "#f7ef75",
-		"cheat_name": "Neon Slip",
-		"cheat_verb": "slipped in",
-		"cheat_prompt": "Time the neon sweep to slip a card into hand 1.",
-		"cheat_commit_label": "SLIP CARD",
 		"sfx_family": "jacks",
 	},
 	"double_deuces": {
@@ -59,10 +55,6 @@ const CABINETS := {
 		"glass": "#06231f",
 		"button": "#65ff9c",
 		"trim": "#9dfcff",
-		"cheat_name": "Wild Deuce Flash",
-		"cheat_verb": "flashed in",
-		"cheat_prompt": "Time the pulse to change hand 1. Hand 2 draws from your holds.",
-		"cheat_commit_label": "FLASH WILD",
 		"sfx_family": "deuces",
 	},
 	"triple_double_bonus": {
@@ -79,10 +71,6 @@ const CABINETS := {
 		"glass": "#140a04",
 		"button": "#ffbf35",
 		"trim": "#fff0a4",
-		"cheat_name": "High-Roller Hold",
-		"cheat_verb": "locked in",
-		"cheat_prompt": "Time the gold sweep to change hand 1. Hands 2 and 3 draw from your holds.",
-		"cheat_commit_label": "LOCK BONUS",
 		"sfx_family": "triple",
 	},
 }
@@ -246,7 +234,6 @@ func generate_environment_state(run_state: RunState, environment: Dictionary, rn
 		playable_indices = [0]
 	var denomination_index := int(rng.pick(playable_indices, 0))
 	var machine_name := str(cabinet.get("machine_name", cabinet.get("label", "Video Poker")))
-	var tell := str(cabinet.get("cheat_prompt", "Time the skill beat, then tap the highlighted card slot."))
 	var cabinet_key := "%s:%s:%s:%dplay:%s" % [
 		cabinet_id,
 		tier_id,
@@ -266,7 +253,6 @@ func generate_environment_state(run_state: RunState, environment: Dictionary, rn
 		"denomination_index": denomination_index,
 		"multi_hand_count": hand_count,
 		"progressive_meter": PROGRESSIVE_BASE + rng.randi_range(0, 180),
-		"holdout_tell": tell,
 		"hands_played": 0,
 		"last_result": {},
 	}
@@ -370,7 +356,7 @@ func _normalize_state(state: Dictionary) -> Dictionary:
 	normalized["multi_hand_count"] = int(cabinet.get("hand_count", _normalize_hand_count(int(normalized.get("multi_hand_count", 1)))))
 	normalized["cabinet_key"] = str(normalized.get("cabinet_key", "%s:%s:%dplay" % [normalized["cabinet_id"], normalized["paytable_tier_id"], normalized["multi_hand_count"]]))
 	normalized["progressive_meter"] = maxi(PROGRESSIVE_BASE, int(normalized.get("progressive_meter", PROGRESSIVE_BASE)))
-	normalized["holdout_tell"] = str(cabinet.get("cheat_prompt", normalized.get("holdout_tell", "")))
+	normalized.erase("holdout_tell")
 	normalized["hands_played"] = int(normalized.get("hands_played", 0))
 	normalized["last_result"] = _copy_dict(normalized.get("last_result", {}))
 	return normalized

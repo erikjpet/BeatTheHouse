@@ -77,7 +77,7 @@
 			"payout_pamphlet",
 			"cold_quarters",
 			"neon_players_charm",
-			"split_reel_note",
+			"split_reel_note", "payday_plug",
 			"feature_magnet",
 			"cumquat_sandwich",
 			"drain_cleaner",
@@ -115,7 +115,7 @@
 		"description": "Dice, cups, careful wrists.",
 		"default_enabled": true,
 		"game_ids": ["bar_dice"],
-		"item_ids": ["weighted_keyring", "dice_calipers", "false_bottom_cup"]
+		"item_ids": ["pocket_die_4", "pocket_die_5", "pocket_die_6", "weighted_keyring", "dice_calipers", "false_bottom_cup"]
 	},
 	{
 		"id": "craps_pack",
@@ -123,7 +123,7 @@
 		"description": "Line wagers, practiced releases, and measured dice.",
 		"default_enabled": true,
 		"game_ids": ["craps"],
-		"item_ids": ["weighted_keyring", "dice_calipers", "false_bottom_cup"]
+		"item_ids": ["pocket_die_4", "pocket_die_5", "pocket_die_6", "weighted_keyring", "dice_calipers", "false_bottom_cup"]
 	},
 	{
 		"id": "crew_poker_pack",

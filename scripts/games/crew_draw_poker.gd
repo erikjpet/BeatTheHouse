@@ -9,6 +9,14 @@ const CrewPokerModelScript := preload("res://scripts/core/crew/crew_poker_model.
 const Salon := preload("res://scripts/games/holdem/salon.gd")
 const Deal := preload("res://scripts/games/holdem/deal.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
+const Sight := preload("res://scripts/games/cheats/sight.gd")
+const Sleight := preload("res://scripts/games/cheats/sleight.gd")
+const Marks := preload("res://scripts/games/cheats/card_marks.gd")
+const Pocket := preload("res://scripts/games/cheats/pocket_dice.gd")
+
+const MARK_ACTION := "mark_card"
+# Queens and better are worth finding again.
+const MARK_FROM := 12
 
 const STATE_SCHEMA := "crew_draw_table"
 const STATE_VERSION := 5
@@ -317,6 +325,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var focused_speaker: Variant = ui_state.get("focused_talk_speaker", {})
 	var board := _card_array(state.get("community_cards", []))
 	var seats: Array = []
+	var marks: Array = Marks.normalized(state.get("marks", []))
 	var checked: Array = state.get("hand_lines", {}).get("checked_by_street", {}).get(phase, [])
 	for seat_value in _dict_array(state.get("seats", [])):
 		var seat := (seat_value as Dictionary).duplicate(true)
@@ -329,7 +338,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		seat["character_model"] = _crew_character_model(member_id)
 		seat["conversation_active"] = _speaker_matches_member(focused_speaker, member_id)
 		if not bool(seat.get("revealed", false)) or not bool(seat.get("active", true)):
-			seat["cards"] = _hidden_cards(2 if str(state.get("turn_engine", "legacy_v1")) == ORDERED_ENGINE else 5)
+			seat["cards"] = _card_array(seat.get("cards", [])).map(_back_of.bind(marks))
 		elif phase == "idle" and board.size() == 5:
 			seat["showdown_hand"] = _visible_hand(_card_array(seat.cards), board)
 		seat.erase("policy")
@@ -416,7 +425,19 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var presentation_msec := int(ui_state.get("surface_presentation_time_msec", ui_state.get("surface_time_msec", 0)))
 	var reduce_motion := bool(ui_state.get("reduce_motion", false))
 	var animation_channels := _surface_animation_channels(animation)
+	var animation_live := _animation_bundle_live(animation, presentation_msec, reduce_motion)
+	var nailing := _mark_targets(state) if phase != "idle" and str(state.get("turn_owner", "")) == PLAYER_ID else []
 	return GameModule.surface_spec({
+		"marks": marks,
+		"mark_targets": nailing,
+		"mark_heat": Sleight.quote(self, run_state, environment, _mark_heat(run_state)),
+		"nick": _normalized_nick(ui_state.get("nick", {})) if not nailing.is_empty() else {},
+		"nick_green": Marks.green(self, run_state),
+		"eyes": _dealer_eyes(state, run_state, environment, ui_state),
+		"trick_verdict": ui_state.get("trick_verdict", {}),
+		"mark_fx": ui_state.get("mark_fx", {}),
+		"cheat_beat": ui_state.get("cheat_beat", {"id": str(animation.get("card_id", "")), "cue": "cheat_riffle"} if str(animation.get("kind", "")) == "deal" else {}),
+		"shuffle_window": [int(_animation_tuning().get("collect_msec", 220)), int(_animation_tuning().get("shuffle_msec", 1700))] if str(animation.get("kind", "")) == "deal" else [],
 		"surface_renderer": "crew_draw_poker",
 		"room_focus_size": Vector2(VisualStyleScript.GAME_BOARD_SIZE),
 		"surface_button_navigation": true,
@@ -509,7 +530,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"legal_actions": actions_now,
 		"cheat_actions": [],
 		"native_selected_surface_actions": [],
-		"surface_audio": GameModule.surface_audio_spec({"profile_id": "crew_cards", "selection_seed": run_state.seed_value if run_state != null else 1, "action_cues": {"poker_deal": "card_deal", "poker_call": "chips_place", "poker_raise": "chips_place", "poker_all_in": "chips_place", "poker_fake_tell": "public_tell_beat", "poker_fold": "card_fold"}}),
+		"surface_audio": GameModule.surface_audio_spec({"profile_id": "crew_cards", "selection_seed": run_state.seed_value if run_state != null else 1, "action_cues": {"poker_deal": "card_deal", "poker_call": "chips_place", "poker_raise": "chips_place", "poker_all_in": "chips_place", "poker_fake_tell": "public_tell_beat", "poker_fold": "card_fold", "poker_nick": "cheat_lift"}, "state_sync": {"method": "cheat_moves"}}),
 	})
 
 
@@ -558,6 +579,10 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 	next.erase("poker_study")
 	next.erase("poker_animation")
 	var table := _table_state(environment)
+	if surface_action == "poker_nick":
+		return _nick_command(index, next, table, _run_state)
+	for key in ["nick", "trick_verdict", "mark_fx", "cheat_beat"]:
+		next.erase(key)
 	var minimum_raise_to := _minimum_raise_to(table)
 	var maximum_raise_to := _maximum_raise_to(table)
 	if surface_action == "poker_tell_open" or surface_action == "poker_tell_cancel":
@@ -628,6 +653,8 @@ func resolve(action_id: String, stake: int, run_state: RunState, environment: Di
 
 
 func resolve_with_context(action_id: String, _stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
+	if action_id == MARK_ACTION:
+		return _resolve_mark(run_state, environment, ui_state)
 	if _ordered_engine(environment):
 		return _resolve_ordered(action_id, run_state, environment, rng, ui_state)
 	var state := _table_state(environment)
@@ -645,7 +672,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	match action_id:
 		"new_session":
 			_start_new_session(state, environment)
-			message = "A fresh night begins. The button moves and the table cuts a new deck."
+			message = "A fresh night begins. The button moves. Same deck, same chairs."
 		"deal":
 			var dealt := _deal_hand(run_state, state, rng)
 			if not bool(dealt.get("ok", true)):
@@ -680,6 +707,116 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	var result := _result(action_id, environment, bankroll_delta, message, true)
 	result["ui_state"] = {} if action_id != "draw" else {"poker_held": []}
 	result["preserve_surface_ui_state"] = action_id == "draw"
+	return result
+
+
+# An unseen card shows its back. A nick the player made shows on it.
+static func _back_of(card: Dictionary, marks: Array) -> Dictionary:
+	return {"hidden": true, "nick": int(card.rank)} if Marks.has(marks, card) else HIDDEN_CARD
+
+
+func _mark_targets(state: Dictionary) -> Array:
+	var found := []
+	if not bool(state.get("player_active", true)):
+		return found
+	var marks: Array = state.get("marks", [])
+	var cards := _card_array(state.get("player_cards", []))
+	for i in cards.size():
+		if int(cards[i].rank) >= MARK_FROM and not Marks.has(marks, cards[i]):
+			found.append({"index": i, "card": cards[i], "rect": Deal.hole_rect(-1, i)})
+	return found
+
+
+func _dealer_eyes(state: Dictionary, run_state: RunState, environment: Dictionary, ui_state: Dictionary) -> Array:
+	var alert := int(state.get("eyes_alert", 0)) + (int(run_state.suspicion_level() / 25.0) if run_state != null else 0)
+	var key := "%s:%d" % [str(environment.get("id", "")), int(state.get("hand_number", 0))]
+	var watchers := [Sight.dealer(_actor_name(str(state.get("dealer_member_id", ""))), Deal.EYES, Vector2(258, 640), 316.0, key, alert)]
+	if Sight.filmed(run_state, environment):
+		watchers.append(Sight.camera(Vector2(740, 60), Vector2(300, 620), 320.0, key, alert))
+	return Sight.resume(watchers, ui_state.get("poker_sweep", {}))
+
+
+func _mark_heat(run_state: RunState) -> int:
+	return maxi(1, int(_action(MARK_ACTION).get("suspicion_delta", 4)) + _item_effect_total("baccarat_edge_sort_heat_delta", run_state))
+
+
+func _normalized_nick(value: Variant) -> Dictionary:
+	if value is not Dictionary or not value.has("at"):
+		return {}
+	var nick := {"slot": clampi(int(value.get("slot", 0)), 0, 1), "at": int(value.at)}
+	if value.has("lifted"):
+		nick.lifted = maxi(int(value.lifted), nick.at)
+	return nick
+
+
+func _nick_command(index: int, session: Dictionary, table: Dictionary, run_state: RunState) -> Dictionary:
+	var now := GameModule.deterministic_time_msec(run_state, session)
+	var command := {"handled": true, "ui_state": session, "preserve_surface_ui_state": true}
+	var nick := _normalized_nick(session.get("nick", {}))
+	if nick.is_empty():
+		var targets := _mark_targets(table)
+		if str(table.get("turn_owner", "")) != PLAYER_ID or targets.is_empty():
+			command.message = "Hold a queen or better on your turn to mark it."
+			return GameModule.surface_command(command)
+		var slot := int(targets[0].index)
+		for target: Dictionary in targets:
+			if int(target.index) == index:
+				slot = index
+		session["nick"] = {"slot": slot, "at": now}
+		session.erase("trick_verdict")
+		command.message = "Press. Lift while the nail is in the green."
+		return GameModule.surface_command(command)
+	if Marks.depth(nick, now) < Marks.green(self, run_state).x:
+		session.erase("nick")
+		command.message = "Too light. You would never find it again."
+		return GameModule.surface_command(command)
+	nick.lifted = now
+	session["nick"] = nick
+	command.merge({"action_id": MARK_ACTION, "action_kind": "cheat", "resolve": true, "skip_stake_validation": true})
+	return GameModule.surface_command(command)
+
+
+func _resolve_mark(run_state: RunState, environment: Dictionary, ui_state: Dictionary) -> Dictionary:
+	var state := _table_state(environment)
+	var session := ui_state.duplicate(true)
+	var nick := _normalized_nick(session.get("nick", {}))
+	session.erase("nick")
+	var target := {}
+	for row: Dictionary in _mark_targets(state):
+		if int(row.index) == int(nick.get("slot", -1)):
+			target = row
+	if target.is_empty() or not nick.has("lifted") or str(state.get("turn_owner", "")) != PLAYER_ID:
+		return _result(MARK_ACTION, environment, 0, "Hold a queen or better on your turn to mark it.", false)
+	var dealer := _actor_name(str(state.get("dealer_member_id", "")))
+	var eyes := _dealer_eyes(state, run_state, environment, session)
+	var at := int(nick.lifted)
+	var verdict := Marks.judge(eyes, nick, at, target.rect, Marks.green(self, run_state))
+	var name: String = {12: "queen", 13: "king", 14: "ace"}[int(target.card.rank)]
+	var marks := Marks.normalized(state.get("marks", []))
+	var text := "A clean nick. That %s is yours wherever it lands." % name
+	if verdict.grade == Sight.CAUGHT:
+		marks = []
+		text = "%s turns your %s over and breaks out a new deck." % [dealer, name]
+	elif verdict.cut == Marks.TORN:
+		verdict.by = dealer if verdict.by == "" else verdict.by
+		text = "Too deep. %s swaps the torn %s for a fresh one." % [dealer, name]
+	else:
+		marks.append(Marks.key(target.card))
+	state["marks"] = marks
+	state["eyes_alert"] = clampi(int(state.get("eyes_alert", 0)) + {Sight.CLEAN: 0, Sight.NOTICED: 1, Sight.CAUGHT: 3}[verdict.grade], 0, 6)
+	_update_environment_state(environment, state)
+	var result := Sleight.result(self, run_state, environment, MARK_ACTION, 0, _mark_heat(run_state), verdict, text, {"story": {"rank": int(target.card.rank)}})
+	session.erase("poker_sweep")
+	session["poker_sweep"] = Sight.carry(eyes, _dealer_eyes(state, run_state, environment, session), at)
+	var took: bool = verdict.cut == "nick" and verdict.grade != Sight.CAUGHT
+	session["mark_fx"] = {"slot": int(target.index), "at": at, "took": took}
+	session["trick_verdict"] = Sleight.show_verdict(verdict, result)
+	session.trick_verdict.at = at
+	var cue := "cheat_nick" if took and verdict.grade == Sight.CLEAN else "cheat_nick_deep" if verdict.cut == Marks.TORN and verdict.grade != Sight.CAUGHT else "cheat_" + str(verdict.grade)
+	session["cheat_beat"] = Sleight.beat("holdem:%d" % at, cue)
+	result["ui_state"] = session
+	result["preserve_surface_ui_state"] = true
+	result["host_apply_result"] = true
 	return result
 
 
@@ -741,7 +878,7 @@ func _resolve_ordered(action_id: String, run_state: RunState, environment: Dicti
 			_start_new_session(state, environment)
 			state["turn_engine"] = ORDERED_ENGINE
 			state["player_stack"] = int(CrewPokerModelScript.config().get("session_swing_cap", 60))
-			outcome["message"] = "A fresh night begins. The button moves and the table cuts a new deck."
+			outcome["message"] = "A fresh night begins. The button moves. Same deck, same chairs."
 		"deal":
 			outcome = _deal_hand_ordered(run_state, state, rng)
 		"observe":
@@ -1756,6 +1893,10 @@ func _build_presentation_animation(before: Dictionary, after: Dictionary, action
 					var player_cards := _card_array(after.get("player_cards", []))
 					if card_index < player_cards.size():
 						card = player_cards[card_index]
+				else:
+					var hole := _card_array(after.seats[_seat_index(after, actor)].get("cards", []))
+					if card_index < hole.size():
+						card = _back_of(hole[card_index], after.get("marks", []))
 				var target := _actor_card_rect(after, actor, card_index)
 				var delay := collect_end + (pass_index * actors.size() + offset) * stagger
 				cards.append(_card_flight_event("deal", actor, card_index, card, deck_rect.position, target.position, deck_rect.size, target.size, delay, card_flight, actor == PLAYER_ID))
@@ -2825,13 +2966,6 @@ func _chip_cluster_bounds(amount: int, center: Vector2, max_stacks: int) -> Rect
 	var minimum := Vector2(center.x - half_span - 7.0, center.y - float(tallest_stack - 1) * 3.0 - 7.0)
 	var maximum := Vector2(center.x + half_span + 7.0, center.y + 7.0)
 	return Rect2(minimum, maximum - minimum)
-
-
-func _hidden_cards(count: int) -> Array:
-	var result: Array = []
-	for _index in range(count):
-		result.append({"hidden": true})
-	return result
 
 
 func _card_array(value: Variant) -> Array:

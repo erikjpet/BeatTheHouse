@@ -20,25 +20,26 @@ static func draw(s, state: Dictionary) -> void:
 	s.surface_still("stage", stage.bind(s))
 	s.surface_still("company", company.bind(s, state, open))
 	s.surface_still("history", history.bind(s, state))
-	if not Cheats.has_note(state):
-		s.surface_still("shoe", shoe.bind(s, state))
-	var marks := Cheats.live_marks(state)
+	s.surface_still("shoe", shoe.bind(s, state))
 	s.surface_still("wagers", wagers.bind(s, state, open))
-	s.surface_still("cards", cards.bind(s, state, marks))
-	s.surface_still("cheats", Cheats.draw.bind(s, state, marks, open))
+	if state.shuffling:
+		s.surface_still("shuffle", Cheats.shuffle.bind(s, state, open))
+	else:
+		s.surface_still("cards", cards.bind(s, state))
+	if open:
+		s.live(func() -> void: Cheats.Sight.draw(s, state.eyes, int(s.surface_simulation_time_msec())))
+		s.surface_still("nails", Cheats.nails.bind(s, state, open))
+	s.surface_still("cheats", Cheats.draw.bind(s, state, open))
 	s.surface_still("rail", rail.bind(s, state, open))
+	s.surface_still("verdict", Cheats.verdict.bind(s, state))
 	s.surface_still("guidance", guidance.bind(s, state))
 
 
 static func default_control(state: Dictionary) -> String:
 	if state.get("table_game_host_retry_available", false):
 		return "table_game_retry_pending"
-	if state.shoe_read_active:
-		return "baccarat_shoe_read_answer"
-	if state.cheat_guide != "":
-		return "baccarat_read_shoe" if state.cheat_guide == "shoe" else "baccarat_edge_sort"
-	if state.edge_sort_ready and state.phase == "betting":
-		return "baccarat_edge_sort_answer" if state.edge_sort_answers.size() < state.edge_sort_length else "baccarat_edge_sort"
+	if not state.nick.is_empty():
+		return "baccarat_mark"
 	return "baccarat_deal" if state.total_wager_cost > 0 and state.can_deal else "baccarat_chip"
 
 
@@ -161,7 +162,7 @@ static func company(s, state: Dictionary, open: bool) -> void:
 		s.surface_label_centered_plain(short, Rect2(pos - Vector2(9, 8), Vector2(18, 16)), 10, INK)
 		if hot:
 			s.surface_label_centered(patron.name, Rect2(p - Vector2(44, 86), Vector2(88, 18)), 12, IVORY)
-		if open and not state.shoe_read_active and not state.edge_sort_ready:
+		if open and state.nick.is_empty():
 			s.surface_add_focusable_hit(box, "baccarat_guest", i)
 
 
@@ -212,11 +213,14 @@ static func shoe(s, state: Dictionary) -> void:
 	var lip := SHOE_POS + Vector2(size.x, 0)
 	s.draw_polygon([lip, lip + right, lip + right + Vector2(0, 60), lip + Vector2(0, 60)], [Color(PLUM, 0.42)])
 	s.draw_line(lip, lip + right, BRASS, 2)
-	back(s, Rect2(SHOE_POS, size))
+	if state.shoe_remaining > 0:
+		back(s, Rect2(SHOE_POS, size))
+	if not state.next_marks.is_empty() and state.next_marks[0]:
+		s.live(func() -> void: Cheats.Marks.draw_nick(s, Rect2(SHOE_POS, size), int(s.surface_simulation_time_msec())))
 	s.draw_line(stack.end, stack.end + right, LACQUER, 15)
 	s.draw_line(stack.end - Vector2(0, 6), stack.end + right - Vector2(0, 6), GOLD, 2)
 	wash(s, Rect2(base.x - 9, stack.end.y - 11, 56, 15), LACQUER, GRAPE)
-	s.surface_label_centered("Shuffle next" if state.shuffle_next else "%d cards left" % state.shoe_remaining, Rect2(707, 224, 162, 22), 13, IVORY)
+	s.surface_label_centered("Shuffling" if state.shuffling else "Shuffle next" if state.shuffle_next else "%d cards left" % state.shoe_remaining, Rect2(707, 224, 162, 22), 13, IVORY)
 	s.surface_label_centered("Cut at %d" % state.cut_card_remaining, Rect2(707, 244, 162, 17), 10, GOLD)
 
 
@@ -260,11 +264,9 @@ static func rail(s, state: Dictionary, open: bool) -> void:
 		if enabled:
 			s.surface_add_focusable_hit(box, action, 0)
 	s.draw_line(Vector2(551, 370), Vector2(551, 410), BRASS)
-	var can_read: bool = open and not state.shoe_read_active and not state.edge_sort_status.active and not state.shuffle_next
-	for i in 2:
-		var guide := "shoe" if i == 0 else "edge"
-		var key_rect := Rect2(564 + 98 * i, 371, 91, 36)
-		Cheats.button(s, key_rect, "Read Shoe" if i == 0 else "Edge Sort", "baccarat_guide", i, MINT if i == 0 else GOLD, can_read, state.cheat_guide == guide)
+	var nailing: bool = not state.nick.is_empty()
+	Cheats.button(s, Rect2(564, 371, 91, 36), "FOLLOWING" if state.follow else "FOLLOW", "baccarat_follow", 0, MINT, open and not nailing, state.follow)
+	Cheats.button(s, Rect2(662, 371, 91, 36), "LIFT" if nailing else "MARK  +%d" % state.mark_heat, "baccarat_mark", -1, GOLD, open and (nailing or not state.mark_targets.is_empty()), nailing)
 	var label: String = "SIT OUT" if amount == 0 else "DEAL"
 	if state.phase != "betting":
 		label = "DEALING" if state.phase == "dealing" else "SETTLING"
@@ -292,8 +294,12 @@ static func outline(box: Rect2, main: bool, flip: bool) -> PackedVector2Array:
 
 static func wagers(s, state: Dictionary, open: bool) -> void:
 	var bets: Dictionary = state.baccarat_bets if state.phase == "betting" else state.last_result.bets
-	var edge: Dictionary = state.edge_sort_edge if open else {}
-	var pick := str(edge.get("predicted_bet", state.shoe_advice.get("pick", ""))) if open else ""
+	# The side the player's own work points at.
+	var pick := ""
+	if open and not state.calls.is_empty():
+		pick = str(state.calls[0])
+	elif open and true in state.next_marks:
+		pick = "player" if state.next_marks.find(true) % 2 == 0 else "banker"
 	var settled: bool = state.phase == "payout"
 	for i in range(state.bet_targets.size()):
 		var target: Dictionary = state.bet_targets[i]
@@ -302,7 +308,7 @@ static func wagers(s, state: Dictionary, open: bool) -> void:
 		var ink := tone(side)
 		var stake := int(bets.get(side, 0))
 		var hot: bool = open and (s.surface_region_hovered("baccarat_bet", i) or s.surface_has_button_focus("baccarat_bet", i))
-		var suggested: bool = side == pick or side == edge.get("side_bet_hint", "")
+		var suggested: bool = side == pick
 		var main := side in ["player", "banker"]
 		var path := outline(r, main, side == "banker")
 		if hot or suggested or stake > 0:
@@ -357,7 +363,7 @@ static func wagers(s, state: Dictionary, open: bool) -> void:
 			s.surface_add_focusable_hit(r, "baccarat_bet", i)
 
 
-static func cards(s, state: Dictionary, marks: Dictionary) -> void:
+static func cards(s, state: Dictionary) -> void:
 	var hand: Dictionary = state.last_hand
 	var flying: bool = state.phase == "dealing"
 	var totals := {"player": 0, "banker": 0}
@@ -406,8 +412,8 @@ static func cards(s, state: Dictionary, marks: Dictionary) -> void:
 			var value := 1 if rank == 14 else rank if rank < 10 else 0
 			totals[side] = (totals[side] + value) % 10
 			seen[side] += 1
-		if side == "player" and marks.has(slot):
-			Cheats.badge(s, marks[slot], pos + Vector2(41, 54 - lift))
+		if Cheats.Marks.has(state.marks, event.card):
+			Cheats.Marks.draw_nick(s, Rect2(pos - Vector2(0, lift), CARD * SCALE), elapsed)
 	for side in ["player", "banker"]:
 		var p := Vector2(204 if side == "player" else 486, 118)
 		var ink := tone(side)
@@ -495,16 +501,18 @@ static func tip(s, state: Dictionary) -> String:
 		if h.winner == "tie":
 			return "Tie on %d. Player and Banker bets come back." % h.player_total
 		return "%s wins %d to %d." % [str(h.winner).capitalize(), maxi(h.player_total, h.banker_total), mini(h.player_total, h.banker_total)]
-	if state.shoe_read_active:
-		return "Count the marks, then pick the most common one."
+	if not state.nick.is_empty():
+		return "Lift while the nail is in the green. Stay out of the light."
+	if state.shuffling:
+		return "Follow the glowing pack. Your last hands are in it." if state.follow else "The croupier shuffles. Press Follow to track your last hands."
 	for i in range(state.patrons.size()):
 		if s.surface_region_hovered("baccarat_guest", i) or s.surface_has_button_focus("baccarat_guest", i):
 			var patron: Dictionary = state.patrons[i]
 			return "%s has %s on %s. Select to bet with or against." % [patron.name, money(state, patron.visible_bet.stake), patron.visible_bet.label]
-	if s.surface_region_hovered("baccarat_guide", 0):
-		return "Read Shoe compares Player and Banker after fees for this hand."
-	if s.surface_region_hovered("baccarat_guide", 1):
-		return "Edge Sort predicts winners for three hands. Watch Player’s cards."
+	if s.surface_region_hovered("baccarat_follow", 0):
+		return "Track your last hands through the shuffle and cut them to the front."
+	if s.surface_region_hovered("baccarat_mark", -1) or state.mark_targets.any(func(target: Dictionary) -> bool: return s.surface_region_hovered("baccarat_mark", target.index)):
+		return "Nick an eight or a nine and you will know it from the back."
 	for i in range(state.bet_targets.size()):
 		if s.surface_region_hovered("baccarat_bet", i) or s.surface_has_button_focus("baccarat_bet", i):
 			var target: Dictionary = state.bet_targets[i]
@@ -513,16 +521,12 @@ static func tip(s, state: Dictionary) -> String:
 				"banker": return "Banker wins pay even money minus a fee rounded up."
 				"tie": return "Win if both totals match. A tie pays %d to 1." % target.payout
 				_: return "Player wins pay even money. A tie returns your bet."
-	if state.edge_sort_ready:
-		return "Finish the sequence on the right to get your prediction."
 	if state.shuffle_next:
 		return "The dealer will shuffle before the next hand."
-	if not state.shoe_advice.is_empty() and state.edge_sort_edge.is_empty() and not state.edge_sort_status.active:
-		if state.total_wager_cost > 0 and not state.can_deal:
-			return "Add %s to reach the minimum shown in the read." % money(state, state.table_minimum - state.total_wager_cost)
-		if state.total_wager_cost == 0 and state.selected_chip < state.table_minimum:
-			return "Comparing the table minimum. Choose a larger chip to see its fee."
-		return "Change the stake to compare returns. The Banker fee rounds up."
+	if not state.calls.is_empty():
+		return "Your cut deals %s next." % str(state.calls[0]).capitalize()
+	if true in state.next_marks:
+		return "A marked card goes to %s. Eights and nines win hands." % ("Player" if state.next_marks.find(true) % 2 == 0 else "Banker")
 	if state.total_wager_cost == 0:
 		return "Place a chip on the felt or select a guest to follow their bet."
 	if not state.can_deal:

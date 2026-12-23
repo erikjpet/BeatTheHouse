@@ -566,7 +566,7 @@
       {
         "id": "tab_detector_scan",
         "label": "Peek / Scan",
-        "summary": "Peek for a 50/50 chance to locate a winner. Every try adds Heat. With a Tab Detector, track winners and take Heat only when you buy one.",
+        "summary": "Shine a penlight up the stacks and read the steady gold. Every try adds Heat, and the laser doubles it. With a Tab Detector, track winners and take Heat only when you buy one.",
         "suspicion_delta": 8
       }
     ]
@@ -2892,10 +2892,18 @@
       {
         "id": "counterfeit",
         "label": "Reel Nudge",
-        "summary": "Watch the last reel. Nudge on the bell to lock in the bonus. Miss and even a winning spin busts. Let it ride to keep your roll without Heat.",
+        "summary": "Watch the last reel. Nudge on the bell to lock in the bonus, then shove again for more. A miss busts it. Let it ride to keep your roll without Heat.",
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 18
+      },
+      {
+        "id": "payday_plug",
+        "label": "Payday Plug",
+        "summary": "Plug the box into the machine and trip it while the charge is in a paying band. Wait too long and the breaker goes.",
+        "win_chance": 0,
+        "payout_mult": 0,
+        "suspicion_delta": 12
       }
     ]
   },
@@ -2924,8 +2932,8 @@
     "cheat_actions": [
       {
         "id": "loaded_toss",
-        "label": "Loaded Toss",
-        "summary": "Time the release to turn your lowest die into a five and stand. Draws heat.",
+        "label": "Pinned Die",
+        "summary": "Shake by hand and pin a die to the cup wall. It lands on the face you caught.",
         "win_chance": 54,
         "payout_mult": 2.0,
         "suspicion_delta": 10
@@ -2933,7 +2941,7 @@
       {
         "id": "palmed_swap",
         "label": "Palmed Swap",
-        "summary": "Swap your lowest die for a six and stand. More heat, even on a miss.",
+        "summary": "Trade any die on the felt for a pocket 4, 5 or 6. Each one is good once.",
         "win_chance": 60,
         "payout_mult": 2.0,
         "suspicion_delta": 16,
@@ -2986,6 +2994,14 @@
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 8
+      },
+      {
+        "id": "cap_bet",
+        "label": "Cap the Bet",
+        "summary": "Slip chips on or off your locked bet while the dealer's light is off them.",
+        "win_chance": 0,
+        "payout_mult": 0,
+        "suspicion_delta": 9
       }
     ]
   },
@@ -3014,25 +3030,19 @@
     "cheat_actions": [
       {
         "id": "read_baccarat_shoe",
-        "label": "Read Shoe",
-        "summary": "Pick the most common mark to compare Player and Banker after commission for the next deal. Mistakes cost extra Heat.",
-        "win_chance": 0,
-        "payout_mult": 0,
-        "suspicion_delta": 8,
-        "skill_cue_count": 5,
-        "skill_reveal_msec": 1100,
-        "skill_perfect_heat_reduction": 2,
-        "skill_partial_heat_bonus": 2,
-        "skill_miss_heat_bonus": 5,
-        "skill_blown_heat_bonus": 9
-      },
-      {
-        "id": "edge_sort",
-        "label": "Edge Sort",
-        "summary": "Remember the marks on the first two Player cards each hand. Repeat them in order for three winner predictions. Mistakes cost extra Heat.",
+        "label": "Cut the Slug",
+        "summary": "Follow the last hands through the shuffle, then cut them to the front of the shoe. They come out the same way.",
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 8
+      },
+      {
+        "id": "edge_sort",
+        "label": "Mark Cards",
+        "summary": "Nick the corner of an eight or a nine. You can read its back in the shoe, in the shuffle and on the way to the table.",
+        "win_chance": 0,
+        "payout_mult": 0,
+        "suspicion_delta": 3
       }
     ]
   },
@@ -3075,16 +3085,16 @@
     "cheat_actions": [
       {
         "id": "dice_setting",
-        "label": "Set Dice",
-        "summary": "Use the practiced release window to bias, never fix, the throw.",
+        "label": "Slide Shot",
+        "summary": "Pick a face and slide one die flat while the other tumbles.",
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 5
       },
       {
         "id": "dice_switching",
-        "label": "Switch Dice",
-        "summary": "Measure and switch the pair under the cup before the house sees it.",
+        "label": "Pocket Die",
+        "summary": "Trade one of your pair for a 4, 5 or 6 that always lands. Each one is good once.",
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 12
@@ -3731,20 +3741,16 @@
     "cheat_actions": [
       {
         "id": "read_wheel_bias",
-        "label": "Read Wheel",
-        "summary": "Time the rotor read to reveal this table's hidden skew. A failed read adds 20 Heat.",
+        "label": "Clock the Wheel",
+        "summary": "Tap as the ball passes the marker. Each good tap narrows the slice, and late chips stay open until the call.",
         "win_chance": 0,
         "payout_mult": 0,
-        "suspicion_delta": 20,
-        "skill_period_msec": 1400,
-        "skill_perfect_msec": 90,
-        "skill_good_msec": 220,
-        "skill_close_msec": 360
+        "suspicion_delta": 6
       },
       {
         "id": "past_post",
         "label": "Past-Post",
-        "summary": "Slide one chip after the ball settles. Timing pays. Getting caught costs more.",
+        "summary": "Slide a chip in, or a losing stack out, while the croupier reads the wheel. The number is a long reach.",
         "win_chance": 0,
         "payout_mult": 0,
         "suspicion_delta": 18
@@ -3773,7 +3779,16 @@
         "payout_mult": 0
       }
     ],
-    "cheat_actions": []
+    "cheat_actions": [
+      {
+        "id": "mark_card",
+        "label": "Mark Card",
+        "summary": "Nick the corner of an ace, king or queen in your hand. You will know it from the back every hand after.",
+        "win_chance": 0,
+        "payout_mult": 0,
+        "suspicion_delta": 4
+      }
+    ]
   },
   {
     "id": "video_poker",
@@ -3800,11 +3815,19 @@
     "cheat_actions": [
       {
         "id": "mark_holds",
-        "label": "Card Swap",
-        "summary": "Preview one change to hand 1. Time the swap to keep the other four cards. Even a miss adds heat.",
-        "win_chance": 46,
-        "payout_mult": 3,
-        "suspicion_delta": 14
+        "label": "Stuck Hold",
+        "summary": "Weld one HOLD down and keep that card on every deal. The same card twice faults the machine.",
+        "win_chance": 0,
+        "payout_mult": 0,
+        "suspicion_delta": 9
+      },
+      {
+        "id": "payout_glitch",
+        "label": "Payout Glitch",
+        "summary": "After a win, press two keys on the beat to pay it again. Cash out before the screen dies.",
+        "win_chance": 0,
+        "payout_mult": 0,
+        "suspicion_delta": 6
       }
     ]
   },
@@ -3837,13 +3860,6 @@
         "payout_mult": 0
       },
       {
-        "id": "claw_carry",
-        "label": "Carry normally",
-        "summary": "Carry normally",
-        "win_chance": 0,
-        "payout_mult": 0
-      },
-      {
         "id": "claw_settle",
         "label": "Finish carry",
         "summary": "Finish carry",
@@ -3862,18 +3878,18 @@
       {
         "id": "claw_rock",
         "label": "Rock the tray",
-        "summary": "Rock the tray",
+        "summary": "Lean on the cabinet so the prizes slide to the chute. Set it down before the alarm.",
         "win_chance": 0,
         "payout_mult": 0,
-        "suspicion_delta": 14
+        "suspicion_delta": 6
       },
       {
         "id": "claw_hold",
         "label": "Hold the relay",
-        "summary": "Hold the relay",
+        "summary": "Close the service relay for a full grip. Let go over the chute before the breaker trips.",
         "win_chance": 0,
         "payout_mult": 0,
-        "suspicion_delta": 24
+        "suspicion_delta": 16
       }
     ]
   },

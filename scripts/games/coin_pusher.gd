@@ -9,6 +9,7 @@ const STATE_SCHEMA := "coin_pusher_discrete_pile"
 const DROP_ACTION := "drop_quarter"
 const DROP_CHARGE_ACTION := "coin_pusher_drop_charge"
 const NUDGE_ACTION := "nudge_machine"
+const Camera := preload("res://scripts/games/coin_pusher/pusher_camera.gd")
 const COLLECT_ACTION := "coin_pusher_collect"
 const RULES_ACTION := "coin_pusher_rules"
 const SKILL_STOP_ACTION := "coin_pusher_skill_stop"
@@ -1469,6 +1470,7 @@ func _v3_headless_surface_state(machine: Dictionary, run_state: RunState = null,
 		"surface_audio": GameModule.surface_audio_spec({"profile_id": "coin_pusher", "selection_seed": run_state.seed_value if run_state != null else 1, "state_sync": {"method": "coin_pusher_state"}}),
 	})
 	_cabinet_feedback(surface_view,machine,session,simulation)
+	surface_view["eyes"] = Camera.eyes(run_state, environment, machine)
 	surface_view.merge(_drop_price_view(run_state, environment, int(ui_state.get("coin_pusher_drop_charge_count", 0))), true)
 	return surface_view
 
@@ -1556,6 +1558,7 @@ func _v3_realtime_presentation_patch(machine: Dictionary, current_surface_state:
 	if feature_hardware_changed:
 		patch["coin_pusher_feature_hardware"] = _feature_hardware_descriptor_for_session(machine, vault_views, session)
 	_cabinet_feedback(patch,machine,session,simulation)
+	_append_realtime_change(patch, current_surface_state, "eyes", Camera.eyes(run_state, environment, machine))
 	# Republish bindings only when control state changes.
 	var binding_signature := _realtime_binding_signature(machine, simulation, tray)
 	if int(session.get("presentation_binding_signature", -1)) != binding_signature:
@@ -1568,6 +1571,8 @@ func _cabinet_feedback(view: Dictionary, machine: Dictionary, session: Dictionar
 	view["coin_pusher_tick"] = int(simulation.get("tick", 0))
 	view["coin_pusher_margin"] = maxi(0, int(machine.get("alarm_tolerance_remaining", 0)))
 	view["coin_pusher_impact"] = session.get("impact", {})
+	view["nudge_fx"] = session.get("nudge_fx", {})
+	view["cheat_beat"] = Camera.beat(view.nudge_fx)
 	view["coin_pusher_catcher_lights"] = int(machine.get("catcher_lights", 0))
 	view["coin_pusher_cup_hits"] = session.get("cup_hits", {})
 	view["coin_pusher_last_catch"] = session.get("last_catch", {})
@@ -2061,6 +2066,9 @@ func _resolve_live_nudge(run_state: RunState, environment: Dictionary, machine: 
 	var tolerance_cost := maxi(0, int(force_data.get("tolerance_cost", 1)))
 	machine["alarm_tolerance_remaining"] = int(machine.get("alarm_tolerance_remaining", 1)) - tolerance_cost
 	var alarmed := int(machine.get("alarm_tolerance_remaining", 0)) <= 0
+	# The laser is judged where the last drawn frame showed it.
+	var seen_at := maxi(1, int(ui_state.get("surface_time_msec", (machine.get("live_session", {}) as Dictionary).get("last_clock_msec", 1))))
+	var verdict := Camera.judge(Camera.eyes(run_state, environment, machine), seen_at, alarmed)
 	if alarmed:
 		machine["locked_down"] = true
 		machine["lockdown_night"] = _night_id(run_state)
@@ -2071,7 +2079,8 @@ func _resolve_live_nudge(run_state: RunState, environment: Dictionary, machine: 
 		if int(machine.get("tell_rung", 0)) > 0:
 			machine["tell_decay_remaining_ticks"] = maxi(1, _int_tuning("tell_decay_ticks", 600))
 	var session: Dictionary = machine.live_session
-	var heat := _alarm_heat() if alarmed else _attendant_glance_heat()
+	var heat := _alarm_heat() if alarmed else _attendant_glance_heat() + Camera.extra_heat(verdict, tolerance_cost)
+	session["nudge_fx"] = verdict.merged({"heat": run_state.alcohol_adjusted_suspicion_delta(heat) if run_state != null else heat})
 	session["impact"] = {"tick": int(_simulation(machine).tick), "x": signi(x), "y": -signi(y),
 		"power": push_strength, "force": force}
 	session["shake_intensity"] = mini(1000, 440 + push_strength * 140)
@@ -2081,6 +2090,8 @@ func _resolve_live_nudge(run_state: RunState, environment: Dictionary, machine: 
 	deltas["suspicion_delta"] = heat
 	deltas["story_log"] = [_story_entry(NUDGE_ACTION, "cheat", environment, 0, heat, {"force": force, "direction": direction, "alarmed": alarmed})]
 	var message := "The alarm chirps and the cabinet locks for the night." if alarmed else "The cabinet shifts. %s." % _tell_label(int(machine.get("tell_rung", 0)))
+	if verdict.grade != "clean" and not alarmed:
+		message += " The camera caught it."
 	deltas["messages"] = [message]
 	var result := GameModule.build_owned_action_result({"source_id": get_id(), "game_id": get_id(), "action_id": NUDGE_ACTION, "action_kind": "cheat", "environment_id": str(environment.get("id", "")), "deltas": deltas, "message": message})
 	result["host_apply_result"] = true

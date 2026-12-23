@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Penlight := preload("res://scripts/games/pull_tab_penlight.gd")
+const Sight := preload("res://scripts/games/cheats/sight.gd")
 const Trim := preload("res://scripts/games/salon_trim.gd")
 const Spec := preload("res://scripts/games/pull_tab_machine_spec.gd")
 const Paper := preload("res://scripts/games/pull_tab_paper.gd")
@@ -41,14 +43,21 @@ static func _cabinet(s, state: Dictionary) -> void:
 	s.surface_still("case", _case.bind(s))
 	var offer: Dictionary = state.pull_tab_set
 	var indices: Array = offer.indices
+	var penlight: Dictionary = state.pull_tab_item_state.penlight
 	var preview_set := bool(s.surface_region_hovered("pull_tab_buy_all"))
 	for i in range(state.pull_tab_deals.size()):
 		s.surface_still(["column", i], _column.bind(s, state, state.pull_tab_deals[i], i, preview_set and i in indices))
 	s.surface_still("panel", func() -> void:
 		var price := Money.format_currency_amount(state.wager_currency, offer.cost)
 		var text := "ALL 4" if indices.size() == 4 else "BUY %d" % indices.size()
-		_price_key(s, Rect2(569, 256, 82, 31), "pull_tab_buy_all", 0, text, price, Trim.GOLD, not indices.is_empty(), preview_set)
+		_price_key(s, Rect2(569, 256, 82, 31), "pull_tab_buy_all", 0, text, price, Trim.GOLD, not indices.is_empty() and penlight.is_empty(), preview_set, not penlight.is_empty())
 		_scanner(s, state))
+	var fx: Dictionary = state.pull_tab_item_state.penlight_fx
+	var now := int(s.surface_simulation_time_msec())
+	if not penlight.is_empty():
+		Penlight.draw(s, penlight, state.pull_tab_deals, now)
+	elif not fx.is_empty() and (fx.found or fx.grade == Sight.CAUGHT):
+		Sight.stamp(s, fx, Vector2(394, 150), now - int(fx.at), 28)
 	s.surface_still("tray", _tray.bind(s, state))
 	s.surface_still("desk", _desk.bind(s, state))
 
@@ -124,7 +133,7 @@ static func _marquee(s) -> void:
 	s.surface_label_centered("4", Rect2(603, 25, 50, 38), 27, Trim.ROSE)
 
 
-static func _price_key(s, box: Rect2, action: String, index: int, title: String, price: String, tint: Color, enabled: bool, hot: bool) -> void:
+static func _price_key(s, box: Rect2, action: String, index: int, title: String, price: String, tint: Color, enabled: bool, hot: bool, dark := false) -> void:
 	var rim := tint if enabled else METAL
 	s.draw_rect(box.grow(2), Color(rim, 0.32 if hot else 0.14))
 	s.draw_rect(Rect2(box.position + Vector2(0, 3), box.size), rim.darkened(0.55))
@@ -132,10 +141,10 @@ static func _price_key(s, box: Rect2, action: String, index: int, title: String,
 	var face := ENAMEL.lerp(rim, 0.43 if hot or action == "pull_tab_buy_all" else 0.08) if enabled else Color("#777581")
 	Trim.wash(s, box.grow(-2), face.lightened(0.18), face.darkened(0.14))
 	var label := Rect2(box.position + Vector2(2, 0), Vector2(box.size.x - 4, 14))
-	s.surface_label_centered_plain(title if enabled else "—", label, 10, GLASS)
+	s.surface_label_centered_plain(title if enabled or dark else "—", label, 10, GLASS)
 	label.position.y += 13
 	label.size.y = 17
-	s.surface_label_centered_plain(price if enabled else "N/A", label, 14, Trim.INK)
+	s.surface_label_centered_plain(price if enabled or dark else "N/A", label, 14, Trim.INK)
 	if enabled:
 		s.surface_add_exact_invisible_hit(box.grow(3), action, index)
 
@@ -182,7 +191,12 @@ static func _column(s, state: Dictionary, deal: Dictionary, i: int, in_set: bool
 	var press := _key_press(s, state, i)
 	key.position.y += 2.5 * press
 	var face := Trim.MINT if hint or moving else accent
-	_price_key(s, key, "pull_tab_buy", i, str(i + 1), price, face, deal.enabled, hot or hint or press > 0.0)
+	var searching: bool = not state.pull_tab_item_state.penlight.is_empty()
+	_price_key(s, key, "pull_tab_buy", i, str(i + 1), price, face, deal.enabled and not searching, hot or hint or press > 0.0, searching and deal.enabled)
+	if searching:
+		if int(deal.remaining) > 0:
+			s.surface_add_exact_invisible_hit(Rect2(x + 2, 86, 76, 201), "pull_tab_light_move", i)
+		return
 	if hint:
 		s.draw_rect(key.grow(3), Trim.MINT, false, 2)
 		Trim.diamond(s, Vector2(x + 40, 249), Vector2(5, 4), Trim.MINT)
@@ -238,7 +252,8 @@ static func _scanner(s, state: Dictionary) -> void:
 	var scan := bool(item.tab_detector_available)
 	var active := bool(item.tab_detector_active)
 	var sweep := _sweep_column(s)
-	var armed := bool(s.surface_native_action_selected("pull_tab_detector_scan")) and not scan
+	var torch: Dictionary = item.penlight.get("light", {})
+	var armed := not torch.is_empty()
 	var target: Dictionary = item.tab_detector_target
 	var panel := Rect2(564, 82, 92, 163)
 	s.draw_rect(panel.grow(3), Trim.INK)
@@ -259,7 +274,7 @@ static func _scanner(s, state: Dictionary) -> void:
 			Trim.wash(s, lamp, light, light.darkened(0.26))
 		if sweep >= 0 or not target.is_empty():
 			s.surface_label_centered_plain(str(i + 1), lamp, 10, GLASS if lit else METAL)
-	var label := "STOP" if active else "SCAN" if scan else "CONFIRM" if armed else "PEEK"
+	var label := "STOP" if active else "SCAN" if scan else "READ" if armed else "PEEK"
 	var warning := "+%d HEAT" % int(item.peek_heat)
 	if scan:
 		warning = "DETECTOR" if not active else "+%d HEAT/WIN" % int(item.tab_detector_next_heat)
@@ -267,7 +282,13 @@ static func _scanner(s, state: Dictionary) -> void:
 	if sweep >= 0:
 		_readout(s, readout, "READING", str(sweep + 1), "•  •  •", Trim.MINT)
 	elif armed:
-		_readout(s, readout, "REPLACE TIP" if not target.is_empty() else "FIND A WIN", "50/50", "CHANCE", Trim.ROSE)
+		_readout(s, readout, "LIGHT ON", "COLUMN %d" % (Penlight.lit(torch) + 1), "", Trim.GOLD)
+		var bar := Rect2(readout.position + Vector2(8, 46), Vector2(62, 6))
+		var on := int(torch.path[0][1])
+		s.live(func() -> void:
+			var left := clampf(1.0 - float(int(s.surface_simulation_time_msec()) - on) / Penlight.LIFE_MSEC, 0.0, 1.0)
+			s.draw_rect(bar, METAL.darkened(0.5))
+			s.draw_rect(Rect2(bar.position, Vector2(bar.size.x * left, 6)), Trim.GOLD if left > 0.3 else Trim.ROSE))
 	elif not target.is_empty():
 		var cost := Money.format_currency_amount(state.wager_currency, target.total_cost)
 		var count := int(target.tickets_until)
@@ -299,8 +320,7 @@ static func _readout(s, box: Rect2, top: String, main: String, bottom: String, i
 static func _guidance(s, state: Dictionary, item: Dictionary, target: Dictionary, armed: bool, sweep: int, stock: bool) -> String:
 	if sweep >= 0: return "Looking for a winning ticket…"
 	if armed:
-		var risk := "Replace the tip" if not target.is_empty() else "Find a winner"
-		return "%s?  50/50 chance.  +%d Heat either way." % [risk, item.peek_heat]
+		return "Read the steady gold in the beam. Tap a stack to dodge the laser."
 	if s.surface_region_hovered("cash_in_tickets") and state.pull_tab_cashout_heat > 0:
 		return "Cash in   /   +%d Heat" % state.pull_tab_cashout_heat
 	if item.tarot_armed:
@@ -322,10 +342,10 @@ static func _guidance(s, state: Dictionary, item: Dictionary, target: Dictionary
 		return "Buy %d tickets from column %d. The last one wins." % [pulls, col]
 	if s.surface_region_hovered("pull_tab_buy_all"):
 		return "One ticket per lit column, from left to right"
-	if item.peek_missed: return "No tip this time. Buy any ticket or risk another Peek."
+	if item.peek_missed: return "No winner in the light. Buy any ticket or risk another Peek."
 	if item.tab_detector_active: return "No more winning tickets in these stacks."
 	if s.surface_region_hovered("pull_tab_detector_scan"):
-		return "50/50 to find a winner. Every Peek adds Heat."
+		return "Shine a penlight up the stacks. Every Peek adds Heat."
 	var hover := int(s.surface_hovered_index("pull_tab_buy"))
 	if hover >= 0 and hover < state.pull_tab_deals.size():
 		var deal: Dictionary = state.pull_tab_deals[hover]

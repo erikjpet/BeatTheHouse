@@ -8,6 +8,9 @@ const PracticeMotion := preload("res://scripts/games/craps/craps_shooter_motion.
 const PracticeGuide := preload("res://scripts/games/craps/craps_table_guide.gd")
 const CrapsRulesScript := preload("res://scripts/games/craps/craps_rules.gd")
 const CrapsSurfaceViewModelScript := preload("res://scripts/games/craps/craps_surface_view_model.gd")
+const Tricks := preload("res://scripts/games/craps/craps_tricks.gd")
+const Sight := preload("res://scripts/games/cheats/sight.gd")
+const Sleight := preload("res://scripts/games/cheats/sleight.gd")
 const TableGameVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
 
 const ROLL_CHANNEL := "craps_roll"
@@ -119,17 +122,6 @@ func actions(run_state: RunState, environment: Dictionary) -> Dictionary:
 	return result
 
 
-func cheat_actions(run_state: RunState, environment: Dictionary) -> Array:
-	var actions := super.cheat_actions(run_state, environment)
-	if not _is_street_variant(environment):
-		return actions
-	var street_actions: Array = []
-	for action_value in actions:
-		if typeof(action_value) == TYPE_DICTIONARY and str((action_value as Dictionary).get("id", "")) == "dice_setting":
-			street_actions.append((action_value as Dictionary).duplicate(true))
-	return street_actions
-
-
 func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
 	var table := _table_state_preview(run_state, environment)
 	var street := _is_street_table(table, environment)
@@ -164,10 +156,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var now_msec := GameModule.deterministic_time_msec(run_state, ui_state)
 	var roll_active := roll_started > 0 and now_msec >= roll_started and now_msec < roll_started + duration
 	var presentation_phase := _presentation_phase(last_roll, now_msec, duration, dispersed, "warning" if warning else str(ui_state.get("craps_ritual_phase", "")))
-	var setting_challenge := _dict(ui_state.get("craps_setting_challenge", {}))
-	var switching_challenge := _dict(ui_state.get("craps_switching_challenge", {}))
-	var setting_active := not setting_challenge.is_empty() and str(setting_challenge.get("skill_grade", "")).is_empty()
-	var switching_active := not switching_challenge.is_empty() and str(switching_challenge.get("skill_grade", "")).is_empty()
+	var slide := Tricks.normalized_slide(ui_state.get("craps_slide", {}))
+	var palm := Tricks.normalized_palm(ui_state.get("craps_palm", {}))
 	var last_result := _dict(table.get("last_result", {}))
 	var accounting := CrapsRulesScript.wager_accounting(_array(last_result.get("bet_results", [])))
 	var available_cash := int(run_state.bankroll) if run_state != null else 0
@@ -205,7 +195,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_suppresses_game_result_burst": true,
 		"interaction_locked": roll_active or table_talk_active,
 		"surface_animates_idle": true,
-		"surface_realtime_state_refresh": roll_active or setting_active or switching_active,
+		"surface_realtime_state_refresh": roll_active or not slide.is_empty() or not palm.is_empty(),
 		"surface_dynamic_overlay_channels": [ROLL_CHANNEL],
 		"surface_animation_channels": [GameModule.surface_animation_channel(
 			ROLL_CHANNEL,
@@ -217,9 +207,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_action_blocks": _surface_action_blocks(),
 		"surface_action_bindings": {
 			"legal": {"action": "craps_roll", "index": 0},
-			"cheat": {"action": "craps_setting", "index": 0},
+			"cheat": {"action": "craps_setting" if slide.is_empty() else "craps_slide_go", "index": 0},
 		},
-		"native_selected_surface_actions": _selected_surface_actions(setting_challenge, switching_challenge),
+		"native_selected_surface_actions": [] if slide.is_empty() else ["craps_setting"],
 		"surface_state_labels": [
 			{"label": "Point", "value": "OFF" if int(table.get("point", 0)) == 0 else PlayerTextScript.whole_number(table.get("point", 0))},
 			{"label": "New wagers", "value": "%d %s" % [total_wager, currency]},
@@ -284,12 +274,16 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"ritual_actors": _ritual_actors(table, street, warning),
 		"ritual_scene_objects": _ritual_scene_objects(table, street, presentation_phase),
 		"ritual_energy_tier": _energy_tier(table),
-		"craps_setting_available": _setting_available(run_state, environment) and not dispersed,
-		"craps_switching_available": _switching_available(run_state) and not street and not dispersed,
-		"craps_setting_challenge": setting_challenge.duplicate(true),
-		"craps_switching_challenge": switching_challenge.duplicate(true),
-		"craps_setting_item_modifiers": skill_item_modifier_badges(run_state, _string_array(_dict(_config().get("setting", {})).get("item_effect_keys", []))),
-		"craps_switching_item_modifiers": skill_item_modifier_badges(run_state, _string_array(_dict(_config().get("switching", {})).get("item_effect_keys", []))),
+		"craps_slide": slide,
+		"craps_palm": palm,
+		"craps_gaff": Tricks.gaff(table),
+		"craps_verdict": _dict(ui_state.get("craps_verdict", {})),
+		"craps_swap_fx": _dict(ui_state.get("craps_swap_fx", {})),
+		"cheat_beat": _dict(ui_state.get("cheat_beat", {})),
+		"pocket_dice": Tricks.Pocket.owned(run_state),
+		"eyes": Tricks.eyes(table, ui_state, run_state, environment) if not dispersed else [],
+		"slide_heat": Sleight.quote(self, run_state, environment, _slide_heat(environment, table)),
+		"swap_heat": Sleight.quote(self, run_state, environment, _trick_heat(Tricks.SWAP, environment)),
 		"result_message": str(last_result.get("message", "")),
 		"table_notice": _table_notice(table, pending, street, currency),
 		"surface_audio": GameModule.surface_audio_spec({
@@ -299,7 +293,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				"craps_bet": "chip_place", "craps_chip": "chip_place", "craps_remove": "chip_collect",
 				"craps_clear": "chip_collect", "craps_undo": "chip_collect", "craps_repeat": "chip_place",
 				"craps_rebet": "chip_place", "craps_roll": "dice_shake", "craps_throw": "dice_roll",
-				"craps_pass_dice": "dice_shake",
+				"craps_pass_dice": "dice_shake", "craps_setting": "die_lift", "craps_palm": "die_lift", "craps_slide_face": "die_turn",
 				"craps_bet_page": "chip_place", "craps_working_toggle": "chip_place",
 				"craps_working_select": "chip_place", "craps_working_page": "chip_place", "craps_take_down": "chip_collect",
 				"surface_stake_up": "chip_place", "surface_stake_down": "chip_collect",
@@ -339,7 +333,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		spec.surface_audio.profile_id = "craps_felt"
 		spec.surface_audio.state_sync.method = "craps_felt_state"
 		spec.surface_audio.state_sync.audible_with_reduce_motion = true
-		spec.surface_audio.action_cues = {"craps_practice_prepare": "prepare", "craps_practice_wait": "prepare"}
+		spec.surface_audio.action_cues = {"craps_setting": "die_lift", "craps_palm": "die_lift", "craps_slide_face": "die_turn"}
 	if street:
 		spec["craps_variant"] = "street_craps"
 		spec["street_presentation"] = str(_street_config().get("presentation", "street_circle"))
@@ -461,7 +455,7 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			return _message_command(session, "Wait for the dice to settle.")
 		session[AUTO_THROW_ROLL] = 0
 		return _practice_action(surface_action, index, session, run_state, table, pending)
-	if roll_active and surface_action in ["craps_quick_bet", "craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"]:
+	if roll_active and surface_action in ["craps_quick_bet", "craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_palm", "craps_swap", "craps_slide_face", "craps_slide_go", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"]:
 		return _message_command(session, "The dice are in motion; the stickperson returns that input without charge.")
 	if practice:
 		session[AUTO_THROW_ROLL] = 0
@@ -628,12 +622,8 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			if not _can_roll(table, pending):
 				return _message_command(session, "Back Pass or Don't Pass to shoot, or choose PASS DICE.")
 			return _clean_throw(session, pending, practice)
-		"craps_setting":
-			return _timing_command("setting", session, run_state, table, environment)
-		"craps_switch":
-			if street:
-				return _message_command(session, "Nobody in this circle lets a second pair near the brick.")
-			return _timing_command("switching", session, run_state, table, environment)
+		"craps_setting", "craps_palm", "craps_swap", "craps_slide_face", "craps_slide_go":
+			return _trick_action(surface_action, index, session, run_state, table, pending)
 	return {"handled": false}
 
 
@@ -645,44 +635,15 @@ func _practice_action(action: String, index: int, session: Dictionary, run: RunS
 				session["craps_practice_actor"] = actors[index].id
 				session["craps_practice_quick"] = false
 				session["craps_practice_receipt_open"] = false
-				session["craps_practice_gear"] = ""
 		"craps_practice_close":
 			session["craps_practice_actor"] = ""
-			session["craps_practice_gear"] = ""
 		"craps_practice_bets":
 			session["craps_practice_receipt_open"] = false
 			session["craps_practice_quick"] = not bool(session.get("craps_practice_quick", false))
 			session["craps_bet_page"] = "line"
 			session["craps_practice_actor"] = ""
-			session["craps_practice_gear"] = ""
 		"craps_practice_numbers":
 			session["craps_practice_number_mode"] = clampi(index, 0, PracticeLayout.NUMBER_MODES.size() - 1)
-		"craps_practice_gear":
-			session["craps_practice_actor"] = ""
-			session["craps_practice_gear"] = "kit"
-		"craps_practice_prepare":
-			if session.get("craps_practice_gear", "") != "kit" or not _switching_available(run):
-				return _message_command(session, "The switch requires Dice Calipers and a False-Bottom Cup.")
-			if _current_shooter(table).get("id") != "player" or not _can_roll(table, pending):
-				return _message_command(session, "Get the dice and back a line bet to prepare the switch.")
-			session["craps_practice_gear"] = "ready"
-		"craps_practice_wait":
-			if session.get("craps_practice_gear", "") != "ready" or not Practice.watched(table, session):
-				return _message_command(session, "The dealer is calling the bets. The window is open.")
-			session["craps_practice_waited"] = true
-		"craps_practice_commit", "craps_practice_switch_dice":
-			if session.get("craps_practice_gear", "") != "ready" or not _switching_available(run) \
-					or _current_shooter(table).get("id") != "player" or not _can_roll(table, pending):
-				return _message_command(session, "Prepare an eligible switch on your throw first.")
-			session["craps_switching_challenge"] = {"skill_grade": "miss" if Practice.watched(table, session) else "good"}
-			session["craps_practice_gear"] = ""
-			session["craps_practice_waited"] = false
-			session["craps_pending_bets"] = pending
-			return GameModule.surface_command({
-				"ui_state": session, "action_id": "dice_switching", "action_kind": "cheat",
-				"resolve": true, "preserve_surface_ui_state": true, "skip_stake_validation": pending.is_empty(),
-				"set_stake": CrapsRulesScript.pending_wager_total(pending),
-			})
 		_:
 			return {"handled": false}
 	return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
@@ -824,9 +785,7 @@ func _practice_auto_throw(table: Dictionary, session: Dictionary, pending: Dicti
 
 
 func _clean_throw(session: Dictionary, pending: Dictionary, on_felt: bool) -> Dictionary:
-	session["craps_practice_gear"] = ""
 	session["craps_practice_actor"] = ""
-	session["craps_practice_waited"] = false
 	session["craps_ritual_phase"] = "aiming_throw"
 	return _throw_resolve_command(session, pending, false, on_felt)
 
@@ -886,10 +845,10 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 		return _resolve_take_down(run_state, environment, table, str(ui_state.get("craps_take_down_id", ui_state.get("craps_selected_working_id", ""))), rng, street)
 	if action_id == "pass_craps_dice":
 		return _resolve_pass_dice(run_state, environment, table, rng, street)
-	if street and action_id == "dice_switching":
-		return _empty_result(action_id, stake, environment, "Street Craps offers the house dice only; no switch is available.")
 	if street and bool(table.get("street_dispersed", false)):
 		return _empty_result(action_id, stake, environment, "The chalk ring is empty for the rest of tonight.")
+	if action_id == Tricks.SWAP:
+		return _resolve_die_swap(run_state, environment, table, ui_state, rng)
 	var pending := _pending_bets(ui_state.get("craps_pending_bets", {}))
 	if not ui_state.has("craps_pending_bets") and pending.is_empty() and stake > 0:
 		if not street or int(table.get("point", 0)) == 0:
@@ -923,7 +882,12 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	table["npc_bets"] = _npc_bets_for_roll(table)
 	var shooter_before := _current_shooter(table)
 	table["last_shooter"] = shooter_before.duplicate(true)
-	var roll := CrapsRulesScript.roll_dice(rng, _dict(table.get("rules", {})), int(cheat.get("bias_permille", 0)))
+	# Only the player's own hand can hold a pocket die.
+	var gaff := Tricks.gaff(table) if str(shooter_before.get("id", "player")) == "player" else {}
+	var slide_face := int(cheat.slide.face) if bool(cheat.get("held", false)) else 0
+	var roll := CrapsRulesScript.roll_dice(rng, _dict(table.get("rules", {})), 0, [slide_face, int(gaff.get("face", 0))])
+	table["gaff"] = {"face": int(gaff.face), "throws": int(gaff.throws) - 1} if int(gaff.get("throws", 0)) > 1 else {}
+	table["eyes_alert"] = clampi(int(table.get("eyes_alert", 0)) + (3 if cheat.get("skill_outcome") == "caught" else 2 if cheat.get("skill_grade") == "partial" else -1), 0, 6)
 	var funding_by_pending := _pending_wager_funding(run_state, environment, pending, street, _dict(ui_state.get("_host_wager_funding", {})))
 	# Keep the original bets visible while the dice are in flight, including
 	# one-roll wagers and bets that will travel to a number.
@@ -971,6 +935,8 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	last_roll["shooter"] = shooter_before.duplicate()
 	last_roll["shot_action"] = action_id
 	last_roll["switch_outcome"] = str(cheat.get("skill_outcome", ""))
+	last_roll["slide_held"] = slide_face > 0
+	last_roll["gaff_face"] = int(gaff.get("face", 0))
 	last_roll["release_point"] = _array(ui_state.get("craps_release_point", [])).duplicate()
 	table["last_roll"] = last_roll
 	var history := _dictionary_array(table.get("roll_history", []))
@@ -1112,6 +1078,10 @@ func resolve_with_context(action_id: String, stake: int, run_state: RunState, en
 	for key in ["craps_throw_vector", "craps_throw_origin", "craps_throw_position", "craps_release_point"]:
 		next_ui_state.erase(key)
 	next_ui_state.erase("_host_wager_funding")
+	for key in ["craps_palm", "craps_slide", "craps_swap_fx"]:
+		next_ui_state.erase(key)
+	if action_id == Tricks.SLIDE:
+		_present_trick(next_ui_state, table, run_state, environment, cheat.watchers, cheat.verdict, result, int(cheat.slide.released), "slide")
 	result["ui_state"] = next_ui_state
 	result["preserve_surface_ui_state"] = true
 	return result
@@ -1201,6 +1171,7 @@ func _resolve_pass_dice(run_state: RunState, environment: Dictionary, table: Dic
 	if str(_current_shooter(table).get("id", "player")) != "player" or int(table.get("point", 0)) != 0:
 		return _empty_result("pass_craps_dice", 0, environment, "The dice can only be passed before your come-out roll.")
 	_rotate_shooter(table)
+	table["gaff"] = {}
 	var shooter := _current_shooter(table)
 	var message := "You pass the dice clockwise to %s." % str(shooter.get("name", "the next shooter"))
 	table["last_result"] = {"message": message, "bankroll_delta": 0, "bet_results": [], "action_id": "pass_craps_dice"}
@@ -1358,125 +1329,133 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 	}
 
 
-func _cheat_context(action_id: String, ui_state: Dictionary, run_state: RunState, environment: Dictionary, table: Dictionary) -> Dictionary:
-	if action_id == "roll_craps":
-		return {"ok": true}
-	if action_id == "dice_setting" and not _setting_available(run_state, environment):
-		return {"ok": false, "message": "Dice setting requires practice or a listed training aid."}
-	if action_id == "dice_switching" and not _switching_available(run_state):
-		return {"ok": false, "message": "Dice switching requires both the calipers and false-bottom cup."}
-	var key := "setting" if action_id == "dice_setting" else "switching"
-	var config := _dict(_config().get(key, {}))
-	var challenge := _dict(ui_state.get("craps_%s_challenge" % key, {}))
-	var grade := str(challenge.get("skill_grade", ui_state.get("craps_%s_grade" % key, "miss")))
-	var margin := maxi(0, int(challenge.get("skill_margin_msec", 0)))
-	var grade_config := _dict(_dict(config.get("grades", {})).get(grade, {}))
-	var bias_permille := int(grade_config.get("bias_permille", 0))
-	var success := bool(grade_config.get("success", action_id == "dice_setting"))
-	if action_id == "dice_switching" and success and _has_any_item(run_state, _string_array(config.get("loaded_dice_item_ids", []))):
-		bias_permille += int(config.get("loaded_dice_bias_bonus_permille", 0))
-	var base_heat := maxi(0, int(config.get("base_suspicion", 0)) + int(grade_config.get("suspicion_modifier", 0)))
-	var security_multiplier := _security_band_multiplier(environment, config)
-	base_heat = int(ceil(float(base_heat) * security_multiplier))
-	base_heat = maxi(0, base_heat + _item_effect_total("cheat_suspicion_delta", run_state))
-	var pit_status := run_state.pit_boss_watch_status(environment) if run_state != null else {}
-	var pit_bonus := int(pit_status.get("cheat_heat_bonus", 0)) if bool(pit_status.get("active", false)) else 0
-	var raw_heat := base_heat + (run_state.security_risk_bonus("cheat") if run_state != null else 0) + pit_bonus
-	var suspicion_delta := raw_heat
-	var security_pressure := run_state.security_action_pressure("cheat", maxi(1, int(table.get("table_minimum", 1))), run_state.suspicion_level() + suspicion_delta) if run_state != null and suspicion_delta > 0 else {}
-	var confiscated: Array = []
-	if action_id == "dice_switching" and not success and bool(config.get("confiscate_on_failure", false)):
-		confiscated = _string_array(config.get("required_item_ids", []))
-	return {
-		"ok": true,
-		"bias_permille": clampi(bias_permille, 0, int(config.get("max_bias_permille", bias_permille))),
-		"suspicion_delta": suspicion_delta,
-		"base_suspicion_delta": base_heat,
-		"bankroll_delta": int(security_pressure.get("bankroll_delta", 0)),
-		"security_message": str(security_pressure.get("message", "")),
-		"ended": bool(security_pressure.get("ended", false)),
-		"inventory_remove": confiscated,
-		"skill_grade": grade,
-		"skill_outcome": "applied" if success else "caught" if action_id == "dice_switching" else "noticed",
-		"skill_accuracy": int(grade_config.get("accuracy", 0)),
-		"skill_margin_msec": margin,
-		"pit_boss_watched": bool(pit_status.get("watched", false)),
-		"pit_boss_heat_bonus": pit_bonus,
-	}
+# A stricter room treats the same trick as a bigger insult.
+func _trick_heat(action_id: String, environment: Dictionary) -> int:
+	var config := _dict(_config().get("setting" if action_id == Tricks.SLIDE else "switching", {}))
+	var security: Dictionary = environment.get("security_profile", {}) if typeof(environment.get("security_profile", {})) == TYPE_DICTIONARY else {}
+	var bands := _dict(config.get("security_band_multipliers", {}))
+	return ceili(float(config.get("base_suspicion", 5)) * float(bands.get(str(security.get("strictness", "standard")), config.get("default_security_multiplier", 1.0))))
 
 
-func _timing_command(kind: String, session: Dictionary, run_state: RunState, table: Dictionary, environment: Dictionary) -> Dictionary:
-	if kind == "setting" and not _setting_available(run_state, environment):
-		return _message_command(session, "Practice or a listed training aid is required before setting dice.")
-	if kind == "switching" and not _switching_available(run_state):
-		return _message_command(session, "The switch requires Dice Calipers and a False-Bottom Cup.")
-	var key := "craps_%s_challenge" % kind
-	var challenge := _dict(session.get(key, {}))
-	var config := _dict(_config().get(kind, {}))
-	var now_msec := GameModule.deterministic_time_msec(run_state, session)
-	if challenge.is_empty() or not str(challenge.get("skill_grade", "")).is_empty():
-		var period := maxi(1, int(config.get("skill_period_msec", 1)))
-		var stable := _stable_hash("%s:%s:%d" % [kind, str(table.get("table_name", "craps")), int(table.get("roll_count", 0))])
-		challenge = {
-			"started_msec": now_msec,
-			"target_msec": now_msec + stable % period,
-			"period_msec": period,
-			"skill_grade": "",
-			"skill_margin_msec": 0,
-		}
-		session[key] = challenge
-		return GameModule.surface_command({"ui_state": session, "message": "Release inside the house window."})
-	var margin := absi(now_msec - int(challenge.get("target_msec", now_msec)))
-	var grade_data := GameModule.skill_timing_grade_from_distance(
-		margin,
-		int(config.get("skill_perfect_msec", 1)),
-		int(config.get("skill_good_msec", 1)),
-		int(config.get("skill_close_msec", 1))
-	)
-	challenge["skill_grade"] = str(grade_data.get("grade", "blown"))
-	challenge["skill_margin_msec"] = margin
-	session[key] = challenge
+# Sliding a pair that already hides a pocket die is worth more to the pit.
+func _slide_heat(environment: Dictionary, table: Dictionary) -> int:
+	return _trick_heat(Tricks.SLIDE, environment) + (6 if not Tricks.gaff(table).is_empty() else 0)
+
+
+func _trick_action(action: String, index: int, session: Dictionary, run: RunState, table: Dictionary, pending: Dictionary) -> Dictionary:
+	var now := GameModule.deterministic_time_msec(run, session)
+	var slide := Tricks.normalized_slide(session.get("craps_slide", {}))
+	var palm := Tricks.normalized_palm(session.get("craps_palm", {}))
+	session.craps_all_controls = false
+	session.craps_practice_receipt_open = false
+	session.craps_practice_quick = false
+	session.craps_practice_actor = ""
+	if str(_current_shooter(table).get("id", "player")) != "player":
+		return _message_command(session, "Wait until the dice are yours.")
+	if action == "craps_palm" or action == "craps_swap":
+		session.craps_slide = {}
+		if not Tricks.gaff(table).is_empty():
+			return _message_command(session, "The %d is already in your hand. Throw it." % int(table.gaff.face))
+		if action == "craps_palm":
+			if index not in Tricks.Pocket.owned(run):
+				return _message_command(session, "Shops sell pocket dice for $10 to $15.")
+			session.craps_palm = {} if int(palm.get("face", 0)) == index else {"face": index}
+			return _message_command(session, "Back in your pocket." if session.craps_palm.is_empty() else "The %d is palmed. Tap your pair when the light is off it." % index)
+		if palm.is_empty():
+			return _message_command(session, "Palm a pocket die first.")
+		palm.released = now
+		session.craps_palm = palm
+		return GameModule.surface_command({
+			"ui_state": session, "action_id": Tricks.SWAP, "action_kind": "cheat", "resolve": true,
+			"preserve_surface_ui_state": true, "skip_stake_validation": true, "set_stake": 0,
+		})
+	session.craps_palm = {}
+	if action == "craps_setting":
+		session.craps_slide = Tricks.begin_slide(self, run, 6 if int(table.point) == 0 else clampi(int(table.point) / 2, 1, 6), now) if slide.is_empty() else {}
+		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
+	if slide.is_empty():
+		return _message_command(session, "Set a die first.")
+	if action == "craps_slide_face":
+		slide.face = posmod(int(slide.face) - 1 + (1 if index > 0 else -1), 6) + 1
+		session.craps_slide = slide
+		return GameModule.surface_command({"ui_state": session, "preserve_surface_ui_state": true})
+	if not _can_roll(table, pending):
+		return _message_command(session, "Back Pass or Don't Pass before you throw.")
+	slide.released = now
+	session.craps_slide = slide
+	session.craps_pending_bets = pending
+	session.craps_ritual_phase = "aiming_throw"
 	return GameModule.surface_command({
-		"ui_state": session,
-		"action_id": "dice_setting" if kind == "setting" else "dice_switching",
-		"action_kind": "cheat",
-		"resolve": true,
-		"set_stake": CrapsRulesScript.pending_wager_total(session.get("craps_pending_bets", {})),
+		"ui_state": session, "action_id": Tricks.SLIDE, "action_kind": "cheat", "resolve": true,
+		"preserve_surface_ui_state": true, "skip_stake_validation": pending.is_empty(),
+		"set_stake": CrapsRulesScript.pending_wager_total(pending),
 	})
 
 
-func _setting_available(run_state: RunState, environment: Dictionary = {}) -> bool:
-	if run_state == null:
-		return false
-	if _is_street_variant(environment):
-		return true
-	if bool(run_state.narrative_flags.get(str(_dict(_config().get("setting", {})).get("practice_flag", "")), false)):
-		return true
-	return _has_any_item(run_state, _string_array(_dict(_config().get("setting", {})).get("practice_item_ids", [])))
+# A pocket die takes the place of one of the pair. The throw comes later.
+func _resolve_die_swap(run: RunState, environment: Dictionary, table: Dictionary, ui_state: Dictionary, rng: RngStream) -> Dictionary:
+	var session := ui_state.duplicate(true)
+	var palm := Tricks.normalized_palm(session.get("craps_palm", {}))
+	if not palm.has("released") or int(palm.face) not in Tricks.Pocket.owned(run) or not Tricks.gaff(table).is_empty() \
+			or str(_current_shooter(table).get("id", "player")) != "player":
+		return _empty_result(Tricks.SWAP, 0, environment, "Palm a pocket die first.")
+	var hand := Tricks.Pocket.hands(self, run)
+	var watchers := Tricks.eyes(table, session, run, environment)
+	var verdict := Sight.judge(watchers, palm.released, palm.released + int(hand.slide), Tricks.HAND, int(hand.tail))
+	var caught: bool = verdict.grade == Sight.CAUGHT
+	var text := "The %d is in the pair. One die is decided." % int(palm.face)
+	if caught:
+		text = "The %d drops back into your cup." % int(palm.face) if run.inventory.has(Tricks.Pocket.CUP) else "%s takes the loaded die." % ("Security" if verdict.by == "The camera" else verdict.by)
+	else:
+		# Mags cuts dice that pass for house dice. Hers stay in for a second throw.
+		table.gaff = {"face": int(palm.face), "throws": 2 if run.inventory.has("mags_loaded_dice") else 1}
+	table.eyes_alert = clampi(int(table.get("eyes_alert", 0)) + {Sight.CLEAN: 0, Sight.NOTICED: 2, Sight.CAUGHT: 3}[verdict.grade], 0, 6)
+	_update_environment_table(environment, table)
+	# The practice kit never runs out.
+	var spent := [] if is_table_practice(environment) else Tricks.Pocket.spent(run, int(palm.face), caught)
+	var result := Sleight.result(self, run, environment, Tricks.SWAP, 0, _trick_heat(Tricks.SWAP, environment), verdict, text,
+		{"inventory_remove": spent, "story": {"pocket_face": int(palm.face)}})
+	GameModule.apply_result(run, result, rng)
+	session.craps_palm = {}
+	session.craps_swap_fx = {"face": int(palm.face), "at": int(palm.released), "slide": int(hand.slide), "caught": caught}
+	_present_trick(session, table, run, environment, watchers, verdict, result, int(palm.released), "swap")
+	result.ui_state = session
+	result.preserve_surface_ui_state = true
+	return result
 
 
-func _switching_available(run_state: RunState) -> bool:
-	if run_state == null:
-		return false
-	for item_id in _string_array(_dict(_config().get("switching", {})).get("required_item_ids", [])):
-		if not run_state.inventory.has(item_id):
-			return false
-	return true
+func _present_trick(session: Dictionary, table: Dictionary, run: RunState, environment: Dictionary, watchers: Array, verdict: Dictionary, result: Dictionary, at: int, kind: String) -> void:
+	session.erase("craps_sweep")
+	session.craps_sweep = Sight.carry(watchers, Tricks.eyes(table, session, run, environment), at)
+	session.craps_verdict = Sleight.show_verdict(verdict, result)
+	session.craps_verdict.kind = kind
+	session.cheat_beat = Sleight.beat("craps:%s:%d" % [kind, at], "cheat_" + str(verdict.grade))
 
 
-func _has_any_item(run_state: RunState, item_ids: Array) -> bool:
-	if run_state == null:
-		return false
-	for item_id in item_ids:
-		if run_state.inventory.has(str(item_id)):
-			return true
-	return false
-
-
-func _security_band_multiplier(environment: Dictionary, config: Dictionary) -> float:
-	var security: Dictionary = environment.get("security_profile", {}) if typeof(environment.get("security_profile", {})) == TYPE_DICTIONARY else {}
-	var band := str(security.get("strictness", "standard"))
-	return float(_dict(config.get("security_band_multipliers", {})).get(band, config.get("default_security_multiplier", 1.0)))
+# The slide is judged once, at release, and travels with the paid throw.
+func _cheat_context(action_id: String, ui_state: Dictionary, run_state: RunState, environment: Dictionary, table: Dictionary) -> Dictionary:
+	if action_id == "roll_craps":
+		return {"ok": true}
+	var slide := Tricks.normalized_slide(ui_state.get("craps_slide", {}))
+	if not slide.has("released"):
+		return {"ok": false, "message": "Set a die before you slide it."}
+	var watchers := Tricks.eyes(table, ui_state, run_state, environment)
+	var verdict := Tricks.judge_slide(watchers, slide, int(slide.released))
+	var base_heat := _slide_heat(environment, table)
+	var raw_heat := Sleight.raw_heat(self, run_state, environment, base_heat, str(verdict.grade))
+	var suspicion_delta := run_state.alcohol_adjusted_suspicion_delta(raw_heat) if run_state != null else raw_heat
+	var pit_status := run_state.pit_boss_watch_status(environment) if run_state != null else {}
+	var pressure := run_state.security_action_pressure("cheat", maxi(1, int(table.get("table_minimum", 1))), run_state.suspicion_level() + suspicion_delta) if run_state != null else {}
+	return {
+		"ok": true, "slide": slide, "verdict": verdict, "watchers": watchers, "held": bool(verdict.held),
+		"suspicion_delta": suspicion_delta, "base_suspicion_delta": raw_heat,
+		"bankroll_delta": int(pressure.get("bankroll_delta", 0)), "security_message": str(pressure.get("message", "")),
+		"ended": bool(pressure.get("ended", false)), "inventory_remove": [],
+		"skill_grade": str(Sleight.SCORES.get(verdict.grade, "good")), "skill_outcome": "applied" if verdict.held else "caught" if verdict.grade == Sight.CAUGHT else "noticed",
+		"skill_accuracy": roundi(100.0 * (1.0 - absf(Tricks.rock(slide, int(slide.released))))),
+		"pit_boss_watched": bool(pit_status.get("watched", false)),
+		"pit_boss_heat_bonus": int(pit_status.get("cheat_heat_bonus", 0)) if bool(pit_status.get("active", false)) else 0,
+	}
 
 
 func _roll_duration(environment: Dictionary) -> int:
@@ -1579,6 +1558,8 @@ func _normalize_table_state(value: Variant, environment: Dictionary) -> Dictiona
 	table["shooter_index"] = clampi(int(table.get("shooter_index", 0)), 0, table["patrons"].size())
 	table["shooter_rotation_count"] = maxi(0, int(table.get("shooter_rotation_count", 0)))
 	table["npc_bets"] = _dictionary_array(table.get("npc_bets", []))
+	table["gaff"] = Tricks.gaff(table)
+	table["eyes_alert"] = clampi(int(table.get("eyes_alert", 0)), 0, 6)
 	table["rules"] = _dict(table.get("rules", _dict(_config().get("rules", {})))).duplicate(true)
 	table["chip_denominations"] = _int_array(table.get("chip_denominations", _config().get("chip_denominations", [])))
 	table["table_minimum"] = maxi(1, int(table.get("table_minimum", GameModule.stake_floor_for_game(environment, get_id(), 1))))
@@ -2281,19 +2262,10 @@ func _message_command(ui_state: Dictionary, message: String) -> Dictionary:
 
 func _surface_action_blocks() -> Array:
 	return [{
-		"actions": ["craps_quick_bet", "craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_switch", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"],
+		"actions": ["craps_quick_bet", "craps_pass_line", "craps_bet", "craps_chip", "craps_clear", "craps_remove", "craps_undo", "craps_repeat", "craps_rebet", "craps_roll", "craps_throw", "craps_pass_dice", "craps_setting", "craps_palm", "craps_swap", "craps_slide_face", "craps_slide_go", "craps_bet_page", "craps_working_toggle", "craps_working_select", "craps_working_page", "craps_take_down"],
 		"while_animation": ROLL_CHANNEL,
 		"reason": "The dice are in motion; no more bets, please.",
 	}]
-
-
-func _selected_surface_actions(setting: Dictionary, switching: Dictionary) -> Array:
-	var result: Array = []
-	if not setting.is_empty() and str(setting.get("skill_grade", "")).is_empty():
-		result.append("craps_setting")
-	if not switching.is_empty() and str(switching.get("skill_grade", "")).is_empty():
-		result.append("craps_switch")
-	return result
 
 
 func _draw_street_surface(surface, state: Dictionary) -> bool:
@@ -2404,7 +2376,7 @@ func _draw_street_controls(surface, state: Dictionary) -> void:
 	var actions := [
 		{"id": "craps_working_toggle", "label": "WORKING" if bool(state.get("working_on_come_out", false)) else "WORK OFF", "rect": Rect2(322, 386, 82, 28), "enabled": not bool(state.get("interaction_locked", false))},
 		{"id": "craps_take_down", "label": "TAKE DOWN", "rect": Rect2(410, 386, 100, 28), "enabled": bool(state.get("can_take_down", false))},
-		{"id": "craps_setting", "label": "SET DICE", "rect": Rect2(518, 386, 106, 28), "enabled": bool(state.get("craps_setting_available", false)) and not bool(state.get("interaction_locked", false)) and not bool(state.get("street_warning", false))},
+		{"id": "craps_setting", "label": "SLIDE SHOT", "rect": Rect2(518, 386, 106, 28), "enabled": bool(state.get("can_roll", false)) and bool(state.get("player_is_shooter", false)) and not bool(state.get("interaction_locked", false)) and not bool(state.get("street_warning", false))},
 		{"id": "craps_remove", "label": "REMOVE", "rect": Rect2(42, 428, 82, 32), "enabled": bool(state.get("can_remove", false))},
 		{"id": "craps_undo", "label": "UNDO", "rect": Rect2(130, 428, 72, 32), "enabled": bool(state.get("can_undo", false))},
 		{"id": "craps_clear", "label": "CLEAR", "rect": Rect2(208, 428, 72, 32), "enabled": bool(state.get("can_clear", false))},
@@ -2652,8 +2624,7 @@ func _draw_controls(surface, state: Dictionary) -> void:
 		{"id": "craps_rebet", "label": "RE-BET", "rect": Rect2(576, 392, 66, 28), "enabled": bool(state.get("can_rebet", false))},
 		{"id": "craps_take_down", "label": "TAKE DOWN", "rect": Rect2(648, 392, 110, 28), "enabled": bool(state.get("can_take_down", false))},
 		{"id": "craps_working_toggle", "label": "WORKING" if bool(state.get("working_on_come_out", false)) else "WORK OFF", "rect": Rect2(300, 430, 78, 30), "enabled": not bool(state.get("interaction_locked", false))},
-		{"id": "craps_setting", "label": "SET DICE", "rect": Rect2(384, 430, 88, 30), "enabled": bool(state.get("craps_setting_available", false)) and not bool(state.get("interaction_locked", false))},
-		{"id": "craps_switch", "label": "SWITCH", "rect": Rect2(478, 430, 78, 30), "enabled": bool(state.get("craps_switching_available", false)) and not bool(state.get("interaction_locked", false))},
+		{"id": "craps_setting", "label": "SLIDE SHOT", "rect": Rect2(384, 430, 172, 30), "enabled": bool(state.get("can_roll", false)) and bool(state.get("player_is_shooter", false))},
 		{"id": "craps_pass_dice", "label": "PASS", "rect": Rect2(562, 428, 76, 34), "enabled": bool(state.get("can_pass_dice", false))},
 		{"id": "craps_throw", "label": throw_label, "rect": Rect2(644, 428, 114, 34), "enabled": bool(state.get("can_roll", false))},
 	]

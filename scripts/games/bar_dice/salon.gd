@@ -3,11 +3,14 @@ extends "res://scripts/games/salon_trim.gd"
 const Cast := preload("res://scripts/games/table_game_visuals.gd")
 const Die := preload("res://scripts/games/table_die.gd")
 const Text := preload("res://scripts/ui/player_text.gd")
+const Sight := preload("res://scripts/games/cheats/sight.gd")
+const Tricks := preload("res://scripts/games/bar_dice/tricks.gd")
 const REVEAL := 0.75
 const REST_TILT := -0.36
 const ETCH := Color("#c2c79865")
 const WOOD := Color("#51212a")
 const SEATS := [284, 447, 610]
+const SWAP_MSEC := 620
 const CHIPS := [Color("#b13f48"), Color("#258785"), Color("#424a81"), Color("#944570"), Color("#c27332")]
 
 
@@ -18,9 +21,18 @@ static func draw(s, state: Dictionary) -> void:
 	s.surface_still("room", _room.bind(s, state, progress, result), [rolling, progress if result else 0.0])
 	s.surface_still("table", _table.bind(s))
 	s.surface_still("rail", _rail.bind(s, state, result), result)
+	if not state.eyes.is_empty():
+		s.live(_light.bind(s, state))
 	s.surface_still("score", _score.bind(s, state, progress, result), progress)
-	s.surface_still("hands", _hands.bind(s, state, progress), progress)
+	if state.shake.is_empty():
+		s.surface_still("hands", _hands.bind(s, state, progress), progress)
+		if not state.palm.is_empty():
+			s.live(_palming.bind(s, state))
+	else:
+		s.live(_shake.bind(s, state))
 	s.surface_still("controls", _controls.bind(s, state, rolling), rolling)
+	if not state.verdict.is_empty():
+		s.live(_verdict.bind(s, state))
 	if result and progress < 1.0 and state.outcome == "win":
 		_celebrate(s, state, inverse_lerp(REVEAL, 1.0, progress))
 	var collect: float = s.surface_animation_progress("bar_dice_collect")
@@ -52,7 +64,7 @@ static func _room(s, state: Dictionary, progress: float, result: bool) -> void:
 			pose = "counter_tap" if progress < REVEAL else "rub_hands"
 			if result:
 				pose = "head_scratch" if state.outcome == "win" else "stretch" if state.outcome == "lose" else "chin_touch"
-		elif patron.get("tell_active", false) or not state.challenge.is_empty() and patron.watching:
+		elif patron.get("tell_active", false):
 			pose = "watching"
 		elif result and state.offer and not state.complete and i == state.next_seat:
 			pose = "rub_hands"
@@ -67,7 +79,7 @@ static func _room(s, state: Dictionary, progress: float, result: bool) -> void:
 		if not playing:
 			s.draw_rect(Rect2(x - 79, 38, 161, 71), Color(INK, 0.32))
 	s.live(_person.bind(s, {"name": state.dealer_name}, Vector2(102, 123), 3,
-		"watching" if state.pit_boss_watched or not state.challenge.is_empty() else "adjust_cuff", false))
+		"watching" if state.pit_boss_watched or not state.eyes.is_empty() else "adjust_cuff", false))
 	for x in [190, 704]:
 		s.live(func() -> void:
 			var glow := 0.064 + 0.008 * sin(s.surface_flicker() * 1.8 + x)
@@ -223,7 +235,7 @@ static func _score(s, state: Dictionary, progress: float, result: bool) -> void:
 
 static func _hands(s, state: Dictionary, t: float) -> void:
 	var waiting: bool = state.phase == "bet"
-	var deciding: bool = state.phase == "select" and state.challenge.is_empty() and t >= 1.0
+	var deciding: bool = state.phase == "select" and t >= 1.0
 	if waiting:
 		var title := "YOU   vs   %s" % state.opponent_name.to_upper()
 		var subtitle := "Keep high dice. Reroll the rest."
@@ -248,14 +260,11 @@ static func _hands(s, state: Dictionary, t: float) -> void:
 			var x := 278.0 + i * 91.0
 			var hot := false
 			var held: bool = state.phase == "select" and i not in marks and (i not in moving or t >= REVEAL)
-			var target := -1
-			if player and not state.challenge.is_empty():
-				target = int(state.challenge.get("desired_die_index", state.challenge.get("target_die_index", -1)))
 			if player and deciding:
 				var hit := Rect2(x - 39, 222, 78, 83)
 				s.surface_add_focusable_hit(hit, "bar_dice_select", i)
 				hot = _focused(s, "bar_dice_select", i)
-			var tint := ROSE if target == i else accent if held else ETCH
+			var tint := accent if held else ETCH
 			if hot:
 				tint = IVORY
 			var base := Vector2(x, y - 5.0)
@@ -264,18 +273,20 @@ static func _hands(s, state: Dictionary, t: float) -> void:
 			s.draw_circle(base - Vector2(0, 11), radius, tint, false, 1.7 if held or hot else 1.0, true)
 			if t >= REVEAL and state.phase == "select":
 				var label := "HELD" if held else "ROLL"
-				if target == i:
-					label = "TO %d" % int(state.challenge.get("desired_face", state.challenge.get("target_face", 6)))
 				var tag := Rect2(x - 24, 289 if player else 197, 48, 15 if player else 13)
-				s.draw_rect(tag, tint if held or target == i else Color("#102c2c"))
-				s.surface_label_centered_plain(label, tag, 11 if player else 9, INK if held or target == i else IVORY)
+				s.draw_rect(tag, tint if held else Color("#102c2c"))
+				s.surface_label_centered_plain(label, tag, 11 if player else 9, INK if held else IVORY)
 			var face := int([3, 5, 6, 4, 2][i] if waiting else values[i])
 			var size := 20.0 if player else 14.5
 			var angle := sin(i * 3.3 + 0.7) * 0.13
 			if throwing and i in moving:
 				_throw(s, start, base, i, row, face, size, angle, t, state.rounds_played)
 			else:
-				Die.draw(s, base, face, size, Vector3(REST_TILT, 0, angle), 0.0, i == target)
+				var swap: Dictionary = state.swap_fx
+				if player and not swap.is_empty() and int(swap.index) == i and s.surface_age_msec(int(swap.at), SWAP_MSEC) < SWAP_MSEC:
+					s.live(_swap.bind(s, swap, base, size, angle))
+				else:
+					Die.draw(s, base, face, size, Vector3(REST_TILT, 0, angle), 0.0, false)
 		_cup(s, start, accent, t if throwing else 1.0, row)
 
 
@@ -373,12 +384,15 @@ static func _controls(s, state: Dictionary, rolling: bool) -> void:
 	var guide: String = "Highest total wins. Ties return your bet." if rolling else state.info_text
 	s.surface_label_centered(guide, Rect2(20, 319, 860, 23), 13, IVORY)
 	s.surface_set_button_focus_default(state.primary_action)
-	if state.offer and not rolling:
+	if state.offer and not rolling and state.shake.is_empty():
 		_offer(s, state)
 		return
 	for box in [Rect2(11, 350, 254, 70), Rect2(273, 350, 221, 70), Rect2(502, 350, 387, 70)]:
 		wash(s, box, Color("#281d2a"), INK)
 		rim(s, box, BRASS)
+	if not state.shake.is_empty():
+		_shake_controls(s, state)
+		return
 	var choosing: bool = state.phase != "select" and not rolling
 	var available: bool = not rolling and state.can_cover
 	if choosing:
@@ -399,20 +413,16 @@ static func _controls(s, state: Dictionary, rolling: bool) -> void:
 	if choosing:
 		s.surface_label_centered("BET   " + _amount(state, state.active_stake), Rect2(281, 354, 205, 29), 15, IVORY)
 		s.surface_label_centered("PAYOUT   " + _amount(state, state.active_stake * 2), Rect2(281, 383, 205, 29), 15, MINT)
-		s.surface_label_centered("NEXT OPPONENT" if state.outcome == "lose" else "OPPONENT", Rect2(508, 356, 170, 21), 10, GOLD)
-		s.surface_label_centered(state.next_name.to_upper(), Rect2(508, 377, 170, 33), 19, IVORY)
+		_button(s, Rect2(517, 362, 156, 44), "bar_dice_load", "SHAKE BY HAND", GOLD, available)
 		_button(s, primary, "bar_dice_roll", "ROLL   " + _amount(state, state.active_stake), MINT, available, true)
-	elif not state.challenge.is_empty():
-		_meter(s, state)
-		_button(s, Rect2(517, 362, 156, 44), "bar_dice_cancel", "CANCEL", IVORY, true)
-		_button(s, primary, state.primary_action, "STOP  &  STAND", GOLD, true, true)
 	elif rolling:
 		s.surface_label_centered("HIGH FIVE", Rect2(275, 350, 215, 70), 16, GOLD)
 		_button(s, primary, "", "DICE OUT", MINT, false)
 	else:
-		s.surface_label_centered("CHEATS   ·   ADD HEAT", Rect2(278, 353, 210, 18), 10, ROSE)
-		_button(s, Rect2(282, 374, 97, 34), "bar_dice_load", "LOAD  5", ROSE, state.player.min() < 5)
-		_button(s, Rect2(387, 374, 97, 34), "bar_dice_palm", "SWAP  6", ROSE, state.player.min() < 6)
+		var last: bool = state.reroll.is_empty()
+		_button(s, Rect2(282, 362, 82, 44), "bar_dice_load", "SHAKE", GOLD, available and not last)
+		s.surface_label_centered("POCKET DICE  +%d HEAT" % state.swap_heat, Rect2(368, 352, 124, 15), 9, ROSE)
+		Tricks.Pocket.draw_slots(s, "bar_dice_palm", state.pocket_dice, int(state.palm.get("face", 0)), Vector2(390, 405), 39.0)
 		var stand: bool = state.primary_action == "bar_dice_resolve"
 		if stand:
 			s.surface_label_centered("All held", Rect2(512, 360, 165, 48), 15, MINT)
@@ -422,18 +432,157 @@ static func _controls(s, state: Dictionary, rolling: bool) -> void:
 		_button(s, primary, state.primary_action, label, MINT, available, true)
 
 
-static func _meter(s, state: Dictionary) -> void:
-	var trick: Dictionary = state.challenge
-	var period := float(trick.meter_period_msec)
-	var time := float(s.surface_simulation_time_msec() - int(trick.target_msec))
-	var u := fposmod(time / period + 0.5, 1.0)
-	var band := Rect2(286, 384, 195, 18)
-	s.surface_label_centered("TO %d   ·   BASE HEAT +%d" % [5 if state.loaded_armed else 6, trick.base_heat], Rect2(280, 354, 205, 25), 12, ROSE)
-	s.draw_rect(band, WOOD)
-	for w in [trick.good_window_msec, trick.perfect_window_msec]:
-		var half := band.size.x * float(w) / period
-		s.draw_rect(Rect2(band.get_center().x - half, band.position.y, half * 2, band.size.y), GOLD if w == trick.perfect_window_msec else BRASS)
-	s.draw_rect(Rect2(band.position.x + u * band.size.x - 2, 380, 4, 26), IVORY)
+static func _shake_controls(s, state: Dictionary) -> void:
+	var shake: Dictionary = state.shake
+	var free := Tricks.can_pin(shake)
+	s.surface_label_centered("PIN A DIE", Rect2(16, 355, 244, 20), 12, ROSE)
+	s.surface_label_centered("+%d Heat for one   ·   +%d for two" % [state.pin_heat, state.pin_heat + Tricks.SECOND_PIN_HEAT], Rect2(16, 376, 244, 32), 12, IVORY)
+	_button(s, Rect2(293, 362, 181, 44), "bar_dice_cancel", "SET THE CUP DOWN", IVORY, true)
+	_button(s, Rect2(517, 362, 156, 44), "bar_dice_pin", "PIN IT" if free else "HANDS FULL", ROSE, free, free)
+	_button(s, Rect2(686, 362, 190, 44), "bar_dice_release", "THROW", MINT, true, not free)
+
+
+# The watcher's light lies on the felt under the dice.
+static func _light(s, state: Dictionary) -> void:
+	Sight.draw(s, state.eyes, s.surface_simulation_time_msec(), 1.0 if not state.palm.is_empty() or not state.shake.is_empty() else 0.72)
+
+
+# With a die in the palm, every die on the felt says whether the light is on it.
+static func _palming(s, state: Dictionary) -> void:
+	var now: int = s.surface_simulation_time_msec()
+	var beat := 0.5 + 0.5 * sin(now * 0.008)
+	for i in 5:
+		if int(state.player[i]) == int(state.palm.face):
+			continue
+		var base := Vector2(278.0 + i * 91.0, 254.0)
+		var seen := Sight.watching(state.eyes, now, Tricks.die_rect(i))
+		var paint: Color = Sight.PAINT[Sight.CAUGHT if seen else Sight.CLEAN]
+		s.draw_arc(base, 37.0 + 2.0 * beat, 0, TAU, 40, Color(paint, 0.9), 2.4, true)
+		if not seen:
+			Die.draw(s, base + Vector2(25, 22), int(state.palm.face), 7.0, Vector3(REST_TILT, 0, 0.2), 2.0 + 2.0 * beat, false)
+
+
+# The palmed die slides in low and knocks the old one off its spot.
+static func _swap(s, swap: Dictionary, base: Vector2, size: float, angle: float) -> void:
+	var age: int = s.surface_age_msec(int(swap.at), SWAP_MSEC)
+	var slide := maxf(1.0, float(swap.slide))
+	var u := clampf(age / slide, 0.0, 1.0)
+	var after := clampf((age - slide) / (SWAP_MSEC - slide), 0.0, 1.0)
+	var ease := 1.0 - pow(1.0 - u, 2.6)
+	var rest := Vector3(REST_TILT, 0, angle)
+	var arriving := base + Vector2(72, 62).lerp(Vector2.ZERO, ease)
+	if swap.caught:
+		# A slap knocks the gaffed die back off the table.
+		Die.draw(s, base, int(swap.from), size, rest, 5.0 * sin(PI * after), false)
+		var gone := after * after
+		if after < 1.0:
+			var out := arriving.lerp(base + Vector2(120, 70), gone) if after > 0.0 else base + Vector2(72, 62).lerp(Vector2(34, 26), ease)
+			Die.draw(s, out, int(swap.to), size * (1.0 - 0.4 * gone), rest + Vector3(gone * 5.0, gone * 3.0, 0), 30.0 * sin(PI * after), true)
+		return
+	var push := smoothstep(0.45, 1.0, u)
+	if u < 1.0:
+		Die.draw(s, base + Vector2(-46, 40) * push, int(swap.from), size * (1.0 - 0.45 * push), rest + Vector3(0, push * 1.4, -push), 0.0, false)
+	Die.draw(s, arriving, int(swap.to), size, rest + Vector3((1.0 - ease) * 1.9, (1.0 - ease) * -1.2, 0), 7.0 * sin(PI * u), false)
+	for i in 3:
+		var streak := arriving + Vector2(16 + i * 8, 14 + i * 7)
+		s.draw_line(streak, streak + Vector2(20, 17) * (1.0 - ease), Color(MINT, 0.55 * (1.0 - ease)), 2.0, true)
+	if after > 0.0:
+		s.draw_arc(base - Vector2(0, 11), 30.0 + 22.0 * after, 0, TAU, 40, Color(MINT, 0.85 * (1.0 - after)), 2.6, true)
+
+
+static func _verdict(s, state: Dictionary) -> void:
+	var at := Vector2(428, 214)
+	if not state.swap_fx.is_empty():
+		at.x = clampf(278.0 + int(state.swap_fx.index) * 91.0, 290.0, 566.0)
+		at.y = 196.0
+	Sight.stamp(s, state.verdict, at, s.surface_simulation_time_msec() - int(state.verdict.at))
+
+
+# Look down into the cup. One die runs along the wall and turns through its six
+# faces in a fixed order, so the player can count to the one they want.
+static func _shake(s, state: Dictionary) -> void:
+	var shake: Dictionary = state.shake
+	var now: int = s.surface_simulation_time_msec()
+	var pins := Tricks.held(shake, now)
+	var free := Tricks.can_pin(shake)
+	var rattle := 1.0 - 0.36 * pins.size()
+	var beat := now * 0.021
+	var center := Vector2(428, 224) + Vector2(sin(beat * 1.3) * 5.0, cos(beat * 1.9) * 3.0) * rattle
+	var seen := Sight.watching(state.eyes, now, Tricks.CUP)
+	s.draw_circle(center + Vector2(6, 12), 84, SHADOW)
+	for ring: Array in [[80.0, "#54242a"], [77.0, "#813d30"], [72.0, "#3a171f"], [66.0, "#2a1119"], [52.0, "#1e0c14"], [36.0, "#150911"]]:
+		s.draw_circle(center, ring[0], Color(ring[1]))
+	s.draw_arc(center, 79, 0, TAU, 64, GOLD, 2.4, true)
+	s.draw_arc(center, 71, 0, TAU, 64, BRASS, 1.2, true)
+	for i in 14:
+		var stitch := Vector2.from_angle(TAU * i / 14.0 + 0.1)
+		s.draw_line(center + stitch * 74, center + stitch * 77, IVORY.darkened(0.2), 1.6)
+	if seen:
+		s.draw_arc(center, 86, 0, TAU, 64, Color(Sight.PAINT[Sight.CAUGHT if pins.size() > 1 else Sight.NOTICED], 0.9), 3.0, true)
+	var loose: int = shake.slots.size() - pins.size() - (1 if free else 0)
+	for i in maxi(0, loose):
+		var spin := beat * (0.9 + 0.17 * i) + i * TAU / maxf(1.0, loose)
+		var spot := center + Vector2(cos(spin) * 25.0, sin(spin * 1.4) * 20.0) + Vector2(0, 8)
+		Die.draw(s, spot, 1 + posmod(int(beat * 1.6) + i * 2, 6), 10.0, Vector3(spin * 2.0, spin * 1.3, spin), 3.0 + 3.0 * sin(spin * 3.0), false)
+	if free:
+		var turn := Tricks.turn(shake, now)
+		var part := fposmod(turn, 1.0)
+		var settle := 1.0 - smoothstep(0.0, 0.30, part)
+		var wall := center + Vector2.from_angle(-1.02 + sin(now * 0.0021) * 0.16) * 47.0
+		Die.draw(s, wall + Vector2(0, 14), Tricks.wall_face(shake, now), 19.0, Vector3(REST_TILT - settle * PI * 0.5, 0, 0.1), 0.0, false)
+	for i in pins.size():
+		var pinned: Dictionary = pins[i]
+		var slid := Tricks.slip(shake, pinned, now)
+		var shiver := sin(now * 0.05 + i) * 2.2 * smoothstep(0.62, 1.0, slid)
+		var spot := center + Vector2(-50 + i * 26 + shiver, -22 + i * 34 + slid * 26)
+		var click := clampf((now - int(pinned.at)) / 160.0, 0.0, 1.0)
+		Die.draw(s, spot + Vector2(0, 8), int(pinned.face), 15.0 + 6.0 * (1.0 - click), Vector3(REST_TILT, 0, -0.18), 0.0, false)
+		s.draw_arc(spot, 24, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - slid), 32, ROSE if slid > 0.62 else GOLD, 2.6, true)
+	_shake_left(s, state, pins, now)
+	if free:
+		_shake_right(s, shake, now)
+	else:
+		s.surface_label_centered("THROW BEFORE\nTHEY SLIP" if pins.size() > 1 else "THROW BEFORE\nIT SLIPS" if pins.size() == 1 else "THEY SLIPPED", Rect2(536, 190, 164, 52), 15, ROSE if not pins.is_empty() else IVORY)
+
+
+static func _shake_left(s, state: Dictionary, pins: Array, now: int) -> void:
+	var shake: Dictionary = state.shake
+	s.surface_label_centered("PINNED", Rect2(154, 143, 168, 18), 12, GOLD)
+	for i in Tricks.MAX_PINS:
+		var box := Rect2(176 + i * 66, 164, 58, 58)
+		s.draw_rect(box, Color("#0a2c2b"))
+		s.draw_rect(box, GOLD if i < pins.size() else ETCH, false, 1.4)
+		if i < pins.size():
+			Die.draw(s, box.get_center() + Vector2(0, 8), int(pins[i].face), 15.0, Vector3(REST_TILT, 0, 0.05), 0.0, false)
+			var left := 1.0 - Tricks.slip(shake, pins[i], now)
+			s.draw_rect(Rect2(box.position.x, box.end.y + 3, box.size.x * left, 4), ROSE if left < 0.38 else GOLD)
+		else:
+			s.surface_label_centered_plain("EMPTY", box, 10, Color(IVORY, 0.42))
+	if state.phase != "select":
+		return
+	var kept := []
+	for i in 5:
+		if i not in shake.slots:
+			kept.append(int(state.player[i]))
+	if kept.is_empty():
+		return
+	s.surface_label_centered("HELD ON THE FELT", Rect2(154, 238, 168, 16), 11, MINT)
+	for i in kept.size():
+		Die.draw(s, Vector2(238 + (i - (kept.size() - 1) * 0.5) * 32, 284), kept[i], 11.0, Vector3(REST_TILT, 0, 0), 0.0, false)
+
+
+static func _shake_right(s, shake: Dictionary, now: int) -> void:
+	var faces := Tricks.order(shake, shake.pins.size())
+	var at := int(Tricks.turn(shake, now)) % 6
+	s.surface_label_centered("COMING ROUND", Rect2(536, 143, 164, 18), 12, GOLD)
+	for i in 6:
+		var spot := Vector2(566 + (i % 3) * 52, 188 + (i / 3) * 56)
+		var live: bool = i == at
+		var next: bool = i == (at + 1) % 6
+		if live:
+			s.draw_rect(Rect2(spot - Vector2(22, 24), Vector2(44, 46)), Color(MINT, 0.26))
+		s.draw_rect(Rect2(spot - Vector2(22, 24), Vector2(44, 46)), MINT if live else GOLD if next else ETCH, false, 2.0 if live else 1.0)
+		Die.draw(s, spot + Vector2(0, 7), int(faces[i]), 13.0 if live else 10.5, Vector3(REST_TILT, 0, 0), 0.0, false)
 
 
 static func _celebrate(s, state: Dictionary, t: float) -> void:

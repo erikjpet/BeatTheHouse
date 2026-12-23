@@ -2092,7 +2092,7 @@ func _crew_heist_whale_result_facts(game_id: String, result: Dictionary) -> Dict
 			cheat_used = cheat_used or bool(result.get("player_cheat_used", false))
 			made = bool(result.get("blackjack_cheat_caught", false)) or bool(result.get("dealer_caught_cheat", false))
 		"baccarat":
-			cheat_used = cheat_used or bool(result.get("baccarat_edge_sort_edge_used", false)) or bool(result.get("baccarat_edge_sort", false))
+			cheat_used = cheat_used or bool(result.get("baccarat_edge_used", false))
 	var skill_outcome := str(result.get("skill_outcome", "")).to_lower()
 	var skill_grade := str(result.get("skill_grade", "")).to_lower()
 	made = made or skill_outcome.find("caught") >= 0 or skill_outcome.find("blown") >= 0 or skill_grade == "blown"

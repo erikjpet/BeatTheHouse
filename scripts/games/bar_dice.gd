@@ -3,6 +3,9 @@ extends GameModule
 
 const Duel := preload("res://scripts/games/bar_dice/duel.gd")
 const Salon := preload("res://scripts/games/bar_dice/salon.gd")
+const Tricks := preload("res://scripts/games/bar_dice/tricks.gd")
+const Sight := preload("res://scripts/games/cheats/sight.gd")
+const Sleight := preload("res://scripts/games/cheats/sleight.gd")
 const RuntimeScript := preload("res://scripts/core/game_ritual_runtime.gd")
 const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
@@ -13,31 +16,15 @@ const DICE_COUNT := Duel.DICE
 const MAX_SHAKES := Duel.ROLLS
 const DIE_FACES := 6
 const TABLE_INPUTS := ["bar_dice_stake", "bar_dice_roll", "bar_dice_shake", "bar_dice_select",
-	"bar_dice_resolve", "bar_dice_load", "bar_dice_release", "bar_dice_palm", "bar_dice_cancel",
+	"bar_dice_resolve", "bar_dice_load", "bar_dice_pin", "bar_dice_release", "bar_dice_palm", "bar_dice_cancel",
 	"bar_dice_cash_out", "bar_dice_double"]
 const EDGE_TIER_ORDER := ["friendly", "standard", "sharp"]
 const AGREED_ANTE_KEY := "bar_dice_agreed_ante"
 const STATE_SCHEMA := "bar_dice_table_state"
 const STATE_VERSION := 5
 const TUMBLE_CHANNEL := "bar_dice_tumble"
-const CONTROLLED_ROLL_PERFECT_WINDOW_MSEC := 90
-const CONTROLLED_ROLL_GOOD_WINDOW_MSEC := 230
-const CONTROLLED_ROLL_CLOSE_WINDOW_MSEC := 380
-const CONTROLLED_ROLL_METER_PERIOD_MSEC := 1300
-const CONTROLLED_ROLL_BASE_HEAT := 10
-const CONTROLLED_ROLL_PERFECT_HEAT_REDUCTION := 3
-const CONTROLLED_ROLL_PARTIAL_HEAT_BONUS := 3
-const CONTROLLED_ROLL_MISS_HEAT_BONUS := 5
-const CONTROLLED_ROLL_BLOWN_HEAT_BONUS := 12
-const CONTROLLED_ROLL_ITEM_EFFECT_KEYS := [
-	"bar_dice_controlled_roll_perfect_msec",
-	"bar_dice_controlled_roll_good_msec",
-	"bar_dice_controlled_roll_close_msec",
-	"bar_dice_controlled_roll_meter_period_msec",
-	"bar_dice_controlled_roll_base_heat",
-	"skill_cheat_drunk_window_offset_msec",
-]
-const PALMED_SWAP_ACTION_ID := "palmed_swap"
+# Clocks from an old process mean nothing on a new surface.
+const TRICK_KEYS := ["shake", "palm", "swap_fx", "verdict", "cheat_beat", "sweep"]
 const BAR_DICE_PROPOSAL_REQUIRES_APPLY_KEY := "bar_dice_proposal_requires_apply"
 const BAR_DICE_SURFACE_INTENT_KEY := "bar_dice_surface_intent"
 const BAR_DICE_SURFACE_INTENT_INDEX_KEY := "bar_dice_surface_intent_index"
@@ -88,7 +75,7 @@ func _bar_dice_restore_recovery_session(candidate: RunState, session: Dictionary
 	session["shake_number"] = 0
 	session["bar_dice_ritual_phase"] = "agree_wager"
 	session.erase(AGREED_ANTE_KEY)
-	for key in ["dice", "rival", "final_roll", "reroll", "last_rerolled", "tumble_id", "tumble_started_msec", "tumble_indices", "bar_dice_pending_action_id", "loaded_armed", "palm_armed", "loaded_value", "controlled_roll", "palmed_swap_challenge", "selected_action_id", "selected_action_kind"]:
+	for key in ["dice", "rival", "final_roll", "reroll", "last_rerolled", "tumble_id", "tumble_started_msec", "tumble_indices", "bar_dice_pending_action_id", "loaded_armed", "palm_armed", "loaded_value", "controlled_roll", "palmed_swap_challenge", "swaps", "selected_action_id", "selected_action_kind"] + TRICK_KEYS:
 		session.erase(key)
 
 
@@ -114,7 +101,7 @@ func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> 
 		return {}
 	var restored := session.duplicate(true)
 	# The cup and marked dice are durable; an old process's cosmetic tumble clock is not.
-	for key in ["tumble_id", "tumble_started_msec", "tumble_indices"]:
+	for key in ["tumble_id", "tumble_started_msec", "tumble_indices"] + TRICK_KEYS:
 		restored.erase(key)
 	return restored
 
@@ -175,7 +162,7 @@ func _bar_dice_wager_cost_proposal(action_id: String, stake: int, run_snapshot: 
 func _bar_dice_wager_cost_candidate(action_id: String, stake: int, candidate: RunState, ui_state: Dictionary = {}) -> int:
 	if candidate == null:
 		return 0
-	if action_id in ["roll", "loaded_toss", "palmed_swap"]:
+	if action_id == "roll":
 		var table := _dice_state_preview(candidate, candidate.current_environment)
 		return _sealed_bar_dice_stake(stake, table, ui_state, candidate, candidate.current_environment)
 	return 0
@@ -208,12 +195,13 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var upcoming: String = Duel.REGULARS[next_seat].name
 	var number := int(hand.get("shake_number", 0))
 	var moving := _index_array(ui.reroll) if rolled else []
-	var rig := _copy_dict(ui.get("controlled_roll", ui.get("palmed_swap_challenge", {})))
+	var shake: Dictionary = ui.shake
+	var palm: Dictionary = ui.palm
 	var primary := "bar_dice_cash_out" if offer else "bar_dice_roll"
 	if rolled:
 		primary = "bar_dice_resolve" if moving.is_empty() or number >= MAX_SHAKES else "bar_dice_shake"
-		if not rig.is_empty():
-			primary = "bar_dice_release" if ui.loaded_armed else "bar_dice_palm"
+	if not shake.is_empty():
+		primary = "bar_dice_pin" if Tricks.can_pin(shake) else "bar_dice_release"
 	var reason := "" if rolled or complete else _ante_block_reason(state, ui, run_state, environment)
 	var ritual_phase := str(ui.bar_dice_ritual_phase)
 	var public := _bar_dice_ritual_authority(run_state, environment, state, ui, active_stake, last)
@@ -221,12 +209,14 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"schema_version": RitualProjectionScript.STATE_VERSION,
 		"ritual_id": RitualProjectionScript.RITUAL_ID, "phase_id": ritual_phase,
 	}, public)
-	if offer:
+	if not shake.is_empty():
+		projection.available_controls = ["bar_dice_cancel", "bar_dice_release"]
+		if Tricks.can_pin(shake):
+			projection.available_controls.append("bar_dice_pin")
+	elif offer:
 		projection.available_controls = ["bar_dice_cash_out"]
 		if not complete and reason.is_empty():
 			projection.available_controls.append("bar_dice_double")
-	elif not rig.is_empty():
-		projection.available_controls = ["bar_dice_cancel", primary]
 	elif rolled and moving.is_empty():
 		projection.available_controls.erase("bar_dice_shake")
 	var patrons := GameModule.patrons_with_talk_focus(state.patrons, ui_state.get("focused_talk_speaker", {}))
@@ -248,8 +238,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var amount := PlayerTextScript.format_currency_amount(wager_currency, prize)
 	if rolled:
 		guide = "High dice held for you. Tap to change. Stand locks your score while %s finishes." % opponent
-		if not rig.is_empty():
-			guide = "Stop in the gold band. Even a miss draws heat and ends your turn."
+		if not palm.is_empty():
+			guide = "Tap the die to replace. Wait for the light to move off it."
 	elif offer:
 		if complete:
 			guide = "All three beaten! Cash out your full prize to start a new game."
@@ -259,12 +249,12 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				guide = "Tie. Keep %s or try again against %s for double." % [amount, upcoming]
 	elif settled:
 		guide = "Tie. Bet returned. Play %s again." % opponent if last.outcome == "push" else "That game is over. Pick a bet to start fresh against %s." % upcoming
-	if not reason.is_empty():
+	if not shake.is_empty():
+		guide = "Throw whenever you like. Pin a die to the wall to keep the face you see. It slips if you hold it too long."
+	elif not reason.is_empty():
 		guide = reason
 	if settled and last.get("luck_lift", false):
 		guide = "Luck helped.   " + guide
-	if settled and not str(last.get("skill_grade", "")).is_empty():
-		guide = "%s   +%d heat    /    " % [str(last.skill_grade).capitalize(), last.suspicion_delta] + guide
 	return GameModule.surface_spec({
 		"room_focus_size": Vector2(VisualStyle.GAME_BOARD_SIZE),
 		"surface_renderer": "dice_table", "surface_renderer_opaque": true,
@@ -279,9 +269,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		},
 		"surface_embeds_outcomes": true, "surface_suppresses_game_result_burst": true,
 		"surface_animates_idle": true, "surface_table_clock": true,
-		"surface_realtime_state_refresh": not rig.is_empty() and bool(ui.get("reduce_motion", false)),
+		"surface_realtime_state_refresh": (rolled or not shake.is_empty()) and bool(ui.get("reduce_motion", false)),
 		"money_presentation_animation_channel": TUMBLE_CHANNEL,
-		"phase": "select" if rolled else "settled" if settled else "bet",
+		"phase": "select" if rolled else "settled" if settled and shake.is_empty() else "bet",
 		"bar_dice_ritual_phase": ritual_phase, "bar_dice_ritual_projection": projection,
 		"ritual_actors": [projection.opponent_actor, projection.onlookers_actor],
 		"at_risk_total": public.at_risk_total, "covered_total": public.covered_total,
@@ -306,19 +296,22 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"reroll": moving, "rival_reroll": Duel.suggested(rival, number) if rolled else [],
 		"animated_dice_indices": hand.get("last_rerolled", []), "rival_moving": hand.get("rival_moving", []),
 		"shake_number": number, "remaining_shakes": MAX_SHAKES - number,
-		"loaded_armed": ui.loaded_armed, "palm_armed": ui.palm_armed, "challenge": rig,
+		"shake": shake, "palm": palm, "swap_fx": ui.get("swap_fx", {}), "verdict": ui.get("verdict", {}), "cheat_beat": ui.get("cheat_beat", {}),
+		"pocket_dice": Tricks.Pocket.owned(run_state) if rolled and run_state != null else [],
+		"eyes": Tricks.eyes(state, ui, run_state, environment, next_seat if not rolled else seat) if rolled or not shake.is_empty() else [],
+		"swap_heat": Sleight.quote(self, run_state, environment, _trick_heat(Tricks.SWAP, run_state)),
+		"pin_heat": Sleight.quote(self, run_state, environment, _trick_heat(Tricks.PIN, run_state)),
 		"outcome": str(last.outcome) if settled else "", "rounds_played": state.rounds_played,
 		"result_message": str(last.summary) if settled else "", "result_bankroll_delta": delta,
 		"result_settlement_text": PlayerTextScript.format_settlement_delta(wager_currency, delta) if settled else "",
 		"result_suspicion_delta": int(last.get("suspicion_delta", 0)) if settled else 0,
 		"luck_lift": settled and bool(last.get("luck_lift", false)),
-		"skill_grade": str(last.get("skill_grade", "")) if settled else "",
 		"info_text": guide, "primary_action": primary,
 		"surface_animation_channels": [channel, collect_channel],
 		"surface_action_blocks": [{"actions": TABLE_INPUTS, "while_animation": TUMBLE_CHANNEL}],
 		"surface_action_bindings": {
 			"legal": {"action": primary, "index": 0},
-			"cheat": {"action": "bar_dice_load" if rig.is_empty() else primary, "index": 0},
+			"cheat": {"action": "bar_dice_load" if shake.is_empty() else primary, "index": 0},
 			"surface_stake_up": {"action": "bar_dice_stake", "index": mini(ui.selected_stake_index + 1, state.stake_ladder.size() - 1)},
 			"surface_stake_down": {"action": "bar_dice_stake", "index": maxi(ui.selected_stake_index - 1, 0)},
 		},
@@ -326,13 +319,13 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			"profile_id": "bar_dice_table", "selection_seed": run_state.seed_value if run_state != null else 1,
 			"action_cues": {"bar_dice_roll": "cash_bar", "bar_dice_stake": "cash_bar", "bar_dice_select": "machine_button",
 				"bar_dice_cash_out": "payout", "bar_dice_double": "cash_bar",
-				"bar_dice_load": "machine_button", "bar_dice_palm": "machine_button", "bar_dice_cancel": "machine_button"},
+				"bar_dice_load": "cup_shake", "bar_dice_pin": "die_pin", "bar_dice_release": "cup_slam", "bar_dice_palm": "die_lift", "bar_dice_cancel": "machine_button"},
 			"state_sync": {"method": "bar_dice_table_state", "tumble_channel": TUMBLE_CHANNEL},
 		}),
 	})
 
 
-# The skill needle remains usable with cosmetic motion disabled.
+# The cup shake stays playable with cosmetic motion disabled.
 func surface_realtime_state_patch(_run: RunState, _environment: Dictionary, ui: Dictionary, _state: Dictionary) -> Dictionary:
 	return {"surface_time_msec": _surface_time_msec(ui)}
 
@@ -352,6 +345,10 @@ func surface_action_command(action: String, index: int, _confirm_requested: bool
 	var table := _dice_state_preview(run_state, environment)
 	var cup := _normalized_ui_state(run_state, environment, ui_state, table)
 	var stake := _active_stake_from_context(0, table, cup, run_state, environment)
+	if not cup.shake.is_empty():
+		return _shake_command(action, table, cup, stake)
+	if action in ["bar_dice_pin", "bar_dice_release"]:
+		return _message_command(cup, "Pick up the cup first.")
 	if not cup.rolled:
 		if table.streak > 0:
 			if action == "bar_dice_cash_out":
@@ -363,35 +360,45 @@ func surface_action_command(action: String, index: int, _confirm_requested: bool
 				_update_environment_state(environment, table)
 				var amount := PlayerTextScript.format_currency_amount(GameModule.presentation_currency_for_game(run_state, get_id(), environment), paid)
 				return _message_command({"rolled": false, "selected_stake_index": table.selected_stake_index, "collect_msec": _surface_time_msec(cup)}, "Cashed out %s." % amount)
-			if action != "bar_dice_double" or table.streak >= Duel.REGULARS.size():
+			if action not in ["bar_dice_double", "bar_dice_load"] or table.streak >= Duel.REGULARS.size():
 				return _message_command(cup, "Cash out to start a new game.")
 		elif action == "bar_dice_stake" and index >= 0 and index < table.stake_ladder.size():
 			cup.selected_stake_index = index
 			cup.erase(AGREED_ANTE_KEY)
 			return _message_command(cup, "Bet %s." % PlayerTextScript.format_currency_amount(
 				GameModule.presentation_currency_for_game(run_state, get_id(), environment), table.stake_ladder[index]))
-		elif action not in ["bar_dice_roll", "bar_dice_resolve"]:
+		elif action not in ["bar_dice_roll", "bar_dice_resolve", "bar_dice_load"]:
 			return _message_command(cup, "Roll to start a hand.")
 		var reason := _ante_block_reason(table, cup, run_state, environment)
 		if not reason.is_empty():
 			return _message_command(cup, reason)
-		cup[AGREED_ANTE_KEY] = stake
-		cup.rolled = true
-		cup.bar_dice_ritual_phase = "shake"
-		cup.duel = true
-		_clear_trick(cup)
+		if action == "bar_dice_load":
+			_clear_trick(cup)
+			return _begin_shake(cup, table, Duel.ALL, 1, run_state)
+		_ante_up(cup, stake)
 		Duel.advance(table, cup, Duel.ALL)
 		return _rolling_command(cup)
 	if action == "bar_dice_cancel":
 		_clear_trick(cup)
 		return _message_command(cup, "Back to your dice.")
-	if cup.loaded_armed or cup.palm_armed:
-		var loaded := bool(cup.loaded_armed)
-		if action != ("bar_dice_release" if loaded else "bar_dice_palm"):
-			return _message_command(cup, "Time the move or cancel it first.")
-		var challenge: Dictionary = cup.controlled_roll if loaded else cup.palmed_swap_challenge
-		challenge.input_msec = GameModule.deterministic_time_msec(run_state, cup)
-		return _finish_command(cup, stake, "loaded_toss" if loaded else PALMED_SWAP_ACTION_ID)
+	if action == "bar_dice_palm":
+		var face := index if index in Tricks.POCKET else 0
+		if face not in Tricks.Pocket.owned(run_state):
+			return _message_command(cup, "Shops sell pocket dice for $10 to $15.")
+		if cup.palm.get("face", 0) == face:
+			cup.palm = {}
+			return _message_command(cup, "Back in your pocket.")
+		cup.palm = {"face": face, "lifted": _surface_time_msec(cup)}
+		return _message_command(cup, "The %d is in your palm. Pick the die to replace." % face)
+	if not cup.palm.is_empty() and action == "bar_dice_select":
+		if index < 0 or index >= DICE_COUNT:
+			return _message_command(cup, "Pick a die on the felt.")
+		if int(cup.dice[index]) == int(cup.palm.face):
+			return _message_command(cup, "That one already shows %d." % cup.palm.face)
+		cup.palm.target = index
+		cup.palm.released = GameModule.deterministic_time_msec(run_state, cup)
+		return _trick_command(cup, stake, Tricks.SWAP)
+	cup.palm = {}
 	match action:
 		"bar_dice_select":
 			if index < 0 or index >= DICE_COUNT or cup.shake_number >= MAX_SHAKES:
@@ -413,16 +420,10 @@ func surface_action_command(action: String, index: int, _confirm_requested: bool
 			return _rolling_command(cup)
 		"bar_dice_resolve":
 			return _finish_command(cup, stake)
-		"bar_dice_load", "bar_dice_palm":
-			if cup.dice.min() >= (5 if action == "bar_dice_load" else 6):
-				return _message_command(cup, "That trick cannot improve your score.")
-			cup.loaded_armed = action == "bar_dice_load"
-			cup.palm_armed = not cup.loaded_armed
-			if cup.loaded_armed:
-				cup.controlled_roll = _start_controlled_roll(cup, run_state, table)
-			else:
-				cup.palmed_swap_challenge = _start_palmed_swap_challenge(cup, run_state, table)
-			return _message_command(cup, "Stop in gold to change your lowest die and stand.")
+		"bar_dice_load":
+			if cup.shake_number >= MAX_SHAKES or cup.reroll.is_empty():
+				return _message_command(cup, "Release a die or stand.")
+			return _begin_shake(cup, table, cup.reroll, cup.shake_number + 1, run_state)
 	return _message_command(cup, "Finish this hand before changing the bet.")
 
 
@@ -439,11 +440,60 @@ func _finish_command(cup: Dictionary, stake: int, action: String = "roll") -> Di
 	})
 
 
+# A trick is one paid cheat in the middle of the hand. The bet is untouched.
+func _trick_command(cup: Dictionary, stake: int, action: String) -> Dictionary:
+	return GameModule.surface_command({
+		"ui_state": cup, "set_stake": stake, "direct_resolve": true, "skip_stake_validation": true,
+		"action_id": action, "action_kind": "cheat", "preserve_surface_ui_state": true,
+	})
+
+
+func _ante_up(cup: Dictionary, stake: int) -> void:
+	cup[AGREED_ANTE_KEY] = stake
+	cup.rolled = true
+	cup.bar_dice_ritual_phase = "shake"
+	cup.duel = true
+	_clear_trick(cup)
+
+
+func _begin_shake(cup: Dictionary, table: Dictionary, moving: Array, throw_number: int, run_state: RunState) -> Dictionary:
+	cup.shake = Tricks.begin_shake(table, moving, throw_number, _surface_time_msec(cup), Tricks.hands(self, run_state))
+	return _message_command(cup, "Shake it as long as you like.")
+
+
+func _shake_command(action: String, table: Dictionary, cup: Dictionary, stake: int) -> Dictionary:
+	var now := _surface_time_msec(cup)
+	if action == "bar_dice_cancel":
+		_clear_trick(cup)
+		return _message_command(cup, "You set the cup down.")
+	if action == "bar_dice_pin":
+		if not Tricks.can_pin(cup.shake):
+			return _message_command(cup, "No free fingers. Throw them.")
+		Tricks.pin(cup.shake, now)
+		return _message_command(cup, "You pin a %d against the wall." % cup.shake.pins[-1].face)
+	if action not in ["bar_dice_release", "bar_dice_shake", "bar_dice_roll", "bar_dice_resolve"]:
+		return _message_command(cup, "Throw the dice or set the cup down.")
+	if not Tricks.held(cup.shake, now).is_empty():
+		cup.shake.thrown = now
+		return _trick_command(cup, stake, Tricks.PIN)
+	# Nothing pinned: this is an ordinary throw.
+	cup.shake = {}
+	if not cup.rolled:
+		_ante_up(cup, stake)
+		Duel.advance(table, cup, Duel.ALL)
+		return _rolling_command(cup)
+	if cup.shake_number == MAX_SHAKES - 1:
+		cup.final_roll = true
+		return _finish_command(cup, stake)
+	Duel.advance(table, cup, cup.reroll)
+	return _rolling_command(cup)
+
+
 func _clear_trick(cup: Dictionary) -> void:
-	cup.loaded_armed = false
-	cup.palm_armed = false
-	cup.erase("controlled_roll")
-	cup.erase("palmed_swap_challenge")
+	cup.shake = {}
+	cup.palm = {}
+	for key in ["loaded_armed", "palm_armed", "controlled_roll", "palmed_swap_challenge"]:
+		cup.erase(key)
 
 
 func resolve(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
@@ -500,32 +550,23 @@ func _bar_dice_authority_evidence(candidate: RunState, action_id: String, stake:
 func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
 	var state := _dice_state(run_state, environment)
 	var ui := _normalized_ui_state(run_state, environment, ui_state, state)
-	if action_id not in ["roll", "loaded_toss", PALMED_SWAP_ACTION_ID] or not ui.rolled:
+	if action_id not in ["roll", Tricks.PIN, Tricks.SWAP] or not (ui.rolled or action_id == Tricks.PIN):
 		return _empty_result(action_id, stake, environment, "Start a hand first.")
 	var adjusted_stake := _sealed_bar_dice_stake(stake, state, ui, run_state, environment)
 	if adjusted_stake <= 0 or adjusted_stake != int(ui.get(AGREED_ANTE_KEY, adjusted_stake)) or adjusted_stake > run_state.wager_balance_for_game(get_id(), environment):
 		return _empty_result(action_id, stake, environment, "That bet is unavailable.")
-	var is_cheat := action_id != "roll"
-	if is_cheat and not (ui.loaded_armed if action_id == "loaded_toss" else ui.palm_armed):
-		return _empty_result(action_id, stake, environment, "Time the trick first.")
+	if action_id == Tricks.SWAP:
+		return _resolve_swap(state, ui, adjusted_stake, run_state, environment)
+	if action_id == Tricks.PIN:
+		return _resolve_pinned_throw(state, ui, adjusted_stake, run_state, environment)
 	var moving := []
 	var rival_moving := Duel.suggested(ui.rival, ui.shake_number)
-	if ui.get("final_roll", false) and not is_cheat and ui.shake_number == MAX_SHAKES - 1:
+	if ui.get("final_roll", false) and ui.shake_number == MAX_SHAKES - 1:
 		moving = ui.reroll.duplicate()
 		Duel.advance(state, ui, moving)
 	# Standing stops only your dice. The rival still gets all three throws.
 	while ui.shake_number < MAX_SHAKES:
 		Duel.advance(state, ui, [])
-	var controlled_roll := {}
-	var palmed_swap := {}
-	if action_id == "loaded_toss":
-		controlled_roll = _finalize_controlled_roll(ui, run_state, state)
-		moving = [int(controlled_roll.desired_die_index)]
-		ui.dice = _apply_controlled_roll(ui.dice, controlled_roll)
-	elif action_id == PALMED_SWAP_ACTION_ID:
-		palmed_swap = _finalize_palmed_swap_challenge(ui, run_state, state)
-		moving = [int(palmed_swap.target_die_index)]
-		ui.dice = _apply_palmed_swap(ui.dice, palmed_swap)
 	var luck_bonus := clampi(run_state.luck_win_chance_bonus() + _item_effect_total("win_chance", run_state), 0, 45)
 	var lucky := false
 	# Luck may turn a loss. Keep the award and both visible sums consistent.
@@ -550,64 +591,23 @@ func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: R
 		bankroll_delta = maxi(1, bankroll_delta + carry + run_state.luck_payout_bonus(stake, true) + _item_effect_total("win_bonus", run_state))
 	elif bankroll_delta < 0:
 		bankroll_delta = mini(0, bankroll_delta + _item_effect_total("loss_reduction", run_state))
-	var suspicion_delta := 0
-	var security_message := ""
-	var pit_boss_summary := ""
-	var pit_boss_watched := false
-	var pit_boss_heat_bonus := 0
-	var base_suspicion_delta := 0
-	var ended := false
-	var skill_outcome := ""
-	var skill_grade := ""
-	var skill_accuracy := 0
-	var skill_margin_msec := 0
-	var patron_snitch_pressure := 0
-	var patron_snitch_heat_bonus := 0
-	if is_cheat:
-		if action_id == "loaded_toss":
-			skill_grade = str(controlled_roll.get("skill_grade", "miss"))
-			skill_accuracy = clampi(int(controlled_roll.get("skill_accuracy", 0)), 0, 100)
-			skill_margin_msec = int(controlled_roll.get("skill_margin_msec", 0))
-			skill_outcome = _controlled_roll_skill_outcome(skill_grade)
-			patron_snitch_pressure = int(controlled_roll.get("patron_snitch_pressure", 0))
-		else:
-			skill_grade = str(palmed_swap.get("skill_grade", "miss"))
-			skill_accuracy = clampi(int(palmed_swap.get("skill_accuracy", 0)), 0, 100)
-			skill_margin_msec = int(palmed_swap.get("skill_margin_msec", 0))
-			skill_outcome = GameModule.skill_outcome_for_grade("palmed_swap", skill_grade)
-			patron_snitch_pressure = int(palmed_swap.get("patron_snitch_pressure", 0))
-		var skill_challenge := controlled_roll if action_id == "loaded_toss" else palmed_swap
-		var heat := _cheat_heat(action_id, adjusted_stake, run_state, environment, skill_challenge)
-		suspicion_delta = int(heat.get("suspicion_delta", 0))
-		base_suspicion_delta = int(heat.get("base_suspicion_delta", 0))
-		security_message = str(heat.get("security_message", ""))
-		pit_boss_summary = str(heat.get("pit_boss_summary", ""))
-		pit_boss_watched = bool(heat.get("pit_boss_watched", false))
-		pit_boss_heat_bonus = int(heat.get("pit_boss_heat_bonus", 0))
-		patron_snitch_pressure = int(heat.get("patron_snitch_pressure", patron_snitch_pressure))
-		patron_snitch_heat_bonus = int(heat.get("patron_snitch_heat_bonus", 0))
-		ended = bool(heat.get("ended", false))
-		bankroll_delta += int(heat.get("bankroll_delta", 0))
-
 	var currency := GameModule.presentation_currency_for_game(run_state, get_id(), environment)
 	var summary := "%s  %d to %d against %s. %s" % [
 		"All three beaten!" if state.streak == Duel.REGULARS.size() else "You win!" if won else "Tie. Bet returned." if outcome == "push" else "You lose.",
 		hand.player_total, hand.house_total, hand.opponent_name, PlayerTextScript.format_settlement_delta(currency, bankroll_delta)]
 	if lucky:
 		summary += " Luck turned the hand."
-	if is_cheat:
-		summary += " %s. Heat +%d." % [skill_grade.capitalize(), suspicion_delta]
-	if not security_message.is_empty():
-		summary += " " + security_message
 	var resolved_at := GameModule.deterministic_time_msec(run_state, ui)
 	state.rounds_played += 1
 	state.selected_stake_index = ui.selected_stake_index
 	hand.merge({
 		"summary": summary, "bankroll_delta": bankroll_delta,
-		"suspicion_delta": suspicion_delta, "skill_grade": skill_grade, "luck_lift": lucky,
+		"suspicion_delta": 0, "luck_lift": lucky,
 		"shake_number": MAX_SHAKES, "last_rerolled": moving, "rival_moving": rival_moving,
 		"tumble_id": "showdown_%d_%d" % [state.rounds_played, resolved_at], "tumble_started_msec": resolved_at,
 	})
+	# The room settles down a little after every hand.
+	state.eyes_alert = maxi(0, int(state.get("eyes_alert", 0)) - 1)
 	state.last_result = hand
 	_update_environment_state(environment, state)
 
@@ -615,7 +615,7 @@ func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: R
 		"type": "game_action",
 		"game_id": get_id(),
 		"action_id": action_id,
-		"action_kind": "cheat" if is_cheat else "legal",
+		"action_kind": "legal",
 		"won": won,
 		"outcome": outcome,
 		"ruleset": RULESET,
@@ -633,74 +633,21 @@ func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: R
 		"bankroll_delta": bankroll_delta,
 		"currency": GameModule.presentation_currency_for_game(run_state, get_id(), environment),
 		"currency_delta": bankroll_delta,
-		"suspicion_delta": suspicion_delta,
-		"loaded": action_id == "loaded_toss",
-		"palmed": action_id == "palmed_swap",
-		"skill_outcome": skill_outcome,
-		"skill_grade": skill_grade,
-		"skill_accuracy": skill_accuracy,
-		"skill_margin_msec": skill_margin_msec,
-		"base_suspicion_delta": base_suspicion_delta,
-		"controlled_roll": controlled_roll if action_id == "loaded_toss" else {},
-		"palmed_swap_challenge": palmed_swap if action_id == PALMED_SWAP_ACTION_ID else {},
-		"patron_snitch_pressure": patron_snitch_pressure,
-		"patron_snitch_heat_bonus": patron_snitch_heat_bonus,
-		"pit_boss_watched": pit_boss_watched,
-		"pit_boss_heat_bonus": pit_boss_heat_bonus,
-		"pit_boss_summary": pit_boss_summary,
-		"security_message": security_message,
-		"skill_security_pressure_checked": is_cheat,
+		"suspicion_delta": 0,
+		"swaps": int(ui.get("swaps", 0)),
 		"environment_id": environment.get("id", ""),
 	}
 	var deltas := GameModule.empty_result_deltas()
 	deltas["bankroll_delta"] = bankroll_delta
-	deltas["suspicion_delta"] = suspicion_delta
 	deltas["story_log"] = [story_entry]
 	deltas["messages"] = [summary]
-	deltas["ended"] = ended
 	var payload := {
-		"ok": true,
-		"type": "game_action",
-		"source_id": get_id(),
-		"game_id": get_id(),
-		"action_id": action_id,
-		"action_kind": "cheat" if is_cheat else "legal",
-		"stake": adjusted_stake,
-		"bankroll_delta": bankroll_delta,
-		"suspicion_delta": suspicion_delta,
-		"deltas": deltas,
-		"won": won,
+		"ok": true, "type": "game_action", "source_id": get_id(), "game_id": get_id(),
+		"action_id": action_id, "action_kind": "legal", "stake": adjusted_stake,
+		"bankroll_delta": bankroll_delta, "suspicion_delta": 0, "deltas": deltas, "won": won,
 		"environment_id": environment.get("id", ""),
 		"environment_archetype_id": environment.get("archetype_id", ""),
 		"message": summary,
-		"pit_boss_watched": pit_boss_watched,
-		"pit_boss_heat_bonus": pit_boss_heat_bonus,
-		"skill_outcome": skill_outcome,
-		"skill_security_pressure_checked": is_cheat,
-		"security_message": security_message,
-		"skill_story_context": {
-			"game_id": get_id(),
-			"action_id": action_id,
-			"action_kind": "cheat" if is_cheat else "legal",
-			"ruleset": RULESET,
-			"player_total": hand.player_total,
-			"skill_outcome": skill_outcome,
-			"skill_grade": skill_grade,
-			"skill_accuracy": skill_accuracy,
-			"skill_margin_msec": skill_margin_msec,
-			"suspicion_delta": suspicion_delta,
-			"base_suspicion_delta": base_suspicion_delta,
-			"bankroll_delta": bankroll_delta,
-			"watched": pit_boss_watched,
-			"pit_boss_heat_bonus": pit_boss_heat_bonus,
-			"security_pressure_checked": is_cheat,
-			"desired_face": int(controlled_roll.get("desired_face", 0)),
-			"desired_die_index": int(controlled_roll.get("desired_die_index", -1)),
-			"palmed_target_die_index": int(palmed_swap.get("target_die_index", -1)),
-			"palmed_target_face": int(palmed_swap.get("target_face", 0)),
-			"patron_snitch_pressure": patron_snitch_pressure,
-			"patron_snitch_heat_bonus": patron_snitch_heat_bonus,
-		},
 	}
 	var result := GameModule.build_action_result(payload)
 	result["hold_money_for_presentation"] = true
@@ -716,32 +663,92 @@ func _resolve_bar_dice_proposal_core(action_id: String, stake: int, run_state: R
 	result["bar_dice_prize"] = Duel.prize(state)
 	result["bar_dice_wins"] = state.streak
 	result["bar_dice_ruleset"] = RULESET
-	result["bar_dice_loaded"] = action_id == "loaded_toss"
-	result["bar_dice_palmed"] = action_id == PALMED_SWAP_ACTION_ID
-	result["bar_dice_controlled_roll"] = controlled_roll
-	result["bar_dice_palmed_swap_challenge"] = palmed_swap
-	result["bar_dice_controlled_roll_applied"] = not controlled_roll.is_empty() and controlled_roll.dice_before != hand.player_dice
-	result["bar_dice_palmed_swap_applied"] = not palmed_swap.is_empty() and palmed_swap.dice_before != hand.player_dice
-	if is_cheat:
-		result["bar_dice_pit_boss_watched"] = pit_boss_watched
-		result["bar_dice_pit_boss_heat_bonus"] = pit_boss_heat_bonus
-		result["skill_outcome"] = skill_outcome
-		result["skill_grade"] = skill_grade
-		result["skill_accuracy"] = skill_accuracy
-		result["skill_margin_msec"] = skill_margin_msec
-		result["base_suspicion_delta"] = base_suspicion_delta
-		result["pit_boss_watched"] = pit_boss_watched
-		result["pit_boss_heat_bonus"] = pit_boss_heat_bonus
-		result["skill_security_pressure_checked"] = true
-		result["skill_story_context"] = _copy_dict(payload.get("skill_story_context", {}))
-		if not security_message.is_empty():
-			result["security_message"] = security_message
-		GameModule.normalize_skill_cheat_contract(result, result)
 	result[BAR_DICE_PROPOSAL_REQUIRES_APPLY_KEY] = true
 	result[ActionAuthorityScript.SURFACE_UI_STATE_KEY] = {
 		"bar_dice_ritual_phase": "settle", "rolled": false, "selected_stake_index": ui.selected_stake_index,
 	}
 	return result
+
+
+func _resolve_swap(state: Dictionary, ui: Dictionary, stake: int, run: RunState, environment: Dictionary) -> Dictionary:
+	var palm: Dictionary = ui.palm
+	if not palm.has("target") or int(palm.get("face", 0)) not in Tricks.Pocket.owned(run):
+		return _empty_result(Tricks.SWAP, stake, environment, "Palm a pocket die first.")
+	var target := int(palm.target)
+	var face := int(palm.face)
+	var before := int(ui.dice[target])
+	var hand := Tricks.hands(self, run)
+	var watchers := Tricks.eyes(state, ui, run, environment, Duel.seat(state))
+	var verdict := Sight.judge(watchers, palm.released, palm.released + int(hand.slide), Tricks.die_rect(target), int(hand.tail))
+	var caught: bool = verdict.grade == Sight.CAUGHT
+	var text := "The %d becomes a %d." % [before, face]
+	if caught:
+		text = "%s takes the loaded die." % ("Security" if verdict.by == "The camera" else verdict.by)
+	else:
+		ui.dice[target] = face
+		ui.reroll.erase(target)
+		ui.swaps = int(ui.get("swaps", 0)) + 1
+	return _finish_trick(state, ui, Tricks.SWAP, stake, run, environment, verdict, text, {
+		"inventory_remove": Tricks.Pocket.spent(run, face, verdict.grade == Sight.CAUGHT),
+		"story": {"pocket_face": face, "die_before": before, "die_index": target},
+	}, _trick_heat(Tricks.SWAP, run), palm.released, {
+		"index": target, "from": before, "to": face, "at": palm.released, "slide": int(hand.slide), "caught": caught,
+	})
+
+
+func _resolve_pinned_throw(state: Dictionary, ui: Dictionary, stake: int, run: RunState, environment: Dictionary) -> Dictionary:
+	var shake: Dictionary = ui.shake
+	var thrown := int(shake.get("thrown", -1))
+	var pins := Tricks.held(shake, thrown) if thrown >= 0 else []
+	if pins.is_empty():
+		return _empty_result(Tricks.PIN, stake, environment, "Pin a die first.")
+	if ui.rolled and int(ui.shake_number) >= MAX_SHAKES:
+		return _empty_result(Tricks.PIN, stake, environment, "No throws left.")
+	var verdict := Tricks.judge_shake(Tricks.eyes(state, ui, run, environment, Duel.seat(state)), pins, thrown)
+	var moving: Array = ui.reroll.duplicate() if ui.rolled else Duel.ALL.duplicate()
+	if not ui.rolled:
+		_ante_up(ui, stake)
+	Duel.advance(state, ui, moving)
+	var faces := []
+	for pinned: Dictionary in pins:
+		faces.append(int(pinned.face))
+		if verdict.grade != Sight.CAUGHT and int(pinned.slot) in moving:
+			ui.dice[pinned.slot] = int(pinned.face)
+	ui.reroll = Duel.suggested(ui.dice, ui.shake_number, moving)
+	ui.tumble_started_msec = thrown
+	ui.tumble_id = "roll_%d_%d" % [ui.shake_number, thrown]
+	var text := "Pinned %s." % " and ".join(faces.map(func(face: int) -> String: return "a %d" % face))
+	if verdict.grade == Sight.CAUGHT:
+		text = "They heard the quiet and knocked your grip loose."
+	return _finish_trick(state, ui, Tricks.PIN, stake, run, environment, verdict, text, {"story": {"pinned": faces}},
+		_trick_heat(Tricks.PIN, run) + Tricks.SECOND_PIN_HEAT * (pins.size() - 1), thrown, {})
+
+
+# Heat, the table's memory and the next view of the same live hand.
+func _finish_trick(state: Dictionary, ui: Dictionary, action_id: String, stake: int, run: RunState, environment: Dictionary, verdict: Dictionary, text: String, extra: Dictionary, heat: int, at: int, swap_fx: Dictionary) -> Dictionary:
+	var seat := Duel.seat(state)
+	var before: Dictionary = ui.duplicate()
+	if action_id == Tricks.SWAP and verdict.grade != Sight.CAUGHT:
+		before.swaps = int(ui.swaps) - 1
+	var watchers := Tricks.eyes(state, before, run, environment, seat)
+	state.eyes_alert = clampi(int(state.get("eyes_alert", 0)) + {Sight.CLEAN: 0, Sight.NOTICED: 2, Sight.CAUGHT: 3}[verdict.grade], 0, 6)
+	_update_environment_state(environment, state)
+	var result := Sleight.result(self, run, environment, action_id, stake, heat, verdict, text, extra)
+	_clear_trick(ui)
+	ui.erase("sweep")
+	ui.sweep = Sight.carry(watchers, Tricks.eyes(state, ui, run, environment, seat), at)
+	ui.swap_fx = swap_fx
+	ui.verdict = Sleight.show_verdict(verdict, result)
+	ui.cheat_beat = Sleight.beat("%s:%d" % [action_id, at], "cheat_" + str(verdict.grade))
+	result[ActionAuthorityScript.SKIP_ENVIRONMENT_TURN_KEY] = true
+	result[BAR_DICE_PROPOSAL_REQUIRES_APPLY_KEY] = true
+	result["preserve_surface_ui_state"] = true
+	result["ui_state"] = ui
+	return result
+
+
+func _trick_heat(action_id: String, run: RunState) -> int:
+	return maxi(1, int(_action_def(action_id).get("suspicion_delta", 10)) + _item_effect_total("bar_dice_controlled_roll_base_heat", run))
 
 
 func environment_object_state(run_state: RunState, environment: Dictionary) -> Dictionary:
@@ -773,38 +780,6 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 		"status_summary": "%s runs High Five at the %s." % [str(state.get("dealer_name", "The bartender")), str(state.get("bar_name", "bar"))],
 		"effect_summary": "Highest total wins. Cash out at 2x, 4x or 8x your bet. Ties return the stake.",
 		"state_badge": badge,
-	}
-
-
-func _cheat_heat(action_id: String, adjusted_stake: int, run_state: RunState, environment: Dictionary, skill_challenge: Dictionary = {}) -> Dictionary:
-	var cheat_def := _action_def(action_id)
-	var base_heat := int(cheat_def.get("suspicion_delta", 10))
-	var grade := str(skill_challenge.get("skill_grade", "miss"))
-	var patron_pressure := int(skill_challenge.get("patron_snitch_pressure", 0))
-	var patron_heat_bonus := 0
-	if action_id == "loaded_toss":
-		base_heat = int(skill_challenge.get("base_heat", _controlled_roll_base_heat(run_state)))
-	elif action_id == PALMED_SWAP_ACTION_ID:
-		base_heat = int(skill_challenge.get("base_heat", _palmed_swap_base_heat(run_state)))
-	patron_heat_bonus = _patron_snitch_heat_bonus(patron_pressure, grade)
-	var pit_boss_status := run_state.pit_boss_watch_status(environment)
-	var pit_boss_bonus := int(pit_boss_status.get("cheat_heat_bonus", 0)) if bool(pit_boss_status.get("active", false)) else 0
-	var grade_heat := _controlled_roll_grade_heat_modifier(grade) if action_id == "loaded_toss" else _palmed_swap_grade_heat_modifier(grade)
-	var base_suspicion_delta := maxi(1, base_heat + _item_effect_total("cheat_suspicion_delta", run_state) + grade_heat + patron_heat_bonus)
-	var raw_heat := maxi(1, base_suspicion_delta + run_state.security_risk_bonus("cheat") + pit_boss_bonus)
-	var suspicion_delta := run_state.alcohol_adjusted_suspicion_delta(raw_heat)
-	var security_pressure := run_state.security_action_pressure("cheat", adjusted_stake, run_state.suspicion_level() + suspicion_delta)
-	return {
-		"suspicion_delta": suspicion_delta,
-		"base_suspicion_delta": base_suspicion_delta,
-		"bankroll_delta": int(security_pressure.get("bankroll_delta", 0)),
-		"security_message": str(security_pressure.get("message", "")),
-		"pit_boss_summary": str(pit_boss_status.get("summary", "")) if bool(pit_boss_status.get("active", false)) else "",
-		"pit_boss_watched": bool(pit_boss_status.get("watched", false)),
-		"pit_boss_heat_bonus": pit_boss_bonus,
-		"patron_snitch_pressure": patron_pressure,
-		"patron_snitch_heat_bonus": patron_heat_bonus,
-		"ended": bool(security_pressure.get("ended", false)),
 	}
 
 
@@ -906,6 +881,7 @@ func _normalize_state(state: Dictionary) -> Dictionary:
 	ladder.sort()
 	normalized["stake_ladder"] = ladder
 	normalized["selected_stake_index"] = clampi(int(normalized.get("selected_stake_index", 0)), 0, maxi(0, ladder.size() - 1))
+	normalized["eyes_alert"] = clampi(int(normalized.get("eyes_alert", 0)), 0, 6)
 	normalized["carryover_pot"] = maxi(0, int(normalized.get("carryover_pot", 0)))
 	normalized["rounds_played"] = maxi(0, int(normalized.get("rounds_played", 0)))
 	normalized["last_result"] = _copy_dict(normalized.get("last_result", {}))
@@ -947,343 +923,16 @@ func _normalized_ui_state(run_state: RunState, _environment: Dictionary, ui_stat
 		if not cup.has("duel") and cup.reroll.is_empty():
 			cup.reroll = Duel.suggested(cup.dice, cup.shake_number)
 		cup.duel = true
-	cup.loaded_armed = cup.rolled and bool(cup.get("loaded_armed", false)) and not _normalized_controlled_roll(cup.get("controlled_roll", {})).is_empty()
-	cup.palm_armed = cup.rolled and bool(cup.get("palm_armed", false)) and not _normalized_palmed_swap_challenge(cup.get("palmed_swap_challenge", {})).is_empty()
-	if not cup.loaded_armed and not cup.palm_armed:
-		_clear_trick(cup)
+	cup.shake = Tricks.normalized_shake(ui_state.get("shake", {}))
+	cup.palm = Tricks.normalized_palm(ui_state.get("palm", {})) if cup.rolled else {}
 	cup.bar_dice_ritual_phase = "shake" if cup.rolled else "settle" if state.last_result.has("seat") and not state.last_result.get("cashed_out", false) else "agree_wager"
 	return cup
-
-
-func _normalized_controlled_roll(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
-	var source: Dictionary = (value as Dictionary).duplicate(true)
-	var challenge_id := str(source.get("challenge_id", "")).strip_edges()
-	if challenge_id.is_empty():
-		return {}
-	var started := maxi(0, int(source.get("meter_started_msec", 0)))
-	var period := maxi(300, int(source.get("meter_period_msec", CONTROLLED_ROLL_METER_PERIOD_MSEC)))
-	var windows := GameModule.normalize_skill_timing_windows(
-		int(source.get("perfect_window_msec", CONTROLLED_ROLL_PERFECT_WINDOW_MSEC)),
-		int(source.get("good_window_msec", CONTROLLED_ROLL_GOOD_WINDOW_MSEC)),
-		int(source.get("close_window_msec", CONTROLLED_ROLL_CLOSE_WINDOW_MSEC)),
-		20
-	)
-	var normalized := {
-		"challenge_id": challenge_id,
-		"desired_face": clampi(int(source.get("desired_face", 6)), 1, DIE_FACES),
-		"desired_die_index": clampi(int(source.get("desired_die_index", -1)), -1, DICE_COUNT - 1),
-		"dice_before": _int_dice(source.get("dice_before", [])),
-		"meter_started_msec": started,
-		"meter_period_msec": period,
-		"target_msec": maxi(started, int(source.get("target_msec", started))),
-		"perfect_window_msec": int(windows.get("perfect_window_msec", CONTROLLED_ROLL_PERFECT_WINDOW_MSEC)),
-		"good_window_msec": int(windows.get("good_window_msec", CONTROLLED_ROLL_GOOD_WINDOW_MSEC)),
-		"close_window_msec": int(windows.get("close_window_msec", CONTROLLED_ROLL_CLOSE_WINDOW_MSEC)),
-		"base_heat": maxi(1, int(source.get("base_heat", CONTROLLED_ROLL_BASE_HEAT))),
-		"patron_snitch_pressure": maxi(0, int(source.get("patron_snitch_pressure", 0))),
-		"patron_watch_count": maxi(0, int(source.get("patron_watch_count", 0))),
-		"item_modifiers": _copy_array(source.get("item_modifiers", [])),
-	}
-	if source.has("input_msec"):
-		normalized["input_msec"] = maxi(0, int(source.get("input_msec", 0)))
-	normalized["skill_margin_msec"] = int(source.get("skill_margin_msec", 0))
-	normalized["face_result"] = clampi(int(source.get("face_result", 0)), 0, DIE_FACES)
-	var grade := str(source.get("skill_grade", ""))
-	if ["perfect", "good", "partial", "miss", "blown"].has(grade):
-		normalized["skill_grade"] = grade
-	if source.has("skill_accuracy"):
-		normalized["skill_accuracy"] = clampi(int(source.get("skill_accuracy", 0)), 0, 100)
-	return normalized
 
 
 func _surface_time_msec(ui_state: Dictionary) -> int:
 	if ui_state.has("surface_time_msec"):
 		return maxi(0, int(ui_state.get("surface_time_msec", 0)))
 	return Time.get_ticks_msec()
-
-
-func _controlled_roll_windows(run_state: RunState) -> Dictionary:
-	var perfect := CONTROLLED_ROLL_PERFECT_WINDOW_MSEC + _item_effect_total("bar_dice_controlled_roll_perfect_msec", run_state)
-	var good := CONTROLLED_ROLL_GOOD_WINDOW_MSEC + _item_effect_total("bar_dice_controlled_roll_good_msec", run_state)
-	var close := CONTROLLED_ROLL_CLOSE_WINDOW_MSEC + _item_effect_total("bar_dice_controlled_roll_close_msec", run_state)
-	var period := CONTROLLED_ROLL_METER_PERIOD_MSEC + _item_effect_total("bar_dice_controlled_roll_meter_period_msec", run_state)
-	var impairment := clampi(int(run_state.drunk_level / 4), 0, 30) if run_state != null else 0
-	impairment = maxi(0, impairment - _item_effect_total("skill_cheat_drunk_window_offset_msec", run_state))
-	perfect = maxi(36, perfect - impairment)
-	good = maxi(perfect + 48, good - impairment * 2)
-	close = maxi(good + 48, close - impairment * 3)
-	return {
-		"perfect": perfect,
-		"good": good,
-		"close": close,
-		"period": maxi(600, period),
-	}
-
-
-func _controlled_roll_base_heat(run_state: RunState) -> int:
-	var action := _action_def("loaded_toss")
-	var base := int(action.get("suspicion_delta", CONTROLLED_ROLL_BASE_HEAT))
-	base += _item_effect_total("bar_dice_controlled_roll_base_heat", run_state)
-	return maxi(1, base)
-
-
-func _start_controlled_roll(ui_state: Dictionary, run_state: RunState, state: Dictionary) -> Dictionary:
-	var dice := _int_dice(ui_state.get("dice", []))
-	var desired_face := maxi(5, int(dice.min()))
-	var desired_index := dice.find(dice.min())
-	var now_msec := _surface_time_msec(ui_state)
-	var windows := _controlled_roll_windows(run_state)
-	var period := int(windows.get("period", CONTROLLED_ROLL_METER_PERIOD_MSEC))
-	var target_phase := int(round((float(desired_face) - 0.5) * float(period) / float(DIE_FACES)))
-	var seed := "%s:%s:%d:%s:%d" % [
-		str(state.get("table_key", "")),
-		str(run_state.seed_text if run_state != null else ""),
-		int(state.get("rounds_played", 0)),
-		JSON.stringify(dice),
-		int(ui_state.get("shake_number", 1)),
-	]
-	var started := maxi(0, now_msec - int(JsonCoerceScript._stable_hash(seed) % period))
-	var watch_info := _patron_watch_info(state)
-	return {
-		"challenge_id": "bar_control_%d" % JsonCoerceScript._stable_hash(seed),
-		"desired_face": desired_face,
-		"desired_die_index": desired_index,
-		"dice_before": dice.duplicate(),
-		"meter_started_msec": started,
-		"meter_period_msec": period,
-		"target_msec": started + target_phase,
-		"perfect_window_msec": int(windows.get("perfect", CONTROLLED_ROLL_PERFECT_WINDOW_MSEC)),
-		"good_window_msec": int(windows.get("good", CONTROLLED_ROLL_GOOD_WINDOW_MSEC)),
-		"close_window_msec": int(windows.get("close", CONTROLLED_ROLL_CLOSE_WINDOW_MSEC)),
-		"base_heat": _controlled_roll_base_heat(run_state),
-		"patron_snitch_pressure": int(watch_info.get("pressure", 0)),
-		"patron_watch_count": int(watch_info.get("watch_count", 0)),
-		"item_modifiers": skill_item_modifier_badges(run_state, CONTROLLED_ROLL_ITEM_EFFECT_KEYS),
-	}
-
-
-func _grade_controlled_roll(challenge: Dictionary) -> Dictionary:
-	var graded := _normalized_controlled_roll(challenge)
-	if graded.is_empty():
-		return {}
-	if not graded.has("input_msec") or int(graded.get("input_msec", 0)) <= 0:
-		graded["skill_grade"] = "miss"
-		graded["skill_margin_msec"] = 0
-		graded["skill_accuracy"] = 0
-		graded["face_result"] = 0
-		return graded
-	var period := maxi(1, int(graded.get("meter_period_msec", CONTROLLED_ROLL_METER_PERIOD_MSEC)))
-	var input_phase := (int(graded.get("input_msec", 0)) - int(graded.get("meter_started_msec", 0))) % period
-	if input_phase < 0:
-		input_phase += period
-	var target_phase := (int(graded.get("target_msec", 0)) - int(graded.get("meter_started_msec", 0))) % period
-	if target_phase < 0:
-		target_phase += period
-	var margin := _circular_meter_margin(input_phase, target_phase, period)
-	var distance := absi(margin)
-	var timing := GameModule.skill_timing_grade_from_distance(
-		distance,
-		int(graded.get("perfect_window_msec", CONTROLLED_ROLL_PERFECT_WINDOW_MSEC)),
-		int(graded.get("good_window_msec", CONTROLLED_ROLL_GOOD_WINDOW_MSEC)),
-		int(graded.get("close_window_msec", CONTROLLED_ROLL_CLOSE_WINDOW_MSEC)),
-		20
-	)
-	var grade := str(timing.get("skill_grade", "blown"))
-	graded["skill_grade"] = grade
-	graded["skill_margin_msec"] = margin
-	graded["skill_accuracy"] = clampi(int(timing.get("skill_accuracy", 0)), 0, 100)
-	graded["face_result"] = int(graded.get("desired_face", 6)) if grade != "blown" else 0
-	return graded
-
-
-func _circular_meter_margin(input_phase: int, target_phase: int, period: int) -> int:
-	var margin := input_phase - target_phase
-	var half_period := int(period / 2)
-	if margin > half_period:
-		margin -= period
-	elif margin < -half_period:
-		margin += period
-	return margin
-
-
-func _finalize_controlled_roll(ui_state: Dictionary, run_state: RunState, state: Dictionary) -> Dictionary:
-	var challenge := _normalized_controlled_roll(ui_state.get("controlled_roll", {}))
-	if challenge.is_empty():
-		challenge = _start_controlled_roll(ui_state, run_state, state)
-	if ui_state.has("controlled_roll_input_msec") and not challenge.has("input_msec"):
-		challenge["input_msec"] = maxi(0, int(ui_state.get("controlled_roll_input_msec", 0)))
-	return _grade_controlled_roll(challenge)
-
-
-func _controlled_roll_applies(grade: String) -> bool:
-	return GameModule.skill_grade_applies(grade)
-
-
-func _controlled_roll_grade_heat_modifier(grade: String) -> int:
-	match grade:
-		"perfect":
-			return -CONTROLLED_ROLL_PERFECT_HEAT_REDUCTION
-		"partial":
-			return CONTROLLED_ROLL_PARTIAL_HEAT_BONUS
-		"miss":
-			return CONTROLLED_ROLL_MISS_HEAT_BONUS
-		"blown":
-			return CONTROLLED_ROLL_BLOWN_HEAT_BONUS
-	return 0
-
-
-func _controlled_roll_skill_outcome(grade: String) -> String:
-	return GameModule.skill_outcome_for_grade("controlled_roll", grade)
-
-
-func _start_palmed_swap_challenge(ui_state: Dictionary, run_state: RunState, state: Dictionary) -> Dictionary:
-	var dice := _int_dice(ui_state.get("dice", []))
-	var target_index := dice.find(dice.min())
-	var windows := _palmed_swap_windows(run_state)
-	var period := int(windows.get("period", 1500))
-	var now_msec := GameModule.deterministic_time_msec(run_state, ui_state)
-	var seed := "%s:%s:%d:%s:%d" % [
-		str(state.get("table_key", "")),
-		str(run_state.seed_text if run_state != null else "bar_dice"),
-		int(state.get("rounds_played", 0)),
-		JSON.stringify(dice),
-		int(ui_state.get("shake_number", 1)),
-	]
-	var started := maxi(0, now_msec - int(JsonCoerceScript._stable_hash(seed) % period))
-	var target_phase := int(round((float(target_index) + 0.5) * float(period) / float(DICE_COUNT)))
-	var watch_info := _patron_watch_info(state)
-	return {
-		"challenge_id": "bar_palm_%d" % JsonCoerceScript._stable_hash(seed),
-		"dice_before": dice.duplicate(),
-		"target_die_index": target_index,
-		"target_face": 6,
-		"meter_started_msec": started,
-		"meter_period_msec": period,
-		"target_msec": started + target_phase,
-		"perfect_window_msec": int(windows.get("perfect", 90)),
-		"good_window_msec": int(windows.get("good", 220)),
-		"close_window_msec": int(windows.get("close", 360)),
-		"base_heat": _palmed_swap_base_heat(run_state),
-		"patron_snitch_pressure": int(watch_info.get("pressure", 0)),
-		"patron_watch_count": int(watch_info.get("watch_count", 0)),
-		"item_modifiers": skill_item_modifier_badges(run_state, CONTROLLED_ROLL_ITEM_EFFECT_KEYS),
-	}
-
-
-func _normalized_palmed_swap_challenge(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
-	var source: Dictionary = (value as Dictionary).duplicate(true)
-	var challenge_id := str(source.get("challenge_id", "")).strip_edges()
-	if challenge_id.is_empty():
-		return {}
-	var started := maxi(0, int(source.get("meter_started_msec", 0)))
-	var period := maxi(600, int(source.get("meter_period_msec", 1500)))
-	var windows := GameModule.normalize_skill_timing_windows(
-		int(source.get("perfect_window_msec", 90)),
-		int(source.get("good_window_msec", 220)),
-		int(source.get("close_window_msec", 360)),
-		24
-	)
-	var result := {
-		"challenge_id": challenge_id,
-		"dice_before": _int_dice(source.get("dice_before", [])),
-		"target_die_index": clampi(int(source.get("target_die_index", 0)), 0, DICE_COUNT - 1),
-		"target_face": clampi(int(source.get("target_face", 1)), 1, DIE_FACES),
-		"meter_started_msec": started,
-		"meter_period_msec": period,
-		"target_msec": maxi(started, int(source.get("target_msec", started))),
-		"perfect_window_msec": int(windows.get("perfect_window_msec", 90)),
-		"good_window_msec": int(windows.get("good_window_msec", 220)),
-		"close_window_msec": int(windows.get("close_window_msec", 360)),
-		"base_heat": maxi(1, int(source.get("base_heat", 16))),
-		"patron_snitch_pressure": maxi(0, int(source.get("patron_snitch_pressure", 0))),
-		"patron_watch_count": maxi(0, int(source.get("patron_watch_count", 0))),
-		"item_modifiers": _copy_array(source.get("item_modifiers", [])),
-	}
-	if source.has("input_msec"):
-		result["input_msec"] = maxi(0, int(source.get("input_msec", 0)))
-	var grade := str(source.get("skill_grade", ""))
-	if ["perfect", "good", "partial", "miss", "blown"].has(grade):
-		result["skill_grade"] = grade
-		result["skill_accuracy"] = clampi(int(source.get("skill_accuracy", 0)), 0, 100)
-		result["skill_margin_msec"] = int(source.get("skill_margin_msec", 0))
-	return result
-
-
-func _palmed_swap_windows(run_state: RunState) -> Dictionary:
-	var action := _action_def(PALMED_SWAP_ACTION_ID)
-	var perfect := int(action.get("skill_perfect_msec", 90)) + _item_effect_total("bar_dice_controlled_roll_perfect_msec", run_state)
-	var good := int(action.get("skill_good_msec", 220)) + _item_effect_total("bar_dice_controlled_roll_good_msec", run_state)
-	var close := int(action.get("skill_close_msec", 360)) + _item_effect_total("bar_dice_controlled_roll_close_msec", run_state)
-	var period := int(action.get("skill_period_msec", 1500)) + _item_effect_total("bar_dice_controlled_roll_meter_period_msec", run_state)
-	var impairment := clampi(int(run_state.drunk_level / 4), 0, 30) if run_state != null else 0
-	impairment = maxi(0, impairment - _item_effect_total("skill_cheat_drunk_window_offset_msec", run_state))
-	perfect = maxi(36, perfect - impairment)
-	good = maxi(perfect + 48, good - impairment * 2)
-	close = maxi(good + 48, close - impairment * 3)
-	return {"perfect": perfect, "good": good, "close": close, "period": maxi(700, period)}
-
-
-func _palmed_swap_base_heat(run_state: RunState) -> int:
-	var action := _action_def(PALMED_SWAP_ACTION_ID)
-	return maxi(1, int(action.get("suspicion_delta", 16)) + _item_effect_total("bar_dice_controlled_roll_base_heat", run_state))
-
-
-func _grade_palmed_swap_challenge(value: Dictionary) -> Dictionary:
-	var challenge := _normalized_palmed_swap_challenge(value)
-	if challenge.is_empty():
-		return {}
-	if not challenge.has("input_msec") or int(challenge.get("input_msec", 0)) <= 0:
-		challenge["skill_grade"] = "miss"
-		challenge["skill_accuracy"] = 0
-		challenge["skill_margin_msec"] = 0
-		return challenge
-	var period := maxi(1, int(challenge.get("meter_period_msec", 1500)))
-	var started := int(challenge.get("meter_started_msec", 0))
-	var input_phase := (int(challenge.get("input_msec", 0)) - started) % period
-	var target_phase := (int(challenge.get("target_msec", started)) - started) % period
-	if input_phase < 0:
-		input_phase += period
-	if target_phase < 0:
-		target_phase += period
-	var margin := _circular_meter_margin(input_phase, target_phase, period)
-	var timing := GameModule.skill_timing_grade_from_distance(
-		absi(margin),
-		int(challenge.get("perfect_window_msec", 90)),
-		int(challenge.get("good_window_msec", 220)),
-		int(challenge.get("close_window_msec", 360)),
-		24
-	)
-	challenge["skill_grade"] = str(timing.get("skill_grade", "blown"))
-	challenge["skill_accuracy"] = clampi(int(timing.get("skill_accuracy", 0)), 0, 100)
-	challenge["skill_margin_msec"] = margin
-	return challenge
-
-
-func _finalize_palmed_swap_challenge(ui_state: Dictionary, run_state: RunState, state: Dictionary) -> Dictionary:
-	var challenge := _normalized_palmed_swap_challenge(ui_state.get("palmed_swap_challenge", {}))
-	if challenge.is_empty():
-		challenge = _start_palmed_swap_challenge(ui_state, run_state, state)
-	if ui_state.has("palmed_swap_input_msec") and not challenge.has("input_msec"):
-		challenge["input_msec"] = maxi(0, int(ui_state.get("palmed_swap_input_msec", 0)))
-	return _grade_palmed_swap_challenge(challenge)
-
-
-func _palmed_swap_grade_heat_modifier(grade: String) -> int:
-	var action := _action_def(PALMED_SWAP_ACTION_ID)
-	match grade:
-		"perfect":
-			return -int(action.get("skill_perfect_heat_reduction", 3))
-		"partial":
-			return int(action.get("skill_partial_heat_bonus", 3))
-		"miss":
-			return int(action.get("skill_miss_heat_bonus", 6))
-		"blown":
-			return int(action.get("skill_blown_heat_bonus", 12))
-	return 0
 
 
 func _patron_watch_info(state: Dictionary) -> Dictionary:
@@ -1301,15 +950,6 @@ func _patron_watch_info(state: Dictionary) -> Dictionary:
 		"pressure": pressure,
 		"watch_count": watch_count,
 	}
-
-
-func _patron_snitch_heat_bonus(pressure: int, grade: String) -> int:
-	var bonus := int(ceil(float(maxi(0, pressure)) / 34.0))
-	if grade == "blown":
-		bonus += 4
-	elif grade == "miss":
-		bonus += 2
-	return bonus
 
 
 func _generated_stake_ladder(environment: Dictionary, rng: RngStream) -> Array:
@@ -1514,45 +1154,6 @@ func _nearest_chip_index(ladder: Array, stake: int) -> int:
 			best_dist = dist
 			best_index = i
 	return best_index
-
-
-func _apply_controlled_roll(dice_value: Variant, controlled_roll: Dictionary) -> Array:
-	var dice := _int_dice(dice_value)
-	if dice.size() != DICE_COUNT:
-		return dice
-	var grade := str(controlled_roll.get("skill_grade", "miss"))
-	if not _controlled_roll_applies(grade):
-		return dice
-	var desired_face := clampi(int(controlled_roll.get("desired_face", 0)), 1, DIE_FACES)
-	var desired_index := clampi(int(controlled_roll.get("desired_die_index", -1)), -1, DICE_COUNT - 1)
-	if desired_index < 0:
-		desired_index = dice.find(dice.min())
-	if desired_index < 0 or desired_index >= dice.size():
-		return dice
-	if grade == "partial":
-		var hash_text := "%s:%s:%s" % [str(controlled_roll.get("challenge_id", "")), JSON.stringify(dice), str(desired_face)]
-		if int(JsonCoerceScript._stable_hash(hash_text) % 100) >= 70:
-			return dice
-	dice[desired_index] = desired_face
-	return dice
-
-
-func _apply_palmed_swap(dice_value: Variant, challenge: Dictionary) -> Array:
-	var dice := _int_dice(dice_value)
-	if dice.size() != DICE_COUNT:
-		return dice
-	var grade := str(challenge.get("skill_grade", "miss"))
-	if not GameModule.skill_grade_applies(grade):
-		return dice
-	var target_index := clampi(int(challenge.get("target_die_index", -1)), -1, DICE_COUNT - 1)
-	if target_index < 0:
-		return dice
-	var target_face := clampi(int(challenge.get("target_face", 6)), 1, DIE_FACES)
-	if grade == "partial":
-		var current := int(dice[target_index])
-		target_face = current + signi(target_face - current)
-	dice[target_index] = target_face
-	return dice
 
 
 func _bar_dice_ritual_authority(run_state: RunState, environment: Dictionary, state: Dictionary, ui_state: Dictionary, active_stake: int, last_result: Dictionary) -> Dictionary:

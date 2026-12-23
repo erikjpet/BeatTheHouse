@@ -23,6 +23,10 @@ const LAND := Motion.LAND
 const RETURN_END := 0.99
 const JACKETS := [Color("#222b2a"), Color("#603d36"), Color("#344962"), Color("#695333"), Color("#445c4e")]
 const Die := preload("res://scripts/games/table_die.gd")
+const Sight := preload("res://scripts/games/cheats/sight.gd")
+const Tricks := preload("res://scripts/games/craps/craps_tricks.gd")
+const SLIDE_BOX := Rect2(30, 166, 214, 150)
+const SWAP_MSEC := 620
 
 
 static func actors(table: Dictionary, shooter: Dictionary) -> Array[Dictionary]:
@@ -37,10 +41,6 @@ static func actors(table: Dictionary, shooter: Dictionary) -> Array[Dictionary]:
 	return roster
 
 
-static func watched(table: Dictionary, ui: Dictionary) -> bool:
-	return int(table.get("roll_count", 0)) % 2 == 0 and not bool(ui.get("craps_practice_waited", false))
-
-
 static func view(table: Dictionary, state: Dictionary, ui: Dictionary, heat: int, practice := true) -> Dictionary:
 	return {
 		"actors": actors(table, state.shooter),
@@ -51,10 +51,7 @@ static func view(table: Dictionary, state: Dictionary, ui: Dictionary, heat: int
 		"receipt_page": int(ui.get("craps_practice_receipt_page", 0)),
 		"payout_page": int(ui.get("craps_practice_payout_page", 0)),
 		"mode": clampi(int(ui.get("craps_practice_number_mode", 0)), 0, Layout.NUMBER_MODES.size() - 1),
-		"gear": str(ui.get("craps_practice_gear", "")) if practice else "",
-		"watched": practice and watched(table, ui),
 		"heat": heat,
-		"can_prepare": bool(state.can_roll) and bool(state.player_is_shooter) and bool(state.craps_switching_available),
 	}
 
 
@@ -95,10 +92,22 @@ static func draw(surface, state: Dictionary) -> void:
 	surface.surface_still("player", _draw_player.bind(surface, shooter, progress), progress)
 	surface.surface_still("shooter", _paint_shooter.bind(surface, state, progress, shooter, shot), progress)
 	surface.surface_still("dice", _draw_dice.bind(surface, state, progress, shooter, shot), progress)
+	surface.live(_draw_light.bind(surface, state, progress))
 	var lesson := Guide.pass_line(state, point, progress < LAND)
 	surface.surface_still("panel", draw_panel.bind(surface, state, point, progress, receipt, lesson), settling)
 	surface.surface_still("controls", draw_controls.bind(surface, state))
 	surface.surface_still("held chip", _draw_chip_drag.bind(surface, state))
+	if not state.craps_slide.is_empty() and progress >= 1.0:
+		# Setting a die takes both hands. Bets wait until it is thrown or put down.
+		surface.hit_regions.clear()
+		surface.live(_draw_slide.bind(surface, state))
+		surface.surface_still("slide keys", _draw_slide_keys.bind(surface, state))
+	elif not state.craps_palm.is_empty():
+		surface.live(_draw_palming.bind(surface, state))
+	if not state.craps_swap_fx.is_empty():
+		surface.live(_draw_swap.bind(surface, state))
+	if not state.craps_verdict.is_empty():
+		surface.live(_draw_verdict.bind(surface, state))
 	if state.craps_payout_open and not receipt.is_empty():
 		surface.hit_regions.clear()
 		surface.surface_still("payout", _draw_payout_popup.bind(surface, receipt, int(practice.payout_page)))
@@ -206,6 +215,7 @@ static func _draw_cast(surface, state: Dictionary, shooter: Dictionary) -> void:
 	var practice: Dictionary = state.craps_table_practice
 	var cast: Array = practice.actors
 	var clock: float = 0.0 if state.reduce_motion else float(surface.flicker)
+	var watched: bool = not state.eyes.is_empty() and Sight.look(state.eyes[0], surface.surface_simulation_time_msec()).y > 0.5
 	for i in cast.size():
 		var actor: Dictionary = cast[i]
 		var x := Motion.seat_x(i, cast.size())
@@ -220,8 +230,8 @@ static func _draw_cast(surface, state: Dictionary, shooter: Dictionary) -> void:
 		var pose := "idle"
 		var shift := 0.0
 		if i == 0:
-			pose = "watching" if practice.watched else "lookaway"
-			shift = 3.0 if practice.watched else -7.0
+			pose = "watching" if watched else "lookaway"
+			shift = 3.0 if watched else -7.0
 		elif actor.id == shooter.get("id"):
 			pose = "stock_right" if Motion.direction(shooter, cast.size()) > 0 else "stock_left"
 		elif selected:
@@ -251,7 +261,7 @@ static func _draw_cast(surface, state: Dictionary, shooter: Dictionary) -> void:
 		}, Vector2(x + shift, 128), 0.91, clock)
 		if i == 0 and state.phase != "rolling":
 			var hand := Vector2(x + shift + 25, 109)
-			var tip := hand + (Vector2(42, 24) if practice.watched else Vector2(-39, 7))
+			var tip := hand + (Vector2(42, 24) if watched else Vector2(-39, 7))
 			surface.draw_line(hand, tip, Color("#9d7f55"), 2.4, true)
 			surface.draw_line(tip, tip + Vector2(0, 5), Color("#b89a68"), 1.8, true)
 
@@ -399,16 +409,7 @@ static func _draw_number_modes(surface, state: Dictionary, hint: String, receipt
 	for index in Layout.NUMBER_MODES.size():
 		var rect := Rect2(211 + index * 67, 343, 62, 25)
 		_button(surface, rect, "craps_practice_numbers", Layout.NUMBER_MODES[index], not state.interaction_locked, index, index == mode)
-	var attention := Rect2(491, 343, 169, 25)
-	if bool(state.craps_table_practice.practice):
-		var watching: bool = state.craps_table_practice.watched
-		var watch := "Dealer watching" if watching else "Dealer calling bets"
-		if not str(state.craps_table_practice.gear).is_empty():
-			surface.draw_rect(attention, Color("#5e392e") if watching else Color("#23493c"))
-			surface.draw_rect(attention, Color("#c58b67") if watching else Color("#729e82"), false)
-		surface.surface_label_centered_plain(watch, attention, 11, GOLD if watching else TURQUOISE)
-	var gear := str(state.craps_table_practice.gear)
-	if not receipt.is_empty() and (not gear.is_empty() or state.craps_table_practice.quick):
+	if not receipt.is_empty() and state.craps_table_practice.quick:
 		surface.surface_label_centered_plain(_roll_strip(receipt), Rect2(214, 370, 446, 13), 11, INK)
 	elif not hint.is_empty():
 		surface.surface_label_centered_plain(hint, Rect2(214, 370, 446, 13), 10, MUTED)
@@ -416,8 +417,12 @@ static func _draw_number_modes(surface, state: Dictionary, hint: String, receipt
 		var prior: Dictionary = state.last_roll.get("shooter", state.craps_last_shooter)
 		surface.surface_label_centered_plain(str(Motion.habit(prior)[0]), Rect2(214, 370, 446, 13), 10, MUTED)
 	elif state.can_roll and state.player_is_shooter:
-		var armed: bool = state.craps_table_practice.gear == "ready"
-		surface.surface_label_centered_plain("Tap the red pair to switch" if armed else "Or drag your dice onto the felt", Rect2(214, 370, 446, 13), 10, MUTED)
+		var tip := "Or drag your dice onto the felt"
+		if not state.craps_gaff.is_empty():
+			tip = "The %d is in your pair. Throw it." % int(state.craps_gaff.face)
+		elif not state.craps_palm.is_empty():
+			tip = "Tap your pair when the light is off it"
+		surface.surface_label_centered_plain(tip, Rect2(214, 370, 446, 13), 10, MUTED)
 
 
 static func _draw_player(surface, shooter: Dictionary, progress: float) -> void:
@@ -459,23 +464,25 @@ static func _draw_dice(surface, state: Dictionary, progress: float, shooter: Dic
 	var dice: Array = roll.get("dice", [])
 	var drag: Vector2 = state.craps_dice_drag
 	var practice: Dictionary = state.craps_table_practice
-	var armed: bool = practice.gear == "ready"
+	var gaffed := int(state.craps_gaff.get("face", 0))
 	var ready: bool = state.can_roll and state.player_is_shooter
+	var palmed: bool = not state.craps_palm.is_empty()
 	var hand := Motion.ready_hand(shooter, practice.actors.size())
-	if ready:
+	if (ready or palmed) and progress >= 1.0:
 		var rect := Rect2(hand - Vector2(24, 15), Vector2(48, 31))
-		var rim := (Color("#e6a381") if practice.watched else TURQUOISE) if armed else Color("#c7aa75a0")
-		surface.draw_arc(hand, 24, 0, TAU, 28, rim, 1.4, true)
-		if armed:
-			surface.surface_add_exact_hit(rect, "craps_practice_switch_dice")
+		if palmed:
+			surface.surface_add_exact_hit(rect.grow(6), "craps_swap")
 		else:
+			surface.draw_arc(hand, 24, 0, TAU, 28, Color("#c7aa75a0"), 1.4, true)
 			surface.surface_add_table_pointer_hit(rect, "craps_practice_toss")
 	if drag.is_finite():
 		hand = Motion.grip(drag)
 	if progress >= 1.0 or dice.size() != 2:
 		for i in 2:
-			var face: int = int(dice[i]) if dice.size() == 2 and not armed else 3 + i * 2
-			Die.draw(surface, hand + Vector2(-8 + i * 16, 0), face, 5.6, Vector3(0, 0, -0.22 + i * 0.44), 0.0, armed)
+			var face: int = int(dice[i]) if dice.size() == 2 else 3 + i * 2
+			if i == 1 and gaffed > 0 and state.player_is_shooter:
+				face = gaffed
+			Die.draw(surface, hand + Vector2(-8 + i * 16, 0), face, 5.6, Vector3(0, 0, -0.22 + i * 0.44), 0.0, false)
 		return
 	var style: Array = shot.style
 	var next_hand := Motion.ready_hand(state.shooter, practice.actors.size())
@@ -491,13 +498,22 @@ static func _draw_dice(surface, state: Dictionary, progress: float, shooter: Dic
 		if progress >= Motion.RETURN:
 			ground = Motion.collected(ground, next_hand + Vector2(-8 + i * 16, 0), progress)
 			scale_factor = lerpf(scale_factor, 5.6, smoothstep(Motion.RETURN, 1.0, progress))
-		var switched: bool = str(roll.get("shot_action", "")) == "dice_switching" and (progress < LAND or roll.get("switch_outcome") == "applied")
+		var slid: bool = i == 0 and bool(roll.get("slide_held", false)) and progress < Motion.RETURN
+		if slid:
+			# The set die never leaves the felt. It scrapes to a stop face up.
+			var run := clampf(inverse_lerp(float(style[1]), LAND, progress), 0.0, 1.0)
+			ground = (Motion.hand(shot, progress) + Vector2(-8, 0)) if run <= 0.0 else ground.lerp(shot.launch.lerp(shot.rest + Vector2(-16.5, -float(style[5]) * 0.38), 1.0 - pow(1.0 - run, 2.2)), 1.0)
+			tip = Vector2.ZERO
+			if run > 0.0 and run < 0.96:
+				var back: Vector2 = (shot.launch - ground).normalized()
+				for streak in 4:
+					surface.draw_line(ground + back * 12 + Vector2(0, -5 + streak * 3), ground + back * (12 + 34.0 * (1.0 - run)) + Vector2(0, -5 + streak * 3), Color(INK, 0.34 * (1.0 - run)), 1.4, true)
 		var tilt := -0.36 * smoothstep(float(style[2]), LAND, progress) * (1.0 - smoothstep(Motion.RETURN, 1.0, progress))
 		var prior: Array = state.craps_prior_receipt.get("dice", [])
 		var face := int(dice[i])
 		if progress < float(style[1]):
-			face = int(prior[i]) if prior.size() == 2 else 3 + i * 2
-		Die.draw(surface, ground, face, scale_factor, Vector3(tip.x + tilt, tip.y, float(pose.angle)), float(pose.lift), switched)
+			face = int(dice[i]) if slid or (i == 1 and int(roll.get("gaff_face", 0)) > 0) else int(prior[i]) if prior.size() == 2 else 3 + i * 2
+		Die.draw(surface, ground, face, scale_factor, Vector3(tip.x + tilt, tip.y, 0.0 if slid else float(pose.angle)), 0.0 if slid else float(pose.lift), false)
 
 
 static func _draw_pickup_stick(surface, target: Vector2, progress: float, seats: int) -> void:
@@ -536,9 +552,6 @@ static func draw_panel(surface, state: Dictionary, point: int, progress: float, 
 	var practice: Dictionary = state.craps_table_practice
 	Trim.wash(surface, PANEL, Color("#2d202d"), Trim.INK)
 	Trim.rim(surface, PANEL, Trim.BRASS)
-	if not str(practice.gear).is_empty():
-		_draw_switch_panel(surface, state)
-		return
 	if practice.receipt_open and not receipt.is_empty():
 		_draw_receipt_details(surface, receipt, int(practice.receipt_page))
 		return
@@ -639,7 +652,7 @@ static func _conversation(practice: Dictionary, state: Dictionary, point: int, l
 		if person.role == "Shooter":
 			lines = ["I've got the dice.", "I need %d before 7." % point if point > 0 else "This throw opens the hand.", "You can bet on my roll."]
 		elif person.id != "dealer":
-			lines = ["I like " + str(person.bet) + ".", ("The dealer's watching." if practice.watched else "The dealer's calling bets.") if practice.practice else "I wait for a clean roll."]
+			lines = ["I like " + str(person.bet) + ".", "I wait for a clean roll."]
 			if person.get("reaction", "") == "cheer":
 				lines.append("Keep this hand going.")
 			elif person.get("reaction", "") == "blame":
@@ -729,47 +742,6 @@ static func _roll_strip(result: Dictionary) -> String:
 	return "   /   ".join(labels)
 
 
-static func _draw_switch_panel(surface, state: Dictionary) -> void:
-	var practice: Dictionary = state.craps_table_practice
-	var armed: bool = practice.gear == "ready"
-	var watched: bool = practice.watched
-	var unlocked := not bool(state.interaction_locked)
-	var accent := Color("#ecaa89") if watched else TURQUOISE
-	surface.surface_label_plain("Switch the dice", Vector2(698, 149), 18, GOLD)
-	for i in 3:
-		var rect := Rect2(697 + i * 60, 160, 55, 22)
-		var active: bool = i == 0 if not armed else (i == 1 if watched else i == 2)
-		surface.draw_rect(rect, Color("#324338") if active else Color("#1f2e27"))
-		surface.draw_rect(rect, GOLD if active else Color("#43594d"), false)
-		surface.surface_label_centered_plain(["Prep", "Read", "Switch"][i], rect, 10, INK if active else MUTED)
-	if not state.craps_switching_available:
-		_status_band(surface, "Kit unavailable", "The cup was confiscated.", Color("#ecaa89"))
-		surface.surface_label_plain("Start a new practice session", Vector2(698, 249), 11, INK)
-		surface.surface_label_plain("to try the switch again.", Vector2(698, 266), 11, INK)
-	elif armed:
-		_status_band(surface, "Dealer watching" if watched else "Switch window open", "Wait for the bets call" if watched else "The dealer is calling bets", accent)
-		surface.surface_label_plain("Caught? Lose the cup and gain Heat." if watched else "Tap the red pair or use the button.", Vector2(698, 249), 10, INK)
-		surface.surface_label_plain("The loaded pair tilts your odds.", Vector2(698, 266), 10, INK)
-		if watched:
-			_button(surface, Rect2(697, 279, 176, 30), "craps_practice_wait", "Wait for the call", unlocked, -1, true)
-		_button(surface, Rect2(697, 314, 176, 30), "craps_practice_commit", "Risk the switch" if watched else "Switch & throw", unlocked and practice.can_prepare, -1, not watched)
-	else:
-		var detail := "Swap in the loaded pair." if practice.can_prepare else "Set a line bet on your throw." if state.player_is_shooter else "The shooter must have the kit."
-		_status_band(surface, "False-Bottom Cup", detail, GOLD)
-		surface.surface_label_plain("Fit the dice with your Calipers.", Vector2(698, 249), 11, INK)
-		surface.surface_label_plain("Mags' dice add more bias.", Vector2(698, 266), 11, INK)
-		_button(surface, Rect2(697, 279, 176, 33), "craps_practice_prepare", "Prepare the cup", unlocked and practice.can_prepare, -1, practice.can_prepare)
-	surface.surface_label_plain("HEAT   %d" % int(practice.heat), Vector2(698, 359), 10, MUTED)
-
-
-static func _status_band(surface, title: String, detail: String, accent: Color) -> void:
-	var rect := Rect2(696, 192, 178, 40)
-	surface.draw_rect(rect, Color(accent, 0.12))
-	surface.draw_rect(rect, Color(accent, 0.48), false)
-	surface.surface_label_plain(title, Vector2(705, 208), 13, accent)
-	surface.surface_label_plain(detail, Vector2(705, 224), 10, INK)
-
-
 static func draw_controls(surface, state: Dictionary) -> void:
 	var practice: Dictionary = state.craps_table_practice
 	var unlocked := not bool(state.interaction_locked)
@@ -794,27 +766,21 @@ static func draw_controls(surface, state: Dictionary) -> void:
 	var add_line := unlocked and bool(state.player_is_shooter) and int(state.total_wager_cost) > 0 and Guide.offer_pass(state)
 	if state.can_pass_dice:
 		_button(surface, Rect2(535, 385, 126, 36), "craps_pass_dice", "Pass dice", true)
-	if not str(practice.gear).is_empty() or not str(practice.actor).is_empty():
+	if not str(practice.actor).is_empty():
 		_button(surface, Rect2(22, 435, 101, 29), "craps_practice_close", "Back to felt", unlocked)
 	elif practice.quick:
 		_button(surface, Rect2(22, 435, 96, 29), "craps_clear", "Clear draft", state.can_clear)
 		_button(surface, Rect2(126, 435, 86, 29), "craps_rebet", "Re-bet", state.can_rebet)
 		_button(surface, Rect2(220, 435, 112, 29), "craps_working_toggle", "Working on" if state.working_on_come_out else "Working off", unlocked)
 	else:
-		var receipt := Guide.visible_result(state, state.phase != "rolling")
-		var switch_outcome := str(receipt.get("switch_outcome", ""))
-		if not switch_outcome.is_empty() and state.phase != "rolling":
-			var notice := "Caught · Cup confiscated" if switch_outcome == "caught" else "Switch held · Cup kept"
-			var hint := "%s   ·   +%d Heat" % [notice, int(receipt.cheat_heat)]
-			surface.surface_label_centered_plain(hint, Rect2(22, 433, 639, 30), 14, INK)
+		_draw_tricks(surface, state)
 	_draw_primary(surface, state, add_line)
 	var secondary := Rect2(685, 434, 200, 30)
 	if not bool(practice.practice):
 		draw_live_view_button(surface, state, secondary, "All controls")
 		return
-	_draw_kit(surface, Rect2(685, 434, 89, 30), unlocked, practice)
 	var enabled := bool(state.craps_practice_auto_enabled)
-	_button(surface, Rect2(780, 434, 105, 30), "craps_practice_auto_throw", "Stop auto" if enabled else "Auto throw", enabled or state.can_roll, -1, enabled)
+	_button(surface, Rect2(685, 434, 200, 30), "craps_practice_auto_throw", "Stop auto" if enabled else "Auto throw", enabled or state.can_roll, -1, enabled)
 
 
 static func _draw_primary(surface, state: Dictionary, add_line: bool) -> void:
@@ -836,7 +802,7 @@ static func _draw_primary(surface, state: Dictionary, add_line: bool) -> void:
 		surface.surface_set_button_focus_default("craps_practice_payout_continue", -1)
 	elif enabled:
 		surface.surface_set_button_focus_default(action, -1)
-	elif not bool(state.interaction_locked) and not state.craps_table_practice.quick and str(state.craps_table_practice.gear).is_empty() and str(state.craps_table_practice.actor).is_empty():
+	elif not bool(state.interaction_locked) and not state.craps_table_practice.quick and str(state.craps_table_practice.actor).is_empty():
 		surface.surface_set_button_focus_default("craps_quick_bet", 0)
 	var hover: bool = enabled and surface.surface_region_hovered(action, -1)
 	var focus: bool = enabled and surface.surface_has_button_focus(action, -1)
@@ -857,12 +823,101 @@ static func draw_live_view_button(surface, state: Dictionary, rect: Rect2, label
 	_button(surface, rect, "craps_tabletop_controls", label, not bool(state.get("interaction_locked", false)))
 
 
-static func _draw_kit(surface, rect: Rect2, unlocked: bool, practice: Dictionary) -> void:
-	_button(surface, rect, "craps_practice_gear", "     Dice kit", unlocked, -1, not str(practice.gear).is_empty())
-	var origin := rect.position + Vector2(6, 9)
-	surface.draw_colored_polygon(PackedVector2Array([origin, origin + Vector2(16, 0), origin + Vector2(13, 13), origin + Vector2(3, 13)]), Color("#9b7150"))
-	surface.draw_line(origin, origin + Vector2(16, 0), GOLD, 1.5, true)
-	surface.draw_line(origin + Vector2(3, 11), origin + Vector2(13, 11), Color("#472e23"), 1.0, true)
+# Two tricks share the rail: set a die to slide, or palm one from a pocket.
+static func _draw_tricks(surface, state: Dictionary) -> void:
+	var yours: bool = state.player_is_shooter and not bool(state.interaction_locked)
+	_button(surface, Rect2(22, 435, 158, 29), "craps_setting", "Slide shot  +%d Heat" % int(state.slide_heat), yours and bool(state.can_roll))
+	surface.surface_label_plain("POCKET DICE", Vector2(196, 447), 10, CORAL)
+	surface.surface_label_plain("+%d HEAT" % int(state.swap_heat), Vector2(196, 460), 10, MUTED)
+	var free: bool = yours and state.craps_gaff.is_empty()
+	Tricks.Pocket.draw_slots(surface, "craps_palm", state.pocket_dice if free else [], int(state.craps_palm.get("face", 0)), Vector2(296, 463), 39.0)
+	var note := "Buy pocket dice at any corner shop." if state.pocket_dice.is_empty() else "One swap each. Mind the light."
+	if not yours and not bool(state.interaction_locked):
+		note = "Tricks wait until the dice are yours."
+	elif not state.craps_gaff.is_empty():
+		note = "%d in the pair. Good for %d throw%s." % [state.craps_gaff.face, state.craps_gaff.throws, "" if int(state.craps_gaff.throws) == 1 else "s"]
+	surface.surface_label_centered_plain(note, Rect2(404, 433, 257, 32), 11, CORAL if not state.craps_gaff.is_empty() else MUTED)
+
+
+static func _draw_light(surface, state: Dictionary, progress: float) -> void:
+	var busy: bool = not state.craps_palm.is_empty() or not state.craps_slide.is_empty()
+	Sight.draw(surface, state.eyes, surface.surface_simulation_time_msec(), 1.0 if busy else 0.66 if progress >= 1.0 else 0.4)
+
+
+static func _hand_paint(surface, state: Dictionary) -> Color:
+	return Sight.PAINT[Sight.CAUGHT if Sight.watching(state.eyes, surface.surface_simulation_time_msec(), Tricks.HAND) else Sight.CLEAN]
+
+
+static func _draw_palming(surface, state: Dictionary) -> void:
+	var now: int = surface.surface_simulation_time_msec()
+	var paint := _hand_paint(surface, state)
+	var beat := 0.5 + 0.5 * sin(now * 0.008)
+	surface.draw_arc(Motion.PLAYER_HAND, 27.0 + 2.0 * beat, 0, TAU, 40, Color(paint, 0.95), 2.6, true)
+	Die.draw(surface, Motion.PLAYER_HAND + Vector2(32, 20), int(state.craps_palm.face), 6.4, Vector3(-0.36, 0, 0.2), 2.0 + 2.0 * beat, false)
+
+
+static func _draw_swap(surface, state: Dictionary) -> void:
+	var swap: Dictionary = state.craps_swap_fx
+	var age: int = surface.surface_age_msec(int(swap.at), SWAP_MSEC)
+	if age >= SWAP_MSEC:
+		return
+	var slide := maxf(1.0, float(swap.slide))
+	var u := clampf(age / slide, 0.0, 1.0)
+	var after := clampf((age - slide) / (SWAP_MSEC - slide), 0.0, 1.0)
+	var ease := 1.0 - pow(1.0 - u, 2.6)
+	var rest := Motion.PLAYER_HAND + Vector2(8, 0)
+	var at := (rest + Vector2(34, 30)).lerp(rest, ease)
+	if swap.caught:
+		at = at.lerp(rest + Vector2(86, 58), after * after)
+		if after < 1.0:
+			Die.draw(surface, at, int(swap.face), 6.4, Vector3(after * 5.0, after * 3.0, 0.2), 24.0 * sin(PI * after), true)
+		return
+	if u < 1.0:
+		Die.draw(surface, at, int(swap.face), 6.4, Vector3((1.0 - ease) * 1.9, 0, 0.2), 6.0 * sin(PI * u), false)
+	else:
+		surface.draw_arc(rest - Vector2(0, 4), 14.0 + 18.0 * after, 0, TAU, 32, Color(TURQUOISE, 0.85 * (1.0 - after)), 2.4, true)
+
+
+static func _draw_verdict(surface, state: Dictionary) -> void:
+	var at := Vector2(206, 296) if state.craps_verdict.get("kind", "") == "swap" else Vector2(346, 224)
+	Sight.stamp(surface, state.craps_verdict, at, surface.surface_simulation_time_msec() - int(state.craps_verdict.at))
+
+
+static func _draw_slide_keys(surface, state: Dictionary) -> void:
+	_button(surface, Rect2(38, 214, 30, 44), "craps_slide_face", "‹", true, -1)
+	_button(surface, Rect2(206, 214, 30, 44), "craps_slide_face", "›", true, 1)
+	Trim.key(surface, Rect2(685, 380, 200, 46), "SLIDE IT", TURQUOISE, true, true, surface.surface_region_hovered("craps_slide_go", -1))
+	surface.surface_add_focusable_hit(Rect2(685, 380, 200, 46), "craps_slide_go", -1)
+	surface.surface_set_button_focus_default("craps_slide_go", -1)
+	_button(surface, Rect2(685, 434, 200, 30), "craps_setting", "Put it down", true)
+
+
+# The chosen face rocks on its edge. Let go while it lies flat.
+static func _draw_slide(surface, state: Dictionary) -> void:
+	var slide: Dictionary = state.craps_slide
+	var now: int = surface.surface_simulation_time_msec()
+	var tilt := Tricks.rock(slide, now)
+	var flat := absf(tilt) <= float(slide.flat)
+	var paint := _hand_paint(surface, state)
+	var seen := paint == Sight.PAINT[Sight.CAUGHT]
+	var center := SLIDE_BOX.position + Vector2(107, 84)
+	surface.draw_rect(SLIDE_BOX, Color(0.05, 0.04, 0.08, 0.88))
+	surface.draw_rect(SLIDE_BOX, Color(paint, 0.9), false, 2.0)
+	surface.surface_label_centered_plain("LET GO WHEN IT LIES FLAT" if not seen else "THE LIGHT IS ON YOUR HAND", Rect2(SLIDE_BOX.position + Vector2(6, 6), Vector2(202, 18)), 11, paint if seen else INK)
+	var glow := TURQUOISE if flat and not seen else Color("#6b5a4c")
+	surface.draw_line(center + Vector2(-50, 27), center + Vector2(50, 27), Color(glow, 0.9), 2.0, true)
+	if flat and not seen:
+		surface.draw_line(center + Vector2(-50, 28), center + Vector2(50, 28), Color(glow, 0.26), 8.0, true)
+	Die.draw(surface, center + Vector2(tilt * 5.0, 22), int(slide.face), 23.0, Vector3(-0.36, tilt * 0.58, tilt * 0.16), absf(tilt) * 5.0, false)
+	# The level under the die shows how much of the rock still counts as flat.
+	var bar := Rect2(SLIDE_BOX.position + Vector2(32, 122), Vector2(150, 9))
+	surface.draw_rect(bar, Color("#1a1420"))
+	surface.draw_rect(Rect2(bar.position.x + bar.size.x * (0.5 - float(slide.flat) * 0.5), bar.position.y, bar.size.x * float(slide.flat), bar.size.y), Color(TURQUOISE, 0.42))
+	surface.draw_rect(bar, Trim.BRASS, false)
+	surface.draw_circle(bar.position + Vector2(bar.size.x * (0.5 + tilt * 0.5), 4.5), 5.5, INK if flat else GOLD, true, -1.0, true)
+	surface.surface_label_centered_plain("+%d Heat" % int(state.slide_heat), Rect2(SLIDE_BOX.position + Vector2(32, 131), Vector2(150, 15)), 10, MUTED)
+	surface.draw_line(SLIDE_BOX.position + Vector2(94, 150), Motion.PLAYER_HAND - Vector2(0, 26), Color(paint, 0.7), 2.0, true)
+	surface.draw_arc(Motion.PLAYER_HAND, 27, 0, TAU, 40, Color(paint, 0.95), 2.4, true)
 
 
 static func _button(surface, rect: Rect2, action: String, label: String, enabled: bool, index := -1, selected := false) -> void:

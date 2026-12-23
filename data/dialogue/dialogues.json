@@ -1087,20 +1087,12 @@
         "choices": [{"id": "continue", "label": "Open Pull Tabs", "effects": {}, "end": true}]
       },
       "gas_peek": {
-        "text": "Tap PEEK, then confirm. You've got a 50/50 shot at a tip. Green lights point to a column, and the counter tells you how many to buy. Try four Peeks and watch your Heat.",
-        "choices": [{"id": "continue", "label": "Try four Peeks", "effects": {}, "end": true}]
-      },
-      "gas_peek_again_3": {
-        "text": "See the green lights? Normally you'd follow them to a winner. Peeking again trades that tip for another 50/50 shot. Try it. Three Peeks left.",
-        "choices": [{"id": "continue", "label": "Peek three more times", "effects": {}, "end": true}]
-      },
-      "gas_peek_again_2": {
-        "text": "A miss. You still took Heat. Two Peeks left. Check the price under the button before you confirm.",
-        "choices": [{"id": "continue", "label": "Peek two more times", "effects": {}, "end": true}]
+        "text": "Tap PEEK and the penlight comes on. It climbs one stack at a time. Steady gold is a winner. Scuffs just flicker. Tap a stack to move the light, and press READ when the gold is in the beam.",
+        "choices": [{"id": "continue", "label": "Try the penlight", "effects": {}, "end": true}]
       },
       "gas_peek_again_1": {
-        "text": "One Peek left. See how much Heat that last try will cost you?",
-        "choices": [{"id": "continue", "label": "Take the final Peek", "effects": {}, "end": true}]
+        "text": "Green lights mark a winner you read, and the counter says how many to buy. Peek once more and watch what it costs. Anywhere else, a camera's laser is hunting for that light.",
+        "choices": [{"id": "continue", "label": "Peek again", "effects": {}, "end": true}]
       },
       "gas_peek_heat": {
         "text": "Every Peek adds Heat. Get a Tab Detector and PEEK becomes SCAN. It tracks the nearest winner for free, but buying a winner while it's on adds Heat. Tap STOP to switch it off.",

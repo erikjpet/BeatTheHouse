@@ -1130,6 +1130,33 @@
     }
   },
   {
+    "id": "payday_plug",
+    "display_name": "Payday Plug",
+    "class": "consumable",
+    "risk_flags": [
+      "contraband"
+    ],
+    "domain": "games",
+    "content_groups": [
+      "slot_pack"
+    ],
+    "sellable": true,
+    "sale_price": 16,
+    "price_min": 32,
+    "price_max": 46,
+    "asset_path": "res://assets/art/items/payday_plug.png",
+    "icon_key": "payday_plug",
+    "environment_prop": "token",
+    "surface": "counter_case",
+    "description": "Fits the service port on any slot. Tells it you won.",
+    "effect_description": "Plug it into a slot, then trip it while the charge is in a paying band. One use.",
+    "effect": {
+      "active_item": true,
+      "active_mode": "consumable",
+      "active_target": "slot"
+    }
+  },
+  {
     "id": "feature_magnet",
     "display_name": "Feature Magnet",
     "class": "permanent",
@@ -1527,6 +1554,72 @@
       },
       "skill_cheat_drunk_window_offset_msec": 6,
       "cheat_suspicion_delta": 1
+    }
+  },
+  {
+    "id": "pocket_die_4",
+    "display_name": "Pocket Die: 4",
+    "class": "contraband",
+    "domain": "games",
+    "content_groups": [
+      "bar_dice_pack",
+      "craps_pack"
+    ],
+    "sellable": true,
+    "sale_price": 5,
+    "price_min": 10,
+    "price_max": 12,
+    "asset_path": "res://assets/art/items/pocket_die_4.png",
+    "icon_key": "pocket_die_4",
+    "environment_prop": "weighted_keyring",
+    "surface": "folding_table",
+    "description": "Four up, whoever is asking. Good for one swap.",
+    "effect": {
+      "pocket_die": 4
+    }
+  },
+  {
+    "id": "pocket_die_5",
+    "display_name": "Pocket Die: 5",
+    "class": "contraband",
+    "domain": "games",
+    "content_groups": [
+      "bar_dice_pack",
+      "craps_pack"
+    ],
+    "sellable": true,
+    "sale_price": 6,
+    "price_min": 11,
+    "price_max": 14,
+    "asset_path": "res://assets/art/items/pocket_die_5.png",
+    "icon_key": "pocket_die_5",
+    "environment_prop": "weighted_keyring",
+    "surface": "folding_table",
+    "description": "A five that never argues. Good for one swap.",
+    "effect": {
+      "pocket_die": 5
+    }
+  },
+  {
+    "id": "pocket_die_6",
+    "display_name": "Pocket Die: 6",
+    "class": "contraband",
+    "domain": "games",
+    "content_groups": [
+      "bar_dice_pack",
+      "craps_pack"
+    ],
+    "sellable": true,
+    "sale_price": 7,
+    "price_min": 12,
+    "price_max": 15,
+    "asset_path": "res://assets/art/items/pocket_die_6.png",
+    "icon_key": "pocket_die_6",
+    "environment_prop": "weighted_keyring",
+    "surface": "folding_table",
+    "description": "Always lands on six. Good for one swap.",
+    "effect": {
+      "pocket_die": 6
     }
   },
   {

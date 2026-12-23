@@ -121,11 +121,6 @@ func _gui_input(event: InputEvent) -> void:
 func play(index: int) -> void:
 	if paused or not selecting or index < 0 or index >= numbers.size():
 		return
-	# Stretch the live late-bet window across the Rush clock. A reduced
-	# motion round has no timer and stays on the first settled frame.
-	var elapsed := 1.0 - remaining / duration if duration > 0 else 0.0
-	var age := roundi(elapsed * RouletteGame.PAST_POST_WINDOW_MSEC)
-	var window := _roulette._past_post_window_status(_table, {}, _spin, SPIN + age, null)
 	_from = _hand if _drag else STACK
 	_drop = index
 	sounded.emit(Sound.BET)
@@ -134,7 +129,7 @@ func play(index: int) -> void:
 	done = true
 	queue_redraw()
 	changed.emit()
-	finished.emit(window.available and numbers[index] == window.winning_number)
+	finished.emit(numbers[index] == str(_spin.winning_number))
 
 
 func advance(delta: float) -> void:

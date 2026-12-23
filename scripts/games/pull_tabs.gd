@@ -47,7 +47,8 @@ const TAB_DETECTOR_ITEM_ID := "tab_detector"
 const TAROT_CARD_ITEM_ID := "tarot_card"
 const TAB_DETECTOR_BASE_HEAT := 4
 const TAB_PEEK_BASE_HEAT := 8
-const TAB_PEEK_SUCCESS_PERCENT := 50
+const Sight := preload("res://scripts/games/cheats/sight.gd")
+const Sleight := preload("res://scripts/games/cheats/sleight.gd")
 const PULL_TAB_LOW_TICKET_RATIO := 0.12
 const PULL_TAB_THIN_TICKET_RATIO := 0.25
 const PULL_TAB_LAST_TICKET_COUNT := 12
@@ -134,6 +135,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"pull_tab_rules": "Buy a ticket, then peel its three windows top to bottom. Match three symbols on a row to win.",
 		"pull_tab_format": "Deal flare: game, form, serial, ticket count, price, prize chart. Ticket: same form/serial plus three sealed windows.",
 		"pull_tab_item_state": item_surface,
+		"cheat_beat": Sleight.beat("penlight:%d" % int(item_surface.penlight_fx.at), str(item_surface.penlight_fx.cue)) if not item_surface.penlight_fx.is_empty() else {},
 		"pull_tab_deals": deals,
 		"pull_tab_set": _ticket_set_offer(deals, capacity),
 		"pull_tab_staff": _counter_staff_label(environment),
@@ -227,6 +229,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				"pull_tab_select": "ticket_navigation",
 				"pull_tab_next_unopened": "ticket_navigation",
 				"pull_tab_detector_scan": "machine_button",
+				"pull_tab_light_move": "ticket_navigation",
 			},
 			"state_sync": {
 				"method": "pull_tab_dispense_state",
@@ -264,27 +267,45 @@ func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rn
 	var item_state := _pull_tab_item_state(machine)
 	var has_detector := _run_has_item(run_state, TAB_DETECTOR_ITEM_ID)
 	var next_active := false
+	var light: Dictionary = item_state.get("light", {})
+	var reading := not has_detector and not light.is_empty()
+	var now := GameModule.deterministic_time_msec(run_state, ui_state)
+	var verdict := {"grade": Sight.CLEAN, "by": "", "at": now}
 	var peek_succeeded := false
 	var peek_count := maxi(0, int(item_state.get("tab_detector_peek_count", 0)))
 	var peek_highlight_index := -1
 	var base_heat := 0
 	if has_detector:
 		next_active = _switch_detector(item_state)
+		item_state.erase("light")
 	else:
-		base_heat = TAB_PEEK_BASE_HEAT + peek_count
-		peek_succeeded = _tab_peek_succeeds(run_state, peek_count, rng)
-		peek_count += 1
-		if peek_succeeded:
-			var previous := int(item_state.get("tab_detector_peek_highlight_index", -1))
-			peek_highlight_index = _nearest_winner_column(machine, previous)
+		var watchers := Penlight.eyes(run_state, environment)
+		if reading:
+			# The Heat was paid when the light came on. Being seen costs it again.
+			if Penlight.seen_at(light, watchers, now) >= 0:
+				verdict = {"grade": Sight.CAUGHT, "by": watchers[0].name, "at": now}
+				base_heat = TAB_PEEK_BASE_HEAT + peek_count - 1
+			elif not Penlight.spent(light, now):
+				var column := Penlight.lit(light)
+				var deal: Dictionary = machine.deals[column]
+				var winner := _closest_winner_target(deal, column)
+				if not winner.is_empty() and absf(Penlight.height_of(deal, column, int(winner.offset)) - Penlight.beam(light, deal, now)) <= Penlight.GOOD:
+					peek_highlight_index = column
 			peek_succeeded = peek_highlight_index >= 0
-		item_state["tab_detector_peek_count"] = peek_count
-		item_state["tab_detector_peek_success_count"] = maxi(0, int(item_state.get("tab_detector_peek_success_count", 0))) + (1 if peek_succeeded else 0)
-		item_state["tab_detector_peek_last_succeeded"] = peek_succeeded
-		item_state["tab_detector_peek_highlight_index"] = peek_highlight_index
-	machine["item_state"] = item_state
-	machine["scan_started_msec"] = _pull_tab_presentation_time_msec(ui_state, run_state) if not has_detector or next_active else 0
-	_write_machine_state(environment, machine, run_state)
+			item_state.erase("light")
+			item_state["tab_detector_peek_success_count"] = maxi(0, int(item_state.get("tab_detector_peek_success_count", 0))) + (1 if peek_succeeded else 0)
+			item_state["tab_detector_peek_last_succeeded"] = peek_succeeded
+			if peek_succeeded:
+				item_state["tab_detector_peek_highlight_index"] = peek_highlight_index
+		else:
+			base_heat = TAB_PEEK_BASE_HEAT + peek_count
+			peek_count += 1
+			item_state["tab_detector_peek_count"] = peek_count
+			var first := 0
+			while first < machine.deals.size() - 1 and int(machine.deals[first].remaining) <= 0:
+				first += 1
+			item_state["light"] = {"path": [[first, now]]}
+			item_state.erase("light_fx")
 	var heat: Dictionary = _pull_tab_peek_heat(base_heat, run_state, environment) if not has_detector else _pull_tab_cheat_heat(0, 1, run_state, environment)
 	var suspicion_delta := int(heat.get("suspicion_delta", 0))
 	var bankroll_delta := int(heat.get("bankroll_delta", 0))
@@ -292,10 +313,20 @@ func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rn
 	var message := ""
 	if has_detector:
 		message = _detector_message(next_active)
+	elif not reading:
+		message = "The light is on. Read the steady gold and dodge the laser."
 	elif peek_succeeded:
-		message = "Follow the green light on column %d. The counter includes the winning pull." % (peek_highlight_index + 1)
+		message = "Winner in column %d. The counter includes the winning pull." % (peek_highlight_index + 1)
+	elif verdict.grade == Sight.CAUGHT:
+		message = "The camera saw your light."
 	else:
-		message = "No read. You can still buy any ticket."
+		message = "No winner in the light. You can still buy any ticket."
+	if reading:
+		var cue := "cheat_clean" if peek_succeeded else "cheat_caught" if verdict.grade == Sight.CAUGHT else "cheat_noticed"
+		item_state["light_fx"] = {"at": now, "grade": verdict.grade, "heat": suspicion_delta, "found": peek_succeeded, "cue": cue}
+	machine["item_state"] = item_state
+	machine["scan_started_msec"] = _pull_tab_presentation_time_msec(ui_state, run_state) if next_active else 0
+	_write_machine_state(environment, machine, run_state)
 	if suspicion_delta > 0:
 		message += " Heat rises +%d." % suspicion_delta
 	if not security_message.is_empty():
@@ -307,6 +338,7 @@ func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rn
 		"item_id": TAB_DETECTOR_ITEM_ID,
 		"item_owned": has_detector,
 		"active": next_active,
+		"peek_reading": reading,
 		"peek_succeeded": peek_succeeded,
 		"peek_count": peek_count,
 		"peek_highlight_index": peek_highlight_index,
@@ -353,10 +385,9 @@ func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rn
 			and run_state.is_tutorial_run() \
 			and str(environment.get("archetype_id", "")) == "gas_station_casino" \
 			and not bool(tutorial_lessons_completed.get("tutorial_gas_peek", false)) \
-			and not has_detector \
-			and peek_count > 0 \
-			and peek_count <= 4:
-		var remaining_peeks := 4 - peek_count
+			and reading \
+			and peek_count <= 2:
+		var remaining_peeks := 2 - peek_count
 		# Update the pending Peek reminder and retire it before the Heat follow-up.
 		result["tutorial_dialogue_request"] = {
 			"dialogue_id": "tutorial_pal_guidance" if remaining_peeks > 0 else "",
@@ -369,20 +400,6 @@ func _resolve_tab_detector_scan(run_state: RunState, environment: Dictionary, rn
 		}
 	GameModule.apply_result(run_state, result, rng)
 	return result
-
-
-static func peek_succeeds_for_roll(roll: int) -> bool:
-	return clampi(roll, 1, 100) <= TAB_PEEK_SUCCESS_PERCENT
-
-
-func _tab_peek_succeeds(run_state: RunState, peek_index: int, rng: RngStream) -> bool:
-	if run_state != null and run_state.is_tutorial_run():
-		var scripted_results: Array = run_state.challenge_modifiers().get("tutorial_pull_tab_peek_results", []) if typeof(run_state.challenge_modifiers().get("tutorial_pull_tab_peek_results", [])) == TYPE_ARRAY else []
-		if peek_index >= 0 and peek_index < scripted_results.size():
-			return bool(scripted_results[peek_index])
-	if rng == null:
-		return false
-	return peek_succeeds_for_roll(rng.randi_range(1, 100))
 
 
 func coach_state(run_state: RunState, environment: Dictionary, ui_state: Dictionary = {}) -> Dictionary:
@@ -407,7 +424,7 @@ func coach_state(run_state: RunState, environment: Dictionary, ui_state: Diction
 		"play_stack_count": _array_size(machine.get("ticket_stack", [])),
 		"pending_payout": _pending_winner_payout(machine),
 		"redeemable_count": _array_size(machine.get("winner_pile", [])),
-		"peek_count": maxi(0, int(item_state.get("tab_detector_peek_count", 0))),
+		"peek_count": maxi(0, int(item_state.get("tab_detector_peek_count", 0)) - (0 if item_state.get("light", {}).is_empty() else 1)),
 		"peek_success_count": maxi(0, int(item_state.get("tab_detector_peek_success_count", 0))),
 		"peek_last_succeeded": bool(item_state.get("tab_detector_peek_last_succeeded", false)),
 	}
@@ -601,6 +618,19 @@ func _ticket_set_offer(deals: Array, capacity: int) -> Dictionary:
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var deals := _deal_array(machine.get("deals", []))
+	var light := _penlight(run_state, environment)
+	if surface_action == "pull_tab_light_move" and not light.is_empty():
+		if index != Penlight.lit(light):
+			if index < 0 or index >= deals.size() or int(deals[index].remaining) <= 0:
+				return {"handled": true, "message": "That stack is empty."}
+			var moved := _pull_tab_item_state(machine)
+			moved.light.path.append([index, GameModule.deterministic_time_msec(run_state, ui_state)])
+			machine["item_state"] = moved
+			_write_machine_state(environment, machine, run_state)
+			return {"handled": true, "ui_state": ui_state, "preserve_surface_ui_state": true, "environment_changed": true, "message": ""}
+		surface_action = "pull_tab_detector_scan"
+	if not light.is_empty() and surface_action != "pull_tab_detector_scan":
+		return {"handled": true, "message": "Read the light first."}
 	match surface_action:
 		"pull_tab_buy":
 			if index < 0 or index >= deals.size():
@@ -646,18 +676,16 @@ func surface_action_command(surface_action: String, index: int, _confirm_request
 			var detector_owned := _run_has_item(run_state, TAB_DETECTOR_ITEM_ID)
 			if not detector_owned and not deals.any(func(deal): return deal.remaining > 0):
 				return GameModule.surface_command({"message": "Sold out. No tickets to peek at."})
-			var command := {
+			return {
 				"handled": true,
 				"action_id": "tab_detector_scan",
 				"action_kind": "cheat",
 				"skip_stake_validation": true,
+				"resolve": true,
+				"direct_resolve": true,
 				"selected_index": 0,
-				"message": "Tab Detector toggled." if detector_owned else "Confirm to risk Heat for a 50/50 chance at a winning column.",
+				"message": "Tab Detector toggled." if detector_owned else "",
 			}
-			if detector_owned:
-				command["resolve"] = true
-				command["direct_resolve"] = true
-			return command
 		PULL_TAB_COLLECT_TRAY_ACTION:
 			return _collect_tray_surface_command(machine, ui_state, run_state, environment)
 		"pull_tab_reveal_next":
@@ -706,15 +734,13 @@ func surface_uses_auto_tick() -> bool:
 	return true
 
 
-func surface_auto_tick_may_be_active(retained_ui_state: Dictionary) -> bool:
-	return (
-		not bool(retained_ui_state.get("pull_tab_glimmer_initialized", false))
-		or bool(retained_ui_state.get("pull_tab_glimmer_enabled", false))
-		or bool(retained_ui_state.get("pull_tab_auto_open_active", false))
-	)
+func surface_auto_tick_may_be_active(_retained_ui_state: Dictionary) -> bool:
+	return true
 
 
-func surface_needs_auto_tick(ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
+func surface_needs_auto_tick(ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
+	if _penlight_over(run_state, environment, ui_state):
+		return true
 	var glimmer_surface_time := _pull_tab_glimmer_surface_time_msec(ui_state)
 	var initialized := bool(ui_state.get("pull_tab_glimmer_initialized", false))
 	var session_matches := int(ui_state.get("pull_tab_glimmer_session_ordinal", -1)) == _pull_tab_glimmer_session_ordinal
@@ -732,11 +758,22 @@ func surface_needs_auto_tick(ui_state: Dictionary, _run_state: RunState, _enviro
 	return auto_open_due_msec <= 0 or auto_open_surface_time >= auto_open_due_msec
 
 
+# The laser or a dead battery ends the search without a press.
+func _penlight_over(run_state: RunState, environment: Dictionary, ui_state: Dictionary) -> bool:
+	var light := _penlight(run_state, environment)
+	if light.is_empty():
+		return false
+	var now := GameModule.deterministic_time_msec(run_state, ui_state)
+	return Penlight.spent(light, now) or Penlight.seen_at(light, Penlight.eyes(run_state, environment), now) >= 0
+
+
 func surface_auto_tick_state_keys() -> Array:
 	return PULL_TAB_AUTO_TICK_STATE_KEYS
 
 
 func surface_auto_action_command(ui_state: Dictionary, _run_state: RunState, environment: Dictionary, _surface_status: Dictionary = {}) -> Dictionary:
+	if _penlight_over(_run_state, environment, ui_state):
+		return surface_action_command("pull_tab_detector_scan", 0, false, ui_state, _run_state, environment)
 	var auto_open_surface_time := _pull_tab_surface_time_msec(ui_state)
 	var glimmer_surface_time := _pull_tab_glimmer_surface_time_msec(ui_state)
 	var machine := _read_machine_state(_run_state, environment)
@@ -1811,7 +1848,8 @@ func _pull_tab_item_surface_state(machine: Dictionary, run_state: RunState, envi
 	var tutorial_reveal_available := run_state != null and run_state.carries_item(tutorial_reveal_item)
 	var xray_available := _run_has_item(run_state, XRAY_GLASSES_ITEM_ID) or tutorial_reveal_available
 	var detector_available := _run_has_item(run_state, TAB_DETECTOR_ITEM_ID)
-	var peek_highlight_index := int(item_state.get("tab_detector_peek_highlight_index", -1)) if not detector_available else -1
+	var light: Dictionary = item_state.get("light", {})
+	var peek_highlight_index := int(item_state.get("tab_detector_peek_highlight_index", -1)) if not detector_available and light.is_empty() else -1
 	var detector_active := detector_available and bool(item_state.get("tab_detector_active", false))
 	var column := _nearest_winner_column(machine) if detector_active else peek_highlight_index
 	var target := _public_signal(machine, column)
@@ -1830,13 +1868,33 @@ func _pull_tab_item_surface_state(machine: Dictionary, run_state: RunState, envi
 		"tab_detector_highlight_index": int(target.get("deal_index", -1)),
 		"tab_detector_target": target,
 		"tab_detector_next_heat": next_heat,
-		"peek_missed": not detector_available and int(machine.get("scan_started_msec", 0)) > 0 and not item_state.tab_detector_peek_last_succeeded,
+		"peek_missed": not detector_available and light.is_empty() and int(item_state.tab_detector_peek_count) > 0 and not item_state.tab_detector_peek_last_succeeded,
+		"penlight": _penlight_view(machine, light, run_state, environment) if not detector_available else {},
+		"penlight_fx": item_state.get("light_fx", {}),
 		"peek_heat": TAB_PEEK_BASE_HEAT + maxi(0, int(item_state.get("tab_detector_peek_count", 0))),
 		"tab_detector_peek_count": maxi(0, int(item_state.get("tab_detector_peek_count", 0))),
 		"tab_detector_peek_success_count": maxi(0, int(item_state.get("tab_detector_peek_success_count", 0))),
 		"tab_detector_peek_last_succeeded": bool(item_state.get("tab_detector_peek_last_succeeded", false)),
 		"tarot_armed": bool(item_state.get("tarot_armed", false)),
 	}
+
+
+func _penlight_view(machine: Dictionary, light: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
+	if light.is_empty():
+		return {}
+	var glints := []
+	for i in machine.deals.size():
+		var winner := _closest_winner_target(machine.deals[i], i)
+		glints.append(Penlight.glints(machine.deals[i], i, int(winner.get("offset", -1))))
+	return {"light": light, "glints": glints, "eyes": Penlight.eyes(run_state, environment)}
+
+
+func _penlight(run_state: RunState, environment: Dictionary) -> Dictionary:
+	if _run_has_item(run_state, TAB_DETECTOR_ITEM_ID):
+		return {}
+	var machine: Variant = environment.get("game_states", {}).get(get_id(), {})
+	var items: Variant = machine.get("item_state", {}) if machine is Dictionary else {}
+	return items.get("light", {}) if items is Dictionary else {}
 
 
 func _run_has_item(run_state: RunState, item_id: String) -> bool:

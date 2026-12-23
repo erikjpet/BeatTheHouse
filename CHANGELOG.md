@@ -4,6 +4,17 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Every cheat is now something you do with your own hands, and all of them are open from the start. A dealer’s light or a camera’s neon laser sweeps the table. Move while it looks away and the cheat is clean. Get caught in it and the Heat doubles.
+- Your bet sits on the felt with arrows beside it. Set it before the deal, then slip chips on or off in Blackjack while the dealer looks away. The count shows how your bet should move.
+- Card tables shuffle where you can see it. Nick a high card in Baccarat or Back-Room Hold’em and you will know its back in the shoe, in the shuffle and in someone else’s hand. In Baccarat, follow the last hands through the packs and cut them to the front.
+- Roulette has three moves. Tap the ball past the marker to narrow where it lands, bump the wheel before it drops, or slide a chip onto the winner while the croupier reads it.
+- Carry a pocket die that always lands on four, five or six. Each costs $10 to $15 and swaps into Bar Dice or Craps once. Shake the cup by hand in Bar Dice to pin a die against the wall, or slide a die flat across the Craps felt. Quick throws work as before.
+- Weld a Video Poker HOLD key so a card stays for every deal, or press two keys on the beat to make the machine pay a win again.
+- Land a Reel Nudge on the bell, then shove again for more. The new Payday Plug fools a slot machine into a jackpot if you trip it before the breaker goes. Large slot wins pour real coins into the tray.
+- Shine a penlight up the Pull Tab stacks and read the steady gold before the laser finds you.
+- Hold a ticket’s foil up at Vince’s table to see one spot. If his light finds you, you buy it for one and a half times the price.
+- Hold the Claw Machine’s relay for a full grip, or lean on the cabinet until the prizes slide down the chute. Let the breaker trip or the alarm ring and the play is over. A camera now watches the Coin Pusher’s Nudge button.
+
 - Watch the symbols roll past and press Spin again to land the reels sooner. Stop works mid-spin. Buffalo free spins and Coin Link have their own Auto control.
 
 - Pull-tab dispensers keep the top prize a surprise until you open the ticket.
@@ -39,16 +50,15 @@ All notable public release changes for Beat the House are recorded here.
 - Choose Endless Rush on the Home practice console. Play all ten tricks in shuffled rounds that get harder as you go. A miss or timeout ends the streak. Try again to beat your best this session.
 - Play five of ten shuffled tricks before Rourke's blackjack duel. Every set mixes Easy, Fast and Wild rounds. Bring gear from your run to help once per trick before the guards search you. Cooler's Cufflinks give you a second chance at Hold Peek. X-Ray Glasses reveal the best of four Pull Tabs rows. Only Rourke speaks during the duel.
 - Video Poker runs more smoothly and shows winning card combinations on the cabinet. How to Play opens Easy Mode over the paytable. Use Hold Picks or choose cards yourself. Guided hands have cheats disabled.
-- Play Video Poker at three animated cabinets in the room you entered. Preview the exact swap and heat before cheating. A successful swap keeps the other four cards in hand 1, while the remaining hands follow your holds.
+- Play Video Poker at three animated cabinets in the room you entered. The remaining hands follow your holds.
 - Tap a Pull Tab or drag right to peel it. Winning rows light up beside their prize, Auto Open pauses on wins, and Cash Out shows the value of your filed tickets.
-- The Master deals tickets in purchase order with a smoother drop. Peek now counts down to a winning pull, X-Ray Glasses show prize and cost in gold, and the Tab Detector follows the next winner with its Heat cost in view.
+- The Master deals tickets in purchase order with a smoother drop. X-Ray Glasses show prize and cost in gold, and the Tab Detector follows the next winner with its Heat cost in view.
 - Face Rourke at his own claret table in the Grand Casino Back Room or in Home practice. Follow his hand from the shoe to the hidden card, watch both chip racks and open either stack to see how the final margin decides the duel.
 - Blackjack keeps Snitch Risk and hand results clear of the Leave button.
 - Buy Pull Tabs from The Master and collect the tray onto the scratch mat. Browse in purchase order, jump between batches of ten, or filter by sealed and opened tickets.
 - Back-Room Hold'em keeps the crew and room in view. Select a player to read their style, preview the cost of a raise and use Fake Tell to encourage a fold or a call. Showdown highlights the winning five.
 - Play Baccarat on open felt in the room you entered. Select a guest to follow or oppose their wager, and use Rebet to restore a cleared bet.
 - Baccarat keeps the original wager when you confirm an all-in deal. Returning to an interrupted hand restores your bets without charging you.
-- Read Shoe compares average wins and losses on Player and Banker at your stake, including the rounded Banker fee. Edge Sort tracks marks on the Player cards for three predictions.
 - Seated games keep their original proportions on wide screens. Table artwork reaches both edges of the game frame while bets and controls stay centered. Blackjack, Baccarat and Back-Room Hold'em have gentler curves along the table edges.
 - Roulette, Bar Dice and Craps keep the room in view like Blackjack.
 - The Crystal Ball can point out a free pickup, useful conversation or hidden route before you leave a room. Open it to see the optional tip alongside your travel goal.

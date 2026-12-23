@@ -5,7 +5,7 @@ extends RefCounted
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
-static func roll_dice(rng: RngStream, rules: Dictionary, setting_bias_permille: int = 0) -> Dictionary:
+static func roll_dice(rng: RngStream, rules: Dictionary, setting_bias_permille: int = 0, forced: Array = [0, 0]) -> Dictionary:
 	var die_sides := maxi(2, int(rules.get("die_sides", 6)))
 	var first := rng.randi_range(1, die_sides)
 	var second := rng.randi_range(1, die_sides)
@@ -17,6 +17,9 @@ static func roll_dice(rng: RngStream, rules: Dictionary, setting_bias_permille: 
 		else:
 			second = rng.randi_range(1, die_sides)
 		bias_applied = true
+	# A gaffed or sliding die keeps its face. Draw first so the stream never moves.
+	first = int(forced[0]) if int(forced[0]) > 0 else first
+	second = int(forced[1]) if int(forced[1]) > 0 else second
 	return {
 		"dice": [first, second],
 		"total": first + second,

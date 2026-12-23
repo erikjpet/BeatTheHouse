@@ -162,8 +162,6 @@ var flicker: float = 0.0:
 	get:
 		ink.note_clock()
 		return flicker
-var observer_clock: Callable
-var room_observer: Dictionary = {}
 var table_focus_object := "":
 	set(value):
 		if table_focus_object != value:
@@ -1824,7 +1822,6 @@ func _paint_room() -> void:
 		_rebuild_room_marker_rects(_active_scene_objects(), true)
 	ink.still("room", ticket_desk_mode, _paint_kept_room.bind(artist_bar))
 	_draw_scene_object_guides()
-	_draw_room_observer()
 	_draw_scene_outcome_highlight()
 	_draw_pressure_overlay()
 	_draw_drunk_overlay()
@@ -1981,29 +1978,6 @@ func _draw_ticket_furniture() -> void:
 	WallDisplay.draw_furniture(ink, Rect2(area.position,area.size*Vector2(1,0.66)), ticket_frames, reduce_motion)
 	var board := _ticket_stock_board(area)
 	TicketStorageShelf.draw_surface(ink,board,ticket_pile,TicketStorageShelf.room_zoom(board,ticket_pile))
-
-
-func _draw_room_observer() -> void:
-	if room_observer.is_empty() or not observer_clock.is_valid(): return
-	var observer_id := str(room_observer.get("id", ""))
-	var observer_model := preload("res://scripts/core/rooms/room_observer.gd")
-	var now := int(observer_clock.call())
-	var gaze := observer_model.pose(room_observer, now)
-	var anchor := _scene_object(str(room_observer.get("anchor_id", "")))
-	if anchor.is_empty() and focused_game_object.is_empty(): return
-	var offset := target_camera_offset
-	var zoom := target_camera_zoom
-	if focused_game_object.is_empty() and not anchor.is_empty():
-		var prop_rect := _natural_model_rect_for_object(anchor)
-		zoom = FOCUS_ZOOM
-		offset = _camera_offset_for_focus(prop_rect.get_center() / room_board_size, zoom)
-	var floor_view := _visible_board_rect_for_camera(offset, zoom)
-	var closer := observer_model.approach(room_observer, now)
-	if reduce_motion: closer = 1.0 if gaze == "watching" else 0.0
-	var foot := floor_view.position + floor_view.size * Vector2(0.87 - 0.055 * closer, 0.77 + 0.04 * closer)
-	var actor_scale := floor_view.size.y / 290.0
-	_scale_canvas()
-	_actors.draw_named_character(observer_id, foot, actor_scale, str(room_observer.get("role", "clerk")), "right", gaze)
 
 
 func _draw_interactable_light(rect: Rect2, accent: Color, selected: bool) -> void:

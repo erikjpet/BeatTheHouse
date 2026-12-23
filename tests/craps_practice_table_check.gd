@@ -143,37 +143,6 @@ func _run() -> void:
 		_fail("The winning shooter should retain the dice.")
 		quit(1)
 		return
-	await _click("craps_chip",chip)
-	await _click("craps_bet",pass_line)
-	await _click("craps_practice_gear")
-	await _click("craps_practice_prepare")
-	if bool(_state().craps_table_practice.watched):
-		await _click("craps_practice_wait")
-	_expect(_state().craps_table_practice.gear == "ready" and not _state().craps_table_practice.watched, "Player can reach the clear window")
-	await _snapshot("switch-window.png")
-	var before := _rolls()
-	await _click("craps_practice_switch_dice")
-	if not await _settled():
-		return
-	_expect(_rolls()==before+1 and str(_state().last_result.get("skill_outcome"))=="applied",
-		"A clear switch resolves through the existing cheat handler")
-	_expect(app.run_state.inventory.has("false_bottom_cup"), "A clean switch leaves the cup in the practice kit")
-	await _close_payout()
-	if not bool(_state().can_roll):
-		await _click("craps_bet",pass_line)
-	await _click("craps_practice_gear")
-	await _click("craps_practice_prepare")
-	_expect(_state().craps_table_practice.watched, "Attention returns on the next throw")
-	var current := _rolls()
-	var heat := app.run_state.suspicion_level()
-	await _click("craps_practice_commit")
-	if not await _settled():
-		return
-	_expect(_rolls()==current+1 and str(_state().last_result.get("skill_outcome"))=="caught", "Watched switch resolves as caught")
-	_expect(not app.run_state.inventory.has("false_bottom_cup") and app.run_state.suspicion_level()>heat,
-		"Caught switch removes the cup and adds Heat once")
-	_expect(str(_state().craps_table_practice.gear).is_empty(), "A resolved switch clears the gear arm state")
-	await _snapshot("caught-switch.png")
 	app.start_game_test_session("craps")
 	await _frames(25)
 	await _click("craps_chip", chip)

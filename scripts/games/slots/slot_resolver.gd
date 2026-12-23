@@ -239,6 +239,8 @@ func _resolve_nudge(machine: Dictionary, ui: Dictionary, family, rng: RngStream,
 	var caught: bool = hit.skill_outcome == "perfect"
 	var natural := StateScript.active_bonus_incomplete(machine)
 	hit["busted"] = natural and not caught
+	hit["seen"] = Token.Sight.watching(Token.eyes(run_state, environment), GameModule.deterministic_time_msec(run_state, ui), Token.SHOVE)
+	var spec: Dictionary = machine.slot_animation_plan.spring
 	var buffalo_game: bool = machine.type_id == "buffalo"
 	var entry := {"id":"nudge_miss", "classification":"zero_loss"}
 	var grid: Array = machine.last_grid.duplicate(true)
@@ -246,7 +248,10 @@ func _resolve_nudge(machine: Dictionary, ui: Dictionary, family, rng: RngStream,
 	if caught:
 		if natural:
 			entry = {"id":machine.last_outcome_id, "classification":machine.last_classification}
-			bonus = machine.active_bonus
+			# The host replays this move, so the live bonus stays untouched.
+			bonus = (machine.active_bonus as Dictionary).duplicate(true)
+			if hit.again:
+				hit["extra"] = Token.sweeten(bonus)
 		else:
 			entry = _feature_entry_for_family(machine, family, definition, false, rng)
 			if entry.is_empty():
@@ -275,7 +280,7 @@ func _resolve_nudge(machine: Dictionary, ui: Dictionary, family, rng: RngStream,
 	machine.erase("slot_animation_resume_elapsed_msec")
 	var win := _win_attribution(machine, grid, machine.type_id, entry.classification, 0, stake, 0, caught, bonus, {}, entry)
 	_apply_win_attribution(machine, win)
-	var plan := _animation_plan(machine, entry.classification, bonus, win, hit)
+	var plan := _animation_plan(machine, entry.classification, bonus, win, hit, Token.encore(spec, bonus) if caught else {})
 	if caught:
 		bonus["animation_duration_msec"] = int(plan.feature_duration_msec)
 	HeatScript.apply_token_heat(machine, effects, hit)
@@ -776,7 +781,7 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 	var timeline: Array = []
 	var tease_reel := reel_count - 1
 	var shown := win_attribution
-	if not spring.is_empty() and machine.type_id == "buffalo":
+	if not spring.is_empty() and nudge.is_empty() and machine.type_id == "buffalo":
 		# Only the two visible coins may influence the lead-in to the catch.
 		shown = {"symbol":"GOLD_TOKEN", "cells":[{"reel":tease_reel-2,"row":int(machine.row_count)/2},
 			{"reel":tease_reel-1,"row":int(machine.row_count)/2}]}
@@ -790,7 +795,7 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 		var tease := classification == "near_miss" and reel_index == tease_reel
 		if not gold_tease.is_empty():
 			tease = bool(gold_tease_lookup.get(reel_index, false))
-		var peek := not spring.is_empty() and reel_index == tease_reel
+		var peek := not spring.is_empty() and nudge.is_empty() and reel_index == tease_reel
 		if peek:
 			tease = true
 		if tease:
@@ -799,7 +804,7 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 			# A press continues the moving drum. The other reels remain latched.
 			stop_times.append(Token.SNAP_SEC if reel_index == tease_reel else 0.0)
 			timeline.append({"reel": reel_index, "seated": true, "stop_time": stop_times.back(),
-				"settle_end": Token.SNAP_SEC + Token.SETTLE_SEC + Token.RESULT_HOLD_SEC if reel_index == tease_reel else 0.0})
+				"settle_end": maxf(Token.SNAP_SEC + Token.SETTLE_SEC + Token.RESULT_HOLD_SEC, int(spring.get("end", 0)) * 0.001 + 0.08) if reel_index == tease_reel else 0.0})
 			continue
 		if peek:
 			var previous := float(timeline[-1].settle_end) if not timeline.is_empty() else 0.0
@@ -857,8 +862,8 @@ func _animation_plan(machine: Dictionary, classification: String, active_bonus: 
 	}
 	if not nudge.is_empty():
 		plan["nudge"] = nudge
-		plan["id"] = "nudge:" + id
-	elif not spring.is_empty():
+		plan["id"] = ("shove:" if nudge.get("again", false) else "nudge:") + id
+	if not spring.is_empty():
 		plan["spring"] = spring
 	if not spring.is_empty() or not nudge.is_empty():
 		plan["bonus_start_time"] = celebration_start
@@ -1453,11 +1458,11 @@ func _win_tier(amount: int, stake: int, kind: String, jackpot_tier: String) -> S
 func _celebration_duration_msec(tier: String) -> int:
 	match tier:
 		"jackpot":
-			return 3000
+			return 4900
 		"mega":
-			return 2200
+			return 3700
 		"big":
-			return 1600
+			return 2700
 		"feature":
 			return 1200
 		"line":

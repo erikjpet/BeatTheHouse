@@ -4,7 +4,8 @@ const Variants := preload("res://scripts/games/claw_machine/claw_variants.gd")
 const CabinetSkin := preload("res://scripts/games/claw_machine/claw_cabinet_skin.gd")
 const Motion := preload("res://scripts/games/claw_machine/claw_motion.gd")
 const Cabinet := preload("res://scripts/games/claw_machine/claw_cabinet_geometry.gd")
-const Observer := preload("res://scripts/core/rooms/room_observer.gd")
+const Cheats := preload("res://scripts/games/claw_machine/claw_cheats.gd")
+const CheatArt := preload("res://scripts/games/claw_machine/claw_cheat_art.gd")
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
 const CLAW_SHADOW := preload("res://assets/art/games/claw_shadow.tres")
 const TAG := Rect2(266,Cabinet.ROOF_Y+3,136,31)
@@ -27,8 +28,7 @@ const BED_FRONT := 303.0
 const STICK := Rect2(13,298,132,66)
 const PLUNGER := Rect2(326,309,75,54)
 const COIN := Rect2(22,401,74,32)
-const METER := Rect2(145,323,108,36)
-const RELAY := Rect2(242,401,80,32)
+const RELAY := Cheats.RELAY
 const TRAY := Rect2(1,154,25,90)
 const EXIT := Rect2(331,401,79,32)
 const INK := Color("#131521")
@@ -164,6 +164,16 @@ static func mouth_for(home: Vector2i) -> Rect2:
 
 static func chute_catches(impact: Vector2, home: Vector2i = HOME) -> bool:
 	return mouth_for(home).grow(CHUTE_LIP).has_point(bed_plan(impact.x, impact.y))
+
+
+# How far into a lean this prize goes down the chute, or -1.
+static func falls_at(m: Dictionary, prize: Dictionary, msec: int) -> int:
+	var home := Variants.home(m)
+	if chute_catches(Cheats.slid(m,prize,msec),home):
+		for t in range(0,msec,30):
+			if chute_catches(Cheats.slid(m,prize,t),home): return t
+		return msec
+	return -1
 
 
 static func draw_chute(s, home: Vector2i, open: bool, colored: bool) -> void:
@@ -384,7 +394,6 @@ static func depth_at_floor(ground: Vector2) -> float:
 static func grip_closure(phase: String, progress: float) -> float:
 	match phase:
 		"lift": return smoothstep(CONTACT, GRASPED, progress)
-		"choice": return 1.0
 		"carry": return 1.0 - smoothstep(ARRIVED, 1.0, progress)
 		_: return 0.0
 
@@ -480,7 +489,7 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	var head := raised_head(ground)
 	head.y = raised_head(pivot_ground).y + (ground.y-pivot_ground.y)*0.65
 	var held := int(m.held)
-	var lifted: bool = m.phase in ["choice","carry"] or (m.phase=="lift" and flight>=CONTACT)
+	var lifted: bool = m.phase == "carry" or (m.phase=="lift" and flight>=CONTACT)
 	if m.phase == "lift":
 		var lowered := lift_head(ground,flight)
 		var drop_fraction := smoothstep(0,CONTACT,flight) if flight < CONTACT else 1.0-smoothstep(GRASPED,1,flight)
@@ -488,7 +497,8 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	elif m.phase == "idle" and not s.reduce_motion:
 		head.x += sin(now/420.0)
 	var turning: bool = m.get("variant","") == Variants.ORBIT
-	s.surface_still("prizes",prizes.bind(s,state,m,stock,held if lifted else -1),[now if turning else 0,lifted])
+	var leaning := Cheats.leaning(m)
+	s.surface_still("prizes",prizes.bind(s,m,stock,held if lifted else -1,now),[now if turning or leaning else 0,lifted])
 	var shadow_scale := Cabinet.depth_scale(depth)
 	var shadow_size := Vector2(54,21) * shadow_scale * Cabinet.CLAW_SCALE
 	s.draw_texture_rect(CLAW_SHADOW, Rect2(ground - shadow_size*0.5, shadow_size), false)
@@ -511,12 +521,12 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		var catch_offset := (bed(prize.x, prize.y) - origin) / Cabinet.depth_scale(depth_at_floor(origin))
 		var prize_scale := Cabinet.depth_scale(depth)
 		var at := head + finger_offset(ground) + catch_offset * prize_scale
-		var landing: Vector2i = state.slip_cell
+		var landing: Vector2i = state.slip_cell if Motion.slips(m) else Vector2i.ZERO
 		var rising: bool = m.phase=="lift"
 		var release := ARRIVED
+		at += CheatArt.shiver(s,m,now)
 		if landing != Vector2i.ZERO:
-			var slip := int(m.slip_roll)/100.0
-			release = 0.56+0.19*slip if rising else slip
+			release = Motion.weak_point(m)
 		elif m.phase == "carry":
 			landing = home
 		var entering_chute := false
@@ -542,7 +552,9 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 		if not entering_chute:
 			s.draw_texture_rect(Prizes.entry(id).texture,prize_draw_rect(id,at,prize_scale),false)
 			if show_grip_markers: grip_marker(s,at,not attached)
+	CheatArt.falls(s,m,now,show_grip_markers)
 	crane(s,head,depth,grip_closure(m.phase, flight),pivot_ground.x)
+	if Motion.relay_on(m): CheatArt.current(s,m,now,head+finger_offset(ground),pivot_ground.x)
 	for x in [42,379]:
 		s.draw_line(Vector2(x,108),Vector2(x-10,124),Color(0.73,0.90,0.94,0.25),2)
 	box(s,22,303,385,5,BLUE)
@@ -550,24 +562,27 @@ static func mechanism(s, state: Dictionary, m: Dictionary, now: int) -> int:
 	return target
 
 
-static func prizes(s, state: Dictionary, m: Dictionary, stock: Array, held: int) -> void:
+static func prizes(s, m: Dictionary, stock: Array, held: int, now: int) -> void:
+	var lean := now-int(m.lean_at) if Cheats.leaning(m) else 0
 	var order := range(stock.size())
 	order.sort_custom(func(a:int,b:int): return stock[a].y < stock[b].y)
 	for i in order:
 		var p: Dictionary = stock[i]
 		if i==held: continue
 		var pos := bed(p.x,p.y)
+		if lean > 0:
+			var fell := falls_at(m,p,lean)
+			if fell >= 0:
+				var edge := Cheats.slid(m,p,fell)
+				CheatArt.fall(s,p.item,edge,lean-fell,Variants.home(m),false)
+				continue
+			var at := Cheats.slid(m,p,lean)
+			pos = bed(at.x,at.y)+CheatArt.rattle(s,lean,i)
 		var scale := Cabinet.depth_scale(depth_at_floor(pos))
 		var sprite := item_rect(p.item,pos,scale)
 		box(s,pos.x-sprite.size.x*0.38,sprite.end.y-2,sprite.size.x*0.76,3,INK)
 		s.draw_texture_rect(Prizes.entry(p.item).texture,prize_draw_rect(p.item,pos,scale),false)
-		if m.prompt=="claw_rock" and i==int(state.rock_target):
-			var direction: Vector2i = [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN][int(m.dir)]
-			var cell := (Vector2(p.x,p.y).round()+Vector2(direction)).clamp(Vector2.ONE,Vector2(10,5))
-			var rest := Variants.landing_point(m,cell)
-			var target := bed(rest.x,rest.y)
-			s.draw_arc(target,8,0,TAU,12,CREAM,2)
-		if m.phase in ["idle","aim"] and m.prompt=="":
+		if m.phase in ["idle","aim"] and m.prompt=="" and lean == 0:
 			hit(s,ink_rect(p.item,pos,scale).grow(2),"claw_prize",i)
 
 
@@ -580,10 +595,9 @@ static func prize_tag(s, m: Dictionary, target: int) -> void:
 		hit(s,TAG,"claw_inspect")
 
 
-static func countdown(s, seconds: int, phase: String) -> void:
+static func countdown(s, seconds: int) -> void:
 	plate(s,CLOCK,INK,CHROME)
-	var caption := "AUTO CARRY" if phase == "choice" else "AUTO DROP"
-	label(s,caption,Rect2(CLOCK.position+Vector2(1,1), Vector2(CLOCK.size.x-2,13)),9,CHROME)
+	label(s,"AUTO DROP",Rect2(CLOCK.position+Vector2(1,1), Vector2(CLOCK.size.x-2,13)),9,CHROME)
 	var light := RED.lightened(0.25) if seconds >= 0 and seconds <= 5 else CREAM
 	var digits := clampi(seconds,0,99)
 	for place in 2:
@@ -662,28 +676,19 @@ static func joystick(s, lever: Vector2, skin: Dictionary) -> void:
 	box(s,knob.x-10,knob.y-13,8,3,CREAM)
 
 
-static func controls(s, state: Dictionary, m: Dictionary, dial: int) -> void:
+static func controls(s, state: Dictionary, m: Dictionary, gripped: bool) -> void:
 	var aim: bool = m.phase=="aim"
 	var pending: bool = m.prompt!=""
-	var cheat: bool = not state.disabled_cheats and not m.cheated
+	var leaning := Cheats.leaning(m)
+	var cheat: bool = not state.disabled_cheats and not pending
 	var kind := str(m.get("variant",""))
 	var skin := CabinetSkin.palette(kind)
 	joystick(s,state.get("lever",Vector2.ZERO),skin)
-	if (aim and not pending) or m.prompt=="claw_rock":
+	if aim and not pending and not leaning:
 		s.surface_add_drag_hit(s._design_rect_to_board(STICK),"claw_stick")
-	countdown(s,int(state.countdown_seconds),str(m.phase))
-	if m.prompt in ["claw_rock","claw_hold"]:
-		plate(s,METER,INK,BRASS)
-		for i in 8:
-			var cell := Rect2(151+i*12,329,10,8)
-			s.draw_rect(cell,TEAL if i in [3,4] else BLUE)
-			if i==dial: s.draw_rect(cell.grow(1),CREAM,false,2)
-		label(s,"STEP DIAL",Rect2(148,340,102,14),11,TEAL)
-		hit(s,METER,"claw_step")
-	var action := "claw_confirm" if pending else ("claw_drop" if aim else ("claw_carry" if m.phase=="choice" else ""))
-	var cap := "DROP"
-	if pending: cap = {"claw_forfeit":"FORFEIT","claw_rock":"ROCK","claw_hold":"HOLD"}.get(m.prompt,"DROP")
-	elif m.phase=="choice": cap="CARRY"
+	countdown(s,int(state.countdown_seconds))
+	var action := "claw_confirm" if pending else "claw_drop" if aim and not leaning else ""
+	var cap := "FORFEIT" if pending else "DROP"
 	var center := PLUNGER.get_center()
 	deck_oval(s,center+Vector2(1,7),Vector2(25,17),INK)
 	deck_oval(s,center+Vector2(0,4),Vector2(24,16),BRASS)
@@ -691,12 +696,7 @@ static func controls(s, state: Dictionary, m: Dictionary, dial: int) -> void:
 	deck_oval(s,center-Vector2(0,1),Vector2(20,14),skin.cap if action!="" else skin.shadow)
 	label(s,cap,PLUNGER,12,CREAM)
 	hit(s,PLUNGER,action)
-	plate(s,Rect2(4,156,16,79),skin.shadow,skin.metal)
-	box(s,6,168,9,49,INK)
-	box(s,4,171,7,40,CHROME)
-	box(s,4,175,2,32,CREAM)
-	label(s,"ROCK",Rect2(1,221,23,12),8,CREAM)
-	if cheat and aim and m.prompt in ["","claw_rock"]: hit(s,TRAY,"claw_cancel" if pending else "claw_rock")
+	CheatArt.lean_handle(s,state,m,skin,cheat and aim)
 	plate(s,COIN,Color("#4d5155"),CHROME)
 	plate(s,Rect2(27,404,16,25),INK,BRASS)
 	box(s,33,407,4,17,CHROME)
@@ -706,18 +706,15 @@ static func controls(s, state: Dictionary, m: Dictionary, dial: int) -> void:
 	var coin_label := "PLAY" if m.phase == "idle" else "+1 PLAY"
 	if waiting > 0: coin_label = "%d QUEUED" % waiting
 	label(s,coin_label,Rect2(44,418,50,12),9,TEAL if waiting > 0 else CREAM)
-	if not pending and state.can_add_play: hit(s,COIN,"claw_play")
+	if not pending and not leaning and state.can_add_play: hit(s,COIN,"claw_play")
 	plate(s,Rect2(105,401,127,32),skin.shadow,skin.metal)
 	plate(s,Rect2(110,404,117,25),INK,CHROME)
 	for i in 3: box(s,114,406+i*3,109,2,BLUE.darkened(i*0.13))
 	label(s,"PRIZE RETURN",Rect2(111,414,115,14),10,CREAM)
-	plate(s,RELAY,skin.shadow,skin.metal)
-	box(s,247,408,17,18,INK)
-	s.draw_line(Vector2(255,424),Vector2(261 if m.armed else 250,408),CHROME,4)
-	label(s,"RELAY",Rect2(264,403,55,13),10,CREAM)
-	label(s,"ARMED" if m.armed else "OFF",Rect2(264,416,55,13),9,TEAL)
-	if cheat and ((aim and not pending) or m.phase=="choice") and m.prompt!="claw_forfeit":
-		hit(s,RELAY,"claw_cancel" if pending else ("claw_hold" if m.phase=="choice" else "claw_arm"))
+	CheatArt.relay_box(s,state,m,skin,cheat and gripped)
+	if cheat and gripped: hit(s,RELAY,"claw_hold")
+	# Letting go is quick, so any part of the cabinet will do.
+	if leaning: s.surface_add_exact_hit(Rect2(1,Cabinet.GLASS_TOP,412,392),"claw_rock",-1)
 	plate(s,EXIT,skin.shadow,skin.metal)
 	label(s,"CANCEL" if pending else "LEAVE",EXIT,12,CREAM)
 	hit(s,EXIT,"claw_cancel" if pending else "surface_back")
@@ -726,15 +723,9 @@ static func controls(s, state: Dictionary, m: Dictionary, dial: int) -> void:
 static func readout(s, state: Dictionary, m: Dictionary, now: int) -> void:
 	plate(s,Rect2(17,375,395,25),INK,BRASS)
 	var text := str(m.message)
-	if m.prompt in ["claw_rock","claw_hold"]:
-		var gaze_time := int(s.observer_clock.call()) if s.observer_clock.is_valid() else now
-		var seen := Observer.witnessed(state.room_observer,gaze_time)
-		var risk := int(state.risk_watched if seen else state.risk_away)
-		var direction: String = ["left","right","back","forward"][int(m.dir)]
-		text = ("%s • Heat %d to %d. " % ["Watching" if seen else "Looking away",state.shown_heat,risk]) + ("Rock "+direction+"?" if m.prompt=="claw_rock" else "Hold the relay?")
-		if risk==100: text += " Police at 100."
-	elif m.prompt=="claw_forfeit":
+	if m.prompt=="claw_forfeit":
 		text = "Forfeit this play and cancel queued plays?" if int(m.get("queued_plays",0)) > 0 else "Leave this paid play? Press FORFEIT to spend the $5 or CANCEL to stay."
+	elif Cheats.leaning(m): text="The prizes are sliding. Set it down before the red."
 	elif m.phase=="idle" and m.stock.is_empty(): text="All eligible prizes collected."
 	elif m.phase=="idle" and int(state.cash)<=5: text="A drop costs $5. You need more than $5 to play."
 	var lines := PackedStringArray([""])
@@ -743,7 +734,7 @@ static func readout(s, state: Dictionary, m: Dictionary, now: int) -> void:
 		if lines[last].length()+word.length()>60 and last<2: lines.append(word)
 		else: lines[last] += (" " if not lines[last].is_empty() else "")+word
 	var h := 23.0/lines.size()
-	for i in lines.size(): label(s,lines[i],Rect2(21,376+i*h,387,h),9 if lines.size()>2 else 11,CREAM if m.prompt!="" else TEAL)
+	for i in lines.size(): label(s,lines[i],Rect2(21,376+i*h,387,h),9 if lines.size()>2 else 11,CREAM if m.prompt!="" or Cheats.leaning(m) or Motion.relay_on(m) else TEAL)
 
 
 static func draw(s, state: Dictionary) -> bool:
@@ -760,11 +751,10 @@ static func draw(s, state: Dictionary) -> bool:
 	s.surface_still("trim",trim.bind(s,kind))
 	s.surface_still("tag",prize_tag.bind(s,m,target),target)
 	s.surface_still("shelf",control_shelf.bind(s,kind,CabinetSkin.palette(kind)))
-	var asking: bool = m.prompt in ["claw_rock","claw_hold"]
-	var dial := 0 if not asking else int(m.step) if int(m.get("step",-1))>=0 else floori(now/200.0)%8
-	s.surface_still("controls",controls.bind(s,state,m,dial),[dial,state.get("lever",Vector2.ZERO),state.countdown_seconds])
-	if asking: readout(s,state,m,now)
-	else: s.surface_still("readout",readout.bind(s,state,m,now))
+	var gripped := Cheats.gripped(m,now) and not Cheats.relay(m).has("dead")
+	s.surface_still("controls",controls.bind(s,state,m,gripped),[gripped,state.get("lever",Vector2.ZERO),state.countdown_seconds])
+	s.surface_still("readout",readout.bind(s,state,m,now))
+	CheatArt.overlay(s,state,m,now)
 	return true
 
 
