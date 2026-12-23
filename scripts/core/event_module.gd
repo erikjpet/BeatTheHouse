@@ -289,6 +289,11 @@ func _contextualized_choice(choice_data: Dictionary, run_state: RunState, enviro
 		if not delivery_summary.is_empty():
 			resolved["package_offer_terms"] = "%s\nOn delivery: %s" % [resolved["package_offer_terms"], delivery_summary]
 		resolved["crew_offer_clock"] = _crew_offer_clock
+	if get_id() == "pit_boss_heat_warning" and run_state != null and not run_state.pit_boss_watch_status().get("active", false):
+		# Rourke is elsewhere, so the player answers his note. Only the words change.
+		var note: Dictionary = resolved.get("note", {})
+		for key in ["label", "text"]:
+			resolved[key] = note.get(key, resolved.get(key, ""))
 	resolved = _traveler_context_choice(resolved, run_state)
 	resolved = _reputation_context_choice(resolved, environment)
 	resolved = CharacterChainModelScript.contextualize_choice(get_id(), resolved, run_state)

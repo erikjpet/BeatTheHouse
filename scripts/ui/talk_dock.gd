@@ -76,6 +76,9 @@ class PortraitModel:
 		queue_redraw()
 
 	func _draw() -> void:
+		if TalkDock.is_matchbook_speaker(speaker):
+			_draw_matchbook()
+			return
 		var portrait_count := clampi(int(speaker.get("portrait_count", 1)), 1, 3)
 		if portrait_count > 1:
 			_draw_speaker_group(portrait_count)
@@ -83,6 +86,40 @@ class PortraitModel:
 			_draw_faceless_silhouette()
 		else:
 			_draw_visible_speaker()
+
+	# Rourke is elsewhere. Show what he sent, open, with one match missing.
+	func _draw_matchbook() -> void:
+		var unit := minf(size.x / 56.0, size.y / 84.0)
+		var sway := 0.0 if reduce_motion else sin(animation_clock * 1.7)
+		var center := Vector2(size.x * 0.5, size.y - (36.0 - sway * 0.8) * unit)
+		draw_set_transform(center, -0.07 + sway * 0.012, Vector2.ONE * unit)
+		var outline := Color("#17151f")
+		var red := Color("#a3222f")
+		var gold := Color("#d9ab4e")
+		draw_rect(Rect2(-21, -43, 42, 74), outline)
+		draw_rect(Rect2(-19, -41, 38, 70), red)
+		draw_rect(Rect2(-19, -41, 38, 33), Color("#f1e3c4"))
+		draw_rect(Rect2(-19, -10, 38, 2), Color("#cfad7c"))
+		draw_rect(Rect2(-18, -8, 36, 17), Color("#39232a"))
+		for line in 4:
+			draw_rect(Rect2(-14, -35 + line * 6, [27, 24, 28, 9][line], 1.5), Color("#4a3b45"))
+		for stick in 6:
+			var x := -15.0 + stick * 5.4
+			if stick == 4:
+				draw_rect(Rect2(x, 6, 3, 4), Color("#dcc08c"))
+				continue
+			draw_rect(Rect2(x, -7, 3, 20), Color("#dcc08c"))
+			draw_rect(Rect2(x - 0.5, -7, 4, 5), Color("#df4140"))
+			draw_rect(Rect2(x, -7, 2, 1), Color("#ff9870"))
+		draw_rect(Rect2(-19, 9, 38, 20), red)
+		draw_rect(Rect2(-19, 9, 38, 2), Color("#cf3b46"))
+		draw_rect(Rect2(-19, 24, 38, 3), Color("#3a2a30"))
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(-7, 21), Vector2(-8, 13), Vector2(-3.5, 17), Vector2(0, 12),
+			Vector2(3.5, 17), Vector2(8, 13), Vector2(7, 21),
+		]), gold)
+		draw_rect(Rect2(-4, 25, 8, 1), Color("#c0afa1"))
+		draw_set_transform(Vector2.ZERO)
 
 	func _draw_visible_speaker() -> void:
 		var members: Array = speaker.get("members", []) if typeof(speaker.get("members", [])) == TYPE_ARRAY else []
@@ -705,6 +742,7 @@ func _build() -> void:
 	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel_content.add_child(stack)
 	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stack.minimum_size_changed.connect(_fit_rourke_message)
 
 	collapsed_button = FoundationWidgets.button("", Callable(self, "_toggle_expanded"))
 	collapsed_button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
@@ -832,11 +870,15 @@ func _render() -> void:
 		return
 	var speaker_name := _speaker_name()
 	var summary := str(option.get("summary", "")).strip_edges()
-	collapsed_button.text = "Talk to %s - %s%s" % [
-		speaker_name if not speaker_name.is_empty() else "Someone",
-		summary.left(52) if not summary.is_empty() else str(option.get("display_name", "Talk")),
-		"  +%d" % maxi(0, queue_count - 1) if queue_count > 1 else "",
-	]
+	if _is_matchbook():
+		collapsed_button.text = "Note from %s" % speaker_name
+	else:
+		collapsed_button.text = "Talk to %s - %s" % [
+			speaker_name if not speaker_name.is_empty() else "Someone",
+			summary.left(52) if not summary.is_empty() else str(option.get("display_name", "Talk")),
+		]
+	if queue_count > 1:
+		collapsed_button.text += "  +%d" % (queue_count - 1)
 	speaker_label.text = _speaker_display_name()
 	summary_label.text = str(option.get("display_name", "Talk"))
 	summary_label.visible = expanded
@@ -1010,12 +1052,12 @@ func _choice_column_count(choice_count: int) -> int:
 
 func _choice_layout_panel_width(choice_count: int) -> float:
 	var compact_layout := _compact_layout_enabled()
-	var portrait_width := SMALL_SCREEN_PORTRAIT_SIZE.x if compact_layout else minf(EXPANDED_PORTRAIT_SIZE.x, maxf(150.0, size.x * 0.18))
+	var portrait_width := _portrait_size().x
 	var desired_width := SMALL_SCREEN_PANEL_WIDTH if compact_layout else (EXPANDED_PANEL_WIDTH if choice_count > 1 else SINGLE_CHOICE_PANEL_WIDTH)
-	if not _package_offer_terms().is_empty() or _is_matchbook():
+	if not _package_offer_terms().is_empty() or _is_rourke_message():
 		desired_width = EXPANDED_PANEL_WIDTH
 	var minimum_panel_width := 160.0 if compact_layout else 280.0
-	var panel_available_width := maxf(minimum_panel_width, size.x - portrait_width - VIEWPORT_MARGIN.x * 2.0 + 12.0)
+	var panel_available_width := maxf(minimum_panel_width, size.x - portrait_width - VIEWPORT_MARGIN.x * 2.0 + _portrait_overlap())
 	return minf(desired_width, panel_available_width)
 
 
@@ -1299,8 +1341,22 @@ func _speaker_display_name() -> String:
 	return speaker_name if not speaker_name.is_empty() else "Unknown"
 
 
+static func is_matchbook_speaker(speaker: Dictionary) -> bool:
+	return str(speaker.get("voice_line_key", "")).begins_with("matchbook_")
+
+
 func _is_matchbook() -> bool:
-	return str(entry.get("speaker", {}).get("voice_line_key", "")).begins_with("matchbook_")
+	return is_matchbook_speaker(entry.get("speaker", {}))
+
+
+func _is_rourke_message() -> bool:
+	return _is_matchbook() or entry.get("event_id") == "pit_boss_heat_warning"
+
+
+func _fit_rourke_message() -> void:
+	# The signed note wraps after the panel gets its width, especially with touch controls.
+	if expanded and _is_rourke_message():
+		_position_panel()
 
 
 func _position_panel() -> void:
@@ -1344,32 +1400,38 @@ func _expanded_layout_rects(reserve_maximum_capacity: bool) -> Dictionary:
 	return _expanded_layout_rects_for(locked_layout_side, "bottom", reserve_maximum_capacity)
 
 
+func _portrait_overlap() -> float:
+	return 0.0 if _is_matchbook() else 12.0
+
+
+func _portrait_size() -> Vector2:
+	if _compact_layout_enabled():
+		return Vector2(112, 168) if _is_matchbook() else SMALL_SCREEN_PORTRAIT_SIZE
+	return Vector2(
+		minf(EXPANDED_PORTRAIT_SIZE.x, maxf(150.0, size.x * 0.18)),
+		minf(EXPANDED_PORTRAIT_SIZE.y, maxf(190.0, size.y * 0.44))
+	)
+
+
 func _expanded_layout_rects_for(side: String, _vertical: String, reserve_maximum_capacity: bool) -> Dictionary:
 	var compact_layout := _compact_layout_enabled()
 	var available_size := Vector2(
 		maxf(280.0, size.x - VIEWPORT_MARGIN.x * 2.0),
 		maxf(44.0, size.y - VIEWPORT_MARGIN.y * 2.0)
 	)
-	var portrait_size := SMALL_SCREEN_PORTRAIT_SIZE if compact_layout else Vector2(
-		minf(EXPANDED_PORTRAIT_SIZE.x, maxf(150.0, size.x * 0.18)),
-		minf(EXPANDED_PORTRAIT_SIZE.y, maxf(190.0, size.y * 0.44))
-	)
+	var portrait_size := _portrait_size()
 	var choice_count := MAX_CHOICES if reserve_maximum_capacity else _choices().size()
-	var desired_width := SMALL_SCREEN_PANEL_WIDTH if compact_layout else (EXPANDED_PANEL_WIDTH if reserve_maximum_capacity or choice_count > 1 else SINGLE_CHOICE_PANEL_WIDTH)
 	var has_package_terms := not _package_offer_terms().is_empty()
-	if has_package_terms or _is_matchbook():
-		desired_width = EXPANDED_PANEL_WIDTH
-	var portrait_x := VIEWPORT_MARGIN.x + 12.0
+	var overlap := _portrait_overlap()
+	var portrait_x := VIEWPORT_MARGIN.x + overlap
 	if side == "right":
-		portrait_x = maxf(VIEWPORT_MARGIN.x, size.x - portrait_size.x - VIEWPORT_MARGIN.x - 12.0)
+		portrait_x = maxf(VIEWPORT_MARGIN.x, size.x - portrait_size.x - VIEWPORT_MARGIN.x - overlap)
 	var portrait_y := maxf(VIEWPORT_MARGIN.y, size.y - portrait_size.y - VIEWPORT_MARGIN.y)
 	var portrait_rect := Rect2(
 		Vector2(portrait_x, portrait_y),
 		portrait_size
 	)
-	var minimum_panel_width := 160.0 if compact_layout else 280.0
-	var panel_available_width := maxf(minimum_panel_width, size.x - portrait_size.x - VIEWPORT_MARGIN.x * 2.0 + 12.0)
-	var panel_width := minf(desired_width, panel_available_width)
+	var panel_width := _choice_layout_panel_width(choice_count)
 	var choice_columns := (1 if compact_layout else 2) if reserve_maximum_capacity else _choice_column_count(choice_count)
 	var desired_height := EXPANDED_PANEL_BASE_HEIGHT
 	var choice_grid_height := _estimated_choice_grid_height(panel_width, choice_columns, reserve_maximum_capacity)
@@ -1378,6 +1440,9 @@ func _expanded_layout_rects_for(side: String, _vertical: String, reserve_maximum
 	desired_height += maxf(0.0, choice_grid_height - VisualStyle.TALK_CHOICE_HEIGHT)
 	var body_line_count := reserved_body_line_count if reserve_maximum_capacity else _estimated_body_line_count(panel_width)
 	desired_height += float(maxi(0, body_line_count - 2)) * EXPANDED_PANEL_EXTRA_BODY_LINE_HEIGHT
+	if expanded and _is_rourke_message():
+		var margins := panel.get_theme_stylebox("panel").get_minimum_size()
+		desired_height = maxf(desired_height, stack.get_combined_minimum_size().y + margins.y)
 	if int(option.get("sell_price", 0)) > 0:
 		desired_height += EXPANDED_PANEL_EXTRA_BODY_LINE_HEIGHT
 	var terms_height := 0.0
@@ -1387,9 +1452,9 @@ func _expanded_layout_rects_for(side: String, _vertical: String, reserve_maximum
 		terms_height = maxf(SmallScreenPolicyScript.CONTROL_TOUCH_TARGET_HEIGHT, minf(360.0, available_size.y - chrome_height))
 		desired_height = chrome_height + terms_height
 	var panel_size := Vector2(panel_width, minf(desired_height, available_size.y))
-	var panel_left := portrait_rect.position.x + portrait_size.x - 12.0
+	var panel_left := portrait_rect.position.x + portrait_size.x - overlap
 	if side == "right":
-		panel_left = portrait_rect.position.x - panel_size.x + 12.0
+		panel_left = portrait_rect.position.x - panel_size.x + overlap
 	panel_left = clampf(panel_left, VIEWPORT_MARGIN.x, maxf(VIEWPORT_MARGIN.x, size.x - panel_size.x - VIEWPORT_MARGIN.x))
 	var panel_y := maxf(VIEWPORT_MARGIN.y, size.y - panel_size.y - VIEWPORT_MARGIN.y)
 	var panel_rect := Rect2(Vector2(panel_left, panel_y), panel_size)
@@ -1494,8 +1559,8 @@ func _portrait_is_on_outer_edge() -> bool:
 	if portrait_panel == null or not portrait_panel.visible:
 		return true
 	var portrait_rect := portrait_panel.get_global_rect()
-	var left_edge := global_position.x + VIEWPORT_MARGIN.x + 12.0
-	var right_edge := global_position.x + size.x - VIEWPORT_MARGIN.x - 12.0
+	var left_edge := global_position.x + VIEWPORT_MARGIN.x + _portrait_overlap()
+	var right_edge := global_position.x + size.x - VIEWPORT_MARGIN.x - _portrait_overlap()
 	return absf(portrait_rect.position.x - left_edge) <= 1.0 if locked_layout_side == "left" else absf(portrait_rect.end.x - right_edge) <= 1.0
 
 

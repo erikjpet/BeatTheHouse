@@ -738,8 +738,12 @@ func pending_talk_entries() -> Array:
 		var entry := app.run_state.next_pending_talk_event()
 		if entry.is_empty():
 			break
+		# Capture the warning as it was at departure. Rourke may have moved since it queued.
+		var event_id := str(entry.get("event_id", ""))
+		if event_id == "pit_boss_heat_warning":
+			entry["speaker"] = event_talk_speaker(app.library.event(event_id).speaker, event_id)
 		entries.append(entry.duplicate(true))
-		app.run_state.complete_talk_event_resolution(str(entry.get("event_id", "")))
+		app.run_state.complete_talk_event_resolution(event_id)
 	return entries
 
 
@@ -837,6 +841,8 @@ func talk_ignore_message(entries: Array, reason: String) -> String:
 	if count <= 1:
 		var entry: Dictionary = entries[0] if count == 1 and typeof(entries[0]) == TYPE_DICTIONARY else {}
 		var speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
+		if TalkDock.is_matchbook_speaker(speaker):
+			return "Rourke's matchbook goes unanswered. Heat +%d." % total_heat
 		var speaker_name := str(speaker.get("name", speaker.get("role", "Someone"))).strip_edges()
 		if speaker_name.is_empty():
 			speaker_name = "Someone"
@@ -852,6 +858,8 @@ func _talk_ignore_heat(entry: Dictionary) -> int:
 
 func _talk_ignore_story_message(entry: Dictionary, reason: String) -> String:
 	var speaker: Dictionary = entry.get("speaker", {}) if typeof(entry.get("speaker", {})) == TYPE_DICTIONARY else {}
+	if TalkDock.is_matchbook_speaker(speaker):
+		return "You left Rourke's matchbook unanswered."
 	var speaker_name := str(speaker.get("name", speaker.get("role", "Someone"))).strip_edges()
 	if speaker_name.is_empty():
 		speaker_name = "Someone"

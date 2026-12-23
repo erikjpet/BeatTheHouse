@@ -671,6 +671,7 @@ func _check_rourke_warning(app: FoundationMain) -> String:
 	var run := app.run_state
 	var warning := app.library.event("pit_boss_heat_warning")
 	var context := {"trigger": "heat_threshold", "threshold": warning.trigger.level}
+	var in_person := []
 	for room in [RunState.GRAND_CASINO_ARCHETYPE_ID, "corner_store"]:
 		if not app.generator.travel_environment_result(run, room, true).get("ok", false):
 			return "Could not visit %s for the warning." % room
@@ -683,13 +684,27 @@ func _check_rourke_warning(app: FoundationMain) -> String:
 			if not speaker.get("environment_actor", false) or speaker.get("voice_line_key") != "heat_warning" \
 					or speaker.get("presentation") != "animated_character_model":
 				return "Rourke did not give the warning in person on his own floor."
+			in_person = app.talk_dock.option.choices
 			run.rourke_current_room = RunState.GRAND_CASINO_HIGH_LIMIT_ARCHETYPE_ID
 		app._refresh_talk_dock()
 		var note: Dictionary = app.talk_dock.entry.get("speaker", {})
 		if note.get("environment_actor", true) or note.get("role") != "pit_boss" or note.get("voice_line_key") != "matchbook_heat" \
 				or str(note.get("behavior", "")).is_empty() or str(note.get("voice_line", "")).is_empty():
 			return "Rourke did not send a signed matchbook to %s." % room
-		run.complete_talk_event_resolution(warning.id)
+		var replies: Array = app.talk_dock.option.choices
+		if replies.is_empty() or replies.size() != in_person.size():
+			return "Rourke's note in %s changed the number of replies." % room
+		for i in replies.size():
+			var reply: Dictionary = replies[i]
+			var spoken: Dictionary = in_person[i]
+			# The bluff's chance and both outcomes are part of its consequences.
+			if reply.id != spoken.id or reply.consequences != spoken.consequences or reply.check != spoken.check:
+				return "Rourke's note in %s changed the terms of %s." % [room, spoken.id]
+			if reply.label == spoken.label or reply.text == spoken.text:
+				return "Rourke's note in %s kept a face-to-face reply for %s." % [room, spoken.id]
+		var abandoned := app.talk_queue.pending_talk_entries()
+		if abandoned.size() != 1 or abandoned[0].speaker.voice_line_key != note.voice_line_key:
+			return "Leaving %s did not preserve the unanswered matchbook." % room
 		app._refresh_talk_dock()
 	return ""
 
