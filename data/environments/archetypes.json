@@ -1882,7 +1882,8 @@
         "objective_hint": "Better tables are provided. Heat comes too.",
         "layout": {
           "seeded_cabinets": true,
-          "game_spots": [[798, 176], [220, 202], [568, 202]],
+          "cabinet_draw_count": 3,
+          "game_spots": [[153, 258], [485, 332], [246, 258], [339, 258]],
           "event_spots": [[84, 86], [410, 96], [220, 300], [410, 300], [620, 300]],
           "service_spots": [[78, 220]],
           "lender_spots": [[790, 300], [84, 300]],
@@ -1914,9 +1915,9 @@
           "game_stake_ceiling_overrides": {"blackjack": 60},
           "cashout_tone": "private"
         },
-        "game_pool": ["slot", "blackjack", "video_poker", "coin_pusher", "claw_machine"],
+        "game_pool": ["slot", "blackjack", "video_poker", "coin_pusher"],
         "required_game_ids": ["blackjack"],
-        "game_count": [3, 3],
+        "game_count": [2, 4],
         "item_pool": [],
         "item_count": [0, 0],
         "event_pool": ["rowdy_regular", "machine_jam", "side_door", "heat_at_exit", "suspicious_patron", "rival_counter", "counter_payoff", "snitch_reputation", "the_collector", "lay_low_booth", "door_bribe", "lucky_streak_temptation", "crew_favor_delivery"],

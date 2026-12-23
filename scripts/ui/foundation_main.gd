@@ -3846,6 +3846,11 @@ func start_game_test_session(game_id: String, variant_id: String = "") -> Dictio
 func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) -> void:
 	if run_state == null:
 		return
+	if game_id == "slot":
+		const SANDWICH := "cumquat_sandwich"
+		run_state.add_item(SANDWICH)
+		run_state.set_active_item(SANDWICH)
+		return
 	if game_id == "blackjack" and run_state.narrative_flags.get("practice_duel", false):
 		var showdown := library.event(RunState.GRAND_CASINO_SHOWDOWN_EVENT_ID)
 		var config: Dictionary = showdown.payload.duel_terms

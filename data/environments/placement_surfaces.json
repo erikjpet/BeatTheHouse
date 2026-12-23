@@ -14125,6 +14125,35 @@
           "occupancy_required": false
         },
         {
+          "id": "fixed.game_floor_4",
+          "kind": "fixed",
+          "pos": [
+            339.0,
+            258.0
+          ],
+          "footprint_class": "floor_fixture",
+          "physical_role": "Casino cabinet",
+          "occupant_ids": [],
+          "runtime_reserve": false,
+          "reserve_reason": "",
+          "hit_rect": [
+            293.0,
+            194.0,
+            92.0,
+            64.0
+          ],
+          "label_anchor": [
+            339.0,
+            188.0
+          ],
+          "facing": "none",
+          "priority": 30,
+          "zone_id": "room",
+          "support_id": "floor",
+          "walk_lane_ids": [],
+          "occupancy_required": false
+        },
+        {
           "id": "fixed.lender_person_1",
           "kind": "fixed",
           "pos": [
@@ -15175,6 +15204,7 @@
         "game_spots:0": "fixed.game_floor_1",
         "game_spots:1": "fixed.game_floor_2",
         "game_spots:2": "fixed.game_floor_3",
+        "game_spots:3": "fixed.game_floor_4",
         "service_spots:0": "fixed.service_house_drink",
         "lender_spots:0": "fixed.lender_group_1",
         "lender_spots:1": "fixed.lender_person_1"

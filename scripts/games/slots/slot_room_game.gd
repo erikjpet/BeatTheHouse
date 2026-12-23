@@ -1,4 +1,4 @@
-extends GameModule
+extends "res://scripts/games/cabinet_room_source.gd"
 
 # Projects seeded Slot fixtures and room readouts.
 
@@ -119,7 +119,7 @@ func generate_environment_state(run_state: RunState, environment: Dictionary, rn
 func _generate_seeded_machine(run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
 	var environment_id := str(environment.get("id", "environment"))
 	var archetype_id := str(environment.get("archetype_id", environment.get("kind", "archetype")))
-	var stream_key := "slot_machine:%s:%s:%s" % [get_id(), environment_id, archetype_id]
+	var stream_key := "slot_machine:%s:%s:%s" % [_cabinet_state_key(environment), environment_id, archetype_id]
 	var generation_rng: RngStream = run_state.create_rng(stream_key) if run_state != null else rng.fork(stream_key)
 	return generator.generate_machine(generation_rng, definition)
 
@@ -137,7 +137,9 @@ func practice_variants() -> Dictionary:
 	return choices
 
 
-func generate_environment_fixture_states(_run_state: RunState, environment: Dictionary, rng: RngStream, fixture_count: int) -> Dictionary:
+func generate_environment_fixture_states(run_state: RunState, environment: Dictionary, rng: RngStream, fixture_count: int) -> Dictionary:
+	if environment.get("layout", {}).has("cabinet_order"):
+		return super.generate_environment_fixture_states(run_state, environment, rng, fixture_count)
 	var local_flags: Dictionary = environment.get("local_narrative_flags", {}) if typeof(environment.get("local_narrative_flags", {})) == TYPE_DICTIONARY else {}
 	var supported_room := str(environment.get("archetype_id", "")) == RunState.GRAND_CASINO_ARCHETYPE_ID \
 			or bool(local_flags.get("practice_session", false))
@@ -157,17 +159,7 @@ func generate_environment_fixture_states(_run_state: RunState, environment: Dict
 
 
 func _machine_state_key(environment: Dictionary) -> String:
-	var default_key := get_id()
-	var transient_key := transient_state_key_context()
-	if transient_key == default_key or transient_key.begins_with("%s:" % default_key):
-		return transient_key
-	var active_keys_value: Variant = environment.get("active_game_state_keys", {})
-	if typeof(active_keys_value) != TYPE_DICTIONARY:
-		return default_key
-	var active_key := str((active_keys_value as Dictionary).get(default_key, default_key)).strip_edges()
-	if active_key == default_key or active_key.begins_with("%s:" % default_key):
-		return active_key
-	return default_key
+	return _cabinet_state_key(environment)
 
 
 func _read_machine(environment: Dictionary) -> Dictionary:

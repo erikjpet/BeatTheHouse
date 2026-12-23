@@ -1,4 +1,4 @@
-extends GameModule
+extends "res://scripts/games/cabinet_room_source.gd"
 
 
 const STATE_SCHEMA := "video_poker_machine_state"
@@ -294,7 +294,8 @@ func environment_object_state(run_state: RunState, environment: Dictionary) -> D
 
 func _machine_state(run_state: RunState, environment: Dictionary) -> Dictionary:
 	var game_states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
-	var state: Dictionary = game_states.get(get_id(), {}) if typeof(game_states.get(get_id(), {})) == TYPE_DICTIONARY else {}
+	var key := _cabinet_state_key(environment)
+	var state: Dictionary = game_states.get(key, {}) if typeof(game_states.get(key, {})) == TYPE_DICTIONARY else {}
 	if state.is_empty():
 		state = _fallback_state(run_state, environment)
 	if _state_is_current(state):

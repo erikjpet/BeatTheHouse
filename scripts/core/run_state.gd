@@ -5563,11 +5563,16 @@ func has_pending_paid_game_resolution() -> bool:
 
 func has_pending_coin_pusher_resolution() -> bool:
 	var states: Dictionary = current_environment.get("game_states", {}) if typeof(current_environment.get("game_states", {})) == TYPE_DICTIONARY else {}
-	var machine: Dictionary = states.get("coin_pusher", {}) if typeof(states.get("coin_pusher", {})) == TYPE_DICTIONARY else {}
-	if str(machine.get("schema", "")) != "coin_pusher_discrete_pile":
-		return false
-	return typeof(machine.get("paid_drop_pending")) == TYPE_BOOL and bool(machine.get("paid_drop_pending", false)) and int(machine.get("total_cost", 0)) > 0 \
-		or int(machine.get("tray_value", 0)) > 0
+	for key in states:
+		if key != "coin_pusher" and not str(key).begins_with("coin_pusher:"):
+			continue
+		var machine: Variant = states[key]
+		if machine is not Dictionary or machine.get("schema") != "coin_pusher_discrete_pile":
+			continue
+		if (typeof(machine.get("paid_drop_pending")) == TYPE_BOOL and bool(machine["paid_drop_pending"]) and int(machine.get("total_cost", 0)) > 0) \
+				or int(machine.get("tray_value", 0)) > 0:
+			return true
+	return false
 
 
 static func pull_tab_ticket_resolution_pending(ticket_state: Dictionary) -> bool:

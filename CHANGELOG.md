@@ -15,9 +15,13 @@ All notable public release changes for Beat the House are recorded here.
 - Hold a ticket’s foil up at Vince’s table to see one spot. If his light finds you, you buy it for one and a half times the price.
 - Hold the Claw Machine’s relay for a full grip, or lean on the cabinet until the prizes slide down the chute. Let the breaker trip or the alarm ring and the play is over. A camera now watches the Coin Pusher’s Nudge button.
 
+- Slots practice starts with a reusable Cumquat Sandwich equipped. Each use guarantees a bonus on your next paid spin.
+
 - Watch the symbols roll past and press Spin again to land the reels sooner. Stop works mid-spin. Buffalo free spins and Coin Link have their own Auto control.
 
 - Pull-tab dispensers keep the top prize a surprise until you open the ticket.
+
+- The Punchline’s wider basement gives blackjack its own space. Each run fills three cabinets with Slots, Video Poker or Coin Pusher. You can find a pair or even three of a kind, and each machine keeps its own progress.
 
 - Pan across The Punchline to find the Swap Table, play downstairs in the Hidden Casino or join Rook in the Crew Back Room. All three rooms now share the Dive Bar’s scale, with animated props and separate character models.
 

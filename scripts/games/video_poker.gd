@@ -508,9 +508,7 @@ func restored_surface_ui_state(run_state: RunState, environment: Dictionary) -> 
 func _restored_settled_wager_ui_state(run_state: RunState, environment: Dictionary, machine: Dictionary) -> Dictionary:
 	if run_state == null:
 		return {}
-	var state_key := transient_state_key_context()
-	if state_key != get_id() and not state_key.begins_with("%s:" % get_id()):
-		state_key = get_id()
+	var state_key := _cabinet_state_key(environment)
 	var binding := RunState.action_authority_table_binding(state_key, environment)
 	# Validate the complete ledger here; never promote caller UI or write authority state.
 	var ledger := ActionAuthorityScript.validate_persisted_ledger(machine.get(ActionAuthorityScript.LEDGER_KEY, {}), binding)
@@ -1219,7 +1217,7 @@ func _update_environment_table(environment: Dictionary, state: Dictionary) -> vo
 func _update_environment_state(environment: Dictionary, state: Dictionary) -> void:
 	var game_states: Dictionary = environment.get("game_states", {}) if typeof(environment.get("game_states", {})) == TYPE_DICTIONARY else {}
 	var writable_states := game_states.duplicate(false)
-	writable_states[get_id()] = state
+	writable_states[_cabinet_state_key(environment)] = state
 	environment["game_states"] = writable_states
 
 
@@ -2738,7 +2736,7 @@ func _build_result(action_id: String, action_kind: String, stake: int, bankroll_
 	deltas["story_log"] = [story_entry]
 	deltas["messages"] = [message]
 	deltas["ended"] = ended
-	return GameModule.build_action_result({
+	var result := GameModule.build_action_result({
 		"ok": true,
 		"type": "game_action",
 		"source_id": get_id(),
@@ -2754,6 +2752,7 @@ func _build_result(action_id: String, action_kind: String, stake: int, bankroll_
 		"environment_archetype_id": environment.get("archetype_id", ""),
 		"message": message,
 	})
+	return _cabinet_result(result, environment)
 
 
 func _index_array(value: Variant) -> Array:

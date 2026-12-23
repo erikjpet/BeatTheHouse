@@ -664,7 +664,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		_schedule_bonus_auto(bonus_machine, _ui_state, run_state)
 		_write_owned_machine(environment, bonus_machine)
 		var bonus_result_value: Variant = bonus_resolved.get("result", {})
-		return bonus_result_value as Dictionary if typeof(bonus_result_value) == TYPE_DICTIONARY else {}
+		return _cabinet_result(bonus_result_value, environment) if bonus_result_value is Dictionary else {}
 	if normalized_action == Plug.ID:
 		return _resolve_plug(machine, run_state, environment, _ui_state)
 	if not Plug.live(machine).is_empty():
@@ -701,7 +701,7 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 	_schedule_bonus_auto(resolved_machine, _ui_state, run_state)
 	_write_owned_machine(environment, resolved_machine)
 	var result_value: Variant = resolved.get("result", {})
-	return result_value as Dictionary if typeof(result_value) == TYPE_DICTIONARY else {}
+	return _cabinet_result(result_value, environment) if result_value is Dictionary else {}
 
 
 func _spin_item_effects(run_state: RunState, machine: Dictionary) -> Dictionary:
@@ -1293,12 +1293,14 @@ func _arm_cumquat_sandwich(machine: Dictionary, environment: Dictionary) -> Dict
 	item_state["cumquat_force_bonus_item_id"] = CUMQUAT_SANDWICH_ITEM_ID
 	machine["slot_item_state"] = item_state
 	_write_machine(environment, machine)
+	var practice: bool = environment.get("id") == "practice_slot" \
+		and bool(environment.get("local_narrative_flags", {}).get("practice_session", false))
 	return _slot_active_item_result(
 		CUMQUAT_SANDWICH_ITEM_ID,
 		"arm_cumquat_sandwich",
-		"The next slot spin forces a bonus.",
+		"Bonus on the next paid spin. You can reuse the sandwich in practice." if practice else "The next slot spin forces a bonus.",
 		environment,
-		[CUMQUAT_SANDWICH_ITEM_ID],
+		[] if practice else [CUMQUAT_SANDWICH_ITEM_ID],
 		0
 	)
 

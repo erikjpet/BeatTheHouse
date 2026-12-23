@@ -83,27 +83,24 @@ func _run() -> void:
 
 
 func _check_room_game_pools(library: ContentLibrary) -> void:
+	_check_punchline_cabinets(library)
 	var venues := {
 		"corner_store": [], "gas_station_casino": ["scratch_tickets", "pull_tabs"],
-		"small_underground_casino": ["blackjack"], "kitty_cat_lounge": ["roulette", "bar_dice"],
+		"kitty_cat_lounge": ["roulette", "bar_dice"],
 		"delta_queen": ["blackjack", "roulette"], "beach": [], "pawn_shop": [],
 	}
 	for venue: String in venues:
 		var archetype := library.environment_archetype(venue)
 		var examples := {}
-		var two_cabinets := venue in ["gas_station_casino", "small_underground_casino"]
+		var two_cabinets := venue == "gas_station_casino"
 		for number in range(1, 49):
 			var seed_text := "CABINET-ROW-%d" % number
 			var challenge := RunState.standard_challenge(seed_text)
 			var rng := RngStream.new()
 			rng.configure(number)
-			var room: EnvironmentInstance
-			if venue == "small_underground_casino":
-				room = EnvironmentInstance.from_archetype_layer(archetype, "casino", 0, rng, library, challenge)
-			else:
-				room = EnvironmentInstance.from_archetype(archetype, 0, rng, library, challenge)
-				var scout := EnvironmentInstance.travel_preview_from_archetype(archetype, 2, rng.fork("another route"), library, challenge)
-				check(scout.game_ids == room.game_ids, "Scouting and another arrival route agree for " + venue)
+			var room := EnvironmentInstance.from_archetype(archetype, 0, rng, library, challenge)
+			var scout := EnvironmentInstance.travel_preview_from_archetype(archetype, 2, rng.fork("another route"), library, challenge)
+			check(scout.game_ids == room.game_ids, "Scouting and another arrival route agree for " + venue)
 			if venue == "beach" and room.game_ids.has("claw_machine"):
 				var run := RunState.new()
 				run.start_new(seed_text)
@@ -121,8 +118,7 @@ func _check_room_game_pools(library: ContentLibrary) -> void:
 			check(cabinets.size() == (2 if two_cabinets else 1), venue + " fills its cabinet positions")
 			var bindings: Dictionary = room.layout.get("slot_bindings", {})
 			var taken := {}
-			var floor_id := "small_underground_casino:casino" if venue == "small_underground_casino" else venue
-			var allowed_mounts: Array = EnvironmentPlacement.CABINET_SLOTS[floor_id]
+			var allowed_mounts: Array = EnvironmentPlacement.CABINET_SLOTS[venue]
 			for id: String in cabinets:
 				var mount: String = bindings.get("game:" + id, {}).get("slot_id", "")
 				check(allowed_mounts.has(mount) and not taken.has(mount), venue + " gives each game its own physical cabinet")
@@ -144,6 +140,41 @@ func _check_room_game_pools(library: ContentLibrary) -> void:
 	var empty_room := EnvironmentInstance.travel_preview_from_archetype(store, 0, rng, library, no_games)
 	var scout := RunState.new().travel_route_preview({}, store, empty_room, true)
 	check(empty_room.game_ids.is_empty() and scout.game_ids.is_empty(), "A full scout respects disabled cabinet packs")
+
+
+func _check_punchline_cabinets(library: ContentLibrary) -> void:
+	var venue := library.environment_archetype("small_underground_casino")
+	var generator := RunGenerator.new(library)
+	var examples := {}
+	# Standard runs covering a mixed row, a pair and a triple of each game.
+	for number in [1, 2, 3, 12, 58]:
+		var run := RunState.new()
+		run.start_new("CABINET-ROW-%d" % number)
+		var room := EnvironmentInstance.from_archetype_layer(venue, "casino", 0, run.create_rng("arrival"), library, run.challenge_config)
+		var order: Array = room.layout.get("cabinet_order", [])
+		var replay := EnvironmentInstance.from_archetype_layer(venue, "casino", 2, run.create_rng("another route"), library, run.challenge_config)
+		check(replay.layout.get("cabinet_order") == order, "The same seed keeps the same Punchline cabinets across routes")
+		var environment := room.to_dict()
+		var states := generator._generated_game_states(run, environment, run.create_rng("games"))
+		var remaining := order.duplicate()
+		var playable := {}
+		for row: Dictionary in EnvironmentInstance.active_object_manifest_rows(environment):
+			if row.object_type != "game":
+				continue
+			var key := str(row.object_id).trim_prefix("game:")
+			var state: Dictionary = states.get(key, {})
+			check(row.action_ids.has(row.object_id) and not state.is_empty(), "Missing game action or state for " + key)
+			for other: Dictionary in playable.values():
+				check(not is_same(state, other), "Shared game state for " + key)
+			playable[key] = state
+			if key != "blackjack":
+				var game_id := key.get_slice(":", 0)
+				check(game_id in ["slot", "video_poker", "coin_pusher"], "Unexpected Punchline cabinet: " + game_id)
+				remaining.erase(game_id)
+		check(order.size() == 3 and remaining.is_empty() and playable.size() == 4 and playable.has("blackjack"),
+			"The Punchline needs three playable cabinets and one blackjack table")
+		examples[room.game_ids.size() - 1] = true
+	check(examples.size() == 3, "Punchline seeds allow triples, pairs and three different games")
 
 
 func _press_menu_button(app, node_name: String) -> bool:

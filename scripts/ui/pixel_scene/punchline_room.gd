@@ -6,11 +6,26 @@ const Motion := preload("res://scripts/ui/pixel_scene/punchline_motion.gd")
 const SCALE := 430.0 / 720.0
 const ROOMS := ["punchline_club", "small_underground_casino", "punchline_back_room"]
 const SWAP_TABLE := Rect2(Vector2(88, 324) * SCALE, Vector2(300, 180) * SCALE)
-const SWAP_ARROW := Rect2(Vector2(857, 608) * SCALE, Vector2(160, 35) * SCALE)
+const SWAP_ARROW := Rect2(Vector2(870, 567) * SCALE, Vector2(160, 37) * SCALE)
+
+# Visible surfaces in art pixels, relative to the first sprite's center.
+# Keep the full model available for clicks, including legs and transparent padding.
+const GUIDE_SURFACES := {
+	"travel:leave": Rect2(-68, -18, 136, 36),
+	"environment_layer:ambient": Rect2(-17, -39, 46, 90),
+	"event:crew_rook_ride": Rect2(-21, -25, 42, 50),
+	"event:crew_practice_rig": Rect2(-108, -49, 216, 62),
+	"event:crew_planning_table": Rect2(-126, -77, 252, 73),
+	"event:crew_mags_bench": Rect2(-86, -54, 172, 49),
+	"event:numbers_desk": Rect2(-115, -49, 230, 60),
+	"game:crew_draw_poker": Rect2(-118, -65, 236, 56),
+	"game:blackjack": Rect2(-118, -65, 236, 56),
+}
 
 var art_origin: Vector2
 var board_size: Vector2
 var slot_offset: Vector2
+var slot_spacing := Vector2.ONE
 var dragging := false
 var center_stage_on_arrival := false
 var art_key: String
@@ -27,9 +42,15 @@ var clock := 0.0
 
 func _init(key: String) -> void:
 	art_key = key
-	art_origin = Vector2(528, 0) if key == "punchline_club" else Vector2.ZERO
+	art_origin = Vector2(528, 0) if key in ["punchline_club", "small_underground_casino"] else Vector2.ZERO
 	board_size = (Vector2(1935, 720) + art_origin) * SCALE
-	slot_offset = (Vector2(214, 0) + art_origin) * SCALE
+	slot_offset = Vector2(214, 0) * SCALE
+	if key == "small_underground_casino":
+		# The arcade occupies the extension. Spread the anchor points across
+		# it without stretching the furniture, characters or touch targets.
+		slot_spacing.x += art_origin.x * SCALE / 900.0
+	else:
+		slot_offset += art_origin * SCALE
 	var rooms: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(INDEX))
 	var room: Dictionary = rooms[key]
 	atlas = load("res://assets/art/environments/%s.png" % room.sheet)
@@ -56,8 +77,16 @@ func _init(key: String) -> void:
 			scenery.append(sprite)
 
 
-# Each machine has different padding below its feet. Both positions share
-# the same kickplate, including when a seed reverses the cabinets.
+func model_rect(authored: Rect2) -> Rect2:
+	var center := slot_offset + authored.get_center() * slot_spacing
+	return Rect2(center - authored.size * 0.5, authored.size)
+
+
+func placement_point(point: Vector2) -> Vector2:
+	return (point - slot_offset) / slot_spacing
+
+
+# Account for padding below each model so every cabinet sits on the same baseline.
 func cabinet_rect(prop: String, slot: Rect2, scale: float) -> Rect2:
 	var model: Vector2
 	var lift := 0.0
@@ -99,24 +128,37 @@ func draw_foreground(canvas: PaintLayers) -> void:
 		_draw_fixed(canvas, sprite)
 
 
-func draw_fixture(canvas: PaintLayers, id: String, rect: Rect2, seconds: float, focused: bool) -> bool:
-	if not fixtures.has(id):
-		return false
-	# Slot editing, alternate layouts and small-screen hit padding must move
-	# the painted prop together with its guide. The first layer owns the pivot.
-	var sprites: Array = fixtures[id]
-	var body: Rect2 = sprites[0].bounds
-	var ratio := minf(rect.size.x / body.size.x, rect.size.y / body.size.y)
+func _fixture_scale(id: String, rect: Rect2, body: Rect2) -> float:
 	# Door jambs and lintels extend vertically beyond the handle's hit region.
 	if id.begins_with("environment_layer:") and id != "environment_layer:ambient":
-		ratio = rect.size.y / (72.0 / SCALE)
+		return rect.size.y / (72.0 / SCALE)
 	elif id in ["game:crew_draw_poker", "game:blackjack"]:
 		# Both table guides are 96 units high. Preserve the full art, including
 		# the rail and feet outside the guide, so it lines up with the seats.
-		ratio = SCALE * rect.size.y / 96.0
+		return SCALE * rect.size.y / 96.0
 	elif id == "event:crew_rook_ride":
 		# The guide includes grab padding above and below the small key hook.
-		ratio = SCALE * rect.size.y / 64.0
+		return SCALE * rect.size.y / 64.0
+	return minf(rect.size.x / body.size.x, rect.size.y / body.size.y)
+
+
+func guide_bounds(id: String, rect: Rect2) -> Rect2:
+	var surface: Rect2 = GUIDE_SURFACES.get(id, Rect2())
+	if id == "event:side_door":
+		# The upstairs knocker sits higher in its frame than the downstairs bell.
+		surface = Rect2(-26, -42, 52, 60) if art_key == "punchline_club" else Rect2(-30, -27, 60, 50)
+	if not surface.has_area() or not fixtures.has(id):
+		return Rect2()
+	var scale := _fixture_scale(id, rect, fixtures[id][0].bounds)
+	return Rect2(rect.get_center() + surface.position * scale, surface.size * scale)
+
+
+func draw_fixture(canvas: PaintLayers, id: String, rect: Rect2, seconds: float, focused: bool) -> bool:
+	if not fixtures.has(id):
+		return false
+	var sprites: Array = fixtures[id]
+	var body: Rect2 = sprites[0].bounds
+	var ratio := _fixture_scale(id, rect, body)
 	for sprite: Dictionary in sprites:
 		var bounds: Rect2 = sprite.bounds
 		var target := Rect2(rect.get_center() + (bounds.position - body.get_center()) * ratio, bounds.size * ratio)
