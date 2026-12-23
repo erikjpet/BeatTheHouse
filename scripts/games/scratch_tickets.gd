@@ -1195,7 +1195,10 @@ func _draw_ticket(surface, state: Dictionary, render_context: Dictionary = {}) -
 		BackgroundRendererScript.draw(surface, ticket, art_frame)
 		MatRenderer.ItemArt.Finish.ticket(surface,ticket,art_frame,state.get("scratch_reduce_motion",false))
 		if layer_count >= 2:
-			IconRendererScript.draw(surface, ticket, art_frame), [art_frame, layer_count, surface.surface_state_stamp("scratch_ticket")])
+			IconRendererScript.draw(surface, ticket, art_frame), [art_frame, layer_count, ticket.get("id"),
+			ticket.get("type_id"), Trade.Edition.of(ticket), ticket.get("foil"), ticket.get("serial"),
+			ticket.get("face"), ticket.get("spots"), ticket.get("result_ready"), ticket.get("payout"),
+			state.get("scratch_reduce_motion", false)])
 	if layer_count >= 3:
 		_foil_renderer.draw(surface, ticket, art_frame, state)
 	if state.get("scratch_single_focus",false) and render_rect == active_ticket_rect:

@@ -229,6 +229,7 @@ var browse_center := Vector3.ZERO
 var browse_span := 0.0
 var start_span := 0.0
 var start_center := Vector3.ZERO
+var _browse_ride_restore_pending := false
 var train_cars: Array[MeshInstance3D] = []
 var railway := Curve3D.new()
 var rail_ends := PackedVector3Array()
@@ -236,6 +237,7 @@ var rail_distance := 0.0
 
 
 func _ready() -> void:
+	visibility_changed.connect(_restore_browse_view_after_ride)
 	for i in PIN_ARCHETYPES.size():
 		var symbol := AtlasTexture.new()
 		symbol.atlas = PIN_SHEET
@@ -1672,5 +1674,13 @@ func finish_ride() -> void:
 	span = browse_span
 	_stop_framing()
 	view_key = ""
-	_on_city_resize()
+	_browse_ride_restore_pending = true
+	_restore_browse_view_after_ride()
+
+
+func _restore_browse_view_after_ride() -> void:
+	# The exterior shot still covers the map. Restore its viewport when it is next opened.
+	if _browse_ride_restore_pending and is_visible_in_tree() and trip_elapsed < 0:
+		_browse_ride_restore_pending = false
+		_on_city_resize()
 	_apply_snapshot()
