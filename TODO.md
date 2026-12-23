@@ -80,6 +80,8 @@ Include the in-game steps and what the player sees.
   Forced shutdown can log a worker cleanup error after travel and Continue have finished.
 - Smooth out Windows pauses on Craps throws and payouts.
   The profiler requests a missing roll sound. Playable Practice throws use separate cues.
+- Lower the Web game’s memory use for phones. The title screen holds about 600 MB, mostly game
+  code that loads up front. Load a game’s code when the player first opens it.
 - Fix Gold Card solver routes that stall on Linda’s final tier with small recovery wagers.
 
 ### Player sessions
