@@ -1717,8 +1717,15 @@ func _travel(app) -> String:
 		return "The city ride did not begin before destination preparation."
 	if not staged_departure:
 		return "The browser route did not prepare the destination across frames."
+	var clip = app.travel_cinematic_overlay
+	var preparing_audio: Callable = clip.preparing_audio
+	clip.preparing_audio = func() -> bool: return true
+	while not app.travel_destination_preparation.get("ready", false) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	if clip.phase != "at_curb" or not app._travel_destination_preparation_ready_for_acknowledgement():
+		return "Pending Web audio must hold the fade without blocking acknowledgement of a ready room."
+	clip.preparing_audio = preparing_audio
 	while app.travel_presentation_active and Time.get_ticks_msec() < deadline:
-		var clip = app.travel_cinematic_overlay
 		if clip.phase == "arrival_handoff":
 			if not app.travel_destination_preparation.get("ready", false):
 				return "The arrival started while the destination room was still being built."
