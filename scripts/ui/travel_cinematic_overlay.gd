@@ -332,7 +332,9 @@ func departure_pending() -> bool:
 
 
 func street_ride_in_motion() -> bool:
-	return _city_ride_start_frame >= 0 or _city_picture.visible
+	# At the curb the city is still on screen, but the camera has stopped.
+	# Let the host finish the trip before the first frame of the crossfade.
+	return _city_ride_start_frame >= 0 or (_city_picture.visible and phase != "at_curb")
 
 
 func _configure_arrival_art() -> void:
@@ -432,6 +434,8 @@ func advance_presentation(delta: float) -> void:
 			queue_redraw()
 			return
 		_city_ride_finished = true
+		phase = "at_curb"
+		_details.text = "%s  ·  Arriving at %s" % [_journey_detail_text, _scene["destination_label"]]
 		queue_redraw()
 	if not _arrival_art_loaded:
 		if not poll_departure_art():
@@ -440,11 +444,21 @@ func advance_presentation(delta: float) -> void:
 		if _static:
 			skip_to_receipt()
 			return
+		# Draw the first pose under the opaque city so texture uploads and
+		# first-use shader work cannot eat into the fade.
+		if _city_picture.visible:
+			elapsed = _arrival_cue()
+		_update_scene_views()
+		queue_redraw()
+		return
+	if phase == "at_curb" or elapsed == 0.0:
+		if _departure_pending or (completion_ready.is_valid() and not completion_ready.call()):
+			queue_redraw()
+			return
 	if _city_picture.visible:
 		_advance_arrival_handoff(delta)
 		return
-	var end_time := ArrivalTimelineScript.DOOR_REACH_SECONDS - 0.05 if _departure_pending else DURATION_SECONDS
-	elapsed = minf(end_time, elapsed + maxf(0.0, delta))
+	elapsed = minf(DURATION_SECONDS, elapsed + maxf(0.0, delta))
 	if elapsed >= DURATION_SECONDS:
 		skip_to_receipt()
 		return
@@ -480,7 +494,6 @@ func _start_city_ride() -> Texture2D:
 
 func _advance_arrival_handoff(delta: float) -> void:
 	if _arrival_handoff_elapsed < 0.0:
-		elapsed = _arrival_cue()
 		_city_arrival_progress_start = float(_choreography()["arrival_progress"])
 		_arrival_handoff_elapsed = 0.0
 		_details.text = _journey_detail_text
@@ -696,7 +709,7 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK if _high_contrast else INK)
 	if _stage.size.x <= 0:
 		return
-	if _arrival_art_loaded and (not _city_picture.visible or _arrival_handoff_elapsed >= 0.0) and _backdrop != null:
+	if _arrival_art_loaded and _backdrop != null:
 		_draw_environment_layer(_backdrop, _choreography())
 	else:
 		draw_rect(_stage, Color("#18212d"))
@@ -705,7 +718,11 @@ func _draw() -> void:
 	var progress := _journey_progress()
 	var line_y := _stage.end.y + 12.0
 	draw_line(Vector2(_stage.position.x, line_y), Vector2(_stage.end.x, line_y), Color("#243540"), 3.0)
-	draw_line(Vector2(_stage.position.x, line_y), Vector2(_stage.position.x + _stage.size.x * progress, line_y), CYAN, 3.0)
+	var tip := Vector2(_stage.position.x + _stage.size.x * progress, line_y)
+	draw_line(Vector2(_stage.position.x, line_y), tip, CYAN, 3.0)
+	if phase == "at_curb":
+		# Keep the stop visibly live without inventing progress on slower devices.
+		draw_circle(tip, 5.0 + 1.5 * sin(Time.get_ticks_msec() * 0.008), CYAN)
 
 
 func _journey_progress() -> float:
@@ -746,7 +763,7 @@ func _world_point(uv: Vector2, choreography: Dictionary) -> Vector2:
 func _update_scene_views() -> void:
 	if _vehicle_view == null or _stage.size.x <= 0 or _stage.size.y <= 0:
 		return
-	if not _arrival_art_loaded or (_city_picture.visible and _arrival_handoff_elapsed < 0.0):
+	if not _arrival_art_loaded:
 		for view in [_main_scene_view, _vehicle_view, _entrance_back, _entrance_front, _avatar_clip, _stage_tint]:
 			view.hide()
 		return

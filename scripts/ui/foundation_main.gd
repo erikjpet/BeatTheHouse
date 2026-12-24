@@ -784,8 +784,7 @@ func _process(delta: float) -> void:
 		return
 	if not _pending_player_map_travel.is_empty() and travel_transition.should_use_atomic_web_travel_transition() \
 			and is_instance_valid(travel_cinematic_overlay) and travel_cinematic_overlay.street_ride_in_motion():
-		# The 2D arrival can cover room setup. Keep Web's single thread
-		# available for rendering the moving street shot.
+		# Use the stop at the curb for single-threaded destination setup.
 		return
 	if OS.has_feature("web") and current_screen == SCREEN_START:
 		run_start.advance_web_content_warmup()
@@ -2240,8 +2239,9 @@ func _refresh_after_atomic_travel(expected_run: RunState, journey_id: String, pr
 
 
 func _travel_destination_preparation_ready_for_acknowledgement() -> bool:
+	# Atomic travel requests the room refresh on the next frame. A queued
+	# preparation still owns the transition until it publishes the room.
 	return not room_catalog.travel_destination_preparation_is_current() \
-		or not bool(travel_destination_preparation.get("requested", false)) \
 		or bool(travel_destination_preparation.get("ready", false))
 
 

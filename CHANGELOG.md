@@ -4,6 +4,8 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- Travel now finishes setting up the room at the curb so the fade, drop-off and walk to the door can play smoothly.
+
 - Every cheat is now something you do with your own hands, and all of them are open from the start. A dealer’s light or a camera’s neon laser sweeps the table. Move while it looks away and the cheat is clean. Get caught in it and the Heat doubles.
 - Your bet sits on the felt with arrows beside it. Set it before the deal, then slip chips on or off in Blackjack while the dealer looks away. The count shows how your bet should move.
 - Card tables shuffle where you can see it. Nick a high card in Baccarat or Back-Room Hold’em and you will know its back in the shoe, in the shuffle and in someone else’s hand. In Baccarat, follow the last hands through the packs and cut them to the front.
