@@ -1683,4 +1683,4 @@ func _restore_browse_view_after_ride() -> void:
 	if _browse_ride_restore_pending and is_visible_in_tree() and trip_elapsed < 0:
 		_browse_ride_restore_pending = false
 		_on_city_resize()
-	_apply_snapshot()
+		_apply_snapshot()

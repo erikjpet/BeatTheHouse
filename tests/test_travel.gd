@@ -1513,8 +1513,15 @@ func _check_map_button_midnight_travel(app: CabinetEntryHost, web_runtime: bool)
 	app.world_map_confirm_button.pressed.emit()
 	var deadline := Time.get_ticks_msec() + 15000
 	var used_native_thread := false
+	var skipped_departure := false
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
+		if web_runtime and not skipped_departure and is_instance_valid(app.travel_cinematic_overlay) \
+				and app.travel_cinematic_overlay.departure_pending():
+			app.travel_cinematic_overlay.skip_to_receipt()
+			if not app.travel_cinematic_overlay.departure_pending() or app.travel_cinematic_overlay.phase == "receipt":
+				return "Skipping a pending departure displayed a receipt before settlement."
+			skipped_departure = true
 		if app._player_map_travel_thread != null:
 			used_native_thread = true
 			if run.bankroll != cash_before or run.game_clock_minutes != clock_before:
@@ -1533,6 +1540,8 @@ func _check_map_button_midnight_travel(app: CabinetEntryHost, web_runtime: bool)
 	if web_runtime and (app.deferred_travel_clock_minutes <= 0 \
 			or app.deferred_travel_clock_minutes != int(receipt.get("base_minutes", 0))):
 		return "The map's Travel button advanced midnight before the staged trip."
+	if web_runtime and not skipped_departure:
+		return "The queued route did not show its departure before settlement."
 	if not web_runtime and (not used_native_thread or fare <= 0 or run.bankroll != cash_before - fare \
 			or run.environment_travel_count() != count_before + 1):
 		return "Native map travel must use its worker and charge one fare for one trip."
@@ -1655,7 +1664,6 @@ func _travel(app) -> String:
 			or run.environment_travel_count() != count_before:
 		return "The Travel button committed the route before its departure preparation."
 	var deadline := Time.get_ticks_msec() + 20000
-	var skipped_departure := false
 	var staged_departure := false
 	var played_before_preparation := false
 	var covered_room_animation_time := -1.0
@@ -1675,8 +1683,7 @@ func _travel(app) -> String:
 			staged_departure = true
 			if run.game_clock_minutes != clock_before or run.bankroll != cash_before or not run.travel_journey_receipt.is_empty():
 				return "Browser room preparation changed the departing run."
-		if (not skipped_departure and is_instance_valid(app.travel_cinematic_overlay)
-				and app.travel_cinematic_overlay.departure_pending()):
+		if is_instance_valid(app.travel_cinematic_overlay) and app.travel_cinematic_overlay.departure_pending():
 			if (run.bankroll != cash_before or run.game_clock_minutes != clock_before
 					or run.environment_travel_count() != count_before or not run.travel_journey_receipt.is_empty()):
 				return "The departure choreography published travel before settlement."
@@ -1689,31 +1696,30 @@ func _travel(app) -> String:
 				return "The covered room stopped animating during departure."
 			if app.travel_cinematic_overlay.phase == "street_travel":
 				city.advance_ride(city.trip_duration)
-				continue
 			if app.travel_cinematic_overlay.phase == "arrival_handoff":
-				var scene: Dictionary = app.travel_cinematic_overlay.snapshot()
-				if not app.travel_cinematic_overlay.street_ride_in_motion() or not scene.has_art:
-					return "The arrival handoff did not show the prepared exterior under the street shot."
-				if not scene.choreography.vehicle_visible or scene.choreography.player_visible:
-					return "The passenger stepped out before the street shot cleared."
-				saw_arrival_handoff = true
-				continue
-			if not saw_arrival_handoff:
-				continue
-			if app.travel_cinematic_overlay.street_ride_in_motion() or city.trip_elapsed >= 0.0:
-				return "The city ride kept running after the facade took over."
-			app.travel_cinematic_overlay.skip_to_receipt()
-			if not app.travel_cinematic_overlay.departure_pending() or app.travel_cinematic_overlay.phase == "receipt":
-				return "Skipping a pending departure displayed a receipt before settlement."
-			skipped_departure = true
+				return "The exterior started moving before the trip settled."
 	if not played_before_preparation:
 		return "The city ride did not begin before destination preparation."
-	if not saw_arrival_handoff:
-		return "The city ride skipped the handoff to the facade."
 	if not staged_departure:
 		return "The browser route did not prepare the destination across frames."
-	if not skipped_departure:
-		return "The queued route did not show its departure before settlement."
+	while app.travel_presentation_active and Time.get_ticks_msec() < deadline:
+		var clip = app.travel_cinematic_overlay
+		if clip.phase == "arrival_handoff":
+			if not app.travel_destination_preparation.get("ready", false):
+				return "The arrival started while the destination room was still being built."
+			var scene: Dictionary = clip.snapshot()
+			if not clip.street_ride_in_motion() or not scene.has_art:
+				return "The arrival handoff did not show the prepared exterior under the street shot."
+			if not scene.choreography.vehicle_visible or scene.choreography.player_visible:
+				return "The passenger stepped out before the street shot cleared."
+			saw_arrival_handoff = true
+		elif saw_arrival_handoff:
+			if clip.street_ride_in_motion() or city.trip_elapsed >= 0.0:
+				return "The city ride kept running after the facade took over."
+			break
+		await process_frame
+	if not saw_arrival_handoff:
+		return "The city ride skipped the handoff to the facade."
 	var journey := str(run.travel_journey_receipt.get("journey_id", ""))
 	if app.travel_presentation_active and is_instance_valid(app.travel_cinematic_overlay):
 		app.travel_cinematic_overlay.skip_to_receipt()
