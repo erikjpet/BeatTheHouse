@@ -773,7 +773,7 @@ static func _game(game: Dictionary, actions: Array, canvas: Variant) -> Dictiona
 		if result.get("game_id") == "pull_tabs":
 			var tab_items: Dictionary = surface.get("pull_tab_item_state", {})
 			result["pull_tab_scan_label"] = "SCAN" if bool(tab_items.get("tab_detector_available", false)) else \
-				("CONFIRM" if canvas.surface_native_action_selected("pull_tab_detector_scan") else "PEEK")
+				("PEEK" if tab_items.get("penlight", {}).is_empty() else "CONFIRM")
 	return result
 
 

@@ -23,8 +23,10 @@ static func project(phase: float, attention: int, danger: int, window_percent: i
 	var pressure := float(maxi(attention + 4, danger))
 	var alert := smoothstep(46.0, 62.0, pressure)
 	var spread := 0.32 + 0.0023 * pressure
-	var aim := 0.22 + 0.30 * scan - glance * lerpf(0.88, 0.22, alert)
-	var depth := 216.0 + 22.0 * sin(TAU * phase) - glance * 54.0 * (1.0 - alert)
+	# The far turn of the scan leaves the bet in the dark for about a second.
+	var swing := lerpf(0.76, 0.60, alert) if scan > 0.0 else 0.30
+	var aim := 0.22 + swing * scan - glance * lerpf(0.88, 0.22, alert)
+	var depth := 262.0 + 14.0 * sin(TAU * phase) - glance * 92.0 * (1.0 - alert)
 
 	# Rourke has no distractions. He checks his shoe on the opposite
 	# side, leaving a brief playable opening even at high aggression.
@@ -89,3 +91,11 @@ static func lit_strip(beam: Dictionary, target: Rect2) -> Vector2:
 static func covers(beam: Dictionary, target: Rect2) -> bool:
 	var strip := lit_strip(beam, target)
 	return strip.x <= strip.y
+
+
+# The bet sits past the player's cards. A gaze over that spot sees every chip.
+static func on_wager(beam: Dictionary) -> bool:
+	if beam.is_empty() or beam.get("duel", false):
+		return not beam.is_empty()
+	var reach := WAGER.y - EYES.y
+	return left_at(beam, reach) < WAGER.x + 30.0 and right_at(beam, reach) > WAGER.x - 30.0

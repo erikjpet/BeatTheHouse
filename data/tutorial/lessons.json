@@ -221,9 +221,9 @@
     "dialogue_node": "gas_peek",
     "trigger": {"depends_on": ["tutorial_gas_machine"], "screen": "GAME", "environment_archetype": "gas_station_casino", "game_id": "pull_tabs", "state_predicates": []},
     "anchor": {"kind": "surface_action", "id": "pull_tab_detector_scan"},
-    "copy": "Confirm four Peeks. Each try has a 50/50 chance to find a winner and adds more Heat.",
-    "completion": {"type": "state_predicate", "state_predicates": [{"path": "game.peek_count", "op": "gte", "value": 4}]},
-    "gating": {"allowed_action_ids": ["pull_tab_detector_scan"]}
+    "copy": "Peek twice. Press PEEK, then READ while steady gold is in the beam. Each try adds more Heat.",
+    "completion": {"type": "state_predicate", "state_predicates": [{"path": "game.peek_count", "op": "gte", "value": 2}]},
+    "gating": {"allowed_action_ids": ["pull_tab_detector_scan", "pull_tab_light_move"]}
   },
   {
     "id": "tutorial_gas_peek_heat",
@@ -231,9 +231,9 @@
     "delivery": "dialogue",
     "dialogue_id": "tutorial_pal_guidance",
     "dialogue_node": "gas_peek_heat",
-    "trigger": {"depends_on": ["tutorial_gas_peek"], "screen": "GAME", "environment_archetype": "gas_station_casino", "game_id": "pull_tabs", "state_predicates": [{"path": "game.peek_count", "op": "gte", "value": 4}]},
+    "trigger": {"depends_on": ["tutorial_gas_peek"], "screen": "GAME", "environment_archetype": "gas_station_casino", "game_id": "pull_tabs", "state_predicates": [{"path": "game.peek_count", "op": "gte", "value": 2}]},
     "anchor": {"kind": "hud_element", "id": "heat"},
-    "copy": "Review the Heat gained from four increasingly risky Peeks.",
+    "copy": "Review the Heat gained from two increasingly risky Peeks.",
     "completion": {"type": "explicit_ok"}
   },
   {

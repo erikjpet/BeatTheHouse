@@ -7,6 +7,10 @@ const CardShoeScript := preload("res://scripts/core/card_shoe.gd")
 const VideoPokerRendererScript := preload("res://scripts/games/video_poker_renderer.gd")
 const ReplayScript := preload("res://scripts/games/sealed_action_replay.gd")
 const ActionAuthorityScript := preload("res://scripts/core/blackjack_action_authority.gd")
+const Sight := preload("res://scripts/games/cheats/sight.gd")
+const Sleight := preload("res://scripts/games/cheats/sleight.gd")
+const StuckHold := preload("res://scripts/games/video_poker/stuck_hold.gd")
+const Glitch := preload("res://scripts/games/video_poker/payout_glitch.gd")
 
 const HAND_SIZE := 5
 const PENDING_HAND_UI_KEY := "pending_hand_ui"
@@ -22,29 +26,9 @@ const DOUBLE_UP_CAP := 5
 const DOUBLE_UP_RESULT_HOLD_MSEC := 1500
 const SEQUENTIAL_ROYAL_BONUS := 400
 const DRAW_CASCADE_CHANNEL := "video_poker_cascade"
-const HOLDOUT_PROMPT_BASE_MSEC := 520
-const HOLDOUT_PERFECT_WINDOW_MSEC := 80
-const HOLDOUT_GOOD_WINDOW_MSEC := 210
-const HOLDOUT_CLOSE_WINDOW_MSEC := 340
-const HOLDOUT_CHAIN_VERSION := 4
-const HOLDOUT_BEAT_TARGETS := [0.58, 0.58]
-const HOLDOUT_BEAT_DURATIONS_MSEC := [880, 760]
-const HOLDOUT_BEAT_IDS := ["line_up", "commit"]
-const HOLDOUT_BEAT_LABELS := ["PALM", "INSERT"]
-const HOLDOUT_BEAT_KINDS := ["timing", "target"]
-const HOLDOUT_REDUCED_DURATION_MSEC := 1120
-const HOLDOUT_BASE_HEAT := 14
-const HOLDOUT_PERFECT_HEAT_REDUCTION := 4
-const HOLDOUT_PARTIAL_HEAT_BONUS := 3
-const HOLDOUT_MISS_HEAT_BONUS := 6
-const HOLDOUT_BLOWN_HEAT_BONUS := 10
-const HOLDOUT_ITEM_EFFECT_KEYS := [
-	"video_poker_holdout_perfect_msec",
-	"video_poker_holdout_good_msec",
-	"video_poker_holdout_close_msec",
-	"video_poker_holdout_heat_delta",
-	"skill_cheat_drunk_window_offset_msec",
-]
+const WELD_ACTION := "mark_holds"
+const GLITCH_ACTION := "payout_glitch"
+const LENS := Vector2(903, 82)
 const STRATEGY_SAMPLE_CAP := 1024
 const STRATEGY_CACHE_LIMIT := 128
 const VIDEO_POKER_RITUAL_CONTRACT := "game_ritual/1"
@@ -159,33 +143,32 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		pay_label = str(last_result.get("pay_label", ""))
 		pay_mult = int(last_result.get("pay_mult", 0))
 	else:
-		hand = _opening_hand(run_state, state)
+		hand = _dealt_hand(run_state, state, ui)
 		holds = _index_array(ui.get("holds", []))
 	if hand.size() != HAND_SIZE:
-		hand = _presentation_cards(HAND_SIZE) if phase == "idle" else _opening_hand(run_state, state)
+		hand = _presentation_cards(HAND_SIZE) if phase == "idle" else _dealt_hand(run_state, state, ui)
 
 	var opening := _evaluate(hand, _wild_ranks(variant)) if phase == "hold" else {}
 	var opening_pay := _pay_for(opening, variant) if phase == "hold" else {}
-	var suggested := _suggested_holds(hand, variant, opening, opening_pay) if phase == "hold" else []
+	var jam := StuckHold.jam(ui.get("jam", {}))
+	var suggested := _with_jam(_suggested_holds(hand, variant, opening, opening_pay), jam) if phase == "hold" else []
 	var paying_cards := suggested if int(opening_pay.get("mult", 0)) > 0 else []
 	var poker_hat_strategy_active := phase == "hold" and _item_bonus("video_poker_strategy_hint", run_state, false) > 0
 	var recommended_holds: Array = []
 	var strategy_hint_pending := false
 	if poker_hat_strategy_active:
 		var hint := _strategy_hint_projection(hand, variant, state, coin_count, coin_value, bet_level >= MAX_BET_LEVEL, "%d|%s|%s" % [run_state.get_instance_id(), str(environment.get("id", "")), transient_state_key_context()])
-		recommended_holds = hint.holds
+		recommended_holds = hint.holds if bool(hint.pending) else _with_jam(hint.holds, jam)
 		strategy_hint_pending = bool(hint.pending)
 	else:
 		_strategy_hint_job.clear()
-	var marked := bool(ui.get("marked", false)) and phase == "hold"
-	var holdout_challenge: Dictionary = _normalized_holdout_challenge(ui.get("holdout_challenge", {})) if marked else {}
-	var holdout_meter: Dictionary = _holdout_meter(holdout_challenge, ui) if not holdout_challenge.is_empty() else {}
+	var weld := StuckHold.normalized(ui.get("weld", {})) if phase == "hold" else {}
+	var glitch := _glitch_view(ui, state, last_result, phase, run_state, environment)
 	var win_credits := int(last_result.get("win_credits", 0)) if (phase == "settled" or phase == "double_up" or phase == "double_result") else 0
 	var pending_double := _pending_double_credits(last_result)
 	var double_view: Dictionary = _double_up_result_view(last_result) if phase == "double_result" else (_public_double_up_view(_double_up_view(run_state, state, ui, last_result)) if phase == "double_up" else {})
 	var flip: Dictionary = _active_flip(ui, last_result, hand_active)
 	var pit_boss: Dictionary = run_state.pit_boss_watch_status(environment)
-	var holdout_item_modifiers := skill_item_modifier_badges(run_state, HOLDOUT_ITEM_EFFECT_KEYS)
 	var display_hands: Array = []
 	if phase == "settled" or phase == "double_up" or phase == "double_result":
 		display_hands = final_hands
@@ -219,16 +202,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	else:
 		outcome_headline = "SET 1-5 COINS PER HAND • PRESS DEAL"
 	var result_detail := outcome_headline
-	if phase == "settled" and bool(last_result.get("cheated", false)):
-		var holdout_name := str(cabinet.get("cheat_name", "Holdout")).to_upper()
-		var result_name := str(hand_results[0].pay_label if not hand_results.is_empty() else last_result.get("pay_label","No Pay")).to_upper()
-		if result_name.is_empty():
-			result_name = "NO PAY"
-		if bool(last_result.get("holdout_applied", false)):
-			var target_name := _card_name(_copy_dict(last_result.get("holdout_target_card", {}))).to_upper()
-			result_detail = "%s • HAND 1 • SWAPPED IN %s • %s" % [holdout_name, target_name, result_name]
-		else:
-			result_detail = "%s • NO SWAP • HAND 1 • %s" % [holdout_name, result_name]
+	if phase == "settled" and bool(last_result.get("stuck_fault", false)):
+		result_detail = "SAME CARD TWICE • THE MACHINE FAULTED • THE WELD LET GO"
 
 	var spec: Dictionary = GameModule.surface_spec({
 		"surface_renderer": "card_machine",
@@ -237,13 +212,27 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_back_rect": {"x": 796, "y": 29, "w": 86, "h": 34},
 		"easy_mode": ui.easy_mode,
 		"assisted_hand": ui.assisted_hand,
-		"swap_notice": str(ui.get("swap_notice", "")),
+		"eyes": _eyes(run_state, environment, not weld.is_empty()),
+		"weld": weld,
+		"weld_green": _weld_green(run_state),
+		"weld_heat": Sleight.quote(self, run_state, environment, _weld_heat(run_state)),
+		"jam": jam,
+		"jam_live": StuckHold.applies(jam, int(state.get("hands_played", 0))) and phase == "hold",
+		"jam_heat": Sleight.quote(self, run_state, environment, StuckHold.DEAL_HEAT),
+		"jam_twins": StuckHold.twins(hand, jam) if phase == "hold" and StuckHold.applies(jam, int(state.get("hands_played", 0))) else [],
+		"stuck_slot": int(last_result.get("stuck_slot", -1)) if phase == "settled" else -1,
+		"stuck_fault": bool(last_result.get("stuck_fault", false)) and phase == "settled",
+		"glitch": glitch,
+		"trick_verdict": ui.get("trick_verdict", {}),
+		"weld_fx": ui.get("weld_fx", {}),
+		"cash_fx": ui.get("cash_fx", {}) if phase == "settled" else {},
+		"cheat_beat": ui.get("cheat_beat", {}),
 		"opening_pay": opening_pay,
 		"paying_cards": paying_cards,
 		"surface_time_msec": _surface_time_msec(ui),
 		"can_increase": coin_count < 5 and total_bet + coin_value * hand_count <= wager_capacity,
 		"can_change_coin": _next_playable_denomination_index(state, denomination_index, run_state, environment) != denomination_index,
-		"hat_heat": maxi(0, _item_bonus("video_poker_win_heat", run_state, marked)),
+		"hat_heat": maxi(0, _item_bonus("video_poker_win_heat", run_state, false)),
 		"sequential_bonus": SEQUENTIAL_ROYAL_BONUS * coin_value * 5,
 		"last_double": str(last_result.get("double_outcome", "")),
 		"last_bet": int(last_result.get("bet_credits", 0)),
@@ -258,7 +247,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"surface_embeds_outcomes": true,
 		"money_presentation_animation_channel": FLIP_CHANNEL,
 		"surface_animates_idle": true,
-		"surface_realtime_state_refresh": strategy_hint_pending or double_result_phase or (marked and str(holdout_challenge.get("skill_grade", "")).is_empty() and not bool(holdout_challenge.get("reduce_motion", false))),
+		"surface_realtime_state_refresh": strategy_hint_pending or double_result_phase or glitch.active,
 		"reduce_motion": bool(ui.get("reduce_motion", false)),
 		"phase": phase,
 		"machine_name": str(state.get("machine_name", "Video Poker")),
@@ -271,8 +260,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"cabinet_glass": str(cabinet.get("glass", "#071323")),
 		"cabinet_button": str(cabinet.get("button", "#1ac8ff")),
 		"cabinet_trim": str(cabinet.get("trim", "#f7ef75")),
-		"cabinet_cheat_name": str(cabinet.get("cheat_name", "Holdout")),
-		"cabinet_cheat_prompt": str(cabinet.get("cheat_prompt", "")),
 		"cabinet_key": str(state.get("cabinet_key", "")),
 		"variant_id": str(state.get("variant_id", "jacks_or_better")),
 		"variant_label": str(variant.get("label", "Jacks or Better")),
@@ -295,7 +282,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"win_amount_text": PlayerTextScript.format_currency_amount(wager_currency, win_credits, true),
 		"bet_amount_text": PlayerTextScript.format_currency_amount(wager_currency, total_bet, true),
 		"progressive_meter": int(state.get("progressive_meter", PROGRESSIVE_BASE)),
-		"holdout_tell": str(state.get("holdout_tell", "")),
 		"hand": hand,
 		"hands": final_hands,
 		"display_hands": display_hands,
@@ -309,13 +295,6 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"strategy_hint_pending": strategy_hint_pending,
 		"scoring_indices": scoring_indices,
 		"drawn_indices": drawn_indices,
-		"marked": marked,
-		"holdout_challenge": holdout_challenge,
-		"holdout_meter": holdout_meter,
-		"swap": _swap_view(holdout_challenge, last_result, phase, state, variant, coin_count, coin_value, run_state, pit_boss),
-		"holdout_grade": str(holdout_challenge.get("skill_grade", "")),
-		"holdout_ready": marked and not holdout_challenge.is_empty(),
-		"holdout_item_modifiers": holdout_item_modifiers,
 		"paytable_rows": _paytable_rows(variant),
 		"paytable_bets": BET_LADDER,
 		"paytable_columns": BET_LADDER.size(),
@@ -327,7 +306,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"payout_mult": pay_mult,
 		"outcome_headline": outcome_headline,
 		"result_detail": result_detail,
-		"info_text": _info_text(phase, opening_pay, holds, last_result, marked, holdout_challenge),
+		"info_text": _info_text(phase, opening_pay, holds, last_result, weld),
 		"result_message": str(last_result.get("summary", "")) if showing_result or double_phase else "",
 		"result_bankroll_delta": int(last_result.get("bankroll_delta", 0)) if phase == "settled" else 0,
 		"result_suspicion_delta": int(last_result.get("suspicion_delta", 0)) if phase == "settled" else 0,
@@ -355,11 +334,11 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 			),
 		],
 		"surface_action_blocks": [{
-			"actions": ["video_poker_deal", "video_poker_draw", "video_poker_double", "video_poker_double_pick", "video_poker_bet_down", "video_poker_bet_one", "video_poker_bet_max", "video_poker_denom", "video_poker_hold", "video_poker_suggest", "video_poker_mark", "video_poker_palm"],
+			"actions": ["video_poker_deal", "video_poker_draw", "video_poker_mark", "video_poker_glitch", "video_poker_unjam", "video_poker_double", "video_poker_double_pick", "video_poker_bet_down", "video_poker_bet_one", "video_poker_bet_max", "video_poker_denom", "video_poker_hold", "video_poker_suggest", "video_poker_mark", "video_poker_palm"],
 			"while_animation": FLIP_CHANNEL,
 			"reason": "Let the cards finish revealing before the next play.",
 		}],
-		"surface_action_bindings": _video_poker_surface_action_bindings(phase, holdout_meter),
+		"surface_action_bindings": _video_poker_surface_action_bindings(phase, weld, glitch),
 		"surface_audio": GameModule.surface_audio_spec({
 			"profile_id": "video_poker_machine",
 			"selection_seed": run_state.seed_value if run_state != null else 1,
@@ -368,7 +347,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				"video_poker_suggest": "video_poker_hold",
 				"video_poker_draw": "video_poker_draw",
 				"video_poker_mark": "video_poker_cheat",
-				"video_poker_palm": "video_poker_cheat_beat",
+				"video_poker_unjam": "video_poker_button",
+				"video_poker_glitch": "video_poker_cheat",
 				"video_poker_deal": "video_poker_deal",
 				"video_poker_denom": "video_poker_button",
 				"video_poker_guide": "video_poker_button",
@@ -379,6 +359,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 				"video_poker_double": "video_poker_double",
 				"video_poker_double_pick": "video_poker_hold",
 			},
+			"state_sync": {"method": "cheat_moves"},
 		}),
 	})
 	spec["ritual_contract"] = VIDEO_POKER_RITUAL_CONTRACT
@@ -443,9 +424,13 @@ func _video_poker_live_ritual_projection(phase: String, spec: Dictionary, flip: 
 	}
 
 
-func _video_poker_surface_action_bindings(phase: String, meter: Dictionary) -> Dictionary:
-	if not meter.is_empty() and not meter.chain_complete:
-		var beat := {"action": "video_poker_palm", "index": meter.target_slot}
+func _video_poker_surface_action_bindings(phase: String, weld: Dictionary, glitch: Dictionary) -> Dictionary:
+	var beat := {}
+	if int(weld.get("slot", -1)) >= 0:
+		beat = {"action": "video_poker_weld", "index": weld.slot}
+	elif glitch.active:
+		beat = {"action": "video_poker_glitch_tap", "index": int(glitch.next) % 2}
+	if not beat.is_empty():
 		return {"surface_legal": beat, "legal": beat}
 	var primary_action := "video_poker_draw" if phase == "hold" else "video_poker_deal"
 	var bindings := {
@@ -466,7 +451,7 @@ func _video_poker_surface_action_bindings(phase: String, meter: Dictionary) -> D
 func wager_cost_for_context(action_id: String, _stake: int, _run_state: RunState, _environment: Dictionary, ui_state: Dictionary = {}) -> int:
 	if action_id == "double_up":
 		return 0
-	if action_id != "draw" and action_id != "mark_holds":
+	if action_id != "draw":
 		return 0
 	var state: Dictionary = _machine_state(_run_state, _environment)
 	return _wager_for(state, _normalized_ui_state(ui_state))
@@ -496,15 +481,13 @@ func checkpoint_surface_ui_state(ui_state: Dictionary, run_state: RunState, envi
 		"holds": holds,
 		"bet_level": _bet_level(ui),
 		"denomination_index": _denomination_index(ui, machine),
-		"marked": bool(ui.get("marked", false)),
 		"easy_mode": ui.easy_mode,
 		"assisted_hand": ui.assisted_hand,
 		"deal_id": str(ui.get("deal_id", "")),
 		"deal_started_msec": int(ui.get("deal_started_msec", 0)),
 	}
-	var challenge := _normalized_holdout_challenge(ui.get("holdout_challenge", {}))
-	if not challenge.is_empty():
-		pending["holdout_challenge"] = challenge
+	if ui.has("jam"):
+		pending["jam"] = ui.jam
 	machine[PENDING_HAND_UI_KEY] = pending
 	_update_environment_state(environment, machine)
 
@@ -534,11 +517,7 @@ func _restored_settled_wager_ui_state(run_state: RunState, environment: Dictiona
 	var session: Dictionary = ledger.get("session", {})
 	if bool(session.get("hand_active", false)) or bool(session.get("double_active", false)):
 		return {}
-	return {
-		"bet_level": _bet_level(session),
-		"denomination_index": maxi(0, int(session.get("denomination_index", 0))),
-		"easy_mode": bool(session.get("easy_mode", false)),
-	}
+	return _settled_ui(session, _bet_level(session), maxi(0, int(session.get("denomination_index", 0))), StuckHold.jam(session.get("jam", {})))
 
 
 func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionary = {}) -> bool:
@@ -552,24 +531,29 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 	next["denomination_index"] = _next_playable_denomination_index(state, _denomination_index(next, state) - 1, run_state, environment)
 	next["bet_level"] = _affordable_bet_level(state, next, run_state, environment)
 	var active := bool(next.hand_active)
-	var armed: Dictionary = next.get("holdout_challenge", {}) if next.marked else {}
-	var committed := _swap_committed(armed)
+	var jam := StuckHold.jam(next.get("jam", {}))
+	var weld: Dictionary = next.get("weld", {})
+	var glitch: Dictionary = next.get("glitch", {})
+	var now := GameModule.deterministic_time_msec(run_state, ui_state)
+	if not weld.is_empty() and surface_action not in ["video_poker_weld", "video_poker_unmark"]:
+		return _message_command(next, "Finish the weld or back out first.")
+	if not glitch.is_empty() and surface_action not in ["video_poker_glitch_tap", "video_poker_glitch_cash"]:
+		return _message_command(next, "Cash out first.")
+	if surface_action in ["video_poker_deal", "video_poker_mark", "video_poker_glitch", "video_poker_double"]:
+		for key in ["trick_verdict", "weld_fx", "cash_fx", "cheat_beat"]:
+			next.erase(key)
 	if surface_action == "video_poker_guide":
-		if not armed.is_empty():
-			return _message_command(next, "Finish or cancel the swap first.")
+		if index > 0 and not jam.is_empty():
+			return _message_command(next, "Knock the weld loose before you open the guide.")
 		next.easy_mode = index > 0
-		# Viewing the paytable again must not unlock a swap after seeing advice.
+		# Viewing the paytable again must not unlock a cheat after seeing advice.
 		if active and next.easy_mode:
 			next.assisted_hand = true
-		next.erase("swap_notice")
 		return _message_command(next, "")
-	if (next.easy_mode or next.assisted_hand) and surface_action in ["video_poker_mark", "video_poker_palm"]:
+	if (next.easy_mode or next.assisted_hand) and surface_action in ["video_poker_mark", "video_poker_weld", "video_poker_glitch"]:
 		return _message_command(next, "Cheats are off for this guided hand.")
 	if (active or bool(next.get("double_active", false))) and surface_action in ["video_poker_bet_down", "video_poker_bet_one", "video_poker_bet_max", "video_poker_denom", "video_poker_deal", "video_poker_double"]:
 		return _message_command(next, "Finish this hand first.")
-	if not armed.is_empty() and surface_action not in ["video_poker_palm", "video_poker_draw", "video_poker_unmark"]:
-		return _message_command(next, "Finish the swap first.")
-	next.erase("swap_notice")
 	match surface_action:
 		"video_poker_bet_down":
 			next["bet_level"] = maxi(0, _bet_level(next) - 1)
@@ -597,8 +581,10 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 			var reduced2 := bool(next.get("reduce_motion", false))
 			# Surface-clock animation starts must be positive.
 			var deal_started_msec := GameModule.deterministic_time_msec(run_state, ui_state)
-			next = {"hand_active": true, "holds": [], "marked": false, "bet_level": level2,
+			next = {"hand_active": true, "holds": _with_jam([], jam), "bet_level": level2,
 				"denomination_index": denom2, "easy_mode": next.easy_mode, "assisted_hand": next.easy_mode}
+			if not jam.is_empty():
+				next["jam"] = jam
 			if reduced2:
 				next["reduce_motion"] = true
 			next["deal_id"] = "deal_%d" % deal_started_msec
@@ -614,12 +600,14 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 		"video_poker_suggest":
 			if not active or not next.easy_mode:
 				return _message_command(next, "Open How to Play during a hand for suggestions.")
-			var hand := _opening_hand(run_state, state)
-			next.holds = _suggested_holds(hand, variant)
+			var hand := _dealt_hand(run_state, state, next)
+			next.holds = _with_jam(_suggested_holds(hand, variant), jam)
 			return _message_command(next, "Held: %s." % _hold_summary(next.holds))
 		"video_poker_hold":
 			if not bool(next.get("hand_active", false)):
 				return _message_command(next, "Deal a hand first.")
+			if not jam.is_empty() and index == int(jam.slot):
+				return _message_command(next, "That HOLD is welded down.")
 			next["hand_active"] = true
 			var holds: Array = _index_array(next.get("holds", []))
 			if holds.has(index):
@@ -628,8 +616,6 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 				holds.append(index)
 			holds.sort()
 			next["holds"] = holds
-			next["marked"] = false
-			next.erase("holdout_challenge")
 			return GameModule.surface_command({
 				"handled": true,
 				"ui_state": next,
@@ -641,53 +627,53 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 			if not bool(next.get("hand_active", false)):
 				return _message_command(next, "Deal a hand first.")
 			next["hand_active"] = true
-			var draw_challenge: Dictionary = _normalized_holdout_challenge(next.get("holdout_challenge", {}))
-			if bool(next.get("marked", false)) and not draw_challenge.is_empty():
-				var draw_challenge_complete := bool(draw_challenge.get("chain_complete", false)) or not str(draw_challenge.get("skill_grade", "")).is_empty() or _holdout_chain_complete(draw_challenge)
-				if not draw_challenge_complete:
-					return _message_command(next, "Finish the swap before drawing.")
-				return _immediate_action_command("mark_holds", "cheat", next, index, _wager_for(state, next), "Drawing with the armed holdout.")
-			next["marked"] = false
-			next.erase("holdout_challenge")
 			return _immediate_action_command("draw", "legal", next, index, _wager_for(state, next), "Drawing the un-held cards.")
 		"video_poker_mark":
-			if not bool(next.get("hand_active", false)):
+			if not active:
 				return _message_command(next, "Deal a hand first.")
-			var challenge := _start_holdout_challenge(next, run_state, state, variant, environment)
-			if challenge.target_slot < 0:
-				next["swap_notice"] = "No single swap pays more. Release a hold or draw normally."
-				return _message_command(next, next.swap_notice)
-			next["marked"] = true
-			next["holdout_challenge"] = challenge
-			return _message_command(next, "Preview the swap on hand 1. Back out freely before the first tap.")
+			if not jam.is_empty():
+				return _message_command(next, "One HOLD is already welded.")
+			next["weld"] = {"slot": -1, "at": now}
+			return _message_command(next, "Pick the card to keep. Its HOLD gets welded down.")
 		"video_poker_unmark":
-			if committed:
-				return _message_command(next, "Already committed. Finish this attempt.")
-			next["marked"] = false
-			next.erase("holdout_challenge")
-			return _message_command(next, "Swap canceled. Your holds are unchanged.")
-		"video_poker_palm":
-			if not bool(next.get("hand_active", false)):
-				return _message_command(next, "Deal a hand first.")
-			var palm_challenge: Dictionary = _normalized_holdout_challenge(next.get("holdout_challenge", {}))
-			if palm_challenge.is_empty():
-				return _message_command(next, "Mark the holds before trying the holdout.")
-			if palm_challenge.get("chain_complete", false):
-				return _message_command(next, "Press Draw to settle the hand.")
-			var input_msec := int(next.get("holdout_input_msec", _surface_time_msec(next)))
-			palm_challenge = _record_holdout_chain_input(palm_challenge, input_msec, index)
-			next["marked"] = true
-			next["holdout_challenge"] = palm_challenge
-			next.erase("holdout_input_msec")
-			var grade_label := _holdout_chain_status_label(palm_challenge)
-			return GameModule.surface_command({
-				"handled": true,
-				"ui_state": next,
-				"selected_index": index,
-				"preserve_surface_ui_state": true,
-				"set_stake": _wager_for(state, next),
-				"message": grade_label,
-			})
+			next.erase("weld")
+			return _message_command(next, "No weld. Your holds are unchanged.")
+		"video_poker_weld":
+			if weld.is_empty() or not active:
+				return _message_command(next, "Press STICK A HOLD first.")
+			if int(weld.slot) < 0:
+				next["weld"] = {"slot": clampi(index, 0, HAND_SIZE - 1), "at": now}
+				return _message_command(next, "Press as the spark crosses the contact. Stay out of the laser.")
+			next["weld_at"] = now
+			return _immediate_action_command(WELD_ACTION, "cheat", next, index, _wager_for(state, next), "")
+		"video_poker_unjam":
+			next.erase("jam")
+			return _message_command(next, "The button pops back up.")
+		"video_poker_glitch":
+			var offer := _glitch_view(next, state, _copy_dict(state.get("last_result", {})), "idle" if active else "settled", run_state, environment)
+			if not offer.available:
+				return _message_command(next, "The attendant pays this one by hand." if offer.hand_pay else "It only glitches on a fresh win.")
+			next["glitch"] = {"start": now, "taps": []}
+			return _message_command(next, "Press the lit key on the beat. Cash out before the screen goes.")
+		"video_poker_glitch_tap":
+			if glitch.is_empty() or now < Glitch.beat_at(glitch, 0) - Glitch.HIT_MSEC:
+				return _message_command(next, "")
+			glitch.taps.append([clampi(index, 0, 1), now])
+			next["glitch"] = glitch
+			next["glitch_at"] = now
+			var heard := Glitch.play(glitch, _glitch_limit(run_state, state), now)
+			if heard.dead or Glitch.seen(_eyes(run_state, environment, false), glitch.taps).grade == Sight.CAUGHT:
+				return _immediate_action_command(GLITCH_ACTION, "cheat", next, index, 0, "")
+			next["cheat_beat"] = Sleight.beat("glitch:%d" % now, "video_poker_button" if heard.last == "miss" else "cheat_glitch")
+			return _message_command(next, "")
+		"video_poker_glitch_cash":
+			if glitch.is_empty():
+				return _message_command(next, "")
+			if glitch.taps.is_empty():
+				next.erase("glitch")
+				return _message_command(next, "The machine settles down. Your win is unchanged.")
+			next["glitch_at"] = now
+			return _immediate_action_command(GLITCH_ACTION, "cheat", next, index, 0, "")
 		"video_poker_collect":
 			return _message_command(next, "Video poker pays automatically. Deal again or choose DOUBLE UP when available.")
 		"video_poker_double":
@@ -759,15 +745,16 @@ func _machine_game_authority_evidence(candidate: RunState, action_id: String, st
 func resolve_with_context(action_id: String, _stake: int, run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary = {}) -> Dictionary:
 	if action_id == "double_up":
 		return _resolve_double_up(run_state, environment, rng, _normalized_ui_state(ui_state))
-	if action_id != "draw" and action_id != "mark_holds":
+	if action_id == WELD_ACTION:
+		return _resolve_weld(run_state, environment, _normalized_ui_state(ui_state))
+	if action_id == GLITCH_ACTION:
+		return _resolve_glitch(run_state, environment, _normalized_ui_state(ui_state))
+	if action_id != "draw":
 		return _empty_result(action_id, 0, environment, "That video poker action is not available.")
 	return _resolve_draw(action_id, run_state, environment, rng, _normalized_ui_state(ui_state))
 
 
 func _resolve_draw(action_id: String, run_state: RunState, environment: Dictionary, rng: RngStream, ui: Dictionary) -> Dictionary:
-	var is_cheat := action_id == "mark_holds"
-	if is_cheat and (ui.easy_mode or ui.assisted_hand):
-		return _empty_result(action_id, 0, environment, "Cheats are off for this guided hand.")
 	var state: Dictionary = _machine_state(run_state, environment)
 	var variant: Dictionary = _variant(state)
 	ui["denomination_index"] = _next_playable_denomination_index(state, _denomination_index(ui, state) - 1, run_state, environment)
@@ -792,19 +779,15 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 	var deck: Array = _deal_deck(run_state, state)
 	var opening: Array = _slice_cards(deck, 0, HAND_SIZE)
 	var holds: Array = _index_array(ui.get("holds", []))
-	var holdout_challenge: Dictionary = {}
-	var holdout_grade := ""
-	var holdout_accuracy := 0
-	var holdout_margin := 0
-	var holdout_applied := false
-	var holdout_outcome := ""
-	if is_cheat:
-		holdout_challenge = _finalize_holdout_challenge(ui, run_state, state, variant, environment)
-		holdout_grade = str(holdout_challenge.get("skill_grade", "miss"))
-		holdout_accuracy = clampi(int(holdout_challenge.get("skill_accuracy", 0)), 0, 100)
-		holdout_margin = int(holdout_challenge.get("margin_msec", 0))
-		holdout_applied = _holdout_grade_applies(holdout_grade)
-		holdout_outcome = _holdout_skill_outcome(holdout_grade)
+	var stuck := StuckHold.jam(ui.get("jam", {}))
+	var jammed := StuckHold.applies(stuck, int(state.get("hands_played", 0)))
+	# The machine deals and discards its own five. The weld only changes the glass.
+	var real_holds := holds.duplicate()
+	var glass := StuckHold.shown(opening, stuck, int(state.get("hands_played", 0)))
+	if jammed:
+		real_holds.erase(int(stuck.slot))
+	holds = _with_jam(holds, stuck)
+	var faults := []
 	var final_hands: Array = []
 	var hand_results: Array = []
 	var total_gross := 0
@@ -812,8 +795,8 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 	var total_bonus := 0
 	var best_index := 0
 	var best_value := -999999
-	var luck_bonus := clampi(run_state.luck_win_chance_bonus() + _item_bonus("win_chance", run_state, is_cheat), 0, 35)
-	var draw_removed_cards: Array = _draw_removed_cards_for_rule(opening, holds, hand_count)
+	var luck_bonus := clampi(run_state.luck_win_chance_bonus() + _item_bonus("win_chance", run_state, false), 0, 35)
+	var draw_removed_cards: Array = _draw_removed_cards_for_rule(opening, real_holds, hand_count)
 	var draw_base: Array = _deck_without_cards(_base_deck(variant), draw_removed_cards)
 	var draw_rule := "single_remaining_deck" if hand_count <= 1 else "independent_deck_minus_held"
 	var holds_key := JSON.stringify(holds)
@@ -828,40 +811,31 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 		var hand_rng: RngStream = rng.fork(draw_stream_key)
 		# Advance the action RNG once per independently seeded hand.
 		rng.randi_range(1, RngStream.MODULUS - 1)
-		var hand_draw_base := draw_base
-		var swapping := is_cheat and hand_index == 0 and holdout_applied
-		var fixed_swap := swapping and int(holdout_challenge.get("chain_version", 1)) >= 4
-		if swapping and not fixed_swap:
-			var reserved_card := _copy_dict(holdout_challenge.get("target_card", {}))
-			if not reserved_card.is_empty():
-				hand_draw_base = _deck_without_cards(draw_base, [reserved_card])
-		var final_hand: Array = opening.duplicate(true)
+		var final_hand: Array = glass.duplicate(true)
 		var drawn_indices: Array = []
-		if fixed_swap:
-			# Only hand 1 takes the preview. Other lanes keep their own draw streams and shared holds.
-			drawn_indices.append(int(holdout_challenge.target_slot))
-		else:
-			var pool := CardShoeScript.shuffle_cards(hand_draw_base, hand_rng)
-			for i in range(HAND_SIZE):
-				if not holds.has(i):
-					final_hand[i] = pool[drawn_indices.size()]
-					drawn_indices.append(i)
-		if swapping:
-			final_hand = _apply_committed_holdout(final_hand, holds, holdout_challenge)
+		var pool := CardShoeScript.shuffle_cards(draw_base, hand_rng)
+		for i in range(HAND_SIZE):
+			if not holds.has(i):
+				final_hand[i] = pool[drawn_indices.size()]
+				drawn_indices.append(i)
 		var descriptor: Dictionary = _evaluate(final_hand, wild_ranks)
 		var pay_row: Dictionary = _pay_for(descriptor, variant)
-		if not is_cheat and int(pay_row.get("mult", 0)) <= 0 and luck_bonus > 0 and rng.randi_range(1, 100) <= luck_bonus:
-			final_hand = _apply_holdout(final_hand, holds, variant)
+		if jammed and not StuckHold.twins(final_hand, stuck).is_empty():
+			faults.append(hand_index)
+			descriptor = {}
+			pay_row = {"key": "", "label": "Fault", "mult": 0}
+		elif not jammed and int(pay_row.get("mult", 0)) <= 0 and luck_bonus > 0 and rng.randi_range(1, 100) <= luck_bonus:
+			final_hand = _best_redraw(final_hand, holds, variant)
 			descriptor = _evaluate(final_hand, wild_ranks)
 			pay_row = _pay_for(descriptor, variant)
 		var gross_payout := _row_pay(pay_row, coin_count, is_max_bet) * coin_value
-		var bonus_layer: Dictionary = _bonus_layer(final_hand, descriptor, pay_row, state, coin_count, coin_value, is_max_bet)
+		var bonus_layer: Dictionary = {} if hand_index in faults else _bonus_layer(final_hand, descriptor, pay_row, state, coin_count, coin_value, is_max_bet)
 		var bonus_payout := int(bonus_layer.get("bonus", 0))
 		var hand_total := gross_payout + bonus_payout
 		total_gross += hand_total
 		total_bonus += bonus_payout
 		total_progressive_bonus += int(bonus_layer.get("progressive_bonus", 0))
-		var value := _descriptor_value(descriptor, variant) + bonus_payout
+		var value := -1 if hand_index in faults else _descriptor_value(descriptor, variant) + bonus_payout
 		if value > best_value:
 			best_value = value
 			best_index = hand_index
@@ -879,7 +853,7 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 			"bonus_label": str(bonus_layer.get("label", "")),
 			"scoring_indices": _index_array(descriptor.get("scoring_indices", [])),
 			"drawn_indices": drawn_indices,
-			"draw_deck_rule": "opening_swap" if fixed_swap else draw_rule,
+			"draw_deck_rule": draw_rule,
 			"draw_stream_key": draw_stream_key,
 			"draw_pool_size": draw_base.size(),
 			"draw_removed_cards": draw_removed_cards,
@@ -889,50 +863,39 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 	var primary_result: Dictionary = hand_results[clampi(best_index, 0, hand_results.size() - 1)]
 	var final_hand: Array = primary_result.get("hand", []) if typeof(primary_result.get("hand", [])) == TYPE_ARRAY else []
 	var primary_descriptor: Dictionary = _evaluate(final_hand, wild_ranks)
-	var pay_row: Dictionary = _pay_for(primary_descriptor, variant)
+	var pay_row: Dictionary = {"key": "", "label": "Fault", "mult": 0} if best_index in faults else _pay_for(primary_descriptor, variant)
 	var gross_payout := total_gross
 	var bankroll_delta := gross_payout - bet_credits
 	var profitable := bankroll_delta > 0
 	if profitable:
-		bankroll_delta = maxi(1, bankroll_delta + run_state.luck_payout_bonus(bet_credits, true) + _item_bonus("win_bonus", run_state, is_cheat))
+		bankroll_delta = maxi(1, bankroll_delta + run_state.luck_payout_bonus(bet_credits, true) + _item_bonus("win_bonus", run_state, false))
 	elif bankroll_delta < 0:
-		bankroll_delta = mini(0, bankroll_delta + _item_bonus("loss_reduction", run_state, is_cheat))
+		bankroll_delta = mini(0, bankroll_delta + _item_bonus("loss_reduction", run_state, false))
 
 	var suspicion_delta := 0
-	var poker_hat_heat := maxi(0, _item_bonus("video_poker_win_heat", run_state, is_cheat)) if gross_payout > 0 else 0
-	var security_message := ""
-	var pit_boss_summary := ""
-	var pit_boss_watched := false
-	var pit_boss_heat_bonus := 0
-	var base_suspicion_delta := 0
-	var ended := false
-	if is_cheat:
-		var pit_boss_status: Dictionary = run_state.pit_boss_watch_status(environment)
-		pit_boss_heat_bonus = int(pit_boss_status.get("cheat_heat_bonus", 0)) if bool(pit_boss_status.get("active", false)) else 0
-		pit_boss_watched = bool(pit_boss_status.get("watched", false))
-		base_suspicion_delta = _swap_base_heat(run_state, holdout_challenge, holdout_grade)
-		suspicion_delta = _swap_heat(run_state, base_suspicion_delta, poker_hat_heat, pit_boss_heat_bonus)
-		if bool(pit_boss_status.get("active", false)):
-			pit_boss_summary = str(pit_boss_status.get("summary", ""))
-		var security_pressure: Dictionary = run_state.security_action_pressure("cheat", bet_credits, run_state.suspicion_level() + suspicion_delta)
-		var security_bankroll_delta := int(security_pressure.get("bankroll_delta", 0))
-		if security_bankroll_delta != 0:
-			bankroll_delta += security_bankroll_delta
-		security_message = str(security_pressure.get("message", ""))
-		ended = bool(security_pressure.get("ended", false))
-	elif poker_hat_heat > 0:
-		suspicion_delta = run_state.alcohol_adjusted_suspicion_delta(poker_hat_heat)
+	var poker_hat_heat := maxi(0, _item_bonus("video_poker_win_heat", run_state, false)) if gross_payout > 0 else 0
+	var raw_heat := poker_hat_heat
+	if jammed:
+		raw_heat += Sleight.raw_heat(self, run_state, environment, StuckHold.DEAL_HEAT + (StuckHold.FAULT_HEAT if not faults.is_empty() else 0))
+	if raw_heat > 0:
+		suspicion_delta = run_state.alcohol_adjusted_suspicion_delta(raw_heat)
+	var kept := {}
+	if not stuck.is_empty() and faults.is_empty():
+		kept = stuck.duplicate(true)
+		kept.deals = int(stuck.deals) - (1 if jammed else 0)
+		kept = StuckHold.jam(kept)
 
 	var blurb := _hand_blurb(primary_descriptor, pay_row, variant)
 	if hand_count > 1:
-		blurb = "%s on hand 1" % hand_results[0].pay_label if is_cheat else "%s on hand %d" % [blurb, best_index+1]
+		blurb = "%s on hand %d" % [blurb, best_index+1]
 	var message := _outcome_message(FunctionOptions.VideoPokerOutcomeOptions.from({
 		"blurb": blurb, "pay_row": pay_row, "coin_pay": gross_payout,
-		"bankroll_delta": bankroll_delta, "suspicion_delta": suspicion_delta, "is_cheat": is_cheat,
-		"pit_boss_summary": pit_boss_summary, "security_message": security_message,
-		"holdout_grade": holdout_grade, "holdout_applied": holdout_applied,
-		"holdout_challenge": holdout_challenge, "state": state,
+		"bankroll_delta": bankroll_delta, "suspicion_delta": suspicion_delta,
 	}))
+	if not faults.is_empty():
+		message = "The %s shows twice, so the machine faults and the weld lets go. %s" % [_card_name(stuck.card), message]
+	elif jammed and kept.is_empty():
+		message += " The weld lets go."
 	# The WIN meter and Double Up use gross credits.
 	var win_credits := maxi(0, gross_payout)
 
@@ -959,17 +922,12 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 		"bonus_credits": total_bonus,
 		"progressive_bonus": total_progressive_bonus,
 		"win_credits": win_credits,
-		"double_credits": win_credits if (win_credits > 0 and not is_cheat) else 0,
+		"double_credits": win_credits,
 		"double_chain": 0,
 		"bankroll_delta": bankroll_delta,
 		"suspicion_delta": suspicion_delta,
-		"cheated": is_cheat,
-		"holdout_challenge": holdout_challenge if is_cheat else {},
-		"holdout_grade": holdout_grade,
-		"holdout_applied": holdout_applied,
-		"holdout_margin_msec": holdout_margin,
-		"holdout_target_card": _copy_dict(holdout_challenge.get("target_card", {})),
-		"holdout_target_slot": int(holdout_challenge.get("target_slot", -1)),
+		"stuck_slot": int(stuck.slot) if jammed else -1,
+		"stuck_fault": not faults.is_empty(),
 		"summary": message,
 		"flip_id": "draw_%d" % resolved_at,
 		"resolved_at_msec": resolved_at,
@@ -981,7 +939,7 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 		"type": "game_action",
 		"game_id": get_id(),
 		"action_id": action_id,
-		"action_kind": "cheat" if is_cheat else "legal",
+		"action_kind": "legal",
 		"won": gross_payout > 0,
 		"variant": str(state.get("variant_id", "")),
 		"paytable_tier": str(state.get("paytable_tier_id", "")),
@@ -997,48 +955,19 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 		"currency": GameModule.presentation_currency_for_game(run_state, get_id(), environment),
 		"currency_delta": bankroll_delta,
 		"suspicion_delta": suspicion_delta,
-		"cheated": is_cheat,
 		"held_count": holds.size(),
-		"holdout_applied": holdout_applied,
-		"skill_outcome": holdout_outcome if is_cheat else "",
-		"skill_grade": holdout_grade,
-		"skill_accuracy": holdout_accuracy,
-		"skill_margin_msec": holdout_margin,
-		"base_suspicion_delta": base_suspicion_delta,
-		"pit_boss_watched": pit_boss_watched,
-		"pit_boss_heat_bonus": pit_boss_heat_bonus,
+		"stuck_hold": jammed,
+		"stuck_fault": not faults.is_empty(),
 		"poker_hat_heat": poker_hat_heat,
-		"pit_boss_summary": pit_boss_summary,
-		"security_message": security_message,
-		"skill_security_pressure_checked": is_cheat,
 		"environment_id": environment.get("id", ""),
 	}
-	if is_cheat:
-		story_entry["skill_story_context"] = {
-			"game_id": get_id(),
-			"action_id": action_id,
-			"action_kind": "cheat",
-			"skill_outcome": holdout_outcome,
-			"skill_grade": holdout_grade,
-			"skill_accuracy": holdout_accuracy,
-			"skill_margin_msec": holdout_margin,
-			"suspicion_delta": suspicion_delta,
-			"base_suspicion_delta": base_suspicion_delta,
-			"bankroll_delta": bankroll_delta,
-			"watched": pit_boss_watched,
-			"pit_boss_heat_bonus": pit_boss_heat_bonus,
-			"security_pressure_checked": true,
-			"target_slot": int(holdout_challenge.get("target_slot", -1)),
-			"target_card": _copy_dict(holdout_challenge.get("target_card", {})),
-			"holdout_applied": holdout_applied,
-		}
-	var result := _build_result(action_id, "cheat" if is_cheat else "legal", bet_credits, bankroll_delta, suspicion_delta, ended, message, story_entry, environment)
+	var result := _build_result(action_id, "legal", bet_credits, bankroll_delta, suspicion_delta, false, message, story_entry, environment)
 	# The host otherwise retains the active Draw input after this hand has settled.
-	result["ui_state"] = {"bet_level": bet_level, "denomination_index": denomination_index, "easy_mode": ui.easy_mode}
+	result["ui_state"] = _settled_ui(ui, bet_level, denomination_index, kept)
 	result["preserve_surface_ui_state"] = false
 	result["hold_money_for_presentation"] = true
 	result["hold_surface_audio_for_presentation"] = true
-	result["surface_audio_cue"] = "video_poker_win" if gross_payout > 0 else ("video_poker_cheat_beat" if is_cheat else "video_poker_draw")
+	result["surface_audio_cue"] = "cheat_breaker" if not faults.is_empty() else "video_poker_win" if gross_payout > 0 else "video_poker_draw"
 	result["surface_audio_context"] = {"action": action_id, "cabinet_id": str(state.get("cabinet_id", "")), "won": gross_payout > 0}
 	result["video_poker_hand"] = final_hand
 	result["video_poker_hands"] = final_hands
@@ -1054,36 +983,149 @@ func _resolve_draw(action_id: String, run_state: RunState, environment: Dictiona
 	result["video_poker_bonus"] = total_bonus
 	result["video_poker_progressive_bonus"] = total_progressive_bonus
 	result["video_poker_held_count"] = holds.size()
-	result["video_poker_cheated"] = is_cheat
 	result["video_poker_drawn_indices"] = _index_array(primary_result.get("drawn_indices", []))
 	result["video_poker_variant"] = str(state.get("variant_id", ""))
 	result["video_poker_paytable_tier"] = str(state.get("paytable_tier_id", ""))
 	result["video_poker_poker_hat_heat"] = poker_hat_heat
-	if is_cheat:
-		result["video_poker_pit_boss_watched"] = pit_boss_watched
-		result["video_poker_pit_boss_heat_bonus"] = pit_boss_heat_bonus
-		result["video_poker_holdout_challenge"] = holdout_challenge
-		result["video_poker_holdout_grade"] = holdout_grade
-		result["video_poker_holdout_accuracy"] = holdout_accuracy
-		result["video_poker_holdout_margin_msec"] = holdout_margin
-		result["video_poker_holdout_applied"] = holdout_applied
-		result["video_poker_holdout_target_card"] = _copy_dict(holdout_challenge.get("target_card", {}))
-		result["video_poker_holdout_target_slot"] = int(holdout_challenge.get("target_slot", -1))
-		result["video_poker_blunt_feedback"] = message
-		result["skill_outcome"] = holdout_outcome
-		result["skill_grade"] = holdout_grade
-		result["skill_accuracy"] = holdout_accuracy
-		result["skill_margin_msec"] = holdout_margin
-		result["base_suspicion_delta"] = base_suspicion_delta
-		result["pit_boss_watched"] = pit_boss_watched
-		result["pit_boss_heat_bonus"] = pit_boss_heat_bonus
-		result["skill_security_pressure_checked"] = true
-		if not security_message.is_empty():
-			result["security_message"] = security_message
-		result["skill_story_context"] = _copy_dict(story_entry.get("skill_story_context", {}))
-		GameModule.normalize_skill_cheat_contract(result, result)
 	if not bool(ui.get("_sealed_action_defer_apply", false)):
 		GameModule.apply_result(run_state, result, rng)
+	return result
+
+
+# What a finished hand carries to the next one.
+func _settled_ui(ui: Dictionary, bet_level: int, denomination: int, jam: Dictionary) -> Dictionary:
+	var next := {"bet_level": bet_level, "denomination_index": denomination, "easy_mode": bool(ui.get("easy_mode", false))}
+	if not jam.is_empty():
+		next["jam"] = jam
+	return next
+
+
+func _with_jam(holds: Array, jam: Dictionary) -> Array:
+	var kept := holds.duplicate()
+	if not jam.is_empty() and not kept.has(int(jam.slot)):
+		kept.append(int(jam.slot))
+		kept.sort()
+	return kept
+
+
+func _dealt_hand(run_state: RunState, state: Dictionary, ui: Dictionary) -> Array:
+	return StuckHold.shown(_opening_hand(run_state, state), StuckHold.jam(ui.get("jam", {})), int(state.get("hands_played", 0)))
+
+
+# One ceiling camera. It sweeps the key deck, or the cards while a HOLD is open.
+func _eyes(run_state: RunState, environment: Dictionary, welding: bool) -> Array:
+	var alert := 3 if bool(run_state.pit_boss_watch_status(environment).get("watched", false)) else 1
+	return [Sight.camera(LENS, Vector2(404, 868) if welding else Vector2(172, 640), 354.0 if welding else 514.0, "video_poker:%s" % environment.get("id", ""), alert)]
+
+
+func _weld_green(run_state: RunState) -> Vector2:
+	var impairment := clampi(int(run_state.drunk_level / 4), 0, 28)
+	impairment = maxi(0, impairment - _item_bonus("skill_cheat_drunk_window_offset_msec", run_state, true))
+	var sharp := maxi(30, StuckHold.SHARP_MSEC + _item_bonus("video_poker_holdout_perfect_msec", run_state, true) - impairment)
+	var good := StuckHold.GOOD_MSEC + _item_bonus("video_poker_holdout_good_msec", run_state, true) + _item_bonus("video_poker_holdout_close_msec", run_state, true) / 3 - impairment
+	return Vector2(sharp, maxi(sharp + 40, good))
+
+
+func _weld_heat(run_state: RunState) -> int:
+	return maxi(1, StuckHold.HEAT + _item_bonus("video_poker_holdout_heat_delta", run_state, true))
+
+
+func _resolve_weld(run_state: RunState, environment: Dictionary, ui: Dictionary) -> Dictionary:
+	var state := _machine_state(run_state, environment)
+	var weld: Dictionary = ui.get("weld", {})
+	if not ui.hand_active or ui.assisted_hand or int(weld.get("slot", -1)) < 0 or ui.has("jam"):
+		return _empty_result(WELD_ACTION, 0, environment, "There is no HOLD open.")
+	var at := int(ui.get("weld_at", 0))
+	var slot := int(weld.slot)
+	var card: Dictionary = _opening_hand(run_state, state)[slot]
+	var left := StuckHold.deals(weld, at, _weld_green(run_state))
+	var verdict := Sight.judge(_eyes(run_state, environment, true), at, at, StuckHold.card_rect(StuckHold.lane(0, _hand_count(state)), _hand_count(state), slot), StuckHold.TAIL_MSEC)
+	var held: bool = left > 0 and verdict.grade != Sight.CAUGHT
+	var message := "The fuse pops. The HOLD still works."
+	if verdict.grade == Sight.CAUGHT:
+		message = "The camera saw the panel open. The attendant pops the button back up."
+	elif held:
+		message = "The %s is welded in for %d deals." % [_card_name(card), left]
+	var result := Sleight.result(self, run_state, environment, WELD_ACTION, _wager_for(state, ui), _weld_heat(run_state) if left > 0 else StuckHold.MISS_HEAT, verdict, message,
+		{"story": {"stuck_card": card, "stuck_deals": left if held else 0}})
+	var next := {
+		"hand_active": true, "holds": ui.holds, "bet_level": _bet_level(ui), "denomination_index": int(ui.denomination_index),
+		"easy_mode": false, "assisted_hand": false, "deal_id": str(ui.get("deal_id", "")), "deal_started_msec": int(ui.get("deal_started_msec", 0)),
+		"weld_fx": {"slot": slot, "at": at, "held": held},
+		"trick_verdict": Sleight.show_verdict(verdict.merged({"at": at}, true), result),
+		"cheat_beat": Sleight.beat("weld:%d" % at, "cheat_caught" if verdict.grade == Sight.CAUGHT else "cheat_relay" if held else "cheat_breaker"),
+	}
+	if left <= 0:
+		next.erase("trick_verdict")
+	if held:
+		next["jam"] = {"slot": slot, "card": {"rank": int(card.rank), "suit": int(card.suit)}, "from": int(state.get("hands_played", 0)), "deals": left}
+		next["holds"] = _with_jam(ui.holds, next.jam)
+	result["ui_state"] = next
+	result["preserve_surface_ui_state"] = true
+	if not bool(ui.get("_sealed_action_defer_apply", false)):
+		GameModule.apply_result(run_state, result)
+	return result
+
+
+func _glitch_limit(run_state: RunState, state: Dictionary) -> float:
+	return Glitch.limit(run_state.seed_value, int(state.get("hands_played", 0)))
+
+
+# The surface learns how torn the picture looks, never where it breaks.
+func _glitch_view(ui: Dictionary, state: Dictionary, last: Dictionary, phase: String, run_state: RunState, environment: Dictionary) -> Dictionary:
+	var win := int(last.get("win_credits", 0))
+	var fresh := phase == "settled" and win > 0 and str(last.get("double_outcome", "")).is_empty() and not last.has("glitch")
+	var hand_pay := fresh and win > int(last.get("bet_credits", 0)) * Glitch.MOST
+	var run := Glitch.normalized(ui.get("glitch", {})) if fresh else {}
+	var view := {
+		"available": fresh and not hand_pay and run.is_empty() and not bool(ui.get("easy_mode", false)), "hand_pay": hand_pay,
+		"active": not run.is_empty(), "win": win, "next": 0,
+		"heat": Sleight.quote(self, run_state, environment, Glitch.heat(2, false)),
+		"dead": bool((last.get("glitch", {}) as Dictionary).get("dead", false)) and phase == "settled",
+	}
+	if view.active:
+		view.run = run
+		view.merge(Glitch.play(run, _glitch_limit(run_state, state), GameModule.deterministic_time_msec(run_state, ui)), true)
+	return view
+
+
+func _resolve_glitch(run_state: RunState, environment: Dictionary, ui: Dictionary) -> Dictionary:
+	var state := _machine_state(run_state, environment)
+	var last := _copy_dict(state.get("last_result", {}))
+	var view := _glitch_view(ui, state, last, "idle" if ui.hand_active else "settled", run_state, environment)
+	if not view.active or view.run.taps.is_empty():
+		return _empty_result(GLITCH_ACTION, 0, environment, "There is no win to work on.")
+	var at := int(ui.get("glitch_at", 0))
+	var played := Glitch.play(view.run, _glitch_limit(run_state, state), at)
+	var verdict := Glitch.seen(_eyes(run_state, environment, false), view.run.taps)
+	var win := int(view.win)
+	var times := 1 if played.dead or verdict.grade == Sight.CAUGHT else int(played.times)
+	var extra := -win if played.dead else win * (times - 1)
+	var message := "The machine pays x%d." % times if times > 1 else "The machine pays once, same as before."
+	if played.dead:
+		message = "The screen dies and takes the win with it."
+	elif verdict.grade == Sight.CAUGHT:
+		message = "The camera saw your hands. The attendant resets the machine."
+	last["glitch"] = {"dead": played.dead, "times": times, "hits": played.hits}
+	last["win_credits"] = win + extra
+	last["double_credits"] = 0
+	last["bankroll_delta"] = int(last.get("bankroll_delta", 0)) + extra
+	last["summary"] = message
+	state["last_result"] = last
+	_update_environment_state(environment, state)
+	var result := Sleight.result(self, run_state, environment, GLITCH_ACTION, int(last.get("bet_credits", 0)), Glitch.heat(int(played.hits), played.dead), verdict, message,
+		{"bankroll_delta": extra, "story": {"won": extra > 0, "glitch_times": times, "glitch_crashed": played.dead}})
+	var next := _settled_ui(ui, _bet_level(ui), _denomination_index(ui, state), StuckHold.jam(ui.get("jam", {})))
+	next["trick_verdict"] = Sleight.show_verdict(verdict.merged({"at": at}, true), result)
+	if played.dead:
+		next.erase("trick_verdict")
+	elif times > 1:
+		next["cash_fx"] = {"at": at, "times": times, "amount": win * times}
+	next["cheat_beat"] = Sleight.beat("glitch:%d" % at, "cheat_crash" if played.dead else "cheat_caught" if verdict.grade == Sight.CAUGHT else "coin_flood" if times > 1 else "cheat_clean")
+	result["ui_state"] = next
+	result["preserve_surface_ui_state"] = false
+	if not bool(ui.get("_sealed_action_defer_apply", false)):
+		GameModule.apply_result(run_state, result)
 	return result
 
 
@@ -1147,7 +1189,7 @@ func _resolve_double_up(run_state: RunState, environment: Dictionary, rng: RngSt
 		"environment_id": environment.get("id", ""),
 	}
 	var result := _build_result("double_up", "legal", at_risk, bankroll_delta, 0, false, message, story_entry, environment)
-	result["ui_state"] = {"bet_level": _bet_level(ui), "denomination_index": _denomination_index(ui, state), "easy_mode": ui.easy_mode}
+	result["ui_state"] = _settled_ui(ui, _bet_level(ui), _denomination_index(ui, state), StuckHold.jam(ui.get("jam", {})))
 	result["preserve_surface_ui_state"] = false
 	result["video_poker_double_outcome"] = outcome
 	result["video_poker_double_at_risk"] = at_risk
@@ -1185,129 +1227,20 @@ func _normalized_ui_state(ui_state: Dictionary) -> Dictionary:
 	next["hand_active"] = bool(next.get("hand_active", false))
 	next["easy_mode"] = bool(next.get("easy_mode", false))
 	next["assisted_hand"] = next.hand_active and (next.easy_mode or bool(next.get("assisted_hand", false)))
-	next["marked"] = bool(next.get("marked", false)) and not next.assisted_hand
 	next["bet_level"] = clampi(int(next.get("bet_level", 0)), 0, MAX_BET_LEVEL)
 	next["denomination_index"] = maxi(0, int(next.get("denomination_index", 0)))
-	var holdout_challenge: Dictionary = _normalized_holdout_challenge(next.get("holdout_challenge", {}))
-	if holdout_challenge.is_empty():
-		next.erase("holdout_challenge")
-	elif bool(next.get("hand_active", false)):
-		next["holdout_challenge"] = holdout_challenge
-	else:
-		next.erase("holdout_challenge")
-		next["marked"] = false
+	# Older saves can hold a half-finished card swap. The hand carries on without it.
+	for key in ["marked", "holdout_challenge", "swap_notice"]:
+		next.erase(key)
+	var held := StuckHold.jam(next.get("jam", {}))
+	var weld := StuckHold.normalized(next.get("weld", {})) if next.hand_active and held.is_empty() else {}
+	var glitch := Glitch.normalized(next.get("glitch", {})) if not next.hand_active else {}
+	for pair: Array in [["jam", held], ["weld", weld], ["glitch", glitch]]:
+		if pair[1].is_empty():
+			next.erase(pair[0])
+		else:
+			next[pair[0]] = pair[1]
 	return next
-
-
-func _normalized_holdout_challenge(value: Variant) -> Dictionary:
-	if typeof(value) != TYPE_DICTIONARY:
-		return {}
-	var source: Dictionary = (value as Dictionary).duplicate(true)
-	var challenge_id := str(source.get("challenge_id", "")).strip_edges()
-	if challenge_id.is_empty():
-		return {}
-	var started := maxi(0, int(source.get("started_msec", 0)))
-	var perfect_msec := maxi(started, int(source.get("perfect_msec", started + HOLDOUT_PROMPT_BASE_MSEC)))
-	var windows := GameModule.normalize_skill_timing_windows(
-		int(source.get("perfect_window_msec", HOLDOUT_PERFECT_WINDOW_MSEC)),
-		int(source.get("good_window_msec", HOLDOUT_GOOD_WINDOW_MSEC)),
-		int(source.get("close_window_msec", HOLDOUT_CLOSE_WINDOW_MSEC)),
-		20
-	)
-	var normalized := {
-		"challenge_id": challenge_id,
-		"opening_hand": CardShoeScript.card_array(source.get("opening_hand", [])),
-		"holds": _index_array(source.get("holds", [])),
-		"target_card": _copy_dict(source.get("target_card", {})),
-		"target_slot": clampi(int(source.get("target_slot", -1)), -1, HAND_SIZE - 1),
-		"started_msec": started,
-		"perfect_msec": perfect_msec,
-		"perfect_window_msec": int(windows.get("perfect_window_msec", HOLDOUT_PERFECT_WINDOW_MSEC)),
-		"good_window_msec": int(windows.get("good_window_msec", HOLDOUT_GOOD_WINDOW_MSEC)),
-		"close_window_msec": int(windows.get("close_window_msec", HOLDOUT_CLOSE_WINDOW_MSEC)),
-		"pit_boss_watched_start": bool(source.get("pit_boss_watched_start", false)),
-		"base_heat": maxi(1, int(source.get("base_heat", HOLDOUT_BASE_HEAT))),
-		"item_modifiers": _copy_array(source.get("item_modifiers", [])),
-		"chain_version": maxi(1, int(source.get("chain_version", 1))),
-		"reduce_motion": bool(source.get("reduce_motion", false)),
-	}
-	var beats: Array = _normalized_holdout_beats(source.get("beats", []), normalized)
-	if not beats.is_empty():
-		normalized["beats"] = beats
-		normalized["current_beat"] = _holdout_current_beat_index(beats, int(source.get("current_beat", 0)))
-		normalized["chain_complete"] = _holdout_beats_complete(beats)
-	if source.has("input_msec"):
-		normalized["input_msec"] = maxi(0, int(source.get("input_msec", 0)))
-	normalized["margin_msec"] = int(source.get("margin_msec", 0))
-	var grade := str(source.get("skill_grade", ""))
-	if ["perfect", "good", "partial", "miss", "blown"].has(grade):
-		normalized["skill_grade"] = grade
-	if source.has("skill_accuracy"):
-		normalized["skill_accuracy"] = clampi(int(source.get("skill_accuracy", 0)), 0, 100)
-	return normalized
-
-
-func _normalized_holdout_beats(value: Variant, challenge: Dictionary) -> Array:
-	var source: Array = value if typeof(value) == TYPE_ARRAY else []
-	var normalized: Array = []
-	for i in range(source.size()):
-		var raw: Dictionary = source[i] if typeof(source[i]) == TYPE_DICTIONARY else {}
-		var beat_id := str(raw.get("id", ""))
-		if beat_id.is_empty():
-			beat_id = "beat_%d" % i
-		var duration := maxi(1, int(raw.get("duration_msec", HOLDOUT_BEAT_DURATIONS_MSEC[mini(i, HOLDOUT_BEAT_DURATIONS_MSEC.size() - 1)])))
-		var start := maxi(0, int(raw.get("started_msec", challenge.get("started_msec", 0))))
-		var target := maxi(start, int(raw.get("target_msec", start + int(round(float(duration) * HOLDOUT_BEAT_TARGETS[mini(i, HOLDOUT_BEAT_TARGETS.size() - 1)])))))
-		var beat := {
-			"id": beat_id,
-			"label": str(raw.get("label", beat_id.to_upper())),
-			"kind": str(raw.get("kind", "timing")),
-			"started_msec": start,
-			"duration_msec": duration,
-			"target_msec": target,
-			"target_slot": clampi(int(raw.get("target_slot", challenge.get("target_slot", -1))), -1, HAND_SIZE - 1),
-			"target_card": _copy_dict(raw.get("target_card", challenge.get("target_card", {}))),
-		}
-		if raw.has("input_msec"):
-			beat["input_msec"] = maxi(0, int(raw.get("input_msec", 0)))
-		if raw.has("selected_slot"):
-			beat["selected_slot"] = clampi(int(raw.get("selected_slot", -1)), -1, HAND_SIZE - 1)
-		var grade := str(raw.get("skill_grade", ""))
-		if ["perfect", "good", "partial", "miss", "blown"].has(grade):
-			beat["skill_grade"] = grade
-		if raw.has("margin_msec"):
-			beat["margin_msec"] = int(raw.get("margin_msec", 0))
-		if raw.has("skill_accuracy"):
-			beat["skill_accuracy"] = clampi(int(raw.get("skill_accuracy", 0)), 0, 100)
-		normalized.append(beat)
-	return normalized
-
-
-func _holdout_current_beat_index(beats: Array, fallback: int = 0) -> int:
-	for i in range(beats.size()):
-		var beat: Dictionary = beats[i] if typeof(beats[i]) == TYPE_DICTIONARY else {}
-		if str(beat.get("skill_grade", "")).is_empty():
-			return i
-	return clampi(fallback, 0, maxi(0, beats.size() - 1))
-
-
-func _holdout_beats_complete(beats: Array) -> bool:
-	if beats.is_empty():
-		return false
-	for beat_value in beats:
-		var beat: Dictionary = beat_value if typeof(beat_value) == TYPE_DICTIONARY else {}
-		if str(beat.get("skill_grade", "")).is_empty():
-			return false
-	return true
-
-
-func _holdout_chain_complete(challenge: Dictionary) -> bool:
-	var normalized := _normalized_holdout_challenge(challenge)
-	if normalized.is_empty():
-		return false
-	if bool(challenge.get("chain_complete", false)) or bool(normalized.get("chain_complete", false)):
-		return true
-	return not str(challenge.get("skill_grade", normalized.get("skill_grade", ""))).is_empty() and _holdout_beats_complete(normalized.get("beats", []))
 
 
 func _surface_time_msec(ui_state: Dictionary) -> int:
@@ -1316,430 +1249,6 @@ func _surface_time_msec(ui_state: Dictionary) -> int:
 	if ui_state.has("deal_started_msec"):
 		return maxi(0, int(ui_state.get("deal_started_msec", 0)))
 	return 0
-
-
-func _holdout_windows(run_state: RunState) -> Dictionary:
-	var perfect := HOLDOUT_PERFECT_WINDOW_MSEC + _item_bonus("video_poker_holdout_perfect_msec", run_state, true)
-	var good := HOLDOUT_GOOD_WINDOW_MSEC + _item_bonus("video_poker_holdout_good_msec", run_state, true)
-	var close := HOLDOUT_CLOSE_WINDOW_MSEC + _item_bonus("video_poker_holdout_close_msec", run_state, true)
-	var impairment := clampi(int(run_state.drunk_level / 4), 0, 28) if run_state != null else 0
-	impairment = maxi(0, impairment - _item_bonus("skill_cheat_drunk_window_offset_msec", run_state, true))
-	perfect = maxi(36, perfect - impairment)
-	good = maxi(perfect + 48, good - impairment * 2)
-	close = maxi(good + 48, close - impairment * 3)
-	return {
-		"perfect": perfect,
-		"good": good,
-		"close": close,
-	}
-
-
-func _holdout_base_heat(run_state: RunState) -> int:
-	var cheat_def: Dictionary = _cheat_action_def()
-	var base_heat := int(cheat_def.get("suspicion_delta", HOLDOUT_BASE_HEAT))
-	if run_state != null:
-		base_heat += _item_bonus("video_poker_holdout_heat_delta", run_state, true)
-	return maxi(1, base_heat)
-
-
-func _start_holdout_challenge(ui_state: Dictionary, run_state: RunState, state: Dictionary, variant: Dictionary, environment: Dictionary) -> Dictionary:
-	var opening: Array = _opening_hand(run_state, state)
-	var holds: Array = _index_array(ui_state.get("holds", []))
-	var target: Dictionary = _holdout_target(opening, holds, variant)
-	var now_msec := _surface_time_msec(ui_state)
-	if now_msec <= 0 and run_state != null:
-		now_msec = maxi(0, int(run_state.simulation_time_msec()))
-	var seed := "%s:%s:%d:%s:%d" % [
-		str(state.get("cabinet_key", "")),
-		str(run_state.seed_text if run_state != null else ""),
-		int(state.get("hands_played", 0)),
-		JSON.stringify(holds),
-		int(ui_state.get("bet_level", MAX_BET_LEVEL)),
-	]
-	var prompt_offset := HOLDOUT_PROMPT_BASE_MSEC + (JsonCoerceScript._stable_hash(seed) % 141) - 70
-	var windows: Dictionary = _holdout_windows(run_state)
-	var pit_boss: Dictionary = run_state.pit_boss_watch_status(environment) if run_state != null else {}
-	return {
-		"challenge_id": "vp_holdout_%d" % JsonCoerceScript._stable_hash(seed),
-		"opening_hand": opening.duplicate(true),
-		"holds": holds,
-		"target_card": _copy_dict(target.get("card", {})),
-		"target_slot": int(target.get("slot", -1)),
-		"started_msec": now_msec,
-		"perfect_msec": now_msec + prompt_offset,
-		"perfect_window_msec": int(windows.get("perfect", HOLDOUT_PERFECT_WINDOW_MSEC)),
-		"good_window_msec": int(windows.get("good", HOLDOUT_GOOD_WINDOW_MSEC)),
-		"close_window_msec": int(windows.get("close", HOLDOUT_CLOSE_WINDOW_MSEC)),
-		"pit_boss_watched_start": bool(pit_boss.get("watched", false)) if bool(pit_boss.get("active", false)) else false,
-		"base_heat": _holdout_base_heat(run_state),
-		"item_modifiers": skill_item_modifier_badges(run_state, HOLDOUT_ITEM_EFFECT_KEYS),
-		"chain_version": HOLDOUT_CHAIN_VERSION,
-		"reduce_motion": bool(ui_state.get("reduce_motion", false)),
-		"current_beat": 0,
-		"chain_complete": false,
-		"beats": _build_holdout_beats(now_msec, prompt_offset, windows, target, bool(ui_state.get("reduce_motion", false))),
-	}
-
-
-func _build_holdout_beats(started_msec: int, first_prompt_offset: int, windows: Dictionary, target: Dictionary, reduce_motion: bool) -> Array:
-	if reduce_motion:
-		return [{
-			"id": "reduced",
-			"label": "SAFE COMMIT",
-			"kind": "simple",
-			"started_msec": started_msec,
-			"duration_msec": HOLDOUT_REDUCED_DURATION_MSEC,
-			"target_msec": started_msec + HOLDOUT_REDUCED_DURATION_MSEC / 2,
-			"target_slot": int(target.get("slot", -1)),
-			"target_card": _copy_dict(target.get("card", {})),
-		}]
-	var beats: Array = []
-	var cursor := started_msec
-	for i in range(HOLDOUT_BEAT_IDS.size()):
-		var duration := int(HOLDOUT_BEAT_DURATIONS_MSEC[i])
-		var target_msec := cursor + int(round(float(duration) * float(HOLDOUT_BEAT_TARGETS[i])))
-		if i == 0:
-			duration = maxi(duration, first_prompt_offset + int(windows.get("close", HOLDOUT_CLOSE_WINDOW_MSEC)) + 60)
-			target_msec = started_msec + first_prompt_offset
-		beats.append({
-			"id": str(HOLDOUT_BEAT_IDS[i]),
-			"label": str(HOLDOUT_BEAT_LABELS[i]),
-			"kind": str(HOLDOUT_BEAT_KINDS[i]),
-			"started_msec": cursor,
-			"duration_msec": duration,
-			"target_msec": target_msec,
-			"target_slot": int(target.get("slot", -1)),
-			"target_card": _copy_dict(target.get("card", {})),
-		})
-		cursor += duration + 120
-	return beats
-
-
-func _holdout_target(hand: Array, holds: Array, variant: Dictionary) -> Dictionary:
-	var improved := _apply_holdout(hand, holds, variant)
-	var wild := _wild_ranks(variant)
-	# A different card at the same payout isn't worth charging heat for.
-	if _pay_for(_evaluate(improved, wild), variant).mult > _pay_for(_evaluate(hand, wild), variant).mult:
-		for slot in HAND_SIZE:
-			if not holds.has(slot) and not _same_card(hand[slot], improved[slot]):
-				return {"slot": slot, "card": improved[slot].duplicate()}
-	return {"slot": -1, "card": {}}
-
-
-func _swap_committed(challenge: Dictionary) -> bool:
-	var beats: Array = challenge.get("beats", [])
-	return challenge.has("skill_grade") or (not beats.is_empty() and beats[0].has("input_msec"))
-
-
-func _swap_base_heat(run: RunState, challenge: Dictionary, grade: String) -> int:
-	return maxi(1, int(challenge.base_heat) + _item_bonus("cheat_suspicion_delta", run, true) + _holdout_grade_heat_modifier(grade))
-
-
-func _swap_heat(run: RunState, base: int, hat: int, watch: int) -> int:
-	return run.alcohol_adjusted_suspicion_delta(maxi(1, base + hat + run.security_risk_bonus("cheat") + watch))
-
-
-func _swap_view(challenge: Dictionary, last: Dictionary, phase: String, state: Dictionary, variant: Dictionary, coins: int, value: int, run: RunState, pit: Dictionary) -> Dictionary:
-	var settled := phase == "settled" and bool(last.get("cheated", false))
-	var attempt: Dictionary = last.get("holdout_challenge", {}) if settled else challenge
-	var slot := int(attempt.get("target_slot", -1))
-	var opening: Array = attempt.get("opening_hand", [])
-	if slot < 0 or slot >= HAND_SIZE or opening.size() != HAND_SIZE:
-		return {}
-	var view := {
-		"slot": slot, "before": opening[slot], "after": attempt.target_card,
-		"committed": _swap_committed(attempt), "grade": str(attempt.get("skill_grade", "")),
-		"applied": bool(last.get("holdout_applied", false)) if settled else _holdout_grade_applies(str(attempt.get("skill_grade", ""))),
-		"fixed": int(attempt.chain_version) >= 4,
-	}
-	if settled:
-		view["heat"] = int(last.get("suspicion_delta", 0))
-		return view
-	var preview := _apply_committed_holdout(opening, attempt.holds, attempt)
-	var descriptor := _evaluate(preview, _wild_ranks(variant))
-	var row := _pay_for(descriptor, variant)
-	view["label"] = row.label
-	view["key"] = row.key
-	view["pay"] = _row_pay(row, coins, coins == 5) * value + int(_bonus_layer(preview, descriptor, row, state, coins, value, coins == 5).bonus)
-	var watch := int(pit.get("cheat_heat_bonus", 0)) if pit.get("active", false) else 0
-	var hat := maxi(0, _item_bonus("video_poker_win_heat", run, true))
-	var best := "perfect" if view.grade.is_empty() else str(view.grade)
-	var worst := "blown" if view.grade.is_empty() else str(view.grade)
-	if bool(attempt.reduce_motion):
-		worst = best
-	elif view.grade.is_empty() and view.committed:
-		best = str(attempt.beats[0].skill_grade)
-	view["heat"] = _swap_heat(run, _swap_base_heat(run, attempt, best), hat if _holdout_grade_applies(best) else 0, watch)
-	view["max_heat"] = _swap_heat(run, _swap_base_heat(run, attempt, worst), hat, watch)
-	return view
-
-
-func _apply_committed_holdout(hand: Array, holds: Array, challenge: Dictionary) -> Array:
-	var result := hand.duplicate(true)
-	var slot := int(challenge.get("target_slot", -1))
-	var card := _copy_dict(challenge.get("target_card", {}))
-	if slot < 0 or slot >= HAND_SIZE or holds.has(slot) or card.is_empty():
-		return result
-	result[slot] = card
-	return result
-
-
-func _grade_holdout_challenge(challenge: Dictionary) -> Dictionary:
-	var graded: Dictionary = _normalized_holdout_challenge(challenge)
-	if graded.is_empty():
-		return {}
-	var beats: Array = graded.get("beats", []) if typeof(graded.get("beats", [])) == TYPE_ARRAY else []
-	if not beats.is_empty():
-		for i in range(beats.size()):
-			var beat: Dictionary = beats[i] if typeof(beats[i]) == TYPE_DICTIONARY else {}
-			if str(beat.get("skill_grade", "")).is_empty():
-				beat["skill_grade"] = "miss"
-				beat["margin_msec"] = 0
-				beat["skill_accuracy"] = 0
-			beats[i] = beat
-		graded["beats"] = beats
-		graded["chain_complete"] = true
-		graded["current_beat"] = maxi(0, beats.size() - 1)
-		var aggregate := _aggregate_holdout_chain_grade(beats)
-		graded["skill_grade"] = str(aggregate.get("skill_grade", "miss"))
-		graded["skill_accuracy"] = clampi(int(aggregate.get("skill_accuracy", 0)), 0, 100)
-		graded["margin_msec"] = int(aggregate.get("margin_msec", 0))
-		return graded
-	if not graded.has("input_msec") or int(graded.get("input_msec", 0)) <= 0:
-		graded["skill_grade"] = "miss"
-		graded["margin_msec"] = 0
-		graded["skill_accuracy"] = 0
-		return graded
-	var margin := int(graded.get("input_msec", 0)) - int(graded.get("perfect_msec", 0))
-	var abs_margin := absi(margin)
-	var timing := GameModule.skill_timing_grade_from_distance(
-		abs_margin,
-		int(graded.get("perfect_window_msec", HOLDOUT_PERFECT_WINDOW_MSEC)),
-		int(graded.get("good_window_msec", HOLDOUT_GOOD_WINDOW_MSEC)),
-		int(graded.get("close_window_msec", HOLDOUT_CLOSE_WINDOW_MSEC)),
-		20
-	)
-	graded["skill_grade"] = str(timing.get("skill_grade", "blown"))
-	graded["margin_msec"] = margin
-	graded["skill_accuracy"] = clampi(int(timing.get("skill_accuracy", 0)), 0, 100)
-	return graded
-
-
-func _record_holdout_chain_input(challenge: Dictionary, input_msec: int, selected_index: int) -> Dictionary:
-	var next: Dictionary = _normalized_holdout_challenge(challenge)
-	if next.is_empty():
-		return {}
-	var beats: Array = next.get("beats", []) if typeof(next.get("beats", [])) == TYPE_ARRAY else []
-	if beats.is_empty():
-		next["input_msec"] = input_msec
-		return _grade_holdout_challenge(next)
-	var beat_index := _holdout_current_beat_index(beats, int(next.get("current_beat", 0)))
-	var beat: Dictionary = beats[beat_index] if typeof(beats[beat_index]) == TYPE_DICTIONARY else {}
-	beat["input_msec"] = maxi(0, input_msec)
-	if str(beat.get("kind", "")) == "target":
-		beat["selected_slot"] = clampi(selected_index, -1, HAND_SIZE - 1)
-	beat = _grade_holdout_beat(beat, next)
-	beats[beat_index] = beat
-	# A failed first beat cannot be rescued by a second tap.
-	if not _holdout_grade_applies(beat.skill_grade):
-		return _grade_holdout_challenge(next)
-	_rebase_remaining_holdout_beats(beats, beat_index + 1, input_msec)
-	next["beats"] = beats
-	next["current_beat"] = _holdout_current_beat_index(beats, beat_index + 1)
-	next["chain_complete"] = _holdout_beats_complete(beats)
-	if bool(next.get("chain_complete", false)):
-		next = _grade_holdout_challenge(next)
-	return next
-
-
-func _grade_holdout_beat(beat: Dictionary, challenge: Dictionary) -> Dictionary:
-	var graded := beat.duplicate(true)
-	var kind := str(graded.get("kind", "timing"))
-	if kind == "simple":
-		graded["skill_grade"] = "perfect"
-		graded["margin_msec"] = 0
-		graded["skill_accuracy"] = 100
-		return graded
-	if kind == "target" and int(graded.get("selected_slot", -99)) != int(challenge.get("target_slot", -1)):
-		graded["skill_grade"] = "blown" if int(graded.get("selected_slot", -1)) >= 0 else "miss"
-		graded["margin_msec"] = 0
-		graded["skill_accuracy"] = 0
-		return graded
-	# Score the repeating sweep at its current position.
-	var margin := _holdout_sweep_margin_msec(graded, int(graded.get("input_msec", 0)))
-	var abs_margin := absi(margin)
-	var timing := GameModule.skill_timing_grade_from_distance(
-		abs_margin,
-		int(challenge.get("perfect_window_msec", HOLDOUT_PERFECT_WINDOW_MSEC)),
-		int(challenge.get("good_window_msec", HOLDOUT_GOOD_WINDOW_MSEC)),
-		int(challenge.get("close_window_msec", HOLDOUT_CLOSE_WINDOW_MSEC)),
-		20
-	)
-	graded["skill_grade"] = str(timing.get("skill_grade", "blown"))
-	graded["margin_msec"] = margin
-	graded["skill_accuracy"] = clampi(int(timing.get("skill_accuracy", 0)), 0, 100)
-	return graded
-
-
-func _rebase_remaining_holdout_beats(beats: Array, first_index: int, input_msec: int) -> void:
-	var cursor := maxi(0, input_msec) + 120
-	for index in range(maxi(0, first_index), beats.size()):
-		var beat: Dictionary = beats[index] if typeof(beats[index]) == TYPE_DICTIONARY else {}
-		var duration := maxi(1, int(beat.get("duration_msec", HOLDOUT_BEAT_DURATIONS_MSEC[mini(index, HOLDOUT_BEAT_DURATIONS_MSEC.size() - 1)])))
-		beat["started_msec"] = cursor
-		beat["target_msec"] = cursor + int(round(float(duration) * HOLDOUT_BEAT_TARGETS[mini(index, HOLDOUT_BEAT_TARGETS.size() - 1)]))
-		beats[index] = beat
-		cursor += duration + 120
-
-
-func _holdout_sweep_progress(beat: Dictionary, current_msec: int) -> float:
-	var started := int(beat.get("started_msec", current_msec))
-	var duration := maxi(1, int(beat.get("duration_msec", HOLDOUT_PROMPT_BASE_MSEC + HOLDOUT_CLOSE_WINDOW_MSEC)))
-	if current_msec <= started:
-		return 0.0
-	var cycle_msec := posmod(current_msec - started, duration * 2)
-	var phase := float(cycle_msec) / float(duration)
-	return phase if phase <= 1.0 else 2.0 - phase
-
-
-func _holdout_sweep_margin_msec(beat: Dictionary, current_msec: int) -> int:
-	var started := int(beat.get("started_msec", current_msec))
-	var duration := maxi(1, int(beat.get("duration_msec", HOLDOUT_PROMPT_BASE_MSEC + HOLDOUT_CLOSE_WINDOW_MSEC)))
-	var target_msec := int(beat.get("target_msec", started + int(round(float(duration) * 0.58))))
-	var target_progress := clampf(float(target_msec - started) / float(duration), 0.0, 1.0)
-	return int(round((_holdout_sweep_progress(beat, current_msec) - target_progress) * float(duration)))
-
-
-func _aggregate_holdout_chain_grade(beats: Array) -> Dictionary:
-	var worst_rank := 0
-	var accuracy_total := 0
-	var margin_total := 0
-	for beat_value in beats:
-		var beat: Dictionary = beat_value if typeof(beat_value) == TYPE_DICTIONARY else {}
-		var grade := str(beat.get("skill_grade", "miss"))
-		worst_rank = maxi(worst_rank, _holdout_grade_rank(grade))
-		accuracy_total += clampi(int(beat.get("skill_accuracy", 0)), 0, 100)
-		margin_total += int(beat.get("margin_msec", 0))
-	var averaged_accuracy := int(round(float(accuracy_total) / float(maxi(1, beats.size()))))
-	var averaged_margin := int(round(float(margin_total) / float(maxi(1, beats.size()))))
-	return {
-		"skill_grade": _holdout_rank_grade(worst_rank),
-		"skill_accuracy": averaged_accuracy,
-		"margin_msec": averaged_margin,
-	}
-
-
-func _holdout_grade_rank(grade: String) -> int:
-	match grade:
-		"perfect":
-			return 0
-		"good":
-			return 1
-		"partial":
-			return 2
-		"miss":
-			return 3
-		"blown":
-			return 4
-	return 3
-
-
-func _holdout_rank_grade(rank: int) -> String:
-	match rank:
-		0:
-			return "perfect"
-		1:
-			return "good"
-		2:
-			return "partial"
-		4:
-			return "blown"
-	return "miss"
-
-
-func _holdout_chain_status_label(challenge: Dictionary) -> String:
-	var normalized := _normalized_holdout_challenge(challenge)
-	var beats: Array = normalized.get("beats", []) if typeof(normalized.get("beats", [])) == TYPE_ARRAY else []
-	if bool(normalized.get("chain_complete", false)):
-		var grade := str(normalized.get("skill_grade", "miss"))
-		return "Swap locked. Draw to finish." if _holdout_grade_applies(grade) else "Swap missed. Draw from your original holds."
-	var current := _holdout_current_beat_index(beats, int(normalized.get("current_beat", 0)))
-	if current < beats.size():
-		var beat: Dictionary = beats[current] if typeof(beats[current]) == TYPE_DICTIONARY else {}
-		return "%s locked. Next: %s." % [
-			str(HOLDOUT_BEAT_LABELS[maxi(0, current - 1)] if current > 0 and current - 1 < HOLDOUT_BEAT_LABELS.size() else "Beat"),
-			str(beat.get("label", "BEAT")).to_upper(),
-		]
-	return "Holdout chain waiting for the draw."
-
-
-func _finalize_holdout_challenge(ui: Dictionary, run_state: RunState, state: Dictionary, variant: Dictionary, environment: Dictionary) -> Dictionary:
-	var challenge: Dictionary = _normalized_holdout_challenge(ui.get("holdout_challenge", {}))
-	if challenge.is_empty():
-		challenge = _start_holdout_challenge(ui, run_state, state, variant, environment)
-	if ui.has("holdout_input_msec") and not challenge.has("input_msec"):
-		challenge["input_msec"] = maxi(0, int(ui.get("holdout_input_msec", 0)))
-	return _grade_holdout_challenge(challenge)
-
-
-func _holdout_grade_applies(grade: String) -> bool:
-	return GameModule.skill_grade_applies(grade)
-
-
-func _holdout_grade_heat_modifier(grade: String) -> int:
-	match grade:
-		"perfect":
-			return -HOLDOUT_PERFECT_HEAT_REDUCTION
-		"partial":
-			return HOLDOUT_PARTIAL_HEAT_BONUS
-		"miss":
-			return HOLDOUT_MISS_HEAT_BONUS
-		"blown":
-			return HOLDOUT_BLOWN_HEAT_BONUS
-	return 0
-
-
-func _holdout_skill_outcome(grade: String) -> String:
-	return GameModule.skill_outcome_for_grade("holdout", grade)
-
-
-func _holdout_meter(challenge: Dictionary, ui_state: Dictionary) -> Dictionary:
-	var current_msec := _surface_time_msec(ui_state)
-	var beats: Array = challenge.get("beats", []) if typeof(challenge.get("beats", [])) == TYPE_ARRAY else []
-	var current_beat := _holdout_current_beat_index(beats, int(challenge.get("current_beat", 0))) if not beats.is_empty() else 0
-	var beat: Dictionary = beats[current_beat] if current_beat < beats.size() and typeof(beats[current_beat]) == TYPE_DICTIONARY else {}
-	var started := int(beat.get("started_msec", challenge.get("started_msec", current_msec)))
-	var duration := maxi(1, int(beat.get("duration_msec", HOLDOUT_PROMPT_BASE_MSEC + HOLDOUT_CLOSE_WINDOW_MSEC)))
-	var perfect := int(beat.get("target_msec", challenge.get("perfect_msec", started + HOLDOUT_PROMPT_BASE_MSEC)))
-	var progress := _holdout_sweep_progress(beat, current_msec)
-	var target := clampf(float(perfect - started) / float(duration), 0.0, 1.0)
-	var input_progress := -1.0
-	if beat.has("input_msec"):
-		input_progress = clampf(float(int(beat.get("input_msec", 0)) - started) / float(duration), 0.0, 1.0)
-	elif challenge.has("input_msec"):
-		input_progress = clampf(float(int(challenge.get("input_msec", 0)) - started) / float(duration), 0.0, 1.0)
-	return {
-		"active": true,
-		"center_focus": true,
-		"chain_version": int(challenge.get("chain_version", HOLDOUT_CHAIN_VERSION)),
-		"beat_index": current_beat,
-		"beat_count": maxi(1, beats.size()),
-		"beat_id": str(beat.get("id", "line_up")),
-		"beat_label": str(beat.get("label", "LINE UP")),
-		"beat_kind": str(beat.get("kind", "timing")),
-		"target_slot": int(challenge.get("target_slot", -1)),
-		"target_card": _copy_dict(challenge.get("target_card", {})),
-		"reduce_motion": bool(challenge.get("reduce_motion", ui_state.get("reduce_motion", false))),
-		"chain_complete": bool(challenge.get("chain_complete", false)),
-		"progress": progress,
-		"target": target,
-		"perfect_window": clampf(float(int(challenge.get("perfect_window_msec", HOLDOUT_PERFECT_WINDOW_MSEC))) / float(duration), 0.01, 0.45),
-		"good_window": clampf(float(int(challenge.get("good_window_msec", HOLDOUT_GOOD_WINDOW_MSEC))) / float(duration), 0.02, 0.48),
-		"close_window": float(challenge.close_window_msec) / float(duration),
-		"input": input_progress,
-		"skill_grade": str(challenge.get("skill_grade", "")),
-		"beat_results": beats,
-	}
 
 
 func _denomination_index(ui: Dictionary, state: Dictionary) -> int:
@@ -1861,7 +1370,7 @@ func _same_card(a: Dictionary, b: Dictionary) -> bool:
 	return int(a.get("rank", -99)) == int(b.get("rank", -98)) and int(a.get("suit", -99)) == int(b.get("suit", -98)) and int(a.get("deck", 0)) == int(b.get("deck", 0))
 
 
-func _apply_holdout(hand: Array, holds: Array, variant: Dictionary) -> Array:
+func _best_redraw(hand: Array, holds: Array, variant: Dictionary) -> Array:
 	var wild_ranks: Array = _wild_ranks(variant)
 	var best_hand: Array = hand.duplicate(true)
 	var trial := hand.duplicate()
@@ -2312,17 +1821,10 @@ func set_transient_state_key_context(state_key: String) -> void:
 
 
 func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, ui_state: Dictionary, current: Dictionary = {}) -> Dictionary:
-	# Between inputs the sweep moves, but the deal, swap and timing windows are fixed.
-	# Actions and changes to the watcher still rebuild the complete projection.
-	if current.get("holdout_ready", false) and ui_state.get("marked", false) and not current.get("strategy_hint_pending", false):
-		var attempt: Dictionary = ui_state.get("holdout_challenge", {})
-		var shown: Dictionary = current.holdout_challenge
-		var pit := run_state.pit_boss_watch_status(environment)
-		if not current.holdout_meter.chain_complete and not attempt.has("skill_grade") \
-				and attempt.get("challenge_id") == shown.challenge_id and attempt.get("started_msec") == shown.started_msec \
-				and attempt.get("current_beat") == shown.get("current_beat") and attempt.get("beats") == shown.get("beats") \
-				and current.pit_boss_watched == bool(pit.get("watched", false)) and current.reduce_motion == ui_state.get("reduce_motion", false):
-			return {"surface_time_msec": _surface_time_msec(ui_state), "holdout_meter": _holdout_meter(shown, ui_state)}
+	# Only the picture changes between presses of a payout glitch.
+	if current.get("glitch", {}).get("active", false) and ui_state.has("glitch"):
+		var state := _machine_state(run_state, environment)
+		return {"surface_time_msec": _surface_time_msec(ui_state), "glitch": _glitch_view(ui_state, state, state.get("last_result", {}), "settled", run_state, environment)}
 	var projection := surface_state(run_state, environment, ui_state)
 	if bool(projection.get("strategy_hint_pending", false)) and Engine.get_process_frames() > int(_strategy_hint_job.get("created_frame", -1)):
 		_advance_strategy_hint_job(STRATEGY_HINT_SLICE_USEC)
@@ -3087,33 +2589,7 @@ func _outcome_message(options: FunctionOptions.VideoPokerOutcomeOptions) -> Stri
 	var coin_pay := int(options.values.get("coin_pay", 0))
 	var bankroll_delta := int(options.values.get("bankroll_delta", 0))
 	var suspicion_delta := int(options.values.get("suspicion_delta", 0))
-	var is_cheat := bool(options.values.get("is_cheat", false))
-	var pit_boss_summary := str(options.values.get("pit_boss_summary", ""))
-	var security_message := str(options.values.get("security_message", ""))
-	var holdout_grade := str(options.values.get("holdout_grade", ""))
-	var holdout_applied := bool(options.values.get("holdout_applied", false))
-	var holdout_challenge: Dictionary = options.values.get("holdout_challenge", {})
-	var state: Dictionary = options.values.get("state", {})
 	var lead := "You draw %s." % blurb
-	if is_cheat:
-		var grade_text := holdout_grade.replace("_", " ").capitalize()
-		var cabinet: Dictionary = _cabinet_spec(str(state.get("cabinet_id", "jacks_or_better")))
-		var card_text := _card_name(_copy_dict(holdout_challenge.get("target_card", {})))
-		var slot_text := "slot %d" % (int(holdout_challenge.get("target_slot", -1)) + 1)
-		var verb := str(cabinet.get("cheat_verb", "slipped in"))
-		if holdout_applied:
-			lead = "%s %s: you %s the %s into %s - RESULT: %s." % [
-				str(cabinet.get("cheat_name", "Holdout")).to_upper(),
-				grade_text.to_upper(),
-				verb,
-				card_text,
-				slot_text,
-				blurb.to_upper(),
-			]
-		elif holdout_grade == "miss":
-			lead = "%s MISSED: no card was swapped; you draw %s." % [str(cabinet.get("cheat_name", "Holdout")).to_upper(), blurb]
-		else:
-			lead = "%s LATE: the %s did not land cleanly; you draw %s." % [str(cabinet.get("cheat_name", "Holdout")).to_upper(), card_text, blurb]
 	var pay_text := "No pay"
 	if coin_pay > 0:
 		pay_text = "Pays $%d" % coin_pay if int(pay_row.get("mult", 0)) >= 1 else "No pay"
@@ -3122,14 +2598,10 @@ func _outcome_message(options: FunctionOptions.VideoPokerOutcomeOptions) -> Stri
 	var message := "%s %s. Bankroll %+d." % [lead, pay_text, bankroll_delta]
 	if suspicion_delta > 0:
 		message += " Heat rises +%d." % suspicion_delta
-	if not pit_boss_summary.is_empty():
-		message += " %s" % pit_boss_summary
-	if not security_message.is_empty():
-		message += " %s" % security_message
 	return message
 
 
-func _info_text(phase: String, pay_row: Dictionary, holds: Array, last_result: Dictionary, marked: bool, holdout_challenge: Dictionary = {}) -> String:
+func _info_text(phase: String, pay_row: Dictionary, holds: Array, last_result: Dictionary, weld: Dictionary = {}) -> String:
 	if phase == "idle":
 		return "Deal ready."
 	if phase == "double_up":
@@ -3143,14 +2615,8 @@ func _info_text(phase: String, pay_row: Dictionary, holds: Array, last_result: D
 		if mult > 0:
 			return "%s - pays %dx (bet %d)" % [blurb, mult, bet]
 		return "%s - no pay" % blurb
-	if marked:
-		var grade := str(holdout_challenge.get("skill_grade", ""))
-		if not grade.is_empty():
-			return _holdout_chain_status_label(holdout_challenge)
-		var beats: Array = holdout_challenge.get("beats", []) if typeof(holdout_challenge.get("beats", [])) == TYPE_ARRAY else []
-		var beat_index := _holdout_current_beat_index(beats, int(holdout_challenge.get("current_beat", 0))) if not beats.is_empty() else 0
-		var beat: Dictionary = beats[beat_index] if beat_index < beats.size() and typeof(beats[beat_index]) == TYPE_DICTIONARY else {}
-		return "Holdout armed. Complete %s (%d/%d), then draw." % [str(beat.get("label", "LINE UP")).to_upper(), beat_index + 1, maxi(1, beats.size())]
+	if not weld.is_empty():
+		return "Pick a card to keep." if int(weld.slot) < 0 else "Press as the spark crosses the contact."
 	var holding := str(pay_row.get("label", "No Pay")) if int(pay_row.get("mult", 0)) > 0 else "no pay yet"
 	return "Holding %d. Best so far: %s." % [holds.size(), holding]
 
@@ -3204,13 +2670,6 @@ func _suit_word(suit: int) -> String:
 	return str(SUIT_WORD.get(suit, str(suit)))
 
 
-func _cheat_action_def() -> Dictionary:
-	for action_value in definition.get("cheat_actions", []):
-		if typeof(action_value) == TYPE_DICTIONARY and str((action_value as Dictionary).get("id", "")) == "mark_holds":
-			return (action_value as Dictionary).duplicate(true)
-	return {}
-
-
 func _bet_command(ui_state: Dictionary, set_stake: int, message: String) -> Dictionary:
 	var wager_ui_state := ui_state.duplicate(false)
 	for transient_key in ["hand_active", "holds", "marked_holds", "selected_action_id", "selected_action_kind", "deal_cards", "draw_cards"]:
@@ -3235,8 +2694,8 @@ func _immediate_action_command(action_id: String, action_kind: String, ui_state:
 		"action_kind": action_kind,
 		"direct_resolve": true,
 		# Double Up risks awarded credits without a new wager.
-		"skip_stake_validation": action_id == "double_up",
-		"preserve_surface_ui_state": false,
+		"skip_stake_validation": action_id != "draw",
+		"preserve_surface_ui_state": action_id == WELD_ACTION,
 		"set_stake": set_stake,
 		"selected_index": index,
 		"message": message,
@@ -3257,8 +2716,6 @@ func _selected_surface_actions(ui_state: Dictionary) -> Array:
 	var action_kind := str(ui_state.get("selected_action_kind", ""))
 	if action_id == "draw" and action_kind == "legal":
 		return ["video_poker_draw"]
-	if action_id == "mark_holds" and action_kind == "cheat":
-		return ["video_poker_mark", "video_poker_palm", "video_poker_draw"]
 	if action_id == "double_up" and action_kind == "legal":
 		return ["video_poker_double_pick"]
 	return []

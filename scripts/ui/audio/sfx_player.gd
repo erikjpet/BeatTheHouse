@@ -4,6 +4,7 @@ extends Node
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const AudioDeliveryScript := preload("res://scripts/ui/audio/audio_delivery.gd")
+const Shuffle := preload("res://scripts/games/cheats/shuffle.gd")
 const WebAudioBridgeScript := preload("res://scripts/ui/audio/web_audio_bridge.gd")
 const SurfaceSfxManifestScript := preload("res://scripts/core/surface_sfx_manifest.gd")
 
@@ -18,6 +19,7 @@ static var _last_existing_money_cue_msec := -1000
 const SAMPLE_RATE := 22050
 const TELEPHONE_SAMPLE_RATE := 4000
 const RouletteAudio := preload("res://scripts/games/roulette/table_audio.gd")
+const CheatSfx := preload("res://scripts/ui/audio/cheat_sfx.gd")
 const PRELOADED_STREAMS := {
 	"slot_nudge_bell": preload("res://assets/audio/slot_nudge_bell.wav"),
 	"slot_nudge_catch": preload("res://assets/audio/slot_nudge_catch.wav"),
@@ -236,7 +238,6 @@ const SURFACE_CUE_ROUTES := {
 	"baccarat_rebet": "baccarat",
 	"baccarat_max_bet": "baccarat",
 	"baccarat_deal": "baccarat",
-	"baccarat_read_shoe": "baccarat",
 	"roulette_bet": "roulette",
 	"roulette_chip": "roulette",
 	"roulette_patron_bet": "roulette",
@@ -490,6 +491,14 @@ func sync_surface_state(surface_state: Dictionary, sync_spec: Dictionary, timing
 		return
 	if not audio_enabled or _running_headless():
 		return
+	var cheat_beat := _dict(surface_state.get("cheat_beat", {}))
+	var shuffle := _dict(surface_state.get("shuffle", {}))
+	if shuffle.has("pause"):
+		# Blackjack's shuffle runs on the canvas clock after the payout.
+		shuffle = shuffle.merged({"at": int(surface_state.payout_started_msec) + int(shuffle.pause)}, true)
+		cheat_beat = Shuffle.beat(shuffle, int(timing.get("now_msec", 0)))
+	if not cheat_beat.is_empty():
+		_trigger("cheat|%s" % cheat_beat.get("id", ""), true, str(cheat_beat.get("cue", "")), -3.0)
 	var method := str(sync_spec.get("method", ""))
 	match method:
 		"reel_machine_state":
@@ -1034,8 +1043,6 @@ func play_pull_tab_event(action: String = "") -> void:
 	match action:
 		"pull_tab_buy", "pull_tab_buy_all", "scratch_buy":
 			_play("pull_tab_click", -4.5, 1.0)
-		"pull_tab_peek":
-			_play("paper_peek", -5.0, 0.92)
 		"pull_tab_reveal_next":
 			_play("paper_peel", -4.0, 1.0)
 		_:
@@ -1118,8 +1125,6 @@ func play_baccarat_event(action: String = "") -> void:
 		"baccarat_deal":
 			_play("blackjack_chip", -5.0, 0.95)
 			_play("blackjack_card", -3.8, 0.92)
-		"baccarat_read_shoe":
-			_play("blackjack_peek", -5.0, 0.88)
 		"baccarat_payout":
 			_play("blackjack_payout", -3.0, 0.98)
 		_:
@@ -2136,7 +2141,7 @@ func _normalized_event_id_uncached(event_id: String) -> String:
 		return _normalized_family_event(family_event, "buffalo", "buffalo", "payout_digital")
 	if family_event.begins_with("video_buffalo_hold_spin_wheel_"):
 		return _normalized_family_event(family_event, "digital", "buffalo", "payout_digital")
-	if PRELOADED_STREAMS.has(family_event) or CRT_PREWARM_EVENTS.has(family_event):
+	if PRELOADED_STREAMS.has(family_event) or CRT_PREWARM_EVENTS.has(family_event) or CheatSfx.SECONDS.has(family_event):
 		return family_event
 	if family_event == "drink_consumed" or family_event in ["phone_call", "phone_out_of_service"] or family_event == "heat_gain":
 		return family_event
@@ -2226,10 +2231,12 @@ func _normalized_family_event(event_id: String, reels: String, bonus: String, pa
 
 
 func _event_seconds(event_id: String) -> float:
-	return float(EVENT_SECONDS.get(event_id, 0.12))
+	return float(EVENT_SECONDS.get(event_id, CheatSfx.SECONDS.get(event_id, 0.12)))
 
 
 func _event_sample(event_id: String, t: float, frame: int, seconds: float) -> float:
+	if CheatSfx.SECONDS.has(event_id):
+		return CheatSfx.sample(event_id, t, frame, seconds)
 	match event_id:
 		"crt_move":
 			return _sample_crt_move(t, seconds)

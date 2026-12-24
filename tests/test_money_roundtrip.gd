@@ -1,5 +1,6 @@
 extends SceneTree
 
+const PENLIGHT := preload("res://scripts/games/pull_tab_penlight.gd")
 const MAIN := preload("res://scripts/ui/foundation_main.gd")
 const GAME_MODULES := preload("res://scripts/core/game_module_registry.gd")
 const RITUAL := preload("res://scripts/core/game_ritual_runtime.gd")
@@ -42,8 +43,9 @@ class TestHost extends MAIN:
 			run_state.bankroll = underground_bankroll
 			if dealer_ace:
 				var shoe: Array = environment.game_states.blackjack.shoe
-				for i in 4:
-					shoe[i] = {"rank": [4, 14, 5, 8][i], "deck": 0, "suit": i}
+				# Tens behind the opening cards leave every later draw known.
+				for i in 24:
+					shoe[i] = {"rank": [4, 14, 5, 8][i] if i < 4 else 10, "deck": 0, "suit": i % 4}
 			run_state.grand_casino_chips = 0
 			run_state.drunk_level = RunState.ALCOHOL_MAX
 			run_state.crew_change_reputation(50)
@@ -107,7 +109,6 @@ func _run() -> void:
 		elif game_id == "bar_dice":
 			await _check_bar_prizes()
 		elif game_id == "video_poker":
-			await _check_video_poker_swap()
 			await _check_video_poker_guide()
 			app.return_to_main_menu()
 		elif game_id == "baccarat":
@@ -1492,18 +1493,34 @@ func _check_pull_tab_reads() -> void:
 		sleeve.append(0)
 		deal.ticket_sleeve = sleeve
 		deal.remaining = sleeve.size()
+		deal.ticket_count = sleeve.size()
+		deal.initial_removed_count = 0
+		deal.unit_cursor = 0
 	machine.item_state.xray_targets = game.call("_xray_targets_for_deal_indices", machine.deals, [0, 1])
 	room.game_states[GAME] = machine
 	var rng := RngStream.new()
 	rng.configure(1)
-	var miss := game.resolve("tab_detector_scan", 0, run, room, rng)
+	var press := func(at: int) -> Dictionary:
+		return game.resolve_with_context("tab_detector_scan", 0, run, room, rng, {"surface_time_msec": at})
+	var first: Dictionary = press.call(1000)
+	var miss: Dictionary = press.call(1001)
 	var view := game.surface_state(run, room).pull_tab_item_state as Dictionary
-	if miss.suspicion_delta != 8 or not view.tab_detector_target.is_empty():
-		_fail(GAME, "a missed Peek must charge Heat without giving a tip")
-	rng.configure(2)
-	var hit := game.resolve("tab_detector_scan", 0, run, room, rng)
+	if first.suspicion_delta != 8 or miss.suspicion_delta != 0 or not view.tab_detector_target.is_empty():
+		_fail(GAME, "a missed Peek must charge Heat once without giving a tip")
+	# Light the first column when the laser leaves time to climb to the gold.
+	var eyes: Array = PENLIGHT.eyes(run, room)
+	var gold_at: float = PENLIGHT.height_of(machine.deals[0], 0, 2)
+	var lit_at := 2000
+	var at := lit_at
+	while PENLIGHT.seen_at({"path": [[0, lit_at]]}, eyes, at) >= 0 or absf(PENLIGHT.beam({"path": [[0, lit_at]]}, machine.deals[0], at) - gold_at) > 3.0:
+		at += 20
+		if at >= lit_at + 1500:
+			lit_at += 100
+			at = lit_at
+	var second: Dictionary = press.call(lit_at)
+	var hit: Dictionary = press.call(at)
 	view = game.surface_state(run, room).pull_tab_item_state
-	if hit.suspicion_delta != 9 or view.tab_detector_target.get("tickets_until") != 3 or view.tab_detector_target.has("payout"):
+	if second.suspicion_delta != 9 or hit.suspicion_delta != 0 or view.tab_detector_target.get("tickets_until") != 3 or view.tab_detector_target.has("payout"):
 		_fail(GAME, "a successful Peek must reveal distance without leaking the prize")
 		return
 	run.add_item("xray_glasses")
@@ -1788,8 +1805,6 @@ func _check_baccarat_reads() -> void:
 		return
 	var canvas: Control = app.game_surface_canvas
 	await _tick()
-	var chips := app.run_state.grand_casino_chips
-	var heat := app.run_state.suspicion_level()
 	var guest: Dictionary = canvas.state.patrons[0].visible_bet
 	await _click("baccarat_guest", 0)
 	if canvas.state.guest_seat != 0 or not canvas.state.baccarat_bets.is_empty():
@@ -1800,92 +1815,10 @@ func _check_baccarat_reads() -> void:
 		_fail(GAME, "following a guest should stage their stake and close the choice")
 		return
 	await _click("baccarat_clear")
-	await _click("baccarat_guide", 0)
-	await _click("baccarat_guide", 2)
-	if canvas.state.shoe_read_active or app.run_state.suspicion_level() != heat:
-		_fail(GAME, "reading the instructions started a challenge or charged Heat")
-		return
-	await _click("baccarat_read_shoe")
-	var cues: Array = canvas.state.shoe_read_challenge.get("cue_sequence", [])
-	if cues.is_empty():
-		_fail(GAME, "shoe read offered no marks")
-		return
-	var answer := 0
-	var choices := ["low", "neutral", "zero"]
-	for i in choices.size():
-		if cues.count(choices[i]) > cues.count(choices[answer]):
-			answer = i
-	await _click("baccarat_shoe_read_answer", answer)
-	if not app.last_game_result.get("baccarat_shoe_read_applied", false) or app.run_state.suspicion_level() <= heat:
-		_fail(GAME, "recalling the common mark must earn a shoe read and cost Heat")
-		return
-	# A complete eight-deck shoe gives a known distribution including pushes.
-	var full: Array = []
-	for rank in range(2, 15):
-		for copy in 32:
-			full.append({"rank": rank})
-	var odds := BaccaratGame.Read.chances(full)
-	if absf(odds.player - 0.4462466093) > 0.0000001 or absf(odds.banker - 0.4585974226) > 0.0000001 or absf(odds.tie - 0.0951559680) > 0.0000001:
-		_fail(GAME, "the shoe count disagrees with the eight-deck draw rules")
-		return
-	var after := _account()
-	await _click("baccarat_shoe_read_answer", answer)
-	if _account() != after:
-		_fail(GAME, "a repeated answer billed the shoe read twice")
-		return
-	await _click("baccarat_chip", 2)
-	var twenty: Dictionary = canvas.state.shoe_advice
-	await _click("baccarat_chip", 0)
-	await _click("baccarat_bet", 2)
-	if canvas.state.shoe_advice != twenty:
-		_fail(GAME, "a partial stake should still quote the playable table minimum")
-		return
-	await _click("baccarat_clear")
-	await _click("baccarat_chip", 3)
-	var quarter: Dictionary = canvas.state.shoe_advice
-	if twenty.get("fee") != 1 or twenty.get("pick") != "banker" or quarter.get("fee") != 2 or quarter.get("pick") != "player":
-		_fail(GAME, "the rounded Banker fee should change the better bet in this shoe")
-		return
-	await _click("baccarat_bet", 2)
-	await _click("baccarat_chip", 2)
-	if canvas.state.shoe_advice != quarter or _account() != after:
-		_fail(GAME, "the read should price the placed bet without charging for it")
-		return
-	await _click("baccarat_clear")
-	await _click("baccarat_guide", 1)
-	await _click("baccarat_edge_sort")
-	var calls: Array[int] = []
-	for hand in 2:
-		await _click("baccarat_deal")
-		if not app.last_game_result.get("baccarat_sat_out", false):
-			_fail(GAME, "watching a hand required a bet")
-			return
-		for card in app.last_game_result.baccarat_hand.player_cards.slice(0, 2):
-			calls.append(0 if card.rank >= 10 else 1 if card.rank <= 6 else 2)
-		await _tick()
-		await _tick()
-	if not canvas.state.shoe_advice.is_empty():
-		_fail(GAME, "a shoe read carried into another hand")
-		return
-	if not canvas.state.edge_sort_ready:
-		_fail(GAME, "watching the Player hands did not unlock recall")
-		return
-	await _click("baccarat_edge_sort_answer", (calls[0] + 1) % 3)
-	await _click("baccarat_edge_undo")
-	for call in calls:
-		await _click("baccarat_edge_sort_answer", call)
-	await _click("baccarat_edge_sort")
-	var edge: Dictionary = canvas.state.edge_sort_edge
-	if edge.get("hands_remaining", 0) != 3 or edge.get("skill_grade", "") != "perfect" or app.run_state.grand_casino_chips != chips:
-		_fail(GAME, "corrected sequence should earn three predictions without wagering")
-		return
 	if not await _stage_table_bet(GAME, app.current_game.actions(app.run_state, app.run_state.current_environment)):
 		return
 	var wager: Dictionary = canvas.state.baccarat_bets.duplicate()
 	await _click("baccarat_deal")
-	if app.last_game_result.get("baccarat_edge_sort_edge_remaining", -1) != 2:
-		_fail(GAME, "a prediction must expire each hand")
-		return
 	await _tick()
 	await _tick()
 	var settled := _account()
@@ -1895,53 +1828,6 @@ func _check_baccarat_reads() -> void:
 	await _click("baccarat_rebet")
 	if canvas.state.baccarat_bets != wager or _account() != settled:
 		_fail(GAME, "Rebet must restore the layout without charging for another hand")
-
-
-func _check_video_poker_swap() -> void:
-	const GAME := "video_poker"
-	app.close_game_test_menu()
-	app.test_game = GAME
-	if not app.start_game_test_session(GAME, "triple_double_bonus").ok:
-		_fail(GAME, "could not open the bonus cabinet")
-		return
-	await _tick()
-	var before := _account()
-	var canvas: GameSurfaceCanvas = app.game_surface_canvas
-	await _click("video_poker_deal")
-	var opening: Array = canvas.state.hand.duplicate(true)
-	await _click("video_poker_hold", 2)
-	await _click("video_poker_mark")
-	var swap: Dictionary = canvas.state.swap
-	if swap.is_empty() or swap.slot == 2 or canvas.state.holds != [2]:
-		_fail(GAME, "the preview must leave the chosen hold alone")
-		return
-	await _click("video_poker_unmark")
-	if canvas.state.holds != [2] or canvas.state.hand != opening or not canvas.state.swap.is_empty() or _account() != before:
-		_fail(GAME, "backing out of a preview must restore the original choice for free")
-		return
-	await _click("video_poker_mark")
-	for i in 2:
-		var meter: Dictionary = canvas.state.holdout_meter
-		if meter.chain_complete:
-			break
-		_set_table_time(meter.beat_results[i].target_msec)
-		await _click("video_poker_palm", swap.slot)
-	var locked: Dictionary = canvas.state.swap
-	if not locked.applied or _account() != before:
-		_fail(GAME, "a successful swap must wait for Draw to settle")
-		return
-	await _click("video_poker_draw")
-	var result := app.last_game_result
-	var lanes: Array = result.get("video_poker_hand_results", [])
-	var expected := opening.duplicate(true)
-	expected[swap.slot] = swap.after
-	if lanes.size() != 3 or lanes[0].hand != expected or lanes[0].total != swap.pay or lanes[0].drawn_indices != [swap.slot] \
-			or result.suspicion_delta != locked.heat or _account().entries != before.entries + 1:
-		_fail(GAME, "Draw must honor the exact first hand, payout and heat shown before committing")
-		return
-	for i in [1, 2]:
-		if lanes[i].hand[2] != opening[2] or lanes[i].drawn_indices != [0, 1, 3, 4]:
-			_fail(GAME, "the other lanes must use the original holds and draw independently")
 
 
 func _check_video_poker_guide() -> void:
@@ -1965,14 +1851,13 @@ func _check_video_poker_guide() -> void:
 		return
 	await _click("video_poker_hold", 0)
 	await _click("video_poker_mark")
-	if canvas.state.marked or canvas.state.holds == picks:
+	if not canvas.state.weld.is_empty() or canvas.state.holds == picks:
 		_fail(GAME, "guided holds should stay editable without arming the cheat")
 		return
 	await _click("video_poker_guide", 0)
 	await _click("video_poker_mark")
-	await _click("video_poker_palm")
-	if canvas.state.marked or not canvas.state.swap.is_empty() or canvas.state.hand != opening or _account() != before:
-		_fail(GAME, "checking the paytable must not unlock a swap or change the guided deal")
+	if not canvas.state.weld.is_empty() or canvas.state.hand != opening or _account() != before:
+		_fail(GAME, "checking the paytable must not unlock a cheat or change the guided deal")
 		return
 	await _click("video_poker_guide", 1)
 	await _click("video_poker_suggest")

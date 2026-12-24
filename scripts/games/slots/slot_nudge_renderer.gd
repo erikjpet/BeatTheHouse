@@ -19,7 +19,7 @@ static func apply(sig: Dictionary, state: Dictionary, plan: Dictionary, ms: int)
 	var win: bool = hit.skill_outcome == "perfect" if pressed else state.slot_win_kind == "feature"
 	var last: Dictionary = sig.reel_motion.back()
 	var rows := int(state.slot_row_count)
-	var lift := float(sample.height)
+	var lift := float(rows - rows/2) if hit.get("again",false) else float(sample.height)
 	var live := not pressed and Token.open_at(spring, frame)
 	sig["peek"] = true
 	sig["nudge_live"] = live
@@ -43,6 +43,44 @@ static func apply(sig: Dictionary, state: Dictionary, plan: Dictionary, ms: int)
 		last["scroll_cells"] = 0.0
 		last["blur"] = 0.24*sin(p*PI)
 	last["scroll_cells"] = float(last.scroll_cells)+lift
+	if pressed and spring.get("again",false):
+		# The cabinet is still rocking. One more shove, on the next bell.
+		var open := Token.open_at(spring,frame)
+		var bell := int(spring.bell)
+		sig["encore"] = open
+		sig["nudge_live"] = open
+		sig["cue"] = open and frame >= bell and Token.sample(spring,frame).skill_outcome == "perfect"
+		sig["wind"] = smoothstep(float(spring.start),float(bell),float(frame))
+		sig["flash"] = clampf(float(frame-bell)/float(int(spring.end)-Token.SLIP_MSEC-bell),0.0,1.0)
+
+
+# How far the reels jump when a shoulder hits the cabinet.
+static func jolt(sig: Dictionary) -> Vector2:
+	var hit: Dictionary = sig.get("nudge_result",{})
+	if hit.is_empty():
+		return Vector2.ZERO
+	var t := maxf(0.0,float(sig.strike_sec))
+	var tilt: bool = hit.get("again",false) and hit.skill_outcome != "perfect"
+	var power := (17.0 if tilt else 10.0)*exp(-t*(5.0 if tilt else 9.0))
+	return Vector2(sin(t*58.0),cos(t*43.0)*0.3)*power if power > 0.3 else Vector2.ZERO
+
+
+# Shock rings off the side that took the shove, and the lens on the shoulder.
+static func impact(s, sig: Dictionary, eyes: Array, now: int) -> void:
+	var hit: Dictionary = sig.get("nudge_result",{})
+	var t := float(sig.get("strike_sec",9.0))
+	if not hit.is_empty() and t >= 0.0 and t < 0.42 and not s.reduce_motion:
+		var light := MINT if hit.skill_outcome=="perfect" else Cabinet.RED
+		for i in 3:
+			var p := t/0.42-i*0.16
+			if p > 0.0:
+				s.draw_arc(Vector2(66,300),24+130*p,-1.1,1.1,28,Color(light,(1.0-p)*0.8),6.0*(1.0-p)+1.0)
+	if sig.get("nudge_live",false) and Token.Sight.watching(eyes,now,Token.SHOVE):
+		var pink: Color = Token.Sight.LASER
+		s.draw_rect(Token.SHOVE.grow_individual(-2,-4,-2,-4),pink,false,2)
+		var tag := Rect2(Token.SHOVE.position+Vector2(0,-22),Vector2(140,20))
+		s.draw_rect(tag,Cabinet.DARK)
+		s.surface_label_centered_plain("ON CAMERA  +%d"%Token.SEEN_HEAT,tag,12,pink.lightened(0.35))
 
 
 # Clip the gold rim to the reel glass. The stamp uses the same full-size
@@ -65,12 +103,14 @@ static func draw_coin(s, cab: Cabinet, face: Rect2, clip: Rect2, symbol: String,
 # into the bottom row, then travels another row to lock on the line.
 static func drum_lights(s, cab: Cabinet, sig: Dictionary, drum: Rect2, cell_h: float, last: int) -> void:
 	var center := drum.get_center()
-	if sig.get("listen",false):
+	var encore: bool = sig.get("encore",false)
+	if sig.get("listen",false) or encore:
 		if last != 0:
 			s.draw_rect(drum,Color(Cabinet.DARK,0.27 if sig.cue else 0.12*sig.wind))
 			return
 		var gap := drum.size.x*0.5
-		center.y = drum.end.y-cell_h*0.5
+		if not encore:
+			center.y = drum.end.y-cell_h*0.5
 		var bright: bool = sig.cue
 		var color := Cabinet.WHITE if bright else Cabinet.GOLD
 		var power := 1.0-float(sig.flash) if bright else 0.45*float(sig.wind)
@@ -135,9 +175,10 @@ static func _chevron(s, tip: Vector2, side: int, size: float, color: Color) -> v
 
 
 static func draw_key(s, cab: Cabinet, sig: Dictionary, key: Rect2) -> void:
-	if sig.listen:
+	if sig.listen or sig.get("encore",false):
 		var lit: bool = sig.cue
-		cab.key(s,key,"NUDGE NOW" if lit else "NUDGE","" if lit else "Press on the bell","slot_nudge",0,
+		var word := "SHOVE" if sig.get("encore",false) else "NUDGE"
+		cab.key(s,key,word+(" NOW" if lit else " AGAIN" if word=="SHOVE" else ""),"" if lit else "A miss tilts it" if word=="SHOVE" else "Press on the bell","slot_nudge",0,
 			Cabinet.GOLD if lit else Cabinet.STEEL.lightened(0.27),sig.nudge_live,true)
 		if lit:
 			s.draw_rect(key.grow(2),Cabinet.WHITE,false,3)
@@ -165,4 +206,5 @@ static func draw_key(s, cab: Cabinet, sig: Dictionary, key: Rect2) -> void:
 		for side in [-1,1]:
 			var d := Vector2(6,6*side)
 			s.draw_line(mark-d,mark+d,Cabinet.DARK,4)
-	s.surface_label_centered_plain("CAUGHT!" if caught else "MISSED",Rect2(r.position+Vector2(18,0),r.size),23,light)
+	var again: bool = sig.nudge_result.get("again",false)
+	s.surface_label_centered_plain(str(sig.nudge_result.get("extra","")) if again and caught else "GOT IT!" if caught else "TILT" if again else "MISSED",Rect2(r.position+Vector2(18,0),r.size),23,light)

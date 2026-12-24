@@ -319,6 +319,8 @@ static func control_hint(s, state: Dictionary) -> String:
 		"blackjack_cut_gesture": return "Hold the shoe and release here to deal for the displayed bet."
 		"blackjack_deal": return "Deal starts the hand. The amount includes your optional bets."
 		"blackjack_wager_place_gesture", "blackjack_chip": return "Tap to add this chip or drag it into the gold ring."
+		"blackjack_stack": return "Slip chips on or off the locked bet while the light is somewhere else." if state.get("chip_view", {}).get("live", false) else "Raise or lower the bet."
+		"blackjack_count_bet": return "Set the bet your count calls for."
 		"blackjack_remove_chip": return "Remove this amount from your bet, down to the table minimum."
 		"blackjack_clear_bet": return "Reset to the table minimum and remove optional bets."
 		"blackjack_max_bet": return "Set the largest bet you can make at this table."

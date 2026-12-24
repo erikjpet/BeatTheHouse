@@ -4,10 +4,14 @@ signal put_back
 signal discuss
 signal other_buyers
 signal toggle_pile
+signal peeked(spots: Array, caught: bool)
+signal peek_closed(caught: bool)
 
 const ItemArt := preload("res://scripts/ui/scratch_vendor_item_art.gd")
 const Paper := preload("res://scripts/core/scratch_ticket_collection.gd")
 const Market := preload("res://scripts/core/tickets/scratch_ticket_market.gd")
+const Peek := preload("res://scripts/ui/tickets/vince_peek.gd")
+const Regions := preload("res://scripts/games/scratch_tickets/scratch_ticket_region_model.gd")
 const MatStyle := preload("res://scripts/ui/tickets/scratch_mat_style.gd")
 const INK := VisualStyle.WHITE
 const MUTED := VisualStyle.SOFT
@@ -21,8 +25,14 @@ var talk := Button.new()
 var visitors := Button.new()
 var pile_button := Button.new()
 var back := Button.new()
+var peek_button := Button.new()
+var peek := Peek.new()
 var source := Rect2()
 var target := Rect2()
+# While the player peeks, the ticket comes up close.
+var close_up := Rect2()
+var nearness := 0.0
+var leaning: Tween
 var monitor_rect := Rect2()
 var highlighted := Rect2()
 var progress := 1.0
@@ -42,6 +52,9 @@ func _ready() -> void:
 	paper.shadow_color = Color(0.05,0.03,0.03,0.45)
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]: paper.set_content_margin(side, 15)
 	slip.add_theme_stylebox_override("panel",paper)
+	add_child(peek)
+	peek.settled.connect(func(spots: Array, caught: bool): peeked.emit(spots, caught))
+	peek.finished.connect(_peek_finished)
 	add_child(slip)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation",7)
@@ -66,10 +79,11 @@ func _ready() -> void:
 	talk.text = "Talk to Vince"
 	visitors.text = "Check other bids"
 	back.text = "Put back"
-	for button: Button in [talk,visitors,pile_button,back]:
+	for button: Button in [talk,peek_button,visitors,pile_button,back]:
 		MatStyle.button(button,button == talk)
 		column.add_child(button)
 	talk.pressed.connect(func(): discuss.emit())
+	peek_button.pressed.connect(_toggle_peek)
 	visitors.pressed.connect(func(): other_buyers.emit())
 	pile_button.pressed.connect(func(): toggle_pile.emit())
 	back.pressed.connect(func(): put_back.emit())
@@ -145,7 +159,8 @@ func update_item(row: Dictionary, absent: bool) -> void:
 		talk.disabled = str(row.trade_action).is_empty()
 		visitors.hide()
 		pile_button.hide()
-	var controls: Array = [talk,visitors,pile_button,back].filter(func(button): return button.visible and not button.disabled)
+	_update_peek(absent)
+	var controls: Array = [talk,peek_button,visitors,pile_button,back].filter(func(button): return button.visible and not button.disabled)
 	for i in controls.size():
 		var button: Button = controls[i]
 		button.focus_next = button.get_path_to(controls[(i+1)%controls.size()])
@@ -158,8 +173,83 @@ func update_item(row: Dictionary, absent: bool) -> void:
 	queue_redraw()
 
 
+# Only a sealed ticket Vince still owns, once, and only while he sits there.
+func _update_peek(absent: bool) -> void:
+	var offer: Dictionary = item.get("peek", {})
+	peek_button.visible = not offer.is_empty()
+	if offer.is_empty():
+		return
+	var busy := peek.running()
+	var used: bool = not offer.spots.is_empty()
+	peek_button.disabled = not busy and (absent or used or not offer.funded)
+	peek_button.text = "Stop peeking" if busy else "Already peeked" if used else "Peek" if offer.funded else "Peek needs $%d" % offer.fine
+	if busy:
+		for button: Button in [talk, visitors, pile_button, back]:
+			button.hide()
+		attributes.text = "Hold a spot to lift the foil.\nLet go before Vince’s light reaches it.\nIf he sees, you buy the ticket for $%d." % offer.fine
+
+
+func _toggle_peek() -> void:
+	if peek.running():
+		if peek.verdict.is_empty():
+			peek.stop()
+			_restore_slip()
+		return
+	_set_progress(1.0)
+	_lean(1.0)
+	peek.start(item.peek.ticket, highlighted if highlighted.has_area() else target, int(item.peek.tries), reduced_motion)
+	update_item(item, false)
+
+
+func _lean(goal: float) -> void:
+	if leaning: leaning.kill()
+	if reduced_motion:
+		_set_nearness(goal)
+		return
+	leaning = create_tween()
+	leaning.tween_method(_set_nearness, nearness, goal, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _set_nearness(value: float) -> void:
+	nearness = value
+	queue_redraw()
+
+
+func _restore_slip() -> void:
+	_lean(0.0)
+	for button: Button in [talk, back]:
+		button.show()
+	update_item(item, false)
+	peek_button.grab_focus()
+	if peek_button.disabled:
+		back.grab_focus()
+
+
+func _peek_finished(caught: bool) -> void:
+	peek.stop()
+	_restore_slip()
+	peek_closed.emit(caught)
+
+
+func surface_label(text: String, at: Vector2, points: int, color: Color) -> void:
+	Peek.note(self, text, at, points, color)
+
+
+func surface_label_centered(text: String, box: Rect2, points: int, color: Color) -> void:
+	Peek.write(self, text, box, points, color)
+
+
+func surface_label_centered_plain(text: String, box: Rect2, points: int, color: Color) -> void:
+	Peek.write(self, text, box, points, color)
+
+
 func clear() -> void:
 	if lift: lift.kill()
+	if leaning: leaning.kill()
+	nearness = 0.0
+	peek.stop()
+	for button: Button in [talk, back]:
+		button.show()
 	click.reset()
 	hide()
 	item = {}
@@ -210,6 +300,10 @@ func _layout() -> void:
 	var zoom := minf(space.size.x / carton.x, space.size.y / carton.y)
 	var extent := ItemArt.physical_size(item) * zoom
 	target = Rect2(space.get_center() - extent * 0.5, extent)
+	# Leave room for the verdict above the ticket.
+	var room := space.grow_individual(-10, -76, -10, -18)
+	var reach := clampf(minf(room.size.x / maxf(1, extent.x), room.size.y / maxf(1, extent.y)), 1.0, 2.6)
+	close_up = Rect2(room.get_center() - extent * reach * 0.5, extent * reach)
 	queue_redraw()
 
 
@@ -217,8 +311,17 @@ func _draw() -> void:
 	if item.is_empty(): return
 	draw_rect(Rect2(Vector2.ZERO,size),Color(0.045,0.035,0.065,0.72*progress))
 	var frame := Rect2(source.position.lerp(target.position,progress), source.size.lerp(target.size,progress))
+	frame = Rect2(frame.position.lerp(close_up.position,nearness), frame.size.lerp(close_up.size,nearness))
 	highlighted = ItemArt.draw(self,item,frame,false,reduced_motion)
-	VisualStyle.draw_object_focus(self,highlighted.grow(5))
+	var offer: Dictionary = item.get("peek", {})
+	if not offer.is_empty() and not offer.spots.is_empty() and not peek.running():
+		var printed := Regions.layout_template(str(item.type_id))
+		Peek.reveal(self, offer.ticket, highlighted, offer.spots, printed)
+		Peek.magnify(self, offer.ticket, highlighted, offer.spots, printed)
+	if peek.running():
+		peek.place(highlighted, int(offer.get("tries", 0)))
+	else:
+		VisualStyle.draw_object_focus(self,highlighted.grow(5))
 
 
 func _get_tooltip(at_position: Vector2) -> String:

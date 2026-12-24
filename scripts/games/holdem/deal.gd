@@ -1,6 +1,7 @@
 extends "res://scripts/games/salon_cards.gd"
 
 # The animation events, resting cards and conversation anchors all use these seats.
+const Marks := preload("res://scripts/games/cheats/card_marks.gd")
 const CARDS := "crew_poker_cards"
 const CHIPS := "crew_poker_chips"
 const PAYOUT := "crew_poker_payout"
@@ -9,6 +10,7 @@ const BETS := [Vector2(159, 211), Vector2(286, 166), Vector2(592, 132), Vector2(
 const SEAT_ORDER := {1: [2], 2: [1, 3], 3: [1, 2, 3], 4: [0, 1, 3, 4], 5: [0, 1, 2, 3, 4]}
 const PLAYER_BET := Vector2(347, 276)
 const STACK := Vector2(209, 288)
+const EYES := Vector2(369, 44)
 const STATION := {
 	"character_foot": Vector2(369, 80), "character_scale": 0.92,
 	"deck_card_rect": Rect2(329, 103, 24, 35), "muck_rect": Rect2(385, 103, 24, 35),
@@ -66,6 +68,17 @@ func resting_card(s, actor: String, index: int, data: Dictionary, rect: Rect2, b
 	if best:
 		s.draw_rect(rect.grow(2.0), GOLD, false, 1.5)
 	card(s, data, rect.position, rect.size.x / CARD.x)
+	if data.has("nick"):
+		_nick(s, data, rect)
+
+
+# The player's own mark, read from across the table.
+func _nick(s, data: Dictionary, rect: Rect2) -> void:
+	s.live(func() -> void: Marks.draw_nick(s, rect, int(s.surface_simulation_time_msec())))
+	var tag := Rect2(rect.get_center() - Vector2(9, 9), Vector2(18, 18))
+	s.draw_circle(tag.get_center(), 9, INK)
+	s.draw_circle(tag.get_center(), 9, Marks.NICK, false, 1.2, true)
+	s.surface_label_centered(Shoe.rank_label(int(data.nick)), tag, 12, Marks.NICK)
 
 
 func flights(s) -> void:
@@ -88,6 +101,8 @@ func flights(s) -> void:
 			turn = 1.0 - smoothstep(0.0, 0.65, t)
 		var angle := arc * (0.10 if event.card_index % 2 else -0.10)
 		card(s, event.card, pos, scale, arc * (4 if flipping else 13), turn, angle)
+		if event.card.has("nick"):
+			Marks.draw_nick(s, Rect2(pos - Vector2(0, arc * 13), CARD * scale), int(card_time))
 	for event in chip_events:
 		_slide(s, event, chip_time)
 	for event in award_events:

@@ -346,6 +346,8 @@
     ],
     "game_count": 1,
     "item_pool": [
+      "pocket_die_4",
+      "pocket_die_5",
       "creased_luck_card",
       "instant_coffee",
       "ledger_pencil",
@@ -651,6 +653,9 @@
       0
     ],
     "item_pool": [
+      "pocket_die_4",
+      "pocket_die_5",
+      "pocket_die_6",
       "cheap_sunglasses",
       "thermos_black_coffee",
       "pickled_olive_jar",
@@ -917,6 +922,8 @@
       0
     ],
     "item_pool": [
+      "pocket_die_4",
+      "pocket_die_5",
       "instant_coffee",
       "ledger_pencil",
       "thermos_black_coffee",
@@ -2709,6 +2716,8 @@
       3
     ],
     "item_pool": [
+      "pocket_die_5",
+      "pocket_die_6",
       "cheap_sunglasses",
       "thermos_black_coffee",
       "pickled_olive_jar",
@@ -3030,6 +3039,7 @@
       3
     ],
     "item_pool": [
+      "pocket_die_6",
       "roadside_map",
       "thermos_black_coffee",
       "ledger_pencil",
@@ -3440,6 +3450,9 @@
       1
     ],
     "item_pool": [
+      "pocket_die_4",
+      "pocket_die_5",
+      "pocket_die_6",
       "creased_luck_card",
       "cheap_sunglasses",
       "tarot_card",

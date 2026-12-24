@@ -3,6 +3,9 @@ extends "res://scripts/games/salon_cards.gd"
 const Cast := preload("res://scripts/games/table_game_visuals.gd")
 const Deal := preload("res://scripts/games/holdem/deal.gd")
 const Rail := preload("res://scripts/games/holdem/rail.gd")
+const Sight := preload("res://scripts/games/cheats/sight.gd")
+const Marks := preload("res://scripts/games/cheats/card_marks.gd")
+const Shuffle := preload("res://scripts/games/cheats/shuffle.gd")
 const LEATHER := Color("#49202a")
 const THREAD := Color("#eabe786e")
 const FADED := Color("#a5b8af")
@@ -25,7 +28,38 @@ func draw(s, state: Dictionary) -> void:
 	s.surface_still("wagers", deal.wagers.bind(s, state), flights)
 	s.surface_still("player", _player.bind(s, state), flights)
 	deal.flights(s)
+	if _shuffling(state):
+		Shuffle.quick(s, Rect2(300, 166, 300, 62), (deal.card_time - state.shuffle_window[0]) / state.shuffle_window[1], state.marks.size(), int(state.hand_number), int(deal.card_time))
+	if not state.mark_targets.is_empty() and deal.card_time < 0:
+		s.live(func() -> void: Sight.draw(s, state.eyes, int(s.surface_simulation_time_msec())))
+		s.surface_still("nails", _nails.bind(s, state))
+	s.surface_still("verdict", _verdict.bind(s, state))
 	s.surface_still("rail", Rail.draw.bind(s, state, deal.card_time >= 0.0, deal.settling(state)), flights)
+
+
+func _shuffling(state: Dictionary) -> bool:
+	return not state.shuffle_window.is_empty() and deal.card_time >= state.shuffle_window[0] and deal.card_time < state.shuffle_window[0] + state.shuffle_window[1]
+
+
+func _nails(s, state: Dictionary) -> void:
+	var now := int(s.surface_simulation_time_msec())
+	var nick: Dictionary = state.nick
+	if nick.is_empty():
+		for target: Dictionary in state.mark_targets:
+			Marks.draw_worth(s, target.rect, now, s.surface_region_hovered("poker_nick", target.index) or s.surface_has_button_focus("poker_nick", target.index))
+			s.surface_add_focusable_hit(target.rect.grow(4), "poker_nick", target.index)
+		return
+	var box := Deal.hole_rect(-1, nick.slot)
+	s.surface_add_focusable_hit(Rect2(384, 232, 280, 112), "poker_nick", nick.slot)
+	Marks.draw_loupe(s, nick, box, Vector2(594, 276), now, state.nick_green, Sight.watching(state.eyes, now, box))
+
+
+func _verdict(s, state: Dictionary) -> void:
+	var now := int(s.surface_simulation_time_msec())
+	if state.mark_fx.get("took", false):
+		Marks.draw_taken(s, Deal.hole_rect(-1, int(state.mark_fx.slot)), now - int(state.mark_fx.at))
+	if not state.trick_verdict.is_empty():
+		Sight.stamp(s, state.trick_verdict, Vector2(450, 258), now - int(state.trick_verdict.at), 28)
 
 
 func _table(s, state: Dictionary) -> void:
@@ -217,7 +251,7 @@ func _board(s, state: Dictionary, settled: bool) -> void:
 	if pot > 0:
 		s.surface_label_centered("POT   $%d" % pot, Rect2(174, 228, 114, 22), 15, GOLD)
 	var empty: bool = state.community_cards.is_empty()
-	if empty:
+	if empty and not _shuffling(state):
 		for direction in [-1, 1]:
 			var edge := Vector2(450 + 108 * direction, 191)
 			s.draw_line(edge, edge + Vector2(23 * direction, 0), THREAD, 1)

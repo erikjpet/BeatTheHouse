@@ -10,7 +10,6 @@ var price_screen: PriceScreen
 var room: PixelSceneCanvas
 var sal_machine: GameSurfaceCanvas
 var surface: GameSurfaceCanvas
-var last_pose := ""
 var soft_focus := ColorRect.new()
 var blur_strength := 1.0
 var _distortion_capture := Node2D.new()
@@ -103,12 +102,6 @@ func focus(id: String, reduced_motion: bool, tabletop: bool = false) -> void:
 
 func _process(_delta: float) -> void:
 	_update_focused_distortion()
-	if not is_visible_in_tree() or not is_instance_valid(room) or not room.visible or room.room_observer.is_empty() or not room.observer_clock.is_valid(): return
-	var pose := preload("res://scripts/core/rooms/room_observer.gd").pose(room.room_observer, room.observer_clock.call())
-	if pose == last_pose: return
-	last_pose = pose
-	room.queue_redraw()
-	if surface.visible: surface.queue_redraw()
 
 
 func _update_focused_distortion() -> void:

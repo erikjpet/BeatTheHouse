@@ -3859,7 +3859,7 @@ func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) 
 		RunState.CasinoShowdown.begin_practice_duel(run_state)
 		return
 	if game_id == "craps" and CrapsGame.is_table_practice(environment):
-		run_state.inventory.append_array(["dice_calipers", "false_bottom_cup", "mags_loaded_dice"])
+		run_state.inventory.append_array(["pocket_die_4", "pocket_die_5", "pocket_die_6"])
 		run_state.invalidate_inventory_effect_cache()
 		return
 	var states := JsonCoerceScript._copy_dict(environment.get("game_states", {}))

@@ -1,6 +1,7 @@
 extends GameModule
 
 
+const Penlight := preload("res://scripts/games/pull_tab_penlight.gd")
 const MachineSpecScript := preload("res://scripts/games/pull_tab_machine_spec.gd")
 const DEFAULT_DEAL_COUNT := MachineSpecScript.DEFAULT_DEAL_COUNT
 const MAX_DEAL_COUNT := 150
@@ -454,6 +455,11 @@ func _normalize_pull_tab_item_state(machine: Dictionary) -> Dictionary:
 		"tarot_read_count": maxi(1, int(source.get("tarot_read_count", TAROT_READING_COUNT))),
 		"last_tarot_ticket_id": str(source.get("last_tarot_ticket_id", "")),
 	}
+	var light := Penlight.normalized(source.get("light", {}), deals.size())
+	if not light.is_empty():
+		item_state["light"] = light
+	if source.get("light_fx", {}) is Dictionary and not source.get("light_fx", {}).is_empty():
+		item_state["light_fx"] = source.light_fx
 	return _sync_legacy_xray_fields(item_state)
 
 
