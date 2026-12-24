@@ -92,6 +92,7 @@ func _run() -> void:
 		return
 	check(fixture.visible and not fixture.browsing and not fixture.away and fixture.get_parent() == stage, "Vince's attended table missing from the club")
 	await capture("vendor-floor")
+	await look_left(app)
 	click_fixture(fixture)
 	var desk=app.ticket_desk
 	check(desk.screen_mode=="Swap Table" and run.narrative_flags[Trade.BINDER].size()==13,"Case and binder did not open")
@@ -658,6 +659,7 @@ func _run() -> void:
 	await settle(stage)
 	check(not desk.table_open() and fixture.visible and fixture.away and not stage.soft_focus.visible and not floor_view.ticket_table_focused, "Stepping back lost the unattended table or retained focus")
 	await capture("vendor-floor-away")
+	await look_left(app)
 	click_fixture(fixture)
 	check(desk.table_open() and fixture.away, "Re-entering the unattended table reset Vince")
 	var unavailable: String=run.narrative_flags[Trade.BINDER].keys()[0]
@@ -1323,6 +1325,12 @@ func table_key(key: Key) -> void:
 	for down in [true,false]:
 		event.pressed = down
 		root.push_input(event,true)
+
+
+# Vince's table stands at the far left of the wide casino.
+func look_left(app) -> void:
+	app.environment_canvas._set_bar_pan(0.0)
+	for i in 150: await process_frame
 
 
 func click_fixture(view: Control) -> void:

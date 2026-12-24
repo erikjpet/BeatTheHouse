@@ -6,6 +6,10 @@ extends RefCounted
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 const Token := preload("res://scripts/games/slots/slot_token.gd")
 const Nudge := preload("res://scripts/games/slots/slot_nudge_renderer.gd")
+const Tray := preload("res://scripts/games/slots/slot_tray.gd")
+const Plug := preload("res://scripts/games/slots/slot_plug.gd")
+const Flood := preload("res://scripts/games/cheats/coin_flood.gd")
+const Sight := preload("res://scripts/games/cheats/sight.gd")
 const Cabinet := preload("res://scripts/games/slots/slot_cabinet.gd")
 const Playfield := preload("res://scripts/games/slots/pinball/pinball_renderer.gd")
 const BUFFALO_FEATURE_SPIN_SYMBOLS := ["BUFFALO", "EAGLE", "WOLF", "HORSE", "ELK", "SUNSET", "A", "K", "Q", "J", "10"]
@@ -42,6 +46,14 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 	else:
 		var plan: Dictionary = state.get("slot_animation_plan", {})
 		Nudge.apply(sig,state,plan,ms)
+		var now := int(s.surface_simulation_time_msec())
+		var plug: Dictionary = state.get("slot_plug",{})
+		var done: Dictionary = state.get("slot_plug_done",{})
+		sig["plug"] = Plug.stage(plug,now)
+		sig["band"] = Plug.band(Plug.level(plug,now)) if not plug.is_empty() else -1
+		sig["tray"] = _tray(state,plan,done,ms,now) if sig.plug.is_empty() else {}
+		if not s.reduce_motion:
+			reels.position += Nudge.jolt(sig)
 		var active: Dictionary = state.get("slot_active_bonus",{}) if state.get("slot_active_bonus_active",false) else {}
 		var wheel: bool = active.get("mode","")=="wheel"
 		# The reels and the nudge bell move. Everything around them waits.
@@ -54,13 +66,42 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 			_drums(s,state,sig)
 		s.surface_still("lightbox",func() -> void: _lightbox(s,state,active,sig),
 			[feature,ready,sig.get("listen",false),sig.flash if sig.get("cue",false) else -1.0,hit.get("skill_outcome",""),sig.visible_payout,
-			sig.buffalo_main_board_payload.get("visible_lock_count",0),s.surface_state_stamp("slot_bonus_total")])
+			sig.buffalo_main_board_payload.get("visible_lock_count",0),s.surface_state_stamp("slot_bonus_total"),sig.plug,sig.tray.is_empty(),sig.get("encore",false)])
 		s.surface_still("console",func() -> void: _console(s,state,active,sig),
 			[feature,ready,state.get("slot_autoplay_active",false),state.get("slot_bonus_trigger_reveal_pending",false),
 		sig.get("nudge_live",false),sig.get("listen",false),sig.flash if sig.get("cue",false) else -1.0,hit.get("skill_outcome",""),
-			sig.strike_sec if not hit.is_empty() else 0.0])
+			sig.strike_sec if not hit.is_empty() else 0.0,sig.plug,sig.band,sig.tray.is_empty(),state.get("slot_plug_ready",false)])
 		_celebrate(s,ms,state,sig)
+		if not sig.tray.is_empty():
+			var tray: Dictionary = sig.tray
+			Tray.draw(s,cab,tray.id,tray.tier,tray.age,tray.length,_amount(roundi(int(tray.pay)*Flood.landed(tray.age,Tray.POURS[tray.tier][1]))),s.reduce_motion)
+			if tray.has("plug"):
+				_plate(s,"JACKPOT",int(tray.pay),tray.age*0.001)
+		if active.is_empty():
+			var eyes: Array = state.get("slot_eyes",[])
+			var busy: bool = sig.get("nudge_live",false) or sig.get("listen",false) or not plug.is_empty()
+			if not plug.is_empty():
+				Plug.draw(s,plug,state.slot_plug_pays,reels.get_center(),Vector2(reels.position.x+26,reels.end.y+4),now)
+				if sig.plug == "charge" and Sight.watching(eyes,now,Plug.KEY):
+					s.draw_rect(Plug.KEY.grow_individual(-2,-4,-2,-4),Sight.LASER,false,2)
+			Nudge.impact(s,sig,eyes,now)
+			Sight.draw(s,eyes,now,1.0 if busy else 0.26)
+			if done.has("verdict") and int(done.band) in [0,1,2]:
+				Sight.stamp(s,done.verdict,Vector2(reels.get_center().x,reels.position.y+44),now-int(done.at),30)
 	return true
+
+
+# The coin return opens for a large win, or for a machine that thinks it paid one.
+func _tray(state: Dictionary, plan: Dictionary, done: Dictionary, ms: int, now: int) -> Dictionary:
+	var fresh := now-int(done.get("at",0))
+	if int(done.get("pay",0)) > 0 and Tray.open(Plug.TIERS[done.band],fresh,Plug.SHOW_MSEC[done.band]):
+		return {"id":"plug:%d"%int(done.at),"tier":Plug.TIERS[done.band],"age":fresh,"length":Plug.SHOW_MSEC[done.band],"pay":done.pay,"plug":true}
+	var tier := str(state.get("slot_celebration_tier",plan.get("celebration_tier","none")))
+	var age := ms-int(plan.get("celebration_start_msec",0))
+	var length := int(plan.get("celebration_duration_msec",0))
+	if state.get("slot_active_bonus_active",false) or int(state.get("slot_payout",0)) <= 0 or not Tray.open(tier,age,length):
+		return {}
+	return {"id":str(state.get("slot_animation_id","")),"tier":tier,"age":age,"length":length,"pay":int(state.slot_payout)}
 
 
 func _amount(value: int) -> String:
@@ -146,10 +187,21 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 		var hit: Dictionary = sig.nudge_result
 		if hit.skill_outcome=="perfect":
 			msg = "BONUS UNLOCKED" if cab.buffalo else "PINBALL UNLOCKED"
+			if hit.get("again",false):
+				msg = str(hit.get("extra",""))
+			elif sig.get("encore",false):
+				msg = "STILL ROCKING"
 			color = Nudge.MINT
 		else:
 			msg = Token.feedback(hit)
 			color = Cabinet.RED
+		if hit.get("seen",false):
+			msg += "   ON CAMERA"
+	elif not str(sig.plug).is_empty():
+		msg = "BREAKER TRIPPED" if sig.plug=="blown" else "Stay out of the laser"
+		color = Cabinet.RED if sig.plug=="blown" else GOLD
+	elif not sig.tray.is_empty():
+		return
 	elif not ready:
 		msg = "Reels spinning"
 	elif state.get("slot_bonus_trigger_reveal_pending",false):
@@ -202,6 +254,12 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 			var option: Dictionary = active.choices[i]
 			cab.key(s,Rect2(96+i*260,456,248,60),str(option.label).to_upper(),"",["slot_bonus_left","slot_bonus_launch","slot_bonus_right"][i],0,cab.second,true)
 		return
+	if not str(sig.plug).is_empty():
+		var charging: bool = sig.plug == "charge"
+		cab.key(s,auto_key,"AUTO","","slot_auto_toggle",0,cab.main,false)
+		cab.key(s,key,"TRIP IT" if charging else "PULL IT OUT" if sig.plug == "blown" else "SEATING","","slot_plug",0,
+			Cabinet.RED if sig.plug == "blown" else Plug.PAINT[sig.band] if charging and sig.band >= 0 else cab.rim,sig.plug != "seat",true)
+		return
 	# The same two physical keys work during a wager and throughout free play.
 	cab.key(s,auto_key,"STOP" if auto else "AUTO","","slot_auto_toggle",0,Cabinet.RED if auto else cab.main,ready or auto)
 	var bonus := not active.is_empty()
@@ -214,9 +272,12 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 		if sig.nudge_live:
 			var pitch := (reels.size.x-4.0)/int(state.slot_reel_count)
 			s.surface_add_exact_hit(Rect2(reels.end.x-pitch,reels.position.y,pitch,reels.size.y),"slot_nudge",0)
-	else:
+	elif sig.tray.is_empty():
 		var options: Array = state.get("slot_bet_options",[])
-		var span := 411.0/maxi(1,options.size())
+		var plugged: bool = state.get("slot_plug_ready",false)
+		if plugged:
+			cab.key(s,Rect2(407,456,83,60),"PLUG IN","+%d HEAT"%int(state.slot_plug_heat),"slot_plug",0,Cabinet.RED,ready and not auto)
+		var span := (328.0 if plugged else 411.0)/maxi(1,options.size())
 		for i in options.size():
 			var item: Dictionary = options[i]
 			var selected: bool = item.id==state.get("slot_selected_bet_id","")
@@ -268,7 +329,7 @@ func _drums(s, state: Dictionary, sig: Dictionary) -> void:
 			s.surface_still(["drum",col],paint,[show,motion.get("scroll_cells",0.0),sig.get("peek",false),sig.get("hide_locks",false),board.is_empty()])
 		else:
 			paint.call()
-	if single and not sig.get("cue",false) and sig.get("nudge_result",{}).is_empty():
+	if single and not sig.get("cue",false) and not sig.get("encore",false) and sig.get("nudge_result",{}).is_empty():
 		for d in [-1,1]:
 			var p := reels.get_center()+Vector2(d*277,0)
 			s.draw_colored_polygon(PackedVector2Array([p+Vector2(0,-13),p+Vector2(-18*d,0),p+Vector2(0,13)]),Cabinet.RED)
@@ -377,15 +438,18 @@ func _celebrate(s, ms: int, state: Dictionary, sig: Dictionary) -> void:
 			cab.lamp(s,Vector2(x,y),2,GOLD,1.0-p)
 
 	if count>=42 and int(state.get("slot_payout",0))>0:
-		var title := "JACKPOT" if count>=96 else "MEGA WIN" if count>=64 else "BIG WIN"
-		var center := reels.get_center()
-		var plate := Rect2(center-Vector2(150,61),Vector2(300,122))
-		cab.inset(s,plate)
-		for side in [-1,1]:
-			for i in 11:
-				cab.lamp(s,center+Vector2((i-5)*26,side*52),3.2,GOLD,0.6+0.4*sin(t*10+i))
-		s.surface_label_centered_plain(title,Rect2(center-Vector2(144,44),Vector2(288,36)),23,cab.second)
-		s.surface_label_centered_plain(_amount(int(state.slot_payout)),Rect2(center-Vector2(144,7),Vector2(288,46)),32,GOLD)
+		_plate(s,"JACKPOT" if count>=96 else "MEGA WIN" if count>=64 else "BIG WIN",int(state.slot_payout),t)
+
+
+func _plate(s, title: String, pay: int, t: float) -> void:
+	var center := reels.get_center()
+	var plate := Rect2(center-Vector2(150,61),Vector2(300,122))
+	cab.inset(s,plate)
+	for side in [-1,1]:
+		for i in 11:
+			cab.lamp(s,center+Vector2((i-5)*26,side*52),3.2,GOLD,0.6+0.4*sin(t*10+i))
+	s.surface_label_centered_plain(title,Rect2(center-Vector2(144,44),Vector2(288,36)),23,cab.second)
+	s.surface_label_centered_plain(_amount(pay),Rect2(center-Vector2(144,7),Vector2(288,46)),32,GOLD)
 
 
 # Integrate a ramp, cruise, and coast to zero. Each section has matching

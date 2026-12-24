@@ -57,6 +57,7 @@
       "hidden_state_policy": "public_fact_or_transition_op_only", "selection_seed_salt": "craps_ritual",
       "variation_pitch_steps": [-0.045, 0.0, 0.035], "variation_volume_db_steps": [-0.8, 0.0, 0.4],
       "event_classes": {
+        "die_lift": "cheat_lift", "die_turn": "cheat_tick",
         "dice_shake": "dice_cup_shake", "dice_offer": "chip_offer", "dice_roll": "dice_throw",
         "table_contact": "dice_table_contact", "dice_settle": "dice_settle", "public_call": "dealer_call",
         "chip_place": "blackjack_chip", "chip_collect": "roulette_chip_sweep", "payout": "blackjack_payout",
@@ -64,6 +65,7 @@
         "street_scatter": "shutter_scrape"
       },
       "visual_counterparts": {
+        "die_lift": "craps.palmed_die", "die_turn": "craps.slide_face",
         "dice_shake": "craps.cup_motion", "dice_offer": "craps.dice_offer", "dice_roll": "craps.throw_motion",
         "table_contact": "craps.dice_contact", "dice_settle": "craps.dice_final", "public_call": "craps.result_call",
         "chip_place": "craps.pending_bet", "chip_collect": "craps.collection", "payout": "craps.payout",
@@ -78,12 +80,12 @@
       "bus": "SFX", "max_voices": 4, "steal_policy": "oldest_same_surface_then_oldest_global",
       "hidden_state_policy": "public_fact_or_transition_op_only", "selection_seed_salt": "craps_felt",
       "variation_pitch_steps": [-0.037, 0.018, -0.012, 0.042], "variation_volume_db_steps": [-0.5, 0.3, -0.8, 0.0],
-      "event_classes": {
+      "event_classes": { "die_lift": "cheat_lift", "die_turn": "cheat_tick",
         "release": "craps_felt_release", "rail": "craps_felt_rail", "felt": "craps_felt_felt",
         "rest": "craps_felt_rest", "chip_place": "craps_felt_chips", "chip_collect": "craps_felt_collect",
         "payout": "craps_felt_payout", "prepare": "craps_felt_switch", "dice_shake": "craps_felt_release"
       },
-      "visual_counterparts": {
+      "visual_counterparts": { "die_lift": "craps.palmed_die", "die_turn": "craps.slide_face",
         "release": "craps.throw_motion", "rail": "craps.dice_contact", "felt": "craps.dice_contact",
         "rest": "craps.dice_final", "chip_place": "craps.pending_bet", "chip_collect": "craps.collection",
         "payout": "craps.payout", "prepare": "craps.dice_ready", "dice_shake": "craps.dice_offer"
@@ -121,14 +123,14 @@
       "hidden_state_policy": "public_fact_or_transition_op_only", "selection_seed_salt": "baccarat_ritual",
       "variation_pitch_steps": [-0.028, 0.0, 0.022], "variation_volume_db_steps": [-0.55, 0.0, 0.3],
       "event_classes": {
-        "baccarat_chip": "blackjack_chip", "baccarat_deal": "blackjack_card", "baccarat_read_shoe": "blackjack_peek",
-        "baccarat_edge_sort": "blackjack_felt", "shoe": "shoe_slide", "cut_card": "paper_peel",
+        "baccarat_chip": "blackjack_chip", "baccarat_deal": "blackjack_card",
+        "shoe": "shoe_slide", "cut_card": "paper_peel",
         "card_squeeze": "card_squeeze", "clear": "roulette_chip_sweep", "payout": "blackjack_payout",
         "dealer_procedure": "dealer_procedure", "shift_change": "dealer_procedure"
       },
       "visual_counterparts": {
-        "baccarat_chip": "baccarat.wager", "baccarat_deal": "baccarat.deal", "baccarat_read_shoe": "baccarat.shoe_read_panel",
-        "baccarat_edge_sort": "baccarat.edge_sort_panel", "shoe": "baccarat.shoe", "cut_card": "baccarat.cut_card",
+        "baccarat_chip": "baccarat.wager", "baccarat_deal": "baccarat.deal",
+        "shoe": "baccarat.shoe", "cut_card": "baccarat.cut_card",
         "card_squeeze": "baccarat.squeeze", "clear": "baccarat.cleared_bets", "payout": "baccarat.payout",
         "dealer_procedure": "baccarat.dealer_procedure", "shift_change": "baccarat.dealer_shift"
       }
@@ -231,12 +233,14 @@
       "variation_pitch_steps": [-0.03, 0.0, 0.02], "variation_volume_db_steps": [-0.6, 0.0, 0.3],
       "event_classes": {
         "ticket_dispenser": "button", "ticket_navigation": "paper_peek", "scratch": "scratch_paper_foley_loop", "ticket_peel": "paper_peel",
-        "paper_peel": "paper_peel", "scratch_box_pop": "scratch_box_pop", "redemption": "payout", "refusal": "lose", "ticket_win": "payout"
+        "paper_peel": "paper_peel", "scratch_box_pop": "scratch_box_pop", "redemption": "payout", "refusal": "lose", "ticket_win": "payout",
+        "cheat_nick": "cheat_nick", "cheat_clean": "cheat_clean", "cheat_caught": "cheat_caught"
       },
       "visual_counterparts": {
         "ticket_dispenser": "scratch.machine_lift", "ticket_navigation": "scratch.tray_collection", "scratch": "scratch.cleared_mask", "ticket_peel": "scratch.ticket_reveal",
         "paper_peel": "scratch.file_motion", "scratch_box_pop": "scratch.revealed_region", "redemption": "scratch.redemption",
-        "refusal": "scratch.refusal", "ticket_win": "scratch.payout"
+        "refusal": "scratch.refusal", "ticket_win": "scratch.payout",
+        "cheat_nick": "scratch.lifted_foil", "cheat_clean": "scratch.peek_verdict", "cheat_caught": "scratch.peek_verdict"
       }
     }
   },
@@ -246,11 +250,11 @@
       "bus": "SFX", "max_voices": 6, "steal_policy": "oldest_same_surface_then_oldest_global",
       "hidden_state_policy": "public_fact_or_transition_op_only", "selection_seed_salt": "bar_dice_ritual",
       "variation_pitch_steps": [-0.045, 0.0, 0.04], "variation_volume_db_steps": [-0.8, 0.0, 0.4],
-      "event_classes": {
+      "event_classes": { "die_pin": "cheat_pin", "die_lift": "cheat_lift",
         "machine_button": "button", "cup_shake": "dice_cup_shake", "cup_slam": "dice_table_contact",
         "cup_lift": "paper_peel", "dice_reveal": "dice_settle", "cash_bar": "blackjack_chip", "payout": "blackjack_payout"
       },
-      "visual_counterparts": {
+      "visual_counterparts": { "die_pin": "bar_dice.pinned_die", "die_lift": "bar_dice.palmed_die",
         "machine_button": "bar_dice.control_press", "cup_shake": "bar_dice.cup_motion", "cup_slam": "bar_dice.cup_contact",
         "cup_lift": "bar_dice.cup_lift", "dice_reveal": "bar_dice.dice_rows", "cash_bar": "bar_dice.cash_on_bar", "payout": "bar_dice.payout"
       }

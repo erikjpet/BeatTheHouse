@@ -159,13 +159,18 @@ static func _hint(state: Dictionary) -> String:
 		return "Select a player to learn their style. Watch their gestures for clues."
 	if state.phase == "draw":
 		return "Select the cards to keep. Draw replaces the others."
+	if not state.nick.is_empty():
+		return "Lift while the nail is in the green. Stay out of the light."
 	var price := "Check for free" if state.amount_to_call == 0 else "Call $%d" % state.amount_to_call
 	if state.amount_to_call > state.player_stack:
 		price = "Short of the call"
 	var shown := ""
 	if not state.player_signal.is_empty():
 		shown = "    •    Showing " + ("strength" if state.player_signal.style == "strong" else "weakness")
-	return "Your turn    •    %s    •    %s%s" % [price, NEXT.get(state.phase, "Choose your move."), shown]
+	var next: String = NEXT.get(state.phase, "Choose your move.")
+	if not state.mark_targets.is_empty():
+		next = "Press a bracketed card to mark it. +%d Heat" % state.mark_heat
+	return "Your turn    •    %s    •    %s%s" % [price, next, shown]
 
 
 static func _explain(state: Dictionary, item: Dictionary) -> String:

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const PEEK_FINE := 1.5
 const Market := preload("res://scripts/core/tickets/scratch_ticket_market.gd")
 const Terms := preload("res://scripts/core/scratch_vendor_terms.gd")
 const Series := preload("res://scripts/core/scratch_pack_series.gd")
@@ -379,15 +380,7 @@ static func transact(run: RunState, id: String, buyer: String, displayed: int, p
 	if buyer == "Ask":
 		if run.bankroll < price:
 			return "Not enough cash."
-		binder.erase(id)
-		Layout.remove_print(run,id)
-		ticket.erase("binder_sticker")
-		ticket.erase("stand_stock")
-		ticket.purchase_cash = price
-		record_purchase(run, ticket)
-		pocket(run, ticket)
-		Terms.fill_cash_offer(run,id,buyer,period)
-		run.change_bankroll(-price)
+		_deliver(run, binder, ticket, id, price, period)
 	else:
 		ticket = take(run, id)
 		if ticket.is_empty():
@@ -401,6 +394,45 @@ static func transact(run: RunState, id: String, buyer: String, displayed: int, p
 	record_sale(run,ticket,price,buyer)
 	var receipt := "%s traded for $%d." % [label(ticket), price]
 	return receipt if buyer == "Ask" else receipt + resale_math(run, int(ticket.get("purchase_cash", -1)), price)
+
+
+static func _deliver(run: RunState, binder: Dictionary, ticket: Dictionary, id: String, paid: int, period: int) -> void:
+	binder.erase(id)
+	Layout.remove_print(run, id)
+	ticket.erase("binder_sticker")
+	ticket.erase("stand_stock")
+	ticket.purchase_cash = paid
+	record_purchase(run, ticket)
+	pocket(run, ticket)
+	Terms.fill_cash_offer(run, id, "Ask", period)
+	run.change_bankroll(-paid)
+
+
+# One look under one spot. The player must be able to pay if Vince sees it.
+static func peek_offer(run: RunState, ticket: Dictionary, price: int) -> Dictionary:
+	var fine := ceili(price * PEEK_FINE)
+	return {"ticket": ticket, "spots": ticket.get("peeked", []), "fine": fine, "funded": price > 0 and run.bankroll >= fine,
+		"tries": int(run.narrative_flags.get("vince_peeks", 0))}
+
+
+static func settle_peek(run: RunState, id: String, spots: Array, caught: bool, definitions: Array) -> String:
+	var binder: Dictionary = run.narrative_flags.get(BINDER, {})
+	var ticket: Dictionary = binder.get(id, {})
+	if ticket.is_empty() or ticket.has("peeked") or run.is_terminal():
+		return "That ticket is gone."
+	var price := 0
+	for definition: Dictionary in definitions:
+		if definition.id == ticket.type_id:
+			price = offer(run, ticket, definition, "Ask")
+			break
+	ticket.peeked = spots.duplicate()
+	run.narrative_flags["vince_peeks"] = int(run.narrative_flags.get("vince_peeks", 0)) + 1
+	if not caught:
+		return "Vince did not see you look."
+	var fine: int = mini(run.bankroll, ceili(price * PEEK_FINE))
+	_deliver(run, binder, ticket, id, fine, int(set_for(run).period))
+	record_sale(run, ticket, price, "Ask")
+	return "Vince saw you peek. You look, you buy. $%d." % fine
 
 
 static func record_sale(run: RunState, ticket: Dictionary, price: int, buyer: String) -> void:

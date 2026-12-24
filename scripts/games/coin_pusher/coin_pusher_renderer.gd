@@ -143,6 +143,7 @@ func draw(surface, state: Dictionary) -> bool:
 	if not _prepare_hardware_cache(surface, state):
 		_draw_hardware(surface, state, colors)
 	skin.hardware_feedback(surface, state, _entry_hardware_layout(state))
+	CoinPusherGame.Camera.draw(surface, state, int(surface.surface_simulation_time_msec()))
 	var reading := bool(state.get("coin_pusher_rules_open", false))
 	var rules_hover := _hardware_hovered(surface, state, CoinPusherGame.RULES_ACTION)
 	skin.rocker(surface, Cabinet.RULES, "RULES", reading or rules_hover, true)

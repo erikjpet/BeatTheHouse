@@ -813,6 +813,9 @@ func _install_table() -> void:
 	inspection = host.room_focus_stage.inspection
 	inspection.put_back.connect(step_back)
 	inspection.toggle_pile.connect(_toggle_inspected_pile)
+	inspection.peeked.connect(_peeked)
+	inspection.peek_closed.connect(_peek_closed)
+	inspection.peek.sound.connect(func(cue: String): host._play_environment_audio_cue(cue, -6.0, "scratch_ticket_machine", {}))
 	inspection.discuss.connect(_discuss_inspected.bind(false))
 	inspection.other_buyers.connect(_discuss_inspected.bind(true))
 
@@ -1004,6 +1007,7 @@ func _vendor_display(run: RunState) -> void:
 			if row.foil: row.info += " · Foil pays double on winning scratches."
 			if not last.is_empty(): row.info += " · Last sale $%d" % last.price
 			if Trade.condition(ticket)!="Untouched": row.detail=Trade.condition(ticket)
+			elif not player_owned or ticket.has("peeked"): row.peek = Trade.peek_offer(run,ticket,row.price)
 			table_items[id]=row
 			if player_owned:
 				if Trade.Wallet.finished(ticket):
@@ -1046,7 +1050,8 @@ func _vendor_display(run: RunState) -> void:
 	table_view.reviewing_pile=reviewing_pile
 	table_view.wallet_page=wallet_page
 	table_view.repaint()
-	if inspection.visible:
+	# A sold ticket stays in view until Vince has said his piece.
+	if inspection.visible and not (inspection.peek.running() and not inspection.peek.verdict.is_empty()):
 		var updated: Dictionary = table_items.get(inspection.item.id,{})
 		if updated.is_empty() or updated.side != inspection.item.side: step_back()
 		else: inspection.update_item(updated,away)
@@ -1513,6 +1518,25 @@ func purchase_delivered(run: RunState, offer: Dictionary) -> bool:
 		"Ask": return run.narrative_flags.get(Trade.WALLET, {}).has(offer.id)
 		"Box": return run.narrative_flags.get(Stock.Cargo.CARGO, {}).has(offer.id)
 	return false
+
+
+func _peeked(spots: Array, caught: bool) -> void:
+	var run: RunState = host.run_state
+	var id := str(inspection.item.id)
+	var line := Trade.settle_peek(run, id, spots, caught, Collection.Series.catalog())
+	if caught:
+		_finish_trade(run, {"id": id, "side": "Ask"}, line)
+	else:
+		_vendor_display(run)
+		inspection.item = table_items.get(id, inspection.item)
+		host._autosave_foundation_run(line)
+
+
+func _peek_closed(caught: bool) -> void:
+	if caught:
+		inspection.clear()
+		_vendor_display(host.run_state)
+		table_view.resume_browsing()
 
 
 func _finish_trade(run: RunState, offer: Dictionary, result: String) -> void:

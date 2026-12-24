@@ -74,7 +74,7 @@ func draw_linda_cage_silhouette(authored_feet: Vector2) -> void:
 		ink.draw_rect(Rect2(bar_x, 124, 4, 112), Color("#6b7080"))
 
 
-func draw_named_character(id: String, foot: Vector2, scale_value: float, role: String, facing: String = "right", gaze: String = "") -> void:
+func draw_named_character(id: String, foot: Vector2, scale_value: float, role: String, facing: String = "right") -> void:
 	var style := _character_style(id)
 	var skin: Color = style["skin"]
 	var hair: Color = style["hair"]
@@ -83,15 +83,6 @@ func draw_named_character(id: String, foot: Vector2, scale_value: float, role: S
 	var idle_profile := _character_idle_profile("named:%s" % id, role, style)
 	var idle_state := _character_idle_state(idle_profile, canvas.flicker)
 	var pose := str(idle_state.get("pose", "idle"))
-	if not gaze.is_empty():
-		var busy := gaze in ["working", "turning_away"]
-		pose = "card_check" if busy else ("chin_touch" if gaze == "looking_up" else "arms_folded")
-		idle_state.gesture_amount = (0.67 + 0.24 * sin(canvas.flicker * 3.2)) if busy and not canvas.reduce_motion else 0.85
-		idle_state.gesture_side = 1
-		idle_state.head_x = 5.0 if busy else -4.0
-		idle_state.head_y = 3.0 if gaze == "working" else -1.0
-		idle_state.eye_offset = 1.5 if busy else -1.5
-		facing = "right" if busy else "left"
 	var pos := foot + Vector2(float(idle_state.get("sway", 0.0)), float(idle_state.get("bob", 0.0)))
 	var head_shift := Vector2(float(idle_state.get("head_x", 0.0)), float(idle_state.get("head_y", 0.0))) * scale_value
 	var head := Rect2(pos + Vector2(-10, -66) * scale_value, Vector2(20, 20) * scale_value)
@@ -99,17 +90,6 @@ func draw_named_character(id: String, foot: Vector2, scale_value: float, role: S
 	style.identity = id
 	style.role = role
 	var cut := Wardrobe.resolve(style)
-	if id == "cabinet_clerk":
-		ink.draw_set_transform(canvas._board_rect_to_local_rect(Rect2(foot, Vector2.ONE)).position, 0.0, canvas.board_base_axes * canvas.camera_zoom * scale_value)
-		ink.draw_rect(Rect2(-20,-3,41,4), Color("#171320"))
-		for x in [-13, 3]:
-			ink.draw_rect(Rect2(x,-22,10,21), Color("#383445"))
-			ink.draw_rect(Rect2(x-2,-5,14,5), Color("#181925"))
-			ink.draw_rect(Rect2(x+1,-4,9,2), Color("#817478"))
-		canvas._scale_canvas()
-		pos.y -= 18 * scale_value
-		head.position.y -= 18 * scale_value
-		jacket = Color("#294a4e")
 	var sleeve := Wardrobe.sleeve_color(cut, jacket)
 	var cuff := Wardrobe.cuff_color(cut, jacket, "")
 	ink.draw_rect(Rect2(pos.x - 18 * scale_value, pos.y - 6 * scale_value, 36 * scale_value, 4 * scale_value), Color(0.0, 0.0, 0.0, 0.36))
@@ -120,35 +100,17 @@ func draw_named_character(id: String, foot: Vector2, scale_value: float, role: S
 	_draw_named_character_arm(pos, scale_value, sleeve, cuff, skin, pose, false, gesture_amount, gesture_side)
 	ink.draw_rect(head, skin)
 	ink.draw_rect(Rect2(head.position + Vector2(0, 0), Vector2(head.size.x, 7 * scale_value)), hair)
-	if id == "cabinet_clerk":
-		ink.draw_rect(Rect2(pos + Vector2(2, -36) * scale_value, Vector2(7, 4) * scale_value), VisualStyle.SOFT)
-		var brim_x := -4 if facing == "left" else 6
-		ink.draw_rect(Rect2(head.position + Vector2(0,-2)*scale_value, Vector2(20,6)*scale_value), Color("#c08155"))
-		ink.draw_rect(Rect2(head.position + Vector2(brim_x,3)*scale_value, Vector2(18,3)*scale_value), Color("#e6ac72"))
 	var eye_offset := float(idle_state.get("eye_offset", 0.0)) * scale_value
 	var left_eye := head.position + Vector2(4, 9) * scale_value + Vector2(eye_offset, 0.0)
 	var right_eye := head.position + Vector2(13, 9) * scale_value + Vector2(eye_offset, 0.0)
 	var eye_height := 1.0 if bool(idle_state.get("blink", false)) else 3.0
-	var writing := id == "cabinet_clerk" and gaze in ["working", "turning_away"]
-	if writing:
-		ink.draw_rect(Rect2(head.position + Vector2(0,5)*scale_value, Vector2(10,11)*scale_value), hair)
-		ink.draw_rect(Rect2(head.position + Vector2(9,12)*scale_value, Vector2(3,4)*scale_value), skin.darkened(0.15))
-	else:
-		ink.draw_rect(Rect2(left_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
+	ink.draw_rect(Rect2(left_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
 	ink.draw_rect(Rect2(right_eye, Vector2(4, eye_height) * scale_value), Color("#05060a"))
 	var effective_facing := facing
 	if pose == "lookaround":
 		effective_facing = "left" if float(idle_state.get("eye_offset", 0.0)) < 0.0 else "right"
 	var nose_x := head.position.x - 2.0 * scale_value if effective_facing == "left" else head.end.x
 	ink.draw_rect(Rect2(nose_x, head.position.y + 12.0 * scale_value, 3.0 * scale_value, 3.0 * scale_value), skin)
-	if id == "cabinet_clerk":
-		if writing:
-			var pad := pos + Vector2(19,-23) * scale_value
-			var stroke := 0.0 if canvas.reduce_motion else sin(canvas.flicker*5.8)*2.4
-			ink.draw_rect(Rect2(pad,Vector2(12,17)*scale_value),Color("#d4c9a9"))
-			for y in [4,7,10]: ink.draw_rect(Rect2(pad+Vector2(2,y)*scale_value,Vector2(6,1)*scale_value),Color("#62575a"))
-			ink.draw_line(pad+Vector2(2+stroke,9)*scale_value,pad+Vector2(9+stroke,3)*scale_value,VisualStyle.AMBER,2*scale_value)
-		return
 	var prop_lift := -2.0 * float(idle_state.get("gesture_amount", 0.0)) * scale_value
 	match role:
 		"watcher", "bouncer", "pit_boss":
@@ -242,8 +204,6 @@ func _draw_rival_cheater_tell(tell: String, idle_phase: int, foot: Vector2) -> v
 
 func _character_style(id: String) -> Dictionary:
 	match id:
-		"cabinet_clerk":
-			return {"skin": Color("#c18d70"), "hair": Color("#3a282c"), "jacket": Color("#927158"), "accent": VisualStyle.TEAL, "idle_primary": "adjust_cuff", "idle_secondary": "lookaround"}
 		"alley_merchant":
 			return {"skin": Color("#9c684f"), "hair": Color("#241910"), "jacket": Color("#28301f"), "accent": VisualStyle.AMBER, "tempo": 0.75, "phase": 1.5, "idle_primary": "pocket_check", "idle_secondary": "chin_touch"}
 		"motel_clerk":

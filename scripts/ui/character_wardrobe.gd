@@ -89,7 +89,7 @@ static func resolve(style: Dictionary) -> Cut:
 	# Scenario cast uses actor IDs, since the animation role can change with
 	# the sequence. Match jobs before falling back to generic uniforms.
 	match key:
-		"cabinet_clerk", "actor_bartender", "actor_bartender_zone_kept", "beach_stall_vendor", "Bartender", "Luke":
+		"actor_bartender", "actor_bartender_zone_kept", "beach_stall_vendor", "Bartender", "Luke":
 			return Cut.APRON
 		"actor_band_leader", "actor_best_man", "actor_gala_host", "actor_whale_host", "motel_best_person":
 			return Cut.DEALER

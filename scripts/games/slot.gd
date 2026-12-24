@@ -15,6 +15,9 @@ const SELECT_BET_PREFIX := "select_bet_option:"
 const SLOT_BONUS_WATCHDOG_ACTION := "slot_bonus_watchdog"
 const SLOT_BONUS_WATCHDOG_GRACE_MSEC := 2200
 const QUICK_FINISH_MSEC := 220
+const Plug := preload("res://scripts/games/slots/slot_plug.gd")
+const Sight := preload("res://scripts/games/cheats/sight.gd")
+const Sleight := preload("res://scripts/games/cheats/sleight.gd")
 const LUCKY_REEL_GREASE_ITEM_ID := "lucky_reel_grease"
 const COLD_QUARTERS_ITEM_ID := "cold_quarters"
 const SPLIT_REEL_NOTE_ITEM_ID := "split_reel_note"
@@ -180,6 +183,8 @@ func active_item_command(item_id: String, run_state: RunState, environment: Dict
 			return _arm_split_reel_note(machine, run_state, environment)
 		CUMQUAT_SANDWICH_ITEM_ID:
 			return _arm_cumquat_sandwich(machine, environment)
+		Plug.ID:
+			return _seat_plug(machine, run_state, environment)
 	return {"handled": false}
 
 
@@ -220,6 +225,8 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		surface["slot_nudge_heat"] = HeatScript.preview_token_heat(machine, run_state, definition, environment, effects, false).suspicion_delta
 		surface["slot_nudge_miss_heat"] = HeatScript.preview_token_heat(machine, run_state, definition, environment, effects).suspicion_delta
 		surface["surface_action_bindings"]["cheat"] = {"action": "slot_nudge", "index": 0}
+	surface["slot_eyes"] = Token.eyes(run_state, environment)
+	_show_plug(surface, machine, run_state, environment, ui_state)
 	surface["ritual_contract"] = SLOT_RITUAL_CONTRACT
 	surface["ritual_id"] = SLOT_RITUAL_ID
 	surface["ritual_projection"] = _slot_live_ritual_projection(machine, surface, run_state)
@@ -398,7 +405,98 @@ func surface_realtime_state_patch(run_state: RunState, environment: Dictionary, 
 	var patch: Dictionary = presentation.realtime_state_patch(machine, run_state, ui_state, current_surface_state, definition)
 	if bool(patch.get("slot_bonus_trigger_revealed", false)):
 		_commit_bonus_trigger_reveal(environment, machine)
+	var plug := Plug.live(machine)
+	if not plug.is_empty():
+		patch["cheat_beat"] = Plug.cue(plug, GameModule.deterministic_time_msec(run_state, ui_state))
 	return patch
+
+
+# What the player can do with a Payday Plug, and what the last one shook loose.
+func _show_plug(surface: Dictionary, machine: Dictionary, run_state: RunState, environment: Dictionary, ui_state: Dictionary) -> void:
+	var plug := Plug.live(machine)
+	var held: bool = run_state != null and run_state.inventory.has(Plug.ID)
+	surface["slot_plug"] = plug
+	surface["slot_plug_ready"] = held and _plug_block(machine, run_state).is_empty()
+	surface["slot_plug_pays"] = Plug.pays(int(StateScript.selected_bet(machine).get("total_credits", 2)))
+	surface["slot_plug_heat"] = Sleight.quote(self, run_state, environment, Plug.HEAT[0]) if held or not plug.is_empty() else 0
+	var done: Dictionary = _copy_dict(machine.get("slot_item_state", {})).get("plug_done", {})
+	surface["slot_plug_done"] = done
+	if not plug.is_empty():
+		surface["cheat_beat"] = Plug.cue(plug, GameModule.deterministic_time_msec(run_state, ui_state))
+		surface["surface_action_bindings"]["cheat"] = {"action": "slot_plug", "index": 0}
+		surface["surface_action_bindings"]["legal"] = {"action": "slot_plug", "index": 0}
+	elif not done.is_empty():
+		surface["cheat_beat"] = done.beat
+
+
+func _plug_block(machine: Dictionary, run_state: RunState) -> String:
+	if run_state == null or run_state.challenge_cheat_actions_disabled():
+		return "Cheats are off here."
+	if StateScript.active_bonus_incomplete(machine) or int(machine.get("free_spins", 0)) > 0:
+		return "Finish the bonus first."
+	if StateScript.auto_enabled(machine):
+		return "Stop Auto first."
+	return "" if Plug.live(machine).is_empty() else "The plug is already in."
+
+
+func _set_plug(machine: Dictionary, environment: Dictionary, plug: Dictionary, done: Dictionary = {}) -> void:
+	var items := _copy_dict(machine.get("slot_item_state", {}))
+	for pair: Array in [["plug", plug], ["plug_done", done]]:
+		if pair[1].is_empty():
+			items.erase(pair[0])
+		else:
+			items[pair[0]] = pair[1]
+	machine["slot_item_state"] = items
+	_write_owned_machine(environment, machine)
+
+
+func _new_plug(machine: Dictionary, run_state: RunState, now: int) -> Dictionary:
+	return {"at": now, "pace": Plug.pace(run_state.seed_value, int(machine.get("spin_count", 0)), now)}
+
+
+func _seat_plug(machine: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
+	var block := _plug_block(machine, run_state)
+	if not block.is_empty():
+		return {"handled": true, "message": block}
+	_set_plug(machine, environment, _new_plug(machine, run_state, GameModule.deterministic_time_msec(run_state, {})))
+	return _slot_active_item_result(Plug.ID, "seat_payday_plug", "The plug is in. Trip it before the breaker goes.", environment, [Plug.ID], 0)
+
+
+func _resolve_plug(machine: Dictionary, run_state: RunState, environment: Dictionary, ui_state: Dictionary) -> Dictionary:
+	var now := GameModule.deterministic_time_msec(run_state, ui_state)
+	var plug := Plug.live(machine)
+	var bet := int(StateScript.selected_bet(machine).get("total_credits", 2))
+	if plug.is_empty():
+		var block := _plug_block(machine, run_state)
+		if block.is_empty() and not run_state.inventory.has(Plug.ID):
+			block = "You need a Payday Plug."
+		if not block.is_empty():
+			return _empty_slot_result(Plug.ID, environment, block)
+		_set_plug(machine, environment, _new_plug(machine, run_state, now))
+		var seated := Sleight.result(self, run_state, environment, Plug.ID, bet, 0, {"grade": Sight.CLEAN}, "The plug is in. Trip it before the breaker goes.", {"inventory_remove": [Plug.ID]})
+		seated["host_apply_result"] = true
+		return seated
+	var band := Plug.band(Plug.level(plug, now))
+	var verdict := Sight.judge(Token.eyes(run_state, environment), now, now, Plug.KEY, 160)
+	var pay := int(Plug.pays(bet)[band]) if band >= 0 and band < 3 and verdict.grade != Sight.CAUGHT else 0
+	var message := "The hopper dumps $%d into the tray." % pay
+	var sound := "coin_flood" if band == 0 else "coin_flood_big"
+	var base: int = Plug.FIZZLE_HEAT if band < 0 else Plug.BLOWN_HEAT if band == 3 else Plug.HEAT[band]
+	if verdict.grade == Sight.CAUGHT:
+		message = "The camera saw the box. The attendant pulls it out."
+		sound = "cheat_caught"
+	elif band < 0:
+		message = "Not enough charge. The machine shrugs it off."
+		sound = "cheat_breaker"
+	elif band == 3:
+		message = "The breaker tripped. The box is scrap."
+		sound = "cheat_breaker"
+	var result := Sleight.result(self, run_state, environment, Plug.ID, bet, base, verdict, message,
+		{"bankroll_delta": pay, "story": {"won": pay > 0, "plug_band": band, "payout": pay}})
+	_set_plug(machine, environment, {}, {"at": now, "band": band, "pay": pay, "verdict": Sleight.show_verdict(verdict.merged({"at": now}, true), result),
+		"beat": Sleight.beat("plug:%d" % now, sound)})
+	result["host_apply_result"] = true
+	return result
 
 
 func _commit_bonus_trigger_reveal(environment: Dictionary, machine: Dictionary) -> void:
@@ -567,6 +665,10 @@ func resolve_with_context(action_id: String, _stake: int, run_state: RunState, e
 		_write_owned_machine(environment, bonus_machine)
 		var bonus_result_value: Variant = bonus_resolved.get("result", {})
 		return _cabinet_result(bonus_result_value, environment) if bonus_result_value is Dictionary else {}
+	if normalized_action == Plug.ID:
+		return _resolve_plug(machine, run_state, environment, _ui_state)
+	if not Plug.live(machine).is_empty():
+		return _empty_slot_result(normalized_action, environment, "Trip the plug first.")
 	if normalized_action != "spin" and normalized_action != Token.ACTION:
 		return _empty_slot_result(normalized_action, environment, "That slot action is not available.")
 	var selected_bet: Dictionary = StateScript.selected_bet(machine)
@@ -657,7 +759,7 @@ func _apply_tutorial_first_night_match(resolved: Dictionary, machine: Dictionary
 
 func wager_cost_for_context(action_id: String, _stake: int, run_state: RunState, environment: Dictionary, _ui_state: Dictionary = {}) -> int:
 	var normalized_action := _normalize_action(action_id)
-	if normalized_action.begins_with("slot_bonus_") or normalized_action in [Token.ACTION, "slot_bet", "slot_auto_toggle", "slot_handpay_acknowledge"]:
+	if normalized_action.begins_with("slot_bonus_") or normalized_action in [Token.ACTION, Plug.ID, "slot_bet", "slot_auto_toggle", "slot_handpay_acknowledge"]:
 		return 0
 	var machine: Dictionary = _query_machine(run_state, environment, "slot_cost")
 	var selected: Dictionary = StateScript.selected_bet(machine)
@@ -712,6 +814,17 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 	if _bonus_recovery_required(_peek_machine(environment)):
 		return GameModule.surface_command({"handled": true, "message": BonusRecoveryScript.recovery_message()})
 	var machine: Dictionary = _ensure_machine_state(run_state, environment, run_state.create_rng("slot_surface_action") if run_state != null else null)
+	if surface_action == "slot_plug":
+		var block := "" if not Plug.live(machine).is_empty() else _plug_block(machine, run_state)
+		if not block.is_empty():
+			return GameModule.surface_command({"handled": true, "message": block})
+		return GameModule.surface_command({
+			"handled": true, "action_id": Plug.ID, "action_kind": "cheat",
+			"direct_resolve": true, "skip_stake_validation": true, "ui_state": ui_state,
+			"set_stake": int(StateScript.selected_bet(machine).get("total_credits", 2)),
+		})
+	if not Plug.live(machine).is_empty():
+		return GameModule.surface_command({"handled": true, "message": "Trip the plug first."})
 	if surface_action in ["slot_spin", "spin", "slot_bonus_launch", "launch", "slot_fast_stop"]:
 		var finish := _finish_spin(machine, ui_state, environment)
 		if not finish.is_empty():

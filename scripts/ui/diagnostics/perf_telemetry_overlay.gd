@@ -3263,7 +3263,7 @@ func _perf06_surface_evidence(snapshot: Dictionary) -> Dictionary:
 		"rolled", "presentation_phase", "last_net", "win_meter",
 		"bar_dice_ritual_phase", "ticket_complete", "pending_payout",
 		"revealed_count", "reveal_progress", "session_settled", "pending_double_credits",
-		"counting_enabled", "wheel_read_active", "roulette_motion_active",
+		"counting_enabled", "clock_open", "roulette_motion_active",
 	]:
 		var key := str(key_value)
 		if snapshot.has(key):
@@ -3350,9 +3350,7 @@ func _measure_followup_game_phases(game_id: String) -> void:
 			await _wait_for_surface_flag_clear("roulette_motion_active", 900)
 			_emit_surface_action("roulette_read_wheel", 0, false)
 			await _wait_frames(2)
-			await _measure_observed_game_phase(game_id, "skill", "roulette_wheel_read_skill", 30)
-			_emit_surface_action("roulette_read_wheel", 0, false)
-			await _wait_frames(2)
+			await _measure_observed_game_phase(game_id, "skill", "roulette_clock_skill", 30)
 		"craps":
 			await _measure_observed_game_phase(game_id, "bounce", "craps_bounce_read", 20)
 			await _measure_observed_game_phase(game_id, "ritual", "craps_table_ritual", 20)
@@ -3599,7 +3597,7 @@ func _game_phase_observed(game_id: String, phase_id: String, evidence: Dictionar
 			if phase_id == "resolve_payout":
 				return (ritual_phase == "croupier_settlement" or bool(roulette_payout.get("active", false))) and result_visible
 			if phase_id == "skill":
-				return bool(evidence.get("wheel_read_active", false))
+				return bool(evidence.get("clock_open", false))
 		"craps":
 			var craps_roll: Dictionary = animations.get("craps_roll", {}) if typeof(animations.get("craps_roll", {})) == TYPE_DICTIONARY else {}
 			if phase_id == "bounce":

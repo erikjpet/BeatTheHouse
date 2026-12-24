@@ -88,7 +88,7 @@ The interface must support mouse and touch at 1280x720 and small-screen:
 - Card taps: toggle holds, one hit target per card.
 - Bet controls: bet-one / bet step and bet-max.
 - Denomination button where available.
-- Holdout controls while a cheat is armed.
+- The two cheat keys on the service strip.
 - Double-up start and pick controls after a clean win.
 
 Touch and mouse share the exact same registered rectangles. At both supported
@@ -105,23 +105,17 @@ First-player guidance is persistent and state-specific:
 
 ## Cheat
 
-The cheat is an in-draw holdout: during the draw, the player times a cabinet-flavored skill input and palms in a better card. It must:
+There are two cheats and neither one touches the shuffled deck. The camera above
+the machine sweeps a neon laser over the keys, and a cheat it sees costs double.
 
-- Use the shared deterministic skill economy: seeded ideal card, quality-to-heat/evidence tiers, item and alcohol modifiers.
-- Happen during the draw flow, not as a separate off-machine minigame.
-- Give blunt feedback naming the swapped card and resulting hand.
-- Offer a reduce-motion single-input fallback.
+**Stuck Hold.** Weld one HOLD key shut. A spark circles the lamp. Press as it crosses
+the contact. A sharp weld keeps that card for eight deals and a good one for
+three. The player can free the key sooner. The machine deals from a full deck, so the same card can come up
+twice. That is a fault, and the machine takes the hand.
 
-Cheat previews a single unheld card change on hand 1. Back is free before
-the first input. If no change pays more, the player can change holds or draw.
-Palm commits the attempt. Time the highlighted card on the second sweep.
-The worse input sets the grade. Reduced motion offers a single untimed swap.
-
-On success, hand 1 keeps its other four opening cards and gets the exact
-previewed payout. A miss draws hand 1 from the player's holds. All other
-hands always draw independently from those same holds. Draw settles the
-wager and heat once. Cheated hands cannot Double Up. Older saved attempts
-finish with the replacement rules they were issued under.
+**Payout Glitch.** While a win is counting out, press the two keys on the beat.
+Each clean pair pays the same win again and tears the picture a little more.
+Cash out before the screen dies, or the machine keeps the win.
 
 ## Paytable audit
 
@@ -164,5 +158,5 @@ RTP; it is not misrepresented as perfect-strategy theoretical RTP.
 - Double-up shows the dealer card first and keeps four equal, obvious picks.
 
 Reduce motion keeps state ordering and sound hooks but removes spatial
-movement and lengthens the holdout input window. Rendering reads the module
+movement. Rendering reads the module
 snapshot; it does not copy decks or rebuild result data every frame.

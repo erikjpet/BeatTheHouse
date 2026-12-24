@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Prizes := preload("res://scripts/games/claw_prizes.gd")
+const Motion := preload("res://scripts/games/claw_machine/claw_motion.gd")
 const LAST_STOP := "claw_machine"
 const ORBIT := "lucky_orbit"
 const COUNT := "count_room_claw"
@@ -170,6 +171,11 @@ static func place(parcel: Dictionary, point: Vector2, m: Dictionary, now: int) -
 			parcel.radius = local.length()
 
 
+static func pose(m: Dictionary, p: Dictionary, now: int) -> Vector2:
+	if m.get("variant","") != ORBIT or not p.has("orbit"): return Vector2(p.x,p.y)
+	return orbit_point(float(p.orbit)+angle(m,now),p.radius,not m.has("orbit_layout"))
+
+
 static func posed_stock(m: Dictionary, now: int) -> Array:
 	if m.get("variant","") != ORBIT: return m.stock
 	var stock: Array = m.stock.duplicate(true)
@@ -177,9 +183,9 @@ static func posed_stock(m: Dictionary, now: int) -> Array:
 		var p: Dictionary = stock[i]
 		if not p.has("orbit"): continue
 		var t := now
-		if i == int(m.held) and m.phase in ["lift","choice","carry"]:
+		if i == int(m.held) and m.phase in ["lift","carry"]:
 			t = mini(t,int(m.contact_time))
-		var point := orbit_point(float(p.orbit)+angle(m,t),p.radius,not m.has("orbit_layout"))
+		var point := pose(m,p,t)
 		p.x = point.x
 		p.y = point.y
 	return stock
@@ -188,7 +194,7 @@ static func posed_stock(m: Dictionary, now: int) -> Array:
 static func home(m: Dictionary) -> Vector2i:
 	return RIGHT if m.get("black_chute",false) else LEFT
 
-const ARRIVED := 0.82
+const ARRIVED := Motion.ARRIVED
 const RETURN_MS := 1650
 
 
@@ -202,10 +208,6 @@ static func return_start(m: Dictionary) -> Vector2:
 
 static func route(start: Vector2, progress: float, destination: Vector2i) -> Vector2:
 	return start.lerp(Vector2(destination),smoothstep(0,ARRIVED,progress))
-
-
-static func carry_slips(m: Dictionary) -> bool:
-	return int(m.held) >= 0 and int(m.carry_roll) >= mini(95,int(m.hold_chance)+int(m.carry_bonus))
 
 
 static func hour(run: RunState) -> int:
@@ -233,7 +235,7 @@ static func sync_hour(m: Dictionary, run: RunState, now: int) -> void:
 		m.y = home(m).y
 	elif m.phase == "carry" and previous != home(m) and not m.has("released_gate"):
 		var progress := clampf((now-int(m.started))/maxf(1,int(m.due)-int(m.started)),0,1)
-		var release := float(m.slip_roll)/100.0 if carry_slips(m) else ARRIVED
+		var release := Motion.weak_point(m) if Motion.slips(m) else ARRIVED
 		if int(m.held) >= 0 and progress >= release:
 			m.released_gate = previous.x
 		else:

@@ -5,7 +5,13 @@ const DealerSight := preload("res://scripts/games/blackjack/dealer_sight.gd")
 const Salon := preload("res://scripts/games/blackjack/salon.gd")
 const DuelTable := preload("res://scripts/games/blackjack/duel_table.gd")
 const BackRoom := preload("res://scripts/games/blackjack/back_room.gd")
+const ChipSwap := preload("res://scripts/games/cheats/chip_swap.gd")
+const Sleight := preload("res://scripts/games/cheats/sleight.gd")
+const GazeSight := preload("res://scripts/games/cheats/sight.gd")
+const CAP_ACTION_ID := "cap_bet"
+const CAP_HEAT := 9
 const Peek := preload("res://scripts/games/blackjack/peek.gd")
+const Shuffle := preload("res://scripts/games/cheats/shuffle.gd")
 const VisualStyleScript := preload("res://scripts/ui/visual_style.gd")
 const CardShoeScript := preload("res://scripts/core/card_shoe.gd")
 const TableVisualsScript := preload("res://scripts/games/table_game_visuals.gd")
@@ -44,6 +50,9 @@ const DEAL_HOLE_REVEAL_DURATION_MSEC := 520
 const DEAL_CARD_SHOE_POS := Vector2(736, 126)
 const DUEL_SHOE_POS := Vector2(498, 112)
 const PAYOUT_ANIMATION_DURATION_MSEC := 1800
+# Time to read the result before the cut card sends everything to the shuffle.
+const SHUFFLE_PAUSE_MSEC := 900
+const SHUFFLE_AREA := Rect2(292, 196, 316, 58)
 const COUNT_ICON_DURATION_MSEC := 3000
 const COUNT_ICON_STAGGER_MSEC := 520
 const COUNT_ICON_FADE_MSEC := 420
@@ -123,6 +132,8 @@ var chip_rim_geometry_cache: Dictionary = {}
 var draw_dealer_character_style: Dictionary = {}
 # Where the dealer is looking on this frame, for the parts that follow it.
 var drawn_focus: Dictionary = {}
+# The last hand is off the felt because its cards went into the shuffle.
+var drawn_swept := false
 var rourke_miss_started_msec := -1
 var draw_patron_character_style: Dictionary = {}
 
@@ -217,7 +228,7 @@ func sealed_action_authority_contract() -> Dictionary:
 		"in_place_session_intent_predicate_method": &"_blackjack_in_place_session_intent_allowed",
 		"in_place_session_intent_method": &"_blackjack_in_place_session_intent_command",
 		"in_place_session_surface_patch_method": &"_blackjack_in_place_session_surface_patch",
-		"skip_environment_turn_actions": ["count_cards"],
+		"skip_environment_turn_actions": ["count_cards", CAP_ACTION_ID],
 	}
 
 
@@ -542,8 +553,9 @@ func presentation_stake_view(run: RunState, environment: Dictionary) -> Dictiona
 
 
 func generate_environment_state(run_state: RunState, environment: Dictionary, rng: RngStream) -> Dictionary:
-	var deck_count_options: Array = [2, 3, 4, 6]
-	var deck_count: int = int(rng.pick(deck_count_options, 6))
+	# Short shoes, so a count or a cut card comes round while it still matters.
+	var deck_count_options: Array = [2, 3, 4]
+	var deck_count: int = int(rng.pick(deck_count_options, 4))
 	var shoe: Array = _build_shoe(deck_count, rng)
 	var cut_remaining := CardShoeScript.cut_card_remaining(deck_count)
 	var rule_variants: Array = [
@@ -723,7 +735,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 	var side_bet_stakes: Dictionary = {}
 	for side_bet in available_side_bets:
 		var side_bet_id := str(side_bet.get("id", ""))
-		side_bet_stakes[side_bet_id] = _side_bet_stake(selected_stake, side_bet, run_state)
+		side_bet_stakes[side_bet_id] = _side_bet_stake(int(session.get("bet_base", selected_stake)), side_bet, run_state)
 	var patrons: Array = GameModule.patrons_with_talk_focus(_patrons_for_surface(table, session), ui_state.get("focused_talk_speaker", {}))
 	var snitch_pressure := _patron_snitch_risk_from_patrons(patrons)
 	var dealer_focus: Dictionary = _dealer_focus_state(table, session, run_state, snitch_pressure)
@@ -808,6 +820,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"last_result": last_result,
 		"showdown_active": between_hands,
 		"between_hands": between_hands,
+		"shuffle": table.get("shuffle", {}) if between_hands else {},
 		"between_hands_count_visible": between_hands_count_visible,
 		"showdown_player_hands": _hand_array(last_result.get("player_hands", [])),
 		"showdown_dealer_cards": showdown_dealer_cards,
@@ -822,6 +835,9 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"stake_ceiling": effective_stake_ceiling,
 		"economy_stake_ceiling": effective_stake_ceiling,
 		"chip_stack": _chip_stack_for_stake(selected_stake, chip_denominations),
+		"chip_view": _chip_view(table, session, run_state, environment, selected_stake),
+		"chip_verdict": _copy_dict(session.get("chip_verdict", {})),
+		"cheat_beat": _copy_dict(session.get("cheat_beat", {})),
 		"rules": rules_for_surface,
 		"table_rules_text": _table_rules_text_from_values(rules_for_surface, total_wager_cost, shoe_label_value, shoe_remaining_value),
 		"dealer": dealer_view,
@@ -1611,18 +1627,30 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 	else:
 		surface.surface_still("room", Salon.room.bind(surface))
 		surface.surface_still("ritual", _draw_blackjack_ritual_layer.bind(surface, surface_state))
+		var show := _shuffle_show(surface, surface_state)
+		drawn_swept = not show.is_empty()
 		_draw_table_patrons(surface, surface_state)
-		surface.surface_still("dealer", _draw_dealer_station.bind(surface, surface_state), unwatched)
-		surface.surface_still("hands", _draw_salon_hands.bind(surface, surface_state))
+		surface.surface_still("dealer", _draw_dealer_station.bind(surface, surface_state), [unwatched, drawn_swept])
+		surface.surface_still("hands", _draw_salon_hands.bind(surface, surface_state), drawn_swept)
+		if drawn_swept and not surface.reduce_motion:
+			surface.live(_draw_shuffle.bind(surface, surface_state, show))
+		if surface_state.has("chip_view") and not surface_state.get("wager_blocked", false):
+			var fx: Dictionary = surface_state.chip_view.get("fx", {})
+			var lit := DealerSight.on_wager(focus.get("spotlight", {}))
+			surface.surface_still("bet stack", _draw_bet_stack.bind(surface, surface_state, lit), [lit, ChipSwap.age(surface, fx)])
 		var snitch := int(focus.get("snitch_pressure", surface_state.get("snitch_pressure", 0)))
 		var ambient := _ambient_table_event_for_surface(surface, surface_state)
 		surface.surface_still("header", _draw_salon_header.bind(surface, surface_state, snitch, ambient), [snitch, ambient])
 		surface.surface_still("notice", _draw_blackjack_table_notice.bind(surface, surface_state))
 		surface.surface_still("chips", _draw_chip_rack.bind(surface, surface_state))
+		surface.surface_still("count board", _draw_count_board.bind(surface, surface_state))
 		surface.surface_still("side bets", _draw_side_bet_felt.bind(surface, surface_state))
 		surface.surface_still("actions", _draw_table_actions.bind(surface, surface_state, focus), unwatched)
 	_draw_deal_animation(surface, surface_state)
 	_draw_chip_payout_animation(surface, surface_state)
+	var verdict: Dictionary = surface_state.get("chip_verdict", {})
+	if not verdict.is_empty():
+		GazeSight.stamp(surface, verdict, Salon.WAGER - Vector2(0, 66), int(surface.surface_simulation_time_msec()) - int(verdict.at), 26)
 	_draw_count_challenge(surface, surface_state)
 	surface.surface_still("crew plays", _draw_crew_play_status.bind(surface, surface_state))
 	if bool(surface_state.get("boss_duel_active", false)):
@@ -2155,6 +2183,10 @@ func _blackjack_surface_action_command(surface_action: String, index: int, confi
 			var surrender_strategy_notice := _record_strategy_deviation(next_state, table, run_state, "surrender")
 			_surrender_active_hand(next_state)
 			return _settle_completed_round_command(next_state, index, _append_strategy_notice(_post_hand_action_message(next_state, surrendered_hand_index, "Surrender"), surrender_strategy_notice), table, run_state)
+		"blackjack_stack":
+			return _chip_stack_command(index, next_state, table, run_state, environment, selected_stake)
+		"blackjack_count_bet":
+			return _count_bet_command(index, next_state, table, run_state, environment)
 		"blackjack_side_bet":
 			return _toggle_side_bet_command(index, next_state, table, run_state, ui_state)
 		"blackjack_peek", Peek.RELEASE:
@@ -2238,6 +2270,7 @@ func _blackjack_in_place_session_surface_patch(session: Dictionary, run_state: R
 		"surface_time_msec": now_msec,
 		"surface_refresh_after_animation": _ritual_refresh_channel(motion and timeline.deal_active, motion and timeline.payout_active),
 		"between_hands": between_hands,
+		"shuffle": table.get("shuffle", {}) if between_hands else {},
 		"between_hands_count_visible": between_hands and counting_enabled,
 		"dealer": _dealer_view(dealer_cards, bool(session.get("dealer_hole_visible", false))),
 		"dealer_cards": dealer_cards,
@@ -2625,6 +2658,8 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 		return _resolve_rourke_duel_hand(action_id, run_state, environment, ui_state)
 	if action_id == "blackjack_place_bet":
 		return _resolve_place_bet(stake, run_state, environment, rng, ui_state, read_only_run_state)
+	if action_id == CAP_ACTION_ID:
+		return _resolve_chip_swap(run_state, environment, rng, ui_state, read_only_run_state)
 	if action_id == "peek_hole_card" or action_id == "count_cards":
 		return _resolve_cheat_only(action_id, run_state, environment, rng, ui_state, read_only_run_state)
 	if action_id != "play_basic":
@@ -2715,7 +2750,9 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 		"patron_hands": patron_hands, "patron_action_events": patron_action_events, "cheat": cheat,
 		"result_msec": presentation_msec, "round_net_delta_value": round_net_delta,
 	}))
-	(table["last_result"] as Dictionary)["main_stake"] = table_stake
+	(table["last_result"] as Dictionary)["main_stake"] = int(session.get("bet_base", table_stake))
+	if session.has("count_unit"):
+		table["count_unit"] = int(session["count_unit"])
 	(table["last_result"] as Dictionary)["side_bet_ids"] = _string_array(session.get("blackjack_side_bets", []))
 	(table["last_result"] as Dictionary)["total_wager"] = total_wager
 	if not owns_table_state:
@@ -2763,6 +2800,8 @@ func _resolve_blackjack_proposal_core(action_id: String, stake: int, run_state: 
 		"ended": bool(security_pressure.get("ended", false)),
 	}, cufflinks_broke)
 	result["hold_money_for_presentation"] = true
+	if session.has("bet_base"):
+		result["next_stake"] = int(session["bet_base"])
 	result["blackjack_player_hands"] = hands
 	result["blackjack_dealer"] = dealer_cards
 	result["blackjack_patron_hands"] = patron_hands
@@ -3012,6 +3051,149 @@ func _place_bet_result(run_state: RunState, environment: Dictionary, rng: RngStr
 		result["defer_bankroll_zero_failure"] = true
 	_apply_blackjack_authority_result(run_state, result, rng)
 	return result
+
+
+# A counter bets one unit on a flat shoe and one more for each step above it.
+func _bet_units(running: int, cards_left: int) -> int:
+	return clampi(floori(_true_count(running, cards_left)), 1, 5)
+
+
+func _true_count(running: int, cards_left: int) -> float:
+	return float(running) / maxf(0.5, cards_left / 52.0)
+
+
+# What the player's own count says the bet should be.
+func _count_advice(table: Dictionary, session: Dictionary, run_state: RunState, environment: Dictionary, amount: int) -> Dictionary:
+	var recorded := _recorded_count_for_surface(table, session)
+	var left := _shoe_remaining(table)
+	var floor_stake := _surface_stake_floor(run_state, environment)
+	var unit := maxi(floor_stake, int(session.get("count_unit", table.get("count_unit", amount))))
+	var units := _bet_units(recorded, left)
+	return {
+		"count": recorded, "true": _true_count(recorded, left), "units": units, "unit": unit,
+		"target": clampi(unit * units, floor_stake, maxi(floor_stake, _max_table_stake_for_blackjack({}, table, run_state, environment))),
+	}
+
+
+func _count_bet_command(index: int, session: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
+	if _has_dealt_hand(session):
+		return _message_command(session, "The bet is locked. Move chips when the light is off them.")
+	var advice := _count_advice(table, session, run_state, environment, int(session.get("selected_stake", 1)))
+	_blackjack_push_wager_edit(session)
+	session["selected_stake"] = int(advice.target)
+	session.erase("table_social_alignment")
+	return _wager_edit_command(session, index, int(advice.target), "The count says %d unit%s. Bet $%d." % [advice.units, "" if int(advice.units) == 1 else "s", advice.target])
+
+
+# One stack, two jobs. Before the deal it is a bet. After it, it is a cheat.
+func _chip_stack_command(direction: int, session: Dictionary, table: Dictionary, run_state: RunState, environment: Dictionary, stake: int) -> Dictionary:
+	if not _has_dealt_hand(session):
+		var chips := _chip_denominations(table)
+		var step := _stack_step(chips, stake, _surface_stake_floor(run_state, environment), direction)
+		var next := clampi(stake + step * signi(direction), _surface_stake_floor(run_state, environment), _max_table_stake_for_blackjack(session, table, run_state, environment))
+		if next == stake:
+			return _message_command(session, "The bet cannot go %s." % ("higher" if direction > 0 else "lower"))
+		_blackjack_push_wager_edit(session)
+		session["selected_stake"] = next
+		session.erase("table_social_alignment")
+		return _wager_edit_command(session, 0, next, "Bet $%d." % next)
+	if not _chip_swap_open(session, run_state, environment):
+		return _message_command(session, "This hand is finished. The chips stay where they are.")
+	session["chip_move"] = {"direction": signi(direction), "at": _session_time_msec(session)}
+	var command := _action_command(CAP_ACTION_ID, "cheat", true, session, 0, "", true, true, true)
+	command["direct_resolve"] = true
+	command["skip_stake_validation"] = true
+	return command
+
+
+func _stack_step(chips: Array, stake: int, floor_stake: int, direction: int) -> int:
+	var step := floor_stake
+	for chip in chips:
+		if int(chip) <= maxi(floor_stake, (stake - (1 if direction < 0 else 0)) / 2):
+			step = maxi(step, int(chip))
+	return step
+
+
+func _chip_swap_open(session: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
+	return _has_dealt_hand(session) and not _all_hands_complete(session) and not bool(session.get("blackjack_sit_out", false)) \
+		and not _is_rourke_duel(run_state, environment) and _session_debited_wager(session) > 0
+
+
+# The dealer's own light decides. A hand on the chips inside it is caught.
+func _judge_chips(table: Dictionary, session: Dictionary, run_state: RunState, at: int) -> Dictionary:
+	var probe := session.duplicate()
+	var name := str(table.get("dealer_name", "The dealer"))
+	for moment in range(at, at + ChipSwap.SLIDE_MSEC + ChipSwap.TAIL_MSEC + 1, 40):
+		probe["surface_time_msec"] = moment
+		if DealerSight.on_wager(_dealer_focus_state(table, probe, run_state).get("spotlight", {})):
+			return {"grade": GazeSight.CAUGHT if moment <= at + ChipSwap.SLIDE_MSEC else GazeSight.NOTICED, "by": name, "at": moment}
+	return {"grade": GazeSight.CLEAN, "by": "", "at": at + ChipSwap.SLIDE_MSEC}
+
+
+func _resolve_chip_swap(run_state: RunState, environment: Dictionary, rng: RngStream, ui_state: Dictionary, read_only: bool) -> Dictionary:
+	var table := _table_state(run_state, environment, read_only)
+	var session := _normalized_session(run_state, environment, ui_state, table)
+	var move := _copy_dict(session.get("chip_move", {}))
+	if move.is_empty() or not _chip_swap_open(session, run_state, environment):
+		return _empty_result(CAP_ACTION_ID, 0, environment, "Those chips are locked.")
+	var before := _session_stake(1, session)
+	var base := maxi(1, int(session.get("bet_base", before)))
+	var next := ChipSwap.after(base, before, int(move.get("direction", 1)))
+	if next == before:
+		return _empty_result(CAP_ACTION_ID, 0, environment, "The stack looks wrong already. Leave it.")
+	var verdict := _judge_chips(table, session, run_state, int(move.get("at", 0)))
+	var caught: bool = verdict.grade == GazeSight.CAUGHT
+	var money := 0
+	if not caught:
+		var paid := _session_debited_wager(session)
+		var cost := _wager_cost_from_session(next, session.merged({"bet_base": base}, true), table, run_state)
+		if cost - paid > run_state.wager_balance_for_game(get_id(), environment):
+			return _empty_result(CAP_ACTION_ID, 0, environment, "You have no chips left to slip on.")
+		money = paid - cost
+		session["bet_base"] = base
+		session["locked_stake"] = next
+		session["selected_stake"] = next
+		session["wager_debited"] = cost
+	var text := "%s puts the stack back the way it was." % verdict.by if caught else "The bet reads $%d now." % next
+	var result := Sleight.result(self, run_state, environment, CAP_ACTION_ID, 0, CAP_HEAT, verdict, text,
+		{"bankroll_delta": money, "story": {"bet_before": before, "bet_after": before if caught else next}})
+	session.erase("chip_move")
+	session["chip_fx"] = {"from": before, "to": next, "at": int(move.at), "caught": caught}
+	session["chip_verdict"] = Sleight.show_verdict(verdict, result)
+	session["cheat_beat"] = Sleight.beat("blackjack:chips:%d" % int(move.at), "cheat_" + str(verdict.grade))
+	session["table_notice"] = str(result.message)
+	result["ui_state"] = _compact_session_for_ui(session.duplicate(true))
+	result["preserve_surface_ui_state"] = true
+	result["surface_embeds_outcomes"] = true
+	if run_state.wager_balance_for_game(get_id(), environment) + int(result.bankroll_delta) <= 0:
+		result["defer_bankroll_zero_failure"] = true
+	_apply_blackjack_authority_result(run_state, result, rng)
+	return result
+
+
+# Everything the stack, its arrows and the count board show.
+func _chip_view(table: Dictionary, session: Dictionary, run_state: RunState, environment: Dictionary, stake: int) -> Dictionary:
+	var live := _chip_swap_open(session, run_state, environment)
+	var dealt := _has_dealt_hand(session)
+	var floor_stake := _surface_stake_floor(run_state, environment)
+	var ceiling := _max_table_stake_for_blackjack(session, table, run_state, environment)
+	var up := stake
+	var down := stake
+	if live:
+		var base := maxi(1, int(session.get("bet_base", stake)))
+		up = ChipSwap.after(base, stake, 1)
+		down = ChipSwap.after(base, stake, -1)
+	elif not dealt and ceiling >= floor_stake:
+		var chips := _chip_denominations(table)
+		up = clampi(stake + _stack_step(chips, stake, floor_stake, 1), floor_stake, ceiling)
+		down = clampi(stake - _stack_step(chips, stake, floor_stake, -1), floor_stake, ceiling)
+	var advice := _count_advice(table, session, run_state, environment, stake) if bool(table.get("counting_enabled", false)) else {}
+	return {
+		"amount": stake, "up": up, "down": down, "live": live,
+		"heat": Sleight.quote(self, run_state, environment, CAP_HEAT),
+		"target": int(advice.get("target", 0)), "advice": advice,
+		"fx": _copy_dict(session.get("chip_fx", {})),
+	}
 
 
 func environment_object_state(run_state: RunState, environment: Dictionary) -> Dictionary:
@@ -3294,6 +3476,44 @@ func _blackjack_shoe_status_text(surface_state: Dictionary) -> String:
 	return shoe_status
 
 
+func _draw_bet_stack(surface, state: Dictionary, lit: bool) -> void:
+	var view: Dictionary = state.chip_view.duplicate()
+	view.lit = lit
+	ChipSwap.draw(surface, view, Salon.WAGER, "blackjack_stack", state.get("chip_denominations", []), _chip_color)
+	surface.surface_label("BET  %d" % int(view.amount), Salon.WAGER + Vector2(92, 3), 11, Salon.GOLD)
+	if view.live:
+		surface.surface_label_centered("LIGHT ON YOUR CHIPS" if lit else "MOVE CHIPS  +%d HEAT" % int(view.heat), Rect2(Salon.WAGER + Vector2(-214, -10), Vector2(124, 16)), 9, Salon.ROSE if lit else Salon.MINT)
+
+
+# The count, how rich the shoe is, and the bet that goes with it.
+func _draw_count_board(surface, state: Dictionary) -> void:
+	var view: Dictionary = state.get("chip_view", {})
+	var advice: Dictionary = view.get("advice", {})
+	if advice.is_empty():
+		return
+	var box := Rect2(772, 118, 116, 112)
+	Salon.panel(surface, box)
+	var rich := float(advice["true"])
+	var paint := Salon.GOLD if rich >= 1.0 else Salon.GLASS if rich <= -1.0 else Salon.IVORY
+	surface.surface_label_centered("YOUR COUNT", Rect2(box.position + Vector2(0, 5), Vector2(116, 14)), 9, Salon.MINT)
+	surface.surface_label_centered("0" if int(advice.count) == 0 else "%+d" % int(advice.count), Rect2(box.position + Vector2(0, 16), Vector2(116, 32)), 26, paint)
+	# Five lamps. One lights for each unit the shoe is worth.
+	for i in 5:
+		var lamp := box.position + Vector2(22 + i * 18, 56)
+		surface.draw_circle(lamp, 6.0, Salon.INK, true, -1.0, true)
+		surface.draw_circle(lamp, 4.4, Salon.GOLD if i < int(advice.units) else Color("#3a2c3a"), true, -1.0, true)
+		if i < int(advice.units):
+			surface.draw_circle(lamp, 9.0, Color(Salon.GOLD, 0.16), true, -1.0, true)
+	surface.surface_label_centered("Per deck  %+.1f" % rich, Rect2(box.position + Vector2(0, 65), Vector2(116, 14)), 9, Salon.IVORY)
+	var gap := int(advice.target) - int(view.amount)
+	var key := Rect2(box.position + Vector2(7, 81), Vector2(102, 25))
+	if view.live:
+		var cue := "SLIP CHIPS ON" if gap > 0 and int(view.up) != int(view.amount) else "SHAVE THE BET" if gap < 0 and int(view.down) != int(view.amount) else "BET IS RIGHT"
+		surface.surface_label_centered(cue, key, 11, Salon.GOLD if gap > 0 else Salon.GLASS if gap < 0 else Salon.IVORY)
+	elif state.get("can_deal", false):
+		_salon_key(surface, key, "BET  %d" % int(advice.target) if gap != 0 else "BET IS RIGHT", "blackjack_count_bet", gap != 0, Salon.GOLD, 0, gap != 0)
+
+
 func _draw_dealer_station(surface, surface_state: Dictionary, ending: String = "", progress: float = 0.0) -> void:
 	var boss := bool(surface_state.get("boss_duel_active", false))
 	var dealing := bool(surface.surface_animation_active(DEAL_ANIMATION_CHANNEL))
@@ -3317,7 +3537,7 @@ func _draw_dealer_station(surface, surface_state: Dictionary, ending: String = "
 	else:
 		Salon.tray(surface)
 		Salon.shoe(surface, surface_state, surface_state.get("can_deal", false) and not surface.surface_action_is_blocked("blackjack_deal"))
-		_draw_salon_row(surface, surface_state, "dealer", 0, cards)
+		_draw_salon_row(surface, surface_state, "dealer", 0, [] if drawn_swept else cards)
 	if live:
 		surface.live(func() -> void: Salon.hole_sight(surface, surface_state, drawn_focus))
 
@@ -3391,7 +3611,7 @@ func _draw_table_patrons(surface, surface_state: Dictionary) -> void:
 	for i in range(patrons.size()):
 		if typeof(patrons[i]) == TYPE_DICTIONARY:
 			var tell_active := _patron_tell_active(surface, patrons[i])
-			surface.surface_still("patron %d" % i, _draw_table_patron.bind(surface, surface_state, i, patrons[i], tell_active), tell_active)
+			surface.surface_still("patron %d" % i, _draw_table_patron.bind(surface, surface_state, i, patrons[i], tell_active), [tell_active, drawn_swept])
 
 
 func _patron_phase(surface, patron: Dictionary) -> float:
@@ -3413,7 +3633,7 @@ func _draw_table_patron(surface, surface_state: Dictionary, i: int, patron: Dict
 	var covered := bool(patron.get("covered", false))
 	var accent := C_PINK if watching else C_TEAL if covered else C_SOFT
 	Salon.guest(surface, surface_state, patron, i, base_pos, accent, tell_active)
-	var cards: Array = patron.get("cards", [])
+	var cards: Array = [] if drawn_swept else patron.get("cards", [])
 	_draw_salon_row(surface, surface_state, "patron", i, cards)
 	var event := _patron_active_action_event(surface, surface_state, i)
 	if not event.is_empty():
@@ -4028,7 +4248,32 @@ func _salon_hands(state: Dictionary) -> Array:
 	return hands if not hands.is_empty() else state.get("last_result", {}).get("player_hands", [])
 
 
+# The shuffle as it stands on the presentation clock, or nothing before it starts.
+func _shuffle_show(surface, state: Dictionary) -> Dictionary:
+	var show: Dictionary = state.get("shuffle", {})
+	if show.is_empty():
+		return {}
+	show = show.merged({"at": int(state.get("payout_started_msec", 0)) + int(show.pause)}, true)
+	return show if int(surface.surface_presentation_time_msec()) >= int(show.at) else {}
+
+
+func _draw_shuffle(surface, state: Dictionary, show: Dictionary) -> void:
+	var now := int(surface.surface_presentation_time_msec())
+	if not Shuffle.active(show, now):
+		return
+	var hands := _salon_hands(state).size()
+	var from := [Salon.position("dealer", 0, 0, 2, 1)]
+	for i in hands:
+		from.append(Salon.position("player", i, 0, 2, hands))
+	for i in state.get("patrons", []).size():
+		from.append(Salon.position("patron", i, 0, 2, 1, _patron_seat_position(i)))
+	Shuffle.draw(surface, show, now, SHUFFLE_AREA, from, Vector2(716, 134), false)
+	surface.surface_label_centered("NEW SHOE", Rect2(SHUFFLE_AREA.position + Vector2(0, 66), Vector2(SHUFFLE_AREA.size.x, 18)), 12, Salon.GOLD)
+
+
 func _draw_salon_hands(surface, state: Dictionary) -> void:
+	if drawn_swept:
+		return
 	var hands := _salon_hands(state)
 	var settling := _settlement_reveal_waiting(surface, state)
 	var results: Array = state.get("last_result", {}).get("hand_results", [])
@@ -4069,8 +4314,6 @@ func _draw_salon_hands(surface, state: Dictionary) -> void:
 		surface.surface_label_centered(prompt, Rect2(300, 225, 300, 28), 19, Salon.IVORY)
 		surface.surface_label_centered("Tap a chip to add it, then press Deal", Rect2(298, 255, 304, 20), 11, Salon.GOLD)
 	Salon.wager(surface, surface.surface_region_hovered(BLACKJACK_WAGER_PLACE_GESTURE))
-	if not state.get("wager_blocked", false):
-		_draw_chip_stack(surface, Salon.WAGER, state.get("chip_stack", []), 0.65)
 
 
 func _draw_salon_row(s, state: Dictionary, zone: String, hand: int, cards: Array) -> void:
@@ -4550,10 +4793,11 @@ func _draw_count_challenge(surface, surface_state: Dictionary) -> void:
 		"recorded_running_count",
 		int(challenge.get("recorded_running_count_start", 0)) + hand_delta
 	))
-	var badge := Rect2(15, 85, 154, 32) if surface_state.get("boss_duel_active", false) else Rect2(661, 61, 145, 28)
-	surface.draw_rect(badge, Color(0.02, 0.025, 0.045, 0.72))
-	surface.draw_rect(badge, Color(C_PINK_2.r, C_PINK_2.g, C_PINK_2.b, 0.34), false, 1)
-	surface.surface_label("COUNT %+d" % current_count, badge.position + Vector2(12, 20), 14, C_YELLOW)
+	var badge := Rect2(15, 85, 154, 32) if surface_state.get("boss_duel_active", false) else Rect2(604, 176, 145, 28)
+	if surface_state.get("boss_duel_active", false):
+		surface.draw_rect(badge, Color(0.02, 0.025, 0.045, 0.72))
+		surface.draw_rect(badge, Color(C_PINK_2.r, C_PINK_2.g, C_PINK_2.b, 0.34), false, 1)
+		surface.surface_label("COUNT %+d" % current_count, badge.position + Vector2(12, 20), 14, C_YELLOW)
 	if visual_miss_count > 0 or int(challenge.get("bad_hits", 0)) > 0:
 		surface.surface_label("MISS %d / BAD %d" % [visual_miss_count, int(challenge.get("bad_hits", 0))], badge.position + Vector2(90, 19), 8, C_ORANGE)
 	for i in range(icons.size()):
@@ -5088,6 +5332,10 @@ func _start_initial_hand(session: Dictionary, table: Dictionary, stake: int = 1,
 	session["moves_made"] = false
 	session["locked_stake"] = maxi(1, stake)
 	session["selected_stake"] = maxi(1, stake)
+	for key in ["bet_base", "chip_move", "chip_fx", "chip_verdict"]:
+		session.erase(key)
+	if _bet_units(int(table.get("recorded_running_count", 0)), _shoe_remaining(table)) <= 1:
+		session["count_unit"] = maxi(1, stake)
 	if not hands.is_empty():
 		var opening_hand: Dictionary = hands[0]
 		session["initial_player_cards"] = _first_cards(_card_array(opening_hand.get("cards", [])), 2)
@@ -6043,7 +6291,7 @@ func _settle_side_bets(session: Dictionary, table: Dictionary, dealer_cards: Arr
 		var bet_id := str(bet.get("id", ""))
 		if not active_ids.has(bet_id):
 			continue
-		var bet_stake: int = _side_bet_stake(stake, bet, run_state)
+		var bet_stake: int = _side_bet_stake(int(session.get("bet_base", stake)), bet, run_state)
 		var dealer_cards_for_bet: Array = dealer_cards if bet_id == "buster" else initial_dealer_cards
 		var settled: Dictionary = _side_bet_result(bet, initial_player_cards, dealer_cards_for_bet, bet_stake, run_state)
 		results.append(settled)
@@ -6464,6 +6712,8 @@ func _update_table_after_hand(table: Dictionary, session: Dictionary, dealer_car
 	if remaining_shoe.is_empty() or remaining_shoe.size() <= cut_card_remaining:
 		var shuffle_rng := rng.fork("blackjack_shuffle:%d" % int(table.get("hands_played", 0)))
 		remaining_shoe = _build_shoe(deck_count, shuffle_rng)
+		table["shuffle"] = Shuffle.plan("blackjack:%d" % int(table.get("hands_played", 0)), 0, [], [], shuffle_rng, 3)
+		table.shuffle.pause = PAYOUT_ANIMATION_DURATION_MSEC + SHUFFLE_PAUSE_MSEC
 		table["shoe_cursor"] = 0
 		table["running_count"] = 0
 		table["recorded_running_count"] = 0
@@ -6473,6 +6723,7 @@ func _update_table_after_hand(table: Dictionary, session: Dictionary, dealer_car
 		table["last_result"] = {"summary": "Shoe shuffled.", "dealer_cards": dealer_cards}
 	else:
 		table["shoe_cursor"] = 0
+		table["shuffle"] = {}
 		table["last_result"] = {"summary": "Hand settled.", "dealer_cards": dealer_cards}
 	table["shoe"] = remaining_shoe
 	table["shoe_remaining"] = CardShoeScript.remaining_count(remaining_shoe)
@@ -8081,7 +8332,7 @@ func _wager_cost_from_session(stake: int, session: Dictionary, table: Dictionary
 	for bet in _available_side_bets_for_session(table, session):
 		var bet_id := str((bet as Dictionary).get("id", ""))
 		if active_ids.has(bet_id):
-			var side_stake: int = _side_bet_stake(stake, bet, run_state)
+			var side_stake: int = _side_bet_stake(int(session.get("bet_base", stake)), bet, run_state)
 			var reduction: int = _item_effect_total("blackjack_side_bet_loss_reduction", run_state)
 			cost += maxi(0, side_stake - reduction)
 	return cost

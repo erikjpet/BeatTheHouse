@@ -5,7 +5,7 @@ const Prizes := preload("res://scripts/games/claw_prizes.gd")
 const Art := preload("res://scripts/games/claw_machine/claw_machine_art.gd")
 const Motion := preload("res://scripts/games/claw_machine/claw_motion.gd")
 const Variants := preload("res://scripts/games/claw_machine/claw_variants.gd")
-const Observer := preload("res://scripts/core/rooms/room_observer.gd")
+const Cheats := preload("res://scripts/games/claw_machine/claw_cheats.gd")
 var failures: Array[String] = []
 
 # Exercise the established Gas Station security rules in a Games practice session.
@@ -395,14 +395,8 @@ func _play(app, run: RunState) -> void:
 	var game: GameModule = app.current_game
 	var env: Dictionary = run.current_environment
 	var m: Dictionary = env.game_states.claw_machine
-	var clerk: Dictionary = env.room_observers.cabinet_clerk
 	check(app.environment_canvas.visible and app.game_surface_canvas.visible and app.room_focus_stage.object_id=="game:claw_machine","The playable cabinet shares the focused room")
 	check(app.environment_canvas.selected_object_id=="game:claw_machine" and app.environment_canvas.camera_focus_active,"The cabinet takes over its selected fixture through the room camera")
-	var working := 13600-int(clerk.offset_msec)
-	var seen := working+9000
-	check(not Observer.witnessed(clerk,working) and Observer.witnessed(clerk,seen),"The room clerk looks away and watches without player input")
-	var away_heat := int(game.surface_state(run,env,{"surface_time_msec":working}).risk)
-	check(int(game.surface_state(run,env,{"surface_time_msec":seen}).risk)==away_heat+8,"Witnessed and unwitnessed actions preview different Heat")
 	var stock_before: int = m.stock.size()
 	_check_stock(game, run)
 	_check_queued_plays(game, run)
@@ -420,49 +414,53 @@ func _play(app, run: RunState) -> void:
 	_check_aim(game, run, env.duplicate(true), clock)
 	_check_slips(game, run, clock)
 	_check_chute_catches(game, run, clock)
+	_check_lean(game, run, clock)
 	var spot: Dictionary = m.stock[0]
 	m.x = spot.x
 	m.y = spot.y
 	m.lift_roll = 0
 	m.rise_roll = 0
-	m.carry_roll = 0
-	game.surface_action_command("claw_arm",-1,false,ui,run,env)
+	# This grip gives out on the way home unless the relay holds it.
+	m.carry_roll = 99
+	m.slip_roll = 38
 	app._on_game_surface_action("claw_drop",-1)
 	check(m.phase=="lift","Physical Drop starts the lift")
 	var rng := run.create_rng()
+	ui.surface_time_msec = int(m.contact_time) - 40
+	check(not game.surface_action_command("claw_hold",-1,false,ui,run,env).get("direct_resolve",false) and run.suspicion_level()==38,"The relay is free until the claw has a prize")
+	ui.surface_time_msec = int(m.contact_time) + 60
+	# Hold while the camera is looking elsewhere.
+	for shift in 400:
+		if Cheats.Sight.clear_for(Cheats.eyes(run, env, m), ui.surface_time_msec, Cheats.RELAY, 3000) > 2700: break
+		m.seed += 1
+	_check_last_cash_relay(game, run, ui)
+	_check_breaker(game, run, ui)
+	var projected := run.suspicion_level() + int(game.surface_state(run,env,ui).relay_heat)
+	_apply(game,run,env,rng,"claw_hold",ui)
+	check(run.suspicion_level()==projected and Motion.relay_on(m),"Closing the relay charges the quoted Heat once")
+	# This breaker outlasts the whole trip.
+	m.relay.limit = 4000
 	_settle(game,run,env,rng)
-	check(m.phase=="choice" and int(m.held)>=0,"Armed relay offers a choice only after pickup")
-	var untouched := env.duplicate(true)
-	var unattended: Dictionary = untouched.game_states.claw_machine
-	check(int(unattended.due) > int(m.started), "The relay decision has a deadline")
-	unattended.prompt = "claw_hold"
-	var late := {"surface_time_msec":int(unattended.due) + 1}
-	var automatic := game.surface_auto_action_command(late,run,untouched)
-	check(automatic.get("action_id") == "claw_carry", "An unanswered relay defaults to an ordinary carry")
-	var result := game.resolve_with_context("claw_carry",5,run,untouched,rng,late)
-	check(result.get("ok",false) and unattended.phase == "carry" and not unattended.cheated, "Relay expiry carries the prize without charging Heat")
-	game.surface_action_command("claw_hold",-1,false,ui,run,env)
-	game.surface_action_command("claw_cancel",-1,false,ui,run,env)
-	check(run.suspicion_level()==38 and int(clerk.alert_plays)==0,"Looking at the relay or canceling is free")
-	game.surface_action_command("claw_hold",-1,false,ui,run,env)
-	_check_last_cash_relay(game, run)
-	var projected := int(game.surface_state(run,env,{"surface_time_msec":app._environment_simulation_time_msec()}).risk)
-	app._on_game_surface_action("claw_confirm",-1)
-	check(int(clerk.alert_plays)==2 and run.suspicion_level()==projected and m.phase=="carry","Confirmed relay charges the actual venue Heat once")
+	check(m.phase=="carry" and int(m.held)>=0,"The relay carries on from the lift into the carry")
 	check(int(run.current_environment.get("turns",0))==turns+1,"One paid play advances one world turn")
 	var restored := RunState.new()
 	restored.from_dict(run.to_dict())
 	var restored_m: Dictionary = restored.current_environment.game_states.claw_machine
-	check(int(restored.current_environment.room_observers.cabinet_clerk.alert_plays)==2 and restored_m.phase=="carry","Watch counter and paid carry survive save roundtrip")
-	var stored_room := EnvironmentInstance.from_dict(restored.current_environment).to_dict()
-	check(stored_room.get("room_observers") == restored.current_environment.room_observers, "A stored venue keeps the clerk's alertness")
+	ui.surface_time_msec = Motion.moment(m,Art.ARRIVED) + 30
+	for view: Dictionary in [m, restored_m]:
+		check(view.phase=="carry" and not Motion.slips(view) and Cheats.gripped(view,ui.surface_time_msec), "The live relay keeps the prize over the chute, also after a save")
+	check(not game.resolve_with_context("claw_settle",5,run,env,rng,ui).get("ok",false), "The claw waits over the chute until the relay opens")
+	game.surface_action_command("claw_hold",-1,false,ui,run,env)
+	game.surface_action_command("claw_hold",-1,false,ui,restored,restored.current_environment)
+	check(run.suspicion_level()==projected and m.cheat_fx.grade=="clean", "Letting go over the chute is clean and costs nothing more")
 	_check_chute_release(restored_m)
 	_settle(game,run,env,rng)
-	check(run.inventory.has(Prizes.entry(spot.item).id) and m.stock.size()==stock_before-1 and int(clerk.alert_plays)==2,"Chute delivery grants the visible run item once")
+	check(run.inventory.has(Prizes.entry(spot.item).id) and m.stock.size()==stock_before-1,"Chute delivery grants the visible run item once")
 	var replay := game.resolve_with_context("claw_settle",5,run,env,rng,ui)
 	check(not replay.get("ok",false),"Settled attempt rejects a duplicate award")
+	m.watch = 2
 	game.enter(run,env)
-	check(int(clerk.alert_plays)==2,"Returning to the cabinet preserves the cashier's attention")
+	check(int(m.watch)==2,"Returning to the cabinet keeps the camera on it")
 	for clean in 2:
 		_apply(game,run,env,rng,"claw_play",ui)
 		check(Art.grip_closure(m.phase, 0) == 0, "The claw is open for aiming")
@@ -472,26 +470,27 @@ func _play(app, run: RunState) -> void:
 		_apply(game,run,env,rng,"claw_drop",ui)
 		check(m.held == -1 and Art.grip_closure(m.phase, 0) == 0 and Art.grip_closure(m.phase, 1) == 1, "The fingers close on an empty grab")
 		_settle(game,run,env,rng)
-		check(m.phase == "carry" and m.held == -1 and int(clerk.alert_plays) == 2-clean, "An empty pickup returns home before clean play completes")
+		check(m.phase == "carry" and m.held == -1 and int(m.watch) == 2-clean, "An empty pickup returns home before clean play completes")
 		_check_chute_release(m)
 		_settle(game,run,env,rng)
 		check(m.phase == "idle" and Vector2(m.x,m.y) == Vector2(Art.HOME), "An empty carriage parks above the chute")
 		check(Art.grip_closure(m.phase, 1) == 0, "The empty claw parks open")
-		check(int(clerk.alert_plays)==1-clean and run.suspicion_level()==projected,"Only completed clean plays count toward clearing attention")
+		check(int(m.watch)==1-clean and run.suspicion_level()==projected,"Only completed clean plays count toward clearing attention")
 	# Revisit the captured pre-delivery save to exercise the dangerous branch.
 	var re: Dictionary = restored.current_environment
 	_settle(game,restored,re,restored.create_rng())
 	_apply(game,restored,re,rng,"claw_play",ui)
 	restored_m.held = 0
 	var threatened_prize: String = Prizes.entry(restored_m.stock[0].item).id
-	restored_m.phase = "choice"
-	game.surface_action_command("claw_hold",-1,false,ui,restored,re)
-	check(int(game.surface_state(restored,re,ui).risk)==100,"Risk preview warns of police capture")
-	_apply(game,restored,re,rng,"claw_hold",ui)
-	check(restored.is_terminal() and restored.suspicion_level()==100 and not restored.inventory.has(threatened_prize),"Repeated witnessed cheat ends the run before delivery")
+	restored_m.merge({"phase":"lift", "started":100, "contact_time":200, "due":1100, "lift_slips":false, "hold_chance":80}, true)
+	restored.add_suspicion("test_heat", 90 - restored.suspicion_level(), "behavior", true)
+	var warned := game.surface_state(restored,re,{"surface_time_msec":300})
+	check(int(warned.shown_heat) + int(warned.relay_heat) >= 100,"The relay's price warns of police capture")
+	_apply(game,restored,re,rng,"claw_hold",{"surface_time_msec":300})
+	check(restored.is_terminal() and restored.suspicion_level()==100 and not restored.inventory.has(threatened_prize),"A cheat too many ends the run before delivery")
 
 
-func _check_last_cash_relay(game: GameModule, source: RunState) -> void:
+func _check_last_cash_relay(game: GameModule, source: RunState, ui: Dictionary) -> void:
 	var run := RunState.new()
 	run.from_dict(source.to_dict())
 	var env := run.current_environment
@@ -504,9 +503,9 @@ func _check_last_cash_relay(game: GameModule, source: RunState) -> void:
 	run.bankroll = 1
 	run.add_suspicion("cashier_attention", 12, "behavior", true)
 	var rng := run.create_rng()
-	var relay := game.resolve_with_context("claw_hold", 5, run, env, rng, {"surface_time_msec": int(m.due) - 1})
+	var relay := game.resolve_with_context("claw_hold", 5, run, env, rng, ui)
 	var applied := GameModule.apply_result(run, relay, rng)
-	check(applied.get("ok", false) and not run.is_terminal() and run.bankroll == 0 and m.phase == "carry"
+	check(applied.get("ok", false) and not run.is_terminal() and run.bankroll == 0 and m.phase == "lift"
 		and run.suspicion_level() >= 65 and run.suspicion_level() < 100, "A shakedown must not forfeit a paid Claw delivery")
 	if run.is_terminal():
 		return
@@ -515,13 +514,65 @@ func _check_last_cash_relay(game: GameModule, source: RunState) -> void:
 	env = restored.current_environment
 	m = env.game_states.claw_machine
 	check(not RunTerminalEvaluator.evaluate_terminal(restored, game.library).terminal and restored.bankroll == 0
-		and m.phase == "carry" and m.held >= 0 and Prizes.entry(m.stock[m.held].item).id == prize
+		and m.phase == "lift" and m.held >= 0 and Prizes.entry(m.stock[m.held].item).id == prize
 		and not restored.inventory.has(prize), "Continue keeps the unpaid prize in the claw")
+	m.relay.limit = 4000
+	_settle(game, restored, env, restored.create_rng())
+	game.surface_action_command("claw_hold", -1, false, {"surface_time_msec": Motion.moment(m, Art.ARRIVED) + 30}, restored, env)
 	_settle(game, restored, env, restored.create_rng())
 	var replay := game.resolve_with_context("claw_settle", 5, restored, env, restored.create_rng())
 	check(m.phase == "idle" and m.held == -1 and m.stock.size() == stock - 1 and restored.inventory.count(prize) == 1
 		and not replay.get("ok", false) and restored.run_failure_reason == RunState.FAILURE_BANKROLL_ZERO,
 		"Claw delivers once before the empty wallet ends the run")
+
+
+# Holding on too long trips the breaker, which drops the prize and brings Heat.
+func _check_breaker(game: GameModule, source: RunState, ui: Dictionary) -> void:
+	var run := RunState.new()
+	run.from_dict(source.to_dict())
+	var env := run.current_environment
+	var m: Dictionary = env.game_states.claw_machine
+	var prize: String = Prizes.entry(m.stock[m.held].item).id
+	var rng := run.create_rng()
+	_apply(game, run, env, rng, "claw_hold", ui)
+	m.relay.limit = 900
+	var paid := run.suspicion_level()
+	var late := {"surface_time_msec": Cheats.trips_at(m)}
+	check(game.surface_needs_auto_tick(late, run, env) and game.surface_auto_action_command(late, run, env).get("action_id") == "claw_hold", "A full breaker trips without input")
+	_apply(game, run, env, rng, "claw_hold", late)
+	check(run.suspicion_level() > paid and int(m.watch) == 2 and Motion.slips(m), "The trip costs Heat, wakes the camera and drops the prize")
+	_settle(game, run, env, rng)
+	check(not run.inventory.has(prize) and m.held == -1, "The dropped prize stays in the machine")
+
+
+func _check_lean(game: GameModule, source: RunState, clock: int) -> void:
+	var run := RunState.new()
+	run.from_dict(source.to_dict())
+	var env := run.current_environment
+	var m: Dictionary = env.game_states.claw_machine
+	var near: Dictionary = m.stock[0]
+	var far: Dictionary = m.stock[1]
+	m.stock = [near, far]
+	m.due = clock + 60000
+	near.merge({"x":2.4, "y":4}, true)
+	far.merge({"x":8, "y":2}, true)
+	var rng := run.create_rng()
+	for alarm in [false, true]:
+		var at := clock if not alarm else clock + 4000
+		while Cheats.Sight.clear_for(Cheats.eyes(run, env, m), at, Cheats.SHOULDER) < 1300: at += 50
+		var heat := run.suspicion_level()
+		var quote := int(game.surface_state(run, env, {"surface_time_msec":at}).lean_heat)
+		var before := Vector2(far.x, far.y)
+		game.surface_action_command("claw_rock", -1, false, {"surface_time_msec":at}, run, env)
+		check(Cheats.leaning(m) and run.suspicion_level() == heat, "The lean starts before any Heat")
+		var end := {"surface_time_msec":at + (Cheats.ALARM_MSEC if alarm else 1000)}
+		var stop := game.surface_auto_action_command(end, run, env) if alarm else game.surface_action_command("claw_rock", -1, false, end, run, env)
+		check(stop.get("action_id") == "claw_rock", "The lean ends by hand or by alarm")
+		_apply(game, run, env, rng, "claw_rock", end)
+		if alarm:
+			check(m.phase == "idle" and Vector2(far.x, far.y) == before and run.suspicion_level() > heat + quote and int(m.watch) == 2, "The alarm ends the play, moves nothing and costs more Heat")
+		else:
+			check(m.phase == "aim" and m.stock == [far] and far.x < before.x and run.inventory.count(Prizes.entry(near.item).id) == 1 and run.suspicion_level() == heat + quote, "A lean slides one prize down the chute for the quoted Heat")
 
 
 func _check_stock(game, run: RunState) -> void:
@@ -674,7 +725,6 @@ func _check_slips(game, run: RunState, clock: int) -> void:
 		m.rise_roll = 99 if case_name == "lift" else 0
 		m.carry_roll = 99
 		m.slip_roll = 38
-		m.armed = stage == "lift"
 		var cash := copy.bankroll
 		var size_before: int = m.stock.size()
 		var rng := copy.create_rng()

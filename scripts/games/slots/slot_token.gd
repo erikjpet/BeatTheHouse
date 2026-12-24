@@ -2,6 +2,7 @@ extends RefCounted
 ## A nudge changes the last stop of one paid spin. The sealed action id is
 ## retained for existing Heat modifiers, item effects and save receipts.
 
+const Sight := preload("res://scripts/games/cheats/sight.gd")
 const ACTION := "counterfeit"
 const MISS_HEAT := 10
 const SNAP_SEC := 0.25
@@ -10,6 +11,40 @@ const RESULT_HOLD_SEC := 0.31
 const EARLY_MSEC := 35
 const REACTION_MSEC := 245
 const SLIP_MSEC := 90
+const SEEN_HEAT := 8
+# Where a shoulder meets the cabinet. The laser only matters here.
+const SHOVE := Rect2(214, 456, 140, 60)
+const AGAIN_TAIL_MSEC := 185
+const EXTRA_SPINS := 4
+
+
+# One camera watches the front of the machine.
+static func eyes(run: RunState, environment: Dictionary) -> Array:
+	var alert := 3 if run != null and bool(run.pit_boss_watch_status(environment).get("watched", false)) else 1
+	return [Sight.camera(Vector2(899, 84), Vector2(150, 800), 520.0, "slot:%s" % environment.get("id", ""), alert)]
+
+
+# A caught coin leaves the cabinet rocking. Shove it once more as it rocks back
+# for a sweeter bonus, or let it settle and keep what you have.
+static func encore(spec: Dictionary, bonus: Dictionary) -> Dictionary:
+	if spec.get("again", false) or str(bonus.get("mode", "")) == "wheel" or bonus.is_empty():
+		return {}
+	var start := roundi((SNAP_SEC + SETTLE_SEC) * 1000)
+	var bell := start + 430 + posmod(int(spec.pull) * 7, 4) * 70
+	return {"again": true, "pull": int(spec.pull), "grace": int(spec.grace) / 2, "greased": spec.greased,
+		"start": start, "bell": bell, "end": bell + AGAIN_TAIL_MSEC + int(spec.grace) / 2 + SLIP_MSEC}
+
+
+static func sweeten(bonus: Dictionary) -> String:
+	if bonus.get("family", "") == "pinball":
+		for key in ["total_steps", "balls_remaining", "remaining_steps"]:
+			bonus[key] = int(bonus.get(key, 0)) + 1
+		return "ONE MORE BALL"
+	var hold: bool = bonus.get("mode", "") == "hold_and_spin"
+	var extra := 1 if hold else EXTRA_SPINS
+	for key in ["total_steps", "remaining_steps"] + (["respins_remaining"] if hold else []):
+		bonus[key] = int(bonus.get(key, 0)) + extra
+	return "ONE MORE RESPIN" if hold else "+%d FREE SPINS" % extra
 
 
 static func offer(machine: Dictionary, entry: Dictionary, effects: Dictionary, stops: Array) -> Dictionary:
@@ -44,8 +79,9 @@ static func can_press(machine: Dictionary, ui: Dictionary) -> bool:
 
 
 static func sample(spec: Dictionary, ms: int) -> Dictionary:
+	var again: bool = spec.get("again", false)
 	var delta := ms - int(spec.bell)
-	var tail := REACTION_MSEC + int(spec.grace)
+	var tail := (AGAIN_TAIL_MSEC if again else REACTION_MSEC) + int(spec.grace)
 	var margin := mini(delta + EARLY_MSEC, tail - delta)
 	# Fraction of one cell rolled up into the glass. The coin creeps in
 	# as the drum slows, rocks at the bell, then starts slipping away.
@@ -54,10 +90,12 @@ static func sample(spec: Dictionary, ms: int) -> Dictionary:
 	lift -= 0.18*smoothstep(float(tail-25),float(tail+110),float(delta))
 	return {"type": "counterfeit", "skill_outcome": "perfect" if margin >= 0 else "miss",
 		"height": lift, "early": delta < 0, "margin_msec": margin,
-		"lucky_reel_grease_active": spec.greased}
+		"again": again, "lucky_reel_grease_active": spec.greased}
 
 
 static func feedback(hit: Dictionary) -> String:
+	if hit.get("again", false):
+		return "Shoved again! %s." % str(hit.get("extra", "")).capitalize() if hit.skill_outcome == "perfect" else "TILT! Bonus lost."
 	if hit.skill_outcome == "perfect":
 		return "Coin caught! Bonus unlocked."
 	var timing := "Too early" if hit.early else "Too late"

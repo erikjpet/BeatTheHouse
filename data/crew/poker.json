@@ -22,7 +22,7 @@
       "chip_slide_msec": 260,
       "pot_sweep_msec": 360,
       "payout_msec": 620,
-      "shuffle_msec": 240,
+      "shuffle_msec": 1700,
       "collect_msec": 220,
       "fold_msec": 300,
       "showdown_flip_msec": 180,

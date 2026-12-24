@@ -1913,7 +1913,6 @@ func _validate_challenge_modifiers(challenge_id: String, modifiers: Dictionary, 
 		"tutorial_event_chain_chances": true,
 		"tutorial_pull_tab_xray_offset": true,
 		"tutorial_pull_tab_reveal_item": true,
-		"tutorial_pull_tab_peek_results": true,
 		"tutorial_initial_map_targets": true,
 		"tutorial_travel_cost_overrides": true,
 		"tutorial_environment_overrides": true,
@@ -1935,15 +1934,6 @@ func _validate_challenge_modifiers(challenge_id: String, modifiers: Dictionary, 
 		var reveal_item: Variant = modifiers.get("tutorial_pull_tab_reveal_item")
 		if typeof(reveal_item) != TYPE_STRING or str(reveal_item).is_empty() or item(str(reveal_item)).is_empty():
 			validation_errors.append("challenges %s modifiers.tutorial_pull_tab_reveal_item must name an item." % challenge_id)
-	if modifiers.has("tutorial_pull_tab_peek_results"):
-		var peek_results: Variant = modifiers.get("tutorial_pull_tab_peek_results", [])
-		if typeof(peek_results) != TYPE_ARRAY or (peek_results as Array).is_empty():
-			validation_errors.append("challenges %s modifiers.tutorial_pull_tab_peek_results must be a non-empty boolean array." % challenge_id)
-		else:
-			for result_value in peek_results as Array:
-				if typeof(result_value) != TYPE_BOOL:
-					validation_errors.append("challenges %s modifiers.tutorial_pull_tab_peek_results must contain only booleans." % challenge_id)
-					break
 	if modifiers.has("starting_bankroll") and int(modifiers.get("starting_bankroll", 0)) <= 0:
 		validation_errors.append("challenges %s modifiers.starting_bankroll must be positive." % challenge_id)
 	if modifiers.has("starting_heat"):

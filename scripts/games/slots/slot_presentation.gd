@@ -9,6 +9,7 @@ const BonusRecoveryScript := preload("res://scripts/games/slots/slot_bonus_recov
 const CatalogScript := preload("res://scripts/games/slots/slot_catalog.gd")
 const PinballFeatureScript := preload("res://scripts/games/slots/pinball/pinball_feature.gd")
 const Token := preload("res://scripts/games/slots/slot_token.gd")
+const Tray := preload("res://scripts/games/slots/slot_tray.gd")
 const BUFFALO_GRAND_BASE_MULTIPLIER := 50
 const BUFFALO_BONUS_MAX_ANIMATION_MSEC := 10000
 const PINBALL_BONUS_ALERT_DURATION_MSEC := 2000
@@ -99,6 +100,7 @@ func surface_state(machine: Dictionary, run_state: RunState, definition: Diction
 				"slot_spin": "machine_button",
 				"slot_fast_stop": "machine_button",
 				"slot_nudge": "machine_button",
+				"slot_plug": "machine_button",
 				"slot_auto_toggle": "machine_button",
 				"slot_bonus_left": "machine_button",
 				"slot_bonus_launch": "machine_button",
@@ -691,10 +693,15 @@ func _audio_cues(machine: Dictionary) -> Array:
 	var hit: Dictionary = plan.get("nudge", {})
 	if not hit.is_empty():
 		var strike := "slot_nudge_catch" if hit.skill_outcome=="perfect" else "slot_nudge_miss"
-		return [
+		var struck: Array = [
 			{"phase":"spin_start", "cue_id":strike, "marker":"strike", "volume_db":-2.0, "pitch":1.0},
 			{"phase":"reel_stop", "cue_id":"reel_stop_" + family, "time_sec":Token.SNAP_SEC, "marker":"stop", "volume_db":-7.5},
 		]
+		var encore: Dictionary = plan.get("spring", {})
+		if encore.has("bell"):
+			struck.append({"phase":"nudge_bell", "cue_id":"slot_nudge_bell", "time_sec":float(encore.bell)*0.001,
+				"expires_sec":(int(encore.end)-Token.SLIP_MSEC)*0.001, "marker":"nudge_bell", "volume_db":0.0, "pitch":1.12})
+		return struck
 	var cues: Array = [
 		{"phase": "spin_start", "cue_id": "lever" if family == "pinball" else "lever_" + family, "time_sec": 0.0, "marker": "spin_start"},
 		{"phase": "spin_loop", "cue_id": "reel_loop_" + family, "time_sec": 0.0, "marker": "spin_loop"},
@@ -724,6 +731,9 @@ func _audio_cues(machine: Dictionary) -> Array:
 		cues.append({"phase": "near_miss", "cue_id": "slot_tease_resolve", "time_sec": maxf(0.0, final_time - 0.34), "marker": "near_miss"})
 	elif int(machine.get("last_payout", 0)) > 0:
 		cues.append({"phase": "true_win", "cue_id": "jackpot_" + family if machine.get("slot_celebration_tier", "") == "jackpot" else "payout_digital" if digital else "payout", "time_sec": final_time, "marker": "payout"})
+		if Tray.pours(str(plan.get("celebration_tier", ""))):
+			cues.append({"phase": "coin_flood", "cue_id": "coin_flood" if plan.celebration_tier == "big" else "coin_flood_big",
+				"time_sec": int(plan.celebration_start_msec) * 0.001 + 0.15, "marker": "coin_flood", "volume_db": -1.0})
 	else:
 		cues.append({"phase": "final_loss", "cue_id": "lose", "time_sec": final_time, "marker": "loss"})
 	return cues

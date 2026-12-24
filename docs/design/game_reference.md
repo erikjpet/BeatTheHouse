@@ -16,15 +16,15 @@ animations continue on their scheduled presentation ticks.
 | `scratch_tickets` | Scratch Tickets | `scripts/games/scratch_tickets.gd` | Seven ticket identities with fixed-at-purchase outcomes, free-form scratching, win/dud filing, discard, collection discovery, counter redemption, and a physical vending cabinet. Each purchased ticket uses a 1.5-second lift/pick/lower dispense with machine audio, lands in the output tray, and enters the play area when the tray is selected. |
 | `pull_tabs` | Pull Tabs | `scripts/games/pull_tabs.gd` | Counter-sold finite deals with persistent ticket rows/windows, fixed contents, redemption through venue staff, detector and item interactions, suspicious-cashout follow-up, and a rare eligible-ticket glimmer that never changes odds or outcomes. |
 | `slot` | Slots | `scripts/games/slot.gd` | Deterministically generated Pinball and Buffalo machines across three formats, fixed `$2/$5/$10/$15/$20` bets, autoplay, timed Reel Nudges, family features, jackpots, persisted bonus state, and stuck-state recovery coverage. |
-| `bar_dice` | Bar Dice | `scripts/games/bar_dice.gd` | High Five. Roll five dice up to three times against one regular. Tap to change holds. Stand keeps your score while the other player finishes. Higher total wins. Cash out after each win or risk the prize against the next player for double. Payouts include the original bet (2x, 4x, 8x). Ties return the stake. Load a five or palm a six to change your lowest die and stand. Both tricks draw heat. |
-| `blackjack` | Blackjack | `scripts/games/blackjack.gd` | Finite-shoe blackjack with hit, stand, split, double, surrender, insurance/side bets, patrons and dealer automation, count challenge, hole-card peek, surveillance response, and the five-hand Rourke duel host. |
-| `baccarat` | Baccarat | `scripts/games/baccarat.gd` | Mini-baccarat/Punto Banco with Player, Banker, Tie, and pair bets; mandatory third-card rules; commission; finite shoe state; squeeze reveal; shoe reading; and edge sorting. |
-| `craps` | Craps | `scripts/games/craps.gd` | Casino and street tables with 40 reachable wager types, point/on-off state, working and hopping bets, take-down and pass-dice flows, interruption/refund state, dice setting/switching, derived house edges, and million-roll verification. |
-| `roulette` | Roulette | `scripts/games/roulette.gd` | Deterministic wheel/ball resolution, inside and outside chip placement, recent history, payout choreography, wheel-bias reading, and timed past posting. |
-| `crew_draw_poker` | Back-Room Hold'em | `scripts/games/crew_draw_poker.gd` | Six-handed no-limit Texas Hold'em with blinds, four betting streets, shared community cards, side-pot conservation, dealer/card/chip choreography, five poker nights, and seven persistent Crew opponents. Opponents act automatically at readable, irregular intervals. Confidence, worry, scared, neutral, and pushy tells reflect both hand pressure and personality but can be masked or false; the player can also project a tell. Folded player cards leave only through the dealer/muck animation and are then hidden. |
-| `video_poker` | Video Poker | `scripts/games/video_poker.gd` | Three authored cabinets: 9/6 Jacks or Better (one hand), Double Deuces/Deuces Wild (two hands), and Triple Double Bonus/Double Double Bonus (three hands). Supports 1-5 coins, cabinet denominations/paytables, hold/draw, max-coin royal treatment, bounded double-up, recommendations, and the mark-holds/holdout action. |
-| `claw_machine` | Claw Machine | `scripts/games/claw_machine.gd` | Last Stop Claw, Lucky Orbit, and The Count Room use seeded prize stock, manual aiming and drops, physical prize carry, and persistent cabinet state. Rock and hold interactions can draw the cashier’s attention. |
-| `coin_pusher` | Quarter Falls | `scripts/games/coin_pusher.gd` | Three deterministic cabinets-Quarter Falls, Jackpot Ridge, and The Vault Drop-with live shelves/trays, carriage and nozzle controls, cups, heavy prizes, cabinet-specific goals/actions, persisted bodies and rewards, advantage nudges, alarms/Heat, conservation checks, and native/Web solver parity. |
+| `bar_dice` | Bar Dice | `scripts/games/bar_dice.gd` | High Five. Roll five dice up to three times against one regular. Tap to change holds. Stand keeps your score while the other player finishes. Higher total wins. Cash out after each win or risk the prize against the next player for double. Payouts include the original bet (2x, 4x, 8x). Ties return the stake. Shake by hand to pin a die against the cup, or trade any die for a carried pocket die. Both tricks draw Heat. |
+| `blackjack` | Blackjack | `scripts/games/blackjack.gd` | Finite-shoe blackjack with hit, stand, split, double, surrender, insurance/side bets, patrons and dealer automation, count challenge with a suggested bet, hole-card peek, bet capping, surveillance response, and the five-hand Rourke duel host. |
+| `baccarat` | Baccarat | `scripts/games/baccarat.gd` | Mini-baccarat/Punto Banco with Player, Banker, Tie, and pair bets; mandatory third-card rules; commission; finite shoe state; squeeze reveal; a shuffle the player can follow; the slug cut; and marked cards. |
+| `craps` | Craps | `scripts/games/craps.gd` | Casino and street tables with 40 reachable wager types, point/on-off state, working and hopping bets, take-down and pass-dice flows, interruption/refund state, slide shots, pocket dice, derived house edges, and million-roll verification. |
+| `roulette` | Roulette | `scripts/games/roulette.gd` | Deterministic wheel/ball resolution, inside and outside chip placement, recent history, payout choreography, wheel clocking with late chips, table nudges, and past posting. |
+| `crew_draw_poker` | Back-Room Hold'em | `scripts/games/crew_draw_poker.gd` | Six-handed no-limit Texas Hold'em with blinds, four betting streets, shared community cards, side-pot conservation, dealer/card/chip choreography, five poker nights, and seven persistent Crew opponents. Opponents act automatically at readable, irregular intervals. Confidence, worry, scared, neutral, and pushy tells reflect both hand pressure and personality but can be masked or false; the player can also project a tell or nick a high card to know it from the back. Folded player cards leave only through the dealer/muck animation and are then hidden. |
+| `video_poker` | Video Poker | `scripts/games/video_poker.gd` | Three authored cabinets: 9/6 Jacks or Better (one hand), Double Deuces/Deuces Wild (two hands), and Triple Double Bonus/Double Double Bonus (three hands). Supports 1-5 coins, cabinet denominations/paytables, hold/draw, max-coin royal treatment, bounded double-up, recommendations, the stuck HOLD key and the payout glitch. |
+| `claw_machine` | Claw Machine | `scripts/games/claw_machine.gd` | Last Stop Claw, Lucky Orbit, and The Count Room use seeded prize stock, manual aiming and drops, physical prize carry, and persistent cabinet state. A lean on the cabinet slides the prizes and a service relay holds the grip. A camera films both. |
+| `coin_pusher` | Quarter Falls | `scripts/games/coin_pusher.gd` | Three deterministic cabinets-Quarter Falls, Jackpot Ridge, and The Vault Drop-with live shelves/trays, carriage and nozzle controls, cups, heavy prizes, cabinet-specific goals/actions, persisted bodies and rewards, advantage nudges under a camera, alarms/Heat, conservation checks, and native/Web solver parity. |
 
 `crew_draw_poker` is an internal compatibility ID, not the current ruleset name.
 It remains in saves and code so 0.6 state does not need a risky schema rename.
@@ -39,21 +39,43 @@ buttons expand them into the detailed actions described above.
 | Game | Legal catalog actions | Advantage or cheat actions |
 | --- | --- | --- |
 | Scratch Tickets | `buy_scratch_ticket` | None |
-| Pull Tabs | `buy_tab` | `tab_detector_scan` |
-| Slots | `spin` | `counterfeit` |
-| Bar Dice | `roll` | `loaded_toss`, `palmed_swap` |
-| Blackjack | `play_basic` | `peek_hole_card`, `count_cards` |
-| Baccarat | `deal_baccarat` | `read_baccarat_shoe`, `edge_sort` |
-| Craps | `roll_craps`, `take_down_craps_bet`, `pass_craps_dice` | `dice_setting`, `dice_switching` |
-| Roulette | `spin_roulette` | `read_wheel_bias`, `past_post` |
-| Back-Room Hold'em | `deal` | No catalog cheat; reading opponents and projecting tells happen on the surface |
-| Video Poker | `draw` | `mark_holds` |
-| Claw Machine | `claw_play`, `claw_drop`, `claw_carry`, `claw_settle`, `claw_forfeit` | `claw_rock`, `claw_hold` |
+| Pull Tabs | `buy_tab` | `tab_detector_scan` (penlight, or a scan with the Tab Detector) |
+| Slots | `spin` | `counterfeit` (Reel Nudge), `payday_plug` |
+| Bar Dice | `roll` | `loaded_toss` (Pinned Die), `palmed_swap` (pocket dice) |
+| Blackjack | `play_basic` | `peek_hole_card`, `count_cards`, `cap_bet` |
+| Baccarat | `deal_baccarat` | `read_baccarat_shoe` (Cut the Slug), `edge_sort` (Mark Cards) |
+| Craps | `roll_craps`, `take_down_craps_bet`, `pass_craps_dice` | `dice_setting` (Slide Shot), `dice_switching` (pocket dice) |
+| Roulette | `spin_roulette` | `read_wheel_bias` (Clock the Wheel), `past_post`; the wheel nudge happens on the surface |
+| Back-Room Hold'em | `deal` | `mark_card`; reading opponents and projecting tells happen on the surface |
+| Video Poker | `draw` | `mark_holds` (Stuck Hold), `payout_glitch` |
+| Claw Machine | `claw_play`, `claw_drop`, `claw_settle`, `claw_forfeit` | `claw_rock`, `claw_hold` |
 | Coin Pusher | `drop_quarter` | `nudge_machine` (tap, shove, or slam toward left, right, or front) |
+
+Older action IDs stay in place because saves use them.
+
+## How cheats work
+
+Every cheat is available from the first visit. Some need a carried item, such as
+a pocket die or the Payday Plug. The player performs each one by hand at the
+table, in view of whoever is watching:
+
+- A dealer’s cone of light or a camera’s neon laser sweeps the table. The art
+  and the judge read the same sweep, so the light on screen is what counts.
+- Out of the light is **Clean** and costs the quoted Heat. Just before the light
+  arrives is **Noticed** at 1.5 times. In the light is **Caught** at twice the
+  Heat, and the watcher looks harder for a while.
+- Higher Heat, a caught hand and a watching pit boss make the sweep quicker.
+- A pit boss on the floor adds the venue’s own Heat to any cheat that is seen,
+  and nothing to a clean one.
+
+Coin Pusher nudges keep their own Heat. The camera only adds to it.
+
+At Vince’s table the player can lift the foil on one spot of a ticket. If his
+light finds it, the player buys that ticket for 1.5 times its price.
 
 ## Complete game-script inventory
 
-The roster above lists the 12 catalog modules. The tables below cover the 56
+The roster above lists the 12 catalog modules. The tables below cover the
 supporting GDScript files under `scripts/games/`. The Coin Pusher section also
 links to its separate export verification scene.
 
@@ -96,6 +118,8 @@ Buffalo counts paid spins separately for each cabinet and bet. A feature starts 
 | `scripts/games/slots/slot_room_game.gd` | Slot room state and previews before the playable cabinet loads. |
 | `scripts/games/slots/slot_token.gd` | Bell timing, input tolerance and bonus placement. |
 | `scripts/games/slots/slot_nudge_renderer.gd` | Bonus coin and final reel travel during a tease. |
+| `scripts/games/slots/slot_plug.gd` | Payday Plug charge, paying bands and breaker. |
+| `scripts/games/slots/slot_tray.gd` | Coin-return tray for large wins. |
 | `scripts/games/slots/slot_heat.gd` | Shared nudge Heat rules for previews and settlement. |
 | `scripts/games/slots/slot_bonus_recovery.gd` | Read-only compatibility projection for persisted bonus state. |
 | `scripts/games/slots/slot_catalog.gd` | Formats, families, math/cabinet/bonus variants, symbols, and content lookup. |
@@ -126,6 +150,28 @@ Buffalo counts paid spins separately for each cabinet and bet. A feature starts 
 | `scripts/games/craps/craps_shooter_motion.gd` | Animated paired dice throws using the host’s settled faces. |
 | `scripts/games/craps/craps_table_guide.gd` | Next-roll goals and results. Profit excludes returned stakes and bets still in play. |
 
+### Shared cheat support
+
+| Path | Responsibility |
+| --- | --- |
+| `scripts/games/cheats/sight.gd` | Dealer light and camera laser: sweep, judging and drawing. |
+| `scripts/games/cheats/sleight.gd` | Heat quotes, verdicts and the result of one hands-on cheat. |
+| `scripts/games/cheats/chip_swap.gd` | The bet on the felt. Its arrows set a wager before the deal and slip chips on or off after it. |
+| `scripts/games/cheats/card_marks.gd` | Nicked cards that stay marked through every deal and shuffle. |
+| `scripts/games/cheats/shuffle.gd` | The visible shuffle and cut that every card table uses. |
+| `scripts/games/cheats/pocket_dice.gd` | One-use 4, 5 and 6 dice for both dice games. |
+| `scripts/games/cheats/coin_flood.gd` | Coin-return flood for large Slot wins. |
+| `scripts/games/baccarat/tricks.gd` | Marking and following the slug in Baccarat. |
+| `scripts/games/bar_dice/tricks.gd` | Hand shake, pinned die and pocket dice in Bar Dice. |
+| `scripts/games/craps/craps_tricks.gd` | Slide Shot and pocket dice in Craps. |
+| `scripts/games/roulette/clock.gd` | Clock the Wheel and its late-bet slice. |
+| `scripts/games/roulette/nudge.gd` | Wheel nudge. |
+| `scripts/games/roulette/late_chip.gd` | Past-posting slides. |
+| `scripts/games/video_poker/stuck_hold.gd` | A HOLD key welded down between deals. |
+| `scripts/games/video_poker/payout_glitch.gd` | Repeating a payout until the screen dies. |
+| `scripts/games/pull_tab_penlight.gd` | Reading sealed stacks by penlight. |
+| `scripts/ui/tickets/vince_peek.gd` | Lifting the foil on a ticket Vince still owns. |
+
 ### Claw Machine support
 
 | Path | Responsibility |
@@ -133,6 +179,8 @@ Buffalo counts paid spins separately for each cabinet and bet. A feature starts 
 | `scripts/games/claw_machine/claw_variants.gd` | Cabinet variants, seeded prize placement, rotating stock, and variant layouts. |
 | `scripts/games/claw_prizes.gd` | Stable saved prize IDs and inventory artwork preparation. |
 | `scripts/games/claw_machine/claw_motion.gd` | Suspended claw and prize movement. |
+| `scripts/games/claw_machine/claw_cheats.gd` | Relay, breaker, cabinet lean and tilt alarm rules. |
+| `scripts/games/claw_machine/claw_cheat_art.gd` | Relay, lean gauge, camera and breaker drawing. |
 | `scripts/games/claw_machine/claw_cabinet_geometry.gd` | Cabinet projection and depth geometry. |
 | `scripts/games/claw_machine/claw_cabinet_skin.gd` | Materials, lighting, trim, and physical control appearance. |
 | `scripts/games/claw_machine/claw_machine_art.gd` | Cabinet, playfield, and control drawing and hit regions. |
@@ -144,6 +192,7 @@ Buffalo counts paid spins separately for each cabinet and bet. A feature starts 
 | `scripts/games/coin_pusher/coin_pusher_live_session.gd` | Live cabinet session, bounded scheduling, snapshot publication, and settle handling. |
 | `scripts/games/coin_pusher/coin_pusher_renderer.gd` | Cabinet/body projection, retained layers, live-body batches, and visual effects. |
 | `scripts/games/coin_pusher/pusher_cabinet.gd` | Cabinet controls, side drains, cup lights and replay feedback, prize arrivals, vault doors and directional nudges. |
+| `scripts/games/coin_pusher/pusher_camera.gd` | Camera that films the nudge button and adds Heat to a seen nudge. |
 | `scripts/games/coin_pusher/coin_pusher_solver.gd` | Authoritative deterministic fixed-point body solver. |
 | `scripts/games/coin_pusher/coin_pusher_solver_api.gd` | Stable native/fallback solver facade. |
 | `scripts/games/coin_pusher/coin_pusher_static_cache_canvas.gd` | Retained static cabinet layer. |

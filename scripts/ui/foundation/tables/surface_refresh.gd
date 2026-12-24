@@ -48,6 +48,10 @@ func present_action_result(result: Dictionary, action_id: String, wager_cost: in
 	app.run_ending.track_all_in_result(result, confirmed_all_in_wager)
 	if not preserve_surface_ui_state:
 		app.game_surface_ui_state = app._preserved_game_surface_preference_state(app.game_surface_ui_state)
+	# Chips slipped on or off a live bet do not carry to the next one.
+	if result.has("next_stake"):
+		app.selected_stake = int(result.next_stake)
+		app.game_surface_ui_state["selected_stake"] = app.selected_stake
 	app._clear_selected_game_action()
 	app._set_current_screen(FoundationMain.SCREEN_GAME if embedded else FoundationMain.SCREEN_RESULT)
 	app._show_message(str(result.get("message", "")))

@@ -48,7 +48,6 @@ var objective_hint: String = ""
 var demo_objective: Dictionary = {}
 var game_ids: Array = []
 var game_states: Dictionary = {}
-var room_observers: Dictionary = {}
 var event_ids: Array = []
 var item_offers: Array = []
 var home_profile: Dictionary = {}
@@ -300,7 +299,6 @@ static func from_dict(data: Dictionary) -> EnvironmentInstance:
 	environment.demo_objective = JsonCoerceScript._copy_dict(data.get("demo_objective", {}))
 	environment.game_ids = JsonCoerceScript._copy_array(data.get("game_ids", []))
 	environment.game_states = JsonCoerceScript._copy_dict(data.get("game_states", {}))
-	environment.room_observers = JsonCoerceScript._copy_dict(data.get("room_observers", {}))
 	environment.event_ids = JsonCoerceScript._copy_array(data.get("event_ids", []))
 	environment.item_offers = JsonCoerceScript._copy_array(data.get("item_offers", []))
 	environment.home_profile = JsonCoerceScript._copy_dict(data.get("home_profile", {}))
@@ -415,8 +413,6 @@ func to_dict() -> Dictionary:
 		result["object_manifest"] = object_manifest.duplicate(true)
 		result["object_manifest_digest"] = object_manifest_digest
 		result["object_manifest_revision"] = object_manifest_revision
-	if not room_observers.is_empty():
-		result["room_observers"] = room_observers.duplicate(true)
 	if not runtime_object_manifest_entries.is_empty():
 		result["runtime_object_manifest_entries"] = runtime_object_manifest_entries.duplicate(true)
 	if not scenario_state.is_empty():

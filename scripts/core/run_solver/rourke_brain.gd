@@ -217,7 +217,7 @@ class Working extends RefCounted:
 		if command == OpeningPolicy.surface_action(view, ["surface_back", "leave_game"]):
 			pull_tab_back_sent = true
 		elif command == OpeningPolicy.surface_action(view, [PULL_TAB_SCAN]) \
-				and view.get("game", {}).get("pull_tab_scan_label") == "CONFIRM":
+				and view.get("game", {}).get("pull_tab_scan_label") == "PEEK":
 			pull_tab_pending_heat = _visible_heat(view)
 			pull_tab_peeks += 1
 			if not requested_route.is_empty():

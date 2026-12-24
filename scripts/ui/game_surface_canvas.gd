@@ -9,7 +9,6 @@ signal surface_action_blocked(action: String, reason: String)
 signal surface_pointer_action(action: String, index: int, phase: String, board_position: Vector2)
 signal surface_music_cue(cue_id: String, context: Dictionary)
 signal audio_status_changed(message: String)
-var observer_clock: Callable
 
 signal view_geometry_changed
 
@@ -1765,7 +1764,7 @@ func _sync_surface_audio() -> void:
 
 
 func _surface_audio_timing(sync_spec: Dictionary) -> Dictionary:
-	var timing: Dictionary = {}
+	var timing: Dictionary = {"now_msec": surface_presentation_time_msec()}
 	for raw_key in sync_spec:
 		var key := str(raw_key)
 		if key != "animation_channel" and not key.ends_with("_channel"):

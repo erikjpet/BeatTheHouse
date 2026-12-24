@@ -654,8 +654,6 @@ static func build_run_screen(host: Variant) -> void:
 	host.game_surface_canvas.audio_status_changed.connect(host._on_surface_audio_status_changed)
 	host.game_surface_canvas.view_geometry_changed.connect(host.coach_guidance.sync_coach_game_surface_anchor_geometry)
 	host.room_focus_stage.install(host.environment_canvas, host.game_surface_canvas)
-	host.environment_canvas.observer_clock = host._environment_simulation_time_msec
-	host.game_surface_canvas.observer_clock = host._environment_simulation_time_msec
 
 	host.action_panel_container = host._panel_container(VisualStyle.DARK_3, VisualStyle.PINK)
 	host.action_panel_container.custom_minimum_size = Vector2.ZERO

@@ -377,8 +377,6 @@ func render_foundation_snapshots(prepared_environment_snapshot: Dictionary = {},
 	if game_visible:
 		game_snapshot = prepared_game_snapshot if prepared_game_snapshot is Dictionary else app._game_view_snapshot(true)
 	if app.environment_canvas != null:
-		var observers: Array = app.run_state.current_environment.get("room_observers", {}).values() if app.run_state != null else []
-		app.environment_canvas.room_observer = game_snapshot.get("room_observer", observers.front() if not observers.is_empty() and environment_visible else {})
 		app.environment_canvas.focused_game_object = app.room_focus_stage.object_id if app.room_focus_stage != null and (game_visible or app.room_focus_stage.object_id == "sal_ticket_machine") else ""
 	if keep_room_view and app.environment_canvas != null:
 		var result := app.report_view.recent_result_snapshot()
@@ -433,8 +431,6 @@ func render_embedded_action_snapshot_patch() -> bool:
 		debug_stage_started_usec = Time.get_ticks_usec()
 	app.game_surface_canvas.set_game_module(app.current_game)
 	app.game_surface_canvas.apply_surface_state_patch(combined_patch)
-	if app.environment_canvas != null and combined_patch.has("room_observer"):
-		app.environment_canvas.room_observer = combined_patch.room_observer
 	if debug_enabled:
 		debug_timing["refresh_snapshot_canvas_apply"] = Time.get_ticks_usec() - debug_stage_started_usec
 	if not realtime_patch.is_empty():

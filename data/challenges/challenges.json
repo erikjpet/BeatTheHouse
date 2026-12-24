@@ -137,7 +137,6 @@
       },
       "tutorial_pull_tab_xray_offset": 2,
       "tutorial_pull_tab_reveal_item": "crystal_ball",
-      "tutorial_pull_tab_peek_results": [true, false, true, false],
       "scenario_pins": {
         "corner_store": "corner_store_delivery_day"
       },
