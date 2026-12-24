@@ -44,9 +44,14 @@ func build_travel_cinematic_overlay() -> void:
 	app.travel_cinematic_overlay.name = "TravelCinematic"
 	app.travel_cinematic_overlay.focus_scope = app.modal_focus_scope
 	app.travel_cinematic_overlay.completion_ready = app._travel_destination_preparation_ready_for_acknowledgement
+	app.travel_cinematic_overlay.preparing_audio = _preparing_arrival_audio
 	app.add_child(app.travel_cinematic_overlay)
 	app.travel_cinematic_overlay.visibility_changed.connect(_sync_travel_run_screen_cover)
 	app.travel_cinematic_overlay.completed.connect(_on_travel_presentation_completed)
+
+
+func _preparing_arrival_audio() -> bool:
+	return is_instance_valid(app.procedural_music_player) and app.procedural_music_player.preparing_web_music_this_frame()
 
 
 func _sync_travel_run_screen_cover() -> void:

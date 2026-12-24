@@ -204,6 +204,7 @@ var _native_stem_decode_result: Dictionary = {}
 var _native_stem_decode_cancelled := false
 var _pending_native_music: Dictionary = {}
 var _web_travel_prepared_key := ""
+var _web_music_work_frame := -1
 var _web_score_profiles: Dictionary = {}
 var _crt_title_master_thread: Thread
 var _crt_title_preparation_cancelled := false
@@ -4377,6 +4378,11 @@ func _play_instant_stem_bed(profile: Dictionary, cache_key: String) -> void:
 	_play_primer_stem_set(cache_key, _ambient_instant_cache[cache_key])
 
 
+# This expires on its own if a track fails or preparation is cancelled.
+func preparing_web_music_this_frame() -> bool:
+	return _web_music_work_frame == Engine.get_process_frames()
+
+
 func prepare_travel_music_bed(environment: Dictionary, heat_level: int, music_state: Dictionary) -> void:
 	if not audio_enabled or not WebAudioBridgeScript.available():
 		return
@@ -4420,11 +4426,14 @@ func _start_web_music_bed_generation(profile: Dictionary, cache_key: String, tok
 			_pending_cache_key = ""
 			return
 		for stream_value in stem_set.get("stems", {}).values() + stem_set.get("state_layers", {}).values():
+			_web_music_work_frame = Engine.get_process_frames()
 			await frame_boundary
 			if _generation_was_cancelled(token) or cache_key != _pending_cache_key:
 				return
 			if stream_value is AudioStream:
 				WebAudioBridgeScript.prepare_pcm_stream_for_bridge(stream_value as AudioStream)
+		# Registering the finished streams still runs on the browser's main thread.
+		_web_music_work_frame = Engine.get_process_frames()
 		_apply_generated_ambient_data({
 			"cancelled": false,
 			"cache_key": cache_key,
@@ -4611,6 +4620,7 @@ func _authored_web_mixdown_source_from_profile(profile: Dictionary, frame_bounda
 		if filename.is_empty():
 			continue
 		if not frame_boundary.is_null():
+			_web_music_work_frame = Engine.get_process_frames()
 			await frame_boundary
 			if _generation_was_cancelled(token):
 				return {}

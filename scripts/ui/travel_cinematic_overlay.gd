@@ -19,6 +19,7 @@ const PAPER := Color("#f6edcc")
 
 var focus_scope: RefCounted
 var completion_ready: Callable
+var preparing_audio: Callable
 var active := false
 var phase := "idle"
 var elapsed := 0.0
@@ -452,7 +453,9 @@ func advance_presentation(delta: float) -> void:
 		queue_redraw()
 		return
 	if phase == "at_curb" or elapsed == 0.0:
-		if _departure_pending or (completion_ready.is_valid() and not completion_ready.call()):
+		# Only the fade waits for Web audio. Skip can finish as soon as the room is ready.
+		if _departure_pending or (completion_ready.is_valid() and not completion_ready.call()) \
+				or (preparing_audio.is_valid() and preparing_audio.call()):
 			queue_redraw()
 			return
 	if _city_picture.visible:
