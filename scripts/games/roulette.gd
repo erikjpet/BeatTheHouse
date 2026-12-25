@@ -748,6 +748,10 @@ func surface_auto_action_command(ui_state: Dictionary, run_state: RunState, envi
 	})
 
 
+func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
+	return action in ["roulette_read_wheel", "roulette_past_post", NUDGE_ACTION]
+
+
 func surface_action_command(surface_action: String, index: int, confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var table := _table_state_preview(run_state, environment)
 	var next_state := _normalized_session(run_state, environment, ui_state, table)

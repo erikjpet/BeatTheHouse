@@ -1900,6 +1900,15 @@ func _blackjack_table_motion_active(table: Dictionary, now_msec: int, animation_
 	return _blackjack_animation_active(now_msec, payout_started, PAYOUT_ANIMATION_DURATION_MSEC, animation_scale)
 
 
+# The bet stack is only a cheat once the cards are out. Rourke's showdown is
+# fought with tricks, so his duel keeps its Peek.
+func is_cheat_control(action: String, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> bool:
+	if _is_rourke_duel(run_state, environment):
+		return false
+	return action in ["blackjack_peek", Peek.LIFT, Peek.RELEASE, "blackjack_count", "blackjack_count_toggle"] \
+		or action == "blackjack_stack" and _has_dealt_hand(ui_state)
+
+
 func surface_action_command(surface_action: String, index: int, confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	if _is_rourke_duel(run_state, environment):
 		return _rourke_duel_surface_action_command(surface_action, index, confirm_requested, ui_state, run_state, environment)

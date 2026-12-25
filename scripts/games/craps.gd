@@ -408,6 +408,10 @@ func surface_motion_signature(surface, _surface_state: Dictionary) -> Dictionary
 	}
 
 
+func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
+	return action in ["craps_setting", "craps_palm"]
+
+
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var table := _table_state_preview(run_state, environment)
 	var session := ui_state.duplicate(true)

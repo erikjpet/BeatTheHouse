@@ -29,6 +29,8 @@ func _run() -> void:
 			await call("_cheat_" + id)
 	if chosen.is_empty() or "slot" in chosen:
 		await _cheat_second_cabinet()
+	if chosen.is_empty() or "refused" in chosen:
+		await _refuse_every_cheat()
 	app.pending_autosave = false
 	app.save_service.wait_for_async_save()
 	for frame in 5:
@@ -174,15 +176,9 @@ func _balance() -> int:
 	return app.run_state.wager_balance_for_game(app.test_game, app.run_state.current_environment)
 
 
-func _cheat_blackjack() -> void:
-	const GAME := "blackjack"
-	if not await _open(GAME):
-		return
+# Deals until a Blackjack hand is still open after the opening cards.
+func _deal_open_hand() -> void:
 	var canvas: Control = app.game_surface_canvas
-	var game = app.current_game
-	for i in 3:
-		await _click("blackjack_stack", 1)
-	# Deal until a hand is still open after the opening cards.
 	while not canvas.state.chip_view.live:
 		await _click("blackjack_deal")
 		for i in 6:
@@ -191,6 +187,54 @@ func _cheat_blackjack() -> void:
 			await _click("blackjack_settle")
 			for i in 6:
 				await _tick()
+
+
+# With cheating off, no control may change the table, the hand or the Heat.
+func _refuse_every_cheat() -> void:
+	const CONTROLS := {
+		"bar_dice": [["bar_dice_load", 0], ["bar_dice_palm", 6]],
+		"craps": [["craps_setting", 0], ["craps_palm", 6]],
+		"blackjack": [["blackjack_stack", 1], ["blackjack_peek", 0], ["blackjack_count_toggle", 0]],
+		"baccarat": [["baccarat_follow", 0]],
+		"roulette": [["roulette_read_wheel", 0]],
+		"crew_draw_poker": [["poker_nick", 0]],
+		"video_poker": [["video_poker_mark", 0]],
+		"slot": [["slot_plug", 0]],
+		"pull_tabs": [["pull_tab_detector_scan", 0]],
+	}
+	for id: String in CONTROLS:
+		if not await _open(id, ["pocket_die_6", "payday_plug"]):
+			continue
+		if id == "blackjack":
+			await _deal_open_hand()
+		elif id in ["bar_dice", "video_poker"]:
+			await _click({"bar_dice": "bar_dice_roll", "video_poker": "video_poker_deal"}[id])
+		elif id == "craps":
+			await _click("craps_quick_bet", 0)
+		var rules: Dictionary = app.run_state.challenge_modifiers()
+		rules.disable_cheat_actions = true
+		app.run_state.challenge_config.modifiers = rules
+		for control: Array in CONTROLS[id]:
+			var before := [app.game_surface_ui_state.duplicate(true), app.run_state.current_environment.game_states.duplicate(true), app.run_state.suspicion_level(), app.run_state.inventory.duplicate()]
+			await _act(control[0], control[1])
+			if [app.game_surface_ui_state, app.run_state.current_environment.game_states, app.run_state.suspicion_level(), app.run_state.inventory] != before:
+				_fail(id, "%s must do nothing when cheating is off: %s" % [control[0], _message()])
+
+
+func _cheat_blackjack() -> void:
+	const GAME := "blackjack"
+	if not await _open(GAME):
+		return
+	var canvas: Control = app.game_surface_canvas
+	var game = app.current_game
+	for i in 3:
+		await _click("blackjack_stack", 1)
+	await _deal_open_hand()
+	for step in 100:
+		var beam: Dictionary = game.DealerSight.project(step / 100.0, 29, 29, 100, {}, 0)
+		if game.DealerSight.on_wager(beam) and beam.depth < game.DealerSight.WAGER.y - 13.0 - game.DealerSight.EYES.y:
+			_fail(GAME, "light that stops short of the chips must not catch them")
+			return
 	var stake := int(canvas.state.chip_view.amount)
 	var cash := _balance()
 	var sight := func(lit: bool) -> bool:

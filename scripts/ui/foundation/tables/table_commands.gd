@@ -190,6 +190,8 @@ func on_game_surface_pointer_action(action: String, index: int, phase: String, b
 		return
 	if app.current_game == null or app.scene_overlays.guard_player_input_route(false, action, notify_coach):
 		return
+	if _refuse_cheat(action, index):
+		return
 	var lightweight_state := app.current_game.surface_pointer_uses_lightweight_ui_state(action)
 	var ui_state := app.game_surface_ui_state.duplicate(false) if lightweight_state else app._current_game_surface_ui_state()
 	ui_state["selected_action_id"] = app.selected_action_id
@@ -214,9 +216,20 @@ func on_game_surface_pointer_action(action: String, index: int, phase: String, b
 	apply_surface_command(command, index, false, notify_coach, true)
 
 
+# Every table answers a cheat the same way when the challenge forbids it.
+func _refuse_cheat(action: String, index: int) -> bool:
+	if app.run_state == null or not app.run_state.challenge_cheat_actions_disabled() \
+			or not app.current_game.is_cheat_control(action, app._current_game_surface_ui_state(), app.run_state, app.run_state.current_environment):
+		return false
+	app.game_surface_canvas.show_refusal("Cheats are off here.", action, index)
+	return true
+
+
 func handle_module_surface_action(action: String, index: int, confirm_requested: bool, input_route_guarded: bool = false) -> bool:
 	if app.current_game == null:
 		return false
+	if _refuse_cheat(action, index):
+		return true
 	var debug_coin_pusher_outer := bool(app.game_surface_ui_state.get("coin_pusher_debug_profile_stages", false))
 	var debug_outer_started_usec := Time.get_ticks_usec() if debug_coin_pusher_outer else 0
 	var debug_outer_stage_started_usec := debug_outer_started_usec

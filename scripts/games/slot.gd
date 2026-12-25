@@ -810,6 +810,10 @@ func surface_pointer_command(surface_action: String, index: int, phase: String, 
 	return GameModule.surface_command({"handled": true, "ui_state": next, "preserve_surface_ui_state": true})
 
 
+func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
+	return action in ["slot_plug", "slot_nudge"]
+
+
 func surface_action_command(surface_action: String, index: int, confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	if _bonus_recovery_required(_peek_machine(environment)):
 		return GameModule.surface_command({"handled": true, "message": BonusRecoveryScript.recovery_message()})

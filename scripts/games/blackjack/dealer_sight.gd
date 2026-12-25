@@ -12,6 +12,7 @@ const DUEL_SCALE := 0.78
 const DUEL_ROW := Vector2(386, 158)
 const DUEL_HOLE := Rect2(DUEL_ROW + Vector2(54 * DUEL_SCALE, 0), CARD_SIZE * DUEL_SCALE)
 const WAGER := Vector2(452, 305)
+const WAGER_SPOT := Rect2(WAGER - Vector2(30, 13), Vector2(60, 26))
 
 
 static func project(phase: float, attention: int, danger: int, window_percent: int, session: Dictionary, now: int) -> Dictionary:
@@ -93,9 +94,8 @@ static func covers(beam: Dictionary, target: Rect2) -> bool:
 	return strip.x <= strip.y
 
 
-# The bet sits past the player's cards. A gaze over that spot sees every chip.
+# The bet sits past the player's cards. Light that stops short of it sees nothing.
 static func on_wager(beam: Dictionary) -> bool:
 	if beam.is_empty() or beam.get("duel", false):
 		return not beam.is_empty()
-	var reach := WAGER.y - EYES.y
-	return left_at(beam, reach) < WAGER.x + 30.0 and right_at(beam, reach) > WAGER.x - 30.0
+	return covers(beam, WAGER_SPOT)

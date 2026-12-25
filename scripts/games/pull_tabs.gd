@@ -615,6 +615,10 @@ func _ticket_set_offer(deals: Array, capacity: int) -> Dictionary:
 	return {"indices": indices, "cost": cost}
 
 
+func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
+	return action in ["pull_tab_detector_scan"]
+
+
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var machine := _ensure_machine_state(run_state, environment, false)
 	var deals := _deal_array(machine.get("deals", []))

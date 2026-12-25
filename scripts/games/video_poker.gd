@@ -524,6 +524,10 @@ func draw_surface(surface, surface_state: Dictionary, _render_context: Dictionar
 	return machine_renderer.draw(surface, surface_state, _render_context)
 
 
+func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
+	return action in ["video_poker_mark", "video_poker_glitch"]
+
+
 func surface_action_command(surface_action: String, index: int, confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
 	var state: Dictionary = _machine_state(run_state, environment)
 	var variant: Dictionary = _variant(state)
