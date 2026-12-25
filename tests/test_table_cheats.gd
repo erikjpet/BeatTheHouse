@@ -231,6 +231,23 @@ func _refuse_every_cheat() -> void:
 				_fail(id, "%s did not explain why cheating is off" % control[0])
 			if [app.game_surface_ui_state, app.run_state.current_environment.game_states, app.run_state.suspicion_level(), app.run_state.inventory] != before:
 				_fail(id, "%s must do nothing when cheating is off: %s" % [control[0], _message()])
+	# X-Ray Glasses see through a ticket only while cheating is allowed.
+	for allowed: bool in [true, false]:
+		for id: String in ["pull_tabs", "scratch_tickets"]:
+			if not await _open(id, ["xray_glasses"]):
+				continue
+			var rules: Dictionary = app.run_state.challenge_modifiers()
+			rules.disable_cheat_actions = not allowed
+			app.run_state.challenge_config.modifiers = rules
+			app._refresh_table()
+			var heat := app.run_state.suspicion_level()
+			if id == "scratch_tickets":
+				await _click("scratch_buy", 0)
+				if not app.last_game_result.has("scratch_ticket"):
+					_fail(id, "could not buy a ticket: " + _message())
+			var seen: Array = app.last_game_result.get("scratch_xray_peeks", []) if id == "scratch_tickets" else app.game_surface_canvas.state.get("pull_tab_item_state", {}).get("xray_targets", [])
+			if seen.is_empty() == allowed or (app.run_state.suspicion_level() > heat and not allowed):
+				_fail(id, "X-Ray Glasses with cheats %s saw %d marks and moved Heat by %d" % ["on" if allowed else "off", seen.size(), app.run_state.suspicion_level() - heat])
 
 
 func _cheat_blackjack() -> void:

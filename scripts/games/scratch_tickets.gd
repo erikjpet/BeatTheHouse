@@ -739,7 +739,8 @@ func _resolve_purchase(_stake: int, run_state: RunState, environment: Dictionary
 		return _scratch_empty_result(BUY_ACTION, environment, "That ticket type is unavailable.")
 	var first_purchase_number := int(machine.get("purchased_count", 0)) + 1
 	var luck := run_state.effective_luck() if run_state != null else 0
-	var xray_capacity := maxi(0, run_state.item_effect_total("scratch_peek_cells", get_family()) if run_state != null else 0)
+	var sees_through := run_state != null and not run_state.challenge_cheat_actions_disabled()
+	var xray_capacity := maxi(0, run_state.item_effect_total("scratch_peek_cells", get_family()) if sees_through else 0)
 	var tarot_strength := maxi(0, run_state.item_effect_total("scratch_fortune_hint", get_family()) if run_state != null else 0)
 	var shield_capacity := maxi(0, run_state.item_effect_total("scratch_penalty_shields", get_family()) if run_state != null else 0)
 	var tray := _dictionary_array(machine.get("tray_stack", []))

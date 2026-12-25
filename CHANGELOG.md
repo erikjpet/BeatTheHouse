@@ -8,7 +8,7 @@ All notable public release changes for Beat the House are recorded here.
 
 - Practice tables no longer announce closing time, so you can risk a Bar Dice prize as often as you like.
 
-- Every cheat is now something you do with your own hands, and all of them are open from the start. A dealer’s light or a camera’s neon laser sweeps the table. Move while it looks away and the cheat is clean. Get caught in it and the Heat doubles. The Pacifist challenge turns every one of them away.
+- Every cheat is now something you do with your own hands, and all of them are open from the start. A dealer’s light or a camera’s neon laser sweeps the table. Move while it looks away and the cheat is clean. Get caught in it and the Heat doubles. The Pacifist challenge turns every one of them away, and X-Ray Glasses no longer see through tickets there.
 - Your bet sits on the felt with arrows beside it. Set it before the deal, then slip chips on or off in Blackjack while the dealer looks away. The count shows how your bet should move.
 - Card tables shuffle where you can see it. Nick a high card in Baccarat or Back-Room Hold’em and you will know its back in the shoe, in the shuffle and in someone else’s hand. In Baccarat, follow the last hands through the packs and cut them to the front.
 - Roulette has three moves. Tap the ball past the marker to narrow where it lands, bump the wheel before it drops, or slide a chip onto the winner while the croupier reads it.
