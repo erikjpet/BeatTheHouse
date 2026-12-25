@@ -202,8 +202,9 @@ func _refuse_every_cheat() -> void:
 		"slot": [["slot_plug", 0]],
 		"pull_tabs": [["pull_tab_detector_scan", 0]],
 	}
+	const ITEMS := {"slot": "payday_plug", "pull_tabs": "tab_detector"}
 	for id: String in CONTROLS:
-		if not await _open(id, ["pocket_die_6", "payday_plug"]):
+		if not await _open(id, ["pocket_die_6", "payday_plug", "tab_detector"]):
 			continue
 		if id == "blackjack":
 			await _deal_open_hand()
@@ -218,10 +219,14 @@ func _refuse_every_cheat() -> void:
 			app._refresh_table()
 			if not app.game_surface_canvas.state.get("slot_plug_ready", false):
 				_fail(id, "A carried plug must still let the player ask why it can't be used")
-		for control: Array in CONTROLS[id]:
+		for control: Array in CONTROLS[id] + ([[ITEMS[id], -1]] if id in ITEMS else []):
 			app.game_surface_canvas.refusal = {}
 			var before := [app.game_surface_ui_state.duplicate(true), app.run_state.current_environment.game_states.duplicate(true), app.run_state.suspicion_level(), app.run_state.inventory.duplicate()]
-			await _act(control[0], control[1])
+			if control[1] < 0:
+				app.pending_active_item_id = control[0]
+				app.confirm_pending_active_item_use()
+			else:
+				await _act(control[0], control[1])
 			if app.game_surface_canvas.refusal.is_empty():
 				_fail(id, "%s did not explain why cheating is off" % control[0])
 			if [app.game_surface_ui_state, app.run_state.current_environment.game_states, app.run_state.suspicion_level(), app.run_state.inventory] != before:

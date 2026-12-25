@@ -256,7 +256,7 @@ func surface_moving_state() -> PackedStringArray:
 	return []
 
 
-## True for a control that begins a cheat. A no-cheating challenge turns it away.
+## True for a control or carried item that begins a cheat. A no-cheating challenge turns it away.
 func is_cheat_control(_action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
 	return false
 

@@ -816,7 +816,7 @@ func surface_pointer_command(surface_action: String, index: int, phase: String, 
 
 
 func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
-	return action in ["slot_plug", "slot_nudge"]
+	return action in ["slot_plug", "slot_nudge", Plug.ID]
 
 
 func surface_action_command(surface_action: String, index: int, confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:

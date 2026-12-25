@@ -616,7 +616,7 @@ func _ticket_set_offer(deals: Array, capacity: int) -> Dictionary:
 
 
 func is_cheat_control(action: String, _ui_state: Dictionary, _run_state: RunState, _environment: Dictionary) -> bool:
-	return action in ["pull_tab_detector_scan"]
+	return action in ["pull_tab_detector_scan", TAB_DETECTOR_ITEM_ID]
 
 
 func surface_action_command(surface_action: String, index: int, _confirm_requested: bool, ui_state: Dictionary, run_state: RunState, environment: Dictionary) -> Dictionary:
