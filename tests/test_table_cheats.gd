@@ -214,9 +214,16 @@ func _refuse_every_cheat() -> void:
 		var rules: Dictionary = app.run_state.challenge_modifiers()
 		rules.disable_cheat_actions = true
 		app.run_state.challenge_config.modifiers = rules
+		if id == "slot":
+			app._refresh_table()
+			if not app.game_surface_canvas.state.get("slot_plug_ready", false):
+				_fail(id, "A carried plug must still let the player ask why it can't be used")
 		for control: Array in CONTROLS[id]:
+			app.game_surface_canvas.refusal = {}
 			var before := [app.game_surface_ui_state.duplicate(true), app.run_state.current_environment.game_states.duplicate(true), app.run_state.suspicion_level(), app.run_state.inventory.duplicate()]
 			await _act(control[0], control[1])
+			if app.game_surface_canvas.refusal.is_empty():
+				_fail(id, "%s did not explain why cheating is off" % control[0])
 			if [app.game_surface_ui_state, app.run_state.current_environment.game_states, app.run_state.suspicion_level(), app.run_state.inventory] != before:
 				_fail(id, "%s must do nothing when cheating is off: %s" % [control[0], _message()])
 

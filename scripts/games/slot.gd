@@ -416,7 +416,8 @@ func _show_plug(surface: Dictionary, machine: Dictionary, run_state: RunState, e
 	var plug := Plug.live(machine)
 	var held: bool = run_state != null and run_state.inventory.has(Plug.ID)
 	surface["slot_plug"] = plug
-	surface["slot_plug_ready"] = held and _plug_block(machine, run_state).is_empty()
+	# Keep the key on the cabinet so Pacifist can explain the refusal beside it.
+	surface["slot_plug_ready"] = held and _plug_machine_block(machine).is_empty()
 	surface["slot_plug_pays"] = Plug.pays(int(StateScript.selected_bet(machine).get("total_credits", 2)))
 	surface["slot_plug_heat"] = Sleight.quote(self, run_state, environment, Plug.HEAT[0]) if held or not plug.is_empty() else 0
 	var done: Dictionary = _copy_dict(machine.get("slot_item_state", {})).get("plug_done", {})
@@ -432,6 +433,10 @@ func _show_plug(surface: Dictionary, machine: Dictionary, run_state: RunState, e
 func _plug_block(machine: Dictionary, run_state: RunState) -> String:
 	if run_state == null or run_state.challenge_cheat_actions_disabled():
 		return "Cheats are off here."
+	return _plug_machine_block(machine)
+
+
+func _plug_machine_block(machine: Dictionary) -> String:
 	if StateScript.active_bonus_incomplete(machine) or int(machine.get("free_spins", 0)) > 0:
 		return "Finish the bonus first."
 	if StateScript.auto_enabled(machine):

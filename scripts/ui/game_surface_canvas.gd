@@ -1,7 +1,7 @@
 class_name GameSurfaceCanvas
 extends Control
 
-const REFUSAL_MSEC := 1600
+const REFUSAL_SECONDS := 1.6
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
@@ -1492,6 +1492,12 @@ func _process(delta: float) -> void:
 	# Reduced motion still plays settlement audio.
 	_sync_surface_audio()
 	var clamped_delta := maxf(0.0, delta)
+	# Feedback must expire even when Reduce Motion pauses the presentation clock.
+	if not refusal.is_empty():
+		refusal.age += clamped_delta
+		if refusal.age >= REFUSAL_SECONDS:
+			refusal = {}
+			queue_redraw()
 	if not environment_activity_paused and table_clock_sync_frame != Engine.get_process_frames():
 		surface_simulation_clock_msec += clamped_delta * 1000.0
 	if reduce_motion:
@@ -2233,21 +2239,17 @@ func show_refusal(text: String, action: String, index: int) -> void:
 			spot = region.rect
 			if region.index == index:
 				break
-	refusal = {"text": text, "spot": spot, "at": surface_presentation_time_msec()}
+	refusal = {"text": text, "spot": spot, "age": 0.0}
 	queue_redraw()
 
 
 func _draw_refusal() -> void:
 	if refusal.is_empty():
 		return
-	var age := surface_presentation_time_msec() - int(refusal.at)
-	if age < 0 or age >= REFUSAL_MSEC:
-		refusal = {}
-		return
-	var fade := 1.0 - smoothstep(0.75, 1.0, float(age) / REFUSAL_MSEC)
+	var fade := 1.0 if reduce_motion else 1.0 - smoothstep(0.75, 1.0, float(refusal.age) / REFUSAL_SECONDS)
 	var card := Rect2(refusal.spot.get_center() - Vector2(88, refusal.spot.size.y * 0.5 + 32), Vector2(176, 26))
 	card.position = card.position.clamp(Vector2(4, 4), _active_board_size() - card.size - Vector2(4, 4))
-	ink.draw_rect(card, Color(0.04, 0.03, 0.08, 0.92 * fade))
+	ink.draw_rect(card, Color(0.04, 0.03, 0.08, fade))
 	ink.draw_rect(card, Color(C_PINK_2, fade), false, 1)
 	surface_label_centered(refusal.text, card, 13, Color(C_WHITE, fade))
 
