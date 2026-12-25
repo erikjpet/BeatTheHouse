@@ -42,7 +42,13 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 		s.surface_label_centered("SAVED BONUS",Rect2(135,168,690,48),24,GOLD)
 		s.surface_label_centered(str(state.get("slot_bonus_recovery_message","")),Rect2(135,226,690,84),16,WHITE)
 	elif pin:
-		playfield.draw(s,cab,state.slot_active_bonus)
+		var pinball: Dictionary = state.slot_active_bonus
+		playfield.draw(s,cab,pinball)
+		if SlotPresentation.bonus_event(pinball) == "pinball":
+			var balls := int(pinball.get("balls_remaining", 0))
+			_banner(s,"PINBALL BONUS   •   %d %s" % [balls,"BALL" if balls == 1 else "BALLS"])
+		elif pinball.get("visual_replay",false):
+			_banner(s,"BONUS PAID   " + _amount(int(state.slot_payout)))
 	else:
 		var plan: Dictionary = state.get("slot_animation_plan", {})
 		Nudge.apply(sig,state,plan,ms)
@@ -65,13 +71,15 @@ func draw(s, state: Dictionary, definition: Dictionary) -> bool:
 		else:
 			_drums(s,state,sig)
 		s.surface_still("lightbox",func() -> void: _lightbox(s,state,active,sig),
-			[feature,ready,sig.get("listen",false),sig.flash if sig.get("cue",false) else -1.0,hit.get("skill_outcome",""),sig.visible_payout,
+			[feature,ready,state.get("slot_autoplay_active",false),sig.get("listen",false),sig.flash if sig.get("cue",false) else -1.0,hit.get("skill_outcome",""),sig.visible_payout,
 			sig.buffalo_main_board_payload.get("visible_lock_count",0),s.surface_state_stamp("slot_bonus_total"),sig.plug,sig.tray.is_empty(),sig.get("encore",false)])
 		s.surface_still("console",func() -> void: _console(s,state,active,sig),
 			[feature,ready,state.get("slot_autoplay_active",false),state.get("slot_bonus_trigger_reveal_pending",false),
 		sig.get("nudge_live",false),sig.get("listen",false),sig.flash if sig.get("cue",false) else -1.0,hit.get("skill_outcome",""),
 			sig.strike_sec if not hit.is_empty() else 0.0,sig.plug,sig.band,sig.tray.is_empty(),state.get("slot_plug_ready",false)])
 		_celebrate(s,ms,state,sig)
+		if ready:
+			_bonus_notice(s,state,active,ms)
 		if not sig.tray.is_empty():
 			var tray: Dictionary = sig.tray
 			Tray.draw(s,cab,tray.id,tray.tier,tray.age,tray.length,_amount(roundi(int(tray.pay)*Flood.landed(tray.age,Tray.POURS[tray.tier][1]))),s.reduce_motion)
@@ -172,7 +180,7 @@ func _lightbox(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> voi
 	var msg := "Pull or spin" if classic else "Choose a bet and spin"
 	var color := WHITE
 	if not active.is_empty():
-		msg = "Pick a trophy" if active.mode=="wheel" else "No bet needed"
+		msg = "Pick a trophy" if active.mode=="wheel" else "Auto   •   No bet needed" if state.get("slot_autoplay_active",false) else "No bet needed"
 		color = GOLD
 	elif sig.get("listen",false):
 		if sig.cue:
@@ -238,7 +246,7 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 	var ready: bool = bool(sig.result_reveal_ready) and not state.get("slot_bonus_trigger_reveal_pending",false)
 	var auto := bool(state.get("slot_autoplay_active",false))
 	var replay := bool(active.get("visual_replay",false))
-	var key := Rect2(613,456,268,60)
+	var key := Cabinet.SPIN_KEY
 	var auto_key := Rect2(496,456,111,60)
 	if _handpay_acknowledgement_available(state) and ready and not replay:
 		cab.key(s,key,"CALL ATTENDANT","","slot_handpay_acknowledge",0,GOLD,true,true)
@@ -246,7 +254,7 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 			cab.key(s,auto_key,"STOP","","slot_auto_toggle",0,Cabinet.RED,true)
 		return
 	if replay:
-		s.surface_label_centered_plain("BONUS WON   "+_amount(int(active.get("awarded",0))),Rect2(96,464,500,40),19,GOLD)
+		s.surface_label_centered_plain("BONUS WON   "+_amount(int(active.get("awarded",0))) if ready else "FINAL SPIN",Rect2(96,464,500,40),19,GOLD)
 		cab.key(s,key,"FINISH" if ready else "FAST STOP","","slot_fast_stop",0,GOLD,true,true)
 		return
 	if active.get("mode","")=="wheel":
@@ -257,7 +265,9 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 	if not str(sig.plug).is_empty():
 		var charging: bool = sig.plug == "charge"
 		cab.key(s,auto_key,"AUTO","","slot_auto_toggle",0,cab.main,false)
-		cab.key(s,key,"TRIP IT" if charging else "PULL IT OUT" if sig.plug == "blown" else "SEATING","","slot_plug",0,
+		var trip := "TRIP IT" if charging else "PULL IT OUT" if sig.plug == "blown" else "SEATING"
+		cab.key(s,Cabinet.PLUG_PORT,"TRIP" if charging else "OUT" if sig.plug == "blown" else "WAIT","","slot_plug",0,GOLD,sig.plug != "seat")
+		cab.key(s,key,trip,"","slot_plug",0,
 			Cabinet.RED if sig.plug == "blown" else Plug.PAINT[sig.band] if charging and sig.band >= 0 else cab.rim,sig.plug != "seat",true)
 		return
 	# The same two physical keys work during a wager and throughout free play.
@@ -266,17 +276,19 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 	if bonus:
 		s.surface_label_centered_plain("BONUS   /   %d REMAINING"%int(active.remaining_steps),Rect2(79,464,410,40),19,GOLD)
 	elif sig.get("listen",false) or not sig.get("nudge_result",{}).is_empty():
-		# Use the inactive bet keys for the timed catch. It stays independent
-		# of Fast Stop and keeps its original input window and heat cost.
-		Nudge.draw_key(s,cab,sig,Rect2(79,456,410,60))
+		# The timed action stays under the hand that started the spin.
+		cab.key(s,Rect2(79,456,191,60),"FAST STOP","SKIP NUDGE" if sig.listen else "","slot_fast_stop",0,cab.rim,true)
+		s.surface_label_centered_plain("NUDGE  +%d HEAT" % int(state.get("slot_nudge_heat",0)),Rect2(274,456,216,60),15,GOLD)
+		Nudge.draw_key(s,cab,sig,key)
 		if sig.nudge_live:
 			var pitch := (reels.size.x-4.0)/int(state.slot_reel_count)
 			s.surface_add_exact_hit(Rect2(reels.end.x-pitch,reels.position.y,pitch,reels.size.y),"slot_nudge",0)
+		return
 	elif sig.tray.is_empty():
 		var options: Array = state.get("slot_bet_options",[])
 		var plugged: bool = state.get("slot_plug_ready",false)
 		if plugged:
-			cab.key(s,Rect2(407,456,83,60),"PLUG IN","+%d HEAT"%int(state.slot_plug_heat),"slot_plug",0,Cabinet.RED,ready and not auto)
+			cab.key(s,Cabinet.PLUG_PORT,"PLUG IN","+%d HEAT"%int(state.slot_plug_heat),"slot_plug",0,Cabinet.RED,ready and not auto)
 		var span := (328.0 if plugged else 411.0)/maxi(1,options.size())
 		for i in options.size():
 			var item: Dictionary = options[i]
@@ -286,7 +298,11 @@ func _console(s, state: Dictionary, active: Dictionary, sig: Dictionary) -> void
 	var can_spin := ready and not auto and (free or int(state.bankroll)>=int(state.slot_selected_bet))
 	var label := "RESPIN" if active.get("mode","")=="hold_and_spin" else "FREE SPIN" if free else "SPIN"
 	var action := "slot_bonus_launch" if bonus else "slot_spin"
-	cab.key(s,key,label if ready else "FAST STOP","",action if ready else "slot_fast_stop",0,cab.second if bonus else GOLD,can_spin or not ready,true)
+	# Between rolls Auto owns the next wager. Leave the cap lit without a hit.
+	if ready and auto:
+		action = ""
+		label = "AUTO " + label
+	cab.key(s,key,label if ready else "FAST STOP","",action if ready else "slot_fast_stop",0,cab.second if bonus else GOLD,auto or can_spin or not ready,true)
 	if cab.edition==0 and not bonus:
 		cab.handle(s,float(state.get("slot_handle_distance",0)),can_spin)
 
@@ -439,6 +455,51 @@ func _celebrate(s, ms: int, state: Dictionary, sig: Dictionary) -> void:
 
 	if count>=42 and int(state.get("slot_payout",0))>0:
 		_plate(s,"JACKPOT" if count>=96 else "MEGA WIN" if count>=64 else "BIG WIN",int(state.slot_payout),t)
+
+
+# Keep the top lights readable without covering the board or the controls.
+func _banner(s, text: String) -> void:
+	var box := Rect2(198,15,534,51)
+	s.draw_rect(box.grow(3),DARK)
+	cab.panel(s,box,GOLD,GOLD.darkened(0.38))
+	s.draw_rect(box.grow(-4),DARK)
+	for side in [-1,1]:
+		for i in 3:
+			var glow := 0.85 if s.reduce_motion else 0.65+0.35*sin(cab.clock*7-i)
+			cab.lamp(s,box.get_center()+Vector2(side*(225+i*13),0),4,GOLD,glow)
+	s.surface_label_centered_plain(text,box.grow_individual(-46,0,-46,0),22,GOLD)
+
+
+func _bonus_notice(s, state: Dictionary, active: Dictionary, ms: int) -> void:
+	var event := SlotPresentation.bonus_event(active)
+	var left := int(active.get("remaining_steps",0))
+	match event:
+		"free_games", "hold_and_spin":
+			var link := event == "hold_and_spin"
+			var title := "COIN LINK BONUS" if link else "BUFFALO BONUS"
+			var count := "%d RESPINS" % left if link else "%d FREE SPINS" % left
+			var instruction := "Lock a coin to reset to 3 respins" if link else "Collect %d gold to add %d spins" % [int(active.get("retrigger_threshold",3)),int(active.get("retrigger_grant",8))]
+			var plate := Rect2(reels.get_center()-Vector2(207,70),Vector2(414,140))
+			s.draw_rect(plate.grow(6),Color(DARK,0.8))
+			cab.panel(s,plate,GOLD,GOLD.darkened(0.4))
+			s.draw_rect(plate.grow(-5),DARK)
+			s.surface_label_centered_plain(title,Rect2(plate.position+Vector2(0,10),Vector2(414,29)),19,cab.second)
+			s.surface_label_centered_plain(count,Rect2(plate.position+Vector2(0,40),Vector2(414,53)),34,GOLD)
+			s.surface_label_centered_plain(instruction,Rect2(plate.position+Vector2(0,94),Vector2(414,32)),16,WHITE)
+			for side in [-1,1]:
+				for i in 8:
+					var glow := 0.9 if s.reduce_motion else 0.6+0.4*sin(cab.clock*8-i)
+					cab.lamp(s,plate.get_center()+Vector2(side*193,14*i-49),3,GOLD,glow)
+		"wheel":
+			_banner(s,"TROPHY BONUS   •   PICK ONE")
+		"retrigger":
+			_banner(s,"+%d FREE SPINS   •   %d LEFT" % [int(active.last_retrigger_grant),left])
+		"reset":
+			if ms >= int(active.last_lock_events.back().get("reveal_start_msec",0)):
+				_banner(s,"COIN LOCKED   •   %d RESPINS" % left)
+		_:
+			if str(state.get("slot_animation_id","")).begins_with("bonus:") and ms >= int(state.slot_animation_plan.get("celebration_start_msec",0)):
+				_banner(s,"BONUS PAID   " + _amount(int(state.slot_payout)))
 
 
 func _plate(s, title: String, pay: int, t: float) -> void:

@@ -66,6 +66,13 @@ func _check_nudge(machine: Dictionary) -> void:
 		_require(hit.result.slot_feature_triggered and bonus.active and bonus.family == machine.type_id and bonus.stake == 2, "Catch did not start the cabinet bonus.")
 		if natural:
 			_require(bonus.mode == rolled.active_bonus.mode, "A catch rerolled a natural bonus.")
+			var presentation := SlotPresentation.new()
+			var pending := presentation.surface_state(rolled, null, game)
+			var spin := {"active_id": rolled.slot_animation_id, "elapsed": rolled.slot_animation_duration_msec * 0.001}
+			var shown := presentation.surface_state(rolled, null, game, {"surface_runtime_status": {"surface_animations": {"slot_spin": spin}}})
+			_require(SlotPresentation.bonus_event(pending.slot_active_bonus).is_empty() and
+				SlotPresentation.bonus_event(shown.slot_active_bonus) == ("pinball" if pinball else bonus.mode),
+				"A natural bonus must stay hidden until the reels commit the award.")
 		_require(hit.machine.slot_win_count >= 3 and hit.machine.slot_win_kind == "feature", "Catch did not land the winning symbols.")
 		_require(hit.result.slot_stake_cost == 0 and hit.result.slot_net == 0 and hit.machine.spin_count == rolled.spin_count and hit.machine.coin_in == rolled.coin_in, "Nudge charged a second spin.")
 		_require(not _spin(hit.machine, Token.ACTION, press).result.ok, "Nudge could be repeated.")

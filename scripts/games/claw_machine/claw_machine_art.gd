@@ -689,12 +689,15 @@ static func controls(s, state: Dictionary, m: Dictionary, gripped: bool) -> void
 	countdown(s,int(state.countdown_seconds))
 	var action := "claw_confirm" if pending else "claw_drop" if aim and not leaning else ""
 	var cap := "FORFEIT" if pending else "DROP"
+	if cheat and gripped:
+		action = "claw_hold"
+		cap = "LET GO" if Motion.relay_on(m) else "HOLD"
 	var center := PLUNGER.get_center()
 	deck_oval(s,center+Vector2(1,7),Vector2(25,17),INK)
 	deck_oval(s,center+Vector2(0,4),Vector2(24,16),BRASS)
 	deck_oval(s,center+Vector2(0,2),Vector2(21,15),skin.enamel if action!="" else INK)
 	deck_oval(s,center-Vector2(0,1),Vector2(20,14),skin.cap if action!="" else skin.shadow)
-	label(s,cap,PLUNGER,12,CREAM)
+	label(s,cap,PLUNGER,9 if cap=="LET GO" else 12,CREAM)
 	hit(s,PLUNGER,action)
 	CheatArt.lean_handle(s,state,m,skin,cheat and aim)
 	plate(s,COIN,Color("#4d5155"),CHROME)
@@ -752,7 +755,7 @@ static func draw(s, state: Dictionary) -> bool:
 	s.surface_still("tag",prize_tag.bind(s,m,target),target)
 	s.surface_still("shelf",control_shelf.bind(s,kind,CabinetSkin.palette(kind)))
 	var gripped := Cheats.gripped(m,now) and not Cheats.relay(m).has("dead")
-	s.surface_still("controls",controls.bind(s,state,m,gripped),[gripped,state.get("lever",Vector2.ZERO),state.countdown_seconds])
+	s.surface_still("controls",controls.bind(s,state,m,gripped),[gripped,Motion.relay_on(m),state.get("lever",Vector2.ZERO),state.countdown_seconds])
 	s.surface_still("readout",readout.bind(s,state,m,now))
 	CheatArt.overlay(s,state,m,now)
 	return true

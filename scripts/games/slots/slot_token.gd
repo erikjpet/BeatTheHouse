@@ -13,7 +13,7 @@ const REACTION_MSEC := 245
 const SLIP_MSEC := 90
 const SEEN_HEAT := 8
 # Where a shoulder meets the cabinet. The laser only matters here.
-const SHOVE := Rect2(214, 456, 140, 60)
+const SHOVE := Rect2(677, 456, 140, 60)
 const AGAIN_TAIL_MSEC := 185
 const EXTRA_SPINS := 4
 

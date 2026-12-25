@@ -113,7 +113,7 @@ the contact. A sharp weld keeps that card for eight deals and a good one for
 three. The player can free the key sooner. The machine deals from a full deck, so the same card can come up
 twice. That is a fault, and the machine takes the hand.
 
-**Payout Glitch.** While a win is counting out, press the two keys on the beat.
+**Payout Glitch.** While a win is counting out, tap Glitch on the beat. It follows the lit key, so you can also press Per Coin and Bet + directly.
 Each clean pair pays the same win again and tears the picture a little more.
 Cash out before the screen dies, or the machine keeps the win.
 

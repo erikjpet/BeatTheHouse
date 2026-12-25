@@ -25,6 +25,7 @@ const JACKETS := [Color("#222b2a"), Color("#603d36"), Color("#344962"), Color("#
 const Die := preload("res://scripts/games/table_die.gd")
 const Sight := preload("res://scripts/games/cheats/sight.gd")
 const Tricks := preload("res://scripts/games/craps/craps_tricks.gd")
+const SLIDE_KEY := Rect2(22, 435, 158, 29)
 const SLIDE_BOX := Rect2(30, 166, 214, 150)
 const SWAP_MSEC := 620
 
@@ -826,7 +827,8 @@ static func draw_live_view_button(surface, state: Dictionary, rect: Rect2, label
 # Two tricks share the rail: set a die to slide, or palm one from a pocket.
 static func _draw_tricks(surface, state: Dictionary) -> void:
 	var yours: bool = state.player_is_shooter and not bool(state.interaction_locked)
-	_button(surface, Rect2(22, 435, 158, 29), "craps_setting", "Slide shot  +%d Heat" % int(state.slide_heat), yours and bool(state.can_roll))
+	if state.craps_slide.is_empty():
+		_button(surface, SLIDE_KEY, "craps_setting", "Slide shot  +%d Heat" % int(state.slide_heat), yours and bool(state.can_roll))
 	surface.surface_label_plain("POCKET DICE", Vector2(196, 447), 10, CORAL)
 	surface.surface_label_plain("+%d HEAT" % int(state.swap_heat), Vector2(196, 460), 10, MUTED)
 	var free: bool = yours and state.craps_gaff.is_empty()
@@ -886,6 +888,8 @@ static func _draw_verdict(surface, state: Dictionary) -> void:
 static func _draw_slide_keys(surface, state: Dictionary) -> void:
 	_button(surface, Rect2(38, 214, 30, 44), "craps_slide_face", "‹", true, -1)
 	_button(surface, Rect2(206, 214, 30, 44), "craps_slide_face", "›", true, 1)
+	Trim.key(surface, SLIDE_KEY, "SLIDE IT", TURQUOISE, true, true, surface.surface_region_hovered("craps_slide_go", -1))
+	surface.surface_add_exact_hit(SLIDE_KEY, "craps_slide_go", -1)
 	Trim.key(surface, Rect2(685, 380, 200, 46), "SLIDE IT", TURQUOISE, true, true, surface.surface_region_hovered("craps_slide_go", -1))
 	surface.surface_add_focusable_hit(Rect2(685, 380, 200, 46), "craps_slide_go", -1)
 	surface.surface_set_button_focus_default("craps_slide_go", -1)

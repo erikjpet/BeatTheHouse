@@ -4,6 +4,10 @@ const Nudge := preload("res://scripts/games/roulette/nudge.gd")
 const Clock := preload("res://scripts/games/roulette/clock.gd")
 const Dynamics := preload("res://scripts/games/roulette/wheel_dynamics.gd")
 
+const SPIN_KEY := Rect2(305, 354, 83, 58)
+const CLOCK_KEY := Rect2(395, 387, 91, 25)
+
+
 static func patron_foot(index: int) -> Vector2:
 	return Vector2(622 + 108 * clampi(index, 0, 2), 100)
 
@@ -155,11 +159,12 @@ static func _nudge_dial(s, nudge: Dictionary, ticket: Rect2, stamp: String) -> v
 		var fill := MINT if i < 9 else GOLD if i < 15 else ROSE
 		s.draw_rect(Rect2(button.position.x + 10 + i * 10, button.end.y - 4, 8, 3), fill if i < power * 20 else Color("#554449"))
 	if active:
+		key(s, SPIN_KEY, "RELEASE" if held and live else "HOLD" if held else "HOLD NUDGE", color, true, true, false)
+		s.surface_add_hold_hit(SPIN_KEY, "roulette_nudge", 0)
 		s.surface_add_hold_hit(ticket, "roulette_nudge", 0)
 
 
 static func spin_rail(s, progress: float, ticket: Rect2, amount: String, count: int, state: Dictionary) -> void:
-	docket(s, ticket)
 	var label := "1 BET" if count == 1 else "%d BETS" % count
 	var lock := float(state.get("spin_lock", Dynamics.LOCK_FRACTION))
 	var duration := int(state.get("spin_duration_msec", Dynamics.SPIN_MSEC))
@@ -169,9 +174,17 @@ static func spin_rail(s, progress: float, ticket: Rect2, amount: String, count: 
 	var clock: Dictionary = state.get("clock", {})
 	var now := int(s.surface_simulation_time_msec()) if s.has_method("surface_simulation_time_msec") else 0
 	if not clock.is_empty() and now < int(clock.plan.drop) - 200:
-		s.surface_label_centered_plain("NO CHIPS DOWN" if count == 0 else stamp, ticket, 15, INK)
-		Clock.draw_panel(s, clock.plan, clock, now, Rect2(434, 352, 200, 62), GOLD, BRASS)
+		var tap := CLOCK_KEY.grow_individual(0, 33, 0, 0)
+		var reading := bool(state.get("clock_open", false))
+		key(s, tap, "TAP" if reading else "CLOSED", GOLD, reading, true, false)
+		if reading:
+			s.surface_add_exact_hit(tap, "roulette_read_wheel", 0)
+		var bets := Rect2(494, 352, 140, 60)
+		docket(s, bets)
+		s.surface_label_centered_plain("NO CHIPS DOWN" if count == 0 else stamp, bets, 12, INK)
+		Clock.draw_panel(s, clock.plan, clock, now, ticket, GOLD, BRASS)
 		return
+	docket(s, ticket)
 	if count > 0 and nudge.has("target"):
 		_nudge_dial(s, nudge, ticket, stamp)
 		return
