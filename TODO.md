@@ -43,6 +43,8 @@ Include the in-game steps and what the player sees.
 - Travel to the Gas Station Casino on Web and play Slot. Starting a spin or
   autosaving between spins can briefly freeze the cabinet.
 - Confirm the first Roulette spin on Web. The wheel can pause before it starts.
+- With cheats allowed on Web, carry X-Ray Glasses, buy a 2-fer and open the scratch mat.
+  The glasses add 6 Heat, but the foil still hides all three symbols.
 
 ## Decide (Erik)
 
@@ -68,6 +70,8 @@ Include the in-game steps and what the player sees.
 ### Performance and reliability
 
 - Shorten the Web pause after Skip Tutorial while a new Apartment run loads.
+- Clear the Web console error when a player taps to confirm the Tab Detector or Payday Plug
+  from the item slot. The item still works when cheats are allowed.
 - After the playtest, review the 16 UI controller pairs that call each other so changes to one screen
   are less likely to affect another.
 - Bring Windows return-trip spikes below about 50 ms and check Compatibility
