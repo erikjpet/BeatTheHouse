@@ -15,6 +15,8 @@ const SELECT_BET_PREFIX := "select_bet_option:"
 const SLOT_BONUS_WATCHDOG_ACTION := "slot_bonus_watchdog"
 const SLOT_BONUS_WATCHDOG_GRACE_MSEC := 2200
 const QUICK_FINISH_MSEC := 220
+const BONUS_INTRO_MSEC := 2300
+const BONUS_EXTRA_MSEC := 1350
 const Plug := preload("res://scripts/games/slots/slot_plug.gd")
 const Sight := preload("res://scripts/games/cheats/sight.gd")
 const Sleight := preload("res://scripts/games/cheats/sleight.gd")
@@ -925,7 +927,8 @@ func _finish_spin(machine: Dictionary, ui_state: Dictionary, environment: Dictio
 	var timer := "slot_bonus_auto_next_msec" if StateScript.buffalo_reels_active(machine) else "slot_autoplay_next_msec"
 	var deadline := int(machine.get(timer, 0))
 	if deadline > 0 and StateScript.auto_enabled(machine):
-		machine[timer] = mini(deadline, _surface_timing_msec(ui_state) + duration + SLOT_AUTOPLAY_LOSS_HOLD_MSEC)
+		var hold := _bonus_readout_msec(machine, SLOT_AUTOPLAY_LOSS_HOLD_MSEC)
+		machine[timer] = mini(deadline, _surface_timing_msec(ui_state) + duration + hold)
 		_write_machine(environment, machine, false)
 	# No resolution or second wager. Advance the original animation, including
 	# its sound cues, checkpoints and any pending feature handoff.
@@ -1427,7 +1430,16 @@ func _slot_bonus_auto_delay_msec(machine: Dictionary) -> int:
 	var reveal := _slot_spin_reveal_msec(plan)
 	for lock: Dictionary in machine.get("active_bonus", {}).get("last_lock_events", []):
 		reveal = maxi(reveal, int(lock.get("reveal_start_msec", 0)))
-	return mini(BUFFALO_AUTOPLAY_MAX_DELAY_MSEC, maxi(minimum, reveal + 320))
+	return mini(BUFFALO_AUTOPLAY_MAX_DELAY_MSEC, maxi(minimum, reveal + _bonus_readout_msec(machine, 320)))
+
+
+func _bonus_readout_msec(machine: Dictionary, normal: int) -> int:
+	match PresentationScript.bonus_event(machine.get("active_bonus", {})):
+		"free_games", "hold_and_spin":
+			return BONUS_INTRO_MSEC
+		"reset", "retrigger":
+			return BONUS_EXTRA_MSEC
+	return normal
 
 
 func _slot_bonus_watchdog_status(machine: Dictionary, ui_state: Dictionary) -> Dictionary:

@@ -109,7 +109,9 @@ links to its separate export verification scene.
 
 ### Slot support
 
-Reel Nudge appears during paid manual spins that roll a near miss or a natural bonus. The bonus coin peeks into the last reel during the slow roll. Let it ride to keep the original result with no Heat. Press Nudge or tap the last reel at the bell to lock in the cabinet bonus. The button lights at the same cue. An early or late press busts even a natural bonus. Pressing adds Heat and a miss adds another 10 before modifiers. There is no second wager. Play the actual Pinball board or Buffalo feature for winnings. Guaranteed awards, free spins, autoplay and challenges that disable cheats skip the nudge.
+Reel Nudge appears during paid manual spins that roll a near miss or a natural bonus. The bonus coin peeks into the last reel during the slow roll. Let it ride to keep the original result with no Heat. At the bell, Spin lights up as Nudge. Press it or tap the last reel to lock in the cabinet bonus. If a second bell offers a Shove, use that same button again. Fast Stop stays available beside it. An early or late press busts even a natural bonus. Pressing adds Heat and a miss adds another 10 before modifiers. There is no second wager. Play the actual Pinball board or Buffalo feature for winnings. Guaranteed awards, free spins, autoplay and challenges that disable cheats skip the nudge.
+
+The cabinet announces each bonus after the reels settle. Buffalo shows the award and the goal before Auto takes the first free spin or respin. Pinball shows the ball count, with Launch and Flip Both in the Spin position.
 
 Buffalo counts paid spins separately for each cabinet and bet. A feature starts within 45 paid spins. A Grand still requires the cabinet’s jackpot rules.
 

@@ -1,6 +1,8 @@
 extends "res://scripts/games/machine_cabinet.gd"
 
 const Art := preload("res://scripts/games/slots/slot_symbols.gd")
+const SPIN_KEY := Rect2(613,456,268,60)
+const PLUG_PORT := Rect2(407,456,83,60)
 const MODELS := [
 	["BUMPER DROP", "#ff6350","#ffdb78","#cc985f","#542125","BUMPER ALLEY"],
 	["LANE MULTIBALL", "#ff962c","#57d9ff","#6299b3","#0a263e","LOCK BOTH LANES"],

@@ -44,7 +44,7 @@ func draw(s, state: Dictionary, _context: Dictionary = {}) -> bool:
 			_hands(s, state, flipping), flipping)
 	s.surface_still("panel", func() -> void:
 		_meters(s, state, flipping)
-		_keys(s, state, flipping), flipping)
+		_keys(s, state, flipping), [flipping, state.glitch.get("next", -1)])
 	_cheats(s, state, flipping)
 	return true
 
@@ -534,11 +534,13 @@ func _keys(s, state: Dictionary, flipping: bool) -> void:
 		cab.key(s,main,"DEAL","","video_poker_deal",0,GOLD,betting and state.bankroll>=state.bet_credits,true)
 
 
-# Only the two loose keys and the way out stay lit during a glitch.
+# The Glitch key follows the same loose key as the beat shortcut.
 func _glitch_keys(s, state: Dictionary) -> void:
 	for i in 2:
 		var key: Rect2 = Glitch.KEYS[i]
 		cab.key(s,key,"PER COIN" if i==0 else "BET +","","video_poker_glitch_tap",i,Glitch.CYAN if i==0 else Glitch.PINK,true)
+	var beat := int(state.glitch.next) % 2
+	cab.key(s,Glitch.BEAT_KEY,"TAP ON BEAT","PER COIN" if beat==0 else "BET +","video_poker_glitch_tap",beat,Glitch.CYAN if beat==0 else Glitch.PINK,true,true)
 	cab.key(s,Rect2(703,452,188,62),"CASH OUT",_money(state,int(state.glitch.win)*int(state.glitch.times)),"video_poker_glitch_cash",0,GOLD,true,true)
 
 
