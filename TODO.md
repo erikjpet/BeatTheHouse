@@ -38,15 +38,13 @@ Include the in-game steps and what the player sees.
   Deal and Stand can feel slow even between room changes.
 - Inspect a destination on the Web city map with software graphics. The map can pause for seconds.
 - Resolve a table encounter on Web, then resume play. The first frame after the choice can stall.
-- Roll Bar Dice repeatedly at the Kitty Cat Lounge on Web or in Home practice on Windows.
-  A polygon can fail to draw during the roll. The dice still resolve.
-- On Windows, open Bar Dice on the Home TV and win the first hand. The room can announce
-  closing time and leave Double on screen without letting you risk the prize.
 - Open the Web game on a slower phone, then press Play as soon as the title
   room appears. The title can take tens of seconds to appear, followed by another long wait to play.
 - Travel to the Gas Station Casino on Web and play Slot. Starting a spin or
   autosaving between spins can briefly freeze the cabinet.
 - Confirm the first Roulette spin on Web. The wheel can pause before it starts.
+- With cheats allowed on Web, carry X-Ray Glasses, buy a 2-fer and open the scratch mat.
+  The glasses add 6 Heat, but the foil still hides all three symbols.
 
 ## Decide (Erik)
 
@@ -54,7 +52,8 @@ Include the in-game steps and what the player sees.
   and decide whether to keep Bumper Battery’s unused boost.
 - Should the Whale Game and the full Crew trust climb return? The Whale Game
   remains unfinished in normal play.
-- Should we shorten the Count from 389 actions to the planned 150–350?
+- Should we still shorten the Count? One early run took 389 actions. Recent automated wins
+  take 240–290, inside the planned 150–350.
 - What should the scenario polish pass cover?
 - Should the layered room music on `test` ship? Compare the Gas Station Casino mix
   with main and c06 through heat, showdown and a win. The Web music adds about 46 MB.
@@ -71,7 +70,8 @@ Include the in-game steps and what the player sees.
 ### Performance and reliability
 
 - Shorten the Web pause after Skip Tutorial while a new Apartment run loads.
-- Clear the browser console error when the Crystal Ball changes its tip and plays the chirp.
+- Clear the Web console error when a player taps to confirm the Tab Detector or Payday Plug
+  from the item slot. The item still works when cheats are allowed.
 - After the playtest, review the 16 UI controller pairs that call each other so changes to one screen
   are less likely to affect another.
 - Bring Windows return-trip spikes below about 50 ms and check Compatibility
@@ -79,7 +79,6 @@ Include the in-game steps and what the player sees.
 - Reduce first city draw and travel spikes in the pinned single-thread Web export.
   Forced shutdown can log a worker cleanup error after travel and Continue have finished.
 - Smooth out Windows pauses on Craps throws and payouts.
-  The profiler requests a missing roll sound. Playable Practice throws use separate cues.
 - Lower the Web game’s memory use for phones. The title screen holds about 600 MB, mostly game
   code that loads up front. Load a game’s code when the player first opens it.
 - Fix Gold Card solver routes that stall on Linda’s final tier with small recovery wagers.
@@ -108,7 +107,7 @@ Include the in-game steps and what the player sees.
 - Have characters walk between spots in all 45 scenarios. Include the Delta Queen
   captain, guard and wedding party as well.
 - Have the artist draw all 20 rooms, then the 12 travel doorways.
-- Finish room placement after the new art arrives. So far, 19 of 75 layouts are saved.
+- Finish room placement after the new art arrives. So far, 26 of 75 layouts are saved.
 - Add more object spots per room.
 - Match the 3D venue frontages and curb positions to the illustrated arrivals so the city ride
   and the walk to the door play as one continuous shot.

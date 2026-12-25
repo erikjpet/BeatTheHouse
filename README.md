@@ -33,10 +33,9 @@ purchases that affect the odds.
 
 ## Download
 
-[Version 0.6.2](https://github.com/erikjpet/BeatTheHouse/releases/tag/v0.6.2)
-includes eleven games on Windows and Web. The [development lineup](data/games/games.json)
-adds [Claw Machine](scripts/games/claw_machine.gd) as the twelfth. The trailer
-and images show development builds. See the [changelog](CHANGELOG.md) for what shipped.
+[Version 0.7.0](https://github.com/erikjpet/BeatTheHouse/releases/tag/v0.7.0)
+includes all twelve games on Windows and Web. The trailer and images show
+development builds. See the [changelog](CHANGELOG.md) for what shipped.
 
 - **Windows** — Extract the entire ZIP. Run the game’s EXE with the accompanying DLL beside it.
 - **Web** — Serve the extracted folder over HTTP with [cross-origin isolation headers](tools/serve_web_server.py)

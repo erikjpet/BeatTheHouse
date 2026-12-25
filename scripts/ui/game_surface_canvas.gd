@@ -1,6 +1,7 @@
 class_name GameSurfaceCanvas
 extends Control
 
+const REFUSAL_SECONDS := 1.6
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
@@ -60,6 +61,7 @@ var flicker: float = 0.0:
 var ink := PaintLayers.new()
 var painted_look := []
 var hit_regions: Array = []
+var refusal := {}
 var surface_state_revision := 0
 ## How often each state value the game calls moving has changed.
 var moving_state := {}
@@ -231,6 +233,7 @@ func clear_runtime_state() -> void:
 	selected_view_index = -1
 	uses_foundation_snapshot = false
 	hit_regions = []
+	refusal = {}
 	surface_state_revision += 1
 	art_changed = true
 	hit_region_state_revision = -1
@@ -1489,6 +1492,12 @@ func _process(delta: float) -> void:
 	# Reduced motion still plays settlement audio.
 	_sync_surface_audio()
 	var clamped_delta := maxf(0.0, delta)
+	# Feedback must expire even when Reduce Motion pauses the presentation clock.
+	if not refusal.is_empty():
+		refusal.age += clamped_delta
+		if refusal.age >= REFUSAL_SECONDS:
+			refusal = {}
+			queue_redraw()
 	if not environment_activity_paused and table_clock_sync_frame != Engine.get_process_frames():
 		surface_simulation_clock_msec += clamped_delta * 1000.0
 	if reduce_motion:
@@ -1553,6 +1562,7 @@ func _draw() -> void:
 		_draw_pressure_overlay()
 		_draw_drunk_overlay()
 		_draw_foundation_play_overlay()
+		_draw_refusal()
 	else:
 		_draw_game_surface_unavailable()
 	ink.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -2219,6 +2229,29 @@ func _draw_surface_back_control(rect: Rect2) -> void:
 	if hovered:
 		surface_draw_ready_badge(rect, "BACK")
 	surface_add_hit(rect, "surface_back")
+
+
+## Says why a control did nothing, right where it was pressed.
+func show_refusal(text: String, action: String, index: int) -> void:
+	var spot := Rect2(_active_board_size() * 0.5, Vector2.ZERO)
+	for region: Dictionary in hit_regions:
+		if region.action == action:
+			spot = region.rect
+			if region.index == index:
+				break
+	refusal = {"text": text, "spot": spot, "age": 0.0}
+	queue_redraw()
+
+
+func _draw_refusal() -> void:
+	if refusal.is_empty():
+		return
+	var fade := 1.0 if reduce_motion else 1.0 - smoothstep(0.75, 1.0, float(refusal.age) / REFUSAL_SECONDS)
+	var card := Rect2(refusal.spot.get_center() - Vector2(88, refusal.spot.size.y * 0.5 + 32), Vector2(176, 26))
+	card.position = card.position.clamp(Vector2(4, 4), _active_board_size() - card.size - Vector2(4, 4))
+	ink.draw_rect(card, Color(0.04, 0.03, 0.08, fade))
+	ink.draw_rect(card, Color(C_PINK_2, fade), false, 1)
+	surface_label_centered(refusal.text, card, 13, Color(C_WHITE, fade))
 
 
 func _draw_foundation_result_burst() -> void:

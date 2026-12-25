@@ -4,7 +4,7 @@
 
 These are the design rules for the Windows and Web **source in this checkout**.
 The [changelog](../../CHANGELOG.md) distinguishes development changes from the
-[0.6.2 download](https://github.com/erikjpet/BeatTheHouse/releases/tag/v0.6.2).
+[0.7.0 download](https://github.com/erikjpet/BeatTheHouse/releases/tag/v0.7.0).
 The [December feature assessment](feature_completeness.md) records evidence
 from the [original audit](https://github.com/erikjpet/BeatTheHouse/tree/25096717e312e9e30b39914c4f792748b38a829f)
 through [6c56a9245](https://github.com/erikjpet/BeatTheHouse/commit/6c56a924510955f5e3a4c84458c8908b7e6346a9).
@@ -47,7 +47,7 @@ story encounters count under their base game.
 | Roulette | Place inside or outside bets on generated double-zero tables, clock the ball, nudge the wheel and risk past posting. Reveal, settlement and recent history refer to the same spin. | The resolver supports single zero and la partage. An authored ordinary table offering them still needs evidence. |
 | Back-Room Hold’em | Enter the invitation/trust-gated game. Six-handed no-limit Hold’em uses blinds, four betting streets, side pots, autonomous opponents and fallible tells across five night setups. | The internal ID `crew_draw_poker` and an older turn engine have compatibility consumers. Keep hidden cards private and conserve the pots. |
 | Video Poker | Three cabinets offer single-hand Jacks or Better, two-hand Double Deuces and three-hand Triple Double Bonus. Set coins, deal, hold and draw, with recommendation support, bounded double-up, a stuck HOLD key and a payout glitch. | Preserve max-coin paytables, funding and the ordering of replacement cards and payout. |
-| Claw | Last Stop Claw, Lucky Orbit and The Count Room charge $5 per attempt. Aim, drop, carry and settle. Moving prizes and chute rules distinguish cabinets. A camera films anyone who leans on the cabinet or holds the relay. | Claw is available in seeded rooms and practice in the development version. The 0.6.2 download has eleven games. |
+| Claw | Last Stop Claw, Lucky Orbit and The Count Room charge $5 per attempt. Aim, drop, carry and settle. Moving prizes and chute rules distinguish cabinets. A camera films anyone who leans on the cabinet or holds the relay. | Claw is available in seeded rooms and practice. |
 | Coin Pusher | Quarter Falls, Jackpot Ridge and The Vault Drop use persistent beds, physical drops, nozzles, cups, heavy prizes and distinct goals. The tray establishes what can be collected. | The native implementation and GDScript support share a solver contract. A parity scene exercises that contract. The standalone parity replay lives under `tests/coin_pusher/`. Distribution exports exclude the replay and fixture. |
 
 Numbers betting belongs to the [bookmaker event](../../scripts/core/town/numbers_model.gd).
@@ -155,7 +155,7 @@ separately from the review of gameplay constraints above.
 | Decision owner | Question or existing disposition | Effect on the game |
 | --- | --- | --- |
 | Erik · items and balance | Decide the effects for Lucky Penny and Ledger Pencil and the fate of Bumper Battery’s unused boost. Decide whether Home Cufflinks should take persistent damage and whether Sable could repair the same instance. | A change can alter odds, luck, observation, home loadouts and the economics of a whole run. Verify the selected behavior and its description together. |
-| Erik · Crew | Decide whether to restore The Whale Game and the full trust climb, and whether to shorten The Count. The tracked example took 389 actions against a 150–350 design target. | Determines which heist phases should be reachable and the amount of preparation a player must undertake. |
+| Erik · Crew | Decide whether to restore The Whale Game and the full trust climb, and whether to shorten The Count. An early example took 389 actions against a 150–350 design target. Automated wins on three seeds in December 2026 took 240–289. | Determines which heist phases should be reachable and the amount of preparation a player must undertake. |
 | Erik and art lead · rooms | Set the remaining scenario polish scope and decide which layered rooms follow Luke’s integrated Dive Bar. Track the 20-room art pass, 12 doorway assets and placement review against the delivered art. | Changes silhouette, routes through the room, visible blockers, actor movement and available object positions. |
 | Erik · future content | The Jackpot Job, Lights Out, High-Limit Invitational, an in-game Daily leaderboard and Act 2 are deferred. Steam Inventory, online scores/achievements, signed mobile builds, rebinding, translations, additional save slots and collection sorting are outside the current refinement pass. | Keep the visible promise of each menu, ending, inventory screen and release description consistent with playable scope. |
 | Design and playtest · player comprehension | Observe a first-time player in Rourke’s encounter on narrow touch with reduced motion and muted audio. Repeat the existing House room-reading exercise with humans. | Five prior agent players moved the bag and left the room, but none confidently identified an inspect-only object or predicted the Night Bus exit. Their findings identify where to observe people. |

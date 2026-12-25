@@ -321,6 +321,8 @@ func _use_active_item(item_id: String) -> bool:
 		app._show_environment_action_acknowledgement("That active item needs a game surface.")
 		app.report_view.refresh_environment_result_feedback()
 		return false
+	if app.table_commands._refuse_cheat(item_id, 0):
+		return false
 	var boundary_rollback_run := app.run_state.capture_runtime_rollback()
 	var command: Dictionary = app.current_game.active_item_command(item_id, app.run_state, app.run_state.current_environment, app.run_state.create_rng("active_item:%s" % item_id))
 	if not bool(command.get("handled", false)):
