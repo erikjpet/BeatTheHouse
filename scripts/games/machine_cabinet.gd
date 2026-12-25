@@ -98,17 +98,18 @@ func lamp(s, p: Vector2, radius: float, c: Color, power: float) -> void:
 
 
 func key(s, rect: Rect2, title: String, subtitle: String, action: String, index: int, color: Color, enabled: bool, lit := false) -> void:
-	var hover: bool = enabled and s.surface_region_hovered(action,index)
+	var interactive := enabled and not action.is_empty()
+	var hover: bool = interactive and s.surface_region_hovered(action,index)
 	var c := color.lightened(0.25) if hover else color
 	var face := rect.grow(-4)
 	face.size.y -= 5
 	if hover:
 		face.position.y += 2
-	if enabled:
+	if interactive:
 		s.surface_add_exact_hit(rect,action,index)
-		if lit or hover:
-			s.live(func() -> void:
-				s.draw_rect(rect.grow(3), Color(c,0.21 + 0.09*sin(clock*5))))
+	if enabled and (lit or hover):
+		s.live(func() -> void:
+			s.draw_rect(rect.grow(3), Color(c,0.21 + 0.09*sin(clock*5))))
 	s.draw_rect(rect,DARK)
 	s.draw_rect(rect.grow(-2),rim.darkened(0.52))
 	s.draw_rect(rect.grow(-3), c.darkened(0.61) if enabled else Color("#191928"))

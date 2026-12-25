@@ -658,7 +658,7 @@ func surface_action_command(surface_action: String, index: int, confirm_requeste
 			if not offer.available:
 				return _message_command(next, "The attendant pays this one by hand." if offer.hand_pay else "It only glitches on a fresh win.")
 			next["glitch"] = {"start": now, "taps": []}
-			return _message_command(next, "Press the lit key on the beat. Cash out before the screen goes.")
+			return _message_command(next, "Tap Glitch on the beat. Cash out before the screen goes.")
 		"video_poker_glitch_tap":
 			if glitch.is_empty() or now < Glitch.beat_at(glitch, 0) - Glitch.HIT_MSEC:
 				return _message_command(next, "")

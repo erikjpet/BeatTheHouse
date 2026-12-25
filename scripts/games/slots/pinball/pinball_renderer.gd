@@ -267,7 +267,7 @@ func _controls(s, cab: Cabinet, active: Dictionary, meter: Dictionary, live: boo
 		s.surface_label_centered_plain("touches the bat",Rect2(678,151,178,24),14,WHITE)
 		cab.art.draw(s,"PINBALL",Rect2(715,196,104,94),Rect2(677,189,181,110))
 		s.surface_label_centered_plain("BOTH FLIPPERS",Rect2(680,310,176,22),16,GOLD)
-		s.surface_label_centered_plain("Use the centre key",Rect2(680,343,176,24),14,WHITE)
+		s.surface_label_centered_plain("Use the red key",Rect2(680,343,176,24),14,WHITE)
 		s.surface_label_centered_plain("to flip both at once",Rect2(680,367,176,24),14,WHITE)
 	else:
 		_selector(s,cab,133,"START","start",(start.x-0.1)/0.8,25)
@@ -283,8 +283,8 @@ func _controls(s, cab: Cabinet, active: Dictionary, meter: Dictionary, live: boo
 	for side in 2:
 		var title := "FLIP" if live else "AIM"
 		var action := "slot_bonus_left" if side==0 else "slot_bonus_right"
-		cab.key(s,Rect2(94+side*530,456,242,60),"<  "+title if side==0 else title+"  >","",action,0,cab.second,not tilted or not live,true)
-	cab.key(s,Rect2(350,456,260,60),"FLIP BOTH" if live else "LAUNCH","","slot_bonus_both" if live else "slot_bonus_launch",0,RED if live else GOLD,not tilted if live else int(active.get("balls_remaining",0))>0,true)
+		cab.key(s,Rect2(79+side*267,456,260,60),"<  "+title if side==0 else title+"  >","",action,0,cab.second,not tilted or not live,true)
+	cab.key(s,Cabinet.SPIN_KEY,"FLIP BOTH" if live else "LAUNCH","","slot_bonus_both" if live else "slot_bonus_launch",0,RED if live else GOLD,not tilted if live else int(active.get("balls_remaining",0))>0,true)
 
 
 func _bar(s, cab: Cabinet, rect: Rect2, ratio: float, color: Color) -> void:

@@ -178,13 +178,13 @@ static func draw_key(s, cab: Cabinet, sig: Dictionary, key: Rect2) -> void:
 	if sig.listen or sig.get("encore",false):
 		var lit: bool = sig.cue
 		var word := "SHOVE" if sig.get("encore",false) else "NUDGE"
-		cab.key(s,key,word+(" NOW" if lit else " AGAIN" if word=="SHOVE" else ""),"" if lit else "A miss tilts it" if word=="SHOVE" else "Press on the bell","slot_nudge",0,
-			Cabinet.GOLD if lit else Cabinet.STEEL.lightened(0.27),sig.nudge_live,true)
+		cab.key(s,key,word+(" NOW" if lit else " AGAIN" if word=="SHOVE" else ""),"" if lit else "A miss tilts it" if word=="SHOVE" else "Press on the bell","slot_nudge" if sig.nudge_live else "",0,
+			Cabinet.GOLD if lit else Cabinet.STEEL.lightened(0.27),true,true)
 		if lit:
 			s.draw_rect(key.grow(2),Cabinet.WHITE,false,3)
 			for side in [-1,1]:
 				for i in 2:
-					var dx: float = side*(90+16*i-9*sin(PI*sig.flash))
+					var dx: float = side*(key.size.x*0.5-34+15*i-7*sin(PI*sig.flash))
 					_chevron(s,key.get_center()+Vector2(dx,-2),side,10,Cabinet.WHITE)
 		return
 	# Keep the result in the pressed key without registering a second action.
@@ -197,7 +197,7 @@ static func draw_key(s, cab: Cabinet, sig: Dictionary, key: Rect2) -> void:
 	cab.panel(s,r,light.darkened(0.75),Cabinet.DARK)
 	s.draw_rect(r,light,false,3)
 	var center := r.get_center()
-	var mark := center - Vector2(78,0)
+	var mark := center - Vector2(105,0)
 	var radius := 14.0+4.0*sin(minf(t*16.0,PI))
 	s.draw_circle(mark,radius,light)
 	if caught:
@@ -207,4 +207,4 @@ static func draw_key(s, cab: Cabinet, sig: Dictionary, key: Rect2) -> void:
 			var d := Vector2(6,6*side)
 			s.draw_line(mark-d,mark+d,Cabinet.DARK,4)
 	var again: bool = sig.nudge_result.get("again",false)
-	s.surface_label_centered_plain(str(sig.nudge_result.get("extra","")) if again and caught else "GOT IT!" if caught else "TILT" if again else "MISSED",Rect2(r.position+Vector2(18,0),r.size),23,light)
+	s.surface_label_centered_plain(str(sig.nudge_result.get("extra","")) if again and caught else "GOT IT!" if caught else "TILT" if again else "MISSED",r.grow_individual(-36,0,0,0),18 if again else 23,light)

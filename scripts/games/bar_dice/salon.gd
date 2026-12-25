@@ -11,6 +11,8 @@ const ETCH := Color("#c2c79865")
 const WOOD := Color("#51212a")
 const SEATS := [284, 447, 610]
 const SWAP_MSEC := 620
+const SHAKE_KEY := Rect2(517, 362, 156, 44)
+const RESHAKE_KEY := Rect2(282, 362, 82, 44)
 const CHIPS := [Color("#b13f48"), Color("#258785"), Color("#424a81"), Color("#944570"), Color("#c27332")]
 
 
@@ -413,14 +415,14 @@ static func _controls(s, state: Dictionary, rolling: bool) -> void:
 	if choosing:
 		s.surface_label_centered("BET   " + _amount(state, state.active_stake), Rect2(281, 354, 205, 29), 15, IVORY)
 		s.surface_label_centered("PAYOUT   " + _amount(state, state.active_stake * 2), Rect2(281, 383, 205, 29), 15, MINT)
-		_button(s, Rect2(517, 362, 156, 44), "bar_dice_load", "SHAKE BY HAND", GOLD, available)
+		_button(s, SHAKE_KEY, "bar_dice_load", "SHAKE BY HAND", GOLD, available)
 		_button(s, primary, "bar_dice_roll", "ROLL   " + _amount(state, state.active_stake), MINT, available, true)
 	elif rolling:
 		s.surface_label_centered("HIGH FIVE", Rect2(275, 350, 215, 70), 16, GOLD)
 		_button(s, primary, "", "DICE OUT", MINT, false)
 	else:
 		var last: bool = state.reroll.is_empty()
-		_button(s, Rect2(282, 362, 82, 44), "bar_dice_load", "SHAKE", GOLD, available and not last)
+		_button(s, RESHAKE_KEY, "bar_dice_load", "SHAKE", GOLD, available and not last)
 		s.surface_label_centered("POCKET DICE  +%d HEAT" % state.swap_heat, Rect2(368, 352, 124, 15), 9, ROSE)
 		Tricks.Pocket.draw_slots(s, "bar_dice_palm", state.pocket_dice, int(state.palm.get("face", 0)), Vector2(390, 405), 39.0)
 		var stand: bool = state.primary_action == "bar_dice_resolve"
@@ -437,8 +439,12 @@ static func _shake_controls(s, state: Dictionary) -> void:
 	var free := Tricks.can_pin(shake)
 	s.surface_label_centered("PIN A DIE", Rect2(16, 355, 244, 20), 12, ROSE)
 	s.surface_label_centered("+%d Heat for one   ·   +%d for two" % [state.pin_heat, state.pin_heat + Tricks.SECOND_PIN_HEAT], Rect2(16, 376, 244, 32), 12, IVORY)
-	_button(s, Rect2(293, 362, 181, 44), "bar_dice_cancel", "SET THE CUP DOWN", IVORY, true)
-	_button(s, Rect2(517, 362, 156, 44), "bar_dice_pin", "PIN IT" if free else "HANDS FULL", ROSE, free, free)
+	# On a reroll the hand starts on the smaller Shake key, beside the pocket dice.
+	var reroll: bool = state.phase == "select"
+	var middle := RESHAKE_KEY.grow_individual(0, 0, 112, 0)
+	_button(s, SHAKE_KEY if reroll else middle, "bar_dice_cancel", "SET CUP DOWN", IVORY, true)
+	var pin := middle if reroll else SHAKE_KEY
+	_button(s, pin, "bar_dice_pin" if free else "bar_dice_release", "PIN IT" if free else "THROW", ROSE if free else MINT, true, free)
 	_button(s, Rect2(686, 362, 190, 44), "bar_dice_release", "THROW", MINT, true, not free)
 
 

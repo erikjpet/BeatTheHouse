@@ -2924,12 +2924,12 @@ func _draw_table_actions(surface, state: Dictionary) -> void:
 		return
 	var armed := selected.has("roulette_spin")
 	var label := "CONFIRM" if armed else "SIT OUT" if int(state.get("total_wager_cost", 0)) <= 0 else "SPIN"
-	_draw_table_button(surface, Rect2(305, 354, 83, 58), label, "roulette_spin", 0, Salon.GOLD, bool(state.get("can_spin", false)), armed)
+	_draw_table_button(surface, Salon.SPIN_KEY, label, "roulette_spin", 0, Salon.GOLD, bool(state.get("can_spin", false)), armed)
 	_draw_table_button(surface, Rect2(395, 354, 56, 26), "UNDO", "roulette_undo", 0, Salon.IVORY, bool(state.get("can_undo", false)))
 	_draw_table_button(surface, Rect2(456, 354, 57, 26), "CLEAR", "roulette_clear", 0, Salon.ROSE, bool(state.get("can_clear", false)))
 	_draw_table_button(surface, Rect2(518, 354, 62, 26), "REBET", "roulette_rebet", 0, Salon.MINT, bool(state.get("can_rebet", false)))
 	_draw_table_button(surface, Rect2(585, 354, 45, 26), "2X", "roulette_double", 0, Salon.GOLD, bool(state.get("can_clear", false)))
-	_draw_table_button(surface, Rect2(395, 387, 91, 25), "CLOCK WHEEL", "roulette_read_wheel", 0, Salon.ROSE, bool(state.get("can_spin", false)))
+	_draw_table_button(surface, Salon.CLOCK_KEY, "CLOCK WHEEL", "roulette_read_wheel", 0, Salon.ROSE, bool(state.get("can_spin", false)))
 	surface.surface_label_centered_plain("NUDGE ON DROP", Rect2(488, 387, 79, 25), 9, Salon.ROSE)
 	_draw_table_button(surface, Rect2(568, 387, 62, 25), "MAX", "roulette_max_bet", 0, Salon.GOLD, true)
 

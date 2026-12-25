@@ -453,6 +453,22 @@ func _result_message(classification: String, payout: int, net: int, reason: Stri
 	return "%s, net %+d." % [classification.replace("_", " ").capitalize(), net]
 
 
+# Call out the award once the trigger has landed. Never announce a pending
+# natural bonus while an early or late nudge can still lose it.
+static func bonus_event(active: Dictionary) -> String:
+	if not active.get("active", false) or active.get("complete", false):
+		return ""
+	if active.get("family") == "pinball":
+		return "pinball" if int(active.get("launches_used", 0)) == 0 and int(active.get("active_ball_count", 0)) == 0 else ""
+	if int(active.get("step_index", 0)) == 0:
+		return str(active.get("mode", ""))
+	if int(active.get("last_retrigger_grant", 0)) > 0:
+		return "retrigger"
+	if not active.get("last_lock_events", []).is_empty():
+		return "reset"
+	return ""
+
+
 func _display_active_bonus(machine: Dictionary, active_bonus: Dictionary, surface_time_msec: int, trigger_reveal_pending: bool, spin_elapsed_msec: int) -> Dictionary:
 	var live: Dictionary = _copy_dict_shallow(active_bonus)
 	if trigger_reveal_pending and bool(live.get("active", false)) and not bool(live.get("complete", false)):

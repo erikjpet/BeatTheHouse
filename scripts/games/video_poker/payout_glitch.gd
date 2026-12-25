@@ -9,6 +9,7 @@ const BEATS := 24
 const HIT_MSEC := 170
 const SHARP_MSEC := 75
 const TIMES := [1, 1, 2, 2, 3, 3, 5, 5, 8]
+const BEAT_KEY := Rect2(526, 455, 168, 56)
 const KEYS := [Rect2(153, 455, 97, 56), Rect2(335, 455, 73, 56)]
 # The attendant counts out anything bigger by hand.
 const MOST := 25
@@ -115,8 +116,11 @@ static func draw_keys(s, view: Dictionary, now: int) -> void:
 		var ink := CREAM if absi(left) <= SHARP_MSEC else TEAL
 		var fade := (1.0 - reach) if ahead == 0 else 0.35 * (1.0 - reach)
 		s.draw_rect(key.grow(3 + 30 * reach), Color(ink, fade), false, 3.0 if ahead == 0 else 1.5)
-		if ahead == 0 and absi(left) <= HIT_MSEC:
-			s.draw_rect(key.grow(2), Color(ink, 0.26))
+		if ahead == 0:
+			s.draw_rect(BEAT_KEY.grow(3 + 12 * reach), Color(ink, fade), false, 3)
+			if absi(left) <= HIT_MSEC:
+				s.draw_rect(key.grow(2), Color(ink, 0.26))
+				s.draw_rect(BEAT_KEY.grow(2), Color(ink, 0.26))
 	if not view.run.taps.is_empty():
 		var tap: Array = view.run.taps.back()
 		var age := now - int(tap[1])
@@ -153,7 +157,7 @@ static func draw_glass(s, view: Dictionary, glass: Rect2, amount: String, now: i
 	s.surface_label_centered(amount, Rect2(box.position + Vector2(split, 0), box.size), size, Color(PINK, 0.6))
 	s.surface_label_centered(amount, box, size, CREAM)
 	s.surface_label_centered("x%d" % int(view.times), Rect2(plate.end.x - 116, plate.position.y + 4, 110, 60), 40 + int(10 * pop), [TEAL, TEAL, CREAM, PINK][tear])
-	var word: String = ["PRESS THE LIT KEY ON THE BEAT", "HOLDING STEADY", "TEARING", "ABOUT TO GO"][tear]
+	var word: String = ["TAP GLITCH ON THE BEAT", "HOLDING STEADY", "TEARING", "ABOUT TO GO"][tear]
 	s.surface_label_centered_plain(word, Rect2(plate.position + Vector2(0, 64), Vector2(380, 22)), 14, [CREAM, TEAL, CREAM, PINK][tear])
 
 
