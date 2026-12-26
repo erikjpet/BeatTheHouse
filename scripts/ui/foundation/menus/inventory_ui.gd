@@ -224,6 +224,8 @@ func open_run_inventory() -> void:
 
 
 func close_run_inventory() -> void:
+	if not app._is_meta_session() and app.meta_items.meta_item_interaction_mode == "meta_container":
+		app.close_meta_item_interaction()
 	var previous_room := _inventory_inspection_room_stamp
 	var reuse_room := not previous_room.is_empty() and previous_room == read_only_room_stamp(FoundationMain.SCREEN_ENVIRONMENT) \
 		and app.run_inventory_popup_mode == "inspect" and app._run_inventory_popup_is_visible()
@@ -699,6 +701,9 @@ func build_run_journal_overlay() -> void:
 
 
 func open_run_inventory_popup(mode: String = "inspect", container_id: String = "") -> void:
+	if mode in ["home_container", "place_container"] and app.run_state != null and app.run_state.home_state.get("owned", false):
+		app.meta_items.open_meta_item_interaction("meta_container")
+		return
 	_inventory_inspection_room_stamp = PackedInt64Array()
 	if app.run_inventory_screen == null:
 		return

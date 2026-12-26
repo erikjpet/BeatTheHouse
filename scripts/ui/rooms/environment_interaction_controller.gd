@@ -74,7 +74,11 @@ static func _event_option_with_exact_host(option_value: Dictionary, action_hosts
 static func interactable_object_view_list(host: Variant) -> Array:
 	if host._is_meta_session():
 		return host._meta_interactable_object_view_list()
-	var catalog: Array = host.room_catalog_snapshot()
+	return with_home_fixtures(host, host.room_catalog_snapshot())
+
+
+static func with_home_fixtures(host: Variant, catalog: Array) -> Array:
+	if host._is_meta_session(): return catalog
 	if host.run_state == null or not host.run_state.is_current_home_environment():
 		return catalog
 	catalog = catalog.duplicate(false)
@@ -152,6 +156,8 @@ static func _gather_live_records(host: Variant) -> Array:
 	# Only room fixtures with authored world slots participate in the
 	# scenario manifest. Collection close-ups use their own fixed places.
 	for fixture: Dictionary in host._home_interactable_objects():
+		if fixture.object_type == "home_container" and int(fixture.get("visual_state", {}).get("index", 0)) > 0:
+			continue
 		if fixture.object_type in HomeObjects.BASE and host.run_state.current_environment.get("kind") == "home":
 			before_travel_objects.append(fixture)
 	before_travel_objects.append_array(casino_spatial_interactable_objects(host))

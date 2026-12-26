@@ -355,10 +355,10 @@ func _home_action(data: Dictionary) -> bool:
 		"open_home_storage", "open_home_container":
 			if app._is_meta_session():
 				app.open_meta_container()
-			elif data.object_type == "home_container":
+			elif app.run_state.is_tutorial_run():
 				return app.inventory_ui.show_home_container_popup(data.source_id)
 			else:
-				app.open_run_inventory()
+				app.meta_items.open_meta_item_interaction("meta_container")
 		"moving_letter":
 			if app._is_meta_session():
 				app.meta_items.show_letter()
@@ -371,7 +371,14 @@ func _home_action(data: Dictionary) -> bool:
 			else: app._show_message("Look at your framed tickets. Move them after the night.")
 		"make_coffee":
 			app._show_message("Coffee is brewing.")
-		"show_item", "look_trophies":
+		"show_item":
+			var id := int(data.visual_state.get("instance_id", 0))
+			if app._is_meta_session():
+				app.meta_items.open_meta_item_interaction("meta_container", "meta:item:%d" % id if id > 0 else "", "", int(data.source_id))
+			else:
+				var item := app.meta_collection_service._owned_instance(id)
+				app._show_message("Put an item here after the night." if item.is_empty() else str(CollectionItemResolver.new().resolve_run_item(item).display_name))
+		"look_trophies":
 			app._show_message(data.short_description)
 		_:
 			return false

@@ -332,6 +332,44 @@ static func place_container(run: RunState, item_id: String, display_name: String
 	return {"ok": true, "message": message, "container_id": container_id}
 
 
+# The run owns the resolved items. Keep their complete record, including
+# rolled effects and identity, separate from the persistent collection.
+static func transfer(run: RunState, service: MetaCollectionService, index: int, taking: bool) -> Dictionary:
+	if not run.is_current_home_environment() or not run.home_state.get("owned", false):
+		return {"ok": false, "message": "This isn’t your place."}
+	var stored: Array = run.home_state.get("storage", [])
+	var source := stored if taking else run.inventory
+	if index < 0 or index >= source.size():
+		return {"ok": false, "message": "Choose an item."}
+	var item: Variant = source[index]
+	var id := RunState._inventory_item_id(item)
+	if taking:
+		if run.inventory.has(item): return {"ok": false, "message": "Already carrying one."}
+		var grant := RunState.ItemGrants.grant(run, item, "pickup")
+		if not grant.ok: return grant
+		stored.remove_at(index)
+	else:
+		var used := stored_space(run, service)
+		if used + RunState.ItemGrants.CarryRules.space(item) > service.storage_slots():
+			return {"ok": false, "message": "No room at Home."}
+		if RunState.ItemGrants.CarryRules.space(item) == 0:
+			return {"ok": false, "message": "This stays with you and takes no space."}
+		stored.append(item)
+		run.inventory.remove_at(index)
+		if run.active_item_id == id: run.active_item_id = ""
+	run.home_state.storage = stored
+	run.invalidate_inventory_effect_cache()
+	return {"ok": true, "message": "Taken." if taking else "Stored."}
+
+
+static func stored_space(run: RunState, service: MetaCollectionService) -> int:
+	var used := RunState.ItemGrants.CarryRules.count(run.home_state.get("storage", []))
+	var packed: Array = run.challenge_modifiers().get("meta_collection_carried_instance_ids", [])
+	for item in service.presentation_snapshot().owned_instances:
+		if not packed.has(int(item.instance_id)): used += service._space(item)
+	return used
+
+
 static func store_item(run: RunState, container_id: String, item_id: String) -> Dictionary:
 	var clean_container_id := container_id.strip_edges()
 	var clean_item_id := item_id.strip_edges()

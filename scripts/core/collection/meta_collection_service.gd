@@ -774,8 +774,8 @@ func open_bag(instance_id: int) -> Dictionary:
 		_rebuild_owned_instance_index()
 		return {"ok": true, "bag": bag, "tickets": prints, "discoveries": discoveries, "definition": {"display_name": TicketCollection.wrapper_name(bag), "tier": "blue"}, "message": "\n".join(names)}
 	var child_count := int(TicketCollection.PRODUCTS.get(product, {}).get("packs", 0))
-	if child_count == 0 and not can_accept_owned_instance():
-		return {"ok": false, "message": "No room for another collection item."}
+	if not can_accept_owned_instance():
+		return {"ok": false, "message": "No room at Home."}
 	var resolver := _collection_resolver()
 	var rng := _meta_rng()
 	var contents := TicketCollection.roll_contents(bag,resolver,rng)
@@ -1501,7 +1501,7 @@ func arm_sal_shelf_purchase(slot_index: int) -> Dictionary:
 	if not bool(quote.get("ok", false)):
 		return quote
 	if not can_accept_owned_instance():
-		return {"ok": false, "message": "No room for another collection item."}
+		return {"ok": false, "message": "No room at Home."}
 	var price := int(quote.get("asking_price", 0))
 	if int(_store.get("gold_balance", 0)) < price:
 		return {"ok": false, "message": "Not enough gold for that shelf item.", "asking_price": price}
@@ -1536,7 +1536,7 @@ func confirm_sal_shelf_purchase(token: String) -> Dictionary:
 		_store["sal_resale"] = resale
 		return {"ok": false, "message": "That shelf listing changed before confirmation."}
 	if not can_accept_owned_instance():
-		return {"ok": false, "message": "No room for another collection item."}
+		return {"ok": false, "message": "No room at Home."}
 	var price := int(quote.get("asking_price", 0))
 	var gold := int(_store.get("gold_balance", 0))
 	if gold < price:
@@ -1759,6 +1759,7 @@ func confirm_sale(token: String) -> Dictionary:
 
 func arm_trade_up(instance_ids: Array) -> Dictionary:
 	_ensure_store_ready()
+	if not can_accept_owned_instance(): return {"ok": false, "message": "No room at Home."}
 	if not trade_up_unlocked():
 		return {"ok": false, "message": "Trade-ups unlock with an apartment or house."}
 	var ids: Array = []
@@ -1773,6 +1774,7 @@ func arm_trade_up(instance_ids: Array) -> Dictionary:
 	var collection_id := ""
 	var tier := ""
 	for id in ids:
+		if _store.shown.values().has(id): return {"ok": false, "message": "Put that display item away first."}
 		if item_leases.has(id):
 			return {"ok": false, "message": AWAY_MESSAGE}
 		var instance := _owned_instance(id)
@@ -1816,6 +1818,7 @@ func confirm_trade_up(token: String) -> Dictionary:
 	var resolver: Variant = _collection_resolver()
 	var inputs: Array = []
 	for id_value in ids:
+		if _store.shown.values().has(int(id_value)) or not can_accept_owned_instance(): return {"ok": false, "message": "Check storage before trading."}
 		if item_leases.has(int(id_value)):
 			_store["pending_trade_up"] = {}
 			return {"ok": false, "message": AWAY_MESSAGE}
@@ -1868,6 +1871,7 @@ func owned_instances() -> Array:
 
 
 func remove_instance(instance_id: int) -> bool:
+	_clear_display(instance_id)
 	_ensure_store_ready()
 	var instances := JsonCoerceScript._copy_array(_store.get("owned_instances", []))
 	var next_instances: Array = []

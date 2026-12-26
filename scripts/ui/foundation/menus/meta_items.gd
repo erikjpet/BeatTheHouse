@@ -1,5 +1,9 @@
 extends RefCounted
 
+const StorageModel := preload("res://scripts/ui/home/storage_model.gd")
+var display_slot := -1
+var storage_message := ""
+
 const ItemText := preload("res://scripts/core/items/item_text.gd")
 
 const TUTORIAL_META_HOME_CHALLENGE_ID := "tutorial_meta_home_handoff"
@@ -489,7 +493,7 @@ func _toggle_meta_item_pack(instance_id: int, should_pack: bool) -> void:
 	app._refresh()
 
 
-func open_meta_item_interaction(mode: String, focus_key: String = "", container_id: String = "") -> void:
+func open_meta_item_interaction(mode: String, focus_key: String = "", container_id: String = "", display := -1) -> void:
 	if app.meta_item_interaction_screen == null or app.meta_collection_service == null:
 		return
 	app.popup_choices.hide_event_choice_popup()
@@ -498,6 +502,8 @@ func open_meta_item_interaction(mode: String, focus_key: String = "", container_
 	app.inventory_ui.hide_run_journal_popup()
 	app.city_travel.hide_world_map_overlay()
 	meta_item_interaction_mode = mode
+	display_slot = display
+	storage_message = ""
 	if not focus_key.strip_edges().is_empty():
 		app.selected_meta_item_key = focus_key.strip_edges()
 	var model: Dictionary = _meta_item_model()
@@ -521,6 +527,8 @@ func refresh_meta_item_interaction() -> void:
 
 
 func _meta_item_model() -> Dictionary:
+	if meta_item_interaction_mode == "meta_container":
+		return StorageModel.build(app, app.selected_meta_item_key, display_slot, storage_message)
 	return app.MetaItemInteractionViewModelScript.build(app.meta_collection_service, meta_item_interaction_mode, app.selected_meta_item_key, app.meta_trade_selected_instance_ids)
 
 
@@ -541,6 +549,9 @@ func close_meta_item_interaction() -> void:
 
 
 func on_meta_item_action_requested(action_id: String, payload: Dictionary) -> void:
+	if action_id in ["move", "display", "night", "legacy", "choose", "swap"]:
+		_storage_action(action_id, payload)
+		return
 	match action_id:
 		"pack":
 			_toggle_meta_item_pack(int(payload.get("instance_id", 0)), true)
@@ -554,6 +565,35 @@ func on_meta_item_action_requested(action_id: String, payload: Dictionary) -> vo
 			_toggle_meta_trade_selection(int(payload.get("instance_id", 0)))
 		"arm_trade":
 			_arm_meta_trade_up(FoundationMain.JsonCoerceScript._copy_array(payload.get("instance_ids", [])))
+
+
+func _storage_action(action: String, args: Dictionary) -> void:
+	var service := app.meta_collection_service
+	var result := {}
+	if app._is_meta_session():
+		_refresh_item_leases()
+		match action:
+			"choose": result = service.choose_container(args.id)
+			"display": result = service.put_on_show(args.slot, args.id)
+			"move": result = service.pack_instance(args.id) if args.taking else service.unpack_instance(args.id)
+			_: return
+		if result.ok:
+			if not app.store_saves.save_collection_or_reload():
+				result.message = "Couldn’t save. Your things stayed where they were."
+			apply_meta_environment(FoundationMain.META_LOCATION_HOME)
+	else:
+		match action:
+			"night": result = RunState.HomeManagement.transfer(app.run_state, service, args.index, args.taking)
+			"swap": result = RunState.ItemGrants.CarryRules.swap(app.run_state, args.index)
+			"legacy": result = RunState.HomeManagement.retrieve_item(app.run_state, args.container, args.id)
+			_: return
+		if result.ok:
+			app.selected_meta_item_key = ""
+			app.autosaves.save_run("Autosaved.")
+	storage_message = result.message
+	app._show_message(result.message)
+	refresh_meta_item_interaction()
+	app._refresh()
 
 
 func _toggle_meta_trade_selection(instance_id: int) -> void:

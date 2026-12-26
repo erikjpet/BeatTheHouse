@@ -1,6 +1,9 @@
 class_name MetaItemInteractionScreen
 extends Control
 
+const StorageView := preload("res://scripts/ui/home/storage_view.gd")
+var storage := StorageView.new()
+
 const ItemIconArt := preload("res://scripts/ui/collection/item_icon_art.gd")
 
 
@@ -58,7 +61,7 @@ func open(model: Dictionary) -> void:
 	move_to_front()
 	if modal_focus_scope != null:
 		modal_focus_scope.call("push_scope", self, _close_button)
-	if not selected_key().is_empty():
+	if not storage.visible and not selected_key().is_empty():
 		_surface.focus_selection(selected_key(), false)
 	else:
 		_close_button.grab_focus()
@@ -72,8 +75,14 @@ func update_model(model: Dictionary) -> void:
 	_model = model.duplicate(true)
 	_title_label.text = str(_model.get("title", "Inventory"))
 	_summary_label.text = str(_model.get("summary", ""))
-	_apply_search()
-	_render_detail()
+	storage.visible = _model.get("storage", false)
+	_body.visible = not storage.visible
+	_search_input.get_parent().visible = not storage.visible
+	if storage.visible:
+		storage.refresh(_model, _texture)
+	else:
+		_apply_search()
+		_render_detail()
 	_position_popup()
 	if visible and modal_focus_scope != null:
 		modal_focus_scope.call("refresh_scope", self, _close_button)
@@ -86,6 +95,9 @@ func close() -> void:
 		modal_focus_scope.call("pop_scope", self)
 	visible = false
 	_model = {}
+	storage.search.clear()
+	storage.filter.clear()
+	storage.data = {}
 	_search_query = ""
 	if _search_input != null:
 		_search_input.set_block_signals(true)
@@ -162,12 +174,18 @@ func _build() -> void:
 	FoundationWidgets.set_control_font_color(_title_label, VisualStyle.YELLOW)
 	header.add_child(_title_label)
 	_close_button = FoundationWidgets.button("Close", Callable(self, "_emit_close"))
+	_close_button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_close_button.custom_minimum_size = Vector2(88, FoundationWidgets.MIN_NATIVE_TOUCH_TARGET_HEIGHT)
 	header.add_child(_close_button)
 	_summary_label = FoundationWidgets.label("", 12)
 	_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	FoundationWidgets.set_control_font_color(_summary_label, VisualStyle.CYAN)
 	stack.add_child(_summary_label)
+	stack.add_child(storage)
+	storage.action_requested.connect(_emit_action)
+	storage.selected.connect(func(key):
+		_model.selected_key = key
+		selection_changed.emit(key))
 	var browser_row := HBoxContainer.new()
 	browser_row.add_theme_constant_override("separation", 8)
 	stack.add_child(browser_row)

@@ -165,6 +165,8 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 		var packed := carried_lookup.has(instance_id)
 		var packable := bool(definition.get("loadout_eligible", true))
 		var trade_visible := item_class == CollectionItemResolverScript.ITEM_CLASS_COLLECTION
+		if mode == MODE_TRADE and (meta_service.item_leases.has(instance_id) or meta_service.presentation_snapshot().shown.values().has(instance_id)):
+			trade_visible = false
 		var trade_compatible := trade_visible
 		var trade_reason := ""
 		if mode == MODE_TRADE and trade_visible and not first_trade_definition.is_empty():
