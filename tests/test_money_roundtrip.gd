@@ -756,6 +756,9 @@ func _check_blackjack_after_video_poker() -> void:
 	var ledger: Dictionary = table.get(BlackjackActionAuthority.LEDGER_KEY, {})
 	if not restored.has_pending_paid_game_resolution() or ledger.get("session") != hand or _account(restored) != _account():
 		_fail(GAME, "Continue after Video Poker lost the paid hand or changed the wallet")
+	var blackjack: GameModule = app._game_module_for_id(GAME)
+	if not bool(blackjack.coach_state(restored, restored.current_environment, {}).get("hand_active", false)):
+		_fail(GAME, "the tutorial coach could not see the restored hand held by the table")
 	app.return_to_main_menu()
 
 

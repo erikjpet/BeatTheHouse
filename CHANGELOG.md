@@ -10,6 +10,8 @@ All notable public release changes for Beat the House are recorded here.
 
 - Travel now finishes setting up the room and its audio at the curb so the fade, drop-off and walk to the door can play smoothly.
 
+- In First Night, Pal now guides you back to your Underground Blackjack table when you use Continue mid-hand.
+
 - Practice tables no longer announce closing time, so you can risk a Bar Dice prize as often as you like.
 
 - Every cheat is now something you do with your own hands, and all of them are open from the start. A dealer’s light or a camera’s neon laser sweeps the table. Move while it looks away and the cheat is clean. Get caught in it and the Heat doubles. The Pacifist challenge turns every one of them away, and X-Ray Glasses no longer see through tickets there.

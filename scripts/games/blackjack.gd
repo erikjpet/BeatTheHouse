@@ -1988,7 +1988,8 @@ func coach_state(run_state: RunState, environment: Dictionary, ui_state: Diction
 	var clicked_icons: Array = count_challenge.get("clicked_icons", []) if typeof(count_challenge.get("clicked_icons", [])) == TYPE_ARRAY else []
 	var surface_action_anchors: Array = []
 	var table := _table_state_preview(run_state, environment)
-	var hand_active := _has_dealt_hand(ui_state)
+	# Continue restores a dealt hand into the table session, not the surface UI state.
+	var hand_active := _has_dealt_hand(_normalized_session(run_state, environment, ui_state, table))
 	var hands_played := int(table.get("hands_played", 0))
 	var previous_wager := int(_copy_dict(table.get("last_result", {})).get("main_stake", 0))
 	var pending_wager := _effective_table_stake(int(ui_state.get("selected_stake", 1)), ui_state, run_state, environment)

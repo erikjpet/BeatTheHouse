@@ -804,9 +804,23 @@ func _queue_frontier_guardrail(context: Dictionary) -> void:
 			if bool(lesson.get("resume_on_surface", false)):
 				_queue_lesson(lesson, context)
 			return
-	var recovery := _recovery_lesson(frontier[0], context)
+	var recovery := _recovery_lesson(_recovery_target(frontier, context), context)
 	if not recovery.is_empty():
 		_queue_lesson(recovery, context)
+
+
+# Once the route splits, both branches stay on the frontier. Point back to the
+# branch in the current room, such as a hand restored by Continue, before an
+# untaken branch elsewhere.
+func _recovery_target(frontier: Array, context: Dictionary) -> Dictionary:
+	var current_environment := str(context.get("environment_archetype", "")).strip_edges()
+	if not current_environment.is_empty():
+		for lesson_value in frontier:
+			var lesson: Dictionary = lesson_value
+			var trigger := _dict(lesson.get("trigger", {}))
+			if str(trigger.get("environment_archetype", "")).strip_edges() == current_environment:
+				return lesson
+	return frontier[0]
 
 
 func _queue_lesson(lesson: Dictionary, context: Dictionary) -> void:
