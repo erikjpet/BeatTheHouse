@@ -1895,7 +1895,7 @@ func _starts_at_home(run: RunState, archetype: Dictionary) -> bool:
 	if archetype.get("kind") == "home":
 		return true
 	# A street venue is also a home only when it is this run's starting node.
-	return run.home_state.is_empty() and archetype.has("home_profile") \
+	return not run.home_state.has("home_node_id") and archetype.has("home_profile") \
 		and run.selected_home_archetype_id() == archetype.get("id") and run.challenge_modifiers().get("owned", false)
 
 
@@ -1918,7 +1918,7 @@ func _apply_home_profile(run_state: RunState, environment_data: Dictionary, arch
 	environment_data["home_profile"] = profile.duplicate(true)
 	if archetype.get("kind") == "home":
 		environment_data["item_offers"] = starting_item_offers
-	environment_data["home_containers"] = containers
+	environment_data["home_containers"] = containers if archetype.get("kind") == "home" else []
 	environment_data["home_container_index"] = containers.size()
 	environment_data["home_lost"] = false
 

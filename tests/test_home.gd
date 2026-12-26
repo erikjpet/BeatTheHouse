@@ -32,7 +32,7 @@ func _owned_homes(library: ContentLibrary) -> void:
 		var modifiers := service.normal_run_start_modifiers()
 		modifiers.owned = true
 		var run := RunState.new()
-		run.start_new("HOME", {"modifiers": modifiers})
+		run.start_new("HOME", {"mode": "standard", "modifiers": modifiers})
 		run.begin_act(1)
 		RunGenerator.new(library).next_environment(run)
 		check(run.bankroll == 100 and run.home_state.get("owned", false), "Wrong start at " + tier)
@@ -69,7 +69,7 @@ func _away() -> void:
 	service.pack_instance(item.instance_id)
 	var sale := service.arm_sale("item", item.instance_id)
 	var saved := RunState.new()
-	saved.start_new("AWAY", {"modifiers": service.normal_run_start_modifiers()})
+	saved.start_new("AWAY", {"mode": "standard", "modifiers": service.normal_run_start_modifiers()})
 	service.bind_saved_run(saved)
 	check(not service.confirm_sale(sale.token).ok and not service.pack_instance(item.instance_id).ok, "Sold or repacked a borrowed item")
 	service.bind_saved_run(null)
