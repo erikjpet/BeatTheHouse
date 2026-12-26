@@ -1,6 +1,8 @@
 class_name RunActionService
 extends RefCounted
 
+const ItemText := preload("res://scripts/core/items/item_text.gd")
+
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 const IoResultScript := preload("res://scripts/core/io_result.gd")
 const KeysScript := preload("res://scripts/core/keys.gd")
@@ -82,15 +84,16 @@ func item_offer_view_list(selected_item_id: String = "") -> Array:
 		var game_affinity := AttributeBadgesScript.item_game_affinity_id(item_context)
 		var addition_count := _effect_addition_count(item_definition.get("effect", {}))
 		var eligibility := runtime_item_purchase_eligibility(item_id)
+		var words := ItemText.describe(item_context, {"name": display_name, "summary": _item_purpose_summary(item_definition)})
 		offers.append({
 			"id": item_id,
-			"display_name": display_name,
+			"display_name": words.name,
 			"price": price,
 			"currency": "cash",
 			"pickup": pickup,
 			"action_label": "Pick Up" if pickup else "Buy",
 			"description": str(item_definition.get("description", "")),
-			"purpose_summary": _item_purpose_summary(item_definition),
+			"purpose_summary": words.summary,
 			"effect": item_definition.get("effect", {}),
 			"asset_path": str(item_definition.get("asset_path", "")),
 			"icon_key": str(item_definition.get("icon_key", item_id)),
@@ -98,7 +101,7 @@ func item_offer_view_list(selected_item_id: String = "") -> Array:
 			"surface": str(item_definition.get("surface", "counter")),
 			"effect_summary": "",
 			"addition_count": addition_count,
-			"attribute_badges": AttributeBadgesScript.for_item(item_context),
+			"attribute_badges": words.badges,
 			"game_affinity": game_affinity,
 			"game_affinity_label": AttributeBadgesScript.item_game_affinity_label(item_context),
 			"affordable": run_state.bankroll >= price,
@@ -262,14 +265,15 @@ func cage_gift_shop_offer_view_list() -> Array:
 		var item_context := definition.duplicate(true)
 		item_context["price"] = price
 		var eligibility := runtime_item_purchase_eligibility(item_id)
+		var words := ItemText.describe(item_context, {"summary": _item_purpose_summary(definition)})
 		result.append({
 			"id": item_id,
 			"item_id": item_id,
 			"object_id": "cage_gift_item:%d" % stock_index,
 			"layout_index": stock_index,
-			"display_name": str(definition.get("display_name", item_id)),
+			"display_name": words.name,
 			"description": str(definition.get("description", "")),
-			"purpose_summary": _item_purpose_summary(definition),
+			"purpose_summary": words.summary,
 			"effect": definition.get("effect", {}),
 			"icon_key": str(definition.get("icon_key", item_id)),
 			"asset_path": str(definition.get("asset_path", "")),
@@ -277,7 +281,7 @@ func cage_gift_shop_offer_view_list() -> Array:
 			"surface": "shelf",
 			"effect_summary": "",
 			"addition_count": _effect_addition_count(definition.get("effect", {})),
-			"attribute_badges": AttributeBadgesScript.for_item(item_context),
+			"attribute_badges": words.badges,
 			"game_affinity": AttributeBadgesScript.item_game_affinity_id(item_context),
 			"game_affinity_label": AttributeBadgesScript.item_game_affinity_label(item_context),
 			"price": price,
@@ -572,9 +576,10 @@ func _inventory_item_detail(item_id: String, selected_id_override: String, runti
 		use_instructions = str(card_help.get("use_instructions", ""))
 	if inventory_effect_summary.is_empty():
 		inventory_effect_summary = ". ".join(inventory_effect_lines)
+	var words := ItemText.describe(item_context, {"lines": inventory_effect_lines, "summary": inventory_effect_summary})
 	var detail := {
 		"id": item_id,
-		"display_name": str(definition.get("display_name", item_id.capitalize())),
+		"display_name": words.name,
 		"description": str(definition.get("description", "")),
 		"item_type": item_class,
 		"item_class": item_class,
@@ -583,13 +588,13 @@ func _inventory_item_detail(item_id: String, selected_id_override: String, runti
 		"sellable": sellable,
 		"sale_price": sale_price,
 		"sale_breakdown": sale_breakdown,
-		"effect_summary": inventory_effect_summary,
-		"effect_lines": inventory_effect_lines,
+		"effect_summary": words.summary,
+		"effect_lines": words.lines,
 		"use_instructions": use_instructions,
 		"synergy_lines": _inventory_synergy_lines(effect),
 		"effect": effect.duplicate(true),
 		"behavior_summary": _inventory_behavior_summary(item_class, is_active, item_id == selected_id),
-		"attribute_badges": AttributeBadgesScript.for_item(item_context),
+		"attribute_badges": words.badges,
 		"asset_path": str(definition.get("asset_path", "")),
 		"icon_key": str(definition.get("icon_key", item_id)),
 		"active_item": is_active,
@@ -1356,6 +1361,7 @@ func purchase_item_result(effect_result: Dictionary, item_definition: Dictionary
 	result["item_id"] = item_id
 	result["item_effect_id"] = item_id
 	result["action_id"] = "buy_item"
+	result["pickup"] = pickup
 	result["item_game_affinity"] = game_affinity
 	result["item_affinity_nudge"] = affinity_nudge
 	if JsonCoerceScript._string_array(run_state.current_environment.get("game_ids", [])).has(game_affinity):
