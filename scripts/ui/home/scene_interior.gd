@@ -84,7 +84,7 @@ func fixture_at(point: Vector2) -> String:
 func update_view(host, pointer: Vector2) -> void:
 	hovered_fixture = fixture_at(pointer)
 	for key in IDS:
-		var node := scene.get_node_or_null("Block" + str(key)) as Polygon2D
+		var node := scene.get_node_or_null("Block" + str(key)) as CanvasItem
 		if node == null: continue
 		var selected: bool = IDS[key] == host.selected_object_id
 		node.modulate = Color("f0cc90") if selected else Color.WHITE
@@ -97,8 +97,9 @@ func interact(point: Vector2, _touch: bool) -> bool:
 	if key.ends_with("Door"):
 		room_requested.emit(key.trim_suffix("Door").capitalize())
 	else:
-		var node := scene.get_node_or_null("Block" + key) as Polygon2D
-		if node != null: node.color = Color("d6d6d6") if node.color.r < 0.6 else Color("666666")
+		var node := scene.get_node_or_null("Block" + key) as CanvasItem
+		if node != null:
+		node.modulate = Color(1.6, 1.6, 1.6) if node.modulate == Color.WHITE else Color.WHITE
 	return true
 
 
