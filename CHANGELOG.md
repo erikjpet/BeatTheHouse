@@ -8,6 +8,8 @@ All notable public release changes for Beat the House are recorded here.
 - Spin stays lit during Auto. Slots now announce the bonus and what you won, with time to read the award before Buffalo starts spinning again.
 - Press Spin again to Nudge when the bell rings. Timed actions in Pinball, Roulette, Bar Dice, Craps, Video Poker and the Claw Machine also work from the button you started on.
 
+- Tapping to confirm an item on Web no longer causes a console error when the popup closes.
+
 - Travel now finishes setting up the room and its audio at the curb so the fade, drop-off and walk to the door can play smoothly.
 
 - In First Night, Pal now guides you back to your Underground Blackjack table when you use Continue mid-hand.
