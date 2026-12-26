@@ -1200,7 +1200,12 @@ static func apply_result(run_state: RunState, result: Dictionary, rng: RngStream
 		if typeof(debt_change) == TYPE_DICTIONARY:
 			run_state.add_debt(debt_change)
 	for item_id in deltas.get("inventory_add", []):
-		run_state.add_item(str(item_id))
+		var reason := "prize" if result.has("game_id") else "story"
+		if result.get("action_id") == "buy_item" and item_id == result.get("item_id"):
+			reason = "pickup" if result.get("pickup", false) else "purchase"
+		elif result.get("action_id") == "repair_item":
+			reason = "returned"
+		RunState.ItemGrants.grant(run_state, item_id, reason)
 	for item_id in deltas.get("inventory_remove", []):
 		run_state.remove_item(str(item_id))
 	for bag_marker_value in deltas.get("pending_bags", []):

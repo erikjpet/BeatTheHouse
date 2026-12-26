@@ -340,6 +340,6 @@ static func _on_crew_path(run: RunState) -> bool:
 
 static func sync_inventory_marker(run: RunState) -> void:
 	if run.numbers_state != null and run.numbers_state.open_slip_count() > 0:
-		run.add_item("numbers_slips")
+		RunState.ItemGrants.grant(run, "numbers_slips", "story")
 	else:
 		run.remove_item("numbers_slips")

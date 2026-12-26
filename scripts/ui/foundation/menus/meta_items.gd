@@ -1,5 +1,7 @@
 extends RefCounted
 
+const ItemText := preload("res://scripts/core/items/item_text.gd")
+
 const TUTORIAL_META_HOME_CHALLENGE_ID := "tutorial_meta_home_handoff"
 const ProfileInventoryScript := preload("res://scripts/core/collection/profile_inventory.gd")
 const CollectionItemResolverScript := preload("res://scripts/core/collection/collection_item_resolver.gd")
@@ -398,7 +400,7 @@ func open_meta_sal_shelf(slot_index: int) -> void:
 	elif mode == FoundationMain.MetaCollectionServiceScript.LISTING_MODE_MOCKING_RELIST:
 		policy = "Sal's relist: ceil(quote × 10)."
 	var summary := "%s · %s · %s\nPotency %.2f%% · Condition %.2f%% · Resonance %.2f%% · Usage %.2f%%\nRarity contributions P %.4f · C %.4f · R %.4f · U %.4f\nRarity multiplier %.6fx · Pawn quote %d gold\n%s\nAsking price %d gold · You have %d gold" % [
-		str(row.get("display_name", "Collection Item")),
+		ItemText.describe(row).name,
 		str(row.get("collection_display_name", "Collection")),
 		str(row.get("tier", "")).capitalize(),
 		float(floats.get("potency", item.get("potency", 0.0))) * 100.0,

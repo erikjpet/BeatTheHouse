@@ -1,6 +1,8 @@
 class_name MetaSessionController
 extends RefCounted
 
+const ItemText := preload("res://scripts/core/items/item_text.gd")
+
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 
@@ -174,7 +176,7 @@ func collection_reveal_text(result: Dictionary) -> String:
 	]
 	return "Opened %s: %s, %s, %s. %s" % [
 		str(bag.get("display_name", "Collection Bag")),
-		str(definition.get("display_name", "Collection Item")),
+		ItemText.describe(definition).name,
 		tier,
 		condition,
 		floats,

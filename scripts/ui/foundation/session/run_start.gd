@@ -155,13 +155,7 @@ func apply_meta_collection_loadout_to_run(target: RunState) -> void:
 		var item_id := str(item.get("id", "")).strip_edges()
 		if item_id.is_empty():
 			continue
-		if item.get("meta_collection", {}).get("item_class") == CollectionItemResolver.ITEM_CLASS_KEEPSAKE:
-			if item_id == "creased_luck_card" and not target.carries_item(item_id):
-				target.change_baseline_luck(int(item.get("effect", {}).get("baseline_luck_delta", 0)))
-			target.add_item(item_id)
-		elif not target.inventory.has(item):
-			target.inventory.append(item.duplicate(true))
-	target.invalidate_inventory_effect_cache()
+		RunState.ItemGrants.grant(target, item, "from_home")
 
 
 func reset_run_runtime() -> void:

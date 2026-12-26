@@ -1,6 +1,8 @@
 class_name MetaItemInteractionViewModel
 extends RefCounted
 
+const ItemText := preload("res://scripts/core/items/item_text.gd")
+
 const JsonCoerceScript := preload("res://scripts/core/json_coerce.gd")
 
 const CollectionItemResolverScript := preload("res://scripts/core/collection/collection_item_resolver.gd")
@@ -195,6 +197,11 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			var card_help: Dictionary = resolver.players_card_help()
 			exact_effect_lines = card_help.get("effect_lines", [])
 			use_instructions = str(card_help.get("use_instructions", ""))
+		var words := ItemText.describe(presentation_definition, {
+			"lines": exact_effect_lines,
+			"summary": ". ".join(exact_effect_lines),
+			"badges": _cached_attribute_badges(presentation_definition, mode, int(instance.get("itemdef_id", -1)), item_class, int(quote.get("price", 0))),
+		})
 		var item_disabled_reason := trade_reason
 		if mode == MODE_CONTAINER and not packable:
 			item_disabled_reason = "This meta-only item stays in home storage."
@@ -203,10 +210,10 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 			"instance_id": instance_id,
 			"itemdef_id": int(instance.get("itemdef_id", -1)),
 			"selection_key": selection_key,
-			"display_name": str(definition.get("display_name", "Collection Item")),
+			"display_name": words.name,
 			"description": presentation_description,
-			"effect_summary": ". ".join(exact_effect_lines),
-			"effect_lines": exact_effect_lines,
+			"effect_summary": words.summary,
+			"effect_lines": words.lines,
 			"use_instructions": use_instructions,
 			"effect": exact_effect.duplicate(true),
 			"collection_display_name": str(collection.get("display_name", "Grand Casino Rewards" if item_class != CollectionItemResolverScript.ITEM_CLASS_COLLECTION else "Collection")),
@@ -232,7 +239,7 @@ static func _owned_item_models(meta_service: Variant, resolver: Variant, owned: 
 				"resonance": clampf(float(instance.get("resonance", 0.0)), 0.0, 1.0),
 				"usage": clampf(float(instance.get("usage", 0.0)), 0.0, 1.0),
 			},
-			"attribute_badges": _cached_attribute_badges(presentation_definition, mode, int(instance.get("itemdef_id", -1)), item_class, int(quote.get("price", 0))),
+			"attribute_badges": words.badges,
 			"sale_eligible": bool(quote.get("ok", false)),
 			"sale_price": int(quote.get("price", 0)),
 			"sale_breakdown": quote.duplicate(true),

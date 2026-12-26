@@ -954,7 +954,7 @@ func _next_world_environment_steps(run_state: RunState, target_archetype_id: Str
 	if not had_source and not run_state.is_tutorial_run():
 		var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/crystal_ball/config.json"))
 		if bool(config.get("start_with_crystal_ball", false)):
-			run_state.add_item("crystal_ball")
+			RunState.ItemGrants.grant(run_state, "crystal_ball", "story")
 	if initialized_tutorial_map:
 		run_state.set_world_map(_apply_tutorial_initial_map_targets(run_state.world_map, run_state))
 	run_state.save_rng(rng)

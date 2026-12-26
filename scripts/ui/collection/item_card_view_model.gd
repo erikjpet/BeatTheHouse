@@ -1,11 +1,14 @@
 class_name ItemCardViewModel
 extends RefCounted
 
+const ItemText := preload("res://scripts/core/items/item_text.gd")
+
 const AttributeBadgesScript := preload("res://scripts/core/attribute_badges.gd")
 
 
 static func build(item: Dictionary, compact_badge_limit: int = 4) -> Dictionary:
-	var badges := detail_badges(item)
+	var words := ItemText.describe(item)
+	var badges := AttributeBadgesScript.for_object_overlay(words.badges)
 	var compact_badges: Array = []
 	for badge_value in badges:
 		if compact_badges.size() >= maxi(0, compact_badge_limit):
@@ -13,13 +16,13 @@ static func build(item: Dictionary, compact_badge_limit: int = 4) -> Dictionary:
 		compact_badges.append((badge_value as Dictionary).duplicate(true))
 	var count := stack_count(item)
 	var flavor := _one_line(str(item.get("description", item.get("flavor", ""))))
-	var effect_text := _one_line(str(item.get("effect_summary", "")))
+	var effect_text := _one_line(words.summary)
 	var usage_text := _one_line(str(item.get("use_instructions", item.get("behavior_summary", ""))))
 	var description := effect_text if not effect_text.is_empty() else flavor
 	var item_class := str(item.get("item_class", item.get("class", item.get("item_type", "item")))).strip_edges()
 	var affinity := AttributeBadgesScript.item_game_affinity_label(item)
 	return {
-		"display_name": str(item.get("display_name", item.get("id", "Item"))).strip_edges(),
+		"display_name": words.name,
 		"description": description,
 		"effect_text": effect_text,
 		"usage_text": usage_text,
@@ -35,10 +38,7 @@ static func build(item: Dictionary, compact_badge_limit: int = 4) -> Dictionary:
 
 
 static func detail_badges(item: Dictionary) -> Array:
-	var source: Array = item.get("attribute_badges", []) if typeof(item.get("attribute_badges", [])) == TYPE_ARRAY else []
-	if source.is_empty():
-		source = AttributeBadgesScript.for_item(item)
-	return AttributeBadgesScript.for_object_overlay(source)
+	return AttributeBadgesScript.for_object_overlay(ItemText.describe(item).badges)
 
 
 static func stack_count(item: Dictionary) -> int:

@@ -375,7 +375,7 @@ static func retrieve_item(run: RunState, container_id: String, item_id: String) 
 	stored_items.erase(clean_item_id)
 	container["items"] = stored_items
 	containers[index] = container
-	run.add_item(clean_item_id)
+	RunState.ItemGrants.grant(run, clean_item_id, "pickup")
 	_set_current_home_containers(run, containers)
 	var message := "Took %s from %s." % [clean_item_id.replace("_", " ").capitalize(), str(container.get("display_name", "Container"))]
 	return {"ok": true, "message": message, "container_id": clean_container_id, "item_id": clean_item_id}

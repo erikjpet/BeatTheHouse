@@ -3848,7 +3848,7 @@ func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) 
 		return
 	if game_id == "slot":
 		const SANDWICH := "cumquat_sandwich"
-		run_state.add_item(SANDWICH)
+		RunState.ItemGrants.grant(run_state, SANDWICH, "story")
 		run_state.set_active_item(SANDWICH)
 		return
 	if game_id == "blackjack" and run_state.narrative_flags.get("practice_duel", false):
@@ -3859,8 +3859,8 @@ func _prepare_game_test_prerequisites(game_id: String, environment: Dictionary) 
 		RunState.CasinoShowdown.begin_practice_duel(run_state)
 		return
 	if game_id == "craps" and CrapsGame.is_table_practice(environment):
-		run_state.inventory.append_array(["pocket_die_4", "pocket_die_5", "pocket_die_6"])
-		run_state.invalidate_inventory_effect_cache()
+		for die in ["pocket_die_4", "pocket_die_5", "pocket_die_6"]:
+			RunState.ItemGrants.grant(run_state, die, "story")
 		return
 	var states := JsonCoerceScript._copy_dict(environment.get("game_states", {}))
 	var table := JsonCoerceScript._copy_dict(states.get(game_id, {}))

@@ -1,6 +1,8 @@
 class_name ItemFoundPopup
 extends Control
 
+const ItemText := preload("res://scripts/core/items/item_text.gd")
+
 signal display_started(item_id: String)
 signal display_finished
 
@@ -163,7 +165,7 @@ func _show_next_item() -> void:
 	var queued: Dictionary = pending_items.pop_front()
 	current_item = (queued.get("item", {}) as Dictionary).duplicate(true)
 	var item_id := str(current_item.get("id", "")).strip_edges()
-	var display_name := str(current_item.get("display_name", item_id.replace("_", " ").capitalize())).strip_edges()
+	var display_name := str(ItemText.describe(current_item).name)
 	current_item["id"] = item_id
 	current_item["display_name"] = display_name
 	item_icon.texture = queued.get("texture") as Texture2D
