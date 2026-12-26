@@ -246,8 +246,25 @@ func _refuse_every_cheat() -> void:
 				if not app.last_game_result.has("scratch_ticket"):
 					_fail(id, "could not buy a ticket: " + _message())
 			var seen: Array = app.last_game_result.get("scratch_xray_peeks", []) if id == "scratch_tickets" else app.game_surface_canvas.state.get("pull_tab_item_state", {}).get("xray_targets", [])
+			if id == "scratch_tickets" and allowed:
+				var heat_cost := app.run_state.suspicion_level() - heat
+				if heat_cost != 6 or seen.size() not in [2, 3]:
+					_fail(id, "X-Ray Glasses revealed %d spots for %d Heat" % [seen.size(), heat_cost])
 			if seen.is_empty() == allowed or (app.run_state.suspicion_level() > heat and not allowed):
 				_fail(id, "X-Ray Glasses with cheats %s saw %d marks and moved Heat by %d" % ["on" if allowed else "off", seen.size(), app.run_state.suspicion_level() - heat])
+			if id == "scratch_tickets":
+				app.current_game.call("advance_line", app.run_state, app.run_state.current_environment, 10.0, true, app.test_time)
+				await _click("scratch_collect_tray")
+				await _click("open_inventory_scratch")
+				var mat = app.ticket_desk.mat
+				if mat == null or mat.ids.is_empty():
+					_fail(id, "The purchased ticket never reached the scratch mat")
+					continue
+				mat._select(0)
+				var view: Dictionary = mat.surface.state
+				if view.scratch_xray_peeks != seen or not ScratchTicketsGame._ticket_is_unscratched(view.scratch_ticket):
+					_fail(id, "The mat must show exactly the purchased peeks without disturbing the foil")
+				mat._put_away()
 
 
 func _cheat_blackjack() -> void:

@@ -218,7 +218,7 @@ func surface_state(run_state: RunState, environment: Dictionary, ui_state: Dicti
 		"scratch_collection_complete": collection_complete,
 		"scratch_collection_status": "FULL SET FOUND" if collection_complete else "%d/%d PRINTS FOUND" % [discovered.size(), COLLECTION_TOTAL],
 		"scratch_held_ticket_type": "",
-		"scratch_xray_peeks": _dictionary_array(active_ticket.get("xray_peeks", [])) if result_ready else [],
+		"scratch_xray_peeks": _dictionary_array(active_ticket.get("xray_peeks", [])) if not result_ready and run_state != null and not run_state.challenge_cheat_actions_disabled() else [],
 		"scratch_fortune": str(active_ticket.get("fortune_tier", "")) if result_ready else "",
 		"scratch_penalty_shields": int(machine.get("penalty_shields_remaining", 0)),
 		"scratch_rules": "%s Winners wait for the sales counter." % _ticket_play_label(str(active_ticket.get("type_id", ""))) if not active_ticket.is_empty() else _machine_empty_rules(machine, stock),
