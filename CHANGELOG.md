@@ -4,6 +4,7 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
+- The light-blue Nudge outlines now follow the bonus tiles as they move into place on every slot machine.
 - Spin stays lit during Auto. Slots now announce the bonus and what you won, with time to read the award before Buffalo starts spinning again.
 - Press Spin again to Nudge when the bell rings. Timed actions in Pinball, Roulette, Bar Dice, Craps, Video Poker and the Claw Machine also work from the button you started on.
 
