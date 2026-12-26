@@ -375,6 +375,9 @@ func _drum(s, state: Dictionary, sig: Dictionary, col: int, motion: Dictionary, 
 		s.draw_rect(drum.grow(2),cab.rim)
 	cab.panel(s,drum,DARK,cab.tint.darkened(0.54))
 	var start := drum.position.y
+	var peek := bool(sig.get("peek",false))
+	var token := "GOLD_TOKEN" if cab.buffalo else "PINBALL"
+	var nudge_face := Rect2()
 	for row in range(rows+1):
 		var src := row+first
 		var r := Rect2(x,start+(row-(offset-first))*(h+gap),w,h)
@@ -386,12 +389,16 @@ func _drum(s, state: Dictionary, sig: Dictionary, col: int, motion: Dictionary, 
 		var source := previous if old else grid
 		var index := prior_row if old else src
 		var symbol := _visible_symbol(strips,stops,source,col,index,rows,family=="buffalo")
-		var on_strip: bool = sig.get("peek",false) and col==cols-1 and not old and index>=0
+		var on_strip := peek and col==cols-1 and not old and index>=0
 		var coin := on_strip and index==rows and (offset < float(rows-rows/2)-0.01 or phase!="settled")
 		if on_strip:
 			symbol = Token.reel_symbol(index,rows,cab.buffalo)
 		elif sig.get("hide_locks",false) and not old and index!=rows/2 and symbol in ["PINBALL","GOLD_TOKEN"]:
 			symbol = "J" if cab.buffalo else "BLANK"
+		# The incoming token travels with the last strip. The other two
+		# are already on the payline, below center on even-row cabinets.
+		if peek and not old and symbol==token and (on_strip or index==rows/2):
+			nudge_face = clip
 		var hit := show and wins.has(_cell_key(col,row))
 		# Roll the whole face around the lip. At rest each cell has
 		# exactly its full height, with no adjacent row peeking in.
@@ -412,7 +419,7 @@ func _drum(s, state: Dictionary, sig: Dictionary, col: int, motion: Dictionary, 
 		var film := Rect2(x,drum.position.y if side<0 else drum.end.y-depth,w,depth)
 		cab.panel(s,film,shade if side<0 else Color(DARK,0.0),shade if side>0 else Color(DARK,0.0))
 	if sig.get("listen",false) or not sig.get("nudge_result",{}).is_empty():
-		Nudge.drum_lights(s,cab,sig,drum,h,cols-1-col)
+		Nudge.drum_lights(s,cab,sig,drum,nudge_face,cols-1-col)
 	elif phase=="tease_slow_roll":
 		s.draw_rect(drum,GOLD,false,3)
 	s.draw_rect(Rect2(x+1,drum.position.y+2,2,drum.size.y-4),Color(WHITE,0.22))

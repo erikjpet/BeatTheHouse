@@ -4,11 +4,12 @@ All notable public release changes for Beat the House are recorded here.
 
 ## Unreleased
 
-- X-Ray Glasses now show the selected symbols through the foil on the scratch mat. The ticket stays unscratched.
-- Tapping to confirm an item on Web no longer causes a console error when the popup closes.
-
+- The light-blue Nudge outlines now follow the bonus tiles as they move into place on every slot machine.
 - Spin stays lit during Auto. Slots now announce the bonus and what you won, with time to read the award before Buffalo starts spinning again.
 - Press Spin again to Nudge when the bell rings. Timed actions in Pinball, Roulette, Bar Dice, Craps, Video Poker and the Claw Machine also work from the button you started on.
+
+- X-Ray Glasses now show the selected symbols through the foil on the scratch mat. The ticket stays unscratched.
+- Tapping to confirm an item on Web no longer causes a console error when the popup closes.
 
 - Travel now finishes setting up the room and its audio at the curb so the fade, drop-off and walk to the door can play smoothly.
 
