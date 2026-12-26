@@ -23,6 +23,7 @@ func _run() -> void:
 	_check_cashless_cage_redemption(library, failures)
 	_check_count_keeps_its_live_table(library, failures)
 	_check_peek_lesson(library, failures)
+	_check_split_route_recovery(library, failures)
 	_check_scene_souvenir_luck(library, failures)
 	_check_scenario_dispatch(failures)
 	_check_shelter_signage(library, failures)
@@ -47,6 +48,24 @@ func _run() -> void:
 	for failure in failures:
 		push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_split_route_recovery(library: ContentLibrary, failures: Array[String]) -> void:
+	# Continue during the first Underground hand leaves the untaken Gas Station branch open.
+	var coach := CoachOverlay.new()
+	coach.set_lessons(library.tutorial_lessons)
+	for lesson: Dictionary in library.tutorial_lessons:
+		coach.seen[str(lesson.get("id", ""))] = true
+		if lesson.get("id") == "tutorial_route_choice":
+			break
+	coach.seen["tutorial_underground_table"] = true
+	coach.seen["tutorial_blackjack_clean_deal"] = true
+	coach._queue_frontier_guardrail({"screen": "ENVIRONMENT", "environment_archetype": "small_underground_casino", "run": {"tutorial": true}})
+	var queued: Dictionary = coach.queued_lessons[0].get("lesson", {}) if not coach.queued_lessons.is_empty() else {}
+	if queued.get("recovery_target_lesson_id") != "tutorial_blackjack_clean_finish" \
+			or queued.get("anchor", {}).get("id") != "game:blackjack":
+		failures.append("Continue in the Underground pointed the tutorial at %s instead of the Blackjack hand." % queued.get("id", "nothing"))
+	coach.free()
 
 
 func _check_peek_lesson(library: ContentLibrary, failures: Array[String]) -> void:

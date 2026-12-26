@@ -8,14 +8,16 @@ All notable public release changes for Beat the House are recorded here.
 - Spin stays lit during Auto. Slots now announce the bonus and what you won, with time to read the award before Buffalo starts spinning again.
 - Press Spin again to Nudge when the bell rings. Timed actions in Pinball, Roulette, Bar Dice, Craps, Video Poker and the Claw Machine also work from the button you started on.
 
-- X-Ray Glasses now show the selected symbols through the foil on the scratch mat. The ticket stays unscratched.
 - Tapping to confirm an item on Web no longer causes a console error when the popup closes.
 
 - Travel now finishes setting up the room and its audio at the curb so the fade, drop-off and walk to the door can play smoothly.
 
+- In First Night, Pal now guides you back to your Underground Blackjack table when you use Continue mid-hand.
+
 - Practice tables no longer announce closing time, so you can risk a Bar Dice prize as often as you like.
 
 - Every cheat is now something you do with your own hands, and all of them are open from the start. A dealer’s light or a camera’s neon laser sweeps the table. Move while it looks away and the cheat is clean. Get caught in it and the Heat doubles. The Pacifist challenge turns every one of them away, and X-Ray Glasses no longer see through tickets there.
+- With cheats allowed, X-Ray Glasses now reveal two or three symbols on a scratch ticket for 6 Heat.
 - Your bet sits on the felt with arrows beside it. Set it before the deal, then slip chips on or off in Blackjack while the dealer looks away. The count shows how your bet should move.
 - Card tables shuffle where you can see it. Nick a high card in Baccarat or Back-Room Hold’em and you will know its back in the shoe, in the shuffle and in someone else’s hand. In Baccarat, follow the last hands through the packs and cut them to the front.
 - Roulette has three moves. Tap the ball past the marker to narrow where it lands, bump the wheel before it drops, or slide a chip onto the winner while the croupier reads it.
