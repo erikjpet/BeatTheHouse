@@ -4,6 +4,7 @@ extends Control
 # next step waits for the player to open their first sealed bag, then leave.
 var app: FoundationMain
 var stage := ""
+var target := ""
 var frame := Panel.new()
 var strip := PanelContainer.new()
 var words := Label.new()
@@ -34,7 +35,19 @@ func setup(host: FoundationMain) -> void:
 
 func resume_visit() -> void:
 	stage = str(app.meta_collection_service.presentation_snapshot().get("tour", ""))
-	visible = stage in ["bags", "pack", "door"]
+	visible = stage in ["card", "bags", "pack", "door"]
+	match stage:
+		"bags":
+			target = "meta_bags:all"
+			words.text = "Your first sealed bag is here. Open it to see what you earned."
+		"pack", "card":
+			var bag: Dictionary = app.meta_collection_service.carried_container_rows()[0]
+			target = "home_container:" + str(bag.id)
+			var bag_name := str(bag.item_id).capitalize()
+			words.text = "Open your %s to see your Players Card." % bag_name if stage == "card" else "Open your %s and take the item you found." % bag_name
+		"door":
+			target = "travel:leave"
+			words.text = "Use the front door to visit Sal or start a night."
 
 
 func advance(action: String) -> void:
@@ -54,18 +67,12 @@ func _process(_dt: float) -> void:
 	if not visible: return
 	var canvas := app.environment_canvas
 	strip.visible = app._is_meta_session() and app.meta_session_location_id == app.META_LOCATION_HOME and canvas.selected_object_id.is_empty() and not app.meta_item_interaction_screen.visible and not app.event_choice_popup_overlay.visible
+	# The First Night coach owns the card prompt until it closes. On
+	# returning from the title screen the same step can still be finished.
+	if stage == "card" and app.coach_overlay != null and app.coach_overlay.active_lesson_id() == FoundationMain.TUTORIAL_META_HOME_CARD_LESSON_ID:
+		strip.visible = false
 	frame.visible = strip.visible
 	if not strip.visible: return
-	var target := "meta_bags:all"
-	match stage:
-		"bags": words.text = "Your first sealed bag is here. Open it to see what you earned."
-		"pack":
-			var bag: Dictionary = app.meta_collection_service.carried_container_rows()[0]
-			target = "home_container:" + str(bag.id)
-			words.text = "Open your %s and take the item you found." % bag.item_id
-		"door":
-			target = "travel:leave"
-			words.text = "Use the front door to visit Sal or start a night."
 	var area := canvas.global_rect_for_object(target)
 	frame.position = canvas.get_global_transform().affine_inverse() * area.position - Vector2(4, 4)
 	frame.size = area.size / canvas.get_global_transform().get_scale() + Vector2(8, 8)

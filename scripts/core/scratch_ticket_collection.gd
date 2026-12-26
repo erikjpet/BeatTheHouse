@@ -13,7 +13,8 @@ const FRAME_CAPACITY := 6
 const DOLLARS_PER_GOLD := 25
 const MAX_GOLD_PER_TICKET := 500
 const PACK_PRICES := {"roadside": 4, "neon": 7, "sunday": 14}
-const BOX_ITEM_PRICE := 16
+# The included collectible averages about 58 gold at the counter.
+const BOX_ITEM_PRICE := 64
 const WRAPPER_BAGDEF_ID := 9000
 const PRODUCTS := {
 	"pack": {"name": "Ticket pack", "contents": "2 untouched tickets", "packs": 0},

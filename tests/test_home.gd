@@ -141,4 +141,5 @@ func _old_save() -> void:
 	old.loadout = packed
 	var converted := service._normalize_store(old)
 	check(converted.owned_instances == old.owned_instances and converted.loadout.size() == 14 and converted.chosen_container == trunk.instance_id and converted.get("packing_notice", false), "Old loadout lost items or chose the wrong bag")
-	check(service._normalize_store(converted) == converted and service._normalize_store(old) == converted, "Migration changed a second time")
+	var reloaded := service._normalize_store(JSON.parse_string(JSON.stringify(converted)))
+	check(typeof(reloaded.chosen_container) == TYPE_INT and service._normalize_store(converted) == converted and service._normalize_store(old) == converted, "Migration changed a second time")

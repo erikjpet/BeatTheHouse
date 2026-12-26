@@ -2169,8 +2169,8 @@ func _normalize_store(data: Dictionary) -> Dictionary:
 	for row in normalized.owned_containers:
 		if int(row.instance_id) == chosen: valid = true
 		if row.capacity > best.capacity: best = row
+	normalized.chosen_container = chosen if valid else int(best.instance_id)
 	if not valid:
-		normalized.chosen_container = int(best.instance_id)
 		if normalized.housing_tier == HOUSING_BACK_ALLEY and not data.has("chosen_container"):
 			normalized.loadout = _eligible_loadout_ids(normalized.owned_instances).keys()
 	var starter_granted := bool(normalized.get("starter_card_home_grant_applied", false))
