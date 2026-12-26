@@ -20,6 +20,7 @@
       "starter_container_id": "bag",
       "starting_cash": 100,
       "pockets": 4,
+      "set_reward": 9004,
       "carry_exempt": ["pile_of_pull_tabs", "pile_of_scratch_tickets", "numbers_slips", "crew_package", "crystal_ball"],
       "container_prices": {"bag": 10, "backpack": 25, "suitcase": 60, "trunk": 120},
       "coffee": {"minutes": 10, "drunk": 10},

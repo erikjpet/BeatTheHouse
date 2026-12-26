@@ -21,6 +21,7 @@ func _run() -> void:
 	_price()
 	_away()
 	_carry()
+	_set_reward()
 	quit(1 if failed else 0)
 
 
@@ -91,3 +92,22 @@ func _carry() -> void:
 	check(RunState.ItemGrants.grant(run, "reward", "prize").ok, "Lost a prize")
 	check(RunState.ItemGrants.CarryRules.swap(run, 1).ok and not RunState.ItemGrants.CarryRules.swap(run, 0).ok, "Invalid container swap")
 	check(service.choose_container(trunk.instance_id).ok and service.carry_capacity() == 14, "Could not choose trunk")
+
+
+func _set_reward() -> void:
+	var service := MetaCollectionService.new()
+	var shelf := service.ticket_shelf()
+	var paper := MetaCollectionService.TicketCollection
+	for title in paper.Series.titles("roadside"):
+		for edition in paper.Trade.EDITIONS:
+			for foil in [false, true]:
+				var id := paper.slot_key(title, edition, foil)
+				var copy := {"id": id, "copy_id": id, "type_id": title, "edition": edition, "foil": foil, "serial": 1}
+				paper.remember(shelf, id, copy)
+				shelf.binder_slots[id] = id
+	service._award_set("roadside")
+	var saved := service.snapshot()
+	var restored := MetaCollectionService.new()
+	restored._replace_store(restored._normalize_store(saved))
+	restored._award_set("roadside")
+	check(restored.unopened_bag_count() == 1 and restored.ticket_shelf().trophies.has("roadside"), "Set reward missing or repeated")

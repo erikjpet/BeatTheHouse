@@ -54,6 +54,10 @@ var ticket_box_page := 0
 var discovery_queue: Array[Dictionary] = []
 var discovery_layer: PanelContainer
 var retire_id := ""
+var ticket_index := false
+var sort_by := 0
+var filter_by := ""
+var clearing := []
 
 
 func install(app, header: HBoxContainer) -> void:
@@ -113,6 +117,8 @@ func location() -> String:
 			return "Swap Table"
 	if host.current_screen != host.SCREEN_ENVIRONMENT:
 		return ""
+	if not host.meta_session_active and run.is_current_home_environment() and run.home_state.get("owned", false):
+		return "Ticket Shelf"
 	if host.meta_session_active:
 		if host.meta_session_location_id == host.META_LOCATION_HOME:
 			return "Ticket Shelf"
@@ -171,8 +177,9 @@ func sync_entry() -> void:
 func open_from_fixture(storage: bool, slot: int) -> void:
 	if location() != "Ticket Shelf": return
 	open()
-	var gallery := rows.get_child(0) as ShelfGallery
-	gallery.activate_fixture(storage,slot)
+	if host.meta_session_active:
+		var gallery := rows.get_child(0) as ShelfGallery
+		gallery.activate_fixture(storage,slot)
 
 
 func open() -> void:
@@ -285,6 +292,9 @@ func _put_binder_away(after: Callable) -> void:
 
 func _open_desk(mode: String, binders := false) -> void:
 	screen_mode = mode
+	ticket_index = mode == "Ticket Shelf" and not host.meta_session_active
+	filter_by = ""
+	clearing = []
 	show_album = false
 	show_binders = binders
 	binder_closing = false
@@ -315,6 +325,9 @@ func refresh() -> void:
 				var definition := _definition(ticket.type_id)
 				if not definition.is_empty(): _button(_actions(),"%s · Sell $%d" % [Trade.label(ticket),definition.price],_shop_sale.bind(id))
 		"Ticket Shelf":
+			if ticket_index:
+				_all_tickets(service)
+				return
 			if show_binders:
 				var binder := MasterBinder.new()
 				rows.add_child(binder)
@@ -493,8 +506,11 @@ func _home_chrome() -> void:
 		home_bar.add_child(space)
 		CollectionStyle.button(home_bar,"Back to scratch mat",_close_collection)
 		return
-	for section: String in ["Wall frame", "Master binders", "Collection album"]:
-		var active := section == ("Master binders" if show_binders else "Collection album" if show_album else "Wall frame")
+	if not host.meta_session_active:
+		CollectionStyle.button(home_bar, "Close", _close_collection)
+		return
+	for section: String in ["Wall frame", "All tickets", "Master binders", "Album"]:
+		var active := section == ("All tickets" if ticket_index else "Master binders" if show_binders else "Album" if show_album else "Wall frame")
 		CollectionStyle.button(home_bar, section, _select_home.bind(section), "nav", active)
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -509,7 +525,7 @@ func _scratch_from_collection() -> void:
 
 
 func _select_home(section: String) -> void:
-	if show_binders == (section == "Master binders") and show_album == (section == "Collection album"): return
+	if ticket_index == (section == "All tickets") and show_binders == (section == "Master binders") and show_album == (section == "Album"): return
 	if show_binders:
 		_put_binder_away(_show_home_section.bind(section))
 	else: _show_home_section(section)
@@ -517,7 +533,9 @@ func _select_home(section: String) -> void:
 
 func _show_home_section(section: String) -> void:
 	show_binders = section == "Master binders"
-	show_album = section == "Collection album"
+	show_album = section == "Album"
+	ticket_index = section == "All tickets"
+	clearing.clear()
 	title = section
 	retire_id = ""
 	notice.text = ""
@@ -606,6 +624,86 @@ func _claim_gold(offers: Dictionary) -> void:
 	refresh()
 
 
+func _all_tickets(service: MetaCollectionService) -> void:
+	var shelf := service.ticket_shelf()
+	var read_only: bool = not host.meta_session_active
+	var filters := ["All tickets"]
+	var entries := []
+	for id: String in shelf.copies:
+		var copy: Dictionary = shelf.copies[id]
+		var series := Collection.set_for_print(copy)
+		var group := Collection.Series.name_of(series)
+		var value := int(copy.get("payout", 0)) if copy.get("settled", false) else int(Collection.Series.definition(copy.type_id).get("price", 0))
+		var condition := Trade.condition(copy)
+		var place := Collection.location(shelf, id)
+		var fields := [group, "$%d" % value, condition, place]
+		for field in fields:
+			if not filters.has(field): filters.append(field)
+		entries.append({"id": id, "fields": fields, "sort": [group, -value, condition, place]})
+	entries.sort_custom(func(a,b): return a.sort[sort_by] < b.sort[sort_by])
+	var bar := _actions()
+	var order := OptionButton.new()
+	for name in ["Set", "Value", "Condition", "Location"]: order.add_item("Sort by " + name)
+	order.select(sort_by)
+	order.item_selected.connect(func(i):
+		sort_by = i
+		refresh())
+	var filter := OptionButton.new()
+	for name in filters: filter.add_item(name)
+	filter.select(maxi(0, filters.find(filter_by)))
+	filter.item_selected.connect(func(i):
+		filter_by = filters[i]
+		refresh())
+	for option in [order, filter]:
+		option.custom_minimum_size = Vector2(160, 42)
+		bar.add_child(option)
+	if read_only:
+		_line("Look through your collection tonight. Move tickets after the run.")
+	elif not clearing.is_empty():
+		_line("Discard %d finished tickets with no prize left? Framed and filed tickets stay." % clearing.size())
+		_button(bar, "Discard", _clear_finished.bind(true))
+		_button(bar, "Cancel", _clear_finished.bind(false))
+	else:
+		var dead := service.dead_tickets()
+		if not dead.is_empty():
+			_button(bar, "Clear finished", func():
+				clearing = dead
+				refresh())
+	if entries.is_empty(): _line("Bring a ticket home at the end of a night.")
+	for row in entries:
+		if filter_by in filters and filter_by != filters[0] and filter_by not in row.fields: continue
+		var id: String = row.id
+		var copy: Dictionary = shelf.copies[id]
+		_line(Trade.label(copy) + "    ·    " + "  ·  ".join(row.fields))
+		if read_only: continue
+		if shelf.leases.has(id):
+			_line("Continue and finish the saved night to bring it back.")
+			_loan_row("ticket", id, _actions())
+			continue
+		var actions := _actions()
+		var targets := ["Box", "Binder"] if Collection.marked(copy) else ["Shelf", "Frame", "Packed", "Binder"]
+		if not copy.get("settled", false) and not copy.get("paid", false): targets.append("Hand")
+		for target in targets:
+			if target != row.fields[3]:
+				_button(actions, "Move to " + target if target != "Packed" else "Pack", _move_copy.bind(id, target))
+
+
+func _move_copy(id: String, target: String) -> void:
+	if not host.meta_session_active or location() != "Ticket Shelf": return
+	notice.text = host.meta_collection_service.move_ticket(id, target)
+	play_paper(false)
+	sync_entry()
+	refresh()
+
+
+func _clear_finished(confirm: bool) -> void:
+	if confirm and host.meta_session_active and location() == "Ticket Shelf":
+		notice.text = host.meta_collection_service.clear_dead_tickets(clearing)
+	clearing = []
+	sync_entry()
+	refresh()
+
+
 func _album(service: MetaCollectionService) -> void:
 	var shelf := service.ticket_shelf()
 	var inventory := service.collectible_inventory()
@@ -644,9 +742,9 @@ func _album(service: MetaCollectionService) -> void:
 
 func _loan_row(kind: String, id: String, actions: Control) -> void:
 	var confirming := retire_id == kind + "/" + id
-	_button(actions, "Confirm permanent retirement" if confirming else "Check missing run", _resolve_loan.bind(kind, id))
+	_button(actions, "Remove for good" if confirming else "Find saved night", _resolve_loan.bind(kind, id))
 	if confirming:
-		_button(actions, "Keep reservation", _cancel_retirement)
+		_button(actions, "Leave it out", _cancel_retirement)
 
 
 func _resolve_loan(kind: String, id: String) -> void:
@@ -659,10 +757,10 @@ func _resolve_loan(kind: String, id: String) -> void:
 	var leases: Dictionary = shelf.leases if kind == "ticket" else shelf.container_leases
 	if not leases.has(id) or leases[id] == current:
 		retire_id = ""
-		notice.text = "Resume the saved run to return this asset."
+		notice.text = "Continue tonight’s run and finish it to bring this back."
 	elif retire_id != kind + "/" + id:
 		retire_id = kind + "/" + id
-		notice.text = "The resume slot has no matching run. Retire permanently to free the space."
+		notice.text = "The saved night is gone. Removing this copy is permanent."
 	else:
 		retire_id = ""
 		_saved(service.retire_missing_loan(kind, id, current))

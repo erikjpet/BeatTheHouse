@@ -370,8 +370,7 @@ func _home_action(data: Dictionary) -> bool:
 		"last_night":
 			app.meta_items.last_night()
 		"look_tickets":
-			if app._is_meta_session(): app.ticket_desk.open()
-			else: app._show_message("Look at your framed tickets. Move them after the night.")
+			app.ticket_desk.open()
 		"make_coffee":
 			if app._is_meta_session(): app._show_message("Fresh coffee. Take a moment.")
 			else:
@@ -387,7 +386,8 @@ func _home_action(data: Dictionary) -> bool:
 				var item := app.meta_collection_service._owned_instance(id)
 				app._show_message("Put an item here after the night." if item.is_empty() else str(CollectionItemResolver.new().resolve_run_item(item).display_name))
 		"look_trophies":
-			app._show_message(data.short_description)
+			var trophies: Array = app.meta_collection_service.ticket_shelf().trophies.values()
+			app.meta_items._show_meta_notice("Trophy wall", "Finish a ticket set to earn your first trophy." if trophies.is_empty() else "\n".join(trophies), "home_trophies")
 		_:
 			return false
 	return true

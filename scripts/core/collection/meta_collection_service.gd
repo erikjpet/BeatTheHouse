@@ -533,6 +533,69 @@ func ticket_capacity() -> int:
 	return 12 + storage_slots()
 
 
+func _award_set(series: String) -> void:
+	var shelf := ticket_shelf()
+	if shelf.trophies.has(series): return
+	var progress := TicketCollection.progress(shelf, series)
+	if progress.x == 0 or progress.x != progress.y: return
+	shelf.trophies[series] = TicketCollection.Series.name_of(series)
+	var key := "master/" + series
+	grant_bag(int(_meta_home_config().set_reward), key, {"ticket_reward_receipt": key, "source": "master_binder", "source_id": series})
+
+
+func move_ticket(id: String, target: String) -> String:
+	var shelf := ticket_shelf()
+	if not shelf.copies.has(id) or shelf.leases.has(id): return "Finish the saved night to bring this ticket back."
+	var copy: Dictionary = shelf.copies[id]
+	var marked := TicketCollection.marked(copy)
+	var slot := TicketCollection.Trade.variant_key(copy)
+	if target == TicketCollection.location(shelf, id): return "Already there."
+	if target not in ["Shelf", "Box", "Frame", "Hand", "Binder", "Packed"]: return "Choose a place."
+	if marked and target in ["Frame", "Packed", "Shelf"]: return "Only untouched tickets go there."
+	if target == "Frame" and shelf.frames.size() >= TicketCollection.FRAME_CAPACITY: return "All six frames are full."
+	if target == "Packed" and shelf.packed.size() >= available_ticket_slots(): return "Your bag is full."
+	if target == "Binder" and shelf.binder_slots.has(slot): return "That space is taken. Choose a replacement in the binder."
+	var before := snapshot()
+	shelf.frames.erase(id)
+	shelf.packed.erase(id)
+	shelf.hand_tickets.erase(id)
+	if shelf.binder_slots.get(slot) == id: shelf.binder_slots.erase(slot)
+	match target:
+		"Frame": shelf.frames.append(id)
+		"Packed": shelf.packed.append(id)
+		"Hand":
+			if not TicketCollection.available_for_home_hand(shelf, id):
+				_replace_store(before)
+				return "That ticket is finished."
+			shelf.hand_tickets[id] = true
+		"Binder":
+			var message := change_binder_slot(TicketCollection.set_for_print(copy), TicketCollection.Edition.of(copy), bool(copy.get("foil",false)), copy.type_id, id, false)
+			if ticket_shelf().binder_slots.get(slot) != id: _replace_store(before)
+			return message
+	if save() != OK:
+		_replace_store(before)
+		return "Couldn’t save. The ticket stayed where it was."
+	return "Moved to " + target.to_lower() + "."
+
+
+func dead_tickets() -> Array:
+	var shelf := ticket_shelf()
+	return shelf.copies.keys().filter(func(id):
+		var copy: Dictionary = shelf.copies[id]
+		return TicketCollection.location(shelf, id) in ["Shelf", "Box"] and (copy.get("paid", false) or (copy.get("settled", false) and int(copy.get("payout", 0)) == 0)))
+
+
+func clear_dead_tickets(ids: Array) -> String:
+	var before := snapshot()
+	var current := dead_tickets()
+	for id in ids:
+		if current.has(id): ticket_shelf().copies.erase(id)
+	if save() != OK:
+		_replace_store(before)
+		return "Couldn’t save. No tickets cleared."
+	return "Cleared finished tickets. Your discoveries are safe."
+
+
 func change_binder_slot(series: String, edition: String, foil: bool, title: String, id: String, removing: bool, expected_replacement := "", from_hand := false) -> String:
 	var shelf := ticket_shelf()
 	var titles := TicketCollection.Series.titles(series)
@@ -571,6 +634,7 @@ func change_binder_slot(series: String, edition: String, foil: bool, title: Stri
 				reward = TicketCollection.page_bonus(foil)
 				shelf.claimed_pages[page] = true
 				_store.gold_balance = int(_store.gold_balance) + reward
+		_award_set(series)
 	if save() != OK:
 		_replace_store(before)
 		return "Could not save the binder. Please try again."
