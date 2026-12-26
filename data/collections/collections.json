@@ -90,11 +90,11 @@
           "gold": 96
         },
         "items": {
-          "blue": 10,
-          "purple": 22,
-          "pink": 48,
-          "red": 100,
-          "gold": 220
+          "blue": 36,
+          "purple": 52,
+          "pink": 95,
+          "red": 160,
+          "gold": 320
         }
       },
       "map_nodes": [

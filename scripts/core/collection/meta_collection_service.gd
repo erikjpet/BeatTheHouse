@@ -140,7 +140,7 @@ func load() -> Dictionary:
 			last_load_outcome["migration_save_error"] = _backup_error
 	var migration := _migrate_fixture_pollution(_normalize_store(data))
 	_replace_store(JsonCoerceScript._copy_dict(migration.get("store", {})))
-	if legacy or bool(migration.get("migrated", false)) or str(JsonCoerceScript._copy_dict(data.get("ticket_shelf", {})).get("profile_namespace", "")).is_empty():
+	if legacy or not data.has("chosen_container") or bool(migration.get("migrated", false)) or str(JsonCoerceScript._copy_dict(data.get("ticket_shelf", {})).get("profile_namespace", "")).is_empty():
 		var migration_error := save()
 		if migration_error != OK:
 			last_load_outcome["migration_save_error"] = migration_error
@@ -2175,7 +2175,17 @@ func _normalize_store(data: Dictionary) -> Dictionary:
 			normalized.loadout = _eligible_loadout_ids(normalized.owned_instances).keys()
 	var starter_granted := bool(normalized.get("starter_card_home_grant_applied", false))
 	var starter_card_id := 0 if starter_granted else _starter_card_instance_id(normalized.owned_instances)
-	var original: Array = normalized.get("loadout", [])
+	var limit := int(Carry.config().pockets)
+	for row in normalized.owned_containers:
+		if int(row.instance_id) == int(normalized.chosen_container): limit += int(row.capacity)
+	# Loose tickets and sealed wrappers keep their identities on the shelf.
+	# Trimming only the packing lists never modifies their ownership or leases.
+	for entries in [shelf.packed, shelf.container_packed]:
+		if entries.size() > limit:
+			entries.resize(limit)
+			normalized.packing_notice = true
+		limit -= entries.size()
+	var original: Array = JsonCoerceScript._copy_array(normalized.get("loadout", []))
 	normalized["loadout"] = _filtered_packed_ids(normalized, starter_card_id)
 	if original.size() > normalized.loadout.size():
 		normalized.packing_notice = true

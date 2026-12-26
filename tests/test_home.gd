@@ -22,6 +22,8 @@ func _run() -> void:
 	_away()
 	_carry()
 	_set_reward()
+	_moving()
+	_old_save()
 	quit(1 if failed else 0)
 
 
@@ -111,3 +113,32 @@ func _set_reward() -> void:
 	restored._replace_store(restored._normalize_store(saved))
 	restored._award_set("roadside")
 	check(restored.unopened_bag_count() == 1 and restored.ticket_shelf().trophies.has("roadside"), "Set reward missing or repeated")
+
+
+func _moving() -> void:
+	var service := MetaCollectionService.new()
+	service.add_gold(1000)
+	var item := service.grant_instance({"itemdef_id": 1000, "usage": 0.73})
+	service.grant_container("backpack")
+	service.grant_bag(9000, "MOVE")
+	var before := service.snapshot()
+	for i in 3: check(service.purchase_housing_upgrade().ok, "Could not move")
+	var after := service.snapshot()
+	check(before.owned_instances == after.owned_instances and before.owned_containers == after.owned_containers and before.unopened_bags == after.unopened_bags and after.owned_instances.has(item), "Moving changed an owned item")
+
+
+func _old_save() -> void:
+	var service := MetaCollectionService.new()
+	var trunk := service.grant_container("trunk")
+	service.grant_container("suitcase")
+	var packed := []
+	for i in 22:
+		packed.append(service.grant_instance({"itemdef_id": 1000, "usage": 0.64}).instance_id)
+	var old := service.snapshot()
+	old.schema_version = 3
+	old.housing_tier = "apartment"
+	old.erase("chosen_container")
+	old.loadout = packed
+	var converted := service._normalize_store(old)
+	check(converted.owned_instances == old.owned_instances and converted.loadout.size() == 14 and converted.chosen_container == trunk.instance_id and converted.get("packing_notice", false), "Old loadout lost items or chose the wrong bag")
+	check(service._normalize_store(converted) == converted and service._normalize_store(old) == converted, "Migration changed a second time")
