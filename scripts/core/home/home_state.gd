@@ -9,8 +9,13 @@ static func build(run: RunState, service: MetaCollectionService, between: bool) 
 	var row: Dictionary = service.housing_definition(tier) if service != null else CollectionItemResolver.new().meta_home_config().housing.get(tier, {})
 	var collection: Dictionary = service.presentation_snapshot() if owned and service != null else {}
 	var containers := run.current_home_containers()
-	if owned and not between and containers.is_empty():
-		containers = run.challenge_modifiers().get("meta_collection_containers", [])
+	if owned and service != null:
+		containers = service.carried_container_rows().slice(0, 3)
+		if not between:
+			var rows: Array = run.challenge_modifiers().get("meta_collection_containers", containers)
+			containers = rows.slice(0, 3).duplicate(true)
+			if not containers.is_empty():
+				containers[0].item_id = RunState._inventory_item_id(RunState.ItemGrants.CarryRules.chosen(run))
 	if not owned and not run.is_tutorial_run() and containers.is_empty():
 		containers.append({"id": "away", "item_id": "bag"})
 	var chosen := int(collection.get("chosen_container", 0))

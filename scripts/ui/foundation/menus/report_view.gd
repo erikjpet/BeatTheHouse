@@ -102,7 +102,7 @@ func refresh_consequence_labels() -> void:
 func victory_container_item_choices() -> Array:
 	if app.run_state == null or app.library == null:
 		return []
-	return app.RunReportViewModelScript.carried_keepsake_choices(app.run_state.inventory, app.RunReportViewModelScript.catalog_by_id(app.library.items),
+	return app.RunReportViewModelScript.carried_keepsake_choices(RunState.ItemGrants.CarryRules.prize_items(app.run_state), app.RunReportViewModelScript.catalog_by_id(app.library.items),
 		app.run_state.challenge_modifiers().get("meta_collection_loadout", []))
 
 

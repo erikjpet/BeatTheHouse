@@ -1079,6 +1079,10 @@ static func apply_result(run_state: RunState, result: Dictionary, rng: RngStream
 			str(result.get(KeysScript.MESSAGE, "Game result was rejected.")),
 			{"result": result.duplicate(true)}
 		)
+	if result.get("action_id") == "buy_item":
+		var space := RunState.ItemGrants.CarryRules.can_take(run_state, result.get("item_id", ""), "purchase")
+		if not space.ok:
+			return IoResultScript.failed(FAILED, "carry_full", space.message)
 	var result_game_id := str(result.get("game_id", result.get("source_id", "")))
 	if (result_game_id == "blackjack" \
 			or bool(result.get("table_game_authoritative", false)) \

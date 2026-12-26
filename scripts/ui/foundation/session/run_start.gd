@@ -259,7 +259,7 @@ func _check_out_packed_items() -> bool:
 	var shelf: Dictionary = collection.ticket_shelf()
 	if shelf.packed.is_empty() and shelf.container_packed.is_empty():
 		return true
-	var free_slots := collection.carry_capacity() - collection.carried_instance_ids().size()
+	var free_slots := collection.carry_capacity() - collection.carried_count(false)
 	MetaCollectionService.TicketCollection.check_out(shelf, run, maxi(0, free_slots))
 	var flags := run.narrative_flags
 	MetaCollectionService.ContainerCarry.check_out(collection, run, free_slots - int(flags.scratch_loans.size()))

@@ -20,6 +20,7 @@ func _run() -> void:
 	_wear()
 	_price()
 	_away()
+	_carry()
 	quit(1 if failed else 0)
 
 
@@ -74,3 +75,19 @@ func _away() -> void:
 	check(not service.confirm_sale(sale.token).ok and not service.pack_instance(item.instance_id).ok, "Sold or repacked a borrowed item")
 	service.bind_saved_run(null)
 	check(service.sale_quote("item", item.instance_id).ok, "Replacing a run did not release its items")
+
+
+func _carry() -> void:
+	var service := MetaCollectionService.new()
+	var trunk := service.grant_container("trunk")
+	check(service.carry_capacity() == 7 and service.storage_slots() == 14, "Spare containers stay home")
+	var run := RunState.new()
+	run.start_new("CARRY", {"mode": "standard", "modifiers": service.normal_run_start_modifiers()})
+	for id in ["bag", "backpack", "a", "b", "c", "d", "e"]:
+		check(RunState.ItemGrants.grant(run, id, "pickup").ok, "Could not fill bag")
+	for id in RunState.ItemGrants.CarryRules.config().carry_exempt:
+		check(RunState.ItemGrants.grant(run, id, "pickup").ok, "Charged for an exempt item")
+	check(not RunState.ItemGrants.grant(run, "extra", "purchase").ok, "Overfilled a bag")
+	check(RunState.ItemGrants.grant(run, "reward", "prize").ok, "Lost a prize")
+	check(RunState.ItemGrants.CarryRules.swap(run, 1).ok and not RunState.ItemGrants.CarryRules.swap(run, 0).ok, "Invalid container swap")
+	check(service.choose_container(trunk.instance_id).ok and service.carry_capacity() == 14, "Could not choose trunk")

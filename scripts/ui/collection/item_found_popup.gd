@@ -1,6 +1,9 @@
 class_name ItemFoundPopup
 extends Control
 
+signal use_container(id: String)
+var swap_button: Button
+
 const ItemText := preload("res://scripts/core/items/item_text.gd")
 
 signal display_started(item_id: String)
@@ -149,6 +152,10 @@ func _build() -> void:
 	body_label.clip_text = true
 	body_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	copy.add_child(body_label)
+	swap_button = FoundationWidgets.button("Use this one", func():
+		use_container.emit(str(current_item.id))
+		dismiss_current())
+	row.add_child(swap_button)
 
 	dismiss_timer = Timer.new()
 	dismiss_timer.one_shot = true
@@ -169,11 +176,12 @@ func _show_next_item() -> void:
 	current_item["id"] = item_id
 	current_item["display_name"] = display_name
 	item_icon.texture = queued.get("texture") as Texture2D
-	body_label.text = "You found the %s item." % display_name
+	swap_button.visible = bool(current_item.get("offer_swap", false))
+	body_label.text = "Found " + display_name
 	visible = true
 	move_to_front()
 	_position_panel()
-	dismiss_timer.start(DISPLAY_SECONDS)
+	dismiss_timer.start(8.0 if swap_button.visible else DISPLAY_SECONDS)
 	_play_attention_animation()
 	display_started.emit(item_id)
 

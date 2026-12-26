@@ -17,6 +17,7 @@ signal sell_requested(item_id: String)
 signal repair_requested(item_id: String)
 signal pawn_requested(lender_id: String, item_id: String)
 signal redeem_pawn_requested(lender_id: String, debt_id: String)
+signal swap_container_requested(item_id: String)
 signal place_container_requested(item_id: String)
 signal store_item_requested(container_id: String, item_id: String)
 signal take_item_requested(container_id: String, item_id: String)
@@ -822,6 +823,8 @@ func _render_run_sale_breakdown(item: Dictionary) -> void:
 
 func _render_inventory_actions(item: Dictionary) -> void:
 	_add_section_header("Actions", "What you can do with this inventory item right now.")
+	if RunState.ItemGrants.CarryRules.size_of(item) > 0:
+		FoundationWidgets.add_card_button(_detail_box, "Use this one", func(): swap_container_requested.emit(str(item.id)))
 	if str(item.get("id", "")) == "crystal_ball" and str(item.get("storage_source", "carried")) == "carried":
 		FoundationWidgets.add_card_button(_detail_box, "Gaze", func(): gaze_requested.emit("crystal_ball"))
 		return

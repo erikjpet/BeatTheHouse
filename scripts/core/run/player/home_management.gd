@@ -380,10 +380,11 @@ static func retrieve_item(run: RunState, container_id: String, item_id: String) 
 	var stored_items := JsonCoerceScript._copy_array(container.get("items", []))
 	if not stored_items.has(clean_item_id):
 		return {"ok": false, "message": "That item is not stored here."}
+	var grant := RunState.ItemGrants.grant(run, clean_item_id, "pickup")
+	if not grant.ok: return grant
 	stored_items.erase(clean_item_id)
 	container["items"] = stored_items
 	containers[index] = container
-	RunState.ItemGrants.grant(run, clean_item_id, "pickup")
 	_set_current_home_containers(run, containers)
 	var message := "Took %s from %s." % [clean_item_id.replace("_", " ").capitalize(), str(container.get("display_name", "Container"))]
 	return {"ok": true, "message": message, "container_id": clean_container_id, "item_id": clean_item_id}

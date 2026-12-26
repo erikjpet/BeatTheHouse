@@ -141,7 +141,7 @@ static func build(host: Variant, cache: Dictionary = {}, advisory: bool = false)
 			room_objects = room_canvas.current_solver_objects() if geometry_key.is_empty() \
 				else _cached_piece(cache, "room_objects", geometry_key, room_canvas.current_solver_objects)
 		else:
-			room_objects = _room_objects(view["room_canvas"], room_canvas)
+			room_objects = _room_objects(view["room_canvas"], room_canvas, host.run_state)
 	view["clickable"] = {
 		"room_pan": {"value": float(room_canvas.bar_pan)} if not room.is_empty() and room_canvas._panorama_active() \
 			and not bool(popup.get("visible", false)) and not bool(talk.get("visible", false)) else {},
@@ -664,7 +664,7 @@ static func _talk_choices(dock: Variant, talk: Dictionary) -> Array:
 	return rows
 
 
-static func _room_objects(room: Dictionary, canvas: Variant) -> Array:
+static func _room_objects(room: Dictionary, canvas: Variant, run: RunState = null) -> Array:
 	var result := []
 	if canvas == null or not canvas.is_visible_in_tree():
 		return result
@@ -677,6 +677,8 @@ static func _room_objects(room: Dictionary, canvas: Variant) -> Array:
 			continue
 		var id := str(row.get("id", row.get("object_id", ""))).strip_edges()
 		if id.is_empty():
+			continue
+		if run != null and id.begins_with("item:") and not RunState.ItemGrants.CarryRules.can_take(run, id.trim_prefix("item:"), "pickup").ok:
 			continue
 		var object_rect: Rect2 = canvas.global_rect_for_object(id)
 		var clipped := object_rect.intersection(room_rect)

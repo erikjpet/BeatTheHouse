@@ -68,11 +68,8 @@ func home_summary_view() -> Dictionary:
 	var snapshot: Dictionary = meta_collection_service.snapshot()
 	var housing_tier := str(snapshot.get("housing_tier", MetaCollectionServiceScript.HOUSING_BACK_ALLEY))
 	var definition: Dictionary = meta_collection_service.housing_definition(housing_tier)
-	var owned_instances := JsonCoerceScript._copy_array(snapshot.get("owned_instances", []))
-	var loadout := JsonCoerceScript._copy_array(snapshot.get("loadout", []))
-	var carried_ids: Array = _snapshot_carried_instance_ids(owned_instances, loadout, housing_tier)
-	var carry_capacity := _snapshot_container_capacity(JsonCoerceScript._copy_array(snapshot.get("owned_containers", [])))
-	var storage_slots := maxi(0, int(definition.get("storage_slots", 0)))
+	var carry_capacity := meta_collection_service.carry_capacity()
+	var storage_slots := meta_collection_service.storage_slots()
 	return {
 		"housing_tier": housing_tier,
 		"display_name": str(definition.get("display_name", housing_tier.capitalize())),
@@ -81,7 +78,7 @@ func home_summary_view() -> Dictionary:
 		"carry_capacity": carry_capacity,
 		"total_capacity": storage_slots + carry_capacity,
 		"trade_up_unlocked": meta_collection_service.trade_up_unlocked(),
-		"carried_count": carried_ids.size(),
+		"carried_count": meta_collection_service.carried_count(),
 		"upgrade": meta_collection_service.next_housing_upgrade(),
 	}
 
@@ -403,7 +400,7 @@ func _container_rows() -> Array:
 	var rows: Array = []
 	if meta_collection_service == null:
 		return rows
-	for container_value in meta_collection_service.carried_container_rows():
+	for container_value in meta_collection_service.carried_container_rows().slice(0, 1):
 		if typeof(container_value) != TYPE_DICTIONARY:
 			continue
 		var container: Dictionary = JsonCoerceScript._copy_dict(container_value)
@@ -614,35 +611,6 @@ func _world_map_node(node_id: String, position: Vector2, selected_id: String, lo
 		"open_status_text": "Always open",
 		"flavor": flavor,
 	}
-
-
-func _snapshot_carried_instance_ids(owned_instances: Array, loadout: Array, housing_tier: String) -> Array:
-	var owned_ids: Array = []
-	var owned_lookup := {}
-	for instance_value in owned_instances:
-		var instance: Dictionary = instance_value if typeof(instance_value) == TYPE_DICTIONARY else {}
-		var instance_id := int(instance.get("instance_id", 0))
-		if instance_id > 0 and not owned_lookup.has(instance_id):
-			owned_ids.append(instance_id)
-			owned_lookup[instance_id] = true
-	if housing_tier == MetaCollectionServiceScript.HOUSING_BACK_ALLEY:
-		return owned_ids
-	var carried: Array = []
-	var carried_lookup := {}
-	for id_value in loadout:
-		var instance_id := int(id_value)
-		if instance_id > 0 and owned_lookup.has(instance_id) and not carried_lookup.has(instance_id):
-			carried.append(instance_id)
-			carried_lookup[instance_id] = true
-	return carried
-
-
-func _snapshot_container_capacity(containers: Array) -> int:
-	var total := 0
-	for container_value in containers:
-		var container: Dictionary = container_value if typeof(container_value) == TYPE_DICTIONARY else {}
-		total += maxi(0, int(container.get("capacity", 0)))
-	return total
 
 
 func _environment_archetype(archetype_id: String) -> Dictionary:

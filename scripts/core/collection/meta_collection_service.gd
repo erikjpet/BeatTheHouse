@@ -1,6 +1,8 @@
 class_name MetaCollectionService
 extends RefCounted
 
+const Carry := preload("res://scripts/core/run/player/carry_rules.gd")
+
 const PlayerTextScript := preload("res://scripts/ui/player_text.gd")
 
 signal gold_delta_applied(amount: int)
@@ -215,9 +217,7 @@ func ensure_players_card_carried(instance_id: int) -> Dictionary:
 	var resolver: Variant = _collection_resolver()
 	if instance.is_empty() or not resolver.is_players_card_instance(instance):
 		return {"ok": false, "carried": false, "message": "That Players Card is not owned."}
-	if housing_tier() == HOUSING_BACK_ALLEY:
-		return {"ok": true, "carried": true, "packed_instance_ids": carried_instance_ids()}
-	var capacity := carry_capacity()
+	var capacity: int = carry_capacity() - ticket_shelf().packed.size() - ticket_shelf().container_packed.size()
 	if capacity <= 0:
 		return {"ok": false, "carried": false, "message": "The home has no carry container."}
 	var loadout := _filtered_packed_ids(_store)
@@ -482,7 +482,7 @@ func break_wrapper_seal(bag: Dictionary) -> bool:
 
 
 func available_ticket_slots() -> int:
-	return maxi(0, carry_capacity() - carried_instance_ids().size() - ticket_shelf().container_packed.size())
+	return maxi(0, carry_capacity() - carried_count(false) - ticket_shelf().container_packed.size())
 
 
 func pack_container(id: int) -> String:
@@ -877,18 +877,60 @@ func purchase_housing_upgrade() -> Dictionary:
 	}
 
 
+func containers() -> Array:
+	var rows: Array = _store.owned_containers.duplicate(true)
+	var chosen := int(_store.chosen_container)
+	rows.sort_custom(func(a, b):
+		if int(a.instance_id) == chosen: return int(b.instance_id) != chosen
+		return int(b.instance_id) != chosen and a.capacity > b.capacity)
+	return rows
+
+
+func choose_container(id: int) -> Dictionary:
+	var rows := containers()
+	for row in rows:
+		if int(row.instance_id) != id: continue
+		if carried_count() > int(Carry.config().pockets) + int(row.capacity):
+			return {"ok": false, "message": "Put something away first."}
+		if stored_count() > storage_slots() + int(rows[0].capacity) - int(row.capacity):
+			return {"ok": false, "message": "Take something out of storage first."}
+		_store.chosen_container = id
+		_state_revision += 1
+		return {"ok": true, "message": "Using the %s." % str(row.item_id).capitalize()}
+	return {"ok": false, "message": "That container is no longer here."}
+
+
 func storage_slots() -> int:
-	var definition := housing_definition()
-	return maxi(0, int(definition.get("storage_slots", 0)))
+	var total := int(housing_definition().storage_slots)
+	for row in containers().slice(1):
+		total += int(row.capacity)
+	return total
 
 
 func carry_capacity() -> int:
-	_ensure_store_ready()
-	var total := 0
-	for container_value in JsonCoerceScript._copy_array(_store.get("owned_containers", [])):
-		var container := JsonCoerceScript._copy_dict(container_value)
-		total += _container_capacity(str(container.get("item_id", "")))
-	return maxi(0, total)
+	return int(Carry.config().pockets) + int(containers()[0].capacity)
+
+
+func carried_count(include_tickets := true) -> int:
+	var used := 0
+	for id in carried_instance_ids():
+		used += _space(_owned_instance(int(id)))
+	if include_tickets:
+		used += ticket_shelf().packed.size() + ticket_shelf().container_packed.size()
+	return used
+
+
+func _space(instance: Dictionary) -> int:
+	var definition: Dictionary = _collection_resolver().item_definition(int(instance.get("itemdef_id", -1)))
+	return Carry.space(definition)
+
+
+func stored_count() -> int:
+	var packed := carried_instance_ids()
+	var used := 0
+	for instance in _store.owned_instances:
+		if not packed.has(int(instance.instance_id)): used += _space(instance)
+	return used
 
 
 func total_owned_capacity() -> int:
@@ -896,10 +938,7 @@ func total_owned_capacity() -> int:
 
 
 func can_accept_owned_instance() -> bool:
-	_ensure_store_ready()
-	var capacity := total_owned_capacity()
-	var reserved: int = ticket_shelf().packed.size() + ticket_shelf().container_packed.size() if housing_tier() == HOUSING_BACK_ALLEY else 0
-	return capacity <= 0 or owned_instances().size() + reserved < capacity
+	return stored_count() < storage_slots()
 
 
 func trade_up_unlocked() -> bool:
@@ -957,8 +996,6 @@ func pack_instance(instance_id: int) -> Dictionary:
 	if item_leases.has(instance_id):
 		return {"ok": false, "message": AWAY_MESSAGE}
 	_ensure_store_ready()
-	if housing_tier() == HOUSING_BACK_ALLEY:
-		return {"ok": true, "message": "Homeless runs carry every loadout-eligible item.", "packed_instance_ids": carried_instance_ids()}
 	if instance_id <= 0 or not _owned_instance_index.has(instance_id):
 		return {"ok": false, "message": "That item is not owned."}
 	var resolver: Variant = _collection_resolver()
@@ -967,8 +1004,9 @@ func pack_instance(instance_id: int) -> Dictionary:
 	var loadout := _filtered_packed_ids(_store)
 	if loadout.has(instance_id):
 		return {"ok": true, "message": "Item is already packed.", "packed_instance_ids": loadout}
-	if loadout.size() + ticket_shelf().packed.size() + ticket_shelf().container_packed.size() >= carry_capacity():
-		return {"ok": false, "message": "No carry space remains."}
+	if carried_count() + _space(_owned_instance(instance_id)) > carry_capacity():
+		return {"ok": false, "message": "No room. You’re carrying %d of %d." % [carried_count(), carry_capacity()]}
+	_clear_display(instance_id)
 	loadout.append(instance_id)
 	_store["loadout"] = loadout
 	return {"ok": true, "message": "Item packed.", "packed_instance_ids": loadout}
@@ -978,9 +1016,9 @@ func unpack_instance(instance_id: int) -> Dictionary:
 	if item_leases.has(instance_id):
 		return {"ok": false, "message": AWAY_MESSAGE}
 	_ensure_store_ready()
-	if housing_tier() == HOUSING_BACK_ALLEY:
-		return {"ok": false, "message": "Back alley starts carry every owned item."}
 	var loadout := _filtered_packed_ids(_store)
+	if loadout.has(instance_id) and stored_count() + _space(_owned_instance(instance_id)) > storage_slots():
+		return {"ok": false, "message": "No room at Home."}
 	loadout.erase(instance_id)
 	_store["loadout"] = loadout
 	return {"ok": true, "message": "Item unpacked.", "packed_instance_ids": loadout}
@@ -988,8 +1026,6 @@ func unpack_instance(instance_id: int) -> Dictionary:
 
 func carried_instance_ids() -> Array:
 	_ensure_store_ready()
-	if housing_tier() == HOUSING_BACK_ALLEY:
-		return _eligible_loadout_ids(owned_instances()).keys()
 	return _filtered_packed_ids(_store)
 
 
@@ -1022,6 +1058,8 @@ func normal_run_start_modifiers() -> Dictionary:
 		"meta_collection_carried_instance_ids": carried_ids,
 		"meta_collection_loadout": run_items,
 		"meta_collection_containers": _container_rows_for(run_items),
+		"chosen_container": _store.chosen_container,
+		"home_waiting": int(housing_definition().waiting_items),
 	}
 	if not prestige_card_ids.is_empty():
 		var prestige := _collection_resolver().prestige_config()
@@ -1041,7 +1079,7 @@ func _container_rows_for(packed_items: Array) -> Array:
 	var rows: Array = []
 	var packed_index := 0
 	var container_index := 0
-	for container_value in JsonCoerceScript._copy_array(_store.get("owned_containers", [])):
+	for container_value in containers():
 		var container := JsonCoerceScript._copy_dict(container_value)
 		var item_id := str(container.get("item_id", "bag")).strip_edges()
 		var capacity := maxi(0, int(container.get("capacity", _container_capacity(item_id))))
@@ -1050,7 +1088,7 @@ func _container_rows_for(packed_items: Array) -> Array:
 		container_index += 1
 		var item_ids: Array = []
 		var item_definitions := {}
-		while packed_index < packed_items.size() and item_ids.size() < capacity:
+		while container_index == 1 and packed_index < packed_items.size() and item_ids.size() < capacity + int(Carry.config().pockets):
 			var packed_item: Dictionary = JsonCoerceScript._copy_dict(packed_items[packed_index])
 			packed_index += 1
 			var packed_item_id := str(packed_item.get("id", "")).strip_edges()
@@ -1059,7 +1097,7 @@ func _container_rows_for(packed_items: Array) -> Array:
 			item_ids.append(packed_item_id)
 			item_definitions[packed_item_id] = packed_item
 		rows.append({
-			"id": "meta_%s_%02d" % [item_id, container_index],
+			"id": "meta_%s_%02d" % [item_id, int(container.instance_id) + 1],
 			"item_id": item_id,
 			"capacity": capacity,
 			"items": item_ids,
@@ -2027,9 +2065,23 @@ func _normalize_store(data: Dictionary) -> Dictionary:
 	normalized["dive_bar_change_cents"] = clampi(int(normalized.get("dive_bar_change_cents", 0)), 0, DIVE_BAR_CHANGE_TARGET - 1)
 	normalized["housing_tier"] = _normalize_housing_tier(str(normalized.get("housing_tier", JsonCoerceScript._copy_dict(normalized.get("meta_home", {})).get("housing_tier", HOUSING_BACK_ALLEY))))
 	normalized["owned_containers"] = _normalized_containers(normalized.get("owned_containers", []))
+	normalized.shown = JsonCoerceScript._copy_dict(normalized.get("shown", {}))
+	var best: Dictionary = normalized.owned_containers[0]
+	var chosen := int(normalized.get("chosen_container", -1))
+	var valid := false
+	for row in normalized.owned_containers:
+		if int(row.instance_id) == chosen: valid = true
+		if row.capacity > best.capacity: best = row
+	if not valid:
+		normalized.chosen_container = int(best.instance_id)
+		if normalized.housing_tier == HOUSING_BACK_ALLEY and not data.has("chosen_container"):
+			normalized.loadout = _eligible_loadout_ids(normalized.owned_instances).keys()
 	var starter_granted := bool(normalized.get("starter_card_home_grant_applied", false))
 	var starter_card_id := 0 if starter_granted else _starter_card_instance_id(normalized.owned_instances)
+	var original: Array = normalized.get("loadout", [])
 	normalized["loadout"] = _filtered_packed_ids(normalized, starter_card_id)
+	if original.size() > normalized.loadout.size():
+		normalized.packing_notice = true
 	normalized["starter_card_home_grant_applied"] = starter_granted or starter_card_id > 0
 	normalized["meta_home"] = _normalize_meta_home(normalized.get("meta_home", {}), str(normalized.get("housing_tier", HOUSING_BACK_ALLEY)))
 	normalized["trade_up_history"] = _bounded_array(JsonCoerceScript._copy_array(normalized.get("trade_up_history", [])), META_TRANSACTION_HISTORY_LIMIT)
@@ -2465,19 +2517,46 @@ func _filtered_packed_ids(store: Dictionary, starter_card_id := 0) -> Array:
 		var id := int(value)
 		if remaining.erase(id):
 			result.append(id)
-	if str(store.get("housing_tier", HOUSING_BACK_ALLEY)) == HOUSING_BACK_ALLEY:
-		return result
-	var capacity := 0
-	for container_value in JsonCoerceScript._copy_array(store.get("owned_containers", [])):
-		var container := JsonCoerceScript._copy_dict(container_value)
-		capacity += maxi(0, int(container.get("capacity", _container_capacity(str(container.get("item_id", ""))))))
-	# On the first home grant the starter card gets a slot before the capacity cut.
-	if starter_card_id > 0 and capacity > 0:
+	var capacity := int(Carry.config().pockets)
+	for row in store.owned_containers:
+		if int(row.instance_id) == int(store.chosen_container): capacity += int(row.capacity)
+	if starter_card_id > 0:
 		result.erase(starter_card_id)
 		result.push_front(starter_card_id)
-	if result.size() > capacity:
-		result.resize(capacity)
-	return result
+	if result.size() + store.ticket_shelf.packed.size() + store.ticket_shelf.container_packed.size() <= capacity:
+		return result
+	var lookup := {}
+	for instance in store.owned_instances: lookup[int(instance.instance_id)] = instance
+	var free := maxi(0, capacity - store.ticket_shelf.packed.size() - store.ticket_shelf.container_packed.size())
+	var kept: Array = []
+	for id in result:
+		var cost := _space(lookup[id])
+		if cost <= free:
+			kept.append(id)
+			free -= cost
+	return kept
+
+
+func _clear_display(id: int) -> void:
+	for slot in _store.shown.keys():
+		if int(_store.shown[slot]) == id: _store.shown.erase(slot)
+
+
+func put_on_show(slot: int, id: int) -> Dictionary:
+	if slot < 0 or slot >= int(housing_definition().display_slots):
+		return {"ok": false, "message": "No display space here."}
+	if id != 0:
+		if item_leases.has(id): return {"ok": false, "message": AWAY_MESSAGE}
+		if _owned_instance(id).is_empty(): return {"ok": false, "message": "Choose an item you own."}
+		if carried_instance_ids().has(id):
+			var move := unpack_instance(id)
+			if not move.ok: return move
+		_clear_display(id)
+		_store.shown[str(slot)] = id
+	else:
+		_store.shown.erase(str(slot))
+	_state_revision += 1
+	return {"ok": true, "message": "On show." if id != 0 else "Put away."}
 
 
 func _starter_card_instance_id(owned_instances: Array) -> int:

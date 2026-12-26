@@ -1910,6 +1910,8 @@ func _apply_home_profile(run_state: RunState, environment_data: Dictionary, arch
 	if run_state.home_state.get("owned", false):
 		starting_cash = int(run_state.challenge_modifiers().get("home_cash", 100))
 	run_state.change_bankroll(starting_cash - run_state.bankroll)
+	if run_state.home_state.get("owned", false):
+		profile.starting_items = int(run_state.challenge_modifiers().get("home_waiting", profile.get("starting_items", 0)))
 	var starting_pool := _home_starting_item_pool(profile, run_state.challenge_config)
 	var starting_item_offers := _home_starting_item_offers(profile, starting_pool, rng)
 	var containers := _meta_collection_starting_containers(run_state.challenge_config)
@@ -2011,6 +2013,7 @@ func _meta_collection_starting_containers(challenge_config: Dictionary) -> Array
 		container["capacity"] = capacity
 		container["meta_loadout"] = true
 		containers.append(container)
+		if modifiers.has("chosen_container"): break
 	return containers
 
 

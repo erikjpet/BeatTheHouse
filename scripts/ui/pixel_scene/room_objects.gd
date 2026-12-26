@@ -82,7 +82,7 @@ static func from_snapshot(snapshot: Dictionary, in_interior: bool) -> Array:
 			continue
 		var visual := visual_value as Dictionary
 		var object_id := str(visual.get("object_id", ""))
-		if object_id.is_empty() or ids.has(object_id) or not bool(visual.get("visible", true)):
+		if object_id.is_empty() or object_id == "home_tickets:wall" or ids.has(object_id) or not bool(visual.get("visible", true)):
 			continue
 		objects.append_array(_objects_from_interactable_records([visual], in_interior))
 		ids[object_id] = true
