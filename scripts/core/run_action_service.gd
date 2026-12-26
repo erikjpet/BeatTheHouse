@@ -1317,6 +1317,9 @@ func _membership_reconciliation_error(result: Dictionary, fallback: String) -> S
 
 
 func runtime_item_purchase_eligibility(item_id: String) -> Dictionary:
+	if run_state != null:
+		var space := RunState.ItemGrants.CarryRules.can_take(run_state, item_id, "purchase")
+		if not space.ok: return {"enabled": false, "reason": space.message}
 	var already_carried := run_state != null and run_state.inventory.has(item_id)
 	return {"enabled": not already_carried, "reason": "Already carried." if already_carried else ""}
 
